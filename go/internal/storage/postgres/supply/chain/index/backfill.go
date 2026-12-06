@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -126,10 +127,11 @@ var (
 
 // BackfillStepReport summarizes one resumable bounded backfill step.
 type BackfillStepReport struct {
-	Marker          string
-	ScopesProcessed int64
-	RowsWritten     int64
-	Complete        bool
+	Marker                 string
+	ScopesProcessed        int64
+	RowsWritten            int64
+	Complete               bool
+	AwaitingAssetOwnedEval bool
 }
 
 // BackfillRunner advances the three Stage 2B-1 convergence markers
@@ -137,9 +139,24 @@ type BackfillStepReport struct {
 // keyset-paged chunks and optionally steps supply_chain_impact_owner_scope_fill_v2
 // (contract_version = 1) before marking convergence complete.
 type BackfillRunner struct {
-	Store          Store
-	ChunkSize      int
-	OwnerScopeV2Fn func(ctx context.Context) (complete bool, filled int64, err error)
+	Store                       Store
+	ChunkSize                   int
+	OwnerScopeV2Fn              func(ctx context.Context) (complete bool, filled int64, err error)
+	AssetOwnedEvaluationEnabled bool
+	Logger                      *slog.Logger
+}
+
+// WithAssetOwnedEvaluationEnabled enables or disables Phase 3
+// (asset_owned_eval_v1) on a copy of BackfillRunner.
+func (r BackfillRunner) WithAssetOwnedEvaluationEnabled(enabled bool) BackfillRunner {
+	r.AssetOwnedEvaluationEnabled = enabled
+	return r
+}
+
+// WithLogger wires a structured logger onto a copy of BackfillRunner.
+func (r BackfillRunner) WithLogger(logger *slog.Logger) BackfillRunner {
+	r.Logger = logger
+	return r
 }
 
 func (r BackfillRunner) chunk() int {
@@ -190,7 +207,11 @@ func (r BackfillRunner) RunStep(ctx context.Context) (BackfillStepReport, error)
 		return rep, err
 	}
 
-	// Phase 3: asset_owned_eval_v1.
+	// Phase 3: asset_owned_eval_v1 (only runs once AssetOwnedEvaluationEnabled=true).
+	if !r.AssetOwnedEvaluationEnabled {
+		r.Store.Instruments.RecordSupplyChainImpactAssetIndexBackfillComplete(ctx, false)
+		return BackfillStepReport{Marker: MarkerAssetKeyIndexV1, Complete: false, AwaitingAssetOwnedEval: true}, nil
+	}
 	evalState, err := r.Store.ReadMarkerState(ctx, MarkerAssetOwnedEvalV1)
 	if err != nil {
 		return BackfillStepReport{}, err
@@ -270,9 +291,9 @@ func (r BackfillRunner) stepAssetKeys(ctx context.Context, afterScope string) (B
 		return rep, nil
 	}
 	var (
-		last            scopeGenPair
-		hasCompleted    bool
-		refusedOrFenced bool
+		last         scopeGenPair
+		hasCompleted bool
+		fenced       bool
 	)
 	for _, p := range pairs {
 		if !supplychaincore.IsAssetDirtyTriggerScope(p.scopeID) ||
@@ -288,8 +309,16 @@ func (r BackfillRunner) stepAssetKeys(ctx context.Context, afterScope string) (B
 				return rep, fmt.Errorf("load effective manifest envelopes for %s/%s: %w", p.scopeID, p.generationID, err)
 			}
 			if refused {
-				refusedOrFenced = true
-				break
+				if r.Logger != nil {
+					r.Logger.WarnContext(ctx, "supply chain impact asset key backfill skipped refused manifest generation",
+						"reason", "manifest_generation_refused",
+						"scope_id", p.scopeID,
+						"generation_id", p.generationID,
+					)
+				}
+				last = p
+				hasCompleted = true
+				continue
 			}
 			envelopes = append(envelopes, manifestEnvs...)
 		}
@@ -306,12 +335,12 @@ func (r BackfillRunner) stepAssetKeys(ctx context.Context, afterScope string) (B
 			envelopes = append(envelopes, attached...)
 		}
 		depKeys, cpeKeys := supplychaincore.ExtractAssetKeys(envelopes)
-		written, _, fenced, err := r.Store.syncAssetKeys(ctx, p.scopeID, p.generationID, depKeys, cpeKeys)
+		written, _, syncFenced, err := r.Store.syncAssetKeys(ctx, p.scopeID, p.generationID, depKeys, cpeKeys)
 		if err != nil {
 			return rep, err
 		}
-		if fenced {
-			refusedOrFenced = true
+		if syncFenced {
+			fenced = true
 			break
 		}
 		rep.ScopesProcessed++
@@ -325,7 +354,7 @@ func (r BackfillRunner) stepAssetKeys(ctx context.Context, afterScope string) (B
 			return rep, fmt.Errorf("advance %s cursor: %w", MarkerAssetKeyIndexV1, err)
 		}
 	}
-	if !refusedOrFenced && len(pairs) < r.chunk() {
+	if !fenced && len(pairs) < r.chunk() {
 		if err := r.Store.MarkComplete(ctx, MarkerAssetKeyIndexV1); err != nil {
 			return rep, err
 		}

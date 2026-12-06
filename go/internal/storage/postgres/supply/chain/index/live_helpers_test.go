@@ -171,8 +171,9 @@ func runStage2B1BackfillAndDrain(tb testing.TB, ctx context.Context, database *s
 		AssetOwnedEvaluationEnabled: true,
 	}
 	runner := supplychainindex.BackfillRunner{
-		Store:     idxStore,
-		ChunkSize: chunkSize,
+		Store:                       idxStore,
+		ChunkSize:                   chunkSize,
+		AssetOwnedEvaluationEnabled: true,
 		OwnerScopeV2Fn: func(stepCtx context.Context) (bool, int64, error) {
 			rep, err := ownerV2.RunStep(stepCtx)
 			return rep.Complete, rep.Filled, err

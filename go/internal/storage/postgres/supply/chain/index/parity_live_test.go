@@ -588,7 +588,7 @@ func TestStage2B1NegativeAndLifecycleProofsLive(t *testing.T) {
 	}
 
 	// 3. Run backfill to populate asset_dependency_keys / asset_cpe_keys.
-	runner := supplychainindex.BackfillRunner{Store: idxStore, ChunkSize: 20}
+	runner := supplychainindex.BackfillRunner{Store: idxStore, ChunkSize: 20, AssetOwnedEvaluationEnabled: true}
 	for i := 0; i < 30; i++ {
 		rep, err := runner.RunStep(ctx)
 		if err != nil {

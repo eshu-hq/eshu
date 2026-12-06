@@ -402,10 +402,13 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// (BTRIM(payload->>'cluster_id'), BTRIM(payload->>'namespace'), observed_at
 	// DESC, fact_id DESC) for active kubernetes_live.namespace lookups.
 	"fact_records_kubernetes_live_namespace_lookup_idx",
-	// Migrations 429-431 (#11943 Stage 2B-1) add normalized catalog and asset
-	// key index tables, resumable backfill state, and concurrent partial winners
-	// (cve_id, owner_scope_id) invalidation index.
+	// Migrations 429-433 (#11943 Stage 2B-1) add normalized catalog and asset
+	// key index tables, resumable backfill state, concurrent partial winners
+	// (cve_id, owner_scope_id) invalidation index, and concurrent partial
+	// backfill/cutover-readiness indexes on dirty triggers and active reducer work.
 	"vuln_catalog_index_tables",
 	"asset_key_index_tables",
 	"supply_chain_impact_winners_cve_owner_idx",
+	"supply_chain_impact_asset_dirty_triggers_stage2b1_backfill_idx",
+	"fact_work_items_supply_chain_stage2b1_backfill_active_idx",
 }

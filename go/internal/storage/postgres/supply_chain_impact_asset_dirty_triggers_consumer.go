@@ -322,7 +322,7 @@ func (c SupplyChainImpactAssetDirtyTriggerConsumer) processRow(ctx context.Conte
 		c.completeOrRelease(ctx, claimOwner, backoff, row, report)
 		return
 	}
-	if !c.AssetOwnedEvaluationEnabled && row.TriggerReason != supplychaincore.TriggerReasonStage2B1Backfill {
+	if !c.AssetOwnedEvaluationEnabled {
 		markerOnly, err := c.Reopener.HasOnlyManifestDependencyMarker(ctx, row.AssetScopeID)
 		if err != nil {
 			c.backoffRow(ctx, claimOwner, backoff, row, "manifest_marker_check_failed", err, report)
@@ -342,7 +342,7 @@ func (c SupplyChainImpactAssetDirtyTriggerConsumer) processRow(ctx context.Conte
 	reopen, err := c.Reopener.ReopenHolderDetailed(ctx, row.AssetScopeID, supplychaincore.FanOutOrigin{
 		SourceScopeID:    row.SourceScopeID,
 		CVEIDs:           nil,
-		Stage2B1Backfill: row.TriggerReason == supplychaincore.TriggerReasonStage2B1Backfill,
+		Stage2B1Backfill: c.AssetOwnedEvaluationEnabled && row.TriggerReason == supplychaincore.TriggerReasonStage2B1Backfill,
 	})
 	if err != nil {
 		c.backoffRow(ctx, claimOwner, backoff, row, "reopen_failed", err, report)

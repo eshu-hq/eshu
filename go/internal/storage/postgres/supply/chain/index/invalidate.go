@@ -163,7 +163,7 @@ func (s Store) SnapshotPriorCatalogKeys(
 
 // InvalidateImpactedAssets performs set-based SQL joins across
 // asset_dependency_keys, asset_cpe_keys, and
-// supply_chain_impact_canonical_winners (migration 429) — including keys and
+// supply_chain_impact_canonical_winners (migration 431) — including keys and
 // CVEs from superseded generations of sourceScopeID for retractions/narrowings
 // — and coalesces all impacted non-derived owned asset scopes in sorted
 // asset_scope_id ASC order into supply_chain_impact_asset_dirty_triggers.

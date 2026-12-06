@@ -14,6 +14,8 @@ TABLE = {
             "TestStage2B1BackfillAndCatalogIgnoreRetiredScopesLive",
             "TestStage2B1CutoverReadinessAndStarvationGuardsLive",
             "TestStage2B1PriorSignalActivatedAtGuardLive",
+            "TestStage2B1RefusedDeltaScopeDoesNotStallBackfillLive",
+            "TestStage2B1Phase1BackfillDoesNotMarkCutoverReadyBeforeAssetOwnedEvalLive",
         ),
         "go/internal/storage/postgres/supply/chain/index/cutover_bench_live_test.go": (
             "TestStage2B1CutoverThroughputAndExplainLive",

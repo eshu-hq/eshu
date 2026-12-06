@@ -21,6 +21,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/recovery"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
@@ -804,8 +805,9 @@ func TestAuthorizedLoaderEngagedStage2B1AssetOwnedScopesLive(t *testing.T) {
 		AssetOwnedEvaluationEnabled: true,
 	}
 	runner := supplychainindex.BackfillRunner{
-		Store:     idxStore,
-		ChunkSize: 50,
+		Store:                       idxStore,
+		ChunkSize:                   50,
+		AssetOwnedEvaluationEnabled: true,
 		OwnerScopeV2Fn: func(stepCtx context.Context) (bool, int64, error) {
 			rep, err := ownerV2.RunStep(stepCtx)
 			return rep.Complete, rep.Filled, err
@@ -836,5 +838,95 @@ func TestAuthorizedLoaderEngagedStage2B1AssetOwnedScopesLive(t *testing.T) {
 	}
 	if imgKeyCount != 1 {
 		t.Fatalf("after BackfillRunner under ProtectionEngaged, asset_dependency_keys for %s = %d, want 1 preserved", imgScope, imgKeyCount)
+	}
+}
+
+// TestReopenHolderStage2B1BackfillSkipsUnsafeDeadLetterLive proves on live PG18
+// under -race that an unsafe dead_letter row under Stage2B1Backfill=true
+// returns FanOutDeadLetterSkipped, leaves status='dead_letter' and payload
+// completely unmutated (no stage2b1_backfill key), and increments
+// DeadLetterSkipped == 1 in SupplyChainImpactAssetDirtyTriggerConsumer.ProcessBatch.
+func TestReopenHolderStage2B1BackfillSkipsUnsafeDeadLetterLive(t *testing.T) {
+	adminDSN := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
+	optIn := os.Getenv("ESHU_POSTGRES_DISPOSABLE")
+	if adminDSN == "" {
+		t.Skip("needs ESHU_POSTGRES_DSN")
+	}
+	template := postgresproof.OpenBootstrapTemplate(t, adminDSN, optIn, 5*time.Minute,
+		postgresproof.FlavourPublicBootstrap,
+		func(ctx context.Context, database *sql.DB) error {
+			return ApplyBootstrap(ctx, SQLDB{DB: database})
+		})
+	ctx, admin := postgresproof.OpenBootstrapTemplateClone(t, adminDSN, optIn, 5*time.Minute, template)
+	sqldb := SQLDB{DB: admin}
+	now := time.Now().UTC().Truncate(time.Second)
+
+	const scopeID, genID, wiID = "git-repository-scope:repository:unsafe-dl-2b1", "gen-unsafe-dl-2b1", "wi-unsafe-dl-2b1"
+	unsafeClass := recovery.UnsafeReplayFailureClasses()[0]
+
+	mustExecProofRow(t, ctx, admin, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind,
+		partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+		VALUES ($1,'repository','git',$1,'git',$1,$2,$2,'active',NULL,'{}'::jsonb)`, scopeID, now)
+	mustExecProofRow(t, ctx, admin, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at,
+		status, activated_at, payload) VALUES ($1,$2,'snapshot',$3,$3,'active',$3,'{}'::jsonb)`, genID, scopeID, now)
+	mustExecProofRow(t, ctx, admin, `UPDATE ingestion_scopes SET active_generation_id=$1 WHERE scope_id=$2`, genID, scopeID)
+	mustExecProofRow(t, ctx, admin, `INSERT INTO fact_work_items (
+		work_item_id, scope_id, generation_id, stage, domain, status, attempt_count,
+		failure_class, failure_message, visible_at, created_at, updated_at, payload
+	) VALUES ($1, $2, $3, 'reducer', 'supply_chain_impact', 'dead_letter', 3, $4, 'unsafe input', NOW(), NOW(), NOW(), '{"existing_key":"keep_me"}'::jsonb)`,
+		wiID, scopeID, genID, unsafeClass)
+
+	var beforePayload string
+	if err := admin.QueryRowContext(ctx, `SELECT payload::text FROM fact_work_items WHERE work_item_id = $1`, wiID).Scan(&beforePayload); err != nil {
+		t.Fatalf("read initial payload: %v", err)
+	}
+
+	fanOut := SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "unsafe-dl-reopen"}
+	res, err := fanOut.ReopenHolderDetailed(ctx, scopeID, supplychaincore.FanOutOrigin{
+		SourceScopeID:    "backfill://stage2b1",
+		Stage2B1Backfill: true,
+	})
+	if err != nil {
+		t.Fatalf("ReopenHolderDetailed(Stage2B1Backfill=true) error = %v", err)
+	}
+	if res.Outcome != supplychaincore.FanOutDeadLetterSkipped || res.PriorFailureClass != unsafeClass {
+		t.Fatalf("ReopenHolderDetailed outcome = %+v, want FanOutDeadLetterSkipped/%q", res, unsafeClass)
+	}
+
+	var status, afterPayload string
+	var hasBackfillKey bool
+	if err := admin.QueryRowContext(ctx, `SELECT status, payload::text, payload ? 'stage2b1_backfill' FROM fact_work_items WHERE work_item_id = $1`, wiID).Scan(&status, &afterPayload, &hasBackfillKey); err != nil {
+		t.Fatalf("read post-reopen row: %v", err)
+	}
+	if status != "dead_letter" || hasBackfillKey || afterPayload != beforePayload {
+		t.Fatalf("unsafe dead_letter mutated by ReopenHolderDetailed: status=%q hasBackfillKey=%v before=%s after=%s", status, hasBackfillKey, beforePayload, afterPayload)
+	}
+
+	// Drive the same row through SupplyChainImpactAssetDirtyTriggerConsumer.ProcessBatch with a stage2b1_backfill trigger.
+	triggerStore := NewSupplyChainImpactAssetDirtyTriggerStore(sqldb)
+	if _, _, err := triggerStore.EnqueueAssetDirtyTriggers(ctx, []supplychaincore.AssetDirtyTrigger{
+		{AssetScopeID: scopeID, TriggerReason: supplychaincore.TriggerReasonStage2B1Backfill, SourceScopeID: "backfill://stage2b1"},
+	}); err != nil {
+		t.Fatalf("EnqueueAssetDirtyTriggers: %v", err)
+	}
+	consumer := SupplyChainImpactAssetDirtyTriggerConsumer{
+		Queue:                       triggerStore,
+		Reopener:                    fanOut,
+		BatchSize:                   10,
+		LeaseDuration:               30 * time.Second,
+		AssetOwnedEvaluationEnabled: true,
+	}
+	batch, err := consumer.ProcessBatch(ctx, "unsafe-dl-consumer")
+	if err != nil {
+		t.Fatalf("ProcessBatch: %v", err)
+	}
+	if batch.Claimed != 1 || batch.Completed != 1 || batch.DeadLetterSkipped != 1 {
+		t.Fatalf("consumer batch report = %+v, want Claimed=1 Completed=1 DeadLetterSkipped=1", batch)
+	}
+	if err := admin.QueryRowContext(ctx, `SELECT status, payload::text, payload ? 'stage2b1_backfill' FROM fact_work_items WHERE work_item_id = $1`, wiID).Scan(&status, &afterPayload, &hasBackfillKey); err != nil {
+		t.Fatalf("read post-consumer row: %v", err)
+	}
+	if status != "dead_letter" || hasBackfillKey || afterPayload != beforePayload {
+		t.Fatalf("unsafe dead_letter mutated by consumer: status=%q hasBackfillKey=%v before=%s after=%s", status, hasBackfillKey, beforePayload, afterPayload)
 	}
 }

@@ -24,6 +24,7 @@ import (
 type fakeCatalogAssetIndexPort struct {
 	assetEvalReady    bool
 	cutoverReady      bool
+	cutoverReadyCalls int
 	syncCatalogCalls  int
 	syncAssetCalls    int
 	invalidateCalls   int
@@ -47,6 +48,7 @@ func (f *fakeCatalogAssetIndexPort) IsAssetOwnedEvalReady(context.Context) (bool
 }
 
 func (f *fakeCatalogAssetIndexPort) IsCutoverReady(context.Context) (bool, error) {
+	f.cutoverReadyCalls++
 	return f.cutoverReady, nil
 }
 
@@ -1002,5 +1004,49 @@ func TestEngagedAuthorizedNonDerivedImageWithRawOSFactsFailsClosedWithoutWipingK
 	}
 	if port.syncAssetCalls != 0 {
 		t.Fatalf("SyncAssetKeys called %d times on failing unreceipted image scope, want 0 (must not wipe)", port.syncAssetCalls)
+	}
+}
+
+func TestPostWriteFanOutDoesNotQueryCutoverReadyWhenDisabled(t *testing.T) {
+	t.Parallel()
+
+	newHandler := func(cutover, assetOwned, backfill bool) (*SupplyChainImpactHandler, *fakeCatalogAssetIndexPort) {
+		port := &fakeCatalogAssetIndexPort{assetEvalReady: true, cutoverReady: true}
+		h := &SupplyChainImpactHandler{
+			FanOut:                      &stubFanOut{},
+			CatalogAssetIndex:           port,
+			VulnIntelCutoverEnabled:     cutover,
+			AssetOwnedEvaluationEnabled: assetOwned,
+			AssetIndexBackfillEnabled:   backfill,
+		}
+		return h, port
+	}
+
+	writeRes := SupplyChainImpactWriteResult{FactsRetracted: 1, ChangedCVEIDs: []string{"CVE-2026-1001"}, IdentityReported: true, EvidenceComplete: true}
+	assetIntent := reducercontract.Intent{IntentID: "i-asset", ScopeID: "sbom-attestation:doc-1", GenerationID: "g1", Domain: reducercontract.DomainSupplyChainImpact}
+
+	for _, tc := range []struct {
+		name       string
+		cutover    bool
+		assetOwned bool
+		backfill   bool
+		intent     reducercontract.Intent
+		wantCalls  int
+	}{
+		{name: "cutover_disabled", cutover: false, assetOwned: true, backfill: true, intent: assetIntent, wantCalls: 0},
+		{name: "asset_owned_disabled", cutover: true, assetOwned: false, backfill: true, intent: assetIntent, wantCalls: 0},
+		{name: "vuln_intel_scope", cutover: true, assetOwned: true, backfill: true, intent: reducercontract.Intent{IntentID: "i-vi", ScopeID: "vuln-intel://nvd/cve", GenerationID: "g1", Domain: reducercontract.DomainSupplyChainImpact}, wantCalls: 0},
+		{name: "cutover_enabled_asset_scope", cutover: true, assetOwned: true, backfill: true, intent: assetIntent, wantCalls: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h, port := newHandler(tc.cutover, tc.assetOwned, tc.backfill)
+			if _, err := h.postWriteFanOutAndInvalidate(context.Background(), tc.intent, supplyChainImpactLoadedEvidence{}, nil, writeRes, 1, inFlightAtLoadEnd{}); err != nil {
+				t.Fatalf("postWriteFanOutAndInvalidate() error = %v", err)
+			}
+			if port.cutoverReadyCalls != tc.wantCalls {
+				t.Fatalf("IsCutoverReady calls = %d, want %d", port.cutoverReadyCalls, tc.wantCalls)
+			}
+		})
 	}
 }

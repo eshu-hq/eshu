@@ -113,7 +113,7 @@ High-signal invariants for this package:
   multi-worker consumer claims `supply_chain_impact_asset_dirty_triggers` via
   `SKIP LOCKED`, reopens active asset scopes (including manifest markers when
   `AssetOwnedEvaluationEnabled`), and CAS-fences `dirty_version`. Normalized catalog/asset
-  tables (migrations 427–429) live in `storage/postgres/supply/chain/index`.
+  tables (migrations 429–433) live in `storage/postgres/supply/chain/index`.
 - Projector claims enforce one active source-local generation per `scope_id`,
   reclaim expired leases first, coalesce stale work, and atomically activate
   generations (`ProjectorQueue.Ack`). Superseded work preserves prior failure

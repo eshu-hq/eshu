@@ -311,22 +311,28 @@ asset scopes before the `ingestion_scopes` delete.
 
 ## Catalog and asset key indexes
 
-Migrations 427–429 add normalized lookup tables so asset scopes evaluate their own
-dependencies and CPEs against indexed advisories without fleet-wide `vuln-intel://` fan-out:
+Migrations 429–433 add normalized lookup tables and partial backfill/cutover
+indexes so asset scopes evaluate their own dependencies and CPEs against
+indexed advisories without fleet-wide `vuln-intel://` fan-out:
 
-- `vuln_catalog_package_index` and `vuln_catalog_cpe_index` (migration 427) reference
+- `vuln_catalog_package_index` and `vuln_catalog_cpe_index` (migration 429) reference
   `scope_generations(generation_id) ON DELETE CASCADE` (retirement disposition `2d`) and store
   active advisory package and CPE keys synced on `vuln-intel://` passes and by the resumable
   backfill runner.
-- `asset_dependency_keys` and `asset_cpe_keys` (migration 428) reference
+- `asset_dependency_keys` and `asset_cpe_keys` (migration 430) reference
   `ingestion_scopes(scope_id) ON DELETE CASCADE` (retirement disposition `3`), never
   `scope_generations`, so pruning a superseded generation G1 never deletes unchanged keys still
   active in G2.
-- `supply_chain_impact_catalog_asset_index_state` (migration 427, disposition `kept`) tracks
+- `supply_chain_impact_catalog_asset_index_state` (migration 429, disposition `kept`) tracks
   resumable backfill progress for `vuln_catalog_index_v1`, `asset_key_index_v1`, and
   `asset_owned_eval_v1`.
-- `supply_chain_impact_winners_cve_owner_idx` (migration 429, `CREATE INDEX CONCURRENTLY`)
+- `supply_chain_impact_winners_cve_owner_idx` (migration 431, `CREATE INDEX CONCURRENTLY`)
   accelerates CVE-only EPSS/KEV/retraction/suppression invalidation to impacted `owner_scope_id`s.
+- `supply_chain_impact_asset_dirty_triggers_stage2b1_backfill_idx` (migration 432,
+  `CREATE INDEX CONCURRENTLY`) and
+  `fact_work_items_supply_chain_stage2b1_backfill_active_idx` (migration 433,
+  `CREATE INDEX CONCURRENTLY`) keep Stage 2B-1 convergence and cutover-readiness
+  probes off sequential queue scans.
 
 Rollout is guarded by three default-false flags:
 `ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED`,
@@ -335,4 +341,4 @@ Rollout is guarded by three default-false flags:
 complete), and `ESHU_SUPPLY_CHAIN_IMPACT_VULN_INTEL_CUTOVER_ENABLED` (fails closed, emitting
 `mode=vuln_intel_cutover_refused`, unless both prior flags are enabled and the backfill markers have
 converged). Least-privilege reducer logins require `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on
-the five migration 427–428 tables before enabling these flags.
+the five migration 429–430 tables before enabling these flags.

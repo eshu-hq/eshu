@@ -8,8 +8,11 @@ package index_test
 //eshu:readiness:env ESHU_POSTGRES_DSN
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -194,7 +197,7 @@ func TestStage2B1ConcurrencyReplayZeroDeadlocksLive(t *testing.T) {
 // TestStage2B1KeySyncFencingRefusalOCIAndRealReopenLive proves Items 3A, 3B,
 // 3C, 3D, and real fact_work_items reopening on live PostgreSQL 18 under -race:
 //   - 3A: LoadEffectiveAssetManifestEnvelopes refuses superseded/pending/degraded/missing-base.
-//   - 3B: BackfillRunner.stepAssetKeys preserves existing keys & does not advance past a refused delta scope.
+//   - 3B: BackfillRunner.stepAssetKeys preserves existing keys & advances CursorScopeID past a refused delta scope.
 //   - 3C: Lagging G1 SyncAssetKeys fences against active G2 under pg_advisory_xact_lock with 0 deadlocks.
 //   - 3D: OCI backfill populates attached SBOM keys & transient active-load failure preserves OCI keys.
 //   - Real fact_work_items reopening through SupplyChainImpactAssetDirtyTriggerConsumer + SupplyChainImpactFanOutStore.
@@ -246,21 +249,21 @@ func TestStage2B1KeySyncFencingRefusalOCIAndRealReopenLive(t *testing.T) {
 		t.Fatalf("degraded ManifestReader = (refused=%v, err=%v), want (true, nil)", refused, err)
 	}
 
-	// 3B: stepAssetKeys must preserve existing keys for refused delta scope & must NOT mark complete or advance past it.
+	// 3B: stepAssetKeys must preserve existing keys for refused delta scope & advance CursorScopeID without wiping them.
 	if err := idxStore.MarkComplete(ctx, supplychainindex.MarkerVulnCatalogIndexV1); err != nil {
 		t.Fatalf("MarkComplete(vuln_catalog): %v", err)
 	}
-	runner := supplychainindex.BackfillRunner{Store: idxStore, ChunkSize: 10}
+	runner := supplychainindex.BackfillRunner{Store: idxStore, ChunkSize: 10, AssetOwnedEvaluationEnabled: true}
 	rep, err := runner.RunStep(ctx)
 	if err != nil {
 		t.Fatalf("BackfillRunner.RunStep (3B) error = %v", err)
 	}
 	if rep.Complete {
-		t.Fatal("BackfillRunner marked complete while refused delta scope exists")
+		t.Fatal("BackfillRunner marked complete before stepAssetOwnedEval ran")
 	}
 	ms, err := idxStore.ReadMarkerState(ctx, supplychainindex.MarkerAssetKeyIndexV1)
-	if err != nil || ms.Completed || ms.CursorScopeID == repoScope {
-		t.Fatalf("asset_key_index_v1 advanced past refused scope or completed: %+v err=%v", ms, err)
+	if err != nil || !ms.Completed || ms.CursorScopeID != repoScope {
+		t.Fatalf("asset_key_index_v1 did not advance cleanly past refused delta scope: %+v err=%v", ms, err)
 	}
 	var preserved int
 	if err := database.QueryRowContext(ctx, `SELECT count(*) FROM asset_dependency_keys WHERE asset_scope_id = $1 AND lookup_key = 'npm:lodash'`, repoScope).Scan(&preserved); err != nil || preserved != 1 {
@@ -322,6 +325,10 @@ func TestStage2B1KeySyncFencingRefusalOCIAndRealReopenLive(t *testing.T) {
 		"digest": "sha256:9999999999999999999999999999999999999999999999999999999999999999", "image_ref": "ghcr.io/acme/refusal-proof:1.0",
 	}, false)
 
+	// Reset MarkerAssetKeyIndexV1 so 3D scans the newly seeded OCI scope.
+	if _, err := database.ExecContext(ctx, `UPDATE supply_chain_impact_catalog_asset_index_state SET cursor_scope_id = '', cursor_generation_id = '', completed_at = NULL WHERE marker_name = $1`, supplychainindex.MarkerAssetKeyIndexV1); err != nil {
+		t.Fatalf("reset asset_key_index_v1 before 3D: %v", err)
+	}
 	// Step backfill forward now that all scopes are valid.
 	for i := 0; i < 10; i++ {
 		r2, rErr := runner.RunStep(ctx)
@@ -721,8 +728,9 @@ func TestStage2B1CutoverReadinessAndStarvationGuardsLive(t *testing.T) {
 
 	// Part A: stage2b1_backfill trigger reason survives colliding advisory & manifest coalesces.
 	runner := supplychainindex.BackfillRunner{
-		Store:     idxStore,
-		ChunkSize: 50,
+		Store:                       idxStore,
+		ChunkSize:                   50,
+		AssetOwnedEvaluationEnabled: true,
 		OwnerScopeV2Fn: func(stepCtx context.Context) (bool, int64, error) {
 			rep, err := ownerV2.RunStep(stepCtx)
 			return rep.Complete, rep.Filled, err
@@ -900,5 +908,295 @@ VALUES ('ck-epss-guard', 'wf-epss-guard', $1, 'finding-epss-guard', 80, 1, 'affe
 	}
 	if triggers != 1 {
 		t.Fatalf("dirty triggers for %s = %d, want 1 (gen-epss-failed must not shadow gen-epss-1)", repoScope, triggers)
+	}
+}
+
+// TestStage2B1RefusedDeltaScopeDoesNotStallBackfillLive proves on live PG18
+// under -race that a deterministic refused delta scope
+// (git-repository-scope:repository:00-broken-delta with missing delta base)
+// preserves its existing asset keys, advances CursorScopeID past the refused
+// scope instead of head-of-line stalling, indexes subsequent healthy asset
+// scopes (sbom://tenant-a/01-valid-sbom), and reaches IsAssetOwnedEvalReady == true.
+func TestStage2B1RefusedDeltaScopeDoesNotStallBackfillLive(t *testing.T) {
+	ctx, database := openStage2B1LiveDB(t, "s2b1_refused_delta")
+	sqldb := postgres.SQLDB{DB: database}
+	fanOut := postgres.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "s2b1-refused-delta"}
+	idxStore := supplychainindex.NewStore(sqldb).WithManifestReader(fanOut)
+
+	const brokenScope = "git-repository-scope:repository:00-broken-delta"
+	const validSBOM = "sbom://tenant-a/01-valid-sbom"
+
+	// Seed pre-existing key on brokenScope, then activate a delta with a missing baseline.
+	seedScopeGen(t, ctx, database, brokenScope, "repository", "git", "gen-bd-1", "sha-bd-1", false, "", true)
+	if _, _, err := idxStore.SyncAssetKeys(ctx, brokenScope, "gen-bd-1", []supplychaincore.AssetDependencyKey{
+		{KeyKind: supplychaincore.CatalogAssetKeyKindManifestName, Ecosystem: "npm", LookupKey: "npm:kept-before-delta"},
+	}, nil); err != nil {
+		t.Fatalf("seed brokenScope keys: %v", err)
+	}
+	seedScopeGen(t, ctx, database, brokenScope, "repository", "git", "gen-bd-2", "sha-bd-2", true, "sha-missing-base", true)
+	seedFact(t, ctx, database, brokenScope, "gen-bd-2", "repo-bd-2", "repository", "git", map[string]any{
+		"repo_id":                   "repository:00-broken-delta",
+		"delta_generation":          true,
+		"delta_baseline_commit_sha": "sha-missing-base",
+	}, false)
+
+	// Seed a valid asset scope sorting strictly after brokenScope ("sbom://..." > "git-repository-scope:...").
+	seedScopeGen(t, ctx, database, validSBOM, "sbom", "sbom_attestation", "gen-sbom-valid-1", "", false, "", true)
+	seedFact(t, ctx, database, validSBOM, "gen-sbom-valid-1", "sbom-comp-valid-1", chain.SBOMComponentFactKind, "sbom_attestation", map[string]any{
+		"document_id": "doc-valid-1",
+		"name":        "lodash",
+		"package_id":  "npm://registry.npmjs.org/lodash",
+		"purl":        "pkg:npm/lodash@4.17.20",
+		"version":     "4.17.20",
+	}, false)
+
+	// ChunkSize: 1 forces 00-broken-delta to be processed in its own step so the cursor must advance past it.
+	var logBuf bytes.Buffer
+	runner := supplychainindex.BackfillRunner{
+		Store:     idxStore,
+		ChunkSize: 1,
+		Logger:    slog.New(slog.NewJSONHandler(&logBuf, nil)),
+	}
+	for i := 0; i < 15; i++ {
+		if _, err := runner.RunStep(ctx); err != nil {
+			t.Fatalf("RunStep(%d): %v", i, err)
+		}
+		ready, err := idxStore.IsAssetOwnedEvalReady(ctx)
+		if err != nil {
+			t.Fatalf("IsAssetOwnedEvalReady(%d): %v", i, err)
+		}
+		if ready {
+			break
+		}
+	}
+
+	ready, err := idxStore.IsAssetOwnedEvalReady(ctx)
+	if err != nil || !ready {
+		ms, _ := idxStore.ReadMarkerState(ctx, supplychainindex.MarkerAssetKeyIndexV1)
+		t.Fatalf("IsAssetOwnedEvalReady = (%v, %v), want (true, nil); asset_key_index_v1=%+v", ready, err, ms)
+	}
+	if !strings.Contains(logBuf.String(), `"reason":"manifest_generation_refused"`) || !strings.Contains(logBuf.String(), brokenScope) {
+		t.Fatalf("expected structured WARN for refused delta scope %s, got logs: %s", brokenScope, logBuf.String())
+	}
+	var keptBrokenKeys int
+	if err := database.QueryRowContext(ctx, `SELECT count(*) FROM asset_dependency_keys WHERE asset_scope_id = $1 AND lookup_key = 'npm:kept-before-delta'`, brokenScope).Scan(&keptBrokenKeys); err != nil || keptBrokenKeys != 1 {
+		t.Fatalf("broken delta scope existing keys count = (%d, %v), want (1, nil)", keptBrokenKeys, err)
+	}
+	var indexedSBOMKeys int
+	if err := database.QueryRowContext(ctx, `SELECT count(*) FROM asset_dependency_keys WHERE asset_scope_id = $1 AND lookup_key = 'npm://registry.npmjs.org/lodash'`, validSBOM).Scan(&indexedSBOMKeys); err != nil || indexedSBOMKeys != 1 {
+		t.Fatalf("valid SBOM scope keys after broken delta = (%d, %v), want (1, nil)", indexedSBOMKeys, err)
+	}
+}
+
+// TestStage2B1Phase1BackfillDoesNotMarkCutoverReadyBeforeAssetOwnedEvalLive
+// proves on live PG18 under -race the phased Stage 2B-1 rollout invariant:
+// Phase 1 (Backfill=true, AssetOwned=false) converges catalog and asset key
+// markers (IsAssetOwnedEvalReady == true) without marking asset_owned_eval_v1
+// complete, without marking IsCutoverReady == true, and without prematurely
+// reopening manifest_dependency repos; Phase 2 (AssetOwned=true) drains real
+// asset-owned evaluations and writes canonical winners before Phase 3 sees
+// IsCutoverReady == true.
+func TestStage2B1Phase1BackfillDoesNotMarkCutoverReadyBeforeAssetOwnedEvalLive(t *testing.T) {
+	ctx, database := openStage2B1LiveDB(t, "s2b1_phase_gate")
+	sqldb := postgres.SQLDB{DB: database}
+
+	const viScope = "vuln-intel://osv/phase-gate"
+	const viGen = "gen-vi-pg-1"
+	const repoScope = "git-repository-scope:repository:phase-gate-repo"
+	const repoGen = "gen-repo-pg-1"
+
+	seedScopeGen(t, ctx, database, viScope, "vulnerability_intelligence", "vulnerability_intelligence", viGen, "", false, "", true)
+	seedFact(t, ctx, database, viScope, viGen, "cve-pg-1", chain.VulnerabilityCVEFactKind, "vulnerability_intelligence", map[string]any{
+		"cve_id": "CVE-2026-PH1", "advisory_id": "GHSA-pg01-0001-0001", "source": "ghsa", "cvss_score": 8.5, "severity": "HIGH",
+	}, false)
+	seedFact(t, ctx, database, viScope, viGen, "aff-pg-1", chain.VulnerabilityAffectedPackageFactKind, "vulnerability_intelligence", map[string]any{
+		"cve_id": "CVE-2026-PH1", "advisory_id": "GHSA-pg01-0001-0001", "source": "ghsa",
+		"ecosystem": "npm", "package_name": "lodash", "package_id": "npm://registry.npmjs.org/lodash", "purl": "pkg:npm/lodash",
+		"affected_versions": []any{"4.17.20"}, "fixed_versions": []any{"4.17.21"},
+		"affected_ranges": []any{map[string]any{"type": "SEMVER", "events": []any{map[string]any{"introduced": "0"}, map[string]any{"fixed": "4.17.21"}}}},
+	}, false)
+
+	seedScopeGen(t, ctx, database, repoScope, "repository", "git", repoGen, "sha-pg-1", false, "", true)
+	seedFact(t, ctx, database, repoScope, repoGen, "repo-pg-1", "repository", "git", map[string]any{
+		"repo_id": "repository:phase-gate-repo", "name": "phase-gate-repo", "path": "/repos/phase-gate-repo",
+	}, false)
+	seedFact(t, ctx, database, repoScope, repoGen, "dep-pg-1", factload.FactKindContentEntity, "git", map[string]any{
+		"repo_id": "repository:phase-gate-repo", "relative_path": "package-lock.json",
+		"entity_type": "Variable", "entity_name": "lodash",
+		"entity_metadata": map[string]any{"config_kind": "dependency", "package_manager": "npm", "installed_version": "4.17.20", "lockfile": true},
+	}, false)
+
+	// Seed a succeeded manifest_dependency marker work item for repoScope.
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO fact_work_items (
+    work_item_id, scope_id, generation_id, stage, domain, status, attempt_count,
+    visible_at, created_at, updated_at, payload
+) VALUES ('wi-phase-repo', $1, $2, 'reducer', 'supply_chain_impact', 'succeeded', 1, NOW(), NOW(), NOW(), $3::jsonb)`,
+		repoScope, repoGen, fmt.Sprintf(`{"trigger":%q}`, supplychaincore.TriggerManifestDependency)); err != nil {
+		t.Fatalf("seed wi-phase-repo: %v", err)
+	}
+
+	ownerV2 := postgres.SupplyChainImpactOwnerScopeFill{
+		DB:         sqldb,
+		MarkerName: postgres.SupplyChainImpactOwnerScopeFillV2Marker,
+	}
+	for {
+		rep, err := ownerV2.RunStep(ctx)
+		if err != nil {
+			t.Fatalf("owner_scope_fill_v2: %v", err)
+		}
+		if rep.Complete {
+			break
+		}
+	}
+
+	_, idxStore, fanOut := newImpactHandler(database, nil, true, false, false)
+	triggerStore := postgres.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb)
+
+	// Phase 1: AssetIndexBackfillEnabled=true, AssetOwnedEvaluationEnabled=false.
+	phase1Runner := supplychainindex.BackfillRunner{
+		Store:                       idxStore,
+		ChunkSize:                   10,
+		AssetOwnedEvaluationEnabled: false,
+		OwnerScopeV2Fn: func(stepCtx context.Context) (bool, int64, error) {
+			rep, err := ownerV2.RunStep(stepCtx)
+			return rep.Complete, rep.Filled, err
+		},
+	}
+	var pausedOnAssetOwned bool
+	for i := 0; i < 10; i++ {
+		rep, err := phase1Runner.RunStep(ctx)
+		if err != nil {
+			t.Fatalf("Phase 1 RunStep(%d): %v", i, err)
+		}
+		if rep.Complete {
+			t.Fatalf("Phase 1 marked backfill complete while AssetOwnedEvaluationEnabled=false: %+v", rep)
+		}
+		if rep.AwaitingAssetOwnedEval {
+			pausedOnAssetOwned = true
+			break
+		}
+	}
+	if !pausedOnAssetOwned {
+		t.Fatal("Phase 1 BackfillRunner never reached AwaitingAssetOwnedEval")
+	}
+	if ready, err := idxStore.IsAssetOwnedEvalReady(ctx); err != nil || !ready {
+		t.Fatalf("IsAssetOwnedEvalReady after Phase 1 = (%v, %v), want (true, nil)", ready, err)
+	}
+	evalState, err := idxStore.ReadMarkerState(ctx, supplychainindex.MarkerAssetOwnedEvalV1)
+	if err != nil || evalState.Completed {
+		t.Fatalf("MarkerAssetOwnedEvalV1 completed in Phase 1: %+v err=%v", evalState, err)
+	}
+	if cutoverReady, err := idxStore.IsCutoverReady(ctx); err != nil || cutoverReady {
+		t.Fatalf("IsCutoverReady after Phase 1 = (%v, %v), want (false, nil)", cutoverReady, err)
+	}
+
+	// Even if a stage2b1_backfill dirty trigger arrives while AssetOwnedEvaluationEnabled=false,
+	// the consumer must NOT bypass HasOnlyManifestDependencyMarker or prematurely reopen wi-phase-repo.
+	if _, _, err := triggerStore.EnqueueAssetDirtyTriggers(ctx, []supplychaincore.AssetDirtyTrigger{
+		{AssetScopeID: repoScope, TriggerReason: supplychaincore.TriggerReasonStage2B1Backfill, SourceScopeID: "backfill://premature"},
+	}); err != nil {
+		t.Fatalf("seed premature stage2b1_backfill trigger: %v", err)
+	}
+	phase1Consumer := postgres.SupplyChainImpactAssetDirtyTriggerConsumer{
+		Queue:                       triggerStore,
+		Reopener:                    fanOut,
+		BatchSize:                   10,
+		LeaseDuration:               30 * time.Second,
+		AssetOwnedEvaluationEnabled: false,
+	}
+	batch1, err := phase1Consumer.ProcessBatch(ctx, "phase1-consumer")
+	if err != nil {
+		t.Fatalf("Phase 1 ProcessBatch: %v", err)
+	}
+	if batch1.Claimed != 1 || batch1.ManifestMarkerDeferred != 1 || batch1.Completed != 1 {
+		t.Fatalf("Phase 1 ProcessBatch = %+v, want Claimed=1 ManifestMarkerDeferred=1 Completed=1", batch1)
+	}
+	var wiStatus, backfillFlag string
+	if err := database.QueryRowContext(ctx, `SELECT status, COALESCE(payload->>'stage2b1_backfill', '') FROM fact_work_items WHERE work_item_id = 'wi-phase-repo'`).Scan(&wiStatus, &backfillFlag); err != nil {
+		t.Fatal(err)
+	}
+	if wiStatus != "succeeded" || backfillFlag != "" {
+		t.Fatalf("Phase 1 prematurely reopened wi-phase-repo: status=%q stage2b1_backfill=%q", wiStatus, backfillFlag)
+	}
+
+	// Phase 2: AssetOwnedEvaluationEnabled=true runs Phase 3, reopens manifest_dependency repo,
+	// evaluates asset-owned findings, and only then converges MarkerAssetOwnedEvalV1 / IsCutoverReady.
+	phase2Runner := phase1Runner.WithAssetOwnedEvaluationEnabled(true)
+	step2, err := phase2Runner.RunStep(ctx)
+	if err != nil {
+		t.Fatalf("Phase 2 RunStep(1): %v", err)
+	}
+	if step2.Complete || step2.Marker != supplychainindex.MarkerAssetOwnedEvalV1 {
+		t.Fatalf("Phase 2 RunStep(1) = %+v, want MarkerAssetOwnedEvalV1 incomplete after enqueuing triggers", step2)
+	}
+	phase2Consumer := postgres.SupplyChainImpactAssetDirtyTriggerConsumer{
+		Queue:                       triggerStore,
+		Reopener:                    fanOut,
+		BatchSize:                   10,
+		LeaseDuration:               30 * time.Second,
+		AssetOwnedEvaluationEnabled: true,
+	}
+	batch2, err := phase2Consumer.ProcessBatch(ctx, "phase2-consumer")
+	if err != nil {
+		t.Fatalf("Phase 2 ProcessBatch: %v", err)
+	}
+	if batch2.Claimed != 1 || batch2.Completed != 1 || batch2.ManifestMarkerDeferred != 0 {
+		t.Fatalf("Phase 2 ProcessBatch = %+v, want Claimed=1 Completed=1 ManifestMarkerDeferred=0", batch2)
+	}
+	if err := database.QueryRowContext(ctx, `SELECT status, COALESCE(payload->>'stage2b1_backfill', '') FROM fact_work_items WHERE work_item_id = 'wi-phase-repo'`).Scan(&wiStatus, &backfillFlag); err != nil {
+		t.Fatal(err)
+	}
+	if wiStatus != "pending" || backfillFlag != "true" {
+		t.Fatalf("Phase 2 wi-phase-repo = (status=%q, stage2b1_backfill=%q), want (pending, true)", wiStatus, backfillFlag)
+	}
+	if cutoverReady, err := idxStore.IsCutoverReady(ctx); err != nil || cutoverReady {
+		t.Fatalf("IsCutoverReady while wi-phase-repo pending = (%v, %v), want (false, nil)", cutoverReady, err)
+	}
+
+	// Claim & evaluate wi-phase-repo through real ReducerQueue + SupplyChainImpactHandler (AssetOwned=true, Cutover=false).
+	queue := postgres.NewReducerQueue(sqldb, "stage2b1-test", 30*time.Second)
+	claimed, ok, err := queue.Claim(ctx)
+	if err != nil || !ok || claimed.IntentID != "wi-phase-repo" {
+		t.Fatalf("Claim = (%+v, %v, %v), want wi-phase-repo", claimed, ok, err)
+	}
+	phase2Handler, _, _ := newImpactHandler(database, nil, true, true, false)
+	res, err := phase2Handler.Handle(ctx, claimed)
+	if err != nil {
+		t.Fatalf("Phase 2 Handle(wi-phase-repo): %v", err)
+	}
+	if err := queue.Ack(ctx, claimed, res); err != nil {
+		t.Fatalf("Phase 2 Ack(wi-phase-repo): %v", err)
+	}
+	rebuildWinners(t, ctx, database)
+
+	var ownedWinners int
+	if err := database.QueryRowContext(ctx, `SELECT count(*) FROM supply_chain_impact_canonical_winners WHERE cve_id = 'CVE-2026-PH1' AND owner_scope_id = $1`, repoScope).Scan(&ownedWinners); err != nil {
+		t.Fatal(err)
+	}
+	if ownedWinners != 1 {
+		t.Fatalf("asset-owned winners for CVE-2026-PH1 / %s = %d, want 1", repoScope, ownedWinners)
+	}
+
+	step3, err := phase2Runner.RunStep(ctx)
+	if err != nil || !step3.Complete || step3.Marker != supplychainindex.MarkerAssetOwnedEvalV1 {
+		t.Fatalf("Phase 2 final RunStep = (%+v, %v), want Complete=true", step3, err)
+	}
+	if cutoverReady, err := idxStore.IsCutoverReady(ctx); err != nil || !cutoverReady {
+		t.Fatalf("IsCutoverReady after Phase 2 drain = (%v, %v), want (true, nil)", cutoverReady, err)
+	}
+
+	// Phase 3: VulnIntelCutoverEnabled=true runs vuln-intel cutover cleanly with real winners intact.
+	phase3Handler, _, _ := newImpactHandler(database, nil, true, true, true)
+	viRes := runImpactIntent(t, ctx, database, phase3Handler, viScope, viGen, nil)
+	if viRes.Status != reducercontract.ResultStatusSucceeded {
+		t.Fatalf("Phase 3 Handle(%s) status = %v, want succeeded", viScope, viRes.Status)
+	}
+	var viWinners int
+	if err := database.QueryRowContext(ctx, `SELECT count(*) FROM supply_chain_impact_canonical_winners WHERE LEFT(winner_scope_id, 13) = 'vuln-intel://'`).Scan(&viWinners); err != nil {
+		t.Fatal(err)
+	}
+	if viWinners != 0 {
+		t.Fatalf("Phase 3 left %d vuln-intel:// winners, want 0", viWinners)
 	}
 }

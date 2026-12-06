@@ -444,46 +444,71 @@ func TestAssetDirtyTriggerConsumerPropagatesStage2B1BackfillReason(t *testing.T)
 
 	backfillScope := "git-repository-scope:repository:backfill-marker"
 	normalScope := "git-repository-scope:repository:normal-advisory"
-	queue := &fakeDirtyTriggerQueue{
-		claimed: []supplychaincore.AssetDirtyTriggerRow{
-			{
-				AssetScopeID:  backfillScope,
-				DirtyVersion:  1,
-				TriggerReason: supplychaincore.TriggerReasonStage2B1Backfill,
-				SourceScopeID: "backfill://stage2b1",
+	newInputs := func() (*fakeDirtyTriggerQueue, *fakeDirtyTriggerReopener) {
+		q := &fakeDirtyTriggerQueue{
+			claimed: []supplychaincore.AssetDirtyTriggerRow{
+				{
+					AssetScopeID:  backfillScope,
+					DirtyVersion:  1,
+					TriggerReason: supplychaincore.TriggerReasonStage2B1Backfill,
+					SourceScopeID: "backfill://stage2b1",
+				},
+				{
+					AssetScopeID:  normalScope,
+					DirtyVersion:  1,
+					TriggerReason: "advisory",
+					SourceScopeID: "vuln-intel://osv/npm",
+				},
 			},
-			{
-				AssetScopeID:  normalScope,
-				DirtyVersion:  1,
-				TriggerReason: "advisory",
-				SourceScopeID: "vuln-intel://osv/npm",
+		}
+		r := &fakeDirtyTriggerReopener{
+			markerOnly: map[string]bool{backfillScope: true},
+			outcomes: map[string]supplychaincore.FanOutReopen{
+				backfillScope: {Outcome: supplychaincore.FanOutReopened},
+				normalScope:   {Outcome: supplychaincore.FanOutReopened},
 			},
-		},
+		}
+		return q, r
 	}
-	reopener := &fakeDirtyTriggerReopener{
-		markerOnly: map[string]bool{backfillScope: true},
-		outcomes: map[string]supplychaincore.FanOutReopen{
-			backfillScope: {Outcome: supplychaincore.FanOutReopened},
-			normalScope:   {Outcome: supplychaincore.FanOutReopened},
-		},
-	}
-	consumer := SupplyChainImpactAssetDirtyTriggerConsumer{
-		Queue:                       queue,
-		Reopener:                    reopener,
+
+	// Phase 1 (AssetOwnedEvaluationEnabled=false): even stage2b1_backfill triggers MUST NOT
+	// bypass HasOnlyManifestDependencyMarker or prematurely reopen manifest_dependency markers.
+	qDisabled, rDisabled := newInputs()
+	cDisabled := SupplyChainImpactAssetDirtyTriggerConsumer{
+		Queue:                       qDisabled,
+		Reopener:                    rDisabled,
 		AssetOwnedEvaluationEnabled: false,
 	}
-	report, err := consumer.ProcessBatch(context.Background(), "worker-stage2b1")
+	repDisabled, err := cDisabled.ProcessBatch(context.Background(), "worker-phase1")
 	if err != nil {
-		t.Fatalf("ProcessBatch: %v", err)
+		t.Fatalf("ProcessBatch (disabled): %v", err)
 	}
-	if report.Completed != 2 || report.ManifestMarkerDeferred != 0 {
-		t.Fatalf("report = %+v, want Completed=2 ManifestMarkerDeferred=0", report)
+	if repDisabled.Completed != 2 || repDisabled.ManifestMarkerDeferred != 1 {
+		t.Fatalf("disabled report = %+v, want Completed=2 ManifestMarkerDeferred=1", repDisabled)
 	}
-	if len(reopener.reopenCalls) != 2 {
-		t.Fatalf("reopenCalls = %d, want 2", len(reopener.reopenCalls))
+	if len(rDisabled.reopenScope) != 1 || rDisabled.reopenScope[0] != normalScope || rDisabled.reopenCalls[0].Stage2B1Backfill {
+		t.Fatalf("disabled reopens = (%v, %+v), want only %s with Stage2B1Backfill=false", rDisabled.reopenScope, rDisabled.reopenCalls, normalScope)
 	}
-	if !reopener.reopenCalls[0].Stage2B1Backfill || reopener.reopenCalls[1].Stage2B1Backfill {
+
+	// Phase 2 (AssetOwnedEvaluationEnabled=true): marker-only backfill scope reopens with Stage2B1Backfill=true.
+	qEnabled, rEnabled := newInputs()
+	cEnabled := SupplyChainImpactAssetDirtyTriggerConsumer{
+		Queue:                       qEnabled,
+		Reopener:                    rEnabled,
+		AssetOwnedEvaluationEnabled: true,
+	}
+	repEnabled, err := cEnabled.ProcessBatch(context.Background(), "worker-stage2b1")
+	if err != nil {
+		t.Fatalf("ProcessBatch (enabled): %v", err)
+	}
+	if repEnabled.Completed != 2 || repEnabled.ManifestMarkerDeferred != 0 {
+		t.Fatalf("enabled report = %+v, want Completed=2 ManifestMarkerDeferred=0", repEnabled)
+	}
+	if len(rEnabled.reopenCalls) != 2 {
+		t.Fatalf("enabled reopenCalls = %d, want 2", len(rEnabled.reopenCalls))
+	}
+	if !rEnabled.reopenCalls[0].Stage2B1Backfill || rEnabled.reopenCalls[1].Stage2B1Backfill {
 		t.Fatalf("Stage2B1Backfill flags = [%v, %v], want [true, false]",
-			reopener.reopenCalls[0].Stage2B1Backfill, reopener.reopenCalls[1].Stage2B1Backfill)
+			rEnabled.reopenCalls[0].Stage2B1Backfill, rEnabled.reopenCalls[1].Stage2B1Backfill)
 	}
 }

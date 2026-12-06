@@ -30,21 +30,23 @@ vulnerability catalog and active asset key indexes.
   - `InvalidateImpactedAssets`: performs set-based SQL joins across
     `asset_dependency_keys`, `asset_cpe_keys`, and
     `supply_chain_impact_canonical_winners`
-    (`supply_chain_impact_winners_cve_owner_idx`, migration 429) — including
+    (`supply_chain_impact_winners_cve_owner_idx`, migration 431) — including
     prior-generation catalog keys for advisory retractions/narrowings — and
     coalesces impacted non-derived asset scopes in sorted `asset_scope_id ASC`
     order into `supply_chain_impact_asset_dirty_triggers` without overwriting
     pending `'stage2b1_backfill'` trigger reasons.
   - `IsAssetOwnedEvalReady` / `IsCutoverReady`: reads convergence markers from
-    `supply_chain_impact_catalog_asset_index_state` and requires both zero
-    pending `'stage2b1_backfill'` dirty triggers and zero unfinished
-    `stage = 'reducer' AND domain = 'supply_chain_impact'` `fact_work_items`
-    marked with `payload->>'stage2b1_backfill' = 'true'`.
+    `supply_chain_impact_catalog_asset_index_state` and requires (indexed via
+    migrations 432–433) both zero pending `'stage2b1_backfill'` dirty triggers
+    and zero unfinished `stage = 'reducer' AND domain = 'supply_chain_impact'`
+    `fact_work_items` marked with `payload->>'stage2b1_backfill' = 'true'`.
 - **`BackfillRunner`**: drives resumable chunked steps for
-  `vuln_catalog_index_v1`, `asset_key_index_v1`, and `asset_owned_eval_v1` over
-  active scopes (`status = 'active'`) while preserving engaged policy
-  authority boundaries on non-derived scanner/OS scopes and recording progress
-  in `supply_chain_impact_catalog_asset_index_state`, emitting
+  `vuln_catalog_index_v1`, `asset_key_index_v1`, and (when
+  `AssetOwnedEvaluationEnabled` is true) `asset_owned_eval_v1` over active
+  scopes (`status = 'active'`), advancing past deterministic refused delta scopes
+  without head-of-line stalling while preserving engaged policy authority
+  boundaries on non-derived scanner/OS scopes and recording progress in
+  `supply_chain_impact_catalog_asset_index_state`, emitting
   `eshu_dp_supply_chain_impact_asset_index_backfill_complete`.
 
 ## Lifecycles & Invariants

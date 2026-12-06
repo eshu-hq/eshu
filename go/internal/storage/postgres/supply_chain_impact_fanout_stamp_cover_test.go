@@ -120,30 +120,34 @@ func TestClassifyHolderReopenNamesAStampWiden(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		prior     string
-		rewritten bool
-		priorFlag bool
-		want      supplychaincore.FanOutOutcome
+		prior      string
+		postStatus string
+		rewritten  bool
+		priorFlag  bool
+		want       supplychaincore.FanOutOutcome
 	}{
-		{"pending", true, false, supplychaincore.FanOutStampWidened},
-		{"retrying", true, false, supplychaincore.FanOutStampWidened},
-		{"pending", false, false, supplychaincore.FanOutPendingNoop},
-		{"claimed", true, true, supplychaincore.FanOutStampWidened},
-		{"running", true, true, supplychaincore.FanOutStampWidened},
-		{"claimed", true, false, supplychaincore.FanOutReplayFlagged},
-		{"claimed", false, true, supplychaincore.FanOutPendingNoop},
-		{"succeeded", true, false, supplychaincore.FanOutReopened},
+		{"pending", "pending", true, false, supplychaincore.FanOutStampWidened},
+		{"retrying", "retrying", true, false, supplychaincore.FanOutStampWidened},
+		{"pending", "pending", false, false, supplychaincore.FanOutPendingNoop},
+		{"claimed", "claimed", true, true, supplychaincore.FanOutStampWidened},
+		{"running", "running", true, true, supplychaincore.FanOutStampWidened},
+		{"claimed", "claimed", true, false, supplychaincore.FanOutReplayFlagged},
+		{"claimed", "claimed", false, true, supplychaincore.FanOutPendingNoop},
+		{"succeeded", "pending", true, false, supplychaincore.FanOutReopened},
+		{"dead_letter", "pending", true, false, supplychaincore.FanOutDeadLetterReopened},
+		{"dead_letter", "dead_letter", true, false, supplychaincore.FanOutDeadLetterSkipped},
+		{"dead_letter", "dead_letter", false, false, supplychaincore.FanOutDeadLetterSkipped},
 	}
 	for _, tc := range cases {
-		if got := classifyHolderReopen(tc.prior, tc.rewritten, tc.priorFlag, "", false).Outcome; got != tc.want {
-			t.Errorf("classify(%s, rewritten=%v, flag=%v) = %q, want %q", tc.prior, tc.rewritten, tc.priorFlag, got, tc.want)
+		if got := classifyHolderReopen(tc.prior, tc.postStatus, tc.rewritten, tc.priorFlag, "", false).Outcome; got != tc.want {
+			t.Errorf("classify(%s->%s, rewritten=%v, flag=%v) = %q, want %q", tc.prior, tc.postStatus, tc.rewritten, tc.priorFlag, got, tc.want)
 		}
 	}
-	if got := classifyHolderReopen("succeeded", true, false, "", true).Outcome; got != supplychaincore.FanOutShadowWouldSkip {
-		t.Errorf("classify(succeeded, rewritten, shadowed) = %q, want shadow_would_skip", got)
+	if got := classifyHolderReopen("succeeded", "pending", true, false, "", true).Outcome; got != supplychaincore.FanOutShadowWouldSkip {
+		t.Errorf("classify(succeeded->pending, rewritten, shadowed) = %q, want shadow_would_skip", got)
 	}
-	if got := classifyHolderReopen("pending", true, false, "", true).Outcome; got != supplychaincore.FanOutStampWidened {
-		t.Errorf("classify(pending, rewritten, shadowed) = %q, want stamp_widened: the shadow flag never fires off the succeeded arm", got)
+	if got := classifyHolderReopen("pending", "pending", true, false, "", true).Outcome; got != supplychaincore.FanOutStampWidened {
+		t.Errorf("classify(pending->pending, rewritten, shadowed) = %q, want stamp_widened: the shadow flag never fires off the succeeded arm", got)
 	}
 	if reopenRank(supplychaincore.FanOutShadowWouldSkip) <= reopenRank(supplychaincore.FanOutDeadLetterReopened) {
 		t.Error("shadow_would_skip must rank above dead_letter_reopened")

@@ -143,7 +143,9 @@ ON CONFLICT (work_item_id) DO NOTHING`, fmt.Sprintf("wi-br-%03d", i), sc, gen); 
 //  1. Stage 2B cutover achieves >= 5x wall-time throughput vs legacy vuln-intel:// fan-out;
 //  2. fanout_read (FindHolderScopes) drops by >= 80% (100% on cutover passes);
 //  3. EXPLAIN (ANALYZE, BUFFERS) confirms index usage on vuln_catalog_*_index,
-//     asset_*_keys, and supply_chain_impact_winners_cve_owner_idx (migration 429).
+//     asset_*_keys, supply_chain_impact_winners_cve_owner_idx (migration 431),
+//     supply_chain_impact_asset_dirty_triggers_stage2b1_backfill_idx (migration 432),
+//     and fact_work_items_supply_chain_stage2b1_backfill_active_idx (migration 433).
 func TestStage2B1CutoverThroughputAndExplainLive(t *testing.T) {
 	ctx, database := openStage2B1LiveDB(t, "s2b1_bench")
 	seedCutoverBenchmarkWorkload(t, ctx, database, 60, 15, 15, 25)
@@ -227,7 +229,7 @@ func TestStage2B1CutoverThroughputAndExplainLive(t *testing.T) {
 		t.Errorf("fanout_read reduction = %.1f%% (legacy=%d cutover=%d), want >= 80%%", fanoutReductionPct, legacyReads, cutoverReads)
 	}
 
-	// Seed 2000 catalog/winner noise rows + 5000 sbom.component + 500 attestation attachments + 5000 fact_work_items rows
+	// Seed 2000 catalog/winner noise rows + 5000 sbom.component + 500 attestation attachments + 5000 succeeded & 5000 active (pending/retrying) fact_work_items rows + 5000 advisory dirty-trigger rows
 	// so the default PG18 planner exercises real production partial/btree indexes with zero enable_seqscan hacks.
 	const hotDigest = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	for _, stmt := range []string{
@@ -278,91 +280,124 @@ func TestStage2B1CutoverThroughputAndExplainLive(t *testing.T) {
 		`INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, attempt_count, visible_at, created_at, updated_at, payload)
 		 SELECT format('wi-plan-noise-%05s', g), 'sbom://plan-hot', format('g-wi-noise-%05s', g), 'reducer', 'supply_chain_impact', 'succeeded', 1, NOW(), NOW(), NOW(), '{}'::jsonb
 		 FROM generate_series(0, 4999) AS g ON CONFLICT (work_item_id) DO NOTHING`,
+		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload)
+		 SELECT format('g-wi-active-noise-%05s', g), 'sbom://plan-hot', 'poll', NOW(), NOW(), 'superseded', NOW(), '{}'::jsonb
+		 FROM generate_series(0, 4999) AS g ON CONFLICT (generation_id) DO NOTHING`,
+		`INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, attempt_count, visible_at, created_at, updated_at, payload)
+		 SELECT format('wi-active-noise-%05s', g), 'sbom://plan-hot', format('g-wi-active-noise-%05s', g), 'reducer', 'supply_chain_impact',
+		        CASE WHEN g % 2 = 0 THEN 'pending' ELSE 'retrying' END, 1, NOW(), NOW(), NOW(), '{}'::jsonb
+		 FROM generate_series(0, 4999) AS g ON CONFLICT (work_item_id) DO NOTHING`,
+		`INSERT INTO supply_chain_impact_asset_dirty_triggers (asset_scope_id, dirty_version, trigger_reason, source_scope_id)
+		 SELECT format('git-repository-scope:repository:dt-noise-%05s', g), 1, 'advisory', 'vuln-intel://nvd/cve'
+		 FROM generate_series(0, 4999) AS g ON CONFLICT (asset_scope_id) DO NOTHING`,
 	} {
 		if _, err := database.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("seed plan noise: %v", err)
 		}
 	}
-	if _, err := database.ExecContext(ctx, `VACUUM ANALYZE vuln_catalog_package_index, vuln_catalog_cpe_index, asset_dependency_keys, asset_cpe_keys, supply_chain_impact_canonical_winners, fact_records, fact_work_items, ingestion_scopes`); err != nil {
+	if _, err := database.ExecContext(ctx, `VACUUM ANALYZE vuln_catalog_package_index, vuln_catalog_cpe_index, asset_dependency_keys, asset_cpe_keys, supply_chain_impact_canonical_winners, fact_records, fact_work_items, ingestion_scopes, supply_chain_impact_asset_dirty_triggers, supply_chain_impact_finding_supports_backfill`); err != nil {
 		t.Fatalf("VACUUM ANALYZE: %v", err)
 	}
 
 	plans := []struct {
-		name              string
-		wantIndex         string
-		forbidAnySeqScan  bool
-		forbidSeqScanFrag string
-		sql               string
-		args              []any
+		name               string
+		wantIndexes        []string
+		forbidAnySeqScan   bool
+		forbidSeqScanFrags []string
+		sql                string
+		args               []any
 	}{
 		{
 			name:             "vuln_catalog_package_index lookup",
-			wantIndex:        "vuln_catalog_package_index_lookup_idx",
+			wantIndexes:      []string{"vuln_catalog_package_index_lookup_idx"},
 			forbidAnySeqScan: true,
 			sql:              supplychainindex.MatchVulnCatalogPackageIndexSQLForTest,
 			args:             []any{array.Of([]string{"manifest_name"}), array.Of([]string{"npm"}), array.Of([]string{"npm:lodash"})},
 		},
 		{
 			name:             "vuln_catalog_cpe_index product lookup",
-			wantIndex:        "vuln_catalog_cpe_index_product_idx",
+			wantIndexes:      []string{"vuln_catalog_cpe_index_product_idx"},
 			forbidAnySeqScan: true,
 			sql:              supplychainindex.MatchVulnCatalogCPEIndexSQLForTest,
 			args:             []any{array.Of([]string{"a:acme:widget"})},
 		},
 		{
 			name:             "asset_dependency_keys invalidation join",
-			wantIndex:        "asset_dependency_keys_lookup_idx",
+			wantIndexes:      []string{"asset_dependency_keys_lookup_idx"},
 			forbidAnySeqScan: true,
 			sql:              supplychainindex.InvalidateAssetsByPackageKeysSQLForTest,
 			args:             []any{array.Of([]string{"manifest_name"}), array.Of([]string{"npm"}), array.Of([]string{"npm:lodash"})},
 		},
 		{
 			name:             "asset_cpe_keys invalidation join",
-			wantIndex:        "asset_cpe_keys_product_idx",
+			wantIndexes:      []string{"asset_cpe_keys_product_idx"},
 			forbidAnySeqScan: true,
 			sql:              supplychainindex.InvalidateAssetsByCPEKeysSQLForTest,
 			args:             []any{array.Of([]string{"a:acme:widget"})},
 		},
 		{
 			name:             "winners cve_owner_idx invalidation",
-			wantIndex:        "supply_chain_impact_winners_cve_owner_idx",
+			wantIndexes:      []string{"supply_chain_impact_winners_cve_owner_idx"},
 			forbidAnySeqScan: true,
 			sql:              supplychainindex.InvalidateAssetsByWinnersCVESQLForTest,
 			args:             []any{array.Of([]string{"CVE-2026-7001"})},
 		},
 		{
 			name:             "oci attached document ids partial index",
-			wantIndex:        "fact_records_sbom_attestation_attachments_subject_idx",
+			wantIndexes:      []string{"fact_records_sbom_attestation_attachments_subject_idx"},
 			forbidAnySeqScan: true,
 			sql:              supplychainindex.LoadAttachedDocumentIDsByDigestSQLForTest,
 			args:             []any{array.Of([]string{hotDigest})},
 		},
 		{
 			name:             "sbom components by document partial index",
-			wantIndex:        "fact_records_sbom_component_document_id_idx",
+			wantIndexes:      []string{"fact_records_sbom_component_document_id_idx"},
 			forbidAnySeqScan: true,
 			sql:              supplychainindex.LoadActiveSBOMComponentsByDocSQLForTest,
 			args:             []any{array.Of([]string{"doc-noise-0000"})},
 		},
 		{
-			name:              "cutover readiness fact_work_items index",
-			wantIndex:         "fact_work_items_",
-			forbidSeqScanFrag: "Seq Scan on fact_work_items",
-			sql:               supplychainindex.CutoverPrereqsReadySQLForTest,
-			args:              nil,
+			name: "cutover readiness partial indexes (432 & 433)",
+			wantIndexes: []string{
+				"supply_chain_impact_asset_dirty_triggers_stage2b1_backfill_idx",
+				"fact_work_items_supply_chain_stage2b1_backfill_active_idx",
+			},
+			forbidSeqScanFrags: []string{
+				"Seq Scan on supply_chain_impact_asset_dirty_triggers",
+				"Seq Scan on fact_work_items",
+			},
+			sql:  supplychainindex.CutoverPrereqsReadySQLForTest,
+			args: nil,
+		},
+		{
+			name: "pending stage2b1 backfill partial indexes (432 & 433)",
+			wantIndexes: []string{
+				"supply_chain_impact_asset_dirty_triggers_stage2b1_backfill_idx",
+				"fact_work_items_supply_chain_stage2b1_backfill_active_idx",
+			},
+			forbidSeqScanFrags: []string{
+				"Seq Scan on supply_chain_impact_asset_dirty_triggers",
+				"Seq Scan on fact_work_items",
+			},
+			sql:  supplychainindex.HasPendingStage2B1BackfillWorkSQLForTest,
+			args: nil,
 		},
 	}
 	for _, p := range plans {
 		plan := explainAnalyze(t, ctx, database, p.sql, p.args...)
 		t.Logf("EXPLAIN (%s):\n%s", p.name, plan)
-		if !strings.Contains(plan, p.wantIndex) {
-			t.Errorf("EXPLAIN (%s) did not use %s:\n%s", p.name, p.wantIndex, plan)
+		for _, wantIdx := range p.wantIndexes {
+			if !strings.Contains(plan, wantIdx) {
+				t.Errorf("EXPLAIN (%s) did not use %s:\n%s", p.name, wantIdx, plan)
+			}
 		}
 		if p.forbidAnySeqScan && strings.Contains(plan, "Seq Scan") {
 			t.Errorf("EXPLAIN (%s) unexpectedly fell back to Seq Scan (want 0 Seq Scans):\n%s", p.name, plan)
 		}
-		if p.forbidSeqScanFrag != "" && strings.Contains(plan, p.forbidSeqScanFrag) {
-			t.Errorf("EXPLAIN (%s) unexpectedly fell back to %s:\n%s", p.name, p.forbidSeqScanFrag, plan)
+		for _, frag := range p.forbidSeqScanFrags {
+			if strings.Contains(plan, frag) {
+				t.Errorf("EXPLAIN (%s) unexpectedly fell back to %s:\n%s", p.name, frag, plan)
+			}
 		}
 	}
 	_ = sqldb

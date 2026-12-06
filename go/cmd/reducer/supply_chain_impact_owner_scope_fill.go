@@ -252,20 +252,19 @@ func startAssetIndexBackfillIfEnabled(
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		if err := runSupplyChainImpactAssetIndexBackfill(ctx, database, paceCfg, instruments, logger); err != nil && ctx.Err() == nil && logger != nil {
+		if err := runSupplyChainImpactAssetIndexBackfill(ctx, database, paceCfg, stage2B.AssetOwnedEvaluationEnabled, instruments, logger); err != nil && ctx.Err() == nil && logger != nil {
 			logger.Error("supply chain impact asset index backfill stopped", "error", err)
 		}
 	}()
 	return func() { <-done }
 }
 
-func runSupplyChainImpactAssetIndexBackfill(
-	ctx context.Context,
+func newAssetIndexBackfillRunner(
 	database *sql.DB,
-	paceCfg ownerScopeFillConfig,
+	assetOwnedEvaluationEnabled bool,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
-) error {
+) supplychainindex.BackfillRunner {
 	sqldb := postgres.SQLDB{DB: database}
 	ownerV2 := postgres.SupplyChainImpactOwnerScopeFill{
 		DB:         sqldb,
@@ -274,13 +273,27 @@ func runSupplyChainImpactAssetIndexBackfill(
 	store := supplychainindex.NewStore(sqldb).
 		WithInstruments(instruments).
 		WithManifestReader(postgres.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, Instruments: instruments})
-	runner := supplychainindex.BackfillRunner{
-		Store: store,
+	return supplychainindex.BackfillRunner{
+		Store:                       store,
+		AssetOwnedEvaluationEnabled: assetOwnedEvaluationEnabled,
+		Logger:                      logger,
 		OwnerScopeV2Fn: func(stepCtx context.Context) (bool, int64, error) {
 			rep, err := ownerV2.RunStep(stepCtx)
 			return rep.Complete, rep.Filled, err
 		},
 	}
+}
+
+func runSupplyChainImpactAssetIndexBackfill(
+	ctx context.Context,
+	database *sql.DB,
+	paceCfg ownerScopeFillConfig,
+	assetOwnedEvaluationEnabled bool,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) error {
+	sqldb := postgres.SQLDB{DB: database}
+	runner := newAssetIndexBackfillRunner(database, assetOwnedEvaluationEnabled, instruments, logger)
 	probe := postgres.StableKeyFillProbe{DB: sqldb}
 	for {
 		outcome, err := runAssetIndexBackfillLeaderPass(ctx, database, paceCfg, probe.Read, runner.RunStep, instruments, logger)
@@ -361,6 +374,12 @@ func runAssetIndexBackfillPass(
 		}
 		if rep.Complete {
 			return ownerScopeFillComplete, nil
+		}
+		if rep.AwaitingAssetOwnedEval {
+			return ownerScopeFillPaused, nil
+		}
+		if rep.Marker == supplychainindex.MarkerAssetOwnedEvalV1 && rep.ScopesProcessed == 0 && rep.RowsWritten == 0 {
+			return ownerScopeFillRan, nil
 		}
 		if delay := paceCfg.Pace.Delay(rep.RowsWritten); delay > 0 {
 			timer := time.NewTimer(delay)

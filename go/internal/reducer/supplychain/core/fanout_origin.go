@@ -112,7 +112,11 @@ func (h SupplyChainImpactHandler) postWriteFanOutAndInvalidate(
 	inFlightAtLoad inFlightAtLoadEnd,
 ) (fanOutResult, error) {
 	cutoverReady := false
-	if h.CatalogAssetIndex != nil && h.VulnIntelCutoverEnabled && h.AssetOwnedEvaluationEnabled && h.AssetIndexBackfillEnabled {
+	if h.CatalogAssetIndex != nil &&
+		h.VulnIntelCutoverEnabled &&
+		h.AssetOwnedEvaluationEnabled &&
+		h.AssetIndexBackfillEnabled &&
+		!strings.HasPrefix(strings.TrimSpace(intent.ScopeID), vulnIntelScopePrefix) {
 		ready, readyErr := h.CatalogAssetIndex.IsCutoverReady(ctx)
 		if readyErr != nil {
 			return fanOutResult{}, fmt.Errorf("check cutover readiness post-write: %w", factload.ClassifyFactLoadError(readyErr))

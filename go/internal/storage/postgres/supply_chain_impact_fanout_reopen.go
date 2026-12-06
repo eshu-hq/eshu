@@ -200,15 +200,17 @@ WITH target AS MATERIALIZED (
            OR ` + reopenSupplyChainImpactSetsFlag + `
            OR ` + reopenSupplyChainImpactWidenQueued + `
            OR ` + reopenSupplyChainImpactWidenFlagged + `
-           OR ($7::boolean AND COALESCE(work.payload->>'` + stage2b1BackfillPayloadKey + `', '') <> 'true'))
-    RETURNING work.work_item_id
+           OR ($7::boolean AND work.status IN ('pending', 'retrying', 'claimed', 'running') AND COALESCE(work.payload->>'` + stage2b1BackfillPayloadKey + `', '') <> 'true'))
+    RETURNING work.work_item_id, work.status AS post_status
 )
 SELECT target.prior_status,
-       EXISTS (SELECT 1 FROM moved WHERE moved.work_item_id = target.work_item_id) AS rewritten,
+       COALESCE(moved.post_status, target.prior_status) AS post_status,
+       (moved.work_item_id IS NOT NULL) AS rewritten,
        target.prior_flag,
        target.prior_failure_class,
        ` + reopenShadowedSQL + ` AS shadowed
 FROM target
+LEFT JOIN moved ON moved.work_item_id = target.work_item_id
 ORDER BY target.work_item_id COLLATE "C"
 `
 
@@ -261,16 +263,16 @@ func (s SupplyChainImpactFanOutStore) ReopenHolderDetailed(
 	)
 	for rows.Next() {
 		var (
-			prior, priorClass    string
-			rewritten, priorFlag bool
-			shadowed             bool
+			prior, postStatus, priorClass string
+			rewritten, priorFlag          bool
+			shadowed                      bool
 		)
-		if err := rows.Scan(&prior, &rewritten, &priorFlag, &priorClass, &shadowed); err != nil {
+		if err := rows.Scan(&prior, &postStatus, &rewritten, &priorFlag, &priorClass, &shadowed); err != nil {
 			_ = rows.Close()
 			return supplychaincore.FanOutReopen{}, fmt.Errorf("scan supply chain impact holder reopen: %w", err)
 		}
 		matched++
-		next := classifyHolderReopen(prior, rewritten, priorFlag, priorClass, shadowed)
+		next := classifyHolderReopen(prior, postStatus, rewritten, priorFlag, priorClass, shadowed)
 		switch next.Outcome {
 		case supplychaincore.FanOutReopened,
 			supplychaincore.FanOutShadowWouldSkip,
@@ -317,7 +319,7 @@ func (s SupplyChainImpactFanOutStore) ReopenHolderDetailed(
 // stamp widened (#10972). A succeeded row the statement reports shadowed met
 // every PR1 freshness condition: it still went pending (PR1 enables no skip),
 // but the outcome counts the would-skip (#11613).
-func classifyHolderReopen(prior string, rewritten, priorFlag bool, priorClass string, shadowed bool) supplychaincore.FanOutReopen {
+func classifyHolderReopen(prior, postStatus string, rewritten, priorFlag bool, priorClass string, shadowed bool) supplychaincore.FanOutReopen {
 	if prior == "dead_letter" && priorClass == "" {
 		priorClass = supplyChainImpactDeadLetterUnclassified
 	}
@@ -326,7 +328,7 @@ func classifyHolderReopen(prior string, rewritten, priorFlag bool, priorClass st
 		return supplychaincore.FanOutReopen{Outcome: supplychaincore.FanOutShadowWouldSkip}
 	case prior == "succeeded" && rewritten:
 		return supplychaincore.FanOutReopen{Outcome: supplychaincore.FanOutReopened}
-	case prior == "dead_letter" && rewritten:
+	case prior == "dead_letter" && rewritten && postStatus != "dead_letter":
 		return supplychaincore.FanOutReopen{Outcome: supplychaincore.FanOutDeadLetterReopened, PriorFailureClass: priorClass}
 	case prior == "dead_letter":
 		return supplychaincore.FanOutReopen{Outcome: supplychaincore.FanOutDeadLetterSkipped, PriorFailureClass: priorClass}
