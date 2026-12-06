@@ -165,27 +165,28 @@ func (h WorkloadCloudRelationshipMaterializationHandler) appendProvenanceWorkloa
 			continue
 		}
 		w := cands[0]
-		if w.ConfigEnvConflict || cand.envConflict {
-			tally.skipped[workloadCloudSkipProvenanceEnvConflict]++
-			continue
-		}
 
 		// If ecs_binding already bound this resource to the same unique
-		// Workload, ensure the WorkloadInstance exists when absent on graph,
-		// without duplicating the USES edge.
+		// Workload, ensure the WorkloadInstance exists when absent on graph
+		// or provenance-owned, without duplicating the USES edge.
 		if existingRows := existingRowsByUID[cand.cloudUID]; len(existingRows) > 0 {
 			for _, er := range existingRows {
 				if anyToString(er["workload_id"]) != w.WorkloadID {
 					continue
 				}
 				env := strings.TrimSpace(anyToString(er["environment"]))
-				if env == "" || slices.Contains(w.ExistingEnvironments, env) {
+				if env == "" || !shouldEmitProvenanceInstance(w, env) {
 					continue
 				}
 				if instID := workloadid.NewWorkloadInstanceID(w.RepoID, w.WorkloadName, env).String(); instID != "" {
 					addProvenanceInstanceRow(instancesByID, instID, w, env)
 				}
 			}
+			continue
+		}
+
+		if w.ConfigEnvConflict || cand.envConflict {
+			tally.skipped[workloadCloudSkipProvenanceEnvConflict]++
 			continue
 		}
 
@@ -199,7 +200,7 @@ func (h WorkloadCloudRelationshipMaterializationHandler) appendProvenanceWorkloa
 			tally.skipped[workloadCloudSkipProvenanceInvalidInstance]++
 			continue
 		}
-		if !slices.Contains(w.ExistingEnvironments, env) {
+		if shouldEmitProvenanceInstance(w, env) {
 			addProvenanceInstanceRow(instancesByID, instanceID, w, env)
 		}
 
@@ -272,6 +273,13 @@ func addProvenanceInstanceRow(
 	}
 }
 
+func shouldEmitProvenanceInstance(w workloadinstance.ProvenanceCandidateWorkload, env string) bool {
+	if slices.Contains(w.ProvenanceEnvironments, env) {
+		return true
+	}
+	return !slices.Contains(w.ExistingEnvironments, env)
+}
+
 func resolveProvenanceEnvironment(
 	resourceEnvs map[string]struct{},
 	w workloadinstance.ProvenanceCandidateWorkload,
@@ -291,8 +299,10 @@ func resolveProvenanceEnvironment(
 			return env, "", true
 		}
 	}
-	if len(w.ExistingEnvironments) == 1 && strings.TrimSpace(w.ExistingEnvironments[0]) != "" {
-		return strings.TrimSpace(w.ExistingEnvironments[0]), "", true
+	if len(w.ExistingEnvironments) == 1 {
+		if env := strings.TrimSpace(w.ExistingEnvironments[0]); env != "" && !slices.Contains(w.ProvenanceEnvironments, env) {
+			return env, "", true
+		}
 	}
 	return "", workloadCloudSkipProvenanceEnvMissing, false
 }

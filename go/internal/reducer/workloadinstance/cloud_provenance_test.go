@@ -116,6 +116,8 @@ func TestGraphProvenanceWorkloadLookupCombinesImageAppliedAndExistingEnvs(t *tes
 				contains: "INSTANCE_OF",
 				rows: []map[string]any{
 					{"res_workload_id": "workload:repo-fn:worker", "res_environment": "prod"},
+					{"res_workload_id": "workload:repo-app:api", "res_environment": "prod", "res_evidence_source": ProvenanceEvidenceSource},
+					{"res_workload_id": "workload:repo-app:api", "res_environment": "staging", "res_evidence_source": "reducer/workloads"},
 				},
 			},
 		},
@@ -137,9 +139,18 @@ func TestGraphProvenanceWorkloadLookupCombinesImageAppliedAndExistingEnvs(t *tes
 	if ecsCand.Source != ProvenanceSourceImageAndApplied || ecsCand.ConfigEnvironment != "prod" {
 		t.Fatalf("ecsCand = %+v, want Source=image_and_applied ConfigEnvironment=prod", ecsCand)
 	}
+	if !reflect.DeepEqual(ecsCand.ExistingEnvironments, []string{"prod", "staging"}) {
+		t.Fatalf("ecsCand.ExistingEnvironments = %v, want [prod staging]", ecsCand.ExistingEnvironments)
+	}
+	if !reflect.DeepEqual(ecsCand.ProvenanceEnvironments, []string{"prod"}) {
+		t.Fatalf("ecsCand.ProvenanceEnvironments = %v, want [prod]", ecsCand.ProvenanceEnvironments)
+	}
 	fnCand := got["fn-lambda-1"][0]
 	if fnCand.Source != ProvenanceSourceImageBuiltFrom || !reflect.DeepEqual(fnCand.ExistingEnvironments, []string{"prod"}) {
 		t.Fatalf("fnCand = %+v, want ExistingEnvironments=[prod]", fnCand)
+	}
+	if len(fnCand.ProvenanceEnvironments) != 0 {
+		t.Fatalf("fnCand.ProvenanceEnvironments = %v, want empty for non-provenance instance", fnCand.ProvenanceEnvironments)
 	}
 	if len(got["svc-ambig-2"]) != 2 {
 		t.Fatalf("svc-ambig-2 candidates = %d, want 2 (deterministic ambiguity preserved)", len(got["svc-ambig-2"]))

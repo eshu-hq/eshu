@@ -51,16 +51,21 @@ type ProvenanceTarget struct {
 
 // ProvenanceCandidateWorkload is one distinct defining Workload reachable from
 // a CloudResource's exact image-provenance or Terraform applied-state chain.
+// ExistingEnvironments lists every materialized WorkloadInstance environment on
+// the graph for the Workload, while ProvenanceEnvironments lists the subset
+// owned by ProvenanceEvidenceSource so non-provenance instances are never
+// overwritten and provenance instances remain protected across rescans.
 type ProvenanceCandidateWorkload struct {
-	WorkloadID           string
-	WorkloadName         string
-	WorkloadKind         string
-	Classification       string
-	RepoID               string
-	ConfigEnvironment    string
-	ConfigEnvConflict    bool
-	ExistingEnvironments []string
-	Source               ProvenanceSourceKind
+	WorkloadID             string
+	WorkloadName           string
+	WorkloadKind           string
+	Classification         string
+	RepoID                 string
+	ConfigEnvironment      string
+	ConfigEnvConflict      bool
+	ExistingEnvironments   []string
+	ProvenanceEnvironments []string
+	Source                 ProvenanceSourceKind
 }
 
 // ProvenanceWorkloadLookup resolves corroborated ECS services and Lambda
@@ -108,7 +113,9 @@ RETURN DISTINCT target.cloud_uid AS target_cloud_uid,
 
 const provenanceExistingInstancesCypher = `UNWIND $workload_ids AS wid
 MATCH (w:Workload {id: wid})<-[:INSTANCE_OF]-(i:WorkloadInstance)
-RETURN DISTINCT w.id AS res_workload_id, COALESCE(i.environment, '') AS res_environment`
+RETURN DISTINCT w.id AS res_workload_id,
+       COALESCE(i.environment, '') AS res_environment,
+       COALESCE(i.evidence_source, '') AS res_evidence_source`
 
 type workloadAccumulator struct {
 	workloadID     string
@@ -170,27 +177,30 @@ func (l GraphProvenanceWorkloadLookup) LookupProvenanceWorkloads(
 
 	workloadIDs := collectDistinctAccumulatorWorkloadIDs(byCloudUID)
 	existingEnvs := make(map[string][]string, len(workloadIDs))
+	provenanceEnvs := make(map[string][]string, len(workloadIDs))
 	if len(workloadIDs) > 0 {
 		instRows, err := l.Graph.Run(ctx, provenanceExistingInstancesCypher, map[string]any{"workload_ids": workloadIDs})
 		if err != nil {
 			return nil, fmt.Errorf("query existing workload instances for provenance: %w", err)
 		}
 		envSets := make(map[string]map[string]struct{}, len(workloadIDs))
+		provEnvSets := make(map[string]map[string]struct{}, len(workloadIDs))
 		for _, row := range instRows {
 			wid := rowString(row["res_workload_id"])
 			env := rowString(row["res_environment"])
 			if wid == "" || env == "" {
 				continue
 			}
-			set := envSets[wid]
-			if set == nil {
-				set = make(map[string]struct{})
-				envSets[wid] = set
+			addEnvSetEntry(envSets, wid, env)
+			if rowString(row["res_evidence_source"]) == ProvenanceEvidenceSource {
+				addEnvSetEntry(provEnvSets, wid, env)
 			}
-			set[env] = struct{}{}
 		}
 		for wid, set := range envSets {
 			existingEnvs[wid] = sortedMapKeys(set)
+		}
+		for wid, set := range provEnvSets {
+			provenanceEnvs[wid] = sortedMapKeys(set)
 		}
 	}
 
@@ -207,15 +217,16 @@ func (l GraphProvenanceWorkloadLookup) LookupProvenanceWorkloads(
 				}
 			}
 			cands = append(cands, ProvenanceCandidateWorkload{
-				WorkloadID:           acc.workloadID,
-				WorkloadName:         acc.workloadName,
-				WorkloadKind:         acc.workloadKind,
-				Classification:       acc.classification,
-				RepoID:               acc.repoID,
-				ConfigEnvironment:    configEnv,
-				ConfigEnvConflict:    conflict,
-				ExistingEnvironments: append([]string(nil), existingEnvs[acc.workloadID]...),
-				Source:               source,
+				WorkloadID:             acc.workloadID,
+				WorkloadName:           acc.workloadName,
+				WorkloadKind:           acc.workloadKind,
+				Classification:         acc.classification,
+				RepoID:                 acc.repoID,
+				ConfigEnvironment:      configEnv,
+				ConfigEnvConflict:      conflict,
+				ExistingEnvironments:   append([]string(nil), existingEnvs[acc.workloadID]...),
+				ProvenanceEnvironments: append([]string(nil), provenanceEnvs[acc.workloadID]...),
+				Source:                 source,
 			})
 		}
 		sort.Slice(cands, func(i, j int) bool {
@@ -335,6 +346,15 @@ func collectDistinctAccumulatorWorkloadIDs(byCloudUID map[string]map[string]*wor
 		}
 	}
 	return sortedMapKeys(set)
+}
+
+func addEnvSetEntry(envSets map[string]map[string]struct{}, wid, env string) {
+	set := envSets[wid]
+	if set == nil {
+		set = make(map[string]struct{})
+		envSets[wid] = set
+	}
+	set[env] = struct{}{}
 }
 
 func sortedMapKeys(set map[string]struct{}) []string {
