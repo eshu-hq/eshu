@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/eshu-hq/eshu/go/internal/query/graph/rows"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
-	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 const (
@@ -269,10 +269,11 @@ func changeSurfaceRelEdges(raw any) []changeSurfaceRelEdge {
 	}
 	edges := make([]changeSurfaceRelEdge, 0, len(rels))
 	for _, item := range rels {
-		switch rel := item.(type) {
-		case neo4jdriver.Relationship:
+		if rel, ok := rows.GraphRelationshipFromValue(item); ok {
 			edges = append(edges, changeSurfaceRelEdgeFromProps(rel.Type, rel.Props))
-		case map[string]any:
+			continue
+		}
+		if rel, ok := item.(map[string]any); ok {
 			props, _ := rel["properties"].(map[string]any)
 			edges = append(edges, changeSurfaceRelEdgeFromProps(querycontract.StringVal(rel, "type"), props))
 		}

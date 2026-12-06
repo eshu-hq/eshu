@@ -5,15 +5,17 @@
 // fragments that a handler-family subpackage needs but that cannot live in
 // querycontract.
 //
-// GraphPathNodeProps, RouteToCallerEntityFromChain, and their shared
-// lastChainNodeProps helper decode a nodes(path) projection into a plain
-// property map, branching on the neo4j-go-driver's neo4j.Node type.
-// querycontract does not import a graph driver -- it must
+// GraphNode, GraphRelationship, GraphPath, GraphNodeFromValue, GraphNodeSlice,
+// GraphRelationshipFromValue, GraphPathFromValue, GraphPathNodeProps,
+// RouteToCallerEntityFromChain, and their shared helpers decode Neo4j driver
+// node, relationship, and path values into driver-neutral shapes or plain
+// property maps. querycontract does not import a graph driver -- it must
 // stay dependency-neutral so any package can import it -- so this seam exists
 // as the driver-aware home a handler family reaches instead. The package
-// itself becomes a named exception to internal/query's query-no-graph-driver
-// depguard rule (go/.golangci.yml), the same way
-// internal/query/impact/exposure_path_mapping.go already is.
+// itself is one of the named exceptions to internal/query's
+// query-no-graph-driver depguard rule (go/.golangci.yml), keeping handler
+// family packages (codequery, codequery/visualization, impact) free of
+// production graph-driver imports.
 //
 // GraphSemanticMetadataProjection lives here too, for a different reason: it
 // returns a bare Cypher RETURN-clause fragment (a column projection list, no

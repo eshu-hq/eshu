@@ -9,6 +9,122 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
+// GraphNode holds the decoded fields of a Neo4j driver node without exposing
+// driver types outside the graph/rows seam.
+type GraphNode struct {
+	ElementID string
+	Labels    []string
+	Props     map[string]any
+}
+
+// GraphRelationship holds the decoded fields of a Neo4j driver relationship
+// without exposing driver types outside the graph/rows seam.
+type GraphRelationship struct {
+	ElementID      string
+	StartElementID string
+	EndElementID   string
+	Type           string
+	Props          map[string]any
+}
+
+// GraphPath holds the decoded nodes and relationships of a Neo4j driver path
+// without exposing driver types outside the graph/rows seam.
+type GraphPath struct {
+	Nodes         []GraphNode
+	Relationships []GraphRelationship
+}
+
+func graphNodeFromDriver(node neo4jdriver.Node) GraphNode {
+	return GraphNode{
+		ElementID: node.ElementId,
+		Labels:    node.Labels,
+		Props:     node.Props,
+	}
+}
+
+func graphRelationshipFromDriver(rel neo4jdriver.Relationship) GraphRelationship {
+	return GraphRelationship{
+		ElementID:      rel.ElementId,
+		StartElementID: rel.StartElementId,
+		EndElementID:   rel.EndElementId,
+		Type:           rel.Type,
+		Props:          rel.Props,
+	}
+}
+
+// GraphNodeFromValue decodes a neo4j.Node or non-nil *neo4j.Node into a
+// driver-neutral GraphNode.
+func GraphNodeFromValue(raw any) (GraphNode, bool) {
+	switch node := raw.(type) {
+	case neo4jdriver.Node:
+		return graphNodeFromDriver(node), true
+	case *neo4jdriver.Node:
+		if node == nil {
+			return GraphNode{}, false
+		}
+		return graphNodeFromDriver(*node), true
+	default:
+		return GraphNode{}, false
+	}
+}
+
+// GraphNodeSlice converts a typed []neo4j.Node slice into []any so callers
+// outside the driver seam can iterate driver node slices without importing
+// neo4j-go-driver. Returns (nil, false) when raw is not a []neo4j.Node.
+func GraphNodeSlice(raw any) ([]any, bool) {
+	nodes, ok := raw.([]neo4jdriver.Node)
+	if !ok {
+		return nil, false
+	}
+	out := make([]any, len(nodes))
+	for i := range nodes {
+		out[i] = nodes[i]
+	}
+	return out, true
+}
+
+// GraphRelationshipFromValue decodes a neo4j.Relationship or non-nil
+// *neo4j.Relationship into a driver-neutral GraphRelationship.
+func GraphRelationshipFromValue(raw any) (GraphRelationship, bool) {
+	switch rel := raw.(type) {
+	case neo4jdriver.Relationship:
+		return graphRelationshipFromDriver(rel), true
+	case *neo4jdriver.Relationship:
+		if rel == nil {
+			return GraphRelationship{}, false
+		}
+		return graphRelationshipFromDriver(*rel), true
+	default:
+		return GraphRelationship{}, false
+	}
+}
+
+// GraphPathFromValue decodes a neo4j.Path or non-nil *neo4j.Path into a
+// driver-neutral GraphPath.
+func GraphPathFromValue(raw any) (GraphPath, bool) {
+	var path neo4jdriver.Path
+	switch value := raw.(type) {
+	case neo4jdriver.Path:
+		path = value
+	case *neo4jdriver.Path:
+		if value == nil {
+			return GraphPath{}, false
+		}
+		path = *value
+	default:
+		return GraphPath{}, false
+	}
+	nodes := make([]GraphNode, len(path.Nodes))
+	for i, node := range path.Nodes {
+		nodes[i] = graphNodeFromDriver(node)
+	}
+	rels := make([]GraphRelationship, len(path.Relationships))
+	for i, rel := range path.Relationships {
+		rels[i] = graphRelationshipFromDriver(rel)
+	}
+	return GraphPath{Nodes: nodes, Relationships: rels}, true
+}
+
 // GraphPathNodeProps returns one projected path node's property map.
 //
 // It lives here because internal/query's depguard rule query-no-graph-driver
@@ -24,17 +140,16 @@ import (
 // caller can fail closed on something it does not understand rather than
 // treat it as a node with no properties.
 func GraphPathNodeProps(node any) (map[string]any, bool) {
-	switch value := node.(type) {
-	case neo4jdriver.Node:
-		return value.Props, true
-	case map[string]any:
+	if decoded, ok := GraphNodeFromValue(node); ok {
+		return decoded.Props, true
+	}
+	if value, ok := node.(map[string]any); ok {
 		if props, ok := value["properties"].(map[string]any); ok {
 			return props, true
 		}
 		return value, true
-	default:
-		return nil, false
 	}
+	return nil, false
 }
 
 // RouteToCallerEntityFromChain decodes the route-to-caller entity's identity
@@ -79,17 +194,11 @@ func lastChainNodeProps(chain any) map[string]any {
 	if !ok || len(items) == 0 {
 		return nil
 	}
-	switch node := items[len(items)-1].(type) {
-	case neo4jdriver.Node:
-		return node.Props
-	case map[string]any:
-		if props, ok := node["properties"].(map[string]any); ok {
-			return props
-		}
-		return node
-	default:
+	props, ok := GraphPathNodeProps(items[len(items)-1])
+	if !ok {
 		return nil
 	}
+	return props
 }
 
 // GraphSemanticMetadataProjection returns the shared Cypher RETURN-clause

@@ -10,9 +10,9 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/exposure"
+	"github.com/eshu-hq/eshu/go/internal/query/graph/rows"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	"github.com/neo4j/neo4j-go-driver/v5/neo4j/dbtype"
 )
 
 // graphBackedSinkSpecsByKind indexes the catalog's graph-backed sink specs by
@@ -104,13 +104,10 @@ func exposurePathNodesFromAny(raw any) []exposure.PathNode {
 			converted[i] = nodes[i]
 		}
 		return exposurePathNodesFromSlice(converted)
-	case []dbtype.Node:
-		converted := make([]any, len(nodes))
-		for i := range nodes {
-			converted[i] = nodes[i]
-		}
-		return exposurePathNodesFromSlice(converted)
 	default:
+		if driverNodes, ok := rows.GraphNodeSlice(raw); ok {
+			return exposurePathNodesFromSlice(driverNodes)
+		}
 		return nil
 	}
 }
@@ -134,15 +131,15 @@ func exposurePathNodesFromSlice(nodes []any) []exposure.PathNode {
 // from a typed Bolt node or a canned map. Properties are returned so sink
 // predicates (e.g. CidrBlock is_internet) can be evaluated.
 func exposurePathNodeFromAny(raw any) (exposure.PathNode, map[string]string) {
-	switch node := raw.(type) {
-	case dbtype.Node:
+	if node, ok := rows.GraphNodeFromValue(raw); ok {
 		props := scalarStringProps(node.Props)
 		return exposure.PathNode{
 			EntityID: nodeIdentity(node.Props),
 			Name:     props["name"],
 			Labels:   append([]string(nil), node.Labels...),
 		}, props
-	case map[string]any:
+	}
+	if node, ok := raw.(map[string]any); ok {
 		node = flattenNodeProperties(node)
 		props := scalarStringProps(node)
 		labels := querycontract.StringSliceFromAny(node["labels"])
@@ -151,9 +148,8 @@ func exposurePathNodeFromAny(raw any) (exposure.PathNode, map[string]string) {
 			Name:     props["name"],
 			Labels:   labels,
 		}, props
-	default:
-		return exposure.PathNode{}, map[string]string{}
 	}
+	return exposure.PathNode{}, map[string]string{}
 }
 
 // flattenNodeProperties returns node with a nested `properties` map (the
@@ -217,9 +213,9 @@ func exposureOwnershipNodes(row map[string]any) []ownership.Node {
 		for _, node := range chain {
 			elements = append(elements, node)
 		}
-	case []dbtype.Node:
-		for _, node := range chain {
-			elements = append(elements, node)
+	default:
+		if driverNodes, ok := rows.GraphNodeSlice(chain); ok {
+			elements = append(elements, driverNodes...)
 		}
 	}
 	elements = append(elements, row["sink_node"])
