@@ -355,16 +355,15 @@
 // activation lock ordering in SettleClaimedProducerActivation (#12195,
 // #11923).
 //
-// Answer-quality score and core auth middleware seams (v0.9.4, tag pending):
-// adds 2 names over v0.9.3 (193 in v0.9.3, 195 here) against the existing
-// 17d640193f8d parent pin without re-pinning core and changes no earlier
-// signature; module closure holds at 1146/1148 packages (0 new packages, 0
-// new third-party modules). answer_quality.go exports
-// MountAnswerQualityScore (+1 name), delegating to (&support.Handlers{}).Mount
-// on a private inner http.ServeMux and registering ONLY POST
-// /api/v0/answer-quality/score (1 MiB body cap -> 413, strict single-object
-// JSON decode -> 400 on empty/malformed/invalid/unknown fields/trailing
-// values, 200 scored verdict with plain JSON and
+// Answer-quality score, core auth middleware seams, and parent re-pin
+// (v0.9.4, tag pending): adds 2 names over v0.9.3 (193 in v0.9.3, 195 here;
+// #12215) and changes no earlier signature; module closure holds at
+// 1146/1148 packages (0 new packages, 0 new third-party modules).
+// answer_quality.go exports MountAnswerQualityScore (+1 name), delegating to
+// (&support.Handlers{}).Mount on a private inner http.ServeMux and
+// registering ONLY POST /api/v0/answer-quality/score (1 MiB body cap -> 413,
+// strict single-object JSON decode -> 400 on empty/malformed/invalid/unknown
+// fields/trailing values, 200 scored verdict with plain JSON and
 // application/eshu.envelope+json Accept negotiation, 405 on non-POST, 404 on
 // sibling CLI-support and query routes; pure function of the request body
 // with zero SQL, graph, auth, or telemetry additions; nil mux error,
@@ -372,7 +371,17 @@
 // identity forwarder to query.WrapCoreAuth wrapping standalone handlers in
 // core's production auth chain (shared key, scoped token, browser session,
 // AuthEnforcementConfigured, GovernanceAudit, Governance route policy, and
-// public path bypass such as /health and /readyz).
+// public path bypass such as /health and /readyz). The parent pin moves from
+// 17d640193f8d to main commit 31b6dc7a9fb7
+// (v0.0.0-20261206140145-31b6dc7a9fb7), adding migrations 427-433 for 456
+// migration ledger rows (449 at v0.9.3; zero modifications; admin mutation
+// and reader grant manifests unchanged) and carrying live
+// KubernetesNamespace environment attribution for supply-chain impact
+// queries (#12203, #12160; migrations 427-428), default-on
+// ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=true with AdvisoryEvidence read-model
+// wiring (#12199, #12095), and Stage 2B-1 catalog/asset indexes, asset-owned
+// evaluation, winners contract v11, and default-false fail-closed cutover
+// flags (#12213, #11943; migrations 429-433).
 //
 // Roles and pools: each mount takes that operation's own pool, connected as
 // a role holding that operation's manifest; each reader (collector-failure
@@ -433,7 +442,7 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261206054943-17d640193f8d (main commit 17d640193f8d), which
+// v0.0.0-20261206140145-31b6dc7a9fb7 (main commit 31b6dc7a9fb7), which
 // supplies the internal packages backing every exported operation — the
 // admin mutations, readers, code-flow mount seams and admission, login seam,
 // CodeGraph handle, go/internal/cli/support (backing
@@ -441,7 +450,7 @@
 // MountReportBundleValidate, and MountAnswerQualityScore), Ask serving seam (BuildAsk),
 // MountInvestigationPacketRender, Prometheus metrics time-series builders,
 // go/internal/serviceintelhttp (backing MountServiceIntelligenceReport), and
-// 449 migration ledger rows (no parent go/v* tag is ever cut); consumers pin
+// 456 migration ledger rows (no parent go/v* tag is ever cut); consumers pin
 // the go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a
 // replace that dependents never see, so this module requires the go/apilib
