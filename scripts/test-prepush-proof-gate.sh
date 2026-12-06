@@ -463,7 +463,7 @@ test_red_nongenerated_scripts_lib_requires_test() {
 
 # GREEN 9: RE_GEN_READINESS_LIB matches the exact generator-owned scripts/lib outputs (no drift).
 test_green_readiness_exemption_matches_generator_plan() {
-  python3 - "${repo_root}" "${gate_py}" <<'PY'
+  python3 -c '
 import importlib.util as u, pathlib, subprocess, sys
 r, gp = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 ld = lambda n, p: (s := u.spec_from_file_location(n, p), m := u.module_from_spec(s), s.loader.exec_module(m), m)[3]
@@ -471,7 +471,7 @@ gen, gate = ld("gen_readiness", r / "scripts/generate-live-postgres-readiness.py
 planned = {p for p, _ in gen.plan(r) if p.startswith("scripts/lib/")}
 matched = {p for p in subprocess.check_output(["git", "-C", str(r), "ls-files", "scripts/lib/"], text=True).splitlines() if gate.RE_GEN_READINESS_LIB.fullmatch(p)}
 assert planned and planned == matched, f"drift: missing={sorted(planned - matched)} extra={sorted(matched - planned)}"
-PY
+' "${repo_root}" "${gate_py}"
 }
 
 test_red_unenrolled_live_test
