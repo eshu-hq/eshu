@@ -121,24 +121,24 @@ write_token() {
 	now="$(date -u +%s)"
 	mkdir -p "${orders_dir}"
 	chmod 700 "${orders_dir}"
-	cat >"${orders_dir}/${id}.json" <<TOKEN
-{
+	printf '{
   "schema": "eshu.owner-order.v1",
-  "id": "${id}",
+  "id": "%s",
   "kind": "terminal",
   "order_line": "push it, the e2e rebase",
-  "minted_at": "$(fmt_epoch $((now - 60)))",
-  "expires_at": "$(fmt_epoch $((now + 3000)))",
+  "minted_at": "%s",
+  "expires_at": "%s",
   "session_id": "",
   "prompt_sha256": "",
   "harness_pid": 0,
   "harness_start": "",
   "harness_comm": "",
   "branch": "feat/e2e",
-  "worktree_sha256": "${worktree_hash}",
+  "worktree_sha256": "%s",
   "note": "push it, the e2e rebase"
-}
-TOKEN
+}\n' \
+		"${id}" "$(fmt_epoch $((now - 60)))" "$(fmt_epoch $((now + 3000)))" "${worktree_hash}" \
+		>"${orders_dir}/${id}.json"
 	chmod 600 "${orders_dir}/${id}.json"
 }
 
