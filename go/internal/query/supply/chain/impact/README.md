@@ -414,11 +414,21 @@ makes.
   `reducer_kubernetes_correlation` digest facts (`outcome = 'exact'`,
   `provenance_only != true`) inside active `cluster` scopes (`scope_kind =
   'cluster'` -> active generation, never scanning historical correlation
-  generations in grouped-inventory or runtime-filter reads). Runtime-context
-  digest lookups (`SelectKubernetesNamespaceEnvironmentsByDigestQuery`) drive from
-  `candidate_digests` over `fact_records_kubernetes_correlation_image_lookup_idx`
-  and combine correlation/namespace streams via `UNION ALL` + `GROUP BY` to avoid
-  quadratic Nested Loops under `force_generic_plan`.
+  generations in grouped-inventory or runtime-filter reads). Runtime-filter
+  digest CTEs (`runtime_kubernetes_environment_matches` and
+  `runtime_filter_digests`) gate every scan arm on `environmentParam <> ''` (and
+  canonical vocabulary membership) so default unfiltered requests under
+  `force_generic_plan` short-circuit with `One-Time Filter` and execute zero k8s
+  scans. Runtime-context digest lookups
+  (`SelectKubernetesNamespaceEnvironmentsByDigestQuery`) drive from
+  `candidate_digests` over `fact_records_kubernetes_correlation_image_lookup_idx`,
+  then probe only the page's matched `(cluster_id, namespace)` pairs
+  (`digest_namespace_pairs`) via `LATERAL (... OFFSET 0)` over migration 428's
+  `fact_records_kubernetes_live_namespace_lookup_idx` in `(observed_at DESC,
+  fact_id DESC)` order with `LIMIT 1` after active-generation checks (never
+  scanning or ranking unrelated fleet namespaces), and combine
+  correlation/namespace streams via `UNION ALL` + `GROUP BY` to avoid quadratic
+  Nested Loops under `force_generic_plan`.
 - Scoped cluster+repository authorization fails closed: both the correlation
   cluster scope (`corr_scope_id`) and namespace cluster scope (`ns_scope_id`) must
   be in `$18/$19` grants (`$2/$3` on runtime-context lookup). In

@@ -285,4 +285,38 @@ func TestSupplyChainImpactRuntimeFilterIncludesDigestScopedKubernetesNamespaceEn
 			t.Fatalf("ExplainFindingQuery still scans pruned K8s environment dimension (%q)", forbidden)
 		}
 	}
+
+	// Parameterized list/aggregate queries gate runtime_filter_digests on
+	// environmentParam <> '' so force_generic_plan puts a One-Time Filter on
+	// the digest CTE too when environment is unset.
+	for _, tc := range []struct {
+		name     string
+		query    string
+		envParam string
+	}{
+		{name: "winners_list", query: ListFindingsFromWinnersQuery, envParam: "$11"},
+		{name: "aggregate_winners", query: AggregateWinnersCombinedCountQuery, envParam: "$10"},
+	} {
+		want := "FROM runtime_kubernetes_environment_matches\n  WHERE " + tc.envParam + " <> ''"
+		if !strings.Contains(tc.query, want) {
+			t.Fatalf("%s runtime_filter_digests missing empty-env gate %q", tc.name, want)
+		}
+	}
+
+	// Runtime-context digest lookup bounds latest_namespace_envs to the page's
+	// matched (cluster_id, namespace) pairs instead of scanning all fleet namespaces.
+	for _, want := range []string{
+		"digest_namespace_pairs AS MATERIALIZED",
+		"BTRIM(fact.payload->>'cluster_id') = pair.cluster_id",
+		"BTRIM(fact.payload->>'namespace') = pair.namespace",
+		"ORDER BY fact.observed_at DESC, fact.fact_id DESC",
+		"LIMIT 1",
+	} {
+		if !strings.Contains(SelectKubernetesNamespaceEnvironmentsByDigestQuery, want) {
+			t.Fatalf("SelectKubernetesNamespaceEnvironmentsByDigestQuery missing bounded-lookup marker %q", want)
+		}
+	}
+	if strings.Contains(SelectKubernetesNamespaceEnvironmentsByDigestQuery, "AND EXISTS (SELECT 1 FROM digest_correlations)") {
+		t.Fatal("SelectKubernetesNamespaceEnvironmentsByDigestQuery still carries unbounded fleet-wide namespace scan EXISTS")
+	}
 }

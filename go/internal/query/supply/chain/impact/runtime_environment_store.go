@@ -163,9 +163,15 @@ func (s PostgresFindingStore) ListSupplyChainImpactRuntimeEnvironmentEvidence(
 // page of distinct subject digests. The correlation probe is fenced with
 // OFFSET 0 inside LATERAL so PostgreSQL always probes
 // fact_records_kubernetes_correlation_image_lookup_idx by source_digest first,
-// latest_namespace_envs is gated by EXISTS (SELECT 1 FROM digest_correlations)
-// so pages with no live Kubernetes digest correlation scan zero namespace rows,
-// and the (cluster_id, namespace) match runs through UNION ALL + GROUP BY so
+// latest_namespace_envs drives from the page's distinct matched
+// (cluster_id, namespace) pairs (digest_namespace_pairs) via a LATERAL probe
+// fenced with OFFSET 0 over migration 428's
+// fact_records_kubernetes_live_namespace_lookup_idx in (observed_at DESC,
+// fact_id DESC) order with LIMIT 1 after active-generation checks — so pages
+// with zero correlations execute zero namespace probes and a 2-digest page
+// probes only its matched (cluster_id, namespace) pairs instead of scanning
+// and ranking every active namespace in the fleet. The outer
+// (cluster_id, namespace) match runs through UNION ALL + GROUP BY so
 // PostgreSQL never chooses an O(N*M) Nested Loop when both CTEs estimate rows=1.
 // Under a scoped grant ($2/$3), both the correlation scope and the namespace
 // scope must be granted.
@@ -204,9 +210,48 @@ digest_correlations AS MATERIALIZED (
           OR corr.scope_id = ANY($3::text[])
         )
 ),
-latest_namespace_envs AS MATERIALIZED (` +
-	supplyChainKubernetesNamespaceLatestActiveSQL(`
-      AND EXISTS (SELECT 1 FROM digest_correlations)`) + `
+digest_namespace_pairs AS MATERIALIZED (
+  SELECT DISTINCT cluster_id,
+                  namespace
+  FROM digest_correlations
+),
+latest_namespace_envs AS MATERIALIZED (
+  SELECT pair.cluster_id,
+         pair.namespace,
+         latest_ns.ns_scope_id,
+         latest_ns.canonical_env
+  FROM digest_namespace_pairs AS pair
+  CROSS JOIN LATERAL (
+    SELECT ns_fact.scope_id AS ns_scope_id,
+           ` + supplyChainKubernetesNamespaceCanonicalEnvSQL("ns_fact") + ` AS canonical_env
+    FROM (
+      SELECT fact.scope_id,
+             fact.generation_id,
+             fact.observed_at,
+             fact.fact_id,
+             fact.payload
+      FROM fact_records AS fact
+      WHERE fact.fact_kind = '` + kubernetesNamespaceFactKindQuery + `'
+        AND fact.is_tombstone = FALSE
+        AND jsonb_typeof(fact.payload->'cluster_id') = 'string'
+        AND BTRIM(fact.payload->>'cluster_id') = pair.cluster_id
+        AND jsonb_typeof(fact.payload->'namespace') = 'string'
+        AND BTRIM(fact.payload->>'namespace') = pair.namespace
+      ORDER BY fact.observed_at DESC, fact.fact_id DESC
+      OFFSET 0
+    ) AS ns_fact
+    JOIN ingestion_scopes AS ns_scope
+      ON ns_scope.scope_id = ns_fact.scope_id
+     AND ns_scope.active_generation_id = ns_fact.generation_id
+    JOIN scope_generations AS ns_generation
+      ON ns_generation.scope_id = ns_fact.scope_id
+     AND ns_generation.generation_id = ns_fact.generation_id
+    WHERE ns_scope.scope_kind = 'cluster'
+      AND ns_scope.active_generation_id IS NOT NULL
+      AND ns_generation.status = 'active'
+    ORDER BY ns_fact.observed_at DESC, ns_fact.fact_id DESC
+    LIMIT 1
+  ) AS latest_ns
 )
 SELECT DISTINCT matched_digest.subject_digest,
                 matched_ns.canonical_env

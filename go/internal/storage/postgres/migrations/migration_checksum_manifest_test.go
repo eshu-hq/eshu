@@ -699,6 +699,11 @@ var migrationShippedChecksums = map[string]string{
 	// (subject_digest) WHERE subject_digest <> '' backing the hidden-by-grant
 	// completeness probe for digest-keyed Kubernetes environment rows.
 	"427_supply_chain_impact_finding_supports_subject_digest_idx.sql": "712b9e49e862a88efc399029889fa36cc05296fb805ab8089ba367fa895500aa",
+	// #12160: concurrent partial btree on fact_records
+	// (BTRIM(payload->>'cluster_id'), BTRIM(payload->>'namespace'), observed_at
+	// DESC, fact_id DESC) WHERE fact_kind = 'kubernetes_live.namespace' AND
+	// is_tombstone = FALSE backing digest-bounded runtime-context lookups.
+	"428_fact_records_kubernetes_live_namespace_lookup_idx.sql": "3f0e38f367c83af92313a5dd3a7c9d45d3e4895e81845613b7f215f2486ce845",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

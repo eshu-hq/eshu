@@ -238,7 +238,8 @@ runtime_filter_digests AS MATERIALIZED (
   SELECT DISTINCT 'environment'::text AS filter_kind,
                   subject_digest
   FROM runtime_kubernetes_environment_matches
-  WHERE COALESCE(subject_digest, '') <> ''
+  WHERE %[3]s <> ''
+    AND COALESCE(subject_digest, '') <> ''
 )`
 
 // supplyChainImpactRuntimeFilterCTE resolves only the runtime facts selected by
@@ -430,14 +431,15 @@ func supplyChainImpactRuntimeFilterPredicate(
 	if environmentParam != runtimeFilterEmptyLiteral {
 		digestArm = fmt.Sprintf(`
         OR (
-             COALESCE(%[1]s, '') <> ''
+             %[2]s <> ''
+             AND COALESCE(%[1]s, '') <> ''
              AND EXISTS (
                    SELECT 1
                    FROM runtime_filter_digests AS runtime_digest_filter
                    WHERE runtime_digest_filter.filter_kind = 'environment'
                      AND runtime_digest_filter.subject_digest = %[1]s
                  )
-           )`, subjectDigestExpr)
+           )`, subjectDigestExpr, environmentParam)
 	}
 	return fmt.Sprintf(`
   AND (

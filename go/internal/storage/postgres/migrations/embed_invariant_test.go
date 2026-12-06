@@ -505,9 +505,13 @@ import (
 // 427_supply_chain_impact_finding_supports_subject_digest_idx.sql (#12160) adds
 // the concurrent partial btree on supply_chain_impact_finding_supports
 // (subject_digest) WHERE subject_digest <> `”` for hidden-by-grant probes (450 = 449 + 1).
+// 428_fact_records_kubernetes_live_namespace_lookup_idx.sql (#12160) adds the
+// concurrent partial btree on fact_records (BTRIM(payload->>'cluster_id'),
+// BTRIM(payload->>'namespace'), observed_at DESC, fact_id DESC) for active
+// kubernetes_live.namespace runtime-context lookups (451 = 450 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "d079f4f951d23a6a9b308607b9c6ded7b14d005b7154e19494178f592124ba00"
-	goldenBootstrapDefinitionsCount  = 450
+	goldenBootstrapDefinitionsDigest = "2af37a5a87c8ab76d995a33f7fe1ba34bec7dbcdb4928939a98e014ee4b55937"
+	goldenBootstrapDefinitionsCount  = 451
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
