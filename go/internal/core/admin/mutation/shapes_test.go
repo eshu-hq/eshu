@@ -283,15 +283,11 @@ func TestProbeSchemaAcceptsAllManifests(t *testing.T) {
 	})
 }
 
-// coreserveGrantManifests parses every non-test .go file in go/coreserve and
-// extracts every exported zero-arg function that returns a literal
-// []AdminMutationGrant slice. Keeping this cross-check in mutation_test catches
-// drift between go/coreserve reader manifests and shapes_generated.go before
-// go/coreserve re-pins its parent module commit.
+// coreserveGrantManifests extracts every exported literal grant manifest from
+// non-test go/coreserve/*.go files and fails closed on unsupported forms.
 func coreserveGrantManifests(t *testing.T) map[string][]mutation.Grant {
 	t.Helper()
-	coreserveDir := filepath.Join("..", "..", "..", "..", "coreserve")
-	out, err := parseCoreserveGrantManifestsDir(t, coreserveDir)
+	out, err := parseCoreserveGrantManifestsDir(t, filepath.Join("..", "..", "..", "..", "coreserve"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,11 +297,8 @@ func coreserveGrantManifests(t *testing.T) map[string][]mutation.Grant {
 func parseCoreserveGrantManifestsDir(t *testing.T, coreserveDir string) (map[string][]mutation.Grant, error) {
 	t.Helper()
 	files, err := filepath.Glob(filepath.Join(coreserveDir, "*.go"))
-	if err != nil {
-		return nil, fmt.Errorf("glob %s: %w", coreserveDir, err)
-	}
-	if len(files) == 0 {
-		return nil, fmt.Errorf("no Go files found under %s", coreserveDir)
+	if err != nil || len(files) == 0 {
+		return nil, fmt.Errorf("glob %s: %d files, err=%v", coreserveDir, len(files), err)
 	}
 	fset := token.NewFileSet()
 	out := map[string][]mutation.Grant{}
@@ -341,26 +334,37 @@ func parseCoreserveGrantManifestsDir(t *testing.T, coreserveDir string) (map[str
 }
 
 func returnsAdminMutationGrantSlice(fn *ast.FuncDecl) bool {
-	if fn.Type.Results == nil || len(fn.Type.Results.List) != 1 {
+	if fn.Type.Results == nil {
 		return false
 	}
-	arr, ok := fn.Type.Results.List[0].Type.(*ast.ArrayType)
-	if !ok || arr.Len != nil {
-		return false
+	for _, field := range fn.Type.Results.List {
+		arr, ok := field.Type.(*ast.ArrayType)
+		if !ok || arr.Len != nil {
+			continue
+		}
+		if id, ok := arr.Elt.(*ast.Ident); ok && id.Name == "AdminMutationGrant" {
+			return true
+		}
+		if sel, ok := arr.Elt.(*ast.SelectorExpr); ok && isIdent(sel.X, "mutation") && sel.Sel.Name == "Grant" {
+			return true
+		}
 	}
-	id, ok := arr.Elt.(*ast.Ident)
-	return ok && id.Name == "AdminMutationGrant"
+	return false
+}
+
+func isIdent(expr ast.Expr, name string) bool {
+	id, ok := expr.(*ast.Ident)
+	return ok && id.Name == name
 }
 
 func singleReturnExpr(fn *ast.FuncDecl) ast.Expr {
 	if fn.Body == nil || len(fn.Body.List) != 1 {
 		return nil
 	}
-	ret, ok := fn.Body.List[0].(*ast.ReturnStmt)
-	if !ok || len(ret.Results) != 1 {
-		return nil
+	if ret, ok := fn.Body.List[0].(*ast.ReturnStmt); ok && len(ret.Results) == 1 {
+		return ret.Results[0]
 	}
-	return ret.Results[0]
+	return nil
 }
 
 func parseGrantSliceLiteral(t *testing.T, path, fnName string, lit *ast.CompositeLit) []mutation.Grant {
@@ -436,15 +440,8 @@ func parseMappedIdent[T any](t *testing.T, path, fnName string, row int, label s
 }
 
 func isMutationForwarder(call *ast.CallExpr) bool {
-	if len(call.Args) != 0 {
-		return false
-	}
 	sel, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok {
-		return false
-	}
-	pkg, ok := sel.X.(*ast.Ident)
-	return ok && pkg.Name == "mutation" && sel.Sel.IsExported()
+	return ok && len(call.Args) == 0 && isIdent(sel.X, "mutation") && sel.Sel.IsExported()
 }
 
 func TestParseCoreserveGrantManifestsDirFailClosed(t *testing.T) {
@@ -454,6 +451,7 @@ func TestParseCoreserveGrantManifestsDirFailClosed(t *testing.T) {
 	}{
 		{"local slice", "package coreserve\nfunc LocalGrants() []AdminMutationGrant { g := []AdminMutationGrant{}; return g }\n", "unsupported body"},
 		{"helper call", "package coreserve\nfunc HelperGrants() []AdminMutationGrant { return buildGrants() }\n", "unsupported body"},
+		{"mutation.Grant slice", "package coreserve\nfunc DirectGrants() []mutation.Grant { return buildGrants() }\n", "unsupported body"},
 		{"parameterized", "package coreserve\nfunc ParamGrants(x string) []AdminMutationGrant { return nil }\n", "takes parameters"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
