@@ -69,12 +69,13 @@ func openCorePostgres(
 	return internalruntime.OpenBoundedPostgres(ctx, getenv, logger)
 }
 
-// openCoreStores bootstraps telemetry and opens Postgres and the pinned
-// Neo4j driver. The caller owns the returned cleanup.
+// openCoreStores bootstraps telemetry and opens Postgres and, when openGraph
+// is true, the pinned Neo4j driver. The caller owns the returned cleanup.
 func openCoreStores(
 	ctx context.Context,
 	getenv func(string) string,
 	logger *slog.Logger,
+	openGraph bool,
 ) (*coreStores, error) {
 	bootstrap, err := telemetry.NewBootstrap("eshu-core-api")
 	if err != nil {
@@ -89,23 +90,35 @@ func openCoreStores(
 		_ = providers.Shutdown(context.Background())
 		return nil, fmt.Errorf("open postgres: %w", err)
 	}
-	driver, neo4jCfg, err := internalruntime.OpenNeo4jDriver(ctx, getenv)
-	if err != nil {
-		_ = rawDB.Close()
-		_ = providers.Shutdown(context.Background())
-		return nil, fmt.Errorf("open neo4j driver: %w", err)
+	var (
+		driver   neo4jdriver.DriverWithContext
+		neo4jCfg internalruntime.Neo4jConfig
+	)
+	if openGraph {
+		driver, neo4jCfg, err = internalruntime.OpenNeo4jDriver(ctx, getenv)
+		if err != nil {
+			_ = rawDB.Close()
+			_ = providers.Shutdown(context.Background())
+			return nil, fmt.Errorf("open neo4j driver: %w", err)
+		}
+		logger.Info("backends connected",
+			telemetry.EventAttr("runtime.backends.connected"),
+			slog.String("neo4j_uri", neo4jCfg.URI),
+			slog.String("neo4j_database", neo4jCfg.DatabaseName))
+	} else {
+		logger.Info("backends connected",
+			telemetry.EventAttr("runtime.backends.connected"),
+			slog.Bool("graph_skipped", true))
 	}
-	logger.Info("backends connected",
-		telemetry.EventAttr("runtime.backends.connected"),
-		slog.String("neo4j_uri", neo4jCfg.URI),
-		slog.String("neo4j_database", neo4jCfg.DatabaseName))
 	return &coreStores{
 		postgres:    rawDB,
 		graphDriver: driver,
 		graphConfig: neo4jCfg,
 		telemetry:   providers,
 		shutdown: func() {
-			_ = driver.Close(context.Background())
+			if driver != nil {
+				_ = driver.Close(context.Background())
+			}
 			_ = rawDB.Close()
 			_ = providers.Shutdown(context.Background())
 		},
@@ -207,6 +220,13 @@ func adminProofExternalFromEnv(getenv func(string) string) bool {
 }
 
 func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger, addr string) error {
+	if apiHTTPDisabledFromEnv(getenv) {
+		return serveHTTPDisabled(ctx, getenv, logger, addr)
+	}
+	return serveFullAPI(ctx, getenv, logger, addr)
+}
+
+func serveFullAPI(ctx context.Context, getenv func(string) string, logger *slog.Logger, addr string) error {
 	profile, backend, err := coreRuntimeConfig(getenv)
 	if err != nil {
 		return err
@@ -220,7 +240,7 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger,
 	}
 	defer closeCoreCapture(captureSession, logger)
 
-	stores, err := openCoreStores(ctx, getenv, logger)
+	stores, err := openCoreStores(ctx, getenv, logger, true)
 	if err != nil {
 		return err
 	}

@@ -34,8 +34,14 @@ three-leg test (`core_served_methods_test.go`).
 All operator input arrives through the environment (flags carry only the
 listen address):
 
-- `ESHU_QUERY_PROFILE` (default `production`)
-- `ESHU_GRAPH_BACKEND` (must be `neo4j`; anything else fails startup)
+- `ESHU_CORE_API_HTTP_DISABLED` (opt-in; exact value `1` disables the `:8080`
+  API HTTP surface, skips Neo4j and `query.NewCoreServeMux`, and serves only
+  `GET /health`, `GET /readyz` via Postgres ping, and `GET /metrics` on
+  `:8080` while keeping admin bootstrap seeding, OIDC session refresh, and
+  the `:8089` commit listener running; any other value keeps the full API
+  HTTP mux unchanged)
+- `ESHU_QUERY_PROFILE` (default `production`; unused when `ESHU_CORE_API_HTTP_DISABLED=1`)
+- `ESHU_GRAPH_BACKEND` (must be `neo4j` unless `ESHU_CORE_API_HTTP_DISABLED=1`; anything else fails startup)
 - Postgres: `ESHU_FACT_STORE_DSN` / `ESHU_CONTENT_STORE_DSN` /
   `ESHU_POSTGRES_DSN` via `runtime.OpenBoundedPostgres` (wraps the pgx
   connector with `boundederr.NewConnector` so driver errors recorded onto OTel
@@ -72,7 +78,8 @@ listen address):
 
 - `GET /health` — shallow process check (`{"status":"ok"}`), public.
 - `GET /readyz` — backend-gated: 200 only when both Postgres and Neo4j
-  answer, else the permanent 503 with no `Retry-After`, public.
+  answer (or when Postgres answers if `ESHU_CORE_API_HTTP_DISABLED=1`), else
+  the permanent 503 with no `Retry-After`, public.
 
 ## Rollback plan: commit listener (issue #11064)
 
