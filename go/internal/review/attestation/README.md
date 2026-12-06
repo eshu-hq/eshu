@@ -110,8 +110,11 @@ anchor head, counts and the unenforced list; a spent owner order also logs the
 token id and kind. The remote URL is not logged because it can carry credentials.
 Entries are written with one `O_APPEND` write, so on a local filesystem
 concurrent pushes do not tear each other's lines. A failed log write prints a warning and does not change the
-decision. An owner can audit every push logged as `human`, and a human push at a
-time the owner did not push is the trace of the evasion the hook cannot stop.
+decision. An owner can audit every `class=human` push and every
+`lane=owner-order` pass (with `token_id`, `token_kind`, and `reason`) against
+actual owner authorizations; a `human` push or `owner-order` spend at a time
+the owner did not authorize one is the trace of local evasion the hook cannot
+stop, and CI remains the non-bypassable gate.
 
 ## Known limits
 
@@ -131,6 +134,16 @@ time the owner did not push is the trace of the evasion the hook cannot stop.
 - The replay base is the local `refs/remotes/origin/main`, which an agent can
   move with `git update-ref`. That is the same trust level as a self-captured
   receipt, so this is recorded as NOT_COVERED rather than fixed; CI stays the gate.
+- NOT_COVERED (same-UID local trust boundary for owner-order tokens):
+  `orders.MintTerminal` refuses agent callers on the CLI path and tokens are
+  one-spend via atomic rename, but token files are plain JSON in
+  `<git-common-dir>/eshu-review/owner-orders/` (writable by the same local UID
+  as the agent). A process with git-dir write access can create a token file
+  directly without calling `MintTerminal` or the kit prompt hook — the same
+  local trust boundary as a self-captured receipt or `git update-ref`.
+  `push-log.jsonl` logs every `lane=owner-order` pass (with `token_id`,
+  `token_kind`, and `reason`) alongside every `class=human` push for owner
+  audit, and CI remains the non-bypassable gate.
 - The walk matches the `comm` basename. A harness that runs as `node` or `bun`
   does not match until its real executable name is verified.
 

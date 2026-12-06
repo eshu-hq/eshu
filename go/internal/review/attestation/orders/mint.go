@@ -22,7 +22,7 @@ import (
 
 // ErrMintByAgent is returned when the terminal mint runs under an agent
 // harness. The ancestry signal that separates the owner from an agent guards
-// the mint, so an agent cannot give itself an order.
+// the CLI mint path so an agent cannot mint through MintTerminal.
 var ErrMintByAgent = errors.New("an owner order is minted by the owner in their own terminal; this process has an agent ancestor")
 
 // MintOptions are the inputs and seams of the terminal mint.

@@ -173,9 +173,17 @@ NOT_COVERED:
   scoped review and a receipt, or an owner order.
 - A branch whose anchor commit lacks `specs/review-lanes.v1.yaml` has no lanes
   until a review is captured on a commit that carries it.
-- Owner orders on a harness with no prompt hook and no write guard depend on the
-  terminal mint. If a harness runs the mint's `ps` walk and finds no agent
-  ancestor (a detached pane), it cannot tell the owner from the agent.
+- Owner-order tokens are plain JSON files in
+  `<git-common-dir>/eshu-review/owner-orders/` (writable by the same local UID
+  as the agent). The terminal mint refuses agent callers on the CLI path and
+  tokens are one-spend via atomic rename, but a process with git-dir write
+  access can create a token file directly without calling the mint or the kit
+  prompt hook (the same local trust boundary as a self-captured receipt or
+  `git update-ref`), and a detached pane running the mint has no agent
+  ancestor. Every `lane=owner-order` pass is logged to `push-log.jsonl` with
+  `token_id`, `token_kind`, and `reason` alongside `class=human` pushes so the
+  owner can audit spends against actual authorizations; CI remains the
+  non-bypassable gate.
 - Under pre-commit, the tag rule covers only a tag push on a commit the remote
   lacks. pre-commit runs no hook for a tag on a commit the remote already has or
   for any tag delete, so an agent tag on an unmerged commit the remote already

@@ -2,8 +2,9 @@
 
 ## Purpose
 
-Let the owner authorize one agent push without a review receipt, and make that
-authorization unforgeable by the agent and spendable once.
+Let the owner authorize one agent push without a review receipt, with
+one-spend enforcement on the CLI and prompt-hook paths and an auditable log of
+every spent token.
 
 ## Ownership boundary
 
@@ -52,9 +53,25 @@ verdict types. The tests use `attestation/testrepo`.
 
 ## Operator signals
 
-`attestation.PrePush` logs a spent order with its token id and kind and prints a
-line naming the order. A refusal prints the `push it` phrase and the exact
-terminal command.
+`attestation.PrePush` logs every `lane=owner-order` pass to `push-log.jsonl`
+with `token_id`, `token_kind`, and `reason` (alongside every `class=human`
+push) and prints a line naming the order, so the owner can audit both `human`
+pushes and `owner-order` spends against actual owner authorizations. A refusal
+prints the `push it` phrase and the exact terminal command.
+
+## Known limits
+
+- `MintTerminal` refuses agent callers on the CLI path, and tokens are
+  one-spend via atomic rename into `owner-orders/used/`.
+- `NOT_COVERED` (same-UID local trust boundary): because token files are plain
+  JSON in `<git-common-dir>/eshu-review/owner-orders/` (writable by the same
+  local UID as the agent), a process with git-dir write access can create a
+  token file directly without calling `MintTerminal` or the kit prompt hook —
+  the same local trust boundary as a self-captured receipt or `git update-ref`.
+  `push-log.jsonl` records every `lane=owner-order` pass (with `token_id`,
+  `token_kind`, and `reason`) alongside every `class=human` push so the owner
+  can audit spends against actual authorizations, and CI remains the
+  non-bypassable gate.
 
 ## Change guidance
 

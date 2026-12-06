@@ -30,6 +30,7 @@ const (
 	tokenKindTerminal = "terminal"
 	orderTimeFormat   = "2006-01-02T15:04:05Z"
 	maxTokenBytes     = 64 * 1024
+	maxClockSkew      = 2 * time.Minute
 )
 
 // Token is one token file. The field order is the key order on disk,
@@ -142,6 +143,12 @@ func (t Token) validate(name string, now time.Time) error {
 	expires, err := time.Parse(orderTimeFormat, t.ExpiresAt)
 	if err != nil {
 		return fmt.Errorf("expires_at: %w", err)
+	}
+	if minted.After(now.Add(maxClockSkew)) {
+		return fmt.Errorf("minted_at %s is more than %s in the future", t.MintedAt, maxClockSkew)
+	}
+	if expires.Before(minted) {
+		return fmt.Errorf("expires_at %s is before minted_at %s", t.ExpiresAt, t.MintedAt)
 	}
 	if expires.After(minted.Add(TTL)) {
 		return fmt.Errorf("expires_at is more than %s after minted_at", TTL)

@@ -164,6 +164,18 @@ func TestOwnerOrderRedCases(t *testing.T) {
 			tok.ExpiresAt = orderClock.Add(10 * time.Hour).Format(orderTimeFormat)
 			return tok
 		}, harnessChain(4242, harnessStart), "more than"},
+		{"a future-dated minted_at beyond clock skew", func(string) Token {
+			tok := promptToken(tokenA)
+			tok.MintedAt = orderClock.Add(10 * time.Minute).Format(orderTimeFormat)
+			tok.ExpiresAt = orderClock.Add(10*time.Minute + TTL).Format(orderTimeFormat)
+			return tok
+		}, harnessChain(4242, harnessStart), "in the future"},
+		{"expires_at before minted_at", func(string) Token {
+			tok := promptToken(tokenA)
+			tok.MintedAt = orderClock.Add(time.Minute).Format(orderTimeFormat)
+			tok.ExpiresAt = orderClock.Add(30 * time.Second).Format(orderTimeFormat)
+			return tok
+		}, harnessChain(4242, harnessStart), "before minted_at"},
 		{"a wrong schema", func(string) Token {
 			tok := promptToken(tokenA)
 			tok.Schema = "eshu.owner-order.v2"

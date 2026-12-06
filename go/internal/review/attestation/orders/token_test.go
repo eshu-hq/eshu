@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestOrderLineGrammar(t *testing.T) {
@@ -120,5 +121,68 @@ func TestOrderLineMatchesTheSharedTable(t *testing.T) {
 	}
 	if rows != 55 {
 		t.Fatalf("the grammar table has %d rows, want the kit's 55", rows)
+	}
+}
+
+func TestTokenValidateTimeWindow(t *testing.T) {
+	t.Parallel()
+	now := orderClock
+	for _, tc := range []struct {
+		name    string
+		minted  time.Time
+		expires time.Time
+		wantErr string
+	}{
+		{
+			name:    "future minted_at beyond clock skew is rejected",
+			minted:  now.Add(2*time.Minute + time.Second),
+			expires: now.Add(2*time.Minute + time.Second + TTL),
+			wantErr: "in the future",
+		},
+		{
+			name:    "future minted_at well beyond clock skew is rejected",
+			minted:  now.Add(30 * time.Minute),
+			expires: now.Add(30*time.Minute + TTL),
+			wantErr: "in the future",
+		},
+		{
+			name:    "minted_at within clock skew is accepted",
+			minted:  now.Add(time.Minute),
+			expires: now.Add(time.Minute + TTL),
+		},
+		{
+			name:    "minted_at at exact clock skew boundary is accepted",
+			minted:  now.Add(2 * time.Minute),
+			expires: now.Add(2*time.Minute + TTL),
+		},
+		{
+			name:    "expires_at before minted_at is rejected even before expiry",
+			minted:  now.Add(time.Minute),
+			expires: now.Add(30 * time.Second),
+			wantErr: "before minted_at",
+		},
+		{
+			name:    "expires_at before minted_at in the past is rejected as inverted",
+			minted:  now.Add(-5 * time.Minute),
+			expires: now.Add(-10 * time.Minute),
+			wantErr: "before minted_at",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tok := promptToken(tokenA)
+			tok.MintedAt = tc.minted.Format(orderTimeFormat)
+			tok.ExpiresAt = tc.expires.Format(orderTimeFormat)
+			err := tok.validate(tok.ID+".json", now)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("validate() unexpected error = %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("validate() error = %v, want substring %q", err, tc.wantErr)
+			}
+		})
 	}
 }
