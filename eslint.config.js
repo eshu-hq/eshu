@@ -10,6 +10,9 @@
 // Acceptance contract: the `lint` job in `.github/workflows/frontend.yml`
 // runs this configuration and fails on any reported violation.
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import reactPlugin from "eslint-plugin-react";
@@ -17,6 +20,12 @@ import reactHooksPlugin from "eslint-plugin-react-hooks";
 import importPlugin from "eslint-plugin-import";
 import prettierConfig from "eslint-config-prettier";
 import globals from "globals";
+
+import { consoleGuardPlugin } from "./scripts/lib/eslint-console-guard.mjs";
+
+const consoleRatchetBaseline = JSON.parse(
+  readFileSync(join(import.meta.dirname, "specs", "console-eslint-ratchet.v1.json"), "utf8"),
+);
 
 export default tseslint.config(
   {
@@ -148,14 +157,50 @@ export default tseslint.config(
       "import/order": [
         "error",
         {
-          groups: [
-            "builtin",
-            "external",
-            "internal",
-            ["parent", "sibling", "index"],
-          ],
+          groups: ["builtin", "external", "internal", ["parent", "sibling", "index"]],
           "newlines-between": "always",
           alphabetize: { order: "asc", caseInsensitive: true },
+        },
+      ],
+
+      // Issue #12038: enforce layer boundaries across the console app and keep
+      // the root marketing site (./src) isolated from apps/console/src.
+      "import/no-restricted-paths": [
+        "error",
+        {
+          basePath: import.meta.dirname,
+          zones: [
+            {
+              target: "./apps/console/src/api",
+              from: "./apps/console/src/components",
+              message:
+                "apps/console/src/api/ is the transport/data layer and must not import UI components from apps/console/src/components/ (#12038).",
+            },
+            {
+              target: "./apps/console/src/api",
+              from: "./apps/console/src/pages",
+              message:
+                "apps/console/src/api/ is the transport/data layer and must not import page modules from apps/console/src/pages/ (#12038).",
+            },
+            {
+              target: "./apps/console/src/components",
+              from: "./apps/console/src/pages",
+              message:
+                "apps/console/src/components/ holds shared UI primitives and must not import page modules from apps/console/src/pages/ (#12038).",
+            },
+            {
+              target: "./apps/console/src",
+              from: "./src",
+              message:
+                "apps/console/src/ must not import from the root marketing site (./src) (#12038).",
+            },
+            {
+              target: "./src",
+              from: "./apps/console/src",
+              message:
+                "The root marketing site (./src) must not import from the console app (./apps/console/src) (#12038).",
+            },
+          ],
         },
       ],
 
@@ -173,10 +218,15 @@ export default tseslint.config(
       "react/react-in-jsx-scope": "off",
       "react/jsx-uses-react": "off",
 
-      // Hook rules — the rules-of-hooks check catches unconditional hooks in
-      // conditionals / loops, which is the most common React footgun.
+      // Hook rules — rules-of-hooks and exhaustive-deps are both hard errors
+      // (#12038) so stale closures and missing hook dependencies fail CI.
       "react-hooks/rules-of-hooks": "error",
-      "react-hooks/exhaustive-deps": "warn",
+      "react-hooks/exhaustive-deps": "error",
+
+      // Issue #12038: catch fire-and-forget promises and async callbacks passed
+      // to void-returning attributes/handlers.
+      "@typescript-eslint/no-floating-promises": "error",
+      "@typescript-eslint/no-misused-promises": "error",
     },
     settings: {
       react: { version: "detect" },
@@ -191,6 +241,26 @@ export default tseslint.config(
           ],
         },
       },
+    },
+  },
+
+  // Issue #12038: ban new raw useEffect, setTimeout, requestAnimationFrame,
+  // and requestIdleCallback calls in console pages and admin panels, with a
+  // shrink-only per-file baseline for pre-existing callsites.
+  {
+    files: ["apps/console/src/pages/**/*.{ts,tsx}", "apps/console/src/admin/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.ts", "**/*.test.tsx"],
+    plugins: {
+      "console-guard": consoleGuardPlugin,
+    },
+    rules: {
+      "console-guard/no-raw-page-effects": [
+        "error",
+        {
+          rootDir: import.meta.dirname,
+          baseline: consoleRatchetBaseline.pagesRawEffectTimer.files,
+        },
+      ],
     },
   },
 
@@ -267,14 +337,6 @@ export default tseslint.config(
       // each handler. Off here so the first lint pass does not turn a
       // clean refactor into a 466-file churn.
       "@typescript-eslint/require-await": "off",
-      // no-floating-promises + no-misused-promises: React handlers and
-      // side-effect chains fire Promise-returning callbacks without await
-      // in many places. The right fix is to wrap each one in `void ...` /
-      // `.catch(...)` or to retype the handler — that is a deliberate
-      // refactor PR, not a lint-gate PR. Off until each callsite is
-      // audited in a follow-up.
-      "@typescript-eslint/no-floating-promises": "off",
-      "@typescript-eslint/no-misused-promises": "off",
       // unbound-method: vitest matchers (`expect(spy.method).toHaveBeenCalled()`)
       // and React refs routinely hand a method reference to another function.
       // The rule is correct in principle but produces hundreds of false

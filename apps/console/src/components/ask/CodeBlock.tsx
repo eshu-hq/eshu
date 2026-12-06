@@ -10,7 +10,13 @@ const TOKEN =
   /("(?:[^"\\]|\\.)*"\s*:)|("(?:[^"\\]|\\.)*")|(\btrue\b|\bfalse\b|\bnull\b)|(-?\d+\.?\d*)|(^\s*-?\s*[A-Za-z_][\w.-]*(?=:))/g;
 
 /** A read-only, line-numbered code block with token highlighting. */
-export function CodeBlock({ content, format }: { readonly content: string; readonly format: string }): React.JSX.Element {
+export function CodeBlock({
+  content,
+  format,
+}: {
+  readonly content: string;
+  readonly format: string;
+}): React.JSX.Element {
   const lines = content.split("\n");
   return (
     <pre className="cb-pre">
@@ -43,31 +49,31 @@ function highlight(line: string, format: string): ReactNode {
       out.push(
         <span className="cb-key" key={key++}>
           {match[1]}
-        </span>
+        </span>,
       );
     } else if (match[2]) {
       out.push(
         <span className="cb-str" key={key++}>
           {match[2]}
-        </span>
+        </span>,
       );
     } else if (match[3]) {
       out.push(
         <span className="cb-bool" key={key++}>
           {match[3]}
-        </span>
+        </span>,
       );
     } else if (match[4]) {
       out.push(
         <span className="cb-num" key={key++}>
           {match[4]}
-        </span>
+        </span>,
       );
     } else if (match[5]) {
       out.push(
         <span className="cb-key" key={key++}>
           {match[5]}
-        </span>
+        </span>,
       );
     }
     last = match.index + match[0].length;

@@ -1,10 +1,7 @@
-import type {
-  ServiceSupportEvidence,
-  ServiceSupportOverview
-} from "../api/serviceSupportEvidence";
+import type { ServiceSupportEvidence, ServiceSupportOverview } from "../api/serviceSupportEvidence";
 
 export function ServiceSupportEvidencePanel({
-  support
+  support,
 }: {
   readonly support: ServiceSupportOverview | undefined;
 }): React.JSX.Element | null {
@@ -19,7 +16,9 @@ export function ServiceSupportEvidencePanel({
       </div>
       <div className="service-chip-row" aria-label="Support evidence counts">
         <span>{countLabel(support.workItemCount, "Jira/work item", "Jira/work items")}</span>
-        <span>{countLabel(support.incidentRoutingCount, "PagerDuty route", "PagerDuty routes")}</span>
+        <span>
+          {countLabel(support.incidentRoutingCount, "PagerDuty route", "PagerDuty routes")}
+        </span>
         {support.ambiguousCount > 0 ? (
           <span>{countLabel(support.ambiguousCount, "ambiguous", "ambiguous")}</span>
         ) : null}
@@ -38,13 +37,10 @@ export function ServiceSupportEvidencePanel({
   );
 }
 
-function SupportEvidenceCard({
-  row
-}: {
-  readonly row: ServiceSupportEvidence;
-}): React.JSX.Element {
-  const chips = [row.provider, row.issueType, row.status, row.outcome]
-    .filter((value): value is string => value !== undefined && value.length > 0);
+function SupportEvidenceCard({ row }: { readonly row: ServiceSupportEvidence }): React.JSX.Element {
+  const chips = [row.provider, row.issueType, row.status, row.outcome].filter(
+    (value): value is string => value !== undefined && value.length > 0,
+  );
   return (
     <article>
       <div>
@@ -53,7 +49,9 @@ function SupportEvidenceCard({
       </div>
       {chips.length > 0 ? (
         <div className="service-chip-row">
-          {chips.map((chip) => <span key={`${row.factId}:${chip}`}>{chip}</span>)}
+          {chips.map((chip) => (
+            <span key={`${row.factId}:${chip}`}>{chip}</span>
+          ))}
         </div>
       ) : null}
       <p>{row.sourceUrlText ?? row.factKind}</p>

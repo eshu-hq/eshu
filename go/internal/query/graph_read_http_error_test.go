@@ -11,6 +11,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 func TestWriteGraphReadErrorMapsOnlyGraphPolicyFailures(t *testing.T) {
@@ -50,5 +57,33 @@ func TestWriteGraphReadErrorMapsOnlyGraphPolicyFailures(t *testing.T) {
 	}
 	if WriteGraphReadError(rec, req, errors.New("syntax error"), "platform_impact.context_overview") {
 		t.Fatal("unrelated error must remain unhandled")
+	}
+}
+
+func TestWriteGraphReadErrorMarksSnapshotExportRefusalOnSpan(t *testing.T) {
+	t.Parallel()
+
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+	ctx, span := provider.Tracer("test").Start(context.Background(), "request")
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/code/topics/investigate", nil).WithContext(ctx)
+	req.Header.Set("Accept", EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	refusal := fmt.Errorf("root wrapper: %w", db.ErrSnapshotExportUnqualified)
+	if !WriteGraphReadError(rec, req, refusal, "code_search.topic_investigation") {
+		t.Fatal("WriteGraphReadError() handled = false, want true")
+	}
+	span.End()
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", rec.Code)
+	}
+	if got := rec.Header().Get("Retry-After"); got != "" {
+		t.Fatalf("Retry-After = %q, want empty", got)
+	}
+	ended := recorder.Ended()
+	if len(ended) != 1 || ended[0].Status().Code != codes.Error ||
+		ended[0].Status().Description != querycontract.SnapshotExportUnqualifiedReason || len(ended[0].Events()) == 0 {
+		t.Fatalf("span not marked with refusal: %+v", ended)
 	}
 }

@@ -56,9 +56,11 @@ is stuck-generation age — the 3 AM alarm.
 
 ## The tuning stack — what to turn, where the knobs live
 
-NornicDB is the **default** canonical backend; Neo4j is compatibility only.
+Neo4j is the canonical graph backend; NornicDB is secondary and not supported
+for deployment (see `AGENTS.md` and
+`docs/internal/design/7331-neo4j-primary-graph-backend-decision.md`).
 
-- **NornicDB knobs** → `docs/public/reference/nornicdb-tuning.md`. The knobs
+- **NornicDB knobs (secondary / unsupported for deployment)** → `docs/public/reference/nornicdb-tuning.md`. The knobs
   (values in the doc): `ESHU_CANONICAL_WRITE_TIMEOUT`,
   `ESHU_NORNICDB_PHASE_GROUP_STATEMENTS`,
   `ESHU_NORNICDB_FILE_PHASE_GROUP_STATEMENTS`, `ESHU_NORNICDB_FILE_BATCH_SIZE`,
@@ -92,7 +94,7 @@ NornicDB is the **default** canonical backend; Neo4j is compatibility only.
 | Harness | Asserts | Run |
 | --- | --- | --- |
 | `scripts/verify-performance-evidence.sh` | Hot-path file changes carry a `Performance`/`Benchmark`/`No-Regression Evidence:` marker + an observability marker in the PR description (CI gate). | `ESHU_PERFORMANCE_EVIDENCE_BASE=origin/main bash scripts/verify-performance-evidence.sh --pr-body <pr-body-file>` |
-| `scripts/verify-query-plan-regression.sh` | Hot Cypher fixture obeys the NornicDB schema contract (no unbounded traversals, unlabeled anchors, unordered pagination). | `cd go && go test ./internal/queryplan -count=1` |
+| `scripts/verify-query-plan-regression.sh` | Hot Cypher fixture obeys the canonical Neo4j graph schema and query-plan contract (no unbounded traversals, unlabeled anchors, unordered pagination). | `cd go && go test ./internal/queryplan -count=1` |
 | `scripts/verify-scale-corpus-suite.sh` | The scale-lab corpus contract (`specs/scale-lab-corpus.v1.yaml`): slots, domains, and the metric set. | `bash scripts/verify-scale-corpus-suite.sh --spec specs/scale-lab-corpus.v1.yaml` |
 | `scripts/verify-scale-benchmark-artifact.sh` | A benchmark result JSON (`specs/scale-benchmark-artifact.v1.yaml`): schema, before/after, backend matrix, privacy. | `bash scripts/verify-scale-benchmark-artifact.sh --spec specs/scale-benchmark-artifact.v1.yaml --artifact <file>` |
 

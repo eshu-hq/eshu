@@ -263,7 +263,7 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 	// resolves nothing and makes no graph call.
 	start, err := h.resolveAnchor(r.Context(), checker, access, "start_id", req.Start)
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, "platform_impact.resource_to_code") {
+		if tracing.WriteGraphReadError(w, r, err, "platform_impact.resource_to_code") {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceToCodeStartFailedMessage)
@@ -293,7 +293,7 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 		rows, rerr := h.Neo4j.Run(traversal.Context(), cypher, params)
 		if rerr != nil {
 			traversal.ObserveRun(r.Context(), h.Instruments, nil, rerr)
-			if querycontract.WriteGraphReadError(w, r, rerr, "platform_impact.resource_to_code") {
+			if tracing.WriteGraphReadError(w, r, rerr, "platform_impact.resource_to_code") {
 				return
 			}
 			tracing.WriteServerFailure(w, r, rerr, http.StatusInternalServerError, resourceToCodePathsFailedMessage)
@@ -309,7 +309,7 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 				return ownership.FromIdentities(h.pathProbe().PathNodes(row["ns"]))
 			})
 			if err != nil {
-				if querycontract.WriteGraphReadError(w, r, err, "platform_impact.resource_to_code") {
+				if tracing.WriteGraphReadError(w, r, err, "platform_impact.resource_to_code") {
 					return
 				}
 				tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceToCodeOwnershipFailedMessage)
@@ -392,7 +392,7 @@ func (h *Handler) explainDependencyPath(w http.ResponseWriter, r *http.Request) 
 	// shortestPath runs; otherwise both render the unknown-endpoint 404 (#5167).
 	sourceNode, targetNode, err := h.resolveDependencyPathAnchors(r.Context(), checker, access, req.Source, req.Target)
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, "platform_impact.dependency_path") {
+		if tracing.WriteGraphReadError(w, r, err, "platform_impact.dependency_path") {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, dependencyPathEndpointsFailedMessage)
@@ -418,7 +418,7 @@ RETURN length(path) AS depth, nodes(path) AS ns, relationships(path) AS rels`,
 	// Anchor on the resolved canonical ids (the caller may have passed a name).
 	row, err := h.Neo4j.RunSingle(r.Context(), cypher, map[string]any{"source_id": sourceNode.ID, "target_id": targetNode.ID})
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, "platform_impact.dependency_path") {
+		if tracing.WriteGraphReadError(w, r, err, "platform_impact.dependency_path") {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, dependencyPathQueryFailedMessage)
@@ -437,7 +437,7 @@ RETURN length(path) AS depth, nodes(path) AS ns, relationships(path) AS rels`,
 		// the answer is indistinguishable from no path.
 		filter, ferr := checker.FilterPaths(r.Context(), access, [][]ownership.Node{ownership.FromIdentities(pathNodes)})
 		if ferr != nil {
-			if querycontract.WriteGraphReadError(w, r, ferr, "platform_impact.dependency_path") {
+			if tracing.WriteGraphReadError(w, r, ferr, "platform_impact.dependency_path") {
 				return
 			}
 			tracing.WriteServerFailure(w, r, ferr, http.StatusInternalServerError, dependencyPathOwnershipFailedMessage)

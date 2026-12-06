@@ -123,6 +123,7 @@ gates:
       - "eslint.config.js"
       - "scripts/verify-eslint-config.sh"
       - "scripts/test-eslint-config.sh"
+      - "specs/console-eslint-ratchet.v1.json"
       # The eslint self-test (test-eslint-config.sh) reads the lint fixtures, so
       # a fixture change must re-run this gate (it is in frontend.yml's filter).
       - "tests/lint-fixture/**"

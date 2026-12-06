@@ -103,7 +103,7 @@ func WriteBundle(out io.Writer, raw []byte, outPath string) error {
 // path is given.
 func ReadBundleInput(in io.Reader, path string) ([]byte, error) {
 	if strings.TrimSpace(path) != "" {
-		raw, err := os.ReadFile(path) // #nosec G304 -- operator-supplied local validation path, not an HTTP request param //nolint:gosec
+		raw, err := os.ReadFile(path) // #nosec G304 -- operator-supplied local validation path, not an HTTP request param //nolint:gosec // operator-supplied local validation path
 		if err != nil {
 			return nil, fmt.Errorf("read evidence bundle: %w", err)
 		}

@@ -114,6 +114,12 @@ func AnalyzeCodeRelationshipsSchema() map[string]any {
 				"minimum":     float64(0),
 				"maximum":     float64(1),
 			},
+			"exclude_decorated_with": map[string]any{
+				"type":        "array",
+				"items":       map[string]any{"type": "string"},
+				"description": "Decorator names to suppress from active candidates when query_type is dead_code.",
+				"default":     []any{},
+			},
 		},
 		"required": []string{"query_type"},
 	}

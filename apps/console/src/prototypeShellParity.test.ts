@@ -19,12 +19,16 @@ describe("prototype shell parity", () => {
     expect(app).toContain("runtime.repositories");
     expect(app).toContain("runtime.repos");
     expect(app).toContain('source.mode === "live" ? liveConsoleData(ESHU, source.live) : ESHU');
-    expect(app).toContain('{ id: "repos", label: "Repositories", icon: "catalog", count: repositoryNavCount }');
-    expect(app).not.toContain('count: (m) => m.services.filter((s) => s.repo).length');
+    expect(app).toContain(
+      '{ id: "repos", label: "Repositories", icon: "catalog", count: repositoryNavCount }',
+    );
+    expect(app).not.toContain("count: (m) => m.services.filter((s) => s.repo).length");
   });
 
   it("keeps the standalone repositories route deriving names from repo slugs", () => {
-    const page = repoFile("apps/console/prototype/eshu-console/console/pages-repositories-parity.jsx");
+    const page = repoFile(
+      "apps/console/prototype/eshu-console/console/pages-repositories-parity.jsx",
+    );
 
     expect(page).toContain("function repoDisplayName(repo)");
     expect(page).toContain("repoSlugLeaf(repoText(repo.repo_slug))");
@@ -33,7 +37,9 @@ describe("prototype shell parity", () => {
   });
 
   it("keeps standalone repository grouping source-backed", () => {
-    const page = repoFile("apps/console/prototype/eshu-console/console/pages-repositories-parity.jsx");
+    const page = repoFile(
+      "apps/console/prototype/eshu-console/console/pages-repositories-parity.jsx",
+    );
 
     expect(page).toContain("Groups use source-backed repository grouping evidence");
     expect(page).toContain("repo.group_key");
@@ -45,8 +51,12 @@ describe("prototype shell parity", () => {
   });
 
   it("keeps demo-mode parity overrides from recursively capturing themselves", () => {
-    const catalogFindings = repoFile("apps/console/prototype/eshu-console/console/pages-catalog-findings-parity.jsx");
-    const operations = repoFile("apps/console/prototype/eshu-console/console/pages-operations-parity.jsx");
+    const catalogFindings = repoFile(
+      "apps/console/prototype/eshu-console/console/pages-catalog-findings-parity.jsx",
+    );
+    const operations = repoFile(
+      "apps/console/prototype/eshu-console/console/pages-operations-parity.jsx",
+    );
 
     expect(catalogFindings).not.toMatch(/function\s+(Catalog|Findings)\s*\(/);
     expect(operations).not.toMatch(/function\s+Admin\s*\(/);

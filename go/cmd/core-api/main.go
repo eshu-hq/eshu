@@ -249,6 +249,11 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger,
 		Instruments: instruments,
 		Logger:      logger,
 		APIKey:      apiKey,
+		// HTTPClient serves OIDC bearer discovery and JWKS fetches only. Same
+		// status-quo-ante posture as ProbeHTTPClient and LoginHTTPClient below:
+		// a plain 15-second client with no dial guard adopted yet. Passing nil
+		// fails startup when ESHU_AUTH_RESOURCE_URI is configured.
+		HTTPClient: &http.Client{Timeout: 15 * time.Second},
 	})
 	if err != nil {
 		return err

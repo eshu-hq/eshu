@@ -256,7 +256,7 @@ func TestMockGitHubOrgMembershipPaginationStopsAfterOnePage(t *testing.T) {
 	ts := newTestServer(t, ServerConfig{Identity: defaultTestIdentity()})
 	token := mintTestAccessToken(t, ts)
 
-	req, err := http.NewRequest(http.MethodGet, ts.URL+"/user/memberships/orgs?state=active&per_page=100&page=2", nil) //nolint:noctx
+	req, err := http.NewRequest(http.MethodGet, ts.URL+"/user/memberships/orgs?state=active&per_page=100&page=2", nil) //nolint:noctx // test request against in-process httptest server
 	if err != nil {
 		t.Fatalf("build request: %v", err)
 	}

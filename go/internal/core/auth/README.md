@@ -31,7 +31,11 @@ It lives outside `internal/query` because
   (discovery, JWKS, token exchange, GitHub identity calls); probes never
   use it.
 - `ScopedTokenDeps`, `ScopedTokenChain`, `BuildScopedTokenChain(ctx, deps)` —
-  scoped-token resolver chain plus the enforcement verdict.
+  scoped-token resolver chain plus the enforcement verdict. Wires
+  `WithTelemetry(logger, deps.Instruments)` onto the Postgres identity resolver
+  and threads `deps.HTTPClient` into `oidcbearer` when
+  `ESHU_AUTH_RESOURCE_URI` is configured (nil `HTTPClient` fails closed; never
+  falls back to `http.DefaultClient`).
 - `NewBrowserSessionResolver(db, instruments)` — session resolver for the
   auth chain; nil without a database.
 - `NewOIDCRateLimiter(getenv, instruments)` — per-process OIDC login rate

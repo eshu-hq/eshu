@@ -19,6 +19,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 const (
@@ -212,4 +213,78 @@ func assertServerFailureSpan(t *testing.T, ended []sdktrace.ReadOnlySpan, tc ser
 	if hasCanceled != tc.wantCanceled {
 		t.Fatalf("%s event recorded = %v, want %v", ClientCanceledEvent, hasCanceled, tc.wantCanceled)
 	}
+}
+
+// TestWriteGraphReadErrorMarksSnapshotExportRefusalOnSpan proves
+// tracing.WriteGraphReadError marks the request span on a shared-snapshot
+// export refusal while leaving transient graph-read unavailability Unset and
+// returning false on unrecognized errors.
+func TestWriteGraphReadErrorMarksSnapshotExportRefusalOnSpan(t *testing.T) {
+	t.Parallel()
+
+	t.Run("snapshot export refusal marks span", func(t *testing.T) {
+		t.Parallel()
+		for _, accept := range []string{querycontract.EnvelopeMIMEType, ""} {
+			recorder, ctx, span := startServerFailureSpan(t)
+			req := httptest.NewRequest(http.MethodPost, "/api/v0/code/topics/investigate", nil).WithContext(ctx)
+			if accept != "" {
+				req.Header.Set("Accept", accept)
+			}
+			rec := httptest.NewRecorder()
+			refusal := fmt.Errorf("investigate code topic: %w", db.ErrSnapshotExportUnqualified)
+			if !WriteGraphReadError(rec, req, refusal, "code_search.topic_investigation") {
+				t.Fatalf("accept=%q: WriteGraphReadError did not claim refusal", accept)
+			}
+			span.End()
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("accept=%q: status = %d, want 503", accept, rec.Code)
+			}
+			if got := rec.Header().Get("Retry-After"); got != "" {
+				t.Fatalf("accept=%q: Retry-After = %q, want empty", accept, got)
+			}
+			ended := recorder.Ended()
+			if len(ended) != 1 {
+				t.Fatalf("ended spans = %d, want 1", len(ended))
+			}
+			if ended[0].Status().Code != codes.Error || ended[0].Status().Description != querycontract.SnapshotExportUnqualifiedReason {
+				t.Fatalf("span status = %+v, want Error/%q", ended[0].Status(), querycontract.SnapshotExportUnqualifiedReason)
+			}
+			if len(ended[0].Events()) == 0 {
+				t.Fatal("expected refusal exception event on span")
+			}
+		}
+	})
+
+	t.Run("transient graph unavailable leaves span unset", func(t *testing.T) {
+		t.Parallel()
+		recorder, ctx, span := startServerFailureSpan(t)
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/example", nil).WithContext(ctx)
+		rec := httptest.NewRecorder()
+		if !WriteGraphReadError(rec, req, querycontract.ErrGraphUnavailable, "code_search.topic_investigation") {
+			t.Fatal("WriteGraphReadError did not claim ErrGraphUnavailable")
+		}
+		span.End()
+		if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") == "" {
+			t.Fatalf("status=%d Retry-After=%q, want transient 503 with Retry-After", rec.Code, rec.Header().Get("Retry-After"))
+		}
+		ended := recorder.Ended()
+		if len(ended) != 1 || ended[0].Status().Code != codes.Unset || len(ended[0].Events()) != 0 {
+			t.Fatalf("transient 503 unexpectedly marked span: status=%+v events=%d", ended[0].Status(), len(ended[0].Events()))
+		}
+	})
+
+	t.Run("unrecognized error returns false and leaves span unset", func(t *testing.T) {
+		t.Parallel()
+		recorder, ctx, span := startServerFailureSpan(t)
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/example", nil).WithContext(ctx)
+		rec := httptest.NewRecorder()
+		if WriteGraphReadError(rec, req, errors.New("other error"), "code_search.topic_investigation") {
+			t.Fatal("WriteGraphReadError claimed unrecognized error")
+		}
+		span.End()
+		ended := recorder.Ended()
+		if len(ended) != 1 || ended[0].Status().Code != codes.Unset || len(ended[0].Events()) != 0 {
+			t.Fatalf("unclaimed error modified span: status=%+v events=%d", ended[0].Status(), len(ended[0].Events()))
+		}
+	})
 }

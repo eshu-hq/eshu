@@ -1,8 +1,4 @@
-import {
-  consoleStorageKeys,
-  loadConsoleEnvironment,
-  saveConsoleEnvironment
-} from "./environment";
+import { consoleStorageKeys, loadConsoleEnvironment, saveConsoleEnvironment } from "./environment";
 
 describe("console environment config", () => {
   beforeEach(() => {
@@ -14,7 +10,7 @@ describe("console environment config", () => {
       apiKey: "",
       apiBaseUrl: "/eshu-api/",
       mode: "private",
-      recentApiBaseUrls: []
+      recentApiBaseUrls: [],
     });
   });
 
@@ -23,19 +19,17 @@ describe("console environment config", () => {
       apiKey: " local-compose-token ",
       apiBaseUrl: "http://localhost:8080",
       mode: "private",
-      recentApiBaseUrls: ["https://eshu.internal"]
+      recentApiBaseUrls: ["https://eshu.internal"],
     });
 
-    expect(window.localStorage.getItem(consoleStorageKeys.environment)).toContain(
-      "localhost"
-    );
+    expect(window.localStorage.getItem(consoleStorageKeys.environment)).toContain("localhost");
     // The bearer token is never written to web storage; it is held in memory for
     // the session only, so a reload starts with an empty key.
     expect(loadConsoleEnvironment()).toEqual({
       apiKey: "",
       apiBaseUrl: "http://localhost:8080",
       mode: "private",
-      recentApiBaseUrls: ["http://localhost:8080", "https://eshu.internal"]
+      recentApiBaseUrls: ["http://localhost:8080", "https://eshu.internal"],
     });
   });
 
@@ -44,7 +38,7 @@ describe("console environment config", () => {
       apiKey: "local-compose-token",
       apiBaseUrl: "http://localhost:8080",
       mode: "private",
-      recentApiBaseUrls: []
+      recentApiBaseUrls: [],
     });
 
     const raw = window.localStorage.getItem(consoleStorageKeys.environment) ?? "";
@@ -59,8 +53,8 @@ describe("console environment config", () => {
         apiKey: "legacy-token",
         apiBaseUrl: "http://localhost:8080",
         mode: "private",
-        recentApiBaseUrls: []
-      })
+        recentApiBaseUrls: [],
+      }),
     );
 
     expect(loadConsoleEnvironment().apiKey).toBe("");
@@ -71,13 +65,13 @@ describe("console environment config", () => {
       consoleStorageKeys.environment,
       JSON.stringify({
         apiBaseUrl: "http://localhost:8080",
-        recentApiBaseUrls: []
-      })
+        recentApiBaseUrls: [],
+      }),
     );
 
     expect(loadConsoleEnvironment()).toMatchObject({
       apiBaseUrl: "http://localhost:8080",
-      mode: "private"
+      mode: "private",
     });
   });
 });

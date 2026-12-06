@@ -107,10 +107,10 @@ repos:
         pass_filenames: false
 
       - id: agent-text-regrowth
-        name: no non-root AGENTS.md or agent-process pages regrow
+        name: no non-root AGENTS.md, AGENTS-*.md, or agent-process pages regrow
         entry: scripts/verify-agent-text-regrowth.sh
         language: script
-        files: '(^|/)AGENTS\.md$|^docs/internal/(agent-[^/]+|writing-for-agents|claim-evidence-locations|updating-docs)\.md$|^scripts/(verify|test-verify)-agent-text-regrowth\.sh$'
+        files: '(^|/)AGENTS(\.md|-[^/]*\.md)$|^docs/internal/(agent-[^/]+|writing-for-agents|claim-evidence-locations|updating-docs)\.md$|^scripts/(verify|test-verify)-agent-text-regrowth\.sh$'
         pass_filenames: false
 
       # Model-judged glued-compound directory names (naming.md rule 3), the
@@ -282,6 +282,24 @@ repos:
       # blocking, non-bypassable authority. See
       # docs/public/reference/local-testing.md.
 
+      # Review-attest push gate (#12130): an agent push (an agent harness in the
+      # process ancestry) must carry a receipt that matches the reviewed diff;
+      # a human push passes with a logged line. This stays the FIRST pre-push
+      # entry so a later hook (console-e2e, docs-build-changed) cannot leave
+      # untracked output that makes the receipt check fail on a dirty tree.
+      # pre-commit hands a pre-push hook only the first qualifying ref of a
+      # push; that limit is documented in scripts/dev/pre-push-review-attest.sh
+      # and docs/public/reference/local-testing/pre-commit-hooks.md.
+      - id: review-attest-pre-push
+        name: review receipt for agent pushes
+        entry: scripts/dev/pre-push-review-attest.sh
+        language: script
+        always_run: true
+        pass_filenames: false
+        require_serial: true
+        verbose: true
+        stages: [pre-push]
+
       # gosec is slow on Go 1.26 (per-package SSA); run it at push time, not on
       # every commit.
       - id: go-gosec
@@ -373,28 +391,23 @@ repos:
         name: pre-push proof gate verifier tests
         entry: scripts/test-prepush-proof-gate.sh
         language: script
-        files: '^(\.pre-commit-config\.yaml|scripts/dev/prepush-proof-gate\.(py|sh)|scripts/test-prepush-proof-gate\.sh)$'
+        files: '^(\.pre-commit-config\.yaml|scripts/dev/prepush-proof-gate\.(py|sh)|scripts/lib/prepush_proof_gate(_js\.py|_ts\.mjs|\.py)|scripts/lib/test-prepush-proof-gate-equiv\.sh|scripts/test-prepush-proof-gate\.sh)$'
         pass_filenames: false
         require_serial: true
         stages: [pre-commit]
 
       # Frontend changed-file Prettier gate (frontend.yml "Prettier format check"):
       # diffs the branch against origin/main and checks only changed JS/TS files,
-      # so local pushes report the same format drift surfaced in CI without
-      # blocking on unrelated repo-wide Prettier drift. The registry row is
-      # blocking:false, so --advisory keeps drift and a missing node_modules
-      # from failing the push (#8355). The script still runs strict in CI, but
-      # that CI job is advisory (continue-on-error). verbose: true is required:
-      # pre-commit hides the output of a hook that exits 0, so without it the
-      # `format: advisory:` line never reaches the developer.
+      # so local pushes fail on the same Prettier drift surfaced in CI without
+      # blocking on unrelated repo-wide formatting. Matches blocking: true in
+      # specs/ci-gates.d/gates-06.yaml and .github/workflows/frontend.yml (#12038).
       - id: frontend-format-changed
         name: frontend prettier changed files
-        entry: scripts/verify-frontend-format-changed.sh --advisory
+        entry: scripts/verify-frontend-format-changed.sh
         language: script
         always_run: true
         pass_filenames: false
         require_serial: true
-        verbose: true
         stages: [pre-push]
 
       # Docs-build changed-file gate (mirrors CI docs build in test.yml): diffs

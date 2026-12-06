@@ -367,7 +367,7 @@ func (h *Handler) findBlastRadius(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, "platform_impact.blast_radius") {
+		if tracing.WriteGraphReadError(w, r, err, "platform_impact.blast_radius") {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, blastRadiusQueryFailedMessage)

@@ -234,3 +234,68 @@ func TestControlPlaneReducerDomainsSortedAndCarryRetryState(t *testing.T) {
 		t.Fatalf("reducer-domain retry state lost: %+v", cp.ReducerDomains[0])
 	}
 }
+
+// TestControlPlaneCollectorFamilyActiveNotOverriddenByDisabledLegacy pins #12218:
+// a retired disabled legacy instance coexisting with an enabled healthy sibling
+// must not override the family verdict to disabled, and must surface separately
+// in RetiredDisabledInstances; an all-disabled family still reports disabled.
+func TestControlPlaneCollectorFamilyActiveNotOverriddenByDisabledLegacy(t *testing.T) {
+	now := time.Date(2026, 12, 6, 15, 0, 0, 0, time.UTC)
+	retiredAt := now.Add(-48 * time.Hour)
+	recent := now.Add(-2 * time.Minute)
+	report := BuildReport(RawSnapshot{
+		AsOf: now,
+		Coordinator: &CoordinatorSnapshot{CollectorInstances: []collector.InstanceSummary{
+			{
+				InstanceID: "collector-aws-legacy", CollectorKind: "aws", Mode: "claim",
+				Enabled: false, ClaimsEnabled: false, DeactivatedAt: retiredAt,
+				LastObservedAt: retiredAt, UpdatedAt: retiredAt,
+			},
+			{
+				InstanceID: "ext-aws-satellite", CollectorKind: "aws", Mode: "claim",
+				Enabled: true, ClaimsEnabled: true,
+				LastObservedAt: recent, UpdatedAt: recent,
+			},
+			{
+				InstanceID: "collector-sbom-legacy", CollectorKind: "sbom_attestation", Mode: "claim",
+				Enabled: false, ClaimsEnabled: false, DeactivatedAt: retiredAt,
+				LastObservedAt: retiredAt, UpdatedAt: retiredAt,
+			},
+		}},
+		CollectorFactEvidence: []collector.FactEvidence{{
+			InstanceID: "ext-aws-satellite", CollectorKind: "aws", EvidenceSource: "reducer_facts",
+			SourceSystems: []string{"aws"}, ObservationCount: 12,
+			LastObservedAt: recent, UpdatedAt: recent,
+		}},
+	}, Options{})
+
+	byKind := map[string]OperatorCollectorFamily{}
+	for _, fam := range ControlPlane(report).CollectorFamilies {
+		byKind[fam.CollectorKind] = fam
+	}
+
+	aws, ok := byKind["aws"]
+	if !ok {
+		t.Fatal("aws collector family missing")
+	}
+	if aws.PromotionState != collector.PromotionImplemented || aws.Health != "observed" {
+		t.Fatalf("aws family = %q health=%q (blockers=%v), want implemented/observed", aws.PromotionState, aws.Health, aws.Blockers)
+	}
+	if len(aws.Blockers) != 0 {
+		t.Fatalf("aws blockers = %v, want empty", aws.Blockers)
+	}
+	if len(aws.RetiredDisabledInstances) != 1 || aws.RetiredDisabledInstances[0].InstanceID != "collector-aws-legacy" {
+		t.Fatalf("aws RetiredDisabledInstances = %#v, want [collector-aws-legacy]", aws.RetiredDisabledInstances)
+	}
+
+	sbom, ok := byKind["sbom_attestation"]
+	if !ok {
+		t.Fatal("sbom_attestation collector family missing")
+	}
+	if sbom.PromotionState != collector.PromotionDisabled {
+		t.Fatalf("sbom_attestation PromotionState = %q, want disabled", sbom.PromotionState)
+	}
+	if len(sbom.RetiredDisabledInstances) != 0 {
+		t.Fatalf("all-disabled sbom_attestation RetiredDisabledInstances = %#v, want empty", sbom.RetiredDisabledInstances)
+	}
+}

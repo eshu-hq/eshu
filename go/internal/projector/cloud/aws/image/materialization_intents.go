@@ -36,8 +36,8 @@ import (
 // old relationship-gated trigger (matching DomainAWSResourceMaterialization's
 // and DomainAWSRelationshipMaterialization's own per-generation cost, which
 // this domain already shares an entity key and readiness phase with) — see
-// the B-9 handler budget and docs/internal/aws-relationship-edge-materialization-design.md
-// §12 for the accepted cost/correctness tradeoff.
+// the B-9 handler budget and issue #5450 for the accepted cost/correctness
+// tradeoff.
 //
 // The intent is anchored to the first aws_resource fact so the reducer claim
 // is stable across reprojections of the same generation. The entity key

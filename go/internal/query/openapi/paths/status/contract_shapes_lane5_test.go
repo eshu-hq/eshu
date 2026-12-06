@@ -180,10 +180,13 @@ func TestContractShapesLane5Status(t *testing.T) {
 			"observation_count", "reducer_readback", "telemetry_handles", "blockers",
 			"recommended_next_action", "last_proof_at", "updated_at",
 			"last_failure_class", "last_failure_operation", "last_failure_at",
-			"acknowledged_failure")
+			"acknowledged_failure", "retired_disabled_count", "retired_disabled_instances")
 		ack := propsOf(t, child(t, entry, "acknowledged_failure", "readiness[]"), "acknowledged_failure")
 		requireExactKeys(t, ack, "acknowledged_failure",
 			"failure_class", "failure_operation", "failed_at", "acknowledged_at")
+		retired := itemsOf(t, child(t, entry, "retired_disabled_instances", "readiness[]"), "retired_disabled_instances")
+		requireExactKeys(t, propsOf(t, retired, "retired_disabled_instances[]"), "retired_disabled_instances[]",
+			"instance_id", "deactivated_at", "last_observed_at", "updated_at")
 		requireDescribed(t, schema, "/api/v0/status/collector-readiness")
 	})
 

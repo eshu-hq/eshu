@@ -23,11 +23,12 @@ import (
 // (timeline, coverage warnings, work-item metadata) gets the routed driver's
 // empty answer.
 //
-// The catalog, image and CI/CD answers honor the repository-grant arrays
-// their stores bind, the way the stores' SQL predicates do: a scoped read
-// whose grant does not name the row's repository sees no rows. The
-// Kubernetes answer has no grant argument; its rows carry a cluster scope id
-// that the incident store must check itself.
+// The catalog, image, CI/CD, and declared/observed routing answers honor the
+// repository-grant arrays and scope parameters their stores bind, the way the
+// stores' SQL predicates do: a scoped read whose grant or anchor scope does not
+// admit a row sees no rows for it before LIMIT. The Kubernetes answer has no
+// grant argument in this fixture; its rows carry a cluster scope id that the
+// incident store must check itself.
 
 // Route keys and identities the incident runtime fixture answers.
 const (
@@ -126,6 +127,15 @@ const (
 	// IncidentImageGrantArgIndex is the zero-based bind index of the
 	// AllowedSourceRepositoryIDs array on the image read ($8).
 	IncidentImageGrantArgIndex = 7
+	// IncidentDeclaredRoutingGrantArgIndex is the zero-based bind index of the
+	// AllowedRepositoryIDs array on the declared routing read ($3).
+	IncidentDeclaredRoutingGrantArgIndex = 2
+	// IncidentDeclaredRoutingScopeGrantArgIndex is the zero-based bind index of
+	// the AllowedScopeIDs array on the declared routing read ($4).
+	IncidentDeclaredRoutingScopeGrantArgIndex = 3
+	// IncidentObservedRoutingScopeArgIndex is the zero-based bind index of the
+	// scoped anchor scope id on the observed routing read ($4).
+	IncidentObservedRoutingScopeArgIndex = 3
 )
 
 // IncidentRuntimeOptions varies the incident runtime fixture.
@@ -291,6 +301,7 @@ func incidentRoutingAnswers(factColumns []string, observedAt time.Time) []Routed
 				[]byte(`{"source_class":"declared","service_name":"checkout-api","service_name_resolution":"literal",` +
 					`"outcome":"exact","declaration_kind":"pagerduty_service"}`),
 			}},
+			Admit: declaredRoutingGrantAdmits(IncidentDeclaredRoutingRepositoryID),
 		},
 		{
 			QueryContains: IncidentAppliedRoutingQueryFragment,
@@ -314,6 +325,12 @@ func incidentRoutingAnswers(factColumns []string, observedAt time.Time) []Routed
 			Rows: [][]driver.Value{
 				observedRoutingRow("observed-foreign", IncidentObservedForeignScopeID, IncidentObservedForeignSourceURL, observedAt),
 				observedRoutingRow("observed-own", IncidentAnchorScopeID, IncidentObservedOwnSourceURL, observedAt),
+			},
+			Admit: observedRoutingScopeBound,
+			FilterRow: func(args, row []driver.Value) bool {
+				scopeID, _ := args[IncidentObservedRoutingScopeArgIndex].(string)
+				rowScope, _ := row[1].(string)
+				return scopeID == "" || rowScope == scopeID
 			},
 		},
 	}
@@ -365,6 +382,32 @@ func correlationGrantAdmits(repositoryID string) func([]driver.Value) bool {
 		_, scopesEmpty := GrantArrayContains(args[IncidentCorrelationScopeGrantArgIndex], "")
 		return (reposEmpty && scopesEmpty) || inRepos
 	}
+}
+
+// declaredRoutingGrantAdmits mirrors the declared-routing pre-LIMIT grant
+// predicate (#11852) for a row whose repo_id is repositoryID: unscoped when both
+// grant arrays ($3/$4) are empty, else repo_id must be non-empty and appear in
+// either grant array.
+func declaredRoutingGrantAdmits(repositoryID string) func([]driver.Value) bool {
+	return func(args []driver.Value) bool {
+		if len(args) <= IncidentDeclaredRoutingScopeGrantArgIndex {
+			return false
+		}
+		inRepos, reposEmpty := GrantArrayContains(args[IncidentDeclaredRoutingGrantArgIndex], repositoryID)
+		inScopes, scopesEmpty := GrantArrayContains(args[IncidentDeclaredRoutingScopeGrantArgIndex], repositoryID)
+		if reposEmpty && scopesEmpty {
+			return true
+		}
+		return repositoryID != "" && (inRepos || inScopes)
+	}
+}
+
+func observedRoutingScopeBound(args []driver.Value) bool {
+	if len(args) <= IncidentObservedRoutingScopeArgIndex {
+		return false
+	}
+	_, ok := args[IncidentObservedRoutingScopeArgIndex].(string)
+	return ok
 }
 
 func arrayAdmits(args []driver.Value, index int, id string) bool {

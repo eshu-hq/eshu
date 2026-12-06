@@ -4,6 +4,7 @@
 package mcp
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -42,7 +43,11 @@ func TestMCPTransportAuthDeniedCounterEmitsLabeledSeries(t *testing.T) {
 		t.Fatalf("otelprom.New() error = %v", err)
 	}
 	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(exporter))
-	t.Cleanup(func() { _ = provider.Shutdown(t.Context()) })
+	t.Cleanup(func() {
+		if err := provider.Shutdown(context.Background()); err != nil {
+			t.Errorf("shutdown meter provider: %v", err)
+		}
+	})
 
 	previous := otel.GetMeterProvider()
 	otel.SetMeterProvider(provider)
@@ -106,7 +111,11 @@ func TestMCPTransportAuthHijackCountsOnlyMismatchNotUnauthenticated(t *testing.T
 		t.Fatalf("otelprom.New() error = %v", err)
 	}
 	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(exporter))
-	t.Cleanup(func() { _ = provider.Shutdown(t.Context()) })
+	t.Cleanup(func() {
+		if err := provider.Shutdown(context.Background()); err != nil {
+			t.Errorf("shutdown meter provider: %v", err)
+		}
+	})
 
 	previous := otel.GetMeterProvider()
 	otel.SetMeterProvider(provider)

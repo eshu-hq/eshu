@@ -77,7 +77,9 @@ export function KnowledgeHomePage({ client, onFind }: KnowledgeHomePageProps): R
         blurb={lens.blurb}
         questions={questions}
         onRoleChange={changeRole}
-        onAsk={(question) => navigate(`/ask?q=${encodeURIComponent(question)}`)}
+        onAsk={(question) => {
+          void navigate(`/ask?q=${encodeURIComponent(question)}`);
+        }}
         onFind={onFind}
       />
 

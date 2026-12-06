@@ -12,12 +12,8 @@ interface StatusStripProps {
   readonly runtime: RuntimeStatusSummary;
 }
 
-export function StatusStrip({
-  environment,
-  runtime
-}: StatusStripProps): React.JSX.Element {
-  const environmentLabel =
-    environment.mode === "demo" ? "Demo fixtures" : environment.apiBaseUrl;
+export function StatusStrip({ environment, runtime }: StatusStripProps): React.JSX.Element {
+  const environmentLabel = environment.mode === "demo" ? "Demo fixtures" : environment.apiBaseUrl;
 
   return (
     <aside className="status-strip" aria-label="Connected Eshu environment">

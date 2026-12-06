@@ -24,10 +24,14 @@ const (
 )
 
 func main() {
+	os.Exit(runMain(os.Args[1:], os.Stdout, os.Stderr, os.Environ(), osExec))
+}
+
+func runMain(args []string, stdout, stderr io.Writer, environ []string, exec Exec) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	home, _ := os.UserHomeDir()
-	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr, os.Environ(), home, osExec))
+	return run(ctx, args, stdout, stderr, environ, home, exec)
 }
 
 // run implements the CLI. It is separate from main so tests can supply

@@ -142,7 +142,7 @@ func supportedSupplyChainPacket() (packet.InvestigationEvidencePacket, error) {
 // fixture under repoRoot and fails when the fixture is missing or no longer
 // passes.
 func exerciseEvidencePacketDogfoodFixture(repoRoot string) error {
-	raw, err := os.ReadFile(filepath.Join(repoRoot, "go/internal/packetdogfood/testdata/fixture_benchmark.json")) // #nosec G304 -- path suffix is a fixed literal; repoRoot is the operator-supplied repo root, not an HTTP request param //nolint:gosec
+	raw, err := os.ReadFile(filepath.Join(repoRoot, "go/internal/packetdogfood/testdata/fixture_benchmark.json")) // #nosec G304 -- path suffix is a fixed literal; repoRoot is the operator-supplied repo root, not an HTTP request param //nolint:gosec // fixed suffix under operator-supplied repoRoot
 	if err != nil {
 		return fmt.Errorf("read dogfood fixture: %w", err)
 	}

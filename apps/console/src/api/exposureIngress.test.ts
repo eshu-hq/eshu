@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { EshuApiHttpError, type EshuApiClient } from "./client";
 import { loadExposureIngress } from "./exposureIngress";
-import { cappedPublicContext } from "../pages/ExposurePathPageTestFixtures";
+import { cappedPublicContext } from "./exposureIngressTestFixtures";
 
 describe("loadExposureIngress", () => {
   it("builds an internet origin chain for an observed-public entrypoint", async () => {

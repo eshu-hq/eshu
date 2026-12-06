@@ -11,15 +11,25 @@ import { cx } from "./cx";
 import type { AskEvidenceHandle } from "../../api/askEshu";
 
 /** A collapsible list of evidence handles backing the answer. */
-export function EvidenceList({ handles }: { readonly handles: readonly AskEvidenceHandle[] }): React.JSX.Element | null {
+export function EvidenceList({
+  handles,
+}: {
+  readonly handles: readonly AskEvidenceHandle[];
+}): React.JSX.Element | null {
   const [open, setOpen] = useState(false);
   if (handles.length === 0) {
     return null;
   }
   return (
     <div className={cx("evidence-box", open && "is-open")}>
-      <button aria-expanded={open} className="evidence-toggle" onClick={() => setOpen((value) => !value)} type="button">
-        <ShieldCheck aria-hidden size={14} /> Evidence <span className="evidence-count">{handles.length}</span>
+      <button
+        aria-expanded={open}
+        className="evidence-toggle"
+        onClick={() => setOpen((value) => !value)}
+        type="button"
+      >
+        <ShieldCheck aria-hidden size={14} /> Evidence{" "}
+        <span className="evidence-count">{handles.length}</span>
         <ChevronRight aria-hidden className="evidence-caret" size={14} />
       </button>
       {open ? (

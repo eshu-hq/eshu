@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"net/http"
 
 	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/scopedtoken"
@@ -34,6 +35,13 @@ type ScopedTokenDeps struct {
 	// APIKey is the shared API key; a non-empty value alone turns
 	// enforcement on.
 	APIKey string
+	// HTTPClient is used ONLY for OIDC bearer discovery and JWKS fetches when
+	// ESHU_AUTH_RESOURCE_URI is configured. The host client owns timeout,
+	// redirect policy, TLS (it must enforce TLS >= 1.2), and dial/SSRF
+	// policy — core adds none of those and uses the client exactly as given.
+	// Nil fails closed when OIDC bearer is configured; core never falls back
+	// to http.DefaultClient.
+	HTTPClient *http.Client
 }
 
 // ScopedTokenChain is the resolver chain and the enforcement verdict core
@@ -55,12 +63,12 @@ func BuildScopedTokenChain(ctx context.Context, deps ScopedTokenDeps) (ScopedTok
 	getenv := nonNilGetenv(deps.Getenv)
 	logger := nonNilLogger(deps.Logger)
 
-	identityResolver := scopedtokenPostgresIdentityResolver(deps.DB)
+	identityResolver := scopedtokenPostgresIdentityResolver(deps.DB, logger, deps.Instruments)
 	fileResolver, err := scopedtokenFileResolver(getenv)
 	if err != nil {
 		return ScopedTokenChain{}, fmt.Errorf("resolve scoped token registry: %w", err)
 	}
-	oidcResolver, err := coreOIDCBearerResolver(ctx, getenv, deps.DB, deps.Instruments, logger)
+	oidcResolver, err := coreOIDCBearerResolver(ctx, getenv, deps.DB, deps.Instruments, logger, deps.HTTPClient)
 	if err != nil {
 		return ScopedTokenChain{}, fmt.Errorf("construct oidc bearer resolver: %w", err)
 	}
@@ -71,14 +79,18 @@ func BuildScopedTokenChain(ctx context.Context, deps ScopedTokenDeps) (ScopedTok
 }
 
 // scopedtokenPostgresIdentityResolver builds the Postgres-backed scoped-token
-// identity resolver for the auth chain.
-func scopedtokenPostgresIdentityResolver(rawDB *sql.DB) query.ScopedTokenResolver {
+// identity resolver for the auth chain with store-outage telemetry wired.
+func scopedtokenPostgresIdentityResolver(
+	rawDB *sql.DB,
+	logger *slog.Logger,
+	instruments *telemetry.Instruments,
+) query.ScopedTokenResolver {
 	if rawDB == nil {
 		return nil
 	}
 	return scopedtoken.NewPostgresIdentityResolver(
 		pgstatus.NewScopedAPITokenStore(db.ExecQueryer(pgstatus.SQLDB{DB: rawDB})),
-	)
+	).WithTelemetry(logger, instruments)
 }
 
 // scopedtokenFileResolver builds the scoped-token file-registry resolver.

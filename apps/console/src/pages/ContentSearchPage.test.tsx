@@ -28,7 +28,9 @@ function NavigateToFreshSearch(): React.JSX.Element {
   return (
     <button
       type="button"
-      onClick={() => navigate("/content-search", { state: { query: "fresh" } })}
+      onClick={() => {
+        void navigate("/content-search", { state: { query: "fresh" } });
+      }}
     >
       Open another search
     </button>

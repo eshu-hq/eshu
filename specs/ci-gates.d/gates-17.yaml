@@ -92,10 +92,10 @@ gates:
     ci_only_reason: ""
 
   - id: agent-doc-refs
-    name: AGENTS.md citations resolve
+    name: AGENTS.md and docs/internal citations resolve
     category: hygiene
     layer: hygiene
-    purpose: "Fails when a tracked AGENTS.md cites a repo path or a Go test name that does not exist; findings that predate the gate sit in a derived burn-down ledger."
+    purpose: "Fails when AGENTS.md or docs/internal/ Markdown cites a missing path or Go test; docs/internal/ uses a shrink-only ledger, root AGENTS.md allows zero."
     tier: pre-commit
     blocking: true
     triggers:

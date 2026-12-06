@@ -5,9 +5,6 @@
 // construction. EshuApiClient now attaches a per-request timeout AbortSignal in
 // production (issue #1680); that behavior is asserted directly against the
 // recorded init in client.test.ts, not through this inspection Request.
-export function inspectionRequest(
-  input: RequestInfo | URL,
-  init?: RequestInit
-): Request {
+export function inspectionRequest(input: RequestInfo | URL, init?: RequestInit): Request {
   return new Request(input, { ...init, signal: undefined });
 }

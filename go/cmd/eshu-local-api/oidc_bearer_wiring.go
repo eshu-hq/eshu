@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -48,6 +49,7 @@ func newOIDCBearerResolver(
 	rawDB *sql.DB,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
+	httpClient *http.Client,
 ) (query.ScopedTokenResolver, error) {
 	audience := strings.TrimSpace(getenv(envAuthResourceURI))
 	if audience == "" {
@@ -55,6 +57,9 @@ func newOIDCBearerResolver(
 	}
 	if rawDB == nil {
 		return nil, fmt.Errorf("oidc bearer resolver: postgres is required")
+	}
+	if httpClient == nil {
+		return nil, fmt.Errorf("oidc bearer resolver: %w", oidcbearer.ErrHTTPClientRequired)
 	}
 
 	config, staticResolver, err := loadOIDCBearerEnvConfig(getenv)
@@ -76,6 +81,7 @@ func newOIDCBearerResolver(
 		Source:        source,
 		GrantResolver: fallbackOIDCGrantResolver{primary: newPostgresOIDCStoreAdapter(rawDB, instruments), fallback: staticResolver},
 		Audience:      audience,
+		HTTPClient:    httpClient,
 		Instruments:   instruments,
 		Logger:        logger,
 	})

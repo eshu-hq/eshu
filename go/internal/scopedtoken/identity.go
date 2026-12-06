@@ -183,8 +183,11 @@ const identityStoreClassTopology = "topology"
 // not be reached and, if so, its closed failure class: unavailable or timeout
 // (transient) or topology (permanent until restart). It reads the shared
 // topology sentinel, a resource-limit SQLSTATE (class 53), the bounded Postgres
-// error's Kind, a bare deadline, and the two database/sql connection sentinels
-// the pool can surface unbounded; it never reads error text. A caller cancel and a failed statement are not outages.
+// error's Kind, the two database/sql connection sentinels, and (for unbounded
+// pools such as external coreserve callers) the equivalent driver/network
+// outage classification from boundederr.Wrap (covering bare *pgconn.ConnectError,
+// net.Error, timeouts, and transient SQLSTATEs); it never reads error text. A
+// caller cancel and a failed statement are not outages.
 func identityStoreOutageClass(err error) (string, bool) {
 	// A writer refused for a topology mismatch reaches here as a connect error,
 	// which boundederr classes as unavailable. It is permanent until restart, so
@@ -208,15 +211,16 @@ func identityStoreOutageClass(err error) (string, bool) {
 		}
 		return "", false
 	}
-	// database/sql returns the context error itself, before the driver and the
-	// bounded connector see it, when a pool wait or the request deadline runs out.
-	// It is transient, like a reader timeout (#7523). A bare cancel is a client
-	// disconnect and stays unclaimed.
-	if errors.Is(err, context.DeadlineExceeded) {
-		return string(boundederr.KindTimeout), true
-	}
 	if errors.Is(err, driver.ErrBadConn) || errors.Is(err, sql.ErrConnDone) {
 		return string(boundederr.KindUnavailable), true
+	}
+	// Unbounded pools (e.g. stdlib.OpenDB passed by an external coreserve
+	// consumer) surface bare *pgconn.ConnectError, net.Error, context deadlines,
+	// or transient SQLSTATEs directly without *boundederr.Error wrapping (#11802).
+	if wrapped, ok := boundederr.Wrap(err).(*boundederr.Error); ok {
+		if kind := wrapped.Kind(); kind == boundederr.KindUnavailable || kind == boundederr.KindTimeout {
+			return string(kind), true
+		}
 	}
 	return "", false
 }

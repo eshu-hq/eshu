@@ -166,19 +166,21 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	if err := runFixedMode(mode, config, os.Getenv("ESHU7033_EXPECTED_DATABASE")); err != nil {
+		fmt.Fprintf(os.Stderr, "fixed proof stopped: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func runFixedMode(mode string, config *pgx.ConnConfig, expectedDatabase string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
 	defer cancel()
-	var runErr error
 	switch mode {
 	case "fixed_diagnostic":
-		runErr = runFixedDiagnostic(ctx, config, os.Getenv("ESHU7033_EXPECTED_DATABASE"))
+		return runFixedDiagnostic(ctx, config, expectedDatabase)
 	case "fixed_canonical_reader":
-		runErr = runFixedCanonicalReader(ctx, config, os.Getenv("ESHU7033_EXPECTED_DATABASE"))
+		return runFixedCanonicalReader(ctx, config, expectedDatabase)
 	default:
-		runErr = runFixedCanonical(ctx, config, os.Getenv("ESHU7033_EXPECTED_DATABASE"))
-	}
-	if runErr != nil {
-		fmt.Fprintf(os.Stderr, "fixed proof stopped: %v\n", runErr)
-		os.Exit(1)
+		return runFixedCanonical(ctx, config, expectedDatabase)
 	}
 }

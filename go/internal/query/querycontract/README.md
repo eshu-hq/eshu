@@ -102,32 +102,44 @@ types and wraps the functions so existing imports keep their current API.
 
 ## Dependencies
 
-The package uses the Go standard library plus four internal packages. Two
-are stdlib-only leaves: `internal/scope`, for the `scope.CollectorKind` the
-`CollectorListReadinessStore` port carries, and `internal/environment`, which
-`hostname_environment.go` reads. `internal/query/auth` supplies the
-`AuthContext` that `RepositoryAccessFilterFromContext` reads and (#6642) the
-`auth.AllowsPermissionFeature` predicate `RequirePermissionFeature`
-calls; `auth` itself imports only the standard library and the
-stdlib-only `internal/governanceaudit` (for `ActorClassForAuth`, #6642).
-`internal/storage/cypher`, which `edge_materialization_coverage.go` reads,
-is not a leaf: it brings `internal/graph`, `internal/projector`,
-`internal/reducer` and `internal/telemetry` into this package's transitive
-closure, an edge that predates #6642. None of these edges creates a cycle.
-This is also why `unauthorizedResponse`/`writePermissionDeniedEnvelope`
-moved here instead of into `auth` for #6642: `auth` cannot import
-this package back (a cycle), so the response-writing side of the auth seam
-lives on this side of the one-way edge. `GraphQuery` and `ContentStore` are
-consumer-owned ports; concrete adapters remain outside this package.
+The package uses only the Go standard library (zero direct third-party or
+`go.opentelemetry.io/otel` imports) plus nine internal packages:
+`internal/scope` (for the `scope.CollectorKind` carried by
+`CollectorListReadinessStore`), `internal/environment`
+(`hostname_environment.go`), `internal/recovery` (`async_panic.go`),
+`internal/query/querycontract/rowvalue` (leaf row-value decoders),
+`internal/query/auth` (`AuthContext` for `RepositoryAccessFilterFromContext`
+and `auth.AllowsPermissionFeature` for `RequirePermissionFeature`),
+`internal/storage/postgres/db` (for reader-fence and snapshot-export
+sentinels), and `internal/storage/cypher`,
+`internal/storage/cypher/canonical/flux`, and
+`internal/storage/cypher/edge/writer` (for `edge_materialization_coverage.go`
+and `edge_source_lineage.go`). `internal/storage/cypher` is not a leaf: it
+still pulls `internal/graph`, `internal/projector` (`canonical`, `decode`,
+`failure`), `internal/reducer`, and `internal/telemetry` — and therefore
+OpenTelemetry — into this package's transitive build closure, an edge that
+predates #6642. None of these edges creates a cycle. This is also why
+`unauthorizedResponse`/`writePermissionDeniedEnvelope` moved here instead of
+into `auth` for #6642: `auth` cannot import this package back (a cycle), so the
+response-writing side of the auth seam lives on this side of the one-way edge.
+`GraphQuery` and `ContentStore` are consumer-owned ports; concrete adapters
+remain outside this package.
 
-A new import here is a contract change, not a detail. The point of this package
-is that a family can depend on it for types without inheriting a runtime: the
-handler span lives in `tracing` rather than here for exactly that reason.
+A new import here is a contract change, not a detail. `querycontract` carries
+no direct OpenTelemetry or runtime-tracer dependency and keeps span creation
+and span marking in `internal/query/tracing` (`StartHandlerSpanWith` and
+`tracing.WriteGraphReadError` live there rather than here, #12136), even though
+the pre-existing `internal/storage/cypher` edge still pulls OpenTelemetry into
+the transitive build closure.
 
 ## Telemetry
 
-This package emits no metrics, spans, or logs. Handlers and storage adapters
-retain their existing telemetry.
+This package emits no metrics, spans, or logs and carries no direct
+OpenTelemetry imports. `WriteGraphReadError` performs pure HTTP mapping and
+response writing and exposes `IsSnapshotExportRefused`; callers that also
+record a `db.ErrSnapshotExportUnqualified` refusal on the active request span
+call `internal/query/tracing.WriteGraphReadError`. Handlers and storage
+adapters retain their existing telemetry.
 
 ## Performance
 

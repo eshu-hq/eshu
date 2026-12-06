@@ -4,14 +4,9 @@ import {
   demoCatalogRows,
   demoDashboardMetrics,
   demoFindingRows,
-  demoSearchCandidates
+  demoSearchCandidates,
 } from "./mockData";
-import type {
-  CatalogRow,
-  DashboardMetric,
-  FindingRow,
-  SearchCandidate
-} from "./mockData";
+import type { CatalogRow, DashboardMetric, FindingRow, SearchCandidate } from "./mockData";
 import type { ConsoleMode } from "../config/environment";
 
 interface LiveLoadOptions {
@@ -101,7 +96,7 @@ interface DeadCodeResult {
 
 export async function loadSearchCandidates({
   client,
-  mode
+  mode,
 }: LiveLoadOptions): Promise<readonly SearchCandidate[]> {
   if (mode === "demo") {
     return demoSearchCandidates;
@@ -111,23 +106,21 @@ export async function loadSearchCandidates({
     description: repositoryDescription(repository),
     id: nonEmpty(repository.id, repository.name),
     kind: "repositories",
-    label: nonEmpty(repository.name, repository.id)
+    label: nonEmpty(repository.name, repository.id),
   }));
 }
 
 export async function loadDashboardMetrics({
   client,
-  mode
+  mode,
 }: LiveLoadOptions): Promise<readonly DashboardMetric[]> {
   if (mode === "demo") {
     return demoDashboardMetrics;
   }
-  const status = await requiredClient(client).getJson<IndexStatusResponse>(
-    "/api/v0/index-status"
-  );
+  const status = await requiredClient(client).getJson<IndexStatusResponse>("/api/v0/index-status");
   const repositorySummary = await loadRepositorySummary(
     requiredClient(client),
-    status.repository_count
+    status.repository_count,
   );
   const queue = status.queue ?? {};
   const outstanding = queue.outstanding ?? queue.pending ?? 0;
@@ -138,17 +131,17 @@ export async function loadDashboardMetrics({
     {
       detail: nonEmpty(status.reasons?.join("; "), "No runtime status reasons reported."),
       label: "Index status",
-      value: nonEmpty(status.status, "unknown")
+      value: nonEmpty(status.status, "unknown"),
     },
     {
       detail: "Repository count reported by the graph status endpoint.",
       label: "Graph repositories",
-      value: String(status.repository_count ?? 0)
+      value: String(status.repository_count ?? 0),
     },
     {
       detail: "Repositories available through catalog drilldown.",
       label: "Catalog repositories",
-      value: String(repositorySummary.total)
+      value: String(repositorySummary.total),
     },
     {
       detail:
@@ -156,7 +149,7 @@ export async function loadDashboardMetrics({
           ? "No queued work is waiting on reducers or projectors."
           : `${outstanding} work item(s) still need reducer or projector attention.`,
       label: "Queue outstanding",
-      value: String(outstanding)
+      value: String(outstanding),
     },
     {
       detail:
@@ -164,7 +157,7 @@ export async function loadDashboardMetrics({
           ? "No reducer or projector work is currently claimed."
           : `${inFlight} work item(s) are actively claimed by a worker.`,
       label: "In flight",
-      value: String(inFlight)
+      value: String(inFlight),
     },
     {
       detail:
@@ -172,7 +165,7 @@ export async function loadDashboardMetrics({
           ? "No unclaimed work is waiting in the queue."
           : `${pending} work item(s) are waiting to be claimed.`,
       label: "Pending work",
-      value: String(pending)
+      value: String(pending),
     },
     {
       detail:
@@ -180,19 +173,19 @@ export async function loadDashboardMetrics({
           ? "No work items are dead-lettered."
           : `${deadLetters} dead-lettered work item(s).`,
       label: "Dead letters",
-      value: String(deadLetters)
+      value: String(deadLetters),
     },
     {
       detail: "Work items completed by the current local run.",
       label: "Succeeded work",
-      value: String(queue.succeeded ?? 0)
-    }
+      value: String(queue.succeeded ?? 0),
+    },
   ];
 }
 
 export async function loadCatalogRows({
   client,
-  mode
+  mode,
 }: LiveLoadOptions): Promise<readonly CatalogRow[]> {
   if (mode === "demo") {
     return demoCatalogRows;
@@ -211,13 +204,13 @@ export async function loadCatalogRows({
     limit: repository.limit,
     name: nonEmpty(repository.name, repository.id),
     offset: repository.offset,
-    truncated: repository.truncated
+    truncated: repository.truncated,
   }));
 }
 
 export async function loadFindingRows({
   client,
-  mode
+  mode,
 }: LiveLoadOptions): Promise<readonly FindingRow[]> {
   if (mode === "demo") {
     return demoFindingRows;
@@ -225,25 +218,25 @@ export async function loadFindingRows({
   const apiClient = requiredClient(client);
   const [envelope, repositories] = await Promise.all([
     apiClient.post<DeadCodeResponse>("/api/v0/code/dead-code", { limit: 25 }),
-    loadRepositories(apiClient)
+    loadRepositories(apiClient),
   ]);
   const { data: payload, truth } = unwrapEnvelope(envelope);
   const repositoryNames = new Map(
     repositories
       .filter((repository) => repository.id !== undefined && repository.name !== undefined)
-      .map((repository) => [repository.id as string, repository.name as string])
+      .map((repository) => [repository.id as string, repository.name as string]),
   );
   return (payload.results ?? []).map((result) => ({
     entity: nonEmpty(
       result.repo_name,
       result.repo_id === undefined ? undefined : repositoryNames.get(result.repo_id),
       result.repo_id,
-      "repository"
+      "repository",
     ),
     findingType: "Dead code",
     location: nonEmpty(result.file_path, "unknown"),
     name: nonEmpty(result.name, "unnamed candidate"),
-    truthLevel: truth.level
+    truthLevel: truth.level,
   }));
 }
 
@@ -253,12 +246,17 @@ async function loadRepositories(client: EshuApiClient): Promise<readonly Reposit
     ...repository,
     limit: payload.limit,
     offset: payload.offset,
-    truncated: payload.truncated
+    truncated: payload.truncated,
   }));
 }
 
-async function loadRepositorySummary(client: EshuApiClient, fallbackTotal?: number): Promise<{ readonly total: number }> {
-  const payload = await client.getJson<RepositoryListResponse>("/api/v0/repositories?limit=1&offset=0");
+async function loadRepositorySummary(
+  client: EshuApiClient,
+  fallbackTotal?: number,
+): Promise<{ readonly total: number }> {
+  const payload = await client.getJson<RepositoryListResponse>(
+    "/api/v0/repositories?limit=1&offset=0",
+  );
   // Prefer the server-supplied total (true count independent of page size) over
   // the page-slice count, then the graph-status fallback, then the raw page length.
   return { total: payload.total ?? fallbackTotal ?? payload.repositories?.length ?? 0 };
@@ -266,7 +264,7 @@ async function loadRepositorySummary(client: EshuApiClient, fallbackTotal?: numb
 
 async function loadRepositoryPage(client: EshuApiClient): Promise<RepositoryListResponse> {
   const payload = await client.getJson<RepositoryListResponse>(
-    "/api/v0/repositories?limit=100&offset=0"
+    "/api/v0/repositories?limit=100&offset=0",
   );
   return payload;
 }
@@ -274,7 +272,7 @@ async function loadRepositoryPage(client: EshuApiClient): Promise<RepositoryList
 export async function loadCatalogServiceRows({
   client,
   mode,
-  onRows
+  onRows,
 }: CatalogServiceLoadOptions): Promise<readonly CatalogRow[]> {
   if (mode === "demo") {
     return demoCatalogRows.filter((row) => row.kind === "services" || row.kind === "workloads");
@@ -311,14 +309,14 @@ function mapCatalogRows(catalog: CatalogResponse): readonly CatalogRow[] {
   return withCatalogPage(
     uniqueCatalogRows([
       ...mapCatalogRepositoryRows(catalog.repositories ?? []),
-      ...mapCatalogWorkloadRows(catalog)
+      ...mapCatalogWorkloadRows(catalog),
     ]),
-    catalog
+    catalog,
   );
 }
 
 function mapCatalogRepositoryRows(
-  repositories: readonly RepositoryRecord[]
+  repositories: readonly RepositoryRecord[],
 ): readonly CatalogRow[] {
   return repositories.map((repository) => ({
     coverage: nonEmpty(repository.local_path, repository.path, repository.repo_slug, "indexed"),
@@ -328,16 +326,16 @@ function mapCatalogRepositoryRows(
     limit: repository.limit,
     name: nonEmpty(repository.name, repository.id),
     offset: repository.offset,
-    truncated: repository.truncated
+    truncated: repository.truncated,
   }));
 }
 
 function mapCatalogWorkloadRows(catalog: CatalogResponse): readonly CatalogRow[] {
   const serviceIDs = new Set(
-    (catalog.services ?? []).map((service) => nonEmpty(service.id, service.name))
+    (catalog.services ?? []).map((service) => nonEmpty(service.id, service.name)),
   );
   const serviceRows = (catalog.services ?? []).map((service) =>
-    catalogRowFromWorkload(service, "services")
+    catalogRowFromWorkload(service, "services"),
   );
   const workloadRows = (catalog.workloads ?? [])
     .filter((workload) => !serviceIDs.has(nonEmpty(workload.id, workload.name)))
@@ -347,13 +345,10 @@ function mapCatalogWorkloadRows(catalog: CatalogResponse): readonly CatalogRow[]
 
 function catalogRowFromWorkload(
   workload: CatalogWorkloadRecord,
-  kind: "services" | "workloads"
+  kind: "services" | "workloads",
 ): CatalogRow {
   const environments = workload.environments ?? [];
-  const environmentLabel =
-    environments.length === 0
-      ? ""
-      : ` across ${environments.join(", ")}`;
+  const environmentLabel = environments.length === 0 ? "" : ` across ${environments.join(", ")}`;
   return {
     coverage: nonEmpty(workload.repo_name, workload.repo_id, "graph workload") + environmentLabel,
     environments,
@@ -364,50 +359,54 @@ function catalogRowFromWorkload(
     materializationStatus: nonEmpty(workload.materialization_status, "graph"),
     name: nonEmpty(workload.name, workload.id),
     ownerRepo: nonEmpty(workload.repo_name, workload.repo_id),
-    workloadKind: nonEmpty(workload.kind)
+    workloadKind: nonEmpty(workload.kind),
   };
 }
 
 async function loadServiceCatalogRows(
   client: EshuApiClient,
   repositories: readonly RepositoryRecord[],
-  onRows: ((rows: readonly CatalogRow[]) => void) | undefined
+  onRows: ((rows: readonly CatalogRow[]) => void) | undefined,
 ): Promise<readonly CatalogRow[]> {
-  const rows = await mapLimited(prioritizeWorkloadRepositories(repositories), 6, async (repository) => {
-    const repositoryID = nonEmpty(repository.id, repository.name);
-    if (repositoryID.length === 0) {
-      return [];
-    }
-    try {
-      const story = await client.getJson<RepositoryStoryResponse>(
-        `/api/v0/repositories/${encodeURIComponent(repositoryID)}/story`
-      );
-      const serviceRows = (story.deployment_overview?.workloads ?? []).map((workload) => ({
-        coverage: `defined by ${nonEmpty(repository.name, story.repository?.name, repositoryID)}`,
-        freshness: "story",
-        id: workload,
-        kind: "services" as const,
-        name: workload
-      }));
-      if (serviceRows.length > 0) {
-        onRows?.(serviceRows);
+  const rows = await mapLimited(
+    prioritizeWorkloadRepositories(repositories),
+    6,
+    async (repository) => {
+      const repositoryID = nonEmpty(repository.id, repository.name);
+      if (repositoryID.length === 0) {
+        return [];
       }
-      return serviceRows;
-    } catch {
-      return [];
-    }
-  });
+      try {
+        const story = await client.getJson<RepositoryStoryResponse>(
+          `/api/v0/repositories/${encodeURIComponent(repositoryID)}/story`,
+        );
+        const serviceRows = (story.deployment_overview?.workloads ?? []).map((workload) => ({
+          coverage: `defined by ${nonEmpty(repository.name, story.repository?.name, repositoryID)}`,
+          freshness: "story",
+          id: workload,
+          kind: "services" as const,
+          name: workload,
+        }));
+        if (serviceRows.length > 0) {
+          onRows?.(serviceRows);
+        }
+        return serviceRows;
+      } catch {
+        return [];
+      }
+    },
+  );
   return uniqueCatalogRows(rows.flat());
 }
 
 function prioritizeWorkloadRepositories(
-  repositories: readonly RepositoryRecord[]
+  repositories: readonly RepositoryRecord[],
 ): readonly RepositoryRecord[] {
   return repositories
     .map((repository, index) => ({
       index,
       repository,
-      score: workloadRepositoryScore(repository)
+      score: workloadRepositoryScore(repository),
     }))
     .sort((left, right) => right.score - left.score || left.index - right.index)
     .map((entry) => entry.repository);
@@ -433,18 +432,20 @@ function workloadRepositoryScore(repository: RepositoryRecord): number {
 async function mapLimited<TItem, TResult>(
   items: readonly TItem[],
   limit: number,
-  mapper: (item: TItem) => Promise<TResult>
+  mapper: (item: TItem) => Promise<TResult>,
 ): Promise<readonly TResult[]> {
   const results: TResult[] = [];
   let nextIndex = 0;
   const workerCount = Math.min(limit, items.length);
-  await Promise.all(Array.from({ length: workerCount }, async () => {
-    while (nextIndex < items.length) {
-      const index = nextIndex;
-      nextIndex += 1;
-      results[index] = await mapper(items[index]);
-    }
-  }));
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIndex < items.length) {
+        const index = nextIndex;
+        nextIndex += 1;
+        results[index] = await mapper(items[index]);
+      }
+    }),
+  );
   return results;
 }
 
@@ -464,7 +465,7 @@ function uniqueCatalogRows(rows: readonly CatalogRow[]): readonly CatalogRow[] {
 
 function withCatalogPage(
   rows: readonly CatalogRow[],
-  page: { readonly limit?: number; readonly offset?: number; readonly truncated?: boolean }
+  page: { readonly limit?: number; readonly offset?: number; readonly truncated?: boolean },
 ): readonly CatalogRow[] {
   if (page.limit === undefined && page.offset === undefined && page.truncated === undefined) {
     return rows;
@@ -473,7 +474,7 @@ function withCatalogPage(
     ...row,
     limit: page.limit,
     offset: page.offset,
-    truncated: page.truncated
+    truncated: page.truncated,
   }));
 }
 

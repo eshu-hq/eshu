@@ -4,6 +4,7 @@
 package tracing
 
 import (
+	"context"
 	"net/http/httptest"
 	"testing"
 
@@ -20,7 +21,11 @@ import (
 func TestStartHandlerSpanWithEmitsTheOperatorContract(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
-	t.Cleanup(func() { _ = provider.Shutdown(t.Context()) })
+	t.Cleanup(func() {
+		if err := provider.Shutdown(context.Background()); err != nil {
+			t.Errorf("shutdown tracer provider: %v", err)
+		}
+	})
 
 	req := httptest.NewRequest("GET", "/api/v0/whatever", nil)
 	_, span := StartHandlerSpanWith(

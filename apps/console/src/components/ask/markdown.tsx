@@ -32,7 +32,7 @@ export function parseInline(text: string): ReactNode[] {
       out.push(
         <code className="md-code" key={key++}>
           {token.slice(1, -1)}
-        </code>
+        </code>,
       );
     } else if (token.startsWith("**")) {
       out.push(<strong key={key++}>{token.slice(2, -2)}</strong>);
@@ -43,7 +43,7 @@ export function parseInline(text: string): ReactNode[] {
         out.push(
           <a className="md-link" href={href} key={key++} rel="noreferrer" target="_blank">
             {link[1]}
-          </a>
+          </a>,
         );
       } else if (link) {
         out.push(<span key={key++}>{link[1]}</span>);
@@ -150,7 +150,7 @@ function renderTable(rows: readonly string[], index: number): ReactNode {
       .replace(/^\|/, "")
       .replace(/\|$/, "")
       .split("|")
-      .map((cell) => cell.trim())
+      .map((cell) => cell.trim()),
   );
   const body = cells.filter((row) => !row.every((cell) => /^:?-+:?$/.test(cell) || cell === ""));
   const head = body[0] ?? [];

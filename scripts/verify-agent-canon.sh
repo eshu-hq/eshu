@@ -65,6 +65,55 @@ fi
 
 printf 'verify-agent-canon: AGENTS.md is the only agent canon (no CLAUDE.md).\n'
 
+# rg_must_be_empty <violation_msg> <rg_args...>
+# Fail closed on rg exit codes: 0 = violation matched (exit 1),
+# 1 = clean/no matches (return 0), >1 = search error such as a broken
+# symlink or unreadable path (exit 1 naming the status).
+rg_must_be_empty() {
+  local msg="$1" rc=0
+  shift
+  rg "$@" >&2 || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    printf '%s\n' "$msg" >&2
+    exit 1
+  elif [ "$rc" -gt 1 ]; then
+    printf 'verify-agent-canon: rg failed with exit status %s (broken symlink or unreadable path)\n' "$rc" >&2
+    exit 1
+  fi
+}
+
+# Reject unresolved template placeholders (`[fill-in:...`) in root AGENTS.md.
+# Skill directories are also scanned (following symlinks and ignoring .gitignore
+# because installed kit trees are gitignored): hard-fail in skills is gated on
+# ESHU_ENFORCE_SKILL_FILL_IN=1 while the pinned external eshu-agent-kit v0.2.0
+# still ships upstream `[fill-in:` slots in skills/eshu/**.
+rg_must_be_empty \
+  $'verify-agent-canon: unresolved [fill-in: template placeholder in AGENTS.md.\nFix: replace every [fill-in:...] placeholder with concrete guidance.' \
+  -nF '[fill-in:' "$agents"
+skill_fill_in_dirs=()
+for d in "$repo_root/.claude/skills" "$repo_root/.agents/skills"; do
+  [ -d "$d" ] && skill_fill_in_dirs+=("$d")
+done
+if [ "${#skill_fill_in_dirs[@]}" -gt 0 ]; then
+  if [ "${ESHU_ENFORCE_SKILL_FILL_IN:-0}" = "1" ]; then
+    rg_must_be_empty \
+      $'verify-agent-canon: unresolved [fill-in: template placeholder in installed skills.\nFix: replace every [fill-in:...] placeholder before installing skills.' \
+      -L --no-ignore -nF '[fill-in:' "${skill_fill_in_dirs[@]}"
+  else
+    fill_in_rc=0
+    fill_in_hits="$(rg -L --no-ignore -lF '[fill-in:' "${skill_fill_in_dirs[@]}")" || fill_in_rc=$?
+    if [ "$fill_in_rc" -gt 1 ]; then
+      printf 'verify-agent-canon: rg failed with exit status %s (broken symlink or unreadable path)\n' "$fill_in_rc" >&2
+      exit 1
+    fi
+    if [ -n "$fill_in_hits" ]; then
+      fill_in_count="$(awk 'END { print NR }' <<<"$fill_in_hits")"
+      printf 'verify-agent-canon: note: %s installed skill file(s) carry upstream [fill-in: slots (set ESHU_ENFORCE_SKILL_FILL_IN=1 to fail).\n' "$fill_in_count"
+    fi
+  fi
+fi
+printf 'verify-agent-canon: no unresolved [fill-in: placeholders in AGENTS.md.\n'
+
 # The role bindings live in the eshu-agent-kit, not in this repo. The
 # installer materializes them locally as symlinks, so what this repo
 # checks is that the installed tree matches the kit it pins -- a stale or
@@ -366,6 +415,11 @@ if [ -d "$skills_root" ]; then
       fi
     done
     printf 'verify-agent-canon: performance workflow contract is complete.\n'
+elif [ -f "$repo_root/.agent-kit-version" ] && { [ "${ESHU_REQUIRE_KIT_SKILLS:-0}" = "1" ] || [ "${CI:-}" = "true" ]; }; then
+  printf 'verify-agent-canon: missing installed skills directory at %s (required in CI or when ESHU_REQUIRE_KIT_SKILLS=1)\n' \
+    "$skills_root" >&2
+  printf 'Fix: run the eshu-agent-kit installer: install.sh --repo --aliases\n' >&2
+  exit 1
 fi
 
 # Retired-phrasing guard for the review bar (#6175). These phrasings were all
@@ -404,22 +458,17 @@ for d in "$repo_root/.claude/skills" "$repo_root/.agents/skills"; do
   [ -d "$d" ] && canon_rule_targets+=("$d")
 done
 if [ "${#canon_rule_targets[@]}" -gt 0 ]; then
-  if rg -nU "$retired_bar_pattern" "${canon_rule_targets[@]}" >&2; then
-    printf 'verify-agent-canon: retired review-bar phrasing re-introduced above.\n' >&2
-    printf '  The bar is P0=0, P1=0, P2-blocking=0, with every deferred P2 tracked in a\n' >&2
-    printf '  linked issue, the owner agreement quoted in the PR, and its severity-table\n' >&2
-    printf '  category named. See .claude/skills/eshu-code-review/references/merge-bar.md\n' >&2
-    exit 1
-  fi
+  rg_must_be_empty \
+    $'verify-agent-canon: retired review-bar phrasing re-introduced above.\n  The bar is P0=0, P1=0, P2-blocking=0, with every deferred P2 tracked in a\n  linked issue, the owner agreement quoted in the PR, and its severity-table\n  category named. See .claude/skills/eshu-code-review/references/merge-bar.md' \
+    -L --no-ignore -nU "$retired_bar_pattern" "${canon_rule_targets[@]}"
   printf 'verify-agent-canon: no retired review-bar phrasing in the canon or skills.\n'
 fi
 
 opencode_agents="$repo_root/.opencode/agent"
 if [ -d "$opencode_agents" ]; then
   conflict_pattern='Push over HTTPS|Always .*--no-verify|https://github[.]com/eshu-hq/eshu[.]git'
-  if rg -n "$conflict_pattern" "$opencode_agents" >&2; then
-    printf 'verify-agent-canon: OpenCode role shim contradicts root Git policy.\n' >&2
-    exit 1
-  fi
+  rg_must_be_empty \
+    'verify-agent-canon: OpenCode role shim contradicts root Git policy.' \
+    -L --no-ignore -n "$conflict_pattern" "$opencode_agents"
   printf 'verify-agent-canon: OpenCode role shims do not override root Git policy.\n'
 fi

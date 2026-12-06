@@ -19,21 +19,23 @@ failure message and decides the call order around the helpers.
 
 ## Exported surface
 
-`HandlerTracer`, `StartHandlerSpanWith`, `WriteServerFailure`,
-`ServerFailureEnvelope`, `ClientCanceled`, and `ClientCanceledEvent`,
-described in [doc.go](doc.go). `StartHybridRerankSpan`, the
-`HybridRerankTool*` values, and the `HybridRerankAttr*` keys form the
+`HandlerTracer`, `StartHandlerSpanWith`, `WriteGraphReadError`,
+`WriteServerFailure`, `ServerFailureEnvelope`, `ClientCanceled`, and
+`ClientCanceledEvent`, described in [doc.go](doc.go). `StartHybridRerankSpan`,
+the `HybridRerankTool*` values, and the `HybridRerankAttr*` keys form the
 in-request hybrid re-rank stage span (#7746).
 
 ## Dependencies
 
 `go.opentelemetry.io/otel` (plus `otel/attribute`, `otel/codes`, and
 `otel/trace`), `go/internal/telemetry` for the shared service-namespace
-attribute, and `go/internal/query/querycontract` for the error writer, the
-error envelope, and `StatusClientClosedRequest`. It deliberately does not live
-in `querycontract`, which is documented as free of OpenTelemetry: one file
-importing it there would make every family that imports the contract package
-inherit OpenTelemetry whether it starts a span or not.
+attribute, and `go/internal/query/querycontract` for HTTP error mapping,
+`IsSnapshotExportRefused`, the error writer, the error envelope, and
+`StatusClientClosedRequest`. It deliberately does not live in `querycontract`,
+which carries no direct OpenTelemetry or runtime-tracer dependency and keeps
+span creation and span marking in `internal/query/tracing` (even though
+`querycontract`'s pre-existing `internal/storage/cypher` import still pulls
+OpenTelemetry into the transitive build closure).
 
 ## Telemetry
 
@@ -51,6 +53,12 @@ of the request span. It carries `search.rerank.tool` (a closed set:
 set when the caller finishes the span. The code and content rankers call it;
 its row in `docs/internal/observability/telemetry-coverage.md` points at
 `hybrid_rerank.go`.
+
+`WriteGraphReadError` delegates bounded graph-read and reader-fence HTTP
+mapping to `querycontract.WriteGraphReadError` and marks the span in the
+request context with `Error` status (plus `RecordError`) when
+`querycontract.IsSnapshotExportRefused` reports a shared-snapshot export
+refusal (#7957, #12136).
 
 `WriteServerFailure` and `ServerFailureEnvelope` mark the span already in the
 request context; they start no span. A server fault adds the standard

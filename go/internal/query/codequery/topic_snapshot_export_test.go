@@ -57,7 +57,10 @@ func TestCodeTopicRouteAnswersSnapshotExportRefusalAsPermanent503(t *testing.T) 
 			assertSnapshotExportRefusal(t, rec, accept != "")
 			marked := false
 			for _, ended := range spans.Ended() {
-				if ended.Name() == telemetry.SpanQueryCodeTopicInvestigation && ended.Status().Code == codes.Error && len(ended.Events()) > 0 {
+				if ended.Name() == telemetry.SpanQueryCodeTopicInvestigation &&
+					ended.Status().Code == codes.Error &&
+					ended.Status().Description == querycontract.SnapshotExportUnqualifiedReason &&
+					len(ended.Events()) > 0 {
 					marked = true
 				}
 			}

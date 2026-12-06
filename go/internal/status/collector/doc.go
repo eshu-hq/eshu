@@ -39,7 +39,13 @@
 // derive the per-collector-family readiness verdict (implemented, partial,
 // failed, stale, gated, disabled, permission_hidden, or unsupported) from a
 // RuntimeStatus and the catalog, following a fixed precedence so a reviewer
-// always sees the most actionable blocker first.
+// always sees the most actionable blocker first. When a family has both active
+// (enabled) and retired disabled sibling instances, active instances are
+// authoritative for PromotionProofs and RollupFamilyProofs; PromotionDisabled
+// is reported only when every configured instance for that family is disabled
+// or deactivated, and retired disabled siblings are surfaced separately as
+// non-blocking historical metadata in RetiredDisabledInstances (RetiredInstance)
+// and FamilyProof (#12218).
 //
 // TerminalFailure is the newest unresolved terminal work-item failure for one
 // collector instance, supplied by the storage reader through

@@ -44,8 +44,12 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
 - The workload-node and image-edge intents must keep their shared acceptance
   key. Splitting it can leave the edge readiness gate waiting forever.
 - Namespace facts trigger one scope-keyed intent. A valid complete empty
-  cluster snapshot also triggers so the reducer can retract absent namespaces;
-  partial empty snapshots must not trigger.
+  cluster snapshot (`FreshnessHint` equal to legacy `"complete"` or the
+  satellite content-digest format `"complete:<64-lowercase-hex-sha256>"`
+  emitted by `eshu-hq/eshu-collector-kubernetes-live#38`) also triggers so the
+  reducer can retract absent namespaces; partial (`"partial"` /
+  `"partial:<sha256>"`), empty-suffix (`"complete:"`), non-SHA-256 suffix, and
+  unrelated empty snapshots must not trigger.
 - Root owns dispatcher order and final deterministic sorting. Reducer queue and
   graph-write contracts retain retry and idempotency ownership.
 

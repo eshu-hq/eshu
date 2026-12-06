@@ -8,9 +8,10 @@ log() {
   printf 'format: %s\n' "$*" >&2
 }
 
-# --advisory: the registry row is blocking:false, so report Prettier drift and a
-# missing node_modules/prettier as `format: advisory:` lines and exit 0. Without
-# the flag (CI) both stay hard failures.
+# --advisory: optional non-blocking mode for manual/diagnostic runs that
+# reports Prettier drift and a missing node_modules/prettier as
+# `format: advisory:` lines and exits 0. Default (push hook, staged hook, and
+# CI) is strict and fails on both (#12038).
 advisory=0
 mode="${ESHU_FORMAT_MODE:-branch}"
 for arg in "$@"; do

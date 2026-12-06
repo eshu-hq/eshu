@@ -44,8 +44,8 @@ const (
 	// digest — ecs/relationships.go's taskDefinitionImageRelationships never
 	// carries one), so per #5472 EXACT-ONLY policy it stays Postgres-only
 	// rather than resolving through container_image_identity's derived
-	// tag-resolution (see docs/internal/aws-relationship-edge-materialization-design.md
-	// and the #5450 design decision recorded in this package's doc comment).
+	// tag-resolution (see the #5450 design decision recorded in this package's
+	// doc comment).
 	awsCloudImageSkipTagOnlyPostgresOnly awsCloudImageEdgeSkipReason = "tag_only_postgres_only_policy"
 	// awsCloudImageSkipNoDigest marks a lambda_function_uses_image relationship
 	// whose resolved_image_uri attribute is empty (a non-container-image

@@ -6,7 +6,10 @@ import { loadObservabilityCoverage } from "./eshuObservability";
 // The coverage endpoint requires a provider anchor, so the adapter must fan out
 // one getJson request per provider and merge paginated results.
 describe("eshuObservability", () => {
-  function fakeClient(opts?: { failTempo?: boolean; failAll?: boolean }): { client: EshuApiClient; calls: string[] } {
+  function fakeClient(opts?: { failTempo?: boolean; failAll?: boolean }): {
+    client: EshuApiClient;
+    calls: string[];
+  } {
     const calls: string[] = [];
     const client = {
       getJson: async (path: string) => {
@@ -15,27 +18,72 @@ describe("eshuObservability", () => {
         if (path.includes("provider=tempo") && opts?.failTempo) throw new Error("tempo down");
         if (path.includes("provider=grafana")) {
           if (!path.includes("after_correlation_id=")) {
-            return { correlations: [
-              { correlation_id: "g1", provider: "grafana", coverage_signal: "dashboard", observability_object_ref: "grafana:checkout-dashboard", target_service_ref: "checkout-api", coverage_status: "covered", resource_class: "dashboard", source_kind: "kubernetes", freshness_state: "current" }
-            ], truncated: true, next_cursor: { after_correlation_id: "g1" } };
+            return {
+              correlations: [
+                {
+                  correlation_id: "g1",
+                  provider: "grafana",
+                  coverage_signal: "dashboard",
+                  observability_object_ref: "grafana:checkout-dashboard",
+                  target_service_ref: "checkout-api",
+                  coverage_status: "covered",
+                  resource_class: "dashboard",
+                  source_kind: "kubernetes",
+                  freshness_state: "current",
+                },
+              ],
+              truncated: true,
+              next_cursor: { after_correlation_id: "g1" },
+            };
           }
-          return { correlations: [
-            { correlation_id: "g2", provider: "grafana", coverage_signal: "datasource", observability_object_ref: "tempo", coverage_status: "gap", resource_class: "datasource", source_kind: "grafana", freshness_state: "current" }
-          ], truncated: false };
+          return {
+            correlations: [
+              {
+                correlation_id: "g2",
+                provider: "grafana",
+                coverage_signal: "datasource",
+                observability_object_ref: "tempo",
+                coverage_status: "gap",
+                resource_class: "datasource",
+                source_kind: "grafana",
+                freshness_state: "current",
+              },
+            ],
+            truncated: false,
+          };
         }
         if (path.includes("provider=loki")) {
-          return { correlations: [
-            { correlation_id: "l1", provider: "loki", coverage_signal: "log", observability_object_ref: "platform-prod", coverage_status: "covered", resource_class: "log_source", source_kind: "loki", freshness_state: "current" }
-          ] };
+          return {
+            correlations: [
+              {
+                correlation_id: "l1",
+                provider: "loki",
+                coverage_signal: "log",
+                observability_object_ref: "platform-prod",
+                coverage_status: "covered",
+                resource_class: "log_source",
+                source_kind: "loki",
+                freshness_state: "current",
+              },
+            ],
+          };
         }
         if (path.includes("provider=tempo")) {
-          return { correlations: [
-            { correlation_id: "t1", provider: "tempo", coverage_signal: "trace", observability_object_ref: "platform-prod", coverage_status: "covered" }
-          ] };
+          return {
+            correlations: [
+              {
+                correlation_id: "t1",
+                provider: "tempo",
+                coverage_signal: "trace",
+                observability_object_ref: "platform-prod",
+                coverage_status: "covered",
+              },
+            ],
+          };
         }
         // prometheus
         return { correlations: [] };
-      }
+      },
     } as unknown as EshuApiClient;
     return { client, calls };
   }
@@ -50,7 +98,7 @@ describe("eshuObservability", () => {
     expect(snap.rows).toHaveLength(4); // g1, g2, l1, t1
     expect(snap.rows.find((row) => row.id === "g1")).toMatchObject({
       object: "grafana:checkout-dashboard",
-      target: "checkout-api"
+      target: "checkout-api",
     });
   });
 
@@ -71,12 +119,24 @@ describe("eshuObservability", () => {
         if (!path.includes("provider=grafana")) return { correlations: [], truncated: false };
         return {
           correlations: [
-            { provider: "grafana", coverage_signal: "dashboard", observability_object_ref: "shared-dashboard", target_service_ref: "checkout-api", coverage_status: "covered" },
-            { provider: "grafana", coverage_signal: "dashboard", observability_object_ref: "shared-dashboard", target_service_ref: "payments-api", coverage_status: "covered" }
+            {
+              provider: "grafana",
+              coverage_signal: "dashboard",
+              observability_object_ref: "shared-dashboard",
+              target_service_ref: "checkout-api",
+              coverage_status: "covered",
+            },
+            {
+              provider: "grafana",
+              coverage_signal: "dashboard",
+              observability_object_ref: "shared-dashboard",
+              target_service_ref: "payments-api",
+              coverage_status: "covered",
+            },
           ],
-          truncated: false
+          truncated: false,
         };
-      }
+      },
     } as unknown as EshuApiClient;
 
     const snap = await loadObservabilityCoverage(client);

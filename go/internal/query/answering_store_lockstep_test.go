@@ -132,8 +132,14 @@ var answeringStoreProbes = []struct {
 	},
 	{
 		capability: "incident.context.read",
-		want:       []string{"fact_records_collector"},
-		evidence:   "go/internal/query/incident/sql/context.go: incident.record/lifecycle_event and change.record facts",
+		want: []string{
+			"fact_records_collector",
+			"fact_records_reducer",
+			"content_search",
+			"read_table:webhook_refresh_triggers",
+			"read_table:container_image_identity_supports",
+		},
+		evidence: "go/internal/query/incident/sql/* and go/internal/query/incident_alias.go (NewPostgresIncidentContextStoreWithReadStore): incident.*, change.record, incident_routing.*, service_catalog.operational_link, reducer_* correlations, content_entities PagerDutyDeclaration, webhook_refresh_triggers, and container_image_identity_current_supports",
 	},
 	// Read-model tables moved off fact_records are named explicitly.
 	{

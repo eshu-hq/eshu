@@ -208,12 +208,19 @@ func (b runtimeStatusBuilder) instanceIDForCollectorKind(collectorKind string) s
 	if collectorKind == "" {
 		return ""
 	}
+	activeCoordinatorMatches := []string{}
 	coordinatorMatches := []string{}
 	for _, status := range b.statuses {
 		if status.CollectorKind != collectorKind || !status.CoordinatorRegistered {
 			continue
 		}
 		coordinatorMatches = append(coordinatorMatches, status.InstanceID)
+		if !isDisabledRuntime(status) {
+			activeCoordinatorMatches = append(activeCoordinatorMatches, status.InstanceID)
+		}
+	}
+	if len(activeCoordinatorMatches) == 1 {
+		return activeCoordinatorMatches[0]
 	}
 	if len(coordinatorMatches) == 1 {
 		return coordinatorMatches[0]

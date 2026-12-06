@@ -78,7 +78,7 @@ const OperatorControlPlane = `
                     },
                     "collector_families": {
                       "type": "array",
-                      "description": "Collector-family promotion verdicts. Scoped callers receive the same verdicts with display_name and blockers withheld. Owner: query.operatorCollectorFamiliesToSlice.",
+                      "description": "Collector-family promotion verdicts. Scoped callers receive the same verdicts and retired_disabled_count with display_name, blockers, and retired_disabled_instances withheld. Owner: query.operatorCollectorFamiliesToSlice.",
                       "items": {
                         "type": "object",
                         "description": "One collector-family promotion verdict. Owner: query.operatorCollectorFamiliesToSlice via status.OperatorCollectorFamily.",
@@ -91,7 +91,22 @@ const OperatorControlPlane = `
                           "last_observed_at": {"type": ["string", "null"], "format": "date-time", "description": "Last observation time, null when never observed. Owner: query.operatorCollectorFamiliesToSlice via LastObservedAt."},
                           "telemetry": {"type": "array", "items": {"type": "string"}, "description": "Stable metric and span names for diagnosing this family. Owner: query.operatorCollectorFamiliesToSlice via TelemetryHandles."},
                           "display_name": {"type": "string", "description": "Family display name. Withheld from scoped callers. Owner: query.operatorCollectorFamiliesToSlice via DisplayName."},
-                          "blockers": {"type": "array", "items": {"type": "string"}, "description": "Instance-level blockers, including terminal fetch failures; withheld from scoped callers. Owner: query.operatorCollectorFamiliesToSlice via Blockers."}
+                          "blockers": {"type": "array", "items": {"type": "string"}, "description": "Instance-level blockers, including terminal fetch failures; withheld from scoped callers. Owner: query.operatorCollectorFamiliesToSlice via Blockers."},
+                          "retired_disabled_count": {"type": "integer", "description": "Count of disabled or deactivated sibling instances coexisting with active instances of this family; omitted when zero. Owner: query.operatorCollectorFamiliesToSlice via RetiredDisabledInstances."},
+                          "retired_disabled_instances": {
+                            "type": "array",
+                            "description": "Non-blocking historical metadata for disabled or deactivated sibling instances coexisting with active instances of this family; omitted when empty and withheld from scoped callers. Owner: query.operatorCollectorFamiliesToSlice via RetiredDisabledInstances.",
+                            "items": {
+                              "type": "object",
+                              "description": "One retired disabled collector instance record. Owner: query.retiredInstancesToSlice via collector.RetiredInstance.",
+                              "properties": {
+                                "instance_id": {"type": "string", "description": "Retired collector instance id. Owner: query.retiredInstancesToSlice via InstanceID."},
+                                "deactivated_at": {"type": "string", "format": "date-time", "description": "When reconciliation deactivated the instance; omitted when unset. Owner: query.retiredInstancesToSlice via DeactivatedAt."},
+                                "last_observed_at": {"type": "string", "format": "date-time", "description": "Newest historical observation time for the retired instance; omitted when unset. Owner: query.retiredInstancesToSlice via LastObservedAt."},
+                                "updated_at": {"type": "string", "format": "date-time", "description": "Last update time of the retired registration; omitted when unset. Owner: query.retiredInstancesToSlice via UpdatedAt."}
+                              }
+                            }
+                          }
                         }
                       }
                     },

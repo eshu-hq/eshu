@@ -194,9 +194,10 @@ statements. Each emitted-statement artifact separately records its one read.
 | Merge group CI (dormant: `main` has no merge queue) | Proof on the combined checkout | Demonstrate query-only, schema-only and combined selection |
 | Dedicated run | Scale, concurrent HTTP/MCP reads and resource observations | Declare load, topology, budgets and independent result checks |
 
-Preserve current backend support policy and required NornicDB checks. Neo4j
-proof is mandatory for supported graph correctness and performance. Each stage
-needs observed RED/GREEN and coverage before becoming blocking.
+Neo4j is the canonical graph backend and Neo4j proof is mandatory for supported
+graph correctness and performance; NornicDB is not supported for deployment and
+its CI legs remain disabled under #7331. Each stage needs observed RED/GREEN
+and coverage before becoming blocking.
 
 `bash scripts/verify-query-methodology.sh --static` is the pre-commit registry
 gate. Its live mode is selected through `query-plan-regression`, which runs
@@ -234,9 +235,10 @@ Neo4j-only because their fixture and PROFILE proof use that backend.
 The dedicated `methodology scale (neo4j)` manual job runs the existing latency
 fixture at its default scale with four concurrent workers, twenty requests per
 operation and three sequential samples. It archives latency, concurrency,
-PostgreSQL work and host/container resource observations. It does not replace
-the existing required NornicDB check. Selected parameterized GETs, POSTs and
-MCP tool calls validate independent fixture results, including warmups; every
+PostgreSQL work and host/container resource observations. It complements the
+blocking Neo4j query-methodology proof in `verify-contracts` (NornicDB CI legs
+remain disabled under #7331). Selected parameterized GETs, POSTs and MCP tool
+calls validate independent fixture results, including warmups; every
 concurrent request contributes its status and result outcome.
 
 ## Regression discipline

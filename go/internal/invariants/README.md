@@ -9,12 +9,46 @@ code.
 - `TestImportBans` reads `specs/agents-invariant-audit/ledger.tsv` and fails
   when a Go file imports something a ledger row bans. It fails on a row that
   names a package which no longer exists.
-- Structural tests cover a few repeated rules over fixed package sets: the
-  shape of the AWS `runtimebind` packages, graph, storage, reducer, and query
-  imports in AWS service packages, cross-service and AWS SDK imports (for every
-  service, not only those the ledger lists), `//nolint:dirgate`, selection purity in MCP route
-  packages, documentation-only parent packages, `init` registration, and the
-  export surface of projector leaves.
+- Structural tests cover repeated rules discovered dynamically across the
+  repository (with minimum package-count floors): the shape of the AWS
+  `runtimebind` packages, graph, storage, reducer, and query imports in AWS
+  service packages, cross-service and AWS SDK imports (for every service, not
+  only those the ledger lists), `//nolint:dirgate` across all `go/internal/reducer`
+  subpackages, selection purity across MCP route-contract importers,
+  documentation-only namespace packages across `go/`, `init` registration
+  across MCP family packages, and builder-only export surfaces across
+  projector intent leaves.
+
+- `TestGolangciExclusionsHaveNoDeadPathsAndRespectRatchet`,
+  `TestNolintDirectiveRatchet`, `TestGolangciGocriticChecksEnabledAndScoped`, and
+  `TestGolangciQueryNoGraphDriverRatchet` keep `go/.golangci.yml` free of dead
+  path exclusions, pin `deferInLoop`, `exitAfterDefer`, and `weakCond` enabled
+  with shrink-only legacy allowlists, pin the 3-file shrink-only
+  `query-no-graph-driver` exemption set (`neo4j.go`, `neo4j_read_policy.go`,
+  `graph/rows/shape.go`), and enforce shrink-only ceilings on `exclusions.rules`
+  and real `//nolint` directives across `go/`.
+- Repository-wide Go hygiene tests enforce no raw `time.Sleep` in production
+  files under `go/internal/{queue,reducer,projector}`, no `t.Context()` inside
+  `t.Cleanup`, shrink-only allowlists for `compat_*.go` files and
+  stdlib-shadowing package names, and no newly orphaned `//go:build` tags
+  unreferenced in `.github/workflows/`, `Makefile`, `scripts/`, or
+  `specs/live-tests.d/`.
+
+- `TestTelemetryDocsParity` checks that every `eshu_dp_*` metric registered in
+  `go/internal/telemetry/instruments*.go` is documented in both
+  `docs/public/reference/telemetry/metrics.md` and
+  `go/internal/telemetry/README.md`, with a shrink-only allowlist in
+  `testdata/telemetry_docs_parity_allowlist.tsv` for pre-existing gaps.
+
+- `TestQueryWriteGraphReadErrorAllowlist` and `TestSnapshotExportSeamPins`
+  enforce a shrink-only per-file allowlist for direct
+  `querycontract.WriteGraphReadError` callers across non-test Go files under
+  `go/` and `sdk/` (0 in migrated `query`, `codequery`, and `impact`; 1 in
+  `tracing/server_failure.go`), pin every non-test Go file under `go/` declaring
+  or referencing `BeginReadOnlySnapshotSet`, `InvestigateCodeTopic`,
+  `FetchCodeSurface`, or `ErrSnapshotExportUnqualified`, and forbid any
+  package still calling `querycontract.WriteGraphReadError` from importing
+  `codetopicparallel` or referencing those seam symbols.
 
 Every Go file is parsed whatever its build tags, so a tag-gated file cannot
 hide a banned import.

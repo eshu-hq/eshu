@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -42,6 +43,30 @@ func newFailingResolver(err error) *PostgresIdentityResolver {
 	return NewPostgresIdentityResolver(pgstatus.NewScopedAPITokenStore(failingIdentityDB{err: err}))
 }
 
+func bareConnectRefusedError(t *testing.T) error {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Listen() error = %v", err)
+	}
+	addr := ln.Addr().String()
+	_ = ln.Close()
+
+	cfg, err := pgconn.ParseConfig("postgres://eshu@" + addr + "/eshu?sslmode=disable")
+	if err != nil {
+		t.Fatalf("ParseConfig() error = %v", err)
+	}
+	_, err = pgconn.ConnectConfig(context.Background(), cfg)
+	if err == nil {
+		t.Fatal("ConnectConfig() on closed port = nil, want *pgconn.ConnectError")
+	}
+	var connectErr *pgconn.ConnectError
+	if !errors.As(err, &connectErr) {
+		t.Fatalf("ConnectConfig() error = %T (%v), want *pgconn.ConnectError", err, err)
+	}
+	return err
+}
+
 // TestPostgresIdentityResolverClassifiesStoreOutageAsUnavailable proves a
 // transient store failure surfaces as querycontract.ErrIdentityStoreUnavailable
 // (#7586), so the auth middleware can answer a retryable 503 instead of a 401,
@@ -68,6 +93,8 @@ func TestPostgresIdentityResolverClassifiesStoreOutageAsUnavailable(t *testing.T
 		// connection-limit blip, so the resource-limit class is claimed here.
 		{"too many connections", boundederr.Wrap(&pgconn.PgError{Code: "53300"}), "unavailable"},
 		{"out of memory on the server", boundederr.Wrap(&pgconn.PgError{Code: "53200"}), "unavailable"},
+		{"bare dial connection refused", &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}, "unavailable"},
+		{"bare pgconn connect refused", bareConnectRefusedError(t), "unavailable"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -1,0 +1,242 @@
+{
+  "version": "v1",
+  "description": "Shrink-only ESLint ratchet baseline for console pages/admin raw side-effect primitives and eslint-disable comments (#12038). Counts may only decrease.",
+  "eslintDisable": {
+    "maxTotal": 8,
+    "files": {
+      "apps/console/src/App.tsx": 1,
+      "apps/console/src/pages/AskPage.tsx": 1,
+      "apps/console/src/pages/ExplorerPage.tsx": 1,
+      "apps/console/src/pages/SetupPage.tsx": 1,
+      "apps/console/src/pages/useReachableFindingPage.ts": 4
+    }
+  },
+  "pagesRawEffectTimer": {
+    "maxTotals": {
+      "useEffect": 105,
+      "setTimeout": 10,
+      "requestAnimationFrame": 0,
+      "requestIdleCallback": 0
+    },
+    "files": {
+      "apps/console/src/pages/AccessDeniedPage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/AskPage.tsx": {
+        "useEffect": 4,
+        "setTimeout": 1
+      },
+      "apps/console/src/pages/AuthGate.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/CICDRunCorrelationsPage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/CapabilityMatrixPage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/ChangedSincePage.tsx": {
+        "useEffect": 2,
+        "setTimeout": 1
+      },
+      "apps/console/src/pages/CloudDriftPage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/CloudInventoryPanel.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/CloudPage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/CodeGraphPage.tsx": {
+        "useEffect": 2
+      },
+      "apps/console/src/pages/CodeGraphSelectors.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/ContentSearchPage.tsx": {
+        "useEffect": 3
+      },
+      "apps/console/src/pages/DashboardPage.tsx": {
+        "useEffect": 2,
+        "setTimeout": 1
+      },
+      "apps/console/src/pages/DeadCodePage.tsx": {
+        "useEffect": 2
+      },
+      "apps/console/src/pages/DependenciesPage.tsx": {
+        "useEffect": 2
+      },
+      "apps/console/src/pages/DeployableUnitPacketPanel.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/ExplorerPage.tsx": {
+        "useEffect": 3
+      },
+      "apps/console/src/pages/ExposurePathPage.tsx": {
+        "useEffect": 2
+      },
+      "apps/console/src/pages/FreshnessCausalityPage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/GuidedQuestionsPage.tsx": {
+        "useEffect": 3
+      },
+      "apps/console/src/pages/HomePage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/IacPage.tsx": {
+        "useEffect": 4
+      },
+      "apps/console/src/pages/ImagesPage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/ImpactPage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/IncidentContextPage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/LoginPage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/NodesPage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/ObservabilityPage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/ProfilePage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/RelationshipsPage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/ReplatformingPage.tsx": {
+        "useEffect": 2
+      },
+      "apps/console/src/pages/RepoSourcePage.tsx": {
+        "useEffect": 5
+      },
+      "apps/console/src/pages/RepositoriesPage.tsx": {
+        "useEffect": 2
+      },
+      "apps/console/src/pages/SbomPage.tsx": {
+        "useEffect": 2
+      },
+      "apps/console/src/pages/SecretsIamPage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/SemanticRepositorySelector.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/SemanticSearchPage.tsx": {
+        "useEffect": 3
+      },
+      "apps/console/src/pages/ServiceCodeInvestigationPanel.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/ServiceEvidenceGraphPage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/ServiceReportPage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/SetupMFAStep.tsx": {
+        "setTimeout": 2
+      },
+      "apps/console/src/pages/SetupPage.tsx": {
+        "useEffect": 2
+      },
+      "apps/console/src/pages/StatusPage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/SurfaceInventoryPage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/TOTPEnrollmentControl.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/TopologyPage.tsx": {
+        "useEffect": 3
+      },
+      "apps/console/src/pages/VulnDetailPage.tsx": {
+        "useEffect": 2
+      },
+      "apps/console/src/pages/WorkspacePage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/admin/AdminAssignmentsPanel.tsx": {
+        "useEffect": 2
+      },
+      "apps/console/src/pages/admin/AdminAuditPanel.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/admin/AdminIdPGroupMappingsPanel.tsx": {
+        "useEffect": 2
+      },
+      "apps/console/src/pages/admin/AdminInvitationsPanel.tsx": {
+        "useEffect": 2
+      },
+      "apps/console/src/pages/admin/AdminProvidersPanel.tsx": {
+        "useEffect": 2
+      },
+      "apps/console/src/pages/admin/AdminRolesPanel.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/admin/AdminTokensPanel.tsx": {
+        "useEffect": 2
+      },
+      "apps/console/src/pages/admin/CopyField.tsx": {
+        "setTimeout": 1
+      },
+      "apps/console/src/pages/admin/EvidenceBundlePanel.tsx": {
+        "useEffect": 1,
+        "setTimeout": 1
+      },
+      "apps/console/src/pages/admin/ProviderConfigDrawer.tsx": {
+        "useEffect": 2
+      },
+      "apps/console/src/pages/admin/SignInPolicyPanel.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/changedSinceDefault.ts": {
+        "setTimeout": 1
+      },
+      "apps/console/src/pages/home/KnowledgeHomePage.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/operations/OperationsLiveBoard.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/repositories/RepositoryFreshnessChip.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/repositories/RepositoryFreshnessSection.tsx": {
+        "useEffect": 1,
+        "setTimeout": 1
+      },
+      "apps/console/src/pages/tokens/TokenRevealPanel.tsx": {
+        "setTimeout": 1
+      },
+      "apps/console/src/pages/tokens/TokensSection.tsx": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/useCodeGraphSelection.ts": {
+        "useEffect": 2
+      },
+      "apps/console/src/pages/useDashboardSuggestedQuestions.ts": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/useImpactInventory.ts": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/useImpactReviewLifecycle.ts": {
+        "useEffect": 1
+      },
+      "apps/console/src/pages/useReachableFindingPage.ts": {
+        "useEffect": 1
+      }
+    }
+  }
+}

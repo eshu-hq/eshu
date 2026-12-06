@@ -24,8 +24,9 @@
 // by importing rowvalue directly.
 //
 // It owns the bounded graph-read error contract: the ErrGraphReadDeadline and
-// ErrGraphUnavailable sentinels, WriteGraphReadError's stable 504/503 mapping,
-// and ClassifyBoundedGraphReadError, which turns any read error into the
+// ErrGraphUnavailable sentinels, WriteGraphReadError's pure HTTP 504/503
+// mapping, IsSnapshotExportRefused for caller-side span recording, and
+// ClassifyBoundedGraphReadError, which turns any read error into the
 // deadline sentinel once the bounded read context has expired (#7353).
 //
 // The readiness types and their two Build functions live here; deciding when to

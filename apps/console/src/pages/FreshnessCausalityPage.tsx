@@ -163,7 +163,11 @@ export function FreshnessCausalityPage({
         )}
       </Panel>
 
-      <Panel className="flush mt" title="Recent generation transitions" sub="retractions and activations">
+      <Panel
+        className="flush mt"
+        title="Recent generation transitions"
+        sub="retractions and activations"
+      >
         {model === null || unavailable ? (
           <p className="empty">No transition evidence available.</p>
         ) : model.transitions.length === 0 ? (

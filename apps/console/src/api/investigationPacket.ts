@@ -73,7 +73,7 @@ interface InvestigationEvidencePacketWire {
 
 export async function loadSupplyChainImpactPacket(
   client: EshuApiClient,
-  query: SupplyChainImpactPacketQuery
+  query: SupplyChainImpactPacketQuery,
 ): Promise<InvestigationPacketResult> {
   return loadPacket(client, "/api/v0/investigations/supply-chain/impact/packet", {
     finding_id: query.findingId,
@@ -85,25 +85,25 @@ export async function loadSupplyChainImpactPacket(
     image_ref: query.imageRef,
     workload_id: query.workloadId,
     service_id: query.serviceId,
-    max_source_facts: query.maxSourceFacts
+    max_source_facts: query.maxSourceFacts,
   });
 }
 
 export async function loadDeployableUnitPacket(
   client: EshuApiClient,
-  query: DeployableUnitPacketQuery
+  query: DeployableUnitPacketQuery,
 ): Promise<InvestigationPacketResult> {
   return loadPacket(client, "/api/v0/investigations/deployable-unit/packet", {
     scope_id: query.scopeId,
     generation_id: query.generationId,
     repository_id: query.repositoryId,
-    max_source_facts: query.maxSourceFacts
+    max_source_facts: query.maxSourceFacts,
   });
 }
 
 export async function loadCloudRuntimeDriftPacket(
   client: EshuApiClient,
-  query: CloudRuntimeDriftPacketQuery
+  query: CloudRuntimeDriftPacketQuery,
 ): Promise<InvestigationPacketResult> {
   return loadPacket(client, "/api/v0/investigations/drift/packet", {
     scope_id: query.scopeId,
@@ -112,14 +112,14 @@ export async function loadCloudRuntimeDriftPacket(
     subscription_id: query.subscriptionId,
     provider: query.provider,
     cloud_resource_uid: query.cloudResourceUid,
-    max_source_facts: query.maxSourceFacts
+    max_source_facts: query.maxSourceFacts,
   });
 }
 
 async function loadPacket(
   client: EshuApiClient,
   route: string,
-  query: Record<string, string | number | undefined>
+  query: Record<string, string | number | undefined>,
 ): Promise<InvestigationPacketResult> {
   const env = await client.get<InvestigationEvidencePacketWire>(routeWithQuery(route, query));
   if (env.error) throw new EshuEnvelopeError(env.error);
@@ -153,7 +153,7 @@ function packetFromWire(wire: InvestigationEvidencePacketWire): InvestigationEvi
     schema: str(wire.schema),
     semanticObservations: objectList(wire.semantic_observations),
     sourceFacts: objectList(wire.source_facts),
-    validation: objectOrEmpty(wire.validation)
+    validation: objectOrEmpty(wire.validation),
   };
 }
 
@@ -161,7 +161,9 @@ function objectOrEmpty(value: Record<string, unknown> | undefined): Record<strin
   return value ?? {};
 }
 
-function objectList(value: readonly Record<string, unknown>[] | undefined): readonly Record<string, unknown>[] {
+function objectList(
+  value: readonly Record<string, unknown>[] | undefined,
+): readonly Record<string, unknown>[] {
   return value ?? [];
 }
 

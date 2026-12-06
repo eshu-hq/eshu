@@ -128,11 +128,14 @@ func TestNilOwnerLockCloseIsSafe(t *testing.T) {
 }
 
 func runAcquireOwnerLockHelper() {
-	lockPath := os.Getenv(lockHelperPathEnv)
+	os.Exit(acquireAndHoldOwnerLock(os.Getenv(lockHelperPathEnv)))
+}
+
+func acquireAndHoldOwnerLock(lockPath string) int {
 	lock, err := AcquireOwnerLock(lockPath)
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "AcquireOwnerLock() error = %v", err)
-		os.Exit(2)
+		return 2
 	}
 	defer func() {
 		_ = lock.Close()
@@ -140,5 +143,5 @@ func runAcquireOwnerLockHelper() {
 
 	_, _ = fmt.Fprintln(os.Stdout, "locked")
 	_, _ = io.Copy(io.Discard, os.Stdin)
-	os.Exit(0)
+	return 0
 }

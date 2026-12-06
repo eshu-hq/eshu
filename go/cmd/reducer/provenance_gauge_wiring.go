@@ -9,6 +9,7 @@ import (
 	"log/slog"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/sourcetool"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
@@ -142,7 +143,7 @@ func registerProvenanceCoverageGauges(
 	if err != nil {
 		return fmt.Errorf("register edges by source_tool snapshot source: %w", err)
 	}
-	if err := telemetry.RegisterEdgesBySourceToolObservableGauge(instruments, meter, cachedEdgesBySourceTool{source: edges}); err != nil {
+	if err := telemetry.RegisterEdgesBySourceToolObservableGauge(instruments, meter, cachedEdgesBySourceTool{source: edges}, sourcetool.IsValid); err != nil {
 		return fmt.Errorf("register edges by source_tool observable gauge: %w", err)
 	}
 	files, err := refresher.Register(gaugeFilesByLanguage, store.FilesByLanguage)

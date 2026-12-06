@@ -56,12 +56,14 @@ interface CollectorReadinessWireRow {
   readonly source_systems?: readonly string[];
 }
 
-export async function loadCollectorReadiness(client: EshuApiClient): Promise<CollectorReadinessPageData> {
+export async function loadCollectorReadiness(
+  client: EshuApiClient,
+): Promise<CollectorReadinessPageData> {
   const env = await client.get<CollectorReadinessResponse>("/api/v0/status/collector-readiness");
   if (env.error) throw new EshuEnvelopeError(env.error);
   return {
     rows: (env.data?.readiness ?? []).map(readinessRowFromWire),
-    truth: env.truth ?? null
+    truth: env.truth ?? null,
   };
 }
 
@@ -83,7 +85,7 @@ function readinessRowFromWire(row: CollectorReadinessWireRow): CollectorReadines
     reducerReadback: clean(row.reducer_readback) || "unavailable",
     sourceScope: clean(row.source_scope) || kind,
     state,
-    stateLabel: stateLabel(state)
+    stateLabel: stateLabel(state),
   };
 }
 
@@ -119,9 +121,20 @@ function readinessState(value: string | undefined): CollectorReadinessState {
 }
 
 function collectorFamily(kind: string): string {
-  if (["aws", "azure", "gcp", "kubernetes_live", "oci_registry", "terraform_state"].includes(kind)) return "Cloud and runtime";
-  if (["pagerduty", "jira", "prometheus_mimir", "tempo", "grafana", "loki"].includes(kind)) return "Operations evidence";
-  if (["sbom_attestation", "security_alert", "scanner_worker", "vault_live", "vulnerability_intelligence"].includes(kind)) return "Security evidence";
+  if (["aws", "azure", "gcp", "kubernetes_live", "oci_registry", "terraform_state"].includes(kind))
+    return "Cloud and runtime";
+  if (["pagerduty", "jira", "prometheus_mimir", "tempo", "grafana", "loki"].includes(kind))
+    return "Operations evidence";
+  if (
+    [
+      "sbom_attestation",
+      "security_alert",
+      "scanner_worker",
+      "vault_live",
+      "vulnerability_intelligence",
+    ].includes(kind)
+  )
+    return "Security evidence";
   return "Source collection";
 }
 
@@ -131,13 +144,18 @@ function stateLabel(state: CollectorReadinessState): string {
 
 function lastProofLabel(observationCount: number, lastProofAt: string | undefined): string {
   const proofAt = clean(lastProofAt);
-  if (observationCount > 0 && proofAt !== "") return `${observationCount} observations at ${proofAt}`;
+  if (observationCount > 0 && proofAt !== "")
+    return `${observationCount} observations at ${proofAt}`;
   if (observationCount > 0) return `${observationCount} observations`;
   return proofAt || "not observed";
 }
 
 function displayName(kind: string): string {
-  return kind.split("_").filter(Boolean).map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`).join(" ");
+  return kind
+    .split("_")
+    .filter(Boolean)
+    .map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`)
+    .join(" ");
 }
 
 function clean(value: string | undefined): string {

@@ -3,7 +3,11 @@
 
 package mcp
 
-import "testing"
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
 
 func TestContentToolsAreRegistered(t *testing.T) {
 	t.Parallel()
@@ -22,6 +26,51 @@ func TestContentToolsAreRegistered(t *testing.T) {
 			if _, ok := properties["repo_id"]; !ok {
 				t.Fatalf("tool %s properties missing repo_id", name)
 			}
+		}
+	}
+}
+
+func TestContentSearchSchemasDeclareQueryAndRepoID(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"search_file_content", "search_entity_content"} {
+		tool := requireToolDefinition(t, name)
+		schema, ok := tool.InputSchema.(map[string]any)
+		if !ok {
+			t.Fatalf("tool %s InputSchema type = %T, want map[string]any", name, tool.InputSchema)
+		}
+		properties, ok := schema["properties"].(map[string]any)
+		if !ok {
+			t.Fatalf("tool %s properties type = %T, want map[string]any", name, schema["properties"])
+		}
+		for _, field := range []string{"query", "repo_id"} {
+			prop, ok := properties[field].(map[string]any)
+			if !ok {
+				t.Fatalf("tool %s schema missing optional %q property", name, field)
+			}
+			if got, want := prop["type"], "string"; got != want {
+				t.Fatalf("tool %s.%s type = %#v, want %q", name, field, got, want)
+			}
+			desc, _ := prop["description"].(string)
+			if desc == "" {
+				t.Fatalf("tool %s.%s description is empty", name, field)
+			}
+			if field == "query" && (!strings.Contains(strings.ToLower(desc), "deprecated") || !strings.Contains(desc, "pattern must still be supplied")) {
+				t.Fatalf("tool %s.query description = %q, want deprecated override noting pattern must still be supplied", name, desc)
+			}
+		}
+		if got, want := schema["required"], []string{"pattern"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("tool %s required = %#v, want %#v", name, got, want)
+		}
+		if _, hasAnyOf := schema["anyOf"]; hasAnyOf {
+			t.Fatalf("tool %s schema must not declare anyOf", name)
+		}
+		_, hasRankCursor := properties["rank_cursor"]
+		if name == "search_file_content" && hasRankCursor {
+			t.Fatalf("search_file_content must not declare rank_cursor")
+		}
+		if name == "search_entity_content" && !hasRankCursor {
+			t.Fatalf("search_entity_content must keep rank_cursor")
 		}
 	}
 }
