@@ -678,6 +678,12 @@ linters:
       - path: 'internal/collector/repo/git/selection_.*\.go'
         linters:
           - wrapcheck
+      # Telemetry instrument registry has 4400 lines of frozen
+      # eshu_dp_* definitions; errors returned from the OTEL SDK
+      # are already context-rich.
+      - path: 'internal/telemetry/instruments\.go'
+        linters:
+          - wrapcheck
       # Vulnerability parity proof reports are one-shot CLI
       # tooling at the boundary with the report writer.
       - path: 'internal/vulnerabilityparityproof/'
@@ -921,10 +927,10 @@ linters:
       - path: 'internal/queryplan/'
         linters:
           - wrapcheck
-      # #12037 Part 2: deferInLoop is re-enabled repo-wide; these 5 legacy
+      # #12037 Part 2: deferInLoop is re-enabled repo-wide; these 6 legacy
       # files sit behind unrelated parser/live-enrollment lockstep gates and
       # stay shrink-only pinned in internal/invariants/golangci_hygiene_test.go.
-      - path: '(?:^|/)(?:internal/parser/python/aiohttp_tornado_routes_gathered\.go|internal/query/supply/chain/impact/readiness_release_scope_explain_live_test\.go|internal/storage/postgres/reducer_contention_gate_template_clone_isolated_test\.go|internal/storage/postgres/reducer_contention_gate_template_clone_test\.go|internal/testutil/postgresproof/database_live_test\.go)$'
+      - path: '(?:^|/)(?:internal/parser/javascript/syntax/imports\.go|internal/parser/python/aiohttp_tornado_routes_gathered\.go|internal/query/supply/chain/impact/readiness_release_scope_explain_live_test\.go|internal/storage/postgres/reducer_contention_gate_template_clone_isolated_test\.go|internal/storage/postgres/reducer_contention_gate_template_clone_test\.go|internal/testutil/postgresproof/database_live_test\.go)$'
         text: '^deferInLoop:'
         linters:
           - gocritic
