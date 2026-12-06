@@ -103,9 +103,10 @@ shrink only as a gated second step. Never `VACUUM FULL`, non-concurrent
 Immediately after each due size census inside `runPostPruneSweeps` (never
 overlapping retention delete transactions), when
 `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_ENABLED` is `true` (default
-`false`, fail-closed until explicitly enabled), the runner inspects the census
-result and admits at most one terms leaf per poll interval, highest `IndexBytes`
-first:
+`false`, fail-closed; enablement stays held until an operator verifies primary
+disk headroom and a `>= 4 GiB` leaf online shrink within the 30-minute timeout
+in a shared QA environment), the runner inspects the census result and admits at
+most one terms leaf per poll interval, highest `IndexBytes` first:
 
 - **Strict index-byte admission and upper-bound guard:** a non-empty leaf
   qualifies only when
