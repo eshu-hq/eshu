@@ -13,6 +13,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
+// BenchmarkTriggerConfigStateDriftForRepositoryUnchangedAndNonTF is a
+// unit-level fake-DB microbenchmark measuring Go-side fingerprint gating and
+// zero-scan allocation overhead (not live PostgreSQL latency; see
+// drift_repo_reopen_trigger_perf_live_test.go for live Postgres p50/p95 proofs).
 func BenchmarkTriggerConfigStateDriftForRepositoryUnchangedAndNonTF(b *testing.B) {
 	now := time.Date(2026, time.December, 6, 17, 0, 0, 0, time.UTC)
 
@@ -62,6 +66,10 @@ func BenchmarkTriggerConfigStateDriftForRepositoryUnchangedAndNonTF(b *testing.B
 	})
 }
 
+// BenchmarkTriggerConfigStateDriftForRepositoryBatchedBackends is a unit-level
+// fake-DB microbenchmark proving O(1) canonical_scans/op across 1 and 20 owned
+// backends in Go code (see drift_repo_reopen_trigger_perf_live_test.go for
+// live PostgreSQL p50/p95 measurements and plan assertions).
 func BenchmarkTriggerConfigStateDriftForRepositoryBatchedBackends(b *testing.B) {
 	for _, count := range []int{1, 20} {
 		b.Run(fmt.Sprintf("backends_%d", count), func(b *testing.B) {

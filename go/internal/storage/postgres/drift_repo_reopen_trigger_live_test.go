@@ -311,6 +311,11 @@ VALUES ('f-delta-repo', $1, 'repo-delta-1', 'repository', 'repository:live-multi
 	logLiveExplainPlan(t, ctx, database, "reopen-succeeded", reopenSucceededReducerWorkBatch(telemetry.RequeueReasonCrossScopeReplay), now, array.StringArray(workIDs))
 	logLiveExplainPlan(t, ctx, database, "repo-config-active", tfstate.ActiveRepoTerraformConfigForOverlayQuery, repoScope)
 	logLiveExplainPlan(t, ctx, database, "canonical-backend-active", tfstate.ActiveTerraformBackendCanonicalQuery)
+
+	// 5. Measure production trigger p50/p95 and assert indexed plan shapes on a 250-repo live corpus.
+	t.Run("scaled_perf_and_plan_assertions", func(t *testing.T) {
+		runConfigStateDriftRepoReopenScaledPerfLive(t, ctx, database)
+	})
 }
 
 func logLiveExplainPlan(t *testing.T, ctx context.Context, database *sql.DB, name, query string, args ...any) {
