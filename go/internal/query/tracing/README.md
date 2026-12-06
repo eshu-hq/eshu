@@ -32,9 +32,10 @@ in-request hybrid re-rank stage span (#7746).
 attribute, and `go/internal/query/querycontract` for HTTP error mapping,
 `IsSnapshotExportRefused`, the error writer, the error envelope, and
 `StatusClientClosedRequest`. It deliberately does not live in `querycontract`,
-which is documented as free of OpenTelemetry: one file importing it there would
-make every family that imports the contract package inherit OpenTelemetry
-whether it starts a span or not.
+which carries no direct OpenTelemetry or runtime-tracer dependency and keeps
+span creation and span marking in `internal/query/tracing` (even though
+`querycontract`'s pre-existing `internal/storage/cypher` import still pulls
+OpenTelemetry into the transitive build closure).
 
 ## Telemetry
 

@@ -212,10 +212,14 @@ func TestImpactChangeSurfaceNotGrantedKeepsNotFound(t *testing.T) {
 	}
 }
 
-// TestImpactCodeSurfaceSnapshotExportRefusalMarksRequestSpan proves every
-// impact handler calling tracing.WriteGraphReadError on a shared-snapshot
-// export refusal answers 503 with no Retry-After and records the refusal on
-// its request span (#7957, #12136). Not parallel because it swaps queryHandlerTracer.
+// TestImpactCodeSurfaceSnapshotExportRefusalMarksRequestSpan exercises the
+// three code-surface impact routes (/api/v0/impact/change-surface/investigate,
+// /api/v0/impact/pre-change, and /api/v0/impact/developer-change-plan) to prove
+// a shared-snapshot export refusal answers 503 with no Retry-After and records
+// the refusal on the active request span (#7957, #12136). The remaining impact
+// callers are guarded by the AST allowlist in go/internal/invariants and
+// TestWriteGraphReadErrorMarksSnapshotExportRefusalOnSpan in
+// go/internal/query/tracing. Not parallel because it swaps queryHandlerTracer.
 func TestImpactCodeSurfaceSnapshotExportRefusalMarksRequestSpan(t *testing.T) {
 	refusal := fmt.Errorf("code surface: %w", db.ErrSnapshotExportUnqualified)
 	handler := &Handler{
