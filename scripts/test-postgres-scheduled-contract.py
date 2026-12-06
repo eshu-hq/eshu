@@ -98,6 +98,21 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertIn(target, CONTRACT.PR_PATHS)
         self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
 
+    def test_aws_cloud_group_and_contract_entries(self) -> None:
+        self.assertEqual(
+            CONTRACT.PACKAGES["aws_cloud"],
+            "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/cloud",
+        )
+        self.assertEqual(CONTRACT.DSNS["aws_cloud"], "ESHU_AWS_CLOUD_STORE_PROOF_DSN")
+        self.assertEqual(
+            CONTRACT.DATABASES["aws_cloud"],
+            "eshu_aws_cloud_scheduled",
+        )
+        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["aws_cloud"], (1, 3))
+        pattern = "go/internal/storage/postgres/aws/cloud/*.go"
+        self.assertIn(pattern, CONTRACT.PR_PATHS)
+        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -3,10 +3,6 @@
 
 package cloud_test
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12221 disposable PostgreSQL 18 proof for storage/postgres/aws/cloud: verifies real terraformstate.Parse aws_ecs_service claim extraction, superseded vs active generation filtering, indexed scaled EXPLAIN (ANALYZE, BUFFERS) plans for LoadSiblingTargets and ListECSTfstateClaims, and multi-worker contention safety
-//eshu:readiness:env ESHU_AWS_CLOUD_STORE_PROOF_DISPOSABLE ESHU_AWS_CLOUD_STORE_PROOF_DSN
-
 import (
 	"context"
 	"database/sql"
@@ -30,19 +26,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/terraformschema"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
-
-func TestMain(m *testing.M) {
-	code := m.Run()
-	if errs := postgresproof.DiscardBootstrapTemplates(); len(errs) > 0 {
-		for _, err := range errs {
-			fmt.Fprintf(os.Stderr, "discard bootstrap template: %v\n", err)
-		}
-		if code == 0 {
-			code = 1
-		}
-	}
-	os.Exit(code)
-}
 
 func openAWSCloudProofDB(t *testing.T) (context.Context, *sql.DB) {
 	t.Helper()

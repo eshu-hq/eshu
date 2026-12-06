@@ -180,3 +180,8 @@ tests:
     class: verified_scheduled
     reason: "#11944 Stage 2: postgres-scheduled search_index_retention group; proves REINDEX INDEX CONCURRENTLY bloated PK shrink, exact lexical and parity preservation, concurrent read/write non-blocking, lock_busy skip, invalid index cleanup, and zero-row vs stale-stats admission on live PostgreSQL 18"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/aws/cloud/store_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12221: postgres-scheduled aws_cloud group; proves real terraformstate.Parse aws_ecs_service claim extraction with AWS v5 attributes.id fallback, active vs superseded generation filtering, indexed scaled EXPLAIN (ANALYZE, BUFFERS) plans + warm p50/p95 for LoadSiblingTargets and ListECSTfstateClaims, and multi-worker concurrent contention safety on live PostgreSQL 18"
+    runner: postgres-scheduled
