@@ -635,7 +635,7 @@ var migrationShippedChecksums = map[string]string{
 	// #11937 Part 2: trigger-driven changed_since_* scope-delete cleanup +
 	// one-shot orphan cleanup (separated per #7961 lock-shape gate).
 	"400_changed_since_scope_delete_cleanup.sql": "2821370a0b2492050c26327852df02ae979d88d921503bfec7edf114821c68bb",
-	"401_changed_since_orphan_cleanup.sql":       "c46a7079973cc8726772c220d7eb24047b6556674448f16368787d27f37092f3",
+	"401_changed_since_orphan_cleanup.sql":       "801aa8c8ed20e0310daf1bccf16dc9cb0b59095e4445fac3499a1f31e7870198",
 	// #11937: per-generation retention row count cache + atomic delete cleanup trigger.
 	"402_generation_retention_row_count_cache.sql":                 "a5475484963239553adecd95dda7bae8cf6dd4cc2a15c31a6e56b605c0b4dc90",
 	"403_generation_retention_row_count_cache_cleanup_trigger.sql": "a2aa9eb1dc9e580f3a2429a77b865cd06eedba383ca4116d2a17c9ed379fd10c",

@@ -133,6 +133,224 @@ WHERE con.contype = 'f' AND rel.relname = ANY($1::text[])`, ledgerTables); fkCou
 	if n := mustQueryIntChangedSince(t, ctx, database, `SELECT count(*) FROM changed_since_scope_cursor WHERE scope_id = 'cs-orphan-act'`); n != 0 {
 		t.Fatalf("createCursorsQuery created %d orphan cursor rows for orphan activation, want 0", n)
 	}
+
+	t.Run("migration_401_orphan_cleanup_cursor_first_contention", func(t *testing.T) {
+		runMigration401PopulatedOrphanAndContentionProof(t, ledgerTables)
+	})
+}
+
+func runMigration401PopulatedOrphanAndContentionProof(t *testing.T, ledgerTables []string) {
+	t.Helper()
+	database, ctx := openGenerationRetentionMigratedSchema(t)
+	database.SetMaxOpenConns(16)
+	now := time.Now().UTC()
+
+	var migration401SQL string
+	for _, def := range BootstrapDefinitions() {
+		if def.Path == "go/internal/storage/postgres/migrations/401_changed_since_orphan_cleanup.sql" {
+			migration401SQL = def.SQL
+			break
+		}
+	}
+	if migration401SQL == "" {
+		t.Fatal("missing 401_changed_since_orphan_cleanup.sql in BootstrapDefinitions()")
+	}
+
+	seedLedgerRows := func(scopeID, genPrefix string, includeCursor bool) {
+		gen1, gen2 := genPrefix+"-g1", genPrefix+"-g2"
+		if includeCursor {
+			execSQL(t, ctx, database, `INSERT INTO changed_since_scope_cursor (scope_id, state_generation_id, state_activation_seq, digest_version, updated_at) VALUES ($1, $2, 1, 1, $3)`, scopeID, gen2, now)
+		}
+		execSQL(t, ctx, database, `INSERT INTO changed_since_activations (scope_id, generation_id, source, activated_at) VALUES ($1, $2, 'ack', $3), ($1, $4, 'sweeper', $3)`, scopeID, gen1, now, gen2)
+		execSQL(t, ctx, database, `INSERT INTO changed_since_key_state (scope_id, fact_category, stable_fact_key, fact_kind, state) VALUES ($1, 'files', 'k1', 'file', '\x01'::bytea), ($1, 'files', 'k2', 'file', '\x02'::bytea)`, scopeID)
+		execSQL(t, ctx, database, `INSERT INTO changed_since_links (scope_id, generation_id, prior_generation_id, link_kind, digest_version, delta_rows, files_keys, content_entities_keys, facts_keys, computed_at) VALUES ($1, $2, $3, 'incremental', 1, 2, 2, 0, 0, $4)`, scopeID, gen2, gen1, now)
+		execSQL(t, ctx, database, `INSERT INTO changed_since_link_deltas (scope_id, generation_id, prior_generation_id, fact_category, classification, stable_fact_key, current_tombstoned) VALUES ($1, $2, $3, 'files', 'added', 'k1', FALSE), ($1, $2, $3, 'files', 'updated', 'k2', FALSE)`, scopeID, gen2, gen1)
+		execSQL(t, ctx, database, `INSERT INTO changed_since_link_bucket_counts (scope_id, generation_id, prior_generation_id, fact_category, classification, key_count) VALUES ($1, $2, $3, 'files', 'added', 1), ($1, $2, $3, 'files', 'updated', 1)`, scopeID, gen2, gen1)
+	}
+
+	seedActiveScope := func(scopeID, genPrefix string) {
+		gen2 := genPrefix + "-g2"
+		execSQL(t, ctx, database, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, payload) VALUES ($1, 'repository', 'git', $1, 'git', $1, $2, $2, 'active', '{}'::jsonb)`, scopeID, now)
+		execSQL(t, ctx, database, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at) VALUES ($1, $2, 'snapshot', $3, $3, 'active', $3)`, gen2, scopeID, now)
+		execSQL(t, ctx, database, `UPDATE ingestion_scopes SET active_generation_id = $1 WHERE scope_id = $2`, gen2, scopeID)
+		execSQL(t, ctx, database, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload) VALUES ($1 || '-f', $2, $1, 'file', 'f1', 'git', 'f1', $3, $3, jsonb_build_object('repo_id', $2::text, 'relative_path', 'a.go'))`, gen2, scopeID, now)
+	}
+
+	// Phase 1: Seed live scope, unlocked cursor-present orphan, cursor-absent orphan,
+	// and held-cursor orphan (simulating an in-flight LinkWriter/DeleteOrphanScope).
+	seedActiveScope("cs-401-live", "cs-401-live")
+	seedLedgerRows("cs-401-live", "cs-401-live", true)
+	seedLedgerRows("cs-401-unlocked", "cs-401-unlocked", true)
+	seedLedgerRows("cs-401-absent", "cs-401-absent", false)
+	seedLedgerRows("cs-401-held", "cs-401-held", true)
+
+	holderTx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin holderTx: %v", err)
+	}
+	defer func() { _ = holderTx.Rollback() }()
+	if _, err := holderTx.ExecContext(ctx, `SELECT 1 FROM changed_since_scope_cursor WHERE scope_id = 'cs-401-held' FOR UPDATE`); err != nil {
+		t.Fatalf("lock held cursor: %v", err)
+	}
+	if _, err := holderTx.ExecContext(ctx, `UPDATE changed_since_key_state SET fact_kind = 'file' WHERE scope_id = 'cs-401-held'`); err != nil {
+		t.Fatalf("lock held key_state: %v", err)
+	}
+	if _, err := holderTx.ExecContext(ctx, `UPDATE changed_since_link_deltas SET current_tombstoned = FALSE WHERE scope_id = 'cs-401-held'`); err != nil {
+		t.Fatalf("lock held deltas: %v", err)
+	}
+
+	dbExec := SQLDB{DB: database}
+	exec401Start := time.Now()
+	_, err = dbExec.execContextWithLockTimeout(ctx, migration401SQL, 500*time.Millisecond)
+	elapsed := time.Since(exec401Start)
+	if isPGCodeChangedSince(err, "40P01") {
+		t.Fatalf("migration 401 suffered 40P01 deadlock under held cursor: %v", err)
+	}
+	if isPGCodeChangedSince(err, "55P03") {
+		t.Fatalf("migration 401 hit 55P03 lock_timeout under held cursor (%s): %v", elapsed, err)
+	}
+	if err != nil {
+		t.Fatalf("migration 401 failed under held cursor: %v", err)
+	}
+	if elapsed >= 300*time.Millisecond {
+		t.Fatalf("migration 401 took %s under held cursor lock, want non-blocking <300ms", elapsed)
+	}
+	t.Logf("migration 401 under held cursor lock completed in %s", elapsed)
+
+	for _, tbl := range ledgerTables {
+		if n := mustQueryIntChangedSince(t, ctx, database, `SELECT count(*) FROM `+tbl+` WHERE scope_id IN ('cs-401-unlocked', 'cs-401-absent')`); n != 0 {
+			t.Fatalf("%s retained %d rows for unlocked/cursor-absent orphans after migration 401, want 0", tbl, n)
+		}
+		if n := mustQueryIntChangedSince(t, ctx, database, `SELECT count(*) FROM `+tbl+` WHERE scope_id = 'cs-401-held'`); n == 0 {
+			t.Fatalf("%s unexpectedly deleted rows for held-cursor orphan", tbl)
+		}
+		if n := mustQueryIntChangedSince(t, ctx, database, `SELECT count(*) FROM `+tbl+` WHERE scope_id = 'cs-401-live'`); n == 0 {
+			t.Fatalf("%s unexpectedly deleted rows for surviving live scope", tbl)
+		}
+	}
+
+	if err := holderTx.Commit(); err != nil {
+		t.Fatalf("commit holderTx: %v", err)
+	}
+	journal := linksfreshnessstore.NewJournalStore(dbExec)
+	if deleted, err := journal.DeleteOrphanScope(ctx, "cs-401-held"); err != nil || !deleted {
+		t.Fatalf("DeleteOrphanScope(cs-401-held) after lock release = (%v, %v), want (true, nil)", deleted, err)
+	}
+	for _, tbl := range ledgerTables {
+		if n := mustQueryIntChangedSince(t, ctx, database, `SELECT count(*) FROM `+tbl+` WHERE scope_id = 'cs-401-held'`); n != 0 {
+			t.Fatalf("%s retained %d rows for cs-401-held after lock release + DeleteOrphanScope, want 0", tbl, n)
+		}
+	}
+
+	// Phase 2: Concurrent migration 401 execution alongside LinkNext and DeleteOrphanScope
+	// over populated cursor-present, cursor-absent, and live scopes.
+	writer := linksfreshnessstore.NewLinkWriter(dbExec)
+	var liveScopes, cursorOrphans, absentOrphans []string
+	for i := range 4 {
+		sid := fmt.Sprintf("cs-401-race-live-%02d", i)
+		liveScopes = append(liveScopes, sid)
+		seedActiveScope(sid, sid)
+	}
+	if _, err := journal.Journal(ctx, 10); err != nil {
+		t.Fatalf("Journal live race scopes: %v", err)
+	}
+	for i := range 6 {
+		sid := fmt.Sprintf("cs-401-race-cur-%02d", i)
+		cursorOrphans = append(cursorOrphans, sid)
+		seedLedgerRows(sid, sid, true)
+		// Reset state_activation_seq = 0 so LinkNext exercises cursor locking + advanceKeeping on orphans too.
+		execSQL(t, ctx, database, `UPDATE changed_since_scope_cursor SET state_activation_seq = 0 WHERE scope_id = $1`, sid)
+	}
+	for i := range 4 {
+		sid := fmt.Sprintf("cs-401-race-abs-%02d", i)
+		absentOrphans = append(absentOrphans, sid)
+		seedLedgerRows(sid, sid, false)
+	}
+
+	var wg sync.WaitGroup
+	var deadlocks, lockTimeouts atomic.Int64
+	start := make(chan struct{})
+	errCh := make(chan error, 64)
+
+	linkTargets := append(append([]string(nil), liveScopes...), cursorOrphans...)
+	for w := range 3 {
+		wg.Add(1)
+		go func(worker int) {
+			defer wg.Done()
+			<-start
+			for step := range 10 {
+				sid := linkTargets[(worker*3+step)%len(linkTargets)]
+				if _, err := writer.LinkNext(ctx, sid); err != nil {
+					if cerr := classifyChangedSinceWorkerError(fmt.Sprintf("LinkNext(%s)", sid), err, &deadlocks); cerr != nil {
+						errCh <- cerr
+						return
+					}
+				}
+			}
+		}(w)
+	}
+
+	orphanTargets := append(append([]string(nil), cursorOrphans...), absentOrphans...)
+	for _, sid := range orphanTargets {
+		wg.Add(1)
+		go func(scopeID string) {
+			defer wg.Done()
+			<-start
+			if _, err := journal.DeleteOrphanScope(ctx, scopeID); err != nil {
+				if isPGCodeChangedSince(err, "40P01") {
+					deadlocks.Add(1)
+				}
+				if isPGCodeChangedSince(err, "55P03") {
+					lockTimeouts.Add(1)
+				}
+				errCh <- fmt.Errorf("DeleteOrphanScope(%s): %w", scopeID, err)
+			}
+		}(sid)
+	}
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		<-start
+		for range 3 {
+			if _, err := dbExec.execContextWithLockTimeout(ctx, migration401SQL, 500*time.Millisecond); err != nil {
+				if isPGCodeChangedSince(err, "40P01") {
+					deadlocks.Add(1)
+				}
+				if isPGCodeChangedSince(err, "55P03") {
+					lockTimeouts.Add(1)
+				}
+				errCh <- fmt.Errorf("concurrent migration 401: %w", err)
+				return
+			}
+		}
+	}()
+
+	close(start)
+	wg.Wait()
+	close(errCh)
+	for e := range errCh {
+		t.Fatal(e)
+	}
+	if deadlocks.Load() != 0 || lockTimeouts.Load() != 0 {
+		t.Fatalf("concurrent migration 401 race failures: deadlocks=%d lockTimeouts=%d, want 0/0", deadlocks.Load(), lockTimeouts.Load())
+	}
+
+	// Re-run 401 + safety sweep once writers settle so any cursor skipped while LinkNext held it is reaped cleanly.
+	if _, err := dbExec.execContextWithLockTimeout(ctx, migration401SQL, 500*time.Millisecond); err != nil {
+		t.Fatalf("post-race migration 401: %v", err)
+	}
+	if remaining, err := journal.OrphanScopes(ctx, 100); err != nil || len(remaining) != 0 {
+		t.Fatalf("OrphanScopes after post-race migration 401 = %v, %v; want empty", remaining, err)
+	}
+	for _, tbl := range ledgerTables {
+		if n := mustQueryIntChangedSince(t, ctx, database, `SELECT count(*) FROM `+tbl+` WHERE scope_id LIKE 'cs-401-race-cur-%' OR scope_id LIKE 'cs-401-race-abs-%'`); n != 0 {
+			t.Fatalf("%s retained %d orphan rows after concurrent migration 401 race + settle, want 0", tbl, n)
+		}
+	}
+	if n := mustQueryIntChangedSince(t, ctx, database, `SELECT count(*) FROM ingestion_scopes WHERE scope_id LIKE 'cs-401-race-live-%'`); n != len(liveScopes) {
+		t.Fatalf("live scopes count = %d, want %d", n, len(liveScopes))
+	}
 }
 
 // TestChangedSinceSameScopeLinkJournalDeleteContentionLive proves F3 on live
@@ -255,9 +473,8 @@ func TestChangedSinceSameScopeLinkJournalDeleteContentionLive(t *testing.T) {
 			for step := range 12 {
 				scopeID := scopes[(worker*3+step)%scopeCount]
 				if _, err := writer.LinkNext(ctx, scopeID); err != nil {
-					if isPGCodeChangedSince(err, "40P01") {
-						deadlocks.Add(1)
-						errCh <- fmt.Errorf("LinkNext(%s) deadlock: %w", scopeID, err)
+					if cerr := classifyChangedSinceWorkerError(fmt.Sprintf("LinkNext(%s)", scopeID), err, &deadlocks); cerr != nil {
+						errCh <- cerr
 						return
 					}
 				}
@@ -273,9 +490,8 @@ func TestChangedSinceSameScopeLinkJournalDeleteContentionLive(t *testing.T) {
 			<-start
 			for range 10 {
 				if _, err := journal.Journal(ctx, 12); err != nil {
-					if isPGCodeChangedSince(err, "40P01") {
-						deadlocks.Add(1)
-						errCh <- fmt.Errorf("Journal deadlock: %w", err)
+					if cerr := classifyChangedSinceWorkerError("Journal", err, &deadlocks); cerr != nil {
+						errCh <- cerr
 						return
 					}
 				}
@@ -349,6 +565,21 @@ func mustQueryIntChangedSince(t *testing.T, ctx context.Context, db *sql.DB, que
 		t.Fatalf("query int (%s): %v", query, err)
 	}
 	return n
+}
+
+func classifyChangedSinceWorkerError(op string, err error, deadlocks *atomic.Int64) error {
+	if err == nil {
+		return nil
+	}
+	if isPGCodeChangedSince(err, "40P01") {
+		deadlocks.Add(1)
+		return fmt.Errorf("%s deadlock: %w", op, err)
+	}
+	var retryErr *linksfreshnessstore.RetryError
+	if errors.As(err, &retryErr) {
+		return nil
+	}
+	return fmt.Errorf("%s non-retryable error: %w", op, err)
 }
 
 func isPGCodeChangedSince(err error, code string) bool {

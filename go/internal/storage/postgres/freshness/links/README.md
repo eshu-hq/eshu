@@ -305,7 +305,7 @@ such rows written then are removed when their other generation is pruned, or
 with the scope. The orphan probe (`JournalStore.Orphans`, sampled by the
 runner as `eshu_dp_changed_since_ledger_orphans`) watches the rule. Deleted
 scopes are cleaned up atomically by migration `400`'s `SKIP LOCKED`
-`AFTER DELETE ON ingestion_scopes` trigger; the probe is non-zero only briefly
+AFTER DELETE trigger on `ingestion_scopes`; the probe is non-zero only briefly
 for a race-window scope whose cursor was locked during delete or inserted under
 a pre-commit snapshot, until the runner's 15-minute orphan safety sweep reaps
 it.

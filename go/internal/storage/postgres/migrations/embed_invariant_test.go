@@ -518,7 +518,7 @@ import (
 // 434 (#12217) adds config_state_drift_repo_reopen_fingerprints (457 = 456 + 1).
 // Plus 400-401 (#11937 Part 2) in the reserved slot brings the count to 459.
 const (
-	goldenBootstrapDefinitionsDigest = "0b1fdc75b61326f97604c07566f0d9b56528104236199e5bceb7d41bf2d7d2ec"
+	goldenBootstrapDefinitionsDigest = "ef8520f4ef3b0536f4d242cd898d8262f95d58d5f5ccb3c82bdf54cb9f62534b"
 	goldenBootstrapDefinitionsCount  = 459
 )
 
