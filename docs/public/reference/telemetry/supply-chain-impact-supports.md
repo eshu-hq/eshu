@@ -44,7 +44,12 @@ reads probe before each call, and how the reducer-side readers used it.
 | `eshu_dp_supply_chain_impact_owner_scope_fill_steps_total` | counter | `outcome` | Owner-scope fill steps (#11943 Stage 2A): `chunk`, `verify`, `gap` (a verification slice found a support whose stored `owner_scope_id` disagreed with its attribution expression and restarted the sweep), `complete`, `failed`. Each chunk updates at most 500 supports of one scope generation under its conflict-domain lock. |
 | `eshu_dp_supply_chain_impact_owner_scope_fill_rows_total` | counter | `outcome` | Supports the owner-scope fill updated (`filled`) or left alone because a concurrent writer already filled them (`skipped`). |
 | `eshu_dp_supply_chain_impact_owner_scope_fill_pauses_total` | counter | `reason` | Owner-scope fill passes held back by a pause condition: `replay_lag`, `free_disk`, `disk_unreadable`, `index_build`, `probe_error`. |
-| `eshu_dp_supply_chain_impact_owner_scope_fill_complete` | gauge | none | 1 once the `supply_chain_impact_owner_scope_fill_v1` marker completes at `contract_version=1` (a clean sliced verification found zero `owner_scope_id` disagreements; unanchored `vuln-intel://` rows keep `''` and verify cleanly), else 0 (and while the fill is off, the default). |
+| `eshu_dp_supply_chain_impact_owner_scope_fill_complete` | gauge | none | 1 once the `supply_chain_impact_owner_scope_fill_v1` marker completes at `contract_version=1` (a clean sliced verification found zero `owner_scope_id` disagreements; unanchored `vuln-intel://` rows keep `''` and verify cleanly), else 0 (and while the fill is off, the default). Stage 2B-1 adds `supply_chain_impact_owner_scope_fill_v2` (still at `contract_version=1`) to backfill widened non-derived `image:`, `scanner-worker:`, `scanner_worker:`, `sbom_attestation:`, and `sbom-attestation:` rows without bumping the supports contract version. |
+| `eshu_dp_supply_chain_impact_catalog_index_sync_duration_seconds` | histogram | `target` | Wall-clock duration of one Stage 2B-1 catalog or asset key index sync transaction (`vuln_catalog`, `asset_keys`). |
+| `eshu_dp_supply_chain_impact_catalog_index_sync_rows_total` | counter | `target`, `outcome` | Rows written or deleted in Stage 2B-1 catalog and asset key indexes (`vuln_catalog_*_index`, `asset_*_keys`) by closed `target` (`vuln_catalog`, `asset_keys`) and `outcome` (`written`, `deleted`, `error`). |
+| `eshu_dp_supply_chain_impact_asset_invalidation_targets_total` | counter | `source` | Distinct non-derived asset scopes identified for `supply_chain_impact_asset_dirty_triggers` via set-based joins against `asset_dependency_keys`, `asset_cpe_keys`, and `supply_chain_impact_winners_cve_owner_idx`, by closed `source` (`package_index`, `cpe_index`, `winners_cve_owner`, `total`). |
+| `eshu_dp_supply_chain_impact_evaluation_mode_total` | counter | `mode` | Supply-chain impact evaluation mode taken per pass (#11943 Stage 2B-1): `legacy`, `asset_owned`, `vuln_intel_cutover`, or `vuln_intel_cutover_refused` (emitted when `ESHU_SUPPLY_CHAIN_IMPACT_VULN_INTEL_CUTOVER_ENABLED=true` fails closed because backfill or asset-owned evaluation prerequisites are unmet). |
+| `eshu_dp_supply_chain_impact_asset_index_backfill_complete` | gauge | none | 1 once all Stage 2B-1 backfill markers (`vuln_catalog_index_v1`, `asset_key_index_v1`, `asset_owned_eval_v1`) in `supply_chain_impact_catalog_asset_index_state` are complete, else 0. |
 | `eshu_dp_supply_chain_impact_supports_backfill_ready` | gauge | none | 1 once the backfill finished and verified at the current contract version and the fence is empty, else 0. A reader of the table refuses a grant-scoped call while it is 0. |
 | `eshu_dp_supply_chain_impact_go_evidence_recheck_aborts_total` | counter | `reason` | Impact passes aborted at the end of their write transaction (their writes roll back) because the Go evidence they loaded no longer names its go scope's active generation (`generation_changed`: a Go-modules fence retracted it or a successor activated) or the shared go-evidence lock timed out behind a fence (`lock_timeout`). Each retries without spending an attempt (class `supply_chain_impact_go_evidence_changed`) and the retry reloads the evidence. A sustained rate means fences and passes keep colliding on one repository. |
 | `eshu_dp_go_fence_advisory_lock_timeouts_total` | counter | none | Go-modules fence attempts that hit the lock timeout (SQLSTATE 55P03) waiting for the exclusive go-evidence advisory lock behind an in-flight impact pass. Nothing was detached; the coordinator retries the page next tick. Three consecutive ticks timing out on the same scope returns to the owner of #11327. |
@@ -296,7 +301,38 @@ consumption. Three signals track it (no scope, repository, or CVE label):
 | `eshu_dp_supply_chain_impact_asset_dirty_triggers_backlog_depth` | gauge | none | Live — sampled periodically by the consumer (including `0`) |
 
 When a consumer worker hits a transient reopen/enqueue error, it backs off `claim_until` without
-deleting the row so healthy rows behind it claim immediately. Manifest-only marker scopes
+deleting the row so healthy rows behind it claim immediately. While
+`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_OWNED_EVALUATION_ENABLED` is `false`, manifest-only marker scopes
 (`payload->>'trigger' = 'manifest_dependency'`) log `manifest_marker_deferred_stage2b` and clear
-via CAS delete; retired scopes and unsafe dead letters log WARN and clear without mutating dead
-letters. Repository retirement `2e` sweeps retired asset scopes before the `ingestion_scopes` delete.
+via CAS delete; when `ESHU_SUPPLY_CHAIN_IMPACT_ASSET_OWNED_EVALUATION_ENABLED=true`, manifest-only
+markers reopen normally for full-ecosystem asset-owned evaluation. Retired scopes and unsafe dead
+letters log WARN and clear without mutating dead letters. Repository retirement `2e` sweeps retired
+asset scopes before the `ingestion_scopes` delete.
+
+## Catalog and asset key indexes
+
+Migrations 427–429 add normalized lookup tables so asset scopes evaluate their own
+dependencies and CPEs against indexed advisories without fleet-wide `vuln-intel://` fan-out:
+
+- `vuln_catalog_package_index` and `vuln_catalog_cpe_index` (migration 427) reference
+  `scope_generations(generation_id) ON DELETE CASCADE` (retirement disposition `2d`) and store
+  active advisory package and CPE keys synced on `vuln-intel://` passes and by the resumable
+  backfill runner.
+- `asset_dependency_keys` and `asset_cpe_keys` (migration 428) reference
+  `ingestion_scopes(scope_id) ON DELETE CASCADE` (retirement disposition `3`), never
+  `scope_generations`, so pruning a superseded generation G1 never deletes unchanged keys still
+  active in G2.
+- `supply_chain_impact_catalog_asset_index_state` (migration 427, disposition `kept`) tracks
+  resumable backfill progress for `vuln_catalog_index_v1`, `asset_key_index_v1`, and
+  `asset_owned_eval_v1`.
+- `supply_chain_impact_winners_cve_owner_idx` (migration 429, `CREATE INDEX CONCURRENTLY`)
+  accelerates CVE-only EPSS/KEV/retraction/suppression invalidation to impacted `owner_scope_id`s.
+
+Rollout is guarded by three default-false flags:
+`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED`,
+`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_OWNED_EVALUATION_ENABLED` (defers non-counting via
+`supply_chain_impact_catalog_asset_index_not_ready` until catalog and asset index markers are
+complete), and `ESHU_SUPPLY_CHAIN_IMPACT_VULN_INTEL_CUTOVER_ENABLED` (fails closed, emitting
+`mode=vuln_intel_cutover_refused`, unless both prior flags are enabled and the backfill markers have
+converged). Least-privilege reducer logins require `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on
+the five migration 427–428 tables before enabling these flags.

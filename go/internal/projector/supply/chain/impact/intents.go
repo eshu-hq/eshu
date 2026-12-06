@@ -60,6 +60,9 @@ func BuildSupplyChainImpactReducerIntent(
 	}
 	envelope, ok := lookup.FirstAcrossKinds(triggerFact, candidateFactKinds...)
 	if !ok {
+		if intent, ok := buildNonDerivedScannerWorkerIntent(scopeID, generationID, lookup); ok {
+			return intent, true
+		}
 		if intent, ok := buildManifestDependencyIntent(scopeID, generationID, lookup); ok {
 			return intent, true
 		}
@@ -252,7 +255,58 @@ func hasSBOMScanFailureSignal(lookup projectorintent.FactLookup) bool {
 func isSBOMScopeID(scopeID string) bool {
 	trimmed := strings.TrimSpace(scopeID)
 	return strings.HasPrefix(trimmed, "sbom://") ||
-		strings.HasPrefix(trimmed, string(scope.CollectorSBOMAttestation)+":")
+		strings.HasPrefix(trimmed, string(scope.CollectorSBOMAttestation)+":") ||
+		strings.HasPrefix(trimmed, "sbom-attestation:")
+}
+
+const scannerWorkerOSPackageReason = "scanner worker OS package evidence observed"
+
+var nonDerivedScannerWorkerFactKinds = []string{
+	chain.VulnerabilityOSPackageFactKind,
+	facts.ScannerWorkerAnalysisFactKind,
+}
+
+func isNonDerivedScannerWorkerScopeID(scopeID string) bool {
+	trimmed := strings.TrimSpace(scopeID)
+	if trimmed == "" || strings.HasPrefix(trimmed, "image://derived/") {
+		return false
+	}
+	return strings.HasPrefix(trimmed, "image:") ||
+		strings.HasPrefix(trimmed, "scanner-worker:") ||
+		strings.HasPrefix(trimmed, "scanner_worker:")
+}
+
+// buildNonDerivedScannerWorkerIntent enqueues a supply_chain_impact pass for
+// non-derived scanner_worker / image scopes carrying vulnerability.os_package
+// or clean scanner_worker.analysis evidence (#11943 Stage 2B-1). Derived image
+// scopes (image://derived/) are explicitly excluded and scanner_worker.warning
+// never anchors or retracts a prior scan.
+func buildNonDerivedScannerWorkerIntent(
+	scopeID string,
+	generationID string,
+	lookup projectorintent.FactLookup,
+) (projectorintent.ReducerIntent, bool) {
+	if !isNonDerivedScannerWorkerScopeID(scopeID) {
+		return projectorintent.ReducerIntent{}, false
+	}
+	envelope, ok := lookup.FirstAcrossKinds(acceptAnyEnvelope, nonDerivedScannerWorkerFactKinds...)
+	if !ok {
+		return projectorintent.ReducerIntent{}, false
+	}
+	if _, hasOSPackage := lookup.FirstOfKind(chain.VulnerabilityOSPackageFactKind); !hasOSPackage {
+		if _, hasWarning := lookup.FirstOfKind(facts.ScannerWorkerWarningFactKind); hasWarning {
+			return projectorintent.ReducerIntent{}, false
+		}
+	}
+	return projectorintent.ReducerIntent{
+		ScopeID:      scopeID,
+		GenerationID: generationID,
+		Domain:       reducer.DomainSupplyChainImpact,
+		EntityKey:    "supply_chain_impact:" + scopeID,
+		Reason:       scannerWorkerOSPackageReason,
+		FactID:       envelope.FactID,
+		SourceSystem: projectorintent.SourceSystem(envelope),
+	}, true
 }
 
 // buildSBOMRemovalRetractionIntent enqueues a retracting supply_chain_impact

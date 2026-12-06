@@ -185,10 +185,8 @@ func run(parent context.Context) error {
 	waitKeyPresenceFill := startSupplyChainImpactKeyPresenceFill(ctx, keyPresenceFillConfig, func(runCtx context.Context) error {
 		return runSupplyChainImpactKeyPresenceFill(runCtx, db, keyPresenceFillConfig, instruments, logger)
 	}, logger)
-	// Stage 2A (#11943): default-off resumable owner_scope_id fill (single leader)
-	// and multi-worker SKIP LOCKED + CAS dirty-trigger consumer (durable handoff).
-	waitOwnerScopeFill := startOwnerScopeFillIfEnabled(ctx, os.Getenv, db, instruments, logger)
-	waitAssetDirtyTriggerConsumer := startAssetDirtyTriggerConsumerIfEnabled(ctx, winnersEnabled || maintenanceEnabled, os.Getenv, db, instruments, logger)
+	// Stage 2A/2B-1 (#11943): default-off owner_scope_id fill, catalog/asset index backfill, and dirty-trigger consumer.
+	waitSupplyChainStage2 := startSupplyChainImpactStage2Loops(ctx, winnersEnabled || maintenanceEnabled, os.Getenv, db, instruments, logger)
 	// The secret-lines repair (#8833) rebuilds the hardcoded-secret side table
 	// whenever its state is not ready. Its lock session comes from a dedicated
 	// pool, never the shared one, and both stop before the database closes.
@@ -205,8 +203,7 @@ func run(parent context.Context) error {
 		waitSecretLinesRepair()
 		closeSecretLinesLockPool(secretLinesLockPool)
 		waitGeneralMaintenance()
-		waitAssetDirtyTriggerConsumer()
-		waitOwnerScopeFill()
+		waitSupplyChainStage2()
 		waitKeyPresenceFill()
 		waitStableKeyFill()
 		waitSupportsBackfill()

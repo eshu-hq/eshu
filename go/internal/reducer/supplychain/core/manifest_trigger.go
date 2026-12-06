@@ -178,6 +178,9 @@ func (h SupplyChainImpactHandler) handleManifestTrigger(ctx context.Context, int
 	if trigger, _ := intent.Payload[PayloadKeyTrigger].(string); trigger != TriggerManifestDependency {
 		return reducercontract.Result{}, false, nil
 	}
+	if h.isAssetOwnedPass(intent) {
+		return reducercontract.Result{}, false, nil
+	}
 	result, err := h.runManifestTrigger(ctx, intent)
 	return result, true, err
 }

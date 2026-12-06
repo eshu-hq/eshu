@@ -275,6 +275,34 @@ func TestAssetDirtyTriggerConsumerHandlesAllOutcomesAndGuards(t *testing.T) {
 	}
 }
 
+func TestAssetDirtyTriggerConsumerReopensManifestMarkerWhenAssetOwnedEvalEnabled(t *testing.T) {
+	t.Parallel()
+
+	fixedNow := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	queue := &fakeDirtyTriggerQueue{
+		claimed: []supplychaincore.AssetDirtyTriggerRow{
+			{AssetScopeID: "git-repository-scope:repository:marker", DirtyVersion: 2, SourceScopeID: "vuln-intel://nvd/cve"},
+		},
+	}
+	reopener := &fakeDirtyTriggerReopener{
+		markerOnly: map[string]bool{"git-repository-scope:repository:marker": true},
+		outcomes:   map[string]supplychaincore.FanOutReopen{"git-repository-scope:repository:marker": {Outcome: supplychaincore.FanOutReopened}},
+	}
+	consumer := SupplyChainImpactAssetDirtyTriggerConsumer{
+		Queue:                       queue,
+		Reopener:                    reopener,
+		Now:                         func() time.Time { return fixedNow },
+		AssetOwnedEvaluationEnabled: true,
+	}
+	report, err := consumer.ProcessBatch(context.Background(), "worker-stage2b")
+	if err != nil {
+		t.Fatalf("ProcessBatch: %v", err)
+	}
+	if report.ManifestMarkerDeferred != 0 || report.Completed != 1 || len(reopener.reopenScope) != 1 || reopener.reopenScope[0] != "git-repository-scope:repository:marker" {
+		t.Fatalf("expected manifest marker scope to reopen when AssetOwnedEvaluationEnabled=true, got report=%+v reopened=%v", report, reopener.reopenScope)
+	}
+}
+
 func TestAssetDirtyTriggerConsumerRunObservesBacklogDepthAndShutsDownCleanly(t *testing.T) {
 	t.Parallel()
 

@@ -6,6 +6,7 @@ package telemetry
 import (
 	"context"
 	"testing"
+	"time"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -30,6 +31,11 @@ func TestSupplyChainImpactAssetDirtyTriggerInstruments(t *testing.T) {
 	inst.RecordSupplyChainImpactAssetDirtyTriggersCompleted(ctx, SupplyChainImpactAssetDirtyTriggerCompleteOutcomeRequeued, 3)
 	inst.RecordSupplyChainImpactAssetDirtyTriggersCompleted(ctx, SupplyChainImpactAssetDirtyTriggerCompleteOutcomeLeaseLost, 2)
 	inst.RecordSupplyChainImpactAssetDirtyTriggersBacklogDepth(ctx, 42)
+	inst.RecordSupplyChainImpactCatalogIndexSyncDuration(ctx, SupplyChainImpactCatalogIndexTargetVulnCatalog, 15*time.Millisecond)
+	inst.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, SupplyChainImpactCatalogIndexTargetAssetKeys, SupplyChainImpactCatalogIndexSyncOutcomeWritten, 12)
+	inst.RecordSupplyChainImpactAssetInvalidationTargets(ctx, SupplyChainImpactAssetInvalidationSourcePackageIndex, 4)
+	inst.RecordSupplyChainImpactEvaluationMode(ctx, SupplyChainImpactEvalModeAssetOwned)
+	inst.RecordSupplyChainImpactAssetIndexBackfillComplete(ctx, true)
 
 	// Nil receiver must be a safe no-op.
 	var nilInst *Instruments
@@ -37,6 +43,11 @@ func TestSupplyChainImpactAssetDirtyTriggerInstruments(t *testing.T) {
 	nilInst.RecordSupplyChainImpactAssetDirtyTriggersCompleted(ctx, SupplyChainImpactAssetDirtyTriggerCompleteOutcomeCompleted, 1)
 	nilInst.RecordSupplyChainImpactAssetDirtyTriggersCompleted(ctx, SupplyChainImpactAssetDirtyTriggerCompleteOutcomeLeaseLost, 1)
 	nilInst.RecordSupplyChainImpactAssetDirtyTriggersBacklogDepth(ctx, 1)
+	nilInst.RecordSupplyChainImpactCatalogIndexSyncDuration(ctx, SupplyChainImpactCatalogIndexTargetVulnCatalog, time.Second)
+	nilInst.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, SupplyChainImpactCatalogIndexTargetVulnCatalog, SupplyChainImpactCatalogIndexSyncOutcomeWritten, 1)
+	nilInst.RecordSupplyChainImpactAssetInvalidationTargets(ctx, SupplyChainImpactAssetInvalidationSourceTotal, 1)
+	nilInst.RecordSupplyChainImpactEvaluationMode(ctx, SupplyChainImpactEvalModeLegacy)
+	nilInst.RecordSupplyChainImpactAssetIndexBackfillComplete(ctx, false)
 
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(ctx, &rm); err != nil {
@@ -62,6 +73,11 @@ func TestSupplyChainImpactAssetDirtyTriggerInstruments(t *testing.T) {
 		"eshu_dp_supply_chain_impact_asset_dirty_triggers_enqueued_total",
 		"eshu_dp_supply_chain_impact_asset_dirty_triggers_completed_total",
 		"eshu_dp_supply_chain_impact_asset_dirty_triggers_backlog_depth",
+		"eshu_dp_supply_chain_impact_catalog_index_sync_duration_seconds",
+		"eshu_dp_supply_chain_impact_catalog_index_sync_rows_total",
+		"eshu_dp_supply_chain_impact_asset_invalidation_targets_total",
+		"eshu_dp_supply_chain_impact_evaluation_mode_total",
+		"eshu_dp_supply_chain_impact_asset_index_backfill_complete",
 	} {
 		if !found[want] {
 			t.Errorf("metric %q not collected; got %v", want, found)

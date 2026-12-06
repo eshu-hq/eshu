@@ -20,9 +20,16 @@ package postgres
 // cleanly with missing = 0.
 
 const (
-	// SupplyChainImpactOwnerScopeFillMarker names the fill's marker row in
-	// supply_chain_impact_finding_supports_backfill.
+	// SupplyChainImpactOwnerScopeFillMarker names the Stage 2A fill's marker
+	// row in supply_chain_impact_finding_supports_backfill.
 	SupplyChainImpactOwnerScopeFillMarker = "supply_chain_impact_owner_scope_fill_v1"
+
+	// SupplyChainImpactOwnerScopeFillV2Marker names the Stage 2B-1 targeted
+	// repair marker (contract_version = 1) that fills pre-existing image:,
+	// scanner-worker:, scanner_worker:, sbom_attestation:, and
+	// sbom-attestation: supports rows without bumping the supports contract
+	// version (#11943 Stage 2B-1).
+	SupplyChainImpactOwnerScopeFillV2Marker = "supply_chain_impact_owner_scope_fill_v2"
 
 	// SupplyChainImpactOwnerScopeFillContractVersion is the contract_version the
 	// marker row carries. It MUST stay <= SupplyChainImpactSupportsContractVersion

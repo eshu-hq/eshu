@@ -75,3 +75,21 @@ func TestAssetDirtyTriggerConsumerDomainDefaultAndStartGuard(t *testing.T) {
 		t.Fatal("disabled consumer started runner")
 	}
 }
+
+func TestSupplyChainImpactStage2BConfigDefaultsFalseAndParsesOverrides(t *testing.T) {
+	t.Parallel()
+
+	cfg := loadSupplyChainImpactStage2BConfig(func(string) string { return "" })
+	if cfg.AssetIndexBackfillEnabled || cfg.AssetOwnedEvaluationEnabled || cfg.VulnIntelCutoverEnabled {
+		t.Fatalf("Stage 2B flags must default to false, got %+v", cfg)
+	}
+	env := map[string]string{
+		assetIndexBackfillEnabledEnv:   "true",
+		assetOwnedEvaluationEnabledEnv: "true",
+		vulnIntelCutoverEnabledEnv:     "true",
+	}
+	cfg = loadSupplyChainImpactStage2BConfig(func(k string) string { return env[k] })
+	if !cfg.AssetIndexBackfillEnabled || !cfg.AssetOwnedEvaluationEnabled || !cfg.VulnIntelCutoverEnabled {
+		t.Fatalf("Stage 2B flags did not parse true overrides: %+v", cfg)
+	}
+}

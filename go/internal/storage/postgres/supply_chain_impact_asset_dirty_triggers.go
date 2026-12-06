@@ -39,6 +39,8 @@ func supplyChainImpactOwnerScopeIDExpr(scopeExpr, repoExpr string) string {
 	return `CASE` +
 		` WHEN ` + sqlPrefixMatch(s, scope.GitRepositoryScopePrefix) +
 		` OR ` + sqlPrefixMatch(s, "sbom://") +
+		` OR ` + sqlPrefixMatch(s, "sbom_attestation:") +
+		` OR ` + sqlPrefixMatch(s, "sbom-attestation:") +
 		` OR ` + sqlPrefixMatch(s, "oci_registry") +
 		` OR ` + sqlPrefixMatch(s, "oci-registry") +
 		` OR ` + sqlPrefixMatch(s, "oci://") +
@@ -46,6 +48,9 @@ func supplyChainImpactOwnerScopeIDExpr(scopeExpr, repoExpr string) string {
 		` OR ` + sqlPrefixMatch(s, "package-registry") +
 		` OR ` + sqlPrefixMatch(s, "security_alert") +
 		` OR ` + sqlPrefixMatch(s, "security-alert") +
+		` OR ` + sqlPrefixMatch(s, "scanner-worker:") +
+		` OR ` + sqlPrefixMatch(s, "scanner_worker:") +
+		` OR (` + sqlPrefixMatch(s, "image:") + ` AND LEFT(` + s + `, 16) <> 'image://derived/')` +
 		` THEN ` + s +
 		` WHEN ` + sqlPrefixMatch(s, "vuln-intel://") + ` AND ` + r + ` <> ''` +
 		` THEN CASE WHEN ` + sqlPrefixMatch(r, scope.GitRepositoryScopePrefix) + ` THEN ` + r + ` ELSE '` + scope.GitRepositoryScopePrefix + `' || ` + r + ` END` +

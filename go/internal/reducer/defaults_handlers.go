@@ -261,19 +261,16 @@ type SupplyChainSecurityHandlers struct {
 
 	// SupplyChainImpactFanOut reopens stale CVE holder scopes (#9695).
 	SupplyChainImpactFanOut supplychaincore.SupplyChainImpactFanOut
-	// SupplyChainImpactAssetDirtyTriggers records coalesced dark/shadow asset
-	// dirty triggers from vuln-intel:// fan-out passes (#11943 Stage 1).
+	// SupplyChainImpactAssetDirtyTriggers records coalesced asset dirty triggers (#11943).
 	SupplyChainImpactAssetDirtyTriggers supplychaincore.SupplyChainImpactAssetDirtyTriggerEnqueuer
-
-	// SupplyChainImpactGroupProjectionEnqueuer admits one
-	// advisory_group_projection intent per advisory group a
-	// supply_chain_impact pass touched (#10411). Optional at registration:
-	// nil skips the projection enqueue; production wiring sets it beside
-	// the fan-out, and the wiring test pins that.
+	// SupplyChainImpactCatalogAssetIndex backs Stage 2B-1 catalog/asset indexes (#11943).
+	SupplyChainImpactCatalogAssetIndex           supplychaincore.SupplyChainImpactCatalogAssetIndexPort
+	SupplyChainImpactAssetIndexBackfillEnabled   bool
+	SupplyChainImpactAssetOwnedEvaluationEnabled bool
+	SupplyChainImpactVulnIntelCutoverEnabled     bool
+	// SupplyChainImpactGroupProjectionEnqueuer admits advisory_group_projection intents (#10411).
 	SupplyChainImpactGroupProjectionEnqueuer supplychaincore.SupplyChainAdvisoryGroupProjectionEnqueuer
-	// SupplyChainImpactAttachmentReadiness makes an impact pass wait on its own
-	// scope generation's sbom_attestation_attachment work (#11105). Nil
-	// disables the wait.
+	// SupplyChainImpactAttachmentReadiness waits on own-generation sbom_attestation_attachment (#11105).
 	SupplyChainImpactAttachmentReadiness supplychaincore.SBOMAttachmentReadiness
 
 	// SecurityAlertReconciliationWriter persists provider alert comparison

@@ -28,6 +28,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
+	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -287,6 +288,11 @@ func buildReducerSupplyChainSecurityHandlers(
 			authorizedLoader = concrete.WithLSNFencedReader(lsnReader)
 		}
 	}
+	fanOut := supplyChainImpactFanOutFor(database, instruments, factWriteStopWatchFor(database, instruments), lsnReader)
+	catalogIndex := supplychainindex.NewStore(database).WithInstruments(instruments)
+	if manifestReader, ok := fanOut.(supplychaincore.ManifestDependencyGenerationReader); ok {
+		catalogIndex = catalogIndex.WithManifestReader(manifestReader)
+	}
 	return reducer.SupplyChainSecurityHandlers{
 		SBOMAttestationAttachmentWriter: sbomattest.PostgresSBOMAttestationAttachmentWriter{
 			DB: database,
@@ -297,11 +303,14 @@ func buildReducerSupplyChainSecurityHandlers(
 		// #9695: after its writer commit a pass reopens the scopes that hold stale
 		// copies of what it changed. Wired beside the writer; the registration test
 		// fails when either side of this line is dropped.
-		SupplyChainImpactFanOut: supplyChainImpactFanOutFor(database, instruments, factWriteStopWatchFor(database, instruments), lsnReader),
+		SupplyChainImpactFanOut: fanOut,
 		// #11943 Stage 1: dark/shadow coalesced dirty-trigger producer for
 		// vuln-intel:// fan-out passes. Bounded to <= |asset_scopes| rows via
 		// asset_scope_id primary-key coalescing and strictly non-blocking.
 		SupplyChainImpactAssetDirtyTriggers: postgres.NewSupplyChainImpactAssetDirtyTriggerStore(database).WithInstruments(instruments),
+		// #11943 Stage 2B-1: normalized catalog/asset index store sharing the
+		// primary database handle.
+		SupplyChainImpactCatalogAssetIndex: catalogIndex,
 		// #10411: after the commit and before the fan-out (so a failed
 		// enqueue aborts while the owed marker stands), a pass admits one
 		// advisory_group_projection intent per advisory group it touched.

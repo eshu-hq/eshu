@@ -1657,11 +1657,17 @@ type Instruments struct {
 	// decision 6), registered by registerSupplyChainImpactSupportsInstruments.
 	SupplyChainImpactSupportsVerifySlices        metric.Int64Counter
 	SupplyChainImpactSupportsVerifySliceDuration metric.Float64Histogram
-	// Coalesced per-asset dirty-trigger signals (#11943 Stage 1), registered by
-	// registerSupplyChainImpactAssetDirtyTriggerInstruments.
+	// Coalesced per-asset dirty-trigger signals (#11943 Stage 1) and catalog/asset
+	// index sync, invalidation, evaluation-mode, and backfill signals (#11943 Stage 2B-1),
+	// registered by registerSupplyChainImpactAssetDirtyTriggerInstruments.
 	SupplyChainImpactAssetDirtyTriggersEnqueued     metric.Int64Counter
 	SupplyChainImpactAssetDirtyTriggersCompleted    metric.Int64Counter
 	SupplyChainImpactAssetDirtyTriggersBacklogDepth metric.Int64Gauge
+	SupplyChainImpactCatalogIndexSyncDuration       metric.Float64Histogram
+	SupplyChainImpactCatalogIndexSyncRows           metric.Int64Counter
+	SupplyChainImpactAssetInvalidationTargets       metric.Int64Counter
+	SupplyChainImpactEvaluationMode                 metric.Int64Counter
+	SupplyChainImpactAssetIndexBackfillComplete     metric.Int64Gauge
 	// The keyed-resweep signals of #9805, registered by
 	// registerSupplyChainImpactWinnersKeyedInstruments: keys recomputed per
 	// keyed tick, dirty-log identifiers consumed, consumed rows by capture

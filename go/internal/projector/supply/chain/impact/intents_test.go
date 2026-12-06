@@ -285,3 +285,91 @@ func TestBuildSupplyChainImpactReducerIntentSourceSystemPrefersSourceRef(t *test
 			intent.SourceSystem, "osv_scanner")
 	}
 }
+
+func TestBuildSupplyChainImpactReducerIntentNonDerivedScannerWorkerOSPackage(t *testing.T) {
+	t.Parallel()
+
+	for _, scopeID := range []string{
+		"image:alpine:3.19",
+		"image://ghcr.io/acme/app@sha256:abc",
+		"scanner-worker:img-1",
+		"scanner_worker:img-2",
+	} {
+		for _, factKind := range []string{chain.VulnerabilityOSPackageFactKind, facts.ScannerWorkerAnalysisFactKind} {
+			t.Run(scopeID+"/"+factKind, func(t *testing.T) {
+				t.Parallel()
+				lookup := projectorintent.NewFactLookup([]facts.Envelope{{
+					FactKind:      factKind,
+					FactID:        "os-fact-1",
+					CollectorKind: "scanner_worker",
+				}})
+				intent, ok := BuildSupplyChainImpactReducerIntent(scopeID, "gen-1", lookup)
+				if !ok {
+					t.Fatalf("expected supply_chain_impact intent for non-derived scope %q with %s", scopeID, factKind)
+				}
+				if intent.Domain != reducer.DomainSupplyChainImpact {
+					t.Fatalf("intent.Domain = %q, want supply_chain_impact", intent.Domain)
+				}
+				if intent.EntityKey != "supply_chain_impact:"+scopeID {
+					t.Fatalf("intent.EntityKey = %q", intent.EntityKey)
+				}
+				if intent.FactID != "os-fact-1" {
+					t.Fatalf("intent.FactID = %q, want os-fact-1", intent.FactID)
+				}
+			})
+		}
+	}
+}
+
+func TestBuildSupplyChainImpactReducerIntentDerivedImageExcluded(t *testing.T) {
+	t.Parallel()
+
+	for _, factKind := range []string{chain.VulnerabilityOSPackageFactKind, facts.ScannerWorkerAnalysisFactKind} {
+		t.Run(factKind, func(t *testing.T) {
+			t.Parallel()
+			lookup := projectorintent.NewFactLookup([]facts.Envelope{{
+				FactKind:      factKind,
+				FactID:        "derived-fact-1",
+				CollectorKind: "scanner_worker",
+			}})
+			if _, ok := BuildSupplyChainImpactReducerIntent("image://derived/sha256:deadbeef", "gen-1", lookup); ok {
+				t.Fatalf("derived image scope must not emit supply_chain_impact intent on %s", factKind)
+			}
+		})
+	}
+}
+
+func TestBuildSupplyChainImpactReducerIntentScannerWorkerWarningNonRetraction(t *testing.T) {
+	t.Parallel()
+
+	// Warning alone must never emit.
+	warningOnly := projectorintent.NewFactLookup([]facts.Envelope{{
+		FactKind: facts.ScannerWorkerWarningFactKind,
+		FactID:   "warn-1",
+	}})
+	if _, ok := BuildSupplyChainImpactReducerIntent("image:alpine:3.19", "gen-2", warningOnly); ok {
+		t.Fatal("scanner_worker.warning alone must not emit supply_chain_impact intent")
+	}
+
+	// Failed scan carrying scanner_worker.warning + scanner_worker.analysis (no os_package) must not retract.
+	warningWithAnalysis := projectorintent.NewFactLookup([]facts.Envelope{
+		{FactKind: facts.ScannerWorkerAnalysisFactKind, FactID: "analysis-1"},
+		{FactKind: facts.ScannerWorkerWarningFactKind, FactID: "warn-2"},
+	})
+	if _, ok := BuildSupplyChainImpactReducerIntent("scanner-worker:img-1", "gen-2", warningWithAnalysis); ok {
+		t.Fatal("scanner_worker.warning with analysis-only generation must not emit retracting supply_chain_impact intent")
+	}
+}
+
+func TestBuildSupplyChainImpactReducerIntentSBOMDashAttestationNormalized(t *testing.T) {
+	t.Parallel()
+
+	lookup := projectorintent.NewFactLookup(nil)
+	intent, ok := BuildSupplyChainImpactReducerIntent("sbom-attestation:acme/app", "gen-2", lookup)
+	if !ok {
+		t.Fatal("empty sbom-attestation: generation should emit SBOM removal retraction intent")
+	}
+	if intent.Reason != sbomEmptyRetractionReason {
+		t.Fatalf("intent.Reason = %q, want %q", intent.Reason, sbomEmptyRetractionReason)
+	}
+}

@@ -50,6 +50,7 @@ func TestSupplyChainImpactLoadsClaimsAndFanOutShareOneHandle(t *testing.T) {
 		"fan-out store reads":        wiringField(t, wiringField(t, handler, "FanOut"), "Beginner"),
 		"fan-out store statements":   wiringField(t, wiringField(t, handler, "FanOut"), "DB"),
 		"asset dirty triggers":       wiringField(t, wiringField(t, handler, "AssetDirtyTriggers"), "DB"),
+		"catalog asset index":        wiringField(t, wiringField(t, handler, "CatalogAssetIndex"), "DB"),
 		"group projection queue":     wiringField(t, wiringField(t, wiringField(t, handler, "GroupProjectionEnqueuer"), "queue"), "database"),
 		"work queue claims":          wiringField(t, reflect.ValueOf(service.WorkSource), "database"),
 	} {

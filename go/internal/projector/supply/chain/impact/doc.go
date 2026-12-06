@@ -16,12 +16,17 @@
 // or on its repository fact, carrying payload trigger=manifest_dependency
 // (#9874): the reducer then reopens the scopes holding advisory evidence for
 // the changed packages rather than running a findings pass. Finally, a clean
-// SBOM-removal generation on an SBOM scope (sbom:// or sbom_attestation:) —
+// SBOM-removal generation on an SBOM scope (sbom://, sbom_attestation:, or
+// sbom-attestation:) —
 // either completely empty or carrying clean attestation facts with no
 // scan-failure signal (sbom.warning, scanner_worker.warning, or unparseable
 // document/statement) — raises a retracting pass (#11689) so removed SBOM
 // documents retract prior findings and reopen foreign holders while
-// warning-bearing or malformed scans do not. The manifest marker predicate
+// warning-bearing or malformed scans do not. For non-derived scanner-worker
+// scopes (image:, scanner-worker:, scanner_worker:, explicitly excluding
+// image://derived/), vulnerability.os_package and clean scanner_worker.analysis
+// facts (when no scanner_worker.warning is present) also emit
+// supply_chain_impact intents (#11943 Stage 2B-1). The manifest marker predicate
 // and the parse_status check read only a few keys from the already-decoded
 // payload map and decode no JSON; schema-version admission stays with
 // root projection. The reducer's DomainSupplyChainImpact handler owns the

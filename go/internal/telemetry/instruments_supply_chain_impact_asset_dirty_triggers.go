@@ -6,7 +6,9 @@ package telemetry
 import (
 	"context"
 	"fmt"
+	"time"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 )
 
@@ -42,9 +44,30 @@ const (
 	SupplyChainImpactAssetDirtyTriggerCompleteOutcomeError = "error"
 )
 
+// Closed target and outcome labels for #11943 Stage 2B-1 catalog/asset index
+// sync, invalidation, and evaluation-mode telemetry.
+const (
+	SupplyChainImpactCatalogIndexTargetVulnCatalog = "vuln_catalog"
+	SupplyChainImpactCatalogIndexTargetAssetKeys   = "asset_keys"
+
+	SupplyChainImpactCatalogIndexSyncOutcomeWritten = "written"
+	SupplyChainImpactCatalogIndexSyncOutcomeDeleted = "deleted"
+	SupplyChainImpactCatalogIndexSyncOutcomeError   = "error"
+
+	SupplyChainImpactAssetInvalidationSourcePackageIndex    = "package_index"
+	SupplyChainImpactAssetInvalidationSourceCPEIndex        = "cpe_index"
+	SupplyChainImpactAssetInvalidationSourceWinnersCVEOwner = "winners_cve_owner"
+	SupplyChainImpactAssetInvalidationSourceTotal           = "total"
+
+	SupplyChainImpactEvalModeLegacy                  = "legacy"
+	SupplyChainImpactEvalModeAssetOwned              = "asset_owned"
+	SupplyChainImpactEvalModeVulnIntelCutover        = "vuln_intel_cutover"
+	SupplyChainImpactEvalModeVulnIntelCutoverRefused = "vuln_intel_cutover_refused"
+)
+
 // registerSupplyChainImpactAssetDirtyTriggerInstruments registers the #11943
-// Stage 1 coalesced asset dirty-trigger signals on inst. No label carries a
-// scope, repository, or CVE id.
+// Stage 1 coalesced asset dirty-trigger and Stage 2B-1 catalog/asset index
+// signals on inst. No label carries a scope, repository, or CVE id.
 func registerSupplyChainImpactAssetDirtyTriggerInstruments(meter metric.Meter, inst *Instruments) error {
 	var err error
 	if inst.SupplyChainImpactAssetDirtyTriggersEnqueued, err = meter.Int64Counter(
@@ -64,6 +87,38 @@ func registerSupplyChainImpactAssetDirtyTriggerInstruments(meter metric.Meter, i
 		metric.WithDescription("Current number of pending coalesced rows in supply_chain_impact_asset_dirty_triggers (#11943)."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactAssetDirtyTriggersBacklogDepth gauge: %w", err)
+	}
+	if inst.SupplyChainImpactCatalogIndexSyncDuration, err = meter.Float64Histogram(
+		"eshu_dp_supply_chain_impact_catalog_index_sync_duration_seconds",
+		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60),
+		metric.WithDescription("Wall-clock duration of normalized vulnerability catalog and asset key index sync transactions, by target (vuln_catalog, asset_keys) (#11943 Stage 2B-1)."),
+	); err != nil {
+		return fmt.Errorf("register SupplyChainImpactCatalogIndexSyncDuration histogram: %w", err)
+	}
+	if inst.SupplyChainImpactCatalogIndexSyncRows, err = meter.Int64Counter(
+		"eshu_dp_supply_chain_impact_catalog_index_sync_rows_total",
+		metric.WithDescription("Rows written or deleted during normalized catalog and asset key index syncs, by target and outcome (#11943 Stage 2B-1)."),
+	); err != nil {
+		return fmt.Errorf("register SupplyChainImpactCatalogIndexSyncRows counter: %w", err)
+	}
+	if inst.SupplyChainImpactAssetInvalidationTargets, err = meter.Int64Counter(
+		"eshu_dp_supply_chain_impact_asset_invalidation_targets_total",
+		metric.WithDescription("Impacted asset scopes identified by set-based catalog-to-asset invalidation, by source (package_index, cpe_index, winners_cve_owner, total) (#11943 Stage 2B-1)."),
+	); err != nil {
+		return fmt.Errorf("register SupplyChainImpactAssetInvalidationTargets counter: %w", err)
+	}
+	if inst.SupplyChainImpactEvaluationMode, err = meter.Int64Counter(
+		"eshu_dp_supply_chain_impact_evaluation_mode_total",
+		metric.WithDescription("Supply-chain impact reducer passes executed, by closed evaluation mode (legacy, asset_owned, vuln_intel_cutover, vuln_intel_cutover_refused) (#11943 Stage 2B-1)."),
+	); err != nil {
+		return fmt.Errorf("register SupplyChainImpactEvaluationMode counter: %w", err)
+	}
+	if inst.SupplyChainImpactAssetIndexBackfillComplete, err = meter.Int64Gauge(
+		"eshu_dp_supply_chain_impact_asset_index_backfill_complete",
+		metric.WithDescription("Whether the Stage 2B-1 catalog and asset key index backfill markers have converged (1=complete, 0=incomplete) (#11943 Stage 2B-1)."),
+	); err != nil {
+		return fmt.Errorf("register SupplyChainImpactAssetIndexBackfillComplete gauge: %w", err)
 	}
 	return nil
 }
@@ -93,4 +148,56 @@ func (i *Instruments) RecordSupplyChainImpactAssetDirtyTriggersBacklogDepth(ctx 
 		return
 	}
 	i.SupplyChainImpactAssetDirtyTriggersBacklogDepth.Record(ctx, depth)
+}
+
+// RecordSupplyChainImpactCatalogIndexSyncDuration records the duration of a
+// normalized catalog or asset key index sync transaction. Nil-safe.
+func (i *Instruments) RecordSupplyChainImpactCatalogIndexSyncDuration(ctx context.Context, target string, d time.Duration) {
+	if i == nil || i.SupplyChainImpactCatalogIndexSyncDuration == nil || d < 0 {
+		return
+	}
+	i.SupplyChainImpactCatalogIndexSyncDuration.Record(ctx, d.Seconds(), metric.WithAttributes(attribute.String("target", target)))
+}
+
+// RecordSupplyChainImpactCatalogIndexSyncRows counts rows synced in a catalog
+// or asset key index transaction under closed target and outcome labels. Nil-safe.
+func (i *Instruments) RecordSupplyChainImpactCatalogIndexSyncRows(ctx context.Context, target, outcome string, count int64) {
+	if i == nil || i.SupplyChainImpactCatalogIndexSyncRows == nil || count <= 0 {
+		return
+	}
+	i.SupplyChainImpactCatalogIndexSyncRows.Add(ctx, count, metric.WithAttributes(
+		attribute.String("target", target),
+		AttrOutcome(outcome),
+	))
+}
+
+// RecordSupplyChainImpactAssetInvalidationTargets counts impacted asset scopes
+// matched by set-based catalog-to-asset invalidation under source. Nil-safe.
+func (i *Instruments) RecordSupplyChainImpactAssetInvalidationTargets(ctx context.Context, source string, count int64) {
+	if i == nil || i.SupplyChainImpactAssetInvalidationTargets == nil || count <= 0 {
+		return
+	}
+	i.SupplyChainImpactAssetInvalidationTargets.Add(ctx, count, metric.WithAttributes(AttrSource(source)))
+}
+
+// RecordSupplyChainImpactEvaluationMode counts one supply_chain_impact pass
+// under its closed evaluation mode. Nil-safe.
+func (i *Instruments) RecordSupplyChainImpactEvaluationMode(ctx context.Context, mode string) {
+	if i == nil || i.SupplyChainImpactEvaluationMode == nil {
+		return
+	}
+	i.SupplyChainImpactEvaluationMode.Add(ctx, 1, metric.WithAttributes(attribute.String("mode", mode)))
+}
+
+// RecordSupplyChainImpactAssetIndexBackfillComplete sets the Stage 2B-1 index
+// backfill readiness gauge (1=complete, 0=incomplete). Nil-safe.
+func (i *Instruments) RecordSupplyChainImpactAssetIndexBackfillComplete(ctx context.Context, complete bool) {
+	if i == nil || i.SupplyChainImpactAssetIndexBackfillComplete == nil {
+		return
+	}
+	var value int64
+	if complete {
+		value = 1
+	}
+	i.SupplyChainImpactAssetIndexBackfillComplete.Record(ctx, value)
 }

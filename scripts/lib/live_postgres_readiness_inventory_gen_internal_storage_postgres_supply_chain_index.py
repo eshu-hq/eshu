@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+"""Readiness enrollment for ./internal/storage/postgres/supply/chain/index (generated, data only).
+
+Do not edit by hand; regenerate with
+`python3 scripts/generate-live-postgres-readiness.py`.
+"""
+
+TABLE = {
+    "./internal/storage/postgres/supply/chain/index": {
+        "go/internal/storage/postgres/supply/chain/index/concurrency_live_test.go": (
+            "TestStage2B1ConcurrencyReplayZeroDeadlocksLive",
+        ),
+        "go/internal/storage/postgres/supply/chain/index/parity_live_test.go": (
+            "TestStage2B1ExceptAllParityLive",
+            "TestStage2B1NegativeAndLifecycleProofsLive",
+        ),
+    },
+}
