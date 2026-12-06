@@ -65,9 +65,12 @@ func TestChangeSurfaceTraversalQueriesAreNornicDBSafe(t *testing.T) {
 func TestChangeSurfaceRelEdgesDecodesBothBackendShapes(t *testing.T) {
 	t.Parallel()
 
+	rel := neo4jdriver.Relationship{Type: "DEPENDS_ON", Props: map[string]any{"confidence": 0.9, "reason": "import"}}
 	cases := map[string]any{
-		"neo4j.Relationship": []any{
-			neo4jdriver.Relationship{Type: "DEPENDS_ON", Props: map[string]any{"confidence": 0.9, "reason": "import"}},
+		"neo4j.Relationship": []any{rel},
+		"*neo4j.Relationship": []any{
+			&rel,
+			(*neo4jdriver.Relationship)(nil),
 		},
 		"nornicdb map": []any{
 			map[string]any{"type": "DEPENDS_ON", "properties": map[string]any{"confidence": 0.9, "reason": "import"}},

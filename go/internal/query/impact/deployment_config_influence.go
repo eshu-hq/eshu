@@ -73,7 +73,7 @@ func (h *Handler) investigateDeploymentConfigInfluence(w http.ResponseWriter, r 
 		if querycontract.WriteWorkloadSelectorOverflow(w, err) {
 			return
 		}
-		if querycontract.WriteGraphReadError(w, r, err, deploymentConfigInfluenceCapability) {
+		if tracing.WriteGraphReadError(w, r, err, deploymentConfigInfluenceCapability) {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, deploymentConfigInfluenceQueryFailedMessage)
@@ -85,7 +85,7 @@ func (h *Handler) investigateDeploymentConfigInfluence(w http.ResponseWriter, r 
 	}
 	if workloadID := querycontract.SafeStr(ctx, "id"); workloadID != "" {
 		if err := h.enrichDeploymentConfigInfluenceContext(r.Context(), ctx); err != nil {
-			if querycontract.WriteGraphReadError(w, r, err, deploymentConfigInfluenceCapability) {
+			if tracing.WriteGraphReadError(w, r, err, deploymentConfigInfluenceCapability) {
 				return
 			}
 			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, deploymentConfigInfluenceEnrichmentFailedMessage)

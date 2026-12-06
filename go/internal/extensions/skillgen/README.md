@@ -93,13 +93,10 @@ Copilot exposes no `name` or `description` for this file; Aider defines
 no frontmatter and discovers nothing on its own, so the operator must
 name the file in config; the Gemini CLI defines no frontmatter and has
 no per-file scoping equivalent to Copilot's `applyTo`. No host in the
-matrix defines a hook shape. The full amendment record, including the
-vendor documentation each row was checked against, is in
-[Amendment: six-host matrix](../../../../docs/internal/skill-fragments-design.md#amendment-six-host-matrix-4059).
+matrix defines a hook shape (six-host matrix ratified in #4059).
 
 ## Related docs
 
-- `docs/internal/skill-fragments-design.md` — the S1 design contract.
 - `skill-fragments/` — the source-of-truth fragments.
 - `expected/` — the roundtrip baseline committed next to the generator.
 - `go/cmd/skillgen/` — the `gen` and `check` CLI.

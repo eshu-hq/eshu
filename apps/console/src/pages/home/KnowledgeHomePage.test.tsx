@@ -67,6 +67,18 @@ describe("KnowledgeHomePage", () => {
     ).toBeInTheDocument();
   });
 
+  it("navigates to Ask when a suggested question is clicked", async () => {
+    renderHome(createDemoApiClient());
+    fireEvent.click(await screen.findByRole("radio", { name: "Security" }));
+    const question = "Which services are affected by CVE-2025-13465?";
+    fireEvent.click(await screen.findByRole("button", { name: question }));
+    await waitFor(() =>
+      expect(screen.getByTestId("location").textContent).toBe(
+        `/ask?q=${encodeURIComponent(question)}`,
+      ),
+    );
+  });
+
   it("degrades one panel at a time when reads fail", async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const url = input instanceof Request ? input.url : input.toString();

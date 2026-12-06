@@ -4,54 +4,57 @@ import { serviceSpotlightFromContext, type ServiceContextResponse } from "./serv
 
 describe("serviceSpotlightFromContext", () => {
   it("normalizes service story support evidence without fabricating links", () => {
-    const spotlight = serviceSpotlightFromContext({
-      ...serviceContext,
-      support_overview: {
-        target_support: {
-          ambiguous_count: 1,
-          evidence: [
-            {
-              fact_id: "jira-123",
-              fact_kind: "work_item.record",
-              observed_at: "2026-06-07T11:33:48Z",
-              payload: {
-                issue_type_name: "Incident",
-                provider: "jira_cloud",
-                status_name: "In Progress",
-                url_redacted: "https://jira.example.test/browse/PAY-123",
-                work_item_key: "PAY-123"
+    const spotlight = serviceSpotlightFromContext(
+      {
+        ...serviceContext,
+        support_overview: {
+          target_support: {
+            ambiguous_count: 1,
+            evidence: [
+              {
+                fact_id: "jira-123",
+                fact_kind: "work_item.record",
+                observed_at: "2026-06-07T11:33:48Z",
+                payload: {
+                  issue_type_name: "Incident",
+                  provider: "jira_cloud",
+                  status_name: "In Progress",
+                  url_redacted: "https://jira.example.test/browse/PAY-123",
+                  work_item_key: "PAY-123",
+                },
+                scope_id: "jira:site:example",
+                source_system: "jira",
               },
-              scope_id: "jira:site:example",
-              source_system: "jira"
-            },
-            {
-              fact_id: "pd-service",
-              fact_kind: "incident_routing.observed_pagerduty_service",
-              payload: {
-                outcome: "exact",
-                provider: "pagerduty",
-                service_id: "P-SVC",
-                source_class: "observed",
-                status: "active"
+              {
+                fact_id: "pd-service",
+                fact_kind: "incident_routing.observed_pagerduty_service",
+                payload: {
+                  outcome: "exact",
+                  provider: "pagerduty",
+                  service_id: "P-SVC",
+                  source_class: "observed",
+                  status: "active",
+                },
+                scope_id: "pagerduty:prod",
+                source_system: "pagerduty",
               },
-              scope_id: "pagerduty:prod",
-              source_system: "pagerduty"
-            }
-          ],
-          evidence_count: 2,
-          incident_routing_count: 1,
-          missing_evidence: [],
-          work_item_count: 1
-        }
-      }
-    }, "catalog-api");
+            ],
+            evidence_count: 2,
+            incident_routing_count: 1,
+            missing_evidence: [],
+            work_item_count: 1,
+          },
+        },
+      },
+      "catalog-api",
+    );
 
     expect(spotlight.support).toMatchObject({
       ambiguousCount: 1,
       evidenceCount: 2,
       incidentRoutingCount: 1,
       missingEvidence: [],
-      workItemCount: 1
+      workItemCount: 1,
     });
     expect(spotlight.support?.evidence).toEqual([
       expect.objectContaining({
@@ -61,7 +64,7 @@ describe("serviceSpotlightFromContext", () => {
         label: "Jira PAY-123",
         provider: "jira_cloud",
         sourceUrlText: "https://jira.example.test/browse/PAY-123",
-        status: "In Progress"
+        status: "In Progress",
       }),
       expect.objectContaining({
         factId: "pd-service",
@@ -69,8 +72,8 @@ describe("serviceSpotlightFromContext", () => {
         label: "PagerDuty routing",
         outcome: "exact",
         provider: "pagerduty",
-        status: "active"
-      })
+        status: "active",
+      }),
     ]);
   });
 
@@ -82,80 +85,87 @@ describe("serviceSpotlightFromContext", () => {
         evidenceCount: 3,
         label: "Kubernetes",
         relationshipTypes: ["DEPLOYS_FROM"],
-        sourceRepos: ["iac-eks-argocd", "helm-charts"]
+        sourceRepos: ["iac-eks-argocd", "helm-charts"],
       }),
       expect.objectContaining({
         evidenceCount: 1,
         label: "ECS",
         relationshipTypes: ["PROVISIONS_DEPENDENCY_FOR"],
-        sourceRepos: ["terraform-stack-node10"]
-      })
+        sourceRepos: ["terraform-stack-node10"],
+      }),
     ]);
 
     const ecsLane = spotlight.lanes.find((lane) => lane.label === "ECS");
     expect(ecsLane?.sourceRepos).not.toContain("terraform-stack-marketplace");
     expect(ecsLane?.relationshipTypes).not.toContain("READS_CONFIG_FROM");
 
-    const configAccess = spotlight.relationshipClusters.find((cluster) =>
-      cluster.kind === "configuration_access"
+    const configAccess = spotlight.relationshipClusters.find(
+      (cluster) => cluster.kind === "configuration_access",
     );
-    expect(configAccess).toEqual(expect.objectContaining({
-      label: "Configuration access",
-      relationshipTypes: ["READS_CONFIG_FROM"],
-      technology: "terraform"
-    }));
+    expect(configAccess).toEqual(
+      expect.objectContaining({
+        label: "Configuration access",
+        relationshipTypes: ["READS_CONFIG_FROM"],
+        technology: "terraform",
+      }),
+    );
     expect(configAccess?.repositories.map((repo) => repo.repository)).toContain(
-      "terraform-stack-marketplace"
+      "terraform-stack-marketplace",
     );
 
-    const deployment = spotlight.relationshipClusters.find((cluster) =>
-      cluster.kind === "deployment"
+    const deployment = spotlight.relationshipClusters.find(
+      (cluster) => cluster.kind === "deployment",
     );
-    expect(deployment?.repositories.find((repo) =>
-      repo.repository === "helm-charts"
-    )?.technology).toBe("helm");
+    expect(
+      deployment?.repositories.find((repo) => repo.repository === "helm-charts")?.technology,
+    ).toBe("helm");
   });
 
   it("preserves relationship confidence provenance and stale state for console edge inspection", () => {
     const spotlight = serviceSpotlightFromContext(serviceContext, "catalog-api");
 
-    const configAccess = spotlight.relationshipClusters.find((cluster) =>
-      cluster.kind === "configuration_access"
+    const configAccess = spotlight.relationshipClusters.find(
+      (cluster) => cluster.kind === "configuration_access",
     );
-    const configRepo = configAccess?.repositories.find((repo) =>
-      repo.repository === "terraform-stack-marketplace"
+    const configRepo = configAccess?.repositories.find(
+      (repo) => repo.repository === "terraform-stack-marketplace",
     );
 
-    expect(configRepo).toEqual(expect.objectContaining({
-      confidence: 0.64,
-      evidenceCount: 2,
-      provenanceMethod: "evidence_aggregate",
-      rationale: "stale deployment evidence still references config access",
-      state: "stale"
-    }));
+    expect(configRepo).toEqual(
+      expect.objectContaining({
+        confidence: 0.64,
+        evidenceCount: 2,
+        provenanceMethod: "evidence_aggregate",
+        rationale: "stale deployment evidence still references config access",
+        state: "stale",
+      }),
+    );
   });
 
   it("filters explicit service lanes through artifact semantics", () => {
-    const spotlight = serviceSpotlightFromContext({
-      ...serviceContext,
-      deployment_lanes: [
-        {
-          environments: ["dev", "prod"],
-          lane_type: "ecs",
-          relationship_types: ["PROVISIONS_DEPENDENCY_FOR", "READS_CONFIG_FROM"],
-          resolved_ids: ["ecs-service", "iam-permission"],
-          source_repositories: ["terraform-stack-node10", "terraform-stack-marketplace"]
-        }
-      ]
-    }, "catalog-api");
+    const spotlight = serviceSpotlightFromContext(
+      {
+        ...serviceContext,
+        deployment_lanes: [
+          {
+            environments: ["dev", "prod"],
+            lane_type: "ecs",
+            relationship_types: ["PROVISIONS_DEPENDENCY_FOR", "READS_CONFIG_FROM"],
+            resolved_ids: ["ecs-service", "iam-permission"],
+            source_repositories: ["terraform-stack-node10", "terraform-stack-marketplace"],
+          },
+        ],
+      },
+      "catalog-api",
+    );
 
     expect(spotlight.lanes).toEqual([
       expect.objectContaining({
         evidenceCount: 1,
         label: "ECS",
         relationshipTypes: ["PROVISIONS_DEPENDENCY_FOR"],
-        sourceRepos: ["terraform-stack-node10"]
-      })
+        sourceRepos: ["terraform-stack-node10"],
+      }),
     ]);
   });
 });
@@ -169,7 +179,7 @@ const serviceContext: ServiceContextResponse = {
         path: "applicationsets/api-node/kustomization.yaml",
         relationship_type: "DEPLOYS_FROM",
         source_repo_name: "iac-eks-argocd",
-        target_repo_name: "catalog-api"
+        target_repo_name: "catalog-api",
       },
       {
         artifact_family: "helm",
@@ -177,7 +187,7 @@ const serviceContext: ServiceContextResponse = {
         path: "argocd/catalog-api/overlays/qa/values.yaml",
         relationship_type: "DEPLOYS_FROM",
         source_repo_name: "helm-charts",
-        target_repo_name: "catalog-api"
+        target_repo_name: "catalog-api",
       },
       {
         artifact_family: "kustomize",
@@ -185,7 +195,7 @@ const serviceContext: ServiceContextResponse = {
         path: "platform-api/files/base.json",
         relationship_type: "DEPLOYS_FROM",
         source_repo_name: "helm-charts",
-        target_repo_name: "catalog-api"
+        target_repo_name: "catalog-api",
       },
       {
         artifact_family: "terraform",
@@ -193,7 +203,7 @@ const serviceContext: ServiceContextResponse = {
         path: "environments/dev/ecs.tf",
         relationship_type: "PROVISIONS_DEPENDENCY_FOR",
         source_repo_name: "terraform-stack-node10",
-        target_repo_name: "catalog-api"
+        target_repo_name: "catalog-api",
       },
       {
         artifact_family: "terraform",
@@ -206,9 +216,9 @@ const serviceContext: ServiceContextResponse = {
         relationship_type: "READS_CONFIG_FROM",
         source_freshness: "stale",
         source_repo_name: "terraform-stack-marketplace",
-        target_repo_name: "catalog-api"
-      }
-    ]
+        target_repo_name: "catalog-api",
+      },
+    ],
   },
   instances: [
     {
@@ -216,20 +226,20 @@ const serviceContext: ServiceContextResponse = {
       platforms: [
         {
           platform_kind: "kubernetes",
-          platform_name: "eks"
-        }
-      ]
+          platform_name: "eks",
+        },
+      ],
     },
     {
       environment: "dev",
       platforms: [
         {
           platform_kind: "ecs",
-          platform_name: "ecs"
-        }
-      ]
-    }
+          platform_name: "ecs",
+        },
+      ],
+    },
   ],
   name: "catalog-api",
-  repo_name: "catalog-api"
+  repo_name: "catalog-api",
 };

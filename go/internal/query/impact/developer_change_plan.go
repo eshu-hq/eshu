@@ -56,7 +56,7 @@ func (h *Handler) developerChangePlan(w http.ResponseWriter, r *http.Request) {
 	}
 	impactData, err := h.PreChangeImpactResponse(r, normalized)
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, developerChangePlanCapability) {
+		if tracing.WriteGraphReadError(w, r, err, developerChangePlanCapability) {
 			return
 		}
 		writePreChangeImpactFailure(w, r, err, developerChangePlanQueryFailedMessage, developerChangePlanCodeEvidenceFailedMessage)

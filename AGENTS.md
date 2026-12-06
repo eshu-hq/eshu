@@ -38,5 +38,3 @@ Judgment the checks cannot make:
   not check NOT_CHECKED.
 - If an edit lands outside the intended worktree, stop, report the paths,
   and recover without discarding others' work.
-- Promote in order: focused proof, `code-review` skill, `make pre-push` once
-  per PR, `ci-gates review-attest verify`, push.

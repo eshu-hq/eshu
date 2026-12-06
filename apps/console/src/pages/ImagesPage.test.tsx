@@ -21,17 +21,31 @@ describe("ImagesPage", () => {
         data: {
           images: [
             {
-              id: "oci-image://reg/team/api@sha256:aaa", digest: "sha256:aaadeadbeef0123456789",
-              repository_id: "oci-registry://reg/team/api", registry: "reg", repository: "team/api",
-              name: "api", tag: "1.2.3", media_type: "application/vnd.oci.image.manifest.v1+json",
-              size_bytes: 28475610, source_system: "oci_registry"
-            }
+              id: "oci-image://reg/team/api@sha256:aaa",
+              digest: "sha256:aaadeadbeef0123456789",
+              repository_id: "oci-registry://reg/team/api",
+              registry: "reg",
+              repository: "team/api",
+              name: "api",
+              tag: "1.2.3",
+              media_type: "application/vnd.oci.image.manifest.v1+json",
+              size_bytes: 28475610,
+              source_system: "oci_registry",
+            },
           ],
-          count: 1, limit: 50, offset: 0, truncated: false
+          count: 1,
+          limit: 50,
+          offset: 0,
+          truncated: false,
         },
         error: null,
-        truth: { profile: "production", level: "exact", capability: "platform_impact.container_image_list", freshness: { state: "fresh" } }
-      })
+        truth: {
+          profile: "production",
+          level: "exact",
+          capability: "platform_impact.container_image_list",
+          freshness: { state: "fresh" },
+        },
+      }),
     } as unknown as EshuApiClient;
 
     render(<ImagesPage client={client} />);
@@ -47,10 +61,14 @@ describe("ImagesPage", () => {
   });
 
   it("renders an explicit unavailable state when the endpoint fails", async () => {
-    const client = { get: async () => { throw new Error("HTTP 503"); } } as unknown as EshuApiClient;
+    const client = {
+      get: async () => {
+        throw new Error("HTTP 503");
+      },
+    } as unknown as EshuApiClient;
     render(<ImagesPage client={client} />);
     await waitFor(() =>
-      expect(screen.getByText(/Container image inventory unavailable/)).toBeInTheDocument()
+      expect(screen.getByText(/Container image inventory unavailable/)).toBeInTheDocument(),
     );
   });
 });

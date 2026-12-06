@@ -100,12 +100,13 @@ gates:
     name: No live NornicDB CI leg while the owner order stands
     category: hygiene
     layer: hygiene
-    purpose: "Fails when a live CI job starts NornicDB, directly or via a script or composite action, or a disabled job keeps a blocking registry row (owner order, #7331)."
+    purpose: "Fails when a live CI job starts NornicDB, a disabled job has a blocking row, or an active doc names NornicDB as default backend (#7331)."
     tier: pre-push
     blocking: true
     triggers:
       - ".github/workflows/*.y*ml"
       - ".github/actions/*/action.y*ml"
+      - "docs/**/*.md"
       - "scripts/**/*.sh"
       - "scripts/**/*.py"
       - "specs/live-tests.v1.yaml"

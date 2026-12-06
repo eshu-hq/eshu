@@ -110,7 +110,9 @@ export async function runScriptedOAuthClient(
   // Step 1: credential-less initialize -> 401 with the OAuth challenge.
   const unauthed = await mcpInitialize(mcpBase, undefined);
   if (unauthed.httpStatus !== 401) {
-    throw new Error(`scripted-oauth step1: expected 401 from credential-less initialize, got ${unauthed.httpStatus}`);
+    throw new Error(
+      `scripted-oauth step1: expected 401 from credential-less initialize, got ${unauthed.httpStatus}`,
+    );
   }
   if (unauthed.wwwAuthenticate === null) {
     throw new Error("scripted-oauth step1: 401 response carries no WWW-Authenticate header");
@@ -136,11 +138,16 @@ export async function runScriptedOAuthClient(
   }
   const issuer = metadata.authorization_servers?.[0];
   if (!issuer) {
-    throw new Error(`scripted-oauth step2: metadata carries no authorization_servers: ${JSON.stringify(metadata)}`);
+    throw new Error(
+      `scripted-oauth step2: metadata carries no authorization_servers: ${JSON.stringify(metadata)}`,
+    );
   }
 
   // Step 3: fetch the issuer's OIDC discovery document.
-  const discoveryURL = rewriteInNetworkHost(`${issuer}/.well-known/openid-configuration`, hostRewrite);
+  const discoveryURL = rewriteInNetworkHost(
+    `${issuer}/.well-known/openid-configuration`,
+    hostRewrite,
+  );
   const discoveryRes = await fetch(discoveryURL);
   if (!discoveryRes.ok) {
     throw new Error(`scripted-oauth step3: GET ${discoveryURL} returned ${discoveryRes.status}`);
@@ -161,7 +168,9 @@ export async function runScriptedOAuthClient(
   authorizeURL.searchParams.set("code_challenge_method", "S256");
   const authorizeRes = await fetch(authorizeURL, { redirect: "manual" });
   if (authorizeRes.status !== 302 && authorizeRes.status !== 303) {
-    throw new Error(`scripted-oauth step4: GET ${authorizeURL} expected a redirect, got ${authorizeRes.status}`);
+    throw new Error(
+      `scripted-oauth step4: GET ${authorizeURL} expected a redirect, got ${authorizeRes.status}`,
+    );
   }
   const location = authorizeRes.headers.get("Location");
   if (!location) {
@@ -187,11 +196,15 @@ export async function runScriptedOAuthClient(
     }),
   });
   if (!tokenRes.ok) {
-    throw new Error(`scripted-oauth step5: POST ${tokenURL} returned ${tokenRes.status}: ${await tokenRes.text()}`);
+    throw new Error(
+      `scripted-oauth step5: POST ${tokenURL} returned ${tokenRes.status}: ${await tokenRes.text()}`,
+    );
   }
   const tokenBody = (await tokenRes.json()) as { access_token?: string; token_type?: string };
   if (!tokenBody.access_token) {
-    throw new Error(`scripted-oauth step5: token response carries no access_token: ${JSON.stringify(tokenBody)}`);
+    throw new Error(
+      `scripted-oauth step5: token response carries no access_token: ${JSON.stringify(tokenBody)}`,
+    );
   }
 
   return {
@@ -238,7 +251,9 @@ export async function mintJwtFromMockIdp(mockIdpBase: string, resource: string):
     body: new URLSearchParams({ grant_type: "authorization_code", code, resource }),
   });
   if (!tokenRes.ok) {
-    throw new Error(`mintJwtFromMockIdp: token exchange against ${mockIdpBase} returned ${tokenRes.status}`);
+    throw new Error(
+      `mintJwtFromMockIdp: token exchange against ${mockIdpBase} returned ${tokenRes.status}`,
+    );
   }
   const body = (await tokenRes.json()) as { access_token?: string };
   if (!body.access_token) {
@@ -254,7 +269,10 @@ export async function mintJwtFromMockIdp(mockIdpBase: string, resource: string):
 // fails closed on any envelope error or missing list, and polls (bounded, see
 // authMcpE2EScriptedTokenPoll.ts) through core's `unauthenticated` window while
 // the oidcbearer provider snapshot (defaultTTL 30s) refreshes.
-export async function assertScriptedTokenWorksAgainstMcp(mcpBase: string, accessToken: string): Promise<string> {
+export async function assertScriptedTokenWorksAgainstMcp(
+  mcpBase: string,
+  accessToken: string,
+): Promise<string> {
   return pollScriptedTokenWorks(() =>
     mcpToolsCall(mcpBase, "list_indexed_repositories", { limit: 10, offset: 0 }, accessToken),
   );

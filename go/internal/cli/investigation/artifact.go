@@ -27,7 +27,7 @@ func WriteArtifact(stdout, stderr io.Writer, out string, data []byte) error {
 		_, err := stdout.Write(data)
 		// Unwrapped: on a broken pipe the operator should read the writer's own
 		// message, not a prefix invented here.
-		return err //nolint:wrapcheck
+		return err //nolint:wrapcheck // preserve raw writer error text for CLI output
 	}
 	if err := os.WriteFile(out, data, 0o600); err != nil {
 		return fmt.Errorf("write investigation packet: %w", err)

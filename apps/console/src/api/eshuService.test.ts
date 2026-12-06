@@ -10,14 +10,14 @@ describe("loadServiceSpotlight", () => {
         data: null,
         error: {
           code: "unsupported_capability",
-          message: "service story unavailable"
+          message: "service story unavailable",
         },
-        truth: null
-      })
+        truth: null,
+      }),
     } as unknown as EshuApiClient;
 
     await expect(loadServiceSpotlight(client, "catalog-api")).rejects.toThrow(
-      "unsupported_capability"
+      "unsupported_capability",
     );
   });
 });

@@ -6,35 +6,40 @@ Decodes graph-driver result shapes and holds one shared Cypher projection
 fragment for handler-family code that cannot import root or querycontract to
 reach them:
 
-- `GraphPathNodeProps` and `RouteToCallerEntityFromChain` decode a
-  `nodes(path)` projection (a `neo4j.Node` on both backends, with a
-  `map[string]any` fallback) into a plain property map or an entity-identity
-  map.
+- `GraphNode`, `GraphRelationship`, `GraphPath`, `GraphNodeFromValue`,
+  `GraphNodeSlice`, `GraphRelationshipFromValue`, `GraphPathFromValue`,
+  `GraphPathNodeProps`, and `RouteToCallerEntityFromChain` decode Neo4j driver
+  `Node`/`Relationship`/`Path` values (including value, pointer, and
+  `[]neo4j.Node` slice forms) and `nodes(path)` projections into driver-neutral
+  structs or plain property maps.
 - `GraphSemanticMetadataProjection` returns the shared Cypher RETURN-clause
   fragment for an entity's optional semantic metadata columns.
 
 ## Ownership boundary
 
-This package owns exactly these three functions and their private
-`lastChainNodeProps` helper. It does not own query orchestration, HTTP
+This package owns these driver-decoding types/helpers and
+`GraphSemanticMetadataProjection`. It does not own query orchestration, HTTP
 handling, or the graph/content ports -- those stay in root and querycontract.
 
 ## Exported surface
 
+`GraphNode`, `GraphRelationship`, `GraphPath`, `GraphNodeFromValue`,
+`GraphNodeSlice`, `GraphRelationshipFromValue`, `GraphPathFromValue`,
 `GraphPathNodeProps`, `RouteToCallerEntityFromChain`,
 `GraphSemanticMetadataProjection`. See [doc.go](doc.go).
 
 ## Dependencies
 
-The Go standard library, `github.com/neo4j/neo4j-go-driver/v5/neo4j` for the
-`neo4j.Node` type, and `internal/query/querycontract` for `StringVal`/`IntVal`.
+The Go standard library, `github.com/neo4j/neo4j-go-driver/v5/neo4j` for driver
+`Node`/`Relationship`/`Path` decoding, and `internal/query/querycontract` for
+`StringVal`/`IntVal`.
 
 It is **not** in `querycontract`, for two different reasons:
 
-- `GraphPathNodeProps` and `RouteToCallerEntityFromChain` type-switch on
-  `neo4jdriver.Node`. `querycontract` does not import a graph
-  driver, so the package stays dependency-neutral for every importer,
-  including ones that never touch a driver.
+- Its row and entity decoders type-switch on `neo4jdriver.Node`,
+  `neo4jdriver.Relationship`, and `neo4jdriver.Path`. `querycontract` does not
+  import a graph driver, so the package stays dependency-neutral for every
+  importer, including ones that never touch a driver.
 - `GraphSemanticMetadataProjection` returns Cypher text. `querycontract`'s
   Cypher-fragment carve-out is narrow and deliberate: only
   `RepositoryAccessFilter`'s predicate builders and the inline-map grant
@@ -43,8 +48,8 @@ It is **not** in `querycontract`, for two different reasons:
 
 Because this package imports the Neo4j driver, it is a named exception to
 `internal/query`'s `query-no-graph-driver` depguard rule
-(`go/.golangci.yml`), the same way `internal/query/impact/exposure_path_mapping.go`
-already is.
+(`go/.golangci.yml`), isolating driver type imports away from handler-family
+packages (`codequery`, `codequery/visualization`, `impact`).
 
 ## Move evidence (#6642 Part D)
 

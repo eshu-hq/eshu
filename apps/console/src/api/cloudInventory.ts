@@ -110,15 +110,15 @@ function rowFromRecord(record: CloudInventoryRecord): CloudInventoryRow {
     evidence: {
       declared: bool(record.evidence?.declared),
       applied: bool(record.evidence?.applied),
-      observed: bool(record.evidence?.observed)
+      observed: bool(record.evidence?.observed),
     },
-    tagValueFingerprints: stringRecord(record.tag_value_fingerprints)
+    tagValueFingerprints: stringRecord(record.tag_value_fingerprints),
   };
 }
 
 export async function loadCloudInventory(
   client: EshuApiClient,
-  query: CloudInventoryQuery
+  query: CloudInventoryQuery,
 ): Promise<CloudInventoryPage> {
   const env = await client.get<CloudInventoryResponse>(buildPath(query));
   if (env.error) throw new EshuEnvelopeError(env.error);
@@ -135,7 +135,7 @@ export async function loadCloudInventory(
     truth: {
       level: env.truth?.level ?? "exact",
       freshness: env.truth?.freshness.state ?? "fresh",
-      profile: env.truth?.profile ?? "unknown"
-    }
+      profile: env.truth?.profile ?? "unknown",
+    },
   };
 }

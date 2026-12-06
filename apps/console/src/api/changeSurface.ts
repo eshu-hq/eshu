@@ -194,7 +194,7 @@ interface ChangeSurfaceScopeRecord {
 export async function loadServiceChangeSurface({
   client,
   repoName,
-  serviceName
+  serviceName,
 }: {
   readonly client: EshuApiClient;
   readonly repoName: string;
@@ -209,14 +209,14 @@ export async function loadServiceChangeSurface({
       offset: 0,
       repo_id: repoName,
       service_name: serviceName,
-      topic
-    }
+      topic,
+    },
   );
   return normalizeChangeSurfaceInvestigation(response);
 }
 
 export function normalizeChangeSurfaceInvestigation(
-  response: ChangeSurfaceResponse
+  response: ChangeSurfaceResponse,
 ): ChangeSurfaceInvestigation {
   const codeSurface = normalizeCodeSurface(response.code_surface);
   const directImpact = (response.direct_impact ?? []).map(normalizeImpactNode);
@@ -225,12 +225,13 @@ export function normalizeChangeSurfaceInvestigation(
   const resolution = normalizeResolution(response.target_resolution);
   const impact = {
     directCount: response.impact_summary?.direct_count ?? directImpact.length,
-    totalCount: response.impact_summary?.total_count ??
-      directImpact.length + transitiveImpact.length,
-    transitiveCount: response.impact_summary?.transitive_count ?? transitiveImpact.length
+    totalCount:
+      response.impact_summary?.total_count ?? directImpact.length + transitiveImpact.length,
+    transitiveCount: response.impact_summary?.transitive_count ?? transitiveImpact.length,
   };
   const hasResolutionGap = resolution.status === "no_match" || resolution.status === "ambiguous";
-  const empty = !hasResolutionGap &&
+  const empty =
+    !hasResolutionGap &&
     impact.totalCount === 0 &&
     codeSurface.files.length === 0 &&
     codeSurface.symbols.length === 0 &&
@@ -243,18 +244,18 @@ export function normalizeChangeSurfaceInvestigation(
     impact,
     nextCalls: (response.recommended_next_calls ?? []).map((call) => ({
       args: call.args ?? {},
-      tool: nonEmpty(call.tool, "tool")
+      tool: nonEmpty(call.tool, "tool"),
     })),
     resolution,
     scope: normalizeScope(response.scope),
     sourceBackend: nonEmpty(response.source_backend, "unknown"),
     transitiveImpact,
-    truncated: response.truncated ?? coverage.truncated ?? codeSurface.truncated
+    truncated: response.truncated ?? coverage.truncated ?? codeSurface.truncated,
   };
 }
 
 function normalizeCodeSurface(
-  record: ChangeSurfaceCodeSurfaceRecord | undefined
+  record: ChangeSurfaceCodeSurfaceRecord | undefined,
 ): ChangeSurfaceCodeSurface {
   return {
     coverage: normalizeCodeCoverage(record?.coverage),
@@ -264,11 +265,11 @@ function normalizeCodeSurface(
       language: nonEmpty(group.language, "unknown"),
       matchedTerms: group.matched_terms ?? [],
       relativePath: nonEmpty(group.relative_path, "source pending"),
-      sourceKind: nonEmpty(group.source_kind, "content")
+      sourceKind: nonEmpty(group.source_kind, "content"),
     })),
     files: (record?.changed_files ?? []).map((file) => ({
       relativePath: nonEmpty(file.relative_path, "source pending"),
-      repoId: nonEmpty(file.repo_id)
+      repoId: nonEmpty(file.repo_id),
     })),
     matchedFileCount: record?.matched_file_count ?? record?.changed_files?.length ?? 0,
     sourceBackends: record?.source_backends ?? [],
@@ -278,10 +279,10 @@ function normalizeCodeSurface(
       language: nonEmpty(symbol.language, "unknown"),
       name: nonEmpty(symbol.entity_name, "symbol"),
       relativePath: nonEmpty(symbol.relative_path, "source pending"),
-      type: nonEmpty(symbol.entity_type, "entity")
+      type: nonEmpty(symbol.entity_type, "entity"),
     })),
     topic: nonEmpty(record?.topic),
-    truncated: record?.truncated ?? false
+    truncated: record?.truncated ?? false,
   };
 }
 
@@ -302,20 +303,18 @@ export interface ChangeSurfaceSymbol {
 }
 
 function normalizeCodeCoverage(
-  record: ChangeSurfaceCodeCoverageRecord | undefined
+  record: ChangeSurfaceCodeCoverageRecord | undefined,
 ): ChangeSurfaceCodeCoverage {
   return {
     changedPathCount: record?.changed_path_count ?? 0,
     limit: record?.limit ?? 0,
     queryShape: nonEmpty(record?.query_shape, "content_topic_and_changed_path_surface"),
     returnedSymbols: record?.returned_symbols ?? 0,
-    truncated: record?.truncated ?? false
+    truncated: record?.truncated ?? false,
   };
 }
 
-function normalizeCoverage(
-  record: ChangeSurfaceCoverageRecord | undefined
-): ChangeSurfaceCoverage {
+function normalizeCoverage(record: ChangeSurfaceCoverageRecord | undefined): ChangeSurfaceCoverage {
   return {
     codeSymbolCount: record?.code_symbol_count ?? 0,
     directCount: record?.direct_count ?? 0,
@@ -323,7 +322,7 @@ function normalizeCoverage(
     maxDepth: record?.max_depth ?? 0,
     queryShape: nonEmpty(record?.query_shape, "unknown"),
     transitiveCount: record?.transitive_count ?? 0,
-    truncated: record?.truncated ?? false
+    truncated: record?.truncated ?? false,
   };
 }
 
@@ -334,23 +333,22 @@ function normalizeImpactNode(record: ChangeSurfaceImpactRecord): ChangeSurfaceIm
     id: nonEmpty(record.id),
     labels: record.labels ?? [],
     name: nonEmpty(record.name, record.id, "unknown"),
-    repoId: nonEmpty(record.repo_id)
+    repoId: nonEmpty(record.repo_id),
   };
 }
 
 function normalizeResolution(
-  record: ChangeSurfaceResolutionRecord | undefined
+  record: ChangeSurfaceResolutionRecord | undefined,
 ): ChangeSurfaceResolution {
-  const selected = record?.selected === undefined
-    ? undefined
-    : normalizeImpactNode(record.selected);
+  const selected =
+    record?.selected === undefined ? undefined : normalizeImpactNode(record.selected);
   return {
     candidates: (record?.candidates ?? []).map(normalizeImpactNode),
     input: nonEmpty(record?.input),
     selected,
     status: nonEmpty(record?.status, "not_requested"),
     targetType: nonEmpty(record?.target_type),
-    truncated: record?.truncated ?? false
+    truncated: record?.truncated ?? false,
   };
 }
 
@@ -363,7 +361,7 @@ function normalizeScope(record: ChangeSurfaceScopeRecord | undefined): ChangeSur
     repoId: nonEmpty(record?.repo_id),
     target: nonEmpty(record?.target),
     targetType: nonEmpty(record?.target_type),
-    topic: nonEmpty(record?.topic)
+    topic: nonEmpty(record?.topic),
   };
 }
 

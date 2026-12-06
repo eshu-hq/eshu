@@ -8,7 +8,7 @@ import type {
   IncidentMissingEvidenceRecord,
   IncidentRecordWire,
   IncidentReferenceRecord,
-  IncidentRelatedChangeRecord
+  IncidentRelatedChangeRecord,
 } from "./incidentContextWireTypes";
 
 export interface IncidentContextInput {
@@ -163,7 +163,7 @@ export interface IncidentRecommendedNextCall {
 
 export async function loadIncidentContext(
   client: EshuApiClient,
-  rawInput: IncidentContextInput
+  rawInput: IncidentContextInput,
 ): Promise<IncidentContextLoadResult> {
   const input = normalizeInput(rawInput);
   if (input.incidentId.length === 0) {
@@ -180,12 +180,12 @@ export async function loadIncidentContext(
     return {
       context: normalizeIncidentContext(envelope.data, input),
       status: "ready",
-      truth: envelope.truth
+      truth: envelope.truth,
     };
   } catch (error) {
     return {
       error: error instanceof Error ? error.message : "incident context request failed",
-      status: "unavailable"
+      status: "unavailable",
     };
   }
 }
@@ -198,7 +198,7 @@ function normalizeInput(input: IncidentContextInput): Required<IncidentContextIn
     scopeId: nonEmpty(input.scopeId),
     serviceId: nonEmpty(input.serviceId),
     since: nonEmpty(input.since),
-    until: nonEmpty(input.until)
+    until: nonEmpty(input.until),
   };
 }
 
@@ -215,7 +215,7 @@ function incidentContextPath(input: Required<IncidentContextInput>): string {
 
 function normalizeIncidentContext(
   response: IncidentContextResponse,
-  input: Required<IncidentContextInput>
+  input: Required<IncidentContextInput>,
 ): IncidentContext {
   return {
     ambiguousEvidence: (response.ambiguous_evidence ?? []).map(normalizeEvidenceEdge),
@@ -229,15 +229,15 @@ function normalizeIncidentContext(
       createdAt: nonEmpty(event.created_at),
       eventId: nonEmpty(event.event_id, "event"),
       eventType: nonEmpty(event.event_type),
-      summary: nonEmpty(event.summary, "incident event")
+      summary: nonEmpty(event.summary, "incident event"),
     })),
-    truncated: response.truncated ?? response.answer_metadata?.truncated ?? false
+    truncated: response.truncated ?? response.answer_metadata?.truncated ?? false,
   };
 }
 
 function normalizeQuery(
   record: IncidentContextQueryRecord | undefined,
-  input: Required<IncidentContextInput>
+  input: Required<IncidentContextInput>,
 ): IncidentContextQuery {
   return {
     incidentId: nonEmpty(record?.provider_incident_id, input.incidentId),
@@ -246,13 +246,13 @@ function normalizeQuery(
     scopeId: nonEmpty(record?.scope_id, input.scopeId),
     serviceId: nonEmpty(record?.service_id, input.serviceId),
     since: nonEmpty(record?.since, input.since),
-    until: nonEmpty(record?.until, input.until)
+    until: nonEmpty(record?.until, input.until),
   };
 }
 
 function normalizeIncident(
   record: IncidentRecordWire | undefined,
-  input: Required<IncidentContextInput>
+  input: Required<IncidentContextInput>,
 ): IncidentRecord {
   return {
     createdAt: nonEmpty(record?.created_at),
@@ -271,7 +271,7 @@ function normalizeIncident(
     teams: (record?.teams ?? []).map(normalizeReference),
     title: nonEmpty(record?.title, input.incidentId),
     updatedAt: nonEmpty(record?.updated_at),
-    urgency: nonEmpty(record?.urgency)
+    urgency: nonEmpty(record?.urgency),
   };
 }
 
@@ -280,7 +280,7 @@ function normalizeReference(record: IncidentReferenceRecord | undefined): Incide
     id: nonEmpty(record?.id),
     summary: nonEmpty(record?.summary, record?.id),
     type: nonEmpty(record?.type),
-    url: nonEmpty(record?.url)
+    url: nonEmpty(record?.url),
   };
 }
 
@@ -290,7 +290,7 @@ function normalizeEvidenceEdge(record: IncidentEvidenceEdgeRecord): IncidentEvid
       id: nonEmpty(candidate.id),
       label: nonEmpty(candidate.label, candidate.id, "candidate"),
       reason: nonEmpty(candidate.reason),
-      url: nonEmpty(candidate.url)
+      url: nonEmpty(candidate.url),
     })),
     evidence: (record.evidence ?? []).map((evidence) => ({
       confidence: nonEmpty(evidence.confidence),
@@ -299,19 +299,19 @@ function normalizeEvidenceEdge(record: IncidentEvidenceEdgeRecord): IncidentEvid
       observedAt: nonEmpty(evidence.observed_at),
       recordId: nonEmpty(evidence.record_id),
       source: nonEmpty(evidence.source),
-      url: nonEmpty(evidence.url)
+      url: nonEmpty(evidence.url),
     })),
     explanation: nonEmpty(record.explanation, "No explanation returned."),
     slot: nonEmpty(record.slot, "evidence"),
     truthLabel: normalizeTruthLabel(record.truth_label),
-    value: record.value ?? {}
+    value: record.value ?? {},
   };
 }
 
 function normalizeMissingEvidence(record: IncidentMissingEvidenceRecord): IncidentMissingEvidence {
   return {
     reason: nonEmpty(record.reason, "missing evidence"),
-    slot: nonEmpty(record.slot, "evidence")
+    slot: nonEmpty(record.slot, "evidence"),
   };
 }
 
@@ -326,24 +326,28 @@ function normalizeRelatedChange(record: IncidentRelatedChangeRecord): IncidentRe
     sourceUrl: nonEmpty(record.source_url),
     summary: nonEmpty(record.summary, record.change_id, "change candidate"),
     timestamp: nonEmpty(record.timestamp),
-    truthLabel: normalizeTruthLabel(record.truth_label)
+    truthLabel: normalizeTruthLabel(record.truth_label),
   };
 }
 
-function normalizeAnswerMetadata(record: IncidentAnswerMetadataRecord | undefined): IncidentAnswerMetadata {
+function normalizeAnswerMetadata(
+  record: IncidentAnswerMetadataRecord | undefined,
+): IncidentAnswerMetadata {
   return {
     coverage: {
       limit: record?.coverage?.limit ?? 0,
-      queryShape: nonEmpty(record?.coverage?.query_shape, "incident_context_evidence_path")
+      queryShape: nonEmpty(record?.coverage?.query_shape, "incident_context_evidence_path"),
     },
     partialReasons: record?.partial_reasons ?? [],
-    recommendedNextCalls: (record?.recommended_next_calls ?? []).map((call) => ({
-      args: call.args ?? {},
-      reason: nonEmpty(call.reason),
-      route: nonEmpty(call.route),
-      tool: nonEmpty(call.tool)
-    })).filter((call) => call.tool.length > 0 || call.route.length > 0),
-    truncated: record?.truncated ?? false
+    recommendedNextCalls: (record?.recommended_next_calls ?? [])
+      .map((call) => ({
+        args: call.args ?? {},
+        reason: nonEmpty(call.reason),
+        route: nonEmpty(call.route),
+        tool: nonEmpty(call.tool),
+      }))
+      .filter((call) => call.tool.length > 0 || call.route.length > 0),
+    truncated: record?.truncated ?? false,
   };
 }
 

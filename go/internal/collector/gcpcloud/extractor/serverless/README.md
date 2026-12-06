@@ -49,9 +49,8 @@ None. Extraction outcomes remain covered by the collector-local
   the parent pipeline. The external tests pin relationship types and full
   resource names as literals so they assert values, not constants.
 - If you add an asset type here, register it from init, add unit and fixture
-  coverage, update the extractor catalog in
-  `../../AGENTS-extractors-2.md`, and cover the new type in
-  `TestServerlessExtractorsRegistered`
+  coverage, document any contract-level changes in `../../README.md`, and
+  cover the new type in `TestServerlessExtractorsRegistered`
   (`go/internal/collector/gcpcloud/serverless_registration_test.go`),
   which pins the wiring the deleted in-tree command test used to pin.
   Then run `scripts/verify-package-docs.sh`.

@@ -8,13 +8,9 @@ import type {
   DeploymentGraph,
   DeploymentGraphLink,
   DeploymentGraphNode,
-  EvidenceRow
+  EvidenceRow,
 } from "./mockData";
-import type {
-  ContextResponse,
-  DeploymentEvidenceArtifact,
-  StoryResponse
-} from "./repository";
+import type { ContextResponse, DeploymentEvidenceArtifact, StoryResponse } from "./repository";
 import type { ConsoleMode } from "../config/environment";
 
 interface LoadDashboardSnapshotOptions {
@@ -40,61 +36,61 @@ const canonicalRelationshipVerbs = [
   {
     detail: "Service deploys from source",
     layer: "canonical",
-    verb: "DEPLOYS_FROM"
+    verb: "DEPLOYS_FROM",
   },
   {
     detail: "Controller discovers configuration",
     layer: "canonical",
-    verb: "DISCOVERS_CONFIG_IN"
+    verb: "DISCOVERS_CONFIG_IN",
   },
   {
     detail: "Dependency provisioned for consumer",
     layer: "canonical",
-    verb: "PROVISIONS_DEPENDENCY_FOR"
+    verb: "PROVISIONS_DEPENDENCY_FOR",
   },
   {
     detail: "Runtime placement",
     layer: "canonical",
-    verb: "RUNS_ON"
+    verb: "RUNS_ON",
   },
   {
     detail: "Module use evidence",
     layer: "canonical",
-    verb: "USES_MODULE"
+    verb: "USES_MODULE",
   },
   {
     detail: "Config read permission or config source",
     layer: "canonical",
-    verb: "READS_CONFIG_FROM"
+    verb: "READS_CONFIG_FROM",
   },
   {
     detail: "Generic dependency fallback",
     layer: "canonical",
-    verb: "DEPENDS_ON"
-  }
+    verb: "DEPENDS_ON",
+  },
 ] satisfies readonly RelationshipContractVerb[];
 
 const topologyRelationshipEdges = [
   {
     detail: "Repository defines workload",
     layer: "topology",
-    verb: "DEFINES"
+    verb: "DEFINES",
   },
   {
     detail: "Workload instance represents workload",
     layer: "topology",
-    verb: "INSTANCE_OF"
+    verb: "INSTANCE_OF",
   },
   {
     detail: "Infrastructure provisions platform",
     layer: "topology",
-    verb: "PROVISIONS_PLATFORM"
+    verb: "PROVISIONS_PLATFORM",
   },
   {
     detail: "Deployment source context",
     layer: "topology",
-    verb: "DEPLOYMENT_SOURCE"
-  }
+    verb: "DEPLOYMENT_SOURCE",
+  },
 ] satisfies readonly RelationshipContractVerb[];
 
 interface RelationshipContractVerb {
@@ -105,7 +101,7 @@ interface RelationshipContractVerb {
 
 export async function loadDashboardSnapshot({
   client,
-  mode
+  mode,
 }: LoadDashboardSnapshotOptions): Promise<DashboardSnapshot> {
   if (mode === "demo") {
     return demoDashboardSnapshot;
@@ -113,7 +109,7 @@ export async function loadDashboardSnapshot({
   const apiClient = requiredClient(client);
   const [metrics, repositories] = await Promise.all([
     loadDashboardMetrics({ client: apiClient, mode }),
-    loadRepositories(apiClient)
+    loadRepositories(apiClient),
   ]);
   const contexts = await loadRelationshipContexts(apiClient, repositories);
   const artifacts = contexts.flatMap((context) => context.artifacts);
@@ -123,7 +119,7 @@ export async function loadDashboardSnapshot({
     metrics,
     relationships: relationshipSummaries(artifacts),
     repositories,
-    story: relationshipStory(artifacts, repositories.length)
+    story: relationshipStory(artifacts, repositories.length),
   };
 }
 
@@ -134,17 +130,17 @@ async function loadRepositories(client: EshuApiClient): Promise<readonly Reposit
 
 async function loadRelationshipContexts(
   client: EshuApiClient,
-  repositories: readonly RepositoryRecord[]
+  repositories: readonly RepositoryRecord[],
 ): Promise<readonly RelationshipContext[]> {
   const selected = selectRelationshipRepositories(repositories);
   return await Promise.all(
-    selected.map(async (repository) => loadRepositoryRelationshipContext(client, repository))
+    selected.map(async (repository) => loadRepositoryRelationshipContext(client, repository)),
   );
 }
 
 async function loadRepositoryRelationshipContext(
   client: EshuApiClient,
-  repository: RepositoryRecord
+  repository: RepositoryRecord,
 ): Promise<RelationshipContext> {
   const id = nonEmpty(repository.id, repository.name);
   if (id.length === 0) {
@@ -152,15 +148,15 @@ async function loadRepositoryRelationshipContext(
   }
   try {
     const story = await client.getJson<StoryResponse>(
-      `/api/v0/repositories/${encodeURIComponent(id)}/story`
+      `/api/v0/repositories/${encodeURIComponent(id)}/story`,
     );
     const storyContext = await loadStoryContext(client, story);
     const serviceContext = await loadServiceContext(client, story);
     return {
       artifacts: [
         ...(storyContext?.deployment_evidence?.artifacts ?? []),
-        ...(serviceContext?.deployment_evidence?.artifacts ?? [])
-      ]
+        ...(serviceContext?.deployment_evidence?.artifacts ?? []),
+      ],
     };
   } catch {
     return { artifacts: [] };
@@ -169,7 +165,7 @@ async function loadRepositoryRelationshipContext(
 
 async function loadStoryContext(
   client: EshuApiClient,
-  story: StoryResponse
+  story: StoryResponse,
 ): Promise<ContextResponse | undefined> {
   const contextPath = story.drilldowns?.context_path;
   if (contextPath === undefined || contextPath.trim().length === 0) {
@@ -184,7 +180,7 @@ async function loadStoryContext(
 
 async function loadServiceContext(
   client: EshuApiClient,
-  story: StoryResponse
+  story: StoryResponse,
 ): Promise<ContextResponse | undefined> {
   const workload = story.deployment_overview?.workloads?.[0];
   if (workload === undefined || workload.trim().length === 0) {
@@ -192,7 +188,7 @@ async function loadServiceContext(
   }
   try {
     return await client.getJson<ContextResponse>(
-      `/api/v0/services/${encodeURIComponent(workload)}/context`
+      `/api/v0/services/${encodeURIComponent(workload)}/context`,
     );
   } catch {
     return undefined;
@@ -200,12 +196,12 @@ async function loadServiceContext(
 }
 
 function selectRelationshipRepositories(
-  repositories: readonly RepositoryRecord[]
+  repositories: readonly RepositoryRecord[],
 ): readonly RepositoryRecord[] {
   const scored = repositories.map((repository, index) => ({
     index,
     repository,
-    score: relationshipScore(repository)
+    score: relationshipScore(repository),
   }));
   return scored
     .sort((left, right) => right.score - left.score || left.index - right.index)
@@ -225,7 +221,7 @@ function relationshipScore(repository: RepositoryRecord): number {
 }
 
 function relationshipGraphFromArtifacts(
-  artifacts: readonly DeploymentEvidenceArtifact[]
+  artifacts: readonly DeploymentEvidenceArtifact[],
 ): DeploymentGraph {
   const nodes = new Map<string, DeploymentGraphNode>();
   const links: DeploymentGraphLink[] = [];
@@ -250,23 +246,25 @@ function relationshipGraphFromArtifacts(
 }
 
 function topRelationshipArtifacts(
-  artifacts: readonly DeploymentEvidenceArtifact[]
+  artifacts: readonly DeploymentEvidenceArtifact[],
 ): readonly DeploymentEvidenceArtifact[] {
   const seen = new Set<string>();
-  return artifacts.filter((artifact) => {
-    const source = artifactSource(artifact);
-    const target = artifactTarget(artifact);
-    const key = `${source}:${artifactVerb(artifact)}:${target}`;
-    if (source.length === 0 || target.length === 0 || seen.has(key)) {
-      return false;
-    }
-    seen.add(key);
-    return true;
-  }).slice(0, 5);
+  return artifacts
+    .filter((artifact) => {
+      const source = artifactSource(artifact);
+      const target = artifactTarget(artifact);
+      const key = `${source}:${artifactVerb(artifact)}:${target}`;
+      if (source.length === 0 || target.length === 0 || seen.has(key)) {
+        return false;
+      }
+      seen.add(key);
+      return true;
+    })
+    .slice(0, 5);
 }
 
 function relationshipSummaries(
-  artifacts: readonly DeploymentEvidenceArtifact[]
+  artifacts: readonly DeploymentEvidenceArtifact[],
 ): readonly DashboardRelationshipSummary[] {
   const groups = new Map<string, DeploymentEvidenceArtifact[]>();
   for (const artifact of artifacts) {
@@ -277,13 +275,13 @@ function relationshipSummaries(
     count: groups.get(relationship.verb)?.length ?? 0,
     detail: relationship.detail,
     layer: relationship.layer,
-    verb: relationship.verb
+    verb: relationship.verb,
   }));
   const topology = topologyRelationshipEdges.map((relationship) => ({
     count: groups.get(relationship.verb)?.length ?? 0,
     detail: relationship.detail,
     layer: relationship.layer,
-    verb: relationship.verb
+    verb: relationship.verb,
   }));
   const extra = Array.from(groups.entries())
     .filter(([verb]) => !knownRelationshipVerb(verb))
@@ -291,33 +289,35 @@ function relationshipSummaries(
       count: group.length,
       detail: relationshipDetail(verb),
       layer: "canonical" as const,
-      verb
+      verb,
     }));
   return [...known, ...topology, ...extra];
 }
 
 function knownRelationshipVerb(verb: string): boolean {
   return [...canonicalRelationshipVerbs, ...topologyRelationshipEdges].some(
-    (knownVerb) => knownVerb.verb === verb
+    (knownVerb) => knownVerb.verb === verb,
   );
 }
 
 function evidenceRowsFromArtifacts(
-  artifacts: readonly DeploymentEvidenceArtifact[]
+  artifacts: readonly DeploymentEvidenceArtifact[],
 ): readonly EvidenceRow[] {
-  return topArtifacts(artifacts).slice(0, 6).map((artifact) => ({
-    basis: artifactVerb(artifact),
-    category: artifact.artifact_family ?? "deployment",
-    detailPath: artifactPath(artifact),
-    source: artifactSource(artifact),
-    summary: `${artifactSource(artifact)} ${artifactVerb(artifact)} ${artifactTarget(artifact)} via ${artifactPath(artifact)}.`,
-    title: relationshipDetail(artifactVerb(artifact))
-  }));
+  return topArtifacts(artifacts)
+    .slice(0, 6)
+    .map((artifact) => ({
+      basis: artifactVerb(artifact),
+      category: artifact.artifact_family ?? "deployment",
+      detailPath: artifactPath(artifact),
+      source: artifactSource(artifact),
+      summary: `${artifactSource(artifact)} ${artifactVerb(artifact)} ${artifactTarget(artifact)} via ${artifactPath(artifact)}.`,
+      title: relationshipDetail(artifactVerb(artifact)),
+    }));
 }
 
 function relationshipStory(
   artifacts: readonly DeploymentEvidenceArtifact[],
-  repositoryCount: number
+  repositoryCount: number,
 ): string {
   const summaries = relationshipSummaries(artifacts);
   const observed = summaries.filter((summary) => summary.count > 0);
@@ -332,17 +332,19 @@ function relationshipStory(
 }
 
 function topArtifacts(
-  artifacts: readonly DeploymentEvidenceArtifact[]
+  artifacts: readonly DeploymentEvidenceArtifact[],
 ): readonly DeploymentEvidenceArtifact[] {
   const seen = new Set<string>();
-  return artifacts.filter((artifact) => {
-    const key = artifactKey(artifact);
-    if (seen.has(key) || artifactSource(artifact).length === 0) {
-      return false;
-    }
-    seen.add(key);
-    return artifactTarget(artifact).length > 0;
-  }).slice(0, 10);
+  return artifacts
+    .filter((artifact) => {
+      const key = artifactKey(artifact);
+      if (seen.has(key) || artifactSource(artifact).length === 0) {
+        return false;
+      }
+      seen.add(key);
+      return artifactTarget(artifact).length > 0;
+    })
+    .slice(0, 10);
 }
 
 function artifactKey(artifact: DeploymentEvidenceArtifact): string {
@@ -393,7 +395,7 @@ function addGraphNode(
   label: string,
   detail: string,
   lane: string,
-  column: number
+  column: number,
 ): void {
   if (!nodes.has(id)) {
     nodes.set(id, { column, detail, id, kind, label, lane });

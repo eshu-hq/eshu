@@ -258,7 +258,7 @@ func TestObserverGaugeGuardsFailLoud(t *testing.T) {
 			return RegisterAWSClaimConcurrencyGauge(inst, m, stubAWSClaimObserver{counts: map[string]int64{"123456789012": 2}})
 		}},
 		{"edges_by_source_tool", false, func(inst *Instruments, m metric.Meter) error {
-			return RegisterEdgesBySourceToolObservableGauge(inst, m, stubEdgesObserver{counts: map[string]int64{"terraform": 1}})
+			return RegisterEdgesBySourceToolObservableGauge(inst, m, stubEdgesObserver{counts: map[string]int64{"terraform": 1}}, nil)
 		}},
 		{"files_by_language", false, func(inst *Instruments, m metric.Meter) error {
 			return RegisterFilesByLanguageObservableGauge(inst, m, stubFilesLangObserver{counts: map[string]int64{"go": 1}})

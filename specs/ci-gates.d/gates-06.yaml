@@ -100,9 +100,9 @@ gates:
     name: Verify Frontend Format (changed)
     category: frontend
     layer: hygiene
-    purpose: "Runs Prettier to check changed frontend files are correctly formatted; advisory, does not block merge."
+    purpose: "Runs Prettier to enforce formatting on changed frontend files."
     tier: pre-push
-    blocking: false
+    blocking: true
     triggers:
       - "src/**"
       - "apps/console/**"

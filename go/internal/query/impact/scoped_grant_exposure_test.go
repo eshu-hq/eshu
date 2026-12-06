@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil/content"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j/dbtype"
 )
 
 const exposureRoute = "/api/v0/impact/trace-exposure-path"
@@ -181,5 +182,25 @@ func TestExposureOwnershipNodesReadsNestedProperties(t *testing.T) {
 	}
 	if !slices.Equal(nodes[1].Labels, []string{"ShellCommand"}) {
 		t.Fatalf("sink labels = %v", nodes[1].Labels)
+	}
+}
+
+func TestExposurePathAndOwnershipNodesDecodeDriverNodes(t *testing.T) {
+	t.Parallel()
+	driverChain := []dbtype.Node{{
+		Labels: []string{"Function"},
+		Props:  map[string]any{"id": "fn-a", "name": "handleA", "repo_id": "repo-a"},
+	}}
+	sinkNode := dbtype.Node{
+		Labels: []string{"ShellCommand"},
+		Props:  map[string]any{"uid": "sh-a", "name": "exec", "repo_id": "repo-a"},
+	}
+	pathNodes := exposurePathNodesFromAny(driverChain)
+	if len(pathNodes) != 1 || pathNodes[0].EntityID != "fn-a" || pathNodes[0].Name != "handleA" {
+		t.Fatalf("exposurePathNodesFromAny(driverChain) = %+v", pathNodes)
+	}
+	owned := exposureOwnershipNodes(map[string]any{"chain": driverChain, "sink_node": sinkNode})
+	if len(owned) != 2 || owned[0].ID != "fn-a" || owned[0].RepoID != "repo-a" || owned[1].UID != "sh-a" {
+		t.Fatalf("exposureOwnershipNodes(driverChain) = %+v", owned)
 	}
 }

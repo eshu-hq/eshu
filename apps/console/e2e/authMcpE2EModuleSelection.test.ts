@@ -47,22 +47,36 @@ describe("selectedModuleContributedSteps", () => {
 
   it("is true when the selected module produced at least one of its own steps", () => {
     expect(
-      selectedModuleContributedSteps("shapeA", ["bootstrap_x", "seed_graph_repository", "shapeA_discovery_404"]),
+      selectedModuleContributedSteps("shapeA", [
+        "bootstrap_x",
+        "seed_graph_repository",
+        "shapeA_discovery_404",
+      ]),
     ).toBe(true);
-    expect(selectedModuleContributedSteps("leakage", ["leakage_credentialless_probes_do_not_leak"])).toBe(true);
+    expect(
+      selectedModuleContributedSteps("leakage", ["leakage_credentialless_probes_do_not_leak"]),
+    ).toBe(true);
   });
 
   it("is FALSE when a selected module ran ZERO of its steps (the false-green case)", () => {
     // A lone `--module leakage` that got silently skipped: the report has only
     // bootstrap/seed steps and would otherwise green.
-    const skippedLeakageReport = ["bootstrap_setup_wizard_renders", "bootstrap_setup_wizard_completes", "seed_graph_repository"];
+    const skippedLeakageReport = [
+      "bootstrap_setup_wizard_renders",
+      "bootstrap_setup_wizard_completes",
+      "seed_graph_repository",
+    ];
     expect(selectedModuleContributedSteps("leakage", skippedLeakageReport)).toBe(false);
     expect(selectedModuleContributedSteps("shapeB", skippedLeakageReport)).toBe(false);
   });
 
   it("does not confuse one module's steps for another (prefix is boundary-anchored)", () => {
     // shapeB steps must not satisfy a shapeA selection, and vice versa.
-    expect(selectedModuleContributedSteps("shapeA", ["shapeB_admin_drawer_provider_crud"])).toBe(false);
-    expect(selectedModuleContributedSteps("shapeC", ["shapeB_admin_drawer_provider_crud"])).toBe(false);
+    expect(selectedModuleContributedSteps("shapeA", ["shapeB_admin_drawer_provider_crud"])).toBe(
+      false,
+    );
+    expect(selectedModuleContributedSteps("shapeC", ["shapeB_admin_drawer_provider_crud"])).toBe(
+      false,
+    );
   });
 });

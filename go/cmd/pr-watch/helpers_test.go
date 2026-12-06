@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -191,5 +192,15 @@ func TestEventIsAlwaysOneLine(t *testing.T) {
 	}
 	if e := parseEvent(t, strings.TrimSpace(out)); e.kv["body"] != `line one line two "quoted" = x` {
 		t.Fatalf("body round-trip = %q", e.kv["body"])
+	}
+}
+
+func TestRunMainHandlesFlagParseError(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr bytes.Buffer
+	code := runMain([]string{"-unknown-flag"}, &stdout, &stderr, nil, nil)
+	if code != 2 {
+		t.Fatalf("runMain(-unknown-flag) = %d, want 2 (stderr: %s)", code, stderr.String())
 	}
 }

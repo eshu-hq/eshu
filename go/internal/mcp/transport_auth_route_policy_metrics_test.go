@@ -75,7 +75,11 @@ func installTestMeterProvider(t *testing.T) *prometheus.Registry {
 		t.Fatalf("otelprom.New() error = %v", err)
 	}
 	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(exporter))
-	t.Cleanup(func() { _ = provider.Shutdown(t.Context()) })
+	t.Cleanup(func() {
+		if err := provider.Shutdown(context.Background()); err != nil {
+			t.Errorf("shutdown meter provider: %v", err)
+		}
+	})
 
 	previous := otel.GetMeterProvider()
 	otel.SetMeterProvider(provider)

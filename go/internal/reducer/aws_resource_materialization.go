@@ -31,8 +31,7 @@ import (
 // for AWS resource node materialization. It is additive (not part of
 // DefaultDomainDefinitions) because the handler requires an explicitly wired
 // CloudResourceNodeWriter and factload.FactLoader — registering it without them would
-// silently drop every intent. See
-// docs/internal/aws-relationship-edge-materialization-design.md.
+// silently drop every intent (issue #805).
 func awsResourceMaterializationDomainDefinition() DomainDefinition {
 	return DomainDefinition{
 		Domain:  DomainAWSResourceMaterialization,
@@ -71,8 +70,7 @@ type CloudResourceNodeWriter interface {
 //
 // This handler is the node substrate that the AWS relationship edge projection
 // (issue #805) joins against. It intentionally does not write edges: edges are
-// resolved against these nodes in a separate, gated stage. See
-// docs/internal/aws-relationship-edge-materialization-design.md.
+// resolved against these nodes in a separate, gated stage.
 //
 // After the canonical node write succeeds, the handler publishes the
 // GraphProjectionKeyspaceCloudResourceUID / GraphProjectionPhaseCanonicalNodesCommitted

@@ -8,7 +8,12 @@ import type { EshuApiClient } from "../api/client";
 // cover the live browse -> drilldown path and the unavailable state, so the page
 // never shows a fabricated zero when the capability is off.
 describe("SbomPage", () => {
-  const truth = { profile: "production", level: "exact", capability: "x", freshness: { state: "fresh" } };
+  const truth = {
+    profile: "production",
+    level: "exact",
+    capability: "x",
+    freshness: { state: "fresh" },
+  };
 
   function liveClient(): EshuApiClient {
     return {
@@ -18,43 +23,62 @@ describe("SbomPage", () => {
             data: {
               total_attachments: 148,
               by_attachment_status: { attached_verified: 100, attached_parse_only: 48 },
-              by_artifact_kind: { sbom: 120, attestation: 28 }
+              by_artifact_kind: { sbom: 120, attestation: 28 },
             },
-            error: null, truth
+            error: null,
+            truth,
           };
         }
         if (path.includes("/attachments/inventory")) {
           return {
             data: {
-              group_by: "subject_digest", truncated: false,
-              buckets: [{ dimension: "subject_digest", value: "sha256:abcdef0123456789abcdef0123456789", count: 2 }]
+              group_by: "subject_digest",
+              truncated: false,
+              buckets: [
+                {
+                  dimension: "subject_digest",
+                  value: "sha256:abcdef0123456789abcdef0123456789",
+                  count: 2,
+                },
+              ],
             },
-            error: null, truth
+            error: null,
+            truth,
           };
         }
         if (path.includes("/attachments?subject_digest=")) {
           return {
             data: {
               truncated: false,
-              attachments: [{
-                attachment_id: "att_1",
-                subject_digest: "sha256:abcdef0123456789abcdef0123456789",
-                attachment_status: "attached_verified",
-                artifact_kind: "sbom",
-                component_count: 1,
-                component_evidence: [{ component_id: "c1", name: "lodash", version: "4.17.21", purl: "pkg:npm/lodash@4.17.21" }],
-                repository_ids: ["repo_42"],
-                workload_ids: [],
-                service_ids: [],
-                missing_evidence: ["image_referrer_evidence"],
-                source_freshness: "active"
-              }]
+              attachments: [
+                {
+                  attachment_id: "att_1",
+                  subject_digest: "sha256:abcdef0123456789abcdef0123456789",
+                  attachment_status: "attached_verified",
+                  artifact_kind: "sbom",
+                  component_count: 1,
+                  component_evidence: [
+                    {
+                      component_id: "c1",
+                      name: "lodash",
+                      version: "4.17.21",
+                      purl: "pkg:npm/lodash@4.17.21",
+                    },
+                  ],
+                  repository_ids: ["repo_42"],
+                  workload_ids: [],
+                  service_ids: [],
+                  missing_evidence: ["image_referrer_evidence"],
+                  source_freshness: "active",
+                },
+              ],
             },
-            error: null, truth
+            error: null,
+            truth,
           };
         }
         return { data: {}, error: null, truth: null };
-      }
+      },
     } as unknown as EshuApiClient;
   }
 
@@ -78,11 +102,15 @@ describe("SbomPage", () => {
 
   it("shows an unavailable state when the endpoints fail, never a fabricated zero", async () => {
     const downClient = {
-      get: async () => { throw new Error("capability off"); }
+      get: async () => {
+        throw new Error("capability off");
+      },
     } as unknown as EshuApiClient;
     render(<SbomPage client={downClient} />);
 
-    await waitFor(() => expect(screen.getByText(/requires the sbom-attestation collector/)).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText(/requires the sbom-attestation collector/)).toBeInTheDocument(),
+    );
     // the unavailable state surfaces "API not available" (tile sub + panel sub)
     // and shows em-dashes rather than a fabricated 0.
     expect(screen.getAllByText("API not available").length).toBeGreaterThan(0);

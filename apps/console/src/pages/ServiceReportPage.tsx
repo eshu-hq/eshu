@@ -71,7 +71,7 @@ export function ServiceReportPage({
       // immediately instead of an empty form. The form/picker still overrides.
       const fallback = client ? defaultServiceName(model) : "";
       if (fallback.length > 0) {
-        navigate(`/service-report/${encodeURIComponent(fallback)}`, { replace: true });
+        void navigate(`/service-report/${encodeURIComponent(fallback)}`, { replace: true });
         return;
       }
       loadedRef.current = null;
@@ -99,7 +99,7 @@ export function ServiceReportPage({
       void runLoad(next);
       return;
     }
-    navigate(`/service-report/${encodeURIComponent(next)}`);
+    void navigate(`/service-report/${encodeURIComponent(next)}`);
   }
 
   const services = model.services.slice(0, 8);
@@ -137,7 +137,9 @@ export function ServiceReportPage({
               <button
                 key={service.id}
                 className="srp-chip"
-                onClick={() => navigate(`/service-report/${encodeURIComponent(service.name)}`)}
+                onClick={() => {
+                  void navigate(`/service-report/${encodeURIComponent(service.name)}`);
+                }}
                 type="button"
               >
                 {service.name}

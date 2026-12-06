@@ -23,7 +23,7 @@ import (
 // under the repo's file-length cap.
 
 // writeCodeSurfaceUnavailable answers a failed change-surface code-evidence
-// read with a fixed-text 503. Call it after querycontract.WriteGraphReadError
+// read with a fixed-text 503. Call it after tracing.WriteGraphReadError
 // has declined err. The 503 marks the request span the way
 // tracing.WriteServerFailure does (err recorded, status Error with message);
 // tracing.WriteServerFailure itself cannot answer 503. A client cancel answers
@@ -40,7 +40,7 @@ func writeCodeSurfaceUnavailable(w http.ResponseWriter, r *http.Request, err err
 }
 
 // writePreChangeImpactFailure answers a failed pre-change or developer-plan
-// read that querycontract.WriteGraphReadError declined: 404 for a repository
+// read that tracing.WriteGraphReadError declined: 404 for a repository
 // outside the caller's grant, the fixed codeEvidenceMessage 503 for a
 // code-evidence failure, and the fixed queryMessage 500 for anything else.
 func writePreChangeImpactFailure(w http.ResponseWriter, r *http.Request, err error, queryMessage, codeEvidenceMessage string) {

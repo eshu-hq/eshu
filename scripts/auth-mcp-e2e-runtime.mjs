@@ -34,9 +34,7 @@ export async function loadAuthMcpE2ERunner(root) {
     appType: "custom",
   });
   try {
-    const moduleNamespace = await server.ssrLoadModule(
-      "/apps/console/e2e/runAuthMcpE2E.ts",
-    );
+    const moduleNamespace = await server.ssrLoadModule("/apps/console/e2e/runAuthMcpE2E.ts");
     return runnerFromModule(moduleNamespace);
   } finally {
     await server.close();

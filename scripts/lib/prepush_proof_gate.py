@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2025-2026 eshu-hq
+#
+# Narrow, fail-closed non-behavioral diff equivalence helpers for
+# scripts/dev/prepush-proof-gate.py (Go lexical, Python AST, JS/TS Tier 1+2)
+# plus batched git blob/diff helpers.
+
+import ast, json, os, posixpath, re, subprocess, sys, tempfile
+
+_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _THIS_DIR not in sys.path:
+    sys.path.insert(0, _THIS_DIR)
+import prepush_proof_gate_js as _js_equiv
+
+js_tokenize_normalized = _js_equiv.js_tokenize_normalized
+js_lexical_equivalent = _js_equiv.js_lexical_equivalent
+
+GIT_ENV_STRIP = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
+EQUIV_EXTS = frozenset({".go", ".py", ".ts", ".tsx", ".js", ".jsx"})
+JS_EQUIV_EXTS = frozenset({".ts", ".tsx", ".js", ".jsx"})
+GO_ASI_KW = frozenset("break continue fallthrough return".split())
+GO_NON_ASI_KW = frozenset(
+    "case chan const default defer else for func go goto if import "
+    "interface map package range select struct switch type var".split()
+)
+RE_NUM = re.compile(
+    r"(?:0[xX][0-9a-fA-F_]+(?:\.[0-9a-fA-F_]*)?(?:[pP][+-]?[0-9_]+)?|"
+    r"0[bBoO][0-9_]+|(?:[0-9][0-9_]*(?:\.[0-9_]*)?|\.[0-9_]+)(?:[eE][+-]?[0-9_]+)?)[iIn]?"
+)
+RE_GO_DQ = re.compile(r'"(?:\\[^\n]|[^"\\\n])*"')
+RE_GO_SQ = re.compile(r"'(?:\\[^\n]|[^'\\\n])*'")
+RE_GO_OP = re.compile(
+    r"<<=|>>=|&\^=|\.\.\.|<<|>>|&\^|[+\-*/%&|^!<>=:]=|&&|\|\||<-|\+\+|--|[+\-*/%&|^<>=!()\[\]{},.:]"
+)
+RE_GO_COMPILER = re.compile(r"^(?:go:|\s*\+build\b|(?:export|extern|line)[ \t])")
+RE_GO_LINT_START = re.compile(r"^\s*(?:nolint(?::|(?![A-Za-z0-9_-]))|#nosec(?![A-Za-z0-9_]))")
+RE_GO_NOLINT_LINE = re.compile(r"(?:^|//)\s*nolint(?![A-Za-z0-9_-])")
+RE_GO_NOLINT_BLK = re.compile(r"(?:^|/\*)\s*nolint(?![A-Za-z0-9_-])")
+RE_GO_LINTER_LIST = re.compile(r"^[A-Za-z0-9_-]+(?:\s*,\s*[A-Za-z0-9_-]+)*$")
+RE_GO_NOSEC = re.compile(r"#nosec(?![A-Za-z0-9_])(?:\s+(G\d+(?:[\s,]+G\d+)*))?")
+
+
+def _git_env():
+    return {k: v for k, v in os.environ.items() if k not in GIT_ENV_STRIP}
+
+
+def _unquote_git_c_path(s):
+    out, i, n = bytearray(), 1, len(s) - 1
+    escapes = {"a": 7, "b": 8, "f": 12, "n": 10, "r": 13, "t": 9, "v": 11, "\\": 92, '"': 34}
+    while i < n:
+        if s[i] == "\\" and i + 1 < n:
+            nxt = s[i + 1]
+            if nxt in escapes:
+                out.append(escapes[nxt])
+                i += 2
+                continue
+            if i + 3 < n and all("0" <= c <= "7" for c in s[i + 1:i + 4]):
+                out.append(int(s[i + 1:i + 4], 8))
+                i += 4
+                continue
+        out.extend(s[i].encode("utf-8"))
+        i += 1
+    return out.decode("utf-8", errors="replace")
+
+
+def parse_diff_header_path(ln):
+    raw = ln[4:]
+    if raw.startswith('"'):
+        end = 1
+        while end < len(raw):
+            if raw[end] == "\\":
+                end += 2
+            elif raw[end] == '"':
+                end += 1
+                break
+            else:
+                end += 1
+        path = _unquote_git_c_path(raw[:end])
+    else:
+        path = raw.split("\t", 1)[0]
+    if path == "/dev/null":
+        return None
+    return path[2:] if path.startswith(("a/", "b/")) else path
+
+
+def batch_cat_file(repo_dir, specs):
+    out = {s: None for s in specs}
+    if not specs:
+        return out
+    proc = subprocess.run(
+        ["git", "-C", repo_dir, "cat-file", "--batch"],
+        input=("\n".join(specs) + "\n").encode("utf-8"), capture_output=True, check=False, env=_git_env(),
+    )
+    if proc.returncode != 0:
+        return out
+    data, idx, n = proc.stdout, 0, len(proc.stdout)
+    for spec in specs:
+        if (nl := data.find(b"\n", idx)) == -1:
+            return out
+        hdr, idx = data[idx:nl], nl + 1
+        if hdr.endswith(b" missing"):
+            continue
+        parts = hdr.split(b" ")
+        if len(parts) != 3 or not parts[2].isdigit():
+            return out
+        obj_type, size = parts[1], int(parts[2])
+        if idx + size > n:
+            return out
+        raw = data[idx:idx + size]
+        idx += size + (1 if idx + size < n and data[idx + size:idx + size + 1] == b"\n" else 0)
+        if obj_type == b"blob":
+            try:
+                out[spec] = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                pass
+    return out
+
+
+def _go_lint_tokens(body, is_block):
+    nre = RE_GO_NOLINT_BLK if is_block else RE_GO_NOLINT_LINE
+    events = []
+    for m in nre.finditer(body):
+        after = body[m.end():]
+        if after.startswith(":"):
+            head = re.split(r"//|\s--(?:\s|$)", after[1:], maxsplit=1)[0].strip()
+            if not head or not RE_GO_LINTER_LIST.fullmatch(head):
+                return None
+            linters = tuple(sorted(tok.strip() for tok in head.split(",")))
+            events.append((m.start(), ("NOLINT", linters)))
+        elif after == "" or after[0].isspace() or after.startswith("//"):
+            events.append((m.start(), ("NOLINT", ())))
+        else:
+            return None
+    for m in RE_GO_NOSEC.finditer(body):
+        rules = tuple(sorted(x for x in re.split(r"[\s,]+", m.group(1).strip()) if x)) if m.group(1) else ()
+        events.append((m.start(), ("NOSEC", rules)))
+    return [tok for _, tok in sorted(events, key=lambda x: x[0])]
+
+
+def go_tokenize(src):
+    tokens, n, i, last_asi, has_code = [], len(src), 0, False, False
+    while i < n:
+        ch = src[i]
+        if ch in " \t\r":
+            i += 1
+        elif ch == "\n":
+            if last_asi:
+                tokens.append(("SEMI", ";"))
+            last_asi, has_code, i = False, False, i + 1
+        elif src.startswith("//", i):
+            j = n if (j := src.find("\n", i + 2)) == -1 else j
+            c, body = src[i:j], src[i + 2:j]
+            if RE_GO_COMPILER.match(body):
+                tokens.append(("DIRECTIVE", c.rstrip()))
+            elif has_code or RE_GO_LINT_START.match(body):
+                if (lint_toks := _go_lint_tokens(body, False)) is None:
+                    return None
+                tokens.extend(lint_toks)
+            i = j
+        elif src.startswith("/*", i):
+            if (end := src.find("*/", i + 2)) == -1:
+                return None
+            c, body = src[i:end + 2], src[i + 2:end]
+            if re.match(r"^line[ \t]", body):
+                tokens.append(("DIRECTIVE", c))
+            elif has_code or RE_GO_LINT_START.match(body):
+                if (lint_toks := _go_lint_tokens(body, True)) is None:
+                    return None
+                tokens.extend(lint_toks)
+            if "\n" in c:
+                if last_asi:
+                    tokens.append(("SEMI", ";"))
+                last_asi, has_code = False, False
+            i = end + 2
+        elif ch in ('"', "'"):
+            if not (m := (RE_GO_DQ if ch == '"' else RE_GO_SQ).match(src, i)):
+                return None
+            tokens.append(("STR" if ch == '"' else "RUNE", m.group(0)))
+            last_asi, has_code, i = True, True, m.end()
+        elif ch == "`":
+            if (end := src.find("`", i + 1)) == -1:
+                return None
+            tokens.append(("RAW", src[i:end + 1]))
+            last_asi, has_code, i = True, True, end + 1
+        elif ch.isdigit() or (ch == "." and i + 1 < n and src[i + 1].isdigit()):
+            m = RE_NUM.match(src, i)
+            tokens.append(("NUM", m.group(0)))
+            last_asi, has_code, i = True, True, m.end()
+        elif ch.isalpha() or ch == "_":
+            j = i + 1
+            while j < n and (src[j].isalnum() or src[j] == "_"):
+                j += 1
+            w = src[i:j]
+            is_kw = w in GO_ASI_KW or w in GO_NON_ASI_KW
+            tokens.append(("KW" if is_kw else "ID", w))
+            last_asi, has_code, i = (w in GO_ASI_KW if is_kw else True), True, j
+        elif ch == ";":
+            tokens.append(("SEMI", ";"))
+            last_asi, has_code, i = False, True, i + 1
+        else:
+            if not (m := RE_GO_OP.match(src, i)):
+                return None
+            op = m.group(0)
+            tokens.append(("OP", op))
+            last_asi, has_code, i = op in ("++", "--", ")", "]", "}"), True, m.end()
+    if last_asi:
+        tokens.append(("SEMI", ";"))
+    return tokens
+
+
+def go_equivalent(old_text, new_text):
+    t1, t2 = go_tokenize(old_text), go_tokenize(new_text)
+    return t1 is not None and t1 == t2
+
+
+def py_equivalent(old_text, new_text):
+    try:
+        return ast.dump(ast.parse(old_text)) == ast.dump(ast.parse(new_text))
+    except (SyntaxError, ValueError, RecursionError):
+        return False
+
+
+def run_ts_ast_equiv(repo_dir, pairs):
+    ts_dir = os.path.join(repo_dir, "node_modules", "typescript")
+    helper_mjs = os.path.join(_THIS_DIR, "prepush_proof_gate_ts.mjs")
+    if not (pairs and os.path.isdir(ts_dir) and os.path.isfile(helper_mjs)):
+        return {p["path"]: False for p in pairs}
+    with tempfile.TemporaryDirectory() as tmpd:
+        payload_path = os.path.join(tmpd, "payload.json")
+        with open(payload_path, "w", encoding="utf-8") as fh:
+            json.dump({"repo_dir": repo_dir, "pairs": pairs}, fh)
+        try:
+            proc = subprocess.run(["node", helper_mjs, payload_path], capture_output=True, text=True, check=False)
+        except OSError:
+            return {p["path"]: False for p in pairs}
+    try:
+        results = json.loads(proc.stdout).get("results", {}) if proc.returncode == 0 else {}
+    except ValueError:
+        results = {}
+    return {p["path"]: results.get(p["path"]) is True for p in pairs}
+
+
+def filter_non_behavioral_uncovered(repo_dir, merge_base, uncovered, modified_same_path):
+    candidates = [p for p in uncovered if p in modified_same_path and posixpath.splitext(p.lower())[1] in EQUIV_EXTS]
+    if not candidates:
+        return uncovered
+    blobs = batch_cat_file(repo_dir, [f"{merge_base}:{p}" for p in candidates] + [f"HEAD:{p}" for p in candidates])
+    equiv_ok, ts_tier2 = set(), []
+    for rel in candidates:
+        old_txt, new_txt = blobs.get(f"{merge_base}:{rel}"), blobs.get(f"HEAD:{rel}")
+        if old_txt is None or new_txt is None:
+            continue
+        ext = posixpath.splitext(rel.lower())[1]
+        if ext == ".go" and go_equivalent(old_txt, new_txt):
+            equiv_ok.add(rel)
+        elif ext == ".py" and py_equivalent(old_txt, new_txt):
+            equiv_ok.add(rel)
+        elif ext in JS_EQUIV_EXTS:
+            if js_lexical_equivalent(rel, old_txt, new_txt):
+                equiv_ok.add(rel)
+            else:
+                ts_tier2.append({"path": rel, "old": old_txt, "new": new_txt})
+    if ts_tier2:
+        equiv_ok.update(rel for rel, ok in run_ts_ast_equiv(repo_dir, ts_tier2).items() if ok)
+    return [p for p in uncovered if p not in equiv_ok]

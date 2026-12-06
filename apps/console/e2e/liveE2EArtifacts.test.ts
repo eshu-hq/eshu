@@ -3,18 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import {
-  liveE2EArtifactPaths,
-  prepareLiveE2EArtifacts,
-} from "./liveE2EArtifacts.ts";
+import { liveE2EArtifactPaths, prepareLiveE2EArtifacts } from "./liveE2EArtifacts.ts";
 
 describe("console live E2E artifact ownership", () => {
   it("preserves the existing durable proof-id character contract", () => {
     const paths = liveE2EArtifactPaths("/repo", "dashboard-proof-2026.07.15");
 
-    expect(paths.rootDir).toBe(
-      "/repo/e2e-artifacts/console-live-e2e/dashboard-proof-2026.07.15",
-    );
+    expect(paths.rootDir).toBe("/repo/e2e-artifacts/console-live-e2e/dashboard-proof-2026.07.15");
   });
 
   it("isolates cleanup and outputs between concurrent proof identities", async () => {

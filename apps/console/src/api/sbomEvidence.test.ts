@@ -12,7 +12,7 @@ describe("sbomEvidence", () => {
     profile: "production",
     level: "exact",
     capability: "supply_chain.sbom_attestation_attachments.aggregate",
-    freshness: { state: "fresh" }
+    freshness: { state: "fresh" },
   };
 
   function fakeClient(): EshuApiClient {
@@ -23,10 +23,10 @@ describe("sbomEvidence", () => {
             data: {
               total_attachments: 148,
               by_attachment_status: { attached_verified: 100, attached_parse_only: 48 },
-              by_artifact_kind: { sbom: 120, attestation: 28 }
+              by_artifact_kind: { sbom: 120, attestation: 28 },
             },
             error: null,
-            truth
+            truth,
           };
         }
         if (path.includes("/sbom-attestations/attachments/inventory")) {
@@ -37,11 +37,11 @@ describe("sbomEvidence", () => {
               buckets: [
                 { dimension: "subject_digest", value: "sha256:aaa", count: 3 },
                 { dimension: "subject_digest", value: "sha256:bbb", count: 1 },
-                { dimension: "subject_digest", value: "", count: 9 }
-              ]
+                { dimension: "subject_digest", value: "", count: 9 },
+              ],
             },
             error: null,
-            truth
+            truth,
           };
         }
         if (path.includes("/sbom-attestations/attachments?subject_digest=")) {
@@ -60,24 +60,34 @@ describe("sbomEvidence", () => {
                   verification_status: "verified",
                   component_count: 2,
                   component_evidence: [
-                    { component_id: "c1", name: "lodash", version: "4.17.21", purl: "pkg:npm/lodash@4.17.21" },
-                    { component_id: "c2", name: "alpine", version: "3.19", cpe: "cpe:2.3:o:alpine" }
+                    {
+                      component_id: "c1",
+                      name: "lodash",
+                      version: "4.17.21",
+                      purl: "pkg:npm/lodash@4.17.21",
+                    },
+                    {
+                      component_id: "c2",
+                      name: "alpine",
+                      version: "3.19",
+                      cpe: "cpe:2.3:o:alpine",
+                    },
                   ],
                   repository_ids: ["repo_1"],
                   workload_ids: ["wl_1"],
                   service_ids: ["svc_1"],
                   missing_evidence: ["image_referrer_evidence"],
                   source_freshness: "active",
-                  source_confidence: "inferred"
-                }
-              ]
+                  source_confidence: "inferred",
+                },
+              ],
             },
             error: null,
-            truth
+            truth,
           };
         }
         return { data: {}, error: null, truth: null };
-      }
+      },
     } as unknown as EshuApiClient;
   }
 
@@ -92,7 +102,9 @@ describe("sbomEvidence", () => {
 
   it("reports unavailable when the count endpoint fails, never a fabricated zero", async () => {
     const client = {
-      get: async () => { throw new Error("capability off"); }
+      get: async () => {
+        throw new Error("capability off");
+      },
     } as unknown as EshuApiClient;
     const summary = await loadSbomSummary(client);
     expect(summary.provenance).toBe("unavailable");
@@ -107,10 +119,10 @@ describe("sbomEvidence", () => {
         error: {
           code: "unsupported_runtime_profile",
           message: "SBOM summary is unavailable in this profile",
-          capability: "supply_chain.sbom_attestation_attachments.aggregate"
+          capability: "supply_chain.sbom_attestation_attachments.aggregate",
         },
-        truth: null
-      })
+        truth: null,
+      }),
     } as unknown as EshuApiClient;
     const summary = await loadSbomSummary(client);
     expect(summary.provenance).toBe("unavailable");
@@ -125,7 +137,7 @@ describe("sbomEvidence", () => {
     // the empty-value bucket is dropped so the browse has no blank rows
     expect(inv.buckets).toEqual([
       { dimension: "subject_digest", value: "sha256:aaa", count: 3 },
-      { dimension: "subject_digest", value: "sha256:bbb", count: 1 }
+      { dimension: "subject_digest", value: "sha256:bbb", count: 1 },
     ]);
     expect(inv.provenance).toBe("live");
   });
@@ -137,10 +149,10 @@ describe("sbomEvidence", () => {
         error: {
           code: "unsupported_runtime_profile",
           message: "SBOM inventory is unavailable in this profile",
-          capability: "supply_chain.sbom_attestation_attachments.inventory"
+          capability: "supply_chain.sbom_attestation_attachments.inventory",
         },
-        truth: null
-      })
+        truth: null,
+      }),
     } as unknown as EshuApiClient;
     const inv = await loadSbomInventory(client);
     expect(inv.provenance).toBe("unavailable");
@@ -169,10 +181,10 @@ describe("sbomEvidence", () => {
         error: {
           code: "unsupported_runtime_profile",
           message: "SBOM detail is unavailable in this profile",
-          capability: "supply_chain.sbom_attestation_attachments.list"
+          capability: "supply_chain.sbom_attestation_attachments.list",
         },
-        truth: null
-      })
+        truth: null,
+      }),
     } as unknown as EshuApiClient;
     const detail = await loadSbomSubjectDetail(client, "sha256:aaa");
     expect(detail.provenance).toBe("unavailable");
@@ -183,7 +195,10 @@ describe("sbomEvidence", () => {
   it("encodes the subject digest into the drilldown query", async () => {
     const seen: string[] = [];
     const client = {
-      get: async (path: string) => { seen.push(path); return { data: { attachments: [] }, error: null, truth: null }; }
+      get: async (path: string) => {
+        seen.push(path);
+        return { data: { attachments: [] }, error: null, truth: null };
+      },
     } as unknown as EshuApiClient;
     await loadSbomSubjectDetail(client, "sha256:a/b+c");
     expect(seen[0]).toContain("subject_digest=sha256%3Aa%2Fb%2Bc");

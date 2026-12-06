@@ -196,7 +196,12 @@ describe("ServiceReportPage", () => {
     function Nav(): React.JSX.Element {
       const navigate = useNavigate();
       return (
-        <button onClick={() => navigate("/service-report")} type="button">
+        <button
+          onClick={() => {
+            void navigate("/service-report");
+          }}
+          type="button"
+        >
           to bare
         </button>
       );

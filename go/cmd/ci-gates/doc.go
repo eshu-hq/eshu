@@ -103,8 +103,15 @@
 // head, diff, commit range, clean worktree, submodules, PR claims, review packet,
 // and semantic verdict. Verify recomputes those inputs after preflight. A match
 // proves the reviewed inputs did not change. A mismatch voids the receipt, and
-// the eshu-code-review skill names the review that follows. Git execution stays
-// at this CLI boundary.
+// the eshu-code-review skill names the review that follows. Omitted flags use
+// the per-worktree directory <git-dir>/eshu-review/<branch>/. Review-attest
+// pre-push is the pre-push hook entry: it passes a human push, and refuses an
+// agent push that has no matching receipt, no proven receipt-less lane (tier S,
+// row 4a, conflict fix, identical rebase; data in specs/review-lanes.v1.yaml)
+// and no owner-order token. Review-attest owner-order --branch B --note "..."
+// mints a terminal owner-order token and refuses when the caller has an agent
+// ancestor. The logic lives in internal/review/attestation; this command only
+// parses flags.
 //
 // When a gate command shells out to "bash scripts/verify-*.sh", run resolves
 // a bash >= 4.4 (checking PATH, then /opt/homebrew/bin/bash, then

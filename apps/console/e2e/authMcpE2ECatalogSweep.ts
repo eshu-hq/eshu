@@ -75,8 +75,15 @@ export async function loadSweepPolicy(path: string): Promise<SweepPolicy> {
     );
   }
   const policy = JSON.parse(await readFile(path, "utf8")) as SweepPolicy;
-  if (!Array.isArray(policy.rows) || policy.rows.length === 0 || typeof policy.disclosurePattern !== "string" || typeof policy.disclosureFlags !== "string") {
-    throw new Error(`${path} is not a catalog-sweep policy (no rows, disclosurePattern, or disclosureFlags)`);
+  if (
+    !Array.isArray(policy.rows) ||
+    policy.rows.length === 0 ||
+    typeof policy.disclosurePattern !== "string" ||
+    typeof policy.disclosureFlags !== "string"
+  ) {
+    throw new Error(
+      `${path} is not a catalog-sweep policy (no rows, disclosurePattern, or disclosureFlags)`,
+    );
   }
   compileDisclosurePattern(policy);
   return policy;
@@ -100,9 +107,16 @@ async function seedSweepGrants(ctx: CatalogSweepContext): Promise<string> {
   );
   const owner = ownerRows[0];
   if (owner === undefined || owner.length < 4) {
-    throw new Error("no active owner membership found; the bootstrap wizard did not create the admin user");
+    throw new Error(
+      "no active owner membership found; the bootstrap wizard did not create the admin user",
+    );
   }
-  const [tenant, workspace, user, revision] = owner.map((v) => sqlQuote(v)) as [string, string, string, string];
+  const [tenant, workspace, user, revision] = owner.map((v) => sqlQuote(v)) as [
+    string,
+    string,
+    string,
+    string,
+  ];
   const role = sqlQuote(sweepRoleId);
   const scope = sqlQuote(sweepScopeId);
   const granted = sqlQuote(SEEDED_REPOSITORY_ID);
@@ -134,12 +148,19 @@ async function seedSweepGrants(ctx: CatalogSweepContext): Promise<string> {
 // a call that succeeds can only have authenticated as an identity credential;
 // the profile read makes that explicit instead of implied.
 async function assertTokenIsScoped(ctx: CatalogSweepContext, token: string): Promise<string> {
-  const res = await fetch(`${ctx.apiBase}/api/v0/auth/profile`, { headers: { Authorization: `Bearer ${token}` } });
+  const res = await fetch(`${ctx.apiBase}/api/v0/auth/profile`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
   const text = await res.text();
   if (res.status !== 200) {
-    throw new Error(`GET /api/v0/auth/profile with the personal token expected 200, got ${res.status}: ${text}`);
+    throw new Error(
+      `GET /api/v0/auth/profile with the personal token expected 200, got ${res.status}: ${text}`,
+    );
   }
-  const profile = JSON.parse(text) as { role_ids?: readonly string[]; permission_catalog_enforced?: boolean };
+  const profile = JSON.parse(text) as {
+    role_ids?: readonly string[];
+    permission_catalog_enforced?: boolean;
+  };
   if (profile.permission_catalog_enforced !== true) {
     throw new Error(`personal token is not permission-catalog enforced (shared-key-like): ${text}`);
   }
@@ -157,13 +178,20 @@ interface ListedTool {
 async function listTools(ctx: CatalogSweepContext, token: string): Promise<ListedTool[]> {
   const list = await mcpToolsList(ctx.mcpBase, token);
   if (list.httpStatus !== 200) {
-    throw new Error(`tools/list with the scoped token expected 200, got ${list.httpStatus}: ${list.bodyText}`);
+    throw new Error(
+      `tools/list with the scoped token expected 200, got ${list.httpStatus}: ${list.bodyText}`,
+    );
   }
-  const tools = (list.json?.result as { tools?: readonly { name?: string; description?: string }[] } | undefined)?.tools;
+  const tools = (
+    list.json?.result as { tools?: readonly { name?: string; description?: string }[] } | undefined
+  )?.tools;
   if (!Array.isArray(tools) || tools.length === 0) {
     throw new Error(`tools/list returned no tools for the scoped token: ${list.bodyText}`);
   }
-  return tools.map((t) => ({ name: String(t.name ?? ""), description: String(t.description ?? "") }));
+  return tools.map((t) => ({
+    name: String(t.name ?? ""),
+    description: String(t.description ?? ""),
+  }));
 }
 
 // sweepEveryTool calls every policy row with the scoped token and judges it.
@@ -183,7 +211,12 @@ async function sweepEveryTool(
   }
   const descriptions = new Map(listed.map((t) => [t.name, t.description]));
   const disclosure = compileDisclosurePattern(policy);
-  const ids = { granted: SEEDED_REPOSITORY_ID, ungranted: UNGRANTED_REPOSITORY_ID, scope: sweepScopeId, stateScope: stateScopeId };
+  const ids = {
+    granted: SEEDED_REPOSITORY_ID,
+    ungranted: UNGRANTED_REPOSITORY_ID,
+    scope: sweepScopeId,
+    stateScope: stateScopeId,
+  };
   const results: SweepRowResult[] = [];
   const controls: string[] = [];
   for (const row of policy.rows) {
@@ -198,7 +231,9 @@ async function sweepEveryTool(
     if (control !== undefined && result.pass) {
       const replay = await apiFetchInPage(adminPage, control.method, control.path, control.body);
       const verdict = judgeAllScopeControl(replay.status, replay.text);
-      controls.push(`${row.tool}[${row.label}] ${control.method} ${control.path}: scoped=not_found all-scope=${replay.status} ${verdict.pass ? "SAME" : "DIFFERENT"}`);
+      controls.push(
+        `${row.tool}[${row.label}] ${control.method} ${control.path}: scoped=not_found all-scope=${replay.status} ${verdict.pass ? "SAME" : "DIFFERENT"}`,
+      );
       if (!verdict.pass) {
         result = { ...result, pass: false, detail: `all-scope control failed: ${verdict.detail}` };
       }
@@ -206,9 +241,16 @@ async function sweepEveryTool(
     results.push(result);
   }
   const table = renderSweepTable(results);
-  const controlBlock = controls.length === 0 ? "" : `\nall-scope controls (granted-repository not_found rows):\n  ${controls.join("\n  ")}\n`;
+  const controlBlock =
+    controls.length === 0
+      ? ""
+      : `\nall-scope controls (granted-repository not_found rows):\n  ${controls.join("\n  ")}\n`;
   process.stdout.write(`\n${table}\n${controlBlock}\n`);
-  await writeFile(resolve(ctx.artifactsDir, "auth-mcp-e2e-catalog-sweep.txt"), `${table}\n${controlBlock}`, "utf8");
+  await writeFile(
+    resolve(ctx.artifactsDir, "auth-mcp-e2e-catalog-sweep.txt"),
+    `${table}\n${controlBlock}`,
+    "utf8",
+  );
   await writeFile(
     resolve(ctx.artifactsDir, "auth-mcp-e2e-catalog-sweep.json"),
     JSON.stringify({ tools: listed.length, calls: results.length, results }, null, 2),
@@ -216,11 +258,16 @@ async function sweepEveryTool(
   );
   const failed = results.filter((r) => !r.pass);
   if (failed.length > 0) {
-    const lines = failed.map((r) => `${r.tool}[${r.label}] ${r.route}: expected ${r.expected}, got ${r.actual} — ${r.detail}`);
+    const lines = failed.map(
+      (r) =>
+        `${r.tool}[${r.label}] ${r.route}: expected ${r.expected}, got ${r.actual} — ${r.detail}`,
+    );
     throw new Error(`${failed.length}/${results.length} calls failed:\n  ${lines.join("\n  ")}`);
   }
   const ledger = results.filter((r) => r.expected.startsWith("403")).length;
-  const tolerant = policy.rows.filter((r) => r.class === "allowlisted" && r.accept.some((a) => a !== "ok")).length;
+  const tolerant = policy.rows.filter(
+    (r) => r.class === "allowlisted" && r.accept.some((a) => a !== "ok"),
+  ).length;
   const strict = results.length - ledger - tolerant;
   return (
     `${listed.length} tools listed; ${results.length}/${results.length} calls passed: ${strict} allowlisted calls proved success ("ok"), ` +
@@ -257,27 +304,49 @@ async function assertNegativeControl(
   adminPage: Page,
   policy: SweepPolicy,
 ): Promise<string> {
-  const list = await mcpToolsCall(ctx.mcpBase, "list_indexed_repositories", { limit: 50, offset: 0 }, token);
+  const list = await mcpToolsCall(
+    ctx.mcpBase,
+    "list_indexed_repositories",
+    { limit: 50, offset: 0 },
+    token,
+  );
   const listOutcome = classifyToolCallOutcome(list);
   if (listOutcome.outcome !== "ok") {
-    throw new Error(`list_indexed_repositories with the scoped token was not ok: ${listOutcome.outcome} ${listOutcome.detail}`);
+    throw new Error(
+      `list_indexed_repositories with the scoped token was not ok: ${listOutcome.outcome} ${listOutcome.detail}`,
+    );
   }
   type RepoRows = { repositories?: readonly { id?: string }[] };
-  const structured = (list.json?.result as { structuredContent?: RepoRows & { data?: RepoRows } })?.structuredContent;
+  const structured = (list.json?.result as { structuredContent?: RepoRows & { data?: RepoRows } })
+    ?.structuredContent;
   // The canonical envelope nests the payload under data; a plain-payload
   // response would carry repositories at the top level. Accept either so the
   // control never depends on which one this route negotiates, but an absent
   // list still fails below (the granted id must be present).
   const rows = (structured?.data?.repositories ?? structured?.repositories ?? []).map((r) => r.id);
   if (!rows.includes(SEEDED_REPOSITORY_ID)) {
-    throw new Error(`the granted repository ${SEEDED_REPOSITORY_ID} is missing from the scoped list (${JSON.stringify(rows)}); the control would be vacuous`);
+    throw new Error(
+      `the granted repository ${SEEDED_REPOSITORY_ID} is missing from the scoped list (${JSON.stringify(rows)}); the control would be vacuous`,
+    );
   }
   if (rows.includes(UNGRANTED_REPOSITORY_ID)) {
-    throw new Error(`scope escape: the scoped token listed ungranted repository ${UNGRANTED_REPOSITORY_ID} (${JSON.stringify(rows)})`);
+    throw new Error(
+      `scope escape: the scoped token listed ungranted repository ${UNGRANTED_REPOSITORY_ID} (${JSON.stringify(rows)})`,
+    );
   }
-  const allScopeList = await apiFetchInPage(adminPage, "GET", "/api/v0/repositories?limit=50&offset=0");
-  const allScopeIds = ((JSON.parse(allScopeList.text || "{}") as RepoRows).repositories ?? []).map((r) => r.id);
-  if (allScopeList.status !== 200 || !allScopeIds.includes(UNGRANTED_REPOSITORY_ID) || !allScopeIds.includes(SEEDED_REPOSITORY_ID)) {
+  const allScopeList = await apiFetchInPage(
+    adminPage,
+    "GET",
+    "/api/v0/repositories?limit=50&offset=0",
+  );
+  const allScopeIds = ((JSON.parse(allScopeList.text || "{}") as RepoRows).repositories ?? []).map(
+    (r) => r.id,
+  );
+  if (
+    allScopeList.status !== 200 ||
+    !allScopeIds.includes(UNGRANTED_REPOSITORY_ID) ||
+    !allScopeIds.includes(SEEDED_REPOSITORY_ID)
+  ) {
     throw new Error(
       `positive control failed: the all-scope session must list both seeded repositories, got ${allScopeList.status} ${JSON.stringify(allScopeIds)}`,
     );
@@ -286,40 +355,62 @@ async function assertNegativeControl(
   const failures: string[] = [];
   let groundedByGrantedOk = 0;
   for (const tool of singleRepoTools) {
-    const denied = classifyToolCallOutcome(await mcpToolsCall(ctx.mcpBase, tool, { repo_id: UNGRANTED_REPOSITORY_ID }, token));
-    const allowed = classifyToolCallOutcome(await mcpToolsCall(ctx.mcpBase, tool, { repo_id: SEEDED_REPOSITORY_ID }, token));
+    const denied = classifyToolCallOutcome(
+      await mcpToolsCall(ctx.mcpBase, tool, { repo_id: UNGRANTED_REPOSITORY_ID }, token),
+    );
+    const allowed = classifyToolCallOutcome(
+      await mcpToolsCall(ctx.mcpBase, tool, { repo_id: SEEDED_REPOSITORY_ID }, token),
+    );
     const row = policy.rows.find((r) => r.tool === tool && r.label === "default");
     if (row === undefined || row.method !== "GET") {
-      throw new Error(`the single-repository control needs a GET policy row for ${tool}, got ${row?.method ?? "none"}`);
+      throw new Error(
+        `the single-repository control needs a GET policy row for ${tool}, got ${row?.method ?? "none"}`,
+      );
     }
     const path = row.path.split("$REPO").join(encodeURIComponent(UNGRANTED_REPOSITORY_ID));
     if (!path.includes(encodeURIComponent(UNGRANTED_REPOSITORY_ID))) {
-      throw new Error(`the single-repository control needs a $REPO placeholder in the policy path for ${tool}, got ${row.path}`);
+      throw new Error(
+        `the single-repository control needs a $REPO placeholder in the policy path for ${tool}, got ${row.path}`,
+      );
     }
     const positive = await apiFetchInPage(adminPage, row.method, path);
-    lines.push(`${tool}: granted=${allowed.outcome} ungranted=${denied.outcome} all-scope(ungranted)=${positive.status}`);
+    lines.push(
+      `${tool}: granted=${allowed.outcome} ungranted=${denied.outcome} all-scope(ungranted)=${positive.status}`,
+    );
     if (denied.outcome === "ok") {
-      failures.push(`scope escape: ${tool} answered ok for ungranted repository ${UNGRANTED_REPOSITORY_ID}`);
+      failures.push(
+        `scope escape: ${tool} answered ok for ungranted repository ${UNGRANTED_REPOSITORY_ID}`,
+      );
     }
     if (positive.status !== 200) {
-      failures.push(`positive control: ${tool} via the all-scope session for ${UNGRANTED_REPOSITORY_ID} answered ${positive.status}, not 200 (${path})`);
+      failures.push(
+        `positive control: ${tool} via the all-scope session for ${UNGRANTED_REPOSITORY_ID} answered ${positive.status}, not 200 (${path})`,
+      );
     }
     if (allowed.outcome === "ok") {
       groundedByGrantedOk += 1;
     }
   }
-  process.stdout.write(`\nnegative control (per single-repository tool):\n  ${lines.join("\n  ")}\n\n`);
+  process.stdout.write(
+    `\nnegative control (per single-repository tool):\n  ${lines.join("\n  ")}\n\n`,
+  );
   if (failures.length > 0) {
     throw new Error(`${failures.join("; ")}\n  ${lines.join("\n  ")}`);
   }
   if (groundedByGrantedOk === 0) {
-    throw new Error(`no single-repository tool answered ok for the granted repository, so the refusals prove nothing:\n  ${lines.join("\n  ")}`);
+    throw new Error(
+      `no single-repository tool answered ok for the granted repository, so the refusals prove nothing:\n  ${lines.join("\n  ")}`,
+    );
   }
   return `scoped list = ${JSON.stringify(rows)}; all-scope list = ${JSON.stringify(allScopeIds)}; ${lines.join("; ")}`;
 }
 
 // runCatalogSweep runs every catalog-sweep_* step on the bootstrapped admin page.
-export async function runCatalogSweep(step: AuthE2EStep, adminPage: Page, ctx: CatalogSweepContext): Promise<void> {
+export async function runCatalogSweep(
+  step: AuthE2EStep,
+  adminPage: Page,
+  ctx: CatalogSweepContext,
+): Promise<void> {
   let policy: SweepPolicy | undefined;
   await step("catalog-sweep_policy_loaded", async () => {
     policy = await loadSweepPolicy(ctx.policyPath);
@@ -335,7 +426,11 @@ export async function runCatalogSweep(step: AuthE2EStep, adminPage: Page, ctx: C
 
   let token = "";
   await step("catalog-sweep_personal_token_minted", async () => {
-    token = await driveCreatePersonalTokenViaUI(adminPage, "e2e-catalog-sweep-token", ctx.navTimeoutMs);
+    token = await driveCreatePersonalTokenViaUI(
+      adminPage,
+      "e2e-catalog-sweep-token",
+      ctx.navTimeoutMs,
+    );
     return `personal API token minted via /profile (${token.length} chars)`;
   });
   if (token === "") {
@@ -351,6 +446,10 @@ export async function runCatalogSweep(step: AuthE2EStep, adminPage: Page, ctx: C
   if (listed.length === 0) {
     return;
   }
-  await step("catalog-sweep_every_tool_matches_route_policy", () => sweepEveryTool(ctx, token, adminPage, loaded, listed));
-  await step("catalog-sweep_negative_control_ungranted_repo_unreadable", () => assertNegativeControl(ctx, token, adminPage, loaded));
+  await step("catalog-sweep_every_tool_matches_route_policy", () =>
+    sweepEveryTool(ctx, token, adminPage, loaded, listed),
+  );
+  await step("catalog-sweep_negative_control_ungranted_repo_unreadable", () =>
+    assertNegativeControl(ctx, token, adminPage, loaded),
+  );
 }

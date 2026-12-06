@@ -125,22 +125,17 @@ interface ExposureFindingWire {
 const exposureRanks: ReadonlySet<ExposureRank> = new Set([
   "internet_exposed",
   "network_reachable",
-  "internal"
+  "internal",
 ]);
 
 const traversalStates: ReadonlySet<TraversalState> = new Set([
   "exact",
   "partial",
   "ambiguous",
-  "unresolved"
+  "unresolved",
 ]);
 
-const severities: ReadonlySet<Severity> = new Set([
-  "critical",
-  "high",
-  "medium",
-  "low"
-]);
+const severities: ReadonlySet<Severity> = new Set(["critical", "high", "medium", "low"]);
 
 function parseExposureRank(raw: string | undefined): ExposureRank {
   return raw !== undefined && exposureRanks.has(raw as ExposureRank)
@@ -157,16 +152,14 @@ function parseTraversalState(raw: string | undefined): TraversalState {
 }
 
 function parseSeverity(raw: string | undefined): Severity {
-  return raw !== undefined && severities.has(raw as Severity)
-    ? (raw as Severity)
-    : "low";
+  return raw !== undefined && severities.has(raw as Severity) ? (raw as Severity) : "low";
 }
 
 function nodeFromWire(wire: ExposureNodeWire | undefined): ExposureNode {
   return {
     entityId: wire?.entity_id ?? "",
     name: wire?.name ?? "",
-    labels: wire?.labels ?? []
+    labels: wire?.labels ?? [],
   };
 }
 
@@ -174,7 +167,7 @@ function sinkFromWire(wire: ExposureSinkWire | undefined): ExposureSink {
   return {
     kind: wire?.kind ?? "",
     displayName: wire?.display_name ?? wire?.kind ?? "",
-    node: nodeFromWire(wire?.node)
+    node: nodeFromWire(wire?.node),
   };
 }
 
@@ -185,7 +178,7 @@ function pathFromWire(wire: ExposurePathWire): ExposurePath {
     depth: wire.depth ?? 0,
     state: parseTraversalState(wire.state),
     severity: parseSeverity(wire.severity),
-    reason: wire.reason ?? ""
+    reason: wire.reason ?? "",
   };
 }
 
@@ -194,7 +187,7 @@ function coverageFromWire(wire: ExposureCoverageWire | undefined): ExposureCover
     maxDepth: wire?.max_depth ?? 0,
     pathsFound: wire?.paths_found ?? 0,
     truncated: wire?.truncated ?? false,
-    unresolvedReason: wire?.unresolved_reason ?? ""
+    unresolvedReason: wire?.unresolved_reason ?? "",
   };
 }
 
@@ -212,7 +205,7 @@ function findingFromWire(wire: ExposureFindingWire, truth: EshuTruth | null): Ex
     paths,
     coverage: coverageFromWire(wire.coverage),
     truth,
-    provenance: "live"
+    provenance: "live",
   };
 }
 
@@ -221,7 +214,7 @@ function findingFromWire(wire: ExposureFindingWire, truth: EshuTruth | null): Ex
 // message, never a fabricated path.
 export async function loadExposureFinding(
   client: EshuApiClient,
-  input: ExposurePathInput
+  input: ExposurePathInput,
 ): Promise<ExposureFinding> {
   const body: Record<string, unknown> = {};
   const source = input.source?.trim() ?? "";
@@ -235,10 +228,7 @@ export async function loadExposureFinding(
   }
 
   try {
-    const env = await client.post<ExposureFindingWire>(
-      "/api/v0/impact/trace-exposure-path",
-      body
-    );
+    const env = await client.post<ExposureFindingWire>("/api/v0/impact/trace-exposure-path", body);
     if (env.error !== null) {
       throw new EshuEnvelopeError(env.error);
     }
@@ -257,7 +247,7 @@ export async function loadExposureFinding(
       coverage: { maxDepth: 0, pathsFound: 0, truncated: false, unresolvedReason: "" },
       truth: null,
       provenance: "unavailable",
-      error: error instanceof Error ? error.message : "request failed"
+      error: error instanceof Error ? error.message : "request failed",
     };
   }
 }

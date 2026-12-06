@@ -27,12 +27,16 @@ import (
 const apiRecoveryResponseMargin = time.Minute
 
 func main() {
-	if handled, err := printAPIVersionFlag(os.Args[1:], os.Stdout); handled {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	if handled, err := printAPIVersionFlag(args, stdout); handled {
 		if err != nil {
-			_, _ = fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+			_, _ = fmt.Fprintln(stderr, err)
+			return 1
 		}
-		return
+		return 0
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -40,15 +44,15 @@ func main() {
 
 	bootstrap, err := telemetry.NewBootstrap("eshu-api")
 	if err != nil {
-		fallback := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+		fallback := slog.New(slog.NewJSONHandler(stderr, nil))
 		fallback.Error("api bootstrap failed", "event_name", "runtime.startup.failed", "error", err)
-		os.Exit(1)
+		return 1
 	}
-	logger := newLogger(bootstrap, os.Stderr)
+	logger := newLogger(bootstrap, stderr)
 	providers, err := telemetry.NewProviders(ctx, bootstrap)
 	if err != nil {
 		logger.Error("api telemetry providers failed", telemetry.EventAttr("runtime.startup.failed"), "error", err)
-		os.Exit(1)
+		return 1
 	}
 	defer func() {
 		if err := providers.Shutdown(context.Background()); err != nil {
@@ -58,18 +62,18 @@ func main() {
 	diagnostics, err := statusdiag.New(os.Getenv, providers.TracerProvider)
 	if err != nil {
 		logger.Error("status diagnostic startup failed", telemetry.EventAttr("runtime.startup.failed"), "error", err)
-		os.Exit(1)
+		return 1
 	}
 
 	pprofSrv, err := runtimecfg.NewPprofServer(os.Getenv)
 	if err != nil {
 		logger.Error("pprof server failed", telemetry.EventAttr("runtime.startup.failed"), "error", err)
-		os.Exit(1)
+		return 1
 	}
 	if pprofSrv != nil {
 		if err := pprofSrv.Start(ctx); err != nil {
 			logger.Error("pprof server start failed", telemetry.EventAttr("runtime.startup.failed"), "error", err)
-			os.Exit(1)
+			return 1
 		}
 		logger.Info("pprof server listening", telemetry.EventAttr("runtime.server.listening"), "addr", pprofSrv.Addr())
 		defer func() {
@@ -80,7 +84,7 @@ func main() {
 	mux, cleanup, instruments, err := wireAPI(ctx, os.Getenv, logger, providers.PrometheusHandler, diagnostics)
 	if err != nil {
 		logger.Error("wire api failed", telemetry.EventAttr("runtime.startup.failed"), "error", err)
-		os.Exit(1)
+		return 1
 	}
 	defer cleanup()
 
@@ -90,7 +94,7 @@ func main() {
 	commitSrv, commitCleanup, err := wireCommitListener(ctx, os.Getenv, logger)
 	if err != nil {
 		logger.Error("wire commit listener failed", telemetry.EventAttr("runtime.startup.failed"), "error", err)
-		os.Exit(1)
+		return 1
 	}
 	commitDone := make(chan struct{})
 	if commitSrv != nil {
@@ -165,9 +169,10 @@ func main() {
 	}
 	if mainFailed {
 		logger.Error("api listen failed", telemetry.EventAttr("runtime.server.failed"), "error", serveErr, "address", addr)
-		os.Exit(1)
+		return 1
 	}
 	logger.Info("eshu-api shutdown complete", telemetry.EventAttr("runtime.server.stopped"))
+	return 0
 }
 
 func waitForDiagnosticShutdown(enabled bool, shutdownDone <-chan struct{}) {

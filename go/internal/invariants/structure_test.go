@@ -6,7 +6,11 @@ package invariants
 import (
 	"fmt"
 	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -117,14 +121,37 @@ func noInit(root, dir string) ([]string, error) {
 	return found, nil
 }
 
-// exportSurface reports a projector leaf that exports anything other than one
-// Build function and no types.
-func exportSurface(root, dir string) ([]string, error) {
+const (
+	mcpRouteContractImport = "github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
+	projectorIntentImport  = "github.com/eshu-hq/eshu/go/internal/projector/intent"
+
+	minReducerSubdirs     = 28
+	minMCPRoutePackages   = 24
+	minNamespacePackages  = 15
+	minMCPFamilyPackages  = 11
+	minProjectorSinglePkg = 11
+)
+
+var (
+	namespaceDocMarker = regexp.MustCompile(`(?i)\b(?:documentation(?:-only)?\s+namespace|namespace-only|path\s+namespace|projector\s+namespace|this\s+namespace\s+owns\s+no)\b`)
+
+	projectorMultiBuilderLeaves = map[string]bool{
+		"go/internal/projector/cloud/aws/ec2": true,
+		"go/internal/projector/cloud/aws/s3":  true,
+		"go/internal/projector/cloud/azure":   true,
+		"go/internal/projector/cloud/gcp":     true,
+		"go/internal/projector/kubernetes":    true,
+		"go/internal/projector/security":      true,
+	}
+)
+
+// packageExports returns the non-test exported function names and any exported
+// type findings for dir.
+func packageExports(root, dir string) (functions []string, found []string, err error) {
 	files, err := goFiles(root, dir, false)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var found, functions []string
 	for _, file := range files {
 		if file.isTest() {
 			continue
@@ -144,6 +171,16 @@ func exportSurface(root, dir string) ([]string, error) {
 			}
 		}
 	}
+	return functions, found, nil
+}
+
+// exportSurface reports a projector leaf that exports anything other than one
+// Build function and no types.
+func exportSurface(root, dir string) ([]string, error) {
+	functions, found, err := packageExports(root, dir)
+	if err != nil {
+		return nil, err
+	}
 	switch {
 	case len(functions) != 1:
 		found = append(found, fmt.Sprintf("%s exports %d functions %v, want one builder", dir, len(functions), functions))
@@ -153,27 +190,201 @@ func exportSurface(root, dir string) ([]string, error) {
 	return found, nil
 }
 
+// exportMultiBuilderSurface reports a multi-builder projector leaf that exports
+// types, fewer than two functions, or any non-Build function.
+func exportMultiBuilderSurface(root, dir string) ([]string, error) {
+	functions, found, err := packageExports(root, dir)
+	if err != nil {
+		return nil, err
+	}
+	if len(functions) < 2 {
+		found = append(found, fmt.Sprintf("%s exports %d functions %v, want at least 2 Build functions", dir, len(functions), functions))
+		return found, nil
+	}
+	for _, fn := range functions {
+		if !strings.HasPrefix(fn, "Build") {
+			found = append(found, fmt.Sprintf("%s exports %s, not a Build function", dir, fn))
+		}
+	}
+	return found, nil
+}
+
+func runStructureCheck(t *testing.T, dirs []string, minCount int, label string, check func(root, dir string) ([]string, error)) {
+	t.Helper()
+	if len(dirs) < minCount {
+		t.Fatalf("discovered %d %s, want at least %d", len(dirs), label, minCount)
+	}
+	for _, dir := range dirs {
+		found, err := check(repoRoot, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, finding := range found {
+			t.Error(finding)
+		}
+	}
+}
+
+func reducerSubdirs(t *testing.T) []string {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Join(repoRoot, "go", "internal", "reducer"))
+	if err != nil {
+		t.Fatalf("read go/internal/reducer: %v", err)
+	}
+	var dirs []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() || name == "testdata" || name[0] == '.' || name[0] == '_' {
+			continue
+		}
+		dirs = append(dirs, "go/internal/reducer/"+name)
+	}
+	slices.Sort(dirs)
+	return dirs
+}
+
+func discoverProdImportPackages(t *testing.T, prefix, wantedImport string, exclude map[string]bool) []string {
+	t.Helper()
+	files, err := walkGoFiles(repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	seen := map[string]bool{}
+	for _, file := range files {
+		if !strings.HasPrefix(file.repoRel, prefix) || strings.HasSuffix(file.repoRel, "_test.go") {
+			continue
+		}
+		dir := path.Dir(file.repoRel)
+		if exclude[dir] || seen[dir] {
+			continue
+		}
+		parsed, err := parser.ParseFile(fset, file.disk, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatalf("parse %s: %v", file.repoRel, err)
+		}
+		for _, spec := range parsed.Imports {
+			value, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				t.Fatalf("%s: unquote import %s: %v", file.repoRel, spec.Path.Value, err)
+			}
+			if value == wantedImport {
+				seen[dir] = true
+				break
+			}
+		}
+	}
+	var dirs []string
+	for dir := range seen {
+		dirs = append(dirs, dir)
+	}
+	slices.Sort(dirs)
+	return dirs
+}
+
+func discoverNamespacePackages(t *testing.T) []string {
+	t.Helper()
+	files, err := walkGoFiles(repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, file := range files {
+		if path.Base(file.repoRel) != "doc.go" {
+			continue
+		}
+		src, err := os.ReadFile(file.disk)
+		if err != nil {
+			t.Fatalf("read %s: %v", file.repoRel, err)
+		}
+		if namespaceDocMarker.Match(src) {
+			seen[path.Dir(file.repoRel)] = true
+		}
+	}
+	var dirs []string
+	for dir := range seen {
+		dirs = append(dirs, dir)
+	}
+	slices.Sort(dirs)
+	return dirs
+}
+
+func discoverMCPFamilyPackages(t *testing.T) []string {
+	t.Helper()
+	files, err := walkGoFiles(repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, file := range files {
+		if !strings.HasPrefix(file.repoRel, "go/internal/mcp/") || strings.HasSuffix(file.repoRel, "_test.go") {
+			continue
+		}
+		dir := path.Dir(file.repoRel)
+		if hasAnyTreePrefix(dir, "go/internal/mcp/router", "go/internal/mcp/contract", "go/internal/mcp/result") {
+			continue
+		}
+		seen[dir] = true
+	}
+	var dirs []string
+	for dir := range seen {
+		dirs = append(dirs, dir)
+	}
+	slices.Sort(dirs)
+	return dirs
+}
+
+func hasAnyTreePrefix(dir string, prefixes ...string) bool {
+	for _, prefix := range prefixes {
+		if dir == prefix || strings.HasPrefix(dir, prefix+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 func TestNoDirgateSuppression(t *testing.T) {
 	t.Parallel()
-	checkEach(t, dirgateSuppressions, "52b8b3dbdf")
+	runStructureCheck(t, reducerSubdirs(t), minReducerSubdirs, "reducer subpackages", dirgateSuppressions)
 }
 
 func TestMCPRouteSelectionIsPure(t *testing.T) {
 	t.Parallel()
-	checkEach(t, selectionPurity, "b86fd5fb72")
+	dirs := discoverProdImportPackages(t, "go/internal/mcp/", mcpRouteContractImport, map[string]bool{
+		"go/internal/mcp":        true,
+		"go/internal/mcp/router": true,
+	})
+	runStructureCheck(t, dirs, minMCPRoutePackages, "MCP route-selection packages", selectionPurity)
 }
 
 func TestNamespacePackagesAreDocumentationOnly(t *testing.T) {
 	t.Parallel()
-	checkEach(t, documentationOnly, "665abc727a")
+	runStructureCheck(t, discoverNamespacePackages(t), minNamespacePackages, "documentation-only namespace packages", documentationOnly)
 }
 
 func TestMCPFamiliesDoNotRegisterInInit(t *testing.T) {
 	t.Parallel()
-	checkEach(t, noInit, "89174c0130")
+	runStructureCheck(t, discoverMCPFamilyPackages(t), minMCPFamilyPackages, "MCP family packages", noInit)
 }
 
 func TestProjectorLeavesExportOneBuilder(t *testing.T) {
 	t.Parallel()
-	checkEach(t, exportSurface, "8674cffccd")
+	dirs := discoverProdImportPackages(t, "go/internal/projector/", projectorIntentImport, map[string]bool{
+		"go/internal/projector/runtime": true,
+	})
+	var single, multi []string
+	for _, dir := range dirs {
+		if projectorMultiBuilderLeaves[dir] {
+			multi = append(multi, dir)
+			continue
+		}
+		single = append(single, dir)
+	}
+	for expected := range projectorMultiBuilderLeaves {
+		if !slices.Contains(multi, expected) {
+			t.Fatalf("multi-builder projector leaf %s was not discovered under go/internal/projector/", expected)
+		}
+	}
+	runStructureCheck(t, single, minProjectorSinglePkg, "single-builder projector leaves", exportSurface)
+	runStructureCheck(t, multi, len(projectorMultiBuilderLeaves), "multi-builder projector leaves", exportMultiBuilderSurface)
 }

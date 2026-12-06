@@ -96,8 +96,9 @@ Syntax follows `.gitignore` patterns. See the [.eshuignore reference](../referen
 
 For repositories with 100,000+ lines of code:
 
-1. **Use the default NornicDB or explicit Neo4j stack** — do not use retired
-   local-only graph backends for large graphs
+1. **Use the canonical Neo4j stack** — Neo4j is the supported graph backend
+   for deployment; do not use NornicDB or retired local-only graph backends
+   for large graphs
 2. **Increase graph/backend memory when needed** — tune the backend you selected
 3. **Exclude test fixtures** — add `tests/` to `.eshuignore` if test code inflates the graph without adding signal
 4. **Reuse stable artifacts** — cache the built Eshu binary and any database or bundle artifacts your pipeline already produces, instead of rebuilding them in every stage

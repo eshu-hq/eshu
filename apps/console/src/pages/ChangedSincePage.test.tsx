@@ -27,11 +27,11 @@ function ChangedSinceNavigationHarness({ client }: { readonly client: EshuApiCli
     <>
       <button
         type="button"
-        onClick={() =>
-          navigate(
+        onClick={() => {
+          void navigate(
             "/changed-since?mode=repository&repository=new-repo&since_generation_id=gen-new-prior",
-          )
-        }
+          );
+        }}
       >
         Switch scope
       </button>

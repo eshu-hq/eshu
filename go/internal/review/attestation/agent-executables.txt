@@ -1,0 +1,14 @@
+# Exact, case-sensitive basenames of the supported agent harness executables.
+# One per line; blank lines and lines starting with # are ignored.
+#
+# This is the one list. classify.go embeds it, and the shell fallback in
+# scripts/lib/review-attest-fallback.sh reads the same file, so the two walks
+# cannot disagree about who counts as an agent. A new harness is one line here
+# plus a row in testdata/ancestry-fixtures.tsv.
+claude
+codex
+muse
+opencode
+gemini
+agy
+cursor-agent

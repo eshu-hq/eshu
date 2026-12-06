@@ -59,7 +59,9 @@ function envelopeErrorCode(structured: unknown): string | undefined {
 // payload) throws so it fails the step immediately.
 export function classifyScriptedTokenCall(call: McpJsonRpcResult): ScriptedTokenVerdict {
   if (call.httpStatus !== 200) {
-    throw new Error(`tools/call with the scripted OAuth token expected 200, got ${call.httpStatus}: ${call.bodyText}`);
+    throw new Error(
+      `tools/call with the scripted OAuth token expected 200, got ${call.httpStatus}: ${call.bodyText}`,
+    );
   }
   const structured = extractToolCallStructuredContent(call);
   if (envelopeErrorCode(structured) === retriedErrorCode) {

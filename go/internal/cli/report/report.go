@@ -396,7 +396,7 @@ func envelopeProfile(envelope querycontract.ResponseEnvelope) querycontract.Quer
 // the file at path when path is non-empty, otherwise stdin.
 func ReadBundleInput(in io.Reader, path string) ([]byte, error) {
 	if strings.TrimSpace(path) != "" {
-		raw, err := os.ReadFile(path) // #nosec G304 -- operator-supplied local validation path, not an HTTP request param //nolint:gosec
+		raw, err := os.ReadFile(path) // #nosec G304 -- operator-supplied local validation path, not an HTTP request param //nolint:gosec // operator-supplied local validation path
 		if err != nil {
 			return nil, fmt.Errorf("read report bundle: %w", err)
 		}

@@ -16,13 +16,13 @@ describe("Eshu envelope helpers", () => {
         freshness: { state: "fresh" },
         level: "exact",
         profile: "local_authoritative",
-        reason: "resolved from graph"
-      }
+        reason: "resolved from graph",
+      },
     };
 
     expect(unwrapEnvelope(envelope)).toEqual({
       data: { story: "checkout deploys through ArgoCD" },
-      truth: envelope.truth
+      truth: envelope.truth,
     });
   });
 
@@ -31,9 +31,9 @@ describe("Eshu envelope helpers", () => {
       data: null,
       error: {
         code: "unsupported_capability",
-        message: "requires authoritative graph"
+        message: "requires authoritative graph",
       },
-      truth: null
+      truth: null,
     };
 
     expect(isEshuErrorEnvelope(envelope)).toBe(true);

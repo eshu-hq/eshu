@@ -149,24 +149,34 @@ inform a review without blocking the local run.
 
 ### Exact review attestation
 
-Agents keep the preliminary review packet, verdict, and exact PR title/body in
-local files outside the worktree. After the clean full review, capture a receipt:
+Agents write the review packet (`packet.txt`), verdict (`verdict.md`), and exact
+PR title/body (`claims.md`) under the worktree's own git dir, in
+`<git-dir>/eshu-review/<branch>/`. That directory is outside `git status`, so it
+never dirties the tree. After the clean full review, capture a receipt with no
+flags:
 
 ```bash
-go -C go run ./cmd/ci-gates review-attest capture \
-  --base origin/main \
-  --claims-file "$claims_file" \
-  --review-packet "$review_packet" \
-  --verdict "$review_verdict" \
-  --receipt "$review_receipt"
+go -C go run ./cmd/ci-gates review-attest capture
 ```
 
-Run the same command with `verify` after `make pre-push`. A pass means the
-base, head, diff, worktree, submodules, claims, packet, and verdict are
-byte-for-byte the reviewed inputs. A failure names the changed binding. A rebase
-follows the `eshu-code-review` Rebase Waiver table. Any other change needs a new
-full review. This receipt is local proof for the agent workflow. It does not
-replace GitHub review or a required hosted check, and `make pre-push` does not require community contributors to create one. Before a merge, run the [pre-merge check](local-testing/pre-merge-check.md).
+Run `verify` the same way after `make pre-push`. Capture stores the merge-base
+sha of `origin/main`, and `verify` reuses it, so the receipt survives main
+moving. A missing input is an error that names its path. Explicit `--base`,
+`--claims-file`, `--review-packet`, `--verdict` and `--receipt` flags still win.
+A pass means the base, head, diff, worktree, submodules, claims, packet, and
+verdict are byte-for-byte the reviewed inputs. A failure names the changed
+binding. A rebase follows the `eshu-code-review` Rebase Waiver table. Any other
+change needs a new full review.
+
+The `review-attest-pre-push` hook enforces this at `git push`
+([pre-commit hooks](local-testing/pre-commit-hooks.md#review-receipt-on-agent-pushes)).
+A push with an agent harness in its process ancestry needs a matching receipt,
+a lane the hook can prove from git (tier S, a small rebase conflict fix), or an
+owner order (a prompt line beginning `push it`).
+A human push needs none: the hook prints one line, logs it, and lets it
+through. The receipt is local proof for the agent workflow. It does not replace
+GitHub review or a required hosted check. Before a merge, run the
+[pre-merge check](local-testing/pre-merge-check.md).
 
 For frontend changes, a separate focused preflight mirrors `.github/workflows/frontend.yml`
 (#4216) — root-site and console typecheck/test/build, console a11y (critical +

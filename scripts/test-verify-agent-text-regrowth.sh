@@ -73,12 +73,12 @@ expect_red() {
 }
 
 # GREEN: root AGENTS.md, package doc.go/README.md, kept docs/internal pages
-# (including a design page whose name starts with agent-), nested
-# AGENTS-<topic>.md notes and a name that only ends in AGENTS.md are allowed.
-expect_green "clean tree" "$(new_repo clean go/internal/thing/AGENTS-evidence-history-1.md \
-  docs/AGENTS-notes.md docs/MYAGENTS.md)"
+# (including a design page whose name starts with agent-), and a name that
+# only ends in AGENTS.md are allowed.
+expect_green "clean tree" "$(new_repo clean docs/MYAGENTS.md)"
 
-# Class (a): any AGENTS.md below the root. The allowlist is empty.
+# Class (a): any AGENTS.md below the root and any AGENTS-*.md anywhere (root or
+# nested). The allowlist is empty.
 expect_red "go scoped AGENTS.md" "$(new_repo go-scoped go/internal/thing/AGENTS.md)" \
   "go/internal/thing/AGENTS.md"
 expect_red "go top-level AGENTS.md" "$(new_repo go-top go/AGENTS.md)" "go/AGENTS.md"
@@ -88,11 +88,21 @@ for nested in docs/AGENTS.md scripts/AGENTS.md .claude/AGENTS.md \
   tools/a/b/c/d/AGENTS.md; do
   expect_red "${nested}" "$(new_repo "a-${nested//\//_}" "${nested}")" "${nested}"
 done
+for topic in AGENTS-foo.md docs/AGENTS-notes.md go/internal/thing/AGENTS-topic-1.md; do
+  topic_dir="$(new_repo "topic-${topic//\//_}" "${topic}")"
+  expect_red "topic ${topic}" "${topic_dir}" "${topic}"
+  # Removing the planted AGENTS-*.md file must return the fixture to GREEN.
+  git -C "${topic_dir}" rm -q "${topic}"
+  expect_green "topic ${topic} removed" "${topic_dir}"
+done
 # git ls-files wraps a non-ASCII path in quotes, so the line does not end in
 # AGENTS.md. The fixture pins core.quotePath so the host config cannot hide it.
 quoted_dir="$(new_repo quoted $'docs/caf\303\251/AGENTS.md')"
 git -C "${quoted_dir}" config core.quotePath true
 expect_red "quoted non-ASCII path" "${quoted_dir}" 'docs/caf\303\251/AGENTS.md'
+quoted_topic_dir="$(new_repo quoted-topic $'docs/caf\303\251/AGENTS-notes.md')"
+git -C "${quoted_topic_dir}" config core.quotePath true
+expect_red "quoted non-ASCII AGENTS-*.md path" "${quoted_topic_dir}" 'docs/caf\303\251/AGENTS-notes.md'
 
 # Class (b): agent-process pages directly under docs/internal. The directory
 # is held in a variable so no deleted page is spelled as a full path literal

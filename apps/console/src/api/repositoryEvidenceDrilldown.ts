@@ -3,14 +3,14 @@ import type {
   ContextConsumer,
   ContextResponse,
   DeploymentEvidenceArtifact,
-  StorySection
+  StorySection,
 } from "./repository";
 import { isPresent, nonEmpty } from "./repositoryText";
 import type { ServiceContextResponse } from "./serviceSpotlight";
 
 export function drilldownForStorySection(
   section: StorySection,
-  context: ContextResponse | undefined
+  context: ContextResponse | undefined,
 ): EvidenceDrilldown | undefined {
   switch (section.title) {
     case "api":
@@ -26,7 +26,7 @@ export function drilldownForStorySection(
 
 export function deploymentArtifactDrilldown(
   family: string,
-  artifacts: readonly DeploymentEvidenceArtifact[]
+  artifacts: readonly DeploymentEvidenceArtifact[],
 ): EvidenceDrilldown {
   return {
     metrics: compactMetrics([
@@ -34,8 +34,10 @@ export function deploymentArtifactDrilldown(
       { label: "Evidence items", value: String(artifacts.length) },
       {
         label: "Environments",
-        value: String(new Set(artifacts.map((artifact) => artifact.environment).filter(isPresent)).size)
-      }
+        value: String(
+          new Set(artifacts.map((artifact) => artifact.environment).filter(isPresent)).size,
+        ),
+      },
     ]),
     summary:
       "Artifact evidence is raw proof from deployment files. Use it to verify which repository and path produced the relationship.",
@@ -45,18 +47,27 @@ export function deploymentArtifactDrilldown(
         { key: "repo", label: "Repository" },
         { key: "path", label: "Path" },
         { key: "verb", label: "Verb" },
-        { key: "environment", label: "Environment" }
+        { key: "environment", label: "Environment" },
       ],
       rows: artifacts.slice(0, 12).map((artifact, index) => ({
         cells: {
           environment: artifact.environment ?? "not published",
-          path: nonEmpty(artifact.source_location?.path, artifact.path, artifact.name, "not published"),
-          repo: nonEmpty(artifact.source_repo_name, artifact.source_location?.repo_name, "not published"),
-          verb: nonEmpty(artifact.relationship_type, artifact.evidence_kind, "deployment_evidence")
+          path: nonEmpty(
+            artifact.source_location?.path,
+            artifact.path,
+            artifact.name,
+            "not published",
+          ),
+          repo: nonEmpty(
+            artifact.source_repo_name,
+            artifact.source_location?.repo_name,
+            "not published",
+          ),
+          verb: nonEmpty(artifact.relationship_type, artifact.evidence_kind, "deployment_evidence"),
         },
-        id: `artifact:${artifact.source_repo_name ?? family}:${artifact.path ?? index}:${index}`
-      }))
-    }
+        id: `artifact:${artifact.source_repo_name ?? family}:${artifact.path ?? index}:${index}`,
+      })),
+    },
   };
 }
 
@@ -70,8 +81,11 @@ function apiDrilldown(context: ContextResponse | undefined): EvidenceDrilldown |
   return {
     metrics: compactMetrics([
       { label: "Endpoints", value: String(apiSurface.endpoint_count ?? endpoints.length) },
-      { label: "Methods", value: String(apiSurface.method_count ?? countEndpointMethods(endpoints)) },
-      { label: "Spec files", value: String(sourcePaths.length) }
+      {
+        label: "Methods",
+        value: String(apiSurface.method_count ?? countEndpointMethods(endpoints)),
+      },
+      { label: "Spec files", value: String(sourcePaths.length) },
     ]),
     summary:
       "API evidence lists observed routes, HTTP methods, operation identifiers, and source files when Eshu has them.",
@@ -81,18 +95,23 @@ function apiDrilldown(context: ContextResponse | undefined): EvidenceDrilldown |
         { key: "path", label: "Endpoint" },
         { key: "methods", label: "Methods" },
         { key: "operation", label: "Operation" },
-        { key: "source", label: "Source" }
+        { key: "source", label: "Source" },
       ],
       rows: endpoints.slice(0, 12).map((endpoint, index) => ({
         cells: {
-          methods: normalizeList(endpoint.methods).map((method) => method.toUpperCase()).join(", "),
+          methods: normalizeList(endpoint.methods)
+            .map((method) => method.toUpperCase())
+            .join(", "),
           operation: normalizeList(endpoint.operation_ids).join(", ") || "not published",
           path: nonEmpty(endpoint.path, "/"),
-          source: normalizeList(endpoint.source_paths).join(", ") || sourcePaths.join(", ") || "not published"
+          source:
+            normalizeList(endpoint.source_paths).join(", ") ||
+            sourcePaths.join(", ") ||
+            "not published",
         },
-        id: `endpoint:${endpoint.path ?? index}:${index}`
-      }))
-    }
+        id: `endpoint:${endpoint.path ?? index}:${index}`,
+      })),
+    },
   };
 }
 
@@ -100,7 +119,7 @@ function consumersDrilldown(context: ContextResponse | undefined): EvidenceDrill
   const consumers = [
     ...(context?.consumer_repositories ?? []),
     ...(context?.consumers ?? []),
-    ...(context?.graph_dependents ?? [])
+    ...(context?.graph_dependents ?? []),
   ];
   if (consumers.length === 0) {
     return undefined;
@@ -108,7 +127,10 @@ function consumersDrilldown(context: ContextResponse | undefined): EvidenceDrill
   return {
     metrics: compactMetrics([
       { label: "Consumers", value: String(consumers.length) },
-      { label: "Sample paths", value: String(consumers.flatMap((consumer) => consumer.sample_paths ?? []).length) }
+      {
+        label: "Sample paths",
+        value: String(consumers.flatMap((consumer) => consumer.sample_paths ?? []).length),
+      },
     ]),
     summary:
       "Consumer evidence shows repositories that reference this service through graph relationships or content matches.",
@@ -117,25 +139,26 @@ function consumersDrilldown(context: ContextResponse | undefined): EvidenceDrill
       columns: [
         { key: "repository", label: "Repository" },
         { key: "evidence", label: "Evidence" },
-        { key: "path", label: "Sample path" }
+        { key: "path", label: "Sample path" },
       ],
       rows: consumers.slice(0, 12).map((consumer, index) => ({
         cells: {
-          evidence: normalizeList([
-            ...(consumer.evidence_kinds ?? []),
-            ...(consumer.consumer_kinds ?? [])
-          ]).join(", ") || "reference",
+          evidence:
+            normalizeList([
+              ...(consumer.evidence_kinds ?? []),
+              ...(consumer.consumer_kinds ?? []),
+            ]).join(", ") || "reference",
           path: consumer.sample_paths?.[0] ?? "not published",
-          repository: consumerName(consumer)
+          repository: consumerName(consumer),
         },
-        id: `consumer:${consumerName(consumer)}:${index}`
-      }))
-    }
+        id: `consumer:${consumerName(consumer)}:${index}`,
+      })),
+    },
   };
 }
 
 function deploymentShapeDrilldown(
-  context: ContextResponse | undefined
+  context: ContextResponse | undefined,
 ): EvidenceDrilldown | undefined {
   const lanes = context?.deployment_lanes ?? [];
   if (lanes.length === 0) {
@@ -144,8 +167,14 @@ function deploymentShapeDrilldown(
   return {
     metrics: compactMetrics([
       { label: "Deployment lanes", value: String(lanes.length) },
-      { label: "Source repos", value: String(new Set(lanes.flatMap((lane) => lane.source_repositories ?? [])).size) },
-      { label: "Environments", value: String(new Set(lanes.flatMap((lane) => lane.environments ?? [])).size) }
+      {
+        label: "Source repos",
+        value: String(new Set(lanes.flatMap((lane) => lane.source_repositories ?? [])).size),
+      },
+      {
+        label: "Environments",
+        value: String(new Set(lanes.flatMap((lane) => lane.environments ?? [])).size),
+      },
     ]),
     summary:
       "Deployment shape separates runtime lanes from source repositories so Kubernetes, ArgoCD, Helm, Terraform, and ECS are not flattened together.",
@@ -155,18 +184,18 @@ function deploymentShapeDrilldown(
         { key: "lane", label: "Lane" },
         { key: "sources", label: "Sources" },
         { key: "environments", label: "Environments" },
-        { key: "verbs", label: "Relationship verbs" }
+        { key: "verbs", label: "Relationship verbs" },
       ],
       rows: lanes.slice(0, 12).map((lane, index) => ({
         cells: {
           environments: normalizeList(lane.environments).join(", ") || "not published",
           lane: humanizeToken(lane.lane_type ?? "deployment"),
           sources: normalizeList(lane.source_repositories).join(", ") || "not published",
-          verbs: normalizeList(lane.relationship_types).join(", ") || "not published"
+          verbs: normalizeList(lane.relationship_types).join(", ") || "not published",
         },
-        id: `lane:${lane.lane_type ?? index}:${index}`
-      }))
-    }
+        id: `lane:${lane.lane_type ?? index}:${index}`,
+      })),
+    },
   };
 }
 
@@ -175,12 +204,9 @@ function compactMetrics(metrics: readonly EvidenceMetric[]): readonly EvidenceMe
 }
 
 function countEndpointMethods(
-  endpoints: NonNullable<ServiceContextResponse["api_surface"]>["endpoints"]
+  endpoints: NonNullable<ServiceContextResponse["api_surface"]>["endpoints"],
 ): number {
-  return (endpoints ?? []).reduce(
-    (total, endpoint) => total + (endpoint.methods?.length ?? 0),
-    0
-  );
+  return (endpoints ?? []).reduce((total, endpoint) => total + (endpoint.methods?.length ?? 0), 0);
 }
 
 function consumerName(consumer: ContextConsumer): string {
@@ -188,7 +214,7 @@ function consumerName(consumer: ContextConsumer): string {
 }
 
 function normalizeList(
-  values: readonly (string | undefined)[] | readonly string[] | null | undefined
+  values: readonly (string | undefined)[] | readonly string[] | null | undefined,
 ): readonly string[] {
   return (values ?? []).filter((value): value is string => isPresent(value));
 }

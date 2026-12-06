@@ -13,11 +13,12 @@ interface PacketRow {
 }
 
 export function InvestigationEvidencePacketReader({
-  packet
+  packet,
 }: InvestigationEvidencePacketReaderProps): React.JSX.Element {
   const supported = packet.answer.supported === true;
   const truncated = packet.bounds.truncated === true;
-  const redactionProfile = textField(packet.redaction, "profile") || textField(packet.redaction, "redaction_profile");
+  const redactionProfile =
+    textField(packet.redaction, "profile") || textField(packet.redaction, "redaction_profile");
 
   return (
     <section className="evidence-packet-reader" aria-label="Investigation evidence packet">
@@ -36,13 +37,40 @@ export function InvestigationEvidencePacketReader({
       <div className="evidence-packet-reader-grid">
         <PacketSummary packet={packet} redactionProfile={redactionProfile} />
         <PacketObjectPanel title="Packet bounds" value={packet.bounds} />
-        <PacketList title="Source facts" empty="No source facts returned." rows={packet.sourceFacts} />
-        <PacketList title="Reducer decisions" empty="No reducer decisions returned." rows={packet.reducerDecisions} />
-        <PacketList title="Graph answers" empty="No graph answers returned." rows={packet.graphAnswers} />
-        <PacketList title="Missing evidence" empty="No missing evidence returned." rows={packet.missingEvidence} />
-        <PacketList title="Semantic observations" empty="No semantic observations returned." rows={packet.semanticObservations} />
-        <PacketList title="Reproduce handles" empty="No reproduce handles returned." rows={packet.reproduce} />
-        <PacketObjectPanel title="Redaction and validation" value={{ ...packet.redaction, ...packet.validation }} />
+        <PacketList
+          title="Source facts"
+          empty="No source facts returned."
+          rows={packet.sourceFacts}
+        />
+        <PacketList
+          title="Reducer decisions"
+          empty="No reducer decisions returned."
+          rows={packet.reducerDecisions}
+        />
+        <PacketList
+          title="Graph answers"
+          empty="No graph answers returned."
+          rows={packet.graphAnswers}
+        />
+        <PacketList
+          title="Missing evidence"
+          empty="No missing evidence returned."
+          rows={packet.missingEvidence}
+        />
+        <PacketList
+          title="Semantic observations"
+          empty="No semantic observations returned."
+          rows={packet.semanticObservations}
+        />
+        <PacketList
+          title="Reproduce handles"
+          empty="No reproduce handles returned."
+          rows={packet.reproduce}
+        />
+        <PacketObjectPanel
+          title="Redaction and validation"
+          value={{ ...packet.redaction, ...packet.validation }}
+        />
       </div>
     </section>
   );
@@ -50,21 +78,24 @@ export function InvestigationEvidencePacketReader({
 
 function PacketSummary({
   packet,
-  redactionProfile
+  redactionProfile,
 }: {
   readonly packet: InvestigationEvidencePacket;
   readonly redactionProfile: string;
 }): React.JSX.Element {
   const family = textField(packet.identity, "family");
   const summary = textField(packet.answer, "summary");
-  const truthClass = textField(packet.answer, "truth_class") || textField(packet.answer, "truthClass");
+  const truthClass =
+    textField(packet.answer, "truth_class") || textField(packet.answer, "truthClass");
   return (
     <section className="evidence-packet-panel" aria-label="Packet answer">
       <h4>Packet answer</h4>
       <div className="evidence-packet-tags">
         {family.length > 0 ? <span>{family}</span> : null}
         {truthClass.length > 0 ? <span>{truthClass}</span> : null}
-        {packet.refusal.length > 0 && packet.refusal !== "none" ? <Badge tone="warn">{packet.refusal}</Badge> : null}
+        {packet.refusal.length > 0 && packet.refusal !== "none" ? (
+          <Badge tone="warn">{packet.refusal}</Badge>
+        ) : null}
         {redactionProfile.length > 0 ? <span>{redactionProfile}</span> : null}
       </div>
       {summary.length > 0 ? <p>{summary}</p> : <p className="empty">No packet summary returned.</p>}
@@ -74,7 +105,7 @@ function PacketSummary({
 
 function PacketObjectPanel({
   title,
-  value
+  value,
 }: {
   readonly title: string;
   readonly value: Record<string, unknown>;
@@ -104,7 +135,7 @@ function PacketObjectPanel({
 function PacketList({
   empty,
   rows,
-  title
+  title,
 }: {
   readonly empty: string;
   readonly rows: readonly Record<string, unknown>[];
@@ -131,9 +162,19 @@ function PacketList({
 }
 
 function packetRow(row: Record<string, unknown>, index: number): PacketRow {
-  const label = firstTextField(row, [
-    "fact_id", "stable_key", "id", "decision_id", "edge_id", "hop", "route", "tool", "command", "kind"
-  ]) || `row ${index + 1}`;
+  const label =
+    firstTextField(row, [
+      "fact_id",
+      "stable_key",
+      "id",
+      "decision_id",
+      "edge_id",
+      "hop",
+      "route",
+      "tool",
+      "command",
+      "kind",
+    ]) || `row ${index + 1}`;
   const detail = Object.entries(row)
     .filter(([key]) => key !== "payload" && key !== "raw_payload")
     .filter(([key, raw]) => key !== label && renderedValue(raw).length > 0)
@@ -143,7 +184,7 @@ function packetRow(row: Record<string, unknown>, index: number): PacketRow {
   return {
     detail,
     key: `${label}:${index}`,
-    label
+    label,
   };
 }
 
@@ -164,7 +205,10 @@ function renderedValue(value: unknown): string {
   if (typeof value === "string") return value;
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   if (Array.isArray(value)) {
-    return value.map(renderedValue).filter((item) => item.length > 0).join(", ");
+    return value
+      .map(renderedValue)
+      .filter((item) => item.length > 0)
+      .join(", ");
   }
   if (typeof value === "object" && value !== null) {
     return JSON.stringify(value);
