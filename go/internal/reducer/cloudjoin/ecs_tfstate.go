@@ -12,12 +12,14 @@ const DefaultECSTfstateLookupCap = 5000
 // ECSTfstateClaim is one applied-state claim for an aws_ecs_service read from
 // an active terraform_state_resource fact generation.
 type ECSTfstateClaim struct {
-	Name       string
-	Cluster    string
-	RepoID     string
-	Path       string
-	Address    string
-	ServiceARN string
+	ScopeID       string
+	Name          string
+	Cluster       string
+	RepoID        string
+	Path          string
+	Address       string
+	ServiceARN    string
+	RepoAmbiguous bool
 }
 
 // ECSTfstateResult is a bounded active terraform_state_resource lookup result.

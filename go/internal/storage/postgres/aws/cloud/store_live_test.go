@@ -1,0 +1,631 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package cloud_test
+
+//eshu:readiness live-postgres-readiness
+//eshu:readiness:reason #12221 disposable PostgreSQL 18 proof for storage/postgres/aws/cloud: verifies real terraformstate.Parse aws_ecs_service claim extraction, superseded vs active generation filtering, indexed scaled EXPLAIN (ANALYZE, BUFFERS) plans for LoadSiblingTargets and ListECSTfstateClaims, and multi-worker contention safety
+//eshu:readiness:env ESHU_AWS_CLOUD_STORE_PROOF_DISPOSABLE ESHU_AWS_CLOUD_STORE_PROOF_DSN
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	"github.com/eshu-hq/eshu/go/internal/redact"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	awscloud "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/cloud"
+	"github.com/eshu-hq/eshu/go/internal/terraformschema"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
+)
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if errs := postgresproof.DiscardBootstrapTemplates(); len(errs) > 0 {
+		for _, err := range errs {
+			fmt.Fprintf(os.Stderr, "discard bootstrap template: %v\n", err)
+		}
+		if code == 0 {
+			code = 1
+		}
+	}
+	os.Exit(code)
+}
+
+func openAWSCloudProofDB(t *testing.T) (context.Context, *sql.DB) {
+	t.Helper()
+	dsn := strings.TrimSpace(os.Getenv("ESHU_AWS_CLOUD_STORE_PROOF_DSN"))
+	optIn := strings.TrimSpace(os.Getenv("ESHU_AWS_CLOUD_STORE_PROOF_DISPOSABLE"))
+	if dsn != "" {
+		var err error
+		dsn, err = postgresproof.WithDatabase(dsn, "postgres")
+		if err != nil {
+			t.Fatalf("retarget aws/cloud proof DSN to postgres: %v", err)
+		}
+	}
+	template := postgresproof.OpenBootstrapTemplate(t, dsn, optIn, 5*time.Minute,
+		postgresproof.FlavourPublicBootstrap,
+		func(ctx context.Context, database *sql.DB) error {
+			return postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: database})
+		})
+	return postgresproof.OpenBootstrapTemplateClone(t, dsn, optIn, 5*time.Minute, template)
+}
+
+func mustExecLiveSQL(ctx context.Context, t *testing.T, execer interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, label, stmt string, args ...any,
+) {
+	t.Helper()
+	if _, err := execer.ExecContext(ctx, stmt, args...); err != nil {
+		t.Fatalf("%s: %v", label, err)
+	}
+}
+
+func seedRepoWithS3Backend(
+	ctx context.Context,
+	t *testing.T,
+	db *sql.DB,
+	repoID, bucket, key string,
+	now time.Time,
+) {
+	t.Helper()
+	scopeID := "repository:" + repoID
+	genID := "gen-" + repoID + "-1"
+	mustExecLiveSQL(ctx, t, db, "seed repo scope "+repoID, `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+VALUES ($1, 'repository', 'git', $2, 'git', $2, $3, $3, 'active', $4, '{}'::jsonb)`, scopeID, repoID, now, genID)
+	mustExecLiveSQL(ctx, t, db, "seed repo gen "+repoID, `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, source_commit_sha, observed_at, ingested_at, activated_at, status, payload)
+VALUES ($1, $2, 'sync', $3, $4, $4, $4, 'active', '{}'::jsonb)`, genID, scopeID, "sha-"+repoID, now)
+	repoPayload, _ := json.Marshal(map[string]any{"repo_id": repoID, "local_path": "/" + repoID})
+	mustExecLiveSQL(ctx, t, db, "seed repo fact "+repoID, `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, 'repository', $4, 'git', $4, $5, $5, $6::jsonb)`, "fact-"+repoID+"-repo", scopeID, genID, scopeID, now, string(repoPayload))
+	backendPayload, _ := json.Marshal(map[string]any{
+		"repo_id":       repoID,
+		"relative_path": "backend.tf",
+		"parsed_file_data": map[string]any{
+			"terraform_backends": []map[string]any{{
+				"backend_kind":      "s3",
+				"bucket":            bucket,
+				"bucket_is_literal": true,
+				"key":               key,
+				"key_is_literal":    true,
+				"region":            "us-east-1",
+				"region_is_literal": true,
+			}},
+		},
+	})
+	mustExecLiveSQL(ctx, t, db, "seed backend fact "+repoID, `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, 'file', $4, 'git', $4, $5, $5, $6::jsonb)`, "fact-"+repoID+"-backend", scopeID, genID, "file:"+repoID+":backend.tf", now, string(backendPayload))
+}
+
+func parseAndInsertRealTfstateGeneration(
+	ctx context.Context,
+	t *testing.T,
+	db *sql.DB,
+	stScope scope.IngestionScope,
+	serial int64,
+	lineage string,
+	status string,
+	bucket, key, svcName, clusterARN, serviceARN string,
+	tombstone bool,
+	now time.Time,
+) {
+	t.Helper()
+	resolver, err := terraformstate.LoadPackagedSchemaResolver(terraformschema.DefaultSchemaDir())
+	if err != nil {
+		t.Fatalf("LoadPackagedSchemaResolver: %v", err)
+	}
+	rKey, err := redact.NewKey([]byte("live-proof-redaction-key"))
+	if err != nil {
+		t.Fatalf("NewKey: %v", err)
+	}
+	rules, err := redact.NewRuleSet("tfstate-v1", []string{"password"})
+	if err != nil {
+		t.Fatalf("NewRuleSet: %v", err)
+	}
+	stGen, err := scope.NewTerraformStateSnapshotGeneration(stScope.ScopeID, serial, lineage, now)
+	if err != nil {
+		t.Fatalf("NewTerraformStateSnapshotGeneration: %v", err)
+	}
+	rawState := fmt.Sprintf(`{
+		"version": 4,
+		"serial": %d,
+		"lineage": %q,
+		"resources": [{
+			"module": "module.ecs",
+			"mode": "managed",
+			"type": "aws_ecs_service",
+			"name": %q,
+			"provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+			"instances": [{
+				"schema_version": 0,
+				"attributes": {
+					"id": %q,
+					"name": %q,
+					"cluster": %q
+				}
+			}]
+		}]
+	}`, serial, lineage, svcName, serviceARN, svcName, clusterARN)
+	parsed, err := terraformstate.Parse(ctx, strings.NewReader(rawState), terraformstate.ParseOptions{
+		Scope:          stScope,
+		Generation:     stGen,
+		Source:         terraformstate.StateKey{BackendKind: terraformstate.BackendS3, Locator: fmt.Sprintf("s3://%s/%s", bucket, key)},
+		ObservedAt:     now,
+		RedactionKey:   rKey,
+		RedactionRules: rules,
+		SchemaResolver: resolver,
+		FencingToken:   serial,
+	})
+	if err != nil {
+		t.Fatalf("terraformstate.Parse: %v", err)
+	}
+
+	mustExecLiveSQL(ctx, t, db, "upsert state scope", `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+VALUES ($1, 'state_snapshot', 'terraform_state', $2, 'terraform_state', $3, $4, $4, 'active', CASE WHEN $5 = 'active' THEN $6 ELSE NULL END, '{}'::jsonb)
+ON CONFLICT (scope_id) DO UPDATE SET active_generation_id = CASE WHEN $5 = 'active' THEN EXCLUDED.active_generation_id ELSE ingestion_scopes.active_generation_id END`,
+		stScope.ScopeID, fmt.Sprintf("s3://%s/%s", bucket, key), stScope.PartitionKey, now, status, stGen.GenerationID)
+	mustExecLiveSQL(ctx, t, db, "insert state gen", `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, activated_at, status, payload)
+VALUES ($1, $2, 'snapshot', $3, $3, $3, $4, '{}'::jsonb)`, stGen.GenerationID, stScope.ScopeID, now, status)
+
+	for _, env := range parsed.Facts {
+		if env.FactKind != "terraform_state_resource" {
+			continue
+		}
+		if _, hasRepo := env.Payload["repo_id"]; hasRepo {
+			t.Fatalf("real terraform_state_resource unexpectedly contains repo_id: %+v", env.Payload)
+		}
+		if _, hasPath := env.Payload["path"]; hasPath {
+			t.Fatalf("real terraform_state_resource unexpectedly contains path: %+v", env.Payload)
+		}
+		rawPayload, mErr := json.Marshal(env.Payload)
+		if mErr != nil {
+			t.Fatalf("marshal payload: %v", mErr)
+		}
+		mustExecLiveSQL(ctx, t, db, "insert real tfstate resource fact", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+VALUES ($1, $2, $3, $4, $5, 'terraform_state', $6, $7, $7, $8, $9::jsonb)`,
+			fmt.Sprintf("%s-serial-%d", env.FactID, serial), stScope.ScopeID, stGen.GenerationID,
+			env.FactKind, env.StableFactKey, env.SourceRef.SourceRecordID, now, tombstone, string(rawPayload))
+	}
+}
+
+func TestECSTfstateStoreLiveRealParseAndSupersededGenerations(t *testing.T) {
+	ctx, db := openAWSCloudProofDB(t)
+	now := time.Now().UTC()
+
+	const (
+		bucket     = "orders-tfstate"
+		keyOwned   = "prod/orders.tfstate"
+		keyAmbig   = "shared/ambig.tfstate"
+		clusterARN = "arn:aws:ecs:us-east-1:123456789012:cluster/prod"
+	)
+	seedRepoWithS3Backend(ctx, t, db, "repo-orders", bucket, keyOwned, now)
+	seedRepoWithS3Backend(ctx, t, db, "repo-shared-a", bucket, keyAmbig, now)
+	seedRepoWithS3Backend(ctx, t, db, "repo-shared-b", bucket, keyAmbig, now)
+
+	ownedScope, err := scope.NewTerraformStateSnapshotScope("", "s3", "s3://"+bucket+"/"+keyOwned, nil)
+	if err != nil {
+		t.Fatalf("NewTerraformStateSnapshotScope(owned): %v", err)
+	}
+	ambigScope, err := scope.NewTerraformStateSnapshotScope("", "s3", "s3://"+bucket+"/"+keyAmbig, nil)
+	if err != nil {
+		t.Fatalf("NewTerraformStateSnapshotScope(ambig): %v", err)
+	}
+
+	// Superseded serial 1 (stale service name + old ARN) MUST NOT be returned.
+	parseAndInsertRealTfstateGeneration(ctx, t, db, ownedScope, 1, "lin-owned", "superseded",
+		bucket, keyOwned, "orders-stale", clusterARN,
+		"arn:aws:ecs:us-east-1:123456789012:service/prod/orders-stale", false, now.Add(-time.Hour))
+	// Active serial 2 with real AWS provider v5 attributes.id ARN.
+	wantARN := "arn:aws:ecs:us-east-1:123456789012:service/prod/orders"
+	parseAndInsertRealTfstateGeneration(ctx, t, db, ownedScope, 2, "lin-owned", "active",
+		bucket, keyOwned, "orders", clusterARN, wantARN, false, now)
+	// Active tombstoned service MUST NOT be returned.
+	parseAndInsertRealTfstateGeneration(ctx, t, db, ownedScope, 3, "lin-tomb", "superseded",
+		bucket, keyOwned, "orders-tomb", clusterARN,
+		"arn:aws:ecs:us-east-1:123456789012:service/prod/orders-tomb", true, now)
+	// Ambiguous backend scope (two config repos own the same state locator).
+	parseAndInsertRealTfstateGeneration(ctx, t, db, ambigScope, 1, "lin-ambig", "active",
+		bucket, keyAmbig, "billing", clusterARN,
+		"arn:aws:ecs:us-east-1:123456789012:service/prod/billing", false, now)
+
+	store := awscloud.NewECSTfstateStore(postgres.SQLDB{DB: db}, 0)
+	store.BackendResolver = tfstatebackend.NewResolver(postgres.TerraformDriftOverlay{
+		Store: postgres.NewFactStore(postgres.SQLDB{DB: db}),
+	})
+
+	res, err := store.ListECSTfstateClaims(ctx, []string{"orders", "orders-stale", "orders-tomb", "billing"})
+	if err != nil {
+		t.Fatalf("ListECSTfstateClaims: %v", err)
+	}
+	if !res.Complete || len(res.Claims) != 2 {
+		t.Fatalf("claims = %+v (complete=%v), want exactly 2 active non-tombstoned claims", res.Claims, res.Complete)
+	}
+	byName := map[string]cloudjoin.ECSTfstateClaim{}
+	for _, c := range res.Claims {
+		byName[c.Name] = c
+	}
+	ordersClaim, ok := byName["orders"]
+	if !ok || ordersClaim.ServiceARN != wantARN || ordersClaim.RepoID != "repo-orders" || ordersClaim.RepoAmbiguous {
+		t.Fatalf("ordersClaim = %+v, want ServiceARN=%s RepoID=repo-orders RepoAmbiguous=false", ordersClaim, wantARN)
+	}
+	billingClaim, ok := byName["billing"]
+	if !ok || !billingClaim.RepoAmbiguous || billingClaim.RepoID != "" {
+		t.Fatalf("billingClaim = %+v, want RepoAmbiguous=true RepoID=\"\"", billingClaim)
+	}
+}
+
+func seedScaledAWSAndTfstateCorpus(ctx context.Context, t *testing.T, db *sql.DB) ([]string, []string) {
+	t.Helper()
+	now := time.Now().UTC()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("BeginTx: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// 500 decoy repo scopes + 64 other-region AWS decoy scopes with overlapping anchors.
+	mustExecLiveSQL(ctx, t, tx, "seed decoy repo scopes", `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+SELECT 'repo:decoy-' || i, 'repository', 'git', 'decoy-' || i, 'git', 'decoy-' || i, $1, $1, 'active', 'gen-decoy-' || i, '{}'::jsonb
+FROM generate_series(1, 500) AS g(i)`, now)
+	mustExecLiveSQL(ctx, t, tx, "seed decoy repo gens", `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, activated_at, status, payload)
+SELECT 'gen-decoy-' || i, 'repo:decoy-' || i, 'sync', $1, $1, $1, 'active', '{}'::jsonb
+FROM generate_series(1, 500) AS g(i)`, now)
+	mustExecLiveSQL(ctx, t, tx, "seed decoy repo facts", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT 'fact-decoy-' || i, 'repo:decoy-' || i, 'gen-decoy-' || i, 'file', 'f-' || i, 'git', 'f-' || i, $1, $1, FALSE, '{"repo_id":"repo:decoy","relative_path":"main.tf"}'::jsonb
+FROM generate_series(1, 500) AS g(i)`, now)
+
+	// 128 target-region AWS scopes: 96 committed + 32 uncommitted/pending, 40 active aws_resource facts each (5,120 rows) + superseded gen rows.
+	mustExecLiveSQL(ctx, t, tx, "seed aws scopes", `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+SELECT 'aws:123456789012:us-east-1:svc' || s, 'aws_account_region', 'aws', '123456789012:us-east-1', 'aws', 'aws:123456789012:us-east-1', $1, $1, 'active', 'gen-aws-act-' || s, '{}'::jsonb
+FROM generate_series(1, 128) AS s`, now)
+	mustExecLiveSQL(ctx, t, tx, "seed aws active gens", `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, activated_at, status, payload)
+SELECT 'gen-aws-act-' || s, 'aws:123456789012:us-east-1:svc' || s, 'sync', $1, $1, $1, 'active', '{}'::jsonb
+FROM generate_series(1, 128) AS s`, now)
+	mustExecLiveSQL(ctx, t, tx, "seed aws superseded gens", `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, activated_at, status, payload)
+SELECT 'gen-aws-sup-' || s, 'aws:123456789012:us-east-1:svc' || s, 'sync', $1, $1, $1, 'superseded', '{}'::jsonb
+FROM generate_series(1, 128) AS s`, now)
+	mustExecLiveSQL(ctx, t, tx, "seed aws committed phases", `
+INSERT INTO graph_projection_phase_state (scope_id, acceptance_unit_id, source_run_id, generation_id, keyspace, phase, committed_at, updated_at)
+SELECT 'aws:123456789012:us-east-1:svc' || s, 'aws_resource_materialization:aws:123456789012:us-east-1:svc' || s, 'gen-aws-act-' || s, 'gen-aws-act-' || s, 'cloud_resource_uid', 'canonical_nodes_committed', $1, $1
+FROM generate_series(1, 96) AS s ON CONFLICT DO NOTHING`, now)
+	mustExecLiveSQL(ctx, t, tx, "seed aws active facts", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT
+    'fact-aws-' || s || '-' || r,
+    'aws:123456789012:us-east-1:svc' || s,
+    'gen-aws-act-' || s,
+    'aws_resource',
+    'aws:' || s || ':' || r,
+    'aws',
+    'aws:' || s || ':' || r,
+    $1, $1, FALSE,
+    jsonb_build_object(
+        'account_id', '123456789012',
+        'region', 'us-east-1',
+        'resource_type', 'aws_kms_key',
+        'resource_id', 'key-' || s || '-' || r,
+        'arn', 'arn:aws:kms:us-east-1:123456789012:key/k-' || s || '-' || r,
+        'correlation_anchors', CASE WHEN r = 1 THEN jsonb_build_array('subnet-' || s) ELSE '[]'::jsonb END
+    )
+FROM generate_series(1, 128) AS s, generate_series(1, 40) AS r`, now)
+	mustExecLiveSQL(ctx, t, tx, "seed aws superseded facts", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT
+    'fact-aws-sup-' || s || '-' || r,
+    'aws:123456789012:us-east-1:svc' || s,
+    'gen-aws-sup-' || s,
+    'aws_resource',
+    'aws-sup:' || s || ':' || r,
+    'aws',
+    'aws-sup:' || s || ':' || r,
+    $1, $1, FALSE,
+    jsonb_build_object('account_id', '123456789012', 'region', 'us-east-1', 'resource_type', 'aws_kms_key', 'resource_id', 'key-sup-' || s || '-' || r, 'arn', 'arn:aws:kms:us-east-1:123456789012:key/k-sup-' || s || '-' || r)
+FROM generate_series(1, 64) AS s, generate_series(1, 10) AS r`, now)
+
+	// 128 state_snapshot scopes x 25 terraform_state_resource rows (3,200 active + 128 superseded ECS rows).
+	mustExecLiveSQL(ctx, t, tx, "seed tf scopes", `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+SELECT 'state_snapshot:s3:scaled-' || s, 'state_snapshot', 'terraform_state', 's3://b/scaled-' || s, 'terraform_state', 'terraform_state:s3:scaled-' || s, $1, $1, 'active', 'gen-tf-act-' || s, '{}'::jsonb
+FROM generate_series(1, 128) AS s`, now)
+	mustExecLiveSQL(ctx, t, tx, "seed tf active gens", `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, activated_at, status, payload)
+SELECT 'gen-tf-act-' || s, 'state_snapshot:s3:scaled-' || s, 'snapshot', $1, $1, $1, 'active', '{}'::jsonb
+FROM generate_series(1, 128) AS s`, now)
+	mustExecLiveSQL(ctx, t, tx, "seed tf superseded gens", `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, activated_at, status, payload)
+SELECT 'gen-tf-sup-' || s, 'state_snapshot:s3:scaled-' || s, 'snapshot', $1, $1, $1, 'superseded', '{}'::jsonb
+FROM generate_series(1, 128) AS s`, now)
+	mustExecLiveSQL(ctx, t, tx, "seed tf active facts", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT
+    'fact-tf-act-' || s || '-' || r,
+    'state_snapshot:s3:scaled-' || s,
+    'gen-tf-act-' || s,
+    'terraform_state_resource',
+    'tf:' || s || ':' || r,
+    'terraform_state',
+    'tf:' || s || ':' || r,
+    $1, $1, FALSE,
+    CASE WHEN r = 1 THEN
+        jsonb_build_object(
+            'address', 'aws_ecs_service.svc_' || s,
+            'mode', 'managed',
+            'type', 'aws_ecs_service',
+            'name', 'svc_' || s,
+            'provider', 'provider["registry.terraform.io/hashicorp/aws"]',
+            'attributes', jsonb_build_object(
+                'id', 'arn:aws:ecs:us-east-1:123456789012:service/prod/orders-' || s,
+                'name', 'orders-' || s,
+                'cluster', 'arn:aws:ecs:us-east-1:123456789012:cluster/prod'
+            )
+        )
+    ELSE
+        jsonb_build_object(
+            'address', 'aws_s3_bucket.b_' || s || '_' || r,
+            'mode', 'managed',
+            'type', 'aws_s3_bucket',
+            'name', 'b_' || s || '_' || r,
+            'provider', 'provider["registry.terraform.io/hashicorp/aws"]',
+            'attributes', jsonb_build_object('id', 'b-' || s || '-' || r, 'bucket', 'b-' || s || '-' || r)
+        )
+    END
+FROM generate_series(1, 128) AS s, generate_series(1, 25) AS r`, now)
+	mustExecLiveSQL(ctx, t, tx, "seed tf superseded ecs facts", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT
+    'fact-tf-sup-' || s,
+    'state_snapshot:s3:scaled-' || s,
+    'gen-tf-sup-' || s,
+    'terraform_state_resource',
+    'tf-sup:' || s,
+    'terraform_state',
+    'tf-sup:' || s,
+    $1, $1, FALSE,
+    jsonb_build_object(
+        'address', 'aws_ecs_service.svc_' || s,
+        'mode', 'managed',
+        'type', 'aws_ecs_service',
+        'name', 'svc_' || s,
+        'provider', 'provider["registry.terraform.io/hashicorp/aws"]',
+        'attributes', jsonb_build_object('id', 'arn:aws:ecs:us-east-1:123456789012:service/prod/orders-' || s, 'name', 'orders-' || s, 'cluster', 'arn:aws:ecs:us-east-1:123456789012:cluster/old')
+    )
+FROM generate_series(1, 128) AS s`, now)
+
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("Commit scaled fixture: %v", err)
+	}
+	mustExecLiveSQL(ctx, t, db, "ANALYZE scaled corpus", `ANALYZE`)
+
+	scopeIDs := make([]string, 96)
+	genIDs := make([]string, 96)
+	for i := range scopeIDs {
+		scopeIDs[i] = fmt.Sprintf("aws:123456789012:us-east-1:svc%d", i+1)
+		genIDs[i] = fmt.Sprintf("gen-aws-act-%d", i+1)
+	}
+	return scopeIDs, genIDs
+}
+
+type explainQueryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func runExplainLines(ctx context.Context, t *testing.T, q explainQueryer, label, stmtPrefix, query string, args ...any) string {
+	t.Helper()
+	rows, err := q.QueryContext(ctx, stmtPrefix+query, args...)
+	if err != nil {
+		t.Fatalf("%s explain: %v", label, err)
+	}
+	defer rows.Close()
+	var lines []string
+	for rows.Next() {
+		var line string
+		if sErr := rows.Scan(&line); sErr != nil {
+			t.Fatalf("%s scan explain: %v", label, sErr)
+		}
+		lines = append(lines, line)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("%s rows.Err: %v", label, err)
+	}
+	joined := strings.Join(lines, "\n")
+	t.Logf("=== %s ===\n%s", label, joined)
+	return joined
+}
+
+func percentileDuration(samples []time.Duration, pct int) time.Duration {
+	sorted := slices.Clone(samples)
+	slices.Sort(sorted)
+	idx := (len(sorted)*pct+99)/100 - 1
+	if idx < 0 {
+		idx = 0
+	}
+	if idx >= len(sorted) {
+		idx = len(sorted) - 1
+	}
+	return sorted[idx]
+}
+
+func TestAWSCloudStoreLiveScaledExplainAndLatency(t *testing.T) {
+	ctx, db := openAWSCloudProofDB(t)
+	scopeIDs, genIDs := seedScaledAWSAndTfstateCorpus(ctx, t, db)
+
+	keys := []string{"arn:aws:kms:us-east-1:123456789012:key/k-1-1", "subnet-5", "key-40-10"}
+	sibExplain := runExplainLines(ctx, t, db, "AFTER scaled batchedSiblingTargetFactsQuery",
+		"EXPLAIN (ANALYZE, BUFFERS) ", awscloud.BatchedSiblingTargetFactsQuerySQL,
+		array.StringArray(scopeIDs), array.StringArray(genIDs), "aws_resource", array.StringArray(keys))
+	if !strings.Contains(sibExplain, "fact_records_aws_resource_target_keys_v1_idx") {
+		t.Errorf("sibling target query plan did not use fact_records_aws_resource_target_keys_v1_idx:\n%s", sibExplain)
+	}
+	if strings.Contains(sibExplain, "SubPlan") {
+		t.Errorf("sibling target query plan unexpectedly kept SubPlan:\n%s", sibExplain)
+	}
+
+	tfNames := []string{"orders-1", "orders-42", "orders-120"}
+	tfExplain := runExplainLines(ctx, t, db, "AFTER scaled ecsTfstateLookupSQL",
+		"EXPLAIN (ANALYZE, BUFFERS) ", awscloud.ECSTfstateLookupSQL,
+		array.StringArray(tfNames), 5001)
+	if !strings.Contains(tfExplain, "fact_records_terraform_state_ecs_service_name_idx") {
+		t.Errorf("ecsTfstateLookupSQL plan did not use fact_records_terraform_state_ecs_service_name_idx:\n%s", tfExplain)
+	}
+
+	// Verify generic cached plans under force_generic_plan on a dedicated connection.
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatalf("db.Conn: %v", err)
+	}
+	defer conn.Close()
+	mustExecLiveSQL(ctx, t, conn, "force_generic_plan", `SET plan_cache_mode = force_generic_plan`)
+	scopeArrLiteral := "ARRAY['" + strings.Join(scopeIDs, "','") + "']::text[]"
+	genArrLiteral := "ARRAY['" + strings.Join(genIDs, "','") + "']::text[]"
+	mustExecLiveSQL(ctx, t, conn, "prepare sib generic", `PREPARE p_sib (text[], text[], text, text[]) AS `+awscloud.BatchedSiblingTargetFactsQuerySQL)
+	genSibExplain := runExplainLines(ctx, t, conn, "AFTER generic batchedSiblingTargetFactsQuery",
+		"EXPLAIN (ANALYZE, BUFFERS) ",
+		"EXECUTE p_sib("+scopeArrLiteral+", "+genArrLiteral+", 'aws_resource', ARRAY['arn:aws:kms:us-east-1:123456789012:key/k-1-1','subnet-5','key-40-10']::text[])")
+	if !strings.Contains(genSibExplain, "fact_records_aws_resource_target_keys_v1_idx") {
+		t.Errorf("generic sibling query plan did not use fact_records_aws_resource_target_keys_v1_idx:\n%s", genSibExplain)
+	}
+	mustExecLiveSQL(ctx, t, conn, "prepare tf generic", `PREPARE p_tf (text[], integer) AS `+awscloud.ECSTfstateLookupSQL)
+	genTFExplain := runExplainLines(ctx, t, conn, "AFTER generic ecsTfstateLookupSQL",
+		"EXPLAIN (ANALYZE, BUFFERS) ",
+		"EXECUTE p_tf(ARRAY['orders-1','orders-42','orders-120']::text[], 5001)")
+	if !strings.Contains(genTFExplain, "fact_records_terraform_state_ecs_service_name_idx") {
+		t.Errorf("generic tfstate query plan did not use fact_records_terraform_state_ecs_service_name_idx:\n%s", genTFExplain)
+	}
+
+	// Measure warm p50/p95 across 25 calls through production stores.
+	targetStore := awscloud.RelationshipTargetStore{DB: postgres.SQLDB{DB: db}}
+	tfStore := awscloud.NewECSTfstateStore(postgres.SQLDB{DB: db}, 0)
+
+	sibTimes := make([]time.Duration, 0, 25)
+	tfTimes := make([]time.Duration, 0, 25)
+	for i := 0; i < 25; i++ {
+		start := time.Now()
+		snap, sErr := targetStore.LoadSiblingTargets(ctx, cloudjoin.SiblingTargetRequest{
+			AccountID: "123456789012", Region: "us-east-1", ExcludeScopeID: "aws:123456789012:us-east-1:caller", TargetKeys: keys,
+		})
+		if sErr != nil {
+			t.Fatalf("LoadSiblingTargets iter %d: %v", i, sErr)
+		}
+		if len(snap.Scopes) != 128 {
+			t.Fatalf("snap.Scopes=%d, want 128", len(snap.Scopes))
+		}
+		sibTimes = append(sibTimes, time.Since(start))
+
+		tStart := time.Now()
+		claims, tErr := tfStore.ListECSTfstateClaims(ctx, tfNames)
+		if tErr != nil || !claims.Complete || len(claims.Claims) != 3 {
+			t.Fatalf("ListECSTfstateClaims iter %d: err=%v complete=%v len=%d", i, tErr, claims.Complete, len(claims.Claims))
+		}
+		tfTimes = append(tfTimes, time.Since(tStart))
+	}
+	t.Logf("WARM LATENCY (25 runs, 128 AWS scopes / 5,120 active aws_resource + 3,200 tfstate): LoadSiblingTargets p50=%s p95=%s; ListECSTfstateClaims p50=%s p95=%s",
+		percentileDuration(sibTimes, 50), percentileDuration(sibTimes, 95),
+		percentileDuration(tfTimes, 50), percentileDuration(tfTimes, 95))
+}
+
+func TestAWSCloudStoreLiveConcurrentContentionAndReads(t *testing.T) {
+	ctx, db := openAWSCloudProofDB(t)
+	scopeIDs, _ := seedScaledAWSAndTfstateCorpus(ctx, t, db)
+	_ = scopeIDs
+
+	targetStore := awscloud.RelationshipTargetStore{DB: postgres.SQLDB{DB: db}}
+	tfStore := awscloud.NewECSTfstateStore(postgres.SQLDB{DB: db}, 0)
+	keys := []string{"arn:aws:kms:us-east-1:123456789012:key/k-1-1", "subnet-5", "key-40-10"}
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 64)
+	for w := 0; w < 8; w++ {
+		wg.Add(1)
+		go func(worker int) {
+			defer wg.Done()
+			for iter := 0; iter < 10; iter++ {
+				snap, err := targetStore.LoadSiblingTargets(ctx, cloudjoin.SiblingTargetRequest{
+					AccountID: "123456789012", Region: "us-east-1", ExcludeScopeID: fmt.Sprintf("aws:123456789012:us-east-1:caller-%d", worker), TargetKeys: keys,
+				})
+				if err != nil {
+					errs <- fmt.Errorf("worker %d LoadSiblingTargets: %w", worker, err)
+					return
+				}
+				if len(snap.Scopes) != 128 {
+					errs <- fmt.Errorf("worker %d scopes=%d want 128", worker, len(snap.Scopes))
+					return
+				}
+				claims, err := tfStore.ListECSTfstateClaims(ctx, []string{"orders-1", "orders-12"})
+				if err != nil || !claims.Complete || len(claims.Claims) != 2 {
+					errs <- fmt.Errorf("worker %d ListECSTfstateClaims: err=%v complete=%v len=%d", worker, err, claims.Complete, len(claims.Claims))
+					return
+				}
+			}
+		}(w)
+	}
+
+	// Concurrent writer rotating a tfstate generation cleanly inside a READ COMMITTED tx while 8 readers run.
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		now := time.Now().UTC()
+		for i := 0; i < 4; i++ {
+			tx, err := db.BeginTx(ctx, nil)
+			if err != nil {
+				errs <- err
+				return
+			}
+			newGen := fmt.Sprintf("gen-tf-rot-%d", i)
+			if _, err := tx.ExecContext(ctx, `UPDATE scope_generations SET status = 'superseded' WHERE scope_id = 'state_snapshot:s3:scaled-1' AND status = 'active'`); err != nil {
+				_ = tx.Rollback()
+				errs <- err
+				return
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, activated_at, status, payload) VALUES ($1, 'state_snapshot:s3:scaled-1', 'snapshot', $2, $2, $2, 'active', '{}'::jsonb)`, newGen, now); err != nil {
+				_ = tx.Rollback()
+				errs <- err
+				return
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload) VALUES ($1, 'state_snapshot:s3:scaled-1', $2, 'terraform_state_resource', 'tf-rot:1', 'terraform_state', 'tf-rot:1', $3, $3, FALSE, '{"address":"aws_ecs_service.svc_1","mode":"managed","type":"aws_ecs_service","name":"svc_1","attributes":{"id":"arn:aws:ecs:us-east-1:123456789012:service/prod/orders-1","name":"orders-1","cluster":"arn:aws:ecs:us-east-1:123456789012:cluster/prod"}}'::jsonb)`, fmt.Sprintf("fact-tf-rot-%d", i), newGen, now); err != nil {
+				_ = tx.Rollback()
+				errs <- err
+				return
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE ingestion_scopes SET active_generation_id = $1 WHERE scope_id = 'state_snapshot:s3:scaled-1'`, newGen); err != nil {
+				_ = tx.Rollback()
+				errs <- err
+				return
+			}
+			if err := tx.Commit(); err != nil {
+				errs <- err
+				return
+			}
+		}
+	}()
+
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+}

@@ -5,6 +5,7 @@ package cloud
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -74,12 +76,38 @@ ORDER BY candidate.scope_id
 // batchedSiblingTargetFactsQuery loads active aws_resource facts across the
 // sampled active (scope_id, generation_id) sibling pairs ($1/$2) matching any
 // requested trimmed ARN, resource_id, or correlation_anchors element ($4).
-// Filtering on (scope_id, generation_id, fact_kind) engages
-// fact_records_scope_generation_keyset_idx before per-row JSONB key checks.
+// The materialized inner arm probes fact_records_aws_resource_target_keys_v1_idx
+// via literal fact_kind = 'aws_resource' (so even generic prepared plans match
+// the partial index) before joining active_scopes.
 const batchedSiblingTargetFactsQuery = `
 WITH active_scopes AS MATERIALIZED (
     SELECT s.scope_id, s.generation_id
     FROM unnest($1::text[], $2::text[]) AS s(scope_id, generation_id)
+),
+matched_facts AS MATERIALIZED (
+    SELECT
+        fact.fact_id,
+        fact.scope_id,
+        fact.generation_id,
+        fact.fact_kind,
+        fact.stable_fact_key,
+        fact.schema_version,
+        fact.collector_kind,
+        fact.fencing_token,
+        fact.source_confidence,
+        fact.source_system,
+        fact.source_fact_key,
+        COALESCE(fact.source_uri, '') AS source_uri,
+        COALESCE(fact.source_record_id, '') AS source_record_id,
+        fact.observed_at,
+        fact.is_tombstone,
+        fact.payload
+    FROM fact_records AS fact
+    WHERE fact.fact_kind = 'aws_resource'
+      AND fact.fact_kind = $3
+      AND fact.is_tombstone = FALSE
+      AND eshu_aws_resource_target_keys_v1(fact.payload) && $4::text[]
+    OFFSET 0
 )
 SELECT
     fact.fact_id,
@@ -93,31 +121,15 @@ SELECT
     fact.source_confidence,
     fact.source_system,
     fact.source_fact_key,
-    COALESCE(fact.source_uri, ''),
-    COALESCE(fact.source_record_id, ''),
+    fact.source_uri,
+    fact.source_record_id,
     fact.observed_at,
     fact.is_tombstone,
     fact.payload
-FROM active_scopes AS active
-JOIN fact_records AS fact
-  ON fact.scope_id = active.scope_id
- AND fact.generation_id = active.generation_id
- AND fact.fact_kind = $3
-WHERE fact.is_tombstone = FALSE
-  AND (
-      btrim(COALESCE(fact.payload->>'arn', '')) = ANY($4::text[])
-      OR btrim(COALESCE(fact.payload->>'resource_id', '')) = ANY($4::text[])
-      OR EXISTS (
-          SELECT 1
-          FROM jsonb_array_elements_text(
-              CASE WHEN jsonb_typeof(fact.payload->'correlation_anchors') = 'array'
-                   THEN fact.payload->'correlation_anchors'
-                   ELSE '[]'::jsonb
-              END
-          ) AS anchor(val)
-          WHERE btrim(anchor.val) = ANY($4::text[])
-      )
-  )
+FROM matched_facts AS fact
+JOIN active_scopes AS active
+  ON active.scope_id = fact.scope_id
+ AND active.generation_id = fact.generation_id
 ORDER BY fact.scope_id ASC, fact.observed_at ASC, fact.fact_id ASC
 `
 
@@ -136,16 +148,7 @@ func (s RelationshipTargetStore) LoadSiblingTargets(
 	if len(keys) == 0 {
 		return cloudjoin.SiblingTargetSnapshot{}, nil
 	}
-	if s.DB == nil {
-		return cloudjoin.SiblingTargetSnapshot{}, fmt.Errorf("aws relationship cross-scope target store requires a database")
-	}
-	account := strings.TrimSpace(request.AccountID)
-	region := strings.TrimSpace(request.Region)
-	if account == "" || region == "" || strings.Contains(account, ":") || strings.Contains(region, ":") {
-		return cloudjoin.SiblingTargetSnapshot{}, fmt.Errorf("aws relationship cross-scope target lookup requires non-empty account and region")
-	}
-
-	scopes, err := s.listCandidateScopes(ctx, account, region, request.ExcludeScopeID)
+	scopes, err := s.ListSiblingScopes(ctx, request.AccountID, request.Region, request.ExcludeScopeID)
 	if err != nil {
 		return cloudjoin.SiblingTargetSnapshot{}, err
 	}
@@ -173,6 +176,23 @@ func (s RelationshipTargetStore) LoadSiblingTargets(
 	}
 	snapshot.Resources = resources
 	return snapshot, nil
+}
+
+// ListSiblingScopes implements cloudjoin.SiblingScopeLister for cheap readiness
+// polling without querying target facts.
+func (s RelationshipTargetStore) ListSiblingScopes(
+	ctx context.Context,
+	accountID, region, excludeScopeID string,
+) ([]cloudjoin.SiblingTargetScope, error) {
+	if s.DB == nil {
+		return nil, fmt.Errorf("aws relationship cross-scope target store requires a database")
+	}
+	account := strings.TrimSpace(accountID)
+	trimmedRegion := strings.TrimSpace(region)
+	if account == "" || trimmedRegion == "" || strings.Contains(account, ":") || strings.Contains(trimmedRegion, ":") {
+		return nil, fmt.Errorf("aws relationship cross-scope target lookup requires non-empty account and region")
+	}
+	return s.listCandidateScopes(ctx, account, trimmedRegion, excludeScopeID)
 }
 
 func (s RelationshipTargetStore) listCandidateScopes(
@@ -238,35 +258,71 @@ func (s RelationshipTargetStore) loadTargetFactsBatch(
 
 // ecsTfstateLookupSQL queries active terraform_state_resource rows for
 // aws_ecs_service matching the requested ECS service names, bounded by LIMIT.
-// Joins scope_generations with status = 'active' so stale and superseded
-// state snapshots are excluded.
+// Real terraformstate.Parse payloads carry address, mode, type, name, module,
+// provider, and attributes (with AWS provider v5 ECS service ARN under
+// attributes.id rather than attributes.arn), never repo_id or path. The LATERAL
+// probe targets fact_records_terraform_state_ecs_service_name_idx before
+// verifying state_snapshot active-generation ownership.
 const ecsTfstateLookupSQL = `
+WITH requested_names AS (
+    SELECT DISTINCT btrim(n) AS name
+    FROM unnest($1::text[]) AS n
+    WHERE btrim(n) <> ''
+),
+matched_state_facts AS MATERIALIZED (
+    SELECT
+        fact.fact_id,
+        fact.scope_id,
+        fact.generation_id,
+        btrim(COALESCE(fact.payload->'attributes'->>'name', '')) AS service_name,
+        btrim(COALESCE(fact.payload->'attributes'->>'cluster', '')) AS cluster,
+        btrim(COALESCE(fact.payload->>'address', '')) AS address,
+        COALESCE(
+            NULLIF(btrim(COALESCE(fact.payload->'attributes'->>'arn', '')), ''),
+            CASE
+                WHEN btrim(COALESCE(fact.payload->'attributes'->>'id', '')) LIKE 'arn:%'
+                THEN btrim(fact.payload->'attributes'->>'id')
+                ELSE ''
+            END
+        ) AS service_arn
+    FROM requested_names AS req
+    CROSS JOIN LATERAL (
+        SELECT fact.fact_id, fact.scope_id, fact.generation_id, fact.payload
+        FROM fact_records AS fact
+        WHERE fact.fact_kind = 'terraform_state_resource'
+          AND fact.is_tombstone = FALSE
+          AND fact.payload->>'type' = 'aws_ecs_service'
+          AND btrim(COALESCE(fact.payload->'attributes'->>'name', '')) = req.name
+          AND btrim(COALESCE(fact.payload->'attributes'->>'cluster', '')) <> ''
+        OFFSET 0
+    ) AS fact
+)
 SELECT
-    btrim(COALESCE(fact.payload->'attributes'->>'name', '')) AS service_name,
-    btrim(COALESCE(fact.payload->'attributes'->>'cluster', '')) AS cluster,
-    btrim(COALESCE(fact.payload->>'repo_id', '')) AS repo_id,
-    btrim(COALESCE(fact.payload->>'path', '')) AS path,
-    btrim(COALESCE(fact.payload->>'address', '')) AS address,
-    btrim(COALESCE(fact.payload->'attributes'->>'arn', '')) AS service_arn
-FROM scope_generations AS generation
-JOIN fact_records AS fact
-  ON fact.scope_id = generation.scope_id
- AND fact.generation_id = generation.generation_id
+    matched.scope_id,
+    matched.service_name,
+    matched.cluster,
+    matched.address,
+    matched.service_arn
+FROM matched_state_facts AS matched
+JOIN ingestion_scopes AS scope
+  ON scope.scope_id = matched.scope_id
+ AND scope.scope_kind = 'state_snapshot'
+ AND scope.active_generation_id IS NOT NULL
+ AND scope.active_generation_id = matched.generation_id
+JOIN scope_generations AS generation
+  ON generation.scope_id = matched.scope_id
+ AND generation.generation_id = matched.generation_id
 WHERE generation.status = 'active'
-  AND fact.fact_kind = 'terraform_state_resource'
-  AND fact.is_tombstone = FALSE
-  AND COALESCE(fact.payload->>'resource_type', fact.payload->>'type') = 'aws_ecs_service'
-  AND btrim(COALESCE(fact.payload->'attributes'->>'name', '')) = ANY($1::text[])
-  AND btrim(COALESCE(fact.payload->'attributes'->>'cluster', '')) <> ''
-ORDER BY fact.scope_id ASC, fact.payload->>'address' ASC, fact.fact_id ASC
+ORDER BY matched.scope_id ASC, matched.address ASC, matched.fact_id ASC
 LIMIT $2
 `
 
 // ECSTfstateStore serves bounded applied-state lookups for aws_ecs_service
 // from active terraform_state_resource fact generations.
 type ECSTfstateStore struct {
-	Reader db.Queryer
-	Limit  int
+	Reader          db.Queryer
+	BackendResolver *tfstatebackend.Resolver
+	Limit           int
 }
 
 // NewECSTfstateStore binds an active terraform_state_resource reader with a
@@ -306,10 +362,9 @@ func (s ECSTfstateStore) ListECSTfstateClaims(
 	for rows.Next() {
 		var claim cloudjoin.ECSTfstateClaim
 		if scanErr := rows.Scan(
+			&claim.ScopeID,
 			&claim.Name,
 			&claim.Cluster,
-			&claim.RepoID,
-			&claim.Path,
 			&claim.Address,
 			&claim.ServiceARN,
 		); scanErr != nil {
@@ -327,7 +382,64 @@ func (s ECSTfstateStore) ListECSTfstateClaims(
 	if !complete {
 		return cloudjoin.ECSTfstateResult{Claims: nil, Complete: false}, nil
 	}
+	if err := s.resolveOwningRepositories(ctx, claims); err != nil {
+		return cloudjoin.ECSTfstateResult{}, err
+	}
 	return cloudjoin.ECSTfstateResult{Claims: claims, Complete: true}, nil
+}
+
+func (s ECSTfstateStore) resolveOwningRepositories(ctx context.Context, claims []cloudjoin.ECSTfstateClaim) error {
+	if s.BackendResolver == nil || len(claims) == 0 {
+		return nil
+	}
+	keys := make([]tfstatebackend.BackendLocatorKey, 0, len(claims))
+	claimKeys := make(map[int]tfstatebackend.BackendLocatorKey, len(claims))
+	for i, claim := range claims {
+		if key, ok := parseStateSnapshotScopeLocator(claim.ScopeID); ok {
+			keys = append(keys, key)
+			claimKeys[i] = key
+		}
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	resolutions, err := s.BackendResolver.ResolveConfigCommitsForBackends(ctx, keys)
+	if err != nil {
+		return fmt.Errorf("resolve ECS tfstate owning repositories: %w", err)
+	}
+	for i := range claims {
+		key, ok := claimKeys[i]
+		if !ok {
+			continue
+		}
+		res, found := resolutions[key]
+		if !found {
+			continue
+		}
+		if errors.Is(res.Err, tfstatebackend.ErrAmbiguousBackendOwner) {
+			claims[i].RepoAmbiguous = true
+			continue
+		}
+		if res.Err == nil && strings.TrimSpace(res.Anchor.RepoID) != "" {
+			claims[i].RepoID = strings.TrimSpace(res.Anchor.RepoID)
+		}
+	}
+	return nil
+}
+
+func parseStateSnapshotScopeLocator(scopeID string) (tfstatebackend.BackendLocatorKey, bool) {
+	rest, ok := strings.CutPrefix(strings.TrimSpace(scopeID), "state_snapshot:")
+	if !ok {
+		return tfstatebackend.BackendLocatorKey{}, false
+	}
+	kind, hash, ok := strings.Cut(rest, ":")
+	if !ok || strings.TrimSpace(kind) == "" || strings.TrimSpace(hash) == "" || strings.Contains(hash, ":") {
+		return tfstatebackend.BackendLocatorKey{}, false
+	}
+	return tfstatebackend.BackendLocatorKey{
+		BackendKind: strings.TrimSpace(kind),
+		LocatorHash: strings.TrimSpace(hash),
+	}, true
 }
 
 func normalizeNonEmptyKeys(raw []string) []string {

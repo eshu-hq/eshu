@@ -30,6 +30,22 @@ func (h WorkloadCloudRelationshipMaterializationHandler) commitEdges(
 		}
 	}
 	if !skipRetract {
+		var candidateInstanceIDs []string
+		if h.ProvenanceInstanceWriter != nil {
+			if finder, ok := h.ProvenanceInstanceWriter.(workloadinstance.ProvenanceInstanceRetractCandidateLookup); ok {
+				var findErr error
+				candidateInstanceIDs, findErr = finder.FindRetractCandidateInstanceIDs(
+					ctx,
+					[]string{intent.ScopeID},
+					workloadCloudRelationshipEvidenceSource,
+					workloadinstance.ProvenanceEvidenceSource,
+				)
+				if findErr != nil {
+					return fmt.Errorf("find provenance workload instances for retract: %w", findErr)
+				}
+				candidateInstanceIDs = subtractProvenanceInstanceIDs(candidateInstanceIDs, provenanceInstances)
+			}
+		}
 		if err := h.EdgeWriter.RetractWorkloadCloudRelationshipEdges(
 			ctx,
 			[]string{intent.ScopeID},
@@ -42,6 +58,7 @@ func (h WorkloadCloudRelationshipMaterializationHandler) commitEdges(
 			if err := h.ProvenanceInstanceWriter.RetractWorkloadInstances(
 				ctx,
 				[]string{intent.ScopeID},
+				candidateInstanceIDs,
 				intent.GenerationID,
 				workloadinstance.ProvenanceEvidenceSource,
 			); err != nil {
@@ -73,6 +90,25 @@ func (h WorkloadCloudRelationshipMaterializationHandler) commitEdges(
 		return fmt.Errorf("write workload cloud USES edges: %w", err)
 	}
 	return nil
+}
+
+func subtractProvenanceInstanceIDs(candidates []string, keep []workloadinstance.ProvenanceInstanceRow) []string {
+	if len(candidates) == 0 || len(keep) == 0 {
+		return candidates
+	}
+	keepSet := make(map[string]struct{}, len(keep))
+	for _, row := range keep {
+		if row.InstanceID != "" {
+			keepSet[row.InstanceID] = struct{}{}
+		}
+	}
+	out := make([]string, 0, len(candidates))
+	for _, id := range candidates {
+		if _, ok := keepSet[id]; !ok {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 func (h WorkloadCloudRelationshipMaterializationHandler) shouldSkipRetract(ctx context.Context, intent reducercontract.Intent) (bool, error) {

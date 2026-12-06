@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -231,7 +232,7 @@ func TestECSTfstateStoreListClaims(t *testing.T) {
 		t.Parallel()
 		stub := &queryerStub{
 			tfstateRows: [][]any{
-				{"orders", "arn:aws:ecs:us-east-1:123456789012:cluster/prod", "repo:orders", "infra/ecs.tf", "aws_ecs_service.orders", "arn:aws:ecs:us-east-1:123456789012:service/prod/orders"},
+				{"state_snapshot:s3:hash-orders", "orders", "arn:aws:ecs:us-east-1:123456789012:cluster/prod", "module.ecs.aws_ecs_service.orders", "arn:aws:ecs:us-east-1:123456789012:service/prod/orders"},
 			},
 		}
 		res, err := NewECSTfstateStore(stub, 10).ListECSTfstateClaims(context.Background(), []string{"orders", "orders"})
@@ -241,7 +242,7 @@ func TestECSTfstateStoreListClaims(t *testing.T) {
 		if !res.Complete || len(res.Claims) != 1 {
 			t.Fatalf("res = %+v, want 1 complete claim", res)
 		}
-		if res.Claims[0].Name != "orders" || res.Claims[0].RepoID != "repo:orders" || res.Claims[0].ServiceARN == "" {
+		if res.Claims[0].ScopeID != "state_snapshot:s3:hash-orders" || res.Claims[0].Name != "orders" || res.Claims[0].ServiceARN == "" {
 			t.Fatalf("unexpected claim: %+v", res.Claims[0])
 		}
 		if gotLimit := stub.calls[0].args[1]; gotLimit != 11 {
@@ -249,12 +250,47 @@ func TestECSTfstateStoreListClaims(t *testing.T) {
 		}
 	})
 
+	t.Run("resolves owning repository via BackendResolver and flags ambiguous owner", func(t *testing.T) {
+		t.Parallel()
+		stub := &queryerStub{
+			tfstateRows: [][]any{
+				{"state_snapshot:s3:hash-owned", "orders", "arn:aws:ecs:us-east-1:123456789012:cluster/prod", "aws_ecs_service.orders", "arn:aws:ecs:us-east-1:123456789012:service/prod/orders"},
+				{"state_snapshot:s3:hash-ambig", "billing", "arn:aws:ecs:us-east-1:123456789012:cluster/prod", "aws_ecs_service.billing", "arn:aws:ecs:us-east-1:123456789012:service/prod/billing"},
+			},
+		}
+		store := NewECSTfstateStore(stub, 10)
+		store.BackendResolver = tfstatebackend.NewResolver(&stubBatchBackendQuery{
+			rows: map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow{
+				{BackendKind: "s3", LocatorHash: "hash-owned"}: {
+					{RepoID: "repo:orders", BackendKind: "s3", LocatorHash: "hash-owned"},
+				},
+				{BackendKind: "s3", LocatorHash: "hash-ambig"}: {
+					{RepoID: "repo:billing-a", BackendKind: "s3", LocatorHash: "hash-ambig"},
+					{RepoID: "repo:billing-b", BackendKind: "s3", LocatorHash: "hash-ambig"},
+				},
+			},
+		})
+		res, err := store.ListECSTfstateClaims(context.Background(), []string{"orders", "billing"})
+		if err != nil {
+			t.Fatalf("ListECSTfstateClaims() error = %v", err)
+		}
+		if !res.Complete || len(res.Claims) != 2 {
+			t.Fatalf("res = %+v, want 2 complete claims", res)
+		}
+		if res.Claims[0].RepoID != "repo:orders" || res.Claims[0].RepoAmbiguous {
+			t.Fatalf("owned claim = %+v, want RepoID=repo:orders RepoAmbiguous=false", res.Claims[0])
+		}
+		if res.Claims[1].RepoID != "" || !res.Claims[1].RepoAmbiguous {
+			t.Fatalf("ambiguous claim = %+v, want empty RepoID RepoAmbiguous=true", res.Claims[1])
+		}
+	})
+
 	t.Run("marks incomplete and discards truncated prefix when limit exceeded", func(t *testing.T) {
 		t.Parallel()
 		stub := &queryerStub{
 			tfstateRows: [][]any{
-				{"orders", "prod", "repo:a", "a.tf", "aws_ecs_service.a", ""},
-				{"orders", "prod", "repo:b", "b.tf", "aws_ecs_service.b", ""},
+				{"state_snapshot:s3:h1", "orders", "prod", "aws_ecs_service.a", ""},
+				{"state_snapshot:s3:h2", "orders", "prod", "aws_ecs_service.b", ""},
 			},
 		}
 		res, err := NewECSTfstateStore(stub, 1).ListECSTfstateClaims(context.Background(), []string{"orders"})
@@ -270,9 +306,8 @@ func TestECSTfstateStoreListClaims(t *testing.T) {
 		t.Parallel()
 		compact := strings.Join(strings.Fields(batchedSiblingTargetFactsQuery), " ")
 		for _, want := range []string{
-			"fact.payload->>'arn'",
-			"fact.payload->>'resource_id'",
-			"fact.payload->'correlation_anchors'",
+			"fact.fact_kind = 'aws_resource'",
+			"eshu_aws_resource_target_keys_v1(fact.payload)",
 		} {
 			if !strings.Contains(compact, want) {
 				t.Errorf("batchedSiblingTargetFactsQuery missing %q", want)
@@ -289,14 +324,46 @@ func TestECSTfstateStoreListClaims(t *testing.T) {
 		}
 		compactState := strings.Join(strings.Fields(ecsTfstateLookupSQL), " ")
 		for _, want := range []string{
+			"matched.scope_id",
+			"scope.scope_kind = 'state_snapshot'",
+			"scope.active_generation_id = matched.generation_id",
 			"generation.status = 'active'",
 			"fact.fact_kind = 'terraform_state_resource'",
 			"'aws_ecs_service'",
+			"payload->'attributes'->>'id'",
 			"LIMIT $2",
 		} {
 			if !strings.Contains(compactState, want) {
 				t.Errorf("ecsTfstateLookupSQL missing %q", want)
 			}
 		}
+		for _, forbidden := range []string{"fact.payload->>'repo_id'", "fact.payload->>'path'"} {
+			if strings.Contains(compactState, forbidden) {
+				t.Errorf("ecsTfstateLookupSQL must not select nonexistent key %q", forbidden)
+			}
+		}
 	})
+}
+
+type stubBatchBackendQuery struct {
+	rows map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow
+}
+
+func (s *stubBatchBackendQuery) ListTerraformBackendsByLocator(
+	_ context.Context,
+	backendKind string,
+	locatorHash string,
+) ([]tfstatebackend.TerraformBackendRow, error) {
+	return s.rows[tfstatebackend.BackendLocatorKey{BackendKind: backendKind, LocatorHash: locatorHash}], nil
+}
+
+func (s *stubBatchBackendQuery) ListTerraformBackendsByLocators(
+	_ context.Context,
+	keys []tfstatebackend.BackendLocatorKey,
+) (map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow, error) {
+	out := make(map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow, len(keys))
+	for _, key := range keys {
+		out[key] = s.rows[key]
+	}
+	return out, nil
 }

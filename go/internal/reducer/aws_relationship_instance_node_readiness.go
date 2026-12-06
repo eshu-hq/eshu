@@ -273,10 +273,18 @@ func (h AWSRelationshipMaterializationHandler) loadSiblingTargetResources(
 		return nil, nil, fmt.Errorf("load sibling aws relationship targets: %w", err)
 	}
 	var resources []facts.Envelope
-	var pending []string
 	for _, scope := range snapshot.Scopes {
 		if scope.GenerationActive && scope.NodesCommitted {
 			resources = append(resources, snapshot.Resources[scope.ScopeID]...)
+		}
+	}
+	return resources, pendingSiblingScopeIDs(snapshot.Scopes), nil
+}
+
+func pendingSiblingScopeIDs(scopes []cloudjoin.SiblingTargetScope) []string {
+	var pending []string
+	for _, scope := range scopes {
+		if scope.GenerationActive && scope.NodesCommitted {
 			continue
 		}
 		if scope.GenerationPending || scope.GenerationActive {
@@ -284,7 +292,14 @@ func (h AWSRelationshipMaterializationHandler) loadSiblingTargetResources(
 		}
 	}
 	sort.Strings(pending)
-	return resources, pending, nil
+	return pending
+}
+
+func (h AWSRelationshipMaterializationHandler) nowTime() time.Time {
+	if h.Now != nil {
+		return h.Now().UTC()
+	}
+	return time.Now().UTC()
 }
 
 func awsRelationshipPendingSiblingMissing(tally awsRelationshipEdgeTally, pendingSiblings []string) []string {
@@ -353,44 +368,69 @@ func (h AWSRelationshipMaterializationHandler) retractAndWriteAWSRelationshipEdg
 	return retractDuration, writeDuration, nil
 }
 
-func (h AWSRelationshipMaterializationHandler) evaluateAWSRelationshipSiblingWait(
+func (h AWSRelationshipMaterializationHandler) pollAWSRelationshipSiblingWait(
 	ctx context.Context,
+	intent reducercontract.Intent,
+	existingWait crossscope.ReadinessWait,
+	waitFound bool,
+) (reducercontract.Result, bool, error) {
+	if h.ReadinessWaits == nil || !crossscope.PollEligible(existingWait, waitFound, intent.GenerationID, intent.CycleStartedAt) {
+		return reducercontract.Result{}, false, nil
+	}
+	lister, ok := h.CrossScopeTargets.(cloudjoin.SiblingScopeLister)
+	if !ok {
+		return reducercontract.Result{}, false, nil
+	}
+	accountID, region, _, scopeOK := cloudjoin.ParseAWSScopeID(intent.ScopeID)
+	if !scopeOK {
+		return reducercontract.Result{}, false, nil
+	}
+	scopes, err := lister.ListSiblingScopes(ctx, accountID, region, intent.ScopeID)
+	if err != nil {
+		return reducercontract.Result{}, true, fmt.Errorf("poll sibling aws relationship scopes: %w", err)
+	}
+	pending := pendingSiblingScopeIDs(scopes)
+	if !crossscope.SameMissingSet(existingWait, pending) {
+		return reducercontract.Result{}, false, nil
+	}
+	decision := crossscope.DecideWait(crossscope.WaitInput{
+		Existing: existingWait, Found: true, ScopeID: intent.ScopeID,
+		Domain: DomainAWSRelationshipMaterialization, GenerationID: intent.GenerationID,
+		CycleStartedAt: intent.CycleStartedAt, Missing: pending, Now: h.nowTime(), MaxWait: h.ReadinessMaxWait,
+	})
+	if decision.Commit {
+		return reducercontract.Result{}, false, nil
+	}
+	if err := h.applyTargetWaitDecision(ctx, intent, decision); err != nil {
+		return reducercontract.Result{}, true, err
+	}
+	if decision.Defer {
+		return reducercontract.Result{}, true, awsRelationshipTargetNotReadyError{
+			scopeID: intent.ScopeID, generationID: intent.GenerationID, pendingCount: len(pending),
+		}
+	}
+	return reducercontract.Result{
+		IntentID: intent.IntentID, Domain: DomainAWSRelationshipMaterialization, Status: ResultStatusSucceeded,
+		EvidenceSummary: fmt.Sprintf("aws relationship sibling wait settled in generation %s; %d pending sibling(s) expired", intent.GenerationID, len(pending)),
+	}, true, nil
+}
+
+func (h AWSRelationshipMaterializationHandler) evaluateAWSRelationshipWaitDecision(
 	intent reducercontract.Intent,
 	existingWait crossscope.ReadinessWait,
 	waitFound bool,
 	tally awsRelationshipEdgeTally,
 	pendingSiblings []string,
-) error {
+) (crossscope.WaitDecision, bool) {
 	waitMissing := awsRelationshipPendingSiblingMissing(tally, pendingSiblings)
 	if h.ReadinessWaits == nil || (len(waitMissing) == 0 && (!waitFound || existingWait.Cleared())) {
-		return nil
+		return crossscope.WaitDecision{Commit: true}, false
 	}
-	now := time.Now().UTC()
-	if h.Now != nil {
-		now = h.Now().UTC()
-	}
-	waitDecision := crossscope.DecideWait(crossscope.WaitInput{
-		Existing:       existingWait,
-		Found:          waitFound,
-		ScopeID:        intent.ScopeID,
-		Domain:         DomainAWSRelationshipMaterialization,
-		GenerationID:   intent.GenerationID,
-		CycleStartedAt: intent.CycleStartedAt,
-		Missing:        waitMissing,
-		Now:            now,
-		MaxWait:        h.ReadinessMaxWait,
-	})
-	if waitErr := h.applyTargetWaitDecision(ctx, intent, waitDecision); waitErr != nil {
-		return waitErr
-	}
-	if waitDecision.Defer {
-		return awsRelationshipTargetNotReadyError{
-			scopeID:      intent.ScopeID,
-			generationID: intent.GenerationID,
-			pendingCount: len(pendingSiblings),
-		}
-	}
-	return nil
+	return crossscope.DecideWait(crossscope.WaitInput{
+		Existing: existingWait, Found: waitFound, ScopeID: intent.ScopeID,
+		Domain: DomainAWSRelationshipMaterialization, GenerationID: intent.GenerationID,
+		CycleStartedAt: intent.CycleStartedAt, Missing: waitMissing, Now: h.nowTime(), MaxWait: h.ReadinessMaxWait,
+	}), true
 }
 
 func (h AWSRelationshipMaterializationHandler) applyTargetWaitDecision(

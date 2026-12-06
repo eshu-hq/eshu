@@ -84,8 +84,20 @@ func ecsBindingBindService(
 		// fall through to static HCL/Terragrunt declaration binding
 	case 1:
 		claim := matchingTfstate[0]
+		if claim.RepoAmbiguous {
+			tally.skipped[ecsBindingSkipDuplicateTfstate]++
+			return nil
+		}
+		if !tasks[ecsBindingTaskKey{cluster: service.clusterARN, group: "service:" + service.name}] {
+			tally.skipped[ecsBindingSkipUncorroborated]++
+			return nil
+		}
+		declRepo, declPath, declDir, ok := ecsBindingResolveTfstateDeclaration(claim, service, resolved, tally)
+		if !ok {
+			return nil
+		}
 		return ecsBindingEmitRow(service, ecsBindingBasisTfstate, ecsBindingReasonTfstateApplied,
-			claim.RepoID, claim.Path, "", ctx, instances, tally)
+			declRepo, declPath, declDir, ctx, instances, tally)
 	default:
 		tally.skipped[ecsBindingSkipDuplicateTfstate]++
 		return nil
@@ -135,6 +147,84 @@ func ecsBindingNameClaimedElsewhere(
 		}
 	}
 	return false
+}
+
+func ecsBindingResolveTfstateDeclaration(
+	claim cloudjoin.ECSTfstateClaim,
+	service ecsBindingService,
+	resolved []ecsBindingResolvedDeclaration,
+	tally *workloadCloudRelationshipTally,
+) (declRepo, declPath, declDir string, ok bool) {
+	claimRepo := strings.TrimSpace(claim.RepoID)
+	candidatePool := resolved
+	if claimRepo != "" {
+		candidatePool = make([]ecsBindingResolvedDeclaration, 0, len(resolved))
+		for _, entry := range resolved {
+			if entry.decl.RepoID == claimRepo {
+				candidatePool = append(candidatePool, entry)
+			}
+		}
+	}
+	if len(candidatePool) > 0 {
+		matched, repeat, _ := ecsBindingDeclarationClaims(candidatePool, service)
+		switch {
+		case len(matched) == 1 && !repeat:
+			c := matched[0]
+			return c.repoID, c.path, path.Dir(c.path), true
+		case len(matched) > 1:
+			tally.skipped[ecsBindingSkipDuplicateDeclaration]++
+			return "", "", "", false
+		}
+		if addrMatches := matchingTfstateAddressDeclarations(candidatePool, claim, service); len(addrMatches) == 1 {
+			d := addrMatches[0].decl
+			return d.RepoID, d.Path, path.Dir(d.Path), true
+		} else if len(addrMatches) > 1 {
+			tally.skipped[ecsBindingSkipDuplicateDeclaration]++
+			return "", "", "", false
+		}
+	}
+	declPath = strings.TrimSpace(claim.Path)
+	if declPath != "" && !strings.HasSuffix(strings.ToLower(declPath), ".tfstate") {
+		declDir = path.Dir(declPath)
+	}
+	return claimRepo, declPath, declDir, true
+}
+
+func matchingTfstateAddressDeclarations(
+	pool []ecsBindingResolvedDeclaration,
+	claim cloudjoin.ECSTfstateClaim,
+	service ecsBindingService,
+) []ecsBindingResolvedDeclaration {
+	bareAddr := ecsBindingBareResourceAddress(claim.Address)
+	var out []ecsBindingResolvedDeclaration
+	for _, entry := range pool {
+		if entry.nameOK && entry.name != service.name {
+			continue
+		}
+		if entry.clusterOK && !ecsBindingClusterMatches(entry.cluster, service.clusterARN) {
+			continue
+		}
+		if (bareAddr != "" && entry.decl.EntityName == bareAddr) || (bareAddr == "" && entry.nameOK && entry.name == service.name) {
+			out = append(out, entry)
+		}
+	}
+	return out
+}
+
+func ecsBindingBareResourceAddress(address string) string {
+	rest := strings.TrimSpace(address)
+	const resourcePrefix = "aws_ecs_service."
+	if !strings.HasPrefix(rest, resourcePrefix) {
+		idx := strings.LastIndex(rest, "."+resourcePrefix)
+		if idx < 0 {
+			return ""
+		}
+		rest = rest[idx+1:]
+	}
+	if bracket := strings.IndexByte(rest, '['); bracket >= 0 {
+		rest = rest[:bracket]
+	}
+	return strings.TrimSpace(rest)
 }
 
 // ecsBindingClusterMatches compares a declared cluster (full ARN or bare

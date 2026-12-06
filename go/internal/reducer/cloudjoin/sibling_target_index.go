@@ -228,10 +228,7 @@ func IndexTargetEnvelopes(
 ) ([]factdecode.QuarantinedFact, error) {
 	var quarantined []factdecode.QuarantinedFact
 	for _, env := range envelopes {
-		if env.FactKind != cloud.AWSResourceFactKind {
-			continue
-		}
-		if collectSource && env.IsTombstone {
+		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
 			continue
 		}
 		resource, err := schemadecode.DecodeAWSResource(env)

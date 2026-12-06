@@ -4,10 +4,17 @@
 package reducer
 
 import (
+	"context"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/redact"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/terraformschema"
 )
 
 const ecsBindingTestAccount = "111122223333"
@@ -394,4 +401,189 @@ func TestExtractWorkloadECSBindingNoServicesSkipsCensus(t *testing.T) {
 		t.Fatalf("non-ECS scope bound %d rows, want 0", len(rows))
 	}
 	_ = tally
+}
+
+func ecsBindingRealTfstateClaimFixture(t *testing.T, repoID string) cloudjoin.ECSTfstateClaim {
+	t.Helper()
+	resolver, err := terraformstate.LoadPackagedSchemaResolver(terraformschema.DefaultSchemaDir())
+	if err != nil {
+		t.Fatalf("LoadPackagedSchemaResolver: %v", err)
+	}
+	key, err := redact.NewKey([]byte("ecs-binding-test-redaction-key"))
+	if err != nil {
+		t.Fatalf("NewKey: %v", err)
+	}
+	rules, err := redact.NewRuleSet("tfstate-v1", []string{"password"})
+	if err != nil {
+		t.Fatalf("NewRuleSet: %v", err)
+	}
+	stScope, err := scope.NewTerraformStateSnapshotScope("", "s3", "s3://prod-tfstate/orders/terraform.tfstate", nil)
+	if err != nil {
+		t.Fatalf("NewTerraformStateSnapshotScope: %v", err)
+	}
+	observedAt := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
+	stGen, err := scope.NewTerraformStateSnapshotGeneration(stScope.ScopeID, 42, "lineage-orders", observedAt)
+	if err != nil {
+		t.Fatalf("NewTerraformStateSnapshotGeneration: %v", err)
+	}
+	rawState := `{
+		"version": 4,
+		"serial": 42,
+		"lineage": "lineage-orders",
+		"resources": [{
+			"module": "module.ecs",
+			"mode": "managed",
+			"type": "aws_ecs_service",
+			"name": "orders",
+			"provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+			"instances": [{
+				"schema_version": 0,
+				"attributes": {
+					"id": "arn:aws:ecs:us-east-1:111122223333:service/prod/orders",
+					"name": "orders",
+					"cluster": "arn:aws:ecs:us-east-1:111122223333:cluster/prod"
+				}
+			}]
+		}]
+	}`
+	parsed, err := terraformstate.Parse(context.Background(), strings.NewReader(rawState), terraformstate.ParseOptions{
+		Scope:          stScope,
+		Generation:     stGen,
+		Source:         terraformstate.StateKey{BackendKind: terraformstate.BackendS3, Locator: "s3://prod-tfstate/orders/terraform.tfstate"},
+		ObservedAt:     observedAt,
+		RedactionKey:   key,
+		RedactionRules: rules,
+		SchemaResolver: resolver,
+		FencingToken:   42,
+	})
+	if err != nil {
+		t.Fatalf("terraformstate.Parse: %v", err)
+	}
+	for _, env := range parsed.Facts {
+		if env.FactKind != "terraform_state_resource" {
+			continue
+		}
+		if _, hasRepo := env.Payload["repo_id"]; hasRepo {
+			t.Fatalf("real terraform_state_resource must not have repo_id key: %+v", env.Payload)
+		}
+		if _, hasPath := env.Payload["path"]; hasPath {
+			t.Fatalf("real terraform_state_resource must not have path key: %+v", env.Payload)
+		}
+		attrs, _ := env.Payload["attributes"].(map[string]any)
+		serviceARN, _ := attrs["arn"].(string)
+		if serviceARN == "" {
+			if id, _ := attrs["id"].(string); strings.HasPrefix(id, "arn:") {
+				serviceARN = id
+			}
+		}
+		if serviceARN == "" {
+			t.Fatalf("expected ARN in attributes.id, got attributes=%+v", attrs)
+		}
+		return cloudjoin.ECSTfstateClaim{
+			ScopeID:    env.ScopeID,
+			Name:       anyToString(attrs["name"]),
+			Cluster:    anyToString(attrs["cluster"]),
+			RepoID:     repoID,
+			Address:    anyToString(env.Payload["address"]),
+			ServiceARN: serviceARN,
+		}
+	}
+	t.Fatal("parsed tfstate produced no terraform_state_resource fact")
+	return cloudjoin.ECSTfstateClaim{}
+}
+
+func TestExtractWorkloadECSBindingRealTfstatePayloadAndCorroboration(t *testing.T) {
+	t.Parallel()
+
+	const digest = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+	claim := ecsBindingRealTfstateClaimFixture(t, "repo-orders")
+	svcNoEnvTag := ecsBindingServiceEnvelope("fact-svc-orders", "orders", "prod", nil)
+	taskCorr := ecsBindingTaskEnvelope("fact-task-orders", "orders", "prod", []string{digest})
+
+	// F-04 negative: unique tfstate claim without running ECR task MUST fail closed.
+	uncorrRows, uncorrTally, _, err := ExtractWorkloadECSBindingRowsWithTfstate(
+		[]facts.Envelope{svcNoEnvTag},
+		ECSBindingCensusResult{Complete: true, Declarations: []ECSBindingDeclaration{
+			ecsBindingDeclaration("repo-orders", "envs/prod/ecs/main.tf", "orders", `"orders"`, `"prod"`, nil),
+		}},
+		cloudjoin.ECSTfstateResult{Complete: true, Claims: []cloudjoin.ECSTfstateClaim{claim}},
+		map[string][]string{"orders": {"prod"}},
+	)
+	if err != nil {
+		t.Fatalf("uncorroborated tfstate error = %v", err)
+	}
+	if len(uncorrRows) != 0 || uncorrTally.skipped[ecsBindingSkipUncorroborated] != 1 {
+		t.Fatalf("uncorroborated tfstate must skip with %s: rows=%d tally=%#v",
+			ecsBindingSkipUncorroborated, len(uncorrRows), uncorrTally.skipped)
+	}
+
+	// F-01 positive + Terragrunt env precedence: real tfstate claim (Path="")
+	// composes with HCL module declaration + Terragrunt environment input.
+	tgCensus := ECSBindingCensusResult{
+		Complete: true,
+		Declarations: []ECSBindingDeclaration{
+			ecsBindingDeclaration("repo-orders", "envs/prod/ecs/main.tf", "orders", `"orders"`, "var.cluster_arn", nil),
+			{RepoID: "repo-orders", Path: "envs/prod/ecs/variables.tf", EntityType: "TerraformVariable", EntityName: "cluster_arn", Metadata: map[string]any{"name": "cluster_arn", "default": `"prod"`}},
+			{RepoID: "repo-orders", Path: "envs/prod/terragrunt.hcl", EntityType: "TerragruntConfig", EntityName: "terragrunt", Metadata: map[string]any{"terraform_source": "./ecs"}},
+			{RepoID: "repo-orders", Path: "envs/prod/terragrunt.hcl", EntityType: "TerragruntInput", EntityName: "environment", Metadata: map[string]any{"name": "environment", "value": `"prod"`}},
+		},
+	}
+	// Match address aws_ecs_service.orders (without EntityName override in helper)
+	tgCensus.Declarations[0].EntityName = "aws_ecs_service.orders"
+	rows, tally, _, err := ExtractWorkloadECSBindingRowsWithTfstate(
+		[]facts.Envelope{svcNoEnvTag, taskCorr},
+		tgCensus,
+		cloudjoin.ECSTfstateResult{Complete: true, Claims: []cloudjoin.ECSTfstateClaim{claim}},
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("real tfstate + terragrunt error = %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("real tfstate + terragrunt: rows=%d want 1; tally=%#v", len(rows), tally.skipped)
+	}
+	if got := anyToString(rows[0]["relationship_basis"]); got != ecsBindingBasisTfstate {
+		t.Errorf("basis = %q, want %q", got, ecsBindingBasisTfstate)
+	}
+	if got := anyToString(rows[0]["environment"]); got != "prod" {
+		t.Errorf("environment = %q, want prod via Terragrunt fallback", got)
+	}
+	if got := anyToString(rows[0]["declaration_repo_id"]); got != "repo-orders" {
+		t.Errorf("declaration_repo_id = %q, want repo-orders", got)
+	}
+	if got := anyToString(rows[0]["declaration_path"]); got != "envs/prod/ecs/main.tf" {
+		t.Errorf("declaration_path = %q, want envs/prod/ecs/main.tf", got)
+	}
+
+	// F-01 conflict: Terragrunt input disagrees with AWS service tag -> fail closed.
+	svcProdTag := ecsBindingServiceEnvelope("fact-svc-orders-tag", "orders", "prod", map[string]any{"environment": "staging"})
+	conflictRows, conflictTally, _, err := ExtractWorkloadECSBindingRowsWithTfstate(
+		[]facts.Envelope{svcProdTag, taskCorr},
+		tgCensus,
+		cloudjoin.ECSTfstateResult{Complete: true, Claims: []cloudjoin.ECSTfstateClaim{claim}},
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("conflict tfstate + terragrunt error = %v", err)
+	}
+	if len(conflictRows) != 0 || conflictTally.skipped[ecsBindingSkipEnvironmentConflict] != 1 {
+		t.Fatalf("expected environment conflict fail-closed: rows=%d tally=%#v", len(conflictRows), conflictTally.skipped)
+	}
+
+	// F-01 ambiguous backend owner: fail closed.
+	ambigClaim := claim
+	ambigClaim.RepoID = ""
+	ambigClaim.RepoAmbiguous = true
+	ambigRows, ambigTally, _, err := ExtractWorkloadECSBindingRowsWithTfstate(
+		[]facts.Envelope{svcNoEnvTag, taskCorr},
+		tgCensus,
+		cloudjoin.ECSTfstateResult{Complete: true, Claims: []cloudjoin.ECSTfstateClaim{ambigClaim}},
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("ambiguous repo tfstate error = %v", err)
+	}
+	if len(ambigRows) != 0 || ambigTally.skipped[ecsBindingSkipDuplicateTfstate] != 1 {
+		t.Fatalf("expected ambiguous backend owner fail-closed: rows=%d tally=%#v", len(ambigRows), ambigTally.skipped)
+	}
 }

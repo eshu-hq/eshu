@@ -34,15 +34,23 @@ type ProvenanceInstanceRow struct {
 // WorkloadInstance nodes and their INSTANCE_OF edges.
 type ProvenanceInstanceWriter interface {
 	WriteWorkloadInstances(ctx context.Context, rows []ProvenanceInstanceRow, scopeID, generationID, evidenceSource string) error
-	RetractWorkloadInstances(ctx context.Context, scopeIDs []string, generationID, evidenceSource string) error
+	RetractWorkloadInstances(ctx context.Context, scopeIDs, candidateInstanceIDs []string, generationID, evidenceSource string) error
+}
+
+// ProvenanceInstanceRetractCandidateLookup queries candidate WorkloadInstance
+// IDs linked to a scope's USES edges before edge retraction runs, so node
+// retraction stays indexed on WorkloadInstance.id instead of scanning labels.
+type ProvenanceInstanceRetractCandidateLookup interface {
+	FindRetractCandidateInstanceIDs(ctx context.Context, scopeIDs []string, usesEvidenceSource, instanceEvidenceSource string) ([]string, error)
 }
 
 // CypherProvenanceInstanceWriter writes provenance-materialized WorkloadInstance
 // nodes (with ON CREATE SET to avoid overwriting repository-materialized nodes)
-// and INSTANCE_OF edges, and retracts only instances created by its own
-// scope_id and evidence_source.
+// and INSTANCE_OF edges, and retracts orphaned provenance instances safely via
+// indexed WorkloadInstance.id lookups without disturbing shared-scope instances.
 type CypherProvenanceInstanceWriter struct {
 	Executor  CypherExecutor
+	Graph     GraphQueryRunner
 	BatchSize int
 }
 
@@ -59,7 +67,18 @@ ON CREATE SET i.type = 'workload_instance',
     i.materialization_provenance = row.materialization_provenance,
     i.evidence_source = row.evidence_source,
     i.scope_id = row.scope_id,
-    i.generation_id = row.generation_id`
+    i.generation_id = row.generation_id,
+    i.provenance_scope_ids = [row.scope_id]
+WITH i, row
+WHERE i.evidence_source = row.evidence_source
+SET i.provenance_scope_ids = CASE
+    WHEN row.scope_id IN coalesce(i.provenance_scope_ids,
+        CASE WHEN i.scope_id IS NOT NULL AND i.scope_id <> '' THEN [i.scope_id] ELSE [] END)
+    THEN coalesce(i.provenance_scope_ids,
+        CASE WHEN i.scope_id IS NOT NULL AND i.scope_id <> '' THEN [i.scope_id] ELSE [] END)
+    ELSE coalesce(i.provenance_scope_ids,
+        CASE WHEN i.scope_id IS NOT NULL AND i.scope_id <> '' THEN [i.scope_id] ELSE [] END) + [row.scope_id]
+END`
 
 const provenanceInstanceOfEdgeUpsertCypher = `UNWIND $rows AS row
 MATCH (i:WorkloadInstance {id: row.instance_id})
@@ -72,9 +91,25 @@ SET rel.confidence = row.materialization_confidence,
     rel.scope_id = row.scope_id,
     rel.generation_id = row.generation_id`
 
-const retractProvenanceWorkloadInstancesCypher = `MATCH (i:WorkloadInstance)
-WHERE i.scope_id IN $scope_ids
-  AND i.evidence_source = $evidence_source
+const findProvenanceRetractCandidateIDsCypher = `MATCH (i:WorkloadInstance)-[r:USES]->(:CloudResource)
+WHERE r.scope_id IN $scope_ids
+  AND r.evidence_source = $uses_evidence_source
+  AND i.evidence_source = $instance_evidence_source
+RETURN DISTINCT i.id AS res_instance_id`
+
+// retractProvenanceWorkloadInstancesCypher anchors on the unique
+// WorkloadInstance(id) index, drops only the retracting scopes from
+// i.provenance_scope_ids, and DETACH-deletes the node only when no provenance
+// scopes AND no USES, RUNS_ON, or DEPLOYMENT_SOURCE edges remain.
+const retractProvenanceWorkloadInstancesCypher = `UNWIND $instance_ids AS instance_id
+MATCH (i:WorkloadInstance {id: instance_id})
+WHERE i.evidence_source = $evidence_source
+SET i.provenance_scope_ids = [s IN coalesce(i.provenance_scope_ids,
+    CASE WHEN i.scope_id IS NOT NULL AND i.scope_id <> '' THEN [i.scope_id] ELSE [] END)
+    WHERE NOT (s IN $scope_ids)]
+WITH i
+WHERE size(coalesce(i.provenance_scope_ids, [])) = 0
+  AND NOT (i)-[:USES|RUNS_ON|DEPLOYMENT_SOURCE]-()
 DETACH DELETE i`
 
 // WriteWorkloadInstances persists WorkloadInstance nodes and INSTANCE_OF edges
@@ -160,11 +195,38 @@ func (w CypherProvenanceInstanceWriter) WriteWorkloadInstances(
 	return nil
 }
 
-// RetractWorkloadInstances deletes WorkloadInstance nodes (and incident edges)
-// created by the named scope(s) and evidenceSource via auto-commit ExecuteCypher.
+// FindRetractCandidateInstanceIDs queries WorkloadInstance.id values currently
+// linked to scopeIDs via USES edges before USES retraction removes them.
+func (w CypherProvenanceInstanceWriter) FindRetractCandidateInstanceIDs(
+	ctx context.Context,
+	scopeIDs []string,
+	usesEvidenceSource string,
+	instanceEvidenceSource string,
+) ([]string, error) {
+	if len(scopeIDs) == 0 || w.Graph == nil {
+		return nil, nil
+	}
+	if strings.TrimSpace(usesEvidenceSource) == "" || strings.TrimSpace(instanceEvidenceSource) == "" {
+		return nil, fmt.Errorf("provenance workload instance candidate lookup requires evidence sources")
+	}
+	rows, err := w.Graph.Run(ctx, findProvenanceRetractCandidateIDsCypher, map[string]any{
+		"scope_ids":                scopeIDs,
+		"uses_evidence_source":     usesEvidenceSource,
+		"instance_evidence_source": instanceEvidenceSource,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("find provenance workload instance retract candidates: %w", err)
+	}
+	return normalizeInstanceIDsFromRows(rows), nil
+}
+
+// RetractWorkloadInstances drops retracting scopes from provenance_scope_ids and
+// DETACH-deletes candidate WorkloadInstance nodes only when no provenance
+// scopes and no runtime USES/RUNS_ON/DEPLOYMENT_SOURCE edges remain.
 func (w CypherProvenanceInstanceWriter) RetractWorkloadInstances(
 	ctx context.Context,
 	scopeIDs []string,
+	candidateInstanceIDs []string,
 	_ string,
 	evidenceSource string,
 ) error {
@@ -177,11 +239,57 @@ func (w CypherProvenanceInstanceWriter) RetractWorkloadInstances(
 	if strings.TrimSpace(evidenceSource) == "" {
 		return fmt.Errorf("provenance workload instance retract requires evidence_source")
 	}
-	if err := w.Executor.ExecuteCypher(ctx, retractProvenanceWorkloadInstancesCypher, map[string]any{
-		"scope_ids":       scopeIDs,
-		"evidence_source": evidenceSource,
-	}); err != nil {
-		return fmt.Errorf("retract provenance workload instances: %w", err)
+	ids := dedupSortedStrings(candidateInstanceIDs)
+	if len(ids) == 0 {
+		return nil
+	}
+	batchSize := w.BatchSize
+	if batchSize <= 0 {
+		batchSize = defaultProvenanceBatchSize
+	}
+	for start := 0; start < len(ids); start += batchSize {
+		end := min(start+batchSize, len(ids))
+		if err := w.Executor.ExecuteCypher(ctx, retractProvenanceWorkloadInstancesCypher, map[string]any{
+			"scope_ids":       scopeIDs,
+			"instance_ids":    ids[start:end],
+			"evidence_source": evidenceSource,
+		}); err != nil {
+			return fmt.Errorf("retract provenance workload instances: %w", err)
+		}
 	}
 	return nil
+}
+
+func normalizeInstanceIDsFromRows(rows []map[string]any) []string {
+	if len(rows) == 0 {
+		return nil
+	}
+	raw := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if id, _ := row["res_instance_id"].(string); strings.TrimSpace(id) != "" {
+			raw = append(raw, strings.TrimSpace(id))
+		}
+	}
+	return dedupSortedStrings(raw)
+}
+
+func dedupSortedStrings(values []string) []string {
+	if len(values) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		trimmed := strings.TrimSpace(value)
+		if trimmed == "" {
+			continue
+		}
+		if _, dup := seen[trimmed]; dup {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		out = append(out, trimmed)
+	}
+	sort.Strings(out)
+	return out
 }

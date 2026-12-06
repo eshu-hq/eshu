@@ -176,14 +176,14 @@ func (h WorkloadCloudRelationshipMaterializationHandler) Handle(
 		// the durable queue triages it correctly.
 		return reducercontract.Result{}, err
 	}
+	rows, err = h.resolveWorkloadHandles(ctx, intent, rows, &tally)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
 	rows, quarantined, ecsSummary, err := h.appendECSBindingRows(ctx, intent, envelopes, rows, &tally, quarantined)
 	if err != nil {
 		// A census or lookup failure fails the intent before any commit,
 		// so a partial binding can never retract a complete one.
-		return reducercontract.Result{}, err
-	}
-	rows, err = h.resolveWorkloadHandles(ctx, intent, rows, &tally)
-	if err != nil {
 		return reducercontract.Result{}, err
 	}
 	rows, provenanceInstances, provenanceSummary, err := h.appendProvenanceWorkloadRows(ctx, envelopes, rows, &tally)

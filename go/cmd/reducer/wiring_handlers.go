@@ -430,7 +430,7 @@ func buildReducerCrossScopeHandlers(
 		AWSRelationshipCrossScopeTargets: awsRelationshipCrossScopeTargetsFor(database),
 		WorkloadInstanceExistence:        workloadInstanceExistenceFor(graphReader),
 		ProvenanceWorkloads:              provenanceWorkloadsFor(graphReader),
-		ProvenanceInstanceWriter:         provenanceInstanceWriterFor(cypherExec),
+		ProvenanceInstanceWriter:         provenanceInstanceWriterFor(cypherExec, graphReader),
 		ReadinessWaits:                   readinessWaitsFor(database),
 		CrossScopeReadinessLogger:        logger,
 	}

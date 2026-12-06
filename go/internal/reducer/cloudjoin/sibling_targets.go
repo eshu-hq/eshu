@@ -75,3 +75,10 @@ type SiblingTargetSnapshot struct {
 type SiblingTargetLoader interface {
 	LoadSiblingTargets(ctx context.Context, request SiblingTargetRequest) (SiblingTargetSnapshot, error)
 }
+
+// SiblingScopeLister lists candidate sibling AWS scope readiness states for one
+// (account_id, region) without reading target facts, supporting cheap poll
+// checks when an intent already committed a partial generation.
+type SiblingScopeLister interface {
+	ListSiblingScopes(ctx context.Context, accountID, region, excludeScopeID string) ([]SiblingTargetScope, error)
+}

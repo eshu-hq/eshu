@@ -452,7 +452,7 @@ func (w *recordingProvenanceInstanceWriter) WriteWorkloadInstances(
 
 func (w *recordingProvenanceInstanceWriter) RetractWorkloadInstances(
 	_ context.Context,
-	scopeIDs []string,
+	scopeIDs, _ []string,
 	_, evidenceSource string,
 ) error {
 	w.retractCalls++

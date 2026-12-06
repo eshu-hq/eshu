@@ -460,3 +460,63 @@ func TestExtractAWSCloudImageEdgeRowsECSTaskSkipsDigestConflictAndQuarantinesMal
 		t.Fatalf("tally.skipped[unparseable_digest_ref] = %d, want 2", got)
 	}
 }
+
+func TestExtractAWSCloudImageEdgeRowsIgnoresTombstones(t *testing.T) {
+	t.Parallel()
+
+	taskARN := "arn:aws:ecs:us-east-1:123456789012:task/demo/tomb"
+	tombTaskEnv := awsResourceEnvelope(map[string]any{
+		"account_id":    "123456789012",
+		"region":        "us-east-1",
+		"resource_type": "aws_ecs_task",
+		"resource_id":   taskARN,
+		"arn":           taskARN,
+		"attributes": map[string]any{
+			"containers": []any{
+				map[string]any{
+					"name":         "app",
+					"image":        "123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:1234",
+					"image_digest": "sha256:1234",
+				},
+			},
+		},
+	})
+	tombTaskEnv.FactID = "fact-tomb-task"
+	tombTaskEnv.IsTombstone = true
+
+	fnARN := "arn:aws:lambda:us-east-1:123456789012:function:tomb-fn"
+	fnResource := awsResourceEnvelope(map[string]any{
+		"account_id": "123456789012", "region": "us-east-1",
+		"resource_type": "aws_lambda_function",
+		"resource_id":   fnARN, "arn": fnARN,
+	})
+	tombRelEnv := awsRelationshipEnvelope(map[string]any{
+		"account_id": "123456789012", "region": "us-east-1",
+		"relationship_type":  lambdaFunctionUsesImageRelationshipType,
+		"source_resource_id": fnARN, "source_arn": fnARN,
+		"target_resource_id": "123456789012.dkr.ecr.us-east-1.amazonaws.com/fn:latest",
+		"target_type":        "container_image",
+		"attributes": map[string]any{
+			"resolved_image_uri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/fn@sha256:abcd",
+		},
+	})
+	tombRelEnv.FactID = "fact-tomb-rel"
+	tombRelEnv.IsTombstone = true
+
+	rows, tally, quarantined, err := ExtractAWSCloudImageEdgeRows(
+		[]facts.Envelope{tombTaskEnv, fnResource},
+		[]facts.Envelope{tombRelEnv},
+	)
+	if err != nil {
+		t.Fatalf("ExtractAWSCloudImageEdgeRows() error = %v, want nil", err)
+	}
+	if len(quarantined) != 0 {
+		t.Fatalf("quarantined = %+v, want none", quarantined)
+	}
+	if len(rows) != 0 {
+		t.Fatalf("len(rows) = %d, want 0 for tombstoned resource/relationship facts (%+v)", len(rows), rows)
+	}
+	if tally.resolved != 0 || tally.totalSkipped() != 0 {
+		t.Fatalf("tally = %+v, want all zero for tombstones", tally)
+	}
+}

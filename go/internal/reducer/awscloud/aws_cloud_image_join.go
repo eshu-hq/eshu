@@ -171,7 +171,7 @@ func ExtractAWSCloudImageEdgeRows(
 	}
 
 	for _, env := range resourceEnvelopes {
-		if env.FactKind != cloud.AWSResourceFactKind {
+		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
 			continue
 		}
 		resource, decodeErr := schemadecode.DecodeAWSResource(env)
@@ -204,7 +204,7 @@ func ExtractAWSCloudImageEdgeRows(
 	}
 
 	for _, env := range relationshipEnvelopes {
-		if env.FactKind != cloud.AWSRelationshipFactKind {
+		if env.FactKind != cloud.AWSRelationshipFactKind || env.IsTombstone {
 			continue
 		}
 		relationship, err := schemadecode.DecodeAWSRelationship(env)

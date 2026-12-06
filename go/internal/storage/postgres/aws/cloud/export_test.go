@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package cloud
+
+const (
+	// BatchedSiblingTargetFactsQuerySQL exposes the shipped sibling target SQL for live EXPLAIN tests.
+	BatchedSiblingTargetFactsQuerySQL = batchedSiblingTargetFactsQuery
+	// ECSTfstateLookupSQL exposes the shipped ECS tfstate SQL for live EXPLAIN tests.
+	ECSTfstateLookupSQL = ecsTfstateLookupSQL
+)

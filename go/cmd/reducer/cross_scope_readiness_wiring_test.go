@@ -442,11 +442,11 @@ func TestBuildReducerCrossScopeHandlersWiresAWSAndProvenance(t *testing.T) {
 	if got := provenanceWorkloadsFor(stubCypherReader{}); got == nil {
 		t.Fatal("provenanceWorkloadsFor(reader) = nil, want non-nil GraphProvenanceWorkloadLookup")
 	}
-	if got := provenanceInstanceWriterFor(nil); got != nil {
-		t.Fatalf("provenanceInstanceWriterFor(nil) = %v, want nil", got)
+	if got := provenanceInstanceWriterFor(nil, nil); got != nil {
+		t.Fatalf("provenanceInstanceWriterFor(nil, nil) = %v, want nil", got)
 	}
-	if got := provenanceInstanceWriterFor(stubCypherExecutor{}); got == nil {
-		t.Fatal("provenanceInstanceWriterFor(exec) = nil, want non-nil CypherProvenanceInstanceWriter")
+	if got := provenanceInstanceWriterFor(stubCypherExecutor{}, stubCypherReader{}); got == nil {
+		t.Fatal("provenanceInstanceWriterFor(exec, reader) = nil, want non-nil CypherProvenanceInstanceWriter")
 	}
 
 	nilGraphHandlers := buildReducerCrossScopeHandlers(database, nil, nil, slog.Default())
@@ -731,5 +731,5 @@ func (e *recordingCypherExecutor) sawQuerySubstring(sub string) bool {
 
 var (
 	_ workloadinstance.ProvenanceWorkloadLookup = provenanceWorkloadsFor(stubCypherReader{})
-	_ workloadinstance.ProvenanceInstanceWriter = provenanceInstanceWriterFor(stubCypherExecutor{})
+	_ workloadinstance.ProvenanceInstanceWriter = provenanceInstanceWriterFor(stubCypherExecutor{}, stubCypherReader{})
 )

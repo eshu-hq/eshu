@@ -158,6 +158,19 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 		}
 	}
 
+	var existingWait crossscope.ReadinessWait
+	var waitFound bool
+	if h.ReadinessWaits != nil {
+		var waitErr error
+		existingWait, waitFound, waitErr = h.ReadinessWaits.GetReadinessWait(ctx, intent.ScopeID, DomainAWSRelationshipMaterialization)
+		if waitErr != nil {
+			return reducercontract.Result{}, fmt.Errorf("read aws relationship readiness wait: %w", waitErr)
+		}
+	}
+	if pollRes, handled, pollErr := h.pollAWSRelationshipSiblingWait(ctx, intent, existingWait, waitFound); handled {
+		return pollRes, pollErr
+	}
+
 	loadStart := time.Now()
 	envelopes, err := factload.LoadFactsForKinds(
 		ctx,
@@ -191,16 +204,6 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 		}
 	}
 
-	var existingWait crossscope.ReadinessWait
-	var waitFound bool
-	if h.ReadinessWaits != nil {
-		var waitErr error
-		existingWait, waitFound, waitErr = h.ReadinessWaits.GetReadinessWait(ctx, intent.ScopeID, DomainAWSRelationshipMaterialization)
-		if waitErr != nil {
-			return reducercontract.Result{}, fmt.Errorf("read aws relationship readiness wait: %w", waitErr)
-		}
-	}
-
 	extractStart := time.Now()
 	siblingResources, pendingSiblings, siblingErr := h.loadSiblingTargetResources(ctx, intent.ScopeID, resourceEnvelopes, relationshipEnvelopes)
 	if siblingErr != nil {
@@ -222,21 +225,35 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, DomainAWSRelationshipMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	extractDuration := time.Since(extractStart)
 
-	recommit := crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID)
+	waitDecision, hasWait := h.evaluateAWSRelationshipWaitDecision(intent, existingWait, waitFound, tally, pendingSiblings)
 	skipRetract := false
-	if !recommit {
-		skipRetract, err = h.shouldSkipRetract(ctx, intent)
+	var retractDuration, writeDuration time.Duration
+	canonicalWrites := 0
+	if waitDecision.Commit {
+		recommit := crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID)
+		if !recommit {
+			skipRetract, err = h.shouldSkipRetract(ctx, intent)
+			if err != nil {
+				return reducercontract.Result{}, err
+			}
+		}
+		retractDuration, writeDuration, err = h.retractAndWriteAWSRelationshipEdges(ctx, intent, rows, skipRetract)
 		if err != nil {
 			return reducercontract.Result{}, err
 		}
+		canonicalWrites = len(rows)
 	}
-	retractDuration, writeDuration, err := h.retractAndWriteAWSRelationshipEdges(ctx, intent, rows, skipRetract)
-	if err != nil {
-		return reducercontract.Result{}, err
-	}
-
-	if err := h.evaluateAWSRelationshipSiblingWait(ctx, intent, existingWait, waitFound, tally, pendingSiblings); err != nil {
-		return reducercontract.Result{}, err
+	if hasWait {
+		if err := h.applyTargetWaitDecision(ctx, intent, waitDecision); err != nil {
+			return reducercontract.Result{}, err
+		}
+		if waitDecision.Defer {
+			return reducercontract.Result{}, awsRelationshipTargetNotReadyError{
+				scopeID:      intent.ScopeID,
+				generationID: intent.GenerationID,
+				pendingCount: len(pendingSiblings),
+			}
+		}
 	}
 
 	h.recordTally(ctx, tally)
@@ -244,13 +261,13 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 		intent:             intent,
 		resourceFactCount:  len(resourceEnvelopes),
 		relationshipCount:  len(relationshipEnvelopes),
-		edgeCount:          len(rows),
+		edgeCount:          canonicalWrites,
 		resolvedTally:      tally.resolved,
 		unresolvedTally:    tally.unresolved,
 		ambiguousTally:     tally.ambiguous,
 		unresolvedSrcTally: tally.unresolvedSource,
 		crossScopeTally:    tally.crossScopeEndpoint,
-		skipRetract:        skipRetract,
+		skipRetract:        skipRetract || !waitDecision.Commit,
 		loadDuration:       loadDuration,
 		extractDuration:    extractDuration,
 		retractDuration:    retractDuration,
@@ -264,12 +281,12 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 		Status:   ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf(
 			"materialized %d aws relationship edge(s) from %d relationship fact(s); %d target(s) unresolved; %d input_invalid fact(s) quarantined",
-			len(rows),
+			canonicalWrites,
 			len(relationshipEnvelopes),
 			tally.totalUnresolved(),
 			inputInvalidCount,
 		),
-		CanonicalWrites: len(rows),
+		CanonicalWrites: canonicalWrites,
 		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }

@@ -477,6 +477,17 @@ Rollback: run 260's trigger statement and delete the 372 ledger row.
 `TestPublicAdvisoryCompletionGuardWhenComplementsTheGuardColumnTests` derives
 the clause from 260; the `TestPublicAdvisoryCompletionGuard*Live` proofs pin it.
 
+## AWS cross-scope target and ECS Terraform state indexes
+
+Migrations `442_fact_records_terraform_state_ecs_service_name_idx.sql`,
+`443_eshu_aws_resource_target_keys_v1.sql`, and
+`444_fact_records_aws_resource_target_keys_v1_idx.sql` add partial/expression
+indexes for `ECSTfstateStore` and `RelationshipTargetStore` (`aws/cloud`). Each
+`CREATE INDEX CONCURRENTLY` statement occupies its own file (`ApplyBootstrap`
+sole-statement rule), and `eshu_aws_resource_target_keys_v1` is
+`IMMUTABLE STRICT PARALLEL SAFE` with a 2048-byte token cap under the GIN
+index-row limit.
+
 ## Verification
 
 ```bash

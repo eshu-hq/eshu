@@ -33,11 +33,12 @@
 // here rather than in any one family.
 //
 // Cross-slice AWS target loading ([SiblingTargetLoader],
-// [ParseAWSScopeID], [SameAWSAccountRegionScope],
+// [SiblingScopeLister], [ParseAWSScopeID], [SameAWSAccountRegionScope],
 // [BuildEndpointTargetIndexes], [CollectSiblingTargetKeys],
-// [RelationshipTargetIndex]) extends endpoint lookup to active sibling scopes
-// sharing the exact same (account_id, region) without allowing cross-account
-// or cross-region joins.
+// [RelationshipTargetIndex]) extends endpoint lookup and cheap wait-poll
+// readiness checks to active sibling scopes sharing the exact same
+// (account_id, region) without allowing cross-account or cross-region joins or
+// indexing tombstoned envelopes.
 //
 // Imports point strictly downward: this package reaches [factdecode],
 // [payloadcore], [schemadecode] and internal/facts, and never the parent

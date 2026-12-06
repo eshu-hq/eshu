@@ -9,10 +9,13 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	awscloud "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/cloud"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/iamcantargets"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
 // awsRelationshipCrossScopeTargetsFor wires the #12221 same-(account_id, region)
@@ -27,7 +30,15 @@ func ecsBindingTfstateLookupFor(database db.Queryer) cloudjoin.ECSTfstateLookup 
 	if database == nil {
 		return nil
 	}
-	return awscloud.NewECSTfstateStore(database, 0)
+	store := awscloud.NewECSTfstateStore(database, 0)
+	if execQueryer, ok := database.(db.ExecQueryer); ok {
+		store.BackendResolver = tfstatebackend.NewResolver(postgres.TerraformDriftOverlay{
+			Store: postgres.NewFactStore(execQueryer),
+		})
+	} else {
+		store.BackendResolver = tfstatebackend.NewResolver(pgtfstate.PostgresTerraformBackendQuery{DB: database})
+	}
+	return store
 }
 
 // iamCanPerformCrossScopeTargetsFor wires the #6785 / #12027 CAN_PERFORM
@@ -50,11 +61,17 @@ func provenanceWorkloadsFor(graphReader querycontract.GraphQuery) workloadinstan
 	return workloadinstance.GraphProvenanceWorkloadLookup{Graph: graphReader}
 }
 
-func provenanceInstanceWriterFor(cypherExec workloadinstance.CypherExecutor) workloadinstance.ProvenanceInstanceWriter {
+func provenanceInstanceWriterFor(
+	cypherExec workloadinstance.CypherExecutor,
+	graphReader querycontract.GraphQuery,
+) workloadinstance.ProvenanceInstanceWriter {
 	if cypherExec == nil {
 		return nil
 	}
-	return workloadinstance.CypherProvenanceInstanceWriter{Executor: cypherExec}
+	return workloadinstance.CypherProvenanceInstanceWriter{
+		Executor: cypherExec,
+		Graph:    graphReader,
+	}
 }
 
 // readinessWaitsFor wires the #6785 (scope, domain) readiness-wait ledger the

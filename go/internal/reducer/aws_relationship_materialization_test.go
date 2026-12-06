@@ -475,6 +475,19 @@ func (s *stubAWSSiblingTargetLoader) LoadSiblingTargets(_ context.Context, req c
 	return s.snapshot, nil
 }
 
+type pollingAWSSiblingTargetLoader struct {
+	*stubAWSSiblingTargetLoader
+	scopeCalls int
+}
+
+func (p *pollingAWSSiblingTargetLoader) ListSiblingScopes(_ context.Context, _, _, _ string) ([]cloudjoin.SiblingTargetScope, error) {
+	p.scopeCalls++
+	if p.err != nil {
+		return nil, p.err
+	}
+	return p.snapshot.Scopes, nil
+}
+
 func TestAWSRelationshipMaterializationHandlerCrossScopeTargets(t *testing.T) {
 	t.Parallel()
 
@@ -623,6 +636,135 @@ func TestAWSRelationshipMaterializationHandlerCrossScopeTargets(t *testing.T) {
 		// Partial commit MUST happen before returning the deferral.
 		if len(writer.writtenRows) != 1 {
 			t.Fatalf("expected 1 ready KMS edge committed before deferral, got %d", len(writer.writtenRows))
+		}
+	})
+
+	t.Run("skips retract and rewrite on unchanged retry poll and abandoned wait", func(t *testing.T) {
+		t.Parallel()
+
+		clock := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
+		siblingTargetKMS := scopedRes(siblingKMS, "aws_kms_key", kmsARN, kmsARN)
+		loader := &stubAWSSiblingTargetLoader{
+			snapshot: cloudjoin.SiblingTargetSnapshot{
+				Scopes: []cloudjoin.SiblingTargetScope{
+					{ScopeID: siblingKMS, ActiveGenerationID: "gen-kms-1", GenerationActive: true, NodesCommitted: true},
+					{ScopeID: siblingEC2, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: false, GenerationPending: true},
+				},
+				Resources: map[string][]facts.Envelope{
+					siblingKMS: {siblingTargetKMS},
+				},
+			},
+		}
+		ledger := &usesWaitLedger{rows: map[string]crossscope.ReadinessWait{}}
+		intent := reducercontract.Intent{
+			IntentID:       "intent-aws-rel-poll",
+			Domain:         DomainAWSRelationshipMaterialization,
+			ScopeID:        intentScope,
+			GenerationID:   "gen-lambda-1",
+			CycleStartedAt: clock,
+		}
+		firstWriter := &recordingCloudResourceEdgeWriter{}
+		handler := AWSRelationshipMaterializationHandler{
+			FactLoader:           &stubFactLoader{envelopes: []facts.Envelope{source, relKMS, relSubnet}},
+			EdgeWriter:           firstWriter,
+			CrossScopeTargets:    loader,
+			ReadinessLookup:      readyLookup(true, true),
+			PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return true, nil },
+			ReadinessWaits:       ledger,
+			ReadinessMaxWait:     10 * time.Minute,
+			Now:                  func() time.Time { return clock },
+		}
+
+		// Initial evaluation commits ready KMS edge and defers.
+		if _, err := handler.Handle(context.Background(), intent); err == nil {
+			t.Fatal("initial Handle() error = nil, want retryable target not ready error")
+		}
+		if firstWriter.writeCalls != 1 || firstWriter.retractCalls != 1 {
+			t.Fatalf("initial writes=%d retracts=%d, want 1/1", firstWriter.writeCalls, firstWriter.retractCalls)
+		}
+
+		// Unchanged retry poll within MaxWait must neither retract nor rewrite.
+		clock = clock.Add(1 * time.Minute)
+		pollWriter := &recordingCloudResourceEdgeWriter{}
+		handler.EdgeWriter = pollWriter
+		if _, err := handler.Handle(context.Background(), intent); err == nil {
+			t.Fatal("unchanged poll Handle() error = nil, want retryable target not ready error")
+		}
+		if pollWriter.retractCalls != 0 || pollWriter.writeCalls != 0 {
+			t.Fatalf("unchanged poll mutated graph: retractCalls=%d writeCalls=%d, want 0/0",
+				pollWriter.retractCalls, pollWriter.writeCalls)
+		}
+
+		// Poll after MaxWait expires (abandoned) must commit wait settlement without retract/rewrite.
+		clock = clock.Add(10 * time.Minute)
+		abandonedWriter := &recordingCloudResourceEdgeWriter{}
+		handler.EdgeWriter = abandonedWriter
+		res, err := handler.Handle(context.Background(), intent)
+		if err != nil {
+			t.Fatalf("abandoned poll Handle() error = %v, want nil", err)
+		}
+		if abandonedWriter.retractCalls != 0 || abandonedWriter.writeCalls != 0 || res.CanonicalWrites != 0 {
+			t.Fatalf("abandoned poll mutated graph: retractCalls=%d writeCalls=%d CanonicalWrites=%d, want 0/0/0",
+				abandonedWriter.retractCalls, abandonedWriter.writeCalls, res.CanonicalWrites)
+		}
+	})
+
+	t.Run("poll-eligible short-circuits fact load and edge writes via SiblingScopeLister", func(t *testing.T) {
+		t.Parallel()
+
+		clock := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
+		siblingTargetKMS := scopedRes(siblingKMS, "aws_kms_key", kmsARN, kmsARN)
+		loader := &pollingAWSSiblingTargetLoader{
+			stubAWSSiblingTargetLoader: &stubAWSSiblingTargetLoader{
+				snapshot: cloudjoin.SiblingTargetSnapshot{
+					Scopes: []cloudjoin.SiblingTargetScope{
+						{ScopeID: siblingKMS, ActiveGenerationID: "gen-kms-1", GenerationActive: true, NodesCommitted: true},
+						{ScopeID: siblingEC2, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: false, GenerationPending: true},
+					},
+					Resources: map[string][]facts.Envelope{siblingKMS: {siblingTargetKMS}},
+				},
+			},
+		}
+		ledger := &usesWaitLedger{rows: map[string]crossscope.ReadinessWait{}}
+		intent := reducercontract.Intent{
+			IntentID:       "intent-aws-rel-fast-poll",
+			Domain:         DomainAWSRelationshipMaterialization,
+			ScopeID:        intentScope,
+			GenerationID:   "gen-lambda-1",
+			CycleStartedAt: clock,
+		}
+		factLoader := &stubFactLoader{envelopes: []facts.Envelope{source, relKMS, relSubnet}}
+		firstWriter := &recordingCloudResourceEdgeWriter{}
+		handler := AWSRelationshipMaterializationHandler{
+			FactLoader:           factLoader,
+			EdgeWriter:           firstWriter,
+			CrossScopeTargets:    loader,
+			ReadinessLookup:      readyLookup(true, true),
+			PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return true, nil },
+			ReadinessWaits:       ledger,
+			ReadinessMaxWait:     10 * time.Minute,
+			Now:                  func() time.Time { return clock },
+		}
+
+		if _, err := handler.Handle(context.Background(), intent); err == nil {
+			t.Fatal("initial Handle() error = nil, want deferral")
+		}
+		initialLoads := factLoader.calls
+
+		clock = clock.Add(1 * time.Minute)
+		pollWriter := &recordingCloudResourceEdgeWriter{}
+		handler.EdgeWriter = pollWriter
+		if _, err := handler.Handle(context.Background(), intent); err == nil {
+			t.Fatal("unchanged poll Handle() error = nil, want deferral")
+		}
+		if pollWriter.retractCalls != 0 || pollWriter.writeCalls != 0 {
+			t.Fatalf("fast poll mutated graph: retractCalls=%d writeCalls=%d, want 0/0", pollWriter.retractCalls, pollWriter.writeCalls)
+		}
+		if factLoader.calls != initialLoads {
+			t.Fatalf("fast poll reloaded facts: calls=%d, want %d", factLoader.calls, initialLoads)
+		}
+		if loader.scopeCalls != 1 {
+			t.Fatalf("fast poll scopeCalls=%d, want 1", loader.scopeCalls)
 		}
 	})
 }

@@ -3,7 +3,12 @@
 
 package cloudjoin
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+)
 
 func TestParseAWSScopeID(t *testing.T) {
 	t.Parallel()
@@ -54,5 +59,35 @@ func TestSameAWSAccountRegionScope(t *testing.T) {
 	}
 	if SameAWSAccountRegionScope("aws:account:111122223333:region:us-east-1", "aws:account:111122223333:region:us-east-1") {
 		t.Fatal("5-part non-canonical scopes must fail closed")
+	}
+}
+
+func TestIndexTargetEnvelopesSkipsTombstonesUnconditionally(t *testing.T) {
+	t.Parallel()
+
+	tombARN := "arn:aws:kms:us-east-1:123456789012:key/deleted"
+	env := facts.Envelope{
+		FactID:      "fact-tomb-1",
+		ScopeID:     "aws:123456789012:us-east-1:kms",
+		FactKind:    cloud.AWSResourceFactKind,
+		IsTombstone: true,
+		Payload: map[string]any{
+			"account_id":    "123456789012",
+			"region":        "us-east-1",
+			"resource_type": "aws_kms_key",
+			"resource_id":   "key-deleted",
+			"arn":           tombARN,
+		},
+	}
+
+	admissible := NewRelationshipTargetIndex()
+	foreign := NewRelationshipTargetIndex()
+	inIntent := map[string]bool{}
+	if _, err := IndexTargetEnvelopes([]facts.Envelope{env}, "aws:123456789012:us-east-1:lambda", "123456789012", admissible, foreign, inIntent, false); err != nil {
+		t.Fatalf("IndexTargetEnvelopes(collectSource=false) error = %v", err)
+	}
+	uid, mode, status := admissible.ResolveTarget(tombARN, "key-deleted")
+	if status != TargetStatusUnresolved {
+		t.Fatalf("tombstoned sibling fact should remain unresolved, got uid=%q mode=%q status=%v", uid, mode, status)
 	}
 }

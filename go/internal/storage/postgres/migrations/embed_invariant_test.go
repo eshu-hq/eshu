@@ -520,9 +520,12 @@ import (
 // 435-440 (#11937 Part 1B) retire six verified zero-scan non-unique fact_records
 // indexes concurrently (465 = 459 + 6).
 // 441 (#12219) adds fact_records_terraform_state_resource_multicloud_identity_idx (466 = 465 + 1).
+// 442-444 (#12221) add fact_records_terraform_state_ecs_service_name_idx,
+// eshu_aws_resource_target_keys_v1, and fact_records_aws_resource_target_keys_v1_idx
+// (469 = 466 + 3).
 const (
-	goldenBootstrapDefinitionsDigest = "0c698abc3b9d3504d4c88637936965133b0ad97c35e992dc84cb0b3b05f3ef42"
-	goldenBootstrapDefinitionsCount  = 466
+	goldenBootstrapDefinitionsDigest = "51d8ca97c59eeed9faa6f35718f8228e203a1e35d4fc88cf7759a099530cd24e"
+	goldenBootstrapDefinitionsCount  = 469
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

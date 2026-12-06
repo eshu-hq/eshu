@@ -16,10 +16,13 @@
 // is missing, bounded by the (scope, domain) readiness-wait ledger's
 // first-defer anchor. An unchanged poll looks up only the missing anchors.
 //
-// [GraphProvenanceWorkloadLookup] and [CypherProvenanceInstanceWriter] resolve
-// corroborated ECS services and Lambda functions through exact RUNS_IMAGE ->
-// BUILT_FROM and APPLIED_AS <- MATCHES_STATE chains to materialize unambiguous
-// WorkloadInstance nodes and INSTANCE_OF edges under [ProvenanceEvidenceSource].
+// [GraphProvenanceWorkloadLookup], [ProvenanceInstanceRetractCandidateLookup],
+// and [CypherProvenanceInstanceWriter] resolve corroborated ECS services and
+// Lambda functions through exact RUNS_IMAGE -> BUILT_FROM and APPLIED_AS <-
+// MATCHES_STATE chains to materialize unambiguous WorkloadInstance nodes and
+// INSTANCE_OF edges under [ProvenanceEvidenceSource], track multi-scope
+// ownership via provenance_scope_ids, and retract only truly orphaned nodes via
+// indexed WorkloadInstance.id lookups after USES edges retract.
 //
 // The package emits no metric itself. The root handler records
 // eshu_dp_reducer_readiness_waits_total{domain,outcome}.
