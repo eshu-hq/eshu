@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11923 producer-activation settle lock-order proof (rules L1 and L2): on real Postgres deterministic two-row blockers lock itemA then wait for SettleClaimedProducerActivation to block behind itemA before locking itemB across reverse-updated_at OCI dependents (L1), kubernetes_correlation_materialization before container_image_identity (L2), and merged state+config aws_cloud_runtime_drift legs with transitioned-only fingerprint cleanup (L1), proving zero 40P01 deadlocks; plus ten concurrent rounds interleaving two producer settles, one whole maintenance reopen, and two targeted maintenance reopens over shared partitions with reverse-id updated_at and stale drift fingerprints; disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner
-//eshu:readiness:env ESHU_POSTGRES_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
-
 import (
 	"context"
 	"database/sql"

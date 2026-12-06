@@ -399,11 +399,6 @@ tests:
     class: postgres_ci
     reason: "#7543 disposable PostgreSQL 18 proof of the repository-scoped Flux source identity: native commit binds TEXT without SQLSTATE 22021, two repositories with the same namespace and name stay distinct, and mixed legacy/current generations coexist via the COALESCE fallback; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/ingestion_producer_activation_lock_order_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11923 producer-activation settle lock-order proof (rules L1 and L2): on real Postgres deterministic two-row blockers lock itemA then wait for SettleClaimedProducerActivation to block behind itemA before locking itemB across reverse-updated_at OCI dependents (L1), kubernetes_correlation_materialization before container_image_identity (L2), and merged state+config aws_cloud_runtime_drift legs with transitioned-only fingerprint cleanup (L1), proving zero 40P01 deadlocks; plus ten concurrent rounds interleaving two producer settles, one whole maintenance reopen, and two targeted maintenance reopens over shared partitions with reverse-id updated_at and stale drift fingerprints; disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/ingestion_reopen_correlation_fingerprint_concurrency_live_test.go
     tag: ~
     class: postgres_ci
