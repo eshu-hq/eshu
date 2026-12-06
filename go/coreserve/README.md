@@ -10,7 +10,8 @@ computes a given auth family.
 
 - No copied query tree, no conversion layer, no per-leaf handler forks.
   Aliases and one-line forwarders only, no logic (except the thin
-  `AskDeps`/`AskResult`/`BuildAsk` delegation wrapper in `ask.go`).
+  delegation wrappers in `ask.go`, `service_intelligence.go`, and
+  `report_bundle.go`).
 - `NewCoreServeMux` delegates to `query.NewCoreServeMux` (pure
   delegation, no new runtime path — see the `Observability:` paragraph
   in `doc.go`).
@@ -292,10 +293,10 @@ committed `go.mod`/`go.sum` carry no `replace` directives.
 
 ## v0.9.1 (tag pending)
 
-v0.9.1 adds 2 names (189 in `v0.9.0`, 191 here) and changes no `v0.9.0`
-name or signature, combining the parent re-pin below with the service
-intelligence report mount seam. The parent pin moves from main commit
-`2a7f38a1b7d7` to main commit `4670f146b535`
+v0.9.1+ (tag pending) adds 4 names over `v0.9.0` (189 in `v0.9.0`, 193 here)
+and changes no `v0.9.0` name or signature, combining the parent re-pin below
+with the service intelligence report and report bundle mount seams. The parent
+pin moves from main commit `2a7f38a1b7d7` to main commit `4670f146b535`
 (`v0.0.0-20261205232949-4670f146b535`). `go/apilib` was re-checked at the
 pinned commit and stays `v0.5.0`; committed `go.mod`/`go.sum` carry no
 `replace` directives. No tag is cut by a PR; see Versioning.
@@ -313,6 +314,23 @@ pinned commit and stays `v0.5.0`; committed `go.mod`/`go.sum` carry no
   middleware: callers MUST authenticate first and attach an `AuthContext`
   (`ContextWithSharedAuthContext` or resolved principal), because absent
   `AuthContext` runs unscoped (`AllScopes`).
+- `report_bundle.go`: exports `MountReportBundleCapture(mux) error`
+  (`eshu-hq/eshu-api#438`) and `MountReportBundleValidate(mux) error`
+  (`eshu-hq/eshu-api#439`) against the existing `4670f146b535` pin without
+  a parent re-pin. Each delegates to core's `(&support.Handlers{}).Mount`
+  on a private inner `*http.ServeMux` and registers ONLY its exact POST
+  route on `mux` (`POST /api/v0/report/bundle/capture` or
+  `POST /api/v0/report/bundle/validate`; `GET` answers 405 with
+  `Allow: POST`; sibling CLI-support and query routes stay 404). Pure
+  functions of the request body (no SQL, graph, auth middleware, or
+  telemetry): strict single-object JSON decode (400 on empty/malformed/
+  unknown fields/trailing values/missing required fields), 413 past 8 MiB
+  (capture) or 1 MiB (validate), 422 on capture credential/gate refusal
+  without echoing secrets, 200 `{valid, message}` verdict on validate, and
+  `Accept` negotiation between plain JSON and
+  `application/eshu.envelope+json`. Nil `mux` fails closed registering
+  nothing; duplicate mount panics. Adds zero packages to the module
+  closure (stays 1146 / 1148).
 
 - Probe follows the pin: the new pin embeds 449 migration ledger rows
   (447 at `v0.9.0`, plus adds-only migrations 425,
@@ -369,7 +387,8 @@ nor the PR):
    EXECUTE grant kind with content probe shapes,
    `MountServiceReportCompose`, `BuildAsk`,
    `MountInvestigationPacketRender`, the Prometheus metrics time-series
-   builders, `MountServiceIntelligenceReport`, and 449 migration
+   builders, `MountServiceIntelligenceReport`,
+   `MountReportBundleCapture`, `MountReportBundleValidate`, and 449 migration
    ledger rows, replacing the v0.9.0 pin `2a7f38a1b7d7`, so it builds in
    a plain checkout with no workspace
    file. The pinned commit must already be on main; the PR that adds the

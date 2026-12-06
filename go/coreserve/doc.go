@@ -10,8 +10,9 @@
 //
 // Every exported name is a type alias (identity-preserving, no conversion
 // layer, no copied query tree), a constant re-declared from core, a
-// one-line forwarder (except the thin AskDeps/AskResult/BuildAsk delegation
-// wrapper in ask.go), or, for ErrAdminMutationSchemaProbeInput, core's own
+// one-line forwarder (except the thin delegation wrappers in ask.go,
+// service_intelligence.go, and report_bundle.go), or, for
+// ErrAdminMutationSchemaProbeInput, core's own
 // sentinel error value re-declared by identity:
 // fixture Store implementations written against this package satisfy the
 // underlying query interfaces directly. NewCoreServeMux delegates to
@@ -62,10 +63,14 @@
 // GraphBackendNeo4j, GraphBackendNornicDB, CodeContentReadGrants,
 // AdminMutationPrivilegeExecute, and AdminMutationObjectFunction in part 2.
 //
-// The surface splits across twenty-six source files: coreserve.go carries the serving
+// The surface splits across twenty-eight source files: coreserve.go carries the serving
 // seam (CoreServeDeps, CoreAuthWiring, NewCoreServeMux), ask.go (v0.9.0)
 // carries the Ask serving seam (AskDeps, AskResult, BuildAsk), cli_support.go
 // (v0.9.0) carries MountServiceReportCompose over go/internal/cli/support,
+// report_bundle.go carries MountReportBundleCapture and
+// MountReportBundleValidate over go/internal/cli/support,
+// service_intelligence.go carries ServiceIntelligenceReportDeps and
+// MountServiceIntelligenceReport over go/internal/serviceintelhttp,
 // packet_render.go (v0.9.0) carries MountInvestigationPacketRender over
 // go/internal/cli/support/packet/render, metrics.go (v0.9.0) carries
 // MetricPoint, MetricsRangeQuery, PrometheusMetricsTimeSeriesConfig,
@@ -315,6 +320,20 @@
 // (ContextWithSharedAuthContext or a resolved principal), because entity.Handler
 // treats an absent AuthContext as unscoped (AllScopes).
 //
+// Report bundle CLI-support seams (tag pending): report_bundle.go adds
+// MountReportBundleCapture and MountReportBundleValidate (+2 names; 191
+// before this change, 193 here; eshu-hq/eshu-api#438, #439) against the
+// existing 4670f146b535 parent pin without re-pinning core or adding packages
+// to the module closure. Each mount delegates to core's
+// (&support.Handlers{}).Mount on a private inner http.ServeMux and registers
+// ONLY its own exact POST route on mux (POST /api/v0/report/bundle/capture
+// with an 8 MiB body cap and 422 credential/gate refusal; POST
+// /api/v0/report/bundle/validate with a 1 MiB body cap and 200 {valid,
+// message} verdict), leaving sibling CLI-support and query routes 404 and
+// non-POST methods 405. Both are pure functions of the request body (zero
+// SQL, graph, auth, or telemetry additions); a nil mux returns a non-nil
+// error and registers nothing, and duplicate mount panics in http.ServeMux.
+//
 // Roles and pools: each mount takes that operation's own pool, connected as
 // a role holding that operation's manifest; each reader (collector-failure
 // and code-flow) and the audit appender each take their own role's pool too.
@@ -379,7 +398,8 @@
 // and admission, the login seam, the CodeGraph handle,
 // MountServiceReportCompose, the Ask serving seam (BuildAsk),
 // MountInvestigationPacketRender, the Prometheus metrics time-series builders,
-// MountServiceIntelligenceReport, and 449 migration
+// MountServiceIntelligenceReport, MountReportBundleCapture,
+// MountReportBundleValidate, and 449 migration
 // ledger rows (no parent go/v* tag is ever cut), and consumers pin the
 // go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a
