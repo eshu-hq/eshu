@@ -134,6 +134,8 @@ var pinnedSurface = []string{
 	"func MountCodeVisualize",
 	"func MountInvestigationPacketRender",
 	"func MountLanguageQuery",
+	"func MountReportBundleCapture",
+	"func MountReportBundleValidate",
 	"func MountServiceIntelligenceReport",
 	"func MountServiceReportCompose",
 	"func NewBoundedConnector",

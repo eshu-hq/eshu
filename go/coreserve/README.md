@@ -10,7 +10,8 @@ computes a given auth family.
 
 - No copied query tree, no conversion layer, no per-leaf handler forks.
   Aliases and one-line forwarders only, no logic (except the thin
-  `AskDeps`/`AskResult`/`BuildAsk` delegation wrapper in `ask.go`).
+  delegation wrappers in `ask.go`, `service_intelligence.go`, and
+  `report_bundle.go`).
 - `NewCoreServeMux` delegates to `query.NewCoreServeMux` (pure
   delegation, no new runtime path — see the `Observability:` paragraph
   in `doc.go`).
@@ -290,29 +291,15 @@ committed `go.mod`/`go.sum` carry no `replace` directives.
   `go/internal/answernarration`, and `go/internal/replay` (0 new
   third-party modules; excludes `go/internal/ask/sandbox`).
 
-## v0.9.1 (tag pending)
+## v0.9.1 (tagged)
 
-v0.9.1 adds 2 names (189 in `v0.9.0`, 191 here) and changes no `v0.9.0`
-name or signature, combining the parent re-pin below with the service
-intelligence report mount seam. The parent pin moves from main commit
+`go/coreserve/v0.9.1` is the annotated tag on merge commit `acee2affaf`
+(eshu-hq/eshu#12191). v0.9.1 adds no names (189 here, same as `v0.9.0`)
+and changes no `v0.9.0` name or signature: parent re-pin only, carrying
+the runtime behavior changes below. The parent pin moves from main commit
 `2a7f38a1b7d7` to main commit `4670f146b535`
-(`v0.0.0-20261205232949-4670f146b535`). `go/apilib` was re-checked at the
-pinned commit and stays `v0.5.0`; committed `go.mod`/`go.sum` carry no
-`replace` directives. No tag is cut by a PR; see Versioning.
-
-- `service_intelligence.go`: exports `ServiceIntelligenceReportDeps` and
-  `MountServiceIntelligenceReport(mux, deps) error` (`eshu-hq/eshu-api#280`),
-  registering only `GET /api/v0/services/{service_name}/intelligence-report`
-  over `serviceintelhttp.ReportHandler` and `entity.Handler` 1:1 with
-  `core-api` (`DB` backs entity + incidents; optional `SupplyChainDB` backs
-  impact aggregates with explicit `ReadImpactFromWinners`, defaulting to `DB`
-  when nil; nil pools keep DB-backed sources nil; `GraphBackend` is preserved;
-  `Profile` defaults to production; `Logger` defaults to `slog.Default()`).
-  Nil `mux`, nil `deps.Graph`, or invalid `ESHU_CONTENT_SEARCH_BUDGET_MS`
-  fails closed registering nothing; duplicate mount panics. Adds no auth
-  middleware: callers MUST authenticate first and attach an `AuthContext`
-  (`ContextWithSharedAuthContext` or resolved principal), because absent
-  `AuthContext` runs unscoped (`AllScopes`).
+(`v0.0.0-20261205232949-4670f146b535`). `go/apilib` stays `v0.5.0`;
+committed `go.mod`/`go.sum` carry no `replace` directives.
 
 - Probe follows the pin: the new pin embeds 449 migration ledger rows
   (447 at `v0.9.0`, plus adds-only migrations 425,
@@ -342,9 +329,48 @@ pinned commit and stays `v0.5.0`; committed `go.mod`/`go.sum` carry no
   their own pools via `NewBoundedConnector`), container-image support
   dedup/GC, advisory rollup fact-kind dirty capture, repository freshness
   JIT avoidance, and generation retention predrain fencing.
-- Module closure grows from 1145 at `v0.9.0` to 1146 packages
+- Module closure holds at 1145 packages (`GOWORK=off go list -deps .`, or
+  1147 with `go list -deps ./...`), with 0 new third-party modules.
+
+## v0.9.2 (tag pending)
+
+v0.9.2 adds 4 names over `v0.9.1` (189 in `v0.9.1`, 193 here) and changes
+no earlier name or signature, keeping the `4670f146b535` parent pin and
+`go/apilib v0.5.0` without re-pinning core. No tag is cut by a PR; see
+Versioning.
+
+- `service_intelligence.go`: exports `ServiceIntelligenceReportDeps` and
+  `MountServiceIntelligenceReport(mux, deps) error` (`eshu-hq/eshu-api#280`),
+  registering only `GET /api/v0/services/{service_name}/intelligence-report`
+  over `serviceintelhttp.ReportHandler` and `entity.Handler` 1:1 with
+  `core-api` (`DB` backs entity + incidents; optional `SupplyChainDB` backs
+  impact aggregates with explicit `ReadImpactFromWinners`, defaulting to `DB`
+  when nil; nil pools keep DB-backed sources nil; `GraphBackend` is preserved;
+  `Profile` defaults to production; `Logger` defaults to `slog.Default()`).
+  Nil `mux`, nil `deps.Graph`, or invalid `ESHU_CONTENT_SEARCH_BUDGET_MS`
+  fails closed registering nothing; duplicate mount panics. Adds no auth
+  middleware: callers MUST authenticate first and attach an `AuthContext`
+  (`ContextWithSharedAuthContext` or resolved principal), because absent
+  `AuthContext` runs unscoped (`AllScopes`).
+- `report_bundle.go`: exports `MountReportBundleCapture(mux) error`
+  (`eshu-hq/eshu-api#438`) and `MountReportBundleValidate(mux) error`
+  (`eshu-hq/eshu-api#439`). Each delegates to core's
+  `(&support.Handlers{}).Mount` on a private inner `*http.ServeMux` and
+  registers ONLY its exact POST route (`POST /api/v0/report/bundle/capture`
+  or `POST /api/v0/report/bundle/validate`; `GET` answers 405 with
+  `Allow: POST`; sibling CLI-support and query routes stay 404). Pure
+  functions of the request body (no SQL, graph, auth middleware, or
+  telemetry): strict single-object JSON decode (400 on empty/malformed/
+  unknown fields/trailing values/missing required fields), 413 past 8 MiB
+  (capture) or 1 MiB (validate), 422 on capture credential/gate refusal
+  without echoing secrets, 200 `{valid, message}` verdict on validate, and
+  `Accept` negotiation between plain JSON and
+  `application/eshu.envelope+json`. Nil `mux` fails closed registering
+  nothing; duplicate mount panics.
+- Module closure grows from 1145 at `v0.9.1` to 1146 packages
   (`GOWORK=off go list -deps .`, or 1148 with `go list -deps ./...`),
-  adding `go/internal/serviceintelhttp` with 0 new third-party modules.
+  adding `go/internal/serviceintelhttp` with 0 new third-party modules
+  (`report_bundle.go` adds 0 packages).
 
 ## Versioning
 
@@ -359,33 +385,33 @@ Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
 1. This module's parent require pins the pseudo-version of main commit
-   `4670f146b535` (`v0.0.0-20261205232949-4670f146b535`), which carries
-   all eleven mounts, the collector-failure reader, the
-   `AuthWiringDeps.ProbeHTTPClient` probe seam, the
-   `AuthWiringDeps.LoginHTTPClient` login seam, the code-flow mount
-   seams and admission (cfg-summary plus the pdg-summary /
-   reaching-def / taint-path trio), the code mounts and the `CodeGraph`
-   handle, the eshu#11968 GitHub login state adapter fix, the function
-   EXECUTE grant kind with content probe shapes,
-   `MountServiceReportCompose`, `BuildAsk`,
-   `MountInvestigationPacketRender`, the Prometheus metrics time-series
-   builders, `MountServiceIntelligenceReport`, and 449 migration
-   ledger rows, replacing the v0.9.0 pin `2a7f38a1b7d7`, so it builds in
-   a plain checkout with no workspace
-   file. The pinned commit must already be on main; the PR that adds the
-   exports carries the re-pin because the module compiles only against
-   its pin. The parent module resolves `go/apilib` through a
-   `replace` that dependents never see, so this module also requires
-   `github.com/eshu-hq/eshu/go/apilib v0.5.0`, the version the pinned
-   parent commit's `go.mod` requires, as a direct require because
-   `reader.go` returns an apilib type. Without it, `go build` fails on
-   undefined `apilibadmin` symbols from a stale `go/apilib`. Re-check the
-   apilib version on every parent re-pin.
+   `4670f146b535` (`v0.0.0-20261205232949-4670f146b535`), which supplies
+   the internal packages that every mount imports — all eleven admin
+   mutations, the collector-failure reader, the
+   `AuthWiringDeps.ProbeHTTPClient` and `LoginHTTPClient` seams, the
+   code-flow mount seams and admission, the code mounts and `CodeGraph`
+   handle, the eshu#11968 GitHub login state fix, function EXECUTE grants
+   and content probe shapes, `go/internal/cli/support` (backing
+   `MountServiceReportCompose`, `MountReportBundleCapture`, and
+   `MountReportBundleValidate`), `BuildAsk`,
+   `MountInvestigationPacketRender`, the Prometheus metrics builders,
+   `go/internal/serviceintelhttp` (backing `MountServiceIntelligenceReport`),
+   and 449 migration ledger rows (replacing the v0.9.0 pin `2a7f38a1b7d7`),
+   so it builds in a plain checkout with no workspace file. The pinned
+   commit must already be on main; a PR that adds exports over already-pinned
+   internal packages (as `v0.9.2` does) needs no re-pin, whereas a PR that
+   imports newly added internal packages carries the re-pin. The parent
+   module resolves `go/apilib` through a `replace` that dependents never
+   see, so this module also requires `github.com/eshu-hq/eshu/go/apilib v0.5.0`,
+   the version the pinned parent commit's `go.mod` requires, as a direct
+   require because `reader.go` returns an apilib type. Without it, `go build`
+   fails on undefined `apilibadmin` symbols from a stale `go/apilib`.
+   Re-check the apilib version on every parent re-pin.
 2. NO parent `go/v*` tag is cut: it would be irreversible and was never
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.9.1`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.9.2`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    compare the pin's migration ledger with the ledger of the database
    the consumer boots against, and diff the pin against main over the
@@ -393,7 +419,7 @@ nor the PR):
    main migration alone is no reason to re-pin. A ledger mismatch with
    the consumer's database means a re-pin PR first, because a tag never
    moves. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.9.1`. Committed
+   `require github.com/eshu-hq/eshu/go/coreserve v0.9.2`. Committed
    `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification
