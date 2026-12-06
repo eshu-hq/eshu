@@ -15,7 +15,7 @@ differ from the live answer for the same content.
 This package owns the extractors (Kustomize, Docker Compose, Terraform and
 Terragrunt HCL with its locals walk, Ansible), the needed-content hydration
 plan, the per-repository function, the total row order, the name step
-(clean, strip) and the name-scope table, and the four `content_files`
+(clean, strip) and the name-scope table, and the six `content_files`
 statements with their row mappers.
 
 It does not own the related-repository graph read, the access filter, the
@@ -40,9 +40,10 @@ and adapts `querycontract.FileContent` to `File`.
   `EqualNamedRows`, `ShadowOutcome*`, `ShadowOutcomes` — the shadow compare
   input, the read-time name step over it, and the multiset equality with its
   closed outcome alphabet (#8155 PR3c)
-- `ListStatement`, `GetFileStatement`, `GetFilesStatement`,
-  `NonBlankPathsStatement`, `FileScanTargets`, `RelativePathScanTargets`, `SpaceCharacters` —
-  the shared `content_files` statements and row mappers
+- `ListStatement`, `ListPathsStatement`, `GetFileStatement`,
+  `GetFilesStatement`, `GetFileBodiesStatement`, `NonBlankPathsStatement`,
+  `FileScanTargets`, `RelativePathScanTargets`, `FileBodyScanTargets`,
+  `SpaceCharacters` — the shared `content_files` statements and row mappers
 - `HydrationFloor`, `AllowanceWholeWindow`, `ListLimit`, `ReadChunkSize`,
   `ReadChunksInFlight`, `BlankCheckChunkSize`, `SelectHydrationIndexes` — the
   floor, the allowance sentinel, the list window, the statement sizes and the

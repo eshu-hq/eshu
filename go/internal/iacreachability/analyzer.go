@@ -122,6 +122,10 @@ func AnalyzeContext(ctx context.Context, filesByRepo map[string][]File, opts Opt
 	if err != nil {
 		return nil, err
 	}
+	return classifyArtifacts(ctx, artifacts, refs, opts.IncludeAmbiguous)
+}
+
+func classifyArtifacts(ctx context.Context, artifacts []artifact, refs referenceIndex, includeAmbiguous bool) ([]Row, error) {
 	rows := make([]Row, 0, len(artifacts))
 	for i, artifact := range artifacts {
 		if i&63 == 0 {
@@ -135,7 +139,7 @@ func AnalyzeContext(ctx context.Context, filesByRepo map[string][]File, opts Opt
 			continue
 		}
 		if evidence := refs.ambiguous[key]; len(evidence) > 0 {
-			if opts.IncludeAmbiguous {
+			if includeAmbiguous {
 				rows = append(rows, newRow(artifact, ReachabilityAmbiguous, FindingAmbiguousDynamic, 0.40, evidence))
 			}
 			continue
@@ -222,38 +226,10 @@ func discoverArtifacts(ctx context.Context, filesByRepo map[string][]File, famil
 					return nil, fmt.Errorf("discover IaC artifacts: %w", err)
 				}
 			}
-			if wantTerraform {
-				if modulePath, name, ok := terraformModuleArtifact(file.RelativePath); ok {
-					artifacts = appendUniqueArtifact(artifacts, seen, artifact{
-						family: "terraform", repoID: repoID, path: modulePath, name: name,
-						evidence: []string{file.RelativePath + ": module directory exists"},
-					})
-				}
-			}
-			if wantHelm {
-				if chartPath, name, ok := helmChartArtifact(file.RelativePath); ok {
-					artifacts = appendUniqueArtifact(artifacts, seen, artifact{
-						family: "helm", repoID: repoID, path: chartPath, name: name,
-						evidence: []string{file.RelativePath + ": chart metadata exists"},
-					})
-				}
-			}
-			if wantAnsible {
-				if rolePath, name, ok := ansibleRoleArtifact(file.RelativePath); ok {
-					artifacts = appendUniqueArtifact(artifacts, seen, artifact{
-						family: "ansible", repoID: repoID, path: rolePath, name: name,
-						evidence: []string{file.RelativePath + ": role task entrypoint exists"},
-					})
-				}
-			}
-			if wantKustomize {
-				if kustomizePath, name, ok := kustomizeArtifact(file.RelativePath); ok {
-					artifacts = appendUniqueArtifact(artifacts, seen, artifact{
-						family: "kustomize", repoID: repoID, path: kustomizePath, name: name,
-						evidence: []string{file.RelativePath + ": kustomization entrypoint exists"},
-					})
-				}
-			}
+			artifacts = discoverPathArtifacts(
+				artifacts, seen, repoID, file.RelativePath,
+				wantTerraform, wantHelm, wantAnsible, wantKustomize,
+			)
 			if wantCompose {
 				for _, composeArtifact := range composeServiceArtifacts(file) {
 					artifacts = appendUniqueArtifact(artifacts, seen, composeArtifact)
@@ -262,6 +238,47 @@ func discoverArtifacts(ctx context.Context, filesByRepo map[string][]File, famil
 		}
 	}
 	return artifacts, nil
+}
+
+func discoverPathArtifacts(
+	artifacts []artifact,
+	seen map[string]struct{},
+	repoID, relativePath string,
+	wantTerraform, wantHelm, wantAnsible, wantKustomize bool,
+) []artifact {
+	if wantTerraform {
+		if modulePath, name, ok := terraformModuleArtifact(relativePath); ok {
+			artifacts = appendUniqueArtifact(artifacts, seen, artifact{
+				family: "terraform", repoID: repoID, path: modulePath, name: name,
+				evidence: []string{relativePath + ": module directory exists"},
+			})
+		}
+	}
+	if wantHelm {
+		if chartPath, name, ok := helmChartArtifact(relativePath); ok {
+			artifacts = appendUniqueArtifact(artifacts, seen, artifact{
+				family: "helm", repoID: repoID, path: chartPath, name: name,
+				evidence: []string{relativePath + ": chart metadata exists"},
+			})
+		}
+	}
+	if wantAnsible {
+		if rolePath, name, ok := ansibleRoleArtifact(relativePath); ok {
+			artifacts = appendUniqueArtifact(artifacts, seen, artifact{
+				family: "ansible", repoID: repoID, path: rolePath, name: name,
+				evidence: []string{relativePath + ": role task entrypoint exists"},
+			})
+		}
+	}
+	if wantKustomize {
+		if kustomizePath, name, ok := kustomizeArtifact(relativePath); ok {
+			artifacts = appendUniqueArtifact(artifacts, seen, artifact{
+				family: "kustomize", repoID: repoID, path: kustomizePath, name: name,
+				evidence: []string{relativePath + ": kustomization entrypoint exists"},
+			})
+		}
+	}
+	return artifacts
 }
 
 func appendUniqueArtifact(artifacts []artifact, seen map[string]struct{}, artifact artifact) []artifact {
@@ -377,11 +394,10 @@ func artifactKey(family, name string) string {
 }
 
 func (r referenceIndex) addReference(dst map[string][]string, family, name string, evidence ...string) {
-	name = strings.Trim(strings.TrimSpace(name), `"'`)
-	if name == "" {
+	norm, ok := normalizeReferenceName(name)
+	if !ok {
 		return
 	}
-	norm := strings.ToLower(strings.TrimSpace(path.Base(name)))
 	if r.knownByFamily != nil {
 		if _, ok := r.knownByFamily[family][norm]; !ok {
 			return
@@ -389,4 +405,12 @@ func (r referenceIndex) addReference(dst map[string][]string, family, name strin
 	}
 	key := family + ":" + norm
 	dst[key] = append(dst[key], evidence...)
+}
+
+func normalizeReferenceName(raw string) (string, bool) {
+	name := strings.Trim(strings.TrimSpace(raw), `"'`)
+	if name == "" {
+		return "", false
+	}
+	return strings.ToLower(strings.TrimSpace(path.Base(name))), true
 }

@@ -26,9 +26,11 @@
 // relative_path and evidence_kind, MergeConfigPaths keeps one dedup map across
 // the rows of every repository, and SortConfigPaths adds a stable tie-breaker.
 //
-// The four content_files statements (ListStatement, GetFileStatement,
-// GetFilesStatement, NonBlankPathsStatement) each have one SQL constant and one
-// row mapper (FileScanTargets, RelativePathScanTargets). File is the package's own file type.
+// The six content_files statements (ListStatement, ListPathsStatement,
+// GetFileStatement, GetFilesStatement, GetFileBodiesStatement,
+// NonBlankPathsStatement) each have one SQL constant and one row mapper
+// (FileScanTargets, RelativePathScanTargets, FileBodyScanTargets). File is
+// the package's own file type.
 // Reader is the port the per-repository function reads through. The package
 // has no database/sql, telemetry or query-contract dependency: a caller owns
 // the connection, the spans and the metrics.

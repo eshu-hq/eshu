@@ -318,15 +318,15 @@ func TestLoadIaCDeadFilesContentBudget(t *testing.T) {
 			"repository:r_a": {"a.tf": big[:half]},
 			"repository:r_b": {"b.tf": big[:deadIaCContentMaxBytes-half]},
 		}}
-		filesByRepo, loaded, err := loadIaCDeadFiles(context.Background(), store, []string{"repository:r_a", "repository:r_b"})
+		findings, loaded, err := analyzeDeadIaCFromContent(context.Background(), store, []string{"repository:r_a", "repository:r_b"}, nil, true)
 		if err != nil {
-			t.Fatalf("loadIaCDeadFiles() error = %v, want nil", err)
+			t.Fatalf("analyzeDeadIaCFromContent() error = %v, want nil", err)
 		}
 		if loaded != deadIaCContentMaxBytes {
 			t.Fatalf("loaded bytes = %d, want %d", loaded, deadIaCContentMaxBytes)
 		}
-		if len(filesByRepo["repository:r_a"]) != 1 || len(filesByRepo["repository:r_b"]) != 1 {
-			t.Fatalf("files = %d/%d, want 1/1", len(filesByRepo["repository:r_a"]), len(filesByRepo["repository:r_b"]))
+		if len(findings) != 0 {
+			t.Fatalf("findings = %d, want 0", len(findings))
 		}
 	})
 
@@ -345,12 +345,12 @@ func TestLoadIaCDeadFilesContentBudget(t *testing.T) {
 			getContentsCalls: &getContentsCalls,
 			files:            map[string]map[string]string{"repository:r_a": repoFiles},
 		}
-		filesByRepo, loaded, err := loadIaCDeadFiles(context.Background(), store, []string{"repository:r_a"})
+		findings, loaded, err := analyzeDeadIaCFromContent(context.Background(), store, []string{"repository:r_a"}, nil, true)
 		if !errors.Is(err, errDeadIaCContentBudgetExceeded) {
-			t.Fatalf("loadIaCDeadFiles() error = %v, want errDeadIaCContentBudgetExceeded", err)
+			t.Fatalf("analyzeDeadIaCFromContent() error = %v, want errDeadIaCContentBudgetExceeded", err)
 		}
-		if filesByRepo != nil {
-			t.Fatalf("filesByRepo = %d repos, want nil on an over-budget load", len(filesByRepo))
+		if findings != nil {
+			t.Fatalf("findings = %d, want nil on an over-budget load", len(findings))
 		}
 		if loaded != deadIaCContentMaxBytes+1 {
 			t.Fatalf("loaded bytes = %d, want %d: stops at the file that crosses the budget", loaded, deadIaCContentMaxBytes+1)

@@ -266,15 +266,7 @@ func (cr *ContentReader) GetFileContents(ctx context.Context, repoID string, rel
 	)
 	defer span.End()
 
-	paths := make([]string, 0, len(relativePaths))
-	seen := make(map[string]struct{}, len(relativePaths))
-	for _, relativePath := range relativePaths {
-		if _, ok := seen[relativePath]; ok {
-			continue
-		}
-		seen[relativePath] = struct{}{}
-		paths = append(paths, relativePath)
-	}
+	paths := uniqueStringsInOrder(relativePaths)
 
 	rows, err := cr.db.QueryContext(ctx, contentartifacts.GetFilesStatement, repoID, array.StringArray(paths))
 	if err != nil {
@@ -297,6 +289,107 @@ func (cr *ContentReader) GetFileContents(ctx context.Context, repoID string, rel
 		return nil, fmt.Errorf("get file contents: %w", err)
 	}
 	return files, nil
+}
+
+// ListRepoFilePaths returns indexed relative paths for one repository in
+// deterministic primary-key order without fetching heap columns, capping at limit.
+func (cr *ContentReader) ListRepoFilePaths(ctx context.Context, repoID string, limit int) ([]string, error) {
+	ctx, span := cr.tracer.Start(
+		ctx, "postgres.query",
+		trace.WithAttributes(
+			attribute.String("db.system", "postgresql"),
+			attribute.String("db.operation", "list_repo_file_paths"),
+			attribute.String("db.sql.table", "content_files"),
+		),
+	)
+	defer span.End()
+
+	if limit <= 0 {
+		limit = 500
+	}
+
+	rows, err := cr.db.QueryContext(ctx, contentartifacts.ListPathsStatement, repoID, limit)
+	if err != nil {
+		span.RecordError(err)
+		return nil, fmt.Errorf("list repo file paths: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	paths := make([]string, 0, min(limit, 512))
+	var relativePath string
+	scanTargets := contentartifacts.RelativePathScanTargets(&relativePath)
+	for rows.Next() {
+		if err := rows.Scan(scanTargets...); err != nil {
+			span.RecordError(err)
+			return nil, fmt.Errorf("scan repo file path: %w", err)
+		}
+		paths = append(paths, relativePath)
+	}
+	if err := rows.Err(); err != nil {
+		span.RecordError(err)
+		return nil, fmt.Errorf("list repo file paths: %w", err)
+	}
+	return paths, nil
+}
+
+// GetFileBodies returns the relative_path and content columns for relativePaths
+// in one repository without projecting or scanning unused metadata columns.
+func (cr *ContentReader) GetFileBodies(ctx context.Context, repoID string, relativePaths []string) ([]FileContent, error) {
+	if len(relativePaths) == 0 {
+		return nil, nil
+	}
+
+	ctx, span := cr.tracer.Start(
+		ctx, "postgres.query",
+		trace.WithAttributes(
+			attribute.String("db.system", "postgresql"),
+			attribute.String("db.operation", "get_file_bodies"),
+			attribute.String("db.sql.table", "content_files"),
+		),
+	)
+	defer span.End()
+
+	paths := uniqueStringsInOrder(relativePaths)
+
+	rows, err := cr.db.QueryContext(ctx, contentartifacts.GetFileBodiesStatement, repoID, array.StringArray(paths))
+	if err != nil {
+		span.RecordError(err)
+		return nil, fmt.Errorf("get file bodies: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	files := make([]FileContent, 0, len(paths))
+	var relativePath, content string
+	scanTargets := contentartifacts.FileBodyScanTargets(&relativePath, &content)
+	for rows.Next() {
+		if err := rows.Scan(scanTargets...); err != nil {
+			span.RecordError(err)
+			return nil, fmt.Errorf("scan file body: %w", err)
+		}
+		files = append(files, FileContent{
+			RepoID:       repoID,
+			RelativePath: relativePath,
+			Content:      content,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		span.RecordError(err)
+		return nil, fmt.Errorf("get file bodies: %w", err)
+	}
+	return files, nil
+}
+
+func uniqueStringsInOrder(values []string) []string {
+	out := make([]string, 0, len(values))
+	seen := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		out = append(out, value)
+	}
+	return out
 }
 
 // fileContentFromStoredFile adapts a row mapped by the shared content_files

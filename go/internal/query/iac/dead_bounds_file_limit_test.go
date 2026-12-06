@@ -212,15 +212,15 @@ func TestLoadIaCDeadFilesFileLimit(t *testing.T) {
 			repoFiles: map[string][]querycontract.FileContent{repoID: listed},
 			bodies:    map[string]map[string]string{repoID: bodies},
 		}
-		filesByRepo, loaded, err := loadIaCDeadFiles(context.Background(), store, []string{repoID})
+		findings, loaded, err := analyzeDeadIaCFromContent(context.Background(), store, []string{repoID}, nil, true)
 		if err != nil {
-			t.Fatalf("loadIaCDeadFiles() error = %v, want nil", err)
+			t.Fatalf("analyzeDeadIaCFromContent() error = %v, want nil", err)
 		}
 		if store.lastListLimit.Load() != deadFileLimit+1 {
 			t.Fatalf("ListRepoFiles limit = %d, want %d", store.lastListLimit.Load(), deadFileLimit+1)
 		}
-		if len(filesByRepo[repoID]) != 2 {
-			t.Fatalf("loaded relevant files = %d, want 2", len(filesByRepo[repoID]))
+		if len(findings) != 0 {
+			t.Fatalf("findings = %d, want 0 (modules/cache is referenced by zzzzz/main.tf)", len(findings))
 		}
 		if loaded == 0 {
 			t.Fatal("loaded bytes = 0, want > 0")
@@ -234,12 +234,12 @@ func TestLoadIaCDeadFilesFileLimit(t *testing.T) {
 			repoFiles: map[string][]querycontract.FileContent{repoID: listed},
 			bodies:    map[string]map[string]string{repoID: bodies},
 		}
-		filesByRepo, loaded, err := loadIaCDeadFiles(context.Background(), store, []string{repoID})
+		findings, loaded, err := analyzeDeadIaCFromContent(context.Background(), store, []string{repoID}, nil, true)
 		if !errors.Is(err, errDeadIaCFileLimitExceeded) {
-			t.Fatalf("loadIaCDeadFiles() error = %v, want errDeadIaCFileLimitExceeded", err)
+			t.Fatalf("analyzeDeadIaCFromContent() error = %v, want errDeadIaCFileLimitExceeded", err)
 		}
-		if filesByRepo != nil {
-			t.Fatalf("filesByRepo = %v, want nil", filesByRepo)
+		if findings != nil {
+			t.Fatalf("findings = %v, want nil", findings)
 		}
 		if loaded != 0 {
 			t.Fatalf("loaded bytes = %d, want 0", loaded)
