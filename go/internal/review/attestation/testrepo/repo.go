@@ -35,6 +35,8 @@ func NewWith(t *testing.T, baseFiles map[string]string) Repo {
 	f.Git(t, "config", "user.name", "attestation-test")
 	f.Git(t, "config", "user.email", "attestation-test@example.invalid")
 	f.Git(t, "config", "commit.gpgsign", "false")
+	f.Git(t, "config", "gc.auto", "0")
+	f.Git(t, "config", "maintenance.auto", "false")
 	f.Write(t, "product.txt", "base\n")
 	for name, content := range baseFiles {
 		f.Write(t, name, content)

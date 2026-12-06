@@ -28,6 +28,10 @@ RE_JS_OP = re.compile(
     r"\+\+|--|&&|\|\||\?\?|\?\.(?![0-9])|\*\*|<<|>>|[+\-*/%&|^]=|[+\-*/%&|^~!<>?=()\[\]{},;.:]"
 )
 JS_ASI_KW = frozenset("return throw break continue yield async".split())
+JS_STMT_START_KW = frozenset(
+    "let const var class function if for while do switch try import export".split()
+)
+JS_EXPR_END_KW = frozenset("true false null this super debugger".split())
 JS_CTRL_KW = frozenset("if while for with".split())
 JS_NON_CALL_KW = frozenset("catch if while with for switch return throw typeof void delete await yield case".split())
 JS_CALL_KW = frozenset("function super import".split())
@@ -105,6 +109,15 @@ def _js_regex_ok(last_tok, ctrl_closed):
         return True
     k, v = last_tok
     return (k == "KW" and v in JS_REGEX_KW) or (k == "ID" and v == "of") or (k == "OP" and v in JS_REGEX_OPS)
+
+
+def _js_can_end_stmt(tok, ctrl_closed):
+    k, v = tok
+    if k in ("ID", "NUM", "STR", "JSX_STR", "TPL_NOSUB", "TPL_TAIL", "REGEX", "JSX_CLOSE", "JSX_SELF_CLOSE"):
+        return True
+    if k == "KW":
+        return v in JS_EXPR_END_KW
+    return k == "OP" and (v in ("]", "}", "++", "--", ">") or (v == ")" and not ctrl_closed))
 
 
 def _paren_allows_trailing_comma(frame, after_close):
@@ -215,6 +228,7 @@ def js_tokenize_normalized(path, src):
             or ((kind, val) in (("OP", "++"), ("OP", "--")) and (
                 last_tok[0] in ("ID", "NUM", "STR", "JSX_STR") or last_tok in (("OP", ")"), ("OP", "]"))
             ))
+            or (kind == "KW" and val in JS_STMT_START_KW and _js_can_end_stmt(last_tok, ctrl_closed))
         ):
             tokens.append((False, ("ASI_NL", "\n")))
             had_nl = False

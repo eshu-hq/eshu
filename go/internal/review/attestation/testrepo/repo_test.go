@@ -46,6 +46,12 @@ func TestNew(t *testing.T) {
 	if got := repo.Git(t, "status", "--porcelain"); got != "" {
 		t.Fatalf("working tree not clean: %q", got)
 	}
+	if got := repo.Git(t, "config", "--local", "--get", "gc.auto"); got != "0" {
+		t.Fatalf("gc.auto = %q, want 0", got)
+	}
+	if got := repo.Git(t, "config", "--local", "--get", "maintenance.auto"); got != "false" {
+		t.Fatalf("maintenance.auto = %q, want false", got)
+	}
 }
 
 func TestNewWith(t *testing.T) {

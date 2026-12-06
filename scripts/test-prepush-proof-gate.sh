@@ -493,4 +493,8 @@ test_green_generated_readiness_inventory_lib_exempt
 test_red_nongenerated_scripts_lib_requires_test
 test_green_readiness_exemption_matches_generator_plan
 run_equiv_test_suite
-echo "test-prepush-proof-gate: all RED/GREEN tests passed"
+if [[ "${PREPUSH_PROOF_GATE_TIER2_RAN:-0}" -eq 1 ]]; then
+  echo "test-prepush-proof-gate: all Tier 1 + Tier 2 RED/GREEN tests passed"
+else
+  echo "test-prepush-proof-gate: Tier 1 RED/GREEN tests passed (Tier 2 SKIPPED: typescript module not installed; set ESHU_TEST_TS_DIR or run npm ci to exercise Tier 2)"
+fi
