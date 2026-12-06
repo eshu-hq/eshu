@@ -107,7 +107,7 @@ func (h *Handler) investigateChangeSurface(w http.ResponseWriter, r *http.Reques
 			querycontract.WriteError(w, http.StatusNotFound, "repository not found")
 			return
 		}
-		if querycontract.WriteGraphReadError(w, r, err, changeSurfaceInvestigationCapability) {
+		if tracing.WriteGraphReadError(w, r, err, changeSurfaceInvestigationCapability) {
 			return
 		}
 		writeCodeSurfaceUnavailable(w, r, err, changeSurfaceInvestigationCodeEvidenceFailedMessage)
@@ -119,7 +119,7 @@ func (h *Handler) investigateChangeSurface(w http.ResponseWriter, r *http.Reques
 	if req.graphTarget() != "" {
 		selected, resolution, err = h.resolveChangeSurfaceTarget(r.Context(), req)
 		if err != nil {
-			if querycontract.WriteGraphReadError(w, r, err, changeSurfaceInvestigationCapability) {
+			if tracing.WriteGraphReadError(w, r, err, changeSurfaceInvestigationCapability) {
 				return
 			}
 			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, changeSurfaceInvestigationTargetFailedMessage)
@@ -142,7 +142,7 @@ func (h *Handler) investigateChangeSurface(w http.ResponseWriter, r *http.Reques
 	if selected != nil {
 		impactRows, graphTruncated, err = h.ChangeSurfaceImpactRows(r.Context(), req, *selected)
 		if err != nil {
-			if querycontract.WriteGraphReadError(w, r, err, changeSurfaceInvestigationCapability) {
+			if tracing.WriteGraphReadError(w, r, err, changeSurfaceInvestigationCapability) {
 				return
 			}
 			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, changeSurfaceInvestigationTraversalFailedMessage)

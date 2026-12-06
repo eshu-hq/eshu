@@ -6,18 +6,15 @@ package query
 import (
 	"net/http"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
 
 // WriteGraphReadError writes the stable HTTP contract for a bounded graph-read
-// availability error. It returns false without touching the response when err
-// is not one of the shared graph-read errors.
-//
-// The implementation moved to querycontract for #6060 so a handler-family
-// subpackage can write the same contract without importing this package.
+// availability error and marks the request span on shared-snapshot refusals.
+// It returns false without touching the response when err is not one of the
+// shared graph-read errors.
 func WriteGraphReadError(w http.ResponseWriter, r *http.Request, err error, capability string) bool {
-	return querycontract.WriteGraphReadError(w, r, err, capability)
+	return tracing.WriteGraphReadError(w, r, err, capability)
 }
 
 // writeReadFailure answers a failed read step of a root route (#7674).

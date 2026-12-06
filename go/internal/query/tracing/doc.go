@@ -19,6 +19,11 @@
 // package that installed it: a swap in one family cannot change what another
 // family records, and two such swaps cannot race.
 //
+// WriteGraphReadError delegates HTTP graph-read and reader-fence error mapping
+// to querycontract.WriteGraphReadError and marks the active request span with
+// Error status when querycontract.IsSnapshotExportRefused reports a shared-snapshot
+// export refusal (#7957, #12136).
+//
 // WriteServerFailure and ServerFailureEnvelope answer a failed read with a
 // fixed message the caller supplies, never the backend error text (#7626). A
 // server fault (500, or 504 for a route's own read budget) records the error
