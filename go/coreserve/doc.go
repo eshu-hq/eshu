@@ -263,7 +263,7 @@
 // a 128 MiB content fallback) and its stricter terraform-import-plan scope
 // parsing.
 //
-// CLI-support, Ask, and metrics surfaces (v0.9.0, tag pending): cli_support.go
+// CLI-support, Ask, and metrics surfaces (v0.9.0, tagged go/coreserve/v0.9.0): cli_support.go
 // adds MountServiceReportCompose (+1 name), a one-line identity forwarder over
 // go/internal/cli/support.MountServiceReportCompose that registers ONLY POST
 // /api/v0/service/report/compose on mux and leaves the other CLI-support
@@ -291,6 +291,20 @@
 // (v0.0.0-20261205165236-2a7f38a1b7d7), which adds migration 424 for 447
 // migration ledger rows (446 at v0.8.2), adding zero third-party modules and
 // excluding go/internal/ask/sandbox.
+//
+// Parent re-pin (v0.9.1, tag pending): adds no names (189 unchanged) and
+// changes no earlier signature. The parent pin moves from 2a7f38a1b7d7 to
+// main commit 4670f146b535 (v0.0.0-20261205232949-4670f146b535), adding
+// migrations 425 and 426 for 449 migration ledger rows (admin mutation and
+// reader grant manifests unchanged) and carrying the content search
+// budget/logger wiring (#12171: NewCoreServeMux parses
+// ESHU_CONTENT_SEARCH_BUDGET_MS from CoreServeDeps.Getenv, failing closed
+// on invalid values, threads CoreServeDeps.Logger into unscoped and
+// scoped-deadline warnings, and redacts snippet span errors), dead-IaC
+// batched reads, cancellation, and fail-closed HTTP 422 past 10,000 files
+// per repository (#12175, #12182), 3-part regional AWS scope support (#12180), and
+// cmd/core-api primary pool bounding plus Postgres background fixes
+// (#12169, #12172, #12183, #12186, #12189).
 //
 // Roles and pools: each mount takes that operation's own pool, connected as
 // a role holding that operation's manifest; each reader (collector-failure
@@ -351,12 +365,12 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261205165236-2a7f38a1b7d7 (main commit 2a7f38a1b7d7), which
+// v0.0.0-20261205232949-4670f146b535 (main commit 4670f146b535), which
 // carries every exported operation, the reader, the code-flow mount seams
 // and admission, the login seam, the CodeGraph handle,
 // MountServiceReportCompose, the Ask serving seam (BuildAsk),
 // MountInvestigationPacketRender, the Prometheus metrics time-series builders,
-// and 447 migration
+// and 449 migration
 // ledger rows (no parent go/v* tag is ever cut), and consumers pin the
 // go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a

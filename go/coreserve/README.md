@@ -225,14 +225,14 @@ by a PR; see Versioning.
   `go list -deps ./...` in this module with the workspace off. Package contents changed, so a
   consumer that keeps a content-keyed closure golden regenerates it.
 
-## v0.9.0 (tag pending)
+## v0.9.0 (tagged)
 
-v0.9.0 adds 12 names (177 in the v0.8.2 tag, 189 here) and changes no
+`go/coreserve/v0.9.0` is the annotated tag on merge commit `9caf0fef07`
+(eshu-hq/eshu#12176). v0.9.0 adds 12 names (177 in the v0.8.2 tag, 189 here) and changes no
 earlier name or signature. The parent pin moves from main commit
 `96d23482bb2d` to main commit `2a7f38a1b7d7`
 (`v0.0.0-20261205165236-2a7f38a1b7d7`). `go/apilib` stays `v0.5.0`, and
-committed `go.mod`/`go.sum` carry no `replace` directives. No tag is cut
-by a PR; see Versioning.
+committed `go.mod`/`go.sum` carry no `replace` directives.
 
 - `cli_support.go`: `MountServiceReportCompose(mux *http.ServeMux) error`
   is a one-line identity forwarder to
@@ -290,6 +290,47 @@ by a PR; see Versioning.
   `go/internal/answernarration`, and `go/internal/replay` (0 new
   third-party modules; excludes `go/internal/ask/sandbox`).
 
+## v0.9.1 (tag pending)
+
+v0.9.1 adds no names (189 here, same as `v0.9.0`) and changes no `v0.9.0`
+name or signature: parent re-pin only, carrying runtime behavior changes
+below. The parent pin moves from main commit `2a7f38a1b7d7` to main
+commit `4670f146b535` (`v0.0.0-20261205232949-4670f146b535`). `go/apilib`
+was re-checked at the pinned commit and stays `v0.5.0`; committed
+`go.mod`/`go.sum` carry no `replace` directives. No tag is cut by a PR;
+see Versioning.
+
+- Probe follows the pin: the new pin embeds 449 migration ledger rows
+  (447 at `v0.9.0`, plus adds-only migrations 425,
+  `425_container_image_identity_scope_state_last_set_idx.sql`, and 426,
+  `426_advisory_catalog_rollup_fact_kind_capture.sql`, with no
+  modifications). Admin mutation and reader grant manifests are unchanged.
+  A database behind `4670f146b535` probes incompatible for every
+  operation, and one bootstrapped by a newer core probes unknown.
+- Content search wiring (`#12171`, `#12043`, `#12069`): `NewCoreServeMux`
+  parses `ESHU_CONTENT_SEARCH_BUDGET_MS` via `CoreServeDeps.Getenv`
+  (defaulting when unset or when `Getenv` is nil, and failing closed with
+  an error on invalid values), threads `CoreServeDeps.Logger` into
+  unscoped search and `scoped_search_context_deadline` warning logs, and
+  redacts snippet re-read errors on spans into a closed `error_class`
+  plus validated SQLSTATE.
+- IaC dead-code bounds & budget (`#12175`, `#12182`, `#12052`–`#12054`,
+  `#12145`): `POST /api/v0/iac/dead` batches fallback content reads,
+  honors request context cancellation in reachability analysis, and fails
+  closed with HTTP 422 when fallback content exceeds 10,000 files per
+  repository instead of silently truncating.
+- Regional AWS scopes (`#12180`, `#12045`): IaC management access,
+  replatforming selectors, and runtime drift reads accept 3-part
+  `aws:<account>:<region>` scopes alongside existing 4-part scopes.
+- Background/storage fixes carried by the pin (`#12169`, `#12172`,
+  `#12183`, `#12186`, `#12189`): bounded `cmd/core-api` primary Postgres
+  pool via `runtime.OpenBoundedPostgres` (external consumers already wrap
+  their own pools via `NewBoundedConnector`), container-image support
+  dedup/GC, advisory rollup fact-kind dirty capture, repository freshness
+  JIT avoidance, and generation retention predrain fencing.
+- Module closure holds at 1145 packages (`GOWORK=off go list -deps .`, or
+  1147 with `go list -deps ./...`), with 0 new third-party modules.
+
 ## Versioning
 
 The parent pin follows the migration ledger of the database the consumer
@@ -303,7 +344,7 @@ Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
 1. This module's parent require pins the pseudo-version of main commit
-   `2a7f38a1b7d7` (`v0.0.0-20261205165236-2a7f38a1b7d7`), which carries
+   `4670f146b535` (`v0.0.0-20261205232949-4670f146b535`), which carries
    all eleven mounts, the collector-failure reader, the
    `AuthWiringDeps.ProbeHTTPClient` probe seam, the
    `AuthWiringDeps.LoginHTTPClient` login seam, the code-flow mount
@@ -313,8 +354,8 @@ nor the PR):
    EXECUTE grant kind with content probe shapes,
    `MountServiceReportCompose`, `BuildAsk`,
    `MountInvestigationPacketRender`, the Prometheus metrics time-series
-   builders, and 447 migration
-   ledger rows, replacing the v0.8.2 pin `96d23482bb2d`, so it builds in
+   builders, and 449 migration
+   ledger rows, replacing the v0.9.0 pin `2a7f38a1b7d7`, so it builds in
    a plain checkout with no workspace
    file. The pinned commit must already be on main; the PR that adds the
    exports carries the re-pin because the module compiles only against
@@ -329,7 +370,7 @@ nor the PR):
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.9.0`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.9.1`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    compare the pin's migration ledger with the ledger of the database
    the consumer boots against, and diff the pin against main over the
@@ -337,7 +378,7 @@ nor the PR):
    main migration alone is no reason to re-pin. A ledger mismatch with
    the consumer's database means a re-pin PR first, because a tag never
    moves. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.9.0`. Committed
+   `require github.com/eshu-hq/eshu/go/coreserve v0.9.1`. Committed
    `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification

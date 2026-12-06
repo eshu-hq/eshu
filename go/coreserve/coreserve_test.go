@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -187,4 +188,44 @@ func TestReadyzNegativeControl(t *testing.T) {
 	if got := hits.Load(); got != 0 {
 		t.Fatalf("outbound HTTP calls = %d, want 0", got)
 	}
+}
+
+// TestNewCoreServeMuxValidatesContentSearchBudgetFromEnv pins the v0.9.1
+// parent re-pin (#12171, #12043): NewCoreServeMux parses
+// ESHU_CONTENT_SEARCH_BUDGET_MS from CoreServeDeps.Getenv, accepting valid
+// positive values and failing closed on invalid input (which v0.9.0 ignored).
+func TestNewCoreServeMuxValidatesContentSearchBudgetFromEnv(t *testing.T) {
+	t.Run("valid budget succeeds", func(t *testing.T) {
+		mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+			Getenv: func(k string) string {
+				if k == "ESHU_CONTENT_SEARCH_BUDGET_MS" {
+					return "1500"
+				}
+				return ""
+			},
+		})
+		if err != nil {
+			t.Fatalf("NewCoreServeMux with valid ESHU_CONTENT_SEARCH_BUDGET_MS: %v", err)
+		}
+		if mux == nil {
+			t.Fatal("NewCoreServeMux returned nil mux")
+		}
+	})
+
+	t.Run("invalid budget fails closed", func(t *testing.T) {
+		mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+			Getenv: func(k string) string {
+				if k == "ESHU_CONTENT_SEARCH_BUDGET_MS" {
+					return "not-a-number"
+				}
+				return ""
+			},
+		})
+		if err == nil {
+			t.Fatalf("NewCoreServeMux with invalid ESHU_CONTENT_SEARCH_BUDGET_MS succeeded (mux=%v), want error", mux)
+		}
+		if !strings.Contains(err.Error(), "configure content search budget") {
+			t.Fatalf("error = %q, want substring %q", err.Error(), "configure content search budget")
+		}
+	})
 }
