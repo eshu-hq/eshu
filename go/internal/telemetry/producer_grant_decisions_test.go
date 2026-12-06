@@ -28,7 +28,9 @@ func newGrantRecorderForTest(t testing.TB) (*ProducerGrantDecisionRecorder, *sdk
 	if inst.ProducerGrantDecisions == nil {
 		t.Fatal("ProducerGrantDecisions counter was not registered")
 	}
-	return NewProducerGrantDecisionRecorder(inst), reader
+	return NewProducerGrantDecisionRecorder(inst, func(kind string) bool {
+		return kind == "aws_resource"
+	}), reader
 }
 
 // grantDecisionPoints collects every data point of the decision counter as a
@@ -151,7 +153,28 @@ func TestProducerGrantDecisionRecorderNilSafe(t *testing.T) {
 
 	var nilRecorder *ProducerGrantDecisionRecorder
 	nilRecorder.Record(context.Background(), "emission", "allow", "granted", "aws_resource")
-	NewProducerGrantDecisionRecorder(nil).Record(context.Background(), "emission", "allow", "granted", "aws_resource")
+	NewProducerGrantDecisionRecorder(nil, nil).Record(context.Background(), "emission", "allow", "granted", "aws_resource")
+}
+
+// TestProducerGrantDecisionRecorderNilPredicateFailsClosed proves a nil
+// fact-kind predicate folds every fact kind to ProducerGrantFactKindOther
+// instead of passing caller-supplied labels through unboundedly.
+func TestProducerGrantDecisionRecorderNilPredicateFailsClosed(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	inst, err := NewInstruments(provider.Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v, want nil", err)
+	}
+	recorder := NewProducerGrantDecisionRecorder(inst, nil)
+	recorder.Record(context.Background(), contract.ProducerGrantStageEmission, contract.ProducerGrantDecisionAllow, contract.ProducerGrantReasonGranted, "aws_resource")
+
+	points := grantDecisionPoints(t, reader)
+	if len(points) != 1 || points[0]["fact_kind"] != contract.ProducerGrantFactKindOther {
+		t.Fatalf("points = %v, want 1 point folded to %q", points, contract.ProducerGrantFactKindOther)
+	}
 }
 
 // BenchmarkProducerGrantDecisionRecord bounds the cost of one warmed

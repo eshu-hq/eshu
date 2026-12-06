@@ -749,11 +749,15 @@ func (f *fakeFilesByLanguageObserver) FilesByLanguage(_ context.Context) (map[st
 	return f.counts, nil
 }
 
+func testIsValidSourceTool(tool string) bool {
+	return tool == "terraform" || tool == "ansible" || tool == "unknown"
+}
+
 func TestRegisterEdgesBySourceToolObservableGauge_NilObserver(t *testing.T) {
 	t.Parallel()
 	inst := &Instruments{}
 	meter := sdkmetric.NewMeterProvider().Meter("test")
-	if err := RegisterEdgesBySourceToolObservableGauge(inst, meter, nil); err != nil {
+	if err := RegisterEdgesBySourceToolObservableGauge(inst, meter, nil, testIsValidSourceTool); err != nil {
 		t.Fatalf("RegisterEdgesBySourceToolObservableGauge(nil observer) error = %v", err)
 	}
 	if inst.EdgesBySourceTool != nil {
@@ -773,7 +777,7 @@ func TestRegisterEdgesBySourceToolObservableGauge_WithObserver(t *testing.T) {
 		},
 	}
 
-	if err := RegisterEdgesBySourceToolObservableGauge(inst, provider.Meter("test"), observer); err != nil {
+	if err := RegisterEdgesBySourceToolObservableGauge(inst, provider.Meter("test"), observer, testIsValidSourceTool); err != nil {
 		t.Fatalf("RegisterEdgesBySourceToolObservableGauge() error = %v", err)
 	}
 	if inst.EdgesBySourceTool == nil {
@@ -805,7 +809,7 @@ func TestRegisterEdgesBySourceToolObservableGauge_UnknownCoercion(t *testing.T) 
 		},
 	}
 
-	if err := RegisterEdgesBySourceToolObservableGauge(inst, provider.Meter("test"), observer); err != nil {
+	if err := RegisterEdgesBySourceToolObservableGauge(inst, provider.Meter("test"), observer, testIsValidSourceTool); err != nil {
 		t.Fatalf("RegisterEdgesBySourceToolObservableGauge() error = %v", err)
 	}
 
@@ -837,7 +841,7 @@ func TestRegisterEdgesBySourceToolObservableGauge_UnknownCoalesced(t *testing.T)
 		},
 	}
 
-	if err := RegisterEdgesBySourceToolObservableGauge(inst, provider.Meter("test"), observer); err != nil {
+	if err := RegisterEdgesBySourceToolObservableGauge(inst, provider.Meter("test"), observer, testIsValidSourceTool); err != nil {
 		t.Fatalf("RegisterEdgesBySourceToolObservableGauge() error = %v", err)
 	}
 
@@ -851,6 +855,31 @@ func TestRegisterEdgesBySourceToolObservableGauge_UnknownCoalesced(t *testing.T)
 	}
 	if got := observableInt64GaugeValue(t, rm, "eshu_dp_edges_by_source_tool", map[string]string{"source_tool": "terraform"}); got != 10 {
 		t.Fatalf("terraform gauge = %d, want 10", got)
+	}
+}
+
+func TestRegisterEdgesBySourceToolObservableGauge_NilValidatorFailsClosed(t *testing.T) {
+	t.Parallel()
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	inst := &Instruments{}
+	observer := &fakeEdgesBySourceToolObserver{
+		counts: map[string]int64{
+			"terraform": 4,
+			"ansible":   6,
+		},
+	}
+
+	if err := RegisterEdgesBySourceToolObservableGauge(inst, provider.Meter("test"), observer, nil); err != nil {
+		t.Fatalf("RegisterEdgesBySourceToolObservableGauge() error = %v", err)
+	}
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	if got := observableInt64GaugeValue(t, rm, "eshu_dp_edges_by_source_tool", map[string]string{"source_tool": "unknown"}); got != 10 {
+		t.Fatalf("nil-validator coalesced unknown gauge = %d, want 10", got)
 	}
 }
 
