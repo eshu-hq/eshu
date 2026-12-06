@@ -164,10 +164,10 @@ func TestCensusGateCTEFragmentStaysSilent(t *testing.T) {
 	}
 }
 
-// TestCensusGateCommaChasedProseStaysOut pins admission scope: only the
-// relation named as the immediate FROM or JOIN item can admit a literal.
-// A known table name reached only by walking commas across prose is not a
-// FROM-list item, so it yields no store and no unresolved entry.
+// TestCensusGateCommaChasedProseStaysOut pins admission scope: an unrecognized
+// leading noun stops FROM-list comma walking before the comma, so a known table
+// name reached only by walking commas across prose is not a FROM-list item and
+// yields no store and no unresolved entry.
 func TestCensusGateCommaChasedProseStaysOut(t *testing.T) {
 	known := fixtureKnown()
 	known["repository_retirements"] = struct{}{}

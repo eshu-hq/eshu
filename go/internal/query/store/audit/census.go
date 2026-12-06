@@ -235,34 +235,32 @@ func knownRelationNamed(text string, known, ctes map[string]struct{}) string {
 				break
 			}
 			// A parenthesized subquery returns no refs and no problem; it is a
-			// valid SQL FROM source so comma-chasing can inspect later items.
-			sqlSource := len(refs) == 0
+			// valid SQL FROM source. For non-empty refs (single item or
+			// parenthesized join list), every ref must be a recognized
+			// non-store SQL source before comma-chasing inspects later items.
+			sqlSource := true
 			for _, ref := range refs {
 				name := strings.TrimPrefix(ref.name, "public.")
 				if _, ok := relationAliases[name]; ok {
 					return name
 				}
 				if !strings.Contains(ref.name, ".") && inScope(scopes[name], ref.pos) {
-					sqlSource = true
 					continue
 				}
 				if _, ok := ctes[name]; ok {
-					sqlSource = true
 					continue
 				}
 				if ref.isFunction {
-					sqlSource = true
 					continue
 				}
 				if _, ok := sqlWords[name]; ok {
+					sqlSource = false
 					continue
 				}
 				if _, ok := structuralTables[name]; ok {
-					sqlSource = true
 					continue
 				}
 				if isSystemCatalog(name) {
-					sqlSource = true
 					continue
 				}
 				if name == factRecordsTable {
@@ -271,6 +269,7 @@ func knownRelationNamed(text string, known, ctes map[string]struct{}) string {
 				if _, ok := known[name]; ok {
 					return name
 				}
+				sqlSource = false
 			}
 			if !isFrom || !sqlSource {
 				break
