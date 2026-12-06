@@ -54,6 +54,21 @@ const collectorReadinessResponseSchema = `{
                               "failed_at": {"type": "string", "format": "date-time", "description": "When the acknowledged failure became terminal."},
                               "acknowledged_at": {"type": "string", "format": "date-time", "description": "When the operator acknowledged the failure."}
                             }
+                          },
+                          "retired_disabled_count": {"type": "integer", "description": "Count of disabled or deactivated sibling instances coexisting with active instances of the same collector family; omitted when zero."},
+                          "retired_disabled_instances": {
+                            "type": "array",
+                            "description": "Non-blocking historical metadata for disabled or deactivated sibling instances coexisting with active instances of the same collector family; omitted when empty and withheld from scoped callers.",
+                            "items": {
+                              "type": "object",
+                              "description": "One retired disabled collector instance record.",
+                              "properties": {
+                                "instance_id": {"type": "string", "description": "Retired collector instance id."},
+                                "deactivated_at": {"type": "string", "format": "date-time", "description": "When reconciliation deactivated the instance; omitted when unset."},
+                                "last_observed_at": {"type": "string", "format": "date-time", "description": "Newest historical observation time for the retired instance; omitted when unset."},
+                                "updated_at": {"type": "string", "format": "date-time", "description": "Last update time of the retired registration; omitted when unset."}
+                              }
+                            }
                           }
                         }
                       }

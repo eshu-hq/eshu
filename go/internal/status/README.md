@@ -244,8 +244,13 @@ Promotion states (closed vocabulary, reused by the readiness read model):
 | `permission_hidden` | Hidden from the caller by an active permission scope; the proof is redacted to instance-free metadata. |
 | `unsupported` | Known family with no configured instance and no runtime evidence. |
 
-Precedence is fixed: disabled, then failed, then gated, then stale, then
-implemented/partial, so the most actionable blocker is reported first. Each proof
+Precedence is fixed per instance: disabled, then failed, then gated, then stale, then
+implemented/partial, so the most actionable blocker is reported first. When a
+collector family has both active (enabled) instances and retired disabled
+legacy instances, active instances are authoritative for `PromotionProofs` and
+`RollupFamilyProofs`; `disabled` is reported only when zero enabled instances
+exist for that family, and retired disabled siblings are surfaced separately as
+non-blocking historical metadata in `RetiredDisabledInstances` (#12218). Each proof
 carries the underlying runtime category and health, claim state, reducer readback
 availability (`available`/`pending`/`unavailable`), aggregate observation count,
 bounded source-system names, shared telemetry handles, and safe blocker strings.

@@ -85,6 +85,10 @@ type OperatorCollectorFamily struct {
 	TelemetryHandles []string
 	// Blockers are safe, human-readable reasons the family is not implemented.
 	Blockers []string
+	// RetiredDisabledInstances lists disabled or deactivated sibling instances
+	// coexisting with active instances of this family (#12218). Non-blocking
+	// historical metadata; empty when none exist or when the family is disabled.
+	RetiredDisabledInstances []collector.RetiredInstance
 }
 
 // OperatorDeadLetters captures dead-letter pressure for the read model. Queue
@@ -191,76 +195,27 @@ func controlPlaneCollectorFamilies(report Report) []OperatorCollectorFamily {
 }
 
 // rollupOperatorCollectorFamilies collapses instance-level promotion proofs to
-// one verdict per collector family, keeping the newest observation and the worst
-// (least-promoted) verdict so an operator sees the family as unhealthy when any
-// instance is. The worst-verdict instance's runtime fields travel with it.
+// one verdict per collector family via collector.RollupFamilyProofs, evaluating
+// active instances as authoritative and carrying retired disabled siblings as
+// non-blocking historical metadata (#12218).
 func rollupOperatorCollectorFamilies(proofs []collector.PromotionProof) []OperatorCollectorFamily {
-	byKind := map[string]*OperatorCollectorFamily{}
-	order := make([]string, 0, len(proofs))
-	for _, proof := range proofs {
-		family, ok := byKind[proof.CollectorKind]
-		if !ok {
-			family = &OperatorCollectorFamily{
-				CollectorKind:    proof.CollectorKind,
-				DisplayName:      proof.DisplayName,
-				PromotionState:   proof.PromotionState,
-				Health:           proof.Health,
-				ClaimState:       proof.ClaimState,
-				ReducerReadback:  proof.ReducerReadback,
-				LastObservedAt:   proof.LastObservedAt,
-				TelemetryHandles: proof.TelemetryHandles,
-				Blockers:         proof.Blockers,
-			}
-			byKind[proof.CollectorKind] = family
-			order = append(order, proof.CollectorKind)
-			continue
-		}
-		if proof.LastObservedAt.After(family.LastObservedAt) {
-			family.LastObservedAt = proof.LastObservedAt
-		}
-		if collectorPromotionSeverity(proof.PromotionState) > collectorPromotionSeverity(family.PromotionState) {
-			// Adopt every runtime field from the worse-verdict instance so the
-			// rolled-up row never reports a failed/gated family while showing the
-			// claim or readback state of a healthier sibling.
-			family.PromotionState = proof.PromotionState
-			family.Health = proof.Health
-			family.Blockers = proof.Blockers
-			family.ClaimState = proof.ClaimState
-			family.ReducerReadback = proof.ReducerReadback
-		}
-	}
-
-	sort.Strings(order)
-	families := make([]OperatorCollectorFamily, 0, len(order))
-	for _, kind := range order {
-		families = append(families, *byKind[kind])
+	rolled := collector.RollupFamilyProofs(proofs)
+	families := make([]OperatorCollectorFamily, 0, len(rolled))
+	for _, fam := range rolled {
+		families = append(families, OperatorCollectorFamily{
+			CollectorKind:            fam.CollectorKind,
+			DisplayName:              fam.DisplayName,
+			PromotionState:           fam.PromotionState,
+			Health:                   fam.Health,
+			ClaimState:               fam.ClaimState,
+			ReducerReadback:          fam.ReducerReadback,
+			LastObservedAt:           fam.LastObservedAt,
+			TelemetryHandles:         fam.TelemetryHandles,
+			Blockers:                 fam.Blockers,
+			RetiredDisabledInstances: fam.RetiredDisabledInstances,
+		})
 	}
 	return families
-}
-
-// collectorPromotionSeverity ranks promotion verdicts so the family rolls up to
-// its least-healthy instance. Higher is worse.
-func collectorPromotionSeverity(state string) int {
-	switch state {
-	case collector.PromotionImplemented:
-		return 0
-	case collector.PromotionPartial:
-		return 1
-	case collector.PromotionStale:
-		return 2
-	case collector.PromotionGated:
-		return 3
-	case collector.PromotionDisabled:
-		return 4
-	case collector.PromotionPermissionHidden:
-		return 5
-	case collector.PromotionUnsupported:
-		return 6
-	case collector.PromotionFailed:
-		return 7
-	default:
-		return 1
-	}
 }
 
 func controlPlaneDeadLetters(report Report) OperatorDeadLetters {
