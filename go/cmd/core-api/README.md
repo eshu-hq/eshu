@@ -97,4 +97,5 @@ The binary reuses the shared `eshu_dp_*` instruments
 (`telemetry.NewInstruments`) and process logger, and emits the startup event
 `runtime.commit_listener.listening` (with `addr`) when the commit listener
 is enabled. The Prometheus handler serves on `/metrics` (public, behind the
-same auth chain).
+same auth chain in full mode, or directly on the minimal probe/metrics mux when
+`ESHU_CORE_API_HTTP_DISABLED=1`).

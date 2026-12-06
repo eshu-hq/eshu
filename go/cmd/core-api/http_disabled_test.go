@@ -299,7 +299,9 @@ func TestServeHTTPDisabledEndToEnd(t *testing.T) {
 		wantCode int
 	}{
 		{http.MethodGet, "/health", http.StatusOK},
+		{http.MethodHead, "/health", http.StatusOK},
 		{http.MethodGet, "/readyz", http.StatusOK},
+		{http.MethodHead, "/readyz", http.StatusOK},
 		{http.MethodGet, "/metrics", http.StatusOK},
 		{http.MethodGet, "/", http.StatusNotFound},
 		{http.MethodGet, "/api/v0/status", http.StatusNotFound},
@@ -315,10 +317,13 @@ func TestServeHTTPDisabledEndToEnd(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s %s request failed: %v", tc.method, tc.path, err)
 		}
-		_, _ = io.ReadAll(resp.Body)
+		bodyBytes, _ := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
 		if resp.StatusCode != tc.wantCode {
 			t.Errorf("%s %s = %d, want %d", tc.method, tc.path, resp.StatusCode, tc.wantCode)
+		}
+		if tc.method == http.MethodHead && len(bodyBytes) != 0 {
+			t.Errorf("%s %s returned non-empty body (%d bytes), want empty", tc.method, tc.path, len(bodyBytes))
 		}
 	}
 
@@ -333,20 +338,48 @@ func TestServeHTTPDisabledEndToEnd(t *testing.T) {
 	}
 }
 
-func TestServeHTTPDisabledWiresCommitListenerValidation(t *testing.T) {
+func TestServeHTTPDisabledWiresBackgroundAndCommitDuties(t *testing.T) {
 	wire := startCoreWireServer(t, coreWireFailClass22, "unused")
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 
-	env := map[string]string{
-		"ESHU_CORE_API_HTTP_DISABLED": "1",
-		"ESHU_POSTGRES_DSN":           wire.dsn,
-		"ESHU_AUTH_BOOTSTRAP_MODE":    "disabled",
-		"ESHU_COMMIT_LISTEN":          "127.0.0.1:8089",
-	}
-	err := serve(context.Background(), func(key string) string { return env[key] }, logger, "127.0.0.1:0")
-	if err == nil || !strings.Contains(err.Error(), "commit listener ESHU_COMMIT_LISTEN requires") {
-		t.Fatalf("serve() with partial commit listener = %v, want commit listener validation error", err)
-	}
+	t.Run("bootstrap seed validation", func(t *testing.T) {
+		env := map[string]string{
+			"ESHU_CORE_API_HTTP_DISABLED": "1",
+			"ESHU_POSTGRES_DSN":           wire.dsn,
+			"ESHU_AUTH_BOOTSTRAP_MODE":    "invalid",
+		}
+		err := serve(context.Background(), func(key string) string { return env[key] }, logger, "127.0.0.1:0")
+		if err == nil || !strings.Contains(err.Error(), "seed initial admin:") {
+			t.Fatalf("serve() with invalid bootstrap mode = %v, want seed initial admin error", err)
+		}
+	})
+
+	t.Run("oidc session refresh validation", func(t *testing.T) {
+		env := map[string]string{
+			"ESHU_CORE_API_HTTP_DISABLED":             "1",
+			"ESHU_POSTGRES_DSN":                       wire.dsn,
+			"ESHU_AUTH_BOOTSTRAP_MODE":                "disabled",
+			"ESHU_AUTH_OIDC_SESSION_REFRESH_ENABLED":  "true",
+			"ESHU_AUTH_OIDC_SESSION_REFRESH_INTERVAL": "0s",
+		}
+		err := serve(context.Background(), func(key string) string { return env[key] }, logger, "127.0.0.1:0")
+		if err == nil || !strings.Contains(err.Error(), "configure oidc session refresh:") {
+			t.Fatalf("serve() with invalid oidc refresh interval = %v, want configure oidc session refresh error", err)
+		}
+	})
+
+	t.Run("commit listener validation", func(t *testing.T) {
+		env := map[string]string{
+			"ESHU_CORE_API_HTTP_DISABLED": "1",
+			"ESHU_POSTGRES_DSN":           wire.dsn,
+			"ESHU_AUTH_BOOTSTRAP_MODE":    "disabled",
+			"ESHU_COMMIT_LISTEN":          "127.0.0.1:8089",
+		}
+		err := serve(context.Background(), func(key string) string { return env[key] }, logger, "127.0.0.1:0")
+		if err == nil || !strings.Contains(err.Error(), "commit listener ESHU_COMMIT_LISTEN requires") {
+			t.Fatalf("serve() with partial commit listener = %v, want commit listener validation error", err)
+		}
+	})
 }
 
 func TestServeDefaultModeUnchangedWhenHTTPDisabledNotOne(t *testing.T) {

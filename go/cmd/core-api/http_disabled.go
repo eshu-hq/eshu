@@ -121,12 +121,12 @@ func serveHTTPDisabled(ctx context.Context, getenv func(string) string, logger *
 		return fmt.Errorf("seed initial admin: %w", err)
 	}
 
-	if err := startCoreOIDCSessionRefresh(ctx, getenv, rawDB, instruments, logger); err != nil {
-		return err
-	}
-
 	listenerCtx, stopListener := context.WithCancel(ctx)
 	defer stopListener()
+
+	if err := startCoreOIDCSessionRefresh(listenerCtx, getenv, rawDB, instruments, logger); err != nil {
+		return err
+	}
 
 	commitErrCh, err := startCoreCommitListener(listenerCtx, getenv, rawDB, instruments, logger)
 	if err != nil {
