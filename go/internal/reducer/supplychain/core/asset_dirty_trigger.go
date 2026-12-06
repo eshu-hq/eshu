@@ -232,6 +232,7 @@ type CatalogAssetInvalidationResult struct {
 type SupplyChainImpactCatalogAssetIndexPort interface {
 	IsAssetOwnedEvalReady(ctx context.Context) (bool, error)
 	IsCutoverReady(ctx context.Context) (bool, error)
+	SnapshotPriorCatalogKeys(ctx context.Context, sourceScopeID, generationID string) ([]VulnCatalogPackageKey, []VulnCatalogCPEKey, []string, error)
 	SyncVulnCatalogIndex(ctx context.Context, scopeID, generationID string, pkgKeys []VulnCatalogPackageKey, cpeKeys []VulnCatalogCPEKey) (written, deleted int64, err error)
 	SyncAssetKeys(ctx context.Context, assetScopeID, generationID string, depKeys []AssetDependencyKey, cpeKeys []AssetCPEKey) (written, deleted int64, err error)
 	LoadEffectiveAssetManifestEnvelopes(ctx context.Context, scopeID, generationID string) ([]facts.Envelope, bool, error)

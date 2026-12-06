@@ -119,7 +119,7 @@ func (h SupplyChainImpactHandler) loadAssetOwnedScopeSeeds(
 		manifestRefused = refused
 		envelopes = appendUniqueSupplyChainImpactFacts(envelopes, manifestRows...)
 	}
-	if IsNonDerivedScannerWorkerScope(intent.ScopeID) && !h.authorizedStaticOnly {
+	if IsNonDerivedScannerWorkerScope(intent.ScopeID) {
 		osFacts, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, []string{
 			chain.VulnerabilityOSPackageFactKind,
 			facts.ScannerWorkerAnalysisFactKind,
@@ -157,6 +157,7 @@ func (h SupplyChainImpactHandler) syncOCIAttachedAssetKeysAndCatalog(
 	envelopes []facts.Envelope,
 	budget *supplyChainImpactEvidenceBudget,
 	truncation *supplyChainImpactTruncation,
+	scoped *scopedSupplyChainImpactScope,
 ) ([]facts.Envelope, error) {
 	if h.authorizedStaticOnly || !h.isAssetOwnedPass(intent) || !isOCIRegistryScopeID(intent.ScopeID) {
 		return envelopes, nil
@@ -180,20 +181,27 @@ func (h SupplyChainImpactHandler) syncOCIAttachedAssetKeysAndCatalog(
 	if len(envelopes) == before {
 		return envelopes, nil
 	}
-	// Load EPSS/KEV/suppressions/aliases for any newly discovered catalog CVEs.
+	// Follow transitive CVE/alias/EPSS/KEV/suppression chains for newly
+	// discovered catalog CVEs through the bounded multi-hop loop.
 	followFilter := supplyChainImpactFilter(catalogEnvelopes)
 	followFilter.PackageIDs, followFilter.SeedPackageIDs = nil, nil
 	followFilter.PURLs, followFilter.SeedPURLs = nil, nil
 	followFilter.ProductCriteria, followFilter.SeedProductCriteria = nil, nil
 	followFilter.AssetOwnedOnly = true
 	followFilter.OwnerScopeID = intent.ScopeID
-	if !followFilter.empty() && !budget.exhausted() {
-		active, tail, err := h.loadActiveSupplyChainImpactFacts(ctx, followFilter, budget)
+	if !followFilter.empty() {
+		if budget.exhausted() {
+			truncation.budget = true
+			return envelopes, nil
+		}
+		followLoaded, followTrunc, _, err := h.loadActiveSupplyChainImpactFactsUntilStableBounded(
+			ctx, nil, followFilter, budget, scoped, intent.ScopeID,
+		)
 		if err != nil {
 			return nil, err
 		}
-		truncation.suppressionTail = truncation.suppressionTail || tail
-		envelopes = appendUniqueSupplyChainImpactFacts(envelopes, active...)
+		mergeSupplyChainImpactTruncation(truncation, followTrunc)
+		envelopes = appendUniqueSupplyChainImpactFacts(envelopes, followLoaded...)
 	}
 	return envelopes, nil
 }
@@ -318,14 +326,22 @@ func (h SupplyChainImpactHandler) handleVulnIntelStage2B(
 	}
 	cause := fanOutCause(scopeKinds)
 
-	// Invalidate BEFORE or WITH sync so previous generation's removed keys are
-	// captured for advisory retraction/narrowing invalidation.
-	invResult, err := h.CatalogAssetIndex.InvalidateImpactedAssets(ctx, intent.ScopeID, intent.GenerationID, cause, cveIDs, pkgKeys, cpeKeys)
+	// Snapshot prior catalog keys before committing SyncVulnCatalogIndex so:
+	// 1. Any asset pass running LoadMatchingCatalogEnvelopes after Sync commits sees the new catalog keys, AND
+	// 2. Any asset pass whose SyncAssetKeys committed before InvalidateImpactedAssets sees a dirty trigger over prior ∪ new keys (no lost wake).
+	priorPkgKeys, priorCPEKeys, priorCVEs, err := h.CatalogAssetIndex.SnapshotPriorCatalogKeys(ctx, intent.ScopeID, intent.GenerationID)
 	if err != nil {
-		return reducercontract.Result{}, true, fmt.Errorf("invalidate impacted assets for vuln-intel scope: %w", factload.ClassifyFactLoadError(err))
+		return reducercontract.Result{}, true, fmt.Errorf("snapshot prior vuln catalog keys: %w", factload.ClassifyFactLoadError(err))
 	}
 	if _, _, err := h.CatalogAssetIndex.SyncVulnCatalogIndex(ctx, intent.ScopeID, intent.GenerationID, pkgKeys, cpeKeys); err != nil {
 		return reducercontract.Result{}, true, fmt.Errorf("sync vuln catalog index: %w", factload.ClassifyFactLoadError(err))
+	}
+	invPkgKeys := unionComparable(priorPkgKeys, pkgKeys)
+	invCPEKeys := unionComparable(priorCPEKeys, cpeKeys)
+	invCVEs := unionSortedStrings(priorCVEs, cveIDs)
+	invResult, err := h.CatalogAssetIndex.InvalidateImpactedAssets(ctx, intent.ScopeID, intent.GenerationID, cause, invCVEs, invPkgKeys, invCPEKeys)
+	if err != nil {
+		return reducercontract.Result{}, true, fmt.Errorf("invalidate impacted assets for vuln-intel scope: %w", factload.ClassifyFactLoadError(err))
 	}
 
 	if !h.VulnIntelCutoverEnabled {
@@ -460,35 +476,4 @@ func (h SupplyChainImpactHandler) recordImpactEvaluationMode(ctx context.Context
 		return
 	}
 	h.Instruments.RecordSupplyChainImpactEvaluationMode(ctx, telemetry.SupplyChainImpactEvalModeLegacy)
-}
-
-func (h SupplyChainImpactHandler) postWriteFanOutAndInvalidate(
-	ctx context.Context,
-	intent reducercontract.Intent,
-	loaded supplyChainImpactLoadedEvidence,
-	envelopes []facts.Envelope,
-	writeResult SupplyChainImpactWriteResult,
-	fencingToken int64,
-	inFlightAtLoad inFlightAtLoadEnd,
-) (fanOutResult, error) {
-	cutoverReady := false
-	if h.CatalogAssetIndex != nil && h.VulnIntelCutoverEnabled && h.AssetOwnedEvaluationEnabled && h.AssetIndexBackfillEnabled {
-		ready, readyErr := h.CatalogAssetIndex.IsCutoverReady(ctx)
-		if readyErr != nil {
-			return fanOutResult{}, fmt.Errorf("check cutover readiness post-write: %w", factload.ClassifyFactLoadError(readyErr))
-		}
-		cutoverReady = ready
-	}
-	writeWithState := withFanOutSkipVulnIntelHolders(
-		withFanOutAffectedProducts(withFanOutOriginToken(withFanOutOrigin(withFullPassMarker(writeResult, intent, loaded), loaded.scopeFactKinds), fencingToken), intent.ScopeID, loaded.envelopes),
-		cutoverReady && h.isAssetOwnedPass(intent),
-	)
-	fanOut, err := h.fanOutHolders(ctx, intent, writeWithState, fanOutCause(loaded.scopeFactKinds), inFlightAtLoad)
-	if err != nil {
-		return fanOutResult{}, err
-	}
-	if err := h.invalidateOperatorSuppressionAssets(ctx, intent, envelopes, writeResult, cutoverReady); err != nil {
-		return fanOut, err
-	}
-	return fanOut, nil
 }

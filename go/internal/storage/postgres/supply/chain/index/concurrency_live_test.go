@@ -397,3 +397,508 @@ func (fakeManifestReader) RecordManifestTriggerCompleted(context.Context, reduce
 func (fakeManifestReader) FindInFlightNonMarkerScopes(context.Context, string) ([]string, error) {
 	return nil, nil
 }
+
+// TestStage2B1NoLostWakeInterleavingLive reproduces the Read Committed lost-wake
+// race between vuln-intel catalog sync+invalidation and asset key sync+catalog
+// load, verifying across explicit barrier interleavings AND 20 concurrent
+// -race trials that for every run either matched_during_asset > 0 OR
+// dirty_triggers > 0 (never both 0).
+func TestStage2B1NoLostWakeInterleavingLive(t *testing.T) {
+	ctx, database := openStage2B1LiveDB(t, "s2b1_lostwake")
+	sqldb := postgres.SQLDB{DB: database}
+	idxStore := supplychainindex.NewStore(sqldb)
+
+	depKeys := []supplychaincore.AssetDependencyKey{
+		{KeyKind: supplychaincore.CatalogAssetKeyKindManifestName, Ecosystem: "npm", LookupKey: "npm:lodash"},
+	}
+	runBarrierCase := func(name string, fn func(assetScope, assetGen, catScope, catGen string, pkgKeys []supplychaincore.VulnCatalogPackageKey) (matched int, triggers int)) {
+		t.Run(name, func(t *testing.T) {
+			assetScope := "git-repository-scope:repository:lw-" + name
+			assetGen := "gen-a-" + name
+			catScope := "vuln-intel://osv/lw-" + name
+			catGen := "gen-c-" + name
+			seedScopeGen(t, ctx, database, assetScope, "repository", "git", assetGen, "", false, "", true)
+			seedScopeGen(t, ctx, database, catScope, "vulnerability_intelligence", "vulnerability_intelligence", catGen, "", false, "", true)
+			factID := "f-lw-" + name
+			cveID := "CVE-2026-LW-" + name
+			seedFact(t, ctx, database, catScope, catGen, factID, chain.VulnerabilityAffectedPackageFactKind, "vulnerability_intelligence", map[string]any{
+				"cve_id": cveID, "advisory_id": "GHSA-lw-" + name, "source": "osv",
+				"ecosystem": "npm", "package_name": "lodash", "package_id": "npm://registry.npmjs.org/lodash",
+			}, false)
+			pkgKeys := []supplychaincore.VulnCatalogPackageKey{{
+				FactID: factID, CVEID: cveID, AdvisoryID: "GHSA-lw-" + name,
+				KeyKind: supplychaincore.CatalogAssetKeyKindManifestName, Ecosystem: "npm", LookupKey: "npm:lodash", Source: "osv",
+			}}
+			matched, triggers := fn(assetScope, assetGen, catScope, catGen, pkgKeys)
+			if matched == 0 && triggers == 0 {
+				t.Fatalf("%s lost wake: matched=%d AND dirty_triggers=%d", name, matched, triggers)
+			}
+		})
+	}
+	countDirty := func(scopeID string) int {
+		var n int
+		if err := database.QueryRowContext(ctx, `SELECT count(*) FROM supply_chain_impact_asset_dirty_triggers WHERE asset_scope_id = $1`, scopeID).Scan(&n); err != nil {
+			t.Fatalf("count dirty triggers for %s: %v", scopeID, err)
+		}
+		return n
+	}
+
+	// Barrier 1: asset finishes Sync+Load BEFORE vuln-intel Snapshots+Syncs+Invalidates -> dirty_triggers > 0.
+	runBarrierCase("asset_before_catalog", func(aScope, aGen, cScope, cGen string, pkgKeys []supplychaincore.VulnCatalogPackageKey) (int, int) {
+		if _, _, err := idxStore.SyncAssetKeys(ctx, aScope, aGen, depKeys, nil); err != nil {
+			t.Fatal(err)
+		}
+		envs, err := idxStore.LoadMatchingCatalogEnvelopes(ctx, depKeys, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		priorP, priorC, priorCVEs, err := idxStore.SnapshotPriorCatalogKeys(ctx, cScope, cGen)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = priorP
+		_ = priorC
+		if _, _, err := idxStore.SyncVulnCatalogIndex(ctx, cScope, cGen, pkgKeys, nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := idxStore.InvalidateImpactedAssets(ctx, cScope, cGen, "advisory", append(priorCVEs, pkgKeys[0].CVEID), pkgKeys, nil); err != nil {
+			t.Fatal(err)
+		}
+		return len(envs), countDirty(aScope)
+	})
+
+	// Barrier 2: asset Syncs -> vuln-intel Snapshots -> asset Loads (misses!) -> vuln-intel Syncs -> vuln-intel Invalidates -> dirty_triggers > 0.
+	runBarrierCase("interleaved_sync_then_load", func(aScope, aGen, cScope, cGen string, pkgKeys []supplychaincore.VulnCatalogPackageKey) (int, int) {
+		if _, _, err := idxStore.SyncAssetKeys(ctx, aScope, aGen, depKeys, nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, _, err := idxStore.SnapshotPriorCatalogKeys(ctx, cScope, cGen); err != nil {
+			t.Fatal(err)
+		}
+		envs, err := idxStore.LoadMatchingCatalogEnvelopes(ctx, depKeys, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := idxStore.SyncVulnCatalogIndex(ctx, cScope, cGen, pkgKeys, nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := idxStore.InvalidateImpactedAssets(ctx, cScope, cGen, "advisory", []string{pkgKeys[0].CVEID}, pkgKeys, nil); err != nil {
+			t.Fatal(err)
+		}
+		return len(envs), countDirty(aScope)
+	})
+
+	// Barrier 3: vuln-intel Snapshots+Syncs -> asset Syncs+Loads (sees!) -> vuln-intel Invalidates -> matched > 0.
+	runBarrierCase("catalog_sync_before_asset_load", func(aScope, aGen, cScope, cGen string, pkgKeys []supplychaincore.VulnCatalogPackageKey) (int, int) {
+		if _, _, _, err := idxStore.SnapshotPriorCatalogKeys(ctx, cScope, cGen); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := idxStore.SyncVulnCatalogIndex(ctx, cScope, cGen, pkgKeys, nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := idxStore.SyncAssetKeys(ctx, aScope, aGen, depKeys, nil); err != nil {
+			t.Fatal(err)
+		}
+		envs, err := idxStore.LoadMatchingCatalogEnvelopes(ctx, depKeys, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := idxStore.InvalidateImpactedAssets(ctx, cScope, cGen, "advisory", []string{pkgKeys[0].CVEID}, pkgKeys, nil); err != nil {
+			t.Fatal(err)
+		}
+		return len(envs), countDirty(aScope)
+	})
+
+	// Concurrent -race trials: real racing goroutines executing SyncAssetKeys->Load vs Snapshot->SyncCatalog->Invalidate.
+	for trial := range 20 {
+		aScope := fmt.Sprintf("git-repository-scope:repository:lw-race-%02d", trial)
+		aGen := fmt.Sprintf("gen-a-race-%02d", trial)
+		cScope := fmt.Sprintf("vuln-intel://osv/lw-race-%02d", trial)
+		cGen := fmt.Sprintf("gen-c-race-%02d", trial)
+		pkgName := fmt.Sprintf("pkg-lw-%02d", trial)
+		trialDep := []supplychaincore.AssetDependencyKey{{
+			KeyKind: supplychaincore.CatalogAssetKeyKindManifestName, Ecosystem: "npm", LookupKey: "npm:" + pkgName,
+		}}
+		seedScopeGen(t, ctx, database, aScope, "repository", "git", aGen, "", false, "", true)
+		seedScopeGen(t, ctx, database, cScope, "vulnerability_intelligence", "vulnerability_intelligence", cGen, "", false, "", true)
+		factID := fmt.Sprintf("f-race-%02d", trial)
+		cveID := fmt.Sprintf("CVE-2026-88%02d", trial)
+		seedFact(t, ctx, database, cScope, cGen, factID, chain.VulnerabilityAffectedPackageFactKind, "vulnerability_intelligence", map[string]any{
+			"cve_id": cveID, "advisory_id": fmt.Sprintf("GHSA-race-%02d", trial), "source": "osv",
+			"ecosystem": "npm", "package_name": pkgName, "package_id": "npm://registry.npmjs.org/" + pkgName,
+		}, false)
+		trialPkgKeys := []supplychaincore.VulnCatalogPackageKey{{
+			FactID: factID, CVEID: cveID, AdvisoryID: fmt.Sprintf("GHSA-race-%02d", trial),
+			KeyKind: supplychaincore.CatalogAssetKeyKindManifestName, Ecosystem: "npm", LookupKey: "npm:" + pkgName, Source: "osv",
+		}}
+
+		var wg sync.WaitGroup
+		var matchedCount atomic.Int64
+		errCh := make(chan error, 2)
+		start := make(chan struct{})
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			if _, _, err := idxStore.SyncAssetKeys(ctx, aScope, aGen, trialDep, nil); err != nil {
+				errCh <- err
+				return
+			}
+			envs, err := idxStore.LoadMatchingCatalogEnvelopes(ctx, trialDep, nil)
+			if err != nil {
+				errCh <- err
+				return
+			}
+			matchedCount.Store(int64(len(envs)))
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			priorP, priorC, priorCVEs, err := idxStore.SnapshotPriorCatalogKeys(ctx, cScope, cGen)
+			if err != nil {
+				errCh <- err
+				return
+			}
+			if _, _, err := idxStore.SyncVulnCatalogIndex(ctx, cScope, cGen, trialPkgKeys, nil); err != nil {
+				errCh <- err
+				return
+			}
+			_ = priorP
+			_ = priorC
+			if _, err := idxStore.InvalidateImpactedAssets(ctx, cScope, cGen, "advisory", append(priorCVEs, cveID), trialPkgKeys, nil); err != nil {
+				errCh <- err
+				return
+			}
+		}()
+		close(start)
+		wg.Wait()
+		close(errCh)
+		for err := range errCh {
+			t.Fatalf("race trial %d error: %v", trial, err)
+		}
+		if matchedCount.Load() == 0 && countDirty(aScope) == 0 {
+			t.Fatalf("race trial %d lost wake: matched=0 AND dirty_triggers=0", trial)
+		}
+	}
+}
+
+// TestStage2B1BackfillAndCatalogIgnoreRetiredScopesLive verifies active-status
+// filtering across backfill scope listing and catalog matching queries.
+func TestStage2B1BackfillAndCatalogIgnoreRetiredScopesLive(t *testing.T) {
+	ctx, database := openStage2B1LiveDB(t, "s2b1_retire")
+	sqldb := postgres.SQLDB{DB: database}
+	idxStore := supplychainindex.NewStore(sqldb)
+
+	const (
+		activeCat  = "vuln-intel://osv/active-scope"
+		retiredCat = "vuln-intel://osv/retired-scope"
+		activeGit  = "git-repository-scope:repository:active-repo"
+		retiredGit = "git-repository-scope:repository:retired-repo"
+	)
+	seedScopeGen(t, ctx, database, activeCat, "vulnerability_intelligence", "vulnerability_intelligence", "gen-act-c", "", false, "", true)
+	seedFact(t, ctx, database, activeCat, "gen-act-c", "f-act-cat", chain.VulnerabilityAffectedPackageFactKind, "vulnerability_intelligence", map[string]any{
+		"cve_id": "CVE-2026-ACT1", "advisory_id": "GHSA-ACT1", "source": "osv",
+		"ecosystem": "npm", "package_name": "lodash", "package_id": "npm://registry.npmjs.org/lodash",
+	}, false)
+
+	seedScopeGen(t, ctx, database, retiredCat, "vulnerability_intelligence", "vulnerability_intelligence", "gen-ret-c", "", false, "", true)
+	seedFact(t, ctx, database, retiredCat, "gen-ret-c", "f-ret-cat", chain.VulnerabilityAffectedPackageFactKind, "vulnerability_intelligence", map[string]any{
+		"cve_id": "CVE-2026-RET1", "advisory_id": "GHSA-RET1", "source": "osv",
+		"ecosystem": "npm", "package_name": "lodash", "package_id": "npm://registry.npmjs.org/lodash",
+	}, false)
+	if _, _, err := idxStore.SyncVulnCatalogIndex(ctx, retiredCat, "gen-ret-c", []supplychaincore.VulnCatalogPackageKey{{
+		FactID: "f-ret-cat", CVEID: "CVE-2026-RET1", AdvisoryID: "GHSA-RET1",
+		KeyKind: supplychaincore.CatalogAssetKeyKindManifestName, Ecosystem: "npm", LookupKey: "npm:lodash", Source: "osv",
+	}}, nil); err != nil {
+		t.Fatalf("pre-seed retired catalog index: %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `UPDATE ingestion_scopes SET status = 'retired' WHERE scope_id = $1`, retiredCat); err != nil {
+		t.Fatalf("retire catalog scope: %v", err)
+	}
+
+	seedScopeGen(t, ctx, database, activeGit, "repository", "git", "gen-act-g", "", false, "", true)
+	seedFact(t, ctx, database, activeGit, "gen-act-g", "f-act-git", factload.FactKindContentEntity, "git", map[string]any{
+		"repo_id": "repository:active-repo", "relative_path": "package-lock.json",
+		"entity_type": "Variable", "entity_name": "lodash",
+		"entity_metadata": map[string]any{"config_kind": "dependency", "package_manager": "npm"},
+	}, false)
+	seedScopeGen(t, ctx, database, retiredGit, "repository", "git", "gen-ret-g", "", false, "", true)
+	seedFact(t, ctx, database, retiredGit, "gen-ret-g", "f-ret-git", factload.FactKindContentEntity, "git", map[string]any{
+		"repo_id": "repository:retired-repo", "relative_path": "package-lock.json",
+		"entity_type": "Variable", "entity_name": "retiredpkg",
+		"entity_metadata": map[string]any{"config_kind": "dependency", "package_manager": "npm"},
+	}, false)
+	if _, err := database.ExecContext(ctx, `UPDATE ingestion_scopes SET status = 'retired' WHERE scope_id = $1`, retiredGit); err != nil {
+		t.Fatalf("retire asset scope: %v", err)
+	}
+
+	runStage2B1BackfillAndDrain(t, ctx, database, idxStore, 2)
+	if ready, err := idxStore.IsCutoverReady(ctx); err != nil || !ready {
+		t.Fatalf("IsCutoverReady = (%v, %v), want (true, nil)", ready, err)
+	}
+
+	var retAssetCount, actAssetCount int
+	if err := database.QueryRowContext(ctx, `SELECT count(*) FROM asset_dependency_keys WHERE asset_scope_id = $1`, retiredGit).Scan(&retAssetCount); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.QueryRowContext(ctx, `SELECT count(*) FROM asset_dependency_keys WHERE asset_scope_id = $1`, activeGit).Scan(&actAssetCount); err != nil {
+		t.Fatal(err)
+	}
+	if retAssetCount != 0 || actAssetCount == 0 {
+		t.Fatalf("asset_dependency_keys counts: retired=%d active=%d, want 0/>0", retAssetCount, actAssetCount)
+	}
+
+	// Catalog matching must ignore retiredCat even though its rows sit in vuln_catalog_package_index.
+	matched, err := idxStore.LoadMatchingCatalogEnvelopes(ctx, []supplychaincore.AssetDependencyKey{{
+		KeyKind: supplychaincore.CatalogAssetKeyKindManifestName, Ecosystem: "npm", LookupKey: "npm:lodash",
+	}}, nil)
+	if err != nil {
+		t.Fatalf("LoadMatchingCatalogEnvelopes: %v", err)
+	}
+	for _, env := range matched {
+		if env.ScopeID == retiredCat || env.FactID == "f-ret-cat" {
+			t.Fatalf("LoadMatchingCatalogEnvelopes returned retired catalog fact %+v", env)
+		}
+	}
+	var foundActive bool
+	for _, env := range matched {
+		if env.FactID == "f-act-cat" {
+			foundActive = true
+		}
+	}
+	if !foundActive {
+		t.Fatalf("LoadMatchingCatalogEnvelopes missed active fact f-act-cat: %+v", matched)
+	}
+}
+
+// TestStage2B1CutoverReadinessAndStarvationGuardsLive proves all 3 Finding #4
+// invariants against real triggers, consumer handoff, reducer queue ACKs, and
+// BackfillRunner convergence.
+func TestStage2B1CutoverReadinessAndStarvationGuardsLive(t *testing.T) {
+	ctx, database := openStage2B1LiveDB(t, "s2b1_cutover_guard")
+	sqldb := postgres.SQLDB{DB: database}
+	idxStore := supplychainindex.NewStore(sqldb)
+	triggerStore := postgres.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb)
+	fanOut := postgres.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "cutover-guard-worker"}
+
+	const repoA = "git-repository-scope:repository:guard-a"
+	const repoAGen = "gen-guard-a"
+	seedScopeGen(t, ctx, database, repoA, "repository", "git", repoAGen, "", false, "", true)
+	seedFact(t, ctx, database, repoA, repoAGen, "f-guard-a", factload.FactKindContentEntity, "git", map[string]any{
+		"repo_id": "repository:guard-a", "relative_path": "package-lock.json",
+		"entity_type": "Variable", "entity_name": "lodash",
+		"entity_metadata": map[string]any{"config_kind": "dependency", "package_manager": "npm"},
+	}, false)
+	if _, _, err := idxStore.SyncAssetKeys(ctx, repoA, repoAGen, []supplychaincore.AssetDependencyKey{{
+		KeyKind: supplychaincore.CatalogAssetKeyKindManifestName, Ecosystem: "npm", LookupKey: "npm:lodash",
+	}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	ownerV2 := postgres.SupplyChainImpactOwnerScopeFill{DB: sqldb, MarkerName: postgres.SupplyChainImpactOwnerScopeFillV2Marker}
+	for {
+		rep, err := ownerV2.RunStep(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rep.Complete {
+			break
+		}
+	}
+
+	// Mark catalog & key backfill complete, leave MarkerAssetOwnedEvalV1 incomplete.
+	if err := idxStore.MarkComplete(ctx, supplychainindex.MarkerVulnCatalogIndexV1); err != nil {
+		t.Fatal(err)
+	}
+	if err := idxStore.MarkComplete(ctx, supplychainindex.MarkerAssetKeyIndexV1); err != nil {
+		t.Fatal(err)
+	}
+
+	// Seed a succeeded fact_work_items item for repoA.
+	_ = seedClaimedWorkItem(t, ctx, database, "wi-guard-a", repoA, repoAGen)
+	if _, err := database.ExecContext(ctx, `UPDATE fact_work_items SET status = 'succeeded', lease_owner = NULL, claim_until = NULL WHERE work_item_id = 'wi-guard-a'`); err != nil {
+		t.Fatal(err)
+	}
+
+	// Part A: stage2b1_backfill trigger reason survives colliding advisory & manifest coalesces.
+	runner := supplychainindex.BackfillRunner{
+		Store:     idxStore,
+		ChunkSize: 50,
+		OwnerScopeV2Fn: func(stepCtx context.Context) (bool, int64, error) {
+			rep, err := ownerV2.RunStep(stepCtx)
+			return rep.Complete, rep.Filled, err
+		},
+	}
+	step1, err := runner.RunStep(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if step1.Complete {
+		t.Fatal("step1 unexpectedly completed while stage2b1_backfill trigger is pending")
+	}
+	if _, err := idxStore.InvalidateImpactedAssets(ctx, "vuln-intel://nvd/guard", "gen-g", "advisory", nil,
+		[]supplychaincore.VulnCatalogPackageKey{{KeyKind: supplychaincore.CatalogAssetKeyKindManifestName, Ecosystem: "npm", LookupKey: "npm:lodash"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := triggerStore.EnqueueAssetDirtyTriggers(ctx, []supplychaincore.AssetDirtyTrigger{
+		{AssetScopeID: repoA, TriggerReason: "manifest", SourceScopeID: repoA},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var preservedReason string
+	if err := database.QueryRowContext(ctx, `SELECT trigger_reason FROM supply_chain_impact_asset_dirty_triggers WHERE asset_scope_id = $1`, repoA).Scan(&preservedReason); err != nil {
+		t.Fatal(err)
+	}
+	if preservedReason != supplychaincore.TriggerReasonStage2B1Backfill {
+		t.Fatalf("trigger_reason after advisory+manifest coalesce = %q, want %q", preservedReason, supplychaincore.TriggerReasonStage2B1Backfill)
+	}
+
+	// Part B: Consumer deletes trigger and reopens wi-guard-a -> IsCutoverReady and stepAssetOwnedEval stay false until ACK!
+	consumer := postgres.SupplyChainImpactAssetDirtyTriggerConsumer{
+		Queue:                       triggerStore,
+		Reopener:                    fanOut,
+		BatchSize:                   10,
+		LeaseDuration:               30 * time.Second,
+		AssetOwnedEvaluationEnabled: true,
+	}
+	batch, err := consumer.ProcessBatch(ctx, "guard-consumer")
+	if err != nil || batch.Completed != 1 {
+		t.Fatalf("ProcessBatch = (%+v, %v), want Completed=1", batch, err)
+	}
+	var wiStatus, backfillFlag string
+	if err := database.QueryRowContext(ctx, `SELECT status, COALESCE(payload->>'stage2b1_backfill', '') FROM fact_work_items WHERE work_item_id = 'wi-guard-a'`).Scan(&wiStatus, &backfillFlag); err != nil {
+		t.Fatal(err)
+	}
+	if wiStatus != "pending" || backfillFlag != "true" {
+		t.Fatalf("reopened work item = (status=%q, stage2b1_backfill=%q), want (pending, true)", wiStatus, backfillFlag)
+	}
+	step2, err := runner.RunStep(ctx)
+	if err != nil || step2.Complete {
+		t.Fatalf("stepAssetOwnedEval while wi-guard-a is pending = (%+v, %v), want Complete=false", step2, err)
+	}
+	if ready, err := idxStore.IsCutoverReady(ctx); err != nil || ready {
+		t.Fatalf("IsCutoverReady while wi-guard-a is pending = (%v, %v), want (false, nil)", ready, err)
+	}
+
+	// Verify running+cross_scope_replay_required bounce keeps stage2b1_backfill until final ACK!
+	if _, err := database.ExecContext(ctx, `UPDATE fact_work_items SET status = 'running', lease_owner = 'bounce-worker', claim_until = NOW() + INTERVAL '5 minutes', cross_scope_replay_required = TRUE WHERE work_item_id = 'wi-guard-a'`); err != nil {
+		t.Fatal(err)
+	}
+	queue := postgres.NewReducerQueue(sqldb, "guard-worker", 30*time.Second)
+	var claimedBounce reducercontract.Intent
+	if err := database.QueryRowContext(ctx, `SELECT last_attempt_at FROM fact_work_items WHERE work_item_id = 'wi-guard-a'`).Scan(&claimedBounce.ClaimedAt); err != nil {
+		t.Fatal(err)
+	}
+	bounceQueue := postgres.NewReducerQueue(sqldb, "bounce-worker", 30*time.Second)
+	claimedBounce.IntentID = "wi-guard-a"
+	claimedBounce.ScopeID = repoA
+	claimedBounce.GenerationID = repoAGen
+	claimedBounce.Domain = reducercontract.DomainSupplyChainImpact
+	if err := bounceQueue.Ack(ctx, claimedBounce, reducercontract.Result{IntentID: "wi-guard-a", Domain: reducercontract.DomainSupplyChainImpact, Status: reducercontract.ResultStatusSucceeded}); err != nil {
+		t.Fatalf("Ack(bounce): %v", err)
+	}
+	if err := database.QueryRowContext(ctx, `SELECT status, COALESCE(payload->>'stage2b1_backfill', '') FROM fact_work_items WHERE work_item_id = 'wi-guard-a'`).Scan(&wiStatus, &backfillFlag); err != nil {
+		t.Fatal(err)
+	}
+	if wiStatus != "pending" || backfillFlag != "true" {
+		t.Fatalf("bounced work item = (status=%q, stage2b1_backfill=%q), want (pending, true)", wiStatus, backfillFlag)
+	}
+	if ready, err := idxStore.IsCutoverReady(ctx); err != nil || ready {
+		t.Fatalf("IsCutoverReady after bounce = (%v, %v), want (false, nil)", ready, err)
+	}
+
+	// Now claim & ACK wi-guard-a cleanly using real ReducerQueue -> stage2b1_backfill cleared!
+	claimed, ok, err := queue.Claim(ctx)
+	if err != nil || !ok || claimed.IntentID != "wi-guard-a" {
+		t.Fatalf("Claim = (%+v, %v, %v), want ok item wi-guard-a", claimed, ok, err)
+	}
+	if err := queue.Ack(ctx, claimed, reducercontract.Result{IntentID: claimed.IntentID, Domain: claimed.Domain, Status: reducercontract.ResultStatusSucceeded}); err != nil {
+		t.Fatalf("Ack(wi-guard-a): %v", err)
+	}
+
+	// Part C: An unrelated 'manifest' trigger in supply_chain_impact_asset_dirty_triggers must NOT starve MarkerAssetOwnedEvalV1!
+	if _, _, err := triggerStore.EnqueueAssetDirtyTriggers(ctx, []supplychaincore.AssetDirtyTrigger{
+		{AssetScopeID: "git-repository-scope:repository:unrelated-manifest", TriggerReason: "manifest", SourceScopeID: "git-repository-scope:repository:unrelated-manifest"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	step3, err := runner.RunStep(ctx)
+	if err != nil || !step3.Complete {
+		t.Fatalf("stepAssetOwnedEval with only unrelated 'manifest' trigger = (%+v, %v), want Complete=true", step3, err)
+	}
+	if ready, err := idxStore.IsCutoverReady(ctx); err != nil || !ready {
+		t.Fatalf("IsCutoverReady after ACK + unrelated manifest trigger = (%v, %v), want (true, nil)", ready, err)
+	}
+}
+
+// TestStage2B1PriorSignalActivatedAtGuardLive proves an intervening unactivated/
+// failed generation with newer ingested_at never shadows the prior activated
+// generation in priorCatalogSignalCVEsSQL.
+func TestStage2B1PriorSignalActivatedAtGuardLive(t *testing.T) {
+	ctx, database := openStage2B1LiveDB(t, "s2b1_prior_sig")
+	sqldb := postgres.SQLDB{DB: database}
+	idxStore := supplychainindex.NewStore(sqldb)
+
+	const epssScope = "vuln-intel://first/epss-guard"
+	const repoScope = "git-repository-scope:repository:epss-owner"
+	t1 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	tFailedIngested := t1.Add(10 * time.Minute)
+	t2 := t1.Add(20 * time.Minute)
+
+	seedScopeGen(t, ctx, database, epssScope, "vulnerability_intelligence", "vulnerability_intelligence", "gen-epss-1", "", false, "", false)
+	if _, err := database.ExecContext(ctx, `UPDATE scope_generations SET status = 'active', activated_at = $1, ingested_at = $1 WHERE scope_id = $2 AND generation_id = 'gen-epss-1'`, t1, epssScope); err != nil {
+		t.Fatal(err)
+	}
+	seedFact(t, ctx, database, epssScope, "gen-epss-1", "epss-f-1", chain.VulnerabilityEPSSScoreFactKind, "vulnerability_intelligence", map[string]any{
+		"cve_id": "CVE-2026-EPSS1", "epss": 0.95,
+	}, false)
+
+	// Failed/unactivated generation with NEWER ingested_at and NULL activated_at.
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload)
+VALUES ('gen-epss-failed', $1, 'poll', $2, $2, 'failed', NULL, '{}'::jsonb)`, epssScope, tFailedIngested); err != nil {
+		t.Fatal(err)
+	}
+
+	// Mark gen-epss-1 superseded (preserving activated_at = t1) before activating gen-epss-2.
+	if _, err := database.ExecContext(ctx, `UPDATE scope_generations SET status = 'superseded' WHERE scope_id = $1 AND generation_id = 'gen-epss-1'`, epssScope); err != nil {
+		t.Fatal(err)
+	}
+	// Active retracting generation gen-epss-2 (no CVE-2026-EPSS1 facts).
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload)
+VALUES ('gen-epss-2', $1, 'poll', $2, $2, 'active', $2, '{}'::jsonb)`, epssScope, t2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `UPDATE ingestion_scopes SET active_generation_id = 'gen-epss-2' WHERE scope_id = $1`, epssScope); err != nil {
+		t.Fatal(err)
+	}
+
+	// Seed winner for repoScope + CVE-2026-EPSS1.
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO supply_chain_impact_canonical_winners (
+    canonical_key, winner_fact_id, winner_scope_id, finding_id, priority_score, source_count,
+    impact_status, ecosystem, severity_bucket, repository_id, cve_id, advisory_id, package_id,
+    subject_digest, image_ref, priority_bucket, detection_profile, observed_version, match_reason,
+    suppression_state, materialized_at, payload, source_confidence, owner_scope_id
+)
+VALUES ('ck-epss-guard', 'wf-epss-guard', $1, 'finding-epss-guard', 80, 1, 'affected_exact', 'npm', 'high',
+        'repository:epss-owner', 'CVE-2026-EPSS1', 'CVE-2026-EPSS1', 'npm://registry.npmjs.org/lodash',
+        '', '', 'p1', 'manifest', '1.0', 'range', 'active', NOW(), '{}'::jsonb, '1.0', $1)`, repoScope); err != nil {
+		t.Fatal(err)
+	}
+
+	_, _, priorCVEs, err := idxStore.SnapshotPriorCatalogKeys(ctx, epssScope, "gen-epss-2")
+	if err != nil {
+		t.Fatalf("SnapshotPriorCatalogKeys: %v", err)
+	}
+	if _, err := idxStore.InvalidateImpactedAssets(ctx, epssScope, "gen-epss-2", "advisory", priorCVEs, nil, nil); err != nil {
+		t.Fatalf("InvalidateImpactedAssets: %v", err)
+	}
+	var triggers int
+	if err := database.QueryRowContext(ctx, `SELECT count(*) FROM supply_chain_impact_asset_dirty_triggers WHERE asset_scope_id = $1`, repoScope).Scan(&triggers); err != nil {
+		t.Fatal(err)
+	}
+	if triggers != 1 {
+		t.Fatalf("dirty triggers for %s = %d, want 1 (gen-epss-failed must not shadow gen-epss-1)", repoScope, triggers)
+	}
+}

@@ -6,6 +6,11 @@ vulnerability catalog and active asset key indexes.
 ## Contract
 
 - **`Store`** implements `supplychaincore.SupplyChainImpactCatalogAssetIndexPort`:
+  - `SnapshotPriorCatalogKeys`: reads superseded-generation catalog package/CPE
+    keys and the latest activated generation's (`activated_at IS NOT NULL`)
+    signal CVEs before `SyncVulnCatalogIndex` updates index state, eliminating
+    the Read Committed lost-wake window between concurrent catalog sync and
+    asset key evaluation.
   - `SyncVulnCatalogIndex`: atomically replaces normalized
     `vuln_catalog_package_index` (`manifest_name`, `package_id`, `purl_key`,
     `os_lookup`) and `vuln_catalog_cpe_index` rows for one `(scope_id,
@@ -18,21 +23,28 @@ vulnerability catalog and active asset key indexes.
     repository fact and delta-overlaid (`#7797`) manifest dependency rows,
     reporting `refused=true` if a delta base is missing.
   - `LoadMatchingCatalogEnvelopes`: joins `vuln_catalog_package_index` and
-    `vuln_catalog_cpe_index` against `ingestion_scopes.active_generation_id` to
-    load matching active `vulnerability.affected_package`,
-    `vulnerability.affected_product`, and sibling `vulnerability.cve` facts.
+    `vuln_catalog_cpe_index` against active `ingestion_scopes`
+    (`status = 'active'` and `active_generation_id`) to load matching active
+    `vulnerability.affected_package`, `vulnerability.affected_product`, and
+    sibling `vulnerability.cve` facts.
   - `InvalidateImpactedAssets`: performs set-based SQL joins across
     `asset_dependency_keys`, `asset_cpe_keys`, and
     `supply_chain_impact_canonical_winners`
     (`supply_chain_impact_winners_cve_owner_idx`, migration 429) — including
     prior-generation catalog keys for advisory retractions/narrowings — and
     coalesces impacted non-derived asset scopes in sorted `asset_scope_id ASC`
-    order into `supply_chain_impact_asset_dirty_triggers`.
+    order into `supply_chain_impact_asset_dirty_triggers` without overwriting
+    pending `'stage2b1_backfill'` trigger reasons.
   - `IsAssetOwnedEvalReady` / `IsCutoverReady`: reads convergence markers from
-    `supply_chain_impact_catalog_asset_index_state`.
+    `supply_chain_impact_catalog_asset_index_state` and requires both zero
+    pending `'stage2b1_backfill'` dirty triggers and zero unfinished
+    `stage = 'reducer' AND domain = 'supply_chain_impact'` `fact_work_items`
+    marked with `payload->>'stage2b1_backfill' = 'true'`.
 - **`BackfillRunner`**: drives resumable chunked steps for
-  `vuln_catalog_index_v1`, `asset_key_index_v1`, and `asset_owned_eval_v1` in
-  `supply_chain_impact_catalog_asset_index_state`, emitting
+  `vuln_catalog_index_v1`, `asset_key_index_v1`, and `asset_owned_eval_v1` over
+  active scopes (`status = 'active'`) while preserving engaged policy
+  authority boundaries on non-derived scanner/OS scopes and recording progress
+  in `supply_chain_impact_catalog_asset_index_state`, emitting
   `eshu_dp_supply_chain_impact_asset_index_backfill_complete`.
 
 ## Lifecycles & Invariants

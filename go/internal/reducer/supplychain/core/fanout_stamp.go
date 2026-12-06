@@ -64,6 +64,10 @@ type FanOutOrigin struct {
 	// retraction in-transaction reopen, old binaries) writes no key, and
 	// absent reads as unset so the shadow predicate fails closed.
 	FencingToken int64
+	// Stage2B1Backfill marks holder reopens triggered by Stage 2B-1 backfill
+	// dirty triggers so the reopened fact_work_items payload keeps
+	// "stage2b1_backfill": true until completion.
+	Stage2B1Backfill bool
 }
 
 // CapFanOutStampCVEIDs sorts and de-duplicates ids for a stamp, replacing an

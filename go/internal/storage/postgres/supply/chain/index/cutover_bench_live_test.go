@@ -22,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 )
 
 type countingFanOutWrapper struct {
@@ -226,8 +227,9 @@ func TestStage2B1CutoverThroughputAndExplainLive(t *testing.T) {
 		t.Errorf("fanout_read reduction = %.1f%% (legacy=%d cutover=%d), want >= 80%%", fanoutReductionPct, legacyReads, cutoverReads)
 	}
 
-	// Seed 2000 noise rows via set-based generate_series so the default PG18 planner
-	// naturally selects our B-tree indexes without enable_seqscan hacks.
+	// Seed 2000 catalog/winner noise rows + 5000 sbom.component + 500 attestation attachments + 5000 fact_work_items rows
+	// so the default PG18 planner exercises real production partial/btree indexes with zero enable_seqscan hacks.
+	const hotDigest = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	for _, stmt := range []string{
 		`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
 		 SELECT format('git-repository-scope:repository:plan-noise-%04s', g), 'repository', 'git', format('git-repository-scope:repository:plan-noise-%04s', g), 'git', 'p0', NOW(), NOW(), 'active', NULL, '{}'::jsonb
@@ -256,73 +258,98 @@ func TestStage2B1CutoverThroughputAndExplainLive(t *testing.T) {
 		        'npm://x', '', '', 'p2', 'manifest', '1.0', 'range', 'active', NOW(), '{}'::jsonb, '1.0',
 		        format('git-repository-scope:repository:plan-noise-%04s', g)
 		 FROM generate_series(0, 1999) AS g ON CONFLICT (canonical_key) DO NOTHING`,
+		`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+		 VALUES ('sbom://plan-hot', 'sbom', 'sbom_attestation', 'sbom://plan-hot', 'sbom_attestation', 'p0', NOW(), NOW(), 'active', 'gen-sbom-plan', '{}'::jsonb)
+		 ON CONFLICT (scope_id) DO UPDATE SET status = 'active', active_generation_id = 'gen-sbom-plan'`,
+		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload)
+		 VALUES ('gen-sbom-plan', 'sbom://plan-hot', 'poll', NOW(), NOW(), 'active', NOW(), '{}'::jsonb)
+		 ON CONFLICT (generation_id) DO NOTHING`,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, fencing_token)
+		 SELECT 'sbom-comp-noise-' || lpad(g::text, 5, '0'), 'sbom://plan-hot', 'gen-sbom-plan', 'sbom.component', 'sbom-comp-noise-' || lpad(g::text, 5, '0'), 'sbom_attestation', 'sbom-comp-noise-' || lpad(g::text, 5, '0'), NOW(), NOW(), FALSE,
+		        jsonb_build_object('document_id', 'doc-noise-' || lpad((g%500)::text, 4, '0'), 'package_id', 'npm://registry.npmjs.org/n-' || g::text, 'purl', 'pkg:npm/n-' || g::text, 'cpe', 'cpe:2.3:a:noise:n' || (g%100)::text || ':1.0:*:*:*:*:*:*:*'), 0
+		 FROM generate_series(0, 4999) AS g ON CONFLICT DO NOTHING`,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, fencing_token)
+		 SELECT 'sbom-att-noise-' || lpad(g::text, 4, '0'), 'sbom://plan-hot', 'gen-sbom-plan', 'reducer_sbom_attestation_attachment', 'sbom-att-noise-' || lpad(g::text, 4, '0'), 'reducer', 'sbom-att-noise-' || lpad(g::text, 4, '0'), NOW(), NOW(), FALSE,
+		        jsonb_build_object('document_id', 'doc-noise-' || lpad(g::text, 4, '0'), 'subject_digest', CASE WHEN g = 0 THEN '` + hotDigest + `' ELSE 'sha256:' || lpad(to_hex(g), 64, '0') END, 'attachment_status', 'attached_verified'), 0
+		 FROM generate_series(0, 499) AS g ON CONFLICT DO NOTHING`,
+		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload)
+		 SELECT format('g-wi-noise-%05s', g), 'sbom://plan-hot', 'poll', NOW(), NOW(), 'superseded', NOW(), '{}'::jsonb
+		 FROM generate_series(0, 4999) AS g ON CONFLICT (generation_id) DO NOTHING`,
+		`INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, attempt_count, visible_at, created_at, updated_at, payload)
+		 SELECT format('wi-plan-noise-%05s', g), 'sbom://plan-hot', format('g-wi-noise-%05s', g), 'reducer', 'supply_chain_impact', 'succeeded', 1, NOW(), NOW(), NOW(), '{}'::jsonb
+		 FROM generate_series(0, 4999) AS g ON CONFLICT (work_item_id) DO NOTHING`,
 	} {
 		if _, err := database.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("seed plan noise: %v", err)
 		}
 	}
-	if _, err := database.ExecContext(ctx, `VACUUM ANALYZE vuln_catalog_package_index, vuln_catalog_cpe_index, asset_dependency_keys, asset_cpe_keys, supply_chain_impact_canonical_winners`); err != nil {
+	if _, err := database.ExecContext(ctx, `VACUUM ANALYZE vuln_catalog_package_index, vuln_catalog_cpe_index, asset_dependency_keys, asset_cpe_keys, supply_chain_impact_canonical_winners, fact_records, fact_work_items, ingestion_scopes`); err != nil {
 		t.Fatalf("VACUUM ANALYZE: %v", err)
 	}
 
 	plans := []struct {
-		name      string
-		wantIndex string
-		sql       string
-		args      []any
+		name              string
+		wantIndex         string
+		forbidAnySeqScan  bool
+		forbidSeqScanFrag string
+		sql               string
+		args              []any
 	}{
 		{
-			name:      "vuln_catalog_package_index lookup",
-			wantIndex: "vuln_catalog_package_index_lookup_idx",
-			sql: `SELECT DISTINCT idx.fact_id, idx.scope_id, idx.generation_id, idx.cve_id, idx.advisory_id
-FROM unnest($1::text[], $2::text[], $3::text[]) AS q(key_kind, ecosystem, lookup_key)
-JOIN vuln_catalog_package_index AS idx
-  ON idx.key_kind = q.key_kind AND idx.ecosystem = q.ecosystem AND idx.lookup_key = q.lookup_key
-JOIN ingestion_scopes AS s
-  ON s.scope_id = idx.scope_id AND s.active_generation_id = idx.generation_id`,
-			args: []any{array.Of([]string{"manifest_name"}), array.Of([]string{"npm"}), array.Of([]string{"npm:lodash"})},
+			name:             "vuln_catalog_package_index lookup",
+			wantIndex:        "vuln_catalog_package_index_lookup_idx",
+			forbidAnySeqScan: true,
+			sql:              supplychainindex.MatchVulnCatalogPackageIndexSQLForTest,
+			args:             []any{array.Of([]string{"manifest_name"}), array.Of([]string{"npm"}), array.Of([]string{"npm:lodash"})},
 		},
 		{
-			name:      "vuln_catalog_cpe_index product lookup",
-			wantIndex: "vuln_catalog_cpe_index_product_idx",
-			sql: `SELECT DISTINCT idx.fact_id, idx.scope_id, idx.generation_id, idx.cve_id, idx.advisory_id
-FROM unnest($1::text[]) AS q(cpe_product_key)
-JOIN vuln_catalog_cpe_index AS idx
-  ON idx.cpe_product_key = q.cpe_product_key AND NOT idx.unbounded_wildcard
-JOIN ingestion_scopes AS s
-  ON s.scope_id = idx.scope_id AND s.active_generation_id = idx.generation_id`,
-			args: []any{array.Of([]string{"a:acme:widget"})},
+			name:             "vuln_catalog_cpe_index product lookup",
+			wantIndex:        "vuln_catalog_cpe_index_product_idx",
+			forbidAnySeqScan: true,
+			sql:              supplychainindex.MatchVulnCatalogCPEIndexSQLForTest,
+			args:             []any{array.Of([]string{"a:acme:widget"})},
 		},
 		{
-			name:      "asset_dependency_keys invalidation join",
-			wantIndex: "asset_dependency_keys_lookup_idx",
-			sql: `SELECT DISTINCT k.asset_scope_id
-FROM unnest($1::text[], $2::text[], $3::text[]) AS q(key_kind, ecosystem, lookup_key)
-JOIN asset_dependency_keys AS k
-  ON k.key_kind = q.key_kind AND k.ecosystem = q.ecosystem AND k.lookup_key = q.lookup_key
-WHERE LEFT(k.asset_scope_id, 16) <> 'image://derived/'`,
-			args: []any{array.Of([]string{"manifest_name"}), array.Of([]string{"npm"}), array.Of([]string{"npm:lodash"})},
+			name:             "asset_dependency_keys invalidation join",
+			wantIndex:        "asset_dependency_keys_lookup_idx",
+			forbidAnySeqScan: true,
+			sql:              supplychainindex.InvalidateAssetsByPackageKeysSQLForTest,
+			args:             []any{array.Of([]string{"manifest_name"}), array.Of([]string{"npm"}), array.Of([]string{"npm:lodash"})},
 		},
 		{
-			name:      "asset_cpe_keys invalidation join",
-			wantIndex: "asset_cpe_keys_product_idx",
-			sql: `SELECT DISTINCT k.asset_scope_id
-FROM unnest($1::text[]) AS q(cpe_product_key)
-JOIN asset_cpe_keys AS k
-  ON k.cpe_product_key = q.cpe_product_key
-WHERE LEFT(k.asset_scope_id, 16) <> 'image://derived/'`,
-			args: []any{array.Of([]string{"a:acme:widget"})},
+			name:             "asset_cpe_keys invalidation join",
+			wantIndex:        "asset_cpe_keys_product_idx",
+			forbidAnySeqScan: true,
+			sql:              supplychainindex.InvalidateAssetsByCPEKeysSQLForTest,
+			args:             []any{array.Of([]string{"a:acme:widget"})},
 		},
 		{
-			name:      "winners cve_owner_idx invalidation",
-			wantIndex: "supply_chain_impact_winners_cve_owner_idx",
-			sql: `SELECT DISTINCT w.owner_scope_id
-FROM supply_chain_impact_canonical_winners AS w
-WHERE w.cve_id = ANY($1::text[])
-  AND w.cve_id <> ''
-  AND w.owner_scope_id <> ''
-  AND LEFT(w.owner_scope_id, 16) <> 'image://derived/'`,
-			args: []any{array.Of([]string{"CVE-2026-7001"})},
+			name:             "winners cve_owner_idx invalidation",
+			wantIndex:        "supply_chain_impact_winners_cve_owner_idx",
+			forbidAnySeqScan: true,
+			sql:              supplychainindex.InvalidateAssetsByWinnersCVESQLForTest,
+			args:             []any{array.Of([]string{"CVE-2026-7001"})},
+		},
+		{
+			name:             "oci attached document ids partial index",
+			wantIndex:        "fact_records_sbom_attestation_attachments_subject_idx",
+			forbidAnySeqScan: true,
+			sql:              supplychainindex.LoadAttachedDocumentIDsByDigestSQLForTest,
+			args:             []any{array.Of([]string{hotDigest})},
+		},
+		{
+			name:             "sbom components by document partial index",
+			wantIndex:        "fact_records_sbom_component_document_id_idx",
+			forbidAnySeqScan: true,
+			sql:              supplychainindex.LoadActiveSBOMComponentsByDocSQLForTest,
+			args:             []any{array.Of([]string{"doc-noise-0000"})},
+		},
+		{
+			name:              "cutover readiness fact_work_items index",
+			wantIndex:         "fact_work_items_",
+			forbidSeqScanFrag: "Seq Scan on fact_work_items",
+			sql:               supplychainindex.CutoverPrereqsReadySQLForTest,
+			args:              nil,
 		},
 	}
 	for _, p := range plans {
@@ -331,8 +358,11 @@ WHERE w.cve_id = ANY($1::text[])
 		if !strings.Contains(plan, p.wantIndex) {
 			t.Errorf("EXPLAIN (%s) did not use %s:\n%s", p.name, p.wantIndex, plan)
 		}
-		if strings.Contains(plan, "Seq Scan") {
+		if p.forbidAnySeqScan && strings.Contains(plan, "Seq Scan") {
 			t.Errorf("EXPLAIN (%s) unexpectedly fell back to Seq Scan (want 0 Seq Scans):\n%s", p.name, plan)
+		}
+		if p.forbidSeqScanFrag != "" && strings.Contains(plan, p.forbidSeqScanFrag) {
+			t.Errorf("EXPLAIN (%s) unexpectedly fell back to %s:\n%s", p.name, p.forbidSeqScanFrag, plan)
 		}
 	}
 	_ = sqldb

@@ -192,6 +192,19 @@ func runStage2B1BackfillAndDrain(tb testing.TB, ctx context.Context, database *s
 				break
 			}
 		}
+		if _, err := database.ExecContext(ctx, `
+UPDATE fact_work_items
+SET status = 'succeeded',
+    lease_owner = NULL,
+    claim_until = NULL,
+    payload = payload - 'stage2b1_backfill',
+    updated_at = NOW()
+WHERE stage = 'reducer'
+  AND domain = 'supply_chain_impact'
+  AND status IN ('pending', 'claimed', 'running', 'retrying')
+  AND payload->>'stage2b1_backfill' = 'true'`); err != nil {
+			tb.Fatalf("complete stage2b1 backfill work items: %v", err)
+		}
 		if rep.Complete {
 			return
 		}

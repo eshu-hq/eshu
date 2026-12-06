@@ -19,6 +19,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
+const stage2b1BackfillPayloadKey = supplychaincore.PayloadKeyStage2B1Backfill
+
 // reopenSupplyChainImpactMatchedStatuses is the status set the reopen reads for
 // a holder: every state it classifies. A row in any other state (failed,
 // superseded) is not matched, and a holder with no matched row is enqueued. The
@@ -181,19 +183,24 @@ WITH target AS MATERIALIZED (
         failure_class = CASE WHEN ` + reopenSupplyChainImpactToPending + ` THEN NULL ELSE work.failure_class END,
         failure_message = CASE WHEN ` + reopenSupplyChainImpactToPending + ` THEN NULL ELSE work.failure_message END,
         failure_details = CASE WHEN ` + reopenSupplyChainImpactToPending + ` THEN NULL ELSE work.failure_details END,
-        payload = CASE
+        payload = (CASE
             WHEN ` + reopenSupplyChainImpactDeadLetter + ` THEN work.payload - '` + supplychaincore.PayloadKeyFanOutOrigin + `'
             WHEN work.status = 'succeeded' THEN jsonb_set(work.payload, '{` + supplychaincore.PayloadKeyFanOutOrigin + `}',
                 COALESCE(` + fanOutMergedStampSQL("$3::jsonb", "$5::jsonb", "$6::boolean") + `, $3::jsonb), TRUE)
+            WHEN NOT (` + reopenSupplyChainImpactSetsFlag + ` OR ` + reopenSupplyChainImpactWidenQueued + ` OR ` + reopenSupplyChainImpactWidenFlagged + `) THEN work.payload
             ELSE jsonb_set(work.payload, '{` + supplychaincore.PayloadKeyFanOutOrigin + `}',
                 COALESCE(` + fanOutMergedStampSQL("$3::jsonb", "$5::jsonb", "$6::boolean") + `, $3::jsonb), TRUE)
+        END) || CASE
+            WHEN $7::boolean THEN '{"` + stage2b1BackfillPayloadKey + `":true}'::jsonb
+            ELSE '{}'::jsonb
         END
     FROM target
     WHERE work.work_item_id = target.work_item_id
       AND (` + reopenSupplyChainImpactToPending + `
            OR ` + reopenSupplyChainImpactSetsFlag + `
            OR ` + reopenSupplyChainImpactWidenQueued + `
-           OR ` + reopenSupplyChainImpactWidenFlagged + `)
+           OR ` + reopenSupplyChainImpactWidenFlagged + `
+           OR ($7::boolean AND COALESCE(work.payload->>'` + stage2b1BackfillPayloadKey + `', '') <> 'true'))
     RETURNING work.work_item_id
 )
 SELECT target.prior_status,
@@ -243,7 +250,7 @@ func (s SupplyChainImpactFanOutStore) ReopenHolderDetailed(
 	}
 	now := s.now()
 	rows, err := s.DB.QueryContext(ctx, reopenSupplyChainImpactHolderQuery,
-		holderScopeID, now, string(stamp), recovery.UnsafeReplayFailureClasses(), cves, bounded)
+		holderScopeID, now, string(stamp), recovery.UnsafeReplayFailureClasses(), cves, bounded, origin.Stage2B1Backfill)
 	if err != nil {
 		return supplychaincore.FanOutReopen{}, fmt.Errorf("reopen supply chain impact holder: %w", err)
 	}
@@ -436,6 +443,10 @@ func (s SupplyChainImpactFanOutStore) enqueueMissingHolder(
 	if err := json.Unmarshal(encoded, &payload); err != nil {
 		return "", fmt.Errorf("decode supply chain impact fan-out stamp: %w", err)
 	}
+	itemPayload := map[string]any{supplychaincore.PayloadKeyFanOutOrigin: payload}
+	if origin.Stage2B1Backfill {
+		itemPayload[stage2b1BackfillPayloadKey] = true
+	}
 	queue := NewReducerQueue(s.DB, s.LeaseOwner, 0)
 	inserted, err := queue.enqueueReducerBatch(ctx, []runtime.ReducerIntent{{
 		ScopeID:      holderScopeID,
@@ -444,7 +455,7 @@ func (s SupplyChainImpactFanOutStore) enqueueMissingHolder(
 		EntityKey:    "supply_chain_impact:" + holderScopeID,
 		Reason:       "supply chain impact holder re-derivation after " + origin.SourceScopeID + " changed a finding",
 		SourceSystem: "reducer",
-		Payload:      map[string]any{supplychaincore.PayloadKeyFanOutOrigin: payload},
+		Payload:      itemPayload,
 	}}, now)
 	if err != nil {
 		return "", fmt.Errorf("enqueue supply chain impact holder: %w", err)
@@ -452,5 +463,32 @@ func (s SupplyChainImpactFanOutStore) enqueueMissingHolder(
 	if inserted > 0 {
 		return supplychaincore.FanOutEnqueued, nil
 	}
+	if origin.Stage2B1Backfill {
+		// Concurrent enqueue may have won the unique index before Stage2B1Backfill
+		// was stamped; re-stamp via reopenSupplyChainImpactHolderQuery so IsCutoverReady cannot bypass it.
+		if _, _, stampErr := s.reopenExistingHolderStage2B1(ctx, holderScopeID, origin, now); stampErr != nil {
+			return "", stampErr
+		}
+	}
 	return supplychaincore.FanOutPendingNoop, nil
+}
+
+func (s SupplyChainImpactFanOutStore) reopenExistingHolderStage2B1(
+	ctx context.Context, holderScopeID string, origin supplychaincore.FanOutOrigin, now time.Time,
+) (int, int64, error) {
+	stamp, err := supplychaincore.FanOutStampJSON(origin)
+	if err != nil {
+		return 0, 0, fmt.Errorf("marshal stage2b1 fan-out stamp: %w", err)
+	}
+	cves, bounded, err := fanOutChangeArgs(origin.CVEIDs)
+	if err != nil {
+		return 0, 0, err
+	}
+	rows, err := s.DB.QueryContext(ctx, reopenSupplyChainImpactHolderQuery,
+		holderScopeID, now, string(stamp), recovery.UnsafeReplayFailureClasses(), cves, bounded, true)
+	if err != nil {
+		return 0, 0, fmt.Errorf("stamp stage2b1 backfill holder: %w", err)
+	}
+	_ = rows.Close()
+	return 0, 0, rows.Err()
 }

@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
@@ -182,6 +184,18 @@ func (h SupplyChainImpactHandler) loadAuthorizedSupplyChainImpactEvidence(
 			return supplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("derived suppression %q entered static authorized evidence", envelope.FactID)
 		}
 	}
+	assetOwned := h.isAssetOwnedPass(intent)
+	if assetOwned && !strings.HasPrefix(strings.TrimSpace(intent.ScopeID), derivedImageScopePrefix) {
+		snapshot.Targets, snapshot.ScanPublications = filterAuthorizedTargetsForScope(
+			strings.TrimSpace(intent.ScopeID), snapshot.Targets, snapshot.ScanPublications,
+		)
+	}
+	hasMatchingTarget := slices.ContainsFunc(snapshot.Targets, func(target AuthorizedScanImpactEvidence) bool {
+		return target.ScanTargetID == strings.TrimSpace(intent.ScopeID)
+	})
+	if IsNonDerivedScannerWorkerScope(intent.ScopeID) && !hasMatchingTarget && hasRawUnreceiptedScannerEvidence(staticLoaded.envelopes) {
+		return supplyChainImpactLoadedEvidence{}, timing, authorizedImpactCoverageIncompleteError{reason: "policy_unavailable"}
+	}
 	derivedFacts := 0
 	advisoryFacts := 0
 	analysisFacts := 0
@@ -199,8 +213,9 @@ func (h SupplyChainImpactHandler) loadAuthorizedSupplyChainImpactEvidence(
 	staticLoaded.expansionEnvelopes += derivedFacts
 	staticLoaded.osPackageAdvisoryFacts += advisoryFacts
 	staticLoaded.scannerAnalysisScopeFacts += analysisFacts
-	if h.CatalogAssetIndex != nil && h.isAssetOwnedPass(intent) && !staticLoaded.truncation.manifestRefused &&
-		(!isOCIRegistryScopeID(intent.ScopeID) || (!staticLoaded.truncation.rounds && !staticLoaded.truncation.budget)) {
+	if h.CatalogAssetIndex != nil && assetOwned && !staticLoaded.truncation.manifestRefused &&
+		(!isOCIRegistryScopeID(intent.ScopeID) || (!staticLoaded.truncation.rounds && !staticLoaded.truncation.budget)) &&
+		(hasMatchingTarget || isVerifiedStaticAssetScope(intent.ScopeID)) {
 		keySeeds := make([]facts.Envelope, 0, len(snapshot.StaticEnvelopes))
 		keySeeds = append(keySeeds, snapshot.StaticEnvelopes...)
 		for _, target := range snapshot.Targets {
@@ -269,4 +284,41 @@ func buildAuthorizedSupplyChainImpactFindings(
 	stats.multiVersionRepositoryGroups = countMultiVersionRepositoryGroups(findings)
 	stats.osAdvisoriesJoinedViaSource = countOSAdvisoriesJoinedViaSource(findings)
 	return findings, append(quarantined, targetQuarantined...), stats, err
+}
+
+func isVerifiedStaticAssetScope(scopeID string) bool {
+	return IsAssetDirtyTriggerScope(scopeID) && !IsNonDerivedScannerWorkerScope(scopeID)
+}
+
+func hasRawUnreceiptedScannerEvidence(envelopes []facts.Envelope) bool {
+	for _, env := range envelopes {
+		switch env.FactKind {
+		case chain.VulnerabilityOSPackageFactKind, facts.ScannerWorkerAnalysisFactKind,
+			facts.ScannerWorkerWarningFactKind, chain.VulnerabilityWarningFactKind:
+			if !env.IsTombstone {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func filterAuthorizedTargetsForScope(
+	scopeID string,
+	targets []AuthorizedScanImpactEvidence,
+	publications []ScanImpactPublicationWitness,
+) ([]AuthorizedScanImpactEvidence, []ScanImpactPublicationWitness) {
+	var filteredTargets []AuthorizedScanImpactEvidence
+	for _, target := range targets {
+		if target.ScanTargetID == scopeID {
+			filteredTargets = append(filteredTargets, target)
+		}
+	}
+	var filteredPubs []ScanImpactPublicationWitness
+	for _, pub := range publications {
+		if pub.ScanTargetID == scopeID {
+			filteredPubs = append(filteredPubs, pub)
+		}
+	}
+	return filteredTargets, filteredPubs
 }

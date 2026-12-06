@@ -26,7 +26,8 @@ const (
 	listActiveVulnIntelScopesSQL = `
 SELECT scope_id, active_generation_id
 FROM ingestion_scopes
-WHERE active_generation_id IS NOT NULL
+WHERE status = 'active'
+  AND active_generation_id IS NOT NULL
   AND active_generation_id <> ''
   AND LEFT(BTRIM(scope_id), 13) = 'vuln-intel://'
   AND scope_id > $1
@@ -36,7 +37,8 @@ LIMIT $2`
 	listActiveAssetScopesSQL = `
 SELECT scope_id, active_generation_id
 FROM ingestion_scopes
-WHERE active_generation_id IS NOT NULL
+WHERE status = 'active'
+  AND active_generation_id IS NOT NULL
   AND active_generation_id <> ''
   AND LEFT(BTRIM(scope_id), 16) <> 'image://derived/'
   AND (
@@ -67,8 +69,6 @@ WHERE fact.scope_id = $1
   AND fact.is_tombstone = FALSE
 ORDER BY fact.fact_id`
 
-	hasPendingDirtyTriggersSQL = `SELECT EXISTS (SELECT 1 FROM supply_chain_impact_asset_dirty_triggers)`
-
 	loadAttachedDocumentIDsByDigestSQL = `
 SELECT DISTINCT BTRIM(fact.payload->>'document_id') AS document_id
 FROM fact_records AS fact
@@ -76,9 +76,9 @@ JOIN ingestion_scopes AS s
   ON s.scope_id = fact.scope_id
  AND s.active_generation_id = fact.generation_id
  AND s.status = 'active'
-WHERE fact.fact_kind = $1
+WHERE fact.fact_kind = 'reducer_sbom_attestation_attachment'
   AND fact.is_tombstone = FALSE
-  AND BTRIM(fact.payload->>'subject_digest') = ANY($2::text[])
+  AND fact.payload->>'subject_digest' = ANY($1::text[])
   AND COALESCE(BTRIM(fact.payload->>'attachment_status'), '') NOT IN ('subject_mismatch', 'unknown_subject')
   AND COALESCE(BTRIM(fact.payload->>'document_id'), '') <> ''`
 
@@ -88,9 +88,9 @@ JOIN ingestion_scopes AS s
   ON s.scope_id = fact.scope_id
  AND s.active_generation_id = fact.generation_id
  AND s.status = 'active'
-WHERE fact.fact_kind = $1
+WHERE fact.fact_kind = 'sbom.component'
   AND fact.is_tombstone = FALSE
-  AND BTRIM(fact.payload->>'document_id') = ANY($2::text[])
+  AND fact.payload->>'document_id' = ANY($1::text[])
 ORDER BY fact.fact_id`
 )
 
@@ -102,6 +102,17 @@ var (
 	backfillAssetFactKinds = []string{
 		chain.SBOMComponentFactKind,
 		chain.VulnerabilityOSPackageFactKind,
+		chain.PackageRegistryPackageFactKind,
+		correlation.PackageConsumptionFactKind,
+		chain.VulnerabilityGoModuleEvidenceFactKind,
+		facts.SecurityAlertRepositoryAlertFactKind,
+		chain.OCIImageManifestFactKind,
+		chain.OCIImageIndexFactKind,
+		chain.OCIImageTagObservationFactKind,
+		reducercontract.ContainerImageIdentityFactKind,
+	}
+	backfillStaticAssetFactKinds = []string{
+		chain.SBOMComponentFactKind,
 		chain.PackageRegistryPackageFactKind,
 		correlation.PackageConsumptionFactKind,
 		chain.VulnerabilityGoModuleEvidenceFactKind,
@@ -240,6 +251,14 @@ func (r BackfillRunner) stepVulnCatalog(ctx context.Context, afterScope string) 
 
 func (r BackfillRunner) stepAssetKeys(ctx context.Context, afterScope string) (BackfillStepReport, error) {
 	rep := BackfillStepReport{Marker: MarkerAssetKeyIndexV1}
+	protectionEngaged, err := r.Store.isProtectionEngaged(ctx)
+	if err != nil {
+		return rep, fmt.Errorf("check protection engagement for asset key backfill: %w", err)
+	}
+	factKinds := backfillAssetFactKinds
+	if protectionEngaged {
+		factKinds = backfillStaticAssetFactKinds
+	}
 	pairs, err := queryScopeGenPairs(ctx, r.Store.DB, listActiveAssetScopesSQL, afterScope, r.chunk())
 	if err != nil {
 		return rep, fmt.Errorf("list active asset scopes for backfill: %w", err)
@@ -256,7 +275,8 @@ func (r BackfillRunner) stepAssetKeys(ctx context.Context, afterScope string) (B
 		refusedOrFenced bool
 	)
 	for _, p := range pairs {
-		if !supplychaincore.IsAssetDirtyTriggerScope(p.scopeID) {
+		if !supplychaincore.IsAssetDirtyTriggerScope(p.scopeID) ||
+			(protectionEngaged && supplychaincore.IsNonDerivedScannerWorkerScope(p.scopeID)) {
 			last = p
 			hasCompleted = true
 			continue
@@ -273,7 +293,7 @@ func (r BackfillRunner) stepAssetKeys(ctx context.Context, afterScope string) (B
 			}
 			envelopes = append(envelopes, manifestEnvs...)
 		}
-		otherEnvs, err := queryFactEnvelopes(ctx, r.Store.DB, loadScopeFactsByKindsSQL, p.scopeID, p.generationID, array.Of(backfillAssetFactKinds))
+		otherEnvs, err := queryFactEnvelopes(ctx, r.Store.DB, loadScopeFactsByKindsSQL, p.scopeID, p.generationID, array.Of(factKinds))
 		if err != nil {
 			return rep, fmt.Errorf("load asset facts for %s/%s: %w", p.scopeID, p.generationID, err)
 		}
@@ -334,24 +354,28 @@ func loadOCIAttachedSBOMEnvelopes(ctx context.Context, q db.Queryer, ociEnvelope
 	if len(digests) == 0 {
 		return nil, nil
 	}
-	docIDs, err := queryStringColumn(ctx, q, loadAttachedDocumentIDsByDigestSQL, reducercontract.SBOMAttestationAttachmentFactKind, array.Of(digests))
+	docIDs, err := queryStringColumn(ctx, q, loadAttachedDocumentIDsByDigestSQL, array.Of(digests))
 	if err != nil {
 		return nil, err
 	}
 	if len(docIDs) == 0 {
 		return nil, nil
 	}
-	return queryFactEnvelopes(ctx, q, loadActiveSBOMComponentsByDocSQL, chain.SBOMComponentFactKind, array.Of(docIDs))
+	return queryFactEnvelopes(ctx, q, loadActiveSBOMComponentsByDocSQL, array.Of(docIDs))
 }
 
 func (r BackfillRunner) stepAssetOwnedEval(ctx context.Context, afterScope string) (BackfillStepReport, error) {
 	rep := BackfillStepReport{Marker: MarkerAssetOwnedEvalV1}
+	protectionEngaged, err := r.Store.isProtectionEngaged(ctx)
+	if err != nil {
+		return rep, fmt.Errorf("check protection engagement for asset eval backfill: %w", err)
+	}
 	pairs, err := queryScopeGenPairs(ctx, r.Store.DB, listActiveAssetScopesSQL, afterScope, r.chunk())
 	if err != nil {
 		return rep, fmt.Errorf("list active asset scopes for eval scheduling: %w", err)
 	}
 	if len(pairs) == 0 {
-		pending, err := hasPendingDirtyTriggers(ctx, r.Store.DB)
+		pending, err := hasPendingStage2B1BackfillWork(ctx, r.Store.DB)
 		if err != nil {
 			return rep, err
 		}
@@ -367,7 +391,8 @@ func (r BackfillRunner) stepAssetOwnedEval(ctx context.Context, afterScope strin
 	scopes := make([]string, 0, len(pairs))
 	var last scopeGenPair
 	for _, p := range pairs {
-		if supplychaincore.IsAssetDirtyTriggerScope(p.scopeID) {
+		if supplychaincore.IsAssetDirtyTriggerScope(p.scopeID) &&
+			(!protectionEngaged || !supplychaincore.IsNonDerivedScannerWorkerScope(p.scopeID)) {
 			scopes = append(scopes, p.scopeID)
 		}
 		last = p
@@ -385,7 +410,7 @@ func (r BackfillRunner) stepAssetOwnedEval(ctx context.Context, afterScope strin
 		return rep, fmt.Errorf("advance %s cursor: %w", MarkerAssetOwnedEvalV1, err)
 	}
 	if len(pairs) < r.chunk() {
-		pending, err := hasPendingDirtyTriggers(ctx, r.Store.DB)
+		pending, err := hasPendingStage2B1BackfillWork(ctx, r.Store.DB)
 		if err != nil {
 			return rep, err
 		}
@@ -400,20 +425,20 @@ func (r BackfillRunner) stepAssetOwnedEval(ctx context.Context, afterScope strin
 	return rep, nil
 }
 
-func hasPendingDirtyTriggers(ctx context.Context, q db.Queryer) (bool, error) {
-	rows, err := q.QueryContext(ctx, hasPendingDirtyTriggersSQL)
+func hasPendingStage2B1BackfillWork(ctx context.Context, q db.Queryer) (bool, error) {
+	rows, err := q.QueryContext(ctx, hasPendingStage2B1BackfillWorkSQL)
 	if err != nil {
-		return false, fmt.Errorf("check pending asset dirty triggers: %w", err)
+		return false, fmt.Errorf("check pending stage2b1 backfill work: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var pending bool
 	if rows.Next() {
 		if err := rows.Scan(&pending); err != nil {
-			return false, fmt.Errorf("scan pending asset dirty triggers: %w", err)
+			return false, fmt.Errorf("scan pending stage2b1 backfill work: %w", err)
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return false, fmt.Errorf("check pending asset dirty triggers: %w", err)
+		return false, fmt.Errorf("check pending stage2b1 backfill work: %w", err)
 	}
 	return pending, nil
 }

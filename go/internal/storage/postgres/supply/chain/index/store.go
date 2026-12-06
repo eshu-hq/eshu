@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Backfill marker names persisted in supply_chain_impact_catalog_asset_index_state
@@ -70,6 +71,24 @@ ON CONFLICT (marker_name) DO UPDATE SET
     completed_at = COALESCE(supply_chain_impact_catalog_asset_index_state.completed_at, NOW()),
     updated_at = NOW()`
 
+	stage2b1PendingBackfillWorkExprSQL = `(
+    EXISTS (
+        SELECT 1
+        FROM supply_chain_impact_asset_dirty_triggers
+        WHERE trigger_reason = 'stage2b1_backfill'
+    )
+    OR EXISTS (
+        SELECT 1
+        FROM fact_work_items
+        WHERE stage = 'reducer'
+          AND domain = 'supply_chain_impact'
+          AND status IN ('pending', 'claimed', 'running', 'retrying')
+          AND payload->>'stage2b1_backfill' = 'true'
+    )
+)`
+
+	hasPendingStage2B1BackfillWorkSQL = `SELECT ` + stage2b1PendingBackfillWorkExprSQL
+
 	cutoverPrereqsReadySQL = `
 SELECT
     EXISTS (
@@ -79,11 +98,9 @@ SELECT
           AND completed_at IS NOT NULL
           AND contract_version = 1
     )
-    AND NOT EXISTS (
-        SELECT 1
-        FROM supply_chain_impact_asset_dirty_triggers
-        WHERE trigger_reason = 'stage2b1_backfill'
-    )`
+    AND NOT ` + stage2b1PendingBackfillWorkExprSQL
+
+	protectionEngagedProbeSQL = `SELECT 1 FROM eshu_security.role_policy_state WHERE singleton LIMIT 1`
 )
 
 // MarkerState is one row from supply_chain_impact_catalog_asset_index_state.
@@ -228,6 +245,44 @@ func (s Store) ReadMarkerState(ctx context.Context, markerName string) (MarkerSt
 		return MarkerState{}, fmt.Errorf("read catalog/asset index marker %q: %w", markerName, err)
 	}
 	return state, nil
+}
+
+func (s Store) isProtectionEngaged(ctx context.Context) (bool, error) {
+	if s.DB == nil {
+		return false, errors.New("catalog/asset index store database is required")
+	}
+	rows, err := s.DB.QueryContext(ctx, protectionEngagedProbeSQL)
+	if err != nil {
+		if isAuthorityLayoutAbsent(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("read protected policy engagement: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			if isAuthorityLayoutAbsent(err) {
+				return false, nil
+			}
+			return false, fmt.Errorf("read protected policy engagement: %w", err)
+		}
+		return false, nil
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("read protected policy engagement: %w", err)
+	}
+	return true, nil
+}
+
+func isAuthorityLayoutAbsent(err error) bool {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
+		return false
+	}
+	if pgErr.Code == "42P01" {
+		return strings.Contains(pgErr.Message, "role_policy_state")
+	}
+	return pgErr.Code == "3F000" && strings.Contains(pgErr.Message, "eshu_security")
 }
 
 func scanFactEnvelope(rows db.Rows) (facts.Envelope, error) {

@@ -72,6 +72,7 @@ JOIN vuln_catalog_package_index AS idx
 JOIN ingestion_scopes AS s
   ON s.scope_id = idx.scope_id
  AND s.active_generation_id = idx.generation_id
+ AND s.status = 'active'
 ORDER BY idx.fact_id`
 
 	matchVulnCatalogCPEIndexSQL = `
@@ -83,6 +84,7 @@ JOIN vuln_catalog_cpe_index AS idx
 JOIN ingestion_scopes AS s
   ON s.scope_id = idx.scope_id
  AND s.active_generation_id = idx.generation_id
+ AND s.status = 'active'
 ORDER BY idx.fact_id`
 
 	loadFactsByIDsSQL = `SELECT` + factEnvelopeColumns + `

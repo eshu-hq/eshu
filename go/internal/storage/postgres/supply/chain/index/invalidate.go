@@ -4,9 +4,11 @@
 package index
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -43,7 +45,8 @@ WHERE scope_id = $1
       FROM scope_generations AS sg
       WHERE sg.scope_id = $1
         AND sg.generation_id <> $2
-      ORDER BY COALESCE(sg.activated_at, sg.ingested_at) DESC, sg.generation_id DESC
+        AND sg.activated_at IS NOT NULL
+      ORDER BY sg.activated_at DESC, sg.generation_id DESC
       LIMIT 1
   ), '')
   AND NOT is_tombstone
@@ -99,11 +102,64 @@ ORDER BY t.asset_scope_id ASC
 ON CONFLICT (asset_scope_id) DO UPDATE SET
     dirty_version   = supply_chain_impact_asset_dirty_triggers.dirty_version + 1,
     coalesced_count = supply_chain_impact_asset_dirty_triggers.coalesced_count + 1,
-    trigger_reason  = CASE WHEN EXCLUDED.trigger_reason <> '' THEN EXCLUDED.trigger_reason ELSE supply_chain_impact_asset_dirty_triggers.trigger_reason END,
+    trigger_reason  = CASE
+        WHEN supply_chain_impact_asset_dirty_triggers.trigger_reason = 'stage2b1_backfill'
+             OR EXCLUDED.trigger_reason = 'stage2b1_backfill'
+        THEN 'stage2b1_backfill'
+        WHEN EXCLUDED.trigger_reason <> '' THEN EXCLUDED.trigger_reason
+        ELSE supply_chain_impact_asset_dirty_triggers.trigger_reason
+    END,
     source_scope_id = CASE WHEN EXCLUDED.source_scope_id <> '' THEN EXCLUDED.source_scope_id ELSE supply_chain_impact_asset_dirty_triggers.source_scope_id END,
     updated_at      = NOW()
 RETURNING asset_scope_id, (xmax = 0) AS inserted`
 )
+
+// SnapshotPriorCatalogKeys loads indexed keys and active signal CVEs from
+// superseded generations of sourceScopeID before SyncVulnCatalogIndex replaces
+// them so concurrent asset syncs and catalog invalidation never lose a wake.
+func (s Store) SnapshotPriorCatalogKeys(
+	ctx context.Context,
+	sourceScopeID, generationID string,
+) ([]supplychaincore.VulnCatalogPackageKey, []supplychaincore.VulnCatalogCPEKey, []string, error) {
+	if s.DB == nil {
+		return nil, nil, nil, errors.New("catalog/asset index store database is required")
+	}
+	sourceScopeID = strings.TrimSpace(sourceScopeID)
+	generationID = strings.TrimSpace(generationID)
+	if sourceScopeID == "" {
+		return nil, nil, nil, nil
+	}
+	depSet := make(map[supplychaincore.AssetDependencyKey]struct{})
+	cpeSet := make(map[string]struct{})
+	cveSet := make(map[string]struct{})
+	if err := s.mergePriorCatalogKeys(ctx, sourceScopeID, generationID, depSet, cpeSet, cveSet); err != nil {
+		return nil, nil, nil, err
+	}
+	pkgKeys := make([]supplychaincore.VulnCatalogPackageKey, 0, len(depSet))
+	for k := range depSet {
+		pkgKeys = append(pkgKeys, supplychaincore.VulnCatalogPackageKey{
+			KeyKind:   k.KeyKind,
+			Ecosystem: k.Ecosystem,
+			LookupKey: k.LookupKey,
+		})
+	}
+	slices.SortFunc(pkgKeys, func(a, b supplychaincore.VulnCatalogPackageKey) int {
+		return cmp.Or(cmp.Compare(a.KeyKind, b.KeyKind), cmp.Compare(a.Ecosystem, b.Ecosystem), cmp.Compare(a.LookupKey, b.LookupKey))
+	})
+	cpeKeys := make([]supplychaincore.VulnCatalogCPEKey, 0, len(cpeSet))
+	for prod := range cpeSet {
+		cpeKeys = append(cpeKeys, supplychaincore.VulnCatalogCPEKey{CPEProductKey: prod})
+	}
+	slices.SortFunc(cpeKeys, func(a, b supplychaincore.VulnCatalogCPEKey) int {
+		return cmp.Compare(a.CPEProductKey, b.CPEProductKey)
+	})
+	cves := make([]string, 0, len(cveSet))
+	for cve := range cveSet {
+		cves = append(cves, cve)
+	}
+	sort.Strings(cves)
+	return pkgKeys, cpeKeys, cves, nil
+}
 
 // InvalidateImpactedAssets performs set-based SQL joins across
 // asset_dependency_keys, asset_cpe_keys, and

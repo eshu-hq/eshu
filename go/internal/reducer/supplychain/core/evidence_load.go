@@ -64,11 +64,11 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 	for _, envelope := range envelopes {
 		scopeFactKinds = append(scopeFactKinds, envelope.FactKind)
 	}
-	if h.authorizedStaticOnly {
+	assetOwned := h.isAssetOwnedPass(intent)
+	if h.authorizedStaticOnly && !assetOwned {
 		envelopes = appendUniqueSupplyChainImpactFacts(envelopes, h.authorizedStaticAdvisories...)
 	}
 
-	assetOwned := h.isAssetOwnedPass(intent)
 	var assetManifestRefused bool
 	if assetOwned {
 		envelopes, assetManifestRefused, err = h.loadAssetOwnedScopeSeeds(ctx, intent, envelopes)
@@ -101,6 +101,7 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 	manifestRefused = manifestRefused || assetManifestRefused
 	manifestDependencyFacts := len(manifestDependencies)
 	envelopes = append(envelopes, manifestDependencies...)
+	envelopes = h.appendMatchedPreLoadAuthorizedAdvisories(envelopes, assetOwned)
 
 	// The #5709 cross-scope floor sits on the loads that read the producers'
 	// output, not at admission: producer readiness is not knowable when this
@@ -147,7 +148,7 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 		}
 	}
 	if assetOwned {
-		envelopes, err = h.syncOCIAttachedAssetKeysAndCatalog(ctx, intent, envelopes, budget, &truncation)
+		envelopes, err = h.finalizeAssetOwnedPostLoadEvidence(ctx, intent, envelopes, budget, &truncation, scoped)
 		if err != nil {
 			return supplyChainImpactLoadedEvidence{}, timing, err
 		}

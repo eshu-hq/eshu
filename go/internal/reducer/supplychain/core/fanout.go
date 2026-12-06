@@ -329,6 +329,7 @@ func (h SupplyChainImpactHandler) fanOutHolders(
 	// holders that still need a reopen statement (#10972). SBOM-product holders
 	// prefilter against the unbounded sentinel so a queued scoped pass is never
 	// dropped (#11743).
+	hadRemaining := len(remaining) > 0
 	if write.skipVulnIntelHolders {
 		ordered = dropVulnIntelHolders(ordered)
 		sbomHolders = dropVulnIntelHolders(sbomHolders)
@@ -389,7 +390,7 @@ func (h SupplyChainImpactHandler) fanOutHolders(
 		h.recordHolderReopen(ctx, intent, &result, holder, reopen)
 	}
 	h.emitShadowAssetDirtyTriggers(ctx, intent, batch, cause)
-	if len(rest) > 0 || len(remaining) > 0 {
+	if len(rest) > 0 || hadRemaining {
 		state.ReplaceRemaining = true
 		state.Remaining = rest
 		state.SBOMRemaining = intersectSortedStringsWithSet(rest, sbomSet)

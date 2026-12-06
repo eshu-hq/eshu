@@ -402,6 +402,7 @@ done AS (
 UPDATE fact_work_items
 SET status = 'succeeded',
     provenance_edge_identity_upgrade_required = FALSE,
+    payload = CASE WHEN cross_scope_replay_required OR COALESCE(payload->>'` + stage2b1BackfillPayloadKey + `', '') <> 'true' THEN payload ELSE payload - '` + stage2b1BackfillPayloadKey + `' END,
     lease_owner = NULL,
     claim_until = NULL,
     visible_at = NULL,

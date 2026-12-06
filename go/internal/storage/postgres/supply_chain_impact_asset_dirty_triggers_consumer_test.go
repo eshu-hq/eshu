@@ -438,3 +438,52 @@ func TestAssetDirtyTriggerConsumerReleaseErrorDoesNotIncrementRequeued(t *testin
 		t.Fatalf("expected release-error WARN log, got:\n%s", logBuf.String())
 	}
 }
+
+func TestAssetDirtyTriggerConsumerPropagatesStage2B1BackfillReason(t *testing.T) {
+	t.Parallel()
+
+	backfillScope := "git-repository-scope:repository:backfill-marker"
+	normalScope := "git-repository-scope:repository:normal-advisory"
+	queue := &fakeDirtyTriggerQueue{
+		claimed: []supplychaincore.AssetDirtyTriggerRow{
+			{
+				AssetScopeID:  backfillScope,
+				DirtyVersion:  1,
+				TriggerReason: supplychaincore.TriggerReasonStage2B1Backfill,
+				SourceScopeID: "backfill://stage2b1",
+			},
+			{
+				AssetScopeID:  normalScope,
+				DirtyVersion:  1,
+				TriggerReason: "advisory",
+				SourceScopeID: "vuln-intel://osv/npm",
+			},
+		},
+	}
+	reopener := &fakeDirtyTriggerReopener{
+		markerOnly: map[string]bool{backfillScope: true},
+		outcomes: map[string]supplychaincore.FanOutReopen{
+			backfillScope: {Outcome: supplychaincore.FanOutReopened},
+			normalScope:   {Outcome: supplychaincore.FanOutReopened},
+		},
+	}
+	consumer := SupplyChainImpactAssetDirtyTriggerConsumer{
+		Queue:                       queue,
+		Reopener:                    reopener,
+		AssetOwnedEvaluationEnabled: false,
+	}
+	report, err := consumer.ProcessBatch(context.Background(), "worker-stage2b1")
+	if err != nil {
+		t.Fatalf("ProcessBatch: %v", err)
+	}
+	if report.Completed != 2 || report.ManifestMarkerDeferred != 0 {
+		t.Fatalf("report = %+v, want Completed=2 ManifestMarkerDeferred=0", report)
+	}
+	if len(reopener.reopenCalls) != 2 {
+		t.Fatalf("reopenCalls = %d, want 2", len(reopener.reopenCalls))
+	}
+	if !reopener.reopenCalls[0].Stage2B1Backfill || reopener.reopenCalls[1].Stage2B1Backfill {
+		t.Fatalf("Stage2B1Backfill flags = [%v, %v], want [true, false]",
+			reopener.reopenCalls[0].Stage2B1Backfill, reopener.reopenCalls[1].Stage2B1Backfill)
+	}
+}
