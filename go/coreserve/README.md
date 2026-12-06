@@ -10,8 +10,8 @@ computes a given auth family.
 
 - No copied query tree, no conversion layer, no per-leaf handler forks.
   Aliases and one-line forwarders only, no logic (except the thin
-  delegation wrappers in `ask.go`, `service_intelligence.go`, and
-  `report_bundle.go`).
+  delegation wrappers in `ask.go`, `service_intelligence.go`,
+  `report_bundle.go`, and `answer_quality.go`).
 - `NewCoreServeMux` delegates to `query.NewCoreServeMux` (pure
   delegation, no new runtime path — see the `Observability:` paragraph
   in `doc.go`).
@@ -227,15 +227,15 @@ committed `go.mod`/`go.sum` carry no `replace` directives.
   adding `go/internal/serviceintelhttp` with 0 new third-party modules
   (`report_bundle.go` adds 0 packages).
 
-## v0.9.3 (tag pending)
+## v0.9.3 (tagged)
 
-v0.9.3 adds no names (193 here, same as `v0.9.2`) and changes no earlier
+`go/coreserve/v0.9.3` is the annotated tag on merge commit `24e44226c9`
+(eshu-hq/eshu#12200). v0.9.3 adds no names (193 here, same as `v0.9.2`) and changes no earlier
 name or signature: parent re-pin only, carrying the runtime, query, and
 storage fixes below. The parent pin moves from main commit `4670f146b535`
 to main commit `17d640193f8d` (`v0.0.0-20261206054943-17d640193f8d`).
 `go/apilib` was re-checked at the pinned commit and stays `v0.5.0`;
-committed `go.mod`/`go.sum` carry no `replace` directives. No tag is cut
-by a PR; see Versioning.
+committed `go.mod`/`go.sum` carry no `replace` directives.
 
 - Probe follows the pin: the new pin embeds 449 migration ledger rows
   (unchanged from `v0.9.1`/`v0.9.2`; zero migrations added or modified).
@@ -262,6 +262,36 @@ by a PR; see Versioning.
 - Module closure holds at 1146 packages (`GOWORK=off go list -deps .`, or
   1148 with `go list -deps ./...`), with 0 new third-party modules.
 
+## v0.9.4 (tag pending)
+
+v0.9.4 adds 2 names over `v0.9.3` (193 in `v0.9.3`, 195 here) and changes no
+earlier name or signature, keeping the `17d640193f8d`
+(`v0.0.0-20261206054943-17d640193f8d`) parent pin, 449 migration ledger rows,
+and `go/apilib v0.5.0` without re-pinning core. Committed `go.mod`/`go.sum`
+carry no `replace` directives. No tag is cut by a PR; see Versioning.
+
+- `answer_quality.go`: exports `MountAnswerQualityScore(mux *http.ServeMux) error`.
+  Delegates to core's `(&support.Handlers{}).Mount` on a private inner
+  `*http.ServeMux` and registers ONLY `POST /api/v0/answer-quality/score`
+  (`GET` answers 405 with `Allow: POST`; sibling CLI-support routes such as
+  `POST /api/v0/service/report/compose`, report bundle routes, packet render,
+  `/readyz`, and `/api/v0/surface-inventory` stay 404). Pure function of the
+  request body (zero DB, graph, auth middleware, or telemetry additions):
+  strict single-object JSON decode (400 on empty/malformed/invalid evidence,
+  unknown fields, or trailing values), 413 past 1 MiB, 200 scored verdict,
+  and `Accept` negotiation between plain JSON and
+  `application/eshu.envelope+json`. Nil `mux` returns a non-nil error and
+  registers nothing; mounting twice on one `mux` panics.
+- `auth.go`: exports `WrapCoreAuth(next http.Handler, deps CoreServeDeps) http.Handler`,
+  a one-line identity forwarder to `query.WrapCoreAuth(next, deps)`. Wraps
+  any standalone handler or mux in core's production auth middleware chain
+  (shared API key, `ScopedTokenResolver`, `BrowserSessionResolver`,
+  `AuthEnforcementConfigured`, `GovernanceAudit`, `Governance` route policy,
+  and public path bypass including `/health` and `/readyz`).
+- Module closure holds at 1146 packages (`GOWORK=off go list -deps .`, or
+  1148 with `go list -deps ./...`), with 0 new packages and 0 new third-party
+  modules.
+
 ## Versioning
 
 The parent pin follows the migration ledger of the database the consumer
@@ -282,14 +312,14 @@ nor the PR):
    code-flow mount seams and admission, the code mounts and `CodeGraph`
    handle, the eshu#11968 GitHub login state fix, function EXECUTE grants
    and content probe shapes, `go/internal/cli/support` (backing
-   `MountServiceReportCompose`, `MountReportBundleCapture`, and
-   `MountReportBundleValidate`), `BuildAsk`,
+   `MountServiceReportCompose`, `MountReportBundleCapture`,
+   `MountReportBundleValidate`, and `MountAnswerQualityScore`), `BuildAsk`,
    `MountInvestigationPacketRender`, the Prometheus metrics builders,
    `go/internal/serviceintelhttp` (backing `MountServiceIntelligenceReport`),
    and 449 migration ledger rows (replacing the v0.9.1/v0.9.2 pin
    `4670f146b535`), so it builds in a plain checkout with no workspace
    file. The pinned commit must already be on main; a PR that adds exports
-   over already-pinned internal packages (as `v0.9.2` does) needs no
+   over already-pinned internal packages (as `v0.9.2` and `v0.9.4` do) needs no
    re-pin, whereas a PR that imports newly added internal packages or
    carries runtime fixes (as `v0.9.3` does) carries the re-pin. The parent
    module resolves `go/apilib` through a `replace` that dependents never
@@ -302,7 +332,7 @@ nor the PR):
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.9.3`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.9.4`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    compare the pin's migration ledger with the ledger of the database
    the consumer boots against, and diff the pin against main over the
@@ -310,7 +340,7 @@ nor the PR):
    main migration alone is no reason to re-pin. A ledger mismatch with
    the consumer's database means a re-pin PR first, because a tag never
    moves. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.9.3`. Committed
+   `require github.com/eshu-hq/eshu/go/coreserve v0.9.4`. Committed
    `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification
