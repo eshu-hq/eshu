@@ -4,6 +4,7 @@
 package coreserve_test
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -327,20 +328,76 @@ func TestGoModNoReplaceDirectives(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read go.mod: %v", err)
 	}
+	if err := checkStandaloneGoMod(string(raw)); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name    string
+		content string
+		wantErr bool
+	}{
+		{
+			name:    "valid pseudo-version require",
+			content: "module example\nrequire (\n\tgithub.com/eshu-hq/eshu/go v0.0.0-20261206054943-17d640193f8d\n)\n",
+			wantErr: false,
+		},
+		{
+			name:    "space replace rejected",
+			content: "module example\nrequire github.com/eshu-hq/eshu/go v0.0.0-20261206054943-17d640193f8d\nreplace foo => ../foo\n",
+			wantErr: true,
+		},
+		{
+			name:    "tab replace rejected",
+			content: "module example\nrequire github.com/eshu-hq/eshu/go v0.0.0-20261206054943-17d640193f8d\nreplace\tfoo => ../foo\n",
+			wantErr: true,
+		},
+		{
+			name:    "block replace without space rejected",
+			content: "module example\nrequire github.com/eshu-hq/eshu/go v0.0.0-20261206054943-17d640193f8d\nreplace(\n\tfoo => ../foo\n)\n",
+			wantErr: true,
+		},
+		{
+			name:    "missing parent pseudo-version rejected",
+			content: "module example\nrequire github.com/eshu-hq/eshu/go v0.9.0\n",
+			wantErr: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := checkStandaloneGoMod(tc.content)
+			if tc.wantErr && err == nil {
+				t.Fatalf("expected error for %q, got nil", tc.name)
+			}
+			if !tc.wantErr && err != nil {
+				t.Fatalf("unexpected error for %q: %v", tc.name, err)
+			}
+		})
+	}
+}
+
+func checkStandaloneGoMod(raw string) error {
 	foundParent := false
-	for _, line := range strings.Split(string(raw), "\n") {
+	for _, line := range strings.Split(raw, "\n") {
 		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "//") {
+		if trimmed == "" || strings.HasPrefix(trimmed, "//") {
 			continue
 		}
-		if strings.HasPrefix(trimmed, "replace ") || trimmed == "replace (" {
-			t.Errorf("go.mod must not contain replace directives: %q", trimmed)
+		fields := strings.Fields(trimmed)
+		if len(fields) == 0 {
+			continue
 		}
-		if strings.HasPrefix(trimmed, "github.com/eshu-hq/eshu/go v0.0.0-") {
+		if fields[0] == "replace" || strings.HasPrefix(trimmed, "replace(") {
+			return fmt.Errorf("go.mod must not contain replace directives: %q", trimmed)
+		}
+		if fields[0] == "require" && len(fields) >= 3 && fields[1] == "github.com/eshu-hq/eshu/go" && strings.HasPrefix(fields[2], "v0.0.0-") {
+			foundParent = true
+		} else if fields[0] == "github.com/eshu-hq/eshu/go" && len(fields) >= 2 && strings.HasPrefix(fields[1], "v0.0.0-") {
 			foundParent = true
 		}
 	}
 	if !foundParent {
-		t.Error("go.mod must pin github.com/eshu-hq/eshu/go to an explicit v0.0.0-... pseudo-version")
+		return fmt.Errorf("go.mod must pin github.com/eshu-hq/eshu/go to an explicit v0.0.0-... pseudo-version")
 	}
+	return nil
 }
