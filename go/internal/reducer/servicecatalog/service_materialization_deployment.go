@@ -4,7 +4,7 @@
 package servicecatalog
 
 import (
-	"crypto/sha1" // #nosec G505 -- non-cryptographic identity digest for deployment-artifact identity contracts, not a security primitive //nolint:gosec
+	"crypto/sha1" // #nosec G505 -- non-cryptographic identity digest for deployment-artifact identity contracts, not a security primitive //nolint:gosec // non-cryptographic deployment-artifact identity digest
 	"encoding/hex"
 	"sort"
 	"strings"
@@ -99,7 +99,7 @@ func serviceDeploymentEvidenceIdentity(rel relationships.ResolvedRelationship) s
 		strings.TrimSpace(rel.SourceEntityID),
 		strings.TrimSpace(rel.TargetEntityID),
 	}
-	sum := sha1.Sum([]byte(strings.Join(parts, "\x00"))) // #nosec G401 -- non-cryptographic identity digest, not a security primitive //nolint:gosec
+	sum := sha1.Sum([]byte(strings.Join(parts, "\x00"))) // #nosec G401 -- non-cryptographic identity digest, not a security primitive //nolint:gosec // non-cryptographic identity digest
 	return hex.EncodeToString(sum[:])
 }
 

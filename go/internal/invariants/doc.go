@@ -6,6 +6,9 @@
 //
 // The package has no production code. Its tests parse every Go file under
 // go/ and sdk/, whatever its build tags, and check import bans recorded in
-// specs/agents-invariant-audit/ledger.tsv together with a few structural
-// rules over fixed package sets.
+// specs/agents-invariant-audit/ledger.tsv, structural rules over fixed package
+// sets, go/.golangci.yml exclusion and //nolint ratchets, and repository-wide
+// Go hygiene rules (pipeline sleep bans, t.Cleanup context safety, compat_*
+// and stdlib-shadowing shrink-only allowlists, orphaned //go:build tags, and
+// telemetry metric docs parity).
 package invariants

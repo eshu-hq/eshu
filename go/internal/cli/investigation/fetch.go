@@ -91,7 +91,7 @@ func FetchSupplyChainExplain(client Client, filter packet.ExplanationFilter) (Su
 		// Returned unwrapped on purpose: RefusalFromFetchError classifies by
 		// status, and the operator reads this text verbatim when no refusal
 		// applies. Adding a prefix here changes CLI output.
-		return SupplyChainExplainEnvelope{}, err //nolint:wrapcheck
+		return SupplyChainExplainEnvelope{}, err //nolint:wrapcheck // preserve fetch error verbatim for refusal classification and CLI output
 	}
 	return envelope, nil
 }

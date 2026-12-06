@@ -296,7 +296,7 @@ func readPathsFrom(path string) ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("open paths file %s: %w", path, err)
 		}
-		defer f.Close() //nolint:errcheck
+		defer f.Close() //nolint:errcheck // best-effort close on read-only paths file
 		r = f
 	}
 	var paths []string
