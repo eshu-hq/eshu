@@ -195,8 +195,6 @@ NOT_COVERED:
   names and are unchecked against a running harness; a harness that runs as
   `node` or `bun` does not match.
 - A clone without pre-commit installed has no local hook, like every hook here.
-- The hook builds `ci-gates` with Go on every push, so a push from a machine
-  without Go is stopped before the push is classified, human or not.
 
 ## Push stalls and bounds
 
