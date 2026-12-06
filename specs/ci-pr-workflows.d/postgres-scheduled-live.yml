@@ -33,6 +33,7 @@ workflows:
   - go/internal/query/documentation_related_generation_live_test.go
   - go/internal/query/documentation_target_facts_differential_live_test.go
   - go/internal/query/testdata/**
+  - go/internal/query/winners_read_default_env_live_test.go
   - go/internal/reducer/containerimage/*.go
   - go/internal/reducer/containerimage/container_image_identity_cutover_cache_postgres_live_test.go
   - go/internal/reducer/containerimage/container_image_identity_cutover_postgres_live_test.go

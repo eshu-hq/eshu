@@ -41,7 +41,7 @@ func resolveSupplyChainImpactWinnersRead(getenv func(string) string, logger *slo
 			reason = "invalid_bool"
 		}
 		logger.Warn(
-			"supply-chain impact winners read model explicitly disabled; legacy fact_records impact reads return empty after the PR-C2 write stop",
+			"supply-chain impact winners read model explicitly disabled; legacy fact_records impact reads are unmaintained after the PR-C2 write stop and serve empty on new generations or stale pre-write-stop rows until retention removes them",
 			telemetry.EventAttr("supply_chain.impact.winners_read.disabled"),
 			slog.String("env", query.SupplyChainImpactWinnersReadEnv),
 			slog.String("reason", reason),

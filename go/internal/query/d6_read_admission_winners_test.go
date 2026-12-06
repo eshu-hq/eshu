@@ -14,8 +14,9 @@ import (
 // the #11535 explain miss and #12095 advisory-evidence miss at the D6 admission
 // seam: the findings port served the maintained winners table while the
 // explanation and evidence ports stayed on the legacy fact read, which the C2
-// write stop left empty. The admission must carry the winners read-model flag
-// to findings, explanations, and advisory evidence identically.
+// write stop leaves unmaintained (empty on new generations, stale until
+// retention removes pre-write-stop rows). The admission must carry the winners
+// read-model flag to findings, explanations, and advisory evidence identically.
 func TestSupplyChainReadAdmissionRoutesExplanationsThroughWinnersReadModel(t *testing.T) {
 	t.Parallel()
 

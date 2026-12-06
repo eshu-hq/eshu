@@ -253,8 +253,14 @@ func TestResolveSupplyChainImpactWinnersReadStartupWarnOncePerProcess(t *testing
 			if warnCount != tc.wantWarns {
 				t.Fatalf("winners_read.disabled warn count = %d, want %d; logs=%q", warnCount, tc.wantWarns, logs)
 			}
-			if tc.wantReason != "" && !strings.Contains(logs, "reason="+tc.wantReason) {
-				t.Fatalf("logs missing reason=%s: %q", tc.wantReason, logs)
+			if tc.wantReason != "" {
+				if !strings.Contains(logs, "reason="+tc.wantReason) {
+					t.Fatalf("logs missing reason=%s: %q", tc.wantReason, logs)
+				}
+				if !strings.Contains(logs, "unmaintained after the PR-C2 write stop") ||
+					!strings.Contains(logs, "stale pre-write-stop rows until retention removes them") {
+					t.Fatalf("logs missing retention-accurate PR-C2 wording: %q", logs)
+				}
 			}
 			if tc.env == longBogus && strings.Contains(logs, longBogus) {
 				t.Fatalf("logs leaked raw unbounded env value: %q", logs)

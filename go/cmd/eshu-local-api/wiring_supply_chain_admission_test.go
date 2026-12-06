@@ -51,9 +51,10 @@ func TestNewSupplyChainHandlerTakesAdmissionContract(t *testing.T) {
 // TestNewSupplyChainHandlerRoutesExplanationsThroughWinnersReadModel proves
 // the #11535 explain miss and #12095 advisory-evidence miss: the findings list
 // served the maintained winners table while the explanation and advisory
-// evidence stores stayed on the legacy fact read, which the C2 write stop left
-// empty. The handler must carry the winners read-model flag to findings,
-// explanations, and advisory evidence identically.
+// evidence stores stayed on the legacy fact read, which the C2 write stop leaves
+// unmaintained (empty on new generations, stale until retention removes
+// pre-write-stop rows). The handler must carry the winners read-model flag to
+// findings, explanations, and advisory evidence identically.
 func TestNewSupplyChainHandlerRoutesExplanationsThroughWinnersReadModel(t *testing.T) {
 	t.Parallel()
 
@@ -124,8 +125,14 @@ func TestResolveSupplyChainImpactWinnersReadStartupWarn(t *testing.T) {
 			if warnCount != tc.wantWarns {
 				t.Fatalf("warn count = %d, want %d; logs=%q", warnCount, tc.wantWarns, logs)
 			}
-			if tc.wantReason != "" && !strings.Contains(logs, "reason="+tc.wantReason) {
-				t.Fatalf("logs missing reason=%s: %q", tc.wantReason, logs)
+			if tc.wantReason != "" {
+				if !strings.Contains(logs, "reason="+tc.wantReason) {
+					t.Fatalf("logs missing reason=%s: %q", tc.wantReason, logs)
+				}
+				if !strings.Contains(logs, "unmaintained after the PR-C2 write stop") ||
+					!strings.Contains(logs, "stale pre-write-stop rows until retention removes them") {
+					t.Fatalf("logs missing retention-accurate PR-C2 wording: %q", logs)
+				}
 			}
 			if tc.env == longBogus && strings.Contains(logs, longBogus) {
 				t.Fatalf("logs leaked raw unbounded env value: %q", logs)

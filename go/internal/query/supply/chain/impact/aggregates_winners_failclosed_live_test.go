@@ -142,12 +142,14 @@ func TestAggregatesWinnersConcurrentResweepReadLive(t *testing.T) {
 }
 
 // TestWinnersReadDefaultEnvServesMaintainedModelWithoutLegacyFactsLive proves
-// #12095 against live PostgreSQL 18: after the PR-C2 write stop removes
-// reducer_supply_chain_impact_finding rows from fact_records, an unset
+// #12095 against live PostgreSQL 18: after the PR-C2 write stop (migration
+// 358) stops new reducer_supply_chain_impact_finding writes to fact_records
+// and retention removes pre-write-stop generations, an unset
 // ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ ("") still routes count, inventory,
 // and findings reads to supply_chain_impact_canonical_winners /
 // supply_chain_impact_finding_supports and returns the seeded findings, while
-// an explicit "false" routes to legacy fact_records and returns zero.
+// an explicit "false" routes to unmaintained legacy fact_records and returns
+// zero on post-write-stop generations.
 func TestWinnersReadDefaultEnvServesMaintainedModelWithoutLegacyFactsLive(t *testing.T) {
 	ctx, database := openAggregateFailClosedDB(t)
 	seedGroupedInventoryLive(t, ctx, database)
@@ -156,7 +158,7 @@ func TestWinnersReadDefaultEnvServesMaintainedModelWithoutLegacyFactsLive(t *tes
 		RebuildAllWinners(ctx); err != nil {
 		t.Fatalf("RebuildAllWinners: %v", err)
 	}
-	// Simulate post-PR-C2 state: zero legacy impact finding rows in fact_records.
+	// Simulate a post-PR-C2 generation: zero legacy impact finding rows in fact_records.
 	if _, err := database.ExecContext(ctx,
 		`DELETE FROM fact_records WHERE fact_kind = 'reducer_supply_chain_impact_finding'`); err != nil {
 		t.Fatalf("delete legacy impact fact_records: %v", err)
@@ -192,7 +194,7 @@ func TestWinnersReadDefaultEnvServesMaintainedModelWithoutLegacyFactsLive(t *tes
 		t.Fatal("default-env ListSupplyChainImpactFindings returned 0 findings, want > 0 from maintained winners table")
 	}
 
-	// Explicit false keeps the legacy path, which returns 0 on post-PR-C2 data.
+	// Explicit false keeps the unmaintained legacy path, which returns 0 on a post-PR-C2 generation.
 	legacyGate := WinnersReadEnabled("false")
 	legacyAgg := NewPostgresAggregateStoreWithReadModel(database, legacyGate)
 	legacyCount, err := legacyAgg.CountSupplyChainImpactFindings(ctx, AggregateFilter{Status: "affected_exact"})
