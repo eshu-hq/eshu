@@ -55,7 +55,7 @@ build as the host binary, and a mismatched toolchain fails `plugin.Open`.
 | `go-telemetry-coverage` | **push** | the telemetry-coverage gate (a new metric or pipeline stage must be reflected in `docs/internal/observability/telemetry-coverage.md`, and the doc must not drift from `instruments.go`). Diffs the branch against origin/main. |
 | `console-e2e` | **push** | the `Console (apps/console)` per-page e2e gate (`console:e2e:mock`): boots a Vite dev server + headless Chromium and renders all 84 console routes. Catches blank-rendering pages and stale e2e selectors that the unit suite (`console:test`) cannot. Runs only when a file under `apps/console/` changed; installs Chromium idempotently. Bypass with `ESHU_SKIP_CONSOLE_E2E=1` (logged, not silent). |
 | `docs-build-changed` | **push** | the docs build (`mkdocs build --strict` on changed docs/navigation/project-guidance files). Bounded by `ESHU_DOCS_BUILD_TIMEOUT_SECONDS` (default 600); fails closed past the bound (#7983). |
-| `frontend-format-changed` | **push** | the changed-file Prettier check (frontend.yml mirror). Advisory (`--advisory`): drift and a missing `node_modules/prettier` print `format: advisory:` and never fail the push; the script runs strict in CI, but that CI job is advisory (#8355). |
+| `frontend-format-changed` | **push** | the changed-file Prettier check (`frontend.yml` mirror, blocking; `#12038`). Diffs the branch against `origin/main` and fails on Prettier drift or a missing `node_modules/prettier`. |
 
 The lint/format/gosec hooks run only on the **changed packages**, so a normal
 commit is fast. `golangci-lint` runs against a config copy with the custom

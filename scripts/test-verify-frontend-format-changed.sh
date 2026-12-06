@@ -233,10 +233,10 @@ test_staged_formatted_js_ts_passes() {
   assert_contains "format: checking prettier on 1 staged files" "${out}"
 }
 
-# ─── Advisory mode (#8355) ──────────────────────────────────────────
-# The push-stage hook runs an advisory (blocking:false) row, so --advisory must
-# never fail a push on drift or on a missing node_modules/prettier. Strict mode
-# (no flag, CI) must keep failing on both.
+# ─── Advisory mode (#8355, optional flag) ───────────────────────────
+# Optional --advisory mode reports drift or a missing node_modules/prettier
+# without exiting non-zero. Default strict mode (push hook, staged hook, and
+# CI; #12038) must fail on both.
 
 make_unformatted_repo() {
   local repo_dir="$1"
@@ -320,26 +320,20 @@ hook_entry() {
   ' "${repo_root}/.pre-commit-config.yaml"
 }
 
-# hook_has_verbose ID: succeed when the hook sets `verbose: true`. pre-commit
-# hides the output of a hook that exits 0, so an advisory hook needs it for the
-# `format: advisory:` line to reach the developer.
-hook_has_verbose() {
-  awk -v id="$1" '
-    $0 ~ "- id: " id "$" { found = 1; next }
-    found && /^ *- id:/ { exit }
-    found && /^ *verbose: *true *$/ { ok = 1 }
-    END { exit ok ? 0 : 1 }
-  ' "${repo_root}/.pre-commit-config.yaml"
-}
-
-test_hook_wiring_push_advisory_staged_strict() {
+test_hook_wiring_push_and_staged_strict() {
   local push_entry staged_entry
   push_entry="$(hook_entry frontend-format-changed)"
   staged_entry="$(hook_entry frontend-format-staged)"
   case "${push_entry}" in
-    *"verify-frontend-format-changed.sh"*"--advisory"*) ;;
+    *"verify-frontend-format-changed.sh"*) ;;
     *)
-      echo "test-frontend-format: push-stage hook must pass --advisory, got: ${push_entry}" >&2
+      echo "test-frontend-format: push-stage hook must run verify-frontend-format-changed.sh, got: ${push_entry}" >&2
+      exit 1
+      ;;
+  esac
+  case "${push_entry}" in
+    *"--advisory"*)
+      echo "test-frontend-format: push-stage hook must stay strict (no --advisory), got: ${push_entry}" >&2
       exit 1
       ;;
   esac
@@ -350,10 +344,6 @@ test_hook_wiring_push_advisory_staged_strict() {
       exit 1
       ;;
   esac
-  if ! hook_has_verbose frontend-format-changed; then
-    echo "test-frontend-format: push-stage advisory hook must set verbose: true so pre-commit shows the advisory line" >&2
-    exit 1
-  fi
   case "${staged_entry}" in
     *"--advisory"*)
       echo "test-frontend-format: staged hook must stay strict, got: ${staged_entry}" >&2
@@ -464,7 +454,7 @@ test_advisory_drift_exits_zero
 test_advisory_missing_prettier_exits_zero
 test_strict_missing_prettier_fails
 test_advisory_formatted_passes_quietly
-test_hook_wiring_push_advisory_staged_strict
+test_hook_wiring_push_and_staged_strict
 test_full_clone_missing_base_stays_full
 test_full_clone_resolvable_base_skips_fetch
 test_shallow_clone_missing_base_fetches_with_depth

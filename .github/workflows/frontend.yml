@@ -259,6 +259,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -269,7 +271,7 @@ jobs:
         run: npm ci
       - name: Lint (eslint flat config, src + apps/console/src)
         run: scripts/verify-eslint-config.sh
-      - name: Test eslint config catches no-console + no-unused-vars + import/order
+      - name: Test eslint config, console guards, and shrink-only ratchet
         run: scripts/test-eslint-config.sh
   format:
     if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'format') }}

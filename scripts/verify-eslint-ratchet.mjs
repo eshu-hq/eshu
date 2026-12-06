@@ -29,6 +29,7 @@ const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = resolve(SCRIPT_DIR, "..");
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
 const ESLINT_DISABLE_RE = /^\s*eslint-disable(?:-next-line|-line)?(?:\s|$)/;
+const ESLINT_INLINE_CONFIG_RE = /^\s*eslint(?:-env)?(?:\s|$)/;
 
 function parseArgs(argv) {
   const args = {
@@ -141,7 +142,10 @@ function scanTree(rootDir) {
 
     let disableCount = 0;
     for (const comment of ast.comments ?? []) {
-      if (ESLINT_DISABLE_RE.test(comment.value)) {
+      if (
+        ESLINT_DISABLE_RE.test(comment.value) ||
+        (comment.type === "Block" && ESLINT_INLINE_CONFIG_RE.test(comment.value))
+      ) {
         disableCount += 1;
       }
     }
