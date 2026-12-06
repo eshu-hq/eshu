@@ -37,6 +37,7 @@ func TestRelationshipMaintenanceInstruments(t *testing.T) {
 	inst.RecordRelationshipBackstopDrift(ctx, RelationshipBackstopDriftReasonArgoCDStale, 0)
 	inst.RecordRelationshipBackstopShard(ctx, RelationshipMaintenanceOutcomeSuccess, 100*time.Millisecond)
 	inst.RecordRelationshipBackstopShard(ctx, RelationshipMaintenanceOutcomeContended, 5*time.Millisecond)
+	inst.RecordRelationshipBackstopShard(ctx, RelationshipMaintenanceOutcomeLeaseLost, 15*time.Millisecond)
 
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(ctx, &rm); err != nil {
@@ -73,7 +74,7 @@ func TestRelationshipMaintenanceInstruments(t *testing.T) {
 	if triggerPoints != 3 {
 		t.Fatalf("trigger histogram datapoint count = %d, want 3", triggerPoints)
 	}
-	if shardPoints != 2 {
-		t.Fatalf("shard histogram datapoint count = %d, want 2", shardPoints)
+	if shardPoints != 3 {
+		t.Fatalf("shard histogram datapoint count = %d, want 3", shardPoints)
 	}
 }

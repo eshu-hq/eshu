@@ -27,6 +27,7 @@ const (
 	RelationshipMaintenanceOutcomeSkipped   = "skipped"
 	RelationshipMaintenanceOutcomeError     = "error"
 	RelationshipMaintenanceOutcomeContended = "contended"
+	RelationshipMaintenanceOutcomeLeaseLost = "lease_lost"
 
 	RelationshipBackstopDriftReasonMissingPhase       = "missing_phase"
 	RelationshipBackstopDriftReasonReopenOwed         = "reopen_owed"
@@ -57,7 +58,7 @@ func registerRelationshipMaintenanceInstruments(meter metric.Meter, inst *Instru
 	}
 	if inst.RelationshipBackstopShardDuration, err = meter.Float64Histogram(
 		"eshu_dp_relationship_backstop_shard_duration_seconds",
-		metric.WithDescription("Wall time of one sharded relationship backstop shard tick (#11942 Stage 2B), labeled by outcome (success, contended, error)"),
+		metric.WithDescription("Wall time of one sharded relationship backstop shard tick (#11942 Stage 2B), labeled by outcome (success, contended, lease_lost, error)"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(relationshipMaintenanceDurationBuckets...),
 	); err != nil {
@@ -106,7 +107,7 @@ func (i *Instruments) RecordRelationshipBackstopDrift(
 }
 
 // RecordRelationshipBackstopShard records one sharded backstop tick duration
-// and closed outcome (success, contended, error). Nil-safe.
+// and closed outcome (success, contended, lease_lost, error). Nil-safe.
 func (i *Instruments) RecordRelationshipBackstopShard(
 	ctx context.Context,
 	outcome string,

@@ -83,9 +83,11 @@ ifa_det_start_bg() {
 }
 
 # ifa_det_start_pre_maintenance_reducer starts eshu-reducer with its automatic
-# incremental relationship maintenance loops disabled so pre-maintenance cells
-# isolate the closed readiness gate before bootstrap-index runs (#11942 Stage
-# 2B). Post-maintenance drains run with the production defaults enabled.
+# incremental relationship maintenance loops disabled ONLY so the explicit
+# pre-maintenance cells isolate the closed readiness gate before bootstrap-index
+# runs (#11942 Stage 2B). Post-maintenance drains and the targeted
+# production-default convergence cell (ifa_deployable_unit_live_run_incremental_default_cell)
+# run with unmodified production defaults enabled.
 ifa_det_start_pre_maintenance_reducer() {
 	local log_dir="$1" name="$2" pidvar="$3" bin_path="$4"
 	ifa_det_start_bg "${log_dir}" "${name}" "${pidvar}" \

@@ -30,6 +30,8 @@ type querySpyDB struct {
 	SQLDB
 	argoCDProbes   atomic.Int64
 	workItemWrites atomic.Int64
+	targetedWrites atomic.Int64
+	txBegins       atomic.Int64
 }
 
 func (s *querySpyDB) recordQuery(query string) {
@@ -38,6 +40,11 @@ func (s *querySpyDB) recordQuery(query string) {
 	}
 	if strings.Contains(query, "UPDATE fact_work_items") {
 		s.workItemWrites.Add(1)
+	}
+	if strings.Contains(query, "INSERT INTO graph_projection_phase_state") ||
+		strings.Contains(query, "INSERT INTO deferred_backfill_partition_memo") ||
+		strings.Contains(query, "pg_advisory_xact_lock(hashtext($1), hashtext($2))") {
+		s.targetedWrites.Add(1)
 	}
 }
 
@@ -56,6 +63,7 @@ func (s *querySpyDB) Begin(ctx context.Context) (db.Transaction, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.txBegins.Add(1)
 	return &querySpyTx{Transaction: tx, spy: s}, nil
 }
 
@@ -368,7 +376,6 @@ SELECT work_item_id || '|' || status FROM fact_work_items`)
 		t.Logf("EXPLAIN (ANALYZE, BUFFERS) %s:\n%s", name, plan)
 		return plan
 	}
-	explainPlan("latestBackstopCorpusActivitySQL", latestBackstopCorpusActivitySQL)
 	explainPlan("latestProducerIdentityActivationAtSQL", latestProducerIdentityActivationAtSQL)
 	explainPlan("loadBackstopShardWindowSQL", loadBackstopShardWindowSQL, 16, 0, "", 64, string(gpphase.KeyspaceCrossRepoEvidence), string(gpphase.PhaseBackwardEvidenceCommitted))
 }
@@ -418,6 +425,64 @@ INSERT INTO fact_records (
 	if got := spy.workItemWrites.Load(); got != 0 {
 		t.Fatalf("steady state executed %d fact_work_items writes, want 0", got)
 	}
+	if got := spy.targetedWrites.Load(); got != 0 {
+		t.Fatalf("steady state executed %d targeted maintenance writes/locks, want 0", got)
+	}
+	if got := spy.txBegins.Load(); got != 0 {
+		t.Fatalf("steady state opened %d repair transactions, want 0", got)
+	}
+
+	// Advance an unrelated repository generation after steady state; the ArgoCD
+	// partition's own manifest/index did not change so it must not re-target.
+	later := time.Now().UTC().Truncate(time.Microsecond).Add(time.Second)
+	if _, err := database.ExecContext(ctx, `
+UPDATE scope_generations
+SET status = 'superseded'
+WHERE scope_id = 'git:steady-1' AND generation_id = 'gen-s-1'`); err != nil {
+		t.Fatalf("supersede prior steady generation: %v", err)
+	}
+	liveBackstopRepoSeed(t, ctx, database, "git:steady-1", "gen-s-2", "repo-s1", "svc-one", later)
+	liveBackstopDrainArgoCDIndex(t, ctx, database)
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO graph_projection_phase_state (
+    scope_id, acceptance_unit_id, source_run_id, generation_id,
+    keyspace, phase, committed_at, updated_at
+) VALUES (
+    'git:steady-1', 'git:steady-1', 'gen-s-2', 'gen-s-2',
+    'cross_repo_evidence', 'backward_evidence_committed', $1, $1
+)`, later); err != nil {
+		t.Fatalf("seed unrelated phase state: %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO deferred_backfill_partition_memo (
+    scope_id, generation_id, catalog_fingerprint, committed_at
+)
+SELECT scope_id, 'gen-s-2', catalog_fingerprint, $1
+FROM deferred_backfill_partition_memo
+WHERE scope_id = 'git:steady-1' AND generation_id = 'gen-s-1'`, later); err != nil {
+		t.Fatalf("seed unrelated memo state: %v", err)
+	}
+	liveBackstopSeedSteadyStateCorrelations(t, ctx, database, "git:steady-1", "gen-s-2", "repo-s1", "s2", later)
+
+	spy.argoCDProbes.Store(0)
+	spy.workItemWrites.Store(0)
+	spy.targetedWrites.Store(0)
+	spy.txBegins.Store(0)
+	if err := runner.RunOnce(ctx); err != nil {
+		t.Fatalf("post-unrelated-advance steady RunOnce: %v", err)
+	}
+	if got := spy.argoCDProbes.Load(); got != 0 {
+		t.Fatalf("post-unrelated-advance executed %d ArgoCD fact probes, want 0", got)
+	}
+	if got := spy.workItemWrites.Load(); got != 0 {
+		t.Fatalf("post-unrelated-advance executed %d fact_work_items writes, want 0", got)
+	}
+	if got := spy.targetedWrites.Load(); got != 0 {
+		t.Fatalf("post-unrelated-advance executed %d targeted maintenance writes/locks, want 0", got)
+	}
+	if got := spy.txBegins.Load(); got != 0 {
+		t.Fatalf("post-unrelated-advance opened %d repair transactions, want 0", got)
+	}
 
 	// Verify all 8 domains on steady-state scopes remained succeeded and zero leases held at idle.
 	var nonSucceeded []string
@@ -457,6 +522,17 @@ WHERE projection_domain = $1 AND lease_owner IS NOT NULL`, backstop.LeaseDomain)
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(ctx, &rm); err != nil {
 		t.Fatalf("Collect metrics: %v", err)
+	}
+	for _, reason := range []string{
+		telemetry.RelationshipBackstopDriftReasonMissingPhase,
+		telemetry.RelationshipBackstopDriftReasonReopenOwed,
+		telemetry.RelationshipBackstopDriftReasonMemoStale,
+		telemetry.RelationshipBackstopDriftReasonArgoCDStale,
+		telemetry.RelationshipBackstopDriftReasonCorrelationChanged,
+	} {
+		if hasBackstopMetricPoint(rm, "eshu_dp_relationship_backstop_drift_total", telemetry.MetricDimensionReason, reason) {
+			t.Fatalf("steady state recorded %s drift metric after unrelated generation advance", reason)
+		}
 	}
 	if !hasBackstopMetricPoint(rm, "eshu_dp_relationship_incremental_trigger_duration_seconds", telemetry.MetricDimensionTriggerKind, telemetry.RelationshipIncrementalTriggerKindBackstop) {
 		t.Fatal("missing eshu_dp_relationship_incremental_trigger_duration_seconds{trigger_kind=backstop}")

@@ -249,3 +249,78 @@ ifa_deployable_unit_live_drain() {
 	fi
 	kill "${projector_pid}" "${reducer_pid}" >/dev/null 2>&1 || true
 }
+
+# ifa_deployable_unit_live_run_incremental_default_cell proves the production
+# Stage 2B readiness-gate interaction for deployable_unit_edges end-to-end
+# under unmodified production defaults (no ifa_det_start_pre_maintenance_reducer
+# toggle overrides, no eshu-bootstrap-index maintenance pass). It verifies that
+# driving the cassette records completed activation_obligations, publishes
+# cross_repo_evidence/backward_evidence_committed readiness, drains strictly,
+# and converges to the exact expected edge set on automatic incremental fan-in.
+#
+# Args: bin_dir log_dir compose_project use_compose postgres_dsn compose_file
+#       drain_timeout cassette expected_edges
+ifa_deployable_unit_live_run_incremental_default_cell() {
+	local bin_dir="$1" log_dir="$2" compose_project="$3" use_compose="$4"
+	local postgres_dsn="$5" compose_file="$6" drain_timeout="$7"
+	local cassette="$8" expected_edges="$9"
+	local cell_start projector_pid reducer_pid obligations_done phases_committed
+
+	log "deployable_unit_edges: production-default incremental convergence cell (unmodified defaults, no bootstrap-index)"
+	cell_start=$(date +%s)
+
+	if [[ "${use_compose}" -eq 1 ]]; then
+		bash scripts/ci/compose.sh -p "${compose_project}" -f "${compose_file}" -- up -d "${IFA_GRAPH_SERVICE}" postgres
+		log "deployable_unit_edges (incremental-default): wait for backends"
+		ifa_det_wait_for_backends "${compose_project}" "${compose_file}" || {
+			echo "deployable_unit_edges (incremental-default): Postgres + ${IFA_GRAPH_LABEL} did not become ready within budget" >&2
+			return 1
+		}
+	fi
+
+	log "deployable_unit_edges (incremental-default): apply Postgres + graph schema (eshu-bootstrap-data-plane)"
+	"${bin_dir}/eshu-bootstrap-data-plane" >"${log_dir}/bootstrap-data-plane-deployable-unit-incremental-default.log" 2>&1 || {
+		tail -40 "${log_dir}/bootstrap-data-plane-deployable-unit-incremental-default.log"
+		echo "deployable_unit_edges (incremental-default): bootstrap-data-plane failed" >&2
+		return 1
+	}
+
+	ifa_deployable_unit_live_drive "${bin_dir}" "${cassette}" "${log_dir}" || return 1
+
+	printf '\n=== deployable_unit_edges (incremental-default): drain projector + production-default reducer ===\n'
+	ifa_det_start_bg "${log_dir}" "projector-deployable-unit-incremental-default" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "reducer-deployable-unit-incremental-default" reducer_pid "${bin_dir}/eshu-reducer"
+	if ! "${bin_dir}/eshu-golden-corpus-gate" \
+		-phase=drains \
+		-snapshot=testdata/golden/e2e-20repo-snapshot.json \
+		-drain-timeout="${drain_timeout}"; then
+		tail -30 "${log_dir}/reducer-deployable-unit-incremental-default.log" || true
+		tail -30 "${log_dir}/projector-deployable-unit-incremental-default.log" || true
+		echo "deployable_unit_edges (incremental-default): strict drain did not reach the snapshot's residual bound within ${drain_timeout}" >&2
+		return 1
+	fi
+	ifa_det_stop_join_untrack_bg_pid "${projector_pid}" TERM || return 1
+	ifa_det_stop_join_untrack_bg_pid "${reducer_pid}" TERM || return 1
+
+	obligations_done="$(ifa_det_pg "${compose_project}" "${use_compose}" "${postgres_dsn}" "${compose_file}" \
+		"SELECT count(*) FROM activation_obligations WHERE status = 'completed';" | tr -d '[:space:]')"
+	phases_committed="$(ifa_det_pg "${compose_project}" "${use_compose}" "${postgres_dsn}" "${compose_file}" \
+		"SELECT count(*) FROM graph_projection_phase_state WHERE keyspace = 'cross_repo_evidence' AND phase = 'backward_evidence_committed';" | tr -d '[:space:]')"
+	[[ "${obligations_done}" =~ ^[0-9]+$ && "${obligations_done}" -ge 1 ]] || {
+		echo "deployable_unit_edges (incremental-default): expected completed activation_obligations >= 1 under production defaults, got ${obligations_done}" >&2
+		return 1
+	}
+	[[ "${phases_committed}" =~ ^[0-9]+$ && "${phases_committed}" -ge 1 ]] || {
+		echo "deployable_unit_edges (incremental-default): expected backward_evidence_committed >= 1 under production defaults, got ${phases_committed}" >&2
+		return 1
+	}
+
+	ifa_deployable_unit_live_assert "${bin_dir}" "${expected_edges}" || return 1
+
+	if [[ "${use_compose}" -eq 1 ]]; then
+		log "deployable_unit_edges (incremental-default): tear down cell"
+		bash scripts/ci/compose.sh -p "${compose_project}" -f "${compose_file}" -- down -v >/dev/null 2>&1 || true
+	fi
+
+	printf 'deployable_unit_edges: production-default incremental cell wall time: %ss\n' "$(( $(date +%s) - cell_start ))"
+}

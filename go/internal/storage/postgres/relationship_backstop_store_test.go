@@ -50,8 +50,6 @@ func TestRelationshipBackstopStoreSteadyStateIssuesZeroWriteTransactions(t *test
 		onBegin: func() { beginCalls++ },
 		onQuery: func(query string) db.Rows {
 			switch {
-			case strings.Contains(query, "greatest") || strings.Contains(query, "GREATEST"):
-				return &queueFakeRows{rows: [][]any{{sql.NullTime{Time: baseTime.Add(-time.Minute), Valid: true}}}}
 			case strings.Contains(query, "identity_activity"):
 				return &queueFakeRows{rows: [][]any{{sql.NullTime{Time: baseTime.Add(-time.Minute), Valid: true}}}}
 			case strings.Contains(query, "shard_scopes"):
@@ -63,6 +61,7 @@ func TestRelationshipBackstopStoreSteadyStateIssuesZeroWriteTransactions(t *test
 					sql.NullString{String: "fp", Valid: true},
 					true,
 					false,
+					sql.NullTime{Time: baseTime.Add(-time.Minute), Valid: true},
 				}}}
 			default:
 				return &queueFakeRows{}

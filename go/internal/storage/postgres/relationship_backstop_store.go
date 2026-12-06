@@ -24,16 +24,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-const latestBackstopCorpusActivitySQL = `
-SELECT (
-    SELECT GREATEST(observed_at, ingested_at, COALESCE(activated_at, observed_at))
-    FROM scope_generations
-    WHERE status IN ('pending', 'active')
-    ORDER BY GREATEST(observed_at, ingested_at, COALESCE(activated_at, observed_at)) DESC
-    LIMIT 1
-)
-`
-
 var latestProducerIdentityActivationAtSQL = `
 SELECT MAX(activity_at)
 FROM (
@@ -93,8 +83,12 @@ SELECT
     ) AS reopen_owed,
     memo.catalog_fingerprint AS memo_fingerprint,
     idx.scope_id IS NOT NULL AS argocd_indexed,
-    COALESCE(idx.has_argocd_manifest, FALSE) AS has_argocd_manifest
+    COALESCE(idx.has_argocd_manifest, FALSE) AS has_argocd_manifest,
+    GREATEST(gen.observed_at, gen.ingested_at, gen.activated_at, idx.updated_at) AS argocd_freshness_at
 FROM shard_scopes AS p
+LEFT JOIN scope_generations AS gen
+  ON gen.generation_id = p.generation_id
+ AND gen.scope_id = p.scope_id
 LEFT JOIN graph_projection_phase_state AS phase
   ON phase.scope_id = p.scope_id
  AND phase.acceptance_unit_id = p.scope_id
@@ -141,8 +135,8 @@ func NewRelationshipBackstopStore(
 	}
 }
 
-// LoadCorpusState loads the current catalog fingerprint and latest corpus/identity
-// activity timestamps once per backstop sweep.
+// LoadCorpusState loads the current catalog fingerprint and latest producer
+// identity activation timestamp once per backstop sweep.
 func (s *RelationshipBackstopStore) LoadCorpusState(ctx context.Context) (backstop.CorpusState, error) {
 	if s == nil || s.database == nil {
 		return backstop.CorpusState{}, fmt.Errorf("relationship backstop store database is required")
@@ -155,11 +149,6 @@ func (s *RelationshipBackstopStore) LoadCorpusState(ctx context.Context) (backst
 	state := backstop.CorpusState{
 		CurrentCatalogFP: backfill.DeferredCatalogFingerprint(params),
 	}
-	activityAt, err := queryBackstopNullTime(ctx, s.database, latestBackstopCorpusActivitySQL)
-	if err != nil {
-		return backstop.CorpusState{}, fmt.Errorf("query latest corpus activity for backstop: %w", err)
-	}
-	state.LatestCorpusActivityAt = activityAt
 	identityAt, err := queryBackstopNullTime(ctx, s.database, latestProducerIdentityActivationAtSQL)
 	if err != nil {
 		return backstop.CorpusState{}, fmt.Errorf("query latest producer identity activation for backstop: %w", err)
@@ -195,11 +184,11 @@ func (s *RelationshipBackstopStore) LoadShardWindow(
 	for rows.Next() {
 		var (
 			scopeID, generationID          string
-			committedAt                    sql.NullTime
+			committedAt, argoFreshnessAt   sql.NullTime
 			reopenOwed, argoIndexed, argoM bool
 			memoFP                         sql.NullString
 		)
-		if scanErr := rows.Scan(&scopeID, &generationID, &committedAt, &reopenOwed, &memoFP, &argoIndexed, &argoM); scanErr != nil {
+		if scanErr := rows.Scan(&scopeID, &generationID, &committedAt, &reopenOwed, &memoFP, &argoIndexed, &argoM, &argoFreshnessAt); scanErr != nil {
 			return backstop.WindowSnapshot{}, fmt.Errorf("scan shard %d window row: %w", shardID, scanErr)
 		}
 		candidate := backstop.DriftCandidate{
@@ -211,6 +200,10 @@ func (s *RelationshipBackstopStore) LoadShardWindow(
 		if committedAt.Valid {
 			t := committedAt.Time.UTC()
 			candidate.PhaseCommittedAt = &t
+		}
+		if argoFreshnessAt.Valid {
+			t := argoFreshnessAt.Time.UTC()
+			candidate.ArgoCDFreshnessAt = &t
 		}
 		if memoFP.Valid {
 			fp := memoFP.String

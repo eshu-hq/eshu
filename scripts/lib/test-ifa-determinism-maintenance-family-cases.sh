@@ -369,4 +369,35 @@ EOF
 	run_drain_probe ifa_repo_dependency_live_drain pre repo-dependency false || exit 1
 	run_drain_probe ifa_repo_dependency_live_drain post repo-dependency "<unset>" || exit 1
 ) || fail "pre-maintenance reducer isolation behavioral check failed"
+
+# Stage 2B review closure (#11942): while pre-drain cells intentionally disable
+# automatic maintenance to prove closed readiness gates before maintenance, at
+# least one targeted cell in verify-ifa-determinism.sh must prove that
+# readiness-gated deployable_unit_edges converges end-to-end under production
+# defaults alone (no pre-maintenance toggle overrides, no bootstrap-index).
+incremental_default_cell_line="$(rg -n --fixed-strings -- 'ifa_deployable_unit_live_run_incremental_default_cell' "${script}" | head -1 | cut -d: -f1 || true)"
+[[ "${incremental_default_cell_line}" =~ ^[0-9]+$ \
+	&& "${n_loop_done_line}" -lt "${incremental_default_cell_line}" \
+	&& "${incremental_default_cell_line}" -lt "${compare_digests_line}" ]] \
+	|| fail "verify-ifa-determinism.sh must invoke ifa_deployable_unit_live_run_incremental_default_cell after the N-loop and before digest comparison"
+incremental_default_body="$(rg -U --pcre2 --only-matching -- '(?ms)^ifa_deployable_unit_live_run_incremental_default_cell\(\) \{.*?^\}' "${deployable_unit_converge_lib}" || true)"
+[[ -n "${incremental_default_body}" ]] \
+	|| fail "missing ifa_deployable_unit_live_run_incremental_default_cell definition in ${deployable_unit_converge_lib}"
+if printf '%s\n' "${incremental_default_body}" | rg --quiet --fixed-strings -- 'ifa_det_start_pre_maintenance_reducer'; then
+	fail "ifa_deployable_unit_live_run_incremental_default_cell must use production defaults, not ifa_det_start_pre_maintenance_reducer"
+fi
+if printf '%s\n' "${incremental_default_body}" | rg --quiet -- 'eshu-bootstrap-index|ifa_deployable_unit_live_run_maintenance_pass'; then
+	fail "ifa_deployable_unit_live_run_incremental_default_cell must converge without bootstrap-index maintenance"
+fi
+if printf '%s\n' "${incremental_default_body}" | rg --quiet --fixed-strings -- '-drain-allow-readiness-deferred'; then
+	fail "ifa_deployable_unit_live_run_incremental_default_cell drain must stay strict (no -drain-allow-readiness-deferred)"
+fi
+for inc_needle in \
+	'ifa_det_start_bg "${log_dir}" "reducer-deployable-unit-incremental-default"' \
+	"activation_obligations WHERE status = 'completed'" \
+	"phase = 'backward_evidence_committed'" \
+	'ifa_deployable_unit_live_assert "${bin_dir}" "${expected_edges}"'; do
+	printf '%s\n' "${incremental_default_body}" | rg --quiet --fixed-strings -- "${inc_needle}" \
+		|| fail "ifa_deployable_unit_live_run_incremental_default_cell missing ${inc_needle}"
+done
 }

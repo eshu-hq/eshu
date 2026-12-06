@@ -4,9 +4,12 @@
 package backstop
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -18,6 +21,23 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
 type fakeLeaseStore struct {
 	mu           sync.Mutex
 	held         map[int]bool
@@ -25,6 +45,7 @@ type fakeLeaseStore struct {
 	claimCalls   int
 	releaseCalls int
 	claimErr     error
+	onClaim      func(call int, partitionID int) (bool, error)
 	released     []int
 	releaseNoCtx bool
 }
@@ -40,8 +61,17 @@ func (s *fakeLeaseStore) ClaimPartitionLease(
 		return false, errors.New("unexpected lease domain: " + domain)
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.claimCalls++
+	call := s.claimCalls
+	onClaim := s.onClaim
+	s.mu.Unlock()
+
+	if onClaim != nil {
+		return onClaim(call, partitionID)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.claimErr != nil {
 		return false, s.claimErr
 	}
@@ -82,6 +112,7 @@ type fakeBackstopStore struct {
 	repairResult  RepairResult
 	repairErr     error
 	loadErr       error
+	onLoadStart   func(ctx context.Context)
 	onRepairStart func(ctx context.Context)
 }
 
@@ -97,11 +128,14 @@ func (s *fakeBackstopStore) LoadCorpusState(context.Context) (CorpusState, error
 }
 
 func (s *fakeBackstopStore) LoadShardWindow(
-	_ context.Context,
+	ctx context.Context,
 	shardID, _ int,
 	cursor string,
 	limit int,
 ) (WindowSnapshot, error) {
+	if s.onLoadStart != nil {
+		s.onLoadStart(ctx)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.loadErr != nil {
@@ -226,7 +260,6 @@ func TestDetectPartitionDrift(t *testing.T) {
 	cases := []struct {
 		name      string
 		candidate DriftCandidate
-		activity  *time.Time
 		want      string
 		drifted   bool
 	}{
@@ -249,16 +282,19 @@ func TestDetectPartitionDrift(t *testing.T) {
 			drifted:   true,
 		},
 		{
-			name:      "argocd stale vs corpus activity",
-			candidate: DriftCandidate{Partition: p, PhaseCommittedAt: ptrTime(committed), ArgoCDIndexed: true, HasArgoCDManifest: true},
-			activity:  ptrTime(newerActivity),
+			name:      "argocd stale vs partition freshness",
+			candidate: DriftCandidate{Partition: p, PhaseCommittedAt: ptrTime(committed), ArgoCDIndexed: true, HasArgoCDManifest: true, ArgoCDFreshnessAt: ptrTime(newerActivity)},
 			want:      telemetry.RelationshipBackstopDriftReasonArgoCDStale,
 			drifted:   true,
 		},
 		{
 			name:      "argocd fresh steady state",
-			candidate: DriftCandidate{Partition: p, PhaseCommittedAt: ptrTime(committed), ArgoCDIndexed: true, HasArgoCDManifest: true},
-			activity:  ptrTime(olderActivity),
+			candidate: DriftCandidate{Partition: p, PhaseCommittedAt: ptrTime(committed), ArgoCDIndexed: true, HasArgoCDManifest: true, ArgoCDFreshnessAt: ptrTime(olderActivity)},
+			drifted:   false,
+		},
+		{
+			name:      "argocd steady state exact commit timestamp",
+			candidate: DriftCandidate{Partition: p, PhaseCommittedAt: ptrTime(committed), ArgoCDIndexed: true, HasArgoCDManifest: true, ArgoCDFreshnessAt: ptrTime(committed)},
 			drifted:   false,
 		},
 		{
@@ -275,8 +311,7 @@ func TestDetectPartitionDrift(t *testing.T) {
 		},
 		{
 			name:      "non-argocd steady state",
-			candidate: DriftCandidate{Partition: p, PhaseCommittedAt: ptrTime(committed), ArgoCDIndexed: true, HasArgoCDManifest: false, MemoFingerprint: ptrStr("fp-cur")},
-			activity:  ptrTime(newerActivity),
+			candidate: DriftCandidate{Partition: p, PhaseCommittedAt: ptrTime(committed), ArgoCDIndexed: true, HasArgoCDManifest: false, MemoFingerprint: ptrStr("fp-cur"), ArgoCDFreshnessAt: ptrTime(newerActivity)},
 			drifted:   false,
 		},
 	}
@@ -284,7 +319,7 @@ func TestDetectPartitionDrift(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, ok := DetectPartitionDrift(tc.candidate, "fp-cur", tc.activity)
+			got, ok := DetectPartitionDrift(tc.candidate, "fp-cur")
 			if ok != tc.drifted || got != tc.want {
 				t.Fatalf("DetectPartitionDrift() = (%q, %t), want (%q, %t)", got, ok, tc.want, tc.drifted)
 			}
@@ -297,22 +332,30 @@ func TestRunnerSteadyStateZeroDriftReleasesLeasesAndRecordsMetrics(t *testing.T)
 
 	committed := time.Date(2026, time.December, 6, 12, 0, 0, 0, time.UTC)
 	olderActivity := committed.Add(-time.Minute)
+	newerUnrelatedCommit := committed.Add(10 * time.Minute)
 	inst, reader := newBackstopTestInstruments(t)
 	leases := &fakeLeaseStore{contendShard: map[int]bool{1: true}}
 	store := &fakeBackstopStore{
 		corpusState: CorpusState{
-			CurrentCatalogFP:       "fp-cur",
-			LatestCorpusActivityAt: ptrTime(olderActivity),
+			CurrentCatalogFP: "fp-cur",
 		},
 		windows: map[int]func(string, int) WindowSnapshot{
 			0: func(string, int) WindowSnapshot {
 				return WindowSnapshot{
 					Partitions: []DriftCandidate{
 						{
-							Partition:        Partition{ScopeID: "scope-0", GenerationID: "gen-0"},
-							PhaseCommittedAt: ptrTime(committed),
-							ArgoCDIndexed:    true,
-							MemoFingerprint:  ptrStr("fp-cur"),
+							Partition:         Partition{ScopeID: "scope-0", GenerationID: "gen-0"},
+							PhaseCommittedAt:  ptrTime(newerUnrelatedCommit),
+							ArgoCDIndexed:     true,
+							ArgoCDFreshnessAt: ptrTime(newerUnrelatedCommit),
+							MemoFingerprint:   ptrStr("fp-cur"),
+						},
+						{
+							Partition:         Partition{ScopeID: "scope-argo", GenerationID: "gen-argo"},
+							PhaseCommittedAt:  ptrTime(committed),
+							ArgoCDIndexed:     true,
+							HasArgoCDManifest: true,
+							ArgoCDFreshnessAt: ptrTime(olderActivity),
 						},
 					},
 				}
@@ -332,8 +375,13 @@ func TestRunnerSteadyStateZeroDriftReleasesLeasesAndRecordsMetrics(t *testing.T)
 	if len(leases.held) != 0 {
 		t.Fatalf("leases still held after idle tick: %v", leases.held)
 	}
-	if len(store.repairCalls) != 1 || len(store.repairCalls[0].drifted) != 0 || len(store.repairCalls[0].allWindow) != 1 {
-		t.Fatalf("repairCalls = %+v, want 1 steady-state call with 0 drifted and 1 window partition", store.repairCalls)
+	if len(store.repairCalls) != 1 || len(store.repairCalls[0].drifted) != 0 || len(store.repairCalls[0].allWindow) != 2 {
+		t.Fatalf("repairCalls = %+v, want 1 steady-state call with 0 drifted and 2 window partitions", store.repairCalls)
+	}
+	if got := metricSumInt64(t, reader, "eshu_dp_relationship_backstop_drift_total", map[string]string{
+		telemetry.MetricDimensionReason: telemetry.RelationshipBackstopDriftReasonArgoCDStale,
+	}); got != 0 {
+		t.Fatalf("argocd_stale drift = %d, want 0", got)
 	}
 	if got := metricHistogramCount(t, reader, "eshu_dp_relationship_incremental_trigger_duration_seconds", map[string]string{
 		telemetry.MetricDimensionTriggerKind: telemetry.RelationshipIncrementalTriggerKindBackstop,
@@ -362,8 +410,7 @@ func TestRunnerDriftCursorPaginationWrapAndCancelRelease(t *testing.T) {
 	leases := &fakeLeaseStore{}
 	store := &fakeBackstopStore{
 		corpusState: CorpusState{
-			CurrentCatalogFP:       "fp-cur",
-			LatestCorpusActivityAt: ptrTime(newerActivity),
+			CurrentCatalogFP: "fp-cur",
 		},
 		repairResult: RepairResult{
 			RelationshipPublished: 4,
@@ -376,7 +423,7 @@ func TestRunnerDriftCursorPaginationWrapAndCancelRelease(t *testing.T) {
 						HasMore: true,
 						Partitions: []DriftCandidate{
 							{Partition: Partition{ScopeID: "scope-a", GenerationID: "g1"}}, // missing_phase
-							{Partition: Partition{ScopeID: "scope-b", GenerationID: "g2"}, PhaseCommittedAt: ptrTime(committed), ArgoCDIndexed: true, HasArgoCDManifest: true},
+							{Partition: Partition{ScopeID: "scope-b", GenerationID: "g2"}, PhaseCommittedAt: ptrTime(committed), ArgoCDIndexed: true, HasArgoCDManifest: true, ArgoCDFreshnessAt: ptrTime(newerActivity)},
 						},
 					}
 				}
@@ -447,5 +494,159 @@ func TestRunnerDriftCursorPaginationWrapAndCancelRelease(t *testing.T) {
 	}
 	if len(leases.held) != 0 || !leases.releaseNoCtx {
 		t.Fatalf("leases after canceled RunOnce: held=%v releaseNoCtx=%t", leases.held, leases.releaseNoCtx)
+	}
+}
+
+func TestRunnerShardLeaseRenewalFailureCancelsWorkAndAborts(t *testing.T) {
+	t.Parallel()
+
+	committed := time.Date(2026, time.December, 6, 12, 0, 0, 0, time.UTC)
+	renewalErr := errors.New("postgres lease renewal timeout")
+
+	cases := []struct {
+		name        string
+		duringPhase string
+		renewOK     bool
+		renewErr    error
+	}{
+		{
+			name:        "renewal error cancels load and aborts",
+			duringPhase: "load",
+			renewOK:     false,
+			renewErr:    renewalErr,
+		},
+		{
+			name:        "renewal false cancels load and aborts",
+			duringPhase: "load",
+			renewOK:     false,
+			renewErr:    nil,
+		},
+		{
+			name:        "renewal false cancels repair and aborts",
+			duringPhase: "repair",
+			renewOK:     false,
+			renewErr:    nil,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			inst, reader := newBackstopTestInstruments(t)
+			var logBuf lockedBuffer
+			logger := slog.New(slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+
+			renewAttempted := make(chan struct{})
+			var renewOnce sync.Once
+			workSawCancel := make(chan struct{})
+			var sawCancelOnce sync.Once
+
+			leases := &fakeLeaseStore{
+				onClaim: func(call int, _ int) (bool, error) {
+					if call == 1 {
+						return true, nil
+					}
+					renewOnce.Do(func() { close(renewAttempted) })
+					return tc.renewOK, tc.renewErr
+				},
+			}
+
+			store := &fakeBackstopStore{
+				corpusState: CorpusState{CurrentCatalogFP: "fp-cur"},
+				windows: map[int]func(string, int) WindowSnapshot{
+					0: func(string, int) WindowSnapshot {
+						return WindowSnapshot{
+							HasMore: true,
+							Partitions: []DriftCandidate{
+								{
+									Partition:         Partition{ScopeID: "scope-0", GenerationID: "gen-0"},
+									PhaseCommittedAt:  ptrTime(committed),
+									ArgoCDIndexed:     true,
+									ArgoCDFreshnessAt: ptrTime(committed),
+									MemoFingerprint:   ptrStr("fp-cur"),
+								},
+								{
+									Partition:         Partition{ScopeID: "scope-1", GenerationID: "gen-1"},
+									PhaseCommittedAt:  ptrTime(committed),
+									ArgoCDIndexed:     true,
+									ArgoCDFreshnessAt: ptrTime(committed),
+									MemoFingerprint:   ptrStr("fp-cur"),
+								},
+							},
+						}
+					},
+				},
+			}
+
+			waitCancel := func(ctx context.Context) {
+				select {
+				case <-renewAttempted:
+				case <-time.After(3 * time.Second):
+					t.Error("timed out waiting for heartbeat renewal attempt")
+					return
+				}
+				select {
+				case <-ctx.Done():
+					sawCancelOnce.Do(func() { close(workSawCancel) })
+				case <-time.After(3 * time.Second):
+					t.Error("timed out waiting for work context cancellation after lease loss")
+				}
+			}
+			if tc.duringPhase == "load" {
+				store.onLoadStart = waitCancel
+			} else {
+				store.onRepairStart = waitCancel
+			}
+
+			runner := &Runner{
+				Store:       store,
+				LeaseStore:  leases,
+				Config:      Config{Owner: "r1", ShardCount: 1, WindowLimit: 2, Workers: 1, LeaseTTL: 20 * time.Millisecond},
+				Instruments: inst,
+				Logger:      logger,
+			}
+
+			err := runner.RunOnce(context.Background())
+			if !errors.Is(err, ErrLeaseLost) {
+				t.Fatalf("RunOnce() error = %v, want errors.Is(ErrLeaseLost)", err)
+			}
+			if tc.renewErr != nil && !errors.Is(err, tc.renewErr) {
+				t.Fatalf("RunOnce() error = %v, want wrapped %v", err, tc.renewErr)
+			}
+			select {
+			case <-workSawCancel:
+			default:
+				t.Fatal("work context was not canceled when shard lease renewal failed")
+			}
+			if tc.duringPhase == "load" && len(store.repairCalls) != 0 {
+				t.Fatalf("RepairPartitions called %d times after lease loss during load, want 0", len(store.repairCalls))
+			}
+			if got := runner.CursorSnapshot()[0]; got != "" {
+				t.Fatalf("cursor = %q after lease loss, want empty unchanged cursor", got)
+			}
+
+			if got := metricHistogramCount(t, reader, "eshu_dp_relationship_backstop_shard_duration_seconds", map[string]string{
+				telemetry.MetricDimensionOutcome: telemetry.RelationshipMaintenanceOutcomeLeaseLost,
+			}); got != 1 {
+				t.Fatalf("lease_lost shard metric count = %d, want 1", got)
+			}
+			if got := metricHistogramCount(t, reader, "eshu_dp_relationship_backstop_shard_duration_seconds", map[string]string{
+				telemetry.MetricDimensionOutcome: telemetry.RelationshipMaintenanceOutcomeSuccess,
+			}); got != 0 {
+				t.Fatalf("success shard metric count = %d, want 0", got)
+			}
+
+			logs := logBuf.String()
+			if !strings.Contains(logs, `"level":"WARN"`) || !strings.Contains(logs, `"event_name":"relationship_backstop.lease_lost"`) {
+				t.Fatalf("expected WARN structured log with relationship_backstop.lease_lost, got:\n%s", logs)
+			}
+			if tc.renewErr != nil && !strings.Contains(logs, tc.renewErr.Error()) {
+				t.Fatalf("expected error text %q in WARN log, got:\n%s", tc.renewErr.Error(), logs)
+			}
+			if tc.renewErr == nil && !strings.Contains(logs, `"renewed":false`) {
+				t.Fatalf("expected renewed:false in WARN log, got:\n%s", logs)
+			}
+		})
 	}
 }

@@ -21,6 +21,10 @@ import (
 // shared_projection_partition_leases and internal/reducer/retirement/plan.go.
 const LeaseDomain = "relationship_maintenance_backstop"
 
+// ErrLeaseLost reports that shard lease renewal failed or returned false while
+// a shard pass was running, cancelling shard work so exclusivity cannot split.
+var ErrLeaseLost = errors.New("relationship backstop shard lease lost")
+
 // Default shard, window, polling, concurrency, and lease bounds for the
 // stateless sharded relationship maintenance backstop.
 const (
@@ -47,13 +51,13 @@ type DriftCandidate struct {
 	MemoFingerprint   *string
 	ArgoCDIndexed     bool
 	HasArgoCDManifest bool
+	ArgoCDFreshnessAt *time.Time
 }
 
 // CorpusState carries per-sweep corpus-wide watermarks loaded once at the start
 // of each RunOnce sweep and shared across all shard ticks.
 type CorpusState struct {
 	CurrentCatalogFP                 string
-	LatestCorpusActivityAt           *time.Time
 	LatestProducerIdentityActivation *time.Time
 }
 
@@ -121,7 +125,6 @@ func (c Config) withDefaults() Config {
 func DetectPartitionDrift(
 	candidate DriftCandidate,
 	currentCatalogFP string,
-	latestCorpusActivity *time.Time,
 ) (string, bool) {
 	if candidate.PhaseCommittedAt == nil {
 		return telemetry.RelationshipBackstopDriftReasonMissingPhase, true
@@ -132,7 +135,7 @@ func DetectPartitionDrift(
 	if !candidate.ArgoCDIndexed {
 		return telemetry.RelationshipBackstopDriftReasonArgoCDStale, true
 	}
-	if candidate.HasArgoCDManifest && latestCorpusActivity != nil && candidate.PhaseCommittedAt.Before(*latestCorpusActivity) {
+	if candidate.HasArgoCDManifest && candidate.ArgoCDFreshnessAt != nil && candidate.PhaseCommittedAt.Before(*candidate.ArgoCDFreshnessAt) {
 		return telemetry.RelationshipBackstopDriftReasonArgoCDStale, true
 	}
 	if !candidate.HasArgoCDManifest && (candidate.MemoFingerprint == nil || *candidate.MemoFingerprint != currentCatalogFP) {
@@ -233,7 +236,10 @@ func (r *Runner) runShard(ctx context.Context, cfg Config, corpusState CorpusSta
 		return nil
 	}
 
-	heartbeatCtx, cancelHeartbeat := context.WithCancel(ctx)
+	workCtx, cancelWork := context.WithCancelCause(ctx)
+	defer cancelWork(nil)
+
+	heartbeatCtx, cancelHeartbeat := context.WithCancel(workCtx)
 	heartbeatDone := make(chan struct{})
 	go func() {
 		defer close(heartbeatDone)
@@ -245,13 +251,42 @@ func (r *Runner) runShard(ctx context.Context, cfg Config, corpusState CorpusSta
 			case <-heartbeatCtx.Done():
 				return
 			case <-ticker.C:
-				_, _ = r.LeaseStore.ClaimPartitionLease(heartbeatCtx, LeaseDomain, shardID, cfg.ShardCount, cfg.Owner, cfg.LeaseTTL)
+				renewed, renewErr := r.LeaseStore.ClaimPartitionLease(heartbeatCtx, LeaseDomain, shardID, cfg.ShardCount, cfg.Owner, cfg.LeaseTTL)
+				if heartbeatCtx.Err() != nil {
+					return
+				}
+				if renewErr != nil || !renewed {
+					var leaseErr error
+					if renewErr != nil {
+						leaseErr = fmt.Errorf("%w (shard=%d owner=%s): %w", ErrLeaseLost, shardID, cfg.Owner, renewErr)
+					} else {
+						leaseErr = fmt.Errorf("%w (shard=%d owner=%s renewed=false)", ErrLeaseLost, shardID, cfg.Owner)
+					}
+					if r.Logger != nil {
+						attrs := []any{
+							telemetry.EventAttr("relationship_backstop.lease_lost"),
+							slog.String("lease_domain", LeaseDomain),
+							slog.Int("shard_id", shardID),
+							slog.String("owner", cfg.Owner),
+							slog.Bool("renewed", renewed),
+						}
+						if renewErr != nil {
+							attrs = append(attrs, slog.String("error", renewErr.Error()))
+						}
+						r.Logger.Warn("relationship backstop shard lease lost", attrs...)
+					}
+					cancelWork(leaseErr)
+					return
+				}
 			}
 		}
 	}()
-	defer func() {
+	stopHeartbeat := func() {
 		cancelHeartbeat()
 		<-heartbeatDone
+	}
+	defer func() {
+		stopHeartbeat()
 		releaseCtx, cancelRelease := context.WithTimeout(context.WithoutCancel(ctx), defaultReleaseTimeout)
 		defer cancelRelease()
 		if releaseErr := r.LeaseStore.ReleasePartitionLease(releaseCtx, LeaseDomain, shardID, cfg.ShardCount, cfg.Owner); releaseErr != nil && ctx.Err() == nil && r.Logger != nil {
@@ -262,13 +297,28 @@ func (r *Runner) runShard(ctx context.Context, cfg Config, corpusState CorpusSta
 	}()
 
 	cursor := r.cursorFor(shardID)
-	snapshot, err := r.Store.LoadShardWindow(heartbeatCtx, shardID, cfg.ShardCount, cursor, cfg.WindowLimit)
+	snapshot, err := r.Store.LoadShardWindow(workCtx, shardID, cfg.ShardCount, cursor, cfg.WindowLimit)
 	if err != nil {
+		stopHeartbeat()
+		if cause := leaseLostCause(workCtx); cause != nil {
+			r.Instruments.RecordRelationshipBackstopShard(context.WithoutCancel(ctx), telemetry.RelationshipMaintenanceOutcomeLeaseLost, time.Since(shardStart))
+			return cause
+		}
 		r.Instruments.RecordRelationshipBackstopShard(ctx, telemetry.RelationshipMaintenanceOutcomeError, time.Since(shardStart))
 		return fmt.Errorf("load shard window (cursor=%q): %w", cursor, err)
 	}
+	if cause := leaseLostCause(workCtx); cause != nil {
+		stopHeartbeat()
+		r.Instruments.RecordRelationshipBackstopShard(context.WithoutCancel(ctx), telemetry.RelationshipMaintenanceOutcomeLeaseLost, time.Since(shardStart))
+		return cause
+	}
 
 	if len(snapshot.Partitions) == 0 {
+		stopHeartbeat()
+		if cause := leaseLostCause(workCtx); cause != nil {
+			r.Instruments.RecordRelationshipBackstopShard(context.WithoutCancel(ctx), telemetry.RelationshipMaintenanceOutcomeLeaseLost, time.Since(shardStart))
+			return cause
+		}
 		r.setCursor(shardID, "")
 		r.Instruments.RecordRelationshipBackstopShard(ctx, telemetry.RelationshipMaintenanceOutcomeSuccess, time.Since(shardStart))
 		return nil
@@ -279,7 +329,7 @@ func (r *Runner) runShard(ctx context.Context, cfg Config, corpusState CorpusSta
 	driftCounts := make(map[string]int64)
 	for _, candidate := range snapshot.Partitions {
 		allWindow = append(allWindow, candidate.Partition)
-		if reason, drifted := DetectPartitionDrift(candidate, corpusState.CurrentCatalogFP, corpusState.LatestCorpusActivityAt); drifted {
+		if reason, drifted := DetectPartitionDrift(candidate, corpusState.CurrentCatalogFP); drifted {
 			driftedPartitions = append(driftedPartitions, candidate.Partition)
 			driftCounts[reason]++
 		}
@@ -289,9 +339,15 @@ func (r *Runner) runShard(ctx context.Context, cfg Config, corpusState CorpusSta
 	}
 
 	triggerStart := time.Now()
-	repairResult, err := r.Store.RepairPartitions(heartbeatCtx, corpusState, driftedPartitions, allWindow)
-	if err != nil {
-		r.Instruments.RecordRelationshipIncrementalTrigger(ctx, telemetry.RelationshipIncrementalTriggerKindBackstop, telemetry.RelationshipMaintenanceOutcomeError, time.Since(triggerStart))
+	repairResult, err := r.Store.RepairPartitions(workCtx, corpusState, driftedPartitions, allWindow)
+	stopHeartbeat()
+	if leaseCause := leaseLostCause(workCtx); err != nil || leaseCause != nil {
+		metricCtx := context.WithoutCancel(ctx)
+		r.Instruments.RecordRelationshipIncrementalTrigger(metricCtx, telemetry.RelationshipIncrementalTriggerKindBackstop, telemetry.RelationshipMaintenanceOutcomeError, time.Since(triggerStart))
+		if leaseCause != nil {
+			r.Instruments.RecordRelationshipBackstopShard(metricCtx, telemetry.RelationshipMaintenanceOutcomeLeaseLost, time.Since(shardStart))
+			return leaseCause
+		}
 		r.Instruments.RecordRelationshipBackstopShard(ctx, telemetry.RelationshipMaintenanceOutcomeError, time.Since(shardStart))
 		return fmt.Errorf("repair drifted partitions: %w", err)
 	}
@@ -316,6 +372,13 @@ func (r *Runner) runShard(ctx context.Context, cfg Config, corpusState CorpusSta
 		r.setCursor(shardID, snapshot.Partitions[len(snapshot.Partitions)-1].Partition.ScopeID)
 	}
 	r.Instruments.RecordRelationshipBackstopShard(ctx, telemetry.RelationshipMaintenanceOutcomeSuccess, time.Since(shardStart))
+	return nil
+}
+
+func leaseLostCause(ctx context.Context) error {
+	if cause := context.Cause(ctx); errors.Is(cause, ErrLeaseLost) {
+		return cause
+	}
 	return nil
 }
 
