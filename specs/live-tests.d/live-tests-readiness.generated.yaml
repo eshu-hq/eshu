@@ -67,7 +67,7 @@ tests:
   - file: go/internal/core/admin/mutation/backfill_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#11666 disposable PostgreSQL least-privilege proof of the admin backfill manifest: the manifest is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto with a separate audit role, keyless and keyed; every column unit is necessary under force_generic_plan through the production store; statements outside it are denied; no write trigger on the tables it writes; ledger rows serve only the keyed path; a missing operation grant or a missing finalize grant answers 500 and strands the key in_progress; eight concurrent posts of one key apply it once; disposable bootstrapped database per test"
+    reason: "#11666 disposable PostgreSQL least-privilege proof of the admin backfill manifest: the manifest is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto with a separate audit role, keyless and keyed; every column unit is necessary under force_generic_plan through the production store; statements outside it are denied; no write trigger on the tables it writes; ledger rows serve only the keyed path; an unknown scope_id or generation_id answers 404 keyless and keyed without stranding a key; a missing operation grant rolls back the claim cleanly (500, no ledger row), while a missing finalize grant answers 500 and strands the key in_progress; eight concurrent posts of one key apply it once; disposable bootstrapped database per test"
     runner: live-postgres-readiness
   - file: go/internal/core/admin/mutation/dead_letter_live_test.go
     tag: ~

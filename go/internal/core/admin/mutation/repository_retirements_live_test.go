@@ -88,6 +88,10 @@ func TestRepositoryRetirementsLeastPrivilegeLive(t *testing.T) {
 		requireStageDenials(t, db, grants, auditRole)
 	})
 
+	t.Run("bounded connector conflict and resume", func(t *testing.T) {
+		requireBoundedConnectorConflictAndResume(t, db, grants, auditRole)
+	})
+
 	t.Run("concurrent posts of one key", func(t *testing.T) {
 		requireConcurrentRetirement(t, db, grants)
 	})

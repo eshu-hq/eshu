@@ -30,7 +30,7 @@ Audit reason codes, all appended through the separate audit role:
 
 | Operation | Allowed | Denied |
 | --- | --- | --- |
-| backfill | `backfill_accepted`, `backfill_idempotent_replay` | `backfill_refused_invalid_idempotency_key`, `backfill_idempotency_key_reused` |
+| `backfill` | `backfill_accepted`, `backfill_idempotent_replay` | `backfill_refused_invalid_idempotency_key`, `backfill_idempotency_key_reused`, `backfill_refused_unknown_scope`, `backfill_refused_unknown_generation` |
 | dead_letter | `dead_letter_accepted`, `dead_letter_idempotent_replay` | `dead_letter_refused_invalid_idempotency_key`, `dead_letter_idempotency_key_reused` |
 | skip | `skip_accepted`, `skip_idempotent_replay` | `skip_refused_invalid_idempotency_key`, `skip_idempotency_key_reused`, `skip_refused_ambiguous_scope` |
 | reindex | `reindex_accepted`, `repository_reindex_accepted`, `reindex_idempotent_replay` | `reindex_refused_invalid_idempotency_key`, `reindex_idempotency_key_reused`, `repository_reindex_refused_unresolved_selectors` |
@@ -144,7 +144,8 @@ What each live proof measures when one grant is missing:
 | --- | --- | --- | --- | --- |
 | the ledger rows, keyless request | success | no row | runs (backfill's row count is checked) | not asserted |
 | the ledger rows, keyed request | 500 | no row | none | none |
-| a mutation column, keyed | 500 | `in_progress`; a same-key retry is 409 | none | none |
+| a mutation column, keyed | 500 | `in_progress`; a same-key retry is 409 (`dead_letter`, `skip`, `reindex`), or no row (`backfill` rolls back atomically) | none | none |
+| unknown `scope_id` or `generation_id`, backfill | 404 | no row; same key may retry a valid scope | none | `backfill_refused_unknown_scope` or `backfill_refused_unknown_generation` |
 | a finalize column, keyed | 500 | `in_progress`; a same-key retry is 409 | applied | none |
 | skip's `scope_generations(ingested_at)` | keyless 200; keyed 500 | keyed: no row | keyless runs; keyed none | not asserted |
 

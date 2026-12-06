@@ -8,6 +8,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/core/admin/mutation"
+	"github.com/eshu-hq/eshu/go/internal/query"
+	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // retirementStageDenial removes one unit that a given stage of the route
@@ -128,4 +131,92 @@ func requireConcurrentRetirement(t *testing.T, db *liveDatabase, grants []mutati
 	if got := db.ledger(t, s)["ingestion_scopes"]; got != 2 {
 		t.Fatalf("ledger ingestion_scopes = %d, want the two scopes purged once", got)
 	}
+}
+
+func boundedOpMux(t *testing.T, db *liveDatabase, opRole, auditRole string, inst *telemetry.Instruments) *http.ServeMux {
+	t.Helper()
+	auditStore := query.CoreGovernanceAuditStore(db.boundedRolePool(t, auditRole, minimalityMode), nil, nil)
+	mux := http.NewServeMux()
+	deps := mutation.Deps{DB: db.boundedRolePool(t, opRole, minimalityMode), Audit: query.CoreGovernanceAuditAppender(auditStore), Instruments: inst}
+	if err := mutation.MountRepositoryRetirements(mux, deps); err != nil {
+		t.Fatalf("mount bounded retirement: %v", err)
+	}
+	return mux
+}
+
+// requireBoundedConnectorConflictAndResume proves #11949 against live
+// PostgreSQL over a boundederr-wrapped pool: a different-key POST against an
+// open tombstone answers 409 with the designed conflict detail and records
+// repository_retire_refused audit + refused metric, a same-key re-POST resumes
+// and completes, and a NOWAIT scope-lock block resumes cleanly on retry.
+func requireBoundedConnectorConflictAndResume(t *testing.T, db *liveDatabase, grants []mutation.Grant, auditRole string) {
+	t.Helper()
+	inst, reader := meteredInstruments(t)
+	full := boundedOpMux(t, db, db.createRole(t, grants), auditRole, inst)
+	short := withoutUnit(grants, findUnit(t, grants, epochSequence, mutation.PrivilegeUsage, ""))
+	shortMux := boundedOpMux(t, db, db.createRole(t, short), auditRole, inst)
+
+	s := db.seedRetirement(t, "rb")
+	seeded := db.seededCounts(t, s)
+	key := "rb-key"
+
+	before := db.auditReasons(t)
+	requireReply(t, "bounded denied fence", postAdmin(shortMux, retirementsRoute, retireBody(key, s.name)), http.StatusInternalServerError)
+	requireAuditDelta(t, before, db.auditReasons(t), map[string]int{"repository_retire_accepted": 1, "repository_retire_refused": 1})
+	requireNothingPurged(t, db, s, seeded)
+	if got := db.retirementStage(t, s); got != "fence" {
+		t.Fatalf("bounded denied fence left stage %q, want fence", got)
+	}
+
+	const wantConflictDetail = "repository retirement refused: a retirement is already open for this repository under a different idempotency key"
+	before = db.auditReasons(t)
+	refusedBefore := counterTotal(t, reader, retirementCounter, "outcome", "refused")
+	conflict := requireReply(t, "bounded different key against open tombstone",
+		postAdmin(full, retirementsRoute, retireBody(key+"-other", s.name)), http.StatusConflict)
+	if gotDetail, _ := conflict.body["detail"].(string); gotDetail != wantConflictDetail {
+		t.Fatalf("conflict detail = %q, want %q (raw: %s)", gotDetail, wantConflictDetail, conflict.raw)
+	}
+	requireAuditDelta(t, before, db.auditReasons(t), map[string]int{"repository_retire_refused": 1})
+	if got := counterTotal(t, reader, retirementCounter, "outcome", "refused"); got != refusedBefore {
+		t.Fatalf("refused counter = %d, want %d (unmarked conflict keeps accepted == terminals funnel)", got, refusedBefore)
+	}
+
+	before = db.auditReasons(t)
+	requireCompleted(t, "bounded same-key resume", postAdmin(full, retirementsRoute, retireBody(key, s.name)), true, s)
+	requireAuditDelta(t, before, db.auditReasons(t), map[string]int{"repository_retire_accepted": 1, "repository_retire_completed": 1})
+	requireRetired(t, db, s)
+
+	// Blocked-resume under bounded connector: fence sBlocked through bounded HTTP
+	// (stopped at purge), confirm NOWAIT scope_lock_busy blocks purge while scope
+	// row is locked, release the lock, then resume via bounded HTTP to 202.
+	sBlocked := db.seedRetirement(t, "rblk")
+	shortPurge := withoutUnit(grants, findUnit(t, grants, "content_files", mutation.PrivilegeDelete, ""))
+	shortPurgeMux := boundedOpMux(t, db, db.createRole(t, shortPurge), auditRole, inst)
+	requireReply(t, "bounded fence before block",
+		postAdmin(shortPurgeMux, retirementsRoute, retireBody("rblk-key", sBlocked.name)), http.StatusInternalServerError)
+
+	tx, err := db.admin.BeginTx(db.ctx, nil)
+	if err != nil {
+		t.Fatalf("begin lock tx: %v", err)
+	}
+	if _, err := tx.ExecContext(db.ctx, `SELECT scope_id FROM ingestion_scopes WHERE scope_id = $1 FOR UPDATE`, sBlocked.scope); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("lock scope row: %v", err)
+	}
+	boundedPurgeHandle := storagepostgres.SQLDB{DB: db.boundedRolePool(t, db.createRole(t, grants), minimalityMode)}
+	purgeRes, purgeErr := storagepostgres.NewRetirementPurger(boundedPurgeHandle, boundedPurgeHandle).PurgeRetired(
+		db.ctx, storagepostgres.PurgeRequest{RepoIDs: []string{sBlocked.repo}},
+	)
+	if err := tx.Rollback(); err != nil {
+		t.Fatalf("rollback lock tx: %v", err)
+	}
+	if purgeErr != nil {
+		t.Fatalf("bounded PurgeRetired under scope lock err = %v, want designed blocked exit", purgeErr)
+	}
+	if len(purgeRes.Blocked) != 1 || purgeRes.Blocked[0].Reason != storagepostgres.PurgeReasonScopeLockBusy {
+		t.Fatalf("bounded PurgeRetired under scope lock = %+v, want scope_lock_busy", purgeRes)
+	}
+	requireCompleted(t, "bounded resume after block",
+		postAdmin(full, retirementsRoute, retireBody("rblk-key", sBlocked.name)), true, sBlocked)
+	requireRetired(t, db, sBlocked)
 }

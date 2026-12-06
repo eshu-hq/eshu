@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"path"
@@ -25,6 +26,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/core/admin/mutation"
 	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/boundederr"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -173,6 +175,19 @@ func (db *liveDatabase) rolePool(t *testing.T, role, mode string) *sql.DB {
 // keeps behind a fixed 500 body. A nil tracer traces nothing.
 func (db *liveDatabase) tracedRolePool(t *testing.T, role, mode string, tracer pgx.QueryTracer) *sql.DB {
 	t.Helper()
+	return db.openRolePool(t, role, mode, tracer, false)
+}
+
+// boundedRolePool opens a rolePool wrapped with boundederr.NewConnector (matching
+// coreserve's production pool) so route proofs verify error wrapping preserves
+// domain sentinels and SQLSTATEs.
+func (db *liveDatabase) boundedRolePool(t *testing.T, role, mode string) *sql.DB {
+	t.Helper()
+	return db.openRolePool(t, role, mode, nil, true)
+}
+
+func (db *liveDatabase) openRolePool(t *testing.T, role, mode string, tracer pgx.QueryTracer, bounded bool) *sql.DB {
+	t.Helper()
 	cfg, err := pgx.ParseConfig(db.dsn)
 	if err != nil {
 		t.Fatalf("parse disposable DSN: %v", err)
@@ -181,7 +196,12 @@ func (db *liveDatabase) tracedRolePool(t *testing.T, role, mode string, tracer p
 	cfg.RuntimeParams["role"] = role
 	cfg.RuntimeParams["plan_cache_mode"] = mode
 	cfg.RuntimeParams["search_path"] = "public"
-	pool := stdlib.OpenDB(*cfg)
+	var pool *sql.DB
+	if bounded {
+		pool = sql.OpenDB(boundederr.NewConnector(stdlib.GetConnector(*cfg), boundederr.WithLogger(slog.New(slog.DiscardHandler))))
+	} else {
+		pool = stdlib.OpenDB(*cfg)
+	}
 	pool.SetMaxOpenConns(4)
 	t.Cleanup(func() { _ = pool.Close() })
 	var currentUser, superuser, planMode string

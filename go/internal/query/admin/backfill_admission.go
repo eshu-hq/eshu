@@ -62,8 +62,11 @@ const BackfillAdmissionContractVersion = "v0"
 // statement before the insert, so a same-key retry answers the recorded
 // request id and creation time instead of inserting again, a concurrent
 // same-key request answers 409 in progress until the first one records its
-// outcome, and a key reused for a different request answers 409. The ledger
-// is pinned as acknowledgement.ReplayLedgerAdmission, named here and not
+// outcome, and a key reused for a different request answers 409. Keyed
+// Postgres stores claim the key and insert the backfill row in one
+// transaction (#11778), so a foreign-key refusal (404 unknown scope or
+// generation) or insert failure rolls back the claim with no stranded row.
+// The ledger is pinned as acknowledgement.ReplayLedgerAdmission, named here and not
 // embedded: the parent package must not import its child. After the mutation
 // commits, the ledger finalize (keyed only) and the accepted audit event
 // (backfill_accepted) run on Handler.finalizeContext, detached from the

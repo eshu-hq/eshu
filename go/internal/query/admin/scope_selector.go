@@ -15,6 +15,10 @@ import (
 // returns an empty result, reopen returns 404).
 var ErrScopeSelectorNotFound = errors.New("no ingestion scope matches the scope selector")
 
+// ErrBackfillGenerationNotFound means no scope generation matches the
+// backfill request's generation_id foreign key (#11778).
+var ErrBackfillGenerationNotFound = errors.New("no scope generation matches generation_id")
+
 // ScopeSelectorAmbiguousError means the operator's scope selector matched
 // more than one ingestion scope: one scope's id collided with another
 // scope's source key. Skip and reopen share this resolver outcome (#7732);

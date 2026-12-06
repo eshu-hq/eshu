@@ -6,6 +6,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -13,9 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/query/admin"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/boundederr"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 func TestPostgresAdminStoreReplayFailedWorkItems_UsesConsistentPlaceholderOffsets(t *testing.T) {
@@ -244,4 +247,157 @@ func maxPlaceholderIndex(query string) int {
 		}
 	}
 	return max
+}
+
+type fakeBackfillTx struct {
+	queryRows  [][]any
+	queryErr   error
+	execErr    error
+	committed  int
+	rolledBack int
+	idx        int
+}
+
+func (tx *fakeBackfillTx) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	if tx.queryErr != nil {
+		return nil, tx.queryErr
+	}
+	if tx.idx < len(tx.queryRows) {
+		row := tx.queryRows[tx.idx]
+		tx.idx++
+		if row != nil {
+			return &singleValRows{val: row[0].(string)}, nil
+		}
+	}
+	return &recordingAdminRows{}, nil
+}
+
+func (tx *fakeBackfillTx) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	if tx.execErr != nil {
+		return nil, tx.execErr
+	}
+	return sqlResultStub{}, nil
+}
+
+func (tx *fakeBackfillTx) Commit() error {
+	tx.committed++
+	return nil
+}
+
+func (tx *fakeBackfillTx) Rollback() error {
+	tx.rolledBack++
+	return nil
+}
+
+type singleValRows struct {
+	val  string
+	done bool
+}
+
+func (r *singleValRows) Next() bool {
+	if r.done {
+		return false
+	}
+	r.done = true
+	return true
+}
+
+func (r *singleValRows) Scan(dest ...any) error {
+	*(dest[0].(*string)) = r.val
+	return nil
+}
+func (*singleValRows) Err() error   { return nil }
+func (*singleValRows) Close() error { return nil }
+
+type fakeBeginner struct{ tx db.Transaction }
+
+func (b fakeBeginner) Begin(context.Context) (db.Transaction, error) { return b.tx, nil }
+
+type errExecQueryer struct{ err error }
+
+func (e errExecQueryer) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	return nil, e.err
+}
+
+func (e errExecQueryer) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, e.err
+}
+
+func TestPostgresStoreRequestBackfillMapsForeignKeysEvenWhenBounded(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name       string
+		constraint string
+		input      admin.BackfillInput
+		want       error
+	}{
+		{
+			name:       "unknown scope_id",
+			constraint: "fact_backfill_requests_scope_id_fkey",
+			input:      admin.BackfillInput{ScopeID: "missing-scope"},
+			want:       admin.ErrScopeSelectorNotFound,
+		},
+		{
+			name:       "unknown generation_id",
+			constraint: "fact_backfill_requests_generation_id_fkey",
+			input:      admin.BackfillInput{GenerationID: "missing-gen"},
+			want:       admin.ErrBackfillGenerationNotFound,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			pgErr := boundederr.Wrap(&pgconn.PgError{Code: "23503", ConstraintName: tc.constraint, Message: "fk"})
+			store := &postgresStore{
+				database: errExecQueryer{err: pgErr},
+				now:      func() time.Time { return time.Unix(1700000000, 0).UTC() },
+			}
+			_, err := store.RequestBackfill(context.Background(), tc.input)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("RequestBackfill err = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestPostgresStoreRequestBackfillKeyedAtomicClaimAndRollback(t *testing.T) {
+	t.Parallel()
+
+	t.Run("rolls back claim on FK 23503", func(t *testing.T) {
+		t.Parallel()
+		tx := &fakeBackfillTx{
+			queryRows: [][]any{{"k-1"}},
+			execErr:   boundederr.Wrap(&pgconn.PgError{Code: "23503", ConstraintName: "fact_backfill_requests_scope_id_fkey"}),
+		}
+		store := &postgresStore{
+			beginner: fakeBeginner{tx: tx},
+			now:      func() time.Time { return time.Unix(1700000000, 0).UTC() },
+		}
+		_, _, err := store.RequestBackfillKeyed(context.Background(), "k-1", "fp", time.Unix(0, 0), admin.BackfillInput{ScopeID: "missing"})
+		if !errors.Is(err, admin.ErrScopeSelectorNotFound) {
+			t.Fatalf("err = %v, want ErrScopeSelectorNotFound", err)
+		}
+		if tx.committed != 0 || tx.rolledBack != 1 {
+			t.Fatalf("committed=%d rolledBack=%d, want 0 and 1", tx.committed, tx.rolledBack)
+		}
+	})
+
+	t.Run("commits claim and backfill row together", func(t *testing.T) {
+		t.Parallel()
+		tx := &fakeBackfillTx{queryRows: [][]any{{"k-1"}}}
+		store := &postgresStore{
+			beginner: fakeBeginner{tx: tx},
+			now:      func() time.Time { return time.Unix(1700000000, 0).UTC() },
+		}
+		claim, row, err := store.RequestBackfillKeyed(context.Background(), "k-1", "fp", time.Unix(0, 0), admin.BackfillInput{ScopeID: "ok"})
+		if err != nil {
+			t.Fatalf("err = %v, want nil", err)
+		}
+		if !claim.Claimed || row == nil || row.BackfillRequestID == "" {
+			t.Fatalf("claim=%+v row=%+v, want claimed + row", claim, row)
+		}
+		if tx.committed != 1 || tx.rolledBack != 0 {
+			t.Fatalf("committed=%d rolledBack=%d, want 1 and 0", tx.committed, tx.rolledBack)
+		}
+	})
 }

@@ -316,8 +316,13 @@ func (h *Handler) backfill(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	var (
+		row   *BackfillRequest
+		prior *ReplayIdempotencyClaim
+	)
 	if keyed {
-		prior, proceed := h.claimIdempotencyKey(w, r, backfillOperation, key, backfillFingerprint(input), ma)
+		var proceed bool
+		row, prior, proceed = h.claimOrRunBackfill(w, r, key, input, ma)
 		if !proceed {
 			return
 		}
@@ -333,20 +338,32 @@ func (h *Handler) backfill(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	row, err := h.Store.RequestBackfill(r.Context(), input)
-	if err != nil {
-		// One INSERT: a cancel observed after the server committed it still
-		// answers 499. Without a key a re-run records a second backfill
-		// request; with a key the claim stays in_progress, so a same-key
-		// retry answers 409 and a new key may record a second row.
-		writeMutationFailure(w, r, err, backfillFailedMessage)
-		return
+	if row == nil {
+		var err error
+		row, err = h.Store.RequestBackfill(r.Context(), input)
+		if err != nil {
+			h.writeBackfillFailure(w, r, err, ma)
+			return
+		}
 	}
 	if !h.finishMutation(w, r, backfillOperation, key, 1, backfillOutcome(row), "backfill_accepted", ma) {
 		return
 	}
 
 	querycontract.WriteJSON(w, http.StatusOK, withKey(backfillBody(row), key))
+}
+
+func (h *Handler) writeBackfillFailure(w http.ResponseWriter, r *http.Request, err error, ma mutationAudit) {
+	switch {
+	case errors.Is(err, ErrScopeSelectorNotFound):
+		h.recordRecoveryAction(r.Context(), governanceaudit.DecisionDenied, "backfill_refused_unknown_scope", ma.authCtx, ma.correlationID)
+		querycontract.WriteError(w, http.StatusNotFound, "no ingestion scope matches scope_id")
+	case errors.Is(err, ErrBackfillGenerationNotFound):
+		h.recordRecoveryAction(r.Context(), governanceaudit.DecisionDenied, "backfill_refused_unknown_generation", ma.authCtx, ma.correlationID)
+		querycontract.WriteError(w, http.StatusNotFound, "no scope generation matches generation_id")
+	default:
+		writeMutationFailure(w, r, err, backfillFailedMessage)
+	}
 }
 
 // listReplayEvents queries the durable replay-event audit log.
