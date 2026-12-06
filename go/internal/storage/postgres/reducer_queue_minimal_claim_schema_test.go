@@ -31,6 +31,9 @@ ALTER TABLE fact_work_items
         TEXT NOT NULL DEFAULT '',
     ADD COLUMN IF NOT EXISTS
         provenance_edge_identity_upgrade_required
+        BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS
+        cross_scope_replay_required
         BOOLEAN NOT NULL DEFAULT FALSE
 `
 
@@ -46,6 +49,9 @@ func TestReducerClaimCapabilityColumnsSchemaTracksClaimSQL(t *testing.T) {
 		// migration 096: Ack clears this flag in the same statement that
 		// marks the work succeeded (#7479).
 		"provenance_edge_identity_upgrade_required",
+		// migration 093: Ack preserves stage2b1_backfill payload markers when
+		// cross_scope_replay_required bounces a terminal ACK back to pending (#11943).
+		"cross_scope_replay_required",
 	} {
 		if !strings.Contains(reducerClaimCapabilityColumnsSchemaSQL, column) {
 			t.Errorf("minimal Claim/ClaimBatch schema missing production column %q", column)

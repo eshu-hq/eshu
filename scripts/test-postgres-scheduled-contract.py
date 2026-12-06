@@ -47,6 +47,9 @@ class PostgresScheduledContractTests(unittest.TestCase):
         )
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["supply_chain_index"], (3, 11))
         self.assertIn("disposable_storage", CONTRACT.STORAGE_GROUPS)
+        pattern = "go/internal/storage/postgres/supply/chain/index/*.go"
+        self.assertIn(pattern, CONTRACT.PR_PATHS)
+        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
 
 if __name__ == "__main__":

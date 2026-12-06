@@ -237,6 +237,7 @@ workflows:
   - go/internal/storage/postgres/state_warning_index_live_test.go
   - go/internal/storage/postgres/supersede_prior_failure_fidelity_live_test.go
   - go/internal/storage/postgres/supersede_prior_failure_live_test.go
+  - go/internal/storage/postgres/supply/chain/index/*.go
   - go/internal/storage/postgres/supply/chain/index/concurrency_live_test.go
   - go/internal/storage/postgres/supply/chain/index/cutover_bench_live_test.go
   - go/internal/storage/postgres/supply/chain/index/parity_live_test.go

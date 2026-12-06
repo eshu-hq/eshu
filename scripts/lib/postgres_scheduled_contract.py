@@ -178,6 +178,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/repository_retirement*.go",
     "go/internal/storage/postgres/retention/statements/*.go",
     "go/internal/storage/postgres/search/index/retention/*.go",
+    "go/internal/storage/postgres/supply/chain/index/*.go",
     "go/internal/storage/postgres/testdata/**",
     "go/internal/storage/postgres/workload_candidate_precondition.go",
     "go/internal/storage/postgres/workload_candidate_precondition_corpus_test.go",

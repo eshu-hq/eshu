@@ -30,7 +30,9 @@ flowchart TB
   Guard --> Fan["Holder fan-out reopen\nflag live items, enqueue missing,\nwildcard * above CVE cap"]
   Fan -->|"ReopenHolderDetailed\nresets attempt=0, class=NULL"| RQ["Same reducer queue\nconsumers re-run"]
   Guard -->|"coalesced asset trigger"| AssetQ["Asset dirty triggers\nsupply_chain_impact_asset_dirty_triggers\nSKIP LOCKED + claim_until + version CAS"]
-  AssetQ -->|"ReopenHolderDetailed\n(Stage 2A alongside FindHolderScopes;\nmanifest_dependency guard)"| RQ
+  Intent -.->|"Stage 2B-1 cutover (default-off):\nvuln-intel:// skips finding writes\nand global FindHolderScopes"| CatIdx["Catalog & asset key indexes\nvuln_catalog_* / asset_*_keys\n+ winners cve_owner_idx"]
+  CatIdx -.->|"set-based invalidation\n(fail-closed readiness gate)"| AssetQ
+  AssetQ -->|"ReopenHolderDetailed\n(Stage 2A alongside FindHolderScopes;\nStage 2B-1 asset-owned eval)"| RQ
 ```
 
 ## Walk
