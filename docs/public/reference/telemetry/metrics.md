@@ -469,8 +469,10 @@ children are the `neo4j.execute` spans of each read.
   Registry, AWS, Confluence, Grafana, Prometheus/Mimir, Loki, Tempo, workflow
   coordinator, and webhook intake.
 - [Reducer And Storage Metrics](metrics-reducer-storage.md) covers reducer
-  execution, shared follow-up, graph writes, storage, correlation, drift,
-  supply-chain impact, capacity, and memory.
+  execution, shared follow-up, graph writes, storage, correlation, drift
+  (including `eshu_dp_config_state_drift_repo_reopen_outcomes_total` and
+  `eshu_dp_config_state_drift_runtime_trigger_failures_total`), supply-chain
+  impact, capacity, and memory.
 - [Identity Fact Cache Metrics](metrics-identity-cache.md) covers the reducer
   identity fact epoch cache: loads, shared flights, waiter outcomes, and the
   `identity_epoch_unstable` failure class.
