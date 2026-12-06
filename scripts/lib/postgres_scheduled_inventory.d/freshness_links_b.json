@@ -1,4 +1,12 @@
 {
+  "go/internal/storage/postgres/freshness/links/changed_since_11937_live_test.go": {
+    "group": "freshness_links_b",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links",
+    "tests": [
+      "TestChangedSinceSameScopeLinkJournalDeleteContentionLive",
+      "TestChangedSinceScopeDeleteTriggerAndZeroLockContentionLive"
+    ]
+  },
   "go/internal/storage/postgres/freshness/links/fence_breach_live_test.go": {
     "group": "freshness_links_b",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links",

@@ -98,14 +98,12 @@ type activation struct {
 }
 
 // LinkNext links the scope's oldest activation above its cursor in one
-// transaction and advances the cursor past it. It returns Idle when there is
-// none, and Idle with Deferred when the head is backing off after a counting
-// failure. A lock miss rolls back and returns a non-counting *RetryError. A
-// failure once the link statement ran rolls back and returns a counting
-// *FailureError, which the caller records with RecordFailure. Any other
-// error (begin, the lock reads) rolls back and counts nothing. A context
-// deadline (TransactionDeadline, by default the statement timeout plus 30 s)
-// bounds the transaction.
+// transaction and advances the cursor past it. It returns Idle when the scope
+// no longer exists in ingestion_scopes or has no pending activation, and Idle
+// with Deferred during failure backoff. A cursor lock miss on an existing
+// scope, generation lock miss, or busy slot rolls back and returns a
+// non-counting *RetryError. Failures from the link statement onward return a
+// counting *FailureError for RecordFailure; TransactionDeadline bounds the tx.
 func (w *LinkWriter) LinkNext(ctx context.Context, scopeID string) (LinkResult, error) {
 	if scopeID == "" {
 		return LinkResult{}, errors.New("changed-since link scope_id is required")
@@ -184,6 +182,14 @@ func (w *LinkWriter) linkInTx(
 		return LinkResult{}, err
 	}
 	if !locked {
+		exists, err := scopeExists(ctx, tx, scopeID)
+		if err != nil {
+			return LinkResult{}, err
+		}
+		if !exists {
+			timer.mark(&timer.phases.Locks)
+			return LinkResult{Idle: true, ScopeID: scopeID}, nil
+		}
 		return LinkResult{}, &RetryError{Reason: RetryCursorLocked}
 	}
 	// The caller's candidate list was a hint; the head is re-read here,
@@ -311,6 +317,14 @@ func lockCursor(ctx context.Context, tx db.Transaction, scopeID string) (cursorS
 		state.stateGenerationID = ""
 	}
 	return state, true, rows.Err()
+}
+
+func scopeExists(ctx context.Context, tx db.Transaction, scopeID string) (bool, error) {
+	var exists bool
+	if err := queryOne(ctx, tx, scopeExistsQuery, []any{scopeID}, &exists); err != nil {
+		return false, fmt.Errorf("changed-since link: check scope exists: %w", err)
+	}
+	return exists, nil
 }
 
 func nextActivation(ctx context.Context, tx db.Transaction, scopeID string, afterSeq int64) (activation, bool, error) {

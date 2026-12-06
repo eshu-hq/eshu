@@ -32,14 +32,24 @@ ON CONFLICT (scope_id) DO NOTHING
 `
 
 // lockCursorQuery is the per-scope writer fence. SKIP LOCKED returns no row
-// when another writer holds the scope, which the caller turns into a
-// cursor_locked retry; it never waits.
+// when another writer holds the scope OR when the scope was deleted from
+// ingestion_scopes (so ensureCursorQuery inserted nothing or migration 400's
+// trigger removed the cursor); the caller checks scopeExistsQuery to distinguish
+// a deleted scope (Idle) from a locked cursor (RetryCursorLocked).
 const lockCursorQuery = `
 SELECT COALESCE(state_generation_id, ''), state_activation_seq, digest_version,
        COALESCE(attempt_activation_seq, 0), attempt_count, next_attempt_at
 FROM changed_since_scope_cursor
 WHERE scope_id = $1
 FOR UPDATE SKIP LOCKED
+`
+
+// scopeExistsQuery distinguishes a deleted scope from a locked cursor when
+// lockCursorQuery returns no row: a missing scope_id returns idle rather than
+// emitting a false cursor_locked retry (#11937). Plain primary-key existence
+// check; takes zero row locks.
+const scopeExistsQuery = `
+SELECT EXISTS (SELECT 1 FROM ingestion_scopes WHERE scope_id = $1)
 `
 
 // nextActivationQuery returns the scope's oldest activation above the cursor.

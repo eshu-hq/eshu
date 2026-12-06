@@ -35,8 +35,11 @@ is the multixact shape that deadlocked the projector claim in #7115.
 
 `LinkWriter.LinkNext(scope)` runs one transaction per activation:
 
-1. Lock the cursor row `FOR UPDATE SKIP LOCKED`. No row means another writer
-   holds the scope: `RetryError{cursor_locked}`.
+1. Lock the cursor row `FOR UPDATE SKIP LOCKED`. When no row is returned,
+   check whether `scope_id` still exists in `ingestion_scopes`: if absent
+   (deleted scope), return `Idle` without creating a cursor or emitting a retry;
+   if present, another writer holds the scope and `LinkNext` returns
+   `RetryError{cursor_locked}`.
 2. Read the scope's oldest activation above the cursor. None: idle.
 3. Read the generation. If it is absent, the break is `pruned_before_link`.
    Otherwise set the transaction-local `lock_timeout` to

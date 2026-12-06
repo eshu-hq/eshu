@@ -246,6 +246,11 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
+  - file: go/internal/storage/postgres/freshness/links/changed_since_11937_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11937 Part 2: PR-triggered and daily postgres-scheduled (freshness_links_b) live PG18 -race proofs of migration 400 non-blocking SKIP LOCKED AFTER DELETE trigger on ingestion_scopes with zero foreign keys (#7115), migration 401 cursor-first orphan cleanup, missing-scope idle LinkNext, and zero deadlocks/orphans under concurrent LinkNext + JournalStore + DELETE races"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/freshness/links/fence_breach_live_test.go
     tag: ~
     class: verified_scheduled

@@ -169,14 +169,13 @@ generations a link names, so retention skips them until the link commits.
 When a link's prior was already pruned, the writer rebases instead: it moves
 the state by the same diff, records a root link, and reports the
 `prior_pruned` chain break. `eshu_dp_changed_since_ledger_orphans` watches
-this and stays at zero, apart from a deleted scope until its purge.
+this and stays at zero; a deleted scope skipped while held may show up to 15 m.
 
-A cycle does four things:
-- It journals active generations that have no activation row.
-- It backfills retained chains for scopes that have no journal rows.
-- It links each scope's backlog, with at most
-  `ESHU_CHANGED_SINCE_LINK_WORKERS` scopes at once.
-- It deletes the ledger rows of deleted scopes.
+A cycle journals active generations with no activation row, backfills retained
+chains, and links up to `ESHU_CHANGED_SINCE_LINK_WORKERS` scopes at once;
+steady-state cycles issue no orphan scans. Migration 400's `AFTER DELETE`
+trigger on `ingestion_scopes` cleans up deleted scopes atomically, and a
+15-minute orphan safety sweep reaps any scope skipped while its cursor was held.
 
 A link transaction takes its scope's cursor row, then its generation row, then
 for a full link the generation it links from (the prior), then one of

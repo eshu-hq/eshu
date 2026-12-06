@@ -140,6 +140,9 @@ At 3 AM, read the signals this way:
 - `chain_breaks_total` says why a scope's state stopped following its active
   generation. `reason="prior_pruned"` is the exception: the state did follow
   (a rebase), but the link from the pruned generation is not recorded.
-- `ledger_orphans` above zero for more than a sample or two means a ledger
-  writer wrote a row naming a generation it did not lock: a code defect
-  (arbiter ruling arb-7127-3d, C4), not load.
+- `ledger_orphans` may remain above zero for up to
+  `DefaultOrphanSafetyInterval` (`15m`) when a deleted scope's cursor was
+  skipped by migration `400` while held by an in-flight writer or inserted
+  under a pre-commit snapshot; only a value surviving beyond
+  `DefaultOrphanSafetyInterval` indicates a writer or reaper defect (arbiter
+  ruling arb-7127-3d, C4), not load.

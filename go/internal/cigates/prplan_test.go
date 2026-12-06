@@ -45,6 +45,11 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 		"go/internal/storage/postgres/generation_retention_relock.go",
 		"go/internal/storage/postgres/retention/statements/targeted_candidate_lock.go",
 		"go/internal/storage/postgres/search/index/retention/sql.go",
+		// #11937 Part 2: changed_since scope-delete live proof, links writer, and migrations select postgres-scheduled-live.
+		"go/internal/storage/postgres/freshness/links/changed_since_11937_live_test.go",
+		"go/internal/storage/postgres/freshness/links/link.go",
+		"go/internal/storage/postgres/migrations/400_changed_since_scope_delete_cleanup.sql",
+		"go/internal/storage/postgres/migrations/401_changed_since_orphan_cleanup.sql",
 	} {
 		t.Run(path, func(t *testing.T) {
 			jobs, err := PlanPRWorkflows([]PRWorkflowDefinition{def}, []string{path}, false, "main", "full", nil)
