@@ -241,6 +241,15 @@ func TestCensusGateNonFirstCommaItemAttributesOrFailsClosed(t *testing.T) {
 			t.Errorf("stores = %v, want none: the skipped shape attributes nothing", storeTokens(used))
 		}
 	})
+
+	t.Run("parenthesized mixed SQL source and unrecognized ref stops comma walk", func(t *testing.T) {
+		used := censusFixture(t,
+			"const q = `SELECT f.id FROM (ingestion_scopes s, the) grp, code_function_fingerprint f WHERE f.repo_id = $1`",
+			fixtureKnown())
+		if len(used.Stores) != 0 || len(used.Unresolved) != 0 {
+			t.Errorf("mixed parenthesized item produced stores=%v unresolved=%v, want neither", storeTokens(used), used.Unresolved)
+		}
+	})
 }
 
 // TestKnownRelationsIgnoresCommentAndTemplateProse pins the schema scan:
