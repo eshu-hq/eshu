@@ -329,9 +329,11 @@ func parseCoreserveGrantManifestsDir(t *testing.T, coreserveDir string) (map[str
 			case *ast.CompositeLit:
 				out[fn.Name.Name] = parseGrantSliceLiteral(t, path, fn.Name.Name, expr)
 			case *ast.CallExpr:
-				// Single-call forwarders (e.g. GovernanceAuditAppendGrants) are already covered via mutation.* getters.
+				if !isMutationForwarder(expr) {
+					return nil, fmt.Errorf("%s: exported manifest %s has unsupported body (call is not a zero-arg mutation.* forwarder)", path, fn.Name.Name)
+				}
 			default:
-				return nil, fmt.Errorf("%s: exported manifest %s has unsupported body (neither literal return nor single call forwarder)", path, fn.Name.Name)
+				return nil, fmt.Errorf("%s: exported manifest %s has unsupported body (neither literal return nor single mutation.* forwarder)", path, fn.Name.Name)
 			}
 		}
 	}
@@ -381,13 +383,13 @@ func parseGrantSliceLiteral(t *testing.T, path, fnName string, lit *ast.Composit
 			}
 			switch key.Name {
 			case "Kind":
-				g.Kind = parseObjectKindIdent(t, path, fnName, i, kv.Value)
+				g.Kind = parseMappedIdent(t, path, fnName, i, "ObjectKind", coreserveObjectKinds, kv.Value)
 			case "Schema":
 				g.Schema = parseStringLit(t, path, fnName, i, "Schema", kv.Value)
 			case "Table":
 				g.Table = parseStringLit(t, path, fnName, i, "Table", kv.Value)
 			case "Privilege":
-				g.Privilege = parsePrivilegeIdent(t, path, fnName, i, kv.Value)
+				g.Privilege = parseMappedIdent(t, path, fnName, i, "Privilege", coreservePrivileges, kv.Value)
 			case "Columns":
 				g.Columns = parseStringSliceLit(t, path, fnName, i, kv.Value)
 			case "Trigger":
@@ -420,30 +422,29 @@ var (
 	}
 )
 
-func parseObjectKindIdent(t *testing.T, path, fnName string, row int, expr ast.Expr) mutation.ObjectKind {
+func parseMappedIdent[T any](t *testing.T, path, fnName string, row int, label string, table map[string]T, expr ast.Expr) T {
 	t.Helper()
 	id, ok := expr.(*ast.Ident)
 	if !ok {
-		t.Fatalf("%s %s row %d: Kind expected ident, got %T", path, fnName, row, expr)
+		t.Fatalf("%s %s row %d: %s expected ident, got %T", path, fnName, row, label, expr)
 	}
-	kind, ok := coreserveObjectKinds[id.Name]
+	v, ok := table[id.Name]
 	if !ok {
-		t.Fatalf("%s %s row %d: unrecognized ObjectKind %q", path, fnName, row, id.Name)
+		t.Fatalf("%s %s row %d: unrecognized %s %q", path, fnName, row, label, id.Name)
 	}
-	return kind
+	return v
 }
 
-func parsePrivilegeIdent(t *testing.T, path, fnName string, row int, expr ast.Expr) mutation.Privilege {
-	t.Helper()
-	id, ok := expr.(*ast.Ident)
-	if !ok {
-		t.Fatalf("%s %s row %d: Privilege expected ident, got %T", path, fnName, row, expr)
+func isMutationForwarder(call *ast.CallExpr) bool {
+	if len(call.Args) != 0 {
+		return false
 	}
-	priv, ok := coreservePrivileges[id.Name]
+	sel, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok {
-		t.Fatalf("%s %s row %d: unrecognized Privilege %q", path, fnName, row, id.Name)
+		return false
 	}
-	return priv
+	pkg, ok := sel.X.(*ast.Ident)
+	return ok && pkg.Name == "mutation" && sel.Sel.IsExported()
 }
 
 func TestParseCoreserveGrantManifestsDirFailClosed(t *testing.T) {
@@ -452,6 +453,7 @@ func TestParseCoreserveGrantManifestsDirFailClosed(t *testing.T) {
 		name, src, wantErr string
 	}{
 		{"local slice", "package coreserve\nfunc LocalGrants() []AdminMutationGrant { g := []AdminMutationGrant{}; return g }\n", "unsupported body"},
+		{"helper call", "package coreserve\nfunc HelperGrants() []AdminMutationGrant { return buildGrants() }\n", "unsupported body"},
 		{"parameterized", "package coreserve\nfunc ParamGrants(x string) []AdminMutationGrant { return nil }\n", "takes parameters"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
