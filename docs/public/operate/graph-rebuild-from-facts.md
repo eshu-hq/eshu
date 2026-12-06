@@ -355,14 +355,13 @@ watch -n 10 "curl -fsS \
 You are waiting for `pending`, `retrying`, `failed`, and `dead_letter` all at
 zero. That is the rebuild's terminal state and the number to time.
 
-On a collector-off stack (one ingester shard with scheduled sync off),
-the ingester runs the deferred relationship maintenance pass once at startup —
-look for `deferred_backfill_completed` in the ingester log shortly after step 6
-starts it. That pass publishes the backward evidence the workload and cross-repo
-families wait on; without it they stay in readiness retry (#7665). The pass fires
-once per ingester process, so if you ran recovery while the ingester was already
-up — an out-of-band recovery rather than this procedure, which stops the workers
-first — restart the ingester so the startup pass runs after the recovery.
+On a collector-off stack, convergence no longer relies on an ingester startup
+sweep (#11942 Stage 2B): the reducer's `ActivationObligationRunner`,
+`ProducerActivationRunner`, and sharded `RelationshipBackstopRunner` loops
+publish `backward_evidence_committed` and wake workload and cross-repo families
+automatically. Whole-corpus deferred maintenance runs only through
+`eshu-bootstrap-index`; do not restart the ingester waiting for a startup
+`deferred_backfill_completed` log line.
 
 ### 8. Verify
 

@@ -5,13 +5,15 @@ Durable exact-generation activation obligations for issue #7584
 
 ## Why it exists
 
-The ingester runs deferred relationship maintenance after a shard drains. A
-quiet repository can have its new generation activated by the projector's
-`ProjectorQueue.Ack` after that pass already ran. Nothing then publishes the
-new generation's own `backward_evidence_committed` phase, so every
-`deployment_mapping` row for it retries on the not-ready schedule until some
-unrelated commit triggers another pass. The obligation records the gap in the
-Ack transaction itself, so it cannot be lost.
+Historically the ingester ran deferred relationship maintenance after a shard
+drained; since #11942 Stage 2B that work lives in the reducer's obligation,
+producer-activation, and sharded backstop loops (with whole-corpus passes
+restricted to `eshu-bootstrap-index`). A quiet repository can have its new
+generation activated by the projector's `ProjectorQueue.Ack` without an
+out-of-band sweep running for it. Nothing would otherwise publish the new
+generation's `backward_evidence_committed` phase, leaving `deployment_mapping`
+rows retrying on the not-ready schedule. The obligation records the activation
+in the Ack transaction itself so the reducer handles it durably.
 
 ## Flow
 

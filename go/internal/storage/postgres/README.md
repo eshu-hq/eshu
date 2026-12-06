@@ -149,12 +149,12 @@ High-signal invariants for this package:
   (`eshu_search_index_*`) plus write-fenced derived vector metadata/values
   (`EshuSearchVectorScopeStateStore`), keeping startup seeding fast without
   corpus-wide fact scans.
-- Deferred relationship maintenance coordinates sharded ingesters through
-  `deferred_maintenance_barriers` / `deferred_maintenance_barrier_arrivals`,
-  commits per-repository batches under sorted per-repo advisory locks, reopens
-  follow-up work in one separate transaction without fleet locks, and keeps
-  non-committing shard arrivals join-only (`HasCommitted`) after each shard's
-  one startup pass.
+- Deferred relationship maintenance runs whole-corpus barrier epochs strictly
+  from `eshu-bootstrap-index` (`deferred_maintenance_barriers` /
+  `deferred_maintenance_barrier_arrivals`, committing per-repository batches
+  under sorted per-repo advisory locks); live ingestion no longer runs
+  ingester-side sweeps, using reducer activation-obligation, producer-activation,
+  and sharded backstop loops instead (#11942 Stage 2B).
 - `value_flow_fixpoint_components` caches solved value-flow components by
   content-derived key across restarts and replicas.
 
