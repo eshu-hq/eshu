@@ -291,7 +291,9 @@ func cleanupInvalidIndexesAfterFailure(
 		return
 	}
 	defer func() {
-		_ = resetSessionTimeouts(cleanupCtx, fallback)
+		if resetErr := resetSessionTimeouts(cleanupCtx, fallback); resetErr != nil {
+			fallback.Taint()
+		}
 		unlocked, unlockErr := unlockReindex(cleanupCtx, fallback, canonicalLeaf)
 		if unlockErr != nil || !unlocked {
 			fallback.Taint()

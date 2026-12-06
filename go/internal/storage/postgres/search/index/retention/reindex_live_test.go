@@ -488,9 +488,13 @@ VALUES ($1, $2, 'holder2-doc', 'tk-h2', 'holder2', 1)`, f.scope, f.active); err 
 	dropWaitDeadline := time.Now().Add(10 * time.Second)
 	for {
 		var dropping int
-		_ = f.db.QueryRowContext(f.ctx, `SELECT count(*) FROM pg_stat_activity
+		if err := f.db.QueryRowContext(f.ctx, `SELECT count(*) FROM pg_stat_activity
 WHERE datname = current_database() AND pid <> pg_backend_pid() AND state = 'active'
-  AND query LIKE 'DROP INDEX CONCURRENTLY%'`).Scan(&dropping)
+  AND query LIKE 'DROP INDEX CONCURRENTLY%'`).Scan(&dropping); err != nil {
+			_ = holder2Tx.Rollback()
+			_ = holder2Conn.Close()
+			t.Fatalf("poll pg_stat_activity for DROP INDEX CONCURRENTLY: %v", err)
+		}
 		if dropping > 0 || time.Now().After(dropWaitDeadline) {
 			break
 		}
@@ -545,10 +549,15 @@ VALUES ($1, $2, 'holder3-doc', 'tk-h3', 'holder3', 1)`, f.scope, f.active); err 
 	waitDeadline := time.Now().Add(10 * time.Second)
 	for {
 		var waiting int
-		_ = f.db.QueryRowContext(f.ctx, `SELECT count(*) FROM pg_stat_activity
+		if err := f.db.QueryRowContext(f.ctx, `SELECT count(*) FROM pg_stat_activity
 WHERE datname = current_database() AND pid <> pg_backend_pid() AND state = 'active'
   AND query LIKE 'REINDEX INDEX CONCURRENTLY%' AND wait_event_type = 'Lock'
-  AND wait_event IN ('virtualxid', 'VirtualXactLock')`).Scan(&waiting)
+  AND wait_event IN ('virtualxid', 'VirtualXactLock')`).Scan(&waiting); err != nil {
+			cancelFn()
+			_ = holder3Tx.Rollback()
+			_ = holder3Conn.Close()
+			t.Fatalf("poll pg_stat_activity for REINDEX VirtualXactLock: %v", err)
+		}
 		if waiting > 0 || time.Now().After(waitDeadline) {
 			break
 		}
