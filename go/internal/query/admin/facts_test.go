@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
@@ -365,4 +366,120 @@ func TestAdminHandler_ReplayEventsQuery_NoStore(t *testing.T) {
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want %d", w.Code, http.StatusServiceUnavailable)
 	}
+}
+
+type atomicBackfillStore struct {
+	*stubAdminStore
+	failScopes map[string]error
+	claims     map[string]ReplayIdempotencyClaim
+	inserts    int
+}
+
+func (s *atomicBackfillStore) RequestBackfillKeyed(
+	_ context.Context,
+	key, fingerprint string,
+	_ time.Time,
+	input BackfillInput,
+) (ReplayIdempotencyClaim, *BackfillRequest, error) {
+	if s.claims == nil {
+		s.claims = map[string]ReplayIdempotencyClaim{}
+	}
+	if prior, ok := s.claims[key]; ok {
+		return prior, nil, nil
+	}
+	if err, bad := s.failScopes[input.ScopeID]; bad {
+		return ReplayIdempotencyClaim{Claimed: true}, nil, err
+	}
+	if err, bad := s.failScopes[input.GenerationID]; bad {
+		return ReplayIdempotencyClaim{Claimed: true}, nil, err
+	}
+	s.inserts++
+	scope := input.ScopeID
+	row := &BackfillRequest{BackfillRequestID: "bf-1", ScopeID: &scope, CreatedAt: keylessFixtureTime}
+	s.claims[key] = ReplayIdempotencyClaim{Status: ReplayRequestStatusInProgress, Fingerprint: fingerprint}
+	return ReplayIdempotencyClaim{Claimed: true}, row, nil
+}
+
+func (s *atomicBackfillStore) CompleteReplayIdempotency(_ context.Context, key string, count int, ids []string, _ time.Time) error {
+	row := s.claims[key]
+	row.Status = ReplayRequestStatusCompleted
+	row.ReplayedCount = count
+	row.WorkItemIDs = append([]string(nil), ids...)
+	s.claims[key] = row
+	return nil
+}
+
+func TestAdminHandler_Backfill_UnknownScopeAndGeneration(t *testing.T) {
+	cases := []struct {
+		name       string
+		body       map[string]any
+		err        error
+		wantReason string
+	}{
+		{
+			name:       "unknown scope_id",
+			body:       map[string]any{"scope_id": "missing-scope"},
+			err:        ErrScopeSelectorNotFound,
+			wantReason: "backfill_refused_unknown_scope",
+		},
+		{
+			name:       "unknown generation_id",
+			body:       map[string]any{"generation_id": "missing-gen"},
+			err:        ErrBackfillGenerationNotFound,
+			wantReason: "backfill_refused_unknown_generation",
+		},
+	}
+	for _, tc := range cases {
+		t.Run("keyless/"+tc.name, func(t *testing.T) {
+			auditLog := &recordingAudit{}
+			h := &Handler{
+				Store: &stubAdminStore{backfillErr: tc.err},
+				Audit: auditLog,
+			}
+			mux := newAdminMux(h)
+
+			w := postJSON(mux, "/api/v0/admin/backfill", tc.body)
+			if w.Code != http.StatusNotFound {
+				t.Fatalf("status = %d, want 404; body = %s", w.Code, w.Body.String())
+			}
+			assertReasons(t, auditLog, tc.wantReason)
+		})
+	}
+}
+
+func TestAdminHandler_Backfill_KeyedUnknownScopeDoesNotStrandKey(t *testing.T) {
+	store := &atomicBackfillStore{
+		stubAdminStore: &stubAdminStore{},
+		failScopes: map[string]error{
+			"missing-scope": ErrScopeSelectorNotFound,
+			"missing-gen":   ErrBackfillGenerationNotFound,
+		},
+	}
+	auditLog := &recordingAudit{}
+	h := &Handler{Store: store, Audit: auditLog}
+
+	first := serveKeyed(t, h, finalizeRoute{path: "/api/v0/admin/backfill"}, `{"scope_id":"missing-scope"}`, "bf-key-1")
+	if first.Code != http.StatusNotFound {
+		t.Fatalf("unknown scope status = %d, want 404: %s", first.Code, first.Body.String())
+	}
+	if len(store.claims) != 0 {
+		t.Fatalf("ledger claims = %+v, want zero stranded rows after 404", store.claims)
+	}
+
+	genMiss := serveKeyed(t, h, finalizeRoute{path: "/api/v0/admin/backfill"}, `{"generation_id":"missing-gen"}`, "bf-key-1")
+	if genMiss.Code != http.StatusNotFound {
+		t.Fatalf("unknown generation status = %d, want 404: %s", genMiss.Code, genMiss.Body.String())
+	}
+	if len(store.claims) != 0 {
+		t.Fatalf("ledger claims after generation miss = %+v, want zero", store.claims)
+	}
+
+	retry := serveKeyed(t, h, finalizeRoute{path: "/api/v0/admin/backfill"}, `{"scope_id":"valid-scope"}`, "bf-key-1")
+	if retry.Code != http.StatusOK {
+		t.Fatalf("retry with valid scope status = %d, want 200: %s", retry.Code, retry.Body.String())
+	}
+	if store.inserts != 1 || store.claims["bf-key-1"].Status != ReplayRequestStatusCompleted {
+		t.Fatalf("inserts = %d, claim = %+v; want 1 insert and completed claim", store.inserts, store.claims["bf-key-1"])
+	}
+	assertReasons(t, auditLog, "backfill_refused_unknown_scope", "backfill_refused_unknown_generation", "backfill_accepted")
 }

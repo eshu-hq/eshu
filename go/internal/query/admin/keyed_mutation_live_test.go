@@ -95,10 +95,11 @@ func keyedLiveRoundJobs(round int) []keyedLiveJob {
 // Idempotency-Key from two replica pools at once (#11759). The conflict
 // domains are the ledger row per key (primary key), the scope's
 // fact_work_items rows, the repository_reindex_requests rows, the one
-// runtime_ingester_control row, and insert-only fact_backfill_requests. No
-// transaction spans the claim and the mutation, so the proof must show
-// exactly one execution per key, no 5xx (a 40P01 answers 500), no stranded
-// key, and one audit row per answered request.
+// runtime_ingester_control row, and insert-only fact_backfill_requests. Except
+// for keyed backfill — where RequestBackfillKeyed wraps the ledger claim and
+// insert in one transaction (#11778) — no transaction spans the claim and the
+// mutation, so the proof must show exactly one execution per key, no 5xx (a
+// 40P01 answers 500), no stranded key, and one audit row per answered request.
 func TestKeyedAdminMutationsContentionLive(t *testing.T) {
 	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
 	if dsn == "" {

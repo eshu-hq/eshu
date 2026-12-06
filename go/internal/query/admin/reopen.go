@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/admin/audit"
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // Reopenable domains for POST /api/v0/admin/reopen: the three domains the
@@ -183,6 +184,7 @@ func (h *Handler) reopen(w http.ResponseWriter, r *http.Request) {
 		h.respondDuplicateReopen(w, r.Context(), req, claim, fingerprint, authCtx, correlationID)
 		return
 	}
+	h.recordReplayLedgerOutcome(r.Context(), telemetry.AdminReplayLedgerOperationReopen, telemetry.AdminReplayLedgerOutcomeClaimed)
 
 	res, err := h.Store.ReopenCompletedWork(r.Context(), ReopenFilter{
 		Domain:  req.Domain,
@@ -270,6 +272,7 @@ func (h *Handler) respondDuplicateReopen(
 	correlationID string,
 ) {
 	if claim.Fingerprint != "" && claim.Fingerprint != fingerprint {
+		h.recordReplayLedgerOutcome(ctx, telemetry.AdminReplayLedgerOperationReopen, telemetry.AdminReplayLedgerOutcomeKeyReuse)
 		h.recordRecoveryAction(ctx, governanceaudit.DecisionDenied, "reopen_idempotency_key_reused", authCtx, correlationID)
 		querycontract.WriteError(w, http.StatusConflict, "idempotency_key was already used with different reopen parameters")
 		return
@@ -278,9 +281,11 @@ func (h *Handler) respondDuplicateReopen(
 	// claim and the read (e.g. a concurrent prune). Fail closed and ask the
 	// caller to retry rather than report a false duplicate success.
 	if claim.Status != ReplayRequestStatusCompleted {
+		h.recordReplayLedgerOutcome(ctx, telemetry.AdminReplayLedgerOperationReopen, telemetry.AdminReplayLedgerOutcomeInProgress)
 		querycontract.WriteError(w, http.StatusConflict, "a reopen for this idempotency_key is already in progress")
 		return
 	}
+	h.recordReplayLedgerOutcome(ctx, telemetry.AdminReplayLedgerOperationReopen, telemetry.AdminReplayLedgerOutcomeDuplicate)
 	h.recordRecoveryAction(ctx, governanceaudit.DecisionAllowed, "reopen_idempotent_replay", authCtx, correlationID)
 	querycontract.WriteJSON(w, http.StatusOK, map[string]any{
 		"status":               "reopened",

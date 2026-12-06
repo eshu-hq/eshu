@@ -261,6 +261,7 @@ func TestNewInstrumentsNoError(t *testing.T) {
 	assert.NotNil(t, inst.DerivedScopesPurged, "DerivedScopesPurged counter should be registered")
 	assert.NotNil(t, inst.DerivedScopeCommitsRefused, "DerivedScopeCommitsRefused counter should be registered")
 	assert.NotNil(t, inst.CollectorTerminalFailureAcknowledgements, "CollectorTerminalFailureAcknowledgements counter should be registered")
+	assert.NotNil(t, inst.AdminReplayLedgerOutcomes, "AdminReplayLedgerOutcomes counter should be registered")
 	assert.NotNil(t, inst.RuntimeDeclarationQueryDuration, "RuntimeDeclarationQueryDuration histogram should be registered")
 	assert.NotNil(t, inst.RuntimeDeclarationQueryExcluded, "RuntimeDeclarationQueryExcluded counter should be registered")
 }

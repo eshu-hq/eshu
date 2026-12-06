@@ -220,6 +220,7 @@ func (h *Handler) acknowledge(w http.ResponseWriter, r *http.Request) {
 		h.respondDuplicate(w, r, req, claim, fingerprint, authCtx, correlationID, scopeHash)
 		return
 	}
+	h.countLedgerOutcome(r.Context(), telemetry.AdminReplayLedgerOutcomeClaimed)
 
 	result, err := h.Acknowledger.Acknowledge(r.Context(), storeReq)
 	if err != nil {
@@ -268,14 +269,17 @@ func (h *Handler) respondDuplicate(
 	scopeHash string,
 ) {
 	if claim.Fingerprint != "" && claim.Fingerprint != fingerprint {
+		h.countLedgerOutcome(r.Context(), telemetry.AdminReplayLedgerOutcomeKeyReuse)
 		h.refuse(r.Context(), "ack_idempotency_key_reused", authCtx, correlationID, scopeHash)
 		querycontract.WriteError(w, http.StatusConflict, "idempotency_key was already used with a different collector_kind, instance_id, or scope_id")
 		return
 	}
 	if claim.Status != admin.ReplayRequestStatusCompleted {
+		h.countLedgerOutcome(r.Context(), telemetry.AdminReplayLedgerOutcomeInProgress)
 		querycontract.WriteError(w, http.StatusConflict, "an acknowledgement for this idempotency_key is already in progress")
 		return
 	}
+	h.countLedgerOutcome(r.Context(), telemetry.AdminReplayLedgerOutcomeDuplicate)
 	h.count(r.Context(), outcomeDuplicate)
 	h.record(r.Context(), governanceaudit.DecisionAllowed, "ack_idempotent_replay", authCtx, correlationID, scopeHash)
 	body := map[string]any{"status": "duplicate", "idempotency_key": req.IdempotencyKey}
@@ -331,6 +335,13 @@ func (h *Handler) count(ctx context.Context, outcome string) {
 	}
 	h.Instruments.CollectorTerminalFailureAcknowledgements.Add(ctx, 1,
 		metric.WithAttributes(telemetry.AttrOutcome(outcome)))
+}
+
+func (h *Handler) countLedgerOutcome(ctx context.Context, outcome string) {
+	if h.Instruments == nil || h.Instruments.AdminReplayLedgerOutcomes == nil {
+		return
+	}
+	h.Instruments.RecordAdminReplayLedgerOutcome(ctx, telemetry.AdminReplayLedgerOperationAcknowledge, outcome)
 }
 
 // refuse counts a refused request and records the denial.

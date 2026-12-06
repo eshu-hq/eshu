@@ -370,7 +370,7 @@ const AdminQueries = `
       "post": {
         "tags": ["admin"],
         "summary": "Request a backfill",
-        "description": "A 503 with Retry-After means the request checkpoint step failed, a transient condition that is safe to retry; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. At least one selector is required: scope_id or generation_id. Without an Idempotency-Key header a repeated request records a second backfill request row; with one, a same-key retry answers the first row with duplicate true and records nothing. Every request that runs writes a backfill_accepted audit event after the insert.",
+        "description": "A 503 with Retry-After means the request checkpoint step failed, a transient condition that is safe to retry; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. At least one selector is required: scope_id or generation_id. An unknown scope_id or generation_id answers 404 with a backfill_refused_unknown_scope or backfill_refused_unknown_generation audit event. Without an Idempotency-Key header a repeated request records a second backfill request row; with one, the ledger claim and insert run atomically in one transaction so a 404 or insert failure rolls the claim back and leaves the key unused, while a same-key retry after success answers the first row with duplicate true and records nothing. Every request that runs writes a backfill_accepted audit event after the insert.",
         "parameters": [` + adminIdempotencyKeyParameter + `],
         "requestBody": {
           "required": true,
@@ -391,6 +391,7 @@ const AdminQueries = `
         "responses": {
           "200": {"description": "Backfill request results", "content": {"application/json": {"schema": {"type": "object", "description": "Backfill request record. Owner: admin.backfill.", "required": ["status", "backfill_request"], "properties": {"status": {"type": "string", "enum": ["accepted"], "description": "Request disposition. Owner: admin.backfill."}, "backfill_request": ` + adminBackfillRequestSchema + `, ` + adminKeyedFields + `}}}}},
           "400": {"$ref": "#/components/responses/BadRequest"},
+          "404": {"$ref": "#/components/responses/NotFound"},
           "409": {"description": "Idempotency-Key conflict: the key was used for a different request, or the first request with it has not recorded its outcome.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}}},
           "500": {"$ref": "#/components/responses/InternalError"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}

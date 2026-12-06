@@ -67,13 +67,19 @@ Layout:
   routes answer byte-for-byte as before and never touch the ledger. Present,
   the key is claimed on `admin_replay_requests` in one autocommit statement
   after the side-effect-free refusals (keyed skip resolves its selector
-  first; repository reindex resolves every selector first), the unchanged
+  first; repository reindex resolves every selector first; keyed Postgres
+  backfill claims and inserts atomically in one transaction so an unknown
+  `scope_id` or `generation_id` answers 404 or a failing insert rolls back
+  with no stranded ledger row, #11778), the unchanged
   mutation runs, and `finishMutation` records the outcome and the accepted
   audit event on the finalize context. The fingerprint is the sha256 of a
   canonical JSON struct naming the operation. `keyed_outcome.go` encodes
   each outcome into the ledger's count and string list and rebuilds the
   duplicate answer. Keyed or not, every request that runs writes its
-  `<operation>_accepted` audit event after the mutation.
+  `<operation>_accepted` audit event after the mutation, and ledger-backed
+  mutations increment `eshu_dp_admin_replay_ledger_outcomes_total` by closed
+  `operation` and `outcome` (`claimed`, `duplicate`, `in_progress`, `key_reuse`)
+  (#11779).
 - `mutation_mounts.go` — `RequireSharedPrincipal` and nine per-route
   mutation mounts (`MountRefinalize`, `MountRecoverGenerations`,
   `MountReplay`, `MountReopen`, `MountRetireUnclaimedWorkflowItems`,

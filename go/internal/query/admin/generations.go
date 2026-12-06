@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // recoverGenerationsRequest is the operator recovery request body. It re-drives
@@ -113,6 +114,7 @@ func (h *Handler) recoverGenerations(w http.ResponseWriter, r *http.Request) {
 		h.respondDuplicateRecoverGenerations(w, r, req, claim, fingerprint, authCtx, correlationID)
 		return
 	}
+	h.recordReplayLedgerOutcome(r.Context(), telemetry.AdminReplayLedgerOperationRecoverGenerations, telemetry.AdminReplayLedgerOutcomeClaimed)
 
 	result, err := h.Recovery.Refinalize(r.Context(), recovery.RefinalizeFilter{
 		ScopeIDs:  req.ScopeIDs,
@@ -187,6 +189,7 @@ func (h *Handler) respondDuplicateRecoverGenerations(
 	correlationID string,
 ) {
 	if claim.Fingerprint != "" && claim.Fingerprint != fingerprint {
+		h.recordReplayLedgerOutcome(r.Context(), telemetry.AdminReplayLedgerOperationRecoverGenerations, telemetry.AdminReplayLedgerOutcomeKeyReuse)
 		h.recordRecoveryAction(r.Context(), governanceaudit.DecisionDenied, "recover_generations_idempotency_key_reused", authCtx, correlationID)
 		// The fingerprint covers both the scope list and the all_scopes flag, so
 		// this also fires when a key from a scoped recovery is reused for a
@@ -196,9 +199,11 @@ func (h *Handler) respondDuplicateRecoverGenerations(
 		return
 	}
 	if claim.Status != ReplayRequestStatusCompleted {
+		h.recordReplayLedgerOutcome(r.Context(), telemetry.AdminReplayLedgerOperationRecoverGenerations, telemetry.AdminReplayLedgerOutcomeInProgress)
 		querycontract.WriteError(w, http.StatusConflict, "a recovery for this idempotency_key is already in progress")
 		return
 	}
+	h.recordReplayLedgerOutcome(r.Context(), telemetry.AdminReplayLedgerOperationRecoverGenerations, telemetry.AdminReplayLedgerOutcomeDuplicate)
 	h.recordRecoveryAction(r.Context(), governanceaudit.DecisionAllowed, "recover_generations_idempotent_replay", authCtx, correlationID)
 	querycontract.WriteJSON(w, http.StatusOK, map[string]any{
 		"status":          "recovered",

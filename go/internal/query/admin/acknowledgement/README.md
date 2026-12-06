@@ -92,6 +92,8 @@ no further write. See
   unconfigured service, and a key still in progress are not counted; they are
   on the request span, and a store fault also records the audit event
   `ack_failed`.
+- Shared counter `eshu_dp_admin_replay_ledger_outcomes_total{operation="acknowledge",outcome}`:
+  `claimed`, `duplicate`, `in_progress`, `key_reuse` (#11779).
 - INFO log `collector terminal failure acknowledged` with the bounded kind,
   instance, and class.
 - One `admin_recovery_action` governance audit event per decision with a bounded

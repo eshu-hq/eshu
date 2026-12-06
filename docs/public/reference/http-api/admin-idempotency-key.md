@@ -42,10 +42,16 @@ what is written, operator notes included.
 | Same key while the first request has not recorded its outcome | `409` `a request for this Idempotency-Key is already in progress`. Nothing runs. |
 | Same key, different request | `409` `Idempotency-Key was already used with a different request`. Nothing runs. |
 
-Two requests with the same key that arrive together get one execution. The
-other answers `409` in progress until the first records its outcome; a retry
-after that gets the recorded outcome. Requests are not made to wait for each
-other.
+Two requests with the same key that arrive together get one execution. For
+dead-letter, skip, and reindex, the claim is an autocommit statement so
+requests are not made to wait for each other: the second answers `409` in
+progress until the first records its outcome, and a retry after that gets the
+recorded outcome. For keyed backfill, `RequestBackfillKeyed` wraps the ledger
+claim and backfill insert in one transaction, so a concurrent same-key request
+waits on the ledger row until the first transaction commits or rolls back: if
+it commits, the second sees the claimed row (`409` in progress until
+finalized, or `200` duplicate once finalized); if it rolls back (for example on
+an unknown-selector `404` or insert failure), the second wins the claim.
 
 What a duplicate answer carries:
 
@@ -72,17 +78,30 @@ can use the same key:
 - Reindex on an API instance with no admin store answers `503`
   `admin store not configured`, because the ledger lives in that store.
 
-Because the checks run first, a retry of a completed skip or repository
-reindex whose selector has since become ambiguous or unresolvable gets that
-refusal, not the recorded outcome. Reopen and the acknowledgement route make
-the same trade.
+Keyed backfill achieves the same unused-key guarantee through an atomic
+transaction (`RequestBackfillKeyed`) instead of a pre-claim lookup: the ledger
+claim and the `fact_backfill_requests` insert run in one transaction, so an
+unknown `scope_id` (`404` `no ingestion scope matches scope_id`), an unknown
+`generation_id` (`404` `no scope generation matches generation_id`), or an
+insert failure rolls the claim back and leaves the key unused and reusable.
+
+Because skip and repository reindex checks run first, a retry of a completed
+skip or repository reindex whose selector has since become ambiguous or
+unresolvable gets that refusal, not the recorded outcome. Reopen and the
+acknowledgement route make the same trade. By contrast, a retry of a completed
+keyed backfill hits the claimed ledger row first and answers the recorded
+outcome (`duplicate: true`) without re-inserting.
 
 ## Keys that stay in progress
 
-A key has no expiry. If the mutation fails, or it applied but recording its
-outcome failed, the key stays in progress and every retry with it answers
-`409`. Inspect the state the route writes, then use a new key. For backfill,
-check `fact_backfill_requests` first: a new key records a second row.
+A key has no expiry. For dead-letter, skip, and reindex, if the mutation
+fails, or it applied but recording its outcome failed, the key stays in
+progress and every retry with it answers `409`. For keyed backfill, an
+unknown-selector `404` or insert failure rolls the claim back atomically, so
+only a failed post-commit ledger finalize leaves a backfill key `in_progress`.
+When a key stays in progress, inspect the state the route writes, then use a
+new key. For backfill, check `fact_backfill_requests` first: a new key records
+a second row.
 
 ## Audit events
 
@@ -94,6 +113,8 @@ event after the mutation, with or without a key: `backfill_accepted`,
 
 - `<operation>_refused_invalid_idempotency_key`
 - `<operation>_idempotency_key_reused`
+- `backfill_refused_unknown_scope`
+- `backfill_refused_unknown_generation`
 - `skip_refused_ambiguous_scope`
 - `repository_reindex_refused_unresolved_selectors`
 

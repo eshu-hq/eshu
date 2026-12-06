@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -11,11 +12,13 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
 	"github.com/eshu-hq/eshu/go/internal/query/admin/audit"
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // idempotencyKeyHeader carries the optional client-stable key of a
@@ -116,6 +119,47 @@ func (h *Handler) readIdempotencyKey(
 // request itself: the claim failed, the key was used for a different
 // request (409 plus a deny event), or the first request has not finalized
 // (409, no event, as replay).
+type keyedBackfillStore interface {
+	RequestBackfillKeyed(
+		ctx context.Context,
+		key, fingerprint string,
+		now time.Time,
+		input BackfillInput,
+	) (ReplayIdempotencyClaim, *BackfillRequest, error)
+}
+
+func (h *Handler) claimOrRunBackfill(
+	w http.ResponseWriter, r *http.Request, key string, input BackfillInput, ma mutationAudit,
+) (row *BackfillRequest, prior *ReplayIdempotencyClaim, proceed bool) {
+	fingerprint := backfillFingerprint(input)
+	if atomicStore, ok := h.Store.(keyedBackfillStore); ok {
+		claim, inserted, err := atomicStore.RequestBackfillKeyed(r.Context(), key, fingerprint, h.now(), input)
+		if err != nil {
+			if !claim.Claimed {
+				writeMutationFailure(w, r, err, backfillClaimFailedMessage)
+				return nil, nil, false
+			}
+			h.writeBackfillFailure(w, r, err, ma)
+			return nil, nil, false
+		}
+		if !claim.Claimed {
+			prior, ok := h.classifyClaimOutcome(w, r, backfillOperation, claim, fingerprint, ma)
+			return nil, prior, ok
+		}
+		h.recordReplayLedgerOutcome(r.Context(), backfillOperation.reasonPrefix, telemetry.AdminReplayLedgerOutcomeClaimed)
+		return inserted, nil, true
+	}
+	prior, ok := h.claimIdempotencyKey(w, r, backfillOperation, key, fingerprint, ma)
+	return nil, prior, ok
+}
+
+func (h *Handler) recordReplayLedgerOutcome(ctx context.Context, operation, outcome string) {
+	if h.Instruments == nil || h.Instruments.AdminReplayLedgerOutcomes == nil {
+		return
+	}
+	h.Instruments.RecordAdminReplayLedgerOutcome(ctx, operation, outcome)
+}
+
 func (h *Handler) claimIdempotencyKey(
 	w http.ResponseWriter, r *http.Request, op keyedOperation, key, fingerprint string, ma mutationAudit,
 ) (prior *ReplayIdempotencyClaim, proceed bool) {
@@ -129,9 +173,17 @@ func (h *Handler) claimIdempotencyKey(
 		return nil, false
 	}
 	if claim.Claimed {
+		h.recordReplayLedgerOutcome(r.Context(), op.reasonPrefix, telemetry.AdminReplayLedgerOutcomeClaimed)
 		return nil, true
 	}
+	return h.classifyClaimOutcome(w, r, op, claim, fingerprint, ma)
+}
+
+func (h *Handler) classifyClaimOutcome(
+	w http.ResponseWriter, r *http.Request, op keyedOperation, claim ReplayIdempotencyClaim, fingerprint string, ma mutationAudit,
+) (prior *ReplayIdempotencyClaim, proceed bool) {
 	if claim.Fingerprint != "" && claim.Fingerprint != fingerprint {
+		h.recordReplayLedgerOutcome(r.Context(), op.reasonPrefix, telemetry.AdminReplayLedgerOutcomeKeyReuse)
 		h.recordRecoveryAction(r.Context(), governanceaudit.DecisionDenied, op.reasonPrefix+"_idempotency_key_reused", ma.authCtx, ma.correlationID)
 		querycontract.WriteError(w, http.StatusConflict, idempotencyKeyReusedMessage)
 		return nil, false
@@ -139,9 +191,11 @@ func (h *Handler) claimIdempotencyKey(
 	// An empty status means the row vanished between the conflicting claim
 	// and the read; fail closed instead of reporting a false duplicate.
 	if claim.Status != ReplayRequestStatusCompleted {
+		h.recordReplayLedgerOutcome(r.Context(), op.reasonPrefix, telemetry.AdminReplayLedgerOutcomeInProgress)
 		querycontract.WriteError(w, http.StatusConflict, idempotencyKeyInProgressMessage)
 		return nil, false
 	}
+	h.recordReplayLedgerOutcome(r.Context(), op.reasonPrefix, telemetry.AdminReplayLedgerOutcomeDuplicate)
 	return &claim, true
 }
 
