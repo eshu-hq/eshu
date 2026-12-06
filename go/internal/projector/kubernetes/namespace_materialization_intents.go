@@ -15,8 +15,9 @@ import (
 // BuildNamespaceMaterializationReducerIntent builds one
 // kubernetes_namespace_materialization intent for each scope generation that
 // contains live namespace facts or is a complete Kubernetes live snapshot
-// (FreshnessHint equal to "complete" or "complete:<digest>" with a non-empty
-// digest suffix). The reducer handler loads every namespace fact in that
+// (FreshnessHint equal to legacy "complete" or the satellite digest format
+// "complete:<64-lowercase-hex-sha256>" from
+// eshu-hq/eshu-collector-kubernetes-live#38). The reducer handler loads every namespace fact in that
 // generation, so the projector emits one scope-keyed intent rather than one
 // work item per namespace. Complete snapshots return an intent even when empty
 // so the reducer can retract namespaces that disappeared; partial empty

@@ -287,6 +287,22 @@ func TestNamespaceMaterializationIntentPreservesFactAndReconciliationContract(t 
 			},
 		},
 		{
+			name:       "complete hint with 63-char lowercase hex suffix rejected",
+			scopeValue: completeKubernetesScope(scopeID, "prod-us-east-1"),
+			generation: scope.ScopeGeneration{
+				GenerationID:  generationID,
+				FreshnessHint: "complete:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b85",
+			},
+		},
+		{
+			name:       "complete hint with 65-char lowercase hex suffix rejected",
+			scopeValue: completeKubernetesScope(scopeID, "prod-us-east-1"),
+			generation: scope.ScopeGeneration{
+				GenerationID:  generationID,
+				FreshnessHint: "complete:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b8550",
+			},
+		},
+		{
 			name:       "namespace fact with empty complete digest suffix does not reconcile",
 			scopeValue: completeKubernetesScope(scopeID, "prod-us-east-1"),
 			generation: scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: "complete:"},
