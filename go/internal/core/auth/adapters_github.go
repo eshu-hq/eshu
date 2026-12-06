@@ -267,6 +267,7 @@ func coreOIDCBearerResolver(
 	rawDB *sql.DB,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
+	httpClient *http.Client,
 ) (query.ScopedTokenResolver, error) {
 	audience := EnvOrEmpty(getenv, "ESHU_AUTH_RESOURCE_URI")
 	if audience == "" {
@@ -274,6 +275,9 @@ func coreOIDCBearerResolver(
 	}
 	if rawDB == nil {
 		return nil, errors.New("oidc bearer resolver: postgres is required")
+	}
+	if httpClient == nil {
+		return nil, fmt.Errorf("oidc bearer resolver: %w", oidcbearer.ErrHTTPClientRequired)
 	}
 	envConfig := oidclogin.Config{}
 	staticResolver := oidclogin.StaticGrantResolver{}
@@ -300,6 +304,7 @@ func coreOIDCBearerResolver(
 			fallback: staticResolver,
 		},
 		Audience:    audience,
+		HTTPClient:  httpClient,
 		Instruments: instruments,
 		Logger:      logger,
 	})

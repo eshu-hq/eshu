@@ -67,8 +67,11 @@ builds a go-oidc verifier during interactive login), but nothing verified an
   a second concurrent rebuild, and never a blocked reader.
 - A rebuild reuses a provider's prior verifier when its `(IssuerURL,
   RevisionID)` is unchanged; otherwise it calls `VerifierFactory`, which
-  talks to the network in production (OIDC discovery + JWKS) but is a
-  hermetic `oidc.StaticKeySet`-backed factory in tests.
+  talks to the network in production via `NewProviderVerifierFactory(Config.HTTPClient)`
+  (OIDC discovery + JWKS threaded through `oidc.ClientContext`, failing closed
+  with `ErrHTTPClientRequired` when `HTTPClient` is nil and never falling back
+  to `http.DefaultClient`) or uses a hermetic `oidc.StaticKeySet`-backed factory
+  in tests.
 - The very first snapshot is built **synchronously** inside `NewResolver`,
   not lazily on the first request: this is what makes the zero-provider fast
   path instant from request one, and it keeps the (possibly slow, network

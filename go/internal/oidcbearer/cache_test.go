@@ -5,6 +5,7 @@ package oidcbearer
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"time"
 )
@@ -195,6 +196,11 @@ func TestNewResolverRejectsMissingDependencies(t *testing.T) {
 	if _, err := NewResolver(context.Background(), missingAudience); err != ErrAudienceRequired {
 		t.Fatalf("NewResolver() error = %v, want ErrAudienceRequired", err)
 	}
+
+	if _, err := NewResolver(context.Background(), base); err != ErrHTTPClientRequired {
+		t.Fatalf("NewResolver() error = %v, want ErrHTTPClientRequired when HTTPClient and VerifierFactory are both nil", err)
+	}
+	base.HTTPClient = &http.Client{Timeout: time.Second}
 }
 
 // TestCacheFailsClosedOnDuplicateIssuer proves that when two active providers
