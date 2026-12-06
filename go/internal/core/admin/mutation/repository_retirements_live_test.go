@@ -36,6 +36,7 @@ var retirementTriggerExemptions = map[string]triggerExemption{
 	"fact_work_items.fact_work_items_enforce_provenance_edge_identity_upgrade":     {kind: exemptWhen, def: enforceProvenanceUpgradeDef},
 	"fact_work_items.fact_work_items_require_provenance_edge_identity_update":      {kind: exemptWhen, def: requireProvenanceUpdateDef},
 	"ingestion_scopes.ingestion_scopes_advisory_catalog_dirty_capture":             {kind: exemptDefiner},
+	"ingestion_scopes.ingestion_scopes_changed_since_cleanup":                      {kind: exemptDefiner},
 	"ingestion_scopes.ingestion_scopes_winners_dirty_capture":                      {kind: exemptDefiner},
 	"ingestion_scopes.ingestion_scopes_winners_dirty_capture_delete":               {kind: exemptDefiner},
 	"ingestion_scopes.scanner_advisory_scope_authority_epoch":                      {kind: exemptDefiner},

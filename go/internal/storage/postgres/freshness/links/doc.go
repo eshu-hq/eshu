@@ -8,8 +8,9 @@
 //
 // LinkWriter links one activation per transaction. The transaction takes,
 // in order, the scope's cursor row (FOR UPDATE SKIP LOCKED, the per-scope
-// writer fence; it never waits), the activating generation (FOR KEY SHARE
-// SKIP LOCKED after a plain existence read, which keeps generation retention
+// writer fence; it never waits — if missing, an absent ingestion_scopes row
+// returns Idle cleanly without counting a cursor_locked retry), the activating
+// generation (FOR KEY SHARE SKIP LOCKED after a plain existence read, which keeps generation retention
 // off it), for a full link the state generation it links from (the same
 // fence), and one of Slots advisory slots
 // (pg_try_advisory_xact_lock(SlotLockClass, slot); it never waits). A miss on

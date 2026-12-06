@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -41,14 +42,26 @@ func (c *cancelingLinker) LinkNext(_ context.Context, scopeID string) (store.Lin
 }
 
 // ctxJournal is a fakeJournal whose reads fail once their context is done,
-// as the Postgres store's do.
-type ctxJournal struct{ fakeJournal }
+// as the Postgres store's do. When cancelOnStats or cancelOnOrphans is set,
+// that read cancels the runner's context mid-call to simulate shutdown landing
+// during the read.
+type ctxJournal struct {
+	fakeJournal
+	cancelOnStats   context.CancelFunc
+	cancelOnOrphans context.CancelFunc
+}
 
 func (j *ctxJournal) Stats(ctx context.Context) (store.LedgerStats, error) {
+	if j.cancelOnStats != nil {
+		j.cancelOnStats()
+	}
 	return store.LedgerStats{}, ctx.Err()
 }
 
 func (j *ctxJournal) OrphanScopes(ctx context.Context, limit int) ([]string, error) {
+	if j.cancelOnOrphans != nil {
+		j.cancelOnOrphans()
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -66,7 +79,7 @@ func observedRunner(t *testing.T, linker Linker, scopes ...string) (*Runner, *sd
 	}
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	return &Runner{Linker: linker, Journal: &ctxJournal{fakeJournal{scopes: scopes}}, Instruments: instruments, Logger: logger}, reader, &logs
+	return &Runner{Linker: linker, Journal: &ctxJournal{fakeJournal: fakeJournal{scopes: scopes}}, Instruments: instruments, Logger: logger}, reader, &logs
 }
 
 // counterPoints sums a counter's data points by the value of one label.
@@ -308,17 +321,45 @@ func TestARecordedPoisoningAtShutdownStillLogsError(t *testing.T) {
 }
 
 // TestLedgerReadsAtShutdownDoNotLogError covers the ledger reads of a cycle
-// (the orphan scan here): on a done runner context they fail with the
-// shutdown itself and log at INFO, not ERROR.
+// (stats and the periodic orphan safety sweep): when shutdown lands mid-read
+// they fail with the shutdown itself and log at INFO, not ERROR.
 func TestLedgerReadsAtShutdownDoNotLogError(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	runner, _, logs := observedRunner(t, &cancelingLinker{fakeLinker: fakeLinker{calls: map[string]int{}}}, "a")
+	t.Run("stats", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		runner, _, logs := observedRunner(t, &cancelingLinker{fakeLinker: fakeLinker{calls: map[string]int{}}})
+		runner.Journal = &ctxJournal{cancelOnStats: cancel}
 
-	_, _ = runner.RunOnce(ctx)
+		_, _ = runner.RunOnce(ctx)
 
-	levels := logLevels(t, logs, "changed-since orphan scan failed")
-	if len(levels) != 1 || levels[0] != "INFO" {
-		t.Fatalf("orphan scan at shutdown logged at %v, want one INFO\n%s", levels, logs.String())
-	}
+		levels := logLevels(t, logs, "changed-since ledger stats failed")
+		if len(levels) != 1 || levels[0] != "INFO" {
+			t.Fatalf("ledger stats read at shutdown logged at %v, want one INFO\n%s", levels, logs.String())
+		}
+	})
+
+	t.Run("orphan_scan", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+		runner, _, logs := observedRunner(t, &cancelingLinker{fakeLinker: fakeLinker{calls: map[string]int{}}})
+		runner.Now = func() time.Time { return now }
+		runner.Journal = &ctxJournal{cancelOnOrphans: cancel}
+
+		// Prime lastOrphanSweep on the initial steady-state cycle (no orphan scan).
+		if _, err := runner.RunOnce(ctx); err != nil {
+			t.Fatalf("initial RunOnce: %v", err)
+		}
+		// Advance past DefaultOrphanSafetyInterval so OrphanScopes runs and cancels ctx.
+		now = now.Add(DefaultOrphanSafetyInterval)
+		_, _ = runner.RunOnce(ctx)
+
+		levels := logLevels(t, logs, "changed-since orphan scan failed")
+		if len(levels) != 1 || levels[0] != "INFO" {
+			t.Fatalf("orphan scan at shutdown logged at %v, want one INFO\n%s", levels, logs.String())
+		}
+		if all := logLevels(t, logs, "changed-since"); strings.Contains(strings.Join(all, ","), "ERROR") {
+			t.Fatalf("orphan scan at shutdown logged ERROR: %v\n%s", all, logs.String())
+		}
+	})
 }

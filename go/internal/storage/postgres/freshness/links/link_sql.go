@@ -18,24 +18,38 @@ const SlotLockClass = 7127
 
 // ensureCursorQuery creates the scope's cursor row outside the link
 // transaction. It is a separate autocommit statement so the link transaction
-// never waits on another writer's uncommitted insert of the same row.
+// never waits on another writer's uncommitted insert of the same row. The
+// plain EXISTS check on ingestion_scopes (zero foreign keys, preserving #7115)
+// prevents a concurrent LinkNext racing DELETE FROM ingestion_scopes from
+// re-creating an orphaned cursor row after the scope is gone (#11937).
 //
 // $1 scope_id, $2 digest_version, $3 updated_at.
 const ensureCursorQuery = `
 INSERT INTO changed_since_scope_cursor (scope_id, state_generation_id, state_activation_seq, digest_version, updated_at)
-VALUES ($1, NULL, 0, $2, $3)
+SELECT $1, NULL, 0, $2, $3
+WHERE EXISTS (SELECT 1 FROM ingestion_scopes AS scope WHERE scope.scope_id = $1)
 ON CONFLICT (scope_id) DO NOTHING
 `
 
 // lockCursorQuery is the per-scope writer fence. SKIP LOCKED returns no row
-// when another writer holds the scope, which the caller turns into a
-// cursor_locked retry; it never waits.
+// when another writer holds the scope OR when the scope was deleted from
+// ingestion_scopes (so ensureCursorQuery inserted nothing or migration 400's
+// trigger removed the cursor); the caller checks scopeExistsQuery to distinguish
+// a deleted scope (Idle) from a locked cursor (RetryCursorLocked).
 const lockCursorQuery = `
 SELECT COALESCE(state_generation_id, ''), state_activation_seq, digest_version,
        COALESCE(attempt_activation_seq, 0), attempt_count, next_attempt_at
 FROM changed_since_scope_cursor
 WHERE scope_id = $1
 FOR UPDATE SKIP LOCKED
+`
+
+// scopeExistsQuery distinguishes a deleted scope from a locked cursor when
+// lockCursorQuery returns no row: a missing scope_id returns idle rather than
+// emitting a false cursor_locked retry (#11937). Plain primary-key existence
+// check; takes zero row locks.
+const scopeExistsQuery = `
+SELECT EXISTS (SELECT 1 FROM ingestion_scopes WHERE scope_id = $1)
 `
 
 // nextActivationQuery returns the scope's oldest activation above the cursor.

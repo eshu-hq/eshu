@@ -145,3 +145,33 @@ func TestLinkLogCarriesPhaseTimings(t *testing.T) {
 		}
 	}
 }
+
+func TestIdleAndCursorLockedRetryMetricSeparation(t *testing.T) {
+	linker := &fakeLinker{calls: map[string]int{}, scripts: map[string][]linkStep{
+		"deleted-scope": {{result: store.LinkResult{Idle: true, ScopeID: "deleted-scope"}}},
+		"locked-scope":  {{err: &store.RetryError{Reason: store.RetryCursorLocked}}},
+	}}
+	r, reader, _ := observedRunner(t, linker, "deleted-scope")
+	res, err := r.RunOnce(context.Background())
+	if err != nil {
+		t.Fatalf("RunOnce(deleted-scope): %v", err)
+	}
+	if res.Retries != 0 {
+		t.Fatalf("deleted-scope idle RunOnce Retries = %d, want 0", res.Retries)
+	}
+	if got := counterPoints(t, reader, "eshu_dp_changed_since_link_retries_total", "reason"); len(got) != 0 {
+		t.Fatalf("retries_total after idle deleted scope = %v, want empty", got)
+	}
+
+	r.Journal = &ctxJournal{fakeJournal: fakeJournal{scopes: []string{"locked-scope"}}}
+	res, err = r.RunOnce(context.Background())
+	if err != nil {
+		t.Fatalf("RunOnce(locked-scope): %v", err)
+	}
+	if res.Retries != 1 {
+		t.Fatalf("locked-scope RunOnce Retries = %d, want 1", res.Retries)
+	}
+	if got := counterPoints(t, reader, "eshu_dp_changed_since_link_retries_total", "reason"); got[string(store.RetryCursorLocked)] != 1 || len(got) != 1 {
+		t.Fatalf("retries_total after locked cursor = %v, want {cursor_locked: 1}", got)
+	}
+}

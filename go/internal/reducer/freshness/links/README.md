@@ -28,7 +28,11 @@ Each cycle does the following:
    and the next cycle tries again. The chance that one try misses is the Ack
    duty cycle, and the pass starves only while Ack windows cover all time;
    see "Ack writer" in the ledger store's README.
-2. It deletes the ledger rows of scopes that no longer exist.
+2. On a low-frequency safety cadence (`DefaultOrphanSafetyInterval`, 15 minutes;
+   non-disablable), it runs an orphan safety sweep for any race-window deleted
+   scope whose cursor was held (`SKIP LOCKED`) when migration `400`'s
+   `AFTER DELETE ON ingestion_scopes` trigger fired or inserted under a
+   pre-commit snapshot. Steady-state cycles issue zero orphan-scan queries.
 3. It links the backlog. Up to `ESHU_CHANGED_SINCE_LINK_WORKERS` scopes run at
    once, and each scope drains up to 16 activations per cycle. A retry or a
    failure stops that scope until the next cycle.
@@ -79,7 +83,10 @@ known gap).
   `bucket_group`): the orphan probe, sampled at most once a minute because it
   scans the link, activation and bucket-count tables (about 100 ms at 25,000
   links). Every ledger writer fences the generations it names, so it stays at
-  zero; a deleted scope shows briefly until the orphan purge
+  zero; deleted scopes are cleaned up atomically by migration `400`'s
+  `AFTER DELETE ON ingestion_scopes` trigger, so a deleted scope shows only
+  briefly when its cursor was locked during delete or inserted under a
+  pre-commit snapshot, until the 15-minute orphan safety sweep reaps it.
 - `eshu_dp_changed_since_link_retrying_scopes`, `eshu_dp_changed_since_link_poisoned_scopes` (computed in SQL, fleet-wide)
 - One ERROR `changed-since link poisoned` log per poisoning, with scope,
   generation, sequence, failure class and attempts.
@@ -133,6 +140,9 @@ At 3 AM, read the signals this way:
 - `chain_breaks_total` says why a scope's state stopped following its active
   generation. `reason="prior_pruned"` is the exception: the state did follow
   (a rebase), but the link from the pruned generation is not recorded.
-- `ledger_orphans` above zero for more than a sample or two means a ledger
-  writer wrote a row naming a generation it did not lock: a code defect
-  (arbiter ruling arb-7127-3d, C4), not load.
+- `ledger_orphans` may remain above zero for up to
+  `DefaultOrphanSafetyInterval` (`15m`) when a deleted scope's cursor was
+  skipped by migration `400` while held by an in-flight writer or inserted
+  under a pre-commit snapshot; only a value surviving beyond
+  `DefaultOrphanSafetyInterval` indicates a writer or reaper defect (arbiter
+  ruling arb-7127-3d, C4), not load.

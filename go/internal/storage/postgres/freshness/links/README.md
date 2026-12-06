@@ -35,8 +35,11 @@ is the multixact shape that deadlocked the projector claim in #7115.
 
 `LinkWriter.LinkNext(scope)` runs one transaction per activation:
 
-1. Lock the cursor row `FOR UPDATE SKIP LOCKED`. No row means another writer
-   holds the scope: `RetryError{cursor_locked}`.
+1. Lock the cursor row `FOR UPDATE SKIP LOCKED`. When no row is returned,
+   check whether `scope_id` still exists in `ingestion_scopes`: if absent
+   (deleted scope), return `Idle` without creating a cursor or emitting a retry;
+   if present, another writer holds the scope and `LinkNext` returns
+   `RetryError{cursor_locked}`.
 2. Read the scope's oldest activation above the cursor. None: idle.
 3. Read the generation. If it is absent, the break is `pruned_before_link`.
    Otherwise set the transaction-local `lock_timeout` to
@@ -303,8 +306,12 @@ Before PR-3e the writer did not lock the prior, and the bound was at most one
 such link per scope plus at most one backfill chain per racing episode; any
 such rows written then are removed when their other generation is pruned, or
 with the scope. The orphan probe (`JournalStore.Orphans`, sampled by the
-runner as `eshu_dp_changed_since_ledger_orphans`) watches the rule. It is
-non-zero only briefly for a deleted scope, until the orphan-scope purge.
+runner as `eshu_dp_changed_since_ledger_orphans`) watches the rule. Deleted
+scopes are cleaned up atomically by migration `400`'s `SKIP LOCKED`
+AFTER DELETE trigger on `ingestion_scopes`; the probe is non-zero only briefly
+for a race-window scope whose cursor was locked during delete or inserted under
+a pre-commit snapshot, until the runner's 15-minute orphan safety sweep reaps
+it.
 
 **Generation locks are bounded** (arbiter ruling arb-7127-3e-wait). `FOR KEY
 SHARE SKIP LOCKED` can still wait. If a non-key update of the row commits

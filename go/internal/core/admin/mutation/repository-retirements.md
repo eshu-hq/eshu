@@ -153,6 +153,7 @@ The trigger-accounting test exempts the rest against the catalog:
 - `fact_work_items_container_image_identity_claim_epoch_advance` is a
   `columns` exemption: its UPDATE OF columns are outside the manifest.
 - `ingestion_scopes_advisory_catalog_dirty_capture`,
+  `ingestion_scopes_changed_since_cleanup`,
   `ingestion_scopes_winners_dirty_capture`,
   `ingestion_scopes_winners_dirty_capture_delete`,
   `scanner_advisory_scope_authority_epoch` and

@@ -115,25 +115,46 @@ func TestOrphanScopeRowsAreDeletedUnlessLinking(t *testing.T) {
 	l.insertFacts(t, "doomed", "x0", baseFacts())
 	l.journal(t, "doomed", "x0", "")
 	mustLink(t, linksfreshnessstore.NewLinkWriter(l.store), l, "doomed")
+	// Migration 400 (#11937) cleans up all six changed_since_* ledger tables
+	// atomically on DELETE FROM ingestion_scopes via AFTER DELETE statement trigger.
 	l.exec(t, `DELETE FROM ingestion_scopes WHERE scope_id = 'doomed'`)
 
 	store := linksfreshnessstore.NewJournalStore(l.store)
 	orphans, err := store.OrphanScopes(l.ctx, 10)
-	if err != nil || len(orphans) != 1 || orphans[0] != "doomed" {
-		t.Fatalf("OrphanScopes = %v, %v", orphans, err)
+	if err != nil || len(orphans) != 0 {
+		t.Fatalf("OrphanScopes after triggered scope delete = %v, %v; want empty", orphans, err)
+	}
+	for _, table := range []string{
+		"changed_since_activations", "changed_since_key_state", "changed_since_scope_cursor",
+		"changed_since_links", "changed_since_link_deltas", "changed_since_link_bucket_counts",
+	} {
+		if n := l.queryInt(t, `SELECT count(*) FROM `+table); n != 0 {
+			t.Fatalf("%s keeps %d rows after triggered scope delete", table, n)
+		}
+	}
+
+	// Synthetic pre-existing orphan rows (no ingestion_scopes row) still obey
+	// DeleteOrphanScope's cursor-lock fence when invoked explicitly.
+	l.exec(t, `INSERT INTO changed_since_scope_cursor (scope_id, state_generation_id, state_activation_seq, digest_version, updated_at)
+VALUES ('synthetic-orphan', 'sx0', 1, 1, now())`)
+	l.exec(t, `INSERT INTO changed_since_activations (scope_id, generation_id, source, activated_at)
+VALUES ('synthetic-orphan', 'sx0', 'sweeper', now())`)
+	orphans, err = store.OrphanScopes(l.ctx, 10)
+	if err != nil || len(orphans) != 1 || orphans[0] != "synthetic-orphan" {
+		t.Fatalf("OrphanScopes for synthetic orphan = %v, %v", orphans, err)
 	}
 	holder, err := l.raw.BeginTx(l.ctx, nil)
 	if err != nil {
 		t.Fatalf("begin: %v", err)
 	}
-	if _, err := holder.ExecContext(l.ctx, `SELECT 1 FROM changed_since_scope_cursor WHERE scope_id = 'doomed' FOR UPDATE`); err != nil {
+	if _, err := holder.ExecContext(l.ctx, `SELECT 1 FROM changed_since_scope_cursor WHERE scope_id = 'synthetic-orphan' FOR UPDATE`); err != nil {
 		t.Fatalf("hold cursor: %v", err)
 	}
-	if deleted, err := store.DeleteOrphanScope(l.ctx, "doomed"); err != nil || deleted {
+	if deleted, err := store.DeleteOrphanScope(l.ctx, "synthetic-orphan"); err != nil || deleted {
 		t.Fatalf("DeleteOrphanScope with the cursor held = %v, %v; want skipped", deleted, err)
 	}
 	_ = holder.Rollback()
-	if deleted, err := store.DeleteOrphanScope(l.ctx, "doomed"); err != nil || !deleted {
+	if deleted, err := store.DeleteOrphanScope(l.ctx, "synthetic-orphan"); err != nil || !deleted {
 		t.Fatalf("DeleteOrphanScope = %v, %v", deleted, err)
 	}
 	for _, table := range []string{
@@ -141,7 +162,7 @@ func TestOrphanScopeRowsAreDeletedUnlessLinking(t *testing.T) {
 		"changed_since_links", "changed_since_link_deltas", "changed_since_link_bucket_counts",
 	} {
 		if n := l.queryInt(t, `SELECT count(*) FROM `+table); n != 0 {
-			t.Fatalf("%s keeps %d rows of the deleted scope", table, n)
+			t.Fatalf("%s keeps %d rows of the synthetic orphan scope", table, n)
 		}
 	}
 }

@@ -467,10 +467,10 @@ import (
 // capture update, per-shard staging/dirty_log indexes, and the guarded
 // scope-key unique index redefinition. Count 415 is 407 plus 383..390.
 // 391-399 (#11937) retire nine verified zero-scan legacy/post-358 fact_records
-// indexes concurrently; 400-401 are reserved for the #11937 Part 2
-// changed_since orphan cleanup PR; 402-403 add
-// generation_retention_row_count_cache and its scope_generations AFTER DELETE
-// cleanup trigger.
+// indexes concurrently; 400-401 (#11937 Part 2) replace the changed_since
+// orphan anti-join poll with an ingestion_scopes AFTER DELETE statement trigger
+// and one-shot orphan cleanup; 402-403 add generation_retention_row_count_cache
+// and its scope_generations AFTER DELETE cleanup trigger.
 // 404_scope_generations_committed_lsn.sql (#11938) adds nullable committed_lsn
 // pg_lsn to scope_generations for LSN-fenced standby read routing.
 // 405_fact_records_supply_chain_impact_repo_scope_probe_idx.sql (#12011) adds
@@ -516,9 +516,10 @@ import (
 // supply_chain_impact_asset_dirty_triggers_stage2b1_backfill_idx, and
 // fact_work_items_supply_chain_stage2b1_backfill_active_idx (456 = 451 + 5).
 // 434 (#12217) adds config_state_drift_repo_reopen_fingerprints (457 = 456 + 1).
+// Plus 400-401 (#11937 Part 2) in the reserved slot brings the count to 459.
 const (
-	goldenBootstrapDefinitionsDigest = "a196450dd4dbe460dcff55cc9cd5e038cc7bf6171b490b71905e1403153d29ce"
-	goldenBootstrapDefinitionsCount  = 457
+	goldenBootstrapDefinitionsDigest = "ef8520f4ef3b0536f4d242cd898d8262f95d58d5f5ccb3c82bdf54cb9f62534b"
+	goldenBootstrapDefinitionsCount  = 459
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
