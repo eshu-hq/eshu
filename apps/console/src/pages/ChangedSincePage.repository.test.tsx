@@ -363,5 +363,13 @@ function renderPage(
 
 function HistoryBackButton(): React.JSX.Element {
   const navigate = useNavigate();
-  return <button onClick={() => navigate(-1)}>Browser back</button>;
+  return (
+    <button
+      onClick={() => {
+        void navigate(-1);
+      }}
+    >
+      Browser back
+    </button>
+  );
 }

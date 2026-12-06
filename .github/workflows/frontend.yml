@@ -39,6 +39,9 @@ on:
       - tests/lint-fixture/**
       - scripts/test-eslint-config.sh
       - scripts/verify-eslint-config.sh
+      - scripts/verify-eslint-ratchet.mjs
+      - scripts/lib/eslint-console-guard.mjs
+      - specs/console-eslint-ratchet.v1.json
       - scripts/test-verify-frontend-format-changed.sh
       - scripts/verify-frontend-format-changed.sh
       - scripts/test-verify-npm-audit-exceptions.sh
@@ -271,7 +274,6 @@ jobs:
   format:
     if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'format') }}
     name: "Prettier format check (issue #3763)"
-    continue-on-error: true
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     steps:

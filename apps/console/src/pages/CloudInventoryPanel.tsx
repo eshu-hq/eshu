@@ -56,7 +56,7 @@ export function CloudInventoryPanel({
     };
   }, [accountId, client, provider]);
 
-  const rows = page?.rows ?? [];
+  const rows = useMemo(() => page?.rows ?? [], [page?.rows]);
   const states = useMemo(() => countBy(rows, (row) => row.sourceState || "unknown"), [rows]);
   const origins = useMemo(() => countBy(rows, (row) => row.managementOrigin || "unknown"), [rows]);
 

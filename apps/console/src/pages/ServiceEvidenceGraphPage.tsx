@@ -82,7 +82,7 @@ export function ServiceEvidenceGraphPage({
       // immediately instead of an empty form. The form/picker still overrides.
       const fallback = client ? defaultServiceName(model) : "";
       if (fallback.length > 0) {
-        navigate(`/service-story/${encodeURIComponent(fallback)}`, { replace: true });
+        void navigate(`/service-story/${encodeURIComponent(fallback)}`, { replace: true });
         return;
       }
       loadedRef.current = null;
@@ -111,7 +111,7 @@ export function ServiceEvidenceGraphPage({
       void runLoad(next);
       return;
     }
-    navigate(`/service-story/${encodeURIComponent(next)}`);
+    void navigate(`/service-story/${encodeURIComponent(next)}`);
   }
 
   const services = model.services.slice(0, 8);
@@ -149,7 +149,9 @@ export function ServiceEvidenceGraphPage({
               <button
                 key={service.id}
                 className="seg-chip"
-                onClick={() => navigate(`/service-story/${encodeURIComponent(service.name)}`)}
+                onClick={() => {
+                  void navigate(`/service-story/${encodeURIComponent(service.name)}`);
+                }}
                 type="button"
               >
                 {service.name}

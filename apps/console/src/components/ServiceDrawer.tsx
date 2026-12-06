@@ -204,13 +204,17 @@ export function ServiceDrawer({
                   </Link>
                   <button
                     className={`btn-ghost${drill === "blast" ? " active" : ""}`}
-                    onClick={() => openGraph("blast")}
+                    onClick={() => {
+                      void openGraph("blast");
+                    }}
                   >
                     Blast radius →
                   </button>
                   <button
                     className={`btn-ghost${drill === "callers" ? " active" : ""}`}
-                    onClick={() => openGraph("callers")}
+                    onClick={() => {
+                      void openGraph("callers");
+                    }}
                   >
                     Callers / importers →
                   </button>

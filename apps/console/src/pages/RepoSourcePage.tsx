@@ -137,7 +137,7 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
     // Preserve the active language filter so returning to the tree from a file
     // view keeps the selected scope (parity with selectRef).
     if (langFilter) params.set("language", langFilter);
-    navigate(`/repositories/${encodeURIComponent(id)}/source?${params.toString()}`);
+    void navigate(`/repositories/${encodeURIComponent(id)}/source?${params.toString()}`);
   }
 
   function selectRef(ref: string): void {
@@ -145,7 +145,7 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
     if (ref) params.set("ref", ref);
     else params.delete("ref");
     const query = params.toString();
-    navigate(`/repositories/${encodeURIComponent(id)}/source${query ? `?${query}` : ""}`);
+    void navigate(`/repositories/${encodeURIComponent(id)}/source${query ? `?${query}` : ""}`);
   }
 
   function selectLanguage(lang: string): void {

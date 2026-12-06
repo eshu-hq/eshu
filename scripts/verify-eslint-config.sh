@@ -16,4 +16,6 @@ if [ ! -x "${repo_root}/node_modules/.bin/eslint" ]; then
 fi
 
 printf 'verify-eslint-config: running eslint with flat config at %s/eslint.config.js\n' "${repo_root}"
-exec "${repo_root}/node_modules/.bin/eslint" .
+"${repo_root}/node_modules/.bin/eslint" .
+printf 'verify-eslint-config: running shrink-only eslint ratchet verifier\n'
+exec node "${repo_root}/scripts/verify-eslint-ratchet.mjs"

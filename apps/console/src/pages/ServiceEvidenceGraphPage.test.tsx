@@ -104,7 +104,12 @@ describe("ServiceEvidenceGraphPage", () => {
     function Nav(): React.JSX.Element {
       const navigate = useNavigate();
       return (
-        <button onClick={() => navigate("/service-story")} type="button">
+        <button
+          onClick={() => {
+            void navigate("/service-story");
+          }}
+          type="button"
+        >
           to bare
         </button>
       );
