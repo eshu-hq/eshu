@@ -48,6 +48,7 @@ func TestRetractableEdgeTypesCoverStaticRetractFamilies(t *testing.T) {
 	}
 
 	for _, edgeType := range []edgetype.EdgeType{
+		edgetype.AppliedAs,
 		edgetype.Calls,
 		edgetype.Inherits,
 		edgetype.Contains,

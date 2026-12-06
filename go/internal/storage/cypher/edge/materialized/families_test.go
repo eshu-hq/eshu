@@ -422,3 +422,18 @@ func TestMaterializedEdgeIdentityPropertiesMatchTheirMergeKeys(t *testing.T) {
 		})
 	}
 }
+
+func TestSingleTypeMaterializedEdgeTypesIncludesTerraformStateCloud(t *testing.T) {
+	t.Parallel()
+
+	got, ok := SingleTypeMaterializedEdgeTypes("tfstate_cloud")
+	if !ok {
+		t.Fatal("SingleTypeMaterializedEdgeTypes(tfstate_cloud) reported ok=false")
+	}
+	want := map[string]string{
+		"APPLIED_AS": "terraform-state-to-cloud-resource exact ARN edge (AppliedAsEdgeWriter in storage/cypher/cloud/tfstate)",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("SingleTypeMaterializedEdgeTypes(tfstate_cloud) = %v, want %v", got, want)
+	}
+}
