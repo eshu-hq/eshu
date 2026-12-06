@@ -103,6 +103,11 @@ workflows:
   - go/internal/storage/postgres/scope/completion/fanout_marker_count.go
   - go/internal/storage/postgres/supply_chain_impact_fanout_reopen_merge.go
   - go/internal/storage/postgres/supply_chain_impact_fanout_stamp_cover.go
+  - go/internal/storage/postgres/reducer_queue_claim_scan.go
+  - go/internal/storage/postgres/reducer_queue_batch_claim_funnel.go
+  - go/internal/storage/postgres/reducer_queue_helpers.go
+  - go/internal/storage/postgres/reducer_waiting_narrow_bound.go
+  - go/internal/storage/postgres/projector_queue_admission_budget.go
   - specs/queue-contract-coverage.v1.yaml
   - .github/workflows/formal-tlc.yml
   - specs/ci-pr-workflows.d/formal-tlc.yml

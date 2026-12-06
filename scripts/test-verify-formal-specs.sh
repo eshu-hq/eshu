@@ -41,6 +41,10 @@ required_properties='
 ReducerLease|TypeOK NoDoubleClaim StaleWriteNeverAccepted NoLostReopenSafety|TokenMonotonic NoLostReopenLiveness
 ProjectorGeneration|TypeOK NoDoubleClaim StaleWriteNeverAccepted NoOrphanActivation NoLostReopenSafety|ScopeFenceMonotonic SupersededIsTerminal NoLostReopenLiveness
 ProjectorRefinalize|TypeOK NoDoubleClaim StaleWriteNeverAccepted|AttemptNeverLowered
+ReducerBatch|TypeOK NoDoubleClaim RankOnceEquivalence BatchFairnessOrder|BatchAtomicity NoBatchStarvation
+NonCountingDeferral|TypeOK NoDoubleClaim StaleWriteNeverAccepted AccountingSound|AttemptNeverLowered NonCountingRefundPreserved
+ProjectorDuplicateEnqueue|TypeOK AtMostOneRowPerKey NoEnqueueError NoDoubleClaim|ExistingRowPreserved RequestedKeysEventuallyLand
+ReducerFailBatch|TypeOK NoFatal54000 ParkedWaitUnderBtreeLimit WideWaitParksCut UnrepresentableClean StaleWriteNeverAccepted|NoStrandedItem
 '
 
 # cfg_checks prints "invariant <Name>" and "property <Name>" for what TLC
@@ -140,14 +144,17 @@ fi
 export ESHU_TLC_JAVA ESHU_TLA2TOOLS
 
 # --- GREEN -------------------------------------------------------------------
-# A committed clean model, unmodified: budgets are never lowered to go green.
+# Committed clean models, unmodified: budgets are never lowered to go green.
 green_cfg="${formal_dir}/ProjectorRefinalize.cfg"
-status=0
-bash "${gate}" "${green_cfg}" >"${work}/green.log" 2>&1 || status=$?
-if [[ "${status}" -ne 0 ]] || ! rg -q 'PASS ProjectorRefinalize ' "${work}/green.log"; then
-	cat "${work}/green.log" >&2
-	fail "clean ProjectorRefinalize model did not pass (exit ${status})"
-fi
+for clean_name in ProjectorRefinalize NonCountingDeferral ProjectorDuplicateEnqueue ReducerFailBatch ReducerBatch; do
+	clean_cfg="${formal_dir}/${clean_name}.cfg"
+	status=0
+	bash "${gate}" "${clean_cfg}" >"${work}/green-${clean_name}.log" 2>&1 || status=$?
+	if [[ "${status}" -ne 0 ]] || ! rg -q "PASS ${clean_name} " "${work}/green-${clean_name}.log"; then
+		cat "${work}/green-${clean_name}.log" >&2
+		fail "clean ${clean_name} model did not pass (exit ${status})"
+	fi
+done
 
 # --- GREEN: the CI matrix list ------------------------------------------------
 # CI runs one job per --list line, so a model missing from it is never checked.
@@ -155,7 +162,7 @@ bash "${gate}" --list >"${work}/list.log"
 listed="$(rg -c '^specs/formal/[A-Za-z0-9_.-]+\.cfg$' "${work}/list.log" || true)"
 committed="$(rg --files --max-depth 1 -g '*.cfg' "${formal_dir}" | wc -l)"
 [[ "${listed:-0}" -eq "${committed}" ]] || fail "--list printed ${listed:-0} models, specs/formal holds ${committed}"
-for want in ReducerLease ProjectorGeneration ProjectorRefinalize; do
+for want in ReducerLease ProjectorGeneration ProjectorRefinalize ReducerBatch NonCountingDeferral ProjectorDuplicateEnqueue ReducerFailBatch; do
 	rg -qx "specs/formal/${want}\.cfg" "${work}/list.log" || fail "--list omits ${want}.cfg"
 done
 
@@ -175,7 +182,7 @@ for cfg in "${formal_dir}"/mutants/*.cfg; do
 	fi
 	mutants=$((mutants + 1))
 done
-[[ "${mutants}" -ge 16 ]] || fail "expected at least 16 seeded mutants, found ${mutants}"
+[[ "${mutants}" -ge 38 ]] || fail "expected at least 38 seeded mutants, found ${mutants}"
 
 # --- RED: a parse error fails closed -----------------------------------------
 broken="${work}/broken"
