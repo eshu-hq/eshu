@@ -65,6 +65,7 @@ on:
       - scripts/lib/console-verify-explore.mjs
       - scripts/lib/console-verify-invariants.mjs
       - scripts/lib/console-verify-session.mjs
+      - scripts/lib/prepush_proof_gate_ts.mjs
       - .pre-commit-config.yaml
       - .github/workflows/frontend.yml
       - scripts/lib/auth_e2e_cli.sh
