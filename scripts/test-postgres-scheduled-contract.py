@@ -35,6 +35,22 @@ class PostgresScheduledContractTests(unittest.TestCase):
         )
         self.assertEqual(missing, [])
 
+    def test_supply_chain_index_group_and_contract_entries(self) -> None:
+        self.assertEqual(
+            CONTRACT.PACKAGES["supply_chain_index"],
+            "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index",
+        )
+        self.assertEqual(CONTRACT.DSNS["supply_chain_index"], "ESHU_POSTGRES_DSN")
+        self.assertEqual(
+            CONTRACT.DATABASES["supply_chain_index"],
+            "eshu_supply_chain_index_scheduled",
+        )
+        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["supply_chain_index"], (3, 11))
+        self.assertIn("disposable_storage", CONTRACT.STORAGE_GROUPS)
+        pattern = "go/internal/storage/postgres/supply/chain/index/*.go"
+        self.assertIn(pattern, CONTRACT.PR_PATHS)
+        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+
 
 if __name__ == "__main__":
     unittest.main()

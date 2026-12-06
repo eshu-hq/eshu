@@ -4,12 +4,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -162,5 +166,94 @@ func TestOwnerScopeFillPassPacesStepsRecordsGapAndCompletesWithDefaultMinDiskZer
 	}
 	if got := fillMetric(t, reader, "eshu_dp_supply_chain_impact_owner_scope_fill_complete", ""); got != 1 {
 		t.Fatalf("complete gauge = %d, want 1", got)
+	}
+}
+
+func TestAssetIndexBackfillPassRecordsPauseMetricAndStructuredLog(t *testing.T) {
+	t.Parallel()
+
+	in, reader := fillTestInstruments(t)
+	var logBuf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logBuf, nil))
+	steps := 0
+	cfg := ownerScopeFillConfig{
+		Enabled: true,
+		Pace:    postgres.StableKeyFillPace{BytesPerHour: 8_000_000_000, BytesPerRow: 16000},
+		Limits:  postgres.StableKeyFillLimits{MaxReplayLag: 60 * time.Second},
+	}
+	outcome, err := runAssetIndexBackfillPass(
+		context.Background(),
+		cfg,
+		func(context.Context) (postgres.StableKeyFillPauseState, error) {
+			return postgres.StableKeyFillPauseState{ReplayLag: 90 * time.Second}, nil
+		},
+		func(context.Context) (supplychainindex.BackfillStepReport, error) {
+			steps++
+			return supplychainindex.BackfillStepReport{Complete: true}, nil
+		},
+		in,
+		logger,
+	)
+	if err != nil || outcome != ownerScopeFillPaused {
+		t.Fatalf("runAssetIndexBackfillPass = (%v, %v), want (%v, nil)", outcome, err, ownerScopeFillPaused)
+	}
+	if steps != 0 {
+		t.Fatalf("paused asset index backfill pass executed %d steps, want 0", steps)
+	}
+	if got := fillMetric(t, reader, "eshu_dp_supply_chain_impact_owner_scope_fill_pauses_total", telemetry.SupplyChainImpactOwnerScopeFillPauseReplayLag); got != 1 {
+		t.Fatalf("pauses{%s} = %d, want 1", telemetry.SupplyChainImpactOwnerScopeFillPauseReplayLag, got)
+	}
+	if !strings.Contains(logBuf.String(), `"reason":"`+telemetry.SupplyChainImpactOwnerScopeFillPauseReplayLag+`"`) {
+		t.Fatalf("structured pause log missing reason %q: %s", telemetry.SupplyChainImpactOwnerScopeFillPauseReplayLag, logBuf.String())
+	}
+}
+
+func TestAssetIndexBackfillRunnerWiringAndPhase1Gate(t *testing.T) {
+	t.Parallel()
+
+	logger := slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil))
+	in, _ := fillTestInstruments(t)
+
+	defaultRunner := newAssetIndexBackfillRunner(nil, false, in, logger)
+	if defaultRunner.AssetOwnedEvaluationEnabled {
+		t.Fatal("default AssetOwnedEvaluationEnabled = true, want false when Phase 2 is not enabled")
+	}
+	if defaultRunner.Logger != logger {
+		t.Fatal("newAssetIndexBackfillRunner did not propagate Logger")
+	}
+
+	phase2Runner := newAssetIndexBackfillRunner(nil, true, in, logger)
+	if !phase2Runner.AssetOwnedEvaluationEnabled {
+		t.Fatal("AssetOwnedEvaluationEnabled = false, want true when Phase 2 flag is enabled")
+	}
+
+	steps := 0
+	cfg := ownerScopeFillConfig{
+		Enabled: true,
+		Pace:    postgres.StableKeyFillPace{BytesPerHour: 8_000_000_000, BytesPerRow: 16000},
+		Limits:  postgres.StableKeyFillLimits{},
+	}
+	outcome, err := runAssetIndexBackfillPass(
+		context.Background(),
+		cfg,
+		func(context.Context) (postgres.StableKeyFillPauseState, error) {
+			return postgres.StableKeyFillPauseState{}, nil
+		},
+		func(context.Context) (supplychainindex.BackfillStepReport, error) {
+			steps++
+			return supplychainindex.BackfillStepReport{
+				Marker:                 supplychainindex.MarkerAssetOwnedEvalV1,
+				AwaitingAssetOwnedEval: true,
+				Complete:               false,
+			}, nil
+		},
+		in,
+		logger,
+	)
+	if err != nil || outcome != ownerScopeFillPaused {
+		t.Fatalf("runAssetIndexBackfillPass(AwaitingAssetOwnedEval) = (%v, %v), want (%v, nil)", outcome, err, ownerScopeFillPaused)
+	}
+	if steps != 1 {
+		t.Fatalf("runAssetIndexBackfillPass(AwaitingAssetOwnedEval) executed %d steps, want 1", steps)
 	}
 }

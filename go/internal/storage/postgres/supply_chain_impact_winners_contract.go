@@ -38,7 +38,7 @@ import (
 // with its new hash pinned, or the hash is re-pinned under the same version
 // with a differential proof that winner output is byte-identical (the
 // supplyChainImpactWinnerDataColumns byte-parity rule).
-const SupplyChainImpactWinnersContractVersion int64 = 10
+const SupplyChainImpactWinnersContractVersion int64 = 11
 
 // supplyChainImpactWinnersContractPins pins each contract version to the hash
 // of the statements it names. A version maps to exactly one hash. Version 2
@@ -285,6 +285,9 @@ var supplyChainImpactWinnersContractPins = map[int64]string{
 	// source.scope_id and source.repository_id (migration 409). Bounded full
 	// sweep heals pre-409 rows with zero read downtime.
 	10: "f33b7dd23dc35e2c3008006f6780200389c6dc106cdb0c6a2519ac62680c4188",
+	// v11 (#11943 Stage 2B-1): widen owner_scope_id to sbom_attestation:, sbom-attestation:,
+	// scanner-worker:, scanner_worker:, and non-derived image: (excluding image://derived/).
+	11: "c96395bcaf6e7d4d914ada20c154108edcdfe32943d6f92e894334598c87a74f",
 }
 
 // supplyChainImpactWinnersContractStatements returns, in a fixed order, the

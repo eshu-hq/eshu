@@ -131,6 +131,10 @@ var preMaintenanceToleratedFailureClasses = map[string]string{
 	// #10880 PR-B2: a reducer read of the supports table refused while the
 	// backfill is incomplete; the post-maintenance strict drain re-checks it.
 	"supply_chain_impact_supports_not_ready": toleratedSupplyChainSupportsNotReady,
+	// #11943 Stage 2B-1: asset-owned evaluation deferred while the Stage 2B-1
+	// catalog/asset index backfill markers converge; post-maintenance strict
+	// drain re-checks it.
+	"supply_chain_impact_catalog_asset_index_not_ready": toleratedSupplyChainSupportsNotReady,
 	// #11327: a pass rolled back before its commit because its loaded Go evidence went
 	// stale; the retry reloads it.
 	"supply_chain_impact_go_evidence_changed": toleratedSupplyChainGoEvidence,

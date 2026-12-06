@@ -536,5 +536,6 @@ jobs:
             ${{ runner.temp }}/proof-bundle/freshness_links_scale.jsonl
             ${{ runner.temp }}/proof-bundle/freshness_links_a.jsonl
             ${{ runner.temp }}/proof-bundle/freshness_links_b.jsonl
+            ${{ runner.temp }}/proof-bundle/supply_chain_index.jsonl
           if-no-files-found: error
           retention-days: 14

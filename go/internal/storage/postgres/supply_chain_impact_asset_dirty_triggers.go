@@ -39,6 +39,8 @@ func supplyChainImpactOwnerScopeIDExpr(scopeExpr, repoExpr string) string {
 	return `CASE` +
 		` WHEN ` + sqlPrefixMatch(s, scope.GitRepositoryScopePrefix) +
 		` OR ` + sqlPrefixMatch(s, "sbom://") +
+		` OR ` + sqlPrefixMatch(s, "sbom_attestation:") +
+		` OR ` + sqlPrefixMatch(s, "sbom-attestation:") +
 		` OR ` + sqlPrefixMatch(s, "oci_registry") +
 		` OR ` + sqlPrefixMatch(s, "oci-registry") +
 		` OR ` + sqlPrefixMatch(s, "oci://") +
@@ -46,6 +48,9 @@ func supplyChainImpactOwnerScopeIDExpr(scopeExpr, repoExpr string) string {
 		` OR ` + sqlPrefixMatch(s, "package-registry") +
 		` OR ` + sqlPrefixMatch(s, "security_alert") +
 		` OR ` + sqlPrefixMatch(s, "security-alert") +
+		` OR ` + sqlPrefixMatch(s, "scanner-worker:") +
+		` OR ` + sqlPrefixMatch(s, "scanner_worker:") +
+		` OR (` + sqlPrefixMatch(s, "image:") + ` AND LEFT(` + s + `, 16) <> 'image://derived/')` +
 		` THEN ` + s +
 		` WHEN ` + sqlPrefixMatch(s, "vuln-intel://") + ` AND ` + r + ` <> ''` +
 		` THEN CASE WHEN ` + sqlPrefixMatch(r, scope.GitRepositoryScopePrefix) + ` THEN ` + r + ` ELSE '` + scope.GitRepositoryScopePrefix + `' || ` + r + ` END` +
@@ -83,7 +88,13 @@ ORDER BY asset_scope_id ASC
 ON CONFLICT (asset_scope_id) DO UPDATE SET
     dirty_version   = supply_chain_impact_asset_dirty_triggers.dirty_version + EXCLUDED.dirty_version,
     coalesced_count = supply_chain_impact_asset_dirty_triggers.coalesced_count + EXCLUDED.coalesced_count,
-    trigger_reason  = CASE WHEN EXCLUDED.trigger_reason <> '' THEN EXCLUDED.trigger_reason ELSE supply_chain_impact_asset_dirty_triggers.trigger_reason END,
+    trigger_reason  = CASE
+        WHEN supply_chain_impact_asset_dirty_triggers.trigger_reason = '` + supplychaincore.TriggerReasonStage2B1Backfill + `'
+             OR EXCLUDED.trigger_reason = '` + supplychaincore.TriggerReasonStage2B1Backfill + `'
+        THEN '` + supplychaincore.TriggerReasonStage2B1Backfill + `'
+        WHEN EXCLUDED.trigger_reason <> '' THEN EXCLUDED.trigger_reason
+        ELSE supply_chain_impact_asset_dirty_triggers.trigger_reason
+    END,
     source_scope_id = CASE WHEN EXCLUDED.source_scope_id <> '' THEN EXCLUDED.source_scope_id ELSE supply_chain_impact_asset_dirty_triggers.source_scope_id END,
     updated_at      = NOW()
 RETURNING asset_scope_id, (xmax = 0) AS inserted`
@@ -255,7 +266,7 @@ func foldAndSortAssetDirtyTriggers(triggers []supplychaincore.AssetDirtyTrigger)
 		}
 		cur := byScope[scope]
 		cur.assetScopeID = scope
-		if reason := strings.TrimSpace(tr.TriggerReason); reason != "" {
+		if reason := strings.TrimSpace(tr.TriggerReason); reason != "" && cur.triggerReason != supplychaincore.TriggerReasonStage2B1Backfill {
 			cur.triggerReason = reason
 		}
 		if src := strings.TrimSpace(tr.SourceScopeID); src != "" {

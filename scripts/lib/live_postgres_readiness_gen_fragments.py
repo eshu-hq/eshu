@@ -143,6 +143,8 @@ FRAGMENT_NAMES = (
 # Moved again for #11938 (LSN-fenced standby routing live proof after #11936):
 # the enrollment pushes part4 to 502 lines, so the fourth cut moves two entries
 # earlier into part5 (part4 492 lines); eight fragments pinned.
+# Moved 2026-12-06: supply_chain_impact_authorized_loader_engaged_live_test.go
+# promoted to postgres-scheduled-live, so part7 now starts at the next entry.
 FRAGMENT_BOUNDARIES = (
     "go/internal/query/security_alert_target_set_postgres_live_test.go",
     "go/internal/storage/postgres/activation/producer_obligation_contract_live_test.go",
@@ -150,7 +152,7 @@ FRAGMENT_BOUNDARIES = (
     "go/internal/storage/postgres/maintenance/requests_live_test.go",
     "go/internal/storage/postgres/pruned_generation_lock_order_live_test.go",
     "go/internal/storage/postgres/retention/relationships/classify_race_live_test.go",
-    "go/internal/storage/postgres/supply_chain_impact_authorized_loader_engaged_live_test.go",
+    "go/internal/storage/postgres/supply_chain_impact_cve_chunks_live_test.go",
 )
 FRAGMENT_DIR = "specs/live-tests.d/"
 MAX_FRAGMENT_LINES = 499

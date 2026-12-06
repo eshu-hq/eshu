@@ -256,3 +256,21 @@ func TestDefaultRegistrySupplyChainImpactWinnersReadDefaultsTrue(t *testing.T) {
 		t.Fatalf("%s metadata = (%q, %q, %q), want (bool, true, api)", name, entry.Type, entry.Default, entry.Subsystem)
 	}
 }
+
+func TestDefaultRegistryIncludesStage2B1FlagsDefaultFalse(t *testing.T) {
+	t.Parallel()
+	r := Default()
+	for _, name := range []string{
+		"ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED",
+		"ESHU_SUPPLY_CHAIN_IMPACT_ASSET_OWNED_EVALUATION_ENABLED",
+		"ESHU_SUPPLY_CHAIN_IMPACT_VULN_INTEL_CUTOVER_ENABLED",
+	} {
+		entry, ok := r.Lookup(name)
+		if !ok {
+			t.Fatalf("%s missing from default registry", name)
+		}
+		if entry.Type != VarBool || entry.Default != "false" || entry.Subsystem != "reducer" {
+			t.Fatalf("%s = (%q, %q, %q), want (bool, false, reducer)", name, entry.Type, entry.Default, entry.Subsystem)
+		}
+	}
+}

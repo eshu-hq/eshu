@@ -200,6 +200,34 @@ func ProtectedStaticBranches() []Branch {
 	return branches
 }
 
+// AssetOwnedFleetConsumerBranches lists the global foreign consumer expansion
+// branches skipped when SupplyChainImpactFactFilter.AssetOwnedOnly is set
+// (#11943 Stage 2B-1). Own/attached consumer probes (package_consumption_repository_id,
+// sbom_component_document_id, repository_payload_scope_id, repository_scope, and
+// file probes) remain active.
+var AssetOwnedFleetConsumerBranches = map[string]bool{
+	"package_consumption_package_id": true,
+	"sbom_component_purl":            true,
+	BranchSBOMComponentCPE:           true,
+	"package_id":                     true,
+	"package_version_purl":           true,
+	"security_alert_cve_id":          true,
+}
+
+// AssetOwnedGuardSQL excludes fleet-wide foreign consumer kinds from
+// foreign_key_guard during asset-owned evaluation (#11943 Stage 2B-1).
+func AssetOwnedGuardSQL(branch Branch) string {
+	if branch.Name != BranchForeignKeyGuard {
+		return branch.SQL
+	}
+	return strings.Replace(
+		branch.SQL,
+		"fact.is_tombstone = FALSE",
+		"fact.is_tombstone = FALSE AND fact.fact_kind NOT IN ('"+KindPackageConsumption+"', '"+KindSBOMComponent+"', '"+KindPackageVersion+"', '"+KindSecurityAlert+"')",
+		1,
+	)
+}
+
 // probeBranches is every branch except the guard, whose predicate is derived
 // from the keys these branches probe.
 func probeBranches() []Branch {

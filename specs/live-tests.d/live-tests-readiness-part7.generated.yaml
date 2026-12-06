@@ -1,9 +1,4 @@
 tests:
-  - file: go/internal/storage/postgres/supply_chain_impact_authorized_loader_engaged_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#9855 disposable PostgreSQL proof that the engaged authorized loader lists the folded parser-file IDs, not the fold's synthetic digest ID, so the protected writer publishes a fold-sourced reachability finding and still refuses unknown, digest and tombstoned IDs"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/supply_chain_impact_cve_chunks_live_test.go
     tag: ~
     class: postgres_ci

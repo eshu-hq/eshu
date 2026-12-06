@@ -107,15 +107,13 @@ High-signal invariants for this package:
   that deadline retries the same cursor at half the budget. Its signals and log
   lines live in `docs/public/reference/telemetry/supply-chain-impact-winners-full-sweep.md`.
 - `SupplyChainImpactOwnerScopeFill` and `SupplyChainImpactAssetDirtyTriggerConsumer`
-  (#11943 Stage 2A): the default-off `owner_scope_id` fill uses marker
-  `supply_chain_impact_owner_scope_fill_v1` at `contract_version=1` (keeping
-  `SupplyChainImpactSupportsReady=true`), partial index 412 discovery, 500-row
-  conflict-domain-locked chunks with atomic cursor advance, WAL/lag/index-build
-  pacing, and 20k-sliced verification. The multi-worker dirty-trigger consumer
-  claims `supply_chain_impact_asset_dirty_triggers` with `FOR UPDATE SKIP LOCKED`
-  leases (`claim_owner`, `claim_until`), hands active asset scopes off durably
-  to `fact_work_items` via `ReopenHolderDetailed`, and fences completion,
-  release, and backoff on `claim_owner` with `dirty_version` CAS retries.
+  (#11943 Stage 2A/2B-1): `owner_scope_id` backfill (`v1`/`v2` at `contract_version=1`,
+  widening non-derived `image:`/`scanner-worker:`/`sbom_attestation:`/`sbom-attestation:`
+  excluding `image://derived/`) keeps `SupplyChainImpactSupportsReady=true`. The
+  multi-worker consumer claims `supply_chain_impact_asset_dirty_triggers` via
+  `SKIP LOCKED`, reopens active asset scopes (including manifest markers when
+  `AssetOwnedEvaluationEnabled`), and CAS-fences `dirty_version`. Normalized catalog/asset
+  tables (migrations 429–433) live in `storage/postgres/supply/chain/index`.
 - Projector claims enforce one active source-local generation per `scope_id`,
   reclaim expired leases first, coalesce stale work, and atomically activate
   generations (`ProjectorQueue.Ack`). Superseded work preserves prior failure

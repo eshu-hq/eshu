@@ -64,8 +64,17 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 	for _, envelope := range envelopes {
 		scopeFactKinds = append(scopeFactKinds, envelope.FactKind)
 	}
-	if h.authorizedStaticOnly {
+	assetOwned := h.isAssetOwnedPass(intent)
+	if h.authorizedStaticOnly && !assetOwned {
 		envelopes = appendUniqueSupplyChainImpactFacts(envelopes, h.authorizedStaticAdvisories...)
+	}
+
+	var assetManifestRefused bool
+	if assetOwned {
+		envelopes, assetManifestRefused, err = h.loadAssetOwnedScopeSeeds(ctx, intent, envelopes)
+		if err != nil {
+			return supplyChainImpactLoadedEvidence{}, timing, err
+		}
 	}
 
 	scoped, filterEnvelopes, scopedFallback := h.scopedSupplyChainImpactFilterEnvelopes(ctx, intent, envelopes)
@@ -79,12 +88,20 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 	repositoryFacts := len(repositories)
 	envelopes = append(envelopes, repositories...)
 
-	manifestDependencies, manifestRefused, err := h.loadManifestDependencyEvidence(ctx, envelopes, filterEnvelopes, scoped, &timing)
-	if err != nil {
-		return supplyChainImpactLoadedEvidence{}, timing, err
+	var (
+		manifestDependencies []facts.Envelope
+		manifestRefused      bool
+	)
+	if !assetOwned || isSecurityAlertScopeID(intent.ScopeID) {
+		manifestDependencies, manifestRefused, err = h.loadManifestDependencyEvidence(ctx, envelopes, filterEnvelopes, scoped, &timing)
+		if err != nil {
+			return supplyChainImpactLoadedEvidence{}, timing, err
+		}
 	}
+	manifestRefused = manifestRefused || assetManifestRefused
 	manifestDependencyFacts := len(manifestDependencies)
 	envelopes = append(envelopes, manifestDependencies...)
+	envelopes = h.appendMatchedPreLoadAuthorizedAdvisories(envelopes, assetOwned)
 
 	// The #5709 cross-scope floor sits on the loads that read the producers'
 	// output, not at admission: producer readiness is not knowable when this
@@ -96,6 +113,10 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 	// The filter is computed once here and handed to both the floor and the
 	// load, so the two cannot disagree about what this pass asked for.
 	activeEvidenceFilter := h.scopedSupplyChainImpactFilter(envelopes, scoped)
+	if assetOwned {
+		activeEvidenceFilter.AssetOwnedOnly = true
+		activeEvidenceFilter.OwnerScopeID = intent.ScopeID
+	}
 	floor, err := h.armCrossScopeProducerFloor(ctx, intent, envelopes, activeEvidenceFilter)
 	if err != nil {
 		return supplyChainImpactLoadedEvidence{}, timing, err
@@ -120,8 +141,14 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 	}
 
 	var expansion supplyChainImpactExpansionCounts
-	if !h.authorizedStaticOnly {
+	if !h.authorizedStaticOnly && !assetOwned {
 		envelopes, expansion, err = h.loadSupplyChainImpactExpansionEvidence(ctx, envelopes, budget, &truncation, &timing)
+		if err != nil {
+			return supplyChainImpactLoadedEvidence{}, timing, err
+		}
+	}
+	if assetOwned {
+		envelopes, err = h.finalizeAssetOwnedPostLoadEvidence(ctx, intent, envelopes, budget, &truncation, scoped)
 		if err != nil {
 			return supplyChainImpactLoadedEvidence{}, timing, err
 		}
@@ -141,40 +168,11 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 		return supplyChainImpactLoadedEvidence{}, timing, deferral
 	}
 
-	phaseStarted = time.Now()
-	pythonReachability, err := h.loadPythonReachabilityEvidenceFacts(ctx, envelopes)
-	timing.loadPythonReachabilityDuration = time.Since(phaseStarted)
-	if err != nil {
-		return supplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("load Python reachability evidence facts: %w", err)
-	}
-	envelopes = appendUniqueSupplyChainImpactFacts(envelopes, pythonReachability.envelopes...)
-	// Folded files count like retained envelopes did before the fold, so the
-	// evidence_envelopes accounting does not drop by the file count (#9860,
-	// same precedent as #9781). Tombstones are excluded from the folded
-	// count: only files the fold admits into the index count.
-	pythonReachabilityFacts := pythonReachability.foldedFiles
-
-	jvmReachabilityStartCount := len(envelopes)
-	phaseStarted = time.Now()
-	jvmReachabilityFacts, err := h.loadActiveJVMReachabilityFacts(ctx, envelopes)
-	timing.loadJVMReachabilityDuration = time.Since(phaseStarted)
-	if err != nil {
-		return supplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("load active JVM reachability facts: %w", err)
-	}
-	envelopes = appendUniqueSupplyChainImpactFacts(envelopes, jvmReachabilityFacts...)
-	jvmReachabilityFactCount := len(envelopes) - jvmReachabilityStartCount
-
-	envelopes, goReachabilityFactCount, goEvidence, err := h.appendGoReachabilityEvidenceFacts(ctx, envelopes, budget, &truncation, &timing)
+	reach, err := h.loadSupplyChainImpactReachabilityStage(ctx, intent, envelopes, assetOwned, budget, &truncation, &timing)
 	if err != nil {
 		return supplyChainImpactLoadedEvidence{}, timing, err
 	}
-
-	envelopes, securityAlertScopingApplied, securityAlertScopedOutFacts, postSecurityAlertScopeFacts := applySupplyChainImpactSecurityAlertScope(intent, envelopes, &timing)
-	for _, envelope := range envelopes {
-		if strings.HasPrefix(envelope.ScopeID, "image://derived/") {
-			return supplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("derived fact %q requires protected impact evidence loader", envelope.FactID)
-		}
-	}
+	envelopes = reach.envelopes
 
 	// A refused manifest base is incomplete evidence: the pass upserts but
 	// retracts nothing (#10109).
@@ -198,16 +196,81 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 		osPackageAdvisoryTargetsSkipped: osPackageAdvisorySkipped,
 		scannerAnalysisScopeFacts:       scannerAnalysisScopeFacts,
 		resolvedDigestEvidenceFacts:     resolvedDigestEvidenceFacts,
-		pythonReachabilityFacts:         pythonReachabilityFacts,
-		pythonReachabilityPayloadBytes:  pythonReachability.foldedBytes,
-		jvmReachabilityFactCount:        jvmReachabilityFactCount,
-		goReachabilityFacts:             goReachabilityFactCount, goEvidence: goEvidence,
-		postSecurityAlertScopeFacts: postSecurityAlertScopeFacts, securityAlertScopingApplied: securityAlertScopingApplied,
-		securityAlertScopedOutFacts: securityAlertScopedOutFacts, floorArmed: floorArmed,
+		pythonReachabilityFacts:         reach.pythonFiles,
+		pythonReachabilityPayloadBytes:  reach.pythonBytes,
+		jvmReachabilityFactCount:        reach.jvmCount,
+		goReachabilityFacts:             reach.goCount, goEvidence: reach.goEvidence,
+		postSecurityAlertScopeFacts: reach.postSecurityAlertFacts, securityAlertScopingApplied: reach.securityAlertApplied,
+		securityAlertScopedOutFacts: reach.securityAlertScopedOut, floorArmed: floorArmed,
 		crossScopeProducerDelta: producerDelta, scoped: scoped,
 		scopedFallbackOutOfStamp: scopedFallback, expansionBounds: bounds,
 		filter: mergeSupplyChainImpactFactFilters(activeEvidenceFilter, supplyChainImpactFilter(envelopes)),
 	}, timing, nil
+}
+
+type supplyChainImpactReachabilityStage struct {
+	envelopes              []facts.Envelope
+	pythonFiles            int
+	pythonBytes            int64
+	jvmCount               int
+	goCount                int
+	goEvidence             []GoEvidenceGeneration
+	securityAlertApplied   bool
+	securityAlertScopedOut int
+	postSecurityAlertFacts int
+}
+
+func (h SupplyChainImpactHandler) loadSupplyChainImpactReachabilityStage(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	envelopes []facts.Envelope,
+	assetOwned bool,
+	budget *supplyChainImpactEvidenceBudget,
+	truncation *supplyChainImpactTruncation,
+	timing *supplyChainImpactTiming,
+) (supplyChainImpactReachabilityStage, error) {
+	phaseStarted := time.Now()
+	pythonReachability, err := h.loadPythonReachabilityEvidenceFacts(ctx, envelopes)
+	timing.loadPythonReachabilityDuration = time.Since(phaseStarted)
+	if err != nil {
+		return supplyChainImpactReachabilityStage{}, fmt.Errorf("load Python reachability evidence facts: %w", err)
+	}
+	envelopes = appendUniqueSupplyChainImpactFacts(envelopes, pythonReachability.envelopes...)
+
+	jvmReachabilityStartCount := len(envelopes)
+	phaseStarted = time.Now()
+	jvmReachabilityFacts, err := h.loadActiveJVMReachabilityFacts(ctx, envelopes)
+	timing.loadJVMReachabilityDuration = time.Since(phaseStarted)
+	if err != nil {
+		return supplyChainImpactReachabilityStage{}, fmt.Errorf("load active JVM reachability facts: %w", err)
+	}
+	envelopes = appendUniqueSupplyChainImpactFacts(envelopes, jvmReachabilityFacts...)
+	jvmCount := len(envelopes) - jvmReachabilityStartCount
+
+	envelopes, goCount, goEvidence, err := h.appendGoReachabilityEvidenceFacts(ctx, envelopes, budget, truncation, timing)
+	if err != nil {
+		return supplyChainImpactReachabilityStage{}, err
+	}
+	envelopes, alertApplied, alertScopedOut, postAlertFacts := applySupplyChainImpactSecurityAlertScope(intent, envelopes, timing)
+	if assetOwned {
+		envelopes = isolateAssetOwnedEnvelopes(intent.ScopeID, envelopes)
+	}
+	for _, envelope := range envelopes {
+		if strings.HasPrefix(envelope.ScopeID, "image://derived/") {
+			return supplyChainImpactReachabilityStage{}, fmt.Errorf("derived fact %q requires protected impact evidence loader", envelope.FactID)
+		}
+	}
+	return supplyChainImpactReachabilityStage{
+		envelopes:              envelopes,
+		pythonFiles:            pythonReachability.foldedFiles,
+		pythonBytes:            pythonReachability.foldedBytes,
+		jvmCount:               jvmCount,
+		goCount:                goCount,
+		goEvidence:             goEvidence,
+		securityAlertApplied:   alertApplied,
+		securityAlertScopedOut: alertScopedOut,
+		postSecurityAlertFacts: postAlertFacts,
+	}, nil
 }
 
 // supplyChainImpactCrossScopeFloor carries the #5709 floor's state across the

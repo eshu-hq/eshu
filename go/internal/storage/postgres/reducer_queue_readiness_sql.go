@@ -97,6 +97,10 @@ var nonCountingReducerRetryFailureClasses = []string{
 	// undone until a manual replay. TestReducerQueueFailDefersSupplyChainImpact
 	// SupportsNotReadyPastAttemptBudget is the regression.
 	supplychaincore.SupplyChainImpactSupportsNotReadyFailureClass,
+	// #11943 Stage 2B-1: an asset-owned supply_chain_impact pass deferred while
+	// vuln_catalog_index_v1 / asset_key_index_v1 backfill markers in
+	// supply_chain_impact_catalog_asset_index_state are incomplete.
+	supplychaincore.SupplyChainImpactCatalogAssetIndexNotReadyFailureClass,
 	// #11327: a supply_chain_impact pass rolled back before its commit because the Go
 	// evidence it loaded no longer names its go scope's active generation (a fence
 	// retracted it or a successor activated), or its shared go-evidence lock timed

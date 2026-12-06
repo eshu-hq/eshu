@@ -158,3 +158,60 @@ func securityAlertRepositoryIDIsCanonical(repositoryID string) bool {
 	repositoryID = strings.TrimSpace(repositoryID)
 	return repositoryID != "" && !strings.HasPrefix(repositoryID, "security-alert:")
 }
+
+// securityAlertMatchesEnvelopeRepository reports whether env shares a
+// repository_id OR repository_name with the owned security_alert rows (#11943
+// Stage 2B-1). Keeps RepositoryName-correlated manifest and package consumption
+// facts inside isolateAssetOwnedEnvelopes even when repository_id is omitted or
+// synthetic.
+func securityAlertMatchesEnvelopeRepository(
+	alerts []securityalert.ProviderSecurityAlert,
+	ownRepos map[string]struct{},
+	env facts.Envelope,
+) bool {
+	if env.FactKind == factload.FactKindContentEntity {
+		for _, dep := range correlation.ExtractPackageManifestDependencies([]facts.Envelope{env}) {
+			if _, ok := ownRepos[strings.TrimSpace(dep.RepositoryID)]; ok {
+				return true
+			}
+			for _, alert := range alerts {
+				if securityalert.SecurityAlertRepositoryScopeMatches(alert, securityalert.SecurityAlertConsumption{
+					RepositoryID:   dep.RepositoryID,
+					RepositoryName: dep.RepositoryName,
+				}) {
+					return true
+				}
+			}
+		}
+	}
+	for _, key := range []string{"repo_id", "repository_id"} {
+		if r := payloadcore.PayloadStr(env.Payload, key); r != "" {
+			if _, ok := ownRepos[r]; ok {
+				return true
+			}
+		}
+	}
+	repoID := payloadcore.FirstNonBlank(
+		payloadcore.PayloadStr(env.Payload, "repository_id"),
+		payloadcore.PayloadStr(env.Payload, "repo_id"),
+	)
+	repoName := payloadcore.FirstNonBlank(
+		payloadcore.PayloadStr(env.Payload, "repository_name"),
+		payloadcore.PayloadStr(env.Payload, "repo_name"),
+	)
+	if repoID == "" && repoName == "" {
+		return false
+	}
+	pkgID := payloadcore.PayloadStr(env.Payload, "package_id")
+	cand := securityalert.SecurityAlertConsumption{
+		RepositoryID:   repoID,
+		RepositoryName: repoName,
+		PackageID:      pkgID,
+	}
+	for _, alert := range alerts {
+		if securityalert.SecurityAlertRepositoryScopeMatches(alert, cand) {
+			return true
+		}
+	}
+	return false
+}

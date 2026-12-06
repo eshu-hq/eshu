@@ -15,11 +15,15 @@ prior SBOM components (#11689), and a package identity or OCI manifest can
 land after the vulnerability intelligence that already names it. Unparseable
 `sbom.document` envelopes (`parse_status` in `unparseable`, `parse_failed`,
 `malformed`, `invalid`) are skipped. Clean SBOM-removal generations on SBOM
-scopes (`sbom://` or `sbom_attestation:`) — completely empty or carrying
+scopes (`sbom://`, `sbom_attestation:`, or `sbom-attestation:`) — completely empty or carrying
 only clean attestation facts with no `sbom.warning`,
 `scanner_worker.warning`, or unparseable document/statement — also raise a
 retracting pass so removed SBOM documents retract prior findings and reopen
-foreign holders, while warning-bearing or malformed scans do not.
+foreign holders, while warning-bearing or malformed scans do not. Non-derived
+`scanner_worker` scopes (`image:`, `scanner-worker:`, `scanner_worker:`,
+strictly excluding `image://derived/`) also trigger `supply_chain_impact` on
+`vulnerability.os_package` or clean `scanner_worker.analysis` facts while
+refusing to retract on `scanner_worker.warning` (#11943 Stage 2B-1).
 
 A git generation that changes a manifest or lockfile holds none of those
 thirteen kinds, so before #9874 a new or removed pin changed nothing until an

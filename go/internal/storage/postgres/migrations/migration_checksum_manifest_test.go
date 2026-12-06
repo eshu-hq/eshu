@@ -704,6 +704,14 @@ var migrationShippedChecksums = map[string]string{
 	// DESC, fact_id DESC) WHERE fact_kind = 'kubernetes_live.namespace' AND
 	// is_tombstone = FALSE backing digest-bounded runtime-context lookups.
 	"428_fact_records_kubernetes_live_namespace_lookup_idx.sql": "3f0e38f367c83af92313a5dd3a7c9d45d3e4895e81845613b7f215f2486ce845",
+	// #11943 Stage 2B-1: normalized catalog index tables + backfill state (429),
+	// active asset key index tables referencing ingestion_scopes ON DELETE CASCADE
+	// (430), and concurrent partial winners (cve_id, owner_scope_id) index (431).
+	"429_vuln_catalog_index_tables.sql":                                      "23ff4e55adb6754fee6b175bd1a7f4703cef37473ec0cb1cd24386eb727606f1",
+	"430_asset_key_index_tables.sql":                                         "882acba1a321fe3761666ff17e454ce166f590b0dfdffd02e3e44eea6f92e9fb",
+	"431_supply_chain_impact_winners_cve_owner_idx.sql":                      "10eb499b172a8a2cf954b218eb77557c5801371a89c78e449b96243aa6009e67",
+	"432_supply_chain_impact_asset_dirty_triggers_stage2b1_backfill_idx.sql": "53f22301e97b820cffd401d0937a39e36c9b17e7da825efaa9d4d2946e489484",
+	"433_fact_work_items_supply_chain_stage2b1_backfill_active_idx.sql":      "c5164d70b44cc33d7c511fc60540d465eabc0b73786895a1dcbbca37edfd3687",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

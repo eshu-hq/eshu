@@ -45,9 +45,11 @@ const winnersLegacyContractPin = "25e4d8910be1951ac76980f97de64e5d5f9b483e9151a4
 // (singleton, shard_id) and prunes shard_id>0 on K=1 rollback, and
 // convertWinnersKeyedScopeRemainderSQL records deterministic shard_id; winner
 // output is byte-identical (EXCEPT ALL = 0/0).
-// Re-pinned for #11943 Stage 1: winners carry owner_scope_id derived from
-// BTRIM(source.scope_id) and BTRIM(source.repository_id) (v10 contract bump).
-const winnersKeyedLegacyReversedPin = "f8e95f432fd65b7e76d0a4f4fb057057a1e6a58be630fd0c42ceffb808f1972a"
+// Re-pinned for #11943 Stage 1 & Stage 2B-1: winners carry owner_scope_id
+// derived from BTRIM(source.scope_id) and BTRIM(source.repository_id) (v10
+// contract bump; v11 widened non-derived asset scope prefixes while keeping
+// winner data columns byte-identical).
+const winnersKeyedLegacyReversedPin = "e14e2a213f44a8ed4a73f800908b068fb13ce0e3b287306cdd05708c4ce996ef"
 
 // TestWinnersMaintainerStatementsReadNoFactRecords proves every statement
 // the winners contract names reads the supports table and not fact_records:

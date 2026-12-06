@@ -20,7 +20,8 @@ PACKAGES = {
     "containerimage": "github.com/eshu-hq/eshu/go/internal/reducer/containerimage",
     "freshness_links_scale": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links",
     "freshness_links_a": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links",
-    "freshness_links_b": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+    "freshness_links_b": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links",
+    "supply_chain_index": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
@@ -46,7 +47,8 @@ DSNS = {
     "containerimage": "ESHU_POSTGRES_DSN",
     "freshness_links_scale": "ESHU_POSTGRES_TEST_DSN",
     "freshness_links_a": "ESHU_POSTGRES_TEST_DSN",
-    "freshness_links_b": "ESHU_POSTGRES_TEST_DSN"
+    "freshness_links_b": "ESHU_POSTGRES_TEST_DSN",
+    "supply_chain_index": "ESHU_POSTGRES_DSN"
 }
 
 DATABASES = {
@@ -65,7 +67,8 @@ DATABASES = {
     "containerimage": "eshu_containerimage_scheduled",
     "freshness_links_scale": "eshu_freshness_scheduled",
     "freshness_links_a": "eshu_freshness_a",
-    "freshness_links_b": "eshu_freshness_b"
+    "freshness_links_b": "eshu_freshness_b",
+    "supply_chain_index": "eshu_supply_chain_index_scheduled"
 }
 
 ADMIN_ENVS = {
@@ -114,6 +117,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "freshness_links_scale": (4, 4),
     "freshness_links_a": (10, 35),
     "freshness_links_b": (9, 21),
+    "supply_chain_index": (3, 11),
 }
 
 EXPECTED_POSTGRES_SERVICE = [
@@ -174,6 +178,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/repository_retirement*.go",
     "go/internal/storage/postgres/retention/statements/*.go",
     "go/internal/storage/postgres/search/index/retention/*.go",
+    "go/internal/storage/postgres/supply/chain/index/*.go",
     "go/internal/storage/postgres/testdata/**",
     "go/internal/storage/postgres/workload_candidate_precondition.go",
     "go/internal/storage/postgres/workload_candidate_precondition_corpus_test.go",

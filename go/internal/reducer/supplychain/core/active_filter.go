@@ -72,6 +72,8 @@ func supplyChainImpactFollowUpFilter(
 		RepositoryIDs:       missingStringValues(current.RepositoryIDs, requested.RepositoryIDs),
 		FileRepositoryIDs:   missingStringValues(current.FileRepositoryIDs, requested.FileRepositoryIDs),
 		ImageRefs:           missingStringValues(current.ImageRefs, requested.ImageRefs),
+		AssetOwnedOnly:      requested.AssetOwnedOnly || current.AssetOwnedOnly,
+		OwnerScopeID:        payloadcore.FirstNonBlank(requested.OwnerScopeID, current.OwnerScopeID),
 	}
 }
 
@@ -93,6 +95,12 @@ func mergeSupplyChainImpactFactFilters(filters ...SupplyChainImpactFactFilter) S
 		merged.RepositoryIDs = append(merged.RepositoryIDs, filter.RepositoryIDs...)
 		merged.FileRepositoryIDs = append(merged.FileRepositoryIDs, filter.FileRepositoryIDs...)
 		merged.ImageRefs = append(merged.ImageRefs, filter.ImageRefs...)
+		if filter.AssetOwnedOnly {
+			merged.AssetOwnedOnly = true
+		}
+		if merged.OwnerScopeID == "" && strings.TrimSpace(filter.OwnerScopeID) != "" {
+			merged.OwnerScopeID = strings.TrimSpace(filter.OwnerScopeID)
+		}
 	}
 	return SupplyChainImpactFactFilter{
 		PackageIDs:          payloadcore.UniqueSortedStrings(merged.PackageIDs),
@@ -110,6 +118,8 @@ func mergeSupplyChainImpactFactFilters(filters ...SupplyChainImpactFactFilter) S
 		RepositoryIDs:       payloadcore.UniqueSortedStrings(merged.RepositoryIDs),
 		FileRepositoryIDs:   payloadcore.UniqueSortedStrings(merged.FileRepositoryIDs),
 		ImageRefs:           payloadcore.UniqueSortedStrings(merged.ImageRefs),
+		AssetOwnedOnly:      merged.AssetOwnedOnly,
+		OwnerScopeID:        merged.OwnerScopeID,
 	}
 }
 

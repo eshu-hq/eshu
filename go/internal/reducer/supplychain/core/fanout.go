@@ -307,30 +307,7 @@ func (h SupplyChainImpactHandler) fanOutHolders(
 	stampOut := CapFanOutStampCVEIDs(unionSortedStrings(lookupIDs, stampCVEs))
 	state := newFanOutState(intent, write)
 	if len(lookupIDs) == 0 && len(remaining) == 0 {
-		result := fanOutResult{cause: cause}
-		if stamped || owed || len(write.ChangedCVEIDs) > 0 || len(write.TouchedGroupIDs) > 0 {
-			// Nothing is owed after all; consume the stamp so a later reopen by
-			// another path is judged fresh, and drop a marker with nothing behind it.
-			// This attempt's own commit set the marker for a changed CVE or a
-			// touched advisory group (#10411), one-hop included; the group
-			// enqueue already ran before this fan-out, so clearing is safe.
-			state.ClearOwed = owed || len(write.ChangedCVEIDs) > 0 || len(write.TouchedGroupIDs) > 0
-			// One decision feeds the clear and the consume, so they compare
-			// the stamp the same way. No fan-out span exists on this branch,
-			// so the mode rides on the caller's span.
-			decision := decideReplayClear(write, stampCVEs, state.ExpectedOrigin)
-			state.ExpectedOriginIgnoresToken = decision.ignoreToken
-			trace.SpanFromContext(ctx).SetAttributes(attribute.String("stamp_compare", stampCompareMode(decision.ignoreToken)))
-			if clear, err := h.clearReplayFlag(ctx, intent, decision, state.ExpectedOrigin); err != nil {
-				return fanOutResult{cause: cause}, err
-			} else {
-				result.replayCleared = clear
-			}
-			if err := h.FanOut.UpdateFanOutState(ctx, intent, state); err != nil {
-				return result, fanOutError{fmt.Errorf("clear supply chain impact fan-out state: %w", err)}
-			}
-		}
-		return result, nil
+		return h.clearEmptyFanOutState(ctx, intent, state, write, stampCVEs, cause, stamped, owed)
 	}
 
 	ctx, span := h.startFanOutSpan(ctx, intent)
@@ -352,6 +329,12 @@ func (h SupplyChainImpactHandler) fanOutHolders(
 	// holders that still need a reopen statement (#10972). SBOM-product holders
 	// prefilter against the unbounded sentinel so a queued scoped pass is never
 	// dropped (#11743).
+	hadRemaining := len(remaining) > 0
+	if write.skipVulnIntelHolders {
+		ordered = dropVulnIntelHolders(ordered)
+		sbomHolders = dropVulnIntelHolders(sbomHolders)
+		remaining = dropVulnIntelHolders(remaining)
+	}
 	holderTotal := len(unionSortedStrings(ordered, sbomHolders))
 	done := times.begin(telemetry.SupplyChainImpactFanOutSiteHolderPrefilter)
 	ordered, sbomSet, prefiltered, err := h.prefilterFanOutHolders(ctx, cause, ordered, sbomHolders, stampOut)
@@ -407,7 +390,7 @@ func (h SupplyChainImpactHandler) fanOutHolders(
 		h.recordHolderReopen(ctx, intent, &result, holder, reopen)
 	}
 	h.emitShadowAssetDirtyTriggers(ctx, intent, batch, cause)
-	if len(rest) > 0 || len(remaining) > 0 {
+	if len(rest) > 0 || hadRemaining {
 		state.ReplaceRemaining = true
 		state.Remaining = rest
 		state.SBOMRemaining = intersectSortedStringsWithSet(rest, sbomSet)
@@ -474,4 +457,32 @@ func (h SupplyChainImpactHandler) writeFanOutState(
 		return fanOutError{fmt.Errorf("record supply chain impact fan-out state: %w", err)}
 	}
 	return nil
+}
+
+func (h SupplyChainImpactHandler) clearEmptyFanOutState(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	state FanOutState,
+	write SupplyChainImpactWriteResult,
+	stampCVEs []string,
+	cause string,
+	stamped, owed bool,
+) (fanOutResult, error) {
+	result := fanOutResult{cause: cause}
+	if !stamped && !owed && len(write.ChangedCVEIDs) == 0 && len(write.TouchedGroupIDs) == 0 {
+		return result, nil
+	}
+	state.ClearOwed = owed || len(write.ChangedCVEIDs) > 0 || len(write.TouchedGroupIDs) > 0
+	decision := decideReplayClear(write, stampCVEs, state.ExpectedOrigin)
+	state.ExpectedOriginIgnoresToken = decision.ignoreToken
+	trace.SpanFromContext(ctx).SetAttributes(attribute.String("stamp_compare", stampCompareMode(decision.ignoreToken)))
+	clear, err := h.clearReplayFlag(ctx, intent, decision, state.ExpectedOrigin)
+	if err != nil {
+		return fanOutResult{cause: cause}, err
+	}
+	result.replayCleared = clear
+	if err := h.FanOut.UpdateFanOutState(ctx, intent, state); err != nil {
+		return result, fanOutError{fmt.Errorf("clear supply chain impact fan-out state: %w", err)}
+	}
+	return result, nil
 }

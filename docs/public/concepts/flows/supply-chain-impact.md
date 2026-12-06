@@ -30,7 +30,9 @@ flowchart TB
   Guard --> Fan["Holder fan-out reopen\nflag live items, enqueue missing,\nwildcard * above CVE cap"]
   Fan -->|"ReopenHolderDetailed\nresets attempt=0, class=NULL"| RQ["Same reducer queue\nconsumers re-run"]
   Guard -->|"coalesced asset trigger"| AssetQ["Asset dirty triggers\nsupply_chain_impact_asset_dirty_triggers\nSKIP LOCKED + claim_until + version CAS"]
-  AssetQ -->|"ReopenHolderDetailed\n(Stage 2A alongside FindHolderScopes;\nmanifest_dependency guard)"| RQ
+  Intent -.->|"Stage 2B-1 cutover (default-off):\nvuln-intel:// skips finding writes\nand global FindHolderScopes"| CatIdx["Catalog & asset key indexes\nvuln_catalog_* / asset_*_keys\n+ winners cve_owner_idx"]
+  CatIdx -.->|"set-based invalidation\n(fail-closed readiness gate)"| AssetQ
+  AssetQ -->|"ReopenHolderDetailed\n(Stage 2A alongside FindHolderScopes;\nStage 2B-1 asset-owned eval)"| RQ
 ```
 
 ## Walk
@@ -72,6 +74,23 @@ flowchart TB
     single-leader `SupplyChainImpactOwnerScopeFill` runner attributes legacy
     `owner_scope_id = ''` support rows under WAL pacing without pausing
     readiness.
+12. **Catalog/asset index cutover (Stage 2B-1, default-off).** Guarded behind
+    default-false flags (`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED`,
+    `ESHU_SUPPLY_CHAIN_IMPACT_ASSET_OWNED_EVALUATION_ENABLED`, and
+    `ESHU_SUPPLY_CHAIN_IMPACT_VULN_INTEL_CUTOVER_ENABLED`), a resumable WAL-paced
+    backfill runs targeted `supply_chain_impact_owner_scope_fill_v2` attribution
+    for non-derived `image:`, `scanner-worker:`, `scanner_worker:`,
+    `sbom_attestation:`, and `sbom-attestation:` scopes (keeping `image://derived/`
+    excluded), builds normalized `vuln_catalog_package_index`,
+    `vuln_catalog_cpe_index`, `asset_dependency_keys`, and `asset_cpe_keys`
+    tables, and schedules `asset_owned_eval_v1` dirty triggers until drained.
+    Once every index marker, `owner_scope_fill_v2`, and backfill trigger drain
+    converge (failing closed otherwise), `vuln-intel://` passes sync normalized
+    catalog indexes and run set-based invalidation (across catalog indexes and
+    `supply_chain_impact_winners_cve_owner_idx` for EPSS, KEV, suppression, and
+    standalone CVE changes) into `supply_chain_impact_asset_dirty_triggers`,
+    stopping global `vuln-intel://` holder fan-out and finding writes while
+    owned asset passes evaluate their own findings.
 
 ## Where it waits
 
@@ -82,6 +101,9 @@ flowchart TB
   the remainder carried).
 - Asset dirty-trigger queue (`supply_chain_impact_asset_dirty_triggers`
   `claim_until` lease and transient backoff window).
+- Stage 2B-1 catalog/asset convergence gate
+  (`supply_chain_impact_catalog_asset_index_not_ready` non-counting deferral
+  until convergence completes).
 - Winners single-owner lease and the shared commit lock (millisecond
   scale).
 

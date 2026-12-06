@@ -234,17 +234,18 @@ type AssetDirtyTriggerConsumerBatchReport struct {
 // (never inline evaluation, never a single-leader advisory lock), and
 // post-commit CAS dirty_version completion (#11943 Stage 2A).
 type SupplyChainImpactAssetDirtyTriggerConsumer struct {
-	Queue            AssetDirtyTriggerQueue
-	Reopener         AssetDirtyTriggerReopener
-	Instruments      *telemetry.Instruments
-	ClaimOwnerPrefix string
-	Workers          int
-	BatchSize        int
-	LeaseDuration    time.Duration
-	PollInterval     time.Duration
-	BackoffDuration  time.Duration
-	Logger           *slog.Logger
-	Now              func() time.Time
+	Queue                       AssetDirtyTriggerQueue
+	Reopener                    AssetDirtyTriggerReopener
+	Instruments                 *telemetry.Instruments
+	ClaimOwnerPrefix            string
+	Workers                     int
+	BatchSize                   int
+	LeaseDuration               time.Duration
+	PollInterval                time.Duration
+	BackoffDuration             time.Duration
+	Logger                      *slog.Logger
+	Now                         func() time.Time
+	AssetOwnedEvaluationEnabled bool
 }
 
 func (c SupplyChainImpactAssetDirtyTriggerConsumer) instruments() *telemetry.Instruments {
@@ -321,24 +322,27 @@ func (c SupplyChainImpactAssetDirtyTriggerConsumer) processRow(ctx context.Conte
 		c.completeOrRelease(ctx, claimOwner, backoff, row, report)
 		return
 	}
-	markerOnly, err := c.Reopener.HasOnlyManifestDependencyMarker(ctx, row.AssetScopeID)
-	if err != nil {
-		c.backoffRow(ctx, claimOwner, backoff, row, "manifest_marker_check_failed", err, report)
-		return
-	}
-	if markerOnly {
-		if c.Logger != nil {
-			c.Logger.InfoContext(ctx, "supply chain impact asset dirty trigger deferred for manifest marker",
-				"reason", "manifest_marker_deferred_stage2b", "asset_scope_id", row.AssetScopeID,
-				"dirty_version", row.DirtyVersion, "source_scope_id", row.SourceScopeID)
+	if !c.AssetOwnedEvaluationEnabled {
+		markerOnly, err := c.Reopener.HasOnlyManifestDependencyMarker(ctx, row.AssetScopeID)
+		if err != nil {
+			c.backoffRow(ctx, claimOwner, backoff, row, "manifest_marker_check_failed", err, report)
+			return
 		}
-		report.ManifestMarkerDeferred++
-		c.completeOrRelease(ctx, claimOwner, backoff, row, report)
-		return
+		if markerOnly {
+			if c.Logger != nil {
+				c.Logger.InfoContext(ctx, "supply chain impact asset dirty trigger deferred for manifest marker",
+					"reason", "manifest_marker_deferred_stage2b", "asset_scope_id", row.AssetScopeID,
+					"dirty_version", row.DirtyVersion, "source_scope_id", row.SourceScopeID)
+			}
+			report.ManifestMarkerDeferred++
+			c.completeOrRelease(ctx, claimOwner, backoff, row, report)
+			return
+		}
 	}
 	reopen, err := c.Reopener.ReopenHolderDetailed(ctx, row.AssetScopeID, supplychaincore.FanOutOrigin{
-		SourceScopeID: row.SourceScopeID,
-		CVEIDs:        nil,
+		SourceScopeID:    row.SourceScopeID,
+		CVEIDs:           nil,
+		Stage2B1Backfill: c.AssetOwnedEvaluationEnabled && row.TriggerReason == supplychaincore.TriggerReasonStage2B1Backfill,
 	})
 	if err != nil {
 		c.backoffRow(ctx, claimOwner, backoff, row, "reopen_failed", err, report)

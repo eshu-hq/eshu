@@ -5,6 +5,7 @@ package factimpact
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -85,6 +86,49 @@ func TestBranchRunWhenCoversEveryBoundInput(t *testing.T) {
 				}
 				covered = source
 			}
+		}
+	}
+}
+
+func TestAssetOwnedFleetConsumerBranchesAndGuardSQL(t *testing.T) {
+	t.Parallel()
+
+	for _, wantSkipped := range []string{
+		"package_consumption_package_id",
+		"sbom_component_purl",
+		BranchSBOMComponentCPE,
+		"package_id",
+		"package_version_purl",
+		"security_alert_cve_id",
+	} {
+		if !AssetOwnedFleetConsumerBranches[wantSkipped] {
+			t.Errorf("AssetOwnedFleetConsumerBranches[%q] = false, want true", wantSkipped)
+		}
+	}
+	for _, wantKept := range []string{
+		"package_consumption_repository_id",
+		"sbom_component_document_id",
+		"repository_payload_scope_id",
+		"file_repo_id",
+		"vulnerability_cve_id",
+		BranchAffectedPackagePackageID,
+	} {
+		if AssetOwnedFleetConsumerBranches[wantKept] {
+			t.Errorf("AssetOwnedFleetConsumerBranches[%q] = true, want false", wantKept)
+		}
+	}
+
+	g := guard()
+	narrowed := AssetOwnedGuardSQL(g)
+	if !strings.Contains(narrowed, GuardPredicate()) {
+		t.Fatalf("AssetOwnedGuardSQL lost GuardPredicate():\n%s", narrowed)
+	}
+	if strings.Count(narrowed, "WHERE fact.") != 1 {
+		t.Fatalf("AssetOwnedGuardSQL changed WHERE fact. count:\n%s", narrowed)
+	}
+	for _, excluded := range []string{KindPackageConsumption, KindSBOMComponent, KindPackageVersion, KindSecurityAlert} {
+		if !strings.Contains(narrowed, "'"+excluded+"'") {
+			t.Errorf("AssetOwnedGuardSQL missing excluded consumer kind %q", excluded)
 		}
 	}
 }

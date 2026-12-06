@@ -127,6 +127,18 @@ func TestSupplyChainImpactOwnerScopeIDSQLAttributionShape(t *testing.T) {
 	if !strings.Contains(expr, "LEFT(BTRIM(fact.scope_id), 12) = 'oci_registry'") {
 		t.Fatalf("owner_scope_id SQL expression missing literal LEFT prefix match: %s", expr)
 	}
+	for _, want := range []string{
+		"LEFT(BTRIM(fact.scope_id), 17) = 'sbom_attestation:'",
+		"LEFT(BTRIM(fact.scope_id), 17) = 'sbom-attestation:'",
+		"LEFT(BTRIM(fact.scope_id), 15) = 'scanner-worker:'",
+		"LEFT(BTRIM(fact.scope_id), 15) = 'scanner_worker:'",
+		"LEFT(BTRIM(fact.scope_id), 6) = 'image:'",
+		"LEFT(BTRIM(fact.scope_id), 16) <> 'image://derived/'",
+	} {
+		if !strings.Contains(expr, want) {
+			t.Fatalf("owner_scope_id SQL expression missing %q: %s", want, expr)
+		}
+	}
 }
 
 func TestSupplyChainImpactAssetDirtyTriggerStoreEnqueueSortsAndFolds(t *testing.T) {

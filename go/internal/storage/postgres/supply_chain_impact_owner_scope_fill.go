@@ -18,11 +18,22 @@ import (
 // marker ('supply_chain_impact_owner_scope_fill_v1') completed at contract
 // version 1 (#11943 Stage 2A).
 func SupplyChainImpactOwnerScopeReady(ctx context.Context, queryer db.Queryer) (bool, error) {
+	return supplyChainImpactOwnerScopeMarkerReady(ctx, queryer, SupplyChainImpactOwnerScopeFillMarker)
+}
+
+// SupplyChainImpactOwnerScopeV2Ready reports whether the Stage 2B-1 targeted
+// repair marker ('supply_chain_impact_owner_scope_fill_v2') completed at
+// contract version 1 (#11943 Stage 2B-1).
+func SupplyChainImpactOwnerScopeV2Ready(ctx context.Context, queryer db.Queryer) (bool, error) {
+	return supplyChainImpactOwnerScopeMarkerReady(ctx, queryer, SupplyChainImpactOwnerScopeFillV2Marker)
+}
+
+func supplyChainImpactOwnerScopeMarkerReady(ctx context.Context, queryer db.Queryer, marker string) (bool, error) {
 	if queryer == nil {
 		return false, errors.New("supply chain impact owner scope readiness requires a database")
 	}
 	rows, err := queryer.QueryContext(ctx, supplyChainImpactOwnerScopeReadySQL,
-		SupplyChainImpactOwnerScopeFillMarker, SupplyChainImpactOwnerScopeFillContractVersion)
+		marker, SupplyChainImpactOwnerScopeFillContractVersion)
 	if err != nil {
 		return false, fmt.Errorf("read supply chain impact owner scope readiness: %w", err)
 	}
@@ -49,6 +60,9 @@ func SupplyChainImpactOwnerScopeReady(ctx context.Context, queryer db.Queryer) (
 type SupplyChainImpactOwnerScopeFill struct {
 	// DB must support transactions (db.Beginner).
 	DB db.ExecQueryer
+	// MarkerName overrides the backfill marker row name; empty defaults to
+	// SupplyChainImpactOwnerScopeFillMarker ('supply_chain_impact_owner_scope_fill_v1').
+	MarkerName string
 	// ChunkSize bounds the supports one step updates; zero or above 500 means 500.
 	ChunkSize int
 	// VerifySliceSize bounds the supports one verification slice reads; zero means
@@ -80,6 +94,13 @@ type ownerScopeFillMarker struct {
 	verify                  [3]string
 }
 
+func (f SupplyChainImpactOwnerScopeFill) markerName() string {
+	if f.MarkerName != "" {
+		return f.MarkerName
+	}
+	return SupplyChainImpactOwnerScopeFillMarker
+}
+
 func (f SupplyChainImpactOwnerScopeFill) chunk() int {
 	if f.ChunkSize <= 0 || f.ChunkSize > supplyChainImpactOwnerScopeFillMaxChunk {
 		return supplyChainImpactOwnerScopeFillMaxChunk
@@ -96,7 +117,7 @@ func (f SupplyChainImpactOwnerScopeFill) RunStep(ctx context.Context) (SupplyCha
 		return report, errors.New("supply chain impact owner scope fill requires a transaction beginner")
 	}
 	if _, err := f.DB.ExecContext(ctx, supplyChainImpactSupportsBackfillEnsureMarkerSQL,
-		SupplyChainImpactOwnerScopeFillMarker, SupplyChainImpactOwnerScopeFillContractVersion); err != nil {
+		f.markerName(), SupplyChainImpactOwnerScopeFillContractVersion); err != nil {
 		return report, fmt.Errorf("ensure supply chain impact owner scope fill marker: %w", err)
 	}
 	marker, err := f.readMarker(ctx)
@@ -138,7 +159,7 @@ func (f SupplyChainImpactOwnerScopeFill) RunStep(ctx context.Context) (SupplyCha
 		scope, generation, after = next, nextGeneration, ""
 		if pairs+1 >= supplyChainImpactOwnerScopeFillMaxPairsPerStep {
 			if _, err := f.DB.ExecContext(ctx, supplyChainImpactSupportsBackfillAdvanceSQL,
-				SupplyChainImpactOwnerScopeFillMarker, scope, generation, ""); err != nil {
+				f.markerName(), scope, generation, ""); err != nil {
 				return report, fmt.Errorf("advance supply chain impact owner scope fill cursor: %w", err)
 			}
 			return report, nil
@@ -148,7 +169,7 @@ func (f SupplyChainImpactOwnerScopeFill) RunStep(ctx context.Context) (SupplyCha
 
 func (f SupplyChainImpactOwnerScopeFill) readMarker(ctx context.Context) (ownerScopeFillMarker, error) {
 	var m ownerScopeFillMarker
-	rows, err := f.DB.QueryContext(ctx, supplyChainImpactSupportsBackfillReadMarkerSQL, SupplyChainImpactOwnerScopeFillMarker)
+	rows, err := f.DB.QueryContext(ctx, supplyChainImpactSupportsBackfillReadMarkerSQL, f.markerName())
 	if err != nil {
 		return m, fmt.Errorf("read supply chain impact owner scope fill marker: %w", err)
 	}
@@ -217,7 +238,7 @@ func (f SupplyChainImpactOwnerScopeFill) fillChunk(ctx context.Context, beginner
 		}
 		skipped = int64(len(ids)) - filled
 		if _, err := tx.ExecContext(ctx, supplyChainImpactSupportsBackfillAdvanceSQL,
-			SupplyChainImpactOwnerScopeFillMarker, scope, generation, last); err != nil {
+			f.markerName(), scope, generation, last); err != nil {
 			return 0, 0, "", fmt.Errorf("advance supply chain impact owner scope fill cursor: %w", err)
 		}
 	}
@@ -235,7 +256,7 @@ func (f SupplyChainImpactOwnerScopeFill) enterVerify(
 	ctx context.Context, beginner db.Beginner, marker ownerScopeFillMarker, report SupplyChainImpactOwnerScopeFillReport,
 ) (SupplyChainImpactOwnerScopeFillReport, error) {
 	if _, err := f.DB.ExecContext(ctx, supplyChainImpactSupportsBackfillVerifyAdvanceSQL,
-		SupplyChainImpactOwnerScopeFillMarker, "", "", "", marker.sweeps); err != nil {
+		f.markerName(), "", "", "", marker.sweeps); err != nil {
 		return report, fmt.Errorf("enter supply chain impact owner scope fill verification: %w", err)
 	}
 	marker.verifying = true
@@ -273,7 +294,7 @@ func (f SupplyChainImpactOwnerScopeFill) verify(
 	report.Verified, report.Missing = true, missing
 	switch {
 	case missing > 0:
-		if _, err := f.DB.ExecContext(ctx, supplyChainImpactSupportsBackfillRestartSQL, SupplyChainImpactOwnerScopeFillMarker); err != nil {
+		if _, err := f.DB.ExecContext(ctx, supplyChainImpactSupportsBackfillRestartSQL, f.markerName()); err != nil {
 			return report, fmt.Errorf("restart supply chain impact owner scope fill: %w", err)
 		}
 	case last:
@@ -282,7 +303,7 @@ func (f SupplyChainImpactOwnerScopeFill) verify(
 		return report, err
 	default:
 		if _, err := f.DB.ExecContext(ctx, supplyChainImpactSupportsBackfillVerifyAdvanceSQL,
-			SupplyChainImpactOwnerScopeFillMarker, bound[0], bound[1], bound[2], marker.sweeps); err != nil {
+			f.markerName(), bound[0], bound[1], bound[2], marker.sweeps); err != nil {
 			return report, fmt.Errorf("advance supply chain impact owner scope fill verification cursor: %w", err)
 		}
 	}
@@ -299,8 +320,8 @@ func (f SupplyChainImpactOwnerScopeFill) complete(ctx context.Context, beginner 
 		query string
 		args  []any
 	}{
-		{supplyChainImpactSupportsBackfillVerifyClearSQL, []any{SupplyChainImpactOwnerScopeFillMarker, sweeps}},
-		{supplyChainImpactOwnerScopeFillCompleteSQL, []any{SupplyChainImpactOwnerScopeFillMarker}},
+		{supplyChainImpactSupportsBackfillVerifyClearSQL, []any{f.markerName(), sweeps}},
+		{supplyChainImpactOwnerScopeFillCompleteSQL, []any{f.markerName()}},
 	} {
 		result, err := tx.ExecContext(ctx, stmt.query, stmt.args...)
 		if err != nil {

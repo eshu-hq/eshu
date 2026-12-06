@@ -4,7 +4,22 @@
 package core
 
 import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+)
+
+const (
+	// TriggerReasonStage2B1Backfill identifies coalesced dirty triggers and
+	// reopened reducer work items scheduled by Stage 2B-1 convergence backfill.
+	TriggerReasonStage2B1Backfill = "stage2b1_backfill"
+	// PayloadKeyStage2B1Backfill marks fact_work_items reopened or enqueued by
+	// a Stage 2B-1 backfill dirty trigger until that evaluation completes.
+	PayloadKeyStage2B1Backfill = "stage2b1_backfill"
 )
 
 // The accessors the fan-out reads off the claiming item's payload: its origin
@@ -66,4 +81,58 @@ func (h SupplyChainImpactHandler) owedRecorder(intent reducercontract.Intent) Fa
 // unnoticed.
 func ScopedPassCVEIDs(intent reducercontract.Intent) []string {
 	return scopedPassCVEIDs(intent)
+}
+
+func withFanOutSkipVulnIntelHolders(write SupplyChainImpactWriteResult, skip bool) SupplyChainImpactWriteResult {
+	write.skipVulnIntelHolders = skip
+	return write
+}
+
+func dropVulnIntelHolders(scopes []string) []string {
+	if len(scopes) == 0 {
+		return scopes
+	}
+	out := make([]string, 0, len(scopes))
+	for _, s := range scopes {
+		if strings.HasPrefix(strings.TrimSpace(s), vulnIntelScopePrefix) {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func (h SupplyChainImpactHandler) postWriteFanOutAndInvalidate(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	loaded supplyChainImpactLoadedEvidence,
+	envelopes []facts.Envelope,
+	writeResult SupplyChainImpactWriteResult,
+	fencingToken int64,
+	inFlightAtLoad inFlightAtLoadEnd,
+) (fanOutResult, error) {
+	cutoverReady := false
+	if h.CatalogAssetIndex != nil &&
+		h.VulnIntelCutoverEnabled &&
+		h.AssetOwnedEvaluationEnabled &&
+		h.AssetIndexBackfillEnabled &&
+		!strings.HasPrefix(strings.TrimSpace(intent.ScopeID), vulnIntelScopePrefix) {
+		ready, readyErr := h.CatalogAssetIndex.IsCutoverReady(ctx)
+		if readyErr != nil {
+			return fanOutResult{}, fmt.Errorf("check cutover readiness post-write: %w", factload.ClassifyFactLoadError(readyErr))
+		}
+		cutoverReady = ready
+	}
+	writeWithState := withFanOutSkipVulnIntelHolders(
+		withFanOutAffectedProducts(withFanOutOriginToken(withFanOutOrigin(withFullPassMarker(writeResult, intent, loaded), loaded.scopeFactKinds), fencingToken), intent.ScopeID, loaded.envelopes),
+		cutoverReady && h.isAssetOwnedPass(intent),
+	)
+	fanOut, err := h.fanOutHolders(ctx, intent, writeWithState, fanOutCause(loaded.scopeFactKinds), inFlightAtLoad)
+	if err != nil {
+		return fanOutResult{}, err
+	}
+	if err := h.invalidateOperatorSuppressionAssets(ctx, intent, envelopes, writeResult, cutoverReady); err != nil {
+		return fanOut, err
+	}
+	return fanOut, nil
 }

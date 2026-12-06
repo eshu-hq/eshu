@@ -453,6 +453,11 @@ before assuming the whole write path is bottlenecked.
 | `eshu_dp_supply_chain_impact_owner_scope_fill_rows_total` | counter | Supports updated (`filled`) or skipped (`skipped`) by the online `owner_scope_id` backfill (#11943 Stage 2A). |
 | `eshu_dp_supply_chain_impact_owner_scope_fill_pauses_total` | counter | Online `owner_scope_id` backfill pauses (#11943 Stage 2A), by closed `reason` (`replay_lag`, `free_disk`, `disk_unreadable`, `index_build`, `probe_error`). |
 | `eshu_dp_supply_chain_impact_owner_scope_fill_complete` | gauge | 1 once `supply_chain_impact_owner_scope_fill_v1` completes at `contract_version=1`, else 0 (#11943 Stage 2A). |
+| `eshu_dp_supply_chain_impact_catalog_index_sync_duration_seconds` | histogram | Wall-clock duration of normalized catalog and asset key index sync transactions (`vuln_catalog_*_index`, `asset_*_keys`, #11943 Stage 2B-1), by closed `target` (`vuln_catalog`, `asset_keys`). |
+| `eshu_dp_supply_chain_impact_catalog_index_sync_rows_total` | counter | Rows written or deleted in normalized Stage 2B-1 catalog and asset key indexes (#11943), by closed `target` (`vuln_catalog`, `asset_keys`) and `outcome` (`written`, `deleted`, `error`). |
+| `eshu_dp_supply_chain_impact_asset_invalidation_targets_total` | counter | Distinct non-derived asset scopes identified by set-based catalog-to-asset or CVE-signal invalidation (#11943 Stage 2B-1), by closed `source` (`package_index`, `cpe_index`, `winners_cve_owner`, `total`). |
+| `eshu_dp_supply_chain_impact_evaluation_mode_total` | counter | Supply-chain impact evaluation mode taken per pass (#11943 Stage 2B-1), by closed `mode` (`legacy`, `asset_owned`, `vuln_intel_cutover`, `vuln_intel_cutover_refused`). |
+| `eshu_dp_supply_chain_impact_asset_index_backfill_complete` | gauge | 1 once all Stage 2B-1 catalog/asset backfill markers (`vuln_catalog_index_v1`, `asset_key_index_v1`, `asset_owned_eval_v1`) complete, else 0 (#11943 Stage 2B-1). |
 
 Package names, image digests, run IDs, commit SHAs, environment names, and
 artifact identifiers stay in logs, traces, or durable facts.

@@ -509,9 +509,15 @@ import (
 // concurrent partial btree on fact_records (BTRIM(payload->>'cluster_id'),
 // BTRIM(payload->>'namespace'), observed_at DESC, fact_id DESC) for active
 // kubernetes_live.namespace runtime-context lookups (451 = 450 + 1).
+// 429-433 (#11943 Stage 2B-1) add vuln_catalog_package_index,
+// vuln_catalog_cpe_index, supply_chain_impact_catalog_asset_index_state,
+// asset_dependency_keys, asset_cpe_keys, and concurrent partial indexes
+// supply_chain_impact_winners_cve_owner_idx,
+// supply_chain_impact_asset_dirty_triggers_stage2b1_backfill_idx, and
+// fact_work_items_supply_chain_stage2b1_backfill_active_idx (456 = 451 + 5).
 const (
-	goldenBootstrapDefinitionsDigest = "2af37a5a87c8ab76d995a33f7fe1ba34bec7dbcdb4928939a98e014ee4b55937"
-	goldenBootstrapDefinitionsCount  = 451
+	goldenBootstrapDefinitionsDigest = "5cf07747b02aad398b128fb8d88c9f327a80c60f5059e31a5205528c2f8f4de7"
+	goldenBootstrapDefinitionsCount  = 456
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

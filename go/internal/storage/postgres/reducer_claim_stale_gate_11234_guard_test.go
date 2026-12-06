@@ -57,10 +57,15 @@ import (
 // locked_fenced CTE ahead of claimed, and reducerQueueLeaseMirrorCTE (composed by
 // both batch and single claims) orders leased upserts by claimed.work_item_id
 // COLLATE "C"; the funnel query stops at candidate and keeps its digest.
+// The batch and single digests move again for #11943 Stage 2B-1: enrolling
+// supply_chain_impact_catalog_asset_index_not_ready in
+// nonCountingReducerRetryFailureClasses adds its predicate to
+// reducerClaimAttemptCountCaseSQL in both claim statements while the funnel
+// keeps its base digest.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "e8326917c242766382c191b8f565b9e9de6f2577bb8578968e38e70b545bbe46"
-	staleGate11234BaseSingleSHA = "749e5709653537c11378318a304f3c629c522ab40ed65438a1e5474251fff522"
+	staleGate11234BaseBatchSHA  = "ac8471782acc4994f56954dd65a24139370acb06dc15ae658ef0269f1979b4b5"
+	staleGate11234BaseSingleSHA = "afbfce0ad30ae6e09ad239447a624debdeaff5f938c15f40da3f62a7107c7553"
 	staleGate11234BaseFunnelSHA = "7ed51aba73b05e47ebb74834dfc55fffbb6fb780714245fc8018d7ad90e56f93"
 )
 
@@ -124,6 +129,18 @@ func TestStaleGate11234LeavesEveryOtherByteUnchanged(t *testing.T) {
 	} {
 		if got := staleGate11234OutsideGateDigest(t, c.query, pre); got != c.want {
 			t.Fatalf("%s statement outside the stale gate differs from base: digest %s, want %s", name, got, c.want)
+		}
+	}
+	// Prove #11943 Stage 2B-1 moved batch/single digests solely for enrolling
+	// supply_chain_impact_catalog_asset_index_not_ready in nonCountingReducerRetryFailureClasses.
+	const catalogClassTerm = "work.failure_class = 'supply_chain_impact_catalog_asset_index_not_ready' OR "
+	for name, c := range map[string]struct{ query, pre11943Want string }{
+		"batch":  {claimReducerWorkBatchQuery, "e8326917c242766382c191b8f565b9e9de6f2577bb8578968e38e70b545bbe46"},
+		"single": {claimReducerWorkQuery, "749e5709653537c11378318a304f3c629c522ab40ed65438a1e5474251fff522"},
+	} {
+		stripped := strings.Replace(c.query, catalogClassTerm, "", 1)
+		if got := staleGate11234OutsideGateDigest(t, stripped, pre); got != c.pre11943Want {
+			t.Fatalf("%s without #11943 class = %s, want pre-#11943 %s", name, got, c.pre11943Want)
 		}
 	}
 	// Seeded violation: a lock-text edit is caught.

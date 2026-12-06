@@ -174,9 +174,31 @@ func winnersWatermarkDeferrals() []WaitingDeferral {
 	}
 }
 
+func supplyChainNonWaitDeferrals() []WaitingDeferral {
+	return []WaitingDeferral{
+		{
+			// #10880 PR-B2: not parked; the retry timer (60 s, no attempt spent) is the only wake.
+			FailureClass:  supplychaincore.SupplyChainImpactSupportsNotReadyFailureClass,
+			WaitsForKind:  WaitingKindTargetCommitted,
+			WakeSite:      WaitingWakeSiteNotAWait,
+			ProvidingSave: "supports backfill marker completion and old-writer fence drain; never parked, the retry timer re-claims the row",
+		},
+		{
+			// #11943 Stage 2B-1: not parked; the retry timer re-claims without spending an attempt once markers converge.
+			FailureClass:  supplychaincore.SupplyChainImpactCatalogAssetIndexNotReadyFailureClass,
+			WaitsForKind:  WaitingKindTargetCommitted,
+			WakeSite:      WaitingWakeSiteNotAWait,
+			ProvidingSave: "catalog/asset index backfill convergence in supply_chain_impact_catalog_asset_index_state; never parked, the retry timer re-claims the row",
+		},
+		// #11327: not parked; the retry timer re-claims the row and the pass reloads the Go evidence.
+		{FailureClass: supplychaincore.SupplyChainImpactGoEvidenceChangedFailureClass, WaitsForKind: WaitingKindTargetCommitted, WakeSite: WaitingWakeSiteNotAWait, ProvidingSave: "a Go-modules fence or go-reachability successor activation committing; never parked"},
+	}
+}
+
 func WaitingDeferralMap() []WaitingDeferral {
 	entries := append([]WaitingDeferral{}, waitingPhaseDeferrals()...)
 	entries = append(entries, winnersWatermarkDeferrals()...)
+	entries = append(entries, supplyChainNonWaitDeferrals()...)
 	entries = append(entries, []WaitingDeferral{
 		{
 			FailureClass: crossscope.ProducerNotReadyFailureClass,
@@ -319,18 +341,6 @@ func WaitingDeferralMap() []WaitingDeferral {
 			WakeSite:      WaitingWakeSiteNotAWait,
 			ProvidingSave: "none: waits on a fresher snapshot, not a providing save; never parked",
 		},
-		{
-			// #10880 PR-B2: not parked. The supports readiness (the backfill
-			// marker, the old-writer fence) has no wait kind whose satisfied
-			// check reads it, so a parked row would reopen at once; the retry
-			// timer (60 s, no attempt spent) is the only wake.
-			FailureClass:  supplychaincore.SupplyChainImpactSupportsNotReadyFailureClass,
-			WaitsForKind:  WaitingKindTargetCommitted,
-			WakeSite:      WaitingWakeSiteNotAWait,
-			ProvidingSave: "supports backfill marker completion and old-writer fence drain; never parked, the retry timer re-claims the row",
-		},
-		// #11327: not parked; the retry timer re-claims the row and the pass reloads the Go evidence.
-		{FailureClass: supplychaincore.SupplyChainImpactGoEvidenceChangedFailureClass, WaitsForKind: WaitingKindTargetCommitted, WakeSite: WaitingWakeSiteNotAWait, ProvidingSave: "a Go-modules fence or go-reachability successor activation committing; never parked"},
 		{
 			// #11875: not parked. Momentary row-lock contention during the
 			// cross-repo completion wake clears when the competing locker

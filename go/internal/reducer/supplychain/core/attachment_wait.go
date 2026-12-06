@@ -157,6 +157,12 @@ func (h SupplyChainImpactHandler) beforeEvidenceLoad(
 	if err := h.requireSupportsReady(ctx); err != nil {
 		return reducercontract.Result{}, true, err
 	}
+	if err := h.requireCatalogAssetIndexReady(ctx, intent); err != nil {
+		return reducercontract.Result{}, true, err
+	}
+	if result, handled, err := h.handleVulnIntelStage2B(ctx, intent); handled {
+		return result, true, err
+	}
 	if result, handled, err := h.handleManifestTrigger(ctx, intent); handled {
 		return result, true, err
 	}

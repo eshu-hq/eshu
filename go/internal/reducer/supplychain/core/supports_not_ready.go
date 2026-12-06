@@ -48,3 +48,33 @@ func (*SupplyChainImpactSupportsNotReadyError) ExpectedWait() bool { return true
 func (*SupplyChainImpactSupportsNotReadyError) FailureClass() string {
 	return SupplyChainImpactSupportsNotReadyFailureClass
 }
+
+// SupplyChainImpactCatalogAssetIndexNotReadyFailureClass classifies a
+// non-counting deferral when ESHU_SUPPLY_CHAIN_IMPACT_ASSET_OWNED_EVALUATION_ENABLED
+// is enabled before supply_chain_impact_catalog_asset_index_state has converged
+// (#11943 Stage 2B-1). Enrolled in nonCountingReducerRetryFailureClasses so
+// asset passes wait cleanly while the backfill runs without burning attempts.
+const SupplyChainImpactCatalogAssetIndexNotReadyFailureClass = "supply_chain_impact_catalog_asset_index_not_ready"
+
+// SupplyChainImpactCatalogAssetIndexNotReadyError defers an asset-owned
+// supply_chain_impact pass while vuln_catalog_index_v1 or asset_key_index_v1
+// has not yet completed in supply_chain_impact_catalog_asset_index_state.
+type SupplyChainImpactCatalogAssetIndexNotReadyError struct {
+	ScopeID string
+}
+
+// Error implements error.
+func (e *SupplyChainImpactCatalogAssetIndexNotReadyError) Error() string {
+	return fmt.Sprintf("supply chain impact catalog/asset index is not ready for scope %q: backfill markers have not yet converged", e.ScopeID)
+}
+
+// Retryable marks the deferral retryable: it clears once backfill markers converge.
+func (*SupplyChainImpactCatalogAssetIndexNotReadyError) Retryable() bool { return true }
+
+// ExpectedWait marks the deferral as a designed wait recorded as deferred.
+func (*SupplyChainImpactCatalogAssetIndexNotReadyError) ExpectedWait() bool { return true }
+
+// FailureClass returns the non-counting readiness failure class.
+func (*SupplyChainImpactCatalogAssetIndexNotReadyError) FailureClass() string {
+	return SupplyChainImpactCatalogAssetIndexNotReadyFailureClass
+}

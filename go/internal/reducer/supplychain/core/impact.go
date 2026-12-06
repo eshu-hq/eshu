@@ -90,6 +90,12 @@ type SupplyChainImpactFactFilter struct {
 	// kept and the loader returns what it has; the pass is then partial under
 	// the evidence_budget cause. Zero means unlimited.
 	PayloadBytesLimit int64
+	// AssetOwnedOnly restricts active evidence loading to own/attached asset
+	// evidence so fleet-wide foreign consumer branches do not consume budget
+	// during asset-owned evaluation (#11943 Stage 2B-1).
+	AssetOwnedOnly bool
+	// OwnerScopeID identifies the owning asset scope when AssetOwnedOnly is set.
+	OwnerScopeID string
 }
 
 type activeSupplyChainImpactFactLoader interface {
@@ -190,6 +196,13 @@ type SupplyChainImpactHandler struct {
 	// from vuln-intel:// fan-out passes (#11943 Stage 1). Optional: nil disables
 	// shadow trigger recording.
 	AssetDirtyTriggers SupplyChainImpactAssetDirtyTriggerEnqueuer
+	// CatalogAssetIndex backs Stage 2B-1 normalized catalog/asset index sync,
+	// set-based invalidation, asset-owned evaluation, and fail-closed cutover
+	// readiness (#11943 Stage 2B-1). Optional: nil keeps legacy mode.
+	CatalogAssetIndex           SupplyChainImpactCatalogAssetIndexPort
+	AssetIndexBackfillEnabled   bool
+	AssetOwnedEvaluationEnabled bool
+	VulnIntelCutoverEnabled     bool
 	// GroupProjectionEnqueuer admits one advisory_group_projection intent
 	// per advisory group this pass touched (#10411), after the commit and
 	// before the fan-out. Optional in tests: nil enqueues no projections.
@@ -230,8 +243,9 @@ func (h SupplyChainImpactHandler) Handle(ctx context.Context, intent reducercont
 		return reducercontract.Result{}, err
 	}
 	if result, handled, err := h.beforeEvidenceLoad(ctx, intent); handled {
-		return result, err // #9874 manifest marker, or the #11105 attachment wait.
+		return result, err // #9874 manifest marker, Stage 2B-1 gate/cutover, or #11105 attachment wait.
 	}
+	h.recordImpactEvaluationMode(ctx, intent)
 
 	// Issued BEFORE the evidence load, never at write-commit time: the token
 	// orders passes by when they began reading evidence, so a pass that read its
@@ -326,8 +340,9 @@ func (h SupplyChainImpactHandler) Handle(ctx context.Context, intent reducercont
 	}
 	// After the writer commit and before the queue acknowledgement (Handle
 	// returns first): reopen the scopes that hold stale copies of what this pass
-	// changed. A failed read or reopen fails the pass so the queue retries it.
-	fanOut, err := h.fanOutHolders(ctx, intent, withFanOutAffectedProducts(withFanOutOriginToken(withFanOutOrigin(withFullPassMarker(writeResult, intent, loaded), loaded.scopeFactKinds), fencingToken), intent.ScopeID, loaded.envelopes), fanOutCause(loaded.scopeFactKinds), inFlightAtLoad)
+	// changed. Under active Stage 2B cutover, owned asset scopes own their own
+	// findings exclusively and skip legacy FindHolderScopes fan-out.
+	fanOut, err := h.postWriteFanOutAndInvalidate(ctx, intent, loaded, envelopes, writeResult, fencingToken, inFlightAtLoad)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -32,6 +33,7 @@ const (
 	ownerScopeFillMinFreeDiskEnv   = "ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_MIN_FREE_DISK_BYTES"
 	ownerScopeFillMaxReplayLagEnv  = "ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_MAX_REPLAY_LAG"
 	ownerScopeFillAdvisoryLockID   = 10883
+	assetIndexBackfillLockID       = 10884
 	ownerScopeFillPassSteps        = 200
 	ownerScopeFillPassBudget       = time.Minute
 	ownerScopeFillPausedPoll       = time.Minute
@@ -232,5 +234,180 @@ func runSupplyChainImpactOwnerScopeFill(
 		if err := deps.wait(ctx, wait); err != nil {
 			return err
 		}
+	}
+}
+
+func startAssetIndexBackfillIfEnabled(
+	ctx context.Context,
+	getenv func(string) string,
+	database *sql.DB,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) func() {
+	stage2B := loadSupplyChainImpactStage2BConfig(getenv)
+	if !stage2B.AssetIndexBackfillEnabled {
+		return func() {}
+	}
+	paceCfg := loadOwnerScopeFillConfig(getenv)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := runSupplyChainImpactAssetIndexBackfill(ctx, database, paceCfg, stage2B.AssetOwnedEvaluationEnabled, instruments, logger); err != nil && ctx.Err() == nil && logger != nil {
+			logger.Error("supply chain impact asset index backfill stopped", "error", err)
+		}
+	}()
+	return func() { <-done }
+}
+
+func newAssetIndexBackfillRunner(
+	database *sql.DB,
+	assetOwnedEvaluationEnabled bool,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) supplychainindex.BackfillRunner {
+	sqldb := postgres.SQLDB{DB: database}
+	ownerV2 := postgres.SupplyChainImpactOwnerScopeFill{
+		DB:         sqldb,
+		MarkerName: postgres.SupplyChainImpactOwnerScopeFillV2Marker,
+	}
+	store := supplychainindex.NewStore(sqldb).
+		WithInstruments(instruments).
+		WithManifestReader(postgres.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, Instruments: instruments})
+	return supplychainindex.BackfillRunner{
+		Store:                       store,
+		AssetOwnedEvaluationEnabled: assetOwnedEvaluationEnabled,
+		Logger:                      logger,
+		OwnerScopeV2Fn: func(stepCtx context.Context) (bool, int64, error) {
+			rep, err := ownerV2.RunStep(stepCtx)
+			return rep.Complete, rep.Filled, err
+		},
+	}
+}
+
+func runSupplyChainImpactAssetIndexBackfill(
+	ctx context.Context,
+	database *sql.DB,
+	paceCfg ownerScopeFillConfig,
+	assetOwnedEvaluationEnabled bool,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) error {
+	sqldb := postgres.SQLDB{DB: database}
+	runner := newAssetIndexBackfillRunner(database, assetOwnedEvaluationEnabled, instruments, logger)
+	probe := postgres.StableKeyFillProbe{DB: sqldb}
+	for {
+		outcome, err := runAssetIndexBackfillLeaderPass(ctx, database, paceCfg, probe.Read, runner.RunStep, instruments, logger)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		wait := ownerScopeFillPausedPoll
+		switch {
+		case err != nil:
+			if logger != nil {
+				logger.Error("supply chain impact asset index backfill pass failed", "error", err)
+			}
+		case outcome == ownerScopeFillComplete:
+			wait = ownerScopeFillCompletePoll
+		case outcome == ownerScopeFillRan:
+			wait = supportsBackfillFastPoll
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+func runAssetIndexBackfillLeaderPass(
+	ctx context.Context,
+	database *sql.DB,
+	paceCfg ownerScopeFillConfig,
+	probeFn func(context.Context) (postgres.StableKeyFillPauseState, error),
+	stepFn func(context.Context) (supplychainindex.BackfillStepReport, error),
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) (ownerScopeFillOutcome, error) {
+	outcome := ownerScopeFillRan
+	ran, err := withAdvisoryLeadership(ctx, database, supportsBackfillAdvisoryLockClass, assetIndexBackfillLockID,
+		func(passCtx context.Context) error {
+			o, stepErr := runAssetIndexBackfillPass(passCtx, paceCfg, probeFn, stepFn, instruments, logger)
+			outcome = o
+			return stepErr
+		})
+	if err != nil {
+		return ownerScopeFillRan, err
+	}
+	if !ran {
+		return ownerScopeFillPaused, nil
+	}
+	return outcome, nil
+}
+
+func runAssetIndexBackfillPass(
+	ctx context.Context,
+	paceCfg ownerScopeFillConfig,
+	probeFn func(context.Context) (postgres.StableKeyFillPauseState, error),
+	stepFn func(context.Context) (supplychainindex.BackfillStepReport, error),
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) (ownerScopeFillOutcome, error) {
+	deadline := time.Now().Add(ownerScopeFillPassBudget)
+	for i := 0; i < ownerScopeFillPassSteps && time.Now().Before(deadline); i++ {
+		state, probeErr := probeFn(ctx)
+		reason := telemetry.SupplyChainImpactOwnerScopeFillPauseProbeError
+		if probeErr == nil {
+			reason = paceCfg.Limits.PauseReason(state)
+		}
+		if reason != "" {
+			instruments.RecordSupplyChainImpactOwnerScopeFillPause(ctx, reason)
+			if logger != nil {
+				logger.Warn("supply chain impact asset index backfill paused", "reason", reason, "error", probeErr)
+			}
+			return ownerScopeFillPaused, nil
+		}
+		rep, stepErr := stepFn(ctx)
+		if stepErr != nil {
+			return ownerScopeFillRan, stepErr
+		}
+		if rep.Complete {
+			return ownerScopeFillComplete, nil
+		}
+		if rep.AwaitingAssetOwnedEval {
+			return ownerScopeFillPaused, nil
+		}
+		if rep.Marker == supplychainindex.MarkerAssetOwnedEvalV1 && rep.ScopesProcessed == 0 && rep.RowsWritten == 0 {
+			return ownerScopeFillRan, nil
+		}
+		if delay := paceCfg.Pace.Delay(rep.RowsWritten); delay > 0 {
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return ownerScopeFillRan, ctx.Err()
+			case <-timer.C:
+			}
+		}
+	}
+	return ownerScopeFillRan, nil
+}
+
+func startSupplyChainImpactStage2Loops(
+	ctx context.Context,
+	consumerAllowed bool,
+	getenv func(string) string,
+	db *sql.DB,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) func() {
+	waitOwnerScopeFill := startOwnerScopeFillIfEnabled(ctx, getenv, db, instruments, logger)
+	waitAssetIndexBackfill := startAssetIndexBackfillIfEnabled(ctx, getenv, db, instruments, logger)
+	waitAssetDirtyTriggerConsumer := startAssetDirtyTriggerConsumerIfEnabled(ctx, consumerAllowed, getenv, db, instruments, logger)
+	return func() {
+		waitAssetDirtyTriggerConsumer()
+		waitAssetIndexBackfill()
+		waitOwnerScopeFill()
 	}
 }

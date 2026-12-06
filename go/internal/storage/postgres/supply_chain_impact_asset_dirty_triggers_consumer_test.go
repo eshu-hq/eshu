@@ -275,6 +275,34 @@ func TestAssetDirtyTriggerConsumerHandlesAllOutcomesAndGuards(t *testing.T) {
 	}
 }
 
+func TestAssetDirtyTriggerConsumerReopensManifestMarkerWhenAssetOwnedEvalEnabled(t *testing.T) {
+	t.Parallel()
+
+	fixedNow := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	queue := &fakeDirtyTriggerQueue{
+		claimed: []supplychaincore.AssetDirtyTriggerRow{
+			{AssetScopeID: "git-repository-scope:repository:marker", DirtyVersion: 2, SourceScopeID: "vuln-intel://nvd/cve"},
+		},
+	}
+	reopener := &fakeDirtyTriggerReopener{
+		markerOnly: map[string]bool{"git-repository-scope:repository:marker": true},
+		outcomes:   map[string]supplychaincore.FanOutReopen{"git-repository-scope:repository:marker": {Outcome: supplychaincore.FanOutReopened}},
+	}
+	consumer := SupplyChainImpactAssetDirtyTriggerConsumer{
+		Queue:                       queue,
+		Reopener:                    reopener,
+		Now:                         func() time.Time { return fixedNow },
+		AssetOwnedEvaluationEnabled: true,
+	}
+	report, err := consumer.ProcessBatch(context.Background(), "worker-stage2b")
+	if err != nil {
+		t.Fatalf("ProcessBatch: %v", err)
+	}
+	if report.ManifestMarkerDeferred != 0 || report.Completed != 1 || len(reopener.reopenScope) != 1 || reopener.reopenScope[0] != "git-repository-scope:repository:marker" {
+		t.Fatalf("expected manifest marker scope to reopen when AssetOwnedEvaluationEnabled=true, got report=%+v reopened=%v", report, reopener.reopenScope)
+	}
+}
+
 func TestAssetDirtyTriggerConsumerRunObservesBacklogDepthAndShutsDownCleanly(t *testing.T) {
 	t.Parallel()
 
@@ -408,5 +436,79 @@ func TestAssetDirtyTriggerConsumerReleaseErrorDoesNotIncrementRequeued(t *testin
 	}
 	if !strings.Contains(logBuf.String(), "release after cas miss failed") {
 		t.Fatalf("expected release-error WARN log, got:\n%s", logBuf.String())
+	}
+}
+
+func TestAssetDirtyTriggerConsumerPropagatesStage2B1BackfillReason(t *testing.T) {
+	t.Parallel()
+
+	backfillScope := "git-repository-scope:repository:backfill-marker"
+	normalScope := "git-repository-scope:repository:normal-advisory"
+	newInputs := func() (*fakeDirtyTriggerQueue, *fakeDirtyTriggerReopener) {
+		q := &fakeDirtyTriggerQueue{
+			claimed: []supplychaincore.AssetDirtyTriggerRow{
+				{
+					AssetScopeID:  backfillScope,
+					DirtyVersion:  1,
+					TriggerReason: supplychaincore.TriggerReasonStage2B1Backfill,
+					SourceScopeID: "backfill://stage2b1",
+				},
+				{
+					AssetScopeID:  normalScope,
+					DirtyVersion:  1,
+					TriggerReason: "advisory",
+					SourceScopeID: "vuln-intel://osv/npm",
+				},
+			},
+		}
+		r := &fakeDirtyTriggerReopener{
+			markerOnly: map[string]bool{backfillScope: true},
+			outcomes: map[string]supplychaincore.FanOutReopen{
+				backfillScope: {Outcome: supplychaincore.FanOutReopened},
+				normalScope:   {Outcome: supplychaincore.FanOutReopened},
+			},
+		}
+		return q, r
+	}
+
+	// Phase 1 (AssetOwnedEvaluationEnabled=false): even stage2b1_backfill triggers MUST NOT
+	// bypass HasOnlyManifestDependencyMarker or prematurely reopen manifest_dependency markers.
+	qDisabled, rDisabled := newInputs()
+	cDisabled := SupplyChainImpactAssetDirtyTriggerConsumer{
+		Queue:                       qDisabled,
+		Reopener:                    rDisabled,
+		AssetOwnedEvaluationEnabled: false,
+	}
+	repDisabled, err := cDisabled.ProcessBatch(context.Background(), "worker-phase1")
+	if err != nil {
+		t.Fatalf("ProcessBatch (disabled): %v", err)
+	}
+	if repDisabled.Completed != 2 || repDisabled.ManifestMarkerDeferred != 1 {
+		t.Fatalf("disabled report = %+v, want Completed=2 ManifestMarkerDeferred=1", repDisabled)
+	}
+	if len(rDisabled.reopenScope) != 1 || rDisabled.reopenScope[0] != normalScope || rDisabled.reopenCalls[0].Stage2B1Backfill {
+		t.Fatalf("disabled reopens = (%v, %+v), want only %s with Stage2B1Backfill=false", rDisabled.reopenScope, rDisabled.reopenCalls, normalScope)
+	}
+
+	// Phase 2 (AssetOwnedEvaluationEnabled=true): marker-only backfill scope reopens with Stage2B1Backfill=true.
+	qEnabled, rEnabled := newInputs()
+	cEnabled := SupplyChainImpactAssetDirtyTriggerConsumer{
+		Queue:                       qEnabled,
+		Reopener:                    rEnabled,
+		AssetOwnedEvaluationEnabled: true,
+	}
+	repEnabled, err := cEnabled.ProcessBatch(context.Background(), "worker-stage2b1")
+	if err != nil {
+		t.Fatalf("ProcessBatch (enabled): %v", err)
+	}
+	if repEnabled.Completed != 2 || repEnabled.ManifestMarkerDeferred != 0 {
+		t.Fatalf("enabled report = %+v, want Completed=2 ManifestMarkerDeferred=0", repEnabled)
+	}
+	if len(rEnabled.reopenCalls) != 2 {
+		t.Fatalf("enabled reopenCalls = %d, want 2", len(rEnabled.reopenCalls))
+	}
+	if !rEnabled.reopenCalls[0].Stage2B1Backfill || rEnabled.reopenCalls[1].Stage2B1Backfill {
+		t.Fatalf("Stage2B1Backfill flags = [%v, %v], want [true, false]",
+			rEnabled.reopenCalls[0].Stage2B1Backfill, rEnabled.reopenCalls[1].Stage2B1Backfill)
 	}
 }

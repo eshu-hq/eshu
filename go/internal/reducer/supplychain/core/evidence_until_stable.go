@@ -5,6 +5,7 @@ package core
 
 import (
 	"context"
+	"slices"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
@@ -12,6 +13,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
 // loadActiveSupplyChainImpactFactsUntilStable takes its FIRST-round filter from
@@ -181,4 +183,287 @@ func supplyChainImpactFactKinds() []string {
 		reducercontract.ServiceCatalogCorrelationFactKind,
 		factload.FactKindFile,
 	}
+}
+
+type authorizedStaticSeedIndex struct {
+	manifestExact map[authorizedEcoLookup]struct{}
+	manifestNoEco map[string]struct{}
+	pkgIDs        map[string]struct{}
+	purlKeys      map[string]struct{}
+	osLookups     map[authorizedEcoLookup]struct{}
+	cpeProducts   map[string]struct{}
+	matchedIDs    map[string]struct{}
+}
+
+type authorizedEcoLookup struct{ eco, key string }
+
+func buildAuthorizedStaticSeedIndex(seeds []facts.Envelope) authorizedStaticSeedIndex {
+	depKeys, cpeKeys := ExtractAssetKeys(seeds)
+	seedFilter := supplyChainImpactFilter(seeds)
+	idx := authorizedStaticSeedIndex{
+		manifestExact: make(map[authorizedEcoLookup]struct{}, len(depKeys)),
+		manifestNoEco: make(map[string]struct{}),
+		pkgIDs:        make(map[string]struct{}, len(depKeys)+len(seedFilter.PackageIDs)),
+		purlKeys:      make(map[string]struct{}, len(depKeys)+len(seedFilter.PURLs)),
+		osLookups:     make(map[authorizedEcoLookup]struct{}, len(depKeys)),
+		cpeProducts:   make(map[string]struct{}, len(cpeKeys)+len(seedFilter.ProductCriteria)),
+		matchedIDs:    make(map[string]struct{}),
+	}
+	for _, dk := range depKeys {
+		switch dk.KeyKind {
+		case CatalogAssetKeyKindManifestName:
+			idx.manifestExact[authorizedEcoLookup{dk.Ecosystem, dk.LookupKey}] = struct{}{}
+			if dk.Ecosystem == "" {
+				idx.manifestNoEco[dk.LookupKey] = struct{}{}
+			}
+		case CatalogAssetKeyKindPackageID:
+			idx.pkgIDs[dk.LookupKey] = struct{}{}
+		case CatalogAssetKeyKindPURLKey:
+			idx.purlKeys[dk.LookupKey] = struct{}{}
+		case CatalogAssetKeyKindOSLookup:
+			idx.osLookups[authorizedEcoLookup{dk.Ecosystem, dk.LookupKey}] = struct{}{}
+		}
+	}
+	for _, id := range append(slices.Clone(seedFilter.PackageIDs), seedFilter.SeedPackageIDs...) {
+		if id != "" {
+			idx.pkgIDs[id] = struct{}{}
+		}
+	}
+	for _, rawPURL := range append(slices.Clone(seedFilter.PURLs), seedFilter.SeedPURLs...) {
+		if pk := purlPackageKey(rawPURL); pk != "" {
+			idx.purlKeys[pk] = struct{}{}
+		}
+	}
+	for _, ck := range cpeKeys {
+		if ck.CPEProductKey != "" {
+			idx.cpeProducts[ck.CPEProductKey] = struct{}{}
+		}
+	}
+	for _, crit := range append(slices.Clone(seedFilter.ProductCriteria), seedFilter.SeedProductCriteria...) {
+		if parsed, ok := parseCPE23(crit); ok {
+			idx.cpeProducts[cpe23ProductKey(parsed)] = struct{}{}
+		}
+	}
+	idx.addMatchedIDs(seedFilter.CVEIDs, seedFilter.UpstreamCVEIDs, seedFilter.AliasIDs, seedFilter.AdvisoryIDs)
+	return idx
+}
+
+func (idx *authorizedStaticSeedIndex) addMatchedIDs(groups ...[]string) bool {
+	changed := false
+	for _, group := range groups {
+		for _, id := range group {
+			if id == "" {
+				continue
+			}
+			if _, seen := idx.matchedIDs[id]; !seen {
+				idx.matchedIDs[id] = struct{}{}
+				changed = true
+			}
+		}
+	}
+	return changed
+}
+
+func (idx *authorizedStaticSeedIndex) matchesEnvelope(af SupplyChainImpactFactFilter, pkgK []VulnCatalogPackageKey, cpeK []VulnCatalogCPEKey) bool {
+	for _, pk := range pkgK {
+		switch pk.KeyKind {
+		case CatalogAssetKeyKindManifestName:
+			if _, ok := idx.manifestExact[authorizedEcoLookup{pk.Ecosystem, pk.LookupKey}]; ok {
+				return true
+			}
+			if pk.Ecosystem == "" {
+				for ek := range idx.manifestExact {
+					if ek.key == pk.LookupKey {
+						return true
+					}
+				}
+			} else if _, ok := idx.manifestNoEco[pk.LookupKey]; ok {
+				return true
+			}
+		case CatalogAssetKeyKindPackageID:
+			if _, ok := idx.pkgIDs[pk.LookupKey]; ok {
+				return true
+			}
+		case CatalogAssetKeyKindPURLKey:
+			if _, ok := idx.purlKeys[pk.LookupKey]; ok {
+				return true
+			}
+		case CatalogAssetKeyKindOSLookup:
+			if _, ok := idx.osLookups[authorizedEcoLookup{pk.Ecosystem, pk.LookupKey}]; ok {
+				return true
+			}
+		}
+	}
+	for _, ck := range cpeK {
+		if _, ok := idx.cpeProducts[ck.CPEProductKey]; ok {
+			return true
+		}
+	}
+	for _, id := range af.PackageIDs {
+		if _, ok := idx.pkgIDs[id]; ok {
+			return true
+		}
+	}
+	for _, p := range af.PURLs {
+		if pk := purlPackageKey(p); pk != "" {
+			if _, ok := idx.purlKeys[pk]; ok {
+				return true
+			}
+		}
+	}
+	for _, crit := range af.ProductCriteria {
+		if parsed, ok := parseCPE23(crit); ok {
+			if _, ok := idx.cpeProducts[cpe23ProductKey(parsed)]; ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func filterMatchingAuthorizedStaticAdvisories(seeds []facts.Envelope, advisories []facts.Envelope) []facts.Envelope {
+	if len(advisories) == 0 {
+		return nil
+	}
+	idx := buildAuthorizedStaticSeedIndex(seeds)
+	advIDs := make([][]string, len(advisories))
+	selected := make([]bool, len(advisories))
+	for i, env := range advisories {
+		af := supplyChainImpactFilter([]facts.Envelope{env})
+		pkgK, cpeK, cves := ExtractVulnCatalogKeys([]facts.Envelope{env})
+		ids := append(cves, af.CVEIDs...)
+		ids = append(ids, af.UpstreamCVEIDs...)
+		ids = append(ids, af.AliasIDs...)
+		ids = append(ids, af.AdvisoryIDs...)
+		if aid := payloadcore.PayloadStr(env.Payload, "advisory_id"); aid != "" {
+			ids = append(ids, aid)
+		}
+		advIDs[i] = ids
+		if idx.matchesEnvelope(af, pkgK, cpeK) {
+			selected[i] = true
+			idx.addMatchedIDs(ids)
+		}
+	}
+	for {
+		progressed := false
+		for i := range advisories {
+			if selected[i] {
+				continue
+			}
+			for _, id := range advIDs[i] {
+				if _, ok := idx.matchedIDs[id]; ok {
+					selected[i] = true
+					if idx.addMatchedIDs(advIDs[i]) {
+						progressed = true
+					}
+					break
+				}
+			}
+		}
+		if !progressed {
+			break
+		}
+	}
+	var out []facts.Envelope
+	for i, env := range advisories {
+		if selected[i] {
+			out = append(out, env)
+		}
+	}
+	return out
+}
+
+func (h SupplyChainImpactHandler) appendMatchedPreLoadAuthorizedAdvisories(envelopes []facts.Envelope, assetOwned bool) []facts.Envelope {
+	if !h.authorizedStaticOnly || !assetOwned {
+		return envelopes
+	}
+	return appendUniqueSupplyChainImpactFacts(envelopes, filterMatchingAuthorizedStaticAdvisories(envelopes, h.authorizedStaticAdvisories)...)
+}
+
+func (h SupplyChainImpactHandler) finalizeAssetOwnedPostLoadEvidence(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	envelopes []facts.Envelope,
+	budget *supplyChainImpactEvidenceBudget,
+	truncation *supplyChainImpactTruncation,
+	scoped *scopedSupplyChainImpactScope,
+) ([]facts.Envelope, error) {
+	if h.authorizedStaticOnly {
+		var err error
+		envelopes, err = h.appendAndFollowPostLoadAuthorizedAdvisories(ctx, intent, envelopes, budget, truncation, scoped)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return h.syncOCIAttachedAssetKeysAndCatalog(ctx, intent, envelopes, budget, truncation, scoped)
+}
+
+func (h SupplyChainImpactHandler) appendAndFollowPostLoadAuthorizedAdvisories(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	envelopes []facts.Envelope,
+	budget *supplyChainImpactEvidenceBudget,
+	truncation *supplyChainImpactTruncation,
+	scoped *scopedSupplyChainImpactScope,
+) ([]facts.Envelope, error) {
+	if len(h.authorizedStaticAdvisories) == 0 {
+		return envelopes, nil
+	}
+	before := len(envelopes)
+	matched := filterMatchingAuthorizedStaticAdvisories(envelopes, h.authorizedStaticAdvisories)
+	envelopes = appendUniqueSupplyChainImpactFacts(envelopes, matched...)
+	if len(envelopes) == before {
+		return envelopes, nil
+	}
+	followFilter := supplyChainImpactFilter(envelopes[before:])
+	followFilter.PackageIDs, followFilter.SeedPackageIDs = nil, nil
+	followFilter.PURLs, followFilter.SeedPURLs = nil, nil
+	followFilter.ProductCriteria, followFilter.SeedProductCriteria = nil, nil
+	followFilter.AssetOwnedOnly = true
+	followFilter.OwnerScopeID = intent.ScopeID
+	if followFilter.empty() {
+		return envelopes, nil
+	}
+	if budget.exhausted() {
+		truncation.budget = true
+		return envelopes, nil
+	}
+	followLoaded, followTrunc, _, err := h.loadActiveSupplyChainImpactFactsUntilStableBounded(
+		ctx, nil, followFilter, budget, scoped, intent.ScopeID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	mergeSupplyChainImpactTruncation(truncation, followTrunc)
+	return appendUniqueSupplyChainImpactFacts(envelopes, followLoaded...), nil
+}
+
+func mergeSupplyChainImpactTruncation(dst *supplyChainImpactTruncation, src supplyChainImpactTruncation) {
+	dst.rounds = dst.rounds || src.rounds
+	dst.budget = dst.budget || src.budget
+	dst.suppressionTail = dst.suppressionTail || src.suppressionTail
+	dst.manifestRefused = dst.manifestRefused || src.manifestRefused
+	if !dst.roundsCut.cut() && src.roundsCut.cut() {
+		dst.roundsCut = src.roundsCut
+	}
+}
+
+func unionComparable[T comparable](a, b []T) []T {
+	if len(a) == 0 {
+		return b
+	}
+	if len(b) == 0 {
+		return a
+	}
+	seen := make(map[T]struct{}, len(a)+len(b))
+	out := make([]T, 0, len(a)+len(b))
+	for _, slice := range [][]T{a, b} {
+		for _, item := range slice {
+			if _, ok := seen[item]; !ok {
+				seen[item] = struct{}{}
+				out = append(out, item)
+			}
+		}
+	}
+	return out
 }

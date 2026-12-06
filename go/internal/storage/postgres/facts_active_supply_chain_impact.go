@@ -192,6 +192,12 @@ func (s FactStore) resolveSupplyChainImpactFactIDs(
 		branches = factimpact.ProtectedStaticBranches()
 	}
 	for _, branch := range branches {
+		if filter.AssetOwnedOnly && factimpact.AssetOwnedFleetConsumerBranches[branch.Name] {
+			continue
+		}
+		if filter.AssetOwnedOnly && branch.Name == factimpact.BranchForeignKeyGuard {
+			branch.SQL = factimpact.AssetOwnedGuardSQL(branch)
+		}
 		bound := supplyChainImpactBranchValues(branch, values, filter)
 		if !supplyChainImpactBranchRuns(branch, bound) {
 			continue

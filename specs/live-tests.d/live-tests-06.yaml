@@ -200,6 +200,26 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/supply_chain_impact_authorized_loader_engaged_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#9855 #11943 postgres-scheduled disposable_storage engaged authorized loader and Stage 2B-1 asset-owned scope live proof"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/supply/chain/index/concurrency_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11943 postgres-scheduled supply_chain_index concurrency, fencing, backfill, and lost-wake PG18 -race proof"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/supply/chain/index/cutover_bench_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11943 postgres-scheduled supply_chain_index A/B cutover benchmark and EXPLAIN index scan proof"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/supply/chain/index/parity_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11943 postgres-scheduled supply_chain_index bidirectional EXCEPT ALL = 0/0 parity and lifecycle proof"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_test.go
     tag: ~
     class: verified_scheduled

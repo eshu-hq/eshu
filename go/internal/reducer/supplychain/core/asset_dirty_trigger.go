@@ -4,25 +4,38 @@
 package core
 
 import (
+	"cmp"
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/packageidentity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 const (
-	vulnIntelScopePrefix     = "vuln-intel://"
-	sbomScopePrefix          = "sbom://"
-	ociRegistryScopePrefix   = "oci_registry"
-	ociRegistryDashPrefix    = "oci-registry"
-	ociURIScopePrefix        = "oci://"
-	pkgRegistryScopePrefix   = "package_registry"
-	pkgRegistryDashPrefix    = "package-registry"
-	securityAlertScopePrefix = "security_alert"
-	securityAlertDashPrefix  = "security-alert"
+	vulnIntelScopePrefix       = "vuln-intel://"
+	derivedImageScopePrefix    = "image://derived/"
+	sbomScopePrefix            = "sbom://"
+	sbomAttestationScopePrefix = "sbom_attestation:"
+	sbomAttestationDashPrefix  = "sbom-attestation:"
+	ociRegistryScopePrefix     = "oci_registry"
+	ociRegistryDashPrefix      = "oci-registry"
+	ociURIScopePrefix          = "oci://"
+	pkgRegistryScopePrefix     = "package_registry"
+	pkgRegistryDashPrefix      = "package-registry"
+	securityAlertScopePrefix   = "security_alert"
+	securityAlertDashPrefix    = "security-alert"
+	scannerWorkerDashPrefix    = "scanner-worker:"
+	scannerWorkerScopePrefix   = "scanner_worker:"
+	imageScopePrefix           = "image:"
 )
 
 // AssetDirtyTrigger requests a coalesced re-evaluation wake for one asset
@@ -57,18 +70,23 @@ type SupplyChainImpactAssetDirtyTriggerEnqueuer interface {
 // scopes return false.
 func IsAssetDirtyTriggerScope(scopeID string) bool {
 	s := strings.TrimSpace(scopeID)
-	if s == "" {
+	if s == "" || strings.HasPrefix(s, derivedImageScopePrefix) {
 		return false
 	}
 	return strings.HasPrefix(s, scope.GitRepositoryScopePrefix) ||
 		strings.HasPrefix(s, sbomScopePrefix) ||
+		strings.HasPrefix(s, sbomAttestationScopePrefix) ||
+		strings.HasPrefix(s, sbomAttestationDashPrefix) ||
 		strings.HasPrefix(s, ociRegistryScopePrefix) ||
 		strings.HasPrefix(s, ociRegistryDashPrefix) ||
 		strings.HasPrefix(s, ociURIScopePrefix) ||
 		strings.HasPrefix(s, pkgRegistryScopePrefix) ||
 		strings.HasPrefix(s, pkgRegistryDashPrefix) ||
 		strings.HasPrefix(s, securityAlertScopePrefix) ||
-		strings.HasPrefix(s, securityAlertDashPrefix)
+		strings.HasPrefix(s, securityAlertDashPrefix) ||
+		strings.HasPrefix(s, scannerWorkerDashPrefix) ||
+		strings.HasPrefix(s, scannerWorkerScopePrefix) ||
+		strings.HasPrefix(s, imageScopePrefix)
 }
 
 // ResolveAssetOwnerScopeID mirrors the SQL owner_scope_id attribution rule
@@ -147,4 +165,333 @@ func (h SupplyChainImpactHandler) emitShadowAssetDirtyTriggers(
 			)
 		}
 	}
+}
+
+// Closed key_kind vocabulary shared across vuln_catalog_package_index and
+// asset_dependency_keys (#11943 Stage 2B-1).
+const (
+	CatalogAssetKeyKindManifestName = "manifest_name"
+	CatalogAssetKeyKindPackageID    = "package_id"
+	CatalogAssetKeyKindPURLKey      = "purl_key"
+	CatalogAssetKeyKindOSLookup     = "os_lookup"
+)
+
+// VulnCatalogPackageKey is one normalized advisory package lookup row stored
+// in vuln_catalog_package_index (#11943 Stage 2B-1).
+type VulnCatalogPackageKey struct {
+	FactID     string
+	CVEID      string
+	AdvisoryID string
+	KeyKind    string
+	Ecosystem  string
+	LookupKey  string
+	Source     string
+}
+
+// VulnCatalogCPEKey is one normalized advisory CPE 2.3 lookup row stored in
+// vuln_catalog_cpe_index (#11943 Stage 2B-1).
+type VulnCatalogCPEKey struct {
+	FactID            string
+	CVEID             string
+	AdvisoryID        string
+	CPEProductKey     string
+	Criteria          string
+	UnboundedWildcard bool
+}
+
+// AssetDependencyKey is one normalized active asset package/dependency lookup
+// row stored in asset_dependency_keys (#11943 Stage 2B-1).
+type AssetDependencyKey struct {
+	KeyKind   string
+	Ecosystem string
+	LookupKey string
+}
+
+// AssetCPEKey is one normalized active asset CPE 2.3 lookup row stored in
+// asset_cpe_keys (#11943 Stage 2B-1).
+type AssetCPEKey struct {
+	CPEProductKey string
+	CPE           string
+	Version       string
+}
+
+// CatalogAssetInvalidationResult summarizes one set-based catalog-to-asset
+// invalidation join into supply_chain_impact_asset_dirty_triggers.
+type CatalogAssetInvalidationResult struct {
+	PackageTargets int64
+	CPETargets     int64
+	WinnersTargets int64
+	TotalTargets   int64
+	Inserted       int64
+	Coalesced      int64
+}
+
+// SupplyChainImpactCatalogAssetIndexPort is the Postgres boundary backing
+// #11943 Stage 2B-1 normalized catalog/asset indexes, effective delta-overlaid
+// manifest loading, set-based dirty invalidation, and readiness gates.
+type SupplyChainImpactCatalogAssetIndexPort interface {
+	IsAssetOwnedEvalReady(ctx context.Context) (bool, error)
+	IsCutoverReady(ctx context.Context) (bool, error)
+	SnapshotPriorCatalogKeys(ctx context.Context, sourceScopeID, generationID string) ([]VulnCatalogPackageKey, []VulnCatalogCPEKey, []string, error)
+	SyncVulnCatalogIndex(ctx context.Context, scopeID, generationID string, pkgKeys []VulnCatalogPackageKey, cpeKeys []VulnCatalogCPEKey) (written, deleted int64, err error)
+	SyncAssetKeys(ctx context.Context, assetScopeID, generationID string, depKeys []AssetDependencyKey, cpeKeys []AssetCPEKey) (written, deleted int64, err error)
+	LoadEffectiveAssetManifestEnvelopes(ctx context.Context, scopeID, generationID string) ([]facts.Envelope, bool, error)
+	LoadMatchingCatalogEnvelopes(ctx context.Context, depKeys []AssetDependencyKey, cpeKeys []AssetCPEKey) ([]facts.Envelope, error)
+	InvalidateImpactedAssets(ctx context.Context, sourceScopeID, generationID, cause string, cveIDs []string, pkgKeys []VulnCatalogPackageKey, cpeKeys []VulnCatalogCPEKey) (CatalogAssetInvalidationResult, error)
+}
+
+// IsNonDerivedScannerWorkerScope reports whether scopeID names a non-derived
+// scanner-worker or image scope eligible for asset-owned OS package evaluation.
+func IsNonDerivedScannerWorkerScope(scopeID string) bool {
+	s := strings.TrimSpace(scopeID)
+	if s == "" || strings.HasPrefix(s, derivedImageScopePrefix) {
+		return false
+	}
+	return strings.HasPrefix(s, imageScopePrefix) ||
+		strings.HasPrefix(s, scannerWorkerDashPrefix) ||
+		strings.HasPrefix(s, scannerWorkerScopePrefix)
+}
+
+// normalizeManifestLookupKey converts the in-memory NUL-delimited
+// correlation.PackageConsumptionKeys form ("<eco>\x00<name>") into a
+// PostgreSQL UTF-8-safe string ("<eco>:<name>") because PG TEXT rejects 0x00.
+func normalizeManifestLookupKey(key string) string {
+	return strings.ReplaceAll(key, "\x00", ":")
+}
+
+// ExtractVulnCatalogKeys derives normalized vuln_catalog_package_index rows,
+// vuln_catalog_cpe_index rows, and distinct CVE IDs from a vulnerability-intel
+// generation's envelopes using the exact matcher key helpers (#11943 Stage 2B-1).
+func ExtractVulnCatalogKeys(envelopes []facts.Envelope) ([]VulnCatalogPackageKey, []VulnCatalogCPEKey, []string) {
+	type pkgDedupKey struct{ factID, kind, eco, key string }
+	pkgSeen := make(map[pkgDedupKey]struct{})
+	var pkgKeys []VulnCatalogPackageKey
+	addPkg := func(k VulnCatalogPackageKey) {
+		if k.FactID == "" || k.KeyKind == "" || k.LookupKey == "" {
+			return
+		}
+		dk := pkgDedupKey{k.FactID, k.KeyKind, k.Ecosystem, k.LookupKey}
+		if _, dup := pkgSeen[dk]; dup {
+			return
+		}
+		pkgSeen[dk] = struct{}{}
+		pkgKeys = append(pkgKeys, k)
+	}
+	type cpeDedupKey struct{ factID, productKey string }
+	cpeSeen := make(map[cpeDedupKey]struct{})
+	var cpeKeys []VulnCatalogCPEKey
+	var cveIDs []string
+	for _, env := range envelopes {
+		if env.IsTombstone {
+			continue
+		}
+		switch env.FactKind {
+		case chain.VulnerabilityCVEFactKind, chain.VulnerabilityEPSSScoreFactKind, chain.VulnerabilityKnownExploitedFactKind, chain.VulnerabilitySuppressionFactKind:
+			cveIDs = extractEnvelopeCVEIDs(env, cveIDs)
+		case chain.VulnerabilityAffectedPackageFactKind:
+			pkg, err := supplyChainAffectedPackageFromEnvelope(env)
+			if err != nil {
+				continue
+			}
+			if pkg.CVEID != "" {
+				cveIDs = append(cveIDs, pkg.CVEID)
+			}
+			eco := string(packageidentity.NormalizeEcosystem(packageidentity.Ecosystem(pkg.Ecosystem)))
+			src := classifyAffectedPackageAdvisorySource(pkg)
+			for _, key := range affectedPackageConsumptionKeys(pkg) {
+				addPkg(VulnCatalogPackageKey{FactID: env.FactID, CVEID: pkg.CVEID, AdvisoryID: pkg.AdvisoryID, KeyKind: CatalogAssetKeyKindManifestName, Ecosystem: eco, LookupKey: normalizeManifestLookupKey(key), Source: src})
+			}
+			if canon := canonicalSupplyChainAffectedPackageID(pkg.PackageID, pkg.PURL); canon != "" {
+				addPkg(VulnCatalogPackageKey{FactID: env.FactID, CVEID: pkg.CVEID, AdvisoryID: pkg.AdvisoryID, KeyKind: CatalogAssetKeyKindPackageID, LookupKey: canon, Source: src})
+			}
+			if raw := strings.TrimSpace(pkg.PackageID); raw != "" {
+				addPkg(VulnCatalogPackageKey{FactID: env.FactID, CVEID: pkg.CVEID, AdvisoryID: pkg.AdvisoryID, KeyKind: CatalogAssetKeyKindPackageID, LookupKey: raw, Source: src})
+			}
+			if pk := purlPackageKey(pkg.PURL); pk != "" {
+				addPkg(VulnCatalogPackageKey{FactID: env.FactID, CVEID: pkg.CVEID, AdvisoryID: pkg.AdvisoryID, KeyKind: CatalogAssetKeyKindPURLKey, LookupKey: pk, Source: src})
+			}
+			if src != "" && isOSAffectedPackage(pkg.Ecosystem, pkg.PURL) {
+				for _, key := range affectedOSPackageLookupKeys(pkg) {
+					addPkg(VulnCatalogPackageKey{FactID: env.FactID, CVEID: pkg.CVEID, AdvisoryID: pkg.AdvisoryID, KeyKind: CatalogAssetKeyKindOSLookup, Ecosystem: src, LookupKey: key, Source: src})
+				}
+			}
+		case chain.VulnerabilityAffectedProductFactKind:
+			product, err := supplyChainAffectedProductFromEnvelope(env)
+			if err != nil {
+				continue
+			}
+			if product.CVEID != "" {
+				cveIDs = append(cveIDs, product.CVEID)
+			}
+			if !product.Vulnerable || product.Negated() || product.Criteria == "" {
+				continue
+			}
+			parsed, ok := parseCPE23(product.Criteria)
+			if !ok {
+				continue
+			}
+			pKey := cpe23ProductKey(parsed)
+			dk := cpeDedupKey{env.FactID, pKey}
+			if _, dup := cpeSeen[dk]; dup {
+				continue
+			}
+			cpeSeen[dk] = struct{}{}
+			cpeKeys = append(cpeKeys, VulnCatalogCPEKey{
+				FactID:            env.FactID,
+				CVEID:             product.CVEID,
+				AdvisoryID:        payloadcore.PayloadStr(env.Payload, "advisory_id"),
+				CPEProductKey:     pKey,
+				Criteria:          strings.ToLower(strings.TrimSpace(product.Criteria)),
+				UnboundedWildcard: isCPEWildcard(parsed.version) && !affectedProductHasVersionBounds(product),
+			})
+		}
+	}
+	slices.SortFunc(pkgKeys, func(a, b VulnCatalogPackageKey) int {
+		return cmp.Or(cmp.Compare(a.FactID, b.FactID), cmp.Compare(a.KeyKind, b.KeyKind), cmp.Compare(a.Ecosystem, b.Ecosystem), cmp.Compare(a.LookupKey, b.LookupKey))
+	})
+	slices.SortFunc(cpeKeys, func(a, b VulnCatalogCPEKey) int {
+		return cmp.Or(cmp.Compare(a.FactID, b.FactID), cmp.Compare(a.CPEProductKey, b.CPEProductKey))
+	})
+	return pkgKeys, cpeKeys, payloadcore.UniqueSortedStrings(cveIDs)
+}
+
+// ExtractAssetKeys derives normalized asset_dependency_keys and asset_cpe_keys
+// rows from an owned asset scope's effective envelopes (#11943 Stage 2B-1).
+func ExtractAssetKeys(envelopes []facts.Envelope) ([]AssetDependencyKey, []AssetCPEKey) {
+	depSeen := make(map[AssetDependencyKey]struct{})
+	var depKeys []AssetDependencyKey
+	addDep := func(kind, eco, key string) {
+		key = strings.TrimSpace(key)
+		if kind == "" || key == "" {
+			return
+		}
+		k := AssetDependencyKey{KeyKind: kind, Ecosystem: eco, LookupKey: key}
+		if _, dup := depSeen[k]; dup {
+			return
+		}
+		depSeen[k] = struct{}{}
+		depKeys = append(depKeys, k)
+	}
+	type cpeKey struct{ productKey, cpe string }
+	cpeSeen := make(map[cpeKey]struct{})
+	var cpeKeys []AssetCPEKey
+	for _, dep := range correlation.ExtractPackageManifestDependencies(envelopes) {
+		fallbackEco := string(packageidentity.NormalizeEcosystem(packageidentity.Ecosystem(dep.PackageManager)))
+		for _, key := range dep.ConsumptionKeys(dep.DependencyName) {
+			eco, _, hasSep := strings.Cut(key, "\x00")
+			if !hasSep {
+				eco = fallbackEco
+			}
+			addDep(CatalogAssetKeyKindManifestName, eco, normalizeManifestLookupKey(key))
+		}
+		if pkgID, purl := canonicalGoManifestPackageIdentity(dep); pkgID != "" {
+			addDep(CatalogAssetKeyKindPackageID, "", pkgID)
+			if pk := purlPackageKey(purl); pk != "" {
+				addDep(CatalogAssetKeyKindPURLKey, "", pk)
+			}
+		}
+	}
+	for _, env := range envelopes {
+		if env.IsTombstone {
+			continue
+		}
+		switch env.FactKind {
+		case correlation.PackageConsumptionFactKind, chain.VulnerabilityGoModuleEvidenceFactKind, chain.PackageRegistryPackageFactKind:
+			rawPkg := payloadcore.PayloadStr(env.Payload, "package_id")
+			rawPURL := payloadcore.PayloadStr(env.Payload, "purl")
+			if canon := canonicalSupplyChainAffectedPackageID(rawPkg, rawPURL); canon != "" {
+				addDep(CatalogAssetKeyKindPackageID, "", canon)
+			}
+			addDep(CatalogAssetKeyKindPackageID, "", rawPkg)
+			if pk := purlPackageKey(rawPURL); pk != "" {
+				addDep(CatalogAssetKeyKindPURLKey, "", pk)
+			}
+		case chain.SBOMComponentFactKind:
+			comp := supplyChainSBOMComponentFromEnvelope(env)
+			if canon := canonicalSupplyChainAffectedPackageID(comp.PackageID, comp.PURL); canon != "" {
+				addDep(CatalogAssetKeyKindPackageID, "", canon)
+			}
+			addDep(CatalogAssetKeyKindPackageID, "", comp.PackageID)
+			if pk := purlPackageKey(comp.PURL); pk != "" {
+				addDep(CatalogAssetKeyKindPURLKey, "", pk)
+			}
+			if comp.CPE != "" {
+				if parsed, ok := parseCPE23(comp.CPE); ok {
+					pKey := cpe23ProductKey(parsed)
+					rawCPE := strings.TrimSpace(comp.CPE)
+					dk := cpeKey{pKey, rawCPE}
+					if _, dup := cpeSeen[dk]; !dup {
+						cpeSeen[dk] = struct{}{}
+						ver, _ := sbomComponentEffectiveVersion(comp)
+						cpeKeys = append(cpeKeys, AssetCPEKey{CPEProductKey: pKey, CPE: rawCPE, Version: ver})
+					}
+				}
+			}
+		case chain.VulnerabilityOSPackageFactKind:
+			osPkg, err := supplyChainOSPackageFromEnvelope(env)
+			if err != nil || osPkg.PackageID == "" || osPkg.VendorAdvisorySource == "" || osPkg.RepositoryClass != "vendor" {
+				continue
+			}
+			vendor := osPkg.VendorAdvisorySource
+			addDep(CatalogAssetKeyKindOSLookup, vendor, osPkg.PackageID)
+			if pk := purlPackageKey(osPkg.PURL); pk != "" {
+				addDep(CatalogAssetKeyKindOSLookup, vendor, pk)
+			}
+			if src := InstalledOSPackageSourceKey(osPkg.PURL, osPkg.SourcePackage); src != "" {
+				addDep(CatalogAssetKeyKindOSLookup, vendor, src)
+			}
+		case facts.SecurityAlertRepositoryAlertFactKind:
+			addDep(CatalogAssetKeyKindPackageID, "", payloadcore.PayloadStr(env.Payload, "package_id"))
+			if pkg, ok := supplyChainImpactManifestDependencyPackage(env); ok {
+				eco := string(packageidentity.NormalizeEcosystem(packageidentity.Ecosystem(pkg.Ecosystem)))
+				for _, key := range affectedPackageConsumptionKeys(pkg) {
+					addDep(CatalogAssetKeyKindManifestName, eco, normalizeManifestLookupKey(key))
+				}
+			}
+		}
+	}
+	slices.SortFunc(depKeys, func(a, b AssetDependencyKey) int {
+		return cmp.Or(cmp.Compare(a.KeyKind, b.KeyKind), cmp.Compare(a.Ecosystem, b.Ecosystem), cmp.Compare(a.LookupKey, b.LookupKey))
+	})
+	slices.SortFunc(cpeKeys, func(a, b AssetCPEKey) int {
+		return cmp.Or(cmp.Compare(a.CPEProductKey, b.CPEProductKey), cmp.Compare(a.CPE, b.CPE))
+	})
+	return depKeys, cpeKeys
+}
+
+func extractEnvelopeCVEIDs(env facts.Envelope, out []string) []string {
+	switch env.FactKind {
+	case chain.VulnerabilityCVEFactKind:
+		if id := supplyChainCVEID(env.Payload); id != "" {
+			out = append(out, id)
+		}
+		out = appendUpstreamCVEKeys(out, env.Payload)
+		out = appendAliasIDs(out, env.Payload)
+	case chain.VulnerabilityEPSSScoreFactKind, chain.VulnerabilityKnownExploitedFactKind:
+		if id := payloadcore.FirstNonBlank(supplyChainCVEID(env.Payload), payloadcore.PayloadStr(env.Payload, "cve")); id != "" {
+			out = append(out, id)
+		}
+	case chain.VulnerabilitySuppressionFactKind:
+		if scopeMap := payloadcore.PayloadMap(env.Payload, "scope"); scopeMap != nil {
+			if id := payloadcore.PayloadStr(scopeMap, "cve_id"); id != "" {
+				out = append(out, id)
+			}
+		}
+	case chain.VulnerabilityAffectedPackageFactKind, chain.VulnerabilityAffectedProductFactKind:
+		if id := supplyChainCVEID(env.Payload); id != "" {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// ExtractVulnInvalidationCVEIDs returns CVE/advisory IDs referenced by both
+// live and tombstoned vulnerability, EPSS, KEV, and suppression envelopes so
+// retractions trigger asset invalidation.
+func ExtractVulnInvalidationCVEIDs(envelopes []facts.Envelope) []string {
+	var cveIDs []string
+	for _, env := range envelopes {
+		cveIDs = extractEnvelopeCVEIDs(env, cveIDs)
+	}
+	return payloadcore.UniqueSortedStrings(cveIDs)
 }
