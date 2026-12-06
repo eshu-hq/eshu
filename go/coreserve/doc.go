@@ -312,7 +312,8 @@
 // cmd/core-api primary pool bounding plus Postgres background fixes (#12169,
 // #12172, #12183, #12186, #12189).
 //
-// Service intelligence and report bundle seams (v0.9.2, tag pending): adds 4
+// Service intelligence and report bundle seams (v0.9.2, tagged
+// go/coreserve/v0.9.2 on 8be9c8f69c, #12193): adds 4
 // names over v0.9.1 (189 in v0.9.1, 193 here) against the existing
 // 4670f146b535 parent pin without re-pinning core and changes no earlier
 // signature; module closure grows from 1145/1147 to 1146/1148 packages
@@ -337,6 +338,19 @@
 // request body (zero SQL, graph, auth, or telemetry additions); a nil mux
 // returns a non-nil error and registers nothing, and duplicate mount panics in
 // http.ServeMux.
+//
+// Parent re-pin (v0.9.3, tag pending): adds no names (193 unchanged from
+// v0.9.2) and changes no earlier signature; module closure holds at 1146/1148
+// packages with 0 new third-party modules. The parent pin moves from
+// 4670f146b535 to main commit 17d640193f8d
+// (v0.0.0-20261206054943-17d640193f8d), keeping 449 migration ledger rows
+// (zero migrations added or modified; admin mutation and reader grant
+// manifests unchanged) and carrying streaming dead-IaC reachability
+// (iacreachability.StreamAnalyzer) plus index-only ListPathsStatement and
+// 2-column GetFileBodiesStatement (#12198), index-anchored UNION ALL arms for
+// readiness vulnerability_advisory (#12196, #12192), and L1/L2 producer
+// activation lock ordering in SettleClaimedProducerActivation (#12195,
+// #11923).
 //
 // Roles and pools: each mount takes that operation's own pool, connected as
 // a role holding that operation's manifest; each reader (collector-failure
@@ -397,7 +411,7 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261205232949-4670f146b535 (main commit 4670f146b535), which
+// v0.0.0-20261206054943-17d640193f8d (main commit 17d640193f8d), which
 // supplies the internal packages backing every exported operation — the
 // admin mutations, readers, code-flow mount seams and admission, login seam,
 // CodeGraph handle, go/internal/cli/support (backing
@@ -405,9 +419,8 @@
 // MountReportBundleValidate), Ask serving seam (BuildAsk),
 // MountInvestigationPacketRender, Prometheus metrics time-series builders,
 // go/internal/serviceintelhttp (backing MountServiceIntelligenceReport), and
-// 449 migration ledger rows (no parent go/v* tag is ever cut); the v0.9.2
-// wrapper mounts ship in this module commit with no parent re-pin, and
-// consumers pin the go/coreserve/vX.Y.Z tag, never a
+// 449 migration ledger rows (no parent go/v* tag is ever cut); consumers pin
+// the go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a
 // replace that dependents never see, so this module requires the go/apilib
 // version the pinned parent commit's go.mod requires, as a direct require

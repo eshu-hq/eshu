@@ -7,6 +7,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -315,4 +316,31 @@ func declNames(decl ast.Decl) []string {
 		}
 	}
 	return names
+}
+
+// TestGoModNoReplaceDirectives enforces the standalone go/coreserve module
+// contract: zero local replace directives and an explicit pseudo-version
+// require on github.com/eshu-hq/eshu/go so external consumers resolve the
+// tagged commit cleanly.
+func TestGoModNoReplaceDirectives(t *testing.T) {
+	raw, err := os.ReadFile("go.mod")
+	if err != nil {
+		t.Fatalf("read go.mod: %v", err)
+	}
+	foundParent := false
+	for _, line := range strings.Split(string(raw), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "//") {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "replace ") || trimmed == "replace (" {
+			t.Errorf("go.mod must not contain replace directives: %q", trimmed)
+		}
+		if strings.HasPrefix(trimmed, "github.com/eshu-hq/eshu/go v0.0.0-") {
+			foundParent = true
+		}
+	}
+	if !foundParent {
+		t.Error("go.mod must pin github.com/eshu-hq/eshu/go to an explicit v0.0.0-... pseudo-version")
+	}
 }
