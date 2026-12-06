@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/incident/model"
 	incidentsql "github.com/eshu-hq/eshu/go/internal/query/incident/sql"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 )
 
 func (s PostgresIncidentContextStore) readIncidentRoutingEvidence(
@@ -60,11 +61,16 @@ func (s PostgresIncidentContextStore) readIncidentDeclaredPagerDutyRouting(
 	if access.Empty() {
 		return nil, nil
 	}
+	// The grant binds in SQL before the limit (#11852): without it,
+	// out-of-grant rows fill the LIMIT window and hide in-grant rows from a
+	// scoped caller. declaredRoutingRowAllowed below stays as defense in depth.
 	rows, err := s.queryer().QueryContext(
 		ctx,
 		incidentsql.ListDeclaredPagerDutyRoutingQuery,
 		serviceName,
 		incidentRuntimeEvidenceLimit+1,
+		array.Of(access.GrantedRepositoryIDs()),
+		array.Of(access.GrantedScopeIDs()),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list incident declared pagerduty routing: %w", err)
@@ -161,12 +167,20 @@ func (s PostgresIncidentContextStore) readIncidentObservedPagerDutyRouting(
 	if access.Empty() || (access.Scoped() && strings.TrimSpace(incident.ScopeID) == "") {
 		return nil, nil
 	}
+	// Scoped callers bind the incident anchor's own scope in SQL before the
+	// limit (#11852) so foreign PagerDuty scopes cannot fill the LIMIT window.
+	// observedRoutingRowAllowed below stays as defense in depth.
+	scopeID := ""
+	if access.Scoped() {
+		scopeID = strings.TrimSpace(incident.ScopeID)
+	}
 	rows, err := s.queryIncidentContextRows(
 		ctx,
 		incidentsql.ListObservedPagerDutyRoutingQuery,
 		serviceID,
 		serviceFingerprint,
 		incidentRuntimeEvidenceLimit+1,
+		scopeID,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list incident observed pagerduty routing: %w", err)

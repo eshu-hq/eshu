@@ -250,10 +250,16 @@ and an aggregate's zero row can differ (`COALESCE(bool_and(...), TRUE)` false).
 `ClassifyGraph` does not inspect procedure calls, so a `CALL` to a writing
 procedure reads as a graph read. The census reads SQL literals only, not Cypher.
 
-A found-path probe seeds only the rows that open its route, so a read gated
-on a later read's rows stays unreached. The incident route's service catalog
-correlation, image, CI/CD and review reads sit behind exactly one catalog
-link, where the production wiring attaches no catalog store.
+A found-path probe seeds the rows needed to walk its route. The incident
+handler probe (`wiredIncidentHandler`) mirrors `serve_router.go` by wiring
+`NewPostgresIncidentContextStoreWithReadStore` (attaching the service catalog,
+CI/CD run correlation, and container image identity sub-stores), and its 1-link
+variants (`incidentOneLinkAnswer` for both digest-backed and tag-only images)
+walk that chain through `container_image_identity_current_supports`
+(`read_table:container_image_identity_supports`), `cicd` /
+`ListCICDRunCorrelationsByImageRefQuery`, `ListKubernetesCorrelationsByImageQuery`,
+`ListPullRequestsByCommitQuery`, and `ListWorkItemRecordsByKeyQuery` (while
+reads gated on unseeded work-item project/status metadata stay unreached).
 
 Two gaps are open #10880 acceptance criterion 1 work, not covered by the
 empty waiver lists. The 21 store-probed capabilities in the replay gap
