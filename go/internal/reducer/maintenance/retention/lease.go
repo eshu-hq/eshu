@@ -210,9 +210,21 @@ func (r *Runner) runPostPruneSweeps(ctx context.Context, policy Policy) error {
 	// The orphan sweep runs after the prune transaction has ended, so it
 	// never holds or waits on a retention scope lock, and it runs even when
 	// the prune failed: it depends on neither the prune nor its key indexes.
-	r.sweepOrphansIfDue(ctx, policy.SearchIndexPredeleteDeadline, policy.SearchIndexPredeleteRowCap)
-	if generationRetentionLeaseLost(ctx) {
-		return fmt.Errorf("generation retention pass: %w", errGenerationRetentionLeaseLost)
+	// On that same poll cadence, the catalog-only size census runs (#10874)
+	// followed immediately by at most one online PK reindex (#11944 Stage 2).
+	if r.sweepSearchIndexPollDue(ctx) {
+		r.sweepOrphans(ctx, policy.SearchIndexPredeleteDeadline, policy.SearchIndexPredeleteRowCap)
+		if generationRetentionLeaseLost(ctx) {
+			return fmt.Errorf("generation retention pass: %w", errGenerationRetentionLeaseLost)
+		}
+		partitionSizes, censusOK := r.censusPartitionSizesIfDue(ctx, true)
+		if generationRetentionLeaseLost(ctx) {
+			return fmt.Errorf("generation retention pass: %w", errGenerationRetentionLeaseLost)
+		}
+		r.reindexSearchIndexPartitionIfDue(ctx, policy, partitionSizes, censusOK)
+		if generationRetentionLeaseLost(ctx) {
+			return fmt.Errorf("generation retention pass: %w", errGenerationRetentionLeaseLost)
+		}
 	}
 	// The superseded sweep (#8231) follows the orphan sweep under its own
 	// flag and cadence, still outside the prune transaction.

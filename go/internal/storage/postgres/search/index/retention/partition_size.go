@@ -71,6 +71,15 @@ func (p PartitionSize) BytesPerRow() float64 {
 	return float64(p.TotalBytes) / float64(p.EstimatedRows)
 }
 
+// IndexBytesPerRow divides index bytes by estimated rows; rows <= 0 yields 0
+// so rowless leaves are checked with the O(1) emptiness probe instead.
+func (p PartitionSize) IndexBytesPerRow() float64 {
+	if p.EstimatedRows <= 0 || p.IndexBytes <= 0 {
+		return 0
+	}
+	return float64(p.IndexBytes) / float64(p.EstimatedRows)
+}
+
 // ClassifyPartitionSize applies the WARN/PAGE thresholds (#10874).
 func ClassifyPartitionSize(p PartitionSize) PartitionSizeVerdict {
 	ratio := p.BytesPerRow()

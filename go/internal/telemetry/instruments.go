@@ -2905,6 +2905,19 @@ type Instruments struct {
 	// gauge (#10874), by partition (p00-p63). The WARN/PAGE thresholds read
 	// this series.
 	SearchIndexPartitionBytesPerRow metric.Float64Gauge
+	// SearchIndexPartitionReindexRuns counts automated per-leaf PK reindex
+	// outcomes (#11944 Stage 2), by closed partition (p00-p63) and closed
+	// outcome (reindexed, failed, skipped_lock_held, skipped_advisory_busy,
+	// skipped_stale_stats).
+	SearchIndexPartitionReindexRuns metric.Int64Counter
+	// SearchIndexPartitionReindexBytesReclaimed counts PK bytes reclaimed by
+	// completed per-leaf REINDEX INDEX CONCURRENTLY runs (#11944 Stage 2), by
+	// closed partition (p00-p63).
+	SearchIndexPartitionReindexBytesReclaimed metric.Int64Counter
+	// SearchIndexPartitionReindexDuration measures automated per-leaf PK
+	// reindex duration (#11944 Stage 2) up to 3600s, by closed partition
+	// (p00-p63) and outcome.
+	SearchIndexPartitionReindexDuration metric.Float64Histogram
 	// RelationshipRetentionOrphanGenerations is the distinct orphan
 	// generations of the relationship tables the last census listed, by
 	// table (#10823); it saturates at the census list limit. The census

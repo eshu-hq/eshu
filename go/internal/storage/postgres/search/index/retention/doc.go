@@ -63,5 +63,18 @@
 // touched: facts stay held, so a swept generation's index can be rebuilt by
 // a future backfill; no automated restore path exists today, never eager.
 //
+// ReindexPartition runs an automated bounded online REINDEX INDEX CONCURRENTLY
+// on one eshu_search_index_terms leaf primary key (#11944 Stage 2) on a dedicated
+// pooled connection. It acquires a session advisory try-lock under LockClass
+// (keyed disjointly as 'reindex:' || canonicalLeaf), skips non-blockingly when
+// pg_locks already shows ShareUpdateExclusiveLock or stronger on the leaf or
+// PK, runs DROP INDEX CONCURRENTLY IF EXISTS on leftover invalid _ccnew/_ccold
+// non-PK indexes before REINDEX and in a context.WithoutCancel cleanup before
+// unlocking after any REINDEX failure, and keeps lock_timeout = '0' per #7004
+// bounded by statement_timeout and context deadline. When EstimatedRows <= 0,
+// an O(1) SELECT NOT EXISTS (SELECT 1 FROM leaf LIMIT 1) check admits only
+// genuinely empty bloated leaves and skips non-empty leaves whose stats are
+// stale (ReindexOutcomeSkippedStaleStats).
+//
 // This package must not import the parent postgres package.
 package indexretention
