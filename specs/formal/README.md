@@ -191,8 +191,9 @@ ties a model to the statement it names.
   split. Row locks, deadlocks, and `SKIP LOCKED` misses are not modelled.
 - `ReducerBatch` models `BatchLimit = 3`, two workers, and six representative
   rows across `d1`, `d2`, and `search_doc`; the `semantic_entity_materialization`
-  global cap, `gate_waited_generations` boost, and `#12143` advisory lock
-  contention are abstracted away.
+  global cap, `gate_waited_generations` boost, `#12143` advisory lock
+  contention, and worker crash (so `AbandonedExpire` is inert and leases
+  expire via `Stall`) are abstracted away.
 - `NonCountingDeferral` abstracts away exponential backoff wall-clock delays
   and models bounded budgets (`MaxAttempts = 2`, `AdmissionMaxAttempts = 2`).
 - `ReducerFailBatch` represents the 64-intent batch cap with three items
@@ -200,8 +201,10 @@ ties a model to the statement it names.
 - `ProjectorRefinalize` lets a claim pick any ready row. It does not model
   reclaim-rank order, the generation lifecycle or the scope claim fence.
 - Delta generations, the write-start marker, the zombie heal, generation and
-  poison liveness recovery, the waiting and wake writers, fan-out and
-  retrigger reopens, repository retirement and rebuild reset are not modelled.
+  poison liveness recovery, the producer-terminal, winners, and completion wake
+  writers (beyond `ReducerFailBatch`'s bounded wait park and abstract
+  `BlockerWake` edge), fan-out and retrigger reopens, repository retirement
+  and rebuild reset are not modelled.
 - Reducer `attempt_count` is abstracted out of `ReducerLease` (whose fence is
   `last_attempt_at`), and modelled separately in `NonCountingDeferral`.
 - `TypeOK` and `ReducerLease`'s `NoLostReopenLiveness` have no seeded
@@ -315,7 +318,7 @@ stateDiagram-v2
 stateDiagram-v2
     [*] --> pending: seeded batch items
     pending --> claimed: ClaimSnapshot + ClaimCommit (rank-once + fairness order, atomic batch UPDATE)
-    claimed --> claimed: Stall / AbandonedExpire + reclaim (reclaim_rank = 0)
+    claimed --> claimed: Stall + reclaim (reclaim_rank = 0)
     claimed --> succeeded: AckBatch (holder match)
     pending --> pending: MakeReady / MakeProjDone / SupersedeRow / 23505 whole-batch rollback
 ```
@@ -329,19 +332,22 @@ stateDiagram-v2
         [*] --> pending: init
         pending --> claimed: Claim (attempt + 1)
         retrying --> claimed: Claim (attempt + 1)
+        claimed --> claimed: Claim reclaim after Stall / AbandonedExpire (attempt + 1), or stale write rejected
         claimed --> retrying: ProjFail projection_retryable (projAttempts < Max)
         claimed --> retrying: ProjFail admission_timeout (admWaits + 1 < AdmMax, admWaits + 1)
         claimed --> retrying: ProjFail source_paced (always, pacedWaits + 1)
         claimed --> dead_letter: ProjFail projection or admission budget exhausted
         claimed --> succeeded: Ack (attempt match)
-        succeeded --> pending: Reproject terminal (baseline = attempt, admWaits/pacedWaits = 0)
-        dead_letter --> pending: RecoveryReplay / Reproject / Refinalize (baseline = attempt, counters = 0)
-        claimed --> pending: Reproject expired live (counters kept) / Refinalize (counters = 0)
+        succeeded --> pending: ProjReopen reproject / refinalize (baseline = attempt, admWaits/pacedWaits = 0)
+        retrying --> pending: ProjReopen refinalize (baseline = attempt, admWaits/pacedWaits = 0)
+        dead_letter --> pending: ProjReopen recovery_replay / reproject / refinalize (baseline = attempt, counters = 0)
+        claimed --> pending: ProjReopen reproject expired live (counters kept) / refinalize (counters = 0)
     }
     state "reducer non-counting classes" as red {
         [*] --> pending: init
-        pending --> claimed: RedClaim (attempt + 1)
-        retrying --> claimed: RedClaim (non-counting keeps attempt; counting + 1)
+        pending --> claimed: Claim (attempt + 1)
+        retrying --> claimed: Claim (non-counting keeps attempt; counting + 1)
+        claimed --> claimed: Claim reclaim after Stall / AbandonedExpire (keeps attempt if non-counting, else + 1), or stale write rejected
         claimed --> retrying: RedFail non-counting (always, readiness_wait) / counting (< Max, retry_backoff)
         claimed --> dead_letter: RedFail counting (attempt >= Max)
         claimed --> succeeded: Ack (attempt match)
@@ -370,7 +376,8 @@ stateDiagram-v2
     claimed --> dead_letter: FailBatchStep counting_exhausted (failReducerWorkQuery, fenced)
     claimed --> retrying: FailBatchStep narrow_fit / narrow_wide (retryReducerWorkQuery + bounded wait parked <= 2000B)
     claimed --> retrying: FailBatchStep unrepresentable (retryReducerWorkQuery, skips park, 10m backstop)
-    claimed --> claimed: FailBatchStep rejected (fence lost after Stall + ReclaimByOther)
+    claimed --> claimed: Stall + ReclaimByOther (tok + 1) / FailBatchStep rejected
+    claimed --> succeeded: ReclaimAndAck (reclaimed by other worker)
     retrying --> pending: BlockerWake / BackstopExpire
     pending --> succeeded: ReclaimAndAck
 ```

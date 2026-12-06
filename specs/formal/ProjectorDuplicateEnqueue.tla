@@ -75,6 +75,8 @@ Init ==
 \* enqueueProjectorWorkQuery: ON CONFLICT (work_item_id) DO NOTHING.
 \* Inserts at pending with attempt 0 when absent (notifying once); leaves
 \* any existing row untouched without error when present.
+OnConflictDoNothing == TRUE
+
 ApplyEnqueueInsert(k) ==
     IF rowCount[k] = 0
     THEN /\ rowCount' = [rowCount EXCEPT ![k] = 1]
@@ -82,7 +84,10 @@ ApplyEnqueueInsert(k) ==
          /\ attempt' = [attempt EXCEPT ![k] = 0]
          /\ notified' = notified + 1
          /\ UNCHANGED <<owner, enqueueErr>>
-    ELSE UNCHANGED <<rowCount, status, attempt, owner, notified, enqueueErr>>
+    ELSE IF OnConflictDoNothing
+    THEN UNCHANGED <<rowCount, status, attempt, owner, notified, enqueueErr>>
+    ELSE /\ enqueueErr' = TRUE
+         /\ UNCHANGED <<rowCount, status, attempt, owner, notified>>
 
 EnqueueSnapshot(e) ==
     /\ ePhase[e] = "idle"

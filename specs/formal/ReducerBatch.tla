@@ -107,14 +107,12 @@ VARIABLES
     phase,          \* worker phase: "idle", "snap", "held"
     snapBatch,      \* set of rows worker snapshotted in ClaimSnapshot
     heldRows,       \* set of rows worker holds after ClaimCommit
-    partialLeak,    \* ghost: TRUE if a 23505 conflict left a partial commit
     stallBudget,    \* environment bound on lease stalls
     unreadyBudget,  \* environment bound on unready flips (#11916 edge)
     supBudget       \* environment bound on stale-generation supersedes
 
 vars == <<status, ready, stale, appExp, updatedAt, holder, projDrain,
-          phase, snapBatch, heldRows, partialLeak, stallBudget,
-          unreadyBudget, supBudget>>
+          phase, snapBatch, heldRows, stallBudget, unreadyBudget, supBudget>>
 
 Init ==
     /\ status = [r \in Rows |-> "pending"]
@@ -129,7 +127,6 @@ Init ==
     /\ phase = [w \in Workers |-> "idle"]
     /\ snapBatch = [w \in Workers |-> {}]
     /\ heldRows = [w \in Workers |-> {}]
-    /\ partialLeak = FALSE
     /\ stallBudget = MaxStalls
     /\ unreadyBudget = 1
     /\ supBudget = MaxSupersedes
@@ -264,11 +261,10 @@ ApplyBatchCommit(w, epqOK) ==
          /\ phase' = [phase EXCEPT ![w] = "held"]
          /\ snapBatch' = [snapBatch EXCEPT ![w] = {}]
          /\ heldRows' = [heldRows EXCEPT ![w] = epqOK]
-         /\ UNCHANGED partialLeak
     \* 23505 on fact_work_items_reducer_live_lease_uniq: WHOLE batch rolls back.
     ELSE /\ phase' = [phase EXCEPT ![w] = "idle"]
          /\ snapBatch' = [snapBatch EXCEPT ![w] = {}]
-         /\ UNCHANGED <<status, updatedAt, appExp, holder, heldRows, partialLeak>>
+         /\ UNCHANGED <<status, updatedAt, appExp, holder, heldRows>>
 
 \* --- Actions ---------------------------------------------------------------
 
@@ -280,8 +276,7 @@ ClaimSnapshot(w) ==
         /\ phase' = [phase EXCEPT ![w] = "snap"]
         /\ snapBatch' = [snapBatch EXCEPT ![w] = batch]
     /\ UNCHANGED <<status, ready, stale, appExp, updatedAt, holder,
-                   projDrain, heldRows, partialLeak, stallBudget,
-                   unreadyBudget, supBudget>>
+                   projDrain, heldRows, stallBudget, unreadyBudget, supBudget>>
 
 ClaimCommit(w) ==
     /\ phase[w] = "snap"
@@ -289,7 +284,7 @@ ClaimCommit(w) ==
         IF epqOK = {}
         THEN /\ phase' = [phase EXCEPT ![w] = "idle"]
              /\ snapBatch' = [snapBatch EXCEPT ![w] = {}]
-             /\ UNCHANGED <<status, updatedAt, appExp, holder, heldRows, partialLeak>>
+             /\ UNCHANGED <<status, updatedAt, appExp, holder, heldRows>>
         ELSE ApplyBatchCommit(w, epqOK)
     /\ UNCHANGED <<ready, stale, projDrain, stallBudget, unreadyBudget, supBudget>>
 
@@ -301,15 +296,14 @@ AckBatch(w) ==
         /\ phase' = [phase EXCEPT ![w] = "idle"]
         /\ heldRows' = [heldRows EXCEPT ![w] = {}]
     /\ UNCHANGED <<ready, stale, appExp, updatedAt, projDrain, snapBatch,
-                   partialLeak, stallBudget, unreadyBudget, supBudget>>
+                   stallBudget, unreadyBudget, supBudget>>
 
 Stall(r) ==
     /\ status[r] = "claimed" /\ ~appExp[r] /\ stallBudget > 0
     /\ appExp' = [appExp EXCEPT ![r] = TRUE]
     /\ stallBudget' = stallBudget - 1
     /\ UNCHANGED <<status, ready, stale, updatedAt, holder, projDrain,
-                   phase, snapBatch, heldRows, partialLeak, unreadyBudget,
-                   supBudget>>
+                   phase, snapBatch, heldRows, unreadyBudget, supBudget>>
 
 HolderAlive(r) ==
     \E w \in Workers : phase[w] = "held" /\ FenceAccepts(w, r)
@@ -318,14 +312,14 @@ AbandonedExpire(r) ==
     /\ status[r] = "claimed" /\ ~appExp[r] /\ ~HolderAlive(r)
     /\ appExp' = [appExp EXCEPT ![r] = TRUE]
     /\ UNCHANGED <<status, ready, stale, updatedAt, holder, projDrain,
-                   phase, snapBatch, heldRows, partialLeak, stallBudget,
+                   phase, snapBatch, heldRows, stallBudget,
                    unreadyBudget, supBudget>>
 
 MakeReady(r) ==
     /\ ~ready[r]
     /\ ready' = [ready EXCEPT ![r] = TRUE]
     /\ UNCHANGED <<status, stale, appExp, updatedAt, holder, projDrain,
-                   phase, snapBatch, heldRows, partialLeak, stallBudget,
+                   phase, snapBatch, heldRows, stallBudget,
                    unreadyBudget, supBudget>>
 
 UnreadyExpiredHolder ==
@@ -334,14 +328,13 @@ UnreadyExpiredHolder ==
     /\ ready' = [ready EXCEPT !["r1"] = FALSE]
     /\ unreadyBudget' = unreadyBudget - 1
     /\ UNCHANGED <<status, stale, appExp, updatedAt, holder, projDrain,
-                   phase, snapBatch, heldRows, partialLeak, stallBudget,
-                   supBudget>>
+                   phase, snapBatch, heldRows, stallBudget, supBudget>>
 
 MakeProjDone ==
     /\ projDrain
     /\ projDrain' = FALSE
     /\ UNCHANGED <<status, ready, stale, appExp, updatedAt, holder,
-                   phase, snapBatch, heldRows, partialLeak, stallBudget,
+                   phase, snapBatch, heldRows, stallBudget,
                    unreadyBudget, supBudget>>
 
 SupersedeRow(r) ==
@@ -349,9 +342,8 @@ SupersedeRow(r) ==
     /\ r = "r4"
     /\ stale' = [stale EXCEPT ![r] = TRUE]
     /\ supBudget' = supBudget - 1
-    /\ UNCHANGED <<status, ready, appExp, updatedAt, holder, projDrain,
-                   phase, snapBatch, heldRows, partialLeak, stallBudget,
-                   unreadyBudget>>
+    /\ UNCHANGED <<status, ready, stale, appExp, updatedAt, holder, projDrain,
+                   phase, snapBatch, heldRows, stallBudget, unreadyBudget>>
 
 Next ==
     \/ \E w \in Workers : ClaimSnapshot(w) \/ ClaimCommit(w) \/ AckBatch(w)
@@ -374,7 +366,6 @@ TypeOK ==
     /\ holder \in [Rows -> Workers \cup {None}]
     /\ projDrain \in BOOLEAN
     /\ phase \in [Workers -> {"idle", "snap", "held"}]
-    /\ partialLeak \in BOOLEAN
 
 NoDoubleClaim ==
     /\ \A r \in Rows :
@@ -441,7 +432,19 @@ BatchFairnessOrder ==
              /\ (\E s \in restSel : DomainOf(s) = d /\ SourceOf(s) = s1 /\ ReclaimRank(s) = 1 /\ srcInf[s1] > 0))
             => (\E s \in restSel : DomainOf(s) = d /\ SourceOf(s) = s2)
 
-BatchAtomicity == ~partialLeak
+BatchAtomicity ==
+    [][\A w \in Workers :
+        (phase[w] = "snap" /\ phase'[w] # "snap") =>
+            LET epqOK == {r \in snapBatch[w] : RowSelfClaimable(r) /\ ~stale[r]} IN
+            IF epqOK # {} /\ UniqueLeaseIndexAllowsBatch(epqOK)
+            THEN /\ phase'[w] = "held"
+                 /\ heldRows'[w] = epqOK
+                 /\ \A r \in epqOK : status'[r] = "claimed" /\ holder'[r] = w
+                 /\ \A r \in Rows \ epqOK : status'[r] = status[r] /\ holder'[r] = holder[r]
+            ELSE /\ phase'[w] = "idle"
+                 /\ heldRows'[w] = heldRows[w]
+                 /\ status' = status
+                 /\ holder' = holder]_vars
 
 SnapshotFairness ==
     \A w \in Workers :

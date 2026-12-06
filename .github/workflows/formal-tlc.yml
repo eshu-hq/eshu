@@ -14,10 +14,10 @@
 #
 # The paths are the specs, the gate scripts, and the Go and SQL files that
 # write queue, generation or claim-fence rows, or hold SQL spliced into those
-# writes or a claim, by the rule in specs/formal/README.md; many have no model (the reducer batch
-# claim is one). A change to a modeled transition must update the spec and its
-# README diagram in the same PR. This run holds the spec to its properties,
-# not to the SQL.
+# writes or a claim, by the rule in specs/formal/README.md; many have no model
+# (for example, delta generations or zombie heal). A change to a modeled
+# transition must update the spec and its README diagram in the same PR. This
+# run holds the spec to its properties, not to the SQL.
 name: Formal TLC
 
 on:
@@ -134,6 +134,11 @@ on:
       - "go/internal/storage/postgres/scope/completion/fanout_marker_count.go"
       - "go/internal/storage/postgres/supply_chain_impact_fanout_reopen_merge.go"
       - "go/internal/storage/postgres/supply_chain_impact_fanout_stamp_cover.go"
+      - "go/internal/storage/postgres/reducer_queue_claim_scan.go"
+      - "go/internal/storage/postgres/reducer_queue_batch_claim_funnel.go"
+      - "go/internal/storage/postgres/reducer_queue_helpers.go"
+      - "go/internal/storage/postgres/reducer_waiting_narrow_bound.go"
+      - "go/internal/storage/postgres/projector_queue_admission_budget.go"
       - "specs/queue-contract-coverage.v1.yaml"
       - ".github/workflows/formal-tlc.yml"
       - "specs/ci-pr-workflows.d/formal-tlc.yml"
