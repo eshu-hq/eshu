@@ -431,6 +431,35 @@ GO
     "ESHU_POSTGRES_DISPOSABLE"
 }
 
+# GREEN 8: generated live-postgres-readiness outputs under scripts/lib/ pass focused-tests without a companion test.
+test_green_generated_readiness_inventory_lib_exempt() {
+  local dir="${tmp_root}/green-gen-readiness-lib" out="${tmp_root}/green-gen-readiness-lib.out"
+  init_fixture_repo "${dir}"
+  printf 'TABLE = {"./internal/query/supply/chain/impact": {}}\n' \
+    >"${dir}/scripts/lib/live_postgres_readiness_inventory_gen_internal_query_supply_chain_impact.py"
+  printf 'PACKAGES = {}\n' >"${dir}/scripts/lib/live_postgres_readiness_inventory_generated.py"
+  printf 'HELPER_PROOFS = {}\n' >"${dir}/scripts/lib/live_postgres_readiness_inventory_helpers.py"
+  printf 'READINESS_DSN_VARS=()\n' >"${dir}/scripts/lib/live_postgres_readiness_env.sh"
+  commit_all "${dir}" "regenerate readiness inventory outputs"
+  run_gate "${dir}" "${out}"
+  assert_contains "prepush-proof-gate: PASS" "${out}"
+}
+
+# RED 13: non-generated Python modules in scripts/lib/ still fail focused-tests without a companion test.
+test_red_nongenerated_scripts_lib_requires_test() {
+  local dir="${tmp_root}/red-scripts-lib" out="${tmp_root}/red-scripts-lib.out"
+  init_fixture_repo "${dir}"
+  printf 'DSNS = {"readiness": "ESHU_POSTGRES_DSN"}\n' >"${dir}/scripts/lib/postgres_scheduled_contract.py"
+  printf 'def scan(): return {}\n' >"${dir}/scripts/lib/live_postgres_readiness_gen_scan.py"
+  printf 'BAD = True\n' >"${dir}/scripts/lib/live_postgres_readiness_inventory_gen_.py"
+  commit_all "${dir}" "modify non-generated scripts/lib python modules without tests"
+  expect_fail "${dir}" "${out}" "non-generated scripts/lib python modules" \
+    "[FAIL] focused-tests (requirement: focused-tests)" \
+    "scripts/lib/postgres_scheduled_contract.py" \
+    "scripts/lib/live_postgres_readiness_gen_scan.py" \
+    "scripts/lib/live_postgres_readiness_inventory_gen_.py"
+}
+
 test_red_unenrolled_live_test
 test_red_unenrolled_test_dsn
 test_red_workflow_only_missing_inventory
@@ -450,5 +479,7 @@ test_green_live_postgres_readiness_enrolled_live_test
 test_red_invalid_contention_inventory_json
 test_red_readiness_shard_wrong_runner_not_exempt
 test_red_doubly_enrolled_readiness_disposable_trap
+test_green_generated_readiness_inventory_lib_exempt
+test_red_nongenerated_scripts_lib_requires_test
 
-echo "test-prepush-proof-gate: all 19 RED/GREEN tests passed"
+echo "test-prepush-proof-gate: all 21 RED/GREEN tests passed"
