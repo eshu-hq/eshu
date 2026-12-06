@@ -159,6 +159,7 @@ func TestReadinessRepoArmGuardedSQLHasNoDoubleDashInsideLiterals(t *testing.T) {
 	for name, sql := range map[string]string{
 		"package_manifest_active":        readinessPackageManifestActiveCTE,
 		"package_dependency_gap_active":  repoArmGapCTE(t),
+		"vulnerability_advisory":         readinessAdvisoryCTE(t),
 		"migration 159 index definition": legacyGapIndexMigrationSQLWithComments(t),
 	} {
 		for _, line := range strings.Split(sql, "\n") {
@@ -186,6 +187,7 @@ func TestReadinessRepoArmGuardedSQLHasNoBlockComments(t *testing.T) {
 	for name, sql := range map[string]string{
 		"package_manifest_active":        readinessPackageManifestActiveCTE,
 		"package_dependency_gap_active":  repoArmGapCTE(t),
+		"vulnerability_advisory":         readinessAdvisoryCTE(t),
 		"migration 159 index definition": legacyGapIndexMigrationSQLWithComments(t),
 	} {
 		if strings.Contains(sql, "/*") || strings.Contains(sql, "*/") {
@@ -381,5 +383,78 @@ func TestReadinessEmptyRepositoryAlwaysCarriesATargetAnchor(t *testing.T) {
 				t.Fatalf("empty repository id with $20 = false would read package_manifest_active unanchored")
 			}
 		})
+	}
+}
+
+const (
+	readinessAdvisoryCTEStart = "vulnerability_advisory AS ("
+	readinessAdvisoryCTEEnd   = "vulnerability_exploitability AS ("
+)
+
+// readinessAdvisoryCTE returns the shipped vulnerability_advisory CTE text cut
+// out of ListReadinessQuery so static guards target the production statement.
+func readinessAdvisoryCTE(t *testing.T) string {
+	t.Helper()
+	start := strings.Index(ListReadinessQuery, readinessAdvisoryCTEStart)
+	end := strings.Index(ListReadinessQuery, readinessAdvisoryCTEEnd)
+	if start < 0 || end < start {
+		t.Fatalf("ListReadinessQuery lost the %q .. %q CTE boundaries", readinessAdvisoryCTEStart, readinessAdvisoryCTEEnd)
+	}
+	return ListReadinessQuery[start:end]
+}
+
+// TestReadinessAdvisorySplitArmsKeepMaterializedTargetsAndOffsetFences pins the
+// #12192 four-arm index-anchored advisory rewrite on both ListReadinessQuery
+// and listCurrentReadinessQuery: materialized target_advisory_packages, three
+// OFFSET 0 fact-first fences, partial-index kind predicates, disjoint $9 guard
+// on package arms (never $9 = ”), and $13/tombstone/active-generation parity.
+func TestReadinessAdvisorySplitArmsKeepMaterializedTargetsAndOffsetFences(t *testing.T) {
+	t.Parallel()
+
+	for name, statement := range map[string]string{
+		"ListReadinessQuery":        ListReadinessQuery,
+		"listCurrentReadinessQuery": listCurrentReadinessQuery,
+	} {
+		stripped := stripSQLLineComments(statement)
+		if strings.Contains(stripped, "advisory_active AS (") {
+			t.Errorf("%s still defines unanchored advisory_active CTE", name)
+		}
+		if !strings.Contains(stripped, "target_advisory_packages AS MATERIALIZED (") {
+			t.Errorf("%s missing target_advisory_packages AS MATERIALIZED (", name)
+		}
+	}
+
+	advisoryRaw := stripSQLLineComments(readinessAdvisoryCTE(t))
+	advisory := collapseSQLSpace(advisoryRaw)
+	if !strings.Contains(stripSQLLineComments(listCurrentReadinessQuery), advisoryRaw) {
+		t.Errorf("listCurrentReadinessQuery diverged from ListReadinessQuery inside vulnerability_advisory")
+	}
+	if got := strings.Count(advisory, "UNION ALL"); got != 3 {
+		t.Errorf("vulnerability_advisory UNION ALL count = %d, want 3 (4 disjoint arms)", got)
+	}
+	if got := strings.Count(advisory, "OFFSET 0 ) AS fact"); got != 3 {
+		t.Errorf("vulnerability_advisory OFFSET 0 fact-first fences = %d, want 3 (arms 1-3)", got)
+	}
+	for _, tc := range []struct {
+		needle string
+		want   int
+	}{
+		{needle: "$9 <> '' AND fact.fact_kind = ANY(ARRAY[ 'vulnerability.cve', 'vulnerability.affected_package', 'vulnerability.affected_product', 'vulnerability.epss_score', 'vulnerability.known_exploited', 'vulnerability.reference' ]::text[])", want: 1},
+		{needle: "fact.fact_kind = ANY(ARRAY[ 'vulnerability.cve', 'vulnerability.affected_product', 'vulnerability.epss_score', 'vulnerability.known_exploited', 'vulnerability.reference' ]::text[])", want: 1},
+		{needle: "fact.fact_kind = 'vulnerability.affected_package'", want: 1},
+		{needle: "($10 <> '' OR $11 <> '' OR EXISTS (SELECT 1 FROM target_image_digests))", want: 2},
+		{needle: "AND NOT ($9 <> '' AND COALESCE(fact.payload->>'cve_id', '') = $9)", want: 2},
+		{needle: "fact.payload->>'package_id' = pkg.package_id", want: 2},
+		{needle: "$9 = '' AND $10 = '' AND $11 = '' AND $12 = '' AND $14 = ''", want: 1},
+		{needle: "fact.fact_kind = ANY($1::text[])", want: 4},
+		{needle: "fact.is_tombstone = FALSE", want: 4},
+		{needle: "generation.status = 'active'", want: 4},
+		{needle: "fact.payload->>'advisory_id' = $13", want: 4},
+		{needle: "fact.payload->>'ghsa_id' = $13", want: 4},
+		{needle: "fact.payload->>'osv_id' = $13", want: 4},
+	} {
+		if got := strings.Count(advisory, tc.needle); got != tc.want {
+			t.Errorf("vulnerability_advisory occurrences of %q = %d, want %d", tc.needle, got, tc.want)
+		}
 	}
 }

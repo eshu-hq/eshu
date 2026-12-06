@@ -296,12 +296,12 @@ func TestPostgresSupplyChainImpactReadinessScopesAdvisoryFacts(t *testing.T) {
 	t.Parallel()
 
 	for _, want := range []string{
-		"target_advisory_packages AS (",
+		"target_advisory_packages AS MATERIALIZED (",
 		"NULLIF(TRIM($10), '') AS package_id",
 		"consumption.payload->>'repository_id' = $11",
 		"FROM target_consumption_package_ids",
-		"payload->>'package_id' IN (SELECT package_id FROM target_advisory_packages)",
-		"($9 <> '' AND payload->>'cve_id' = $9)",
+		"fact.payload->>'package_id' = pkg.package_id",
+		"fact.payload->>'cve_id' = $9",
 	} {
 		if !strings.Contains(listSupplyChainImpactReadinessQuery, want) {
 			t.Fatalf("listSupplyChainImpactReadinessQuery missing advisory scope fragment %q:\n%s", want, listSupplyChainImpactReadinessQuery)
