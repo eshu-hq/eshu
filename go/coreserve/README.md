@@ -264,11 +264,12 @@ committed `go.mod`/`go.sum` carry no `replace` directives.
 
 ## v0.9.4 (tag pending)
 
-v0.9.4 adds 2 names over `v0.9.3` (193 in `v0.9.3`, 195 here) and changes no
-earlier name or signature, keeping the `17d640193f8d`
-(`v0.0.0-20261206054943-17d640193f8d`) parent pin, 449 migration ledger rows,
-and `go/apilib v0.5.0` without re-pinning core. Committed `go.mod`/`go.sum`
-carry no `replace` directives. No tag is cut by a PR; see Versioning.
+v0.9.4 adds 2 names over `v0.9.3` (193 in `v0.9.3`, 195 here; `#12215`) and
+changes no earlier name or signature, and moves the parent pin from main commit
+`17d640193f8d` to main commit `31b6dc7a9fb7`
+(`v0.0.0-20261206140145-31b6dc7a9fb7`). `go/apilib` was re-checked at the
+pinned commit and stays `v0.5.0`; committed `go.mod`/`go.sum` carry no
+`replace` directives. No tag is cut by a PR; see Versioning.
 
 - `answer_quality.go`: exports `MountAnswerQualityScore(mux *http.ServeMux) error`.
   Delegates to core's `(&support.Handlers{}).Mount` on a private inner
@@ -288,6 +289,28 @@ carry no `replace` directives. No tag is cut by a PR; see Versioning.
   (shared API key, `ScopedTokenResolver`, `BrowserSessionResolver`,
   `AuthEnforcementConfigured`, `GovernanceAudit`, `Governance` route policy,
   and public path bypass including `/health` and `/readyz`).
+- Probe follows the pin: the new pin embeds 456 migration ledger rows (449 at
+  `v0.9.3`, plus adds-only migrations 427 through 433, ending at
+  `433_fact_work_items_supply_chain_stage2b1_backfill_active_idx.sql`, with no
+  modifications). Admin mutation and reader grant manifests are unchanged. A
+  database behind `31b6dc7a9fb7` probes incompatible for every operation, and
+  one bootstrapped by a newer core probes unknown.
+- Live `KubernetesNamespace` environment attribution (`#12203`, `#12160`):
+  attributes supply-chain impact environments from live `KubernetesNamespace`
+  facts via bounded LATERAL digest lookups and empty-environment generic plan
+  short-circuiting (migrations 427–428).
+- Default-on winners read (`#12199`, `#12095`): defaults
+  `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ` to `true` when unset or
+  whitespace-only, wires `AdvisoryEvidence` to
+  `NewPostgresEvidenceStoreWithReadModel`, and emits a once-per-process
+  startup WARN when explicitly disabled.
+- Stage 2B-1 catalog/asset indexes & asset-owned evaluation (`#12213`,
+  `#11943`): adds catalog/asset key index tables and Stage 2B-1 backfill
+  indexes (migrations 429–433), asset-owned evaluation, winners contract v11,
+  and default-false cutover flags
+  (`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED`,
+  `ESHU_SUPPLY_CHAIN_IMPACT_ASSET_OWNED_EVALUATION_ENABLED`, and fail-closed
+  `ESHU_SUPPLY_CHAIN_IMPACT_VULN_INTEL_CUTOVER_ENABLED`).
 - Module closure holds at 1146 packages (`GOWORK=off go list -deps .`, or
   1148 with `go list -deps ./...`), with 0 new packages and 0 new third-party
   modules.
@@ -305,7 +328,7 @@ Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
 1. This module's parent require pins the pseudo-version of main commit
-   `17d640193f8d` (`v0.0.0-20261206054943-17d640193f8d`), which supplies
+   `31b6dc7a9fb7` (`v0.0.0-20261206140145-31b6dc7a9fb7`), which supplies
    the internal packages that every mount imports — all eleven admin
    mutations, the collector-failure reader, the
    `AuthWiringDeps.ProbeHTTPClient` and `LoginHTTPClient` seams, the
@@ -316,12 +339,12 @@ nor the PR):
    `MountReportBundleValidate`, and `MountAnswerQualityScore`), `BuildAsk`,
    `MountInvestigationPacketRender`, the Prometheus metrics builders,
    `go/internal/serviceintelhttp` (backing `MountServiceIntelligenceReport`),
-   and 449 migration ledger rows (replacing the v0.9.1/v0.9.2 pin
-   `4670f146b535`), so it builds in a plain checkout with no workspace
+   and 456 migration ledger rows (replacing the v0.9.3 pin
+   `17d640193f8d`), so it builds in a plain checkout with no workspace
    file. The pinned commit must already be on main; a PR that adds exports
-   over already-pinned internal packages (as `v0.9.2` and `v0.9.4` do) needs no
+   over already-pinned internal packages (as `v0.9.2` does) needs no
    re-pin, whereas a PR that imports newly added internal packages or
-   carries runtime fixes (as `v0.9.3` does) carries the re-pin. The parent
+   carries runtime fixes (as `v0.9.3` and `v0.9.4` do) carries the re-pin. The parent
    module resolves `go/apilib` through a `replace` that dependents never
    see, so this module also requires `github.com/eshu-hq/eshu/go/apilib v0.5.0`,
    the version the pinned parent commit's `go.mod` requires, as a direct
