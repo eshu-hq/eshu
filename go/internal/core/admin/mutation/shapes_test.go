@@ -291,12 +291,21 @@ func TestProbeSchemaAcceptsAllManifests(t *testing.T) {
 func coreserveGrantManifests(t *testing.T) map[string][]mutation.Grant {
 	t.Helper()
 	coreserveDir := filepath.Join("..", "..", "..", "..", "coreserve")
+	out, err := parseCoreserveGrantManifestsDir(t, coreserveDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func parseCoreserveGrantManifestsDir(t *testing.T, coreserveDir string) (map[string][]mutation.Grant, error) {
+	t.Helper()
 	files, err := filepath.Glob(filepath.Join(coreserveDir, "*.go"))
 	if err != nil {
-		t.Fatalf("glob %s: %v", coreserveDir, err)
+		return nil, fmt.Errorf("glob %s: %w", coreserveDir, err)
 	}
 	if len(files) == 0 {
-		t.Fatalf("no Go files found under %s", coreserveDir)
+		return nil, fmt.Errorf("no Go files found under %s", coreserveDir)
 	}
 	fset := token.NewFileSet()
 	out := map[string][]mutation.Grant{}
@@ -306,32 +315,30 @@ func coreserveGrantManifests(t *testing.T) map[string][]mutation.Grant {
 		}
 		file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
 		if err != nil {
-			t.Fatalf("parse %s: %v", path, err)
+			return nil, fmt.Errorf("parse %s: %w", path, err)
 		}
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Recv != nil || !fn.Name.IsExported() {
+			if !ok || fn.Recv != nil || !fn.Name.IsExported() || !returnsAdminMutationGrantSlice(fn) {
 				continue
 			}
-			if !returnsAdminMutationGrantSlice(fn) {
-				continue
+			if fn.Type.Params != nil && len(fn.Type.Params.List) != 0 {
+				return nil, fmt.Errorf("%s: exported manifest %s takes parameters; extend coreserveGrantManifests so it cannot be skipped", path, fn.Name.Name)
 			}
-			lit, ok := returnedGrantSliceLiteral(fn)
-			if !ok {
-				// Forwarders like GovernanceAuditAppendGrants return a parent call,
-				// which is already covered directly via mutation.* getters.
-				continue
+			switch expr := singleReturnExpr(fn).(type) {
+			case *ast.CompositeLit:
+				out[fn.Name.Name] = parseGrantSliceLiteral(t, path, fn.Name.Name, expr)
+			case *ast.CallExpr:
+				// Single-call forwarders (e.g. GovernanceAuditAppendGrants) are already covered via mutation.* getters.
+			default:
+				return nil, fmt.Errorf("%s: exported manifest %s has unsupported body (neither literal return nor single call forwarder)", path, fn.Name.Name)
 			}
-			out[fn.Name.Name] = parseGrantSliceLiteral(t, path, fn.Name.Name, lit)
 		}
 	}
-	return out
+	return out, nil
 }
 
 func returnsAdminMutationGrantSlice(fn *ast.FuncDecl) bool {
-	if fn.Type.Params != nil && len(fn.Type.Params.List) != 0 {
-		return false
-	}
 	if fn.Type.Results == nil || len(fn.Type.Results.List) != 1 {
 		return false
 	}
@@ -343,16 +350,15 @@ func returnsAdminMutationGrantSlice(fn *ast.FuncDecl) bool {
 	return ok && id.Name == "AdminMutationGrant"
 }
 
-func returnedGrantSliceLiteral(fn *ast.FuncDecl) (*ast.CompositeLit, bool) {
+func singleReturnExpr(fn *ast.FuncDecl) ast.Expr {
 	if fn.Body == nil || len(fn.Body.List) != 1 {
-		return nil, false
+		return nil
 	}
 	ret, ok := fn.Body.List[0].(*ast.ReturnStmt)
 	if !ok || len(ret.Results) != 1 {
-		return nil, false
+		return nil
 	}
-	lit, ok := ret.Results[0].(*ast.CompositeLit)
-	return lit, ok
+	return ret.Results[0]
 }
 
 func parseGrantSliceLiteral(t *testing.T, path, fnName string, lit *ast.CompositeLit) []mutation.Grant {
@@ -397,25 +403,34 @@ func parseGrantSliceLiteral(t *testing.T, path, fnName string, lit *ast.Composit
 	return grants
 }
 
+var (
+	coreserveObjectKinds = map[string]mutation.ObjectKind{
+		"AdminMutationObjectSchema":   mutation.ObjectSchema,
+		"AdminMutationObjectTable":    mutation.ObjectTable,
+		"AdminMutationObjectSequence": mutation.ObjectSequence,
+		"AdminMutationObjectFunction": mutation.ObjectFunction,
+	}
+	coreservePrivileges = map[string]mutation.Privilege{
+		"AdminMutationPrivilegeUsage":   mutation.PrivilegeUsage,
+		"AdminMutationPrivilegeSelect":  mutation.PrivilegeSelect,
+		"AdminMutationPrivilegeInsert":  mutation.PrivilegeInsert,
+		"AdminMutationPrivilegeUpdate":  mutation.PrivilegeUpdate,
+		"AdminMutationPrivilegeDelete":  mutation.PrivilegeDelete,
+		"AdminMutationPrivilegeExecute": mutation.PrivilegeExecute,
+	}
+)
+
 func parseObjectKindIdent(t *testing.T, path, fnName string, row int, expr ast.Expr) mutation.ObjectKind {
 	t.Helper()
 	id, ok := expr.(*ast.Ident)
 	if !ok {
 		t.Fatalf("%s %s row %d: Kind expected ident, got %T", path, fnName, row, expr)
 	}
-	switch id.Name {
-	case "AdminMutationObjectSchema":
-		return mutation.ObjectSchema
-	case "AdminMutationObjectTable":
-		return mutation.ObjectTable
-	case "AdminMutationObjectSequence":
-		return mutation.ObjectSequence
-	case "AdminMutationObjectFunction":
-		return mutation.ObjectFunction
-	default:
+	kind, ok := coreserveObjectKinds[id.Name]
+	if !ok {
 		t.Fatalf("%s %s row %d: unrecognized ObjectKind %q", path, fnName, row, id.Name)
-		return ""
 	}
+	return kind
 }
 
 func parsePrivilegeIdent(t *testing.T, path, fnName string, row int, expr ast.Expr) mutation.Privilege {
@@ -424,22 +439,32 @@ func parsePrivilegeIdent(t *testing.T, path, fnName string, row int, expr ast.Ex
 	if !ok {
 		t.Fatalf("%s %s row %d: Privilege expected ident, got %T", path, fnName, row, expr)
 	}
-	switch id.Name {
-	case "AdminMutationPrivilegeUsage":
-		return mutation.PrivilegeUsage
-	case "AdminMutationPrivilegeSelect":
-		return mutation.PrivilegeSelect
-	case "AdminMutationPrivilegeInsert":
-		return mutation.PrivilegeInsert
-	case "AdminMutationPrivilegeUpdate":
-		return mutation.PrivilegeUpdate
-	case "AdminMutationPrivilegeDelete":
-		return mutation.PrivilegeDelete
-	case "AdminMutationPrivilegeExecute":
-		return mutation.PrivilegeExecute
-	default:
+	priv, ok := coreservePrivileges[id.Name]
+	if !ok {
 		t.Fatalf("%s %s row %d: unrecognized Privilege %q", path, fnName, row, id.Name)
-		return ""
+	}
+	return priv
+}
+
+func TestParseCoreserveGrantManifestsDirFailClosed(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, src, wantErr string
+	}{
+		{"local slice", "package coreserve\nfunc LocalGrants() []AdminMutationGrant { g := []AdminMutationGrant{}; return g }\n", "unsupported body"},
+		{"parameterized", "package coreserve\nfunc ParamGrants(x string) []AdminMutationGrant { return nil }\n", "takes parameters"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "m.go"), []byte(tc.src), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := parseCoreserveGrantManifestsDir(t, dir)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("err = %v, want substring %q", err, tc.wantErr)
+			}
+		})
 	}
 }
 
