@@ -27,6 +27,11 @@ tests:
     tag: ~
     class: scheduled
     reason: "untagged Postgres-only single-connection rotation proof for #7499 gated by ESHU_POSTGRES_DSN Skip; ~4.3s locally including full bootstrap migration; promote to blocking with timing evidence"
+  - file: go/internal/storage/postgres/identity_saml_single_connection_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11863 postgres-scheduled disposable_storage single-connection pool (SetMaxOpenConns=1) proof for ResolveSAMLExternalSubject over pgx/v5/stdlib + SQLDB + boundederr"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/identity_mapping_pagination_live_test.go
     tag: ~
     class: scheduled

@@ -153,8 +153,14 @@ happened to be processed last.
 - `cache_test.go`: a provider-list change becomes visible after the TTL
   elapses; a verifier is reused (not rebuilt) when a provider's revision is
   unchanged.
+- `client_test.go`: fail-closed rejection when `HTTPClient` is nil without a
+  `VerifierFactory`; `NewProviderVerifierFactory(client)` exercising OIDC
+  discovery, lazy JWKS verification, and TTL revision rebuilds against an
+  in-memory `http.RoundTripper` (no network).
 - `benchmark_test.go`: the zero-provider path allocates nothing and never
   calls the verifier factory (AC #4).
 
-All tests drive the real go-oidc `Verify` path via `oidc.NewVerifier` +
-`oidc.StaticKeySet`, signing tokens with `golang-jwt/jwt/v5` — no network.
+`resolver_test.go` and `cache_test.go` drive the real go-oidc `Verify` path via
+`oidc.NewVerifier` + `oidc.StaticKeySet`, signing tokens with
+`golang-jwt/jwt/v5`; `client_test.go` drives `NewProviderVerifierFactory(client)`
+against an in-memory `http.RoundTripper` — all without network access.
