@@ -252,3 +252,97 @@ func TestOperatorControlPlaneScopedRedactsCorrelationIDs(t *testing.T) {
 		}
 	}
 }
+
+// TestOperatorControlPlaneRetiredDisabledLegacyNotBlockingAndRedactedForScoped
+// pins #12218 on GET /api/v0/status/operator-control-plane: an enabled active
+// family stays implemented with retired_disabled_count and unscoped
+// retired_disabled_instances, while scoped tokens receive retired_disabled_count
+// without leaking raw retired instance IDs.
+func TestOperatorControlPlaneRetiredDisabledLegacyNotBlockingAndRedactedForScoped(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 6, 15, 0, 0, 0, time.UTC)
+	retiredAt := now.Add(-48 * time.Hour)
+	const retiredID = "collector-aws-retired-legacy"
+	snapshot := statuspkg.RawSnapshot{
+		AsOf: now,
+		Coordinator: &statuspkg.CoordinatorSnapshot{
+			CollectorInstances: []collector.InstanceSummary{
+				{
+					InstanceID: retiredID, CollectorKind: "aws", Mode: "claim",
+					Enabled: false, ClaimsEnabled: false, DeactivatedAt: retiredAt,
+					LastObservedAt: retiredAt, UpdatedAt: retiredAt,
+				},
+				{
+					InstanceID: "ext-aws-satellite", CollectorKind: "aws", Mode: "claim",
+					Enabled: true, ClaimsEnabled: true,
+					LastObservedAt: now.Add(-2 * time.Minute), UpdatedAt: now.Add(-2 * time.Minute),
+				},
+			},
+		},
+		CollectorFactEvidence: []collector.FactEvidence{{
+			InstanceID: "ext-aws-satellite", CollectorKind: "aws", EvidenceSource: "reducer_facts",
+			SourceSystems: []string{"aws"}, ObservationCount: 10,
+			LastObservedAt: now.Add(-time.Minute), UpdatedAt: now.Add(-time.Minute),
+		}},
+	}
+
+	// Unscoped caller sees implemented verdict plus retired historical metadata.
+	unscoped := operatorControlPlaneRequest(t, snapshot)
+	awsUnscoped := findOperatorCollectorFamily(t, unscoped, "aws")
+	if awsUnscoped["promotion_state"] != collector.PromotionImplemented {
+		t.Fatalf("unscoped aws promotion_state = %v, want implemented", awsUnscoped["promotion_state"])
+	}
+	if awsUnscoped["retired_disabled_count"] != float64(1) {
+		t.Fatalf("unscoped aws retired_disabled_count = %v, want 1", awsUnscoped["retired_disabled_count"])
+	}
+	retiredRows, ok := awsUnscoped["retired_disabled_instances"].([]any)
+	if !ok || len(retiredRows) != 1 || retiredRows[0].(map[string]any)["instance_id"] != retiredID {
+		t.Fatalf("unscoped aws retired_disabled_instances = %#v, want [%s]", awsUnscoped["retired_disabled_instances"], retiredID)
+	}
+
+	// Scoped caller sees implemented verdict and aggregate count, never raw instance_id.
+	handler := &StatusHandler{StatusReader: fakeStatusReader{snapshot: snapshot}}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+	resolver := &fakeScopedTokenResolver{
+		context: AuthContext{Mode: AuthModeScoped, TenantID: "tenant-a", WorkspaceID: "workspace-a"},
+		ok:      true,
+	}
+	authed := AuthMiddlewareWithScopedTokens("", resolver, mux)
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/status/operator-control-plane", nil)
+	req.Header.Set("Authorization", "Bearer scoped-token")
+	rec := httptest.NewRecorder()
+	authed.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("scoped status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), retiredID) {
+		t.Fatalf("scoped operator control plane leaked retired instance id %q: %s", retiredID, rec.Body.String())
+	}
+	var scopedPayload map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &scopedPayload); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v", err)
+	}
+	awsScoped := findOperatorCollectorFamily(t, scopedPayload, "aws")
+	if awsScoped["promotion_state"] != collector.PromotionImplemented {
+		t.Fatalf("scoped aws promotion_state = %v, want implemented", awsScoped["promotion_state"])
+	}
+	if awsScoped["retired_disabled_count"] != float64(1) {
+		t.Fatalf("scoped aws retired_disabled_count = %v, want 1", awsScoped["retired_disabled_count"])
+	}
+	if _, leaked := awsScoped["retired_disabled_instances"]; leaked {
+		t.Fatalf("scoped aws exposed retired_disabled_instances: %#v", awsScoped)
+	}
+}
+
+func findOperatorCollectorFamily(t *testing.T, payload map[string]any, kind string) map[string]any {
+	t.Helper()
+	for _, raw := range payload["collector_families"].([]any) {
+		row := raw.(map[string]any)
+		if row["collector_kind"] == kind {
+			return row
+		}
+	}
+	t.Fatalf("collector_families missing %q", kind)
+	return nil
+}

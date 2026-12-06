@@ -30,6 +30,13 @@ export type StatusCollectorReadinessWire = {
     readonly promotion_state: "implemented" | "partial" | "failed" | "stale" | "gated" | "disabled" | "permission_hidden" | "unsupported";
     readonly recommended_next_action: string;
     readonly reducer_readback: "available" | "pending" | "unavailable";
+    readonly retired_disabled_count?: number;
+    readonly retired_disabled_instances?: ReadonlyArray<{
+      readonly deactivated_at?: string;
+      readonly instance_id?: string;
+      readonly last_observed_at?: string;
+      readonly updated_at?: string;
+    }>;
     readonly runtime_category?: string;
     readonly source_scope?: string;
     readonly source_systems?: ReadonlyArray<string>;

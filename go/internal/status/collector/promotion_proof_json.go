@@ -42,6 +42,19 @@ type PromotionProofJSON struct {
 	// AcknowledgedFailure describes an operator-acknowledged terminal failure
 	// (#8830); omitted when there is none. The operator's reason is never in it.
 	AcknowledgedFailure *AcknowledgedFailureJSON `json:"acknowledged_failure,omitempty"`
+	// RetiredDisabledInstances lists disabled or deactivated sibling instances
+	// coexisting with an active instance of the same family (#12218). Omitted
+	// when none exist.
+	RetiredDisabledInstances []RetiredInstanceJSON `json:"retired_disabled_instances,omitempty"`
+}
+
+// RetiredInstanceJSON is the wire shape of one retired disabled sibling
+// instance attached to an active family's promotion proof (#12218).
+type RetiredInstanceJSON struct {
+	InstanceID     string `json:"instance_id"`
+	DeactivatedAt  string `json:"deactivated_at,omitempty"`
+	LastObservedAt string `json:"last_observed_at,omitempty"`
+	UpdatedAt      string `json:"updated_at,omitempty"`
 }
 
 func PromotionProofsJSON(rows []PromotionProof) []PromotionProofJSON {
@@ -70,7 +83,24 @@ func PromotionProofsJSON(rows []PromotionProof) []PromotionProofJSON {
 			LastFailureOperation: row.LastFailureOperation,
 			LastFailureAt:        shared.NullableRFC3339Value(row.LastFailureAt),
 
-			AcknowledgedFailure: acknowledgedFailureJSON(row.AcknowledgedFailure),
+			AcknowledgedFailure:      acknowledgedFailureJSON(row.AcknowledgedFailure),
+			RetiredDisabledInstances: retiredInstancesJSON(row.RetiredDisabledInstances),
+		})
+	}
+	return projected
+}
+
+func retiredInstancesJSON(rows []RetiredInstance) []RetiredInstanceJSON {
+	if len(rows) == 0 {
+		return nil
+	}
+	projected := make([]RetiredInstanceJSON, 0, len(rows))
+	for _, row := range rows {
+		projected = append(projected, RetiredInstanceJSON{
+			InstanceID:     row.InstanceID,
+			DeactivatedAt:  shared.NullableRFC3339Value(row.DeactivatedAt),
+			LastObservedAt: shared.NullableRFC3339Value(row.LastObservedAt),
+			UpdatedAt:      shared.NullableRFC3339Value(row.UpdatedAt),
 		})
 	}
 	return projected

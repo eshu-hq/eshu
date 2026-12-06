@@ -10,6 +10,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/buildinfo"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/status"
+	"github.com/eshu-hq/eshu/go/internal/status/collector"
 )
 
 // operatorControlPlaneStatusReadFailedMessage is the fixed body of a failed
@@ -129,15 +130,42 @@ func operatorCollectorFamiliesToSlice(families []status.OperatorCollectorFamily,
 			"last_observed_at": nullableRFC3339(fam.LastObservedAt),
 			"telemetry":        fam.TelemetryHandles,
 		}
-		// Family display names and blockers can echo instance-specific labels;
-		// withhold them from scoped callers while keeping the verdict.
+		if len(fam.RetiredDisabledInstances) > 0 {
+			row["retired_disabled_count"] = len(fam.RetiredDisabledInstances)
+		}
+		// Family display names, blockers, and retired instance identifiers can
+		// echo instance-specific labels; withhold them from scoped callers while
+		// keeping the verdict and aggregate retired count.
 		if !scoped {
 			row["display_name"] = fam.DisplayName
 			row["blockers"] = fam.Blockers
+			if len(fam.RetiredDisabledInstances) > 0 {
+				row["retired_disabled_instances"] = retiredInstancesToSlice(fam.RetiredDisabledInstances)
+			}
 		}
 		result = append(result, row)
 	}
 	return result
+}
+
+func retiredInstancesToSlice(rows []collector.RetiredInstance) []map[string]any {
+	out := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		item := map[string]any{
+			"instance_id": row.InstanceID,
+		}
+		if !row.DeactivatedAt.IsZero() {
+			item["deactivated_at"] = row.DeactivatedAt.UTC().Format(time.RFC3339)
+		}
+		if !row.LastObservedAt.IsZero() {
+			item["last_observed_at"] = row.LastObservedAt.UTC().Format(time.RFC3339)
+		}
+		if !row.UpdatedAt.IsZero() {
+			item["updated_at"] = row.UpdatedAt.UTC().Format(time.RFC3339)
+		}
+		out = append(out, item)
+	}
+	return out
 }
 
 func operatorDeadLettersToMap(dead status.OperatorDeadLetters, scoped bool) map[string]any {

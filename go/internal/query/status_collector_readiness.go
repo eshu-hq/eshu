@@ -85,6 +85,13 @@ type collectorReadinessEntry struct {
 	// implemented. It carries bounded tokens and times only; the operator's
 	// reason is admin-only. Scoped callers keep it, like last_failure_*.
 	AcknowledgedFailure *collectorAcknowledgedFailure `json:"acknowledged_failure,omitempty"`
+	// RetiredDisabledCount and RetiredDisabledInstances carry non-blocking
+	// historical metadata for disabled or deactivated sibling instances
+	// coexisting with active instances of the same collector family (#12218).
+	// Scoped callers keep RetiredDisabledCount while RetiredDisabledInstances
+	// is withheld alongside InstanceID.
+	RetiredDisabledCount     int                        `json:"retired_disabled_count,omitempty"`
+	RetiredDisabledInstances []collectorRetiredInstance `json:"retired_disabled_instances,omitempty"`
 }
 
 // collectorReadinessStatusReadFailedMessage is the fixed body of a failed
@@ -234,6 +241,12 @@ func collectorReadinessEntries(proofs []collector.PromotionProof, redactInstance
 				AcknowledgedAt:   nullableRFC3339(proof.AcknowledgedFailure.AcknowledgedAt),
 			}
 		}
+		if len(proof.RetiredDisabledInstances) > 0 {
+			entry.RetiredDisabledCount = len(proof.RetiredDisabledInstances)
+			if !redactInstance {
+				entry.RetiredDisabledInstances = collectorRetiredInstances(proof.RetiredDisabledInstances)
+			}
+		}
 		if redactInstance {
 			entry.InstanceID = ""
 		}
@@ -288,4 +301,33 @@ type collectorAcknowledgedFailure struct {
 	FailureOperation string `json:"failure_operation"`
 	FailedAt         any    `json:"failed_at,omitempty"`
 	AcknowledgedAt   any    `json:"acknowledged_at,omitempty"`
+}
+
+// collectorRetiredInstance is the wire shape of one retired disabled sibling
+// instance on collector readiness (#12218).
+type collectorRetiredInstance struct {
+	InstanceID     string `json:"instance_id"`
+	DeactivatedAt  string `json:"deactivated_at,omitempty"`
+	LastObservedAt string `json:"last_observed_at,omitempty"`
+	UpdatedAt      string `json:"updated_at,omitempty"`
+}
+
+func collectorRetiredInstances(rows []collector.RetiredInstance) []collectorRetiredInstance {
+	out := make([]collectorRetiredInstance, 0, len(rows))
+	for _, row := range rows {
+		item := collectorRetiredInstance{
+			InstanceID: row.InstanceID,
+		}
+		if !row.DeactivatedAt.IsZero() {
+			item.DeactivatedAt = row.DeactivatedAt.UTC().Format(time.RFC3339)
+		}
+		if !row.LastObservedAt.IsZero() {
+			item.LastObservedAt = row.LastObservedAt.UTC().Format(time.RFC3339)
+		}
+		if !row.UpdatedAt.IsZero() {
+			item.UpdatedAt = row.UpdatedAt.UTC().Format(time.RFC3339)
+		}
+		out = append(out, item)
+	}
+	return out
 }

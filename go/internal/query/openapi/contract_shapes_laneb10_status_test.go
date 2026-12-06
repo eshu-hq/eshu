@@ -257,10 +257,16 @@ func TestContractShapesLaneb10Status(t *testing.T) {
 		familyProps := propsOf(t, itemsOf(t, child(t, props, "collector_families", "control-plane"), "control-plane.collector_families"), "control-plane.collector_families[]")
 		requireKeys(t, familyProps, "control-plane.collector_families[]",
 			"collector_kind", "promotion_state", "health", "claim_state", "reducer_readback",
-			"last_observed_at", "telemetry")
+			"last_observed_at", "telemetry", "retired_disabled_count", "retired_disabled_instances")
 		requireDescribed(t, familyProps, "control-plane.collector_families[]",
 			"collector_kind", "promotion_state", "health", "claim_state", "reducer_readback",
-			"last_observed_at", "telemetry", "display_name", "blockers")
+			"last_observed_at", "telemetry", "display_name", "blockers",
+			"retired_disabled_count", "retired_disabled_instances")
+		retiredProps := propsOf(t, itemsOf(t, child(t, familyProps, "retired_disabled_instances", "control-plane.collector_families[]"), "control-plane.collector_families[].retired_disabled_instances"), "control-plane.collector_families[].retired_disabled_instances[]")
+		requireExactKeys(t, retiredProps, "control-plane.collector_families[].retired_disabled_instances[]",
+			"instance_id", "deactivated_at", "last_observed_at", "updated_at")
+		requireDescribed(t, retiredProps, "control-plane.collector_families[].retired_disabled_instances[]",
+			"instance_id", "deactivated_at", "last_observed_at", "updated_at")
 		deadProps := propsOf(t, child(t, props, "dead_letters", "control-plane"), "control-plane.dead_letters")
 		requireExactKeys(t, deadProps, "control-plane.dead_letters",
 			"queue_dead_letter", "by_domain", "collector_generation", "latest_failure")
