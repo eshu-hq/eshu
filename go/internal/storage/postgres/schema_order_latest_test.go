@@ -425,4 +425,8 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	"drop_fact_records_container_image_identity_source_repository_anchor_idx",
 	"drop_fact_records_container_image_identity_workload_anchor_idx",
 	"drop_fact_records_container_image_identity_repository_idx",
+	// Migration 441 (#12219) adds the concurrent partial expression index
+	// fact_records_terraform_state_resource_multicloud_identity_idx for GCP/Azure
+	// active managed Terraform state lookups.
+	"fact_records_terraform_state_resource_multicloud_identity_idx",
 }

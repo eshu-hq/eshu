@@ -21,8 +21,6 @@ import (
 const (
 	tfstateCloudEdgeMarker         = "replay-tfstate-cloud-edge"
 	tfstateCloudEvidenceSource     = "reducer/tfstate-cloud"
-	tfstateCloudStateScopeA        = "state_snapshot:s3:replay-tfstate-cloud-a"
-	tfstateCloudStateScopeB        = "state_snapshot:s3:replay-tfstate-cloud-b"
 	tfstateCloudAWSScopeIn         = "replay-tfstate-cloud:aws-in"
 	tfstateCloudAWSScopeOut        = "replay-tfstate-cloud:aws-out"
 	tfstateCloudGenerationID       = "gen-1"
@@ -93,22 +91,20 @@ func TestReducerTerraformStateCloudAppliedAsEdgeRetractGraphTruth(t *testing.T) 
 	seedTfstateCloudEdgeNodes(ctx, t, exec)
 
 	writer := tfstatecypher.NewAppliedAsEdgeWriter(exec, 0)
-	writeEdge := func(stateUID, cloudUID, awsScope, stateScope string) {
+	writeEdge := func(stateUID, cloudUID, awsScope string) {
 		t.Helper()
 		if err := writer.WriteAppliedAsEdges(ctx, []map[string]any{{
-			"source_uid":          stateUID,
-			"target_uid":          cloudUID,
-			"relationship_type":   "APPLIED_AS",
-			"resolution_mode":     tfstatecypher.ResolutionModeARNExact,
-			"resource_type":       "aws_s3_bucket",
-			"state_scope_id":      stateScope,
-			"state_generation_id": "state-gen-1",
+			"source_uid":        stateUID,
+			"target_uid":        cloudUID,
+			"relationship_type": "APPLIED_AS",
+			"resolution_mode":   tfstatecypher.ResolutionModeARNExact,
+			"resource_type":     "aws_s3_bucket",
 		}}, awsScope, tfstateCloudGenerationID, tfstateCloudEvidenceSource); err != nil {
 			t.Fatalf("WriteAppliedAsEdges(%s, %s, %s): %v", stateUID, cloudUID, awsScope, err)
 		}
 	}
-	writeEdge(tfstateCloudStateNodeInUID, tfstateCloudResourceNodeInUID, tfstateCloudAWSScopeIn, tfstateCloudStateScopeA)
-	writeEdge(tfstateCloudStateNodeOutUID, tfstateCloudResourceNodeOutUID, tfstateCloudAWSScopeOut, tfstateCloudStateScopeB)
+	writeEdge(tfstateCloudStateNodeInUID, tfstateCloudResourceNodeInUID, tfstateCloudAWSScopeIn)
+	writeEdge(tfstateCloudStateNodeOutUID, tfstateCloudResourceNodeOutUID, tfstateCloudAWSScopeOut)
 
 	edgeQ := "MATCH (:TerraformStateResource {uid: $s})-[r:APPLIED_AS]->(:CloudResource {uid: $c}) RETURN count(r)"
 	inParams := map[string]any{"s": tfstateCloudStateNodeInUID, "c": tfstateCloudResourceNodeInUID}

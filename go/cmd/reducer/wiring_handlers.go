@@ -225,9 +225,10 @@ func buildReducerSearchDocumentHandlers(
 // feed only this group.
 func buildReducerCloudInventoryHandlers(
 	database db.ExecQueryer,
+	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) (reducer.CloudInventoryHandlers, tfstatecloud.StateARNLookup) {
-	evidenceLoader, admissionWriter, generationCheck, tagEvidenceLoader, identityPolicyEvidenceLoader, resourceChangeEvidenceLoader := cloudInventoryAdmissionWiring(database, logger)
+	evidenceLoader, admissionWriter, generationCheck, tagEvidenceLoader, identityPolicyEvidenceLoader, resourceChangeEvidenceLoader := cloudInventoryAdmissionWiring(database, instruments, logger)
 	return reducer.CloudInventoryHandlers{
 		CloudInventoryEvidenceLoader:               evidenceLoader,
 		CloudInventoryAdmissionWriter:              admissionWriter,

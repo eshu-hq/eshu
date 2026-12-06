@@ -231,6 +231,12 @@ func stripTrailingIndexSuffix(s string) (string, bool) {
 	return s[:openIdx], true
 }
 
+// StripTrailingIndexSuffix strips a well-formed trailing per-instance "[...]"
+// index suffix while preserving any module "[...]" prefixes.
+func StripTrailingIndexSuffix(address string) (string, bool) {
+	return stripTrailingIndexSuffix(address)
+}
+
 // skipModuleNameSegment consumes one module-call name — and its optional
 // bracketed index, which may itself contain "." or "]" characters inside a
 // quoted key — from the front of `rest` and returns whatever follows the

@@ -301,7 +301,7 @@ func buildReducerServiceWithLSNReader(
 		return reducer.Service{}, err
 	}
 
-	cloudInventoryHandlers, tfstateCloudARNLookup := buildReducerCloudInventoryHandlers(database, logger)
+	cloudInventoryHandlers, tfstateCloudARNLookup := buildReducerCloudInventoryHandlers(database, instruments, logger)
 	executor, err := reducer.NewDefaultRuntime(reducer.DefaultHandlers{
 		DeployableUnitCorrelationHandler: reducer.DeployableUnitCorrelationHandler{
 			FactLoader:                factStore,

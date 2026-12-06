@@ -137,6 +137,15 @@
       "TestReopenSucceededBatchLiveProof"
     ]
   },
+  "go/internal/storage/postgres/inventory_tfstate_origins_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestCloudInventoryTFStateMultiCloudIndexPlanAndScaleLive",
+      "TestCloudInventoryTFStateOriginsConcurrencyAndProducerConsumerLive",
+      "TestCloudInventoryTFStateOriginsLive"
+    ]
+  },
   "go/internal/storage/postgres/reducer_queue_aws_cloud_image_readiness_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

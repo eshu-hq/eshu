@@ -6,7 +6,6 @@ package postgres
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -20,8 +19,13 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducertfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
-	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+)
+
+const (
+	cloudInventoryActiveStateByARNRead      = "cloud_inventory_active_state_by_arn"
+	cloudInventoryActiveStateMultiCloudRead = "cloud_inventory_active_state_multicloud"
 )
 
 // This file is deliberately NOT named factschema_decode*.go, even though it
@@ -220,7 +224,7 @@ func (l PostgresCloudInventoryEvidenceLoader) LoadActiveTerraformStateMatchesByA
 		return nil, fmt.Errorf("marshal terraform state aws arn allowlist: %w", err)
 	}
 	rows, err := l.DB.QueryContext(
-		db.WithQuerySummary(ctx, awsRuntimeDriftActiveStateByARNRead),
+		db.WithQuerySummary(ctx, cloudInventoryActiveStateByARNRead),
 		listActiveTerraformStateMatchesForAWSARNsQuery,
 		string(encoded),
 	)
@@ -357,7 +361,7 @@ func (l PostgresCloudInventoryEvidenceLoader) appendTerraformOriginEvidence(
 			AccountID:    record.AccountID,
 			SourceLayer:  reducercloudinventory.SourceLayerApplied,
 		})
-		if configRows := configByStateScope[match.StateScopeID]; len(configRows) > 0 && configRows[match.Address] != nil {
+		if lookupConfigResourceRow(configByStateScope[match.StateScopeID], match.Address) != nil {
 			out = append(out, reducercloudinventory.CloudInventoryRecord{
 				Provider:     record.Provider,
 				FactKind:     "terraform_config_resource",
@@ -369,6 +373,23 @@ func (l PostgresCloudInventoryEvidenceLoader) appendTerraformOriginEvidence(
 		}
 	}
 	return out, nil
+}
+
+func lookupConfigResourceRow(
+	configRows map[string]*cloudruntime.ResourceRow,
+	address string,
+) *cloudruntime.ResourceRow {
+	if len(configRows) == 0 {
+		return nil
+	}
+	if row := configRows[address]; row != nil {
+		return row
+	}
+	stripped, ok := tfstate.StripTrailingIndexSuffix(address)
+	if !ok || stripped == "" || stripped == address {
+		return nil
+	}
+	return configRows[stripped]
 }
 
 func (l PostgresCloudInventoryEvidenceLoader) loadActiveTerraformStateMatchesForMultiCloud(
@@ -384,7 +405,7 @@ func (l PostgresCloudInventoryEvidenceLoader) loadActiveTerraformStateMatchesFor
 		return nil, fmt.Errorf("marshal multi-cloud identity allowlist: %w", err)
 	}
 	rows, err := l.DB.QueryContext(
-		ctx,
+		db.WithQuerySummary(ctx, cloudInventoryActiveStateMultiCloudRead),
 		listActiveStateResourcesForMultiCloudIdentitiesQuery,
 		string(encoded),
 	)
@@ -400,6 +421,14 @@ func (l PostgresCloudInventoryEvidenceLoader) loadActiveTerraformStateMatchesFor
 		if err := rows.Scan(&scopeID, &generationID, &address, &matchedIdentity, &payload); err != nil {
 			return nil, fmt.Errorf("scan active multi-cloud terraform state match: %w", err)
 		}
+		if len(payload) > 0 {
+			var stateMeta struct {
+				Mode string `json:"mode"`
+			}
+			if err := json.Unmarshal(payload, &stateMeta); err == nil && strings.EqualFold(strings.TrimSpace(stateMeta.Mode), "data") {
+				continue
+			}
+		}
 		matches = append(matches, reducertfstatecloud.ActiveStateARNMatch{
 			ARN:               strings.TrimSpace(matchedIdentity),
 			StateScopeID:      strings.TrimSpace(scopeID),
@@ -411,47 +440,6 @@ func (l PostgresCloudInventoryEvidenceLoader) loadActiveTerraformStateMatchesFor
 		return nil, fmt.Errorf("iterate active multi-cloud terraform state matches: %w", err)
 	}
 	return matches, nil
-}
-
-func (l PostgresCloudInventoryEvidenceLoader) loadTerraformConfigByStateScope(
-	ctx context.Context,
-	matches map[string]reducertfstatecloud.ActiveStateARNMatch,
-) (map[string]map[string]*cloudruntime.ResourceRow, error) {
-	if l.ConfigResolver == nil {
-		return nil, nil
-	}
-	driftLoader := PostgresAWSCloudRuntimeDriftEvidenceLoader{
-		DB:             l.DB,
-		ConfigResolver: l.ConfigResolver,
-		OverlaidConfig: l.OverlaidConfig,
-		Logger:         l.Logger,
-	}
-	out := make(map[string]map[string]*cloudruntime.ResourceRow, len(matches))
-	seenScopes := make(map[string]struct{}, len(matches))
-	for _, match := range matches {
-		if _, seen := seenScopes[match.StateScopeID]; seen {
-			continue
-		}
-		seenScopes[match.StateScopeID] = struct{}{}
-		backendKind, locatorHash, ok := parseStateSnapshotScope(match.StateScopeID)
-		if !ok {
-			continue
-		}
-		anchor, err := l.ConfigResolver.ResolveConfigCommitForBackend(ctx, backendKind, locatorHash)
-		switch {
-		case errors.Is(err, tfstatebackend.ErrAmbiguousBackendOwner),
-			errors.Is(err, tfstatebackend.ErrNoConfigRepoOwnsBackend):
-			continue
-		case err != nil:
-			return nil, fmt.Errorf("resolve terraform config owner for cloud inventory: %w", err)
-		}
-		configRows, err := driftLoader.loadConfigRowsForAnchor(ctx, anchor)
-		if err != nil {
-			return nil, err
-		}
-		out[match.StateScopeID] = configRows
-	}
-	return out, nil
 }
 
 func dedupeActiveStateMatches(matches []reducertfstatecloud.ActiveStateARNMatch) []reducertfstatecloud.ActiveStateARNMatch {

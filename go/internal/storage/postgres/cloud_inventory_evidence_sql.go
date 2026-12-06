@@ -82,7 +82,11 @@ SELECT
     state.scope_id                                AS state_scope_id,
     state.generation_id                           AS state_generation_id,
     COALESCE(state.payload->>'address', '')       AS address,
-    COALESCE(state.payload->>'resource_type', '') AS resource_type,
+    COALESCE(
+        NULLIF(btrim(state.payload->>'type'), ''),
+        NULLIF(btrim(state.payload->>'resource_type'), ''),
+        ''
+    )                                             AS resource_type,
     COALESCE(snap.lineage, '')                    AS lineage
 FROM state_arn_matches AS state
 JOIN ingestion_scopes AS scope
@@ -99,5 +103,6 @@ LEFT JOIN LATERAL (
     LIMIT 1
 ) AS snap ON TRUE
 WHERE state.is_tombstone = FALSE
+  AND COALESCE(NULLIF(btrim(state.payload->>'mode'), ''), 'managed') = 'managed'
 ORDER BY state.arn ASC, state.scope_id ASC, COALESCE(state.payload->>'address', '') ASC, state.fact_id ASC
 `

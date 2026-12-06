@@ -45,27 +45,24 @@ ORDER BY fact.fact_kind ASC, raw_identity ASC, fact.fact_id ASC
 `
 
 // listActiveStateResourcesForMultiCloudIdentitiesQuery returns active
-// terraform_state_resource facts whose provider-native identity matches one of
-// the observed raw identities already loaded for the current generation. The
-// JSON allowlist in $1 keeps the state scan tied to the observed identities in
-// memory, while the requested_identities CTE rechecks at the database boundary
-// so stale caller input cannot widen the join.
+// managed terraform_state_resource facts whose provider-native identity matches
+// one of the observed raw identities already loaded for the current generation.
+// The JSON allowlist in $1 keeps the state scan tied to the observed
+// identities in memory, while requested_identities rechecks at the database
+// boundary so stale caller input cannot widen the join.
 //
 // Terraform stores the provider-native identity inside attributes under a
-// provider-specific key, so the state side projects the union of the three
-// identity keys (AWS arn, Azure id, GCP self_link or id) via COALESCE into one
-// native_identity. Both sides reduce that identity to a match_key: AWS ARNs and
-// GCP full resource names are case-significant and key verbatim, while Azure ARM
-// ids (rooted at /subscriptions/) are case-insensitive per Azure and the shared
-// cloud_resource_uid keyspace lower-cases them, so the match_key folds Azure-
-// shaped identities to lower case. The equijoin on match_key therefore lets an
-// Azure state row whose attributes.id differs only in casing from the observed
-// arm_resource_id join, while AWS/GCP casing differences stay distinct. The
-// loader re-resolves the returned native_identity into the canonical uid
-// keyspace (exact, then Azure case-folded) so a coincidental match in the wrong
-// provider keyspace is dropped rather than joined.
+// provider-specific key (AWS arn, Azure id, GCP self_link or id). To avoid
+// scanning every active terraform_state_resource row across hundreds of state
+// scopes, state_identity_matches splits into two mutually exclusive LATERAL
+// arms using the #7666 OFFSET 0 + MATERIALIZED fence:
+//   - GCP (//%) and Azure (/subscriptions/%, lower-folded) probe migration 441
+//     (fact_records_terraform_state_resource_multicloud_identity_idx).
+//   - AWS ARNs probe migration 180 (fact_records_terraform_state_resource_arn_idx).
+//
+// Both arms exclude tombstones and Terraform data sources (mode = 'data').
 const listActiveStateResourcesForMultiCloudIdentitiesQuery = `
-WITH requested_identities AS (
+WITH requested_identities AS MATERIALIZED (
     SELECT DISTINCT
         btrim(value) AS identity,
         CASE
@@ -75,23 +72,92 @@ WITH requested_identities AS (
     FROM jsonb_array_elements_text($1::jsonb) AS value
     WHERE btrim(value) <> ''
 ),
-state_resources AS (
+state_identity_matches AS MATERIALIZED (
     SELECT
-        fact.scope_id      AS scope_id,
-        fact.generation_id AS generation_id,
-        fact.fact_id       AS fact_id,
-        fact.payload       AS payload,
-        COALESCE(
-            fact.payload->'attributes'->>'arn',
-            fact.payload->'attributes'->>'id',
-            fact.payload->'attributes'->>'self_link'
-        ) AS native_identity
-    FROM fact_records AS fact
-    JOIN ingestion_scopes AS scope
-      ON scope.scope_id = fact.scope_id
-     AND scope.active_generation_id = fact.generation_id
-    WHERE fact.fact_kind = 'terraform_state_resource'
-      AND fact.is_tombstone = FALSE
+        state.fact_id         AS fact_id,
+        state.scope_id        AS scope_id,
+        state.generation_id   AS generation_id,
+        state.payload         AS payload,
+        state.native_identity AS native_identity
+    FROM (
+        SELECT match_key
+        FROM requested_identities
+        WHERE match_key LIKE '/subscriptions/%' OR match_key LIKE '//%'
+    ) AS req
+    CROSS JOIN LATERAL (
+        SELECT
+            fact.fact_id,
+            fact.scope_id,
+            fact.generation_id,
+            fact.payload,
+            COALESCE(
+                NULLIF(btrim(fact.payload->'attributes'->>'arn'), ''),
+                NULLIF(btrim(fact.payload->'attributes'->>'id'), ''),
+                NULLIF(btrim(fact.payload->'attributes'->>'self_link'), '')
+            ) AS native_identity
+        FROM fact_records AS fact
+        WHERE fact.fact_kind = 'terraform_state_resource'
+          AND fact.is_tombstone = FALSE
+          AND COALESCE(NULLIF(btrim(fact.payload->>'mode'), ''), 'managed') = 'managed'
+          AND (
+              lower(COALESCE(
+                  NULLIF(btrim(fact.payload->'attributes'->>'arn'), ''),
+                  NULLIF(btrim(fact.payload->'attributes'->>'id'), ''),
+                  NULLIF(btrim(fact.payload->'attributes'->>'self_link'), '')
+              )) LIKE '/subscriptions/%'
+              OR COALESCE(
+                  NULLIF(btrim(fact.payload->'attributes'->>'arn'), ''),
+                  NULLIF(btrim(fact.payload->'attributes'->>'id'), ''),
+                  NULLIF(btrim(fact.payload->'attributes'->>'self_link'), '')
+              ) LIKE '//%'
+          )
+          AND (
+              CASE
+                  WHEN lower(COALESCE(
+                      NULLIF(btrim(fact.payload->'attributes'->>'arn'), ''),
+                      NULLIF(btrim(fact.payload->'attributes'->>'id'), ''),
+                      NULLIF(btrim(fact.payload->'attributes'->>'self_link'), '')
+                  )) LIKE '/subscriptions/%'
+                  THEN lower(COALESCE(
+                      NULLIF(btrim(fact.payload->'attributes'->>'arn'), ''),
+                      NULLIF(btrim(fact.payload->'attributes'->>'id'), ''),
+                      NULLIF(btrim(fact.payload->'attributes'->>'self_link'), '')
+                  ))
+                  ELSE COALESCE(
+                      NULLIF(btrim(fact.payload->'attributes'->>'arn'), ''),
+                      NULLIF(btrim(fact.payload->'attributes'->>'id'), ''),
+                      NULLIF(btrim(fact.payload->'attributes'->>'self_link'), '')
+                  )
+              END
+          ) = req.match_key
+        OFFSET 0
+    ) AS state
+    UNION ALL
+    SELECT
+        state.fact_id                      AS fact_id,
+        state.scope_id                     AS scope_id,
+        state.generation_id                AS generation_id,
+        state.payload                      AS payload,
+        state.payload->'attributes'->>'arn' AS native_identity
+    FROM (
+        SELECT identity
+        FROM requested_identities
+        WHERE NOT (match_key LIKE '/subscriptions/%' OR match_key LIKE '//%')
+    ) AS req
+    CROSS JOIN LATERAL (
+        SELECT
+            fact.fact_id,
+            fact.scope_id,
+            fact.generation_id,
+            fact.payload
+        FROM fact_records AS fact
+        WHERE fact.fact_kind = 'terraform_state_resource'
+          AND btrim(COALESCE(fact.payload->'attributes'->>'arn', '')) <> ''
+          AND fact.payload->'attributes'->>'arn' = req.identity
+          AND fact.is_tombstone = FALSE
+          AND COALESCE(NULLIF(btrim(fact.payload->>'mode'), ''), 'managed') = 'managed'
+        OFFSET 0
+    ) AS state
 )
 SELECT
     state.scope_id            AS state_scope_id,
@@ -99,11 +165,9 @@ SELECT
     state.payload->>'address' AS address,
     state.native_identity     AS matched_identity,
     state.payload             AS payload
-FROM state_resources AS state
-JOIN requested_identities AS matched
-  ON matched.match_key = CASE
-        WHEN lower(state.native_identity) LIKE '/subscriptions/%' THEN lower(state.native_identity)
-        ELSE state.native_identity
-     END
+FROM state_identity_matches AS state
+JOIN ingestion_scopes AS scope
+  ON scope.scope_id = state.scope_id
+ AND scope.active_generation_id = state.generation_id
 ORDER BY state.native_identity ASC, state.scope_id ASC, state.payload->>'address' ASC, state.fact_id ASC
 `

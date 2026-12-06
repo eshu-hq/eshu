@@ -179,16 +179,11 @@ func buildAppliedAsRows(
 				resourceType = strings.TrimSpace(c.ResourceType)
 			}
 			rows = append(rows, map[string]any{
-				"source_uid":          sourceUID,
-				"target_uid":          c.TargetUID,
-				"relationship_type":   "APPLIED_AS",
-				"resolution_mode":     "arn_exact",
-				"resource_type":       resourceType,
-				"arn":                 c.ARN,
-				"state_scope_id":      m.StateScopeID,
-				"state_generation_id": strings.TrimSpace(m.StateGenerationID),
-				"state_address":       m.Address,
-				"state_lineage":       m.Lineage,
+				"source_uid":        sourceUID,
+				"target_uid":        c.TargetUID,
+				"relationship_type": "APPLIED_AS",
+				"resolution_mode":   "arn_exact",
+				"resource_type":     resourceType,
 			})
 			tally.materialized++
 		default:

@@ -275,6 +275,9 @@ func TestTerraformStateCloudMaterializationPositiveNegativeAmbiguousAndSkipped(t
 		if row["relationship_type"] != "APPLIED_AS" || row["resolution_mode"] != "arn_exact" {
 			t.Fatalf("unexpected row contract metadata: %#v", row)
 		}
+		if len(row) != 5 {
+			t.Fatalf("expected 5 canonical APPLIED_AS row keys (no unused metadata keys), got %d: %#v", len(row), row)
+		}
 	}
 	wantS3UID := payloadcore.CloudResourceUID("111111111111", "us-east-1", "aws_s3_bucket", "app-bucket")
 	wantEC2UID := payloadcore.CloudResourceUID("111111111111", "us-east-1", "aws_ec2_instance", "i-abc123")

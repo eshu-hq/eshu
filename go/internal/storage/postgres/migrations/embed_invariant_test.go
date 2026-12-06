@@ -519,9 +519,10 @@ import (
 // Plus 400-401 (#11937 Part 2) in the reserved slot brings the count to 459.
 // 435-440 (#11937 Part 1B) retire six verified zero-scan non-unique fact_records
 // indexes concurrently (465 = 459 + 6).
+// 441 (#12219) adds fact_records_terraform_state_resource_multicloud_identity_idx (466 = 465 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "63d3cb16f4ba927e1812c662d1c310dd88801fc47cdcb4c05f6dfa38504113b4"
-	goldenBootstrapDefinitionsCount  = 465
+	goldenBootstrapDefinitionsDigest = "9d95cd76dd40d813bea678fca9a389c9907ce4ffd4c549e482699968f2c8767f"
+	goldenBootstrapDefinitionsCount  = 466
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

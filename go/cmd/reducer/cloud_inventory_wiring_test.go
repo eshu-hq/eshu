@@ -15,7 +15,7 @@ import (
 func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *testing.T) {
 	t.Parallel()
 
-	evidenceLoader, _, _, _, _, _ := cloudInventoryAdmissionWiring(nil, nil)
+	evidenceLoader, _, _, _, _, _ := cloudInventoryAdmissionWiring(nil, nil, nil)
 	if !evidenceLoader.IncludeTerraformStateEvidence {
 		t.Fatal("IncludeTerraformStateEvidence = false, want true")
 	}
@@ -26,7 +26,7 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 		t.Fatal("OverlaidConfig = nil, want non-nil overlaid config loader")
 	}
 
-	handlers, stateLookup := buildReducerCloudInventoryHandlers(nil, nil)
+	handlers, stateLookup := buildReducerCloudInventoryHandlers(nil, nil, nil)
 	if handlers.CloudInventoryEvidenceLoader == nil || stateLookup == nil {
 		t.Fatal("expected non-nil CloudInventoryEvidenceLoader and StateARNLookup")
 	}

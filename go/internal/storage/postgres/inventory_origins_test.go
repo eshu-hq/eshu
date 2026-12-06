@@ -6,6 +6,9 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -106,6 +109,8 @@ func TestPostgresCloudInventoryEvidenceLoaderPromotesAppliedAndDeclaredOrigins(t
 		"fact.fact_kind = 'terraform_state_resource'",
 		"btrim(COALESCE(fact.payload->'attributes'->>'arn', '')) <> ''",
 		"fact.payload->'attributes'->>'arn' = aws_arn.arn OFFSET 0",
+		"NULLIF(btrim(state.payload->>'type'), '')",
+		"COALESCE(NULLIF(btrim(state.payload->>'mode'), ''), 'managed') = 'managed'",
 		"JOIN ingestion_scopes AS scope",
 	} {
 		if !strings.Contains(stateSQL, want) {
@@ -145,4 +150,253 @@ func TestPostgresCloudInventoryEvidenceLoaderPromotesAppliedAndDeclaredOrigins(t
 	assertOrigin(appliedARN, "applied", false, true, true)
 	assertOrigin(observedARN, "observed", false, false, true)
 	assertOrigin(ambiguousARN, "observed", false, false, true)
+}
+
+func TestPostgresCloudInventoryEvidenceLoaderStripsInstanceIndexForDeclaredOrigin(t *testing.T) {
+	t.Parallel()
+
+	const (
+		awsScopeID   = "aws:111111111111:us-east-1:s3"
+		awsGen       = "gen-aws-indexed"
+		stateScopeA  = "state_snapshot:s3:backend-indexed"
+		stateGenA    = "gen-state-indexed"
+		configScope  = "repository:infra-indexed"
+		configCommit = "commit-indexed"
+	)
+
+	cases := []struct {
+		name         string
+		arn          string
+		stateAddress string
+		configKey    string
+		wantOrigin   string
+		wantDeclared bool
+	}{
+		{
+			name:         "for_each quoted key preserving module count prefix",
+			arn:          "arn:aws:s3:::logs-foreach-prod",
+			stateAddress: `module.net[0].aws_s3_bucket.logs["prod"]`,
+			configKey:    "module.net[0].aws_s3_bucket.logs",
+			wantOrigin:   "declared",
+			wantDeclared: true,
+		},
+		{
+			name:         "count numeric index",
+			arn:          "arn:aws:s3:::logs-count-0",
+			stateAddress: "aws_s3_bucket.logs[0]",
+			configKey:    "aws_s3_bucket.logs",
+			wantOrigin:   "declared",
+			wantDeclared: true,
+		},
+		{
+			name:         "collector hashed for_each key suffix preserving dotted module index",
+			arn:          "arn:aws:s3:::logs-hashed-key",
+			stateAddress: `module.net["a.b"].aws_s3_bucket.logs[key:abc123]`,
+			configKey:    `module.net["a.b"].aws_s3_bucket.logs`,
+			wantOrigin:   "declared",
+			wantDeclared: true,
+		},
+		{
+			name:         "collector count index suffix",
+			arn:          "arn:aws:s3:::logs-collector-index",
+			stateAddress: "aws_s3_bucket.bucket[index:2]",
+			configKey:    "aws_s3_bucket.bucket",
+			wantOrigin:   "declared",
+			wantDeclared: true,
+		},
+		{
+			name:         "different module instance index must not match",
+			arn:          "arn:aws:s3:::logs-wrong-module-idx",
+			stateAddress: `module.net[1].aws_s3_bucket.logs["prod"]`,
+			configKey:    "module.net[0].aws_s3_bucket.logs",
+			wantOrigin:   "applied",
+			wantDeclared: false,
+		},
+	}
+
+	observedRows := make([][]any, 0, len(cases))
+	stateMatches := make([][]any, 0, len(cases))
+	configRows := make(map[string]*tfconfigstate.ResourceRow, len(cases))
+	for _, tc := range cases {
+		observedRows = append(observedRows, []any{
+			cloud.AWSResourceFactKind,
+			tc.arn,
+			[]byte(`{"arn":"` + tc.arn + `","resource_type":"aws_s3_bucket","account_id":"111111111111","resource_id":"bucket","region":"us-east-1"}`),
+		})
+		stateMatches = append(stateMatches, []any{
+			tc.arn, stateScopeA, stateGenA, tc.stateAddress, "aws_s3_bucket", "lineage-idx",
+		})
+		configRows[tc.configKey] = &tfconfigstate.ResourceRow{
+			Address:      tc.configKey,
+			ResourceType: "aws_s3_bucket",
+		}
+	}
+
+	db := &fakeExecQueryer{
+		execResults: []sql.Result{fakeResultWithRowsAffected{rowsAffected: int64(len(cases))}},
+		queryResponses: []queueFakeRows{
+			{rows: observedRows},
+			{rows: stateMatches},
+		},
+	}
+	loader := PostgresCloudInventoryEvidenceLoader{
+		DB:                            db,
+		IncludeTerraformStateEvidence: true,
+		ConfigResolver: &stubAWSRuntimeDriftConfigResolver{
+			anchors: map[string]tfstatebackend.CommitAnchor{
+				"s3:backend-indexed": {ScopeID: configScope, CommitID: configCommit},
+			},
+		},
+		OverlaidConfig: func(_ context.Context, scopeID, generationID string) (tfstate.OverlaidConfig, error) {
+			if scopeID != configScope || generationID != configCommit {
+				return tfstate.OverlaidConfig{}, nil
+			}
+			return tfstate.NewOverlaidConfig(configRows, nil, nil), nil
+		},
+	}
+	handler := reducercloudinventory.CloudInventoryAdmissionHandler{
+		EvidenceLoader: loader,
+		Writer:         reducercloudinventory.PostgresCloudInventoryAdmissionWriter{DB: db},
+	}
+	intent := cloudInventoryAdmissionIntent()
+	intent.ScopeID = awsScopeID
+	intent.GenerationID = awsGen
+	if _, err := handler.Handle(context.Background(), intent); err != nil {
+		t.Fatalf("Handle() error = %v, want nil", err)
+	}
+
+	rows := decodeCloudInventoryBatchedRows(t, db.execs)
+	byARN := make(map[string]map[string]any, len(rows))
+	for _, row := range rows {
+		payload := cloudInventoryDecodePayload(t, row.payload)
+		raw, _ := payload["raw_identity"].(string)
+		byARN[raw] = payload
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			payload, ok := byARN[tc.arn]
+			if !ok {
+				t.Fatalf("missing admitted row for %q", tc.arn)
+			}
+			if got := payload["management_origin"]; got != tc.wantOrigin {
+				t.Fatalf("management_origin = %v, want %q", got, tc.wantOrigin)
+			}
+			if got := payload["has_declared_evidence"]; got != tc.wantDeclared {
+				t.Fatalf("has_declared_evidence = %v, want %v", got, tc.wantDeclared)
+			}
+		})
+	}
+}
+
+func TestPostgresCloudInventoryEvidenceLoaderExcludesMultiCloudDataMode(t *testing.T) {
+	t.Parallel()
+
+	const (
+		gcpScope   = "gcp:proj-1:compute"
+		gcpGen     = "gen-gcp-1"
+		stateScope = "state_snapshot:s3:backend-gcp"
+		stateGen   = "gen-state-gcp"
+	)
+	dataOnlyName := "//compute.googleapis.com/projects/proj-1/zones/us-central1-a/instances/data-only"
+	managedName := "//compute.googleapis.com/projects/proj-1/zones/us-central1-a/instances/managed-plus-data"
+
+	db := &fakeExecQueryer{
+		execResults: []sql.Result{fakeResultWithRowsAffected{rowsAffected: 2}},
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{
+				{cloud.GCPCloudResourceFactKind, dataOnlyName, []byte(`{"full_resource_name":"` + dataOnlyName + `","asset_type":"compute.googleapis.com/Instance","project_id":"proj-1"}`)},
+				{cloud.GCPCloudResourceFactKind, managedName, []byte(`{"full_resource_name":"` + managedName + `","asset_type":"compute.googleapis.com/Instance","project_id":"proj-1"}`)},
+			}},
+			{rows: [][]any{
+				{stateScope, stateGen, "data.google_compute_instance.existing", dataOnlyName, []byte(`{"address":"data.google_compute_instance.existing","mode":"data","type":"google_compute_instance","attributes":{"self_link":"` + dataOnlyName + `"}}`)},
+				{stateScope, stateGen, "google_compute_instance.owned", managedName, []byte(`{"address":"google_compute_instance.owned","mode":"managed","type":"google_compute_instance","attributes":{"self_link":"` + managedName + `"}}`)},
+				{stateScope, stateGen, "data.google_compute_instance.lookup", managedName, []byte(`{"address":"data.google_compute_instance.lookup","mode":"data","type":"google_compute_instance","attributes":{"self_link":"` + managedName + `"}}`)},
+			}},
+		},
+	}
+
+	handler := reducercloudinventory.CloudInventoryAdmissionHandler{
+		EvidenceLoader: PostgresCloudInventoryEvidenceLoader{
+			DB:                            db,
+			IncludeTerraformStateEvidence: true,
+		},
+		Writer: reducercloudinventory.PostgresCloudInventoryAdmissionWriter{DB: db},
+	}
+	intent := cloudInventoryAdmissionIntent()
+	intent.ScopeID = gcpScope
+	intent.GenerationID = gcpGen
+	if _, err := handler.Handle(context.Background(), intent); err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+
+	rows := decodeCloudInventoryBatchedRows(t, db.execs)
+	byName := make(map[string]map[string]any, len(rows))
+	for _, row := range rows {
+		payload := cloudInventoryDecodePayload(t, row.payload)
+		raw, _ := payload["raw_identity"].(string)
+		byName[raw] = payload
+	}
+	if got := byName[dataOnlyName]["management_origin"]; got != "observed" {
+		t.Fatalf("data-only GCP resource origin = %v, want observed", got)
+	}
+	if got := byName[managedName]["management_origin"]; got != "applied" {
+		t.Fatalf("managed+data GCP resource origin = %v, want applied", got)
+	}
+}
+
+func TestPostgresCloudInventoryStateLookupSetsBoundedQuerySummaries(t *testing.T) {
+	t.Parallel()
+
+	recorder := &summaryRecordingQueryer{fakeExecQueryer: &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{}},
+			{rows: [][]any{}},
+		},
+	}}
+	loader := PostgresCloudInventoryEvidenceLoader{DB: recorder}
+
+	if _, err := loader.LoadActiveTerraformStateMatchesByARN(context.Background(), "aws:1:us-east-1", "g1", []string{"arn:aws:s3:::b"}); err != nil {
+		t.Fatalf("LoadActiveTerraformStateMatchesByARN error = %v", err)
+	}
+	if _, err := loader.loadActiveTerraformStateMatchesForMultiCloud(context.Background(), []string{"//compute.googleapis.com/projects/p/zones/z/instances/i"}); err != nil {
+		t.Fatalf("loadActiveTerraformStateMatchesForMultiCloud error = %v", err)
+	}
+	if len(recorder.summaries) != 2 || recorder.summaries[0] != cloudInventoryActiveStateByARNRead || recorder.summaries[1] != cloudInventoryActiveStateMultiCloudRead {
+		t.Fatalf("query summaries = %#v, want [%q, %q]", recorder.summaries, cloudInventoryActiveStateByARNRead, cloudInventoryActiveStateMultiCloudRead)
+	}
+}
+
+func TestFactRecordsTerraformStateResourceMultiCloudIdentityIndexMatchesProbe(t *testing.T) {
+	t.Parallel()
+
+	raw, err := os.ReadFile(filepath.Join("migrations", "441_fact_records_terraform_state_resource_multicloud_identity_idx.sql"))
+	if err != nil {
+		t.Fatalf("read migration 441: %v", err)
+	}
+	statement := regexp.MustCompile(`(?m)^--.*$`).ReplaceAllString(string(raw), "")
+	compactMigration := strings.Join(strings.Fields(statement), " ")
+	for _, want := range []string{
+		"CREATE INDEX CONCURRENTLY IF NOT EXISTS fact_records_terraform_state_resource_multicloud_identity_idx ON fact_records",
+		"WHERE fact_kind = 'terraform_state_resource' AND is_tombstone = FALSE AND COALESCE(NULLIF(btrim(payload->>'mode'), ''), 'managed') = 'managed'",
+		"LIKE '/subscriptions/%' OR COALESCE(",
+		"LIKE '//%'",
+	} {
+		if !strings.Contains(compactMigration, want) {
+			t.Fatalf("migration 441 missing %q:\n%s", want, compactMigration)
+		}
+	}
+
+	compactQuery := strings.Join(strings.Fields(listActiveStateResourcesForMultiCloudIdentitiesQuery), " ")
+	for _, want := range []string{
+		"requested_identities AS MATERIALIZED (",
+		"state_identity_matches AS MATERIALIZED (",
+		"WHERE fact.fact_kind = 'terraform_state_resource' AND fact.is_tombstone = FALSE AND COALESCE(NULLIF(btrim(fact.payload->>'mode'), ''), 'managed') = 'managed'",
+		"fact.payload->'attributes'->>'arn' = req.identity",
+		"OFFSET 0 ) AS state",
+		"JOIN ingestion_scopes AS scope",
+	} {
+		if !strings.Contains(compactQuery, want) {
+			t.Fatalf("multi-cloud state query missing %q:\n%s", want, listActiveStateResourcesForMultiCloudIdentitiesQuery)
+		}
+	}
 }
