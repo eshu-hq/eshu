@@ -6,8 +6,6 @@ package main
 import (
 	"fmt"
 	"log/slog"
-	"strconv"
-	"strings"
 
 	"go.opentelemetry.io/otel/trace"
 
@@ -20,9 +18,9 @@ import (
 )
 
 // producerActivationConsumerEnabledEnv turns on the #7635 producer
-// activation consumer. On by default since #11942 Stage 2B; set false to
-// disable producer-activation incremental fan-in. An invalid value fails
-// startup with an error naming the variable.
+// activation consumer. On by default since #11942 Stage 2B; parsed via
+// loadBoolOrDefault (1/true/t/yes/y/on enables, 0/false/f/no/n/off disables,
+// unset or unparsable falls back to true).
 const producerActivationConsumerEnabledEnv = "ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED"
 
 // producerActivationRunnerFor builds the producer activation consumer, or
@@ -35,17 +33,10 @@ func producerActivationRunnerFor(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) (*producer.Runner, error) {
-	enabled := true
-	if getenv != nil {
-		if raw := strings.TrimSpace(getenv(producerActivationConsumerEnabledEnv)); raw != "" {
-			parsed, err := strconv.ParseBool(raw)
-			if err != nil {
-				return nil, fmt.Errorf("%s=%q: want true or false: %w", producerActivationConsumerEnabledEnv, raw, err)
-			}
-			enabled = parsed
-		}
+	if getenv == nil {
+		getenv = func(string) string { return "" }
 	}
-	if !enabled {
+	if !loadBoolOrDefault(getenv, producerActivationConsumerEnabledEnv, true) {
 		return nil, nil
 	}
 	storeDB, ok := database.(activation.Database)

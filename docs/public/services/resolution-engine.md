@@ -227,9 +227,10 @@ gauges each cycle. Replicas and workers never share an obligation.
 
 The obligation, producer-activation, and sharded backstop loops all start by
 default (`ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED=true`,
-`ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED=true`,
-`ESHU_RELATIONSHIP_BACKSTOP_ENABLED=true` since #11942 Stage 2B); one obligation
-claim holds its row for `ESHU_ACTIVATION_OBLIGATION_LEASE` (default `2m`).
+`ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED=true`, `ESHU_RELATIONSHIP_BACKSTOP_ENABLED=true`
+when `ESHU_REDUCER_MAINTENANCE_ENABLED=true`, #11942 Stage 2B); one obligation
+claim holds its row for `ESHU_ACTIVATION_OBLIGATION_LEASE` (default `30m` interim
+until a corpus-scale targeted p99 measurement proves the pass far below the deadline).
 `postgres.ActivationMaintainer` runs the partition-scoped maintenance pass under
 the current catalog without blocking on corpus-wide churn; `bootstrap-index`
 keeps whole-corpus maintenance while `backstop.Runner` converges stale memos and

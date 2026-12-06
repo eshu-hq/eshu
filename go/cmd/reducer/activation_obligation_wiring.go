@@ -24,10 +24,11 @@ const (
 	// until retention removes their generation.
 	activationObligationConsumerEnabledEnv = "ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED"
 	// activationObligationLeaseEnv overrides how long one claim holds an
-	// obligation (#7638 item 2, lowered from 30m to 2m in #11942 Stage 2B once
-	// targeted maintenance stopped gating on corpus-wide catalog stability). An
-	// unparsable or non-positive value uses the default, as the other reducer
-	// maintenance knobs do.
+	// obligation (#7638 item 2, arbiter-ruled 30m interim). An unparsable
+	// or non-positive value uses the default, as the other reducer
+	// maintenance knobs do; lower the default back only when a corpus-scale
+	// targeted pass measurement re-measures p99 far below the
+	// lease-minus-a-fifth deadline.
 	activationObligationLeaseEnv = "ESHU_ACTIVATION_OBLIGATION_LEASE"
 	// activationObligationPollIntervalEnv overrides the wait after a cycle
 	// that claimed nothing. An unparsable or non-positive value uses the

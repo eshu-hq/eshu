@@ -190,15 +190,16 @@ configuration.
   consumer are **on by default**
   (`ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED=true`,
   `ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED=true`, plus the sharded drift
-  backstop `ESHU_RELATIONSHIP_BACKSTOP_ENABLED=true` since #11942 Stage 2B).
+  backstop `ESHU_RELATIONSHIP_BACKSTOP_ENABLED=true` when
+  `ESHU_REDUCER_MAINTENANCE_ENABLED=true` since #11942 Stage 2B).
   The activation obligation consumer settles the obligations
   `ProjectorQueue.Ack` writes by running the partition-scoped deferred
   maintenance pass on the owed generation under the current repository catalog;
   set `ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED=false` to restore
   pending-until-retention behavior; see [Resolution Engine](../services/resolution-engine.md) "Activation obligations".
-  Tune it with `ESHU_ACTIVATION_OBLIGATION_LEASE` (default `2m`, lowered from
-  the #7638 `30m` interim once #11942 Stage 2B removed whole-corpus catalog
-  churn blocking),
+  Tune it with `ESHU_ACTIVATION_OBLIGATION_LEASE` (default `30m`,
+  arbiter-ruled #7638 item-2 interim until a corpus-scale targeted p99
+  measurement proves the pass far below the deadline),
   `ESHU_ACTIVATION_OBLIGATION_POLL_INTERVAL` (default `10s`), and
   `ESHU_ACTIVATION_OBLIGATION_WORKERS` (default `1`); an unparsable or
   non-positive value falls back to its default without failing startup.

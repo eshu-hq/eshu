@@ -10,13 +10,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestDefaultActivationLeaseIsTwoMinutes pins the Option 2A lease bound: one
-// claim holds an obligation for 2 minutes now that targeted maintenance runs
-// partition-scoped without blocking on corpus catalog stability (#11942 Stage 2B).
-func TestDefaultActivationLeaseIsTwoMinutes(t *testing.T) {
+// TestDefaultActivationLeaseIsThirtyMinutes pins the arbiter-ruled #7638
+// interim default: one claim holds an obligation for 30 minutes until a
+// corpus-scale targeted p99 measurement proves the pass far below the
+// lease-minus-a-fifth deadline.
+func TestDefaultActivationLeaseIsThirtyMinutes(t *testing.T) {
 	t.Parallel()
-	require.Equal(t, 2*time.Minute, DefaultActivationLease)
-	require.Equal(t, 2*time.Minute, Config{Owner: "owner"}.withDefaults().Lease)
+	require.Equal(t, 30*time.Minute, DefaultActivationLease)
+	require.Equal(t, 30*time.Minute, Config{Owner: "owner"}.withDefaults().Lease)
 }
 
 // TestMaintenanceDeadlineStaysLeaseMinusAFifth pins the unchanged deadline
@@ -24,10 +25,10 @@ func TestDefaultActivationLeaseIsTwoMinutes(t *testing.T) {
 // the lease ends, whatever the default lease is.
 func TestMaintenanceDeadlineStaysLeaseMinusAFifth(t *testing.T) {
 	t.Parallel()
-	leaseUntil := time.Now().Add(2 * time.Minute)
-	ctx, cancel := maintenanceContext(t.Context(), leaseUntil, 2*time.Minute)
+	leaseUntil := time.Now().Add(30 * time.Minute)
+	ctx, cancel := maintenanceContext(t.Context(), leaseUntil, 30*time.Minute)
 	defer cancel()
 	deadline, ok := ctx.Deadline()
 	require.True(t, ok, "maintenance context must carry a deadline")
-	require.WithinDuration(t, leaseUntil.Add(-(2*time.Minute)/5), deadline, time.Second)
+	require.WithinDuration(t, leaseUntil.Add(-(30*time.Minute)/5), deadline, time.Second)
 }

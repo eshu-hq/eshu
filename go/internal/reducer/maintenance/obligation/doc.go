@@ -14,7 +14,7 @@
 // whole-corpus maintenance is a test control arm and bootstrap-index path only.
 // A maintainer answers [ErrInapplicable] when no repository maps to the owed
 // partition (the row retires inapplicable) or a [HoldError] built by [Hold]
-// (closure_too_deep): held at lease cadence (default 2m since #11942 Stage 2B),
-// counted under its reason, while catalog churn proceeds on the current catalog
-// without whole-corpus refusal.
+// (closure_too_deep): held at lease cadence (default 30m interim until a
+// corpus-scale targeted p99 measurement lands), counted under its reason, while
+// catalog churn proceeds on the current catalog without whole-corpus refusal.
 package obligation

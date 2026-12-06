@@ -20,7 +20,20 @@ func TestProducerActivationConsumerIsEnabledByDefault(t *testing.T) {
 	if err != nil || runner == nil {
 		t.Fatalf("unset %s: runner=%v err=%v, want enabled by default", producerActivationConsumerEnabledEnv, runner, err)
 	}
-	for _, value := range []string{"false", "0"} {
+	runner, err = producerActivationRunnerFor(nil,
+		activationWiringTxDB{activationWiringDB{t}}, nil, nil, nil)
+	if err != nil || runner == nil {
+		t.Fatalf("nil getenv: runner=%v err=%v, want enabled by default", runner, err)
+	}
+	for _, value := range []string{"true", "1", "t", "yes", "y", "on", " YES ", "On"} {
+		runner, err := producerActivationRunnerFor(activationEnv(map[string]string{
+			producerActivationConsumerEnabledEnv: value,
+		}), activationWiringTxDB{activationWiringDB{t}}, nil, nil, nil)
+		if err != nil || runner == nil {
+			t.Fatalf("%s=%q: runner=%v err=%v, want enabled", producerActivationConsumerEnabledEnv, value, runner, err)
+		}
+	}
+	for _, value := range []string{"false", "0", "f", "no", "n", "off", " OFF ", "No"} {
 		runner, err := producerActivationRunnerFor(activationEnv(map[string]string{
 			producerActivationConsumerEnabledEnv: value,
 		}), activationWiringTxDB{activationWiringDB{t}}, nil, nil, nil)
@@ -28,12 +41,12 @@ func TestProducerActivationConsumerIsEnabledByDefault(t *testing.T) {
 			t.Fatalf("%s=%q: runner=%v err=%v, want disabled", producerActivationConsumerEnabledEnv, value, runner, err)
 		}
 	}
-	for _, bad := range []string{"not-a-bool", "yes", "off", "2"} {
+	for _, fallback := range []string{"not-a-bool", "2"} {
 		runner, err = producerActivationRunnerFor(activationEnv(map[string]string{
-			producerActivationConsumerEnabledEnv: bad,
+			producerActivationConsumerEnabledEnv: fallback,
 		}), activationWiringTxDB{activationWiringDB{t}}, nil, nil, nil)
-		if err == nil || runner != nil || !strings.Contains(err.Error(), producerActivationConsumerEnabledEnv) {
-			t.Fatalf("%s=%q: runner=%v err=%v, want startup error naming %s", producerActivationConsumerEnabledEnv, bad, runner, err, producerActivationConsumerEnabledEnv)
+		if err != nil || runner == nil {
+			t.Fatalf("%s=%q: runner=%v err=%v, want fallback to enabled default without error", producerActivationConsumerEnabledEnv, fallback, runner, err)
 		}
 	}
 }
