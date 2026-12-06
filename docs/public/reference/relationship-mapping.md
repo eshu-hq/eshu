@@ -300,6 +300,18 @@ section already documents: the `MATCHES_STATE` edge silently disappears from
 the graph on a **No owner** cycle, and the drift-findings read surface now
 says why, distinguishable from a scope that resolved cleanly with zero drift.
 
+### Version-Agnostic `ScopeLocatorHash` Matching And Batched Repo Reopen (#12217)
+
+`MATCHES_STATE` ownership lookup (`go/internal/storage/cypher/canonical/terraform/state_match.go`)
+matches canonical `state_snapshot:<backend>:<ScopeLocatorHash>` rows by their
+version-agnostic `ScopeLocatorHash` rather than version-specific object hashes,
+so versioned S3 state snapshots (`VersionID` set) resolve against declared
+`TerraformBackend` rows byte-for-byte. On repository Terraform config changes,
+`ResolveConfigCommitsForBackends` (`go/internal/relationships/tfstatebackend/resolver.go`)
+batches ownership checks across a repository's current and prior declared
+backends in one canonical snapshot pass while preserving the same Resolved,
+No-owner, and Ambiguous classification rules.
+
 ## Safe Extension Checklist
 
 Before adding a new mapping family or runtime interpretation:
