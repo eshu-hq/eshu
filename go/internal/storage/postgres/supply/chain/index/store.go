@@ -247,6 +247,24 @@ func (s Store) ReadMarkerState(ctx context.Context, markerName string) (MarkerSt
 	return state, nil
 }
 
+func hasPendingStage2B1BackfillWork(ctx context.Context, q db.Queryer) (bool, error) {
+	rows, err := q.QueryContext(ctx, hasPendingStage2B1BackfillWorkSQL)
+	if err != nil {
+		return false, fmt.Errorf("check pending stage2b1 backfill work: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var pending bool
+	if rows.Next() {
+		if err := rows.Scan(&pending); err != nil {
+			return false, fmt.Errorf("scan pending stage2b1 backfill work: %w", err)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("check pending stage2b1 backfill work: %w", err)
+	}
+	return pending, nil
+}
+
 func (s Store) isProtectionEngaged(ctx context.Context) (bool, error) {
 	if s.DB == nil {
 		return false, errors.New("catalog/asset index store database is required")

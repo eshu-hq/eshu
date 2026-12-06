@@ -290,58 +290,103 @@ func (s Store) syncAssetKeys(
 	return written, deleted, false, nil
 }
 
+type effectiveManifestLoadStatus uint8
+
+const (
+	effectiveManifestLoaded effectiveManifestLoadStatus = iota
+	effectiveManifestRefused
+	effectiveManifestFenced
+)
+
 // LoadEffectiveAssetManifestEnvelopes returns the active repository fact and
 // effective delta-overlaid (#7797) live git manifest dependency rows for one
-// git asset scope generation. Returns refused=true if a delta generation's base
-// cannot be resolved.
+// git asset scope generation. Returns refused=true if the generation is no
+// longer active/current or if an active delta generation's base cannot be
+// resolved.
 func (s Store) LoadEffectiveAssetManifestEnvelopes(
 	ctx context.Context,
 	scopeID, generationID string,
 ) ([]facts.Envelope, bool, error) {
+	envs, status, err := s.loadEffectiveAssetManifestEnvelopes(ctx, scopeID, generationID)
+	return envs, status != effectiveManifestLoaded, err
+}
+
+// loadEffectiveAssetManifestEnvelopes distinguishes transient generation
+// fencing (effectiveManifestFenced: generation superseded, pending, or rotated
+// away mid-read) from deterministic active-generation delta refusal
+// (effectiveManifestRefused: generation remains active yet its delta base
+// cannot be resolved or its manifest chain is degraded).
+func (s Store) loadEffectiveAssetManifestEnvelopes(
+	ctx context.Context,
+	scopeID, generationID string,
+) ([]facts.Envelope, effectiveManifestLoadStatus, error) {
 	if s.DB == nil {
-		return nil, false, errors.New("catalog/asset index store database is required")
+		return nil, effectiveManifestLoaded, errors.New("catalog/asset index store database is required")
 	}
 	scopeID = strings.TrimSpace(scopeID)
 	generationID = strings.TrimSpace(generationID)
 	if scopeID == "" || generationID == "" {
-		return nil, false, nil
+		return nil, effectiveManifestLoaded, nil
 	}
 	if s.ManifestReader != nil {
 		gen, err := s.ManifestReader.ReadManifestDependencyGeneration(ctx, scopeID, generationID)
 		if err != nil {
-			return nil, false, err
+			if active, activeErr := queryIsActiveScopeGeneration(ctx, s.DB, scopeID, generationID); activeErr == nil && !active {
+				return nil, effectiveManifestFenced, nil
+			}
+			return nil, effectiveManifestLoaded, err
 		}
-		if gen.Activation != supplychaincore.ManifestGenerationActive || gen.Current.BaseMissing || gen.Degraded {
-			return nil, true, nil
+		if gen.Activation != supplychaincore.ManifestGenerationActive {
+			return nil, effectiveManifestFenced, nil
 		}
-		return overlayEffectiveManifestRows(gen.Current.Base, gen.Current.Rows), false, nil
+		if gen.Current.BaseMissing || gen.Degraded {
+			status, statusErr := classifyManifestGenerationRefusal(ctx, s.DB, scopeID, generationID)
+			return nil, status, statusErr
+		}
+		return overlayEffectiveManifestRows(gen.Current.Base, gen.Current.Rows), effectiveManifestLoaded, nil
 	}
 	active, err := queryIsActiveScopeGeneration(ctx, s.DB, scopeID, generationID)
 	if err != nil {
-		return nil, false, err
+		return nil, effectiveManifestLoaded, err
 	}
 	if !active {
-		return nil, true, nil
+		return nil, effectiveManifestFenced, nil
 	}
 	curRows, err := loadRawManifestRows(ctx, s.DB, scopeID, generationID)
 	if err != nil {
-		return nil, false, err
+		return nil, effectiveManifestLoaded, err
 	}
 	if !facts.ParseDeltaScope(curRows).IsDelta {
-		return filterLiveEnvelopes(curRows), false, nil
+		return filterLiveEnvelopes(curRows), effectiveManifestLoaded, nil
 	}
 	baseGenID, err := queryDeltaBaseGenerationID(ctx, s.DB, scopeID, generationID)
 	if err != nil {
-		return nil, false, err
+		return nil, effectiveManifestLoaded, err
 	}
 	if baseGenID == "" {
-		return nil, true, nil
+		status, statusErr := classifyManifestGenerationRefusal(ctx, s.DB, scopeID, generationID)
+		return nil, status, statusErr
 	}
 	baseRows, err := loadRawManifestRows(ctx, s.DB, scopeID, baseGenID)
 	if err != nil {
-		return nil, false, err
+		return nil, effectiveManifestLoaded, err
 	}
-	return overlayEffectiveManifestRows(baseRows, curRows), false, nil
+	return overlayEffectiveManifestRows(baseRows, curRows), effectiveManifestLoaded, nil
+}
+
+func classifyManifestGenerationRefusal(
+	ctx context.Context,
+	q db.Queryer,
+	scopeID, generationID string,
+) (effectiveManifestLoadStatus, error) {
+	active, err := queryIsActiveScopeGeneration(ctx, q, scopeID, generationID)
+	if err != nil {
+		return effectiveManifestLoaded, err
+	}
+	if !active {
+		return effectiveManifestFenced, nil
+	}
+	return effectiveManifestRefused, nil
 }
 
 func overlayEffectiveManifestRows(baseRows, curRows []facts.Envelope) []facts.Envelope {

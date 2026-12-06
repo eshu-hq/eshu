@@ -304,11 +304,22 @@ func (r BackfillRunner) stepAssetKeys(ctx context.Context, afterScope string) (B
 		}
 		var envelopes []facts.Envelope
 		if strings.HasPrefix(p.scopeID, scope.GitRepositoryScopePrefix) {
-			manifestEnvs, refused, err := r.Store.LoadEffectiveAssetManifestEnvelopes(ctx, p.scopeID, p.generationID)
+			manifestEnvs, status, err := r.Store.loadEffectiveAssetManifestEnvelopes(ctx, p.scopeID, p.generationID)
 			if err != nil {
 				return rep, fmt.Errorf("load effective manifest envelopes for %s/%s: %w", p.scopeID, p.generationID, err)
 			}
-			if refused {
+			switch status {
+			case effectiveManifestLoaded:
+			case effectiveManifestFenced:
+				if r.Logger != nil {
+					r.Logger.DebugContext(ctx, "supply chain impact asset key backfill fenced on superseded manifest generation",
+						"reason", "manifest_generation_fenced",
+						"scope_id", p.scopeID,
+						"generation_id", p.generationID,
+					)
+				}
+				fenced = true
+			case effectiveManifestRefused:
 				if r.Logger != nil {
 					r.Logger.WarnContext(ctx, "supply chain impact asset key backfill skipped refused manifest generation",
 						"reason", "manifest_generation_refused",
@@ -319,6 +330,9 @@ func (r BackfillRunner) stepAssetKeys(ctx context.Context, afterScope string) (B
 				last = p
 				hasCompleted = true
 				continue
+			}
+			if fenced {
+				break
 			}
 			envelopes = append(envelopes, manifestEnvs...)
 		}
@@ -452,24 +466,6 @@ func (r BackfillRunner) stepAssetOwnedEval(ctx context.Context, afterScope strin
 		rep.Complete = true
 	}
 	return rep, nil
-}
-
-func hasPendingStage2B1BackfillWork(ctx context.Context, q db.Queryer) (bool, error) {
-	rows, err := q.QueryContext(ctx, hasPendingStage2B1BackfillWorkSQL)
-	if err != nil {
-		return false, fmt.Errorf("check pending stage2b1 backfill work: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var pending bool
-	if rows.Next() {
-		if err := rows.Scan(&pending); err != nil {
-			return false, fmt.Errorf("scan pending stage2b1 backfill work: %w", err)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return false, fmt.Errorf("check pending stage2b1 backfill work: %w", err)
-	}
-	return pending, nil
 }
 
 func queryScopeGenPairs(ctx context.Context, q db.Queryer, query, afterScope string, limit int) ([]scopeGenPair, error) {

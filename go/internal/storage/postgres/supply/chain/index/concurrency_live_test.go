@@ -10,6 +10,7 @@ package index_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -23,6 +24,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 )
 
@@ -230,23 +232,50 @@ func TestStage2B1KeySyncFencingRefusalOCIAndRealReopenLive(t *testing.T) {
 		"delta_baseline_commit_sha": "sha-missing-base",
 	}, false)
 
-	// Old gen-dg-1 via nil-ManifestReader MUST be refused (superseded).
+	// Old gen-dg-1 via nil-ManifestReader MUST be refused (superseded) on the port
+	// surface and fenced (not refused) on the internal backfill surface.
 	if _, refused, err := supplychainindex.NewStore(sqldb).LoadEffectiveAssetManifestEnvelopes(ctx, repoScope, "gen-dg-1"); err != nil || !refused {
 		t.Fatalf("nil ManifestReader on superseded gen-dg-1 = (refused=%v, err=%v), want (true, nil)", refused, err)
 	}
-	// Missing-base gen-dg-2 MUST be refused cleanly without error.
+	if _, refused, fenced, err := supplychainindex.LoadEffectiveAssetManifestStatusForTest(ctx, supplychainindex.NewStore(sqldb), repoScope, "gen-dg-1"); err != nil || refused || !fenced {
+		t.Fatalf("nil ManifestReader status on superseded gen-dg-1 = (refused=%v, fenced=%v, err=%v), want (false, true, nil)", refused, fenced, err)
+	}
+	if _, refused, fenced, err := supplychainindex.LoadEffectiveAssetManifestStatusForTest(ctx, idxStore, repoScope, "gen-dg-1"); err != nil || refused || !fenced {
+		t.Fatalf("ManifestReader status on superseded gen-dg-1 = (refused=%v, fenced=%v, err=%v), want (false, true, nil)", refused, fenced, err)
+	}
+	// Missing-base gen-dg-2 MUST be deterministically refused (still active) without error.
 	if _, refused, err := idxStore.LoadEffectiveAssetManifestEnvelopes(ctx, repoScope, "gen-dg-2"); err != nil || !refused {
 		t.Fatalf("missing-base gen-dg-2 = (refused=%v, err=%v), want (true, nil)", refused, err)
 	}
+	if _, refused, fenced, err := supplychainindex.LoadEffectiveAssetManifestStatusForTest(ctx, idxStore, repoScope, "gen-dg-2"); err != nil || !refused || fenced {
+		t.Fatalf("missing-base gen-dg-2 status = (refused=%v, fenced=%v, err=%v), want (true, false, nil)", refused, fenced, err)
+	}
+	if _, refused, fenced, err := supplychainindex.LoadEffectiveAssetManifestStatusForTest(ctx, supplychainindex.NewStore(sqldb), repoScope, "gen-dg-2"); err != nil || !refused || fenced {
+		t.Fatalf("nil ManifestReader missing-base gen-dg-2 status = (refused=%v, fenced=%v, err=%v), want (true, false, nil)", refused, fenced, err)
+	}
 
-	// Synthetic ManifestReader refusing pending & degraded activations (3A).
+	// Synthetic ManifestReader: pending fences, degraded active refuses, and an
+	// error on a superseded generation fences instead of failing (3A).
 	pendingReader := fakeManifestReader{gen: supplychaincore.ManifestDependencyGeneration{Activation: supplychaincore.ManifestGenerationPending}}
 	if _, refused, err := supplychainindex.NewStore(sqldb).WithManifestReader(pendingReader).LoadEffectiveAssetManifestEnvelopes(ctx, repoScope, "gen-dg-2"); err != nil || !refused {
 		t.Fatalf("pending ManifestReader = (refused=%v, err=%v), want (true, nil)", refused, err)
 	}
+	if _, refused, fenced, err := supplychainindex.LoadEffectiveAssetManifestStatusForTest(ctx, supplychainindex.NewStore(sqldb).WithManifestReader(pendingReader), repoScope, "gen-dg-2"); err != nil || refused || !fenced {
+		t.Fatalf("pending ManifestReader status = (refused=%v, fenced=%v, err=%v), want (false, true, nil)", refused, fenced, err)
+	}
 	degradedReader := fakeManifestReader{gen: supplychaincore.ManifestDependencyGeneration{Activation: supplychaincore.ManifestGenerationActive, Degraded: true}}
 	if _, refused, err := supplychainindex.NewStore(sqldb).WithManifestReader(degradedReader).LoadEffectiveAssetManifestEnvelopes(ctx, repoScope, "gen-dg-2"); err != nil || !refused {
 		t.Fatalf("degraded ManifestReader = (refused=%v, err=%v), want (true, nil)", refused, err)
+	}
+	if _, refused, fenced, err := supplychainindex.LoadEffectiveAssetManifestStatusForTest(ctx, supplychainindex.NewStore(sqldb).WithManifestReader(degradedReader), repoScope, "gen-dg-2"); err != nil || !refused || fenced {
+		t.Fatalf("degraded ManifestReader status = (refused=%v, fenced=%v, err=%v), want (true, false, nil)", refused, fenced, err)
+	}
+	errReader := fakeManifestReader{err: errors.New("injected read error")}
+	if _, refused, fenced, err := supplychainindex.LoadEffectiveAssetManifestStatusForTest(ctx, supplychainindex.NewStore(sqldb).WithManifestReader(errReader), repoScope, "gen-dg-1"); err != nil || refused || !fenced {
+		t.Fatalf("superseded error ManifestReader status = (refused=%v, fenced=%v, err=%v), want (false, true, nil)", refused, fenced, err)
+	}
+	if _, _, _, err := supplychainindex.LoadEffectiveAssetManifestStatusForTest(ctx, supplychainindex.NewStore(sqldb).WithManifestReader(errReader), repoScope, "gen-dg-2"); err == nil {
+		t.Fatal("active error ManifestReader unexpectedly succeeded, want error")
 	}
 
 	// 3B: stepAssetKeys must preserve existing keys for refused delta scope & advance CursorScopeID without wiping them.
@@ -391,10 +420,11 @@ ON CONFLICT (asset_scope_id) DO UPDATE SET dirty_version = supply_chain_impact_a
 
 type fakeManifestReader struct {
 	gen supplychaincore.ManifestDependencyGeneration
+	err error
 }
 
 func (f fakeManifestReader) ReadManifestDependencyGeneration(context.Context, string, string) (supplychaincore.ManifestDependencyGeneration, error) {
-	return f.gen, nil
+	return f.gen, f.err
 }
 
 func (fakeManifestReader) RecordManifestTriggerCompleted(context.Context, reducercontract.Intent, string) error {
@@ -916,76 +946,396 @@ VALUES ('ck-epss-guard', 'wf-epss-guard', $1, 'finding-epss-guard', 80, 1, 'affe
 // (git-repository-scope:repository:00-broken-delta with missing delta base)
 // preserves its existing asset keys, advances CursorScopeID past the refused
 // scope instead of head-of-line stalling, indexes subsequent healthy asset
-// scopes (sbom://tenant-a/01-valid-sbom), and reaches IsAssetOwnedEvalReady == true.
+// scopes (sbom://tenant-a/01-valid-sbom), and reaches IsAssetOwnedEvalReady == true,
+// while transient concurrent generation rotation (g-1-full -> g-2-full) fences
+// without logging manifest_generation_refused, without advancing the cursor,
+// and without marking asset_key_index_v1 complete until g-2-full is indexed.
 func TestStage2B1RefusedDeltaScopeDoesNotStallBackfillLive(t *testing.T) {
-	ctx, database := openStage2B1LiveDB(t, "s2b1_refused_delta")
-	sqldb := postgres.SQLDB{DB: database}
-	fanOut := postgres.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "s2b1-refused-delta"}
-	idxStore := supplychainindex.NewStore(sqldb).WithManifestReader(fanOut)
+	t.Run("deterministic_refused_delta", func(t *testing.T) {
+		ctx, database := openStage2B1LiveDB(t, "s2b1_refused_delta")
+		sqldb := postgres.SQLDB{DB: database}
+		fanOut := postgres.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "s2b1-refused-delta"}
+		idxStore := supplychainindex.NewStore(sqldb).WithManifestReader(fanOut)
 
-	const brokenScope = "git-repository-scope:repository:00-broken-delta"
-	const validSBOM = "sbom://tenant-a/01-valid-sbom"
+		const brokenScope = "git-repository-scope:repository:00-broken-delta"
+		const validSBOM = "sbom://tenant-a/01-valid-sbom"
 
-	// Seed pre-existing key on brokenScope, then activate a delta with a missing baseline.
-	seedScopeGen(t, ctx, database, brokenScope, "repository", "git", "gen-bd-1", "sha-bd-1", false, "", true)
-	if _, _, err := idxStore.SyncAssetKeys(ctx, brokenScope, "gen-bd-1", []supplychaincore.AssetDependencyKey{
-		{KeyKind: supplychaincore.CatalogAssetKeyKindManifestName, Ecosystem: "npm", LookupKey: "npm:kept-before-delta"},
-	}, nil); err != nil {
-		t.Fatalf("seed brokenScope keys: %v", err)
+		// Seed pre-existing key on brokenScope, then activate a delta with a missing baseline.
+		seedScopeGen(t, ctx, database, brokenScope, "repository", "git", "gen-bd-1", "sha-bd-1", false, "", true)
+		if _, _, err := idxStore.SyncAssetKeys(ctx, brokenScope, "gen-bd-1", []supplychaincore.AssetDependencyKey{
+			{KeyKind: supplychaincore.CatalogAssetKeyKindManifestName, Ecosystem: "npm", LookupKey: "npm:kept-before-delta"},
+		}, nil); err != nil {
+			t.Fatalf("seed brokenScope keys: %v", err)
+		}
+		seedScopeGen(t, ctx, database, brokenScope, "repository", "git", "gen-bd-2", "sha-bd-2", true, "sha-missing-base", true)
+		seedFact(t, ctx, database, brokenScope, "gen-bd-2", "repo-bd-2", "repository", "git", map[string]any{
+			"repo_id":                   "repository:00-broken-delta",
+			"delta_generation":          true,
+			"delta_baseline_commit_sha": "sha-missing-base",
+		}, false)
+
+		// Seed a valid asset scope sorting strictly after brokenScope ("sbom://..." > "git-repository-scope:...").
+		seedScopeGen(t, ctx, database, validSBOM, "sbom", "sbom_attestation", "gen-sbom-valid-1", "", false, "", true)
+		seedFact(t, ctx, database, validSBOM, "gen-sbom-valid-1", "sbom-comp-valid-1", chain.SBOMComponentFactKind, "sbom_attestation", map[string]any{
+			"document_id": "doc-valid-1",
+			"name":        "lodash",
+			"package_id":  "npm://registry.npmjs.org/lodash",
+			"purl":        "pkg:npm/lodash@4.17.20",
+			"version":     "4.17.20",
+		}, false)
+
+		// ChunkSize: 1 forces 00-broken-delta to be processed in its own step so the cursor must advance past it.
+		var logBuf bytes.Buffer
+		runner := supplychainindex.BackfillRunner{
+			Store:     idxStore,
+			ChunkSize: 1,
+			Logger:    slog.New(slog.NewJSONHandler(&logBuf, nil)),
+		}
+		for i := 0; i < 15; i++ {
+			if _, err := runner.RunStep(ctx); err != nil {
+				t.Fatalf("RunStep(%d): %v", i, err)
+			}
+			ready, err := idxStore.IsAssetOwnedEvalReady(ctx)
+			if err != nil {
+				t.Fatalf("IsAssetOwnedEvalReady(%d): %v", i, err)
+			}
+			if ready {
+				break
+			}
+		}
+
+		ready, err := idxStore.IsAssetOwnedEvalReady(ctx)
+		if err != nil || !ready {
+			ms, _ := idxStore.ReadMarkerState(ctx, supplychainindex.MarkerAssetKeyIndexV1)
+			t.Fatalf("IsAssetOwnedEvalReady = (%v, %v), want (true, nil); asset_key_index_v1=%+v", ready, err, ms)
+		}
+		if !strings.Contains(logBuf.String(), `"reason":"manifest_generation_refused"`) || !strings.Contains(logBuf.String(), brokenScope) {
+			t.Fatalf("expected structured WARN for refused delta scope %s, got logs: %s", brokenScope, logBuf.String())
+		}
+		var keptBrokenKeys int
+		if err := database.QueryRowContext(ctx, `SELECT count(*) FROM asset_dependency_keys WHERE asset_scope_id = $1 AND lookup_key = 'npm:kept-before-delta'`, brokenScope).Scan(&keptBrokenKeys); err != nil || keptBrokenKeys != 1 {
+			t.Fatalf("broken delta scope existing keys count = (%d, %v), want (1, nil)", keptBrokenKeys, err)
+		}
+		var indexedSBOMKeys int
+		if err := database.QueryRowContext(ctx, `SELECT count(*) FROM asset_dependency_keys WHERE asset_scope_id = $1 AND lookup_key = 'npm://registry.npmjs.org/lodash'`, validSBOM).Scan(&indexedSBOMKeys); err != nil || indexedSBOMKeys != 1 {
+			t.Fatalf("valid SBOM scope keys after broken delta = (%d, %v), want (1, nil)", indexedSBOMKeys, err)
+		}
+	})
+
+	runConcurrentRotationCase := func(t *testing.T, name string, wireStore func(ctx context.Context, t *testing.T, sqldb postgres.SQLDB, rotate func()) supplychainindex.Store) {
+		t.Run(name, func(t *testing.T) {
+			ctx, database := openStage2B1LiveDB(t, "s2b1_rot_"+name)
+			sqldb := postgres.SQLDB{DB: database}
+			const raceScope = "git-repository-scope:repository:race-nondelta-push"
+
+			seedScopeGen(t, ctx, database, raceScope, "repository", "git", "g-1-full", "sha-race-1", false, "", true)
+			seedFact(t, ctx, database, raceScope, "g-1-full", "repo-race-1", "repository", "git", map[string]any{
+				"repo_id": "repository:race-nondelta-push",
+			}, false)
+			seedFact(t, ctx, database, raceScope, "g-1-full", "dep-race-1", factload.FactKindContentEntity, "git", map[string]any{
+				"repo_id":         "repository:race-nondelta-push",
+				"relative_path":   "package-lock.json",
+				"entity_type":     "Variable",
+				"entity_name":     "lodash",
+				"entity_metadata": map[string]any{"config_kind": "dependency", "package_manager": "npm", "dependency_name": "lodash"},
+			}, false)
+
+			// Pre-seed g-2-full as pending before rotating it active concurrently.
+			if _, err := database.ExecContext(ctx, `
+INSERT INTO scope_generations (
+    generation_id, scope_id, trigger_kind, status, observed_at, ingested_at, activated_at,
+    source_commit_sha, is_delta
+)
+VALUES ('g-2-full', $1, 'snapshot', 'pending', NOW(), NOW() + INTERVAL '1 second', NULL, 'sha-race-2', FALSE)`, raceScope); err != nil {
+				t.Fatalf("seed pending g-2-full: %v", err)
+			}
+			seedFact(t, ctx, database, raceScope, "g-2-full", "repo-race-2", "repository", "git", map[string]any{
+				"repo_id": "repository:race-nondelta-push",
+			}, false)
+			seedFact(t, ctx, database, raceScope, "g-2-full", "dep-race-2", factload.FactKindContentEntity, "git", map[string]any{
+				"repo_id":         "repository:race-nondelta-push",
+				"relative_path":   "package-lock.json",
+				"entity_type":     "Variable",
+				"entity_name":     "p2-critical",
+				"entity_metadata": map[string]any{"config_kind": "dependency", "package_manager": "npm", "dependency_name": "p2-critical"},
+			}, false)
+
+			rotateToG2 := func() {
+				tx, err := database.BeginTx(ctx, nil)
+				if err != nil {
+					t.Fatalf("begin rotation tx: %v", err)
+				}
+				if _, err := tx.ExecContext(ctx, `
+UPDATE scope_generations
+SET status = 'superseded', superseded_at = NOW()
+WHERE scope_id = $1 AND generation_id = 'g-1-full'`, raceScope); err != nil {
+					_ = tx.Rollback()
+					t.Fatalf("supersede g-1-full: %v", err)
+				}
+				if _, err := tx.ExecContext(ctx, `
+UPDATE scope_generations
+SET status = 'active', activated_at = NOW()
+WHERE scope_id = $1 AND generation_id = 'g-2-full'`, raceScope); err != nil {
+					_ = tx.Rollback()
+					t.Fatalf("activate g-2-full: %v", err)
+				}
+				if _, err := tx.ExecContext(ctx, `
+UPDATE ingestion_scopes
+SET active_generation_id = 'g-2-full'
+WHERE scope_id = $1`, raceScope); err != nil {
+					_ = tx.Rollback()
+					t.Fatalf("update active_generation_id to g-2-full: %v", err)
+				}
+				if err := tx.Commit(); err != nil {
+					t.Fatalf("commit rotation tx: %v", err)
+				}
+			}
+
+			idxStore := wireStore(ctx, t, sqldb, rotateToG2)
+			if err := idxStore.MarkComplete(ctx, supplychainindex.MarkerVulnCatalogIndexV1); err != nil {
+				t.Fatalf("MarkComplete(vuln_catalog): %v", err)
+			}
+
+			var logBuf bytes.Buffer
+			runner := supplychainindex.BackfillRunner{
+				Store:     idxStore,
+				ChunkSize: 10,
+				Logger:    slog.New(slog.NewJSONHandler(&logBuf, nil)),
+			}
+
+			rep1, err := runner.RunStep(ctx)
+			if err != nil {
+				t.Fatalf("first RunStep error = %v", err)
+			}
+			if rep1.Complete {
+				t.Fatalf("first RunStep marked complete after fenced generation rotation: %+v", rep1)
+			}
+			ms1, err := idxStore.ReadMarkerState(ctx, supplychainindex.MarkerAssetKeyIndexV1)
+			if err != nil {
+				t.Fatalf("ReadMarkerState after first RunStep: %v", err)
+			}
+			if ms1.Completed {
+				t.Fatalf("MarkerAssetKeyIndexV1 marked complete after fenced rotation! state=%+v", ms1)
+			}
+			if ms1.CursorScopeID != "" {
+				t.Fatalf("CursorScopeID advanced past fenced scope %s! got %q", raceScope, ms1.CursorScopeID)
+			}
+			if strings.Contains(logBuf.String(), "manifest_generation_refused") {
+				t.Fatalf("unexpected manifest_generation_refused WARN on transient rotation: %s", logBuf.String())
+			}
+
+			for i := 0; i < 5; i++ {
+				if _, err := runner.RunStep(ctx); err != nil {
+					t.Fatalf("follow-up RunStep(%d): %v", i, err)
+				}
+				ready, err := idxStore.IsAssetOwnedEvalReady(ctx)
+				if err != nil {
+					t.Fatalf("IsAssetOwnedEvalReady(%d): %v", i, err)
+				}
+				if ready {
+					break
+				}
+			}
+
+			ready, err := idxStore.IsAssetOwnedEvalReady(ctx)
+			if err != nil || !ready {
+				ms2, _ := idxStore.ReadMarkerState(ctx, supplychainindex.MarkerAssetKeyIndexV1)
+				t.Fatalf("IsAssetOwnedEvalReady = (%v, %v), want (true, nil); state=%+v", ready, err, ms2)
+			}
+			ms2, err := idxStore.ReadMarkerState(ctx, supplychainindex.MarkerAssetKeyIndexV1)
+			if err != nil || !ms2.Completed || ms2.CursorScopeID != raceScope {
+				t.Fatalf("final asset_key_index_v1 state = %+v (err=%v), want Completed=true CursorScopeID=%s", ms2, err, raceScope)
+			}
+			var g2CriticalCount int
+			if err := database.QueryRowContext(ctx, `
+SELECT count(*)
+FROM asset_dependency_keys
+WHERE asset_scope_id = $1
+  AND generation_id = 'g-2-full'
+  AND lookup_key = 'npm:p2-critical'`, raceScope).Scan(&g2CriticalCount); err != nil || g2CriticalCount != 1 {
+				t.Fatalf("('npm:p2-critical', 'g-2-full') count = (%d, %v), want (1, nil)", g2CriticalCount, err)
+			}
+			var g1StaleCount int
+			if err := database.QueryRowContext(ctx, `
+SELECT count(*)
+FROM asset_dependency_keys
+WHERE asset_scope_id = $1
+  AND (generation_id = 'g-1-full' OR lookup_key = 'npm:lodash')`, raceScope).Scan(&g1StaleCount); err != nil || g1StaleCount != 0 {
+				t.Fatalf("stale g-1-full keys count = (%d, %v), want (0, nil)", g1StaleCount, err)
+			}
+			if strings.Contains(logBuf.String(), "manifest_generation_refused") {
+				t.Fatalf("unexpected manifest_generation_refused WARN across backfill: %s", logBuf.String())
+			}
+		})
 	}
-	seedScopeGen(t, ctx, database, brokenScope, "repository", "git", "gen-bd-2", "sha-bd-2", true, "sha-missing-base", true)
-	seedFact(t, ctx, database, brokenScope, "gen-bd-2", "repo-bd-2", "repository", "git", map[string]any{
-		"repo_id":                   "repository:00-broken-delta",
-		"delta_generation":          true,
-		"delta_baseline_commit_sha": "sha-missing-base",
-	}, false)
 
-	// Seed a valid asset scope sorting strictly after brokenScope ("sbom://..." > "git-repository-scope:...").
-	seedScopeGen(t, ctx, database, validSBOM, "sbom", "sbom_attestation", "gen-sbom-valid-1", "", false, "", true)
-	seedFact(t, ctx, database, validSBOM, "gen-sbom-valid-1", "sbom-comp-valid-1", chain.SBOMComponentFactKind, "sbom_attestation", map[string]any{
-		"document_id": "doc-valid-1",
-		"name":        "lodash",
-		"package_id":  "npm://registry.npmjs.org/lodash",
-		"purl":        "pkg:npm/lodash@4.17.20",
-		"version":     "4.17.20",
-	}, false)
+	runConcurrentRotationCase(t, "without_manifest_reader", func(_ context.Context, _ *testing.T, sqldb postgres.SQLDB, rotate func()) supplychainindex.Store {
+		hookedDB := &rotateOnQueryDB{
+			SQLDB:  sqldb,
+			substr: "active_generation_id = $2",
+			rotate: rotate,
+		}
+		return supplychainindex.NewStore(hookedDB)
+	})
 
-	// ChunkSize: 1 forces 00-broken-delta to be processed in its own step so the cursor must advance past it.
-	var logBuf bytes.Buffer
-	runner := supplychainindex.BackfillRunner{
-		Store:     idxStore,
-		ChunkSize: 1,
-		Logger:    slog.New(slog.NewJSONHandler(&logBuf, nil)),
-	}
-	for i := 0; i < 15; i++ {
+	runConcurrentRotationCase(t, "with_manifest_reader", func(_ context.Context, _ *testing.T, sqldb postgres.SQLDB, rotate func()) supplychainindex.Store {
+		fanOut := postgres.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "s2b1-rot-mr"}
+		return supplychainindex.NewStore(sqldb).WithManifestReader(&rotateOnManifestRead{
+			ManifestDependencyGenerationReader: fanOut,
+			rotate:                             rotate,
+		})
+	})
+
+	runConcurrentRotationCase(t, "with_manifest_reader_midread_base_missing", func(_ context.Context, _ *testing.T, sqldb postgres.SQLDB, rotate func()) supplychainindex.Store {
+		fanOut := postgres.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "s2b1-rot-midread"}
+		return supplychainindex.NewStore(sqldb).WithManifestReader(&rotateDuringActiveRead{
+			ManifestDependencyGenerationReader: fanOut,
+			rotate:                             rotate,
+		})
+	})
+
+	t.Run("without_manifest_reader_midread_delta_base_missing", func(t *testing.T) {
+		ctx, database := openStage2B1LiveDB(t, "s2b1_rot_nil_delta")
+		sqldb := postgres.SQLDB{DB: database}
+		const raceScope = "git-repository-scope:repository:race-delta-push"
+
+		seedScopeGen(t, ctx, database, raceScope, "repository", "git", "g-1-delta", "sha-delta-1", true, "sha-missing-base", true)
+		seedFact(t, ctx, database, raceScope, "g-1-delta", "repo-d-1", "repository", "git", map[string]any{
+			"repo_id":                   "repository:race-delta-push",
+			"delta_generation":          true,
+			"delta_baseline_commit_sha": "sha-missing-base",
+		}, false)
+		if _, err := database.ExecContext(ctx, `
+INSERT INTO scope_generations (
+    generation_id, scope_id, trigger_kind, status, observed_at, ingested_at, activated_at,
+    source_commit_sha, is_delta
+)
+VALUES ('g-2-full', $1, 'snapshot', 'pending', NOW(), NOW() + INTERVAL '1 second', NULL, 'sha-delta-2', FALSE)`, raceScope); err != nil {
+			t.Fatalf("seed pending g-2-full: %v", err)
+		}
+		seedFact(t, ctx, database, raceScope, "g-2-full", "repo-d-2", "repository", "git", map[string]any{
+			"repo_id": "repository:race-delta-push",
+		}, false)
+		seedFact(t, ctx, database, raceScope, "g-2-full", "dep-d-2", factload.FactKindContentEntity, "git", map[string]any{
+			"repo_id":         "repository:race-delta-push",
+			"relative_path":   "package-lock.json",
+			"entity_type":     "Variable",
+			"entity_name":     "p2-critical",
+			"entity_metadata": map[string]any{"config_kind": "dependency", "package_manager": "npm", "dependency_name": "p2-critical"},
+		}, false)
+
+		rotate := func() {
+			tx, err := database.BeginTx(ctx, nil)
+			if err != nil {
+				t.Fatalf("begin rotation tx: %v", err)
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE scope_generations SET status = 'superseded', superseded_at = NOW() WHERE scope_id = $1 AND generation_id = 'g-1-delta'`, raceScope); err != nil {
+				_ = tx.Rollback()
+				t.Fatal(err)
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE scope_generations SET status = 'active', activated_at = NOW() WHERE scope_id = $1 AND generation_id = 'g-2-full'`, raceScope); err != nil {
+				_ = tx.Rollback()
+				t.Fatal(err)
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE ingestion_scopes SET active_generation_id = 'g-2-full' WHERE scope_id = $1`, raceScope); err != nil {
+				_ = tx.Rollback()
+				t.Fatal(err)
+			}
+			if err := tx.Commit(); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		hookedDB := &rotateOnQueryDB{
+			SQLDB:  sqldb,
+			substr: "cur.is_delta = TRUE",
+			rotate: rotate,
+		}
+		idxStore := supplychainindex.NewStore(hookedDB)
+		if err := idxStore.MarkComplete(ctx, supplychainindex.MarkerVulnCatalogIndexV1); err != nil {
+			t.Fatal(err)
+		}
+		var logBuf bytes.Buffer
+		runner := supplychainindex.BackfillRunner{
+			Store:     idxStore,
+			ChunkSize: 10,
+			Logger:    slog.New(slog.NewJSONHandler(&logBuf, nil)),
+		}
+		rep1, err := runner.RunStep(ctx)
+		if err != nil || rep1.Complete {
+			t.Fatalf("first RunStep = (%+v, %v), want incomplete/nil", rep1, err)
+		}
+		ms1, err := idxStore.ReadMarkerState(ctx, supplychainindex.MarkerAssetKeyIndexV1)
+		if err != nil || ms1.Completed || ms1.CursorScopeID != "" {
+			t.Fatalf("first RunStep state = %+v (err=%v), want unfenced/incomplete/empty cursor", ms1, err)
+		}
+		if strings.Contains(logBuf.String(), "manifest_generation_refused") {
+			t.Fatalf("unexpected manifest_generation_refused on mid-read delta rotation: %s", logBuf.String())
+		}
 		if _, err := runner.RunStep(ctx); err != nil {
-			t.Fatalf("RunStep(%d): %v", i, err)
+			t.Fatalf("second RunStep: %v", err)
 		}
 		ready, err := idxStore.IsAssetOwnedEvalReady(ctx)
-		if err != nil {
-			t.Fatalf("IsAssetOwnedEvalReady(%d): %v", i, err)
+		if err != nil || !ready {
+			t.Fatalf("IsAssetOwnedEvalReady = (%v, %v), want (true, nil)", ready, err)
 		}
-		if ready {
-			break
+		var g2CriticalCount int
+		if err := database.QueryRowContext(ctx, `SELECT count(*) FROM asset_dependency_keys WHERE asset_scope_id = $1 AND generation_id = 'g-2-full' AND lookup_key = 'npm:p2-critical'`, raceScope).Scan(&g2CriticalCount); err != nil || g2CriticalCount != 1 {
+			t.Fatalf("('npm:p2-critical', 'g-2-full') count = (%d, %v), want (1, nil)", g2CriticalCount, err)
 		}
-	}
+	})
+}
 
-	ready, err := idxStore.IsAssetOwnedEvalReady(ctx)
-	if err != nil || !ready {
-		ms, _ := idxStore.ReadMarkerState(ctx, supplychainindex.MarkerAssetKeyIndexV1)
-		t.Fatalf("IsAssetOwnedEvalReady = (%v, %v), want (true, nil); asset_key_index_v1=%+v", ready, err, ms)
+type rotateOnQueryDB struct {
+	postgres.SQLDB
+	once   sync.Once
+	substr string
+	rotate func()
+}
+
+func (d *rotateOnQueryDB) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	if d.rotate != nil && strings.Contains(query, d.substr) {
+		d.once.Do(d.rotate)
 	}
-	if !strings.Contains(logBuf.String(), `"reason":"manifest_generation_refused"`) || !strings.Contains(logBuf.String(), brokenScope) {
-		t.Fatalf("expected structured WARN for refused delta scope %s, got logs: %s", brokenScope, logBuf.String())
+	return d.SQLDB.QueryContext(ctx, query, args...)
+}
+
+type rotateOnManifestRead struct {
+	supplychaincore.ManifestDependencyGenerationReader
+	once   sync.Once
+	rotate func()
+}
+
+func (r *rotateOnManifestRead) ReadManifestDependencyGeneration(ctx context.Context, scopeID, generationID string) (supplychaincore.ManifestDependencyGeneration, error) {
+	if r.rotate != nil && generationID == "g-1-full" {
+		r.once.Do(r.rotate)
 	}
-	var keptBrokenKeys int
-	if err := database.QueryRowContext(ctx, `SELECT count(*) FROM asset_dependency_keys WHERE asset_scope_id = $1 AND lookup_key = 'npm:kept-before-delta'`, brokenScope).Scan(&keptBrokenKeys); err != nil || keptBrokenKeys != 1 {
-		t.Fatalf("broken delta scope existing keys count = (%d, %v), want (1, nil)", keptBrokenKeys, err)
+	return r.ManifestDependencyGenerationReader.ReadManifestDependencyGeneration(ctx, scopeID, generationID)
+}
+
+type rotateDuringActiveRead struct {
+	supplychaincore.ManifestDependencyGenerationReader
+	once   sync.Once
+	rotate func()
+}
+
+func (r *rotateDuringActiveRead) ReadManifestDependencyGeneration(ctx context.Context, scopeID, generationID string) (supplychaincore.ManifestDependencyGeneration, error) {
+	if r.rotate != nil && generationID == "g-1-full" {
+		var returnedStaleBaseMissing bool
+		r.once.Do(func() {
+			// Simulate g-1-full having passed initial freshness check, then rotating
+			// concurrently before delta base resolution saw BaseMissing=true.
+			r.rotate()
+			returnedStaleBaseMissing = true
+		})
+		if returnedStaleBaseMissing {
+			return supplychaincore.ManifestDependencyGeneration{
+				Activation: supplychaincore.ManifestGenerationActive,
+				Current:    supplychaincore.ManifestDependencyView{GenerationID: generationID, BaseMissing: true},
+			}, nil
+		}
 	}
-	var indexedSBOMKeys int
-	if err := database.QueryRowContext(ctx, `SELECT count(*) FROM asset_dependency_keys WHERE asset_scope_id = $1 AND lookup_key = 'npm://registry.npmjs.org/lodash'`, validSBOM).Scan(&indexedSBOMKeys); err != nil || indexedSBOMKeys != 1 {
-		t.Fatalf("valid SBOM scope keys after broken delta = (%d, %v), want (1, nil)", indexedSBOMKeys, err)
-	}
+	return r.ManifestDependencyGenerationReader.ReadManifestDependencyGeneration(ctx, scopeID, generationID)
 }
 
 // TestStage2B1Phase1BackfillDoesNotMarkCutoverReadyBeforeAssetOwnedEvalLive

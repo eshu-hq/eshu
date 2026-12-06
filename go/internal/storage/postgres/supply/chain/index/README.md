@@ -21,7 +21,10 @@ vulnerability catalog and active asset key indexes.
     `image://derived/` scopes.
   - `LoadEffectiveAssetManifestEnvelopes`: loads a git asset scope's active
     repository fact and delta-overlaid (`#7797`) manifest dependency rows,
-    reporting `refused=true` if a delta base is missing.
+    reporting `refused=true` when the generation is fenced (non-active) or an
+    active delta generation's base cannot be resolved; internal backfill loading
+    distinguishes transient generation fencing from deterministic
+    active-generation delta refusal.
   - `LoadMatchingCatalogEnvelopes`: joins `vuln_catalog_package_index` and
     `vuln_catalog_cpe_index` against active `ingestion_scopes`
     (`status = 'active'` and `active_generation_id`) to load matching active
@@ -43,9 +46,12 @@ vulnerability catalog and active asset key indexes.
 - **`BackfillRunner`**: drives resumable chunked steps for
   `vuln_catalog_index_v1`, `asset_key_index_v1`, and (when
   `AssetOwnedEvaluationEnabled` is true) `asset_owned_eval_v1` over active
-  scopes (`status = 'active'`), advancing past deterministic refused delta scopes
-  without head-of-line stalling while preserving engaged policy authority
-  boundaries on non-derived scanner/OS scopes and recording progress in
+  scopes (`status = 'active'`), advancing past deterministic active-generation
+  refused delta scopes without head-of-line stalling while fencing (without
+  advancing the cursor or completing `asset_key_index_v1`) on superseded or
+  concurrently rotated generations so the next step indexes the newly active
+  generation, preserving engaged policy authority boundaries on non-derived
+  scanner/OS scopes and recording progress in
   `supply_chain_impact_catalog_asset_index_state`, emitting
   `eshu_dp_supply_chain_impact_asset_index_backfill_complete`.
 
