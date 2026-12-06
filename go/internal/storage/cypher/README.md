@@ -225,9 +225,7 @@ keeping the original `relationship_type` property for readback. Both endpoints
 anchor on the `CloudResource.uid` uniqueness constraint (the separate lookup index
 PR 1 added retired in #11535; the constraint's 1.5.x backing index serves it), so
 the two `MATCH`es are schema-backed lookups, not label scans; the logical identity remains
-`(source, relationship_type, target)`, including case. Full design and decision
-record: `docs/internal/aws-relationship-edge-materialization-design.md`
-§5–§11.
+`(source, relationship_type, target)`, including case.
 
 ### Kubernetes live-workload node writer (issue #388)
 

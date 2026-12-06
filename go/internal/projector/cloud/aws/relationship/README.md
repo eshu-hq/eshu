@@ -67,4 +67,3 @@ coverage, and the golden-corpus gates selected by the changed paths.
 
 - [Projector architecture](../../../README.md)
 - [Intent contract](../../../intent/README.md)
-- [AWS relationship edge materialization design](../../../../../../docs/internal/aws-relationship-edge-materialization-design.md)
