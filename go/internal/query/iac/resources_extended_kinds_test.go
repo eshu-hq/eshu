@@ -5,11 +5,16 @@ package iac
 
 import (
 	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/query/auth"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -138,6 +143,76 @@ func TestIaCResourcesAcceptsStateResourceAndBackendKinds(t *testing.T) {
 		}
 	})
 
+	t.Run("state-resource falls back to graph config_repo_id and MATCHES_STATE for repository filter and repo_id hydration", func(t *testing.T) {
+		t.Parallel()
+		allCandidates := []InventoryCandidate{
+			{ID: "tsr-other", Name: "aws_s3_bucket.other", GenerationID: "gen-1"},
+			{ID: "tsr-match-edge", Name: "aws_s3_bucket.matched", GenerationID: "gen-1"},
+			{ID: "tsr-config-prop", Name: "aws_ecs_cluster.prod", GenerationID: "gen-1"},
+		}
+		store := &filteringStateInventoryStore{all: allCandidates}
+		graph := &routingIaCGraph{runFn: func(cypher string, params map[string]any) ([]map[string]any, error) {
+			if strings.Contains(cypher, "MATCHES_STATE") {
+				return []map[string]any{
+					{"uid": "tsr-match-edge", "repo_id": "repository:infra-prod"},
+				}, nil
+			}
+			return []map[string]any{
+				{
+					"id": "tsr-other", "name": "aws_s3_bucket.other", "resource_name": "other",
+					"type": "aws_s3_bucket", "provider": "aws", "repo_id": "repository:other-repo",
+					"relative_path": "tfstate://s3/other", "generation_id": "gen-1",
+				},
+				{
+					"id": "tsr-match-edge", "name": "aws_s3_bucket.matched", "resource_name": "matched",
+					"type": "aws_s3_bucket", "provider": "aws", "repo_id": "",
+					"relative_path": "tfstate://s3/matched", "generation_id": "gen-1",
+				},
+				{
+					"id": "tsr-config-prop", "name": "aws_ecs_cluster.prod", "resource_name": "prod",
+					"type": "aws_ecs_cluster", "provider": "aws", "repo_id": "repository:infra-prod",
+					"relative_path": "tfstate://s3/prod", "generation_id": "gen-1",
+				},
+			}, nil
+		}}
+		handler := &Handler{Graph: graph, Inventory: store}
+		mux := http.NewServeMux()
+		handler.Mount(mux)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/iac/resources?kind=state-resource&repository=repository:infra-prod&limit=10", nil)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+
+		if got, want := w.Code, http.StatusOK; got != want {
+			t.Fatalf("status = %d, want %d; body = %s", got, want, w.Body.String())
+		}
+		body := decodeIaCResourceList(t, w)
+		if len(body.Resources) != 2 {
+			t.Fatalf("resources len = %d, want 2: %+v", len(body.Resources), body.Resources)
+		}
+		if body.Resources[0].ID != "tsr-match-edge" || body.Resources[0].RepoID != "repository:infra-prod" ||
+			body.Resources[1].ID != "tsr-config-prop" || body.Resources[1].RepoID != "repository:infra-prod" {
+			t.Fatalf("unexpected filtered state-resources: %+v", body.Resources)
+		}
+
+		// Scoped token without grant for repository:other-repo must fail closed cleanly.
+		scopedReq := httptest.NewRequest(http.MethodGet, "/api/v0/iac/resources?kind=state-resource&repository=repository:other-repo&limit=10", nil)
+		scopedReq = scopedReq.WithContext(auth.ContextWithAuthContext(scopedReq.Context(), auth.AuthContext{
+			Mode:            auth.AuthModeScoped,
+			TenantID:        "tenant-a",
+			AllowedScopeIDs: []string{"repository:infra-prod"},
+		}))
+		scopedW := httptest.NewRecorder()
+		mux.ServeHTTP(scopedW, scopedReq)
+		if scopedW.Code != http.StatusOK {
+			t.Fatalf("scoped status = %d, want 200; body = %s", scopedW.Code, scopedW.Body.String())
+		}
+		scopedBody := decodeIaCResourceList(t, scopedW)
+		if len(scopedBody.Resources) != 0 {
+			t.Fatalf("ungranted repository returned %d resources, want 0", len(scopedBody.Resources))
+		}
+	})
+
 	t.Run("backend queries TerraformBackend", func(t *testing.T) {
 		t.Parallel()
 		graph := &stubIaCResourceGraph{rows: []map[string]any{
@@ -172,7 +247,13 @@ func TestIaCInventoryStateResourceAndModuleSQLContracts(t *testing.T) {
 		"fact.fact_kind = 'terraform_state_resource'",
 		"fact.is_tombstone = FALSE",
 		"fact.payload->>'address'",
+		"fact.payload->>'type'",
+		"fact.payload->>'resource_type'",
 		"fact.payload->>'config_repo_id'",
+		"fact.payload->>'repo_id'",
+		"split_part(item_type, '_', 1)",
+		"DISTINCT ON",
+		"boundary_addresses",
 		"fact.scope_id = ANY",
 	} {
 		if !strings.Contains(stateResourceInventorySearchSQL, want) {
@@ -195,4 +276,135 @@ func TestIaCInventoryStateResourceAndModuleSQLContracts(t *testing.T) {
 	if !strings.Contains(currentInventoryCTE, "'TerraformBackend'") {
 		t.Fatalf("currentInventoryCTE must include TerraformBackend:\n%s", currentInventoryCTE)
 	}
+}
+
+type staticRowsDriver struct {
+	cols []string
+	rows [][]driver.Value
+}
+
+func (d staticRowsDriver) Open(string) (driver.Conn, error) {
+	return staticRowsConn(d), nil
+}
+
+type staticRowsConn struct {
+	cols []string
+	rows [][]driver.Value
+}
+
+func (c staticRowsConn) Prepare(string) (driver.Stmt, error) { return nil, nil }
+func (c staticRowsConn) Close() error                        { return nil }
+func (c staticRowsConn) Begin() (driver.Tx, error)           { return nil, nil }
+func (c staticRowsConn) CheckNamedValue(*driver.NamedValue) error {
+	return nil
+}
+
+func (c staticRowsConn) QueryContext(_ context.Context, _ string, _ []driver.NamedValue) (driver.Rows, error) {
+	return &staticDriverRows{cols: c.cols, rows: c.rows}, nil
+}
+
+type staticDriverRows struct {
+	cols []string
+	rows [][]driver.Value
+	idx  int
+}
+
+func (r *staticDriverRows) Columns() []string { return r.cols }
+func (r *staticDriverRows) Close() error      { return nil }
+func (r *staticDriverRows) Next(dest []driver.Value) error {
+	if r.idx >= len(r.rows) {
+		return io.EOF
+	}
+	copy(dest, r.rows[r.idx])
+	r.idx++
+	return nil
+}
+
+func TestLookupModuleMetadataReturnsWrappedUnmarshalError(t *testing.T) {
+	t.Parallel()
+
+	db := sql.OpenDB(&staticConnector{cols: []string{"repo_id", "relative_path", "terraform_modules"}, rows: [][]driver.Value{
+		{"repository:infra", "main.tf", []byte("{not-json")},
+	}})
+	t.Cleanup(func() { _ = db.Close() })
+
+	store := NewPostgresIaCInventoryStore(db)
+	_, err := store.LookupModuleMetadata(context.Background(), []ModuleMetadataKey{
+		{RepoID: "repository:infra", RelativePath: "main.tf", Name: "vpc"},
+	}, querycontract.RepositoryAccessFilter{AllScopes: true})
+	if err == nil || !strings.Contains(err.Error(), "decode terraform module metadata") {
+		t.Fatalf("LookupModuleMetadata malformed JSON err = %v, want wrapped decode error", err)
+	}
+}
+
+type staticConnector struct {
+	cols []string
+	rows [][]driver.Value
+}
+
+func (c *staticConnector) Connect(context.Context) (driver.Conn, error) {
+	return staticRowsConn{cols: c.cols, rows: c.rows}, nil
+}
+
+func (c *staticConnector) Driver() driver.Driver {
+	return staticRowsDriver{cols: c.cols, rows: c.rows}
+}
+
+type filteringStateInventoryStore struct {
+	all []InventoryCandidate
+}
+
+func (s *filteringStateInventoryStore) SearchActive(_ context.Context, search InventorySearch, _ querycontract.RepositoryAccessFilter) ([]InventoryCandidate, error) {
+	if search.Repository != "" {
+		// Mimic real tfstatev1.Resource payloads lacking payload repo_id.
+		return nil, nil
+	}
+	var out []InventoryCandidate
+	for _, c := range s.all {
+		if search.AfterName != "" || search.AfterID != "" {
+			if c.Name < search.AfterName || (c.Name == search.AfterName && c.ID <= search.AfterID) {
+				continue
+			}
+		}
+		out = append(out, c)
+		if search.Limit > 0 && len(out) >= search.Limit {
+			break
+		}
+	}
+	return out, nil
+}
+
+func (s *filteringStateInventoryStore) Summary(_ context.Context, _ querycontract.RepositoryAccessFilter, _ int) (InventorySummary, error) {
+	return newIaCInventorySummary(200), nil
+}
+
+type routingIaCGraph struct {
+	runFn func(cypher string, params map[string]any) ([]map[string]any, error)
+}
+
+func (g *routingIaCGraph) Run(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+	rows, err := g.runFn(cypher, params)
+	if err != nil {
+		return nil, err
+	}
+	if ids, ok := params["candidate_ids"].([]string); ok {
+		allow := make(map[string]struct{}, len(ids))
+		for _, id := range ids {
+			allow[id] = struct{}{}
+		}
+		var filtered []map[string]any
+		for _, row := range rows {
+			if id, _ := row["id"].(string); id != "" {
+				if _, ok := allow[id]; ok {
+					filtered = append(filtered, row)
+				}
+			}
+		}
+		return filtered, nil
+	}
+	return rows, nil
+}
+
+func (g *routingIaCGraph) RunSingle(context.Context, string, map[string]any) (map[string]any, error) {
+	return nil, errors.New("RunSingle not used by IaC resource list")
 }

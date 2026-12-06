@@ -34,7 +34,36 @@ source_coverage:
           max_results: 500
   - file: cloud_resources.go
     calls:
-      - {symbol: "(*InfraHandler).listCloudResources", count: 1, source_sha256: ea5c0541eff0afaa1983b234bbbbdd941583eecfb119ed626031e3c8bb819f1d, entry_ids: [QP-CLOUD-RESOURCE-LIST-HYDRATION]}
+      - {symbol: "(*InfraHandler).listCloudResources", count: 1, source_sha256: b31fab6f70fa6a7b021610dc087ae5a4fd8b3335b3314178fe8d3847e97c13ec, entry_ids: [QP-CLOUD-RESOURCE-LIST-HYDRATION]}
+  - file: cloud_runtime_drift_aggregate.go
+    calls:
+      - symbol: queryWorkloadInstanceCloudResourceRepos
+        count: 1
+        non_hot:
+          class: keyed_support
+          source_sha256: 04ec52bc628d0499bb3b2dbc075e16265c4cf7760bf27f33492f35c107d0e0ec
+          key_bound: bounded_key_batch
+          max_keys: 200
+          fan_out_multiplier: 4
+          max_results: 800
+      - symbol: queryStateResourceConfigRepos
+        count: 1
+        non_hot:
+          class: keyed_support
+          source_sha256: 440ac409a32f46450819a207ff2aaedba03159290b5313cc001215206a8981ad
+          key_bound: bounded_key_batch
+          max_keys: 200
+          fan_out_multiplier: 4
+          max_results: 800
+      - symbol: queryStateMatchCloudResourceRepos
+        count: 1
+        non_hot:
+          class: keyed_support
+          source_sha256: a2657ce2a601de158839e6befb21373145121102643fb6dc140424d77ca56743
+          key_bound: bounded_key_batch
+          max_keys: 200
+          fan_out_multiplier: 4
+          max_results: 800
   - file: codequery/handler.go
     calls:
       - {symbol: "(*CodeHandler).runComplexityQuery", count: 1, non_hot_reason: "unlabeled complexity-by-id branch is inventoried but cannot be admitted until its production anchor is typed"}
@@ -270,7 +299,25 @@ source_coverage:
         count: 1
         non_hot:
           class: keyed_support
-          source_sha256: fbdb00ce357b1669836c9a2d722664363d4ae8cfbebe2812f3a407e14cf419e3
+          source_sha256: 3a2d06d9a3e7327e159370de6a8df2b647310a4bd0e0c1a8166bb33e9901e494
+          key_bound: bounded_key_batch
+          max_keys: 201
+          max_results: 201
+  - file: iac/resources_scope.go
+    calls:
+      - symbol: filterStateResourcesByGraphRepository
+        count: 1
+        non_hot:
+          class: keyed_support
+          source_sha256: 80af9aee51e4239359a3784a1ee16efc2b5c283ec5589b1be13074ec620e1032
+          key_bound: bounded_key_batch
+          max_keys: 201
+          max_results: 201
+      - symbol: hydrateMissingStateResourceRepos
+        count: 1
+        non_hot:
+          class: keyed_support
+          source_sha256: db4d6605261e1547c4f9304436f076d084905709d2192b456dfd83fd274696b6
           key_bound: bounded_key_batch
           max_keys: 201
           max_results: 201

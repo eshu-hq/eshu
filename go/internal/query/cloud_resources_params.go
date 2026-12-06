@@ -5,10 +5,15 @@ package query
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
 const (
@@ -187,11 +192,8 @@ func hasExtendedCloudResourceFilters(filter CloudResourceListPageFilter) bool {
 }
 
 type cloudResourceFactMatches struct {
-	originUIDs     []string
-	repoUIDs       []string
-	repoARNs       []string
-	overrideUIDs   []string
-	overrideOrigin []string
+	repoUIDs []string
+	repoARNs []string
 }
 
 func cloudResourceActiveFactJoinAs(alias string) string {
@@ -216,98 +218,46 @@ func cloudResourceActiveFactAuth(allScopes bool, allowedRepositoryIDs, allowedSc
 		" OR fact.scope_id = ANY(" + scopes + "::text[]))"
 }
 
-func (s *PostgresCloudResourceListStore) loadCloudResourceFactMatches(
+func (s *PostgresCloudResourceListStore) queryEffectiveManagementOriginsForUIDs(
 	ctx context.Context,
-	managementOrigin string,
-	owningRepoID string,
-	needOriginOverrides bool,
+	uids []string,
 	allScopes bool,
-	allowedRepositoryIDs []string,
-	allowedScopeIDs []string,
-) (cloudResourceFactMatches, error) {
-	var matches cloudResourceFactMatches
-	if managementOrigin != "" {
-		q, args := buildCloudResourceOriginMatchesQuery(managementOrigin, allScopes, allowedRepositoryIDs, allowedScopeIDs)
-		uids, _, err := s.queryCloudResourceFactPairs(ctx, q, args)
-		if err != nil {
-			return cloudResourceFactMatches{}, fmt.Errorf("select cloud resources by management origin: %w", err)
-		}
-		matches.originUIDs = uids
+	allowedRepoIDs, allowedScopeIDs []string,
+) (map[string]string, error) {
+	if len(uids) == 0 {
+		return nil, nil
 	}
-	if owningRepoID != "" {
-		q, args := buildCloudResourceRepoMatchesQuery(owningRepoID, allScopes, allowedRepositoryIDs, allowedScopeIDs)
-		uids, arns, err := s.queryCloudResourceFactPairs(ctx, q, args)
-		if err != nil {
-			return cloudResourceFactMatches{}, fmt.Errorf("select cloud resources by owning repo: %w", err)
-		}
-		matches.repoUIDs, matches.repoARNs = uids, arns
-	}
-	if needOriginOverrides {
-		q, args := buildCloudResourceOriginOverridesQuery(allScopes, allowedRepositoryIDs, allowedScopeIDs)
-		uids, origins, err := s.queryCloudResourceFactPairs(ctx, q, args)
-		if err != nil {
-			return cloudResourceFactMatches{}, fmt.Errorf("select cloud resource management origin overrides: %w", err)
-		}
-		matches.overrideUIDs, matches.overrideOrigin = uids, origins
-	}
-	return matches, nil
-}
+	args := make([]any, 0, 3)
+	bind := func(v any) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
+	uidArg := bind(uids)
+	auth := cloudResourceActiveFactAuth(allScopes, allowedRepoIDs, allowedScopeIDs, bind)
+	q := `SELECT DISTINCT ON (fact.payload->>'cloud_resource_uid')
+       fact.payload->>'cloud_resource_uid',
+       BTRIM(fact.payload->>'management_origin')
+` + cloudResourceActiveFactJoinAs("fact") + `
+WHERE fact.fact_kind = 'reducer_cloud_resource_identity'
+  AND fact.is_tombstone = FALSE
+  AND fact.payload->>'cloud_resource_uid' = ANY(` + uidArg + `::text[])
+  AND NULLIF(BTRIM(fact.payload->>'management_origin'), '') IS NOT NULL
+  ` + cloudResourceActiveFactWhereAs("fact") + auth + `
+ORDER BY fact.payload->>'cloud_resource_uid', fact.observed_at DESC, fact.fact_id DESC`
 
-func (s *PostgresCloudResourceListStore) queryCloudResourceFactPairs(ctx context.Context, query string, args []any) ([]string, []string, error) {
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
-		return nil, nil, err
+		return nil, fmt.Errorf("query effective management origins: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	var first, second []string
+	out := make(map[string]string, len(uids))
 	for rows.Next() {
-		var a, b string
-		if err := rows.Scan(&a, &b); err != nil {
-			return nil, nil, err
+		var uid, origin string
+		if err := rows.Scan(&uid, &origin); err != nil {
+			return nil, fmt.Errorf("scan effective management origin: %w", err)
 		}
-		if a != "" {
-			first = append(first, a)
-		}
-		if b != "" {
-			second = append(second, b)
+		if uid != "" && origin != "" {
+			out[uid] = origin
 		}
 	}
-	return first, second, rows.Err()
-}
-
-func buildCloudResourceOriginMatchesQuery(origin string, allScopes bool, allowedRepoIDs, allowedScopeIDs []string) (string, []any) {
-	args := make([]any, 0, 3)
-	bind := func(v any) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
-	originArg := bind(origin)
-	auth := cloudResourceActiveFactAuth(allScopes, allowedRepoIDs, allowedScopeIDs, bind)
-	return "SELECT DISTINCT fact.payload->>'cloud_resource_uid', '' " + cloudResourceActiveFactJoinAs("fact") +
-		" WHERE fact.fact_kind = 'reducer_cloud_resource_identity' AND fact.payload->>'management_origin' = " + originArg +
-		" AND NULLIF(BTRIM(fact.payload->>'cloud_resource_uid'), '') IS NOT NULL " + cloudResourceActiveFactWhereAs("fact") + auth, args
-}
-
-func buildCloudResourceRepoMatchesQuery(repoID string, allScopes bool, allowedRepoIDs, allowedScopeIDs []string) (string, []any) {
-	args := make([]any, 0, 3)
-	bind := func(v any) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
-	repoArg := bind(repoID)
-	auth := cloudResourceActiveFactAuth(allScopes, allowedRepoIDs, allowedScopeIDs, bind)
-	return "SELECT DISTINCT COALESCE(NULLIF(BTRIM(fact.payload->>'cloud_resource_uid'), ''), ''), COALESCE(NULLIF(BTRIM(fact.payload->>'arn'), ''), '') " +
-		cloudResourceActiveFactJoinAs("fact") +
-		" WHERE fact.fact_kind IN ('reducer_cloud_resource_identity', 'reducer_aws_cloud_runtime_drift_finding', 'reducer_multi_cloud_runtime_drift_finding')" +
-		" AND (fact.payload->>'owning_repo_id' = " + repoArg + " OR fact.payload->>'config_repo_id' = " + repoArg + ") " +
-		cloudResourceActiveFactWhereAs("fact") + auth, args
-}
-
-func buildCloudResourceOriginOverridesQuery(allScopes bool, allowedRepoIDs, allowedScopeIDs []string) (string, []any) {
-	args := make([]any, 0, 2)
-	bind := func(v any) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
-	auth := cloudResourceActiveFactAuth(allScopes, allowedRepoIDs, allowedScopeIDs, bind)
-	return "SELECT DISTINCT ON (fact.payload->>'cloud_resource_uid') fact.payload->>'cloud_resource_uid', BTRIM(fact.payload->>'management_origin') " +
-		cloudResourceActiveFactJoinAs("fact") +
-		" WHERE fact.fact_kind = 'reducer_cloud_resource_identity'" +
-		" AND NULLIF(BTRIM(fact.payload->>'cloud_resource_uid'), '') IS NOT NULL" +
-		" AND NULLIF(BTRIM(fact.payload->>'management_origin'), '') IS NOT NULL " +
-		cloudResourceActiveFactWhereAs("fact") + auth +
-		" ORDER BY fact.payload->>'cloud_resource_uid', fact.observed_at DESC, fact.fact_id DESC", args
+	return out, rows.Err()
 }
 
 func appendExtendedCloudResourceFilterConditions(
@@ -335,21 +285,22 @@ func appendExtendedCloudResourceFilterConditions(
 			" OR strpos(lower(COALESCE(owner.winning_row->>'state', '')), lower("+q+")) > 0)")
 	}
 	if filter.ManagementOrigin != "" {
-		clauses := []string{"owner.winning_row->>'management_origin' = " + bind(filter.ManagementOrigin)}
-		if len(matches.originUIDs) > 0 {
-			clauses = append(clauses, "owner.uid = ANY("+bind(matches.originUIDs)+"::text[])")
-		}
-		conditions = append(conditions, "("+strings.Join(clauses, " OR ")+")")
+		conditions = append(conditions, "owner.winning_row->>'management_origin' = "+bind(filter.ManagementOrigin))
 	}
 	if filter.OwningRepoID != "" {
-		clauses := []string{"owner.winning_row->>'owning_repo_id' = " + bind(filter.OwningRepoID)}
+		repoArg := bind(filter.OwningRepoID)
+		clauses := []string{"owner.winning_row->>'owning_repo_id' = " + repoArg}
 		if len(matches.repoUIDs) > 0 {
 			clauses = append(clauses, "owner.uid = ANY("+bind(matches.repoUIDs)+"::text[])")
 		}
 		if len(matches.repoARNs) > 0 {
 			clauses = append(clauses, "owner.winning_row->>'arn' = ANY("+bind(matches.repoARNs)+"::text[])")
 		}
-		conditions = append(conditions, "("+strings.Join(clauses, " OR ")+")")
+		cond := "(" + strings.Join(clauses, " OR ") + ")"
+		if !filter.AllScopes {
+			cond += " AND (" + repoArg + " = ANY(" + bind(filter.AllowedRepositoryIDs) + "::text[]))"
+		}
+		conditions = append(conditions, cond)
 	}
 	return conditions
 }
@@ -380,9 +331,9 @@ func buildCloudResourceSummaryQueryWithMatches(filter CloudResourceSummaryFilter
 	conditions = appendExtendedCloudResourceFilterConditions(conditions, CloudResourceListPageFilter{
 		ServiceKind: filter.ServiceKind, State: filter.State, ManagementOrigin: filter.ManagementOrigin,
 		OwningRepoID: filter.OwningRepoID, Query: filter.Query,
+		AllScopes: filter.AllScopes, AllowedRepositoryIDs: filter.AllowedRepositoryIDs, AllowedScopeIDs: filter.AllowedScopeIDs,
 	}, matches, bind)
 
-	fromClause := "FROM graph_node_owner AS owner"
 	var groupExpr string
 	switch filter.GroupBy {
 	case "account_id":
@@ -390,49 +341,108 @@ func buildCloudResourceSummaryQueryWithMatches(filter CloudResourceSummaryFilter
 	case "region":
 		groupExpr = "COALESCE(NULLIF(BTRIM(owner.winning_row->>'region'), ''), 'unknown')"
 	case "management_origin":
-		if len(matches.overrideUIDs) > 0 && len(matches.overrideUIDs) == len(matches.overrideOrigin) {
-			fromClause += " LEFT JOIN unnest(" + bind(matches.overrideUIDs) + "::text[], " + bind(matches.overrideOrigin) + "::text[]) AS origin_override(uid, management_origin) ON origin_override.uid = owner.uid"
-			groupExpr = "COALESCE(NULLIF(BTRIM(origin_override.management_origin), ''), NULLIF(BTRIM(owner.winning_row->>'management_origin'), ''), 'unknown')"
-		} else {
-			groupExpr = "COALESCE(NULLIF(BTRIM(owner.winning_row->>'management_origin'), ''), 'unknown')"
-		}
+		groupExpr = "COALESCE(NULLIF(BTRIM(owner.winning_row->>'management_origin'), ''), 'unknown')"
 	default:
 		groupExpr = "COALESCE(NULLIF(BTRIM(owner.winning_row->>'resource_type'), ''), 'unknown')"
 	}
 	limit := bind(filter.Limit)
-	return "WITH grouped AS (SELECT " + groupExpr + " AS group_key, COUNT(*)::bigint AS group_count " + fromClause + " WHERE " +
+	return "WITH grouped AS (SELECT " + groupExpr + " AS group_key, COUNT(*)::bigint AS group_count FROM graph_node_owner AS owner WHERE " +
 		strings.Join(conditions, "\n  AND ") +
 		" GROUP BY 1) SELECT group_key, group_count, SUM(group_count) OVER ()::bigint AS total_count FROM grouped ORDER BY group_count DESC, group_key ASC LIMIT " + limit, args
 }
 
-func buildCloudResourceEnrichmentQuery(uids []string, allScopes bool, allowedRepositoryIDs, allowedScopeIDs []string) (string, []any) {
-	args := make([]any, 0, 3)
-	bind := func(v any) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
-	uidSet := bind(uids)
-	var repoArg, scopeArg string
-	if !allScopes {
-		repoArg = bind(allowedRepositoryIDs)
-		scopeArg = bind(allowedScopeIDs)
+func resolveEnrichmentRows(
+	ctx context.Context,
+	queryer db.Queryer,
+	targets map[string]cloudResourceEnrichTarget,
+	rows db.Rows,
+	allScopes bool,
+	allowedRepoIDs []string,
+) (map[string]CloudResourceEnrichment, error) {
+	type parsedRow struct {
+		origin, repo, stateAddr, driftScope, backendKind, locatorHash string
+		attrs                                                         map[string]any
 	}
-	authFor := func(alias string) string {
-		if allScopes {
-			return ""
+	byKindKey := map[string]map[string]parsedRow{}
+	var backendKeys []tfstatebackend.BackendLocatorKey
+	for rows.Next() {
+		var rowKind, key, origin, repo, stateAddr, driftScope, backendKind, locatorHash string
+		var rawAttrs []byte
+		if err := rows.Scan(&rowKind, &key, &origin, &repo, &stateAddr, &driftScope, &backendKind, &locatorHash, &rawAttrs); err != nil {
+			return nil, fmt.Errorf("scan cloud resource enrichment: %w", err)
 		}
-		return " AND ((scope.scope_kind = 'repository' AND scope.source_key = ANY(" + repoArg + "::text[])) OR " + alias + ".scope_id = ANY(" + scopeArg + "::text[]))"
+		var decoded map[string]any
+		if len(rawAttrs) > 0 {
+			if err := json.Unmarshal(rawAttrs, &decoded); err != nil {
+				return nil, fmt.Errorf("decode cloud resource attributes for %q: %w", key, err)
+			}
+		}
+		if byKindKey[rowKind] == nil {
+			byKindKey[rowKind] = map[string]parsedRow{}
+		}
+		byKindKey[rowKind][key] = parsedRow{
+			origin: strings.TrimSpace(origin), repo: strings.TrimSpace(repo),
+			stateAddr: strings.TrimSpace(stateAddr), driftScope: strings.TrimSpace(driftScope),
+			backendKind: strings.TrimSpace(backendKind), locatorHash: strings.TrimSpace(locatorHash),
+			attrs: decoded,
+		}
+		if rowKind == "state_match" && repo == "" && backendKind != "" && locatorHash != "" {
+			backendKeys = append(backendKeys, tfstatebackend.BackendLocatorKey{BackendKind: backendKind, LocatorHash: locatorHash})
+		}
 	}
-	return `WITH target_owners AS (
-  SELECT owner.uid, COALESCE(owner.winning_row->>'resource_type', '') AS resource_type, COALESCE(owner.winning_row->>'source_fact_id', '') AS source_fact_id,
-         COALESCE(owner.winning_row->>'arn', '') AS arn, COALESCE(owner.winning_row->>'management_origin', '') AS owner_management_origin,
-         COALESCE(owner.winning_row->>'owning_repo_id', '') AS owner_owning_repo_id, COALESCE(owner.winning_row->>'terraform_state_address', '') AS owner_state_address
-  FROM graph_node_owner AS owner WHERE owner.uid = ANY(` + uidSet + `::text[])
-)
-SELECT target.uid, target.resource_type,
-       COALESCE(NULLIF(BTRIM(identity_fact.payload->>'management_origin'), ''), NULLIF(BTRIM(target.owner_management_origin), ''), '') AS management_origin,
-       COALESCE(NULLIF(BTRIM(identity_fact.payload->>'owning_repo_id'), ''), NULLIF(BTRIM(drift_fact.payload->>'owning_repo_id'), ''), NULLIF(BTRIM(drift_fact.payload->>'config_repo_id'), ''), NULLIF(BTRIM(target.owner_owning_repo_id), ''), '') AS owning_repo_id,
-       COALESCE(NULLIF(BTRIM(identity_fact.payload->>'terraform_state_address'), ''), NULLIF(BTRIM(drift_fact.payload->>'matched_terraform_state_address'), ''), NULLIF(BTRIM(target.owner_state_address), ''), '') AS terraform_state_address,
-       COALESCE(source_fact.payload->'attributes', identity_fact.payload->'attributes', '{}'::jsonb) AS attributes
-FROM target_owners AS target
-LEFT JOIN LATERAL (SELECT src_fact.payload ` + cloudResourceActiveFactJoinAs("src_fact") + ` WHERE src_fact.fact_kind IN ('aws_resource', 'ec2_instance_posture', 's3_bucket_posture', 'rds_instance_posture') AND src_fact.fact_id = target.source_fact_id ` + cloudResourceActiveFactWhereAs("src_fact") + authFor("src_fact") + ` LIMIT 1) AS source_fact ON TRUE
-LEFT JOIN LATERAL (SELECT id_fact.payload ` + cloudResourceActiveFactJoinAs("id_fact") + ` WHERE id_fact.fact_kind = 'reducer_cloud_resource_identity' AND id_fact.payload->>'cloud_resource_uid' = target.uid ` + cloudResourceActiveFactWhereAs("id_fact") + authFor("id_fact") + ` ORDER BY id_fact.observed_at DESC, id_fact.fact_id DESC LIMIT 1) AS identity_fact ON TRUE
-LEFT JOIN LATERAL (SELECT dr_fact.payload ` + cloudResourceActiveFactJoinAs("dr_fact") + ` WHERE dr_fact.fact_kind IN ('reducer_aws_cloud_runtime_drift_finding', 'reducer_multi_cloud_runtime_drift_finding') AND (dr_fact.payload->>'cloud_resource_uid' = target.uid OR (target.arn <> '' AND dr_fact.payload->>'arn' = target.arn)) ` + cloudResourceActiveFactWhereAs("dr_fact") + authFor("dr_fact") + ` ORDER BY dr_fact.observed_at DESC, dr_fact.fact_id DESC LIMIT 1) AS drift_fact ON TRUE`, args
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate cloud resource enrichment: %w", err)
+	}
+
+	backendOwners := map[tfstatebackend.BackendLocatorKey]string{}
+	if len(backendKeys) > 0 {
+		resolved, err := tfstatebackend.NewResolver(tfstate.PostgresTerraformBackendQuery{DB: queryer}).ResolveConfigCommitsForBackends(ctx, backendKeys)
+		if err != nil {
+			return nil, fmt.Errorf("resolve terraform backend owners for cloud enrichment: %w", err)
+		}
+		for k, res := range resolved {
+			if res.Err == nil && strings.TrimSpace(res.Anchor.RepoID) != "" {
+				backendOwners[k] = strings.TrimSpace(res.Anchor.RepoID)
+			}
+		}
+	}
+
+	firstNonEmpty := func(vals ...string) string {
+		for _, v := range vals {
+			if trimmed := strings.TrimSpace(v); trimmed != "" {
+				return trimmed
+			}
+		}
+		return ""
+	}
+	out := make(map[string]CloudResourceEnrichment, len(targets))
+	for uid, target := range targets {
+		idRow := byKindKey["identity_fact"][uid]
+		srcRow := byKindKey["source_fact"][target.SourceFactID]
+		stRow := byKindKey["state_match"][target.ARN]
+		drUID := byKindKey["drift_uid"][uid]
+		drARN := byKindKey["drift_arn"][target.ARN]
+		backendOwner := backendOwners[tfstatebackend.BackendLocatorKey{BackendKind: stRow.backendKind, LocatorHash: stRow.locatorHash}]
+
+		owningRepo := firstNonEmpty(
+			idRow.repo, stRow.repo, backendOwner,
+			drUID.repo, canonicalRepoFromDriftScope(drUID.driftScope),
+			drARN.repo, canonicalRepoFromDriftScope(drARN.driftScope),
+			target.OwnerRepo,
+		)
+		if !allowsOwningRepoID(allScopes, allowedRepoIDs, owningRepo) {
+			owningRepo = ""
+		}
+		rawAttrs := srcRow.attrs
+		if len(rawAttrs) == 0 {
+			rawAttrs = idRow.attrs
+		}
+		out[uid] = CloudResourceEnrichment{
+			ManagementOrigin:      firstNonEmpty(idRow.origin, target.OwnerOrigin),
+			OwningRepoID:          owningRepo,
+			TerraformStateAddress: firstNonEmpty(idRow.stateAddr, drUID.stateAddr, drARN.stateAddr, stRow.stateAddr, target.OwnerStateAddress),
+			Attributes:            extractAllowlistedCloudResourceAttributes(target.ResourceType, rawAttrs),
+		}
+	}
+	return out, nil
 }

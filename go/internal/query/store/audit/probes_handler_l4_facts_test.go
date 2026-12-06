@@ -65,6 +65,7 @@ func cloudResourceListHandlerProbes() []handlerProbe {
 	return []handlerProbe{
 		get("every resource", "/api/v0/cloud/resources?limit=10"),
 		get("every filter", "/api/v0/cloud/resources?limit=10&provider=aws&resource_type=aws_s3_bucket&region=us-east-1&account_id=123"),
+		get("extended filters", "/api/v0/cloud/resources?limit=10&management_origin=declared&owning_repo_id=repository:r"),
 		get("keyset page", "/api/v0/cloud/resources?limit=10&after_resource_type=aws_s3_bucket&after_id=arn:a"),
 		get("summary by resource_type", "/api/v0/cloud/resources/summary?group_by=resource_type&provider=aws"),
 		get("summary by management_origin", "/api/v0/cloud/resources/summary?group_by=management_origin&provider=aws"),

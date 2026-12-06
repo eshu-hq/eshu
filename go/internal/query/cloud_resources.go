@@ -4,7 +4,6 @@
 package query
 
 import (
-	"fmt"
 	"net/http"
 	"time"
 
@@ -201,10 +200,15 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 			return
 		}
 	}
-	results, err := hydrateCloudResourcePage(identities, rows, enrichment)
+	results, err := hydrateCloudResourcePageWithAccess(identities, rows, enrichment, access)
 	if err != nil {
 		recordCloudResourceList(r.Context(), start, selectedRows, 0, truncated, "parity_error")
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, cloudResourceGraphProjectionFailedMessage)
+		return
+	}
+	if err := hydrateCloudResourceGraphOwnership(r.Context(), h.Neo4j, results, access); err != nil {
+		recordCloudResourceList(r.Context(), start, selectedRows, 0, truncated, "graph_error")
+		writeReadFailure(w, r, err, cloudResourceListCapability, cloudResourceGraphHydrationFailedMessage)
 		return
 	}
 	recordCloudResourceList(r.Context(), start, selectedRows, len(results), truncated, "ok")
@@ -381,97 +385,4 @@ func buildCloudResourceHydrationQuery(identities []CloudResourceListIdentity) (s
 		       n.terraform_state_address AS terraform_state_address
 	`
 	return cypher, map[string]any{"uids": uids}
-}
-
-func hydrateCloudResourcePage(
-	identities []CloudResourceListIdentity,
-	rows []map[string]any,
-	enrichment map[string]CloudResourceEnrichment,
-) ([]CloudResourceRow, error) {
-	want := make(map[string]CloudResourceListIdentity, len(identities))
-	for _, identity := range identities {
-		if identity.UID == "" || identity.ResourceType == "" {
-			return nil, fmt.Errorf("invalid owner-ledger identity")
-		}
-		if _, duplicate := want[identity.UID]; duplicate {
-			return nil, fmt.Errorf("duplicate owner-ledger identity")
-		}
-		want[identity.UID] = identity
-	}
-	byUID := make(map[string]CloudResourceRow, len(rows))
-	for _, graphRow := range rows {
-		uid := StringVal(graphRow, "uid")
-		identity, expected := want[uid]
-		if !expected {
-			return nil, fmt.Errorf("unexpected graph identity")
-		}
-		if _, duplicate := byUID[uid]; duplicate {
-			return nil, fmt.Errorf("duplicate graph identity")
-		}
-		row := cloudResourceRowFromGraph(graphRow, enrichment[uid])
-		if row.ID != uid || row.ResourceType != identity.ResourceType {
-			return nil, fmt.Errorf("graph identity differs from owner ledger")
-		}
-		byUID[uid] = row
-	}
-	results := make([]CloudResourceRow, 0, len(identities))
-	for _, identity := range identities {
-		row, ok := byUID[identity.UID]
-		if !ok {
-			return nil, fmt.Errorf("graph identity is missing")
-		}
-		results = append(results, row)
-	}
-	return results, nil
-}
-
-// cloudResourceRowFromGraph converts a graph result row into the wire shape.
-// service_name carries a known collector placeholder ("row.service_name") for
-// some nodes; that placeholder is dropped so the API never surfaces it.
-//
-// Rollout-window mask, not a permanent fixture: issue #5714/#5055 fixed the
-// writer (go/internal/storage/cypher/cloud/resource/node_writer.go) so no
-// FUTURE write can produce this literal, but a node written before that fix
-// deployed only self-heals on its next materialization (see this repo's
-// (#5714), "Data
-// repair"). Removal trigger: safe to delete once every AWS/Azure scope has
-// re-materialized at least once post-deploy (the normal case within one
-// collector sync cycle) — at that point no node can still carry the literal,
-// and this mask silently absorbing it would only hide a real regression
-// instead of surfacing it. Do not remove opportunistically; confirm a full
-// re-sync has actually happened first.
-func cloudResourceRowFromGraph(row map[string]any, enrichment CloudResourceEnrichment) CloudResourceRow {
-	serviceName := StringVal(row, "service_name")
-	if serviceName == "row.service_name" {
-		serviceName = ""
-	}
-	resourceType := StringVal(row, "resource_type")
-	managementOrigin := enrichment.ManagementOrigin
-	if managementOrigin == "" {
-		managementOrigin = StringVal(row, "management_origin")
-	}
-	owningRepoID := enrichment.OwningRepoID
-	if owningRepoID == "" {
-		owningRepoID = StringVal(row, "owning_repo_id")
-	}
-	stateAddress := enrichment.TerraformStateAddress
-	if stateAddress == "" {
-		stateAddress = StringVal(row, "terraform_state_address")
-	}
-	return CloudResourceRow{
-		ID:                    StringVal(row, "id"),
-		ResourceType:          resourceType,
-		Name:                  StringVal(row, "name"),
-		Provider:              StringVal(row, "provider"),
-		Region:                StringVal(row, "region"),
-		AccountID:             StringVal(row, "account_id"),
-		ARN:                   StringVal(row, "arn"),
-		ServiceName:           serviceName,
-		ServiceKind:           StringVal(row, "service_kind"),
-		State:                 StringVal(row, "state"),
-		ManagementOrigin:      managementOrigin,
-		OwningRepoID:          owningRepoID,
-		TerraformStateAddress: stateAddress,
-		Attributes:            mergeGraphCloudResourceAttributes(resourceType, row, enrichment.Attributes),
-	}
 }

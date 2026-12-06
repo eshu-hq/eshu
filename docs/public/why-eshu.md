@@ -65,7 +65,7 @@ It can ingest and correlate:
   deployment config, and shared resources
 
 The same query and truth model is exposed through 176 read-only MCP tools (with
-context-saving `router` modes), 281 HTTP API routes, 41 CLI command families,
+context-saving `router` modes), 282 HTTP API routes, 41 CLI command families,
 and a 42-page self-hosted Console with built-in OIDC/SAML/GitHub SSO, TOTP MFA,
 RBAC, and audit logs.
 

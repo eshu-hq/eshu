@@ -4,7 +4,9 @@
 package iac
 
 import (
+	"context"
 	"net/http"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
@@ -58,4 +60,167 @@ func writeIaCResourceEmptyPage(
 		querycontract.TruthBasisHybrid,
 		"empty caller-authorized current IaC inventory; no graph hydration required",
 	))
+}
+
+const maxStateResourceRepoFallbackBatches = 25
+
+func allowsStateResourceRepositoryQuery(access querycontract.RepositoryAccessFilter, repository string) bool {
+	if !access.Scoped() {
+		return true
+	}
+	trimmed := strings.TrimSpace(repository)
+	if trimmed == "" {
+		return true
+	}
+	return access.AllowsRepositoryID(trimmed)
+}
+
+func filterStateResourcesByGraphRepository(
+	ctx context.Context,
+	store InventoryStore,
+	graph querycontract.GraphQuery,
+	query string,
+	filter resourceFilter,
+	access querycontract.RepositoryAccessFilter,
+	targetCount int,
+) ([]InventoryCandidate, bool, error) {
+	if targetCount <= 0 {
+		return nil, false, nil
+	}
+	noRepoFilter := filter
+	noRepoFilter.Repository = ""
+	batchLimit := resourcesMaxLimit + 1
+	var matched []InventoryCandidate
+
+	for batch := 0; batch < maxStateResourceRepoFallbackBatches; batch++ {
+		noRepoFilter.Limit = batchLimit
+		candidates, err := searchActiveIaCInventory(ctx, store, resourceKindStateResource, query, noRepoFilter, access)
+		if err != nil {
+			return nil, false, err
+		}
+		if len(candidates) == 0 {
+			break
+		}
+		batchFilter := noRepoFilter
+		batchFilter.Limit = len(candidates)
+		batchFilter.CandidateIDs = make([]string, 0, len(candidates))
+		for _, c := range candidates {
+			batchFilter.CandidateIDs = append(batchFilter.CandidateIDs, c.ID)
+		}
+		cypher, params := buildIaCResourceQuery(batchFilter)
+		rows, err := graph.Run(ctx, cypher, params)
+		if err != nil {
+			return nil, true, err
+		}
+		if !searchHydrationMatches(candidates, rows) {
+			return nil, true, errIaCResourcesMismatch
+		}
+		batchRows := make([]resourceRow, 0, len(rows))
+		for _, row := range rows {
+			batchRows = append(batchRows, resourceRowFromGraph(resourceKindStateResource, row))
+		}
+		if err := hydrateMissingStateResourceRepos(ctx, graph, batchRows); err != nil {
+			return nil, true, err
+		}
+		repoByUID := make(map[string]string, len(batchRows))
+		for _, r := range batchRows {
+			repoByUID[r.ID] = r.RepoID
+		}
+		for _, c := range candidates {
+			if repoByUID[c.ID] == filter.Repository {
+				matched = append(matched, c)
+				if len(matched) >= targetCount {
+					return matched, false, nil
+				}
+			}
+		}
+		if len(candidates) < batchLimit {
+			break
+		}
+		last := candidates[len(candidates)-1]
+		noRepoFilter.AfterName = last.Name
+		noRepoFilter.AfterID = last.ID
+	}
+	return matched, false, nil
+}
+
+func hydrateMissingStateResourceRepos(
+	ctx context.Context,
+	graph querycontract.GraphQuery,
+	results []resourceRow,
+) error {
+	if graph == nil || len(results) == 0 {
+		return nil
+	}
+	var missingUIDs []string
+	seen := map[string]struct{}{}
+	for _, r := range results {
+		if r.RepoID != "" || r.ID == "" {
+			continue
+		}
+		if _, dup := seen[r.ID]; dup {
+			continue
+		}
+		seen[r.ID] = struct{}{}
+		missingUIDs = append(missingUIDs, r.ID)
+	}
+	if len(missingUIDs) == 0 {
+		return nil
+	}
+	cypher := "MATCH (c:TerraformResource)-[:MATCHES_STATE]->(s:TerraformStateResource)" +
+		" WHERE s.uid IN $uids" +
+		" RETURN s.uid AS uid, c.repo_id AS repo_id" +
+		" LIMIT $limit"
+	rows, err := graph.Run(ctx, cypher, map[string]any{
+		"uids":  missingUIDs,
+		"limit": len(missingUIDs),
+	})
+	if err != nil {
+		return err
+	}
+	repoByUID := make(map[string]string, len(rows))
+	for _, row := range rows {
+		uid := querycontract.StringVal(row, "uid")
+		repoID := querycontract.StringVal(row, "repo_id")
+		if uid != "" && repoID != "" {
+			if _, exists := repoByUID[uid]; !exists {
+				repoByUID[uid] = repoID
+			}
+		}
+	}
+	for i := range results {
+		if results[i].RepoID == "" {
+			if repoID := repoByUID[results[i].ID]; repoID != "" {
+				results[i].RepoID = repoID
+			}
+		}
+	}
+	return nil
+}
+
+func resolveIaCResourceCandidates(
+	ctx context.Context,
+	inv InventoryStore,
+	graph querycontract.GraphQuery,
+	kind resourceKind,
+	query string,
+	filter resourceFilter,
+	access querycontract.RepositoryAccessFilter,
+	limitPlusOne int,
+) ([]InventoryCandidate, string, string, error) {
+	candidates, err := searchActiveIaCInventory(ctx, inv, kind, query, filter, access)
+	if err != nil {
+		return nil, "inventory_search_error", iacResourcesSearchFailedMessage, err
+	}
+	if kind == resourceKindStateResource && filter.Repository != "" && len(candidates) == 0 && allowsStateResourceRepositoryQuery(access, filter.Repository) {
+		var graphFailed bool
+		candidates, graphFailed, err = filterStateResourcesByGraphRepository(ctx, inv, graph, query, filter, access, limitPlusOne)
+		if err != nil {
+			if graphFailed {
+				return nil, "graph_error", iacResourcesGraphFailedMessage, err
+			}
+			return nil, "inventory_search_error", iacResourcesSearchFailedMessage, err
+		}
+	}
+	return candidates, "", "", nil
 }

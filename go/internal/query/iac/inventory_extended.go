@@ -16,20 +16,28 @@ import (
 
 const stateResourceInventorySearchSQL = `
 WITH active_state_resources AS (
-  SELECT fact.scope_id,
+  SELECT BTRIM(fact.scope_id) AS scope_id,
          fact.generation_id,
-         COALESCE(snap.lineage, '') AS lineage,
-         COALESCE(fact.payload->>'address', '') AS address,
-         COALESCE(fact.payload->>'resource_type', '') AS item_type,
-         COALESCE(fact.payload->>'provider', '') AS provider,
-         COALESCE(fact.payload->>'module', '') AS module_raw,
-         COALESCE(fact.payload->>'config_repo_id', fact.payload->>'repo_id', '') AS repo_id,
+         COALESCE(NULLIF(BTRIM(snap.lineage), ''), '') AS lineage,
+         COALESCE(NULLIF(BTRIM(fact.payload->>'address'), ''), '') AS address,
+         COALESCE(
+           NULLIF(BTRIM(fact.payload->>'type'), ''),
+           NULLIF(BTRIM(fact.payload->>'resource_type'), ''),
+           ''
+         ) AS item_type,
+         COALESCE(NULLIF(BTRIM(fact.payload->>'provider'), ''), '') AS provider_raw,
+         COALESCE(NULLIF(BTRIM(fact.payload->>'module'), ''), '') AS module_raw,
+         COALESCE(
+           NULLIF(BTRIM(fact.payload->>'config_repo_id'), ''),
+           NULLIF(BTRIM(fact.payload->>'repo_id'), ''),
+           ''
+         ) AS repo_id,
          CASE
-           WHEN COALESCE(fact.payload->>'address', '') LIKE 'module."%'
-             THEN split_part(fact.payload->>'address', '"', 2)
-           WHEN COALESCE(fact.payload->>'address', '') LIKE 'module.%'
-             THEN split_part(split_part(substr(fact.payload->>'address', 8), '.', 1), '[', 1)
-           ELSE COALESCE(fact.payload->>'module', '')
+           WHEN COALESCE(BTRIM(fact.payload->>'address'), '') LIKE 'module."%'
+             THEN split_part(BTRIM(fact.payload->>'address'), '"', 2)
+           WHEN COALESCE(BTRIM(fact.payload->>'address'), '') LIKE 'module.%'
+             THEN split_part(split_part(substr(BTRIM(fact.payload->>'address'), 8), '.', 1), '[', 1)
+           ELSE COALESCE(NULLIF(BTRIM(fact.payload->>'module'), ''), '')
          END AS module_name,
          generation.ingested_at,
          fact.fact_id
@@ -38,44 +46,115 @@ WITH active_state_resources AS (
     ON fact.scope_id = generation.scope_id
    AND fact.generation_id = generation.generation_id
   LEFT JOIN LATERAL (
-    SELECT COALESCE(sf.payload->>'lineage', '') AS lineage
+    SELECT COALESCE(NULLIF(BTRIM(sf.payload->>'lineage'), ''), '') AS lineage
     FROM fact_records AS sf
     WHERE sf.scope_id = fact.scope_id
       AND sf.generation_id = fact.generation_id
       AND sf.fact_kind = 'terraform_state_snapshot'
       AND sf.is_tombstone = FALSE
-    ORDER BY sf.observed_at DESC, sf.fact_id DESC
+    ORDER BY sf.fact_id DESC
     LIMIT 1
   ) AS snap ON TRUE
   WHERE generation.status = 'active'
     AND fact.fact_kind = 'terraform_state_resource'
     AND fact.is_tombstone = FALSE
-    AND COALESCE(fact.payload->>'address', '') <> ''
+    AND COALESCE(NULLIF(BTRIM(fact.payload->>'address'), ''), '') <> ''
     AND (
       NOT $1::boolean
-      OR COALESCE(fact.payload->>'config_repo_id', fact.payload->>'repo_id', '') = ANY($2::text[])
+      OR COALESCE(
+           NULLIF(BTRIM(fact.payload->>'config_repo_id'), ''),
+           NULLIF(BTRIM(fact.payload->>'repo_id'), ''),
+           ''
+         ) = ANY($2::text[])
       OR fact.scope_id = ANY($3::text[])
     )
+),
+normalized_state_resources AS (
+  SELECT scope_id,
+         generation_id,
+         lineage,
+         address,
+         item_type,
+         provider_raw,
+         COALESCE(
+           NULLIF(
+             LOWER(
+               BTRIM(
+                 CASE
+                   WHEN strpos(provider_raw, '/') > 0
+                     THEN split_part(
+                       split_part(
+                         split_part(provider_raw, '/', array_length(string_to_array(provider_raw, '/'), 1)),
+                         '"]', 1
+                       ),
+                       '.', 1
+                     )
+                   WHEN provider_raw LIKE 'provider.%'
+                     THEN split_part(substr(provider_raw, 10), '.', 1)
+                   ELSE split_part(trim(both '"' FROM provider_raw), '.', 1)
+                 END
+               )
+             ),
+             ''
+           ),
+           NULLIF(LOWER(split_part(item_type, '_', 1)), ''),
+           ''
+         ) AS provider_short,
+         module_raw,
+         module_name,
+         repo_id,
+         ingested_at,
+         fact_id
+  FROM active_state_resources
+),
+filtered_state_resources AS (
+  SELECT scope_id,
+         generation_id,
+         lineage,
+         address,
+         ingested_at,
+         fact_id
+  FROM normalized_state_resources
+  WHERE (
+      $5::text = ''
+      OR strpos(lower(address), lower($5)) > 0
+      OR strpos(lower(item_type), lower($5)) > 0
+      OR strpos(lower(provider_raw), lower($5)) > 0
+      OR strpos(lower(provider_short), lower($5)) > 0
+      OR strpos(lower(module_name), lower($5)) > 0
+      OR strpos(lower(repo_id), lower($5)) > 0
+      OR strpos(lower('TerraformStateResource'), lower($5)) > 0
+      OR strpos(lower($4), lower($5)) > 0
+    )
+    AND ($6::text = '' OR item_type = $6)
+    AND ($7::text = '' OR lower(provider_raw) = lower($7) OR provider_short = lower($7))
+    AND ($8::text = '' OR module_name = $8 OR module_raw = $8)
+    AND ($9::text = '' OR repo_id = $9)
+),
+deduped_state_resources AS (
+  SELECT DISTINCT ON (scope_id, lineage, address)
+         scope_id,
+         generation_id,
+         lineage,
+         address
+  FROM filtered_state_resources
+  ORDER BY scope_id, lineage, address, ingested_at DESC, fact_id DESC
+),
+boundary_addresses AS (
+  SELECT DISTINCT address
+  FROM deduped_state_resources
+  WHERE ($10::text = '' OR address >= $10)
+  ORDER BY address
+  LIMIT $11
 )
-SELECT scope_id, generation_id, lineage, address
-FROM active_state_resources
-WHERE (
-    $5::text = ''
-    OR strpos(lower(address), lower($5)) > 0
-    OR strpos(lower(item_type), lower($5)) > 0
-    OR strpos(lower(provider), lower($5)) > 0
-    OR strpos(lower(module_name), lower($5)) > 0
-    OR strpos(lower(repo_id), lower($5)) > 0
-    OR strpos(lower('TerraformStateResource'), lower($5)) > 0
-    OR strpos(lower($4), lower($5)) > 0
-  )
-  AND ($6::text = '' OR item_type = $6)
-  AND ($7::text = '' OR provider = $7)
-  AND ($8::text = '' OR module_name = $8 OR module_raw = $8)
-  AND ($9::text = '' OR repo_id = $9)
-  AND ($10::text = '' OR address >= $10)
-ORDER BY address, scope_id, fact_id
-LIMIT $11`
+SELECT deduped.scope_id,
+       deduped.generation_id,
+       deduped.lineage,
+       deduped.address
+FROM deduped_state_resources AS deduped
+JOIN boundary_addresses AS boundary
+  ON boundary.address = deduped.address
+ORDER BY deduped.address, deduped.scope_id, deduped.lineage`
 
 const moduleMetadataLookupSQL = `
 SELECT COALESCE(fact.payload->>'repo_id', '') AS repo_id,
@@ -101,20 +180,25 @@ ORDER BY generation.ingested_at DESC, fact.fact_id DESC`
 
 // searchStateResources selects active terraform_state_resource candidates from
 // Postgres, derives each node's canonical TerraformStateResource uid, and
-// applies deterministic (name, id) keyset pagination.
+// applies deterministic (name, id) keyset pagination. Because multiple state
+// scopes can share the same address at a page boundary while sorting by the
+// Go-computed UID, SQL deduplicates (scope_id, lineage, address) and returns
+// every scope sharing any of the LIMIT+1 boundary addresses before Go sorts
+// and truncates.
 func (s PostgresIaCInventoryStore) searchStateResources(
 	ctx context.Context,
 	search InventorySearch,
 	access querycontract.RepositoryAccessFilter,
 ) ([]InventoryCandidate, error) {
+	if search.Limit <= 0 {
+		return nil, nil
+	}
 	afterName := strings.TrimSpace(search.AfterName)
 	afterID := strings.TrimSpace(search.AfterID)
-	fetchLimit := search.Limit
-	if afterName != "" {
-		// Fetch extra headroom when resuming mid-address so same-address ties
-		// across distinct state scopes do not starve the requested page.
-		fetchLimit = search.Limit + 64
-	}
+	// Request limit+1 distinct boundary addresses (and all scopes sharing those
+	// addresses) so same-address ties spanning >64 scopes cannot truncate early
+	// or miss earlier-sorting UIDs when afterName is empty or mid-page.
+	fetchAddressLimit := search.Limit + 1
 	rows, err := s.db.QueryContext(
 		ctx,
 		stateResourceInventorySearchSQL,
@@ -128,7 +212,7 @@ func (s PostgresIaCInventoryStore) searchStateResources(
 		strings.TrimSpace(search.Module),
 		strings.TrimSpace(search.Repository),
 		afterName,
-		fetchLimit,
+		fetchAddressLimit,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("search active terraform state resources: %w", err)
@@ -246,7 +330,7 @@ func (s PostgresIaCInventoryStore) LookupModuleMetadata(
 		}
 		var entries []map[string]any
 		if err := json.Unmarshal(rawModules, &entries); err != nil {
-			continue
+			return nil, fmt.Errorf("decode terraform module metadata for %q (%s): %w", repoID, relPath, err)
 		}
 		for _, entry := range entries {
 			name := querycontract.StringVal(entry, "name")

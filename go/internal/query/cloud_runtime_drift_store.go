@@ -6,6 +6,9 @@ package query
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"sort"
+	"strings"
 
 	"go.opentelemetry.io/otel"
 
@@ -109,4 +112,152 @@ func multiCloudRuntimeDriftRowFromStore(
 		RecommendedAction:            row.RecommendedAction,
 		DriftedAttributes:            driftedAttributesFromEvidence(row.Evidence),
 	}
+}
+
+func (s *PostgresCloudResourceListStore) summarizeOwnerOriginBatch(
+	ctx context.Context,
+	uids []string,
+	filter CloudResourceSummaryFilter,
+	matches cloudResourceFactMatches,
+) ([]struct{ uid, ownerOrigin, groupKey string }, error) {
+	if len(uids) == 0 {
+		return nil, nil
+	}
+	args := make([]any, 0, 12)
+	bind := func(v any) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
+	auth := cloudResourceActiveFactAuth(filter.AllScopes, filter.AllowedRepositoryIDs, filter.AllowedScopeIDs, bind)
+	conditions := []string{
+		"owner.uid = ANY(" + bind(uids) + "::text[])",
+		"owner.winning_row->>'resource_type' IS NOT NULL",
+		"owner.winning_row->>'resource_type' <> 'aws_appsync_api_key' AND owner.winning_row->>'data_type' IS DISTINCT FROM 'aws_appsync_api_key'",
+		"COALESCE((SELECT TRUE " + cloudResourceActiveFactJoinAs("fact") +
+			" WHERE fact.fact_id = owner.winning_row->>'source_fact_id' " + cloudResourceActiveFactWhereAs("fact") + auth +
+			" AND fact.payload->>'resource_type' IS DISTINCT FROM 'aws_appsync_api_key' AND fact.payload->>'data_type' IS DISTINCT FROM 'aws_appsync_api_key' LIMIT 1 ), FALSE)",
+	}
+	if filter.Provider != "" {
+		conditions = append(conditions, "owner.winning_row->>'collector_kind' = "+bind(filter.Provider))
+	}
+	if filter.ResourceType != "" {
+		conditions = append(conditions, "owner.winning_row->>'resource_type' = "+bind(filter.ResourceType))
+	}
+	if filter.Region != "" {
+		conditions = append(conditions, "owner.winning_row->>'region' = "+bind(filter.Region))
+	}
+	if filter.AccountID != "" {
+		conditions = append(conditions, "owner.winning_row->>'account_id' = "+bind(filter.AccountID))
+	}
+	conditions = appendExtendedCloudResourceFilterConditions(conditions, CloudResourceListPageFilter{
+		ServiceKind: filter.ServiceKind, State: filter.State, OwningRepoID: filter.OwningRepoID, Query: filter.Query,
+		AllScopes: filter.AllScopes, AllowedRepositoryIDs: filter.AllowedRepositoryIDs, AllowedScopeIDs: filter.AllowedScopeIDs,
+	}, matches, bind)
+
+	var groupExpr string
+	switch filter.GroupBy {
+	case "account_id":
+		groupExpr = "COALESCE(NULLIF(BTRIM(owner.winning_row->>'account_id'), ''), 'unknown')"
+	case "region":
+		groupExpr = "COALESCE(NULLIF(BTRIM(owner.winning_row->>'region'), ''), 'unknown')"
+	case "management_origin":
+		groupExpr = "COALESCE(NULLIF(BTRIM(owner.winning_row->>'management_origin'), ''), 'unknown')"
+	default:
+		groupExpr = "COALESCE(NULLIF(BTRIM(owner.winning_row->>'resource_type'), ''), 'unknown')"
+	}
+	q := "SELECT owner.uid, COALESCE(NULLIF(BTRIM(owner.winning_row->>'management_origin'), ''), 'unknown'), " + groupExpr +
+		" FROM graph_node_owner AS owner WHERE " + strings.Join(conditions, "\n  AND ")
+
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("summarize owner origin batch: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []struct{ uid, ownerOrigin, groupKey string }
+	for rows.Next() {
+		var item struct{ uid, ownerOrigin, groupKey string }
+		if err := rows.Scan(&item.uid, &item.ownerOrigin, &item.groupKey); err != nil {
+			return nil, fmt.Errorf("scan owner origin batch: %w", err)
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+func (s *PostgresCloudResourceListStore) applyCloudResourceSummaryOriginOverrides(
+	ctx context.Context,
+	filter CloudResourceSummaryFilter,
+	matches cloudResourceFactMatches,
+	base CloudResourceSummary,
+	fetchLimit int,
+) (CloudResourceSummary, error) {
+	counts := make(map[string]int64, len(base.Groups)+4)
+	for _, g := range base.Groups {
+		counts[g.Key] = g.Count
+	}
+	lastUID := ""
+	for b := 0; b < cloudOriginMaxBatches; b++ {
+		batch, nextLast, err := s.queryLatestOriginOverrideBatch(
+			ctx, lastUID, filter.Provider, filter.ResourceType, filter.AccountID,
+			filter.AllScopes, filter.AllowedRepositoryIDs, filter.AllowedScopeIDs,
+		)
+		if err != nil {
+			return CloudResourceSummary{}, err
+		}
+		if len(batch) == 0 {
+			break
+		}
+		uids := make([]string, 0, len(batch))
+		effByUID := make(map[string]string, len(batch))
+		for _, item := range batch {
+			uids = append(uids, item.uid)
+			effByUID[item.uid] = item.origin
+		}
+		ownerRows, err := s.summarizeOwnerOriginBatch(ctx, uids, filter, matches)
+		if err != nil {
+			return CloudResourceSummary{}, err
+		}
+		for _, r := range ownerRows {
+			effOrigin := effByUID[r.uid]
+			if effOrigin == "" || effOrigin == r.ownerOrigin {
+				continue
+			}
+			if filter.ManagementOrigin == "" {
+				counts[r.ownerOrigin]--
+				counts[effOrigin]++
+				continue
+			}
+			bucket := r.groupKey
+			if filter.GroupBy == "management_origin" {
+				bucket = filter.ManagementOrigin
+			}
+			if r.ownerOrigin == filter.ManagementOrigin && effOrigin != filter.ManagementOrigin {
+				counts[bucket]--
+			} else if r.ownerOrigin != filter.ManagementOrigin && effOrigin == filter.ManagementOrigin {
+				counts[bucket]++
+			}
+		}
+		if len(batch) < cloudOriginOverrideBatchSize {
+			break
+		}
+		lastUID = nextLast
+	}
+
+	var total int64
+	groups := make([]CloudResourceSummaryGroup, 0, len(counts))
+	for key, count := range counts {
+		if count <= 0 {
+			continue
+		}
+		total += count
+		groups = append(groups, CloudResourceSummaryGroup{Key: key, Count: count})
+	}
+	sort.Slice(groups, func(i, j int) bool {
+		if groups[i].Count != groups[j].Count {
+			return groups[i].Count > groups[j].Count
+		}
+		return groups[i].Key < groups[j].Key
+	})
+	truncated := len(groups) > fetchLimit
+	if truncated {
+		groups = groups[:fetchLimit]
+	}
+	return CloudResourceSummary{Total: total, Groups: groups, Truncated: truncated}, nil
 }

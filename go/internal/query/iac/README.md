@@ -246,3 +246,27 @@ admit both shapes while rejecting malformed trailing-colon grants
 service slices as `<service> in <region> (account ...<last4>)` and 3-part
 regional scopes (`Service == ""`) as `<region> (account ...<last4>)` (or
 `account unknown`), without claiming `"all services"`.
+
+## Extended resource browse kinds
+
+`GET /api/v0/iac/resources` also supports extended browse kinds (`state-resource`,
+`backend`, and `module` alongside `all`) through `InventoryStore.SearchExtended`:
+
+- `kind=state-resource` reads active-generation `terraform_state_resource` facts,
+  accepting either Terraform state `type` or legacy `resource_type`, normalizing
+  qualified Terraform provider strings (`provider["..."]`, `provider.*`, plus
+  leading `<provider>_` fallback from `item_type`) to match short provider
+  filters, deduplicating `(scope_id, lineage, address)` deterministically, and
+  loading every row sharing boundary addresses before `(name, id)` cursor
+  filtering so shared-address state scopes do not skip or drop across pages.
+- Repository resolution for `state-resource` reads payload `config_repo_id` /
+  `repo_id` in Postgres and falls back to bounded graph hydration over
+  `:TerraformStateResource.config_repo_id` and incoming
+  `(:TerraformResource)-[:MATCHES_STATE]->(:TerraformStateResource)` edges
+  (`filterStateResourcesByGraphRepository` / `hydrateMissingStateResourceRepos`);
+  when a caller requests `repository` on `state-resource` without inline payload
+  ownership keys, Postgres omits the inline `config_repo_id`/`repo_id` filter
+  unless graph filtering proves membership, and scoped callers always fail
+  closed on ungranted repositories.
+- `LookupModuleMetadata` returns a wrapped error if module manifest JSON fails
+  to unmarshal rather than returning blank metadata silently.

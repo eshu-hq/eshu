@@ -182,10 +182,10 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 		Limit: limit + 1,
 	}
 	query := querycontract.QueryParam(r, "q")
-	candidates, err := searchActiveIaCInventory(r.Context(), h.Inventory, kind, query, filter, access)
+	candidates, errReason, errMsg, err := resolveIaCResourceCandidates(r.Context(), h.Inventory, h.Graph, kind, query, filter, access, limit+1)
 	if err != nil {
-		metrics.recordError(r.Context(), string(kind), "inventory_search_error")
-		writeIaCReadFailure(w, r, err, ResourcesCapability, iacResourcesSearchFailedMessage)
+		metrics.recordError(r.Context(), string(kind), errReason)
+		writeIaCReadFailure(w, r, err, ResourcesCapability, errMsg)
 		return
 	}
 	filter.CandidateIDs = make([]string, 0, len(candidates))
@@ -216,6 +216,13 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 	results := make([]resourceRow, 0, len(rows))
 	for _, row := range rows {
 		results = append(results, resourceRowFromGraph(kind, row))
+	}
+	if kind == resourceKindStateResource && len(results) > 0 {
+		if err := hydrateMissingStateResourceRepos(r.Context(), h.Graph, results); err != nil {
+			metrics.recordError(r.Context(), string(kind), "graph_error")
+			writeIaCReadFailure(w, r, err, ResourcesCapability, iacResourcesGraphFailedMessage)
+			return
+		}
 	}
 	if kind == resourceKindModule && len(results) > 0 {
 		if err := hydrateModuleMetadata(r.Context(), h.Inventory, results, access); err != nil {
