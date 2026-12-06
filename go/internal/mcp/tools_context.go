@@ -17,7 +17,7 @@ func entityWorkloadContextTools() []ToolDefinition {
 					},
 					"name": map[string]any{
 						"type":        "string",
-						"description": "Deprecated alias for query; when non-empty, the route sends name instead of query.",
+						"description": "Deprecated override for query; query must still be supplied — when non-empty, the route sends name instead of query.",
 					},
 					"type": map[string]any{
 						"type":        "string",

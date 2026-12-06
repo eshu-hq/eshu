@@ -144,7 +144,7 @@ func contentTools() []ToolDefinition {
 					},
 					"query": map[string]any{
 						"type":        "string",
-						"description": "Deprecated alias for pattern; when non-empty, takes precedence over pattern.",
+						"description": "Deprecated override for pattern; pattern must still be supplied — when non-empty, takes precedence over pattern.",
 					},
 					"repo_id": map[string]any{
 						"type":        "string",
@@ -197,7 +197,7 @@ func contentTools() []ToolDefinition {
 					},
 					"query": map[string]any{
 						"type":        "string",
-						"description": "Deprecated alias for pattern; when non-empty, takes precedence over pattern.",
+						"description": "Deprecated override for pattern; pattern must still be supplied — when non-empty, takes precedence over pattern.",
 					},
 					"repo_id": map[string]any{
 						"type":        "string",

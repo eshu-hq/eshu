@@ -5,6 +5,7 @@ package mcp
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -50,8 +51,12 @@ func TestContentSearchSchemasDeclareQueryAndRepoID(t *testing.T) {
 			if got, want := prop["type"], "string"; got != want {
 				t.Fatalf("tool %s.%s type = %#v, want %q", name, field, got, want)
 			}
-			if desc, _ := prop["description"].(string); desc == "" {
+			desc, _ := prop["description"].(string)
+			if desc == "" {
 				t.Fatalf("tool %s.%s description is empty", name, field)
+			}
+			if field == "query" && (!strings.Contains(strings.ToLower(desc), "deprecated") || !strings.Contains(desc, "pattern must still be supplied")) {
+				t.Fatalf("tool %s.query description = %q, want deprecated override noting pattern must still be supplied", name, desc)
 			}
 		}
 		if got, want := schema["required"], []string{"pattern"}; !reflect.DeepEqual(got, want) {

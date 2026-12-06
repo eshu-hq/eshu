@@ -59,8 +59,8 @@ func TestResolveEntitySchemaDeclaresOptionalNameAlias(t *testing.T) {
 	if got, want := nameProp["type"], "string"; got != want {
 		t.Fatalf("resolve_entity.name type = %#v, want %q", got, want)
 	}
-	if desc, _ := nameProp["description"].(string); !strings.Contains(strings.ToLower(desc), "deprecated") || !strings.Contains(desc, "query") {
-		t.Fatalf("resolve_entity.name description = %q, want deprecated alias for query", desc)
+	if desc, _ := nameProp["description"].(string); !strings.Contains(strings.ToLower(desc), "deprecated") || !strings.Contains(desc, "query must still be supplied") {
+		t.Fatalf("resolve_entity.name description = %q, want deprecated override noting query must still be supplied", desc)
 	}
 	if got, want := schema["required"], []string{"query"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("resolve_entity required = %#v, want %#v", got, want)

@@ -34,7 +34,7 @@ type divergenceClass struct {
 // validatorDivergenceClasses are checked in order; the first match wins.
 var validatorDivergenceClasses = []divergenceClass{
 	{
-		id: "A", name: "undocumented alias", divergence: true,
+		id: "A", name: "alias without required field", divergence: true,
 		evidence: "mcp/content contentSearchBody sends query when pattern is absent; " +
 			"mcp/entity/resolution resolveEntityBody sends the legacy name key",
 		match: func(tool string, _ any, args map[string]any, errs []router.FieldError) bool {
@@ -196,9 +196,11 @@ func registrySchema(t *testing.T, name string) any {
 }
 
 // TestDivergenceClassAPinsTheQueryAlias pins class A: dispatch builds a route
-// for search_entity_content with query and no pattern, and the validator names
-// the missing pattern. When a later change adds query to the schema, this
-// fails and class A should shrink.
+// for search_entity_content with query and no pattern (or resolve_entity with
+// name and no query), and the validator names the missing required field. The
+// aliases are advertised as optional overrides while the existing required
+// lists stay unchanged; if a later change stops requiring pattern or query,
+// this fails and class A should shrink.
 func TestDivergenceClassAPinsTheQueryAlias(t *testing.T) {
 	t.Parallel()
 

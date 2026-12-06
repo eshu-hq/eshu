@@ -184,13 +184,17 @@ and `eshu_dp_mcp_router_target_rank`, plus the `mcp.router.find` and
 `call_tool` validates against the advertised `inputSchema` with no tolerance; a
 direct `tools/call` goes straight to the route builder. Five recorded classes
 of call can succeed directly but are refused by `call_tool` with a field error
-that names the schema's rule (arbiter ruling on #8757). The schemas stay as
-they are, because widening them would change `tools/list` for the `full`
-surface.
+that names the schema's rule (arbiter ruling on #8757). Optional route-read
+properties (`name` on `resolve_entity`, `query` and `repo_id` on
+`search_file_content` and `search_entity_content`, and `exclude_decorated_with`
+on `analyze_code_relationships`) are declared in the advertised schemas while
+keeping the existing `required` lists (`query` on `resolve_entity`, `pattern`
+on the content-search tools) unchanged so `tools/list` preserves its required
+contract.
 
 | Class | Direct call | `call_tool` | Handler evidence |
 | --- | --- | --- | --- |
-| A, undocumented alias | `search_entity_content` / `search_file_content` with `query` and no `pattern`; `resolve_entity` with the legacy `name`/`type` keys | `pattern` or `query` is required | `mcp/content` `contentSearchBody` sends `query` when `pattern` is absent; `mcp/entity/resolution` `resolveEntityBody` sends `name` |
+| A, alias without required field | `search_entity_content` / `search_file_content` with `query` and no `pattern`; `resolve_entity` with `name` and no `query` | `pattern` or `query` is required (the alias is advertised as an optional override but refused when sent alone without the required field) | `mcp/content` `contentSearchBody` sends `query` when `pattern` is absent; `mcp/entity/resolution` `resolveEntityBody` sends `name` |
 | B, enum case | `execute_language_query` with `entity_type: "Function"` | `entity_type` must be one of the lowercase values | `query/language` `Handler.handleLanguageQuery` lowercases `entity_type` |
 | D, off-enum list filter | `list_ci_cd_run_correlations` `outcome`, `list_sbom_attestation_attachments` `attachment_status`, `list_secrets_iam_*` `state` outside the enum | the filter must be one of the enum values | the list handlers pass the filter to the store, which matches no rows |
 | E, wrong type defaulted | a wrong JSON type on one of the fields listed per tool, such as `list_indexed_repositories` `limit: "25"` | the field must have the schema type | dispatch's argument helpers (`routecontract` `Arguments.String`, `IntOr`, `BoolOr`, `StringSlice`; root `str`, `intOr`, `boolOr`) drop the value or use the default |
@@ -212,7 +216,7 @@ tables, not keyword matches: `routed_call_divergence_tables_test.go` lists each
 tool and field set with its evidence, and a rejection no row lists fails the
 test (`TestDifferentialRefusesUnlistedRejections` seeds one of each kind). Each
 class has a live witness, A and B have pinning tests that fail once a schema
-accepts the alias or case.
+stops requiring the primary field for the alias or accepts the enum case.
 
 Staleness is checked per class, not per row. A row is re-proven only when a
 literal dispatch-test map, a sweep map, or a witness hits it; a row seen only
