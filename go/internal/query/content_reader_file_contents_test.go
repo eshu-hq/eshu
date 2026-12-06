@@ -4,9 +4,13 @@
 package query
 
 import (
+	"bytes"
 	"context"
 	"database/sql/driver"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -330,4 +334,90 @@ func TestContentReaderGetFileBodies(t *testing.T) {
 			t.Fatalf("rows.Err = (%v, %v), want (nil, boom)", files, err)
 		}
 	})
+}
+
+func TestContentReaderGetFileLinesRangeBoundaries(t *testing.T) {
+	t.Parallel()
+
+	const body = "l1\nl2\nl3\nl4\nl5"
+	for _, tc := range []struct {
+		name               string
+		startLine, endLine int
+		wantContent        string
+		wantLineCount      int
+	}{
+		{"normal range", 2, 4, "l2\nl3\nl4", 3},
+		{"single line", 3, 3, "l3", 1},
+		{"end equals start minus 1", 5, 4, "", 0},
+		{"end equals start minus 2", 5, 3, "", 0},
+		{"start 5 end 2", 5, 2, "", 0},
+		{"start 5 end 1", 5, 1, "", 0},
+		{"start past eof", 6, 10, "", 0},
+		{"start past eof inverted", 9, 2, "", 0},
+		{"end zero reads to eof", 3, 0, "l3\nl4\nl5", 3},
+		{"start zero clamps to 1", 0, 2, "l1\nl2", 2},
+	} {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			sqlDB := openContentReaderTestDB(t, []contentReaderQueryResult{{
+				columns: getFileContentsColumns,
+				rows: [][]driver.Value{
+					{"repository:r_1", "src/app.go", "abc123", body, "h-1", int64(5), "go", ""},
+				},
+			}})
+
+			got, err := NewContentReader(sqlDB).GetFileLines(context.Background(), "repository:r_1", "src/app.go", tc.startLine, tc.endLine)
+			if err != nil {
+				t.Fatalf("GetFileLines(%d, %d) error = %v", tc.startLine, tc.endLine, err)
+			}
+			if got == nil {
+				t.Fatalf("GetFileLines(%d, %d) = nil, want FileContent", tc.startLine, tc.endLine)
+			}
+			if got.Content != tc.wantContent || got.LineCount != tc.wantLineCount {
+				t.Fatalf("GetFileLines(%d, %d) = (content=%q, line_count=%d), want (%q, %d)",
+					tc.startLine, tc.endLine, got.Content, got.LineCount, tc.wantContent, tc.wantLineCount)
+			}
+		})
+	}
+}
+
+func TestNewCoreServeMuxFileLinesInvertedRangeReturnsEmpty(t *testing.T) {
+	t.Parallel()
+
+	sqlDB := openContentReaderTestDB(t, []contentReaderQueryResult{{
+		columns: getFileContentsColumns,
+		rows: [][]driver.Value{
+			{"repository:r_1", "src/app.go", "abc123", "l1\nl2\nl3\nl4\nl5", "h-1", int64(5), "go", ""},
+		},
+	}})
+	mux, err := NewCoreServeMux(CoreServeDeps{
+		DB:      sqlDB,
+		Profile: ProfileLocalAuthoritative,
+	})
+	if err != nil {
+		t.Fatalf("NewCoreServeMux() error = %v", err)
+	}
+
+	req := httptest.NewRequest(
+		http.MethodPost,
+		"/api/v0/content/files/lines",
+		bytes.NewBufferString(`{"repo_id":"repository:r_1","relative_path":"src/app.go","start_line":5,"end_line":2}`),
+	)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	var got struct {
+		Content   string `json:"content"`
+		LineCount int    `json:"line_count"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode response: %v; body = %s", err, rec.Body.String())
+	}
+	if got.Content != "" || got.LineCount != 0 {
+		t.Fatalf("response = %+v, want empty content with line_count 0", got)
+	}
 }
