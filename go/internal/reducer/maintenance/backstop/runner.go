@@ -354,5 +354,5 @@ func ownerShardOffset(owner string, shardCount int) int {
 	}
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(owner))
-	return int(h.Sum32() % uint32(shardCount))
+	return int(h.Sum32()&0x7fffffff) % shardCount
 }
