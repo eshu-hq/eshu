@@ -172,24 +172,34 @@ func TestTargetedMaintenanceInterleavingsMatchWholePass(t *testing.T) {
 		}
 	})
 
-	t.Run("catalog_change_is_refused", func(t *testing.T) {
+	t.Run("catalog_change_onboards_new_partition_and_preserves_stale_siblings", func(t *testing.T) {
 		p := newTargetedDiffPair(t)
 		seedTargetedCorpus(p)
 		p.Prepass()
+		var oldDepFP string
+		if err := p.Targeted.QueryRowContext(p.Ctx, `SELECT catalog_fingerprint FROM deferred_backfill_partition_memo WHERE scope_id = 'git:dep' AND generation_id = 'dep-1'`).Scan(&oldDepFP); err != nil {
+			t.Fatalf("read pre-onboarding dep memo: %v", err)
+		}
 		p.GitRepo("git:new", "new-1", "repo-new", "inventory-svc")
 		p.TerraformRef("new-1-ref", "git:new", "new-1", "repo-new", "main.tf", "orders-api")
 		p.WorkItems("git:new", "new-1")
-		before := p.Capture(p.Targeted)
 		store := targetedDiffStore(p.Targeted, targetedDiffArmsAt)
 		result, err := store.RunDeferredRelationshipMaintenanceForPartitions(p.Ctx, nil, nil, owedPartitions("git:new", "new-1"))
-		if !errors.Is(err, postgres.ErrTargetedMaintenanceCatalogChanged) {
-			t.Fatalf("partition-scoped pass after onboarding error = %v, want postgres.ErrTargetedMaintenanceCatalogChanged", err)
+		if err != nil {
+			t.Fatalf("partition-scoped pass after onboarding error = %v, want nil (Option 2A)", err)
 		}
-		if want := []postgres.TargetedMaintenanceOutcome{{Partition: postgres.OwedPartition{ScopeID: "git:new", GenerationID: "new-1"}, Kind: postgres.TargetedMaintenanceRetry}}; !reflect.DeepEqual(result.Outcomes, want) {
-			t.Fatalf("refused pass outcomes = %v, want %v", result.Outcomes, want)
+		if want := []postgres.TargetedMaintenanceOutcome{{Partition: postgres.OwedPartition{ScopeID: "git:new", GenerationID: "new-1"}, Kind: postgres.TargetedMaintenancePublished}}; !reflect.DeepEqual(result.Outcomes, want) {
+			t.Fatalf("onboarding outcomes = %v, want %v", result.Outcomes, want)
 		}
-		if changed := diffStates(before, before, p.Capture(p.Targeted), nil, nil).TargetedChangedOutside; len(changed) > 0 {
-			t.Fatalf("refused pass changed rows: %v", changed)
+		var newFP, depFP string
+		if err := p.Targeted.QueryRowContext(p.Ctx, `SELECT catalog_fingerprint FROM deferred_backfill_partition_memo WHERE scope_id = 'git:new' AND generation_id = 'new-1'`).Scan(&newFP); err != nil {
+			t.Fatalf("read onboarded memo: %v", err)
+		}
+		if err := p.Targeted.QueryRowContext(p.Ctx, `SELECT catalog_fingerprint FROM deferred_backfill_partition_memo WHERE scope_id = 'git:dep' AND generation_id = 'dep-1'`).Scan(&depFP); err != nil {
+			t.Fatalf("read untouched dep memo: %v", err)
+		}
+		if depFP != oldDepFP || newFP == oldDepFP {
+			t.Fatalf("depFP=%q oldDepFP=%q newFP=%q, want dep memo untouched and new memo updated", depFP, oldDepFP, newFP)
 		}
 	})
 }

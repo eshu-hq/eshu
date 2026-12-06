@@ -221,22 +221,20 @@ keeps the obligation open while a handler for the generation is claimed or
 running, and completes it under the lease fence. One worker per process also
 runs a bounded catch-up page (active repository generations with neither an
 obligation nor their phase), a bounded prune of finished rows and the census
-gauges each cycle. Replicas and workers never share an obligation. The
-maintenance port can answer `obligation.ErrInapplicable` (no repository maps to
-the owed partition: the row retires `inapplicable` after one callback) or
-`obligation.ErrCatalogChanged` (held: the lease stays, the retry comes at lease
-cadence, no fallback pass runs, and the epoch whole pass triggered by the
-catalog-changing commit publishes the phase). `inapplicable` rows are never
-pruned.
+gauges each cycle. Replicas and workers never share an obligation.
+`obligation.ErrInapplicable` retires a row as `inapplicable` (never pruned).
 
-The consumer starts by default (`ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED` default `true` since the #7638 flip; set `false` to restore the old pending-until-retention behavior); one claim holds its row for `ESHU_ACTIVATION_OBLIGATION_LEASE` (default `30m`, interim default for #7638: the measured 395 s full-corpus pass fits inside the lease-minus-a-fifth deadline; lower back only when a rewrite re-measures the pass p99 far below the deadline). Its maintainer is the partition-scoped deferred maintenance
-pass on the obligation's own (scope, generation)
-(`postgres.ActivationMaintainer`); the whole-corpus pass stays on the ingester's
-drain epoch and is never run by the consumer. A pass refusal of
-`catalog_changed`, `no_memo_baseline` or `closure_too_deep` is a hold under that
-reason. While the consumer is off, obligations stay `pending`, one per activated
-generation, and generation retention deletes them with their generation
-(`ON DELETE CASCADE`).
+The obligation, producer-activation, and sharded backstop loops all start by
+default (`ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED=true`,
+`ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED=true`, `ESHU_RELATIONSHIP_BACKSTOP_ENABLED=true`
+when `ESHU_REDUCER_MAINTENANCE_ENABLED=true`, #11942 Stage 2B); one obligation
+claim holds its row for `ESHU_ACTIVATION_OBLIGATION_LEASE` (default `30m` interim
+until a corpus-scale targeted p99 measurement proves the pass far below the deadline).
+`postgres.ActivationMaintainer` runs the partition-scoped maintenance pass under
+the current catalog without blocking on corpus-wide churn; `bootstrap-index`
+keeps whole-corpus maintenance while `backstop.Runner` converges stale memos and
+missed triggers. Only `closure_too_deep` holds at lease cadence. Off obligations
+stay `pending` until generation retention (`ON DELETE CASCADE`).
 
 The wake writes `visible_at` on the database clock, while the reducer's claim
 compares it with the reducer host's clock. A database clock running ahead of

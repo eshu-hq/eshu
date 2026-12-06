@@ -42,7 +42,7 @@ tests:
   - file: go/internal/storage/postgres/activation/targeted_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#7584 activation obligation consumer with the production partition-scoped maintainer on the full bootstrap schema in an isolated disposable PostgreSQL schema: real catalog_changed and no_memo_baseline refusals are held one callback per lease and complete after the epoch whole pass with no consumer pass; a real repo_id collision loser retires inapplicable after one callback"
+    reason: "#7584/#11942 activation obligation consumer with the production partition-scoped maintainer on the full bootstrap schema in an isolated disposable PostgreSQL schema: under Option 2A catalog churn and absent memo baseline, targeted maintenance completes immediately with zero catalog_changed or no_memo_baseline holds and stamps memos only for contributing partitions while stale siblings converge via the sharded backstop; a real repo_id collision loser retires inapplicable after one callback while the canonical active winner completes in one callback"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/activation/terminal_live_test.go
     tag: ~

@@ -254,6 +254,7 @@ func TestBuildReducerServiceWiresSharedEdgeGroupBatchOverrides(t *testing.T) {
 		inheritanceEdgeGroupBatchSizeEnv:       "3",
 		sqlRelationshipEdgeGroupBatchSizeEnv:   "4",
 		activationObligationConsumerEnabledEnv: "false",
+		producerActivationConsumerEnabledEnv:   "false",
 	}
 	getenv := func(key string) string { return env[key] }
 
@@ -289,6 +290,7 @@ func TestBuildReducerServiceWiresRepoDependencyRetractStatementTiming(t *testing
 	env := map[string]string{
 		repoDependencyRetractStatementTimingEnv: "true",
 		activationObligationConsumerEnabledEnv:  "false",
+		producerActivationConsumerEnabledEnv:    "false",
 	}
 	getenv := func(key string) string { return env[key] }
 
@@ -421,7 +423,7 @@ func TestBuildReducerServiceWiresRetryConfigFromEnv(t *testing.T) {
 			return "2m"
 		case reducerMaxAttemptsEnv:
 			return "5"
-		case activationObligationConsumerEnabledEnv:
+		case activationObligationConsumerEnabledEnv, producerActivationConsumerEnabledEnv:
 			return "false"
 		default:
 			return ""

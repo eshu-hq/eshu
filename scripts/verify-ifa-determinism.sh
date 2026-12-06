@@ -462,6 +462,8 @@ ifa_repo_dependency_live_run_standalone_cell \
 	"${bin_dir}" "${repo_dependency_cassette}" "${repo_dependency_expected_edges}" "${log_dir}" \
 	"${DETERMINISM_COMPOSE_PROJECT}" "${use_compose}" "${compose_file}" "${GATE_DRAIN_TIMEOUT}" \
 	|| die "repo_dependency: standalone live-proof cell failed"
+ifa_deployable_unit_live_run_incremental_default_cell "${bin_dir}" "${log_dir}" "${DETERMINISM_COMPOSE_PROJECT}" "${use_compose}" "${ESHU_POSTGRES_DSN}" "${compose_file}" "${GATE_DRAIN_TIMEOUT}" "${deployable_unit_cassette}" "${deployable_unit_expected_edges}" \
+	|| die "deployable_unit_edges: production-default incremental convergence cell failed"
 log "compare digests across N=${worker_counts[*]}"
 first_n="${worker_counts[0]}"
 mismatch=0

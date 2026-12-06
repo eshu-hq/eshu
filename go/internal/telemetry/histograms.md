@@ -113,3 +113,5 @@ per-collector and per-file-kind volume breakdown.
 | `SupplyChainImpactWinnersAuditRangeDuration` | `eshu_dp_supply_chain_impact_winners_audit_range_duration_seconds` (`outcome`; #11131) | 0.1–120 s |
 | `SupplyChainImpactSupportsBackfillStepDuration`, `SupplyChainImpactSupportsVerifySliceDuration` | `eshu_dp_supply_chain_impact_supports_backfill_step_duration_seconds`, `eshu_dp_supply_chain_impact_supports_backfill_verify_slice_duration_seconds` (`outcome`; #10880) | 0.005–60 s |
 | `SearchIndexPartitionReindexDuration` | `eshu_dp_search_index_partition_reindex_duration_seconds` (`partition` `p00`–`p63`, `outcome`; #11944 Stage 2) | 0.1–3600 s |
+| `RelationshipIncrementalTriggerDuration` | `eshu_dp_relationship_incremental_trigger_duration_seconds` (`trigger_kind` = `obligation` \| `producer_activation` \| `completion_wake` \| `backstop`, `outcome` = `success` \| `skipped` \| `error`; #11942 Stage 2B) | 0.001–300 s |
+| `RelationshipBackstopShardDuration` | `eshu_dp_relationship_backstop_shard_duration_seconds` (`outcome` = `success` \| `contended` \| `lease_lost` \| `error`; #11942 Stage 2B) | 0.001–300 s |

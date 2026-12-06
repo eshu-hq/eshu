@@ -203,7 +203,7 @@ func mapGetenv(values map[string]string) func(string) string {
 	}
 }
 
-func TestBuildIngesterCollectorServiceWiresDeferredMaintenanceDrainHook(t *testing.T) {
+func TestBuildIngesterCollectorServiceDecouplesMonolithicDrainSweep(t *testing.T) {
 	t.Parallel()
 
 	service, err := buildIngesterCollectorService(
@@ -224,17 +224,20 @@ func TestBuildIngesterCollectorServiceWiresDeferredMaintenanceDrainHook(t *testi
 		t.Fatalf("Committer type = %T, want postgres.IngestionStore", service.Committer)
 	}
 	if !committer.SkipRelationshipBackfill {
-		t.Fatal("Committer.SkipRelationshipBackfill = false, want true for deferred batch-drain backfill (#4451 must preserve the skip)")
+		t.Fatal("Committer.SkipRelationshipBackfill = false, want true (#4451 must preserve the skip)")
 	}
-	if service.AfterBatchDrained == nil {
-		t.Fatal("AfterBatchDrained = nil, want deferred relationship maintenance hook")
+	// Option 2A (#11942 Stage 2B): ingester no longer drives the whole-corpus
+	// AfterBatchDrained drain sweep; incremental triggers and sharded backstop
+	// live on the reducer.
+	if service.AfterBatchDrained != nil {
+		t.Fatal("AfterBatchDrained != nil, want nil under Option 2A incremental maintenance")
 	}
 	if service.AfterEmptyBatchDrained {
-		t.Fatal("AfterEmptyBatchDrained = true, want false for single-shard ingester")
+		t.Fatal("AfterEmptyBatchDrained = true, want false when monolithic drain hook is decoupled")
 	}
 }
 
-func TestBuildIngesterCollectorServiceRunsDrainHookForEmptyShardedBatches(t *testing.T) {
+func TestBuildIngesterCollectorServiceKeepsEmptyBatchEscapeOffWhenSharded(t *testing.T) {
 	t.Parallel()
 
 	service, err := buildIngesterCollectorService(
@@ -252,8 +255,20 @@ func TestBuildIngesterCollectorServiceRunsDrainHookForEmptyShardedBatches(t *tes
 	if err != nil {
 		t.Fatalf("buildIngesterCollectorService() error = %v, want nil", err)
 	}
-	if !service.AfterEmptyBatchDrained {
-		t.Fatal("AfterEmptyBatchDrained = false, want true for sharded ingester")
+	if service.AfterBatchDrained != nil {
+		t.Fatal("AfterBatchDrained != nil, want nil for sharded ingester under Option 2A")
+	}
+	if service.AfterEmptyBatchDrained {
+		t.Fatal("AfterEmptyBatchDrained = true, want false for sharded ingester under Option 2A")
+	}
+
+	// Pin the decoupled shard-drain barrier helper directly so its error contract stays covered.
+	hook := ingesterDeferredRelationshipMaintenance(postgres.IngestionStore{}, postgres.DeferredMaintenanceBarrierConfig{
+		ShardCount: 2,
+		ShardIndex: 1,
+	}, nil, nil, nil)
+	if err := hook(context.Background(), true); err == nil {
+		t.Fatal("ingesterDeferredRelationshipMaintenance hook with zero store expected error")
 	}
 }
 

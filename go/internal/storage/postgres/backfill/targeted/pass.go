@@ -5,7 +5,6 @@ package targeted
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -14,7 +13,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/relationships"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -125,11 +123,6 @@ type TargetedMaintenanceResult struct {
 	// reaches the publish. Both are recorded on a failed pass too.
 	OwedRecorded int
 	OwedSeconds  float64
-	// SuppressedRefusal is the catalog guard's refusal reason when every
-	// active owed partition was inapplicable: the pass returned nil, but the
-	// evidence work their relations would have written was not done and
-	// waits for the next whole pass.
-	SuppressedRefusal string
 }
 
 // RunDeferredRelationshipMaintenanceForPartitions runs deferred relationship
@@ -141,14 +134,12 @@ type TargetedMaintenanceResult struct {
 //
 //   - owed classification: a partition whose scope moved on is not_active; an
 //     active partition with no repository in the shipped active-repository
-//     read is inapplicable (no pass can publish its phase). Both are decided
-//     before the catalog guard, so neither is reported as a refusal.
-//   - catalog guard: refuse with ErrTargetedMaintenanceNoMemoBaseline when
-//     neither an active partition nor an owed scope holds a memo row, and
-//     with ErrTargetedMaintenanceCatalogChanged when one records another
-//     catalog fingerprint. An owed scope's own latest memo, any generation,
-//     proves currency when it carries the current fingerprint (#7638). The
-//     epoch whole pass completes refused obligations.
+//     read is inapplicable (no pass can publish its phase).
+//   - catalog churn unblocked (Option 2A, #11942 Stage 2B): targeted
+//     maintenance always runs its closure using the current repository catalog,
+//     stamping deferred_backfill_partition_memo only for contributing affected
+//     partitions and leaving untouched stale-fingerprint partitions for the
+//     sharded backstop.
 //   - affected set: resolveTargetedMaintenanceClosure, which adds inbound and
 //     cross-scope sources found by backfill.LoadAnchorScopedRelationshipFacts.
 //   - fact load, writes and publication: the whole pass's memo-gated loader,
@@ -194,7 +185,7 @@ func (s Store) RunDeferredRelationshipMaintenanceForPartitions(
 	}()
 
 	// Classify before any corpus read, so a superseded or inapplicable owed
-	// partition is reported as such even when the catalog guard would refuse.
+	// partition is reported accurately.
 	active := make(map[backfill.ScopeGenerationPartition]struct{}, len(requested))
 	for _, partition := range requested {
 		generationID, err := backfill.LoadActiveGenerationForScope(ctx, s.Backfill.DB, partition.ScopeID)
@@ -231,28 +222,6 @@ func (s Store) RunDeferredRelationshipMaintenanceForPartitions(
 		"deferred_backfill_targeted_started owed_partitions=%d owed_repositories=%d anchor_terms=%d inbound_budget_bytes=%d",
 		len(requested), len(owedRepos), len(params.NonRepoIDLike)+len(params.RepoIDValues), s.InboundBudget.MaxBytes,
 	)
-	switch refusal := s.targetedCatalogRefusal(ctx, catalogFingerprint, owedScopeIDs(requested)); {
-	case refusal == nil:
-	case errors.Is(refusal, ErrTargetedMaintenanceCatalogChanged), errors.Is(refusal, ErrTargetedMaintenanceNoMemoBaseline):
-		if len(applicable) == 0 {
-			// Every active owed partition is inapplicable: no phase is owed,
-			// so there is nothing to refuse. The refusal still suppressed the
-			// evidence work these partitions' relations would have written
-			// for other repositories; that waits for the next whole pass,
-			// so say so.
-			result.SuppressedRefusal = TargetedMaintenanceReason(refusal)
-			log.Printf("deferred_backfill_targeted_suppressed reason=%q inapplicable=%d",
-				result.SuppressedRefusal, len(active))
-			return result, nil
-		}
-		for _, partition := range sortedPartitions(applicable) {
-			log.Printf("deferred_backfill_targeted_refused reason=%q scope_id=%q generation_id=%q",
-				TargetedMaintenanceReason(refusal), partition.ScopeID, partition.GenerationID)
-		}
-		return result, refusal
-	default:
-		return result, refusal
-	}
 
 	closure, inboundStats, err := s.resolveTargetedMaintenanceClosure(ctx, catalog, params, hasAnchors, active)
 	result.InboundRows = inboundStats.Rows
@@ -324,51 +293,6 @@ func (s Store) RunDeferredRelationshipMaintenanceForPartitions(
 		}
 	}
 	return result, nil
-}
-
-// targetedCatalogRefusal returns ErrTargetedMaintenanceNoMemoBaseline when
-// neither an active partition nor an owed scope holds a memo row,
-// ErrTargetedMaintenanceCatalogChanged when one records another
-// fingerprint, nil when the catalog is unchanged, and the query error
-// otherwise. owedScopeIDs carries the distinct scope_ids of the normalized
-// requested owed partitions; it must be non-empty.
-func (s Store) targetedCatalogRefusal(ctx context.Context, fingerprint string, owedScopeIDs []string) error {
-	rows, err := s.Backfill.DB.QueryContext(ctx, CatalogBaselineQuery, fingerprint, array.StringArray(owedScopeIDs))
-	if err != nil {
-		return fmt.Errorf("check catalog fingerprint for partition-scoped maintenance: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	hasBaseline, stale := false, false
-	if rows.Next() {
-		if err := rows.Scan(&hasBaseline, &stale); err != nil {
-			return fmt.Errorf("scan catalog fingerprint check: %w", err)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("check catalog fingerprint for partition-scoped maintenance: %w", err)
-	}
-	switch {
-	case !hasBaseline:
-		return ErrTargetedMaintenanceNoMemoBaseline
-	case stale:
-		return ErrTargetedMaintenanceCatalogChanged
-	}
-	return nil
-}
-
-// owedScopeIDs returns the distinct scope_ids of normalized owed partitions,
-// in first-seen order. The catalog guard's $2.
-func owedScopeIDs(requested []backfill.ScopeGenerationPartition) []string {
-	seen := make(map[string]struct{}, len(requested))
-	scopeIDs := make([]string, 0, len(requested))
-	for _, partition := range requested {
-		if _, ok := seen[partition.ScopeID]; ok {
-			continue
-		}
-		seen[partition.ScopeID] = struct{}{}
-		scopeIDs = append(scopeIDs, partition.ScopeID)
-	}
-	return scopeIDs
 }
 
 // normalizeOwedPartitions trims, drops blank, de-duplicates and sorts owed.

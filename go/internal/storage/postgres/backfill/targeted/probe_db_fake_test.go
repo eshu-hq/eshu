@@ -253,12 +253,15 @@ func (d *probeDB) query(query string, args []any) (db.Rows, error) {
 	case query == q.CodeImportRepoEdge:
 		return d.listing("wi-ci-%02d", args), nil
 	case query == q.Correlation, query == q.DeployableUnit, query == q.WorkloadMaterialization,
-		query == q.ServiceCatalogCorrelation,
+		query == q.ServiceCatalogCorrelation, query == q.AWSCloudRuntimeDrift, query == q.ContainerImageIdentity,
 		query == backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,
 		query == backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery,
 		query == backfill.LookupArgoCDManifestScopeIndexQuery,
 		query == backfill.ListArgoCDBearingPartitionsQuery,
 		query == backfill.ListUnchangedPartitionsNeedingPublicationQuery:
+		return &probeRows{}, nil
+	case strings.Contains(query, "container_identity_reopen_epochs") &&
+		strings.Contains(query, targeted.CorrelationReopenPartitionConjunct):
 		return &probeRows{}, nil
 	case query == backfill.LookupArgoCDGeneratorConfigScopeIndexCountsQuery:
 		return &probeRows{rows: [][]any{{int64(1), int64(0)}}}, nil

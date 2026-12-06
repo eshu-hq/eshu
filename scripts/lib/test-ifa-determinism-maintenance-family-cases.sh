@@ -215,4 +215,272 @@ advisory_matrix_line="$(_ifa_det_unique_code_match_line 'ifa_advisory_group_live
 advisory_matrix_call="$(awk -v start="${advisory_matrix_line}" 'NR >= start {print} /advisory_group: N=.*matrix cell failed/{exit}' "${script}")"
 printf '%s\n' "${advisory_matrix_call}" | rg --quiet --fixed-strings -- '"${n}"' \
 	|| fail "advisory_group matrix cell must receive the current worker count"
+
+# Stage 2B (#11942): all three maintenance-backed determinism drains must isolate
+# pre-maintenance drains with ifa_det_start_pre_maintenance_reducer and keep
+# post-maintenance drains (post/repo) on ifa_det_start_bg.
+_ifa_det_drain_splits_pre_and_post() {
+	local drain_body="$1" reducer_prefix="$2"
+	local if_pre_line pre_reducer_line else_line post_reducer_line fi_line
+	if_pre_line="$(printf '%s\n' "${drain_body}" | rg -n --fixed-strings -- 'if [[ "${label}" == "pre" ]]; then' | head -1 | cut -d: -f1 || true)"
+	pre_reducer_line="$(printf '%s\n' "${drain_body}" | rg -n --fixed-strings -- "ifa_det_start_pre_maintenance_reducer \"\${log_dir}\" \"${reducer_prefix}-\${label}\"" | head -1 | cut -d: -f1 || true)"
+	else_line="$(printf '%s\n' "${drain_body}" | rg -n -- '^[[:space:]]*else$' | head -1 | cut -d: -f1 || true)"
+	post_reducer_line="$(printf '%s\n' "${drain_body}" | rg -n --fixed-strings -- "ifa_det_start_bg \"\${log_dir}\" \"${reducer_prefix}-\${label}\"" | head -1 | cut -d: -f1 || true)"
+	fi_line="$(printf '%s\n' "${drain_body}" | awk -v start="${else_line:-0}" 'NR > start && /^[[:space:]]*fi$/ { print NR; exit }')"
+	[[ "${if_pre_line}" =~ ^[0-9]+$ && "${pre_reducer_line}" =~ ^[0-9]+$ \
+		&& "${else_line}" =~ ^[0-9]+$ && "${post_reducer_line}" =~ ^[0-9]+$ && "${fi_line}" =~ ^[0-9]+$ \
+		&& "${if_pre_line}" -lt "${pre_reducer_line}" \
+		&& "${pre_reducer_line}" -lt "${else_line}" \
+		&& "${else_line}" -lt "${post_reducer_line}" \
+		&& "${post_reducer_line}" -lt "${fi_line}" ]]
+}
+
+for drain_spec in \
+	"${deployable_unit_converge_lib}|ifa_deployable_unit_live_drain|reducer-deployable-unit" \
+	"${repo_dependency_live_lib}|ifa_repo_dependency_live_drain|reducer-repo-dependency" \
+	"${workload_dependency_live_lib}|ifa_workload_dependency_live_drain|reducer-workload-dependency"; do
+	IFS='|' read -r drain_lib_path drain_fn_name drain_reducer_prefix <<<"${drain_spec}"
+	drain_fn_body="$(rg -U --pcre2 --only-matching -- "(?ms)^${drain_fn_name}\\(\\) \\{.*?^\\}" "${drain_lib_path}")"
+	[[ -n "${drain_fn_body}" ]] \
+		|| fail "could not isolate ${drain_fn_name} in ${drain_lib_path}"
+	_ifa_det_drain_splits_pre_and_post "${drain_fn_body}" "${drain_reducer_prefix}" \
+		|| fail "${drain_fn_name} in ${drain_lib_path} must start ${drain_reducer_prefix}-\${label} via ifa_det_start_pre_maintenance_reducer on label=pre and ifa_det_start_bg on post-maintenance drains"
+	mutated_drain_body="${drain_fn_body/ifa_det_start_pre_maintenance_reducer/ifa_det_start_bg}"
+	! _ifa_det_drain_splits_pre_and_post "${mutated_drain_body}" "${drain_reducer_prefix}" \
+		|| fail "${drain_fn_name} pre-maintenance drain guard accepted a mutation back to plain ifa_det_start_bg"
+done
+
+# Behavioral proof for ifa_det_start_pre_maintenance_reducer and all three
+# maintenance-backed drain wrappers: pre drains force the three Stage 2B auto
+# maintenance toggles false even when the parent env sets them true, while
+# post/repo drains leave parent env untouched. Every assertion carries an
+# explicit `|| return 1` / `|| exit 1` because Bash disables `set -e` inside a
+# subshell guarded by `|| fail`.
+(
+	# shellcheck source=scripts/lib/ifa_determinism_common.sh
+	source "${lib}" || exit 1
+	# shellcheck source=scripts/lib/ifa_deployable_unit_live_converge.sh
+	source "${deployable_unit_converge_lib}" || exit 1
+	# shellcheck source=scripts/lib/ifa_repo_dependency_live.sh
+	source "${repo_dependency_live_lib}" || exit 1
+	# shellcheck source=scripts/lib/ifa_workload_dependency_live.sh
+	source "${workload_dependency_live_lib}" || exit 1
+
+	probe_dir="$(mktemp -d -t ifa-det-pre-maint-probe.XXXXXX)" || exit 1
+	bg_pids=()
+	ifa_det_bg_labels=()
+	cleanup_probe() {
+		local pid
+		for pid in "${bg_pids[@]:-}"; do
+			kill "${pid}" >/dev/null 2>&1 || true
+		done
+		wait >/dev/null 2>&1 || true
+		rm -rf "${probe_dir}"
+	}
+	trap cleanup_probe EXIT
+
+	bin_dir="${probe_dir}/bin"
+	mkdir -p "${bin_dir}" || exit 1
+	cat >"${bin_dir}/eshu-reducer" <<'EOF' || exit 1
+#!/usr/bin/env bash
+printf 'ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED=%s\n' "${ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED-<unset>}"
+printf 'ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED=%s\n' "${ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED-<unset>}"
+printf 'ESHU_RELATIONSHIP_BACKSTOP_ENABLED=%s\n' "${ESHU_RELATIONSHIP_BACKSTOP_ENABLED-<unset>}"
+printf 'READY=1\n'
+EOF
+	printf '#!/usr/bin/env bash\nexit 0\n' >"${bin_dir}/eshu-projector" || exit 1
+	cat >"${bin_dir}/eshu-golden-corpus-gate" <<'EOF' || exit 1
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >"${IFA_PROBE_LOG_DIR}/gate-args.log"
+for _ in $(seq 1 100); do
+	for f in "${IFA_PROBE_LOG_DIR}"/reducer-*.log; do
+		if [[ -f "$f" ]] && [[ "$(<"$f")" == *"READY=1"* ]]; then
+			exit 0
+		fi
+	done
+	sleep 0.02
+done
+printf 'probe reducer log did not flush READY=1 in %s\n' "${IFA_PROBE_LOG_DIR}" >&2
+exit 1
+EOF
+	chmod +x "${bin_dir}/eshu-reducer" "${bin_dir}/eshu-projector" "${bin_dir}/eshu-golden-corpus-gate" || exit 1
+
+	assert_reducer_env() {
+		local log_path="$1" expected_val="$2" contents
+		[[ -f "${log_path}" ]] || { printf 'missing reducer probe log %s\n' "${log_path}" >&2; return 1; }
+		contents="$(<"${log_path}")" || return 1
+		for var_name in \
+			ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED \
+			ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED \
+			ESHU_RELATIONSHIP_BACKSTOP_ENABLED; do
+			[[ "${contents}" == *"${var_name}=${expected_val}"* ]] || {
+				printf 'expected %s=%s in %s, got:\n%s\n' "${var_name}" "${expected_val}" "${log_path}" "${contents}" >&2
+				return 1
+			}
+		done
+	}
+
+	export ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED=true
+	export ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED=true
+	export ESHU_RELATIONSHIP_BACKSTOP_ENABLED=true
+
+	direct_log_dir="${probe_dir}/direct"
+	mkdir -p "${direct_log_dir}" || exit 1
+	direct_pre_pid=""
+	ifa_det_start_pre_maintenance_reducer "${direct_log_dir}" "direct-pre" direct_pre_pid "${bin_dir}/eshu-reducer" || exit 1
+	for _ in $(seq 1 100); do
+		[[ -f "${direct_log_dir}/direct-pre.log" ]] && [[ "$(<"${direct_log_dir}/direct-pre.log")" == *"READY=1"* ]] && break
+		sleep 0.02
+	done
+	ifa_det_stop_join_untrack_bg_pid "${direct_pre_pid}" TERM || exit 1
+	assert_reducer_env "${direct_log_dir}/direct-pre.log" "false" || exit 1
+
+	direct_post_pid=""
+	ifa_det_start_bg "${direct_log_dir}" "direct-post" direct_post_pid "${bin_dir}/eshu-reducer" || exit 1
+	for _ in $(seq 1 100); do
+		[[ -f "${direct_log_dir}/direct-post.log" ]] && [[ "$(<"${direct_log_dir}/direct-post.log")" == *"READY=1"* ]] && break
+		sleep 0.02
+	done
+	ifa_det_stop_join_untrack_bg_pid "${direct_post_pid}" TERM || exit 1
+	assert_reducer_env "${direct_log_dir}/direct-post.log" "true" || exit 1
+
+	run_drain_probe() {
+		local fn_name="$1" label="$2" slug="$3" expected_val="$4"
+		local case_log_dir="${probe_dir}/${fn_name}-${label}"
+		mkdir -p "${case_log_dir}" || return 1
+		IFA_PROBE_LOG_DIR="${case_log_dir}" "${fn_name}" "${label}" "${bin_dir}" "${case_log_dir}" 5s >/dev/null || return 1
+		assert_reducer_env "${case_log_dir}/reducer-${slug}-${label}.log" "${expected_val}" || return 1
+		if [[ "${label}" == "pre" ]]; then
+			[[ "$(<"${case_log_dir}/gate-args.log")" == *"-drain-allow-readiness-deferred"* ]] || return 1
+		else
+			[[ "$(<"${case_log_dir}/gate-args.log")" != *"-drain-allow-readiness-deferred"* ]] || return 1
+		fi
+	}
+
+	run_drain_probe ifa_deployable_unit_live_drain pre deployable-unit false || exit 1
+	run_drain_probe ifa_deployable_unit_live_drain post deployable-unit true || exit 1
+	run_drain_probe ifa_repo_dependency_live_drain pre repo-dependency false || exit 1
+	run_drain_probe ifa_repo_dependency_live_drain post repo-dependency true || exit 1
+	run_drain_probe ifa_workload_dependency_live_drain pre workload-dependency false || exit 1
+	run_drain_probe ifa_workload_dependency_live_drain repo workload-dependency true || exit 1
+
+	unset ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED ESHU_RELATIONSHIP_BACKSTOP_ENABLED
+	run_drain_probe ifa_repo_dependency_live_drain pre repo-dependency false || exit 1
+	run_drain_probe ifa_repo_dependency_live_drain post repo-dependency "<unset>" || exit 1
+) || fail "pre-maintenance reducer isolation behavioral check failed"
+
+# Stage 2B review closure (#11942): while pre-drain cells intentionally disable
+# automatic maintenance to prove closed readiness gates before maintenance, at
+# least one targeted cell in verify-ifa-determinism.sh must prove that
+# readiness-gated deployable_unit_edges converges end-to-end under production
+# defaults alone (no pre-maintenance toggle overrides, no bootstrap-index).
+incremental_default_cell_line="$(rg -n --fixed-strings -- 'ifa_deployable_unit_live_run_incremental_default_cell' "${script}" | head -1 | cut -d: -f1 || true)"
+[[ "${incremental_default_cell_line}" =~ ^[0-9]+$ \
+	&& "${n_loop_done_line}" -lt "${incremental_default_cell_line}" \
+	&& "${incremental_default_cell_line}" -lt "${compare_digests_line}" ]] \
+	|| fail "verify-ifa-determinism.sh must invoke ifa_deployable_unit_live_run_incremental_default_cell after the N-loop and before digest comparison"
+incremental_default_body="$(rg -U --pcre2 --only-matching -- '(?ms)^ifa_deployable_unit_live_run_incremental_default_cell\(\) \{.*?^\}' "${deployable_unit_converge_lib}" || true)"
+[[ -n "${incremental_default_body}" ]] \
+	|| fail "missing ifa_deployable_unit_live_run_incremental_default_cell definition in ${deployable_unit_converge_lib}"
+if printf '%s\n' "${incremental_default_body}" | rg --quiet --fixed-strings -- 'ifa_det_start_pre_maintenance_reducer'; then
+	fail "ifa_deployable_unit_live_run_incremental_default_cell must use production defaults, not ifa_det_start_pre_maintenance_reducer"
+fi
+if printf '%s\n' "${incremental_default_body}" | rg --quiet -- 'eshu-bootstrap-index|ifa_deployable_unit_live_run_maintenance_pass'; then
+	fail "ifa_deployable_unit_live_run_incremental_default_cell must converge without bootstrap-index maintenance"
+fi
+if printf '%s\n' "${incremental_default_body}" | rg --quiet --fixed-strings -- '-drain-allow-readiness-deferred'; then
+	fail "ifa_deployable_unit_live_run_incremental_default_cell drain must stay strict (no -drain-allow-readiness-deferred)"
+fi
+for inc_needle in \
+	'ifa_det_start_bg "${log_dir}" "reducer-deployable-unit-incremental-default"' \
+	"activation_obligations WHERE state = 'completed'" \
+	"phase = 'backward_evidence_committed'" \
+	'ifa_deployable_unit_live_assert "${bin_dir}" "${expected_edges}"'; do
+	printf '%s\n' "${incremental_default_body}" | rg --quiet --fixed-strings -- "${inc_needle}" \
+		|| fail "ifa_deployable_unit_live_run_incremental_default_cell missing ${inc_needle}"
+done
+
+# Behavioral proof for ifa_deployable_unit_live_run_incremental_default_cell (#11942 F15):
+# verifies ifa_det_pg receives SQL as $4 and compose_file as $5, whitespace is
+# trimmed cleanly, and non-zero ifa_det_pg exit fails closed under `||` even with
+# stdout="1".
+(
+	# shellcheck source=scripts/lib/ifa_determinism_common.sh
+	source "${lib}" || exit 1
+	# shellcheck source=scripts/lib/ifa_deployable_unit_live_converge.sh
+	source "${deployable_unit_converge_lib}" || exit 1
+
+	probe_dir="$(mktemp -d -t ifa-det-inc-default-probe.XXXXXX)" || exit 1
+	bg_pids=()
+	ifa_det_bg_labels=()
+	cleanup_inc_probe() {
+		local pid
+		for pid in "${bg_pids[@]:-}"; do
+			kill "${pid}" >/dev/null 2>&1 || true
+		done
+		wait >/dev/null 2>&1 || true
+		rm -rf "${probe_dir}"
+	}
+	trap cleanup_inc_probe EXIT
+
+	bin_dir="${probe_dir}/bin"
+	log_dir="${probe_dir}/logs"
+	compose_stub="${probe_dir}/docker-compose.test.yml"
+	mkdir -p "${bin_dir}" "${log_dir}" || exit 1
+	printf '#!/usr/bin/env bash\nexit 0\n' >"${bin_dir}/eshu-bootstrap-data-plane" || exit 1
+	printf '#!/usr/bin/env bash\nexec sleep 60\n' >"${bin_dir}/eshu-projector" || exit 1
+	printf '#!/usr/bin/env bash\nexec sleep 60\n' >"${bin_dir}/eshu-reducer" || exit 1
+	printf '#!/usr/bin/env bash\nexit 0\n' >"${bin_dir}/eshu-golden-corpus-gate" || exit 1
+	chmod +x "${bin_dir}"/eshu-* || exit 1
+
+	log() { :; }
+	ifa_deployable_unit_live_drive() { return 0; }
+	ifa_deployable_unit_live_assert() { : >"${probe_dir}/asserted"; return 0; }
+
+	# Case 1: arg order ($4=SQL, $5=compose_file) & whitespace trim.
+	pg_calls_log="${probe_dir}/pg-calls.log"
+	ifa_det_pg() {
+		printf '%s\t%s\n' "$4" "$5" >>"${pg_calls_log}"
+		[[ "$5" == "${compose_stub}" ]] || {
+			printf 'expected compose_file in $5 (%s), got $4=%q $5=%q\n' "${compose_stub}" "$4" "$5" >&2
+			return 1
+		}
+		[[ "$4" == SELECT\ count\(*\)* ]] || {
+			printf 'expected SQL SELECT count(*) in $4, got $4=%q $5=%q\n' "$4" "$5" >&2
+			return 1
+		}
+		printf ' 2 \n'
+	}
+	ifa_deployable_unit_live_run_incremental_default_cell \
+		"${bin_dir}" "${log_dir}" "proj-inc" 0 "dsn-inc" "${compose_stub}" "5s" "cassette.json" "expected.json" >/dev/null \
+		|| exit 1
+	[[ -f "${probe_dir}/asserted" ]] || exit 1
+	[[ "$(wc -l <"${pg_calls_log}" | tr -d '[:space:]')" -eq 2 ]] || exit 1
+	pg_calls_text="$(<"${pg_calls_log}")"
+	[[ "${pg_calls_text}" == *"activation_obligations WHERE state = 'completed'"*"phase = 'backward_evidence_committed'"* ]] || exit 1
+
+	# Case 2: non-zero ifa_det_pg exit fails closed under `||` even with stdout="1".
+	for fail_at in 1 2; do
+		rm -f "${probe_dir}/asserted"
+		call_count_file="${probe_dir}/call-count-${fail_at}"
+		printf '0\n' >"${call_count_file}"
+		ifa_det_pg() {
+			local n
+			n="$(<"${call_count_file}")"
+			n=$((n + 1))
+			printf '%s\n' "${n}" >"${call_count_file}"
+			printf '1\n'
+			[[ "${n}" -eq "${fail_at}" ]] && return 17
+			return 0
+		}
+		inc_rc=0
+		ifa_deployable_unit_live_run_incremental_default_cell \
+			"${bin_dir}" "${log_dir}" "proj-inc" 0 "dsn-inc" "${compose_stub}" "5s" "cassette.json" "expected.json" >/dev/null 2>&1 \
+			|| inc_rc=$?
+		[[ "${inc_rc}" -ne 0 ]] || { printf 'expected failure when ifa_det_pg fails at call %s\n' "${fail_at}" >&2; exit 1; }
+		[[ "$(<"${call_count_file}")" -eq "${fail_at}" ]] || { printf 'expected short-circuit at call %s\n' "${fail_at}" >&2; exit 1; }
+		[[ ! -e "${probe_dir}/asserted" ]] || { printf 'assert ran despite ifa_det_pg failure at call %s\n' "${fail_at}" >&2; exit 1; }
+	done
+) || fail "incremental-default cell behavioral mock check failed"
 }

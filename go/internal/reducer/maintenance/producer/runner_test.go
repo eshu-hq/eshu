@@ -117,9 +117,31 @@ func TestProducerActivationRunnerSettlesOneCycleAndCountsReopenedByDomain(t *tes
 	rm := collectProducerActivationMetrics(t, reader)
 	require.EqualValues(t, 1, testutil.CounterValue(t, rm, "eshu_dp_producer_activation_settle_total", map[string]string{"outcome": "completed"}))
 	require.EqualValues(t, 2, testutil.CounterValue(t, rm, "eshu_dp_producer_activation_reopened_total", map[string]string{"domain": "kubernetes_correlation_materialization"}))
+	require.EqualValues(t, 1, producerHistogramCount(t, rm, "eshu_dp_relationship_incremental_trigger_duration_seconds", map[string]string{
+		telemetry.MetricDimensionTriggerKind: telemetry.RelationshipIncrementalTriggerKindProducerActivation,
+		telemetry.MetricDimensionOutcome:     telemetry.RelationshipMaintenanceOutcomeSuccess,
+	}))
 	require.Contains(t, logs.String(), `"scope_id":"s"`)
 	require.Contains(t, logs.String(), `"generation_id":"g1"`)
 	require.Contains(t, logs.String(), `"outcome":"completed"`)
+}
+
+func producerHistogramCount(t *testing.T, rm metricdata.ResourceMetrics, name string, want map[string]string) uint64 {
+	t.Helper()
+	var total uint64
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != name {
+				continue
+			}
+			for _, dp := range m.Data.(metricdata.Histogram[float64]).DataPoints {
+				if testutil.HasAttrs(dp.Attributes.ToSlice(), want) {
+					total += dp.Count
+				}
+			}
+		}
+	}
+	return total
 }
 
 func TestProducerActivationRunnerClassifiesLeaseLossLockTimeoutAndErrors(t *testing.T) {

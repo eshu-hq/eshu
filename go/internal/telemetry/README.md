@@ -382,6 +382,7 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `InfraInventoryDirtyRepos` | `eshu_dp_infra_inventory_dirty_repos` |
 | `InfraInventoryDirtyOldestAge` | `eshu_dp_infra_inventory_dirty_oldest_age_seconds` |
 | `AdminReplayLedgerOutcomes` | `eshu_dp_admin_replay_ledger_outcomes_total` (labels: `operation` = `replay` \| `reopen` \| `recover_generations` \| `acknowledge` \| `backfill` \| `dead_letter` \| `skip` \| `reindex`, `outcome` = `claimed` \| `duplicate` \| `in_progress` \| `key_reuse`; #11779; emitted via `RecordAdminReplayLedgerOutcome` across all eight `admin_replay_requests`-backed mutation routes in `go/internal/query/admin` and `go/internal/query/admin/acknowledgement`) |
+| `RelationshipIncrementalTriggerDuration`, `RelationshipBackstopDrift`, `RelationshipBackstopShardDuration` | `eshu_dp_relationship_incremental_trigger_duration_seconds` (`trigger_kind`, `outcome`), `eshu_dp_relationship_backstop_drift_total` (`reason` = `missing_phase` \| `reopen_owed` \| `memo_stale` \| `argocd_stale` \| `correlation_changed`), and `eshu_dp_relationship_backstop_shard_duration_seconds` (`outcome` = `success` \| `contended` \| `lease_lost` \| `error`); #11942 Stage 2B; registered in `instruments_relationship_maintenance.go`; histograms in `histograms.md` |
 
 `DriftUnresolvedModuleCalls` uses
 `MetricDimensionDriftUnresolvedModuleReason` with the bounded reasons

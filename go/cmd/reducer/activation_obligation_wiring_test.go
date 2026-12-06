@@ -208,7 +208,7 @@ func TestActivationObligationConsumerRefusesANonTransactionalDatabase(t *testing
 // consumer pin it off to keep their blank-env defaults meaningful.
 func obligationConsumerDisabledGetenv(getenv func(string) string) func(string) string {
 	return func(key string) string {
-		if key == activationObligationConsumerEnabledEnv {
+		if key == activationObligationConsumerEnabledEnv || key == producerActivationConsumerEnabledEnv {
 			return "false"
 		}
 		return getenv(key)

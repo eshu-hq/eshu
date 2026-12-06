@@ -49,8 +49,8 @@ const (
 // is the arbiter-ruled #7638 item-2 default: the measured 395 s full-corpus
 // (984-scope) pass fits inside the lease-minus-a-fifth deadline (24 minutes),
 // while the 2-minute default timed out (8 timeouts, 0 completions) and 30
-// minutes completed 3/3. Lower back only when a rewrite re-measures the pass
-// p99 far below the deadline.
+// minutes completed 3/3. Lower back only when a corpus-scale targeted pass
+// measurement re-measures p99 far below the deadline.
 const DefaultActivationLease = 30 * time.Minute
 
 // DefaultActivationPollInterval is the wait after a cycle that claimed

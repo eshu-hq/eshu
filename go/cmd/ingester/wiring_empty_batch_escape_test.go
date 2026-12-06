@@ -9,7 +9,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
-func TestBuildIngesterCollectorServiceEnablesEmptyBatchEscapeForSingleShardCollectorOff(t *testing.T) {
+func TestBuildIngesterCollectorServiceKeepsEmptyBatchEscapeOffForSingleShardCollectorOff(t *testing.T) {
 	t.Parallel()
 
 	service, err := buildIngesterCollectorService(
@@ -28,8 +28,11 @@ func TestBuildIngesterCollectorServiceEnablesEmptyBatchEscapeForSingleShardColle
 	if err != nil {
 		t.Fatalf("buildIngesterCollectorService() error = %v, want nil", err)
 	}
-	if !service.AfterEmptyBatchDrained {
-		t.Fatal("AfterEmptyBatchDrained = false, want true for single-shard collector-off ingester (#7665: nothing else ever triggers the deferred relationship maintenance pass)")
+	if service.AfterBatchDrained != nil {
+		t.Fatal("AfterBatchDrained != nil, want nil under Option 2A incremental maintenance")
+	}
+	if service.AfterEmptyBatchDrained {
+		t.Fatal("AfterEmptyBatchDrained = true, want false when monolithic drain hook is decoupled (#11942 Stage 2B)")
 	}
 }
 

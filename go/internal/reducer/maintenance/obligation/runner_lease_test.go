@@ -11,10 +11,9 @@ import (
 )
 
 // TestDefaultActivationLeaseIsThirtyMinutes pins the arbiter-ruled #7638
-// interim default: one claim holds an obligation for 30 minutes so the
-// measured 395 s full-corpus (984-scope) pass fits inside the
-// lease-minus-a-fifth deadline. Lower back only when a rewrite re-measures
-// the pass p99 far below the deadline.
+// interim default: one claim holds an obligation for 30 minutes until a
+// corpus-scale targeted p99 measurement proves the pass far below the
+// lease-minus-a-fifth deadline.
 func TestDefaultActivationLeaseIsThirtyMinutes(t *testing.T) {
 	t.Parallel()
 	require.Equal(t, 30*time.Minute, DefaultActivationLease)

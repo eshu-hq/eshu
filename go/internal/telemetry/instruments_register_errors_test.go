@@ -95,6 +95,7 @@ func TestRegisterInstrumentsFailLoud(t *testing.T) {
 		call func(metric.Meter) error
 	}{
 		{"activation_obligation", func(m metric.Meter) error { return registerActivationObligationInstruments(m, &Instruments{}) }},
+		{"relationship_maintenance", func(m metric.Meter) error { return registerRelationshipMaintenanceInstruments(m, &Instruments{}) }},
 		{"auth_identity", func(m metric.Meter) error { return registerAuthIdentityStoreUnavailable(m, &Instruments{}) }},
 		{"changed_since", func(m metric.Meter) error { return registerChangedSinceLinkInstruments(m, &Instruments{}) }},
 		{"cicd_webhook", func(m metric.Meter) error { return registerCICDRunWebhookInstruments(m, &Instruments{}) }},

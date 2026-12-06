@@ -280,6 +280,8 @@ func (s *argoCDIndexProbeStub) QueryContext(_ context.Context, query string, _ .
 	case ListArgoCDBearingPartitionsQuery:
 		s.legacyQueries++
 		return &queueFakeRows{rows: s.legacyRows}, nil
+	case CountActiveUnindexedArgoCDPartitionsQuery:
+		return &queueFakeRows{rows: [][]any{{int64(0)}}}, nil
 	case ListArgoCDBearingPartitionsParityOracleQuery:
 		s.parityQueries++
 		return &queueFakeRows{rows: s.parityRows}, nil

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel/trace"
@@ -259,20 +260,34 @@ func (s Store) ReopenTargetedMaintenanceWorkItems(
 	for _, domain := range s.CorrelationDomains {
 		block := startTargetedReopenBlock(ctx, tracer)
 		// The gated domains sit behind the changed-evidence gate (#8283,
-		// #10877); the other correlation domains keep their unconditional
-		// partition-scoped reopen.
+		// #10877, #11942 Stage 2B); kubernetes_correlation_materialization keeps
+		// its partition-scoped listing.
 		var workItemIDs []string
 		skippedUnchanged := 0
 		switch domain {
 		case string(reducer.DomainDeployableUnitCorrelation):
-			workItemIDs, skippedUnchanged, err = listDeployableUnitReopenCandidatesForPartitions(
-				ctx, tx, domain, affected, s.Queries.DeployableUnit)
+			workItemIDs, skippedUnchanged, err = listChangedEvidenceReopenCandidatesForPartitions(
+				ctx, tx, domain, affected, s.Queries.DeployableUnit, backfill.ScanDeployableUnitReopenCandidates)
 		case string(reducer.DomainWorkloadMaterialization):
-			workItemIDs, skippedUnchanged, err = listDeployableUnitReopenCandidatesForPartitions(
-				ctx, tx, domain, affected, s.Queries.WorkloadMaterialization)
+			workItemIDs, skippedUnchanged, err = listChangedEvidenceReopenCandidatesForPartitions(
+				ctx, tx, domain, affected, s.Queries.WorkloadMaterialization, backfill.ScanDeployableUnitReopenCandidates)
 		case string(reducer.DomainServiceCatalogCorrelation):
-			workItemIDs, skippedUnchanged, err = listDeployableUnitReopenCandidatesForPartitions(
-				ctx, tx, domain, affected, s.Queries.ServiceCatalogCorrelation)
+			workItemIDs, skippedUnchanged, err = listChangedEvidenceReopenCandidatesForPartitions(
+				ctx, tx, domain, affected, s.Queries.ServiceCatalogCorrelation, backfill.ScanDeployableUnitReopenCandidates)
+		case string(reducer.DomainAWSCloudRuntimeDrift):
+			if strings.TrimSpace(s.Queries.AWSCloudRuntimeDrift) != "" {
+				workItemIDs, skippedUnchanged, err = listChangedEvidenceReopenCandidatesForPartitions(
+					ctx, tx, domain, affected, s.Queries.AWSCloudRuntimeDrift, backfill.ScanAWSDriftReopenCandidates)
+			} else {
+				workItemIDs, err = listSucceededReducerWorkItemIDsForDomainAndPartitions(ctx, tx, domain, affected, s.Queries.Correlation)
+			}
+		case string(reducer.DomainContainerImageIdentity):
+			if strings.TrimSpace(s.Queries.ContainerImageIdentity) != "" {
+				workItemIDs, skippedUnchanged, err = listChangedEvidenceReopenCandidatesForPartitions(
+					ctx, tx, domain, affected, s.Queries.ContainerImageIdentity, backfill.ScanDeployableUnitReopenCandidates)
+			} else {
+				workItemIDs, err = listSucceededReducerWorkItemIDsForDomainAndPartitions(ctx, tx, domain, affected, s.Queries.Correlation)
+			}
 		default:
 			workItemIDs, err = listSucceededReducerWorkItemIDsForDomainAndPartitions(ctx, tx, domain, affected, s.Queries.Correlation)
 		}

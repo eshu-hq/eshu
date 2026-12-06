@@ -190,7 +190,11 @@ ifa_workload_dependency_live_drain() {
 		pre_flag=(-drain-allow-readiness-deferred)
 	fi
 	ifa_det_start_bg "${log_dir}" "projector-workload-dependency-${label}" projector_pid "${bin_dir}/eshu-projector"
-	ifa_det_start_bg "${log_dir}" "reducer-workload-dependency-${label}" reducer_pid "${bin_dir}/eshu-reducer"
+	if [[ "${label}" == "pre" ]]; then
+		ifa_det_start_pre_maintenance_reducer "${log_dir}" "reducer-workload-dependency-${label}" reducer_pid "${bin_dir}/eshu-reducer"
+	else
+		ifa_det_start_bg "${log_dir}" "reducer-workload-dependency-${label}" reducer_pid "${bin_dir}/eshu-reducer"
+	fi
 	"${bin_dir}/eshu-golden-corpus-gate" -phase=drains \
 		-snapshot=testdata/golden/e2e-20repo-snapshot.json -drain-timeout="${timeout}" "${pre_flag[@]:-}" || return 1
 	ifa_det_stop_join_untrack_bg_pid "${projector_pid}" TERM || return 1

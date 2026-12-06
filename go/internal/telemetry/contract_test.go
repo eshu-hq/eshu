@@ -113,6 +113,7 @@ func TestMetricDimensionKeys(t *testing.T) {
 		"coverage_state",
 		"snapshot",
 		"batch_class",
+		"trigger_kind",
 		"source_file_kind",
 		"bootstrap_phase",
 		"stage",

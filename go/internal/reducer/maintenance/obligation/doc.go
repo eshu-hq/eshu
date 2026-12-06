@@ -11,9 +11,10 @@
 // production maintainer is postgres.ActivationMaintainer, the
 // partition-scoped pass on the obligation's own (scope, generation), wired
 // by cmd/reducer when ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED is true;
-// whole-corpus maintenance is a test control arm only. A maintainer
-// answers [ErrInapplicable] when no repository maps to the owed partition
-// (the row retires inapplicable) or a [HoldError] built by [Hold]
-// (catalog_changed, no_memo_baseline, closure_too_deep): held at lease
-// cadence, counted under its reason, no fallback pass.
+// whole-corpus maintenance is a test control arm and bootstrap-index path only.
+// A maintainer answers [ErrInapplicable] when no repository maps to the owed
+// partition (the row retires inapplicable) or a [HoldError] built by [Hold]
+// (closure_too_deep): held at lease cadence (default 30m interim until a
+// corpus-scale targeted p99 measurement lands), counted under its reason, while
+// catalog churn proceeds on the current catalog without whole-corpus refusal.
 package obligation

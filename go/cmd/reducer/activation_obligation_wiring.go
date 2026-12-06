@@ -26,8 +26,9 @@ const (
 	// activationObligationLeaseEnv overrides how long one claim holds an
 	// obligation (#7638 item 2, arbiter-ruled 30m interim). An unparsable
 	// or non-positive value uses the default, as the other reducer
-	// maintenance knobs do; lower the default back only when a rewrite
-	// re-measures the pass p99 far below the lease-minus-a-fifth deadline.
+	// maintenance knobs do; lower the default back only when a corpus-scale
+	// targeted pass measurement re-measures p99 far below the
+	// lease-minus-a-fifth deadline.
 	activationObligationLeaseEnv = "ESHU_ACTIVATION_OBLIGATION_LEASE"
 	// activationObligationPollIntervalEnv overrides the wait after a cycle
 	// that claimed nothing. An unparsable or non-positive value uses the

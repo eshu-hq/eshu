@@ -16,9 +16,10 @@ import (
 // DefaultArgoCDScopeIndexBackfillBatchLimit bounds each resumable backfill
 // batch when a caller passes batchLimit <= 0.
 const (
-	DefaultArgoCDScopeIndexBackfillBatchLimit = 250
-	DefaultArgoCDScopeIndexParitySampleLimit  = 64
-	DefaultArgoCDScopeIndexParityTimeout      = 5 * time.Second
+	DefaultArgoCDScopeIndexBackfillBatchLimit = 32
+	DefaultArgoCDScopeIndexBackfillTimeout    = 60 * time.Second
+	DefaultArgoCDScopeIndexParitySampleLimit  = 4
+	DefaultArgoCDScopeIndexParityTimeout      = 15 * time.Second
 	defaultArgoCDScopeIndexFastPollInterval   = time.Second
 	defaultArgoCDScopeIndexIdlePollInterval   = time.Minute
 )
@@ -271,9 +272,38 @@ func BackfillArgoCDManifestScopeIndex(
 	if batchLimit <= 0 {
 		batchLimit = DefaultArgoCDScopeIndexBackfillBatchLimit
 	}
-	result, err := database.ExecContext(ctx, BackfillArgoCDManifestScopeIndexBatchQuery, batchLimit, time.Now().UTC())
-	if err != nil {
-		return 0, fmt.Errorf("backfill argocd manifest scope index (batch=%d): %w", batchLimit, err)
+	backfillCtx, cancel := context.WithTimeout(
+		ctx,
+		DefaultArgoCDScopeIndexBackfillTimeout+DefaultArgoCDScopeIndexParityClientHeadroom,
+	)
+	defer cancel()
+	now := time.Now().UTC()
+	var result sqlResultLike
+	if beginner, ok := database.(db.Beginner); ok {
+		tx, err := beginner.Begin(backfillCtx)
+		if err != nil {
+			return 0, fmt.Errorf("begin argocd manifest scope index backfill tx: %w", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.ExecContext(
+			backfillCtx,
+			fmt.Sprintf("SET LOCAL statement_timeout = '%d'", DefaultArgoCDScopeIndexBackfillTimeout.Milliseconds()),
+		); err != nil {
+			return 0, fmt.Errorf("set argocd manifest scope index backfill timeout: %w", err)
+		}
+		result, err = tx.ExecContext(backfillCtx, BackfillArgoCDManifestScopeIndexBatchQuery, batchLimit, now)
+		if err != nil {
+			return 0, fmt.Errorf("backfill argocd manifest scope index (batch=%d): %w", batchLimit, err)
+		}
+		if err := tx.Commit(); err != nil {
+			return 0, fmt.Errorf("commit argocd manifest scope index backfill tx: %w", err)
+		}
+	} else {
+		var err error
+		result, err = database.ExecContext(backfillCtx, BackfillArgoCDManifestScopeIndexBatchQuery, batchLimit, now)
+		if err != nil {
+			return 0, fmt.Errorf("backfill argocd manifest scope index (batch=%d): %w", batchLimit, err)
+		}
 	}
 	affected, err := result.RowsAffected()
 	if err != nil {
@@ -282,24 +312,9 @@ func BackfillArgoCDManifestScopeIndex(
 	return affected, nil
 }
 
-// ListArgoCDManifestScopeIndexParitySampleQuery selects up to $3 active
-// indexed (scope_id, generation_id) partitions strictly after cursor ($1, $2)
-// in primary-key order for bounded cursor-rotating periodic parity auditing
-// against fact_records (#11942).
-const ListArgoCDManifestScopeIndexParitySampleQuery = `
-SELECT idx.scope_id, idx.generation_id
-FROM argocd_manifest_scope_index AS idx
-JOIN LATERAL (
-    SELECT 1
-    FROM ingestion_scopes AS scope
-    WHERE scope.scope_id = idx.scope_id
-      AND scope.active_generation_id = idx.generation_id
-    LIMIT 1
-) AS active_scope ON TRUE
-WHERE (idx.scope_id, idx.generation_id) > ($1::text, $2::text)
-ORDER BY idx.scope_id ASC, idx.generation_id ASC
-LIMIT $3
-`
+type sqlResultLike interface {
+	RowsAffected() (int64, error)
+}
 
 // ArgoCDManifestScopeIndexMaintenanceReport summarizes one maintenance pass.
 type ArgoCDManifestScopeIndexMaintenanceReport struct {
@@ -324,7 +339,10 @@ type ArgoCDManifestScopeIndexMaintainer struct {
 	// TryLeadership, when non-nil, acquires a single-replica advisory lock
 	// around each pass and invokes fn with the pass context and session-bound
 	// ExecQueryer (falling back to DB when nil). Returning (false, nil) skips
-	// the pass cleanly when another replica holds leadership.
+	// the pass cleanly when another replica holds leadership. Callers MUST
+	// acquire the session lock from a dedicated pool separate from DB so
+	// read-side parity/coverage queries on DB never self-deadlock when
+	// ESHU_POSTGRES_MAX_OPEN_CONNS=1.
 	TryLeadership func(ctx context.Context, fn func(context.Context, db.ExecQueryer) error) (ran bool, err error)
 
 	parityCursorScopeID string
@@ -366,6 +384,17 @@ func (m *ArgoCDManifestScopeIndexMaintainer) runPass(
 		return report, err
 	}
 	report.Backfilled = backfilled
+	verifyDB := m.DB
+	if verifyDB == nil {
+		verifyDB = database
+	}
+	unindexed, err := countActiveUnindexedArgoCDPartitions(ctx, verifyDB)
+	if err != nil {
+		return report, err
+	}
+	if unindexed > 0 {
+		recordArgoCDScopeIndexLookup(ctx, m.Instruments, "coverage_audit", "conservative_unindexed", unindexed)
+	}
 	if backfilled > 0 {
 		return report, nil
 	}
@@ -375,7 +404,7 @@ func (m *ArgoCDManifestScopeIndexMaintainer) runPass(
 	}
 	sample, err := loadArgoCDManifestScopeIndexParitySample(
 		ctx,
-		database,
+		verifyDB,
 		m.parityCursorScopeID,
 		m.parityCursorGenID,
 		sampleLimit,
@@ -383,24 +412,24 @@ func (m *ArgoCDManifestScopeIndexMaintainer) runPass(
 	if err != nil {
 		return report, err
 	}
-	if len(sample) < sampleLimit {
-		m.parityCursorScopeID = ""
-		m.parityCursorGenID = ""
-	} else {
-		last := sample[len(sample)-1]
-		m.parityCursorScopeID = last.ScopeID
-		m.parityCursorGenID = last.GenerationID
-	}
-	report.Audited = len(sample)
 	if len(sample) == 0 {
+		m.parityCursorScopeID, m.parityCursorGenID = "", ""
 		return report, nil
 	}
-	drift, err := verifyArgoCDManifestScopeIndexParityBounded(ctx, database, sample, m.Instruments, m.ParityTimeout)
-	if err != nil {
+	batchStart := time.Now()
+	drift, err := verifyArgoCDManifestScopeIndexParityBounded(ctx, verifyDB, sample, m.Instruments, m.ParityTimeout)
+	if err == nil {
+		recordArgoCDScopeProbeDuration(ctx, m.Instruments, "parity_audit", "success", time.Since(batchStart))
+		report.Audited = len(sample)
+		report.Drift = drift
+		m.advanceParityCursor(sample[len(sample)-1], len(sample) < sampleLimit)
+		return report, nil
+	}
+	if !isBackfillTimeoutError(err) {
+		recordArgoCDScopeProbeDuration(ctx, m.Instruments, "parity_audit", "error", time.Since(batchStart))
 		return report, err
 	}
-	report.Drift = drift
-	return report, nil
+	return m.bisectParityAudit(ctx, verifyDB, sample, sampleLimit, err, time.Since(batchStart))
 }
 
 // Run drives RunOnce periodically until ctx is canceled, polling rapidly while
@@ -448,31 +477,4 @@ func (m *ArgoCDManifestScopeIndexMaintainer) Run(ctx context.Context) error {
 		case <-timer.C:
 		}
 	}
-}
-
-func loadArgoCDManifestScopeIndexParitySample(
-	ctx context.Context,
-	queryer db.Queryer,
-	cursorScopeID string,
-	cursorGenID string,
-	limit int,
-) ([]ScopeGenerationPartition, error) {
-	rows, err := queryer.QueryContext(ctx, ListArgoCDManifestScopeIndexParitySampleQuery, cursorScopeID, cursorGenID, limit)
-	if err != nil {
-		return nil, fmt.Errorf("sample argocd manifest scope index for parity audit: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	var sample []ScopeGenerationPartition
-	for rows.Next() {
-		var partition ScopeGenerationPartition
-		if err := rows.Scan(&partition.ScopeID, &partition.GenerationID); err != nil {
-			return nil, fmt.Errorf("scan argocd manifest scope index parity sample: %w", err)
-		}
-		sample = append(sample, partition)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate argocd manifest scope index parity sample: %w", err)
-	}
-	return sample, nil
 }

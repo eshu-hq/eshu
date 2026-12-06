@@ -12,7 +12,9 @@ import (
 	"log/slog"
 	"time"
 
+	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/consumption"
 	postgresdb "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -23,6 +25,8 @@ import (
 const (
 	packageManifestBackfillAdvisoryLockClass = 5318
 	packageManifestBackfillAdvisoryLockID    = 7088
+	argoCDScopeIndexAdvisoryLockClass        = 5318
+	argoCDScopeIndexAdvisoryLockID           = 11942
 	packageManifestBackfillFastPollInterval  = time.Second
 	packageManifestBackfillIdlePollInterval  = 30 * time.Second
 	packageManifestBackfillUnlockTimeout     = 5 * time.Second
@@ -235,4 +239,80 @@ func (c packageManifestBackfillConn) Begin(ctx context.Context) (postgresdb.Tran
 		return nil, err
 	}
 	return postgres.SQLTx{Tx: tx}, nil
+}
+
+// openDedicatedAdvisoryLockPool opens a single-connection, zero-idle Postgres
+// pool for session advisory locks so pinning a lock connection never starves
+// reads on the shared runtime pool when ESHU_POSTGRES_MAX_OPEN_CONNS=1.
+func openDedicatedAdvisoryLockPool(ctx context.Context, getenv func(string) string) (*sql.DB, error) {
+	pool, err := runtimecfg.OpenPostgresForWorkload(ctx, getenv, runtimecfg.PostgresWorkloadRuntime)
+	if err != nil {
+		return nil, err
+	}
+	pool.SetMaxOpenConns(1)
+	pool.SetMaxIdleConns(0)
+	return pool, nil
+}
+
+// openArgoCDScopeIndexLockPool opens the dedicated MaxOpenConns=1 lock pool
+// for startArgoCDManifestScopeIndexMaintenance when general maintenance is
+// enabled (#11942), returning nil when disabled.
+func openArgoCDScopeIndexLockPool(ctx context.Context, enabled bool, getenv func(string) string) (*sql.DB, error) {
+	if !enabled {
+		return nil, nil
+	}
+	return openDedicatedAdvisoryLockPool(ctx, getenv)
+}
+
+// closeArgoCDScopeIndexLockPool closes the pool opened by
+// openArgoCDScopeIndexLockPool; a nil pool is a no-op.
+func closeArgoCDScopeIndexLockPool(pool *sql.DB) {
+	if pool != nil {
+		_ = pool.Close()
+	}
+}
+
+// startArgoCDManifestScopeIndexMaintenance launches the bounded periodic
+// argocd_manifest_scope_index backfill and parity audit loop (#11942) under a
+// single-replica Postgres advisory lock acquired on lockPool (distinct from
+// database so ESHU_POSTGRES_MAX_OPEN_CONNS=1 never self-deadlocks) and returns
+// a wait function for shutdown before the pools close.
+func startArgoCDManifestScopeIndexMaintenance(
+	ctx context.Context,
+	database *sql.DB,
+	lockPool *sql.DB,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) func() {
+	if database == nil || lockPool == nil || lockPool == database {
+		if database != nil && logger != nil {
+			logger.Error("argocd manifest scope index maintenance skipped: requires a dedicated lock pool distinct from shared database")
+		}
+		return func() {}
+	}
+	maintainer := &backfill.ArgoCDManifestScopeIndexMaintainer{
+		DB:          postgres.SQLDB{DB: database},
+		Instruments: instruments,
+		Logger:      logger,
+	}
+	maintainer.TryLeadership = func(passCtx context.Context, fn func(context.Context, postgresdb.ExecQueryer) error) (bool, error) {
+		return withSessionAdvisoryLeadership(
+			passCtx,
+			lockPool,
+			argoCDScopeIndexAdvisoryLockClass,
+			argoCDScopeIndexAdvisoryLockID,
+			"argocd manifest scope index maintenance",
+			func(leaderCtx context.Context, conn *sql.Conn) error {
+				return fn(leaderCtx, packageManifestBackfillConn{conn: conn})
+			},
+		)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := maintainer.Run(ctx); err != nil && ctx.Err() == nil && logger != nil {
+			logger.Error("argocd manifest scope index maintenance stopped", "error", err)
+		}
+	}()
+	return func() { <-done }
 }

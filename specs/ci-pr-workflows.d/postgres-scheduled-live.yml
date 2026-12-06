@@ -43,7 +43,9 @@ workflows:
   - go/internal/reducer/containerimage/container_image_identity_writer_atomic_postgres_live_test.go
   - go/internal/reducer/containerimage/container_image_identity_writer_deadlock_postgres_live_test.go
   - go/internal/reducer/containerimage/container_image_identity_writer_postgres_live_test.go
+  - go/internal/reducer/crossrepo/*.go
   - go/internal/reducer/factload/candidate_probe.go
+  - go/internal/reducer/maintenance/backstop/*.go
   - go/internal/storage/postgres/*fixture*test.go
   - go/internal/storage/postgres/ack_supersession_assertions_test.go
   - go/internal/storage/postgres/activation/*.go
@@ -52,6 +54,8 @@ workflows:
   - go/internal/storage/postgres/aws_cloud_runtime_drift_findings.go
   - go/internal/storage/postgres/aws_cloud_runtime_drift_regional_scopes_live_test.go
   - go/internal/storage/postgres/aws_cloud_runtime_drift_selectors.go
+  - go/internal/storage/postgres/backfill/argocd_scope_index*.go
+  - go/internal/storage/postgres/backfill/targeted/*.go
   - go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_helpers_test.go
   - go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_test.go
   - go/internal/storage/postgres/code/reachability/store_route_liveness_live_test.go
@@ -214,7 +218,11 @@ workflows:
   - go/internal/storage/postgres/reducer_queue_pre_activation_live_test.go
   - go/internal/storage/postgres/reducer_queue_shared_edge_target_readiness_live_test.go
   - go/internal/storage/postgres/reducer_queue_supersede_readiness_test.go
+  - go/internal/storage/postgres/relationship_backstop_live_test.go
+  - go/internal/storage/postgres/relationship_backstop_store.go
   - go/internal/storage/postgres/relationship_reference_keys_cutover_live_test.go
+  - go/internal/storage/postgres/relationship_store_completion_wake.go
+  - go/internal/storage/postgres/relationship_store_completion_wake_retraction_live_test.go
   - go/internal/storage/postgres/repo_dependency_dead_letter_isolation_live_test.go
   - go/internal/storage/postgres/repository_freshness_resolve_plan_live_test.go
   - go/internal/storage/postgres/repository_freshness_sql.go

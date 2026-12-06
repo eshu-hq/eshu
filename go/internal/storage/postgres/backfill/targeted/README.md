@@ -9,9 +9,13 @@ The pass derives bounded queries once from shipped whole-pass SQL in
 `backfill`. A missing or repeated marker fails at initialization. Evidence
 writes preserve the backfill batch and fan-in paths. Reopen starts one
 transaction, processes relationship and correlation domains, and commits once.
-`deployable_unit_correlation` reopens through the derived changed-evidence
-listing (#8283) and reports `skipped_unchanged` on its reopen block; the other
-correlation domains keep their unconditional partition-scoped reopen.
+`deployable_unit_correlation`, `workload_materialization`,
+`service_catalog_correlation`, `container_image_identity`, and
+`aws_cloud_runtime_drift` reopen through derived partition-scoped changed-evidence
+listings (`DeriveQueryAtMarker`) and report `skipped_unchanged` on unchanged work;
+the pass runs under repository catalog churn without refusing and writes memos
+only for contributing affected partitions, leaving stale untouched memos for
+the sharded backstop (`go/internal/reducer/maintenance/backstop`).
 Callbacks use the supplied database or transaction handle. The full pass
 rejects a missing phase, gate, or reopen callback, blank reopen query, or
 blank/duplicate correlation domain before starting a span or database read.

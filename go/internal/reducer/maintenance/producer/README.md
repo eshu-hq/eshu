@@ -43,7 +43,8 @@ Never `internal/reducer`.
   `eshu_dp_producer_activation_settle_total{outcome}`,
   `eshu_dp_producer_activation_reopened_total{domain}`,
   `eshu_dp_producer_activation_pruned_total`,
-  `eshu_dp_producer_activation_failures_total{reason}`
+  `eshu_dp_producer_activation_failures_total{reason}`,
+  `eshu_dp_relationship_incremental_trigger_duration_seconds{trigger_kind="producer_activation",outcome}`
   (`settle_lock_timeout` at Warn separates expected settle lock
   contention from `settle` at Error)
 - Spans: `reducer.producer_activation_settle` (outcome, failure

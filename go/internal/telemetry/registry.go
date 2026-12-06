@@ -105,6 +105,7 @@ var metricDimensionKeys = []string{
 	MetricDimensionCoverageState,
 	MetricDimensionSnapshot,
 	MetricDimensionBatchClass,
+	MetricDimensionTriggerKind,
 }
 
 var spanNames = []string{

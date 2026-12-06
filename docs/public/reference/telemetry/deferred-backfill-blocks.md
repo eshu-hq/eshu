@@ -1,7 +1,9 @@
 # Deferred Backfill Block Timing
 
-The deferred relationship maintenance pass runs on the ingester after every
-drained batch. `eshu_dp_deferred_backfill_duration_seconds` and the
+The whole-corpus deferred relationship maintenance pass runs in
+`eshu-bootstrap-index`, while the long-running services handle cross-repo
+updates incrementally via event-driven triggers and the sharded backstop in the
+resolution engine (`eshu-reducer`). `eshu_dp_deferred_backfill_duration_seconds` and the
 `deferred_backfill_completed` log report only the pass total. The block
 signals below split that total into the steps that own it, so an operator can
 name the slow step from one pass instead of guessing.
@@ -96,7 +98,7 @@ Rules that make the numbers safe to compare:
   success write was fenced off) always re-opens.
 - `bootstrap-index`'s standalone `Reopen*` calls emit the same `reopen` span,
   the same `deferred_backfill_block_completed` line, and the same histogram
-  point as the ingester's maintenance pass.
+  point as the whole-corpus maintenance pass.
 - Attributes are counts, seconds, and a closed domain name. No scope ID or
   repository ID appears on any block.
 

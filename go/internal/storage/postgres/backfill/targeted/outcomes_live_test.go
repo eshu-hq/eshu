@@ -57,38 +57,28 @@ func TestTargetedMaintenanceOutcomesMatchWholePass(t *testing.T) {
 		}
 	})
 
-	t.Run("no_memo_baseline_refuses_until_a_whole_pass", func(t *testing.T) {
+	t.Run("no_memo_baseline_succeeds_without_whole_pass", func(t *testing.T) {
 		p := newTargetedDiffPair(t)
 		seedTargetedCorpus(p)
 		p.QuietGeneration("git:tgt", "tgt-2", "repo-tgt", "payments-service", "orders-api")
 		store := targetedDiffStore(p.Targeted, targetedDiffArmsAt)
-		before := p.Capture(p.Targeted)
 		result, err := store.RunDeferredRelationshipMaintenanceForPartitions(p.Ctx, nil, nil, owedPartitions("git:tgt", "tgt-2"))
-		if !errors.Is(err, postgres.ErrTargetedMaintenanceNoMemoBaseline) {
-			t.Fatalf("pass with no active memo row: error = %v, want postgres.ErrTargetedMaintenanceNoMemoBaseline", err)
+		if err != nil || len(result.Outcomes) != 1 || result.Outcomes[0].Kind != postgres.TargetedMaintenancePublished {
+			t.Fatalf("pass without whole-pass baseline: outcomes=%v err=%v, want published", result.Outcomes, err)
 		}
-		if result.Outcomes[0].Kind != postgres.TargetedMaintenanceRetry {
-			t.Fatalf("refused owed outcome = %v, want retry", result.Outcomes)
+		var tgtMemos, depMemos int
+		if err := p.Targeted.QueryRowContext(p.Ctx, `SELECT count(*) FROM deferred_backfill_partition_memo WHERE scope_id = 'git:tgt' AND generation_id = 'tgt-2'`).Scan(&tgtMemos); err != nil {
+			t.Fatalf("count tgt memo: %v", err)
 		}
-		if changed := diffStates(before, before, p.Capture(p.Targeted), nil, nil).TargetedChangedOutside; len(changed) > 0 {
-			t.Fatalf("refused pass changed rows: %v", changed)
+		if err := p.Targeted.QueryRowContext(p.Ctx, `SELECT count(*) FROM deferred_backfill_partition_memo WHERE scope_id = 'git:dep'`).Scan(&depMemos); err != nil {
+			t.Fatalf("count dep memo: %v", err)
 		}
-		// The epoch whole pass writes the memo baseline; the targeted pass is
-		// then admitted.
-		if err := store.RunDeferredRelationshipMaintenance(p.Ctx, nil, nil); err != nil {
-			t.Fatalf("whole pass: %v", err)
-		}
-		result, err = store.RunDeferredRelationshipMaintenanceForPartitions(p.Ctx, nil, nil, owedPartitions("git:tgt", "tgt-2"))
-		if err != nil || result.Outcomes[0].Kind != postgres.TargetedMaintenancePublished {
-			t.Fatalf("pass after the baseline: outcomes=%v err=%v, want published", result.Outcomes, err)
+		if tgtMemos != 1 || depMemos != 0 {
+			t.Fatalf("memo counts tgt=%d dep=%d, want 1 and 0 (contributing partitions only)", tgtMemos, depMemos)
 		}
 	})
 
-	t.Run("single_repo_catalog_change_refuses_catalog_changed", func(t *testing.T) {
-		// #7638 negative (i): the owed scope's latest memo is superseded
-		// and stale (a scope onboarded after the memo), so the wider
-		// baseline must refuse catalog_changed, not admit and not report
-		// no_memo_baseline.
+	t.Run("single_repo_catalog_change_succeeds_under_current_catalog", func(t *testing.T) {
 		p := newTargetedDiffPair(t)
 		p.GitRepo("git:only", "only-1", "repo-only", "solo-service")
 		p.WorkItems("git:only", "only-1")
@@ -98,34 +88,29 @@ func TestTargetedMaintenanceOutcomesMatchWholePass(t *testing.T) {
 		p.WorkItems("git:new", "new-1")
 		result, err := targetedDiffStore(p.Targeted, targetedDiffArmsAt).RunDeferredRelationshipMaintenanceForPartitions(
 			p.Ctx, nil, nil, owedPartitions("git:only", "only-2"))
-		if !errors.Is(err, postgres.ErrTargetedMaintenanceCatalogChanged) {
-			t.Fatalf("stale owed memo: error = %v, want postgres.ErrTargetedMaintenanceCatalogChanged", err)
+		if err != nil {
+			t.Fatalf("targeted pass under catalog change: error = %v, want nil", err)
 		}
-		if result.Outcomes[0].Kind != postgres.TargetedMaintenanceRetry {
-			t.Fatalf("refused owed outcome = %v, want retry", result.Outcomes)
+		if len(result.Outcomes) != 1 || result.Outcomes[0].Kind != postgres.TargetedMaintenancePublished {
+			t.Fatalf("outcomes = %v, want published", result.Outcomes)
 		}
 	})
 
-	t.Run("single_repo_without_any_memo_refuses_no_memo_baseline", func(t *testing.T) {
-		// #7638 negative (ii): no memo anywhere and the owed scope has
-		// none either, so the owed arm must not conjure a baseline.
+	t.Run("single_repo_without_any_memo_succeeds", func(t *testing.T) {
 		p := newTargetedDiffPair(t)
 		p.GitRepo("git:only", "only-1", "repo-only", "solo-service")
 		p.WorkItems("git:only", "only-1")
 		result, err := targetedDiffStore(p.Targeted, targetedDiffArmsAt).RunDeferredRelationshipMaintenanceForPartitions(
 			p.Ctx, nil, nil, owedPartitions("git:only", "only-1"))
-		if !errors.Is(err, postgres.ErrTargetedMaintenanceNoMemoBaseline) {
-			t.Fatalf("memoless owed scope: error = %v, want postgres.ErrTargetedMaintenanceNoMemoBaseline", err)
+		if err != nil {
+			t.Fatalf("memoless owed scope: error = %v, want nil", err)
 		}
-		if result.Outcomes[0].Kind != postgres.TargetedMaintenanceRetry {
-			t.Fatalf("refused owed outcome = %v, want retry", result.Outcomes)
+		if len(result.Outcomes) != 1 || result.Outcomes[0].Kind != postgres.TargetedMaintenancePublished {
+			t.Fatalf("outcomes = %v, want published", result.Outcomes)
 		}
 	})
 
-	t.Run("multi_owed_one_stale_superseded_refuses_catalog_changed", func(t *testing.T) {
-		// #7638 negative (iii): two owed scopes, both superseded past
-		// their memos; git:a's latest memo is fresh but git:b's is
-		// stale, so the pass must refuse catalog_changed.
+	t.Run("multi_owed_one_stale_superseded_succeeds", func(t *testing.T) {
 		p := newTargetedDiffPair(t)
 		p.GitRepo("git:a", "a-1", "repo-a", "alpha-svc")
 		p.WorkItems("git:a", "a-1")
@@ -137,12 +122,15 @@ func TestTargetedMaintenanceOutcomesMatchWholePass(t *testing.T) {
 		p.Exec(`UPDATE deferred_backfill_partition_memo SET catalog_fingerprint = 'stale-fingerprint' WHERE scope_id = 'git:b'`)
 		result, err := targetedDiffStore(p.Targeted, targetedDiffArmsAt).RunDeferredRelationshipMaintenanceForPartitions(
 			p.Ctx, nil, nil, owedPartitions("git:a", "a-2", "git:b", "b-2"))
-		if !errors.Is(err, postgres.ErrTargetedMaintenanceCatalogChanged) {
-			t.Fatalf("one stale owed memo: error = %v, want postgres.ErrTargetedMaintenanceCatalogChanged", err)
+		if err != nil {
+			t.Fatalf("multi owed with stale memo: error = %v, want nil", err)
+		}
+		if len(result.Outcomes) != 2 {
+			t.Fatalf("outcomes len = %d, want 2: %v", len(result.Outcomes), result.Outcomes)
 		}
 		for _, outcome := range result.Outcomes {
-			if outcome.Kind != postgres.TargetedMaintenanceRetry {
-				t.Fatalf("refused owed outcomes = %v, want all retry", result.Outcomes)
+			if outcome.Kind != postgres.TargetedMaintenancePublished {
+				t.Fatalf("outcomes = %v, want all published", result.Outcomes)
 			}
 		}
 	})
@@ -217,10 +205,7 @@ VALUES ('tgt-2/projector', 'git:tgt', 'tgt-2', 'projector', 'source_local', 'run
 		})
 	})
 
-	t.Run("all_inapplicable_under_refusal_signals_suppression", func(t *testing.T) {
-		// Review N1: every owed partition is inapplicable while the catalog
-		// guard would refuse. The pass still returns nil (no phase is owed),
-		// but it must say that its refusal suppressed the evidence work.
+	t.Run("all_inapplicable_under_stale_sibling_still_runs", func(t *testing.T) {
 		p := newTargetedDiffPair(t)
 		seedTargetedCorpus(p)
 		p.Prepass()
@@ -231,24 +216,21 @@ VALUES ('tgt-2/projector', 'git:tgt', 'tgt-2', 'projector', 'source_local', 'run
 		p.Exec(`INSERT INTO deferred_backfill_partition_memo (scope_id, generation_id, catalog_fingerprint, committed_at)
 VALUES ('git:dep', 'dep-1', 'stale-fingerprint', $1) ON CONFLICT (scope_id, generation_id) DO UPDATE SET catalog_fingerprint = EXCLUDED.catalog_fingerprint`, targetedDiffBase)
 		reader := sdkmetric.NewManualReader()
-		instruments, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("tgt7584-suppressed"))
+		instruments, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("tgt7584-inapplicable"))
 		if err != nil {
 			t.Fatalf("NewInstruments: %v", err)
 		}
-		result, err := targetedDiffStore(p.Targeted, targetedDiffArmsAt).RunDeferredRelationshipMaintenanceForPartitions(
+		_, err = targetedDiffStore(p.Targeted, targetedDiffArmsAt).RunDeferredRelationshipMaintenanceForPartitions(
 			p.Ctx, nil, instruments, owedPartitions(targetedGCPScope, "gcp-1"))
 		if err != nil {
 			t.Fatalf("all-inapplicable pass: error = %v, want nil", err)
-		}
-		if result.SuppressedRefusal != "catalog_changed" {
-			t.Fatalf("SuppressedRefusal = %q, want catalog_changed", result.SuppressedRefusal)
 		}
 		var rm metricdata.ResourceMetrics
 		if err := reader.Collect(context.Background(), &rm); err != nil {
 			t.Fatalf("collect: %v", err)
 		}
-		if got := targetedHistogramCountByOutcome(rm, "eshu_dp_deferred_backfill_targeted_duration_seconds", "suppressed"); got != 1 {
-			t.Fatalf("duration{outcome=suppressed} samples = %d, want 1", got)
+		if got := targetedHistogramCountByOutcome(rm, "eshu_dp_deferred_backfill_targeted_duration_seconds", "completed"); got != 1 {
+			t.Fatalf("duration{outcome=completed} samples = %d, want 1", got)
 		}
 		if got := targetedCounter(rm, "eshu_dp_deferred_backfill_targeted_outcomes_total", "outcome", "inapplicable"); got != 1 {
 			t.Fatalf("outcomes_total{outcome=inapplicable} = %d, want 1", got)
@@ -267,26 +249,23 @@ VALUES ('git:dep', 'dep-1', 'stale-fingerprint', $1) ON CONFLICT (scope_id, gene
 		}
 		store := targetedDiffStore(p.Targeted, targetedDiffArmsAt)
 		if _, err := store.RunDeferredRelationshipMaintenanceForPartitions(p.Ctx, nil, instruments, owedPartitions("git:tgt", "tgt-2")); err != nil {
-			t.Fatalf("targeted pass: %v", err)
+			t.Fatalf("targeted pass 1: %v", err)
 		}
 		p.Exec(`INSERT INTO deferred_backfill_partition_memo (scope_id, generation_id, catalog_fingerprint, committed_at)
 VALUES ('git:dep', 'dep-1', 'stale-fingerprint', $1) ON CONFLICT (scope_id, generation_id) DO UPDATE SET catalog_fingerprint = EXCLUDED.catalog_fingerprint`, targetedDiffBase)
-		if _, err := store.RunDeferredRelationshipMaintenanceForPartitions(p.Ctx, nil, instruments, owedPartitions("git:tgt", "tgt-2")); !errors.Is(err, postgres.ErrTargetedMaintenanceCatalogChanged) {
-			t.Fatalf("stale memo: error = %v, want postgres.ErrTargetedMaintenanceCatalogChanged", err)
+		if _, err := store.RunDeferredRelationshipMaintenanceForPartitions(p.Ctx, nil, instruments, owedPartitions("git:tgt", "tgt-2")); err != nil {
+			t.Fatalf("targeted pass 2 under stale sibling memo: error = %v, want nil", err)
 		}
 		var rm metricdata.ResourceMetrics
 		if err := reader.Collect(context.Background(), &rm); err != nil {
 			t.Fatalf("collect: %v", err)
 		}
-		// outcomes_total counts owed partitions only: the refused
-		// pass adds no pass-level sample and does not count its held owed
-		// partition as retry. Pass outcomes live on the duration histogram.
-		for outcome, want := range map[string]int64{"published": 1, "catalog_changed": 0, "retry": 0} {
+		for outcome, want := range map[string]int64{"published": 2, "catalog_changed": 0, "retry": 0} {
 			if got := targetedCounter(rm, "eshu_dp_deferred_backfill_targeted_outcomes_total", "outcome", outcome); got != want {
 				t.Fatalf("outcomes_total{outcome=%s} = %d, want %d", outcome, got, want)
 			}
 		}
-		for outcome, want := range map[string]uint64{"completed": 1, "catalog_changed": 1} {
+		for outcome, want := range map[string]uint64{"completed": 2, "catalog_changed": 0} {
 			if got := targetedHistogramCountByOutcome(rm, "eshu_dp_deferred_backfill_targeted_duration_seconds", outcome); got != want {
 				t.Fatalf("duration{outcome=%s} samples = %d, want %d", outcome, got, want)
 			}

@@ -172,6 +172,28 @@ func TestActivationRunnerMaintainsOnlyWhenThePhaseIsMissing(t *testing.T) {
 	rm := collectActivationMetrics(t, reader)
 	require.EqualValues(t, 1, testutil.CounterValue(t, rm, "eshu_dp_activation_obligation_finalize_total", map[string]string{"outcome": "phase_not_ready"}))
 	require.EqualValues(t, 1, testutil.CounterValue(t, rm, "eshu_dp_activation_obligation_finalize_total", map[string]string{"outcome": "completed"}))
+	require.EqualValues(t, 1, activationHistogramCount(t, rm, "eshu_dp_relationship_incremental_trigger_duration_seconds", map[string]string{
+		telemetry.MetricDimensionTriggerKind: telemetry.RelationshipIncrementalTriggerKindObligation,
+		telemetry.MetricDimensionOutcome:     telemetry.RelationshipMaintenanceOutcomeSuccess,
+	}))
+}
+
+func activationHistogramCount(t *testing.T, rm metricdata.ResourceMetrics, name string, want map[string]string) uint64 {
+	t.Helper()
+	var total uint64
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != name {
+				continue
+			}
+			for _, dp := range m.Data.(metricdata.Histogram[float64]).DataPoints {
+				if testutil.HasAttrs(dp.Attributes.ToSlice(), want) {
+					total += dp.Count
+				}
+			}
+		}
+	}
+	return total
 }
 
 func TestActivationRunnerLeavesTheObligationLeasedWhenMaintenanceFails(t *testing.T) {

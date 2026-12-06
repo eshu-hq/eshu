@@ -258,20 +258,16 @@ id is ever a label; the per-obligation log line carries them.
 | `eshu_dp_activation_obligation_maintenance_duration_seconds` | histogram | Maintenance callback duration by `outcome` (`success`, `error`); its count is the callback count. |
 | `eshu_dp_activation_obligation_catch_up_inserted_total` | counter | Obligations owed by catch-up to already-active generations missing their phase. |
 | `eshu_dp_activation_obligation_pruned_total` | counter | Finished obligations deleted by the bounded prune. |
-| `eshu_dp_activation_obligation_failures_total` | counter | Consumer step failures by `reason` (`claim`, `finalize`, `finalize_lock_timeout`, `maintenance`, `maintenance_timeout`, `catalog_changed`, `no_memo_baseline`, `closure_too_deep`, `catch_up`, `prune`, `stats`). The three hold reasons are held refusals, logged at Info, not errors. |
+| `eshu_dp_activation_obligation_failures_total` | counter | Consumer step failures by `reason` (`claim`, `finalize`, `finalize_lock_timeout`, `maintenance`, `maintenance_timeout`, `closure_too_deep`, `catch_up`, `prune`, `stats`). `closure_too_deep` is a held refusal, logged at Info, not an error. |
 
-Alert on `eshu_dp_activation_obligation_oldest_open_age_seconds` above one epoch
-whole-pass latency plus one consumer lease (default 2 minutes). A
-`catalog_changed` hold is expected after any repository-catalog change and a
-`no_memo_baseline` hold when neither a currently active partition nor an owed
-scope holds a usable baseline memo (before the first whole pass, or when no
-owed scope's latest memo carries the current catalog fingerprint); for both
-the consumer holds the lease and retries at lease cadence, runs no fallback
-pass, and the epoch whole pass republishes the phase, so the obligation
-completes on the next attempt after that pass. `closure_too_deep` means the
-partition-scoped pass's dependent closure did not settle within its round
-bound; it is also held until a whole pass publishes the phase. Past that bound, the epoch pass is not running or not reaching the
-scope. `inapplicable` rows are expected for cloud and cluster scopes (no
+Alert on `eshu_dp_activation_obligation_oldest_open_age_seconds` above one
+consumer lease (default 2 minutes). Since #11942 Stage 2B Option 2A, targeted
+maintenance runs under catalog churn on the current catalog and writes memos
+only for contributing affected partitions, leaving stale untouched memos for the
+sharded backstop (`go/internal/reducer/maintenance/backstop`). Only
+`closure_too_deep` holds at lease cadence until the sharded backstop converges
+affected partitions. Past that bound, consumers or backstop workers are not
+reaching the scope. `inapplicable` rows are expected for cloud and cluster scopes (no
 repository fact) and for a repository whose repo_id another scope owns; they
 are terminal and never reclaimed.
 
@@ -284,8 +280,7 @@ counts a Finalize that waited past its 1 s lock timeout behind a long
 ingestion commit or Ack holding the same scope row: expected contention,
 nothing is written, and the next claimer settles the obligation after its
 lease. `reason="finalize"` (logged at Error) is every other Finalize failure.
-A `no_memo_baseline` hold ages until the next commit triggers an epoch whole
-pass: no partition-scoped retry can publish the phase before then. `work_pending` counts obligations held open while a handler for the
+`work_pending` counts obligations held open while a handler for the
 generation is still claimed or running, or while more than one wake batch (32
 rows) waits. Each finalize logs `activation obligation finalized` at Info with
 `scope_id`, `generation_id`, `outcome`, `woken` and `claim_token`; failures log
@@ -412,9 +407,12 @@ before assuming the whole write path is bottlenecked.
 | `eshu_dp_deferred_backfill_batch_duration_seconds` | histogram | Wall time of each per-repository batch transaction inside the deferred backward-evidence backfill. Watch batch-by-batch progress instead of waiting for the whole pass. |
 | `eshu_dp_deferred_backfill_block_duration_seconds` | histogram | Wall time of one block of the whole deferred maintenance pass, labeled by `block` (`catalog_load`, `params_build`, `partition_list`, `memo_gate`, `fact_load`, `discover`, `write_batches`, `fanin`, `reopen`; the only label). One sample per completed block per pass; `reopen` records once per domain call under the single value `reopen`; a failed block records none; the partition-scoped pass records none. See [Deferred Backfill Block Timing](deferred-backfill-blocks.md). |
 | `eshu_dp_deferred_backfill_batches_completed_total` | counter | Committed per-repository batches in the deferred backward-evidence backfill. Rising during a pass is the operator-visible backfill progress signal. |
-| `eshu_dp_deferred_backfill_targeted_duration_seconds` | histogram | Wall time of one partition-scoped deferred maintenance pass (#7584) by pass `outcome`: `completed`, `suppressed` (every owed partition was inapplicable while the catalog guard would refuse, so the pass wrote nothing), a refusal (`catalog_changed`, `no_memo_baseline`, `closure_too_deep`), or `error`. Its sample count is the pass count. The pass reuses the whole pass's loader, batch and fan-in code with instruments off, so the whole pass's `eshu_dp_deferred_backfill_*` series do not count it. |
-| `eshu_dp_deferred_backfill_targeted_outcomes_total` | counter | Owed-partition results of the partition-scoped pass by `outcome` (`published`, `not_active`, `inapplicable`, `retry`), one per owed partition and never per pass. A refused pass does not count its held owed partitions as `retry`; read refusals from the duration histogram's `outcome` (a rising `catalog_changed` or `no_memo_baseline` count means obligations wait for the next epoch whole pass). |
-| `eshu_dp_deferred_backfill_targeted_reopened_total` | counter | Succeeded reducer work items the partition-scoped pass reopened, by `domain`. Correlation domains are reopened only in the affected partitions; the fleet-wide correlation replay stays on the epoch whole pass. |
+| `eshu_dp_deferred_backfill_targeted_duration_seconds` | histogram | Wall time of one partition-scoped deferred maintenance pass (#7584, updated #11942 Stage 2B) by pass `outcome`: `completed`, `closure_too_deep`, or `error`. Its sample count is the pass count. The pass reuses the whole pass's loader, batch and fan-in code with instruments off, so the whole pass's `eshu_dp_deferred_backfill_*` series do not count it. |
+| `eshu_dp_deferred_backfill_targeted_outcomes_total` | counter | Owed-partition results of the partition-scoped pass by `outcome` (`published`, `not_active`, `inapplicable`, `retry`), one per owed partition and never per pass. |
+| `eshu_dp_deferred_backfill_targeted_reopened_total` | counter | Succeeded reducer work items the partition-scoped pass reopened, by `domain`. Correlation domains (including `aws_cloud_runtime_drift` and `container_image_identity`) use derived partition-scoped changed-evidence gates; fleet-wide whole-corpus sweeps remain on `bootstrap-index`. |
+| `eshu_dp_relationship_incremental_trigger_duration_seconds` | histogram | Wall time of each incremental relationship fan-in / backstop trigger (#11942 Stage 2B), labeled by `trigger_kind` (`obligation`, `producer_activation`, `completion_wake`, `backstop`) and `outcome` (`success`, `skipped`, `error`). |
+| `eshu_dp_relationship_backstop_drift_total` | counter | Drifted partitions or changed correlation domains repaired by the sharded backstop (#11942 Stage 2B), labeled by closed `reason` (`missing_phase`, `reopen_owed`, `memo_stale`, `argocd_stale`, `correlation_changed`). Zero at steady state. |
+| `eshu_dp_relationship_backstop_shard_duration_seconds` | histogram | Wall time of one sharded relationship backstop shard tick (#11942 Stage 2B), labeled by `outcome` (`success`, `contended`, `lease_lost`, `error`). Pair `lease_lost` with WARN log `event_name=relationship_backstop.lease_lost` to diagnose DB/lease renewal failures or preemption during shard sweeps. |
 | `eshu_dp_deferred_backfill_targeted_inbound_rows_total` and `eshu_dp_deferred_backfill_targeted_inbound_bytes_total` | counter | Anchor-scoped relationship facts the partition-scoped pass loaded, as rows and raw payload bytes, one sample per pass including a pass that failed its inbound byte budget (#9781). Read them with the `deferred_backfill_targeted_started` log: a rows count near the whole-corpus size means the anchor set stopped narrowing, and a bytes count at the budget means the pass failed loudly instead of holding the fleet. |
 | `eshu_dp_evidence_facts_discovered_total` | counter | Evidence facts discovered during ingestion. |
 | `eshu_dp_argocd_applicationset_template_source_total` | counter | Argo CD ApplicationSet template sources that resolved to a catalog repository during ingestion, by `outcome`: `deploy_source` (a deploy-source fact was newly emitted), `template_source_self_reference` (the template source is the generator's own config repository; a control-to-deployed template-source fact was newly emitted instead of a self-loop), `template_source_control_config` (the generator reads config from the control repository itself; a control-to-deployed template-source fact naming the control repository as the config repository was newly emitted), `skipped_control_repo` (the template source is the control repository; nothing emitted), `skipped_templated_destination` (a matched repository's destination was still a template string, so no platform fact; a per-matched-repository extra on top of an emitted repository edge, not a partition). Counts distinct facts, not every considered url as the Flux counter does. Template sources that match no catalog repository are not counted. `skipped_control_repo` is a designed skip; a sustained `skipped_templated_destination` rate means platform edges are not being recorded because destinations are templated (the repository edge was still emitted). Counted per ingestion batch, so a retried commit can count a fact twice. |

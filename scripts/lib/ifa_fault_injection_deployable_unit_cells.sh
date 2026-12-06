@@ -169,7 +169,7 @@ cell_baseline_deployable_unit() {
 	log "baseline-deployable-unit: pre-maintenance drain (deployable_unit_correlation is gated shut here by design)"
 	local projector_pid reducer_pid
 	ifa_det_start_bg "${log_dir}" "projector-baseline_deployable_unitpre" projector_pid "${bin_dir}/eshu-projector"
-	ifa_det_start_bg "${log_dir}" "reducer-baseline_deployable_unitpre" reducer_pid "${bin_dir}/eshu-reducer"
+	ifa_det_start_pre_maintenance_reducer "${log_dir}" "reducer-baseline_deployable_unitpre" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate baseline_deployable_unitpre
 	kill "${projector_pid}" "${reducer_pid}" >/dev/null 2>&1 || true
 	ifa_deployable_unit_live_assert_empty_before_maintenance "${bin_dir}" \
@@ -291,7 +291,7 @@ cell_killworker_deployable_unit() {
 	log "kill-worker-after-claim-deployable-unit: pre-maintenance drain (deployable_unit_correlation is gated shut here by design)"
 	local projector_pid reducer_pid
 	ifa_det_start_bg "${log_dir}" "projector-killworkerdeployableunitpre" projector_pid "${bin_dir}/eshu-projector"
-	ifa_det_start_bg "${log_dir}" "reducer-killworkerdeployableunitpre" reducer_pid "${bin_dir}/eshu-reducer"
+	ifa_det_start_pre_maintenance_reducer "${log_dir}" "reducer-killworkerdeployableunitpre" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate killworkerdeployableunitpre
 	kill "${projector_pid}" "${reducer_pid}" >/dev/null 2>&1 || true
 	ifa_deployable_unit_live_assert_empty_before_maintenance "${bin_dir}" \
@@ -386,7 +386,7 @@ cell_failgraphwrite_deployable_unit() {
 	log "fail-graph-write-once-then-succeed-deployable-unit: pre-maintenance drain (deployable_unit_correlation is gated shut here by design)"
 	local projector_pid reducer_pid
 	ifa_det_start_bg "${log_dir}" "projector-failgraphwritedeployableunitpre" projector_pid "${bin_dir}/eshu-projector"
-	ifa_det_start_bg "${log_dir}" "reducer-failgraphwritedeployableunitpre" reducer_pid "${bin_dir}/eshu-reducer"
+	ifa_det_start_pre_maintenance_reducer "${log_dir}" "reducer-failgraphwritedeployableunitpre" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwritedeployableunitpre
 	kill "${projector_pid}" "${reducer_pid}" >/dev/null 2>&1 || true
 	ifa_deployable_unit_live_assert_empty_before_maintenance "${bin_dir}" \

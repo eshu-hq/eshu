@@ -212,6 +212,9 @@ func (h *CrossRepoRelationshipHandler) resolve(
 				return 0, "", fmt.Errorf("activate empty resolution generation: %w", err)
 			}
 		}
+		if err := h.wakeActivatedResolutionCorrelations(ctx, scopeID, generationID, ResolvedUpsertResult{}, claim); err != nil {
+			return 0, "", err
+		}
 		if len(retractRows) == 0 {
 			slog.InfoContext(
 				ctx, "cross-repo resolution skipped: no evidence",
@@ -292,26 +295,15 @@ func (h *CrossRepoRelationshipHandler) resolve(
 	// intents (step 5) have committed. Candidates and resolved rows only become
 	// queryable once the generation is activated, so persisting them here is
 	// safe ahead of the fence.
+	var upsertResult ResolvedUpsertResult
 	if h.Persister != nil {
 		if err := h.Persister.UpsertCandidates(ctx, generationID, candidates); err != nil {
 			return 0, "", fmt.Errorf("persist candidates: %w", err)
 		}
-		upsertResult, err := h.Persister.UpsertResolved(ctx, generationID, ownedResolved)
+		var err error
+		upsertResult, err = h.Persister.UpsertResolved(ctx, generationID, ownedResolved)
 		if err != nil {
 			return 0, "", fmt.Errorf("persist resolved: %w", err)
-		}
-		// Completion-driven wake (#8294): the append lands under an
-		// already-active generation, so a deployable_unit_correlation item
-		// that succeeded earlier in this same pass read the older row set.
-		// Reopen (or replay-flag) the affected items now rather than at the
-		// next maintenance pass. This runs before the intent commit so a
-		// later step's failure retries with the wake already durable, and
-		// the wake itself is fingerprint-gated and runs on every pass — a
-		// retry that inserts nothing re-runs it, so a wake lost to a crash
-		// or a failed first attempt still converges instead of waiting for
-		// a maintenance pass a one-shot run may never get.
-		if err := h.wakeDeployableUnitCorrelations(ctx, scopeID, generationID, upsertResult, claim); err != nil {
-			return 0, "", err
 		}
 	}
 
@@ -352,6 +344,14 @@ func (h *CrossRepoRelationshipHandler) resolve(
 		if err := h.activateResolutionGeneration(ctx, generationID, scopeID, claim); err != nil {
 			return 0, "", fmt.Errorf("activate resolution generation: %w", err)
 		}
+	}
+
+	// Step 7: Completion-driven wake (#8294 / #11942 Stage 2B): run after
+	// activation commits over the union of newly persisted and prior
+	// active/superseded repository IDs so consumers never observe the
+	// pre-activation generation and retracted target repositories reopen too.
+	if err := h.wakeActivatedResolutionCorrelations(ctx, scopeID, generationID, upsertResult, claim); err != nil {
+		return 0, "", err
 	}
 
 	if len(intentRows) == 0 {

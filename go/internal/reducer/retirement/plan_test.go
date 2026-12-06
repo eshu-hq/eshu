@@ -364,3 +364,14 @@ func packageStringConsts(t *testing.T, dir string) map[string]string {
 	}
 	return consts
 }
+
+func TestRetirementRelationshipBackstopLeaseDomainIsMaintenance(t *testing.T) {
+	t.Parallel()
+	entry, ok := RetirementLeaseDomainFor("relationship_maintenance_backstop")
+	if !ok {
+		t.Fatal("relationship_maintenance_backstop missing from retirementLeaseDomains")
+	}
+	if entry.Class != RetirementLeaseMaintenance {
+		t.Fatalf("relationship_maintenance_backstop class = %q, want %q", entry.Class, RetirementLeaseMaintenance)
+	}
+}

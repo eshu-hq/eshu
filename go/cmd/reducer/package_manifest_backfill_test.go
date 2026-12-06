@@ -10,10 +10,16 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 )
 
 func TestPackageManifestBackfillWaitsForCancellationAndDrain(t *testing.T) {
@@ -107,8 +113,13 @@ func (c *argoCDMaintenanceProbeConn) Prepare(string) (driver.Stmt, error) {
 }
 func (c *argoCDMaintenanceProbeConn) Close() error { return nil }
 func (c *argoCDMaintenanceProbeConn) Begin() (driver.Tx, error) {
-	return nil, errors.New("tx unsupported")
+	return argoCDMaintenanceProbeTx{}, nil
 }
+
+type argoCDMaintenanceProbeTx struct{}
+
+func (argoCDMaintenanceProbeTx) Commit() error   { return nil }
+func (argoCDMaintenanceProbeTx) Rollback() error { return nil }
 
 func (c *argoCDMaintenanceProbeConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	switch {
@@ -127,18 +138,52 @@ func (c *argoCDMaintenanceProbeConn) QueryContext(_ context.Context, query strin
 		return &supportsLockProbeRows{value: true}, nil
 	case strings.Contains(query, "pg_advisory_unlock"):
 		return &supportsLockProbeRows{value: true}, nil
+	case query == backfill.CountActiveUnindexedArgoCDPartitionsQuery:
+		return &supportsLockProbeCountRows{count: 0}, nil
+	case query == backfill.ListArgoCDManifestScopeIndexParitySampleQuery:
+		return &supportsLockProbeEmptyRows{}, nil
 	default:
 		return nil, errors.New("unexpected query: " + query)
 	}
 }
 
+type supportsLockProbeCountRows struct {
+	count int64
+	done  bool
+}
+
+func (r *supportsLockProbeCountRows) Columns() []string { return []string{"count"} }
+func (r *supportsLockProbeCountRows) Close() error      { return nil }
+func (r *supportsLockProbeCountRows) Next(dest []driver.Value) error {
+	if r.done {
+		return io.EOF
+	}
+	r.done = true
+	dest[0] = r.count
+	return nil
+}
+
+type supportsLockProbeEmptyRows struct{}
+
+func (*supportsLockProbeEmptyRows) Columns() []string           { return []string{"scope_id", "generation_id"} }
+func (*supportsLockProbeEmptyRows) Close() error                { return nil }
+func (*supportsLockProbeEmptyRows) Next(_ []driver.Value) error { return io.EOF }
+
 func (c *argoCDMaintenanceProbeConn) ExecContext(ctx context.Context, query string, _ []driver.NamedValue) (driver.Result, error) {
+	if strings.Contains(query, "SET LOCAL statement_timeout") {
+		return driver.RowsAffected(0), nil
+	}
 	if strings.Contains(query, "argocd_manifest_scope_index") {
-		c.probe.once.Do(func() { close(c.probe.started) })
-		<-ctx.Done()
-		<-c.probe.release
-		close(c.probe.finished)
-		return nil, ctx.Err()
+		if c.probe.started != nil {
+			c.probe.once.Do(func() { close(c.probe.started) })
+		}
+		if c.probe.release != nil {
+			<-ctx.Done()
+			<-c.probe.release
+			close(c.probe.finished)
+			return nil, ctx.Err()
+		}
+		return driver.RowsAffected(0), nil
 	}
 	return nil, errors.New("unexpected exec: " + query)
 }
@@ -160,13 +205,15 @@ func TestStartArgoCDManifestScopeIndexMaintenanceLifecycle(t *testing.T) {
 		}
 		database := sql.OpenDB(probe)
 		defer database.Close()
+		lockPool := sql.OpenDB(probe)
+		defer lockPool.Close()
 
 		var logs syncBuffer
 		logger := slog.New(slog.NewTextHandler(&logs, nil))
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
-		wait := startArgoCDManifestScopeIndexMaintenance(ctx, database, nil, logger)
+		wait := startArgoCDManifestScopeIndexMaintenance(ctx, database, lockPool, nil, logger)
 		select {
 		case <-probe.started:
 		case <-time.After(2 * time.Second):
@@ -216,13 +263,15 @@ func TestStartArgoCDManifestScopeIndexMaintenanceLifecycle(t *testing.T) {
 		}
 		database := sql.OpenDB(probe)
 		defer database.Close()
+		lockPool := sql.OpenDB(probe)
+		defer lockPool.Close()
 
 		var logs syncBuffer
 		logger := slog.New(slog.NewTextHandler(&logs, nil))
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
-		wait := startArgoCDManifestScopeIndexMaintenance(ctx, database, nil, logger)
+		wait := startArgoCDManifestScopeIndexMaintenance(ctx, database, lockPool, nil, logger)
 		select {
 		case <-probe.started:
 		case <-time.After(2 * time.Second):
@@ -243,4 +292,117 @@ func TestStartArgoCDManifestScopeIndexMaintenanceLifecycle(t *testing.T) {
 			t.Fatalf("contended replica must not log error: %q", logs.String())
 		}
 	})
+
+	t.Run("pool_of_one_dedicated_lock_pool_avoids_self_deadlock", func(t *testing.T) {
+		t.Parallel()
+		dbProbe := &argoCDMaintenanceProbe{}
+		lockProbe := &argoCDMaintenanceProbe{}
+		database := sql.OpenDB(dbProbe)
+		defer database.Close()
+		database.SetMaxOpenConns(1)
+		lockPool := sql.OpenDB(lockProbe)
+		defer lockPool.Close()
+		lockPool.SetMaxOpenConns(1)
+
+		var logs syncBuffer
+		logger := slog.New(slog.NewTextHandler(&logs, nil))
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+
+		// Signal pass completion once the read pool answers the parity sample query
+		// while lockPool holds the session advisory lock.
+		wait := startArgoCDManifestScopeIndexMaintenance(ctx, database, lockPool, nil, logger)
+		deadline := time.Now().Add(time.Second)
+		for time.Now().Before(deadline) {
+			lockProbe.mu.Lock()
+			locks := len(lockProbe.lockArgs)
+			lockProbe.mu.Unlock()
+			if locks > 0 {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		cancel()
+		wait()
+
+		lockProbe.mu.Lock()
+		locks := len(lockProbe.lockArgs)
+		lockProbe.mu.Unlock()
+		if locks == 0 {
+			t.Fatal("lockPool never acquired advisory lock")
+		}
+		if strings.Contains(logs.String(), "level=ERROR") {
+			t.Fatalf("pool-of-one pass logged error (self-deadlock or query failure): %q", logs.String())
+		}
+	})
+
+	t.Run("rejects_shared_lock_pool", func(t *testing.T) {
+		t.Parallel()
+		probe := &argoCDMaintenanceProbe{}
+		database := sql.OpenDB(probe)
+		defer database.Close()
+
+		var logs syncBuffer
+		logger := slog.New(slog.NewTextHandler(&logs, nil))
+		wait := startArgoCDManifestScopeIndexMaintenance(context.Background(), database, database, nil, logger)
+		wait()
+		if !strings.Contains(logs.String(), "dedicated lock pool distinct from shared database") {
+			t.Fatalf("expected error log refusing shared lock pool, got: %q", logs.String())
+		}
+	})
+}
+
+// TestRunWiresArgoCDScopeIndexDedicatedLockPoolAndShutdownOrder pins the
+// production wiring (#11942 F1): run must open argoCDScopeIndexLockPool via
+// openArgoCDScopeIndexLockPool, thread it (never db) through
+// startGeneralMaintenanceLoops into startArgoCDManifestScopeIndexMaintenance, and
+// close it via closeArgoCDScopeIndexLockPool after waitGeneralMaintenance() in
+// the shutdown defer.
+func TestRunWiresArgoCDScopeIndexDedicatedLockPoolAndShutdownOrder(t *testing.T) {
+	t.Parallel()
+
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller() failed")
+	}
+	dir := filepath.Dir(filename)
+	runSrc, err := os.ReadFile(filepath.Join(dir, "run.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	runBody, ok := extractFuncBody(string(runSrc), "func run(")
+	if !ok {
+		t.Fatal("func run( not found in run.go")
+	}
+	if !strings.Contains(runBody, "openArgoCDScopeIndexLockPool(") {
+		t.Fatal("run does not call openArgoCDScopeIndexLockPool(")
+	}
+	const deferHead = "defer func() {\n\t\tstop()\n"
+	start := strings.Index(runBody, deferHead)
+	if start == -1 {
+		t.Fatalf("run has no shutdown defer beginning with stop():\n%s", runBody)
+	}
+	block := runBody[start:]
+	if end := strings.Index(block, "\n\t}()"); end != -1 {
+		block = block[:end]
+	}
+	waitIdx := strings.Index(block, "waitGeneralMaintenance()")
+	closeIdx := strings.Index(block, "closeArgoCDScopeIndexLockPool(")
+	if waitIdx == -1 || closeIdx == -1 || closeIdx < waitIdx {
+		t.Fatalf("shutdown defer must close argoCDScopeIndexLockPool after waitGeneralMaintenance():\n%s", block)
+	}
+
+	maintCall := regexp.MustCompile(`startGeneralMaintenanceLoops\([^)]*\)`)
+	call := maintCall.FindString(runBody)
+	if call == "" || !strings.Contains(call, "argoCDScopeIndexLockPool") {
+		t.Fatalf("startGeneralMaintenanceLoops call does not pass argoCDScopeIndexLockPool: %q", call)
+	}
+
+	maintBody, ok := extractFuncBody(string(runSrc), "func startGeneralMaintenanceLoops(")
+	if !ok {
+		t.Fatal("func startGeneralMaintenanceLoops( not found in run.go")
+	}
+	if !strings.Contains(maintBody, "startArgoCDManifestScopeIndexMaintenance(ctx, db, argoCDScopeIndexLockPool,") {
+		t.Fatalf("startGeneralMaintenanceLoops does not pass argoCDScopeIndexLockPool separately from db:\n%s", maintBody)
+	}
 }

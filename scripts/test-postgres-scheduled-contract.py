@@ -66,6 +66,22 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertIn(pattern, CONTRACT.PR_PATHS)
         self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
+    def test_stage2b_backstop_and_targeted_pr_paths_enrolled(self) -> None:
+        for path in (
+            "go/internal/storage/postgres/relationship_backstop_store.go",
+            "go/internal/storage/postgres/relationship_store_completion_wake.go",
+        ):
+            self.assertIn(path, CONTRACT.PR_PATHS)
+            self.assertTrue((ROOT / path).is_file(), f"missing file: {path}")
+        for pattern in (
+            "go/internal/reducer/crossrepo/*.go",
+            "go/internal/reducer/maintenance/backstop/*.go",
+            "go/internal/storage/postgres/backfill/argocd_scope_index*.go",
+            "go/internal/storage/postgres/backfill/targeted/*.go",
+        ):
+            self.assertIn(pattern, CONTRACT.PR_PATHS)
+            self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+
 
 if __name__ == "__main__":
     unittest.main()

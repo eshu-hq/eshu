@@ -58,7 +58,10 @@
 // materialization, eshu_dp_cross_repo_edges_dropped_total once per edge withheld
 // by the ownership partition, and
 // eshu_dp_cross_repo_activation_fenced_total when durable acceptance intents
-// fail to commit and activation is fenced. Every Instruments access is
-// nil-guarded, so a handler constructed without telemetry resolves normally and
-// reports nothing.
+// fail to commit and activation is fenced, and
+// eshu_dp_relationship_incremental_trigger_duration_seconds (trigger_kind="completion_wake")
+// when post-activation correlation waking runs across newly resolved and prior
+// active/superseded target repos (including empty-evidence retractions). Every
+// Instruments access is nil-guarded, so a handler constructed without telemetry
+// resolves normally and reports nothing.
 package crossrepo

@@ -66,7 +66,7 @@ func TestBuildReducerServiceAllowsDisabledGenerationRetentionForLocalProfiles(t 
 						return "false"
 					case queryProfileEnv:
 						return string(profile)
-					case activationObligationConsumerEnabledEnv:
+					case activationObligationConsumerEnabledEnv, producerActivationConsumerEnabledEnv:
 						return "false"
 					default:
 						return ""
@@ -105,7 +105,7 @@ func TestBuildReducerServiceRejectsDisabledGenerationRetentionWithProductionProf
 				return "false"
 			case queryProfileEnv:
 				return string(query.ProfileProduction)
-			case activationObligationConsumerEnabledEnv:
+			case activationObligationConsumerEnabledEnv, producerActivationConsumerEnabledEnv:
 				return "false"
 			default:
 				return ""
@@ -139,7 +139,7 @@ func TestBuildReducerServiceRejectsDisabledGenerationRetentionWithInvalidProfile
 				return "false"
 			case queryProfileEnv:
 				return "definitely-not-a-profile"
-			case activationObligationConsumerEnabledEnv:
+			case activationObligationConsumerEnabledEnv, producerActivationConsumerEnabledEnv:
 				return "false"
 			default:
 				return ""

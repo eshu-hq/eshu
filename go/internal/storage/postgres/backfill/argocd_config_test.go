@@ -224,6 +224,8 @@ func (s *cursorParityStub) QueryContext(_ context.Context, query string, args ..
 		}
 		s.parityAudits = append(s.parityAudits, batch)
 		return &queueFakeRows{rows: rows}, nil
+	case CountActiveUnindexedArgoCDPartitionsQuery:
+		return &queueFakeRows{rows: [][]any{{int64(0)}}}, nil
 	case ListArgoCDBearingPartitionsParityOracleQuery:
 		return &queueFakeRows{}, nil
 	default:

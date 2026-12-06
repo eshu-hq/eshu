@@ -261,8 +261,13 @@ func (r *Runner) settleObligation(ctx context.Context, work Activation) producer
 	if r.Instruments != nil && !work.CreatedAt.IsZero() {
 		r.Instruments.ProducerActivationClaimAge.Record(ctx, time.Since(work.CreatedAt).Seconds())
 	}
+	started := time.Now()
 	result, err := r.Store.SettleProducerActivation(ctx, work)
+	elapsed := time.Since(started)
 	if err != nil {
+		r.Instruments.RecordRelationshipIncrementalTrigger(
+			ctx, telemetry.RelationshipIncrementalTriggerKindProducerActivation, telemetry.RelationshipMaintenanceOutcomeError, elapsed,
+		)
 		if errors.Is(err, ErrLeaseLost) {
 			r.recordOutcome(ctx, work, SettleResult{Outcome: producerActivationOutcomeLeaseLost})
 			return producerSettleVerdict{outcome: producerActivationOutcomeLeaseLost}
@@ -279,6 +284,13 @@ func (r *Runner) settleObligation(ctx context.Context, work Activation) producer
 		r.recordOutcome(ctx, work, SettleResult{Outcome: producerActivationOutcomeError})
 		return producerSettleVerdict{outcome: producerActivationOutcomeError, failure: "settle", err: err}
 	}
+	triggerOutcome := telemetry.RelationshipMaintenanceOutcomeSuccess
+	if result.Outcome == OutcomeInapplicable || result.Outcome == OutcomeObsolete || result.Outcome == OutcomeNotOwner {
+		triggerOutcome = telemetry.RelationshipMaintenanceOutcomeSkipped
+	}
+	r.Instruments.RecordRelationshipIncrementalTrigger(
+		ctx, telemetry.RelationshipIncrementalTriggerKindProducerActivation, triggerOutcome, elapsed,
+	)
 	r.recordOutcome(ctx, work, result)
 	return producerSettleVerdict{outcome: result.Outcome}
 }
