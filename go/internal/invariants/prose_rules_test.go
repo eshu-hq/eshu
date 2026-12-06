@@ -151,29 +151,28 @@ func rawTimeSleepProblems(root string, dirs []string) ([]string, error) {
 // testContextInsideCleanupProblems reports <t>.Context() calls inside
 // <t>.Cleanup(func() { ... }) across all *_test.go files under <root>/go.
 func testContextInsideCleanupProblems(root string) ([]string, error) {
-	goPaths, err := walkGoPaths(root)
+	goFiles, err := walkGoFiles(root)
 	if err != nil {
 		return nil, err
 	}
 	var found []string
 	cleanupNeedle := []byte(".Cleanup(")
 	contextNeedle := []byte(".Context()")
-	for _, repoRel := range goPaths {
-		if !strings.HasSuffix(repoRel, "_test.go") {
+	for _, f := range goFiles {
+		if !strings.HasSuffix(f.repoRel, "_test.go") {
 			continue
 		}
-		fullPath := filepath.Join(root, filepath.FromSlash(repoRel))
-		raw, err := os.ReadFile(fullPath)
+		raw, err := os.ReadFile(f.disk)
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", repoRel, err)
+			return nil, fmt.Errorf("read %s: %w", f.repoRel, err)
 		}
 		if !bytes.Contains(raw, cleanupNeedle) || !bytes.Contains(raw, contextNeedle) {
 			continue
 		}
 		fset := token.NewFileSet()
-		parsed, err := parser.ParseFile(fset, fullPath, raw, parser.SkipObjectResolution)
+		parsed, err := parser.ParseFile(fset, f.disk, raw, parser.SkipObjectResolution)
 		if err != nil {
-			return nil, fmt.Errorf("parse %s: %w", repoRel, err)
+			return nil, fmt.Errorf("parse %s: %w", f.repoRel, err)
 		}
 		ast.Inspect(parsed, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
@@ -207,7 +206,7 @@ func testContextInsideCleanupProblems(root string) ([]string, error) {
 				}
 				pos := fset.Position(innerCall.Pos())
 				found = append(found, fmt.Sprintf("%s:%d calls %s.Context() inside %s.Cleanup (t.Context is already canceled during cleanup)",
-					repoRel, pos.Line, innerRecv.Name, recv.Name))
+					f.repoRel, pos.Line, innerRecv.Name, recv.Name))
 				return true
 			})
 			return true

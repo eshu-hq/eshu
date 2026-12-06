@@ -47,12 +47,18 @@ type golangciExclusionsConfig struct {
 	} `yaml:"linters"`
 }
 
-// walkGoPaths returns all .go files under <root>/go as slash-separated
-// repository-relative paths (e.g. "go/internal/foo/bar.go"), skipping testdata,
-// vendor, node_modules, and hidden/underscore directories.
-func walkGoPaths(root string) ([]string, error) {
+type goSourceFile struct {
+	repoRel string
+	disk    string
+}
+
+// walkGoFiles returns all .go files under <root>/go with both their
+// slash-separated repository-relative paths (e.g. "go/internal/foo/bar.go")
+// and their on-disk paths from WalkDir, skipping testdata, vendor,
+// node_modules, and hidden/underscore directories.
+func walkGoFiles(root string) ([]goSourceFile, error) {
 	goRoot := filepath.Join(root, "go")
-	var paths []string
+	var files []goSourceFile
 	err := filepath.WalkDir(goRoot, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if os.IsNotExist(err) {
@@ -74,11 +80,26 @@ func walkGoPaths(root string) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		paths = append(paths, filepath.ToSlash(rel))
+		files = append(files, goSourceFile{repoRel: filepath.ToSlash(rel), disk: p})
 		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("walk go/: %w", err)
+	}
+	return files, nil
+}
+
+// walkGoPaths returns all .go files under <root>/go as slash-separated
+// repository-relative paths (e.g. "go/internal/foo/bar.go"), skipping testdata,
+// vendor, node_modules, and hidden/underscore directories.
+func walkGoPaths(root string) ([]string, error) {
+	files, err := walkGoFiles(root)
+	if err != nil {
+		return nil, err
+	}
+	paths := make([]string, len(files))
+	for i, f := range files {
+		paths[i] = f.repoRel
 	}
 	return paths, nil
 }
@@ -127,25 +148,24 @@ func golangciExclusionProblems(root string, config []byte, maxRules int) ([]stri
 // under <root>/go (excluding testdata/) and fails when the count exceeds
 // maxCount.
 func nolintRatchetProblems(root string, maxCount int) (int, []string, error) {
-	goPaths, err := walkGoPaths(root)
+	goFiles, err := walkGoFiles(root)
 	if err != nil {
 		return 0, nil, err
 	}
 	count := 0
 	needle := []byte("nolint")
-	for _, repoRel := range goPaths {
-		fullPath := filepath.Join(root, filepath.FromSlash(repoRel))
-		raw, err := os.ReadFile(fullPath)
+	for _, f := range goFiles {
+		raw, err := os.ReadFile(f.disk)
 		if err != nil {
-			return 0, nil, fmt.Errorf("read %s: %w", repoRel, err)
+			return 0, nil, fmt.Errorf("read %s: %w", f.repoRel, err)
 		}
 		if !bytes.Contains(raw, needle) {
 			continue
 		}
 		fset := token.NewFileSet()
-		parsed, err := parser.ParseFile(fset, fullPath, raw, parser.ParseComments|parser.SkipObjectResolution)
+		parsed, err := parser.ParseFile(fset, f.disk, raw, parser.ParseComments|parser.SkipObjectResolution)
 		if err != nil {
-			return 0, nil, fmt.Errorf("parse %s: %w", repoRel, err)
+			return 0, nil, fmt.Errorf("parse %s: %w", f.repoRel, err)
 		}
 		for _, group := range parsed.Comments {
 			for _, comment := range group.List {

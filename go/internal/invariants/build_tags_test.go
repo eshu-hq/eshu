@@ -130,25 +130,24 @@ func loadBuildTagCorpus(root string) ([][]byte, error) {
 // appears in .github/workflows/, Makefile, scripts/, or specs/live-tests.d/
 // unless listed in allowed.
 func orphanedBuildTagProblems(root string, allowed map[string]bool) ([]string, error) {
-	goPaths, err := walkGoPaths(root)
+	goFiles, err := walkGoFiles(root)
 	if err != nil {
 		return nil, err
 	}
 	buildNeedle := []byte("//go:build")
 	tagFirstFile := map[string]string{}
-	for _, repoRel := range goPaths {
-		fullPath := filepath.Join(root, filepath.FromSlash(repoRel))
-		raw, err := os.ReadFile(fullPath)
+	for _, f := range goFiles {
+		raw, err := os.ReadFile(f.disk)
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", repoRel, err)
+			return nil, fmt.Errorf("read %s: %w", f.repoRel, err)
 		}
 		if !bytes.Contains(raw, buildNeedle) {
 			continue
 		}
 		fset := token.NewFileSet()
-		parsed, err := parser.ParseFile(fset, fullPath, raw, parser.PackageClauseOnly|parser.ParseComments)
+		parsed, err := parser.ParseFile(fset, f.disk, raw, parser.PackageClauseOnly|parser.ParseComments)
 		if err != nil {
-			return nil, fmt.Errorf("parse %s: %w", repoRel, err)
+			return nil, fmt.Errorf("parse %s: %w", f.repoRel, err)
 		}
 		for _, group := range parsed.Comments {
 			for _, comment := range group.List {
@@ -163,7 +162,7 @@ func orphanedBuildTagProblems(root string, allowed map[string]bool) ([]string, e
 				collectCustomBuildTags(expr, tags)
 				for tag := range tags {
 					if _, exists := tagFirstFile[tag]; !exists {
-						tagFirstFile[tag] = repoRel
+						tagFirstFile[tag] = f.repoRel
 					}
 				}
 			}
