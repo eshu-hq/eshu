@@ -40,7 +40,7 @@ An **Odù** is one of its scenarios: a set of recorded facts whose expected
 results are derived from the inputs rather than written by hand. See
 [the Ifá conformance platform](../concepts/ifa-conformance-platform.md).
 
-### Hygiene: Is the change well-formed? (52 gates)
+### Hygiene: Is the change well-formed? (53 gates)
 
 - `go-fmt` (blocking): Checks Go source is formatted with gofumpt so diffs stay consistent.
 - `go-lint` (blocking): Runs golangci-lint across the Go module to catch style and correctness issues.
@@ -69,6 +69,7 @@ results are derived from the inputs rather than written by hand. See
 - `main-health-watcher` (blocking): Self-tests the post-merge main-health watcher's logic for opening and closing its tracking issue.
 - `dirgate-main-alarm` (blocking): Self-tests the post-merge dirgate alarm's logic for commenting the merged PR with the directory and missing trailer.
 - `pre-enqueue-check` (blocking): Self-tests the pre-merge check, which confirms the reviewed head, merge cleanliness, checks and review threads before a merge.
+- `review-attest-pre-push` (blocking): Refuses an agent push with no receipt, proven lane (tier S, row 4a, conflict fix, rebase) or owner-order token; passes human pushes; proved by a real git push.
 - `docs-catalog-metadata` (blocking): Checks that public docs pages carry the required catalog metadata (nav/front-matter fields).
 - `required-doc-sections` (blocking): Fails when a hand-written section listed in scripts/required-doc-sections.txt is missing from its page, so a merge cannot drop it.
 - `docs-build-changed` (blocking): Builds the docs for changed files to catch broken doc builds and doc-generation script regressions before push.
@@ -229,6 +230,7 @@ results are derived from the inputs rather than written by hand. See
 | `main-health-watcher` | Post-merge main-health watcher test mirror | hygiene | pre-pr | true | `bash scripts/test-main-health.sh` | verify-ci-gate-registry.yml / Verify ci-gate registry test mirror | 11 path(s): scripts/ci/main-health.sh, scripts/lib/main-health-policy.sh, scripts/test-main-health.sh, … |
 | `dirgate-main-alarm` | Post-merge dirgate full-sweep alarm test mirror | hygiene | pre-pr | true | `bash scripts/test-dirgate-main-alarm.sh` | verify-ci-gate-registry.yml / Verify ci-gate registry test mirror | 8 path(s): scripts/ci/dirgate-main-alarm.sh, scripts/test-dirgate-main-alarm.sh, scripts/gh-fake-dirgate-alarm.sh, … |
 | `pre-enqueue-check` | Pre-merge check test mirror | hygiene | pre-pr | true | `bash scripts/dev/test-pre-enqueue-check.sh` | verify-ci-gate-registry.yml / Verify ci-gate registry test mirror | 6 path(s): scripts/dev/pre-enqueue-check.sh, scripts/dev/test-pre-enqueue-check.sh, scripts/lib/test-pre-enqueue-check-*, … |
+| `review-attest-pre-push` | Review receipt for agent pushes (pre-push hook) | hygiene | pre-push | true | `cd go && go test -race -count=1 ./internal/review/... && go test -count=1 -run 'ReviewAttest\|RealCheckers\|RealOwnerOrder' ./cmd/ci-gates/`<br>then self-test: `bash scripts/test-pre-push-review-attest.sh` | verify-ci-gate-registry.yml / Verify ci-gate registry test mirror | 8 path(s): go/internal/review/**, go/cmd/ci-gates/**, scripts/dev/pre-push-review-attest.sh, … |
 | `openapi-surface` | Verify OpenAPI Surface | exactness | pre-pr | true | `bash scripts/verify-openapi.sh`<br>then self-test: `bash scripts/test-verify-openapi.sh && bash scripts/test-verify-openapi-subpackage.sh` | static-contract-gates.yml / Product Contract Gates | 11 path(s): go/internal/query/**, go/internal/mcp/**, go/internal/serviceintelhttp/**, … |
 | `route-coverage` | Verify Route Coverage | exactness | pre-pr | true | `bash scripts/verify-route-coverage.sh`<br>then self-test: `bash scripts/test-verify-route-coverage.sh && bash scripts/test-gate-fetch-base-guard.sh` | static-contract-gates.yml / Product Contract Gates | 9 path(s): go/internal/query/**, go/cmd/eshu-local-api/**, scripts/test-verify-route-coverage.sh, … |
 | `edge-source-tool-coverage` | Verify Edge Source-Tool Coverage | exactness | pre-pr | true | `bash scripts/verify-edge-source-tool-coverage.sh`<br>then self-test: `bash scripts/test-verify-edge-source-tool-coverage.sh` | static-contract-gates.yml / Product Contract Gates | 6 path(s): go/internal/relationships/**, go/internal/collector/**, go/internal/reducer/crossrepo/cross_repo_evidence_type.go, … |
