@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/admin/audit"
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // replayRequest is the admin replay request body. reason and idempotency_key
@@ -113,6 +114,7 @@ func (h *Handler) replay(w http.ResponseWriter, r *http.Request) {
 		h.respondDuplicateReplay(w, r.Context(), req, claim, fingerprint, authCtx, correlationID)
 		return
 	}
+	h.recordReplayLedgerOutcome(r.Context(), telemetry.AdminReplayLedgerOperationReplay, telemetry.AdminReplayLedgerOutcomeClaimed)
 
 	exclude := []string(nil)
 	if !req.Force {
@@ -177,6 +179,7 @@ func (h *Handler) respondDuplicateReplay(
 	correlationID string,
 ) {
 	if claim.Fingerprint != "" && claim.Fingerprint != fingerprint {
+		h.recordReplayLedgerOutcome(ctx, telemetry.AdminReplayLedgerOperationReplay, telemetry.AdminReplayLedgerOutcomeKeyReuse)
 		h.recordRecoveryAction(ctx, governanceaudit.DecisionDenied, "replay_idempotency_key_reused", authCtx, correlationID)
 		querycontract.WriteError(w, http.StatusConflict, "idempotency_key was already used with different replay parameters")
 		return
@@ -185,9 +188,11 @@ func (h *Handler) respondDuplicateReplay(
 	// claim and the read (e.g. a concurrent prune). Fail closed and ask the
 	// caller to retry rather than report a false duplicate success.
 	if claim.Status != ReplayRequestStatusCompleted {
+		h.recordReplayLedgerOutcome(ctx, telemetry.AdminReplayLedgerOperationReplay, telemetry.AdminReplayLedgerOutcomeInProgress)
 		querycontract.WriteError(w, http.StatusConflict, "a replay for this idempotency_key is already in progress")
 		return
 	}
+	h.recordReplayLedgerOutcome(ctx, telemetry.AdminReplayLedgerOperationReplay, telemetry.AdminReplayLedgerOutcomeDuplicate)
 	h.recordRecoveryAction(ctx, governanceaudit.DecisionAllowed, "replay_idempotent_replay", authCtx, correlationID)
 	querycontract.WriteJSON(w, http.StatusOK, map[string]any{
 		"status":          "replayed",

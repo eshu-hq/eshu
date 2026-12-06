@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/admin"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // ClaimReplayIdempotency atomically claims an idempotency key for a replay
@@ -22,34 +23,54 @@ func (s *postgresStore) ClaimReplayIdempotency(
 	key, fingerprint string,
 	now time.Time,
 ) (admin.ReplayIdempotencyClaim, error) {
+	claimed, err := claimReplayIdempotencyOn(ctx, s.database, key, fingerprint, now)
+	if err != nil {
+		return admin.ReplayIdempotencyClaim{}, err
+	}
+	if claimed {
+		return admin.ReplayIdempotencyClaim{Claimed: true}, nil
+	}
+	return loadReplayIdempotency(ctx, s.database, key)
+}
+
+func claimReplayIdempotencyOn(
+	ctx context.Context,
+	q db.Queryer,
+	key, fingerprint string,
+	now time.Time,
+) (bool, error) {
 	const insert = `
 INSERT INTO admin_replay_requests (idempotency_key, request_fingerprint, status, created_at)
 VALUES ($1, $2, $3, $4)
 ON CONFLICT (idempotency_key) DO NOTHING
 RETURNING idempotency_key
 `
-	insertRows, err := s.database.QueryContext(ctx, insert, key, fingerprint, admin.ReplayRequestStatusInProgress, now.UTC())
+	insertRows, err := q.QueryContext(ctx, insert, key, fingerprint, admin.ReplayRequestStatusInProgress, now.UTC())
 	if err != nil {
-		return admin.ReplayIdempotencyClaim{}, fmt.Errorf("claim replay idempotency: %w", err)
+		return false, fmt.Errorf("claim replay idempotency: %w", err)
 	}
 	claimed := insertRows.Next()
 	if cerr := insertRows.Err(); cerr != nil {
 		_ = insertRows.Close()
-		return admin.ReplayIdempotencyClaim{}, fmt.Errorf("claim replay idempotency: %w", cerr)
+		return false, fmt.Errorf("claim replay idempotency: %w", cerr)
 	}
 	if cerr := insertRows.Close(); cerr != nil {
-		return admin.ReplayIdempotencyClaim{}, fmt.Errorf("claim replay idempotency close: %w", cerr)
+		return false, fmt.Errorf("claim replay idempotency close: %w", cerr)
 	}
-	if claimed {
-		return admin.ReplayIdempotencyClaim{Claimed: true}, nil
-	}
+	return claimed, nil
+}
 
+func loadReplayIdempotency(
+	ctx context.Context,
+	q db.Queryer,
+	key string,
+) (admin.ReplayIdempotencyClaim, error) {
 	const selectExisting = `
 SELECT request_fingerprint, status, replayed_count, work_item_ids
 FROM admin_replay_requests
 WHERE idempotency_key = $1
 `
-	rows, err := s.database.QueryContext(ctx, selectExisting, key)
+	rows, err := q.QueryContext(ctx, selectExisting, key)
 	if err != nil {
 		return admin.ReplayIdempotencyClaim{}, fmt.Errorf("load replay idempotency: %w", err)
 	}

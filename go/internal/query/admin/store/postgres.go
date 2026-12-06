@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/query/admin"
@@ -209,7 +211,59 @@ SELECT * FROM updated ORDER BY updated_at DESC, work_item_id ASC
 }
 
 func (s *postgresStore) RequestBackfill(ctx context.Context, input admin.BackfillInput) (*admin.BackfillRequest, error) {
-	now := s.time()
+	return insertBackfillOn(ctx, s.database, input, s.time())
+}
+
+// RequestBackfillKeyed atomically claims key and inserts the backfill request
+// inside one transaction (#11778). A rejected foreign key (unknown scope_id or
+// generation_id) or insert error rolls back the ledger claim so no
+// in_progress row is stranded; a conflicting key reads the existing claim after
+// rolling back.
+func (s *postgresStore) RequestBackfillKeyed(
+	ctx context.Context,
+	key, fingerprint string,
+	now time.Time,
+	input admin.BackfillInput,
+) (admin.ReplayIdempotencyClaim, *admin.BackfillRequest, error) {
+	if s.beginner == nil {
+		return admin.ReplayIdempotencyClaim{}, nil, errors.New("keyed backfill requires a transaction-capable store")
+	}
+	tx, err := s.beginner.Begin(ctx)
+	if err != nil {
+		return admin.ReplayIdempotencyClaim{}, nil, fmt.Errorf("begin keyed backfill: %w", err)
+	}
+	rolledBack := false
+	rollback := func() {
+		if !rolledBack {
+			rolledBack = true
+			_ = tx.Rollback()
+		}
+	}
+	defer rollback()
+
+	claimed, err := claimReplayIdempotencyOn(ctx, tx, key, fingerprint, now)
+	if err != nil {
+		return admin.ReplayIdempotencyClaim{}, nil, err
+	}
+	if !claimed {
+		rollback()
+		prior, loadErr := loadReplayIdempotency(ctx, s.database, key)
+		return prior, nil, loadErr
+	}
+
+	row, err := insertBackfillOn(ctx, tx, input, s.time())
+	if err != nil {
+		rollback()
+		return admin.ReplayIdempotencyClaim{Claimed: true}, nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return admin.ReplayIdempotencyClaim{Claimed: true}, nil, fmt.Errorf("commit keyed backfill: %w", err)
+	}
+	rolledBack = true
+	return admin.ReplayIdempotencyClaim{Claimed: true}, row, nil
+}
+
+func insertBackfillOn(ctx context.Context, exec db.Executor, input admin.BackfillInput, now time.Time) (*admin.BackfillRequest, error) {
 	id, err := newStoreID("backfill")
 	if err != nil {
 		return nil, err
@@ -237,8 +291,8 @@ INSERT INTO fact_backfill_requests (
     created_at
 ) VALUES ($1, $2, $3, $4, $5)
 `
-	if _, err := s.database.ExecContext(ctx, query, id, scopeID, generationID, operatorNote, now); err != nil {
-		return nil, fmt.Errorf("insert backfill request: %w", err)
+	if _, err := exec.ExecContext(ctx, query, id, scopeID, generationID, operatorNote, now); err != nil {
+		return nil, classifyBackfillInsertError(err, input)
 	}
 
 	row := &admin.BackfillRequest{
@@ -255,6 +309,24 @@ INSERT INTO fact_backfill_requests (
 		row.OperatorNote = &value
 	}
 	return row, nil
+}
+
+func classifyBackfillInsertError(err error, input admin.BackfillInput) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+		switch pgErr.ConstraintName {
+		case "fact_backfill_requests_scope_id_fkey":
+			return fmt.Errorf("insert backfill request: %w", admin.ErrScopeSelectorNotFound)
+		case "fact_backfill_requests_generation_id_fkey":
+			return fmt.Errorf("insert backfill request: %w", admin.ErrBackfillGenerationNotFound)
+		default:
+			if strings.TrimSpace(input.ScopeID) != "" {
+				return fmt.Errorf("insert backfill request: %w", admin.ErrScopeSelectorNotFound)
+			}
+			return fmt.Errorf("insert backfill request: %w", admin.ErrBackfillGenerationNotFound)
+		}
+	}
+	return fmt.Errorf("insert backfill request: %w", err)
 }
 
 func (s *postgresStore) ListReplayEvents(ctx context.Context, f admin.ReplayEventFilter) ([]admin.ReplayEvent, error) {

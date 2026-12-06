@@ -376,6 +376,7 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `InfraInventoryReconcileDuration` | `eshu_dp_infra_inventory_reconcile_duration_seconds` |
 | `InfraInventoryDirtyRepos` | `eshu_dp_infra_inventory_dirty_repos` |
 | `InfraInventoryDirtyOldestAge` | `eshu_dp_infra_inventory_dirty_oldest_age_seconds` |
+| `AdminReplayLedgerOutcomes` | `eshu_dp_admin_replay_ledger_outcomes_total` (labels: `operation` = `replay` \| `reopen` \| `recover_generations` \| `acknowledge` \| `backfill` \| `dead_letter` \| `skip` \| `reindex`, `outcome` = `claimed` \| `duplicate` \| `in_progress` \| `key_reuse`; #11779; emitted via `RecordAdminReplayLedgerOutcome` across all eight `admin_replay_requests`-backed mutation routes in `go/internal/query/admin` and `go/internal/query/admin/acknowledgement`) |
 
 `DriftUnresolvedModuleCalls` uses
 `MetricDimensionDriftUnresolvedModuleReason` with the bounded reasons

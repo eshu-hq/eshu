@@ -4,7 +4,7 @@
 package mutation_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11666 disposable PostgreSQL least-privilege proof of the admin backfill manifest: the manifest is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto with a separate audit role, keyless and keyed; every column unit is necessary under force_generic_plan through the production store; statements outside it are denied; no write trigger on the tables it writes; ledger rows serve only the keyed path; a missing operation grant or a missing finalize grant answers 500 and strands the key in_progress; eight concurrent posts of one key apply it once; disposable bootstrapped database per test
+//eshu:readiness:reason #11666 disposable PostgreSQL least-privilege proof of the admin backfill manifest: the manifest is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto with a separate audit role, keyless and keyed; every column unit is necessary under force_generic_plan through the production store; statements outside it are denied; no write trigger on the tables it writes; ledger rows serve only the keyed path; an unknown scope_id or generation_id answers 404 keyless and keyed without stranding a key; a missing operation grant rolls back the claim cleanly (500, no ledger row), while a missing finalize grant answers 500 and strands the key in_progress; eight concurrent posts of one key apply it once; disposable bootstrapped database per test
 //eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
 
 import (
@@ -86,8 +86,40 @@ func TestBackfillLeastPrivilegeLive(t *testing.T) {
 		s := db.plantScope(t, "bh-scope", "bh-key", true)
 		short := withoutUnit(grants, findUnit(t, grants, "fact_backfill_requests", mutation.PrivilegeInsert, "operator_note"))
 		mux := opMux(t, db, mutation.MountBackfill, db.createRole(t, short), auditRole, minimalityMode, nil)
-		requireStrandedKey(t, db, mux, backfillRoute, "bh-key", backfillCase(s).body)
+		before := db.auditReasons(t)
+		requireReply(t, "keyed post with missing backfill grant", postKeyed(mux, backfillRoute, "bh-key", backfillCase(s).body), http.StatusInternalServerError)
+		if got := db.ledgerStatus(t, "bh-key"); len(got) != 0 {
+			t.Fatalf("rolled-back keyed backfill left ledger rows %v, want empty", got)
+		}
+		requireAuditDelta(t, before, db.auditReasons(t), map[string]int{})
 		requireBackfillRows(t, db, s.scope, 0)
+	})
+
+	t.Run("unknown scope_id and generation_id", func(t *testing.T) {
+		valid := db.plantScope(t, "bu-valid", "bu-valid-key", true)
+		mux := opMux(t, db, mutation.MountBackfill, db.createRole(t, grants), auditRole, minimalityMode, nil)
+		unknownScopeBody := map[string]any{"scope_id": "unknown-scope-does-not-exist", "operator_note": proofNote}
+		unknownGenBody := map[string]any{"generation_id": "unknown-gen-does-not-exist", "operator_note": proofNote}
+
+		before := db.auditReasons(t)
+		requireReply(t, "keyless unknown scope", postAdmin(mux, backfillRoute, unknownScopeBody), http.StatusNotFound)
+		requireReply(t, "keyed unknown scope", postKeyed(mux, backfillRoute, "bu-key-scope", unknownScopeBody), http.StatusNotFound)
+		requireReply(t, "keyed unknown generation", postKeyed(mux, backfillRoute, "bu-key-gen", unknownGenBody), http.StatusNotFound)
+		requireAuditDelta(t, before, db.auditReasons(t), map[string]int{
+			"backfill_refused_unknown_scope":      2,
+			"backfill_refused_unknown_generation": 1,
+		})
+		if got := db.ledgerStatus(t, "bu-key-scope", "bu-key-gen"); len(got) != 0 {
+			t.Fatalf("unknown backfill target stranded ledger rows %v, want empty", got)
+		}
+
+		// Same key may now backfill a valid scope cleanly without 409 in_progress.
+		fresh := requireReply(t, "retry same key on valid scope", postKeyed(mux, backfillRoute, "bu-key-scope", backfillCase(valid).body), http.StatusOK)
+		if fresh.duplicate() || fresh.body["idempotency_key"] != "bu-key-scope" {
+			t.Fatalf("valid retry after 404 = %s, want fresh keyed 200", fresh.raw)
+		}
+		requireBackfillRows(t, db, valid.scope, 1)
+		requireStates(t, "ledger", db.ledgerStatus(t, "bu-key-scope"), []string{"bu-key-scope"}, admin.ReplayRequestStatusCompleted)
 	})
 
 	t.Run("missing finalize grant over HTTP", func(t *testing.T) {

@@ -3093,6 +3093,14 @@ type Instruments struct {
 	// replay still in flight are not counted; they are on the request span.
 	CollectorTerminalFailureAcknowledgements metric.Int64Counter
 
+	// AdminReplayLedgerOutcomes counts admin replay-ledger outcomes across
+	// all ledger-backed admin mutation handlers (#11779) by closed operation
+	// (replay, reopen, recover_generations, acknowledge, backfill,
+	// dead_letter, skip, reindex) and closed outcome (claimed, duplicate,
+	// in_progress, key_reuse). Never carries an idempotency key or caller
+	// selector label.
+	AdminReplayLedgerOutcomes metric.Int64Counter
+
 	// CollectorInstanceProjectionRepairPasses counts the workflow
 	// coordinator's collector_instances projection repair passes (#11715) by
 	// closed outcome (success, error, canceled).
@@ -7773,6 +7781,13 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	if err := registerCollectorTerminalFailureAcknowledgements(meter, inst); err != nil {
 		return nil, err
 	}
+	if inst.AdminReplayLedgerOutcomes, err = meter.Int64Counter(
+		"eshu_dp_admin_replay_ledger_outcomes_total",
+		metric.WithDescription("Admin replay-ledger claim outcomes across ledger-backed mutation routes, by closed operation and outcome (#11779)"),
+		metric.WithUnit("{claim}"),
+	); err != nil {
+		return nil, fmt.Errorf("register AdminReplayLedgerOutcomes counter: %w", err)
+	}
 	if err := registerCollectorInstanceProjectionRepair(meter, inst); err != nil {
 		return nil, err
 	}
@@ -11011,3 +11026,37 @@ var advisoryGroupWatermarkWaitBuckets = []float64{1, 5, 15, 30, 60, 120, 300, 60
 // full sweeps. It lives here so the telemetry coverage gate checks it against
 // the documented bucket set.
 var advisoryCatalogRollupDurationBuckets = []float64{0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300}
+
+// Closed operation attribute values for eshu_dp_admin_replay_ledger_outcomes_total (#11779).
+const (
+	AdminReplayLedgerOperationReplay             = "replay"
+	AdminReplayLedgerOperationReopen             = "reopen"
+	AdminReplayLedgerOperationRecoverGenerations = "recover_generations"
+	AdminReplayLedgerOperationAcknowledge        = "acknowledge"
+	AdminReplayLedgerOperationBackfill           = "backfill"
+	AdminReplayLedgerOperationDeadLetter         = "dead_letter"
+	AdminReplayLedgerOperationSkip               = "skip"
+	AdminReplayLedgerOperationReindex            = "reindex"
+)
+
+// Closed outcome attribute values for eshu_dp_admin_replay_ledger_outcomes_total (#11779).
+const (
+	AdminReplayLedgerOutcomeClaimed    = "claimed"
+	AdminReplayLedgerOutcomeDuplicate  = "duplicate"
+	AdminReplayLedgerOutcomeInProgress = "in_progress"
+	AdminReplayLedgerOutcomeKeyReuse   = "key_reuse"
+)
+
+// RecordAdminReplayLedgerOutcome increments the shared admin replay-ledger
+// outcome counter by 1 for a closed operation and outcome. Nil Instruments or
+// an unregistered counter is a no-op.
+func (i *Instruments) RecordAdminReplayLedgerOutcome(ctx context.Context, operation, outcome string) {
+	if i == nil || i.AdminReplayLedgerOutcomes == nil {
+		return
+	}
+	i.AdminReplayLedgerOutcomes.Add(
+		ctx,
+		1,
+		metric.WithAttributes(AttrOperation(operation), AttrOutcome(outcome)),
+	)
+}

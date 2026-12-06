@@ -4,10 +4,17 @@
 package admin
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // TestParseIdempotencyKey pins the optional Idempotency-Key header contract
@@ -118,5 +125,262 @@ func TestKeyedFingerprintsIgnoreEffectFreeDifferences(t *testing.T) {
 	_ = deadLetterFingerprint(DeadLetterFilter{WorkItemIDs: ids})
 	if ids[0] != "b" {
 		t.Fatal("dead-letter fingerprint sorted the caller's work_item_ids in place")
+	}
+}
+
+func collectReplayLedgerCounts(t *testing.T, reader *sdkmetric.ManualReader) map[string]int64 {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	counts := map[string]int64{}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "eshu_dp_admin_replay_ledger_outcomes_total" {
+				continue
+			}
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok {
+				t.Fatalf("metric %s data = %T, want Sum[int64]", m.Name, m.Data)
+			}
+			for _, dp := range sum.DataPoints {
+				op, hasOp := dp.Attributes.Value(telemetry.MetricDimensionOperation)
+				out, hasOut := dp.Attributes.Value(telemetry.MetricDimensionOutcome)
+				if !hasOp || !hasOut || dp.Attributes.Len() != 2 {
+					t.Fatalf("unexpected attributes on %s: %v", m.Name, dp.Attributes.ToSlice())
+				}
+				counts[op.AsString()+"/"+out.AsString()] += dp.Value
+			}
+		}
+	}
+	return counts
+}
+
+func newMeteredAdminTestSetup(t *testing.T) (*telemetry.Instruments, *sdkmetric.ManualReader) {
+	t.Helper()
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+	inst, err := telemetry.NewInstruments(provider.Meter("admin-ledger-test"))
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v", err)
+	}
+	return inst, reader
+}
+
+func TestAdminReplayLedgerOutcomes_PerOutcomeAcrossHandlers(t *testing.T) {
+	t.Parallel()
+
+	type bodyOp struct {
+		operation   string
+		path        string
+		claimedBody string
+		reusedBody  string
+		setup       func(inst *telemetry.Instruments, store Store) *Handler
+	}
+	bodyOps := []bodyOp{
+		{
+			operation:   telemetry.AdminReplayLedgerOperationReplay,
+			path:        "/api/v0/admin/replay",
+			claimedBody: `{"scope_id":"scope-a","stage":"reducer","reason":"retry","idempotency_key":"k-1"}`,
+			reusedBody:  `{"scope_id":"scope-b","stage":"reducer","reason":"retry","idempotency_key":"k-1"}`,
+			setup: func(inst *telemetry.Instruments, s Store) *Handler {
+				return &Handler{Store: s, Instruments: inst}
+			},
+		},
+		{
+			operation:   telemetry.AdminReplayLedgerOperationReopen,
+			path:        "/api/v0/admin/reopen",
+			claimedBody: `{"domain":"workload_materialization","scope_id":"scope-a","reason":"reopen","idempotency_key":"k-1"}`,
+			reusedBody:  `{"domain":"submodule_pin","scope_id":"scope-a","reason":"reopen","idempotency_key":"k-1"}`,
+			setup: func(inst *telemetry.Instruments, s Store) *Handler {
+				return &Handler{Store: s, Instruments: inst}
+			},
+		},
+		{
+			operation:   telemetry.AdminReplayLedgerOperationRecoverGenerations,
+			path:        "/api/v0/admin/recover-generations",
+			claimedBody: `{"scope_ids":["scope-a"],"reason":"rebuild","idempotency_key":"k-1"}`,
+			reusedBody:  `{"scope_ids":["scope-b"],"reason":"rebuild","idempotency_key":"k-1"}`,
+			setup: func(inst *telemetry.Instruments, s Store) *Handler {
+				return &Handler{Store: s, Recovery: &stubRecoveryHandler{}, Instruments: inst}
+			},
+		},
+	}
+
+	for _, tc := range bodyOps {
+		t.Run(tc.operation, func(t *testing.T) {
+			t.Parallel()
+			inst, reader := newMeteredAdminTestSetup(t)
+			ledger := newFinalizeLedger()
+			h := tc.setup(inst, ledger)
+			mux := http.NewServeMux()
+			h.Mount(mux)
+
+			postBody := func(body string) *httptest.ResponseRecorder {
+				req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(body))
+				req.Header.Set("Content-Type", "application/json")
+				rec := httptest.NewRecorder()
+				mux.ServeHTTP(rec, req)
+				return rec
+			}
+
+			// 1. Claimed
+			ledger.finalizeErr = errors.New("boom")
+			if rec := postBody(tc.claimedBody); rec.Code != http.StatusInternalServerError {
+				t.Fatalf("claimed->finalize fail status = %d, want 500: %s", rec.Code, rec.Body.String())
+			}
+			// 2. In progress
+			if rec := postBody(tc.claimedBody); rec.Code != http.StatusConflict {
+				t.Fatalf("in_progress status = %d, want 409: %s", rec.Code, rec.Body.String())
+			}
+			// 3. Key reuse
+			if rec := postBody(tc.reusedBody); rec.Code != http.StatusConflict {
+				t.Fatalf("key_reuse status = %d, want 409: %s", rec.Code, rec.Body.String())
+			}
+			// 4. Duplicate
+			ledger.completed = true
+			if rec := postBody(tc.claimedBody); rec.Code != http.StatusOK {
+				t.Fatalf("duplicate status = %d, want 200: %s", rec.Code, rec.Body.String())
+			}
+
+			got := collectReplayLedgerCounts(t, reader)
+			for _, outcome := range []string{
+				telemetry.AdminReplayLedgerOutcomeClaimed,
+				telemetry.AdminReplayLedgerOutcomeInProgress,
+				telemetry.AdminReplayLedgerOutcomeKeyReuse,
+				telemetry.AdminReplayLedgerOutcomeDuplicate,
+			} {
+				key := tc.operation + "/" + outcome
+				if got[key] != 1 {
+					t.Fatalf("counts[%q] = %d, want 1 (all=%v)", key, got[key], got)
+				}
+			}
+		})
+	}
+
+	// D7 header-keyed routes: backfill (including atomic store), dead_letter, skip, reindex.
+	t.Run("d7_header_keyed", func(t *testing.T) {
+		t.Parallel()
+		routes := keyedFinalizeRoutes()
+		opByName := map[string]string{
+			"keyed backfill":           telemetry.AdminReplayLedgerOperationBackfill,
+			"keyed dead-letter":        telemetry.AdminReplayLedgerOperationDeadLetter,
+			"keyed skip":               telemetry.AdminReplayLedgerOperationSkip,
+			"keyed workspace reindex":  telemetry.AdminReplayLedgerOperationReindex,
+			"keyed repository reindex": telemetry.AdminReplayLedgerOperationReindex,
+		}
+		for _, route := range routes {
+			op := opByName[route.name]
+			t.Run(route.name, func(t *testing.T) {
+				t.Parallel()
+				inst, reader := newMeteredAdminTestSetup(t)
+				ledger := newFinalizeLedger()
+				h := route.handler(ledger, &recordingAudit{})
+				h.Instruments = inst
+
+				// Negative: keyless request must record nothing.
+				if rec := serveKeyed(t, h, route, route.body); rec.Code != route.status() {
+					t.Fatalf("keyless status = %d, want %d", rec.Code, route.status())
+				}
+				// Negative: invalid header must record nothing.
+				if rec := serveKeyed(t, h, route, route.body, " "); rec.Code != http.StatusBadRequest {
+					t.Fatalf("invalid key status = %d, want 400", rec.Code)
+				}
+				if got := collectReplayLedgerCounts(t, reader); len(got) != 0 {
+					t.Fatalf("keyless/invalid key recorded %v, want empty", got)
+				}
+
+				// 1. Claimed (fail finalize to hold in_progress)
+				ledger.finalizeErr = errors.New("boom")
+				if rec := serveKeyed(t, h, route, route.body, "k-d7"); rec.Code != http.StatusInternalServerError {
+					t.Fatalf("claimed status = %d, want 500: %s", rec.Code, rec.Body.String())
+				}
+				// 2. In progress
+				if rec := serveKeyed(t, h, route, route.body, "k-d7"); rec.Code != http.StatusConflict {
+					t.Fatalf("in_progress status = %d, want 409: %s", rec.Code, rec.Body.String())
+				}
+				// 3. Key reuse
+				ledger.fingerprint = "different-request"
+				if rec := serveKeyed(t, h, route, route.body, "k-d7"); rec.Code != http.StatusConflict {
+					t.Fatalf("key_reuse status = %d, want 409: %s", rec.Code, rec.Body.String())
+				}
+				// 4. Duplicate
+				ledger.fingerprint = ""
+				ledger.completed = true
+				ledger.recordedCount, ledger.recordedIDs = recordedOutcomeForRoute(route.name)
+				if rec := serveKeyed(t, h, route, route.body, "k-d7"); rec.Code != route.status() {
+					t.Fatalf("duplicate status = %d, want %d: %s", rec.Code, route.status(), rec.Body.String())
+				}
+
+				got := collectReplayLedgerCounts(t, reader)
+				for _, outcome := range []string{
+					telemetry.AdminReplayLedgerOutcomeClaimed,
+					telemetry.AdminReplayLedgerOutcomeInProgress,
+					telemetry.AdminReplayLedgerOutcomeKeyReuse,
+					telemetry.AdminReplayLedgerOutcomeDuplicate,
+				} {
+					key := op + "/" + outcome
+					if got[key] != 1 {
+						t.Fatalf("counts[%q] = %d, want 1 (all=%v)", key, got[key], got)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("atomic_backfill_rolled_back_not_claimed", func(t *testing.T) {
+		t.Parallel()
+		inst, reader := newMeteredAdminTestSetup(t)
+		store := &atomicBackfillStore{
+			stubAdminStore: &stubAdminStore{},
+			failScopes:     map[string]error{"missing": ErrScopeSelectorNotFound},
+		}
+		h := &Handler{Store: store, Instruments: inst}
+
+		if rec := serveKeyed(t, h, finalizeRoute{path: "/api/v0/admin/backfill"}, `{"scope_id":"missing"}`, "k-bf"); rec.Code != http.StatusNotFound {
+			t.Fatalf("unknown scope status = %d, want 404", rec.Code)
+		}
+		if got := collectReplayLedgerCounts(t, reader); len(got) != 0 {
+			t.Fatalf("rolled-back 404 recorded %v, want zero", got)
+		}
+		if rec := serveKeyed(t, h, finalizeRoute{path: "/api/v0/admin/backfill"}, `{"scope_id":"valid"}`, "k-bf"); rec.Code != http.StatusOK {
+			t.Fatalf("valid claim status = %d, want 200", rec.Code)
+		}
+		if rec := serveKeyed(t, h, finalizeRoute{path: "/api/v0/admin/backfill"}, `{"scope_id":"valid"}`, "k-bf"); rec.Code != http.StatusOK {
+			t.Fatalf("duplicate status = %d, want 200", rec.Code)
+		}
+		if rec := serveKeyed(t, h, finalizeRoute{path: "/api/v0/admin/backfill"}, `{"scope_id":"other"}`, "k-bf"); rec.Code != http.StatusConflict {
+			t.Fatalf("reuse status = %d, want 409", rec.Code)
+		}
+		got := collectReplayLedgerCounts(t, reader)
+		for _, outcome := range []string{
+			telemetry.AdminReplayLedgerOutcomeClaimed,
+			telemetry.AdminReplayLedgerOutcomeDuplicate,
+			telemetry.AdminReplayLedgerOutcomeKeyReuse,
+		} {
+			key := telemetry.AdminReplayLedgerOperationBackfill + "/" + outcome
+			if got[key] != 1 {
+				t.Fatalf("counts[%q] = %d, want 1 (all=%v)", key, got[key], got)
+			}
+		}
+	})
+}
+
+func recordedOutcomeForRoute(name string) (int, []string) {
+	ts := keylessFixtureTime.UTC().Format("2006-01-02T15:04:05.999999999Z07:00")
+	switch name {
+	case "keyed backfill":
+		return 1, []string{"bf-1", ts}
+	case "keyed workspace reindex":
+		return 1, []string{ts}
+	case "keyed repository reindex":
+		return 2, []string{
+			"repository:r_orders", "git-repository-scope:repository:r_orders", ts,
+			"repository:r_payments", "git-repository-scope:repository:r_payments", ts,
+		}
+	default:
+		return 1, []string{"wi-1"}
 	}
 }
