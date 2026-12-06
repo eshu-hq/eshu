@@ -5,6 +5,7 @@ package oidcbearer
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"time"
 )
@@ -194,6 +195,14 @@ func TestNewResolverRejectsMissingDependencies(t *testing.T) {
 	missingAudience.Audience = ""
 	if _, err := NewResolver(context.Background(), missingAudience); err != ErrAudienceRequired {
 		t.Fatalf("NewResolver() error = %v, want ErrAudienceRequired", err)
+	}
+
+	if _, err := NewResolver(context.Background(), base); err != ErrHTTPClientRequired {
+		t.Fatalf("NewResolver() error = %v, want ErrHTTPClientRequired when HTTPClient and VerifierFactory are both nil", err)
+	}
+	base.HTTPClient = &http.Client{Timeout: time.Second}
+	if _, err := NewResolver(context.Background(), base); err != nil {
+		t.Fatalf("NewResolver() with HTTPClient set error = %v, want nil", err)
 	}
 }
 

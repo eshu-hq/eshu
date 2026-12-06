@@ -67,8 +67,11 @@ builds a go-oidc verifier during interactive login), but nothing verified an
   a second concurrent rebuild, and never a blocked reader.
 - A rebuild reuses a provider's prior verifier when its `(IssuerURL,
   RevisionID)` is unchanged; otherwise it calls `VerifierFactory`, which
-  talks to the network in production (OIDC discovery + JWKS) but is a
-  hermetic `oidc.StaticKeySet`-backed factory in tests.
+  talks to the network in production via `NewProviderVerifierFactory(Config.HTTPClient)`
+  (OIDC discovery + JWKS threaded through `oidc.ClientContext`, failing closed
+  with `ErrHTTPClientRequired` when `HTTPClient` is nil and never falling back
+  to `http.DefaultClient`) or uses a hermetic `oidc.StaticKeySet`-backed factory
+  in tests.
 - The very first snapshot is built **synchronously** inside `NewResolver`,
   not lazily on the first request: this is what makes the zero-provider fast
   path instant from request one, and it keeps the (possibly slow, network
@@ -150,8 +153,14 @@ happened to be processed last.
 - `cache_test.go`: a provider-list change becomes visible after the TTL
   elapses; a verifier is reused (not rebuilt) when a provider's revision is
   unchanged.
+- `client_test.go`: fail-closed rejection when `HTTPClient` is nil without a
+  `VerifierFactory`; `NewProviderVerifierFactory(client)` exercising OIDC
+  discovery, lazy JWKS verification, and TTL revision rebuilds against an
+  in-memory `http.RoundTripper` (no network).
 - `benchmark_test.go`: the zero-provider path allocates nothing and never
   calls the verifier factory (AC #4).
 
-All tests drive the real go-oidc `Verify` path via `oidc.NewVerifier` +
-`oidc.StaticKeySet`, signing tokens with `golang-jwt/jwt/v5` — no network.
+`resolver_test.go` and `cache_test.go` drive the real go-oidc `Verify` path via
+`oidc.NewVerifier` + `oidc.StaticKeySet`, signing tokens with
+`golang-jwt/jwt/v5`; `client_test.go` drives `NewProviderVerifierFactory(client)`
+against an in-memory `http.RoundTripper` — all without network access.

@@ -203,7 +203,7 @@ func wireAPI(
 	// (nil, nil) when that env var is unset, which is what makes the
 	// three-way chain below degrade to the pre-#5162 identity -> file chain
 	// on a token-only deployment.
-	oidcBearerResolver, err := newOIDCBearerResolver(ctx, getenv, rawDB, instruments, logger)
+	oidcBearerResolver, err := newOIDCBearerResolver(ctx, getenv, rawDB, instruments, logger, &http.Client{Timeout: 15 * time.Second})
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("construct oidc bearer resolver: %w", err)
 	}
