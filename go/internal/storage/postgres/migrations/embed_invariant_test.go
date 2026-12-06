@@ -517,9 +517,11 @@ import (
 // fact_work_items_supply_chain_stage2b1_backfill_active_idx (456 = 451 + 5).
 // 434 (#12217) adds config_state_drift_repo_reopen_fingerprints (457 = 456 + 1).
 // Plus 400-401 (#11937 Part 2) in the reserved slot brings the count to 459.
+// 435-440 (#11937 Part 1B) retire six verified zero-scan non-unique fact_records
+// indexes concurrently (465 = 459 + 6).
 const (
-	goldenBootstrapDefinitionsDigest = "ef8520f4ef3b0536f4d242cd898d8262f95d58d5f5ccb3c82bdf54cb9f62534b"
-	goldenBootstrapDefinitionsCount  = 459
+	goldenBootstrapDefinitionsDigest = "63d3cb16f4ba927e1812c662d1c310dd88801fc47cdcb4c05f6dfa38504113b4"
+	goldenBootstrapDefinitionsCount  = 465
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

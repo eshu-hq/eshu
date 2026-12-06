@@ -68,8 +68,9 @@ filters `is_tombstone = FALSE` as a residual predicate so a repository fact
 tombstoned within a still-active generation is never returned as live, matching
 every sibling active source-local reader.
 `ListActivePackageManifestDependencyFacts` uses
-`fact_records_active_package_dependency_entity_idx` and the
-`fact_records_active_package_dependency_folded_entity_idx` (#9568) to load
+`fact_records_active_package_dependency_folded_entity_idx` (migration 247,
+#9568; migration 435 retired the legacy exact-name
+`fact_records_active_package_dependency_entity_idx`, #11937) to load
 only active, non-tombstoned Git manifest dependency entities for the
 ecosystem/name set in the current package-registry reducer intent. It filters `is_tombstone = FALSE`
 as a residual predicate on the rows the index scan already visits, so a manifest

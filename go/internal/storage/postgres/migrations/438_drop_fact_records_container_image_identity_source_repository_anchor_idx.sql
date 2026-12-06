@@ -1,0 +1,22 @@
+-- SPDX-License-Identifier: MIT
+-- Copyright (c) 2025-2026 eshu-hq
+
+-- #11937: retire fact_records_container_image_identity_source_repository_anchor_idx.
+--
+-- Migration 003a created this GIN index on (payload->'source_repository_ids')
+-- for reducer_container_image_identity. Container-image identity reads moved
+-- to container_image_identity_supports and container_image_identity_support_sets
+-- (migrations 092+ and 424, using source_repository_ids on supports), leaving
+-- this legacy anchor GIN index with zero production scans on QA primary and
+-- standby (16 kB). Uses the full 66-byte DDL identifier matching 003a;
+-- PostgreSQL truncates identifiers to 63 bytes
+-- (fact_records_container_image_identity_source_repository_anchor_)
+-- identically on CREATE and DROP.
+--
+-- CONCURRENTLY so the drop never blocks writers on a populated deployment.
+-- IF EXISTS so fresh and already-dropped databases converge identically. Keep
+-- this the lone statement in the file so the migration coordinator runs it
+-- outside a transaction (coordination.IsSoleConcurrentIndexStatement).
+-- Migration 003a stays byte-identical per #7002 (recorded in
+-- replayRebuiltIndexNames).
+DROP INDEX CONCURRENTLY IF EXISTS fact_records_container_image_identity_source_repository_anchor_idx;

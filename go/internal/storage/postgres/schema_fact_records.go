@@ -93,19 +93,6 @@ CREATE INDEX IF NOT EXISTS fact_records_jvm_reachability_repo_file_idx
 `
 
 const factRecordReadIndexesSQL = `
-CREATE INDEX IF NOT EXISTS fact_records_active_package_dependency_entity_idx
-    ON fact_records (
-        (payload->'entity_metadata'->>'package_manager'),
-        (payload->>'entity_name'),
-        observed_at ASC,
-        fact_id ASC,
-        generation_id
-    )
-    WHERE fact_kind = 'content_entity'
-      AND source_system = 'git'
-      AND payload->>'entity_type' = 'Variable'
-      AND payload->'entity_metadata'->>'config_kind' = 'dependency';
-
 CREATE INDEX IF NOT EXISTS fact_records_active_package_dependency_folded_entity_idx
     ON fact_records (
         (payload->'entity_metadata'->>'package_manager'),
@@ -219,15 +206,6 @@ CREATE INDEX IF NOT EXISTS fact_records_container_image_identity_digest_idx
 CREATE INDEX IF NOT EXISTS fact_records_container_image_identity_ref_idx
     ON fact_records (
         (payload->>'image_ref'),
-        fact_id ASC,
-        generation_id
-    )
-    WHERE fact_kind = 'reducer_container_image_identity'
-      AND is_tombstone = FALSE;
-
-CREATE INDEX IF NOT EXISTS fact_records_container_image_identity_repository_idx
-    ON fact_records (
-        (payload->>'repository_id'),
         fact_id ASC,
         generation_id
     )

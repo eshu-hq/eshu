@@ -11,8 +11,8 @@ package postgres
 // partial index covers (selfuncs.c uses index expression statistics only when
 // indpred is NIL), so a flat "package_manager = ANY($1) AND folded name =
 // ANY($2)" read was planned on default selectivities and scanned the whole
-// package-manager prefix of fact_records_active_package_dependency_entity_idx
-// on every page, filtering it by name. Here the de-duplicated managers and
+// package-manager prefix of the legacy fact_records_active_package_dependency_entity_idx
+// (retired by migration 435, #11937) on every page, filtering it by name. Here the de-duplicated managers and
 // names drive a LATERAL probe whose equality on both leading columns of
 // migration 247's fact_records_active_package_dependency_folded_entity_idx is
 // its Index Cond. Each probe returns its own first $5 rows past the keyset
@@ -181,7 +181,10 @@ LIMIT $4
 // 0.4M other content_entity rows, 13,000 sbt rows, 4,000 active scopes, 400
 // names in $2, LIMIT 5000, cursor NULL then set; psql EXPLAIN (ANALYZE,
 // BUFFERS) before and after): the sbt branch scans only the package_manager
-// = 'sbt' prefix of fact_records_active_package_dependency_entity_idx (13,000
+// = 'sbt' prefix (originally measured on the pre-#11937
+// fact_records_active_package_dependency_entity_idx, now served identically
+// by migration 247's fact_records_active_package_dependency_folded_entity_idx
+// after migration 435 retired the legacy exact-name index) (13,000
 // entries, about 14,000 buffers, no sequential scan, no new index). With the
 // planner left alone both shapes took the same scope-driven nested loop the
 // current query already takes on this synthetic data: 3,644 ms before and
