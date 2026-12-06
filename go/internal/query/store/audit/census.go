@@ -204,21 +204,21 @@ func censusPackage(literals []literal, known map[string]struct{}) Used {
 
 // knownRelationNamed returns the first store-bearing relation a literal
 // names as a FROM or JOIN item: a table or view the schema creates (known),
-// a relation the classifier aliases to a read table, or fact_records. Only
-// the item immediately after a FROM or JOIN keyword counts; comma-chased
-// items never do, because prose commas are indistinguishable from FROM
-// lists (classifyOne still attributes comma-list items once an immediate
-// item admits the literal). A CTE-bound or structural name never counts:
-// it yields no store token, so a shape-skipped CTE read skips nothing, and
-// the scan skips such a name in the same order attribute does. It is the
-// one helper behind both gate stages: admission classifies a gate-passing
-// literal only when it names one, and the net fails a gate-failing literal
-// that names one. One accepted weakening: a gate-failing literal whose
-// only known relation is a non-first FROM-list item escapes the net (its
-// measured residual at main is zero, and every JOIN item keeps its own
-// keyword). The masked view keeps a keyword inside a quoted string from
-// reading as SQL; a fragment the scrubber cannot read falls back to the
-// raw text, as classifyOne does.
+// a relation the classifier aliases to a read table, or fact_records. For a
+// FROM list it walks comma-separated items only while every preceding item is
+// a recognized non-store SQL source (a CTE, structural table, system catalog,
+// call-shaped name (`name(`), or parenthesized subquery), so prose commas after an
+// unrecognized noun ("copied from the store, repository_retirements, ...")
+// never chase across English text while SQL FROM lists whose leading item is
+// non-store-bearing (e.g. "FROM ingestion_scopes s, fact_records f") still
+// reach every later item. A CTE-bound or structural name never counts as
+// store-bearing itself: it yields no store token, so a shape-skipped CTE read
+// skips nothing, and the scan skips such a name in the same order attribute
+// does. It is the one helper behind both gate stages: admission classifies a
+// gate-passing literal only when it names one, and the net fails a
+// gate-failing literal that names one. The masked view keeps a keyword inside
+// a quoted string from reading as SQL; a fragment the scrubber cannot read
+// falls back to the raw text, as classifyOne does.
 func knownRelationNamed(text string, known, ctes map[string]struct{}) string {
 	_, masked, err := scrub(text)
 	if err != nil {
@@ -227,36 +227,58 @@ func knownRelationNamed(text string, known, ctes map[string]struct{}) string {
 	masked = blankNonClauseFrom(masked)
 	scopes, _ := cteScopes(masked)
 	for _, loc := range fromOrJoin.FindAllStringIndex(masked, -1) {
-		refs, _, problem := parseRelationItem(masked, loc[1])
-		if problem != "" {
-			continue
-		}
-		for _, ref := range refs {
-			name := strings.TrimPrefix(ref.name, "public.")
-			if _, ok := relationAliases[name]; ok {
-				return name
+		isFrom := strings.EqualFold(masked[loc[0]:loc[1]], "from")
+		pos := loc[1]
+		for {
+			refs, end, problem := parseRelationItem(masked, pos)
+			if problem != "" {
+				break
 			}
-			if !strings.Contains(ref.name, ".") && inScope(scopes[name], ref.pos) {
-				continue
+			// A parenthesized subquery returns no refs and no problem; it is a
+			// valid SQL FROM source. For non-empty refs (single item or
+			// parenthesized join list), every ref must be a recognized
+			// non-store SQL source before comma-chasing inspects later items.
+			sqlSource := true
+			for _, ref := range refs {
+				name := strings.TrimPrefix(ref.name, "public.")
+				if _, ok := relationAliases[name]; ok {
+					return name
+				}
+				if !strings.Contains(ref.name, ".") && inScope(scopes[name], ref.pos) {
+					continue
+				}
+				if _, ok := ctes[name]; ok {
+					continue
+				}
+				if ref.isFunction {
+					continue
+				}
+				if _, ok := sqlWords[name]; ok {
+					sqlSource = false
+					continue
+				}
+				if _, ok := structuralTables[name]; ok {
+					continue
+				}
+				if isSystemCatalog(name) {
+					continue
+				}
+				if name == factRecordsTable {
+					return name
+				}
+				if _, ok := known[name]; ok {
+					return name
+				}
+				sqlSource = false
 			}
-			if _, ok := ctes[name]; ok {
-				continue
+			if !isFrom || !sqlSource {
+				break
 			}
-			if _, ok := sqlWords[name]; ok || ref.isFunction {
-				continue
+			next, ok := nextFromItem(masked, end)
+			if !ok {
+				break
 			}
-			if _, ok := structuralTables[name]; ok {
-				continue
-			}
-			if isSystemCatalog(name) {
-				continue
-			}
-			if name == factRecordsTable {
-				return name
-			}
-			if _, ok := known[name]; ok {
-				return name
-			}
+			pos = next
 		}
 	}
 	return ""

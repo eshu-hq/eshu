@@ -160,7 +160,7 @@ func (cr *ContentReader) GetFileLines(ctx context.Context, repoID, relativePath 
 	if endLine < 1 || endLine > len(lines) {
 		endLine = len(lines)
 	}
-	if startLine > len(lines) {
+	if startLine > len(lines) || endLine < startLine {
 		fc.Content = ""
 		fc.LineCount = 0
 		return fc, nil

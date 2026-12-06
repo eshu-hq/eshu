@@ -173,6 +173,10 @@ func TestContentPointReadAdmissionWireShapesAreSatelliteConsumable(t *testing.T)
 		{"end-zero-reads-to-end", 2, 0, "l2\nl3\nl4\nl5", 4},
 		{"end-clamps-to-length", 4, 99, "l4\nl5", 2},
 		{"start-past-end-reads-empty", 9, 99, "", 0},
+		{"end-one-below-start-reads-empty", 5, 4, "", 0},
+		{"end-two-below-start-reads-empty", 5, 3, "", 0},
+		{"inverted-range-reads-empty", 5, 2, "", 0},
+		{"inverted-to-one-reads-empty", 5, 1, "", 0},
 	} {
 		tc := tc
 		t.Run("mirror/file-lines/"+tc.name, func(t *testing.T) {
