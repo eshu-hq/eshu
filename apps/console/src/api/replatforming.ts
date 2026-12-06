@@ -12,10 +12,17 @@ import type {
   ReplatformingRollupBucketWire,
   ReplatformingRollupsWire,
   ReplatformingSafetyGateWire,
-  ReplatformingWaveSummaryWire
+  ReplatformingWaveSummaryWire,
 } from "./replatformingWireTypes";
 
-export type ReplatformingScopeKind = "account" | "region" | "service" | "workload" | "repository" | "environment" | "resource";
+export type ReplatformingScopeKind =
+  | "account"
+  | "region"
+  | "service"
+  | "workload"
+  | "repository"
+  | "environment"
+  | "resource";
 
 export interface ReplatformingInput {
   readonly accountId?: string;
@@ -41,7 +48,12 @@ export interface ReplatformingReview {
 }
 
 export type ReplatformingSection<TData> =
-  | { readonly data: TData; readonly source: string; readonly status: "ready"; readonly truth: EshuTruth | null }
+  | {
+      readonly data: TData;
+      readonly source: string;
+      readonly status: "ready";
+      readonly truth: EshuTruth | null;
+    }
   | { readonly error: string; readonly source: string; readonly status: "unavailable" };
 
 export interface ReplatformingSkippedSection {
@@ -167,29 +179,42 @@ export interface ReplatformingOwnershipPacket {
 const sourcePaths = {
   ownership: "/api/v0/replatforming/ownership-packets",
   plan: "/api/v0/replatforming/plans",
-  rollups: "/api/v0/replatforming/rollups"
+  rollups: "/api/v0/replatforming/rollups",
 } as const;
 
 export async function loadReplatformingReview(
   client: EshuApiClient,
-  rawInput: ReplatformingInput
+  rawInput: ReplatformingInput,
 ): Promise<ReplatformingReview> {
   const input = normalizeInput(rawInput);
   if (input.scopeId.length === 0 && input.accountId.length === 0) {
-    const reason = input.region.length > 0
-      ? `region scope requires account_id or scope_id as an anchor — add account_id or scope_id to narrow by region.`
-      : "Add account_id or scope_id to load replatforming planning data.";
+    const reason =
+      input.region.length > 0
+        ? `region scope requires account_id or scope_id as an anchor — add account_id or scope_id to narrow by region.`
+        : "Add account_id or scope_id to load replatforming planning data.";
     return {
       input,
       ownership: skipped(sourcePaths.ownership, reason),
       plan: skipped(sourcePaths.plan, reason),
-      rollups: skipped(sourcePaths.rollups, reason)
+      rollups: skipped(sourcePaths.rollups, reason),
     };
   }
   const [rollups, plan, ownership] = await Promise.all([
-    loadSection(sourcePaths.rollups, () => client.post<ReplatformingRollupsWire>(sourcePaths.rollups, baseBody(input)), normalizeRollups),
-    loadSection(sourcePaths.plan, () => client.post<ReplatformingPlanWire>(sourcePaths.plan, planBody(input)), normalizePlan),
-    loadSection(sourcePaths.ownership, () => client.post<ReplatformingOwnershipWire>(sourcePaths.ownership, baseBody(input)), normalizeOwnership)
+    loadSection(
+      sourcePaths.rollups,
+      () => client.post<ReplatformingRollupsWire>(sourcePaths.rollups, baseBody(input)),
+      normalizeRollups,
+    ),
+    loadSection(
+      sourcePaths.plan,
+      () => client.post<ReplatformingPlanWire>(sourcePaths.plan, planBody(input)),
+      normalizePlan,
+    ),
+    loadSection(
+      sourcePaths.ownership,
+      () => client.post<ReplatformingOwnershipWire>(sourcePaths.ownership, baseBody(input)),
+      normalizeOwnership,
+    ),
   ]);
   return { input, ownership, plan, rollups };
 }
@@ -201,7 +226,7 @@ async function loadSection<TWire, TData>(
     readonly error: { readonly code: string; readonly message: string } | null;
     readonly truth: EshuTruth | null;
   }>,
-  normalize: (wire: TWire) => TData
+  normalize: (wire: TWire) => TData,
 ): Promise<ReplatformingSection<TData>> {
   try {
     const envelope = await load();
@@ -209,7 +234,11 @@ async function loadSection<TWire, TData>(
     if (envelope.data === null) throw new Error("Eshu envelope success response is missing data");
     return { data: normalize(envelope.data), source, status: "ready", truth: envelope.truth };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "request failed", source, status: "unavailable" };
+    return {
+      error: error instanceof Error ? error.message : "request failed",
+      source,
+      status: "unavailable",
+    };
   }
 }
 
@@ -249,7 +278,9 @@ function normalizeInput(input: ReplatformingInput): Required<ReplatformingInput>
     accountId: str(input.accountId),
     arn: str(input.arn),
     environment: str(input.environment),
-    findingKinds: (input.findingKinds ?? []).map((value) => str(value)).filter((value) => value.length > 0),
+    findingKinds: (input.findingKinds ?? [])
+      .map((value) => str(value))
+      .filter((value) => value.length > 0),
     limit: clampInt(input.limit, 100, 1, 500),
     offset: clampInt(input.offset, 0, 0, 100000),
     region: str(input.region),
@@ -258,7 +289,7 @@ function normalizeInput(input: ReplatformingInput): Required<ReplatformingInput>
     scopeId: str(input.scopeId),
     scopeKind: input.scopeKind ?? "account",
     serviceName: str(input.serviceName),
-    workloadId: str(input.workloadId)
+    workloadId: str(input.workloadId),
   };
 }
 
@@ -267,7 +298,7 @@ function normalizeRollups(wire: ReplatformingRollupsWire): ReplatformingRollups 
     dimensions: {
       account: normalizeBuckets(wire.dimensions?.account),
       environment: normalizeBuckets(wire.dimensions?.environment),
-      service: normalizeBuckets(wire.dimensions?.service)
+      service: normalizeBuckets(wire.dimensions?.service),
     },
     limit: wire.limit ?? 100,
     nextOffset: wire.next_offset ?? null,
@@ -277,16 +308,18 @@ function normalizeRollups(wire: ReplatformingRollupsWire): ReplatformingRollups 
     sourceStateTotals: wire.source_state_totals ?? {},
     story: str(wire.story),
     totalFindingsCount: wire.total_findings_count ?? 0,
-    truncated: wire.truncated ?? false
+    truncated: wire.truncated ?? false,
   };
 }
 
-function normalizeBuckets(wire: readonly ReplatformingRollupBucketWire[] | undefined): ReplatformingRollupBucket[] {
+function normalizeBuckets(
+  wire: readonly ReplatformingRollupBucketWire[] | undefined,
+): ReplatformingRollupBucket[] {
   return (wire ?? []).map((bucket) => ({
     key: str(bucket.key, "unattributed"),
     readiness: normalizeReadiness(bucket.readiness),
     sourceStateCounts: bucket.source_state_counts ?? {},
-    total: bucket.total ?? 0
+    total: bucket.total ?? 0,
   }));
 }
 
@@ -294,7 +327,7 @@ function normalizeReadiness(wire: ReplatformingReadinessWire | undefined): Repla
   return {
     importReady: wire?.import_ready ?? 0,
     needsReview: wire?.needs_review ?? 0,
-    refused: wire?.refused ?? 0
+    refused: wire?.refused ?? 0,
   };
 }
 
@@ -313,7 +346,7 @@ function normalizePlan(wire: ReplatformingPlanWire): ReplatformingPlan {
     story: str(wire.story),
     totalFindingsCount: wire.total_findings_count ?? 0,
     truncated: wire.truncated ?? false,
-    waveSummaries: (wire.wave_summaries ?? []).map(normalizeWaveSummary)
+    waveSummaries: (wire.wave_summaries ?? []).map(normalizeWaveSummary),
   };
 }
 
@@ -328,31 +361,37 @@ function normalizePlanItem(wire: ReplatformingPlanItemWire): ReplatformingPlanIt
     safetyGate: normalizeSafetyGate(wire.safety_gate),
     sourceState: str(wire.source_state, "unknown"),
     stableId: str(wire.stable_id),
-    waveId: str(wire.wave_id)
+    waveId: str(wire.wave_id),
   };
 }
 
-function normalizeImportCandidate(wire: ReplatformingImportCandidateWire | undefined): ReplatformingImportCandidate {
+function normalizeImportCandidate(
+  wire: ReplatformingImportCandidateWire | undefined,
+): ReplatformingImportCandidate {
   return {
     refusalReasons: wire?.refusal_reasons ?? [],
-    status: str(wire?.status, "unknown")
+    status: str(wire?.status, "unknown"),
   };
 }
 
-function normalizeOwnerCandidate(wire: ReplatformingOwnerCandidateWire): ReplatformingOwnerCandidate {
+function normalizeOwnerCandidate(
+  wire: ReplatformingOwnerCandidateWire,
+): ReplatformingOwnerCandidate {
   return {
     ambiguityReasons: wire.ambiguity_reasons ?? [],
     confidence: str(wire.confidence),
     kind: str(wire.kind),
-    value: str(wire.value)
+    value: str(wire.value),
   };
 }
 
-function normalizeSafetyGate(wire: ReplatformingSafetyGateWire | undefined): ReplatformingSafetyGate {
+function normalizeSafetyGate(
+  wire: ReplatformingSafetyGateWire | undefined,
+): ReplatformingSafetyGate {
   return {
     outcome: str(wire?.outcome),
     refusedActions: wire?.refused_actions ?? [],
-    reviewRequired: wire?.review_required ?? false
+    reviewRequired: wire?.review_required ?? false,
   };
 }
 
@@ -360,15 +399,17 @@ function normalizeWaveSummary(wire: ReplatformingWaveSummaryWire): Replatforming
   return {
     itemCount: wire.item_count ?? 0,
     order: wire.order ?? 0,
-    waveId: str(wire.wave_id)
+    waveId: str(wire.wave_id),
   };
 }
 
-function normalizeBlastRadiusSummary(wire: ReplatformingBlastRadiusSummaryWire): ReplatformingBlastRadiusSummary {
+function normalizeBlastRadiusSummary(
+  wire: ReplatformingBlastRadiusSummaryWire,
+): ReplatformingBlastRadiusSummary {
   return {
     groupId: str(wire.group_id),
     itemCount: wire.item_count ?? 0,
-    severity: str(wire.severity)
+    severity: str(wire.severity),
   };
 }
 
@@ -384,11 +425,13 @@ function normalizeOwnership(wire: ReplatformingOwnershipWire): ReplatformingOwne
     story: str(wire.story),
     totalFindingsCount: wire.total_findings_count ?? 0,
     truncated: wire.truncated ?? false,
-    unattributedCount: wire.unattributed_count ?? 0
+    unattributedCount: wire.unattributed_count ?? 0,
   };
 }
 
-function normalizeOwnershipPacket(wire: ReplatformingOwnershipPacketWire): ReplatformingOwnershipPacket {
+function normalizeOwnershipPacket(
+  wire: ReplatformingOwnershipPacketWire,
+): ReplatformingOwnershipPacket {
   return {
     freshnessState: str(wire.freshness?.state, "fresh"),
     itemId: str(wire.item_id, "packet"),
@@ -397,7 +440,7 @@ function normalizeOwnershipPacket(wire: ReplatformingOwnershipPacketWire): Repla
     provider: str(wire.provider),
     safetyGate: normalizeSafetyGate(wire.safety_gate),
     sourceState: str(wire.source_state, "unknown"),
-    stableId: str(wire.stable_id)
+    stableId: str(wire.stable_id),
   };
 }
 

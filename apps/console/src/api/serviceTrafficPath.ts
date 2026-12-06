@@ -64,7 +64,7 @@ interface NetworkPathRecord {
 export function buildServiceTrafficPaths(
   context: ServiceTrafficPathContext,
   serviceName: string,
-  lanes: readonly ServiceDeploymentLane[]
+  lanes: readonly ServiceDeploymentLane[],
 ): readonly ServiceTrafficPath[] {
   if ((context.network_paths?.length ?? 0) > 0) {
     return (context.network_paths ?? []).map((path) => ({
@@ -77,13 +77,13 @@ export function buildServiceTrafficPaths(
       runtime: nonEmpty(path.to, firstRuntime(lanes)),
       sourceRepo: firstSourceRepo(lanes),
       visibility: nonEmpty(path.visibility, "visibility pending"),
-      workload: nonEmpty(path.workload, serviceName)
+      workload: nonEmpty(path.workload, serviceName),
     }));
   }
 
   const apiGatewayDomains = [
     ...(context.edge_runtime_evidence?.api_gateway_domains ?? []),
-    ...(context.edge_runtime_evidence?.apigateway_domains ?? [])
+    ...(context.edge_runtime_evidence?.apigateway_domains ?? []),
   ];
   if (apiGatewayDomains.length > 0) {
     return apiGatewayDomains.map((domain) => {
@@ -96,22 +96,23 @@ export function buildServiceTrafficPaths(
         origin: nonEmpty(
           domain.regional_domain_name,
           domain.distribution_domain_name,
-          "origin pending"
+          "origin pending",
         ),
-        reason: mapping?.api_id !== undefined && mapping.api_id.trim().length > 0
-          ? `custom domain maps to API ${mapping.api_id}`
-          : "API Gateway custom domain evidence",
+        reason:
+          mapping?.api_id !== undefined && mapping.api_id.trim().length > 0
+            ? `custom domain maps to API ${mapping.api_id}`
+            : "API Gateway custom domain evidence",
         runtime: firstRuntime(lanes),
         sourceRepo: firstSourceRepo(lanes),
         visibility: "public",
-        workload: serviceName
+        workload: serviceName,
       };
     });
   }
 
   const distributions = [
     ...(context.edge_runtime_evidence?.cloudfront_distributions ?? []),
-    ...(context.edge_runtime_evidence?.distributions ?? [])
+    ...(context.edge_runtime_evidence?.distributions ?? []),
   ];
   return distributions.map((distribution) => ({
     edge: nonEmpty(distribution.id, distribution.domain_name, "CloudFront distribution"),
@@ -121,13 +122,13 @@ export function buildServiceTrafficPaths(
     origin: nonEmpty(
       distribution.origins?.[0]?.id,
       distribution.origins?.[0]?.domain_name,
-      "origin pending"
+      "origin pending",
     ),
     reason: `CloudFront distribution ${nonEmpty(distribution.id, distribution.domain_name)}`,
     runtime: firstRuntime(lanes),
     sourceRepo: firstSourceRepo(lanes),
     visibility: "public",
-    workload: serviceName
+    workload: serviceName,
   }));
 }
 

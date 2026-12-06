@@ -63,7 +63,10 @@ interface ToolResultShape {
 // or a transport-shaped name (http_<status>, jsonrpc_error). It never throws;
 // an unrecognised shape becomes "unrecognized_response" so it FAILS the sweep
 // instead of parsing into a false pass.
-export function classifyToolCallOutcome(result: McpJsonRpcResult): { outcome: string; detail: string } {
+export function classifyToolCallOutcome(result: McpJsonRpcResult): {
+  outcome: string;
+  detail: string;
+} {
   if (result.httpStatus !== 200) {
     return { outcome: `http_${result.httpStatus}`, detail: truncate(result.bodyText) };
   }
@@ -78,10 +81,16 @@ export function classifyToolCallOutcome(result: McpJsonRpcResult): { outcome: st
     return { outcome: "unrecognized_response", detail: truncate(result.bodyText) };
   }
   const text = tool.content?.find((block) => block.type === "text")?.text ?? "";
-  const envelope = tool.structuredContent as { error?: { code?: string; message?: string } | null } | undefined;
-  const envelopeError = envelope !== null && typeof envelope === "object" ? envelope.error : undefined;
+  const envelope = tool.structuredContent as
+    | { error?: { code?: string; message?: string } | null }
+    | undefined;
+  const envelopeError =
+    envelope !== null && typeof envelope === "object" ? envelope.error : undefined;
   if (envelopeError !== undefined && envelopeError !== null) {
-    const code = typeof envelopeError.code === "string" && envelopeError.code !== "" ? envelopeError.code : "envelope_error";
+    const code =
+      typeof envelopeError.code === "string" && envelopeError.code !== ""
+        ? envelopeError.code
+        : "envelope_error";
     const message = envelopeError.message ?? "";
     if (code === "permission_denied" && message.includes(routeDeniedMessage)) {
       return { outcome: ROUTE_DENIED, detail: message };
@@ -110,7 +119,11 @@ export function classifyToolCallOutcome(result: McpJsonRpcResult): { outcome: st
   // (askUnavailableResponse in go/internal/query/ask/handler.go). A 503 from a
   // broken backend or a failed engine carries a different reason, so it stays
   // http_503 and fails the sweep instead of passing as "default-off".
-  if (status === "503" && /"state"\s*:\s*"unavailable"/.test(text) && /ask is not enabled/.test(text)) {
+  if (
+    status === "503" &&
+    /"state"\s*:\s*"unavailable"/.test(text) &&
+    /ask is not enabled/.test(text)
+  ) {
     return { outcome: ASK_DEFAULT_OFF, detail: truncate(text) };
   }
   return { outcome: status ? `http_${status}` : "tool_error", detail: truncate(text) };
@@ -133,7 +146,9 @@ export interface SweepRowResult {
 
 // expectedText renders the expectation the way the table prints it.
 export function expectedText(row: SweepPolicyRow): string {
-  return row.class === "allowlisted" ? `success (${row.accept.join("|")})` : `403 disclosed (${row.class})`;
+  return row.class === "allowlisted"
+    ? `success (${row.accept.join("|")})`
+    : `403 disclosed (${row.class})`;
 }
 
 // judgeRow applies the verdict. An allowlisted route passes only when its
@@ -148,13 +163,28 @@ export function judgeRow(
   description: string,
   disclosurePattern: RegExp,
 ): SweepRowResult {
-  const base = { tool: row.tool, label: row.label, route: `${row.method} ${row.path}`, expected: expectedText(row) };
+  const base = {
+    tool: row.tool,
+    label: row.label,
+    route: `${row.method} ${row.path}`,
+    expected: expectedText(row),
+  };
   if (row.class === "allowlisted") {
     const pass = row.accept.includes(outcome.outcome);
-    return { ...base, actual: outcome.outcome, pass, detail: pass ? outcome.detail : `unaccepted outcome: ${outcome.detail}` };
+    return {
+      ...base,
+      actual: outcome.outcome,
+      pass,
+      detail: pass ? outcome.detail : `unaccepted outcome: ${outcome.detail}`,
+    };
   }
   if (outcome.outcome !== ROUTE_DENIED) {
-    return { ...base, actual: outcome.outcome, pass: false, detail: `expected the route-policy 403, got: ${outcome.detail}` };
+    return {
+      ...base,
+      actual: outcome.outcome,
+      pass: false,
+      detail: `expected the route-policy 403, got: ${outcome.detail}`,
+    };
   }
   if (!disclosurePattern.test(description)) {
     return {
@@ -171,13 +201,18 @@ export function judgeRow(
 // A listed tool with no row means the argument table is stale (a new tool
 // slipped in), and a row whose tool is not listed means the policy describes a
 // tool this stack does not serve; both fail the sweep rather than shrinking it.
-export function coverageProblems(listed: readonly string[], rows: readonly SweepPolicyRow[]): string[] {
+export function coverageProblems(
+  listed: readonly string[],
+  rows: readonly SweepPolicyRow[],
+): string[] {
   const inPolicy = new Set(rows.map((r) => r.tool));
   const live = new Set(listed);
   const problems: string[] = [];
   for (const name of [...live].sort()) {
     if (!inPolicy.has(name)) {
-      problems.push(`tool ${name} is listed by tools/list but has no entry in go/internal/mcp/testdata/catalog_sweep_args.json`);
+      problems.push(
+        `tool ${name} is listed by tools/list but has no entry in go/internal/mcp/testdata/catalog_sweep_args.json`,
+      );
     }
   }
   for (const name of [...inPolicy].sort()) {
@@ -199,29 +234,50 @@ export function renderSweepTable(results: readonly SweepRowResult[]): string {
     r.pass ? "PASS" : "FAIL",
   ]);
   const widths = header.map((h, i) => Math.max(h.length, ...rows.map((row) => row[i]!.length)));
-  const line = (cells: readonly string[]): string => cells.map((c, i) => c.padEnd(widths[i]!)).join("  ").trimEnd();
+  const line = (cells: readonly string[]): string =>
+    cells
+      .map((c, i) => c.padEnd(widths[i]!))
+      .join("  ")
+      .trimEnd();
   const passed = results.filter((r) => r.pass).length;
-  return [line(header), line(widths.map((w) => "-".repeat(w))), ...rows.map(line), "", `${passed}/${results.length} calls passed`].join("\n");
+  return [
+    line(header),
+    line(widths.map((w) => "-".repeat(w))),
+    ...rows.map(line),
+    "",
+    `${passed}/${results.length} calls passed`,
+  ].join("\n");
 }
 
 // substituteSeedIds replaces the $REPO / $OTHER_REPO / $SCOPE / $STATE_SCOPE placeholders in a
 // checked-in argument value (recursively) with the seeded repository ids.
 export function substituteSeedIds(
   value: unknown,
-  ids: { readonly granted: string; readonly ungranted: string; readonly scope: string; readonly stateScope: string },
+  ids: {
+    readonly granted: string;
+    readonly ungranted: string;
+    readonly scope: string;
+    readonly stateScope: string;
+  },
 ): unknown {
   if (typeof value === "string") {
     return value
-      .split("$OTHER_REPO").join(ids.ungranted)
-      .split("$STATE_SCOPE").join(ids.stateScope)
-      .split("$SCOPE").join(ids.scope)
-      .split("$REPO").join(ids.granted);
+      .split("$OTHER_REPO")
+      .join(ids.ungranted)
+      .split("$STATE_SCOPE")
+      .join(ids.stateScope)
+      .split("$SCOPE")
+      .join(ids.scope)
+      .split("$REPO")
+      .join(ids.granted);
   }
   if (Array.isArray(value)) {
     return value.map((v) => substituteSeedIds(v, ids));
   }
   if (value !== null && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, substituteSeedIds(v, ids)]));
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [k, substituteSeedIds(v, ids)]),
+    );
   }
   return value;
 }
@@ -230,7 +286,9 @@ export function substituteSeedIds(
 // It is the single place the emitted pattern becomes a JavaScript RegExp, so a
 // Go-only construct in the pattern fails here with a message naming the policy
 // rather than as a bare "Invalid group" mid-sweep.
-export function compileDisclosurePattern(policy: Pick<SweepPolicy, "disclosurePattern" | "disclosureFlags">): RegExp {
+export function compileDisclosurePattern(
+  policy: Pick<SweepPolicy, "disclosurePattern" | "disclosureFlags">,
+): RegExp {
   try {
     return new RegExp(policy.disclosurePattern, policy.disclosureFlags);
   } catch (err) {
@@ -278,15 +336,20 @@ export function allScopeControlFor(
     return undefined;
   }
   let path = substituteSeedIds(row.path, ids) as string;
-  const query = row.query ? (substituteSeedIds(row.query, ids) as Record<string, string>) : undefined;
+  const query = row.query
+    ? (substituteSeedIds(row.query, ids) as Record<string, string>)
+    : undefined;
   if (query && Object.keys(query).length > 0) {
-    const search = new URLSearchParams(Object.entries(query).sort(([a], [b]) => a.localeCompare(b)));
+    const search = new URLSearchParams(
+      Object.entries(query).sort(([a], [b]) => a.localeCompare(b)),
+    );
     path = `${path}?${search.toString()}`;
   }
   if (row.method === "GET") {
     return { method: row.method, path, body: undefined };
   }
-  const body = row.body === undefined ? args : (substituteSeedIds(row.body, ids) as Record<string, unknown>);
+  const body =
+    row.body === undefined ? args : (substituteSeedIds(row.body, ids) as Record<string, unknown>);
   return { method: row.method, path, body };
 }
 
@@ -294,9 +357,15 @@ export function allScopeControlFor(
 // the same typed not-found (HTTP 404 with the handler's "Not Found" body, not
 // the mux's unmounted-route page). A 200 means the grant, not the fixture,
 // hid the subject.
-export function judgeAllScopeControl(status: number, text: string): { pass: boolean; detail: string } {
+export function judgeAllScopeControl(
+  status: number,
+  text: string,
+): { pass: boolean; detail: string } {
   if (status === 404 && /"error"\s*:\s*"Not Found"/.test(text) && !/page not found/i.test(text)) {
     return { pass: true, detail: "all-scope session answered the same typed not-found" };
   }
-  return { pass: false, detail: `all-scope session answered ${status}, not the typed 404 not-found: ${truncate(text)}` };
+  return {
+    pass: false,
+    detail: `all-scope session answered ${status}, not the typed 404 not-found: ${truncate(text)}`,
+  };
 }

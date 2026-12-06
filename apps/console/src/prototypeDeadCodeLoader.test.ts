@@ -27,7 +27,10 @@ function repoRoot(): string {
 
 function loadDeadCodeWindow(): DeadCodeLoaderWindow {
   const win = { ESHU_LIVE_PARITY: {} } as DeadCodeLoaderWindow;
-  const loaderPath = resolve(repoRoot(), "apps/console/prototype/eshu-console/console/live-dead-code-loader.js");
+  const loaderPath = resolve(
+    repoRoot(),
+    "apps/console/prototype/eshu-console/console/live-dead-code-loader.js",
+  );
   vm.runInNewContext(readFileSync(loaderPath, "utf8"), { window: win, Number });
   return win;
 }
@@ -42,19 +45,21 @@ describe("prototype dead-code loader", () => {
       async post(): Promise<unknown> {
         return {
           data: {
-            results: [{
-              classification: "unused",
-              entity_id: "content-entity:e1",
-              file_path: "server/routes.ts",
-              labels: ["Function"],
-              name: "unusedRoute",
-              repo_id: "repository:r_078043f1"
-            }]
+            results: [
+              {
+                classification: "unused",
+                entity_id: "content-entity:e1",
+                file_path: "server/routes.ts",
+                labels: ["Function"],
+                name: "unusedRoute",
+                repo_id: "repository:r_078043f1",
+              },
+            ],
           },
           error: null,
-          truth: { level: "derived" }
+          truth: { level: "derived" },
         };
-      }
+      },
     };
 
     const model = await win.ESHU_LIVE_PARITY.loadDeadCode(client);
@@ -62,7 +67,7 @@ describe("prototype dead-code loader", () => {
     expect(model?.deadCode?.[0]).toMatchObject({
       repo: "unresolved repository",
       repoId: "repository:r_078043f1",
-      repoName: "unresolved repository"
+      repoName: "unresolved repository",
     });
   });
 });

@@ -17,7 +17,7 @@ describe("CloudInventoryPanel", () => {
             scope_id: "cloud-scope:aws:111122223333",
             generation_id: "aws-gen-1",
             source_state: "exact",
-            evidence: { declared: true, applied: true, observed: false }
+            evidence: { declared: true, applied: true, observed: false },
           },
           {
             cloud_resource_uid: "aws:111122223333:AWS::IAM::Role:runtime",
@@ -27,20 +27,20 @@ describe("CloudInventoryPanel", () => {
             scope_id: "cloud-scope:aws:111122223333",
             generation_id: "aws-gen-1",
             source_state: "derived",
-            evidence: { declared: false, applied: false, observed: true }
-          }
+            evidence: { declared: false, applied: false, observed: true },
+          },
         ],
         count: 2,
         limit: 50,
-        truncated: false
+        truncated: false,
       },
       error: null,
       truth: {
         capability: "cloud_inventory.readback.list",
         freshness: { state: "fresh" },
         level: "exact",
-        profile: "production"
-      }
+        profile: "production",
+      },
     }));
     const client = { get } as unknown as EshuApiClient;
 
@@ -62,11 +62,13 @@ describe("CloudInventoryPanel", () => {
     const client = {
       get: vi.fn(async () => {
         throw new Error("unsupported capability");
-      })
+      }),
     } as unknown as EshuApiClient;
 
     render(<CloudInventoryPanel accountId="" client={client} provider="" />);
 
-    await waitFor(() => expect(screen.getByText(/Canonical inventory unavailable/)).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText(/Canonical inventory unavailable/)).toBeInTheDocument(),
+    );
   });
 });

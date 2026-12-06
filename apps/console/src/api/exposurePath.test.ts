@@ -12,7 +12,11 @@ describe("loadExposureFinding", () => {
     const client = {
       post: async (path: string, body: unknown) => {
         expect(path).toBe("/api/v0/impact/trace-exposure-path");
-        expect(body).toMatchObject({ source: "createWidgetHandler", repo_id: "repository:r_example", max_depth: 5 });
+        expect(body).toMatchObject({
+          source: "createWidgetHandler",
+          repo_id: "repository:r_example",
+          max_depth: 5,
+        });
         return {
           data: reachableWire(),
           error: null,
@@ -20,16 +24,16 @@ describe("loadExposureFinding", () => {
             capability: "platform_impact.exposure_path",
             level: "derived",
             profile: "production",
-            freshness: { state: "fresh" }
-          }
+            freshness: { state: "fresh" },
+          },
         };
-      }
+      },
     } as unknown as EshuApiClient;
 
     const finding = await loadExposureFinding(client, {
       source: "createWidgetHandler",
       repoId: "repository:r_example",
-      maxDepth: 5
+      maxDepth: 5,
     });
 
     expect(finding.provenance).toBe("live");
@@ -44,7 +48,7 @@ describe("loadExposureFinding", () => {
     expect(first.nodes.map((n) => n.name)).toEqual([
       "createWidgetHandler",
       "persistWidget",
-      "assumeAdminRole"
+      "assumeAdminRole",
     ]);
     expect(first.reason).toContain("internet-exposed handler");
     expect(finding.coverage.pathsFound).toBe(1);
@@ -60,9 +64,9 @@ describe("loadExposureFinding", () => {
           capability: "platform_impact.exposure_path",
           level: "derived",
           profile: "production",
-          freshness: { state: "fresh" }
-        }
-      })
+          freshness: { state: "fresh" },
+        },
+      }),
     } as unknown as EshuApiClient;
 
     const finding = await loadExposureFinding(client, { source: "drainQueueHandler" });
@@ -71,7 +75,7 @@ describe("loadExposureFinding", () => {
     expect(finding.state).toBe("unresolved");
     expect(finding.paths).toHaveLength(0);
     expect(finding.coverage.unresolvedReason).toBe(
-      "code-to-cloud bridge edge is not materialized; cloud-sink segment is unresolved"
+      "code-to-cloud bridge edge is not materialized; cloud-sink segment is unresolved",
     );
   });
 
@@ -80,8 +84,8 @@ describe("loadExposureFinding", () => {
       post: async () => ({
         data: { ...unresolvedWire(), state: "exact", paths: [] },
         error: null,
-        truth: null
-      })
+        truth: null,
+      }),
     } as unknown as EshuApiClient;
 
     const finding = await loadExposureFinding(client, { sourceEntityId: "entity:e_handler" });
@@ -93,7 +97,7 @@ describe("loadExposureFinding", () => {
     const client = {
       post: async () => {
         throw new Error("HTTP 503");
-      }
+      },
     } as unknown as EshuApiClient;
 
     const finding = await loadExposureFinding(client, { source: "createWidgetHandler" });
@@ -108,7 +112,7 @@ describe("loadExposureFinding", () => {
       post: async (_path: string, body: unknown) => {
         sent = body as Record<string, unknown>;
         return { data: unresolvedWire(), error: null, truth: null };
-      }
+      },
     } as unknown as EshuApiClient;
 
     await loadExposureFinding(client, { sourceEntityId: "entity:e_handler", maxDepth: 99 });
@@ -123,7 +127,7 @@ function reachableWire(): Record<string, unknown> {
     source: {
       entity_id: "entity:e_handler",
       name: "createWidgetHandler",
-      labels: ["Function", "HttpHandler"]
+      labels: ["Function", "HttpHandler"],
     },
     source_kind: "http_handler",
     exposure_rank: "internet_exposed",
@@ -134,26 +138,26 @@ function reachableWire(): Record<string, unknown> {
         nodes: [
           { entity_id: "entity:e_handler", name: "createWidgetHandler", labels: ["Function"] },
           { entity_id: "entity:e_persist", name: "persistWidget", labels: ["Function"] },
-          { entity_id: "entity:e_iam", name: "assumeAdminRole", labels: ["Function"] }
+          { entity_id: "entity:e_iam", name: "assumeAdminRole", labels: ["Function"] },
         ],
         sink: {
           kind: "iam_privileged_action",
           display_name: "IAM privileged action",
-          node: { entity_id: "cloud:c_iam", name: "admin-policy", labels: ["IamPolicy"] }
+          node: { entity_id: "cloud:c_iam", name: "admin-policy", labels: ["IamPolicy"] },
         },
         depth: 3,
         state: "exact",
         severity: "critical",
         reason:
-          "internet-exposed handler transitively reaches a privileged IAM action; no authentication gate is modeled in Level 1"
-      }
+          "internet-exposed handler transitively reaches a privileged IAM action; no authentication gate is modeled in Level 1",
+      },
     ],
     coverage: {
       max_depth: 5,
       paths_found: 1,
       truncated: false,
-      unresolved_reason: ""
-    }
+      unresolved_reason: "",
+    },
   };
 }
 
@@ -162,7 +166,7 @@ function unresolvedWire(): Record<string, unknown> {
     source: {
       entity_id: "entity:e_drain",
       name: "drainQueueHandler",
-      labels: ["Function", "MessageConsumer"]
+      labels: ["Function", "MessageConsumer"],
     },
     source_kind: "message_consumer",
     exposure_rank: "network_reachable",
@@ -174,7 +178,7 @@ function unresolvedWire(): Record<string, unknown> {
       paths_found: 0,
       truncated: false,
       unresolved_reason:
-        "code-to-cloud bridge edge is not materialized; cloud-sink segment is unresolved"
-    }
+        "code-to-cloud bridge edge is not materialized; cloud-sink segment is unresolved",
+    },
   };
 }

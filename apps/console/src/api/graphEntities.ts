@@ -93,7 +93,7 @@ function rowFromRecord(record: GraphEntityRecord): GraphEntityRow {
     id: str(record.id),
     name: str(record.name),
     kind: str(record.kind),
-    account: str(record.account)
+    account: str(record.account),
   };
 }
 
@@ -102,7 +102,7 @@ function rowFromRecord(record: GraphEntityRecord): GraphEntityRow {
 // page renders a truthful empty/unavailable state instead of crashing.
 export async function loadGraphEntities(
   client: EshuApiClient,
-  query: GraphEntityQuery = {}
+  query: GraphEntityQuery = {},
 ): Promise<GraphEntityPage> {
   const limit = query.limit ?? DEFAULT_LIMIT;
   const offset = query.offset ?? 0;
@@ -111,7 +111,9 @@ export async function loadGraphEntities(
     if (env.error) throw new EshuEnvelopeError(env.error);
     const data = env.data ?? {};
     const kinds = (data.kinds ?? []).map(kindFromRecord).filter((k) => k.kind !== "");
-    const entities = (data.entities ?? []).map(rowFromRecord).filter((row) => row.id !== "" || row.name !== "");
+    const entities = (data.entities ?? [])
+      .map(rowFromRecord)
+      .filter((row) => row.id !== "" || row.name !== "");
     const nextOffset = data.truncated === true ? offset + limit : null;
     return {
       kinds,
@@ -119,7 +121,7 @@ export async function loadGraphEntities(
       entities,
       nextOffset,
       truth: env.truth ?? null,
-      provenance: "live"
+      provenance: "live",
     };
   } catch {
     return {
@@ -128,7 +130,7 @@ export async function loadGraphEntities(
       entities: [],
       nextOffset: null,
       truth: null,
-      provenance: "unavailable"
+      provenance: "unavailable",
     };
   }
 }

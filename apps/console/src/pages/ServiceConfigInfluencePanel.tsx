@@ -1,11 +1,11 @@
 import type {
   DeploymentConfigInfluence,
   DeploymentConfigItem,
-  DeploymentConfigSection
+  DeploymentConfigSection,
 } from "../api/deploymentConfigInfluence";
 
 export function ServiceConfigInfluencePanel({
-  influence
+  influence,
 }: {
   readonly influence: DeploymentConfigInfluence | undefined;
 }): React.JSX.Element | null {
@@ -37,7 +37,7 @@ export function ServiceConfigInfluencePanel({
 }
 
 function RepositoryTrail({
-  repositories
+  repositories,
 }: {
   readonly repositories: DeploymentConfigInfluence["repositories"];
 }): React.JSX.Element {
@@ -55,7 +55,7 @@ function RepositoryTrail({
 }
 
 function ConfigSection({
-  section
+  section,
 }: {
   readonly section: DeploymentConfigSection;
 }): React.JSX.Element {
@@ -68,19 +68,20 @@ function ConfigSection({
       {section.items.length === 0 ? (
         <p>No evidence returned for this group.</p>
       ) : (
-        section.items.slice(0, 4).map((item, index) => (
-          <ConfigItem item={item} key={`${section.label}:${item.repoName}:${item.path}:${index}`} />
-        ))
+        section.items
+          .slice(0, 4)
+          .map((item, index) => (
+            <ConfigItem
+              item={item}
+              key={`${section.label}:${item.repoName}:${item.path}:${index}`}
+            />
+          ))
       )}
     </section>
   );
 }
 
-function ConfigItem({
-  item
-}: {
-  readonly item: DeploymentConfigItem;
-}): React.JSX.Element {
+function ConfigItem({ item }: { readonly item: DeploymentConfigItem }): React.JSX.Element {
   return (
     <article>
       <div>

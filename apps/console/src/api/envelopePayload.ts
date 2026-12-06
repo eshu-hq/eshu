@@ -9,7 +9,7 @@ export function envelopePayload<TData>(response: unknown): {
     return unwrapEnvelope(response);
   }
   return {
-    data: response as TData
+    data: response as TData,
   };
 }
 

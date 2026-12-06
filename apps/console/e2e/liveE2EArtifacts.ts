@@ -13,10 +13,7 @@ const safeProofId = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 // liveE2EArtifactPaths gives one proof identity exclusive ownership of its
 // outputs. The retained harness accepts a stricter subset for its database
 // schema and sidecar names; both contracts remain safe path segments.
-export function liveE2EArtifactPaths(
-  repoRoot: string,
-  proofId: string,
-): LiveE2EArtifactPaths {
+export function liveE2EArtifactPaths(repoRoot: string, proofId: string): LiveE2EArtifactPaths {
   if (!safeProofId.test(proofId)) {
     throw new Error(
       "ESHU_E2E_PROOF_ID must start with an alphanumeric character and contain only alphanumerics, dot, underscore, or hyphen (maximum 128 characters)",

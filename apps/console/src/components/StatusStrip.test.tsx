@@ -10,14 +10,14 @@ describe("StatusStrip", () => {
           apiKey: "",
           apiBaseUrl: "",
           mode: "demo",
-          recentApiBaseUrls: []
+          recentApiBaseUrls: [],
         }}
         runtime={{
           freshnessState: "fresh",
           health: "ready",
-          profile: "local_full_stack"
+          profile: "local_full_stack",
         }}
-      />
+      />,
     );
 
     expect(screen.getByText("Demo fixtures")).toBeInTheDocument();

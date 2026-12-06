@@ -10,31 +10,33 @@ describe("loadCloudInventory", () => {
         capture.path = path;
         return {
           data: {
-            resources: [{
-              cloud_resource_uid: "aws:111122223333:AWS::S3::Bucket:acme-prod",
-              provider: "aws",
-              resource_type: "AWS::S3::Bucket",
-              management_origin: "declared",
-              scope_id: "cloud-scope:aws:111122223333",
-              generation_id: "aws-gen-1",
-              source_state: "exact",
-              evidence: { declared: true, applied: true, observed: false },
-              tag_value_fingerprints: { owner: "fp-owner" }
-            }],
+            resources: [
+              {
+                cloud_resource_uid: "aws:111122223333:AWS::S3::Bucket:acme-prod",
+                provider: "aws",
+                resource_type: "AWS::S3::Bucket",
+                management_origin: "declared",
+                scope_id: "cloud-scope:aws:111122223333",
+                generation_id: "aws-gen-1",
+                source_state: "exact",
+                evidence: { declared: true, applied: true, observed: false },
+                tag_value_fingerprints: { owner: "fp-owner" },
+              },
+            ],
             count: 1,
             limit: 50,
             truncated: true,
-            next_cursor: "50"
+            next_cursor: "50",
           },
           error: null,
           truth: {
             capability: "cloud_inventory.readback.list",
             freshness: { state: "fresh" },
             level: "exact",
-            profile: "production"
-          }
+            profile: "production",
+          },
         };
-      }
+      },
     } as unknown as EshuApiClient;
   }
 
@@ -51,7 +53,7 @@ describe("loadCloudInventory", () => {
       scopeId: "cloud-scope:aws:111122223333",
       sourceState: "exact",
       evidence: { declared: true, applied: true, observed: false },
-      tagValueFingerprints: { owner: "fp-owner" }
+      tagValueFingerprints: { owner: "fp-owner" },
     });
     expect(page.nextCursor).toBe("50");
     expect(page.truncated).toBe(true);
@@ -66,7 +68,7 @@ describe("loadCloudInventory", () => {
       cursor: "50",
       limit: 100,
       managementOrigin: "observed",
-      provider: "aws"
+      provider: "aws",
     });
 
     const path = capture.path ?? "";
@@ -83,10 +85,12 @@ describe("loadCloudInventory", () => {
     const client = {
       get: vi.fn(async () => {
         throw new Error("unsupported capability");
-      })
+      }),
     } as unknown as EshuApiClient;
 
-    await expect(loadCloudInventory(client, { limit: 50 })).rejects.toThrow("unsupported capability");
+    await expect(loadCloudInventory(client, { limit: 50 })).rejects.toThrow(
+      "unsupported capability",
+    );
   });
 
   it("propagates Eshu error envelopes instead of fabricating canonical rows", async () => {
@@ -96,12 +100,14 @@ describe("loadCloudInventory", () => {
         error: {
           code: "unsupported_runtime_profile",
           message: "cloud inventory is unavailable in this profile",
-          capability: "cloud_inventory.readback.list"
+          capability: "cloud_inventory.readback.list",
         },
-        truth: null
-      }))
+        truth: null,
+      })),
     } as unknown as EshuApiClient;
 
-    await expect(loadCloudInventory(client, { limit: 50 })).rejects.toThrow("unsupported_runtime_profile");
+    await expect(loadCloudInventory(client, { limit: 50 })).rejects.toThrow(
+      "unsupported_runtime_profile",
+    );
   });
 });

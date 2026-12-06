@@ -19,27 +19,51 @@ describe("loadImages", () => {
           data: {
             images: [
               {
-                id: "oci-image://reg/team/api@sha256:aaa", digest: "sha256:aaa",
-                repository_id: "oci-registry://reg/team/api", registry: "reg", repository: "team/api",
-                name: "api", tag: "1.2.3", media_type: "application/vnd.oci.image.manifest.v1+json",
-                config_digest: "sha256:cfg", size_bytes: 1234567, source_system: "oci_registry"
+                id: "oci-image://reg/team/api@sha256:aaa",
+                digest: "sha256:aaa",
+                repository_id: "oci-registry://reg/team/api",
+                registry: "reg",
+                repository: "team/api",
+                name: "api",
+                tag: "1.2.3",
+                media_type: "application/vnd.oci.image.manifest.v1+json",
+                config_digest: "sha256:cfg",
+                size_bytes: 1234567,
+                source_system: "oci_registry",
               },
               // a record with no id must be dropped so React keys stay stable
-              { digest: "sha256:bbb" }
+              { digest: "sha256:bbb" },
             ],
-            count: 1, limit: 50, offset: 0, truncated: true, next_cursor: { offset: 50 }
+            count: 1,
+            limit: 50,
+            offset: 0,
+            truncated: true,
+            next_cursor: { offset: 50 },
           },
           error: null,
-          truth: { profile: "production", level: "exact", capability: "platform_impact.container_image_list", freshness: { state: "fresh" } }
+          truth: {
+            profile: "production",
+            level: "exact",
+            capability: "platform_impact.container_image_list",
+            freshness: { state: "fresh" },
+          },
         };
-      }
+      },
     } as unknown as EshuApiClient;
 
-    const page = await loadImages(client, { limit: 50, offset: 0, repositoryId: "oci-registry://reg/team/api" });
+    const page = await loadImages(client, {
+      limit: 50,
+      offset: 0,
+      repositoryId: "oci-registry://reg/team/api",
+    });
     expect(page.images).toHaveLength(1);
     expect(page.images[0]).toMatchObject({
-      id: "oci-image://reg/team/api@sha256:aaa", registry: "reg", repository: "team/api",
-      tag: "1.2.3", sizeBytes: 1234567, mediaType: "application/vnd.oci.image.manifest.v1+json"
+      id: "oci-image://reg/team/api@sha256:aaa",
+      registry: "reg",
+      repository: "team/api",
+      tag: "1.2.3",
+      sizeBytes: 1234567,
+      mediaType: "application/vnd.oci.image.manifest.v1+json",
     });
     expect(page.nextOffset).toBe(50);
     expect(page.provenance).toBe("live");
@@ -54,10 +78,14 @@ describe("loadImages", () => {
       get: async () => ({
         data: {
           images: [{ id: "img:1", digest: "sha256:ccc", repository: "team/svc" }],
-          count: 1, limit: 50, offset: 0, truncated: false
+          count: 1,
+          limit: 50,
+          offset: 0,
+          truncated: false,
         },
-        error: null, truth: null
-      })
+        error: null,
+        truth: null,
+      }),
     } as unknown as EshuApiClient;
 
     const page = await loadImages(client);
@@ -68,7 +96,9 @@ describe("loadImages", () => {
 
   it("degrades to an unavailable page when the endpoint fails", async () => {
     const client = {
-      get: async () => { throw new Error("HTTP 503"); }
+      get: async () => {
+        throw new Error("HTTP 503");
+      },
     } as unknown as EshuApiClient;
 
     const page = await loadImages(client);
@@ -84,10 +114,10 @@ describe("loadImages", () => {
         error: {
           code: "unsupported_runtime_profile",
           message: "image inventory is unavailable in this profile",
-          capability: "platform_impact.container_image_list"
+          capability: "platform_impact.container_image_list",
         },
-        truth: null
-      })
+        truth: null,
+      }),
     } as unknown as EshuApiClient;
 
     const page = await loadImages(client);

@@ -13,7 +13,7 @@ export const FORMAT_OPTIONS: ReadonlyArray<{ readonly id: AskFormat; readonly la
   { id: "mermaid", label: "Diagram" },
   { id: "json", label: "JSON" },
   { id: "yaml", label: "YAML" },
-  { id: "csv", label: "CSV" }
+  { id: "csv", label: "CSV" },
 ];
 
 /** The multi-line ask box with format selector and submit/cancel button. */
@@ -25,7 +25,7 @@ export function AskInput({
   streaming,
   onSubmit,
   onCancel,
-  invalid
+  invalid,
 }: {
   readonly question: string;
   readonly onQuestionChange: (value: string) => void;

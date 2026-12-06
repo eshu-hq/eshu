@@ -23,7 +23,16 @@ describe("liveModel", () => {
 
   it("stamps every section provenance when a state is provided", () => {
     const snap = emptySnapshot("unavailable");
-    for (const section of ["runtime", "services", "languages", "ingesters", "findings", "vulnerabilities", "sbom", "images"]) {
+    for (const section of [
+      "runtime",
+      "services",
+      "languages",
+      "ingesters",
+      "findings",
+      "vulnerabilities",
+      "sbom",
+      "images",
+    ]) {
       expect(snap.provenance[section]).toBe("unavailable");
     }
   });

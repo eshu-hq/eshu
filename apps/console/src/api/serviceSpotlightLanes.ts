@@ -1,7 +1,7 @@
 import type {
   DeploymentArtifactRecord,
   ServiceContextResponse,
-  ServiceDeploymentLane
+  ServiceDeploymentLane,
 } from "./serviceSpotlight";
 
 export function deploymentLanes(context: ServiceContextResponse): readonly ServiceDeploymentLane[] {
@@ -14,13 +14,17 @@ export function deploymentLanes(context: ServiceContextResponse): readonly Servi
       return {
         confidence: lane.max_confidence,
         environments: lane.environments ?? [],
-        evidenceCount: artifactEvidenceCount > 0 ? artifactEvidenceCount : lane.resolved_ids?.length ?? 0,
+        evidenceCount:
+          artifactEvidenceCount > 0 ? artifactEvidenceCount : (lane.resolved_ids?.length ?? 0),
         label: laneLabel(kind),
-        relationshipTypes: artifactRelationshipTypes.length > 0
-          ? artifactRelationshipTypes
-          : lane.relationship_types ?? [],
-        resolvedCount: artifactEvidenceCount > 0 ? artifactEvidenceCount : lane.resolved_ids?.length ?? 0,
-        sourceRepos: artifactSourceRepos.length > 0 ? artifactSourceRepos : lane.source_repositories ?? []
+        relationshipTypes:
+          artifactRelationshipTypes.length > 0
+            ? artifactRelationshipTypes
+            : (lane.relationship_types ?? []),
+        resolvedCount:
+          artifactEvidenceCount > 0 ? artifactEvidenceCount : (lane.resolved_ids?.length ?? 0),
+        sourceRepos:
+          artifactSourceRepos.length > 0 ? artifactSourceRepos : (lane.source_repositories ?? []),
       };
     });
   }
@@ -44,7 +48,7 @@ export function deploymentLanes(context: ServiceContextResponse): readonly Servi
       label: laneLabel(kind),
       relationshipTypes: laneRelationshipTypes(context, kind),
       resolvedCount: evidenceCount,
-      sourceRepos: laneSourceRepos(context, kind)
+      sourceRepos: laneSourceRepos(context, kind),
     };
   });
 }
@@ -86,19 +90,20 @@ function laneEvidenceCount(context: ServiceContextResponse, kind: string): numbe
 }
 
 function laneSourceRepos(context: ServiceContextResponse, kind: string): readonly string[] {
-  return unique(laneArtifacts(context, kind).map((artifact) => nonEmpty(artifact.source_repo_name)));
+  return unique(
+    laneArtifacts(context, kind).map((artifact) => nonEmpty(artifact.source_repo_name)),
+  );
 }
 
-function laneRelationshipTypes(
-  context: ServiceContextResponse,
-  kind: string
-): readonly string[] {
-  return unique(laneArtifacts(context, kind).map((artifact) => nonEmpty(artifact.relationship_type)));
+function laneRelationshipTypes(context: ServiceContextResponse, kind: string): readonly string[] {
+  return unique(
+    laneArtifacts(context, kind).map((artifact) => nonEmpty(artifact.relationship_type)),
+  );
 }
 
 function laneArtifacts(
   context: ServiceContextResponse,
-  kind: string
+  kind: string,
 ): readonly DeploymentArtifactRecord[] {
   const artifacts = context.deployment_evidence?.artifacts ?? [];
   if (kind.includes("ecs")) {
@@ -116,8 +121,10 @@ function isEcsDeploymentArtifact(artifact: DeploymentArtifactRecord): boolean {
 function isKubernetesDeploymentArtifact(artifact: DeploymentArtifactRecord): boolean {
   const family = nonEmpty(artifact.artifact_family).toLowerCase();
   const relationshipType = nonEmpty(artifact.relationship_type).toUpperCase();
-  return ["argocd", "helm", "kustomize", "kubernetes"].includes(family) &&
-    relationshipType === "DEPLOYS_FROM";
+  return (
+    ["argocd", "helm", "kustomize", "kubernetes"].includes(family) &&
+    relationshipType === "DEPLOYS_FROM"
+  );
 }
 
 function unique(values: readonly string[]): readonly string[] {

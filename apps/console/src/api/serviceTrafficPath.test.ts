@@ -8,8 +8,8 @@ const lanes: readonly ServiceDeploymentLane[] = [
     label: "ECS lane",
     relationshipTypes: ["DEPLOYS_TO"],
     resolvedCount: 1,
-    sourceRepos: ["terraform-stack-node10"]
-  }
+    sourceRepos: ["terraform-stack-node10"],
+  },
 ];
 
 describe("buildServiceTrafficPaths", () => {
@@ -21,9 +21,9 @@ describe("buildServiceTrafficPaths", () => {
             {
               aliases: ["fallback.example.com"],
               id: "fallback-distribution",
-              origins: [{ id: "fallback-origin" }]
-            }
-          ]
+              origins: [{ id: "fallback-origin" }],
+            },
+          ],
         },
         network_paths: [
           {
@@ -35,12 +35,12 @@ describe("buildServiceTrafficPaths", () => {
             reason: "content_hostname_reference",
             to: "prod-ecs",
             to_type: "runtime_platform",
-            visibility: "public"
-          }
-        ]
+            visibility: "public",
+          },
+        ],
       },
       "catalog-api",
-      lanes
+      lanes,
     );
 
     expect(paths).toEqual([
@@ -54,8 +54,8 @@ describe("buildServiceTrafficPaths", () => {
         runtime: "prod-ecs",
         sourceRepo: "terraform-stack-node10",
         visibility: "public",
-        workload: "catalog-api"
-      }
+        workload: "catalog-api",
+      },
     ]);
   });
 
@@ -69,13 +69,13 @@ describe("buildServiceTrafficPaths", () => {
               api_mappings: [{ api_id: "api-123", stage: "prod" }],
               certificate_arns: ["arn:aws:acm:us-east-1:123:certificate/cert-1"],
               domain_name: "catalog-api.prod.example.internal",
-              regional_domain_name: "d-api.execute-api.us-east-1.amazonaws.com"
-            }
-          ]
-        }
+              regional_domain_name: "d-api.execute-api.us-east-1.amazonaws.com",
+            },
+          ],
+        },
       },
       "catalog-api",
-      lanes
+      lanes,
     );
 
     expect(paths).toEqual([
@@ -89,8 +89,8 @@ describe("buildServiceTrafficPaths", () => {
         runtime: "prod",
         sourceRepo: "terraform-stack-node10",
         visibility: "public",
-        workload: "catalog-api"
-      }
+        workload: "catalog-api",
+      },
     ]);
   });
 
@@ -103,13 +103,13 @@ describe("buildServiceTrafficPaths", () => {
               aliases: ["catalog-api.prod.example.internal"],
               domain_name: "d123.cloudfront.net",
               id: "E123",
-              origins: [{ domain_name: "origin-alb-primary", id: "origin-alb-primary" }]
-            }
-          ]
-        }
+              origins: [{ domain_name: "origin-alb-primary", id: "origin-alb-primary" }],
+            },
+          ],
+        },
       },
       "catalog-api",
-      lanes
+      lanes,
     );
 
     expect(paths).toEqual([
@@ -123,8 +123,8 @@ describe("buildServiceTrafficPaths", () => {
         runtime: "prod",
         sourceRepo: "terraform-stack-node10",
         visibility: "public",
-        workload: "catalog-api"
-      }
+        workload: "catalog-api",
+      },
     ]);
   });
 });

@@ -30,7 +30,11 @@
 import type { AuthE2EStep } from "./authE2EStepRecorder.ts";
 import { collectComposeServiceLogs, parseOidcBearerDenialOutcomes } from "./authMcpE2EGraphSeed.ts";
 import { mcpInitialize } from "./authMcpE2EJsonRpc.ts";
-import { mintJwtFromMockIdp, rewriteInNetworkHost, type HostRewriteTable } from "./authMcpE2EOauthClient.ts";
+import {
+  mintJwtFromMockIdp,
+  rewriteInNetworkHost,
+  type HostRewriteTable,
+} from "./authMcpE2EOauthClient.ts";
 
 export interface DenialMatrixContext {
   readonly mcpBase: string;
@@ -49,9 +53,15 @@ const adminOidcIssuer = "http://mock-oidc-idp-admin:8080";
 // (OIDC provider active) — the oidcbearer resolver only engages, logs, and
 // steers to discovery once at least one bearer issuer is active; before that
 // every credential falls through to a bare 401 (verified live).
-export async function runDistinctDenialMatrix(step: AuthE2EStep, ctx: DenialMatrixContext): Promise<void> {
+export async function runDistinctDenialMatrix(
+  step: AuthE2EStep,
+  ctx: DenialMatrixContext,
+): Promise<void> {
   await step("leakage_denial_wrong_audience_bare_challenge", async () => {
-    const token = await mintJwtFromMockIdp(rewriteInNetworkHost(memberOidcIssuer, ctx.hostRewrite), "https://wrong.example");
+    const token = await mintJwtFromMockIdp(
+      rewriteInNetworkHost(memberOidcIssuer, ctx.hostRewrite),
+      "https://wrong.example",
+    );
     const res = await mcpInitialize(ctx.mcpBase, token);
     assert401(res.httpStatus, "wrong-audience JWT");
     assertBareChallenge(res.wwwAuthenticate, "wrong-audience (post-match) denial");
@@ -59,7 +69,10 @@ export async function runDistinctDenialMatrix(step: AuthE2EStep, ctx: DenialMatr
   });
 
   await step("leakage_denial_unknown_issuer_resource_metadata_challenge", async () => {
-    const token = await mintJwtFromMockIdp(rewriteInNetworkHost(adminOidcIssuer, ctx.hostRewrite), ctx.mcpBase);
+    const token = await mintJwtFromMockIdp(
+      rewriteInNetworkHost(adminOidcIssuer, ctx.hostRewrite),
+      ctx.mcpBase,
+    );
     const res = await mcpInitialize(ctx.mcpBase, token);
     assert401(res.httpStatus, "unknown-issuer JWT");
     assertResourceMetadataChallenge(res.wwwAuthenticate, "unknown-issuer (pre-match) denial");
@@ -92,7 +105,9 @@ export async function runDistinctDenialMatrix(step: AuthE2EStep, ctx: DenialMatr
     // Distinctness is inherent (a Set), but assert the count so a future
     // regression that collapses two classes onto one outcome fails loudly.
     if (expected.filter((o) => outcomes.has(o)).length !== 3) {
-      throw new Error(`expected 3 distinct denial outcomes, observed [${[...outcomes].join(", ")}]`);
+      throw new Error(
+        `expected 3 distinct denial outcomes, observed [${[...outcomes].join(", ")}]`,
+      );
     }
     return `3 distinct oidcbearer denial outcomes observed in mcp-server logs: [${expected.join(", ")}] (subset of ${outcomes.size} total)`;
   });

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { serviceContextFromStoryDossier, type ServiceStoryDossierResponse } from "./serviceStoryDossier";
+import {
+  serviceContextFromStoryDossier,
+  type ServiceStoryDossierResponse,
+} from "./serviceStoryDossier";
 
 describe("serviceContextFromStoryDossier", () => {
   it("preserves target support evidence for repository workspace service stories", () => {
@@ -9,7 +12,7 @@ describe("serviceContextFromStoryDossier", () => {
     expect(context.support_overview?.target_support).toMatchObject({
       evidence_count: 1,
       incident_routing_count: 1,
-      work_item_count: 0
+      work_item_count: 0,
     });
   });
 });
@@ -17,7 +20,7 @@ describe("serviceContextFromStoryDossier", () => {
 const dossier: ServiceStoryDossierResponse = {
   service_identity: {
     repo_name: "catalog-api",
-    service_name: "catalog-api"
+    service_name: "catalog-api",
   },
   support_overview: {
     target_support: {
@@ -29,13 +32,13 @@ const dossier: ServiceStoryDossierResponse = {
             outcome: "exact",
             provider: "pagerduty",
             service_id: "P-SVC",
-            status: "active"
-          }
-        }
+            status: "active",
+          },
+        },
       ],
       evidence_count: 1,
       incident_routing_count: 1,
-      work_item_count: 0
-    }
-  }
+      work_item_count: 0,
+    },
+  },
 };

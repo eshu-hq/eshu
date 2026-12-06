@@ -157,7 +157,7 @@ const exactFreshTruth: EshuTruth = {
   freshness: { state: "fresh" },
   level: "exact",
   profile: "local_full_stack",
-  reason: "resolved from graph and content evidence"
+  reason: "resolved from graph and content evidence",
 };
 
 export const demoSearchCandidates: readonly SearchCandidate[] = [
@@ -165,14 +165,14 @@ export const demoSearchCandidates: readonly SearchCandidate[] = [
     description: "Service workload with deployment and support evidence",
     id: "workload:checkout-service",
     kind: "workloads",
-    label: "checkout-service"
+    label: "checkout-service",
   },
   {
     description: "Repository containing checkout API code",
     id: "repository:checkout-api",
     kind: "repositories",
-    label: "checkout-api"
-  }
+    label: "checkout-api",
+  },
 ];
 
 export const demoWorkspaceStories: readonly WorkspaceStory[] = [
@@ -182,44 +182,44 @@ export const demoWorkspaceStories: readonly WorkspaceStory[] = [
         {
           label: "builds",
           source: "services/checkout",
-          target: "github-actions"
+          target: "github-actions",
         },
         {
           label: "syncs",
           source: "github-actions",
-          target: "argocd"
+          target: "argocd",
         },
         {
           label: "rolls out",
           source: "argocd",
-          target: "kubernetes"
-        }
+          target: "kubernetes",
+        },
       ],
       nodes: [
         { id: "services/checkout", kind: "repository", label: "services/checkout" },
         { id: "github-actions", kind: "workflow", label: "GitHub Actions" },
         { id: "argocd", kind: "evidence", label: "ArgoCD" },
-        { id: "kubernetes", kind: "environment", label: "Kubernetes" }
-      ]
+        { id: "kubernetes", kind: "environment", label: "Kubernetes" },
+      ],
     },
     deploymentPath: [
       "services/checkout",
       "GitHub Actions",
       "ArgoCD Application",
       "Kubernetes Deployment",
-      "prod-us-east-1"
+      "prod-us-east-1",
     ],
     evidence: [
       {
         basis: "relationship_evidence",
         source: "deploy/argocd/checkout.yaml",
-        summary: "ArgoCD application points at the checkout service overlay."
+        summary: "ArgoCD application points at the checkout service overlay.",
       },
       {
         basis: "content_store",
         source: "services/checkout/README.md",
-        summary: "Repository docs identify checkout as the public checkout API."
-      }
+        summary: "Repository docs identify checkout as the public checkout API.",
+      },
     ],
     findings: ["1 derived dead-code candidate needs review"],
     id: "workload:checkout-service",
@@ -228,32 +228,32 @@ export const demoWorkspaceStories: readonly WorkspaceStory[] = [
     overviewStats: [
       { label: "Files", value: "12" },
       { label: "Workloads", value: "1" },
-      { label: "Deployment evidence", value: "3" }
+      { label: "Deployment evidence", value: "3" },
     ],
     story:
       "checkout-service deploys through ArgoCD into Kubernetes and is backed by indexed repository, deployment, and content evidence.",
     title: "checkout-service",
-    truth: exactFreshTruth
+    truth: exactFreshTruth,
   },
   {
     deploymentGraph: {
       links: [
         { label: "emits", source: "checkout-api", target: "parser-facts" },
-        { label: "projects", source: "parser-facts", target: "graph" }
+        { label: "projects", source: "parser-facts", target: "graph" },
       ],
       nodes: [
         { id: "checkout-api", kind: "repository", label: "checkout-api" },
         { id: "parser-facts", kind: "evidence", label: "Parser facts" },
-        { id: "graph", kind: "artifact", label: "Graph" }
-      ]
+        { id: "graph", kind: "artifact", label: "Graph" },
+      ],
     },
     deploymentPath: ["checkout-api repo", "parser facts", "content store", "graph"],
     evidence: [
       {
         basis: "repository_story",
         source: "repository:checkout-api",
-        summary: "Repository story fixture links code and deployment metadata."
-      }
+        summary: "Repository story fixture links code and deployment metadata.",
+      },
     ],
     findings: ["2 dead-code candidates are available for cleanup triage"],
     id: "repository:checkout-api",
@@ -262,19 +262,19 @@ export const demoWorkspaceStories: readonly WorkspaceStory[] = [
     overviewStats: [
       { label: "Files", value: "41" },
       { label: "Workloads", value: "1" },
-      { label: "Deployment evidence", value: "2" }
+      { label: "Deployment evidence", value: "2" },
     ],
     story:
       "checkout-api contains the service implementation and deployment references for checkout-service.",
     title: "checkout-api",
-    truth: exactFreshTruth
-  }
+    truth: exactFreshTruth,
+  },
 ];
 
 export const demoDashboardMetrics: readonly DashboardMetric[] = [
   { label: "Index status", value: "complete" },
   { label: "Graph readiness", value: "ready" },
-  { label: "Configured collectors", value: "git, docs, registry preview" }
+  { label: "Configured collectors", value: "git, docs, registry preview" },
 ];
 
 export const demoDashboardSnapshot: DashboardSnapshot = {
@@ -285,8 +285,8 @@ export const demoDashboardSnapshot: DashboardSnapshot = {
       detailPath: "deploy/argocd/checkout.yaml",
       source: "gitops-control-plane",
       summary: "ArgoCD discovers checkout-service configuration from deploy/argocd.",
-      title: "Controller discovery"
-    }
+      title: "Controller discovery",
+    },
   ],
   graph: demoWorkspaceStories[0].deploymentGraph,
   metrics: demoDashboardMetrics,
@@ -294,16 +294,15 @@ export const demoDashboardSnapshot: DashboardSnapshot = {
     {
       count: 1,
       detail: "Controller-driven GitOps evidence",
-      verb: "DISCOVERS_CONFIG_IN"
+      verb: "DISCOVERS_CONFIG_IN",
     },
     {
       count: 1,
       detail: "Deployment source evidence",
-      verb: "DEPLOYS_FROM"
-    }
+      verb: "DEPLOYS_FROM",
+    },
   ],
-  story:
-    "Demo workspace shows controller and deploy-source evidence as typed relationships."
+  story: "Demo workspace shows controller and deploy-source evidence as typed relationships.",
 };
 
 export const demoCatalogRows: readonly CatalogRow[] = [
@@ -312,7 +311,7 @@ export const demoCatalogRows: readonly CatalogRow[] = [
     freshness: "fresh",
     id: "repository:checkout-api",
     kind: "repositories",
-    name: "checkout-api"
+    name: "checkout-api",
   },
   {
     coverage: "story, deployment, evidence",
@@ -322,8 +321,8 @@ export const demoCatalogRows: readonly CatalogRow[] = [
     instanceCount: 1,
     kind: "workloads",
     materializationStatus: "graph",
-    name: "checkout-service"
-  }
+    name: "checkout-service",
+  },
 ];
 
 export const demoFindingRows: readonly FindingRow[] = [
@@ -332,20 +331,20 @@ export const demoFindingRows: readonly FindingRow[] = [
     findingType: "Dead code",
     location: "services/checkout/src/discounts.ts",
     name: "legacyCheckoutDiscount",
-    truthLevel: "derived"
-  }
+    truthLevel: "derived",
+  },
 ];
 
 export function getDemoWorkspaceStory(
   kind: string | undefined,
-  id: string | undefined
+  id: string | undefined,
 ): WorkspaceStory | null {
   if (kind === undefined || id === undefined) {
     return null;
   }
   return (
     demoWorkspaceStories.find(
-      (story) => story.kind === kind && story.id === decodeURIComponent(id)
+      (story) => story.kind === kind && story.id === decodeURIComponent(id),
     ) ?? null
   );
 }

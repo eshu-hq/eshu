@@ -17,7 +17,10 @@ export function DisabledState({ reason }: { readonly reason: string }): React.JS
           <Sparkles aria-hidden />
         </span>
         <h3>Ask Eshu is turned off</h3>
-        <p>{reason || "This deployment doesn't have an answer provider configured, so natural-language Q&A is disabled."}</p>
+        <p>
+          {reason ||
+            "This deployment doesn't have an answer provider configured, so natural-language Q&A is disabled."}
+        </p>
         <div className="enable-steps">
           <div className="enable-step">
             <span className="enable-n">1</span>
@@ -42,7 +45,8 @@ export function DisabledState({ reason }: { readonly reason: string }): React.JS
           </div>
         </div>
         <p className="t-mut ask-state-foot">
-          Everything else in the console keeps working — Ask Eshu layers on top of the same read-only graph.
+          Everything else in the console keeps working — Ask Eshu layers on top of the same
+          read-only graph.
         </p>
       </div>
     </Panel>
@@ -59,11 +63,12 @@ export function DemoState(): React.JSX.Element {
         </span>
         <h3>Ask Eshu needs a live connection</h3>
         <p>
-          Ask Eshu runs an agentic loop over your live code-to-cloud graph. The prospect demo ships fixtures only, so
-          there is no engine to answer against here.
+          Ask Eshu runs an agentic loop over your live code-to-cloud graph. The prospect demo ships
+          fixtures only, so there is no engine to answer against here.
         </p>
         <p className="t-mut ask-state-foot">
-          Connect to a live Eshu API with a shared or admin token from the data-source menu to ask questions.
+          Connect to a live Eshu API with a shared or admin token from the data-source menu to ask
+          questions.
         </p>
       </div>
     </Panel>
@@ -73,7 +78,7 @@ export function DemoState(): React.JSX.Element {
 /** Terminal request error (forbidden / unavailable / bad request / network). */
 export function AskErrorView({
   error,
-  onRetry
+  onRetry,
 }: {
   readonly error: AskError;
   readonly onRetry?: () => void;
@@ -107,21 +112,21 @@ const ERROR_VIEWS: Record<AskError["state"], ErrorView> = {
     glyph: <Zap aria-hidden />,
     title: "This token can't ask",
     body: () =>
-      "Ask Eshu requires a shared or admin token. Your current token is scoped, so the server returned 403. Connect with a broader token from the data-source menu to ask questions."
+      "Ask Eshu requires a shared or admin token. Your current token is scoped, so the server returned 403. Connect with a broader token from the data-source menu to ask questions.",
   },
   unavailable: {
     glyph: <Zap aria-hidden />,
     title: "Ask is unavailable",
-    body: (reason) => reason || "The Ask service is off on this deployment."
+    body: (reason) => reason || "The Ask service is off on this deployment.",
   },
   bad_request: {
     glyph: <TriangleAlert aria-hidden />,
     title: "Empty question",
-    body: () => "Type a question before submitting."
+    body: () => "Type a question before submitting.",
   },
   error: {
     glyph: <Zap aria-hidden />,
     title: "Couldn't reach Ask Eshu",
-    body: (reason) => `${reason ? `${reason}. ` : ""}Check the connection and try again.`
-  }
+    body: (reason) => `${reason ? `${reason}. ` : ""}Check the connection and try again.`,
+  },
 };

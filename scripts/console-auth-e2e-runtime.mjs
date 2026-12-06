@@ -35,12 +35,10 @@ export async function loadAuthE2ERunner(root) {
     configFile: false,
     logLevel: "silent",
     server: { middlewareMode: true },
-    appType: "custom"
+    appType: "custom",
   });
   try {
-    const moduleNamespace = await server.ssrLoadModule(
-      "/apps/console/e2e/runAuthE2E.ts"
-    );
+    const moduleNamespace = await server.ssrLoadModule("/apps/console/e2e/runAuthE2E.ts");
     return runnerFromModule(moduleNamespace);
   } finally {
     await server.close();
@@ -57,7 +55,7 @@ if (invokedDirectly) {
     })
     .catch((error) => {
       process.stderr.write(
-        `auth-e2e: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`
+        `auth-e2e: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
       );
       process.exitCode = 1;
     });

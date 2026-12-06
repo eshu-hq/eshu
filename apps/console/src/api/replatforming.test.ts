@@ -10,7 +10,11 @@ describe("replatforming adapter", () => {
           ? planPayload()
           : ownershipPayload(),
       error: null,
-      truth: truthEnvelope(path.endsWith("/plans") ? "replatforming.plan.readiness" : "replatforming.rollups.readiness")
+      truth: truthEnvelope(
+        path.endsWith("/plans")
+          ? "replatforming.plan.readiness"
+          : "replatforming.rollups.readiness",
+      ),
     }));
     const client = { post } as unknown as EshuApiClient;
 
@@ -20,7 +24,7 @@ describe("replatforming adapter", () => {
       limit: 900,
       offset: 25,
       region: "us-east-1",
-      scopeKind: "account"
+      scopeKind: "account",
     });
 
     expect(post).toHaveBeenCalledWith("/api/v0/replatforming/rollups", {
@@ -28,7 +32,7 @@ describe("replatforming adapter", () => {
       finding_kinds: ["unmanaged_cloud_resource", "orphaned_cloud_resource"],
       limit: 500,
       offset: 25,
-      region: "us-east-1"
+      region: "us-east-1",
     });
     expect(post).toHaveBeenCalledWith("/api/v0/replatforming/plans", {
       account_id: "123456789012",
@@ -36,14 +40,14 @@ describe("replatforming adapter", () => {
       limit: 500,
       offset: 25,
       region: "us-east-1",
-      scope_kind: "account"
+      scope_kind: "account",
     });
     expect(post).toHaveBeenCalledWith("/api/v0/replatforming/ownership-packets", {
       account_id: "123456789012",
       finding_kinds: ["unmanaged_cloud_resource", "orphaned_cloud_resource"],
       limit: 500,
       offset: 25,
-      region: "us-east-1"
+      region: "us-east-1",
     });
     expect(review.rollups.status).toBe("ready");
     expect(review.plan.status).toBe("ready");
@@ -60,7 +64,9 @@ describe("replatforming adapter", () => {
     expect(review.rollups.status).toBe("skipped");
     expect(review.plan.status).toBe("skipped");
     expect(review.ownership.status).toBe("skipped");
-    expect(review.rollups.status === "skipped" ? review.rollups.reason : "").toContain("account_id or scope_id");
+    expect(review.rollups.status === "skipped" ? review.rollups.reason : "").toContain(
+      "account_id or scope_id",
+    );
   });
 
   it("posts account-scoped bodies with region narrowing to all three endpoints", async () => {
@@ -71,29 +77,38 @@ describe("replatforming adapter", () => {
           ? planPayload()
           : ownershipPayload(),
       error: null,
-      truth: truthEnvelope("replatforming.rollups.readiness")
+      truth: truthEnvelope("replatforming.rollups.readiness"),
     }));
     const client = { post } as unknown as EshuApiClient;
 
     const review = await loadReplatformingReview(client, {
       accountId: "123456789012",
       region: "us-east-1",
-      scopeKind: "account"
+      scopeKind: "account",
     });
 
-    expect(post).toHaveBeenCalledWith("/api/v0/replatforming/rollups", expect.objectContaining({
-      account_id: "123456789012",
-      region: "us-east-1"
-    }));
-    expect(post).toHaveBeenCalledWith("/api/v0/replatforming/plans", expect.objectContaining({
-      account_id: "123456789012",
-      region: "us-east-1",
-      scope_kind: "account"
-    }));
-    expect(post).toHaveBeenCalledWith("/api/v0/replatforming/ownership-packets", expect.objectContaining({
-      account_id: "123456789012",
-      region: "us-east-1"
-    }));
+    expect(post).toHaveBeenCalledWith(
+      "/api/v0/replatforming/rollups",
+      expect.objectContaining({
+        account_id: "123456789012",
+        region: "us-east-1",
+      }),
+    );
+    expect(post).toHaveBeenCalledWith(
+      "/api/v0/replatforming/plans",
+      expect.objectContaining({
+        account_id: "123456789012",
+        region: "us-east-1",
+        scope_kind: "account",
+      }),
+    );
+    expect(post).toHaveBeenCalledWith(
+      "/api/v0/replatforming/ownership-packets",
+      expect.objectContaining({
+        account_id: "123456789012",
+        region: "us-east-1",
+      }),
+    );
     expect(review.rollups.status).toBe("ready");
     expect(review.plan.status).toBe("ready");
     expect(review.ownership.status).toBe("ready");
@@ -104,7 +119,7 @@ describe("replatforming adapter", () => {
 
     const review = await loadReplatformingReview(client, {
       region: "us-east-1",
-      scopeKind: "region"
+      scopeKind: "region",
     });
 
     expect(client.post).not.toHaveBeenCalled();
@@ -123,25 +138,34 @@ describe("replatforming adapter", () => {
           data: null,
           error: {
             code: "unsupported_capability",
-            message: "ownership packets require local-authoritative profile"
+            message: "ownership packets require local-authoritative profile",
           },
-          truth: null
+          truth: null,
         };
       }
       return {
         data: path.endsWith("/rollups") ? rollupsPayload() : planPayload(),
         error: null,
-        truth: truthEnvelope(path.endsWith("/rollups") ? "replatforming.rollups.readiness" : "replatforming.plan.readiness")
+        truth: truthEnvelope(
+          path.endsWith("/rollups")
+            ? "replatforming.rollups.readiness"
+            : "replatforming.plan.readiness",
+        ),
       };
     });
     const client = { post } as unknown as EshuApiClient;
 
-    const review = await loadReplatformingReview(client, { accountId: "123456789012", scopeKind: "account" });
+    const review = await loadReplatformingReview(client, {
+      accountId: "123456789012",
+      scopeKind: "account",
+    });
 
     expect(review.rollups.status).toBe("ready");
     expect(review.plan.status).toBe("ready");
     expect(review.ownership.status).toBe("unavailable");
-    expect(review.ownership.status === "unavailable" ? review.ownership.error : "").toContain("unsupported_capability");
+    expect(review.ownership.status === "unavailable" ? review.ownership.error : "").toContain(
+      "unsupported_capability",
+    );
   });
 });
 
@@ -151,7 +175,7 @@ function truthEnvelope(capability: string) {
     capability,
     freshness: { state: "fresh" },
     level: "derived",
-    profile: "local_authoritative"
+    profile: "local_authoritative",
   };
 }
 
@@ -159,14 +183,16 @@ function rollupsPayload(): Record<string, unknown> {
   return {
     account_id: "123456789012",
     dimensions: {
-      account: [{
-        key: "123456789012",
-        readiness: { import_ready: 1, needs_review: 2, refused: 1 },
-        source_state_counts: { derived: 3, rejected: 1 },
-        total: 4
-      }],
+      account: [
+        {
+          key: "123456789012",
+          readiness: { import_ready: 1, needs_review: 2, refused: 1 },
+          source_state_counts: { derived: 3, rejected: 1 },
+          total: 4,
+        },
+      ],
       environment: [],
-      service: []
+      service: [],
     },
     limit: 500,
     next_offset: null,
@@ -176,7 +202,7 @@ function rollupsPayload(): Record<string, unknown> {
     source_state_totals: { derived: 3, rejected: 1 },
     story: "4 active AWS replatforming findings matched account scope.",
     total_findings_count: 4,
-    truncated: false
+    truncated: false,
   };
 }
 
@@ -190,46 +216,57 @@ function planPayload(): Record<string, unknown> {
     plan: {
       blast_radius_groups: [],
       contract_version: "v1",
-      items: [{
-        blast_radius_group: "low",
-        confidence: "derived",
-        finding_kind: "orphaned_cloud_resource",
-        import_candidate: {
-          import_block: "import { to = aws_lambda_function.payments id = \"arn:aws:lambda:us-east-1:123456789012:function:payments-api\" }",
-          resource_type: "aws_lambda_function",
-          status: "ready"
+      items: [
+        {
+          blast_radius_group: "low",
+          confidence: "derived",
+          finding_kind: "orphaned_cloud_resource",
+          import_candidate: {
+            import_block:
+              'import { to = aws_lambda_function.payments id = "arn:aws:lambda:us-east-1:123456789012:function:payments-api" }',
+            resource_type: "aws_lambda_function",
+            status: "ready",
+          },
+          item_id: "fact:ready-lambda",
+          management_status: "cloud_only",
+          owner_candidates: [{ confidence: "derived", kind: "service", value: "payments-api" }],
+          provider: "aws",
+          resource_type: "lambda",
+          safety_gate: { outcome: "allowed", review_required: false },
+          source_state: "derived",
+          stable_id: "arn:aws:lambda:us-east-1:123456789012:function:payments-api",
+          wave_id: "wave-1-early-safe",
         },
-        item_id: "fact:ready-lambda",
-        management_status: "cloud_only",
-        owner_candidates: [{ confidence: "derived", kind: "service", value: "payments-api" }],
-        provider: "aws",
-        resource_type: "lambda",
-        safety_gate: { outcome: "allowed", review_required: false },
-        source_state: "derived",
-        stable_id: "arn:aws:lambda:us-east-1:123456789012:function:payments-api",
-        wave_id: "wave-1-early-safe"
-      }, {
-        blast_radius_group: "blocked",
-        import_candidate: {
-          refusal_reasons: ["security_review_required"],
-          status: "refused"
+        {
+          blast_radius_group: "blocked",
+          import_candidate: {
+            refusal_reasons: ["security_review_required"],
+            status: "refused",
+          },
+          item_id: "fact:blocked",
+          management_status: "cloud_only",
+          provider: "aws",
+          resource_type: "iam",
+          safety_gate: { outcome: "security_review_required", review_required: true },
+          source_state: "rejected",
+          stable_id: "arn:aws:iam::123456789012:role/app",
+          wave_id: "wave-3-blocked",
         },
-        item_id: "fact:blocked",
-        management_status: "cloud_only",
-        provider: "aws",
-        resource_type: "iam",
-        safety_gate: { outcome: "security_review_required", review_required: true },
-        source_state: "rejected",
-        stable_id: "arn:aws:iam::123456789012:role/app",
-        wave_id: "wave-3-blocked"
-      }],
+      ],
       non_goals: [
         "does not run Terraform or any migration",
         "does not import resources or mutate cloud state",
-        "does not write user repositories"
+        "does not write user repositories",
       ],
       scope: { account: "123456789012", kind: "account" },
-      waves: [{ id: "wave-1-early-safe", item_ids: ["fact:ready-lambda"], order: 1, rationale: "ready candidates first" }]
+      waves: [
+        {
+          id: "wave-1-early-safe",
+          item_ids: ["fact:ready-lambda"],
+          order: 1,
+          rationale: "ready candidates first",
+        },
+      ],
     },
     ready_import_count: 1,
     refused_import_count: 1,
@@ -237,7 +274,7 @@ function planPayload(): Record<string, unknown> {
     story: "2 migration packet items composed for account scope.",
     total_findings_count: 2,
     truncated: false,
-    wave_summaries: [{ item_count: 1, order: 1, wave_id: "wave-1-early-safe" }]
+    wave_summaries: [{ item_count: 1, order: 1, wave_id: "wave-1-early-safe" }],
   };
 }
 
@@ -247,21 +284,23 @@ function ownershipPayload(): Record<string, unknown> {
     limit: 500,
     next_offset: null,
     offset: 25,
-    ownership_packets: [{
-      freshness: { state: "fresh" },
-      item_id: "fact:ready-lambda",
-      missing_evidence: ["terraform_state_address"],
-      owner_candidates: [{ confidence: "derived", kind: "service", value: "payments-api" }],
-      provider: "aws",
-      safety_gate: { outcome: "allowed", review_required: false },
-      source_state: "derived",
-      stable_id: "arn:aws:lambda:us-east-1:123456789012:function:payments-api"
-    }],
+    ownership_packets: [
+      {
+        freshness: { state: "fresh" },
+        item_id: "fact:ready-lambda",
+        missing_evidence: ["terraform_state_address"],
+        owner_candidates: [{ confidence: "derived", kind: "service", value: "payments-api" }],
+        provider: "aws",
+        safety_gate: { outcome: "allowed", review_required: false },
+        source_state: "derived",
+        stable_id: "arn:aws:lambda:us-east-1:123456789012:function:payments-api",
+      },
+    ],
     packets_count: 1,
     rejected_count: 0,
     story: "1 ownership packet composed.",
     total_findings_count: 1,
     truncated: false,
-    unattributed_count: 0
+    unattributed_count: 0,
   };
 }

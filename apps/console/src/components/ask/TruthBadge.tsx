@@ -7,7 +7,7 @@ import { truthClassMeta } from "./truthClass";
 /** A truth-class chip with label, confidence text and a hover/focus tooltip. */
 export function TruthBadge({
   level,
-  big
+  big,
 }: {
   readonly level: string;
   readonly big?: boolean;

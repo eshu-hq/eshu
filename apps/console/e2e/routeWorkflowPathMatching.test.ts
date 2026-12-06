@@ -16,19 +16,19 @@ function response(path: string): ResponseStub {
 }
 
 describe("route workflow response path matching", () => {
-  it.each([
-    "/api/v0/auth/admin/sign-in-policy",
-    "/eshu-api/api/v0/auth/admin/sign-in-policy",
-  ])("accepts the exact endpoint after optional proxy normalization: %s", (path) => {
-    expect(
-      matchesExpectedResponse(
-        response(path) as never,
-        "/api/v0/auth/admin/sign-in-policy",
-        "GET",
-        [200],
-      ),
-    ).toBe(true);
-  });
+  it.each(["/api/v0/auth/admin/sign-in-policy", "/eshu-api/api/v0/auth/admin/sign-in-policy"])(
+    "accepts the exact endpoint after optional proxy normalization: %s",
+    (path) => {
+      expect(
+        matchesExpectedResponse(
+          response(path) as never,
+          "/api/v0/auth/admin/sign-in-policy",
+          "GET",
+          [200],
+        ),
+      ).toBe(true);
+    },
+  );
 
   it.each([
     "/wrong/api/v0/auth/admin/sign-in-policy",

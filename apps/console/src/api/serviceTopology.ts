@@ -6,11 +6,11 @@ import {
   serviceSpotlightFromContext,
   type ServiceContextResponse,
   type ServiceDependency,
-  type ServiceDeploymentLane
+  type ServiceDeploymentLane,
 } from "./serviceSpotlight";
 import {
   serviceContextFromStoryDossier,
-  type ServiceStoryDossierResponse
+  type ServiceStoryDossierResponse,
 } from "./serviceStoryDossier";
 import type { ServiceTrafficPath } from "./serviceTrafficPath";
 
@@ -69,16 +69,14 @@ export interface ServiceTopologyInput {
 
 export async function loadServiceTopology(
   client: EshuApiClient,
-  service: ServiceRow
+  service: ServiceRow,
 ): Promise<ServiceTopology> {
   const enc = encodeURIComponent(service.name);
   let storyContext: ServiceContextResponse | undefined;
   let context: ServiceContextResponse | undefined;
 
   try {
-    const response = await client.get<ServiceStoryDossierResponse>(
-      `/api/v0/services/${enc}/story`
-    );
+    const response = await client.get<ServiceStoryDossierResponse>(`/api/v0/services/${enc}/story`);
     const { data } = envelopePayload<ServiceStoryDossierResponse>(response);
     storyContext = serviceContextFromStoryDossier(data, service.name);
   } catch {
@@ -86,9 +84,7 @@ export async function loadServiceTopology(
   }
 
   try {
-    const response = await client.get<ServiceContextResponse>(
-      `/api/v0/services/${enc}/context`
-    );
+    const response = await client.get<ServiceContextResponse>(`/api/v0/services/${enc}/context`);
     context = envelopePayload<ServiceContextResponse>(response).data;
   } catch {
     context = undefined;
@@ -106,20 +102,31 @@ export async function loadServiceTopology(
     lanes: spotlight.lanes,
     repoName: spotlight.repoName,
     service,
-    trafficPaths: spotlight.trafficPaths ?? []
+    trafficPaths: spotlight.trafficPaths ?? [],
   });
 }
 
 export function buildServiceTopology(input: ServiceTopologyInput): ServiceTopology {
   const path = input.trafficPaths?.[0];
   const serviceName = path?.workload || input.service.name;
-  const repoName = nonEmpty(path?.sourceRepo, input.repoName, input.service.repo, "source repo pending");
+  const repoName = nonEmpty(
+    path?.sourceRepo,
+    input.repoName,
+    input.service.repo,
+    "source repo pending",
+  );
   const runtime = nonEmpty(path?.runtime, firstLaneEnvironment(input.lanes), "runtime pending");
-  const environment = nonEmpty(path?.environment, input.service.environments[0], "environment pending");
+  const environment = nonEmpty(
+    path?.environment,
+    input.service.environments[0],
+    "environment pending",
+  );
   const nodes: TopologyNode[] = [];
   const edges: TopologyEdge[] = [];
 
-  const add = (node: Omit<TopologyNode, "h" | "w"> & Partial<Pick<TopologyNode, "h" | "w">>): TopologyNode => {
+  const add = (
+    node: Omit<TopologyNode, "h" | "w"> & Partial<Pick<TopologyNode, "h" | "w">>,
+  ): TopologyNode => {
     const fitted = fitNode({ h: 58, w: 170, ...node });
     nodes.push(fitted);
     return fitted;
@@ -129,7 +136,7 @@ export function buildServiceTopology(input: ServiceTopologyInput): ServiceTopolo
     t: string,
     verb: string,
     layer: TopologyEdge["layer"],
-    provenance: TopologyProvenance
+    provenance: TopologyProvenance,
   ): void => {
     edges.push({ s, t, verb, layer, provenance });
   };
@@ -143,7 +150,7 @@ export function buildServiceTopology(input: ServiceTopologyInput): ServiceTopolo
       provenance: "unavailable",
       sub: "requires traffic-path evidence",
       x: 148,
-      y: 142
+      y: 142,
     });
   } else {
     add({
@@ -153,7 +160,7 @@ export function buildServiceTopology(input: ServiceTopologyInput): ServiceTopolo
       provenance: "live",
       sub: `${path.visibility || "visibility pending"} · ${path.evidenceKind}`,
       x: 126,
-      y: 142
+      y: 142,
     });
     const edgeLabel = compactEdgeLabel(path.edge, path.evidenceKind);
     add({
@@ -163,7 +170,7 @@ export function buildServiceTopology(input: ServiceTopologyInput): ServiceTopolo
       provenance: "live",
       sub: edgeLabel.sub,
       x: 398,
-      y: 142
+      y: 142,
     });
     add({
       id: "origin",
@@ -172,7 +179,7 @@ export function buildServiceTopology(input: ServiceTopologyInput): ServiceTopolo
       provenance: "live",
       sub: path.reason || "origin evidence",
       x: 666,
-      y: 142
+      y: 142,
     });
     edge("hostname", "edge", "ROUTES_TO", "infra", "live");
     edge("edge", "origin", "ORIGINATES_AT", "infra", "live");
@@ -185,7 +192,7 @@ export function buildServiceTopology(input: ServiceTopologyInput): ServiceTopolo
     provenance: entryProvenance,
     sub: environment,
     x: 926,
-    y: 142
+    y: 142,
   });
   add({
     hero: true,
@@ -196,12 +203,24 @@ export function buildServiceTopology(input: ServiceTopologyInput): ServiceTopolo
     provenance: entryProvenance,
     sub: `${input.service.kind} · ${input.service.truth}`,
     x: 1178,
-    y: 236
+    y: 236,
   });
 
-  edge(path === undefined ? "entry-pending" : "origin", "runtime", "RUNS_ON", "runtime", entryProvenance);
+  edge(
+    path === undefined ? "entry-pending" : "origin",
+    "runtime",
+    "RUNS_ON",
+    "runtime",
+    entryProvenance,
+  );
   edge("runtime", "workload", "HOSTS", "runtime", entryProvenance);
-  const hasDeploymentChain = addDeploymentChain(input.deploymentArtifacts ?? [], repoName, serviceName, add, edge);
+  const hasDeploymentChain = addDeploymentChain(
+    input.deploymentArtifacts ?? [],
+    repoName,
+    serviceName,
+    add,
+    edge,
+  );
   if (!hasDeploymentChain) {
     add({
       id: "repo",
@@ -210,7 +229,7 @@ export function buildServiceTopology(input: ServiceTopologyInput): ServiceTopolo
       provenance: repoName === "source repo pending" ? "unavailable" : "live",
       sub: "source repository",
       x: 398,
-      y: 392
+      y: 392,
     });
     add({
       id: "delivery",
@@ -219,9 +238,15 @@ export function buildServiceTopology(input: ServiceTopologyInput): ServiceTopolo
       provenance: input.lanes?.length ? "live" : "unavailable",
       sub: deliverySub(input.lanes),
       x: 724,
-      y: 392
+      y: 392,
     });
-    edge("repo", "delivery", "BUILDS", "deploy", repoName === "source repo pending" ? "unavailable" : "live");
+    edge(
+      "repo",
+      "delivery",
+      "BUILDS",
+      "deploy",
+      repoName === "source repo pending" ? "unavailable" : "live",
+    );
     edge("delivery", "workload", "DEPLOYS", "deploy", input.lanes?.length ? "live" : "unavailable");
   }
 
@@ -232,9 +257,9 @@ export function buildServiceTopology(input: ServiceTopologyInput): ServiceTopolo
       environment,
       exposure: path?.visibility ?? "traffic evidence unavailable",
       provenance: path === undefined && !hasDeploymentChain ? "unavailable" : "live",
-      serviceName
+      serviceName,
     },
-    nodes
+    nodes,
   };
 }
 
@@ -247,43 +272,76 @@ function addDeploymentChain(
   artifacts: readonly DeploymentArtifactRecord[],
   repoName: string,
   serviceName: string,
-  add: (node: Omit<TopologyNode, "h" | "w"> & Partial<Pick<TopologyNode, "h" | "w">>) => TopologyNode,
+  add: (
+    node: Omit<TopologyNode, "h" | "w"> & Partial<Pick<TopologyNode, "h" | "w">>,
+  ) => TopologyNode,
   edge: (
     s: string,
     t: string,
     verb: string,
     layer: TopologyEdge["layer"],
-    provenance: TopologyProvenance
-  ) => void
+    provenance: TopologyProvenance,
+  ) => void,
 ): boolean {
-  const deployArtifacts = artifacts.filter((artifact) =>
-    nonEmpty(artifact.relationship_type).toUpperCase() === "DEPLOYS_FROM"
+  const deployArtifacts = artifacts.filter(
+    (artifact) => nonEmpty(artifact.relationship_type).toUpperCase() === "DEPLOYS_FROM",
   );
   if (deployArtifacts.length === 0) return false;
 
   const sourceRepo = deployArtifacts
     .map((artifact) => repoFromDeploymentArtifact(artifact, "target"))
-    .find((repo) => repo?.name === repoName || repo?.name === serviceName) ??
-    { id: `repository:${repoName}`, name: repoName };
-  const charts = uniqueRepos(deployArtifacts
-    .filter(isHelmDeploymentArtifact)
-    .map((artifact) => repoFromDeploymentArtifact(artifact, "source"))
-    .filter((repo): repo is DeploymentRepoRef => repo !== undefined && repo.id !== sourceRepo.id));
+    .find((repo) => repo?.name === repoName || repo?.name === serviceName) ?? {
+    id: `repository:${repoName}`,
+    name: repoName,
+  };
+  const charts = uniqueRepos(
+    deployArtifacts
+      .filter(isHelmDeploymentArtifact)
+      .map((artifact) => repoFromDeploymentArtifact(artifact, "source"))
+      .filter((repo): repo is DeploymentRepoRef => repo !== undefined && repo.id !== sourceRepo.id),
+  );
   const chartIds = new Set(charts.map((repo) => repo.id));
-  const controllers = uniqueRepos(deployArtifacts
-    .filter(isDeploymentControllerArtifact)
-    .map((artifact) => repoFromDeploymentArtifact(artifact, "source"))
-    .filter((repo): repo is DeploymentRepoRef =>
-      repo !== undefined && repo.id !== sourceRepo.id && !chartIds.has(repo.id)
-    ));
+  const controllers = uniqueRepos(
+    deployArtifacts
+      .filter(isDeploymentControllerArtifact)
+      .map((artifact) => repoFromDeploymentArtifact(artifact, "source"))
+      .filter(
+        (repo): repo is DeploymentRepoRef =>
+          repo !== undefined && repo.id !== sourceRepo.id && !chartIds.has(repo.id),
+      ),
+  );
 
-  add({ id: sourceRepo.id, kind: "repo", label: sourceRepo.name, provenance: "live", sub: "source repository", x: 724, y: 392 });
+  add({
+    id: sourceRepo.id,
+    kind: "repo",
+    label: sourceRepo.name,
+    provenance: "live",
+    sub: "source repository",
+    x: 724,
+    y: 392,
+  });
   charts.forEach((repo, index) => {
-    add({ id: repo.id, kind: "repo", label: repo.name, provenance: "live", sub: "Helm chart", x: 398, y: 392 + index * 72 });
+    add({
+      id: repo.id,
+      kind: "repo",
+      label: repo.name,
+      provenance: "live",
+      sub: "Helm chart",
+      x: 398,
+      y: 392 + index * 72,
+    });
     edge(repo.id, sourceRepo.id, "PACKAGES", "deploy", "live");
   });
   controllers.forEach((repo, index) => {
-    add({ id: repo.id, kind: "repo", label: repo.name, provenance: "live", sub: "Deployment controller", x: 126, y: 392 + index * 72 });
+    add({
+      id: repo.id,
+      kind: "repo",
+      label: repo.name,
+      provenance: "live",
+      sub: "Deployment controller",
+      x: 126,
+      y: 392 + index * 72,
+    });
     if (charts.length === 0) {
       edge(repo.id, sourceRepo.id, "DEPLOYS_FROM", "deploy", "live");
       return;
@@ -296,7 +354,7 @@ function addDeploymentChain(
 
 function repoFromDeploymentArtifact(
   artifact: DeploymentArtifactRecord,
-  side: "source" | "target"
+  side: "source" | "target",
 ): DeploymentRepoRef | undefined {
   const id = nonEmpty(side === "source" ? artifact.source_repo_id : artifact.target_repo_id);
   const name = nonEmpty(side === "source" ? artifact.source_repo_name : artifact.target_repo_name);
@@ -317,7 +375,10 @@ function isHelmDeploymentArtifact(artifact: DeploymentArtifactRecord): boolean {
   const family = nonEmpty(artifact.artifact_family).toLowerCase();
   const path = nonEmpty(artifact.path).toLowerCase();
   const sourceRepo = nonEmpty(artifact.source_repo_name).toLowerCase();
-  return family === "helm" && (path.endsWith("/chart.yaml") || sourceRepo.includes("helm") || sourceRepo.includes("chart"));
+  return (
+    family === "helm" &&
+    (path.endsWith("/chart.yaml") || sourceRepo.includes("helm") || sourceRepo.includes("chart"))
+  );
 }
 
 function isDeploymentControllerArtifact(artifact: DeploymentArtifactRecord): boolean {
@@ -327,7 +388,7 @@ function isDeploymentControllerArtifact(artifact: DeploymentArtifactRecord): boo
 
 function mergeServiceContexts(
   first: ServiceContextResponse | undefined,
-  second: ServiceContextResponse | undefined
+  second: ServiceContextResponse | undefined,
 ): ServiceContextResponse {
   return {
     ...(first ?? {}),
@@ -336,11 +397,14 @@ function mergeServiceContexts(
     edge_runtime_evidence: second?.edge_runtime_evidence ?? first?.edge_runtime_evidence,
     hostnames: second?.hostnames ?? first?.hostnames,
     network_paths: second?.network_paths ?? first?.network_paths,
-    repo_name: nonEmpty(second?.repo_name, first?.repo_name)
+    repo_name: nonEmpty(second?.repo_name, first?.repo_name),
   };
 }
 
-function compactEdgeLabel(edge: string, evidenceKind: string): { readonly label: string; readonly sub: string } {
+function compactEdgeLabel(
+  edge: string,
+  evidenceKind: string,
+): { readonly label: string; readonly sub: string } {
   const cloudfront = edge.match(/^CloudFront distribution\s+(.+)$/i);
   if (cloudfront || evidenceKind === "aws_cloudfront_distribution") {
     return { label: cloudfront?.[1] ?? edge, sub: "CloudFront distribution" };
@@ -356,7 +420,10 @@ function deliverySub(lanes: readonly ServiceDeploymentLane[] | undefined): strin
   if (lanes === undefined || lanes.length === 0) {
     return "deployment lane pending";
   }
-  return lanes.map((lane) => lane.label).slice(0, 2).join(" + ");
+  return lanes
+    .map((lane) => lane.label)
+    .slice(0, 2)
+    .join(" + ");
 }
 
 function firstLaneEnvironment(lanes: readonly ServiceDeploymentLane[] | undefined): string {
@@ -370,7 +437,7 @@ function fitNode(node: TopologyNode): TopologyNode {
   const max = node.hero ? 328 : 300;
   return {
     ...node,
-    w: Math.round(Math.min(max, Math.max(min, labelWidth + 64, subWidth + 64)))
+    w: Math.round(Math.min(max, Math.max(min, labelWidth + 64, subWidth + 64))),
   };
 }
 
@@ -425,7 +492,7 @@ export async function loadTopologyServices(client: EshuApiClient): Promise<reado
       repo: nonEmpty(record.repo_name, record.repo_id),
       environments: record.environments ?? [],
       truth: "exact",
-      freshness: "fresh"
+      freshness: "fresh",
     });
   };
 

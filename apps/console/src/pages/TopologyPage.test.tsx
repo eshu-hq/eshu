@@ -17,9 +17,9 @@ function modelWithServices(): ConsoleModel {
         name: "alpha-service",
         repo: "org/alpha-service",
         environments: ["prod"],
-        truth: "exact"
-      }
-    ]
+        truth: "exact",
+      },
+    ],
   };
 }
 
@@ -31,24 +31,26 @@ function storyEnvelope() {
   return {
     data: {
       edge_runtime_evidence: {
-        cloudfront_distributions: [{
-          aliases: ["alpha.example.com"],
-          domain_name: "d123.cloudfront.net",
-          id: "EDIST-ALPHA",
-          origins: [{ id: "origin-alb-alpha" }]
-        }]
+        cloudfront_distributions: [
+          {
+            aliases: ["alpha.example.com"],
+            domain_name: "d123.cloudfront.net",
+            id: "EDIST-ALPHA",
+            origins: [{ id: "origin-alb-alpha" }],
+          },
+        ],
       },
       service_identity: {
         repo_name: "org/alpha-service",
-        service_name: "alpha-service"
-      }
+        service_name: "alpha-service",
+      },
     },
     error: null,
     truth: {
       level: "exact",
       profile: "local_authoritative",
-      freshness: { state: "fresh" }
-    }
+      freshness: { state: "fresh" },
+    },
   };
 }
 
@@ -56,8 +58,8 @@ function catalogWithRepositories() {
   return {
     repositories: [
       { id: "repo-gamma", name: "gamma-service", repo_slug: "org/gamma-service" },
-      { id: "repo-delta", name: "delta-service", repo_slug: "org/delta-service" }
-    ]
+      { id: "repo-delta", name: "delta-service", repo_slug: "org/delta-service" },
+    ],
   };
 }
 
@@ -68,7 +70,7 @@ describe("TopologyPage", () => {
         if (path.includes("/story")) return storyEnvelope();
         return { data: {}, error: null, truth: { freshness: { state: "fresh" }, level: "exact" } };
       }),
-      getJson: vi.fn(async () => ({ services: [], workloads: [], repositories: [] }))
+      getJson: vi.fn(async () => ({ services: [], workloads: [], repositories: [] })),
     } as unknown as EshuApiClient;
 
     render(<TopologyPage client={client} model={modelWithServices()} onOpenService={vi.fn()} />);
@@ -94,19 +96,19 @@ describe("TopologyPage", () => {
       get: vi.fn(async () => ({
         data: {},
         error: null,
-        truth: { freshness: { state: "fresh" }, level: "exact" }
+        truth: { freshness: { state: "fresh" }, level: "exact" },
       })),
       getJson: vi.fn(async (path: string) => {
         if (path.includes("/catalog")) return catalogWithRepositories();
         return {};
-      })
+      }),
     } as unknown as EshuApiClient;
 
     render(<TopologyPage client={client} model={emptyModel()} onOpenService={vi.fn()} />);
 
     // Picker should populate from the catalog repository list.
     await waitFor(() =>
-      expect(screen.getByRole("option", { name: "gamma-service" })).toBeInTheDocument()
+      expect(screen.getByRole("option", { name: "gamma-service" })).toBeInTheDocument(),
     );
     expect(screen.getByRole("option", { name: "delta-service" })).toBeInTheDocument();
     // First entry (sorted: delta < gamma) should be selected by default.
@@ -115,16 +117,20 @@ describe("TopologyPage", () => {
 
   it("shows loading state while catalog is being fetched", async () => {
     let resolveCatalog!: (v: unknown) => void;
-    const catalogPromise = new Promise((resolve) => { resolveCatalog = resolve; });
+    const catalogPromise = new Promise((resolve) => {
+      resolveCatalog = resolve;
+    });
 
     const client = {
       get: vi.fn(async () => ({
-        data: {}, error: null, truth: { freshness: { state: "fresh" }, level: "exact" }
+        data: {},
+        error: null,
+        truth: { freshness: { state: "fresh" }, level: "exact" },
       })),
       getJson: vi.fn(async (path: string) => {
         if (path.includes("/catalog")) return catalogPromise;
         return {};
-      })
+      }),
     } as unknown as EshuApiClient;
 
     render(<TopologyPage client={client} model={emptyModel()} onOpenService={vi.fn()} />);
@@ -134,7 +140,7 @@ describe("TopologyPage", () => {
 
     resolveCatalog(catalogWithRepositories());
     await waitFor(() =>
-      expect(screen.getByRole("option", { name: "gamma-service" })).toBeInTheDocument()
+      expect(screen.getByRole("option", { name: "gamma-service" })).toBeInTheDocument(),
     );
   });
 });

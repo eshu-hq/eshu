@@ -18,11 +18,9 @@ describe("console interface design guardrails", () => {
       "pages/DashboardPage.tsx",
       "pages/CatalogPage.tsx",
       "grid/EvidenceGrid.tsx",
-      "visualization/DeploymentGraphView.tsx"
+      "visualization/DeploymentGraphView.tsx",
     ];
-    const source = files
-      .map((file) => readFileSync(resolve(sourceRoot, file), "utf8"))
-      .join("\n");
+    const source = files.map((file) => readFileSync(resolve(sourceRoot, file), "utf8")).join("\n");
 
     expect(source).not.toMatch(/eyebrow|workspace-hero|metric-card|metric-grid/);
     expect(source).not.toMatch(/catalog-graph|runtime-bar/);
