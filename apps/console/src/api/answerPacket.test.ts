@@ -1,7 +1,7 @@
 import {
   buildSourceCitationHref,
   emptyAnswerGraph,
-  normalizeAnswerCompanion
+  normalizeAnswerCompanion,
 } from "./answerPacket";
 import type { EshuTruth } from "./envelope";
 import type { GraphModel } from "../console/types";
@@ -16,13 +16,13 @@ describe("answer packet adapter", () => {
             kind: "entity",
             entity_id: "entity:postLead",
             repo_id: "catalog-api",
-            reason: "matched route handler"
-          }
+            reason: "matched route handler",
+          },
         ],
         limitations: ["bounded to 16 impact rows"],
         missing_evidence: ["runtime traces"],
         partial_reasons: ["transitive impact truncated"],
-        truncated: true
+        truncated: true,
       },
       answerPacket: {
         evidence_handles: [
@@ -33,8 +33,8 @@ describe("answer packet adapter", () => {
             reason: "route handler evidence",
             relative_path: "server/routes/leads.ts",
             repo_id: "catalog-api",
-            start_line: 42
-          }
+            start_line: 42,
+          },
         ],
         partial: true,
         primary_route: "POST /api/v0/impact/change-surface/investigate",
@@ -43,16 +43,16 @@ describe("answer packet adapter", () => {
         recommended_next_calls: [
           {
             reason: "hydrate line citations",
-            tool: "build_evidence_citation_packet"
-          }
+            tool: "build_evidence_citation_packet",
+          },
         ],
         summary: "catalog-api reaches two workloads and one repository.",
         supported: true,
         truth: routeTruth,
         truth_class: "derived",
-        unsupported_reasons: ["transitive impact truncated"]
+        unsupported_reasons: ["transitive impact truncated"],
       },
-      routeTruth
+      routeTruth,
     });
 
     expect(answer.status).toBe("partial");
@@ -68,15 +68,15 @@ describe("answer packet adapter", () => {
       buildSourceCitationHref({
         relativePath: "server/routes/leads.ts",
         repoId: "catalog-api",
-        startLine: 42
-      })
+        startLine: 42,
+      }),
     ).toBe("/repositories/catalog-api/source?path=server%2Froutes%2Fleads.ts&lineStart=42");
   });
 
   it("keeps unsupported answers explicit and refuses to surface confident prose", () => {
     const answer = normalizeAnswerCompanion({
       answerMetadata: {
-        missing_evidence: ["no matching service graph target"]
+        missing_evidence: ["no matching service graph target"],
       },
       answerPacket: {
         missing_evidence: ["no matching service graph target"],
@@ -84,15 +84,15 @@ describe("answer packet adapter", () => {
           {
             args: { service_name: "catalog-api" },
             reason: "resolve service first",
-            tool: "investigate_service"
-          }
+            tool: "investigate_service",
+          },
         ],
         summary: "catalog-api has no dependencies",
         supported: false,
         truth_class: "unsupported",
-        unsupported_reasons: ["scope_not_found"]
+        unsupported_reasons: ["scope_not_found"],
       },
-      routeTruth: null
+      routeTruth: null,
     });
 
     expect(answer.status).toBe("unsupported");
@@ -116,5 +116,5 @@ const routeTruth: EshuTruth = {
   freshness: { state: "fresh" },
   level: "derived",
   profile: "local_authoritative",
-  reason: "resolved from graph and content"
+  reason: "resolved from graph and content",
 };

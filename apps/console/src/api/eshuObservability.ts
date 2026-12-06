@@ -97,7 +97,7 @@ function mapRow(rec: CorrelationRecord, fallbackProvider: string): CoverageRow {
     sourceKind: str(rec.source_kind),
     freshness: str(rec.freshness_state),
     outcome: str(rec.outcome),
-    reason: str(rec.reason)
+    reason: str(rec.reason),
   };
 }
 
@@ -112,22 +112,30 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "failed";
 }
 
-async function loadProviderCoverage(client: EshuApiClient, provider: ObservabilityProvider): Promise<ProviderLoadResult> {
+async function loadProviderCoverage(
+  client: EshuApiClient,
+  provider: ObservabilityProvider,
+): Promise<ProviderLoadResult> {
   const rows: CoverageRow[] = [];
   let afterCorrelationID = "";
 
   try {
     for (;;) {
-      const cursor = afterCorrelationID === "" ? "" : `&after_correlation_id=${encodeURIComponent(afterCorrelationID)}`;
+      const cursor =
+        afterCorrelationID === ""
+          ? ""
+          : `&after_correlation_id=${encodeURIComponent(afterCorrelationID)}`;
       const body = await client.getJson<CoverageResponse>(
-        `/api/v0/observability/coverage/correlations?provider=${provider}&limit=200${cursor}`
+        `/api/v0/observability/coverage/correlations?provider=${provider}&limit=200${cursor}`,
       );
       const recs = body.correlations ?? body.results ?? [];
       rows.push(...recs.map((rec) => mapRow(rec, provider)));
       if (body.truncated !== true) break;
       const next = str(body.next_cursor?.after_correlation_id);
       if (next === "" || next === afterCorrelationID) {
-        throw new Error(`provider ${provider} returned a truncated page without a usable next cursor`);
+        throw new Error(
+          `provider ${provider} returned a truncated page without a usable next cursor`,
+        );
       }
       afterCorrelationID = next;
     }
@@ -143,8 +151,12 @@ async function loadProviderCoverage(client: EshuApiClient, provider: Observabili
 // is "unavailable" when no provider returns rows and at least one provider
 // fails, "empty" when all providers succeed with no rows, and "live" when any
 // rows are returned.
-export async function loadObservabilityCoverage(client: EshuApiClient): Promise<ObservabilitySnapshot> {
-  const providerResults = await Promise.all(OBSERVABILITY_PROVIDERS.map((provider) => loadProviderCoverage(client, provider)));
+export async function loadObservabilityCoverage(
+  client: EshuApiClient,
+): Promise<ObservabilitySnapshot> {
+  const providerResults = await Promise.all(
+    OBSERVABILITY_PROVIDERS.map((provider) => loadProviderCoverage(client, provider)),
+  );
 
   const byId = new Map<string, CoverageRow>();
   for (const result of providerResults) {
@@ -163,7 +175,7 @@ export async function loadObservabilityCoverage(client: EshuApiClient): Promise<
       covered: owned.filter((r) => r.covered).length,
       gaps: owned.filter((r) => !r.covered).length,
       source: result?.source ?? "unavailable",
-      error: result?.error ?? "failed"
+      error: result?.error ?? "failed",
     };
   });
 
@@ -174,6 +186,7 @@ export async function loadObservabilityCoverage(client: EshuApiClient): Promise<
     .sort((a, b) => b.count - a.count);
 
   const anyUnavailable = providerResults.some((p) => p.source === "unavailable");
-  const source: ObservabilitySnapshot["source"] = rows.length > 0 ? "live" : anyUnavailable ? "unavailable" : "empty";
+  const source: ObservabilitySnapshot["source"] =
+    rows.length > 0 ? "live" : anyUnavailable ? "unavailable" : "empty";
   return { rows, providers, signals, source };
 }

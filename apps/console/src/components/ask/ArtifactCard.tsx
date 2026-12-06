@@ -19,7 +19,7 @@ const FORMAT_LABEL: Record<string, string> = {
   mermaid: "Diagram",
   json: "JSON",
   yaml: "YAML",
-  csv: "CSV"
+  csv: "CSV",
 };
 
 const DOWNLOAD_EXT: Record<string, string> = {
@@ -27,7 +27,7 @@ const DOWNLOAD_EXT: Record<string, string> = {
   markdown: "md",
   json: "json",
   yaml: "yaml",
-  csv: "csv"
+  csv: "csv",
 };
 
 type MermaidView = "diagram" | "source";
@@ -78,7 +78,7 @@ export function ArtifactCard({ artifact }: { readonly artifact: AskArtifact }): 
 function ArtifactActions({
   artifact,
   copied,
-  setCopied
+  setCopied,
 }: {
   readonly artifact: AskArtifact;
   readonly copied: boolean;
@@ -127,7 +127,13 @@ function ArtifactActions({
   );
 }
 
-function MermaidArtifact({ content, format }: { readonly content: string; readonly format: string }): React.JSX.Element {
+function MermaidArtifact({
+  content,
+  format,
+}: {
+  readonly content: string;
+  readonly format: string;
+}): React.JSX.Element {
   const [view, setView] = useState<MermaidView>("diagram");
   const [svg, setSvg] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -164,10 +170,18 @@ function MermaidArtifact({ content, format }: { readonly content: string; readon
   return (
     <>
       <div className="seg sm artifact-view-toggle">
-        <button className={view === "diagram" ? "active" : ""} onClick={() => setView("diagram")} type="button">
+        <button
+          className={view === "diagram" ? "active" : ""}
+          onClick={() => setView("diagram")}
+          type="button"
+        >
           Diagram
         </button>
-        <button className={view === "source" ? "active" : ""} onClick={() => setView("source")} type="button">
+        <button
+          className={view === "source" ? "active" : ""}
+          onClick={() => setView("source")}
+          type="button"
+        >
           Source
         </button>
       </div>

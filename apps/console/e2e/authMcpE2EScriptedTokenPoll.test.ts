@@ -27,7 +27,10 @@ const unauthenticated = toolCall({
 
 const success = (count: number): McpJsonRpcResult =>
   toolCall({
-    data: { repositories: Array.from({ length: count }, (_, i) => ({ id: `repo-${i}` })), total: count },
+    data: {
+      repositories: Array.from({ length: count }, (_, i) => ({ id: `repo-${i}` })),
+      total: count,
+    },
     truth: { level: "exact" },
     error: null,
   });
@@ -76,13 +79,21 @@ describe("classifyScriptedTokenCall", () => {
   });
 
   it("fails immediately on an envelope error with any other code", () => {
-    const forbidden = toolCall({ data: null, truth: null, error: { code: "forbidden", message: "nope" } });
+    const forbidden = toolCall({
+      data: null,
+      truth: null,
+      error: { code: "forbidden", message: "nope" },
+    });
     expect(() => classifyScriptedTokenCall(forbidden)).toThrow(/forbidden/);
   });
 
   it("fails closed on a payload with no data.repositories list instead of reporting zero", () => {
-    expect(() => classifyScriptedTokenCall(toolCall({ total: 0 }))).toThrow(/no envelope data object/);
-    expect(() => classifyScriptedTokenCall(toolCall({ data: {}, error: null }))).toThrow(/no repositories array/);
+    expect(() => classifyScriptedTokenCall(toolCall({ total: 0 }))).toThrow(
+      /no envelope data object/,
+    );
+    expect(() => classifyScriptedTokenCall(toolCall({ data: {}, error: null }))).toThrow(
+      /no repositories array/,
+    );
   });
 
   it("fails closed when structuredContent is missing", () => {
@@ -112,7 +123,11 @@ describe("pollScriptedTokenWorks", () => {
     const probe = scripted([unauthenticated, unauthenticated, unauthenticated, success(0)]);
     const detail = await pollScriptedTokenWorks(probe.call, clock);
     expect(probe.count()).toBe(4);
-    expect(clock.sleeps).toEqual([scriptedTokenPollIntervalMs, scriptedTokenPollIntervalMs, scriptedTokenPollIntervalMs]);
+    expect(clock.sleeps).toEqual([
+      scriptedTokenPollIntervalMs,
+      scriptedTokenPollIntervalMs,
+      scriptedTokenPollIntervalMs,
+    ]);
     expect(detail).toContain(`converged after ${3 * scriptedTokenPollIntervalMs}ms`);
     expect(detail).toContain("4 attempt(s)");
     expect(detail).toContain("repositories=0");
@@ -122,7 +137,9 @@ describe("pollScriptedTokenWorks", () => {
     const clock = fakeClock();
     const probe = scripted([unauthenticated]);
     await expect(pollScriptedTokenWorks(probe.call, clock)).rejects.toThrow(
-      new RegExp(`still unauthenticated after ${scriptedTokenPollTimeoutMs}ms.*permanent denial.*unauthenticated.*authentication is required`),
+      new RegExp(
+        `still unauthenticated after ${scriptedTokenPollTimeoutMs}ms.*permanent denial.*unauthenticated.*authentication is required`,
+      ),
     );
     // One attempt per interval across the whole budget, including t=0 and t=timeout.
     expect(probe.count()).toBe(scriptedTokenPollTimeoutMs / scriptedTokenPollIntervalMs + 1);
@@ -131,7 +148,9 @@ describe("pollScriptedTokenWorks", () => {
 
   it("fails immediately on a non-unauthenticated envelope error without retrying", async () => {
     const clock = fakeClock();
-    const probe = scripted([toolCall({ data: null, truth: null, error: { code: "backend_unavailable", message: "x" } })]);
+    const probe = scripted([
+      toolCall({ data: null, truth: null, error: { code: "backend_unavailable", message: "x" } }),
+    ]);
     await expect(pollScriptedTokenWorks(probe.call, clock)).rejects.toThrow(/backend_unavailable/);
     expect(probe.count()).toBe(1);
     expect(clock.sleeps).toEqual([]);
@@ -140,14 +159,18 @@ describe("pollScriptedTokenWorks", () => {
   it("fails immediately on HTTP non-200 without retrying", async () => {
     const clock = fakeClock();
     const probe = scripted([toolCall({}, 503)]);
-    await expect(pollScriptedTokenWorks(probe.call, clock)).rejects.toThrow(/expected 200, got 503/);
+    await expect(pollScriptedTokenWorks(probe.call, clock)).rejects.toThrow(
+      /expected 200, got 503/,
+    );
     expect(probe.count()).toBe(1);
   });
 
   it("fails immediately on a malformed success shape without retrying", async () => {
     const clock = fakeClock();
     const probe = scripted([toolCall({ total: 0 })]);
-    await expect(pollScriptedTokenWorks(probe.call, clock)).rejects.toThrow(/no envelope data object/);
+    await expect(pollScriptedTokenWorks(probe.call, clock)).rejects.toThrow(
+      /no envelope data object/,
+    );
     expect(probe.count()).toBe(1);
   });
 

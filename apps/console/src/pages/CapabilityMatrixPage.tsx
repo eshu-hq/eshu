@@ -20,7 +20,7 @@ const MATURITY_TONE: Record<string, "neutral" | "teal" | "ember" | "crit" | "war
   preview: "warn",
   gated: "ember",
   degraded: "crit",
-  not_implemented: "neutral"
+  not_implemented: "neutral",
 };
 
 function maturityLabel(maturity: string): string {
@@ -29,7 +29,7 @@ function maturityLabel(maturity: string): string {
 
 export function CapabilityMatrixPage({
   client,
-  sourceLabel = "live"
+  sourceLabel = "live",
 }: {
   readonly client?: EshuApiClient;
   readonly sourceLabel?: string;
@@ -42,7 +42,10 @@ export function CapabilityMatrixPage({
 
   useEffect(() => {
     let cancelled = false;
-    if (!client) { setRows([]); return; }
+    if (!client) {
+      setRows([]);
+      return;
+    }
     void loadCapabilityCatalog(client, { limit: 500 }).then((page) => {
       if (cancelled) return;
       setRows(page.rows);
@@ -50,18 +53,21 @@ export function CapabilityMatrixPage({
       setTruthLevel(page.truth?.level);
       setFreshState(page.truth?.freshness.state);
     });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [client]);
 
-  const all = rows ?? [];
+  const all = useMemo(() => rows ?? [], [rows]);
   const filtered = useMemo(
     () =>
       all.filter((r) => {
         if (q === "") return true;
-        const hay = `${r.capability} ${r.displayName} ${r.maturity} ${r.ownerPackage}`.toLowerCase();
+        const hay =
+          `${r.capability} ${r.displayName} ${r.maturity} ${r.ownerPackage}`.toLowerCase();
         return hay.includes(q.toLowerCase());
       }),
-    [all, q]
+    [all, q],
   );
 
   const gaCount = all.filter((r) => r.maturity === "general_availability").length;
@@ -85,10 +91,30 @@ export function CapabilityMatrixPage({
       </div>
 
       <div className="grid g-4">
-        <StatTile label="Capabilities" value={rows === null || provenance === "unavailable" ? "—" : all.length} color="var(--teal)" sub="reconciled catalog entries" />
-        <StatTile label="Generally available" value={rows === null || provenance === "unavailable" ? "—" : gaCount} color="var(--blue)" sub="production-supported" />
-        <StatTile label="Gated / degraded" value={rows === null || provenance === "unavailable" ? "—" : gatedCount} color="var(--ember)" sub="operational caveats" />
-        <StatTile label="Shown" value={rows === null || provenance === "unavailable" ? "—" : filtered.length} color="var(--violet)" sub="after filter" />
+        <StatTile
+          label="Capabilities"
+          value={rows === null || provenance === "unavailable" ? "—" : all.length}
+          color="var(--teal)"
+          sub="reconciled catalog entries"
+        />
+        <StatTile
+          label="Generally available"
+          value={rows === null || provenance === "unavailable" ? "—" : gaCount}
+          color="var(--blue)"
+          sub="production-supported"
+        />
+        <StatTile
+          label="Gated / degraded"
+          value={rows === null || provenance === "unavailable" ? "—" : gatedCount}
+          color="var(--ember)"
+          sub="operational caveats"
+        />
+        <StatTile
+          label="Shown"
+          value={rows === null || provenance === "unavailable" ? "—" : filtered.length}
+          color="var(--violet)"
+          sub="after filter"
+        />
       </div>
 
       <Panel
@@ -100,7 +126,11 @@ export function CapabilityMatrixPage({
             {truthLevel ? <TruthChip level={uiTruth(truthLevel)} /> : null}
             {freshState ? <FreshDot state={uiFresh(freshState)} /> : null}
             <div className="searchbox compact">
-              <input placeholder="Filter capabilities…" value={q} onChange={(e) => setQ(e.target.value)} />
+              <input
+                placeholder="Filter capabilities…"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+              />
             </div>
           </div>
         }
@@ -130,26 +160,44 @@ export function CapabilityMatrixPage({
                   <tr key={r.capability}>
                     <td className="t-name">
                       {r.displayName}
-                      <div className="t-mut mono" style={{ fontSize: ".72rem" }}>{r.capability}</div>
+                      <div className="t-mut mono" style={{ fontSize: ".72rem" }}>
+                        {r.capability}
+                      </div>
                     </td>
                     <td>
-                      <Badge tone={MATURITY_TONE[r.maturity] ?? "neutral"}>{maturityLabel(r.maturity)}</Badge>
-                      {r.maturityReason ? <div className="t-mut" style={{ fontSize: ".72rem" }}>{r.maturityReason}</div> : null}
+                      <Badge tone={MATURITY_TONE[r.maturity] ?? "neutral"}>
+                        {maturityLabel(r.maturity)}
+                      </Badge>
+                      {r.maturityReason ? (
+                        <div className="t-mut" style={{ fontSize: ".72rem" }}>
+                          {r.maturityReason}
+                        </div>
+                      ) : null}
                     </td>
                     <td className="t-mut mono" style={{ fontSize: ".72rem" }}>
-                      {r.surfaces.length === 0 ? "—" : r.surfaces.map((s) => `${s.tool} (${s.kind})`).join(", ")}
+                      {r.surfaces.length === 0
+                        ? "—"
+                        : r.surfaces.map((s) => `${s.tool} (${s.kind})`).join(", ")}
                     </td>
-                    <td className="t-mut" style={{ fontSize: ".74rem" }}>{r.proofSignals.length}</td>
-                    <td className="t-mut mono" style={{ fontSize: ".72rem" }}>{r.ownerPackage || "—"}</td>
+                    <td className="t-mut" style={{ fontSize: ".74rem" }}>
+                      {r.proofSignals.length}
+                    </td>
                     <td className="t-mut mono" style={{ fontSize: ".72rem" }}>
-                      {r.linkedIssues.length === 0 ? "—" : r.linkedIssues.map((n) => `#${n}`).join(", ")}
+                      {r.ownerPackage || "—"}
+                    </td>
+                    <td className="t-mut mono" style={{ fontSize: ".72rem" }}>
+                      {r.linkedIssues.length === 0
+                        ? "—"
+                        : r.linkedIssues.map((n) => `#${n}`).join(", ")}
                     </td>
                   </tr>
                 ))}
                 {filtered.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="empty">
-                      {q !== "" ? "No capabilities match this filter." : "No capabilities from this source."}
+                      {q !== ""
+                        ? "No capabilities match this filter."
+                        : "No capabilities from this source."}
                     </td>
                   </tr>
                 ) : null}

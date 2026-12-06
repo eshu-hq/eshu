@@ -1,13 +1,9 @@
-import type {
-  DeploymentGraph,
-  DeploymentGraphLink,
-  DeploymentGraphNode
-} from "./mockData";
+import type { DeploymentGraph, DeploymentGraphLink, DeploymentGraphNode } from "./mockData";
 import type {
   ContextConsumer,
   ContextResponse,
   DeploymentEvidenceArtifact,
-  StoryResponse
+  StoryResponse,
 } from "./repository";
 
 interface EvidenceGroup {
@@ -19,7 +15,7 @@ interface EvidenceGroup {
 
 export function deploymentGraphFromStory(
   story: StoryResponse,
-  context: ContextResponse | undefined
+  context: ContextResponse | undefined,
 ): DeploymentGraph {
   const repoName = titleFromSubject(story.subject, story.repository?.name ?? "repository");
   const serviceName = story.deployment_overview?.workloads?.[0] ?? repoName;
@@ -32,7 +28,7 @@ export function deploymentGraphFromStory(
     id: "source:repo",
     kind: "repository",
     label: `${repoName} repo`,
-    lane: "build"
+    lane: "build",
   });
   addNode(nodes, {
     column: 3,
@@ -40,7 +36,7 @@ export function deploymentGraphFromStory(
     id: "target:service",
     kind: "service",
     label: `${serviceName} service`,
-    lane: "service"
+    lane: "service",
   });
 
   const evidenceGroups = groupDeploymentEvidence(context?.deployment_evidence?.artifacts ?? []);
@@ -54,7 +50,7 @@ export function deploymentGraphFromStory(
       id: `source:${group.sourceRepo}`,
       kind: "repository",
       label: group.sourceRepo,
-      lane
+      lane,
     });
     addNode(nodes, {
       column: 1,
@@ -62,13 +58,13 @@ export function deploymentGraphFromStory(
       id: evidenceID,
       kind: "evidence",
       label: evidenceLabel(group.family),
-      lane
+      lane,
     });
     links.push({
       detail: evidenceDetail(group.artifacts),
       label: group.relationshipType,
       source: `source:${group.sourceRepo}`,
-      target: evidenceID
+      target: evidenceID,
     });
 
     const environment = firstEnvironment(group.artifacts);
@@ -80,21 +76,21 @@ export function deploymentGraphFromStory(
         id: environmentID,
         kind: "environment",
         label: environment,
-        lane
+        lane,
       });
       links.push({ label: "targets", source: evidenceID, target: environmentID });
       links.push({
         detail: `${group.sourceRepo} ${group.relationshipType} ${serviceName}`,
         label: group.relationshipType,
         source: environmentID,
-        target: "target:service"
+        target: "target:service",
       });
     } else {
       links.push({
         detail: `${group.sourceRepo} ${group.relationshipType} ${serviceName}`,
         label: group.relationshipType,
         source: evidenceID,
-        target: "target:service"
+        target: "target:service",
       });
     }
 
@@ -111,7 +107,7 @@ export function deploymentGraphFromStory(
       id: "build:workflow",
       kind: "workflow",
       label: `GitHub Actions: ${nonEmpty(buildPath.workflow_name, "workflow")}`,
-      lane: "build"
+      lane: "build",
     });
     addNode(nodes, {
       column: 2,
@@ -119,7 +115,7 @@ export function deploymentGraphFromStory(
       id: "build:artifact",
       kind: "artifact",
       label: buildArtifactLabel(buildPath.delivery_command_families ?? []),
-      lane: "build"
+      lane: "build",
     });
     links.push({ label: "builds", source: "source:repo", target: "build:workflow" });
     links.push({ label: "publishes", source: "build:workflow", target: "build:artifact" });
@@ -134,7 +130,7 @@ export function deploymentGraphFromStory(
         id: familyID,
         kind: "artifact",
         label: family,
-        lane: family
+        lane: family,
       });
       links.push({ label: "contains", source: "source:repo", target: familyID });
       links.push({ label: "describes", source: familyID, target: "target:service" });
@@ -143,12 +139,12 @@ export function deploymentGraphFromStory(
 
   return {
     links: dedupeLinks(links),
-    nodes: Array.from(nodes.values())
+    nodes: Array.from(nodes.values()),
   };
 }
 
 function groupDeploymentEvidence(
-  artifacts: readonly DeploymentEvidenceArtifact[]
+  artifacts: readonly DeploymentEvidenceArtifact[],
 ): readonly EvidenceGroup[] {
   const groups = new Map<string, DeploymentEvidenceArtifact[]>();
   for (const artifact of artifacts) {
@@ -179,13 +175,15 @@ function deploymentFamily(artifact: DeploymentEvidenceArtifact): string {
 }
 
 function groupConsumerEvidence(context: ContextResponse | undefined): readonly EvidenceGroup[] {
-  const consumers = [...(context?.consumers ?? []), ...(context?.consumer_repositories ?? [])]
-    .filter(isDeploymentConsumer);
+  const consumers = [
+    ...(context?.consumers ?? []),
+    ...(context?.consumer_repositories ?? []),
+  ].filter(isDeploymentConsumer);
   return consumers.map((consumer) => ({
     artifacts: [consumerArtifact(consumer)],
     family: consumerFamily(consumer),
     relationshipType: "DEPLOYS_FROM",
-    sourceRepo: consumerName(consumer)
+    sourceRepo: consumerName(consumer),
   }));
 }
 
@@ -195,17 +193,19 @@ function consumerArtifact(consumer: ContextConsumer): DeploymentEvidenceArtifact
     evidence_kind: consumer.evidence_kinds?.[0],
     path: consumer.sample_paths?.[0],
     relationship_type: consumer.consumer_kinds?.[0],
-    source_repo_name: consumerName(consumer)
+    source_repo_name: consumerName(consumer),
   };
 }
 
 function isDeploymentConsumer(consumer: ContextConsumer): boolean {
   const name = consumerName(consumer).toLowerCase();
   const paths = (consumer.sample_paths ?? []).join(" ").toLowerCase();
-  return name.includes("argocd") ||
+  return (
+    name.includes("argocd") ||
     name.includes("helm") ||
     paths.includes("applicationsets/") ||
-    paths.includes("charts/");
+    paths.includes("charts/")
+  );
 }
 
 function consumerName(consumer: ContextConsumer): string {
@@ -223,7 +223,7 @@ function consumerFamily(consumer: ContextConsumer): string {
 
 function primaryBuildPath(story: StoryResponse) {
   return story.deployment_overview?.delivery_paths?.find((path) =>
-    path.delivery_command_families?.some((family) => family === "docker" || family === "helm")
+    path.delivery_command_families?.some((family) => family === "docker" || family === "helm"),
   );
 }
 

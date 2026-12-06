@@ -97,7 +97,7 @@ export function IncidentContextPage({
     if (form.limit.trim().length > 0 && form.limit.trim() !== "25") {
       params.set("limit", form.limit.trim());
     }
-    navigate({
+    void navigate({
       pathname: `/incidents/${encodeURIComponent(incidentId)}/context`,
       search: params.toString(),
     });

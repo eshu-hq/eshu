@@ -298,7 +298,9 @@ export function ExplorerPage({
           </div>
           <button
             className="btn-ghost active"
-            onClick={() => query && expand(query)}
+            onClick={() => {
+              if (query) void expand(query);
+            }}
             disabled={busy}
           >
             {busy ? "Loading…" : "Load"}

@@ -5,7 +5,14 @@ import { describe, expect, it } from "vitest";
 
 const MAX_REVIEWABLE_LINES = 500;
 const cwdPrototypeDir = join(process.cwd(), "prototype", "eshu-console", "console");
-const rootPrototypeDir = join(process.cwd(), "apps", "console", "prototype", "eshu-console", "console");
+const rootPrototypeDir = join(
+  process.cwd(),
+  "apps",
+  "console",
+  "prototype",
+  "eshu-console",
+  "console",
+);
 const PROTOTYPE_CONSOLE_DIR = existsSync(cwdPrototypeDir) ? cwdPrototypeDir : rootPrototypeDir;
 const REVIEWED_PROTOTYPE_FILES = [
   "data.js",
@@ -13,13 +20,12 @@ const REVIEWED_PROTOTYPE_FILES = [
   "pages-admin.jsx",
   "pages-data.jsx",
   "pages-repositories.jsx",
-  "pages-repository-model.jsx"
+  "pages-repository-model.jsx",
 ] as const;
 
 describe("prototype console file size", () => {
   it("keeps source files under the reviewable line limit", () => {
-    const oversized = REVIEWED_PROTOTYPE_FILES
-      .map((name) => join(PROTOTYPE_CONSOLE_DIR, name))
+    const oversized = REVIEWED_PROTOTYPE_FILES.map((name) => join(PROTOTYPE_CONSOLE_DIR, name))
       .map((path) => ({ path, lines: lineCount(path) }))
       .filter((file) => file.lines > MAX_REVIEWABLE_LINES);
 

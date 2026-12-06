@@ -10,7 +10,9 @@ describe("ServiceSupportEvidencePanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Impact review" }));
 
     const panel = screen.getByRole("region", { name: "Incidents and issues" });
-    expect(within(panel).getByRole("heading", { name: "Incidents and issues" })).toBeInTheDocument();
+    expect(
+      within(panel).getByRole("heading", { name: "Incidents and issues" }),
+    ).toBeInTheDocument();
     expect(within(panel).getByText("1 Jira/work item")).toBeInTheDocument();
     expect(within(panel).getByText("1 PagerDuty route")).toBeInTheDocument();
     expect(within(panel).getByText("1 ambiguous")).toBeInTheDocument();
@@ -38,12 +40,12 @@ const spotlightWithSupport: ServiceSpotlight = {
       repositoryCount: 1,
       repositoriesWithEvidence: 1,
       state: "partial",
-      truncated: false
+      truncated: false,
     },
     evidenceFamilies: ["support"],
     findings: [],
     nextCalls: [],
-    repositories: []
+    repositories: [],
   },
   lanes: [],
   name: "catalog-api",
@@ -63,7 +65,7 @@ const spotlightWithSupport: ServiceSpotlight = {
         scopeId: "jira:site:example",
         sourceSystem: "jira",
         sourceUrlText: "https://jira.example.test/browse/PAY-123",
-        status: "In Progress"
+        status: "In Progress",
       },
       {
         factId: "pd-service",
@@ -73,15 +75,15 @@ const spotlightWithSupport: ServiceSpotlight = {
         provider: "pagerduty",
         scopeId: "pagerduty:prod",
         sourceSystem: "pagerduty",
-        status: "active"
-      }
+        status: "active",
+      },
     ],
     evidenceCount: 2,
     incidentRoutingCount: 1,
     missingEvidence: [],
     truncated: false,
-    workItemCount: 1
+    workItemCount: 1,
   },
   trafficPaths: [],
-  trust: { basis: "hybrid", freshness: "fresh", level: "derived", profile: "production" }
+  trust: { basis: "hybrid", freshness: "fresh", level: "derived", profile: "production" },
 };

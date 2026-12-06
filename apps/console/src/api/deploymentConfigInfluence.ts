@@ -84,27 +84,27 @@ interface DeploymentConfigRow {
 
 export async function loadDeploymentConfigInfluence(
   client: EshuApiClient,
-  options: LoadDeploymentConfigInfluenceOptions
+  options: LoadDeploymentConfigInfluenceOptions,
 ): Promise<DeploymentConfigInfluence> {
   const response = await client.postJson<DeploymentConfigInfluenceResponse>(
     "/api/v0/impact/deployment-config-influence",
     {
       environment: options.environment,
       limit: 25,
-      service_name: options.serviceName
-    }
+      service_name: options.serviceName,
+    },
   );
   return deploymentConfigInfluenceFromResponse(response);
 }
 
 export function deploymentConfigInfluenceFromResponse(
-  response: DeploymentConfigInfluenceResponse
+  response: DeploymentConfigInfluenceResponse,
 ): DeploymentConfigInfluence {
   return {
     coverage: {
       limit: response.coverage?.limit ?? 25,
       queryShape: response.coverage?.query_shape ?? "deployment_config_influence_story",
-      truncated: response.coverage?.truncated ?? false
+      truncated: response.coverage?.truncated ?? false,
     },
     repositories: repositoryRows(response.influencing_repositories ?? []),
     sections: [
@@ -113,31 +113,28 @@ export function deploymentConfigInfluenceFromResponse(
       section("Runtime settings", response.runtime_setting_sources ?? []),
       section("Resource limits", response.resource_limit_sources ?? []),
       section("Rendered targets", response.rendered_targets ?? []),
-      section("Read first", response.read_first_files ?? [])
+      section("Read first", response.read_first_files ?? []),
     ],
     serviceName: response.service_name ?? "",
-    summary: response.story ?? ""
+    summary: response.story ?? "",
   };
 }
 
 function repositoryRows(
-  rows: readonly DeploymentConfigRepoRow[]
+  rows: readonly DeploymentConfigRepoRow[],
 ): readonly DeploymentConfigRepository[] {
   return rows.map((row) => ({
     name: nonEmpty(row.repo_name, row.repo_id),
-    roles: [...(row.roles ?? [])].sort()
+    roles: [...(row.roles ?? [])].sort(),
   }));
 }
 
-function section(
-  label: string,
-  rows: readonly DeploymentConfigRow[]
-): DeploymentConfigSection {
+function section(label: string, rows: readonly DeploymentConfigRow[]): DeploymentConfigSection {
   const items = rows.map(itemFromRow);
   return {
     count: rows.length,
     items,
-    label
+    label,
   };
 }
 
@@ -153,7 +150,7 @@ function itemFromRow(row: DeploymentConfigRow): DeploymentConfigItem {
     line: row.start_line,
     path: row.relative_path ?? "",
     repoName: nonEmpty(row.repo_name, row.repo_id),
-    value: nonEmpty(row.matched_value, row.image_ref, renderedTarget)
+    value: nonEmpty(row.matched_value, row.image_ref, renderedTarget),
   };
 }
 

@@ -1,7 +1,13 @@
 import type { EshuApiClient } from "./client";
 import { EshuEnvelopeError, type EshuTruth } from "./envelope";
 
-export type SecretsIamState = "exact" | "partial" | "unresolved" | "stale" | "permission_hidden" | "unsupported";
+export type SecretsIamState =
+  | "exact"
+  | "partial"
+  | "unresolved"
+  | "stale"
+  | "permission_hidden"
+  | "unsupported";
 
 export interface SecretsIamInput {
   readonly limit?: number;
@@ -12,14 +18,23 @@ export interface SecretsIamInput {
 export interface SecretsIamReview {
   readonly input: Required<SecretsIamInput>;
   readonly postureGaps: SecretsIamSection<SecretsIamPostureGaps> | SecretsIamSkippedSection;
-  readonly privilegeObservations: SecretsIamSection<SecretsIamPrivilegeObservations> | SecretsIamSkippedSection;
-  readonly secretAccessPaths: SecretsIamSection<SecretsIamSecretAccessPaths> | SecretsIamSkippedSection;
+  readonly privilegeObservations:
+    | SecretsIamSection<SecretsIamPrivilegeObservations>
+    | SecretsIamSkippedSection;
+  readonly secretAccessPaths:
+    | SecretsIamSection<SecretsIamSecretAccessPaths>
+    | SecretsIamSkippedSection;
   readonly summary: SecretsIamSection<SecretsIamPostureSummary> | SecretsIamSkippedSection;
   readonly trustChains: SecretsIamSection<SecretsIamTrustChains> | SecretsIamSkippedSection;
 }
 
 export type SecretsIamSection<TData> =
-  | { readonly data: TData; readonly source: string; readonly status: "ready"; readonly truth: EshuTruth | null }
+  | {
+      readonly data: TData;
+      readonly source: string;
+      readonly status: "ready";
+      readonly truth: EshuTruth | null;
+    }
   | { readonly error: string; readonly source: string; readonly status: "unavailable" };
 
 export interface SecretsIamSkippedSection {
@@ -227,12 +242,12 @@ const sourcePaths = {
   privilegeObservations: "/api/v0/secrets-iam/privilege-posture-observations",
   secretAccessPaths: "/api/v0/secrets-iam/secret-access-paths",
   summary: "/api/v0/secrets-iam/posture-summary",
-  trustChains: "/api/v0/secrets-iam/identity-trust-chains"
+  trustChains: "/api/v0/secrets-iam/identity-trust-chains",
 } as const;
 
 export async function loadSecretsIamPosture(
   client: EshuApiClient,
-  rawInput: SecretsIamInput
+  rawInput: SecretsIamInput,
 ): Promise<SecretsIamReview> {
   const input = normalizeInput(rawInput);
   if (input.scopeId.length === 0) {
@@ -243,24 +258,38 @@ export async function loadSecretsIamPosture(
       privilegeObservations: skipped(sourcePaths.privilegeObservations, reason),
       secretAccessPaths: skipped(sourcePaths.secretAccessPaths, reason),
       summary: skipped(sourcePaths.summary, reason),
-      trustChains: skipped(sourcePaths.trustChains, reason)
+      trustChains: skipped(sourcePaths.trustChains, reason),
     };
   }
-  const [summary, trustChains, privilegeObservations, secretAccessPaths, postureGaps] = await Promise.all([
-    loadSection(sourcePaths.summary, () => client.get<SummaryWire>(summaryPath(input)), normalizeSummary),
-    loadSection(sourcePaths.trustChains, () => client.get<TrustChainsWire>(listPath(sourcePaths.trustChains, input)), normalizeTrustChains),
-    loadSection(
-      sourcePaths.privilegeObservations,
-      () => client.get<PrivilegeObservationsWire>(listPath(sourcePaths.privilegeObservations, input)),
-      normalizePrivilegeObservations
-    ),
-    loadSection(
-      sourcePaths.secretAccessPaths,
-      () => client.get<SecretAccessPathsWire>(listPath(sourcePaths.secretAccessPaths, input)),
-      normalizeSecretAccessPaths
-    ),
-    loadSection(sourcePaths.postureGaps, () => client.get<PostureGapsWire>(listPath(sourcePaths.postureGaps, input)), normalizePostureGaps)
-  ]);
+  const [summary, trustChains, privilegeObservations, secretAccessPaths, postureGaps] =
+    await Promise.all([
+      loadSection(
+        sourcePaths.summary,
+        () => client.get<SummaryWire>(summaryPath(input)),
+        normalizeSummary,
+      ),
+      loadSection(
+        sourcePaths.trustChains,
+        () => client.get<TrustChainsWire>(listPath(sourcePaths.trustChains, input)),
+        normalizeTrustChains,
+      ),
+      loadSection(
+        sourcePaths.privilegeObservations,
+        () =>
+          client.get<PrivilegeObservationsWire>(listPath(sourcePaths.privilegeObservations, input)),
+        normalizePrivilegeObservations,
+      ),
+      loadSection(
+        sourcePaths.secretAccessPaths,
+        () => client.get<SecretAccessPathsWire>(listPath(sourcePaths.secretAccessPaths, input)),
+        normalizeSecretAccessPaths,
+      ),
+      loadSection(
+        sourcePaths.postureGaps,
+        () => client.get<PostureGapsWire>(listPath(sourcePaths.postureGaps, input)),
+        normalizePostureGaps,
+      ),
+    ]);
   return { input, postureGaps, privilegeObservations, secretAccessPaths, summary, trustChains };
 }
 
@@ -271,7 +300,7 @@ async function loadSection<TWire, TData>(
     readonly error: { readonly code: string; readonly message: string } | null;
     readonly truth: EshuTruth | null;
   }>,
-  normalize: (wire: TWire) => TData
+  normalize: (wire: TWire) => TData,
 ): Promise<SecretsIamSection<TData>> {
   try {
     const envelope = await load();
@@ -279,7 +308,11 @@ async function loadSection<TWire, TData>(
     if (envelope.data === null) throw new Error("Eshu envelope success response is missing data");
     return { data: normalize(envelope.data), source, status: "ready", truth: envelope.truth };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "request failed", source, status: "unavailable" };
+    return {
+      error: error instanceof Error ? error.message : "request failed",
+      source,
+      status: "unavailable",
+    };
   }
 }
 
@@ -291,7 +324,7 @@ function normalizeInput(input: SecretsIamInput): Required<SecretsIamInput> {
   return {
     limit: clampInt(input.limit, 25, 1, 200),
     scopeId: nonEmpty(input.scopeId),
-    state: nonEmpty(input.state)
+    state: nonEmpty(input.state),
   };
 }
 
@@ -317,7 +350,7 @@ function normalizeSummary(wire: SummaryWire): SecretsIamPostureSummary {
     privilegeObservationsByRiskType: buckets(summary.privilege_observations_by_risk_type),
     privilegeObservationsBySeverity: buckets(summary.privilege_observations_by_severity),
     scopeId: wire.scope_id ?? "",
-    secretAccessPathsByState: buckets(summary.secret_access_paths_by_state)
+    secretAccessPathsByState: buckets(summary.secret_access_paths_by_state),
   };
 }
 
@@ -336,20 +369,24 @@ function normalizeTrustChains(wire: TrustChainsWire): SecretsIamTrustChains {
       vaultMountJoinKey: row.vault_mount_join_key ?? "",
       vaultPolicyJoinKeys: row.vault_policy_join_keys ?? [],
       workloadKind: row.workload_kind ?? "",
-      workloadObjectId: row.workload_object_id ?? ""
+      workloadObjectId: row.workload_object_id ?? "",
     })),
     count: wire.count ?? 0,
     limit: wire.limit ?? 0,
     nextCursor: wire.next_cursor ? { afterChainId: wire.next_cursor.after_chain_id } : null,
-    truncated: wire.truncated ?? false
+    truncated: wire.truncated ?? false,
   };
 }
 
-function normalizePrivilegeObservations(wire: PrivilegeObservationsWire): SecretsIamPrivilegeObservations {
+function normalizePrivilegeObservations(
+  wire: PrivilegeObservationsWire,
+): SecretsIamPrivilegeObservations {
   return {
     count: wire.count ?? 0,
     limit: wire.limit ?? 0,
-    nextCursor: wire.next_cursor ? { afterObservationId: wire.next_cursor.after_observation_id } : null,
+    nextCursor: wire.next_cursor
+      ? { afterObservationId: wire.next_cursor.after_observation_id }
+      : null,
     observations: (wire.privilege_posture_observations ?? []).map((row) => ({
       confidence: row.confidence ?? "",
       evidenceFactIds: row.evidence_fact_ids ?? [],
@@ -358,9 +395,9 @@ function normalizePrivilegeObservations(wire: PrivilegeObservationsWire): Secret
       riskType: row.risk_type ?? "",
       severity: row.severity ?? "",
       state: row.state ?? "",
-      subjectFingerprint: row.subject_fingerprint ?? ""
+      subjectFingerprint: row.subject_fingerprint ?? "",
     })),
-    truncated: wire.truncated ?? false
+    truncated: wire.truncated ?? false,
   };
 }
 
@@ -378,9 +415,9 @@ function normalizeSecretAccessPaths(wire: SecretAccessPathsWire): SecretsIamSecr
       pathId: row.path_id ?? "",
       state: row.state ?? "",
       vaultMountJoinKey: row.vault_mount_join_key ?? "",
-      vaultPolicyJoinKey: row.vault_policy_join_key ?? ""
+      vaultPolicyJoinKey: row.vault_policy_join_key ?? "",
     })),
-    truncated: wire.truncated ?? false
+    truncated: wire.truncated ?? false,
   };
 }
 
@@ -395,11 +432,11 @@ function normalizePostureGaps(wire: PostureGapsWire): SecretsIamPostureGaps {
       reason: row.reason ?? "",
       serviceAccountJoinKey: row.service_account_join_key ?? "",
       state: row.state ?? "",
-      unsupportedLayers: row.unsupported_layers ?? []
+      unsupportedLayers: row.unsupported_layers ?? [],
     })),
     limit: wire.limit ?? 0,
     nextCursor: wire.next_cursor ? { afterGapId: wire.next_cursor.after_gap_id } : null,
-    truncated: wire.truncated ?? false
+    truncated: wire.truncated ?? false,
   };
 }
 

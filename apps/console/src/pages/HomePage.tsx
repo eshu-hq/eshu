@@ -46,9 +46,9 @@ export function HomePage(): React.JSX.Element {
       ) : null}
       <SearchCommand
         candidates={candidates}
-        onSelect={(candidate) =>
-          navigate(`/workspace/${candidate.kind}/${encodeURIComponent(candidate.id)}`)
-        }
+        onSelect={(candidate) => {
+          void navigate(`/workspace/${candidate.kind}/${encodeURIComponent(candidate.id)}`);
+        }}
       />
     </section>
   );

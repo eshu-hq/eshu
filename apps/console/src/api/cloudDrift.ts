@@ -27,7 +27,7 @@ import type {
   UnmanagedCloudResourceFinding,
   UnmanagedCloudResourcesPage,
   UnmanagedFindingWire,
-  UnmanagedListWire
+  UnmanagedListWire,
 } from "./cloudDriftTypes";
 import type { EshuTruth } from "./envelope";
 import { EshuEnvelopeError, unwrapEnvelope } from "./envelope";
@@ -42,14 +42,17 @@ export type {
   TerraformImportPlanCandidate,
   TerraformImportPlanPage,
   UnmanagedCloudResourceFinding,
-  UnmanagedCloudResourcesPage
+  UnmanagedCloudResourcesPage,
 } from "./cloudDriftTypes";
 
 export async function loadCloudRuntimeDriftFindings(
   client: EshuApiClient,
-  query: CloudDriftQuery
+  query: CloudDriftQuery,
 ): Promise<CloudRuntimeDriftPage> {
-  const env = await client.post<DriftListWire>("/api/v0/cloud/runtime-drift/findings", cloudRuntimeRequest(query));
+  const env = await client.post<DriftListWire>(
+    "/api/v0/cloud/runtime-drift/findings",
+    cloudRuntimeRequest(query),
+  );
   if (env.error) throw new EshuEnvelopeError(env.error);
   const { data, truth } = unwrapEnvelope(env);
   return {
@@ -61,15 +64,18 @@ export async function loadCloudRuntimeDriftFindings(
     story: str(data.story),
     totalFindingsCount: numberOr(data.total_findings_count, 0),
     truncated: data.truncated === true,
-    truth: truthFromEnvelope(truth)
+    truth: truthFromEnvelope(truth),
   };
 }
 
 export async function loadAwsRuntimeDriftFindings(
   client: EshuApiClient,
-  query: CloudDriftQuery
+  query: CloudDriftQuery,
 ): Promise<AwsRuntimeDriftPage> {
-  const env = await client.post<DriftListWire>("/api/v0/aws/runtime-drift/findings", awsRuntimeRequest(query));
+  const env = await client.post<DriftListWire>(
+    "/api/v0/aws/runtime-drift/findings",
+    awsRuntimeRequest(query),
+  );
   if (env.error) throw new EshuEnvelopeError(env.error);
   const { data, truth } = unwrapEnvelope(env);
   return {
@@ -80,15 +86,18 @@ export async function loadAwsRuntimeDriftFindings(
     story: str(data.story),
     totalFindingsCount: numberOr(data.total_findings_count, 0),
     truncated: data.truncated === true,
-    truth: truthFromEnvelope(truth)
+    truth: truthFromEnvelope(truth),
   };
 }
 
 export async function loadUnmanagedCloudResources(
   client: EshuApiClient,
-  query: CloudDriftQuery
+  query: CloudDriftQuery,
 ): Promise<UnmanagedCloudResourcesPage> {
-  const env = await client.post<UnmanagedListWire>("/api/v0/iac/unmanaged-resources", awsRuntimeRequest(query));
+  const env = await client.post<UnmanagedListWire>(
+    "/api/v0/iac/unmanaged-resources",
+    awsRuntimeRequest(query),
+  );
   if (env.error) throw new EshuEnvelopeError(env.error);
   const { data, truth } = unwrapEnvelope(env);
   return {
@@ -99,15 +108,18 @@ export async function loadUnmanagedCloudResources(
     story: str(data.story),
     totalFindingsCount: numberOr(data.total_findings_count, 0),
     truncated: data.truncated === true,
-    truth: truthFromEnvelope(truth)
+    truth: truthFromEnvelope(truth),
   };
 }
 
 export async function loadTerraformImportPlanCandidates(
   client: EshuApiClient,
-  query: CloudDriftQuery
+  query: CloudDriftQuery,
 ): Promise<TerraformImportPlanPage> {
-  const env = await client.post<ImportPlanWire>("/api/v0/iac/terraform-import-plan/candidates", awsRuntimeRequest(query));
+  const env = await client.post<ImportPlanWire>(
+    "/api/v0/iac/terraform-import-plan/candidates",
+    awsRuntimeRequest(query),
+  );
   if (env.error) throw new EshuEnvelopeError(env.error);
   const { data, truth } = unwrapEnvelope(env);
   return {
@@ -120,20 +132,20 @@ export async function loadTerraformImportPlanCandidates(
     story: str(data.story),
     totalFindingsCount: numberOr(data.total_findings_count, 0),
     truncated: data.truncated === true,
-    truth: truthFromEnvelope(truth)
+    truth: truthFromEnvelope(truth),
   };
 }
 
 export async function loadIaCManagementExplanation(
   client: EshuApiClient,
-  query: CloudDriftExactQuery
+  query: CloudDriftExactQuery,
 ): Promise<IaCManagementExplanation> {
   const env = await client.post<ExplanationWire>("/api/v0/iac/management-status/explain", {
     account_id: clean(query.accountId),
     arn: query.arn,
     finding_kinds: query.findingKinds,
     region: clean(query.region),
-    scope_id: clean(query.scopeId)
+    scope_id: clean(query.scopeId),
   });
   if (env.error) throw new EshuEnvelopeError(env.error);
   const { data } = unwrapEnvelope(env);
@@ -141,33 +153,39 @@ export async function loadIaCManagementExplanation(
     arn: str(data.arn) || query.arn,
     evidenceGroups: (data.evidence_groups ?? []).map(evidenceGroupFromWire),
     safetyOutcome: safetyGateFromWire(data.safety_gate).outcome,
-    story: str(data.story)
+    story: str(data.story),
   };
 }
 
 function cloudRuntimeRequest(query: CloudDriftQuery): Record<string, unknown> {
-  return compactRequest({
-    account_id: clean(query.accountId),
-    finding_kinds: query.findingKinds,
-    limit: query.limit,
-    offset: query.offset,
-    project_id: clean(query.projectId),
-    provider: clean(query.provider),
-    scope_id: clean(query.scopeId),
-    subscription_id: clean(query.subscriptionId)
-  }, ["finding_kinds"]);
+  return compactRequest(
+    {
+      account_id: clean(query.accountId),
+      finding_kinds: query.findingKinds,
+      limit: query.limit,
+      offset: query.offset,
+      project_id: clean(query.projectId),
+      provider: clean(query.provider),
+      scope_id: clean(query.scopeId),
+      subscription_id: clean(query.subscriptionId),
+    },
+    ["finding_kinds"],
+  );
 }
 
 function awsRuntimeRequest(query: CloudDriftQuery): Record<string, unknown> {
-  return compactRequest({
-    account_id: clean(query.accountId),
-    arn: clean(query.arn),
-    finding_kinds: query.findingKinds,
-    limit: query.limit,
-    offset: query.offset,
-    region: clean(query.region),
-    scope_id: clean(query.scopeId)
-  }, ["finding_kinds"]);
+  return compactRequest(
+    {
+      account_id: clean(query.accountId),
+      arn: clean(query.arn),
+      finding_kinds: query.findingKinds,
+      limit: query.limit,
+      offset: query.offset,
+      region: clean(query.region),
+      scope_id: clean(query.scopeId),
+    },
+    ["finding_kinds"],
+  );
 }
 
 function cloudRuntimeFindingFromWire(wire: RuntimeDriftFindingWire): CloudRuntimeDriftFinding {
@@ -185,7 +203,7 @@ function cloudRuntimeFindingFromWire(wire: RuntimeDriftFindingWire): CloudRuntim
     recommendedAction: str(wire.recommended_action),
     safetyOutcome: gate.outcome,
     scopeId: str(wire.scope_id),
-    sourceState: str(wire.source_state)
+    sourceState: str(wire.source_state),
   };
 }
 
@@ -204,7 +222,7 @@ function awsRuntimeFindingFromWire(wire: RuntimeDriftFindingWire): AwsRuntimeDri
     promotionReason: str(wire.promotion_reason),
     provider: str(wire.provider),
     region: str(wire.region),
-    safetyOutcome: gate.outcome
+    safetyOutcome: gate.outcome,
   };
 }
 
@@ -224,7 +242,7 @@ function unmanagedFindingFromWire(wire: UnmanagedFindingWire): UnmanagedCloudRes
     resourceId: str(wire.resource_id),
     resourceType: str(wire.resource_type),
     safetyOutcome: gate.outcome,
-    warningFlags: stringList(wire.warning_flags)
+    warningFlags: stringList(wire.warning_flags),
   };
 }
 
@@ -245,7 +263,7 @@ function importCandidateFromWire(wire: ImportCandidateWire): TerraformImportPlan
     status: str(wire.status),
     suggestedResourceAddress: str(wire.suggested_resource_address),
     terraformResourceType: str(wire.terraform_resource_type),
-    warnings: stringList(wire.warnings)
+    warnings: stringList(wire.warnings),
   };
 }
 
@@ -256,9 +274,9 @@ function evidenceGroupFromWire(wire: EvidenceGroupWire): IaCManagementEvidenceGr
       evidenceType: str(item.evidence_type),
       id: str(item.id),
       key: str(item.key),
-      value: str(item.value)
+      value: str(item.value),
     })),
-    layer: str(wire.layer)
+    layer: str(wire.layer),
   };
 }
 
@@ -270,7 +288,7 @@ function safetyGateFromWire(wire: SafetyGateWire | undefined): CloudDriftSafetyG
     redactions: stringList(wire?.redactions),
     refusedActions: stringList(wire?.refused_actions),
     reviewRequired: wire?.review_required === true,
-    warnings: stringList(wire?.warnings)
+    warnings: stringList(wire?.warnings),
   };
 }
 
@@ -279,7 +297,7 @@ function truthFromEnvelope(truth: EshuTruth): CloudDriftTruth {
     capability: truth.capability,
     freshness: truth.freshness.state,
     level: truth.level,
-    profile: truth.profile
+    profile: truth.profile,
   };
 }
 
@@ -310,7 +328,7 @@ function stringList(value: readonly string[] | undefined): readonly string[] {
 
 function compactRequest(
   input: Record<string, unknown>,
-  keepUndefined: readonly string[] = []
+  keepUndefined: readonly string[] = [],
 ): Record<string, unknown> {
   const keep = new Set(keepUndefined);
   const out: Record<string, unknown> = {};

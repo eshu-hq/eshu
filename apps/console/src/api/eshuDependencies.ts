@@ -49,7 +49,7 @@ export function dependencyRowFromRecord(record: DependencyRecord, index: number)
     range: record.dependency_range ?? "",
     dependencyType: record.dependency_type ?? "",
     optional: Boolean(record.optional),
-    edgeId: record.edge_id || `dep-${index}`
+    edgeId: record.edge_id || `dep-${index}`,
   };
 }
 
@@ -73,7 +73,7 @@ export function dependenciesPath(query: DependencyQuery): string {
 // forward/reverse lookups.
 export async function loadDependencies(
   client: EshuApiClient,
-  query: DependencyQuery
+  query: DependencyQuery,
 ): Promise<DependencyPage> {
   const env = await client.get<DependenciesResponse>(dependenciesPath(query));
   if (env.error) throw new EshuEnvelopeError(env.error);
@@ -85,9 +85,10 @@ export async function loadDependencies(
     rows,
     direction,
     truncated: Boolean(env.data?.truncated),
-    nextCursor: cursor?.after_name && cursor?.after_edge
-      ? { afterName: cursor.after_name, afterEdge: cursor.after_edge }
-      : null,
-    truth: env.truth
+    nextCursor:
+      cursor?.after_name && cursor?.after_edge
+        ? { afterName: cursor.after_name, afterEdge: cursor.after_edge }
+        : null,
+    truth: env.truth,
   };
 }

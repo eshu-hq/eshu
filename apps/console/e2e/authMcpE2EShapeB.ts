@@ -22,7 +22,11 @@ import {
   enableRequireSSO,
 } from "./authE2ERequireSSOFlow.ts";
 import type { AuthE2EStep } from "./authE2EStepRecorder.ts";
-import { fetchStaticDiscoveryDocWithRetry, mcpInitialize, mcpToolsList } from "./authMcpE2EJsonRpc.ts";
+import {
+  fetchStaticDiscoveryDocWithRetry,
+  mcpInitialize,
+  mcpToolsList,
+} from "./authMcpE2EJsonRpc.ts";
 import {
   assertScriptedTokenWorksAgainstMcp,
   mintJwtFromMockIdp,
@@ -104,7 +108,10 @@ export async function runShapeB(
     const loginContext = await ctx.browser.newContext({ baseURL: ctx.baseUrl });
     try {
       const loginPage = await loginContext.newPage();
-      await loginPage.goto("/login?tenant_id=default", { waitUntil: "domcontentloaded", timeout: navTimeoutMs });
+      await loginPage.goto("/login?tenant_id=default", {
+        waitUntil: "domcontentloaded",
+        timeout: navTimeoutMs,
+      });
       await loginPage.waitForSelector(".btn-sso", { timeout: navTimeoutMs });
       const count = await loginPage.locator(".btn-sso").count();
       if (count < 1) {
@@ -136,10 +143,14 @@ export async function runShapeB(
       throw new Error(`discovery resource = ${String(resource)}, want ${ctx.mcpBase}`);
     }
     if (!servers || servers.length !== 1 || servers[0] !== memberOidcIssuer) {
-      throw new Error(`discovery authorization_servers = ${JSON.stringify(servers)}, want [${memberOidcIssuer}]`);
+      throw new Error(
+        `discovery authorization_servers = ${JSON.stringify(servers)}, want [${memberOidcIssuer}]`,
+      );
     }
     if (!bearerMethods || bearerMethods.length !== 1 || bearerMethods[0] !== "header") {
-      throw new Error(`discovery bearer_methods_supported = ${JSON.stringify(bearerMethods)}, want [header]`);
+      throw new Error(
+        `discovery bearer_methods_supported = ${JSON.stringify(bearerMethods)}, want [header]`,
+      );
     }
     if (!scopes || !scopes.includes("groups")) {
       throw new Error(`discovery scopes_supported = ${JSON.stringify(scopes)}, missing "groups"`);
@@ -162,7 +173,9 @@ export async function runShapeB(
   await step("shapeB_precedence_personal_token_no_challenge_header", async () => {
     const res = await mcpInitialize(ctx.mcpBase, personalToken);
     if (res.httpStatus !== 200) {
-      throw new Error(`shape A's personal token expected 200 with OIDC active, got ${res.httpStatus}: ${res.bodyText}`);
+      throw new Error(
+        `shape A's personal token expected 200 with OIDC active, got ${res.httpStatus}: ${res.bodyText}`,
+      );
     }
     if (res.wwwAuthenticate !== null) {
       throw new Error(
@@ -194,8 +207,14 @@ export async function runShapeB(
     // this tenant (only the member-mapped mock-oidc-idp is) — a token it
     // signs is pre-match "not a recognized issued token"
     // (ErrBearerCredentialUnrecognized), which DOES steer to discovery.
-    const mockOidcAdminBase = rewriteInNetworkHost("http://mock-oidc-idp-admin:8080", ctx.hostRewrite);
-    const unknownIssuerToken = await mintJwtFromMockIdp(mockOidcAdminBase, String(discoveryDoc.resource));
+    const mockOidcAdminBase = rewriteInNetworkHost(
+      "http://mock-oidc-idp-admin:8080",
+      ctx.hostRewrite,
+    );
+    const unknownIssuerToken = await mintJwtFromMockIdp(
+      mockOidcAdminBase,
+      String(discoveryDoc.resource),
+    );
     const res = await mcpInitialize(ctx.mcpBase, unknownIssuerToken);
     if (res.httpStatus !== 401) {
       throw new Error(`unknown-issuer JWT expected 401, got ${res.httpStatus}`);
@@ -240,7 +259,9 @@ export async function runShapeB(
   await step("shapeB_require_sso_personal_token_still_works", async () => {
     const res = await mcpToolsList(ctx.mcpBase, personalToken);
     if (res.httpStatus !== 200) {
-      throw new Error(`personal token expected 200 after require_sso flip, got ${res.httpStatus}: ${res.bodyText}`);
+      throw new Error(
+        `personal token expected 200 after require_sso flip, got ${res.httpStatus}: ${res.bodyText}`,
+      );
     }
     return "personal token still authenticates against MCP after require_sso=true (tokens are not sessions)";
   });
@@ -248,7 +269,9 @@ export async function runShapeB(
   await step("shapeB_require_sso_oauth_bearer_still_works", async () => {
     const res = await mcpToolsList(ctx.mcpBase, oauthAccessToken);
     if (res.httpStatus !== 200) {
-      throw new Error(`OAuth bearer expected 200 after require_sso flip, got ${res.httpStatus}: ${res.bodyText}`);
+      throw new Error(
+        `OAuth bearer expected 200 after require_sso flip, got ${res.httpStatus}: ${res.bodyText}`,
+      );
     }
     return "OAuth-minted bearer token still authenticates against MCP after require_sso=true";
   });
@@ -258,7 +281,11 @@ export async function runShapeB(
     // is itself still usable. The context is NOT closed here — the leakage
     // module reuses it as the AllScopes reader (see ShapeBResult); the runner
     // closes it after leakage finishes.
-    const result = await apiFetchInPage(ssoAdminContext!.pages()[0]!, "GET", "/api/v0/auth/admin/sign-in-policy");
+    const result = await apiFetchInPage(
+      ssoAdminContext!.pages()[0]!,
+      "GET",
+      "/api/v0/auth/admin/sign-in-policy",
+    );
     if (result.status !== 200) {
       throw new Error(`SSO-admin session read after the flip expected 200, got ${result.status}`);
     }

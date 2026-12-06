@@ -33,7 +33,11 @@ interface AsyncStateGuardProps {
  * state (including empty-200). Callers retain full control over the empty-row
  * presentation inside children.
  */
-export function AsyncStateGuard({ provenance, label, children }: AsyncStateGuardProps): React.JSX.Element {
+export function AsyncStateGuard({
+  provenance,
+  label,
+  children,
+}: AsyncStateGuardProps): React.JSX.Element {
   if (provenance === "loading") {
     return (
       <div className="async-guard-loading" role="status" aria-label={`Loading ${label}`}>
@@ -45,7 +49,8 @@ export function AsyncStateGuard({ provenance, label, children }: AsyncStateGuard
   if (provenance === "unavailable") {
     return (
       <p className="empty async-guard-error">
-        {label.charAt(0).toUpperCase() + label.slice(1)} data unavailable — the API did not respond for this section.
+        {label.charAt(0).toUpperCase() + label.slice(1)} data unavailable — the API did not respond
+        for this section.
       </p>
     );
   }

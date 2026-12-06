@@ -97,29 +97,26 @@ interface NextCallRecord {
 export async function loadCodeTopicInvestigation({
   client,
   repoName,
-  serviceName
+  serviceName,
 }: {
   readonly client: EshuApiClient;
   readonly repoName: string;
   readonly serviceName: string;
 }): Promise<CodeTopicInvestigation> {
   const topic = `${serviceName} route handlers, outbound client calls, and deployment manifests`;
-  const response = await client.postJson<CodeTopicResponse>(
-    "/api/v0/code/topics/investigate",
-    {
-      intent: "runtime_surface",
-      limit: 8,
-      offset: 0,
-      repo_id: repoName,
-      topic
-    }
-  );
+  const response = await client.postJson<CodeTopicResponse>("/api/v0/code/topics/investigate", {
+    intent: "runtime_surface",
+    limit: 8,
+    offset: 0,
+    repo_id: repoName,
+    topic,
+  });
   return normalizeCodeTopicInvestigation(response, topic);
 }
 
 export function normalizeCodeTopicInvestigation(
   response: CodeTopicResponse,
-  fallbackTopic: string
+  fallbackTopic: string,
 ): CodeTopicInvestigation {
   const coverage = response.coverage ?? {};
   const evidenceGroups = presentableEvidenceGroups(response.evidence_groups ?? []);
@@ -127,7 +124,7 @@ export function normalizeCodeTopicInvestigation(
     .filter((file) => !isNoisySourcePath(file.relative_path ?? ""))
     .map((file) => ({
       language: nonEmpty(file.language, "unknown"),
-      relativePath: nonEmpty(file.relative_path, "source pending")
+      relativePath: nonEmpty(file.relative_path, "source pending"),
     }));
   return {
     callGraphHandles: nextCallRows(response.call_graph_handles ?? []),
@@ -136,7 +133,7 @@ export function normalizeCodeTopicInvestigation(
       limit: coverage.limit ?? 0,
       returnedCount: evidenceGroups.length,
       searchedTerms: coverage.searched_terms ?? [],
-      truncated: coverage.truncated ?? false
+      truncated: coverage.truncated ?? false,
     },
     evidenceGroups,
     matchedFiles,
@@ -145,15 +142,15 @@ export function normalizeCodeTopicInvestigation(
       entityType: nonEmpty(symbol.entity_type, "entity"),
       language: nonEmpty(symbol.language, "unknown"),
       rank: symbol.rank ?? 0,
-      relativePath: nonEmpty(symbol.relative_path, "source pending")
+      relativePath: nonEmpty(symbol.relative_path, "source pending"),
     })),
     nextCalls: presentableNextCalls(response.recommended_next_calls ?? [], evidenceGroups),
-    topic: nonEmpty(response.topic, fallbackTopic)
+    topic: nonEmpty(response.topic, fallbackTopic),
   };
 }
 
 function presentableEvidenceGroups(
-  groups: readonly EvidenceGroupRecord[]
+  groups: readonly EvidenceGroupRecord[],
 ): readonly CodeTopicEvidenceGroup[] {
   return groups
     .filter((group) => !isNoisySourcePath(group.relative_path ?? ""))
@@ -166,14 +163,14 @@ function presentableEvidenceGroups(
       rank: group.rank ?? 0,
       relativePath: nonEmpty(group.relative_path, "source pending"),
       score: group.score ?? 0,
-      sourceKind: nonEmpty(group.source_kind, "content")
+      sourceKind: nonEmpty(group.source_kind, "content"),
     }))
     .sort(compareEvidenceGroupsForConsole);
 }
 
 function compareEvidenceGroupsForConsole(
   left: CodeTopicEvidenceGroup,
-  right: CodeTopicEvidenceGroup
+  right: CodeTopicEvidenceGroup,
 ): number {
   const priorityDelta = evidenceDisplayPriority(left) - evidenceDisplayPriority(right);
   if (priorityDelta !== 0) {
@@ -211,17 +208,17 @@ function evidenceDisplayPriority(group: CodeTopicEvidenceGroup): number {
 function isNoisySourcePath(path: string): boolean {
   const normalized = path.toLowerCase();
   return /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|npm-shrinkwrap\.json)$/.test(
-    normalized
+    normalized,
   );
 }
 
 function presentableNextCalls(
   globalCalls: readonly NextCallRecord[],
-  evidenceGroups: readonly CodeTopicEvidenceGroup[]
+  evidenceGroups: readonly CodeTopicEvidenceGroup[],
 ): readonly CodeTopicNextCall[] {
   const calls = [
     ...nextCallRows(globalCalls),
-    ...evidenceGroups.flatMap((group) => group.nextCalls)
+    ...evidenceGroups.flatMap((group) => group.nextCalls),
   ].filter((call) => !isNoisyNextCall(call));
   const seen = new Set<string>();
   return calls.filter((call) => {
@@ -242,7 +239,7 @@ function isNoisyNextCall(call: CodeTopicNextCall): boolean {
 function nextCallRows(calls: readonly NextCallRecord[]): readonly CodeTopicNextCall[] {
   return calls.map((call) => ({
     args: call.args ?? {},
-    tool: nonEmpty(call.tool, "tool")
+    tool: nonEmpty(call.tool, "tool"),
   }));
 }
 

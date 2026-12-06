@@ -87,10 +87,26 @@ export function LocationProbe(): React.JSX.Element {
 
 export function BackButton(): React.JSX.Element {
   const navigate = useNavigate();
-  return <button onClick={() => navigate(-1)}>Browser back</button>;
+  return (
+    <button
+      onClick={() => {
+        void navigate(-1);
+      }}
+    >
+      Browser back
+    </button>
+  );
 }
 
 export function NavigateArchiveButton(): React.JSX.Element {
   const navigate = useNavigate();
-  return <button onClick={() => navigate("/iac?q=archive")}>Navigate to archive</button>;
+  return (
+    <button
+      onClick={() => {
+        void navigate("/iac?q=archive");
+      }}
+    >
+      Navigate to archive
+    </button>
+  );
 }

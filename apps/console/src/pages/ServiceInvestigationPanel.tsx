@@ -1,7 +1,7 @@
 import type { ServiceInvestigation } from "../api/serviceInvestigation";
 
 export function ServiceInvestigationPanel({
-  investigation
+  investigation,
 }: {
   readonly investigation: ServiceInvestigation;
 }): React.JSX.Element | null {
@@ -39,7 +39,7 @@ export function ServiceInvestigationPanel({
 }
 
 function EvidenceFamilies({
-  families
+  families,
 }: {
   readonly families: readonly string[];
 }): React.JSX.Element {
@@ -56,7 +56,7 @@ function EvidenceFamilies({
 }
 
 function InvestigationFindings({
-  findings
+  findings,
 }: {
   readonly findings: readonly ServiceInvestigation["findings"][number][];
 }): React.JSX.Element {
@@ -77,7 +77,7 @@ function InvestigationFindings({
 }
 
 function RecommendedCalls({
-  calls
+  calls,
 }: {
   readonly calls: readonly ServiceInvestigation["nextCalls"][number][];
 }): React.JSX.Element {
@@ -85,20 +85,22 @@ function RecommendedCalls({
     <section>
       <h3>Next drilldowns</h3>
       <div className="service-investigation-list">
-        {dedupeCalls(calls).slice(0, 4).map((call) => (
-          <article key={`${call.tool}:${JSON.stringify(call.arguments)}`}>
-            <strong>{call.reason}</strong>
-            <p>{humanToolLabel(call.tool)}</p>
-            <small>{argumentSummary(call.arguments)}</small>
-          </article>
-        ))}
+        {dedupeCalls(calls)
+          .slice(0, 4)
+          .map((call) => (
+            <article key={`${call.tool}:${JSON.stringify(call.arguments)}`}>
+              <strong>{call.reason}</strong>
+              <p>{humanToolLabel(call.tool)}</p>
+              <small>{argumentSummary(call.arguments)}</small>
+            </article>
+          ))}
       </div>
     </section>
   );
 }
 
 function RepositoryScope({
-  repositories
+  repositories,
 }: {
   readonly repositories: readonly ServiceInvestigation["repositories"][number][];
 }): React.JSX.Element {
@@ -126,7 +128,7 @@ function argumentSummary(argumentsValue: Record<string, unknown>): string {
 }
 
 function dedupeCalls(
-  calls: readonly ServiceInvestigation["nextCalls"][number][]
+  calls: readonly ServiceInvestigation["nextCalls"][number][],
 ): readonly ServiceInvestigation["nextCalls"][number][] {
   const seen = new Set<string>();
   return calls.filter((call) => {
@@ -140,10 +142,12 @@ function dedupeCalls(
 }
 
 function hasInvestigation(investigation: ServiceInvestigation): boolean {
-  return investigation.coverage.repositoryCount > 0 ||
+  return (
+    investigation.coverage.repositoryCount > 0 ||
     investigation.evidenceFamilies.length > 0 ||
     investigation.findings.length > 0 ||
-    investigation.nextCalls.length > 0;
+    investigation.nextCalls.length > 0
+  );
 }
 
 function coverageNarrative(investigation: ServiceInvestigation): string {
@@ -172,13 +176,16 @@ function humanToolLabel(tool: string): string {
     get_service_context: "Service context",
     get_service_story: "Service story",
     investigate_service: "Service investigation",
-    trace_deployment_chain: "Deployment chain"
+    trace_deployment_chain: "Deployment chain",
   };
   return labels[tool] ?? humanLabel(tool);
 }
 
 function humanList(values: readonly string[]): string {
-  return values.map(humanLabel).filter((value) => value.length > 0).join(", ");
+  return values
+    .map(humanLabel)
+    .filter((value) => value.length > 0)
+    .join(", ");
 }
 
 function humanLabel(value: string): string {

@@ -19,7 +19,9 @@ describe("InvestigationEvidencePacketReader", () => {
     expect(screen.getByText("Missing evidence")).toBeInTheDocument();
     expect(screen.getByText("runtime_image_identity")).toBeInTheDocument();
     expect(screen.getByText("Reproduce handles")).toBeInTheDocument();
-    expect(screen.getByText("/api/v0/investigations/supply-chain/impact/packet")).toBeInTheDocument();
+    expect(
+      screen.getByText("/api/v0/investigations/supply-chain/impact/packet"),
+    ).toBeInTheDocument();
     expect(screen.getAllByText("share_safe_v2").length).toBeGreaterThan(0);
   });
 });
@@ -39,6 +41,6 @@ function packet(): InvestigationEvidencePacket {
     schema: "investigation_evidence_packet.v2",
     semanticObservations: [],
     sourceFacts: [{ evidence_family: "supply_chain", fact_id: "fact:1" }],
-    validation: { valid: true }
+    validation: { valid: true },
   };
 }

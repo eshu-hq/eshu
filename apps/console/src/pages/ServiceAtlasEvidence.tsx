@@ -1,7 +1,7 @@
 import type { ServiceSpotlight } from "../api/serviceSpotlight";
 
 export function ServiceTrustStrip({
-  spotlight
+  spotlight,
 }: {
   readonly spotlight: ServiceSpotlight;
 }): React.JSX.Element {
@@ -10,24 +10,24 @@ export function ServiceTrustStrip({
   const items = [
     {
       label: "Coverage",
-      value: `${displayValue(coverage.state)} coverage`
+      value: `${displayValue(coverage.state)} coverage`,
     },
     {
       label: "Scope",
-      value: `${coverage.repositoryCount} repositories`
+      value: `${coverage.repositoryCount} repositories`,
     },
     {
       label: "Evidence",
-      value: `${families} evidence families`
+      value: `${families} evidence families`,
     },
     {
       label: "Truth",
-      value: `${displayValue(truthDisplayValue(spotlight.trust))} truth`
+      value: `${displayValue(truthDisplayValue(spotlight.trust))} truth`,
     },
     {
       label: "Payload",
-      value: coverage.truncated ? "Truncated" : "Not truncated"
-    }
+      value: coverage.truncated ? "Truncated" : "Not truncated",
+    },
   ];
   return (
     <dl className="service-atlas-trust-strip" aria-label="Service evidence confidence">
@@ -42,7 +42,7 @@ export function ServiceTrustStrip({
 }
 
 export function ServiceEvidenceRail({
-  spotlight
+  spotlight,
 }: {
   readonly spotlight: ServiceSpotlight;
 }): React.JSX.Element {
@@ -105,7 +105,7 @@ function truthDisplayValue(trust: ServiceSpotlight["trust"]): string {
 
 function EvidenceLabels({
   fallback,
-  labels
+  labels,
 }: {
   readonly fallback: string;
   readonly labels: readonly string[];

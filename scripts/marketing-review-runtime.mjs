@@ -28,7 +28,7 @@ export async function loadMarketingReviewEvaluator(repoRoot) {
     root: repoRoot,
     logLevel: "silent",
     server: { middlewareMode: true },
-    appType: "custom"
+    appType: "custom",
   });
   try {
     const moduleNamespace = await server.ssrLoadModule("/src/marketingReview.ts");
@@ -44,12 +44,12 @@ export async function startMarketingPreview(repoRoot, host) {
     root: repoRoot,
     preview: {
       host,
-      port: 0
-    }
+      port: 0,
+    },
   });
   return {
     server,
-    baseUrl: previewBaseUrlFromAddress(server.httpServer.address(), host)
+    baseUrl: previewBaseUrlFromAddress(server.httpServer.address(), host),
   };
 }
 

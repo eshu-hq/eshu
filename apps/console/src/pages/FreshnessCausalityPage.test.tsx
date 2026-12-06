@@ -22,13 +22,55 @@ function clientReturning(data: unknown): EshuApiClient {
 }
 
 const baseCauses = [
-  { cause: "pending_repo_generation", observed: false, observability: "runtime", detail: "d", next_check: { reason: "check generations" } },
-  { cause: "reducer_backlog", observed: false, observability: "runtime", detail: "d", next_check: { reason: "check queue" } },
-  { cause: "dead_lettered_domain", observed: false, observability: "runtime", detail: "d", next_check: { reason: "check dead letters" } },
-  { cause: "missing_collector_completion", observed: false, observability: "runtime", detail: "d", next_check: { reason: "check collectors" } },
-  { cause: "content_coverage_unavailable", observed: false, observability: "per_answer", detail: "d", next_check: { reason: "per answer" } },
-  { cause: "unsupported_profile", observed: false, observability: "per_answer", detail: "d", next_check: { reason: "per answer" } },
-  { cause: "retention_expired", observed: false, observability: "per_answer", detail: "d", next_check: { reason: "per answer" } },
+  {
+    cause: "pending_repo_generation",
+    observed: false,
+    observability: "runtime",
+    detail: "d",
+    next_check: { reason: "check generations" },
+  },
+  {
+    cause: "reducer_backlog",
+    observed: false,
+    observability: "runtime",
+    detail: "d",
+    next_check: { reason: "check queue" },
+  },
+  {
+    cause: "dead_lettered_domain",
+    observed: false,
+    observability: "runtime",
+    detail: "d",
+    next_check: { reason: "check dead letters" },
+  },
+  {
+    cause: "missing_collector_completion",
+    observed: false,
+    observability: "runtime",
+    detail: "d",
+    next_check: { reason: "check collectors" },
+  },
+  {
+    cause: "content_coverage_unavailable",
+    observed: false,
+    observability: "per_answer",
+    detail: "d",
+    next_check: { reason: "per answer" },
+  },
+  {
+    cause: "unsupported_profile",
+    observed: false,
+    observability: "per_answer",
+    detail: "d",
+    next_check: { reason: "per answer" },
+  },
+  {
+    cause: "retention_expired",
+    observed: false,
+    observability: "per_answer",
+    detail: "d",
+    next_check: { reason: "per answer" },
+  },
 ];
 
 describe("FreshnessCausalityPage", () => {
@@ -48,13 +90,17 @@ describe("FreshnessCausalityPage", () => {
       recent_transitions: [],
     });
     render(<FreshnessCausalityPage client={client} />);
-    expect(await screen.findByText("No freshness causes are currently observed in the runtime.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("No freshness causes are currently observed in the runtime."),
+    ).toBeInTheDocument();
     expect(screen.getByText(/state: fresh/)).toBeInTheDocument();
   });
 
   it("renders the building state with pending generation and reducer backlog observed", async () => {
     const causes = baseCauses.map((c) =>
-      c.cause === "pending_repo_generation" || c.cause === "reducer_backlog" ? { ...c, observed: true } : c,
+      c.cause === "pending_repo_generation" || c.cause === "reducer_backlog"
+        ? { ...c, observed: true }
+        : c,
     );
     const client = clientReturning({
       state: "building",
@@ -70,7 +116,9 @@ describe("FreshnessCausalityPage", () => {
   });
 
   it("renders the stale state with retraction transitions", async () => {
-    const causes = baseCauses.map((c) => (c.cause === "dead_lettered_domain" ? { ...c, observed: true } : c));
+    const causes = baseCauses.map((c) =>
+      c.cause === "dead_lettered_domain" ? { ...c, observed: true } : c,
+    );
     const client = clientReturning({
       state: "stale",
       scoped: false,
@@ -78,7 +126,13 @@ describe("FreshnessCausalityPage", () => {
       generations: { active: 2, pending: 0, completed: 0, superseded: 3, failed: 0 },
       pending_projection: { outstanding: 0, dead_letter: 2, domains: 1 },
       recent_transitions: [
-        { status: "superseded", trigger_kind: "push", freshness_hint: "retired", scope_id: "scope-1", generation_id: "gen-old" },
+        {
+          status: "superseded",
+          trigger_kind: "push",
+          freshness_hint: "retired",
+          scope_id: "scope-1",
+          generation_id: "gen-old",
+        },
       ],
     });
     render(<FreshnessCausalityPage client={client} />);
@@ -95,7 +149,9 @@ describe("FreshnessCausalityPage", () => {
       causes: baseCauses,
       generations: { active: 1, pending: 0, completed: 0, superseded: 1, failed: 0 },
       pending_projection: { outstanding: 0, dead_letter: 1, domains: 1 },
-      recent_transitions: [{ status: "superseded", trigger_kind: "push", freshness_hint: "retired" }],
+      recent_transitions: [
+        { status: "superseded", trigger_kind: "push", freshness_hint: "retired" },
+      ],
     });
     render(<FreshnessCausalityPage client={client} />);
     expect(await screen.findByText(/tenant-scoped view/)).toBeInTheDocument();
@@ -106,8 +162,12 @@ describe("FreshnessCausalityPage", () => {
   });
 
   it("renders an explicit unavailable state when the endpoint fails", async () => {
-    const client = { get: async () => ({ data: null, error: { code: "x", message: "down" }, truth: null }) } as unknown as EshuApiClient;
+    const client = {
+      get: async () => ({ data: null, error: { code: "x", message: "down" }, truth: null }),
+    } as unknown as EshuApiClient;
     render(<FreshnessCausalityPage client={client} />);
-    expect(await screen.findByText("Freshness causality unavailable from this source.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Freshness causality unavailable from this source."),
+    ).toBeInTheDocument();
   });
 });

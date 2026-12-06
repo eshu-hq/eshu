@@ -9,7 +9,7 @@ import type { GraphEdge, GraphNode } from "../console/types";
 export function graphNodeEvidencePanelData(node: GraphNode): EvidencePanelData {
   const facts: EvidencePanelFact[] = [
     { label: "Kind", value: node.kind },
-    { label: "Detail", value: node.sub ?? "" }
+    { label: "Detail", value: node.sub ?? "" },
   ];
   return {
     kindLabel: "Node evidence",
@@ -17,7 +17,7 @@ export function graphNodeEvidencePanelData(node: GraphNode): EvidencePanelData {
     truthLabel: node.truth ?? "",
     truth: null,
     facts,
-    ...sourceLinkFields(node)
+    ...sourceLinkFields(node),
   };
 }
 
@@ -30,18 +30,18 @@ export function graphNodeEvidencePanelData(node: GraphNode): EvidencePanelData {
 export function graphEdgeEvidencePanelData(
   edge: GraphEdge,
   fromLabel: string,
-  toLabel: string
+  toLabel: string,
 ): EvidencePanelData {
   const facts: EvidencePanelFact[] = [
     { label: "From", value: fromLabel },
     { label: "To", value: toLabel },
-    { label: "Layer", value: edge.layer }
+    { label: "Layer", value: edge.layer },
   ];
   const provenanceRows: EvidencePanelFact[] = [
     { label: "Confidence", value: edge.confidenceTier ?? "" },
     { label: "Truth state", value: edge.truthState ?? "" },
     { label: "Source family", value: edge.sourceFamily ?? "" },
-    { label: "Method", value: edge.method ?? "" }
+    { label: "Method", value: edge.method ?? "" },
   ];
   const sections: EvidencePanelSection[] = [];
   if (provenanceRows.some((row) => row.value.trim().length > 0)) {
@@ -54,7 +54,7 @@ export function graphEdgeEvidencePanelData(
     truth: null,
     facts,
     sections,
-    evidence: edge.evidence ?? []
+    evidence: edge.evidence ?? [],
   };
 }
 
@@ -72,7 +72,7 @@ function sourceLinkFields(node: GraphNode): { sourceHref?: string; sourceLabel?:
   }
   return {
     sourceHref: `/repositories/${encodeURIComponent(source.repoId)}/source?${params.toString()}`,
-    sourceLabel: sourceLabel(source)
+    sourceLabel: sourceLabel(source),
   };
 }
 

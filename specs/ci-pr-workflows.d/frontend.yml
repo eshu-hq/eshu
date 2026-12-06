@@ -29,6 +29,9 @@ workflows:
   - tests/lint-fixture/**
   - scripts/test-eslint-config.sh
   - scripts/verify-eslint-config.sh
+  - scripts/verify-eslint-ratchet.mjs
+  - scripts/lib/eslint-console-guard.mjs
+  - specs/console-eslint-ratchet.v1.json
   - scripts/test-verify-frontend-format-changed.sh
   - scripts/verify-frontend-format-changed.sh
   - scripts/test-verify-npm-audit-exceptions.sh

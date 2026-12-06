@@ -27,21 +27,32 @@ export interface RepositoryList {
 // read as "zero repositories". An envelope error (`error` set) also throws.
 export function repositoryListFromEnvelope(structured: unknown): RepositoryList {
   if (structured === null || typeof structured !== "object") {
-    throw new Error(`list_indexed_repositories structuredContent is not an object: ${JSON.stringify(structured)}`);
+    throw new Error(
+      `list_indexed_repositories structuredContent is not an object: ${JSON.stringify(structured)}`,
+    );
   }
   const envelope = structured as { data?: unknown; error?: unknown };
   if (envelope.error !== undefined && envelope.error !== null) {
-    throw new Error(`list_indexed_repositories envelope carries an error: ${JSON.stringify(envelope.error)}`);
+    throw new Error(
+      `list_indexed_repositories envelope carries an error: ${JSON.stringify(envelope.error)}`,
+    );
   }
   const data = envelope.data;
   if (data === null || typeof data !== "object") {
-    throw new Error(`list_indexed_repositories structuredContent has no envelope data object: ${JSON.stringify(structured)}`);
+    throw new Error(
+      `list_indexed_repositories structuredContent has no envelope data object: ${JSON.stringify(structured)}`,
+    );
   }
   const { repositories, total } = data as { repositories?: unknown; total?: unknown };
   if (!Array.isArray(repositories)) {
-    throw new Error(`list_indexed_repositories envelope data has no repositories array: ${JSON.stringify(data)}`);
+    throw new Error(
+      `list_indexed_repositories envelope data has no repositories array: ${JSON.stringify(data)}`,
+    );
   }
-  return { rows: repositories as readonly RepositoryRow[], total: typeof total === "number" ? total : undefined };
+  return {
+    rows: repositories as readonly RepositoryRow[],
+    total: typeof total === "number" ? total : undefined,
+  };
 }
 
 // assertEmptyGrantRepositoryList asserts a scoped credential with an EMPTY
