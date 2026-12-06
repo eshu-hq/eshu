@@ -43,11 +43,11 @@ import (
 type AuthWiringDeps = auth.Deps
 
 // ScopedTokenDeps carries the inputs BuildScopedTokenAuth needs. Every
-// field is optional except HTTPClient when ESHU_AUTH_RESOURCE_URI is set:
-// OIDC bearer discovery and JWKS fetches use HTTPClient (v0.9.5, eshu#11945)
-// and fail closed at startup if it is nil, never falling back to
-// http.DefaultClient. The host client owns timeout, redirect, TLS (>= 1.2),
-// and dial/SSRF policy.
+// field is optional except DB and HTTPClient when ESHU_AUTH_RESOURCE_URI is
+// set: OIDC bearer discovery and JWKS fetches use HTTPClient (v0.9.5,
+// eshu#11945) and fail closed at startup if DB or HTTPClient is nil, never
+// falling back to http.DefaultClient. The host client owns timeout, redirect,
+// TLS (>= 1.2), and dial/SSRF policy.
 type ScopedTokenDeps = auth.ScopedTokenDeps
 
 // ScopedTokenAuth is the scoped-token resolver chain plus the enforcement

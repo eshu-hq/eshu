@@ -444,9 +444,9 @@
 // parent require pins the pseudo-version
 // v0.0.0-20261206184725-828c009e9af9 (main commit 828c009e9af9), supplying
 // all exported mounts, builders, readers, Ask/CLI-support/service-intel
-// seams, ScopedTokenDeps.HTTPClient (required when ESHU_AUTH_RESOURCE_URI
-// is set; nil fails closed at startup without http.DefaultClient), and
-// 456 migration ledger rows unchanged from v0.9.4 (no parent go/v* tag is
+// seams, ScopedTokenDeps.HTTPClient (DB and HTTPClient required when
+// ESHU_AUTH_RESOURCE_URI is set; nil fails closed at startup without
+// http.DefaultClient), and 456 migration ledger rows unchanged from v0.9.4 (no parent go/v* tag is
 // ever cut); consumers pin the go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a
 // replace that dependents never see, so this module requires the go/apilib

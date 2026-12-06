@@ -327,15 +327,16 @@ added), unchanged admin/reader grant manifests, and 0 new third-party modules:
   selection so scoped callers do not lose authorized incident results or
   review-stage evidence.
 - **Auth, SAML, and OIDC bearer hardening (#11863, #11802, #11945; #12245):**
-  SAML non-admin ACS closes its cursor before writing so single-connection pools
-  never deadlock; PG identity-store connect outages classify as retryable 503
-  (`ErrIdentityStoreUnavailable`) instead of 401; `ScopedTokenDeps.HTTPClient`
-  injects the OIDC bearer discovery/JWKS client and fails closed at startup if
-  nil when `ESHU_AUTH_RESOURCE_URI` is set (never falling back to
-  `http.DefaultClient`).
+  SAML non-admin ACS closes its cursor before nested role and grant queries so
+  single-connection pools never deadlock; PG identity-store connect outages
+  classify as retryable 503 (`ErrIdentityStoreUnavailable`) instead of 401;
+  `ScopedTokenDeps.HTTPClient` injects the OIDC bearer discovery/JWKS client
+  and fails closed at startup if `DB` or `HTTPClient` is nil when
+  `ESHU_AUTH_RESOURCE_URI` is set (never falling back to `http.DefaultClient`).
 - **Content range panic and store-audit census (#12041, #11960; #12240):**
-  `GetFileLines` guards `endLine < startLine` (returning empty slice instead of
-  panicking).
+  `GetFileLines` guards `endLine < startLine` (returning empty `Content` with
+  `LineCount: 0` instead of panicking), and the store-audit census walks
+  non-first `FROM` comma items behind recognized non-store SQL sources.
 - **Admin mutations and replay-ledger metrics (#11949, #11778, #11779; #12246):**
   bounded retirement 409/resume proofs, atomic single-tx keyed backfill mapping
   unknown `scope_id`/`generation_id` FK `23503` to 404 without stranding
