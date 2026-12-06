@@ -58,6 +58,7 @@ RE_LIVE_HELPER = re.compile(
 )
 RE_DIRECT_DISPOSABLE = re.compile(r'\bos\.(?:Getenv|LookupEnv)\(\s*"ESHU_POSTGRES_DISPOSABLE"\s*\)')
 RE_FAIRNESS_OPT_IN = re.compile(r"\b(?:reducerFairnessProofOptIn|ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE)\b")
+RE_GEN_READINESS_LIB = re.compile(r"^scripts/lib/live_postgres_readiness_(?:inventory_(?:gen_[A-Za-z0-9_]+|generated|helpers)\.py|env\.sh)$")
 
 # CTE extraction regexes on comment-stripped removed diff hunks.
 RE_WITH_UPPER = re.compile(r"\bWITH\s+(?:RECURSIVE\s+)?([A-Za-z_][A-Za-z0-9_]*)\s+AS\b")
@@ -406,7 +407,8 @@ def has_companion_test(prod_file, test_files):
 def check_focused_tests(added_or_modified, proofreqs):
     prod_files = sorted(
         f for f in added_or_modified
-        if posixpath.splitext(f.lower())[1] in FOCUSED_PROD_EXTS and not is_focused_test_file(f)
+        if posixpath.splitext(f.lower())[1] in FOCUSED_PROD_EXTS
+        and not is_focused_test_file(f) and not RE_GEN_READINESS_LIB.fullmatch(f)
     )
     if not prod_files:
         return None

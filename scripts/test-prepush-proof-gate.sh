@@ -431,6 +431,49 @@ GO
     "ESHU_POSTGRES_DISPOSABLE"
 }
 
+# GREEN 8: generated live-postgres-readiness outputs under scripts/lib/ pass focused-tests without a companion test.
+test_green_generated_readiness_inventory_lib_exempt() {
+  local dir="${tmp_root}/green-gen-readiness-lib" out="${tmp_root}/green-gen-readiness-lib.out"
+  init_fixture_repo "${dir}"
+  printf 'TABLE = {"./internal/query/supply/chain/impact": {}}\n' \
+    >"${dir}/scripts/lib/live_postgres_readiness_inventory_gen_internal_query_supply_chain_impact.py"
+  printf 'PACKAGES = {}\n' >"${dir}/scripts/lib/live_postgres_readiness_inventory_generated.py"
+  printf 'HELPER_PROOFS = {}\n' >"${dir}/scripts/lib/live_postgres_readiness_inventory_helpers.py"
+  printf 'READINESS_DSN_VARS=()\n' >"${dir}/scripts/lib/live_postgres_readiness_env.sh"
+  commit_all "${dir}" "regenerate readiness inventory outputs"
+  run_gate "${dir}" "${out}"
+  assert_contains "prepush-proof-gate: PASS" "${out}"
+}
+
+# RED 13: non-generated scripts/lib/ modules (and nested paths) still fail focused-tests.
+test_red_nongenerated_scripts_lib_requires_test() {
+  local dir="${tmp_root}/red-scripts-lib" out="${tmp_root}/red-scripts-lib.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/scripts/lib/live_postgres_readiness_inventory_gen_sub"
+  printf 'DSNS = {"readiness": "ESHU_POSTGRES_DSN"}\n' >"${dir}/scripts/lib/postgres_scheduled_contract.py"
+  printf 'def scan(): return {}\n' >"${dir}/scripts/lib/live_postgres_readiness_gen_scan.py"
+  printf 'BAD = True\n' >"${dir}/scripts/lib/live_postgres_readiness_inventory_gen_.py"
+  printf 'BAD = True\n' >"${dir}/scripts/lib/live_postgres_readiness_inventory_gen_sub/evil.py"
+  commit_all "${dir}" "modify non-generated scripts/lib python modules without tests"
+  expect_fail "${dir}" "${out}" "non-generated scripts/lib python modules" \
+    "[FAIL] focused-tests (requirement: focused-tests)" \
+    "scripts/lib/postgres_scheduled_contract.py" "scripts/lib/live_postgres_readiness_gen_scan.py" \
+    "scripts/lib/live_postgres_readiness_inventory_gen_.py" "scripts/lib/live_postgres_readiness_inventory_gen_sub/evil.py"
+}
+
+# GREEN 9: RE_GEN_READINESS_LIB matches the exact generator-owned scripts/lib outputs (no drift).
+test_green_readiness_exemption_matches_generator_plan() {
+  python3 - "${repo_root}" "${gate_py}" <<'PY'
+import importlib.util as u, pathlib, subprocess, sys
+r, gp = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+ld = lambda n, p: (s := u.spec_from_file_location(n, p), m := u.module_from_spec(s), s.loader.exec_module(m), m)[3]
+gen, gate = ld("gen_readiness", r / "scripts/generate-live-postgres-readiness.py"), ld("prepush_gate", gp)
+planned = {p for p, _ in gen.plan(r) if p.startswith("scripts/lib/")}
+matched = {p for p in subprocess.check_output(["git", "-C", str(r), "ls-files", "scripts/lib/"], text=True).splitlines() if gate.RE_GEN_READINESS_LIB.fullmatch(p)}
+assert planned and planned == matched, f"drift: missing={sorted(planned - matched)} extra={sorted(matched - planned)}"
+PY
+}
+
 test_red_unenrolled_live_test
 test_red_unenrolled_test_dsn
 test_red_workflow_only_missing_inventory
@@ -450,5 +493,8 @@ test_green_live_postgres_readiness_enrolled_live_test
 test_red_invalid_contention_inventory_json
 test_red_readiness_shard_wrong_runner_not_exempt
 test_red_doubly_enrolled_readiness_disposable_trap
+test_green_generated_readiness_inventory_lib_exempt
+test_red_nongenerated_scripts_lib_requires_test
+test_green_readiness_exemption_matches_generator_plan
 
-echo "test-prepush-proof-gate: all 19 RED/GREEN tests passed"
+echo "test-prepush-proof-gate: all 22 RED/GREEN tests passed"
