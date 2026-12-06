@@ -95,6 +95,19 @@ type Policy struct {
 	// ContainerImageSupportRetentionGraceWindow protects recently created
 	// unreferenced support sets; unset (0) leaves the storage default (1h).
 	ContainerImageSupportRetentionGraceWindow time.Duration
+	// SearchIndexReindexEnabled opts into automated online per-leaf PK
+	// REINDEX INDEX CONCURRENTLY (#11944 Stage 2).
+	SearchIndexReindexEnabled bool
+	// SearchIndexReindexTimeout bounds one REINDEX run; unset (<= 0) uses 30m.
+	SearchIndexReindexTimeout time.Duration
+	// SearchIndexReindexCooldown spaces repeat attempts per leaf; unset (<= 0) uses 24h.
+	SearchIndexReindexCooldown time.Duration
+	// SearchIndexReindexMinIndexBytes sets the minimum PK bytes to admit a leaf (<= 0 uses 4 GiB).
+	SearchIndexReindexMinIndexBytes int64
+	// SearchIndexReindexMaxIndexBytes caps PK bytes automated REINDEX may touch (<= 0 uses 256 GiB).
+	SearchIndexReindexMaxIndexBytes int64
+	// SearchIndexReindexMinIndexBytesPerRow sets minimum PK bytes/row (<= 0 uses 8 KiB).
+	SearchIndexReindexMinIndexBytesPerRow int64
 }
 
 // Result summarizes one bounded cleanup transaction.
@@ -185,11 +198,19 @@ type Runner struct {
 	// size-vs-rowcount census on the orphan-sweep cadence, after the pass
 	// (#10874). It reads pg_class only and holds no row lock.
 	PartitionSizes PartitionSizesCensuser
+	// PartitionReindexer, when set and enabled by the policy, runs at most
+	// one bounded online REINDEX INDEX CONCURRENTLY per due census pass
+	// (#11944 Stage 2), using PartitionSizesResult without overlapping retention
+	// deletes.
+	PartitionReindexer PartitionReindexer
 	// Now is the clock for the sweep cadence; nil uses time.Now.
 	Now func() time.Time
 	// lastOrphanSweep is when the last sweep started. A Runner is driven by
 	// one goroutine, so it needs no lock.
 	lastOrphanSweep time.Time
+	// lastSearchIndexReindex records the last attempt time per leaf for the
+	// #11944 Stage 2 cooldown window. A Runner is driven by one goroutine.
+	lastSearchIndexReindex map[string]time.Time
 	// lastSupersededSweep is when the last superseded sweep started (#8231).
 	lastSupersededSweep time.Time
 	// lastRelationshipSweep and relationshipCapped drive the relationship

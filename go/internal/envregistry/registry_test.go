@@ -112,6 +112,33 @@ func TestDefaultRegistryIncludesGovernanceMode(t *testing.T) {
 	}
 }
 
+func TestDefaultRegistryIncludesSearchIndexReindexSettings(t *testing.T) {
+	t.Parallel()
+	r := Default()
+	for _, tc := range []struct {
+		name     string
+		typeOf   VarType
+		defValue string
+	}{
+		{"ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_ENABLED", VarBool, "false"},
+		{"ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_TIMEOUT", VarDuration, "30m"},
+		{"ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_COOLDOWN", VarDuration, "24h"},
+		{"ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MIN_INDEX_BYTES", VarInt, "4294967296"},
+		{"ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MIN_INDEX_BYTES_PER_ROW", VarInt, "8192"},
+		{"ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MAX_INDEX_BYTES", VarInt, "274877906944"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			entry, ok := r.Lookup(tc.name)
+			if !ok {
+				t.Fatalf("%s missing from default registry", tc.name)
+			}
+			if entry.Type != tc.typeOf || entry.Subsystem != "reducer" || entry.Default != tc.defValue {
+				t.Fatalf("%s = (%q, %q, %q), want (%q, reducer, %q)", tc.name, entry.Type, entry.Subsystem, entry.Default, tc.typeOf, tc.defValue)
+			}
+		})
+	}
+}
+
 func TestRenderMarkdownEndsWithSingleTrailingNewline(t *testing.T) {
 	t.Parallel()
 

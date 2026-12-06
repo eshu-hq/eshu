@@ -23,6 +23,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sweeporphan "github.com/eshu-hq/eshu/go/internal/storage/cypher/sweep/orphan"
+	indexretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -54,6 +55,14 @@ const (
 	// off the sweep issues no SQL. Enablement stays held until the issue's
 	// gate-(b) dead-tuple/bloat evidence lands.
 	generationRetentionSearchIndexSupersededSweepEnabledEnv = "ESHU_GENERATION_RETENTION_SEARCH_INDEX_SUPERSEDED_SWEEP_ENABLED"
+
+	// Automated per-leaf online PK reindex knobs (#11944 Stage 2).
+	generationRetentionSearchIndexReindexEnabledEnv             = "ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_ENABLED"
+	generationRetentionSearchIndexReindexTimeoutEnv             = "ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_TIMEOUT"
+	generationRetentionSearchIndexReindexCooldownEnv            = "ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_COOLDOWN"
+	generationRetentionSearchIndexReindexMinIndexBytesEnv       = "ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MIN_INDEX_BYTES"
+	generationRetentionSearchIndexReindexMaxIndexBytesEnv       = "ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MAX_INDEX_BYTES"
+	generationRetentionSearchIndexReindexMinIndexBytesPerRowEnv = "ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MIN_INDEX_BYTES_PER_ROW"
 
 	generationLivenessEnabledEnv            = "ESHU_GENERATION_LIVENESS_ENABLED"
 	generationLivenessPollIntervalEnv       = "ESHU_GENERATION_LIVENESS_POLL_INTERVAL"
@@ -578,6 +587,117 @@ func loadIDAnchorCensusConfig(getenv func(string) string) idAnchorCensusConfig {
 		PollInterval: loadDurationOrDefault(getenv, idAnchorCensusPollIntervalEnv, defaultIDAnchorCensusPollInterval),
 		Timeout:      loadDurationOrDefault(getenv, idAnchorCensusTimeoutEnv, defaultIDAnchorCensusTimeout),
 	}
+}
+
+func loadPositiveInt64OrDefault(getenv func(string) string, key string, defaultValue int64) int64 {
+	raw := strings.TrimSpace(getenv(key))
+	if raw == "" {
+		return defaultValue
+	}
+	value, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || value <= 0 {
+		return defaultValue
+	}
+	return value
+}
+
+func applySearchIndexReindexPolicy(getenv func(string) string, policy *retention.Policy) {
+	enabled := false
+	if raw := strings.TrimSpace(getenv(generationRetentionSearchIndexReindexEnabledEnv)); raw != "" {
+		if parsed, err := strconv.ParseBool(raw); err == nil {
+			enabled = parsed
+		}
+	}
+	policy.SearchIndexReindexEnabled = enabled
+	policy.SearchIndexReindexTimeout = loadDurationOrDefault(getenv, generationRetentionSearchIndexReindexTimeoutEnv, indexretention.DefaultReindexTimeout)
+	policy.SearchIndexReindexCooldown = loadDurationOrDefault(getenv, generationRetentionSearchIndexReindexCooldownEnv, indexretention.DefaultReindexCooldown)
+	policy.SearchIndexReindexMinIndexBytes = loadPositiveInt64OrDefault(getenv, generationRetentionSearchIndexReindexMinIndexBytesEnv, indexretention.DefaultReindexMinIndexBytes)
+	policy.SearchIndexReindexMaxIndexBytes = loadPositiveInt64OrDefault(getenv, generationRetentionSearchIndexReindexMaxIndexBytesEnv, indexretention.DefaultReindexMaxIndexBytes)
+	policy.SearchIndexReindexMinIndexBytesPerRow = loadPositiveInt64OrDefault(getenv, generationRetentionSearchIndexReindexMinIndexBytesPerRowEnv, indexretention.DefaultReindexMinIndexBytesPerRow)
+}
+
+func validateSearchIndexReindexConfig(getenv func(string) string, policy retention.Policy) error {
+	if raw := strings.TrimSpace(getenv(generationRetentionSearchIndexReindexEnabledEnv)); raw != "" {
+		if _, err := strconv.ParseBool(raw); err != nil {
+			return fmt.Errorf("%s=%q: want a strconv.ParseBool value (true/false, 1/0, t/f spellings)", generationRetentionSearchIndexReindexEnabledEnv, raw)
+		}
+	}
+	for _, key := range []string{
+		generationRetentionSearchIndexReindexTimeoutEnv,
+		generationRetentionSearchIndexReindexCooldownEnv,
+	} {
+		if raw := strings.TrimSpace(getenv(key)); raw != "" {
+			d, err := time.ParseDuration(raw)
+			if err != nil || d <= 0 {
+				return fmt.Errorf("%s=%q: want a positive Go duration (e.g. 30m)", key, raw)
+			}
+		}
+	}
+	for _, key := range []string{
+		generationRetentionSearchIndexReindexMinIndexBytesEnv,
+		generationRetentionSearchIndexReindexMinIndexBytesPerRowEnv,
+		generationRetentionSearchIndexReindexMaxIndexBytesEnv,
+	} {
+		if raw := strings.TrimSpace(getenv(key)); raw != "" {
+			v, err := strconv.ParseInt(raw, 10, 64)
+			if err != nil || v <= 0 {
+				return fmt.Errorf("%s=%q: want a positive integer byte count", key, raw)
+			}
+		}
+	}
+	minIndexBytes := policy.SearchIndexReindexMinIndexBytes
+	if minIndexBytes <= 0 {
+		minIndexBytes = indexretention.DefaultReindexMinIndexBytes
+	}
+	if raw := strings.TrimSpace(getenv(generationRetentionSearchIndexReindexMinIndexBytesEnv)); raw != "" {
+		if v, err := strconv.ParseInt(raw, 10, 64); err == nil && v > 0 {
+			minIndexBytes = v
+		}
+	}
+	maxIndexBytes := policy.SearchIndexReindexMaxIndexBytes
+	if maxIndexBytes <= 0 {
+		maxIndexBytes = indexretention.DefaultReindexMaxIndexBytes
+	}
+	if raw := strings.TrimSpace(getenv(generationRetentionSearchIndexReindexMaxIndexBytesEnv)); raw != "" {
+		if v, err := strconv.ParseInt(raw, 10, 64); err == nil && v > 0 {
+			maxIndexBytes = v
+		}
+	}
+	if maxIndexBytes < minIndexBytes {
+		return fmt.Errorf("%s (%d) must not be below %s (%d)",
+			generationRetentionSearchIndexReindexMaxIndexBytesEnv, maxIndexBytes,
+			generationRetentionSearchIndexReindexMinIndexBytesEnv, minIndexBytes)
+	}
+	return nil
+}
+
+type searchIndexPartitionReindexer struct {
+	opener indexretention.ConnOpener
+}
+
+func (r searchIndexPartitionReindexer) ReindexSearchIndexPartition(
+	ctx context.Context,
+	req retention.SearchIndexReindexRequest,
+) (retention.SearchIndexReindexResult, error) {
+	report, err := indexretention.ReindexPartition(ctx, r.opener, indexretention.ReindexRequest{
+		Leaf:          req.Leaf,
+		EstimatedRows: req.EstimatedRows,
+		Timeout:       req.Timeout,
+	})
+	res := retention.SearchIndexReindexResult{
+		Leaf:             report.Leaf,
+		Partition:        report.Partition,
+		IndexBytesBefore: report.IndexBytesBefore,
+		IndexBytesAfter:  report.IndexBytesAfter,
+		BytesReclaimed:   report.BytesReclaimed,
+		Duration:         report.Duration,
+		Outcome:          string(report.Outcome),
+		CleanupErr:       report.CleanupErr,
+	}
+	if err != nil {
+		return res, fmt.Errorf("search index partition reindex: %w", err)
+	}
+	return res, nil
 }
 
 // idAnchorCensusShouldRun reports whether the census runs: enabled, and on

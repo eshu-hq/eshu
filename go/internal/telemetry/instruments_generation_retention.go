@@ -9,6 +9,10 @@ import (
 	"go.opentelemetry.io/otel/metric"
 )
 
+// searchIndexPartitionReindexBuckets span a sub-second lock skip up to a
+// 30-minute default REINDEX timeout and 1-hour ceiling (#11944 Stage 2).
+var searchIndexPartitionReindexBuckets = []float64{0.1, 0.5, 1, 5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600}
+
 // generationRetentionPhaseBuckets span a sub-millisecond catalog check to a
 // multi-minute prune. A phase or lock hold past 10 s is the #7279 symptom: a
 // concurrent fact insert into a locked scope waits that long.
@@ -205,7 +209,37 @@ func registerGenerationRetentionPhaseInstruments(meter metric.Meter, inst *Instr
 	); err != nil {
 		return fmt.Errorf("register RelationshipRetentionCapped counter: %w", err)
 	}
-	return registerContainerImageSupportRetentionInstruments(meter, inst)
+	if err := registerContainerImageSupportRetentionInstruments(meter, inst); err != nil {
+		return err
+	}
+	return registerSearchIndexPartitionReindexInstruments(meter, inst)
+}
+
+func registerSearchIndexPartitionReindexInstruments(meter metric.Meter, inst *Instruments) error {
+	var err error
+	if inst.SearchIndexPartitionReindexRuns, err = meter.Int64Counter(
+		"eshu_dp_search_index_partition_reindex_total",
+		metric.WithDescription("Automated search index terms PK reindex attempts, by partition (p00-p63) and closed outcome (reindexed, failed, skipped_lock_held, skipped_advisory_busy, skipped_stale_stats, skipped_max_index_bytes)"),
+		metric.WithUnit("{run}"),
+	); err != nil {
+		return fmt.Errorf("register SearchIndexPartitionReindexRuns counter: %w", err)
+	}
+	if inst.SearchIndexPartitionReindexBytesReclaimed, err = meter.Int64Counter(
+		"eshu_dp_search_index_partition_reindex_bytes_reclaimed_total",
+		metric.WithDescription("PK bytes reclaimed by automated REINDEX INDEX CONCURRENTLY runs, by partition (p00-p63)"),
+		metric.WithUnit("{byte}"),
+	); err != nil {
+		return fmt.Errorf("register SearchIndexPartitionReindexBytesReclaimed counter: %w", err)
+	}
+	if inst.SearchIndexPartitionReindexDuration, err = meter.Float64Histogram(
+		"eshu_dp_search_index_partition_reindex_duration_seconds",
+		metric.WithDescription("Wall duration of automated per-leaf search index PK reindex runs, by partition (p00-p63) and outcome"),
+		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(searchIndexPartitionReindexBuckets...),
+	); err != nil {
+		return fmt.Errorf("register SearchIndexPartitionReindexDuration histogram: %w", err)
+	}
+	return nil
 }
 
 func registerContainerImageSupportRetentionInstruments(meter metric.Meter, inst *Instruments) error {

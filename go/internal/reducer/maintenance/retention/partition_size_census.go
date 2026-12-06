@@ -59,17 +59,18 @@ type PartitionSizesCensuser interface {
 // backlog running passes back to back still censuses at most once per poll
 // interval. A failed census is recorded and logged but does not fail the
 // pass; it is retried after the next interval.
-func (r *Runner) censusPartitionSizesIfDue(ctx context.Context, due bool) {
+func (r *Runner) censusPartitionSizesIfDue(ctx context.Context, due bool) (PartitionSizesResult, bool) {
 	if r.PartitionSizes == nil || !due || ctx.Err() != nil {
-		return
+		return PartitionSizesResult{}, false
 	}
 	started := time.Now()
 	result, err := r.PartitionSizes.CensusSearchIndexPartitionSizes(ctx)
 	if err != nil {
 		r.recordPartitionSizesFailure(ctx, err)
-		return
+		return PartitionSizesResult{}, false
 	}
 	r.recordPartitionSizes(ctx, result, time.Since(started))
+	return result, true
 }
 
 func (r *Runner) recordPartitionSizes(ctx context.Context, result PartitionSizesResult, duration time.Duration) {

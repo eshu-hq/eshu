@@ -46,20 +46,27 @@ type OrphanSweepResult struct {
 	SweepDuration  time.Duration
 }
 
-// sweepOrphansIfDue runs the orphan sweep at most once per poll interval: a
-// draining backlog runs retention passes back to back, and the census walks
-// every search index pair, so it follows the poll cadence, not the pass
-// rate. A failed sweep is recorded and logged but does not fail the pass; it
-// is retried after the next interval.
-func (r *Runner) sweepOrphansIfDue(ctx context.Context, deadline time.Duration, rowCap int64) {
-	if r.OrphanSweeper == nil || ctx.Err() != nil {
-		return
+// sweepSearchIndexPollDue updates lastOrphanSweep when the poll interval has
+// elapsed for the search-index post-prune sweeps (orphan sweep, partition
+// size census, and automated PK reindex).
+func (r *Runner) sweepSearchIndexPollDue(ctx context.Context) bool {
+	if (r.OrphanSweeper == nil && r.PartitionSizes == nil) || ctx.Err() != nil {
+		return false
 	}
 	now := r.now()
 	if !r.lastOrphanSweep.IsZero() && now.Sub(r.lastOrphanSweep) < r.Config.pollInterval() {
-		return
+		return false
 	}
 	r.lastOrphanSweep = now
+	return true
+}
+
+// sweepOrphans runs the orphan sweep when due on the shared search-index poll
+// cadence. A failed sweep is recorded and logged without failing the pass.
+func (r *Runner) sweepOrphans(ctx context.Context, deadline time.Duration, rowCap int64) {
+	if r.OrphanSweeper == nil || ctx.Err() != nil {
+		return
+	}
 	result, err := r.OrphanSweeper.SweepSearchIndexOrphans(ctx, deadline, rowCap)
 	if err != nil {
 		// A census that succeeded before a batch failed still sets the
@@ -68,16 +75,9 @@ func (r *Runner) sweepOrphansIfDue(ctx context.Context, deadline time.Duration, 
 		// census reports no table and leaves the gauge as it was.
 		r.recordOrphanSweepMetrics(ctx, result)
 		r.recordOrphanSweepFailure(ctx, err)
-		// The size census still runs: a sweep failure must not blind the
-		// partition watch (#10874).
-		r.censusPartitionSizesIfDue(ctx, true)
 		return
 	}
 	r.recordOrphanSweep(ctx, result)
-	// The per-partition size census rides the orphan-sweep cadence: reaching
-	// here means this pass was due, so the catalog-only read runs now,
-	// after the prune transaction, holding no row lock (#10874).
-	r.censusPartitionSizesIfDue(ctx, true)
 }
 
 func (r *Runner) now() time.Time {

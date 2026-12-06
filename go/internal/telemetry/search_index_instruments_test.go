@@ -121,6 +121,62 @@ func TestSearchIndexPartitionInstrumentsRecordClosedLabels(t *testing.T) {
 	}
 }
 
+func TestSearchIndexPartitionReindexInstrumentsRecordClosedLabels(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	inst, err := NewInstruments(provider.Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v", err)
+	}
+	if inst.SearchIndexPartitionReindexRuns == nil ||
+		inst.SearchIndexPartitionReindexBytesReclaimed == nil ||
+		inst.SearchIndexPartitionReindexDuration == nil {
+		t.Fatal("SearchIndexPartitionReindex* instruments were not registered")
+	}
+
+	ctx := context.Background()
+	inst.SearchIndexPartitionReindexRuns.Add(ctx, 1, metric.WithAttributes(
+		attribute.String("partition", "p29"),
+		attribute.String("outcome", "reindexed"),
+	))
+	inst.SearchIndexPartitionReindexRuns.Add(ctx, 1, metric.WithAttributes(
+		attribute.String("partition", "p30"),
+		attribute.String("outcome", "skipped_max_index_bytes"),
+	))
+	inst.SearchIndexPartitionReindexBytesReclaimed.Add(ctx, 8<<30, metric.WithAttributes(
+		attribute.String("partition", "p29"),
+	))
+	inst.SearchIndexPartitionReindexDuration.Record(ctx, 42.5, metric.WithAttributes(
+		attribute.String("partition", "p29"),
+		attribute.String("outcome", "reindexed"),
+	))
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(ctx, &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	if got := searchIndexCounterValue(t, rm, "eshu_dp_search_index_partition_reindex_total", map[string]string{
+		"partition": "p29", "outcome": "reindexed",
+	}); got != 1 {
+		t.Fatalf("reindex total = %d, want 1", got)
+	}
+	if got := searchIndexCounterValue(t, rm, "eshu_dp_search_index_partition_reindex_total", map[string]string{
+		"partition": "p30", "outcome": "skipped_max_index_bytes",
+	}); got != 1 {
+		t.Fatalf("skipped_max_index_bytes total = %d, want 1", got)
+	}
+	if got := searchIndexCounterValue(t, rm, "eshu_dp_search_index_partition_reindex_bytes_reclaimed_total", map[string]string{
+		"partition": "p29",
+	}); got != 8<<30 {
+		t.Fatalf("bytes reclaimed = %d, want %d", got, 8<<30)
+	}
+	searchIndexHistogramPoint(t, rm, "eshu_dp_search_index_partition_reindex_duration_seconds", map[string]string{
+		"partition": "p29", "outcome": "reindexed",
+	})
+}
+
 func searchIndexPartitionGaugeValue(
 	t *testing.T,
 	rm metricdata.ResourceMetrics,

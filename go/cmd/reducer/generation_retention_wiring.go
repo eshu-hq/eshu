@@ -76,7 +76,7 @@ func loadGenerationRetentionConfig(getenv func(string) string) generationRetenti
 			batchCooldown = d
 		}
 	}
-	return generationRetentionConfig{
+	cfg := generationRetentionConfig{
 		Enabled: loadBoolOrDefault(getenv, generationRetentionEnabledEnv, true),
 		Runner: retention.Config{
 			PollInterval:  loadDurationOrDefault(getenv, generationRetentionPollIntervalEnv, defaultGenerationRetentionPollInterval),
@@ -107,6 +107,8 @@ func loadGenerationRetentionConfig(getenv func(string) string) generationRetenti
 		},
 		HardMaxSupersededAgeLifted: lifted,
 	}
+	applySearchIndexReindexPolicy(getenv, &cfg.Runner.Policy)
+	return cfg
 }
 
 func validateGenerationRetentionConfig(
@@ -124,6 +126,9 @@ func validateGenerationRetentionConfig(
 	}
 	if cfg.Runner.BatchCooldown < 0 {
 		return fmt.Errorf("%s (%v) must not be negative", generationRetentionBatchCooldownEnv, cfg.Runner.BatchCooldown)
+	}
+	if err := validateSearchIndexReindexConfig(getenv, cfg.Runner.Policy); err != nil {
+		return err
 	}
 	// The hard history ceiling (#7585) caps the soft keep window: a hard
 	// ceiling below the soft age promises retention the ceiling denies, so
@@ -199,6 +204,9 @@ func generationRetentionRunnerFor(
 		runner.OrphanSweeper = searchIndexOrphanSweeper{database: sweepDatabase, logger: logger}
 		runner.SupersededSweeper = searchIndexSupersededSweeper{database: sweepDatabase, logger: logger}
 		runner.PartitionSizes = searchIndexPartitionSizesCensuser{database: sweepDatabase}
+	}
+	if connOpener, ok := database.(indexretention.ConnOpener); ok {
+		runner.PartitionReindexer = searchIndexPartitionReindexer{opener: connOpener}
 	}
 	// The relationship (#10823) and container-image support (#12152) sweeps
 	// open their own batch transactions after the prune transaction ends.

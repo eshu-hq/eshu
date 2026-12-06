@@ -18,6 +18,20 @@
 // index orphan census and sweep (#7427 PR2) after the prune returns, at most
 // once per poll interval, and reports it on its own gauge, counter, phases
 // and log line; a sweep failure is counted but does not fail the pass.
+// Immediately after the catalog-only partition size census on that same due
+// cadence (#10874), when [Runner.PartitionReindexer] is set and
+// [Policy.SearchIndexReindexEnabled] holds (off by default), [Runner.RunOnce]
+// selects at most one terms leaf (highest IndexBytes first) whose catalog PK
+// size meets IndexBytes >= SearchIndexReindexMinIndexBytes (default 4 GiB),
+// IndexBytes <= SearchIndexReindexMaxIndexBytes (default 256 GiB; leaves above
+// emit skipped_max_index_bytes and enter cooldown without running DDL or taking
+// another leaf's slot), and IndexBytes / EstimatedRows >=
+// SearchIndexReindexMinIndexBytesPerRow (default 8 KiB/row, or zero
+// EstimatedRows verified empty), respecting a per-leaf
+// SearchIndexReindexCooldown (default 24h) across attempts without overlapping
+// retention deletes (#11944 Stage 2). REINDEX INDEX CONCURRENTLY builds _ccnew
+// proportional to live rows rather than dead index pages; MaxIndexBytes adds
+// an explicit upper-bound operator safety guard.
 //
 // When [Runner.SupersededSweeper] is set and
 // [Policy.SearchIndexSupersededSweepEnabled] holds, [Runner.RunOnce] then

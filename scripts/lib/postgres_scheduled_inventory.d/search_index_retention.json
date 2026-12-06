@@ -1,0 +1,12 @@
+{
+  "go/internal/storage/postgres/search/index/retention/reindex_live_test.go": {
+    "group": "search_index_retention",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention",
+    "tests": [
+      "TestReindexLiveAllowsConcurrentReadsAndWritesAndSkipsLockedOrBusy",
+      "TestReindexLiveCleansPreExistingAndMidFlightInvalidIndexes",
+      "TestReindexLiveShrinksBloatedPKPreservesParityAndLexicalSearch",
+      "TestReindexLiveZeroRowEmptyVsStaleStatsNonEmpty"
+    ]
+  }
+}

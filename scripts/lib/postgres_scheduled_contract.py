@@ -21,7 +21,8 @@ PACKAGES = {
     "freshness_links_scale": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links",
     "freshness_links_a": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links",
     "freshness_links_b": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links",
-    "supply_chain_index": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
+    "supply_chain_index": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index",
+    "search_index_retention": "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention"
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
@@ -48,7 +49,8 @@ DSNS = {
     "freshness_links_scale": "ESHU_POSTGRES_TEST_DSN",
     "freshness_links_a": "ESHU_POSTGRES_TEST_DSN",
     "freshness_links_b": "ESHU_POSTGRES_TEST_DSN",
-    "supply_chain_index": "ESHU_POSTGRES_DSN"
+    "supply_chain_index": "ESHU_POSTGRES_DSN",
+    "search_index_retention": "ESHU_POSTGRES_DSN"
 }
 
 DATABASES = {
@@ -68,7 +70,8 @@ DATABASES = {
     "freshness_links_scale": "eshu_freshness_scheduled",
     "freshness_links_a": "eshu_freshness_a",
     "freshness_links_b": "eshu_freshness_b",
-    "supply_chain_index": "eshu_supply_chain_index_scheduled"
+    "supply_chain_index": "eshu_supply_chain_index_scheduled",
+    "search_index_retention": "eshu_search_index_retention_scheduled"
 }
 
 ADMIN_ENVS = {
@@ -118,6 +121,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "freshness_links_a": (10, 35),
     "freshness_links_b": (9, 21),
     "supply_chain_index": (3, 11),
+    "search_index_retention": (1, 4),
 }
 
 EXPECTED_POSTGRES_SERVICE = [

@@ -43,6 +43,18 @@ side-runner startup loop in the reducer root.
   (`container_image_support_sweep.go`); `Runner.ContainerImageSupportSweeper`
   runs last, takes the read-only census whenever due and deletes only when
   `Policy.ContainerImageSupportRetentionDeletesEnabled` is set (off by default)
+- `PartitionSizesCensuser`, `PartitionSizesResult`, `PartitionLeafSize` —
+  the #10874 catalog-only per-leaf terms size census (`partition_size_census.go`)
+- `PartitionReindexer`, `SearchIndexReindexRequest`,
+  `SearchIndexReindexResult` — the #11944 Stage 2 bounded online per-leaf PK
+  reclaimer (`search_index_reindex.go`); `Runner.PartitionReindexer` runs
+  immediately after `censusPartitionSizesIfDue` on the same due cadence when
+  `Policy.SearchIndexReindexEnabled` holds (off by default), picks at most one
+  leaf (highest `IndexBytes` first within
+  `SearchIndexReindexMinIndexBytes`..`SearchIndexReindexMaxIndexBytes`) per
+  poll interval under per-leaf cooldown (default 24h); leaves above
+  `SearchIndexReindexMaxIndexBytes` emit `skipped_max_index_bytes` and enter
+  cooldown without consuming another leaf's slot
 
 See `doc.go` for the full contract.
 
@@ -87,7 +99,17 @@ Never `internal/reducer`.
   `eshu_dp_retention_container_image_support_capped_total{cap}` (#12152
   container-image support-set census and GC; phases
   `census_container_image_supports` and `sweep_container_image_supports`;
-  failure reason `container_image_support_sweep`)
+  failure reason `container_image_support_sweep`),
+  `eshu_dp_search_index_partition_bytes{partition,component}`,
+  `eshu_dp_search_index_partition_estimated_rows{partition}`,
+  `eshu_dp_search_index_partition_bytes_per_row{partition,component}` (#10874;
+  phase `census_search_index_partition_sizes`, failure reason
+  `search_index_partition_size_census`), and
+  `eshu_dp_search_index_partition_reindex_total{partition,outcome}`,
+  `eshu_dp_search_index_partition_reindex_bytes_reclaimed_total{partition}`,
+  `eshu_dp_search_index_partition_reindex_duration_seconds{partition,outcome}`
+  (#11944 Stage 2; phase `reindex_search_index_partition`, failure reasons
+  `search_index_partition_reindex` and `search_index_partition_reindex_cleanup`)
 - Spans: none here; the drain runs inline in the side-runner goroutine, and
   the relationship sweep's pass span `generation_retention.relationship_sweep`
   is opened by the storage leaf (`storage/postgres/retention/relationships`)
@@ -110,7 +132,13 @@ Never `internal/reducer`.
   completed` (deletes_enabled, orphan_generations, census_saturated,
   rows_swept, generations_swept, skipped, batches, capped) and ERROR
   `generation retention relationship sweep failed` (#10823; the per-batch
-  lines come from the storage leaf)
+  lines come from the storage leaf); `generation retention search index
+  partition reindex completed` / `skipped` / `skipped: index size exceeds max
+  guard` / `failed` (`partition`, `leaf`, `index_bytes_before`,
+  `index_bytes_after`, `bytes_reclaimed`, `duration_seconds`, `outcome`,
+  `index_bytes`, `max_index_bytes`) and WARN `generation retention search
+  index partition invalid index cleanup failed` (`partition`, `leaf`,
+  `cleanup_error`, #11944 Stage 2)
 
 ## Gotchas / invariants
 
