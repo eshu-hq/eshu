@@ -172,6 +172,7 @@ workflows:
   - go/internal/runtime/testdata/8894-component-extension-activations.md
   - go/internal/storage/cypher/cloud/aws/image/README.md
   - go/internal/storage/postgres/terminal-failure-acknowledgement.md
+  - go/internal/telemetry/README.md
   - go/internal/workflow/parity/contention/README.md
   jobs:
   - live-backend

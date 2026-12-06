@@ -68,7 +68,7 @@ func WriteMCPServerConfig(p *Platform, req SetupRequest, targetPath string) erro
 		return fmt.Errorf("platform %q has no safe --write target; copy the snippet into %s manually", p.Name, p.TargetFile)
 	}
 
-	existing, err := os.ReadFile(targetPath) // #nosec G304 -- targetPath is an operator-provided MCP config file path, not an HTTP request param //nolint:gosec
+	existing, err := os.ReadFile(targetPath) // #nosec G304 -- targetPath is an operator-provided MCP config file path, not an HTTP request param //nolint:gosec // operator-provided MCP config file path
 	if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("read existing config %s: %w", targetPath, err)
 	}

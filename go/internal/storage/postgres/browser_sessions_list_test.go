@@ -99,7 +99,7 @@ func TestBrowserSessionStoreListSessionsBySubjectNilDatabase(t *testing.T) {
 	t.Parallel()
 
 	store := &BrowserSessionStore{database: nil}
-	_, err := store.ListSessionsBySubject(nil, "subject-hash", time.Now(), "", 20, 0) //nolint:staticcheck
+	_, err := store.ListSessionsBySubject(nil, "subject-hash", time.Now(), "", 20, 0) //nolint:staticcheck // intentionally passes nil context to test pre-query validation
 	if err == nil {
 		t.Fatal("expected error for nil database, got nil")
 	}
@@ -114,10 +114,10 @@ func TestBrowserSessionStoreListSessionsBySubjectRejectsBlankInputs(t *testing.T
 	store := &BrowserSessionStore{database: db}
 	now := time.Date(2026, 6, 24, 0, 0, 0, 0, time.UTC)
 
-	if _, err := store.ListSessionsBySubject(nil, "", now, "", 20, 0); err == nil { //nolint:staticcheck
+	if _, err := store.ListSessionsBySubject(nil, "", now, "", 20, 0); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
 		t.Fatal("expected error for blank subject hash")
 	}
-	if _, err := store.ListSessionsBySubject(nil, "subject-hash", time.Time{}, "", 20, 0); err == nil { //nolint:staticcheck
+	if _, err := store.ListSessionsBySubject(nil, "subject-hash", time.Time{}, "", 20, 0); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
 		t.Fatal("expected error for zero asOf")
 	}
 }

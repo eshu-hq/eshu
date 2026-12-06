@@ -60,7 +60,7 @@ func TestIdentitySubjectStoreListAPITokensBySubjectNilDatabase(t *testing.T) {
 	t.Parallel()
 
 	store := &IdentitySubjectStore{database: nil}
-	_, err := store.ListAPITokensBySubject(nil, "", time.Now()) //nolint:staticcheck
+	_, err := store.ListAPITokensBySubject(nil, "", time.Now()) //nolint:staticcheck // intentionally passes nil context to test pre-query validation
 	if err == nil {
 		t.Fatal("expected error for nil database, got nil")
 	}
@@ -75,10 +75,10 @@ func TestIdentitySubjectStoreListAPITokensBySubjectRejectsBlankInputs(t *testing
 	store := &IdentitySubjectStore{database: db}
 	now := time.Date(2026, 6, 24, 0, 0, 0, 0, time.UTC)
 
-	if _, err := store.ListAPITokensBySubject(nil, "", now); err == nil { //nolint:staticcheck
+	if _, err := store.ListAPITokensBySubject(nil, "", now); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
 		t.Fatal("expected error for blank subject hash")
 	}
-	if _, err := store.ListAPITokensBySubject(nil, "subject-hash", time.Time{}); err == nil { //nolint:staticcheck
+	if _, err := store.ListAPITokensBySubject(nil, "subject-hash", time.Time{}); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
 		t.Fatal("expected error for zero asOf")
 	}
 }
