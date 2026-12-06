@@ -128,6 +128,26 @@ func TestGenerationOutcomeClosedSets(t *testing.T) {
 	}
 }
 
+// TestGenerationCollectorKindsMatchScope keeps telemetry's closed
+// collector-kind label set identical to scope.AllCollectorKinds without
+// importing go/internal/scope from telemetry production code.
+func TestGenerationCollectorKindsMatchScope(t *testing.T) {
+	t.Parallel()
+
+	want := scope.AllCollectorKinds()
+	if len(generationCollectorKinds) != len(want) {
+		t.Fatalf("len(generationCollectorKinds) = %d, want %d (%v)", len(generationCollectorKinds), len(want), want)
+	}
+	for _, kind := range want {
+		if _, ok := generationCollectorKinds[string(kind)]; !ok {
+			t.Fatalf("generationCollectorKinds missing scope collector kind %q", kind)
+		}
+	}
+	if _, ok := generationCollectorKinds[GenerationCollectorKindOther]; ok {
+		t.Fatalf("generationCollectorKinds must not include fallback bucket %q", GenerationCollectorKindOther)
+	}
+}
+
 func BenchmarkRecordGenerationOutcome(b *testing.B) {
 	reader := sdkmetric.NewManualReader()
 	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))

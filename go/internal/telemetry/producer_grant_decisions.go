@@ -10,7 +10,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/contract"
 )
 
@@ -37,20 +36,24 @@ type producerGrantKey struct {
 // series. It is safe for concurrent use. A nil recorder, or one built without
 // instruments, records nothing.
 type ProducerGrantDecisionRecorder struct {
-	counter metric.Int64Counter
-	mu      sync.RWMutex
-	opts    map[producerGrantKey]metric.AddOption
+	counter        metric.Int64Counter
+	isCoreFactKind func(string) bool
+	mu             sync.RWMutex
+	opts           map[producerGrantKey]metric.AddOption
 }
 
-// NewProducerGrantDecisionRecorder builds a recorder over inst. A nil inst
-// yields a recorder whose Record is a no-op.
-func NewProducerGrantDecisionRecorder(inst *Instruments) *ProducerGrantDecisionRecorder {
+// NewProducerGrantDecisionRecorder builds a recorder over inst using
+// isCoreFactKind to keep fact_kind labels closed. A nil inst yields a
+// recorder whose Record is a no-op; a nil isCoreFactKind fails closed to
+// contract.ProducerGrantFactKindOther.
+func NewProducerGrantDecisionRecorder(inst *Instruments, isCoreFactKind func(string) bool) *ProducerGrantDecisionRecorder {
 	if inst == nil || inst.ProducerGrantDecisions == nil {
 		return &ProducerGrantDecisionRecorder{}
 	}
 	return &ProducerGrantDecisionRecorder{
-		counter: inst.ProducerGrantDecisions,
-		opts:    make(map[producerGrantKey]metric.AddOption),
+		counter:        inst.ProducerGrantDecisions,
+		isCoreFactKind: isCoreFactKind,
+		opts:           make(map[producerGrantKey]metric.AddOption),
 	}
 }
 
@@ -81,7 +84,7 @@ func (r *ProducerGrantDecisionRecorder) addOption(key producerGrantKey) metric.A
 		attribute.String(MetricDimensionDecision, foldGrantDecision(key.decision)),
 		attribute.String(MetricDimensionStage, foldGrantStage(key.stage)),
 		attribute.String(MetricDimensionReason, foldGrantReason(key.reason)),
-		attribute.String(MetricDimensionFactKind, foldGrantFactKind(key.factKind)),
+		attribute.String(MetricDimensionFactKind, r.foldGrantFactKind(key.factKind)),
 	))
 	r.mu.Lock()
 	if len(r.opts) < producerGrantSetCacheCap {
@@ -119,8 +122,8 @@ func foldGrantReason(v string) string {
 	return contract.ProducerGrantReasonUnknown
 }
 
-func foldGrantFactKind(v string) string {
-	if facts.IsCoreFactKind(v) {
+func (r *ProducerGrantDecisionRecorder) foldGrantFactKind(v string) string {
+	if r.isCoreFactKind != nil && r.isCoreFactKind(v) {
 		return v
 	}
 	return contract.ProducerGrantFactKindOther

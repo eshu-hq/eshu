@@ -15,8 +15,6 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
-
-	"github.com/eshu-hq/eshu/go/internal/sourcetool"
 )
 
 // QueueObserver provides queue depth and age readings for observable gauges.
@@ -10845,12 +10843,12 @@ func RecordGOMEMLIMIT(meter metric.Meter) error {
 
 // RegisterEdgesBySourceToolObservableGauge registers the extraction-provenance
 // edge count gauge. The callback runs read-only on the meter collection
-// goroutine and is a no-op when observer is nil. It is a no-op when observer
-// is nil so binaries without a graph read port skip it. The source_tool label
-// is bounded by sourcetool.Canonical; any value not in that set is coerced to
-// "unknown" so the time series set stays closed even if the graph holds a
+// goroutine and is a no-op when observer is nil so binaries without a graph
+// read port skip it. The source_tool label is validated with isValidTool; any
+// value failing validation (or any value when isValidTool is nil) is coerced
+// to "unknown" so the time series set stays closed even if the graph holds a
 // stale or unrecognised token.
-func RegisterEdgesBySourceToolObservableGauge(inst *Instruments, meter metric.Meter, observer EdgesBySourceToolObserver) error {
+func RegisterEdgesBySourceToolObservableGauge(inst *Instruments, meter metric.Meter, observer EdgesBySourceToolObserver, isValidTool func(string) bool) error {
 	if inst == nil {
 		return errors.New("instruments are required")
 	}
@@ -10877,7 +10875,7 @@ func RegisterEdgesBySourceToolObservableGauge(inst *Instruments, meter metric.Me
 			coalesced := make(map[string]int64, len(counts))
 			for tool, count := range counts {
 				label := tool
-				if !sourcetool.IsValid(tool) {
+				if isValidTool == nil || !isValidTool(tool) {
 					label = "unknown"
 				}
 				coalesced[label] += count
