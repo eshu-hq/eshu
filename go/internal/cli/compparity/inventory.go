@@ -56,7 +56,7 @@ func Inventory(repoRoot string, commands []string) (competitiveparity.Inventory,
 	sort.Strings(inv.MCPTools)
 	sort.Strings(inv.ConsolePages)
 	for _, path := range docPaths() {
-		raw, err := os.ReadFile(filepath.Join(repoRoot, path)) // #nosec G304 -- path is a static string from docPaths(); repoRoot is the operator-supplied repo root, not an HTTP request param //nolint:gosec
+		raw, err := os.ReadFile(filepath.Join(repoRoot, path)) // #nosec G304 -- path is a static string from docPaths(); repoRoot is the operator-supplied repo root, not an HTTP request param //nolint:gosec // static doc path under operator-supplied repoRoot
 		if err != nil {
 			if os.IsNotExist(err) {
 				continue

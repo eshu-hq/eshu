@@ -46,7 +46,7 @@ func graphLanguageSpellings(language string) []string {
 	spellings := make([]string, 0, 2*len(variants))
 	seen := make(map[string]struct{}, 2*len(variants))
 	for _, variant := range variants {
-		for _, spelling := range []string{variant, strings.Title(variant)} { //nolint:staticcheck
+		for _, spelling := range []string{variant, strings.Title(variant)} { //nolint:staticcheck // ASCII language identifiers only; preserves legacy title-case alias spellings
 			if _, dup := seen[spelling]; dup {
 				continue
 			}

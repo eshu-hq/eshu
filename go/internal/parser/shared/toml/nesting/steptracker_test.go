@@ -233,7 +233,7 @@ func (s *stepTracker) checkArray(node *unstable.Node) (bool, error) {
 	for it.Next() {
 		n := it.Node()
 		var err error
-		switch n.Kind { //nolint:exhaustive
+		switch n.Kind { //nolint:exhaustive // test helper handles only nesting-relevant TOML node kinds
 		case unstable.InlineTable:
 			first, err = s.checkInlineTable(n)
 		case unstable.Array:

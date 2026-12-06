@@ -5,6 +5,7 @@ package metrics
 
 import (
 	"bufio"
+	"context"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -53,7 +54,11 @@ func TestRequestMetricsMiddlewareEmitsPerEndpointMetrics(t *testing.T) {
 		t.Fatalf("otelprom.New() error = %v", err)
 	}
 	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(exporter))
-	t.Cleanup(func() { _ = provider.Shutdown(t.Context()) })
+	t.Cleanup(func() {
+		if err := provider.Shutdown(context.Background()); err != nil {
+			t.Errorf("shutdown meter provider: %v", err)
+		}
+	})
 
 	previous := otel.GetMeterProvider()
 	otel.SetMeterProvider(provider)

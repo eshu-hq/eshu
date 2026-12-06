@@ -16,6 +16,17 @@ code.
   packages, documentation-only parent packages, `init` registration, and the
   export surface of projector leaves.
 
+- `TestGolangciExclusionsHaveNoDeadPathsAndRespectRatchet` and
+  `TestNolintDirectiveRatchet` keep `go/.golangci.yml` free of dead path
+  exclusions and enforce shrink-only ceilings on both `exclusions.rules` and
+  real `//nolint` directives across `go/`.
+- Repository-wide Go hygiene tests enforce no raw `time.Sleep` in production
+  files under `go/internal/{queue,reducer,projector}`, no `t.Context()` inside
+  `t.Cleanup`, shrink-only allowlists for `compat_*.go` files and
+  stdlib-shadowing package names, and no newly orphaned `//go:build` tags
+  unreferenced in `.github/workflows/`, `Makefile`, `scripts/`, or
+  `specs/live-tests.d/`.
+
 Every Go file is parsed whatever its build tags, so a tag-gated file cannot
 hide a banned import.
 

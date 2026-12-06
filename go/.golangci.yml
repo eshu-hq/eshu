@@ -75,6 +75,10 @@ linters:
     #    query -> storage/cypher note in settings.depguard. ──
     - depguard
 
+    # ── nolintlint: every //nolint directive must name specific linter(s) and
+    #    carry a trailing // <reason> explanation (issue #12037 AC-2). ──
+    - nolintlint
+
   # ── the custom 500-line file cap plugin ──
   settings:
     depguard:
@@ -150,6 +154,22 @@ linters:
               desc: awscloud service packages must not build credential providers; awsruntime supplies credentials per claim
             - pkg: github.com/aws/aws-sdk-go-v2/service/sts
               desc: awscloud service packages must not call STS; awsruntime owns role assumption
+        # #12037 AC-4: internal packages are shared domain/library code; binaries
+        # under cmd/ wire them, never the reverse. Measured at 0 violations.
+        internal-no-cmd:
+          files:
+            - "**/internal/**"
+          deny:
+            - pkg: github.com/eshu-hq/eshu/go/cmd
+              desc: internal packages must not import cmd entrypoints; cmd wires internal, not the reverse
+    nolintlint:
+      require-specific: true
+      require-explanation: true
+      # Pre-existing unused //nolint directives exist in the tree (e.g. wrapcheck
+      # in deadline/retry.go and ineffassign in snapshot_native.go) and local
+      # pre-commit runs strip the custom filelength plugin, so allow-unused stays
+      # true until a dedicated cleanup sweep retires stale directives.
+      allow-unused: true
     funlen:
       lines: 150
       statements: -1
@@ -439,17 +459,6 @@ linters:
       - path: 'internal/query/codemodel/code_dead_code_analysis\.go'
         linters:
           - funlen
-      # handleRelationships moved out of internal/query/code_relationships.go
-      # into the codequery family for #6060. Same pre-existing function, same
-      # grandfathered status, new path -- as entitysemantics and querycontract
-      # already are above after their own family moves. Destuttered to
-      # relationships.go under the #6618 naming rules.
-      - path: 'internal/query/codequery/relationships\.go'
-        linters:
-          - funlen
-      - path: 'internal/query/entity_summary\.go'
-        linters:
-          - funlen
       # buildEntitySemanticSummary and BuildEntitySemanticProfile moved out of
       # internal/query/entity_summary.go and semantic_profile.go into the
       # entitysemantics leaf for #6060. Same pre-existing functions, same
@@ -512,9 +521,6 @@ linters:
       - path: 'internal/reducer/sqlrelationship/sql_relationship_materialization\.go'
         linters:
           - funlen
-      - path: 'internal/reducer/supply_chain_impact_reachability\.go'
-        linters:
-          - funlen
       - path: 'internal/reducer/workload_materialization_handler\.go'
         linters:
           - funlen
@@ -556,22 +562,12 @@ linters:
       - path: 'internal/doctruth/drift\.go'
         linters:
           - exhaustive
-      # Query answer_packet, investigation_packet_build, metrics,
-      # serviceintel compose, and incident_context_model handle
+      # Query metrics, iac replatforming waves, and serviceintel compose handle
       # a subset of FreshnessState / IncidentTruthLabel /
       # ReplatformingSourceState values; the full enum lives in
       # internal/truth/contract.go and the missing cases are
       # intentionally deferred to follow-up PRs.
-      - path: 'internal/query/answer_packet\.go'
-        linters:
-          - exhaustive
-      - path: 'internal/query/investigation_packet_build\.go'
-        linters:
-          - exhaustive
       - path: 'internal/query/metrics/handler\.go'
-        linters:
-          - exhaustive
-      - path: 'internal/query/incident_context_model\.go'
         linters:
           - exhaustive
       - path: 'internal/query/iac/replatforming_waves\.go'
@@ -598,12 +594,6 @@ linters:
       - path: 'internal/collector/repo/git/docs/archive_helpers\.go'
         linters:
           - exhaustive
-      - path: 'internal/collector/ospackagevulnerability/'
-        linters:
-          - exhaustive
-      - path: 'internal/collector/scannerworker/imageanalyzer/rootfs_snapshot\.go'
-        linters:
-          - exhaustive
       # Ask sandbox normalize handles a subset of scanner states.
       - path: 'internal/ask/sandbox/normalize\.go'
         linters:
@@ -614,15 +604,12 @@ linters:
       - path: 'internal/answerquality/score\.go'
         linters:
           - exhaustive
-      # Reducer intent_value, supply_chain_impact_* handle a subset of
+      # Reducer supply_chain_impact_* handles a subset of
       # reducer state values; the missing cases are intentionally deferred.
       # The iam_escalation exclusion that used to live here was dropped when
       # the family moved to internal/reducer/iamescalation (#6061): the
       # primitive-arm switch now lists its iamPrimitiveArmed case explicitly
       # instead of relying on this path-based carve-out.
-      - path: 'internal/reducer/intent_value\.go'
-        linters:
-          - exhaustive
       - path: 'internal/reducer/supply_chain_impact_'
         linters:
           - exhaustive
@@ -636,16 +623,6 @@ linters:
       - path: 'internal/storage/cypher/writer\.go'
         linters:
           - exhaustive
-      # Generated files are produced by tools and should not be
-      # edited by hand; we suppress everything there.
-      - path: /generated/
-        linters:
-          - govet
-          - errcheck
-          - wrapcheck
-          - exhaustive
-          - gocritic
-          - staticcheck
       # The instrument registry (go/internal/telemetry/instruments.go)
       # is a 4k-line data file generated by a tracked process. We
       # exclude the whole file from every linter that would force a
@@ -717,9 +694,6 @@ linters:
       - path: 'internal/collector/awscloud/service/.*/awssdk/'
         linters:
           - wrapcheck
-      - path: 'internal/collector/awscloud/service/.*/awssdk\.go'
-        linters:
-          - wrapcheck
       # Scanner packages in the AWS cloud collector return AWS SDK
       # errors through the envelope boundary; the envelope
       # redaction layer is the appropriate place to add context.
@@ -731,12 +705,6 @@ linters:
         linters:
           - wrapcheck
       - path: 'internal/collector/awscloud/service/.*/mapping\.go'
-        linters:
-          - wrapcheck
-      # Scanner worker analyzers and image analyzers are at the
-      # boundary between the collector runtime and the upstream
-      # image/sbom source.
-      - path: 'internal/collector/scannerworker/'
         linters:
           - wrapcheck
       # Git selection filesystem layer is at the boundary with the
@@ -800,17 +768,10 @@ linters:
       - path: 'internal/storage/postgres/decisions'
         linters:
           - wrapcheck
-      - path: 'internal/storage/postgres/db\.go'
-        linters:
-          - wrapcheck
       - path: 'internal/storage/postgres/identity_admin'
         linters:
           - wrapcheck
-      # Collector OS package vulnerability and Kubernetes live are
-      # at the boundary with OS/Kubernetes APIs.
-      - path: 'internal/collector/ospackagevulnerability/'
-        linters:
-          - wrapcheck
+      # Collector Kubernetes live is at the boundary with Kubernetes APIs.
       - path: 'internal/collector/kuberneteslive/'
         linters:
           - wrapcheck
@@ -847,9 +808,6 @@ linters:
         linters:
           - wrapcheck
       - path: 'internal/collector/cicdrun/'
-        linters:
-          - wrapcheck
-      - path: 'internal/collector/sbom/runtime/'
         linters:
           - wrapcheck
       - path: 'internal/collector/awscloud/awsruntime/'
@@ -954,11 +912,8 @@ linters:
       - path: 'internal/collector/repo/git/source\.go'
         linters:
           - wrapcheck
-      # Reducer and projector writers are at the boundary with the
-      # graph writer; wrap context is added at the domain handler.
-      - path: 'internal/reducer/service_materialization_writer\.go'
-        linters:
-          - wrapcheck
+      # Projector writers are at the boundary with the graph writer;
+      # wrap context is added at the domain handler.
       - path: 'internal/projector/eshu_search_document_sweeper\.go'
         linters:
           - wrapcheck
@@ -1020,9 +975,6 @@ linters:
       - path: 'internal/collector/document/media/'
         linters:
           - wrapcheck
-      - path: 'internal/collector/confluence/'
-        linters:
-          - wrapcheck
       - path: 'internal/collector/awscloud/service/eks/'
         linters:
           - wrapcheck
@@ -1030,17 +982,8 @@ linters:
       - path: 'internal/parser/'
         linters:
           - wrapcheck
-      # Remaining collector families: tempo,
-      # loki, jira, documentation export.
-      - path: 'internal/collector/observability/tempo/'
-        linters:
-          - wrapcheck
-      - path: 'internal/collector/observability/loki/'
-        linters:
-          - wrapcheck
-      - path: 'internal/collector/jira/'
-        linters:
-          - wrapcheck
+      # Remaining collector boundaries: extensionhost, git source processing,
+      # and fair claim dispatcher.
       - path: 'internal/collector/extensionhost/'
         linters:
           - wrapcheck
@@ -1066,9 +1009,6 @@ linters:
         linters:
           - wrapcheck
       - path: 'internal/graphbackpressure/'
-        linters:
-          - wrapcheck
-      - path: 'internal/projector/runtime\.go'
         linters:
           - wrapcheck
       - path: 'internal/queryplan/'

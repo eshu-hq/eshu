@@ -409,7 +409,7 @@ func (s NativeRepositorySnapshotter) SnapshotRepository(
 	// The OS page cache keeps file contents warm, so re-reads are nearly free.
 	//nolint:ineffassign // intentional: drop references so GC can collect bodies
 	shapeFiles = nil
-	//nolint:ineffassign
+	//nolint:ineffassign // intentional: drop references so GC can collect bodies
 	materialization = content.Materialization{}
 	snapshot.ContentStoreFallbackRegistry = registry
 

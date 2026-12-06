@@ -5,7 +5,7 @@ package servicecatalog
 
 import (
 	"context"
-	"crypto/md5" // #nosec G501 -- non-cryptographic payload fingerprint for changed-since hash (#1799), not a security primitive //nolint:gosec
+	"crypto/md5" // #nosec G501 -- non-cryptographic payload fingerprint for changed-since hash (#1799), not a security primitive //nolint:gosec // non-cryptographic changed-since payload fingerprint
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -193,7 +193,7 @@ func ServiceEvidencePayloadHash(payload map[string]any) string {
 		// to a stable sentinel rather than panicking in the reducer write path.
 		encoded = []byte("{}")
 	}
-	sum := md5.Sum(encoded) // #nosec G401 -- non-cryptographic payload fingerprint, not a security primitive //nolint:gosec
+	sum := md5.Sum(encoded) // #nosec G401 -- non-cryptographic payload fingerprint, not a security primitive //nolint:gosec // non-cryptographic payload fingerprint
 	return hex.EncodeToString(sum[:])
 }
 
