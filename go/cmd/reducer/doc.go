@@ -13,7 +13,9 @@
 // version and exits before runtime setup. Otherwise the binary boots OTEL
 // telemetry, opens Postgres and the graph backend,
 // wires the reducer service with shared-projection, code-call,
-// repo-dependency, graph-projection-phase repair, generation-retention cleanup,
+// repo-dependency, graph-projection-phase repair, generation-retention cleanup
+// (including post-prune search index orphan/superseded sweeps, per-partition
+// size census, and automated bounded online PK REINDEX INDEX CONCURRENTLY),
 // graph orphan sweep, value-flow stale-evidence cleanup, and opt-in local
 // search-vector build runners and the canonical edge writer used by direct
 // CODEOWNERS ownership materialization (plus the

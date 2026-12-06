@@ -112,3 +112,4 @@ per-collector and per-file-kind volume breakdown.
 | `IngestionCommitPinSlack` | `eshu_dp_ingestion_commit_pin_slack_seconds` (no labels; #9376 claim-plane commit fence) | 0–120 s |
 | `SupplyChainImpactWinnersAuditRangeDuration` | `eshu_dp_supply_chain_impact_winners_audit_range_duration_seconds` (`outcome`; #11131) | 0.1–120 s |
 | `SupplyChainImpactSupportsBackfillStepDuration`, `SupplyChainImpactSupportsVerifySliceDuration` | `eshu_dp_supply_chain_impact_supports_backfill_step_duration_seconds`, `eshu_dp_supply_chain_impact_supports_backfill_verify_slice_duration_seconds` (`outcome`; #10880) | 0.005–60 s |
+| `SearchIndexPartitionReindexDuration` | `eshu_dp_search_index_partition_reindex_duration_seconds` (`partition` `p00`–`p63`, `outcome`; #11944 Stage 2) | 0.1–3600 s |

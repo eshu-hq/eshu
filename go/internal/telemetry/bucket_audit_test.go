@@ -105,6 +105,7 @@ func bucketAuditTable() []bucketAuditEntry {
 		{MetricName: "eshu_dp_generation_retention_phase_duration_seconds", Buckets: []float64{0.001, 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 30, 60, 300}},
 		{MetricName: "eshu_dp_generation_retention_scope_lock_hold_seconds", Buckets: []float64{0.001, 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 30, 60, 300}},
 		{MetricName: "eshu_dp_generation_retention_supports_predrain_batch_duration_seconds", Buckets: []float64{0.001, 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 30, 60, 300}},
+		{MetricName: "eshu_dp_search_index_partition_reindex_duration_seconds", Buckets: searchIndexPartitionReindexBuckets, Note: "0.1 s lock-skip floor through 1800 s default REINDEX timeout and 3600 s ceiling (#11944)"},
 
 		// ---- canonical write / retract / phase ----
 		{MetricName: "eshu_dp_canonical_write_duration_seconds", Buckets: []float64{0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60}},
