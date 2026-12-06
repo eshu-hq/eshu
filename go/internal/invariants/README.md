@@ -27,6 +27,12 @@ code.
   unreferenced in `.github/workflows/`, `Makefile`, `scripts/`, or
   `specs/live-tests.d/`.
 
+- `TestTelemetryDocsParity` checks that every `eshu_dp_*` metric registered in
+  `go/internal/telemetry/instruments*.go` is documented in both
+  `docs/public/reference/telemetry/metrics.md` and
+  `go/internal/telemetry/README.md`, with a shrink-only allowlist in
+  `testdata/telemetry_docs_parity_allowlist.tsv` for pre-existing gaps.
+
 Every Go file is parsed whatever its build tags, so a tag-gated file cannot
 hide a banned import.
 

@@ -9,5 +9,6 @@
 // specs/agents-invariant-audit/ledger.tsv, structural rules over fixed package
 // sets, go/.golangci.yml exclusion and //nolint ratchets, and repository-wide
 // Go hygiene rules (pipeline sleep bans, t.Cleanup context safety, compat_*
-// and stdlib-shadowing shrink-only allowlists, and orphaned //go:build tags).
+// and stdlib-shadowing shrink-only allowlists, orphaned //go:build tags, and
+// telemetry metric docs parity).
 package invariants
