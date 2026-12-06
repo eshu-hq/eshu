@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11942 Stage 2B symmetric target-repo and empty-evidence retraction completion wake on real PG18 schema: partial replacement wakes removed targets, empty-evidence retraction wakes prior active/superseded target repos after generation activation commits, and post-activation retry after transient wake contention converges; isolated schema per subtest
-//eshu:readiness:env ESHU_POSTGRES_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
-
 import (
 	"context"
 	"slices"

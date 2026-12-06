@@ -22,13 +22,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/graphschemacompat"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/backstop"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/census"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/legacy/retire"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
-	postgresdb "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	auditstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/governance/audit"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/secret/lines"
@@ -142,23 +141,20 @@ func run(parent context.Context) error {
 		return err
 	}
 
-	repairConfig, err := loadSecretLinesRepairConfig(os.Getenv)
+	startupCfg, err := loadMaintenanceStartupConfigs(os.Getenv)
 	if err != nil {
 		return err
 	}
-	maintenanceEnabled, err := loadReducerMaintenanceEnabled(os.Getenv)
+
+	argoCDScopeIndexLockPool, err := openArgoCDScopeIndexLockPool(parent, startupCfg.maintenanceEnabled, os.Getenv)
 	if err != nil {
 		return err
 	}
-	securityAlertKeyBackfillCfg, err := loadSecurityAlertKeyBackfillConfig(os.Getenv)
+	secretLinesLockPool, err := openSecretLinesLockPool(parent, startupCfg.repairConfig, os.Getenv)
 	if err != nil {
+		closeArgoCDScopeIndexLockPool(argoCDScopeIndexLockPool)
 		return err
 	}
-	relationshipReferenceKeyBackfillCfg, err := loadRelationshipReferenceKeyBackfillConfig(os.Getenv)
-	if err != nil {
-		return err
-	}
-	winnersEnabled := loadSupplyChainImpactWinnersEnabled(os.Getenv)
 
 	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	// Start the gauge refreshers under the shutdown context and stop them
@@ -168,8 +164,8 @@ func run(parent context.Context) error {
 	// context when service.Run returns an error.
 	waitGraphRefresher := startGraphGaugeRefresher(ctx, graphRefresher)
 	waitPostgresRefresher := startPostgresGaugeRefresher(ctx, postgresRefresher)
-	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, maintenanceEnabled, securityAlertKeyBackfillCfg, relationshipReferenceKeyBackfillCfg, db, graphBackend, neo4jReader, graphReader, instruments, logger)
-	waitSupportsBackfill := startSupportsBackfillIfEnabled(ctx, winnersEnabled, db, instruments, logger)
+	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, startupCfg.maintenanceEnabled, startupCfg.securityAlertKeyBackfill, startupCfg.relationshipReferenceKeyBackfill, startupCfg.backstopEnabled, startupCfg.backstop, db, argoCDScopeIndexLockPool, graphBackend, neo4jReader, graphReader, instruments, logger)
+	waitSupportsBackfill := startSupportsBackfillIfEnabled(ctx, startupCfg.winnersEnabled, db, instruments, logger)
 	// The finding-fact write stop's armed check (#10880 PR-C2 k): read the reject trigger at start
 	// and on a 30 s poll, export the armed gauge, and let the impact entry gate defer while it is off.
 	waitFactWriteStop := startFactWriteStopPoll(ctx, factWriteStopWatchFor(postgres.SQLDB{DB: db}, instruments), logger)
@@ -186,23 +182,20 @@ func run(parent context.Context) error {
 		return runSupplyChainImpactKeyPresenceFill(runCtx, db, keyPresenceFillConfig, instruments, logger)
 	}, logger)
 	// Stage 2A/2B-1 (#11943): default-off owner_scope_id fill, catalog/asset index backfill, and dirty-trigger consumer.
-	waitSupplyChainStage2 := startSupplyChainImpactStage2Loops(ctx, winnersEnabled || maintenanceEnabled, os.Getenv, db, instruments, logger)
+	waitSupplyChainStage2 := startSupplyChainImpactStage2Loops(ctx, startupCfg.winnersEnabled || startupCfg.maintenanceEnabled, os.Getenv, db, instruments, logger)
 	// The secret-lines repair (#8833) rebuilds the hardcoded-secret side table
 	// whenever its state is not ready. Its lock session comes from a dedicated
 	// pool, never the shared one, and both stop before the database closes.
-	secretLinesLockPool, err := openSecretLinesLockPool(parent, repairConfig, os.Getenv)
-	if err != nil {
-		return err
-	}
-	waitSecretLinesRepair := startSecretLinesRepair(ctx, repairConfig,
+	waitSecretLinesRepair := startSecretLinesRepair(ctx, startupCfg.repairConfig,
 		lines.NewRepairer(postgres.SQLDB{DB: db}, secretLinesLockPool, lines.RepairOptions{
-			PollInterval: repairConfig.PollInterval, Logger: logger, Instruments: instruments,
+			PollInterval: startupCfg.repairConfig.PollInterval, Logger: logger, Instruments: instruments,
 		}), logger)
 	defer func() {
 		stop()
 		waitSecretLinesRepair()
 		closeSecretLinesLockPool(secretLinesLockPool)
 		waitGeneralMaintenance()
+		closeArgoCDScopeIndexLockPool(argoCDScopeIndexLockPool)
 		waitSupplyChainStage2()
 		waitKeyPresenceFill()
 		waitStableKeyFill()
@@ -215,12 +208,57 @@ func run(parent context.Context) error {
 	return service.Run(ctx)
 }
 
+type maintenanceStartupConfigs struct {
+	repairConfig                     secretLinesRepairConfig
+	maintenanceEnabled               bool
+	securityAlertKeyBackfill         securityAlertKeyBackfillConfig
+	relationshipReferenceKeyBackfill relationshipReferenceKeyBackfillConfig
+	backstopEnabled                  bool
+	backstop                         backstop.Config
+	winnersEnabled                   bool
+}
+
+func loadMaintenanceStartupConfigs(getenv func(string) string) (maintenanceStartupConfigs, error) {
+	repairConfig, err := loadSecretLinesRepairConfig(getenv)
+	if err != nil {
+		return maintenanceStartupConfigs{}, err
+	}
+	maintenanceEnabled, err := loadReducerMaintenanceEnabled(getenv)
+	if err != nil {
+		return maintenanceStartupConfigs{}, err
+	}
+	securityAlertKeyBackfillCfg, err := loadSecurityAlertKeyBackfillConfig(getenv)
+	if err != nil {
+		return maintenanceStartupConfigs{}, err
+	}
+	relationshipReferenceKeyBackfillCfg, err := loadRelationshipReferenceKeyBackfillConfig(getenv)
+	if err != nil {
+		return maintenanceStartupConfigs{}, err
+	}
+	backstopEnabled, backstopCfg, err := loadRelationshipBackstopConfig(getenv)
+	if err != nil {
+		return maintenanceStartupConfigs{}, err
+	}
+	return maintenanceStartupConfigs{
+		repairConfig:                     repairConfig,
+		maintenanceEnabled:               maintenanceEnabled,
+		securityAlertKeyBackfill:         securityAlertKeyBackfillCfg,
+		relationshipReferenceKeyBackfill: relationshipReferenceKeyBackfillCfg,
+		backstopEnabled:                  backstopEnabled,
+		backstop:                         backstopCfg,
+		winnersEnabled:                   loadSupplyChainImpactWinnersEnabled(getenv),
+	}, nil
+}
+
 func startGeneralMaintenanceLoops(
 	ctx context.Context,
 	enabled bool,
 	securityAlertKeyBackfillCfg securityAlertKeyBackfillConfig,
 	relationshipReferenceKeyBackfillCfg relationshipReferenceKeyBackfillConfig,
+	backstopEnabled bool,
+	backstopCfg backstop.Config,
 	db *sql.DB,
+	argoCDScopeIndexLockPool *sql.DB,
 	graphBackend runtimecfg.GraphBackend,
 	neo4jReader node.CypherReader,
 	graphReader querycontract.GraphQuery,
@@ -239,8 +277,8 @@ func startGeneralMaintenanceLoops(
 	waitRelationshipReferenceKeyBackfill := startRelationshipReferenceKeyBackfill(ctx, relationshipReferenceKeyBackfillCfg, func(runCtx context.Context) error {
 		return runRelationshipReferenceKeyBackfill(runCtx, db, relationshipReferenceKeyBackfillCfg, instruments, logger)
 	}, logger)
-	waitArgoCDScopeIndexMaintenance := startArgoCDManifestScopeIndexMaintenance(ctx, db, instruments, logger)
-	waitRelationshipBackstop := startRelationshipMaintenanceBackstop(ctx, os.Getenv, db, instruments, logger)
+	waitArgoCDScopeIndexMaintenance := startArgoCDManifestScopeIndexMaintenance(ctx, db, argoCDScopeIndexLockPool, instruments, logger)
+	waitRelationshipBackstop := startRelationshipMaintenanceBackstop(ctx, backstopEnabled, backstopCfg, db, instruments, logger)
 	waitIDAnchorCensus := startIDAnchorCensus(ctx, loadIDAnchorCensusConfig(os.Getenv), graphBackend, idAnchorCensusReader(neo4jReader, graphReader), instruments, logger)
 	startSearchDocumentSweeper(ctx, db, logger)
 	startConfigStateDriftCatchUpSweeper(ctx, db, instruments, logger)
@@ -254,50 +292,6 @@ func startGeneralMaintenanceLoops(
 		waitSecurityAlertKeyBackfill()
 		waitPackageManifestBackfill()
 	}
-}
-
-const (
-	argoCDScopeIndexAdvisoryLockClass = 5318
-	argoCDScopeIndexAdvisoryLockID    = 11942
-)
-
-// startArgoCDManifestScopeIndexMaintenance launches the bounded periodic
-// argocd_manifest_scope_index backfill and parity audit loop (#11942) under a
-// single-replica Postgres advisory lock and returns a wait function for
-// shutdown before the database closes.
-func startArgoCDManifestScopeIndexMaintenance(
-	ctx context.Context,
-	database *sql.DB,
-	instruments *telemetry.Instruments,
-	logger *slog.Logger,
-) func() {
-	maintainer := &backfill.ArgoCDManifestScopeIndexMaintainer{
-		DB:          postgres.SQLDB{DB: database},
-		Instruments: instruments,
-		Logger:      logger,
-	}
-	if database != nil {
-		maintainer.TryLeadership = func(passCtx context.Context, fn func(context.Context, postgresdb.ExecQueryer) error) (bool, error) {
-			return withSessionAdvisoryLeadership(
-				passCtx,
-				database,
-				argoCDScopeIndexAdvisoryLockClass,
-				argoCDScopeIndexAdvisoryLockID,
-				"argocd manifest scope index maintenance",
-				func(leaderCtx context.Context, conn *sql.Conn) error {
-					return fn(leaderCtx, packageManifestBackfillConn{conn: conn})
-				},
-			)
-		}
-	}
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		if err := maintainer.Run(ctx); err != nil && ctx.Err() == nil && logger != nil {
-			logger.Error("argocd manifest scope index maintenance stopped", "error", err)
-		}
-	}()
-	return func() { <-done }
 }
 
 func startSupportsBackfillIfEnabled(
@@ -476,13 +470,7 @@ func openSecretLinesLockPool(ctx context.Context, config secretLinesRepairConfig
 	if !config.Enabled {
 		return nil, nil
 	}
-	pool, err := runtimecfg.OpenPostgresForWorkload(ctx, getenv, runtimecfg.PostgresWorkloadRuntime)
-	if err != nil {
-		return nil, err
-	}
-	pool.SetMaxOpenConns(1)
-	pool.SetMaxIdleConns(0)
-	return pool, nil
+	return openDedicatedAdvisoryLockPool(ctx, getenv)
 }
 
 // closeSecretLinesLockPool closes the lock pool opened by

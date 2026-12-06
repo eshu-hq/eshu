@@ -339,7 +339,10 @@ type ArgoCDManifestScopeIndexMaintainer struct {
 	// TryLeadership, when non-nil, acquires a single-replica advisory lock
 	// around each pass and invokes fn with the pass context and session-bound
 	// ExecQueryer (falling back to DB when nil). Returning (false, nil) skips
-	// the pass cleanly when another replica holds leadership.
+	// the pass cleanly when another replica holds leadership. Callers MUST
+	// acquire the session lock from a dedicated pool separate from DB so
+	// read-side parity/coverage queries on DB never self-deadlock when
+	// ESHU_POSTGRES_MAX_OPEN_CONNS=1.
 	TryLeadership func(ctx context.Context, fn func(context.Context, db.ExecQueryer) error) (ran bool, err error)
 
 	parityCursorScopeID string

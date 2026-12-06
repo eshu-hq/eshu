@@ -259,13 +259,6 @@ TABLE = {
             "TestFinalFailAfterTheActivationLockIsWokenLive",
             "TestActivationLockTimeoutFailsRetryablyLive",
         ),
-        "go/internal/storage/postgres/relationship_backstop_live_test.go": (
-            "TestOption2ABackstopConvergenceUnderCatalogChurnAndMissedTriggersLive",
-            "TestOption2ABackstopSteadyStateZeroProbeZeroReopenAndZeroIdleLeasesLive",
-            "TestOption2ABackstopMultiReplicaConcurrentContentionLive",
-            "TestOption2A1000RepoFixtureBeforeAfterBenchmarkLive",
-            "TestTargetedAWSAndContainerGatingLive",
-        ),
         "go/internal/storage/postgres/relationship_store_completion_wake_11875_live_test.go": (
             "TestCompletionWakeConcurrentWorkloadOverlapAndUnfingerprintedLive",
             "TestCompletionWakeContentionBoundedNonCountingToStaleDeadLetterLive",
@@ -281,9 +274,6 @@ TABLE = {
             "TestCompletionWakeRunningItemReplayBitLive",
             "TestCompletionWakeClaimedMissingFingerprintNotFlaggedLive",
             "TestCompletionWakeRetryConvergesAfterLostWakeLive",
-        ),
-        "go/internal/storage/postgres/relationship_store_completion_wake_retraction_live_test.go": (
-            "TestCompletionWakePriorActiveAndRetractedReposLive",
         ),
         "go/internal/storage/postgres/relationship_store_restricted_fence_live_test.go": (
             "TestRestrictedFenceBlockingScopesLive",

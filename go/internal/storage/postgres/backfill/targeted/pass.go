@@ -123,11 +123,6 @@ type TargetedMaintenanceResult struct {
 	// reaches the publish. Both are recorded on a failed pass too.
 	OwedRecorded int
 	OwedSeconds  float64
-	// SuppressedRefusal is the catalog guard's refusal reason when every
-	// active owed partition was inapplicable: the pass returned nil, but the
-	// evidence work their relations would have written was not done and
-	// waits for the next whole pass.
-	SuppressedRefusal string
 }
 
 // RunDeferredRelationshipMaintenanceForPartitions runs deferred relationship

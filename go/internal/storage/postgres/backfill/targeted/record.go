@@ -42,8 +42,7 @@ func recordTargetedMaintenance(
 ) {
 	duration := time.Since(start).Seconds()
 	passOutcome := "completed"
-	switch {
-	case err != nil:
+	if err != nil {
 		passOutcome = TargetedMaintenanceReason(err)
 		// A typed refusal is a designed hold the consumer retries, not a
 		// trace error; only an untyped failure is.
@@ -51,8 +50,6 @@ func recordTargetedMaintenance(
 			span.RecordError(err)
 			span.SetStatus(codes.Error, passOutcome)
 		}
-	case result.SuppressedRefusal != "":
-		passOutcome = "suppressed"
 	}
 	counts := make(map[TargetedMaintenanceOutcomeKind]int)
 	for _, outcome := range result.Outcomes {

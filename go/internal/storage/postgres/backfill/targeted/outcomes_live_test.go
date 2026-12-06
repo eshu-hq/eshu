@@ -220,13 +220,10 @@ VALUES ('git:dep', 'dep-1', 'stale-fingerprint', $1) ON CONFLICT (scope_id, gene
 		if err != nil {
 			t.Fatalf("NewInstruments: %v", err)
 		}
-		result, err := targetedDiffStore(p.Targeted, targetedDiffArmsAt).RunDeferredRelationshipMaintenanceForPartitions(
+		_, err = targetedDiffStore(p.Targeted, targetedDiffArmsAt).RunDeferredRelationshipMaintenanceForPartitions(
 			p.Ctx, nil, instruments, owedPartitions(targetedGCPScope, "gcp-1"))
 		if err != nil {
 			t.Fatalf("all-inapplicable pass: error = %v, want nil", err)
-		}
-		if result.SuppressedRefusal != "" {
-			t.Fatalf("SuppressedRefusal = %q, want empty under Option 2A", result.SuppressedRefusal)
 		}
 		var rm metricdata.ResourceMetrics
 		if err := reader.Collect(context.Background(), &rm); err != nil {

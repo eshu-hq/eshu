@@ -28,11 +28,13 @@ func TestProducerActivationConsumerIsEnabledByDefault(t *testing.T) {
 			t.Fatalf("%s=%q: runner=%v err=%v, want disabled", producerActivationConsumerEnabledEnv, value, runner, err)
 		}
 	}
-	runner, err = producerActivationRunnerFor(activationEnv(map[string]string{
-		producerActivationConsumerEnabledEnv: "not-a-bool",
-	}), activationWiringTxDB{activationWiringDB{t}}, nil, nil, nil)
-	if err != nil || runner == nil {
-		t.Fatalf("%s=%q: runner=%v err=%v, want enabled fallback default", producerActivationConsumerEnabledEnv, "not-a-bool", runner, err)
+	for _, bad := range []string{"not-a-bool", "yes", "off", "2"} {
+		runner, err = producerActivationRunnerFor(activationEnv(map[string]string{
+			producerActivationConsumerEnabledEnv: bad,
+		}), activationWiringTxDB{activationWiringDB{t}}, nil, nil, nil)
+		if err == nil || runner != nil || !strings.Contains(err.Error(), producerActivationConsumerEnabledEnv) {
+			t.Fatalf("%s=%q: runner=%v err=%v, want startup error naming %s", producerActivationConsumerEnabledEnv, bad, runner, err, producerActivationConsumerEnabledEnv)
+		}
 	}
 }
 

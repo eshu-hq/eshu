@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11942 Stage 2B Option 2A live PG18 verification: differential convergence (EXCEPT ALL = 0/0) under catalog churn & missed obligations/identity activations, steady-state zero ArgoCD probe / zero 8-domain reopen / zero idle shard leases, multi-replica contention safety, EXPLAIN plan verification, targeted AWS runtime drift & container identity gating, and 1,000-repo before/after benchmark + telemetry proof; isolated schema per test from ESHU_POSTGRES_DSN
-//eshu:readiness:env ESHU_POSTGRES_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
-
 import (
 	"context"
 	"database/sql"
@@ -831,4 +827,80 @@ WHERE work_item_id = 'gd-cii'`, at.Add(-time.Hour)); err != nil {
 	assertStatus("gc-cii", "succeeded")
 	assertStatus("gd-aws", "pending")
 	assertStatus("gd-cii", "pending")
+}
+
+func TestOption2ABackstopRepoIDCollisionLoserNoRepeatMissingPhaseLive(t *testing.T) {
+	dsn := reducerDomainFairnessDSN()
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_DSN to run #11942 repo_id collision-loser live proof")
+	}
+	ctx := context.Background()
+	database, _ := openReducerFairnessDBWithSchema(t, ctx, dsn)
+	base := time.Now().UTC().Truncate(time.Microsecond).Add(-2 * time.Hour)
+
+	// Seed two active scopes sharing the same repo_id where git:collision-winner
+	// wins by newer observed_at, and two more sharing a second repo_id with equal
+	// observed_at where repo-fact-tie-z wins by fact_id DESC (matching
+	// backfill.ActiveRepositoryGenerationsQuery).
+	liveBackstopRepoSeed(t, ctx, database, "git:collision-loser", "gen-lose-1", "repo-shared", "shared-svc", base)
+	liveBackstopRepoSeed(t, ctx, database, "git:collision-winner", "gen-win-1", "repo-shared", "shared-svc", base.Add(time.Minute))
+
+	liveBackstopRepoSeed(t, ctx, database, "git:tie-loser", "gen-tie-a", "repo-tie", "tie-svc", base)
+	liveBackstopRepoSeed(t, ctx, database, "git:tie-winner", "gen-tie-z", "repo-tie", "tie-svc", base)
+
+	liveBackstopDrainArgoCDIndex(t, ctx, database)
+	if err := NewIngestionStore(SQLDB{DB: database}).BackfillAllRelationshipEvidence(ctx, nil, nil); err != nil {
+		t.Fatalf("BackfillAllRelationshipEvidence: %v", err)
+	}
+
+	// Confirm the canonical winners hold backward_evidence_committed and losers do not.
+	var phaseScopes []string
+	rows, err := database.QueryContext(ctx, `
+SELECT scope_id FROM graph_projection_phase_state
+WHERE keyspace = 'cross_repo_evidence' AND phase = 'backward_evidence_committed'
+ORDER BY scope_id`)
+	if err != nil {
+		t.Fatalf("query phase state: %v", err)
+	}
+	for rows.Next() {
+		var s string
+		if scanErr := rows.Scan(&s); scanErr != nil {
+			_ = rows.Close()
+			t.Fatalf("scan phase scope: %v", scanErr)
+		}
+		phaseScopes = append(phaseScopes, s)
+	}
+	_ = rows.Close()
+	wantWinners := []string{"git:collision-winner", "git:tie-winner"}
+	if fmt.Sprintf("%v", phaseScopes) != fmt.Sprintf("%v", wantWinners) {
+		t.Fatalf("canonical winners = %v, want %v", phaseScopes, wantWinners)
+	}
+
+	inst, reader := newBackstopLiveInstruments(t)
+	runner := &backstop.Runner{
+		Store:       NewRelationshipBackstopStore(SQLDB{DB: database}, nil, inst),
+		LeaseStore:  NewSharedIntentStore(SQLDB{DB: database}),
+		Config:      backstop.Config{Owner: "collision-test", ShardCount: 16, WindowLimit: 64, Workers: 2, LeaseTTL: time.Minute},
+		Instruments: inst,
+	}
+	for sweep := 1; sweep <= 2; sweep++ {
+		if err := runner.RunOnce(ctx); err != nil {
+			t.Fatalf("backstop sweep %d: %v", sweep, err)
+		}
+	}
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(ctx, &rm); err != nil {
+		t.Fatalf("Collect metrics: %v", err)
+	}
+	for _, reason := range []string{
+		telemetry.RelationshipBackstopDriftReasonMissingPhase,
+		telemetry.RelationshipBackstopDriftReasonReopenOwed,
+		telemetry.RelationshipBackstopDriftReasonMemoStale,
+		telemetry.RelationshipBackstopDriftReasonArgoCDStale,
+	} {
+		if hasBackstopMetricPoint(rm, "eshu_dp_relationship_backstop_drift_total", telemetry.MetricDimensionReason, reason) {
+			t.Fatalf("collision loser triggered %s drift on steady-state backstop sweep", reason)
+		}
+	}
 }

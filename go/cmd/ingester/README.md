@@ -103,50 +103,11 @@ that stale lock under the managed repo and retries the fetch once.
 
 The ingester runtime leaves `AfterBatchDrained = nil` and `AfterEmptyBatchDrained = false` (#11942 Stage 2B): incremental cross-repo relationship fan-in and correlation reopen now run on the reducer via `obligation.Runner`, `producer.Runner`, post-activation `CrossRepoRelationshipHandler` completion wakes, and `backstop.Runner`. The `bootstrap-index` CLI retains the explicit whole-corpus `RunDeferredRelationshipMaintenance` pass, while normal drain barrier tracking stays decoupled from ingester batch completion.
 
-Barrier arrivals are recorded under an exclusive advisory lock on a single
-barrier-state key, but the leader **commits that transaction, releasing the
-lock, before it runs any maintenance** (`deferred_maintenance_barrier.go`).
-Maintenance itself is not fleet-serialized. `BackfillAllRelationshipEvidence`
-commits in bounded per-repository-batch transactions, each taking only its own
-repositories' exclusive advisory locks — namespaced under
-`deferred_relationship_maintenance` and acquired in sorted repository order to
-stay deadlock-free — and normal source fact commits take the matching *shared*
-lock for their own repository partition only (`lock/deferred_maintenance.go`).
-The reopen pass that follows runs in one transaction of its own and takes no
-advisory lock at all: it only flips `fact_work_items` rows in status
-`succeeded`, which the reducer claim path never selects — it claims `status IN
-('pending', 'retrying', 'claimed', 'running')` (`reducer_queue_claim_query.go`,
-`reducer_queue_batch_query.go`).
+In this decoupled model, the ingester does not run `ingesterDeferredRelationshipMaintenance` (`wiring_deferred_relationship.go`), `waitDeferredMaintenanceBarrierCompletion`, or the `AfterEmptyBatchDrained` idle escape on collector drain. Instead:
 
-So the barrier is what orders the phases — no shard runs maintenance until every
-shard has drained its source batch, and the epoch is marked complete only after
-maintenance succeeds — while a concurrent source commit waits at most for the
-in-flight batch holding its own repository, never for the whole pass. This is
-the ingester's form of the collection → backfill → reopen ordering
-`go/cmd/bootstrap-index/README.md` describes as Phase 1 → Phase 3. A failure
-exits the ingester to prevent partial maintenance state.
-
-The `AfterEmptyBatchDrained` escape (enabled when `ESHU_REPO_SHARD_COUNT > 1`
-or scheduled sync is disabled) fires on every idle poll so quiet or
-all-refused shards keep arriving join-only (`hasCommitted=false`) at open
-deferred-maintenance epochs without opening redundant epochs on an idle fleet.
-Only a shard's first drain per process (`startupMaintenanceEscapeUsed`) reports
-`hasCommitted=true` without a real commit, ensuring each restarted fleet runs at
-most one startup pass while later idle polls stay join-only.
-
-`waitDeferredMaintenanceBarrierCompletion` has no arrival deadline or partial
-quorum so maintenance never runs while an active shard is mid-ingest. Changing
-shard count while an epoch is open fails closed; let the active epoch complete
-before scaling replicas. A shard waiting on a silent peer logs a WARN
-(`deferred maintenance barrier still waiting for completion`) every 30s with
-`arrived_shard_indexes` and `missing_shard_indexes`.
-
-The reopen pass replays `deployment_mapping`, `code_import_repo_edge`, and
-`CrossScopeCorrelationReopenDomains` in one unordered transaction, bounded to
-each scope's active-or-newer non-failed generation so per-drain work stays
-`O(active scopes)`. Multi-hop correlation chains
-(`container_image_identity` -> `ci_cd_run_correlation` -> `supply_chain_impact`)
-advance at most one link per drain.
+- `ProjectorQueue.Ack` writes exact-generation activation obligations (`activation_obligations`) and producer-activation obligations (`producer_activation_obligations`) for `eshu-reducer` to settle incrementally.
+- `obligation.Runner` executes partition-scoped maintenance (`RunDeferredRelationshipMaintenanceForPartitions`) for owed partitions, `producer.Runner` reopens dependent correlation work items (`kubernetes_correlation_materialization`, `container_image_identity`, `aws_cloud_runtime_drift`), `CrossRepoRelationshipHandler` wakes symmetric targets and retractions, and `backstop.Runner` periodically converges missed triggers or drifted partitions via `ClaimPartitionLease`.
+- `eshu-bootstrap-index` keeps whole-corpus `RunDeferredRelationshipMaintenance` (`BackfillAllRelationshipEvidence` under per-repository advisory locks from `lock/deferred_maintenance.go`, followed by bounded reopen of `deployment_mapping`, `code_import_repo_edge`, and `CrossScopeCorrelationReopenDomains`); see `go/cmd/bootstrap-index/README.md` for that whole-corpus phase sequence.
 
 The collector service also wires the shared collector generation dead-letter
 store. Commit failures before projector work exists are surfaced through

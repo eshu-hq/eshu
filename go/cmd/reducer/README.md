@@ -172,13 +172,13 @@ The #7584 activation obligation consumer, #7635 producer activation consumer, an
 | `ESHU_ACTIVATION_OBLIGATION_LEASE` | `2m` | How long one claim holds an obligation (lowered from 30m in #11942 Stage 2B once targeted maintenance stopped gating on corpus-wide catalog stability). Unparsable or non-positive values fall back to the default without failing startup. |
 | `ESHU_ACTIVATION_OBLIGATION_POLL_INTERVAL` | `10s` | Wait after a cycle that claimed nothing. Unparsable or non-positive values fall back to the default without failing startup. |
 | `ESHU_ACTIVATION_OBLIGATION_WORKERS` | `1` | Concurrent claim loops; workers claim through SKIP LOCKED so they never share work. Unparsable or non-positive values fall back to the default without failing startup. |
-| `ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED` | `true` | Start `producer.Runner` (`producer_activation_wiring.go`) to reopen only dependent correlation domains linked to activated producer generations (#11942 Stage 2B). |
-| `ESHU_RELATIONSHIP_BACKSTOP_ENABLED` | `true` | Start `backstop.Runner` (`relationship_backstop_wiring.go`) to sweep active repository shards and converge missing/stale/reopen-owed partitions. |
-| `ESHU_RELATIONSHIP_BACKSTOP_SHARD_COUNT` | `16` | Deterministic `hashtext(scope_id)` shard count for `backstop.Runner`. |
-| `ESHU_RELATIONSHIP_BACKSTOP_WINDOW_LIMIT` | `64` | Active repository partitions scanned per shard cursor tick. |
-| `ESHU_RELATIONSHIP_BACKSTOP_POLL_INTERVAL` | `1m` | Delay between sharded backstop sweep cycles. |
-| `ESHU_RELATIONSHIP_BACKSTOP_WORKERS` | `2` | Concurrent shard workers inside each backstop sweep. |
-| `ESHU_RELATIONSHIP_BACKSTOP_LEASE_TTL` | `2m` | Transient shard lease duration held only around active window work and released immediately at tick end. |
+| `ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED` | `true` | Start `producer.Runner` (`producer_activation_wiring.go`) to reopen only dependent correlation domains linked to activated producer generations (#11942 Stage 2B). Accepts `true` or `false` (`strconv.ParseBool`); an unparsable value fails reducer startup. |
+| `ESHU_RELATIONSHIP_BACKSTOP_ENABLED` | `true` | Start `backstop.Runner` (`relationship_backstop_wiring.go`) to sweep active repository shards and converge missing/stale/reopen-owed partitions. Accepts `true` or `false` (`strconv.ParseBool`); an unparsable value fails reducer startup. |
+| `ESHU_RELATIONSHIP_BACKSTOP_SHARD_COUNT` | `16` | Deterministic `hashtext(scope_id)` shard count for `backstop.Runner`. Non-positive or unparsable values fail reducer startup. |
+| `ESHU_RELATIONSHIP_BACKSTOP_WINDOW_LIMIT` | `64` | Active repository partitions scanned per shard cursor tick. Non-positive or unparsable values fail reducer startup. |
+| `ESHU_RELATIONSHIP_BACKSTOP_POLL_INTERVAL` | `1m` | Delay between sharded backstop sweep cycles. Non-positive or unparsable durations fail reducer startup. |
+| `ESHU_RELATIONSHIP_BACKSTOP_WORKERS` | `2` | Concurrent shard workers inside each backstop sweep. Non-positive or unparsable values fail reducer startup. |
+| `ESHU_RELATIONSHIP_BACKSTOP_LEASE_TTL` | `2m` | Transient shard lease duration held only around active window work and released immediately at tick end. Non-positive or unparsable durations fail reducer startup. |
 
 ### Shared projection
 

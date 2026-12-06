@@ -49,7 +49,7 @@ Never `internal/reducer`.
   `eshu_dp_activation_obligation_catch_up_inserted_total`,
   `eshu_dp_activation_obligation_pruned_total`,
   `eshu_dp_activation_obligation_failures_total{reason}`,
-  `eshu_dp_relationship_incremental_trigger_duration_seconds{trigger_kind="activation_obligation",outcome}`
+  `eshu_dp_relationship_incremental_trigger_duration_seconds{trigger_kind="obligation",outcome}`
   (`finalize_lock_timeout` at Warn separates expected Finalize lock
   contention from `finalize` at Error)
 - Spans: `reducer.activation_obligation_settle` (outcome, hold/failure

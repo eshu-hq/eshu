@@ -33,6 +33,14 @@ func TestKubernetesCorrelationReopenAfterQueryDerivesFromShipped(t *testing.T) {
 	}
 }
 
+func TestLoadBackstopShardWindowSQLDerivesFromCanonicalActiveRepositoryQuery(t *testing.T) {
+	t.Parallel()
+
+	if !strings.Contains(loadBackstopShardWindowSQL, backfill.ActiveRepositoryGenerationsQuery) {
+		t.Fatal("loadBackstopShardWindowSQL must embed backfill.ActiveRepositoryGenerationsQuery verbatim so repo_id collision losers match BackfillAllRelationshipEvidence")
+	}
+}
+
 func TestRelationshipBackstopStoreSteadyStateIssuesZeroWriteTransactions(t *testing.T) {
 	t.Parallel()
 

@@ -262,7 +262,7 @@ func TestBuildIngesterCollectorServiceKeepsEmptyBatchEscapeOffWhenSharded(t *tes
 		t.Fatal("AfterEmptyBatchDrained = true, want false for sharded ingester under Option 2A")
 	}
 
-	// Pin the decoupled helper itself so bootstrap-index/barrier wiring stays covered.
+	// Pin the decoupled shard-drain barrier helper directly so its error contract stays covered.
 	hook := ingesterDeferredRelationshipMaintenance(postgres.IngestionStore{}, postgres.DeferredMaintenanceBarrierConfig{
 		ShardCount: 2,
 		ShardIndex: 1,

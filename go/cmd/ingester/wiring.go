@@ -283,8 +283,8 @@ func buildIngesterCollectorService(
 		PollInterval: ingesterCollectorPollInterval,
 		// Option 2A (#11942 Stage 2B): decouple the monolithic ingester drain
 		// sweep from collector.Service.AfterBatchDrained. Incremental fan-in runs
-		// in reducer via ActivationObligationRunner, ProducerActivationRunner,
-		// symmetric completion wake, and ShardedRelationshipBackstop;
+		// in reducer via obligation.Runner, producer.Runner, symmetric
+		// completion wake, and backstop.Runner (startRelationshipMaintenanceBackstop);
 		// bootstrap-index preserves RunDeferredRelationshipMaintenance untouched.
 		AfterBatchDrained:      nil,
 		AfterEmptyBatchDrained: false,

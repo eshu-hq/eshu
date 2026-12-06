@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/url"
+	"os"
 	"reflect"
 	"strings"
 	"sync"
@@ -496,6 +498,7 @@ VALUES ('f-unidx-plain', 'git-repository-scope:repo-unindexed-plain', 'gen-unind
 	}
 
 	t.Run("ParityTimeoutAndLeadershipRecovery", testArgoCDManifestScopeIndexParityTimeoutAndLeadershipRecoveryLive)
+	t.Run("PoolOfOneLockSeparationNoDeadlock", testArgoCDManifestScopeIndexPoolOfOneLockSeparationLive)
 }
 
 type liveArgoCDSessionConn struct{ conn *sql.Conn }
@@ -688,5 +691,86 @@ func testArgoCDManifestScopeIndexParityTimeoutAndLeadershipRecoveryLive(t *testi
 	}
 	if timeouts != 1 || successes != 3 {
 		t.Fatalf("parity_audit histogram counts timeout=%d success=%d, want 1/3", timeouts, successes)
+	}
+}
+
+// testArgoCDManifestScopeIndexPoolOfOneLockSeparationLive proves on live PG18
+// that setting MaxOpenConns=1 on m.DB never self-deadlocks when TryLeadership
+// acquires the session advisory lock from a dedicated MaxOpenConns=1 lock pool
+// (mirroring cmd/reducer's openArgoCDScopeIndexLockPool, #11942 F1).
+func testArgoCDManifestScopeIndexPoolOfOneLockSeparationLive(t *testing.T) {
+	ctx, database := openArgoCDScopeIndexLiveDB(t)
+	var schema string
+	if err := database.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
+		t.Fatalf("read current_schema: %v", err)
+	}
+	rawDSN := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
+	if rawDSN == "" {
+		rawDSN = strings.TrimSpace(os.Getenv("ESHU_BACKFILL_BOUNDS_PROOF_DSN"))
+	}
+	parsed, err := url.Parse(rawDSN)
+	if err != nil {
+		t.Fatalf("parse DSN: %v", err)
+	}
+	q := parsed.Query()
+	q.Set("search_path", schema+",public")
+	parsed.RawQuery = q.Encode()
+	schemaDSN := parsed.String()
+
+	baseTime := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	argoCDSeedLiveScopeGen(t, ctx, database, "git-repository-scope:pool-of-one", "repository", "gen-pool-1", "active", sql.NullString{String: "gen-pool-1", Valid: true}, baseTime)
+
+	readPool, err := sql.Open("pgx", schemaDSN)
+	if err != nil {
+		t.Fatalf("open readPool: %v", err)
+	}
+	defer func() { _ = readPool.Close() }()
+	readPool.SetMaxOpenConns(1)
+	readPool.SetMaxIdleConns(1)
+
+	lockPool, err := sql.Open("pgx", schemaDSN)
+	if err != nil {
+		t.Fatalf("open lockPool: %v", err)
+	}
+	defer func() { _ = lockPool.Close() }()
+	lockPool.SetMaxOpenConns(1)
+	lockPool.SetMaxIdleConns(0)
+
+	const lockKey = int64(9911943)
+	maintainer := &backfill.ArgoCDManifestScopeIndexMaintainer{
+		DB:                postgres.SQLDB{DB: readPool},
+		BatchLimit:        32,
+		ParitySampleLimit: 4,
+		TryLeadership: func(passCtx context.Context, fn func(context.Context, db.ExecQueryer) error) (bool, error) {
+			conn, err := lockPool.Conn(passCtx)
+			if err != nil {
+				return false, err
+			}
+			defer func() { _ = conn.Close() }()
+			var acquired bool
+			if err := conn.QueryRowContext(passCtx, "SELECT pg_try_advisory_lock($1)", lockKey).Scan(&acquired); err != nil || !acquired {
+				return acquired, err
+			}
+			passErr := fn(passCtx, liveArgoCDSessionConn{conn: conn})
+			var unlocked bool
+			if unlockErr := conn.QueryRowContext(context.Background(), "SELECT pg_advisory_unlock($1)", lockKey).Scan(&unlocked); unlockErr != nil || !unlocked {
+				return true, fmt.Errorf("advisory unlock failed: unlockErr=%v unlocked=%t", unlockErr, unlocked)
+			}
+			return true, passErr
+		},
+	}
+
+	passCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	// Pass 1: backfills the unindexed row on lockPool while querying unindexed count on MaxOpenConns=1 readPool.
+	rep1, err := maintainer.RunOnce(passCtx)
+	if err != nil || rep1.Backfilled != 1 {
+		t.Fatalf("pool-of-one backfill RunOnce = (%+v, %v), want Backfilled=1, err=nil", rep1, err)
+	}
+	// Pass 2: runs coverage audit + parity audit on MaxOpenConns=1 readPool while lockPool holds the session lock.
+	rep2, err := maintainer.RunOnce(passCtx)
+	if err != nil || rep2.Backfilled != 0 || rep2.Audited != 1 || len(rep2.Drift.IndexOnly) != 0 || len(rep2.Drift.LegacyOnly) != 0 {
+		t.Fatalf("pool-of-one parity RunOnce = (%+v, %v), want Backfilled=0 Audited=1 Drift=0/0", rep2, err)
 	}
 }

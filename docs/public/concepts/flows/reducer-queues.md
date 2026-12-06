@@ -121,13 +121,14 @@ flowchart TB
   Partitions the wave does not reach are written to
   `deferred_maintenance_reopen_owed` in the same transaction. Later passes
   replay owed partitions first, oldest first, even when the memo gate would
-  skip them, so the wave itself drops no replay (#11728). The periodic pass
-  also records the owed rows before its backfill fan-in can publish a
+  skip them, so the wave itself drops no replay (#11728). Both the whole pass
+  and the partition-scoped (targeted) pass (`targeted/write.go`) record owed rows
+  via `RecordReopenOwedBeforeFanIn` before their backfill fan-in can publish a
   partition's memo, so a failure after the memo commits and before the reopen
-  commits leaves that replay owed for the next pass. The partition-scoped
-  (targeted) pass and `eshu-bootstrap-index` are not covered: they publish
-  memos before their own reopen without owed rows, so a failed reopen there
-  can still lose that replay (#11728).
+  commits leaves that replay owed for recovery (`backstop.Runner` or the next
+  whole pass), and `targeted/write.go` clears them in its reopen transaction.
+  Only `eshu-bootstrap-index` publishes memos without owed rows because it drives
+  an explicit full-corpus reopen directly (#11728).
 
 ## Reading a stuck queue
 

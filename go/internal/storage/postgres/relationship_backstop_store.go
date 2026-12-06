@@ -62,38 +62,22 @@ FROM (
 ) AS identity_activity
 `
 
-const loadBackstopShardWindowSQL = `
-WITH shard_scopes AS (
-    SELECT
-        scope.scope_id,
-        COALESCE(scope.active_generation_id, latest_gen.generation_id) AS generation_id
-    FROM ingestion_scopes AS scope
-    JOIN LATERAL (
-        SELECT generation.generation_id
-        FROM scope_generations AS generation
-        WHERE generation.scope_id = scope.scope_id
-        ORDER BY generation.ingested_at DESC, generation.generation_id DESC
-        LIMIT 1
-    ) AS latest_gen ON TRUE
-    WHERE (scope.scope_kind NOT IN (` + backfill.ExcludedNonRelationshipScopeKindsSQL + `) OR scope.scope_kind IS NULL)
-      AND COALESCE(scope.active_generation_id, latest_gen.generation_id) IS NOT NULL
-      AND EXISTS (
-          SELECT 1
-          FROM fact_records AS repo_fact
-          WHERE repo_fact.scope_id = scope.scope_id
-            AND repo_fact.generation_id = COALESCE(scope.active_generation_id, latest_gen.generation_id)
-            AND repo_fact.fact_kind = 'repository'
-            AND repo_fact.is_tombstone = FALSE
-            AND COALESCE(
-                NULLIF(BTRIM(repo_fact.payload->>'repo_id'), ''),
-                NULLIF(BTRIM(repo_fact.payload->>'graph_id'), ''),
-                NULLIF(BTRIM(repo_fact.payload->>'name'), ''),
-                ''
-            ) <> ''
-      )
-      AND mod(abs(hashtext(scope.scope_id)::bigint), $1::bigint) = $2::bigint
-      AND scope.scope_id > $3
-    ORDER BY scope.scope_id ASC
+// loadBackstopShardWindowSQL derives active repository partitions from
+// backfill.ActiveRepositoryGenerationsQuery so a repo_id DISTINCT ON collision
+// loser is excluded identically to BackfillAllRelationshipEvidence and
+// targeted maintenance (#11942 F7), preventing repeat missing_phase churn.
+var loadBackstopShardWindowSQL = `
+WITH canonical_active_repos AS (
+` + backfill.ActiveRepositoryGenerationsQuery + `
+),
+shard_scopes AS (
+    SELECT DISTINCT
+        canonical.scope_id,
+        canonical.generation_id
+    FROM canonical_active_repos AS canonical
+    WHERE mod(abs(hashtext(canonical.scope_id)::bigint), $1::bigint) = $2::bigint
+      AND canonical.scope_id > $3
+    ORDER BY canonical.scope_id ASC
     LIMIT $4
 )
 SELECT

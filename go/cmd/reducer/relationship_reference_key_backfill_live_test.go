@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/backstop"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
@@ -254,7 +255,7 @@ func TestStartGeneralMaintenanceLoopsRunsRelationshipReferenceKeyBackfillLive(t 
 	}
 
 	loopCtx, cancelLoops := context.WithCancel(ctx)
-	wait := startGeneralMaintenanceLoops(loopCtx, true, securityAlertKeyBackfillConfig{Enabled: false}, cfg, db, "", nil, nil, instruments, logger)
+	wait := startGeneralMaintenanceLoops(loopCtx, true, securityAlertKeyBackfillConfig{Enabled: false}, cfg, false, backstop.Config{}, db, nil, "", nil, nil, instruments, logger)
 
 	store := postgres.SQLDB{DB: db}
 	deadline := time.Now().Add(10 * time.Second)
