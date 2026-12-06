@@ -193,7 +193,8 @@ not apply. Before you retry, read the state the route writes:
   (`404`, auditing `backfill_refused_unknown_scope` or
   `backfill_refused_unknown_generation`), a failed insert (`500`), or a
   pre-commit cancel rolls the claim back so the key stays unused and reusable.
-  Only a failed post-commit ledger finalize leaves a keyed backfill key
+  Only a failed or skipped post-commit ledger finalize, or a commit whose
+  outcome lands after the client gets its error, leaves a keyed backfill key
   `in_progress`. While that transaction is open, a concurrent request with the
   same key waits on the ledger row until the first commits or rolls back.
 - Dead-letter, skip, keyless backfill, both reindex watermarks, and the
