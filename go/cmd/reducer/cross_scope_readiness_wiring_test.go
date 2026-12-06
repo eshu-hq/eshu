@@ -11,6 +11,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,8 +20,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -415,3 +419,317 @@ func crossScopeReadinessAssign(dest, value any) error {
 	}
 	return nil
 }
+
+// TestBuildReducerCrossScopeHandlersWiresAWSAndProvenance guards the direct
+// #12221 helper builders and buildReducerCrossScopeHandlers wiring in
+// cross_scope_readiness_wiring.go and wiring_handlers.go.
+func TestBuildReducerCrossScopeHandlersWiresAWSAndProvenance(t *testing.T) {
+	t.Parallel()
+
+	database := &fakeReducerDB{}
+	if got := awsRelationshipCrossScopeTargetsFor(database); got == nil {
+		t.Fatal("awsRelationshipCrossScopeTargetsFor(database) = nil, want non-nil store")
+	}
+	if got := ecsBindingTfstateLookupFor(nil); got != nil {
+		t.Fatalf("ecsBindingTfstateLookupFor(nil) = %v, want nil", got)
+	}
+	if got := ecsBindingTfstateLookupFor(database); got == nil {
+		t.Fatal("ecsBindingTfstateLookupFor(database) = nil, want non-nil ECSTfstateStore")
+	}
+	if got := provenanceWorkloadsFor(nil); got != nil {
+		t.Fatalf("provenanceWorkloadsFor(nil) = %v, want nil", got)
+	}
+	if got := provenanceWorkloadsFor(stubCypherReader{}); got == nil {
+		t.Fatal("provenanceWorkloadsFor(reader) = nil, want non-nil GraphProvenanceWorkloadLookup")
+	}
+	if got := provenanceInstanceWriterFor(nil); got != nil {
+		t.Fatalf("provenanceInstanceWriterFor(nil) = %v, want nil", got)
+	}
+	if got := provenanceInstanceWriterFor(stubCypherExecutor{}); got == nil {
+		t.Fatal("provenanceInstanceWriterFor(exec) = nil, want non-nil CypherProvenanceInstanceWriter")
+	}
+
+	nilGraphHandlers := buildReducerCrossScopeHandlers(database, nil, nil, slog.Default())
+	if nilGraphHandlers.AWSRelationshipCrossScopeTargets == nil {
+		t.Fatal("AWSRelationshipCrossScopeTargets = nil even when database is present")
+	}
+	if nilGraphHandlers.ProvenanceWorkloads != nil {
+		t.Fatalf("ProvenanceWorkloads = %v with nil graphReader, want nil", nilGraphHandlers.ProvenanceWorkloads)
+	}
+	if nilGraphHandlers.ProvenanceInstanceWriter != nil {
+		t.Fatalf("ProvenanceInstanceWriter = %v with nil cypherExec, want nil", nilGraphHandlers.ProvenanceInstanceWriter)
+	}
+
+	wired := buildReducerCrossScopeHandlers(database, stubCypherReader{}, stubCypherExecutor{}, slog.Default())
+	if wired.AWSRelationshipCrossScopeTargets == nil {
+		t.Fatal("AWSRelationshipCrossScopeTargets = nil, want wired store")
+	}
+	if wired.ProvenanceWorkloads == nil {
+		t.Fatal("ProvenanceWorkloads = nil, want wired lookup")
+	}
+	if wired.ProvenanceInstanceWriter == nil {
+		t.Fatal("ProvenanceInstanceWriter = nil, want wired writer")
+	}
+}
+
+// TestBuildReducerServiceWiresAWSRelationshipSiblingAndECSTfstate exercises
+// real buildReducerService wiring for DomainAWSRelationshipMaterialization's
+// cross-scope sibling target store and DomainWorkloadCloudRelationshipMaterialization's
+// ECS tfstate lookup and provenance lookups/writer.
+func TestBuildReducerServiceWiresAWSRelationshipSiblingAndECSTfstate(t *testing.T) {
+	t.Parallel()
+
+	database := &awsECSWiringDB{}
+	ecsUID := cloudjoin.CloudResourceUID("123456789012", "us-east-1", "aws_ecs_service", "orders-service")
+	reader := &recordingCypherReader{provenanceCloudUID: ecsUID}
+	exec := &recordingCypherExecutor{}
+	logger := slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
+	service, err := buildReducerService(
+		context.Background(), database, stubGraphExecutor{}, exec,
+		postgres.NewSharedIntentStore(database), reader, reader,
+		obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, logger, nil,
+	)
+	if err != nil {
+		t.Fatalf("buildReducerService() error = %v, want nil", err)
+	}
+
+	if _, err := service.Executor.Execute(context.Background(), reducercontract.Intent{
+		IntentID:       "aws-sibling-wiring-check",
+		Domain:         reducer.DomainAWSRelationshipMaterialization,
+		ScopeID:        "aws:123456789012:us-east-1:ec2",
+		GenerationID:   "generation-456",
+		EntityKeys:     []string{"aws_resource_materialization:aws:123456789012:us-east-1:ec2"},
+		SourceSystem:   "aws",
+		CycleStartedAt: time.Now().UTC(),
+		EnqueuedAt:     time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("AWSRelationship Execute() error = %v", err)
+	}
+	if !database.queriedAWSSiblingScopes {
+		t.Fatal("AWS relationship handler did not probe cross-scope siblings: AWSRelationshipCrossScopeTargets not wired in buildReducerService")
+	}
+
+	if _, err := service.Executor.Execute(context.Background(), reducercontract.Intent{
+		IntentID:       "ecs-tfstate-wiring-check",
+		Domain:         reducer.DomainWorkloadCloudRelationshipMaterialization,
+		ScopeID:        "aws:123456789012:us-east-1:ecs",
+		GenerationID:   "generation-456",
+		EntityKeys:     []string{"aws_resource_materialization:aws:123456789012:us-east-1:ecs"},
+		SourceSystem:   "aws",
+		CycleStartedAt: time.Now().UTC(),
+		EnqueuedAt:     time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("WorkloadCloudRelationship Execute() error = %v", err)
+	}
+	if !database.queriedECSTfstate {
+		t.Fatal("workload cloud handler did not query terraform_state_resource: ECSBindingTfstateLookup not wired in buildReducerService")
+	}
+	if !reader.sawQuerySubstring("RUNS_IMAGE") || !reader.sawQuerySubstring("MATCHES_STATE") {
+		t.Fatal("workload cloud handler did not execute provenance Cypher lookups: ProvenanceWorkloads not wired in buildReducerService")
+	}
+	if !exec.sawQuerySubstring("MERGE (i:WorkloadInstance") {
+		t.Fatal("workload cloud handler did not write provenance WorkloadInstance: ProvenanceInstanceWriter not wired in buildReducerService")
+	}
+}
+
+type awsECSWiringDB struct {
+	fakeReducerDB
+	queriedAWSSiblingScopes bool
+	queriedECSTfstate       bool
+}
+
+func (f *awsECSWiringDB) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	if strings.Contains(query, "starts_with(scope.scope_id, 'aws:'") {
+		f.queriedAWSSiblingScopes = true
+		return &crossScopeReadinessRows{}, nil
+	}
+	if strings.Contains(query, "FROM graph_projection_phase_state") {
+		return &crossScopeReadinessRows{rows: [][]any{{true}}}, nil
+	}
+	if strings.Contains(query, "FROM projected_source_edges") {
+		return &crossScopeReadinessRows{}, nil
+	}
+	if strings.Contains(query, "fact.fact_kind = 'terraform_state_resource'") {
+		f.queriedECSTfstate = true
+		return &crossScopeReadinessRows{}, nil
+	}
+	if strings.Contains(query, "WITH c1 AS MATERIALIZED") || strings.Contains(query, "fact.fact_kind = 'terraform_config_resource'") {
+		return &crossScopeReadinessRows{}, nil
+	}
+	if strings.Contains(query, "FROM fact_records") {
+		scopeID := ""
+		if len(args) > 0 {
+			if s, ok := args[0].(string); ok {
+				scopeID = s
+			}
+		}
+		if strings.HasSuffix(scopeID, ":ec2") {
+			return &crossScopeReadinessRows{rows: awsRelationshipWiringFactRows(scopeID, "generation-456")}, nil
+		}
+		if strings.HasSuffix(scopeID, ":ecs") {
+			return &crossScopeReadinessRows{rows: awsECSWiringFactRows(scopeID, "generation-456")}, nil
+		}
+		return &crossScopeReadinessRows{}, nil
+	}
+	if strings.Contains(query, "FROM reducer_readiness_waits") {
+		return &crossScopeReadinessRows{}, nil
+	}
+	return f.fakeReducerDB.QueryContext(ctx, query, args...)
+}
+
+func awsRelationshipWiringFactRows(scopeID, generationID string) [][]any {
+	resPayload, _ := json.Marshal(map[string]any{
+		"account_id":    "123456789012",
+		"region":        "us-east-1",
+		"resource_type": "aws_instance",
+		"resource_id":   "i-0123456789abcdef0",
+		"arn":           "arn:aws:ec2:us-east-1:123456789012:instance/i-0123456789abcdef0",
+	})
+	relPayload, _ := json.Marshal(map[string]any{
+		"account_id":         "123456789012",
+		"region":             "us-east-1",
+		"relationship_type":  "USES_ROLE",
+		"source_resource_id": "i-0123456789abcdef0",
+		"source_arn":         "arn:aws:ec2:us-east-1:123456789012:instance/i-0123456789abcdef0",
+		"target_resource_id": "role-app",
+		"target_arn":         "arn:aws:iam::123456789012:role/app",
+		"target_type":        "aws_iam_role",
+	})
+	now := time.Now().UTC()
+	return [][]any{
+		{
+			"fact-res-1", scopeID, generationID, string(cloud.AWSResourceFactKind),
+			"aws/123456789012/us-east-1/aws_instance/i-0123456789abcdef0", "", "aws",
+			int64(1), facts.SourceConfidenceObserved, "aws", "fact-res-1", "", "", now, false, resPayload,
+		},
+		{
+			"fact-rel-1", scopeID, generationID, string(cloud.AWSRelationshipFactKind),
+			"aws/123456789012/us-east-1/uses_role/1", "", "aws",
+			int64(1), facts.SourceConfidenceObserved, "aws", "fact-rel-1", "", "", now, false, relPayload,
+		},
+	}
+}
+
+func awsECSWiringFactRows(scopeID, generationID string) [][]any {
+	clusterARN := "arn:aws:ecs:us-east-1:123456789012:cluster/prod"
+	ecsPayload, _ := json.Marshal(map[string]any{
+		"account_id":    "123456789012",
+		"region":        "us-east-1",
+		"resource_type": "aws_ecs_service",
+		"resource_id":   "orders-service",
+		"name":          "orders-service",
+		"arn":           "arn:aws:ecs:us-east-1:123456789012:service/prod/orders-service",
+		"tags":          map[string]any{"environment": "prod"},
+		"attributes": map[string]any{
+			"cluster_arn": clusterARN,
+		},
+	})
+	taskPayload, _ := json.Marshal(map[string]any{
+		"account_id":    "123456789012",
+		"region":        "us-east-1",
+		"resource_type": "aws_ecs_task",
+		"resource_id":   "task-1",
+		"arn":           "arn:aws:ecs:us-east-1:123456789012:task/prod/task-1",
+		"state":         "RUNNING",
+		"attributes": map[string]any{
+			"cluster_arn": clusterARN,
+			"group":       "service:orders-service",
+			"containers": []map[string]any{
+				{
+					"name":         "orders",
+					"image":        "123456789012.dkr.ecr.us-east-1.amazonaws.com/orders:v1",
+					"image_digest": "sha256:" + strings.Repeat("b", 64),
+				},
+			},
+		},
+	})
+	now := time.Now().UTC()
+	return [][]any{
+		{
+			"fact-ecs-1", scopeID, generationID, string(cloud.AWSResourceFactKind),
+			"aws/123456789012/us-east-1/aws_ecs_service/orders-service", "", "aws",
+			int64(1), facts.SourceConfidenceObserved, "aws", "fact-ecs-1", "", "", now, false, ecsPayload,
+		},
+		{
+			"fact-task-1", scopeID, generationID, string(cloud.AWSResourceFactKind),
+			"aws/123456789012/us-east-1/aws_ecs_task/task-1", "", "aws",
+			int64(1), facts.SourceConfidenceObserved, "aws", "fact-task-1", "", "", now, false, taskPayload,
+		},
+	}
+}
+
+type recordingCypherReader struct {
+	mu                 sync.Mutex
+	queries            []string
+	provenanceCloudUID string
+}
+
+func (r *recordingCypherReader) QueryCypherExists(_ context.Context, cypher string, _ map[string]any) (bool, error) {
+	r.record(cypher)
+	return false, nil
+}
+
+func (r *recordingCypherReader) Run(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+	r.record(cypher)
+	if strings.Contains(cypher, "RUNS_IMAGE") && r.provenanceCloudUID != "" {
+		return []map[string]any{{
+			"target_cloud_uid":   r.provenanceCloudUID,
+			"res_workload_id":    "workload:repository:r_orders:orders",
+			"res_workload_name":  "orders",
+			"res_workload_kind":  "service",
+			"res_classification": "backend",
+			"res_repo_id":        "repository:r_orders",
+		}}, nil
+	}
+	return nil, nil
+}
+
+func (r *recordingCypherReader) RunSingle(_ context.Context, cypher string, _ map[string]any) (map[string]any, error) {
+	r.record(cypher)
+	return nil, nil
+}
+
+func (r *recordingCypherReader) record(cypher string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.queries = append(r.queries, cypher)
+}
+
+func (r *recordingCypherReader) sawQuerySubstring(sub string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, q := range r.queries {
+		if strings.Contains(q, sub) {
+			return true
+		}
+	}
+	return false
+}
+
+type recordingCypherExecutor struct {
+	mu      sync.Mutex
+	queries []string
+}
+
+func (e *recordingCypherExecutor) ExecuteCypher(_ context.Context, cypher string, _ map[string]any) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.queries = append(e.queries, cypher)
+	return nil
+}
+
+func (e *recordingCypherExecutor) sawQuerySubstring(sub string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, q := range e.queries {
+		if strings.Contains(q, sub) {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	_ workloadinstance.ProvenanceWorkloadLookup = provenanceWorkloadsFor(stubCypherReader{})
+	_ workloadinstance.ProvenanceInstanceWriter = provenanceInstanceWriterFor(stubCypherExecutor{})
+)
