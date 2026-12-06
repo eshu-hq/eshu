@@ -8,9 +8,11 @@
 // go/ and sdk/, whatever its build tags, and check import bans recorded in
 // specs/agents-invariant-audit/ledger.tsv, structural rules discovered
 // dynamically across repository packages (with minimum package-count floors),
-// go/.golangci.yml exclusion and //nolint ratchets, repository-wide Go
-// hygiene rules (pipeline sleep bans, t.Cleanup context safety, compat_* and
-// stdlib-shadowing shrink-only allowlists, orphaned //go:build tags, and
-// telemetry metric docs parity), and the shrink-only
-// querycontract.WriteGraphReadError allowlist plus snapshot-export seam pins.
+// go/.golangci.yml exclusion, //nolint, gocritic (deferInLoop/exitAfterDefer/
+// weakCond enabled + shrink-only legacy allowlists), and query-no-graph-driver
+// ratchets, repository-wide Go hygiene rules (pipeline sleep bans, t.Cleanup
+// context safety, compat_* and stdlib-shadowing shrink-only allowlists,
+// orphaned //go:build tags, and telemetry metric docs parity), and the
+// shrink-only querycontract.WriteGraphReadError allowlist plus snapshot-export
+// seam pins.
 package invariants

@@ -7,6 +7,8 @@ package eshulocal
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -234,5 +236,54 @@ func TestResolveLocalPostgresMaxConnectionsNilGetenvUsesFloor(t *testing.T) {
 
 	if got := ResolveLocalPostgresMaxConnections(nil); got != LocalPostgresMaxConnections {
 		t.Fatalf("ResolveLocalPostgresMaxConnections(nil) = %d, want %d", got, LocalPostgresMaxConnections)
+	}
+}
+
+type stubEmbeddedPostgresRuntime struct {
+	startFn func() error
+}
+
+func (s stubEmbeddedPostgresRuntime) Start() error { return s.startFn() }
+func (s stubEmbeddedPostgresRuntime) Stop() error  { return nil }
+
+func TestStartEmbeddedPostgresRetriesPortCollisionWithSingleLogHandle(t *testing.T) {
+	root := t.TempDir()
+	layout := Layout{
+		WorkspaceID: "ws-log-retry",
+		PostgresDir: filepath.Join(root, "pg"),
+		CacheDir:    filepath.Join(root, "cache"),
+		LogsDir:     filepath.Join(root, "logs"),
+	}
+
+	origNew := newEmbeddedPostgres
+	origDir := postgresRuntimeDir
+	t.Cleanup(func() {
+		newEmbeddedPostgres = origNew
+		postgresRuntimeDir = origDir
+	})
+	postgresRuntimeDir = func(Layout) string { return filepath.Join(root, "sock") }
+
+	attempts := 0
+	newEmbeddedPostgres = func(embeddedpostgres.Config) embeddedPostgresRuntime {
+		return stubEmbeddedPostgresRuntime{
+			startFn: func() error {
+				attempts++
+				if attempts == 1 {
+					return errors.New("process already listening on port 15433")
+				}
+				return errors.New("fatal startup failure")
+			},
+		}
+	}
+
+	_, err := StartEmbeddedPostgres(context.Background(), layout)
+	if err == nil || !strings.Contains(err.Error(), "fatal startup failure") {
+		t.Fatalf("StartEmbeddedPostgres() error = %v, want fatal startup failure", err)
+	}
+	if attempts != 2 {
+		t.Fatalf("Start() attempts = %d, want 2 (retry port collision once, stop on fatal error)", attempts)
+	}
+	if _, statErr := os.Stat(filepath.Join(layout.LogsDir, "postgres.log")); statErr != nil {
+		t.Fatalf("Stat(postgres.log) error = %v, want created log file", statErr)
 	}
 }

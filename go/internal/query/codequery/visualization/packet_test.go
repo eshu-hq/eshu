@@ -224,6 +224,16 @@ func TestBuildGraphQueryVisualizationPacketProjectsPathEdges(t *testing.T) {
 	if packet.Truncation.Truncated {
 		t.Fatalf("path edges have present endpoints and must not be dropped: %+v", packet.Truncation)
 	}
+
+	ptrPacket := BuildGraphQueryVisualizationPacket([]map[string]any{
+		{
+			"p":       &path,
+			"nilNode": (*neo4jdriver.Node)(nil),
+			"nilRel":  (*neo4jdriver.Relationship)(nil),
+			"nilPath": (*neo4jdriver.Path)(nil),
+		},
+	}, freshTruth())
+	assertSameGraphQueryPacketShape(t, packet, ptrPacket)
 }
 
 // Projection must not depend on Go map iteration order: the same rows in a

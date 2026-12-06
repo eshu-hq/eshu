@@ -6,6 +6,8 @@ package main
 import (
 	"reflect"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func TestPartitionTerms(t *testing.T) {
@@ -62,5 +64,23 @@ func TestDynamicWorkloadsPreselected(t *testing.T) {
 			len(workload.baseArgs) != 0 || len(workload.allowedRepos) != 0 || workload.language != "" {
 			t.Fatalf("canonical workload changed: %#v", workload)
 		}
+	}
+}
+
+func TestRunFixedModeCancelsContextOnConnectFailure(t *testing.T) {
+	t.Parallel()
+
+	for _, mode := range []string{"fixed_diagnostic", "fixed_canonical_reader", "fixed_canonical"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			config, err := pgx.ParseConfig("postgres://eshu7033@127.0.0.1:1/fixture")
+			if err != nil {
+				t.Fatal(err)
+			}
+			config.Host = t.TempDir()
+			if err := runFixedMode(mode, config, "fixture"); err == nil {
+				t.Fatalf("runFixedMode(%q) with missing socket = nil, want error", mode)
+			}
+		})
 	}
 }

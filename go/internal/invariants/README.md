@@ -19,10 +19,14 @@ code.
   across MCP family packages, and builder-only export surfaces across
   projector intent leaves.
 
-- `TestGolangciExclusionsHaveNoDeadPathsAndRespectRatchet` and
-  `TestNolintDirectiveRatchet` keep `go/.golangci.yml` free of dead path
-  exclusions and enforce shrink-only ceilings on both `exclusions.rules` and
-  real `//nolint` directives across `go/`.
+- `TestGolangciExclusionsHaveNoDeadPathsAndRespectRatchet`,
+  `TestNolintDirectiveRatchet`, `TestGolangciGocriticChecksEnabledAndScoped`, and
+  `TestGolangciQueryNoGraphDriverRatchet` keep `go/.golangci.yml` free of dead
+  path exclusions, pin `deferInLoop`, `exitAfterDefer`, and `weakCond` enabled
+  with shrink-only legacy allowlists, pin the 3-file shrink-only
+  `query-no-graph-driver` exemption set (`neo4j.go`, `neo4j_read_policy.go`,
+  `graph/rows/shape.go`), and enforce shrink-only ceilings on `exclusions.rules`
+  and real `//nolint` directives across `go/`.
 - Repository-wide Go hygiene tests enforce no raw `time.Sleep` in production
   files under `go/internal/{queue,reducer,projector}`, no `t.Context()` inside
   `t.Cleanup`, shrink-only allowlists for `compat_*.go` files and

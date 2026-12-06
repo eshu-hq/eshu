@@ -143,3 +143,22 @@ func TestHasTypeModifierReadsTokenChildren(t *testing.T) {
 		t.Error("nil node flagged as type")
 	}
 }
+
+func TestImportEntriesMixedDefaultAndNamedClause(t *testing.T) {
+	t.Parallel()
+
+	root, source, closeFn := parseRootForTest(t, "import Def, { A, B as C } from \"./mod\";\nimport Def2, * as ns2 from \"./ns2\";\n")
+	defer closeFn()
+	stmts := importStatements(t, root)
+	if len(stmts) != 2 {
+		t.Fatalf("found %d import statements, want 2", len(stmts))
+	}
+	first := ImportEntries(stmts[0], source, "javascript")
+	if len(first) != 3 {
+		t.Fatalf("first import entries = %v, want 3 (default + 2 named)", first)
+	}
+	second := ImportEntries(stmts[1], source, "javascript")
+	if len(second) != 2 {
+		t.Fatalf("second import entries = %v, want 2 (default + namespace)", second)
+	}
+}
