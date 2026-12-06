@@ -39,6 +39,12 @@ func TestPrintAPIVersionFlagReturnsBeforeRuntimeStartup(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, handled)
 	assert.Equal(t, "eshu-api v1.2.3-api\n", stdout.String())
+
+	var runStdout, runStderr bytes.Buffer
+	code := run([]string{"--version"}, &runStdout, &runStderr)
+	assert.Equal(t, 0, code)
+	assert.Equal(t, "eshu-api v1.2.3-api\n", runStdout.String())
+	assert.Empty(t, runStderr.String())
 }
 
 func TestAPIShutdownTimeoutDefault30s(t *testing.T) {

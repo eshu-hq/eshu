@@ -4,17 +4,12 @@
 package querycontract
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
-
-	"go.opentelemetry.io/otel/codes"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -51,20 +46,31 @@ func TestMapGraphReadErrorSnapshotExportUnqualifiedIsPermanent503(t *testing.T) 
 	}
 }
 
+// TestIsSnapshotExportRefused pins IsSnapshotExportRefused against bare,
+// wrapped, and joined refusals while leaving unrelated capacity markers false.
+func TestIsSnapshotExportRefused(t *testing.T) {
+	t.Parallel()
+	for name, err := range snapshotExportUnqualifiedErrors() {
+		if !IsSnapshotExportRefused(err) {
+			t.Fatalf("%s: IsSnapshotExportRefused(%v) = false, want true", name, err)
+		}
+	}
+	if IsSnapshotExportRefused(db.ErrSnapshotReservationCapacity) {
+		t.Fatal("IsSnapshotExportRefused(ErrSnapshotReservationCapacity) = true, want false")
+	}
+}
+
 // TestWriteGraphReadErrorSnapshotExportUnqualifiedCarriesNoRetryHint writes
 // the verdict through both negotiation shapes: no Retry-After, no
-// retry_after_seconds, the fixed message, details.reason in the envelope, and
-// the refusal recorded on the request span with Error status.
+// retry_after_seconds, the fixed message, and details.reason in the envelope.
+// Span recording for the refusal is tested in internal/query/tracing.
 func TestWriteGraphReadErrorSnapshotExportUnqualifiedCarriesNoRetryHint(t *testing.T) {
 	t.Parallel()
 	for name, refusal := range snapshotExportUnqualifiedErrors() {
 		for _, accept := range []string{EnvelopeMIMEType, ""} {
 			t.Run(fmt.Sprintf("%s/accept=%q", name, accept), func(t *testing.T) {
 				t.Parallel()
-				spans := tracetest.NewSpanRecorder()
-				provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans))
-				ctx, span := provider.Tracer("test").Start(context.Background(), "request")
-				req := httptest.NewRequest(http.MethodPost, "/api/v0/code/topics/investigate", nil).WithContext(ctx)
+				req := httptest.NewRequest(http.MethodPost, "/api/v0/code/topics/investigate", nil)
 				if accept != "" {
 					req.Header.Set("Accept", accept)
 				}
@@ -72,16 +78,11 @@ func TestWriteGraphReadErrorSnapshotExportUnqualifiedCarriesNoRetryHint(t *testi
 				if !WriteGraphReadError(rec, req, refusal, "code_search.topic_investigation") {
 					t.Fatal("refusal not claimed")
 				}
-				span.End()
 				if rec.Code != http.StatusServiceUnavailable {
 					t.Fatalf("status = %d, want 503", rec.Code)
 				}
 				if got := rec.Header().Get("Retry-After"); got != "" {
 					t.Fatalf("Retry-After = %q on a permanent refusal", got)
-				}
-				ended := spans.Ended()
-				if len(ended) != 1 || ended[0].Status().Code != codes.Error || len(ended[0].Events()) == 0 {
-					t.Fatalf("request span not marked with the refusal: %+v", ended)
 				}
 				if accept == "" {
 					var plain map[string]any

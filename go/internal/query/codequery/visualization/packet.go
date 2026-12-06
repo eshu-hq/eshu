@@ -7,11 +7,9 @@ import (
 	"sort"
 	"strings"
 
-	contractviz "github.com/eshu-hq/eshu/go/internal/query/querycontract/visualization"
-
-	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
-
+	"github.com/eshu-hq/eshu/go/internal/query/graph/rows"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	contractviz "github.com/eshu-hq/eshu/go/internal/query/querycontract/visualization"
 )
 
 // graphQueryNodeLabelKeys are the node property keys, in priority order, used to
@@ -94,37 +92,30 @@ func sortedRowKeys(row map[string]any) []string {
 // forms), and recurses into []any so a collected list such as collect(n) is
 // projected element by element. Non-graph values are ignored.
 func addGraphQueryValue(builder *contractviz.VisualizationBuilder, value any) {
-	switch v := value.(type) {
-	case neo4jdriver.Node:
-		addGraphQueryNode(builder, v)
-	case *neo4jdriver.Node:
-		if v != nil {
-			addGraphQueryNode(builder, *v)
-		}
-	case neo4jdriver.Relationship:
-		addGraphQueryRelationship(builder, v)
-	case *neo4jdriver.Relationship:
-		if v != nil {
-			addGraphQueryRelationship(builder, *v)
-		}
-	case neo4jdriver.Path:
-		addGraphQueryPath(builder, v)
-	case *neo4jdriver.Path:
-		if v != nil {
-			addGraphQueryPath(builder, *v)
-		}
-	case []any:
-		for _, item := range v {
+	if items, ok := value.([]any); ok {
+		for _, item := range items {
 			addGraphQueryValue(builder, item)
 		}
+		return
+	}
+	if node, ok := rows.GraphNodeFromValue(value); ok {
+		addGraphQueryNode(builder, node)
+		return
+	}
+	if rel, ok := rows.GraphRelationshipFromValue(value); ok {
+		addGraphQueryRelationship(builder, rel)
+		return
+	}
+	if path, ok := rows.GraphPathFromValue(value); ok {
+		addGraphQueryPath(builder, path)
 	}
 }
 
 // addGraphQueryNode adds a single graph node, keyed by its element id, and
 // returns the stable visualization node ID. A node with no element id is
 // skipped because it cannot anchor a deterministic ID or an edge endpoint.
-func addGraphQueryNode(builder *contractviz.VisualizationBuilder, node neo4jdriver.Node) string {
-	elementID := strings.TrimSpace(node.ElementId)
+func addGraphQueryNode(builder *contractviz.VisualizationBuilder, node rows.GraphNode) string {
+	elementID := strings.TrimSpace(node.ElementID)
 	if elementID == "" {
 		return ""
 	}
@@ -142,9 +133,9 @@ func addGraphQueryNode(builder *contractviz.VisualizationBuilder, node neo4jdriv
 // their element ids. The edge is recorded with both endpoint IDs; if either
 // endpoint node was not itself returned by the query, finalize drops the edge as
 // dangling, so a relationship never invents a node.
-func addGraphQueryRelationship(builder *contractviz.VisualizationBuilder, rel neo4jdriver.Relationship) {
-	start := strings.TrimSpace(rel.StartElementId)
-	end := strings.TrimSpace(rel.EndElementId)
+func addGraphQueryRelationship(builder *contractviz.VisualizationBuilder, rel rows.GraphRelationship) {
+	start := strings.TrimSpace(rel.StartElementID)
+	end := strings.TrimSpace(rel.EndElementID)
 	if start == "" || end == "" {
 		return
 	}
@@ -158,7 +149,7 @@ func addGraphQueryRelationship(builder *contractviz.VisualizationBuilder, rel ne
 // addGraphQueryPath projects every node and relationship in a path. Because the
 // path carries both endpoint nodes for each relationship, path edges always have
 // present endpoints and survive finalize.
-func addGraphQueryPath(builder *contractviz.VisualizationBuilder, path neo4jdriver.Path) {
+func addGraphQueryPath(builder *contractviz.VisualizationBuilder, path rows.GraphPath) {
 	for _, node := range path.Nodes {
 		addGraphQueryNode(builder, node)
 	}
@@ -181,13 +172,13 @@ func graphQueryNodeType(labels []string) string {
 
 // graphQueryNodeLabel derives a bounded human-readable label from the node's
 // properties, falling back to the element id so a node is never unlabeled.
-func graphQueryNodeLabel(node neo4jdriver.Node) string {
+func graphQueryNodeLabel(node rows.GraphNode) string {
 	for _, key := range graphQueryNodeLabelKeys {
 		if label := strings.TrimSpace(querycontract.StringVal(node.Props, key)); label != "" {
 			return label
 		}
 	}
-	return strings.TrimSpace(node.ElementId)
+	return strings.TrimSpace(node.ElementID)
 }
 
 func graphQueryVisualizationNextCalls() []map[string]any {

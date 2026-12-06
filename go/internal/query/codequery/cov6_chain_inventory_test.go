@@ -69,6 +69,20 @@ func TestCov6NormalizeCallChainNodes(t *testing.T) {
 	if !ok || shape["id"] != "e3" || shape["name"] != "run" {
 		t.Fatalf("driver node shape = %v, want id/name map", nodes[0])
 	}
+	emptyDriverNodes := normalizeCallChainNodes([]dbtype.Node{})
+	if emptyDriverNodes == nil || len(emptyDriverNodes) != 0 {
+		t.Fatalf("empty driver nodes = %#v, want non-nil empty slice", emptyDriverNodes)
+	}
+	ptrNode := normalizeCallChainNode(&dbtype.Node{
+		Labels: []string{"Function"},
+		Props:  map[string]any{"id": "e4", "name": "ptrRun"},
+	})
+	if ptrShape, ok := ptrNode.(map[string]any); !ok || ptrShape["id"] != "e4" || ptrShape["name"] != "ptrRun" {
+		t.Fatalf("pointer driver node = %v, want e4/ptrRun map", ptrNode)
+	}
+	if got := normalizeCallChainNode((*dbtype.Node)(nil)); got != (*dbtype.Node)(nil) {
+		t.Fatalf("nil pointer driver node = %v, want passthrough nil pointer", got)
+	}
 	if normalizeCallChainNodes("nope") != nil {
 		t.Fatal("foreign input must normalize to nil")
 	}

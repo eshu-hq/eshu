@@ -157,7 +157,7 @@ func (h *Handler) TraceDeploymentChain(w http.ResponseWriter, r *http.Request) {
 		if querycontract.WriteContentSubstringIndexUnavailable(w, err) {
 			return
 		}
-		if querycontract.WriteGraphReadError(w, r, err, "platform_impact.deployment_chain") {
+		if tracing.WriteGraphReadError(w, r, err, "platform_impact.deployment_chain") {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, traceDeploymentQueryFailedMessage)
@@ -170,7 +170,7 @@ func (h *Handler) TraceDeploymentChain(w http.ResponseWriter, r *http.Request) {
 	if workloadID := querycontract.SafeStr(ctx, "id"); workloadID != "" {
 		deploymentSourceResult, err := h.FetchDeploymentSourceResult(r.Context(), workloadID, querycontract.SafeStr(ctx, "repo_id"))
 		if err != nil {
-			if querycontract.WriteGraphReadError(w, r, err, "platform_impact.deployment_chain") {
+			if tracing.WriteGraphReadError(w, r, err, "platform_impact.deployment_chain") {
 				return
 			}
 			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, traceDeploymentSourcesFailedMessage)
@@ -183,7 +183,7 @@ func (h *Handler) TraceDeploymentChain(w http.ResponseWriter, r *http.Request) {
 			workloadID,
 		)
 		if err != nil {
-			if querycontract.WriteGraphReadError(w, r, err, "platform_impact.deployment_chain") {
+			if tracing.WriteGraphReadError(w, r, err, "platform_impact.deployment_chain") {
 				return
 			}
 			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, traceDeploymentCloudResourcesFailedMessage)
@@ -207,7 +207,7 @@ func (h *Handler) TraceDeploymentChain(w http.ResponseWriter, r *http.Request) {
 				querycontract.ServiceStoryItemLimit,
 			)
 			if configErr != nil {
-				if querycontract.WriteGraphReadError(w, r, configErr, "platform_impact.deployment_chain") {
+				if tracing.WriteGraphReadError(w, r, configErr, "platform_impact.deployment_chain") {
 					return
 				}
 				tracing.WriteServerFailure(w, r, configErr, http.StatusInternalServerError, traceDeploymentConfigCloudResourcesFailedMessage)
@@ -228,7 +228,7 @@ func (h *Handler) TraceDeploymentChain(w http.ResponseWriter, r *http.Request) {
 				r.Context(), h.Neo4j, querycontract.SafeStr(ctx, "name"), querycontract.ServiceStoryItemLimit,
 			)
 			if err != nil {
-				if querycontract.WriteGraphReadError(w, r, err, "platform_impact.deployment_chain") {
+				if tracing.WriteGraphReadError(w, r, err, "platform_impact.deployment_chain") {
 					return
 				}
 				tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, traceDeploymentUncorrelatedCloudResourcesFailedMessage)
@@ -243,7 +243,7 @@ func (h *Handler) TraceDeploymentChain(w http.ResponseWriter, r *http.Request) {
 		}
 		k8sResourceResult, err := h.FetchK8sResourceResult(r.Context(), querycontract.SafeStr(ctx, "repo_id"), querycontract.SafeStr(ctx, "name"))
 		if err != nil {
-			if querycontract.WriteGraphReadError(w, r, err, "platform_impact.deployment_chain") {
+			if tracing.WriteGraphReadError(w, r, err, "platform_impact.deployment_chain") {
 				return
 			}
 			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, traceDeploymentK8sResourcesFailedMessage)
@@ -256,7 +256,7 @@ func (h *Handler) TraceDeploymentChain(w http.ResponseWriter, r *http.Request) {
 			deploymentSources,
 		)
 		if err != nil {
-			if querycontract.WriteGraphReadError(w, r, err, "platform_impact.deployment_chain") {
+			if tracing.WriteGraphReadError(w, r, err, "platform_impact.deployment_chain") {
 				return
 			}
 			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, traceDeploymentGitOpsEvidenceFailedMessage)
@@ -273,7 +273,7 @@ func (h *Handler) TraceDeploymentChain(w http.ResponseWriter, r *http.Request) {
 		imageRefs := k8sResourceResult.imageRefs
 		imageRegistryTruthResult, err := h.FetchOCIImageRegistryTruth(r.Context(), imageRefs, req.ServiceName)
 		if err != nil {
-			if querycontract.WriteGraphReadError(w, r, err, "platform_impact.deployment_chain") {
+			if tracing.WriteGraphReadError(w, r, err, "platform_impact.deployment_chain") {
 				return
 			}
 			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, traceDeploymentOCIRegistryTruthFailedMessage)

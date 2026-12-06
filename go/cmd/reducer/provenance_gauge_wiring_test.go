@@ -319,3 +319,70 @@ func TestGraphGaugeRefresherStopsWithRunContext(t *testing.T) {
 		}
 	}
 }
+
+type mixedToolGraphReader struct{}
+
+func (mixedToolGraphReader) Run(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+	if strings.Contains(cypher, "(f:File)") {
+		return nil, nil
+	}
+	return []map[string]any{
+		{"source_tool": "terraform", "cnt": int64(2)},
+		{"source_tool": "rogue_scanner", "cnt": int64(3)},
+	}, nil
+}
+
+func (r mixedToolGraphReader) RunSingle(ctx context.Context, cypher string, params map[string]any) (map[string]any, error) {
+	rows, err := r.Run(ctx, cypher, params)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// TestGraphBackedGaugesWireSourceToolAllowlist proves registerGraphBackedGauges
+// supplies sourcetool.IsValid so valid tools remain distinct while unrecognized
+// tokens coerce to "unknown".
+func TestGraphBackedGaugesWireSourceToolAllowlist(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	refresher, err := registerGraphBackedGauges(&telemetry.Instruments{}, provider.Meter("test"), mixedToolGraphReader{}, nil, func(string) string { return "" }, nil)
+	if err != nil {
+		t.Fatalf("registerGraphBackedGauges() error = %v", err)
+	}
+	wait := startGraphGaugeRefresher(ctx, refresher)
+	t.Cleanup(func() { cancel(); wait() })
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var rm metricdata.ResourceMetrics
+		if err := reader.Collect(context.Background(), &rm); err != nil {
+			t.Fatalf("Collect() error = %v", err)
+		}
+		got := map[string]int64{}
+		for _, sm := range rm.ScopeMetrics {
+			for _, m := range sm.Metrics {
+				if m.Name != "eshu_dp_edges_by_source_tool" {
+					continue
+				}
+				if data, ok := m.Data.(metricdata.Gauge[int64]); ok {
+					for _, dp := range data.DataPoints {
+						for _, kv := range dp.Attributes.ToSlice() {
+							got[kv.Value.AsString()] = dp.Value
+						}
+					}
+				}
+			}
+		}
+		if got["terraform"] == 14 && got["unknown"] == 21 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("edges_by_source_tool labels = %v, want terraform=14 unknown=21", got)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}

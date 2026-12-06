@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/component"
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/contract"
 )
@@ -40,7 +41,7 @@ type GrantTelemetry struct {
 // carries a recording span.
 func NewGrantTelemetry(inst *telemetry.Instruments, logger *slog.Logger) *GrantTelemetry {
 	return &GrantTelemetry{
-		recorder: telemetry.NewProducerGrantDecisionRecorder(inst),
+		recorder: telemetry.NewProducerGrantDecisionRecorder(inst, facts.IsCoreFactKind),
 		logger:   logger,
 	}
 }

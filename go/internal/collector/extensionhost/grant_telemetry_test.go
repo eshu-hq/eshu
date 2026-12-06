@@ -308,3 +308,37 @@ func TestGrantTelemetryVocabularyMatchesContract(t *testing.T) {
 		t.Fatal("grantDecisionLabel does not map to the contract decision values")
 	}
 }
+
+// TestGrantTelemetryFoldsNonCoreFactKindsToOther proves NewGrantTelemetry wires
+// facts.IsCoreFactKind into ProducerGrantDecisionRecorder so core fact kinds
+// pass through while non-core extension kinds fold to "other".
+func TestGrantTelemetryFoldsNonCoreFactKindsToOther(t *testing.T) {
+	t.Parallel()
+
+	h := newGrantSignalHarness(t)
+	ctx := context.Background()
+	h.adapter.ObserveGrantDecision(ctx, component.GrantDecision{
+		Allowed:    true,
+		Stage:      component.GrantStageActivation,
+		Reason:     component.GrantReasonGranted,
+		ProducerID: "ext.demo",
+		Kind:       "aws_resource",
+	})
+	h.adapter.ObserveGrantDecision(ctx, component.GrantDecision{
+		Allowed:    false,
+		Stage:      component.GrantStageActivation,
+		Reason:     component.GrantReasonSchemaNotCovered,
+		ProducerID: "ext.demo",
+		Kind:       "ext.demo.custom_fact",
+	})
+
+	points := metricPoints(t, h.reader)
+	for _, want := range []map[string]string{
+		{"decision": "allow", "stage": "activation", "reason": "granted", "fact_kind": "aws_resource"},
+		{"decision": "deny", "stage": "activation", "reason": "schema_not_covered", "fact_kind": contract.ProducerGrantFactKindOther},
+	} {
+		if !hasPoint(points, want) {
+			t.Fatalf("metric points = %v, want one with %v", points, want)
+		}
+	}
+}
