@@ -60,17 +60,25 @@ func isDisabledRuntime(row RuntimeStatus) bool {
 	return row.StatusCategory == RuntimeDisabled || row.Health == "disabled"
 }
 
-func partitionFamilyRuntimeStatuses(rows []RuntimeStatus) ([]RuntimeStatus, []RuntimeStatus) {
+func isConfiguredActiveRuntime(row RuntimeStatus) bool {
+	return row.CoordinatorRegistered && !isDisabledRuntime(row)
+}
+
+func partitionFamilyRuntimeStatuses(rows []RuntimeStatus) ([]RuntimeStatus, []RuntimeStatus, bool) {
 	var active []RuntimeStatus
 	var disabled []RuntimeStatus
+	hasConfiguredActive := false
 	for _, row := range rows {
 		if isDisabledRuntime(row) {
 			disabled = append(disabled, row)
 			continue
 		}
+		if isConfiguredActiveRuntime(row) {
+			hasConfiguredActive = true
+		}
 		active = append(active, row)
 	}
-	return active, disabled
+	return active, disabled, hasConfiguredActive
 }
 
 func retiredInstancesFromRuntime(rows []RuntimeStatus) []RetiredInstance {
@@ -95,11 +103,13 @@ func retiredInstancesFromRuntime(rows []RuntimeStatus) []RetiredInstance {
 // RollupFamilyProofs collapses per-instance PromotionProof rows to one
 // authoritative FamilyProof per collector_kind, sorted by CollectorKind.
 //
-// When a family has one or more active (non-disabled) proofs, only those active
-// proofs participate in the worst-verdict rollup and LastObservedAt calculation;
-// any disabled sibling proofs or pre-attached RetiredDisabledInstances are
-// merged into RetiredDisabledInstances as non-blocking historical metadata.
-// PromotionDisabled is returned only when every proof for that family is
+// When a family has one or more non-unregistered active (non-disabled) proofs,
+// active proofs participate in the worst-verdict rollup and LastObservedAt
+// calculation; any disabled sibling proofs or pre-attached
+// RetiredDisabledInstances are merged into RetiredDisabledInstances as
+// non-blocking historical metadata. When zero non-unregistered active proofs
+// exist and at least one disabled proof exists, disabled proofs remain
+// authoritative so synthetic unregistered evidence cannot override
 // PromotionDisabled.
 func RollupFamilyProofs(proofs []PromotionProof) []FamilyProof {
 	grouped := map[string][]PromotionProof{}
@@ -122,20 +132,28 @@ func RollupFamilyProofs(proofs []PromotionProof) []FamilyProof {
 func rollupOneFamily(proofs []PromotionProof) FamilyProof {
 	var active []PromotionProof
 	var disabled []PromotionProof
+	hasNonUnregisteredActive := false
 	for _, proof := range proofs {
 		if proof.PromotionState == PromotionDisabled {
 			disabled = append(disabled, proof)
 			continue
 		}
+		if proof.RuntimeCategory != RuntimeUnregistered {
+			hasNonUnregisteredActive = true
+		}
 		active = append(active, proof)
 	}
 
-	authoritative := active
+	var authoritative []PromotionProof
 	var retired []RetiredInstance
-	if len(active) > 0 {
+	switch {
+	case hasNonUnregisteredActive:
+		authoritative = active
 		retired = mergeRetiredInstances(active, disabled)
-	} else {
+	case len(disabled) > 0:
 		authoritative = disabled
+	default:
+		authoritative = active
 	}
 
 	first := authoritative[0]

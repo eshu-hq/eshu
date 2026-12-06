@@ -78,7 +78,7 @@ const OperatorControlPlane = `
                     },
                     "collector_families": {
                       "type": "array",
-                      "description": "Collector-family promotion verdicts. Scoped callers receive the same verdicts with display_name and blockers withheld. Owner: query.operatorCollectorFamiliesToSlice.",
+                      "description": "Collector-family promotion verdicts. Scoped callers receive the same verdicts and retired_disabled_count with display_name, blockers, and retired_disabled_instances withheld. Owner: query.operatorCollectorFamiliesToSlice.",
                       "items": {
                         "type": "object",
                         "description": "One collector-family promotion verdict. Owner: query.operatorCollectorFamiliesToSlice via status.OperatorCollectorFamily.",

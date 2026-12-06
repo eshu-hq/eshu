@@ -246,13 +246,17 @@ func promotionProofsForFamily(
 	asOf time.Time,
 	extraBlockers ...string,
 ) []PromotionProof {
-	activeRows, disabledRows := partitionFamilyRuntimeStatuses(rows)
-	authoritative := activeRows
+	activeRows, disabledRows, hasConfiguredActive := partitionFamilyRuntimeStatuses(rows)
+	var authoritative []RuntimeStatus
 	var retired []RetiredInstance
-	if len(activeRows) > 0 {
+	switch {
+	case hasConfiguredActive:
+		authoritative = activeRows
 		retired = retiredInstancesFromRuntime(disabledRows)
-	} else {
+	case len(disabledRows) > 0:
 		authoritative = disabledRows
+	default:
+		authoritative = activeRows
 	}
 
 	proofs := make([]PromotionProof, 0, len(authoritative))
