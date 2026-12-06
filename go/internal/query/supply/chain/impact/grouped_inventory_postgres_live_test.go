@@ -775,6 +775,71 @@ FROM generate_series(1, 20) AS c`); err != nil {
 		t.Fatalf("seed 20 cluster generations: %v", err)
 	}
 
+	// Seed 5 superseded generations per cluster (non-tombstoned historical facts)
+	// so any historical full-outcome scan over fact_records_kubernetes_correlation_image_lookup_idx
+	// would probe 5,000+ superseded correlation facts instead of anchoring on the
+	// 20 active cluster generations.
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO scope_generations (
+  generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, superseded_at, payload
+)
+SELECT
+  'gen:scale:c' || c || ':sup:' || s,
+  'kubernetes_live:scale-c' || c,
+  'snapshot', NOW() - (s || ' hours')::interval, NOW(), 'superseded', NOW(), '{}'::jsonb
+FROM generate_series(1, 20) AS c, generate_series(1, 5) AS s`); err != nil {
+		t.Fatalf("seed superseded cluster generations: %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO fact_records (
+  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  schema_version, collector_kind, fencing_token, source_confidence, source_system,
+  source_fact_key, observed_at, ingested_at, is_tombstone, payload
+)
+SELECT
+  'fact:scale:ns:sup:' || s || ':' || c || ':' || n,
+  'kubernetes_live:scale-c' || c,
+  'gen:scale:c' || c || ':sup:' || s,
+  'kubernetes_live.namespace',
+  'stable:scale:ns:sup:' || s || ':' || c || ':' || n,
+  '1.0.0', 'kubernetes_live', 1, 'observed', 'kubernetes_live',
+  'src:scale:ns:sup:' || s || ':' || c || ':' || n, NOW() - (s || ' hours')::interval, NOW(), FALSE,
+  jsonb_build_object(
+    'object_id', 'k8s:scale-c' || c || ':/v1/namespaces:ns-' || n,
+    'cluster_id', 'scale-c' || c,
+    'namespace', 'ns-' || n,
+    'labels', jsonb_build_object('app.kubernetes.io/environment', CASE WHEN n % 2 = 0 THEN 'production' ELSE 'staging' END)
+  )
+FROM generate_series(1, 5) AS s, generate_series(1, 20) AS c, generate_series(1, 20) AS n`); err != nil {
+		t.Fatalf("seed superseded namespace facts: %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO fact_records (
+  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  schema_version, collector_kind, fencing_token, source_confidence, source_system,
+  source_fact_key, observed_at, ingested_at, is_tombstone, payload
+)
+SELECT
+  'fact:scale:corr:sup:' || s || ':' || i,
+  'kubernetes_live:scale-c' || ((i % 20) + 1),
+  'gen:scale:c' || ((i % 20) + 1) || ':sup:' || s,
+  'reducer_kubernetes_correlation',
+  'stable:scale:corr:sup:' || s || ':' || i,
+  '1.0.0', 'kubernetes_live', 1, 'inferred', 'kubernetes_live',
+  'src:scale:corr:sup:' || s || ':' || i, NOW() - (s || ' hours')::interval, NOW(), FALSE,
+  jsonb_build_object(
+    'cluster_id', 'scale-c' || ((i % 20) + 1),
+    'namespace', 'ns-' || ((i % 20) + 1),
+    'source_digest', 'sha256:scale-digest-' || i,
+    'outcome', 'exact',
+    'join_mode', 'digest',
+    'identity_edge_key', '',
+    'provenance_only', false
+  )
+FROM generate_series(1, 5) AS s, generate_series(1, 1000) AS i`); err != nil {
+		t.Fatalf("seed superseded correlation facts: %v", err)
+	}
+
 	// 400 active kubernetes_live.namespace rows (20 per cluster) + 1,000 exact digest correlations + 10,000 unrelated facts.
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
@@ -956,6 +1021,75 @@ FROM generate_series(1, 200) AS i`); err != nil {
 		}
 	}
 
+	assertNoIndex := func(t *testing.T, label, planMode, plan, idx string) {
+		t.Helper()
+		if strings.Contains(plan, idx) {
+			t.Errorf("%s [%s]: plan unexpectedly used %s (historical generation scan):\n%s", label, planMode, idx, plan)
+		}
+	}
+
+	assertNoQuadraticNestedLoop := func(t *testing.T, label, planMode, plan string) {
+		t.Helper()
+		lines := strings.Split(plan, "\n")
+		for i, line := range lines {
+			if !strings.Contains(line, "Nested Loop") {
+				continue
+			}
+			indent := len(line) - len(strings.TrimLeft(line, " "))
+			for _, next := range lines[i+1:] {
+				trimmed := strings.TrimLeft(next, " ")
+				if trimmed == "" {
+					continue
+				}
+				nextIndent := len(next) - len(trimmed)
+				if nextIndent <= indent && strings.HasPrefix(trimmed, "->") {
+					break
+				}
+				if strings.HasPrefix(trimmed, "Rows Removed by Join Filter:") {
+					rawCount := strings.TrimSpace(strings.TrimPrefix(trimmed, "Rows Removed by Join Filter:"))
+					removed, convErr := strconv.Atoi(rawCount)
+					if convErr == nil && removed > 0 {
+						t.Errorf("%s [%s]: quadratic Nested Loop with %s at line %q:\n%s",
+							label, planMode, trimmed, strings.TrimSpace(line), plan)
+					}
+				}
+			}
+		}
+	}
+
+	var activeClusterScopes, totalClusterGenerations int
+	if err := database.QueryRowContext(ctx, `
+		SELECT COUNT(*) FILTER (WHERE active_generation_id <> '' AND COALESCE(status, 'active') <> 'retired'),
+		       (SELECT COUNT(*) FROM scope_generations sg JOIN ingestion_scopes s ON s.scope_id = sg.scope_id WHERE s.scope_kind = 'cluster')
+		FROM ingestion_scopes
+		WHERE scope_kind = 'cluster'`).Scan(&activeClusterScopes, &totalClusterGenerations); err != nil {
+		t.Fatalf("count cluster scopes/generations: %v", err)
+	}
+	if activeClusterScopes < 20 || totalClusterGenerations < activeClusterScopes+100 {
+		t.Fatalf("unexpected cluster counts: active=%d totalGenerations=%d", activeClusterScopes, totalClusterGenerations)
+	}
+
+	assertNoSupersededCorrelationProbes := func(t *testing.T, label, planMode, plan string) {
+		t.Helper()
+		wantLoops := "loops=" + strconv.Itoa(activeClusterScopes)
+		lines := strings.Split(plan, "\n")
+		for i, line := range lines {
+			if !strings.Contains(line, "Index Scan using fact_records_scope_generation_idx on fact_records corr_fact") {
+				continue
+			}
+			if strings.Contains(line, "(never executed)") {
+				continue
+			}
+			if strings.Contains(line, wantLoops) {
+				return
+			}
+			t.Errorf("%s [%s]: corr_fact scan did not bound to %s active cluster scopes (totalClusterGenerations=%d, line %d: %q):\n%s",
+				label, planMode, wantLoops, totalClusterGenerations, i+1, strings.TrimSpace(line), plan)
+			return
+		}
+		t.Errorf("%s [%s]: plan missing executed fact_records_scope_generation_idx scan on corr_fact:\n%s", label, planMode, plan)
+	}
+
 	nowLit := `'` + time.Now().UTC().Format(time.RFC3339Nano) + `'::timestamptz`
 	digestArrayLit := `ARRAY['` + strings.Join(candidateDigests, `','`) + `']::text[]`
 	groupedExecArgs := `'CVE-2026-12160-SCALE', '', '', '', '', '', '', '', '', '', '', '', '', 0, '', FALSE, '', ARRAY[]::text[], ARRAY[]::text[], ` + nowLit + `, 50, 0`
@@ -966,18 +1100,23 @@ FROM generate_series(1, 200) AS i`); err != nil {
 		t.Run(planMode, func(t *testing.T) {
 			// 1. grouped_inventory (GroupedInventoryByEnvironment)
 			gPlan := explainPrepared(t, planMode, "explain_grouped_env", groupedSQL, groupedExecArgs)
-			assertIndexExecuted(t, "grouped_inventory_env", planMode, gPlan, "fact_records_kubernetes_correlation_image_lookup_idx")
+			assertNoIndex(t, "grouped_inventory_env", planMode, gPlan, "fact_records_kubernetes_correlation_image_lookup_idx")
 			assertIndexExecuted(t, "grouped_inventory_env", planMode, gPlan, "fact_records_scope_generation_idx")
+			assertNoSupersededCorrelationProbes(t, "grouped_inventory_env", planMode, gPlan)
+			assertNoQuadraticNestedLoop(t, "grouped_inventory_env", planMode, gPlan)
 
 			// 2. runtime_filter (ListFindingsFromWinnersQuery with ?environment=prod)
 			rfPlan := explainPrepared(t, planMode, "explain_rf_env_prod", ListFindingsFromWinnersQuery, rfExecArgs)
-			assertIndexExecuted(t, "runtime_filter_env_prod", planMode, rfPlan, "fact_records_kubernetes_correlation_image_lookup_idx")
+			assertNoIndex(t, "runtime_filter_env_prod", planMode, rfPlan, "fact_records_kubernetes_correlation_image_lookup_idx")
 			assertIndexExecuted(t, "runtime_filter_env_prod", planMode, rfPlan, "fact_records_scope_generation_idx")
+			assertNoSupersededCorrelationProbes(t, "runtime_filter_env_prod", planMode, rfPlan)
+			assertNoQuadraticNestedLoop(t, "runtime_filter_env_prod", planMode, rfPlan)
 
 			// 3. runtime_context digest lookup (SelectKubernetesNamespaceEnvironmentsByDigestQuery with 200 matching digests)
 			rcPlan := explainPrepared(t, planMode, "explain_rc_k8s_ns_env", SelectKubernetesNamespaceEnvironmentsByDigestQuery, rcExecArgs)
 			assertIndexExecuted(t, "runtime_context_k8s_ns_env", planMode, rcPlan, "fact_records_kubernetes_correlation_image_lookup_idx")
 			assertIndexExecuted(t, "runtime_context_k8s_ns_env", planMode, rcPlan, "fact_records_scope_generation_idx")
+			assertNoQuadraticNestedLoop(t, "runtime_context_k8s_ns_env", planMode, rcPlan)
 			if strings.Contains(rcPlan, "(never executed)") {
 				t.Errorf("runtime_context_k8s_ns_env [%s] had (never executed) node — non-empty proof failed:\n%s", planMode, rcPlan)
 			}

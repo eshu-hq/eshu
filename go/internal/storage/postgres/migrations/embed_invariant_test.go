@@ -502,9 +502,12 @@ import (
 // 426_advisory_catalog_rollup_fact_kind_capture.sql (#12104) widens both
 // advisory_catalog_rollup dirty-scope capture functions to key on advisory fact
 // kinds and existing rollup membership in addition to scope_kind (449 = 448 + 1).
+// 427_supply_chain_impact_finding_supports_subject_digest_idx.sql (#12160) adds
+// the concurrent partial btree on supply_chain_impact_finding_supports
+// (subject_digest) WHERE subject_digest <> `”` for hidden-by-grant probes (450 = 449 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "45e8a0e953c47738bdddb2577e8763e71ece4f5fde1784ae914bd52778f1f4aa"
-	goldenBootstrapDefinitionsCount  = 449
+	goldenBootstrapDefinitionsDigest = "d079f4f951d23a6a9b308607b9c6ded7b14d005b7154e19494178f592124ba00"
+	goldenBootstrapDefinitionsCount  = 450
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

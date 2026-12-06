@@ -695,6 +695,10 @@ var migrationShippedChecksums = map[string]string{
 	// known_exploited} facts or existing rollup membership mark dirty on
 	// activation, rotation, retirement, and deletion.
 	"426_advisory_catalog_rollup_fact_kind_capture.sql": "89b19617e098fb7c618c0eaa05f41bfda13cb48e0c59ee898c7895d99efbf569",
+	// #12160: concurrent partial btree on supply_chain_impact_finding_supports
+	// (subject_digest) WHERE subject_digest <> '' backing the hidden-by-grant
+	// completeness probe for digest-keyed Kubernetes environment rows.
+	"427_supply_chain_impact_finding_supports_subject_digest_idx.sql": "712b9e49e862a88efc399029889fa36cc05296fb805ab8089ba367fa895500aa",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

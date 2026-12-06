@@ -301,25 +301,28 @@ func supplyChainKubernetesCorrelationExactDigestPredicatesSQL(corrAlias string) 
       AND BTRIM(` + corrAlias + `.payload->>'namespace') <> ''`
 }
 
-// supplyChainKubernetesCorrelationActiveDigestSubquerySQL scans active exact
-// digest-mode reducer_kubernetes_correlation facts once through the partial
-// fact_records_kubernetes_correlation_image_lookup_idx index. Callers place it
-// inside a MATERIALIZED CTE so PostgreSQL executes the index scan once
-// (loops=1) instead of nested-looping it per namespace row.
+// supplyChainKubernetesCorrelationActiveDigestSubquerySQL anchors active exact
+// digest-mode reducer_kubernetes_correlation facts on active cluster scopes
+// (DomainKubernetesCorrelation writes strictly into cluster scopes) so PostgreSQL
+// probes fact_records_scope_generation_idx for active cluster generations only
+// instead of scanning fact_records_kubernetes_correlation_image_lookup_idx
+// across historical superseded generations.
 func supplyChainKubernetesCorrelationActiveDigestSubquerySQL(extraWhere string) string {
 	return `
     SELECT BTRIM(corr_fact.payload->>'cluster_id') AS cluster_id,
            BTRIM(corr_fact.payload->>'namespace') AS namespace,
            BTRIM(corr_fact.payload->>'source_digest') AS source_digest,
            corr_fact.scope_id AS corr_scope_id
-    FROM fact_records AS corr_fact
-    JOIN ingestion_scopes AS corr_scope
-      ON corr_scope.scope_id = corr_fact.scope_id
-     AND corr_scope.active_generation_id = corr_fact.generation_id
+    FROM ingestion_scopes AS corr_scope
     JOIN scope_generations AS corr_generation
-      ON corr_generation.scope_id = corr_fact.scope_id
-     AND corr_generation.generation_id = corr_fact.generation_id
-    WHERE corr_generation.status = 'active'` +
+      ON corr_generation.scope_id = corr_scope.scope_id
+     AND corr_generation.generation_id = corr_scope.active_generation_id
+    JOIN fact_records AS corr_fact
+      ON corr_fact.scope_id = corr_scope.scope_id
+     AND corr_fact.generation_id = corr_scope.active_generation_id
+    WHERE corr_scope.scope_kind = 'cluster'
+      AND corr_scope.active_generation_id IS NOT NULL
+      AND corr_generation.status = 'active'` +
 		supplyChainKubernetesCorrelationExactDigestPredicatesSQL("corr_fact") +
 		extraWhere
 }
@@ -328,11 +331,21 @@ func supplyChainKubernetesCorrelationActiveDigestSubquerySQL(extraWhere string) 
 // runtime_kubernetes_environment_matches CTE body for runtime_filter_sql.go
 // using %[3]s (environment), %[4]s (allowed repos), and %[5]s (allowed scopes)
 // format verbs so runtime_filter_sql.go stays under the 500-line file cap.
+// Joining ns_env and corr_active via UNION ALL + GROUP BY (cluster_id,
+// namespace) forces a Hash/GroupAggregate match instead of an O(N*M) Nested Loop
+// when both CTEs estimate rows=1 under custom or generic plans.
 var supplyChainKubernetesFilterEnvironmentMatchesCTESQL = `
 runtime_kubernetes_environment_matches AS MATERIALIZED (
   WITH ns_env AS MATERIALIZED (` + supplyChainKubernetesNamespaceLatestActiveSQL(`
       AND %[3]s <> ''
-      AND BTRIM(%[3]s) IN (`+supplyChainKubernetesCanonicalEnvsSQL+`)`) + `
+      AND BTRIM(%[3]s) IN (`+supplyChainKubernetesCanonicalEnvsSQL+`)
+      AND (
+            (
+              COALESCE(cardinality(%[4]s::text[]), 0) = 0
+              AND COALESCE(cardinality(%[5]s::text[]), 0) = 0
+            )
+            OR ns_scope.scope_id = ANY(%[5]s::text[])
+          )`) + `
   ),
   corr_active AS MATERIALIZED (` + supplyChainKubernetesCorrelationActiveDigestSubquerySQL(`
       AND %[3]s <> ''
@@ -342,25 +355,36 @@ runtime_kubernetes_environment_matches AS MATERIALIZED (
               COALESCE(cardinality(%[4]s::text[]), 0) = 0
               AND COALESCE(cardinality(%[5]s::text[]), 0) = 0
             )
-            OR corr_fact.scope_id = ANY(%[5]s::text[])
+            OR corr_scope.scope_id = ANY(%[5]s::text[])
           )`) + `
+  ),
+  matched_ns_corr AS (
+    SELECT matched.cluster_id,
+           matched.namespace,
+           ARRAY_AGG(matched.source_digest) FILTER (WHERE matched.source_digest IS NOT NULL) AS source_digests
+    FROM (
+      SELECT ns_env.cluster_id,
+             ns_env.namespace,
+             1 AS has_ns,
+             NULL::text AS source_digest
+      FROM ns_env
+      WHERE ns_env.canonical_env = BTRIM(%[3]s)
+
+      UNION ALL
+
+      SELECT corr_active.cluster_id,
+             corr_active.namespace,
+             0 AS has_ns,
+             corr_active.source_digest
+      FROM corr_active
+    ) AS matched
+    GROUP BY matched.cluster_id, matched.namespace
+    HAVING MAX(matched.has_ns) = 1
+       AND COUNT(matched.source_digest) > 0
   )
-  SELECT DISTINCT corr_active.source_digest AS subject_digest
-  FROM ns_env
-  JOIN corr_active
-    ON corr_active.cluster_id = ns_env.cluster_id
-   AND corr_active.namespace = ns_env.namespace
+  SELECT DISTINCT digest.subject_digest
+  FROM matched_ns_corr
+  CROSS JOIN LATERAL UNNEST(matched_ns_corr.source_digests) AS digest(subject_digest)
   WHERE %[3]s <> ''
     AND BTRIM(%[3]s) IN (` + supplyChainKubernetesCanonicalEnvsSQL + `)
-    AND ns_env.canonical_env = BTRIM(%[3]s)
-    AND (
-          (
-            COALESCE(cardinality(%[4]s::text[]), 0) = 0
-            AND COALESCE(cardinality(%[5]s::text[]), 0) = 0
-          )
-          OR (
-               corr_active.corr_scope_id = ANY(%[5]s::text[])
-               AND ns_env.ns_scope_id = ANY(%[5]s::text[])
-             )
-        )
 ),`

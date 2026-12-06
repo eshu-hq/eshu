@@ -163,8 +163,10 @@ func (s PostgresFindingStore) ListSupplyChainImpactRuntimeEnvironmentEvidence(
 // page of distinct subject digests. The correlation probe is fenced with
 // OFFSET 0 inside LATERAL so PostgreSQL always probes
 // fact_records_kubernetes_correlation_image_lookup_idx by source_digest first,
-// and latest_namespace_envs is gated by EXISTS (SELECT 1 FROM digest_correlations)
-// so pages with no live Kubernetes digest correlation scan zero namespace rows.
+// latest_namespace_envs is gated by EXISTS (SELECT 1 FROM digest_correlations)
+// so pages with no live Kubernetes digest correlation scan zero namespace rows,
+// and the (cluster_id, namespace) match runs through UNION ALL + GROUP BY so
+// PostgreSQL never chooses an O(N*M) Nested Loop when both CTEs estimate rows=1.
 // Under a scoped grant ($2/$3), both the correlation scope and the namespace
 // scope must be granted.
 var SelectKubernetesNamespaceEnvironmentsByDigestQuery = `
@@ -206,21 +208,42 @@ latest_namespace_envs AS MATERIALIZED (` +
 	supplyChainKubernetesNamespaceLatestActiveSQL(`
       AND EXISTS (SELECT 1 FROM digest_correlations)`) + `
 )
-SELECT DISTINCT corr.subject_digest,
-                ns.canonical_env
-FROM digest_correlations AS corr
-JOIN latest_namespace_envs AS ns
-  ON ns.cluster_id = corr.cluster_id
- AND ns.namespace = corr.namespace
-WHERE ns.canonical_env <> ''
-  AND (
-        (
-          COALESCE(cardinality($2::text[]), 0) = 0
-          AND COALESCE(cardinality($3::text[]), 0) = 0
-        )
-        OR ns.ns_scope_id = ANY($3::text[])
-      )
-ORDER BY corr.subject_digest, ns.canonical_env`
+SELECT DISTINCT matched_digest.subject_digest,
+                matched_ns.canonical_env
+FROM (
+  SELECT matched.cluster_id,
+         matched.namespace,
+         MAX(matched.canonical_env) AS canonical_env,
+         ARRAY_AGG(matched.subject_digest) FILTER (WHERE matched.subject_digest IS NOT NULL) AS subject_digests
+  FROM (
+    SELECT ns.cluster_id,
+           ns.namespace,
+           ns.canonical_env,
+           NULL::text AS subject_digest
+    FROM latest_namespace_envs AS ns
+    WHERE ns.canonical_env <> ''
+      AND (
+            (
+              COALESCE(cardinality($2::text[]), 0) = 0
+              AND COALESCE(cardinality($3::text[]), 0) = 0
+            )
+            OR ns.ns_scope_id = ANY($3::text[])
+          )
+
+    UNION ALL
+
+    SELECT corr.cluster_id,
+           corr.namespace,
+           NULL::text AS canonical_env,
+           corr.subject_digest
+    FROM digest_correlations AS corr
+  ) AS matched
+  GROUP BY matched.cluster_id, matched.namespace
+  HAVING MAX(matched.canonical_env) IS NOT NULL
+     AND COUNT(matched.subject_digest) > 0
+) AS matched_ns
+CROSS JOIN LATERAL UNNEST(matched_ns.subject_digests) AS matched_digest(subject_digest)
+ORDER BY matched_digest.subject_digest, matched_ns.canonical_env`
 
 // ListSupplyChainImpactKubernetesNamespaceEnvironments resolves digest-keyed
 // canonical #5434 KubernetesNamespace environments for the distinct non-empty

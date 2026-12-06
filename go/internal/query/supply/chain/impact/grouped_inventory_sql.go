@@ -127,37 +127,62 @@ func groupedInventoryMapLeg(dimExpr, extraFrom, where string) string {
 // fact enforcing #5434 label precedence and canonicalization (#12160). Under a
 // scoped grant ($18/$19), BOTH the correlation scope and the namespace scope
 // must be granted; ungranted pairs emit granted = FALSE so grouped_hidden marks
-// partially visible buckets partial.
+// partially visible buckets partial. Joining ns_env and corr_active via UNION
+// ALL + GROUP BY (cluster_id, namespace) forces a Hash/GroupAggregate match
+// instead of an O(N*M) Nested Loop when both CTEs estimate rows=1.
 var groupedInventoryKubernetesNamespaceEnvLeg = `
-  SELECT k8s_match.repository_id,
-         k8s_match.subject_digest,
-         k8s_match.dim_id,
-         k8s_match.granted
+  SELECT ''::text AS repository_id,
+         matched_pair.subject_digest,
+         k8s_group.dim_id,
+         (k8s_group.ns_granted AND matched_pair.corr_granted) AS granted
   FROM (
     WITH ns_env AS MATERIALIZED (` + supplyChainKubernetesNamespaceLatestActiveSQL("") + `
     ),
     corr_active AS MATERIALIZED (` + supplyChainKubernetesCorrelationActiveDigestSubquerySQL("") + `
     )
-    SELECT ''::text AS repository_id,
-           corr_active.source_digest AS subject_digest,
-           ns_env.canonical_env AS dim_id,
-           COALESCE(
-             (
-               COALESCE(cardinality($18::text[]), 0) = 0
-               AND COALESCE(cardinality($19::text[]), 0) = 0
-             )
-             OR (
-                  corr_active.corr_scope_id = ANY($19::text[])
-                  AND ns_env.ns_scope_id = ANY($19::text[])
-                ),
-             FALSE
-           ) AS granted
-    FROM ns_env
-    JOIN corr_active
-      ON corr_active.cluster_id = ns_env.cluster_id
-     AND corr_active.namespace = ns_env.namespace
-    WHERE ns_env.canonical_env <> ''
-  ) AS k8s_match`
+    SELECT MAX(grouped_pair.canonical_env) AS dim_id,
+           COALESCE(BOOL_OR(grouped_pair.ns_granted), FALSE) AS ns_granted,
+           ARRAY_AGG(grouped_pair.source_digest) FILTER (WHERE grouped_pair.source_digest IS NOT NULL) AS source_digests,
+           ARRAY_AGG(grouped_pair.corr_granted) FILTER (WHERE grouped_pair.source_digest IS NOT NULL) AS corr_grants
+    FROM (
+      SELECT ns_env.cluster_id,
+             ns_env.namespace,
+             ns_env.canonical_env,
+             COALESCE(
+               (
+                 COALESCE(cardinality($18::text[]), 0) = 0
+                 AND COALESCE(cardinality($19::text[]), 0) = 0
+               )
+               OR ns_env.ns_scope_id = ANY($19::text[]),
+               FALSE
+             ) AS ns_granted,
+             NULL::text AS source_digest,
+             NULL::boolean AS corr_granted
+      FROM ns_env
+      WHERE ns_env.canonical_env <> ''
+
+      UNION ALL
+
+      SELECT corr_active.cluster_id,
+             corr_active.namespace,
+             NULL::text AS canonical_env,
+             NULL::boolean AS ns_granted,
+             corr_active.source_digest,
+             COALESCE(
+               (
+                 COALESCE(cardinality($18::text[]), 0) = 0
+                 AND COALESCE(cardinality($19::text[]), 0) = 0
+               )
+               OR corr_active.corr_scope_id = ANY($19::text[]),
+               FALSE
+             ) AS corr_granted
+      FROM corr_active
+    ) AS grouped_pair
+    GROUP BY grouped_pair.cluster_id, grouped_pair.namespace
+    HAVING MAX(grouped_pair.canonical_env) IS NOT NULL
+       AND COUNT(grouped_pair.source_digest) > 0
+  ) AS k8s_group
+  CROSS JOIN LATERAL UNNEST(k8s_group.source_digests, k8s_group.corr_grants) AS matched_pair(subject_digest, corr_granted)`
 
 // groupedInventoryAcceptedCorrelationSQL is the outcome guard the
 // runtime-filter CTE applies to catalog and CI/CD correlation facts.
@@ -219,6 +244,40 @@ func groupedInventoryMapRowsSQL(dimension GroupedInventoryDimension) (string, er
 	}
 }
 
+// groupedInventoryKeyMatchSQL matches grouped_findings to a granted map CTE on
+// keyCol via UNION ALL + GROUP BY keyCol so PostgreSQL picks Hash/GroupAggregate
+// instead of an O(N*M) Nested Loop when both CTEs estimate rows=1.
+func groupedInventoryKeyMatchSQL(matchCTE, keyCol, mapCTE string) string {
+	return matchCTE + ` AS (
+  SELECT fk.canonical_key,
+         mk.dim_id AS bucket
+  FROM (
+    SELECT match_key.` + keyCol + `,
+           ARRAY_AGG(match_key.canonical_key) FILTER (WHERE match_key.canonical_key IS NOT NULL) AS canonical_keys,
+           ARRAY_AGG(match_key.dim_id) FILTER (WHERE match_key.dim_id IS NOT NULL) AS dim_ids
+    FROM (
+      SELECT finding.` + keyCol + `,
+             finding.canonical_key,
+             NULL::text AS dim_id
+      FROM grouped_findings AS finding
+      WHERE finding.` + keyCol + ` <> ''
+
+      UNION ALL
+
+      SELECT map_entry.` + keyCol + `,
+             NULL::text AS canonical_key,
+             map_entry.dim_id
+      FROM ` + mapCTE + ` AS map_entry
+    ) AS match_key
+    GROUP BY match_key.` + keyCol + `
+    HAVING COUNT(match_key.canonical_key) > 0
+       AND COUNT(match_key.dim_id) > 0
+  ) AS matched_key
+  CROSS JOIN LATERAL UNNEST(matched_key.canonical_keys) AS fk(canonical_key)
+  CROSS JOIN LATERAL UNNEST(matched_key.dim_ids) AS mk(dim_id)
+)`
+}
+
 // groupedInventoryTailSQL fans each finding out to every granted group its
 // repository or subject digest maps to (deduplicating (canonical_key, bucket)
 // across repository and digest legs before aggregation so dual CI/CD + K8s
@@ -254,57 +313,52 @@ grouped_digest_map AS (
   WHERE granted
     AND subject_digest <> ''
 ),
-grouped_finding_matches AS (
-  SELECT finding.canonical_key,
-         repo_map.dim_id AS bucket,
-         finding.impact_status,
-         finding.severity_bucket,
-         finding.priority_score
-  FROM grouped_findings AS finding
-  JOIN grouped_repo_map AS repo_map
-    ON repo_map.repository_id = finding.repository_id
-  WHERE finding.repository_id <> ''
-
-  UNION
-
-  SELECT finding.canonical_key,
-         digest_map.dim_id AS bucket,
-         finding.impact_status,
-         finding.severity_bucket,
-         finding.priority_score
-  FROM grouped_findings AS finding
-  JOIN grouped_digest_map AS digest_map
-    ON digest_map.subject_digest = finding.subject_digest
-  WHERE finding.subject_digest <> ''
-),
+` + groupedInventoryKeyMatchSQL("grouped_repo_matches", "repository_id", "grouped_repo_map") + `,
+` + groupedInventoryKeyMatchSQL("grouped_digest_matches", "subject_digest", "grouped_digest_map") + `,
 grouped_finding_buckets AS (
-  SELECT canonical_key,
-         bucket,
-         COALESCE(NULLIF(impact_status, ''), 'unknown') AS impact_status,
-         COALESCE(NULLIF(severity_bucket, ''), 'none') AS severity_bucket,
-         priority_score
-  FROM grouped_finding_matches
+  SELECT grouped_bucketed.canonical_key,
+         bucket_entry.bucket,
+         COALESCE(NULLIF(grouped_bucketed.impact_status, ''), 'unknown') AS impact_status,
+         COALESCE(NULLIF(grouped_bucketed.severity_bucket, ''), 'none') AS severity_bucket,
+         grouped_bucketed.priority_score
+  FROM (
+    SELECT bucket_src.canonical_key,
+           MAX(bucket_src.impact_status) AS impact_status,
+           MAX(bucket_src.severity_bucket) AS severity_bucket,
+           MAX(bucket_src.priority_score) AS priority_score,
+           CASE
+             WHEN COUNT(bucket_src.bucket) = 0 THEN ARRAY[''::text]
+             ELSE ARRAY_AGG(DISTINCT bucket_src.bucket) FILTER (WHERE bucket_src.bucket IS NOT NULL)
+           END AS buckets
+    FROM (
+      SELECT finding.canonical_key,
+             finding.impact_status,
+             finding.severity_bucket,
+             finding.priority_score,
+             NULL::text AS bucket
+      FROM grouped_findings AS finding
 
-  UNION ALL
+      UNION ALL
 
-  SELECT finding.canonical_key,
-         ''::text AS bucket,
-         COALESCE(NULLIF(finding.impact_status, ''), 'unknown') AS impact_status,
-         COALESCE(NULLIF(finding.severity_bucket, ''), 'none') AS severity_bucket,
-         finding.priority_score
-  FROM grouped_findings AS finding
-  WHERE NOT EXISTS (
-    SELECT 1
-    FROM grouped_repo_map AS repo_map
-    WHERE finding.repository_id <> ''
-      AND repo_map.repository_id = finding.repository_id
-  )
-    AND NOT EXISTS (
-      SELECT 1
-      FROM grouped_digest_map AS digest_map
-      WHERE finding.subject_digest <> ''
-        AND digest_map.subject_digest = finding.subject_digest
-    )
+      SELECT repo_match.canonical_key,
+             NULL::text AS impact_status,
+             NULL::text AS severity_bucket,
+             NULL::int AS priority_score,
+             repo_match.bucket
+      FROM grouped_repo_matches AS repo_match
+
+      UNION ALL
+
+      SELECT digest_match.canonical_key,
+             NULL::text AS impact_status,
+             NULL::text AS severity_bucket,
+             NULL::int AS priority_score,
+             digest_match.bucket
+      FROM grouped_digest_matches AS digest_match
+    ) AS bucket_src
+    GROUP BY bucket_src.canonical_key
+  ) AS grouped_bucketed
+  CROSS JOIN LATERAL UNNEST(grouped_bucketed.buckets) AS bucket_entry(bucket)
 ),
 grouped_cells AS MATERIALIZED (
   SELECT bucket,

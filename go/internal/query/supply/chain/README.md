@@ -100,6 +100,11 @@ exactly why a finding did or did not promote to `runtime_confirmed`.
 Span names, capability strings, and attribute keys are unchanged by the
 move.
 
+The impact runtime-context and environment stores in `impact` attach
+`eshu.query.runtime_context_rows_*` counts onto the caller span, including
+`eshu.query.runtime_context_rows_kubernetes_namespace_env` from
+`ListSupplyChainImpactKubernetesNamespaceEnvironments` (`#12160`).
+
 `GET /api/v0/supply-chain/impact/findings` also logs one bounded event per
 backing read (`query_timing.go`, issue #7007): `supply_chain_query.stage_started`
 and `supply_chain_query.stage_completed` for the stages `impact_findings_query`,
@@ -307,6 +312,12 @@ structural rather than promissory — each names what a reader can check.
   handler rejects anchorless reads before any store runs.
 - The probes never surface unauthorized or stale evidence: nil inventory
   disables the tier, and eligibility runs inside the bound, not after.
+- Digest-scoped Kubernetes live namespace environment attribution (`#12160`)
+  joins active `kubernetes_live.namespace` facts (`#5434` canonical 12->9 token
+  gate) to active exact `reducer_kubernetes_correlation` digests for runtime
+  filtering, grouped inventory, and runtime-context enrichment; scoped calls fail
+  closed unless both correlation and namespace cluster scopes are granted, and
+  grouped supports mark `partial` when any ungranted support shares a digest.
 - The packet route never touches lane-B packet types directly; it
   composes through `ImpactPacketResponder`, which root
   injects. If lane-B moves the envelope to a leaf, this seam collapses

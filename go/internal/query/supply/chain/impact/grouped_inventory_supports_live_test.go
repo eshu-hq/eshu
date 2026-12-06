@@ -12,11 +12,13 @@ import (
 	"database/sql"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
 	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -216,6 +218,8 @@ func TestGroupedInventorySupportsServesGrantsLive(t *testing.T) {
 		now := time.Now().UTC()
 		groupedLiveScope(t, ctx, database, "git-repository-scope:repository:r_k8s_g1", "gen:r_k8s_g1")
 		groupedLiveScope(t, ctx, database, "git-repository-scope:repository:r_k8s_g2", "gen:r_k8s_g2")
+		groupedLiveScope(t, ctx, database, "git-repository-scope:repository:r_k8s_secret", "gen:r_k8s_secret")
+		groupedLiveScope(t, ctx, database, "image://ungranted/secret:1", "gen:image:secret")
 		groupedLiveClusterScope(t, ctx, database, "kubernetes_live:grant-corr", "gen:grant-corr")
 		groupedLiveClusterScope(t, ctx, database, "kubernetes_live:grant-ns", "gen:grant-ns")
 		groupedLiveClusterScope(t, ctx, database, "kubernetes_live:grant-hidden", "gen:grant-hidden")
@@ -238,6 +242,13 @@ func TestGroupedInventorySupportsServesGrantsLive(t *testing.T) {
 			groupedLiveK8sFindingPayload("grant-g1", cve, "r_k8s_g1", "sha256:grant-d1", "ghcr.io/example/g1:1", 80))
 		groupedLiveFact(t, ctx, database, "finding:grant:g2", "git-repository-scope:repository:r_k8s_g2", "gen:r_k8s_g2", FindingFactKind,
 			groupedLiveK8sFindingPayload("grant-g2", cve, "r_k8s_g2", "sha256:grant-d2", "ghcr.io/example/g2:1", 70))
+		// Ungranted repo + ungranted standalone image:// scope sharing sha256:grant-d1.
+		// Even when ALL cluster scopes are granted (hidden_map.granted = TRUE), preprod
+		// MUST mark partial because these active static supports on sha256:grant-d1 are ungranted.
+		groupedLiveFact(t, ctx, database, "finding:grant:secret-repo", "git-repository-scope:repository:r_k8s_secret", "gen:r_k8s_secret", FindingFactKind,
+			groupedLiveK8sFindingPayload("grant-secret-repo", cve, "r_k8s_secret", "sha256:grant-d1", "ghcr.io/example/g1:1", 75))
+		groupedLiveFact(t, ctx, database, "finding:grant:secret-image", "image://ungranted/secret:1", "gen:image:secret", FindingFactKind,
+			groupedLiveK8sFindingPayload("grant-secret-image", cve, "", "sha256:grant-d1", "ghcr.io/example/g1:1", 74))
 
 		if _, err := database.ExecContext(ctx, `
 UPDATE supply_chain_impact_finding_supports_backfill
@@ -280,8 +291,10 @@ SET completed_at = NULL, cursor_scope_id = '', cursor_generation_id = '', cursor
 			t.Fatalf("bothA ?environment=preprod count = %d, want 1", got)
 		}
 
-		// 5. All cluster scopes granted -> both g1 and g2 attribute to "preprod" with completeness=complete.
-		allGranted := AggregateFilter{
+		// 5. All cluster scopes + r_k8s_g1 + r_k8s_g2 granted, but ungranted repo r_k8s_secret and
+		//    ungranted image:// scope still share sha256:grant-d1 -> hidden_map.granted = TRUE, yet
+		//    preprod MUST STILL be partial (hidden_by_grant = true)!
+		clustersGrantedSecretHidden := AggregateFilter{
 			CVEID: cve,
 			AllowedScopeIDs: []string{
 				"git-repository-scope:repository:r_k8s_g1",
@@ -291,10 +304,119 @@ SET completed_at = NULL, cursor_scope_id = '', cursor_generation_id = '', cursor
 				"kubernetes_live:grant-hidden",
 			},
 		}
+		pageSecretHidden := read(t, clustersGrantedSecretHidden, GroupedInventoryByEnvironment)
+		assertGroupedLiveCounts(t, groupedLiveCounts(pageSecretHidden), map[string]int{"preprod": 2})
+		if got := groupedLiveRow(t, pageSecretHidden, "preprod").Completeness; got != GroupCompletenessPartial {
+			t.Fatalf("all-clusters-granted with ungranted shared digest repo/image preprod completeness = %q, want partial", got)
+		}
+
+		// 6. Granting r_k8s_secret while image://ungranted/secret:1 remains ungranted -> still partial (count 3)!
+		imageStillHidden := AggregateFilter{
+			CVEID: cve,
+			AllowedScopeIDs: []string{
+				"git-repository-scope:repository:r_k8s_g1",
+				"git-repository-scope:repository:r_k8s_g2",
+				"git-repository-scope:repository:r_k8s_secret",
+				"kubernetes_live:grant-corr",
+				"kubernetes_live:grant-ns",
+				"kubernetes_live:grant-hidden",
+			},
+		}
+		pageImageHidden := read(t, imageStillHidden, GroupedInventoryByEnvironment)
+		assertGroupedLiveCounts(t, groupedLiveCounts(pageImageHidden), map[string]int{"preprod": 3})
+		if got := groupedLiveRow(t, pageImageHidden, "preprod").Completeness; got != GroupCompletenessPartial {
+			t.Fatalf("ungranted image:// scope sharing digest preprod completeness = %q, want partial", got)
+		}
+
+		// 7. All cluster + repo + image scopes granted -> all 4 findings attribute to "preprod" with completeness=complete.
+		allGranted := AggregateFilter{
+			CVEID: cve,
+			AllowedScopeIDs: append(append([]string(nil), imageStillHidden.AllowedScopeIDs...),
+				"image://ungranted/secret:1"),
+		}
 		pageAll := read(t, allGranted, GroupedInventoryByEnvironment)
-		assertGroupedLiveCounts(t, groupedLiveCounts(pageAll), map[string]int{"preprod": 2})
+		assertGroupedLiveCounts(t, groupedLiveCounts(pageAll), map[string]int{"preprod": 4})
 		if got := groupedLiveRow(t, pageAll, "preprod").Completeness; got != GroupCompletenessComplete {
 			t.Fatalf("all-granted preprod completeness = %q, want complete", got)
+		}
+
+		// 8. Seed 1,500 decoy supports rows in a rolled-back transaction and verify
+		//    groupedInventorySupportsQuery(GroupedInventoryByEnvironment) uses
+		//    supply_chain_impact_finding_supports_subject_digest_idx for the digest hidden probe
+		//    under both force_custom_plan and force_generic_plan with zero Seq Scan on supports.
+		supportsSQL, err := groupedInventorySupportsQuery(GroupedInventoryByEnvironment)
+		if err != nil {
+			t.Fatalf("groupedInventorySupportsQuery: %v", err)
+		}
+		conn, err := database.Conn(ctx)
+		if err != nil {
+			t.Fatalf("database.Conn: %v", err)
+		}
+		defer func() { _ = conn.Close() }()
+		tx, err := conn.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin tx: %v", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.ExecContext(ctx, `
+INSERT INTO supply_chain_impact_finding_supports (
+  fact_id, scope_id, generation_id, canonical_key, finding_id, package_id, repository_id,
+  subject_digest, image_ref, cve_id, advisory_id, impact_status, ecosystem,
+  detection_profile, observed_version, match_reason, severity_bucket, priority_bucket,
+  priority_score, has_payload_finding_id, suppression_state, source_confidence, payload,
+  owner_scope_id
+)
+SELECT
+  'fact:decoy:digest:' || i,
+  'git-repository-scope:repository:r_k8s_g1',
+  'gen:r_k8s_g1',
+  'ck:decoy:digest:' || i,
+  'finding:decoy:digest:' || i,
+  'pkg:npm/decoy-' || i || '@1.0.0',
+  'repository:r_k8s_g1',
+  'sha256:decoy-digest-' || i,
+  '', 'CVE-2026-DECOY', '', 'affected_exact', 'npm', 'precise', '1.0.0',
+  'npm_semver_affected_range', 'high', 'high', 80, 1, 'active', 'observed', '{}'::jsonb,
+  'git-repository-scope:repository:r_k8s_g1'
+FROM generate_series(1, 1500) AS i`); err != nil {
+			t.Fatalf("seed 1500 decoy supports: %v", err)
+		}
+		if _, err := tx.ExecContext(ctx, `ANALYZE supply_chain_impact_finding_supports`); err != nil {
+			t.Fatalf("analyze supports: %v", err)
+		}
+		explainArgs := []any{
+			cve, "", "", "", "", "", "", "", "", "", "", "", "", 0, "", false, "",
+			array.Of([]string{}), array.Of(clustersGrantedSecretHidden.AllowedScopeIDs), now, 50, 0,
+		}
+		for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
+			if _, err := tx.ExecContext(ctx, `SET LOCAL plan_cache_mode = `+mode); err != nil {
+				t.Fatalf("set plan_cache_mode=%s: %v", mode, err)
+			}
+			rows, err := tx.QueryContext(ctx, `EXPLAIN (ANALYZE, BUFFERS) `+supportsSQL, explainArgs...)
+			if err != nil {
+				t.Fatalf("EXPLAIN supports grouped (%s): %v", mode, err)
+			}
+			var lines []string
+			for rows.Next() {
+				var line string
+				if err := rows.Scan(&line); err != nil {
+					_ = rows.Close()
+					t.Fatalf("scan explain: %v", err)
+				}
+				lines = append(lines, line)
+			}
+			_ = rows.Close()
+			if err := rows.Err(); err != nil {
+				t.Fatalf("explain rows err: %v", err)
+			}
+			plan := strings.Join(lines, "\n")
+			t.Logf("=== EXPLAIN grouped supports hidden_by_grant [%s] ===\n%s", mode, plan)
+			if strings.Contains(plan, "Seq Scan on supply_chain_impact_finding_supports") {
+				t.Fatalf("grouped supports hidden probe [%s] did Seq Scan on supply_chain_impact_finding_supports:\n%s", mode, plan)
+			}
+			if !strings.Contains(plan, "supply_chain_impact_finding_supports_subject_digest_idx") {
+				t.Fatalf("grouped supports hidden probe [%s] did not use supply_chain_impact_finding_supports_subject_digest_idx:\n%s", mode, plan)
+			}
 		}
 	})
 }
