@@ -766,6 +766,10 @@ coverage:
   # claimNames changed so the join key no longer matches), both asserted by
   # rel.scope_id + evidence_source, never by endpoint-node properties.
   - {surface: retractable_edge:SATISFIED_BY, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_crossplane_edge_retract_live_test.go, proof_gate: replay-tier}
+  # Terraform state -> CloudResource APPLIED_AS edge (#12219): retract-first
+  # deletes only in-scope edges via sequential Execute while preserving
+  # TerraformStateResource and CloudResource endpoints.
+  - {surface: retractable_edge:APPLIED_AS, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_tfstate_cloud_edge_retract_live_test.go, proof_gate: live-backend-tests}
   - {surface: reducer_drain:reducer-projection-drain, scenario: go_test, scenario_type: crash, ref: go/internal/replay/crashreplay/scenario_test.go, proof_gate: go-test-race}
   # C-14 (#4367) projection-COST pilot slice: R-16 deterministic cost-counting
   # scenarios (go/internal/replay/costcounting) for three of the C-13-derived

@@ -16,6 +16,7 @@ func TestEdgeTypeStringParity(t *testing.T) {
 		Aliases:                            "ALIASES",
 		AllowsEgress:                       "ALLOWS_EGRESS",
 		AllowsIngress:                      "ALLOWS_INGRESS",
+		AppliedAs:                          "APPLIED_AS",
 		AtlantisDependsOn:                  "ATLANTIS_DEPENDS_ON",
 		BuiltFrom:                          "BUILT_FROM",
 		Calls:                              "CALLS",

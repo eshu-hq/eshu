@@ -38,12 +38,13 @@
 # fails in blocking mode. Waivers are per (surface, proof_gate), never per
 # family: waiving the fault gate does not grant credit to the baseline gate.
 #
-# NO FAMILY BELOW IS WAIVED, AND THAT IS THE HONEST STATE. A
-# coverage row here has to satisfy all four of the sibling manifest's
-# conditions: a cataloged Odù, a vacuity guard registered in
-# MaterializedEdgeOduResolver, a hand-derived expected-edge-set fixture naming
-# an edge of every relationship type the family's writer accepts, and the live
-# ifa-determinism / ifa-fault-injection matrices actually running the family.
+# NO FAMILY BELOW IS WAIVED EXCEPT DIRECT NEW ADDITIONS PENDING LIVE #6228
+# MATRICES (tfstate_cloud below). A coverage row here has to satisfy all four
+# of the sibling manifest's conditions: a cataloged Odù, a vacuity guard
+# registered in MaterializedEdgeOduResolver, a hand-derived
+# expected-edge-set fixture naming an edge of every relationship type the
+# family's writer accepts, and the live ifa-determinism / ifa-fault-injection
+# matrices actually running the family.
 # Seeding an aspirational coverage row instead of a waiver is the specific
 # mistake commit 42e188ba1 made for documentation_edges and had to withdraw; it
 # is not repeated here.
@@ -677,6 +678,21 @@ coverage:
     ref: "odu:ifa-advisory-group-family"
     proof_gate: ifa-fault-injection
 
-# Empty since #10466 retired the last family's waivers: every family
-# above carries its two coverage rows.
-waivers: []
+# All 30 covered families above carry two coverage rows. New direct families
+# carry explicit waiver pairs referencing retiring issue #6228 until wired into
+# the live matrices.
+waivers:
+  # tfstate_cloud (#12219): registered with honest waivers until live Odù and
+  # determinism/fault-injection shard wiring lands under #6228. Unit and
+  # offlinetier live retract proofs cover positive, unmanaged, ambiguous,
+  # readiness deferral, and per-scope edge retraction.
+  - surface: "materialized_edges:tfstate_cloud"
+    proof_gate: ifa-determinism
+    issue: "#6228"
+    waived: "2026-12-06"
+    reason: "No cataloged Odù, vacuity guard, or determinism matrix wiring yet for the tfstate_cloud APPLIED_AS family; tracked under #6228."
+  - surface: "materialized_edges:tfstate_cloud"
+    proof_gate: ifa-fault-injection
+    issue: "#6228"
+    waived: "2026-12-06"
+    reason: "No live fault-injection matrix cell drives the tfstate_cloud APPLIED_AS family yet; tracked under #6228 alongside determinism."

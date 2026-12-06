@@ -424,6 +424,7 @@ The declared-runtime read surface (`POST /api/v0/runtime-declarations/query`, `l
 
 ## Focused Catalogs
 
+- Terraform state to cloud ARN edges (#12219): `eshu_dp_tfstate_cloud_edges_total` (`outcome` = `materialized` \| `unmanaged` \| `ambiguous` \| `skipped`).
 - `eshu_dp_cross_scope_completion_suppressed_total` (label `domain`): producer passes whose acknowledgement adds no cross-scope completion event because nothing a consumer reads changed (#10972; `ci_cd_run_correlation`).
 - Supply-chain impact in-flight narrowing (#10972 D4b) adds `kind=in_flight_early` to `eshu_dp_supply_chain_impact_fanout_read_duration_seconds` and outcomes `in_flight_kept`, `in_flight_narrowed`, `in_flight_early_read_failed`, and `in_flight_early_read_skipped` plus read site `in_flight_early` to `eshu_dp_supply_chain_impact_fanout_total`.
 - Supply-chain impact identity gate (#10972 D7) adds outcome `identity_gated` to `eshu_dp_supply_chain_impact_fanout_total` by committing generation `cause` (echoes skipped when only EPSS/KEV fields changed; read beside `reopened` and `replay_flagged`).
@@ -449,6 +450,5 @@ The declared-runtime read surface (`POST /api/v0/runtime-declarations/query`, `l
 | Graph cleanup | `eshu_dp_graph_orphan_nodes`, `eshu_dp_neo4j_query_duration_seconds`, reducer logs with `failure_class=graph_orphan_sweep_error` |
 | Storage pressure | `eshu_dp_postgres_query_duration_seconds`, `eshu_dp_neo4j_query_duration_seconds`, `eshu_dp_neo4j_deadlock_retries_total`, `eshu_dp_terraform_backend_canonical_read_duration_seconds` (labels read=canonical\|filtered, outcome=success\|error; #8875 ownership-read sensor), `eshu_dp_canonical_write_duration_seconds`, `eshu_dp_canonical_atomic_fallbacks_total`, `eshu_dp_canonical_repository_retirements_total`, `eshu_dp_canonical_repository_stubs_created_total`, `eshu_dp_repository_retirements_purged_total` ([Retirement Trigger And Purge](retirement-purge.md)), `eshu_dp_repository_retirements_total` ([Retirement Trigger And Purge](retirement-purge.md)), `eshu_dp_graph_oversized_index_keys_skipped_total`, `eshu_dp_graph_index_key_guard_unanalyzed_total` |
 
-When a metric points to one repo, scope, generation, or work item, move to
-[logs](logs.md) and [traces](traces.md). Do not add high-cardinality labels to
-make metrics carry the full debugging payload.
+When a metric points to one repo, scope, generation, or work item, move to [logs](logs.md) and [traces](traces.md).
+Do not add high-cardinality labels to make metrics carry the full debugging payload.

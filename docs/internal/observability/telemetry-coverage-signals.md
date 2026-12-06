@@ -30,6 +30,7 @@ the right name when adding a new stage.
 | reducer.multi_cloud_runtime_drift_evidence_load | go/internal/telemetry/contract.go | `eshu_dp_postgres_query_duration_seconds` | span reducer |
 | reducer.aws_relationship_materialization | go/internal/telemetry/contract.go | `eshu_dp_aws_relationship_edges_total` | span reducer |
 | reducer.aws_cloud_image_materialization | go/internal/telemetry/contract.go | `eshu_dp_aws_cloud_image_edges_total` | span reducer |
+| reducer.terraform_state_cloud_materialization | go/internal/telemetry/contract.go | `eshu_dp_tfstate_cloud_edges_total` | span reducer |
 | reducer.gcp_relationship_materialization | go/internal/telemetry/contract.go | `eshu_dp_gcp_relationship_edges_total` | span reducer |
 | reducer.observability_coverage_materialization | go/internal/telemetry/contract.go | `eshu_dp_observability_coverage_edges_total` | span reducer |
 | reducer.iam_can_assume_materialization | go/internal/telemetry/contract.go | `eshu_dp_iam_can_assume_edges_total` | span reducer |

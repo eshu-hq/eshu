@@ -4,7 +4,7 @@
 
 Every non-exempt required surface maps to a committed scenario and the named proof gate that must pass. Exempt rows carry the audited reason that a proof class does not apply. The inventory check itself is credential-free and Docker-free; backend-required scenarios run in their named proof gates. This dashboard is generated from the C-1 coverage manifest and the source-of-truth registries (epic [#4172](https://github.com/eshu-hq/eshu/issues/4172)); it is refreshed by the replay-coverage gate so the gap is reviewable in a PR diff.
 
-**Overall: 453/453 surfaces satisfied (100.00%)** — mode: blocking.
+**Overall: 454/454 surfaces satisfied (100.00%)** — mode: blocking.
 
 ## Coverage by axis
 
@@ -18,10 +18,10 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | Product claims | 12 | 12 | 100.00% | 0 | 0 | 0 |
 | Projections (cost/ordering) | 32 | 32 | 100.00% | 0 | 0 | 1 |
 | Reducer drain (crash) | 1 | 1 | 100.00% | 0 | 0 | 0 |
-| Retractable edge types (delta) | 65 | 65 | 100.00% | 0 | 0 | 0 |
+| Retractable edge types (delta) | 66 | 66 | 100.00% | 0 | 0 | 0 |
 | Retractable node types (delta) | 103 | 103 | 100.00% | 0 | 0 | 1 |
 | Collectors | 16 | 16 | 100.00% | 0 | 0 | 10 |
-| **Total** | **453** | **453** | **100.00%** | **0** | **0** | **13** |
+| **Total** | **454** | **454** | **100.00%** | **0** | **0** | **13** |
 
 ## Coverage by scenario type
 
@@ -30,7 +30,7 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | baseline | 240 | 240 | 100.00% | 0 | 0 | 3 |
 | cost | 31 | 31 | 100.00% | 0 | 0 | 1 |
 | crash | 2 | 2 | 100.00% | 0 | 0 | 0 |
-| delta_tombstone | 169 | 169 | 100.00% | 0 | 0 | 1 |
+| delta_tombstone | 170 | 170 | 100.00% | 0 | 0 | 1 |
 | fault | 8 | 8 | 100.00% | 0 | 0 | 8 |
 | ordering | 3 | 3 | 100.00% | 0 | 0 | 0 |
 
@@ -46,7 +46,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 
 None. Every non-exempt required surface has a replay scenario; exemptions carry audited reasons.
 
-## Covered surfaces (453)
+## Covered surfaces (454)
 
 | Surface | Scenario type | Scenario | Proof gate | Artifact / exemption reason |
 | --- | --- | --- | --- | --- |
@@ -322,6 +322,7 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `retractable_edge:ALIASES` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go` |
 | `retractable_edge:ALLOWS_EGRESS` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go` |
 | `retractable_edge:ALLOWS_INGRESS` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go` |
+| `retractable_edge:APPLIED_AS` | delta_tombstone | go_test | live-backend-tests | `go/internal/replay/offlinetier/delta_tier_reducer_tfstate_cloud_edge_retract_live_test.go` |
 | `retractable_edge:ATLANTIS_DEPENDS_ON` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go` |
 | `retractable_edge:AWS_lambda_function_uses_image` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_cloud_image_edge_retract_live_test.go` |
 | `retractable_edge:BUILT_FROM` | delta_tombstone | go_test | replay-tier | `go/internal/reducer/provenance_replay_tombstone_live_test.go` |

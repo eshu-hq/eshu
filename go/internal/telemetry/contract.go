@@ -494,6 +494,11 @@ const (
 	// unresolved digest, or an unscanned source degraded gracefully without
 	// fabricating an edge.
 	SpanReducerAWSCloudImageMaterialization = "reducer.aws_cloud_image_materialization"
+	// SpanReducerTerraformStateCloudMaterialization wraps the Terraform state
+	// to CloudResource APPLIED_AS edge projection (#12219): fact load,
+	// active-state migration-180 ARN lookup, exact-only arbitration, retract,
+	// and MATCH-MATCH-MERGE edge write.
+	SpanReducerTerraformStateCloudMaterialization = "reducer.terraform_state_cloud_materialization"
 	// SpanReducerGCPRelationshipMaterialization wraps the GCP relationship edge
 	// projection (issue #2348): fact load, in-memory join-index build keyed by
 	// full resource name, support_state-aware target resolution, and the batched

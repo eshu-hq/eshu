@@ -92,6 +92,7 @@ var retirementDomainPlans = map[reducercontract.Domain]RetireDomainPlan{
 	// or cluster identity and shared cross-scope; findings, decisions, and
 	// index rows live in Postgres under the purge and census.
 	reducercontract.DomainAWSCloudImageMaterialization:             {Class: RetireDomainNotRepositoryScoped, Reason: "image-relationship edges between ARN-keyed CloudResource nodes (MERGE on uid); cross-scope, no repo key"},
+	reducercontract.DomainTerraformStateCloudMaterialization:       {Class: RetireDomainNotRepositoryScoped, Reason: "APPLIED_AS edges from TerraformStateResource to ARN-keyed CloudResource nodes (MERGE on uid); cross-scope, no repo key"},
 	reducercontract.DomainAWSCloudRuntimeDrift:                     {Class: RetireDomainNotRepositoryScoped, Reason: "Postgres drift finding rows only (reducer_aws_cloud_runtime_drift_finding); no graph writes"},
 	reducercontract.DomainAWSRelationshipMaterialization:           {Class: RetireDomainNotRepositoryScoped, Reason: "edges between ARN-keyed CloudResource nodes, idempotent by (source uid, type, target uid) (aws_relationship_materialization.go CloudResourceEdgeWriter); cross-scope"},
 	reducercontract.DomainAWSResourceMaterialization:               {Class: RetireDomainNotRepositoryScoped, Reason: "ARN-keyed CloudResource nodes (MERGE on uid, cloud/resource/node_writer.go); cross-scope"},

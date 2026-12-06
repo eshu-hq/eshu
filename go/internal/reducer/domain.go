@@ -144,6 +144,7 @@ var canonicalWorkerLanes = []WorkerLane{
 			reducercontract.DomainSecurityGroupReachabilityMaterialization,
 			reducercontract.DomainSecurityGroupRuleMaterialization,
 			reducercontract.DomainSSMHostInventoryMaterialization,
+			reducercontract.DomainTerraformStateCloudMaterialization,
 		},
 	},
 	{

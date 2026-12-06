@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/ec2blockkms"
@@ -469,6 +470,7 @@ func waitingPhaseDeferrals() []WaitingDeferral {
 		phase(ec2instance.EC2InstanceIdentityNodesNotReadyFailureClass, save),
 		phase(reducer.AWSRelationshipEC2InstanceNodesNotReadyFailureClass, save),
 		phase(awscloud.AWSCloudImageNodesNotReadyFailureClass, save),
+		phase(tfstatecloud.TerraformStateCloudNodesNotReadyFailureClass, save),
 		phase(reducer.AWSRelationshipNodesNotReadyFailureClass, save),
 		phase(reducer.AzureRelationshipNodesNotReadyFailureClass, save),
 		phase(iamcan.IAMCanAssumeNodesNotReadyFailureClass, save),

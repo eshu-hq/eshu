@@ -301,6 +301,7 @@ func buildReducerServiceWithLSNReader(
 		return reducer.Service{}, err
 	}
 
+	cloudInventoryHandlers, tfstateCloudARNLookup := buildReducerCloudInventoryHandlers(database, logger)
 	executor, err := reducer.NewDefaultRuntime(reducer.DefaultHandlers{
 		DeployableUnitCorrelationHandler: reducer.DeployableUnitCorrelationHandler{
 			FactLoader:                factStore,
@@ -408,6 +409,8 @@ func buildReducerServiceWithLSNReader(
 		EC2InstanceNodeRetracter:                           graphWriters.ec2InstanceRetracter,
 		CloudResourceEdgeWriter:                            graphWriters.cloudResourceEdge,
 		CloudResourceContainerImageEdgeWriter:              graphWriters.cloudResourceContainerImageEdge,
+		AppliedAsEdgeWriter:                                graphWriters.appliedAsEdge,
+		TerraformStateCloudARNLookup:                       tfstateCloudARNLookup,
 		ContainerImageExistence:                            containerimage.GraphContainerImageExistenceLookup{Graph: graphReader},
 		GCPCloudResourceEdgeWriter:                         graphWriters.gcpCloudResourceEdge,
 		AzureCloudResourceEdgeWriter:                       graphWriters.azureCloudResourceEdge,
@@ -490,7 +493,7 @@ func buildReducerServiceWithLSNReader(
 		},
 		DriftHandlers:               buildReducerDriftHandlers(database, tracer, instruments, logger, getenv),
 		SearchDocumentHandlers:      buildReducerSearchDocumentHandlers(database, instruments, tracer, logger),
-		CloudInventoryHandlers:      buildReducerCloudInventoryHandlers(database, logger),
+		CloudInventoryHandlers:      cloudInventoryHandlers,
 		KubernetesHandlers:          buildReducerKubernetesHandlers(database, graphWriters),
 		CrossplaneHandlers:          buildReducerCrossplaneHandlers(database, graphWriters, graphReader),
 		SupplyChainSecurityHandlers: withSupplyChainImpactStage2BFlags(buildReducerSupplyChainSecurityHandlers(database, *factStore, secretsIAMGraphWriter, presence, instruments), getenv),

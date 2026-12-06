@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/codedivergence"
 	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
@@ -225,7 +226,7 @@ func buildReducerSearchDocumentHandlers(
 func buildReducerCloudInventoryHandlers(
 	database db.ExecQueryer,
 	logger *slog.Logger,
-) reducer.CloudInventoryHandlers {
+) (reducer.CloudInventoryHandlers, tfstatecloud.StateARNLookup) {
 	evidenceLoader, admissionWriter, generationCheck, tagEvidenceLoader, identityPolicyEvidenceLoader, resourceChangeEvidenceLoader := cloudInventoryAdmissionWiring(database, logger)
 	return reducer.CloudInventoryHandlers{
 		CloudInventoryEvidenceLoader:               evidenceLoader,
@@ -234,7 +235,7 @@ func buildReducerCloudInventoryHandlers(
 		CloudInventoryTagEvidenceLoader:            tagEvidenceLoader,
 		CloudInventoryIdentityPolicyEvidenceLoader: identityPolicyEvidenceLoader,
 		CloudInventoryResourceChangeEvidenceLoader: resourceChangeEvidenceLoader,
-	}
+	}, evidenceLoader
 }
 
 // buildReducerKubernetesHandlers assembles the kubernetes correlation writer and

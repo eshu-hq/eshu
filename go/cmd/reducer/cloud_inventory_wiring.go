@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -36,16 +37,20 @@ func cloudInventoryAdmissionWiring(
 	database db.ExecQueryer,
 	logger *slog.Logger,
 ) (
-	cloudinventory.CloudInventoryEvidenceLoader,
+	postgres.PostgresCloudInventoryEvidenceLoader,
 	cloudinventory.CloudInventoryAdmissionWriter,
 	reducer.GenerationFreshnessCheck,
 	cloudinventory.CloudTagEvidenceLoader,
 	cloudinventory.CloudIdentityPolicyEvidenceLoader,
 	cloudinventory.CloudResourceChangeEvidenceLoader,
 ) {
+	driftOverlay := postgres.TerraformDriftOverlay{Store: postgres.NewFactStore(database).WithLogger(logger)}
 	loader := postgres.PostgresCloudInventoryEvidenceLoader{
-		DB:     database,
-		Logger: logger,
+		DB:                            database,
+		IncludeTerraformStateEvidence: true,
+		ConfigResolver:                tfstatebackend.NewResolver(driftOverlay),
+		OverlaidConfig:                driftOverlay.LoadDriftConfig,
+		Logger:                        logger,
 	}
 	writer := cloudinventory.PostgresCloudInventoryAdmissionWriter{DB: database}
 	generationCheck := postgres.NewGenerationFreshnessCheck(database)

@@ -161,6 +161,10 @@ const (
 	DomainSubmodulePin Domain = "submodule_pin"
 	// DomainSupplyChainImpact owns supply-chain impact correlation.
 	DomainSupplyChainImpact Domain = "supply_chain_impact"
+	// DomainTerraformStateCloudMaterialization owns exact ARN graph
+	// materialization of (:TerraformStateResource)-[:APPLIED_AS]->(:CloudResource)
+	// edges (#12219).
+	DomainTerraformStateCloudMaterialization Domain = "terraform_state_cloud_materialization"
 	// DomainWorkloadCloudRelationshipMaterialization owns workload-cloud edges.
 	DomainWorkloadCloudRelationshipMaterialization Domain = "workload_cloud_relationship_materialization"
 	// DomainWorkloadIdentity owns workload identity resolution.
@@ -272,6 +276,7 @@ var knownDomains = map[Domain]struct{}{
 	DomainServiceCatalogCorrelation:                {},
 	DomainSBOMAttestationAttachment:                {},
 	DomainSSMHostInventoryMaterialization:          {},
+	DomainTerraformStateCloudMaterialization:       {},
 	DomainSupplyChainImpact:                        {},
 	DomainSecurityAlertReconciliation:              {},
 	DomainSecretsIAMTrustChain:                     {},

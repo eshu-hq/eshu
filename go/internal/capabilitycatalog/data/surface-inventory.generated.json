@@ -4104,6 +4104,11 @@
     },
     {
       "category": "reducer_domain",
+      "name": "terraform_state_cloud_materialization",
+      "readiness": "implemented"
+    },
+    {
+      "category": "reducer_domain",
       "name": "workload_cloud_relationship_materialization",
       "readiness": "implemented"
     },

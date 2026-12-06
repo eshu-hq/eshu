@@ -1,0 +1,31 @@
+# Terraform state cloud materialization (`reducer/cloud/tfstate`)
+
+`cloud/tfstate` implements `DomainTerraformStateCloudMaterialization`, joining active `terraform_state_resource` ARNs against committed AWS `:CloudResource` UIDs and materializing `(:TerraformStateResource)-[:APPLIED_AS]->(:CloudResource)` edges without fabricating endpoints.
+
+## Purpose and ownership boundary
+
+This package owns readiness gating against `gpphase.KeyspaceCloudResourceUID` (`canonical_nodes_committed`), candidate extraction from `aws_resource` and `ec2_instance_posture` envelopes, exact-only arbitration over active state matches, and per-generation retract/write orchestration. Graph Cypher generation lives in `internal/storage/cypher/cloud/tfstate`; Postgres state lookup lives in `internal/storage/postgres`.
+
+## Exported surface
+
+- `MaterializationDomainDefinition` returns the additive domain contract for `DomainTerraformStateCloudMaterialization`.
+- `Handler` reduces scope-generation intents into `APPLIED_AS` graph edge retracts and writes.
+- `ActiveStateARNMatch`, `StateARNLookup`, and `AppliedAsEdgeWriter` define the storage ports.
+- `TerraformStateCloudNodesNotReadyFailureClass` names the non-counting retryable deferral class.
+
+## Dependencies
+
+Depends on `internal/facts`, `internal/facts/cloud`, `internal/facts/contract`, `internal/reducer/contract`, `internal/reducer/cloudjoin`, `internal/reducer/ec2instance`, `internal/reducer/factdecode`, `internal/reducer/factload`, `internal/reducer/gpphase`, `internal/reducer/payloadcore`, `internal/reducer/schemadecode`, `internal/telemetry`, and `internal/truth`.
+
+## Telemetry
+
+Emits `eshu_dp_tfstate_cloud_edges_total{outcome}` (`materialized`, `unmanaged`, `ambiguous`, `skipped`) and wraps runs in span `reducer.terraform_state_cloud_materialization`.
+
+## Gotchas and invariants
+
+- **Exact-only promotion**: zero `APPLIED_AS` edges are emitted when more than one active state scope or address claims the same ARN.
+- **No fabricated endpoints**: Cypher uses `MATCH (source:TerraformStateResource {uid}) MATCH (target:CloudResource {uid}) MERGE (source)-[rel:APPLIED_AS]->(target)`.
+
+## Verification
+
+Run `go -C go test -count=1 ./internal/reducer/cloud/tfstate/...`.

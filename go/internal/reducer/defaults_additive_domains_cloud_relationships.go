@@ -5,6 +5,7 @@ package reducer
 
 import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/ec2instance"
 	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
 	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
@@ -48,6 +49,19 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 			Instruments:             handlers.Instruments,
 		}
 		definitions = append(definitions, awsCloudImage)
+	}
+	if handlers.FactLoader != nil && handlers.AppliedAsEdgeWriter != nil && handlers.TerraformStateCloudARNLookup != nil {
+		tfstateCloud := tfstatecloud.MaterializationDomainDefinition()
+		tfstateCloud.Handler = tfstatecloud.Handler{
+			FactLoader:           handlers.FactLoader,
+			StateARNLookup:       handlers.TerraformStateCloudARNLookup,
+			EdgeWriter:           handlers.AppliedAsEdgeWriter,
+			ReadinessLookup:      handlers.ReadinessLookup,
+			PriorGenerationCheck: handlers.PriorGenerationCheck,
+			Tracer:               handlers.Tracer,
+			Instruments:          handlers.Instruments,
+		}
+		definitions = append(definitions, tfstateCloud)
 	}
 	if handlers.FactLoader != nil && handlers.WorkloadCloudRelationshipEdgeWriter != nil {
 		workloadCloud := workloadCloudRelationshipMaterializationDomainDefinition()

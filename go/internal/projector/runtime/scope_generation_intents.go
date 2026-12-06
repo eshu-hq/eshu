@@ -23,6 +23,7 @@ import (
 	projectorgcp "github.com/eshu-hq/eshu/go/internal/projector/cloud/gcp"
 	inventory "github.com/eshu-hq/eshu/go/internal/projector/cloud/inventory"
 	multidrift "github.com/eshu-hq/eshu/go/internal/projector/cloud/runtime/drift/multi"
+	projectortfstate "github.com/eshu-hq/eshu/go/internal/projector/cloud/tfstate"
 	summary "github.com/eshu-hq/eshu/go/internal/projector/code/function/summary"
 	interproc "github.com/eshu-hq/eshu/go/internal/projector/code/interproc/evidence"
 	taint "github.com/eshu-hq/eshu/go/internal/projector/code/taint/evidence"
@@ -63,13 +64,14 @@ func appendScopeGenerationReducerIntents(
 	inputFacts []facts.Envelope,
 ) []ReducerIntent {
 	index := newReducerIntentFactIndex(inputFacts)
+	add := func(intent ReducerIntent, ok bool) {
+		if ok {
+			intents = append(intents, intent)
+		}
+	}
 
-	if intent, ok := packagesource.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
-		intents = append(intents, intent)
-	}
-	if intent, ok := awsdrift.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
-		intents = append(intents, intent)
-	}
+	add(packagesource.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
+	add(awsdrift.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	if intent, ok := multidrift.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}
@@ -100,9 +102,8 @@ func appendScopeGenerationReducerIntents(
 	if intent, ok := relationship.BuildMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}
-	if intent, ok := awsimage.BuildMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
-		intents = append(intents, intent)
-	}
+	add(awsimage.BuildMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
+	add(projectortfstate.BuildTerraformStateCloudMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	if intent, ok := materialization.BuildObservabilityCoverageMaterializationReducerIntent(scopeValue, generation, index.lookup); ok {
 		intents = append(intents, intent)
 	}

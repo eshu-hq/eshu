@@ -214,4 +214,9 @@ const (
 	// node and edge projection, the multi-cloud drift join, and API/MCP readback
 	// are deferred follow-ups (issues #1997, #1998).
 	DomainCloudInventoryAdmission = reducercontract.DomainCloudInventoryAdmission
+	// DomainTerraformStateCloudMaterialization projects exact ARN joins from
+	// active terraform_state_resource facts onto committed AWS CloudResource
+	// nodes as (:TerraformStateResource)-[:APPLIED_AS]->(:CloudResource) edges
+	// (#12219).
+	DomainTerraformStateCloudMaterialization = reducercontract.DomainTerraformStateCloudMaterialization
 )
