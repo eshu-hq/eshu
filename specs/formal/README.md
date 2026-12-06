@@ -3,23 +3,19 @@
 These TLA+ specs model the Postgres queue state machines that multi-worker
 interleavings have broken before (#8932, #10855, #11728). TLC checks them in
 CI through `scripts/verify-formal-specs.sh` (gate `formal-tlc`, #12040).
-The queue contract is listed in `specs/queue-contract-coverage.v1.yaml`; not
-every row of it is modelled (see "What a passing run does not prove").
-
-**The reducer batch claim is not modelled.** `ReducerLease` models the
-single-row claim, `claimReducerWorkQuery`, which the reducer runs when it has
-one worker. With more than one worker, `Service.runMainLoop` and
-`runConcurrent` (`go/internal/reducer/service.go`) claim through
-`ReducerQueue.ClaimBatch` and `claimReducerWorkBatchQuery`
-(`go/internal/storage/postgres/reducer_queue_batch.go` and
-`reducer_queue_batch_query.go`). A passing run says nothing about that
-statement.
+The queue contract is listed in `specs/queue-contract-coverage.v1.yaml`; all
+twelve contract rows are formally modelled across seven TLC modules (see "What
+a passing run does not prove" for residual abstractions).
 
 | Module | Models | Properties |
 | --- | --- | --- |
 | `ReducerLease` | reducer single-row claim, two-clock lease expiry, heartbeat, ack with the replay trigger, retry, dead letter, replay schedule, recovery replay | no-double-claim, fencing-monotonic, no-lost-reopen |
+| `ReducerBatch` | reducer batch claim (`claimReducerWorkBatchQuery` / `reducerClaimBatchFunnelQuery`), rank-once CTE chain, cross-domain/cross-source fairness, search-doc reservation, whole-batch 23505 rollback | no-double-claim, rank-once-equivalence, batch-fairness-order, batch-atomicity, no-batch-starvation |
+| `ReducerFailBatch` | `FailBatch` sequential loop (`failReducerWorkQuery`, `retryReducerWorkQuery`), narrowed wait-key prefix cut under the btree row limit, `Unrepresentable` skip, 54000 handling, backstop wake | no-fatal-54000, btree-limit-bound, wide-wait-parks, unrepresentable-clean, stale-write-never-accepted, no-stranded-item |
 | `ProjectorGeneration` | projector claim (sweep, pool, scope claim fence), heartbeat supersede, Ack supersession and activation, Fail with the #7978 spare, reproject, recovery replay, generation retention | no-double-claim, fencing-monotonic, no-orphan-activation, no-lost-reopen |
 | `ProjectorRefinalize` | the refinalize writer and the sibling `refinalize_` row beside the canonical projector row; reproject; claim with its expired-sibling reclaim, heartbeat and ack on two rows of one generation | no-double-claim (per row, and one live lease per scope), fencing-monotonic (stale write, attempt never lowered) |
+| `ProjectorDuplicateEnqueue` | `enqueueProjectorWorkQuery` concurrent duplicate collapse (`ON CONFLICT DO NOTHING`), disjoint generation concurrency, claim/ack preservation | at-most-one-row-per-key, no-enqueue-error, no-double-claim, existing-row-preserved, requested-keys-eventually-land |
+| `NonCountingDeferral` | projector split budgets (`admission_wait_attempts`, `source_paced_waits`, `replay_attempt_baseline`, reopen resets) and reducer non-counting readiness classes (`nonCountingReducerRetryFailureClasses`, `reducerClaimAttemptCountCaseSQL`) | no-double-claim, stale-write-never-accepted, accounting-sound, attempt-never-lowered, non-counting-refund-preserved |
 
 The projector models describe the queue after the #11185 fix (#12067): the
 projector fence names `work_item_id`, and neither reproject nor refinalize
@@ -82,6 +78,28 @@ extends a spec here and overrides the guard the SQL relies on through its
 | `MutantProjectorNoAttemptFence.stale` | the same fence, checked against the property alone | `StaleWriteNeverAccepted` |
 | `MutantProjectorRetentionDropsPending` | failed-class `pending` protection in retention `live_work` (#12049) | `NoLostReopenSafety` |
 | `MutantProjectorRetentionDropsPending.liveness` | the same guard, checked against liveness alone (#12049) | `Temporal properties were violated` |
+| `MutantBatchRankOnceNaiveRowNumber` | `SUM(peer_flag) - peer_flag` replaced by naive `row_number() - 1` (#3624) | `RankOnceEquivalence` |
+| `MutantBatchConflatesSameAndFairSame` | `claimed_running_first` dropped from `w_same` (#4137) | `RankOnceEquivalence` |
+| `MutantBatchLiveFenceUnexpiredOnly` | `live_fence_keys` filtered by `claim_until > $1` (#11916) | `RankOnceEquivalence` |
+| `MutantBatchSourceHeadsUnfiltered` | `source_heads` without admitted-representative filters (#11891) | `RankOnceEquivalence` |
+| `MutantBatchNoUniqueIndex` | `fact_work_items_reducer_live_lease_uniq` on `ClaimBatch` | `NoDoubleClaim` |
+| `MutantBatchPartialRollback` | whole-batch rollback on `23505` replaced by partial commit | `BatchAtomicity` |
+| `MutantBatchFairnessDropsDomainRank` | `reducer_domain_fair_rank` omitted from batch `ORDER BY` (#3385) | `BatchFairnessOrder` |
+| `MutantBatchFairnessDropsSourceRank` | `reducer_source_inflight_count` and `reducer_source_fair_rank` omitted (#11891) | `BatchFairnessOrder` |
+| `MutantBatchFairnessNoSearchDocReserve` | `locked_search_doc_reserved` omitted (#10568) | `BatchFairnessOrder` |
+| `MutantDeferralAdmissionConsumesProjection` | admission wait checked against shared projection budget (#10671) | `AccountingSound` |
+| `MutantDeferralSourcePacedSpendsAdmission` | source-paced wait increments `admission_wait_attempts` (#10882) | `NonCountingRefundPreserved` |
+| `MutantDeferralReopenDropsBudgetReset` | reopen sets `replay_attempt_baseline` without zeroing refund counters (#11182) | `AccountingSound` |
+| `MutantDeferralReducerClassUnregistered` | reducer readiness class omitted from `nonCountingReducerRetryFailureClasses` (#5046) | `AccountingSound` |
+| `MutantDeferralReducerSQLDrift` | `reducerClaimAttemptCountCaseSQL` omits class Go `retryable()` exempts (#5046) | `NonCountingRefundPreserved` |
+| `MutantDeferralUnfencedAdmissionFail` | `attempt_count` dropped from projector `Fail` fence | `StaleWriteNeverAccepted` |
+| `MutantEnqueueNoOnConflict` | `ON CONFLICT (work_item_id) DO NOTHING` dropped from `enqueueProjectorWorkQuery` | `NoEnqueueError` |
+| `MutantEnqueueClobbersOnConflict` | `ON CONFLICT DO UPDATE` resets existing claimed/succeeded row | `ExistingRowPreserved` |
+| `MutantEnqueueSwallowsConflict` | conflict swallow drops concurrent disjoint enqueues | `Temporal properties were violated` |
+| `MutantFailBatchNoPrefixBound` | wide wait inserted unbounded without SQLSTATE `54000` catch (#11297) | `NoFatal54000` |
+| `MutantFailBatchUnrepresentableHitsInsert` | `Unrepresentable` blocking key sent to SQL `INSERT` instead of refused | `UnrepresentableClean` |
+| `MutantFailBatchUnrepresentableCoarseFallback` | `Unrepresentable` falls back to spinning coarse key (#11297) | `UnrepresentableClean` |
+| `MutantFailBatchDropsLeaseFence` | `claim_until > clock_timestamp()` and token dropped from `FailBatch` writes | `StaleWriteNeverAccepted` |
 
 `MutantProjectorNoSupersededFence` removes two guards because either one alone
 keeps every property: with the sweep branch in place, no run of the as-built
@@ -167,30 +185,25 @@ number of stalls, crashes, retries, replays and re-opens. It says nothing
 about larger bounds, and nothing about the Go or SQL text itself: no check
 ties a model to the statement it names.
 
-- The reducer batch claim (`claimReducerWorkBatchQuery`, contract rows
-  `batch:rank-once-equivalence` and `batch:fairness-order`) is not modelled:
-  not its many-row lock and update, its per-key representative and fairness
-  ranking, or the rollback of a whole batch on a lease-index conflict.
-- Contract row `retry:non-counting-deferral` is not modelled: neither
-  `retryProjectorWorkWithAdmissionWaitQuery` nor
-  `retryProjectorWorkWithSourcePacedWaitQuery`, nor the reducer's
-  non-counting retry classes.
-- Contract row `claim:duplicate-enqueue` is not modelled: not
-  `enqueueProjectorWorkQuery`'s collapse of concurrent duplicate projector
-  enqueues. The models create each projector row once.
-- Contract row `batch:fail-batch` is not modelled: not `FailBatch`, nor
-  parking a wide readiness blocking set under the btree index-row limit.
-  `ReducerLease` models only the single-row fail.
 - Each statement is one atomic step, except the claim's snapshot and lock in
-  `ReducerLease` and `ProjectorGeneration`. Row locks, deadlocks and
-  `SKIP LOCKED` misses are not modelled.
+  `ReducerLease`, `ReducerBatch`, and `ProjectorGeneration`, and the sequential
+  loop in `ReducerFailBatch` and `ProjectorDuplicateEnqueue`'s snapshot/insert
+  split. Row locks, deadlocks, and `SKIP LOCKED` misses are not modelled.
+- `ReducerBatch` models `BatchLimit = 3`, two workers, and six representative
+  rows across `d1`, `d2`, and `search_doc`; the `semantic_entity_materialization`
+  global cap, `gate_waited_generations` boost, and `#12143` advisory lock
+  contention are abstracted away.
+- `NonCountingDeferral` abstracts away exponential backoff wall-clock delays
+  and models bounded budgets (`MaxAttempts = 2`, `AdmissionMaxAttempts = 2`).
+- `ReducerFailBatch` represents the 64-intent batch cap with three items
+  covering fit, wide-cut, and unrepresentable blocking sets.
 - `ProjectorRefinalize` lets a claim pick any ready row. It does not model
   reclaim-rank order, the generation lifecycle or the scope claim fence.
-- Delta generations, the write-start marker, admission and retry budgets,
-  backoff, the zombie heal, generation and poison liveness recovery, the
-  waiting and wake writers, fan-out and retrigger reopens, repository
-  retirement and rebuild reset are not modelled.
-- Reducer `attempt_count` is not modelled; its fence is `last_attempt_at`.
+- Delta generations, the write-start marker, the zombie heal, generation and
+  poison liveness recovery, the waiting and wake writers, fan-out and
+  retrigger reopens, repository retirement and rebuild reset are not modelled.
+- Reducer `attempt_count` is abstracted out of `ReducerLease` (whose fence is
+  `last_attempt_at`), and modelled separately in `NonCountingDeferral`.
 - `TypeOK` and `ReducerLease`'s `NoLostReopenLiveness` have no seeded
   mutant. The gate checks them, but nothing shows it can turn red on them.
 
@@ -293,4 +306,71 @@ stateDiagram-v2
         retrying --> pending: refinalize rerun (attempt kept)
         succeeded --> pending: refinalize rerun (attempt kept)
     }
+```
+
+## ReducerBatch
+
+<!-- state-diagram: ReducerBatch -->
+```mermaid
+stateDiagram-v2
+    [*] --> pending: seeded batch items
+    pending --> claimed: ClaimSnapshot + ClaimCommit (rank-once + fairness order, atomic batch UPDATE)
+    claimed --> claimed: Stall / AbandonedExpire + reclaim (reclaim_rank = 0)
+    claimed --> succeeded: AckBatch (holder match)
+    pending --> pending: MakeReady / MakeProjDone / SupersedeRow / 23505 whole-batch rollback
+```
+
+## NonCountingDeferral
+
+<!-- state-diagram: NonCountingDeferral -->
+```mermaid
+stateDiagram-v2
+    state "projector split budgets" as proj {
+        [*] --> pending: init
+        pending --> claimed: Claim (attempt + 1)
+        retrying --> claimed: Claim (attempt + 1)
+        claimed --> retrying: ProjFail projection_retryable (projAttempts < Max)
+        claimed --> retrying: ProjFail admission_timeout (admWaits + 1 < AdmMax, admWaits + 1)
+        claimed --> retrying: ProjFail source_paced (always, pacedWaits + 1)
+        claimed --> dead_letter: ProjFail projection or admission budget exhausted
+        claimed --> succeeded: Ack (attempt match)
+        succeeded --> pending: Reproject terminal (baseline = attempt, admWaits/pacedWaits = 0)
+        dead_letter --> pending: RecoveryReplay / Reproject / Refinalize (baseline = attempt, counters = 0)
+        claimed --> pending: Reproject expired live (counters kept) / Refinalize (counters = 0)
+    }
+    state "reducer non-counting classes" as red {
+        [*] --> pending: init
+        pending --> claimed: RedClaim (attempt + 1)
+        retrying --> claimed: RedClaim (non-counting keeps attempt; counting + 1)
+        claimed --> retrying: RedFail non-counting (always, readiness_wait) / counting (< Max, retry_backoff)
+        claimed --> dead_letter: RedFail counting (attempt >= Max)
+        claimed --> succeeded: Ack (attempt match)
+    }
+```
+
+## ProjectorDuplicateEnqueue
+
+<!-- state-diagram: ProjectorDuplicateEnqueue -->
+```mermaid
+stateDiagram-v2
+    [*] --> pending: EnqueueSnapshot + EnqueueCommit (rowCount = 0, notify)
+    pending --> pending: duplicate EnqueueCommit (ON CONFLICT DO NOTHING, no error)
+    pending --> claimed: Claim (attempt + 1)
+    claimed --> claimed: duplicate EnqueueCommit (ON CONFLICT DO NOTHING, preserved)
+    claimed --> succeeded: Ack
+    succeeded --> succeeded: duplicate EnqueueCommit (ON CONFLICT DO NOTHING, preserved)
+```
+
+## ReducerFailBatch
+
+<!-- state-diagram: ReducerFailBatch -->
+```mermaid
+stateDiagram-v2
+    [*] --> claimed: ClaimBatch holds batch items
+    claimed --> dead_letter: FailBatchStep counting_exhausted (failReducerWorkQuery, fenced)
+    claimed --> retrying: FailBatchStep narrow_fit / narrow_wide (retryReducerWorkQuery + bounded wait parked <= 2000B)
+    claimed --> retrying: FailBatchStep unrepresentable (retryReducerWorkQuery, skips park, 10m backstop)
+    claimed --> claimed: FailBatchStep rejected (fence lost after Stall + ReclaimByOther)
+    retrying --> pending: BlockerWake / BackstopExpire
+    pending --> succeeded: ReclaimAndAck
 ```
