@@ -188,7 +188,7 @@ func TestCensusGateCommaChasedProseStaysOut(t *testing.T) {
 // TestCensusGateNonFirstCommaItemAttributesOrFailsClosed is the seeded
 // RED/GREEN pair for the non-first FROM-list-item residual (#11960): when a
 // FROM list starts with a recognized non-store SQL source (a structural table,
-// CTE, set-returning function, system catalog, or parenthesized subquery),
+// CTE, call-shaped name (`name(`), system catalog, or parenthesized subquery),
 // admission walks past its comma to a store-bearing relation in a later
 // position, attributing gate-passing shapes and failing closed on gate-failing
 // shapes instead of skipping them silently.

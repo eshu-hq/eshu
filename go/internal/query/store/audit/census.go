@@ -207,7 +207,7 @@ func censusPackage(literals []literal, known map[string]struct{}) Used {
 // a relation the classifier aliases to a read table, or fact_records. For a
 // FROM list it walks comma-separated items only while every preceding item is
 // a recognized non-store SQL source (a CTE, structural table, system catalog,
-// set-returning function, or parenthesized subquery), so prose commas after an
+// call-shaped name (`name(`), or parenthesized subquery), so prose commas after an
 // unrecognized noun ("copied from the store, repository_retirements, ...")
 // never chase across English text while SQL FROM lists whose leading item is
 // non-store-bearing (e.g. "FROM ingestion_scopes s, fact_records f") still
