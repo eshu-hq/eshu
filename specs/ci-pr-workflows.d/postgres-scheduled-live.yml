@@ -156,6 +156,7 @@ workflows:
   - go/internal/storage/postgres/ingestion_backfill_partition_memo_argocd_signal_live_test.go
   - go/internal/storage/postgres/ingestion_backfill_partition_memo_integration_live_test.go
   - go/internal/storage/postgres/ingestion_backfill_partition_memo_proof_helpers_test.go
+  - go/internal/storage/postgres/ingestion_producer_activation_lock_order_live_test.go
   - go/internal/storage/postgres/ingestion_reopen_batch_concurrency_live_test.go
   - go/internal/storage/postgres/migrations/**
   - go/internal/storage/postgres/migrations/001_ingestion_scopes.sql

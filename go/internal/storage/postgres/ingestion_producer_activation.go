@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -242,6 +243,23 @@ func (s IngestionStore) SettleOneProducerActivation(ctx context.Context, owner s
 // consumer domain and the closed settle outcome. The counts are nonzero
 // only on a completed outcome: a lost lease rolls the reopen back, so a
 // not_owner outcome reports empty counts and the retry counts the rows.
+//
+// Lock order (#11923). This transaction updates the same fact_work_items rows
+// as reopenMaintenanceWorkItemsInTransaction and
+// ReopenTargetedMaintenanceWorkItems, so it follows maintenance lock-order
+// rules L1 and L2:
+//
+//   - L2 (cross-domain order): consumer domains reopen in the canonical
+//     CrossScopeCorrelationReopenDomains() subsequence order
+//     (kubernetes_correlation_materialization -> container_image_identity ->
+//     aws_cloud_runtime_drift).
+//   - L1 (intra-domain order): every domain merges its listings (combining the
+//     state and config legs of aws_cloud_runtime_drift), sorts candidate
+//     work_item_ids in ascending byte order (sort.Strings, matching Postgres
+//     COLLATE "C"), and deduplicates before locking via queue.ReopenSucceeded.
+//     Auxiliary deletes on aws_drift_reopen_fingerprints are hoisted strictly
+//     after all drift fact_work_items updates, in ascending work_item_id order,
+//     and only for rows that actually transitioned.
 func (s IngestionStore) SettleClaimedProducerActivation(ctx context.Context, work activation.ProducerObligation) (map[string]int, activation.ProducerOutcome, error) {
 	store, err := s.producerActivationStore()
 	if err != nil {
@@ -287,50 +305,69 @@ func (s IngestionStore) SettleClaimedProducerActivation(ctx context.Context, wor
 	if err != nil {
 		return nil, "", err
 	}
-	dependents := []struct {
-		domain reducercontract.Domain
-		query  string
-		args   []any
+	type dependentListing struct {
+		query string
+		args  []any
+	}
+	ociArgs := []any{work.CreatedAt, ociKeys.digests, ociKeys.pairRepos, ociKeys.pairTags}
+	domainGroups := []struct {
+		domain   reducercontract.Domain
+		listings []dependentListing
 	}{
 		{
-			reducer.DomainContainerImageIdentity, listProducerDependentOCIItemsQuery,
-			[]any{work.CreatedAt, ociKeys.digests, ociKeys.pairRepos, ociKeys.pairTags},
+			domain: reducer.DomainKubernetesCorrelationMaterialization,
+			listings: []dependentListing{
+				{query: listProducerDependentOCIItemsQuery, args: ociArgs},
+			},
 		},
 		{
-			reducer.DomainKubernetesCorrelationMaterialization, listProducerDependentOCIItemsQuery,
-			[]any{work.CreatedAt, ociKeys.digests, ociKeys.pairRepos, ociKeys.pairTags},
+			domain: reducer.DomainContainerImageIdentity,
+			listings: []dependentListing{
+				{query: listProducerDependentOCIItemsQuery, args: ociArgs},
+			},
 		},
 		{
-			reducer.DomainAWSCloudRuntimeDrift, listProducerDependentDriftItemsQuery,
-			[]any{work.CreatedAt, driftARNs},
-		},
-		{
-			reducer.DomainAWSCloudRuntimeDrift, listProducerDependentDriftItemsByConfigQuery,
-			[]any{work.CreatedAt, configKinds},
+			domain: reducer.DomainAWSCloudRuntimeDrift,
+			listings: []dependentListing{
+				{query: listProducerDependentDriftItemsQuery, args: []any{work.CreatedAt, driftARNs}},
+				{query: listProducerDependentDriftItemsByConfigQuery, args: []any{work.CreatedAt, configKinds}},
+			},
 		},
 	}
 	counts := make(map[string]int)
 	queue := ReducerQueue{database: settle.Tx(), Now: s.Now}
-	for _, dependent := range dependents {
-		ids, err := listProducerDependentItemIDs(ctx, settle.Tx(), dependent.query,
-			string(dependent.domain), dependent.args...)
-		if err != nil {
-			return nil, "", err
+	for _, group := range domainGroups {
+		var candidateIDs []string
+		for _, listing := range group.listings {
+			ids, err := listProducerDependentItemIDs(ctx, settle.Tx(), listing.query,
+				string(group.domain), listing.args...)
+			if err != nil {
+				return nil, "", err
+			}
+			candidateIDs = append(candidateIDs, ids...)
 		}
-		for _, id := range ids {
+		candidateIDs = sortedUniqueWorkItemIDs(candidateIDs)
+		var reopenedDriftIDs []string
+		for _, id := range candidateIDs {
 			reopened, err := queue.ReopenSucceeded(ctx, id, telemetry.RequeueReasonProducerActivationSettle)
 			if err != nil {
-				return nil, "", fmt.Errorf("reopen %s producer dependents: %w", dependent.domain, err)
+				return nil, "", fmt.Errorf("reopen %s producer dependents: %w", group.domain, err)
 			}
 			// Count transitions, not listings: an item a concurrent
 			// epoch pass already reopened must not count here.
 			if reopened {
-				if dependent.domain == reducer.DomainAWSCloudRuntimeDrift {
-					if _, err := settle.Tx().ExecContext(ctx, deleteAWSDriftReopenFingerprintQuery, id); err != nil {
-						return nil, "", fmt.Errorf("clear aws drift reopen fingerprint for %s: %w", id, err)
-					}
+				if group.domain == reducer.DomainAWSCloudRuntimeDrift {
+					reopenedDriftIDs = append(reopenedDriftIDs, id)
 				}
-				counts[string(dependent.domain)]++
+				counts[string(group.domain)]++
+			}
+		}
+		// Hoist fingerprint deletes strictly after all drift fact_work_items
+		// updates complete, in ascending work_item_id order (L1), and only for
+		// rows this settle actually transitioned.
+		for _, id := range reopenedDriftIDs {
+			if _, err := settle.Tx().ExecContext(ctx, deleteAWSDriftReopenFingerprintQuery, id); err != nil {
+				return nil, "", fmt.Errorf("clear aws drift reopen fingerprint for %s: %w", id, err)
 			}
 		}
 	}
@@ -384,4 +421,20 @@ func listProducerDependentItemIDs(ctx context.Context, queryer db.Queryer, query
 		return nil, fmt.Errorf("list producer dependent %s items: %w", domain, err)
 	}
 	return ids, nil
+}
+
+// sortedUniqueWorkItemIDs sorts ids in ascending byte order (matching Postgres
+// COLLATE "C") and removes duplicates so lock acquisition follows rule L1.
+func sortedUniqueWorkItemIDs(ids []string) []string {
+	if len(ids) <= 1 {
+		return ids
+	}
+	sort.Strings(ids)
+	unique := ids[:1]
+	for _, id := range ids[1:] {
+		if id != unique[len(unique)-1] {
+			unique = append(unique, id)
+		}
+	}
+	return unique
 }
