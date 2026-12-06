@@ -364,6 +364,7 @@ func buildIngesterProjectorService(
 	// self-heals on the next terraform apply instead.
 	projectorQueue.ConfigStateDriftTrigger = postgres.ConfigStateDriftRuntimeTrigger{
 		Queue:       reducerWriter,
+		DB:          database,
 		Instruments: instruments,
 	}
 	runner, err := buildIngesterProjectorRuntime(database, canonicalWriter, reducerWriter, retryInjector, getenv, tracer, instruments, logger)

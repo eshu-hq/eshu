@@ -10,8 +10,9 @@ A re-opened run goes from `succeeded` back to `pending`. What happens to a run
 that is claimed or running when the event arrives depends on the path:
 
 - The completion announcement, the holder fan-out, the service-catalog
-  re-trigger, and the deployment-mapping wake (E6, when a fingerprint is
-  recorded and its inputs changed) flag it to replay after it finishes.
+  re-trigger, the repository Terraform config reopen (E22), and the
+  deployment-mapping wake (E6, when a fingerprint is recorded and its inputs
+  changed) flag it to replay after it finishes.
 - The maintenance re-open and the producer-activation settle skip it
   (`ReopenSucceeded` in `storage/postgres/reducer_queue_replay.go` touches
   `succeeded` rows only).
@@ -41,6 +42,7 @@ that is claimed or running when the event arrives depends on the path:
 | E19 | A `state_snapshot:` scope's snapshot becomes active | `config_state_drift` | That state scope | `storage/postgres/projector_queue_config_state_drift_trigger_hook.go` |
 | E20 | The config-state-drift catch-up sweep, every 5 minutes | `config_state_drift` | Active state scopes that have no run | `projector/config_state_drift_catchup_sweeper.go` |
 | E21 | An operator request through the admin API | Replay: dead-lettered or failed runs. Reopen: finished work of `repo_dependency` (its completed projection rows), `workload_materialization`, or `submodule_pin` only | Replay: work item ids, scope, stage, or failure class. Reopen: the named correlation | `query/admin/store/replay.go`<br>`query/admin/store/reopen.go` |
+| E22 | A `repository` scope activates with changed `TerraformBackend`/`TerraformResource` fingerprint, a removed backend, or its last `.tf` file removed | `config_state_drift` | Active `state_snapshot:*` scopes in `union(prior_backend_targets, current_backends)` uniquely owned by the repository, released to unowned, or cleared of conflict to a single surviving owner (fingerprint-gated by `config_state_drift_repo_reopen_fingerprints`; ambiguous scopes stay skipped; flags `claimed`/`running` rows `cross_scope_replay_required`, reopens `succeeded` rows, and enqueues absent items in one tx) | `storage/postgres/drift_runtime_trigger.go`<br>`storage/postgres/tfstate/repo_config_fingerprint.go`<br>`storage/postgres/tfstate/repo_config_targets.go` |
 
 ## The cross-scope dependency catalog
 

@@ -26,8 +26,8 @@ const (
 	// Shrink-only ceilings on pre-existing documentation gaps in
 	// telemetryDocsAllowlistPath. Lower these whenever pre-existing metrics are
 	// documented or retired; never raise them for new metrics.
-	maxTelemetryMissingMetricsDoc = 703
-	maxTelemetryMissingReadmeDoc  = 630
+	maxTelemetryMissingMetricsDoc = 702
+	maxTelemetryMissingReadmeDoc  = 629
 )
 
 var telemetryMetricLiteralPattern = regexp.MustCompile(`^eshu_dp_[a-z0-9_]+$`)

@@ -41,10 +41,11 @@ func (s *Source) collectedGeneration(
 	if ingestedAt.Before(result.Generation.ObservedAt) {
 		ingestedAt = result.Generation.ObservedAt.UTC()
 	}
+	scopeKind := effectiveExtensionScopeKind(s.scopeKind, item.CollectorKind, item.ScopeID)
 	scopeValue := scope.IngestionScope{
 		ScopeID:       item.ScopeID,
 		SourceSystem:  item.SourceSystem,
-		ScopeKind:     s.scopeKind,
+		ScopeKind:     scopeKind,
 		CollectorKind: item.CollectorKind,
 		PartitionKey:  partitionKey(item),
 		Metadata: map[string]string{
@@ -108,6 +109,17 @@ func partitionKey(item workflow.WorkItem) string {
 		return item.FairnessKey
 	}
 	return item.SourceSystem + ":" + item.ScopeID
+}
+
+func effectiveExtensionScopeKind(
+	defaultKind scope.ScopeKind,
+	collectorKind scope.CollectorKind,
+	scopeID string,
+) scope.ScopeKind {
+	if collectorKind == scope.CollectorTerraformState && strings.HasPrefix(strings.TrimSpace(scopeID), "state_snapshot:") {
+		return scope.KindStateSnapshot
+	}
+	return defaultKind
 }
 
 func cloneConfig(input map[string]any) map[string]any {

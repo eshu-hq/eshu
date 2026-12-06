@@ -79,3 +79,36 @@ func TestBuildIngesterProjectorServicePassesInstrumentsToFactStore(t *testing.T)
 		t.Fatalf("FactStore logger = %v, want the wiring logger", got)
 	}
 }
+
+func TestBuildIngesterProjectorServiceWiresConfigStateDriftTrigger(t *testing.T) {
+	t.Parallel()
+
+	instruments, err := telemetry.NewInstruments(
+		sdkmetric.NewMeterProvider(sdkmetric.WithReader(sdkmetric.NewManualReader())).Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	service, err := buildIngesterProjectorService(queryErrorDB{}, &noopCanonicalWriter{},
+		func(string) string { return "" }, nil, instruments, logger)
+	if err != nil {
+		t.Fatalf("buildIngesterProjectorService() = %v", err)
+	}
+	pq, ok := service.WorkSource.(postgres.ProjectorQueue)
+	if !ok {
+		t.Fatalf("WorkSource type = %T, want postgres.ProjectorQueue", service.WorkSource)
+	}
+	trigger, ok := pq.ConfigStateDriftTrigger.(postgres.ConfigStateDriftRuntimeTrigger)
+	if !ok {
+		t.Fatalf("ConfigStateDriftTrigger type = %T, want postgres.ConfigStateDriftRuntimeTrigger", pq.ConfigStateDriftTrigger)
+	}
+	if trigger.Queue == nil {
+		t.Fatal("ConfigStateDriftTrigger.Queue = nil, want wired ReducerIntentWriter")
+	}
+	if trigger.DB == nil {
+		t.Fatal("ConfigStateDriftTrigger.DB = nil, want wired database")
+	}
+	if trigger.Instruments != instruments {
+		t.Fatalf("ConfigStateDriftTrigger.Instruments = %v, want wiring instruments", trigger.Instruments)
+	}
+}

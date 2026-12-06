@@ -4,10 +4,11 @@
 
 This package owns the Terraform-state backend-fact and drift-evidence reads
 that back graph discovery (`internal/collector/terraformstate`), the reducer
-drift wirings, and the root AWS runtime-drift consumer: backend candidates
-(S3, local, Terragrunt), the canonical-backend locator query, prior-snapshot
-metadata, git readiness, and the config/state/prior join that produces
-per-address drift rows.
+drift wirings, the repository Terraform config fingerprint gate and target
+helpers (`repo_config_fingerprint.go`, `repo_config_targets.go`, #12217), and the root AWS runtime-drift consumer:
+backend candidates (S3, local, Terragrunt), the canonical-backend locator
+query, prior-snapshot metadata, git readiness, and the config/state/prior join
+that produces per-address drift rows.
 
 ## Ownership boundary
 

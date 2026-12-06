@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -20,6 +21,14 @@ import (
 // implements it.
 type ConfigStateDriftTrigger interface {
 	TriggerConfigStateDrift(ctx context.Context, scopeID, generationID string) error
+}
+
+// ConfigStateDriftRepositoryTrigger is the optional extension implemented by
+// ConfigStateDriftRuntimeTrigger so ProjectorQueue.Ack also evaluates a
+// fingerprint-gated config_state_drift reopen pass when an activated
+// repository generation updates Terraform HCL config facts (#12217).
+type ConfigStateDriftRepositoryTrigger interface {
+	TriggerConfigStateDriftForRepository(ctx context.Context, scopeID, generationID string) error
 }
 
 // configStateDriftTriggerScopePrefix mirrors driftIntentScopePrefix in
@@ -148,20 +157,37 @@ func (q ProjectorQueue) runConfigStateDriftTriggerHook(ctx context.Context, work
 		}
 		return
 	}
-	if !strings.HasPrefix(work.Scope.ScopeID, configStateDriftTriggerScopePrefix) {
+	if strings.HasPrefix(work.Scope.ScopeID, configStateDriftTriggerScopePrefix) {
+		if err := q.ConfigStateDriftTrigger.TriggerConfigStateDrift(ctx, work.Scope.ScopeID, work.Generation.GenerationID); err != nil {
+			q.logConfigStateDriftRuntimeTriggerError(ctx, work, err)
+		}
 		return
 	}
-	if err := q.ConfigStateDriftTrigger.TriggerConfigStateDrift(ctx, work.Scope.ScopeID, work.Generation.GenerationID); err != nil {
-		slog.ErrorContext(
-			ctx, "config state drift runtime trigger failed",
-			"scope_id", work.Scope.ScopeID,
-			"generation_id", work.Generation.GenerationID,
-			"error", err,
-		)
-		if q.Instruments != nil && q.Instruments.ConfigStateDriftRuntimeTriggerFailures != nil {
-			q.Instruments.ConfigStateDriftRuntimeTriggerFailures.Add(ctx, 1, metric.WithAttributes(
-				telemetry.AttrOutcome("trigger_error"),
-			))
+	if work.Scope.ScopeKind == scope.KindRepository {
+		repoTrigger, ok := q.ConfigStateDriftTrigger.(ConfigStateDriftRepositoryTrigger)
+		if !ok {
+			return
 		}
+		if err := repoTrigger.TriggerConfigStateDriftForRepository(ctx, work.Scope.ScopeID, work.Generation.GenerationID); err != nil {
+			q.logConfigStateDriftRuntimeTriggerError(ctx, work, err)
+		}
+	}
+}
+
+func (q ProjectorQueue) logConfigStateDriftRuntimeTriggerError(
+	ctx context.Context,
+	work projector.ScopeGenerationWork,
+	err error,
+) {
+	slog.ErrorContext(
+		ctx, "config state drift runtime trigger failed",
+		"scope_id", work.Scope.ScopeID,
+		"generation_id", work.Generation.GenerationID,
+		"error", err,
+	)
+	if q.Instruments != nil && q.Instruments.ConfigStateDriftRuntimeTriggerFailures != nil {
+		q.Instruments.ConfigStateDriftRuntimeTriggerFailures.Add(ctx, 1, metric.WithAttributes(
+			telemetry.AttrOutcome("trigger_error"),
+		))
 	}
 }

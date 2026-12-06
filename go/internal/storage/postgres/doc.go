@@ -405,19 +405,18 @@
 // reads directly (tfstate_backend_canonical.go) with no dependency on this
 // generation's own correlation.
 //
-// That race has no automatic redrive (issue #5593: a bounded ledger-backed
-// redrive for the exact "no config repo owns this backend" rejection was
-// built, reviewed, and removed across three review rounds -- see
-// ConfigStateDriftRuntimeTrigger's doc comment in drift_runtime_trigger.go
-// for the full history, including the perpetual-retry bug the final round
-// found). The rejection is durably terminal for that one generation. The
-// race self-heals for free on the next real terraform apply, which produces
-// a NEW state_snapshot generation the runtime trigger evaluates
-// independently; a state that never changes again after racing once is the
-// residual gap, recoverable today only by re-running bootstrap-index (which
-// re-scans every active state_snapshot:* scope) or by the explicit
-// "unresolved" read-model outcome tracked in a sibling branch -- the
-// issue's own second acceptance path.
+// Repository Terraform config changes (#12217): ConfigStateDriftRuntimeTrigger
+// also implements ConfigStateDriftRepositoryTrigger. When an activated
+// scope.KindRepository generation changes HCL TerraformBackend or
+// TerraformResource facts (or removes a declared backend or last .tf file)
+// relative to config_state_drift_repo_reopen_fingerprints (migration 434), it
+// evaluates union(prior backend_targets, current backends) via one batched
+// canonical backend ownership scan (ListTerraformBackendsByLocators) and inside
+// a single lock-ordered bounded retry tx flags claimed/running items with
+// cross_scope_replay_required, reopens succeeded items, enqueues absent items,
+// and upserts/deletes the fingerprint row fenced on active_generation_id,
+// emitting bounded ConfigStateDriftRepoReopenOutcomes telemetry. Ambiguous or
+// unowned targets remain skipped unless previously declared and released.
 //
 // RelationshipStore.GetResolvedRelationshipsForReposWithCorpusFence fuses the
 // corpus-completeness fence and the by-repos resolved read into one statement

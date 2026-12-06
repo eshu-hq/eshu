@@ -316,6 +316,8 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `CorrelationRuleMatches` | `eshu_dp_correlation_rule_matches_total` |
 | `CorrelationDriftDetected` | `eshu_dp_correlation_drift_detected_total` |
 | `CorrelationDriftIntentsEnqueued` | `eshu_dp_correlation_drift_intents_enqueued_total` |
+| `ConfigStateDriftRuntimeTriggerFailures` | `eshu_dp_config_state_drift_runtime_trigger_failures_total` |
+| `ConfigStateDriftRepoReopenOutcomes` | `eshu_dp_config_state_drift_repo_reopen_outcomes_total` |
 | `CorrelationOrphanDetected` | `eshu_dp_correlation_orphan_detected_total` |
 | `CorrelationUnmanagedDetected` | `eshu_dp_correlation_unmanaged_detected_total` |
 | `AWSRelationshipEdges` | `eshu_dp_aws_relationship_edges_total` |

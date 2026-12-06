@@ -153,8 +153,13 @@ func (h *CommitHandler) matchReturnedClaim(mutation workflow.ClaimMutation, resu
 	if _, ok := h.collectorKinds[strings.TrimSpace(echo.CollectorKind)]; !ok {
 		return fmt.Errorf("result claim kind %q is not served by this handler", echo.CollectorKind)
 	}
-	if strings.TrimSpace(string(h.scopeKind)) != "" && strings.TrimSpace(echo.Scope.Kind) != "" &&
-		strings.TrimSpace(echo.Scope.Kind) != strings.TrimSpace(string(h.scopeKind)) {
+	expectedScopeKind := effectiveExtensionScopeKind(
+		h.scopeKind,
+		scope.CollectorKind(strings.TrimSpace(echo.CollectorKind)),
+		echo.Scope.ID,
+	)
+	if strings.TrimSpace(string(expectedScopeKind)) != "" && strings.TrimSpace(echo.Scope.Kind) != "" &&
+		strings.TrimSpace(echo.Scope.Kind) != strings.TrimSpace(string(expectedScopeKind)) {
 		return mismatch("scope kind")
 	}
 	return nil
@@ -191,7 +196,7 @@ func (h *CommitHandler) buildTarget(result sdkcollector.Result) (scope.Ingestion
 	scopeValue := scope.IngestionScope{
 		ScopeID:       strings.TrimSpace(echo.Scope.ID),
 		SourceSystem:  h.sourceSystem,
-		ScopeKind:     h.scopeKind,
+		ScopeKind:     effectiveExtensionScopeKind(h.scopeKind, scope.CollectorKind(kind), echo.Scope.ID),
 		CollectorKind: scope.CollectorKind(kind),
 		PartitionKey:  h.sourceSystem + ":" + strings.TrimSpace(echo.Scope.ID),
 		Metadata: map[string]string{

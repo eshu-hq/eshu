@@ -411,4 +411,7 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	"supply_chain_impact_winners_cve_owner_idx",
 	"supply_chain_impact_asset_dirty_triggers_stage2b1_backfill_idx",
 	"fact_work_items_supply_chain_stage2b1_backfill_active_idx",
+	// Migration 434 (#12217) adds config_state_drift_repo_reopen_fingerprints
+	// referencing ingestion_scopes(scope_id) ON DELETE CASCADE.
+	"config_state_drift_repo_reopen_fingerprints",
 }

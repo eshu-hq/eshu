@@ -64,7 +64,9 @@
 // that target, because a static table cannot name scopes that are derived. The
 // generation the claim commits carries that target's commit in SourceCommitSHA, so
 // the coordinator can compare evidence with the repository's active commit. Every
-// other scope's generation stays as it was.
+// other scope's generation stays as it was. For terraform_state claims targeting
+// derived state_snapshot:* scopes, Request.Claim.Scope.Kind, collectedGeneration,
+// and CommitHandler.buildTarget set ScopeKind to scope.KindStateSnapshot (#12217).
 //
 // When Config.ClaimOutcomeRecorder is set, the Source reports one
 // ClaimOutcome per claim on every exit path and, for a completed claim, the

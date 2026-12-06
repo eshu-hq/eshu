@@ -53,7 +53,7 @@ func (s *Source) requestForWorkItem(ctx context.Context, item workflow.WorkItem)
 			SourceSystem:  item.SourceSystem,
 			Scope: sdkcollector.Scope{
 				ID:   item.ScopeID,
-				Kind: string(s.scopeKind),
+				Kind: string(effectiveExtensionScopeKind(s.scopeKind, item.CollectorKind, item.ScopeID)),
 			},
 			SourceRunID:  item.SourceRunID,
 			GenerationID: item.GenerationID,

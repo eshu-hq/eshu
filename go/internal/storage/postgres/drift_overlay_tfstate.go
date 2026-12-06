@@ -44,8 +44,9 @@ type TerraformDriftOverlay struct {
 // Port assertions: the overlay value plugs into production wiring
 // wherever the active-only readers sit today.
 var (
-	_ tfstatebackend.TerraformBackendQuery = TerraformDriftOverlay{}
-	_ terraformstate.BackendFactReader     = TerraformDriftOverlay{}
+	_ tfstatebackend.TerraformBackendQuery      = TerraformDriftOverlay{}
+	_ tfstatebackend.BatchTerraformBackendQuery = TerraformDriftOverlay{}
+	_ terraformstate.BackendFactReader          = TerraformDriftOverlay{}
 )
 
 // sink names where one entry point records its overlay decisions.
@@ -255,9 +256,6 @@ func (o TerraformDriftOverlay) ListTerraformBackendsByLocator(
 	backendKind string,
 	locatorHash string,
 ) ([]tfstatebackend.TerraformBackendRow, error) {
-	if o.Store == nil {
-		return nil, fmt.Errorf("terraform drift overlay store is required")
-	}
 	backendKind = strings.TrimSpace(backendKind)
 	if backendKind == "" {
 		return nil, fmt.Errorf("backend kind must not be blank")
@@ -266,15 +264,80 @@ func (o TerraformDriftOverlay) ListTerraformBackendsByLocator(
 	if locatorHash == "" {
 		return nil, fmt.Errorf("locator hash must not be blank")
 	}
+	key := tfstatebackend.BackendLocatorKey{BackendKind: backendKind, LocatorHash: locatorHash}
+	grouped, err := o.ListTerraformBackendsByLocators(ctx, []tfstatebackend.BackendLocatorKey{key})
+	if err != nil {
+		return nil, err
+	}
+	return grouped[key], nil
+}
+
+// ListTerraformBackendsByLocators reads the canonical backend rows + delta overlay
+// once in a single RepeatableRead snapshot and groups matches by all requested keys.
+func (o TerraformDriftOverlay) ListTerraformBackendsByLocators(
+	ctx context.Context,
+	keys []tfstatebackend.BackendLocatorKey,
+) (map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow, error) {
+	if o.Store == nil {
+		return nil, fmt.Errorf("terraform drift overlay store is required")
+	}
+	keySet, err := tfstate.NormalizeBackendLocatorKeySet(keys)
+	if err != nil {
+		return nil, err
+	}
+	if len(keySet) == 0 {
+		return map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow{}, nil
+	}
+	var out map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow
+	err = o.Store.withDeltaOverlaySnapshot(ctx, func(snapshot *deltaOverlaySnapshot) error {
+		var snapErr error
+		out, snapErr = o.listTerraformBackendsByLocatorSetOnSnapshot(ctx, snapshot, keySet)
+		return snapErr
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (o TerraformDriftOverlay) listTerraformBackendsByLocatorsOnSnapshot(
+	ctx context.Context,
+	snapshot *deltaOverlaySnapshot,
+	keys []tfstatebackend.BackendLocatorKey,
+) (map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow, error) {
+	if o.Store == nil {
+		return nil, fmt.Errorf("terraform drift overlay store is required")
+	}
+	keySet, err := tfstate.NormalizeBackendLocatorKeySet(keys)
+	if err != nil {
+		return nil, err
+	}
+	if len(keySet) == 0 {
+		return map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow{}, nil
+	}
+	return o.listTerraformBackendsByLocatorSetOnSnapshot(ctx, snapshot, keySet)
+}
+
+func (o TerraformDriftOverlay) listTerraformBackendsByLocatorSetOnSnapshot(
+	ctx context.Context,
+	snapshot *deltaOverlaySnapshot,
+	keySet map[tfstatebackend.BackendLocatorKey]struct{},
+) (map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow, error) {
+	baseQuery, err := deriveDeltaOverlayBaseQuery(tfstate.ActiveTerraformBackendCanonicalQuery, 1)
+	if err != nil {
+		return nil, err
+	}
 	start := time.Now()
 	ctx = db.WithQuerySummary(ctx, tfstate.TerraformBackendReadCanonical)
 	sink := o.sink(terraformDriftReadCanonical)
-	rows, _, targets, err := o.overlaidRows(ctx, sink, tfstate.ActiveTerraformBackendCanonicalQuery, nil, scanDriftCanonicalRow)
+	rows, _, targets, err := o.overlaidRowsOnSnapshot(
+		ctx, snapshot, sink, tfstate.ActiveTerraformBackendCanonicalQuery, baseQuery, nil, scanDriftCanonicalRow,
+	)
 	if err != nil {
 		tfstate.RecordBackendRead(ctx, o.Store.Instruments(), tfstate.TerraformBackendReadCanonical, start, true)
 		return nil, err
 	}
-	out, err := matchDriftCanonicalRows(rows, targets, backendKind, locatorHash)
+	out, err := matchDriftCanonicalRowsByKeys(rows, targets, keySet)
 	if err != nil {
 		tfstate.RecordBackendRead(ctx, o.Store.Instruments(), tfstate.TerraformBackendReadCanonical, start, true)
 		return nil, err
@@ -308,12 +371,11 @@ func scanDriftCanonicalRow(rows db.Rows) (driftOverlayRow, error) {
 // group (instead of one group per generation) is what keeps the anchor
 // on the live generation: separate base/delta groups for one repo would
 // read as ambiguity or anchor the drift join at a superseded commit.
-func matchDriftCanonicalRows(
+func matchDriftCanonicalRowsByKeys(
 	rows []driftOverlayRow,
 	targets []deltaOverlayTarget,
-	backendKind string,
-	locatorHash string,
-) ([]tfstatebackend.TerraformBackendRow, error) {
+	keySet map[tfstatebackend.BackendLocatorKey]struct{},
+) (map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow, error) {
 	type canonicalGroup struct {
 		repoID        string
 		scopeID       string
@@ -392,14 +454,13 @@ func matchDriftCanonicalRows(
 			}
 		}
 	}
-	var out []tfstatebackend.TerraformBackendRow
+	out := make(map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow, len(keySet))
 	for _, key := range order {
 		group := groups[key]
 		candidates := tfstate.TerraformBackendCandidatesFromContext(group.repoID, group.repoLocalPath, group.context)
-		out = append(out, tfstate.MatchingBackendRowsFromCandidates(
-			group.repoID, group.scopeID, group.commitID, group.observedAt,
-			candidates, backendKind, locatorHash,
-		)...)
+		tfstate.AppendMatchingBackendRowsByKeysFromCandidates(
+			out, group.repoID, group.scopeID, group.commitID, group.observedAt, candidates, keySet,
+		)
 	}
 	return out, nil
 }

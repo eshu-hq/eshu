@@ -72,6 +72,29 @@ type TerraformBackendQuery interface {
 	) ([]TerraformBackendRow, error)
 }
 
+// BackendLocatorKey identifies one (backend_kind, locator_hash) lookup key for
+// batched TerraformBackend resolution.
+type BackendLocatorKey struct {
+	BackendKind string
+	LocatorHash string
+}
+
+// BatchTerraformBackendQuery is an optional extension of TerraformBackendQuery
+// that resolves canonical rows for multiple keys in a single scan/snapshot.
+type BatchTerraformBackendQuery interface {
+	ListTerraformBackendsByLocators(
+		ctx context.Context,
+		keys []BackendLocatorKey,
+	) (map[BackendLocatorKey][]TerraformBackendRow, error)
+}
+
+// BackendCommitResolution holds the commit-anchor resolution outcome for a
+// single BackendLocatorKey.
+type BackendCommitResolution struct {
+	Anchor CommitAnchor
+	Err    error
+}
+
 // Resolver carries the canonical-row query port and exposes
 // ResolveConfigCommitForBackend. Construct with NewResolver; a nil port is
 // permitted and causes every resolve call to return
@@ -166,6 +189,77 @@ func (r *Resolver) ResolveConfigCommitForBackend(
 	if err != nil {
 		return CommitAnchor{}, err
 	}
+	return resolveCommitFromRows(rows)
+}
+
+// ResolveConfigCommitsForBackends resolves unique ownership for a batch of
+// (backend_kind, locator_hash) keys using a single BatchTerraformBackendQuery
+// call when supported by the underlying query port, falling back to per-key
+// queries otherwise.
+func (r *Resolver) ResolveConfigCommitsForBackends(
+	ctx context.Context,
+	keys []BackendLocatorKey,
+) (map[BackendLocatorKey]BackendCommitResolution, error) {
+	if len(keys) == 0 {
+		return map[BackendLocatorKey]BackendCommitResolution{}, nil
+	}
+	seen := make(map[BackendLocatorKey]struct{}, len(keys))
+	unique := make([]BackendLocatorKey, 0, len(keys))
+	for _, key := range keys {
+		normalized := BackendLocatorKey{
+			BackendKind: strings.TrimSpace(key.BackendKind),
+			LocatorHash: strings.TrimSpace(key.LocatorHash),
+		}
+		if normalized.BackendKind == "" {
+			return nil, errors.New("backend kind must not be blank")
+		}
+		if normalized.LocatorHash == "" {
+			return nil, errors.New("locator hash must not be blank")
+		}
+		if _, ok := seen[normalized]; ok {
+			continue
+		}
+		seen[normalized] = struct{}{}
+		unique = append(unique, normalized)
+	}
+	slices.SortFunc(unique, func(a, b BackendLocatorKey) int {
+		if a.BackendKind != b.BackendKind {
+			return cmp.Compare(a.BackendKind, b.BackendKind)
+		}
+		return cmp.Compare(a.LocatorHash, b.LocatorHash)
+	})
+	out := make(map[BackendLocatorKey]BackendCommitResolution, len(unique))
+	if r == nil || r.query == nil {
+		for _, key := range unique {
+			out[key] = BackendCommitResolution{Err: ErrNoConfigRepoOwnsBackend}
+		}
+		return out, nil
+	}
+	var grouped map[BackendLocatorKey][]TerraformBackendRow
+	if batchQuery, ok := r.query.(BatchTerraformBackendQuery); ok {
+		var err error
+		grouped, err = batchQuery.ListTerraformBackendsByLocators(ctx, unique)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		grouped = make(map[BackendLocatorKey][]TerraformBackendRow, len(unique))
+		for _, key := range unique {
+			rows, err := r.query.ListTerraformBackendsByLocator(ctx, key.BackendKind, key.LocatorHash)
+			if err != nil {
+				return nil, err
+			}
+			grouped[key] = rows
+		}
+	}
+	for _, key := range unique {
+		anchor, err := resolveCommitFromRows(grouped[key])
+		out[key] = BackendCommitResolution{Anchor: anchor, Err: err}
+	}
+	return out, nil
+}
+
+func resolveCommitFromRows(rows []TerraformBackendRow) (CommitAnchor, error) {
 	if len(rows) == 0 {
 		return CommitAnchor{}, ErrNoConfigRepoOwnsBackend
 	}

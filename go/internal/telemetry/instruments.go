@@ -2572,7 +2572,9 @@ type Instruments struct {
 	// fact set.
 	//
 	// Labels: pack (frozen string "terraform_config_state_drift"), source
-	// ("bootstrap_index" or "ingester_runtime_trigger").
+	// ("bootstrap_index", "ingester_runtime_trigger" — shared runtime
+	// projector trigger wired in cmd/ingester and cmd/projector — or
+	// "reducer_catch_up_sweep").
 	CorrelationDriftIntentsEnqueued metric.Int64Counter
 	// ConfigStateDriftRuntimeTriggerFailures counts config_state_drift
 	// runtime delta-trigger failures (issue #5593), by outcome
@@ -2585,6 +2587,13 @@ type Instruments struct {
 	// bounded-cardinality counter an operator can dashboard and alert on
 	// without grepping logs for the message string.
 	ConfigStateDriftRuntimeTriggerFailures metric.Int64Counter
+	// ConfigStateDriftRepoReopenOutcomes counts repository-activation
+	// config_state_drift reopen evaluations in
+	// ConfigStateDriftRuntimeTrigger.TriggerConfigStateDriftForRepository
+	// (#12217) by closed outcome (non_tf_skip, non_tf_cleared, unchanged,
+	// reopened, no_active_targets, ambiguous_skipped, unowned_skipped,
+	// superseded, error).
+	ConfigStateDriftRepoReopenOutcomes metric.Int64Counter
 	// CorrelationOrphanDetected counts admitted AWS cloud-runtime candidates
 	// where an observed cloud resource has no Terraform-state backing for the
 	// same ARN. Labels: pack, rule.
@@ -6353,7 +6362,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.CorrelationDriftIntentsEnqueued, err = meter.Int64Counter(
 		"eshu_dp_correlation_drift_intents_enqueued_total",
-		metric.WithDescription("Total config_state_drift reducer intents enqueued per pack and source (bootstrap_index Phase 3.5 or ingester_runtime_trigger)"),
+		metric.WithDescription("Total config_state_drift reducer intents enqueued per pack and source (bootstrap_index, ingester_runtime_trigger shared runtime projector trigger, or reducer_catch_up_sweep)"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register CorrelationDriftIntentsEnqueued counter: %w", err)
@@ -6365,6 +6374,14 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register ConfigStateDriftRuntimeTriggerFailures counter: %w", err)
+	}
+
+	inst.ConfigStateDriftRepoReopenOutcomes, err = meter.Int64Counter(
+		"eshu_dp_config_state_drift_repo_reopen_outcomes_total",
+		metric.WithDescription("Total repository-activation config_state_drift reopen evaluations by bounded outcome (#12217)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register ConfigStateDriftRepoReopenOutcomes counter: %w", err)
 	}
 
 	inst.CorrelationOrphanDetected, err = meter.Int64Counter(
@@ -10192,6 +10209,28 @@ func AttrDriftKind(v string) attribute.KeyValue {
 // AttrWritePhase returns a write_phase attribute for canonical phase metrics.
 func AttrWritePhase(v string) attribute.KeyValue {
 	return attribute.String(MetricDimensionWritePhase, v)
+}
+
+// Closed bounded outcome values for ConfigStateDriftRepoReopenOutcomes (#12217).
+const (
+	ConfigStateDriftRepoReopenOutcomeNonTFSkip        = "non_tf_skip"
+	ConfigStateDriftRepoReopenOutcomeNonTFCleared     = "non_tf_cleared"
+	ConfigStateDriftRepoReopenOutcomeUnchanged        = "unchanged"
+	ConfigStateDriftRepoReopenOutcomeReopened         = "reopened"
+	ConfigStateDriftRepoReopenOutcomeNoActiveTargets  = "no_active_targets"
+	ConfigStateDriftRepoReopenOutcomeAmbiguousSkipped = "ambiguous_skipped"
+	ConfigStateDriftRepoReopenOutcomeUnownedSkipped   = "unowned_skipped"
+	ConfigStateDriftRepoReopenOutcomeSuperseded       = "superseded"
+	ConfigStateDriftRepoReopenOutcomeError            = "error"
+)
+
+// RecordConfigStateDriftRepoReopenOutcome records one repository-activation
+// config_state_drift reopen outcome sample under the bounded outcome label.
+func RecordConfigStateDriftRepoReopenOutcome(ctx context.Context, inst *Instruments, outcome string) {
+	if inst == nil || inst.ConfigStateDriftRepoReopenOutcomes == nil {
+		return
+	}
+	inst.ConfigStateDriftRepoReopenOutcomes.Add(ctx, 1, metric.WithAttributes(AttrOutcome(outcome)))
 }
 
 // AttrOutcome returns an outcome attribute for metric recording.

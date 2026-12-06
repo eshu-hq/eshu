@@ -8,17 +8,25 @@ import "time"
 // TerraformStateResourceRow carries one Terraform state resource instance for
 // canonical graph projection.
 type TerraformStateResourceRow struct {
-	UID                string
-	Address            string
-	Mode               string
-	ResourceType       string
-	Name               string
-	ModuleAddress      string
-	ProviderAddress    string
-	Lineage            string
-	Serial             int64
-	BackendKind        string
-	LocatorHash        string
+	UID             string
+	Address         string
+	Mode            string
+	ResourceType    string
+	Name            string
+	ModuleAddress   string
+	ProviderAddress string
+	Lineage         string
+	Serial          int64
+	BackendKind     string
+	LocatorHash     string
+	// ScopeLocatorHash is the version-agnostic backend locator hash extracted
+	// from canonical state_snapshot:<backend>:<hash> scopes (falling back to
+	// LocatorHash for synthetic test scopes). ResolveTerraformStateOwnership
+	// passes this hash to tfstatebackend.Resolver.ResolveOwningRepoID so state
+	// snapshots (whose snapshot payload LocatorHash embeds VersionID when
+	// present or carries a trailing NUL when empty) match Postgres
+	// tf_state_backends rows keyed on ScopeLocatorHash byte-for-byte (#12217).
+	ScopeLocatorHash   string
 	StatePath          string
 	SourceFactID       string
 	StableFactKey      string
@@ -148,11 +156,12 @@ type TerraformStateOutputRow struct {
 // tfstate_canonical.go so every row from one state file shares the same
 // snapshot-level fields.
 type terraformStateSnapshotContext struct {
-	Lineage     string
-	Serial      int64
-	BackendKind string
-	LocatorHash string
-	StatePath   string
+	Lineage          string
+	Serial           int64
+	BackendKind      string
+	LocatorHash      string
+	ScopeLocatorHash string
+	StatePath        string
 }
 
 // terraformStateProviderBindingInfo carries the parsed provider-binding

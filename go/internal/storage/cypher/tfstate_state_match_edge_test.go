@@ -94,6 +94,48 @@ func TestResolveTerraformStateOwnershipMemoizesPerBackendLocatorPair(t *testing.
 	}
 }
 
+func TestResolveTerraformStateOwnershipPrefersScopeLocatorHashWithFallback(t *testing.T) {
+	t.Parallel()
+
+	resolver := newFakeTerraformStateOwnershipResolver()
+	resolver.resolveTo("s3", "scope-locator-a", "repo-a")
+	resolver.resolveTo("s3", "fallback-locator-b", "repo-b")
+
+	writer := NewCanonicalNodeWriter(&recordingExecutor{}, 500, nil).WithTerraformStateOwnershipResolver(resolver)
+	rows := []canonical.TerraformStateResourceRow{
+		{
+			UID:              "uid-1",
+			Address:          "aws_instance.web",
+			BackendKind:      "s3",
+			LocatorHash:      "versioned-locator-a",
+			ScopeLocatorHash: "scope-locator-a",
+		},
+		{
+			UID:         "uid-2",
+			Address:     "aws_instance.db",
+			BackendKind: "s3",
+			LocatorHash: "fallback-locator-b",
+		},
+	}
+
+	out := writer.resolveTerraformStateOwnership(context.Background(), rows)
+	if got, want := resolver.calls[[2]string{"s3", "scope-locator-a"}], 1; got != want {
+		t.Fatalf("resolver calls for (s3, scope-locator-a) = %d, want %d", got, want)
+	}
+	if got := resolver.calls[[2]string{"s3", "versioned-locator-a"}]; got != 0 {
+		t.Fatalf("resolver calls for versioned-locator-a = %d, want 0 when ScopeLocatorHash is set", got)
+	}
+	if got, want := resolver.calls[[2]string{"s3", "fallback-locator-b"}], 1; got != want {
+		t.Fatalf("resolver calls for (s3, fallback-locator-b) = %d, want %d", got, want)
+	}
+	if got, want := out[0].OwningRepoID, "repo-a"; got != want {
+		t.Fatalf("out[0].OwningRepoID = %q, want %q", got, want)
+	}
+	if got, want := out[1].OwningRepoID, "repo-b"; got != want {
+		t.Fatalf("out[1].OwningRepoID = %q, want %q", got, want)
+	}
+}
+
 func TestResolveTerraformStateOwnershipNilResolverLeavesRowsUnchanged(t *testing.T) {
 	t.Parallel()
 
