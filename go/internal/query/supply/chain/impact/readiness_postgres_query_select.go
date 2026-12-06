@@ -11,8 +11,7 @@ package impact
 //   - Arm 2 (package_id, 5 kinds): fact_records_vulnerability_active_package_lookup_v2_idx
 //   - Arm 3 (package_id, affected_package): fact_records_vulnerability_affected_package_lookup_idx
 //   - Arm 4 (unanchored fallback): gated by $9..$14 all empty (never executed on anchored reads).
-const readinessVulnerabilityAdvisoryCTE = `vulnerability_advisory AS (
-    SELECT
+const readinessVulnerabilityAdvisoryCTE = `    SELECT
         'vulnerability.advisory' AS family,
         COUNT(*)::int AS fact_count,
         MAX(observed_at) AS latest_observed_at,

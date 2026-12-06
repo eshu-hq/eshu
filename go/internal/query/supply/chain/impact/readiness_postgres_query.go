@@ -225,6 +225,7 @@ target_advisory_packages AS MATERIALIZED (
       AND consumption.payload->>'repository_id' = $11
       AND NULLIF(TRIM(consumption.payload->>'package_id'), '') IS NOT NULL
 ),
+vulnerability_advisory AS (
 ` + readinessVulnerabilityAdvisoryCTE + `vulnerability_exploitability AS (
     SELECT
         'vulnerability.exploitability' AS family,
