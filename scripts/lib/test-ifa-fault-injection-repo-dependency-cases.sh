@@ -21,7 +21,7 @@ ifa_repo_dependency_prepare_has_required_order() {
 		'drive_all_cassettes "${cell}"' \
 		'ifa_repo_dependency_live_drive "${bin_dir}" "${repo_dependency_cassette}"' \
 		'ifa_det_start_bg "${log_dir}" "projector-${cell}-pre"' \
-		'ifa_det_start_bg "${log_dir}" "reducer-${cell}-pre"' \
+		'ifa_det_start_pre_maintenance_reducer "${log_dir}" "reducer-${cell}-pre"' \
 		'run_drain_gate "${cell}-pre"'
 }
 
@@ -277,10 +277,23 @@ run_ifa_fault_injection_repo_dependency_cases() {
 	rm -rf "${fake_bin}"
 	terminal_body="$(rg -U --pcre2 --only-matching -- '(?ms)^ifa_repo_dependency_fault_assert_terminal\(\) \{.*?^\}' "${cells}")"
 	prepare_body="$(rg -U --pcre2 --only-matching -- '(?ms)^ifa_repo_dependency_fault_prepare\(\) \{.*?^\}' "${cells}")"
+	local baseline_body
+	baseline_body="$(rg -U --pcre2 --only-matching -- '(?ms)^cell_baseline_repo_dependency\(\) \{.*?^\}' "${cells}")"
 	kill_body="$(rg -U --pcre2 --only-matching -- '(?ms)^cell_killworker_repo_dependency\(\) \{.*?^\}' "${cells}")"
 	graph_body="$(rg -U --pcre2 --only-matching -- '(?ms)^cell_failgraphwrite_repo_dependency\(\) \{.*?^\}' "${cells}")"
-	[[ -n "${terminal_body}" && -n "${prepare_body}" && -n "${kill_body}" && -n "${graph_body}" ]] || return 1
+	[[ -n "${terminal_body}" && -n "${prepare_body}" && -n "${baseline_body}" && -n "${kill_body}" && -n "${graph_body}" ]] || return 1
 	ifa_repo_dependency_prepare_has_required_order "${prepare_body}" || return 1
+	[[ "${prepare_body}" != *'ifa_det_start_bg "${log_dir}" "reducer-${cell}-pre"'* ]] || return 1
+	local wrong_pre_body="${prepare_body/'ifa_det_start_pre_maintenance_reducer "${log_dir}" "reducer-${cell}-pre"'/'ifa_det_start_bg "${log_dir}" "reducer-${cell}-pre"'}"
+	! ifa_repo_dependency_prepare_has_required_order "${wrong_pre_body}" || return 1
+	ifa_repo_dependency_body_has_order "${baseline_body}" \
+		'ifa_repo_dependency_fault_prepare "${cell}"' \
+		'ifa_det_start_bg "${log_dir}" "projector-${cell}"' \
+		'ifa_det_start_bg "${log_dir}" "reducer-${cell}" reducer_pid "${bin_dir}/eshu-reducer"' \
+		run_drain_gate ifa_repo_dependency_fault_assert_terminal capture_digest teardown_cell || return 1
+	[[ "${baseline_body}" != *"ifa_det_start_pre_maintenance_reducer"* ]] || return 1
+	[[ "${kill_body}" != *"ifa_det_start_pre_maintenance_reducer"* ]] || return 1
+	[[ "${graph_body}" != *"ifa_det_start_pre_maintenance_reducer"* ]] || return 1
 	repo_batch_anchor=$'target_repo.generation_id = row.generation_id\nMERGE (source_repo)-[rel:DEPENDS_ON]->(target_repo)\nSET rel.confidence = row.confidence'
 	scan_lines="$(rg --pcre2 --only-matching -- '^[[:space:]]*(?:production_go_files|anchor_count)=.*$' "${BASH_SOURCE[0]}")" || return 1
 	[[ "$(printf '%s\n' "${scan_lines}" | rg --fixed-strings --count -- '"${root}"')" == 2 ]] || return 1

@@ -412,6 +412,27 @@ run_ifa_fault_injection_deployable_unit_cases() {
 		[[ "${du_fn_at_line[${du_reopen_line}]:-}" == "${du_cell}" ]] \
 			|| fail "${du_cell}'s correlation-reopen call (line ${du_reopen_line}) is not inside ${du_cell} in ${deployable_unit_cells_lib}"
 	done
+	# Pin Stage 2B pre/post reducer startup split across all three cells: pre
+	# drains disable auto maintenance loops via ifa_det_start_pre_maintenance_reducer,
+	# while post-maintenance drains use ifa_det_start_bg with production defaults.
+	local du_pre_line du_maint_line du_post_line du_after_line
+	for du_cell in cell_baseline_deployable_unit cell_killworker_deployable_unit cell_failgraphwrite_deployable_unit; do
+		du_pre_line="$(rg -n --fixed-strings -- "ifa_det_start_pre_maintenance_reducer \"\${log_dir}\" \"reducer-${du_pass_label[${du_cell}]}pre\"" "${deployable_unit_cells_lib}" | cut -d: -f1 || true)"
+		du_maint_line="$(rg -n --fixed-strings -- "ifa_deployable_unit_live_run_maintenance_pass \"${du_pass_label[${du_cell}]}\"" "${deployable_unit_cells_lib}" | cut -d: -f1 || true)"
+		du_post_line="$(rg -n --fixed-strings -- "ifa_det_start_bg \"\${log_dir}\" \"${du_readiness_label[${du_cell}]}\"" "${deployable_unit_cells_lib}" | cut -d: -f1 || true)"
+		[[ "${du_pre_line}" =~ ^[0-9]+$ && "${du_fn_at_line[${du_pre_line}]:-}" == "${du_cell}" ]] \
+			|| fail "${du_cell} pre-maintenance drain must use ifa_det_start_pre_maintenance_reducer in ${deployable_unit_cells_lib}"
+		[[ "${du_maint_line}" =~ ^[0-9]+$ && "${du_fn_at_line[${du_maint_line}]:-}" == "${du_cell}" && "${du_pre_line}" -lt "${du_maint_line}" ]] \
+			|| fail "${du_cell} pre-maintenance reducer (line ${du_pre_line}) must precede maintenance pass (line ${du_maint_line}) in ${deployable_unit_cells_lib}"
+		[[ "${du_post_line}" =~ ^[0-9]+$ && "${du_fn_at_line[${du_post_line}]:-}" == "${du_cell}" && "${du_maint_line}" -lt "${du_post_line}" ]] \
+			|| fail "${du_cell} post-maintenance drain must use ifa_det_start_bg (line ${du_post_line}) after maintenance pass (line ${du_maint_line}) in ${deployable_unit_cells_lib}"
+	done
+	du_after_line="$(rg -n --fixed-strings -- 'ifa_det_start_bg "${log_dir}" "reducer-killworkerdeployableunit-after"' "${deployable_unit_cells_lib}" | cut -d: -f1 || true)"
+	[[ "${du_after_line}" =~ ^[0-9]+$ && "${du_fn_at_line[${du_after_line}]:-}" == "cell_killworker_deployable_unit" ]] \
+		|| fail "cell_killworker_deployable_unit replacement reducer must use ifa_det_start_bg in ${deployable_unit_cells_lib}"
+	if rg --fixed-strings -- 'ifa_det_start_bg "${log_dir}" "reducer-' "${deployable_unit_cells_lib}" | rg --quiet -- 'pre"'; then
+		fail "deployable-unit pre-maintenance drain must not use plain ifa_det_start_bg in ${deployable_unit_cells_lib}"
+	fi
 	# The dispatch-anchor loop (ifa_fault_shard_run-wrapped invocation of the
 	# trio) and the baseline-dispatches-first ordering check moved to
 	# scripts/lib/test-ifa-fault-injection-shard-cases.sh

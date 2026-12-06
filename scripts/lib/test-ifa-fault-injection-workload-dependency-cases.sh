@@ -4,7 +4,7 @@
 # family-scoped baseline, kill/reclaim, and exact graph-write fault cells.
 
 run_ifa_fault_injection_workload_dependency_cases() {
-	local repo_root script live_lib cells_lib registry_row cassette fixture_scope fixture_generation reopen_body production_reopen_body production_reopen_query shared_set_clause kill_body failgraph_body work_items_schema queue_source readiness_source replay_source
+	local repo_root script live_lib cells_lib registry_row cassette fixture_scope fixture_generation reopen_body production_reopen_body production_reopen_query shared_set_clause prepare_body baseline_body kill_body failgraph_body post_fn_body work_items_schema queue_source readiness_source replay_source
 	repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 	script="${repo_root}/scripts/verify-ifa-fault-injection.sh"
 	live_lib="${repo_root}/scripts/lib/ifa_workload_dependency_live.sh"
@@ -157,8 +157,32 @@ run_ifa_fault_injection_workload_dependency_cases() {
 	if workload_dependency_reopen_has_exact_replay_key "${reopen_body//repo:repo-ifa-workload-dependency-source/repo:wrong-source}"; then
 		fail "workload_dependency reopen wrong entity-key value mutation passed"
 	fi
+	prepare_body="$(awk '/^ifa_workload_dependency_fault_prepare\(\)/,/^}/' "${cells_lib}")"
+	baseline_body="$(awk '/^cell_baseline_workload_dependency\(\)/,/^}/' "${cells_lib}")"
 	kill_body="$(awk '/^cell_killworker_workload_dependency\(\)/,/^}/' "${cells_lib}")"
 	failgraph_body="$(awk '/^cell_failgraphwrite_workload_dependency\(\)/,/^}/' "${cells_lib}")"
+	local pre_reducer_line maint_line repo_reducer_line
+	pre_reducer_line="$(printf '%s\n' "${prepare_body}" | rg -n --fixed-strings -- 'ifa_det_start_pre_maintenance_reducer "${log_dir}" "reducer-${cell}-pre"' | cut -d: -f1 || true)"
+	maint_line="$(printf '%s\n' "${prepare_body}" | rg -n --fixed-strings -- 'ifa_repo_dependency_live_run_maintenance_pass "workload-dependency-${cell}"' | cut -d: -f1 || true)"
+	repo_reducer_line="$(printf '%s\n' "${prepare_body}" | rg -n --fixed-strings -- 'ifa_det_start_bg "${log_dir}" "reducer-${cell}-repo"' | cut -d: -f1 || true)"
+	[[ "${pre_reducer_line}" =~ ^[0-9]+$ && "${maint_line}" =~ ^[0-9]+$ && "${repo_reducer_line}" =~ ^[0-9]+$ \
+		&& "${pre_reducer_line}" -lt "${maint_line}" && "${maint_line}" -lt "${repo_reducer_line}" ]] \
+		|| fail "workload_dependency fault prepare must run ifa_det_start_pre_maintenance_reducer before maintenance and ifa_det_start_bg on repo drain (lines ${pre_reducer_line:-?}, ${maint_line:-?}, ${repo_reducer_line:-?})"
+	if printf '%s\n' "${prepare_body}" | rg --quiet --fixed-strings -- 'ifa_det_start_bg "${log_dir}" "reducer-${cell}-pre"'; then
+		fail "workload_dependency fault prepare pre drain must not use plain ifa_det_start_bg"
+	fi
+	printf '%s\n' "${baseline_body}" | rg --quiet --fixed-strings -- 'ifa_det_start_bg "${log_dir}" "reducer-${cell}"' \
+		|| fail "workload_dependency baseline post-maintenance drain must use ifa_det_start_bg"
+	printf '%s\n' "${kill_body}" | rg --quiet --fixed-strings -- 'ifa_det_start_bg "${log_dir}" "reducer-${cell}-before"' \
+		&& printf '%s\n' "${kill_body}" | rg --quiet --fixed-strings -- 'ifa_det_start_bg "${log_dir}" "reducer-${cell}-after"' \
+		|| fail "workload_dependency killworker post-maintenance drains must use ifa_det_start_bg"
+	printf '%s\n' "${failgraph_body}" | rg --quiet --fixed-strings -- 'ifa_det_start_bg "${log_dir}" "reducer-${cell}"' \
+		|| fail "workload_dependency failgraphwrite post-maintenance drain must use ifa_det_start_bg"
+	for post_fn_body in "${baseline_body}" "${kill_body}" "${failgraph_body}"; do
+		if printf '%s\n' "${post_fn_body}" | rg --quiet --fixed-strings -- 'ifa_det_start_pre_maintenance_reducer'; then
+			fail "workload_dependency post-maintenance fault cells must not use ifa_det_start_pre_maintenance_reducer"
+		fi
+	done
 	workload_dependency_kill_has_exact_attempt_proof() {
 		printf '%s\n' "$1" | rg -U --pcre2 -- 'ifa_workload_dependency_fault_reopen "\$\{cell\}" work_item_id reopen_attempt[\s\S]*ifa_workload_dependency_live_wait_for_claimed_attempt[\s\S]*"\$\{work_item_id\}" "\$\(\(reopen_attempt \+ 1\)\)"[\s\S]*ifa_workload_dependency_live_assert_work_item_state[\s\S]*"\$\{work_item_id\}" succeeded "\$\(\(reopen_attempt \+ 2\)\)"'
 	}
