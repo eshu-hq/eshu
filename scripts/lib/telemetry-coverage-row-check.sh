@@ -58,16 +58,17 @@
 # pipes are later in the row), whereas an exact `-eq 5` would have missed
 # it.
 #
-# trim_ws <var> — strip leading/trailing whitespace using parameter
-# expansion, so the trim itself never forks an external sed/awk process.
-# Each `$(trim_ws ...)` call site below still forks a bash subshell for
-# the command substitution — cheaper than an external-binary fork, but
-# not free.
-trim_ws() {
+# TRIMMED_WS / trim_ws_into <var> — strip leading/trailing whitespace into the
+# global TRIMMED_WS using pure bash parameter expansion with zero forks (no
+# subshell, no external sed/awk). Uses a documented global rather than a bash
+# 4.3+ nameref (`local -n`) to preserve /bin/bash 3.2 compatibility, matching
+# ROW_CELL_PATHS below.
+TRIMMED_WS=""
+trim_ws_into() {
   local s="$1"
   s="${s#"${s%%[![:space:]]*}"}"
   s="${s%"${s##*[![:space:]]}"}"
-  printf '%s' "$s"
+  TRIMMED_WS="$s"
 }
 
 # path_target_exists <path-or-glob> — true if the token names a real file
@@ -138,20 +139,24 @@ ROW_CELL_PATHS=()
 # sites onto one parser means they cannot silently diverge again.
 #
 # Runs once per doc row from both call sites (~975 on the real doc), so it
-# must not fork: no `$(...)`/`<(...)` around the whole per-row parse (the
-# per-token `$(trim_ws ...)` below still forks, matching (3b)'s existing,
-# unchanged cost). `${cell_parts[@]+"${cell_parts[@]}"}` (not a plain
-# `"${cell_parts[@]}"`) guards the case a cell has zero comma-parts: under
-# `set -u`, bash 3.2 treats a zero-element array expansion as unset and
-# aborts, even though the array was explicitly declared (confirmed by
-# direct test on /bin/bash 3.2; a bug fixed in bash 4.4+).
+# must not fork: no `$(...)`/`<(...)` around the per-row parse or per-token
+# whitespace trimming (`trim_ws_into` uses pure bash parameter expansion).
+# `${cell_parts[@]+"${cell_parts[@]}"}` (not a plain `"${cell_parts[@]}"`)
+# guards the case a cell has zero comma-parts: under `set -u`, bash 3.2 treats
+# a zero-element array expansion as unset and aborts, even though the array was
+# explicitly declared (confirmed by direct test on /bin/bash 3.2; a bug fixed
+# in bash 4.4+).
 resolve_row_cell_paths_into() {
   local path_cell="$1" raw_part part token prev_dir=""
   local -a cell_parts
   ROW_CELL_PATHS=()
-  IFS=',' read -ra cell_parts <<<"$path_cell"
+  case "$path_cell" in
+    *,*) IFS=',' read -ra cell_parts <<<"$path_cell" ;;
+    *) cell_parts=("$path_cell") ;;
+  esac
   for raw_part in ${cell_parts[@]+"${cell_parts[@]}"}; do
-    part="$(trim_ws "$raw_part")"
+    trim_ws_into "$raw_part"
+    part="$TRIMMED_WS"
     [ -n "$part" ] || continue
     token="${part%% *}"
     if [[ "$token" =~ ^(.*):[0-9]+(-[0-9]+)?$ ]]; then
@@ -232,7 +237,8 @@ while IFS='|' read -ra cols; do
   # like a truncated stage-table row already does, and gets reported
   # instead of disappearing. The `${cols[1]:-}`/`${cols[2]:-}` defaults used
   # in that branch already tolerate a missing index for this reason.
-  col2="$(trim_ws "${cols[2]:-}")"
+  trim_ws_into "${cols[2]:-}"
+  col2="$TRIMMED_WS"
   # Header row (either table shape) or a GFM separator row (plain `---`
   # or colon-alignment `:---`, `:---:`, `---:`) — recognized by content,
   # not position, so it is excluded regardless of which table it belongs
@@ -251,14 +257,16 @@ while IFS='|' read -ra cols; do
     if [[ "$col2" =~ ^[0-9]+(\.[0-9]+)?([[:space:]]*,[[:space:]]*[0-9]+(\.[0-9]+)?)*$ ]]; then
       continue
     fi
-    stage_name="$(trim_ws "${cols[1]:-}")"
+    trim_ws_into "${cols[1]:-}"
+    stage_name="$TRIMMED_WS"
     report="${report}  - doc row \"${stage_name}\" in ${doc_path} is malformed: expected 4 columns (stage, file/glob, metric, category), found $((n - 1))
 "
     drift=1
     continue
   fi
 
-  stage_name="$(trim_ws "${cols[1]}")"
+  trim_ws_into "${cols[1]}"
+  stage_name="$TRIMMED_WS"
   path_cell="$col2"
 
   # Stage-name column must be non-blank. Before the row-selection fix above,
@@ -285,7 +293,8 @@ while IFS='|' read -ra cols; do
   # though the failure message below already promised this exact signal test
   # (#5855, fourth review round). Uses the same cell_has_signal helper check
   # (3) uses so the two checks cannot silently diverge.
-  metric_cell="$(trim_ws "${cols[3]:-}")"
+  trim_ws_into "${cols[3]:-}"
+  metric_cell="$TRIMMED_WS"
   if ! cell_has_signal "$metric_cell"; then
     report="${report}  - doc row \"${stage_name}\" in ${doc_path} is malformed: metric column is blank (expected an eshu_dp_* metric or a No-Observability-Change: marker)
 "
@@ -311,7 +320,8 @@ while IFS='|' read -ra cols; do
   # the metric-cell check by scanning the whole cell instead of a
   # sub-string. Reading the last element is correct regardless of how many
   # embedded pipes shifted everything before it.
-  category_cell="$(trim_ws "${cols[$((n - 1))]:-}")"
+  trim_ws_into "${cols[$((n - 1))]:-}"
+  category_cell="$TRIMMED_WS"
   if [ -z "$category_cell" ]; then
     report="${report}  - doc row \"${stage_name}\" in ${doc_path} is malformed: category column (last column) is blank
 "

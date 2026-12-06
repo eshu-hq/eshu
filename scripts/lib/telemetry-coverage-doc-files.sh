@@ -42,13 +42,18 @@ collect_telemetry_coverage_doc_files() {
 # is a table nobody is told to read or extend. It mutates the caller's global
 # report and drift, like the numbered checks in the verifier.
 check_telemetry_coverage_parts_linked() {
-  local part name
-  for part in ${DOC_PART_FILES[@]+"${DOC_PART_FILES[@]}"}; do
+  local part name index_content
+  [ "${#DOC_PART_FILES[@]}" -gt 0 ] || return 0
+  index_content="$(<"$repo_root/$doc_path")"
+  for part in "${DOC_PART_FILES[@]}"; do
     name="${part##*/}"
-    if ! rg -qF "](${name})" "$repo_root/$doc_path"; then
-      report="${report}  - part ${name} is not linked from ${doc_path}; add it to the index's part list
+    case "$index_content" in
+      *"](""${name}"")"*) ;;
+      *)
+        report="${report}  - part ${name} is not linked from ${doc_path}; add it to the index's part list
 "
-      drift=1
-    fi
+        drift=1
+        ;;
+    esac
   done
 }
