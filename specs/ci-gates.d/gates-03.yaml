@@ -33,6 +33,50 @@ gates:
     requirements: []
     ci_only_reason: ""
 
+  - id: review-attest-pre-push
+    name: Review receipt for agent pushes (pre-push hook)
+    category: hygiene
+    layer: hygiene
+    purpose: "Refuses an agent push with no receipt, proven lane (tier S, row 4a, conflict fix, rebase) or owner-order token; passes human pushes; proved by a real git push."
+    tier: pre-push
+    blocking: true
+    triggers:
+      - "go/internal/review/**"
+      - "go/cmd/ci-gates/**"
+      - "scripts/dev/pre-push-review-attest.sh"
+      - "scripts/test-pre-push-review-attest.sh"
+      - "scripts/test-review-attest-fallback.sh"
+      - "scripts/lib/go-toolchain.sh"
+      - "scripts/lib/review-attest-fallback.sh"
+      - "specs/review-lanes.v1.yaml"
+    self_test_triggers:
+      - "go/internal/review/**"
+      - "specs/review-lanes.v1.yaml"
+      - "scripts/dev/pre-push-review-attest.sh"
+      - "scripts/test-pre-push-review-attest.sh"
+      - "scripts/test-review-attest-fallback.sh"
+      - "scripts/lib/go-toolchain.sh"
+      - "scripts/lib/review-attest-fallback.sh"
+    local:
+      # The decision logic (ref rules, classification by process ancestry,
+      # receipt verify, push log, lanes, owner orders) is Go; its table tests
+      # inject the process table. The end-to-end script is the self-test: it
+      # runs a real git push from a linked worktree to a local bare remote with
+      # the adapter installed as the pre-push hook, in native and pre-commit
+      # modes, and again with no go on PATH (the shell fallback, whose walk it
+      # also checks with scripts/test-review-attest-fallback.sh against the same
+      # fixture table the Go test reads).
+      command: "cd go && go test -race -count=1 ./internal/review/... && go test -count=1 -run 'ReviewAttest|RealCheckers|RealOwnerOrder' ./cmd/ci-gates/"
+      pre_push: floor
+      test_command: "bash scripts/test-pre-push-review-attest.sh"
+    ci:
+      workflow: verify-ci-gate-registry.yml
+      job: "Verify ci-gate registry test mirror"
+    requirements:
+      - go
+    ci_only_reason: ""
+    hook_id: review-attest-pre-push
+
   # ─── EXACTNESS / CONTRACT ──────────────────────────────────────────────────
 
   - id: openapi-surface
