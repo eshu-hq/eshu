@@ -66,11 +66,27 @@ func BuildNamespaceMaterializationReducerIntent(
 	}, true
 }
 
+// isCompleteFreshnessHint reports whether hint marks a complete Kubernetes live
+// cluster snapshot: either legacy "complete" (in-tree collector) or
+// "complete:<64-lowercase-hex-sha256>" (eshu-collector-kubernetes-live#38).
 func isCompleteFreshnessHint(hint string) bool {
 	trimmed := strings.TrimSpace(hint)
 	if trimmed == "complete" {
 		return true
 	}
 	suffix, ok := strings.CutPrefix(trimmed, "complete:")
-	return ok && strings.TrimSpace(suffix) != ""
+	return ok && isLowerHexSHA256(suffix)
+}
+
+func isLowerHexSHA256(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }

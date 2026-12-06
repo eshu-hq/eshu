@@ -274,6 +274,19 @@ func TestNamespaceMaterializationIntentPreservesFactAndReconciliationContract(t 
 			generation: scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: "complete:   "},
 		},
 		{
+			name:       "complete hint with non-sha256 suffix rejected",
+			scopeValue: completeKubernetesScope(scopeID, "prod-us-east-1"),
+			generation: scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: "complete:not-a-sha256-digest"},
+		},
+		{
+			name:       "complete hint with uppercase hex suffix rejected",
+			scopeValue: completeKubernetesScope(scopeID, "prod-us-east-1"),
+			generation: scope.ScopeGeneration{
+				GenerationID:  generationID,
+				FreshnessHint: "complete:E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+			},
+		},
+		{
 			name:       "namespace fact with empty complete digest suffix does not reconcile",
 			scopeValue: completeKubernetesScope(scopeID, "prod-us-east-1"),
 			generation: scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: "complete:"},
