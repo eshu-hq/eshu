@@ -14,6 +14,11 @@
 // service-intelligence report, and the ask engine) on the constructor's
 // bare mux.
 //
+// When ESHU_CORE_API_HTTP_DISABLED=1 is set, the binary skips Neo4j and
+// the full API mux and serves only GET /health, GET /readyz (Postgres
+// ping), and /metrics on :8080 while keeping admin bootstrap seeding,
+// OIDC session refresh, and the :8089 CommitClaimFacts listener running.
+//
 // One-way no-loop invariant: this binary takes no --core-base-url flag and
 // never dials any API backend. Traffic flows one way, satellite into this
 // Service. The satellite keeps its own --core-base-url flag.

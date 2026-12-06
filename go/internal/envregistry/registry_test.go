@@ -275,14 +275,25 @@ func TestDefaultRegistryIncludesStage2B1FlagsDefaultFalse(t *testing.T) {
 	}
 }
 
-func TestDefaultRegistryCoreAPIHTTPDisabledDefaultsFalse(t *testing.T) {
+func TestDefaultRegistryCoreAPIHTTPDisabledEnumContract(t *testing.T) {
 	t.Parallel()
 	const name = "ESHU_CORE_API_HTTP_DISABLED"
-	entry, ok := Default().Lookup(name)
+	r := Default()
+	entry, ok := r.Lookup(name)
 	if !ok {
 		t.Fatalf("%s missing from default registry", name)
 	}
-	if entry.Type != VarBool || entry.Default != "false" || entry.Subsystem != "api" {
-		t.Fatalf("%s metadata = (%q, %q, %q), want (bool, false, api)", name, entry.Type, entry.Default, entry.Subsystem)
+	if entry.Type != VarEnum || entry.Default != "0" || entry.Subsystem != "api" {
+		t.Fatalf("%s metadata = (%q, %q, %q), want (enum, 0, api)", name, entry.Type, entry.Default, entry.Subsystem)
+	}
+	for _, valid := range []string{"0", "1"} {
+		if findings := r.Validate(map[string]string{name: valid}, false); len(findings) != 0 {
+			t.Errorf("Validate(%s=%q) = %+v, want none", name, valid, findings)
+		}
+	}
+	for _, invalid := range []string{"true", "TRUE", "t", "false", "yes"} {
+		if findings := r.Validate(map[string]string{name: invalid}, false); len(findings) == 0 {
+			t.Errorf("Validate(%s=%q) returned no findings, want invalid_value", name, invalid)
+		}
 	}
 }
