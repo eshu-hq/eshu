@@ -264,7 +264,7 @@ ifa_deployable_unit_live_run_incremental_default_cell() {
 	local bin_dir="$1" log_dir="$2" compose_project="$3" use_compose="$4"
 	local postgres_dsn="$5" compose_file="$6" drain_timeout="$7"
 	local cassette="$8" expected_edges="$9"
-	local cell_start projector_pid reducer_pid obligations_done phases_committed
+	local cell_start projector_pid reducer_pid
 
 	log "deployable_unit_edges: production-default incremental convergence cell (unmodified defaults, no bootstrap-index)"
 	cell_start=$(date +%s)
@@ -302,16 +302,26 @@ ifa_deployable_unit_live_run_incremental_default_cell() {
 	ifa_det_stop_join_untrack_bg_pid "${projector_pid}" TERM || return 1
 	ifa_det_stop_join_untrack_bg_pid "${reducer_pid}" TERM || return 1
 
-	obligations_done="$(ifa_det_pg "${compose_project}" "${use_compose}" "${postgres_dsn}" "${compose_file}" \
-		"SELECT count(*) FROM activation_obligations WHERE status = 'completed';" | tr -d '[:space:]')"
-	phases_committed="$(ifa_det_pg "${compose_project}" "${use_compose}" "${postgres_dsn}" "${compose_file}" \
-		"SELECT count(*) FROM graph_projection_phase_state WHERE keyspace = 'cross_repo_evidence' AND phase = 'backward_evidence_committed';" | tr -d '[:space:]')"
-	[[ "${obligations_done}" =~ ^[0-9]+$ && "${obligations_done}" -ge 1 ]] || {
-		echo "deployable_unit_edges (incremental-default): expected completed activation_obligations >= 1 under production defaults, got ${obligations_done}" >&2
+	local completed_raw=""
+	if ! completed_raw="$(ifa_det_pg "${compose_project}" "${use_compose}" "${postgres_dsn}" \
+		"SELECT count(*) FROM activation_obligations WHERE status = 'completed';" "${compose_file}")"; then
+		echo "deployable_unit_edges (incremental-default): activation_obligations query failed" >&2
+		return 1
+	fi
+	local completed_obligations="${completed_raw//[[:space:]]/}"
+	local phases_raw=""
+	if ! phases_raw="$(ifa_det_pg "${compose_project}" "${use_compose}" "${postgres_dsn}" \
+		"SELECT count(*) FROM graph_projection_phase_state WHERE keyspace = 'cross_repo_evidence' AND phase = 'backward_evidence_committed';" "${compose_file}")"; then
+		echo "deployable_unit_edges (incremental-default): backward_evidence_committed query failed" >&2
+		return 1
+	fi
+	local backward_evidence_committed="${phases_raw//[[:space:]]/}"
+	[[ "${completed_obligations}" =~ ^[0-9]+$ && "${completed_obligations}" -ge 1 ]] || {
+		echo "deployable_unit_edges (incremental-default): expected completed activation_obligations >= 1 under production defaults, got ${completed_obligations}" >&2
 		return 1
 	}
-	[[ "${phases_committed}" =~ ^[0-9]+$ && "${phases_committed}" -ge 1 ]] || {
-		echo "deployable_unit_edges (incremental-default): expected backward_evidence_committed >= 1 under production defaults, got ${phases_committed}" >&2
+	[[ "${backward_evidence_committed}" =~ ^[0-9]+$ && "${backward_evidence_committed}" -ge 1 ]] || {
+		echo "deployable_unit_edges (incremental-default): expected backward_evidence_committed >= 1 under production defaults, got ${backward_evidence_committed}" >&2
 		return 1
 	}
 

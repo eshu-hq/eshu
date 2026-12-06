@@ -400,4 +400,87 @@ for inc_needle in \
 	printf '%s\n' "${incremental_default_body}" | rg --quiet --fixed-strings -- "${inc_needle}" \
 		|| fail "ifa_deployable_unit_live_run_incremental_default_cell missing ${inc_needle}"
 done
+
+# Behavioral proof for ifa_deployable_unit_live_run_incremental_default_cell (#11942 F15):
+# verifies ifa_det_pg receives SQL as $4 and compose_file as $5, whitespace is
+# trimmed cleanly, and non-zero ifa_det_pg exit fails closed under `||` even with
+# stdout="1".
+(
+	# shellcheck source=scripts/lib/ifa_determinism_common.sh
+	source "${lib}" || exit 1
+	# shellcheck source=scripts/lib/ifa_deployable_unit_live_converge.sh
+	source "${deployable_unit_converge_lib}" || exit 1
+
+	probe_dir="$(mktemp -d -t ifa-det-inc-default-probe.XXXXXX)" || exit 1
+	bg_pids=()
+	ifa_det_bg_labels=()
+	cleanup_inc_probe() {
+		local pid
+		for pid in "${bg_pids[@]:-}"; do
+			kill "${pid}" >/dev/null 2>&1 || true
+		done
+		wait >/dev/null 2>&1 || true
+		rm -rf "${probe_dir}"
+	}
+	trap cleanup_inc_probe EXIT
+
+	bin_dir="${probe_dir}/bin"
+	log_dir="${probe_dir}/logs"
+	compose_stub="${probe_dir}/docker-compose.test.yml"
+	mkdir -p "${bin_dir}" "${log_dir}" || exit 1
+	printf '#!/usr/bin/env bash\nexit 0\n' >"${bin_dir}/eshu-bootstrap-data-plane" || exit 1
+	printf '#!/usr/bin/env bash\nexec sleep 60\n' >"${bin_dir}/eshu-projector" || exit 1
+	printf '#!/usr/bin/env bash\nexec sleep 60\n' >"${bin_dir}/eshu-reducer" || exit 1
+	printf '#!/usr/bin/env bash\nexit 0\n' >"${bin_dir}/eshu-golden-corpus-gate" || exit 1
+	chmod +x "${bin_dir}"/eshu-* || exit 1
+
+	log() { :; }
+	ifa_deployable_unit_live_drive() { return 0; }
+	ifa_deployable_unit_live_assert() { : >"${probe_dir}/asserted"; return 0; }
+
+	# Case 1: arg order ($4=SQL, $5=compose_file) & whitespace trim.
+	pg_calls_log="${probe_dir}/pg-calls.log"
+	ifa_det_pg() {
+		printf '%s\t%s\n' "$4" "$5" >>"${pg_calls_log}"
+		[[ "$5" == "${compose_stub}" ]] || {
+			printf 'expected compose_file in $5 (%s), got $4=%q $5=%q\n' "${compose_stub}" "$4" "$5" >&2
+			return 1
+		}
+		[[ "$4" == SELECT\ count\(*\)* ]] || {
+			printf 'expected SQL SELECT count(*) in $4, got $4=%q $5=%q\n' "$4" "$5" >&2
+			return 1
+		}
+		printf ' 2 \n'
+	}
+	ifa_deployable_unit_live_run_incremental_default_cell \
+		"${bin_dir}" "${log_dir}" "proj-inc" 0 "dsn-inc" "${compose_stub}" "5s" "cassette.json" "expected.json" >/dev/null \
+		|| exit 1
+	[[ -f "${probe_dir}/asserted" ]] || exit 1
+	[[ "$(wc -l <"${pg_calls_log}" | tr -d '[:space:]')" -eq 2 ]] || exit 1
+	pg_calls_text="$(<"${pg_calls_log}")"
+	[[ "${pg_calls_text}" == *"activation_obligations WHERE status = 'completed'"*"phase = 'backward_evidence_committed'"* ]] || exit 1
+
+	# Case 2: non-zero ifa_det_pg exit fails closed under `||` even with stdout="1".
+	for fail_at in 1 2; do
+		rm -f "${probe_dir}/asserted"
+		call_count_file="${probe_dir}/call-count-${fail_at}"
+		printf '0\n' >"${call_count_file}"
+		ifa_det_pg() {
+			local n
+			n="$(<"${call_count_file}")"
+			n=$((n + 1))
+			printf '%s\n' "${n}" >"${call_count_file}"
+			printf '1\n'
+			[[ "${n}" -eq "${fail_at}" ]] && return 17
+			return 0
+		}
+		inc_rc=0
+		ifa_deployable_unit_live_run_incremental_default_cell \
+			"${bin_dir}" "${log_dir}" "proj-inc" 0 "dsn-inc" "${compose_stub}" "5s" "cassette.json" "expected.json" >/dev/null 2>&1 \
+			|| inc_rc=$?
+		[[ "${inc_rc}" -ne 0 ]] || { printf 'expected failure when ifa_det_pg fails at call %s\n' "${fail_at}" >&2; exit 1; }
+		[[ "$(<"${call_count_file}")" -eq "${fail_at}" ]] || { printf 'expected short-circuit at call %s\n' "${fail_at}" >&2; exit 1; }
+		[[ ! -e "${probe_dir}/asserted" ]] || { printf 'assert ran despite ifa_det_pg failure at call %s\n' "${fail_at}" >&2; exit 1; }
+	done
+) || fail "incremental-default cell behavioral mock check failed"
 }

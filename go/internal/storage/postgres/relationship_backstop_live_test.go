@@ -793,6 +793,21 @@ WHERE scope_id IN ('git:bench-0000', 'git:bench-0100', 'git:bench-0200', 'git:be
 		targetedSingleDur.Round(time.Millisecond),
 		backstopDriftDur.Round(time.Millisecond),
 	)
+
+	const maxTargetedSingleOnboarding = 2 * time.Second
+	maxBackstopSteady := max(5*wholeSteadyDur, 2*time.Second)
+	if targetedSingleDur >= wholeInitDur {
+		t.Fatalf("targeted single-repo onboarding took %s, expected < whole initial sweep %s",
+			targetedSingleDur.Round(time.Millisecond), wholeInitDur.Round(time.Millisecond))
+	}
+	if targetedSingleDur > maxTargetedSingleOnboarding {
+		t.Fatalf("targeted single-repo onboarding took %s, exceeds %s budget",
+			targetedSingleDur.Round(time.Millisecond), maxTargetedSingleOnboarding)
+	}
+	if backstopSteadyDur > maxBackstopSteady {
+		t.Fatalf("backstop steady 1000-repo sweep took %s, exceeds %s budget (whole_steady=%s)",
+			backstopSteadyDur.Round(time.Millisecond), maxBackstopSteady.Round(time.Millisecond), wholeSteadyDur.Round(time.Millisecond))
+	}
 }
 
 func hasBackstopMetricPoint(rm metricdata.ResourceMetrics, metricName, attrKey, attrVal string) bool {
