@@ -113,7 +113,7 @@ function rowFromRecord(record: CloudResourceRecord): CloudResourceRow {
     accountId: str(record.account_id),
     arn: str(record.arn),
     serviceName: str(record.service_name),
-    state: str(record.state)
+    state: str(record.state),
   };
 }
 
@@ -124,14 +124,12 @@ function rowFromRecord(record: CloudResourceRecord): CloudResourceRow {
 // of a fabricated empty list.
 export async function loadCloudResources(
   client: EshuApiClient,
-  query: CloudResourceQuery
+  query: CloudResourceQuery,
 ): Promise<CloudResourcePage> {
   const env = await client.get<CloudResourceListResponse>(buildPath(query));
   if (env.error) throw new EshuEnvelopeError(env.error);
   const data = env.data ?? {};
-  const rows = (data.resources ?? [])
-    .map(rowFromRecord)
-    .filter((row) => row.id !== "");
+  const rows = (data.resources ?? []).map(rowFromRecord).filter((row) => row.id !== "");
   const next = data.next_cursor;
   const nextCursor: CloudResourceCursor | null =
     data.truncated && next && str(next.after_id) !== ""
@@ -146,7 +144,7 @@ export async function loadCloudResources(
     truth: {
       level: env.truth?.level ?? "exact",
       freshness: env.truth?.freshness.state ?? "fresh",
-      profile: env.truth?.profile ?? "unknown"
-    }
+      profile: env.truth?.profile ?? "unknown",
+    },
   };
 }

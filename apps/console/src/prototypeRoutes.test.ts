@@ -13,7 +13,10 @@ interface RouteHelpers {
 
 function loadRoutes(): RouteHelpers {
   const win: { ESHU_ROUTES?: RouteHelpers } = {};
-  const path = resolve(dirname(fileURLToPath(import.meta.url)), "../prototype/eshu-console/console/routes.js");
+  const path = resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    "../prototype/eshu-console/console/routes.js",
+  );
   vm.runInNewContext(readFileSync(path, "utf8"), { window: win, Object });
   if (win.ESHU_ROUTES === undefined) throw new Error("route helpers did not load");
   return win.ESHU_ROUTES;
@@ -36,8 +39,14 @@ describe("prototype route helpers", () => {
     expect(routes.publicRoute("deadcode")).toBe("dead-code");
     expect(routes.publicRoute("codegraph")).toBe("code-graph");
     expect(routes.publicRoute("admin")).toBe("operations");
-    expect(routes.hashFor("vulnerabilities", "?cve=CVE-2026-0001")).toBe("#vulnerabilities?cve=CVE-2026-0001");
-    expect(routes.hashFor("workspace", "/services/svc-platform")).toBe("#workspace/services/svc-platform");
-    expect(routes.hashFor("reposource", "/repository:r_1/source?path=server%2Findex.ts")).toBe("#repositories/repository:r_1/source?path=server%2Findex.ts");
+    expect(routes.hashFor("vulnerabilities", "?cve=CVE-2026-0001")).toBe(
+      "#vulnerabilities?cve=CVE-2026-0001",
+    );
+    expect(routes.hashFor("workspace", "/services/svc-platform")).toBe(
+      "#workspace/services/svc-platform",
+    );
+    expect(routes.hashFor("reposource", "/repository:r_1/source?path=server%2Findex.ts")).toBe(
+      "#repositories/repository:r_1/source?path=server%2Findex.ts",
+    );
   });
 });

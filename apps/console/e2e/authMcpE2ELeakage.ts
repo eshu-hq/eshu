@@ -32,7 +32,13 @@ import {
 } from "./authE2ELeakage.ts";
 import type { AuthE2EStep } from "./authE2EStepRecorder.ts";
 import { collectComposeServiceLogs, SEEDED_REPOSITORY_ID } from "./authMcpE2EGraphSeed.ts";
-import { extractToolCallStructuredContent, mcpInitialize, mcpPing, mcpToolsCall, mcpToolsList } from "./authMcpE2EJsonRpc.ts";
+import {
+  extractToolCallStructuredContent,
+  mcpInitialize,
+  mcpPing,
+  mcpToolsCall,
+  mcpToolsList,
+} from "./authMcpE2EJsonRpc.ts";
 import { assertEmptyGrantRepositoryList } from "./authMcpE2ERepositoryRows.ts";
 import { runDistinctDenialMatrix, type DenialMatrixContext } from "./authMcpE2ELeakageDenials.ts";
 import { runPsql } from "./authMcpE2EPsql.ts";
@@ -75,7 +81,9 @@ export async function assertCredentialLessProbesDoNotLeak(ctx: LeakageContext): 
   ]) {
     const res = await probe.run();
     if (res.httpStatus !== 401) {
-      throw new Error(`credential-less ${probe.label} expected 401, got ${res.httpStatus}: ${res.bodyText}`);
+      throw new Error(
+        `credential-less ${probe.label} expected 401, got ${res.httpStatus}: ${res.bodyText}`,
+      );
     }
     bodies.push({ label: probe.label, status: res.httpStatus, body: res.bodyText });
   }
@@ -125,11 +133,19 @@ async function assertCrossScopeRowFilter(
 ): Promise<string> {
   // AllScopes cookie session (via the same RepositoryHandler the MCP tool
   // dispatches to): sees the seeded node.
-  const allScopesRead = await apiFetchInPage(ssoAdminPage, "GET", "/api/v0/repositories?limit=50&offset=0");
+  const allScopesRead = await apiFetchInPage(
+    ssoAdminPage,
+    "GET",
+    "/api/v0/repositories?limit=50&offset=0",
+  );
   if (allScopesRead.status !== 200) {
-    throw new Error(`AllScopes GET /api/v0/repositories expected 200, got ${allScopesRead.status}: ${allScopesRead.text}`);
+    throw new Error(
+      `AllScopes GET /api/v0/repositories expected 200, got ${allScopesRead.status}: ${allScopesRead.text}`,
+    );
   }
-  const allScopesBody = JSON.parse(allScopesRead.text || "{}") as { repositories?: readonly { id?: string }[] };
+  const allScopesBody = JSON.parse(allScopesRead.text || "{}") as {
+    repositories?: readonly { id?: string }[];
+  };
   const seenIds = (allScopesBody.repositories ?? []).map((r) => r.id);
   if (!seenIds.includes(SEEDED_REPOSITORY_ID)) {
     throw new Error(
@@ -139,9 +155,16 @@ async function assertCrossScopeRowFilter(
 
   // Scoped OAuth bearer (member -> owner -> empty repo grant): sees zero of
   // the same graph via the MCP tool.
-  const scopedCall = await mcpToolsCall(ctx.mcpBase, "list_indexed_repositories", { limit: 50, offset: 0 }, scopedBearer);
+  const scopedCall = await mcpToolsCall(
+    ctx.mcpBase,
+    "list_indexed_repositories",
+    { limit: 50, offset: 0 },
+    scopedBearer,
+  );
   if (scopedCall.httpStatus !== 200) {
-    throw new Error(`scoped list_indexed_repositories expected 200, got ${scopedCall.httpStatus}: ${scopedCall.bodyText}`);
+    throw new Error(
+      `scoped list_indexed_repositories expected 200, got ${scopedCall.httpStatus}: ${scopedCall.bodyText}`,
+    );
   }
   // structuredContent is the truth envelope; the list is at .data.repositories.
   assertEmptyGrantRepositoryList(extractToolCallStructuredContent(scopedCall), "scoped bearer");
@@ -172,17 +195,29 @@ async function assertNoRawTokenLeakage(
     const body = await collectComposeServiceLogs(ctx.repoRoot, ctx.project, service);
     surfaces.push({ name: `${service} container logs`, body });
   }
-  surfaces.push({ name: "eshu container logs", body: await collectApiContainerLogs(ctx.repoRoot, ctx.project) });
-  surfaces.push({ name: "governance_audit_events rows", body: await dumpGovernanceAuditRows(ctx.repoRoot, ctx.project) });
+  surfaces.push({
+    name: "eshu container logs",
+    body: await collectApiContainerLogs(ctx.repoRoot, ctx.project),
+  });
+  surfaces.push({
+    name: "governance_audit_events rows",
+    body: await dumpGovernanceAuditRows(ctx.repoRoot, ctx.project),
+  });
   surfaces.push({ name: "admin DOM", body: await ssoAdminPage.content() });
 
   // Fail closed: the log/DOM surfaces must have content, or an empty read
   // would "prove" absence for the wrong reason.
   const empties = surfaces
-    .filter((s) => ["mcp-server container logs", "eshu container logs", "admin DOM"].includes(s.name) && s.body.trim().length === 0)
+    .filter(
+      (s) =>
+        ["mcp-server container logs", "eshu container logs", "admin DOM"].includes(s.name) &&
+        s.body.trim().length === 0,
+    )
     .map((s) => s.name);
   if (empties.length > 0) {
-    throw new Error(`leakage scan read empty critical surface(s), proving nothing: ${empties.join(", ")}`);
+    throw new Error(
+      `leakage scan read empty critical surface(s), proving nothing: ${empties.join(", ")}`,
+    );
   }
 
   const findings = scanSurfacesForLeakage(surfaces, probes);
@@ -221,8 +256,14 @@ export interface LeakageInputs {
 // shapes + the credential-less matrix. Denial-side governance audit (which
 // would give revocation a first-class distinct reason) is tracked at
 // eshu-hq/eshu#5567.
-export async function runLeakageSuite(step: AuthE2EStep, ctx: LeakageContext, inputs: LeakageInputs): Promise<void> {
-  await step("leakage_credentialless_probes_do_not_leak", () => assertCredentialLessProbesDoNotLeak(ctx));
+export async function runLeakageSuite(
+  step: AuthE2EStep,
+  ctx: LeakageContext,
+  inputs: LeakageInputs,
+): Promise<void> {
+  await step("leakage_credentialless_probes_do_not_leak", () =>
+    assertCredentialLessProbesDoNotLeak(ctx),
+  );
 
   await step("leakage_cross_scope_row_filter_non_vacuous", () =>
     assertCrossScopeRowFilter(ctx, inputs.ssoAdminPage, inputs.scopedBearer),

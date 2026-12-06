@@ -8,7 +8,7 @@ const node: GraphNode = {
   sub: "billing-platform",
   col: 1,
   truth: "derived",
-  source: { repoId: "repo-1", filePath: "cmd/main.go", startLine: 10, endLine: 20 }
+  source: { repoId: "repo-1", filePath: "cmd/main.go", startLine: 10, endLine: 20 },
 };
 
 const edge: GraphEdge = {
@@ -20,7 +20,7 @@ const edge: GraphEdge = {
   confidenceTier: "high",
   truthState: "derived",
   sourceFamily: "code_import",
-  method: "ast_scan"
+  method: "ast_scan",
 };
 
 describe("graphNodeEvidencePanelData", () => {
@@ -31,7 +31,9 @@ describe("graphNodeEvidencePanelData", () => {
     expect(data.truthLabel).toBe("derived");
     expect(data.facts).toContainEqual({ label: "Kind", value: "service" });
     expect(data.facts).toContainEqual({ label: "Detail", value: "billing-platform" });
-    expect(data.sourceHref).toBe("/repositories/repo-1/source?path=cmd%2Fmain.go&lineStart=10&lineEnd=20");
+    expect(data.sourceHref).toBe(
+      "/repositories/repo-1/source?path=cmd%2Fmain.go&lineStart=10&lineEnd=20",
+    );
     expect(data.sourceLabel).toBe("cmd/main.go:10-20");
   });
 
@@ -57,7 +59,9 @@ describe("graphEdgeEvidencePanelData", () => {
 
   it("exposes confidence, source family, and method as a provenance section", () => {
     const data = graphEdgeEvidencePanelData(edge, "payments", "billing");
-    const provenance = (data.sections ?? []).find((section) => section.title === "Relationship truth");
+    const provenance = (data.sections ?? []).find(
+      (section) => section.title === "Relationship truth",
+    );
     expect(provenance?.rows).toContainEqual({ label: "Confidence", value: "high" });
     expect(provenance?.rows).toContainEqual({ label: "Source family", value: "code_import" });
     expect(provenance?.rows).toContainEqual({ label: "Method", value: "ast_scan" });
@@ -67,10 +71,12 @@ describe("graphEdgeEvidencePanelData", () => {
     const data = graphEdgeEvidencePanelData(
       { s: "a", t: "b", verb: "RELATED", layer: "ops" },
       "a",
-      "b"
+      "b",
     );
     expect(data.truthLabel).toBe("");
-    const provenance = (data.sections ?? []).find((section) => section.title === "Relationship truth");
+    const provenance = (data.sections ?? []).find(
+      (section) => section.title === "Relationship truth",
+    );
     // No provenance rows means the section is omitted, not rendered empty.
     expect(provenance).toBeUndefined();
   });

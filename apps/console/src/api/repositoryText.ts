@@ -2,7 +2,7 @@ export function deploymentEvidenceSummary(
   family: string,
   sourceRepo: string,
   count: number,
-  path: string
+  path: string,
 ): string {
   if (family === "argocd") {
     return `${sourceRepo} has ${count} ArgoCD ApplicationSet evidence item(s), including ${path}.`;

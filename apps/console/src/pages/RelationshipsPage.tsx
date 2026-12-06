@@ -100,7 +100,10 @@ export function RelationshipsPage({
     [model.relationships],
   );
 
-  const verbs = catalog.status === "ready" ? catalog.verbs : live ? [] : demoVerbs;
+  const verbs = useMemo(
+    () => (catalog.status === "ready" ? catalog.verbs : live ? [] : demoVerbs),
+    [catalog, live, demoVerbs],
+  );
   const totalEdges =
     catalog.status === "ready"
       ? catalog.totalEdges

@@ -38,7 +38,11 @@ export interface ShapeAContext {
 // once-shown raw token value. Must run on an authenticated admin/member
 // `page` — the control is only rendered when TokensSection receives a
 // client (see TokensSection.tsx).
-export async function driveCreatePersonalTokenViaUI(page: Page, label: string, navTimeoutMs: number): Promise<string> {
+export async function driveCreatePersonalTokenViaUI(
+  page: Page,
+  label: string,
+  navTimeoutMs: number,
+): Promise<string> {
   await page.goto("/profile", { waitUntil: "domcontentloaded", timeout: navTimeoutMs });
   await page.waitForSelector(".token-create-start", { timeout: navTimeoutMs });
   await page.click(".token-create-start");
@@ -48,7 +52,9 @@ export async function driveCreatePersonalTokenViaUI(page: Page, label: string, n
   await page.waitForSelector("#token-reveal-value", { timeout: navTimeoutMs });
   const token = await page.inputValue("#token-reveal-value");
   if (token.trim() === "") {
-    throw new Error("token-reveal-value rendered but was empty after creating a personal API token");
+    throw new Error(
+      "token-reveal-value rendered but was empty after creating a personal API token",
+    );
   }
   // Ack + dismiss, mirroring a real operator's flow (also required so the
   // panel returns to the token list for any later step that re-opens /profile).
@@ -65,11 +71,16 @@ async function assertLoginPageTokenOnlyPosture(ctx: ShapeAContext): Promise<stri
   const context = await ctx.browser.newContext({ baseURL: ctx.baseUrl });
   try {
     const page = await context.newPage();
-    await page.goto("/login?tenant_id=default", { waitUntil: "domcontentloaded", timeout: ctx.navTimeoutMs });
+    await page.goto("/login?tenant_id=default", {
+      waitUntil: "domcontentloaded",
+      timeout: ctx.navTimeoutMs,
+    });
     await page.waitForSelector("#login-id", { timeout: ctx.navTimeoutMs });
     const ssoCount = await page.locator(".btn-sso").count();
     if (ssoCount !== 0) {
-      throw new Error(`expected zero .btn-sso buttons on a zero-provider login page, found ${ssoCount}`);
+      throw new Error(
+        `expected zero .btn-sso buttons on a zero-provider login page, found ${ssoCount}`,
+      );
     }
     return "local form present, zero SSO buttons on /login with no providers configured";
   } finally {
@@ -95,11 +106,15 @@ async function assertDiscoveryStaticFromBoot(ctx: ShapeAContext): Promise<string
   }
   const servers = doc.authorization_servers as readonly string[] | undefined;
   if (!servers || servers.length === 0) {
-    throw new Error(`discovery authorization_servers = ${JSON.stringify(servers)}, want the configured issuers`);
+    throw new Error(
+      `discovery authorization_servers = ${JSON.stringify(servers)}, want the configured issuers`,
+    );
   }
   const bearerMethods = doc.bearer_methods_supported as readonly string[] | undefined;
   if (!bearerMethods || bearerMethods.length !== 1 || bearerMethods[0] !== "header") {
-    throw new Error(`discovery bearer_methods_supported = ${JSON.stringify(bearerMethods)}, want [header]`);
+    throw new Error(
+      `discovery bearer_methods_supported = ${JSON.stringify(bearerMethods)}, want [header]`,
+    );
   }
   return `static discovery serves 200 from boot with resource=${String(doc.resource)}, authorization_servers=[${servers.join(",")}]`;
 }
@@ -128,19 +143,33 @@ async function assertDiscoveryStaticFromBoot(ctx: ShapeAContext): Promise<string
 async function assertMcpToolCallRowFiltered(ctx: ShapeAContext, token: string): Promise<string> {
   const init = await mcpInitialize(ctx.mcpBase, token);
   if (init.httpStatus !== 200) {
-    throw new Error(`initialize with personal token expected 200, got ${init.httpStatus}: ${init.bodyText}`);
+    throw new Error(
+      `initialize with personal token expected 200, got ${init.httpStatus}: ${init.bodyText}`,
+    );
   }
   const list = await mcpToolsList(ctx.mcpBase, token);
   if (list.httpStatus !== 200) {
-    throw new Error(`tools/list with personal token expected 200, got ${list.httpStatus}: ${list.bodyText}`);
+    throw new Error(
+      `tools/list with personal token expected 200, got ${list.httpStatus}: ${list.bodyText}`,
+    );
   }
-  const toolsArray = (list.json?.result as { tools?: readonly { name?: string }[] } | undefined)?.tools ?? [];
+  const toolsArray =
+    (list.json?.result as { tools?: readonly { name?: string }[] } | undefined)?.tools ?? [];
   if (toolsArray.length === 0) {
-    throw new Error(`tools/list returned zero tools authenticated with a personal token: ${list.bodyText}`);
+    throw new Error(
+      `tools/list returned zero tools authenticated with a personal token: ${list.bodyText}`,
+    );
   }
-  const call = await mcpToolsCall(ctx.mcpBase, "list_indexed_repositories", { limit: 50, offset: 0 }, token);
+  const call = await mcpToolsCall(
+    ctx.mcpBase,
+    "list_indexed_repositories",
+    { limit: 50, offset: 0 },
+    token,
+  );
   if (call.httpStatus !== 200) {
-    throw new Error(`tools/call list_indexed_repositories expected 200, got ${call.httpStatus}: ${call.bodyText}`);
+    throw new Error(
+      `tools/call list_indexed_repositories expected 200, got ${call.httpStatus}: ${call.bodyText}`,
+    );
   }
   // The payload is the truth envelope: the list is at structuredContent.data.
   // assertEmptyGrantRepositoryList reads it there and fails closed on any other
@@ -168,16 +197,31 @@ const scopedReadAllowedFilter = {
 // keeps the shapeA_allowed_read_audit_recorded step id stable for the
 // manifest gate while failing loudly if emission wiring ever lands,
 // deliberately, on this path.
-async function assertAllowedReadAuditNotEmitted(ctx: ShapeAContext, token: string, baselineCount: number): Promise<string> {
-  const call = await mcpToolsCall(ctx.mcpBase, "list_indexed_repositories", { limit: 50, offset: 0 }, token);
+async function assertAllowedReadAuditNotEmitted(
+  ctx: ShapeAContext,
+  token: string,
+  baselineCount: number,
+): Promise<string> {
+  const call = await mcpToolsCall(
+    ctx.mcpBase,
+    "list_indexed_repositories",
+    { limit: 50, offset: 0 },
+    token,
+  );
   if (call.httpStatus !== 200) {
-    throw new Error(`tools/call list_indexed_repositories expected 200, got ${call.httpStatus}: ${call.bodyText}`);
+    throw new Error(
+      `tools/call list_indexed_repositories expected 200, got ${call.httpStatus}: ${call.bodyText}`,
+    );
   }
   // The retired F-9 sink flushed asynchronously (AsyncAppender, ~2s flush
   // timeout): recount only after that window, so a re-added emission cannot
   // slip through a pre-flush read and pass vacuously.
   await new Promise((r) => setTimeout(r, 5000));
-  const after = await countGovernanceAuditEvents(ctx.repoRoot, ctx.project, scopedReadAllowedFilter);
+  const after = await countGovernanceAuditEvents(
+    ctx.repoRoot,
+    ctx.project,
+    scopedReadAllowedFilter,
+  );
   if (after !== baselineCount) {
     throw new Error(
       `scoped_read_allowed count moved ${baselineCount} -> ${after} across a satellite-forwarded read: the satellite path must not emit allowed-read audit`,
@@ -199,7 +243,9 @@ async function assertCredentialLessChallengeSteersToDiscovery(ctx: ShapeAContext
     throw new Error(`expected 401 from credential-less initialize, got ${res.httpStatus}`);
   }
   if (res.wwwAuthenticate === null || !res.wwwAuthenticate.includes("resource_metadata=")) {
-    throw new Error(`expected the resource_metadata challenge on a credential-less 401, got: ${res.wwwAuthenticate}`);
+    throw new Error(
+      `expected the resource_metadata challenge on a credential-less 401, got: ${res.wwwAuthenticate}`,
+    );
   }
   return `credential-less initialize 401'd with the discovery challenge: ${res.wwwAuthenticate}`;
 }
@@ -210,13 +256,21 @@ async function assertCredentialLessChallengeSteersToDiscovery(ctx: ShapeAContext
 // minted personal token so later shapes (C's "MCP still works via the
 // existing personal token" reconfirmation) can reuse it without minting a
 // second one.
-export async function runShapeA(step: AuthE2EStep, adminPage: Page, ctx: ShapeAContext): Promise<string> {
+export async function runShapeA(
+  step: AuthE2EStep,
+  adminPage: Page,
+  ctx: ShapeAContext,
+): Promise<string> {
   await step("shapeA_login_page_token_only_posture", () => assertLoginPageTokenOnlyPosture(ctx));
   await step("shapeA_discovery_404", () => assertDiscoveryStaticFromBoot(ctx));
 
   let personalToken = "";
   await step("shapeA_console_personal_token_created", async () => {
-    personalToken = await driveCreatePersonalTokenViaUI(adminPage, "e2e-shapeA-token", ctx.navTimeoutMs);
+    personalToken = await driveCreatePersonalTokenViaUI(
+      adminPage,
+      "e2e-shapeA-token",
+      ctx.navTimeoutMs,
+    );
     return `personal API token minted via /profile's Create-token control (${personalToken.length} chars)`;
   });
 
@@ -224,19 +278,29 @@ export async function runShapeA(step: AuthE2EStep, adminPage: Page, ctx: ShapeAC
   // reads, so the no-emission assertion below compares a count delta (0 on
   // the satellite path) rather than occurred_at against a host wall-clock —
   // immune to host/container clock skew.
-  const baselineAuditCount = await countGovernanceAuditEvents(ctx.repoRoot, ctx.project, scopedReadAllowedFilter);
-  await step("shapeA_mcp_tool_call_row_filtered", () => assertMcpToolCallRowFiltered(ctx, personalToken));
+  const baselineAuditCount = await countGovernanceAuditEvents(
+    ctx.repoRoot,
+    ctx.project,
+    scopedReadAllowedFilter,
+  );
+  await step("shapeA_mcp_tool_call_row_filtered", () =>
+    assertMcpToolCallRowFiltered(ctx, personalToken),
+  );
   await step("shapeA_allowed_read_audit_recorded", () =>
     assertAllowedReadAuditNotEmitted(ctx, personalToken, baselineAuditCount),
   );
-  await step("shapeA_credentialless_challenge_is_bare", () => assertCredentialLessChallengeSteersToDiscovery(ctx));
+  await step("shapeA_credentialless_challenge_is_bare", () =>
+    assertCredentialLessChallengeSteersToDiscovery(ctx),
+  );
 
   // Register the token for the negative-leakage scan's raw-token-absence grep
   // (design §5) via the shared apiFetchInPage-backed profile read, proving the
   // console itself never echoes it back on a subsequent list call.
   const listResult = await apiFetchInPage(adminPage, "GET", "/api/v0/auth/local/api-tokens");
   if (listResult.status !== 200) {
-    throw new Error(`GET /api/v0/auth/local/api-tokens after creation expected 200, got ${listResult.status}`);
+    throw new Error(
+      `GET /api/v0/auth/local/api-tokens after creation expected 200, got ${listResult.status}`,
+    );
   }
   if (listResult.text.includes(personalToken)) {
     throw new Error("GET /api/v0/auth/local/api-tokens echoed the raw personal token back");

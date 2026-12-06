@@ -251,7 +251,9 @@ export function SetupPage({ client, onSuccess }: SetupPageProps): React.JSX.Elem
               confirmPassword={confirmPassword}
               onNewPasswordChange={setNewPassword}
               onConfirmPasswordChange={setConfirmPassword}
-              onSubmit={handleAdminSubmit}
+              onSubmit={(e) => {
+                void handleAdminSubmit(e);
+              }}
               headingRef={headingRef}
             />
           ) : null}

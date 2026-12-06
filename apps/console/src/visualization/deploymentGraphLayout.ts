@@ -51,14 +51,14 @@ export function layoutGraph(graph: DeploymentGraph): DeploymentGraphLayout {
     height: nodeHeight(node.label),
     width: nodeWidth(node.label),
     x: x(node.id) ?? 80,
-    y: 104 + (index % 2) * fallbackRowGap
+    y: 104 + (index % 2) * fallbackRowGap,
   }));
   return layoutLinks(graph, nodes, height, pathLine);
 }
 
 function semanticLayout(
   graph: DeploymentGraph,
-  pathLine: ReturnType<typeof line<[number, number]>>
+  pathLine: ReturnType<typeof line<[number, number]>>,
 ): DeploymentGraphLayout {
   const lanes = Array.from(new Set(graph.nodes.map((node) => node.lane ?? "")));
   const height = Math.max(minGraphHeight, 180 + lanes.length * semanticRowGap);
@@ -72,7 +72,7 @@ function semanticLayout(
       height: nodeHeight(node.label),
       width: nodeWidth(node.label),
       x: columnX(node.column ?? 0),
-      y: (laneY.get(lane) ?? height / 2) + offset
+      y: (laneY.get(lane) ?? height / 2) + offset,
     };
   });
   return layoutLinks(graph, nodes, height, pathLine);
@@ -82,7 +82,7 @@ function layoutLinks(
   graph: DeploymentGraph,
   nodes: readonly LayoutNode[],
   height: number,
-  pathLine: ReturnType<typeof line<[number, number]>>
+  pathLine: ReturnType<typeof line<[number, number]>>,
 ): DeploymentGraphLayout {
   const nodeLookup = new Map(nodes.map((node) => [node.id, node]));
   const links = graph.links.flatMap((link) => {
@@ -100,8 +100,8 @@ function layoutLinks(
         labelY: (source.y + target.y) / 2,
         path: linkPath(source, target, pathLine),
         source: link.source,
-        target: link.target
-      }
+        target: link.target,
+      },
     ];
   });
   return { height, links, nodes, width: graphWidth };
@@ -113,7 +113,7 @@ function columnX(column: number): number {
 }
 
 function duplicateLaneColumnOffsets(
-  nodes: readonly DeploymentGraphNode[]
+  nodes: readonly DeploymentGraphNode[],
 ): ReadonlyMap<string, number> {
   const groups = new Map<string, readonly DeploymentGraphNode[]>();
   for (const node of nodes) {
@@ -138,7 +138,7 @@ function duplicateLaneColumnOffsets(
 function linkPath(
   source: LayoutNode,
   target: LayoutNode,
-  pathLine: ReturnType<typeof line<[number, number]>>
+  pathLine: ReturnType<typeof line<[number, number]>>,
 ): string {
   const sourceAnchorX =
     target.x >= source.x ? source.x + source.width / 2 + 8 : source.x - source.width / 2 - 8;
@@ -150,7 +150,7 @@ function linkPath(
       [sourceAnchorX, source.y],
       [midX, source.y],
       [midX, target.y],
-      [targetAnchorX, target.y]
+      [targetAnchorX, target.y],
     ]) ?? ""
   );
 }

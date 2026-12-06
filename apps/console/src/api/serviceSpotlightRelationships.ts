@@ -4,7 +4,7 @@ import type {
   ServiceContextResponse,
   ServiceRelationshipCluster,
   ServiceRelationshipRepository,
-  ServiceTechnologyKind
+  ServiceTechnologyKind,
 } from "./serviceSpotlight";
 
 interface ClusterDraft {
@@ -37,7 +37,7 @@ interface RelationshipDefinition {
 }
 
 export function relationshipClusters(
-  context: ServiceContextResponse
+  context: ServiceContextResponse,
 ): readonly ServiceRelationshipCluster[] {
   const clusters = new Map<string, ClusterDraft>();
   for (const artifact of context.deployment_evidence?.artifacts ?? []) {
@@ -58,12 +58,12 @@ export function relationshipClusters(
       resolutionSource: artifact.resolution_source,
       sourceFreshness: artifact.source_freshness,
       state: artifact.state,
-      technology: technologyForArtifact(artifact)
+      technology: technologyForArtifact(artifact),
     });
   }
   for (const consumer of [
     ...(context.consumer_repositories ?? []),
-    ...(context.graph_dependents ?? [])
+    ...(context.graph_dependents ?? []),
   ]) {
     addConsumerEvidence(clusters, consumer);
   }
@@ -76,7 +76,9 @@ function addConsumerEvidence(clusters: Map<string, ClusterDraft>, consumer: Cons
     return;
   }
   const relationshipTypes = consumer.relationship_types ?? consumer.graph_relationship_types ?? [];
-  for (const relationshipType of relationshipTypes.length > 0 ? relationshipTypes : ["OBSERVED_REFERENCE"]) {
+  for (const relationshipType of relationshipTypes.length > 0
+    ? relationshipTypes
+    : ["OBSERVED_REFERENCE"]) {
     addRepositoryEvidence(clusters, relationshipType, repository, {
       confidence: consumer.confidence,
       confidenceBasis: consumer.confidence_basis,
@@ -89,7 +91,7 @@ function addConsumerEvidence(clusters: Map<string, ClusterDraft>, consumer: Cons
       resolutionSource: consumer.resolution_source,
       sourceFreshness: consumer.source_freshness,
       state: consumer.state,
-      technology: technologyForConsumer(consumer)
+      technology: technologyForConsumer(consumer),
     });
   }
 }
@@ -111,7 +113,7 @@ function addRepositoryEvidence(
     readonly sourceFreshness?: string;
     readonly state?: string;
     readonly technology: ServiceTechnologyKind;
-  }
+  },
 ): void {
   const definition = definitionForRelationship(relationshipType, evidence.technology);
   const cluster = clusters.get(definition.kind) ?? {
@@ -120,7 +122,7 @@ function addRepositoryEvidence(
     label: definition.label,
     repositories: new Map<string, RepositoryDraft>(),
     relationshipTypes: new Set<string>(),
-    technology: definition.technology
+    technology: definition.technology,
   };
   cluster.relationshipTypes.add(relationshipType);
   const draft = cluster.repositories.get(repository) ?? {
@@ -128,7 +130,7 @@ function addRepositoryEvidence(
     paths: new Set<string>(),
     relationshipTypes: new Set<string>(),
     repository,
-    technology: evidence.technology
+    technology: evidence.technology,
   };
   draft.relationshipTypes.add(relationshipType);
   draft.confidence = maxOptionalNumber(draft.confidence, evidence.confidence);
@@ -137,7 +139,7 @@ function addRepositoryEvidence(
     draft.provenanceMethod,
     evidence.confidenceBasis,
     evidence.resolutionSource,
-    evidence.evidenceKind
+    evidence.evidenceKind,
   );
   draft.rationale = firstNonEmpty(draft.rationale, evidence.rationale);
   draft.state = relationshipState(draft.state, evidence);
@@ -156,7 +158,7 @@ function addRepositoryEvidence(
 
 function definitionForRelationship(
   relationshipType: string,
-  technology: ServiceTechnologyKind
+  technology: ServiceTechnologyKind,
 ): RelationshipDefinition {
   switch (relationshipType.toUpperCase()) {
     case "DEPLOYS_FROM":
@@ -164,35 +166,38 @@ function definitionForRelationship(
         description: "Repos and artifacts that deploy this service into a runtime.",
         kind: "deployment",
         label: "Deployment sources",
-        technology: technology === "terraform" ? "terraform" : "kubernetes"
+        technology: technology === "terraform" ? "terraform" : "kubernetes",
       };
     case "PROVISIONS_DEPENDENCY_FOR":
       return {
-        description: "Infrastructure resources that provision runtime dependencies for this service.",
+        description:
+          "Infrastructure resources that provision runtime dependencies for this service.",
         kind: "runtime_provisioning",
         label: "Runtime provisioning",
-        technology: "terraform"
+        technology: "terraform",
       };
     case "READS_CONFIG_FROM":
       return {
-        description: "Repos that read, grant, or depend on this service's config such as SSM parameters.",
+        description:
+          "Repos that read, grant, or depend on this service's config such as SSM parameters.",
         kind: "configuration_access",
         label: "Configuration access",
-        technology: "terraform"
+        technology: "terraform",
       };
     case "DISCOVERS_CONFIG_IN":
       return {
-        description: "Automation that discovers configuration for this service before runtime delivery.",
+        description:
+          "Automation that discovers configuration for this service before runtime delivery.",
         kind: "configuration_discovery",
         label: "Configuration discovery",
-        technology: "github_actions"
+        technology: "github_actions",
       };
     default:
       return {
         description: "Observed references that are not yet classified as deployment truth.",
         kind: "observed_reference",
         label: "Observed references",
-        technology
+        technology,
       };
   }
 }
@@ -222,8 +227,10 @@ function technologyForConsumer(consumer: ConsumerRecord): ServiceTechnologyKind 
   const evidence = [
     ...(consumer.evidence_kinds ?? []),
     ...(consumer.consumer_kinds ?? []),
-    ...(consumer.sample_paths ?? [])
-  ].join(" ").toLowerCase();
+    ...(consumer.sample_paths ?? []),
+  ]
+    .join(" ")
+    .toLowerCase();
   if (evidence.includes("terraform") || evidence.includes(".tf")) {
     return "terraform";
   }
@@ -243,13 +250,16 @@ function finalizeCluster(cluster: ClusterDraft): ServiceRelationshipCluster {
   const repositories = [...cluster.repositories.values()].map(finalizeRepository);
   return {
     description: cluster.description,
-    evidenceCount: repositories.reduce((total, repository) =>
-      total + Math.max(1, repository.paths.length + repository.evidenceKinds.length), 0),
+    evidenceCount: repositories.reduce(
+      (total, repository) =>
+        total + Math.max(1, repository.paths.length + repository.evidenceKinds.length),
+      0,
+    ),
     kind: cluster.kind,
     label: cluster.label,
     relationshipTypes: [...cluster.relationshipTypes].sort(),
     repositories,
-    technology: cluster.technology
+    technology: cluster.technology,
   };
 }
 
@@ -264,23 +274,24 @@ function finalizeRepository(repository: RepositoryDraft): ServiceRelationshipRep
     relationshipTypes: [...repository.relationshipTypes].sort(),
     repository: repository.repository,
     state: repository.state,
-    technology: repository.technology
+    technology: repository.technology,
   };
 }
 
 function orderClusters(
-  clusters: readonly ServiceRelationshipCluster[]
+  clusters: readonly ServiceRelationshipCluster[],
 ): readonly ServiceRelationshipCluster[] {
   const order = [
     "deployment",
     "runtime_provisioning",
     "configuration_access",
     "configuration_discovery",
-    "observed_reference"
+    "observed_reference",
   ];
-  return [...clusters].sort((left, right) =>
-    order.indexOf(left.kind) - order.indexOf(right.kind) ||
-    right.repositories.length - left.repositories.length
+  return [...clusters].sort(
+    (left, right) =>
+      order.indexOf(left.kind) - order.indexOf(right.kind) ||
+      right.repositories.length - left.repositories.length,
   );
 }
 
@@ -317,7 +328,10 @@ function firstNonEmpty(...values: readonly (string | undefined)[]): string | und
   return value.length > 0 ? value : undefined;
 }
 
-function maxOptionalNumber(left: number | undefined, right: number | undefined): number | undefined {
+function maxOptionalNumber(
+  left: number | undefined,
+  right: number | undefined,
+): number | undefined {
   if (right === undefined) {
     return left;
   }
@@ -334,7 +348,7 @@ function relationshipState(
     readonly provenanceOnly?: boolean;
     readonly sourceFreshness?: string;
     readonly state?: string;
-  }
+  },
 ): string | undefined {
   const next = normalizedRelationshipState(evidence);
   if (next === undefined) {
@@ -357,7 +371,12 @@ function normalizedRelationshipState(evidence: {
     return "stale";
   }
   const state = nonEmpty(evidence.state, evidence.outcome).toLowerCase();
-  if (state === "stale" || state === "ambiguous" || state === "unresolved" || state === "rejected") {
+  if (
+    state === "stale" ||
+    state === "ambiguous" ||
+    state === "unresolved" ||
+    state === "rejected"
+  ) {
     return state;
   }
   if (evidence.provenanceOnly === true) {

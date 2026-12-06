@@ -162,7 +162,7 @@ function AppShell(): React.JSX.Element {
     const needle = query.toLowerCase();
     const repositoryId = repositorySearchTarget(repositoryCatalog.repositories, needle);
     if (repositoryId) {
-      navigate(repositorySearchDestination(location.pathname, repositoryId));
+      void navigate(repositorySearchDestination(location.pathname, repositoryId));
       return;
     }
     const service = visibleModel.services.find((row) =>
@@ -174,10 +174,10 @@ function AppShell(): React.JSX.Element {
     }
     const vulnerabilityId = vulnerabilitySearchTarget(visibleModel, needle);
     if (vulnerabilityId) {
-      navigate(`/vulnerabilities/${encodeURIComponent(vulnerabilityId)}`);
+      void navigate(`/vulnerabilities/${encodeURIComponent(vulnerabilityId)}`);
       return;
     }
-    navigate(`/explorer?q=${encodeURIComponent(query)}`);
+    void navigate(`/explorer?q=${encodeURIComponent(query)}`);
   }
 
   useEffect(() => {
@@ -337,7 +337,9 @@ function AppShell(): React.JSX.Element {
             {open ? (
               <SourcePopover
                 source={source}
-                onConnect={connect}
+                onConnect={(base, key) => {
+                  void connect(base, key);
+                }}
                 onDemo={activateDemo}
                 onClose={() => setOpen(false)}
               />

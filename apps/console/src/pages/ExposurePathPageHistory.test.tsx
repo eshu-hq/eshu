@@ -99,7 +99,12 @@ function ReplacementHistoryHarness({
   return (
     <>
       <ExposurePathPage client={client} services={serviceOptions()} />
-      <button onClick={() => navigate("/exposure?service=missing-service")} type="button">
+      <button
+        onClick={() => {
+          void navigate("/exposure?service=missing-service");
+        }}
+        type="button"
+      >
         Replace service parameter
       </button>
     </>
@@ -119,7 +124,7 @@ function DisconnectedReplacementHistoryHarness({
       <button
         onClick={() => {
           setActiveClient(undefined);
-          navigate("/exposure?service=missing-service");
+          void navigate("/exposure?service=missing-service");
         }}
         type="button"
       >
@@ -142,7 +147,7 @@ function DisconnectedHistoryHarness({
       <button
         onClick={() => {
           setActiveClient(undefined);
-          navigate("/exposure");
+          void navigate("/exposure");
         }}
         type="button"
       >

@@ -47,24 +47,23 @@ interface ServiceStoryDependency {
 
 export function serviceContextFromStoryDossier(
   story: ServiceStoryDossierResponse,
-  fallbackName: string
+  fallbackName: string,
 ): ServiceContextResponse {
   const serviceName = nonEmpty(
     story.service_identity?.service_name,
     story.service_name,
-    fallbackName
+    fallbackName,
   );
   const rawArtifacts = story.deployment_evidence?.artifacts ?? [];
-  const laneArtifacts = rawArtifacts.length > 0
-    ? []
-    : (story.deployment_lanes ?? []).flatMap((lane) =>
-      syntheticArtifactsFromLane(lane)
-    );
+  const laneArtifacts =
+    rawArtifacts.length > 0
+      ? []
+      : (story.deployment_lanes ?? []).flatMap((lane) => syntheticArtifactsFromLane(lane));
   return {
     api_surface: story.api_surface,
     consumer_repositories: consumerRows(story.downstream_consumers),
     content_consumers: consumerRows({
-      content_consumers: story.downstream_consumers?.content_consumers
+      content_consumers: story.downstream_consumers?.content_consumers,
     }),
     dependencies: (story.upstream_dependencies ?? []).map((dependency) => ({
       confidence: dependency.confidence,
@@ -72,36 +71,34 @@ export function serviceContextFromStoryDossier(
       rationale: dependency.rationale,
       resolved_id: dependency.resolved_id,
       target_name: nonEmpty(dependency.target, dependency.source),
-      type: nonEmpty(dependency.relationship_type, "DEPENDS_ON")
+      type: nonEmpty(dependency.relationship_type, "DEPENDS_ON"),
     })),
     deployment_evidence: {
       artifact_count: rawArtifacts.length + laneArtifacts.length,
-      artifacts: [...rawArtifacts, ...laneArtifacts]
+      artifacts: [...rawArtifacts, ...laneArtifacts],
     },
     deployment_lanes: story.deployment_lanes,
     edge_runtime_evidence: story.edge_runtime_evidence,
     downstream_counts: {
       graphDependents: story.downstream_consumers?.graph_dependent_count,
-      references: story.downstream_consumers?.content_consumer_count
+      references: story.downstream_consumers?.content_consumer_count,
     },
     graph_dependents: consumerRows({
-      content_consumers: story.downstream_consumers?.graph_dependents
+      content_consumers: story.downstream_consumers?.graph_dependents,
     }),
     hostnames: story.hostnames,
     investigation: story.investigation,
-    instances: (story.deployment_lanes ?? []).flatMap((lane) =>
-      instancesFromLane(lane)
-    ),
+    instances: (story.deployment_lanes ?? []).flatMap((lane) => instancesFromLane(lane)),
     name: serviceName,
     network_paths: story.network_paths,
     repo_name: nonEmpty(story.service_identity?.repo_name, serviceName),
     result_limits: story.result_limits,
-    support_overview: story.support_overview
+    support_overview: story.support_overview,
   };
 }
 
 function syntheticArtifactsFromLane(
-  lane: NonNullable<ServiceStoryDossierResponse["deployment_lanes"]>[number]
+  lane: NonNullable<ServiceStoryDossierResponse["deployment_lanes"]>[number],
 ): NonNullable<NonNullable<ServiceContextResponse["deployment_evidence"]>["artifacts"]> {
   const family = artifactFamily(lane.lane_type);
   const evidenceKind = family === "terraform" ? "TERRAFORM_ECS_SERVICE" : "ARGOCD_GITOPS";
@@ -111,12 +108,12 @@ function syntheticArtifactsFromLane(
     evidence_kind: evidenceKind,
     relationship_type: lane.relationship_types?.[0],
     resolved_id: lane.resolved_ids?.[index] ?? lane.resolved_ids?.[0],
-    source_repo_name: repository
+    source_repo_name: repository,
   }));
 }
 
 function instancesFromLane(
-  lane: NonNullable<ServiceStoryDossierResponse["deployment_lanes"]>[number]
+  lane: NonNullable<ServiceStoryDossierResponse["deployment_lanes"]>[number],
 ): NonNullable<ServiceContextResponse["instances"]> {
   const environments = lane.environments?.length === 0 ? ["observed"] : lane.environments;
   return (environments ?? ["observed"]).map((environment) => ({
@@ -124,27 +121,26 @@ function instancesFromLane(
     platforms: [
       {
         platform_kind: nonEmpty(lane.lane_type, platformKind(lane.lane_type)),
-        platform_name: environment
-      }
-    ]
+        platform_name: environment,
+      },
+    ],
   }));
 }
 
 function consumerRows(
-  consumers: ServiceStoryDossierResponse["downstream_consumers"]
+  consumers: ServiceStoryDossierResponse["downstream_consumers"],
 ): ServiceContextResponse["consumer_repositories"] {
-  return [
-    ...(consumers?.content_consumers ?? []),
-    ...(consumers?.graph_dependents ?? [])
-  ].map((consumer) => ({
-    consumer_kinds: consumer.consumer_kinds,
-    evidence_kinds: consumer.evidence_kinds,
-    graph_relationship_types: consumer.graph_relationship_types,
-    matched_values: consumer.matched_values,
-    relationship_types: consumer.relationship_types,
-    repo_name: nonEmpty(consumer.repo_name, consumer.repository),
-    sample_paths: consumer.sample_paths
-  }));
+  return [...(consumers?.content_consumers ?? []), ...(consumers?.graph_dependents ?? [])].map(
+    (consumer) => ({
+      consumer_kinds: consumer.consumer_kinds,
+      evidence_kinds: consumer.evidence_kinds,
+      graph_relationship_types: consumer.graph_relationship_types,
+      matched_values: consumer.matched_values,
+      relationship_types: consumer.relationship_types,
+      repo_name: nonEmpty(consumer.repo_name, consumer.repository),
+      sample_paths: consumer.sample_paths,
+    }),
+  );
 }
 
 function artifactFamily(laneType: string | undefined): string {

@@ -7,15 +7,11 @@ interface EvidenceGridProps {
 }
 
 export function EvidenceGrid({ rows }: EvidenceGridProps): React.JSX.Element {
-  const [inspectedRow, setInspectedRow] = useState<string | undefined>(
-    rowKey(rows[0])
-  );
+  const [inspectedRow, setInspectedRow] = useState<string | undefined>(rowKey(rows[0]));
 
   if (rows.length === 0) {
     return (
-      <p className="inline-state">
-        Eshu has not published evidence rows for this entity yet.
-      </p>
+      <p className="inline-state">Eshu has not published evidence rows for this entity yet.</p>
     );
   }
 
@@ -58,9 +54,7 @@ export function EvidenceGrid({ rows }: EvidenceGridProps): React.JSX.Element {
             >
               Inspect evidence
             </button>
-            {isInspected ? (
-              <EvidenceDrilldownPanel row={row} />
-            ) : null}
+            {isInspected ? <EvidenceDrilldownPanel row={row} /> : null}
           </article>
         );
       })}
@@ -88,7 +82,7 @@ function EvidenceDrilldownPanel({ row }: { readonly row: EvidenceRow }): React.J
 }
 
 function EvidenceMetrics({
-  drilldown
+  drilldown,
 }: {
   readonly drilldown: EvidenceDrilldown;
 }): React.JSX.Element | null {
@@ -108,7 +102,7 @@ function EvidenceMetrics({
 }
 
 function EvidenceTableView({
-  drilldown
+  drilldown,
 }: {
   readonly drilldown: EvidenceDrilldown;
 }): React.JSX.Element | null {
@@ -131,9 +125,7 @@ function EvidenceTableView({
           {drilldown.table.rows.map((tableRow) => (
             <tr key={tableRow.id}>
               {drilldown.table?.columns.map((column) => (
-                <td key={`${tableRow.id}:${column.key}`}>
-                  {tableRow.cells[column.key] ?? ""}
-                </td>
+                <td key={`${tableRow.id}:${column.key}`}>{tableRow.cells[column.key] ?? ""}</td>
               ))}
             </tr>
           ))}

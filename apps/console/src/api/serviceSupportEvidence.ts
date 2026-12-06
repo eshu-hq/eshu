@@ -62,7 +62,7 @@ interface ServiceSupportEvidencePayload {
 
 /** Converts API support evidence into the console's display contract. */
 export function serviceSupportFromRecord(
-  record: ServiceSupportRecord | undefined
+  record: ServiceSupportRecord | undefined,
 ): ServiceSupportOverview | undefined {
   if (record === undefined) {
     return undefined;
@@ -76,10 +76,11 @@ export function serviceSupportFromRecord(
     ambiguousCount: record.ambiguous_count ?? 0,
     evidence,
     evidenceCount: record.evidence_count ?? evidence.length,
-    incidentRoutingCount: record.incident_routing_count ?? countFamily(evidence, "incident_routing."),
+    incidentRoutingCount:
+      record.incident_routing_count ?? countFamily(evidence, "incident_routing."),
     missingEvidence,
     truncated: record.coverage?.truncated ?? false,
-    workItemCount: record.work_item_count ?? countFamily(evidence, "work_item.")
+    workItemCount: record.work_item_count ?? countFamily(evidence, "work_item."),
   };
 }
 
@@ -97,7 +98,7 @@ function supportEvidenceRow(record: ServiceSupportEvidenceRecord): ServiceSuppor
     scopeId: optional(record.scope_id),
     sourceSystem: optional(record.source_system),
     sourceUrlText: optional(payload.url_redacted),
-    status: optional(payload.status_name, payload.status)
+    status: optional(payload.status_name, payload.status),
   };
 }
 
@@ -106,7 +107,7 @@ function supportEvidenceLabel(factKind: string, payload: ServiceSupportEvidenceP
     return `${providerLabel(payload.provider, "Work item")} ${nonEmpty(
       payload.work_item_key,
       payload.provider_work_item_id,
-      "evidence"
+      "evidence",
     )}`;
   }
   if (factKind.startsWith("incident_routing.")) {

@@ -69,7 +69,7 @@ export function SurfaceInventoryPage({
     };
   }, [client]);
 
-  const all = rows ?? [];
+  const all = useMemo(() => rows ?? [], [rows]);
   const filtered = useMemo(
     () =>
       all.filter((r) => {

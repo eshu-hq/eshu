@@ -27,7 +27,9 @@ describe("CollectorReadinessPage", () => {
     expect(screen.getByText("partial")).toBeInTheDocument();
     expect(screen.getByText("stale")).toBeInTheDocument();
     expect(screen.getByText("disabled")).toBeInTheDocument();
-    expect(screen.getByText("claim-driven collector registered with claims disabled")).toBeInTheDocument();
+    expect(
+      screen.getByText("claim-driven collector registered with claims disabled"),
+    ).toBeInTheDocument();
   });
 });
 
@@ -46,7 +48,7 @@ const rows: readonly CollectorReadinessRow[] = [
     reducerReadback: "available",
     sourceScope: "repository",
     state: "implemented",
-    stateLabel: "implemented"
+    stateLabel: "implemented",
   },
   {
     blockingGate: "runtime health degraded",
@@ -62,7 +64,7 @@ const rows: readonly CollectorReadinessRow[] = [
     reducerReadback: "pending",
     sourceScope: "account",
     state: "failed",
-    stateLabel: "failed"
+    stateLabel: "failed",
   },
   {
     blockingGate: "claim-driven collector registered with claims disabled",
@@ -78,7 +80,7 @@ const rows: readonly CollectorReadinessRow[] = [
     reducerReadback: "unavailable",
     sourceScope: "pagerduty_account",
     state: "gated",
-    stateLabel: "gated"
+    stateLabel: "gated",
   },
   {
     blockingGate: "missing reducer readback",
@@ -94,7 +96,7 @@ const rows: readonly CollectorReadinessRow[] = [
     reducerReadback: "pending",
     sourceScope: "workspace",
     state: "partial",
-    stateLabel: "partial"
+    stateLabel: "partial",
   },
   {
     blockingGate: "last proof is older than the promotion window",
@@ -110,7 +112,7 @@ const rows: readonly CollectorReadinessRow[] = [
     reducerReadback: "available",
     sourceScope: "workspace",
     state: "stale",
-    stateLabel: "stale"
+    stateLabel: "stale",
   },
   {
     blockingGate: "registration-only collector disabled by policy",
@@ -126,7 +128,7 @@ const rows: readonly CollectorReadinessRow[] = [
     reducerReadback: "unavailable",
     sourceScope: "attestation",
     state: "disabled",
-    stateLabel: "disabled"
+    stateLabel: "disabled",
   },
   {
     blockingGate: "hidden by active permission scope",
@@ -142,7 +144,7 @@ const rows: readonly CollectorReadinessRow[] = [
     reducerReadback: "unavailable",
     sourceScope: "cluster",
     state: "permission_hidden",
-    stateLabel: "permission hidden"
+    stateLabel: "permission hidden",
   },
   {
     blockingGate: "no configured instance for this collector family",
@@ -158,6 +160,6 @@ const rows: readonly CollectorReadinessRow[] = [
     reducerReadback: "unavailable",
     sourceScope: "vault_cluster",
     state: "unsupported",
-    stateLabel: "unsupported"
-  }
+    stateLabel: "unsupported",
+  },
 ];

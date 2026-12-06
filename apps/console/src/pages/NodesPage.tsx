@@ -91,7 +91,7 @@ export function NodesPage({
   function openNode(row: GraphEntityRow): void {
     const target = row.name || row.id;
     if (target === "") return;
-    navigate(`/explorer?q=${encodeURIComponent(target)}`);
+    void navigate(`/explorer?q=${encodeURIComponent(target)}`);
   }
 
   const kindCount = useMemo(() => kinds.reduce((sum, kind) => sum + kind.count, 0), [kinds]);

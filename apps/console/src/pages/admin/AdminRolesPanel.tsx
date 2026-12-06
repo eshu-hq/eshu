@@ -13,7 +13,7 @@ import type { EshuApiClient } from "../../api/client";
 import { Panel, Badge } from "../../components/atoms";
 
 export function AdminRolesPanel({
-  client
+  client,
 }: {
   readonly client?: EshuApiClient;
 }): React.JSX.Element {

@@ -35,7 +35,7 @@ describe("CapabilityMatrixPage", () => {
               proof_signals: [{ kind: "go_test", ref: "./internal/query" }],
               known_gaps: [],
               linked_issues: [],
-              console: true
+              console: true,
             },
             {
               capability: "platform_impact.cloud_resource_list",
@@ -48,13 +48,18 @@ describe("CapabilityMatrixPage", () => {
               proof_signals: [],
               known_gaps: ["no live provider"],
               linked_issues: [2700],
-              console: true
-            }
-          ]
+              console: true,
+            },
+          ],
         },
         error: null,
-        truth: { profile: "production", level: "exact", capability: "capability_catalog.list", freshness: { state: "fresh" } }
-      })
+        truth: {
+          profile: "production",
+          level: "exact",
+          capability: "capability_catalog.list",
+          freshness: { state: "fresh" },
+        },
+      }),
     } as unknown as EshuApiClient;
 
     render(<CapabilityMatrixPage client={client} />);
@@ -69,10 +74,16 @@ describe("CapabilityMatrixPage", () => {
   });
 
   it("renders an explicit unavailable state when the endpoint fails", async () => {
-    const client = { get: async () => { throw new Error("HTTP 503"); } } as unknown as EshuApiClient;
+    const client = {
+      get: async () => {
+        throw new Error("HTTP 503");
+      },
+    } as unknown as EshuApiClient;
     render(<CapabilityMatrixPage client={client} />);
     await waitFor(() =>
-      expect(screen.getByText("Capability catalog unavailable from this source.")).toBeInTheDocument()
+      expect(
+        screen.getByText("Capability catalog unavailable from this source."),
+      ).toBeInTheDocument(),
     );
   });
 });

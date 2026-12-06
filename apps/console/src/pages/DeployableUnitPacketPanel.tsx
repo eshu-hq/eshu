@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { EshuApiClient } from "../api/client";
 import {
   loadDeployableUnitPacket,
-  type InvestigationPacketResult
+  type InvestigationPacketResult,
 } from "../api/investigationPacket";
 import { Panel } from "../components/atoms";
 import { InvestigationEvidencePacketReader } from "../components/InvestigationEvidencePacketReader";
@@ -23,7 +23,7 @@ interface DeployableUnitPacketPanelProps {
 export function DeployableUnitPacketPanel({
   canLoad,
   client,
-  initial
+  initial,
 }: DeployableUnitPacketPanelProps): React.JSX.Element {
   const [form, setForm] = useState<DeployablePacketFormState>(initial);
   const [packet, setPacket] = useState<InvestigationPacketResult | null>(null);
@@ -51,26 +51,34 @@ export function DeployableUnitPacketPanel({
       generationId,
       maxSourceFacts: 50,
       repositoryId: cleanInput(form.repositoryId),
-      scopeId
-    }).then((result) => {
-      setPacket(result);
-      setBusy(false);
-    }).catch((err: unknown) => {
-      setPacket(null);
-      setBusy(false);
-      setError(err instanceof Error ? err.message : "failed to load deployable-unit packet");
-    });
+      scopeId,
+    })
+      .then((result) => {
+        setPacket(result);
+        setBusy(false);
+      })
+      .catch((err: unknown) => {
+        setPacket(null);
+        setBusy(false);
+        setError(err instanceof Error ? err.message : "failed to load deployable-unit packet");
+      });
   }
 
   return (
-    <Panel className="mt" title="Deployable-unit packet" sub="Bounded admission truth from the shared investigation packet route">
+    <Panel
+      className="mt"
+      title="Deployable-unit packet"
+      sub="Bounded admission truth from the shared investigation packet route"
+    >
       <form className="impact-query" onSubmit={loadPacket}>
         <label>
           <span>Scope ID</span>
           <input
             aria-label="Packet scope ID"
             className="popover-input mono"
-            onChange={(event) => setForm((current) => ({ ...current, scopeId: event.target.value }))}
+            onChange={(event) =>
+              setForm((current) => ({ ...current, scopeId: event.target.value }))
+            }
             placeholder="scope_id"
             value={form.scopeId}
           />
@@ -80,7 +88,9 @@ export function DeployableUnitPacketPanel({
           <input
             aria-label="Packet generation ID"
             className="popover-input mono"
-            onChange={(event) => setForm((current) => ({ ...current, generationId: event.target.value }))}
+            onChange={(event) =>
+              setForm((current) => ({ ...current, generationId: event.target.value }))
+            }
             placeholder="generation_id"
             value={form.generationId}
           />
@@ -90,7 +100,9 @@ export function DeployableUnitPacketPanel({
           <input
             aria-label="Packet repository ID"
             className="popover-input mono"
-            onChange={(event) => setForm((current) => ({ ...current, repositoryId: event.target.value }))}
+            onChange={(event) =>
+              setForm((current) => ({ ...current, repositoryId: event.target.value }))
+            }
             placeholder="optional repository_id"
             value={form.repositoryId}
           />
@@ -113,7 +125,7 @@ export function packetFormFromSearch(searchParams: URLSearchParams): DeployableP
   return {
     generationId: searchParams.get("generation_id") ?? "",
     repositoryId: searchParams.get("repository_id") ?? searchParams.get("repo_id") ?? "",
-    scopeId: searchParams.get("scope_id") ?? ""
+    scopeId: searchParams.get("scope_id") ?? "",
   };
 }
 

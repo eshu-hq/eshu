@@ -113,7 +113,12 @@ interface IngesterWire {
 }
 interface FreshnessWire {
   readonly state?: string;
-  readonly generations?: { readonly active?: number; readonly pending?: number; readonly superseded?: number; readonly failed?: number };
+  readonly generations?: {
+    readonly active?: number;
+    readonly pending?: number;
+    readonly superseded?: number;
+    readonly failed?: number;
+  };
   readonly pending_projection?: { readonly outstanding?: number; readonly dead_letter?: number };
 }
 
@@ -125,9 +130,15 @@ const unavailableOverview: StatusOverview = {
   indexStatusLabel: "unavailable",
   repositories: 0,
   collectors: [],
-  pipeline: { state: "unknown", activeGenerations: 0, pendingGenerations: 0, pendingProjection: 0, deadLetters: 0 },
+  pipeline: {
+    state: "unknown",
+    activeGenerations: 0,
+    pendingGenerations: 0,
+    pendingProjection: 0,
+    deadLetters: 0,
+  },
   queue: { outstanding: 0, inFlight: 0, deadLetter: 0, succeeded: 0 },
-  provenance: "unavailable"
+  provenance: "unavailable",
 };
 
 // loadStatusOverview fetches all four bounded status surfaces concurrently and
@@ -141,9 +152,14 @@ const unavailableOverview: StatusOverview = {
 // the optional reads have been running in parallel the whole time, so we
 // collect them with Promise.all and the total wall time is bounded by the
 // slowest single read (~2.1s) rather than the serial sum (~6.3s).
-export async function loadStatusOverview(client: EshuApiClient, clock: Clock = Date.now): Promise<StatusOverview> {
+export async function loadStatusOverview(
+  client: EshuApiClient,
+  clock: Clock = Date.now,
+): Promise<StatusOverview> {
   // Start all reads concurrently before awaiting any of them.
-  const readinessPromise = client.get<ReadinessWire>("/api/v0/status/collector-readiness").catch(() => null);
+  const readinessPromise = client
+    .get<ReadinessWire>("/api/v0/status/collector-readiness")
+    .catch(() => null);
   const indexStatusPromise = optionalJson<IndexStatusWire>(client, "/api/v0/index-status");
   const freshnessPromise = optionalFreshness(client);
   const ingestersPromise = optionalJson<IngesterWire>(client, "/api/v0/status/ingesters");
@@ -152,7 +168,8 @@ export async function loadStatusOverview(client: EshuApiClient, clock: Clock = D
   // without waiting for the optional reads (fast-fail: avoids blocking on a
   // slow/hung optional endpoint when the required endpoint already rejected).
   const readinessResult = await readinessPromise;
-  if (!readinessResult || readinessResult.error || !readinessResult.data) return unavailableOverview;
+  if (!readinessResult || readinessResult.error || !readinessResult.data)
+    return unavailableOverview;
   const readiness = readinessResult.data;
 
   // Required read succeeded — collect the optional reads that have been
@@ -161,7 +178,7 @@ export async function loadStatusOverview(client: EshuApiClient, clock: Clock = D
   const [indexStatus, freshness, ingesters] = await Promise.all([
     indexStatusPromise,
     freshnessPromise,
-    ingestersPromise
+    ingestersPromise,
   ]);
 
   const now = clock();
@@ -182,7 +199,7 @@ export async function loadStatusOverview(client: EshuApiClient, clock: Clock = D
     collectors,
     pipeline,
     queue,
-    provenance: "live"
+    provenance: "live",
   };
 }
 
@@ -191,20 +208,24 @@ function collectorRow(
   instances: readonly CoordinatorInstanceWire[],
   backpressure: readonly BackpressureWire[],
   volumes: ReadonlyMap<string, number>,
-  now: number
+  now: number,
 ): StatusCollectorRow {
   const kind = clean(row.collector_kind) || "collector";
   const instanceId = clean(row.instance_id) || kind;
-  const instance = instances.find((i) => clean(i.instance_id) === instanceId)
-    ?? instances.find((i) => clean(i.collector_kind) === kind);
-  const bp = backpressure.find((b) => clean(b.collector_instance_id) === instanceId)
-    ?? backpressure.find((b) => clean(b.collector_kind) === kind);
+  const instance =
+    instances.find((i) => clean(i.instance_id) === instanceId) ??
+    instances.find((i) => clean(i.collector_kind) === kind);
+  const bp =
+    backpressure.find((b) => clean(b.collector_instance_id) === instanceId) ??
+    backpressure.find((b) => clean(b.collector_kind) === kind);
 
   const pending = finite(bp?.pending);
   const claimed = finite(bp?.claimed) + finite(bp?.retrying);
   const deadLetter = finite(bp?.dead_letter);
   const workItems = pending + claimed;
-  const disabled = instance ? instance.enabled === false || clean(instance.deactivated_at) !== "" : false;
+  const disabled = instance
+    ? instance.enabled === false || clean(instance.deactivated_at) !== ""
+    : false;
   // Any promotion_state that is not an actively-running collector is treated as
   // stalled.  "implemented" and "partial" mean the family is live; everything
   // else (failed, stale, gated, disabled, unsupported, permission_hidden, or
@@ -225,7 +246,7 @@ function collectorRow(
     progress: catchUpProgress(state, workItems, deadLetter),
     workItems,
     volume: volumes.get(instanceId) ?? volumes.get(kind) ?? null,
-    lastRunLabel: relativeAge(instance?.last_observed_at, now)
+    lastRunLabel: relativeAge(instance?.last_observed_at, now),
   };
 }
 
@@ -248,7 +269,11 @@ function collectorState(input: {
 // catchUpProgress maps a collector to a [0,1] bar. Up-to-date is full; stalled is
 // empty; catching-up shrinks as outstanding work grows (a soft, bounded curve so
 // a large backlog never reads as "almost done").
-function catchUpProgress(state: StatusCollectorState, workItems: number, deadLetter: number): number {
+function catchUpProgress(
+  state: StatusCollectorState,
+  workItems: number,
+  deadLetter: number,
+): number {
   if (state === "up_to_date") return 1;
   if (state === "stalled") return deadLetter > 0 ? 0.05 : 0;
   // catching up: 1/(1+work/50) keeps small backlogs near full and large ones low.
@@ -258,14 +283,19 @@ function catchUpProgress(state: StatusCollectorState, workItems: number, deadLet
 // indexingPercent is the hero number. It blends queue drain progress with the
 // pipeline generation backlog so it reads ~100% when everything is caught up and
 // drops under live indexing. Bounded to [0,100].
-function indexingPercent(collectors: readonly StatusCollectorRow[], queue: StatusQueue, pipeline: StatusPipeline): number {
+function indexingPercent(
+  collectors: readonly StatusCollectorRow[],
+  queue: StatusQueue,
+  pipeline: StatusPipeline,
+): number {
   const queueTotal = queue.outstanding + queue.inFlight + queue.succeeded;
   const queueRatio = queueTotal > 0 ? queue.succeeded / queueTotal : 1;
   const genTotal = pipeline.activeGenerations + pipeline.pendingGenerations;
   const genRatio = genTotal > 0 ? pipeline.activeGenerations / genTotal : 1;
-  const collectorRatio = collectors.length > 0
-    ? collectors.filter((c) => c.state === "up_to_date").length / collectors.length
-    : 1;
+  const collectorRatio =
+    collectors.length > 0
+      ? collectors.filter((c) => c.state === "up_to_date").length / collectors.length
+      : 1;
   const blended = (queueRatio + genRatio + collectorRatio) / 3;
   return Math.round(Math.max(0, Math.min(1, blended)) * 100);
 }
@@ -275,20 +305,26 @@ function queueFromWire(queue: QueueWire | undefined): StatusQueue {
     outstanding: finite(queue?.outstanding) || finite(queue?.pending),
     inFlight: finite(queue?.in_flight),
     deadLetter: finite(queue?.dead_letter),
-    succeeded: finite(queue?.succeeded)
+    succeeded: finite(queue?.succeeded),
   };
 }
 
 function pipelineFromWire(freshness: FreshnessWire | null): StatusPipeline {
   if (!freshness) {
-    return { state: "unknown", activeGenerations: 0, pendingGenerations: 0, pendingProjection: 0, deadLetters: 0 };
+    return {
+      state: "unknown",
+      activeGenerations: 0,
+      pendingGenerations: 0,
+      pendingProjection: 0,
+      deadLetters: 0,
+    };
   }
   return {
     state: pipelineState(freshness.state),
     activeGenerations: finite(freshness.generations?.active),
     pendingGenerations: finite(freshness.generations?.pending),
     pendingProjection: finite(freshness.pending_projection?.outstanding),
-    deadLetters: finite(freshness.pending_projection?.dead_letter)
+    deadLetters: finite(freshness.pending_projection?.dead_letter),
   };
 }
 
@@ -312,7 +348,11 @@ function ingesterVolumes(ingesters: IngesterWire | null): ReadonlyMap<string, nu
 
 // scheduleLabel maps a collector kind (and its coordinator mode / claim state)
 // to the human cadence the operator recognises, e.g. "5m poll" or "stream".
-function scheduleLabel(kind: string, mode: string | undefined, claimState: string | undefined): string {
+function scheduleLabel(
+  kind: string,
+  mode: string | undefined,
+  claimState: string | undefined,
+): string {
   const cleanMode = clean(mode);
   if (cleanMode === "stream" || cleanMode === "watch") return cleanMode;
   const known = SCHEDULE_BY_KIND[kind];
@@ -338,7 +378,7 @@ const SCHEDULE_BY_KIND: Readonly<Record<string, string>> = {
   grafana: "30m claim",
   loki: "30m claim",
   sbom_attestation: "on-publish",
-  synthetics: "5m poll"
+  synthetics: "5m poll",
 };
 
 // relativeAge renders a coordinator last_observed_at into a compact age such as
@@ -390,7 +430,11 @@ async function optionalFreshness(client: EshuApiClient): Promise<FreshnessWire |
 }
 
 function titleCase(kind: string): string {
-  return kind.split(/[_-]/).filter(Boolean).map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`).join(" ");
+  return kind
+    .split(/[_-]/)
+    .filter(Boolean)
+    .map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`)
+    .join(" ");
 }
 
 function clean(value: string | null | undefined): string {

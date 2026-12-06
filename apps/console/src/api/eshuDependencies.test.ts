@@ -11,14 +11,14 @@ describe("loadDependencies", () => {
         error: {
           code: "unsupported_runtime_profile",
           message: "dependency graph is unavailable in this profile",
-          capability: "dependencies.list"
+          capability: "dependencies.list",
         },
-        truth: null
-      })
+        truth: null,
+      }),
     } as unknown as EshuApiClient;
 
     await expect(loadDependencies(client, { direction: "forward", limit: 50 })).rejects.toThrow(
-      "unsupported_runtime_profile"
+      "unsupported_runtime_profile",
     );
   });
 });

@@ -18,12 +18,12 @@ export interface ServiceReportResult {
 // returns the error with `emptyServiceInvestigation`.
 export async function loadServiceInvestigation(
   client: EshuApiClient,
-  serviceName: string
+  serviceName: string,
 ): Promise<ServiceReportResult> {
   const trimmed = serviceName.trim();
   try {
     const env = await client.get<ServiceInvestigationResponse>(
-      `/api/v0/investigations/services/${encodeURIComponent(trimmed)}`
+      `/api/v0/investigations/services/${encodeURIComponent(trimmed)}`,
     );
     if (env.error !== null || env.data === null) {
       return reportError(trimmed, env.error ?? requestFailedError());
@@ -34,7 +34,7 @@ export async function loadServiceInvestigation(
       investigation: normalizeServiceInvestigation(env.data),
       serviceName: trimmed,
       storyPath: env.data.service_story_path ?? "",
-      truth: env.truth
+      truth: env.truth,
     };
   } catch (error) {
     // The client throws EshuApiHttpError on non-2xx (404/400/409/5xx) and on
@@ -51,7 +51,7 @@ function reportError(serviceName: string, error: EshuError): ServiceReportResult
     investigation: emptyServiceInvestigation,
     serviceName,
     storyPath: "",
-    truth: null
+    truth: null,
   };
 }
 
@@ -65,7 +65,7 @@ function eshuErrorFromThrown(error: unknown): EshuError {
 function requestFailedError(error?: unknown): EshuError {
   return {
     code: "request_failed",
-    message: error instanceof Error ? error.message : "service investigation request failed"
+    message: error instanceof Error ? error.message : "service investigation request failed",
   };
 }
 
@@ -142,23 +142,23 @@ export const emptyServiceInvestigation: ServiceInvestigation = {
     repositoryCount: 0,
     repositoriesWithEvidence: 0,
     state: "unknown",
-    truncated: false
+    truncated: false,
   },
   evidenceFamilies: [],
   findings: [],
   nextCalls: [],
-  repositories: []
+  repositories: [],
 };
 
 export function normalizeServiceInvestigation(
-  response: ServiceInvestigationResponse | undefined
+  response: ServiceInvestigationResponse | undefined,
 ): ServiceInvestigation {
   if (response === undefined) {
     return emptyServiceInvestigation;
   }
   const coverage = response.coverage_summary ?? {};
   const repositories = repositoryRows(
-    response.repositories_with_evidence ?? response.repositories_considered ?? []
+    response.repositories_with_evidence ?? response.repositories_considered ?? [],
   );
   return {
     coverage: {
@@ -166,30 +166,30 @@ export function normalizeServiceInvestigation(
       repositoryCount: coverage.repository_count ?? repositories.length,
       repositoriesWithEvidence: coverage.repositories_with_evidence_count ?? repositories.length,
       state: nonEmpty(coverage.state, "unknown"),
-      truncated: coverage.truncated ?? false
+      truncated: coverage.truncated ?? false,
     },
     evidenceFamilies: response.evidence_families_found ?? [],
     findings: (response.investigation_findings ?? []).map((finding) => ({
       family: nonEmpty(finding.family, "evidence"),
       path: nonEmpty(finding.evidence_path),
-      summary: nonEmpty(finding.summary, "Evidence observed.")
+      summary: nonEmpty(finding.summary, "Evidence observed."),
     })),
     nextCalls: (response.recommended_next_calls ?? []).map((call) => ({
       arguments: call.arguments ?? {},
       reason: nonEmpty(call.reason, "Use this call for drilldown evidence."),
-      tool: nonEmpty(call.tool, "tool")
+      tool: nonEmpty(call.tool, "tool"),
     })),
-    repositories
+    repositories,
   };
 }
 
 function repositoryRows(
-  repositories: readonly InvestigationRepositoryRecord[]
+  repositories: readonly InvestigationRepositoryRecord[],
 ): readonly ServiceInvestigationRepository[] {
   return repositories.map((repository) => ({
     evidenceFamilies: repository.evidence_families ?? [],
     name: nonEmpty(repository.repo_name, "repository"),
-    roles: repository.roles ?? []
+    roles: repository.roles ?? [],
   }));
 }
 

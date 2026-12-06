@@ -12,25 +12,47 @@ describe("collectorReadiness", () => {
         return {
           data: {
             readiness: [
-              readinessRow("git", "Git Repository", "implemented", { evidence_sources: ["source_facts", "reducer_facts"], observation_count: 42, reducer_readback: "available" }),
-              readinessRow("aws", "AWS Cloud", "failed", { health: "degraded", blockers: ["runtime health degraded: credential denied"] }),
-              readinessRow("pagerduty", "PagerDuty", "gated", { claim_state: "direct", blockers: ["claim-driven collector registered with claims disabled"] }),
-              readinessRow("jira", "Jira", "stale", { last_proof_at: "2026-06-18T12:00:00Z", observation_count: 4 }),
-              readinessRow("sbom_attestation", "SBOM Attestation", "disabled", { claim_state: "registration_only" }),
-              readinessRow("kubernetes_live", "Kubernetes Live", "permission_hidden", { blockers: ["hidden by active permission scope"] }),
-              readinessRow("vault_live", "Vault Live", "unsupported", { blockers: ["no configured instance for this collector family"] }),
-              readinessRow("grafana", "Grafana", "partial", { evidence_sources: ["source_facts"], reducer_readback: "pending" })
-            ]
+              readinessRow("git", "Git Repository", "implemented", {
+                evidence_sources: ["source_facts", "reducer_facts"],
+                observation_count: 42,
+                reducer_readback: "available",
+              }),
+              readinessRow("aws", "AWS Cloud", "failed", {
+                health: "degraded",
+                blockers: ["runtime health degraded: credential denied"],
+              }),
+              readinessRow("pagerduty", "PagerDuty", "gated", {
+                claim_state: "direct",
+                blockers: ["claim-driven collector registered with claims disabled"],
+              }),
+              readinessRow("jira", "Jira", "stale", {
+                last_proof_at: "2026-06-18T12:00:00Z",
+                observation_count: 4,
+              }),
+              readinessRow("sbom_attestation", "SBOM Attestation", "disabled", {
+                claim_state: "registration_only",
+              }),
+              readinessRow("kubernetes_live", "Kubernetes Live", "permission_hidden", {
+                blockers: ["hidden by active permission scope"],
+              }),
+              readinessRow("vault_live", "Vault Live", "unsupported", {
+                blockers: ["no configured instance for this collector family"],
+              }),
+              readinessRow("grafana", "Grafana", "partial", {
+                evidence_sources: ["source_facts"],
+                reducer_readback: "pending",
+              }),
+            ],
           },
           error: null,
           truth: {
             capability: "collector_readiness",
             freshness: { state: "fresh" },
             level: "exact",
-            profile: "local_full_stack"
-          }
+            profile: "local_full_stack",
+          },
         };
-      }
+      },
     } as unknown as EshuApiClient;
 
     const result = await loadCollectorReadiness(client);
@@ -45,12 +67,18 @@ describe("collectorReadiness", () => {
       "disabled",
       "permission_hidden",
       "unsupported",
-      "partial"
+      "partial",
     ]);
-    expect(result.rows.find((row) => row.kind === "aws")?.blockingGate).toBe("runtime health degraded: credential denied");
+    expect(result.rows.find((row) => row.kind === "aws")?.blockingGate).toBe(
+      "runtime health degraded: credential denied",
+    );
     expect(result.rows.find((row) => row.kind === "git")?.lastProof).toBe("42 observations");
-    expect(result.rows.find((row) => row.kind === "jira")?.lastProof).toBe("4 observations at 2026-06-18T12:00:00Z");
-    expect(result.rows.find((row) => row.kind === "kubernetes_live")?.stateLabel).toBe("permission hidden");
+    expect(result.rows.find((row) => row.kind === "jira")?.lastProof).toBe(
+      "4 observations at 2026-06-18T12:00:00Z",
+    );
+    expect(result.rows.find((row) => row.kind === "kubernetes_live")?.stateLabel).toBe(
+      "permission hidden",
+    );
     expect(result.rows.find((row) => row.kind === "vault_live")?.stateLabel).toBe("unsupported");
   });
 });
@@ -59,7 +87,7 @@ function readinessRow(
   collectorKind: string,
   displayName: string,
   promotionState: string,
-  extra: Record<string, unknown> = {}
+  extra: Record<string, unknown> = {},
 ): Record<string, unknown> {
   return {
     claim_driven: true,
@@ -75,6 +103,6 @@ function readinessRow(
     source_scope: "scope",
     source_systems: [],
     telemetry_handles: ["collector.observe"],
-    ...extra
+    ...extra,
   };
 }

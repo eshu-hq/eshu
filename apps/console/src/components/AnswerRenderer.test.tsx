@@ -4,7 +4,7 @@ import { AnswerRenderer } from "./AnswerRenderer";
 import {
   normalizeAnswerCompanion,
   normalizeCitationPacket,
-  type EvidenceCitationPacket
+  type EvidenceCitationPacket,
 } from "../api/answerPacket";
 import { normalizeVisualizationPacket, type VisualizationPacket } from "../api/answerVisualization";
 import type { EshuTruth } from "../api/envelope";
@@ -17,12 +17,12 @@ describe("AnswerRenderer", () => {
         answer={supportedAnswerFixture()}
         graph={answerGraph}
         title="Answer evidence"
-      />
+      />,
     );
 
     expect(screen.getByRole("heading", { name: "Answer evidence" })).toBeInTheDocument();
     expect(
-      screen.getByText("catalog-api reaches the lead queue through postLead.")
+      screen.getByText("catalog-api reaches the lead queue through postLead."),
     ).toBeInTheDocument();
     expect(screen.getAllByTitle("Truth: derived").length).toBeGreaterThan(0);
     expect(screen.getAllByTitle("Freshness: fresh").length).toBeGreaterThan(0);
@@ -31,7 +31,7 @@ describe("AnswerRenderer", () => {
     const sourceLink = screen.getAllByRole("link", { name: "server/routes/leads.ts:42" })[0];
     expect(sourceLink).toHaveAttribute(
       "href",
-      "/repositories/catalog-api/source?path=server%2Froutes%2Fleads.ts&lineStart=42"
+      "/repositories/catalog-api/source?path=server%2Froutes%2Fleads.ts&lineStart=42",
     );
     expect(screen.getAllByText("entity:postLead").length).toBeGreaterThan(0);
 
@@ -44,16 +44,16 @@ describe("AnswerRenderer", () => {
   it("renders unsupported and missing-evidence states without bare confident prose", () => {
     const answer = normalizeAnswerCompanion({
       answerMetadata: {
-        missing_evidence: ["no graph target resolved"]
+        missing_evidence: ["no graph target resolved"],
       },
       answerPacket: {
         missing_evidence: ["no graph target resolved"],
         summary: "catalog-api has no downstream impact",
         supported: false,
         truth_class: "unsupported",
-        unsupported_reasons: ["scope_not_found"]
+        unsupported_reasons: ["scope_not_found"],
       },
-      routeTruth: null
+      routeTruth: null,
     });
 
     render(<AnswerRenderer answer={answer} title="Answer evidence" />);
@@ -72,11 +72,13 @@ describe("AnswerRenderer", () => {
         citationPacket={packetReaderCitationFixture()}
         title="Answer evidence"
         visualizationPacket={packetReaderVisualizationFixture()}
-      />
+      />,
     );
 
     const reader = screen.getByRole("region", { name: "Evidence packet reader" });
-    expect(within(reader).getByRole("heading", { name: "Evidence packet reader" })).toBeInTheDocument();
+    expect(
+      within(reader).getByRole("heading", { name: "Evidence packet reader" }),
+    ).toBeInTheDocument();
 
     expect(within(reader).getByText("5 of 12 citations resolved")).toBeInTheDocument();
     expect(within(reader).getByText("truncated packet")).toBeInTheDocument();
@@ -84,9 +86,11 @@ describe("AnswerRenderer", () => {
     expect(within(reader).getByText("1 edge dropped")).toBeInTheDocument();
 
     const sourceFacts = within(reader).getByRole("region", { name: "Source facts" });
-    expect(within(sourceFacts).getByRole("link", { name: "server/routes/leads.ts:42" })).toHaveAttribute(
+    expect(
+      within(sourceFacts).getByRole("link", { name: "server/routes/leads.ts:42" }),
+    ).toHaveAttribute(
       "href",
-      "/repositories/catalog-api/source?path=server%2Froutes%2Fleads.ts&lineStart=42"
+      "/repositories/catalog-api/source?path=server%2Froutes%2Fleads.ts&lineStart=42",
     );
     expect(within(sourceFacts).getByText("docs/runbook.md:7")).toBeInTheDocument();
 
@@ -101,7 +105,9 @@ describe("AnswerRenderer", () => {
 
     const semanticLabels = within(reader).getByRole("region", { name: "Semantic labels" });
     expect(within(semanticLabels).getByText("semantic route label")).toBeInTheDocument();
-    expect(within(semanticLabels).getByText("policy-gated semantic observation")).toBeInTheDocument();
+    expect(
+      within(semanticLabels).getByText("policy-gated semantic observation"),
+    ).toBeInTheDocument();
 
     const missingEvidence = within(reader).getByRole("region", { name: "Missing evidence" });
     expect(within(missingEvidence).getByText("runtime traces")).toBeInTheDocument();
@@ -114,7 +120,7 @@ describe("AnswerRenderer", () => {
         answer={supportedAnswerFixture()}
         citationPacket={missingOnlyCitationFixture()}
         title="Answer evidence"
-      />
+      />,
     );
 
     const reader = screen.getByRole("region", { name: "Evidence packet reader" });
@@ -128,7 +134,7 @@ describe("AnswerRenderer", () => {
 const answerGraph: GraphModel = {
   edges: [
     { layer: "runtime", s: "service:catalog-api", t: "workload:catalog-api", verb: "DEPLOYS_TO" },
-    { layer: "ops", s: "workload:catalog-api", t: "queue:lead", verb: "PUBLISHES_TO" }
+    { layer: "ops", s: "workload:catalog-api", t: "queue:lead", verb: "PUBLISHES_TO" },
   ],
   nodes: [
     {
@@ -137,23 +143,23 @@ const answerGraph: GraphModel = {
       id: "service:catalog-api",
       kind: "service",
       label: "catalog-api",
-      sub: "service"
+      sub: "service",
     },
     {
       col: 1,
       id: "workload:catalog-api",
       kind: "workload",
       label: "catalog-api",
-      sub: "runtime"
+      sub: "runtime",
     },
     {
       col: 2,
       id: "queue:lead",
       kind: "datastore",
       label: "lead-queue",
-      sub: "ops"
-    }
-  ]
+      sub: "ops",
+    },
+  ],
 };
 
 function supportedAnswerFixture() {
@@ -165,9 +171,9 @@ function supportedAnswerFixture() {
           evidence_family: "source",
           kind: "entity",
           repo_id: "catalog-api",
-          reason: "route handler entity"
-        }
-      ]
+          reason: "route handler entity",
+        },
+      ],
     },
     answerPacket: {
       evidence_handles: [
@@ -177,15 +183,15 @@ function supportedAnswerFixture() {
           reason: "route handler evidence",
           relative_path: "server/routes/leads.ts",
           repo_id: "catalog-api",
-          start_line: 42
-        }
+          start_line: 42,
+        },
       ],
       primary_tool: "find_change_surface",
       recommended_next_calls: [
         {
           reason: "cite the source rows",
-          tool: "build_evidence_citation_packet"
-        }
+          tool: "build_evidence_citation_packet",
+        },
       ],
       summary: "catalog-api reaches the lead queue through postLead.",
       supported: true,
@@ -194,17 +200,17 @@ function supportedAnswerFixture() {
         capability: "platform_impact.change_surface",
         freshness: { state: "fresh" },
         level: "derived",
-        profile: "local_authoritative"
+        profile: "local_authoritative",
       },
-      truth_class: "derived"
+      truth_class: "derived",
     },
     routeTruth: {
       basis: "hybrid",
       capability: "platform_impact.change_surface",
       freshness: { state: "fresh" },
       level: "derived",
-      profile: "local_authoritative"
-    }
+      profile: "local_authoritative",
+    },
   });
 }
 
@@ -216,18 +222,18 @@ function packetReaderAnswerFixture() {
           entity_id: "reducer_admission:workload-linked",
           evidence_family: "reducer_decision",
           kind: "decision",
-          reason: "reducer admission"
+          reason: "reducer admission",
         },
         {
           entity_id: "semantic:route-handler",
           evidence_family: "semantic_label",
           kind: "semantic",
-          reason: "semantic route label"
-        }
+          reason: "semantic route label",
+        },
       ],
       limitations: ["policy-gated semantic observation"],
       missing_evidence: ["runtime traces"],
-      truncated: true
+      truncated: true,
     },
     answerPacket: {
       evidence_handles: [
@@ -237,8 +243,8 @@ function packetReaderAnswerFixture() {
           reason: "route handler source fact",
           relative_path: "server/routes/leads.ts",
           repo_id: "catalog-api",
-          start_line: 42
-        }
+          start_line: 42,
+        },
       ],
       partial: true,
       primary_route: "POST /api/v0/impact/change-surface/investigate",
@@ -246,9 +252,9 @@ function packetReaderAnswerFixture() {
       supported: true,
       truth: routeTruth,
       truth_class: "derived",
-      truncated: true
+      truncated: true,
     },
-    routeTruth
+    routeTruth,
   });
 }
 
@@ -263,7 +269,7 @@ function packetReaderCitationFixture(): EvidenceCitationPacket {
           reason: "route handler source fact",
           relative_path: "server/routes/leads.ts",
           repo_id: "catalog-api",
-          start_line: 42
+          start_line: 42,
         },
         {
           citation_id: "citation-source-2",
@@ -272,8 +278,8 @@ function packetReaderCitationFixture(): EvidenceCitationPacket {
           reason: "operator runbook source fact",
           relative_path: "docs/runbook.md",
           repo_id: "catalog-api",
-          start_line: 7
-        }
+          start_line: 7,
+        },
       ],
       coverage: {
         input_handle_count: 12,
@@ -282,18 +288,18 @@ function packetReaderCitationFixture(): EvidenceCitationPacket {
         query_shape: "evidence_citation_packet",
         resolved_count: 5,
         source_backend: "content_store",
-        truncated: true
+        truncated: true,
       },
       missing_handles: [
         {
           entity_id: "image provenance",
           evidence_family: "source_fact",
           kind: "entity",
-          reason: "image provenance"
-        }
-      ]
+          reason: "image provenance",
+        },
+      ],
     },
-    routeTruth
+    routeTruth,
   );
 }
 
@@ -308,8 +314,8 @@ function missingOnlyCitationFixture(): EvidenceCitationPacket {
           reason: "route handler source fact",
           relative_path: "server/routes/leads.ts",
           repo_id: "catalog-api",
-          start_line: 42
-        }
+          start_line: 42,
+        },
       ],
       coverage: {
         input_handle_count: 2,
@@ -318,18 +324,18 @@ function missingOnlyCitationFixture(): EvidenceCitationPacket {
         query_shape: "evidence_citation_packet",
         resolved_count: 1,
         source_backend: "content_store",
-        truncated: false
+        truncated: false,
       },
       missing_handles: [
         {
           entity_id: "unresolved deployment evidence",
           evidence_family: "source_fact",
           kind: "entity",
-          reason: "unresolved deployment evidence"
-        }
-      ]
+          reason: "unresolved deployment evidence",
+        },
+      ],
     },
-    routeTruth
+    routeTruth,
   );
 }
 
@@ -343,12 +349,12 @@ function packetReaderVisualizationFixture(): VisualizationPacket {
         truncation: {
           dropped_edge_count: 1,
           dropped_node_count: 2,
-          truncated: true
+          truncated: true,
         },
-        view: "evidence_citation"
-      }
+        view: "evidence_citation",
+      },
     },
-    routeTruth
+    routeTruth,
   ) as VisualizationPacket;
 }
 
@@ -357,5 +363,5 @@ const routeTruth: EshuTruth = {
   capability: "platform_impact.change_surface",
   freshness: { state: "fresh" },
   level: "derived",
-  profile: "local_authoritative"
+  profile: "local_authoritative",
 };
