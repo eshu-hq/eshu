@@ -8,8 +8,7 @@ package reducer
 // provider-neutral CloudResourceNodeWriter the AWS path already wires, so GCP
 // resources land as canonical CloudResource graph nodes without a new writer.
 // The registration is gated (additive) so a deployment without the node writer
-// never enqueues intents that would silently drop. See
-// docs/internal/gcp-cloud-resource-materialization-design.md.
+// never enqueues intents that would silently drop (issue #2358).
 func appendGCPResourceMaterializationDomain(
 	definitions []DomainDefinition,
 	handlers DefaultHandlers,
@@ -35,8 +34,7 @@ func appendGCPResourceMaterializationDomain(
 // on the GCP node canonical-nodes phase via ReadinessLookup so edges never
 // resolve against uncommitted GCP nodes. The registration is gated (additive) so
 // a deployment without the GCP edge writer never enqueues intents that would
-// silently drop. See
-// docs/internal/gcp-cloud-relationship-edge-materialization-design.md.
+// silently drop (issue #2348).
 func appendGCPRelationshipMaterializationDomain(
 	definitions []DomainDefinition,
 	handlers DefaultHandlers,

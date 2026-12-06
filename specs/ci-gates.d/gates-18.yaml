@@ -4,7 +4,7 @@ gates:
     name: No non-root AGENTS.md or agent-process pages regrow
     category: hygiene
     layer: hygiene
-    purpose: "Fails when any AGENTS.md below the repository root or a docs/internal agent-process page is tracked after the 2026-12 removal."
+    purpose: "Fails when any AGENTS.md below the repository root, any AGENTS-*.md file, or a docs/internal agent-process page is tracked after the 2026-12 removal."
     tier: pre-commit
     blocking: true
     triggers:

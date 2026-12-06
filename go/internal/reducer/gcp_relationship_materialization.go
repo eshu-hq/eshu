@@ -28,7 +28,7 @@ import (
 // for GCP relationship edge projection. It is additive (not part of
 // DefaultDomainDefinitions) because the handler requires an explicitly wired GCP
 // edge writer and FactLoader; registering it without them would silently drop
-// every intent. See docs/internal/gcp-cloud-relationship-edge-materialization-design.md.
+// every intent (issue #2348).
 func gcpRelationshipMaterializationDomainDefinition() DomainDefinition {
 	return DomainDefinition{
 		Domain:  DomainGCPRelationshipMaterialization,
@@ -69,9 +69,7 @@ func GCPRelationshipEvidenceSource() string { return gcpRelationshipEvidenceSour
 // index keyed by full resource name (no per-edge graph round trip), and hands
 // the resolved batch to the edge writer. Unresolved, partial, and unsupported
 // relationships are counted and logged, never written and never dropped
-// silently.
-//
-// See docs/internal/gcp-cloud-relationship-edge-materialization-design.md.
+// silently (issue #2348).
 type GCPRelationshipMaterializationHandler struct {
 	FactLoader factload.FactLoader
 	EdgeWriter CloudResourceEdgeWriter

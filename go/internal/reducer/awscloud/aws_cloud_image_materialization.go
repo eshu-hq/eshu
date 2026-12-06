@@ -34,8 +34,7 @@ import (
 // awsRelationshipMaterializationDomainDefinition (#805 PR2) as an ADDITIVE
 // SIBLING truth contract (see DomainAWSCloudImageMaterialization's doc
 // comment in intent.go for why this is a distinct domain rather than an
-// extension of DomainAWSRelationshipMaterialization). See issue #5450 and
-// docs/internal/aws-relationship-edge-materialization-design.md.
+// extension of DomainAWSRelationshipMaterialization). See issue #5450.
 // ImageMaterializationDomainDefinition returns the additive definition for
 // the AWS cloud-image edge projection. Exported (issue #6061) so the reducer
 // root's defaults_additive_domains_cloud_relationships.go can register it from

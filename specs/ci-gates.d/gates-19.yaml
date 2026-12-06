@@ -187,7 +187,7 @@ gates:
     name: TLA+ gate seeded RED/GREEN mirror
     category: exactness
     layer: contract
-    purpose: "Clean model passes, #12049 pin XFAILs, each seeded mutant fails on its named property; bad xfail pins, parse errors, missing diagrams, bad checksums fail."
+    purpose: "Clean models pass, each seeded mutant fails on its named property; bad xfail pins, weakened clean cfgs, parse errors, missing diagrams, and bad checksums fail."
     tier: pre-pr
     blocking: true
     triggers:
