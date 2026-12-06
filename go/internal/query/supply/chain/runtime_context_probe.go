@@ -53,6 +53,15 @@ type supplyChainImpactRuntimeEnvironmentReader interface {
 	) (map[string]map[string]string, error)
 }
 
+type supplyChainImpactKubernetesNamespaceEnvironmentReader interface {
+	ListSupplyChainImpactKubernetesNamespaceEnvironments(
+		context.Context,
+		[]string,
+		[]string,
+		[]string,
+	) (map[string][]string, error)
+}
+
 // MaxRuntimeEnvironmentCandidates bounds the total number of runtime
 // environment candidates PlanRuntimeEnvironmentCandidates plans for evidence
 // lookup across all rows in one call, sharing the findings page-size limit so
@@ -95,24 +104,30 @@ func (h *Handler) applySupplyChainRuntimeContext(
 	if h == nil || len(rows) == 0 {
 		return nil
 	}
-	reader, ok := h.ImpactFindings.(supplyChainImpactRuntimeContextReader)
-	if !ok || reader == nil {
+	reader, _ := h.ImpactFindings.(supplyChainImpactRuntimeContextReader)
+	k8sEnvReader, _ := h.ImpactFindings.(supplyChainImpactKubernetesNamespaceEnvironmentReader)
+	if reader == nil && k8sEnvReader == nil {
 		return nil
 	}
-	seen := make(map[string]struct{}, len(rows))
+	seenRepos := make(map[string]struct{}, len(rows))
 	repositoryIDs := make([]string, 0, len(rows))
+	seenDigests := make(map[string]struct{}, len(rows))
+	subjectDigests := make([]string, 0, len(rows))
 	for _, row := range rows {
-		repositoryID := strings.TrimSpace(row.RepositoryID)
-		if repositoryID == "" {
-			continue
+		if repositoryID := strings.TrimSpace(row.RepositoryID); repositoryID != "" {
+			if _, dup := seenRepos[repositoryID]; !dup {
+				seenRepos[repositoryID] = struct{}{}
+				repositoryIDs = append(repositoryIDs, repositoryID)
+			}
 		}
-		if _, dup := seen[repositoryID]; dup {
-			continue
+		if digest := strings.TrimSpace(row.SubjectDigest); digest != "" {
+			if _, dup := seenDigests[digest]; !dup {
+				seenDigests[digest] = struct{}{}
+				subjectDigests = append(subjectDigests, digest)
+			}
 		}
-		seen[repositoryID] = struct{}{}
-		repositoryIDs = append(repositoryIDs, repositoryID)
 	}
-	if len(repositoryIDs) == 0 {
+	if len(repositoryIDs) == 0 && len(subjectDigests) == 0 {
 		return nil
 	}
 	var allowedRepositoryIDs, allowedScopeIDs []string
@@ -120,35 +135,75 @@ func (h *Handler) applySupplyChainRuntimeContext(
 		allowedRepositoryIDs = access.AllowedRepositoryIDs
 		allowedScopeIDs = access.AllowedScopeIDs
 	}
-	byRepo, err := reader.ListSupplyChainImpactRuntimeContext(
-		ctx,
-		repositoryIDs,
-		allowedRepositoryIDs,
-		allowedScopeIDs,
-	)
-	if err != nil {
-		return err
-	}
+	byRepo := map[string]impact.RuntimeContext{}
 	byDigest := map[string]map[string]string{}
 	environmentPlans := make([]RuntimeEnvironmentPlan, len(rows))
-	if environmentReader, ok := h.ImpactFindings.(supplyChainImpactRuntimeEnvironmentReader); ok && environmentReader != nil {
-		candidates, plans := PlanRuntimeEnvironmentCandidates(rows, byRepo)
-		environmentPlans = plans
-		if len(candidates) > 0 {
-			byDigest, err = environmentReader.ListSupplyChainImpactRuntimeEnvironmentEvidence(
-				ctx,
-				candidates,
-				allowedRepositoryIDs,
-				allowedScopeIDs,
-			)
-			if err != nil {
-				return err
+	if reader != nil && len(repositoryIDs) > 0 {
+		var err error
+		byRepo, err = reader.ListSupplyChainImpactRuntimeContext(
+			ctx,
+			repositoryIDs,
+			allowedRepositoryIDs,
+			allowedScopeIDs,
+		)
+		if err != nil {
+			return err
+		}
+		if environmentReader, ok := h.ImpactFindings.(supplyChainImpactRuntimeEnvironmentReader); ok && environmentReader != nil {
+			candidates, plans := PlanRuntimeEnvironmentCandidates(rows, byRepo)
+			environmentPlans = plans
+			if len(candidates) > 0 {
+				byDigest, err = environmentReader.ListSupplyChainImpactRuntimeEnvironmentEvidence(
+					ctx,
+					candidates,
+					allowedRepositoryIDs,
+					allowedScopeIDs,
+				)
+				if err != nil {
+					return err
+				}
 			}
+		}
+	}
+	// Resolve digest-keyed live KubernetesNamespace (#5434/#12160) environments
+	// separately AFTER PlanRuntimeEnvironmentCandidates so they never fold into
+	// byRepo, never consume CI/CD probe budget, and never fabricate #5426
+	// EnvironmentEvidence.
+	var byDigestK8sEnvs map[string][]string
+	if k8sEnvReader != nil && len(subjectDigests) > 0 {
+		var err error
+		byDigestK8sEnvs, err = k8sEnvReader.ListSupplyChainImpactKubernetesNamespaceEnvironments(
+			ctx,
+			subjectDigests,
+			allowedRepositoryIDs,
+			allowedScopeIDs,
+		)
+		if err != nil {
+			return err
 		}
 	}
 	for i := range rows {
 		repositoryID := strings.TrimSpace(rows[i].RepositoryID)
+		subjectDigest := strings.TrimSpace(rows[i].SubjectDigest)
+		k8sEnvs := byDigestK8sEnvs[subjectDigest]
 		if repositoryID == "" {
+			if len(k8sEnvs) == 0 {
+				continue
+			}
+			rows[i].RuntimeContext = &packet.RuntimeContextResult{
+				TruthBasis:   supplyChainRuntimeContextTruthBasis,
+				Environments: UniqueSortedNonEmpty(k8sEnvs),
+			}
+			continue
+		}
+		if reader == nil {
+			if len(k8sEnvs) == 0 {
+				continue
+			}
+			rows[i].RuntimeContext = &packet.RuntimeContextResult{
+				TruthBasis:   supplyChainRuntimeContextTruthBasis,
+				Environments: UniqueSortedNonEmpty(k8sEnvs),
+			}
 			continue
 		}
 		resolved := byRepo[repositoryID]
@@ -156,16 +211,16 @@ func (h *Handler) applySupplyChainRuntimeContext(
 			environmentPlans[i],
 			byDigest,
 		)
-		environments := UniqueSortedNonEmpty(append(
-			append([]string(nil), resolved.Environments...),
-			mapStringKeys(digestEvidence)...,
-		))
+		mergedEnvs := make([]string, 0, len(resolved.Environments)+len(digestEvidence)+len(k8sEnvs))
+		mergedEnvs = append(mergedEnvs, resolved.Environments...)
+		mergedEnvs = append(mergedEnvs, mapStringKeys(digestEvidence)...)
+		mergedEnvs = append(mergedEnvs, k8sEnvs...)
 		rows[i].RuntimeContext = &packet.RuntimeContextResult{
 			TruthBasis:               supplyChainRuntimeContextTruthBasis,
 			WorkloadIDs:              UniqueSortedNonEmpty(resolved.WorkloadIDs),
 			ServiceIDs:               UniqueSortedNonEmpty(resolved.ServiceIDs),
 			DeploymentIDs:            UniqueSortedNonEmpty(resolved.DeploymentIDs),
-			Environments:             environments,
+			Environments:             UniqueSortedNonEmpty(mergedEnvs),
 			EnvironmentEvidence:      digestEvidence,
 			EnvironmentEvidenceProbe: environmentPlans[i].metadata,
 			CatalogEntityRefs:        UniqueSortedNonEmpty(resolved.CatalogEntityRefs),

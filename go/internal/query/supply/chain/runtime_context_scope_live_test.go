@@ -337,3 +337,162 @@ func assertSupplyChainStaleBakedFiltersLive(
 		})
 	}
 }
+
+func assertSupplyChainK8sNamespaceEnvRuntimeLive(
+	t *testing.T,
+	ctx context.Context,
+	tx *sql.Tx,
+	findingStore impact.PostgresFindingStore,
+	aggregateStore impact.PostgresAggregateStore,
+) {
+	t.Helper()
+	const (
+		cve           = "CVE-2026-12160-RT"
+		repo          = "repository:r_12160_rt"
+		repoScope     = "git-repository-scope:repository:r_12160_rt"
+		repoGen       = "gen:12160:rt:repo"
+		clusterScope  = "kubernetes_live:12160-rt"
+		clusterGen    = "gen:12160:rt:cluster"
+		runningDigest = "sha256:12160-rt-running"
+		idleDigest    = "sha256:12160-rt-idle"
+		standaloneDig = "sha256:12160-rt-standalone"
+		standaloneScp = "image:12160:rt:standalone"
+		standaloneGen = "gen:12160:rt:standalone"
+	)
+	for _, sc := range []struct {
+		id, kind, gen string
+	}{
+		{repoScope, "repository", repoGen},
+		{clusterScope, "cluster", clusterGen},
+		{standaloneScp, "synthetic", standaloneGen},
+	} {
+		if _, err := tx.ExecContext(ctx, `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind,
+  partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+VALUES ($1, $2, 'kubernetes_live', $1, 'kubernetes_live', $1, NOW(), NOW(), 'active', $3, '{}'::jsonb)`,
+			sc.id, sc.kind, sc.gen); err != nil {
+			t.Fatalf("insert k8s rt scope %s: %v", sc.id, err)
+		}
+		if _, err := tx.ExecContext(ctx, `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload)
+VALUES ($1, $2, 'snapshot', NOW(), NOW(), 'active', NOW(), '{}'::jsonb)`,
+			sc.gen, sc.id); err != nil {
+			t.Fatalf("insert k8s rt gen %s: %v", sc.gen, err)
+		}
+	}
+
+	insertSupplyChainRuntimeFilterFact(t, ctx, tx, "ns:12160:rt:prod", clusterScope, clusterGen, "kubernetes_live.namespace", false, map[string]any{
+		"object_id":  "k8s:c-rt:ns:payments",
+		"cluster_id": "c-rt",
+		"namespace":  "payments",
+		"labels":     map[string]any{"app.kubernetes.io/environment": "production"},
+	})
+	insertSupplyChainRuntimeFilterFact(t, ctx, tx, "corr:12160:rt:running", clusterScope, clusterGen, "reducer_kubernetes_correlation", false, map[string]any{
+		"cluster_id": "c-rt", "namespace": "payments", "source_digest": runningDigest,
+		"outcome": "exact", "join_mode": "digest", "identity_edge_key": "", "provenance_only": false,
+	})
+	insertSupplyChainRuntimeFilterFact(t, ctx, tx, "corr:12160:rt:standalone", clusterScope, clusterGen, "reducer_kubernetes_correlation", false, map[string]any{
+		"cluster_id": "c-rt", "namespace": "payments", "source_digest": standaloneDig,
+		"outcome": "exact", "join_mode": "digest", "identity_edge_key": "", "provenance_only": false,
+	})
+
+	seedFinding := func(factID, findingID, scopeID, genID, repoID, digest, pkg string) {
+		insertSupplyChainRuntimeFilterFact(t, ctx, tx, factID, scopeID, genID, impact.FindingFactKind, false, map[string]any{
+			"finding_id":        findingID,
+			"cve_id":            cve,
+			"package_id":        pkg,
+			"repository_id":     repoID,
+			"subject_digest":    digest,
+			"impact_status":     "affected_exact",
+			"detection_profile": "comprehensive",
+			"priority_score":    "50",
+			"priority_bucket":   "high",
+			"suppression_state": "active",
+			"service_ids":       []string{},
+			"workload_ids":      []string{},
+			"environments":      []string{},
+			"evidence_fact_ids": []string{},
+		})
+	}
+	seedFinding("fact:12160:rt:f-run", "finding:12160:rt:run", repoScope, repoGen, repo, runningDigest, "pkg:deb/example/run")
+	seedFinding("fact:12160:rt:f-idle", "finding:12160:rt:idle", repoScope, repoGen, repo, idleDigest, "pkg:deb/example/idle")
+	seedFinding("fact:12160:rt:f-empty", "finding:12160:rt:empty", repoScope, repoGen, repo, "", "pkg:deb/example/empty")
+	seedFinding("fact:12160:rt:f-standalone", "finding:12160:rt:standalone", standaloneScp, standaloneGen, "", standaloneDig, "pkg:deb/example/standalone")
+	fillSupplyChainImpactSupports(t, ctx, tx)
+
+	t.Run("k8s_ns_env_filter_and_runtime_context", func(t *testing.T) {
+		grantedScopes := []string{repoScope, standaloneScp, clusterScope}
+		// ?environment=prod returns ONLY runningDigest + standaloneDig (2 findings), never idleDigest or empty digest!
+		filter := impact.FindingFilter{
+			CVEID:            cve,
+			Environment:      "prod",
+			DetectionProfile: "comprehensive",
+			Limit:            10,
+			AllowedScopeIDs:  grantedScopes,
+		}
+		assertSupplyChainRuntimeFilterListCount(t, ctx, findingStore, filter, false, 2)
+		assertSupplyChainRuntimeFilterListCount(t, ctx, findingStore, filter, true, 2)
+
+		count, err := aggregateStore.CountSupplyChainImpactFindings(ctx, impact.AggregateFilter{
+			CVEID:            cve,
+			Environment:      "prod",
+			DetectionProfile: "comprehensive",
+			AllowedScopeIDs:  grantedScopes,
+		})
+		if err != nil {
+			t.Fatalf("k8s env count: %v", err)
+		}
+		if count.TotalFindings != 2 {
+			t.Fatalf("k8s env count = %d, want 2", count.TotalFindings)
+		}
+
+		// Without clusterScope grant, ?environment=prod fails closed -> 0 findings!
+		deniedFilter := filter
+		deniedFilter.AllowedScopeIDs = []string{repoScope, standaloneScp}
+		assertSupplyChainRuntimeFilterListCount(t, ctx, findingStore, deniedFilter, false, 0)
+		assertSupplyChainRuntimeFilterListCount(t, ctx, findingStore, deniedFilter, true, 0)
+
+		// applySupplyChainRuntimeContext populates digest-scoped "prod" ONLY on runningDigest and standaloneDig,
+		// NEVER leaking to idleDigest or emptyDigest on the same repo, and NEVER polluting EnvironmentEvidence!
+		handler := &Handler{ImpactFindings: findingStore}
+		rows := []impact.FindingRow{
+			{FindingID: "run", RepositoryID: repo, SubjectDigest: runningDigest},
+			{FindingID: "idle", RepositoryID: repo, SubjectDigest: idleDigest},
+			{FindingID: "empty", RepositoryID: repo, SubjectDigest: ""},
+			{FindingID: "standalone", RepositoryID: "", SubjectDigest: standaloneDig},
+		}
+		if err := handler.applySupplyChainRuntimeContext(ctx, rows, querycontract.RepositoryAccessFilter{AllowedScopeIDs: grantedScopes}); err != nil {
+			t.Fatalf("applySupplyChainRuntimeContext granted: %v", err)
+		}
+		if rows[0].RuntimeContext == nil || !querycontract.ContainsAuthString(rows[0].RuntimeContext.Environments, "prod") {
+			t.Fatalf("running row runtime_context = %+v, want prod", rows[0].RuntimeContext)
+		}
+		if len(rows[0].RuntimeContext.EnvironmentEvidence) != 0 {
+			t.Fatalf("running row EnvironmentEvidence = %#v, want empty (unpolluted #5426)", rows[0].RuntimeContext.EnvironmentEvidence)
+		}
+		if len(rows[1].RuntimeContext.Environments) != 0 {
+			t.Fatalf("idle row environments = %v, want empty (zero repo-coincident leakage)", rows[1].RuntimeContext.Environments)
+		}
+		if len(rows[2].RuntimeContext.Environments) != 0 {
+			t.Fatalf("empty-digest row environments = %v, want empty (zero repo-coincident leakage)", rows[2].RuntimeContext.Environments)
+		}
+		if rows[3].RuntimeContext == nil || !querycontract.ContainsAuthString(rows[3].RuntimeContext.Environments, "prod") {
+			t.Fatalf("standalone row runtime_context = %+v, want prod", rows[3].RuntimeContext)
+		}
+
+		// Scoped token without clusterScope fails closed in runtime_context too!
+		deniedRows := []impact.FindingRow{
+			{FindingID: "run", RepositoryID: repo, SubjectDigest: runningDigest},
+			{FindingID: "standalone", RepositoryID: "", SubjectDigest: standaloneDig},
+		}
+		if err := handler.applySupplyChainRuntimeContext(ctx, deniedRows, querycontract.RepositoryAccessFilter{AllowedScopeIDs: []string{repoScope, standaloneScp}}); err != nil {
+			t.Fatalf("applySupplyChainRuntimeContext denied: %v", err)
+		}
+		if len(deniedRows[0].RuntimeContext.Environments) != 0 {
+			t.Fatalf("denied running row environments = %v, want empty", deniedRows[0].RuntimeContext.Environments)
+		}
+		if deniedRows[1].RuntimeContext != nil {
+			t.Fatalf("denied standalone row runtime_context = %+v, want nil", deniedRows[1].RuntimeContext)
+		}
+	})
+}

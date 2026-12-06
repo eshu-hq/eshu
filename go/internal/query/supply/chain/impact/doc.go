@@ -8,7 +8,9 @@
 // rollups), the GroupedInventoryStore port for the service, workload, and
 // environment grouped inventory (#9873), the evidence-readiness snapshots
 // (PostgresReadinessStore, per-family counts and freshness),
-// the read-time runtime-context and runtime-environment evidence joins, the
+// the read-time runtime-context and runtime-environment evidence joins
+// (including #12160 digest-scoped Kubernetes live namespace environment
+// attribution, #5434 token-gated, fail-closed on cluster+repo grants), the
 // scanner-filter and suppression-mutation Postgres adapters, and the
 // remediation, path, priority, version-resolution, and source-state read
 // models the findings handlers assemble into responses.

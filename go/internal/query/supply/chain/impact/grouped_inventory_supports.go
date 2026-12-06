@@ -11,7 +11,7 @@ import "fmt"
 // offset at $21/$22 and the supports table holds no derived-class row.
 var groupedSupportsBinds = supportsSourceBinds{
 	columns: `fact.fact_id, fact.scope_id, fact.suppression_state, fact.priority_score,
-         fact.has_payload_finding_id, fact.canonical_key, fact.impact_status,
+         fact.has_payload_finding_id, fact.canonical_key, fact.subject_digest, fact.impact_status,
          fact.priority_bucket, fact.severity_bucket, fact.repository_id, fact.ecosystem`,
 	cve: "$1", pkg: "$2", repo: "$3", digest: "$4", status: "$5", advisory: "$6", ecosystem: "$7",
 	service: "$8", workload: "$9", environment: "$10", profile: "$12", image: "$17",
@@ -35,42 +35,67 @@ func mustDeriveGroupedSupportsCTE() string {
 }
 
 // groupedSupportsHiddenSQL marks a bucket partial when the grant hides one of
-// its map rows, or any live static support on a repository the bucket maps to
-// that the grant does not admit, independent of the request filters (a request
-// filter feeding it would let a scoped caller watch a bucket flip between
-// complete and partial, an oracle on hidden findings). It is a per-repository
-// probe over the supports repository index, so it reads only the repositories the
-// map already names. A support the grant hides while another copy of its key is
-// granted still reads partial: the signal over-reports and discloses nothing
-// about an individual finding.
-const groupedSupportsHiddenSQL = `grouped_hidden AS MATERIALIZED (
-  SELECT DISTINCT hidden_map.dim_id
-  FROM grouped_map AS hidden_map
-  WHERE NOT hidden_map.granted
-     OR EXISTS (
-          SELECT 1
-          FROM supply_chain_impact_finding_supports AS hidden_support
-          JOIN ingestion_scopes AS hidden_scope
-            ON hidden_scope.scope_id = hidden_support.scope_id
-           AND hidden_scope.active_generation_id = hidden_support.generation_id
-          JOIN scope_generations AS hidden_generation
-            ON hidden_generation.scope_id = hidden_support.scope_id
-           AND hidden_generation.generation_id = hidden_support.generation_id
-          LEFT JOIN scanner_image_result_fact_classifications AS hidden_class
-            ON hidden_class.finding_fact_id = hidden_support.fact_id
-          LEFT JOIN scanner_image_result_fact_associations AS hidden_association
-            ON hidden_association.finding_fact_id = hidden_support.fact_id
-          WHERE hidden_support.repository_id = hidden_map.repository_id
-            AND hidden_support.repository_id <> ''
-            AND hidden_generation.status = 'active'
-            AND hidden_support.scope_id <> 'operator:vulnerability_suppressions'
-            AND hidden_association.finding_fact_id IS NULL
-            AND hidden_support.scope_id NOT LIKE 'image://derived/%'
-            AND (hidden_class.finding_fact_id IS NULL
-                 OR (hidden_class.source_class = 'static' AND hidden_class.lifecycle = 'active'))
-            AND NOT COALESCE(` + groupedHiddenGrantSQL + `, FALSE)
-        )
+// its map rows, or any live static support on a repository or subject digest the
+// bucket maps to that the grant does not admit, independent of the request
+// filters (a request filter feeding it would let a scoped caller watch a bucket
+// flip between complete and partial, an oracle on hidden findings). Separate
+// UNION ALL arms with OFFSET 0 fences on supply_chain_impact_finding_supports
+// ensure PostgreSQL probes the repository_id index for repo-keyed map rows and
+// supply_chain_impact_finding_supports_subject_digest_idx for digest-keyed K8s
+// map rows without unnesting into a Seq Scan. A support the grant hides while
+// another copy of its key is granted still reads partial: the signal
+// over-reports and discloses nothing about an individual finding.
+var groupedSupportsHiddenSQL = `grouped_hidden AS MATERIALIZED (
+  SELECT DISTINCT hidden_dims.dim_id
+  FROM (
+    SELECT hidden_map.dim_id
+    FROM grouped_map AS hidden_map
+    WHERE NOT hidden_map.granted
+
+    UNION ALL` +
+	groupedSupportsHiddenArmSQL("repository_id") + `
+
+    UNION ALL` +
+	groupedSupportsHiddenArmSQL("subject_digest") + `
+  ) AS hidden_dims
 ),`
+
+func groupedSupportsHiddenArmSQL(keyColumn string) string {
+	return `
+    SELECT hidden_map.dim_id
+    FROM grouped_map AS hidden_map
+    WHERE hidden_map.granted
+      AND hidden_map.` + keyColumn + ` <> ''
+      AND EXISTS (
+            SELECT 1
+            FROM (
+              SELECT hidden_support.fact_id,
+                     hidden_support.scope_id,
+                     hidden_support.generation_id
+              FROM supply_chain_impact_finding_supports AS hidden_support
+              WHERE hidden_support.` + keyColumn + ` = hidden_map.` + keyColumn + `
+                AND hidden_support.` + keyColumn + ` <> ''
+                AND hidden_support.scope_id <> 'operator:vulnerability_suppressions'
+                AND hidden_support.scope_id NOT LIKE 'image://derived/%'
+                AND NOT COALESCE(` + groupedHiddenGrantSQL + `, FALSE)
+              OFFSET 0
+            ) AS hidden_support
+            JOIN ingestion_scopes AS hidden_scope
+              ON hidden_scope.scope_id = hidden_support.scope_id
+             AND hidden_scope.active_generation_id = hidden_support.generation_id
+            JOIN scope_generations AS hidden_generation
+              ON hidden_generation.scope_id = hidden_support.scope_id
+             AND hidden_generation.generation_id = hidden_support.generation_id
+            LEFT JOIN scanner_image_result_fact_classifications AS hidden_class
+              ON hidden_class.finding_fact_id = hidden_support.fact_id
+            LEFT JOIN scanner_image_result_fact_associations AS hidden_association
+              ON hidden_association.finding_fact_id = hidden_support.fact_id
+            WHERE hidden_generation.status = 'active'
+              AND hidden_association.finding_fact_id IS NULL
+              AND (hidden_class.finding_fact_id IS NULL
+                   OR (hidden_class.source_class = 'static' AND hidden_class.lifecycle = 'active'))
+          )`
+}
 
 // groupedHiddenGrantSQL is the grant predicate over the probed support row.
 const groupedHiddenGrantSQL = `(
@@ -103,7 +128,7 @@ func groupedInventorySupportsQuery(dimension GroupedInventoryDimension) (string,
 	}
 	query := groupedSupportsCanonicalFactsCTE + `,
 grouped_findings AS MATERIALIZED (
-  SELECT repository_id, impact_status, severity_bucket, priority_score
+  SELECT repository_id, canonical_key, subject_digest, impact_status, severity_bucket, priority_score
   FROM canonical_facts
 ),
 grouped_map_rows AS MATERIALIZED (` + mapRows + `

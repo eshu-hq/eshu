@@ -407,3 +407,42 @@ func TestGroupedInventoryStoreProbeFailureWithEmptyPageIsUnavailable(t *testing.
 		t.Fatalf("err = %v, want ErrGroupedInventoryReadModelUnavailable for a probe failure with no bucket", err)
 	}
 }
+
+// TestGroupedInventoryEnvironmentIncludesKubernetesNamespaceLeg pins the #12160
+// Shape 1 SQL contract across all four grouped inventory routes:
+// GroupedInventoryByEnvironment carries canonical_key and subject_digest through
+// grouped_findings, joins exact digest-mode reducer_kubernetes_correlation facts
+// to the latest active kubernetes_live.namespace on (cluster_id, namespace) with
+// the #5434 label precedence, and deduplicates (canonical_key, bucket) before
+// aggregation.
+func TestGroupedInventoryEnvironmentIncludesKubernetesNamespaceLeg(t *testing.T) {
+	builders := map[string]func(GroupedInventoryDimension) (string, error){
+		"winners":    groupedInventoryQuery,
+		"supplement": groupedInventorySupplementQuery,
+		"supports":   groupedInventorySupportsQuery,
+		"image":      groupedInventoryImageQuery,
+	}
+	for name, build := range builders {
+		t.Run(name, func(t *testing.T) {
+			query, err := build(GroupedInventoryByEnvironment)
+			if err != nil {
+				t.Fatalf("build(%s) error = %v", name, err)
+			}
+			for _, want := range []string{
+				"canonical_key",
+				"subject_digest",
+				"'reducer_kubernetes_correlation'",
+				"'kubernetes_live.namespace'",
+				"app.kubernetes.io/environment",
+				"join_mode",
+				"identity_edge_key",
+				"ns_scope.scope_kind = 'cluster'",
+			} {
+				if !strings.Contains(query, want) {
+					t.Fatalf("%s environment grouped query missing %q", name, want)
+				}
+			}
+			assertGroupedPlaceholdersBound(t, query, groupedInventoryArgCount)
+		})
+	}
+}

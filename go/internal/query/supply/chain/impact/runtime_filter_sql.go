@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-const supplyChainImpactRuntimeFilterCTESQL = `
+var supplyChainImpactRuntimeFilterCTESQL = `
 runtime_workload_identity_matches AS MATERIALIZED (
   SELECT scope_id, generation_id, payload
   FROM fact_records
@@ -166,7 +166,7 @@ runtime_environment_matches AS MATERIALIZED (
     AND payload->>'environment' IS DISTINCT FROM %[3]s
     AND payload->>'environment' IS DISTINCT FROM BTRIM(payload->>'environment')
     AND BTRIM(payload->>'environment') = %[3]s
-),
+),` + supplyChainKubernetesFilterEnvironmentMatchesCTESQL + `
 runtime_filter_candidates AS NOT MATERIALIZED (
   SELECT 'workload'::text AS filter_kind, runtime_fact.scope_id, runtime_fact.payload
   FROM runtime_workload_identity_matches AS runtime_fact
@@ -233,6 +233,13 @@ runtime_filter_repositories AS MATERIALIZED (
           OR runtime_filter_repository_candidates.repository_id = ANY(%[4]s::text[])
           OR runtime_filter_repository_candidates.scope_id = ANY(%[5]s::text[])
         )
+),
+runtime_filter_digests AS MATERIALIZED (
+  SELECT DISTINCT 'environment'::text AS filter_kind,
+                  subject_digest
+  FROM runtime_kubernetes_environment_matches
+  WHERE %[3]s <> ''
+    AND COALESCE(subject_digest, '') <> ''
 )`
 
 // supplyChainImpactRuntimeFilterCTE resolves only the runtime facts selected by
@@ -284,23 +291,34 @@ func supplyChainImpactRuntimeFilterCTE(
 // an empty value per request, keeps the shipped dimension scan.
 const runtimeFilterEmptyLiteral = "''"
 
-// runtimeFilterDimensionSuccessor names each prunable whole-dimension CTE
-// and the CTE that follows it in template order, so a literal-empty
-// dimension is replaced block-by-block without paren counting. The workload
-// dimension controls both workload CTEs: pruning one arm alone would drop
-// padded-entity matches and break filter truth.
-var runtimeFilterDimensionSuccessor = map[string]string{
-	"runtime_workload_identity_matches": "runtime_workload_catalog_matches",
-	"runtime_workload_catalog_matches":  "runtime_service_matches",
-	"runtime_service_matches":           "runtime_environment_matches",
-	"runtime_environment_matches":       "runtime_filter_candidates",
+// runtimeFilterDimensionSpec names each prunable whole-dimension CTE, the CTE
+// that follows it in template order, and the typed NULL select list for its
+// table-free empty stub so a literal-empty dimension is replaced block-by-block
+// without paren counting.
+type runtimeFilterDimensionSpec struct {
+	next       string
+	stubSelect string
+}
+
+const runtimeFilterFactStubSelect = "SELECT CAST(NULL AS text) AS scope_id, CAST(NULL AS text) AS generation_id, CAST(NULL AS jsonb) AS payload"
+
+var runtimeFilterDimensionSuccessor = map[string]runtimeFilterDimensionSpec{
+	"runtime_workload_identity_matches":      {next: "runtime_workload_catalog_matches", stubSelect: runtimeFilterFactStubSelect},
+	"runtime_workload_catalog_matches":       {next: "runtime_service_matches", stubSelect: runtimeFilterFactStubSelect},
+	"runtime_service_matches":                {next: "runtime_environment_matches", stubSelect: runtimeFilterFactStubSelect},
+	"runtime_environment_matches":            {next: "runtime_kubernetes_environment_matches", stubSelect: runtimeFilterFactStubSelect},
+	"runtime_kubernetes_environment_matches": {next: "runtime_filter_candidates", stubSelect: "SELECT CAST(NULL AS text) AS subject_digest"},
 }
 
 // pruneLiteralEmptyRuntimeFilterDimensions replaces every whole-dimension
 // CTE whose parameter expression is the literal empty string with an empty
-// stub. On a lost marker it returns the shipped text unchanged: answers
-// never change silently, and the shape test fails loudly on the lost
-// pruning.
+// stub. When environmentParam is the literal empty string (the explain
+// queries, which bind no environment filter), the digest-scoped Kubernetes
+// namespace environment CTEs (runtime_kubernetes_environment_matches and
+// runtime_filter_digests) are pruned completely so explain queries remain
+// zero-scan and byte-identical to their pinned replica query plans. On a lost
+// marker it returns the shipped text unchanged: answers never change silently,
+// and the shape test fails loudly on the lost pruning.
 func pruneLiteralEmptyRuntimeFilterDimensions(full, serviceParam, workloadParam, environmentParam string) string {
 	pruned := map[string]bool{
 		"runtime_workload_identity_matches": workloadParam == runtimeFilterEmptyLiteral,
@@ -309,11 +327,26 @@ func pruneLiteralEmptyRuntimeFilterDimensions(full, serviceParam, workloadParam,
 		"runtime_environment_matches":       environmentParam == runtimeFilterEmptyLiteral,
 	}
 	out := full
-	for name, next := range runtimeFilterDimensionSuccessor {
+	if environmentParam == runtimeFilterEmptyLiteral {
+		removed, ok := omitRuntimeFilterCTEBlock(out, "runtime_kubernetes_environment_matches", "runtime_filter_candidates")
+		if !ok {
+			return full
+		}
+		removed, ok = omitTrailingRuntimeFilterCTEBlock(removed, "runtime_filter_digests")
+		if !ok {
+			return full
+		}
+		out = removed
+	}
+	for name, spec := range runtimeFilterDimensionSuccessor {
 		if !pruned[name] {
 			continue
 		}
-		stubbed, ok := stubRuntimeFilterDimensionCTE(out, name, next)
+		next := spec.next
+		if name == "runtime_environment_matches" && environmentParam == runtimeFilterEmptyLiteral {
+			next = "runtime_filter_candidates"
+		}
+		stubbed, ok := stubRuntimeFilterDimensionCTE(out, name, next, spec.stubSelect)
 		if !ok {
 			return full
 		}
@@ -322,11 +355,35 @@ func pruneLiteralEmptyRuntimeFilterDimensions(full, serviceParam, workloadParam,
 	return out
 }
 
+func omitRuntimeFilterCTEBlock(full, name, next string) (string, bool) {
+	startMarker := name + " AS MATERIALIZED ("
+	nextMarker := next + " AS "
+	start := strings.Index(full, startMarker)
+	if start < 0 {
+		return "", false
+	}
+	rest := strings.Index(full[start+len(startMarker):], nextMarker)
+	if rest < 0 {
+		return "", false
+	}
+	end := start + len(startMarker) + rest
+	return full[:start] + full[end:], true
+}
+
+func omitTrailingRuntimeFilterCTEBlock(full, name string) (string, bool) {
+	marker := ",\n" + name + " AS MATERIALIZED ("
+	start := strings.Index(full, marker)
+	if start < 0 {
+		return "", false
+	}
+	return full[:start], true
+}
+
 // stubRuntimeFilterDimensionCTE replaces one whole-dimension CTE block with
 // a table-free empty stub selecting identical-typed NULL columns, preserving
 // the trailing comma that opens the next CTE. The stub references no $N, so
 // the statement's placeholder set is unchanged.
-func stubRuntimeFilterDimensionCTE(full, name, next string) (string, bool) {
+func stubRuntimeFilterDimensionCTE(full, name, next, stubSelect string) (string, bool) {
 	startMarker := name + " AS MATERIALIZED ("
 	nextMarker := next + " AS "
 	start := strings.Index(full, startMarker)
@@ -341,33 +398,49 @@ func stubRuntimeFilterDimensionCTE(full, name, next string) (string, bool) {
 	// The stub selects no table: a FROM fact_records form would need a
 	// fact_kind predicate of its own for the store audit, and any real kind
 	// literal would reintroduce the dimension marker the prune test forbids.
-	// The casts keep the fact_records column types (TEXT, TEXT, JSONB) so
-	// downstream joins, operators, and UNION arms resolve exactly as with
-	// the shipped dimension. The predicate is the literal-false comparison
-	// '' <> '', never the FALSE keyword: Postgres const-folds it to zero
-	// rows, while the store-audit classifier's dead-branch pass blanks a
-	// WHERE FALSE subquery, which would drop this CTE definition and
-	// misattribute the live references to it as a read of a real table of
-	// the same name.
+	// The casts keep the CTE column types so downstream joins, operators, and
+	// UNION arms resolve exactly as with the shipped dimension. The predicate is
+	// the literal-false comparison '' <> '', never the FALSE keyword: Postgres
+	// const-folds it to zero rows, while the store-audit classifier's
+	// dead-branch pass blanks a WHERE FALSE subquery, which would drop this CTE
+	// definition and misattribute the live references to it as a read of a real
+	// table of the same name.
 	stub := name + " AS MATERIALIZED (\n" +
-		"  SELECT CAST(NULL AS text) AS scope_id, CAST(NULL AS text) AS generation_id, CAST(NULL AS jsonb) AS payload\n" +
+		"  " + stubSelect + "\n" +
 		"  WHERE '' <> ''\n" +
 		"),\n"
 	return full[:start] + stub + full[end:], true
 }
 
-// supplyChainImpactRuntimeFilterPredicate accepts only repositories whose
-// current active runtime facts match. Reducer-baked arrays are deliberately
-// excluded: they become stale after redeploy, retraction, or promotion and
-// would let filter truth disagree with the read-time runtime_context response.
-// Each dimension checks its own candidate set so combined filters retain AND
-// semantics.
+// supplyChainImpactRuntimeFilterPredicate accepts only findings whose current
+// active runtime facts match: repository-scoped service/workload/CI-CD
+// environment matches in runtime_filter_repositories, plus digest-scoped live
+// KubernetesNamespace (#5434/#12160) environment matches in
+// runtime_filter_digests. Reducer-baked arrays are deliberately excluded: they
+// become stale after redeploy, retraction, or promotion and would let filter
+// truth disagree with the read-time runtime_context response. Each dimension
+// checks its own candidate set so combined filters retain AND semantics.
 func supplyChainImpactRuntimeFilterPredicate(
 	repositoryExpr string,
+	subjectDigestExpr string,
 	serviceParam string,
 	workloadParam string,
 	environmentParam string,
 ) string {
+	digestArm := ""
+	if environmentParam != runtimeFilterEmptyLiteral {
+		digestArm = fmt.Sprintf(`
+        OR (
+             %[2]s <> ''
+             AND COALESCE(%[1]s, '') <> ''
+             AND EXISTS (
+                   SELECT 1
+                   FROM runtime_filter_digests AS runtime_digest_filter
+                   WHERE runtime_digest_filter.filter_kind = 'environment'
+                     AND runtime_digest_filter.subject_digest = %[1]s
+                 )
+           )`, subjectDigestExpr, environmentParam)
+	}
 	return fmt.Sprintf(`
   AND (
         %[2]s = ''
@@ -394,11 +467,12 @@ func supplyChainImpactRuntimeFilterPredicate(
              FROM runtime_filter_repositories AS runtime_filter
              WHERE runtime_filter.filter_kind = 'environment'
                AND runtime_filter.repository_id = %[1]s
-           )
+           )%[5]s
 	)`,
 		repositoryExpr,
 		serviceParam,
 		workloadParam,
 		environmentParam,
+		digestArm,
 	)
 }

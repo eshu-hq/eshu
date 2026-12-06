@@ -45,6 +45,8 @@ var groupedInventoryEffectiveStateSQL = supplyChainImpactEffectiveDecisionStateS
 var groupedInventoryFindingsCTE = `
 grouped_findings AS MATERIALIZED (
   SELECT w.repository_id,
+         w.canonical_key,
+         w.subject_digest,
          w.impact_status,
          w.severity_bucket,
          w.priority_score
@@ -58,7 +60,7 @@ grouped_findings AS MATERIALIZED (
     AND ($5 = '' OR w.impact_status = $5)
     AND ($6 = '' OR w.advisory_id = $6)
     AND ($7 = '' OR LOWER((w.ecosystem) COLLATE "C") COLLATE "default" = LOWER(($7) COLLATE "C") COLLATE "default")
-` + supplyChainImpactRuntimeFilterPredicate("w.repository_id", "$8", "$9", "$10") + `
+` + supplyChainImpactRuntimeFilterPredicate("w.repository_id", "w.subject_digest", "$8", "$9", "$10") + `
     AND ($11 = '' OR w.severity_bucket = $11)
     AND (
           $12 = ''
@@ -100,8 +102,12 @@ grouped_findings AS MATERIALIZED (
 func groupedInventoryMapLeg(dimExpr, extraFrom, where string) string {
 	return `
   SELECT runtime_repository.repository_id,
-         runtime_fact.scope_id,
-         ` + dimExpr + ` AS dim_id
+         ''::text AS subject_digest,
+         ` + dimExpr + ` AS dim_id,
+         -- COALESCE: an empty grant array may bind as NULL, and NULL must
+         -- read as "not granted" here or a hidden repository never marks its
+         -- bucket partial.
+         COALESCE(` + groupedInventoryGrantSQL("runtime_repository.repository_id", "runtime_fact.scope_id") + `, FALSE) AS granted
   FROM fact_records AS runtime_fact
   JOIN ingestion_scopes AS runtime_scope
     ON runtime_scope.scope_id = runtime_fact.scope_id
@@ -111,8 +117,72 @@ func groupedInventoryMapLeg(dimExpr, extraFrom, where string) string {
    AND runtime_generation.generation_id = runtime_fact.generation_id` + extraFrom +
 		supplyChainRuntimeRepositoryDecoderJoin("runtime_fact.payload", "runtime_fact.scope_id", "runtime_repository") + `
   WHERE runtime_fact.is_tombstone = FALSE
-    AND runtime_generation.status = 'active'` + where
+    AND runtime_generation.status = 'active'
+    AND COALESCE(runtime_repository.repository_id, '') <> ''` + where
 }
+
+// groupedInventoryKubernetesNamespaceEnvLeg emits digest-anchored environment
+// map rows from exact digest-mode reducer_kubernetes_correlation facts joined
+// on (cluster_id, namespace) to the latest active kubernetes_live.namespace
+// fact enforcing #5434 label precedence and canonicalization (#12160). Under a
+// scoped grant ($18/$19), BOTH the correlation scope and the namespace scope
+// must be granted; ungranted pairs emit granted = FALSE so grouped_hidden marks
+// partially visible buckets partial. Joining ns_env and corr_active via UNION
+// ALL + GROUP BY (cluster_id, namespace) forces a Hash/GroupAggregate match
+// instead of an O(N*M) Nested Loop when both CTEs estimate rows=1.
+var groupedInventoryKubernetesNamespaceEnvLeg = `
+  SELECT ''::text AS repository_id,
+         matched_pair.subject_digest,
+         k8s_group.dim_id,
+         (k8s_group.ns_granted AND matched_pair.corr_granted) AS granted
+  FROM (
+    WITH ns_env AS MATERIALIZED (` + supplyChainKubernetesNamespaceLatestActiveSQL("") + `
+    ),
+    corr_active AS MATERIALIZED (` + supplyChainKubernetesCorrelationActiveDigestSubquerySQL("") + `
+    )
+    SELECT MAX(grouped_pair.canonical_env) AS dim_id,
+           COALESCE(BOOL_OR(grouped_pair.ns_granted), FALSE) AS ns_granted,
+           ARRAY_AGG(grouped_pair.source_digest) FILTER (WHERE grouped_pair.source_digest IS NOT NULL) AS source_digests,
+           ARRAY_AGG(grouped_pair.corr_granted) FILTER (WHERE grouped_pair.source_digest IS NOT NULL) AS corr_grants
+    FROM (
+      SELECT ns_env.cluster_id,
+             ns_env.namespace,
+             ns_env.canonical_env,
+             COALESCE(
+               (
+                 COALESCE(cardinality($18::text[]), 0) = 0
+                 AND COALESCE(cardinality($19::text[]), 0) = 0
+               )
+               OR ns_env.ns_scope_id = ANY($19::text[]),
+               FALSE
+             ) AS ns_granted,
+             NULL::text AS source_digest,
+             NULL::boolean AS corr_granted
+      FROM ns_env
+      WHERE ns_env.canonical_env <> ''
+
+      UNION ALL
+
+      SELECT corr_active.cluster_id,
+             corr_active.namespace,
+             NULL::text AS canonical_env,
+             NULL::boolean AS ns_granted,
+             corr_active.source_digest,
+             COALESCE(
+               (
+                 COALESCE(cardinality($18::text[]), 0) = 0
+                 AND COALESCE(cardinality($19::text[]), 0) = 0
+               )
+               OR corr_active.corr_scope_id = ANY($19::text[]),
+               FALSE
+             ) AS corr_granted
+      FROM corr_active
+    ) AS grouped_pair
+    GROUP BY grouped_pair.cluster_id, grouped_pair.namespace
+    HAVING MAX(grouped_pair.canonical_env) IS NOT NULL
+       AND COUNT(grouped_pair.source_digest) > 0
+  ) AS k8s_group
+  CROSS JOIN LATERAL UNNEST(k8s_group.source_digests, k8s_group.corr_grants) AS matched_pair(subject_digest, corr_granted)`
 
 // groupedInventoryAcceptedCorrelationSQL is the outcome guard the
 // runtime-filter CTE applies to catalog and CI/CD correlation facts.
@@ -167,44 +237,136 @@ func groupedInventoryMapRowsSQL(dimension GroupedInventoryDimension) (string, er
 			"\n  UNION ALL\n" + groupedInventoryWorkloadEntityKeyLeg +
 			"\n  UNION ALL\n" + groupedInventoryStringFieldLeg(serviceCatalogCorrelationFactKind, "workload_id", true), nil
 	case GroupedInventoryByEnvironment:
-		return groupedInventoryStringFieldLeg(cicdRunCorrelationFactKind, "environment", true), nil
+		return groupedInventoryStringFieldLeg(cicdRunCorrelationFactKind, "environment", true) +
+			"\n  UNION ALL\n" + groupedInventoryKubernetesNamespaceEnvLeg, nil
 	default:
 		return "", fmt.Errorf("unsupported supply chain impact grouped inventory dimension: %q", dimension)
 	}
 }
 
+// groupedInventoryKeyMatchSQL matches grouped_findings to a granted map CTE on
+// keyCol via UNION ALL + GROUP BY keyCol so PostgreSQL picks Hash/GroupAggregate
+// instead of an O(N*M) Nested Loop when both CTEs estimate rows=1.
+func groupedInventoryKeyMatchSQL(matchCTE, keyCol, mapCTE string) string {
+	return matchCTE + ` AS (
+  SELECT fk.canonical_key,
+         mk.dim_id AS bucket
+  FROM (
+    SELECT match_key.` + keyCol + `,
+           ARRAY_AGG(match_key.canonical_key) FILTER (WHERE match_key.canonical_key IS NOT NULL) AS canonical_keys,
+           ARRAY_AGG(match_key.dim_id) FILTER (WHERE match_key.dim_id IS NOT NULL) AS dim_ids
+    FROM (
+      SELECT finding.` + keyCol + `,
+             finding.canonical_key,
+             NULL::text AS dim_id
+      FROM grouped_findings AS finding
+      WHERE finding.` + keyCol + ` <> ''
+
+      UNION ALL
+
+      SELECT map_entry.` + keyCol + `,
+             NULL::text AS canonical_key,
+             map_entry.dim_id
+      FROM ` + mapCTE + ` AS map_entry
+    ) AS match_key
+    GROUP BY match_key.` + keyCol + `
+    HAVING COUNT(match_key.canonical_key) > 0
+       AND COUNT(match_key.dim_id) > 0
+  ) AS matched_key
+  CROSS JOIN LATERAL UNNEST(matched_key.canonical_keys) AS fk(canonical_key)
+  CROSS JOIN LATERAL UNNEST(matched_key.dim_ids) AS mk(dim_id)
+)`
+}
+
 // groupedInventoryTailSQL fans each finding out to every granted group its
-// repository maps to (unmapped findings land in the "" unattributed bucket),
-// aggregates per bucket, pages deterministically, and returns the whole-set
-// finding count on every row. The totals row is the driving relation, so an
-// empty page still returns one row carrying distinct_findings.
+// repository or subject digest maps to (deduplicating (canonical_key, bucket)
+// across repository and digest legs before aggregation so dual CI/CD + K8s
+// matches never double-count; unmapped findings land in the "" unattributed
+// bucket), aggregates per bucket, pages deterministically, and returns the
+// whole-set finding count on every row. The totals row is the driving
+// relation, so an empty page still returns one row carrying distinct_findings.
 var groupedInventoryTailSQL = `,
 grouped_map AS MATERIALIZED (
   SELECT map_row.repository_id,
+         map_row.subject_digest,
          map_row.dim_id,
-         -- COALESCE: an empty grant array may bind as NULL, and NULL must
-         -- read as "not granted" here or a hidden repository never marks its
-         -- bucket partial.
-         BOOL_OR(COALESCE(` + groupedInventoryGrantSQL("map_row.repository_id", "map_row.scope_id") + `, FALSE)) AS granted
+         BOOL_OR(map_row.granted) AS granted
   FROM grouped_map_rows AS map_row
   WHERE COALESCE(map_row.repository_id, '') <> ''
-  GROUP BY map_row.repository_id, map_row.dim_id
+     OR COALESCE(map_row.subject_digest, '') <> ''
+  GROUP BY map_row.repository_id, map_row.subject_digest, map_row.dim_id
 ),
 grouped_hidden AS MATERIALIZED (
   SELECT DISTINCT hidden_map.dim_id
   FROM grouped_map AS hidden_map
   WHERE NOT hidden_map.granted
 ),
+grouped_repo_map AS (
+  SELECT repository_id, dim_id
+  FROM grouped_map
+  WHERE granted
+    AND repository_id <> ''
+),
+grouped_digest_map AS (
+  SELECT subject_digest, dim_id
+  FROM grouped_map
+  WHERE granted
+    AND subject_digest <> ''
+),
+` + groupedInventoryKeyMatchSQL("grouped_repo_matches", "repository_id", "grouped_repo_map") + `,
+` + groupedInventoryKeyMatchSQL("grouped_digest_matches", "subject_digest", "grouped_digest_map") + `,
+grouped_finding_buckets AS (
+  SELECT grouped_bucketed.canonical_key,
+         bucket_entry.bucket,
+         COALESCE(NULLIF(grouped_bucketed.impact_status, ''), 'unknown') AS impact_status,
+         COALESCE(NULLIF(grouped_bucketed.severity_bucket, ''), 'none') AS severity_bucket,
+         grouped_bucketed.priority_score
+  FROM (
+    SELECT bucket_src.canonical_key,
+           MAX(bucket_src.impact_status) AS impact_status,
+           MAX(bucket_src.severity_bucket) AS severity_bucket,
+           MAX(bucket_src.priority_score) AS priority_score,
+           CASE
+             WHEN COUNT(bucket_src.bucket) = 0 THEN ARRAY[''::text]
+             ELSE ARRAY_AGG(DISTINCT bucket_src.bucket) FILTER (WHERE bucket_src.bucket IS NOT NULL)
+           END AS buckets
+    FROM (
+      SELECT finding.canonical_key,
+             finding.impact_status,
+             finding.severity_bucket,
+             finding.priority_score,
+             NULL::text AS bucket
+      FROM grouped_findings AS finding
+
+      UNION ALL
+
+      SELECT repo_match.canonical_key,
+             NULL::text AS impact_status,
+             NULL::text AS severity_bucket,
+             NULL::int AS priority_score,
+             repo_match.bucket
+      FROM grouped_repo_matches AS repo_match
+
+      UNION ALL
+
+      SELECT digest_match.canonical_key,
+             NULL::text AS impact_status,
+             NULL::text AS severity_bucket,
+             NULL::int AS priority_score,
+             digest_match.bucket
+      FROM grouped_digest_matches AS digest_match
+    ) AS bucket_src
+    GROUP BY bucket_src.canonical_key
+  ) AS grouped_bucketed
+  CROSS JOIN LATERAL UNNEST(grouped_bucketed.buckets) AS bucket_entry(bucket)
+),
 grouped_cells AS MATERIALIZED (
-  SELECT COALESCE(fan_map.dim_id, '') AS bucket,
-         COALESCE(NULLIF(finding.impact_status, ''), 'unknown') AS impact_status,
-         COALESCE(NULLIF(finding.severity_bucket, ''), 'none') AS severity_bucket,
+  SELECT bucket,
+         impact_status,
+         severity_bucket,
          COUNT(*) AS cell_count,
-         MAX(finding.priority_score) AS max_priority
-  FROM grouped_findings AS finding
-  LEFT JOIN grouped_map AS fan_map
-    ON fan_map.repository_id = finding.repository_id
-   AND fan_map.granted
+         MAX(priority_score) AS max_priority
+  FROM grouped_finding_buckets
   GROUP BY 1, 2, 3
 ),
 grouped_page AS MATERIALIZED (

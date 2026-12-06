@@ -182,6 +182,7 @@ filtered AS NOT MATERIALIZED (
       AND ($8 = '' OR LOWER((w.ecosystem) COLLATE "C") COLLATE "default" = LOWER(($8) COLLATE "C") COLLATE "default")
 ` + supplyChainImpactRuntimeFilterPredicate(
 	"w.repository_id",
+	"w.subject_digest",
 	"$9",
 	"$10",
 	"$11",

@@ -269,13 +269,28 @@ each carries a provenance comment naming its root source.
 
 ## Telemetry
 
-This package emits no metrics, spans, or logs of its own. The impact
-routes are traced in the staying root handlers
+The impact stores record read-model and runtime-context telemetry directly onto
+the caller's active trace/meter/logger alongside the root handler spans
 (`telemetry.SpanQuerySupplyChainImpactFindings`,
 `telemetry.SpanQuerySupplyChainImpactExplanation`,
-`telemetry.SpanQuerySupplyChainImpactAggregate`, and the
-`eshu.query.freshness_state` / `eshu.query.runtime_context_*` span
-attributes).
+`telemetry.SpanQuerySupplyChainImpactAggregate`, and
+`eshu.query.freshness_state`):
+
+- `read_route_telemetry.go` sets `eshu.supply_chain.impact.read_route` on the
+  active span and records `eshu_dp_supply_chain_impact_read_route_total{route}`
+  and `eshu_dp_supply_chain_impact_read_duration_seconds{route}` (notifying
+  calling handlers via `WithReadRouteObserver`).
+- `ListSupplyChainImpactRuntimeContext` (`runtime_context_store.go`) attaches
+  `eshu.query.runtime_context_rows_workload_identity`,
+  `eshu.query.runtime_context_rows_service_catalog`,
+  `eshu.query.runtime_context_rows_platform_materialization`, and
+  `eshu.query.runtime_context_rows_ci_cd_run` to the active span.
+- `ListSupplyChainImpactKubernetesNamespaceEnvironments`
+  (`runtime_environment_store.go`) attaches
+  `eshu.query.runtime_context_rows_kubernetes_namespace_env` to the active span.
+- `PostgresGroupedInventoryStore` emits the structured WARN log event
+  `supply_chain_impact.grouped_inventory_watermark_probe_failed` when the
+  grouped-inventory winners watermark probe errors.
 
 ## Move evidence (#6060)
 
@@ -390,6 +405,39 @@ of the release line containing the observed version (#9430). For a
 outside every range, so the headline names the nearest Fixed event at or below
 it (`passedLineFixedVersion`, #9854), the same nearest-Fixed choice the reducer
 makes.
+
+- Digest-scoped Kubernetes live namespace environment attribution (#12160) binds
+  active `kubernetes_live.namespace` facts (newest `observed_at, fact_id` per
+  `(cluster_id, namespace)`, extracting `labels.environment` then
+  `labels['app.kubernetes.io/environment']` through the `#5434` 12->9 canonical
+  token gate; invalid/absent labels become `''`) to active
+  `reducer_kubernetes_correlation` digest facts (`outcome = 'exact'`,
+  `provenance_only != true`) inside active `cluster` scopes (`scope_kind =
+  'cluster'` -> active generation, never scanning historical correlation
+  generations in grouped-inventory or runtime-filter reads). Runtime-filter
+  digest CTEs (`runtime_kubernetes_environment_matches` and
+  `runtime_filter_digests`) gate every scan arm on `environmentParam <> ''` (and
+  canonical vocabulary membership) so default unfiltered requests under
+  `force_generic_plan` short-circuit with `One-Time Filter` and execute zero k8s
+  scans. Runtime-context digest lookups
+  (`SelectKubernetesNamespaceEnvironmentsByDigestQuery`) drive from
+  `candidate_digests` over `fact_records_kubernetes_correlation_image_lookup_idx`,
+  then probe only the page's matched `(cluster_id, namespace)` pairs
+  (`digest_namespace_pairs`) via `LATERAL (... OFFSET 0)` over migration 428's
+  `fact_records_kubernetes_live_namespace_lookup_idx` in `(observed_at DESC,
+  fact_id DESC)` order with `LIMIT 1` after active-generation checks (never
+  scanning or ranking unrelated fleet namespaces), and combine
+  correlation/namespace streams via `UNION ALL` + `GROUP BY` to avoid quadratic
+  Nested Loops under `force_generic_plan`.
+- Scoped cluster+repository authorization fails closed: both the correlation
+  cluster scope (`corr_scope_id`) and namespace cluster scope (`ns_scope_id`) must
+  be in `$18/$19` grants (`$2/$3` on runtime-context lookup). In
+  `grouped_inventory_supports.go`, `groupedSupportsHiddenSQL` marks digest-mapped
+  groups `partial` (`hidden_by_grant = true`) both when a cluster correlation or
+  namespace pair is ungranted AND when any active non-suppressed, non-derived
+  static finding support sharing `subject_digest` is outside the caller's grant
+  (probed under an `OFFSET 0` fence via migration 427's
+  `supply_chain_impact_finding_supports_subject_digest_idx`).
 
 ## Related docs
 

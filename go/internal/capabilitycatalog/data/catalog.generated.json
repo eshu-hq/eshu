@@ -12515,6 +12515,7 @@
         "read_table:supply_chain_impact_finding_supports",
         "read_table:supply_chain_impact_canonical_winners",
         "fact_records_reducer",
+        "fact_records_collector",
         "graph"
       ],
       "display_name": "Supply Chain Impact Findings Aggregate",

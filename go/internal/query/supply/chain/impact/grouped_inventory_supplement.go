@@ -29,9 +29,9 @@ func deriveGroupedSupplement(winners string) (string, error) {
 	}
 	return text + supplementCTEs(aggregateSupplementBinds) + `,
 grouped_findings AS MATERIALIZED (
-  SELECT repository_id, impact_status, severity_bucket, priority_score FROM winners_branch
+  SELECT repository_id, canonical_key, subject_digest, impact_status, severity_bucket, priority_score FROM winners_branch
   UNION ALL
-  SELECT repository_id, impact_status, severity_bucket, priority_score FROM branch_b
+  SELECT repository_id, canonical_key, subject_digest, impact_status, severity_bucket, priority_score FROM branch_b
 )`, nil
 }
 

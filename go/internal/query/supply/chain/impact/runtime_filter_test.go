@@ -240,3 +240,83 @@ func TestSupplyChainImpactInventoryGroupExpressionEnumIsClosed(t *testing.T) {
 		t.Fatal("supplyChainImpactInventoryGroupExpression must reject unknown dimensions to keep SQL substitution safe")
 	}
 }
+
+func TestSupplyChainImpactRuntimeFilterIncludesDigestScopedKubernetesNamespaceEnvironment(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name              string
+		query             string
+		subjectDigestExpr string
+	}{
+		{name: "legacy_list", query: ListFindingsQuery, subjectDigestExpr: "fact.payload->>'subject_digest'"},
+		{name: "winners_list", query: ListFindingsFromWinnersQuery, subjectDigestExpr: "w.subject_digest"},
+		{name: "supports_list", query: ListFindingsFromSupportsQuery, subjectDigestExpr: "fact.subject_digest"},
+		{name: "aggregate_legacy", query: AggregateCanonicalFactsCTE, subjectDigestExpr: "fact.payload->>'subject_digest'"},
+		{name: "aggregate_winners", query: AggregateWinnersCombinedCountQuery, subjectDigestExpr: "w.subject_digest"},
+		{name: "aggregate_supports", query: AggregateSupportsCombinedCountQuery, subjectDigestExpr: "fact.subject_digest"},
+	} {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			for _, want := range []string{
+				"runtime_kubernetes_environment_matches AS MATERIALIZED",
+				"runtime_filter_digests AS MATERIALIZED",
+				"'reducer_kubernetes_correlation'",
+				"'kubernetes_live.namespace'",
+				"app.kubernetes.io/environment",
+				"runtime_digest_filter.subject_digest = " + tc.subjectDigestExpr,
+			} {
+				if !strings.Contains(tc.query, want) {
+					t.Fatalf("%s query missing #12160 digest runtime-filter marker %q", tc.name, want)
+				}
+			}
+		})
+	}
+
+	// Explain queries bind literal empty environment "''" and MUST prune the
+	// K8s namespace environment CTE to a table-free empty stub (0-scan).
+	for _, forbidden := range []string{
+		"reducer_kubernetes_correlation",
+		"kubernetes_live.namespace",
+		"app.kubernetes.io/environment",
+	} {
+		if strings.Contains(ExplainFindingQuery, forbidden) {
+			t.Fatalf("ExplainFindingQuery still scans pruned K8s environment dimension (%q)", forbidden)
+		}
+	}
+
+	// Parameterized list/aggregate queries gate runtime_filter_digests on
+	// environmentParam <> '' so force_generic_plan puts a One-Time Filter on
+	// the digest CTE too when environment is unset.
+	for _, tc := range []struct {
+		name     string
+		query    string
+		envParam string
+	}{
+		{name: "winners_list", query: ListFindingsFromWinnersQuery, envParam: "$11"},
+		{name: "aggregate_winners", query: AggregateWinnersCombinedCountQuery, envParam: "$10"},
+	} {
+		want := "FROM runtime_kubernetes_environment_matches\n  WHERE " + tc.envParam + " <> ''"
+		if !strings.Contains(tc.query, want) {
+			t.Fatalf("%s runtime_filter_digests missing empty-env gate %q", tc.name, want)
+		}
+	}
+
+	// Runtime-context digest lookup bounds latest_namespace_envs to the page's
+	// matched (cluster_id, namespace) pairs instead of scanning all fleet namespaces.
+	for _, want := range []string{
+		"digest_namespace_pairs AS MATERIALIZED",
+		"BTRIM(fact.payload->>'cluster_id') = pair.cluster_id",
+		"BTRIM(fact.payload->>'namespace') = pair.namespace",
+		"ORDER BY fact.observed_at DESC, fact.fact_id DESC",
+		"LIMIT 1",
+	} {
+		if !strings.Contains(SelectKubernetesNamespaceEnvironmentsByDigestQuery, want) {
+			t.Fatalf("SelectKubernetesNamespaceEnvironmentsByDigestQuery missing bounded-lookup marker %q", want)
+		}
+	}
+	if strings.Contains(SelectKubernetesNamespaceEnvironmentsByDigestQuery, "AND EXISTS (SELECT 1 FROM digest_correlations)") {
+		t.Fatal("SelectKubernetesNamespaceEnvironmentsByDigestQuery still carries unbounded fleet-wide namespace scan EXISTS")
+	}
+}

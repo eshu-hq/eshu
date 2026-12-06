@@ -394,4 +394,12 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// functions to key on advisory fact kinds and existing rollup membership in
 	// addition to scope_kind = 'vulnerability_intelligence'.
 	"advisory_catalog_rollup_fact_kind_capture",
+	// Migration 427 (#12160) adds the concurrent partial btree on
+	// supply_chain_impact_finding_supports (subject_digest) WHERE
+	// subject_digest <> '' backing the digest-keyed hidden-by-grant probe.
+	"supply_chain_impact_finding_supports_subject_digest_idx",
+	// Migration 428 (#12160) adds the concurrent partial btree on fact_records
+	// (BTRIM(payload->>'cluster_id'), BTRIM(payload->>'namespace'), observed_at
+	// DESC, fact_id DESC) for active kubernetes_live.namespace lookups.
+	"fact_records_kubernetes_live_namespace_lookup_idx",
 }

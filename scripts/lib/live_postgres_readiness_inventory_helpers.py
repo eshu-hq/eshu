@@ -15,12 +15,12 @@ HELPER_PROOFS = {
         "consumer_sha256": "2248252eaed27822381cc7acdf7663e1a9e6b7847010aa9023d57cf29ef7ea21",
     },
     "go/internal/query/supply/chain/runtime_context_scope_live_test.go": {
-        "helper_sha256": "fcc2b6acd87a5014d100a3023cc5aeceee28b49bb41d9ec5d85cbf2d1893ef21",
+        "helper_sha256": "626d02fbffbe047041f3859a2468d3c00aa2b76f6e474fa8c920d8ced3fe047e",
         "consumers": [
             {
                 "consumer_file": "go/internal/query/supply/chain/runtime_filter_live_test.go",
                 "consumer_test": "TestSupplyChainImpactRuntimeFiltersEnforceScopedTruthLive",
-                "consumer_sha256": "72dfaff1354649889bc6dcdcbdd459cf995fe1389c205bdb146d1d7f2f6bf161",
+                "consumer_sha256": "506478e36e3636713b9462081d6022b04d855509f80a134a296b92269e62c8b3",
             },
             {
                 "consumer_file": "go/internal/query/supply/chain/runtime_filter_plan_live_test.go",
@@ -38,13 +38,13 @@ HELPER_PROOFS = {
         "consumer_file": "go/internal/query/supply/chain/runtime_filter_live_test.go",
         "consumer_test": "TestSupplyChainImpactRuntimeFiltersEnforceScopedTruthLive",
         "helper_sha256": "df9f855be621c120fc77611606100fc7e3db077bb81462855308367c2e53fc07",
-        "consumer_sha256": "72dfaff1354649889bc6dcdcbdd459cf995fe1389c205bdb146d1d7f2f6bf161",
+        "consumer_sha256": "506478e36e3636713b9462081d6022b04d855509f80a134a296b92269e62c8b3",
     },
     "go/internal/query/supply/chain/runtime_repository_precedence_live_test.go": {
         "consumer_file": "go/internal/query/supply/chain/runtime_filter_live_test.go",
         "consumer_test": "TestSupplyChainImpactRuntimeFiltersEnforceScopedTruthLive",
         "helper_sha256": "6b2ed7ab4ede3d4a274c57aeff9b10efc59075eb94ac66ddb7aef707e19aa395",
-        "consumer_sha256": "72dfaff1354649889bc6dcdcbdd459cf995fe1389c205bdb146d1d7f2f6bf161",
+        "consumer_sha256": "506478e36e3636713b9462081d6022b04d855509f80a134a296b92269e62c8b3",
     },
     "go/internal/query/supply/chain/suppression_authority_adversarial_live_test.go": {
         "consumer_file": "go/internal/query/supply/chain/suppression_authority_live_test.go",

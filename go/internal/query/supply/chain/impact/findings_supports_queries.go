@@ -63,7 +63,7 @@ func supportsSourceCTE(b supportsSourceBinds) string {
 		"{p1}", b.protectedFlag, "{p2}", b.protected2, "{p3}", b.protected3,
 		"{p4}", b.protected4, "{p5}", b.protected5, "{p6}", b.protectedList,
 	).Replace(template) +
-		supplyChainImpactRuntimeFilterPredicate("fact.repository_id", b.service, b.workload, b.environment) + `
+		supplyChainImpactRuntimeFilterPredicate("fact.repository_id", "fact.subject_digest", b.service, b.workload, b.environment) + `
 )`
 }
 
