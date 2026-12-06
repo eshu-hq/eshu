@@ -432,5 +432,59 @@ else
   no "agent-canon should pass once the skill has a reachable IDS= arm"
 fi
 
+# Unresolved [fill-in: template placeholders in AGENTS.md fail unconditionally,
+# and in .agents/skills fail when ESHU_ENFORCE_SKILL_FILL_IN=1.
+mkdir -p "$tmp/fill-in/.agents/skills/demo"
+printf 'Follow [fill-in: repo doc].\n' >"$tmp/fill-in/AGENTS.md"
+if ESHU_AGENT_CANON_REPO_ROOT="$tmp/fill-in" "$canon" >"$tmp/fill-in.out" 2>&1; then
+  no "agent-canon should fail when AGENTS.md contains [fill-in:"
+elif rg -Fq '[fill-in:' "$tmp/fill-in.out"; then
+  ok "agent-canon fails when AGENTS.md contains [fill-in:"
+else
+  no "agent-canon failed on AGENTS.md [fill-in: without naming it"
+fi
+printf 'shared canon\n' >"$tmp/fill-in/AGENTS.md"
+printf 'See [fill-in: skill ref].\n' >"$tmp/fill-in/.agents/skills/demo/SKILL.md"
+if ESHU_ENFORCE_SKILL_FILL_IN=1 ESHU_AGENT_CANON_REPO_ROOT="$tmp/fill-in" "$canon" >"$tmp/fill-in-skill.out" 2>&1; then
+  no "agent-canon should fail when .agents/skills contains [fill-in: with ESHU_ENFORCE_SKILL_FILL_IN=1"
+elif rg -Fq '[fill-in:' "$tmp/fill-in-skill.out"; then
+  ok "agent-canon fails when .agents/skills contains [fill-in: with ESHU_ENFORCE_SKILL_FILL_IN=1"
+else
+  no "agent-canon failed on skill [fill-in: without naming it"
+fi
+printf 'See docs/public/reference/local-testing.md.\n' >"$tmp/fill-in/.agents/skills/demo/SKILL.md"
+if ESHU_ENFORCE_SKILL_FILL_IN=1 ESHU_AGENT_CANON_REPO_ROOT="$tmp/fill-in" "$canon" >/dev/null 2>&1; then
+  ok "agent-canon passes once [fill-in: placeholders are replaced"
+else
+  no "agent-canon should pass once [fill-in: placeholders are replaced"
+fi
+
+# Missing .claude/skills with .agent-kit-version fails closed in CI or with
+# ESHU_REQUIRE_KIT_SKILLS=1, while staying non-blocking for local worktrees.
+mkdir -p "$tmp/kit-skills/kit/agents" "$tmp/kit-skills/.agents" "$tmp/kit-skills/.opencode/agent"
+printf 'shared canon\n' >"$tmp/kit-skills/AGENTS.md"
+printf 'v0.2.0\n' >"$tmp/kit-skills/.agent-kit-version"
+printf '{"models":{"opencode":{"arbiter":{"model":"m"}}},"roles":{"arbiter-eshu":{"tier":"arbiter","access":"read"}}}\n' \
+  >"$tmp/kit-skills/kit/agents/roles.json"
+ln -sfn "$tmp/kit-skills/kit/agents/roles.json" "$tmp/kit-skills/.agents/roles.json"
+printf -- '---\ndescription: "x"\nmode: subagent\nmodel: m\n---\n' >"$tmp/kit-skills/.opencode/agent/arbiter-eshu.md"
+if CI="" ESHU_REQUIRE_KIT_SKILLS=0 ESHU_AGENT_CANON_REPO_ROOT="$tmp/kit-skills" "$canon" >/dev/null 2>&1; then
+  ok "agent-canon allows missing .claude/skills locally when not required"
+else
+  no "agent-canon should allow missing .claude/skills locally when not required"
+fi
+if CI="" ESHU_REQUIRE_KIT_SKILLS=1 ESHU_AGENT_CANON_REPO_ROOT="$tmp/kit-skills" "$canon" >"$tmp/kit-skills.out" 2>&1; then
+  no "agent-canon should fail closed on missing .claude/skills with ESHU_REQUIRE_KIT_SKILLS=1"
+elif rg -Fq 'missing installed skills directory' "$tmp/kit-skills.out"; then
+  ok "agent-canon fails closed on missing .claude/skills with ESHU_REQUIRE_KIT_SKILLS=1"
+else
+  no "agent-canon failed on missing .claude/skills without naming it"
+fi
+if CI=true ESHU_REQUIRE_KIT_SKILLS=0 ESHU_AGENT_CANON_REPO_ROOT="$tmp/kit-skills" "$canon" >/dev/null 2>&1; then
+  no "agent-canon should fail closed on missing .claude/skills when CI=true"
+else
+  ok "agent-canon fails closed on missing .claude/skills when CI=true"
+fi
+
 printf '\nagent-hygiene test mirror: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

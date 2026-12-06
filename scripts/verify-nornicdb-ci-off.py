@@ -61,6 +61,10 @@ workflows and the gate registry. Neither one keeps a list of exceptions.
 2. A registry row whose CI job is permanently disabled is not blocking and is
    not in a blocking tier. Otherwise the aggregate would wait on a check that
    never runs.
+3. No active doc under ``docs/`` (excluding dated design history under
+   ``docs/internal/design/``) claims NornicDB is the default graph backend,
+   which contradicts ``AGENTS.md`` (Neo4j is the canonical graph backend;
+   NornicDB is not supported for deployment).
 
 Re-enabling the legs is a deliberate act: follow "Re-enabling NornicDB CI" in
 docs/internal/ci-workflow-inventory.md, which removes this gate last.
@@ -83,6 +87,12 @@ import nornicdb_ci_off_scan as scan  # noqa: E402
 OFF_CONDITION = re.compile(r"^if:\s*(?:\$\{\{\s*false\s*\}\}|false)\s*$")
 BLOCKING_TIERS = {"pre-commit", "pre-push", "pre-pr", "ci-heavy"}
 SHARD_RUN = re.compile(r"--shard[ =]\"?\$\{\{\s*matrix\.(\w+)\s*\}\}/(\d+)\"?")
+DOC_DEFAULT_NORNICDB = re.compile(
+    r"\bnornicdb(?:\s+is\s+the\s+(?:\*\*)?default(?:\*\*)?"
+    r"|\s*\(the\s+default(?:\s+graph)?\s+backend\))",
+    re.IGNORECASE,
+)
+EMBEDDED_PREFIX = re.compile(r"\bembedded\s+$", re.IGNORECASE)
 
 
 def shard_nornicdb_runs(root: Path, matrix_var: str, total: str,
@@ -304,8 +314,40 @@ def job_violations(root: Path, workflow: str, job_id: str,
     return errors
 
 
+def doc_canon_violations(root: Path) -> list[str]:
+    """Reject active docs that still claim NornicDB is the default backend.
+
+    Dated design records under ``docs/internal/design/`` stay unchanged as
+    history per #7331. ``Embedded NornicDB is the default ...`` contrasts
+    embedded vs process mode in the local CLI and is excluded.
+    """
+    docs_dir = root / "docs"
+    if not docs_dir.is_dir():
+        return []
+    errors: list[str] = []
+    for path in sorted(docs_dir.rglob("*.md")):
+        rel = path.relative_to(root).as_posix()
+        if rel.startswith("docs/internal/design/"):
+            continue
+        try:
+            text = scan.read_text(path)
+        except scan.ReadError as err:
+            errors.append(f"{rel}: {err}, so the guard cannot check backend canon")
+            continue
+        for match in DOC_DEFAULT_NORNICDB.finditer(text):
+            if EMBEDDED_PREFIX.search(text[:match.start()]):
+                continue
+            line_no = text.count("\n", 0, match.start()) + 1
+            snippet = " ".join(match.group(0).split())
+            errors.append(
+                f"{rel}:{line_no}: active doc claims {snippet!r}, contradicting "
+                f"AGENTS.md (Neo4j is the canonical graph backend; NornicDB is "
+                f"not supported for deployment, #7331)")
+    return errors
+
+
 def check(root: Path) -> list[str]:
-    """Return one message per violation of the two invariants."""
+    """Return one message per violation of the three invariants."""
     errors: list[str] = []
     workflows: dict[str, dict[str, dict[str, object]]] = {}
     for path in sorted(p for p in (root / ".github/workflows").glob("*.y*ml")
@@ -351,6 +393,7 @@ def check(root: Path) -> list[str]:
                     f"registry row {row['id']}: CI job {row['workflow']}/{row['job']} is "
                     f"permanently disabled but the row is tier {row['tier']!r}, "
                     f"blocking={row['blocking']}; make it manual and non-blocking")
+    errors.extend(doc_canon_violations(root))
     return errors
 
 
