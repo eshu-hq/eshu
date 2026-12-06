@@ -77,7 +77,7 @@ per route step (for example `code search failed to read the graph`,
 `relationship story target resolution failed`, `call chain endpoint
 resolution failed`, `code-flow read failed`, or `dead-code candidate scan
 failed`), never the backend error text. The order at each failure is: the
-route's own 503 sentinel check, `querycontract.WriteGraphReadError` (reader
+route's own 503 sentinel check, `tracing.WriteGraphReadError` (reader
 fence or graph verdict answers the retryable 503/504 with `Retry-After`), the
 route's 400/404/422 answers, then `tracing.WriteServerFailure` with the step's
 constant (500, or 499 on a client cancel). `read_failure.go` holds the

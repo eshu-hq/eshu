@@ -57,34 +57,43 @@ type goSourceFile struct {
 // and their on-disk paths from WalkDir, skipping testdata, vendor,
 // node_modules, and hidden/underscore directories.
 func walkGoFiles(root string) ([]goSourceFile, error) {
-	goRoot := filepath.Join(root, "go")
+	return walkGoFilesIn(root, "go")
+}
+
+// walkGoFilesIn returns all .go files under <root>/<top> for each top
+// directory in tops, with slash-separated repository-relative paths and
+// on-disk paths straight from WalkDir. Missing top directories are skipped.
+func walkGoFilesIn(root string, tops ...string) ([]goSourceFile, error) {
 	var files []goSourceFile
-	err := filepath.WalkDir(goRoot, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			if os.IsNotExist(err) {
+	for _, top := range tops {
+		topRoot := filepath.Join(root, top)
+		err := filepath.WalkDir(topRoot, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				if os.IsNotExist(err) {
+					return nil
+				}
+				return err
+			}
+			name := d.Name()
+			if d.IsDir() {
+				if p != topRoot && (name == "testdata" || name == "vendor" || name == "node_modules" || name[0] == '.' || name[0] == '_') {
+					return filepath.SkipDir
+				}
 				return nil
 			}
-			return err
-		}
-		name := d.Name()
-		if d.IsDir() {
-			if p != goRoot && (name == "testdata" || name == "vendor" || name == "node_modules" || name[0] == '.' || name[0] == '_') {
-				return filepath.SkipDir
+			if !strings.HasSuffix(name, ".go") || name[0] == '.' || name[0] == '_' {
+				return nil
 			}
+			rel, err := filepath.Rel(root, p)
+			if err != nil {
+				return err
+			}
+			files = append(files, goSourceFile{repoRel: filepath.ToSlash(rel), disk: p})
 			return nil
-		}
-		if !strings.HasSuffix(name, ".go") || name[0] == '.' || name[0] == '_' {
-			return nil
-		}
-		rel, err := filepath.Rel(root, p)
+		})
 		if err != nil {
-			return err
+			return nil, fmt.Errorf("walk %s/: %w", top, err)
 		}
-		files = append(files, goSourceFile{repoRel: filepath.ToSlash(rel), disk: p})
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("walk go/: %w", err)
 	}
 	return files, nil
 }

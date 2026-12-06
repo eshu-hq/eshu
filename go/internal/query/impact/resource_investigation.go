@@ -113,7 +113,7 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 
 	selected, resolution, err := h.resolveResourceInvestigationTarget(r.Context(), req)
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, resourceInvestigationCapability) {
+		if tracing.WriteGraphReadError(w, r, err, resourceInvestigationCapability) {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceInvestigationTargetFailedMessage)
@@ -134,7 +134,7 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 		r.Context(), req, selected, querycontract.RepositoryAccessFilterFromContext(r.Context()),
 	)
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, resourceInvestigationCapability) {
+		if tracing.WriteGraphReadError(w, r, err, resourceInvestigationCapability) {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceInvestigationSectionsFailedMessage)

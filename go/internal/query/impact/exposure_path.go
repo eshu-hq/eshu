@@ -98,7 +98,7 @@ func (h *Handler) traceExposurePath(w http.ResponseWriter, r *http.Request) {
 
 	source, spec, classified, reason, err := h.resolveExposureSource(r.Context(), access, req)
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, exposurePathCapability) {
+		if tracing.WriteGraphReadError(w, r, err, exposurePathCapability) {
 			return
 		}
 		var ambiguous exposureSourceAmbiguousError
@@ -131,7 +131,7 @@ func (h *Handler) traceExposurePath(w http.ResponseWriter, r *http.Request) {
 
 	candidates, truncated, err := h.exposurePathCandidates(r.Context(), access, source, req.MaxDepth)
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, exposurePathCapability) {
+		if tracing.WriteGraphReadError(w, r, err, exposurePathCapability) {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, exposurePathTraversalFailedMessage)

@@ -36,6 +36,16 @@ code.
   `go/internal/telemetry/README.md`, with a shrink-only allowlist in
   `testdata/telemetry_docs_parity_allowlist.tsv` for pre-existing gaps.
 
+- `TestQueryWriteGraphReadErrorAllowlist` and `TestSnapshotExportSeamPins`
+  enforce a shrink-only per-file allowlist for direct
+  `querycontract.WriteGraphReadError` callers across non-test Go files under
+  `go/` and `sdk/` (0 in migrated `query`, `codequery`, and `impact`; 1 in
+  `tracing/server_failure.go`), pin every non-test Go file under `go/` declaring
+  or referencing `BeginReadOnlySnapshotSet`, `InvestigateCodeTopic`,
+  `FetchCodeSurface`, or `ErrSnapshotExportUnqualified`, and forbid any
+  package still calling `querycontract.WriteGraphReadError` from importing
+  `codetopicparallel` or referencing those seam symbols.
+
 Every Go file is parsed whatever its build tags, so a tag-gated file cannot
 hide a banned import.
 
