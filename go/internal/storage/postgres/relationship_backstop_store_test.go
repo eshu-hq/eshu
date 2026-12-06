@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/backstop"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+)
+
+func TestKubernetesCorrelationReopenAfterQueryDerivesFromShipped(t *testing.T) {
+	t.Parallel()
+
+	marker := targeted.CorrelationReopenStageMarker
+	prefix, suffix, ok := strings.Cut(backfill.ListSucceededReducerWorkItemsByDomainQuery, marker)
+	if !ok {
+		t.Fatalf("shipped ListSucceededReducerWorkItemsByDomainQuery missing marker %q", marker)
+	}
+	want := prefix + marker + targeted.CorrelationReopenPartitionConjunct + "  AND work.updated_at < $4\n" + suffix
+	if kubernetesCorrelationReopenAfterQuery != want {
+		t.Fatalf("kubernetesCorrelationReopenAfterQuery mismatch:\ngot:\n%s\nwant:\n%s", kubernetesCorrelationReopenAfterQuery, want)
+	}
+}
+
+func TestRelationshipBackstopStoreSteadyStateIssuesZeroWriteTransactions(t *testing.T) {
+	t.Parallel()
+
+	var beginCalls int
+	baseTime := time.Date(2026, time.December, 6, 12, 0, 0, 0, time.UTC)
+	fakeDB := &backstopProbeDB{
+		onBegin: func() { beginCalls++ },
+		onQuery: func(query string) db.Rows {
+			switch {
+			case strings.Contains(query, "greatest") || strings.Contains(query, "GREATEST"):
+				return &queueFakeRows{rows: [][]any{{sql.NullTime{Time: baseTime.Add(-time.Minute), Valid: true}}}}
+			case strings.Contains(query, "identity_activity"):
+				return &queueFakeRows{rows: [][]any{{sql.NullTime{Time: baseTime.Add(-time.Minute), Valid: true}}}}
+			case strings.Contains(query, "shard_scopes"):
+				return &queueFakeRows{rows: [][]any{{
+					"git:repo-1",
+					"gen-1",
+					sql.NullTime{Time: baseTime, Valid: true},
+					false,
+					sql.NullString{String: "fp", Valid: true},
+					true,
+					false,
+				}}}
+			default:
+				return &queueFakeRows{}
+			}
+		},
+	}
+
+	store := NewRelationshipBackstopStore(fakeDB, nil, nil)
+	window, err := store.LoadShardWindow(context.Background(), 0, 16, "", 64)
+	if err != nil {
+		t.Fatalf("LoadShardWindow() error = %v", err)
+	}
+	if len(window.Partitions) != 1 || window.HasMore {
+		t.Fatalf("window = %+v, want 1 partition with HasMore=false", window)
+	}
+
+	identityAt := baseTime
+	res, err := store.RepairPartitions(
+		context.Background(),
+		backstop.CorpusState{LatestProducerIdentityActivation: &identityAt},
+		nil,
+		[]backstop.Partition{window.Partitions[0].Partition},
+	)
+	if err != nil {
+		t.Fatalf("RepairPartitions() error = %v", err)
+	}
+	if beginCalls != 0 || res.RelationshipPublished != 0 || len(res.ReopenedByDomain) != 0 {
+		t.Fatalf("steady state RepairPartitions began=%d txs res=%+v, want 0", beginCalls, res)
+	}
+}
+
+func TestRelationshipBackstopStoreCorrelationReopenPreservesL1L2Ordering(t *testing.T) {
+	t.Parallel()
+
+	var reopenedOrder []string
+	var txCommitted bool
+	queries := targetedProductionQueries()
+	fakeDB := &backstopProbeDB{
+		onQuery: func(query string) db.Rows {
+			switch query {
+			case queries.DeployableUnit:
+				return &queueFakeRows{rows: [][]any{{"wi-du-b", true}, {"wi-du-skip", false}, {"wi-du-a", true}}}
+			case queries.WorkloadMaterialization:
+				return &queueFakeRows{rows: [][]any{{"wi-wm-1", true}}}
+			case queries.ServiceCatalogCorrelation:
+				return &queueFakeRows{}
+			case kubernetesCorrelationReopenAfterQuery:
+				return &queueFakeRows{rows: [][]any{{"wi-k8s-2"}, {"wi-k8s-1"}}}
+			case queries.ContainerImageIdentity:
+				return &queueFakeRows{}
+			case queries.AWSCloudRuntimeDrift:
+				return &queueFakeRows{rows: [][]any{{"wi-aws-b", true}, {"wi-aws-a", true}}}
+			default:
+				return &queueFakeRows{}
+			}
+		},
+		onExec: func(query string, args []any) (sql.Result, error) {
+			if strings.Contains(query, "UPDATE fact_work_items") && len(args) > 1 {
+				reopenedOrder = append(reopenedOrder, strings.TrimSpace(toStringSliceReopenArg(args[1])))
+			}
+			return fakeResultWithRowsAffected{rowsAffected: 1}, nil
+		},
+		onCommit: func() { txCommitted = true },
+	}
+
+	identityAt := time.Date(2026, time.December, 6, 12, 0, 0, 0, time.UTC)
+	store := NewRelationshipBackstopStore(fakeDB, nil, nil)
+	res, err := store.RepairPartitions(
+		context.Background(),
+		backstop.CorpusState{LatestProducerIdentityActivation: &identityAt},
+		nil,
+		[]backstop.Partition{{ScopeID: "scope-1", GenerationID: "gen-1"}},
+	)
+	if err != nil {
+		t.Fatalf("RepairPartitions() error = %v", err)
+	}
+	if !txCommitted {
+		t.Fatal("correlation reopen tx did not commit")
+	}
+	wantOrder := []string{
+		"wi-du-a,wi-du-b",
+		"wi-wm-1",
+		"wi-k8s-1,wi-k8s-2",
+		"wi-aws-a,wi-aws-b",
+	}
+	if !reflect.DeepEqual(reopenedOrder, wantOrder) {
+		t.Fatalf("reopen L1/L2 batch order = %v, want %v", reopenedOrder, wantOrder)
+	}
+	if res.ReopenedByDomain[string(reducer.DomainDeployableUnitCorrelation)] != 1 {
+		t.Fatalf("ReopenedByDomain = %v", res.ReopenedByDomain)
+	}
+}
+
+func toStringSliceReopenArg(v any) string {
+	switch typed := v.(type) {
+	case array.StringArray:
+		return strings.Join(typed, ",")
+	case []string:
+		return strings.Join(typed, ",")
+	}
+	return ""
+}
+
+type backstopProbeDB struct {
+	onBegin  func()
+	onQuery  func(query string) db.Rows
+	onExec   func(query string, args []any) (sql.Result, error)
+	onCommit func()
+}
+
+func (b *backstopProbeDB) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	return b.onQuery(query), nil
+}
+
+func (b *backstopProbeDB) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
+	if b.onExec != nil {
+		return b.onExec(query, args)
+	}
+	return fakeResultWithRowsAffected{}, nil
+}
+
+func (b *backstopProbeDB) Begin(context.Context) (db.Transaction, error) {
+	if b.onBegin != nil {
+		b.onBegin()
+	}
+	return &backstopProbeTx{db: b}, nil
+}
+
+type backstopProbeTx struct{ db *backstopProbeDB }
+
+func (t *backstopProbeTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	return t.db.QueryContext(ctx, query, args...)
+}
+
+func (t *backstopProbeTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return t.db.ExecContext(ctx, query, args...)
+}
+
+func (t *backstopProbeTx) Commit() error {
+	if t.db.onCommit != nil {
+		t.db.onCommit()
+	}
+	return nil
+}
+
+func (t *backstopProbeTx) Rollback() error { return nil }

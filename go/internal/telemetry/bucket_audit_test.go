@@ -148,6 +148,8 @@ func bucketAuditTable() []bucketAuditEntry {
 		{MetricName: "eshu_dp_deferred_backfill_duration_seconds", Buckets: backfillBuckets},
 		{MetricName: "eshu_dp_deferred_backfill_batch_duration_seconds", Buckets: backfillBuckets},
 		{MetricName: "eshu_dp_deferred_backfill_partition_load_duration_seconds", Buckets: backfillBuckets},
+		{MetricName: "eshu_dp_relationship_incremental_trigger_duration_seconds", Buckets: relationshipMaintenanceDurationBuckets},
+		{MetricName: "eshu_dp_relationship_backstop_shard_duration_seconds", Buckets: relationshipMaintenanceDurationBuckets},
 		{MetricName: "eshu_dp_iac_reachability_materialization_duration_seconds", Buckets: backfillBuckets},
 		{MetricName: "eshu_dp_cross_repo_resolution_duration_seconds", Buckets: []float64{0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30}},
 

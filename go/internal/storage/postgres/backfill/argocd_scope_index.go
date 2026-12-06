@@ -309,13 +309,6 @@ func recordArgoCDScopeParityDrift(ctx context.Context, inst *telemetry.Instrumen
 	))
 }
 
-// ArgoCDManifestScopeParityDrift reports discrepancies observed between
-// argocd_manifest_scope_index and legacy fact_records probing.
-type ArgoCDManifestScopeParityDrift struct {
-	IndexOnly  []ScopeGenerationPartition
-	LegacyOnly []ScopeGenerationPartition
-}
-
 // ListArgoCDBearingPartitionsParityOracleQuery evaluates the delta-effective
 // ArgoCD-bearing verdict directly from fact_records, resolving #7797 base full
 // generations for delta generations so parity verification agrees with
@@ -390,74 +383,3 @@ WHERE latest.generation_id IS NOT NULL
     ) AS matched
   )
 `
-
-// VerifyArgoCDManifestScopeIndexParity compares indexed verdicts in
-// argocd_manifest_scope_index against the delta-effective fact_records oracle
-// (ListArgoCDBearingPartitionsParityOracleQuery) for candidatePartitions,
-// emitting eshu_dp_argocd_manifest_scope_parity_drift_total for any
-// discrepancy.
-func VerifyArgoCDManifestScopeIndexParity(
-	ctx context.Context,
-	queryer db.Queryer,
-	candidatePartitions []ScopeGenerationPartition,
-	instruments *telemetry.Instruments,
-) (ArgoCDManifestScopeParityDrift, error) {
-	if queryer == nil || len(candidatePartitions) == 0 {
-		return ArgoCDManifestScopeParityDrift{}, nil
-	}
-	indexedBearing, indexedSeen, _, err := queryArgoCDManifestScopeIndex(ctx, queryer, candidatePartitions)
-	if err != nil {
-		return ArgoCDManifestScopeParityDrift{}, err
-	}
-	if len(indexedSeen) == 0 {
-		return ArgoCDManifestScopeParityDrift{}, nil
-	}
-	legacyBearing, err := queryArgoCDBearingPartitionsWithSQL(ctx, queryer, ListArgoCDBearingPartitionsParityOracleQuery, indexedSeen)
-	if err != nil {
-		return ArgoCDManifestScopeParityDrift{}, err
-	}
-	var drift ArgoCDManifestScopeParityDrift
-	for _, partition := range indexedSeen {
-		_, inIndex := indexedBearing[partition]
-		_, inLegacy := legacyBearing[partition]
-		switch {
-		case inIndex && !inLegacy:
-			drift.IndexOnly = append(drift.IndexOnly, partition)
-		case !inIndex && inLegacy:
-			drift.LegacyOnly = append(drift.LegacyOnly, partition)
-		}
-	}
-	recordArgoCDScopeParityDrift(ctx, instruments, "index_only", int64(len(drift.IndexOnly)))
-	recordArgoCDScopeParityDrift(ctx, instruments, "legacy_only", int64(len(drift.LegacyOnly)))
-	return drift, nil
-}
-
-func verifyArgoCDManifestScopeIndexParityBounded(
-	ctx context.Context,
-	database db.ExecQueryer,
-	sample []ScopeGenerationPartition,
-	instruments *telemetry.Instruments,
-	timeout time.Duration,
-) (ArgoCDManifestScopeParityDrift, error) {
-	if timeout <= 0 {
-		timeout = DefaultArgoCDScopeIndexParityTimeout
-	}
-	parityCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	if beginner, ok := database.(db.Beginner); ok {
-		tx, err := beginner.Begin(parityCtx)
-		if err != nil {
-			return ArgoCDManifestScopeParityDrift{}, fmt.Errorf("begin argocd parity audit transaction: %w", err)
-		}
-		defer func() { _ = tx.Rollback() }()
-		if _, err := tx.ExecContext(parityCtx, "SET TRANSACTION READ ONLY"); err != nil {
-			return ArgoCDManifestScopeParityDrift{}, fmt.Errorf("set argocd parity audit read only: %w", err)
-		}
-		timeoutMS := max(timeout.Milliseconds(), int64(1))
-		if _, err := tx.ExecContext(parityCtx, fmt.Sprintf("SET LOCAL statement_timeout = '%d'", timeoutMS)); err != nil {
-			return ArgoCDManifestScopeParityDrift{}, fmt.Errorf("set argocd parity audit statement_timeout: %w", err)
-		}
-		return VerifyArgoCDManifestScopeIndexParity(parityCtx, tx, sample, instruments)
-	}
-	return VerifyArgoCDManifestScopeIndexParity(parityCtx, database, sample, instruments)
-}

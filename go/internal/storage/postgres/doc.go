@@ -423,17 +423,15 @@
 // (a MATERIALIZED fence CTE LEFT JOINed to the read), so the verdict and the
 // rows share one READ COMMITTED snapshot (#6740).
 //
-// RunDeferredRelationshipMaintenanceForPartitions (#7584) is the
-// partition-scoped form of RunDeferredRelationshipMaintenance: for every
-// partition it touches it commits the same evidence, phase, memo and reopen
-// rows as the whole pass, and it changes nothing outside them. Its queries are
-// derived from the whole pass's shipped queries. It reports one typed outcome
-// per owed partition (published, not_active, inapplicable, retry) and refuses
-// with ErrTargetedMaintenanceCatalogChanged or
-// ErrTargetedMaintenanceNoMemoBaseline; every TargetedMaintenanceError has a
-// stable Reason for telemetry labels. Its correlation reopen is
-// partition-scoped: the fleet-wide correlation replay stays on the epoch whole
-// pass. See (#7584).
+// RunDeferredRelationshipMaintenanceForPartitions (#7584, #11942 Stage 2B) runs
+// targeted maintenance from the whole pass's shipped queries under the current
+// catalog, stamping deferred_backfill_partition_memo solely for contributing
+// partitions and returning typed outcomes (published, not_active, inapplicable,
+// retry). Both aws_cloud_runtime_drift and container_image_identity reopens use
+// derived changed-evidence gates. RelationshipBackstopStore drives
+// backstop.Runner, and RelationshipStore exposes
+// ListPriorActiveResolvedReposForScope so CrossRepoRelationshipHandler wakes
+// both newly resolved and retracted target repos after activation commit.
 //
 // Operator repository retirement fences and purges a repository's derived scopes
 // with it, mapped by the scope id built from the repository id, and a commit to a

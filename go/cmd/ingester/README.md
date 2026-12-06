@@ -31,7 +31,7 @@ flowchart TB
   C --> E["GitSource.Next\ndiscover + snapshot workers"]
   E --> F["IngestionStore\ndurable fact write"]
   F --> G{"batch drained?"}
-  G -- yes --> H["AfterBatchDrained\nshard drain barrier\nbackfill/reopen leader"]
+  G -- yes --> H["Collector drain complete\n(reducer activation consumers +\nbackstop handle incremental fan-in)"]
   G -- no --> E
   D --> I["projectorQueue.Claim"]
   I --> J["projector.Runtime.Project\ncanonical write + content write + intent enqueue"]
@@ -101,11 +101,7 @@ the invalid `ref:` branch. When a managed shallow checkout reports an old
 `.git/shallow.lock` created by an interrupted fetch, the ingester removes only
 that stale lock under the managed repo and retries the fetch once.
 
-After each full collector batch drain, `AfterBatchDrained` records the shard's
-arrival in `deferred_maintenance_barriers` /
-`deferred_maintenance_barrier_arrivals`. Multi-shard ingesters wait until every
-`ESHU_REPO_SHARD_INDEX` for the current epoch has arrived; the completing shard
-becomes the maintenance leader.
+The ingester runtime leaves `AfterBatchDrained = nil` and `AfterEmptyBatchDrained = false` (#11942 Stage 2B): incremental cross-repo relationship fan-in and correlation reopen now run on the reducer via `obligation.Runner`, `producer.Runner`, post-activation `CrossRepoRelationshipHandler` completion wakes, and `backstop.Runner`. The `bootstrap-index` CLI retains the explicit whole-corpus `RunDeferredRelationshipMaintenance` pass, while normal drain barrier tracking stays decoupled from ingester batch completion.
 
 Barrier arrivals are recorded under an exclusive advisory lock on a single
 barrier-state key, but the leader **commits that transaction, releasing the
@@ -346,8 +342,10 @@ The ingester inherits collector and projector telemetry. Key signals:
   `composite_runner_fatal` / `composite_runner_drain_timeout` log fields to see
   which runner failed and whether the drain was forced.
 - `IngestionStore.SkipRelationshipBackfill = true` suppresses per-commit
-  backfill; `AfterBatchDrained` handles global relationship maintenance after
-  each full drain instead (`wiring.go:195-222`).
+  backfill; incremental relationship maintenance runs event-driven in the
+  reducer (`go/cmd/reducer/`) with `AfterBatchDrained = nil` and
+  `AfterEmptyBatchDrained = false` (`wiring.go`), while `bootstrap-index` keeps
+  whole-corpus `RunDeferredRelationshipMaintenance`.
 - NornicDB grouped writes remain disabled by default. The toggle is
   conformance-only; on NornicDB both states commit per dependency phase, because
   whole-materialization atomic canonical writes silently drop files nested under a

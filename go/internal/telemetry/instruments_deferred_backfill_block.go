@@ -32,13 +32,13 @@ func registerDeferredBackfillBlockInstruments(meter metric.Meter, inst *Instrume
 	}
 	if inst.ArgoCDManifestScopeIndexLookups, err = meter.Int64Counter(
 		"eshu_dp_argocd_manifest_scope_index_lookups_total",
-		metric.WithDescription("Partitions resolved via argocd_manifest_scope_index versus conservative unindexed decisions (#11942), labeled by operation (bearing_probe, generator_config) and result (index_hit, conservative_unindexed)."),
+		metric.WithDescription("Partitions resolved via argocd_manifest_scope_index versus conservative unindexed decisions (#11942), labeled by operation (bearing_probe, generator_config, coverage_audit) and result (index_hit, conservative_unindexed)."),
 	); err != nil {
 		return fmt.Errorf("register ArgoCDManifestScopeIndexLookups counter: %w", err)
 	}
 	if inst.ArgoCDManifestScopeProbeDuration, err = meter.Float64Histogram(
 		"eshu_dp_argocd_manifest_scope_probe_duration_seconds",
-		metric.WithDescription("Wall time of ArgoCD manifest scope probes and generator config loads (#11942), labeled by operation (bearing_probe, generator_config) and outcome (success, error)."),
+		metric.WithDescription("Wall time of ArgoCD manifest scope probes, generator config loads, and parity audits (#11942), labeled by operation (bearing_probe, generator_config, parity_audit) and outcome (success, timeout, error)."),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300),
 	); err != nil {

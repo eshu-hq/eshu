@@ -13,15 +13,26 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
-func TestProducerActivationConsumerIsDisabledByDefault(t *testing.T) {
+func TestProducerActivationConsumerIsEnabledByDefault(t *testing.T) {
 	t.Parallel()
-	for _, value := range []string{"", "false", "0", "not-a-bool"} {
+	runner, err := producerActivationRunnerFor(activationEnv(map[string]string{}),
+		activationWiringTxDB{activationWiringDB{t}}, nil, nil, nil)
+	if err != nil || runner == nil {
+		t.Fatalf("unset %s: runner=%v err=%v, want enabled by default", producerActivationConsumerEnabledEnv, runner, err)
+	}
+	for _, value := range []string{"false", "0"} {
 		runner, err := producerActivationRunnerFor(activationEnv(map[string]string{
 			producerActivationConsumerEnabledEnv: value,
 		}), activationWiringTxDB{activationWiringDB{t}}, nil, nil, nil)
 		if err != nil || runner != nil {
 			t.Fatalf("%s=%q: runner=%v err=%v, want disabled", producerActivationConsumerEnabledEnv, value, runner, err)
 		}
+	}
+	runner, err = producerActivationRunnerFor(activationEnv(map[string]string{
+		producerActivationConsumerEnabledEnv: "not-a-bool",
+	}), activationWiringTxDB{activationWiringDB{t}}, nil, nil, nil)
+	if err != nil || runner == nil {
+		t.Fatalf("%s=%q: runner=%v err=%v, want enabled fallback default", producerActivationConsumerEnabledEnv, "not-a-bool", runner, err)
 	}
 }
 
@@ -53,15 +64,18 @@ func TestProducerActivationConsumerRefusesANonTransactionalDatabase(t *testing.T
 }
 
 // TestBuildReducerServiceStartsTheProducerActivationConsumerOnlyWhenEnabled
-// pins the composition root: the Service carries the consumer only when the
-// flag is true.
+// pins the composition root: the Service carries the consumer by default when
+// unset and when explicitly true, and stays without one when explicitly false.
 func TestBuildReducerServiceStartsTheProducerActivationConsumerOnlyWhenEnabled(t *testing.T) {
 	t.Parallel()
 	for _, enabled := range []bool{false, true} {
 		db := txFakeReducerDB{fakeReducerDB: &fakeReducerDB{}}
 		getenv := func(key string) string {
-			if enabled && key == producerActivationConsumerEnabledEnv {
-				return "true"
+			if key == producerActivationConsumerEnabledEnv {
+				if enabled {
+					return "true"
+				}
+				return "false"
 			}
 			return ""
 		}
@@ -73,5 +87,15 @@ func TestBuildReducerServiceStartsTheProducerActivationConsumerOnlyWhenEnabled(t
 		if got := service.ProducerActivationRunner != nil; got != enabled {
 			t.Fatalf("enabled=%t: Service.ProducerActivationRunner set = %t", enabled, got)
 		}
+	}
+
+	db := txFakeReducerDB{fakeReducerDB: &fakeReducerDB{}}
+	service, err := buildReducerService(context.Background(), db, stubGraphExecutor{}, stubCypherExecutor{},
+		postgres.NewSharedIntentStore(db.fakeReducerDB), stubCypherReader{}, stubCypherReader{}, func(string) string { return "" }, nil, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("blank env: buildReducerService() error = %v", err)
+	}
+	if service.ProducerActivationRunner == nil {
+		t.Fatal("blank env: Service.ProducerActivationRunner is nil, want default-on consumer")
 	}
 }

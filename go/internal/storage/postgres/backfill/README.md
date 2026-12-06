@@ -391,7 +391,15 @@ Operator signals and alerts:
   `generation_advanced_since_batch` as before; a failed read publishes all of
   them. Memo `committed_at` then records the publication that last changed a
   partition, still in activation order (see `targetedCatalogBaselineQuery`).
-  `PublishDeferredBackfillPartitions`, which the partition-scoped pass calls,
+- `ArgoCDManifestScopeIndexMaintainer` (#11942 Stage 2B): keeps
+  `BackfillArgoCDManifestScopeIndex` (`batch=32`, 60 s `SET LOCAL statement_timeout`)
+  on the advisory-lock connection `database`, while running
+  `verifyArgoCDManifestScopeIndexParityBounded` (`sample=4`, 15 s server
+  `SET LOCAL statement_timeout` + 5 s client headroom, cursor-after-verify with
+  1-by-1 `57014` timeout bisection) and the `<5ms` zero-`fact_records`
+  active-generation coverage audit on pooled `m.DB` so parity timeouts never
+  taint the advisory-lock session.
+- `PublishDeferredBackfillPartitions`, which the partition-scoped pass calls,
   still publishes every partition. The invariant is on
   `splitUnchangedDeferredPartitions` in `fanin_unchanged.go`. Evidence is in
   (#8082).

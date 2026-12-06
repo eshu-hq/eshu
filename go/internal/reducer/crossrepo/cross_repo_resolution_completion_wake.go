@@ -12,6 +12,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -210,6 +211,62 @@ func (h *CrossRepoRelationshipHandler) now() time.Time {
 // without a waker or without resolved repos. Lock contention (55P03/40P01)
 // defers inside a 30-minute bound before transitioning to a counting stale
 // class; any other wake failure fails the pass on its ordinary budget.
+func (h *CrossRepoRelationshipHandler) priorResolvedReposReader() PriorResolvedReposReader {
+	if reader, ok := h.Persister.(PriorResolvedReposReader); ok && reader != nil {
+		return reader
+	}
+	if reader, ok := h.CorrelationWake.(PriorResolvedReposReader); ok && reader != nil {
+		return reader
+	}
+	return nil
+}
+
+func mergeWakeRepos(primary, prior []string) []string {
+	if len(primary) == 0 && len(prior) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(primary)+len(prior))
+	out := make([]string, 0, len(primary)+len(prior))
+	appendUnique := func(ids []string) {
+		for _, repoID := range ids {
+			trimmed := strings.TrimSpace(repoID)
+			if trimmed == "" {
+				continue
+			}
+			if _, ok := seen[trimmed]; ok {
+				continue
+			}
+			seen[trimmed] = struct{}{}
+			out = append(out, trimmed)
+		}
+	}
+	appendUnique(primary)
+	appendUnique(prior)
+	return out
+}
+
+func (h *CrossRepoRelationshipHandler) wakeActivatedResolutionCorrelations(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	result ResolvedUpsertResult,
+	claim *resolutionClaim,
+) error {
+	if h.CorrelationWake == nil {
+		return nil
+	}
+	var priorRepos []string
+	if reader := h.priorResolvedReposReader(); reader != nil {
+		var err error
+		priorRepos, err = reader.ListPriorActiveResolvedReposForScope(ctx, scopeID, generationID)
+		if err != nil {
+			return fmt.Errorf("list prior active resolved repos for wake: %w", err)
+		}
+	}
+	result.RepoIDs = mergeWakeRepos(result.RepoIDs, priorRepos)
+	return h.wakeDeployableUnitCorrelations(ctx, scopeID, generationID, result, claim)
+}
+
 func (h *CrossRepoRelationshipHandler) wakeDeployableUnitCorrelations(
 	ctx context.Context,
 	scopeID string,
@@ -220,8 +277,15 @@ func (h *CrossRepoRelationshipHandler) wakeDeployableUnitCorrelations(
 	if h.CorrelationWake == nil || len(result.RepoIDs) == 0 {
 		return nil
 	}
+	wakeStart := time.Now()
 	woken, err := h.CorrelationWake.ReopenDeployableUnitCorrelationsForRepos(ctx, result.RepoIDs)
 	if err != nil {
+		h.Instruments.RecordRelationshipIncrementalTrigger(
+			ctx,
+			telemetry.RelationshipIncrementalTriggerKindCompletionWake,
+			telemetry.RelationshipMaintenanceOutcomeError,
+			time.Since(wakeStart),
+		)
 		if isCompletionWakeContentionError(err) {
 			now := h.now()
 			var cycleStartedAt time.Time
@@ -241,6 +305,12 @@ func (h *CrossRepoRelationshipHandler) wakeDeployableUnitCorrelations(
 		}
 		return fmt.Errorf("reopen deployable_unit_correlation items for appended resolved rows: %w", err)
 	}
+	h.Instruments.RecordRelationshipIncrementalTrigger(
+		ctx,
+		telemetry.RelationshipIncrementalTriggerKindCompletionWake,
+		telemetry.RelationshipMaintenanceOutcomeSuccess,
+		time.Since(wakeStart),
+	)
 	slog.InfoContext(
 		ctx, "cross-repo completion wake reopened gated correlation items",
 		log.ScopeID(scopeID),

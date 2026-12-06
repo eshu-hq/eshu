@@ -35,6 +35,14 @@ type ResolutionPersister interface {
 	ActivateResolutionGeneration(ctx context.Context, generationID, scopeID string) error
 }
 
+// PriorResolvedReposReader lists repository IDs referenced by prior active or
+// superseded resolution generations of a scope so symmetric completion wakes
+// cover retracted or removed target repositories after generation activation
+// (#11942 Stage 2B).
+type PriorResolvedReposReader interface {
+	ListPriorActiveResolvedReposForScope(ctx context.Context, scopeID, excludingGenerationID string) ([]string, error)
+}
+
 // ClaimFencedResolutionPersister publishes a generation only while the exact
 // reducer claim that computed it remains live.
 type ClaimFencedResolutionPersister interface {

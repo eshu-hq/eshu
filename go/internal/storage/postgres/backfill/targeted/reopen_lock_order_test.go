@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -143,5 +144,54 @@ func TestTargetedReopenBatchCallbackPreservesLockOrderAndClearOrdering(t *testin
 	}
 	if reopened["deployment_mapping"] != 3 || reopened["code_import_repo_edge"] != 2 || reopened["correlation-a"] != 2 {
 		t.Fatalf("reopened counts = %v, want dm=3 ci=2 corr=2", reopened)
+	}
+}
+
+// TestTargetedReopenLocksGatedAWSAndContainerItemsInWorkItemIDOrder pins the
+// Stage 2B changed-evidence gate and Lock-Order Rule L1 for both
+// aws_cloud_runtime_drift and container_image_identity.
+func TestTargetedReopenLocksGatedAWSAndContainerItemsInWorkItemIDOrder(t *testing.T) {
+	affected := []backfill.ScopeGenerationPartition{
+		{ScopeID: "scope-a", GenerationID: "gen-a"},
+		{ScopeID: "scope-b", GenerationID: "gen-b"},
+		{ScopeID: "scope-c", GenerationID: "gen-c"},
+	}
+	tx := &reopenProofTx{responses: []*reopenProofRows{
+		{},
+		{},
+		{data: [][]string{
+			{"wi-aws-c", "true"},
+			{"wi-aws-skip", "false"},
+			{"wi-aws-b", "true"},
+			{"wi-aws-a", "true"},
+		}},
+		{data: [][]string{
+			{"wi-cii-c", "true"},
+			{"wi-cii-skip", "false"},
+			{"wi-cii-b", "true"},
+			{"wi-cii-a", "true"},
+		}},
+	}}
+	var events []string
+	store := owedOrderStore(tx, &events, nil)
+	store.ClearReopenOwed = nil
+	store.Queries.ContainerImageIdentity = "mock-container-image-identity-query"
+	store.CorrelationDomains = []string{
+		string(reducer.DomainAWSCloudRuntimeDrift),
+		string(reducer.DomainContainerImageIdentity),
+	}
+	reopened, err := store.ReopenTargetedMaintenanceWorkItems(context.Background(), nil, nil, affected, map[backfill.ScopeGenerationPartition]struct{}{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"reopen wi-aws-a", "reopen wi-aws-b", "reopen wi-aws-c",
+		"reopen wi-cii-a", "reopen wi-cii-b", "reopen wi-cii-c",
+	}
+	if !reflect.DeepEqual(events, want) || !tx.committed {
+		t.Fatalf("gated aws/container reopen order = %v (committed=%t), want %v", events, tx.committed, want)
+	}
+	if reopened[string(reducer.DomainAWSCloudRuntimeDrift)] != 3 || reopened[string(reducer.DomainContainerImageIdentity)] != 3 {
+		t.Fatalf("reopened = %v, want aws=3 container=3", reopened)
 	}
 }

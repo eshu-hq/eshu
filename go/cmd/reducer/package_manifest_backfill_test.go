@@ -107,8 +107,13 @@ func (c *argoCDMaintenanceProbeConn) Prepare(string) (driver.Stmt, error) {
 }
 func (c *argoCDMaintenanceProbeConn) Close() error { return nil }
 func (c *argoCDMaintenanceProbeConn) Begin() (driver.Tx, error) {
-	return nil, errors.New("tx unsupported")
+	return argoCDMaintenanceProbeTx{}, nil
 }
+
+type argoCDMaintenanceProbeTx struct{}
+
+func (argoCDMaintenanceProbeTx) Commit() error   { return nil }
+func (argoCDMaintenanceProbeTx) Rollback() error { return nil }
 
 func (c *argoCDMaintenanceProbeConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	switch {
@@ -133,6 +138,9 @@ func (c *argoCDMaintenanceProbeConn) QueryContext(_ context.Context, query strin
 }
 
 func (c *argoCDMaintenanceProbeConn) ExecContext(ctx context.Context, query string, _ []driver.NamedValue) (driver.Result, error) {
+	if strings.Contains(query, "SET LOCAL statement_timeout") {
+		return driver.RowsAffected(0), nil
+	}
 	if strings.Contains(query, "argocd_manifest_scope_index") {
 		c.probe.once.Do(func() { close(c.probe.started) })
 		<-ctx.Done()

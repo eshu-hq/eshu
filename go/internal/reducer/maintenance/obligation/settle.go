@@ -43,7 +43,18 @@ func (r *Runner) settleObligation(ctx context.Context, cfg Config, work Obligati
 		timedOut := maintainErr != nil && ctx.Err() == nil && errors.Is(maintainCtx.Err(), context.DeadlineExceeded)
 		cancel()
 		var hold *HoldError
-		r.recordMaintenance(ctx, time.Since(started), maintainErr)
+		elapsed := time.Since(started)
+		r.recordMaintenance(ctx, elapsed, maintainErr)
+		triggerOutcome := telemetry.RelationshipMaintenanceOutcomeSuccess
+		switch {
+		case errors.Is(maintainErr, ErrInapplicable) || errors.As(maintainErr, &hold):
+			triggerOutcome = telemetry.RelationshipMaintenanceOutcomeSkipped
+		case maintainErr != nil:
+			triggerOutcome = telemetry.RelationshipMaintenanceOutcomeError
+		}
+		r.Instruments.RecordRelationshipIncrementalTrigger(
+			ctx, telemetry.RelationshipIncrementalTriggerKindObligation, triggerOutcome, elapsed,
+		)
 		switch {
 		case errors.Is(maintainErr, ErrInapplicable):
 			result, err = r.Store.RetireActivationInapplicable(ctx, work)

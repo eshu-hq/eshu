@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
@@ -326,5 +327,20 @@ func TestIngestionStoreBackfillAllRelationshipEvidencePersistsBySourceGeneration
 	}
 	if got, want := evidenceInserts[0].args[1], "gen-infra"; got != want {
 		t.Fatalf("evidence generation_id = %v, want source generation %q", got, want)
+	}
+}
+
+func TestTargetedProductionQueriesDeriveContainerIdentityAtStageMarker(t *testing.T) {
+	t.Parallel()
+
+	queries := targetedProductionQueries()
+	marker := targeted.CorrelationReopenStageMarker
+	prefix, suffix, ok := strings.Cut(listContainerIdentityReopenCandidatesQuery, marker)
+	if !ok {
+		t.Fatalf("listContainerIdentityReopenCandidatesQuery missing marker %q", marker)
+	}
+	want := prefix + marker + targeted.CorrelationReopenPartitionConjunct + suffix
+	if queries.ContainerImageIdentity != want {
+		t.Fatalf("ContainerImageIdentity derived query mismatch:\ngot:\n%s\nwant:\n%s", queries.ContainerImageIdentity, want)
 	}
 }

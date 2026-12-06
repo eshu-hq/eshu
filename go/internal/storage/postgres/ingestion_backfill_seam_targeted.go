@@ -84,9 +84,20 @@ func (s IngestionStore) targetedStore() targeted.Store {
 		},
 		ClearReopenOwed:    clearMaintenanceReopenOwed,
 		CorrelationDomains: CrossScopeCorrelationReopenDomains(),
-		Queries:            targeted.ProductionQueries,
+		Queries:            targetedProductionQueries(),
 		InboundBudget:      backfill.RelationshipFactLoadBudget{MaxBytes: targeted.DefaultInboundBudgetBytes},
 	}
+}
+
+func targetedProductionQueries() targeted.Queries {
+	queries := targeted.ProductionQueries
+	queries.Shipped.ContainerImageIdentity = listContainerIdentityReopenCandidatesQuery
+	queries.ContainerImageIdentity = targeted.DeriveQueryAtMarker(
+		listContainerIdentityReopenCandidatesQuery,
+		targeted.CorrelationReopenStageMarker,
+		targeted.CorrelationReopenPartitionConjunct,
+	)
+	return queries
 }
 
 // RunDeferredRelationshipMaintenanceForPartitions runs the exact

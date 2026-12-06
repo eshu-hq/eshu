@@ -36,6 +36,16 @@ func (f *stubCompletionPersister) UpsertResolved(
 	return f.upsertResult, nil
 }
 
+func (f *stubCompletionPersister) ActivateResolutionGenerationForClaim(
+	ctx context.Context,
+	generationID string,
+	scopeID string,
+	_ string,
+	_ time.Time,
+) error {
+	return f.ActivateResolutionGeneration(ctx, generationID, scopeID)
+}
+
 // stubCorrelationWaker records wake calls and returns a configured result.
 // It deliberately does not model the wake predicate: which items reopen is
 // the production SQL's contract, proven on live Postgres in the postgres

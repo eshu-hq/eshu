@@ -494,4 +494,199 @@ VALUES ('f-unidx-plain', 'git-repository-scope:repo-unindexed-plain', 'gen-unind
 	if err != nil || report.Backfilled != 0 || report.Audited == 0 || len(report.Drift.IndexOnly) != 0 || len(report.Drift.LegacyOnly) != 0 {
 		t.Fatalf("ArgoCDManifestScopeIndexMaintainer.RunOnce = (%+v, %v), want backfilled=0 audited>0 drift=0/0", report, err)
 	}
+
+	t.Run("ParityTimeoutAndLeadershipRecovery", testArgoCDManifestScopeIndexParityTimeoutAndLeadershipRecoveryLive)
+}
+
+type liveArgoCDSessionConn struct{ conn *sql.Conn }
+
+func (c liveArgoCDSessionConn) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	return c.conn.QueryContext(ctx, query, args...)
+}
+
+func (c liveArgoCDSessionConn) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return c.conn.ExecContext(ctx, query, args...)
+}
+
+func (c liveArgoCDSessionConn) Begin(ctx context.Context) (db.Transaction, error) {
+	tx, err := c.conn.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	return postgres.SQLTx{Tx: tx}, nil
+}
+
+type realPGTimeoutInjectorDB struct {
+	inner       postgres.SQLDB
+	injectSleep func(query string, args []any) bool
+}
+
+func (d realPGTimeoutInjectorDB) Begin(ctx context.Context) (db.Transaction, error) {
+	tx, err := d.inner.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return realPGTimeoutInjectorTx{Transaction: tx, injectSleep: d.injectSleep}, nil
+}
+
+func (d realPGTimeoutInjectorDB) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	return d.inner.QueryContext(ctx, query, args...)
+}
+
+func (d realPGTimeoutInjectorDB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return d.inner.ExecContext(ctx, query, args...)
+}
+
+type realPGTimeoutInjectorTx struct {
+	db.Transaction
+	injectSleep func(query string, args []any) bool
+}
+
+func (t realPGTimeoutInjectorTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	if t.injectSleep != nil && t.injectSleep(query, args) {
+		// Force real PostgreSQL SQLSTATE 57014 inside the statement_timeout-bounded tx.
+		if _, err := t.ExecContext(ctx, "SELECT pg_sleep(0.15)"); err != nil {
+			return nil, err
+		}
+	}
+	return t.Transaction.QueryContext(ctx, query, args...)
+}
+
+// testArgoCDManifestScopeIndexParityTimeoutAndLeadershipRecoveryLive proves on
+// live PG18 that a real SQLSTATE 57014 timeout on pooled m.DB never taints the
+// session advisory lock connection, bisects 1-by-1 without wedging the cursor,
+// and emits coverage_audit conservative_unindexed without reading fact_records.
+func testArgoCDManifestScopeIndexParityTimeoutAndLeadershipRecoveryLive(t *testing.T) {
+	ctx, database := openArgoCDScopeIndexLiveDB(t)
+	sqlDB := postgres.SQLDB{DB: database}
+	baseTime := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+
+	for i := 1; i <= 4; i++ {
+		scopeID := fmt.Sprintf("git-repository-scope:timeout-bisect-%d", i)
+		genID := fmt.Sprintf("gen-tb-%d", i)
+		argoCDSeedLiveScopeGen(t, ctx, database, scopeID, "repository", genID, "active", sql.NullString{String: genID, Valid: true}, baseTime)
+	}
+	if _, err := backfill.BackfillArgoCDManifestScopeIndex(ctx, sqlDB, 32); err != nil {
+		t.Fatalf("BackfillArgoCDManifestScopeIndex initial drain: %v", err)
+	}
+	// Verify CountActiveUnindexedArgoCDPartitionsQuery executes in <5ms without reading fact_records.
+	var planRaw strings.Builder
+	var execMS float64
+	planRows, err := database.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+backfill.CountActiveUnindexedArgoCDPartitionsQuery)
+	if err != nil {
+		t.Fatalf("EXPLAIN CountActiveUnindexedArgoCDPartitionsQuery: %v", err)
+	}
+	for planRows.Next() {
+		var line string
+		if err := planRows.Scan(&line); err != nil {
+			t.Fatalf("scan EXPLAIN: %v", err)
+		}
+		planRaw.WriteString(line)
+		planRaw.WriteByte('\n')
+		if strings.Contains(line, "Execution Time:") {
+			_, _ = fmt.Sscanf(strings.TrimSpace(line), "Execution Time: %f ms", &execMS)
+		}
+	}
+	_ = planRows.Close()
+	if strings.Contains(strings.ToLower(planRaw.String()), "fact_records") {
+		t.Fatalf("coverage audit plan touched fact_records:\n%s", planRaw.String())
+	}
+	if execMS > 5.0 {
+		t.Fatalf("coverage audit exec=%.3fms > 5ms:\n%s", execMS, planRaw.String())
+	}
+
+	reader := sdkmetric.NewManualReader()
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = mp.Shutdown(context.Background()) })
+	inst, err := telemetry.NewInstruments(mp.Meter("argocd-live-timeout"))
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
+
+	const lockKey = int64(9911942)
+	pooledTimedOut := realPGTimeoutInjectorDB{
+		inner: sqlDB,
+		injectSleep: func(query string, args []any) bool {
+			if query != backfill.ListArgoCDBearingPartitionsParityOracleQuery || len(args) == 0 {
+				return false
+			}
+			scopes, ok := args[0].(array.StringArray)
+			if !ok {
+				return false
+			}
+			return len(scopes) > 1 || (len(scopes) == 1 && scopes[0] == "git-repository-scope:timeout-bisect-2")
+		},
+	}
+
+	var advisoryHeldThenReleased bool
+	maintainer := &backfill.ArgoCDManifestScopeIndexMaintainer{
+		DB:                pooledTimedOut,
+		BatchLimit:        32,
+		ParitySampleLimit: 4,
+		ParityTimeout:     25 * time.Millisecond,
+		Instruments:       inst,
+		TryLeadership: func(passCtx context.Context, fn func(context.Context, db.ExecQueryer) error) (bool, error) {
+			conn, err := database.Conn(passCtx)
+			if err != nil {
+				return false, err
+			}
+			defer func() { _ = conn.Close() }()
+			var acquired bool
+			if err := conn.QueryRowContext(passCtx, "SELECT pg_try_advisory_lock($1)", lockKey).Scan(&acquired); err != nil || !acquired {
+				return acquired, err
+			}
+			passErr := fn(passCtx, liveArgoCDSessionConn{conn: conn})
+			var unlocked bool
+			unlockErr := conn.QueryRowContext(context.Background(), "SELECT pg_advisory_unlock($1)", lockKey).Scan(&unlocked)
+			if unlockErr != nil || !unlocked {
+				return true, fmt.Errorf("advisory unlock failed after pass (passErr=%v): unlockErr=%v unlocked=%t", passErr, unlockErr, unlocked)
+			}
+			advisoryHeldThenReleased = true
+			return true, passErr
+		},
+	}
+
+	rep, err := maintainer.RunOnce(ctx)
+	if err != nil {
+		t.Fatalf("RunOnce with injected PG18 57014 timeout failed: %v", err)
+	}
+	if !advisoryHeldThenReleased {
+		t.Fatal("advisory lock was not cleanly released after parity timeout")
+	}
+	if rep.Audited != 3 {
+		t.Fatalf("rep.Audited = %d, want 3 (1 timed out, 3 verified)", rep.Audited)
+	}
+
+	// Verify another session can immediately acquire the advisory lock.
+	var reacquired bool
+	if err := database.QueryRowContext(ctx, "SELECT pg_try_advisory_lock($1) AND pg_advisory_unlock($1)", lockKey).Scan(&reacquired); err != nil || !reacquired {
+		t.Fatalf("failed to reacquire advisory lock after pass: (%t, %v)", reacquired, err)
+	}
+
+	// Verify telemetry recorded both timeout (1) and success (3).
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(ctx, &rm); err != nil {
+		t.Fatalf("collect metrics: %v", err)
+	}
+	var timeouts, successes uint64
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name == "eshu_dp_argocd_manifest_scope_probe_duration_seconds" {
+				if hist, ok := m.Data.(metricdata.Histogram[float64]); ok {
+					for _, dp := range hist.DataPoints {
+						op, _ := dp.Attributes.Value("operation")
+						out, _ := dp.Attributes.Value("outcome")
+						if op.AsString() == "parity_audit" && out.AsString() == "timeout" {
+							timeouts += dp.Count
+						} else if op.AsString() == "parity_audit" && out.AsString() == "success" {
+							successes += dp.Count
+						}
+					}
+				}
+			}
+		}
+	}
+	if timeouts != 1 || successes != 3 {
+		t.Fatalf("parity_audit histogram counts timeout=%d success=%d, want 1/3", timeouts, successes)
+	}
 }

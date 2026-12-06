@@ -18,9 +18,8 @@ import (
 )
 
 // producerActivationConsumerEnabledEnv turns on the #7635 producer
-// activation consumer. It is off by default until the default-on decision;
-// while off, ProjectorQueue.Ack still writes obligations and they stay
-// pending until retention removes their generation.
+// activation consumer. On by default since #11942 Stage 2B; set false to
+// disable producer-activation incremental fan-in.
 const producerActivationConsumerEnabledEnv = "ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED"
 
 // producerActivationRunnerFor builds the producer activation consumer, or
@@ -33,7 +32,7 @@ func producerActivationRunnerFor(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) (*producer.Runner, error) {
-	if !loadBoolOrDefault(getenv, producerActivationConsumerEnabledEnv, false) {
+	if !loadBoolOrDefault(getenv, producerActivationConsumerEnabledEnv, true) {
 		return nil, nil
 	}
 	storeDB, ok := database.(activation.Database)

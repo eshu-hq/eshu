@@ -69,11 +69,17 @@ const relationshipReopenPartitionConjunct = "  AND (work.scope_id, work.generati
 // is the domain, to the exact partitions in ($2, $3).
 const correlationReopenPartitionConjunct = "  AND (work.scope_id, work.generation_id) IN (SELECT * FROM unnest($2::text[], $3::text[]))\n"
 
+// CorrelationReopenPartitionConjunct is correlationReopenPartitionConjunct
+// exported so parent package postgres can derive container_image_identity's
+// partition-scoped listing at the shared stage marker without cyclic imports.
+const CorrelationReopenPartitionConjunct = correlationReopenPartitionConjunct
+
 // ShippedQueries carries the exact whole-pass reopen listings owned by the
 // parent package. Targeted predicates are derived from these strings.
-// The gated listings (DeployableUnit plus WorkloadMaterialization and
-// ServiceCatalogCorrelation, #10877) carry the changed-evidence verdict; the
-// other correlation domains use Correlation.
+// The gated listings (DeployableUnit, WorkloadMaterialization,
+// ServiceCatalogCorrelation, AWSCloudRuntimeDrift, ContainerImageIdentity)
+// carry the changed-evidence verdict; kubernetes_correlation_materialization
+// uses Correlation.
 type ShippedQueries struct {
 	DeploymentMapping         string
 	CodeImportRepoEdge        string
@@ -81,6 +87,8 @@ type ShippedQueries struct {
 	DeployableUnit            string
 	WorkloadMaterialization   string
 	ServiceCatalogCorrelation string
+	AWSCloudRuntimeDrift      string
+	ContainerImageIdentity    string
 }
 
 // Queries holds the narrowed reopen listings derived once during root
@@ -93,6 +101,8 @@ type Queries struct {
 	DeployableUnit            string
 	WorkloadMaterialization   string
 	ServiceCatalogCorrelation string
+	AWSCloudRuntimeDrift      string
+	ContainerImageIdentity    string
 }
 
 // ProductionQueries is derived once at initialization from the shared
@@ -104,13 +114,14 @@ var ProductionQueries = DeriveQueries(ShippedQueries{
 	DeployableUnit:            backfill.ListDeployableUnitReopenCandidatesQuery,
 	WorkloadMaterialization:   backfill.ListCorpusReopenCandidatesQueries["workload_materialization"],
 	ServiceCatalogCorrelation: backfill.ListCorpusReopenCandidatesQueries["service_catalog_correlation"],
+	AWSCloudRuntimeDrift:      backfill.ListAWSDriftReopenCandidatesQuery,
 })
 
 // DeriveQueries inserts the exact partition conjunct into each shipped
 // listing. A missing or repeated marker panics, preserving the old fail-closed
 // package-initialization behavior.
 func DeriveQueries(shipped ShippedQueries) Queries {
-	return Queries{
+	queries := Queries{
 		Shipped:                   shipped,
 		DeploymentMapping:         DeriveQueryAtMarker(shipped.DeploymentMapping, CorrelationReopenStageMarker, relationshipReopenPartitionConjunct),
 		CodeImportRepoEdge:        DeriveQueryAtMarker(shipped.CodeImportRepoEdge, CorrelationReopenStageMarker, relationshipReopenPartitionConjunct),
@@ -118,7 +129,12 @@ func DeriveQueries(shipped ShippedQueries) Queries {
 		DeployableUnit:            DeriveQueryAtMarker(shipped.DeployableUnit, CorrelationReopenStageMarker, correlationReopenPartitionConjunct),
 		WorkloadMaterialization:   DeriveQueryAtMarker(shipped.WorkloadMaterialization, CorrelationReopenStageMarker, correlationReopenPartitionConjunct),
 		ServiceCatalogCorrelation: DeriveQueryAtMarker(shipped.ServiceCatalogCorrelation, CorrelationReopenStageMarker, correlationReopenPartitionConjunct),
+		AWSCloudRuntimeDrift:      DeriveQueryAtMarker(shipped.AWSCloudRuntimeDrift, CorrelationReopenStageMarker, correlationReopenPartitionConjunct),
 	}
+	if strings.TrimSpace(shipped.ContainerImageIdentity) != "" {
+		queries.ContainerImageIdentity = DeriveQueryAtMarker(shipped.ContainerImageIdentity, CorrelationReopenStageMarker, correlationReopenPartitionConjunct)
+	}
+	return queries
 }
 
 // CorrelationReopenStageMarker is the shared whole-pass stage predicate.
@@ -267,15 +283,16 @@ func listSucceededReducerWorkItemIDsForDomainAndPartitions(
 	return workItemIDs, nil
 }
 
-// listDeployableUnitReopenCandidatesForPartitions runs the partition-filtered
-// changed-evidence listing (#8283) and returns the items to re-open plus the
-// count left succeeded because their input did not change.
-func listDeployableUnitReopenCandidatesForPartitions(
+// listChangedEvidenceReopenCandidatesForPartitions runs a partition-filtered
+// changed-evidence listing (#8283, #11942 Stage 2B) and returns the items to
+// re-open plus the count left succeeded because their input did not change.
+func listChangedEvidenceReopenCandidatesForPartitions(
 	ctx context.Context,
 	queryer db.Queryer,
 	domain string,
 	partitions []backfill.ScopeGenerationPartition,
 	query string,
+	scan func(db.Rows) ([]string, int, error),
 ) ([]string, int, error) {
 	if len(partitions) == 0 {
 		return nil, 0, nil
@@ -286,7 +303,7 @@ func listDeployableUnitReopenCandidatesForPartitions(
 	if err != nil {
 		return nil, 0, fmt.Errorf("list %s reopen candidates for partitions: %w", domain, err)
 	}
-	return backfill.ScanDeployableUnitReopenCandidates(rows)
+	return scan(rows)
 }
 
 // partitionColumns splits partitions into parallel scope and generation arrays

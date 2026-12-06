@@ -3685,19 +3685,28 @@ type Instruments struct {
 
 	// ArgoCDManifestScopeIndexLookups counts partitions resolved through
 	// argocd_manifest_scope_index versus conservative unindexed decisions
-	// (#11942), labeled by operation (bearing_probe, generator_config) and
-	// result (index_hit, conservative_unindexed).
+	// (#11942), labeled by operation (bearing_probe, generator_config,
+	// coverage_audit) and result (index_hit, conservative_unindexed).
 	ArgoCDManifestScopeIndexLookups metric.Int64Counter
 
-	// ArgoCDManifestScopeProbeDuration times ArgoCD manifest scope probes and
-	// generator config loads (#11942), labeled by operation (bearing_probe,
-	// generator_config) and outcome (success, error).
+	// ArgoCDManifestScopeProbeDuration times ArgoCD manifest scope probes,
+	// generator config loads, and parity audits (#11942), labeled by
+	// operation (bearing_probe, generator_config, parity_audit) and outcome
+	// (success, timeout, error).
 	ArgoCDManifestScopeProbeDuration metric.Float64Histogram
 
 	// ArgoCDManifestScopeParityDrift counts discrepancies detected by backstop
 	// parity verification between argocd_manifest_scope_index and fact_records
 	// (#11942), labeled by direction (index_only, legacy_only).
 	ArgoCDManifestScopeParityDrift metric.Int64Counter
+
+	// RelationshipIncrementalTriggerDuration, RelationshipBackstopDrift, and
+	// RelationshipBackstopShardDuration measure Option 2A incremental relationship
+	// maintenance triggers and sharded backstop sweeps (#11942 Stage 2B). See
+	// registerRelationshipMaintenanceInstruments.
+	RelationshipIncrementalTriggerDuration metric.Float64Histogram
+	RelationshipBackstopDrift              metric.Int64Counter
+	RelationshipBackstopShardDuration      metric.Float64Histogram
 
 	// ReopenSkippedByPartitionMemo counts succeeded deployment_mapping and
 	// code_import_repo_edge reducer work items whose replay was skipped because
@@ -7908,6 +7917,9 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, err
 	}
 	if err := registerActivationObligationInstruments(meter, inst); err != nil {
+		return nil, err
+	}
+	if err := registerRelationshipMaintenanceInstruments(meter, inst); err != nil {
 		return nil, err
 	}
 	if err := registerSupplyChainImpactWinnersInstruments(meter, inst); err != nil {

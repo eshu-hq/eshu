@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -393,4 +394,61 @@ func (s *RelationshipStore) recordCompletionWakeForDomain(ctx context.Context, d
 		s.instruments.CorrelationReopened.Add(ctx, reopened,
 			metric.WithAttributes(attribute.String("domain", domain)))
 	}
+}
+
+const listPriorActiveResolvedReposForScopeSQL = `
+SELECT DISTINCT repo_id
+FROM (
+    SELECT rr.source_repo_id AS repo_id
+    FROM resolved_relationships AS rr
+    JOIN relationship_generations AS rg ON rg.generation_id = rr.generation_id
+    WHERE rg.scope = $1
+      AND rg.status IN ('active', 'superseded')
+      AND rg.generation_id <> $2
+      AND rr.source_repo_id IS NOT NULL
+      AND rr.source_repo_id <> ''
+    UNION
+    SELECT rr.target_repo_id AS repo_id
+    FROM resolved_relationships AS rr
+    JOIN relationship_generations AS rg ON rg.generation_id = rr.generation_id
+    WHERE rg.scope = $1
+      AND rg.status IN ('active', 'superseded')
+      AND rg.generation_id <> $2
+      AND rr.target_repo_id IS NOT NULL
+      AND rr.target_repo_id <> ''
+) AS repos
+ORDER BY repo_id ASC
+`
+
+// ListPriorActiveResolvedReposForScope returns the distinct source and target
+// repository IDs referenced by any active or superseded resolution generations
+// of scopeID other than excludingGenerationID. Cross-repo completion wakes
+// union these with the newly persisted generation's RepoIDs after activation
+// commits so partially replaced or empty-evidence retracted target
+// repositories also reopen (#11942 Stage 2B).
+func (s *RelationshipStore) ListPriorActiveResolvedReposForScope(
+	ctx context.Context,
+	scopeID string,
+	excludingGenerationID string,
+) ([]string, error) {
+	if s == nil || s.database == nil || strings.TrimSpace(scopeID) == "" {
+		return nil, nil
+	}
+	rows, err := s.database.QueryContext(ctx, listPriorActiveResolvedReposForScopeSQL, scopeID, excludingGenerationID)
+	if err != nil {
+		return nil, fmt.Errorf("list prior active resolved repos for scope %s: %w", scopeID, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var repos []string
+	for rows.Next() {
+		var repoID string
+		if scanErr := rows.Scan(&repoID); scanErr != nil {
+			return nil, fmt.Errorf("scan prior active resolved repo for scope %s: %w", scopeID, scanErr)
+		}
+		repos = append(repos, repoID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate prior active resolved repos for scope %s: %w", scopeID, err)
+	}
+	return uniqueNonEmptyStrings(repos), nil
 }

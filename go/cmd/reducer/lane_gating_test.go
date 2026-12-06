@@ -173,6 +173,7 @@ func TestBuildReducerServiceRejectsDisabledMaintenanceWithoutClaimDomainsInProdu
 				reducerMaintenanceEnabledEnv:           "false",
 				queryProfileEnv:                        profile,
 				activationObligationConsumerEnabledEnv: "false",
+				producerActivationConsumerEnabledEnv:   "false",
 			}
 			db := &fakeReducerDB{}
 			_, err := buildReducerService(
@@ -254,6 +255,7 @@ func TestBuildReducerServiceWinnersAndRollupLaneOptOuts(t *testing.T) {
 		supplyChainImpactWinnersEnabledEnv:     "false",
 		advisoryCatalogRollupEnabledEnv:        "false",
 		activationObligationConsumerEnabledEnv: "false",
+		producerActivationConsumerEnabledEnv:   "false",
 	}
 	var logBuf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelInfo}))

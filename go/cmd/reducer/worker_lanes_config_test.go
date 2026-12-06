@@ -231,6 +231,7 @@ func TestMaintenanceOnlyLaneWiresMaintenanceRunnersWithZeroWorkers(t *testing.T)
 		advisoryCatalogRollupEnabledEnv:        "true",
 		"ESHU_SECRET_LINES_REPAIR_ENABLED":     "true",
 		activationObligationConsumerEnabledEnv: "false",
+		producerActivationConsumerEnabledEnv:   "false",
 	}
 	getenv := func(key string) string { return env[key] }
 

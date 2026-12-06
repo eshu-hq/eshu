@@ -240,6 +240,7 @@ func startGeneralMaintenanceLoops(
 		return runRelationshipReferenceKeyBackfill(runCtx, db, relationshipReferenceKeyBackfillCfg, instruments, logger)
 	}, logger)
 	waitArgoCDScopeIndexMaintenance := startArgoCDManifestScopeIndexMaintenance(ctx, db, instruments, logger)
+	waitRelationshipBackstop := startRelationshipMaintenanceBackstop(ctx, os.Getenv, db, instruments, logger)
 	waitIDAnchorCensus := startIDAnchorCensus(ctx, loadIDAnchorCensusConfig(os.Getenv), graphBackend, idAnchorCensusReader(neo4jReader, graphReader), instruments, logger)
 	startSearchDocumentSweeper(ctx, db, logger)
 	startConfigStateDriftCatchUpSweeper(ctx, db, instruments, logger)
@@ -247,6 +248,7 @@ func startGeneralMaintenanceLoops(
 	startReducerWaitingAuditor(ctx, db, instruments, logger)
 	return func() {
 		waitIDAnchorCensus()
+		waitRelationshipBackstop()
 		waitArgoCDScopeIndexMaintenance()
 		waitRelationshipReferenceKeyBackfill()
 		waitSecurityAlertKeyBackfill()

@@ -31,7 +31,7 @@ import (
 // closure promotes nothing).
 func newTargetedTwoPassDB() *twoPassDB {
 	database := newTwoPassDB()
-	q := targeted.ProductionQueries
+	q := targetedProductionQueries()
 	database.preQuery = func(query string, args []any) (db.Rows, bool) {
 		switch {
 		case strings.HasPrefix(query, "SELECT repo_id, scope_id, generation_id\nFROM (\n"):
@@ -72,7 +72,7 @@ func newTargetedTwoPassDB() *twoPassDB {
 			return &queueFakeRows{rows: rows}, true
 		case query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery,
 			query == q.Correlation, query == q.DeployableUnit, query == q.WorkloadMaterialization,
-			query == q.ServiceCatalogCorrelation:
+			query == q.ServiceCatalogCorrelation, query == q.AWSCloudRuntimeDrift, query == q.ContainerImageIdentity:
 			return &queueFakeRows{}, true
 		case query == q.DeploymentMapping:
 			return twoPassPartitionListing("wi-dm-%02d", args), true

@@ -51,6 +51,10 @@ const excludedNonRelationshipScopeKindsSQL = "" +
 	"'" + string(scope.KindVaultCluster) + "', " +
 	"'" + string(scope.KindVulnerabilityIntelligence) + "'"
 
+// ExcludedNonRelationshipScopeKindsSQL exports excludedNonRelationshipScopeKindsSQL
+// so package-postgres shard and coverage scans share the exact scope-kind filter.
+const ExcludedNonRelationshipScopeKindsSQL = excludedNonRelationshipScopeKindsSQL
+
 // ActiveScopeGenerationPartitionsQuery lists every relationship-eligible
 // (scope_id, generation_id) matching the COALESCE(active_generation_id, newest
 // scope_generations row) contract. The deferred relationship backfill's

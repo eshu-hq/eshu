@@ -23,3 +23,4 @@ check — a row without one is a guess.
   against the migrated schema.
 - Keep files under 500 lines; split the table before it approaches the
   limit.
+- `relationship_maintenance_backstop` (`go/internal/reducer/maintenance/backstop`) is classified under `RetirementLeaseMaintenance`: idle shards release partition leases immediately after each bounded window tick, and retirement never stalls behind transient backstop shard claims.

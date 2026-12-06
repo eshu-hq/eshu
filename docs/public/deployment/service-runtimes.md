@@ -186,21 +186,22 @@ configuration.
   only after an operator has reviewed the wedge, and tune the poll/attempt/batch
   budget via the `ESHU_POISON_LIVENESS_*` knobs documented in
   `go/cmd/reducer/README.md` "Poison dead-letter liveness".
-- The #7584 activation obligation consumer is **on by default**
-  (`ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED=true` since the #7638 flip).
-  It settles the obligations `ProjectorQueue.Ack` writes by running the partition-scoped
-  deferred maintenance pass on the owed generation only; set the flag `false`
-  to restore the old pending-until-retention behavior; see
-  [Resolution Engine](../services/resolution-engine.md) "Activation obligations".
-  Tune it with `ESHU_ACTIVATION_OBLIGATION_LEASE` (default `30m`,
-  interim default for #7638: the measured 395 s full-corpus
-  984-scope pass fits inside the lease-minus-a-fifth deadline, while the
-  2m default timed out),
+- The #7584 activation obligation consumer and #7635 producer-activation
+  consumer are **on by default**
+  (`ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED=true`,
+  `ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED=true`, plus the sharded drift
+  backstop `ESHU_RELATIONSHIP_BACKSTOP_ENABLED=true` since #11942 Stage 2B).
+  The activation obligation consumer settles the obligations
+  `ProjectorQueue.Ack` writes by running the partition-scoped deferred
+  maintenance pass on the owed generation under the current repository catalog;
+  set `ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED=false` to restore
+  pending-until-retention behavior; see [Resolution Engine](../services/resolution-engine.md) "Activation obligations".
+  Tune it with `ESHU_ACTIVATION_OBLIGATION_LEASE` (default `2m`, lowered from
+  the #7638 `30m` interim once #11942 Stage 2B removed whole-corpus catalog
+  churn blocking),
   `ESHU_ACTIVATION_OBLIGATION_POLL_INTERVAL` (default `10s`), and
   `ESHU_ACTIVATION_OBLIGATION_WORKERS` (default `1`); an unparsable or
-  non-positive value falls back to its default without failing startup. Lower
-  the lease back only when a rewrite re-measures the pass p99 far below the
-  deadline.
+  non-positive value falls back to its default without failing startup.
 - The reducer's graph-backed gauges (`eshu_dp_edges_by_source_tool`,
   `eshu_dp_files_by_language`, `eshu_dp_graph_orphan_nodes`) are served from a
   background snapshot, so a slow graph read can never stall `/metrics` (#7062).

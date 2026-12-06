@@ -61,6 +61,13 @@ func TestTargetedMaintenanceQueriesDeriveFromShippedQueries(t *testing.T) {
 			marker:   CorrelationReopenStageMarker,
 			conjunct: "  AND (work.scope_id, work.generation_id) IN (SELECT * FROM unnest($2::text[], $3::text[]))\n",
 		},
+		{
+			name:     "aws_cloud_runtime_drift gated reopen bounded by partition",
+			shipped:  backfill.ListAWSDriftReopenCandidatesQuery,
+			derived:  ProductionQueries.AWSCloudRuntimeDrift,
+			marker:   CorrelationReopenStageMarker,
+			conjunct: CorrelationReopenPartitionConjunct,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
