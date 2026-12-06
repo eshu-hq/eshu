@@ -319,6 +319,13 @@ run_js_equiv_suite() {
     'apps/console/src/f4_opt_tpl.ts:::export const v = (a?.b)`x`;:::export const v = a?.b`x`;' \
     'apps/console/src/f4_decl_global.ts:::declare global { interface W { x: number } }:::declare module global { interface W { x: number } }' \
     'apps/console/src/f4_namespace.ts:::namespace A { export const x = 1; }:::module A { export const x = 1; }'
+  assert_batch_fail "${mode}-r1-ctx-comma" "${link_ts}" \
+    $'apps/console/src/r1_using_nl.ts:::using\nx = f();:::using x = f();' \
+    $'apps/console/src/r1_readonly_nl.ts:::export class C { readonly\nx = 1; }:::export class C { readonly x = 1; }' \
+    $'apps/console/src/r1_override_nl.ts:::export class C extends B { override\nf() {} }:::export class C extends B { override f() {} }' \
+    $'apps/console/src/r1_accessor_nl.ts:::export class C { accessor\nx = 1; }:::export class C { accessor x = 1; }' \
+    $'apps/console/src/r1_public_nl.ts:::export class C { public\nx = 1; }:::export class C { public x = 1; }' \
+    'apps/console/src/r1_ternary_comma.ts:::const x = c ? (a) : b;:::const x = c ? (a,) : b;'
 }
 
 test_equiv_js_cases() {

@@ -43,7 +43,11 @@ JS_KW = frozenset(
     "extends false finally for function if import in instanceof let new null return super "
     "switch this throw true try typeof var void while with yield".split()
 )
-JS_CTX_KW = frozenset("type of as satisfies abstract declare get set from interface".split())
+JS_CTX_KW = frozenset(
+    "type of as satisfies abstract declare get set from interface "
+    "using readonly override accessor public private protected "
+    "out infer is asserts module namespace global".split()
+)
 TYPE_END_WORDS = frozenset(
     "true false null void this never unknown any string number boolean object symbol bigint".split()
 )
@@ -106,9 +110,7 @@ def _js_regex_ok(last_tok, ctrl_closed):
 def _paren_allows_trailing_comma(frame, after_close):
     if frame["has_rest"] or frame["no_trail_comma"]:
         return False
-    if frame["callable"]:
-        return True
-    return after_close in (("OP", "=>"), ("OP", ":"))
+    return frame["callable"] or after_close == ("OP", "=>")
 
 
 def _js_post_normalize(raw_tokens):
