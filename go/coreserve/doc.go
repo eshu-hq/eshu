@@ -442,16 +442,12 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261206140145-31b6dc7a9fb7 (main commit 31b6dc7a9fb7), which
-// supplies the internal packages backing every exported operation — the
-// admin mutations, readers, code-flow mount seams and admission, login seam,
-// CodeGraph handle, go/internal/cli/support (backing
-// MountServiceReportCompose, MountReportBundleCapture,
-// MountReportBundleValidate, and MountAnswerQualityScore), Ask serving seam (BuildAsk),
-// MountInvestigationPacketRender, Prometheus metrics time-series builders,
-// go/internal/serviceintelhttp (backing MountServiceIntelligenceReport), and
-// 456 migration ledger rows (no parent go/v* tag is ever cut); consumers pin
-// the go/coreserve/vX.Y.Z tag, never a
+// v0.0.0-20261206184725-828c009e9af9 (main commit 828c009e9af9), supplying
+// all exported mounts, builders, readers, Ask/CLI-support/service-intel
+// seams, ScopedTokenDeps.HTTPClient (required when ESHU_AUTH_RESOURCE_URI
+// is set; nil fails closed at startup without http.DefaultClient), and
+// 456 migration ledger rows unchanged from v0.9.4 (no parent go/v* tag is
+// ever cut); consumers pin the go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a
 // replace that dependents never see, so this module requires the go/apilib
 // version the pinned parent commit's go.mod requires, as a direct require
@@ -475,9 +471,10 @@
 // eshu_dp_superseded_generation_fence_total (replay),
 // eshu_dp_recovery_scopes_skipped_total (refinalize and recover-generations,
 // one per skipped scope), eshu_dp_recovery_delta_active_scopes_total
-// (scopes a rebuild re-enqueued through a delta generation), and
+// (scopes a rebuild re-enqueued through a delta generation),
 // eshu_dp_repository_retirements_total (repository-retirements trigger
-// outcomes). Core's retire, acknowledgement, replay, reopen, refinalize and
+// outcomes), and eshu_dp_admin_replay_ledger_outcomes_total (admin
+// replay-ledger outcomes across all eight ledger-backed routes). Core's retire, acknowledgement, replay, reopen, refinalize and
 // recover-generations log lines go to slog.Default; refinalize and
 // recover-generations log each completed run at INFO, or at WARN when a
 // scope was skipped or re-enqueued through a delta generation. Core's
