@@ -394,7 +394,7 @@ if printf '%s\n' "${incremental_default_body}" | rg --quiet --fixed-strings -- '
 fi
 for inc_needle in \
 	'ifa_det_start_bg "${log_dir}" "reducer-deployable-unit-incremental-default"' \
-	"activation_obligations WHERE status = 'completed'" \
+	"activation_obligations WHERE state = 'completed'" \
 	"phase = 'backward_evidence_committed'" \
 	'ifa_deployable_unit_live_assert "${bin_dir}" "${expected_edges}"'; do
 	printf '%s\n' "${incremental_default_body}" | rg --quiet --fixed-strings -- "${inc_needle}" \
@@ -458,7 +458,7 @@ done
 	[[ -f "${probe_dir}/asserted" ]] || exit 1
 	[[ "$(wc -l <"${pg_calls_log}" | tr -d '[:space:]')" -eq 2 ]] || exit 1
 	pg_calls_text="$(<"${pg_calls_log}")"
-	[[ "${pg_calls_text}" == *"activation_obligations WHERE status = 'completed'"*"phase = 'backward_evidence_committed'"* ]] || exit 1
+	[[ "${pg_calls_text}" == *"activation_obligations WHERE state = 'completed'"*"phase = 'backward_evidence_committed'"* ]] || exit 1
 
 	# Case 2: non-zero ifa_det_pg exit fails closed under `||` even with stdout="1".
 	for fail_at in 1 2; do

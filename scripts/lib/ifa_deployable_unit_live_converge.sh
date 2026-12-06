@@ -304,7 +304,7 @@ ifa_deployable_unit_live_run_incremental_default_cell() {
 
 	local completed_raw=""
 	if ! completed_raw="$(ifa_det_pg "${compose_project}" "${use_compose}" "${postgres_dsn}" \
-		"SELECT count(*) FROM activation_obligations WHERE status = 'completed';" "${compose_file}")"; then
+		"SELECT count(*) FROM activation_obligations WHERE state = 'completed';" "${compose_file}")"; then
 		echo "deployable_unit_edges (incremental-default): activation_obligations query failed" >&2
 		return 1
 	fi
