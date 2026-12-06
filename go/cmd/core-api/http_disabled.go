@@ -78,8 +78,8 @@ func checkCorePostgresReadiness(ctx context.Context, rawDB *sql.DB) error {
 
 // newCoreProbeMetricsMux builds the minimal :8080 mux used when
 // ESHU_CORE_API_HTTP_DISABLED=1: only GET /health, GET /readyz (Postgres
-// ping), and GET /metrics (when non-nil) are mounted; every other path returns
-// 404 Not Found.
+// ping), and /metrics (when non-nil, matching mountCoreMetrics) are mounted;
+// every other path returns 404 Not Found.
 func newCoreProbeMetricsMux(rawDB *sql.DB, prometheusHandler http.Handler) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
@@ -89,7 +89,7 @@ func newCoreProbeMetricsMux(rawDB *sql.DB, prometheusHandler http.Handler) *http
 		writeCoreHeadlessReadiness(w, checkCorePostgresReadiness(r.Context(), rawDB))
 	})
 	if prometheusHandler != nil {
-		mux.Handle("GET /metrics", prometheusHandler)
+		mux.Handle("/metrics", prometheusHandler)
 	}
 	return mux
 }
