@@ -70,5 +70,6 @@
 // census is a package-union floor and cannot attribute a read to one
 // capability; see "Why the package-union floor is sufficient" in README.md
 // for why that floor holds and which residuals it accepts (sibling masking
-// and a non-first comma item behind an unrecognized leading identifier).
+// and a non-first comma item behind an unrecognized identifier anywhere in the
+// FROM list).
 package audit
