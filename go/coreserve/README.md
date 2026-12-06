@@ -292,13 +292,27 @@ committed `go.mod`/`go.sum` carry no `replace` directives.
 
 ## v0.9.1 (tag pending)
 
-v0.9.1 adds no names (189 here, same as `v0.9.0`) and changes no `v0.9.0`
-name or signature: parent re-pin only, carrying runtime behavior changes
-below. The parent pin moves from main commit `2a7f38a1b7d7` to main
-commit `4670f146b535` (`v0.0.0-20261205232949-4670f146b535`). `go/apilib`
-was re-checked at the pinned commit and stays `v0.5.0`; committed
-`go.mod`/`go.sum` carry no `replace` directives. No tag is cut by a PR;
-see Versioning.
+v0.9.1 adds 2 names (189 in `v0.9.0`, 191 here) and changes no `v0.9.0`
+name or signature, combining the parent re-pin below with the service
+intelligence report mount seam. The parent pin moves from main commit
+`2a7f38a1b7d7` to main commit `4670f146b535`
+(`v0.0.0-20261205232949-4670f146b535`). `go/apilib` was re-checked at the
+pinned commit and stays `v0.5.0`; committed `go.mod`/`go.sum` carry no
+`replace` directives. No tag is cut by a PR; see Versioning.
+
+- `service_intelligence.go`: exports `ServiceIntelligenceReportDeps` and
+  `MountServiceIntelligenceReport(mux, deps) error` (`eshu-hq/eshu-api#280`),
+  registering only `GET /api/v0/services/{service_name}/intelligence-report`
+  over `serviceintelhttp.ReportHandler` and `entity.Handler` 1:1 with
+  `core-api` (`DB` backs entity + incidents; optional `SupplyChainDB` backs
+  impact aggregates with explicit `ReadImpactFromWinners`, defaulting to `DB`
+  when nil; nil pools keep DB-backed sources nil; `GraphBackend` is preserved;
+  `Profile` defaults to production; `Logger` defaults to `slog.Default()`).
+  Nil `mux`, nil `deps.Graph`, or invalid `ESHU_CONTENT_SEARCH_BUDGET_MS`
+  fails closed registering nothing; duplicate mount panics. Adds no auth
+  middleware: callers MUST authenticate first and attach an `AuthContext`
+  (`ContextWithSharedAuthContext` or resolved principal), because absent
+  `AuthContext` runs unscoped (`AllScopes`).
 
 - Probe follows the pin: the new pin embeds 449 migration ledger rows
   (447 at `v0.9.0`, plus adds-only migrations 425,
@@ -328,8 +342,9 @@ see Versioning.
   their own pools via `NewBoundedConnector`), container-image support
   dedup/GC, advisory rollup fact-kind dirty capture, repository freshness
   JIT avoidance, and generation retention predrain fencing.
-- Module closure holds at 1145 packages (`GOWORK=off go list -deps .`, or
-  1147 with `go list -deps ./...`), with 0 new third-party modules.
+- Module closure grows from 1145 at `v0.9.0` to 1146 packages
+  (`GOWORK=off go list -deps .`, or 1148 with `go list -deps ./...`),
+  adding `go/internal/serviceintelhttp` with 0 new third-party modules.
 
 ## Versioning
 
@@ -354,7 +369,7 @@ nor the PR):
    EXECUTE grant kind with content probe shapes,
    `MountServiceReportCompose`, `BuildAsk`,
    `MountInvestigationPacketRender`, the Prometheus metrics time-series
-   builders, and 449 migration
+   builders, `MountServiceIntelligenceReport`, and 449 migration
    ledger rows, replacing the v0.9.0 pin `2a7f38a1b7d7`, so it builds in
    a plain checkout with no workspace
    file. The pinned commit must already be on main; the PR that adds the
