@@ -9,12 +9,15 @@ code.
 - `TestImportBans` reads `specs/agents-invariant-audit/ledger.tsv` and fails
   when a Go file imports something a ledger row bans. It fails on a row that
   names a package which no longer exists.
-- Structural tests cover a few repeated rules over fixed package sets: the
-  shape of the AWS `runtimebind` packages, graph, storage, reducer, and query
-  imports in AWS service packages, cross-service and AWS SDK imports (for every
-  service, not only those the ledger lists), `//nolint:dirgate`, selection purity in MCP route
-  packages, documentation-only parent packages, `init` registration, and the
-  export surface of projector leaves.
+- Structural tests cover repeated rules discovered dynamically across the
+  repository (with minimum package-count floors): the shape of the AWS
+  `runtimebind` packages, graph, storage, reducer, and query imports in AWS
+  service packages, cross-service and AWS SDK imports (for every service, not
+  only those the ledger lists), `//nolint:dirgate` across all `go/internal/reducer`
+  subpackages, selection purity across MCP route-contract importers,
+  documentation-only namespace packages across `go/`, `init` registration
+  across MCP family packages, and builder-only export surfaces across
+  projector intent leaves.
 
 - `TestGolangciExclusionsHaveNoDeadPathsAndRespectRatchet` and
   `TestNolintDirectiveRatchet` keep `go/.golangci.yml` free of dead path
