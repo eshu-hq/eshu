@@ -9,11 +9,15 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 gate_sh="${repo_root}/scripts/dev/prepush-proof-gate.sh"
 gate_py="${repo_root}/scripts/dev/prepush-proof-gate.py"
-
+gate_lib_py="${repo_root}/scripts/lib/prepush_proof_gate.py"
+gate_lib_mjs="${repo_root}/scripts/lib/prepush_proof_gate_ts.mjs"
+equiv_tests="${repo_root}/scripts/lib/test-prepush-proof-gate-equiv.sh"
 if [[ ! -x "${gate_sh}" || ! -f "${gate_py}" ]]; then
   echo "test-prepush-proof-gate: missing gate scripts under ${repo_root}/scripts/dev" >&2
   exit 1
 fi
+# shellcheck source=lib/test-prepush-proof-gate-equiv.sh
+source "${equiv_tests}"
 
 tmp_root="$(mktemp -d)"
 export GIT_TRACE2_EVENT=0 GIT_TRACE2_PERF=0
@@ -26,13 +30,16 @@ git_in() {
 }
 
 init_fixture_repo() {
-  local dir="$1"
+  local target="$1" dir="${tmp_root}/_tpl_repo"
+  if [[ ! -d "${dir}" ]]; then
   mkdir -p \
     "${dir}/scripts/dev" "${dir}/scripts/lib/postgres_scheduled_inventory.d" \
     "${dir}/specs/ci-pr-workflows.d" "${dir}/go/internal/storage/postgres" \
     "${dir}/go/internal/query" "${dir}/go/cmd/core-api" "${dir}/apps/console/src"
   cp "${gate_sh}" "${dir}/scripts/dev/prepush-proof-gate.sh"
   cp "${gate_py}" "${dir}/scripts/dev/prepush-proof-gate.py"
+  [[ -f "${gate_lib_py}" ]] && cp "${gate_lib_py}" "${dir}/scripts/lib/prepush_proof_gate.py"
+  [[ -f "${gate_lib_mjs}" ]] && cp "${gate_lib_mjs}" "${dir}/scripts/lib/prepush_proof_gate_ts.mjs"
   chmod +x "${dir}/scripts/dev/prepush-proof-gate.sh" "${dir}/scripts/dev/prepush-proof-gate.py"
 
   cat >"${dir}/scripts/lib/postgres_scheduled_contract.py" <<'PY'
@@ -73,14 +80,15 @@ GO
   git_in "${dir}" commit -q -m "initial"
   git_in "${dir}" update-ref refs/remotes/origin/main HEAD
   git_in "${dir}" switch -q -c feature
+  fi
+  rm -rf "${target}"
+  cp -R "${dir}" "${target}"
 }
-
 commit_all() {
   local dir="$1" msg="$2"
   git_in "${dir}" add .
   git_in "${dir}" commit -q -m "${msg}"
 }
-
 run_gate() {
   local dir="$1" out_file="$2"
   (
@@ -89,7 +97,6 @@ run_gate() {
       scripts/dev/prepush-proof-gate.sh
   ) >"${out_file}" 2>&1
 }
-
 assert_contains() {
   local needle="$1" file="$2"
   if ! rg -q --fixed-strings "${needle}" "${file}"; then
@@ -98,7 +105,6 @@ assert_contains() {
     exit 1
   fi
 }
-
 expect_fail() {
   local dir="$1" out="$2" label="$3"
   shift 3
@@ -224,10 +230,8 @@ test_red_prod_with_unrelated_test() {
   printf 'test("unrelated", () => {});\n' >"${dir}/apps/console/src/unrelated.spec.ts"
   commit_all "${dir}" "prod go change with unrelated console spec"
   expect_fail "${dir}" "${out}" "unrelated test in another tree" \
-    "[FAIL] focused-tests (requirement: focused-tests)" \
-    "go/internal/query/service.go"
+    "[FAIL] focused-tests (requirement: focused-tests)" "go/internal/query/service.go"
 }
-
 # GREEN 1: unit test that merely compares key == "ESHU_POSTGRES_DSN" is NOT live-gated.
 test_green_unit_test_mentioning_dsn_literal() {
   local dir="${tmp_root}/green-unit-dsn-literal" out="${tmp_root}/green-unit-dsn-literal.out"
@@ -238,7 +242,6 @@ test_green_unit_test_mentioning_dsn_literal() {
   run_gate "${dir}" "${out}"
   assert_contains "prepush-proof-gate: PASS" "${out}"
 }
-
 # GREEN 2: properly enrolled live test passes.
 test_green_enrolled_live_test() {
   local dir="${tmp_root}/green-enrolled" out="${tmp_root}/green-enrolled.out"
@@ -327,7 +330,6 @@ GO
   assert_contains "prepush-proof-gate: PASS" "${out}"
   assert_contains "live-postgres" "${out}"
 }
-
 # GREEN 7: live tests enrolled in both base live-tests-readiness.generated.yaml and -part2 pass.
 test_green_live_postgres_readiness_enrolled_live_test() {
   local dir="${tmp_root}/green-readiness-runner-live" out="${tmp_root}/green-readiness-runner-live.out"
@@ -365,7 +367,6 @@ GO
   assert_contains "prepush-proof-gate: PASS" "${out}"
   assert_contains "live-postgres" "${out}"
 }
-
 # RED 10: malformed reducer_contention_inventory.json fails closed with invalid JSON.
 test_red_invalid_contention_inventory_json() {
   local dir="${tmp_root}/red-bad-contention-json" out="${tmp_root}/red-bad-contention-json.out"
@@ -378,10 +379,8 @@ test_red_invalid_contention_inventory_json() {
     >"${dir}/go/internal/storage/postgres/enrolled_live_test.go"
   commit_all "${dir}" "modify enrolled live test with invalid contention json"
   expect_fail "${dir}" "${out}" "invalid contention inventory json" \
-    "[FAIL] pr-live-enrollment (requirement: live-postgres)" \
-    "invalid JSON"
+    "[FAIL] pr-live-enrollment (requirement: live-postgres)" "invalid JSON"
 }
-
 # RED 11: readiness shard row with wrong runner is not exempted and still fails closed.
 test_red_readiness_shard_wrong_runner_not_exempt() {
   local dir="${tmp_root}/red-wrong-runner" out="${tmp_root}/red-wrong-runner.out"
@@ -401,10 +400,8 @@ YAML
     >"${dir}/go/internal/storage/postgres/wrong_runner_live_test.go"
   commit_all "${dir}" "modify live test with non-readiness runner"
   expect_fail "${dir}" "${out}" "wrong runner in readiness shard" \
-    "[FAIL] pr-live-enrollment (requirement: live-postgres)" \
-    "wrong_runner_live_test.go"
+    "[FAIL] pr-live-enrollment (requirement: live-postgres)" "wrong_runner_live_test.go"
 }
-
 # RED 12: doubly-enrolled test in readiness.json + reducer_contention_inventory.json still trips ESHU_POSTGRES_DISPOSABLE trap.
 test_red_doubly_enrolled_readiness_disposable_trap() {
   local dir="${tmp_root}/red-double-disposable" out="${tmp_root}/red-double-disposable.out"
@@ -496,5 +493,5 @@ test_red_doubly_enrolled_readiness_disposable_trap
 test_green_generated_readiness_inventory_lib_exempt
 test_red_nongenerated_scripts_lib_requires_test
 test_green_readiness_exemption_matches_generator_plan
-
-echo "test-prepush-proof-gate: all 22 RED/GREEN tests passed"
+run_equiv_test_suite
+echo "test-prepush-proof-gate: all RED/GREEN tests passed"
