@@ -227,8 +227,107 @@ def main() -> int:
     untracked = repo(BASE)
     with open(os.path.join(untracked, "go/internal/pkg/AGENTS.md"), "w", encoding="utf-8") as fh:
         fh.write("See `go/internal/gone/old.go`.\n")
+    os.makedirs(os.path.join(untracked, "docs/internal"), exist_ok=True)
+    with open(os.path.join(untracked, "docs/internal/untracked.md"), "w", encoding="utf-8") as fh:
+        fh.write("See `go/internal/gone/old.go`.\n")
     rc, out = run(untracked)
-    check("GREEN: an untracked AGENTS.md is not read", rc == 0, out)
+    check("GREEN: untracked AGENTS.md and docs/internal/*.md are not read", rc == 0, out)
+
+    internal_good = repo({
+        **BASE,
+        "docs/internal/guide.md": (
+            "Read `source.go`, `go/internal/pkg/source.go:12`, `scripts/verify-x.sh`, "
+            "`sub/notes.md`, and `TestRealThing`. Compound bare extensions `.json.tmpl` are not files.\n"),
+        "docs/internal/sub/notes.md": "See `../guide.md` and `internal/pkg/`.\n",
+        "docs/public/external.md": "Out of scope: `go/internal/gone/ignored.go`.\n",
+    })
+    rc, out = run(internal_good)
+    check("GREEN: valid citations in docs/internal/**/*.md and compound extensions pass", rc == 0, out)
+
+    internal_bad = repo({
+        **BASE,
+        "docs/internal/foo.md": "See `go/internal/gone/missing.go` and `TestMissingInternal`.\n",
+        "docs/internal/sub/bar.md": "See `scripts/no-such-script.sh`.\n",
+    })
+    rc, out = run(internal_bad)
+    check("RED: missing paths and Go tests in docs/internal/**/*.md fail",
+          rc == 1 and "docs/internal/foo.md" in out and "go/internal/gone/missing.go" in out
+          and "TestMissingInternal" in out and "docs/internal/sub/bar.md" in out, out)
+
+    internal_ledger = repo({**BASE, "docs/internal/foo.md": "See `go/internal/gone/old.go`.\n"})
+    rc, out = run(internal_ledger, "--write-baseline")
+    check("docs/internal baseline write succeeds", rc == 0, out)
+    with open(os.path.join(internal_ledger, "specs/agent-doc-refs-baseline.tsv"), "rb") as fh:
+        first_bytes = fh.read()
+    rc2, out2 = run(internal_ledger, "--write-baseline")
+    with open(os.path.join(internal_ledger, "specs/agent-doc-refs-baseline.tsv"), "rb") as fh:
+        second_bytes = fh.read()
+    check("GREEN: --write-baseline is byte-for-byte idempotent",
+          rc2 == 0 and first_bytes == second_bytes and b"# scopes: agents-md,docs-internal\n" in first_bytes, out2)
+    rc, out = run(internal_ledger)
+    check("GREEN: a baselined docs/internal finding passes", rc == 0, out)
+    with open(os.path.join(internal_ledger, "docs/internal/foo.md"), "w", encoding="utf-8") as fh:
+        fh.write("See `source.go`.\n")
+    rc, out = run(internal_ledger)
+    check("RED: fixing a baselined docs/internal citation without re-deriving fails as STALE",
+          rc == 1 and "STALE" in out and "docs/internal/foo.md" in out, out)
+
+    internal_grow = repo({**BASE, "docs/internal/foo.md": "See `go/internal/gone/old.go`.\n"})
+    run(internal_grow, "--write-baseline")
+    commit(internal_grow)
+    rc, out = run(internal_grow, "--base", "HEAD")
+    check("GREEN: docs/internal ledger equal to base passes", rc == 0, out)
+    with open(os.path.join(internal_grow, "docs/internal/foo.md"), "a", encoding="utf-8") as fh:
+        fh.write("And `go/internal/gone/new.go`.\n")
+    run(internal_grow, "--write-baseline")
+    rc, out = run(internal_grow, "--base", "HEAD")
+    check("RED: growing docs/internal baseline against base fails",
+          rc == 1 and "go/internal/gone/new.go" in out and "grew" in out, out)
+
+    legacy = repo({
+        **BASE,
+        "docs/internal/old.md": "Pre-existing `go/internal/gone/preexisting.go` and `TestOldMissing`.\n",
+        "specs/agent-doc-refs-baseline.tsv": (
+            "# agents_file\tkind\ttoken -- derived by scripts/verify-agent-doc-refs.py --write-baseline; never hand-edit\n"),
+    })
+    commit(legacy)
+    rc, out = run(legacy, "--write-baseline")
+    check("scope-expansion baseline write succeeds", rc == 0, out)
+    rc, out = run(legacy, "--base", "HEAD")
+    check("GREEN: scope expansion accepts pre-existing docs/internal findings from legacy base", rc == 0, out)
+    with open(os.path.join(legacy, "docs/internal/old.md"), "a", encoding="utf-8") as fh:
+        fh.write("Introduced `go/internal/gone/brandnew.go`.\n")
+    run(legacy, "--write-baseline")
+    rc, out = run(legacy, "--base", "HEAD")
+    check("RED: scope expansion rejects newly introduced docs/internal findings against legacy base",
+          rc == 1 and "go/internal/gone/brandnew.go" in out and "grew" in out, out)
+    with open(os.path.join(legacy, "docs/internal/old.md"), "w", encoding="utf-8") as fh:
+        fh.write("Pre-existing `go/internal/gone/preexisting.go` and `TestOldMissing`.\n")
+    with open(os.path.join(legacy, "go/internal/pkg/AGENTS.md"), "w", encoding="utf-8") as fh:
+        fh.write("New agents break `go/internal/gone/agentsnew.go`.\n")
+    subprocess.run(["git", "add", "go/internal/pkg/AGENTS.md"], cwd=legacy, check=True)
+    run(legacy, "--write-baseline")
+    rc, out = run(legacy, "--base", "HEAD")
+    check("RED: scope expansion still rejects new AGENTS.md rows against legacy base",
+          rc == 1 and "go/internal/gone/agentsnew.go" in out and "grew" in out, out)
+
+    root_zero = repo({**BASE, "AGENTS.md": "Broken `scripts/verify-missing.sh`.\n"})
+    rc, out = run(root_zero, "--write-baseline")
+    check("RED: --write-baseline refuses to baseline root AGENTS.md", rc == 1 and "AGENTS.md" in out, out)
+    os.makedirs(os.path.join(root_zero, "specs"), exist_ok=True)
+    with open(os.path.join(root_zero, "specs/agent-doc-refs-baseline.tsv"), "w", encoding="utf-8") as fh:
+        fh.write("# doc_file\tkind\ttoken\n# scopes: agents-md,docs-internal\nAGENTS.md\tpath\tscripts/verify-missing.sh\n")
+    rc, out = run(root_zero)
+    check("RED: root AGENTS.md row in baseline ledger is rejected even without --base",
+          rc == 1 and "AGENTS.md" in out, out)
+
+    tampered = repo({
+        **BASE,
+        "specs/agent-doc-refs-baseline.tsv": "# doc_file\tkind\ttoken\n# scopes: agents-md\n",
+    })
+    rc, out = run(tampered)
+    check("RED: a ledger with tampered or incomplete # scopes header fails",
+          rc == 1 and "declares scopes" in out, out)
 
     print("PASS" if FAILS == 0 else f"{FAILS} case(s) failed")
     return 1 if FAILS else 0
