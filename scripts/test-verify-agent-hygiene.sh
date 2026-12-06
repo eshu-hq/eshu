@@ -486,5 +486,9 @@ else
   ok "agent-canon fails closed on missing .claude/skills when CI=true"
 fi
 
+# Dangling-symlink fail-closed cases live in a companion to stay <= 500 lines.
+# shellcheck source=scripts/lib/test-agent-canon-symlinks.sh
+source "$here/lib/test-agent-canon-symlinks.sh"
+
 printf '\nagent-hygiene test mirror: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

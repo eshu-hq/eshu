@@ -128,6 +128,7 @@ class NornicOffGateTest(unittest.TestCase):
             ("docs/internal/perf.md", "NornicDB is the **default** canonical backend.\n"),
             ("docs/internal/perf.md", "NornicDB is the\n**default** canonical backend.\n"),
             ("docs/public/reference/x.md", "Against NornicDB (the default backend), run X.\n"),
+            ("docs/public/guides/ci-cd.md", "Use the default NornicDB or explicit Neo4j stack.\n"),
         )
         for rel, body in samples:
             with self.subTest(rel=rel, body=body.strip()):

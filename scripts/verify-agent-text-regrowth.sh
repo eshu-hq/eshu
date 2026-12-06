@@ -87,6 +87,6 @@ if [ -n "$process_hits" ]; then
 fi
 
 if [ "$status" -eq 0 ]; then
-  printf 'verify-agent-text-regrowth: no non-root AGENTS.md or agent-process pages are tracked.\n'
+  printf 'verify-agent-text-regrowth: no non-root AGENTS.md, AGENTS-*.md, or agent-process pages are tracked.\n'
 fi
 exit "$status"

@@ -89,7 +89,8 @@ BLOCKING_TIERS = {"pre-commit", "pre-push", "pre-pr", "ci-heavy"}
 SHARD_RUN = re.compile(r"--shard[ =]\"?\$\{\{\s*matrix\.(\w+)\s*\}\}/(\d+)\"?")
 DOC_DEFAULT_NORNICDB = re.compile(
     r"\bnornicdb(?:\s+is\s+the\s+(?:\*\*)?default(?:\*\*)?"
-    r"|\s*\(the\s+default(?:\s+graph)?\s+backend\))",
+    r"|\s*\(the\s+default(?:\s+graph)?\s+backend\))"
+    r"|\bthe\s+(?:\*\*)?default(?:\*\*)?\s+nornicdb\b",
     re.IGNORECASE,
 )
 EMBEDDED_PREFIX = re.compile(r"\bembedded\s+$", re.IGNORECASE)
@@ -407,7 +408,7 @@ def main() -> int:
         print(f"verify-nornicdb-ci-off: {error}", file=sys.stderr)
     if errors:
         return 1
-    print("verify-nornicdb-ci-off: no live NornicDB CI leg, and every disabled job's row is manual")
+    print("verify-nornicdb-ci-off: no live NornicDB CI leg, disabled job rows are manual, and active docs respect backend canon")
     return 0
 
 
