@@ -186,5 +186,11 @@ func (f laneFixture) resolveRebase(t *testing.T, files map[string]string) {
 		f.Write(t, name, content)
 	}
 	f.Git(t, "add", "-A")
-	f.Git(t, "-c", "core.editor=true", "rebase", "--continue")
+	cmd := testrepo.Command(f.Root, "-c", "core.editor=true", "rebase", "--continue")
+	// GIT_EDITOR outranks -c core.editor=true in git's precedence, so clear any
+	// ambient GIT_EDITOR=false set by non-interactive agent harnesses.
+	cmd.Env = append(cmd.Env, "GIT_EDITOR=true")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git rebase --continue: %v\n%s", err, out)
+	}
 }
