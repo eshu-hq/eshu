@@ -57,8 +57,7 @@
 // fact kind often arrives only as a bind argument, so the recorded statement is
 // the primary evidence and the source census is the floor. The classifier fails
 // closed (a census fragment whose shape the gate cannot match but that names
-// a store-bearing relation is unresolved rather than skipped unseen, save
-// the README-noted non-first FROM-list-item escape): a fact_records
+// a store-bearing relation is unresolved rather than skipped unseen): a fact_records
 // read whose kind cannot be resolved, every statement
 // shape it cannot parse, and a recorded write statement no mutationWrites pin
 // names are reported as unresolved rather than dropped. A structural table
@@ -71,5 +70,5 @@
 // census is a package-union floor and cannot attribute a read to one
 // capability; see "Why the package-union floor is sufficient" in README.md
 // for why that floor holds and which residuals it accepts (sibling masking
-// and the non-first FROM-list-item admission escape).
+// and a non-first comma item behind an unrecognized leading identifier).
 package audit

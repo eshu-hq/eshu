@@ -79,6 +79,14 @@ func TestCensusGateBareAliasAttributes(t *testing.T) {
 	if len(used.Unresolved) != 0 {
 		t.Errorf("semanticsearch unresolved = %v, want none", used.Unresolved)
 	}
+
+	rootUsed, ok := census(t)["."]
+	if !ok {
+		t.Fatal("the tree census has no root package row")
+	}
+	if _, ok := rootUsed.Stores[fingerprint]; !ok {
+		t.Errorf("root stores = %v, want %s among them", storeTokens(rootUsed), fingerprint)
+	}
 }
 
 // TestCensusGateProseStaysOut pins the admission stage: a gate-shaped literal
@@ -177,21 +185,62 @@ func TestCensusGateCommaChasedProseStaysOut(t *testing.T) {
 	}
 }
 
-// TestCensusGateNonFirstCommaItemStaysSilent pins the admission boundary:
-// a gate-passing literal whose only store-bearing relation sits in a
-// non-first comma position yields no store and no unresolved entry, because
-// admission sees only the immediate FROM/JOIN item. Here the immediate item
-// is the structural ingestion_scopes table, so the fact_records read in
-// second position never admits the literal. This is the silent counterpart
-// of the comma-list case in TestCensusGateFormatVerbsAndCommaAttribute,
-// where the store-bearing relation leads and both tokens attribute.
-func TestCensusGateNonFirstCommaItemStaysSilent(t *testing.T) {
-	used := censusFixture(t,
-		"const q = `SELECT f.payload FROM ingestion_scopes s, fact_records f WHERE f.fact_kind = 'reducer_x'`",
-		fixtureKnown())
-	if len(used.Stores) != 0 || len(used.Unresolved) != 0 {
-		t.Errorf("non-first comma item produced stores=%v unresolved=%v, want neither", storeTokens(used), used.Unresolved)
+// TestCensusGateNonFirstCommaItemAttributesOrFailsClosed is the seeded
+// RED/GREEN pair for the non-first FROM-list-item residual (#11960): when a
+// FROM list starts with a recognized non-store SQL source (a structural table,
+// CTE, set-returning function, system catalog, or parenthesized subquery),
+// admission walks past its comma to a store-bearing relation in a later
+// position, attributing gate-passing shapes and failing closed on gate-failing
+// shapes instead of skipping them silently.
+func TestCensusGateNonFirstCommaItemAttributesOrFailsClosed(t *testing.T) {
+	const fingerprint = audit.ReadTablePrefix + "code_function_fingerprint"
+	for name, tc := range map[string]struct {
+		source string
+		want   string
+	}{
+		"structural then fact_records": {
+			source: "const q = `SELECT f.payload FROM ingestion_scopes s, fact_records f WHERE f.fact_kind = 'reducer_x'`",
+			want:   audit.StoreFactRecordsReducer,
+		},
+		"cte then fingerprint": {
+			source: "const q = `WITH active AS (SELECT 1) SELECT f.id FROM active a, code_function_fingerprint f WHERE f.repo_id = $1`",
+			want:   fingerprint,
+		},
+		"function then fingerprint": {
+			source: "const q = `SELECT f.id FROM unnest($1::text[]) u, code_function_fingerprint f WHERE f.repo_id = $1`",
+			want:   fingerprint,
+		},
+		"system catalog then fingerprint": {
+			source: "const q = `SELECT f.id FROM pg_class c, code_function_fingerprint f WHERE f.repo_id = $1`",
+			want:   fingerprint,
+		},
+		"structural then function then fingerprint": {
+			source: "const q = `SELECT f.id FROM ingestion_scopes s, unnest($1::text[]) u, code_function_fingerprint f WHERE f.repo_id = $1`",
+			want:   fingerprint,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			used := censusFixture(t, tc.source, fixtureKnown())
+			if got := storeTokens(used); len(got) != 1 || got[0] != tc.want {
+				t.Errorf("stores = %v, want [%s]", got, tc.want)
+			}
+			if len(used.Unresolved) != 0 {
+				t.Errorf("unresolved = %v, want none", used.Unresolved)
+			}
+		})
 	}
+
+	t.Run("subquery then gate-failing fact_records fails closed", func(t *testing.T) {
+		used := censusFixture(t,
+			"const q = `SELECT f.payload FROM (SELECT 1) sub, fact_records TABLESAMPLE BERNOULLI (10) WHERE f.fact_kind = 'reducer_x'`",
+			fixtureKnown())
+		if len(used.Unresolved) != 1 || !strings.Contains(used.Unresolved[0], "fact_records") {
+			t.Fatalf("unresolved = %v, want one entry naming fact_records", used.Unresolved)
+		}
+		if len(used.Stores) != 0 {
+			t.Errorf("stores = %v, want none: the skipped shape attributes nothing", storeTokens(used))
+		}
+	})
 }
 
 // TestKnownRelationsIgnoresCommentAndTemplateProse pins the schema scan:

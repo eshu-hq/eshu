@@ -134,10 +134,14 @@ read served by two siblings, only one of which declares it — and shows the
 union floor passing while the per-capability inventory check flags the
 undeclared sibling.
 
-The second is the non-first `FROM`-list-item admission escape: a census
-fragment whose only store-bearing relation sits in a non-first comma
-position yields no store and no `Unresolved` entry, so the floor never sees
-it (see "Limits the classifier states"; #11960 tracks the fix). The 21
+The second is the unrecognized-prefix comma-list boundary: admission walks
+non-first `FROM`-list comma items whenever every preceding item is a recognized
+non-store SQL source (a structural table, CTE, set-returning function, system
+catalog, or parenthesized subquery), so `FROM ingestion_scopes s, fact_records f`
+is admitted and classified (or lands in `Unresolved` when gate-failing). Only a
+comma list whose leading item is an unrecognized identifier (indistinguishable
+from prose commas such as `copied from the store, repository_retirements`) stops
+before the comma (see "Limits the classifier states"; #11960). The 21
 replay-gap capabilities are separate open #10880 acceptance criterion 1
 work, not a residual the floor accepts (see "Not covered").
 
@@ -206,19 +210,18 @@ work, not a residual the floor accepts (see "Not covered").
   clause keyword; the admission stage then classifies the literal only when
   a `FROM` or `JOIN` item names a store-bearing relation (a schema
   relation, a classifier alias, or `fact_records`), so gate-shaped prose
-  produces no store and no unresolved entry. Only the item right after the
-  keyword can admit: a name reached by walking commas across prose never
-  counts, and neither does a CTE-bound or structural name, which yields no
-  token. A fragment the shape stage still cannot match that names a
-  store-bearing relation as a `FROM` or `JOIN` item lands in `Unresolved`
-  instead of being skipped, so a new fragment shape fails loudly until the
-  gate learns it; a gate-failing literal whose only known relation is a
-  non-first `FROM`-list item escapes that net (#11960). A gate-passing
-  literal has the mirror blind spot: admission sees only the immediate
-  `FROM`/`JOIN` item, so when that item names no store-bearing relation (a
-  structural table such as `ingestion_scopes`), a store-bearing relation in
-  a non-first comma position (e.g. `FROM ingestion_scopes s, fact_records f`)
-  never admits the literal, yielding no store and no `Unresolved` entry.
+  produces no store and no unresolved entry. For a `FROM` list, admission
+  walks comma-separated items while every preceding item is a recognized
+  non-store SQL source (a CTE, structural table, system catalog, set-returning
+  function, or parenthesized subquery), so a store-bearing relation in a
+  non-first comma position (e.g. `FROM ingestion_scopes s, fact_records f`)
+  admits a gate-passing literal and fails closed in `Unresolved` for a
+  gate-failing literal (#11960). An unrecognized leading noun stops before the
+  comma so prose commas (`copied from the store, repository_retirements`) never
+  count, and a CTE-bound or structural name yields no token on its own. A
+  fragment the shape stage still cannot match that names a store-bearing
+  relation as a `FROM` or `JOIN` item lands in `Unresolved` instead of being
+  skipped, so a new fragment shape fails loudly until the gate learns it.
 
 ## What the audit claims
 
