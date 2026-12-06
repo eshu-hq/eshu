@@ -4,7 +4,8 @@
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links",
     "tests": [
       "TestChangedSinceSameScopeLinkJournalDeleteContentionLive",
-      "TestChangedSinceScopeDeleteTriggerAndZeroLockContentionLive"
+      "TestChangedSinceScopeDeleteTriggerAndZeroLockContentionLive",
+      "TestChangedSinceTriggerAndOrphanPollScaleProofLive"
     ]
   },
   "go/internal/storage/postgres/freshness/links/fence_breach_live_test.go": {

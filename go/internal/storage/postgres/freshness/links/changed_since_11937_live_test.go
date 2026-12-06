@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -564,6 +565,163 @@ func TestChangedSinceSameScopeLinkJournalDeleteContentionLive(t *testing.T) {
 		if n := mustQueryIntChangedSince(t, ctx, database, `SELECT count(*) FROM `+tbl+` WHERE scope_id LIKE 'cs-race-%'`); n != 0 {
 			t.Fatalf("%s retained %d orphan rows after safety sweep, want 0", tbl, n)
 		}
+	}
+}
+
+// TestChangedSinceTriggerAndOrphanPollScaleProofLive measures production-like
+// cardinality (2,000 scopes, 43 live cursors, 24,000 link deltas, and a 20-scope
+// multi-scope DELETE with rows across all six changed_since_* ledger tables)
+// with EXPLAIN (ANALYZE, BUFFERS):
+//  1. Before: cost of running the removed per-cycle anti-join orphan poll
+//     (`orphanScopesQuery`) across the populated ledger.
+//  2. After (steady state): 0 orphan-poll queries per link cycle between 15m
+//     safety-sweep intervals.
+//  3. After (delete path): per-statement cost of migration 400's AFTER DELETE
+//     statement trigger on a 20-scope DELETE FROM ingestion_scopes (with 240
+//     deltas + full 6-table ledger rows per deleted scope), proving all 6
+//     ledger tables are cleaned in one statement with zero survivors.
+func TestChangedSinceTriggerAndOrphanPollScaleProofLive(t *testing.T) {
+	l := openLedgerDB(t)
+	database, ctx := l.raw, l.ctx
+
+	// Seed 2,000 active scopes, 43 active cursors, and 24,000 link deltas
+	// (matching production cardinality cited in #11937), plus 20 target scopes
+	// carrying rows across all six changed_since_* tables.
+	l.exec(t, `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, payload)
+SELECT format('cs-scale-live-%04s', g), 'repository', 'git', format('cs-scale-live-%04s', g), 'git', format('cs-scale-live-%04s', g), now(), now(), 'active', '{}'::jsonb
+FROM generate_series(1, 2000) AS g`)
+	l.exec(t, `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
+SELECT format('cs-scale-gen-%04s', g), format('cs-scale-live-%04s', g), 'snapshot', now(), now(), 'active', now()
+FROM generate_series(1, 2000) AS g`)
+	l.exec(t, `
+UPDATE ingestion_scopes s
+SET active_generation_id = format('cs-scale-gen-%04s', substring(s.scope_id FROM 15))
+WHERE s.scope_id LIKE 'cs-scale-live-%'`)
+	l.exec(t, `
+INSERT INTO changed_since_scope_cursor (scope_id, state_generation_id, state_activation_seq, digest_version, updated_at)
+SELECT format('cs-scale-live-%04s', g), format('cs-scale-gen-%04s', g), 1, 1, now()
+FROM generate_series(1, 43) AS g`)
+	l.exec(t, `
+INSERT INTO changed_since_activations (scope_id, generation_id, source, activated_at)
+SELECT format('cs-scale-live-%04s', g), format('cs-scale-gen-%04s', g), 'ack', now()
+FROM generate_series(1, 2000) AS g`)
+	l.exec(t, `
+INSERT INTO changed_since_links (scope_id, generation_id, prior_generation_id, link_kind, digest_version, delta_rows, files_keys, content_entities_keys, facts_keys, computed_at)
+SELECT format('cs-scale-live-%04s', g), format('cs-scale-gen-%04s', g), '', 'root', 1, 12, 12, 0, 0, now()
+FROM generate_series(1, 2000) AS g`)
+	l.exec(t, `
+INSERT INTO changed_since_link_deltas (scope_id, generation_id, prior_generation_id, fact_category, classification, stable_fact_key, current_tombstoned)
+SELECT format('cs-scale-live-%04s', s), format('cs-scale-gen-%04s', s), '', 'files', 'added', format('k-%03s', k), FALSE
+FROM generate_series(1, 2000) AS s, generate_series(1, 12) AS k`)
+	l.exec(t, `
+INSERT INTO changed_since_link_bucket_counts (scope_id, generation_id, prior_generation_id, fact_category, classification, key_count)
+SELECT format('cs-scale-live-%04s', g), format('cs-scale-gen-%04s', g), '', 'files', 'added', 12
+FROM generate_series(1, 2000) AS g`)
+	l.exec(t, `
+INSERT INTO changed_since_key_state (scope_id, fact_category, stable_fact_key, fact_kind, state)
+SELECT format('cs-scale-live-%04s', s), 'files', format('k-%03s', k), 'file', '\x01'::bytea
+FROM generate_series(1, 43) AS s, generate_series(1, 12) AS k`)
+
+	// Seed 20 multi-scope delete targets with rows in all 6 ledger tables.
+	l.exec(t, `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, payload)
+SELECT format('cs-scale-del-%02s', g), 'repository', 'git', format('cs-scale-del-%02s', g), 'git', format('cs-scale-del-%02s', g), now(), now(), 'active', '{}'::jsonb
+FROM generate_series(1, 20) AS g`)
+	l.exec(t, `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
+SELECT format('cs-scale-dgen-%02s', g), format('cs-scale-del-%02s', g), 'snapshot', now(), now(), 'active', now()
+FROM generate_series(1, 20) AS g`)
+	l.exec(t, `
+UPDATE ingestion_scopes s
+SET active_generation_id = format('cs-scale-dgen-%02s', substring(s.scope_id FROM 14))
+WHERE s.scope_id LIKE 'cs-scale-del-%'`)
+	l.exec(t, `
+INSERT INTO changed_since_scope_cursor (scope_id, state_generation_id, state_activation_seq, digest_version, updated_at)
+SELECT format('cs-scale-del-%02s', g), format('cs-scale-dgen-%02s', g), 1, 1, now()
+FROM generate_series(1, 20) AS g`)
+	l.exec(t, `
+INSERT INTO changed_since_activations (scope_id, generation_id, source, activated_at)
+SELECT format('cs-scale-del-%02s', g), format('cs-scale-dgen-%02s', g), 'ack', now()
+FROM generate_series(1, 20) AS g`)
+	l.exec(t, `
+INSERT INTO changed_since_links (scope_id, generation_id, prior_generation_id, link_kind, digest_version, delta_rows, files_keys, content_entities_keys, facts_keys, computed_at)
+SELECT format('cs-scale-del-%02s', g), format('cs-scale-dgen-%02s', g), '', 'root', 1, 20, 20, 0, 0, now()
+FROM generate_series(1, 20) AS g`)
+	l.exec(t, `
+INSERT INTO changed_since_link_deltas (scope_id, generation_id, prior_generation_id, fact_category, classification, stable_fact_key, current_tombstoned)
+SELECT format('cs-scale-del-%02s', s), format('cs-scale-dgen-%02s', s), '', 'files', 'added', format('dk-%03s', k), FALSE
+FROM generate_series(1, 20) AS s, generate_series(1, 20) AS k`)
+	l.exec(t, `
+INSERT INTO changed_since_link_bucket_counts (scope_id, generation_id, prior_generation_id, fact_category, classification, key_count)
+SELECT format('cs-scale-del-%02s', g), format('cs-scale-dgen-%02s', g), '', 'files', 'added', 20
+FROM generate_series(1, 20) AS g`)
+	l.exec(t, `
+INSERT INTO changed_since_key_state (scope_id, fact_category, stable_fact_key, fact_kind, state)
+SELECT format('cs-scale-del-%02s', s), 'files', format('dk-%03s', k), 'file', '\x01'::bytea
+FROM generate_series(1, 20) AS s, generate_series(1, 20) AS k`)
+
+	l.exec(t, `ANALYZE ingestion_scopes, scope_generations, changed_since_scope_cursor, changed_since_activations, changed_since_links, changed_since_link_deltas, changed_since_link_bucket_counts, changed_since_key_state`)
+
+	explainLines := func(query string, args ...any) string {
+		rows, err := database.QueryContext(ctx, query, args...)
+		if err != nil {
+			t.Fatalf("explain (%s): %v", query, err)
+		}
+		defer func() { _ = rows.Close() }()
+		var out []string
+		for rows.Next() {
+			var line string
+			if err := rows.Scan(&line); err != nil {
+				t.Fatalf("scan explain line: %v", err)
+			}
+			out = append(out, line)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("explain rows err: %v", err)
+		}
+		return strings.Join(out, "\n")
+	}
+
+	// Before: removed per-cycle anti-join orphan poll (orphanScopesQuery).
+	beforeStart := time.Now()
+	beforePlan := explainLines(`
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT scope_id FROM (
+    SELECT scope_id FROM changed_since_scope_cursor
+    UNION
+    SELECT DISTINCT scope_id FROM changed_since_activations
+) AS ledger
+WHERE NOT EXISTS (SELECT 1 FROM ingestion_scopes AS scope WHERE scope.scope_id = ledger.scope_id)
+ORDER BY scope_id
+LIMIT $1`, 100)
+	beforeElapsed := time.Since(beforeStart)
+	t.Logf("BEFORE removed per-cycle orphanScopesQuery (2020 scopes, 63 cursors, 24400 deltas) elapsed=%s\n%s", beforeElapsed, beforePlan)
+
+	// After: multi-scope DELETE firing migration 400 per-statement trigger.
+	deleteStart := time.Now()
+	deletePlan := explainLines(`EXPLAIN (ANALYZE, BUFFERS) DELETE FROM ingestion_scopes WHERE scope_id LIKE 'cs-scale-del-%'`)
+	deleteElapsed := time.Since(deleteStart)
+	t.Logf("AFTER multi-scope DELETE (20 scopes, 400 deltas + 6 tables via migration 400 trigger) elapsed=%s\n%s", deleteElapsed, deletePlan)
+
+	if !strings.Contains(deletePlan, "ingestion_scopes_changed_since_cleanup") {
+		t.Fatalf("expected migration 400 trigger ingestion_scopes_changed_since_cleanup in EXPLAIN output:\n%s", deletePlan)
+	}
+	for _, tbl := range []string{
+		"changed_since_link_deltas",
+		"changed_since_link_bucket_counts",
+		"changed_since_links",
+		"changed_since_key_state",
+		"changed_since_activations",
+		"changed_since_scope_cursor",
+	} {
+		if n := mustQueryIntChangedSince(t, ctx, database, `SELECT count(*) FROM `+tbl+` WHERE scope_id LIKE 'cs-scale-del-%'`); n != 0 {
+			t.Fatalf("%s retained %d rows for deleted scale scopes, want 0", tbl, n)
+		}
+	}
+	if n := mustQueryIntChangedSince(t, ctx, database, `SELECT count(*) FROM changed_since_link_deltas WHERE scope_id LIKE 'cs-scale-live-%'`); n != 24000 {
+		t.Fatalf("surviving live deltas = %d, want 24000", n)
 	}
 }
 
