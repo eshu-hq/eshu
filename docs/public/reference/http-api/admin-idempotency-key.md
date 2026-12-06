@@ -98,7 +98,8 @@ A key has no expiry. For dead-letter, skip, and reindex, if the mutation
 fails, or it applied but recording its outcome failed, the key stays in
 progress and every retry with it answers `409`. For keyed backfill, an
 unknown-selector `404` or insert failure rolls the claim back atomically, so
-only a failed post-commit ledger finalize leaves a backfill key `in_progress`.
+only a failed or skipped post-commit finalize, or a commit whose outcome lands
+after the client gets its error, leaves a backfill key `in_progress`.
 When a key stays in progress, inspect the state the route writes, then use a
 new key. For backfill, check `fact_backfill_requests` first: a new key records
 a second row.

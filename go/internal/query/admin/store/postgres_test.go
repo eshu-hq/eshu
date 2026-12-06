@@ -253,6 +253,7 @@ type fakeBackfillTx struct {
 	queryRows  [][]any
 	queryErr   error
 	execErr    error
+	execCount  int
 	committed  int
 	rolledBack int
 	idx        int
@@ -273,6 +274,7 @@ func (tx *fakeBackfillTx) QueryContext(context.Context, string, ...any) (db.Rows
 }
 
 func (tx *fakeBackfillTx) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	tx.execCount++
 	if tx.execErr != nil {
 		return nil, tx.execErr
 	}
@@ -400,4 +402,73 @@ func TestPostgresStoreRequestBackfillKeyedAtomicClaimAndRollback(t *testing.T) {
 			t.Fatalf("committed=%d rolledBack=%d, want 1 and 0", tx.committed, tx.rolledBack)
 		}
 	})
+
+	t.Run("rolls back and loads existing ledger row on conflict", func(t *testing.T) {
+		t.Parallel()
+		tx := &fakeBackfillTx{}
+		existing := &replayLoadRows{
+			fingerprint: "fp-existing",
+			status:      "completed",
+			count:       1,
+			idsJSON:     []byte(`["bf-1"]`),
+		}
+		store := &postgresStore{
+			beginner: fakeBeginner{tx: tx},
+			database: replayLoadQueryer{rows: existing},
+			now:      func() time.Time { return time.Unix(1700000000, 0).UTC() },
+		}
+		claim, row, err := store.RequestBackfillKeyed(context.Background(), "k-1", "fp-existing", time.Unix(0, 0), admin.BackfillInput{ScopeID: "ok"})
+		if err != nil {
+			t.Fatalf("err = %v, want nil", err)
+		}
+		if claim.Claimed {
+			t.Fatalf("claim.Claimed = true, want false on conflict")
+		}
+		if claim.Status != "completed" || claim.Fingerprint != "fp-existing" || claim.ReplayedCount != 1 || len(claim.WorkItemIDs) != 1 || claim.WorkItemIDs[0] != "bf-1" {
+			t.Fatalf("claim = %+v, want loaded completed record", claim)
+		}
+		if row != nil {
+			t.Fatalf("row = %+v, want nil on conflict", row)
+		}
+		if tx.committed != 0 || tx.rolledBack != 1 || tx.execCount != 0 {
+			t.Fatalf("committed=%d rolledBack=%d execCount=%d, want 0, 1, 0", tx.committed, tx.rolledBack, tx.execCount)
+		}
+	})
 }
+
+type replayLoadQueryer struct{ rows db.Rows }
+
+func (q replayLoadQueryer) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	return q.rows, nil
+}
+
+func (replayLoadQueryer) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return sqlResultStub{}, nil
+}
+
+type replayLoadRows struct {
+	fingerprint string
+	status      string
+	count       int
+	idsJSON     []byte
+	done        bool
+}
+
+func (r *replayLoadRows) Next() bool {
+	if r.done {
+		return false
+	}
+	r.done = true
+	return true
+}
+
+func (r *replayLoadRows) Scan(dest ...any) error {
+	*(dest[0].(*string)) = r.fingerprint
+	*(dest[1].(*string)) = r.status
+	*(dest[2].(*int)) = r.count
+	*(dest[3].(*[]byte)) = r.idsJSON
+	return nil
+}
+
+func (*replayLoadRows) Err() error   { return nil }
+func (*replayLoadRows) Close() error { return nil }
