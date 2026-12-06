@@ -54,13 +54,16 @@ func TestSupplyChainImpactReadGateSelectsQuery(t *testing.T) {
 func TestSupplyChainImpactWinnersReadEnabled(t *testing.T) {
 	t.Parallel()
 
-	// Mirrors strconv.ParseBool (the env registry's VarBool semantics): 1/t/T/
-	// TRUE/true/True all enable; 0/f/false/empty and unparseable tokens leave it
-	// off. This keeps the gate consistent with `eshu config validate`.
+	// Empty/whitespace-only defaults on (#12095). Non-empty values mirror
+	// strconv.ParseBool (the env registry's VarBool semantics): 1/t/T/TRUE/true/
+	// True enable; 0/f/F/FALSE/false/False and unparseable non-empty tokens
+	// disable. This keeps the gate consistent with `eshu config validate`.
 	for value, want := range map[string]bool{
+		"": true, "   ": true,
 		"true": true, "TRUE": true, " true ": true, "True": true,
 		"1": true, "t": true, "T": true,
-		"": false, "false": false, "0": false, "f": false, "yes": false, "on": false,
+		"false": false, "FALSE": false, "False": false, "0": false, "f": false, "F": false,
+		"yes": false, "on": false, "bogus": false,
 	} {
 		if got := impact.WinnersReadEnabled(value); got != want {
 			t.Fatalf("impact.WinnersReadEnabled(%q) = %v, want %v", value, got, want)

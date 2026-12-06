@@ -120,12 +120,12 @@ func cov7NullInt(v int64) sql.NullInt64 { return sql.NullInt64{Int64: v, Valid: 
 func TestCov7WinnersReadGateAndClock(t *testing.T) {
 	t.Parallel()
 
-	for _, value := range []string{"true", "1", "t", "TRUE", "True"} {
+	for _, value := range []string{"", "  ", "true", "1", "t", "TRUE", "True"} {
 		if !WinnersReadEnabled(value) {
 			t.Fatalf("WinnersReadEnabled(%q) = false, want true", value)
 		}
 	}
-	for _, value := range []string{"", "false", "0", "bogus", "yes"} {
+	for _, value := range []string{"false", "FALSE", "0", "f", "F", "bogus", "yes"} {
 		if WinnersReadEnabled(value) {
 			t.Fatalf("WinnersReadEnabled(%q) = true, want false", value)
 		}

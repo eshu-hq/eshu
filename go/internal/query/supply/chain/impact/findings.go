@@ -16,19 +16,26 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// WinnersReadEnv is the operator gate (#3389 Phase 2) that
-// switches the impact-findings list read onto the maintained
-// supply_chain_impact_canonical_winners read model. Default (unset/anything but
-// "true") keeps the legacy read-time dedup. Enable only after confirming the
-// reducer maintainer has populated the winners table.
+// WinnersReadEnv is the operator gate (#3389 Phase 2, #12095) that controls
+// whether supply-chain impact reads use the maintained
+// supply_chain_impact_canonical_winners and
+// supply_chain_impact_finding_supports read models. Unset/empty defaults to
+// true; set an explicit disabling value (e.g. "false") to opt back into the
+// legacy fact_records path.
 const WinnersReadEnv = "ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ"
 
-// WinnersReadEnabled parses the Phase 2 read gate value using
-// the same bool semantics the env registry validates with (strconv.ParseBool),
-// so values like "1", "t", and "TRUE" enable the gate consistently with
-// `eshu config validate`. Unparseable or empty values leave the gate off.
+// WinnersReadEnabled parses the Phase 2 read gate value using the same bool
+// semantics the env registry validates with (strconv.ParseBool), defaulting
+// empty or whitespace-only values to true (#12095) so values like "", "1",
+// "t", and "TRUE" enable the gate consistently with `eshu config validate`.
+// Explicit false values ("false", "0", "f") and unparseable non-empty tokens
+// return false.
 func WinnersReadEnabled(value string) bool {
-	enabled, err := strconv.ParseBool(strings.TrimSpace(value))
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return true
+	}
+	enabled, err := strconv.ParseBool(trimmed)
 	return err == nil && enabled
 }
 

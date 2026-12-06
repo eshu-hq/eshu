@@ -5,11 +5,11 @@ one seed and enforces a Postgres work budget table on each:
 
 | Leg | Core flag | Table |
 | --- | --- | --- |
-| Legacy | `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=false` (the default) | `testdata/benchmarks/read-api-route-work-budgets.txt` |
-| Winners | `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=true` | `testdata/benchmarks/read-api-route-work-budgets-winners.txt` |
+| Legacy | `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=false` | `testdata/benchmarks/read-api-route-work-budgets.txt` |
+| Winners | `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=true` (the default) | `testdata/benchmarks/read-api-route-work-budgets-winners.txt` |
 
-The legacy table guards the default configuration. The winners table guards the
-maintained read model: the two impact aggregate routes read about 64 times
+The legacy table guards the explicit opt-out configuration. The winners table
+guards the default maintained read model: the two impact aggregate routes read about 64 times
 fewer blocks from it (1,605 against the 102,546 the legacy read-time dedup read
 on the same seeded corpus), so a table derived from the legacy read cannot guard
 it. Since the [#10880](https://github.com/eshu-hq/eshu/issues/10880) PR-C2 write

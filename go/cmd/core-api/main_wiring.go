@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,6 +24,31 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
+
+// resolveSupplyChainImpactWinnersRead reads ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ
+// once at binary startup and emits a single WARN when an explicit non-empty
+// value disables the maintained winners read model (#12095). Raw env strings
+// are never emitted in structured attributes.
+func resolveSupplyChainImpactWinnersRead(getenv func(string) string, logger *slog.Logger) bool {
+	raw := ""
+	if getenv != nil {
+		raw = strings.TrimSpace(getenv(query.SupplyChainImpactWinnersReadEnv))
+	}
+	enabled := query.SupplyChainImpactWinnersReadEnabled(raw)
+	if raw != "" && !enabled && logger != nil {
+		reason := "explicit_false"
+		if _, err := strconv.ParseBool(raw); err != nil {
+			reason = "invalid_bool"
+		}
+		logger.Warn(
+			"supply-chain impact winners read model explicitly disabled; legacy fact_records impact reads return empty after the PR-C2 write stop",
+			telemetry.EventAttr("supply_chain.impact.winners_read.disabled"),
+			slog.String("env", query.SupplyChainImpactWinnersReadEnv),
+			slog.String("reason", reason),
+		)
+	}
+	return enabled
+}
 
 // componentPolicyFromCoreEnv builds the component trust policy from env.
 func componentPolicyFromCoreEnv(getenv func(string) string) component.Policy {

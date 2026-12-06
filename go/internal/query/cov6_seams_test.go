@@ -41,7 +41,8 @@ func TestCov6CompatSupplyChainSeams(t *testing.T) {
 	if len(summaries) != 2 || count != 2 || truncated {
 		t.Fatalf("warnings = (%v,%d,%v), want unbounded passthrough", summaries, count, truncated)
 	}
-	if !SupplyChainImpactWinnersReadEnabled("true") || SupplyChainImpactWinnersReadEnabled("bogus") {
+	if !SupplyChainImpactWinnersReadEnabled("") || !SupplyChainImpactWinnersReadEnabled("true") ||
+		SupplyChainImpactWinnersReadEnabled("false") || SupplyChainImpactWinnersReadEnabled("bogus") {
 		t.Fatal("winners read flag mismatch")
 	}
 	if got := supplyChainCloudRuntimeProbePerDigestLimit(0); got <= 0 {

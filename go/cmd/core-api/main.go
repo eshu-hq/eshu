@@ -306,6 +306,8 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger,
 		return fmt.Errorf("resolve metrics time-series source: %w", err)
 	}
 
+	readImpactFromWinners := resolveSupplyChainImpactWinnersRead(getenv, logger)
+
 	deps := query.CoreServeDeps{
 		DB:                        rawDB,
 		Graph:                     graphReader,
@@ -332,8 +334,7 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger,
 		AdminProofExternal:        adminProofExternalFromEnv(getenv),
 		ExtraMounts: []func(*http.ServeMux, *query.APIRouter){
 			mountCoreCLISupport,
-			mountCoreServiceIntelligence(rawDB, logger,
-				query.SupplyChainImpactWinnersReadEnabled(getenv(query.SupplyChainImpactWinnersReadEnv)), instruments),
+			mountCoreServiceIntelligence(rawDB, logger, readImpactFromWinners, instruments),
 			mountCoreAsk(askResult.Handler),
 			mountCoreMetrics(providers.PrometheusHandler),
 		},

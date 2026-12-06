@@ -24,7 +24,7 @@ import (
 // SecretsIAMHandler literals in serve_router.go).
 
 // wiredSupplyChainHandler mirrors newCoreSupplyChainHandler. winners is the
-// supply chain impact winners read gate (SupplyChainImpactWinnersReadEnv, off
+// supply chain impact winners read gate (SupplyChainImpactWinnersReadEnv, on
 // by default), which moves the impact and advisory evidence stores onto the
 // canonical winners read model; the probes and the replay drive both values.
 func wiredSupplyChainHandler(store db.ReadStore, graph *audit.GraphRecorder, winners bool) *supplychain.Handler {
