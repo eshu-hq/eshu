@@ -80,6 +80,41 @@ func TestFileStatementsShareOneColumnList(t *testing.T) {
 	}
 }
 
+// TestNarrowDeadIaCStatementsMatchScanTargets pins the narrow index-only path
+// listing and 2-column body statements against their row mappers.
+func TestNarrowDeadIaCStatementsMatchScanTargets(t *testing.T) {
+	t.Parallel()
+
+	listCols := selectColumns(t, ListPathsStatement)
+	if !reflect.DeepEqual(listCols, []string{"relative_path"}) {
+		t.Fatalf("ListPathsStatement columns = %v, want [relative_path]", listCols)
+	}
+	if !strings.Contains(ListPathsStatement, "ORDER BY relative_path") || !strings.Contains(ListPathsStatement, "LIMIT $2") {
+		t.Fatalf("ListPathsStatement must order by relative_path and limit with $2: %q", ListPathsStatement)
+	}
+	if got := len(RelativePathScanTargets(new(string))); got != 1 {
+		t.Fatalf("RelativePathScanTargets maps %d columns, want 1", got)
+	}
+
+	bodyCols := selectColumns(t, GetFileBodiesStatement)
+	if !reflect.DeepEqual(bodyCols, []string{"relative_path", "content"}) {
+		t.Fatalf("GetFileBodiesStatement columns = %v, want [relative_path content]", bodyCols)
+	}
+	if !strings.Contains(GetFileBodiesStatement, "WHERE repo_id = $1 AND relative_path = ANY($2::text[])") {
+		t.Fatalf("GetFileBodiesStatement predicate mismatch: %q", GetFileBodiesStatement)
+	}
+	var relPath, body string
+	targets := FileBodyScanTargets(&relPath, &body)
+	if len(targets) != 2 {
+		t.Fatalf("FileBodyScanTargets maps %d columns, want 2", len(targets))
+	}
+	reflect.ValueOf(targets[0]).Elem().SetString("a/b.tf")
+	reflect.ValueOf(targets[1]).Elem().SetString("body")
+	if relPath != "a/b.tf" || body != "body" {
+		t.Fatalf("FileBodyScanTargets mapped (%q, %q), want (\"a/b.tf\", \"body\")", relPath, body)
+	}
+}
+
 // TestFileScanTargetsFillEveryField proves the mapper writes each column into
 // the field of the same name, in statement order.
 func TestFileScanTargetsFillEveryField(t *testing.T) {

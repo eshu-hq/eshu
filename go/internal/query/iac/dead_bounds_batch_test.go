@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/iacreachability"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil/content"
 )
@@ -109,19 +110,33 @@ func TestLoadIaCDeadFilesBatchesStoreStatementsAtMaxScope(t *testing.T) {
 		repoBody := make(map[string]string, filesPerRepo)
 		for i := 0; i < filesPerRepo; i++ {
 			p := fmt.Sprintf("infra/f_%05d.tf", i)
+			switch i {
+			case 0:
+				p = "modules/alpha/a_00.tf"
+				repoBody[p] = `resource "aws_s3_bucket" "a" {}`
+			case 1:
+				p = "modules/alpha/z_99.tf"
+				repoBody[p] = `resource "aws_s3_bucket" "z" {}`
+			default:
+				repoBody[p] = "x"
+			}
 			listed = append(listed, querycontract.FileContent{RepoID: repoID, RelativePath: p})
-			repoBody[p] = "x"
 		}
 		repoFiles[repoID] = listed
 		bodies[repoID] = repoBody
 	}
 	store := &countingDeadContentStore{repoFiles: repoFiles, bodies: bodies}
 
-	filesByRepo, contentBytes, err := loadIaCDeadFiles(context.Background(), store, repoIDs)
+	findings, contentBytes, err := analyzeDeadIaCFromContent(context.Background(), store, repoIDs, nil, true)
 	if err != nil {
-		t.Fatalf("loadIaCDeadFiles() error = %v, want nil", err)
+		t.Fatalf("analyzeDeadIaCFromContent() error = %v, want nil", err)
 	}
-	wantBytes := int64(repoCount * filesPerRepo)
+	var wantBytes int64
+	for _, repoBody := range bodies {
+		for _, body := range repoBody {
+			wantBytes += int64(len(body))
+		}
+	}
 	if contentBytes != wantBytes {
 		t.Fatalf("contentBytes = %d, want %d", contentBytes, wantBytes)
 	}
@@ -138,12 +153,12 @@ func TestLoadIaCDeadFilesBatchesStoreStatementsAtMaxScope(t *testing.T) {
 	}
 	// Verify deterministic ListRepoFiles ordering is preserved even though the
 	// fake store returns GetFileContents rows in reverse order.
-	firstRepo := filesByRepo[repoIDs[0]]
-	if len(firstRepo) != filesPerRepo {
-		t.Fatalf("loaded files for %s = %d, want %d", repoIDs[0], len(firstRepo), filesPerRepo)
+	if len(findings) != repoCount {
+		t.Fatalf("findings = %d, want %d", len(findings), repoCount)
 	}
-	if firstRepo[0].RelativePath != "infra/f_00000.tf" || firstRepo[filesPerRepo-1].RelativePath != "infra/f_09999.tf" {
-		t.Fatalf("order broken: first=%q last=%q", firstRepo[0].RelativePath, firstRepo[filesPerRepo-1].RelativePath)
+	wantEvidence := "modules/alpha/a_00.tf: module directory exists"
+	if len(findings[0].Evidence) != 1 || findings[0].Evidence[0] != wantEvidence {
+		t.Fatalf("findings[0].Evidence = %v, want [%q]", findings[0].Evidence, wantEvidence)
 	}
 }
 
@@ -177,12 +192,12 @@ func TestLoadIaCDeadFilesAbortsBetweenBatchesOnBudgetOrCancel(t *testing.T) {
 			repoFiles: map[string][]querycontract.FileContent{"repository:r_a": listed},
 			bodies:    map[string]map[string]string{"repository:r_a": repoBody},
 		}
-		filesByRepo, loadedBytes, err := loadIaCDeadFiles(context.Background(), store, []string{"repository:r_a"})
+		findings, loadedBytes, err := analyzeDeadIaCFromContent(context.Background(), store, []string{"repository:r_a"}, nil, true)
 		if !errors.Is(err, errDeadIaCContentBudgetExceeded) {
 			t.Fatalf("err = %v, want errDeadIaCContentBudgetExceeded", err)
 		}
-		if filesByRepo != nil {
-			t.Fatalf("filesByRepo = %v, want nil on over-budget load", filesByRepo)
+		if findings != nil {
+			t.Fatalf("findings = %v, want nil on over-budget load", findings)
 		}
 		if loadedBytes != deadIaCContentMaxBytes+1 {
 			t.Fatalf("loadedBytes = %d, want %d (stopped at crossing file)", loadedBytes, deadIaCContentMaxBytes+1)
@@ -216,12 +231,12 @@ func TestLoadIaCDeadFilesAbortsBetweenBatchesOnBudgetOrCancel(t *testing.T) {
 				return nil
 			},
 		}
-		filesByRepo, _, err := loadIaCDeadFiles(ctx, store, []string{"repository:r_a"})
+		findings, _, err := analyzeDeadIaCFromContent(ctx, store, []string{"repository:r_a"}, nil, true)
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("err = %v, want context.Canceled", err)
 		}
-		if filesByRepo != nil {
-			t.Fatalf("filesByRepo = %v, want nil on canceled load", filesByRepo)
+		if findings != nil {
+			t.Fatalf("findings = %v, want nil on canceled load", findings)
 		}
 		if store.getContentsCalls.Load() != 1 {
 			t.Fatalf("GetFileContents calls = %d, want 1 (stopped before batch 2)", store.getContentsCalls.Load())
@@ -241,8 +256,8 @@ func TestHandleDeadIaCReturnsErrorWhenCanceledDuringAnalysis(t *testing.T) {
 	defer cancel()
 
 	// Populate a single repo whose content is already inline in ListRepoFiles,
-	// and cancel ctx immediately after ListRepoFiles returns so loadIaCDeadFiles
-	// succeeds and analyzeDeadIaC receives an already-canceled context.
+	// and cancel ctx immediately after ListRepoFiles returns so streaming/analysis
+	// sees an already-canceled context.
 	store := &cancelAfterListContentStore{
 		files: []querycontract.FileContent{
 			{
@@ -294,24 +309,24 @@ func TestLoadIaCDeadFilesMixedInlineAndBlankPreservesOrder(t *testing.T) {
 		repoFiles: map[string][]querycontract.FileContent{
 			repoID: {
 				{RepoID: repoID, RelativePath: "README.md", Content: "ignored"},
-				{RepoID: repoID, RelativePath: "01_inline.tf", Content: "inline-one"},
-				{RepoID: repoID, RelativePath: "02_blank.tf"},
-				{RepoID: repoID, RelativePath: "03_inline.yaml", Content: "inline-two"},
-				{RepoID: repoID, RelativePath: "04_blank.yml"},
-				{RepoID: repoID, RelativePath: "05_missing.tf"},
+				{RepoID: repoID, RelativePath: "modules/inline_mod/main.tf", Content: "resource \"aws_s3_bucket\" \"i\" {}"},
+				{RepoID: repoID, RelativePath: "modules/blank_mod/main.tf"},
+				{RepoID: repoID, RelativePath: "charts/used_chart/Chart.yaml", Content: "name: used_chart"},
+				{RepoID: repoID, RelativePath: "deploy/app.yml"},
+				{RepoID: repoID, RelativePath: "missing.tf"},
 			},
 		},
 		bodies: map[string]map[string]string{
 			repoID: {
-				"02_blank.tf":  "fetched-two",
-				"04_blank.yml": "fetched-four",
+				"modules/blank_mod/main.tf": `resource "aws_s3_bucket" "b" {}`,
+				"deploy/app.yml":            "path: charts/used_chart",
 			},
 		},
 	}
 
-	filesByRepo, contentBytes, err := loadIaCDeadFiles(context.Background(), store, []string{repoID})
+	findings, contentBytes, err := analyzeDeadIaCFromContent(context.Background(), store, []string{repoID}, nil, true)
 	if err != nil {
-		t.Fatalf("loadIaCDeadFiles() error = %v, want nil", err)
+		t.Fatalf("analyzeDeadIaCFromContent() error = %v, want nil", err)
 	}
 	if store.getCalls.Load() != 0 {
 		t.Fatalf("GetFileContent calls = %d, want 0", store.getCalls.Load())
@@ -319,21 +334,143 @@ func TestLoadIaCDeadFilesMixedInlineAndBlankPreservesOrder(t *testing.T) {
 	if store.getContentsCalls.Load() != 1 {
 		t.Fatalf("GetFileContents calls = %d, want 1", store.getContentsCalls.Load())
 	}
-	got := filesByRepo[repoID]
-	wantPaths := []string{"01_inline.tf", "02_blank.tf", "03_inline.yaml", "04_blank.yml", "05_missing.tf"}
-	wantBodies := []string{"inline-one", "fetched-two", "inline-two", "fetched-four", ""}
-	if len(got) != len(wantPaths) {
-		t.Fatalf("loaded %d files, want %d", len(got), len(wantPaths))
-	}
-	var wantBytes int64
-	for i := range wantPaths {
-		if got[i].RelativePath != wantPaths[i] || got[i].Content != wantBodies[i] {
-			t.Fatalf("file[%d] = {%q, %q}, want {%q, %q}", i, got[i].RelativePath, got[i].Content, wantPaths[i], wantBodies[i])
-		}
-		wantBytes += int64(len(wantBodies[i]))
-	}
+	wantBytes := int64(len("resource \"aws_s3_bucket\" \"i\" {}") +
+		len(`resource "aws_s3_bucket" "b" {}`) +
+		len("name: used_chart") +
+		len("path: charts/used_chart"))
 	if contentBytes != wantBytes {
 		t.Fatalf("contentBytes = %d, want %d", contentBytes, wantBytes)
+	}
+	if len(findings) != 2 ||
+		findings[0].ID != "terraform:repository:r_mix:modules/blank_mod" ||
+		findings[1].ID != "terraform:repository:r_mix:modules/inline_mod" {
+		t.Fatalf("findings = %#v, want [blank_mod inline_mod]", findings)
+	}
+}
+
+type narrowDeadContentStore struct {
+	countingDeadContentStore
+	listPathCalls atomic.Int64
+	getBodyCalls  atomic.Int64
+}
+
+func (s *narrowDeadContentStore) ListRepoFilePaths(ctx context.Context, repoID string, limit int) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.listPathCalls.Add(1)
+	s.lastListLimit.Store(int64(limit))
+	listed := s.repoFiles[repoID]
+	if limit > 0 && len(listed) > limit {
+		listed = listed[:limit]
+	}
+	paths := make([]string, 0, len(listed))
+	for _, f := range listed {
+		paths = append(paths, f.RelativePath)
+	}
+	return paths, nil
+}
+
+func (s *narrowDeadContentStore) GetFileBodies(ctx context.Context, repoID string, relativePaths []string) ([]querycontract.FileContent, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.getBodyCalls.Add(1)
+	repoBodies := s.bodies[repoID]
+	out := make([]querycontract.FileContent, 0, len(relativePaths))
+	for i := len(relativePaths) - 1; i >= 0; i-- {
+		p := relativePaths[i]
+		if body, ok := repoBodies[p]; ok {
+			out = append(out, querycontract.FileContent{RepoID: repoID, RelativePath: p, Content: body})
+		}
+	}
+	return out, nil
+}
+
+// TestAnalyzeDeadIaCFromContentUsesNarrowPortsAndComposeFirst pins that
+// when a ContentStore implements ListRepoFilePaths and GetFileBodies, the
+// dead-IaC analyzer routes exclusively through those narrow statements and
+// fetches compose files before scanning references regardless of path order.
+func TestAnalyzeDeadIaCFromContentUsesNarrowPortsAndComposeFirst(t *testing.T) {
+	t.Parallel()
+
+	const repoID = "repository:r_narrow"
+	store := &narrowDeadContentStore{
+		countingDeadContentStore: countingDeadContentStore{
+			repoFiles: map[string][]querycontract.FileContent{
+				repoID: {
+					{RepoID: repoID, RelativePath: "a_ci/Jenkinsfile"},
+					{RepoID: repoID, RelativePath: "z_compose/compose.yaml"},
+				},
+			},
+			bodies: map[string]map[string]string{
+				repoID: {
+					"a_ci/Jenkinsfile":       "sh 'docker compose up -d api'\n",
+					"z_compose/compose.yaml": "services:\n  api:\n    image: api:1\n  dead:\n    image: dead:1\n",
+				},
+			},
+		},
+	}
+
+	findings, contentBytes, err := analyzeDeadIaCFromContent(
+		context.Background(),
+		store,
+		[]string{repoID},
+		iacreachability.FamilyFilter([]string{"compose"}),
+		true,
+	)
+	if err != nil {
+		t.Fatalf("analyzeDeadIaCFromContent() error = %v", err)
+	}
+	if store.listCalls.Load() != 0 || store.getContentsCalls.Load() != 0 || store.getCalls.Load() != 0 {
+		t.Fatalf("legacy wide calls = (list=%d, getContents=%d, get=%d), want (0, 0, 0)",
+			store.listCalls.Load(), store.getContentsCalls.Load(), store.getCalls.Load())
+	}
+	if store.listPathCalls.Load() != 1 || store.getBodyCalls.Load() != 2 {
+		t.Fatalf("narrow calls = (listPaths=%d, getBodies=%d), want (1, 2)",
+			store.listPathCalls.Load(), store.getBodyCalls.Load())
+	}
+	wantBytes := int64(len(store.bodies[repoID]["a_ci/Jenkinsfile"]) + len(store.bodies[repoID]["z_compose/compose.yaml"]))
+	if contentBytes != wantBytes {
+		t.Fatalf("contentBytes = %d, want %d", contentBytes, wantBytes)
+	}
+	if len(findings) != 1 || findings[0].Artifact != "services/dead" {
+		t.Fatalf("findings = %#v, want only services/dead (api must be marked used)", findings)
+	}
+}
+
+func TestAnalyzeDeadIaCFromContentCrossRepoComposeCommandInComposeFile(t *testing.T) {
+	t.Parallel()
+
+	const (
+		repoA = "repository:r_a_compose"
+		repoB = "repository:r_b_compose"
+	)
+	store := &narrowDeadContentStore{
+		countingDeadContentStore: countingDeadContentStore{
+			repoFiles: map[string][]querycontract.FileContent{
+				repoA: {{RepoID: repoA, RelativePath: "compose.yaml"}},
+				repoB: {{RepoID: repoB, RelativePath: "compose.yaml"}},
+			},
+			bodies: map[string]map[string]string{
+				repoA: {
+					"compose.yaml": "services:\n  frontend:\n    image: fe:1\n# docker compose up -d worker\n",
+				},
+				repoB: {
+					"compose.yaml": "services:\n  worker:\n    image: w:1\n  orphan:\n    image: o:1\n",
+				},
+			},
+		},
+	}
+
+	findings, _, err := analyzeDeadIaCFromContent(context.Background(), store, []string{repoA, repoB}, nil, true)
+	if err != nil {
+		t.Fatalf("analyzeDeadIaCFromContent() error = %v", err)
+	}
+	if len(findings) != 2 ||
+		findings[0].ID != "compose:repository:r_a_compose:services/frontend" ||
+		findings[1].ID != "compose:repository:r_b_compose:services/orphan" {
+		t.Fatalf("findings = %#v, want [r_a frontend, r_b orphan] (worker used across compose files)", findings)
 	}
 }
 

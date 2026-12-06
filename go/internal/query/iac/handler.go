@@ -23,8 +23,8 @@ const (
 	// deadFileLimit caps how many files the dead-IaC content fallback lists
 	// per repository (all files, in relative_path order, before the IaC
 	// relevance filter). Like deadIaCContentMaxBytes, this bound never
-	// truncates: loadIaCDeadFiles requests deadFileLimit+1 rows and fails
-	// closed with errDeadIaCFileLimitExceeded (HTTP 422) if any repository
+	// truncates: analyzeDeadIaCFromContent requests deadFileLimit+1 rows and
+	// fails closed with errDeadIaCFileLimitExceeded (HTTP 422) if any repository
 	// exceeds deadFileLimit (#12052).
 	deadFileLimit    = 10000
 	deadDefaultLimit = 100
@@ -229,7 +229,13 @@ func (h *Handler) handleDeadIaC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	filesByRepo, contentBytes, err := loadIaCDeadFiles(r.Context(), h.Content, repoIDs)
+	findings, contentBytes, err := analyzeDeadIaCFromContent(
+		r.Context(),
+		h.Content,
+		repoIDs,
+		iacreachability.FamilyFilter(families),
+		req.IncludeAmbiguous,
+	)
 	span.SetAttributes(attribute.Int64(deadIaCContentBytesAttr, contentBytes))
 	if err != nil {
 		if errors.Is(err, errDeadIaCContentBudgetExceeded) {
@@ -240,12 +246,11 @@ func (h *Handler) handleDeadIaC(w http.ResponseWriter, r *http.Request) {
 			writeDeadIaCFileLimitRejection(w, span, err)
 			return
 		}
-		writeIaCReadFailure(w, r, err, DeadCapability, deadIaCFilesFailedMessage)
-		return
-	}
-	findings, err := analyzeDeadIaC(r.Context(), filesByRepo, iacreachability.FamilyFilter(families), req.IncludeAmbiguous)
-	if err != nil {
-		writeIaCReadFailure(w, r, err, DeadCapability, deadIaCAnalyzeFailedMessage)
+		message := deadIaCFilesFailedMessage
+		if errors.Is(err, errDeadIaCAnalyzeFailed) {
+			message = deadIaCAnalyzeFailedMessage
+		}
+		writeIaCReadFailure(w, r, err, DeadCapability, message)
 		return
 	}
 	totalFindings := len(findings)
@@ -451,35 +456,4 @@ func normalizeDeadIaCFamilies(raw []string) []string {
 	}
 	sort.Strings(families)
 	return families
-}
-
-func analyzeDeadIaC(
-	ctx context.Context,
-	filesByRepo map[string][]iacreachability.File,
-	families map[string]bool,
-	includeAmbiguous bool,
-) ([]deadIaCFinding, error) {
-	rows, err := iacreachability.AnalyzeContext(ctx, filesByRepo, iacreachability.Options{
-		Families:         families,
-		IncludeAmbiguous: includeAmbiguous,
-	})
-	if err != nil {
-		return nil, err
-	}
-	rows = iacreachability.CleanupRows(rows, includeAmbiguous)
-	findings := make([]deadIaCFinding, 0, len(rows))
-	for _, row := range rows {
-		findings = append(findings, deadIaCFinding{
-			ID:           row.ID,
-			Family:       row.Family,
-			RepoID:       row.RepoID,
-			Artifact:     row.ArtifactPath,
-			Reachability: string(row.Reachability),
-			Finding:      string(row.Finding),
-			Confidence:   row.Confidence,
-			Evidence:     append([]string(nil), row.Evidence...),
-			Limitations:  append([]string(nil), row.Limitations...),
-		})
-	}
-	return findings, nil
 }

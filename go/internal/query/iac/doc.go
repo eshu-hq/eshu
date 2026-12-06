@@ -40,9 +40,10 @@
 // querycontract.WriteGraphReadError, and a client cancel answers 499 with no
 // span error. The dead-IaC content fallback fails closed with 422 if any
 // repository in scope exceeds the per-repository file limit or the content byte
-// budget, loads blank-content files through bounded
-// ContentStore.GetFileContents batches, and passes the live request context
-// into iacreachability.AnalyzeContext.
+// budget, discovers path and Docker Compose artifacts before streaming bounded
+// ContentReader.GetFileBodies (falling back to ContentStore.GetFileContents)
+// batches through iacreachability.StreamAnalyzer without retaining file bodies
+// across batches.
 //
 // Currency for the resource browse: scoped and pre-ready reads resolve the
 // active generation's facts through the current-inventory CTE, while

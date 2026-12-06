@@ -45,13 +45,11 @@ const (
 	// rather than truncating (see deadFileLimit).
 	deadIaCContentMaxBytes = int64(128 << 20)
 	// deadIaCContentBatchSize bounds the number of file paths requested in a
-	// single ContentStore.GetFileContents call during the content fallback
-	// (#12053, #12145). At max scope (10 repos x 10,000 files), 250 paths per
-	// batch takes 10 ListRepoFiles + 400 GetFileContents = 410 store
-	// statements (<= 600) while staying below the 500- and 4,950-path
-	// GetFilesStatement row-parity sizes proven in
-	// content_reader_wide_window_live_test.go.
-	deadIaCContentBatchSize = 250
+	// single ContentStore.GetFileBodies / GetFileContents call during the
+	// content fallback (#12053, #12145). At max scope (10 repos x 10,000 files),
+	// 180 paths per batch takes <= 584 store statements (<= 600) while keeping
+	// each batch query hold time small under MAX_CONNS=2 contention.
+	deadIaCContentBatchSize = 180
 )
 
 // Fixed 4xx bodies for a request above a dead-IaC bound. An over-budget
@@ -82,6 +80,26 @@ var errDeadIaCContentBudgetExceeded = errors.New("dead-IaC content budget exceed
 // errDeadIaCFileLimitExceeded reports a repository in the content fallback
 // that has more than deadFileLimit indexed files.
 var errDeadIaCFileLimitExceeded = errors.New("dead-IaC file limit exceeded")
+
+// errDeadIaCAnalyzeFailed distinguishes cancellation or failure inside the
+// reachability analyzer from a storage read failure so the handler keeps the
+// fixed per-step response message (#7674, #12054).
+var errDeadIaCAnalyzeFailed = errors.New("analyze dead-IaC reachability failed")
+
+type deadIaCPathLister interface {
+	ListRepoFilePaths(ctx context.Context, repoID string, limit int) ([]string, error)
+}
+
+type deadIaCBodyLoader interface {
+	GetFileBodies(ctx context.Context, repoID string, relativePaths []string) ([]querycontract.FileContent, error)
+}
+
+type deadIaCRepoPlan struct {
+	repoID       string
+	composePaths []string
+	otherPaths   []string
+	inlineBodies map[string]string
+}
 
 // readDeadIaCRequest reads the whole request body through
 // http.MaxBytesReader before decoding, so trailing bytes after the first JSON
@@ -141,115 +159,284 @@ func writeDeadIaCFileLimitRejection(w http.ResponseWriter, span trace.Span, err 
 	querycontract.WriteError(w, http.StatusUnprocessableEntity, deadIaCFileLimitMessage)
 }
 
-// loadIaCDeadFiles reads the IaC-relevant files of every repository in scope
-// for the content fallback using bounded GetFileContents batches and returns
-// them in deterministic ListRepoFiles order with the total content bytes held.
-// It lists every repository first with limit deadFileLimit+1 so any repository
+// analyzeDeadIaCFromContent streams IaC-relevant files across every repository
+// in scope through iacreachability.StreamAnalyzer in bounded batches so file
+// content is discarded after each batch instead of accumulating up to 128 MiB
+// per request in memory.
+//
+// It lists every repository first with limit deadFileLimit+1 (preferring the
+// narrow index-only ListRepoFilePaths read when available) so any repository
 // exceeding deadFileLimit fails closed with errDeadIaCFileLimitExceeded before
-// any file content is fetched: neither the file limit nor the content budget
-// ever returns a partial file set. Once loaded content bytes pass
-// deadIaCContentMaxBytes it stops reading without issuing further batches and
-// returns errDeadIaCContentBudgetExceeded with no files.
-func loadIaCDeadFiles(ctx context.Context, content querycontract.ContentStore, repoIDs []string) (map[string][]iacreachability.File, int64, error) {
-	relevantByRepo := make([][]querycontract.FileContent, len(repoIDs))
-	for i, repoID := range repoIDs {
-		if err := ctx.Err(); err != nil {
-			return nil, 0, fmt.Errorf("list IaC files for %q: %w", repoID, err)
-		}
-		files, err := content.ListRepoFiles(ctx, repoID, deadFileLimit+1)
-		if err != nil {
-			return nil, 0, fmt.Errorf("list IaC files for %q: %w", repoID, err)
-		}
-		if len(files) > deadFileLimit {
-			return nil, 0, fmt.Errorf("%w: more than %d files in %q", errDeadIaCFileLimitExceeded, deadFileLimit, repoID)
-		}
-		relevant := make([]querycontract.FileContent, 0, len(files))
-		for _, file := range files {
-			if iacreachability.RelevantFile(file.RelativePath) {
-				relevant = append(relevant, file)
-			}
-		}
-		relevantByRepo[i] = relevant
-	}
-
-	filesByRepo := make(map[string][]iacreachability.File, len(repoIDs))
-	var contentBytes int64
-	for i, repoID := range repoIDs {
-		repoFiles, nextBytes, err := loadRepoIaCDeadFiles(ctx, content, repoID, relevantByRepo[i], contentBytes)
-		relevantByRepo[i] = nil
-		contentBytes = nextBytes
-		if err != nil {
-			return nil, contentBytes, err
-		}
-		filesByRepo[repoID] = repoFiles
-	}
-	return filesByRepo, contentBytes, nil
-}
-
-func loadRepoIaCDeadFiles(
+// any file content is fetched. Compose definitions are streamed first so all
+// compose service names are known before scanning references, and each batch
+// enforces deadIaCContentMaxBytes incrementally before analyzing.
+func analyzeDeadIaCFromContent(
 	ctx context.Context,
 	content querycontract.ContentStore,
-	repoID string,
-	relevant []querycontract.FileContent,
-	contentBytes int64,
-) ([]iacreachability.File, int64, error) {
-	repoFiles := make([]iacreachability.File, 0, len(relevant))
-	batchPaths := make([]string, 0, min(len(relevant), deadIaCContentBatchSize))
-	for i := 0; i < len(relevant); {
-		if strings.TrimSpace(relevant[i].Content) != "" {
-			file := relevant[i]
-			contentBytes += int64(len(file.Content))
-			if contentBytes > deadIaCContentMaxBytes {
-				return nil, contentBytes, fmt.Errorf("%w: more than %d bytes after %q in %q",
-					errDeadIaCContentBudgetExceeded, deadIaCContentMaxBytes, file.RelativePath, repoID)
-			}
-			repoFiles = append(repoFiles, iacreachability.File{
-				RepoID:       file.RepoID,
-				RelativePath: file.RelativePath,
-				Content:      file.Content,
+	repoIDs []string,
+	families map[string]bool,
+	includeAmbiguous bool,
+) ([]deadIaCFinding, int64, error) {
+	stream := iacreachability.NewStreamAnalyzer(iacreachability.Options{
+		Families:         families,
+		IncludeAmbiguous: includeAmbiguous,
+	})
+	wantCompose := len(families) == 0 || families["compose"]
+
+	plans, err := planDeadIaCRepos(ctx, content, repoIDs, stream, wantCompose)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	var contentBytes int64
+	if wantCompose {
+		if err := streamDeadIaCComposeFiles(ctx, content, plans, stream, &contentBytes); err != nil {
+			return nil, contentBytes, err
+		}
+	}
+	for i := range plans {
+		if len(plans[i].otherPaths) > 0 {
+			err := streamRepoPaths(ctx, content, &plans[i], plans[i].otherPaths, &contentBytes, func(file iacreachability.File) error {
+				if err := stream.AddFile(ctx, file); err != nil {
+					return fmt.Errorf("%w: %w", errDeadIaCAnalyzeFailed, err)
+				}
+				return nil
 			})
+			if err != nil {
+				return nil, contentBytes, err
+			}
+		}
+		plans[i].otherPaths = nil
+		plans[i].inlineBodies = nil
+	}
+
+	rows, err := stream.Finalize(ctx)
+	if err != nil {
+		return nil, contentBytes, fmt.Errorf("%w: %w", errDeadIaCAnalyzeFailed, err)
+	}
+	rows = iacreachability.CleanupRows(rows, includeAmbiguous)
+	findings := make([]deadIaCFinding, 0, len(rows))
+	for _, row := range rows {
+		findings = append(findings, deadIaCFinding{
+			ID:           row.ID,
+			Family:       row.Family,
+			RepoID:       row.RepoID,
+			Artifact:     row.ArtifactPath,
+			Reachability: string(row.Reachability),
+			Finding:      string(row.Finding),
+			Confidence:   row.Confidence,
+			Evidence:     append([]string(nil), row.Evidence...),
+			Limitations:  append([]string(nil), row.Limitations...),
+		})
+	}
+	return findings, contentBytes, nil
+}
+
+func planDeadIaCRepos(
+	ctx context.Context,
+	content querycontract.ContentStore,
+	repoIDs []string,
+	stream *iacreachability.StreamAnalyzer,
+	wantCompose bool,
+) ([]deadIaCRepoPlan, error) {
+	plans := make([]deadIaCRepoPlan, 0, len(repoIDs))
+	pathLister, hasPathLister := content.(deadIaCPathLister)
+	for _, repoID := range repoIDs {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("list IaC files for %q: %w", repoID, err)
+		}
+		plan := deadIaCRepoPlan{repoID: repoID}
+		if hasPathLister {
+			paths, err := pathLister.ListRepoFilePaths(ctx, repoID, deadFileLimit+1)
+			if err != nil {
+				return nil, fmt.Errorf("list IaC files for %q: %w", repoID, err)
+			}
+			if len(paths) > deadFileLimit {
+				return nil, fmt.Errorf("%w: more than %d files in %q", errDeadIaCFileLimitExceeded, deadFileLimit, repoID)
+			}
+			for _, relPath := range paths {
+				recordPlannedPath(&plan, stream, relPath, "", false, wantCompose)
+			}
+		} else {
+			files, err := content.ListRepoFiles(ctx, repoID, deadFileLimit+1)
+			if err != nil {
+				return nil, fmt.Errorf("list IaC files for %q: %w", repoID, err)
+			}
+			if len(files) > deadFileLimit {
+				return nil, fmt.Errorf("%w: more than %d files in %q", errDeadIaCFileLimitExceeded, deadFileLimit, repoID)
+			}
+			for _, file := range files {
+				hasInline := strings.TrimSpace(file.Content) != ""
+				recordPlannedPath(&plan, stream, file.RelativePath, file.Content, hasInline, wantCompose)
+			}
+		}
+		plans = append(plans, plan)
+	}
+	return plans, nil
+}
+
+func recordPlannedPath(
+	plan *deadIaCRepoPlan,
+	stream *iacreachability.StreamAnalyzer,
+	relPath string,
+	inlineContent string,
+	hasInline bool,
+	wantCompose bool,
+) {
+	if !iacreachability.RelevantFile(relPath) {
+		return
+	}
+	stream.DiscoverPath(plan.repoID, relPath)
+	if hasInline {
+		if plan.inlineBodies == nil {
+			plan.inlineBodies = map[string]string{}
+		}
+		plan.inlineBodies[relPath] = inlineContent
+	}
+	if wantCompose && iacreachability.IsComposePath(relPath) {
+		plan.composePaths = append(plan.composePaths, relPath)
+		return
+	}
+	plan.otherPaths = append(plan.otherPaths, relPath)
+}
+
+func streamDeadIaCComposeFiles(
+	ctx context.Context,
+	content querycontract.ContentStore,
+	plans []deadIaCRepoPlan,
+	stream *iacreachability.StreamAnalyzer,
+	contentBytes *int64,
+) error {
+	var deferredCompose []iacreachability.File
+	for i := range plans {
+		if len(plans[i].composePaths) == 0 {
+			continue
+		}
+		err := streamRepoPaths(ctx, content, &plans[i], plans[i].composePaths, contentBytes, func(file iacreachability.File) error {
+			stream.DiscoverComposeFile(file)
+			if strings.Contains(file.Content, "docker compose") || strings.Contains(file.Content, "docker-compose") {
+				deferredCompose = append(deferredCompose, file)
+				return nil
+			}
+			if err := stream.AddFile(ctx, file); err != nil {
+				return fmt.Errorf("%w: %w", errDeadIaCAnalyzeFailed, err)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		plans[i].composePaths = nil
+	}
+	for _, file := range deferredCompose {
+		if err := stream.AddFile(ctx, file); err != nil {
+			return fmt.Errorf("%w: %w", errDeadIaCAnalyzeFailed, err)
+		}
+	}
+	return nil
+}
+
+func streamRepoPaths(
+	ctx context.Context,
+	content querycontract.ContentStore,
+	plan *deadIaCRepoPlan,
+	paths []string,
+	contentBytes *int64,
+	handle func(iacreachability.File) error,
+) error {
+	batchPaths := make([]string, 0, min(len(paths), deadIaCContentBatchSize))
+	for i := 0; i < len(paths); {
+		if body, ok := plan.inlineBodies[paths[i]]; ok {
+			if err := checkAndHandleDeadIaCFile(plan.repoID, paths[i], body, contentBytes, handle); err != nil {
+				return err
+			}
 			i++
 			continue
 		}
 
 		if err := ctx.Err(); err != nil {
-			return nil, contentBytes, fmt.Errorf("get IaC files from %q: %w", repoID, err)
+			return fmt.Errorf("get IaC files from %q: %w", plan.repoID, err)
 		}
 		batchPaths = batchPaths[:0]
 		end := i
-		for end < len(relevant) && len(batchPaths) < deadIaCContentBatchSize {
-			if strings.TrimSpace(relevant[end].Content) == "" {
-				batchPaths = append(batchPaths, relevant[end].RelativePath)
+		for end < len(paths) && len(batchPaths) < deadIaCContentBatchSize {
+			if _, inline := plan.inlineBodies[paths[end]]; !inline {
+				batchPaths = append(batchPaths, paths[end])
 			}
 			end++
 		}
-		loaded, err := content.GetFileContents(ctx, repoID, batchPaths)
-		if err != nil {
-			return nil, contentBytes, fmt.Errorf("get IaC files from %q: %w", repoID, err)
-		}
-		byPath := make(map[string]querycontract.FileContent, len(loaded))
-		for _, row := range loaded {
-			byPath[row.RelativePath] = row
-		}
-		for j := i; j < end; j++ {
-			file := relevant[j]
-			if strings.TrimSpace(file.Content) == "" {
-				if fetched, ok := byPath[file.RelativePath]; ok {
-					file = fetched
-				}
-			}
-			contentBytes += int64(len(file.Content))
-			if contentBytes > deadIaCContentMaxBytes {
-				return nil, contentBytes, fmt.Errorf("%w: more than %d bytes after %q in %q",
-					errDeadIaCContentBudgetExceeded, deadIaCContentMaxBytes, file.RelativePath, repoID)
-			}
-			repoFiles = append(repoFiles, iacreachability.File{
-				RepoID:       file.RepoID,
-				RelativePath: file.RelativePath,
-				Content:      file.Content,
-			})
+		if err := processDeadIaCBatch(ctx, content, plan, paths[i:end], batchPaths, contentBytes, handle); err != nil {
+			return err
 		}
 		i = end
 	}
-	return repoFiles, contentBytes, nil
+	return nil
+}
+
+func processDeadIaCBatch(
+	ctx context.Context,
+	content querycontract.ContentStore,
+	plan *deadIaCRepoPlan,
+	windowPaths []string,
+	batchPaths []string,
+	contentBytes *int64,
+	handle func(iacreachability.File) error,
+) error {
+	loaded, err := fetchDeadIaCBatch(ctx, content, plan.repoID, batchPaths)
+	if err != nil {
+		return fmt.Errorf("get IaC files from %q: %w", plan.repoID, err)
+	}
+	byPath := make(map[string]string, len(loaded))
+	for _, row := range loaded {
+		byPath[row.RelativePath] = row.Content
+	}
+	for _, relPath := range windowPaths {
+		body, ok := plan.inlineBodies[relPath]
+		if !ok {
+			body = byPath[relPath]
+		}
+		if err := checkAndHandleDeadIaCFile(plan.repoID, relPath, body, contentBytes, handle); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkAndHandleDeadIaCFile(
+	repoID string,
+	relPath string,
+	body string,
+	contentBytes *int64,
+	handle func(iacreachability.File) error,
+) error {
+	*contentBytes += int64(len(body))
+	if *contentBytes > deadIaCContentMaxBytes {
+		return fmt.Errorf("%w: more than %d bytes after %q in %q",
+			errDeadIaCContentBudgetExceeded, deadIaCContentMaxBytes, relPath, repoID)
+	}
+	return handle(iacreachability.File{
+		RepoID:       repoID,
+		RelativePath: relPath,
+		Content:      body,
+	})
+}
+
+func fetchDeadIaCBatch(
+	ctx context.Context,
+	content querycontract.ContentStore,
+	repoID string,
+	paths []string,
+) ([]querycontract.FileContent, error) {
+	if loader, ok := content.(deadIaCBodyLoader); ok {
+		files, err := loader.GetFileBodies(ctx, repoID, paths)
+		if err != nil {
+			return nil, fmt.Errorf("get file bodies: %w", err)
+		}
+		return files, nil
+	}
+	files, err := content.GetFileContents(ctx, repoID, paths)
+	if err != nil {
+		return nil, fmt.Errorf("get file contents: %w", err)
+	}
+	return files, nil
 }

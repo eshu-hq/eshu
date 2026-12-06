@@ -20,10 +20,12 @@ flowchart LR
   D --> E["Cleanup-truth handler\ninternal/query/iac"]
 ```
 
-`AnalyzeContext` is called from the cleanup-truth HTTP handler in
-`internal/query/iac` and from `MaterializeIaCReachability` in
-`internal/storage/postgres` after the caller pre-filters candidate files with
+`AnalyzeContext` is called from `MaterializeIaCReachability` in
+`internal/storage/postgres` after pre-filtering candidate files with
 `RelevantFile`. `Analyze` delegates to `AnalyzeContext(context.Background(), ...)`.
+`StreamAnalyzer` is used by the dead-IaC content fallback in `internal/query/iac`
+to classify batched file loads without retaining raw `File.Content` strings
+across batches.
 
 ## Internal flow
 
@@ -79,6 +81,10 @@ rows and optionally `ReachabilityAmbiguous` rows, sorted by `ID`.
   cancellation (`analyzer.go`)
 - `Analyze(filesByRepo, opts)` — convenience wrapper delegating to
   `AnalyzeContext(context.Background(), filesByRepo, opts)` (`analyzer.go`)
+- `NewStreamAnalyzer(opts)` / `StreamAnalyzer` (`DiscoverPath`,
+  `DiscoverComposeFile`, `AddFile`, `Finalize`) and `IsComposePath(relativePath)`
+  — incremental batch analyzer producing identical `[]Row` to `AnalyzeContext`
+  without retaining file content strings (`stream.go`)
 - `CleanupRows(rows, includeAmbiguous)` — filter to unused and optionally
   ambiguous rows for operator review (`analyzer.go`)
 - `FamilyFilter(families)` — normalize a family list into the

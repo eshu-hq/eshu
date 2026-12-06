@@ -199,32 +199,30 @@ also answered 400 and echoed the backend error text.
   costs no catalog or content read.
 - `deadFileLimit` (10,000 files per repository, before the IaC filter) caps
   the indexed files the content fallback will inspect per repository (#12052).
-  `loadIaCDeadFiles` lists every repository in scope first with limit
-  `deadFileLimit + 1`; if any repository returns more than `deadFileLimit`
-  rows, it returns `errDeadIaCFileLimitExceeded` before issuing any
-  `GetFileContents` call, and the handler answers 422 with a fixed body and
-  no findings (`eshu.query.dead_iac.rejected_bound = "file_limit"`). Like
+  `analyzeDeadIaCFromContent` lists every repository in scope first with limit
+  `deadFileLimit + 1` (via narrow `ListRepoFilePaths` when supported, falling
+  back to `ListRepoFiles`); if any repository returns more than `deadFileLimit`
+  rows, it returns `errDeadIaCFileLimitExceeded` before issuing any content
+  fetch, and the handler answers 422 with a fixed body and no findings
+  (`eshu.query.dead_iac.rejected_bound = "file_limit"`). Like
   `deadIaCContentMaxBytes`, this bound never truncates: analyzing a partial
   file set could report referenced artifacts as dead. The materialized path
   never lists repository files and is not affected.
 - `deadIaCContentMaxBytes` (128 MiB) caps the IaC file content bytes the
-  content fallback accumulates. `loadIaCDeadFiles` reads blank-content files
-  in bounded `ContentStore.GetFileContents` batches of `deadIaCContentBatchSize`
-  (250 paths per call, yielding 410 store statements at the 10-repo x
-  10,000-file bound) and checks `ctx.Err()` between batches. It checks the
-  budget incrementally across files as each batch lands, stops without issuing
-  further batches once the budget is crossed, and returns
-  `errDeadIaCContentBudgetExceeded` with no files; the handler answers 422
-  with a fixed body. The content budget never truncates, because a partial
-  file set reports used artifacts as dead. The peak held content is the budget
-  plus one batch, per request, with no cap on concurrent requests and not
-  counting `iacreachability.AnalyzeContext`'s own allocations, so it bounds
-  one request's content load rather than preventing an out-of-memory kill. The
-  materialized path loads no content and is not affected.
-
-`handleDeadIaC` passes `r.Context()` into `iacreachability.AnalyzeContext`; a
-canceled or expired analysis routes through `writeIaCReadFailure` (499 on
-client cancel, never partial 200 findings).
+  content fallback scans. `analyzeDeadIaCFromContent` fetches blank-content
+  files in bounded batches of `deadIaCContentBatchSize` (180 paths per call,
+  using narrow `GetFileBodies` when supported and falling back to
+  `ContentStore.GetFileContents`, yielding <= 584 store statements at the
+  10-repo x 10,000-file bound) and checks `ctx.Err()` before and during each
+  batch. It streams compose files first so compose service names are known
+  before reference scanning, passes each batch straight into
+  `iacreachability.StreamAnalyzer.AddFile` without retaining file bodies across
+  batches, checks the byte budget incrementally as each batch lands (returning
+  `errDeadIaCContentBudgetExceeded` with no findings once exceeded), and
+  finalizes through `StreamAnalyzer.Finalize`. The handler answers 422 on
+  budget breach, never truncates, and routes any failed store read or canceled
+  analysis through `writeIaCReadFailure` (499 on client cancel, never partial
+  200 findings).
 
 A request at a bound is served exactly as before. Each rejection tags the
 `SpanQueryDeadIaC` span with `eshu.query.dead_iac.rejected_bound`, and a

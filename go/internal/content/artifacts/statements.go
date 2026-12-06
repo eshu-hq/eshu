@@ -23,6 +23,17 @@ const ListStatement = `
 		LIMIT $2
 	`
 
+// ListPathsStatement lists a repository's relative paths in deterministic
+// primary-key order without touching heap columns, enabling an index-only scan
+// on (repo_id, relative_path). $1 is the repository id, $2 the row limit.
+const ListPathsStatement = `
+		SELECT relative_path
+		FROM content_files
+		WHERE repo_id = $1
+		ORDER BY relative_path
+		LIMIT $2
+	`
+
 // GetFileStatement is the one statement that reads one stored file, content
 // included. $1 is the repository id, $2 the relative path. It selects the
 // columns of ListStatement in the same order, so FileScanTargets maps all three.
@@ -46,6 +57,14 @@ const GetFilesStatement = `
 		SELECT repo_id, relative_path, coalesce(commit_sha, ''),
 		       content, content_hash, line_count, coalesce(language, ''),
 		       coalesce(artifact_type, '')
+		FROM content_files
+		WHERE repo_id = $1 AND relative_path = ANY($2::text[])
+	`
+
+// GetFileBodiesStatement reads only relative_path and content for a set of
+// paths in one repository ($1 is repo_id, $2 is text[] of relative paths).
+const GetFileBodiesStatement = `
+		SELECT relative_path, content
 		FROM content_files
 		WHERE repo_id = $1 AND relative_path = ANY($2::text[])
 	`
@@ -85,9 +104,15 @@ func FileScanTargets(f *File) []any {
 }
 
 // RelativePathScanTargets returns the destination of the one column of
-// NonBlankPathsStatement.
+// ListPathsStatement and NonBlankPathsStatement.
 func RelativePathScanTargets(relativePath *string) []any {
 	return []any{relativePath}
+}
+
+// FileBodyScanTargets returns the destinations, in column order, that map one
+// row of GetFileBodiesStatement into relativePath and content.
+func FileBodyScanTargets(relativePath, content *string) []any {
+	return []any{relativePath, content}
 }
 
 var (
