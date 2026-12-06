@@ -84,6 +84,14 @@ func captureSampleBundleRaw(t *testing.T) json.RawMessage {
 	return append(json.RawMessage(nil), rec.Body.Bytes()...)
 }
 
+func requireNonEmptyString(t *testing.T, m map[string]any, key string) {
+	t.Helper()
+	v, ok := m[key].(string)
+	if !ok || v == "" {
+		t.Fatalf("expected non-empty string for %q; got %#v (%T)", key, m[key], m[key])
+	}
+}
+
 func assertReportBundleErrorShape(
 	t *testing.T,
 	body []byte,
@@ -334,6 +342,17 @@ func TestMountReportBundleCaptureServeContract(t *testing.T) {
 			}
 		}
 
+		var plainEmptyObj map[string]any
+		if err := json.Unmarshal(plainEmpty.Body.Bytes(), &plainEmptyObj); err != nil {
+			t.Fatalf("decode plain_empty capture: %v; body=%s", err, plainEmpty.Body.String())
+		}
+		if _, wrapped := plainEmptyObj["data"]; wrapped {
+			t.Fatalf("plain_empty response unexpectedly carried envelope data wrapper: %s", plainEmpty.Body.String())
+		}
+		for _, key := range []string{"schema_version", "bundle_id", "created_at"} {
+			requireNonEmptyString(t, plainEmptyObj, key)
+		}
+
 		var plainObj map[string]any
 		if err := json.Unmarshal(plainJSON.Body.Bytes(), &plainObj); err != nil {
 			t.Fatalf("decode plain capture: %v; body=%s", err, plainJSON.Body.String())
@@ -341,8 +360,8 @@ func TestMountReportBundleCaptureServeContract(t *testing.T) {
 		if _, wrapped := plainObj["data"]; wrapped {
 			t.Fatalf("plain response unexpectedly carried envelope data wrapper: %s", plainJSON.Body.String())
 		}
-		if plainObj["schema_version"] == "" || plainObj["bundle_id"] == "" || plainObj["created_at"] == "" {
-			t.Fatalf("plain bundle missing required metadata: %s", plainJSON.Body.String())
+		for _, key := range []string{"schema_version", "bundle_id", "created_at"} {
+			requireNonEmptyString(t, plainObj, key)
 		}
 
 		var env struct {
@@ -356,16 +375,21 @@ func TestMountReportBundleCaptureServeContract(t *testing.T) {
 		if env.Error != nil || env.Data == nil || len(env.Truth) == 0 {
 			t.Fatalf("unexpected envelope capture response: %+v; body=%s", env, envRec.Body.String())
 		}
-		if env.Data["bundle_id"] == "" || env.Data["created_at"] == "" {
-			t.Fatalf("envelope bundle missing bundle_id/created_at: %+v", env.Data)
+		for _, key := range []string{"schema_version", "bundle_id", "created_at"} {
+			requireNonEmptyString(t, env.Data, key)
 		}
 
 		// BundleID and CreatedAt vary per capture; every other field must match
-		// between plain JSON and the envelope's data payload.
+		// across empty Accept, plain JSON, and the envelope's data payload.
+		delete(plainEmptyObj, "bundle_id")
+		delete(plainEmptyObj, "created_at")
 		delete(plainObj, "bundle_id")
 		delete(plainObj, "created_at")
 		delete(env.Data, "bundle_id")
 		delete(env.Data, "created_at")
+		if !reflect.DeepEqual(plainEmptyObj, plainObj) {
+			t.Fatalf("plain_empty and plain_json capture differ:\nplain_empty=%#v\nplain_json=%#v", plainEmptyObj, plainObj)
+		}
 		if !reflect.DeepEqual(plainObj, env.Data) {
 			t.Fatalf("plain capture and envelope data differ:\nplain=%#v\nenv=%#v", plainObj, env.Data)
 		}
@@ -587,6 +611,20 @@ func TestMountReportBundleValidateServeContract(t *testing.T) {
 			if rec.ct != "application/json; charset=utf-8" {
 				t.Fatalf("%s Content-Type = %q; want application/json; charset=utf-8", label, rec.ct)
 			}
+		}
+
+		var plainEmptyObj, plainJSONObj map[string]any
+		if err := json.Unmarshal(plainEmpty.Body.Bytes(), &plainEmptyObj); err != nil {
+			t.Fatalf("decode plain_empty verdict: %v; body=%s", err, plainEmpty.Body.String())
+		}
+		if err := json.Unmarshal(plainJSON.Body.Bytes(), &plainJSONObj); err != nil {
+			t.Fatalf("decode plain_json verdict object: %v; body=%s", err, plainJSON.Body.String())
+		}
+		if _, wrapped := plainEmptyObj["data"]; wrapped {
+			t.Fatalf("plain_empty validate response unexpectedly carried envelope data wrapper: %s", plainEmpty.Body.String())
+		}
+		if !reflect.DeepEqual(plainEmptyObj, plainJSONObj) {
+			t.Fatalf("plain_empty and plain_json validate differ:\nplain_empty=%#v\nplain_json=%#v", plainEmptyObj, plainJSONObj)
 		}
 
 		var plain struct {

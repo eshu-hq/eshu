@@ -67,9 +67,9 @@
 // seam (CoreServeDeps, CoreAuthWiring, NewCoreServeMux), ask.go (v0.9.0)
 // carries the Ask serving seam (AskDeps, AskResult, BuildAsk), cli_support.go
 // (v0.9.0) carries MountServiceReportCompose over go/internal/cli/support,
-// report_bundle.go carries MountReportBundleCapture and
+// report_bundle.go (v0.9.2) carries MountReportBundleCapture and
 // MountReportBundleValidate over go/internal/cli/support,
-// service_intelligence.go carries ServiceIntelligenceReportDeps and
+// service_intelligence.go (v0.9.2) carries ServiceIntelligenceReportDeps and
 // MountServiceIntelligenceReport over go/internal/serviceintelhttp,
 // packet_render.go (v0.9.0) carries MountInvestigationPacketRender over
 // go/internal/cli/support/packet/render, metrics.go (v0.9.0) carries
@@ -297,9 +297,10 @@
 // migration ledger rows (446 at v0.8.2), adding zero third-party modules and
 // excluding go/internal/ask/sandbox.
 //
-// Parent re-pin and service intelligence seam (v0.9.1, tag pending): adds 2
-// names (189 in v0.9.0, 191 here) and changes no earlier signature. The parent
-// pin moves from 2a7f38a1b7d7 to main commit 4670f146b535
+// Parent re-pin (v0.9.1, tagged go/coreserve/v0.9.1 on acee2affaf, #12191):
+// adds no names (189 unchanged from v0.9.0) and changes no earlier signature;
+// module closure holds at 1145/1147 packages. The parent pin moves from
+// 2a7f38a1b7d7 to main commit 4670f146b535
 // (v0.0.0-20261205232949-4670f146b535), adding migrations 425 and 426 for 449
 // migration ledger rows (admin mutation and reader grant manifests unchanged)
 // and carrying the content search budget/logger wiring (#12171: NewCoreServeMux
@@ -309,30 +310,33 @@
 // reads, cancellation, and fail-closed HTTP 422 past 10,000 files per
 // repository (#12175, #12182), 3-part regional AWS scope support (#12180), and
 // cmd/core-api primary pool bounding plus Postgres background fixes (#12169,
-// #12172, #12183, #12186, #12189). service_intelligence.go exports
-// ServiceIntelligenceReportDeps and MountServiceIntelligenceReport (+2 names;
-// eshu-hq/eshu-api#280), registering ONLY GET
-// /api/v0/services/{service_name}/intelligence-report over
+// #12172, #12183, #12186, #12189).
+//
+// Service intelligence and report bundle seams (v0.9.2, tag pending): adds 4
+// names over v0.9.1 (189 in v0.9.1, 193 here) against the existing
+// 4670f146b535 parent pin without re-pinning core and changes no earlier
+// signature; module closure grows from 1145/1147 to 1146/1148 packages
+// (adding go/internal/serviceintelhttp, 0 new third-party modules).
+// service_intelligence.go exports ServiceIntelligenceReportDeps and
+// MountServiceIntelligenceReport (+2 names; eshu-hq/eshu-api#280), registering
+// ONLY GET /api/v0/services/{service_name}/intelligence-report over
 // serviceintelhttp.ReportHandler and entity.Handler 1:1 with core-api. Nil
 // mux, nil deps.Graph, or invalid ESHU_CONTENT_SEARCH_BUDGET_MS returns an
 // error and registers nothing; duplicate mount panics. It adds no auth
 // middleware: callers MUST authenticate first and attach an AuthContext
 // (ContextWithSharedAuthContext or a resolved principal), because entity.Handler
-// treats an absent AuthContext as unscoped (AllScopes).
-//
-// Report bundle CLI-support seams (tag pending): report_bundle.go adds
-// MountReportBundleCapture and MountReportBundleValidate (+2 names; 191
-// before this change, 193 here; eshu-hq/eshu-api#438, #439) against the
-// existing 4670f146b535 parent pin without re-pinning core or adding packages
-// to the module closure. Each mount delegates to core's
-// (&support.Handlers{}).Mount on a private inner http.ServeMux and registers
-// ONLY its own exact POST route on mux (POST /api/v0/report/bundle/capture
-// with an 8 MiB body cap and 422 credential/gate refusal; POST
-// /api/v0/report/bundle/validate with a 1 MiB body cap and 200 {valid,
-// message} verdict), leaving sibling CLI-support and query routes 404 and
-// non-POST methods 405. Both are pure functions of the request body (zero
-// SQL, graph, auth, or telemetry additions); a nil mux returns a non-nil
-// error and registers nothing, and duplicate mount panics in http.ServeMux.
+// treats an absent AuthContext as unscoped (AllScopes). report_bundle.go adds
+// MountReportBundleCapture and MountReportBundleValidate (+2 names;
+// eshu-hq/eshu-api#438, #439; 0 packages added to the module closure). Each
+// mount delegates to core's (&support.Handlers{}).Mount on a private inner
+// http.ServeMux and registers ONLY its own exact POST route on mux (POST
+// /api/v0/report/bundle/capture with an 8 MiB body cap and 422
+// credential/gate refusal; POST /api/v0/report/bundle/validate with a 1 MiB
+// body cap and 200 {valid, message} verdict), leaving sibling CLI-support and
+// query routes 404 and non-POST methods 405. Both are pure functions of the
+// request body (zero SQL, graph, auth, or telemetry additions); a nil mux
+// returns a non-nil error and registers nothing, and duplicate mount panics in
+// http.ServeMux.
 //
 // Roles and pools: each mount takes that operation's own pool, connected as
 // a role holding that operation's manifest; each reader (collector-failure
