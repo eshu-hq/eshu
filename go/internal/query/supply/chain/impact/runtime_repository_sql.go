@@ -197,9 +197,9 @@ const (
 	kubernetesNamespaceFactKindQuery   = "kubernetes_live.namespace"
 	kubernetesCorrelationFactKindQuery = "reducer_kubernetes_correlation"
 
-	// supplyChainKubernetesKnownTokensSQL is the exact 12-token union from
+	// supplyChainKubernetesKnownEnvNamesSQL is the exact 12-value union from
 	// environment.IsKnownToken (go/internal/environment/environment.go).
-	supplyChainKubernetesKnownTokensSQL = `'prod', 'production', 'qa', 'stage', 'staging', 'uat', 'preprod', 'dev', 'development', 'test', 'sandbox', 'preview'`
+	supplyChainKubernetesKnownEnvNamesSQL = `'prod', 'production', 'qa', 'stage', 'staging', 'uat', 'preprod', 'dev', 'development', 'test', 'sandbox', 'preview'`
 
 	// supplyChainKubernetesCanonicalEnvsSQL is the closed 9-token canonical
 	// output vocabulary of environment.Canonical over environment.IsKnownToken.
@@ -219,7 +219,7 @@ func supplyChainKubernetesNamespaceCanonicalEnvSQL(factAlias string) string {
 		norm := `LOWER(BTRIM(` + raw + `))`
 		return `WHEN jsonb_typeof(` + factAlias + `.payload->'labels') = 'object'
        AND jsonb_typeof(` + factAlias + `.payload->'labels'->'` + key + `') = 'string'
-       AND ` + norm + ` IN (` + supplyChainKubernetesKnownTokensSQL + `)
+       AND ` + norm + ` IN (` + supplyChainKubernetesKnownEnvNamesSQL + `)
         THEN CASE ` + norm + `
                WHEN 'production' THEN 'prod'
                WHEN 'staging' THEN 'stage'

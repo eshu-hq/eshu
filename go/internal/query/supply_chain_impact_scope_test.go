@@ -409,7 +409,7 @@ func TestSupplyChainImpactSQLAppliesScopedAuthorizationBeforeOrderingAndGrouping
 		{
 			name:       "inventory",
 			query:      impact.InventoryQueryTemplate,
-			beforeText: "GROUP BY",
+			beforeText: "GROUP BY bucket",
 			repoParam:  "fact.payload->>'repository_id' = ANY($18::text[])",
 			scopeParam: "fact.scope_id = ANY($19::text[])",
 		},
