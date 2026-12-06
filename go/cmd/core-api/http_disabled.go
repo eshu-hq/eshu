@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel"
@@ -34,13 +33,13 @@ var errCorePostgresNotConfigured = errors.New("postgres: handle not configured")
 // apiHTTPDisabledFromEnv reports whether core-api disables its :8080 API HTTP
 // surface and serves only probes, metrics, admin bootstrap seeding, OIDC
 // session refresh, and the :8089 commit listener. Only the exact value "1"
-// (after trimming whitespace) opts in; every other value keeps the full API
-// HTTP mux unchanged.
+// (no whitespace trimming, matching envregistry VarEnum ["0", "1"]) opts in;
+// every other value keeps the full API HTTP mux unchanged.
 func apiHTTPDisabledFromEnv(getenv func(string) string) bool {
 	if getenv == nil {
 		return false
 	}
-	return strings.TrimSpace(getenv(apiHTTPDisabledEnv)) == "1"
+	return getenv(apiHTTPDisabledEnv) == "1"
 }
 
 type coreHeadlessReadinessResult struct {

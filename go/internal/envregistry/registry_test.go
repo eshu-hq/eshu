@@ -291,7 +291,7 @@ func TestDefaultRegistryCoreAPIHTTPDisabledEnumContract(t *testing.T) {
 			t.Errorf("Validate(%s=%q) = %+v, want none", name, valid, findings)
 		}
 	}
-	for _, invalid := range []string{"true", "TRUE", "t", "false", "yes"} {
+	for _, invalid := range []string{"true", "TRUE", "t", "false", "yes", " 1 ", "1\n"} {
 		if findings := r.Validate(map[string]string{name: invalid}, false); len(findings) == 0 {
 			t.Errorf("Validate(%s=%q) returned no findings, want invalid_value", name, invalid)
 		}

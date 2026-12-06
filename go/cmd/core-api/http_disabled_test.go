@@ -44,7 +44,8 @@ func TestAPIHTTPDisabledFromEnv(t *testing.T) {
 		{"empty disables", "", false},
 		{"zero disables", "0", false},
 		{"true word disables", "true", false},
-		{"padded one enables", " 1 ", true},
+		{"padded one disables", " 1 ", false},
+		{"newline one disables", "1\n", false},
 		{"one enables", "1", true},
 		{"other value disables", "yes", false},
 	}
