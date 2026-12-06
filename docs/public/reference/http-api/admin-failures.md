@@ -157,7 +157,12 @@ so retry with a fresh `idempotency_key`.
 The claim, ledger-finalize, scope-resolution, and recorded-outcome steps of
 backfill, dead-letter, skip, and reindex run only when the request sends an
 `Idempotency-Key` header; see
-[Admin Idempotency-Key header](admin-idempotency-key.md).
+[Admin Idempotency-Key header](admin-idempotency-key.md). For
+`POST /api/v0/admin/backfill`, an unknown `scope_id` answers `404`
+`no ingestion scope matches scope_id` (`backfill_refused_unknown_scope` audit
+event) and an unknown `generation_id` answers `404`
+`no scope generation matches generation_id`
+(`backfill_refused_unknown_generation` audit event).
 
 A selector that matches no repository, or several, still answers `400` and
 names the selector. A failed catalog lookup answers `500` without it,
@@ -181,15 +186,23 @@ not apply. Before you retry, read the state the route writes:
   resolution, and the repository reindex selector lookup run before anything
   is written, so a `499` there means nothing changed and the idempotency key
   is unused.
-- Refinalize, recover-generations, and reopen write in one transaction. A
-  cancel rolls it back unless it lands while the commit runs.
-- Dead-letter, skip, backfill, both reindex watermarks, and the idempotency
-  claim are single statements. A cancel can arrive after the statement
-  committed. Re-running dead-letter, skip, or a reindex is safe. A second
-  keyless backfill adds a second request row. A committed claim leaves the key
-  in progress, so a retry with that key answers `409`. With an
-  `Idempotency-Key`, a failed dead-letter, skip, backfill, or reindex
-  statement also leaves the key in progress.
+- Refinalize, recover-generations, reopen, and keyed backfill write in one
+  transaction. A cancel rolls it back unless it lands while the commit runs.
+  For keyed backfill, `RequestBackfillKeyed` wraps the ledger claim and the
+  backfill insert in that transaction: an unknown `scope_id` or `generation_id`
+  (`404`, auditing `backfill_refused_unknown_scope` or
+  `backfill_refused_unknown_generation`), a failed insert (`500`), or a
+  pre-commit cancel rolls the claim back so the key stays unused and reusable.
+  Only a failed post-commit ledger finalize leaves a keyed backfill key
+  `in_progress`. While that transaction is open, a concurrent request with the
+  same key waits on the ledger row until the first commits or rolls back.
+- Dead-letter, skip, keyless backfill, both reindex watermarks, and the
+  standalone idempotency claim (dead-letter, skip, and reindex) are single
+  statements. A cancel can arrive after the statement committed. Re-running
+  dead-letter, skip, or a reindex is safe. A second keyless backfill adds a
+  second request row. A committed claim leaves the key in progress, so a retry
+  with that key answers `409`. With an `Idempotency-Key`, a failed dead-letter,
+  skip, or reindex statement also leaves the key in progress.
 - The replay update is a work-item update plus a replay-event insert, not one
   transaction, so a cancel can follow a partial replay. The key stays in
   progress and a retry answers `409`.

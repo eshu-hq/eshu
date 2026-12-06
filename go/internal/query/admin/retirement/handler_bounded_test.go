@@ -167,8 +167,10 @@ func hasAuditDecision(events []governanceaudit.Event, decision governanceaudit.D
 
 // TestBoundedConnectorRetirementDifferentKeyAnswers409AndSameKeyResumes pins
 // #11949 across a boundederr-wrapped pool: an open tombstone rejects a
-// different key with 409 + designed conflict detail + refused audit + counter,
-// while a same-key re-POST resumes the open row to 202.
+// different key with 409, the designed conflict detail, and a
+// repository_retire_refused audit event while the retirement funnel counter
+// stays 0 (conflict precedes acceptance), and a same-key re-POST resumes the
+// open row to 202.
 func TestBoundedConnectorRetirementDifferentKeyAnswers409AndSameKeyResumes(t *testing.T) {
 	t.Parallel()
 

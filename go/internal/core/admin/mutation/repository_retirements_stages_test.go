@@ -146,8 +146,9 @@ func boundedOpMux(t *testing.T, db *liveDatabase, opRole, auditRole string, inst
 
 // requireBoundedConnectorConflictAndResume proves #11949 against live
 // PostgreSQL over a boundederr-wrapped pool: a different-key POST against an
-// open tombstone answers 409 with the designed conflict detail and records
-// repository_retire_refused audit + refused metric, a same-key re-POST resumes
+// open tombstone answers 409 with the designed conflict detail, writes a
+// repository_retire_refused audit event, and leaves the retirement funnel
+// counter at 0 (conflict precedes acceptance), a same-key re-POST resumes
 // and completes, and a NOWAIT scope-lock block resumes cleanly on retry.
 func requireBoundedConnectorConflictAndResume(t *testing.T, db *liveDatabase, grants []mutation.Grant, auditRole string) {
 	t.Helper()
