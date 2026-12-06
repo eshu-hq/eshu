@@ -174,7 +174,7 @@ func (c *argoCDMaintenanceProbeConn) ExecContext(ctx context.Context, query stri
 		return driver.RowsAffected(0), nil
 	}
 	if strings.Contains(query, "argocd_manifest_scope_index") {
-		if c.probe.once != (sync.Once{}) || c.probe.started != nil {
+		if c.probe.started != nil {
 			c.probe.once.Do(func() { close(c.probe.started) })
 		}
 		if c.probe.release != nil {

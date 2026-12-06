@@ -315,12 +315,14 @@ func NewActivationMaintainer(store IngestionStore, tracer trace.Tracer, instrume
 // classifies before any refusal: not_active returns nil so the consumer's
 // Finalize retires the obligation as obsolete on the raw active pointer, and
 // inapplicable returns obligation.ErrInapplicable so the consumer
-// retires it inapplicable. A typed catalog_changed, no_memo_baseline or
-// closure_too_deep refusal becomes a hold with that reason (lease kept, retry
-// at lease cadence, no fallback pass). A published phase returns nil so
-// Finalize wakes and completes. A retry outcome, a missing outcome or any
-// other error is a maintenance failure; the lease expires and the obligation
-// is retried.
+// retires it inapplicable. A typed closure_too_deep refusal (or legacy
+// catalog_changed / no_memo_baseline sentinel if injected by a caller/test
+// pass) becomes a hold with that reason (lease kept, retry at lease cadence,
+// no fallback pass); under Option 2A (#11942 Stage 2B) the production
+// partition-scoped pass runs under catalog churn without catalog_changed or
+// no_memo_baseline refusals. A published phase returns nil so Finalize wakes
+// and completes. A retry outcome, a missing outcome or any other error is a
+// maintenance failure; the lease expires and the obligation is retried.
 func (m ActivationMaintainer) MaintainActivation(ctx context.Context, work obligation.Obligation) error {
 	owed := OwedPartition{ScopeID: work.ScopeID, GenerationID: work.GenerationID}
 	result, err := m.pass(ctx, []OwedPartition{owed})

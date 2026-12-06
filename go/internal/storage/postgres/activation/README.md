@@ -74,10 +74,14 @@ maintenance port is `postgres.ActivationMaintainer` in the parent package (it
 needs `IngestionStore`, which this package cannot import): it runs the
 partition-scoped pass for the obligation's own partition and maps
 `not_active` to nil (Finalize retires obsolete), `inapplicable` to
-`obligation.ErrInapplicable`, the typed `catalog_changed`,
-`no_memo_baseline` and `closure_too_deep` refusals to holds, `published` to nil
-(Finalize wakes and completes), and `retry` or any other error to a
-maintenance failure.
+`obligation.ErrInapplicable`, the typed `closure_too_deep` refusal (plus legacy
+`catalog_changed` / `no_memo_baseline` sentinels if returned by a test port) to
+holds, `published` to nil (Finalize wakes and completes), and `retry` or any
+other error to a maintenance failure. Under Option 2A (#11942 Stage 2B),
+`RunDeferredRelationshipMaintenanceForPartitions` runs under catalog churn
+without refusing on `catalog_changed` or `no_memo_baseline`, stamping memos only
+for contributing affected partitions while leaving stale untouched partitions
+for the sharded backstop (`go/internal/reducer/maintenance/backstop`).
 
 The producer family beside it (`InsertProducerActivation`,
 `ClaimProducerActivation`, `BeginProducerSettle`, `PruneProducer`,
@@ -181,9 +185,12 @@ database (`ESHU_DEFERRED_PARTITION_PROOF_DSN`,
   catalog-changed hold, NULL pointer. The repo_id collision-loser proof now
   lives in `backfill/targeted/terminal_live_test.go` with the
   partition-scoped engine proofs.
-- `targeted_live_test.go` — the production maintainer: real `catalog_changed`
-  and `no_memo_baseline` holds that complete after the epoch pass, and a real
-  collision loser retired `inapplicable`.
+- `targeted_live_test.go` — the production maintainer under Option 2A (#11942
+  Stage 2B): catalog churn and absent memo baseline complete immediately with zero
+  `catalog_changed`/`no_memo_baseline` holds (stamping memos only for
+  contributing partitions while the sharded backstop converges stale siblings),
+  and a real collision loser retires `inapplicable` while the canonical active
+  winner completes in one callback.
 - `quiet_generation_live_test.go` — the quiet-generation proof: a source
   generation committed, maintained and Acked through the production commit,
   Claim and Ack, then quiet polls; the consumer publishes the exact phase with

@@ -43,19 +43,17 @@ Older examples such as `resolution.work_item.completed` and
 `graph.batch.commit.started` are not universal Go event families in the current
 code.
 
-The partition-scoped deferred maintenance pass (#7584) logs one
-`deferred_backfill_targeted_completed` line per pass with `outcome`, per-owed
-counts (`published_owed`, `not_active`, `inapplicable`, `retry`), closure sizes,
-`owed_recorded` and `owed_seconds` (the partitions it owed a maintenance reopen
-replay before its memo publish, and that insert's wall time, #11728; both also
-on the pass span, and 0 when nothing changed) and `duration_s`, and one `deferred_backfill_targeted_refused` line per
-applicable owed partition (`reason`, `scope_id`, `generation_id`) when the
-catalog guard refuses, and one `deferred_backfill_targeted_suppressed` line
-(`reason`, `inapplicable`) when every owed partition was inapplicable while the
-guard would refuse. Its trace span is `relationship.backfill_deferred_targeted`,
-opened only when the caller passes a tracer, with the reopen child
-`bootstrap.reopen_targeted_work_items`; the span records the error and sets an
-error status only on an untyped failure, never on a designed refusal. The shared
+The partition-scoped deferred maintenance pass (#7584, updated #11942 Stage 2B)
+logs one `deferred_backfill_targeted_completed` line per pass with `outcome`
+(`completed`, `closure_too_deep`, or `error`), per-owed counts (`published_owed`,
+`not_active`, `inapplicable`, `retry`), closure sizes, `owed_recorded` and
+`owed_seconds` (the partitions it owed a maintenance reopen replay before its
+memo publish, and that insert's wall time, #11728; both also on the pass span,
+and 0 when nothing changed) and `duration_s`. Its trace span is
+`relationship.backfill_deferred_targeted`, opened only when the caller passes a
+tracer, with the reopen child `bootstrap.reopen_targeted_work_items`; the span
+records the error and sets an error status only on an untyped failure, never on
+a designed refusal (`closure_too_deep`). The shared
 memo-gate, batch, fan-in and fact-load lines carry no path label; attribute them
 by the pass line that follows (`deferred_backfill_targeted_completed` or
 `deferred_backfill_completed`). The activation obligation consumer's span is

@@ -67,9 +67,7 @@ func (s *fakeLeaseStore) ReleasePartitionLease(
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.releaseCalls++
-	if ctx.Err() == nil {
-		s.releaseNoCtx = true
-	}
+	s.releaseNoCtx = ctx.Err() == nil
 	delete(s.held, partitionID)
 	s.released = append(s.released, partitionID)
 	return nil
@@ -437,6 +435,9 @@ func TestRunnerDriftCursorPaginationWrapAndCancelRelease(t *testing.T) {
 	}
 
 	// Verify canceled context releases lease via context.WithoutCancel without advancing cursor.
+	leases.mu.Lock()
+	leases.releaseNoCtx = false
+	leases.mu.Unlock()
 	cancelCtx, cancel := context.WithCancel(context.Background())
 	store.onRepairStart = func(context.Context) { cancel() }
 	store.repairErr = context.Canceled
