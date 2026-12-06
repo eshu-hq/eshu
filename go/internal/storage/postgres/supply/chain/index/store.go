@@ -69,6 +69,21 @@ VALUES ($1, NOW(), NOW())
 ON CONFLICT (marker_name) DO UPDATE SET
     completed_at = COALESCE(supply_chain_impact_catalog_asset_index_state.completed_at, NOW()),
     updated_at = NOW()`
+
+	cutoverPrereqsReadySQL = `
+SELECT
+    EXISTS (
+        SELECT 1
+        FROM supply_chain_impact_finding_supports_backfill
+        WHERE marker_name = 'supply_chain_impact_owner_scope_fill_v2'
+          AND completed_at IS NOT NULL
+          AND contract_version = 1
+    )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM supply_chain_impact_asset_dirty_triggers
+        WHERE trigger_reason = 'stage2b1_backfill'
+    )`
 )
 
 // MarkerState is one row from supply_chain_impact_catalog_asset_index_state.
@@ -116,9 +131,29 @@ func (s Store) IsAssetOwnedEvalReady(ctx context.Context) (bool, error) {
 }
 
 // IsCutoverReady reports whether all three Stage 2B-1 convergence markers
-// (vuln_catalog_index_v1, asset_key_index_v1, asset_owned_eval_v1) have completed.
+// (vuln_catalog_index_v1, asset_key_index_v1, asset_owned_eval_v1) have
+// completed AND supply_chain_impact_owner_scope_fill_v2 is complete at
+// contract_version = 1 AND zero pending stage2b1_backfill dirty triggers remain.
 func (s Store) IsCutoverReady(ctx context.Context) (bool, error) {
-	return s.markersComplete(ctx, []string{MarkerVulnCatalogIndexV1, MarkerAssetKeyIndexV1, MarkerAssetOwnedEvalV1})
+	markersReady, err := s.markersComplete(ctx, []string{MarkerVulnCatalogIndexV1, MarkerAssetKeyIndexV1, MarkerAssetOwnedEvalV1})
+	if err != nil || !markersReady {
+		return markersReady, err
+	}
+	rows, err := s.DB.QueryContext(ctx, cutoverPrereqsReadySQL)
+	if err != nil {
+		return false, fmt.Errorf("read stage2b1 cutover prerequisites: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var ready bool
+	if rows.Next() {
+		if err := rows.Scan(&ready); err != nil {
+			return false, fmt.Errorf("scan stage2b1 cutover prerequisites: %w", err)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("read stage2b1 cutover prerequisites: %w", err)
+	}
+	return ready, nil
 }
 
 func (s Store) markersComplete(ctx context.Context, markers []string) (bool, error) {

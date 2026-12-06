@@ -3,6 +3,10 @@
 
 package index_test
 
+//eshu:readiness live-postgres-readiness
+//eshu:readiness:reason #11943 Stage 2B-1 disposable PostgreSQL 18 A/B cutover benchmark, fan-out read reduction, and EXPLAIN (ANALYZE, BUFFERS) index scan with 0 Seq Scans proof
+//eshu:readiness:env ESHU_POSTGRES_DSN
+
 import (
 	"context"
 	"database/sql"
@@ -18,7 +22,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
-	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 )
 
 type countingFanOutWrapper struct {
@@ -153,16 +156,10 @@ func TestStage2B1CutoverThroughputAndExplainLive(t *testing.T) {
 	runImpactIntent(t, ctx, database, legacyHandler, "vuln-intel://hot/bundle", "gen-hot-1", nil)
 	rebuildWinners(t, ctx, database)
 
-	// Populate Stage 2B-1 indexes via BackfillRunner and ANALYZE so PG18 planner sees real statistics.
-	runner := supplychainindex.BackfillRunner{Store: idxStore, ChunkSize: 50}
-	for i := 0; i < 30; i++ {
-		rep, err := runner.RunStep(ctx)
-		if err != nil {
-			t.Fatalf("BackfillRunner.RunStep: %v", err)
-		}
-		if rep.Complete {
-			break
-		}
+	// Populate Stage 2B-1 indexes via BackfillRunner + owner_scope_fill_v2 + dirty-trigger drain and ANALYZE so PG18 planner sees real statistics.
+	runStage2B1BackfillAndDrain(t, ctx, database, idxStore, 50)
+	if ready, err := idxStore.IsCutoverReady(ctx); err != nil || !ready {
+		t.Fatalf("IsCutoverReady = (%v, %v), want (true, nil)", ready, err)
 	}
 	if _, err := database.ExecContext(ctx, `ANALYZE vuln_catalog_package_index, vuln_catalog_cpe_index, asset_dependency_keys, asset_cpe_keys, supply_chain_impact_canonical_winners`); err != nil {
 		t.Fatalf("ANALYZE indexes: %v", err)
@@ -334,6 +331,9 @@ WHERE w.cve_id = ANY($1::text[])
 		if !strings.Contains(plan, p.wantIndex) {
 			t.Errorf("EXPLAIN (%s) did not use %s:\n%s", p.name, p.wantIndex, plan)
 		}
+		if strings.Contains(plan, "Seq Scan") {
+			t.Errorf("EXPLAIN (%s) unexpectedly fell back to Seq Scan (want 0 Seq Scans):\n%s", p.name, plan)
+		}
 	}
 	_ = sqldb
 }
@@ -346,16 +346,7 @@ func BenchmarkStage2B1CutoverVsLegacyLive(b *testing.B) {
 	runImpactIntent(b, ctx, database, legacyHandler, "vuln-intel://hot/bundle", "gen-hot-1", nil)
 	rebuildWinners(b, ctx, database)
 
-	runner := supplychainindex.BackfillRunner{Store: idxStore, ChunkSize: 50}
-	for i := 0; i < 30; i++ {
-		rep, err := runner.RunStep(ctx)
-		if err != nil {
-			b.Fatalf("BackfillRunner: %v", err)
-		}
-		if rep.Complete {
-			break
-		}
-	}
+	runStage2B1BackfillAndDrain(b, ctx, database, idxStore, 50)
 	cutoverHandler, _, _ := newImpactHandler(database, nil, true, true, true)
 
 	b.Run("LegacyVulnIntelPass", func(b *testing.B) {

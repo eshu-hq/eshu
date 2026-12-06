@@ -285,22 +285,8 @@ func ExtractVulnCatalogKeys(envelopes []facts.Envelope) ([]VulnCatalogPackageKey
 			continue
 		}
 		switch env.FactKind {
-		case chain.VulnerabilityCVEFactKind:
-			if id := supplyChainCVEID(env.Payload); id != "" {
-				cveIDs = append(cveIDs, id)
-			}
-			cveIDs = appendUpstreamCVEKeys(cveIDs, env.Payload)
-			cveIDs = appendAliasIDs(cveIDs, env.Payload)
-		case chain.VulnerabilityEPSSScoreFactKind, chain.VulnerabilityKnownExploitedFactKind:
-			if id := supplyChainCVEID(env.Payload); id != "" {
-				cveIDs = append(cveIDs, id)
-			}
-		case chain.VulnerabilitySuppressionFactKind:
-			if scopeMap := payloadcore.PayloadMap(env.Payload, "scope"); scopeMap != nil {
-				if id := payloadcore.PayloadStr(scopeMap, "cve_id"); id != "" {
-					cveIDs = append(cveIDs, id)
-				}
-			}
+		case chain.VulnerabilityCVEFactKind, chain.VulnerabilityEPSSScoreFactKind, chain.VulnerabilityKnownExploitedFactKind, chain.VulnerabilitySuppressionFactKind:
+			cveIDs = extractEnvelopeCVEIDs(env, cveIDs)
 		case chain.VulnerabilityAffectedPackageFactKind:
 			pkg, err := supplyChainAffectedPackageFromEnvelope(env)
 			if err != nil {
@@ -389,8 +375,12 @@ func ExtractAssetKeys(envelopes []facts.Envelope) ([]AssetDependencyKey, []Asset
 	cpeSeen := make(map[cpeKey]struct{})
 	var cpeKeys []AssetCPEKey
 	for _, dep := range correlation.ExtractPackageManifestDependencies(envelopes) {
-		eco := string(packageidentity.NormalizeEcosystem(packageidentity.Ecosystem(dep.PackageManager)))
+		fallbackEco := string(packageidentity.NormalizeEcosystem(packageidentity.Ecosystem(dep.PackageManager)))
 		for _, key := range dep.ConsumptionKeys(dep.DependencyName) {
+			eco, _, hasSep := strings.Cut(key, "\x00")
+			if !hasSep {
+				eco = fallbackEco
+			}
 			addDep(CatalogAssetKeyKindManifestName, eco, normalizeManifestLookupKey(key))
 		}
 		if pkgID, purl := canonicalGoManifestPackageIdentity(dep); pkgID != "" {
@@ -466,4 +456,41 @@ func ExtractAssetKeys(envelopes []facts.Envelope) ([]AssetDependencyKey, []Asset
 		return cmp.Or(cmp.Compare(a.CPEProductKey, b.CPEProductKey), cmp.Compare(a.CPE, b.CPE))
 	})
 	return depKeys, cpeKeys
+}
+
+func extractEnvelopeCVEIDs(env facts.Envelope, out []string) []string {
+	switch env.FactKind {
+	case chain.VulnerabilityCVEFactKind:
+		if id := supplyChainCVEID(env.Payload); id != "" {
+			out = append(out, id)
+		}
+		out = appendUpstreamCVEKeys(out, env.Payload)
+		out = appendAliasIDs(out, env.Payload)
+	case chain.VulnerabilityEPSSScoreFactKind, chain.VulnerabilityKnownExploitedFactKind:
+		if id := payloadcore.FirstNonBlank(supplyChainCVEID(env.Payload), payloadcore.PayloadStr(env.Payload, "cve")); id != "" {
+			out = append(out, id)
+		}
+	case chain.VulnerabilitySuppressionFactKind:
+		if scopeMap := payloadcore.PayloadMap(env.Payload, "scope"); scopeMap != nil {
+			if id := payloadcore.PayloadStr(scopeMap, "cve_id"); id != "" {
+				out = append(out, id)
+			}
+		}
+	case chain.VulnerabilityAffectedPackageFactKind, chain.VulnerabilityAffectedProductFactKind:
+		if id := supplyChainCVEID(env.Payload); id != "" {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// ExtractVulnInvalidationCVEIDs returns CVE/advisory IDs referenced by both
+// live and tombstoned vulnerability, EPSS, KEV, and suppression envelopes so
+// retractions trigger asset invalidation.
+func ExtractVulnInvalidationCVEIDs(envelopes []facts.Envelope) []string {
+	var cveIDs []string
+	for _, env := range envelopes {
+		cveIDs = extractEnvelopeCVEIDs(env, cveIDs)
+	}
+	return payloadcore.UniqueSortedStrings(cveIDs)
 }

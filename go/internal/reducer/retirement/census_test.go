@@ -449,3 +449,30 @@ func TestCensusWinnersAreReapedByTheKeyedResweep(t *testing.T) {
 		}
 	}
 }
+
+func TestCensusClassifiesStage2B1CatalogAndAssetKeyTables(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		table       string
+		disposition string
+		keyCol      string
+	}{
+		{"vuln_catalog_package_index", "2d", "scope_id"},
+		{"vuln_catalog_cpe_index", "2d", "scope_id"},
+		{"asset_dependency_keys", "3", "asset_scope_id"},
+		{"asset_cpe_keys", "3", "asset_scope_id"},
+		{"supply_chain_impact_catalog_asset_index_state", "kept", ""},
+	} {
+		entry, ok := RetireTableDispositionFor(tc.table)
+		if !ok {
+			t.Fatalf("%s missing from RetireTableDispositions", tc.table)
+		}
+		if entry.Disposition != tc.disposition {
+			t.Errorf("%s disposition = %q, want %q", tc.table, entry.Disposition, tc.disposition)
+		}
+		if tc.keyCol != "" && (len(entry.KeyColumns) == 0 || entry.KeyColumns[0] != tc.keyCol) {
+			t.Errorf("%s KeyColumns = %v, want [%s]", tc.table, entry.KeyColumns, tc.keyCol)
+		}
+	}
+}

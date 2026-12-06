@@ -15,6 +15,7 @@ TABLE = {
             "TestAuthorizedLoaderEngagedKeepsAGoReachabilityWarningStaticLive",
             "TestAuthorizedLoaderEngagedRefusesAnImageAnalyzerWarningWithoutReceiptLive",
             "TestAuthorizedHandleEngagedLoadsAGoReachabilityWarningThroughTheGoStageLive",
+            "TestAuthorizedLoaderEngagedStage2B1AssetOwnedScopesLive",
         ),
         "go/internal/storage/postgres/supply_chain_impact_cve_chunks_live_test.go": (
             "TestSupplyChainImpactCVEChunksMatchTheWholeStatementLive",

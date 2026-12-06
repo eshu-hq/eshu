@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -27,6 +28,26 @@ SELECT DISTINCT cpe_product_key, cve_id
 FROM vuln_catalog_cpe_index
 WHERE scope_id = $1 AND generation_id <> $2
   AND NOT unbounded_wildcard`
+
+	priorCatalogSignalCVEsSQL = `
+SELECT DISTINCT COALESCE(
+    NULLIF(BTRIM(payload->>'cve_id'), ''),
+    NULLIF(BTRIM(payload->>'cve'), ''),
+    NULLIF(BTRIM(payload->>'advisory_id'), ''),
+    ''
+) AS cve_id
+FROM fact_records
+WHERE scope_id = $1
+  AND generation_id = COALESCE((
+      SELECT sg.generation_id
+      FROM scope_generations AS sg
+      WHERE sg.scope_id = $1
+        AND sg.generation_id <> $2
+      ORDER BY COALESCE(sg.activated_at, sg.ingested_at) DESC, sg.generation_id DESC
+      LIMIT 1
+  ), '')
+  AND NOT is_tombstone
+  AND fact_kind = ANY($3::text[])`
 
 	invalidateAssetsByPackageKeysSQL = `
 SELECT DISTINCT k.asset_scope_id
@@ -257,6 +278,20 @@ func (s Store) mergePriorCatalogKeys(
 		return fmt.Errorf("iterate prior vuln_catalog_cpe_index keys: %w", err)
 	}
 	_ = cpeRows.Close()
+
+	signalCVEs, err := queryStringColumn(ctx, s.DB, priorCatalogSignalCVEsSQL, sourceScopeID, generationID, array.Of([]string{
+		chain.VulnerabilityCVEFactKind,
+		chain.VulnerabilityEPSSScoreFactKind,
+		chain.VulnerabilityKnownExploitedFactKind,
+	}))
+	if err != nil {
+		return fmt.Errorf("load prior signal cves for %s: %w", sourceScopeID, err)
+	}
+	for _, cve := range signalCVEs {
+		if trimmed := strings.TrimSpace(cve); trimmed != "" {
+			cveSet[trimmed] = struct{}{}
+		}
+	}
 	return nil
 }
 

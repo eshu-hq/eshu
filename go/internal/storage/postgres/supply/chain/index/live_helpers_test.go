@@ -146,10 +146,57 @@ func newImpactHandler(
 		AssetIndexBackfillEnabled:       backfillEnabled,
 		AssetOwnedEvaluationEnabled:     assetOwned,
 		VulnIntelCutoverEnabled:         cutover,
+		CriteriaExpansionBound:          &supplychaincore.SupplyChainImpactCriteriaExpansionBound{},
+		PackageExpansionBound:           &supplychaincore.SupplyChainImpactPackageExpansionBound{},
 		Instruments:                     instruments,
 		Now:                             func() time.Time { return time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC) },
 	}
 	return handler, idxStore, fanOut
+}
+
+func runStage2B1BackfillAndDrain(tb testing.TB, ctx context.Context, database *sql.DB, idxStore supplychainindex.Store, chunkSize int) {
+	tb.Helper()
+	sqldb := postgres.SQLDB{DB: database}
+	ownerV2 := postgres.SupplyChainImpactOwnerScopeFill{
+		DB:         sqldb,
+		MarkerName: postgres.SupplyChainImpactOwnerScopeFillV2Marker,
+	}
+	triggerStore := postgres.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb)
+	fanOut := postgres.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "stage2b1-backfill-drain"}
+	consumer := postgres.SupplyChainImpactAssetDirtyTriggerConsumer{
+		Queue:                       triggerStore,
+		Reopener:                    fanOut,
+		BatchSize:                   50,
+		LeaseDuration:               30 * time.Second,
+		AssetOwnedEvaluationEnabled: true,
+	}
+	runner := supplychainindex.BackfillRunner{
+		Store:     idxStore,
+		ChunkSize: chunkSize,
+		OwnerScopeV2Fn: func(stepCtx context.Context) (bool, int64, error) {
+			rep, err := ownerV2.RunStep(stepCtx)
+			return rep.Complete, rep.Filled, err
+		},
+	}
+	for i := 0; i < 60; i++ {
+		rep, err := runner.RunStep(ctx)
+		if err != nil {
+			tb.Fatalf("BackfillRunner.RunStep(%d) error = %v", i, err)
+		}
+		for d := 0; d < 20; d++ {
+			b, err := consumer.ProcessBatch(ctx, fmt.Sprintf("drain-%d-%d", i, d))
+			if err != nil {
+				tb.Fatalf("consumer.ProcessBatch(%d,%d) error = %v", i, d, err)
+			}
+			if b.Claimed == 0 {
+				break
+			}
+		}
+		if rep.Complete {
+			return
+		}
+	}
+	tb.Fatal("runStage2B1BackfillAndDrain did not reach completion")
 }
 
 func seedClaimedWorkItem(tb testing.TB, ctx context.Context, db *sql.DB, workItemID, scopeID, genID string) time.Time {

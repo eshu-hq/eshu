@@ -4,6 +4,8 @@
 package core
 
 import (
+	"strings"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -66,4 +68,23 @@ func (h SupplyChainImpactHandler) owedRecorder(intent reducercontract.Intent) Fa
 // unnoticed.
 func ScopedPassCVEIDs(intent reducercontract.Intent) []string {
 	return scopedPassCVEIDs(intent)
+}
+
+func withFanOutSkipVulnIntelHolders(write SupplyChainImpactWriteResult, skip bool) SupplyChainImpactWriteResult {
+	write.skipVulnIntelHolders = skip
+	return write
+}
+
+func dropVulnIntelHolders(scopes []string) []string {
+	if len(scopes) == 0 {
+		return scopes
+	}
+	out := make([]string, 0, len(scopes))
+	for _, s := range scopes {
+		if strings.HasPrefix(strings.TrimSpace(s), vulnIntelScopePrefix) {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
 }

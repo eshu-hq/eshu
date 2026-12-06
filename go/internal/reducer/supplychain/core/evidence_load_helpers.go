@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -118,7 +119,7 @@ func (h SupplyChainImpactHandler) loadAssetOwnedScopeSeeds(
 		manifestRefused = refused
 		envelopes = appendUniqueSupplyChainImpactFacts(envelopes, manifestRows...)
 	}
-	if IsNonDerivedScannerWorkerScope(intent.ScopeID) {
+	if IsNonDerivedScannerWorkerScope(intent.ScopeID) && !h.authorizedStaticOnly {
 		osFacts, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, []string{
 			chain.VulnerabilityOSPackageFactKind,
 			facts.ScannerWorkerAnalysisFactKind,
@@ -128,8 +129,11 @@ func (h SupplyChainImpactHandler) loadAssetOwnedScopeSeeds(
 		}
 		envelopes = appendUniqueSupplyChainImpactFacts(envelopes, osFacts...)
 	}
+	if h.authorizedStaticOnly {
+		return envelopes, manifestRefused, nil
+	}
 	depKeys, cpeKeys := ExtractAssetKeys(envelopes)
-	if !manifestRefused {
+	if !manifestRefused && !isOCIRegistryScopeID(intent.ScopeID) {
 		if _, _, err := h.CatalogAssetIndex.SyncAssetKeys(ctx, intent.ScopeID, intent.GenerationID, depKeys, cpeKeys); err != nil {
 			return nil, false, fmt.Errorf("sync asset dependency/cpe keys: %w", factload.ClassifyFactLoadError(err))
 		}
@@ -154,13 +158,15 @@ func (h SupplyChainImpactHandler) syncOCIAttachedAssetKeysAndCatalog(
 	budget *supplyChainImpactEvidenceBudget,
 	truncation *supplyChainImpactTruncation,
 ) ([]facts.Envelope, error) {
-	if !h.isAssetOwnedPass(intent) || !isOCIRegistryScopeID(intent.ScopeID) {
+	if h.authorizedStaticOnly || !h.isAssetOwnedPass(intent) || !isOCIRegistryScopeID(intent.ScopeID) {
 		return envelopes, nil
 	}
 	isolated := isolateAssetOwnedEnvelopes(intent.ScopeID, envelopes)
 	depKeys, cpeKeys := ExtractAssetKeys(isolated)
-	if _, _, err := h.CatalogAssetIndex.SyncAssetKeys(ctx, intent.ScopeID, intent.GenerationID, depKeys, cpeKeys); err != nil {
-		return nil, fmt.Errorf("sync oci attached asset keys: %w", factload.ClassifyFactLoadError(err))
+	if !truncation.rounds && !truncation.budget && !truncation.manifestRefused {
+		if _, _, err := h.CatalogAssetIndex.SyncAssetKeys(ctx, intent.ScopeID, intent.GenerationID, depKeys, cpeKeys); err != nil {
+			return nil, fmt.Errorf("sync oci attached asset keys: %w", factload.ClassifyFactLoadError(err))
+		}
 	}
 	if len(depKeys) == 0 && len(cpeKeys) == 0 {
 		return envelopes, nil
@@ -179,6 +185,8 @@ func (h SupplyChainImpactHandler) syncOCIAttachedAssetKeysAndCatalog(
 	followFilter.PackageIDs, followFilter.SeedPackageIDs = nil, nil
 	followFilter.PURLs, followFilter.SeedPURLs = nil, nil
 	followFilter.ProductCriteria, followFilter.SeedProductCriteria = nil, nil
+	followFilter.AssetOwnedOnly = true
+	followFilter.OwnerScopeID = intent.ScopeID
 	if !followFilter.empty() && !budget.exhausted() {
 		active, tail, err := h.loadActiveSupplyChainImpactFacts(ctx, followFilter, budget)
 		if err != nil {
@@ -225,6 +233,7 @@ func isolateAssetOwnedEnvelopes(ownScopeID string, envelopes []facts.Envelope) [
 			}
 		}
 	}
+	var ownAlerts []securityalert.ProviderSecurityAlert
 	if isGitRepositoryScopeID(ownScopeID) || alertScope {
 		for _, env := range envelopes {
 			if strings.TrimSpace(env.ScopeID) != ownScopeID {
@@ -236,30 +245,29 @@ func isolateAssetOwnedEnvelopes(ownScopeID string, envelopes []facts.Envelope) [
 				}
 			}
 		}
+		if alertScope {
+			ownAlerts = securityalert.ExtractProviderSecurityAlerts(envelopes)
+		}
 	}
 	out := make([]facts.Envelope, 0, len(envelopes))
 	for _, env := range envelopes {
 		envScope := strings.TrimSpace(env.ScopeID)
 		switch env.FactKind {
 		case factload.FactKindContentEntity:
-			if envScope == ownScopeID {
+			if envScope == ownScopeID || (alertScope && securityAlertMatchesEnvelopeRepository(ownAlerts, ownRepos, env)) {
 				out = append(out, env)
-				continue
-			}
-			if alertScope {
-				if _, ok := ownRepos[payloadcore.PayloadStr(env.Payload, "repo_id")]; ok {
-					out = append(out, env)
-				}
 			}
 		case correlation.PackageConsumptionFactKind:
 			if envScope == ownScopeID {
 				out = append(out, env)
 				continue
 			}
-			if isGitRepositoryScopeID(ownScopeID) || alertScope {
+			if isGitRepositoryScopeID(ownScopeID) {
 				if _, ok := ownRepos[payloadcore.PayloadStr(env.Payload, "repository_id")]; ok {
 					out = append(out, env)
 				}
+			} else if alertScope && securityAlertMatchesEnvelopeRepository(ownAlerts, ownRepos, env) {
+				out = append(out, env)
 			}
 		case chain.SBOMComponentFactKind:
 			if envScope == ownScopeID {
@@ -303,6 +311,7 @@ func (h SupplyChainImpactHandler) handleVulnIntelStage2B(
 		return reducercontract.Result{}, true, fmt.Errorf("load vuln-intel catalog facts: %w", factload.ClassifyFactLoadError(err))
 	}
 	pkgKeys, cpeKeys, cveIDs := ExtractVulnCatalogKeys(ownEnvelopes)
+	cveIDs = unionSortedStrings(cveIDs, ExtractVulnInvalidationCVEIDs(ownEnvelopes))
 	scopeKinds := make([]string, 0, len(ownEnvelopes))
 	for _, env := range ownEnvelopes {
 		scopeKinds = append(scopeKinds, env.FactKind)
@@ -418,25 +427,31 @@ func (h SupplyChainImpactHandler) invalidateOperatorSuppressionAssets(
 	intent reducercontract.Intent,
 	envelopes []facts.Envelope,
 	write SupplyChainImpactWriteResult,
-) {
+	cutoverActive bool,
+) error {
 	if h.CatalogAssetIndex == nil || (!h.AssetOwnedEvaluationEnabled && !h.VulnIntelCutoverEnabled) {
-		return
+		return nil
 	}
 	if IsAssetDirtyTriggerScope(intent.ScopeID) || strings.HasPrefix(strings.TrimSpace(intent.ScopeID), vulnIntelScopePrefix) {
-		return
+		return nil
 	}
-	_, _, cveIDs := ExtractVulnCatalogKeys(envelopes)
-	cveIDs = unionSortedStrings(cveIDs, write.SuppressionCVEIDs)
+	cveIDs := unionSortedStrings(ExtractVulnInvalidationCVEIDs(envelopes), write.SuppressionCVEIDs)
 	cveIDs = unionSortedStrings(cveIDs, write.ChangedCVEIDs)
 	if len(cveIDs) == 0 {
-		return
+		return nil
 	}
-	if _, err := h.CatalogAssetIndex.InvalidateImpactedAssets(ctx, intent.ScopeID, intent.GenerationID, fanOutCauseSuppression, cveIDs, nil, nil); err != nil && h.Logger != nil {
-		h.Logger.WarnContext(ctx, "supply chain impact operator suppression asset invalidation failed",
-			slog.String("scope_id", intent.ScopeID),
-			slog.String("error", err.Error()),
-		)
+	if _, err := h.CatalogAssetIndex.InvalidateImpactedAssets(ctx, intent.ScopeID, intent.GenerationID, fanOutCauseSuppression, cveIDs, nil, nil); err != nil {
+		if cutoverActive {
+			return fmt.Errorf("invalidate operator suppression assets: %w", factload.ClassifyFactLoadError(err))
+		}
+		if h.Logger != nil {
+			h.Logger.WarnContext(ctx, "supply chain impact operator suppression asset invalidation failed",
+				slog.String("scope_id", intent.ScopeID),
+				slog.String("error", err.Error()),
+			)
+		}
 	}
+	return nil
 }
 
 func (h SupplyChainImpactHandler) recordImpactEvaluationMode(ctx context.Context, intent reducercontract.Intent) {
@@ -456,20 +471,24 @@ func (h SupplyChainImpactHandler) postWriteFanOutAndInvalidate(
 	fencingToken int64,
 	inFlightAtLoad inFlightAtLoadEnd,
 ) (fanOutResult, error) {
-	var fanOut fanOutResult
-	skipAssetFanOut := false
-	if h.isAssetOwnedPass(intent) && h.VulnIntelCutoverEnabled && h.AssetIndexBackfillEnabled {
-		if ready, readyErr := h.CatalogAssetIndex.IsCutoverReady(ctx); readyErr == nil && ready {
-			skipAssetFanOut = true
+	cutoverReady := false
+	if h.CatalogAssetIndex != nil && h.VulnIntelCutoverEnabled && h.AssetOwnedEvaluationEnabled && h.AssetIndexBackfillEnabled {
+		ready, readyErr := h.CatalogAssetIndex.IsCutoverReady(ctx)
+		if readyErr != nil {
+			return fanOutResult{}, fmt.Errorf("check cutover readiness post-write: %w", factload.ClassifyFactLoadError(readyErr))
 		}
+		cutoverReady = ready
 	}
-	if !skipAssetFanOut {
-		var err error
-		fanOut, err = h.fanOutHolders(ctx, intent, withFanOutAffectedProducts(withFanOutOriginToken(withFanOutOrigin(withFullPassMarker(writeResult, intent, loaded), loaded.scopeFactKinds), fencingToken), intent.ScopeID, loaded.envelopes), fanOutCause(loaded.scopeFactKinds), inFlightAtLoad)
-		if err != nil {
-			return fanOutResult{}, err
-		}
+	writeWithState := withFanOutSkipVulnIntelHolders(
+		withFanOutAffectedProducts(withFanOutOriginToken(withFanOutOrigin(withFullPassMarker(writeResult, intent, loaded), loaded.scopeFactKinds), fencingToken), intent.ScopeID, loaded.envelopes),
+		cutoverReady && h.isAssetOwnedPass(intent),
+	)
+	fanOut, err := h.fanOutHolders(ctx, intent, writeWithState, fanOutCause(loaded.scopeFactKinds), inFlightAtLoad)
+	if err != nil {
+		return fanOutResult{}, err
 	}
-	h.invalidateOperatorSuppressionAssets(ctx, intent, envelopes, writeResult)
+	if err := h.invalidateOperatorSuppressionAssets(ctx, intent, envelopes, writeResult, cutoverReady); err != nil {
+		return fanOut, err
+	}
 	return fanOut, nil
 }

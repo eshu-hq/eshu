@@ -199,6 +199,11 @@ tests:
     class: postgres_ci
     reason: "#11943 Stage 2B-1 disposable PostgreSQL 18 concurrency and replay proof under -race: concurrent catalog sync, asset key replacement, set-based invalidation, and multi-worker SKIP LOCKED + CAS dirty-trigger drain with zero deadlocks and zero lost wakes"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/chain/index/cutover_bench_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11943 Stage 2B-1 disposable PostgreSQL 18 A/B cutover benchmark, fan-out read reduction, and EXPLAIN (ANALYZE, BUFFERS) index scan with 0 Seq Scans proof"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/supply/chain/index/parity_live_test.go
     tag: ~
     class: postgres_ci

@@ -11,7 +11,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
@@ -64,6 +66,32 @@ WHERE fact.scope_id = $1
   AND fact.fact_kind = ANY($3::text[])
   AND fact.is_tombstone = FALSE
 ORDER BY fact.fact_id`
+
+	hasPendingDirtyTriggersSQL = `SELECT EXISTS (SELECT 1 FROM supply_chain_impact_asset_dirty_triggers)`
+
+	loadAttachedDocumentIDsByDigestSQL = `
+SELECT DISTINCT BTRIM(fact.payload->>'document_id') AS document_id
+FROM fact_records AS fact
+JOIN ingestion_scopes AS s
+  ON s.scope_id = fact.scope_id
+ AND s.active_generation_id = fact.generation_id
+ AND s.status = 'active'
+WHERE fact.fact_kind = $1
+  AND fact.is_tombstone = FALSE
+  AND BTRIM(fact.payload->>'subject_digest') = ANY($2::text[])
+  AND COALESCE(BTRIM(fact.payload->>'attachment_status'), '') NOT IN ('subject_mismatch', 'unknown_subject')
+  AND COALESCE(BTRIM(fact.payload->>'document_id'), '') <> ''`
+
+	loadActiveSBOMComponentsByDocSQL = `SELECT` + factEnvelopeColumns + `
+FROM fact_records AS fact
+JOIN ingestion_scopes AS s
+  ON s.scope_id = fact.scope_id
+ AND s.active_generation_id = fact.generation_id
+ AND s.status = 'active'
+WHERE fact.fact_kind = $1
+  AND fact.is_tombstone = FALSE
+  AND BTRIM(fact.payload->>'document_id') = ANY($2::text[])
+ORDER BY fact.fact_id`
 )
 
 var (
@@ -78,6 +106,10 @@ var (
 		correlation.PackageConsumptionFactKind,
 		chain.VulnerabilityGoModuleEvidenceFactKind,
 		facts.SecurityAlertRepositoryAlertFactKind,
+		chain.OCIImageManifestFactKind,
+		chain.OCIImageIndexFactKind,
+		chain.OCIImageTagObservationFactKind,
+		reducercontract.ContainerImageIdentityFactKind,
 	}
 )
 
@@ -218,10 +250,15 @@ func (r BackfillRunner) stepAssetKeys(ctx context.Context, afterScope string) (B
 		}
 		return rep, nil
 	}
-	var last scopeGenPair
+	var (
+		last            scopeGenPair
+		hasCompleted    bool
+		refusedOrFenced bool
+	)
 	for _, p := range pairs {
 		if !supplychaincore.IsAssetDirtyTriggerScope(p.scopeID) {
 			last = p
+			hasCompleted = true
 			continue
 		}
 		var envelopes []facts.Envelope
@@ -230,34 +267,81 @@ func (r BackfillRunner) stepAssetKeys(ctx context.Context, afterScope string) (B
 			if err != nil {
 				return rep, fmt.Errorf("load effective manifest envelopes for %s/%s: %w", p.scopeID, p.generationID, err)
 			}
-			if !refused {
-				envelopes = append(envelopes, manifestEnvs...)
+			if refused {
+				refusedOrFenced = true
+				break
 			}
+			envelopes = append(envelopes, manifestEnvs...)
 		}
 		otherEnvs, err := queryFactEnvelopes(ctx, r.Store.DB, loadScopeFactsByKindsSQL, p.scopeID, p.generationID, array.Of(backfillAssetFactKinds))
 		if err != nil {
 			return rep, fmt.Errorf("load asset facts for %s/%s: %w", p.scopeID, p.generationID, err)
 		}
 		envelopes = append(envelopes, otherEnvs...)
+		if isOCIBackfillScope(p.scopeID) {
+			attached, err := loadOCIAttachedSBOMEnvelopes(ctx, r.Store.DB, envelopes)
+			if err != nil {
+				return rep, fmt.Errorf("load attached sbom components for %s/%s: %w", p.scopeID, p.generationID, err)
+			}
+			envelopes = append(envelopes, attached...)
+		}
 		depKeys, cpeKeys := supplychaincore.ExtractAssetKeys(envelopes)
-		written, _, err := r.Store.SyncAssetKeys(ctx, p.scopeID, p.generationID, depKeys, cpeKeys)
+		written, _, fenced, err := r.Store.syncAssetKeys(ctx, p.scopeID, p.generationID, depKeys, cpeKeys)
 		if err != nil {
 			return rep, err
+		}
+		if fenced {
+			refusedOrFenced = true
+			break
 		}
 		rep.ScopesProcessed++
 		rep.RowsWritten += written
 		last = p
+		hasCompleted = true
 	}
-	if _, err := r.Store.DB.ExecContext(ctx, advanceStateMarkerSQL,
-		MarkerAssetKeyIndexV1, last.scopeID, last.generationID, rep.ScopesProcessed, rep.RowsWritten); err != nil {
-		return rep, fmt.Errorf("advance %s cursor: %w", MarkerAssetKeyIndexV1, err)
+	if hasCompleted {
+		if _, err := r.Store.DB.ExecContext(ctx, advanceStateMarkerSQL,
+			MarkerAssetKeyIndexV1, last.scopeID, last.generationID, rep.ScopesProcessed, rep.RowsWritten); err != nil {
+			return rep, fmt.Errorf("advance %s cursor: %w", MarkerAssetKeyIndexV1, err)
+		}
 	}
-	if len(pairs) < r.chunk() {
+	if !refusedOrFenced && len(pairs) < r.chunk() {
 		if err := r.Store.MarkComplete(ctx, MarkerAssetKeyIndexV1); err != nil {
 			return rep, err
 		}
 	}
 	return rep, nil
+}
+
+func isOCIBackfillScope(scopeID string) bool {
+	s := strings.TrimSpace(scopeID)
+	return strings.HasPrefix(s, "oci_registry") || strings.HasPrefix(s, "oci-registry") || strings.HasPrefix(s, "oci://")
+}
+
+func loadOCIAttachedSBOMEnvelopes(ctx context.Context, q db.Queryer, ociEnvelopes []facts.Envelope) ([]facts.Envelope, error) {
+	seenDigest := make(map[string]struct{})
+	var digests []string
+	for _, env := range ociEnvelopes {
+		for _, key := range []string{"digest", "resolved_digest", "subject_digest", "referrer_digest"} {
+			if d := payloadcore.PayloadStr(env.Payload, key); d != "" {
+				if _, ok := seenDigest[d]; !ok {
+					seenDigest[d] = struct{}{}
+					digests = append(digests, d)
+				}
+			}
+		}
+	}
+	if len(digests) == 0 {
+		return nil, nil
+	}
+	docIDs, err := queryStringColumn(ctx, q, loadAttachedDocumentIDsByDigestSQL, reducercontract.SBOMAttestationAttachmentFactKind, array.Of(digests))
+	if err != nil {
+		return nil, err
+	}
+	if len(docIDs) == 0 {
+		return nil, nil
+	}
+	return queryFactEnvelopes(ctx, q, loadActiveSBOMComponentsByDocSQL, chain.SBOMComponentFactKind, array.Of(docIDs))
 }
 
 func (r BackfillRunner) stepAssetOwnedEval(ctx context.Context, afterScope string) (BackfillStepReport, error) {
@@ -267,6 +351,13 @@ func (r BackfillRunner) stepAssetOwnedEval(ctx context.Context, afterScope strin
 		return rep, fmt.Errorf("list active asset scopes for eval scheduling: %w", err)
 	}
 	if len(pairs) == 0 {
+		pending, err := hasPendingDirtyTriggers(ctx, r.Store.DB)
+		if err != nil {
+			return rep, err
+		}
+		if pending {
+			return rep, nil
+		}
 		if err := r.Store.MarkComplete(ctx, MarkerAssetOwnedEvalV1); err != nil {
 			return rep, err
 		}
@@ -294,12 +385,37 @@ func (r BackfillRunner) stepAssetOwnedEval(ctx context.Context, afterScope strin
 		return rep, fmt.Errorf("advance %s cursor: %w", MarkerAssetOwnedEvalV1, err)
 	}
 	if len(pairs) < r.chunk() {
+		pending, err := hasPendingDirtyTriggers(ctx, r.Store.DB)
+		if err != nil {
+			return rep, err
+		}
+		if pending {
+			return rep, nil
+		}
 		if err := r.Store.MarkComplete(ctx, MarkerAssetOwnedEvalV1); err != nil {
 			return rep, err
 		}
 		rep.Complete = true
 	}
 	return rep, nil
+}
+
+func hasPendingDirtyTriggers(ctx context.Context, q db.Queryer) (bool, error) {
+	rows, err := q.QueryContext(ctx, hasPendingDirtyTriggersSQL)
+	if err != nil {
+		return false, fmt.Errorf("check pending asset dirty triggers: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var pending bool
+	if rows.Next() {
+		if err := rows.Scan(&pending); err != nil {
+			return false, fmt.Errorf("scan pending asset dirty triggers: %w", err)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("check pending asset dirty triggers: %w", err)
+	}
+	return pending, nil
 }
 
 func queryScopeGenPairs(ctx context.Context, q db.Queryer, query, afterScope string, limit int) ([]scopeGenPair, error) {

@@ -112,6 +112,10 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 	// The filter is computed once here and handed to both the floor and the
 	// load, so the two cannot disagree about what this pass asked for.
 	activeEvidenceFilter := h.scopedSupplyChainImpactFilter(envelopes, scoped)
+	if assetOwned {
+		activeEvidenceFilter.AssetOwnedOnly = true
+		activeEvidenceFilter.OwnerScopeID = intent.ScopeID
+	}
 	floor, err := h.armCrossScopeProducerFloor(ctx, intent, envelopes, activeEvidenceFilter)
 	if err != nil {
 		return supplyChainImpactLoadedEvidence{}, timing, err

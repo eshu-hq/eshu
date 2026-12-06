@@ -41,3 +41,48 @@ func TestSupplyChainImpactRegistrationEnablesCriteriaExpansionBound(t *testing.T
 	}
 	t.Fatalf("no %s registration found", DomainSupplyChainImpact)
 }
+
+func TestSupplyChainImpactRegistrationWiresStage2B1FlagsAndDefaultsFalse(t *testing.T) {
+	t.Parallel()
+
+	findHandler := func(dh DefaultHandlers) supplychaincore.SupplyChainImpactHandler {
+		t.Helper()
+		definitions := appendSupplyChainCorrelationAdditiveDomains(nil, dh)
+		for _, def := range definitions {
+			if def.Domain == DomainSupplyChainImpact {
+				h, ok := def.Handler.(supplychaincore.SupplyChainImpactHandler)
+				if !ok {
+					t.Fatalf("handler type = %T, want SupplyChainImpactHandler", def.Handler)
+				}
+				return h
+			}
+		}
+		t.Fatalf("no %s registration found", DomainSupplyChainImpact)
+		return supplychaincore.SupplyChainImpactHandler{}
+	}
+
+	def := findHandler(DefaultHandlers{
+		FactLoader: &stubSupplyChainImpactFactLoader{},
+		SupplyChainSecurityHandlers: SupplyChainSecurityHandlers{
+			SupplyChainImpactWriter:             &recordingSupplyChainImpactWriter{},
+			SupplyChainImpactFencingTokenIssuer: fixedSupplyChainImpactFencingTokenIssuer{token: 1},
+		},
+	})
+	if def.AssetIndexBackfillEnabled || def.AssetOwnedEvaluationEnabled || def.VulnIntelCutoverEnabled {
+		t.Fatalf("Stage 2B-1 handler flags must default false, got %+v", def)
+	}
+
+	wired := findHandler(DefaultHandlers{
+		FactLoader: &stubSupplyChainImpactFactLoader{},
+		SupplyChainSecurityHandlers: SupplyChainSecurityHandlers{
+			SupplyChainImpactWriter:                      &recordingSupplyChainImpactWriter{},
+			SupplyChainImpactFencingTokenIssuer:          fixedSupplyChainImpactFencingTokenIssuer{token: 1},
+			SupplyChainImpactAssetIndexBackfillEnabled:   true,
+			SupplyChainImpactAssetOwnedEvaluationEnabled: true,
+			SupplyChainImpactVulnIntelCutoverEnabled:     true,
+		},
+	})
+	if !wired.AssetIndexBackfillEnabled || !wired.AssetOwnedEvaluationEnabled || !wired.VulnIntelCutoverEnabled {
+		t.Fatalf("Stage 2B-1 flags not forwarded: %+v", wired)
+	}
+}

@@ -22,6 +22,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -435,5 +436,116 @@ func TestAuthorizedHandleEngagedLoadsAGoReachabilityWarningThroughTheGoStageLive
 	}
 	if writer.calls != 1 {
 		t.Fatalf("writer calls = %d, want the pass to reach its write", writer.calls)
+	}
+}
+
+// TestAuthorizedLoaderEngagedStage2B1AssetOwnedScopesLive proves on a real
+// 452-migration PG18 bootstrap clone with eshu_security.role_policy_state active
+// that BOTH git-repository-scope: and non-derived image: asset-owned scopes run
+// cleanly with AssetOwnedEvaluationEnabled=true and CatalogAssetIndex wired
+// without tripping staticEnvelopeNeedsScanReceipt or authorizedImpactAdvisoryKind
+// (zero policy_unavailable failures).
+func TestAuthorizedLoaderEngagedStage2B1AssetOwnedScopesLive(t *testing.T) {
+	ctx, admin := engagedLoaderProof(t)
+
+	// Mark Stage 2B-1 index convergence markers ready so AssetOwnedEvaluationEnabled runs.
+	sqldb := SQLDB{DB: admin}
+	fanOut := SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "engaged-stage2b1-proof"}
+	idxStore := supplychainindex.NewStore(sqldb).WithManifestReader(fanOut)
+	for _, marker := range []string{
+		supplychainindex.MarkerVulnCatalogIndexV1,
+		supplychainindex.MarkerAssetKeyIndexV1,
+		supplychainindex.MarkerAssetOwnedEvalV1,
+	} {
+		if err := idxStore.MarkComplete(ctx, marker); err != nil {
+			t.Fatalf("MarkComplete(%s): %v", marker, err)
+		}
+	}
+
+	const (
+		gitScope = "git-repository-scope:repository:engaged-repo-1"
+		gitGen   = "gen-engaged-git-1"
+		repoID   = "repository:engaged-repo-1"
+		imgScope = "image:alpine:3.19"
+		imgGen   = "gen-engaged-img-1"
+		advScope = "vuln-intel://nvd/engaged-stage2b1"
+		advGen   = "gen-engaged-adv-1"
+	)
+
+	seedActiveFactWithSystem := func(scopeID, generationID, factID, kind, sourceSystem, payload string) {
+		t.Helper()
+		now := time.Now().UTC().Truncate(time.Second)
+		mustExecProofRow(t, ctx, admin, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, fencing_token)
+			VALUES ($1,$2,$3,$4,$1,$5,$1,$6,$6,FALSE,$7::jsonb,0)`, factID, scopeID, generationID, kind, sourceSystem, now, payload)
+	}
+
+	seedActiveScope(t, ctx, admin, gitScope, gitGen, "repository", "git")
+	seedActiveFactWithSystem(gitScope, gitGen, "repo-engaged-1", "repository", "git",
+		`{"repo_id":"`+repoID+`","name":"engaged-repo-1"}`)
+	seedActiveFactWithSystem(gitScope, gitGen, "dep-engaged-1", factload.FactKindContentEntity, "git",
+		`{"repo_id":"`+repoID+`","relative_path":"package-lock.json","entity_type":"Variable","entity_name":"lodash","entity_metadata":{"config_kind":"dependency","package_manager":"npm","dependency_name":"lodash"}}`)
+
+	// Non-derived image scope with raw os_package and scanner_worker.analysis (no scan_result_receipt).
+	seedActiveScope(t, ctx, admin, imgScope, imgGen, "image", "scanner_worker")
+	seedActiveFactWithSystem(imgScope, imgGen, "os-engaged-1", "vulnerability.os_package", "scanner_worker",
+		`{"distro":"alpine","distro_version":"3.19","package_manager":"apk","name":"openssl","arch":"x86_64","repository_class":"vendor","vendor_advisory_source":"alpine","installed_version_raw":"3.1.4-r1","purl":"pkg:apk/alpine/openssl@3.1.4-r1?arch=x86_64&distro=alpine-3.19"}`)
+	seedActiveFactWithSystem(imgScope, imgGen, "sw-analysis-engaged-1", facts.ScannerWorkerAnalysisFactKind, "scanner_worker",
+		`{"analyzer":"os_packages","target_kind":"container_image","target_locator_hash":"sha256:4444444444444444444444444444444444444444444444444444444444444444","analysis_status":"succeeded","coverage_status":"complete","result_count":1,"fact_count":1}`)
+
+	// Seed a raw advisory catalog row so LoadMatchingCatalogEnvelopes WOULD hit policy_unavailable if called!
+	seedActiveScope(t, ctx, admin, advScope, advGen, "vulnerability_intelligence", "vulnerability_intelligence")
+	seedActiveFactWithSystem(advScope, advGen, "cve-engaged-raw", "vulnerability.cve", "vulnerability_intelligence",
+		`{"cve_id":"CVE-2026-9911","advisory_id":"GHSA-eng1-0001-0001","source":"ghsa","cvss_score":8.0,"severity":"HIGH"}`)
+	seedActiveFactWithSystem(advScope, advGen, "aff-engaged-raw", "vulnerability.affected_package", "vulnerability_intelligence",
+		`{"cve_id":"CVE-2026-9911","advisory_id":"GHSA-eng1-0001-0001","source":"ghsa","ecosystem":"npm","package_name":"lodash","package_id":"npm://registry.npmjs.org/lodash","purl":"pkg:npm/lodash","vulnerable_range":"< 4.17.21","patched_version":"4.17.21"}`)
+	if _, _, err := idxStore.SyncVulnCatalogIndex(ctx, advScope, advGen, []supplychaincore.VulnCatalogPackageKey{
+		{FactID: "aff-engaged-raw", CVEID: "CVE-2026-9911", AdvisoryID: "GHSA-eng1-0001-0001", KeyKind: supplychaincore.CatalogAssetKeyKindManifestName, Ecosystem: "npm", LookupKey: "npm:lodash", Source: "ghsa"},
+	}, nil); err != nil {
+		t.Fatalf("SyncVulnCatalogIndex: %v", err)
+	}
+
+	writer := &captureOnlyImpactWriter{}
+	handler := supplychaincore.SupplyChainImpactHandler{
+		FencingTokenIssuer:              PostgresSupplyChainImpactFencingTokenIssuer{DB: sqldb},
+		FactLoader:                      NewFactStore(sqldb),
+		AuthorizedEvidenceLoader:        NewAuthorizedSupplyChainImpactEvidenceLoader(sqldb),
+		RequireAuthorizedEvidenceLoader: true,
+		Writer:                          writer,
+		CatalogAssetIndex:               idxStore,
+		AssetIndexBackfillEnabled:       true,
+		AssetOwnedEvaluationEnabled:     true,
+	}
+
+	if _, err := handler.Handle(ctx, reducercontract.Intent{
+		IntentID:     "intent:engaged-git",
+		ScopeID:      gitScope,
+		GenerationID: gitGen,
+		SourceSystem: "git",
+		Domain:       reducercontract.DomainSupplyChainImpact,
+		Cause:        "engaged Stage 2B-1 git scope proof",
+	}); err != nil {
+		t.Fatalf("Handle(git-repository-scope) under ProtectionEngaged failed: %v", err)
+	}
+	var syncedGitKeys int
+	if err := admin.QueryRowContext(ctx, `SELECT count(*) FROM asset_dependency_keys WHERE asset_scope_id = $1`, gitScope).Scan(&syncedGitKeys); err != nil {
+		t.Fatalf("query asset_dependency_keys for gitScope: %v", err)
+	}
+	if syncedGitKeys == 0 {
+		t.Fatalf("asset_dependency_keys = 0 for %s after engaged git pass, want > 0", gitScope)
+	}
+
+	if _, err := handler.Handle(ctx, reducercontract.Intent{
+		IntentID:     "intent:engaged-img",
+		ScopeID:      imgScope,
+		GenerationID: imgGen,
+		SourceSystem: "scanner_worker",
+		Domain:       reducercontract.DomainSupplyChainImpact,
+		Cause:        "engaged Stage 2B-1 non-derived image scope proof",
+	}); err != nil {
+		t.Fatalf("Handle(non-derived image:) under ProtectionEngaged failed: %v", err)
+	}
+	if writer.calls != 2 {
+		t.Fatalf("writer calls = %d, want 2 (both git-repository-scope: and non-derived image: reached write cleanly)", writer.calls)
 	}
 }

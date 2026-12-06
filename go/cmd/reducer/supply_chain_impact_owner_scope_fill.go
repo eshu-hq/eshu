@@ -283,40 +283,7 @@ func runSupplyChainImpactAssetIndexBackfill(
 	}
 	probe := postgres.StableKeyFillProbe{DB: sqldb}
 	for {
-		outcome := ownerScopeFillRan
-		ran, err := withAdvisoryLeadership(ctx, database, supportsBackfillAdvisoryLockClass, assetIndexBackfillLockID,
-			func(passCtx context.Context) error {
-				deadline := time.Now().Add(ownerScopeFillPassBudget)
-				for i := 0; i < ownerScopeFillPassSteps && time.Now().Before(deadline); i++ {
-					state, probeErr := probe.Read(passCtx)
-					reason := telemetry.SupplyChainImpactOwnerScopeFillPauseProbeError
-					if probeErr == nil {
-						reason = paceCfg.Limits.PauseReason(state)
-					}
-					if reason != "" {
-						outcome = ownerScopeFillPaused
-						return nil
-					}
-					rep, stepErr := runner.RunStep(passCtx)
-					if stepErr != nil {
-						return stepErr
-					}
-					if rep.Complete {
-						outcome = ownerScopeFillComplete
-						return nil
-					}
-					if delay := paceCfg.Pace.Delay(rep.RowsWritten); delay > 0 {
-						timer := time.NewTimer(delay)
-						select {
-						case <-passCtx.Done():
-							timer.Stop()
-							return passCtx.Err()
-						case <-timer.C:
-						}
-					}
-				}
-				return nil
-			})
+		outcome, err := runAssetIndexBackfillLeaderPass(ctx, database, paceCfg, probe.Read, runner.RunStep, instruments, logger)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -326,9 +293,9 @@ func runSupplyChainImpactAssetIndexBackfill(
 			if logger != nil {
 				logger.Error("supply chain impact asset index backfill pass failed", "error", err)
 			}
-		case ran && outcome == ownerScopeFillComplete:
+		case outcome == ownerScopeFillComplete:
 			wait = ownerScopeFillCompletePoll
-		case ran && outcome == ownerScopeFillRan:
+		case outcome == ownerScopeFillRan:
 			wait = supportsBackfillFastPoll
 		}
 		timer := time.NewTimer(wait)
@@ -339,6 +306,73 @@ func runSupplyChainImpactAssetIndexBackfill(
 		case <-timer.C:
 		}
 	}
+}
+
+func runAssetIndexBackfillLeaderPass(
+	ctx context.Context,
+	database *sql.DB,
+	paceCfg ownerScopeFillConfig,
+	probeFn func(context.Context) (postgres.StableKeyFillPauseState, error),
+	stepFn func(context.Context) (supplychainindex.BackfillStepReport, error),
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) (ownerScopeFillOutcome, error) {
+	outcome := ownerScopeFillRan
+	ran, err := withAdvisoryLeadership(ctx, database, supportsBackfillAdvisoryLockClass, assetIndexBackfillLockID,
+		func(passCtx context.Context) error {
+			o, stepErr := runAssetIndexBackfillPass(passCtx, paceCfg, probeFn, stepFn, instruments, logger)
+			outcome = o
+			return stepErr
+		})
+	if err != nil {
+		return ownerScopeFillRan, err
+	}
+	if !ran {
+		return ownerScopeFillPaused, nil
+	}
+	return outcome, nil
+}
+
+func runAssetIndexBackfillPass(
+	ctx context.Context,
+	paceCfg ownerScopeFillConfig,
+	probeFn func(context.Context) (postgres.StableKeyFillPauseState, error),
+	stepFn func(context.Context) (supplychainindex.BackfillStepReport, error),
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) (ownerScopeFillOutcome, error) {
+	deadline := time.Now().Add(ownerScopeFillPassBudget)
+	for i := 0; i < ownerScopeFillPassSteps && time.Now().Before(deadline); i++ {
+		state, probeErr := probeFn(ctx)
+		reason := telemetry.SupplyChainImpactOwnerScopeFillPauseProbeError
+		if probeErr == nil {
+			reason = paceCfg.Limits.PauseReason(state)
+		}
+		if reason != "" {
+			instruments.RecordSupplyChainImpactOwnerScopeFillPause(ctx, reason)
+			if logger != nil {
+				logger.Warn("supply chain impact asset index backfill paused", "reason", reason, "error", probeErr)
+			}
+			return ownerScopeFillPaused, nil
+		}
+		rep, stepErr := stepFn(ctx)
+		if stepErr != nil {
+			return ownerScopeFillRan, stepErr
+		}
+		if rep.Complete {
+			return ownerScopeFillComplete, nil
+		}
+		if delay := paceCfg.Pace.Delay(rep.RowsWritten); delay > 0 {
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return ownerScopeFillRan, ctx.Err()
+			case <-timer.C:
+			}
+		}
+	}
+	return ownerScopeFillRan, nil
 }
 
 func startSupplyChainImpactStage2Loops(

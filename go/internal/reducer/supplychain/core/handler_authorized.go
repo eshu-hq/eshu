@@ -199,6 +199,22 @@ func (h SupplyChainImpactHandler) loadAuthorizedSupplyChainImpactEvidence(
 	staticLoaded.expansionEnvelopes += derivedFacts
 	staticLoaded.osPackageAdvisoryFacts += advisoryFacts
 	staticLoaded.scannerAnalysisScopeFacts += analysisFacts
+	if h.CatalogAssetIndex != nil && h.isAssetOwnedPass(intent) && !staticLoaded.truncation.manifestRefused &&
+		(!isOCIRegistryScopeID(intent.ScopeID) || (!staticLoaded.truncation.rounds && !staticLoaded.truncation.budget)) {
+		keySeeds := make([]facts.Envelope, 0, len(snapshot.StaticEnvelopes))
+		keySeeds = append(keySeeds, snapshot.StaticEnvelopes...)
+		for _, target := range snapshot.Targets {
+			for _, env := range target.OSPackages {
+				if env.ScopeID == intent.ScopeID {
+					keySeeds = append(keySeeds, env)
+				}
+			}
+		}
+		depKeys, cpeKeys := ExtractAssetKeys(isolateAssetOwnedEnvelopes(intent.ScopeID, keySeeds))
+		if _, _, syncErr := h.CatalogAssetIndex.SyncAssetKeys(ctx, intent.ScopeID, intent.GenerationID, depKeys, cpeKeys); syncErr != nil {
+			return supplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("sync authorized asset keys: %w", factload.ClassifyFactLoadError(syncErr))
+		}
+	}
 	return staticLoaded, timing, nil
 }
 

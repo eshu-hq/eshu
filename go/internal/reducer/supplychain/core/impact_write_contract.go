@@ -192,6 +192,10 @@ type SupplyChainImpactWriteResult struct {
 	// (#11743). Set by the handler through withFanOutAffectedProducts; writers
 	// never set it.
 	fanOutAffectedProducts []supplychainmodel.AffectedProduct
+	// skipVulnIntelHolders filters out redundant vuln-intel:// holder scopes
+	// during asset-owned post-write fan-out when Stage 2B-1 cutover is ready,
+	// while keeping replay/owed/full-pass state cleanup and cross-asset reopens.
+	skipVulnIntelHolders bool
 }
 
 // SupplyChainImpactWriter persists reducer-owned impact findings.

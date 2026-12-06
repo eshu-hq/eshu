@@ -90,6 +90,12 @@ type SupplyChainImpactFactFilter struct {
 	// kept and the loader returns what it has; the pass is then partial under
 	// the evidence_budget cause. Zero means unlimited.
 	PayloadBytesLimit int64
+	// AssetOwnedOnly restricts active evidence loading to own/attached asset
+	// evidence so fleet-wide foreign consumer branches do not consume budget
+	// during asset-owned evaluation (#11943 Stage 2B-1).
+	AssetOwnedOnly bool
+	// OwnerScopeID identifies the owning asset scope when AssetOwnedOnly is set.
+	OwnerScopeID string
 }
 
 type activeSupplyChainImpactFactLoader interface {

@@ -6,6 +6,7 @@ package core
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -15,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -31,6 +33,7 @@ type fakeCatalogAssetIndexPort struct {
 	lastInvCVEs       []string
 	lastInvPkgKeys    []VulnCatalogPackageKey
 	lastInvCPEKeys    []VulnCatalogCPEKey
+	invalidateErr     error
 }
 
 func (f *fakeCatalogAssetIndexPort) IsAssetOwnedEvalReady(context.Context) (bool, error) {
@@ -66,6 +69,9 @@ func (f *fakeCatalogAssetIndexPort) InvalidateImpactedAssets(_ context.Context, 
 	f.lastInvCVEs = append([]string(nil), cveIDs...)
 	f.lastInvPkgKeys = append([]VulnCatalogPackageKey(nil), pkgKeys...)
 	f.lastInvCPEKeys = append([]VulnCatalogCPEKey(nil), cpeKeys...)
+	if f.invalidateErr != nil {
+		return CatalogAssetInvalidationResult{}, f.invalidateErr
+	}
 	return CatalogAssetInvalidationResult{PackageTargets: 2, TotalTargets: 2, Inserted: 2}, nil
 }
 
@@ -369,5 +375,255 @@ func TestIsolateAssetOwnedEnvelopesDropsForeignConsumers(t *testing.T) {
 		if env.FactID == "foreign-dep" || env.FactID == "foreign-sbom" || env.FactID == "foreign-os" {
 			t.Errorf("foreign consumer fact %q leaked into asset-owned pass", env.FactID)
 		}
+	}
+}
+
+func TestAssetIndexAuthorizedStaticOnlySkipsRawCatalogAndOSInjection(t *testing.T) {
+	t.Parallel()
+
+	port := &fakeCatalogAssetIndexPort{
+		assetEvalReady: true,
+		catalogEnvelopes: []facts.Envelope{
+			{FactID: "raw-cve", ScopeID: "vuln-intel://nvd/cve", FactKind: chain.VulnerabilityCVEFactKind},
+		},
+	}
+	loader := &stubSupplyChainImpactFactLoader{
+		scopeFacts: []facts.Envelope{
+			{
+				FactID:   "os-1",
+				ScopeID:  "image:alpine:3.19",
+				FactKind: chain.VulnerabilityOSPackageFactKind,
+				Payload:  map[string]any{"name": "openssl", "package_id": "pkg:apk/alpine/openssl"},
+			},
+		},
+	}
+	h := SupplyChainImpactHandler{
+		FactLoader:                  loader,
+		CatalogAssetIndex:           port,
+		AssetIndexBackfillEnabled:   true,
+		AssetOwnedEvaluationEnabled: true,
+		authorizedStaticOnly:        true,
+	}
+
+	// Non-derived image scope: must NOT inject raw osFacts or call LoadMatchingCatalogEnvelopes or SyncAssetKeys.
+	imgIntent := reducercontract.Intent{ScopeID: "image:alpine:3.19", GenerationID: "gen-img-1", Domain: reducercontract.DomainSupplyChainImpact}
+	envs, refused, err := h.loadAssetOwnedScopeSeeds(context.Background(), imgIntent, nil)
+	if err != nil || refused {
+		t.Fatalf("loadAssetOwnedScopeSeeds(image) = (%v, %v), want nil/false", err, refused)
+	}
+	if len(envs) != 0 {
+		t.Fatalf("authorizedStaticOnly injected %d raw envelopes on image scope, want 0: %+v", len(envs), envs)
+	}
+	if port.loadCatalogCalls != 0 || port.syncAssetCalls != 0 {
+		t.Fatalf("authorizedStaticOnly called catalog=%d syncAsset=%d, want 0/0", port.loadCatalogCalls, port.syncAssetCalls)
+	}
+
+	// OCI scope: syncOCIAttachedAssetKeysAndCatalog must return untouched envelopes without SyncAssetKeys or LoadMatchingCatalogEnvelopes.
+	ociIntent := reducercontract.Intent{ScopeID: "oci_registry:ghcr.io/acme/web", GenerationID: "gen-oci-1", Domain: reducercontract.DomainSupplyChainImpact}
+	ociSeeds := []facts.Envelope{{
+		FactID:   "sbom-1",
+		ScopeID:  "sbom://acme/web",
+		FactKind: chain.SBOMComponentFactKind,
+		Payload:  map[string]any{"document_id": "doc-1", "package_id": "npm://registry.npmjs.org/lodash"},
+	}}
+	budget := newSupplyChainImpactEvidenceBudget(100)
+	var trunc supplyChainImpactTruncation
+	gotOCI, err := h.syncOCIAttachedAssetKeysAndCatalog(context.Background(), ociIntent, ociSeeds, budget, &trunc)
+	if err != nil || len(gotOCI) != len(ociSeeds) {
+		t.Fatalf("syncOCIAttachedAssetKeysAndCatalog = (%d, %v), want (%d, nil)", len(gotOCI), err, len(ociSeeds))
+	}
+	if port.loadCatalogCalls != 0 || port.syncAssetCalls != 0 {
+		t.Fatalf("OCI authorizedStaticOnly called catalog=%d syncAsset=%d, want 0/0", port.loadCatalogCalls, port.syncAssetCalls)
+	}
+}
+
+func TestExtractAssetKeysSBTManifestMapsToMavenEcosystem(t *testing.T) {
+	t.Parallel()
+
+	depKeys, _ := ExtractAssetKeys([]facts.Envelope{
+		{
+			FactID:   "sbt-none",
+			ScopeID:  "git-repository-scope:repository:scala-svc",
+			FactKind: factload.FactKindContentEntity,
+			Payload: map[string]any{
+				"repo_id":       "repository:scala-svc",
+				"relative_path": "build.sbt",
+				"entity_type":   "Variable",
+				"entity_name":   "org.slf4j:slf4j-api",
+				"entity_metadata": map[string]any{
+					"config_kind":       "dependency",
+					"package_manager":   "sbt",
+					"sbt_cross_version": "none",
+				},
+			},
+		},
+		{
+			FactID:   "sbt-binary",
+			ScopeID:  "git-repository-scope:repository:scala-svc",
+			FactKind: factload.FactKindContentEntity,
+			Payload: map[string]any{
+				"repo_id":       "repository:scala-svc",
+				"relative_path": "build.sbt",
+				"entity_type":   "Variable",
+				"entity_name":   "org.typelevel:cats-core",
+				"entity_metadata": map[string]any{
+					"config_kind":         "dependency",
+					"package_manager":     "sbt",
+					"sbt_cross_version":   "binary",
+					"sbt_binary_artifact": "org.typelevel:cats-core_2.13",
+				},
+			},
+		},
+	})
+	var foundNone, foundBinary bool
+	for _, k := range depKeys {
+		if k.KeyKind == CatalogAssetKeyKindManifestName && k.Ecosystem == "maven" && k.LookupKey == "maven:org.slf4j:slf4j-api" {
+			foundNone = true
+		}
+		if k.KeyKind == CatalogAssetKeyKindManifestName && k.Ecosystem == "maven" && k.LookupKey == "maven:org.typelevel:cats-core_2.13" {
+			foundBinary = true
+		}
+	}
+	if !foundNone || !foundBinary {
+		t.Fatalf("sbt manifest did not map both cross-version forms to ecosystem=maven: %+v", depKeys)
+	}
+}
+
+func TestExtractVulnInvalidationCVEIDsHandlesEPSSKEVTombstones(t *testing.T) {
+	t.Parallel()
+
+	cves := ExtractVulnInvalidationCVEIDs([]facts.Envelope{
+		{FactID: "epss-1", FactKind: chain.VulnerabilityEPSSScoreFactKind, IsTombstone: true, Payload: map[string]any{"cve": "CVE-2026-9001"}},
+		{FactID: "kev-1", FactKind: chain.VulnerabilityKnownExploitedFactKind, Payload: map[string]any{"cve_id": "CVE-2026-9002"}},
+	})
+	if !slices.Contains(cves, "CVE-2026-9001") || !slices.Contains(cves, "CVE-2026-9002") {
+		t.Fatalf("ExtractVulnInvalidationCVEIDs = %v, want CVE-2026-9001 and CVE-2026-9002", cves)
+	}
+}
+
+func TestPostWriteFanOutUnderCutoverPreservesCleanupAndCrossAssetReopen(t *testing.T) {
+	t.Parallel()
+
+	port := &fakeCatalogAssetIndexPort{assetEvalReady: true, cutoverReady: true}
+	fanOut := &stubFanOut{
+		holders:     []string{"vuln-intel://nvd/cve", "oci_registry:ghcr.io/acme/web"},
+		clearResult: true,
+		payload: map[string]any{
+			PayloadKeyFanOutOwed:   true,
+			PayloadKeyFanOutOrigin: map[string]any{"scope_id": "vuln-intel://nvd/cve", "generation_id": "g0", "cves": []any{"CVE-2026-9999"}},
+		},
+	}
+	h := SupplyChainImpactHandler{
+		FanOut:                      fanOut,
+		CatalogAssetIndex:           port,
+		AssetIndexBackfillEnabled:   true,
+		AssetOwnedEvaluationEnabled: true,
+		VulnIntelCutoverEnabled:     true,
+	}
+	intent := reducercontract.Intent{
+		IntentID:     "i-sbom",
+		ScopeID:      "sbom-attestation:doc-1",
+		GenerationID: "gen-sbom-2",
+		Domain:       reducercontract.DomainSupplyChainImpact,
+		Payload:      fanOut.payload,
+	}
+	loaded := supplyChainImpactLoadedEvidence{
+		scopeFactKinds: []string{chain.SBOMComponentFactKind},
+	}
+	writeRes := SupplyChainImpactWriteResult{
+		FactsRetracted:        1,
+		ChangedCVEIDs:         []string{"CVE-2026-1001"},
+		DerivedCVEIDs:         []string{"CVE-2026-1001"},
+		IdentityChangedCVEIDs: []string{"CVE-2026-1001"},
+		IdentityReported:      true,
+		EvidenceComplete:      true,
+	}
+	res, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, loaded, nil, writeRes, 42, inFlightAtLoadEnd{})
+	if err != nil {
+		t.Fatalf("postWriteFanOutAndInvalidate() error = %v", err)
+	}
+	if !res.replayCleared || len(fanOut.clearCalls) != 1 {
+		t.Fatalf("replayCleared=%v clearCalls=%d, want ClearReplayFlagIfStampSeen to run and clear on cutover asset pass", res.replayCleared, len(fanOut.clearCalls))
+	}
+	if _, stillOwed := fanOut.payload[PayloadKeyFanOutOwed]; stillOwed {
+		t.Fatal("PayloadKeyFanOutOwed was not cleared under cutover")
+	}
+	if _, stillStamped := fanOut.payload[PayloadKeyFanOutOrigin]; stillStamped {
+		t.Fatal("PayloadKeyFanOutOrigin was not consumed under cutover")
+	}
+	if slices.Contains(fanOut.reopened, "vuln-intel://nvd/cve") {
+		t.Fatalf("vuln-intel:// holder should be skipped under cutover: %v", fanOut.reopened)
+	}
+	if !slices.Contains(fanOut.reopened, "oci_registry:ghcr.io/acme/web") {
+		t.Fatalf("attached oci_registry holder must still reopen on sbom-attestation retraction: %v", fanOut.reopened)
+	}
+
+	// Cutover active suppression invalidation error must propagate instead of swallowing.
+	port.invalidateErr = errors.New("db unavailable")
+	supIntent := reducercontract.Intent{ScopeID: "operator:vulnerability_suppressions", GenerationID: "gen-op-2"}
+	if err := h.invalidateOperatorSuppressionAssets(context.Background(), supIntent, nil, SupplyChainImpactWriteResult{ChangedCVEIDs: []string{"CVE-2026-1001"}}, true); err == nil {
+		t.Fatal("invalidateOperatorSuppressionAssets() under cutover swallowed error, want error")
+	}
+}
+
+func TestIsolateAssetOwnedEnvelopesPreservesSecurityAlertByRepositoryName(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			FactID:   "alert-by-name",
+			ScopeID:  "security-alert:acme/widget",
+			FactKind: facts.SecurityAlertRepositoryAlertFactKind,
+			Payload: map[string]any{
+				"provider":          "github_dependabot",
+				"provider_alert_id": "1",
+				"repository_name":   "acme/widget",
+				"package_id":        "npm://registry.npmjs.org/lodash",
+			},
+		},
+		{
+			FactID:   "matched-cons",
+			ScopeID:  "git-repository-scope:repository:r-widget",
+			FactKind: correlation.PackageConsumptionFactKind,
+			Payload: map[string]any{
+				"repository_id":   "repository:r-widget",
+				"repository_name": "acme/widget",
+				"package_id":      "npm://registry.npmjs.org/lodash",
+			},
+		},
+		{
+			FactID:   "matched-manifest",
+			ScopeID:  "git-repository-scope:repository:r-widget",
+			FactKind: factload.FactKindContentEntity,
+			Payload: map[string]any{
+				"repo_id":         "repository:r-widget",
+				"repository_name": "acme/widget",
+				"relative_path":   "package-lock.json",
+				"entity_type":     "Variable",
+				"entity_name":     "lodash",
+				"entity_metadata": map[string]any{"config_kind": "dependency", "package_manager": "npm"},
+			},
+		},
+		{
+			FactID:   "unrelated-cons",
+			ScopeID:  "git-repository-scope:repository:r-other",
+			FactKind: correlation.PackageConsumptionFactKind,
+			Payload: map[string]any{
+				"repository_id":   "repository:r-other",
+				"repository_name": "acme/other",
+				"package_id":      "npm://registry.npmjs.org/lodash",
+			},
+		},
+	}
+	got := isolateAssetOwnedEnvelopes("security-alert:acme/widget", envelopes)
+	ids := make([]string, 0, len(got))
+	for _, env := range got {
+		ids = append(ids, env.FactID)
+	}
+	if !slices.Contains(ids, "matched-cons") || !slices.Contains(ids, "matched-manifest") {
+		t.Fatalf("isolateAssetOwnedEnvelopes dropped RepositoryName correlations: %v", ids)
+	}
+	if slices.Contains(ids, "unrelated-cons") {
+		t.Fatalf("isolateAssetOwnedEnvelopes leaked unrelated repo: %v", ids)
 	}
 }

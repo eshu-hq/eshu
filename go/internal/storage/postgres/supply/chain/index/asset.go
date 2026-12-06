@@ -4,9 +4,11 @@
 package index
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -75,6 +77,22 @@ WHERE k.asset_scope_id = $1
 DELETE FROM asset_cpe_keys
 WHERE asset_scope_id = $1`
 
+	advisoryLockAssetKeysSQL = `SELECT pg_advisory_xact_lock(hashtextextended('eshu_asset_keys:' || $1, 0))`
+
+	checkAssetScopeActiveGenSQL = `
+SELECT COALESCE(BTRIM(active_generation_id), ''), COALESCE(BTRIM(status), '')
+FROM ingestion_scopes
+WHERE scope_id = $1`
+
+	isActiveAssetScopeGenSQL = `
+SELECT EXISTS (
+    SELECT 1
+    FROM ingestion_scopes
+    WHERE scope_id = $1
+      AND status = 'active'
+      AND active_generation_id = $2
+)`
+
 	loadAssetRepoFactsSQL = `SELECT` + factEnvelopeColumns + `
 FROM fact_records AS fact
 WHERE fact.scope_id = $1
@@ -120,31 +138,81 @@ func (s Store) SyncAssetKeys(
 	depKeys []supplychaincore.AssetDependencyKey,
 	cpeKeys []supplychaincore.AssetCPEKey,
 ) (written, deleted int64, err error) {
+	written, deleted, _, err = s.syncAssetKeys(ctx, assetScopeID, generationID, depKeys, cpeKeys)
+	return written, deleted, err
+}
+
+func (s Store) syncAssetKeys(
+	ctx context.Context,
+	assetScopeID, generationID string,
+	depKeys []supplychaincore.AssetDependencyKey,
+	cpeKeys []supplychaincore.AssetCPEKey,
+) (written, deleted int64, fenced bool, err error) {
 	if s.DB == nil {
-		return 0, 0, errors.New("catalog/asset index store database is required")
+		return 0, 0, false, errors.New("catalog/asset index store database is required")
 	}
 	assetScopeID = strings.TrimSpace(assetScopeID)
 	generationID = strings.TrimSpace(generationID)
 	if assetScopeID == "" || strings.HasPrefix(assetScopeID, derivedImageScopePrefix) || !supplychaincore.IsAssetDirtyTriggerScope(assetScopeID) {
-		return 0, 0, fmt.Errorf("asset_scope_id %q is not an owned non-derived asset scope", assetScopeID)
+		return 0, 0, false, fmt.Errorf("asset_scope_id %q is not an owned non-derived asset scope", assetScopeID)
 	}
 	beginner, ok := s.DB.(db.Beginner)
 	if !ok {
-		return 0, 0, errors.New("catalog/asset index store requires a transaction beginner")
+		return 0, 0, false, errors.New("catalog/asset index store requires a transaction beginner")
 	}
 	started := time.Now()
 	tx, err := beginner.Begin(ctx)
 	if err != nil {
 		s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
-		return 0, 0, fmt.Errorf("begin asset keys sync tx: %w", err)
+		return 0, 0, false, fmt.Errorf("begin asset keys sync tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+
+	if _, lockErr := tx.ExecContext(ctx, advisoryLockAssetKeysSQL, assetScopeID); lockErr != nil {
+		s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
+		return 0, 0, false, fmt.Errorf("lock asset_scope_id %q: %w", assetScopeID, lockErr)
+	}
+	var activeGenID, scopeStatus string
+	fenceRows, fenceErr := tx.QueryContext(ctx, checkAssetScopeActiveGenSQL, assetScopeID)
+	if fenceErr != nil {
+		s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
+		return 0, 0, false, fmt.Errorf("check asset_scope_id active generation: %w", fenceErr)
+	}
+	hasScope := fenceRows.Next()
+	if hasScope {
+		if scanErr := fenceRows.Scan(&activeGenID, &scopeStatus); scanErr != nil {
+			_ = fenceRows.Close()
+			s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
+			return 0, 0, false, fmt.Errorf("scan asset_scope_id active generation: %w", scanErr)
+		}
+	}
+	if rowsErr := fenceRows.Err(); rowsErr != nil {
+		_ = fenceRows.Close()
+		s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
+		return 0, 0, false, fmt.Errorf("read asset_scope_id active generation: %w", rowsErr)
+	}
+	_ = fenceRows.Close()
+	if !hasScope || scopeStatus != "active" || (generationID != "" && activeGenID != generationID) {
+		// Fenced out by newer/inactive scope generation: never overwrite or wipe newer keys.
+		return 0, 0, true, nil
+	}
+
+	sortedDepKeys := slices.Clone(depKeys)
+	slices.SortFunc(sortedDepKeys, func(a, b supplychaincore.AssetDependencyKey) int {
+		return cmp.Or(cmp.Compare(a.KeyKind, b.KeyKind), cmp.Compare(a.Ecosystem, b.Ecosystem), cmp.Compare(a.LookupKey, b.LookupKey))
+	})
+	depKeys = sortedDepKeys
+	sortedCPEKeys := slices.Clone(cpeKeys)
+	slices.SortFunc(sortedCPEKeys, func(a, b supplychaincore.AssetCPEKey) int {
+		return cmp.Or(cmp.Compare(a.CPEProductKey, b.CPEProductKey), cmp.Compare(a.CPE, b.CPE), cmp.Compare(a.Version, b.Version))
+	})
+	cpeKeys = sortedCPEKeys
 
 	if len(depKeys) == 0 {
 		res, execErr := tx.ExecContext(ctx, deleteAllAssetDependencyKeysSQL, assetScopeID)
 		if execErr != nil {
 			s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
-			return 0, 0, fmt.Errorf("delete all asset_dependency_keys: %w", execErr)
+			return 0, 0, false, fmt.Errorf("delete all asset_dependency_keys: %w", execErr)
 		}
 		if n, _ := res.RowsAffected(); n > 0 {
 			deleted += n
@@ -161,7 +229,7 @@ func (s Store) SyncAssetKeys(
 		res, execErr := tx.ExecContext(ctx, upsertAssetDependencyKeysSQL, assetScopeID, generationID, array.Of(kinds), array.Of(ecos), array.Of(keys))
 		if execErr != nil {
 			s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
-			return 0, 0, fmt.Errorf("upsert asset_dependency_keys: %w", execErr)
+			return 0, 0, false, fmt.Errorf("upsert asset_dependency_keys: %w", execErr)
 		}
 		if n, _ := res.RowsAffected(); n > 0 {
 			written += n
@@ -169,7 +237,7 @@ func (s Store) SyncAssetKeys(
 		delRes, execErr := tx.ExecContext(ctx, deleteStaleAssetDependencyKeysSQL, assetScopeID, array.Of(kinds), array.Of(ecos), array.Of(keys))
 		if execErr != nil {
 			s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
-			return 0, 0, fmt.Errorf("delete stale asset_dependency_keys: %w", execErr)
+			return 0, 0, false, fmt.Errorf("delete stale asset_dependency_keys: %w", execErr)
 		}
 		if n, _ := delRes.RowsAffected(); n > 0 {
 			deleted += n
@@ -180,7 +248,7 @@ func (s Store) SyncAssetKeys(
 		res, execErr := tx.ExecContext(ctx, deleteAllAssetCPEKeysSQL, assetScopeID)
 		if execErr != nil {
 			s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
-			return 0, 0, fmt.Errorf("delete all asset_cpe_keys: %w", execErr)
+			return 0, 0, false, fmt.Errorf("delete all asset_cpe_keys: %w", execErr)
 		}
 		if n, _ := res.RowsAffected(); n > 0 {
 			deleted += n
@@ -197,7 +265,7 @@ func (s Store) SyncAssetKeys(
 		res, execErr := tx.ExecContext(ctx, upsertAssetCPEKeysSQL, assetScopeID, generationID, array.Of(products), array.Of(cpes), array.Of(versions))
 		if execErr != nil {
 			s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
-			return 0, 0, fmt.Errorf("upsert asset_cpe_keys: %w", execErr)
+			return 0, 0, false, fmt.Errorf("upsert asset_cpe_keys: %w", execErr)
 		}
 		if n, _ := res.RowsAffected(); n > 0 {
 			written += n
@@ -205,7 +273,7 @@ func (s Store) SyncAssetKeys(
 		delRes, execErr := tx.ExecContext(ctx, deleteStaleAssetCPEKeysSQL, assetScopeID, array.Of(products), array.Of(cpes))
 		if execErr != nil {
 			s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
-			return 0, 0, fmt.Errorf("delete stale asset_cpe_keys: %w", execErr)
+			return 0, 0, false, fmt.Errorf("delete stale asset_cpe_keys: %w", execErr)
 		}
 		if n, _ := delRes.RowsAffected(); n > 0 {
 			deleted += n
@@ -214,12 +282,12 @@ func (s Store) SyncAssetKeys(
 
 	if err := tx.Commit(); err != nil {
 		s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
-		return 0, 0, fmt.Errorf("commit asset keys sync tx: %w", err)
+		return 0, 0, false, fmt.Errorf("commit asset keys sync tx: %w", err)
 	}
 	s.Instruments.RecordSupplyChainImpactCatalogIndexSyncDuration(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, time.Since(started))
 	s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeWritten, written)
 	s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeDeleted, deleted)
-	return written, deleted, nil
+	return written, deleted, false, nil
 }
 
 // LoadEffectiveAssetManifestEnvelopes returns the active repository fact and
@@ -243,10 +311,17 @@ func (s Store) LoadEffectiveAssetManifestEnvelopes(
 		if err != nil {
 			return nil, false, err
 		}
-		if gen.Current.BaseMissing {
+		if gen.Activation != supplychaincore.ManifestGenerationActive || gen.Current.BaseMissing || gen.Degraded {
 			return nil, true, nil
 		}
 		return overlayEffectiveManifestRows(gen.Current.Base, gen.Current.Rows), false, nil
+	}
+	active, err := queryIsActiveScopeGeneration(ctx, s.DB, scopeID, generationID)
+	if err != nil {
+		return nil, false, err
+	}
+	if !active {
+		return nil, true, nil
 	}
 	curRows, err := loadRawManifestRows(ctx, s.DB, scopeID, generationID)
 	if err != nil {
@@ -298,6 +373,24 @@ func loadRawManifestRows(ctx context.Context, q db.Queryer, scopeID, generationI
 		return nil, fmt.Errorf("load asset manifest dependency facts: %w", err)
 	}
 	return append(repos, deps...), nil
+}
+
+func queryIsActiveScopeGeneration(ctx context.Context, q db.Queryer, scopeID, generationID string) (bool, error) {
+	rows, err := q.QueryContext(ctx, isActiveAssetScopeGenSQL, scopeID, generationID)
+	if err != nil {
+		return false, fmt.Errorf("check active scope generation: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var active bool
+	if rows.Next() {
+		if err := rows.Scan(&active); err != nil {
+			return false, fmt.Errorf("scan active scope generation: %w", err)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("check active scope generation: %w", err)
+	}
+	return active, nil
 }
 
 func queryDeltaBaseGenerationID(ctx context.Context, q db.Queryer, scopeID, generationID string) (string, error) {

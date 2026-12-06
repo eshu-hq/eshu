@@ -9,6 +9,10 @@ TABLE = {
     "./internal/storage/postgres/supply/chain/index": {
         "go/internal/storage/postgres/supply/chain/index/concurrency_live_test.go": (
             "TestStage2B1ConcurrencyReplayZeroDeadlocksLive",
+            "TestStage2B1KeySyncFencingRefusalOCIAndRealReopenLive",
+        ),
+        "go/internal/storage/postgres/supply/chain/index/cutover_bench_live_test.go": (
+            "TestStage2B1CutoverThroughputAndExplainLive",
         ),
         "go/internal/storage/postgres/supply/chain/index/parity_live_test.go": (
             "TestStage2B1ExceptAllParityLive",

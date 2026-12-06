@@ -10,6 +10,7 @@ package index_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"testing"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -78,6 +79,37 @@ func seedMultiEcosystemCorpus(t *testing.T, ctx context.Context, db *sql.DB) {
 		"ecosystem": "npm", "package_name": "axios", "package_id": "npm://registry.npmjs.org/axios", "purl": "pkg:npm/axios",
 		"affected_versions": []any{"0.21.1"}, "fixed_versions": []any{"0.21.2"},
 		"affected_ranges": []any{map[string]any{"type": "SEMVER", "events": []any{map[string]any{"introduced": "0"}, map[string]any{"fixed": "0.21.2"}}}},
+	}, false)
+
+	// Go module advisory + Maven/sbt advisory (#11943 Stage 2B-1 multi-ecosystem parity).
+	seedFact(t, ctx, db, "vuln-intel://osv/multi", "gen-vi-multi-1", "cve-go-1", chain.VulnerabilityCVEFactKind, "vulnerability_intelligence", map[string]any{
+		"cve_id": "CVE-2026-6006", "advisory_id": "GO-2026-6006", "source": "osv", "cvss_score": 7.9, "severity": "HIGH",
+	}, false)
+	seedFact(t, ctx, db, "vuln-intel://osv/multi", "gen-vi-multi-1", "aff-go-1", chain.VulnerabilityAffectedPackageFactKind, "vulnerability_intelligence", map[string]any{
+		"cve_id": "CVE-2026-6006", "advisory_id": "GO-2026-6006", "source": "osv",
+		"ecosystem": "Go", "package_name": "golang.org/x/net", "package_id": "gomod://proxy.golang.org/golang.org/x/net", "purl": "pkg:golang/golang.org/x/net",
+		"affected_versions": []any{"v0.19.0"}, "fixed_versions": []any{"v0.23.0"},
+		"affected_ranges": []any{map[string]any{"type": "SEMVER", "events": []any{map[string]any{"introduced": "0"}, map[string]any{"fixed": "0.23.0"}}}},
+	}, false)
+
+	seedFact(t, ctx, db, "vuln-intel://osv/multi", "gen-vi-multi-1", "cve-mvn-1", chain.VulnerabilityCVEFactKind, "vulnerability_intelligence", map[string]any{
+		"cve_id": "CVE-2026-7007", "advisory_id": "GHSA-mvn1-0007-0007", "source": "ghsa", "cvss_score": 8.1, "severity": "HIGH",
+	}, false)
+	seedFact(t, ctx, db, "vuln-intel://osv/multi", "gen-vi-multi-1", "aff-mvn-1", chain.VulnerabilityAffectedPackageFactKind, "vulnerability_intelligence", map[string]any{
+		"cve_id": "CVE-2026-7007", "advisory_id": "GHSA-mvn1-0007-0007", "source": "ghsa",
+		"ecosystem": "Maven", "package_name": "org.typelevel:cats-core", "package_id": "maven://repo1.maven.org/maven2/org.typelevel:cats-core", "purl": "pkg:maven/org.typelevel/cats-core",
+		"affected_versions": []any{"2.9.0"}, "fixed_versions": []any{"2.10.0"},
+		"affected_ranges": []any{map[string]any{"type": "ECOSYSTEM", "events": []any{map[string]any{"introduced": "0"}, map[string]any{"fixed": "2.10.0"}}}},
+	}, false)
+
+	seedFact(t, ctx, db, "vuln-intel://osv/multi", "gen-vi-multi-1", "cve-sbt-1", chain.VulnerabilityCVEFactKind, "vulnerability_intelligence", map[string]any{
+		"cve_id": "CVE-2026-7008", "advisory_id": "GHSA-sbt1-0008-0008", "source": "ghsa", "cvss_score": 7.4, "severity": "HIGH",
+	}, false)
+	seedFact(t, ctx, db, "vuln-intel://osv/multi", "gen-vi-multi-1", "aff-sbt-1", chain.VulnerabilityAffectedPackageFactKind, "vulnerability_intelligence", map[string]any{
+		"cve_id": "CVE-2026-7008", "advisory_id": "GHSA-sbt1-0008-0008", "source": "ghsa",
+		"ecosystem": "Maven", "package_name": "org.slf4j:slf4j-api", "package_id": "maven://repo1.maven.org/maven2/org.slf4j:slf4j-api", "purl": "pkg:maven/org.slf4j/slf4j-api",
+		"affected_versions": []any{"2.0.9"}, "fixed_versions": []any{"2.0.12"},
+		"affected_ranges": []any{map[string]any{"type": "ECOSYSTEM", "events": []any{map[string]any{"introduced": "0"}, map[string]any{"fixed": "2.0.12"}}}},
 	}, false)
 
 	seedScopeGen(t, ctx, db, "vuln-intel://nvd/cpe", "vulnerability_intelligence", "vulnerability_intelligence", "gen-vi-nvd-1", "", false, "", true)
@@ -162,6 +194,21 @@ func seedMultiEcosystemCorpus(t *testing.T, ctx context.Context, db *sql.DB) {
 		"repo_id": "repository:repo-git-delta", "relative_path": "requirements.txt",
 		"entity_type": "Variable", "entity_name": "pyyaml",
 		"entity_metadata": map[string]any{"config_kind": "dependency", "package_manager": "pypi", "installed_version": "5.3.1", "lockfile": true},
+	}, false)
+	seedFact(t, ctx, db, "git-repository-scope:repository:repo-git-delta", "gen-git-2", "dep-gomod-2", factload.FactKindContentEntity, "git", map[string]any{
+		"repo_id": "repository:repo-git-delta", "relative_path": "go.mod",
+		"entity_type": "Variable", "entity_name": "golang.org/x/net",
+		"entity_metadata": map[string]any{"config_kind": "dependency", "package_manager": "gomod", "installed_version": "v0.19.0", "lockfile": true},
+	}, false)
+	seedFact(t, ctx, db, "git-repository-scope:repository:repo-git-delta", "gen-git-2", "dep-sbt-2", factload.FactKindContentEntity, "git", map[string]any{
+		"repo_id": "repository:repo-git-delta", "relative_path": "build.sbt",
+		"entity_type": "Variable", "entity_name": "org.slf4j:slf4j-api",
+		"entity_metadata": map[string]any{"config_kind": "dependency", "package_manager": "sbt", "sbt_cross_version": "none", "installed_version": "2.0.9", "lockfile": true},
+	}, false)
+	seedFact(t, ctx, db, "git-repository-scope:repository:repo-git-delta", "gen-git-2", "dep-maven-2", factload.FactKindContentEntity, "git", map[string]any{
+		"repo_id": "repository:repo-git-delta", "relative_path": "pom.xml",
+		"entity_type": "Variable", "entity_name": "org.typelevel:cats-core",
+		"entity_metadata": map[string]any{"config_kind": "dependency", "package_manager": "maven", "installed_version": "2.9.0", "lockfile": true},
 	}, false)
 
 	// 3. SBOM + CPE scopes (sbom:// and sbom-attestation:)
@@ -342,27 +389,7 @@ func TestStage2B1ExceptAllParityLive(t *testing.T) {
 		t.Fatalf("NewInstruments: %v", err)
 	}
 	stage2bHandler, idxStore, _ := newImpactHandler(stage2bDB, inst, true, true, true)
-	ownerV2 := postgres.SupplyChainImpactOwnerScopeFill{
-		DB:         postgres.SQLDB{DB: stage2bDB},
-		MarkerName: postgres.SupplyChainImpactOwnerScopeFillV2Marker,
-	}
-	runner := supplychainindex.BackfillRunner{
-		Store:     idxStore,
-		ChunkSize: 10,
-		OwnerScopeV2Fn: func(stepCtx context.Context) (bool, int64, error) {
-			rep, err := ownerV2.RunStep(stepCtx)
-			return rep.Complete, rep.Filled, err
-		},
-	}
-	for i := 0; i < 50; i++ {
-		rep, err := runner.RunStep(ctx)
-		if err != nil {
-			t.Fatalf("BackfillRunner.RunStep(%d) error = %v", i, err)
-		}
-		if rep.Complete {
-			break
-		}
-	}
+	runStage2B1BackfillAndDrain(t, ctx, stage2bDB, idxStore, 10)
 	if ready, err := idxStore.IsCutoverReady(ctx); err != nil || !ready {
 		t.Fatalf("IsCutoverReady = (%v, %v), want (true, nil)", ready, err)
 	}
@@ -451,6 +478,64 @@ func TestStage2B1ExceptAllParityLive(t *testing.T) {
 	runImpactIntent(t, ctx, stage2bDB, stage2bHandler, "scanner-worker:alpine-nodigest", "gen-sw-1", nil)
 	rebuildWinners(t, ctx, stage2bDB)
 	assertExceptAllZeroZero(t, ctx, legacyDB, stage2bDB, "phase2-after-advisory-retraction")
+
+	// --- Phase 3: EPSS & KEV Retractions under VULN_INTEL_CUTOVER_ENABLED=true (#11943 P1 #4) ---
+	for _, targetDB := range []*sql.DB{legacyDB, stage2bDB} {
+		seedScopeGen(t, ctx, targetDB, "vuln-intel://first/epss", "vulnerability_intelligence", "vulnerability_intelligence", "gen-vi-epss-2", "", false, "", true)
+		seedScopeGen(t, ctx, targetDB, "vuln-intel://cisa/kev", "vulnerability_intelligence", "vulnerability_intelligence", "gen-vi-kev-2", "", false, "", true)
+	}
+	runImpactIntent(t, ctx, legacyDB, legacyHandler, "vuln-intel://first/epss", "gen-vi-epss-2", nil)
+	runImpactIntent(t, ctx, legacyDB, legacyHandler, "vuln-intel://cisa/kev", "gen-vi-kev-2", nil)
+	// Legacy Stage 1 relies on fan-out reopening holder scopes so they rescore without EPSS/KEV.
+	for _, holder := range [][2]string{
+		{"vuln-intel://osv/multi", "gen-vi-multi-1"},
+		{"sbom://acme/web", "gen-sbom-1"},
+		{"oci_registry:ghcr.io/acme/web", "gen-oci-1"},
+		{"security_alert:acme/repo-git-delta", "gen-alert-1"},
+		{"package_registry:npm/lodash", "gen-pkgreg-1"},
+	} {
+		runImpactIntent(t, ctx, legacyDB, legacyHandler, holder[0], holder[1], nil)
+	}
+	rebuildWinners(t, ctx, legacyDB)
+
+	if _, err := stage2bDB.ExecContext(ctx, `DELETE FROM supply_chain_impact_asset_dirty_triggers`); err != nil {
+		t.Fatalf("clear dirty triggers before epss/kev retraction: %v", err)
+	}
+	runImpactIntent(t, ctx, stage2bDB, stage2bHandler, "vuln-intel://first/epss", "gen-vi-epss-2", nil)
+	epssTriggers, err := postgres.ListAssetDirtyTriggers(ctx, postgres.SQLDB{DB: stage2bDB}, 100)
+	if err != nil {
+		t.Fatalf("ListAssetDirtyTriggers(epss): %v", err)
+	}
+	if !triggerListContains(epssTriggers, "git-repository-scope:repository:repo-git-delta") {
+		t.Fatalf("EPSS retraction did not enqueue dirty trigger for owning repo: %+v", epssTriggers)
+	}
+	if _, err := stage2bDB.ExecContext(ctx, `DELETE FROM supply_chain_impact_asset_dirty_triggers`); err != nil {
+		t.Fatalf("clear dirty triggers before kev retraction: %v", err)
+	}
+	runImpactIntent(t, ctx, stage2bDB, stage2bHandler, "vuln-intel://cisa/kev", "gen-vi-kev-2", nil)
+	kevTriggers, err := postgres.ListAssetDirtyTriggers(ctx, postgres.SQLDB{DB: stage2bDB}, 100)
+	if err != nil {
+		t.Fatalf("ListAssetDirtyTriggers(kev): %v", err)
+	}
+	if !triggerListContains(kevTriggers, "git-repository-scope:repository:repo-git-delta") {
+		t.Fatalf("KEV retraction did not enqueue dirty trigger for owning repo: %+v", kevTriggers)
+	}
+	runImpactIntent(t, ctx, stage2bDB, stage2bHandler, "git-repository-scope:repository:repo-git-delta", "gen-git-2", nil)
+	runImpactIntent(t, ctx, stage2bDB, stage2bHandler, "sbom://acme/web", "gen-sbom-1", nil)
+	runImpactIntent(t, ctx, stage2bDB, stage2bHandler, "oci_registry:ghcr.io/acme/web", "gen-oci-1", nil)
+	runImpactIntent(t, ctx, stage2bDB, stage2bHandler, "security_alert:acme/repo-git-delta", "gen-alert-1", nil)
+	runImpactIntent(t, ctx, stage2bDB, stage2bHandler, "package_registry:npm/lodash", "gen-pkgreg-1", nil)
+	rebuildWinners(t, ctx, stage2bDB)
+	assertExceptAllZeroZero(t, ctx, legacyDB, stage2bDB, "phase3-after-epss-and-kev-retraction")
+}
+
+func triggerListContains(triggers []supplychaincore.AssetDirtyTriggerRow, scopeID string) bool {
+	for _, tr := range triggers {
+		if tr.AssetScopeID == scopeID {
+			return true
+		}
+	}
+	return false
 }
 
 func TestStage2B1NegativeAndLifecycleProofsLive(t *testing.T) {
@@ -614,5 +699,88 @@ SELECT NOT EXISTS (
 	})
 	if _, ok := projectorimpact.BuildSupplyChainImpactReducerIntent("image:alpine:3.19", "gen-img-warn", warnLookup); ok {
 		t.Fatal("scanner_worker.warning enqueued a retracting supply_chain_impact intent")
+	}
+
+	// 7. Fail-closed IsCutoverReady negative proofs (#11943 P1 #6):
+	//    IsCutoverReady MUST be false when owner_scope_fill_v2 is incomplete OR
+	//    when stage2b1_backfill triggers are still undrained.
+	ctxNeg, negDB := openStage2B1LiveDB(t, "s2b1_neg_cutover")
+	negSQLDB := postgres.SQLDB{DB: negDB}
+	negStore := supplychainindex.NewStore(negSQLDB)
+	for _, m := range []string{
+		supplychainindex.MarkerVulnCatalogIndexV1,
+		supplychainindex.MarkerAssetKeyIndexV1,
+		supplychainindex.MarkerAssetOwnedEvalV1,
+	} {
+		if err := negStore.MarkComplete(ctxNeg, m); err != nil {
+			t.Fatalf("neg MarkComplete(%s): %v", m, err)
+		}
+	}
+	if ready, err := negStore.IsCutoverReady(ctxNeg); err != nil || ready {
+		t.Fatalf("IsCutoverReady without owner_scope_fill_v2 = (%v, %v), want (false, nil)", ready, err)
+	}
+	if _, err := negDB.ExecContext(ctxNeg, `
+INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at, updated_at)
+VALUES ($1, 1, NOW(), NOW())
+ON CONFLICT (marker_name) DO UPDATE SET contract_version = 1, completed_at = NOW()`,
+		postgres.SupplyChainImpactOwnerScopeFillV2Marker); err != nil {
+		t.Fatalf("seed owner_scope_fill_v2 complete: %v", err)
+	}
+	if _, err := negDB.ExecContext(ctxNeg, `
+INSERT INTO supply_chain_impact_asset_dirty_triggers (asset_scope_id, dirty_version, trigger_reason, source_scope_id)
+VALUES ('git-repository-scope:repository:pending-eval', 1, 'stage2b1_backfill', 'backfill://stage2b1')`); err != nil {
+		t.Fatalf("seed undrained backfill dirty trigger: %v", err)
+	}
+	if ready, err := negStore.IsCutoverReady(ctxNeg); err != nil || ready {
+		t.Fatalf("IsCutoverReady with undrained stage2b1_backfill dirty trigger = (%v, %v), want (false, nil)", ready, err)
+	}
+	if _, err := negDB.ExecContext(ctxNeg, `DELETE FROM supply_chain_impact_asset_dirty_triggers WHERE trigger_reason = 'stage2b1_backfill'`); err != nil {
+		t.Fatalf("drain stage2b1_backfill trigger: %v", err)
+	}
+	if ready, err := negStore.IsCutoverReady(ctxNeg); err != nil || !ready {
+		t.Fatalf("IsCutoverReady after v2 + trigger drain = (%v, %v), want (true, nil)", ready, err)
+	}
+
+	// 8. Asset-owned EvidenceBudget isolation proof (#11943 P1 #7):
+	//    With EvidenceBudget=8 and 20 foreign repositories consuming lodash,
+	//    evaluating one owned repo must NOT truncate on budget or set partial=1.
+	ctxBud, budDB := openStage2B1LiveDB(t, "s2b1_budget")
+	const ownedBudScope = "git-repository-scope:repository:owned-bud"
+	seedScopeGen(t, ctxBud, budDB, "vuln-intel://bud/npm", "vulnerability_intelligence", "vulnerability_intelligence", "gen-bud-vi", "", false, "", true)
+	seedFact(t, ctxBud, budDB, "vuln-intel://bud/npm", "gen-bud-vi", "cve-bud-1", chain.VulnerabilityCVEFactKind, "vulnerability_intelligence", map[string]any{
+		"cve_id": "CVE-2026-8888", "advisory_id": "GHSA-bud1-0001-0001", "source": "ghsa", "cvss_score": 8.0, "severity": "HIGH",
+	}, false)
+	seedFact(t, ctxBud, budDB, "vuln-intel://bud/npm", "gen-bud-vi", "aff-bud-1", chain.VulnerabilityAffectedPackageFactKind, "vulnerability_intelligence", map[string]any{
+		"cve_id": "CVE-2026-8888", "advisory_id": "GHSA-bud1-0001-0001", "source": "ghsa",
+		"ecosystem": "npm", "package_name": "lodash", "package_id": "npm://registry.npmjs.org/lodash", "purl": "pkg:npm/lodash",
+		"vulnerable_range": "< 4.17.21", "patched_version": "4.17.21",
+	}, false)
+	seedScopeGen(t, ctxBud, budDB, ownedBudScope, "repository", "git", "gen-bud-own", "sha-own", false, "", true)
+	seedFact(t, ctxBud, budDB, ownedBudScope, "gen-bud-own", "repo-bud-own", "repository", "git", map[string]any{"repo_id": "repository:owned-bud"}, false)
+	seedFact(t, ctxBud, budDB, ownedBudScope, "gen-bud-own", "dep-bud-own", factload.FactKindContentEntity, "git", map[string]any{
+		"repo_id": "repository:owned-bud", "relative_path": "package-lock.json",
+		"entity_type": "Variable", "entity_name": "lodash",
+		"entity_metadata": map[string]any{"config_kind": "dependency", "package_manager": "npm", "dependency_name": "lodash"},
+	}, false)
+	for i := 0; i < 20; i++ {
+		fScope := fmt.Sprintf("git-repository-scope:repository:foreign-bud-%02d", i)
+		fGen := fmt.Sprintf("gen-fb-%02d", i)
+		fRepo := fmt.Sprintf("repository:foreign-bud-%02d", i)
+		seedScopeGen(t, ctxBud, budDB, fScope, "repository", "git", fGen, "sha-f", false, "", true)
+		seedFact(t, ctxBud, budDB, fScope, fGen, fmt.Sprintf("cons-fb-%02d", i), "package.consumption", "git", map[string]any{
+			"repository_id": fRepo, "ecosystem": "npm", "package_name": "lodash", "package_id": "npm://registry.npmjs.org/lodash",
+		}, false)
+	}
+	budHandler, budIdxStore, _ := newImpactHandler(budDB, nil, true, true, true)
+	budHandler.EvidenceBudget = 8
+	runStage2B1BackfillAndDrain(t, ctxBud, budDB, budIdxStore, 50)
+	resBud := runImpactIntent(t, ctxBud, budDB, budHandler, ownedBudScope, "gen-bud-own", nil)
+	if resBud.SubSignals["evidence_truncated_budget"] != 0 || resBud.SubSignals["evidence_partial"] != 0 {
+		t.Fatalf("asset-owned pass hit foreign consumer EvidenceBudget truncation: sub_signals=%+v", resBud.SubSignals)
+	}
+	rebuildWinners(t, ctxBud, budDB)
+	var budFindings int
+	if err := budDB.QueryRowContext(ctxBud, `SELECT count(*) FROM supply_chain_impact_canonical_winners WHERE owner_scope_id = $1 AND cve_id = 'CVE-2026-8888'`, ownedBudScope).Scan(&budFindings); err != nil || budFindings != 1 {
+		t.Fatalf("owned asset findings with EvidenceBudget=8 = (%d, %v), want (1, nil)", budFindings, err)
 	}
 }
