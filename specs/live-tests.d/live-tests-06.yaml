@@ -300,6 +300,11 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/fact_records_hygiene_11937_part1b_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11937 Part 1B: verifies concurrent drops 435-440, 63-byte anchor truncation, idempotent replay, and folded index plan"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/state_warning_index_live_test.go
     tag: ~
     class: verified_scheduled

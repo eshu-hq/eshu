@@ -1,0 +1,21 @@
+-- SPDX-License-Identifier: MIT
+-- Copyright (c) 2025-2026 eshu-hq
+
+-- #11937: retire fact_records_active_package_dependency_entity_idx.
+--
+-- Migration 003 created this exact (package_manager, entity_name) partial
+-- index. Migration 247 (fact_records_active_package_dependency_folded_entity_idx)
+-- created the LOWER(TRIM(entity_name) COLLATE "C") folded replacement with the
+-- identical leading package_manager key and partial predicate, serving both
+-- plain and sbt manifest dependency reads and the sbt repair scope query.
+-- This legacy exact-name index has zero production scans on QA primary (10d)
+-- and standby (3d) while occupying 4,069 MB; migration 247's folded index
+-- stays intact.
+--
+-- CONCURRENTLY so the drop never blocks writers on a populated deployment.
+-- IF EXISTS so fresh and already-dropped databases converge identically. Keep
+-- this the lone statement in the file so the migration coordinator runs it
+-- outside a transaction (coordination.IsSoleConcurrentIndexStatement).
+-- Migration 003 stays byte-identical per #7002 (recorded in
+-- replayRebuiltIndexNames).
+DROP INDEX CONCURRENTLY IF EXISTS fact_records_active_package_dependency_entity_idx;

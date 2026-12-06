@@ -397,7 +397,8 @@ var orderedBootstrapDefinitionNamesLate = []string{
 	"scanner_source_collection_start",
 	// Migration 247 (#9568) adds the partial expression index that serves
 	// the folded entity_name prefilter for registry-cased manifest rows,
-	// mirroring fact_records_active_package_dependency_entity_idx with the
+	// originally mirroring fact_records_active_package_dependency_entity_idx
+	// (retired in migration 435, #11937) with the
 	// LOWER(TRIM(entity_name) COLLATE "C") fold.
 	"fact_records_manifest_dependency_folded_entity_index",
 	// Migration 247a (#9299) adds the source stage page. It sorts after

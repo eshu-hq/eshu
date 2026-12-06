@@ -453,9 +453,10 @@ operational lessons that future storage changes still need to respect.
 ## Owned-package alias expansion evidence (#9285)
 
 Performance Evidence: the owned-package reader query keeps the same plan with
-alias expansion on: `fact_records_active_package_dependency_entity_idx` index
-scan on the raw `package_manager` expression, then the scope and generation
-nested loops. Synthetic corpus on a private PostgreSQL 18.6 (the production
+alias expansion on: `fact_records_active_package_dependency_entity_idx` (later
+retired in migration 435 for migration 247's folded twin
+`fact_records_active_package_dependency_folded_entity_idx`) index scan on the raw
+`package_manager` expression, then the scope and generation nested loops. Synthetic corpus on a private PostgreSQL 18.6 (the production
 bootstrap schema, 185,000 fact rows, 85,000 dependency facts of which 65,000 are
 active, 4% of active dependency facts Gradle, 22% of Gradle pairs sharing a
 Maven twin), `PREPARE`/`EXECUTE` with `EXPLAIN (ANALYZE, BUFFERS)`, limit 1000,

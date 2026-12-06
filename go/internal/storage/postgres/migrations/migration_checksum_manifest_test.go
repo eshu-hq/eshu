@@ -716,6 +716,14 @@ var migrationShippedChecksums = map[string]string{
 	"432_supply_chain_impact_asset_dirty_triggers_stage2b1_backfill_idx.sql": "53f22301e97b820cffd401d0937a39e36c9b17e7da825efaa9d4d2946e489484",
 	"433_fact_work_items_supply_chain_stage2b1_backfill_active_idx.sql":      "c5164d70b44cc33d7c511fc60540d465eabc0b73786895a1dcbbca37edfd3687",
 	"434_config_state_drift_repo_reopen_fingerprints.sql":                    "9980dafad94d33d6d7ed41dad81d7c2dc0eedc9a1a6fde40997599d7dde47193",
+	// #11937 Part 1B: retire six verified zero-scan non-unique fact_records
+	// indexes concurrently (438 uses the full 66-byte DDL identifier matching 003a).
+	"435_drop_fact_records_active_package_dependency_entity_idx.sql":                  "8e5829a487be030dce72980ddc05814555a4e99c8b310bdb047574bad8ef72b9",
+	"436_drop_fact_records_work_item_external_link_url_idx.sql":                       "b67d3fd565312b09cf3d42f94050fbe1b05eda61f86a70ca0be8d5d87f903080",
+	"437_drop_fact_records_container_image_identity_service_anchor_idx.sql":           "9464861716c4e2d663f58df262b877adcb17a041174884d86e712f032d784f3b",
+	"438_drop_fact_records_container_image_identity_source_repository_anchor_idx.sql": "f908ad03d913ee32ba61b49fa6b74ce92b1bcee0f2ac12e4bb39b01cc26658de",
+	"439_drop_fact_records_container_image_identity_workload_anchor_idx.sql":          "dd80e135c7dca0cd6fc2235291b63435fd42e65425067a934abf184c38adf16c",
+	"440_drop_fact_records_container_image_identity_repository_idx.sql":               "b6335428d778efc71046293d3f92b1c13f1433c70d9a00e6082431d8d4252101",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

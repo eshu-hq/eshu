@@ -417,4 +417,12 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// Migration 434 (#12217) adds config_state_drift_repo_reopen_fingerprints
 	// referencing ingestion_scopes(scope_id) ON DELETE CASCADE.
 	"config_state_drift_repo_reopen_fingerprints",
+	// Migrations 435-440 (#11937 Part 1B) retire six verified zero-scan
+	// non-unique fact_records indexes concurrently.
+	"drop_fact_records_active_package_dependency_entity_idx",
+	"drop_fact_records_work_item_external_link_url_idx",
+	"drop_fact_records_container_image_identity_service_anchor_idx",
+	"drop_fact_records_container_image_identity_source_repository_anchor_idx",
+	"drop_fact_records_container_image_identity_workload_anchor_idx",
+	"drop_fact_records_container_image_identity_repository_idx",
 }

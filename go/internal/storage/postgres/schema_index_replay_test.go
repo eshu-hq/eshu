@@ -76,8 +76,19 @@ var (
 // so their creates stay in the tree. Migrations 391-399 drop each index
 // concurrently and schema_fact_records*.go no longer creates them, so every
 // tracked install converges once and stays converged.
+// Six verified zero-scan fact_records indexes (#11937 Part 1B): migrations
+// 003 and 003a are shipped and immutable (#7002), so their creates stay in the
+// tree. Migrations 435-440 drop each index concurrently (438 using the full
+// 66-byte DDL identifier matching 003a) and schema_fact_records*.go no longer
+// creates the three Go-mirrored indexes, so every tracked install converges
+// once and stays converged.
 var replayRebuiltIndexNames = []string{
 	"fact_records_active_container_image_refs_idx",
+	"fact_records_active_package_dependency_entity_idx",
+	"fact_records_container_image_identity_repository_idx",
+	"fact_records_container_image_identity_service_anchor_idx",
+	"fact_records_container_image_identity_source_repository_anchor_idx",
+	"fact_records_container_image_identity_workload_anchor_idx",
 	"fact_records_sci_foreign_member_tokens_v4_idx",
 	"fact_records_supply_chain_impact_advisory_lookup_idx",
 	"fact_records_supply_chain_impact_finding_id_idx",
@@ -87,6 +98,7 @@ var replayRebuiltIndexNames = []string{
 	"fact_records_supply_chain_impact_priority_lookup_idx",
 	"fact_records_supply_chain_impact_repository_lookup_idx",
 	"fact_records_supply_chain_impact_status_lookup_idx",
+	"fact_records_work_item_external_link_url_idx",
 	"supply_chain_impact_finding_supports_keyed_triple_guard_idx",
 }
 

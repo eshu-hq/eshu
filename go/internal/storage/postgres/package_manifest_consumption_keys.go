@@ -323,7 +323,8 @@ var listPackageManifestConsumptionKeySBTScopeFactsSQL = strings.Replace(
 
 // listPackageManifestSBTRepairScopesSQL lists the scopes that hold an sbt
 // dependency row, after a cursor, reading the package_manager = 'sbt' prefix of
-// fact_records_active_package_dependency_entity_idx.
+// fact_records_active_package_dependency_folded_entity_idx (migration 247;
+// migration 435 retired fact_records_active_package_dependency_entity_idx, #11937).
 const listPackageManifestSBTRepairScopesSQL = `
 SELECT DISTINCT scope_id
 FROM fact_records

@@ -61,6 +61,13 @@
       "TestConfigStateDriftRepoReopenTriggerLifecycleAndExplainLive"
     ]
   },
+  "go/internal/storage/postgres/fact_records_hygiene_11937_part1b_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestFactRecords11937Part1BIndexDropsAndFoldedPlanLive"
+    ]
+  },
   "go/internal/storage/postgres/generation_retention_lease_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
