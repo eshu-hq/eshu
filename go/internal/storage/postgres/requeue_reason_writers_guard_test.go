@@ -134,6 +134,11 @@ var requeueWriterRegistry = map[string]requeueWriterEntry{
 		reason:        telemetry.RequeueReasonCrossScopeReplay,
 		justification: "cross-scope completion fanout wake, in-flight flag arm",
 	},
+	"flagConfigStateDriftInFlightReplayQuery": {
+		reason:        telemetry.RequeueReasonCrossScopeReplay,
+		reasonConst:   "telemetry.RequeueReasonCrossScopeReplay",
+		justification: "repository Terraform config change reopen, in-flight flag arm",
+	},
 }
 
 // requeueExcludedDecls names string consts, vars, or builder funcs that carry

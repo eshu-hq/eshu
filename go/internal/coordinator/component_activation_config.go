@@ -363,6 +363,9 @@ func componentActivationRuntimeConfig(
 		if err == nil {
 			_, err = checkGoModuleDerivation(collectorKind, config)
 		}
+		if err == nil {
+			_, err = checkTerraformStateActivationConfig(collectorKind, config)
+		}
 		if err != nil {
 			return "", fmt.Errorf(
 				"load component activation config block for %q: %w",

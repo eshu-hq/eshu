@@ -5,6 +5,7 @@ package coordinator //nolint:dirgate // Root owns scheduling, policy, audit, and
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
@@ -14,9 +15,11 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
+	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/component/activation"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/egress"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/planner/component/extension"
+	"github.com/eshu-hq/eshu/go/internal/coordinator/planner/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -146,12 +149,13 @@ type activationDerivedScopeCounter interface {
 
 // activationCarriesComponentConfig reports whether the registry readback keeps
 // an activation's config block as activation.Config.ComponentConfig. Only a
-// component whose coordinator plans host-derived scopes needs it: today every
-// vulnerability_intelligence activation and the Go reachability scanner. Every
+// component whose coordinator plans host-derived scopes or forwards component
+// discovery configuration needs it: vulnerability_intelligence activations,
+// terraform_state activations (#12217), and the Go reachability scanner. Every
 // other activation's stored configuration stays exactly what it was, including
 // the other scanner_worker components, so their consumers see no change.
 func activationCarriesComponentConfig(kind scope.CollectorKind, componentID string) bool {
-	if kind == scope.CollectorVulnerabilityIntelligence {
+	if kind == scope.CollectorVulnerabilityIntelligence || kind == scope.CollectorTerraformState {
 		return true
 	}
 	return kind == scope.CollectorScannerWorker && strings.TrimSpace(componentID) == scannercomponent.IDGoReachability
@@ -175,6 +179,8 @@ func (s Service) scheduleActivationDerivedScopes(
 		return s.scheduleVulnerabilityActivationDerivedScopes(ctx, observedAt, instance, config, interval)
 	case scope.CollectorScannerWorker:
 		return s.scheduleGoModuleDerivedScopes(ctx, observedAt, instance, config)
+	case scope.CollectorTerraformState:
+		return s.scheduleTerraformStateActivationDerivedScopes(ctx, observedAt, instance, config, interval)
 	default:
 		return nil
 	}
@@ -217,8 +223,88 @@ func checkActivationDocumentDerivation(kind scope.CollectorKind, configuration s
 	if _, err = checkGoModuleDerivation(kind, config); err != nil {
 		return err
 	}
+	if _, err = checkTerraformStateActivationConfig(kind, config); err != nil {
+		return err
+	}
 	_, err = checkActivationDerivation(kind, config)
 	return err
+}
+
+func checkTerraformStateActivationConfig(kind scope.CollectorKind, config activation.Config) (bool, error) {
+	if kind != scope.CollectorTerraformState {
+		return false, nil
+	}
+	trimmed := strings.TrimSpace(string(config.ComponentConfig))
+	if trimmed == "" || trimmed == "null" {
+		return false, nil
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(trimmed), &fields); err != nil {
+		return false, fmt.Errorf("terraform_state config must be a JSON object: %w", err)
+	}
+	_, hasDiscovery := fields["discovery"]
+	_, hasTargetScopes := fields["target_scopes"]
+	_, hasAWS := fields["aws"]
+	if !hasDiscovery && !hasTargetScopes && !hasAWS {
+		return false, nil
+	}
+	if err := workflow.ValidateTerraformStateCollectorConfiguration(trimmed); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (s Service) scheduleTerraformStateActivationDerivedScopes(
+	ctx context.Context,
+	observedAt time.Time,
+	instance workflow.CollectorInstance,
+	config activation.Config,
+	interval time.Duration,
+) error {
+	enabled, err := checkTerraformStateActivationConfig(instance.CollectorKind, config)
+	if err != nil {
+		return fmt.Errorf("validate terraform_state activation config for %q: %w", instance.InstanceID, err)
+	}
+	if !enabled {
+		return nil
+	}
+	if s.TerraformStatePlanner == nil {
+		return fmt.Errorf("terraform state planner is required for active terraform_state component activations")
+	}
+	planInstance := instance
+	planInstance.Configuration = string(config.ComponentConfig)
+	planKey := s.scheduledPlanKey(instance, observedAt, interval)
+	run, items, err := s.TerraformStatePlanner.PlanTerraformStateWork(ctx, tfstate.PlanRequest{
+		Instance:   planInstance,
+		ObservedAt: observedAt,
+		PlanKey:    planKey,
+	})
+	if err != nil {
+		if terraformstate.IsWaitingOnGitGeneration(err) {
+			s.logTerraformStateWait(instance, err)
+			return nil
+		}
+		return fmt.Errorf("plan terraform state derived scopes for %q: %w", instance.InstanceID, err)
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	admitted, err := s.createWorkflowWorkIfNoOpenTargets(ctx, instance, run, items)
+	if err != nil {
+		return fmt.Errorf("create terraform state derived scoped work for %q: %w", instance.InstanceID, err)
+	}
+	if s.Logger != nil {
+		s.Logger.Info(
+			"workflow coordinator planned derived scopes for component activation",
+			"collector_kind", instance.CollectorKind,
+			"collector_instance_id", instance.InstanceID,
+			"plan_key", planKey,
+			"run_id", run.RunID,
+			"planned_work_items", len(items),
+			"enqueued_work_items", admitted,
+		)
+	}
+	return nil
 }
 
 // checkActivationDerivation is the one rule set for an activation's derive

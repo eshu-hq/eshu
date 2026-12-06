@@ -130,13 +130,17 @@ func ResolveTerraformStateOwnership(
 	out := make([]canonical.TerraformStateResourceRow, len(rows))
 	for i, row := range rows {
 		out[i] = row
-		if row.BackendKind == "" || row.LocatorHash == "" {
+		locatorHash := row.ScopeLocatorHash
+		if locatorHash == "" {
+			locatorHash = row.LocatorHash
+		}
+		if row.BackendKind == "" || locatorHash == "" {
 			continue
 		}
-		key := ownerKey{row.BackendKind, row.LocatorHash}
+		key := ownerKey{row.BackendKind, locatorHash}
 		result, cached := memo[key]
 		if !cached {
-			repoID, outcome := resolver.ResolveOwningRepoID(ctx, row.BackendKind, row.LocatorHash)
+			repoID, outcome := resolver.ResolveOwningRepoID(ctx, row.BackendKind, locatorHash)
 			result = ownerResult{repoID: repoID, outcome: outcome}
 			memo[key] = result
 		}

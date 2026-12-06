@@ -9,8 +9,9 @@
 //   - Backend facts: TerraformStateBackendFactReader (S3, local, and
 //     Terragrunt candidates plus filter/interpolation enrichment),
 //     PostgresTerraformBackendQuery (canonical backend rows by locator),
-//     TerraformStatePriorSnapshotReader, and
-//     TerraformStateGitReadinessChecker.
+//     TerraformStatePriorSnapshotReader,
+//     TerraformStateGitReadinessChecker, and repo_config_fingerprint helpers
+//     (SummarizeRepoTerraformConfig, ActiveRepoTerraformConfigForOverlayQuery).
 //   - Drift evidence: PostgresDriftEvidenceLoader.LoadDriftEvidence joins
 //     config (terraform_resources), state (terraform_state_resources), and
 //     prior-config addresses into per-address drift rows.

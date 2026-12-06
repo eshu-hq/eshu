@@ -96,6 +96,10 @@ func validateGoModuleInterval(derivation reachability.Derivation, reconcileInter
 // activationPlansOnlyDerivedScopes reports whether the coordinator's derived
 // scopes are an activation's only work, so its host scope gets no work item.
 func activationPlansOnlyDerivedScopes(kind scope.CollectorKind, config activation.Config) bool {
+	if kind == scope.CollectorTerraformState {
+		enabled, err := checkTerraformStateActivationConfig(kind, config)
+		return err == nil && enabled
+	}
 	derivation, err := checkGoModuleDerivation(kind, config)
 	return err == nil && derivation.Enabled()
 }

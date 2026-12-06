@@ -5,12 +5,22 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"sort"
+	"strings"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
+
+const driftRepoReopenTriggerReason = "runtime_repo_terraform_config_change_reopen"
 
 // driftRuntimeTriggerReason is the audit string stamped onto every drift
 // intent ConfigStateDriftRuntimeTrigger enqueues. It identifies the producer
@@ -97,6 +107,7 @@ const driftRuntimeTriggerSourceSystem = "ingester_runtime_trigger"
 // projector_queue_config_state_drift_trigger_hook.go for that path's bound.
 type ConfigStateDriftRuntimeTrigger struct {
 	Queue       runtime.ReducerIntentWriter
+	DB          db.ExecQueryer
 	Instruments *telemetry.Instruments
 }
 
@@ -127,4 +138,279 @@ func (t ConfigStateDriftRuntimeTrigger) TriggerConfigStateDrift(
 
 	recordDriftEnqueueCounter(ctx, t.Instruments, result.Count, driftRuntimeTriggerSourceSystem)
 	return nil
+}
+
+const flagConfigStateDriftInFlightReplayQuery = `
+WITH locked AS (
+    SELECT work_item_id
+    FROM fact_work_items
+    WHERE work_item_id = ANY($2::text[])
+      AND stage = 'reducer'
+      AND domain = 'config_state_drift'
+      AND status IN ('claimed', 'running')
+      AND NOT cross_scope_replay_required
+    ORDER BY work_item_id COLLATE "C" ASC
+    FOR NO KEY UPDATE
+)
+UPDATE fact_work_items AS f
+SET cross_scope_replay_required = TRUE,
+    last_requeue_reason = 'cross_scope_replay',
+    updated_at = $1
+FROM locked
+WHERE f.work_item_id = locked.work_item_id
+  AND f.stage = 'reducer'
+  AND f.domain = 'config_state_drift'
+  AND f.status IN ('claimed', 'running')
+  AND NOT f.cross_scope_replay_required
+`
+
+// TriggerConfigStateDriftForRepository evaluates a fingerprint gate over the
+// repository's surviving HCL TerraformBackend and TerraformResource facts and,
+// when the fingerprint changes (or first appears), re-opens or enqueues
+// config_state_drift work items for active state_snapshot:* scopes uniquely
+// owned by this repository (#12217).
+func (t ConfigStateDriftRuntimeTrigger) TriggerConfigStateDriftForRepository(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+) error {
+	scopeID = strings.TrimSpace(scopeID)
+	generationID = strings.TrimSpace(generationID)
+	if scopeID == "" || generationID == "" {
+		return fmt.Errorf("repository scope_id and generation_id are required")
+	}
+	if t.Queue == nil {
+		return fmt.Errorf("config state drift runtime trigger requires a reducer intent writer")
+	}
+	if t.DB == nil {
+		return fmt.Errorf("config state drift repository trigger requires a database queryer")
+	}
+
+	store := NewFactStore(t.DB).WithInstruments(t.Instruments)
+	overlay := TerraformDriftOverlay{Store: store}
+	configBaseQuery, err := deriveDeltaOverlayBaseQuery(tfstate.ActiveRepoTerraformConfigForOverlayQuery, 2)
+	if err != nil {
+		return fmt.Errorf("derive repo terraform config base query: %w", err)
+	}
+
+	var (
+		isActiveGeneration bool
+		priorFingerprint   string
+		hasPrior           bool
+		repoLocalPath      string
+		mergedRows         []driftOverlayRow
+	)
+	if err := store.withDeltaOverlaySnapshot(ctx, func(snapshot *deltaOverlaySnapshot) error {
+		activeGenID, active, activeErr := tfstate.ReadRepoActiveGeneration(ctx, snapshot.store.database, scopeID)
+		if activeErr != nil {
+			return fmt.Errorf("read active generation for repository scope %q: %w", scopeID, activeErr)
+		}
+		if !active || activeGenID != generationID {
+			return nil
+		}
+		isActiveGeneration = true
+
+		priorFingerprint, hasPrior, activeErr = tfstate.ReadSingleStringRow(ctx, snapshot.store.database, tfstate.SelectRepoReopenFingerprintQuery, scopeID)
+		if activeErr != nil {
+			return fmt.Errorf("read config_state_drift repo reopen fingerprint for %q: %w", scopeID, activeErr)
+		}
+
+		localPath, _, localErr := tfstate.ReadSingleStringRow(ctx, snapshot.store.database, tfstate.SelectRepoLocalPathQuery, scopeID)
+		if localErr != nil {
+			return fmt.Errorf("read repository local_path for %q: %w", scopeID, localErr)
+		}
+		repoLocalPath = localPath
+
+		rows, _, _, overlayErr := overlay.overlaidRowsOnSnapshot(
+			ctx,
+			snapshot,
+			overlay.sink(terraformDriftReadConfig),
+			tfstate.ActiveRepoTerraformConfigForOverlayQuery,
+			configBaseQuery,
+			[]any{scopeID},
+			scanRepoTerraformConfigOverlayRow,
+		)
+		if overlayErr != nil {
+			return fmt.Errorf("load overlaid terraform config rows for %q: %w", scopeID, overlayErr)
+		}
+		mergedRows = rows
+		return nil
+	}); err != nil {
+		return err
+	}
+	if !isActiveGeneration {
+		return nil
+	}
+
+	summaryRows := make([]tfstate.RepoTerraformConfigRow, 0, len(mergedRows))
+	for _, row := range mergedRows {
+		summaryRows = append(summaryRows, tfstate.RepoTerraformConfigRow{
+			RepoID:        row.repoID,
+			RelativePath:  row.relativePath,
+			StableFactKey: row.stableKey,
+			Payload:       row.contextPayload,
+		})
+	}
+	summary, err := tfstate.SummarizeRepoTerraformConfig(repoLocalPath, summaryRows)
+	if err != nil {
+		return fmt.Errorf("summarize terraform config for %q: %w", scopeID, err)
+	}
+
+	if !summary.HasTerraformConfig && !hasPrior {
+		return nil
+	}
+	if hasPrior && summary.ConfigFingerprint == priorFingerprint {
+		return nil
+	}
+	now := time.Now().UTC()
+	if !summary.HasTerraformConfig {
+		if _, err := t.DB.ExecContext(ctx, tfstate.DeleteRepoReopenFingerprintQuery, scopeID, generationID); err != nil {
+			return fmt.Errorf("clear config_state_drift repo reopen fingerprint for %q: %w", scopeID, err)
+		}
+		return nil
+	}
+
+	if err := t.reopenOwnedActiveStateSnapshots(ctx, scopeID, summary, now); err != nil {
+		return err
+	}
+
+	if _, err := t.DB.ExecContext(ctx, tfstate.UpsertRepoReopenFingerprintQuery, scopeID, generationID, summary.ConfigFingerprint, now); err != nil {
+		return fmt.Errorf("upsert config_state_drift repo reopen fingerprint for %q: %w", scopeID, err)
+	}
+	return nil
+}
+
+func (t ConfigStateDriftRuntimeTrigger) reopenOwnedActiveStateSnapshots(
+	ctx context.Context,
+	repoScopeID string,
+	summary tfstate.RepoTerraformConfigSummary,
+	now time.Time,
+) error {
+	candidateScopeIDs := summary.ScopeIDs()
+	if len(candidateScopeIDs) == 0 {
+		return nil
+	}
+	activeTargets, err := tfstate.ListActiveStateSnapshotTargets(ctx, t.DB, candidateScopeIDs)
+	if err != nil {
+		return err
+	}
+	if len(activeTargets) == 0 {
+		return nil
+	}
+
+	backendsByScope := make(map[string]tfstate.RepoTerraformBackendTarget, len(summary.Backends))
+	for _, target := range summary.Backends {
+		backendsByScope[target.ScopeID] = target
+	}
+
+	store := NewFactStore(t.DB).WithInstruments(t.Instruments)
+	resolver := tfstatebackend.NewResolver(TerraformDriftOverlay{Store: store})
+
+	var ownedIntents []runtime.ReducerIntent
+	for _, target := range activeTargets {
+		backend, ok := backendsByScope[target.ScopeID]
+		if !ok {
+			continue
+		}
+		anchor, resolveErr := resolver.ResolveConfigCommitForBackend(ctx, backend.BackendKind, backend.LocatorHash)
+		if errors.Is(resolveErr, tfstatebackend.ErrNoConfigRepoOwnsBackend) ||
+			errors.Is(resolveErr, tfstatebackend.ErrAmbiguousBackendOwner) {
+			continue
+		}
+		if resolveErr != nil {
+			return fmt.Errorf("resolve unique ownership for state snapshot %q: %w", target.ScopeID, resolveErr)
+		}
+		if strings.TrimSpace(anchor.ScopeID) != repoScopeID {
+			continue
+		}
+		ownedIntents = append(ownedIntents, runtime.ReducerIntent{
+			ScopeID:      target.ScopeID,
+			GenerationID: target.GenerationID,
+			Domain:       reducer.DomainConfigStateDrift,
+			Reason:       driftRepoReopenTriggerReason,
+			SourceSystem: driftRuntimeTriggerSourceSystem,
+		})
+	}
+	if len(ownedIntents) == 0 {
+		return nil
+	}
+
+	workItemIDs := make([]string, len(ownedIntents))
+	intentByWorkItem := make(map[string]runtime.ReducerIntent, len(ownedIntents))
+	for i, intent := range ownedIntents {
+		workItemID := reducerWorkItemID(intent)
+		workItemIDs[i] = workItemID
+		intentByWorkItem[workItemID] = intent
+	}
+	sort.Strings(workItemIDs)
+
+	existing, err := tfstate.LoadConfigStateDriftWorkItems(ctx, t.DB, workItemIDs)
+	if err != nil {
+		return err
+	}
+
+	var reopenIDs []string
+	var flagIDs []string
+	var missingIntents []runtime.ReducerIntent
+	for _, id := range workItemIDs {
+		state, exists := existing[id]
+		if !exists {
+			missingIntents = append(missingIntents, intentByWorkItem[id])
+			continue
+		}
+		switch state.Status {
+		case "succeeded":
+			reopenIDs = append(reopenIDs, id)
+		case "claimed", "running":
+			if !state.CrossScopeReplayRequired {
+				flagIDs = append(flagIDs, id)
+			}
+		}
+	}
+
+	if len(reopenIDs) > 0 {
+		reopened, reopenErr := (ReducerQueue{database: t.DB}).ReopenSucceededBatch(
+			ctx, reopenIDs, telemetry.RequeueReasonCrossScopeReplay,
+		)
+		if reopenErr != nil {
+			return fmt.Errorf("reopen succeeded config_state_drift work items: %w", reopenErr)
+		}
+		telemetry.RecordReducerRequeue(ctx, t.Instruments, telemetry.RequeueReasonCrossScopeReplay, reopened)
+	}
+	if len(flagIDs) > 0 {
+		res, flagErr := t.DB.ExecContext(ctx, flagConfigStateDriftInFlightReplayQuery, now, array.StringArray(flagIDs))
+		if flagErr != nil {
+			return fmt.Errorf("flag in-flight config_state_drift work items for replay: %w", flagErr)
+		}
+		if flagged, err := res.RowsAffected(); err == nil {
+			telemetry.RecordReducerRequeue(ctx, t.Instruments, telemetry.RequeueReasonCrossScopeReplay, flagged)
+		}
+	}
+	if len(missingIntents) > 0 {
+		result, enqueueErr := t.Queue.Enqueue(ctx, missingIntents)
+		if enqueueErr != nil {
+			return fmt.Errorf("enqueue missing config_state_drift work items: %w", enqueueErr)
+		}
+		recordDriftEnqueueCounter(ctx, t.Instruments, result.Count, driftRuntimeTriggerSourceSystem)
+	}
+	return nil
+}
+
+func scanRepoTerraformConfigOverlayRow(rows db.Rows) (driftOverlayRow, error) {
+	var row driftOverlayRow
+	var tombstone bool
+	if err := rows.Scan(
+		&row.factID,
+		&row.scopeID,
+		&row.generationID,
+		&row.stableKey,
+		&tombstone,
+		&row.repoID,
+		&row.relativePath,
+		&row.contextPayload,
+		&row.observedAt,
+	); err != nil {
+		return driftOverlayRow{}, err
+	}
+	return row, nil
 }

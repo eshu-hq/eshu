@@ -515,9 +515,10 @@ import (
 // supply_chain_impact_winners_cve_owner_idx,
 // supply_chain_impact_asset_dirty_triggers_stage2b1_backfill_idx, and
 // fact_work_items_supply_chain_stage2b1_backfill_active_idx (456 = 451 + 5).
+// 434 (#12217) adds config_state_drift_repo_reopen_fingerprints (457 = 456 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "5cf07747b02aad398b128fb8d88c9f327a80c60f5059e31a5205528c2f8f4de7"
-	goldenBootstrapDefinitionsCount  = 456
+	goldenBootstrapDefinitionsDigest = "71acf956c9ce6e069f39688832fb694faec2db62b547e49955f2105d9c583762"
+	goldenBootstrapDefinitionsCount  = 457
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

@@ -40,7 +40,7 @@ func ExtractTerraformStateRows(mat *CanonicalMaterialization, envelopes []facts.
 	}
 
 	var quarantined []decode.QuarantinedFact
-	snapshot, snapshotEnvelope, snapshotErr := terraformStateSnapshot(envelopes)
+	snapshot, snapshotEnvelope, snapshotErr := terraformStateSnapshot(mat.ScopeID, envelopes)
 	if snapshotErr != nil {
 		if q, isQuarantine, fatal := decode.PartitionFailures(snapshotEnvelope, snapshotErr); fatal == nil && isQuarantine {
 			// See the extractor's fatal-branch comment below: an unsupported
@@ -119,7 +119,7 @@ func ExtractTerraformStateRows(mat *CanonicalMaterialization, envelopes []facts.
 // The zero-value snapshot context (and a zero-value envelope, nil error) is
 // returned when no snapshot fact is present, exactly matching the pre-typing
 // fallback.
-func terraformStateSnapshot(envelopes []facts.Envelope) (terraformStateSnapshotContext, facts.Envelope, error) {
+func terraformStateSnapshot(scopeID string, envelopes []facts.Envelope) (terraformStateSnapshotContext, facts.Envelope, error) {
 	for _, envelope := range envelopes {
 		if envelope.FactKind != cloud.TerraformStateSnapshotFactKind {
 			continue
@@ -131,12 +131,17 @@ func terraformStateSnapshot(envelopes []facts.Envelope) (terraformStateSnapshotC
 		lineage := decode.TerraformStateDerefString(snapshot.Lineage)
 		backendKind := decode.TerraformStateDerefString(snapshot.BackendKind)
 		locatorHash := decode.TerraformStateDerefString(snapshot.LocatorHash)
+		effectiveScopeID := strings.TrimSpace(scopeID)
+		if effectiveScopeID == "" {
+			effectiveScopeID = envelope.ScopeID
+		}
 		return terraformStateSnapshotContext{
-			Lineage:     lineage,
-			Serial:      decode.TerraformStateDerefInt64(snapshot.Serial),
-			BackendKind: backendKind,
-			LocatorHash: locatorHash,
-			StatePath:   terraformStatePath(backendKind, locatorHash, envelope.ScopeID),
+			Lineage:          lineage,
+			Serial:           decode.TerraformStateDerefInt64(snapshot.Serial),
+			BackendKind:      backendKind,
+			LocatorHash:      locatorHash,
+			ScopeLocatorHash: terraformStateScopeLocatorHash(backendKind, locatorHash, effectiveScopeID),
+			StatePath:        terraformStatePath(backendKind, locatorHash, effectiveScopeID),
 		}, envelope, nil
 	}
 	return terraformStateSnapshotContext{}, facts.Envelope{}, nil
@@ -176,6 +181,7 @@ func terraformStateResourceRow(
 		Serial:                snapshot.Serial,
 		BackendKind:           snapshot.BackendKind,
 		LocatorHash:           snapshot.LocatorHash,
+		ScopeLocatorHash:      snapshot.ScopeLocatorHash,
 		StatePath:             snapshot.StatePath,
 		SourceFactID:          envelope.FactID,
 		StableFactKey:         envelope.StableFactKey,
@@ -324,6 +330,24 @@ func terraformStatePath(backendKind, locatorHash, scopeID string) string {
 		return "tfstate://" + backendKind + "/" + locatorHash
 	}
 	return "tfstate://" + strings.TrimSpace(scopeID)
+}
+
+func terraformStateScopeLocatorHash(backendKind, locatorHash, scopeID string) string {
+	const prefix = "state_snapshot:"
+	trimmedScope := strings.TrimSpace(scopeID)
+	if strings.HasPrefix(trimmedScope, prefix) {
+		rest := strings.TrimPrefix(trimmedScope, prefix)
+		if sep := strings.IndexByte(rest, ':'); sep > 0 {
+			scopeBackend := strings.TrimSpace(rest[:sep])
+			scopeHash := strings.TrimSpace(rest[sep+1:])
+			normalizedBackend := strings.ToLower(strings.TrimSpace(backendKind))
+			if scopeHash != "" && !strings.Contains(scopeHash, ":") &&
+				(normalizedBackend == "" || normalizedBackend == strings.ToLower(scopeBackend)) {
+				return scopeHash
+			}
+		}
+	}
+	return strings.TrimSpace(locatorHash)
 }
 
 func terraformStateUID(kind, scopeID, lineage, key string) string {

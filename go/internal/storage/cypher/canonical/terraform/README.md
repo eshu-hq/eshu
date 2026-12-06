@@ -15,7 +15,7 @@ wrapping, the writer API, and canonical phase dispatch.
 
 - `BuildTerraformStateStatements` — build the ordered parts for one materialization
 - `Part` — statement-free Cypher plus parameters and execution flags
-- `TerraformStateOwnershipResolver` and `TerraformStateConfigMatchResolver` — resolver ports
+- `TerraformStateOwnershipResolver` and `TerraformStateConfigMatchResolver` — resolver ports (`ResolveTerraformStateOwnership` resolves `(BackendKind, ScopeLocatorHash)` with fallback to `LocatorHash`)
 
 See `doc.go` for the package contract.
 
