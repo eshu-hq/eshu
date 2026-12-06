@@ -86,7 +86,7 @@ func (h *Handler) contractImpact(w http.ResponseWriter, r *http.Request) {
 			querycontract.WriteError(w, http.StatusServiceUnavailable, errContractImpactGraphUnavailable.Error())
 			return
 		}
-		if querycontract.WriteGraphReadError(w, r, err, contractImpactCapability) {
+		if tracing.WriteGraphReadError(w, r, err, contractImpactCapability) {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, contractImpactQueryFailedMessage)
