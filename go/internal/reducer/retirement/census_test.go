@@ -494,3 +494,34 @@ func TestCensusClassifiesMigration434ConfigStateDriftRepoReopenFingerprints(t *t
 		t.Fatalf("KeyColumns = %v, want [scope_id]", entry.KeyColumns)
 	}
 }
+
+// TestCensusClassifiesChangedSinceLedgerTables pins the #11937 Part 2 census
+// rows: all six changed_since ledger tables remain disposition "reaped" with
+// no explicit retirement delete steps because migration 400's AFTER DELETE
+// statement trigger on ingestion_scopes removes unlocked scopes and the 15m
+// orphan safety sweep reaps any cursor held by an in-flight LinkWriter.
+func TestCensusClassifiesChangedSinceLedgerTables(t *testing.T) {
+	t.Parallel()
+
+	for _, table := range []string{
+		"changed_since_activations",
+		"changed_since_key_state",
+		"changed_since_link_bucket_counts",
+		"changed_since_link_deltas",
+		"changed_since_links",
+		"changed_since_scope_cursor",
+	} {
+		entry, ok := RetireTableDispositionFor(table)
+		if !ok {
+			t.Fatalf("%s missing from RetireTableDispositions", table)
+		}
+		if entry.Disposition != "reaped" || len(entry.RemoveSteps) != 0 {
+			t.Fatalf("%s disposition %q steps %v, want reaped with no steps", table, entry.Disposition, entry.RemoveSteps)
+		}
+		for _, phrase := range []string{"migration 400", "15m orphan safety sweep", "#11937"} {
+			if !strings.Contains(entry.Reason, phrase) {
+				t.Errorf("%s reason %q does not cite %q", table, entry.Reason, phrase)
+			}
+		}
+	}
+}
