@@ -142,8 +142,10 @@ func TestGolangciGocriticHygieneSeeded(t *testing.T) {
 	tests := []struct {
 		name               string
 		config             string
+		wholeFileAllowed   []string
 		deferInLoopAllowed []string
 		weakCondAllowed    []string
+		ceilings           *gocriticHygieneCeilings
 		want               string
 	}{
 		{
@@ -151,6 +153,7 @@ func TestGolangciGocriticHygieneSeeded(t *testing.T) {
 			config:             baseConfig,
 			deferInLoopAllowed: []string{"go/internal/legacy/loop.go"},
 			weakCondAllowed:    []string{"go/internal/legacy/weak.go"},
+			ceilings:           &gocriticHygieneCeilings{wholeFile: 1, deferInLoop: 1, weakCond: 1},
 		},
 		{
 			name: "re-disabling weakCond fails",
@@ -239,17 +242,106 @@ func TestGolangciGocriticHygieneSeeded(t *testing.T) {
 			weakCondAllowed:    []string{"go/internal/legacy/weak.go"},
 			want:               `no longer excludes it; shrink allowlist`,
 		},
+		{
+			name: "growing deferInLoop allowlist past ceiling fails",
+			config: `linters:
+  enable:
+    - gocritic
+  exclusions:
+    rules:
+      - path: go/internal/telemetry/instruments\.go
+        linters:
+          - gocritic
+      - path: '(?:^|/)(?:internal/legacy/loop\.go|internal/other/clean\.go)$'
+        text: '^deferInLoop:'
+        linters:
+          - gocritic
+      - path: '(?:^|/)internal/legacy/weak\.go$'
+        text: '^weakCond:'
+        linters:
+          - gocritic
+`,
+			deferInLoopAllowed: []string{"go/internal/legacy/loop.go", "go/internal/other/clean.go"},
+			weakCondAllowed:    []string{"go/internal/legacy/weak.go"},
+			ceilings:           &gocriticHygieneCeilings{wholeFile: 1, deferInLoop: 1, weakCond: 1},
+			want:               `allowedDeferInLoopFiles has 2 files, exceeds ratchet ceiling 1`,
+		},
+		{
+			name: "growing weakCond allowlist past ceiling fails",
+			config: `linters:
+  enable:
+    - gocritic
+  exclusions:
+    rules:
+      - path: go/internal/telemetry/instruments\.go
+        linters:
+          - gocritic
+      - path: '(?:^|/)internal/legacy/loop\.go$'
+        text: '^deferInLoop:'
+        linters:
+          - gocritic
+      - path: '(?:^|/)(?:internal/legacy/weak\.go|internal/other/clean\.go)$'
+        text: '^weakCond:'
+        linters:
+          - gocritic
+`,
+			deferInLoopAllowed: []string{"go/internal/legacy/loop.go"},
+			weakCondAllowed:    []string{"go/internal/legacy/weak.go", "go/internal/other/clean.go"},
+			ceilings:           &gocriticHygieneCeilings{wholeFile: 1, deferInLoop: 1, weakCond: 1},
+			want:               `allowedWeakCondFiles has 2 files, exceeds ratchet ceiling 1`,
+		},
+		{
+			name: "growing whole-file gocritic allowlist past ceiling fails",
+			config: `linters:
+  enable:
+    - gocritic
+  exclusions:
+    rules:
+      - path: go/internal/telemetry/instruments\.go
+        linters:
+          - gocritic
+      - path: go/internal/other/clean\.go
+        linters:
+          - gocritic
+      - path: '(?:^|/)internal/legacy/loop\.go$'
+        text: '^deferInLoop:'
+        linters:
+          - gocritic
+      - path: '(?:^|/)internal/legacy/weak\.go$'
+        text: '^weakCond:'
+        linters:
+          - gocritic
+`,
+			wholeFileAllowed:   []string{"go/internal/telemetry/instruments.go", "go/internal/other/clean.go"},
+			deferInLoopAllowed: []string{"go/internal/legacy/loop.go"},
+			weakCondAllowed:    []string{"go/internal/legacy/weak.go"},
+			ceilings:           &gocriticHygieneCeilings{wholeFile: 1, deferInLoop: 1, weakCond: 1},
+			want:               `allowedGocriticWholeFileExclusions has 2 files, exceeds ratchet ceiling 1`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+			wholeFileAllowed := tt.wholeFileAllowed
+			if wholeFileAllowed == nil {
+				wholeFileAllowed = []string{"go/internal/telemetry/instruments.go"}
+			}
+			ceilings := gocriticHygieneCeilings{
+				wholeFile:   len(wholeFileAllowed),
+				deferInLoop: len(tt.deferInLoopAllowed),
+				weakCond:    len(tt.weakCondAllowed),
+			}
+			if tt.ceilings != nil {
+				ceilings = *tt.ceilings
+			}
 			got, err := gocriticHygieneProblems(
 				tree,
 				[]byte(tt.config),
 				requiredGocriticEnabledChecks,
-				[]string{"go/internal/telemetry/instruments.go"},
+				wholeFileAllowed,
 				tt.deferInLoopAllowed,
 				tt.weakCondAllowed,
+				ceilings,
 			)
 			expect(t, got, err, tt.want)
 		})

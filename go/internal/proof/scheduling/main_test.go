@@ -67,7 +67,7 @@ func TestDynamicWorkloadsPreselected(t *testing.T) {
 	}
 }
 
-func TestRunFixedModeCancelsContextOnConnectFailure(t *testing.T) {
+func TestRunFixedModeReturnsErrorOnConnectFailure(t *testing.T) {
 	t.Parallel()
 
 	for _, mode := range []string{"fixed_diagnostic", "fixed_canonical_reader", "fixed_canonical"} {

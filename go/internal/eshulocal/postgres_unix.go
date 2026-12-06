@@ -37,7 +37,8 @@ var (
 	postgresRuntimeDir = func(layout Layout) string {
 		return runtimeSocketDir(layout, os.TempDir())
 	}
-	postmasterLockPostgresReady = postgresReadyFromPostmasterLock
+	postmasterLockPostgresReady  = postgresReadyFromPostmasterLock
+	openPostgresStartupLogWriter = postgresStartupLogWriter
 )
 
 type embeddedPostgresRuntime interface {
@@ -95,7 +96,7 @@ func StartEmbeddedPostgres(ctx context.Context, layout Layout) (*ManagedPostgres
 		return nil, err
 	}
 
-	postgresLog, closePostgresLog := postgresStartupLogWriter(layout)
+	postgresLog, closePostgresLog := openPostgresStartupLogWriter(layout)
 	if closePostgresLog != nil {
 		defer closePostgresLog()
 	}

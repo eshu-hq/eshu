@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -257,17 +258,39 @@ func TestStartEmbeddedPostgresRetriesPortCollisionWithSingleLogHandle(t *testing
 
 	origNew := newEmbeddedPostgres
 	origDir := postgresRuntimeDir
+	origOpenLog := openPostgresStartupLogWriter
 	t.Cleanup(func() {
 		newEmbeddedPostgres = origNew
 		postgresRuntimeDir = origDir
+		openPostgresStartupLogWriter = origOpenLog
 	})
 	postgresRuntimeDir = func(Layout) string { return filepath.Join(root, "sock") }
+
+	opens := 0
+	closes := 0
+	openPostgresStartupLogWriter = func(got Layout) (io.Writer, func()) {
+		opens++
+		writer, closeFn := postgresStartupLogWriter(got)
+		if closeFn == nil {
+			t.Fatalf("postgresStartupLogWriter(%+v) returned nil closer, want file closer", got)
+		}
+		return writer, func() {
+			closes++
+			closeFn()
+		}
+	}
 
 	attempts := 0
 	newEmbeddedPostgres = func(embeddedpostgres.Config) embeddedPostgresRuntime {
 		return stubEmbeddedPostgresRuntime{
 			startFn: func() error {
 				attempts++
+				if opens != 1 {
+					t.Errorf("attempt %d: startup log opens = %d, want 1", attempts, opens)
+				}
+				if closes != 0 {
+					t.Errorf("attempt %d: startup log closes = %d, want 0 while retrying", attempts, closes)
+				}
 				if attempts == 1 {
 					return errors.New("process already listening on port 15433")
 				}
@@ -282,6 +305,12 @@ func TestStartEmbeddedPostgresRetriesPortCollisionWithSingleLogHandle(t *testing
 	}
 	if attempts != 2 {
 		t.Fatalf("Start() attempts = %d, want 2 (retry port collision once, stop on fatal error)", attempts)
+	}
+	if opens != 1 {
+		t.Fatalf("startup log opens = %d, want 1", opens)
+	}
+	if closes != 1 {
+		t.Fatalf("startup log closes = %d, want 1", closes)
 	}
 	if _, statErr := os.Stat(filepath.Join(layout.LogsDir, "postgres.log")); statErr != nil {
 		t.Fatalf("Stat(postgres.log) error = %v, want created log file", statErr)

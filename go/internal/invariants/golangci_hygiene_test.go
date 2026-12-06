@@ -37,6 +37,19 @@ const (
 	// maxQueryNoGraphDriverExemptFiles is the shrink-only ratchet ceiling for
 	// non-test files exempt from depguard rule query-no-graph-driver.
 	maxQueryNoGraphDriverExemptFiles = 3
+
+	// maxGocriticWholeFileExclusions is the shrink-only ratchet ceiling for
+	// files permitted to suppress all gocritic checks via linters.exclusions.rules
+	// without a check-specific text prefix.
+	maxGocriticWholeFileExclusions = 1
+
+	// maxDeferInLoopExemptFiles is the shrink-only ratchet ceiling for files
+	// exempted from gocritic deferInLoop via text: '^deferInLoop:'.
+	maxDeferInLoopExemptFiles = 6
+
+	// maxWeakCondExemptFiles is the shrink-only ratchet ceiling for files
+	// exempted from gocritic weakCond via text: '^weakCond:'.
+	maxWeakCondExemptFiles = 27
 )
 
 // requiredGocriticEnabledChecks must never be added back to
@@ -291,16 +304,32 @@ func extractGocriticPathBranches(pattern string) []string {
 	return parts
 }
 
+type gocriticHygieneCeilings struct {
+	wholeFile   int
+	deferInLoop int
+	weakCond    int
+}
+
 func gocriticHygieneProblems(
 	root string,
 	config []byte,
 	requiredEnabled, wholeFileAllowed, deferInLoopAllowed, weakCondAllowed []string,
+	ceilings gocriticHygieneCeilings,
 ) ([]string, error) {
 	var parsed golangciConfig
 	if err := yaml.Unmarshal(config, &parsed); err != nil {
 		return nil, fmt.Errorf("parse golangci config: %w", err)
 	}
 	var found []string
+	if len(wholeFileAllowed) > ceilings.wholeFile {
+		found = append(found, fmt.Sprintf("allowedGocriticWholeFileExclusions has %d files, exceeds ratchet ceiling %d", len(wholeFileAllowed), ceilings.wholeFile))
+	}
+	if len(deferInLoopAllowed) > ceilings.deferInLoop {
+		found = append(found, fmt.Sprintf("allowedDeferInLoopFiles has %d files, exceeds ratchet ceiling %d", len(deferInLoopAllowed), ceilings.deferInLoop))
+	}
+	if len(weakCondAllowed) > ceilings.weakCond {
+		found = append(found, fmt.Sprintf("allowedWeakCondFiles has %d files, exceeds ratchet ceiling %d", len(weakCondAllowed), ceilings.weakCond))
+	}
 	if !slices.Contains(parsed.Linters.Enable, "gocritic") {
 		found = append(found, fmt.Sprintf("%s linters.enable must include gocritic", golangciPath))
 	}
@@ -552,6 +581,11 @@ func TestGolangciGocriticChecksEnabledAndScoped(t *testing.T) {
 		allowedGocriticWholeFileExclusions,
 		allowedDeferInLoopFiles,
 		allowedWeakCondFiles,
+		gocriticHygieneCeilings{
+			wholeFile:   maxGocriticWholeFileExclusions,
+			deferInLoop: maxDeferInLoopExemptFiles,
+			weakCond:    maxWeakCondExemptFiles,
+		},
 	)
 	if err != nil {
 		t.Fatal(err)
