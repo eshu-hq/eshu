@@ -10,7 +10,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 
 const DIRECTIVE_RE =
-  /eslint-disable|eslint-enable|@ts-|\/\/\/\s*<reference|\b(?:istanbul|c8|v8)\s+ignore\b/;
+  /^(?:\/\/|\/\*+)\s*(?:eslint(?:-disable|-enable|-env)?|global|exported)\b|(?:^|[\s*/])@(?:ts-|jsx\w*\b|vitest-environment\b|jest-environment\b)|\/\/\/\s*<reference|\b(?:istanbul|c8|v8)\s+ignore\b|\bnode:coverage\b/;
 
 function scriptKindFor(ts, filePath) {
   const lower = filePath.toLowerCase();
@@ -43,16 +43,69 @@ function normalizeJsxText(raw) {
   return kept.join(" ");
 }
 
+function isOptionalChainTarget(ts, node) {
+  let cur = node;
+  while (cur) {
+    if (ts.isOptionalChain(cur) || cur.questionDotToken) return true;
+    if (cur.kind === ts.SyntaxKind.ParenthesizedExpression) return false;
+    if (
+      cur.kind === ts.SyntaxKind.PropertyAccessExpression ||
+      cur.kind === ts.SyntaxKind.ElementAccessExpression ||
+      cur.kind === ts.SyntaxKind.CallExpression ||
+      cur.kind === ts.SyntaxKind.NonNullExpression ||
+      cur.kind === ts.SyntaxKind.AsExpression ||
+      cur.kind === ts.SyntaxKind.TypeAssertionExpression ||
+      cur.kind === ts.SyntaxKind.SatisfiesExpression
+    ) {
+      cur = cur.expression;
+    } else if (cur.kind === ts.SyntaxKind.TaggedTemplateExpression) {
+      cur = cur.tag;
+    } else {
+      return false;
+    }
+  }
+  return false;
+}
+
+function extendsChainAbove(ts, parenNode) {
+  let prev = parenNode;
+  let p = parenNode.parent;
+  while (p && p.kind === ts.SyntaxKind.ParenthesizedExpression) {
+    prev = p;
+    p = p.parent;
+  }
+  if (!p) return false;
+  if (p.kind === ts.SyntaxKind.TaggedTemplateExpression) return p.tag === prev;
+  return (
+    (p.kind === ts.SyntaxKind.PropertyAccessExpression ||
+      p.kind === ts.SyntaxKind.ElementAccessExpression ||
+      p.kind === ts.SyntaxKind.CallExpression ||
+      p.kind === ts.SyntaxKind.NonNullExpression) &&
+    p.expression === prev
+  );
+}
+
 function unwrapParens(ts, node) {
   let cur = node;
-  while (
-    cur &&
-    (cur.kind === ts.SyntaxKind.ParenthesizedExpression ||
-      cur.kind === ts.SyntaxKind.ParenthesizedType)
-  ) {
-    cur = cur.expression ?? cur.type;
+  while (cur) {
+    if (cur.kind === ts.SyntaxKind.ParenthesizedExpression) {
+      if (isOptionalChainTarget(ts, cur.expression) && extendsChainAbove(ts, cur)) {
+        break;
+      }
+      cur = cur.expression;
+    } else if (cur.kind === ts.SyntaxKind.ParenthesizedType) {
+      cur = cur.type;
+    } else {
+      break;
+    }
   }
   return cur;
+}
+
+function hasInvalidRestTrailingComma(list) {
+  return Boolean(
+    list?.hasTrailingComma && list.length > 0 && list[list.length - 1]?.dotDotDotToken,
+  );
 }
 
 function serializeJsxContainer(ts, node) {
@@ -95,6 +148,14 @@ function serializeJsxContainer(ts, node) {
 function serializeNode(ts, rawNode) {
   const node = unwrapParens(ts, rawNode);
   if (!node) return null;
+  if (
+    hasInvalidRestTrailingComma(node.parameters) ||
+    ((node.kind === ts.SyntaxKind.ArrayBindingPattern ||
+      node.kind === ts.SyntaxKind.ObjectBindingPattern) &&
+      hasInvalidRestTrailingComma(node.elements))
+  ) {
+    throw new Error("invalid rest trailing comma");
+  }
   if (node.kind === ts.SyntaxKind.JsxElement || node.kind === ts.SyntaxKind.JsxFragment) {
     return serializeJsxContainer(ts, node);
   }
@@ -103,6 +164,9 @@ function serializeNode(ts, rawNode) {
     props.varFlags =
       node.flags &
       (ts.NodeFlags.Let | ts.NodeFlags.Const | ts.NodeFlags.Using | ts.NodeFlags.AwaitUsing);
+  }
+  if (node.kind === ts.SyntaxKind.ModuleDeclaration) {
+    props.moduleFlags = node.flags & (ts.NodeFlags.Namespace | ts.NodeFlags.GlobalAugmentation);
   }
   if ("operator" in node && typeof node.operator === "number") props.op = node.operator;
   if ("token" in node && typeof node.token === "number") props.token = node.token;

@@ -302,7 +302,10 @@ def check_removed_sql_refs(repo_dir, merge_base, changed_files):
         return None
     removed_ctes = {}
     for idx in range(0, len(target_files), 200):
-        dres = run_git(repo_dir, "-c", "core.quotepath=false", "diff", "-U1", "--no-ext-diff", merge_base, "HEAD", "--", *target_files[idx:idx + 200])
+        dres = run_git(
+            repo_dir, "-c", "core.quotepath=false", "diff", "-U1",
+            "--no-ext-diff", "--default-prefix", merge_base, "HEAD", "--", *target_files[idx:idx + 200],
+        )
         if dres.returncode != 0:
             continue
         for chunk in re.split(r"(?m)^diff --git ", dres.stdout):
@@ -312,12 +315,10 @@ def check_removed_sql_refs(repo_dir, merge_base, changed_files):
             for ln in chunk.splitlines()[1:]:
                 if ln.startswith("@@"):
                     break
-                if ln.startswith("--- a/"):
-                    a_path = ln[6:]
-                elif ln.startswith("+++ b/"):
-                    b_path = ln[6:]
-                elif ln.startswith("+++ /dev/null"):
-                    b_path = None
+                if ln.startswith("--- "):
+                    a_path = equiv_lib.parse_diff_header_path(ln)
+                elif ln.startswith("+++ "):
+                    b_path = equiv_lib.parse_diff_header_path(ln)
             if (rel := b_path if b_path is not None else a_path):
                 for ident in extract_removed_ctes_for_file(chunk):
                     removed_ctes.setdefault(ident, []).append(rel)
@@ -327,7 +328,7 @@ def check_removed_sql_refs(repo_dir, merge_base, changed_files):
     grep_cmd = ["grep", "-n", "-I", "-w", "-F"]
     for ident in sorted(removed_ctes):
         grep_cmd.extend(["-e", ident])
-    gres = run_git(repo_dir, *grep_cmd, "HEAD", "--", "*_test.go")
+    gres = run_git(repo_dir, "-c", "core.quotepath=false", *grep_cmd, "HEAD", "--", "*_test.go")
     if gres.returncode not in (0, 1):
         return {
             "check": "removed-sql-refs", "requirement": "live-postgres", "triggers": target_files,
@@ -405,8 +406,8 @@ def check_focused_tests(repo_dir, merge_base, changed_files, added_or_modified, 
     if not prod_files:
         return None
     test_files = [f for f in added_or_modified if is_focused_test_file(f)]
-    changed_set, am_set = set(changed_files), set(added_or_modified)
-    lockstep_paired = (LOCKSTEP_MANIFEST_TXT in changed_set) and (
+    am_set = set(added_or_modified)
+    lockstep_paired = (LOCKSTEP_MANIFEST_TXT in am_set) and (
         LOCKSTEP_GENERATOR_SH not in am_set or has_companion_test(LOCKSTEP_GENERATOR_SH, test_files)
     )
     uncovered = [
