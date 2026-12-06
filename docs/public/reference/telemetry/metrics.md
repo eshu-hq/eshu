@@ -417,69 +417,21 @@ Use these to locate the phase that changed before opening logs or traces:
 
 ## Runtime Declaration Reads
 
-The declared-runtime read surface (`POST /api/v0/runtime-declarations/query`,
-the `list_runtime_version_declarations` MCP tool, and the `runtime_declarations`
-section of `get_repo_context`, #8817) records two instruments:
+The declared-runtime read surface (`POST /api/v0/runtime-declarations/query`, `list_runtime_version_declarations` MCP tool, `get_repo_context` `runtime_declarations` section, #8817) records two instruments without repository id or runtime name (per-request detail lives on the `query.runtime_declarations` span and its child `neo4j.execute` spans):
 
-- `eshu_dp_runtime_declaration_query_duration_seconds` is the graph read
-  duration, labeled by the closed `operation` (`list`, `excluded_count`,
-  `repository_names`, `context_section`) and `outcome` (`ok`, `error`). Use it
-  to see which of the three reads behind a slow list call is slow; the
-  capability budget it is held to is p95 1,000 ms locally and 1,500 ms in
-  production.
-- `eshu_dp_runtime_declaration_query_excluded_total` counts the declarations a
-  version comparison could not place, labeled by the closed `reason` (`range`,
-  `alias`, `unresolved`, `partial`, `other`), once per response. A rising rate
-  means more declarations are reported in `partial_reasons` instead of
-  compared; it is a data-quality signal, not an error.
-
-Neither carries a repository id or runtime name. Per-request detail is on the
-`query.runtime_declarations` span (`http.route`, `eshu.capability`), whose
-children are the `neo4j.execute` spans of each read.
+- `eshu_dp_runtime_declaration_query_duration_seconds`: graph read duration by closed `operation` (`list`, `excluded_count`, `repository_names`, `context_section`) and `outcome` (`ok`, `error`); capability budget p95 1,000 ms locally, 1,500 ms in production.
+- `eshu_dp_runtime_declaration_query_excluded_total`: declarations a version comparison could not place, by closed `reason` (`range`, `alias`, `unresolved`, `partial`, `other`), once per response (data-quality signal for `partial_reasons`, not an error).
 
 ## Focused Catalogs
 
-- `eshu_dp_cross_scope_completion_suppressed_total` (label `domain`) counts
-  producer passes whose acknowledgement adds no cross-scope completion event
-  because the pass changed nothing a consumer reads (#10972; ci_cd_run_correlation).
-- The supply-chain impact holder fan-out's in-flight narrowing (#10972 D4b)
-  adds `kind=in_flight_early` to
-  `eshu_dp_supply_chain_impact_fanout_read_duration_seconds` and the outcomes
-  `in_flight_kept`, `in_flight_narrowed`, `in_flight_early_read_failed`, and
-  `in_flight_early_read_skipped` (one point per in-flight claim the fan-out
-  read) plus the read site `in_flight_early` to
-  `eshu_dp_supply_chain_impact_fanout_total`.
-- The supply-chain impact identity gate (#10972 D7) adds the outcome
-  `identity_gated` to `eshu_dp_supply_chain_impact_fanout_total`, labelled by
-  the committing generation's `cause`: one point per lookup id a
-  non-enrichment pass did not fan out for because only that row's EPSS or KEV
-  fields changed. A rising rate is echoes that no longer re-pend holders; read
-  it beside `reopened` and `replay_flagged` with the same `cause`.
-- Coalesced per-asset dirty triggers and catalog/asset indexes (#11943 Stages 1, 2A & 2B-1) emit
-  `eshu_dp_supply_chain_impact_asset_dirty_triggers_enqueued_total` (counter; `outcome` = `inserted` | `coalesced` | `error`),
-  `eshu_dp_supply_chain_impact_asset_dirty_triggers_completed_total` (counter; `outcome` = `completed` | `requeued` | `lease_lost` | `error`),
-  `eshu_dp_supply_chain_impact_asset_dirty_triggers_backlog_depth` (gauge),
-  `eshu_dp_supply_chain_impact_catalog_index_sync_duration_seconds` (histogram, `s`; `target` = `vuln_catalog` | `asset_keys`, sync tx duration),
-  `eshu_dp_supply_chain_impact_catalog_index_sync_rows_total` (counter; `target`, `outcome` = `written` | `deleted` | `error`, synced rows),
-  `eshu_dp_supply_chain_impact_asset_invalidation_targets_total` (counter; `source` = `package_index` | `cpe_index` | `winners_cve_owner` | `total`, impacted scopes),
-  `eshu_dp_supply_chain_impact_evaluation_mode_total` (counter; `mode` = `legacy` | `asset_owned` | `vuln_intel_cutover` | `vuln_intel_cutover_refused`, passes by mode),
-  and `eshu_dp_supply_chain_impact_asset_index_backfill_complete` (gauge; `1`=complete, `0`=incomplete, Stage 2B-1 backfill marker convergence),
-  alongside `eshu_dp_supply_chain_impact_owner_scope_fill_*` online backfill signals;
-  see [Supply-Chain Impact Supports](supply-chain-impact-supports.md#asset-dirty-triggers).
-- [CI/CD Run Metrics](metrics-cicd-run.md) covers provider reads, Actions
-  delivery handoffs and reaps, and scheduled fallback.
-- [Ingestion And Collector Metrics](metrics-ingestion-collectors.md) covers
-  Git ingestion, discovery pruning, Terraform-state, OCI registry, Package
-  Registry, AWS, Confluence, Grafana, Prometheus/Mimir, Loki, Tempo, workflow
-  coordinator, and webhook intake.
-- [Reducer And Storage Metrics](metrics-reducer-storage.md) covers reducer
-  execution, shared follow-up, graph writes, storage, correlation, drift
-  (including `eshu_dp_config_state_drift_repo_reopen_outcomes_total` and
-  `eshu_dp_config_state_drift_runtime_trigger_failures_total`), supply-chain
-  impact, capacity, and memory.
-- [Identity Fact Cache Metrics](metrics-identity-cache.md) covers the reducer
-  identity fact epoch cache: loads, shared flights, waiter outcomes, and the
-  `identity_epoch_unstable` failure class.
+- `eshu_dp_cross_scope_completion_suppressed_total` (label `domain`): producer passes whose acknowledgement adds no cross-scope completion event because nothing a consumer reads changed (#10972; `ci_cd_run_correlation`).
+- Supply-chain impact in-flight narrowing (#10972 D4b) adds `kind=in_flight_early` to `eshu_dp_supply_chain_impact_fanout_read_duration_seconds` and outcomes `in_flight_kept`, `in_flight_narrowed`, `in_flight_early_read_failed`, and `in_flight_early_read_skipped` plus read site `in_flight_early` to `eshu_dp_supply_chain_impact_fanout_total`.
+- Supply-chain impact identity gate (#10972 D7) adds outcome `identity_gated` to `eshu_dp_supply_chain_impact_fanout_total` by committing generation `cause` (echoes skipped when only EPSS/KEV fields changed; read beside `reopened` and `replay_flagged`).
+- Coalesced per-asset dirty triggers and catalog/asset indexes (#11943 Stages 1, 2A & 2B-1) emit `eshu_dp_supply_chain_impact_asset_dirty_triggers_enqueued_total` (`outcome` = `inserted` | `coalesced` | `error`), `eshu_dp_supply_chain_impact_asset_dirty_triggers_completed_total` (`outcome` = `completed` | `requeued` | `lease_lost` | `error`), `eshu_dp_supply_chain_impact_asset_dirty_triggers_backlog_depth` (gauge), `eshu_dp_supply_chain_impact_catalog_index_sync_duration_seconds` (`target` = `vuln_catalog` | `asset_keys`), `eshu_dp_supply_chain_impact_catalog_index_sync_rows_total` (`target`, `outcome` = `written` | `deleted` | `error`), `eshu_dp_supply_chain_impact_asset_invalidation_targets_total` (`source` = `package_index` | `cpe_index` | `winners_cve_owner` | `total`), `eshu_dp_supply_chain_impact_evaluation_mode_total` (`mode` = `legacy` | `asset_owned` | `vuln_intel_cutover` | `vuln_intel_cutover_refused`), and `eshu_dp_supply_chain_impact_asset_index_backfill_complete` (gauge `1`/`0`), alongside `eshu_dp_supply_chain_impact_owner_scope_fill_*` signals; see [Supply-Chain Impact Supports](supply-chain-impact-supports.md#asset-dirty-triggers).
+- [CI/CD Run Metrics](metrics-cicd-run.md): provider reads, Actions delivery handoffs and reaps, and scheduled fallback.
+- [Ingestion And Collector Metrics](metrics-ingestion-collectors.md): Git ingestion, discovery pruning, Terraform-state, OCI registry, Package Registry, AWS, Confluence, Grafana, Prometheus/Mimir, Loki, Tempo, workflow coordinator, and webhook intake.
+- [Reducer And Storage Metrics](metrics-reducer-storage.md): reducer execution, shared follow-up, graph writes, storage, correlation, drift (including `eshu_dp_config_state_drift_repo_reopen_outcomes_total` and `eshu_dp_config_state_drift_runtime_trigger_failures_total`), supply-chain impact, capacity, and memory.
+- [Identity Fact Cache Metrics](metrics-identity-cache.md): reducer identity fact epoch cache loads, shared flights, waiter outcomes, and `identity_epoch_unstable`.
 
 ## Dashboard Starting Points
 
