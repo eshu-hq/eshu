@@ -11,7 +11,7 @@
 // Every exported name is a type alias (identity-preserving, no conversion
 // layer, no copied query tree), a constant re-declared from core, a
 // one-line forwarder (except the thin delegation wrappers in ask.go,
-// service_intelligence.go, and report_bundle.go), or, for
+// service_intelligence.go, report_bundle.go, and answer_quality.go), or, for
 // ErrAdminMutationSchemaProbeInput, core's own
 // sentinel error value re-declared by identity:
 // fixture Store implementations written against this package satisfy the
@@ -63,12 +63,14 @@
 // GraphBackendNeo4j, GraphBackendNornicDB, CodeContentReadGrants,
 // AdminMutationPrivilegeExecute, and AdminMutationObjectFunction in part 2.
 //
-// The surface splits across twenty-eight source files: coreserve.go carries the serving
+// The surface splits across twenty-nine source files: coreserve.go carries the serving
 // seam (CoreServeDeps, CoreAuthWiring, NewCoreServeMux), ask.go (v0.9.0)
 // carries the Ask serving seam (AskDeps, AskResult, BuildAsk), cli_support.go
 // (v0.9.0) carries MountServiceReportCompose over go/internal/cli/support,
 // report_bundle.go (v0.9.2) carries MountReportBundleCapture and
 // MountReportBundleValidate over go/internal/cli/support,
+// answer_quality.go (v0.9.4) carries MountAnswerQualityScore over
+// go/internal/cli/support,
 // service_intelligence.go (v0.9.2) carries ServiceIntelligenceReportDeps and
 // MountServiceIntelligenceReport over go/internal/serviceintelhttp,
 // packet_render.go (v0.9.0) carries MountInvestigationPacketRender over
@@ -339,7 +341,8 @@
 // returns a non-nil error and registers nothing, and duplicate mount panics in
 // http.ServeMux.
 //
-// Parent re-pin (v0.9.3, tag pending): adds no names (193 unchanged from
+// Parent re-pin (v0.9.3, tagged go/coreserve/v0.9.3 on 24e44226c9, #12200):
+// adds no names (193 unchanged from
 // v0.9.2) and changes no earlier signature; module closure holds at 1146/1148
 // packages with 0 new third-party modules. The parent pin moves from
 // 4670f146b535 to main commit 17d640193f8d
@@ -351,6 +354,25 @@
 // readiness vulnerability_advisory (#12196, #12192), and L1/L2 producer
 // activation lock ordering in SettleClaimedProducerActivation (#12195,
 // #11923).
+//
+// Answer-quality score and core auth middleware seams (v0.9.4, tag pending):
+// adds 2 names over v0.9.3 (193 in v0.9.3, 195 here) against the existing
+// 17d640193f8d parent pin without re-pinning core and changes no earlier
+// signature; module closure holds at 1146/1148 packages (0 new packages, 0
+// new third-party modules). answer_quality.go exports
+// MountAnswerQualityScore (+1 name), delegating to (&support.Handlers{}).Mount
+// on a private inner http.ServeMux and registering ONLY POST
+// /api/v0/answer-quality/score (1 MiB body cap -> 413, strict single-object
+// JSON decode -> 400 on empty/malformed/invalid/unknown fields/trailing
+// values, 200 scored verdict with plain JSON and
+// application/eshu.envelope+json Accept negotiation, 405 on non-POST, 404 on
+// sibling CLI-support and query routes; pure function of the request body
+// with zero SQL, graph, auth, or telemetry additions; nil mux error,
+// duplicate mount panic). auth.go exports WrapCoreAuth (+1 name), a one-line
+// identity forwarder to query.WrapCoreAuth wrapping standalone handlers in
+// core's production auth chain (shared key, scoped token, browser session,
+// AuthEnforcementConfigured, GovernanceAudit, Governance route policy, and
+// public path bypass such as /health and /readyz).
 //
 // Roles and pools: each mount takes that operation's own pool, connected as
 // a role holding that operation's manifest; each reader (collector-failure
@@ -415,8 +437,8 @@
 // supplies the internal packages backing every exported operation — the
 // admin mutations, readers, code-flow mount seams and admission, login seam,
 // CodeGraph handle, go/internal/cli/support (backing
-// MountServiceReportCompose, MountReportBundleCapture, and
-// MountReportBundleValidate), Ask serving seam (BuildAsk),
+// MountServiceReportCompose, MountReportBundleCapture,
+// MountReportBundleValidate, and MountAnswerQualityScore), Ask serving seam (BuildAsk),
 // MountInvestigationPacketRender, Prometheus metrics time-series builders,
 // go/internal/serviceintelhttp (backing MountServiceIntelligenceReport), and
 // 449 migration ledger rows (no parent go/v* tag is ever cut); consumers pin

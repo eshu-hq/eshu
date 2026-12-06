@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"net/http"
 
 	"go.opentelemetry.io/otel/metric"
 
@@ -142,4 +143,15 @@ func ContextWithSharedAuthContext(ctx context.Context) context.Context {
 // share.
 func AuthContextFromContext(ctx context.Context) (AuthContext, bool) {
 	return query.AuthContextFromContext(ctx)
+}
+
+// WrapCoreAuth (v0.9.4) wraps next in core's production authentication
+// middleware chain: shared-key, scoped-token, and browser-session resolution
+// with the deployment enforcement predicate, governance audit, and governance
+// route policy derived from deps.Governance. Public paths (such as /health
+// and /readyz) bypass authentication. It is a one-line identity forwarder to
+// query.WrapCoreAuth so external hosts guarding standalone mounts run the
+// exact same middleware as NewCoreServeMux.
+func WrapCoreAuth(next http.Handler, deps CoreServeDeps) http.Handler {
+	return query.WrapCoreAuth(next, deps)
 }
