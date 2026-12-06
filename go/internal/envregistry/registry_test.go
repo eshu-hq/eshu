@@ -274,3 +274,15 @@ func TestDefaultRegistryIncludesStage2B1FlagsDefaultFalse(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultRegistryCoreAPIHTTPDisabledDefaultsFalse(t *testing.T) {
+	t.Parallel()
+	const name = "ESHU_CORE_API_HTTP_DISABLED"
+	entry, ok := Default().Lookup(name)
+	if !ok {
+		t.Fatalf("%s missing from default registry", name)
+	}
+	if entry.Type != VarBool || entry.Default != "false" || entry.Subsystem != "api" {
+		t.Fatalf("%s metadata = (%q, %q, %q), want (bool, false, api)", name, entry.Type, entry.Default, entry.Subsystem)
+	}
+}
