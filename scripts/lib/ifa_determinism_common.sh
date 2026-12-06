@@ -82,6 +82,20 @@ ifa_det_start_bg() {
 	printf -v "${pidvar}" '%s' "${pid}"
 }
 
+# ifa_det_start_pre_maintenance_reducer starts eshu-reducer with its automatic
+# incremental relationship maintenance loops disabled so pre-maintenance cells
+# isolate the closed readiness gate before bootstrap-index runs (#11942 Stage
+# 2B). Post-maintenance drains run with the production defaults enabled.
+ifa_det_start_pre_maintenance_reducer() {
+	local log_dir="$1" name="$2" pidvar="$3" bin_path="$4"
+	ifa_det_start_bg "${log_dir}" "${name}" "${pidvar}" \
+		env \
+		"ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED=false" \
+		"ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED=false" \
+		"ESHU_RELATIONSHIP_BACKSTOP_ENABLED=false" \
+		"${bin_path}"
+}
+
 # ifa_det_untrack_bg_pid removes a joined process from the caller's bg_pids
 # ownership set. Once wait has reaped a child, its numeric PID can be reused by
 # the OS; leaving it tracked lets a later teardown signal an unrelated process.

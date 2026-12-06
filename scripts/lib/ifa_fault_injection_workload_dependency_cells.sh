@@ -13,7 +13,7 @@ ifa_workload_dependency_fault_prepare() {
 	ifa_workload_dependency_live_drive "${bin_dir}" "${workload_dependency_cassette}" 1 \
 		|| die "${cell}: workload_dependency cassette drive failed"
 	ifa_det_start_bg "${log_dir}" "projector-${cell}-pre" projector_pid "${bin_dir}/eshu-projector"
-	ifa_det_start_bg "${log_dir}" "reducer-${cell}-pre" reducer_pid "${bin_dir}/eshu-reducer"
+	ifa_det_start_pre_maintenance_reducer "${log_dir}" "reducer-${cell}-pre" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate "${cell}-pre"
 	ifa_det_stop_join_untrack_bg_pid "${projector_pid}" TERM || die "${cell}: could not stop pre-maintenance projector"
 	ifa_det_stop_join_untrack_bg_pid "${reducer_pid}" TERM || die "${cell}: could not stop pre-maintenance reducer"

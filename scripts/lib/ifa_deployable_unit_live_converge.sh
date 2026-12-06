@@ -233,7 +233,11 @@ ifa_deployable_unit_live_drain() {
 	fi
 	printf '\n=== deployable_unit_edges (%s): drain projector + reducer ===\n' "${label}"
 	ifa_det_start_bg "${log_dir}" "projector-deployable-unit-${label}" projector_pid "${bin_dir}/eshu-projector"
-	ifa_det_start_bg "${log_dir}" "reducer-deployable-unit-${label}" reducer_pid "${bin_dir}/eshu-reducer"
+	if [[ "${label}" == "pre" ]]; then
+		ifa_det_start_pre_maintenance_reducer "${log_dir}" "reducer-deployable-unit-${label}" reducer_pid "${bin_dir}/eshu-reducer"
+	else
+		ifa_det_start_bg "${log_dir}" "reducer-deployable-unit-${label}" reducer_pid "${bin_dir}/eshu-reducer"
+	fi
 	if ! "${bin_dir}/eshu-golden-corpus-gate" \
 		-phase=drains \
 		-snapshot=testdata/golden/e2e-20repo-snapshot.json \
