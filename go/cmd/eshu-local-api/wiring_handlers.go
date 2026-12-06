@@ -101,7 +101,7 @@ func newSupplyChainHandler(
 		Content:                      contentReader,
 		SBOMAttachments:              query.NewPostgresSBOMAttestationAttachmentStoreWithReadStore(reader),
 		SBOMAttachmentAggregates:     query.NewPostgresSBOMAttestationAttachmentAggregateStoreWithReadStore(reader),
-		AdvisoryEvidence:             advisory.NewPostgresEvidenceStoreWithReadStore(reader),
+		AdvisoryEvidence:             advisory.NewPostgresEvidenceStoreWithReadModel(reader, readImpactFromWinners),
 		AdvisoryCatalog:              advisoryCatalog,
 		ImpactFindings:               impactFindings,
 		ImpactAggregates:             impactAggregates,

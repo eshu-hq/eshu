@@ -244,3 +244,15 @@ func TestNewRejectsDuplicateName(t *testing.T) {
 		t.Fatal("expected error for duplicate name")
 	}
 }
+
+func TestDefaultRegistrySupplyChainImpactWinnersReadDefaultsTrue(t *testing.T) {
+	t.Parallel()
+	const name = "ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ"
+	entry, ok := Default().Lookup(name)
+	if !ok {
+		t.Fatalf("%s missing from default registry", name)
+	}
+	if entry.Type != VarBool || entry.Default != "true" || entry.Subsystem != "api" {
+		t.Fatalf("%s metadata = (%q, %q, %q), want (bool, true, api)", name, entry.Type, entry.Default, entry.Subsystem)
+	}
+}

@@ -4,11 +4,15 @@
 package main
 
 import (
+	"bytes"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/query"
 )
 
 type v1CaptureHandler struct {
@@ -203,4 +207,74 @@ func TestCoreMetricsMountIsIntentionallyUnfrozen(t *testing.T) {
 	if rec2.Code != http.StatusNotFound {
 		t.Fatalf("/metrics with nil handler = %d, want 404 (unmounted)", rec2.Code)
 	}
+}
+
+func TestResolveSupplyChainImpactWinnersReadStartupWarnOncePerProcess(t *testing.T) {
+	t.Parallel()
+
+	longBogus := strings.Repeat("invalid-value-", 20)
+	for _, tc := range []struct {
+		name       string
+		env        string
+		want       bool
+		wantWarns  int
+		wantReason string
+	}{
+		{name: "default unset", env: "", want: true, wantWarns: 0},
+		{name: "explicit true", env: "true", want: true, wantWarns: 0},
+		{name: "explicit false", env: "false", want: false, wantWarns: 1, wantReason: "explicit_false"},
+		{name: "invalid non-empty", env: longBogus, want: false, wantWarns: 1, wantReason: "invalid_bool"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var buf bytes.Buffer
+			logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			getenv := func(key string) string {
+				if key == query.SupplyChainImpactWinnersReadEnv {
+					return tc.env
+				}
+				return ""
+			}
+			got := resolveSupplyChainImpactWinnersRead(getenv, logger)
+			if got != tc.want {
+				t.Fatalf("resolveSupplyChainImpactWinnersRead(%q) = %v, want %v", tc.env, got, tc.want)
+			}
+			// Mirror core-api startup: BuildCoreRouter also reads the env for
+			// the supply-chain handler, and must NOT emit a duplicate WARN.
+			if _, err := query.BuildCoreRouter(query.CoreServeDeps{
+				Profile: query.ProfileProduction,
+				Getenv:  getenv,
+				Logger:  logger,
+			}); err != nil {
+				t.Fatalf("BuildCoreRouter: %v", err)
+			}
+			logs := buf.String()
+			warnCount := strings.Count(logs, "supply_chain.impact.winners_read.disabled")
+			if warnCount != tc.wantWarns {
+				t.Fatalf("winners_read.disabled warn count = %d, want %d; logs=%q", warnCount, tc.wantWarns, logs)
+			}
+			if tc.wantReason != "" {
+				if !strings.Contains(logs, "reason="+tc.wantReason) {
+					t.Fatalf("logs missing reason=%s: %q", tc.wantReason, logs)
+				}
+				if !strings.Contains(logs, "unmaintained after the PR-C2 write stop") ||
+					!strings.Contains(logs, "stale pre-write-stop rows until retention removes them") {
+					t.Fatalf("logs missing retention-accurate PR-C2 wording: %q", logs)
+				}
+			}
+			if tc.env == longBogus && strings.Contains(logs, longBogus) {
+				t.Fatalf("logs leaked raw unbounded env value: %q", logs)
+			}
+		})
+	}
+
+	t.Run("nil logger and nil getenv are safe", func(t *testing.T) {
+		t.Parallel()
+		if got := resolveSupplyChainImpactWinnersRead(func(string) string { return "false" }, nil); got {
+			t.Fatal("nil logger with false = true, want false")
+		}
+		if got := resolveSupplyChainImpactWinnersRead(nil, nil); !got {
+			t.Fatal("nil getenv and nil logger = false, want true")
+		}
+	})
 }

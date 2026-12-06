@@ -231,7 +231,7 @@ func wireAPI(
 
 	componentHome := strings.TrimSpace(getenv("ESHU_COMPONENT_HOME"))
 	componentPolicy := componentPolicyFromEnv(getenv)
-	readImpactFromWinners := query.SupplyChainImpactWinnersReadEnabled(getenv(query.SupplyChainImpactWinnersReadEnv))
+	readImpactFromWinners := resolveSupplyChainImpactWinnersRead(getenv, logger)
 	cookieSecureMode, err := query.ValidateCookieSecureMode(getenv(query.CookieSecureModeEnv))
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("configure cookie secure mode: %w", err)

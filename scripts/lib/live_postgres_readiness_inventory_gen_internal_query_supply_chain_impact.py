@@ -17,6 +17,7 @@ TABLE = {
         "go/internal/query/supply/chain/impact/aggregates_winners_failclosed_live_test.go": (
             "TestAggregatesWinnersFailClosedLive",
             "TestAggregatesWinnersConcurrentResweepReadLive",
+            "TestWinnersReadDefaultEnvServesMaintainedModelWithoutLegacyFactsLive",
         ),
         "go/internal/query/supply/chain/impact/aggregates_winners_parity_live_test.go": (
             "TestAggregatesWinnersParityLive",

@@ -272,7 +272,7 @@ func TestCov6ReadinessTargetArguments(t *testing.T) {
 
 func TestCov6ImpactSmallHelpers(t *testing.T) {
 	t.Parallel()
-	if !WinnersReadEnabled("true") || WinnersReadEnabled("nope") || WinnersReadEnabled("") {
+	if !WinnersReadEnabled("") || !WinnersReadEnabled("true") || WinnersReadEnabled("false") || WinnersReadEnabled("nope") {
 		t.Fatal("winners flag parsing mismatch")
 	}
 	payload := map[string]any{"entity_keys": []any{"deployment:abc", "service:x"}}

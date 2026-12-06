@@ -70,7 +70,7 @@ func NewSupplyChainReadAdmissionWithReadStore(reader db.ReadStore, readImpactFro
 		GroupedInventoryStore:                     impact.NewPostgresGroupedInventoryStoreWithReadStore(reader, readImpactFromWinners, logger),
 		ExplanationStore:                          impact.NewPostgresFindingStoreWithReadStore(reader, readImpactFromWinners),
 		ReadinessStore:                            impact.NewPostgresReadinessStoreWithReadStore(reader),
-		EvidenceStore:                             advisory.NewPostgresEvidenceStoreWithReadStore(reader),
+		EvidenceStore:                             advisory.NewPostgresEvidenceStoreWithReadModel(reader, readImpactFromWinners),
 		CatalogStore:                              advisory.NewPostgresCatalogStoreWithReadStore(reader),
 	}
 }

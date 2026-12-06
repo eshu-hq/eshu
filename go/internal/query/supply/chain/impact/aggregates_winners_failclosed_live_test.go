@@ -140,3 +140,68 @@ func TestAggregatesWinnersConcurrentResweepReadLive(t *testing.T) {
 		}
 	}
 }
+
+// TestWinnersReadDefaultEnvServesMaintainedModelWithoutLegacyFactsLive proves
+// #12095 against live PostgreSQL 18: after the PR-C2 write stop (migration
+// 358) stops new reducer_supply_chain_impact_finding writes to fact_records
+// and retention removes pre-write-stop generations, an unset
+// ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ ("") still routes count, inventory,
+// and findings reads to supply_chain_impact_canonical_winners /
+// supply_chain_impact_finding_supports and returns the seeded findings, while
+// an explicit "false" routes to unmaintained legacy fact_records and returns
+// zero on post-write-stop generations.
+func TestWinnersReadDefaultEnvServesMaintainedModelWithoutLegacyFactsLive(t *testing.T) {
+	ctx, database := openAggregateFailClosedDB(t)
+	seedGroupedInventoryLive(t, ctx, database)
+	runSupportsBackfillToCompletion(t, ctx, database)
+	if err := storagepostgres.NewSupplyChainImpactWinnersStore(storagepostgres.SQLDB{DB: database}).
+		RebuildAllWinners(ctx); err != nil {
+		t.Fatalf("RebuildAllWinners: %v", err)
+	}
+	// Simulate a post-PR-C2 generation: zero legacy impact finding rows in fact_records.
+	if _, err := database.ExecContext(ctx,
+		`DELETE FROM fact_records WHERE fact_kind = 'reducer_supply_chain_impact_finding'`); err != nil {
+		t.Fatalf("delete legacy impact fact_records: %v", err)
+	}
+
+	defaultGate := WinnersReadEnabled("")
+	fixedNow := time.Now().UTC()
+
+	agg := NewPostgresAggregateStoreWithReadModel(database, defaultGate)
+	agg.Now = func() time.Time { return fixedNow }
+	count, err := agg.CountSupplyChainImpactFindings(ctx, AggregateFilter{Status: "affected_exact"})
+	if err != nil {
+		t.Fatalf("default-env CountSupplyChainImpactFindings: %v", err)
+	}
+	if count.TotalFindings == 0 {
+		t.Fatalf("default-env count.TotalFindings = 0, want > 0 from maintained winners table when fact_records has no impact finding rows")
+	}
+
+	inv, err := agg.SupplyChainImpactInventory(ctx, AggregateFilter{Status: "affected_exact"}, InventoryByStatus, 10, 0)
+	if err != nil {
+		t.Fatalf("default-env SupplyChainImpactInventory: %v", err)
+	}
+	if len(inv.Rows) == 0 {
+		t.Fatal("default-env SupplyChainImpactInventory returned 0 rows, want > 0 from maintained winners table")
+	}
+
+	findingsStore := NewPostgresFindingStoreWithReadModel(database, defaultGate)
+	findings, err := findingsStore.ListSupplyChainImpactFindings(ctx, FindingFilter{Status: "affected_exact", Limit: 20})
+	if err != nil {
+		t.Fatalf("default-env ListSupplyChainImpactFindings: %v", err)
+	}
+	if len(findings) == 0 {
+		t.Fatal("default-env ListSupplyChainImpactFindings returned 0 findings, want > 0 from maintained winners table")
+	}
+
+	// Explicit false keeps the unmaintained legacy path, which returns 0 on a post-PR-C2 generation.
+	legacyGate := WinnersReadEnabled("false")
+	legacyAgg := NewPostgresAggregateStoreWithReadModel(database, legacyGate)
+	legacyCount, err := legacyAgg.CountSupplyChainImpactFindings(ctx, AggregateFilter{Status: "affected_exact"})
+	if err != nil {
+		t.Fatalf("legacy-env CountSupplyChainImpactFindings: %v", err)
+	}
+	if legacyCount.TotalFindings != 0 {
+		t.Fatalf("legacy-env count.TotalFindings = %d, want 0 with empty fact_records", legacyCount.TotalFindings)
+	}
+}

@@ -3,7 +3,10 @@
 
 package mcp
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // TestSupplyChainImpactInventoryToolDocumentsGroupedDimensions pins the #9873
 // tool schema: group_by lists all eight dimensions, the description names the
@@ -40,8 +43,11 @@ func TestSupplyChainImpactInventoryToolDocumentsGroupedDimensions(t *testing.T) 
 		t.Fatalf("group_by.enum = %#v, want %#v", enum, want)
 	}
 	description, _ := groupBy["description"].(string)
-	if !containsAll(description, "service_id", "workload_id", "environment", "unattributed", "completeness") {
-		t.Fatalf("group_by.description = %q, want the grouped semantics named", description)
+	if !containsAll(description, "service_id", "workload_id", "environment", "unattributed", "completeness", "ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ is explicitly disabled") {
+		t.Fatalf("group_by.description = %q, want the grouped semantics and winners-read default-on wording named", description)
+	}
+	if strings.Contains(description, "is off by default") {
+		t.Fatalf("group_by.description = %q, must not claim ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ is off by default", description)
 	}
 	if !containsAll(tool.Description, "service_id", "workload_id", "environment", "distinct_findings") {
 		t.Fatalf("tool description = %q, want the three dimensions and distinct_findings named", tool.Description)

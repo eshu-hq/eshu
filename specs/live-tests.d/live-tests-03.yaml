@@ -11,6 +11,11 @@ tests:
     tag: integration
     class: scheduled
     reason: full-stack cost unmeasured on this tree; promote to blocking after a measured green run
+  - file: go/internal/query/winners_read_default_env_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12095 disposable PostgreSQL 18 proof that default unset ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ serves count, inventory, grouped inventory, findings, and advisory evidence from the maintained supports/winners read models when migration 358 leaves zero legacy impact finding facts on a post-PR-C2 generation while explicit false routes to legacy fact_records; runs in postgres-scheduled disposable_query group"
+    runner: postgres-scheduled
   - file: go/internal/query/advisory_evidence_package_kind_live_test.go
     tag: ~
     class: scheduled
