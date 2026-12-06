@@ -468,28 +468,27 @@ expect_fail "fails when a glob-form row matches no files" "${case_glob_missing}"
 # shellcheck source=scripts/lib/test-verify-telemetry-coverage-multifile-cases.sh
 . "${repo_root}/scripts/lib/test-verify-telemetry-coverage-multifile-cases.sh"
 
-# Shared-shallow cases (#8048): resolving the CI base must not change the
-# depth of a complete checkout. Extracted for the same 500-line-cap reason.
-# Sourced, not executed -- reuses init_repo/record_pass/record_fail and the
-# verifier_out/verifier_err paths above.
+# Shared-shallow cases (#8048): CI base resolution preserves checkout depth.
 # shellcheck source=scripts/lib/test-verify-telemetry-coverage-shallow-cases.sh
 . "${repo_root}/scripts/lib/test-verify-telemetry-coverage-shallow-cases.sh"
 
-# Rename cases (#6696): a pure rename with lockstep doc repoint is not a new
-# stage, while a rename without the repoint must still fail on the stale row.
-# Extracted for the same 500-line-cap reason.
+# Rename cases (#6696): pure rename with lockstep doc repoint passes; without
+# repoint it must still fail on the stale row.
 # shellcheck source=scripts/lib/test-verify-telemetry-coverage-rename-cases.sh
 . "${repo_root}/scripts/lib/test-verify-telemetry-coverage-rename-cases.sh"
 
-# Marker-scope cases (#9790): a No-Observability-Change: marker exempts names
-# from the registered check only inside a metric cell that it starts; the rest
-# of that row and every other row stay checked.
+# Marker-scope cases (#9790): No-Observability-Change: exempts names only in
+# the metric cell it starts; the rest of the row and other rows stay checked.
 # shellcheck source=scripts/lib/test-verify-telemetry-coverage-marker-scope-cases.sh
 . "${repo_root}/scripts/lib/test-verify-telemetry-coverage-marker-scope-cases.sh"
 
 # Split-doc cases (#9789): the verifier reads the index and every part.
 # shellcheck source=scripts/lib/test-verify-telemetry-coverage-parts-cases.sh
 . "${repo_root}/scripts/lib/test-verify-telemetry-coverage-parts-cases.sh"
+
+# Emission cases: check (5) synchronous-instrument reference coverage.
+# shellcheck source=scripts/lib/test-verify-telemetry-coverage-emission-cases.sh
+. "${repo_root}/scripts/lib/test-verify-telemetry-coverage-emission-cases.sh"
 
 if [ "${FAIL}" -ne 0 ]; then
   printf 'verify-telemetry-coverage tests FAILED: %d/%d failed\n' "${FAIL}" "${TOTAL}" >&2

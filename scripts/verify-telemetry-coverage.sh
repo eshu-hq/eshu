@@ -103,12 +103,19 @@ collect_telemetry_coverage_doc_files
 
 doc_required_tmp="$(mktemp)"
 doc_documented_tmp="$(mktemp)"
-doc_files_tmp="$(mktemp)"
 instruments_metrics_tmp="$(mktemp)"
 registered_anywhere_tmp="$(mktemp)"
 new_stages_tmp="$(mktemp)"
 tmp_diff="$(mktemp)"
-trap 'rm -f "$doc_required_tmp" "$doc_documented_tmp" "$doc_files_tmp" "$instruments_metrics_tmp" "$new_stages_tmp" "$tmp_diff"' EXIT
+all_rows_tmp="$(mktemp)"
+required_rows_tmp="$(mktemp)"
+doc_row_signals_tmp="$(mktemp)"
+doc_buckets_tmp=""
+code_buckets_tmp=""
+sync_fields_tmp=""
+referenced_fields_tmp=""
+tracked_files_tmp=""
+trap 'rm -f "$doc_required_tmp" "$doc_documented_tmp" "$instruments_metrics_tmp" "$registered_anywhere_tmp" "$new_stages_tmp" "$tmp_diff" "$all_rows_tmp" "$required_rows_tmp" "$doc_row_signals_tmp" "$doc_buckets_tmp" "$code_buckets_tmp" "$sync_fields_tmp" "$referenced_fields_tmp" "$tracked_files_tmp"' EXIT
 
 # Extract all table rows from the X1 doc. A "row" is any line that starts
 # with a pipe, full stop -- selection must not also require the FIRST CELL
@@ -125,14 +132,12 @@ trap 'rm -f "$doc_required_tmp" "$doc_documented_tmp" "$doc_files_tmp" "$instrum
 # downstream, by CONTENT, in every check that classifies rows (see the
 # 'file:line'/'boundary_values' and ^[-:]+$ content checks in the (3b) loop
 # below), so broadening this selector cannot let them slip through as data.
-all_rows_tmp="$(mktemp)"
-trap 'rm -f "$doc_required_tmp" "$doc_documented_tmp" "$doc_files_tmp" "$instruments_metrics_tmp" "$new_stages_tmp" "$tmp_diff" "$all_rows_tmp"' EXIT
 rg -N --no-filename '^\|' "${DOC_FILES[@]}" >"$all_rows_tmp" 2>/dev/null || true
 
 # doc_documented_tmp: every eshu_dp_* name mentioned anywhere in a table
 # row. Used for the instruments.go -> doc check (a registered metric must
 # be mentioned in the doc, in any form).
-rg -o 'eshu_dp_[a-zA-Z0-9_]+' "$all_rows_tmp" 2>/dev/null | sort -u >"$doc_documented_tmp" || true
+rg -o 'eshu_dp_[a-zA-Z0-9_]+' "$all_rows_tmp" 2>/dev/null | LC_ALL=C sort -u >"$doc_documented_tmp" || true
 
 # doc_required_tmp: every eshu_dp_* name that must be registered in
 # instruments.go. A row whose metric column starts with
@@ -144,17 +149,8 @@ rg -o 'eshu_dp_[a-zA-Z0-9_]+' "$all_rows_tmp" 2>/dev/null | sort -u >"$doc_docum
 # (#9790).
 # shellcheck source=scripts/lib/telemetry-coverage-required-names.sh
 source "${script_dir}/lib/telemetry-coverage-required-names.sh"
-required_rows_tmp="$(mktemp)"
-trap 'rm -f "$doc_required_tmp" "$doc_documented_tmp" "$doc_files_tmp" "$instruments_metrics_tmp" "$new_stages_tmp" "$tmp_diff" "$all_rows_tmp" "$required_rows_tmp"' EXIT
 telemetry_required_rows "$all_rows_tmp" >"$required_rows_tmp"
-rg -o 'eshu_dp_[a-zA-Z0-9_]+' "$required_rows_tmp" 2>/dev/null | sort -u >"$doc_required_tmp" || true
-
-# doc_files_tmp: file:line dispatcher column. Replaced by
-# doc_row_signals_tmp below; kept as a debug artifact for callers that
-# want to inspect which file:line entries the parser saw.
-rg -N --no-line-number '^\|[[:space:]]*[^|]+\|[[:space:]]*([^|:|[:space:]]+)' \
-  --replace '$1' "$all_rows_tmp" >"$doc_files_tmp" 2>/dev/null || true
-sort -u -o "$doc_files_tmp" "$doc_files_tmp"
+rg -o 'eshu_dp_[a-zA-Z0-9_]+' "$required_rows_tmp" 2>/dev/null | LC_ALL=C sort -u >"$doc_required_tmp" || true
 
 # instruments_metrics_tmp: every eshu_dp_* name registered in
 # go/internal/telemetry/instruments.go. We accept any otel/metric
@@ -173,20 +169,18 @@ sort -u -o "$doc_files_tmp" "$doc_files_tmp"
 # unregistered, so the doc rows citing them could not be validated (#5548).
 rg -UPo --no-filename --glob '*.go' --glob '!**/*_test.go' \
   --glob '!**/testdata/**' --glob '!**/fixtures/**' \
-  '\.(?:Int64|Float64)(?:Counter|Histogram|UpDownCounter|Gauge|ObservableGauge|ObservableCounter|ObservableUpDownCounter)\(\s*"([a-zA-Z0-9_]+)"' \
+  '\.(?:Int64|Float64)(?:Counter|Histogram|UpDownCounter|Gauge|ObservableGauge|ObservableCounter|ObservableUpDownCounter)\(\s*"(eshu_dp_[a-zA-Z0-9_]*)"' \
   --replace '$1' "$repo_root/go" "$repo_root/sdk" "$repo_root/examples" 2>/dev/null \
-  | rg '^eshu_dp_' \
-  | sort -u >"$registered_anywhere_tmp" || true
+  | LC_ALL=C sort -u >"$registered_anywhere_tmp" || true
 
 # instruments_metrics_tmp answers "is every canonical instrument documented?"
 # and stays scoped to instruments.go, the canonical registry. Widening it
 # would demand X1 rows for collector-family metrics that have never had them
 # -- a real gap, but a pre-existing one and not this change's subject.
 rg -UPo --no-filename \
-  '\.(?:Int64|Float64)(?:Counter|Histogram|UpDownCounter|Gauge|ObservableGauge|ObservableCounter|ObservableUpDownCounter)\(\s*"([a-zA-Z0-9_]+)"' \
+  '\.(?:Int64|Float64)(?:Counter|Histogram|UpDownCounter|Gauge|ObservableGauge|ObservableCounter|ObservableUpDownCounter)\(\s*"(eshu_dp_[a-zA-Z0-9_]*)"' \
   --replace '$1' "$repo_root/$instruments_path" 2>/dev/null \
-  | rg '^eshu_dp_' \
-  | sort -u >"$instruments_metrics_tmp" || true
+  | LC_ALL=C sort -u >"$instruments_metrics_tmp" || true
 
 # new_stages_tmp: pipeline-stage source files added since $base. A
 # "stage" is any *.go file that did not exist at $base AND lives under
@@ -211,7 +205,7 @@ if [ -n "$base" ]; then
   while IFS= read -r file; do
     [ -n "$file" ] || continue
     case "$file" in
-      *_test.go|*_bench_test.go|*/testdata/*|*/vendor/*|*/doc.go) continue ;;
+      *_test.go|*/testdata/*|*/vendor/*|*/doc.go) continue ;;
     esac
     # A stage is a new *.go source file (see comment above). Restrict every
     # stage-owner directory to *.go so non-Go additions — package docs, README,
@@ -246,7 +240,7 @@ fi
 # cannot silently diverge again.
 metric_signal_pattern='eshu_dp_[a-zA-Z0-9_]+|No-Observability-Change:|^\(no metric'
 cell_has_signal() {
-  printf '%s' "$1" | rg -q "$metric_signal_pattern"
+  [[ "$1" =~ $metric_signal_pattern ]]
 }
 
 # Sourced here (before doc_row_signals_tmp below), not at its old (3b) call
@@ -264,24 +258,23 @@ source "${script_dir}/lib/telemetry-coverage-row-check.sh"
 # resolve_row_cell_paths_into emits (a comma-separated, multi-file cell
 # contributes one line per file, not one for the whole cell).
 #
-# Only built when there is a new stage file to check: this used to build
-# unconditionally, forking two `rg` per doc row (2 * 975 real-doc rows) to
-# populate a table check (3) may never read -- the common case (no new
-# stage files). See the PR description for measured before/after timing.
-doc_row_signals_tmp="$(mktemp)"
-trap 'rm -f "$doc_required_tmp" "$doc_documented_tmp" "$doc_files_tmp" "$instruments_metrics_tmp" "$new_stages_tmp" "$tmp_diff" "$all_rows_tmp" "$required_rows_tmp" "$doc_row_signals_tmp" "$doc_buckets_tmp" "$code_buckets_tmp" "$registered_anywhere_tmp"' EXIT
+# Only built when there is a new stage file to check; both cell_has_signal and
+# trim_ws_into run in-process without forking so even when new stage files are
+# present, parsing ~1,100 doc rows takes <1s.
 : >"$doc_row_signals_tmp"
 if [ -s "$all_rows_tmp" ] && [ -s "$new_stages_tmp" ]; then
   while IFS='|' read -ra dr_cols; do
     dr_n="${#dr_cols[@]}"
-    dr_col2="$(trim_ws "${dr_cols[2]:-}")"
+    trim_ws_into "${dr_cols[2]:-}"
+    dr_col2="$TRIMMED_WS"
     # Skip header/separator rows (shared classifier, see (3b) below) and
     # anything too short to be real 4-column stage-table data (a
     # histogram-buckets row, or a malformed row (3b) already reports on its
     # own) -- neither shape ever carries a stage file path worth recording.
     is_doc_table_header_or_separator "$dr_col2" && continue
     [ "$dr_n" -ge 5 ] || continue
-    dr_metric_col="$(trim_ws "${dr_cols[3]:-}")"
+    trim_ws_into "${dr_cols[3]:-}"
+    dr_metric_col="$TRIMMED_WS"
     if cell_has_signal "$dr_metric_col"; then
       dr_signal=1
     else
@@ -295,9 +288,9 @@ if [ -s "$all_rows_tmp" ] && [ -s "$new_stages_tmp" ]; then
     resolve_row_cell_paths_into "$dr_col2"
     for dr_token in ${ROW_CELL_PATHS[@]+"${ROW_CELL_PATHS[@]}"}; do
       [ -n "$dr_token" ] || continue
-      printf ' %s %s\n' "$dr_token" "$dr_signal" >>"$doc_row_signals_tmp"
+      printf ' %s %s\n' "$dr_token" "$dr_signal"
     done
-  done <"$all_rows_tmp"
+  done <"$all_rows_tmp" >"$doc_row_signals_tmp"
 fi
 
 drift=0
@@ -305,15 +298,14 @@ report=""
 check_telemetry_coverage_parts_linked
 
 # (1) Doc mentions a metric that is not registered in instruments.go.
-# This is the spec's "missing metric registration" failure.
+# This is the spec's "missing metric registration" failure. Both inputs are
+# LC_ALL=C sort -u sorted, so comm -23 avoids ~1,000 per-metric rg forks.
 while IFS= read -r metric; do
   [ -n "$metric" ] || continue
-  if ! rg -qx "$metric" "$registered_anywhere_tmp"; then
-    report="${report}  - doc references metric \`${metric}\` but no Go file registers it
+  report="${report}  - doc references metric \`${metric}\` but no Go file registers it
 "
-    drift=1
-  fi
-done <"$doc_required_tmp"
+  drift=1
+done < <(LC_ALL=C comm -23 "$doc_required_tmp" "$registered_anywhere_tmp")
 
 # (2) instruments.go registers a metric that is not mentioned in the doc.
 # This is the #3633 defined-but-never-registered drift class. The check
@@ -321,12 +313,10 @@ done <"$doc_required_tmp"
 # so retired names that the marker explicitly names still pass.
 while IFS= read -r metric; do
   [ -n "$metric" ] || continue
-  if ! rg -qx "$metric" "$doc_documented_tmp"; then
-    report="${report}  - ${instruments_path} registers \`${metric}\` but the X1 doc has no row that mentions it
+  report="${report}  - ${instruments_path} registers \`${metric}\` but the X1 doc has no row that mentions it
 "
-    drift=1
-  fi
-done <"$instruments_metrics_tmp"
+  drift=1
+done < <(LC_ALL=C comm -23 "$instruments_metrics_tmp" "$doc_documented_tmp")
 
 # (3) A new pipeline-stage source file was added. The doc must have a
 # row that names the file AND the row's metric column must carry a
@@ -403,70 +393,54 @@ check_stage_table_rows
 # field would flag those as dead when they are not.
 sync_fields_tmp="$(mktemp)"
 referenced_fields_tmp="$(mktemp)"
-referenced_fields_all_tmp="$(mktemp)"
+tracked_files_tmp="$(mktemp)"
 rg -Uo --no-filename \
   'inst\.(\w+), err = meter\.(?:Int64|Float64)(?:Counter|Histogram|UpDownCounter|Gauge)\(' \
-  --replace '$1' "$repo_root/$instruments_path" 2>/dev/null | sort -u >"$sync_fields_tmp" || true
+  --replace '$1' "$repo_root/$instruments_path" 2>/dev/null | LC_ALL=C sort -u >"$sync_fields_tmp" || true
 
-# One rg pass over the tree with every field name in a single alternation,
-# rather than one invocation per field.
+# Ask git for the exact tracked file set (`git ls-files -z`), then search
+# those explicit paths with `rg -o -w -F -f` (multi-pattern fixed-string
+# whole-word Aho-Corasick).
 #
-# The per-field loop this replaces asked `rg -q` 357 times and treated any
-# non-zero exit as "not referenced". rg exits 1 for no-match and 2 for an
-# error, so anything that made rg fail -- an unsupported flag, an unreadable
-# path -- was silently reported as a dead metric. That is a false failure in
-# the direction that blocks a merge, and it fired in CI while passing locally
-# (#5548 review). Reading the field list out of one match set has no exit code
-# to misread, and drops the gate from 357 subprocesses to one.
-#
-# git grep, not rg, and deliberately so.
-#
-# Two rg-based versions of this scan passed locally and failed in CI, flagging
-# 112 then 113 fields that are demonstrably referenced in the tree. The cause
-# was never pinned down -- CI installs ripgrep from apt (14.1.0) against a
-# local 15.2.0, and the two disagree about which files this search reaches.
-# Rather than keep guessing at the difference, this asks git for the file set
-# instead of asking a tree-walker to rediscover it. `git grep` searches tracked
-# files, which is exactly what CI checks out, so the search set is the same
-# everywhere and does not depend on ignore-file handling, glob semantics, or
-# traversal order.
-#
-# -w is git grep's whole-word flag. -E is POSIX ERE, which has no \b -- using
-# it silently matched nothing at all, which the empty-result guard below caught
-# rather than reporting every instrument as dead.
+# Why git ls-files + rg -F -w instead of bare rg tree-walk OR git grep -E:
+# 1. Bare rg tree-walk previously disagreed between apt rg 14.1.0 in CI and
+#    local rg 15.2.0 (#5548) over ignore-file/glob traversal. Asking git for
+#    the tracked file list keeps the searched file set identical everywhere.
+# 2. git grep -E "(527-branch alternation)" uses BSD POSIX ERE on macOS and
+#    took >60s over 13k tracked files (82MB), whereas passing the exact
+#    git-tracked file list to rg -F -w -f runs in ~1.5s on macOS and Linux.
 if [ -s "$sync_fields_tmp" ]; then
-  field_alternation="$(paste -sd'|' - <"$sync_fields_tmp")"
-  git -C "$repo_root" grep -h -o -w -E "(${field_alternation})" -- \
-    go sdk examples 2>/dev/null \
-    | sort -u >"$referenced_fields_all_tmp" || true
-  # Drop the registration site and test files. Filtering after the search
-  # rather than with pathspecs keeps the pathspec syntax simple and its
-  # behaviour obvious.
-  git -C "$repo_root" grep -h -o -w -E "(${field_alternation})" -- \
+  : >"$referenced_fields_tmp"
+  git -C "$repo_root" ls-files -z -- \
     go sdk examples \
     ':(exclude)go/internal/telemetry/instruments.go' \
-    ':(exclude,glob)**/*_test.go' 2>/dev/null \
-    | sort -u >"$referenced_fields_tmp" || true
+    ':(exclude,glob)**/*_test.go' >"$tracked_files_tmp" 2>/dev/null || true
+  if [ -s "$tracked_files_tmp" ]; then
+    (
+      cd "$repo_root"
+      xargs -0 rg -N --no-filename --no-ignore --hidden -o -w -F -f "$sync_fields_tmp" --
+    ) <"$tracked_files_tmp" 2>/dev/null \
+      | LC_ALL=C sort -u >"$referenced_fields_tmp" || true
+  fi
 
   # A tool failure must not read as a wall of findings. Every registered
   # instrument being unreferenced at once is not a plausible repository state;
   # it means the search did not run. Fail loudly on that instead of emitting
-  # 357 confident-looking "dead metric" lines.
+  # 500+ confident-looking "dead metric" lines.
   if [ ! -s "$referenced_fields_tmp" ]; then
-    report="${report}  - the instrument reference scan matched nothing at all across $(wc -l <"$sync_fields_tmp" | tr -d ' ') registered instruments. That is a search failure, not a repository full of dead metrics: check that git grep ran over ${repo_root}/{go,sdk,examples} and that the pattern compiled.
+    report="${report}  - the instrument reference scan matched nothing at all across $(wc -l <"$sync_fields_tmp" | tr -d ' ') registered instruments. That is a search failure, not a repository full of dead metrics: check that git ls-files and rg ran over ${repo_root}/{go,sdk,examples}.
 "
     drift=1
   else
-
     while IFS= read -r field; do
       [ -n "$field" ] || continue
       report="${report}  - instruments.go registers \`${field}\` but nothing outside instruments.go references it: registered and documented, never emitted
 "
       drift=1
-    done < <(comm -23 "$sync_fields_tmp" "$referenced_fields_tmp")
+    done < <(LC_ALL=C comm -23 "$sync_fields_tmp" "$referenced_fields_tmp")
   fi
 fi
-rm -f "$sync_fields_tmp" "$referenced_fields_tmp" "$referenced_fields_all_tmp"
+rm -f "$sync_fields_tmp" "$referenced_fields_tmp" "$tracked_files_tmp"
 
 # (4) Histogram bucket boundary assertion. Parses documented bucket sets
 # from the X1 doc's histogram-buckets section and bucket boundary

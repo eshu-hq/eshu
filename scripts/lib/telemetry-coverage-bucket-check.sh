@@ -27,94 +27,103 @@
 # general, not something this comment claims to fix for
 # verify-telemetry-coverage.sh as a whole.
 
-# canonicalize_buckets <comma-separated-numbers> — normalize a bucket
-# boundary list to a stable, whitespace-free, sorted-numeric form so the
-# doc and code representations compare equal regardless of spacing or
-# declaration order.
-canonicalize_buckets() {
-  printf '%s' "$1" | tr -d '[:space:]' | tr ',' '\n' | sort -n | paste -sd ',' -
-}
-
 check_histogram_bucket_agreement() {
   doc_buckets_tmp="$(mktemp)"
   code_buckets_tmp="$(mktemp)"
 
-  # 4a: Parse documented bucket sets from the histogram-buckets section of
-  # whichever doc file holds it: the index or a part (#9789). DOC_FILES is
-  # set by collect_telemetry_coverage_doc_files in telemetry-coverage-doc-files.sh.
-  local bucket_doc
-  : >"$doc_buckets_tmp"
-  for bucket_doc in "${DOC_FILES[@]}"; do
-    section_line=$(rg -n '<!-- eshu:metric:section=histogram-buckets -->' "$bucket_doc" | head -1 | cut -d: -f1 || true)
-    [ -n "$section_line" ] || continue
-    next_section_line=$(rg -n '<!-- eshu:metric:section=' "$bucket_doc" | \
-      awk -F: -v s="$section_line" '$1 > s {print $1; exit}' || true)
-    [ -z "$next_section_line" ] && next_section_line=$(( $(wc -l < "$bucket_doc") + 1 ))
-    sed -n "$((section_line + 1)),$((next_section_line - 1))p" "$bucket_doc" | \
-      while IFS= read -r line; do
-        printf '%s' "$line" | rg -q '^\|[-:|[:space:]]+\|' && continue
-        if printf '%s' "$line" | rg -q '^\|.*\|.*[0-9].*\|'; then
-          boundaries=$(printf '%s' "$line" | sed -n 's/^|[^|]*|\([^|]*\)|$/\1/p')
-          if [ -n "$boundaries" ]; then
-            boundaries=$(printf '%s' "$boundaries" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
-            canonicalize_buckets "$boundaries"
-          fi
-        fi
-      done >>"$doc_buckets_tmp" 2>/dev/null || true
-  done
-  sort -u -o "$doc_buckets_tmp" "$doc_buckets_tmp"
-
-  # 4b: Parse bucket boundary definitions from instruments.go.
-  # rg --replace is line-oriented even with -U (multiline), so a bucket list
-  # split across lines produces one output line per number rather than one
-  # combined capture. Collapse the file to a single line first (remove
-  # newlines inside []float64{...} and WithExplicitBucketBoundaries(...)
-  # blocks), then extract the sets with single-line regexps.
-  : >"$code_buckets_tmp"
-  # python3 one-liner: join lines inside matching bracket pairs so each
-  # bucket definition becomes a single line, then extract.
-  python3 -c "
+  # 4a + 4b: Parse documented bucket sets from the histogram-buckets section
+  # across DOC_FILES (index + parts, #9789) AND bucket boundary definitions
+  # from instruments.go in one python3 process. Doing both in a single pass
+  # eliminates the per-line rg/sed/tr/sort/paste fork storm (~500 subprocesses
+  # on the real doc) while keeping canonicalization and regex rules identical.
+  python3 -c '
 import re, sys
-with open(sys.argv[1]) as f:
+
+doc_out, code_out, instruments_path = sys.argv[1], sys.argv[2], sys.argv[3]
+doc_files = sys.argv[4:]
+
+def canonicalize(raw):
+    cleaned = re.sub(r"\s+", "", raw)
+    if cleaned.endswith(","):
+        cleaned = cleaned[:-1]
+    parts = [p for p in cleaned.split(",") if p != ""]
+    def sort_key(tok):
+        try:
+            return (0, float(tok), tok)
+        except ValueError:
+            return (1, 0.0, tok)
+    parts.sort(key=sort_key)
+    return ",".join(parts)
+
+doc_buckets = set()
+sep_re = re.compile(r"^\|[-:|\s]+\|")
+num_row_re = re.compile(r"^\|.*\|.*[0-9].*\|")
+col2_re = re.compile(r"^\|[^|]*\|([^|]*)\|$")
+for bucket_doc in doc_files:
+    with open(bucket_doc, encoding="utf-8", errors="replace") as f:
+        lines = f.read().splitlines()
+    start = None
+    for idx, line in enumerate(lines):
+        if "<!-- eshu:metric:section=histogram-buckets -->" in line:
+            start = idx
+            break
+    if start is None:
+        continue
+    end = len(lines)
+    for idx in range(start + 1, len(lines)):
+        if "<!-- eshu:metric:section=" in lines[idx]:
+            end = idx
+            break
+    for line in lines[start + 1:end]:
+        if sep_re.search(line):
+            continue
+        if num_row_re.search(line):
+            m = col2_re.match(line)
+            if m:
+                boundaries = m.group(1).strip()
+                if boundaries:
+                    doc_buckets.add(canonicalize(boundaries))
+
+with open(instruments_path, encoding="utf-8", errors="replace") as f:
     text = f.read()
 
 # Collapse newlines inside []float64{...} and WithExplicitBucketBoundaries(...)
 # blocks so each becomes a single line.
-text = re.sub(r'\[\]float64\{[^}]+\}', lambda m: m.group(0).replace('\n', ' '), text)
-text = re.sub(r'WithExplicitBucketBoundaries\([^)]+\)', lambda m: m.group(0).replace('\n', ' '), text)
+text = re.sub(r"\[\]float64\{[^}]+\}", lambda m: m.group(0).replace("\n", " "), text)
+text = re.sub(r"WithExplicitBucketBoundaries\([^)]+\)", lambda m: m.group(0).replace("\n", " "), text)
 
-# Extract named variables: = []float64{...}
-for m in re.finditer(r'=\s*\[\]float64\{([^}]+)\}', text):
+code_buckets = set()
+for m in re.finditer(r"=\s*\[\]float64\{([^}]+)\}", text):
     raw = m.group(1).strip()
-    sys.stdout.write(raw + '\n')
+    if raw:
+        code_buckets.add(canonicalize(raw))
 
-# Extract inline literals: WithExplicitBucketBoundaries(N, N, ...)
-for m in re.finditer(r'WithExplicitBucketBoundaries\(([^)]+)\)', text):
+for m in re.finditer(r"WithExplicitBucketBoundaries\(([^)]+)\)", text):
     raw = m.group(1).strip()
-    if not re.search(r'[a-zA-Z_]', raw):  # skip variable references
-        sys.stdout.write(raw + '\n')
-" "$repo_root/$instruments_path" 2>/dev/null | \
-    while IFS= read -r raw_set; do
-      [ -n "$raw_set" ] && canonicalize_buckets "$raw_set" >>"$code_buckets_tmp"
-    done || true
-  sort -u -o "$code_buckets_tmp" "$code_buckets_tmp"
+    if raw and not re.search(r"[a-zA-Z_]", raw):  # skip variable references
+        code_buckets.add(canonicalize(raw))
 
-  # 4c: Bidirectional assertion.
+with open(doc_out, "w", encoding="utf-8") as f:
+    for item in sorted(doc_buckets):
+        f.write(item + "\n")
+
+with open(code_out, "w", encoding="utf-8") as f:
+    for item in sorted(code_buckets):
+        f.write(item + "\n")
+' "$doc_buckets_tmp" "$code_buckets_tmp" "$repo_root/$instruments_path" "${DOC_FILES[@]}"
+
+  # 4c: Bidirectional assertion using comm -23 over the sorted unique sets.
   # Every code bucket set must have a matching documented set.
   while IFS= read -r code_set; do
     [ -n "$code_set" ] || continue
-    if ! rg -qx "$code_set" "$doc_buckets_tmp"; then
-      report="${report}  - bucket set [${code_set}] is in ${instruments_path} but not documented in ${doc_path}\n"
-      drift=1
-    fi
-  done <"$code_buckets_tmp"
+    report="${report}  - bucket set [${code_set}] is in ${instruments_path} but not documented in ${doc_path}\n"
+    drift=1
+  done < <(LC_ALL=C comm -23 "$code_buckets_tmp" "$doc_buckets_tmp")
 
   # Every documented bucket set must have a matching code definition.
   while IFS= read -r doc_set; do
     [ -n "$doc_set" ] || continue
-    if ! rg -qx "$doc_set" "$code_buckets_tmp"; then
-      report="${report}  - bucket set [${doc_set}] is documented in ${doc_path} but not defined in ${instruments_path}\n"
-      drift=1
-    fi
-  done <"$doc_buckets_tmp"
+    report="${report}  - bucket set [${doc_set}] is documented in ${doc_path} but not defined in ${instruments_path}\n"
+    drift=1
+  done < <(LC_ALL=C comm -23 "$doc_buckets_tmp" "$code_buckets_tmp")
 }
