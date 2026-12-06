@@ -5,12 +5,9 @@ import type {
   AnswerCompanion,
   AnswerEvidenceHandle,
   EvidenceCitation,
-  EvidenceCitationPacket
+  EvidenceCitationPacket,
 } from "../api/answerPacket";
-import {
-  buildSourceCitationHref,
-  sourceCitationLabel
-} from "../api/answerPacket";
+import { buildSourceCitationHref, sourceCitationLabel } from "../api/answerPacket";
 import { emptyAnswerGraph, type VisualizationPacket } from "../api/answerVisualization";
 import { uiFresh, uiTruth } from "../console/types";
 import type { GraphModel } from "../console/types";
@@ -36,7 +33,7 @@ export function AnswerRenderer({
   citationPacket = null,
   graph,
   title = "Answer",
-  visualizationPacket = null
+  visualizationPacket = null,
 }: AnswerRendererProps): React.JSX.Element {
   const displayGraph = graph ?? emptyAnswerGraph();
   const evidenceItems = answerEvidenceItems(answer, citationPacket);
@@ -44,11 +41,11 @@ export function AnswerRenderer({
   const limitations = [
     ...answer.limitations,
     ...(citationPacket?.coverage.truncated ? ["citation packet truncated"] : []),
-    ...(visualizationPacket?.limitations ?? [])
+    ...(visualizationPacket?.limitations ?? []),
   ];
   const missingEvidence = [
     ...answer.missingEvidence,
-    ...(citationPacket?.missingHandles.map(sourceCitationLabel) ?? [])
+    ...(citationPacket?.missingHandles.map(sourceCitationLabel) ?? []),
   ];
 
   return (
@@ -79,15 +76,21 @@ export function AnswerRenderer({
             </p>
           ) : (
             <div className="answer-renderer-state">
-              <strong>{answer.status === "unsupported" ? "Insufficient evidence" : "Answer unavailable"}</strong>
+              <strong>
+                {answer.status === "unsupported" ? "Insufficient evidence" : "Answer unavailable"}
+              </strong>
               <p>{unsupportedSentence(answer)}</p>
             </div>
           )}
           <div className="answer-renderer-badges">
-            <Badge tone={answer.supported ? "teal" : "warn"}>{answer.truthClass || "unsupported"} answer</Badge>
+            <Badge tone={answer.supported ? "teal" : "warn"}>
+              {answer.truthClass || "unsupported"} answer
+            </Badge>
             {answer.partial ? <Badge tone="warn">partial</Badge> : null}
             {answer.truncated ? <Badge tone="warn">truncated</Badge> : null}
-            {answer.primaryRoute.length > 0 ? <span className="mono">{answer.primaryRoute}</span> : null}
+            {answer.primaryRoute.length > 0 ? (
+              <span className="mono">{answer.primaryRoute}</span>
+            ) : null}
           </div>
         </div>
 
@@ -102,7 +105,9 @@ export function AnswerRenderer({
       {visualizationPacket !== null && !visualizationPacket.supported ? (
         <div className="answer-renderer-state">
           <strong>No renderable subgraph for this answer.</strong>
-          <p>{visualizationPacket.limitations.join("; ") || "Visualization packet was unsupported."}</p>
+          <p>
+            {visualizationPacket.limitations.join("; ") || "Visualization packet was unsupported."}
+          </p>
         </div>
       ) : null}
       <EvidencePacketReader
@@ -116,7 +121,7 @@ export function AnswerRenderer({
 }
 
 function EvidenceList({
-  evidenceItems
+  evidenceItems,
 }: {
   readonly evidenceItems: readonly EvidenceItem[];
 }): React.JSX.Element {
@@ -136,7 +141,9 @@ function EvidenceList({
           {item.href === undefined ? (
             <strong>{item.label}</strong>
           ) : (
-            <a className="mono" href={item.href}>{item.label}</a>
+            <a className="mono" href={item.href}>
+              {item.label}
+            </a>
           )}
           <small>{item.meta}</small>
         </article>
@@ -147,7 +154,7 @@ function EvidenceList({
 
 function StateList({
   title,
-  values
+  values,
 }: {
   readonly title: string;
   readonly values: readonly string[];
@@ -170,11 +177,11 @@ function StateList({
 
 function answerEvidenceItems(
   answer: AnswerCompanion,
-  citationPacket: EvidenceCitationPacket | null
+  citationPacket: EvidenceCitationPacket | null,
 ): readonly EvidenceItem[] {
   const items = [
     ...(citationPacket?.citations.map(citationItem) ?? []),
-    ...answer.evidenceHandles.map(handleItem)
+    ...answer.evidenceHandles.map(handleItem),
   ];
   const seen = new Set<string>();
   return items.filter((item) => {
@@ -190,28 +197,32 @@ function answerEvidenceItems(
 function citationItem(citation: EvidenceCitation): EvidenceItem {
   const label = sourceCitationLabel(citation);
   return {
-    href: citation.relativePath !== undefined && citation.repoId !== undefined
-      ? buildSourceCitationHref(citation)
-      : undefined,
+    href:
+      citation.relativePath !== undefined && citation.repoId !== undefined
+        ? buildSourceCitationHref(citation)
+        : undefined,
     key: `citation:${citation.citationId || label}`,
     label,
-    meta: [citation.entityName, citation.evidenceFamily, citation.reason]
-      .filter((value) => value.length > 0)
-      .join(" | ") || "resolved citation"
+    meta:
+      [citation.entityName, citation.evidenceFamily, citation.reason]
+        .filter((value) => value.length > 0)
+        .join(" | ") || "resolved citation",
   };
 }
 
 function handleItem(handle: AnswerEvidenceHandle): EvidenceItem {
   const label = sourceCitationLabel(handle);
   return {
-    href: handle.relativePath !== undefined && handle.repoId !== undefined
-      ? buildSourceCitationHref(handle)
-      : undefined,
+    href:
+      handle.relativePath !== undefined && handle.repoId !== undefined
+        ? buildSourceCitationHref(handle)
+        : undefined,
     key: `handle:${label}:${handle.entityId ?? ""}`,
     label,
-    meta: [handle.kind, handle.evidenceFamily, handle.reason]
-      .filter((value) => value.length > 0)
-      .join(" | ") || "evidence handle"
+    meta:
+      [handle.kind, handle.evidenceFamily, handle.reason]
+        .filter((value) => value.length > 0)
+        .join(" | ") || "evidence handle",
   };
 }
 

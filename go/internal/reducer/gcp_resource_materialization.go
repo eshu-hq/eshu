@@ -30,7 +30,7 @@ import (
 // silently drop every intent. It reuses the provider-neutral CloudResource node
 // writer that the AWS path already wires, so GCP resources land as canonical
 // CloudResource graph nodes that the GCP relationship edge projection (#2348)
-// joins against. See docs/internal/gcp-cloud-resource-materialization-design.md.
+// joins against (issue #2358).
 func gcpResourceMaterializationDomainDefinition() DomainDefinition {
 	return DomainDefinition{
 		Domain:  DomainGCPResourceMaterialization,
@@ -67,9 +67,7 @@ const gcpResourceEvidenceSource = "reducer/gcp-resources"
 // are resolved against these nodes in a separate, gated stage. After the node
 // write succeeds it publishes the GraphProjectionPhaseCanonicalNodesCommitted
 // readiness phase for the GCP acceptance unit, so the edge stage never resolves
-// against a generation whose nodes have not committed.
-//
-// See docs/internal/gcp-cloud-resource-materialization-design.md.
+// against a generation whose nodes have not committed (issue #2358).
 type GCPResourceMaterializationHandler struct {
 	FactLoader factload.FactLoader
 	NodeWriter CloudResourceNodeWriter

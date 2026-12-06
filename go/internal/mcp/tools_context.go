@@ -15,6 +15,10 @@ func entityWorkloadContextTools() []ToolDefinition {
 						"type":        "string",
 						"description": "Exact case-sensitive entity name or canonical content-entity ID; the route sends it as name",
 					},
+					"name": map[string]any{
+						"type":        "string",
+						"description": "Deprecated override for query; query must still be supplied — when non-empty, the route sends name instead of query.",
+					},
 					"type": map[string]any{
 						"type":        "string",
 						"description": "Single entity type. Optional: omit it (with no repo_id) to search every kind by exact name; workload keeps its authoritative graph path.",

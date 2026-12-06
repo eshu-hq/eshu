@@ -5688,7 +5688,8 @@
         "fact_records_collector",
         "fact_records_reducer",
         "content_search",
-        "read_table:webhook_refresh_triggers"
+        "read_table:webhook_refresh_triggers",
+        "read_table:container_image_identity_supports"
       ],
       "display_name": "Incident Context Read",
       "maturity": "general_availability",

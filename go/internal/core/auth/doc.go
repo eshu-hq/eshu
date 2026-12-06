@@ -26,9 +26,12 @@
 // metadata_url, GitHub API root); login connectors never use it.
 // Deps.LoginHTTPClient is the separate host-supplied client used only for
 // OIDC and GitHub login egress (discovery, JWKS, token exchange, and the
-// GitHub identity calls); connection-test probes never use it. For both
-// clients the host owns timeout, redirect, TLS (>= 1.2), and dial/SSRF
-// policy, and core uses each client exactly as given.
+// GitHub identity calls); connection-test probes never use it.
+// ScopedTokenDeps.HTTPClient is the host-supplied client used only for
+// OIDC bearer discovery and JWKS fetches when ESHU_AUTH_RESOURCE_URI is
+// configured. For all three clients the host owns timeout, redirect, TLS
+// (>= 1.2), and dial/SSRF policy, and core uses each client exactly as
+// given.
 // The first-admin seed stays in cmd/core-api and
 // NewOIDCSessionRefreshWorker is for core-api only, so exactly one binary
 // runs startup writes and the background refresh.
@@ -38,10 +41,14 @@
 // routes answer 503, setup routes answer 500, as core-api does on main), a
 // nil Getenv reads as an empty environment, a nil Logger falls back to
 // the process default, a nil ProbeHTTPClient disables provider-config
-// test-connection/enable (audited 503), and a nil LoginHTTPClient
+// test-connection/enable (audited 503), a nil LoginHTTPClient
 // disables OIDC and GitHub login (503, with one operator Warn per family)
-// while every other route keeps working — core never falls back to
-// http.DefaultClient for probes or for login.
+// while every other route keeps working, and a nil ScopedTokenDeps.HTTPClient
+// fails BuildScopedTokenChain closed when OIDC bearer is configured — core
+// never falls back to http.DefaultClient for probes, login, or bearer
+// verification. BuildScopedTokenChain also wires WithTelemetry on the
+// Postgres identity resolver so identity-store outages increment
+// eshu_dp_auth_identity_store_unavailable_total and log on the host logger.
 // Store telemetry is carried over unchanged: spans come from the otel
 // global tracer (so the caller's global TracerProvider applies) and
 // metrics from the injected telemetry.Instruments; nil instruments turn

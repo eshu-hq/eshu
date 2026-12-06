@@ -7,14 +7,14 @@ import {
   forceX,
   forceY,
   type SimulationLinkDatum,
-  type SimulationNodeDatum
+  type SimulationNodeDatum,
 } from "d3";
 
 import type {
   ServiceRelationshipCluster,
   ServiceRelationshipRepository,
   ServiceSpotlight,
-  ServiceTechnologyKind
+  ServiceTechnologyKind,
 } from "../api/serviceSpotlight";
 
 export type GraphMode = "deployment" | "config" | "all";
@@ -90,20 +90,29 @@ export function buildGraphModel(spotlight: ServiceSpotlight, mode: GraphMode): G
         family: "runtime",
         label: "RUNS_ON",
         source: `service:${spotlight.name}`,
-        target: runtime.id
+        target: runtime.id,
       });
       for (const repo of lane.sourceRepos) {
-        const technology = technologyForRepository(repo, spotlight.relationshipClusters, lane.label);
+        const technology = technologyForRepository(
+          repo,
+          spotlight.relationshipClusters,
+          lane.label,
+        );
         addNode(
           nodeMap,
-          repositoryNode(repo, spotlight.name, technology, `${repo} participates in ${lane.label}.`)
+          repositoryNode(
+            repo,
+            spotlight.name,
+            technology,
+            `${repo} participates in ${lane.label}.`,
+          ),
         );
         addEdge(edgeMap, {
           detail: `${repo} provides ${lane.relationshipTypes.join(", ") || "deployment"} evidence for ${spotlight.name}.`,
           family: "deployment",
           label: lane.relationshipTypes[0] ?? "DEPLOYS_FROM",
           source: `repo:${repo}`,
-          target: `service:${spotlight.name}`
+          target: `service:${spotlight.name}`,
         });
       }
     }
@@ -128,9 +137,17 @@ export function layoutGraph(model: GraphModel): {
   const nodes = model.nodes.map((node): LayoutNode => ({ ...node }));
   const edges = model.edges.map((edge): LayoutEdge => ({ ...edge }));
   const simulation = forceSimulation<LayoutNode>(nodes)
-    .force("link", forceLink<LayoutNode, LayoutEdge>(edges).id((node) => node.id).distance(170))
+    .force(
+      "link",
+      forceLink<LayoutNode, LayoutEdge>(edges)
+        .id((node) => node.id)
+        .distance(170),
+    )
     .force("charge", forceManyBody().strength(-520))
-    .force("collide", forceCollide<LayoutNode>().radius((node) => node.kind === "service" ? 76 : 58))
+    .force(
+      "collide",
+      forceCollide<LayoutNode>().radius((node) => (node.kind === "service" ? 76 : 58)),
+    )
     .force("x", forceX<LayoutNode>((node) => desiredX(node)).strength(0.34))
     .force("y", forceY<LayoutNode>((node) => desiredY(node)).strength(0.2))
     .force("center", forceCenter(graphWidth / 2, graphHeight / 2))
@@ -143,7 +160,7 @@ export function layoutGraph(model: GraphModel): {
 
 export function applyDraggedPositions(
   layout: { readonly edges: readonly LayoutEdge[]; readonly nodes: readonly LayoutNode[] },
-  positions: ReadonlyMap<string, Point>
+  positions: ReadonlyMap<string, Point>,
 ): { readonly edges: readonly LayoutEdge[]; readonly nodes: readonly LayoutNode[] } {
   const nodes = layout.nodes.map((node) => {
     const position = positions.get(node.id);
@@ -153,7 +170,7 @@ export function applyDraggedPositions(
   const edges = layout.edges.map((edge) => ({
     ...edge,
     source: nodeMap.get(nodeId(edge.source)) ?? edge.source,
-    target: nodeMap.get(nodeId(edge.target)) ?? edge.target
+    target: nodeMap.get(nodeId(edge.target)) ?? edge.target,
   }));
   return { edges, nodes };
 }
@@ -183,7 +200,7 @@ export function edgeToModel(edge: LayoutEdge): RelationshipEdge {
     rationale: edge.rationale,
     source: nodeId(edge.source),
     state: edge.state,
-    target: nodeId(edge.target)
+    target: nodeId(edge.target),
   };
 }
 
@@ -211,7 +228,7 @@ function addRepositoryRelationship(
   edgeMap: Map<string, RelationshipEdge>,
   serviceName: string,
   cluster: ServiceRelationshipCluster,
-  repository: ServiceRelationshipRepository
+  repository: ServiceRelationshipRepository,
 ): void {
   addNode(
     nodeMap,
@@ -219,8 +236,8 @@ function addRepositoryRelationship(
       repository.repository,
       serviceName,
       repository.technology,
-      repository.paths[0] ?? repository.evidenceKinds[0] ?? cluster.description
-    )
+      repository.paths[0] ?? repository.evidenceKinds[0] ?? cluster.description,
+    ),
   );
   const label = repository.relationshipTypes[0] ?? cluster.relationshipTypes[0] ?? cluster.label;
   addEdge(edgeMap, {
@@ -233,7 +250,7 @@ function addRepositoryRelationship(
     rationale: repository.rationale,
     source: `repo:${repository.repository}`,
     state: repository.state,
-    target: `service:${serviceName}`
+    target: `service:${serviceName}`,
   });
 }
 
@@ -255,7 +272,7 @@ function serviceNode(name: string): RelationshipNode {
     label: name,
     technology: "repository",
     x: graphWidth / 2,
-    y: graphHeight / 2
+    y: graphHeight / 2,
   };
 }
 
@@ -267,7 +284,7 @@ function runtimeNode(label: string, environments: readonly string[]): Relationsh
     label,
     technology: technologyFromLabel(label),
     x: graphWidth - 150,
-    y: graphHeight / 2
+    y: graphHeight / 2,
   };
 }
 
@@ -275,7 +292,7 @@ function repositoryNode(
   repository: string,
   serviceName: string,
   technology: ServiceTechnologyKind,
-  detail: string
+  detail: string,
 ): RelationshipNode {
   return {
     detail,
@@ -284,7 +301,7 @@ function repositoryNode(
     label: repository === serviceName ? `${repository} repo` : repository,
     technology,
     x: 150,
-    y: graphHeight / 2
+    y: graphHeight / 2,
   };
 }
 
@@ -321,7 +338,7 @@ function addEdge(edgeMap: Map<string, RelationshipEdge>, edge: RelationshipEdge)
 function technologyForRepository(
   repository: string,
   clusters: readonly ServiceRelationshipCluster[],
-  fallbackLabel: string
+  fallbackLabel: string,
 ): ServiceTechnologyKind {
   for (const cluster of clusters) {
     const match = cluster.repositories.find((candidate) => candidate.repository === repository);

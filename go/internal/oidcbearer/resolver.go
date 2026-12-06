@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"time"
 
@@ -40,6 +41,7 @@ var (
 	ErrProviderSourceRequired = errors.New("oidcbearer: provider source is required")
 	ErrGrantResolverRequired  = errors.New("oidcbearer: grant resolver is required")
 	ErrAudienceRequired       = errors.New("oidcbearer: audience is required")
+	ErrHTTPClientRequired     = errors.New("oidcbearer: http client is required")
 )
 
 // Config configures a Resolver. Source, GrantResolver, and Audience are
@@ -58,9 +60,14 @@ type Config struct {
 	// ESHU_AUTH_RESOURCE_URI) every accepted access token's "aud" must
 	// carry.
 	Audience string
+	// HTTPClient carries OIDC discovery and JWKS fetches when VerifierFactory
+	// is nil. The host client owns timeout, redirect policy, TLS (>= 1.2), and
+	// dial/SSRF policy; oidcbearer uses it as given and never falls back to
+	// http.DefaultClient. Required when VerifierFactory is nil.
+	HTTPClient *http.Client
 	// VerifierFactory builds a go-oidc verifier for one issuer. Defaults to
-	// NewProviderVerifierFactory() (real discovery + JWKS). Tests inject a
-	// factory backed by oidc.StaticKeySet.
+	// NewProviderVerifierFactory(HTTPClient) (real discovery + JWKS). Tests
+	// inject a factory backed by oidc.StaticKeySet.
 	VerifierFactory VerifierFactory
 	// TTL is the verifier-cache staleness window. Defaults to 30s.
 	TTL time.Duration
@@ -98,7 +105,10 @@ func NewResolver(ctx context.Context, cfg Config) (*Resolver, error) {
 	}
 	factory := cfg.VerifierFactory
 	if factory == nil {
-		factory = NewProviderVerifierFactory()
+		if cfg.HTTPClient == nil {
+			return nil, ErrHTTPClientRequired
+		}
+		factory = NewProviderVerifierFactory(cfg.HTTPClient)
 	}
 	ttl := cfg.TTL
 	if ttl <= 0 {

@@ -16,7 +16,14 @@
 //   - catalog-sweep — the opt-in scoped-token full-catalog sweep (#5167); it
 //     needs only the bootstrap admin session and is never part of the empty
 //     (full-suite) selection.
-export const KNOWN_MCP_E2E_MODULES = ["shapeA", "shapeC", "shapeB", "leakage", "credentialless", "catalog-sweep"] as const;
+export const KNOWN_MCP_E2E_MODULES = [
+  "shapeA",
+  "shapeC",
+  "shapeB",
+  "leakage",
+  "credentialless",
+  "catalog-sweep",
+] as const;
 
 export type McpE2EModule = (typeof KNOWN_MCP_E2E_MODULES)[number];
 
@@ -60,7 +67,10 @@ export function moduleStepPrefix(module: string): string {
 // prerequisite never ran, so it was silently skipped) must fail the run, not
 // write a green report. Returns true for the empty (full-suite) selection —
 // that path runs everything and is not guarded here.
-export function selectedModuleContributedSteps(selected: string, resultIds: readonly string[]): boolean {
+export function selectedModuleContributedSteps(
+  selected: string,
+  resultIds: readonly string[],
+): boolean {
   if (selected === "") {
     return true;
   }

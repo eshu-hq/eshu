@@ -14,11 +14,14 @@ import (
 
 // BuildNamespaceMaterializationReducerIntent builds one
 // kubernetes_namespace_materialization intent for each scope generation that
-// contains live namespace facts or is a complete Kubernetes live snapshot. The
-// reducer handler loads every namespace fact in that generation, so the
-// projector emits one scope-keyed intent rather than one work item per
-// namespace. Complete snapshots return an intent even when empty so the reducer can
-// retract namespaces that disappeared; partial empty snapshots never retract.
+// contains live namespace facts or is a complete Kubernetes live snapshot
+// (FreshnessHint equal to legacy "complete" or the satellite digest format
+// "complete:<64-lowercase-hex-sha256>" from
+// eshu-hq/eshu-collector-kubernetes-live#38). The reducer handler loads every namespace fact in that
+// generation, so the projector emits one scope-keyed intent rather than one
+// work item per namespace. Complete snapshots return an intent even when empty
+// so the reducer can retract namespaces that disappeared; partial empty
+// snapshots never retract.
 func BuildNamespaceMaterializationReducerIntent(
 	scopeValue scope.IngestionScope,
 	generation scope.ScopeGeneration,
@@ -28,7 +31,7 @@ func BuildNamespaceMaterializationReducerIntent(
 	clusterID := strings.TrimSpace(scopeValue.Metadata["cluster_id"])
 	reconcileComplete := scopeValue.ScopeKind == scope.KindCluster &&
 		scopeValue.CollectorKind == scope.CollectorKubernetesLive &&
-		strings.TrimSpace(generation.FreshnessHint) == "complete" &&
+		isCompleteFreshnessHint(generation.FreshnessHint) &&
 		clusterID != ""
 	if !hasNamespaceFact && !reconcileComplete {
 		return projectorintent.ReducerIntent{}, false
@@ -62,4 +65,29 @@ func BuildNamespaceMaterializationReducerIntent(
 		SourceSystem: sourceSystem,
 		Payload:      payload,
 	}, true
+}
+
+// isCompleteFreshnessHint reports whether hint marks a complete Kubernetes live
+// cluster snapshot: either legacy "complete" (in-tree collector) or
+// "complete:<64-lowercase-hex-sha256>" (eshu-collector-kubernetes-live#38).
+func isCompleteFreshnessHint(hint string) bool {
+	trimmed := strings.TrimSpace(hint)
+	if trimmed == "complete" {
+		return true
+	}
+	suffix, ok := strings.CutPrefix(trimmed, "complete:")
+	return ok && isLowerHexSHA256(suffix)
+}
+
+func isLowerHexSHA256(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }

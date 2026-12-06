@@ -35,21 +35,24 @@ PagerDuty declarations, Terraform state and live services in any repository
 or scope, and review matches pull requests and work items by commit SHA and
 issue key. So:
 
-- The runtime reads bind or filter the grant. The image-ref CI/CD and
-  Kubernetes reads bind the grant in SQL before the row limit (#11852), with
-  the decoded-repository/fact-scope Go check kept as defense in depth. The
-  declared and observed routing reads still filter after the limit: their
-  slots (`intended_routing`, `live_routing`) can report missing when more
-  rows match than the limit.
-- Declared routing drops declarations outside the grant.
+- The runtime reads bind the grant in SQL before the row limit (`#11852` for
+  image-ref CI/CD and Kubernetes, plus the injected catalog, image, and
+  digest-keyed CI/CD sub-stores), with the Go grant checks kept as defense in
+  depth.
+- Declared routing binds repository and scope grants in SQL before the row
+  limit (`#11852`), with `declaredRoutingRowAllowed` kept as Go defense in
+  depth.
 - Applied routing reads nothing for a scoped caller: Terraform state facts
   live in state scopes no grant names. Binding the exact provider object id
   alone is a possible later refinement once its staleness behavior is proven.
-- Observed routing keeps only facts from the incident anchor's own PagerDuty
-  scope.
-- The review stage reads nothing for a scoped caller: the pull-request and
-  work-item slots report missing, because those reads have no repository to
-  check.
+- Observed routing binds the incident anchor's own PagerDuty scope in SQL
+  before the row limit (`#11852`), with `observedRoutingRowAllowed` kept as Go
+  defense in depth.
+- The review stage binds repository and scope grants in SQL before the row
+  limit (`#11871`): pull requests authorize through a live generation-fenced
+  `repository` fact whose slug matches, and work items through a live
+  same-scope, same-generation `work_item.external_link` on
+  `provider_work_item_id`. Out-of-grant rows stay invisible.
 - An ambiguous operational-link edge drops its candidates for scoped callers.
 - A scoped `service_id` that differs from the incident's own service returns
   no related changes. The authorizer admitted the incident through its own

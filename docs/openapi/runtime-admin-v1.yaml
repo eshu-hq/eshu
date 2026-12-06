@@ -930,6 +930,29 @@ components:
               acknowledged_failure:
                 description: Operator-acknowledged terminal failure. Absent when there is none; never carries the operator's reason.
                 $ref: "#/components/schemas/AcknowledgedFailure"
+              retired_disabled_instances:
+                type: array
+                description: >
+                  Non-blocking historical metadata for disabled or deactivated
+                  sibling instances coexisting with active instances of the same
+                  collector family. Absent when empty.
+                items:
+                  type: object
+                  additionalProperties: false
+                  required:
+                    - instance_id
+                  properties:
+                    instance_id:
+                      type: string
+                    deactivated_at:
+                      type: string
+                      format: date-time
+                    last_observed_at:
+                      type: string
+                      format: date-time
+                    updated_at:
+                      type: string
+                      format: date-time
         registry_collectors:
           type: array
           description: >

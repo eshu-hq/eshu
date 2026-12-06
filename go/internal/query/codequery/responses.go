@@ -8,11 +8,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract/taxonomy"
-
 	"github.com/eshu-hq/eshu/go/internal/query/entitysemantics"
-
-	"github.com/neo4j/neo4j-go-driver/v5/neo4j/dbtype"
+	"github.com/eshu-hq/eshu/go/internal/query/graph/rows"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract/taxonomy"
 )
 
 // This file shapes call-chain responses: row normalization, semantic
@@ -32,13 +30,10 @@ func normalizeCallChainNodes(raw any) []any {
 			normalized = append(normalized, normalizeCallChainNode(node))
 		}
 		return normalized
-	case []dbtype.Node:
-		normalized := make([]any, 0, len(nodes))
-		for _, node := range nodes {
-			normalized = append(normalized, normalizeCallChainNode(node))
-		}
-		return normalized
 	default:
+		if driverNodes, ok := rows.GraphNodeSlice(raw); ok {
+			return normalizeCallChainNodes(driverNodes)
+		}
 		return nil
 	}
 }
@@ -47,22 +42,23 @@ func normalizeCallChainNode(raw any) any {
 	switch node := raw.(type) {
 	case map[string]any:
 		return cloneQueryAnyMap(node)
-	case dbtype.Node:
-		// The shared Bolt driver returns typed nodes for raw nodes(path)
-		// results, so the handler normalizes them to the existing map shape.
-		labels := make([]any, 0, len(node.Labels))
-		for _, label := range node.Labels {
-			labels = append(labels, label)
-		}
-		return map[string]any{
-			"id":          graphNodeSemanticID(node.Props),
-			"name":        fmt.Sprintf("%v", node.Props["name"]),
-			"labels":      labels,
-			"language":    node.Props["language"],
-			"docstring":   node.Props["docstring"],
-			"method_kind": node.Props["method_kind"],
-		}
 	default:
+		if node, ok := rows.GraphNodeFromValue(raw); ok {
+			// The shared Bolt driver returns typed nodes for raw nodes(path)
+			// results, so the handler normalizes them to the existing map shape.
+			labels := make([]any, 0, len(node.Labels))
+			for _, label := range node.Labels {
+				labels = append(labels, label)
+			}
+			return map[string]any{
+				"id":          graphNodeSemanticID(node.Props),
+				"name":        fmt.Sprintf("%v", node.Props["name"]),
+				"labels":      labels,
+				"language":    node.Props["language"],
+				"docstring":   node.Props["docstring"],
+				"method_kind": node.Props["method_kind"],
+			}
+		}
 		return raw
 	}
 }

@@ -142,6 +142,14 @@ func contentTools() []ToolDefinition {
 						"type":        "string",
 						"description": "Case-insensitive substring to find in file content. Matched literally: `%`, `_`, and `\\` are ordinary characters, not wildcards or regular expression syntax.",
 					},
+					"query": map[string]any{
+						"type":        "string",
+						"description": "Deprecated override for pattern; pattern must still be supplied — when non-empty, takes precedence over pattern.",
+					},
+					"repo_id": map[string]any{
+						"type":        "string",
+						"description": "Optional single-repository selector used when repo_ids is empty.",
+					},
 					"repo_ids": map[string]any{
 						"type":        "array",
 						"items":       map[string]any{"type": "string"},
@@ -186,6 +194,14 @@ func contentTools() []ToolDefinition {
 					"pattern": map[string]any{
 						"type":        "string",
 						"description": "Case-insensitive substring to find in entity source snippets. Matched literally: `%`, `_`, and `\\` are ordinary characters, not wildcards or regular expression syntax.",
+					},
+					"query": map[string]any{
+						"type":        "string",
+						"description": "Deprecated override for pattern; pattern must still be supplied — when non-empty, takes precedence over pattern.",
+					},
+					"repo_id": map[string]any{
+						"type":        "string",
+						"description": "Optional single-repository selector used when repo_ids is empty.",
 					},
 					"repo_ids": map[string]any{
 						"type":        "array",

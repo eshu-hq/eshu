@@ -13,8 +13,6 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
-
-	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 // Refresh skip reasons label eshu_runtime_refresh_skipped_by_reason_total and
@@ -332,22 +330,41 @@ const (
 	// GenerationReasonNone is the reason label of a minted generation, which
 	// has no skip reason.
 	GenerationReasonNone = "none"
-	// GenerationCollectorKindOther buckets a collector kind outside
-	// scope.AllCollectorKinds, including a blank one, so a malformed value
-	// cannot widen the label set.
+	// GenerationCollectorKindOther buckets a collector kind outside the
+	// closed collector-kind label set, including a blank one, so a malformed
+	// value cannot widen the label set.
 	GenerationCollectorKindOther = "other"
 )
 
-// generationCollectorKinds is the closed collector-kind label set, built once
-// so the per-commit recorder does not allocate.
-var generationCollectorKinds = func() map[string]struct{} {
-	kinds := scope.AllCollectorKinds()
-	set := make(map[string]struct{}, len(kinds))
-	for _, kind := range kinds {
-		set[string(kind)] = struct{}{}
-	}
-	return set
-}()
+// generationCollectorKinds is the closed collector-kind label set matching
+// scope.AllCollectorKinds, built once so the per-commit recorder does not
+// allocate or import go/internal/scope into the telemetry leaf package. Parity
+// with scope.AllCollectorKinds is pinned by TestGenerationCollectorKindsMatchScope.
+var generationCollectorKinds = map[string]struct{}{
+	"git":                        {},
+	"aws":                        {},
+	"azure":                      {},
+	"gcp":                        {},
+	"terraform_state":            {},
+	"webhook":                    {},
+	"documentation":              {},
+	"oci_registry":               {},
+	"package_registry":           {},
+	"vulnerability_intelligence": {},
+	"sbom_attestation":           {},
+	"security_alert":             {},
+	"ci_cd_run":                  {},
+	"pagerduty":                  {},
+	"jira":                       {},
+	"scanner_worker":             {},
+	"semantic_extraction":        {},
+	"kubernetes_live":            {},
+	"vault_live":                 {},
+	"prometheus_mimir":           {},
+	"tempo":                      {},
+	"grafana":                    {},
+	"loki":                       {},
+}
 
 // GenerationOutcomes returns the closed, ordered outcome set.
 func GenerationOutcomes() []string {

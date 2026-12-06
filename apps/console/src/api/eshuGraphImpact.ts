@@ -38,7 +38,7 @@ export async function loadBlastGraph(client: EshuApiClient, name: string): Promi
   const env = await client.post<BlastResponse>("/api/v0/impact/blast-radius", {
     target: name,
     target_type: "repository",
-    limit: 50
+    limit: 50,
   });
   if (env.error) throw new EshuEnvelopeError(env.error);
   const data = env.data ?? {};
@@ -52,7 +52,7 @@ export async function loadBlastGraph(client: EshuApiClient, name: string): Promi
     sub: "impact origin",
     hero: true,
     col: 0,
-    truth: "exact"
+    truth: "exact",
   });
   const edges: GraphEdge[] = [];
   affected.forEach((entity) => {
@@ -64,7 +64,14 @@ export async function loadBlastGraph(client: EshuApiClient, name: string): Promi
     if (id === center.id) return;
     const hop = entity.distance ?? entity.hops ?? 1;
     if (!nodes.has(id)) {
-      nodes.set(id, { id, kind: kindFor(entity.type), label, sub: `hop ${hop}`, col: hop, truth: "exact" });
+      nodes.set(id, {
+        id,
+        kind: kindFor(entity.type),
+        label,
+        sub: `hop ${hop}`,
+        col: hop,
+        truth: "exact",
+      });
     }
     edges.push({ s: id, t: center.id, verb: "DEPENDS_ON", layer: "runtime" });
   });
@@ -106,13 +113,16 @@ export function blastFromModel(graph: GraphModel, name: string): GraphModel {
       sub: id === center.id ? "impact origin" : node?.sub,
       hero: id === center.id,
       col: 0,
-      truth: node?.truth
+      truth: node?.truth,
     };
   });
   return { nodes, edges };
 }
 
-function ident(entity: RelEntity | undefined, fallback: string): { readonly id: string; readonly name: string } {
+function ident(
+  entity: RelEntity | undefined,
+  fallback: string,
+): { readonly id: string; readonly name: string } {
   const name = entity?.name ?? entity?.id ?? fallback;
   return { id: entity?.id ?? name, name };
 }
@@ -122,8 +132,18 @@ function kindFor(type: string | undefined): string {
   if (normalized.includes("service")) return "service";
   if (normalized.includes("workload") || normalized.includes("deployment")) return "workload";
   if (normalized.includes("repo")) return "repo";
-  if (normalized.includes("module") || normalized.includes("package") || normalized.includes("library")) return "library";
-  if (normalized.includes("function") || normalized.includes("class") || normalized.includes("symbol")) return "client";
+  if (
+    normalized.includes("module") ||
+    normalized.includes("package") ||
+    normalized.includes("library")
+  )
+    return "library";
+  if (
+    normalized.includes("function") ||
+    normalized.includes("class") ||
+    normalized.includes("symbol")
+  )
+    return "client";
   if (normalized.includes("resource") || normalized.includes("aws")) return "aws";
   return "service";
 }

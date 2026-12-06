@@ -116,6 +116,11 @@ type PromotionProof struct {
 	TelemetryHandles []string
 	// Blockers are safe, human-readable reasons the family is not implemented.
 	Blockers []string
+	// RetiredDisabledInstances lists disabled or deactivated sibling instances
+	// of the same collector family that coexist with at least one active
+	// instance (#12218). They are non-blocking historical metadata and never
+	// override an active family's PromotionState.
+	RetiredDisabledInstances []RetiredInstance
 	// LastObservedAt is the newest observation timestamp across evidence.
 	LastObservedAt time.Time
 	// UpdatedAt is the newest update timestamp across evidence.
@@ -176,9 +181,7 @@ func PromotionProofs(evidence Evidence, opts PromotionOptions) []PromotionProof 
 			proofs = append(proofs, noInstanceProof(entry))
 			continue
 		}
-		for _, row := range rows {
-			proofs = append(proofs, promotionProofForInstance(entry, row, opts, asOf))
-		}
+		proofs = append(proofs, promotionProofsForFamily(entry, rows, opts, asOf)...)
 	}
 
 	// Surface runtime evidence for kinds the catalog does not declare so catalog
@@ -194,11 +197,9 @@ func PromotionProofs(evidence Evidence, opts PromotionOptions) []PromotionProof 
 			SourceScope:      kind,
 			TelemetryHandles: sharedCollectorTelemetryHandles(),
 		}
-		for _, row := range rows {
-			proof := promotionProofForInstance(entry, row, opts, asOf)
-			proof.Blockers = append(proof.Blockers, "collector kind not declared in readiness catalog")
-			proofs = append(proofs, proof)
-		}
+		proofs = append(proofs, promotionProofsForFamily(
+			entry, rows, opts, asOf, "collector kind not declared in readiness catalog",
+		)...)
 	}
 
 	sort.Slice(proofs, func(i, j int) bool {
@@ -236,6 +237,40 @@ func noInstanceProof(entry CatalogEntry) PromotionProof {
 		TelemetryHandles: telemetryHandles(entry),
 		Blockers:         []string{"no configured instance for this collector family"},
 	}
+}
+
+func promotionProofsForFamily(
+	entry CatalogEntry,
+	rows []RuntimeStatus,
+	opts PromotionOptions,
+	asOf time.Time,
+	extraBlockers ...string,
+) []PromotionProof {
+	activeRows, disabledRows, hasConfiguredActive := partitionFamilyRuntimeStatuses(rows)
+	var authoritative []RuntimeStatus
+	var retired []RetiredInstance
+	switch {
+	case hasConfiguredActive:
+		authoritative = activeRows
+		retired = retiredInstancesFromRuntime(disabledRows)
+	case len(disabledRows) > 0:
+		authoritative = disabledRows
+	default:
+		authoritative = activeRows
+	}
+
+	proofs := make([]PromotionProof, 0, len(authoritative))
+	for _, row := range authoritative {
+		proof := promotionProofForInstance(entry, row, opts, asOf)
+		if len(retired) > 0 {
+			proof.RetiredDisabledInstances = slices.Clone(retired)
+		}
+		if len(extraBlockers) > 0 {
+			proof.Blockers = append(proof.Blockers, extraBlockers...)
+		}
+		proofs = append(proofs, proof)
+	}
+	return proofs
 }
 
 func promotionProofForInstance(
@@ -287,7 +322,7 @@ func derivePromotionState(
 	asOf time.Time,
 ) (string, []string) {
 	switch {
-	case row.StatusCategory == RuntimeDisabled || row.Health == "disabled":
+	case isDisabledRuntime(row):
 		return PromotionDisabled, []string{"collector disabled or deactivated"}
 	case row.LastFailureTerminal && row.Health == "degraded":
 		return PromotionFailed, []string{terminalFailureDetail(row.LastFailureClass, row.LastFailureOperation)}
@@ -447,6 +482,9 @@ func RenderPromotionProofLines(rows []PromotionProof) []string {
 		}
 		if len(row.Blockers) > 0 {
 			line += fmt.Sprintf(" blocker=%q", row.Blockers[0])
+		}
+		if len(row.RetiredDisabledInstances) > 0 {
+			line += fmt.Sprintf(" retired_disabled=%d", len(row.RetiredDisabledInstances))
 		}
 		lines = append(lines, line)
 	}

@@ -7,6 +7,11 @@
 
 import argparse, ast, json, os, posixpath, re, subprocess, sys, time
 
+_LIB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib")
+if _LIB_DIR not in sys.path:
+    sys.path.insert(0, _LIB_DIR)
+import prepush_proof_gate as equiv_lib
+
 INVENTORY_DIR = "scripts/lib/postgres_scheduled_inventory.d"
 READINESS_INVENTORY = f"{INVENTORY_DIR}/readiness.json"
 CONTENTION_INVENTORY = "scripts/lib/reducer_contention_inventory.json"
@@ -14,6 +19,9 @@ LIVE_TESTS_DIR = "specs/live-tests.d"
 CONTRACT_SPEC = "scripts/lib/postgres_scheduled_contract.py"
 PR_WORKFLOW_SPEC = "specs/ci-pr-workflows.d/postgres-scheduled-live.yml"
 POSTGRES_STORAGE_PREFIX = "go/internal/storage/postgres/"
+LOCKSTEP_GENERATED_GO = "go/internal/cigates/lockstep_manifest_generated.go"
+LOCKSTEP_MANIFEST_TXT = "specs/ci-docs-lockstep-paths.txt"
+LOCKSTEP_GENERATOR_SH = "scripts/generate-ci-lockstep.sh"
 
 AGENTS_DOC = "AGENTS.md"
 LOCAL_TESTING_DOC = "docs/public/reference/local-testing.md"
@@ -53,27 +61,17 @@ FALLBACK_LIVE_ENVS = EXTRA_DISPOSABLE_ENVS | frozenset({
 RE_TEST_FUNC = re.compile(r"(?m)^func\s+(?:Test|Benchmark)[A-Za-z0-9_]*\s*\(")
 RE_LIVE_HELPER = re.compile(
     r"\b(?:postgresproof\.(?:OpenDisposable(?:Bootstrap)?Database|OpenIsolated(?:Schema|BootstrapTemplate(?:Clone)?)"
-    r"|OpenBootstrapTemplate(?:Clone)?|DeferredPartitionProofDSN)"
-    r"|openIsolatedLiveDB|openIsolatedBootstrapSchema|openContainerImageIdentityLivePostgres|openReplayProof)\s*\("
+    r"|OpenBootstrapTemplate(?:Clone)?|DeferredPartitionProofDSN)|openIsolatedLiveDB|openIsolatedBootstrapSchema|openContainerImageIdentityLivePostgres|openReplayProof)\s*\("
 )
 RE_DIRECT_DISPOSABLE = re.compile(r'\bos\.(?:Getenv|LookupEnv)\(\s*"ESHU_POSTGRES_DISPOSABLE"\s*\)')
 RE_FAIRNESS_OPT_IN = re.compile(r"\b(?:reducerFairnessProofOptIn|ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE)\b")
 RE_GEN_READINESS_LIB = re.compile(r"^scripts/lib/live_postgres_readiness_(?:inventory_(?:gen_[A-Za-z0-9_]+|generated|helpers)\.py|env\.sh)$")
-
-# CTE extraction regexes on comment-stripped removed diff hunks.
 RE_WITH_UPPER = re.compile(r"\bWITH\s+(?:RECURSIVE\s+)?([A-Za-z_][A-Za-z0-9_]*)\s+AS\b")
-RE_WITH_PAREN = re.compile(
-    r"(?i:\bwith\s+(?:recursive\s+)?)([A-Za-z_][A-Za-z0-9_]*)(?i:\s+as(?:\s+(?:not\s+)?materialized)?)\s*\("
-)
-RE_COMMA_CTE = re.compile(
-    r",\s*([A-Za-z_][A-Za-z0-9_]*)(?i:\s+as(?:\s+(?:not\s+)?materialized)?)\s*\("
-)
-GIT_ENV_STRIP = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
-
+RE_WITH_PAREN = re.compile(r"(?i:\bwith\s+(?:recursive\s+)?)([A-Za-z_][A-Za-z0-9_]*)(?i:\s+as(?:\s+(?:not\s+)?materialized)?)\s*\(")
+RE_COMMA_CTE = re.compile(r",\s*([A-Za-z_][A-Za-z0-9_]*)(?i:\s+as(?:\s+(?:not\s+)?materialized)?)\s*\(")
 
 def run_git(repo_dir, *args):
-    env = {k: v for k, v in os.environ.items() if k not in GIT_ENV_STRIP}
-    return subprocess.run(["git", "-C", repo_dir, *args], capture_output=True, text=True, errors="replace", check=False, env=env)
+    return subprocess.run(["git", "-C", repo_dir, *args], capture_output=True, text=True, errors="replace", check=False, env=equiv_lib._git_env())
 
 
 def resolve_base_ref(repo_dir, explicit_base):
@@ -139,9 +137,8 @@ def compute_proofreqs(files):
     return [req_id for req_id in PROOFREQ_ORDER if req_id in need]
 
 
-def load_contract_live_envs(repo_dir):
-    raw = git_show_head(repo_dir, CONTRACT_SPEC)
-    if raw is None:
+def load_contract_live_envs(repo_dir, raw=None):
+    if raw is None and (raw := git_show_head(repo_dir, CONTRACT_SPEC)) is None:
         return set(FALLBACK_LIVE_ENVS)
     try:
         tree = ast.parse(raw)
@@ -152,26 +149,18 @@ def load_contract_live_envs(repo_dir):
         if not isinstance(node, ast.Assign):
             continue
         for target in node.targets:
-            if not isinstance(target, ast.Name):
-                continue
-            if target.id == "DSNS":
-                val = ast.literal_eval(node.value)
-                if isinstance(val, dict):
-                    envs.update(v for v in val.values() if isinstance(v, str))
-            elif target.id == "ADMIN_ENVS":
-                val = ast.literal_eval(node.value)
-                if isinstance(val, dict):
-                    for items in val.values():
-                        if isinstance(items, (tuple, list)):
-                            envs.update(v for v in items if isinstance(v, str))
+            if isinstance(target, ast.Name) and target.id == "DSNS" and isinstance((val := ast.literal_eval(node.value)), dict):
+                envs.update(v for v in val.values() if isinstance(v, str))
+            elif isinstance(target, ast.Name) and target.id == "ADMIN_ENVS" and isinstance((val := ast.literal_eval(node.value)), dict):
+                for items in val.values():
+                    if isinstance(items, (tuple, list)):
+                        envs.update(v for v in items if isinstance(v, str))
     return envs or set(FALLBACK_LIVE_ENVS)
-
 
 def is_live_gated_test(rel, content, re_env_read):
     if rel.startswith(POSTGRES_STORAGE_PREFIX) and rel.endswith("_live_test.go"):
         return True
     return bool(RE_TEST_FUNC.search(content) and (re_env_read.search(content) or RE_LIVE_HELPER.search(content)))
-
 
 def parse_workflow_paths(yaml_text):
     paths, in_paths, paths_indent = set(), False, 0
@@ -194,27 +183,28 @@ def parse_workflow_paths(yaml_text):
             in_paths, paths_indent = True, indent
     return paths
 
-
 def check_pr_live_enrollment(repo_dir, added_or_modified):
     if not (os.path.isdir(os.path.join(repo_dir, INVENTORY_DIR)) and os.path.isfile(os.path.join(repo_dir, PR_WORKFLOW_SPEC))):
         return None
-    env_alt = "|".join(re.escape(name) for name in sorted(load_contract_live_envs(repo_dir)))
+    test_rels = sorted(f for f in added_or_modified if f.endswith("_test.go"))
+    if not test_rels:
+        return None
+    head_blobs = equiv_lib.batch_cat_file(repo_dir, [f"HEAD:{CONTRACT_SPEC}"] + [f"HEAD:{r}" for r in test_rels])
+    env_alt = "|".join(re.escape(name) for name in sorted(load_contract_live_envs(repo_dir, head_blobs.get(f"HEAD:{CONTRACT_SPEC}"))))
     re_env_read = re.compile(rf'\bos\.(?:Getenv|LookupEnv)\(\s*"(?:{env_alt})"\s*\)')
-
-    gated_contents = {}
-    for rel in sorted(f for f in added_or_modified if f.endswith("_test.go")):
-        content = git_show_head(repo_dir, rel)
-        if content is not None and is_live_gated_test(rel, content, re_env_read):
-            gated_contents[rel] = content
+    gated_contents = {
+        rel: content for rel in test_rels
+        if (content := head_blobs.get(f"HEAD:{rel}")) is not None and is_live_gated_test(rel, content, re_env_read)
+    }
     if not gated_contents:
         return None
-
-    ls_res = run_git(repo_dir, "ls-tree", "--name-only", "HEAD", f"{INVENTORY_DIR}/")
-    inv_files = sorted(line.strip() for line in ls_res.stdout.splitlines() if line.strip().endswith(".json"))
+    ls_lines = [l.strip() for l in run_git(repo_dir, "ls-tree", "--name-only", "HEAD", f"{INVENTORY_DIR}/", f"{LIVE_TESTS_DIR}/").stdout.splitlines() if l.strip()]
+    inv_files = sorted(l for l in ls_lines if l.startswith(f"{INVENTORY_DIR}/") and l.endswith(".json"))
+    rd_files = sorted(l for l in ls_lines if l.startswith(f"{LIVE_TESTS_DIR}/") and posixpath.basename(l).startswith(("live-tests-readiness.", "live-tests-readiness-")) and l.endswith(".generated.yaml"))
+    meta_blobs = equiv_lib.batch_cat_file(repo_dir, [f"HEAD:{p}" for p in [*inv_files, PR_WORKFLOW_SPEC, CONTENTION_INVENTORY, *rd_files]])
     enrolled_all, enrolled_readiness, triggers, details = set(), set(), [], []
     for inv_rel in inv_files:
-        raw = git_show_head(repo_dir, inv_rel)
-        if raw is None:
+        if (raw := meta_blobs.get(f"HEAD:{inv_rel}")) is None:
             details.append(f"{inv_rel}: unreadable at HEAD")
             continue
         try:
@@ -226,28 +216,25 @@ def check_pr_live_enrollment(repo_dir, added_or_modified):
             enrolled_all.update(data.keys())
             if inv_rel == READINESS_INVENTORY:
                 enrolled_readiness.update(data.keys())
-
-    wf_raw = git_show_head(repo_dir, PR_WORKFLOW_SPEC)
+    wf_raw = meta_blobs.get(f"HEAD:{PR_WORKFLOW_SPEC}")
     workflow_paths = parse_workflow_paths(wf_raw) if wf_raw is not None else set()
     if wf_raw is None:
         details.append(f"{PR_WORKFLOW_SPEC}: unreadable at HEAD")
-
     enrolled_canonical = set()
-    if (c_raw := git_show_head(repo_dir, CONTENTION_INVENTORY)) is not None:
+    if (c_raw := meta_blobs.get(f"HEAD:{CONTENTION_INVENTORY}")) is not None:
         try:
             if isinstance((c_data := json.loads(c_raw)), dict):
                 enrolled_canonical.update(c_data.keys())
         except ValueError as exc:
             details.append(f"{CONTENTION_INVENTORY}: invalid JSON ({exc})")
-    for rd_rel in sorted(l.strip() for l in run_git(repo_dir, "ls-tree", "--name-only", "HEAD", f"{LIVE_TESTS_DIR}/").stdout.splitlines() if posixpath.basename(l.strip()).startswith(("live-tests-readiness.", "live-tests-readiness-")) and l.strip().endswith(".generated.yaml")):
+    for rd_rel in rd_files:
         cur = ""
-        for ln in (git_show_head(repo_dir, rd_rel) or "").splitlines():
+        for ln in (meta_blobs.get(f"HEAD:{rd_rel}") or "").splitlines():
             s = ln.strip()
             if s.startswith("- file:"):
                 cur = s[7:].strip().strip("'\"")
             elif s.startswith("runner:") and cur and s[7:].strip().strip("'\"") == "live-postgres-readiness":
                 enrolled_canonical.add(cur)
-
     for rel, content in sorted(gated_contents.items()):
         failed = False
         if rel not in enrolled_canonical:
@@ -260,33 +247,27 @@ def check_pr_live_enrollment(repo_dir, added_or_modified):
         if rel in enrolled_readiness and RE_DIRECT_DISPOSABLE.search(content) and not RE_FAIRNESS_OPT_IN.search(content):
             details.append(
                 f'{rel}: enrolled in {READINESS_INVENTORY} but reads os.Getenv/LookupEnv("ESHU_POSTGRES_DISPOSABLE") '
-                "without reducerFairnessProofOptIn or ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE "
-                "(readiness proofs leave ESHU_POSTGRES_DISPOSABLE unset)"
+                "without reducerFairnessProofOptIn or ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE (readiness proofs leave ESHU_POSTGRES_DISPOSABLE unset)"
             )
             failed = True
         if failed:
             triggers.append(rel)
-
     if not details:
         return None
     return {
-        "check": "pr-live-enrollment", "requirement": "live-postgres",
-        "triggers": triggers or sorted(gated_contents), "details": details,
-        "reread": [CONTRACT_SPEC, READINESS_INVENTORY, PR_WORKFLOW_SPEC, PROOF_VALIDATION_DOC],
+        "check": "pr-live-enrollment", "requirement": "live-postgres", "triggers": triggers or sorted(gated_contents),
+        "details": details, "reread": [CONTRACT_SPEC, READINESS_INVENTORY, PR_WORKFLOW_SPEC, PROOF_VALIDATION_DOC],
     }
-
 
 def strip_line_comment(line):
     return "" if line.lstrip().startswith(("//", "--")) else line
 
-
 def extract_removed_ctes_for_file(diff_text):
     removed_hunks, current, added_lines, prev_comma = [], [], [], False
+    flush = lambda: (removed_hunks.append(current[:]), current.clear()) if current else None
     for line in diff_text.splitlines():
         if line.startswith("@@"):
-            if current:
-                removed_hunks.append(current)
-                current = []
+            flush()
             prev_comma = False
         elif line.startswith(("---", "+++")):
             continue
@@ -296,29 +277,21 @@ def extract_removed_ctes_for_file(diff_text):
             current.append(strip_line_comment(line[1:]))
             prev_comma = False
         elif line.startswith("+"):
-            if current:
-                removed_hunks.append(current)
-                current = []
+            flush()
             added_lines.append(line[1:])
         else:
-            if current:
-                removed_hunks.append(current)
-                current = []
+            flush()
             prev_comma = strip_line_comment(line[1:] if line.startswith(" ") else line).rstrip().rstrip("+ \t\"'`").endswith(",")
-    if current:
-        removed_hunks.append(current)
-
-    added_text = "\n".join(added_lines)
-    removed_names, seen = [], set()
+    flush()
+    added_text, removed_names, seen = "\n".join(added_lines), [], set()
     for hunk in removed_hunks:
         text = "\n".join(hunk)
         for regex in (RE_WITH_UPPER, RE_WITH_PAREN, RE_COMMA_CTE):
             for match in regex.finditer(text):
                 ident = match.group(1)
-                if ident.upper() not in ("RECURSIVE", "NOT", "MATERIALIZED") and ident not in seen:
-                    if not re.search(rf"\b{re.escape(ident)}\b", added_text):
-                        seen.add(ident)
-                        removed_names.append(ident)
+                if ident.upper() not in ("RECURSIVE", "NOT", "MATERIALIZED") and ident not in seen and not re.search(rf"\b{re.escape(ident)}\b", added_text):
+                    seen.add(ident)
+                    removed_names.append(ident)
     return removed_names
 
 
@@ -328,18 +301,34 @@ def check_removed_sql_refs(repo_dir, merge_base, changed_files):
     if not target_files:
         return None
     removed_ctes = {}
-    for rel in target_files:
-        dres = run_git(repo_dir, "diff", "-U1", merge_base, "HEAD", "--", rel)
-        if dres.returncode == 0:
-            for ident in extract_removed_ctes_for_file(dres.stdout):
-                removed_ctes.setdefault(ident, []).append(rel)
+    for idx in range(0, len(target_files), 200):
+        dres = run_git(
+            repo_dir, "-c", "core.quotepath=false", "diff", "-U1",
+            "--no-ext-diff", "--default-prefix", merge_base, "HEAD", "--", *target_files[idx:idx + 200],
+        )
+        if dres.returncode != 0:
+            continue
+        for chunk in re.split(r"(?m)^diff --git ", dres.stdout):
+            if not chunk:
+                continue
+            a_path = b_path = None
+            for ln in chunk.splitlines()[1:]:
+                if ln.startswith("@@"):
+                    break
+                if ln.startswith("--- "):
+                    a_path = equiv_lib.parse_diff_header_path(ln)
+                elif ln.startswith("+++ "):
+                    b_path = equiv_lib.parse_diff_header_path(ln)
+            if (rel := b_path if b_path is not None else a_path):
+                for ident in extract_removed_ctes_for_file(chunk):
+                    removed_ctes.setdefault(ident, []).append(rel)
     if not removed_ctes:
         return None
 
     grep_cmd = ["grep", "-n", "-I", "-w", "-F"]
     for ident in sorted(removed_ctes):
         grep_cmd.extend(["-e", ident])
-    gres = run_git(repo_dir, *grep_cmd, "HEAD", "--", "*_test.go")
+    gres = run_git(repo_dir, "-c", "core.quotepath=false", *grep_cmd, "HEAD", "--", "*_test.go")
     if gres.returncode not in (0, 1):
         return {
             "check": "removed-sql-refs", "requirement": "live-postgres", "triggers": target_files,
@@ -376,44 +365,57 @@ def is_focused_test_file(path):
     )
 
 
+def is_js_test_support(path):
+    lower = path.lower()
+    return posixpath.splitext(lower)[1] in JS_EXTS and (lower.startswith("test/") or "/test/" in lower)
+
 def has_companion_test(prod_file, test_files):
     prod_lower = prod_file.lower()
     prod_dir = posixpath.dirname(prod_lower)
     prod_stem, prod_ext = posixpath.splitext(posixpath.basename(prod_lower))
-    norm_stem, parent_dir = prod_stem.replace("-", "_"), posixpath.dirname(prod_dir)
+    norm_stem = prod_stem.replace("-", "_").replace(".", "_")
+    parent_dir = posixpath.dirname(prod_dir)
 
     for test_file in test_files:
         t_lower = test_file.lower()
         t_dir, t_base = posixpath.dirname(t_lower), posixpath.basename(t_lower)
-        t_norm = posixpath.splitext(t_base)[0].replace("-", "_")
+        t_norm = posixpath.splitext(t_base)[0].replace("-", "_").replace(".", "_")
         if prod_ext == ".go":
             if (t_lower.endswith("_test.go") and t_dir == prod_dir) or (prod_dir and t_lower.startswith(f"{prod_dir}/testdata/")):
                 return True
         elif prod_ext in JS_EXTS:
             if t_dir == prod_dir or (prod_dir and t_dir == f"{prod_dir}/__tests__"):
                 return True
+            if prod_dir == "" and norm_stem and t_dir == "scripts" and (t_norm == f"test_{norm_stem}" or t_norm.startswith(f"test_{norm_stem}_")):
+                return True
             if (t_lower.startswith("tests/") or "/tests/" in t_lower or "__tests__/" in t_lower) and t_base.startswith(f"{prod_stem}."):
                 return True
         else:
             if t_dir == prod_dir:
                 return True
-            if norm_stem and norm_stem in t_norm and (
-                (parent_dir and t_dir == parent_dir) or t_lower.startswith("tests/") or "/tests/" in t_lower
-            ):
+            if norm_stem and norm_stem in t_norm and ((parent_dir and t_dir == parent_dir) or t_lower.startswith("tests/") or "/tests/" in t_lower):
                 return True
     return False
 
-
-def check_focused_tests(added_or_modified, proofreqs):
+def check_focused_tests(repo_dir, merge_base, changed_files, added_or_modified, modified_same_path, proofreqs):
     prod_files = sorted(
         f for f in added_or_modified
         if posixpath.splitext(f.lower())[1] in FOCUSED_PROD_EXTS
-        and not is_focused_test_file(f) and not RE_GEN_READINESS_LIB.fullmatch(f)
+        and not is_focused_test_file(f) and not is_js_test_support(f) and not RE_GEN_READINESS_LIB.fullmatch(f)
     )
     if not prod_files:
         return None
     test_files = [f for f in added_or_modified if is_focused_test_file(f)]
-    uncovered = [f for f in prod_files if not has_companion_test(f, test_files)]
+    am_set = set(added_or_modified)
+    lockstep_paired = (LOCKSTEP_MANIFEST_TXT in am_set) and (
+        LOCKSTEP_GENERATOR_SH not in am_set or has_companion_test(LOCKSTEP_GENERATOR_SH, test_files)
+    )
+    uncovered = [
+        f for f in prod_files
+        if not has_companion_test(f, test_files) and not (f == LOCKSTEP_GENERATED_GO and lockstep_paired)
+    ]
+    if uncovered:
+        uncovered = equiv_lib.filter_non_behavioral_uncovered(repo_dir, merge_base, uncovered, modified_same_path)
     if not uncovered:
         return None
 
@@ -435,59 +437,51 @@ def main():
     start_t = time.monotonic()
     ms = lambda: max(1, int((time.monotonic() - start_t) * 1000))
     skip = lambda msg: (print(f"prepush-proof-gate: SKIP ({ms()}ms) | {msg}"), 0)[1]
-
     parser = argparse.ArgumentParser(description="Sub-second static pre-push proof gate")
     parser.add_argument("--repo", default="", help="git repository root")
     parser.add_argument("--base", default="", help="base ref override (default: origin/main, else main)")
     args = parser.parse_args()
-
-    repo_dir = args.repo
-    if not repo_dir:
-        top = run_git(os.getcwd(), "rev-parse", "--show-toplevel")
-        repo_dir = top.stdout.strip() if top.returncode == 0 else os.getcwd()
-
-    br_res = run_git(repo_dir, "symbolic-ref", "--quiet", "--short", "HEAD")
-    branch = br_res.stdout.strip() if br_res.returncode == 0 else ""
+    repo_dir = args.repo or (top.stdout.strip() if (top := run_git(os.getcwd(), "rev-parse", "--show-toplevel")).returncode == 0 else os.getcwd())
+    branch = br.stdout.strip() if (br := run_git(repo_dir, "symbolic-ref", "--quiet", "--short", "HEAD")).returncode == 0 else ""
     if branch in ("main", "master"):
         return skip(f"on {branch}")
-
-    base_ref = resolve_base_ref(repo_dir, args.base)
-    if not base_ref:
+    if not (base_ref := resolve_base_ref(repo_dir, args.base)):
         return skip("base ref unavailable")
-    mb_res = run_git(repo_dir, "merge-base", base_ref, "HEAD")
-    merge_base = mb_res.stdout.strip() if mb_res.returncode == 0 else ""
-    if not merge_base:
+    if not (merge_base := mb.stdout.strip() if (mb := run_git(repo_dir, "merge-base", base_ref, "HEAD")).returncode == 0 else ""):
         return skip(f"no merge-base with {base_ref}")
-
-    diff_all = run_git(repo_dir, "diff", "--name-only", f"{merge_base}..HEAD")
-    diff_am = run_git(repo_dir, "diff", "--name-only", "--diff-filter=AMCR", f"{merge_base}..HEAD")
-    if diff_all.returncode != 0 or diff_am.returncode != 0:
-        print(f"prepush-proof-gate: ERROR | git diff failed: {(diff_all.stderr or diff_am.stderr).strip()}", file=sys.stderr)
+    diff_res = run_git(repo_dir, "-c", "core.quotepath=false", "diff", "--name-status", f"{merge_base}..HEAD")
+    if diff_res.returncode != 0:
+        print(f"prepush-proof-gate: ERROR | git diff failed: {diff_res.stderr.strip()}", file=sys.stderr)
         return 1
-
-    changed_files = [line.strip() for line in diff_all.stdout.splitlines() if line.strip()]
+    changed_files, added_or_modified, modified_same_path = [], [], set()
+    for line in diff_res.stdout.splitlines():
+        if not line.strip():
+            continue
+        parts = line.split("\t")
+        if (path := parts[-1].strip()):
+            changed_files.append(path)
+            if parts[0][:1] in ("A", "M", "C", "R"):
+                added_or_modified.append(path)
+            if parts[0] == "M":
+                modified_same_path.add(path)
     if not changed_files:
         return skip("no changed files")
-    added_or_modified = [line.strip() for line in diff_am.stdout.splitlines() if line.strip()]
-
     proofreqs = compute_proofreqs(changed_files)
     proofreq_str = ", ".join(proofreqs) if proofreqs else "none"
     failures = [
         f for f in (
             check_pr_live_enrollment(repo_dir, added_or_modified),
             check_removed_sql_refs(repo_dir, merge_base, changed_files),
-            check_focused_tests(added_or_modified, proofreqs),
+            check_focused_tests(repo_dir, merge_base, changed_files, added_or_modified, modified_same_path, proofreqs),
         )
         if f is not None
     ]
-
     if not failures:
         print(f"prepush-proof-gate: PASS ({ms()}ms) | proofreq: {proofreq_str}")
         return 0
     print(f"prepush-proof-gate: FAIL ({ms()}ms) | proofreq: {proofreq_str}", file=sys.stderr)
     for fail in failures:
-        shown = fail["triggers"][:10]
-        extra = len(fail["triggers"]) - len(shown)
+        shown, extra = fail["triggers"][:10], len(fail["triggers"]) - min(10, len(fail["triggers"]))
         print(f"[FAIL] {fail['check']} (requirement: {fail['requirement']})", file=sys.stderr)
         print(f"  triggering files: {', '.join(shown)}{f' (+{extra} more)' if extra > 0 else ''}", file=sys.stderr)
         print("  details:\n" + "\n".join(f"    - {d}" for d in fail["details"]), file=sys.stderr)

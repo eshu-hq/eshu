@@ -22,7 +22,16 @@ function mockClient(responses: MockResponses): EshuApiClient {
       calls.push(path);
       if (path.includes("/status/collector-readiness")) {
         if (responses.throwReadiness) throw new Error("collector readiness offline");
-        return { data: responses.readiness ?? { readiness: [] }, error: null, truth: { profile: "production", level: "exact", capability: "status.collector_readiness", freshness: { state: "fresh" } } };
+        return {
+          data: responses.readiness ?? { readiness: [] },
+          error: null,
+          truth: {
+            profile: "production",
+            level: "exact",
+            capability: "status.collector_readiness",
+            freshness: { state: "fresh" },
+          },
+        };
       }
       if (path.includes("/status/freshness-causality")) {
         return { data: responses.freshness ?? null, error: null, truth: null };
@@ -40,21 +49,39 @@ function mockClient(responses: MockResponses): EshuApiClient {
         return responses.ingesters;
       }
       throw new Error(`unexpected getJson ${path}`);
-    }
+    },
   };
   return client as unknown as EshuApiClient;
 }
 
 const readinessTwoCollectors = {
   readiness: [
-    { collector_kind: "git", display_name: "Git", instance_id: "git-primary", claim_state: "claim_driven", promotion_state: "implemented" },
-    { collector_kind: "aws", display_name: "AWS Cloud", instance_id: "aws-main", promotion_state: "implemented" }
-  ]
+    {
+      collector_kind: "git",
+      display_name: "Git",
+      instance_id: "git-primary",
+      claim_state: "claim_driven",
+      promotion_state: "implemented",
+    },
+    {
+      collector_kind: "aws",
+      display_name: "AWS Cloud",
+      instance_id: "aws-main",
+      promotion_state: "implemented",
+    },
+  ],
 };
 
 describe("loadStatusOverview", () => {
   it("uses only the bounded status read paths", async () => {
-    const client = mockClient({ indexStatus: { coordinator: { collector_instances: [] } }, freshness: { state: "fresh", generations: { active: 1, pending: 0, completed: 1, superseded: 0, failed: 0 }, pending_projection: { outstanding: 0, dead_letter: 0, domains: 0 } } });
+    const client = mockClient({
+      indexStatus: { coordinator: { collector_instances: [] } },
+      freshness: {
+        state: "fresh",
+        generations: { active: 1, pending: 0, completed: 1, superseded: 0, failed: 0 },
+        pending_projection: { outstanding: 0, dead_letter: 0, domains: 0 },
+      },
+    });
     await loadStatusOverview(client);
     const calls = (client as unknown as { calls: string[] }).calls;
     expect(calls).toContain("/api/v0/status/collector-readiness");
@@ -73,15 +100,35 @@ describe("loadStatusOverview", () => {
         repository_count: 900,
         coordinator: {
           collector_instances: [
-            { instance_id: "git-primary", collector_kind: "git", enabled: true, last_observed_at: "2026-06-21T11:59:20Z" },
-            { instance_id: "aws-main", collector_kind: "aws", enabled: true, last_observed_at: "2026-06-21T11:59:00Z" }
+            {
+              instance_id: "git-primary",
+              collector_kind: "git",
+              enabled: true,
+              last_observed_at: "2026-06-21T11:59:20Z",
+            },
+            {
+              instance_id: "aws-main",
+              collector_kind: "aws",
+              enabled: true,
+              last_observed_at: "2026-06-21T11:59:00Z",
+            },
           ],
           collector_backpressure: [
-            { collector_kind: "git", collector_instance_id: "git-primary", pending: 34, claimed: 2, dead_letter: 0 }
-          ]
-        }
+            {
+              collector_kind: "git",
+              collector_instance_id: "git-primary",
+              pending: 34,
+              claimed: 2,
+              dead_letter: 0,
+            },
+          ],
+        },
       },
-      freshness: { state: "building", generations: { active: 2, pending: 3, completed: 5, superseded: 0, failed: 0 }, pending_projection: { outstanding: 12, dead_letter: 0, domains: 2 } }
+      freshness: {
+        state: "building",
+        generations: { active: 2, pending: 3, completed: 5, superseded: 0, failed: 0 },
+        pending_projection: { outstanding: 12, dead_letter: 0, domains: 2 },
+      },
     });
     const overview = await loadStatusOverview(client, () => Date.parse(now));
     const git = overview.collectors.find((c) => c.kind === "git");
@@ -100,22 +147,52 @@ describe("loadStatusOverview", () => {
     const client = mockClient({
       readiness: {
         readiness: [
-          { collector_kind: "sbom_attestation", display_name: "SBOM", instance_id: "sbom-1", promotion_state: "failed" },
-          { collector_kind: "synthetics", display_name: "Synthetics", instance_id: "syn-1", promotion_state: "stale" }
-        ]
+          {
+            collector_kind: "sbom_attestation",
+            display_name: "SBOM",
+            instance_id: "sbom-1",
+            promotion_state: "failed",
+          },
+          {
+            collector_kind: "synthetics",
+            display_name: "Synthetics",
+            instance_id: "syn-1",
+            promotion_state: "stale",
+          },
+        ],
       },
       indexStatus: {
         coordinator: {
           collector_instances: [
-            { instance_id: "sbom-1", collector_kind: "sbom_attestation", enabled: true, last_observed_at: "2026-06-21T11:59:00Z" },
-            { instance_id: "syn-1", collector_kind: "synthetics", enabled: false, deactivated_at: "2026-06-20T00:00:00Z", last_observed_at: "2026-06-20T00:00:00Z" }
+            {
+              instance_id: "sbom-1",
+              collector_kind: "sbom_attestation",
+              enabled: true,
+              last_observed_at: "2026-06-21T11:59:00Z",
+            },
+            {
+              instance_id: "syn-1",
+              collector_kind: "synthetics",
+              enabled: false,
+              deactivated_at: "2026-06-20T00:00:00Z",
+              last_observed_at: "2026-06-20T00:00:00Z",
+            },
           ],
           collector_backpressure: [
-            { collector_kind: "sbom_attestation", collector_instance_id: "sbom-1", pending: 8, dead_letter: 3 }
-          ]
-        }
+            {
+              collector_kind: "sbom_attestation",
+              collector_instance_id: "sbom-1",
+              pending: 8,
+              dead_letter: 3,
+            },
+          ],
+        },
       },
-      freshness: { state: "stale", generations: { active: 1, pending: 0, completed: 0, superseded: 2, failed: 1 }, pending_projection: { outstanding: 0, dead_letter: 3, domains: 1 } }
+      freshness: {
+        state: "stale",
+        generations: { active: 1, pending: 0, completed: 0, superseded: 2, failed: 1 },
+        pending_projection: { outstanding: 0, dead_letter: 3, domains: 1 },
+      },
     });
     const overview = await loadStatusOverview(client, () => Date.parse(now));
     const sbom = overview.collectors.find((c) => c.kind === "sbom_attestation");
@@ -127,16 +204,30 @@ describe("loadStatusOverview", () => {
   it("computes overall indexing percent as 100 when caught up and lower under backlog", async () => {
     const caughtUp = mockClient({
       readiness: readinessTwoCollectors,
-      indexStatus: { coordinator: { collector_instances: [], collector_backpressure: [] }, queue: { outstanding: 0, in_flight: 0, succeeded: 1000, dead_letter: 0 } },
-      freshness: { state: "fresh", generations: { active: 4, pending: 0, completed: 9, superseded: 0, failed: 0 }, pending_projection: { outstanding: 0, dead_letter: 0, domains: 0 } }
+      indexStatus: {
+        coordinator: { collector_instances: [], collector_backpressure: [] },
+        queue: { outstanding: 0, in_flight: 0, succeeded: 1000, dead_letter: 0 },
+      },
+      freshness: {
+        state: "fresh",
+        generations: { active: 4, pending: 0, completed: 9, superseded: 0, failed: 0 },
+        pending_projection: { outstanding: 0, dead_letter: 0, domains: 0 },
+      },
     });
     const a = await loadStatusOverview(caughtUp);
     expect(a.indexingPercent).toBe(100);
 
     const backlog = mockClient({
       readiness: readinessTwoCollectors,
-      indexStatus: { coordinator: { collector_instances: [], collector_backpressure: [] }, queue: { outstanding: 500, in_flight: 0, succeeded: 500, dead_letter: 0 } },
-      freshness: { state: "building", generations: { active: 2, pending: 6, completed: 2, superseded: 0, failed: 0 }, pending_projection: { outstanding: 500, dead_letter: 0, domains: 3 } }
+      indexStatus: {
+        coordinator: { collector_instances: [], collector_backpressure: [] },
+        queue: { outstanding: 500, in_flight: 0, succeeded: 500, dead_letter: 0 },
+      },
+      freshness: {
+        state: "building",
+        generations: { active: 2, pending: 6, completed: 2, superseded: 0, failed: 0 },
+        pending_projection: { outstanding: 500, dead_letter: 0, domains: 3 },
+      },
     });
     const b = await loadStatusOverview(backlog);
     expect(b.indexingPercent).toBeLessThan(100);
@@ -150,12 +241,23 @@ describe("loadStatusOverview", () => {
       indexStatus: {
         coordinator: {
           collector_instances: [
-            { instance_id: "git-primary", collector_kind: "git", enabled: true, last_observed_at: "2026-06-21T11:59:20Z" }
-          ]
-        }
+            {
+              instance_id: "git-primary",
+              collector_kind: "git",
+              enabled: true,
+              last_observed_at: "2026-06-21T11:59:20Z",
+            },
+          ],
+        },
       },
-      ingesters: { ingesters: [{ name: "git-primary", kind: "git", fact_count: 142900, health: "healthy" }] },
-      freshness: { state: "fresh", generations: { active: 1, pending: 0, completed: 1, superseded: 0, failed: 0 }, pending_projection: { outstanding: 0, dead_letter: 0, domains: 0 } }
+      ingesters: {
+        ingesters: [{ name: "git-primary", kind: "git", fact_count: 142900, health: "healthy" }],
+      },
+      freshness: {
+        state: "fresh",
+        generations: { active: 1, pending: 0, completed: 1, superseded: 0, failed: 0 },
+        pending_projection: { outstanding: 0, dead_letter: 0, domains: 0 },
+      },
     });
     const overview = await loadStatusOverview(client, () => Date.parse(now));
     const git = overview.collectors.find((c) => c.kind === "git");
@@ -172,9 +274,26 @@ describe("loadStatusOverview", () => {
 
   it("derives the collector schedule label from kind", async () => {
     const client = mockClient({
-      readiness: { readiness: [{ collector_kind: "git", display_name: "Git", instance_id: "git-1" }] },
-      indexStatus: { coordinator: { collector_instances: [{ instance_id: "git-1", collector_kind: "git", enabled: true, last_observed_at: "2026-06-21T11:59:20Z" }] } },
-      freshness: { state: "fresh", generations: { active: 1, pending: 0, completed: 1, superseded: 0, failed: 0 }, pending_projection: { outstanding: 0, dead_letter: 0, domains: 0 } }
+      readiness: {
+        readiness: [{ collector_kind: "git", display_name: "Git", instance_id: "git-1" }],
+      },
+      indexStatus: {
+        coordinator: {
+          collector_instances: [
+            {
+              instance_id: "git-1",
+              collector_kind: "git",
+              enabled: true,
+              last_observed_at: "2026-06-21T11:59:20Z",
+            },
+          ],
+        },
+      },
+      freshness: {
+        state: "fresh",
+        generations: { active: 1, pending: 0, completed: 1, superseded: 0, failed: 0 },
+        pending_projection: { outstanding: 0, dead_letter: 0, domains: 0 },
+      },
     });
     const overview = await loadStatusOverview(client, () => Date.parse("2026-06-21T12:00:00Z"));
     const git = overview.collectors.find((c) => c.kind === "git");
@@ -187,21 +306,44 @@ describe("loadStatusOverview", () => {
   // then reads pending + claimed + retrying correctly.
   it("(P1) reads per-collector work-item counts from coordinator.collector_backpressure", async () => {
     const client = mockClient({
-      readiness: { readiness: [
-        { collector_kind: "aws", display_name: "AWS", instance_id: "aws-1", promotion_state: "implemented" }
-      ]},
+      readiness: {
+        readiness: [
+          {
+            collector_kind: "aws",
+            display_name: "AWS",
+            instance_id: "aws-1",
+            promotion_state: "implemented",
+          },
+        ],
+      },
       indexStatus: {
         coordinator: {
           collector_instances: [
-            { instance_id: "aws-1", collector_kind: "aws", enabled: true, last_observed_at: "2026-06-21T11:59:00Z" }
+            {
+              instance_id: "aws-1",
+              collector_kind: "aws",
+              enabled: true,
+              last_observed_at: "2026-06-21T11:59:00Z",
+            },
           ],
           // Previously this field was absent from the live response; the fix ensures it is exposed.
           collector_backpressure: [
-            { collector_kind: "aws", collector_instance_id: "aws-1", pending: 20, claimed: 5, retrying: 2, dead_letter: 0 }
-          ]
-        }
+            {
+              collector_kind: "aws",
+              collector_instance_id: "aws-1",
+              pending: 20,
+              claimed: 5,
+              retrying: 2,
+              dead_letter: 0,
+            },
+          ],
+        },
       },
-      freshness: { state: "building", generations: { active: 1, pending: 2, completed: 0, superseded: 0, failed: 0 }, pending_projection: { outstanding: 0, dead_letter: 0, domains: 0 } }
+      freshness: {
+        state: "building",
+        generations: { active: 1, pending: 2, completed: 0, superseded: 0, failed: 0 },
+        pending_projection: { outstanding: 0, dead_letter: 0, domains: 0 },
+      },
     });
     const overview = await loadStatusOverview(client, () => Date.parse("2026-06-21T12:00:00Z"));
     const aws = overview.collectors.find((c) => c.kind === "aws");
@@ -232,7 +374,8 @@ describe("loadStatusOverview", () => {
 
     const client: EshuApiClient = {
       get: async (path: string) => {
-        const key = Object.keys(delays).find((k) => path.includes(k.replace("/api/v0", ""))) ?? path;
+        const key =
+          Object.keys(delays).find((k) => path.includes(k.replace("/api/v0", ""))) ?? path;
         startTimes[key] = Date.now();
         await new Promise((r) => setTimeout(r, delays[key] ?? 0));
         endTimes[key] = Date.now();
@@ -240,19 +383,29 @@ describe("loadStatusOverview", () => {
           return { data: { readiness: [] }, error: null, truth: null };
         }
         if (path.includes("freshness-causality")) {
-          return { data: { state: "fresh", generations: { active: 1, pending: 0 }, pending_projection: { outstanding: 0, dead_letter: 0 } }, error: null, truth: null };
+          return {
+            data: {
+              state: "fresh",
+              generations: { active: 1, pending: 0 },
+              pending_projection: { outstanding: 0, dead_letter: 0 },
+            },
+            error: null,
+            truth: null,
+          };
         }
         throw new Error(`unexpected get ${path}`);
       },
       getJson: async (path: string) => {
-        const key = Object.keys(delays).find((k) => path.includes(k.replace("/api/v0", ""))) ?? path;
+        const key =
+          Object.keys(delays).find((k) => path.includes(k.replace("/api/v0", ""))) ?? path;
         startTimes[key] = Date.now();
         await new Promise((r) => setTimeout(r, delays[key] ?? 0));
         endTimes[key] = Date.now();
-        if (path.includes("index-status")) return { coordinator: { collector_instances: [], collector_backpressure: [] } };
+        if (path.includes("index-status"))
+          return { coordinator: { collector_instances: [], collector_backpressure: [] } };
         if (path.includes("ingesters")) return { ingesters: [] };
         throw new Error(`unexpected getJson ${path}`);
-      }
+      },
     } as unknown as EshuApiClient;
 
     const wallStart = Date.now();
@@ -301,7 +454,7 @@ describe("loadStatusOverview", () => {
           return new Promise(() => {}) as never;
         }
         throw new Error(`unexpected getJson ${path}`);
-      }
+      },
     } as unknown as EshuApiClient;
 
     const wallStart = Date.now();
@@ -321,24 +474,70 @@ describe("loadStatusOverview", () => {
   // because failedPromotion only tested for "failed" and "stale".
   it("(P2) classifies unsupported/gated/disabled promotion states as stalled", async () => {
     const client = mockClient({
-      readiness: { readiness: [
-        { collector_kind: "oci_registry", display_name: "OCI", instance_id: "oci-1", promotion_state: "unsupported" },
-        { collector_kind: "grafana", display_name: "Grafana", instance_id: "grafana-1", promotion_state: "gated" },
-        { collector_kind: "loki", display_name: "Loki", instance_id: "loki-1", promotion_state: "disabled" },
-        { collector_kind: "git", display_name: "Git", instance_id: "git-1", promotion_state: "implemented" }
-      ]},
+      readiness: {
+        readiness: [
+          {
+            collector_kind: "oci_registry",
+            display_name: "OCI",
+            instance_id: "oci-1",
+            promotion_state: "unsupported",
+          },
+          {
+            collector_kind: "grafana",
+            display_name: "Grafana",
+            instance_id: "grafana-1",
+            promotion_state: "gated",
+          },
+          {
+            collector_kind: "loki",
+            display_name: "Loki",
+            instance_id: "loki-1",
+            promotion_state: "disabled",
+          },
+          {
+            collector_kind: "git",
+            display_name: "Git",
+            instance_id: "git-1",
+            promotion_state: "implemented",
+          },
+        ],
+      },
       indexStatus: {
         coordinator: {
           collector_instances: [
-            { instance_id: "oci-1", collector_kind: "oci_registry", enabled: true, last_observed_at: "2026-06-21T11:59:00Z" },
-            { instance_id: "grafana-1", collector_kind: "grafana", enabled: true, last_observed_at: "2026-06-21T11:59:00Z" },
-            { instance_id: "loki-1", collector_kind: "loki", enabled: true, last_observed_at: "2026-06-21T11:59:00Z" },
-            { instance_id: "git-1", collector_kind: "git", enabled: true, last_observed_at: "2026-06-21T11:59:00Z" }
+            {
+              instance_id: "oci-1",
+              collector_kind: "oci_registry",
+              enabled: true,
+              last_observed_at: "2026-06-21T11:59:00Z",
+            },
+            {
+              instance_id: "grafana-1",
+              collector_kind: "grafana",
+              enabled: true,
+              last_observed_at: "2026-06-21T11:59:00Z",
+            },
+            {
+              instance_id: "loki-1",
+              collector_kind: "loki",
+              enabled: true,
+              last_observed_at: "2026-06-21T11:59:00Z",
+            },
+            {
+              instance_id: "git-1",
+              collector_kind: "git",
+              enabled: true,
+              last_observed_at: "2026-06-21T11:59:00Z",
+            },
           ],
-          collector_backpressure: []
-        }
+          collector_backpressure: [],
+        },
       },
-      freshness: { state: "fresh", generations: { active: 1, pending: 0, completed: 1, superseded: 0, failed: 0 }, pending_projection: { outstanding: 0, dead_letter: 0, domains: 0 } }
+      freshness: {
+        state: "fresh",
+        generations: { active: 1, pending: 0, completed: 1, superseded: 0, failed: 0 },
+        pending_projection: { outstanding: 0, dead_letter: 0, domains: 0 },
+      },
     });
     const overview = await loadStatusOverview(client, () => Date.parse("2026-06-21T12:00:00Z"));
     const oci = overview.collectors.find((c) => c.kind === "oci_registry");

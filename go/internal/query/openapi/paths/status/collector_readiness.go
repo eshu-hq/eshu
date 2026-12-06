@@ -54,6 +54,21 @@ const collectorReadinessResponseSchema = `{
                               "failed_at": {"type": "string", "format": "date-time", "description": "When the acknowledged failure became terminal."},
                               "acknowledged_at": {"type": "string", "format": "date-time", "description": "When the operator acknowledged the failure."}
                             }
+                          },
+                          "retired_disabled_count": {"type": "integer", "description": "Count of disabled or deactivated sibling instances coexisting with active instances of the same collector family; omitted when zero."},
+                          "retired_disabled_instances": {
+                            "type": "array",
+                            "description": "Non-blocking historical metadata for disabled or deactivated sibling instances coexisting with active instances of the same collector family; omitted when empty and withheld from scoped callers.",
+                            "items": {
+                              "type": "object",
+                              "description": "One retired disabled collector instance record.",
+                              "properties": {
+                                "instance_id": {"type": "string", "description": "Retired collector instance id."},
+                                "deactivated_at": {"type": "string", "format": "date-time", "description": "When reconciliation deactivated the instance; omitted when unset."},
+                                "last_observed_at": {"type": "string", "format": "date-time", "description": "Newest historical observation time for the retired instance; omitted when unset."},
+                                "updated_at": {"type": "string", "format": "date-time", "description": "Last update time of the retired registration; omitted when unset."}
+                              }
+                            }
                           }
                         }
                       }
@@ -70,7 +85,7 @@ const CollectorReadiness = `
       "get": {
         "tags": ["status"],
         "summary": "Get collector family readiness",
-        "description": "Returns per-collector-family promotion readiness across the full collector fleet: promotion state, reducer readback status, evidence counts, last proof time, blockers, and a recommended next action. An instance with a failed_terminal work item updated inside its window (3 x scan_interval, 30 minute floor) and no later completed work item of the same instance for that scope reports promotion_state failed with the blocker (terminal fetch failure: <class> (<operation>)) plus last_failure_class, last_failure_operation, and last_failure_at. A later completed work item of the same instance for that scope clears it, or an operator acknowledgement (see acknowledged_failure) replaces the failed state with partial; a later pending or retrying item does not clear it, and a failure no later run revisits ages out after the window. Redacts credentials and raw provider payloads: only bounded class and operation tokens appear, never a failure message or status code. An operator can acknowledge the failure (POST /api/v0/admin/collector-failures/acknowledge): the instance then reads promotion_state partial with the blocker (terminal fetch failure acknowledged: <class> (<operation>)) and an acknowledged_failure object, never implemented, until a failure of another class or a failure after a completed work item appears. Scoped callers receive the same failure fields, acknowledged_failure, and blocker with only instance_id withheld. The MCP tool get_collector_readiness returns the same shape. A 503 with Retry-After means a transient condition that is safe to retry: the status snapshot read hit a stale or timed-out PostgreSQL reader; a 503 without Retry-After means a configuration state: the status reader is not configured on this API instance. No 5xx body carries backend error text. A reader-verdict 503 error envelope names capability operations.collector_readiness_status.",
+        "description": "Returns per-collector-family promotion readiness across the full collector fleet: promotion state, reducer readback status, evidence counts, last proof time, blockers, and a recommended next action. An instance with a failed_terminal work item updated inside its window (3 x scan_interval, 30 minute floor) and no later completed work item of the same instance for that scope reports promotion_state failed with the blocker (terminal fetch failure: <class> (<operation>)) plus last_failure_class, last_failure_operation, and last_failure_at. A later completed work item of the same instance for that scope clears it, or an operator acknowledgement (see acknowledged_failure) replaces the failed state with partial; a later pending or retrying item does not clear it, and a failure no later run revisits ages out after the window. Redacts credentials and raw provider payloads: only bounded class and operation tokens appear, never a failure message or status code. An operator can acknowledge the failure (POST /api/v0/admin/collector-failures/acknowledge): the instance then reads promotion_state partial with the blocker (terminal fetch failure acknowledged: <class> (<operation>)) and an acknowledged_failure object, never implemented, until a failure of another class or a failure after a completed work item appears. Scoped callers receive the same failure fields, acknowledged_failure, blocker, and retired_disabled_count with instance_id and retired_disabled_instances withheld. The MCP tool get_collector_readiness returns the same shape. A 503 with Retry-After means a transient condition that is safe to retry: the status snapshot read hit a stale or timed-out PostgreSQL reader; a 503 without Retry-After means a configuration state: the status reader is not configured on this API instance. No 5xx body carries backend error text. A reader-verdict 503 error envelope names capability operations.collector_readiness_status.",
         "operationId": "getCollectorReadiness",
         "x-scoped-token-support": true,
         "responses": {

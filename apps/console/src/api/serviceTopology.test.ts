@@ -12,7 +12,7 @@ const service: ServiceRow = {
   name: "svc-catalog",
   repo: "catalog/svc-catalog",
   environments: ["acme-prod"],
-  truth: "exact"
+  truth: "exact",
 };
 
 function trafficPath(overrides: Partial<ServiceTrafficPath> = {}): ServiceTrafficPath {
@@ -27,7 +27,7 @@ function trafficPath(overrides: Partial<ServiceTrafficPath> = {}): ServiceTraffi
     sourceRepo: "catalog/svc-catalog",
     visibility: "public",
     workload: "svc-catalog",
-    ...overrides
+    ...overrides,
   };
 }
 
@@ -43,12 +43,12 @@ describe("buildServiceTopology", () => {
         "origin-alb-catalog",
         "eks-acme-prod",
         "svc-catalog",
-        "catalog/svc-catalog"
-      ])
+        "catalog/svc-catalog",
+      ]),
     );
     expect(graph.nodes.map((node) => node.label)).not.toContain("WAF web ACL");
     expect(graph.edges.map((edge) => edge.verb)).toEqual(
-      expect.arrayContaining(["ROUTES_TO", "ORIGINATES_AT", "RUNS_ON", "DEPLOYS"])
+      expect.arrayContaining(["ROUTES_TO", "ORIGINATES_AT", "RUNS_ON", "DEPLOYS"]),
     );
   });
 
@@ -58,7 +58,9 @@ describe("buildServiceTopology", () => {
     expect(graph.meta.provenance).toBe("unavailable");
     expect(graph.nodes.map((node) => node.label)).toContain("Entry evidence pending");
     expect(graph.nodes.map((node) => node.label)).not.toContain("CloudFront");
-    expect(graph.edges.every((edge) => edge.provenance === "live" || edge.provenance === "unavailable")).toBe(true);
+    expect(
+      graph.edges.every((edge) => edge.provenance === "live" || edge.provenance === "unavailable"),
+    ).toBe(true);
   });
 
   it("renders deployment artifact chains instead of generic delivery placeholders", () => {
@@ -70,7 +72,7 @@ describe("buildServiceTopology", () => {
           source_repo_id: "repository:iac",
           source_repo_name: "iac-eks-argocd",
           target_repo_id: "repository:service",
-          target_repo_name: "svc-catalog"
+          target_repo_name: "svc-catalog",
         },
         {
           artifact_family: "helm",
@@ -79,68 +81,87 @@ describe("buildServiceTopology", () => {
           source_repo_id: "repository:helm",
           source_repo_name: "helm-charts",
           target_repo_id: "repository:service",
-          target_repo_name: "svc-catalog"
-        }
+          target_repo_name: "svc-catalog",
+        },
       ],
       service,
-      trafficPaths: [trafficPath()]
+      trafficPaths: [trafficPath()],
     });
 
-    expect(graph.nodes.map((node) => node.label)).toEqual(expect.arrayContaining([
-      "iac-eks-argocd",
-      "helm-charts",
-      "svc-catalog"
-    ]));
+    expect(graph.nodes.map((node) => node.label)).toEqual(
+      expect.arrayContaining(["iac-eks-argocd", "helm-charts", "svc-catalog"]),
+    );
     expect(graph.nodes.map((node) => node.label)).not.toContain("Delivery evidence");
-    expect(graph.edges).toEqual(expect.arrayContaining([
-      expect.objectContaining({ s: "repository:iac", t: "repository:helm", verb: "DEPLOYS_HELM", layer: "deploy" }),
-      expect.objectContaining({ s: "repository:helm", t: "repository:service", verb: "PACKAGES", layer: "deploy" }),
-      expect.objectContaining({ s: "repository:service", t: "workload", verb: "DEPLOYS_FROM", layer: "deploy" })
-    ]));
-    expect(graph.edges.some((edge) => edge.verb === "BUILDS" || edge.verb === "DEPLOYS")).toBe(false);
+    expect(graph.edges).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          s: "repository:iac",
+          t: "repository:helm",
+          verb: "DEPLOYS_HELM",
+          layer: "deploy",
+        }),
+        expect.objectContaining({
+          s: "repository:helm",
+          t: "repository:service",
+          verb: "PACKAGES",
+          layer: "deploy",
+        }),
+        expect.objectContaining({
+          s: "repository:service",
+          t: "workload",
+          verb: "DEPLOYS_FROM",
+          layer: "deploy",
+        }),
+      ]),
+    );
+    expect(graph.edges.some((edge) => edge.verb === "BUILDS" || edge.verb === "DEPLOYS")).toBe(
+      false,
+    );
   });
 
   it("marks topology live when deployment artifacts exist without traffic evidence", () => {
     const graph = buildServiceTopology({
-      deploymentArtifacts: [{
-        artifact_family: "helm",
-        path: "charts/svc-catalog/Chart.yaml",
-        relationship_type: "DEPLOYS_FROM",
-        source_repo_id: "repository:helm",
-        source_repo_name: "helm-charts",
-        target_repo_id: "repository:service",
-        target_repo_name: "svc-catalog"
-      }],
+      deploymentArtifacts: [
+        {
+          artifact_family: "helm",
+          path: "charts/svc-catalog/Chart.yaml",
+          relationship_type: "DEPLOYS_FROM",
+          source_repo_id: "repository:helm",
+          source_repo_name: "helm-charts",
+          target_repo_id: "repository:service",
+          target_repo_name: "svc-catalog",
+        },
+      ],
       service,
-      trafficPaths: []
+      trafficPaths: [],
     });
 
     expect(graph.meta.provenance).toBe("live");
-    expect(graph.nodes.map((node) => node.label)).toEqual(expect.arrayContaining([
-      "Entry evidence pending",
-      "helm-charts",
-      "svc-catalog"
-    ]));
-    expect(graph.edges).toContainEqual(expect.objectContaining({
-      s: "repository:service",
-      t: "workload",
-      verb: "DEPLOYS_FROM",
-      provenance: "live"
-    }));
+    expect(graph.nodes.map((node) => node.label)).toEqual(
+      expect.arrayContaining(["Entry evidence pending", "helm-charts", "svc-catalog"]),
+    );
+    expect(graph.edges).toContainEqual(
+      expect.objectContaining({
+        s: "repository:service",
+        t: "workload",
+        verb: "DEPLOYS_FROM",
+        provenance: "live",
+      }),
+    );
   });
 
   it("fits long labels into bounded nodes", () => {
     const graph = buildServiceTopology({
       service: {
         ...service,
-        name: "svc-salesforce-sync-with-extremely-long-production-name"
+        name: "svc-salesforce-sync-with-extremely-long-production-name",
       },
       trafficPaths: [
         trafficPath({
           hostname: "svc-salesforce-sync-with-extremely-long-production-name.internal.bg",
-          sourceRepo: "enterprise-platform/svc-salesforce-sync-with-extremely-long-production-name"
-        })
-      ]
+          sourceRepo: "enterprise-platform/svc-salesforce-sync-with-extremely-long-production-name",
+        }),
+      ],
     });
 
     expect(Math.max(...graph.nodes.map((node) => node.w))).toBeLessThanOrEqual(328);
@@ -153,19 +174,33 @@ describe("loadTopologyServices", () => {
     const client = {
       getJson: vi.fn(async () => ({
         services: [
-          { id: "svc-1", name: "alpha-service", kind: "service", repo_name: "org/alpha", environments: ["prod"] }
+          {
+            id: "svc-1",
+            name: "alpha-service",
+            kind: "service",
+            repo_name: "org/alpha",
+            environments: ["prod"],
+          },
         ],
         workloads: [
-          { id: "wl-1", name: "beta-worker", kind: "workload", repo_name: "org/beta", environments: ["prod"] }
+          {
+            id: "wl-1",
+            name: "beta-worker",
+            kind: "workload",
+            repo_name: "org/beta",
+            environments: ["prod"],
+          },
         ],
-        repositories: []
-      }))
+        repositories: [],
+      })),
     } as unknown as EshuApiClient;
 
     const rows = await loadTopologyServices(client);
 
     expect(rows.length).toBe(2);
-    expect(rows.map((r) => r.name)).toEqual(expect.arrayContaining(["alpha-service", "beta-worker"]));
+    expect(rows.map((r) => r.name)).toEqual(
+      expect.arrayContaining(["alpha-service", "beta-worker"]),
+    );
     expect(rows[0].kind).toBe("service");
   });
 
@@ -174,9 +209,9 @@ describe("loadTopologyServices", () => {
       getJson: vi.fn(async () => ({
         repositories: [
           { id: "repo-1", name: "gamma-api", repo_slug: "org/gamma-api" },
-          { id: "repo-2", name: "delta-lib", repo_slug: "org/delta-lib" }
-        ]
-      }))
+          { id: "repo-2", name: "delta-lib", repo_slug: "org/delta-lib" },
+        ],
+      })),
     } as unknown as EshuApiClient;
 
     const rows = await loadTopologyServices(client);
@@ -188,7 +223,9 @@ describe("loadTopologyServices", () => {
 
   it("returns an empty list and does not throw when the catalog call fails", async () => {
     const client = {
-      getJson: vi.fn(async () => { throw new Error("network error"); })
+      getJson: vi.fn(async () => {
+        throw new Error("network error");
+      }),
     } as unknown as EshuApiClient;
 
     const rows = await loadTopologyServices(client);
@@ -200,12 +237,24 @@ describe("loadTopologyServices", () => {
     const client = {
       getJson: vi.fn(async () => ({
         services: [
-          { id: "svc-overlap", name: "shared-service", kind: "service", repo_name: "org/shared", environments: [] }
+          {
+            id: "svc-overlap",
+            name: "shared-service",
+            kind: "service",
+            repo_name: "org/shared",
+            environments: [],
+          },
         ],
         workloads: [
-          { id: "svc-overlap", name: "shared-service", kind: "workload", repo_name: "org/shared", environments: [] }
-        ]
-      }))
+          {
+            id: "svc-overlap",
+            name: "shared-service",
+            kind: "workload",
+            repo_name: "org/shared",
+            environments: [],
+          },
+        ],
+      })),
     } as unknown as EshuApiClient;
 
     const rows = await loadTopologyServices(client);
@@ -219,9 +268,9 @@ describe("loadTopologyServices", () => {
       getJson: vi.fn(async () => ({
         services: [
           { id: "svc-blank", name: "", kind: "service", environments: [] },
-          { id: "svc-named", name: "named-service", kind: "service", environments: [] }
-        ]
-      }))
+          { id: "svc-named", name: "named-service", kind: "service", environments: [] },
+        ],
+      })),
     } as unknown as EshuApiClient;
 
     const rows = await loadTopologyServices(client);

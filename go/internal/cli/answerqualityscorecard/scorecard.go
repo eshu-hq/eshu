@@ -26,7 +26,7 @@ func ReadEvidence(stdin io.Reader, path string) ([]byte, error) {
 		}
 		return raw, nil
 	}
-	raw, err := os.ReadFile(path) // #nosec G304 -- operator-supplied local evidence artifact path, not an HTTP request param //nolint:gosec
+	raw, err := os.ReadFile(path) // #nosec G304 -- operator-supplied local evidence artifact path, not an HTTP request param //nolint:gosec // operator-supplied local evidence artifact path
 	if err != nil {
 		return nil, fmt.Errorf("read answer-quality evidence file %q: %w", path, err)
 	}

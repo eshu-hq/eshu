@@ -26,7 +26,7 @@ func wiredGraphEntityInventoryHandler(graph *audit.GraphRecorder) *query.GraphEn
 
 func wiredIncidentHandler(reader db.ReadStore) *query.IncidentHandler {
 	return &query.IncidentHandler{
-		Context:    store.NewStoreWithReadStore(reader),
+		Context:    query.NewPostgresIncidentContextStoreWithReadStore(reader),
 		Authorizer: store.NewPostgresIncidentRepositoryAuthorizerWithReadStore(reader),
 	}
 }

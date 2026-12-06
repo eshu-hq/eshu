@@ -27,24 +27,24 @@ describe("loadCloudResources", () => {
                 account_id: "123456789012",
                 arn: "arn:aws:iam::123456789012:role/role-a",
                 service_name: "iam",
-                state: "active"
-              }
+                state: "active",
+              },
             ],
             count: 1,
             limit: 50,
             truncated: true,
             next_cursor: { after_resource_type: "aws_iam_role", after_id: "aws:iam-role:r1" },
-            scope: { provider: "aws" }
+            scope: { provider: "aws" },
           },
           error: null,
           truth: {
             profile: "production",
             level: "exact",
             capability: "platform_impact.cloud_resource_list",
-            freshness: { state: "fresh" }
-          }
+            freshness: { state: "fresh" },
+          },
         };
-      }
+      },
     } as unknown as EshuApiClient;
   }
 
@@ -61,10 +61,13 @@ describe("loadCloudResources", () => {
       region: "us-east-1",
       accountId: "123456789012",
       serviceName: "iam",
-      state: "active"
+      state: "active",
     });
     expect(page.truncated).toBe(true);
-    expect(page.nextCursor).toEqual({ afterResourceType: "aws_iam_role", afterId: "aws:iam-role:r1" });
+    expect(page.nextCursor).toEqual({
+      afterResourceType: "aws_iam_role",
+      afterId: "aws:iam-role:r1",
+    });
     expect(page.truth.level).toBe("exact");
     expect(page.truth.freshness).toBe("fresh");
   });
@@ -77,7 +80,7 @@ describe("loadCloudResources", () => {
       resourceType: "aws_s3_bucket",
       region: "us-west-2",
       accountId: "1234",
-      cursor: { afterResourceType: "aws_iam_role", afterId: "aws:iam-role:r1" }
+      cursor: { afterResourceType: "aws_iam_role", afterId: "aws:iam-role:r1" },
     });
 
     const path = capture.path ?? "";
@@ -105,7 +108,7 @@ describe("loadCloudResources", () => {
     const capture: { path?: string } = {};
     await loadCloudResources(fakeClient(capture), {
       limit: 50,
-      cursor: { afterResourceType: "", afterId: "aws:iam-role:r1" }
+      cursor: { afterResourceType: "", afterId: "aws:iam-role:r1" },
     });
     const path = capture.path ?? "";
     expect(path).not.toContain("after_resource_type=");
@@ -116,7 +119,7 @@ describe("loadCloudResources", () => {
     const client = {
       get: vi.fn(async () => {
         throw new Error("HTTP 503");
-      })
+      }),
     } as unknown as EshuApiClient;
     await expect(loadCloudResources(client, { limit: 50 })).rejects.toThrow("HTTP 503");
   });
@@ -128,12 +131,14 @@ describe("loadCloudResources", () => {
         error: {
           code: "unsupported_runtime_profile",
           message: "cloud resource list is unavailable in this profile",
-          capability: "platform_impact.cloud_resource_list"
+          capability: "platform_impact.cloud_resource_list",
         },
-        truth: null
-      }))
+        truth: null,
+      })),
     } as unknown as EshuApiClient;
 
-    await expect(loadCloudResources(client, { limit: 50 })).rejects.toThrow("unsupported_runtime_profile");
+    await expect(loadCloudResources(client, { limit: 50 })).rejects.toThrow(
+      "unsupported_runtime_profile",
+    );
   });
 });

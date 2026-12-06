@@ -452,13 +452,16 @@ children are the `neo4j.execute` spans of each read.
   non-enrichment pass did not fan out for because only that row's EPSS or KEV
   fields changed. A rising rate is echoes that no longer re-pend holders; read
   it beside `reopened` and `replay_flagged` with the same `cause`.
-- Coalesced per-asset dirty triggers (#11943 Stages 1 & 2A) emit
-  `eshu_dp_supply_chain_impact_asset_dirty_triggers_enqueued_total` (`outcome`
-  = `inserted` | `coalesced` | `error`),
-  `eshu_dp_supply_chain_impact_asset_dirty_triggers_completed_total` (`outcome`
-  = `completed` | `requeued` | `lease_lost` | `error`), and
-  `eshu_dp_supply_chain_impact_asset_dirty_triggers_backlog_depth`, alongside
-  the `eshu_dp_supply_chain_impact_owner_scope_fill_*` online backfill signals;
+- Coalesced per-asset dirty triggers and catalog/asset indexes (#11943 Stages 1, 2A & 2B-1) emit
+  `eshu_dp_supply_chain_impact_asset_dirty_triggers_enqueued_total` (counter; `outcome` = `inserted` | `coalesced` | `error`),
+  `eshu_dp_supply_chain_impact_asset_dirty_triggers_completed_total` (counter; `outcome` = `completed` | `requeued` | `lease_lost` | `error`),
+  `eshu_dp_supply_chain_impact_asset_dirty_triggers_backlog_depth` (gauge),
+  `eshu_dp_supply_chain_impact_catalog_index_sync_duration_seconds` (histogram, `s`; `target` = `vuln_catalog` | `asset_keys`, sync tx duration),
+  `eshu_dp_supply_chain_impact_catalog_index_sync_rows_total` (counter; `target`, `outcome` = `written` | `deleted` | `error`, synced rows),
+  `eshu_dp_supply_chain_impact_asset_invalidation_targets_total` (counter; `source` = `package_index` | `cpe_index` | `winners_cve_owner` | `total`, impacted scopes),
+  `eshu_dp_supply_chain_impact_evaluation_mode_total` (counter; `mode` = `legacy` | `asset_owned` | `vuln_intel_cutover` | `vuln_intel_cutover_refused`, passes by mode),
+  and `eshu_dp_supply_chain_impact_asset_index_backfill_complete` (gauge; `1`=complete, `0`=incomplete, Stage 2B-1 backfill marker convergence),
+  alongside `eshu_dp_supply_chain_impact_owner_scope_fill_*` online backfill signals;
   see [Supply-Chain Impact Supports](supply-chain-impact-supports.md#asset-dirty-triggers).
 - [CI/CD Run Metrics](metrics-cicd-run.md) covers provider reads, Actions
   delivery handoffs and reaps, and scheduled fallback.

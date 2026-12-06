@@ -213,3 +213,129 @@ func fixtureHead(t *testing.T, fixture reviewAttestFixture) string {
 	}
 	return strings.TrimSpace(string(out))
 }
+
+// defaultsFixture is a repo on a feature branch with origin/main set and the
+// three review inputs at their default paths, so every command runs flagless.
+type defaultsFixture struct {
+	reviewAttestFixture
+	dir string
+}
+
+func newDefaultsFixture(t *testing.T) defaultsFixture {
+	t.Helper()
+	fixture := newReviewAttestFixture(t)
+	fixture.git(t, "update-ref", "refs/remotes/origin/main", "main")
+	gitDir := strings.TrimSpace(fixture.gitOutput(t, "rev-parse", "--path-format=absolute", "--absolute-git-dir"))
+	dir := filepath.Join(gitDir, "eshu-review", "feature")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatalf("mkdir review dir: %v", err)
+	}
+	writeTestFile(t, filepath.Join(dir, "claims.md"), "title\x00body\n")
+	writeTestFile(t, filepath.Join(dir, "packet.txt"), "review packet\n")
+	writeTestFile(t, filepath.Join(dir, "verdict.md"), "P0=0 P1=0 P2-blocking=0\n")
+	return defaultsFixture{reviewAttestFixture: fixture, dir: dir}
+}
+
+func (f reviewAttestFixture) gitOutput(t *testing.T, args ...string) string {
+	t.Helper()
+	out, err := exec.Command("git", append([]string{"-C", f.repo}, args...)...).Output()
+	if err != nil {
+		t.Fatalf("git %s: %v", strings.Join(args, " "), err)
+	}
+	return string(out)
+}
+
+func (f reviewAttestFixture) flagless(args ...string) *exec.Cmd {
+	return exec.Command(f.binary, append([]string{"review-attest"}, append(args, "--repo-root", f.repo)...)...)
+}
+
+func TestReviewAttestFlaglessCaptureAndVerifyUseTheDefaultDirectory(t *testing.T) {
+	t.Parallel()
+	fixture := newDefaultsFixture(t)
+
+	if out, err := fixture.flagless("capture").CombinedOutput(); err != nil {
+		t.Fatalf("flagless capture: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(fixture.dir, "receipt.json")); err != nil {
+		t.Fatalf("receipt not in the default directory: %v", err)
+	}
+	out, err := fixture.flagless("verify").CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "PASS: review attestation matches exact inputs") {
+		t.Fatalf("flagless verify: %v\n%s", err, out)
+	}
+}
+
+func TestReviewAttestFlaglessCaptureNamesAMissingDefaultInput(t *testing.T) {
+	t.Parallel()
+	fixture := newDefaultsFixture(t)
+	missing := filepath.Join(fixture.dir, "verdict.md")
+	if err := os.Remove(missing); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+
+	out, err := fixture.flagless("capture").CombinedOutput()
+	if err == nil || !strings.Contains(string(out), missing) {
+		t.Fatalf("capture error = %v, want output naming %s\n%s", err, missing, out)
+	}
+	if _, statErr := os.Stat(missing); !os.IsNotExist(statErr) {
+		t.Fatalf("capture must not create the verdict: %v", statErr)
+	}
+}
+
+func TestReviewAttestFlaglessVerifyReadsBaseFromTheReceipt(t *testing.T) {
+	t.Parallel()
+	fixture := newDefaultsFixture(t)
+	if out, err := fixture.flagless("capture").CombinedOutput(); err != nil {
+		t.Fatalf("capture: %v\n%s", err, out)
+	}
+	fixture.git(t, "checkout", "main")
+	writeTestFile(t, filepath.Join(fixture.repo, "other.txt"), "other\n")
+	fixture.git(t, "add", "other.txt")
+	fixture.git(t, "commit", "-m", "main moves")
+	fixture.git(t, "update-ref", "refs/remotes/origin/main", "main")
+	fixture.git(t, "checkout", "feature")
+
+	if out, err := fixture.flagless("verify").CombinedOutput(); err != nil {
+		t.Fatalf("verify must survive main moving: %v\n%s", err, out)
+	}
+}
+
+func (f reviewAttestFixture) prePush(stdin string, env ...string) (string, error) {
+	cmd := exec.Command(f.binary, "review-attest", "pre-push", "--repo-root", f.repo, "origin", "example.invalid:eshu")
+	cmd.Stdin = strings.NewReader(stdin)
+	cmd.Env = append(repositoryIndependentTestEnv(os.Environ()), env...)
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func TestReviewAttestPrePushRedNoReceiptThenGreenMatching(t *testing.T) {
+	t.Parallel()
+	fixture := newDefaultsFixture(t)
+	head := fixtureHead(t, fixture.reviewAttestFixture)
+	line := "refs/heads/feature " + head + " refs/heads/feature " + strings.Repeat("0", 40) + "\n"
+	force := "ESHU_REVIEW_ATTEST_FORCE_AGENT=1"
+
+	out, err := fixture.prePush(line, force)
+	if err == nil || !strings.Contains(out, "no receipt at") {
+		t.Fatalf("no receipt must refuse: %v\n%s", err, out)
+	}
+	if capOut, capErr := fixture.flagless("capture").CombinedOutput(); capErr != nil {
+		t.Fatalf("capture: %v\n%s", capErr, capOut)
+	}
+	if out, err := fixture.prePush(line, force); err != nil {
+		t.Fatalf("matching receipt must pass: %v\n%s", err, out)
+	}
+	writeTestFile(t, filepath.Join(fixture.dir, "verdict.md"), "edited\n")
+	if out, err := fixture.prePush(line, force); err == nil || !strings.Contains(out, "verdict_sha256 changed") {
+		t.Fatalf("stale receipt must refuse: %v\n%s", err, out)
+	}
+}
+
+func TestReviewAttestPrePushRejectsBadArguments(t *testing.T) {
+	t.Parallel()
+	fixture := newDefaultsFixture(t)
+	cmd := exec.Command(fixture.binary, "review-attest", "pre-push", "--repo-root", fixture.repo, "only-one")
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "usage:") {
+		t.Fatalf("one positional argument must fail with usage: %v\n%s", err, out)
+	}
+}

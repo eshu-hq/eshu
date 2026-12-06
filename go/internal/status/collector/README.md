@@ -40,9 +40,11 @@ coordinator registration, vulnerability-source evidence, and fact evidence.
 - `RuntimeStatus`, `RuntimeStatuses` — the unified operator view of one
   collector runtime identity, merged from coordinator registration, AWS
   scans, vulnerability sources, and fact evidence
-- `PromotionProof`, `PromotionProofs`, `PromotionOptions` — the deterministic
-  per-family/instance promotion verdict (implemented, partial, failed,
-  stale, gated, disabled, permission_hidden, unsupported) and its blockers
+- `PromotionProof`, `PromotionProofs`, `PromotionOptions`, `RetiredInstance`,
+  `FamilyProof`, `RollupFamilyProofs` — the deterministic per-family/instance
+  promotion verdict (implemented, partial, failed, stale, gated, disabled,
+  permission_hidden, unsupported), family rollup, non-blocking retired disabled
+  sibling metadata (#12218), and blockers
 - `TerminalFailure` (with the operator acknowledgement flag, #8830),
   `AcknowledgedFailure` (the distinct sub-record an acknowledged failure leaves
   on `RuntimeStatus` and `PromotionProof`), `BoundedFailureClassForKind`,
@@ -117,9 +119,14 @@ views from data the root's status reader already gathered.
   for any `scope.AllCollectorKinds` entry with no declared metadata, so a new
   collector kind always gets a readiness lane instead of being silently
   hidden.
-- `PromotionProofs` evaluates promotion state in fixed precedence — disabled,
-  then failed, then gated, then stale, then implemented/partial — so the most
-  actionable blocker is always first.
+- `PromotionProofs` evaluates per-instance promotion state in fixed precedence —
+  disabled, then failed, then gated, then stale, then implemented/partial — so
+  the most actionable blocker is always first. At the family level, active
+  (non-disabled) instances are authoritative for `PromotionProofs` and
+  `RollupFamilyProofs`: `PromotionDisabled` is reported only when zero enabled
+  instances exist for the family, and retired disabled sibling instances are
+  surfaced separately as non-blocking historical metadata in
+  `RetiredDisabledInstances` (#12218).
 - `BackpressureSnapshot`, `GenerationDeadLetterSnapshot`, and the age fields
   on `RuntimeStatus`-adjacent rows are clamped through
   `shared.NonNegativeDuration`; a negative age from a status-read clock skew

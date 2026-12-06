@@ -69,7 +69,6 @@
 
 # Docs scope introduced by #6545. Each pin is measured from origin/main;
 # the gate independently verifies imports against the immutable base.
-docs/internal/aws-relationship-edge-materialization-design.md	689
 docs/internal/design/4389-ifa-conformance-platform.md	989
 docs/internal/design/5007-cross-scope-node-ownership.md	914
 docs/internal/design/5385-workload-identity-key.md	1487

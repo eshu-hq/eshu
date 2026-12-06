@@ -7,10 +7,7 @@ interface SearchCommandProps {
   readonly onSelect: (candidate: SearchCandidate) => void;
 }
 
-export function SearchCommand({
-  candidates,
-  onSelect
-}: SearchCommandProps): React.JSX.Element {
+export function SearchCommand({ candidates, onSelect }: SearchCommandProps): React.JSX.Element {
   const [query, setQuery] = useState("");
   const filteredCandidates = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -20,7 +17,7 @@ export function SearchCommand({
     return candidates.filter((candidate) =>
       `${candidate.label} ${candidate.description} ${candidate.id}`
         .toLowerCase()
-        .includes(normalizedQuery)
+        .includes(normalizedQuery),
     );
   }, [candidates, query]);
 

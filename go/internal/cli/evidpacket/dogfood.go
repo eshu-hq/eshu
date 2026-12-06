@@ -24,7 +24,7 @@ func ReadBenchmark(stdin io.Reader, path string) ([]byte, error) {
 		}
 		return raw, nil
 	}
-	raw, err := os.ReadFile(path) // #nosec G304 -- operator-supplied local benchmark artifact path, not an HTTP request param //nolint:gosec
+	raw, err := os.ReadFile(path) // #nosec G304 -- operator-supplied local benchmark artifact path, not an HTTP request param //nolint:gosec // operator-supplied local benchmark artifact path
 	if err != nil {
 		return nil, fmt.Errorf("read dogfood benchmark file %q: %w", path, err)
 	}

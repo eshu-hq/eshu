@@ -233,12 +233,21 @@ func TestIncidentContextRoutingQueriesStayBounded(t *testing.T) {
 		"entity_type = 'PagerDutyDeclaration'",
 		"metadata->>'source_class' = 'declared'",
 		"lower(coalesce(metadata->>'service_name', '')) = lower($1)",
+		"AND (\n",
+		"COALESCE(cardinality($3::text[]), 0) = 0 AND COALESCE(cardinality($4::text[]), 0) = 0",
+		"repo_id <> ''",
+		"repo_id = ANY($3::text[]) OR repo_id = ANY($4::text[])",
 		"LIMIT $2",
 	} {
 		queryText := incidentsql.ListDeclaredPagerDutyRoutingQuery
 		if !strings.Contains(queryText, want) {
 			t.Fatalf("listIncidentDeclaredPagerDutyRoutingQuery missing %q:\n%s", want, queryText)
 		}
+	}
+	if strings.Index(incidentsql.ListDeclaredPagerDutyRoutingQuery, "repo_id = ANY($3::text[])") >
+		strings.Index(incidentsql.ListDeclaredPagerDutyRoutingQuery, "ORDER BY repo_id ASC") {
+		t.Fatalf("ListDeclaredPagerDutyRoutingQuery must filter grants before ORDER BY / LIMIT:\n%s",
+			incidentsql.ListDeclaredPagerDutyRoutingQuery)
 	}
 	for _, want := range []string{
 		"fact.fact_kind = 'incident_routing.applied_pagerduty_resource'",
@@ -257,12 +266,18 @@ func TestIncidentContextRoutingQueriesStayBounded(t *testing.T) {
 		"fact.payload->>'service_id' = $1",
 		"fact.payload->>'provider_object_id' = $1",
 		"fact.payload->>'name_fingerprint' = $2",
+		"AND ($4 = '' OR fact.scope_id = $4)",
 		"LIMIT $3",
 	} {
 		queryText := incidentsql.ListObservedPagerDutyRoutingQuery
 		if !strings.Contains(queryText, want) {
 			t.Fatalf("listIncidentObservedPagerDutyRoutingQuery missing %q:\n%s", want, queryText)
 		}
+	}
+	if strings.Index(incidentsql.ListObservedPagerDutyRoutingQuery, "AND ($4 = '' OR fact.scope_id = $4)") >
+		strings.Index(incidentsql.ListObservedPagerDutyRoutingQuery, "ORDER BY fact.scope_id ASC") {
+		t.Fatalf("ListObservedPagerDutyRoutingQuery must filter scope before ORDER BY / LIMIT:\n%s",
+			incidentsql.ListObservedPagerDutyRoutingQuery)
 	}
 	for _, want := range []string{
 		"fact.fact_kind = 'incident_routing.coverage_warning'",

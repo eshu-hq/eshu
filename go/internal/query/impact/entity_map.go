@@ -98,7 +98,7 @@ func (h *Handler) entityMap(w http.ResponseWriter, r *http.Request) {
 
 	selected, resolution, err := h.resolveEntityMapStart(r.Context(), req)
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, entityMapCapability) {
+		if tracing.WriteGraphReadError(w, r, err, entityMapCapability) {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, entityMapStartFailedMessage)
@@ -125,7 +125,7 @@ func (h *Handler) entityMap(w http.ResponseWriter, r *http.Request) {
 	span.SetAttributes(attribute.Float64("eshu.entity_map.traversal_seconds", time.Since(traversalStart).Seconds()))
 	if err != nil {
 		span.SetAttributes(attribute.Bool("eshu.entity_map.traversal_error", true))
-		if querycontract.WriteGraphReadError(w, r, err, entityMapCapability) {
+		if tracing.WriteGraphReadError(w, r, err, entityMapCapability) {
 			span.RecordError(err)
 			return
 		}

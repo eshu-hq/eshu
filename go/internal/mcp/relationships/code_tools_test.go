@@ -28,11 +28,11 @@ func TestCodeToolsPreserveRegistrationContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal code relationship tools: %v", err)
 	}
-	const wantDefinitionBytes = 7322
+	const wantDefinitionBytes = 7500
 	if got := len(encoded); got != wantDefinitionBytes {
 		t.Fatalf("serialized code relationship definitions = %d bytes, want %d", got, wantDefinitionBytes)
 	}
-	const wantDefinitionsHash = "a74fd12fcb5b5aa1aebae85123f6220390455558c2b53d1343845be22afcd44f"
+	const wantDefinitionsHash = "d7b03f1cb176de14053e5f13e02be07b2569c5e7239a8e9301334481812236dc"
 	if got := fmt.Sprintf("%x", sha256.Sum256(encoded)); got != wantDefinitionsHash {
 		t.Fatalf("code relationship definitions hash = %s, want %s", got, wantDefinitionsHash)
 	}
@@ -160,6 +160,35 @@ func TestAnalyzeCodeRelationshipsSchemaReturnsFreshSchema(t *testing.T) {
 	firstRequired[0] = "MUTATED"
 	if got, want := secondRequired[0], "query_type"; got != want {
 		t.Fatalf("second required field = %q after mutating first schema, want %q", got, want)
+	}
+}
+
+func TestAnalyzeCodeRelationshipsSchemaDeclaresExcludeDecoratedWith(t *testing.T) {
+	t.Parallel()
+
+	schema := AnalyzeCodeRelationshipsSchema()
+	properties, ok := schema["properties"].(map[string]any)
+	if !ok {
+		t.Fatalf("properties type = %T, want map[string]any", schema["properties"])
+	}
+	prop, ok := properties["exclude_decorated_with"].(map[string]any)
+	if !ok {
+		t.Fatalf("analyze_code_relationships schema missing exclude_decorated_with property")
+	}
+	if got, want := prop["type"], "array"; got != want {
+		t.Fatalf("exclude_decorated_with.type = %#v, want %q", got, want)
+	}
+	if got, want := prop["items"], map[string]any{"type": "string"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("exclude_decorated_with.items = %#v, want %#v", got, want)
+	}
+	if got, want := prop["default"], []any{}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("exclude_decorated_with.default = %#v, want %#v", got, want)
+	}
+	if desc, _ := prop["description"].(string); desc == "" {
+		t.Fatalf("exclude_decorated_with.description is empty")
+	}
+	if got, want := schema["required"], []string{"query_type"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("analyze_code_relationships required = %#v, want %#v", got, want)
 	}
 }
 

@@ -6,6 +6,7 @@ package oidcbearer
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -121,10 +122,15 @@ type VerifierFactory func(ctx context.Context, issuerURL, audience string) (*oid
 
 // NewProviderVerifierFactory returns the production VerifierFactory: OIDC
 // discovery against issuerURL, then a JWKS-backed verifier scoped to
-// audience.
-func NewProviderVerifierFactory() VerifierFactory {
+// audience, using client via oidc.ClientContext for both discovery and the
+// lazy JWKS remote key set. A nil client fails closed with
+// ErrHTTPClientRequired before any fetch; http.DefaultClient is never used.
+func NewProviderVerifierFactory(client *http.Client) VerifierFactory {
 	return func(ctx context.Context, issuerURL, audience string) (*oidc.IDTokenVerifier, error) {
-		provider, err := oidc.NewProvider(ctx, issuerURL)
+		if client == nil {
+			return nil, ErrHTTPClientRequired
+		}
+		provider, err := oidc.NewProvider(oidc.ClientContext(ctx, client), issuerURL)
 		if err != nil {
 			return nil, fmt.Errorf("oidcbearer: discover oidc provider: %w", err)
 		}

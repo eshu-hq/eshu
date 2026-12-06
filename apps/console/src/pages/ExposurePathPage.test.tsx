@@ -384,7 +384,12 @@ function LocationSearch(): React.JSX.Element {
 function RemoveServiceParam(): React.JSX.Element {
   const navigate = useNavigate();
   return (
-    <button onClick={() => navigate("/exposure")} type="button">
+    <button
+      onClick={() => {
+        void navigate("/exposure");
+      }}
+      type="button"
+    >
       Remove service parameter
     </button>
   );

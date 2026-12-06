@@ -73,7 +73,9 @@ export async function countGovernanceAuditEvents(
   const rows = splitPsqlRows(stdout);
   const n = rows.length > 0 ? Number.parseInt(rows[0]![0] ?? "", 10) : NaN;
   if (Number.isNaN(n)) {
-    throw new Error(`countGovernanceAuditEvents: unparseable COUNT output: ${JSON.stringify(stdout)}`);
+    throw new Error(
+      `countGovernanceAuditEvents: unparseable COUNT output: ${JSON.stringify(stdout)}`,
+    );
   }
   return n;
 }

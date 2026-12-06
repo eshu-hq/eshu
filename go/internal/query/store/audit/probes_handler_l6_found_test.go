@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	incidentsql "github.com/eshu-hq/eshu/go/internal/query/incident/sql"
+	"github.com/eshu-hq/eshu/go/internal/query/service"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
 )
 
@@ -20,10 +21,8 @@ import (
 // runs (registeredRunsFor); only the planted RED drives a probe live.
 
 // incidentFoundPathReads is every statement the incident context route issues
-// for a found incident under the production wiring, in the order it issues
-// them. The review work-item reads are not in it: they need a selected commit
-// from the runtime evidence, which needs the service catalog, image and CI/CD
-// ports serve_router.go does not attach to the incident store.
+// for a found incident with zero catalog operational links under the production
+// wiring, in the order it issues them.
 var incidentFoundPathReads = []string{
 	incidentsql.ListIncidentsQuery,
 	incidentsql.ListTimelineQuery,
@@ -35,22 +34,94 @@ var incidentFoundPathReads = []string{
 	incidentsql.ListServiceCatalogOperationalLinksQuery,
 }
 
+type incidentReadStep struct {
+	name  string
+	match func(audit.Statement) bool
+}
+
+func incidentExactSQLStep(name, query string) incidentReadStep {
+	return incidentReadStep{name: name, match: func(s audit.Statement) bool { return s.SQL == query }}
+}
+
+func incidentOneLinkSteps(tagOnly bool) []incidentReadStep {
+	steps := []incidentReadStep{
+		incidentExactSQLStep("ListIncidentsQuery", incidentsql.ListIncidentsQuery),
+		incidentExactSQLStep("ListTimelineQuery", incidentsql.ListTimelineQuery),
+		incidentExactSQLStep("ListChangeCandidatesQuery", incidentsql.ListChangeCandidatesQuery),
+		incidentExactSQLStep("ListDeclaredPagerDutyRoutingQuery", incidentsql.ListDeclaredPagerDutyRoutingQuery),
+		incidentExactSQLStep("ListAppliedPagerDutyRoutingQuery", incidentsql.ListAppliedPagerDutyRoutingQuery),
+		incidentExactSQLStep("ListObservedPagerDutyRoutingQuery", incidentsql.ListObservedPagerDutyRoutingQuery),
+		incidentExactSQLStep("ListRoutingCoverageWarningsQuery", incidentsql.ListRoutingCoverageWarningsQuery),
+		incidentExactSQLStep("ListServiceCatalogOperationalLinksQuery", incidentsql.ListServiceCatalogOperationalLinksQuery),
+		{
+			name: "service.ListServiceCatalogCorrelationsQuery",
+			match: func(s audit.Statement) bool {
+				return s.SQL == service.ListServiceCatalogCorrelationsQuery &&
+					len(s.Args) > 0 && s.Args[0] == service.CatalogCorrelationFactKind
+			},
+		},
+		{
+			name: "container_image_identity_current_supports",
+			match: func(s audit.Statement) bool {
+				return strings.Contains(s.SQL, "container_image_identity_current_supports")
+			},
+		},
+	}
+	if tagOnly {
+		steps = append(steps, incidentExactSQLStep("ListCICDRunCorrelationsByImageRefQuery", incidentsql.ListCICDRunCorrelationsByImageRefQuery))
+	} else {
+		steps = append(steps, incidentReadStep{
+			name: "cicd.listRunCorrelationsQuery",
+			match: func(s audit.Statement) bool {
+				return strings.Contains(s.SQL, "fact.payload->>'artifact_digest' = $7") &&
+					len(s.Args) > 0 && s.Args[0] == "reducer_ci_cd_run_correlation"
+			},
+		})
+	}
+	return append(steps,
+		incidentExactSQLStep("ListKubernetesCorrelationsByImageQuery", incidentsql.ListKubernetesCorrelationsByImageQuery),
+		incidentExactSQLStep("ListPullRequestsByCommitQuery", incidentsql.ListPullRequestsByCommitQuery),
+		incidentExactSQLStep("ListWorkItemRecordsByKeyQuery", incidentsql.ListWorkItemRecordsByKeyQuery),
+	)
+}
+
 // TestIncidentProbeReachesEveryRead pins that the incident found variants
-// issue every read of the found path, in order, and that the seed is what
-// reaches them: the same request shapes on an empty database issue the anchor
-// read alone.
+// issue every read of the found path, in order, and that the seeds are what
+// reach them: the same request shapes on an empty database issue the anchor
+// read alone, while 1-link seeds walk the wired catalog, image, CI/CD,
+// Kubernetes, pull-request, and work-item reads.
 func TestIncidentProbeReachesEveryRead(t *testing.T) {
 	for _, r := range registeredRunsFor(t, incidentHandlerProbes()) {
-		want := incidentFoundPathReads[:1]
-		if strings.HasSuffix(r.probe.variant, "incident found") {
-			want = incidentFoundPathReads
+		switch r.probe.variant {
+		case "one catalog link, incident found":
+			assertIncidentReadSequence(t, r.probe.variant, r.statements, incidentOneLinkSteps(false))
+		case "one catalog link, tag-only image, incident found":
+			assertIncidentReadSequence(t, r.probe.variant, r.statements, incidentOneLinkSteps(true))
+		default:
+			want := incidentFoundPathReads[:1]
+			if strings.HasSuffix(r.probe.variant, "incident found") {
+				want = incidentFoundPathReads
+			}
+			var sent []string
+			for _, statement := range r.statements {
+				sent = append(sent, statement.SQL)
+			}
+			if !slices.Equal(sent, want) {
+				t.Errorf("%s: issued %d statements, want the %d reads of its path in order", r.probe.variant, len(sent), len(want))
+			}
 		}
-		var sent []string
-		for _, statement := range r.statements {
-			sent = append(sent, statement.SQL)
-		}
-		if !slices.Equal(sent, want) {
-			t.Errorf("%s: issued %d statements, want the %d reads of its path in order", r.probe.variant, len(sent), len(want))
+	}
+}
+
+func assertIncidentReadSequence(t *testing.T, variant string, got []audit.Statement, want []incidentReadStep) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Errorf("%s: issued %d statements, want %d in order", variant, len(got), len(want))
+		return
+	}
+	for i, step := range want {
+		if !step.match(got[i]) {
+			t.Errorf("%s: statement[%d] did not match %s; got %q", variant, i, step.name, got[i].SQL)
 		}
 	}
 }

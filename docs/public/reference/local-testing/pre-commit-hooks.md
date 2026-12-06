@@ -51,11 +51,12 @@ build as the host binary, and a mismatched toolchain fails `plugin.Open`.
 | `no-ephemeral-docs` | commit | `verify-no-ephemeral-docs.sh` — blocks new files under `docs/internal/evidence/`, `docs/internal/arbiter/`, `docs/superpowers/`, `docs/plans/`, `go/**/evidence-*.md`, and newly added PR evidence markers in `go/**/*.md` |
 | `go-package-docs` | commit | `verify-package-docs.sh` (new packages need doc.go/README.md) |
 | `capability-surface-inventory` | commit | the `surface_stale` drift gate (run the generator after catalog/command changes) |
+| `review-attest-pre-push` | **push** | an agent push needs a matching review receipt; a human push passes with a logged line ([details below](#review-receipt-on-agent-pushes)). The first push-stage hook, so a later hook cannot dirty the tree before the check. |
 | `go-gosec` | **push** | the gosec security gate on the changed packages. Also in `make pre-push` as `gosec-changed` (#8326), so it runs twice per push (0.3-8 s for changed packages; a change to a trigger file such as `go/go.mod` scans the whole module, 40-85 s). Fails closed (#8335): a non-zero gosec exit (143 is SIGTERM), a missing, empty or unparsable result, zero files scanned, a scanned file count that differs from `go list`, or a package with Go errors fails the run. |
 | `go-telemetry-coverage` | **push** | the telemetry-coverage gate (a new metric or pipeline stage must be reflected in `docs/internal/observability/telemetry-coverage.md`, and the doc must not drift from `instruments.go`). Diffs the branch against origin/main. |
 | `console-e2e` | **push** | the `Console (apps/console)` per-page e2e gate (`console:e2e:mock`): boots a Vite dev server + headless Chromium and renders all 84 console routes. Catches blank-rendering pages and stale e2e selectors that the unit suite (`console:test`) cannot. Runs only when a file under `apps/console/` changed; installs Chromium idempotently. Bypass with `ESHU_SKIP_CONSOLE_E2E=1` (logged, not silent). |
 | `docs-build-changed` | **push** | the docs build (`mkdocs build --strict` on changed docs/navigation/project-guidance files). Bounded by `ESHU_DOCS_BUILD_TIMEOUT_SECONDS` (default 600); fails closed past the bound (#7983). |
-| `frontend-format-changed` | **push** | the changed-file Prettier check (frontend.yml mirror). Advisory (`--advisory`): drift and a missing `node_modules/prettier` print `format: advisory:` and never fail the push; the script runs strict in CI, but that CI job is advisory (#8355). |
+| `frontend-format-changed` | **push** | the changed-file Prettier check (`frontend.yml` mirror, blocking; `#12038`). Diffs the branch against `origin/main` and fails on Prettier drift or a missing `node_modules/prettier`. |
 
 The lint/format/gosec hooks run only on the **changed packages**, so a normal
 commit is fast. `golangci-lint` runs against a config copy with the custom
@@ -65,8 +66,10 @@ the hooks never depend on the plugin's exact-toolchain build.
 ## Notes
 
 - The commit-stage gates are fast — do **not** `git commit --no-verify`. The
-  slow gates (gosec, telemetry, console-e2e) run at **push**, so
-  `git push --no-verify` is the intended bypass. Either way CI re-checks every
+  slow gates (gosec, telemetry, console-e2e) run at **push**. A person may skip
+  local push hooks with `git push --no-verify`; an agent never does, because
+  `review-attest-pre-push` enforces its receipt there and only the owner can
+  grant a skip after seeing the hook's output. Either way CI re-checks every
   gate and is the non-bypassable source of truth.
 - Versions track CI automatically: the wrapper reads the `golangci-lint` and
   `gosec` pins from `.github/workflows/test.yml` and `security-scan.yml`.
@@ -78,6 +81,128 @@ the hooks never depend on the plugin's exact-toolchain build.
   content prints as file and line, and a hit in a commit message as
   `commit-message line N`.
 - Implementation: `scripts/dev/precommit-go.sh` and `.pre-commit-config.yaml`.
+
+## Review receipt on agent pushes
+
+`review-attest-pre-push` (`scripts/dev/pre-push-review-attest.sh`, which runs
+`ci-gates review-attest pre-push`) decides each push in this order:
+
+1. **Who pushes.** The hook walks the process ancestry. If any ancestor is an
+   agent harness executable (`claude`, `codex`, `muse`, `opencode`, `gemini`,
+   `agy` or `cursor-agent`, matched by exact basename), it is an agent push.
+   Environment markers such as `CLAUDECODE` are recorded as evidence only: a
+   terminal started from inside an agent session inherits them, so they cannot
+   tell the owner from the agent. A marker with no agent ancestor is a human
+   push with a warning. If `ps` fails, the push is refused.
+2. **A human push** prints `review-attest: human push (no agent ancestor);
+   receipt not required` and passes. No ref rules apply.
+3. **An agent push** may delete a branch other than `main` or `master`. It may
+   not push to or delete `main` or `master`, move or delete a tag, or touch any
+   ref outside `refs/heads/` and `refs/tags/`. A tag push can start the publish
+   workflows, so an agent may create a tag only when its commit (an annotated
+   tag is peeled) is already on `origin/main`, which went through review and CI;
+   that passes as lane `merged-tag`. Run `git fetch origin main` first if the
+   commit just merged. A human tag push passes. A branch push must send the checked-out commit to
+   `refs/heads/<current branch>`. Every ref of the push is checked before an
+   owner order is spent, so one refused ref spends no token.
+4. **The receipt.** `review-attest verify` runs with the default paths. A
+   matching receipt passes (`lane=receipt`).
+5. **A receipt-less lane.** With a stale or missing receipt the hook still passes
+   a push it can prove, from git objects, belongs to an exempt lane. Every lane
+   measures from the anchor, the last receipted review, so limits are cumulative.
+   With no anchor there is no lane.
+6. **An owner order.** One unspent owner-order token passes one push.
+7. **Refusal.** The hook prints each lane's first failing criterion, the
+   expected receipt path, and the capture command.
+
+| Lane | Passes when |
+|---|---|
+| `tier-s` | the branch only grew since the anchor, within 5 files, 60 changed lines and 20 net-new Markdown lines; every file is Markdown, shell, JSON, YAML, a test or a fixture; none is a gate, hook or agent-rule path or a path that a gate definition, a workflow or a `.pre-commit-config.yaml` hook entry names; none is under `.github/`, `go/internal/review/`, `go/cmd/ci-gates/`, `go/internal/cigates/`, or is one of the hook scripts; a test, fixture or golden file that already exists may only gain lines after its last line (no deleted, changed or inserted line); no added line disables a test (`t.Skip`, `// +build`, `os.Exit(`, `TestMain(`, `testing.Short`, `test.run`, `test.skip`, `os.Args` in a Go test, a bare `return` in a test file, `exit 0` or `return 0` in a test script, `\|\| true`, and similar) |
+| `rebase-identical` | history was rewritten and each anchor commit replays onto `origin/main` to exactly the tree the branch holds |
+| `row-4a` | a rebase with up to 2 conflicted tier S files and at most 10 choice lines |
+| `conflict-fix` | a rebase with one conflicted file of any type (not a gate or agent-rule path) and at most 10 choice lines |
+
+The numbers and path lists live in `specs/review-lanes.v1.yaml`; the hook reads
+that file from the anchor commit, never from the worktree. A pass prints and logs
+`unenforced: open-findings,claims,checks,pr-comment`: the hook does not read
+GitHub, so those four criteria stay the reviewer's job.
+
+An **owner order** is a prompt line that begins `push it`, with no negation
+(`don't`, `do not`, `not yet`, `wait`) and no `?`. The eshu-agent-kit prompt hook
+turns it into a token bound to that session's harness process. It covers one push
+for 60 minutes. "Go ahead" and "ship it" mint nothing. Where a harness has no
+prompt hook, the owner runs this in their own terminal:
+
+```bash
+go -C go run ./cmd/ci-gates review-attest owner-order --branch <branch> --note "push it"
+```
+
+The command refuses when it has an agent ancestor. Tokens live in
+`<git-common-dir>/eshu-review/owner-orders/` and move to `used/` when spent; a
+symlink anywhere on that path is refused, and a harness nested under another
+harness cannot spend a prompt token.
+
+**When the Go hook cannot be built.** The adapter builds `ci-gates` from the
+checkout in two stages. Stage 1 is offline (`GOPROXY=off`, fixed in the script),
+so a cold toolchain or module cache fails in milliseconds instead of waiting on a
+network. If it builds, Go decides the push. If it fails, a shell ancestry walk
+(`scripts/lib/review-attest-fallback.sh`, reading the same basename list as Go,
+`go/internal/review/attestation/agent-executables.txt`) classifies the push:
+
+| Walk result | What happens |
+|---|---|
+| no agent ancestor | prints `review-attest: human push (no agent ancestor; hook binary unavailable: <stage 1 cause>); receipt not required`, appends a log line and passes; no network call |
+| an agent ancestor | stage 2 runs a normal networked build with your own Go settings and no timer; if it builds, Go decides, receipt rules included; if not, the push is refused with the build error |
+| a process table it cannot read (ps error, a loop, more than 64 levels) | refused and logged as class `unknown` |
+
+An agent push on a dead network can wait on Go's own dial timeout (about 30 s)
+in stage 2 before it is refused. No variable or flag picks the stage or bypasses
+the agent class; the hook test's force-agent override can only force the agent
+class, never the human class (see `go/internal/review/attestation/README.md`).
+
+Every decision appends one JSON line to
+`<git-common-dir>/eshu-review/push-log.jsonl` (time, class, signal, branch, sha,
+remote name, ref, lane, result, reason, and for lane decisions the anchor head,
+counts and the unenforced list). A push the owner types into an agent
+harness counts as an agent push; push from your own terminal.
+
+NOT_COVERED:
+
+- A lane cannot prove a conflict resolution that regenerates a file, a conflict
+  larger than the caps, or an agent-rule conflict with choices; those take a
+  scoped review and a receipt, or an owner order.
+- A branch whose anchor commit lacks `specs/review-lanes.v1.yaml` has no lanes
+  until a review is captured on a commit that carries it.
+- Owner-order tokens are plain JSON files in
+  `<git-common-dir>/eshu-review/owner-orders/` (writable by the same local UID
+  as the agent). The terminal mint refuses agent callers on the CLI path and
+  tokens are one-spend via atomic rename, but a process with git-dir write
+  access can create a token file directly without calling the mint or the kit
+  prompt hook (the same local trust boundary as a self-captured receipt or
+  `git update-ref`), and a detached pane running the mint has no agent
+  ancestor. Every `lane=owner-order` pass is logged to `push-log.jsonl` with
+  `token_id`, `token_kind`, and `reason` alongside `class=human` pushes so the
+  owner can audit spends against actual authorizations; CI remains the
+  non-bypassable gate.
+- Under pre-commit, the tag rule covers only a tag push on a commit the remote
+  lacks. pre-commit runs no hook for a tag on a commit the remote already has or
+  for any tag delete, so an agent tag on an unmerged commit the remote already
+  holds, or a tag delete, is not refused by this hook. A release tag on a main
+  commit is in that set and would pass anyway. Nothing on GitHub blocks a tag publish today: there is no tag ruleset and
+  no approval step before the publish workflows run (tracked in
+  [#12181](https://github.com/eshu-hq/eshu/issues/12181)). The main and master
+  delete refusal has the same gap: it holds only for the native git hook, because
+  pre-commit skips deletes.
+- pre-commit hands a pre-push hook only the first ref of a push that is not a
+  delete and has commits the remote lacks. A push of several refs is checked for
+  one ref under pre-commit. The Go command checks every line it is given.
+- An agent that starts the push outside its own process tree (a detached
+  terminal pane, `launchctl`, `at`) is classified human. The log shows it as a
+  human push at a time the owner did not push. CI stays the gate nobody can skip.
+- Only `claude` is verified live. The other basenames come from the harness
+  names and are unchecked against a running harness; a harness that runs as
+  `node` or `bun` does not match.
+- A clone without pre-commit installed has no local hook, like every hook here.
 
 ## Push stalls and bounds
 

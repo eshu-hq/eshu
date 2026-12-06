@@ -36,6 +36,10 @@ type RoutedQueryAnswer struct {
 	// query sees Rows or an empty result. It stands in for a SQL predicate the
 	// fake does not evaluate, such as a repository-grant array.
 	Admit func(args []driver.Value) bool
+	// FilterRow, when non-nil and Admit passes, filters Rows row-by-row using
+	// the bound query arguments (standing in for per-row SQL predicates such
+	// as fact.scope_id = $4).
+	FilterRow func(args, row []driver.Value) bool
 }
 
 var routedQueryerDriverSeq uint64
@@ -95,10 +99,21 @@ func (c *routedQueryerConn) QueryContext(_ context.Context, query string, args [
 		if answer.Err != nil {
 			return nil, answer.Err
 		}
-		if answer.Admit != nil && !answer.Admit(namedValues(args)) {
+		values := namedValues(args)
+		if answer.Admit != nil && !answer.Admit(values) {
 			return &scopeQueryerRows{columns: answer.Columns}, nil
 		}
-		return &scopeQueryerRows{columns: answer.Columns, rows: append([][]driver.Value(nil), answer.Rows...)}, nil
+		rows := append([][]driver.Value(nil), answer.Rows...)
+		if answer.FilterRow != nil {
+			filtered := make([][]driver.Value, 0, len(rows))
+			for _, row := range rows {
+				if answer.FilterRow(values, row) {
+					filtered = append(filtered, row)
+				}
+			}
+			rows = filtered
+		}
+		return &scopeQueryerRows{columns: answer.Columns, rows: rows}, nil
 	}
 	return &scopeQueryerRows{}, nil
 }

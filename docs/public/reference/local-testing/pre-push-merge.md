@@ -94,18 +94,30 @@ per run.
 ## Review receipts
 
 The merge step does not change `ci-gates review-attest`. A review receipt
-binds the reviewed diff, not the merge:
+binds the reviewed diff, not the merge. Run it with no flags:
 
-- Recommended: capture and verify with
-  `--base "$(git merge-base origin/main HEAD)"`. The receipt then binds the
-  merge base and the diff the review covered, and it still verifies when main
-  moves while `make pre-push` runs.
-- Known trap: `--base origin/main` binds main's moving tip. `make pre-push`
-  fetches main first, so `review-attest verify` fails with
-  `base_commit changed` whenever main moved between capture and push. On a
-  busy day that is almost every push. A failure is a base move: the Rebase
-  Waiver table in `eshu-code-review` decides whether a review reruns, and the
-  merge-base capture above avoids the failure.
+```bash
+go -C go run ./cmd/ci-gates review-attest capture
+go -C go run ./cmd/ci-gates review-attest verify
+```
+
+- Without `--base`, capture stores the sha of `git merge-base origin/main HEAD`.
+  The receipt then binds the merge base and the diff the review covered, and
+  `verify` reuses that stored base, so it still passes when main moves while
+  `make pre-push` runs. The review files default to
+  `<git-dir>/eshu-review/<branch>/`.
+- Known trap: an explicit `--base origin/main` binds main's moving tip.
+  `make pre-push` fetches main first, so `review-attest verify` fails with
+  `base_commit changed` whenever main moved between capture and push. A failure
+  is a base move: the Rebase Waiver table in `eshu-code-review` decides whether
+  a review reruns, and the default merge-base capture avoids the failure.
+- The `review-attest-pre-push` hook runs the same check at `git push` for agent
+  pushes only. It reads the receipt, never fetches, and so adds no base move.
+  After a rebase onto a moved main, the receipt-less lanes can carry the push
+  without a new review when the hook can replay each reviewed commit onto
+  `origin/main` and prove the result (identical, or a small conflict fix inside
+  `specs/review-lanes.v1.yaml`'s caps). An owner order covers one push when it
+  cannot. An agent may push a release tag when its commit is already on `origin/main`; it never moves or deletes a tag. See [pre-commit hooks](pre-commit-hooks.md#review-receipt-on-agent-pushes).
 
 The merge the floor vetted is recorded in the pre-push summary line,
 `merge tree: <tree> (HEAD <sha> + origin/main <sha>)`: the floor tested the

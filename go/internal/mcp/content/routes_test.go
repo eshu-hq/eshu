@@ -271,3 +271,49 @@ func TestRouteBuildsAFreshBodyMap(t *testing.T) {
 		}
 	}
 }
+
+// TestRouteContentSearchQueryPrecedenceOverPattern pins contentSearchBody's
+// override rule on both search tools: when both pattern and query are supplied
+// with different values, non-empty query wins; when query is empty or absent,
+// pattern is sent instead.
+func TestRouteContentSearchQueryPrecedenceOverPattern(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		args      routecontract.Arguments
+		wantQuery string
+	}{
+		{
+			name:      "non-empty query overrides pattern",
+			args:      routecontract.Arguments{"pattern": "fallback-pattern", "query": "override-query"},
+			wantQuery: "override-query",
+		},
+		{
+			name:      "empty query falls back to pattern",
+			args:      routecontract.Arguments{"pattern": "fallback-pattern", "query": ""},
+			wantQuery: "fallback-pattern",
+		},
+		{
+			name:      "absent query uses pattern",
+			args:      routecontract.Arguments{"pattern": "fallback-pattern"},
+			wantQuery: "fallback-pattern",
+		},
+	}
+
+	for _, tool := range []string{"search_file_content", "search_entity_content"} {
+		for _, tc := range cases {
+			request, handled := Route(tool, tc.args)
+			if !handled {
+				t.Fatalf("Route(%s) handled = false, want true", tool)
+			}
+			body, ok := request.Body.(map[string]any)
+			if !ok {
+				t.Fatalf("Route(%s) body type = %T, want map[string]any", tool, request.Body)
+			}
+			if got := body["query"]; got != tc.wantQuery {
+				t.Errorf("%s (%s): body[query] = %#v, want %q", tool, tc.name, got, tc.wantQuery)
+			}
+		}
+	}
+}

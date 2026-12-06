@@ -32,3 +32,8 @@ apps/console/prototype/**
 # snapshot by homeContracts.test.ts ("keeps the generated wire types in step"),
 # so Prettier must not reformat them.
 apps/console/src/api/contracts/wire/**
+# Go parser/collector test fixtures, example stubs, and non-.json example
+# templates are corpus/non-frontend inputs (mirrors eslint.config.js ignores).
+go/**
+examples/**
+.mcp.json.example

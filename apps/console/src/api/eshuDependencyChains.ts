@@ -98,7 +98,7 @@ function publisherFromRecord(record: DependencyChainPublisherRecord): Dependency
     outcome: record.outcome ?? "",
     reason: record.reason ?? "",
     provenanceOnly: record.provenance_only !== false,
-    canonicalWrites: record.canonical_writes ?? 0
+    canonicalWrites: record.canonical_writes ?? 0,
   };
 }
 
@@ -114,7 +114,7 @@ function chainFromRecord(record: DependencyChainRecord): DependencyChain {
     consumptionProvenanceOnly: Boolean(record.consumption_provenance_only),
     consumptionCanonicalWrites: record.consumption_canonical_writes ?? 0,
     ambiguous: Boolean(record.ambiguous),
-    publishers: (record.publishers ?? []).map(publisherFromRecord)
+    publishers: (record.publishers ?? []).map(publisherFromRecord),
   };
 }
 
@@ -124,13 +124,13 @@ function chainFromRecord(record: DependencyChainRecord): DependencyChain {
 export async function loadDependencyChains(
   client: EshuApiClient,
   repository: string,
-  limit = 50
+  limit = 50,
 ): Promise<DependencyChainPage> {
   const params = new URLSearchParams();
   params.set("repository_id", repository);
   params.set("limit", String(limit));
   const env = await client.get<DependencyChainsResponse>(
-    `/api/v0/package-registry/dependency-chains?${params.toString()}`
+    `/api/v0/package-registry/dependency-chains?${params.toString()}`,
   );
   if (env.error) throw new EshuEnvelopeError(env.error);
   const records = env.data?.chains ?? [];
@@ -138,6 +138,6 @@ export async function loadDependencyChains(
     chains: records.map(chainFromRecord),
     repositoryId: env.data?.repository_id ?? repository,
     truncated: Boolean(env.data?.truncated),
-    truth: env.truth
+    truth: env.truth,
   };
 }

@@ -135,7 +135,10 @@ export async function driveAddOidcProviderViaUI(
       captured.push(`response: ${resp.status()} ${resp.url()}`);
     }
   };
-  const onRequestFailed = (req: { url: () => string; failure: () => { errorText: string } | null }): void => {
+  const onRequestFailed = (req: {
+    url: () => string;
+    failure: () => { errorText: string } | null;
+  }): void => {
     if (req.url().includes("provider-configs") || req.url().includes("test-connection")) {
       captured.push(`requestfailed: ${req.url()} — ${req.failure()?.errorText ?? "unknown"}`);
     }
@@ -177,7 +180,9 @@ export async function driveAddOidcProviderViaUI(
     page.off("response", onResponse);
     page.off("requestfailed", onRequestFailed);
     const captureDump =
-      captured.length > 0 ? captured.join(" | ") : "(no console/network/error events captured at all)";
+      captured.length > 0
+        ? captured.join(" | ")
+        : "(no console/network/error events captured at all)";
     throw new Error(
       `test-connection network response never arrived after clicking "Run test sign-in": ${err instanceof Error ? err.message : String(err)}. captured: ${captureDump}`,
     );
@@ -187,7 +192,10 @@ export async function driveAddOidcProviderViaUI(
   page.off("pageerror", onPageError);
   page.off("response", onResponse);
   page.off("requestfailed", onRequestFailed);
-  const captureDump = captured.length > 0 ? captured.join(" | ") : "(no console/network/error events captured at all)";
+  const captureDump =
+    captured.length > 0
+      ? captured.join(" | ")
+      : "(no console/network/error events captured at all)";
   process.stdout.write(`  [item3 capture] ${captureDump}\n`);
 
   if (testConnectionResponse.status() !== 200) {
@@ -242,14 +250,19 @@ export async function driveAddOidcProviderViaUI(
 // assertProviderRowActive re-opens /admin's Providers tab and asserts the
 // given provider now shows an "active" status badge and its row is present —
 // the acceptance item 3 assertion that the provider "shows active."
-export async function assertProviderRowActive(page: Page, issuerOrLabelText: string): Promise<void> {
+export async function assertProviderRowActive(
+  page: Page,
+  issuerOrLabelText: string,
+): Promise<void> {
   await page.goto("/admin", { waitUntil: "domcontentloaded", timeout: navTimeoutMs });
   await page.waitForSelector('table[aria-label="Providers"]', { timeout: navTimeoutMs });
   const row = page.locator('table[aria-label="Providers"] tr', { hasText: issuerOrLabelText });
   await row.waitFor({ state: "visible", timeout: navTimeoutMs });
   const activeBadgeCount = await row.getByText("active", { exact: true }).count();
   if (activeBadgeCount === 0) {
-    throw new Error(`provider row for ${issuerOrLabelText} is not showing an "active" status badge`);
+    throw new Error(
+      `provider row for ${issuerOrLabelText} is not showing an "active" status badge`,
+    );
   }
 }
 
@@ -273,9 +286,15 @@ export async function findProviderConfigIdByIssuer(page: Page, issuer: string): 
     throw new Error(`list provider configs failed (${result.status}): ${result.text}`);
   }
   const parsed: {
-    provider_configs?: readonly { provider_config_id: string; status?: string; configuration?: { issuer?: string } }[];
+    provider_configs?: readonly {
+      provider_config_id: string;
+      status?: string;
+      configuration?: { issuer?: string };
+    }[];
   } = JSON.parse(result.text || "{}");
-  const match = (parsed.provider_configs ?? []).find((item) => item.configuration?.issuer === issuer);
+  const match = (parsed.provider_configs ?? []).find(
+    (item) => item.configuration?.issuer === issuer,
+  );
   if (!match) {
     throw new Error(`no provider config found with issuer ${issuer}`);
   }
@@ -323,7 +342,9 @@ export async function createMemberGroupRoleMapping(
     role_id: "owner",
   });
   if (result.status >= 300) {
-    throw new Error(`create idp group mapping (${externalGroup} -> owner) failed (${result.status}): ${result.text}`);
+    throw new Error(
+      `create idp group mapping (${externalGroup} -> owner) failed (${result.status}): ${result.text}`,
+    );
   }
 }
 
@@ -348,7 +369,10 @@ function capturePageDiagnostics(page: Page): { stop: () => void; dump: () => str
       captured.push(`response: ${resp.status()} ${resp.url()}`);
     }
   };
-  const onRequestFailed = (req: { url: () => string; failure: () => { errorText: string } | null }): void => {
+  const onRequestFailed = (req: {
+    url: () => string;
+    failure: () => { errorText: string } | null;
+  }): void => {
     captured.push(`requestfailed: ${req.url()} — ${req.failure()?.errorText ?? "unknown"}`);
   };
   page.on("console", onConsole);
@@ -362,7 +386,10 @@ function capturePageDiagnostics(page: Page): { stop: () => void; dump: () => str
       page.off("response", onResponse);
       page.off("requestfailed", onRequestFailed);
     },
-    dump: () => (captured.length > 0 ? captured.join(" | ") : "(no console/network/error events captured at all)"),
+    dump: () =>
+      captured.length > 0
+        ? captured.join(" | ")
+        : "(no console/network/error events captured at all)",
   };
 }
 
@@ -386,7 +413,10 @@ function capturePageDiagnostics(page: Page): { stop: () => void; dump: () => str
 // this same session via `nav.sidebar a[aria-label="Admin"]`.
 export async function driveOidcLogin(page: Page): Promise<void> {
   const diag = capturePageDiagnostics(page);
-  await page.goto("/login?tenant_id=default", { waitUntil: "domcontentloaded", timeout: navTimeoutMs });
+  await page.goto("/login?tenant_id=default", {
+    waitUntil: "domcontentloaded",
+    timeout: navTimeoutMs,
+  });
   await page.locator(".btn-sso").first().waitFor({ state: "visible", timeout: navTimeoutMs });
   await page.locator(".btn-sso").first().click();
   try {

@@ -10,7 +10,10 @@ interface PrototypeClient {
 }
 
 interface PrototypeEshu {
-  readonly EshuApiClient: new (options?: { readonly baseUrl?: string; readonly apiKey?: string }) => PrototypeClient;
+  readonly EshuApiClient: new (options?: {
+    readonly baseUrl?: string;
+    readonly apiKey?: string;
+  }) => PrototypeClient;
 }
 
 interface PrototypeWindow {
@@ -20,7 +23,7 @@ interface PrototypeWindow {
 const PROTOTYPE_CLIENT_SCRIPTS = new Set([
   "console/data.js",
   "console/live-api-client.js",
-  "console/live-client-envelope.js"
+  "console/live-client-envelope.js",
 ]);
 
 function repoRoot(): string {
@@ -41,7 +44,9 @@ function prototypeScriptPaths(): readonly string[] {
   return scripts.map((src) => resolve(repoRoot(), "apps/console/prototype/eshu-console", src));
 }
 
-function loadPrototypeEshu(fetchImpl: (url: string, init?: unknown) => Promise<unknown>): PrototypeEshu {
+function loadPrototypeEshu(
+  fetchImpl: (url: string, init?: unknown) => Promise<unknown>,
+): PrototypeEshu {
   const win: PrototypeWindow = {};
   const context = {
     window: win,
@@ -52,7 +57,7 @@ function loadPrototypeEshu(fetchImpl: (url: string, init?: unknown) => Promise<u
     String,
     URL,
     location: { origin: "http://localhost:5174" },
-    fetch: fetchImpl
+    fetch: fetchImpl,
   };
   for (const scriptPath of prototypeScriptPaths()) {
     vm.runInNewContext(readFileSync(scriptPath, "utf8"), context);
@@ -73,7 +78,7 @@ describe("prototype API client", () => {
     expect(prototypeScriptSources(html)).toEqual([
       "console/data.js",
       "console/live-api-client.js",
-      "console/live-client-envelope.js"
+      "console/live-client-envelope.js",
     ]);
   });
 
@@ -84,9 +89,9 @@ describe("prototype API client", () => {
         return {
           data: { status: "ready" },
           error: { message: "index status query failed" },
-          truth: { level: "exact" }
+          truth: { level: "exact" },
         };
-      }
+      },
     }));
 
     const client = new eshu.EshuApiClient({ baseUrl: "/eshu-api/" });
@@ -102,16 +107,17 @@ describe("prototype API client", () => {
           data: { incoming: [], outgoing: [] },
           error: {
             code: "unsupported_capability",
-            message: "code relationships unavailable"
+            message: "code relationships unavailable",
           },
-          truth: null
+          truth: null,
         };
-      }
+      },
     }));
 
     const client = new eshu.EshuApiClient({ baseUrl: "/eshu-api/" });
 
-    await expect(client.post("/api/v0/code/relationships", { entity_id: "content-entity:e1" }))
-      .rejects.toThrow("unsupported_capability: code relationships unavailable");
+    await expect(
+      client.post("/api/v0/code/relationships", { entity_id: "content-entity:e1" }),
+    ).rejects.toThrow("unsupported_capability: code relationships unavailable");
   });
 });

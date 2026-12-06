@@ -207,39 +207,9 @@ func resolveActiveSAMLExternalSubject(
 	database db.Queryer,
 	request SAMLExternalSubjectResolutionRequest,
 ) (SAMLExternalSubjectAuthContext, bool, error) {
-	rows, err := database.QueryContext(
-		ctx,
-		resolveSAMLExternalSubjectQuery,
-		request.ProviderConfigID,
-		request.ExternalSubjectIDHash,
-		request.GroupClaimsHash,
-		request.Now,
-	)
-	if err != nil {
-		return SAMLExternalSubjectAuthContext{}, false, fmt.Errorf("resolve saml external subject: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	if !rows.Next() {
-		if err := rows.Err(); err != nil {
-			return SAMLExternalSubjectAuthContext{}, false, fmt.Errorf("resolve saml external subject: %w", err)
-		}
-		return SAMLExternalSubjectAuthContext{}, false, nil
-	}
-	var auth SAMLExternalSubjectAuthContext
-	var userID string
-	var hasAdminRole bool
-	if err := rows.Scan(
-		&auth.TenantID,
-		&auth.WorkspaceID,
-		&auth.SubjectIDHash,
-		&auth.PolicyRevisionHash,
-		&userID,
-		&hasAdminRole,
-	); err != nil {
-		return SAMLExternalSubjectAuthContext{}, false, fmt.Errorf("resolve saml external subject: %w", err)
-	}
-	if err := rows.Err(); err != nil {
-		return SAMLExternalSubjectAuthContext{}, false, fmt.Errorf("resolve saml external subject: %w", err)
+	auth, userID, hasAdminRole, ok, err := selectActiveSAMLExternalSubjectRow(ctx, database, request)
+	if err != nil || !ok {
+		return SAMLExternalSubjectAuthContext{}, false, err
 	}
 	auth.SubjectClass = samlExternalSubjectClass
 	// Admin sessions (owner/tenant_admin role) stay fail-open exactly as
@@ -272,6 +242,54 @@ func resolveActiveSAMLExternalSubject(
 	auth.AllowedPermissionFeatures = features
 	auth.AllowedPermissionDataClasses = dataClasses
 	return auth, true, nil
+}
+
+// selectActiveSAMLExternalSubjectRow executes the SAML subject lookup and
+// closes rows before returning so nested role and grant queries never hold two
+// pool connections simultaneously (#11863).
+func selectActiveSAMLExternalSubjectRow(
+	ctx context.Context,
+	database db.Queryer,
+	request SAMLExternalSubjectResolutionRequest,
+) (SAMLExternalSubjectAuthContext, string, bool, bool, error) {
+	rows, err := database.QueryContext(
+		ctx,
+		resolveSAMLExternalSubjectQuery,
+		request.ProviderConfigID,
+		request.ExternalSubjectIDHash,
+		request.GroupClaimsHash,
+		request.Now,
+	)
+	if err != nil {
+		return SAMLExternalSubjectAuthContext{}, "", false, false, fmt.Errorf("resolve saml external subject: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return SAMLExternalSubjectAuthContext{}, "", false, false, fmt.Errorf("resolve saml external subject: %w", err)
+		}
+		return SAMLExternalSubjectAuthContext{}, "", false, false, nil
+	}
+	var auth SAMLExternalSubjectAuthContext
+	var userID string
+	var hasAdminRole bool
+	if err := rows.Scan(
+		&auth.TenantID,
+		&auth.WorkspaceID,
+		&auth.SubjectIDHash,
+		&auth.PolicyRevisionHash,
+		&userID,
+		&hasAdminRole,
+	); err != nil {
+		return SAMLExternalSubjectAuthContext{}, "", false, false, fmt.Errorf("resolve saml external subject: %w", err)
+	}
+	if err := rows.Err(); err != nil {
+		return SAMLExternalSubjectAuthContext{}, "", false, false, fmt.Errorf("resolve saml external subject: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return SAMLExternalSubjectAuthContext{}, "", false, false, fmt.Errorf("resolve saml external subject: %w", err)
+	}
+	return auth, userID, hasAdminRole, true, nil
 }
 
 // resolveSAMLExternalSubjectRoles returns the active membership role IDs for

@@ -394,7 +394,12 @@ describe("SemanticSearchPage", () => {
     function BackToUnbounded(): React.JSX.Element {
       const navigate = useNavigate();
       return (
-        <button type="button" onClick={() => navigate("/semantic-search")}>
+        <button
+          type="button"
+          onClick={() => {
+            void navigate("/semantic-search");
+          }}
+        >
           leave-bounded
         </button>
       );

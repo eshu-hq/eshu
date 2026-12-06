@@ -153,7 +153,9 @@ function num(value: unknown): number {
 // explicit "unavailable" provenance so the page can say so rather than show 0.
 export async function loadSbomSummary(client: EshuApiClient): Promise<SbomSummary> {
   try {
-    const env = await client.get<CountResponse>("/api/v0/supply-chain/sbom-attestations/attachments/count");
+    const env = await client.get<CountResponse>(
+      "/api/v0/supply-chain/sbom-attestations/attachments/count",
+    );
     if (env.error) throw new EshuEnvelopeError(env.error);
     const data = env.data ?? {};
     const total = num(data.total_attachments);
@@ -162,7 +164,7 @@ export async function loadSbomSummary(client: EshuApiClient): Promise<SbomSummar
       byStatus: data.by_attachment_status ?? {},
       byArtifactKind: data.by_artifact_kind ?? {},
       truth: env.truth ?? null,
-      provenance: total > 0 ? "live" : "empty"
+      provenance: total > 0 ? "live" : "empty",
     };
   } catch {
     return { total: 0, byStatus: {}, byArtifactKind: {}, truth: null, provenance: "unavailable" };
@@ -176,7 +178,7 @@ export async function loadSbomInventory(
   client: EshuApiClient,
   groupBy = "subject_digest",
   limit = 50,
-  offset = 0
+  offset = 0,
 ): Promise<SbomInventory> {
   try {
     const path =
@@ -193,7 +195,7 @@ export async function loadSbomInventory(
       groupBy: data.group_by ?? groupBy,
       truncated: data.truncated === true,
       truth: env.truth ?? null,
-      provenance: buckets.length > 0 ? "live" : "empty"
+      provenance: buckets.length > 0 ? "live" : "empty",
     };
   } catch {
     return { buckets: [], groupBy, truncated: false, truth: null, provenance: "unavailable" };
@@ -218,7 +220,7 @@ function mapAttachment(record: AttachmentRecord): SbomAttachment {
       name: str(c.name),
       version: str(c.version),
       purl: str(c.purl),
-      cpe: str(c.cpe)
+      cpe: str(c.cpe),
     })),
     repositoryIds: strList(record.repository_ids),
     workloadIds: strList(record.workload_ids),
@@ -226,7 +228,7 @@ function mapAttachment(record: AttachmentRecord): SbomAttachment {
     warningSummaries: strList(record.warning_summaries),
     missingEvidence: strList(record.missing_evidence),
     sourceFreshness: str(record.source_freshness),
-    sourceConfidence: str(record.source_confidence)
+    sourceConfidence: str(record.source_confidence),
   };
 }
 
@@ -236,7 +238,7 @@ function mapAttachment(record: AttachmentRecord): SbomAttachment {
 export async function loadSbomSubjectDetail(
   client: EshuApiClient,
   subjectDigest: string,
-  limit = 25
+  limit = 25,
 ): Promise<SbomSubjectDetail> {
   try {
     const path =
@@ -251,9 +253,15 @@ export async function loadSbomSubjectDetail(
       attachments,
       truncated: data.truncated === true,
       truth: env.truth ?? null,
-      provenance: attachments.length > 0 ? "live" : "empty"
+      provenance: attachments.length > 0 ? "live" : "empty",
     };
   } catch {
-    return { subjectDigest, attachments: [], truncated: false, truth: null, provenance: "unavailable" };
+    return {
+      subjectDigest,
+      attachments: [],
+      truncated: false,
+      truth: null,
+      provenance: "unavailable",
+    };
   }
 }

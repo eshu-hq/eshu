@@ -93,7 +93,7 @@ func (h *Handler) preChangeImpact(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, err := h.PreChangeImpactResponse(r, normalized)
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, preChangeImpactCapability) {
+		if tracing.WriteGraphReadError(w, r, err, preChangeImpactCapability) {
 			return
 		}
 		writePreChangeImpactFailure(w, r, err, preChangeImpactQueryFailedMessage, preChangeImpactCodeEvidenceFailedMessage)

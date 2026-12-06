@@ -4,6 +4,7 @@
 package mcp
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -36,6 +37,36 @@ func TestResolveEntitySchemaDocumentsExactTypedGlobalContract(t *testing.T) {
 		if !strings.Contains(description, fragment) {
 			t.Fatalf("resolve_entity description missing %q: %s", fragment, tool.Description)
 		}
+	}
+}
+
+func TestResolveEntitySchemaDeclaresOptionalNameAlias(t *testing.T) {
+	t.Parallel()
+
+	tool := requireToolDefinition(t, "resolve_entity")
+	schema, ok := tool.InputSchema.(map[string]any)
+	if !ok {
+		t.Fatalf("resolve_entity InputSchema type = %T, want map[string]any", tool.InputSchema)
+	}
+	properties, ok := schema["properties"].(map[string]any)
+	if !ok {
+		t.Fatalf("resolve_entity properties type = %T, want map[string]any", schema["properties"])
+	}
+	nameProp, ok := properties["name"].(map[string]any)
+	if !ok {
+		t.Fatalf("resolve_entity schema missing optional \"name\" property")
+	}
+	if got, want := nameProp["type"], "string"; got != want {
+		t.Fatalf("resolve_entity.name type = %#v, want %q", got, want)
+	}
+	if desc, _ := nameProp["description"].(string); !strings.Contains(strings.ToLower(desc), "deprecated") || !strings.Contains(desc, "query must still be supplied") {
+		t.Fatalf("resolve_entity.name description = %q, want deprecated override noting query must still be supplied", desc)
+	}
+	if got, want := schema["required"], []string{"query"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("resolve_entity required = %#v, want %#v", got, want)
+	}
+	if _, hasAnyOf := schema["anyOf"]; hasAnyOf {
+		t.Fatalf("resolve_entity schema must not declare anyOf")
 	}
 }
 

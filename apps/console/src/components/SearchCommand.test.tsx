@@ -11,11 +11,11 @@ describe("SearchCommand", () => {
       <SearchCommand
         candidates={demoSearchCandidates}
         onSelect={(candidate) => selected.push(candidate.id)}
-      />
+      />,
     );
 
     fireEvent.change(screen.getByLabelText("Search Eshu"), {
-      target: { value: "checkout" }
+      target: { value: "checkout" },
     });
     fireEvent.click(screen.getByRole("button", { name: /checkout-service/i }));
 

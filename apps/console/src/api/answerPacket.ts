@@ -178,7 +178,7 @@ export interface EvidenceCitationCoverageWire {
 export function normalizeAnswerCompanion({
   answerMetadata,
   answerPacket,
-  routeTruth
+  routeTruth,
 }: {
   readonly answerMetadata?: AnswerMetadataWire;
   readonly answerPacket?: AnswerPacketWire;
@@ -191,21 +191,26 @@ export function normalizeAnswerCompanion({
   const missingEvidence = uniqueStrings([
     ...(answerPacket?.missing_evidence ?? []),
     ...(answerMetadata?.missing_evidence ?? []),
-    ...(hasPacket ? [] : ["answer packet not returned"])
+    ...(hasPacket ? [] : ["answer packet not returned"]),
   ]);
-  const unsupportedReasons = supported ? [] : uniqueStrings(answerPacket?.unsupported_reasons ?? []);
+  const unsupportedReasons = supported
+    ? []
+    : uniqueStrings(answerPacket?.unsupported_reasons ?? []);
   const partialReasons = supported
-    ? uniqueStrings([...(answerMetadata?.partial_reasons ?? []), ...(answerPacket?.unsupported_reasons ?? [])])
+    ? uniqueStrings([
+        ...(answerMetadata?.partial_reasons ?? []),
+        ...(answerPacket?.unsupported_reasons ?? []),
+      ])
     : [];
   return {
     citationRef: clean(answerPacket?.citation_ref),
     evidenceHandles: uniqueHandles([
       ...handleRows(answerPacket?.evidence_handles),
-      ...handleRows(answerMetadata?.evidence_handles)
+      ...handleRows(answerMetadata?.evidence_handles),
     ]),
     limitations: uniqueStrings([
       ...(answerPacket?.limitations ?? []),
-      ...(answerMetadata?.limitations ?? [])
+      ...(answerMetadata?.limitations ?? []),
     ]),
     missingEvidence,
     partial,
@@ -216,7 +221,7 @@ export function normalizeAnswerCompanion({
     question: clean(answerPacket?.question),
     recommendedNextCalls: nextCalls([
       ...(answerPacket?.recommended_next_calls ?? []),
-      ...(answerMetadata?.recommended_next_calls ?? [])
+      ...(answerMetadata?.recommended_next_calls ?? []),
     ]),
     status: answerStatus({ hasPacket, missingEvidence, partial, supported, truncated }),
     summary: supported ? clean(answerPacket?.summary) : "",
@@ -224,27 +229,27 @@ export function normalizeAnswerCompanion({
     truth: answerPacket?.truth ?? routeTruth,
     truthClass: clean(answerPacket?.truth_class) || (supported ? "" : "unsupported"),
     truncated,
-    unsupportedReasons
+    unsupportedReasons,
   };
 }
 
 export function citationRequest(
   question: string,
-  answer: AnswerCompanion
+  answer: AnswerCompanion,
 ): EvidenceCitationRequest {
   return {
     handles: answer.evidenceHandles.map(wireEvidenceHandle),
     limit: citationLimit,
     question,
     subject: {
-      prompt_family: answer.promptFamily
-    }
+      prompt_family: answer.promptFamily,
+    },
   };
 }
 
 export function normalizeCitationPacket(
   response: EvidenceCitationResponseWire,
-  truth: EshuTruth | null
+  truth: EshuTruth | null,
 ): EvidenceCitationPacket {
   const coverage = response.coverage ?? {};
   return {
@@ -263,7 +268,7 @@ export function normalizeCitationPacket(
       reason: clean(citation.reason),
       relativePath: optionalClean(citation.relative_path),
       repoId: optionalClean(citation.repo_id),
-      startLine: citation.start_line
+      startLine: citation.start_line,
     })),
     coverage: {
       inputHandleCount: coverage.input_handle_count ?? 0,
@@ -272,12 +277,12 @@ export function normalizeCitationPacket(
       queryShape: clean(coverage.query_shape),
       resolvedCount: coverage.resolved_count ?? 0,
       sourceBackend: clean(coverage.source_backend),
-      truncated: coverage.truncated ?? false
+      truncated: coverage.truncated ?? false,
     },
     missingHandles: handleRows(response.missing_handles),
     raw: response,
     recommendedNextCalls: nextCalls(response.recommended_next_calls ?? []),
-    truth
+    truth,
   };
 }
 
@@ -288,7 +293,7 @@ export function buildSourceCitationHref(handle: {
 }): string {
   const params = new URLSearchParams({
     path: handle.relativePath ?? "",
-    lineStart: String(handle.startLine ?? 1)
+    lineStart: String(handle.startLine ?? 1),
   });
   return `/repositories/${encodeURIComponent(handle.repoId ?? "")}/source?${params.toString()}`;
 }
@@ -313,7 +318,7 @@ export function wireEvidenceHandle(handle: AnswerEvidenceHandle): AnswerEvidence
     reason: handle.reason,
     ...(handle.relativePath === undefined ? {} : { relative_path: handle.relativePath }),
     ...(handle.repoId === undefined ? {} : { repo_id: handle.repoId }),
-    ...(handle.startLine === undefined ? {} : { start_line: handle.startLine })
+    ...(handle.startLine === undefined ? {} : { start_line: handle.startLine }),
   };
 }
 
@@ -322,7 +327,7 @@ function answerStatus({
   missingEvidence,
   partial,
   supported,
-  truncated
+  truncated,
 }: {
   readonly hasPacket: boolean;
   readonly missingEvidence: readonly string[];
@@ -336,8 +341,12 @@ function answerStatus({
   return "supported";
 }
 
-function handleRows(handles: readonly AnswerEvidenceHandleWire[] | undefined): readonly AnswerEvidenceHandle[] {
-  return (handles ?? []).map(handleRow).filter((handle): handle is AnswerEvidenceHandle => handle !== null);
+function handleRows(
+  handles: readonly AnswerEvidenceHandleWire[] | undefined,
+): readonly AnswerEvidenceHandle[] {
+  return (handles ?? [])
+    .map(handleRow)
+    .filter((handle): handle is AnswerEvidenceHandle => handle !== null);
 }
 
 function handleRow(handle: AnswerEvidenceHandleWire | undefined): AnswerEvidenceHandle | null {
@@ -359,7 +368,7 @@ function handleRow(handle: AnswerEvidenceHandleWire | undefined): AnswerEvidence
     reason: clean(handle.reason),
     relativePath,
     repoId,
-    startLine: handle.start_line
+    startLine: handle.start_line,
   };
 }
 
@@ -370,7 +379,7 @@ function nextCalls(calls: readonly AnswerNextCallWire[]): readonly AnswerNextCal
       params: call.params,
       reason: clean(call.reason),
       route: optionalClean(call.route),
-      tool: clean(call.tool)
+      tool: clean(call.tool),
     }))
     .filter((call) => call.tool.length > 0 || call.route !== undefined);
 }
@@ -389,15 +398,13 @@ function uniqueHandles(handles: readonly AnswerEvidenceHandle[]): readonly Answe
 
 function uniqueStrings(values: readonly string[]): readonly string[] {
   const seen = new Set<string>();
-  return values
-    .map(clean)
-    .filter((value) => {
-      if (value.length === 0 || seen.has(value)) {
-        return false;
-      }
-      seen.add(value);
-      return true;
-    });
+  return values.map(clean).filter((value) => {
+    if (value.length === 0 || seen.has(value)) {
+      return false;
+    }
+    seen.add(value);
+    return true;
+  });
 }
 
 function optionalClean(value: string | undefined): string | undefined {

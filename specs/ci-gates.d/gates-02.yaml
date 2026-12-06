@@ -84,6 +84,7 @@ gates:
       - ".agent-kit-version"
       - "scripts/ci/install-eshu-agent-kit.sh"
       - "scripts/lib/test-agent-alias-cases.sh"
+      - "scripts/lib/test-agent-canon-symlinks.sh"
       # The doc generator too: this gate's table is its committed output, so
       # a generator-only edit must select the gate whose rows it rewrites.
       - "scripts/generate-ci-gates-doc.sh"
@@ -125,6 +126,7 @@ gates:
       - "scripts/verify-no-ai-attribution.sh"
       - "scripts/test-verify-agent-canon-pipes.sh"
       - "scripts/lib/test-agent-alias-cases.sh"
+      - "scripts/lib/test-agent-canon-symlinks.sh"
       - "specs/ci-gates.v1.yaml"
     local:
       command: "bash scripts/verify-agent-canon.sh"

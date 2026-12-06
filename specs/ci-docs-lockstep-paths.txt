@@ -91,6 +91,7 @@ go/internal/runtime/README.md
 go/internal/runtime/testdata/8894-component-extension-activations.md
 go/internal/storage/cypher/cloud/aws/image/README.md
 go/internal/storage/postgres/terminal-failure-acknowledgement.md
+go/internal/telemetry/README.md
 go/internal/workflow/parity/contention/README.md
 specs/remote-validation-inventory.generated.json
 testdata/golden/documentation-positive.md

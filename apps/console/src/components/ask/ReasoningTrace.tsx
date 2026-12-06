@@ -9,7 +9,7 @@ import { truthClassMeta } from "./truthClass";
 /** A calm timeline of tool calls with supported/partial indicators. */
 export function ReasoningTrace({
   steps,
-  streaming
+  streaming,
 }: {
   readonly steps: readonly AskTraceStep[];
   readonly streaming: boolean;

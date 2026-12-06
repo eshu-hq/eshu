@@ -122,7 +122,7 @@ export function CloudPage({
     fetchPage(applied, nextStack[nextStack.length - 1]);
   }
 
-  const rows = page?.rows ?? [];
+  const rows = useMemo(() => page?.rows ?? [], [page?.rows]);
   const pageNumber = stack.length;
   const sub = page ? (busy ? "loading…" : sourceLabel) : busy ? "loading…" : "—";
   const families = useMemo(() => familyRollups(rows), [rows]);

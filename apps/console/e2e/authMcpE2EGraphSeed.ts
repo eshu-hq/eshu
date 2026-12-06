@@ -34,7 +34,11 @@ export const SEEDED_REPOSITORY_ID = "e2e-seed-repo-default";
 // single-label CREATE with the id passed as a parameter, the same shape the
 // AllScopes RepositoryHandler path reads back with `MATCH (r:Repository)`.
 // neo4j/change-me is the compose default (docker-compose.neo4j.yml NEO4J_AUTH).
-export async function seedGraphRepository(repoRoot: string, project: string, repoId: string): Promise<void> {
+export async function seedGraphRepository(
+  repoRoot: string,
+  project: string,
+  repoId: string,
+): Promise<void> {
   const params = `{id: ${JSON.stringify(repoId)}}`;
   const { stdout } = await execFileAsync(
     "docker",
@@ -102,7 +106,11 @@ export function parseOidcBearerDenialOutcomes(logs: string): Set<string> {
       continue;
     }
     try {
-      const parsed = JSON.parse(trimmed.slice(braceIdx)) as { message?: string; msg?: string; outcome?: string };
+      const parsed = JSON.parse(trimmed.slice(braceIdx)) as {
+        message?: string;
+        msg?: string;
+        outcome?: string;
+      };
       const msg = parsed.message ?? parsed.msg;
       if (msg === "oidc bearer token denied" && typeof parsed.outcome === "string") {
         outcomes.add(parsed.outcome);

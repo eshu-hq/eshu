@@ -19,44 +19,52 @@ describe("evidencePacketDelta", () => {
         changed: 1,
         removed: 1,
         stale: 1,
-        unchanged: 5
-      }
+        unchanged: 5,
+      },
     });
     expect(comparison.groups[0].hops.map((hop) => hop.verdict)).toEqual([
       "added",
       "changed",
       "removed",
       "stale",
-      "unchanged"
+      "unchanged",
     ]);
     expect(comparison.groups[0].hops.find((hop) => hop.verdict === "removed")).toMatchObject({
       stableFactKey: "legacy/config.yaml",
-      verdictLabel: "removed/retracted"
+      verdictLabel: "removed/retracted",
     });
     expect(comparison.groups[0].hops.find((hop) => hop.verdict === "stale")).toMatchObject({
       stableFactKey: "old/service-owner",
       truncated: true,
-      verdictLabel: "stale/missing"
+      verdictLabel: "stale/missing",
     });
     expect(comparison.boundedSampleNote).toBe("25 samples per verdict; one bucket is truncated");
   });
 });
 
 const pageData: ChangedSincePageData = {
-  categories: [{
-    category: "files",
-    changedCount: 5,
-    counts: { added: 2, retired: 1, superseded: 1, unchanged: 5, updated: 1 },
-    samples: {
-      added: [{ factKind: "file", stableFactKey: "src/main.go" }],
-      retired: [{ factKind: "file", stableFactKey: "legacy/config.yaml" }],
-      superseded: [{ factKind: "service_owner", stableFactKey: "old/service-owner" }],
-      unchanged: [{ factKind: "file", stableFactKey: "README.md" }],
-      updated: [{ factKind: "file", stableFactKey: "src/router.go" }]
+  categories: [
+    {
+      category: "files",
+      changedCount: 5,
+      counts: { added: 2, retired: 1, superseded: 1, unchanged: 5, updated: 1 },
+      samples: {
+        added: [{ factKind: "file", stableFactKey: "src/main.go" }],
+        retired: [{ factKind: "file", stableFactKey: "legacy/config.yaml" }],
+        superseded: [{ factKind: "service_owner", stableFactKey: "old/service-owner" }],
+        unchanged: [{ factKind: "file", stableFactKey: "README.md" }],
+        updated: [{ factKind: "file", stableFactKey: "src/router.go" }],
+      },
+      truncated: {
+        added: false,
+        retired: false,
+        superseded: true,
+        unchanged: false,
+        updated: false,
+      },
+      unavailable: false,
     },
-    truncated: { added: false, retired: false, superseded: true, unchanged: false, updated: false },
-    unavailable: false
-  }],
+  ],
   changedCount: 5,
   currentActiveGenerationId: "gen-current",
   currentObservedAt: "2026-06-13T18:00:00Z",
@@ -72,9 +80,9 @@ const pageData: ChangedSincePageData = {
     capability: "freshness.changed_since",
     freshness: { state: "fresh" },
     level: "exact",
-    profile: "production"
+    profile: "production",
   },
   unchangedCount: 5,
   unavailable: false,
-  unavailableReason: ""
+  unavailableReason: "",
 };

@@ -38,9 +38,10 @@ function Host({ danger }: { readonly danger?: boolean }): React.JSX.Element {
     <div>
       <button
         type="button"
-        onClick={async () => {
-          const ok = await confirm("Delete the thing?", danger ? { danger: true } : {});
-          setResult(ok ? "confirmed" : "cancelled");
+        onClick={() => {
+          void confirm("Delete the thing?", danger ? { danger: true } : {}).then((ok) => {
+            setResult(ok ? "confirmed" : "cancelled");
+          });
         }}
       >
         Open

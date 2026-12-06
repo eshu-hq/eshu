@@ -45,7 +45,7 @@ const classificationOrder: readonly ChangeClassification[] = [
   "updated",
   "retired",
   "superseded",
-  "unchanged"
+  "unchanged",
 ];
 
 const verdictLabels: Record<EvidencePacketDeltaVerdict, string> = {
@@ -53,14 +53,16 @@ const verdictLabels: Record<EvidencePacketDeltaVerdict, string> = {
   changed: "changed",
   removed: "removed/retracted",
   stale: "stale/missing",
-  unchanged: "unchanged"
+  unchanged: "unchanged",
 };
 
 /**
  * Converts the generated changed-since read model into the console's evidence
  * packet comparison vocabulary without dropping retired or superseded facts.
  */
-export function buildEvidencePacketComparison(page: ChangedSincePageData): EvidencePacketComparison {
+export function buildEvidencePacketComparison(
+  page: ChangedSincePageData,
+): EvidencePacketComparison {
   const groups = page.categories.map((category) => ({
     category: category.category || "unknown",
     counts: {
@@ -68,7 +70,7 @@ export function buildEvidencePacketComparison(page: ChangedSincePageData): Evide
       changed: category.counts.updated,
       removed: category.counts.retired,
       stale: category.counts.superseded,
-      unchanged: category.counts.unchanged
+      unchanged: category.counts.unchanged,
     },
     hops: classificationOrder.flatMap((classification) => {
       const verdict = verdictForClassification(classification);
@@ -78,9 +80,9 @@ export function buildEvidencePacketComparison(page: ChangedSincePageData): Evide
         stableFactKey: sample.stableFactKey || "-",
         truncated: category.truncated[classification],
         verdict,
-        verdictLabel: verdictLabels[verdict]
+        verdictLabel: verdictLabels[verdict],
       }));
-    })
+    }),
   }));
   return {
     baselineGenerationId: page.sinceGenerationId || page.sinceObservedAt || "baseline",
@@ -89,11 +91,13 @@ export function buildEvidencePacketComparison(page: ChangedSincePageData): Evide
     currentObservedAt: page.currentObservedAt,
     groups,
     sampleLimit: page.sampleLimit,
-    sinceObservedAt: page.sinceObservedAt
+    sinceObservedAt: page.sinceObservedAt,
   };
 }
 
-function verdictForClassification(classification: ChangeClassification): EvidencePacketDeltaVerdict {
+function verdictForClassification(
+  classification: ChangeClassification,
+): EvidencePacketDeltaVerdict {
   if (classification === "updated") return "changed";
   if (classification === "retired") return "removed";
   if (classification === "superseded") return "stale";
@@ -102,11 +106,11 @@ function verdictForClassification(classification: ChangeClassification): Evidenc
 
 function boundedSampleNote(
   page: ChangedSincePageData,
-  groups: readonly EvidencePacketDeltaGroup[]
+  groups: readonly EvidencePacketDeltaGroup[],
 ): string {
   const truncatedCount = groups.reduce(
     (sum, group) => sum + group.hops.filter((hop) => hop.truncated).length,
-    0
+    0,
   );
   const base = `${page.sampleLimit} samples per verdict`;
   if (truncatedCount === 0) return base;

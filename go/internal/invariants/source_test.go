@@ -87,19 +87,3 @@ func memberDirs(t *testing.T, members map[string][]string, rules ...string) []st
 	}
 	return dirs
 }
-
-// checkEach runs one directory check over every member of the rules.
-func checkEach(t *testing.T, check func(root, dir string) ([]string, error), rules ...string) {
-	t.Helper()
-	_, parsed := loadLedger(t)
-	members := parsed.members
-	for _, dir := range memberDirs(t, members, rules...) {
-		found, err := check(repoRoot, dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, finding := range found {
-			t.Error(finding)
-		}
-	}
-}

@@ -118,7 +118,9 @@ export const mcpToolsCall = (
 // summarizeToolText), NOT the tool's JSON payload — use
 // extractToolCallStructuredContent for the actual data.
 export function extractToolCallText(result: McpJsonRpcResult): string {
-  const resultObj = result.json?.result as { content?: readonly { type?: string; text?: string }[] } | undefined;
+  const resultObj = result.json?.result as
+    | { content?: readonly { type?: string; text?: string }[] }
+    | undefined;
   const first = resultObj?.content?.find((block) => block.type === "text");
   if (!first || typeof first.text !== "string") {
     throw new Error(`tools/call result missing text content block: ${result.bodyText}`);

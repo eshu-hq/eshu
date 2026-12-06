@@ -7,7 +7,7 @@ describe("AsyncStateGuard", () => {
     render(
       <AsyncStateGuard provenance="loading" label="catalog">
         <p>Data</p>
-      </AsyncStateGuard>
+      </AsyncStateGuard>,
     );
     expect(screen.getByRole("status", { name: "Loading catalog" })).toBeInTheDocument();
     expect(screen.queryByText("Data")).not.toBeInTheDocument();
@@ -17,7 +17,7 @@ describe("AsyncStateGuard", () => {
     render(
       <AsyncStateGuard provenance="unavailable" label="catalog">
         <p>Data</p>
-      </AsyncStateGuard>
+      </AsyncStateGuard>,
     );
     expect(screen.getByText(/unavailable/i)).toBeInTheDocument();
     expect(screen.queryByText("Data")).not.toBeInTheDocument();
@@ -27,7 +27,7 @@ describe("AsyncStateGuard", () => {
     render(
       <AsyncStateGuard provenance="live" label="catalog">
         <p>Data</p>
-      </AsyncStateGuard>
+      </AsyncStateGuard>,
     );
     expect(screen.getByText("Data")).toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
@@ -37,7 +37,7 @@ describe("AsyncStateGuard", () => {
     render(
       <AsyncStateGuard provenance="demo" label="catalog">
         <p>Demo data</p>
-      </AsyncStateGuard>
+      </AsyncStateGuard>,
     );
     expect(screen.getByText("Demo data")).toBeInTheDocument();
   });
@@ -46,7 +46,7 @@ describe("AsyncStateGuard", () => {
     render(
       <AsyncStateGuard provenance="empty" label="catalog">
         <p>No rows</p>
-      </AsyncStateGuard>
+      </AsyncStateGuard>,
     );
     expect(screen.getByText("No rows")).toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();

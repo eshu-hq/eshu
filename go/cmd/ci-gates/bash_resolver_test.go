@@ -192,7 +192,7 @@ func TestGateSubprocessEnvWithSteersFallback(t *testing.T) {
 func TestGateSubprocessEnvWithNoFallbackKeepsPath(t *testing.T) {
 	dir := t.TempDir()
 	bad := filepath.Join(dir, "bash")
-	if err := os.WriteFile(bad, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil { //nolint:gosec -- test fixture needs to be executable
+	if err := os.WriteFile(bad, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil { //nolint:gosec // test fixture script needs execute permission
 		t.Fatalf("write bad bash fixture: %v", err)
 	}
 	if bashAtLeast44(bad) {

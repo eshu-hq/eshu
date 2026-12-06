@@ -31,8 +31,11 @@ export interface ImageRow {
 
 interface ImageListResponse {
   readonly images?: readonly Record<string, unknown>[];
-  readonly count?: number; readonly limit?: number; readonly offset?: number;
-  readonly truncated?: boolean; readonly next_cursor?: { readonly offset?: number };
+  readonly count?: number;
+  readonly limit?: number;
+  readonly offset?: number;
+  readonly truncated?: boolean;
+  readonly next_cursor?: { readonly offset?: number };
 }
 
 // ImagePage is one bounded page of the container-image inventory plus the cursor
@@ -67,7 +70,7 @@ export function imageRowFromRecord(r: Record<string, unknown>): ImageRow {
     artifactType: str(r.artifact_type),
     configDigest: str(r.config_digest),
     sizeBytes: typeof size === "number" && Number.isFinite(size) ? size : null,
-    sourceSystem: str(r.source_system)
+    sourceSystem: str(r.source_system),
   };
 }
 
@@ -75,7 +78,7 @@ export function imageRowFromRecord(r: Record<string, unknown>): ImageRow {
 // It accepts a loose `images` array so both the typed page loader and the console
 // snapshot section (which reads a permissive record shape) can share it.
 export function imageRowsFromResponse(
-  data: { readonly images?: readonly Record<string, unknown>[] } | null | undefined
+  data: { readonly images?: readonly Record<string, unknown>[] } | null | undefined,
 ): ImageRow[] {
   return (data?.images ?? []).map(imageRowFromRecord).filter((row) => row.id !== "");
 }
@@ -85,7 +88,13 @@ export function imageRowsFromResponse(
 // through the whole console snapshot. Filters are optional exact-match anchors.
 export async function loadImages(
   client: EshuApiClient,
-  opts: { limit?: number; offset?: number; digest?: string; repositoryId?: string; tag?: string } = {}
+  opts: {
+    limit?: number;
+    offset?: number;
+    digest?: string;
+    repositoryId?: string;
+    tag?: string;
+  } = {},
 ): Promise<ImagePage> {
   const limit = opts.limit ?? 50;
   const offset = opts.offset ?? 0;
@@ -97,12 +106,12 @@ export async function loadImages(
     const env = await client.get<ImageListResponse>(`/api/v0/images?${params.toString()}`);
     if (env.error) throw new EshuEnvelopeError(env.error);
     const rows = imageRowsFromResponse(env.data);
-    const nextOffset = env.data?.truncated ? env.data?.next_cursor?.offset ?? null : null;
+    const nextOffset = env.data?.truncated ? (env.data?.next_cursor?.offset ?? null) : null;
     return {
       images: rows,
       nextOffset: typeof nextOffset === "number" ? nextOffset : null,
       truth: env.truth ?? null,
-      provenance: rows.length > 0 ? "live" : "empty"
+      provenance: rows.length > 0 ? "live" : "empty",
     };
   } catch {
     return { images: [], nextOffset: null, truth: null, provenance: "unavailable" };

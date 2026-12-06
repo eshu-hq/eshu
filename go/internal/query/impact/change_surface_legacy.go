@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/eshu-hq/eshu/go/internal/query/graph/rows"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
-	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 const (
@@ -92,7 +92,7 @@ func (h *Handler) findChangeSurface(w http.ResponseWriter, r *http.Request) {
 	// reach a repository the caller does not hold.
 	selected, _, err := h.resolveChangeSurfaceTarget(r.Context(), resolverReq)
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, "platform_impact.change_surface") {
+		if tracing.WriteGraphReadError(w, r, err, "platform_impact.change_surface") {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, changeSurfaceLegacyTargetFailedMessage)
@@ -106,7 +106,7 @@ func (h *Handler) findChangeSurface(w http.ResponseWriter, r *http.Request) {
 		target = map[string]any{"id": selected.ID, "name": selected.Name}
 		rows, rowsTruncated, traversalErr := h.FindChangeSurfaceImpactRows(r.Context(), *selected, req.Environment, depth, limit, querycontract.RepositoryAccessFilterFromContext(r.Context()))
 		if traversalErr != nil {
-			if querycontract.WriteGraphReadError(w, r, traversalErr, "platform_impact.change_surface") {
+			if tracing.WriteGraphReadError(w, r, traversalErr, "platform_impact.change_surface") {
 				return
 			}
 			tracing.WriteServerFailure(w, r, traversalErr, http.StatusInternalServerError, changeSurfaceLegacyTraversalFailedMessage)
@@ -269,10 +269,11 @@ func changeSurfaceRelEdges(raw any) []changeSurfaceRelEdge {
 	}
 	edges := make([]changeSurfaceRelEdge, 0, len(rels))
 	for _, item := range rels {
-		switch rel := item.(type) {
-		case neo4jdriver.Relationship:
+		if rel, ok := rows.GraphRelationshipFromValue(item); ok {
 			edges = append(edges, changeSurfaceRelEdgeFromProps(rel.Type, rel.Props))
-		case map[string]any:
+			continue
+		}
+		if rel, ok := item.(map[string]any); ok {
 			props, _ := rel["properties"].(map[string]any)
 			edges = append(edges, changeSurfaceRelEdgeFromProps(querycontract.StringVal(rel, "type"), props))
 		}

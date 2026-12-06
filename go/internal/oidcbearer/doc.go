@@ -27,6 +27,10 @@
 // current snapshot. A rebuild reuses a provider's existing verifier when its
 // issuer and revision are unchanged, and only calls the (possibly
 // network-bound) VerifierFactory for a provider that is new or changed.
+// When Config.VerifierFactory is nil, Config.HTTPClient is required and
+// threaded via oidc.ClientContext to both OIDC discovery and the lazy JWKS
+// remote key set (nil fails closed with ErrHTTPClientRequired;
+// http.DefaultClient is never used).
 // Because api and mcp-server are independent processes with no shared event
 // bus, the TTL — not a push notification — is the only honest mechanism for
 // provider CRUD (enable/disable/rotate) to become visible without a

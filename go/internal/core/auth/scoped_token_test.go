@@ -4,14 +4,31 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	"github.com/eshu-hq/eshu/go/internal/query"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/boundederr"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // failDriver is a stdlib-only database/sql driver whose every statement
@@ -54,6 +71,7 @@ func TestBuildScopedTokenChainEnforcementTruthTable(t *testing.T) {
 		env          map[string]string
 		apiKey       string
 		db           *sql.DB
+		httpClient   *http.Client
 		wantEnforced bool
 		wantResolver bool
 	}{
@@ -68,6 +86,7 @@ func TestBuildScopedTokenChainEnforcementTruthTable(t *testing.T) {
 			name:         "oidc bearer only",
 			env:          map[string]string{"ESHU_AUTH_RESOURCE_URI": "https://api.example.test"},
 			db:           database,
+			httpClient:   &http.Client{Timeout: time.Second},
 			wantEnforced: true, wantResolver: true,
 		},
 		{
@@ -80,9 +99,10 @@ func TestBuildScopedTokenChainEnforcementTruthTable(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			got, err := BuildScopedTokenChain(context.Background(), ScopedTokenDeps{
-				Getenv: func(key string) string { return tc.env[key] },
-				DB:     tc.db,
-				APIKey: tc.apiKey,
+				Getenv:     func(key string) string { return tc.env[key] },
+				DB:         tc.db,
+				APIKey:     tc.apiKey,
+				HTTPClient: tc.httpClient,
 			})
 			if err != nil {
 				t.Fatalf("BuildScopedTokenChain err = %v, want nil", err)
@@ -132,5 +152,108 @@ func TestBuildScopedTokenChainFailsClosedOnBadConfig(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "construct oidc bearer resolver") {
 		t.Fatalf("oidc bearer without DB err = %v, want construct oidc bearer resolver", err)
+	}
+}
+
+// TestBuildScopedTokenChainStoreDownReturns503AndWiresTelemetry is the #11802
+// regression test for core/auth: BuildScopedTokenChain must wire WithTelemetry
+// onto the Postgres identity resolver and return a retryable 503 with
+// Retry-After (never 401) for both bounded and unbounded Postgres pools when
+// connections are refused.
+func TestBuildScopedTokenChainStoreDownReturns503AndWiresTelemetry(t *testing.T) {
+	t.Parallel()
+
+	for _, boundedPool := range []bool{false, true} {
+		name := "unbounded_pool"
+		if boundedPool {
+			name = "bounded_pool"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			ln, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatalf("Listen() error = %v", err)
+			}
+			addr := ln.Addr().String()
+			_ = ln.Close()
+
+			cfg, err := pgx.ParseConfig("postgres://eshu@" + addr + "/eshu?sslmode=disable")
+			if err != nil {
+				t.Fatalf("ParseConfig() error = %v", err)
+			}
+			var dbPool *sql.DB
+			if boundedPool {
+				dbPool = sql.OpenDB(boundederr.NewConnector(stdlib.GetConnector(*cfg)))
+			} else {
+				dbPool = stdlib.OpenDB(*cfg)
+			}
+			t.Cleanup(func() { _ = dbPool.Close() })
+
+			reader := sdkmetric.NewManualReader()
+			instruments, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
+			if err != nil {
+				t.Fatalf("NewInstruments() error = %v", err)
+			}
+			var logs bytes.Buffer
+			logger := slog.New(slog.NewJSONHandler(&logs, nil))
+
+			chain, err := BuildScopedTokenChain(context.Background(), ScopedTokenDeps{
+				DB:          dbPool,
+				Instruments: instruments,
+				Logger:      logger,
+			})
+			if err != nil {
+				t.Fatalf("BuildScopedTokenChain() error = %v", err)
+			}
+
+			handler := query.AuthMiddlewareWithScopedTokensGovernanceAuditAndEnforcement(
+				"",
+				chain.Resolver,
+				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					t.Fatal("downstream handler reached while identity store is down")
+				}),
+				nil,
+				true,
+			)
+			req := httptest.NewRequest(http.MethodGet, "/api/v0/repositories", nil)
+			req.Header.Set("Authorization", "Bearer some-issued-token")
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want 503 (body=%s)", rec.Code, rec.Body.String())
+			}
+			wantRetryAfter := strconv.Itoa(querycontract.BackendUnavailableRetryAfterSeconds)
+			if got := rec.Header().Get("Retry-After"); got != wantRetryAfter {
+				t.Fatalf("Retry-After = %q, want %q", got, wantRetryAfter)
+			}
+			if !strings.Contains(logs.String(), `"event_name":"auth.identity_store.unavailable"`) {
+				t.Fatalf("logs = %s, want auth.identity_store.unavailable", logs.String())
+			}
+
+			var rm metricdata.ResourceMetrics
+			if err := reader.Collect(context.Background(), &rm); err != nil {
+				t.Fatalf("collect metrics: %v", err)
+			}
+			var total int64
+			for _, sm := range rm.ScopeMetrics {
+				for _, m := range sm.Metrics {
+					if m.Name != "eshu_dp_auth_identity_store_unavailable_total" {
+						continue
+					}
+					sum, ok := m.Data.(metricdata.Sum[int64])
+					if !ok {
+						t.Fatalf("%s data = %T, want Sum[int64]", m.Name, m.Data)
+					}
+					for _, pt := range sum.DataPoints {
+						total += pt.Value
+					}
+				}
+			}
+			if total != 1 {
+				t.Fatalf("eshu_dp_auth_identity_store_unavailable_total = %d, want 1", total)
+			}
+		})
 	}
 }

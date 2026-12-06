@@ -30,8 +30,7 @@ import (
 // definition for AWS relationship edge projection. It is additive (not part of
 // DefaultDomainDefinitions) because the handler requires an explicitly wired
 // CloudResourceEdgeWriter and factload.FactLoader; registering it without them would
-// silently drop every intent. See
-// docs/internal/aws-relationship-edge-materialization-design.md §5–§8.
+// silently drop every intent (issue #805).
 func awsRelationshipMaterializationDomainDefinition() DomainDefinition {
 	return DomainDefinition{
 		Domain:  DomainAWSRelationshipMaterialization,
@@ -85,9 +84,7 @@ type CloudResourceEdgeWriter interface {
 // aws_relationship facts, resolves both endpoints to CloudResource uids through
 // a bounded in-memory join index (no per-edge graph round trip), and hands the
 // resolved batch to the edge writer. Unresolved endpoints are counted and
-// logged, never written and never dropped silently.
-//
-// See docs/internal/aws-relationship-edge-materialization-design.md §5–§8.
+// logged, never written and never dropped silently (issue #805).
 type AWSRelationshipMaterializationHandler struct {
 	FactLoader factload.FactLoader
 	EdgeWriter CloudResourceEdgeWriter

@@ -121,6 +121,40 @@ class NornicOffGateTest(unittest.TestCase):
         self.assertIn("registry row replay", result.stderr)
         self.assertIn("permanently disabled", result.stderr)
 
+    def test_active_doc_claiming_nornicdb_default_fails(self) -> None:
+        """RED: active docs claiming NornicDB is the default backend fail."""
+        samples = (
+            ("docs/internal/perf.md", "NornicDB is the default canonical backend.\n"),
+            ("docs/internal/perf.md", "NornicDB is the **default** canonical backend.\n"),
+            ("docs/internal/perf.md", "NornicDB is the\n**default** canonical backend.\n"),
+            ("docs/public/reference/x.md", "Against NornicDB (the default backend), run X.\n"),
+            ("docs/public/guides/ci-cd.md", "Use the default NornicDB or explicit Neo4j stack.\n"),
+        )
+        for rel, body in samples:
+            with self.subTest(rel=rel, body=body.strip()):
+                root = self.build()
+                target = root / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(body, encoding="utf-8")
+                result = self.run_gate(root)
+                self.assertEqual(result.returncode, 1, body)
+                self.assertIn(f"{rel}:1", result.stderr)
+
+    def test_doc_canon_clean_and_exempt_shapes_pass(self) -> None:
+        """GREEN: canonical Neo4j wording, dated design docs, and embedded CLI mode pass."""
+        root = self.build()
+        files = {
+            "docs/internal/perf.md": "Neo4j is the canonical graph backend. NornicDB is not supported for deployment.\n",
+            "docs/internal/design/7331-history.md": 'Supersedes ("NornicDB is the default backend").\n',
+            "docs/public/reference/local.md": "Embedded NornicDB is the\ndefault local-authoritative graph runtime.\n",
+        }
+        for rel, body in files.items():
+            target = root / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(body, encoding="utf-8")
+        result = self.run_gate(root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_disabled_job_with_nonblocking_ci_heavy_row_fails(self) -> None:
         """RED: a ci-heavy tier is a blocking tier even with blocking: false."""
         registry = REGISTRY_OK.replace("    tier: manual\n", "    tier: ci-heavy\n", 1)

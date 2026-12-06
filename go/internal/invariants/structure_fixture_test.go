@@ -97,6 +97,18 @@ func TestStructuralChecks(t *testing.T) {
 			name: "not a builder", check: exportSurface, want: "exports Run, not a Build function",
 			files: map[string]string{"pkg/a.go": "package a\n\nfunc Run() {}\n"},
 		},
+		{
+			name: "multi builders", check: exportMultiBuilderSurface,
+			files: map[string]string{"pkg/a.go": "package a\n\nfunc BuildX() {}\n\nfunc BuildY() {}\n"},
+		},
+		{
+			name: "multi builder with type", check: exportMultiBuilderSurface, want: "exports type Result",
+			files: map[string]string{"pkg/a.go": "package a\n\nfunc BuildX() {}\n\nfunc BuildY() {}\n\ntype Result struct{}\n"},
+		},
+		{
+			name: "multi builder non-build func", check: exportMultiBuilderSurface, want: "exports Run, not a Build function",
+			files: map[string]string{"pkg/a.go": "package a\n\nfunc BuildX() {}\n\nfunc Run() {}\n"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
