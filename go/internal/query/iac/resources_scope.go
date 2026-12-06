@@ -119,7 +119,7 @@ func filterStateResourcesByGraphRepository(
 		for _, row := range rows {
 			batchRows = append(batchRows, resourceRowFromGraph(resourceKindStateResource, row))
 		}
-		if err := hydrateMissingStateResourceRepos(ctx, graph, batchRows); err != nil {
+		if err := hydrateMissingStateResourceRepos(ctx, graph, batchRows, access); err != nil {
 			return nil, true, err
 		}
 		repoByUID := make(map[string]string, len(batchRows))
@@ -148,8 +148,19 @@ func hydrateMissingStateResourceRepos(
 	ctx context.Context,
 	graph querycontract.GraphQuery,
 	results []resourceRow,
+	access querycontract.RepositoryAccessFilter,
 ) error {
-	if graph == nil || len(results) == 0 {
+	if len(results) == 0 {
+		return nil
+	}
+	if access.Scoped() {
+		for i := range results {
+			if results[i].RepoID != "" && !access.AllowsRepositoryID(results[i].RepoID) {
+				results[i].RepoID = ""
+			}
+		}
+	}
+	if graph == nil {
 		return nil
 	}
 	var missingUIDs []string
@@ -167,14 +178,26 @@ func hydrateMissingStateResourceRepos(
 	if len(missingUIDs) == 0 {
 		return nil
 	}
-	cypher := "MATCH (c:TerraformResource)-[:MATCHES_STATE]->(s:TerraformStateResource)" +
-		" WHERE s.uid IN $uids" +
-		" RETURN s.uid AS uid, c.repo_id AS repo_id" +
-		" LIMIT $limit"
-	rows, err := graph.Run(ctx, cypher, map[string]any{
+	params := map[string]any{
 		"uids":  missingUIDs,
 		"limit": len(missingUIDs),
-	})
+	}
+	scopedPredicate := ""
+	if access.Scoped() {
+		allowedRepoIDs := access.RepositorySearchIDs()
+		if len(allowedRepoIDs) == 0 {
+			return nil
+		}
+		scopedPredicate = " AND c.repo_id IN $allowed_repo_ids"
+		params["allowed_repo_ids"] = allowedRepoIDs
+	}
+	cypher := "MATCH (c:TerraformResource)-[:MATCHES_STATE]->(s:TerraformStateResource)" +
+		" WHERE s.uid IN $uids AND c.repo_id IS NOT NULL AND c.repo_id <> ''" +
+		scopedPredicate +
+		" RETURN s.uid AS uid, min(c.repo_id) AS repo_id" +
+		" ORDER BY uid" +
+		" LIMIT $limit"
+	rows, err := graph.Run(ctx, cypher, params)
 	if err != nil {
 		return err
 	}
@@ -182,10 +205,14 @@ func hydrateMissingStateResourceRepos(
 	for _, row := range rows {
 		uid := querycontract.StringVal(row, "uid")
 		repoID := querycontract.StringVal(row, "repo_id")
-		if uid != "" && repoID != "" {
-			if _, exists := repoByUID[uid]; !exists {
-				repoByUID[uid] = repoID
-			}
+		if uid == "" || repoID == "" {
+			continue
+		}
+		if access.Scoped() && !access.AllowsRepositoryID(repoID) {
+			continue
+		}
+		if existing, exists := repoByUID[uid]; !exists || repoID < existing {
+			repoByUID[uid] = repoID
 		}
 	}
 	for i := range results {
@@ -208,11 +235,14 @@ func resolveIaCResourceCandidates(
 	access querycontract.RepositoryAccessFilter,
 	limitPlusOne int,
 ) ([]InventoryCandidate, string, string, error) {
+	if kind == resourceKindStateResource && !allowsStateResourceRepositoryQuery(access, filter.Repository) {
+		return nil, "", "", nil
+	}
 	candidates, err := searchActiveIaCInventory(ctx, inv, kind, query, filter, access)
 	if err != nil {
 		return nil, "inventory_search_error", iacResourcesSearchFailedMessage, err
 	}
-	if kind == resourceKindStateResource && filter.Repository != "" && len(candidates) == 0 && allowsStateResourceRepositoryQuery(access, filter.Repository) {
+	if kind == resourceKindStateResource && filter.Repository != "" && len(candidates) == 0 {
 		var graphFailed bool
 		candidates, graphFailed, err = filterStateResourcesByGraphRepository(ctx, inv, graph, query, filter, access, limitPlusOne)
 		if err != nil {

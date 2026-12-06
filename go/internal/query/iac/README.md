@@ -249,8 +249,9 @@ regional scopes (`Service == ""`) as `<region> (account ...<last4>)` (or
 
 ## Extended resource browse kinds
 
-`GET /api/v0/iac/resources` also supports extended browse kinds (`state-resource`,
-`backend`, and `module` alongside `all`) through `InventoryStore.SearchExtended`:
+`GET /api/v0/iac/resources` serves the closed browse kind set (`resource`,
+`module`, `data-source`, `state-resource`, and `backend`) through
+`InventoryStore.SearchActive`:
 
 - `kind=state-resource` reads active-generation `terraform_state_resource` facts,
   accepting either Terraform state `type` or legacy `resource_type`, normalizing

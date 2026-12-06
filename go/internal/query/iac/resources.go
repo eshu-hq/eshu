@@ -218,7 +218,7 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 		results = append(results, resourceRowFromGraph(kind, row))
 	}
 	if kind == resourceKindStateResource && len(results) > 0 {
-		if err := hydrateMissingStateResourceRepos(r.Context(), h.Graph, results); err != nil {
+		if err := hydrateMissingStateResourceRepos(r.Context(), h.Graph, results, access); err != nil {
 			metrics.recordError(r.Context(), string(kind), "graph_error")
 			writeIaCReadFailure(w, r, err, ResourcesCapability, iacResourcesGraphFailedMessage)
 			return

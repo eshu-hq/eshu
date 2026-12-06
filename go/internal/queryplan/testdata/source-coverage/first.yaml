@@ -299,7 +299,7 @@ source_coverage:
         count: 1
         non_hot:
           class: keyed_support
-          source_sha256: 3a2d06d9a3e7327e159370de6a8df2b647310a4bd0e0c1a8166bb33e9901e494
+          source_sha256: cf5bb2935038c7989592c7c085f4887e2f730bd008852bef8040c2f9b831bbd5
           key_bound: bounded_key_batch
           max_keys: 201
           max_results: 201
@@ -309,7 +309,7 @@ source_coverage:
         count: 1
         non_hot:
           class: keyed_support
-          source_sha256: 80af9aee51e4239359a3784a1ee16efc2b5c283ec5589b1be13074ec620e1032
+          source_sha256: 84c86c9b8f6436c89495089341c74e68b5b809119babf8247159e6097986c135
           key_bound: bounded_key_batch
           max_keys: 201
           max_results: 201
@@ -317,9 +317,10 @@ source_coverage:
         count: 1
         non_hot:
           class: keyed_support
-          source_sha256: db4d6605261e1547c4f9304436f076d084905709d2192b456dfd83fd274696b6
+          source_sha256: 0ed022ea5ebdb769a36194bef1579c5aa0daa6f918c63381cdbdb3f9faf38781
           key_bound: bounded_key_batch
           max_keys: 201
+          fan_out_multiplier: 1
           max_results: 201
   - file: images.go
     calls:
