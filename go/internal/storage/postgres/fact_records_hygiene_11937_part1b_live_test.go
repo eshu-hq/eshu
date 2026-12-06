@@ -58,7 +58,8 @@ func openFactRecords11937Part1BProofDB(t *testing.T) (context.Context, *sql.DB) 
 //     both listActivePackageManifestDependencyFactsQuery and
 //     listActivePackageManifestDependencyFactsWithSBTQuery still use an Index Scan
 //     on migration 247's fact_records_active_package_dependency_folded_entity_idx
-//     (zero Seq Scan on fact_records) and return the expected active rows.
+//     (zero Seq Scan on fact_records, Execution Time <= 200 ms) and return the
+//     expected active rows.
 func TestFactRecords11937Part1BIndexDropsAndFoldedPlanLive(t *testing.T) {
 	ctx, database := openFactRecords11937Part1BProofDB(t)
 
@@ -266,6 +267,7 @@ INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fa
 			t.Fatalf("ANALYZE supporting tables: %v", err)
 		}
 
+		const maxFoldedIndexProbeExecutionMs = 200.0
 		for _, tc := range []struct {
 			name     string
 			query    string
@@ -295,10 +297,16 @@ INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fa
 			}
 			t.Logf("%s EXPLAIN (ANALYZE, BUFFERS):\n%s", tc.name, explainText)
 
-			planJSON, err := explainAnalyzeJSON11937(ctx, database, tc.query,
+			planJSON, execTimeMs, err := explainAnalyzeJSON11937(ctx, database, tc.query,
 				manifestDependencyQueryExecMode, tc.managers, tc.names, nil, "", listFactsByKindPageSize)
 			if err != nil {
 				t.Fatalf("%s EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON): %v", tc.name, err)
+			}
+			t.Logf("%s EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) Execution Time: %.3f ms (max %.1f ms)",
+				tc.name, execTimeMs, maxFoldedIndexProbeExecutionMs)
+			if execTimeMs > maxFoldedIndexProbeExecutionMs {
+				t.Errorf("%s EXPLAIN Execution Time = %.3f ms, want <= %.1f ms",
+					tc.name, execTimeMs, maxFoldedIndexProbeExecutionMs)
 			}
 			assertPart1BFoldedIndexPlan(t, tc.name, tc.plain, planJSON)
 		}
@@ -360,23 +368,36 @@ func explainAnalyzeText11937(ctx context.Context, database *sql.DB, query string
 	return strings.Join(lines, "\n"), nil
 }
 
-func explainAnalyzeJSON11937(ctx context.Context, database *sql.DB, query string, args ...any) (manifestPlanNode, error) {
+func explainAnalyzeJSON11937(ctx context.Context, database *sql.DB, query string, args ...any) (manifestPlanNode, float64, error) {
 	rows, err := database.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+query, args...)
 	if err != nil {
-		return manifestPlanNode{}, err
+		return manifestPlanNode{}, 0, err
 	}
 	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return manifestPlanNode{}, 0, fmt.Errorf("explain json returned no plan: %w", err)
+		}
+		return manifestPlanNode{}, 0, fmt.Errorf("explain json returned no rows")
+	}
 	var raw string
-	if !rows.Next() || rows.Scan(&raw) != nil {
-		return manifestPlanNode{}, fmt.Errorf("explain json returned no plan: %w", rows.Err())
+	if err := rows.Scan(&raw); err != nil {
+		return manifestPlanNode{}, 0, fmt.Errorf("scan explain json: %w", err)
 	}
 	var plans []struct {
-		Plan manifestPlanNode `json:"Plan"`
+		Plan          manifestPlanNode `json:"Plan"`
+		ExecutionTime float64          `json:"Execution Time"`
 	}
-	if err := json.Unmarshal([]byte(raw), &plans); err != nil || len(plans) != 1 {
-		return manifestPlanNode{}, fmt.Errorf("decode plan json: %w", err)
+	if err := json.Unmarshal([]byte(raw), &plans); err != nil {
+		return manifestPlanNode{}, 0, fmt.Errorf("decode plan json: %w", err)
 	}
-	return plans[0].Plan, nil
+	if len(plans) != 1 {
+		return manifestPlanNode{}, 0, fmt.Errorf("decode plan json: got %d plans, want 1", len(plans))
+	}
+	if plans[0].ExecutionTime <= 0 {
+		return manifestPlanNode{}, 0, fmt.Errorf("explain json missing or non-positive Execution Time: %v", plans[0].ExecutionTime)
+	}
+	return plans[0].Plan, plans[0].ExecutionTime, nil
 }
 
 func assertPart1BFoldedIndexPlan(t *testing.T, label string, plain bool, root manifestPlanNode) {
