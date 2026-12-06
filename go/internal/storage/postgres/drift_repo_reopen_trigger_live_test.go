@@ -28,7 +28,7 @@ func openRepoReopenLiveTestDB(t *testing.T) (context.Context, *sql.DB, string) {
 	t.Helper()
 	dsn := reducerDomainFairnessDSN()
 	if dsn == "" {
-		t.Skip("set ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN to run live Postgres config_state_drift repo reopen trigger tests")
+		dsn = identitySupportProofDSN(t)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
