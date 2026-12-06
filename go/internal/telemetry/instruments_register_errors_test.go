@@ -125,6 +125,9 @@ func TestRegisterInstrumentsFailLoud(t *testing.T) {
 		{"generation_retention_expired", func(m metric.Meter) error {
 			return registerGenerationRetentionExpiredReportInstruments(m, &Instruments{})
 		}},
+		{"search_index_partition_reindex", func(m metric.Meter) error {
+			return registerSearchIndexPartitionReindexInstruments(m, &Instruments{})
+		}},
 		{"graph_id_anchor_census", func(m metric.Meter) error { return registerGraphIDAnchorCensusInstruments(m, &Instruments{}) }},
 		{"infra_search_key", func(m metric.Meter) error { return registerInfraSearchKeyInstruments(m, &Instruments{}) }},
 		{"language_query_metadata", func(m metric.Meter) error { return registerLanguageQueryMetadataInstruments(m, &Instruments{}) }},

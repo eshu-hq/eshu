@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 	"time"
@@ -30,23 +31,33 @@ func TestLoadGenerationRetentionConfigDefaults(t *testing.T) {
 	require.Equal(t, 100_000, cfg.Runner.Policy.BatchRowLimit)
 	require.Equal(t, "global", cfg.Runner.Policy.PolicyScope)
 	require.Equal(t, "global-default-v1", cfg.Runner.Policy.PolicyRevision)
+	require.True(t, cfg.Runner.Policy.SearchIndexReindexEnabled)
+	require.Equal(t, 30*time.Minute, cfg.Runner.Policy.SearchIndexReindexTimeout)
+	require.Equal(t, 24*time.Hour, cfg.Runner.Policy.SearchIndexReindexCooldown)
+	require.Equal(t, int64(4)<<30, cfg.Runner.Policy.SearchIndexReindexMinIndexBytes)
+	require.Equal(t, int64(8)<<10, cfg.Runner.Policy.SearchIndexReindexMinIndexBytesPerRow)
 	require.NoError(t, validateGenerationRetentionConfig(func(string) string { return "" }, cfg))
 }
 
 func TestLoadGenerationRetentionConfigOverrides(t *testing.T) {
 	env := map[string]string{
-		generationRetentionEnabledEnv:                           "true",
-		generationRetentionPollIntervalEnv:                      "15m",
-		generationRetentionMinSupersededGenerationsEnv:          "12",
-		generationRetentionVulnIntelMinSupersededGenerationsEnv: "3",
-		generationRetentionMaxSupersededAgeEnv:                  "72h",
-		generationRetentionDeactivatedMaxSupersededAgeEnv:       "48h",
-		generationRetentionFailedMaxAgeEnv:                      "96h",
-		generationRetentionHardMaxSupersededAgeEnv:              "720h",
-		generationRetentionBatchGenerationLimitEnv:              "25",
-		generationRetentionBatchRowLimitEnv:                     "5000",
-		generationRetentionPolicyScopeEnv:                       "collector-kind",
-		generationRetentionPolicyRevisionEnv:                    "revision-2",
+		generationRetentionEnabledEnv:                               "true",
+		generationRetentionPollIntervalEnv:                          "15m",
+		generationRetentionMinSupersededGenerationsEnv:              "12",
+		generationRetentionVulnIntelMinSupersededGenerationsEnv:     "3",
+		generationRetentionMaxSupersededAgeEnv:                      "72h",
+		generationRetentionDeactivatedMaxSupersededAgeEnv:           "48h",
+		generationRetentionFailedMaxAgeEnv:                          "96h",
+		generationRetentionHardMaxSupersededAgeEnv:                  "720h",
+		generationRetentionBatchGenerationLimitEnv:                  "25",
+		generationRetentionBatchRowLimitEnv:                         "5000",
+		generationRetentionPolicyScopeEnv:                           "collector-kind",
+		generationRetentionPolicyRevisionEnv:                        "revision-2",
+		generationRetentionSearchIndexReindexEnabledEnv:             "false",
+		generationRetentionSearchIndexReindexTimeoutEnv:             "15m",
+		generationRetentionSearchIndexReindexCooldownEnv:            "12h",
+		generationRetentionSearchIndexReindexMinIndexBytesEnv:       "8589934592",
+		generationRetentionSearchIndexReindexMinIndexBytesPerRowEnv: "16384",
 	}
 	cfg := loadGenerationRetentionConfig(func(key string) string { return env[key] })
 
@@ -62,6 +73,11 @@ func TestLoadGenerationRetentionConfigOverrides(t *testing.T) {
 	require.Equal(t, 5000, cfg.Runner.Policy.BatchRowLimit)
 	require.Equal(t, "collector-kind", cfg.Runner.Policy.PolicyScope)
 	require.Equal(t, "revision-2", cfg.Runner.Policy.PolicyRevision)
+	require.False(t, cfg.Runner.Policy.SearchIndexReindexEnabled)
+	require.Equal(t, 15*time.Minute, cfg.Runner.Policy.SearchIndexReindexTimeout)
+	require.Equal(t, 12*time.Hour, cfg.Runner.Policy.SearchIndexReindexCooldown)
+	require.Equal(t, int64(8)<<30, cfg.Runner.Policy.SearchIndexReindexMinIndexBytes)
+	require.Equal(t, int64(16)<<10, cfg.Runner.Policy.SearchIndexReindexMinIndexBytesPerRow)
 	require.NoError(t, validateGenerationRetentionConfig(func(key string) string { return env[key] }, cfg))
 }
 
@@ -174,4 +190,19 @@ func TestGenerationRetentionRunnerForWiresOrphanSweeper(t *testing.T) {
 	}
 	require.Nil(t, generationRetentionRunnerFor(&fakeReducerDB{}, nil, cfg, nil, nil).OrphanSweeper)
 	require.NotNil(t, generationRetentionRunnerFor(&fakeReducerBeginnerDB{}, nil, cfg, nil, nil).OrphanSweeper)
+}
+
+type fakeReducerConnDB struct{ fakeReducerBeginnerDB }
+
+func (*fakeReducerConnDB) Conn(context.Context) (*sql.Conn, error) {
+	return nil, errors.New("not used")
+}
+
+func TestGenerationRetentionRunnerForWiresPartitionReindexer(t *testing.T) {
+	cfg := generationRetentionConfig{
+		Enabled: true,
+		Runner:  loadGenerationRetentionConfig(func(string) string { return "" }).Runner,
+	}
+	require.Nil(t, generationRetentionRunnerFor(&fakeReducerBeginnerDB{}, nil, cfg, nil, nil).PartitionReindexer)
+	require.NotNil(t, generationRetentionRunnerFor(&fakeReducerConnDB{}, nil, cfg, nil, nil).PartitionReindexer)
 }

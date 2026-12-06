@@ -74,6 +74,14 @@ sequenceDiagram
   runner passes the policy's `SearchIndexPredeleteRowCap`, so one cap bounds
   the pre-delete and the sweep). `OrphanSweep.Unswept` adds
   `Census.Unlisted`, the orphans counted past the list limit.
+- Size census & online PK reindex (#10874, #11944 Stage 2):
+  `TakePartitionSizeCensus`, `PartitionSize` (`IndexBytesPerRow`),
+  `ReindexPartition(ctx, ConnOpener, ReindexRequest) (ReindexReport, error)`,
+  `ConnOpener`, `ReindexOutcome` (`reindexed`, `skipped_lock_held`,
+  `skipped_advisory_busy`, `skipped_stale_stats`, `failed`),
+  `DefaultReindexTimeout` (`30m`), `DefaultReindexCooldown` (`24h`),
+  `DefaultReindexMinIndexBytes` (`4 GiB`),
+  `DefaultReindexMinIndexBytesPerRow` (`8 KiB`).
 
 See `doc.go` for the contract.
 
@@ -172,4 +180,11 @@ sequenceDiagram
   proof: (#7427).
 - The census interpolates a relation name; it comes only from
   `pg_inherits` as regclass text (PostgreSQL quotes it) or a fixed table
-  name, never from input.
+  name, never from input. `ReindexPartition` validates the leaf against
+  `eshu_search_index_terms` in `pg_inherits` and resolves the valid PK and any
+  invalid `_ccnew`/`_ccold` indexes from catalogs, quoting `"schema"."relname"`.
+- `ReindexPartition` always executes `REINDEX INDEX CONCURRENTLY` and cleanup
+  `DROP INDEX CONCURRENTLY IF EXISTS` with `lock_timeout = '0'` (#7004) on a
+  dedicated `*sql.Conn`, resets `lock_timeout`/`statement_timeout` to `'0'`
+  before returning the connection, and taints ambiguous sessions with
+  `driver.ErrBadConn`.
