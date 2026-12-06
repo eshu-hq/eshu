@@ -189,6 +189,40 @@ func TestNamespaceMaterializationIntentPreservesFactAndReconciliationContract(t 
 			},
 		},
 		{
+			name:       "complete digest empty snapshot",
+			scopeValue: completeKubernetesScope(scopeID, "prod-us-east-1"),
+			generation: scope.ScopeGeneration{
+				GenerationID:  generationID,
+				FreshnessHint: "complete:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			},
+			wantOK: true,
+			want: projectorintent.ReducerIntent{
+				ScopeID: scopeID, GenerationID: generationID,
+				Domain:       reducer.DomainKubernetesNamespaceMaterialization,
+				EntityKey:    "kubernetes_namespace_materialization:" + scopeID,
+				Reason:       "complete kubernetes live namespace snapshot observed",
+				SourceSystem: "kubernetes_live",
+				Payload:      map[string]any{"cluster_id": "prod-us-east-1", "reconcile_complete": true},
+			},
+		},
+		{
+			name:       "complete digest empty snapshot with surrounding whitespace",
+			scopeValue: completeKubernetesScope(scopeID, "prod-us-east-1"),
+			generation: scope.ScopeGeneration{
+				GenerationID:  generationID,
+				FreshnessHint: "  complete:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ",
+			},
+			wantOK: true,
+			want: projectorintent.ReducerIntent{
+				ScopeID: scopeID, GenerationID: generationID,
+				Domain:       reducer.DomainKubernetesNamespaceMaterialization,
+				EntityKey:    "kubernetes_namespace_materialization:" + scopeID,
+				Reason:       "complete kubernetes live namespace snapshot observed",
+				SourceSystem: "kubernetes_live",
+				Payload:      map[string]any{"cluster_id": "prod-us-east-1", "reconcile_complete": true},
+			},
+		},
+		{
 			name: "namespace fact in complete snapshot",
 			scopeValue: scope.IngestionScope{
 				ScopeID: scopeID, ScopeKind: scope.KindCluster,
@@ -212,9 +246,91 @@ func TestNamespaceMaterializationIntentPreservesFactAndReconciliationContract(t 
 			},
 		},
 		{
+			name:       "namespace fact in complete digest snapshot",
+			scopeValue: completeKubernetesScope(scopeID, "prod-us-east-1"),
+			generation: scope.ScopeGeneration{
+				GenerationID:  generationID,
+				FreshnessHint: "complete:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			},
+			facts:  []facts.Envelope{namespaceFact},
+			wantOK: true,
+			want: projectorintent.ReducerIntent{
+				ScopeID: scopeID, GenerationID: generationID,
+				Domain:    reducer.DomainKubernetesNamespaceMaterialization,
+				EntityKey: "kubernetes_namespace_materialization:" + scopeID,
+				Reason:    "kubernetes live namespace facts observed",
+				FactID:    "namespace-first", SourceSystem: "kubernetes-live-source",
+				Payload: map[string]any{"cluster_id": "prod-us-east-1", "reconcile_complete": true},
+			},
+		},
+		{
+			name:       "complete hint with empty digest suffix rejected",
+			scopeValue: completeKubernetesScope(scopeID, "prod-us-east-1"),
+			generation: scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: "complete:"},
+		},
+		{
+			name:       "complete hint with whitespace digest suffix rejected",
+			scopeValue: completeKubernetesScope(scopeID, "prod-us-east-1"),
+			generation: scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: "complete:   "},
+		},
+		{
+			name:       "namespace fact with empty complete digest suffix does not reconcile",
+			scopeValue: completeKubernetesScope(scopeID, "prod-us-east-1"),
+			generation: scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: "complete:"},
+			facts:      []facts.Envelope{namespaceFact},
+			wantOK:     true,
+			want: projectorintent.ReducerIntent{
+				ScopeID: scopeID, GenerationID: generationID,
+				Domain:    reducer.DomainKubernetesNamespaceMaterialization,
+				EntityKey: "kubernetes_namespace_materialization:" + scopeID,
+				Reason:    "kubernetes live namespace facts observed",
+				FactID:    "namespace-first", SourceSystem: "kubernetes-live-source",
+			},
+		},
+		{
 			name:       "partial empty snapshot",
 			scopeValue: completeKubernetesScope(scopeID, "prod-us-east-1"),
 			generation: scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: "partial"},
+		},
+		{
+			name:       "partial digest empty snapshot",
+			scopeValue: completeKubernetesScope(scopeID, "prod-us-east-1"),
+			generation: scope.ScopeGeneration{
+				GenerationID:  generationID,
+				FreshnessHint: "partial:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			},
+		},
+		{
+			name:       "namespace fact in partial digest snapshot does not reconcile",
+			scopeValue: completeKubernetesScope(scopeID, "prod-us-east-1"),
+			generation: scope.ScopeGeneration{
+				GenerationID:  generationID,
+				FreshnessHint: "partial:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			},
+			facts:  []facts.Envelope{namespaceFact},
+			wantOK: true,
+			want: projectorintent.ReducerIntent{
+				ScopeID: scopeID, GenerationID: generationID,
+				Domain:    reducer.DomainKubernetesNamespaceMaterialization,
+				EntityKey: "kubernetes_namespace_materialization:" + scopeID,
+				Reason:    "kubernetes live namespace facts observed",
+				FactID:    "namespace-first", SourceSystem: "kubernetes-live-source",
+			},
+		},
+		{
+			name:       "empty freshness hint empty snapshot",
+			scopeValue: completeKubernetesScope(scopeID, "prod-us-east-1"),
+			generation: scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: ""},
+		},
+		{
+			name:       "unrelated freshness hint empty snapshot",
+			scopeValue: completeKubernetesScope(scopeID, "prod-us-east-1"),
+			generation: scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: "snapshot:v1:abc123"},
+		},
+		{
+			name:       "complete prefix without colon rejected",
+			scopeValue: completeKubernetesScope(scopeID, "prod-us-east-1"),
+			generation: scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: "completely"},
 		},
 		{
 			name:       "complete snapshot with blank cluster id",

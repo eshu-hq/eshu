@@ -14,11 +14,13 @@ import (
 
 // BuildNamespaceMaterializationReducerIntent builds one
 // kubernetes_namespace_materialization intent for each scope generation that
-// contains live namespace facts or is a complete Kubernetes live snapshot. The
-// reducer handler loads every namespace fact in that generation, so the
-// projector emits one scope-keyed intent rather than one work item per
-// namespace. Complete snapshots return an intent even when empty so the reducer can
-// retract namespaces that disappeared; partial empty snapshots never retract.
+// contains live namespace facts or is a complete Kubernetes live snapshot
+// (FreshnessHint equal to "complete" or "complete:<digest>" with a non-empty
+// digest suffix). The reducer handler loads every namespace fact in that
+// generation, so the projector emits one scope-keyed intent rather than one
+// work item per namespace. Complete snapshots return an intent even when empty
+// so the reducer can retract namespaces that disappeared; partial empty
+// snapshots never retract.
 func BuildNamespaceMaterializationReducerIntent(
 	scopeValue scope.IngestionScope,
 	generation scope.ScopeGeneration,
@@ -28,7 +30,7 @@ func BuildNamespaceMaterializationReducerIntent(
 	clusterID := strings.TrimSpace(scopeValue.Metadata["cluster_id"])
 	reconcileComplete := scopeValue.ScopeKind == scope.KindCluster &&
 		scopeValue.CollectorKind == scope.CollectorKubernetesLive &&
-		strings.TrimSpace(generation.FreshnessHint) == "complete" &&
+		isCompleteFreshnessHint(generation.FreshnessHint) &&
 		clusterID != ""
 	if !hasNamespaceFact && !reconcileComplete {
 		return projectorintent.ReducerIntent{}, false
@@ -62,4 +64,13 @@ func BuildNamespaceMaterializationReducerIntent(
 		SourceSystem: sourceSystem,
 		Payload:      payload,
 	}, true
+}
+
+func isCompleteFreshnessHint(hint string) bool {
+	trimmed := strings.TrimSpace(hint)
+	if trimmed == "complete" {
+		return true
+	}
+	suffix, ok := strings.CutPrefix(trimmed, "complete:")
+	return ok && strings.TrimSpace(suffix) != ""
 }

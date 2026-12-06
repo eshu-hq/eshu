@@ -44,8 +44,10 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
 - The workload-node and image-edge intents must keep their shared acceptance
   key. Splitting it can leave the edge readiness gate waiting forever.
 - Namespace facts trigger one scope-keyed intent. A valid complete empty
-  cluster snapshot also triggers so the reducer can retract absent namespaces;
-  partial empty snapshots must not trigger.
+  cluster snapshot (`FreshnessHint` equal to `"complete"` or
+  `"complete:<digest>"` with a non-empty digest suffix) also triggers so the
+  reducer can retract absent namespaces; partial, empty-suffix (`"complete:"`),
+  and unrelated empty snapshots must not trigger.
 - Root owns dispatcher order and final deterministic sorting. Reducer queue and
   graph-write contracts retain retry and idempotency ownership.
 

@@ -235,7 +235,8 @@ Live Kubernetes facts follow the same reducer-owned handoff. The child
 namespace intents from the root-owned lookup. Its workload-node and image-edge
 builders share one acceptance key so `RUNS_IMAGE` projection waits for
 canonical workload-node readiness. A namespace fact or a valid Kubernetes live
-cluster generation marked `FreshnessHint=complete` makes
+cluster generation marked `FreshnessHint=complete` or `complete:<digest>` (with
+a non-empty digest suffix) makes
 `kubernetes.BuildNamespaceMaterializationReducerIntent` emit one scope-keyed
 intent. Complete snapshots carry cluster identity so the reducer can retract
 absent namespaces, including the last one. Partial empty snapshots emit no
