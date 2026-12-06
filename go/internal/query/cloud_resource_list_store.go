@@ -6,6 +6,7 @@ package query
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -27,6 +28,11 @@ type CloudResourceListPageFilter struct {
 	ResourceType         string
 	Region               string
 	AccountID            string
+	ServiceKind          string
+	State                string
+	ManagementOrigin     string
+	OwningRepoID         string
+	Query                string
 	AfterResourceType    string
 	AfterID              string
 	Limit                int
@@ -288,7 +294,15 @@ func (s *PostgresCloudResourceListStore) ListCloudResourceIdentities(
 	if s == nil || s.db == nil {
 		return nil, fmt.Errorf("cloud resource list database is required")
 	}
-	query, args := buildCloudResourceIdentityListQuery(filter)
+	var matches cloudResourceFactMatches
+	if filter.ManagementOrigin != "" || filter.OwningRepoID != "" {
+		var err error
+		matches, err = s.loadCloudResourceFactMatches(ctx, filter.ManagementOrigin, filter.OwningRepoID, false, filter.AllScopes, filter.AllowedRepositoryIDs, filter.AllowedScopeIDs)
+		if err != nil {
+			return nil, err
+		}
+	}
+	query, args := buildCloudResourceIdentityListQueryWithMatches(filter, matches)
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("select cloud resource identity page: %w", err)
@@ -313,6 +327,10 @@ func (s *PostgresCloudResourceListStore) ListCloudResourceIdentities(
 // of provider, resource type, region, account, and keyset cursor predicates.
 // Every value is bound, including grants and the outer LIMIT.
 func buildCloudResourceIdentityListQuery(filter CloudResourceListPageFilter) (string, []any) {
+	return buildCloudResourceIdentityListQueryWithMatches(filter, cloudResourceFactMatches{})
+}
+
+func buildCloudResourceIdentityListQueryWithMatches(filter CloudResourceListPageFilter, matches cloudResourceFactMatches) (string, []any) {
 	args := make([]any, 0, 9)
 	bind := func(value any) string {
 		args = append(args, value)
@@ -356,6 +374,9 @@ func buildCloudResourceIdentityListQuery(filter CloudResourceListPageFilter) (st
 	if filter.AccountID != "" {
 		conditions = append(conditions, "owner.winning_row->>'account_id' = "+bind(filter.AccountID))
 	}
+	if hasExtendedCloudResourceFilters(filter) {
+		conditions = appendExtendedCloudResourceFilterConditions(conditions, filter, matches, bind)
+	}
 	if filter.AfterID != "" {
 		afterType := bind(filter.AfterResourceType)
 		afterID := bind(filter.AfterID)
@@ -370,6 +391,96 @@ FROM graph_node_owner AS owner
 WHERE ` + strings.Join(conditions, "\n  AND ") + `
 ORDER BY owner.winning_row->>'resource_type', owner.uid
 LIMIT ` + limit, args
+}
+
+// EnrichCloudResources hydrates allowlisted per-type attributes and IaC
+// ownership metadata for an already-selected page of CloudResource UIDs.
+func (s *PostgresCloudResourceListStore) EnrichCloudResources(ctx context.Context, identities []CloudResourceListIdentity, allScopes bool, allowedRepositoryIDs, allowedScopeIDs []string) (map[string]CloudResourceEnrichment, error) {
+	if s == nil || s.db == nil {
+		return nil, fmt.Errorf("cloud resource list database is required")
+	}
+	if len(identities) == 0 {
+		return nil, nil
+	}
+	uids := make([]string, 0, len(identities))
+	for _, identity := range identities {
+		uids = append(uids, identity.UID)
+	}
+	query, args := buildCloudResourceEnrichmentQuery(uids, allScopes, allowedRepositoryIDs, allowedScopeIDs)
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("enrich cloud resources: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make(map[string]CloudResourceEnrichment, len(identities))
+	for rows.Next() {
+		var uid, resourceType, managementOrigin, owningRepoID, stateAddress string
+		var rawAttrs []byte
+		if err := rows.Scan(&uid, &resourceType, &managementOrigin, &owningRepoID, &stateAddress, &rawAttrs); err != nil {
+			return nil, fmt.Errorf("scan cloud resource enrichment: %w", err)
+		}
+		var decoded map[string]any
+		if len(rawAttrs) > 0 {
+			_ = json.Unmarshal(rawAttrs, &decoded)
+		}
+		out[uid] = CloudResourceEnrichment{
+			ManagementOrigin:      strings.TrimSpace(managementOrigin),
+			OwningRepoID:          strings.TrimSpace(owningRepoID),
+			TerraformStateAddress: strings.TrimSpace(stateAddress),
+			Attributes:            extractAllowlistedCloudResourceAttributes(resourceType, decoded),
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate cloud resource enrichment: %w", err)
+	}
+	return out, nil
+}
+
+// SummarizeCloudResources returns tenant-authorized grouped counts across
+// current CloudResource identities.
+func (s *PostgresCloudResourceListStore) SummarizeCloudResources(ctx context.Context, filter CloudResourceSummaryFilter) (CloudResourceSummary, error) {
+	if s == nil || s.db == nil {
+		return CloudResourceSummary{}, fmt.Errorf("cloud resource list database is required")
+	}
+	fetchLimit := filter.Limit
+	if fetchLimit <= 0 {
+		fetchLimit = cloudResourceSummaryDefaultLimit
+	}
+	queryFilter := filter
+	queryFilter.Limit = fetchLimit + 1
+	var matches cloudResourceFactMatches
+	if filter.ManagementOrigin != "" || filter.OwningRepoID != "" || filter.GroupBy == "management_origin" {
+		var err error
+		matches, err = s.loadCloudResourceFactMatches(ctx, filter.ManagementOrigin, filter.OwningRepoID, filter.GroupBy == "management_origin", filter.AllScopes, filter.AllowedRepositoryIDs, filter.AllowedScopeIDs)
+		if err != nil {
+			return CloudResourceSummary{}, err
+		}
+	}
+	query, args := buildCloudResourceSummaryQueryWithMatches(queryFilter, matches)
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return CloudResourceSummary{}, fmt.Errorf("summarize cloud resources: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var summary CloudResourceSummary
+	for rows.Next() {
+		var group CloudResourceSummaryGroup
+		var total int64
+		if err := rows.Scan(&group.Key, &group.Count, &total); err != nil {
+			return CloudResourceSummary{}, fmt.Errorf("scan cloud resource summary: %w", err)
+		}
+		summary.Total = total
+		summary.Groups = append(summary.Groups, group)
+	}
+	if err := rows.Err(); err != nil {
+		return CloudResourceSummary{}, fmt.Errorf("iterate cloud resource summary: %w", err)
+	}
+	if len(summary.Groups) > fetchLimit {
+		summary.Truncated = true
+		summary.Groups = summary.Groups[:fetchLimit]
+	}
+	return summary, nil
 }
 
 // sqlRowsQueryer adapts legacy SQL row cursors without exposing a write method

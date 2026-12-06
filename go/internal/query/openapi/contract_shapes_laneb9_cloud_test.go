@@ -322,13 +322,15 @@ func TestContractShapesLaneB9Cloud(t *testing.T) {
 			"resources", "count", "limit", "truncated", "next_cursor", "scope")
 		items := itemsOf(t, top["resources"].(map[string]any), where+" resources")
 		rprops := propsOf(t, items, where+" resources[]")
-		// Owner: query.CloudResourceRow hydrated from the authoritative graph.
+		// Owner: query.CloudResourceRow hydrated from the authoritative graph and enriched from active Postgres facts.
 		requireExactKeys(t, rprops, where+" resources[]",
 			"id", "resource_type", "name", "provider", "region", "account_id",
-			"arn", "service_name", "state")
+			"arn", "service_name", "service_kind", "state",
+			"management_origin", "owning_repo_id", "terraform_state_address", "attributes")
 		requireDescribed(t, rprops, where+" resources[]",
 			"id", "resource_type", "name", "provider", "region", "account_id",
-			"arn", "service_name", "state")
+			"arn", "service_name", "service_kind", "state",
+			"management_origin", "owning_repo_id", "terraform_state_address", "attributes")
 		cursor := propsOf(t, top["next_cursor"].(map[string]any), where+" next_cursor")
 		// Owner: query.writeCloudResourceListResponse keyset cursor.
 		requireExactKeys(t, cursor, where+" next_cursor", "after_resource_type", "after_id")

@@ -266,15 +266,9 @@ non_mcp_surfaces:
   - tool: get_metrics_time_series
     kind: api
     reason: served by the getMetricsTimeSeries HTTP operation (GET /api/v0/metrics/timeseries)
-  - tool: list_cloud_resources
-    kind: api
-    reason: served by the listCloudResources HTTP operation (GET /api/v0/cloud/resources)
   - tool: list_container_images
     kind: api
     reason: served by the listContainerImages HTTP operation (GET /api/v0/supply-chain/container-images)
-  - tool: list_iac_resources
-    kind: api
-    reason: served by the listIaCResources HTTP operation (GET /api/v0/iac/resources)
   - tool: list_package_registry_dependency_chains
     kind: api
     reason: served by the listPackageRegistryDependencyChains HTTP operation (GET /api/v0/package-registry/dependency-chains)

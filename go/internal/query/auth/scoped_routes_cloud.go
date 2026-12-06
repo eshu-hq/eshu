@@ -26,6 +26,7 @@ func scopedCloudFamilyRoute(r *http.Request) bool {
 	case scopedCloudInventoryRoute(r),
 		scopedSSMHostInventoryRoute(r),
 		scopedCloudResourceListRoute(r),
+		scopedCloudResourceSummaryRoute(r),
 		scopedCloudRuntimeDriftFindingsRoute(r),
 		scopedAWSRuntimeDriftFindingsRoute(r),
 		scopedTerraformConfigStateDriftFindingsRoute(r),
@@ -49,6 +50,12 @@ func scopedCloudFamilyRoute(r *http.Request) bool {
 // repository/scope grant before LIMIT, and short-circuits an empty grant.
 func scopedCloudResourceListRoute(r *http.Request) bool {
 	return r.Method == http.MethodGet && r.URL.Path == "/api/v0/cloud/resources"
+}
+
+// scopedCloudResourceSummaryRoute reports whether the request targets the
+// tenant-grant-enforced grouped cloud resource summary endpoint.
+func scopedCloudResourceSummaryRoute(r *http.Request) bool {
+	return r.Method == http.MethodGet && r.URL.Path == "/api/v0/cloud/resources/summary"
 }
 
 // scopedCloudInventoryRoute reports whether the request targets the canonical

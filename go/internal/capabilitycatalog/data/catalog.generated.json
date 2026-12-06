@@ -5206,7 +5206,7 @@
       "surfaces": [
         {
           "tool": "list_iac_resources",
-          "kind": "api"
+          "kind": "mcp"
         }
       ],
       "profiles": {
@@ -8283,8 +8283,12 @@
       "derived_maturity": "general_availability",
       "surfaces": [
         {
+          "tool": "count_cloud_resources",
+          "kind": "mcp"
+        },
+        {
           "tool": "list_cloud_resources",
-          "kind": "api"
+          "kind": "mcp"
         }
       ],
       "profiles": {

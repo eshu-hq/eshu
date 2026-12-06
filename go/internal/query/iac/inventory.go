@@ -37,6 +37,32 @@ type InventoryCandidate struct {
 	GenerationID string
 }
 
+// ModuleMetadata carries Terraform module source and version parsed from HCL
+// file facts (parsed_file_data.terraform_modules), supplementing content_entity
+// rows whose snapshot metadata strips the reserved "source" key.
+type ModuleMetadata struct {
+	Source  string
+	Version string
+}
+
+// ModuleMetadataKey identifies one module declaration within a repository file.
+type ModuleMetadataKey struct {
+	RepoID       string
+	RelativePath string
+	Name         string
+	LineNumber   int
+}
+
+// ModuleMetadataStore optionally hydrates module source and version metadata
+// from active file facts for a bounded page of TerraformModule rows.
+type ModuleMetadataStore interface {
+	LookupModuleMetadata(
+		context.Context,
+		[]ModuleMetadataKey,
+		querycontract.RepositoryAccessFilter,
+	) (map[ModuleMetadataKey]ModuleMetadata, error)
+}
+
 type InventoryFacet struct {
 	Kind  resourceKind `json:"kind,omitempty"`
 	Value string       `json:"value"`

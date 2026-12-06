@@ -122,6 +122,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `GET /api/v0/cloud/inventory` | CloudInventory | paths/cloud/inventory.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/cloud/ssm-host-inventory` | SSMHostInventory | paths/cloud/ssm_host_inventory.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/cloud/resources` | Infra | paths/cloud/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/cloud/resources/summary` | Infra | paths/cloud/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/codeowners/ownership` | CodeownersOwnership | paths/code/owners.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/collector-extraction-readiness` | ExtractionReadiness | paths/status/collector_extraction_readiness.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/collector-extraction-readiness/{family}` | ExtractionReadiness | paths/status/collector_extraction_readiness.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |

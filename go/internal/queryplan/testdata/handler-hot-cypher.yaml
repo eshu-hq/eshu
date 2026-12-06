@@ -44,7 +44,9 @@ postgres_coverage:
     calls:
       - {symbol: "(*PostgresCloudResourceListStore).CurrentAuthorizedCloudResourceUIDs", count: 1, methods: [QueryContext], source_sha256: 3459c9efd6e02af0744de8bf4b778f608c4c1b948d625caf83d6fa7774a61733, dynamic: true, pilot_exclusion_reason: "adapter or distinct hydration family outside the identity-page pilot"}
       - {symbol: "(*PostgresCloudResourceListStore).CurrentAuthorizedCloudResourcesByDigest", count: 1, methods: [QueryContext], source_sha256: 0a259861a4f6c0237cff1d183a14af8b9b762405b23e8ae348f86e244859dccc, dynamic: true, pilot_exclusion_reason: "adapter or distinct hydration family outside the identity-page pilot"}
-      - {symbol: "(*PostgresCloudResourceListStore).ListCloudResourceIdentities", count: 1, methods: [QueryContext], source_sha256: e6899f8ed724c9d00c0f67d4d618703f7d44f56fc999ea3d743020911d90e38f, dynamic: true, entry_ids: [QP-CLOUD-RESOURCE-IDENTITY-PAGE]}
+      - {symbol: "(*PostgresCloudResourceListStore).ListCloudResourceIdentities", count: 1, methods: [QueryContext], source_sha256: 1f5941bdd327471ec9f0e913db0998ce9f3f0c891c5e38ae2a9427ed76876b0c, dynamic: true, entry_ids: [QP-CLOUD-RESOURCE-IDENTITY-PAGE]}
+      - {symbol: "(*PostgresCloudResourceListStore).EnrichCloudResources", count: 1, methods: [QueryContext], source_sha256: 8b72bd5077d26b9437d11c45dd993503d9d834faacc66c8c71a2ec2ecb15036a, dynamic: true, pilot_exclusion_reason: "adapter or distinct hydration family outside the identity-page pilot"}
+      - {symbol: "(*PostgresCloudResourceListStore).SummarizeCloudResources", count: 1, methods: [QueryContext], source_sha256: d9389740571ee30f1d51deda1612b721e531814210e8b8c2a5c9ac2cf70a626c, dynamic: true, pilot_exclusion_reason: "adapter or distinct hydration family outside the identity-page pilot"}
       - {symbol: "(sqlRowsQueryer).QueryContext", count: 1, methods: [QueryContext], source_sha256: 7791c1cb9833e936d7763208ab0a27f4a0f58e8b17069aa4b2415099485c60c4, dynamic: true, pilot_exclusion_reason: "adapter or distinct hydration family outside the identity-page pilot"}
 entries:
   - id: QP-ENTITY-RESOLVE-REPOSITORY
@@ -271,9 +273,9 @@ entries:
     domain: infra
     backend: nornicdb_neo4j
     query_kind: cypher
-    source: {file: go/internal/query/cloud_resources.go, symbol: buildCloudResourceHydrationQuery, source_sha256: cacb01de4b08ee41eb35997efcf370ac05d191f6c398c1380efc17652dbb33a8}
+    source: {file: go/internal/query/cloud_resources.go, symbol: buildCloudResourceHydrationQuery, source_sha256: aa32ba2acb12911ef51221783f3f757edf454a498bd82666a16808ac035556a4}
     query_fragment: 'WHERE n.uid IN $uids'
-    cypher_sha256: fc07ba2d57b553454e082f450a9cf69ba696235a507535cc662715418a9112f9
+    cypher_sha256: 87d76d495fac4d86717e485d75172601ffa9c59b3bb15f226445e3c9c1a269e3
     required_anchors: [{label: CloudResource, property: uid}]
     required_schema: [cloud_resource_uid_unique]
     plan: *indexed_plan
@@ -283,7 +285,7 @@ entries:
     domain: infra
     backend: postgresql
     query_kind: sql_read_model
-    source: {file: go/internal/query/cloud_resource_list_store.go, symbol: buildCloudResourceIdentityListQuery, source_sha256: 05459434d97adcf7b1313dfffa7572e240d5ad0a1bc4498ce08bebbbdc470e31}
+    source: {file: go/internal/query/cloud_resource_list_store.go, symbol: buildCloudResourceIdentityListQuery, source_sha256: 0ddb84ae9fe56a5328a7808fc17e6e66337de609e7c2579110d0b3a23c1de985}
     caveats:
       - The hash-frozen 64-variant SQL family is validated by TestHandlerQueryplanCloudResourceListVariantsStayCovered; live EXPLAIN evidence is captured separately because this manifest does not connect to Postgres.
 

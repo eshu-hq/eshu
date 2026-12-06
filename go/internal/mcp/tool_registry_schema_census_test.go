@@ -278,4 +278,7 @@ var censusToolSchemaSnapshot = []censusToolSchema{
 	{Name: "search_dockerfile_installs", Properties: []string{"cursor", "limit", "package", "repo_id", "repo_ids"}, Required: []string{"package"}},
 	{Name: "search_php_configuration", Properties: []string{"cursor", "directive", "limit", "mode", "repo_id"}, Required: []string{}},
 	{Name: "list_ssm_host_inventory", Properties: []string{"account_id", "cursor", "instance_id", "limit", "region", "status"}, Required: []string{}},
+	{Name: "list_cloud_resources", Properties: []string{"account_id", "after_id", "after_resource_type", "limit", "management_origin", "owning_repo_id", "provider", "q", "region", "resource_type", "service_kind", "state"}, Required: []string{}},
+	{Name: "count_cloud_resources", Properties: []string{"account_id", "group_by", "limit", "management_origin", "owning_repo_id", "provider", "q", "region", "resource_type", "service_kind", "state"}, Required: []string{}},
+	{Name: "list_iac_resources", Properties: []string{"after_id", "after_name", "include_facets", "kind", "limit", "module", "provider", "q", "repository", "type"}, Required: []string{}},
 }

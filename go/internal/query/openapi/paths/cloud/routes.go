@@ -4,21 +4,26 @@
 package cloud
 
 // Routes is the OpenAPI path fragment documenting the
-// `/api/v0/cloud/resources` route. openapi.Spec concatenates it into the
-// published document; keep it in lockstep with the handlers and
-// docs/public/reference/http-api.md.
+// `/api/v0/cloud/resources` and `/api/v0/cloud/resources/summary` routes.
+// openapi.Spec concatenates it into the published document; keep it in
+// lockstep with the handlers and docs/public/reference/http-api.md.
 const Routes = `
     "/api/v0/cloud/resources": {
       "get": {
         "summary": "List cloud provider resources from the authoritative graph (bounded, filterable, keyset-paged)",
-        "description": "Selects an authorized, current page from the graph owner ledger before hydrating only those resource IDs from the authoritative graph. Scoped tokens are filtered by repository and ingestion-scope grants before the page limit. A 503 with Retry-After means a transient condition that is safe to retry: the owner-ledger page selection hit a stale or timed-out PostgreSQL reader, or the graph backend is unavailable for the hydration read; a 503 without Retry-After means a configuration state, such as a graph backend or owner-ledger store that is not configured on this API instance. A graph hydration read that exceeds its deadline answers 504. No 5xx body carries backend error text. A graph or reader verdict 503 names capability platform_impact.cloud_resource_list in its error envelope.",
+        "description": "Selects an authorized, current page from the graph owner ledger before hydrating only those resource IDs from the authoritative graph and enriching with allowlisted non-secret per-type attributes and IaC ownership metadata from active Postgres facts. Scoped tokens are filtered by repository and ingestion-scope grants before the page limit. A 503 with Retry-After means a transient condition that is safe to retry: the owner-ledger page selection hit a stale or timed-out PostgreSQL reader, or the graph backend is unavailable for the hydration read; a 503 without Retry-After means a configuration state, such as a graph backend or owner-ledger store that is not configured on this API instance. A graph hydration read that exceeds its deadline answers 504. No 5xx body carries backend error text. A graph or reader verdict 503 names capability platform_impact.cloud_resource_list in its error envelope.",
         "operationId": "listCloudResources",
         "x-scoped-token-support": true,
         "parameters": [
           {"name": "provider", "in": "query", "description": "Filter by collector provider (for example aws).", "schema": {"type": "string"}},
-          {"name": "resource_type", "in": "query", "description": "Filter by resource type (for example aws_iam_role).", "schema": {"type": "string"}},
+          {"name": "resource_type", "in": "query", "description": "Filter by resource type (for example aws_ec2_instance, aws_rds_db_instance, aws_s3_bucket).", "schema": {"type": "string"}},
           {"name": "region", "in": "query", "description": "Filter by region (for example us-east-1).", "schema": {"type": "string"}},
           {"name": "account_id", "in": "query", "description": "Filter by cloud account id.", "schema": {"type": "string"}},
+          {"name": "service_kind", "in": "query", "description": "Filter by collector service kind (for example ec2, rds, s3, ecs, lambda).", "schema": {"type": "string"}},
+          {"name": "state", "in": "query", "description": "Filter by provider resource state (for example running, available, ACTIVE).", "schema": {"type": "string"}},
+          {"name": "management_origin", "in": "query", "description": "Filter by IaC management origin (declared, applied, or observed).", "schema": {"type": "string", "enum": ["declared", "applied", "observed"]}},
+          {"name": "owning_repo_id", "in": "query", "description": "Filter by canonical owning repository id.", "schema": {"type": "string"}},
+          {"name": "q", "in": "query", "description": "Case-insensitive substring search across name, id, arn, resource_type, service_name, service_kind, region, account_id, and state.", "schema": {"type": "string"}},
           {"name": "limit", "in": "query", "description": "Page size.", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}},
           {"name": "after_resource_type", "in": "query", "description": "Keyset cursor: resource_type of the last row from the previous page. Use the values returned in next_cursor.", "schema": {"type": "string"}},
           {"name": "after_id", "in": "query", "description": "Keyset cursor: id of the last row from the previous page. Use the values returned in next_cursor.", "schema": {"type": "string"}}
@@ -35,7 +40,7 @@ const Routes = `
                   "properties": {
                     "resources": {
                       "type": "array",
-                      "description": "Authorized page of cloud resource rows hydrated from the authoritative graph, emitted by query.writeCloudResourceListResponse.",
+                      "description": "Authorized page of cloud resource rows hydrated from the authoritative graph and enriched from active Postgres facts, emitted by query.writeCloudResourceListResponse.",
                       "items": {
                         "type": "object",
                         "description": "One authorized cloud resource row. Owner: query.writeCloudResourceListResponse.",
@@ -48,7 +53,12 @@ const Routes = `
                           "account_id": {"type": "string", "description": "Cloud account id emitted by query.CloudResourceRow.AccountID."},
                           "arn": {"type": "string", "description": "Provider ARN emitted by query.CloudResourceRow.ARN."},
                           "service_name": {"type": "string", "description": "Owning service name emitted by query.CloudResourceRow.ServiceName."},
-                          "state": {"type": "string", "description": "Resource state emitted by query.CloudResourceRow.State."}
+                          "service_kind": {"type": "string", "description": "Collector service kind emitted by query.CloudResourceRow.ServiceKind."},
+                          "state": {"type": "string", "description": "Resource state emitted by query.CloudResourceRow.State."},
+                          "management_origin": {"type": "string", "description": "IaC management origin (declared, applied, or observed) emitted by query.CloudResourceRow.ManagementOrigin."},
+                          "owning_repo_id": {"type": "string", "description": "Owning repository id when correlated, emitted by query.CloudResourceRow.OwningRepoID."},
+                          "terraform_state_address": {"type": "string", "description": "Matched Terraform state address when correlated, emitted by query.CloudResourceRow.TerraformStateAddress."},
+                          "attributes": {"type": "object", "additionalProperties": true, "description": "Closed non-secret per-type metadata allowlist emitted by query.CloudResourceRow.Attributes (EC2: instance_type/vpc_id/ami_id/subnet_id; RDS: engine/engine_version/vpc_id/multi_az; S3: versioning_status/block_public_access_all/encryption; ECS: cluster_arn/launch_type/task_definition_arn; Lambda: runtime/package_type/vpc_id/image_uri)."}
                         },
                         "required": ["id"]
                       }
@@ -65,13 +75,73 @@ const Routes = `
                       },
                       "required": ["after_resource_type", "after_id"]
                     },
-                    "scope": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Bounded filter scope applied to the list, emitted by query.cloudResourceListScope. Keys vary per request (filter echo of the caller-supplied provider, resource_type, region, and account_id filters); values are the caller-supplied filter strings."}
+                    "scope": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Bounded filter scope applied to the list, emitted by query.cloudResourceListScope. Keys vary per request (filter echo of the caller-supplied provider, resource_type, region, account_id, service_kind, state, management_origin, owning_repo_id, and q filters); values are the caller-supplied filter strings."}
                   }
                 }
               }
             }
           },
-          "400": {"description": "Invalid limit or incomplete cursor"},
+          "400": {"description": "Invalid limit, management_origin, or incomplete cursor"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "501": {"description": "Capability unsupported by the active query profile"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
+        }
+      }
+    },
+    "/api/v0/cloud/resources/summary": {
+      "get": {
+        "summary": "Summarize cloud provider resources grouped by resource_type, account_id, region, or management_origin",
+        "description": "Returns tenant-grant-enforced grouped counts of current cloud resources from the same graph owner ledger and active source facts backing GET /api/v0/cloud/resources. Scoped tokens are filtered by repository and ingestion-scope grants before grouping. A 503 with Retry-After means a transient condition that is safe to retry: the PostgreSQL reader was stale or timed out; a 503 without Retry-After means a configuration state, such as an unconfigured owner-ledger store on this API instance. No 5xx body carries backend error text. A reader verdict 503 names capability platform_impact.cloud_resource_list in its error envelope.",
+        "operationId": "summarizeCloudResources",
+        "x-scoped-token-support": true,
+        "parameters": [
+          {"name": "group_by", "in": "query", "description": "Grouping dimension: resource_type (default), account_id, region, or management_origin.", "schema": {"type": "string", "enum": ["resource_type", "account_id", "region", "management_origin"], "default": "resource_type"}},
+          {"name": "provider", "in": "query", "description": "Filter by collector provider (for example aws).", "schema": {"type": "string"}},
+          {"name": "resource_type", "in": "query", "description": "Filter by resource type.", "schema": {"type": "string"}},
+          {"name": "region", "in": "query", "description": "Filter by cloud region.", "schema": {"type": "string"}},
+          {"name": "account_id", "in": "query", "description": "Filter by cloud account id.", "schema": {"type": "string"}},
+          {"name": "service_kind", "in": "query", "description": "Filter by collector service kind.", "schema": {"type": "string"}},
+          {"name": "state", "in": "query", "description": "Filter by provider resource state.", "schema": {"type": "string"}},
+          {"name": "management_origin", "in": "query", "description": "Filter by IaC management origin (declared, applied, or observed).", "schema": {"type": "string", "enum": ["declared", "applied", "observed"]}},
+          {"name": "owning_repo_id", "in": "query", "description": "Filter by canonical owning repository id.", "schema": {"type": "string"}},
+          {"name": "q", "in": "query", "description": "Case-insensitive substring search across name, id, arn, resource_type, service_name, service_kind, region, account_id, and state.", "schema": {"type": "string"}},
+          {"name": "limit", "in": "query", "description": "Maximum grouped buckets to return.", "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}}
+        ],
+        "responses": {
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "200": {
+            "description": "Grouped cloud resource counts ordered by count descending then key ascending",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "group_by": {"type": "string", "description": "Applied grouping dimension emitted by query.writeCloudResourceSummaryResponse."},
+                    "total": {"type": "integer", "description": "Total matching authorized cloud resources across all buckets, emitted by query.writeCloudResourceSummaryResponse."},
+                    "groups": {
+                      "type": "array",
+                      "description": "Bounded grouped count buckets ordered by count descending then key ascending, emitted by query.writeCloudResourceSummaryResponse.",
+                      "items": {
+                        "type": "object",
+                        "description": "One cloud resource summary bucket. Owner: query.CloudResourceSummaryGroup.",
+                        "properties": {
+                          "key": {"type": "string", "description": "Dimension value emitted by query.CloudResourceSummaryGroup.Key."},
+                          "count": {"type": "integer", "description": "Number of resources in this bucket emitted by query.CloudResourceSummaryGroup.Count."}
+                        },
+                        "required": ["key", "count"]
+                      }
+                    },
+                    "count": {"type": "integer", "description": "Number of buckets returned in groups, emitted by query.writeCloudResourceSummaryResponse."},
+                    "limit": {"type": "integer", "description": "Echo of the caller's bucket limit, emitted by query.writeCloudResourceSummaryResponse."},
+                    "truncated": {"type": "boolean", "description": "True when more buckets exist past limit, emitted by query.writeCloudResourceSummaryResponse."},
+                    "scope": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Bounded filter scope applied to the summary, emitted by query.cloudResourceListScope."}
+                  },
+                  "required": ["group_by", "total", "groups", "count", "limit", "truncated", "scope"]
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid group_by, management_origin, or limit"},
           "500": {"$ref": "#/components/responses/InternalError"},
           "501": {"description": "Capability unsupported by the active query profile"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}

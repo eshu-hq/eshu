@@ -191,11 +191,11 @@ func TestContractShapesLaneB9IaCStatus(t *testing.T) {
 		// Owner: iac.resourceRow via resourceRowFromGraph.
 		requireExactKeys(t, resprops, where+" resources[]",
 			"id", "kind", "name", "resource_name", "type", "provider",
-			"resource_service", "resource_category", "module", "repo_id",
-			"relative_path", "line_number")
+			"resource_service", "resource_category", "module", "source",
+			"version", "repo_id", "relative_path", "line_number")
 		requireDescribed(t, resprops, where+" resources[]",
 			"id", "kind", "name", "resource_name", "type", "provider",
-			"resource_service", "resource_category", "module", "repo_id",
-			"relative_path", "line_number")
+			"resource_service", "resource_category", "module", "source",
+			"version", "repo_id", "relative_path", "line_number")
 	})
 }

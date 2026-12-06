@@ -34,7 +34,7 @@ source_coverage:
           max_results: 500
   - file: cloud_resources.go
     calls:
-      - {symbol: "(*InfraHandler).listCloudResources", count: 1, source_sha256: 0c14d8079b66bf854cc6cb943fa3c87b6f036cbf6e05bdd0c1f43a6f63b9639b, entry_ids: [QP-CLOUD-RESOURCE-LIST-HYDRATION]}
+      - {symbol: "(*InfraHandler).listCloudResources", count: 1, source_sha256: ea5c0541eff0afaa1983b234bbbbdd941583eecfb119ed626031e3c8bb819f1d, entry_ids: [QP-CLOUD-RESOURCE-LIST-HYDRATION]}
   - file: codequery/handler.go
     calls:
       - {symbol: "(*CodeHandler).runComplexityQuery", count: 1, non_hot_reason: "unlabeled complexity-by-id branch is inventoried but cannot be admitted until its production anchor is typed"}
@@ -270,7 +270,7 @@ source_coverage:
         count: 1
         non_hot:
           class: keyed_support
-          source_sha256: 8b3d2ca943163d37424e24651e28c228771528184d4636f9038d130881562998
+          source_sha256: fbdb00ce357b1669836c9a2d722664363d4ae8cfbebe2812f3a407e14cf419e3
           key_bound: bounded_key_batch
           max_keys: 201
           max_results: 201

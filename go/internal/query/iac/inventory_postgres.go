@@ -125,7 +125,8 @@ WITH current_iac AS MATERIALIZED (
     AND fact.payload->>'entity_type' IN (
       'TerraformResource',
       'TerraformModule',
-      'TerraformDataSource'
+      'TerraformDataSource',
+      'TerraformBackend'
     )` + inventoryAuthorizationSQL + `
   ORDER BY
     fact.payload->>'entity_id',
@@ -161,6 +162,11 @@ ORDER BY current_iac.entity_name, current_iac.entity_id
 LIMIT $13`
 
 const inventorySummarySQL = currentInventoryCTE + `,
+summary_iac AS (
+  SELECT *
+  FROM current_iac
+  WHERE entity_type IN ('TerraformResource', 'TerraformModule', 'TerraformDataSource')
+),
 facet_counts AS (
   SELECT 'kind' AS dimension,
          CASE entity_type
@@ -174,14 +180,14 @@ facet_counts AS (
            ELSE 'data-source'
          END AS value,
          count(*)::bigint AS item_count
-  FROM current_iac
+  FROM summary_iac
   GROUP BY entity_type
   UNION ALL
   SELECT 'type',
          CASE entity_type WHEN 'TerraformResource' THEN 'resource' WHEN 'TerraformModule' THEN 'module' ELSE 'data-source' END,
          item_type,
          count(*)::bigint
-  FROM current_iac
+  FROM summary_iac
   WHERE item_type <> ''
   GROUP BY entity_type, item_type
   UNION ALL
@@ -189,17 +195,17 @@ facet_counts AS (
          CASE entity_type WHEN 'TerraformResource' THEN 'resource' WHEN 'TerraformModule' THEN 'module' ELSE 'data-source' END,
          provider,
          count(*)::bigint
-  FROM current_iac
+  FROM summary_iac
   WHERE provider <> ''
   GROUP BY entity_type, provider
   UNION ALL
   SELECT 'module', '', module_name, count(*)::bigint
-  FROM current_iac
+  FROM summary_iac
   WHERE module_name <> ''
   GROUP BY module_name
   UNION ALL
   SELECT 'repository', '', repo_id, count(*)::bigint
-  FROM current_iac
+  FROM summary_iac
   WHERE repo_id <> ''
   GROUP BY repo_id
 ),
@@ -226,6 +232,9 @@ func (s PostgresIaCInventoryStore) SearchActive(
 	label, ok := resourceKindLabels[search.Kind]
 	if !ok {
 		return nil, fmt.Errorf("unknown IaC inventory kind %q", search.Kind)
+	}
+	if search.Kind == resourceKindStateResource {
+		return s.searchStateResources(ctx, search, access)
 	}
 	if useTable, err := s.readModelServes(ctx, access); err != nil {
 		return nil, err

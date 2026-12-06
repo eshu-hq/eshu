@@ -298,10 +298,14 @@ var routeServesDataRegistryPart2 = map[string]routeServesDataSource{
 		ScanFiles: []string{
 			"go/internal/query/iac/resources.go",
 			"go/internal/query/iac/inventory_postgres.go",
+			"go/internal/query/iac/inventory_extended.go",
 		},
-		MapOnly: []routeMapOnlyClaim{{
+		Served: []routeServedDomain{{
 			Domain: "config_state_drift",
-			Reason: "specs/fact-kind-registry.v1.yaml:475-500 declares this read_surface for the terraform_state family, but the endpoint hydrates only content_entity-derived CONFIG candidates (iac/inventory_postgres.go:66-72) and never reaches the state projection's own uid keyspace. The domain's dedicated finding readback (POST /api/v0/terraform/config-state-drift/findings, storage/postgres/terraform_config_state_drift_findings.go:18) reads reducer_terraform_config_state_drift_finding, which the registry assigns to reducer_derived_findings via read_surface_overrides — so no registry read_surface serves config_state_drift's state projection today; its nodes are only browsable via generic infra/entity-map/impact surfaces. Flagged in #5584/#5641 for architect review: re-point the family's read_surface (e.g. to the drift-findings route) or build a state-projection reader on this route.",
+			Evidence: []routeReadEvidence{
+				{File: "go/internal/query/iac/resources.go", Marker: ":TerraformStateResource"},
+				{File: "go/internal/query/iac/inventory_extended.go", Marker: "terraform_state_resource"},
+			},
 		}},
 	},
 

@@ -120,11 +120,13 @@ facet_counts AS (
          CASE label
            WHEN 'TerraformResource' THEN 'resource'
            WHEN 'TerraformModule' THEN 'module'
+           WHEN 'TerraformBackend' THEN 'backend'
            ELSE 'data-source'
          END AS kind,
          CASE label
            WHEN 'TerraformResource' THEN 'resource'
            WHEN 'TerraformModule' THEN 'module'
+           WHEN 'TerraformBackend' THEN 'backend'
            ELSE 'data-source'
          END AS value,
          count(*)::bigint AS item_count
@@ -132,7 +134,7 @@ facet_counts AS (
   GROUP BY label
   UNION ALL
   SELECT 'type',
-         CASE label WHEN 'TerraformResource' THEN 'resource' WHEN 'TerraformModule' THEN 'module' ELSE 'data-source' END,
+         CASE label WHEN 'TerraformResource' THEN 'resource' WHEN 'TerraformModule' THEN 'module' WHEN 'TerraformBackend' THEN 'backend' ELSE 'data-source' END,
          resource_type,
          count(*)::bigint
   FROM current_iac
@@ -140,7 +142,7 @@ facet_counts AS (
   GROUP BY label, resource_type
   UNION ALL
   SELECT 'type',
-         CASE label WHEN 'TerraformResource' THEN 'resource' WHEN 'TerraformModule' THEN 'module' ELSE 'data-source' END,
+         CASE label WHEN 'TerraformResource' THEN 'resource' WHEN 'TerraformModule' THEN 'module' WHEN 'TerraformBackend' THEN 'backend' ELSE 'data-source' END,
          data_type,
          count(*)::bigint
   FROM current_iac
@@ -148,7 +150,7 @@ facet_counts AS (
   GROUP BY label, data_type
   UNION ALL
   SELECT 'provider',
-         CASE label WHEN 'TerraformResource' THEN 'resource' WHEN 'TerraformModule' THEN 'module' ELSE 'data-source' END,
+         CASE label WHEN 'TerraformResource' THEN 'resource' WHEN 'TerraformModule' THEN 'module' WHEN 'TerraformBackend' THEN 'backend' ELSE 'data-source' END,
          provider,
          count(*)::bigint
   FROM current_iac
