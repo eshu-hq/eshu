@@ -331,7 +331,7 @@ func (h WorkloadCloudRelationshipMaterializationHandler) extractECSBindingRows(
 	if h.ECSTfstateLookup != nil {
 		tfstate, err = h.ECSTfstateLookup.ListECSTfstateClaims(ctx, serviceNames)
 		if err != nil {
-			return nil, tally, nil, fmt.Errorf("load ECS tfstate claims: %w", err)
+			return nil, tally, nil, fmt.Errorf("load active %s ECS tfstate claims: %w", cloud.TerraformStateResourceFactKind, err)
 		}
 	}
 	var instances map[string][]string

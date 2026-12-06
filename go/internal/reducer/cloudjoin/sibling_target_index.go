@@ -19,9 +19,14 @@ import (
 // ambiguity-aware CloudResource index.
 type TargetResolutionStatus uint8
 
+// TargetResolutionStatus values returned by RelationshipTargetIndex.ResolveTarget.
 const (
+	// TargetStatusUnresolved indicates no target node matched any lookup key.
 	TargetStatusUnresolved TargetResolutionStatus = iota
+	// TargetStatusResolved indicates a unique target CloudResource UID matched.
 	TargetStatusResolved
+	// TargetStatusAmbiguous indicates multiple distinct target UIDs matched and
+	// admission failed closed.
 	TargetStatusAmbiguous
 )
 

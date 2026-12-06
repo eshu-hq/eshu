@@ -30,9 +30,14 @@ const (
 // to a Workload.
 type ProvenanceSourceKind string
 
+// ProvenanceSourceKind enumerates which exact provenance chain(s) resolved a
+// CloudResource to a defining Workload.
 const (
-	ProvenanceSourceImageBuiltFrom  ProvenanceSourceKind = "image_built_from"
-	ProvenanceSourceAppliedState    ProvenanceSourceKind = "applied_state"
+	// ProvenanceSourceImageBuiltFrom resolved only via RUNS_IMAGE/UsesImage -> BUILT_FROM.
+	ProvenanceSourceImageBuiltFrom ProvenanceSourceKind = "image_built_from"
+	// ProvenanceSourceAppliedState resolved only via APPLIED_AS <- MATCHES_STATE.
+	ProvenanceSourceAppliedState ProvenanceSourceKind = "applied_state"
+	// ProvenanceSourceImageAndApplied resolved via both image and applied-state chains.
 	ProvenanceSourceImageAndApplied ProvenanceSourceKind = "image_and_applied"
 )
 
