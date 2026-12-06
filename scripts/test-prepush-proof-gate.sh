@@ -9,8 +9,6 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 gate_sh="${repo_root}/scripts/dev/prepush-proof-gate.sh"
 gate_py="${repo_root}/scripts/dev/prepush-proof-gate.py"
-gate_lib_py="${repo_root}/scripts/lib/prepush_proof_gate.py"
-gate_lib_mjs="${repo_root}/scripts/lib/prepush_proof_gate_ts.mjs"
 equiv_tests="${repo_root}/scripts/lib/test-prepush-proof-gate-equiv.sh"
 if [[ ! -x "${gate_sh}" || ! -f "${gate_py}" ]]; then
   echo "test-prepush-proof-gate: missing gate scripts under ${repo_root}/scripts/dev" >&2
@@ -38,8 +36,9 @@ init_fixture_repo() {
     "${dir}/go/internal/query" "${dir}/go/cmd/core-api" "${dir}/apps/console/src"
   cp "${gate_sh}" "${dir}/scripts/dev/prepush-proof-gate.sh"
   cp "${gate_py}" "${dir}/scripts/dev/prepush-proof-gate.py"
-  [[ -f "${gate_lib_py}" ]] && cp "${gate_lib_py}" "${dir}/scripts/lib/prepush_proof_gate.py"
-  [[ -f "${gate_lib_mjs}" ]] && cp "${gate_lib_mjs}" "${dir}/scripts/lib/prepush_proof_gate_ts.mjs"
+  for lib_f in prepush_proof_gate.py prepush_proof_gate_js.py prepush_proof_gate_ts.mjs; do
+    [[ -f "${repo_root}/scripts/lib/${lib_f}" ]] && cp "${repo_root}/scripts/lib/${lib_f}" "${dir}/scripts/lib/${lib_f}"
+  done
   chmod +x "${dir}/scripts/dev/prepush-proof-gate.sh" "${dir}/scripts/dev/prepush-proof-gate.py"
 
   cat >"${dir}/scripts/lib/postgres_scheduled_contract.py" <<'PY'

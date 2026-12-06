@@ -20,6 +20,37 @@ expect_pass() {
   done
 }
 
+# Helper for multi-file batched FAIL equivalence checks (max 10 files per batch).
+assert_batch_fail() {
+  local label="$1" link_ts="$2" slug dir out
+  shift 2
+  slug="${label//[^a-zA-Z0-9_-]/_}"
+  dir="${tmp_root}/batch-${slug}" out="${tmp_root}/batch-${slug}.out"
+  init_fixture_repo "${dir}"
+  local rels=() item rel old_b new_b
+  for item in "$@"; do
+    rel="${item%%:::*}"; item="${item#*:::}"
+    old_b="${item%%:::*}"; new_b="${item#*:::}"
+    mkdir -p "${dir}/$(dirname "${rel}")"
+    printf '%s\n' "${old_b}" >"${dir}/${rel}"
+    rels+=("${rel}")
+  done
+  git_in "${dir}" add .
+  git_in "${dir}" commit -q -m "base ${label}"
+  git_in "${dir}" update-ref refs/remotes/origin/main HEAD
+  if [[ "${link_ts}" -eq 1 && -n "${EQ_TS_MOD_DIR}" ]]; then
+    mkdir -p "${dir}/node_modules"
+    ln -s "${EQ_TS_MOD_DIR}" "${dir}/node_modules/typescript"
+  fi
+  for item in "$@"; do
+    rel="${item%%:::*}"; item="${item#*:::}"
+    new_b="${item#*:::}"
+    printf '%s\n' "${new_b}" >"${dir}/${rel}"
+  done
+  commit_all "${dir}" "mod ${label}"
+  expect_fail "${dir}" "${out}" "${label}" "[FAIL] focused-tests" "${rels[@]}"
+}
+
 # Helper for single-file modified equivalence RED/GREEN assertions.
 assert_mod_equiv() {
   local expect="$1" label="$2" rel="$3" old_body="$4" new_body="$5" link_ts="${6:-0}"
@@ -129,6 +160,20 @@ test_equiv_lockstep_manifest() {
   printf '#!/usr/bin/env bash\nexit 0\n' >"${dir}/scripts/generate-ci-lockstep.sh"
   commit_all "${dir}" "untested generate-ci-lockstep.sh"
   expect_fail "${dir}" "${out}" "untested generate-ci-lockstep.sh" "[FAIL] focused-tests" "scripts/generate-ci-lockstep.sh"
+
+  dir="${tmp_root}/lockstep-deleted-manifest" out="${tmp_root}/lockstep-deleted-manifest.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/go/internal/cigates" "${dir}/specs"
+  printf 'package cigates\nvar lockstepDocsPaths = []string{"a"}\n' >"${dir}/go/internal/cigates/lockstep_manifest_generated.go"
+  printf 'a\n' >"${dir}/specs/ci-docs-lockstep-paths.txt"
+  git_in "${dir}" add go/internal/cigates/lockstep_manifest_generated.go specs/ci-docs-lockstep-paths.txt
+  git_in "${dir}" commit -q -m "base lockstep"
+  git_in "${dir}" update-ref refs/remotes/origin/main HEAD
+  git_in "${dir}" rm -q specs/ci-docs-lockstep-paths.txt
+  printf 'package cigates\nvar lockstepDocsPaths = []string{"b"}\n' >"${dir}/go/internal/cigates/lockstep_manifest_generated.go"
+  commit_all "${dir}" "delete lockstep manifest while editing generated go"
+  expect_fail "${dir}" "${out}" "deleted lockstep manifest does not exempt generated go" \
+    "[FAIL] focused-tests" "go/internal/cigates/lockstep_manifest_generated.go"
 }
 
 test_equiv_go_cases() {
@@ -157,6 +202,15 @@ test_equiv_go_cases() {
     '	return 1' \
     '}')
   assert_mod_equiv pass "go-comments-and-nolint-explain" "go/internal/query/c.go" "${go_base}" "${go_doc_ok}"
+  assert_mod_equiv pass "go-nolint-space-list-explain" "go/internal/query/c.go" \
+    $'package query\nfunc F() {\n\t_ = 1 //nolint: errcheck, gosec\n\t_ = 2 //nolint:gosec -- legacy reason\n}' \
+    $'package query\nfunc F() {\n\t_ = 1 //nolint: errcheck, gosec // new reason\n\t_ = 2 //nolint:gosec // new reason\n}'
+  assert_batch_fail "go-f1-nolint-nosec-bypasses" 0 \
+    $'go/internal/query/f1_space_nolint.go:::package query\nfunc F1() { _ = 1 }:::package query\n// nolint:errcheck\nfunc F1() { _ = 1 }' \
+    $'go/internal/query/f1_colon_space_all.go:::package query\nfunc F2() { _ = 1 //nolint: errcheck\n}:::package query\nfunc F2() { _ = 1 //nolint: all\n}' \
+    $'go/internal/query/f1_comma_space_all.go:::package query\nfunc F3() { _ = 1 //nolint:errcheck, gosec\n}:::package query\nfunc F3() { _ = 1 //nolint:errcheck, all\n}' \
+    $'go/internal/query/f1_nosec_mixed.go:::package query\nfunc F4() { _ = 1 // #nosec G304 G101,G204\n}:::package query\nfunc F4() { _ = 1 // #nosec G304 G101,G999\n}' \
+    $'go/internal/query/f1_ambig_tail.go:::package query\nfunc F5() { _ = 1 //nolint:errcheck\n}:::package query\nfunc F5() { _ = 1 //nolint:errcheck unknown\n}'
   assert_mod_equiv fail "go-add-nolint" "go/internal/query/c.go" \
     $'package query\nfunc F() { _ = 1 }' $'package query\nfunc F() { _ = 1 //nolint:errcheck\n}'
   assert_mod_equiv fail "go-change-nolint-list" "go/internal/query/c.go" \
@@ -237,16 +291,49 @@ run_js_equiv_suite() {
     'export const x = 1;' 'export const x = ;' "${link_ts}"
   assert_mod_equiv fail "${mode}-import-type" "apps/console/src/mod.ts" \
     'import { Foo } from "./x"; export { Foo };' 'import type { Foo } from "./x"; export { Foo };' "${link_ts}"
+  assert_batch_fail "${mode}-f2-asi-ctx" "${link_ts}" \
+    $'apps/console/src/f2_async_fn.ts:::async\nfunction f() {}:::async function f() {}' \
+    $'apps/console/src/f2_async_arrow.ts:::export const f = async\n(x: any) => x;:::export const f = async (x: any) => x;' \
+    $'apps/console/src/f2_type_postfix.ts:::let type = 1, x = 1; type\n++x;:::let type = 1, x = 1; type++\nx;' \
+    $'apps/console/src/f2_as_nl.ts:::export const v = y\nas (T);:::export const v = y as (T);' \
+    $'apps/console/src/f2_satisfies_nl.ts:::export const v = y\nsatisfies (T);:::export const v = y satisfies (T);' \
+    $'apps/console/src/f2_type_nl.ts:::type\nFoo = 1;:::type Foo = 1;' \
+    $'apps/console/src/f2_abstract_nl.ts:::abstract\nclass C {}:::abstract class C {}' \
+    $'apps/console/src/f2_declare_nl.ts:::declare\nvar x: number;:::declare var x: number;'
+  assert_batch_fail "${mode}-f2-jsx-comma-type" "${link_ts}" \
+    'apps/console/src/f2_jsx_raw.tsx:::export const C = () => <p title="a\nb" />;:::export const C = () => <p title={"a\nb"} />;' \
+    'apps/console/src/f2_jsx_bs_q.tsx:::export const C = () => <p title="a\" />;:::export const C = () => <p title="a\\" />;' \
+    'apps/console/src/f2_rest_comma.ts:::export function f(...a: number[]) {}:::export function f(...a: number[],) {}' \
+    'apps/console/src/f2_catch_comma.ts:::export function f() { try {} catch (e) {} }:::export function f() { try {} catch (e,) {} }' \
+    $'apps/console/src/f2_type_nl_pipe.ts:::type T = { a: number }\ny = 1;:::type T = { a: number }\ny = | 1;'
+  assert_batch_fail "${mode}-f3-pragmas" "${link_ts}" \
+    $'apps/console/src/f3_eslint_cfg.ts:::export const x = 1;:::/* eslint no-undef: "off" */\nexport const x = 1;' \
+    $'apps/console/src/f3_global.ts:::export const x = 1;:::/* global foo */\nexport const x = 1;' \
+    $'apps/console/src/f3_vitest.ts:::export const x = 1;:::/* @vitest-environment jsdom */\nexport const x = 1;' \
+    $'apps/console/src/f3_jsx_src.tsx:::export const x = 1;:::/** @jsxImportSource preact */\nexport const x = 1;' \
+    $'apps/console/src/f3_node_cov.ts:::export const x = 1;:::/* node:coverage disable */\nexport const x = 1;'
+  assert_batch_fail "${mode}-f4-optchain-module" "${link_ts}" \
+    'apps/console/src/f4_opt_prop.ts:::export const v = (a?.b).c;:::export const v = a?.b.c;' \
+    'apps/console/src/f4_opt_call.ts:::export const v = (a?.b)();:::export const v = a?.b();' \
+    'apps/console/src/f4_opt_elem.ts:::export const v = (a?.b)[0];:::export const v = a?.b[0];' \
+    'apps/console/src/f4_opt_tpl.ts:::export const v = (a?.b)`x`;:::export const v = a?.b`x`;' \
+    'apps/console/src/f4_decl_global.ts:::declare global { interface W { x: number } }:::declare module global { interface W { x: number } }' \
+    'apps/console/src/f4_namespace.ts:::namespace A { export const x = 1; }:::module A { export const x = 1; }'
 }
 
 test_equiv_js_cases() {
   run_js_equiv_suite "tier1" 0
+  assert_mod_equiv fail "tier1-jsx-attr-quote-raw" "apps/console/src/f2_jsx_q.tsx" \
+    'export const C = () => <p title="a\nb" />;' "export const C = () => <p title='a\nb' />;" 0
   EQ_TS_MOD_DIR="${ESHU_TEST_TS_DIR:-${repo_root}/node_modules/typescript}"
   if [[ -d "${EQ_TS_MOD_DIR}" ]]; then
     run_js_equiv_suite "tier2" 1
     assert_mod_equiv pass "tier2-jsx-ternary-parens" "apps/console/src/C.tsx" \
       $'export const C = (a: boolean) => (\n  a ? (<b>x</b>) : (<b>y</b>)\n);' \
       'export const C = (a: boolean) => a ? <b>x</b> : <b>y</b>;' 1
+    assert_mod_equiv pass "tier2-jsx-ternary-optchain-prop" "apps/console/src/C.tsx" \
+      $'export const C = (a: boolean, x: any) => (\n  a ? (<B p={x?.y} />) : null\n);' \
+      'export const C = (a: boolean, x: any) => a ? <B p={x?.y} /> : null;' 1
     assert_mod_equiv pass "tier2-jsx-text-ts-ignore" "apps/console/src/C.tsx" \
       $'export const C = () => <p>// @ts-ignore\n  hello</p>;' \
       'export const C = () => <p>// @ts-ignore hello</p>;' 1
@@ -256,6 +343,31 @@ test_equiv_js_cases() {
     assert_mod_equiv fail "tier2-for-slots" "apps/console/src/mod.ts" \
       'export function f(x: any) { for (; x; ) {} }' \
       'export function f(x: any) { for (; ; x) {} }' 1
+
+    # F7: missing node binary fails closed cleanly with zero Python traceback.
+    local dir="${tmp_root}/tier2-missing-node" out="${tmp_root}/tier2-missing-node.out" no_node="${tmp_root}/no-node-bin" cmd rc
+    init_fixture_repo "${dir}"
+    printf 'export const v = (a: boolean) => (a ? (1) : 2);\n' >"${dir}/apps/console/src/m.ts"
+    git_in "${dir}" add apps/console/src/m.ts
+    git_in "${dir}" commit -q -m "base no-node"
+    git_in "${dir}" update-ref refs/remotes/origin/main HEAD
+    mkdir -p "${dir}/node_modules" "${no_node}"
+    ln -s "${EQ_TS_MOD_DIR}" "${dir}/node_modules/typescript"
+    printf 'export const v = (a: boolean) => (a ? 1 : 2);\n' >"${dir}/apps/console/src/m.ts"
+    commit_all "${dir}" "parens without node binary"
+    for cmd in python3 git bash env dirname; do
+      ln -sf "$(command -v "${cmd}")" "${no_node}/${cmd}"
+    done
+    rc=0
+    (cd "${dir}" && PATH="${no_node}" env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR \
+      bash scripts/dev/prepush-proof-gate.sh) >"${out}" 2>&1 || rc=$?
+    if [[ "${rc}" -eq 0 ]] || rg -q "Traceback" "${out}"; then
+      echo "test-prepush-proof-gate: expected clean fail-closed without Traceback when node is absent (rc=${rc})" >&2
+      sed -n '1,80p' "${out}" >&2
+      exit 1
+    fi
+    assert_contains "[FAIL] focused-tests" "${out}"
+    assert_contains "apps/console/src/m.ts" "${out}"
   fi
 }
 
@@ -279,6 +391,23 @@ test_equiv_batched_sql_and_timing() {
   printf 'package postgres\nimport "testing"\nfunc TestTouch(t *testing.T) {}\n' >"${dir}/go/internal/storage/postgres/touch_test.go"
   commit_all "${dir}" "remove multi_removed_cte across multi-file diff"
   expect_fail "${dir}" "${out}" "batched removed-sql-refs" "[FAIL] removed-sql-refs" "multi_removed_cte" "m1_ref_test.go"
+
+  dir="${tmp_root}/sql-noprefix-space" out="${tmp_root}/sql-noprefix-space.out"
+  init_fixture_repo "${dir}"
+  git_in "${dir}" config diff.noprefix true
+  printf 'WITH spaced_removed_cte AS (SELECT 1) SELECT * FROM spaced_removed_cte;\n' \
+    >"${dir}/go/internal/storage/postgres/my query.sql"
+  printf 'package postgres\nimport "testing"\nfunc TestSpaceCTE(t *testing.T) { _ = "spaced_removed_cte" }\n' \
+    >"${dir}/go/internal/storage/postgres/space_ref_test.go"
+  git_in "${dir}" add .
+  git_in "${dir}" commit -q -m "base noprefix space sql"
+  git_in "${dir}" update-ref refs/remotes/origin/main HEAD
+  printf 'SELECT 1;\n' >"${dir}/go/internal/storage/postgres/my query.sql"
+  printf 'package postgres\nimport "testing"\nfunc TestTouchSpace(t *testing.T) {}\n' \
+    >"${dir}/go/internal/storage/postgres/touch_space_test.go"
+  commit_all "${dir}" "remove spaced_removed_cte with diff.noprefix true"
+  expect_fail "${dir}" "${out}" "removed-sql-refs with diff.noprefix true and space path" \
+    "[FAIL] removed-sql-refs" "spaced_removed_cte" "space_ref_test.go"
 
   dir="${tmp_root}/batch-go-timing" out="${tmp_root}/batch-go-timing.out"
   init_fixture_repo "${dir}"
