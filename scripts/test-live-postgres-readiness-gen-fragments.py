@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2025-2026 eshu-hq
+"""Focused unit checks for scripts/lib/live_postgres_readiness_gen_fragments.py."""
+
+import pathlib
+import sys
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts" / "lib"))
+
+import live_postgres_readiness_gen_fragments as FRAGMENTS  # noqa: E402
+
+
+class LivePostgresReadinessGenFragmentsTests(unittest.TestCase):
+    def test_boundaries_match_fragment_names_and_sort_strictly(self) -> None:
+        self.assertEqual(len(FRAGMENTS.FRAGMENT_NAMES), len(FRAGMENTS.FRAGMENT_BOUNDARIES) + 1)
+        self.assertEqual(list(FRAGMENTS.FRAGMENT_BOUNDARIES), sorted(FRAGMENTS.FRAGMENT_BOUNDARIES))
+        self.assertEqual(len(set(FRAGMENTS.FRAGMENT_BOUNDARIES)), len(FRAGMENTS.FRAGMENT_BOUNDARIES))
+
+    def test_part7_boundary_tracks_promoted_authorized_loader_removal(self) -> None:
+        cve_chunks = "go/internal/storage/postgres/supply_chain_impact_cve_chunks_live_test.go"
+        engaged = "go/internal/storage/postgres/supply_chain_impact_authorized_loader_engaged_live_test.go"
+        self.assertEqual(FRAGMENTS.FRAGMENT_BOUNDARIES[-1], cve_chunks)
+        self.assertNotIn(engaged, FRAGMENTS.FRAGMENT_BOUNDARIES)
+        self.assertEqual(FRAGMENTS.fragment_index(cve_chunks), len(FRAGMENTS.FRAGMENT_BOUNDARIES))
+        self.assertEqual(FRAGMENTS.fragment_index(engaged), len(FRAGMENTS.FRAGMENT_BOUNDARIES) - 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

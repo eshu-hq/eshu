@@ -3,10 +3,6 @@
 
 package index_test
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11943 Stage 2B-1 disposable PostgreSQL 18 A/B cutover benchmark, fan-out read reduction, and EXPLAIN (ANALYZE, BUFFERS) index scan with 0 Seq Scans proof
-//eshu:readiness:env ESHU_POSTGRES_DSN
-
 import (
 	"context"
 	"database/sql"

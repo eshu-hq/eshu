@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #9855 disposable PostgreSQL proof that the engaged authorized loader lists the folded parser-file IDs, not the fold's synthetic digest ID, so the protected writer publishes a fold-sourced reachability finding and still refuses unknown, digest and tombstoned IDs
-//eshu:readiness:env ESHU_POSTGRES_DSN ESHU_POSTGRES_DISPOSABLE
-
 import (
 	"context"
 	"database/sql"
@@ -40,11 +36,19 @@ type foldStatsLoader interface {
 // then publishes through the real protected writer as a contracted
 // runtime-writer. The disengaged loop's list is discarded by the handler, so
 // only this test fails when the engaged loop lists the digest's synthetic ID.
-func TestAuthorizedLoaderEngagedFoldPublishesFoldedEvidenceLive(t *testing.T) {
-	adminDSN := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
-	optIn := os.Getenv("ESHU_POSTGRES_DISPOSABLE")
+func engagedProofAdminEnv() (adminDSN, optIn string) {
+	if dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN")); dsn != "" {
+		return dsn, os.Getenv("ESHU_POSTGRES_DISPOSABLE")
+	}
+	return strings.TrimSpace(os.Getenv("ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DSN")),
+		os.Getenv("ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DISPOSABLE")
+}
+
+func openEngagedProofClone(t *testing.T) (context.Context, *sql.DB, string) {
+	t.Helper()
+	adminDSN, optIn := engagedProofAdminEnv()
 	if adminDSN == "" {
-		t.Skip("needs ESHU_POSTGRES_DSN")
+		t.Skip("needs ESHU_POSTGRES_DSN or ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DSN")
 	}
 	// Clones the process template (#10148 PR-A) instead of bootstrapping again.
 	template := postgresproof.OpenBootstrapTemplate(t, adminDSN, optIn, 5*time.Minute,
@@ -53,6 +57,11 @@ func TestAuthorizedLoaderEngagedFoldPublishesFoldedEvidenceLive(t *testing.T) {
 			return ApplyBootstrap(ctx, SQLDB{DB: database})
 		})
 	ctx, admin := postgresproof.OpenBootstrapTemplateClone(t, adminDSN, optIn, 5*time.Minute, template)
+	return ctx, admin, adminDSN
+}
+
+func TestAuthorizedLoaderEngagedFoldPublishesFoldedEvidenceLive(t *testing.T) {
+	ctx, admin, adminDSN := openEngagedProofClone(t)
 
 	const roleName = "fold_engaged_worker"
 	const rolePassword = "local-proof-only"
@@ -219,17 +228,7 @@ func TestAuthorizedLoaderEngagedFoldPublishesFoldedEvidenceLive(t *testing.T) {
 func engagedLoaderProof(t *testing.T) (context.Context, *sql.DB) {
 	t.Helper()
 
-	adminDSN := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
-	optIn := os.Getenv("ESHU_POSTGRES_DISPOSABLE")
-	if adminDSN == "" {
-		t.Skip("needs ESHU_POSTGRES_DSN")
-	}
-	template := postgresproof.OpenBootstrapTemplate(t, adminDSN, optIn, 5*time.Minute,
-		postgresproof.FlavourPublicBootstrap,
-		func(ctx context.Context, database *sql.DB) error {
-			return ApplyBootstrap(ctx, SQLDB{DB: database})
-		})
-	ctx, admin := postgresproof.OpenBootstrapTemplateClone(t, adminDSN, optIn, 5*time.Minute, template)
+	ctx, admin, _ := openEngagedProofClone(t)
 
 	const roleName = "go_warning_engaged_worker"
 	mustExecProofRow(t, ctx, admin, `DROP ROLE IF EXISTS "`+roleName+`"`)
@@ -847,17 +846,7 @@ func TestAuthorizedLoaderEngagedStage2B1AssetOwnedScopesLive(t *testing.T) {
 // completely unmutated (no stage2b1_backfill key), and increments
 // DeadLetterSkipped == 1 in SupplyChainImpactAssetDirtyTriggerConsumer.ProcessBatch.
 func TestReopenHolderStage2B1BackfillSkipsUnsafeDeadLetterLive(t *testing.T) {
-	adminDSN := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
-	optIn := os.Getenv("ESHU_POSTGRES_DISPOSABLE")
-	if adminDSN == "" {
-		t.Skip("needs ESHU_POSTGRES_DSN")
-	}
-	template := postgresproof.OpenBootstrapTemplate(t, adminDSN, optIn, 5*time.Minute,
-		postgresproof.FlavourPublicBootstrap,
-		func(ctx context.Context, database *sql.DB) error {
-			return ApplyBootstrap(ctx, SQLDB{DB: database})
-		})
-	ctx, admin := postgresproof.OpenBootstrapTemplateClone(t, adminDSN, optIn, 5*time.Minute, template)
+	ctx, admin, _ := openEngagedProofClone(t)
 	sqldb := SQLDB{DB: admin}
 	now := time.Now().UTC().Truncate(time.Second)
 

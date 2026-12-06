@@ -3,10 +3,6 @@
 
 package index_test
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11943 Stage 2B-1 disposable PostgreSQL 18 bidirectional EXCEPT ALL = 0/0 parity proof across multi-ecosystem git+delta, SBOM+CPE, OCI, non-derived scanner_worker OS with and without subject_digest, security_alert, EPSS/KEV/retraction, and operator suppressions plus negative and lifecycle proofs
-//eshu:readiness:env ESHU_POSTGRES_DSN
-
 import (
 	"context"
 	"database/sql"

@@ -35,6 +35,19 @@ class PostgresScheduledWorkflowTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "scheduled runner harness command missing or altered"):
                 WORKFLOW.verify_setup_steps(self._setup_steps(mutated))
 
+    def test_scheduled_bulk_enrolls_supply_chain_index_steps(self) -> None:
+        bulk_steps = WORKFLOW.JOB_STEPS["scheduled-bulk"]
+        self.assertIn("Create fresh supply_chain_index database", bulk_steps)
+        self.assertIn("Run supply_chain_index proofs", bulk_steps)
+        self.assertLess(
+            bulk_steps.index("Create fresh supply_chain_index database"),
+            bulk_steps.index("Run supply_chain_index proofs"),
+        )
+        self.assertLess(
+            bulk_steps.index("Run supply_chain_index proofs"),
+            bulk_steps.index("Upload bulk proof streams"),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

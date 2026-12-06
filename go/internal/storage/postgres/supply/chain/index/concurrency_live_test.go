@@ -3,10 +3,6 @@
 
 package index_test
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11943 Stage 2B-1 disposable PostgreSQL 18 concurrency and replay proof under -race: concurrent catalog sync, asset key replacement, set-based invalidation, and multi-worker SKIP LOCKED + CAS dirty-trigger drain with zero deadlocks and zero lost wakes
-//eshu:readiness:env ESHU_POSTGRES_DSN
-
 import (
 	"bytes"
 	"context"

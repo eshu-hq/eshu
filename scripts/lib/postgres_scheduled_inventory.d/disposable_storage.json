@@ -22,6 +22,18 @@
       "TestSecretLinesPolicyMigrationUnderWritersLive"
     ]
   },
+  "go/internal/storage/postgres/supply_chain_impact_authorized_loader_engaged_live_test.go": {
+    "group": "disposable_storage",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestAuthorizedHandleEngagedLoadsAGoReachabilityWarningThroughTheGoStageLive",
+      "TestAuthorizedLoaderEngagedFoldPublishesFoldedEvidenceLive",
+      "TestAuthorizedLoaderEngagedKeepsAGoReachabilityWarningStaticLive",
+      "TestAuthorizedLoaderEngagedRefusesAnImageAnalyzerWarningWithoutReceiptLive",
+      "TestAuthorizedLoaderEngagedStage2B1AssetOwnedScopesLive",
+      "TestReopenHolderStage2B1BackfillSkipsUnsafeDeadLetterLive"
+    ]
+  },
   "go/internal/storage/postgres/supply_chain_runtime_filter_index_restart_live_test.go": {
     "group": "disposable_storage",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

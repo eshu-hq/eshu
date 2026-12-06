@@ -1,0 +1,31 @@
+{
+  "go/internal/storage/postgres/supply/chain/index/concurrency_live_test.go": {
+    "group": "supply_chain_index",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index",
+    "tests": [
+      "TestStage2B1BackfillAndCatalogIgnoreRetiredScopesLive",
+      "TestStage2B1ConcurrencyReplayZeroDeadlocksLive",
+      "TestStage2B1CutoverReadinessAndStarvationGuardsLive",
+      "TestStage2B1KeySyncFencingRefusalOCIAndRealReopenLive",
+      "TestStage2B1NoLostWakeInterleavingLive",
+      "TestStage2B1Phase1BackfillDoesNotMarkCutoverReadyBeforeAssetOwnedEvalLive",
+      "TestStage2B1PriorSignalActivatedAtGuardLive",
+      "TestStage2B1RefusedDeltaScopeDoesNotStallBackfillLive"
+    ]
+  },
+  "go/internal/storage/postgres/supply/chain/index/cutover_bench_live_test.go": {
+    "group": "supply_chain_index",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index",
+    "tests": [
+      "TestStage2B1CutoverThroughputAndExplainLive"
+    ]
+  },
+  "go/internal/storage/postgres/supply/chain/index/parity_live_test.go": {
+    "group": "supply_chain_index",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index",
+    "tests": [
+      "TestStage2B1ExceptAllParityLive",
+      "TestStage2B1NegativeAndLifecycleProofsLive"
+    ]
+  }
+}

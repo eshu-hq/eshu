@@ -10,14 +10,6 @@ TABLE = {
         "go/internal/storage/postgres/supply_chain_impact_advisory_group_winners_live_test.go": (
             "TestAdvisoryGroupWinnersQualifyingLive",
         ),
-        "go/internal/storage/postgres/supply_chain_impact_authorized_loader_engaged_live_test.go": (
-            "TestAuthorizedLoaderEngagedFoldPublishesFoldedEvidenceLive",
-            "TestAuthorizedLoaderEngagedKeepsAGoReachabilityWarningStaticLive",
-            "TestAuthorizedLoaderEngagedRefusesAnImageAnalyzerWarningWithoutReceiptLive",
-            "TestAuthorizedHandleEngagedLoadsAGoReachabilityWarningThroughTheGoStageLive",
-            "TestAuthorizedLoaderEngagedStage2B1AssetOwnedScopesLive",
-            "TestReopenHolderStage2B1BackfillSkipsUnsafeDeadLetterLive",
-        ),
         "go/internal/storage/postgres/supply_chain_impact_cve_chunks_live_test.go": (
             "TestSupplyChainImpactCVEChunksMatchTheWholeStatementLive",
             "TestSupplyChainImpactCVEChunkPlansStayOnAnchorLive",

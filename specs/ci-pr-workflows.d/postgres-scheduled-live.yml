@@ -237,8 +237,12 @@ workflows:
   - go/internal/storage/postgres/state_warning_index_live_test.go
   - go/internal/storage/postgres/supersede_prior_failure_fidelity_live_test.go
   - go/internal/storage/postgres/supersede_prior_failure_live_test.go
+  - go/internal/storage/postgres/supply/chain/index/concurrency_live_test.go
+  - go/internal/storage/postgres/supply/chain/index/cutover_bench_live_test.go
+  - go/internal/storage/postgres/supply/chain/index/parity_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_consumer_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_live_test.go
+  - go/internal/storage/postgres/supply_chain_impact_authorized_loader_engaged_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_file_repo_id_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_owner_scope_fill_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_repo_scope_probe_live_test.go
