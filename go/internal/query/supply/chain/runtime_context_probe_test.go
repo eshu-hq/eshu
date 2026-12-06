@@ -357,3 +357,119 @@ func TestApplySupplyChainRuntimeContextStoreWithoutReaderIsNoOp(t *testing.T) {
 		t.Errorf("RuntimeContext = %+v, want nil without a reader", rows[0].RuntimeContext)
 	}
 }
+
+type fakeK8sNamespaceEnvFindingStore struct {
+	*graph.FakeRuntimeContextFindingStore
+	byDigestK8sEnvs map[string][]string
+	k8sDigests      []string
+	k8sRepos        []string
+	k8sScopes       []string
+	k8sErr          error
+}
+
+func (f *fakeK8sNamespaceEnvFindingStore) ListSupplyChainImpactKubernetesNamespaceEnvironments(
+	_ context.Context,
+	subjectDigests []string,
+	allowedRepositoryIDs []string,
+	allowedScopeIDs []string,
+) (map[string][]string, error) {
+	f.k8sDigests = append([]string(nil), subjectDigests...)
+	f.k8sRepos = append([]string(nil), allowedRepositoryIDs...)
+	f.k8sScopes = append([]string(nil), allowedScopeIDs...)
+	if f.k8sErr != nil {
+		return nil, f.k8sErr
+	}
+	return f.byDigestK8sEnvs, nil
+}
+
+func TestApplySupplyChainRuntimeContextMergesDigestScopedK8sEnvironmentsAfterPlan(t *testing.T) {
+	t.Parallel()
+
+	running := osPackageFindingRowForRuntimeContext()
+	running.FindingID = "finding-running"
+	running.RepositoryID = "repository:r_shared"
+	running.SubjectDigest = "sha256:running-digest"
+
+	idleSameRepo := osPackageFindingRowForRuntimeContext()
+	idleSameRepo.FindingID = "finding-idle"
+	idleSameRepo.RepositoryID = "repository:r_shared"
+	idleSameRepo.SubjectDigest = "sha256:idle-digest"
+
+	emptyDigestSameRepo := osPackageFindingRowForRuntimeContext()
+	emptyDigestSameRepo.FindingID = "finding-empty-digest"
+	emptyDigestSameRepo.RepositoryID = "repository:r_shared"
+	emptyDigestSameRepo.SubjectDigest = ""
+
+	standaloneDigest := osPackageFindingRowForRuntimeContext()
+	standaloneDigest.FindingID = "finding-standalone"
+	standaloneDigest.RepositoryID = ""
+	standaloneDigest.SubjectDigest = "sha256:standalone-digest"
+
+	base := &graph.FakeRuntimeContextFindingStore{
+		ByRepo: map[string]impact.RuntimeContext{
+			"repository:r_shared": {Environments: []string{"qa"}},
+		},
+		ByDigest: map[string]map[string]string{
+			"sha256:running-digest": {"qa": impact.RuntimeEnvironmentEvidenceDeployEvent},
+		},
+	}
+	store := &fakeK8sNamespaceEnvFindingStore{
+		FakeRuntimeContextFindingStore: base,
+		byDigestK8sEnvs: map[string][]string{
+			"sha256:running-digest":    {"prod"},
+			"sha256:standalone-digest": {"stage"},
+		},
+	}
+
+	rows := []impact.FindingRow{running, idleSameRepo, emptyDigestSameRepo, standaloneDigest}
+	access := querycontract.RepositoryAccessFilter{
+		AllowedRepositoryIDs: []string{"repository:r_shared"},
+		AllowedScopeIDs:      []string{"scope:cluster:prod"},
+	}
+	if err := (&Handler{ImpactFindings: store}).applySupplyChainRuntimeContext(context.Background(), rows, access); err != nil {
+		t.Fatalf("applySupplyChainRuntimeContext() error = %v", err)
+	}
+
+	// 1. Running digest gets both repo CI/CD "qa" and digest-scoped K8s "prod",
+	//    while EnvironmentEvidence contains ONLY CI/CD "qa" (never fabricates
+	//    #5426 evidence for K8s "prod") and PlanRuntimeEnvironmentCandidates
+	//    never sees "prod" (does not consume CI/CD probe budget).
+	if got, want := rows[0].RuntimeContext.Environments, []string{"prod", "qa"}; !slices.Equal(got, want) {
+		t.Fatalf("running environments = %v, want %v", got, want)
+	}
+	if _, leaked := rows[0].RuntimeContext.EnvironmentEvidence["prod"]; leaked {
+		t.Fatalf("running EnvironmentEvidence polluted by K8s env: %#v", rows[0].RuntimeContext.EnvironmentEvidence)
+	}
+	for _, cand := range base.EnvCandidates {
+		if cand.Environment == "prod" || cand.Environment == "stage" {
+			t.Fatalf("PlanRuntimeEnvironmentCandidates consumed CI/CD probe budget for K8s env %+v", cand)
+		}
+	}
+
+	// 2. Idle digest and empty-digest findings on the SAME repository MUST NOT
+	//    inherit "prod" from running digest (zero repository-coincident leakage).
+	if got, want := rows[1].RuntimeContext.Environments, []string{"qa"}; !slices.Equal(got, want) {
+		t.Fatalf("idleSameRepo environments = %v, want %v (leaked cross-digest)", got, want)
+	}
+	if got, want := rows[2].RuntimeContext.Environments, []string{"qa"}; !slices.Equal(got, want) {
+		t.Fatalf("emptyDigestSameRepo environments = %v, want %v (leaked to empty digest)", got, want)
+	}
+
+	// 3. Standalone digest finding (RepositoryID == "") populates digest-scoped
+	//    K8s environments cleanly.
+	if rows[3].RuntimeContext == nil {
+		t.Fatal("standaloneDigest RuntimeContext = nil, want populated digest-scoped context")
+	}
+	if got, want := rows[3].RuntimeContext.Environments, []string{"stage"}; !slices.Equal(got, want) {
+		t.Fatalf("standaloneDigest environments = %v, want %v", got, want)
+	}
+	if len(rows[3].RuntimeContext.EnvironmentEvidence) != 0 {
+		t.Fatalf("standaloneDigest EnvironmentEvidence = %#v, want empty", rows[3].RuntimeContext.EnvironmentEvidence)
+	}
+
+	// 4. Scoped grants forwarded cleanly to the K8s digest reader.
+	if !slices.Equal(store.k8sRepos, access.AllowedRepositoryIDs) || !slices.Equal(store.k8sScopes, access.AllowedScopeIDs) {
+		t.Fatalf("k8s reader grants = repos:%v scopes:%v, want repos:%v scopes:%v",
+			store.k8sRepos, store.k8sScopes, access.AllowedRepositoryIDs, access.AllowedScopeIDs)
+	}
+}

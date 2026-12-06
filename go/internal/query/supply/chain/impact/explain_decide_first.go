@@ -94,7 +94,7 @@ func explainCandidateColumnPredicates() string {
     AND ($5 = '' OR fact.package_id = $5)
     AND ($6 = '' OR fact.repository_id = $6)
     AND ($7 = '' OR fact.subject_digest = $7)
-` + supplyChainImpactRuntimeFilterPredicate("fact.repository_id", "$9", "$8", "''") + `
+` + supplyChainImpactRuntimeFilterPredicate("fact.repository_id", "fact.subject_digest", "$9", "$8", "''") + `
     AND ($10 = '' OR fact.image_ref = $10)
     AND (
       (COALESCE(cardinality($11::text[]), 0) = 0 AND COALESCE(cardinality($12::text[]), 0) = 0)

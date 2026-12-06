@@ -81,8 +81,8 @@ var answeringStoreProbes = []struct {
 	},
 	{
 		capability: "supply_chain.impact_findings.aggregate",
-		want:       []string{"read_table:supply_chain_impact_canonical_winners", "fact_records_reducer"},
-		evidence:   "go/internal/query/supply/chain/impact/aggregates_winners_queries.go: winners count/bucket/inventory read (#10880 slice 2b) + legacy aggregates_queries.go canonical-facts CTE + runtime_filter_sql.go reducer_workload_identity",
+		want:       []string{"read_table:supply_chain_impact_canonical_winners", "fact_records_reducer", "fact_records_collector"},
+		evidence:   "go/internal/query/supply/chain/impact/aggregates_winners_queries.go: winners count/bucket/inventory read (#10880 slice 2b) + legacy aggregates_queries.go canonical-facts CTE + runtime_filter_sql.go / grouped_inventory_sql.go reducer_workload_identity and kubernetes_live.namespace (#12160)",
 	},
 	{
 		capability: "supply_chain.security_alert_reconciliations.list",

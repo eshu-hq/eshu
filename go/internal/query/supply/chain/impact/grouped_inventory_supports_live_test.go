@@ -210,6 +210,93 @@ func TestGroupedInventorySupportsServesGrantsLive(t *testing.T) {
 			t.Fatalf("not-ready grouped call = %v, want the typed unavailable error naming the supports model", err)
 		}
 	})
+
+	t.Run("kubernetes namespace environment grants fail closed and mark hidden buckets partial", func(t *testing.T) {
+		const cve = "CVE-2026-12160-GRANT"
+		now := time.Now().UTC()
+		groupedLiveScope(t, ctx, database, "git-repository-scope:repository:r_k8s_g1", "gen:r_k8s_g1")
+		groupedLiveScope(t, ctx, database, "git-repository-scope:repository:r_k8s_g2", "gen:r_k8s_g2")
+		groupedLiveClusterScope(t, ctx, database, "kubernetes_live:grant-corr", "gen:grant-corr")
+		groupedLiveClusterScope(t, ctx, database, "kubernetes_live:grant-ns", "gen:grant-ns")
+		groupedLiveClusterScope(t, ctx, database, "kubernetes_live:grant-hidden", "gen:grant-hidden")
+
+		// Cluster A splits corr and ns across two cluster scopes so we can test both partial grants.
+		// Use "preprod" (not seeded by seedGroupedInventoryLive) so partial vs complete
+		// reflects ONLY the K8s cluster grants below, never r1's CI/CD "prod" row.
+		groupedLiveFactAt(t, ctx, database, "ns:grant:a", "kubernetes_live:grant-ns", "gen:grant-ns", "kubernetes_live.namespace", now, false,
+			map[string]any{"object_id": "k8s:grant-a:ns:app", "cluster_id": "grant-a", "namespace": "app", "labels": map[string]any{"app.kubernetes.io/environment": "preprod"}})
+		groupedLiveFactAt(t, ctx, database, "corr:grant:a", "kubernetes_live:grant-corr", "gen:grant-corr", "reducer_kubernetes_correlation", now, false,
+			map[string]any{"cluster_id": "grant-a", "namespace": "app", "source_digest": "sha256:grant-d1", "outcome": "exact", "join_mode": "digest", "identity_edge_key": "", "provenance_only": false})
+
+		// Cluster B is hidden when caller only holds Cluster A grants, producing hidden_by_grant on "preprod".
+		groupedLiveFactAt(t, ctx, database, "ns:grant:b", "kubernetes_live:grant-hidden", "gen:grant-hidden", "kubernetes_live.namespace", now, false,
+			map[string]any{"object_id": "k8s:grant-b:ns:app", "cluster_id": "grant-b", "namespace": "app", "labels": map[string]any{"environment": "preprod"}})
+		groupedLiveFactAt(t, ctx, database, "corr:grant:b", "kubernetes_live:grant-hidden", "gen:grant-hidden", "reducer_kubernetes_correlation", now, false,
+			map[string]any{"cluster_id": "grant-b", "namespace": "app", "source_digest": "sha256:grant-d2", "outcome": "exact", "join_mode": "digest", "identity_edge_key": "", "provenance_only": false})
+
+		groupedLiveFact(t, ctx, database, "finding:grant:g1", "git-repository-scope:repository:r_k8s_g1", "gen:r_k8s_g1", FindingFactKind,
+			groupedLiveK8sFindingPayload("grant-g1", cve, "r_k8s_g1", "sha256:grant-d1", "ghcr.io/example/g1:1", 80))
+		groupedLiveFact(t, ctx, database, "finding:grant:g2", "git-repository-scope:repository:r_k8s_g2", "gen:r_k8s_g2", FindingFactKind,
+			groupedLiveK8sFindingPayload("grant-g2", cve, "r_k8s_g2", "sha256:grant-d2", "ghcr.io/example/g2:1", 70))
+
+		if _, err := database.ExecContext(ctx, `
+UPDATE supply_chain_impact_finding_supports_backfill
+SET completed_at = NULL, cursor_scope_id = '', cursor_generation_id = '', cursor_fact_id = ''`); err != nil {
+			t.Fatalf("reset supports backfill marker: %v", err)
+		}
+		runSupportsBackfillToCompletion(t, ctx, database)
+
+		// 1. Repo-only grant: fails closed on K8s cluster facts -> unattributed, ?environment=preprod = 0.
+		repoOnly := AggregateFilter{CVEID: cve, AllowedRepositoryIDs: []string{"repository:r_k8s_g1"}}
+		assertGroupedLiveCounts(t, groupedLiveCounts(read(t, repoOnly, GroupedInventoryByEnvironment)), map[string]int{"": 1})
+		repoOnlyPreprod := repoOnly
+		repoOnlyPreprod.Environment = "preprod"
+		if got := total(t, repoOnlyPreprod); got != 0 {
+			t.Fatalf("repo-only grant ?environment=preprod count = %d, want 0 (fail closed)", got)
+		}
+
+		// 2. Partial cluster scope grant (only corr scope, missing ns scope): fails closed!
+		corrOnly := AggregateFilter{CVEID: cve, AllowedScopeIDs: []string{"git-repository-scope:repository:r_k8s_g1", "kubernetes_live:grant-corr"}}
+		assertGroupedLiveCounts(t, groupedLiveCounts(read(t, corrOnly, GroupedInventoryByEnvironment)), map[string]int{"": 1})
+
+		// 3. Partial cluster scope grant (only ns scope, missing corr scope): fails closed!
+		nsOnly := AggregateFilter{CVEID: cve, AllowedScopeIDs: []string{"git-repository-scope:repository:r_k8s_g1", "kubernetes_live:grant-ns"}}
+		assertGroupedLiveCounts(t, groupedLiveCounts(read(t, nsOnly, GroupedInventoryByEnvironment)), map[string]int{"": 1})
+
+		// 4. Both corr + ns cluster scopes granted, but grant-hidden NOT granted:
+		//    attributes g1 to "preprod", matches count route = 1, AND marks "preprod" partial (hidden_by_grant)!
+		bothA := AggregateFilter{
+			CVEID:           cve,
+			AllowedScopeIDs: []string{"git-repository-scope:repository:r_k8s_g1", "kubernetes_live:grant-corr", "kubernetes_live:grant-ns"},
+		}
+		pageA := read(t, bothA, GroupedInventoryByEnvironment)
+		assertGroupedLiveCounts(t, groupedLiveCounts(pageA), map[string]int{"preprod": 1})
+		if got := groupedLiveRow(t, pageA, "preprod").Completeness; got != GroupCompletenessPartial {
+			t.Fatalf("preprod completeness = %q, want partial (kubernetes_live:grant-hidden is ungranted)", got)
+		}
+		bothAPreprod := bothA
+		bothAPreprod.Environment = "preprod"
+		if got := total(t, bothAPreprod); got != 1 {
+			t.Fatalf("bothA ?environment=preprod count = %d, want 1", got)
+		}
+
+		// 5. All cluster scopes granted -> both g1 and g2 attribute to "preprod" with completeness=complete.
+		allGranted := AggregateFilter{
+			CVEID: cve,
+			AllowedScopeIDs: []string{
+				"git-repository-scope:repository:r_k8s_g1",
+				"git-repository-scope:repository:r_k8s_g2",
+				"kubernetes_live:grant-corr",
+				"kubernetes_live:grant-ns",
+				"kubernetes_live:grant-hidden",
+			},
+		}
+		pageAll := read(t, allGranted, GroupedInventoryByEnvironment)
+		assertGroupedLiveCounts(t, groupedLiveCounts(pageAll), map[string]int{"preprod": 2})
+		if got := groupedLiveRow(t, pageAll, "preprod").Completeness; got != GroupCompletenessComplete {
+			t.Fatalf("all-granted preprod completeness = %q, want complete", got)
+		}
+	})
 }
 
 // TestGroupedInventorySupportsEqualsTheCountRouteLive holds the granted grouped

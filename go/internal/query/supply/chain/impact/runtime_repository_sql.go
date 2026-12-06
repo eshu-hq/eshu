@@ -189,3 +189,178 @@ func buildSelectSupplyChainImpactRuntimeContextQuery() string {
 	}
 	return strings.Join(arms, "\nUNION ALL\n")
 }
+
+const (
+	// kubernetesNamespaceFactKindQuery and kubernetesCorrelationFactKindQuery
+	// are the closed fact kinds joined for #12160 digest-scoped live
+	// KubernetesNamespace (#5434) environment attribution.
+	kubernetesNamespaceFactKindQuery   = "kubernetes_live.namespace"
+	kubernetesCorrelationFactKindQuery = "reducer_kubernetes_correlation"
+
+	// supplyChainKubernetesKnownTokensSQL is the exact 12-token union from
+	// environment.IsKnownToken (go/internal/environment/environment.go).
+	supplyChainKubernetesKnownTokensSQL = `'prod', 'production', 'qa', 'stage', 'staging', 'uat', 'preprod', 'dev', 'development', 'test', 'sandbox', 'preview'`
+
+	// supplyChainKubernetesCanonicalEnvsSQL is the closed 9-token canonical
+	// output vocabulary of environment.Canonical over environment.IsKnownToken.
+	supplyChainKubernetesCanonicalEnvsSQL = `'prod', 'qa', 'stage', 'uat', 'preprod', 'dev', 'test', 'sandbox', 'preview'`
+)
+
+// supplyChainKubernetesNamespaceCanonicalEnvSQL renders the #5434 namespace
+// label environment decoder on fact alias factAlias: checks the plain
+// "environment" label first, then falls through to
+// "app.kubernetes.io/environment" only when the first key is absent, non-string,
+// or not in the 12-token environment.IsKnownToken set, mapping aliases through
+// environment.Canonical (production->prod, staging->stage, development->dev)
+// and returning ” for unbound or unknown labels.
+func supplyChainKubernetesNamespaceCanonicalEnvSQL(factAlias string) string {
+	keyExpr := func(key string) string {
+		raw := factAlias + `.payload->'labels'->>'` + key + `'`
+		norm := `LOWER(BTRIM(` + raw + `))`
+		return `WHEN jsonb_typeof(` + factAlias + `.payload->'labels') = 'object'
+       AND jsonb_typeof(` + factAlias + `.payload->'labels'->'` + key + `') = 'string'
+       AND ` + norm + ` IN (` + supplyChainKubernetesKnownTokensSQL + `)
+        THEN CASE ` + norm + `
+               WHEN 'production' THEN 'prod'
+               WHEN 'staging' THEN 'stage'
+               WHEN 'development' THEN 'dev'
+               ELSE ` + norm + `
+             END`
+	}
+	return `CASE
+      ` + keyExpr("environment") + `
+      ` + keyExpr("app.kubernetes.io/environment") + `
+      ELSE ''
+    END`
+}
+
+// supplyChainKubernetesNamespaceLatestActiveSQL selects the latest active
+// kubernetes_live.namespace fact per (cluster_id, namespace) ordered by
+// (observed_at DESC, fact_id DESC). Filtering ingestion_scopes by
+// scope_kind = 'cluster' confines fact_records_scope_generation_idx probes to
+// active cluster scopes even at thousands of repository/cloud scopes. The
+// canonical_env <> ” check MUST stay outside DISTINCT ON so a newer unbound
+// namespace snapshot supersedes an older labeled snapshot instead of
+// resurrecting a stale environment.
+func supplyChainKubernetesNamespaceLatestActiveSQL(extraWhere string) string {
+	return `
+    SELECT ns_ranked.cluster_id,
+           ns_ranked.namespace,
+           ns_ranked.ns_scope_id,
+           ns_ranked.canonical_env
+    FROM (
+      SELECT BTRIM(ns_fact.payload->>'cluster_id') AS cluster_id,
+             BTRIM(ns_fact.payload->>'namespace') AS namespace,
+             ns_fact.scope_id AS ns_scope_id,
+             ` + supplyChainKubernetesNamespaceCanonicalEnvSQL("ns_fact") + ` AS canonical_env,
+             ROW_NUMBER() OVER (
+               PARTITION BY BTRIM(ns_fact.payload->>'cluster_id'),
+                            BTRIM(ns_fact.payload->>'namespace')
+               ORDER BY ns_fact.observed_at DESC,
+                        ns_fact.fact_id DESC
+             ) AS ns_rank
+      FROM ingestion_scopes AS ns_scope
+      JOIN scope_generations AS ns_generation
+        ON ns_generation.scope_id = ns_scope.scope_id
+       AND ns_generation.generation_id = ns_scope.active_generation_id
+      JOIN fact_records AS ns_fact
+        ON ns_fact.scope_id = ns_scope.scope_id
+       AND ns_fact.generation_id = ns_scope.active_generation_id
+      WHERE ns_scope.scope_kind = 'cluster'
+        AND ns_scope.active_generation_id IS NOT NULL
+        AND ns_generation.status = 'active'
+        AND ns_fact.fact_kind = '` + kubernetesNamespaceFactKindQuery + `'
+        AND ns_fact.is_tombstone = FALSE
+        AND jsonb_typeof(ns_fact.payload->'cluster_id') = 'string'
+        AND BTRIM(ns_fact.payload->>'cluster_id') <> ''
+        AND jsonb_typeof(ns_fact.payload->'namespace') = 'string'
+        AND BTRIM(ns_fact.payload->>'namespace') <> ''` + extraWhere + `
+    ) AS ns_ranked
+    WHERE ns_ranked.ns_rank = 1`
+}
+
+// supplyChainKubernetesCorrelationExactDigestPredicatesSQL renders the strict
+// #12160 admission predicates on a reducer_kubernetes_correlation fact alias:
+// exact outcome, digest join_mode, empty identity_edge_key, not provenance_only,
+// and non-empty string source_digest, cluster_id, and namespace.
+func supplyChainKubernetesCorrelationExactDigestPredicatesSQL(corrAlias string) string {
+	return `
+      AND ` + corrAlias + `.fact_kind = '` + kubernetesCorrelationFactKindQuery + `'
+      AND ` + corrAlias + `.is_tombstone = FALSE
+      AND jsonb_typeof(` + corrAlias + `.payload->'outcome') = 'string'
+      AND ` + corrAlias + `.payload->>'outcome' = 'exact'
+      AND jsonb_typeof(` + corrAlias + `.payload->'join_mode') = 'string'
+      AND BTRIM(` + corrAlias + `.payload->>'join_mode') = 'digest'
+      AND BTRIM(COALESCE(` + corrAlias + `.payload->>'identity_edge_key', '')) = ''
+      AND LOWER(BTRIM(COALESCE(` + corrAlias + `.payload->>'provenance_only', ''))) <> 'true'
+      AND jsonb_typeof(` + corrAlias + `.payload->'source_digest') = 'string'
+      AND BTRIM(` + corrAlias + `.payload->>'source_digest') <> ''
+      AND jsonb_typeof(` + corrAlias + `.payload->'cluster_id') = 'string'
+      AND BTRIM(` + corrAlias + `.payload->>'cluster_id') <> ''
+      AND jsonb_typeof(` + corrAlias + `.payload->'namespace') = 'string'
+      AND BTRIM(` + corrAlias + `.payload->>'namespace') <> ''`
+}
+
+// supplyChainKubernetesCorrelationActiveDigestSubquerySQL scans active exact
+// digest-mode reducer_kubernetes_correlation facts once through the partial
+// fact_records_kubernetes_correlation_image_lookup_idx index. Callers place it
+// inside a MATERIALIZED CTE so PostgreSQL executes the index scan once
+// (loops=1) instead of nested-looping it per namespace row.
+func supplyChainKubernetesCorrelationActiveDigestSubquerySQL(extraWhere string) string {
+	return `
+    SELECT BTRIM(corr_fact.payload->>'cluster_id') AS cluster_id,
+           BTRIM(corr_fact.payload->>'namespace') AS namespace,
+           BTRIM(corr_fact.payload->>'source_digest') AS source_digest,
+           corr_fact.scope_id AS corr_scope_id
+    FROM fact_records AS corr_fact
+    JOIN ingestion_scopes AS corr_scope
+      ON corr_scope.scope_id = corr_fact.scope_id
+     AND corr_scope.active_generation_id = corr_fact.generation_id
+    JOIN scope_generations AS corr_generation
+      ON corr_generation.scope_id = corr_fact.scope_id
+     AND corr_generation.generation_id = corr_fact.generation_id
+    WHERE corr_generation.status = 'active'` +
+		supplyChainKubernetesCorrelationExactDigestPredicatesSQL("corr_fact") +
+		extraWhere
+}
+
+// supplyChainKubernetesFilterEnvironmentMatchesCTESQL renders the
+// runtime_kubernetes_environment_matches CTE body for runtime_filter_sql.go
+// using %[3]s (environment), %[4]s (allowed repos), and %[5]s (allowed scopes)
+// format verbs so runtime_filter_sql.go stays under the 500-line file cap.
+var supplyChainKubernetesFilterEnvironmentMatchesCTESQL = `
+runtime_kubernetes_environment_matches AS MATERIALIZED (
+  WITH ns_env AS MATERIALIZED (` + supplyChainKubernetesNamespaceLatestActiveSQL(`
+      AND %[3]s <> ''
+      AND BTRIM(%[3]s) IN (`+supplyChainKubernetesCanonicalEnvsSQL+`)`) + `
+  ),
+  corr_active AS MATERIALIZED (` + supplyChainKubernetesCorrelationActiveDigestSubquerySQL(`
+      AND %[3]s <> ''
+      AND BTRIM(%[3]s) IN (`+supplyChainKubernetesCanonicalEnvsSQL+`)
+      AND (
+            (
+              COALESCE(cardinality(%[4]s::text[]), 0) = 0
+              AND COALESCE(cardinality(%[5]s::text[]), 0) = 0
+            )
+            OR corr_fact.scope_id = ANY(%[5]s::text[])
+          )`) + `
+  )
+  SELECT DISTINCT corr_active.source_digest AS subject_digest
+  FROM ns_env
+  JOIN corr_active
+    ON corr_active.cluster_id = ns_env.cluster_id
+   AND corr_active.namespace = ns_env.namespace
+  WHERE %[3]s <> ''
+    AND BTRIM(%[3]s) IN (` + supplyChainKubernetesCanonicalEnvsSQL + `)
+    AND ns_env.canonical_env = BTRIM(%[3]s)
+    AND (
+          (
+            COALESCE(cardinality(%[4]s::text[]), 0) = 0
+            AND COALESCE(cardinality(%[5]s::text[]), 0) = 0
+          )
+          OR (
+               corr_active.corr_scope_id = ANY(%[5]s::text[])
+               AND ns_env.ns_scope_id = ANY(%[5]s::text[])
+             )
+        )
+),`

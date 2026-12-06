@@ -73,7 +73,7 @@ func supportsEligibleCopySQL(alias string) string {
 // supplementProbe returns the best precise-eligible support of the candidate key
 // c.canonical_key as one row aliased source.
 var supplementProbe = `CROSS JOIN LATERAL (
-    SELECT s.fact_id, s.finding_id, s.canonical_key, s.priority_score, s.impact_status,
+    SELECT s.fact_id, s.finding_id, s.canonical_key, s.subject_digest, s.priority_score, s.impact_status,
            s.priority_bucket, s.severity_bucket, s.repository_id, s.ecosystem, s.suppression_state
     FROM supply_chain_impact_finding_supports AS s
     WHERE s.canonical_key = c.canonical_key
@@ -105,11 +105,11 @@ b_candidates AS (
     AND ({digest} = '' OR w.subject_digest = {digest})
     AND ({status} = '' OR w.impact_status = {status})
     AND ({advisory} = '' OR w.advisory_id = {advisory})
-` + supplyChainImpactRuntimeFilterPredicate("w.repository_id", b.service, b.workload, b.environment) + `
+` + supplyChainImpactRuntimeFilterPredicate("w.repository_id", "w.subject_digest", b.service, b.workload, b.environment) + `
     AND ({minScore} = 0 OR w.priority_score >= {minScore})
 ),
 branch_b AS (
-  SELECT source.finding_id, source.canonical_key, source.fact_id, source.priority_score,
+  SELECT source.finding_id, source.canonical_key, source.subject_digest, source.fact_id, source.priority_score,
          source.impact_status, source.priority_bucket, source.severity_bucket,
          source.repository_id, source.ecosystem,
          override.fact_id AS override_fact_id, effective.state AS effective_suppression_state

@@ -86,7 +86,7 @@ func groupedInventoryImageQuery(dimension GroupedInventoryDimension) (string, er
 	}
 	query := groupedImageCanonicalFactsCTE + `,
 grouped_findings AS MATERIALIZED (
-  SELECT repository_id, impact_status, severity_bucket, priority_score
+  SELECT repository_id, canonical_key, subject_digest, impact_status, severity_bucket, priority_score
   FROM canonical_facts
 ),
 grouped_map_rows AS MATERIALIZED (` + mapRows + `

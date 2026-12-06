@@ -11,7 +11,7 @@ import "fmt"
 // offset at $21/$22 and the supports table holds no derived-class row.
 var groupedSupportsBinds = supportsSourceBinds{
 	columns: `fact.fact_id, fact.scope_id, fact.suppression_state, fact.priority_score,
-         fact.has_payload_finding_id, fact.canonical_key, fact.impact_status,
+         fact.has_payload_finding_id, fact.canonical_key, fact.subject_digest, fact.impact_status,
          fact.priority_bucket, fact.severity_bucket, fact.repository_id, fact.ecosystem`,
 	cve: "$1", pkg: "$2", repo: "$3", digest: "$4", status: "$5", advisory: "$6", ecosystem: "$7",
 	service: "$8", workload: "$9", environment: "$10", profile: "$12", image: "$17",
@@ -47,28 +47,31 @@ const groupedSupportsHiddenSQL = `grouped_hidden AS MATERIALIZED (
   SELECT DISTINCT hidden_map.dim_id
   FROM grouped_map AS hidden_map
   WHERE NOT hidden_map.granted
-     OR EXISTS (
-          SELECT 1
-          FROM supply_chain_impact_finding_supports AS hidden_support
-          JOIN ingestion_scopes AS hidden_scope
-            ON hidden_scope.scope_id = hidden_support.scope_id
-           AND hidden_scope.active_generation_id = hidden_support.generation_id
-          JOIN scope_generations AS hidden_generation
-            ON hidden_generation.scope_id = hidden_support.scope_id
-           AND hidden_generation.generation_id = hidden_support.generation_id
-          LEFT JOIN scanner_image_result_fact_classifications AS hidden_class
-            ON hidden_class.finding_fact_id = hidden_support.fact_id
-          LEFT JOIN scanner_image_result_fact_associations AS hidden_association
-            ON hidden_association.finding_fact_id = hidden_support.fact_id
-          WHERE hidden_support.repository_id = hidden_map.repository_id
-            AND hidden_support.repository_id <> ''
-            AND hidden_generation.status = 'active'
-            AND hidden_support.scope_id <> 'operator:vulnerability_suppressions'
-            AND hidden_association.finding_fact_id IS NULL
-            AND hidden_support.scope_id NOT LIKE 'image://derived/%'
-            AND (hidden_class.finding_fact_id IS NULL
-                 OR (hidden_class.source_class = 'static' AND hidden_class.lifecycle = 'active'))
-            AND NOT COALESCE(` + groupedHiddenGrantSQL + `, FALSE)
+     OR (
+          hidden_map.repository_id <> ''
+          AND EXISTS (
+                SELECT 1
+                FROM supply_chain_impact_finding_supports AS hidden_support
+                JOIN ingestion_scopes AS hidden_scope
+                  ON hidden_scope.scope_id = hidden_support.scope_id
+                 AND hidden_scope.active_generation_id = hidden_support.generation_id
+                JOIN scope_generations AS hidden_generation
+                  ON hidden_generation.scope_id = hidden_support.scope_id
+                 AND hidden_generation.generation_id = hidden_support.generation_id
+                LEFT JOIN scanner_image_result_fact_classifications AS hidden_class
+                  ON hidden_class.finding_fact_id = hidden_support.fact_id
+                LEFT JOIN scanner_image_result_fact_associations AS hidden_association
+                  ON hidden_association.finding_fact_id = hidden_support.fact_id
+                WHERE hidden_support.repository_id = hidden_map.repository_id
+                  AND hidden_support.repository_id <> ''
+                  AND hidden_generation.status = 'active'
+                  AND hidden_support.scope_id <> 'operator:vulnerability_suppressions'
+                  AND hidden_association.finding_fact_id IS NULL
+                  AND hidden_support.scope_id NOT LIKE 'image://derived/%'
+                  AND (hidden_class.finding_fact_id IS NULL
+                       OR (hidden_class.source_class = 'static' AND hidden_class.lifecycle = 'active'))
+                  AND NOT COALESCE(` + groupedHiddenGrantSQL + `, FALSE)
+              )
         )
 ),`
 
@@ -103,7 +106,7 @@ func groupedInventorySupportsQuery(dimension GroupedInventoryDimension) (string,
 	}
 	query := groupedSupportsCanonicalFactsCTE + `,
 grouped_findings AS MATERIALIZED (
-  SELECT repository_id, impact_status, severity_bucket, priority_score
+  SELECT repository_id, canonical_key, subject_digest, impact_status, severity_bucket, priority_score
   FROM canonical_facts
 ),
 grouped_map_rows AS MATERIALIZED (` + mapRows + `

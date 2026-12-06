@@ -240,3 +240,49 @@ func TestSupplyChainImpactInventoryGroupExpressionEnumIsClosed(t *testing.T) {
 		t.Fatal("supplyChainImpactInventoryGroupExpression must reject unknown dimensions to keep SQL substitution safe")
 	}
 }
+
+func TestSupplyChainImpactRuntimeFilterIncludesDigestScopedKubernetesNamespaceEnvironment(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name              string
+		query             string
+		subjectDigestExpr string
+	}{
+		{name: "legacy_list", query: ListFindingsQuery, subjectDigestExpr: "fact.payload->>'subject_digest'"},
+		{name: "winners_list", query: ListFindingsFromWinnersQuery, subjectDigestExpr: "w.subject_digest"},
+		{name: "supports_list", query: ListFindingsFromSupportsQuery, subjectDigestExpr: "fact.subject_digest"},
+		{name: "aggregate_legacy", query: AggregateCanonicalFactsCTE, subjectDigestExpr: "fact.payload->>'subject_digest'"},
+		{name: "aggregate_winners", query: AggregateWinnersCombinedCountQuery, subjectDigestExpr: "w.subject_digest"},
+		{name: "aggregate_supports", query: AggregateSupportsCombinedCountQuery, subjectDigestExpr: "fact.subject_digest"},
+	} {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			for _, want := range []string{
+				"runtime_kubernetes_environment_matches AS MATERIALIZED",
+				"runtime_filter_digests AS MATERIALIZED",
+				"'reducer_kubernetes_correlation'",
+				"'kubernetes_live.namespace'",
+				"app.kubernetes.io/environment",
+				"runtime_digest_filter.subject_digest = " + tc.subjectDigestExpr,
+			} {
+				if !strings.Contains(tc.query, want) {
+					t.Fatalf("%s query missing #12160 digest runtime-filter marker %q", tc.name, want)
+				}
+			}
+		})
+	}
+
+	// Explain queries bind literal empty environment "''" and MUST prune the
+	// K8s namespace environment CTE to a table-free empty stub (0-scan).
+	for _, forbidden := range []string{
+		"reducer_kubernetes_correlation",
+		"kubernetes_live.namespace",
+		"app.kubernetes.io/environment",
+	} {
+		if strings.Contains(ExplainFindingQuery, forbidden) {
+			t.Fatalf("ExplainFindingQuery still scans pruned K8s environment dimension (%q)", forbidden)
+		}
+	}
+}

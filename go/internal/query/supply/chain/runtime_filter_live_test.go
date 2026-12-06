@@ -215,6 +215,7 @@ func TestSupplyChainImpactRuntimeFiltersEnforceScopedTruthLive(t *testing.T) {
 	assertSupplyChainStaleBakedFiltersLive(t, ctx, findingStore, aggregateStore)
 	assertSupplyChainRuntimeRepositoryPrecedenceLive(t, ctx, findingStore, aggregateStore)
 	assertSupplyChainRuntimeNormalizationLive(t, ctx, findingStore, aggregateStore)
+	assertSupplyChainK8sNamespaceEnvRuntimeLive(t, ctx, tx, findingStore, aggregateStore)
 }
 
 func assertSupplyChainRuntimeFilterListCount(

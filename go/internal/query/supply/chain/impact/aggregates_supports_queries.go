@@ -15,7 +15,7 @@ import (
 // caller authorization arguments).
 var aggregateSupportsBinds = supportsSourceBinds{
 	columns: `fact.fact_id, fact.scope_id, fact.suppression_state, fact.priority_score,
-         fact.has_payload_finding_id, fact.canonical_key, fact.impact_status,
+         fact.has_payload_finding_id, fact.canonical_key, fact.subject_digest, fact.impact_status,
          fact.priority_bucket, fact.severity_bucket, fact.repository_id, fact.ecosystem`,
 	cve: "$1", pkg: "$2", repo: "$3", digest: "$4", status: "$5", advisory: "$6", ecosystem: "$7",
 	service: "$8", workload: "$9", environment: "$10", profile: "$12", image: "$17",
@@ -104,12 +104,12 @@ func deriveSupportsCanonicalFactsCTE(legacy, sourceCTE string) (string, error) {
 	if !strings.Contains(query, joinedSelect) {
 		return "", fmt.Errorf("legacy aggregate CTE lost the joined_winners select: update the supports derivation")
 	}
-	query = strings.Replace(query, joinedSelect, "SELECT source.priority_score,\n         source.impact_status,", 1)
+	query = strings.Replace(query, joinedSelect, "SELECT source.priority_score,\n         source.canonical_key,\n         source.subject_digest,\n         source.impact_status,", 1)
 	const canonicalHead = "canonical_facts AS (\n  SELECT impact_status,"
 	if !strings.Contains(query, canonicalHead) {
 		return "", fmt.Errorf("legacy aggregate CTE lost the canonical_facts select: update the supports derivation")
 	}
-	query = strings.Replace(query, canonicalHead, "canonical_facts AS (\n  SELECT priority_score,\n         impact_status,", 1)
+	query = strings.Replace(query, canonicalHead, "canonical_facts AS (\n  SELECT priority_score,\n         canonical_key,\n         subject_digest,\n         impact_status,", 1)
 	const suppressionFilter = "  WHERE ($15 = '' OR fact.suppression_state = $15)"
 	if !strings.Contains(query, suppressionFilter) {
 		return "", fmt.Errorf("legacy aggregate CTE lost the canonical_facts filter: update the supports derivation")

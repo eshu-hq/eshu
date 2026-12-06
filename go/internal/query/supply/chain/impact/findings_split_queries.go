@@ -40,6 +40,7 @@ source_candidates AS (
     AND ($8 = '' OR LOWER((fact.payload->>'ecosystem') COLLATE "C") COLLATE "default" = LOWER(($8) COLLATE "C") COLLATE "default")
 ` + supplyChainImpactRuntimeFilterPredicate(
 	"fact.payload->>'repository_id'",
+	"fact.payload->>'subject_digest'",
 	"$9",
 	"$10",
 	"$11",

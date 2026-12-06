@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"strings"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 )
 
@@ -152,5 +155,143 @@ func (s PostgresFindingStore) ListSupplyChainImpactRuntimeEnvironmentEvidence(
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read supply chain impact runtime environment evidence: %w", err)
 	}
+	return out, nil
+}
+
+// SelectKubernetesNamespaceEnvironmentsByDigestQuery resolves digest-scoped
+// live KubernetesNamespace (#5434/#12160) canonical environments for a bounded
+// page of distinct subject digests. The correlation probe is fenced with
+// OFFSET 0 inside LATERAL so PostgreSQL always probes
+// fact_records_kubernetes_correlation_image_lookup_idx by source_digest first,
+// and latest_namespace_envs is gated by EXISTS (SELECT 1 FROM digest_correlations)
+// so pages with no live Kubernetes digest correlation scan zero namespace rows.
+// Under a scoped grant ($2/$3), both the correlation scope and the namespace
+// scope must be granted.
+var SelectKubernetesNamespaceEnvironmentsByDigestQuery = `
+WITH candidate_digests AS MATERIALIZED (
+  SELECT DISTINCT BTRIM(candidate.digest) AS subject_digest
+  FROM UNNEST($1::text[]) AS candidate(digest)
+  WHERE BTRIM(candidate.digest) <> ''
+),
+digest_correlations AS MATERIALIZED (
+  SELECT candidate.subject_digest,
+         BTRIM(corr.payload->>'cluster_id') AS cluster_id,
+         BTRIM(corr.payload->>'namespace') AS namespace
+  FROM candidate_digests AS candidate
+  CROSS JOIN LATERAL (
+    SELECT corr_fact.scope_id,
+           corr_fact.generation_id,
+           corr_fact.payload
+    FROM fact_records AS corr_fact
+    WHERE corr_fact.payload->>'source_digest' = candidate.subject_digest` +
+	supplyChainKubernetesCorrelationExactDigestPredicatesSQL("corr_fact") + `
+    OFFSET 0
+  ) AS corr
+  JOIN ingestion_scopes AS corr_scope
+    ON corr_scope.scope_id = corr.scope_id
+   AND corr_scope.active_generation_id = corr.generation_id
+  JOIN scope_generations AS corr_generation
+    ON corr_generation.scope_id = corr.scope_id
+   AND corr_generation.generation_id = corr.generation_id
+  WHERE corr_generation.status = 'active'
+    AND (
+          (
+            COALESCE(cardinality($2::text[]), 0) = 0
+            AND COALESCE(cardinality($3::text[]), 0) = 0
+          )
+          OR corr.scope_id = ANY($3::text[])
+        )
+),
+latest_namespace_envs AS MATERIALIZED (` +
+	supplyChainKubernetesNamespaceLatestActiveSQL(`
+      AND EXISTS (SELECT 1 FROM digest_correlations)`) + `
+)
+SELECT DISTINCT corr.subject_digest,
+                ns.canonical_env
+FROM digest_correlations AS corr
+JOIN latest_namespace_envs AS ns
+  ON ns.cluster_id = corr.cluster_id
+ AND ns.namespace = corr.namespace
+WHERE ns.canonical_env <> ''
+  AND (
+        (
+          COALESCE(cardinality($2::text[]), 0) = 0
+          AND COALESCE(cardinality($3::text[]), 0) = 0
+        )
+        OR ns.ns_scope_id = ANY($3::text[])
+      )
+ORDER BY corr.subject_digest, ns.canonical_env`
+
+// ListSupplyChainImpactKubernetesNamespaceEnvironments resolves digest-keyed
+// canonical #5434 KubernetesNamespace environments for the distinct non-empty
+// subject digests on a findings/explain page (#12160). Results stay strictly
+// keyed by subject digest — never folded into repository runtime context and
+// never fabricating #5426 EnvironmentEvidence.
+func (s PostgresFindingStore) ListSupplyChainImpactKubernetesNamespaceEnvironments(
+	ctx context.Context,
+	subjectDigests []string,
+	allowedRepositoryIDs []string,
+	allowedScopeIDs []string,
+) (map[string][]string, error) {
+	out := make(map[string][]string)
+	if len(subjectDigests) == 0 {
+		return out, nil
+	}
+	seen := make(map[string]struct{}, len(subjectDigests))
+	digests := make([]string, 0, len(subjectDigests))
+	for _, raw := range subjectDigests {
+		digest := strings.TrimSpace(raw)
+		if digest == "" {
+			continue
+		}
+		if _, dup := seen[digest]; dup {
+			continue
+		}
+		seen[digest] = struct{}{}
+		digests = append(digests, digest)
+	}
+	if len(digests) == 0 {
+		return out, nil
+	}
+	if len(digests) > supplyChainImpactFindingMaxLimit {
+		return nil, fmt.Errorf(
+			"supply chain kubernetes namespace environment digests exceed limit %d",
+			supplyChainImpactFindingMaxLimit,
+		)
+	}
+	if s.DB == nil && s.reader == nil {
+		return nil, fmt.Errorf("supply chain impact kubernetes namespace environment database is required")
+	}
+	rows, err := s.queryer().QueryContext(
+		ctx,
+		SelectKubernetesNamespaceEnvironmentsByDigestQuery,
+		array.Of(digests),
+		array.Of(allowedRepositoryIDs),
+		array.Of(allowedScopeIDs),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list supply chain impact kubernetes namespace environments: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var rowCount int
+	for rows.Next() {
+		var digest, canonicalEnv string
+		if err := rows.Scan(&digest, &canonicalEnv); err != nil {
+			return nil, fmt.Errorf("scan supply chain impact kubernetes namespace environment: %w", err)
+		}
+		digest = strings.TrimSpace(digest)
+		canonicalEnv = strings.TrimSpace(canonicalEnv)
+		if digest == "" || canonicalEnv == "" {
+			continue
+		}
+		out[digest] = append(out[digest], canonicalEnv)
+		rowCount++
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read supply chain impact kubernetes namespace environments: %w", err)
+	}
+	trace.SpanFromContext(ctx).SetAttributes(
+		attribute.Int("eshu.query.runtime_context_rows_kubernetes_namespace_env", rowCount),
+	)
 	return out, nil
 }

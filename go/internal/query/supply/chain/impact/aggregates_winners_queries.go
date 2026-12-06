@@ -85,7 +85,7 @@ aggregate_winners AS NOT MATERIALIZED (
     AND ($5 = '' OR w.impact_status = $5)
     AND ($6 = '' OR w.advisory_id = $6)
     AND ($7 = '' OR LOWER((w.ecosystem) COLLATE "C") COLLATE "default" = LOWER(($7) COLLATE "C") COLLATE "default")
-` + supplyChainImpactRuntimeFilterPredicate("w.repository_id", "$8", "$9", "$10") + `
+` + supplyChainImpactRuntimeFilterPredicate("w.repository_id", "w.subject_digest", "$8", "$9", "$10") + `
     AND ($11 = '' OR w.severity_bucket = $11)
     AND (
           $12 = ''
