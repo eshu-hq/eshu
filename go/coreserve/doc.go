@@ -398,14 +398,16 @@
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
 // v0.0.0-20261205232949-4670f146b535 (main commit 4670f146b535), which
-// carries every exported operation, the reader, the code-flow mount seams
-// and admission, the login seam, the CodeGraph handle,
-// MountServiceReportCompose, the Ask serving seam (BuildAsk),
-// MountInvestigationPacketRender, the Prometheus metrics time-series builders,
-// MountServiceIntelligenceReport, MountReportBundleCapture,
-// MountReportBundleValidate, and 449 migration
-// ledger rows (no parent go/v* tag is ever cut), and consumers pin the
-// go/coreserve/vX.Y.Z tag, never a
+// supplies the internal packages backing every exported operation — the
+// admin mutations, readers, code-flow mount seams and admission, login seam,
+// CodeGraph handle, go/internal/cli/support (backing
+// MountServiceReportCompose, MountReportBundleCapture, and
+// MountReportBundleValidate), Ask serving seam (BuildAsk),
+// MountInvestigationPacketRender, Prometheus metrics time-series builders,
+// go/internal/serviceintelhttp (backing MountServiceIntelligenceReport), and
+// 449 migration ledger rows (no parent go/v* tag is ever cut); the v0.9.2
+// wrapper mounts ship in this module commit with no parent re-pin, and
+// consumers pin the go/coreserve/vX.Y.Z tag, never a
 // pseudo-versioned fork. The parent module resolves go/apilib through a
 // replace that dependents never see, so this module requires the go/apilib
 // version the pinned parent commit's go.mod requires, as a direct require

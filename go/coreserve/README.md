@@ -385,29 +385,28 @@ Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
 1. This module's parent require pins the pseudo-version of main commit
-   `4670f146b535` (`v0.0.0-20261205232949-4670f146b535`), which carries
-   all eleven mounts, the collector-failure reader, the
-   `AuthWiringDeps.ProbeHTTPClient` probe seam, the
-   `AuthWiringDeps.LoginHTTPClient` login seam, the code-flow mount
-   seams and admission (cfg-summary plus the pdg-summary /
-   reaching-def / taint-path trio), the code mounts and the `CodeGraph`
-   handle, the eshu#11968 GitHub login state adapter fix, the function
-   EXECUTE grant kind with content probe shapes,
-   `MountServiceReportCompose`, `BuildAsk`,
-   `MountInvestigationPacketRender`, the Prometheus metrics time-series
-   builders, `MountServiceIntelligenceReport`,
-   `MountReportBundleCapture`, `MountReportBundleValidate`, and 449 migration
-   ledger rows, replacing the v0.9.0 pin `2a7f38a1b7d7`, so it builds in
-   a plain checkout with no workspace
-   file. The pinned commit must already be on main; the PR that adds the
-   exports carries the re-pin because the module compiles only against
-   its pin. The parent module resolves `go/apilib` through a
-   `replace` that dependents never see, so this module also requires
-   `github.com/eshu-hq/eshu/go/apilib v0.5.0`, the version the pinned
-   parent commit's `go.mod` requires, as a direct require because
-   `reader.go` returns an apilib type. Without it, `go build` fails on
-   undefined `apilibadmin` symbols from a stale `go/apilib`. Re-check the
-   apilib version on every parent re-pin.
+   `4670f146b535` (`v0.0.0-20261205232949-4670f146b535`), which supplies
+   the internal packages that every mount imports — all eleven admin
+   mutations, the collector-failure reader, the
+   `AuthWiringDeps.ProbeHTTPClient` and `LoginHTTPClient` seams, the
+   code-flow mount seams and admission, the code mounts and `CodeGraph`
+   handle, the eshu#11968 GitHub login state fix, function EXECUTE grants
+   and content probe shapes, `go/internal/cli/support` (backing
+   `MountServiceReportCompose`, `MountReportBundleCapture`, and
+   `MountReportBundleValidate`), `BuildAsk`,
+   `MountInvestigationPacketRender`, the Prometheus metrics builders,
+   `go/internal/serviceintelhttp` (backing `MountServiceIntelligenceReport`),
+   and 449 migration ledger rows (replacing the v0.9.0 pin `2a7f38a1b7d7`),
+   so it builds in a plain checkout with no workspace file. The pinned
+   commit must already be on main; a PR that adds exports over already-pinned
+   internal packages (as `v0.9.2` does) needs no re-pin, whereas a PR that
+   imports newly added internal packages carries the re-pin. The parent
+   module resolves `go/apilib` through a `replace` that dependents never
+   see, so this module also requires `github.com/eshu-hq/eshu/go/apilib v0.5.0`,
+   the version the pinned parent commit's `go.mod` requires, as a direct
+   require because `reader.go` returns an apilib type. Without it, `go build`
+   fails on undefined `apilibadmin` symbols from a stale `go/apilib`.
+   Re-check the apilib version on every parent re-pin.
 2. NO parent `go/v*` tag is cut: it would be irreversible and was never
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
