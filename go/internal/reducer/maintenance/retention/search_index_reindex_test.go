@@ -69,6 +69,16 @@ func TestGenerationRetentionRunnerReindexSelectsHighestIndexBytesOncePerCycleAnd
 				{Partition: "p17", Leaf: "eshu_search_index_terms_p17", TotalBytes: 15 << 30, HeapBytes: 1 << 30, IndexBytes: 14 << 30, EstimatedRows: 10000},
 			},
 		},
+		{
+			Leaves: []PartitionLeafSize{
+				// Both p17 and p08 are now in 24h cooldown; only retained-heap p29 (TotalBytes=41.3GB,
+				// IndexBytes=500MiB, IndexBytes/Rows=512KiB) and dense p03 remain — must trigger 0 reindexes.
+				{Partition: "p29", Leaf: "eshu_search_index_terms_p29", TotalBytes: 41300000000, HeapBytes: 40800000000, IndexBytes: 500 << 20, EstimatedRows: 1000, BytesPerRow: 41300000, Suspect: "page"},
+				{Partition: "p03", Leaf: "eshu_search_index_terms_p03", TotalBytes: 12 << 30, HeapBytes: 4 << 30, IndexBytes: 8 << 30, EstimatedRows: 2 << 20, BytesPerRow: 6144},
+				{Partition: "p08", Leaf: "eshu_search_index_terms_p08", TotalBytes: 9 << 30, HeapBytes: 1 << 30, IndexBytes: 8 << 30, EstimatedRows: 10000},
+				{Partition: "p17", Leaf: "eshu_search_index_terms_p17", TotalBytes: 15 << 30, HeapBytes: 1 << 30, IndexBytes: 14 << 30, EstimatedRows: 10000},
+			},
+		},
 	}}
 	reindexer := &fakePartitionReindexer{}
 	runner := &Runner{
@@ -103,6 +113,50 @@ func TestGenerationRetentionRunnerReindexSelectsHighestIndexBytesOncePerCycleAnd
 	require.NoError(t, err)
 	require.Len(t, reindexer.calls, 2)
 	require.Equal(t, "eshu_search_index_terms_p08", reindexer.calls[1].Leaf)
+
+	// Third poll interval: p17 and p08 are both in 24h cooldown; retained-heap p29 and dense p03 must NOT trigger.
+	now = now.Add(61 * time.Minute)
+	_, err = runner.RunOnce(context.Background())
+	require.NoError(t, err)
+	require.Len(t, reindexer.calls, 2)
+
+	t.Run("isolated_retained_heap_leaf_never_triggers_reindex", func(t *testing.T) {
+		isolatedReindexer := &fakePartitionReindexer{}
+		isolatedRunner := &Runner{
+			Pruner:        &fakeGenerationRetentionPruner{},
+			OrphanSweeper: &fakeOrphanSweeper{},
+			PartitionSizes: &fakePartitionSizesCensuser{results: []PartitionSizesResult{
+				{
+					Leaves: []PartitionLeafSize{
+						// TotalBytes >= 4 GiB and IndexBytes/EstimatedRows >= 8 KiB/row,
+						// but IndexBytes < 4 GiB: eligibility must check IndexBytes, never TotalBytes.
+						{
+							Partition:     "p29",
+							Leaf:          "eshu_search_index_terms_p29",
+							TotalBytes:    41300000000,
+							HeapBytes:     40800000000,
+							IndexBytes:    500 << 20,
+							EstimatedRows: 1000,
+							BytesPerRow:   41300000,
+							Suspect:       "page",
+						},
+					},
+				},
+			}},
+			PartitionReindexer: isolatedReindexer,
+			Config: Config{
+				PollInterval: time.Hour,
+				Policy: Policy{
+					SearchIndexReindexEnabled: true,
+				},
+			},
+			Now: func() time.Time { return now },
+		}
+
+		_, err := isolatedRunner.RunOnce(context.Background())
+		require.NoError(t, err)
+		require.Empty(t, isolatedReindexer.calls)
+	})
 }
 
 func TestGenerationRetentionRunnerReindexCooldownAcrossOutcomesAndStaleStatsContinue(t *testing.T) {
