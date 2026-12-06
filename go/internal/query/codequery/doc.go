@@ -36,7 +36,7 @@
 // records the backend error on the handler span; the error text never reaches
 // the response body (#7674). A stale or timed-out PostgreSQL reader or a graph
 // verdict answers the retryable 503/504 through
-// querycontract.WriteGraphReadError, a configuration-state sentinel answers
+// tracing.WriteGraphReadError, a configuration-state sentinel answers
 // 503 with its own fixed text, and a client cancel answers 499 with no span
 // error.
 //

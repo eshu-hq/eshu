@@ -38,10 +38,26 @@ const ClientCanceledEvent = "eshu.request.client_canceled"
 // still a server fault.
 //
 // Call it last, after the route's own 503 verdicts,
-// querycontract.WriteGraphReadError, and the route's own 400 sentinels.
+// tracing.WriteGraphReadError, and the route's own 400 sentinels.
 func WriteServerFailure(w http.ResponseWriter, r *http.Request, err error, status int, message string) {
 	status = markServerFailure(r.Context(), err, status, message)
 	querycontract.WriteError(w, status, message)
+}
+
+// WriteGraphReadError delegates HTTP contract mapping and writing to
+// querycontract.WriteGraphReadError and records a shared-snapshot export
+// refusal (querycontract.IsSnapshotExportRefused) on the active request span
+// with Error status, keeping OpenTelemetry out of querycontract (#7957, #12136).
+func WriteGraphReadError(w http.ResponseWriter, r *http.Request, err error, capability string) bool {
+	if !querycontract.WriteGraphReadError(w, r, err, capability) {
+		return false
+	}
+	if querycontract.IsSnapshotExportRefused(err) {
+		span := trace.SpanFromContext(r.Context())
+		span.RecordError(err)
+		span.SetStatus(codes.Error, querycontract.SnapshotExportUnqualifiedReason)
+	}
+	return true
 }
 
 // ServerFailureEnvelope is WriteServerFailure for a seam that returns an

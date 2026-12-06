@@ -4,10 +4,20 @@
 package impact
 
 import (
+	"context"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // traceFailureWorkload is the resolved service context the deployment-trace
@@ -199,5 +209,59 @@ func TestImpactChangeSurfaceNotGrantedKeepsNotFound(t *testing.T) {
 		if rec.Code != http.StatusNotFound || !containsDetail(rec.Body.Bytes(), want) {
 			t.Fatalf("%s: status = %d, body = %s; want 404 with %q", path, rec.Code, rec.Body.String(), want)
 		}
+	}
+}
+
+// TestImpactCodeSurfaceSnapshotExportRefusalMarksRequestSpan proves every
+// impact handler calling tracing.WriteGraphReadError on a shared-snapshot
+// export refusal answers 503 with no Retry-After and records the refusal on
+// its request span (#7957, #12136). Not parallel because it swaps queryHandlerTracer.
+func TestImpactCodeSurfaceSnapshotExportRefusalMarksRequestSpan(t *testing.T) {
+	refusal := fmt.Errorf("code surface: %w", db.ErrSnapshotExportUnqualified)
+	handler := &Handler{
+		CodeSurface: stubImpactCodeSurface{err: refusal},
+		Profile:     querycontract.ProfileProduction,
+	}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	for _, path := range []string{
+		"/api/v0/impact/change-surface/investigate",
+		"/api/v0/impact/pre-change",
+		"/api/v0/impact/developer-change-plan",
+	} {
+		t.Run(path, func(t *testing.T) {
+			spans := tracetest.NewSpanRecorder()
+			provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans))
+			t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+			previous := queryHandlerTracer
+			queryHandlerTracer = provider.Tracer("impact-snapshot-export-test")
+			t.Cleanup(func() { queryHandlerTracer = previous })
+
+			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"target":"workload:orders-api","target_type":"service"}`))
+			req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want 503; body=%s", rec.Code, rec.Body.String())
+			}
+			if got := rec.Header().Get("Retry-After"); got != "" {
+				t.Fatalf("Retry-After = %q on permanent refusal", got)
+			}
+			marked := false
+			for _, ended := range spans.Ended() {
+				if ended.Name() == telemetry.SpanQueryChangeSurfaceInvestigation &&
+					ended.Status().Code == codes.Error &&
+					ended.Status().Description == querycontract.SnapshotExportUnqualifiedReason &&
+					len(ended.Events()) > 0 {
+					marked = true
+				}
+			}
+			if !marked {
+				t.Fatalf("%s span not marked Error/%q with exception event; spans=%+v",
+					telemetry.SpanQueryChangeSurfaceInvestigation, querycontract.SnapshotExportUnqualifiedReason, spans.Ended())
+			}
+		})
 	}
 }

@@ -9,9 +9,6 @@ import (
 	"fmt"
 	"net/http"
 
-	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/trace"
-
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -169,21 +166,26 @@ type graphReadHTTPError struct {
 // in place.
 //
 // A shared-snapshot refusal (db.ErrSnapshotExportUnqualified, #7957) is a
-// permanent 503 with no hint. It is a server-side configuration fault an
-// operator must fix, so it is also recorded on the request span with Error
-// status, as the route's own 500 path would.
+// permanent 503 with no hint. This function performs pure HTTP response
+// formatting without OpenTelemetry dependencies; request handlers that also
+// need the refusal recorded on the active request span call
+// internal/query/tracing.WriteGraphReadError, which checks IsSnapshotExportRefused
+// (#12136).
 func WriteGraphReadError(w http.ResponseWriter, r *http.Request, err error, capability string) bool {
 	status, errEnv, ok := GraphReadErrorEnvelope(err, capability)
 	if !ok {
 		return false
 	}
-	if errors.Is(err, db.ErrSnapshotExportUnqualified) {
-		span := trace.SpanFromContext(r.Context())
-		span.RecordError(err)
-		span.SetStatus(codes.Error, SnapshotExportUnqualifiedReason)
-	}
 	WriteErrorEnvelope(w, r, status, errEnv)
 	return true
+}
+
+// IsSnapshotExportRefused reports whether err is a shared-snapshot export
+// qualification refusal (db.ErrSnapshotExportUnqualified, #7957). Request
+// tracing helpers use this predicate to mark the request span when formatting
+// the response outside querycontract.
+func IsSnapshotExportRefused(err error) bool {
+	return errors.Is(err, db.ErrSnapshotExportUnqualified)
 }
 
 // GraphReadErrorEnvelope returns the same stable status and error envelope that

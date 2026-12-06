@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/code"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/entity"
+	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
 
 // The codemodel.RubyRailsControllerActionRootKind constant split to
@@ -186,10 +187,11 @@ func WriteContractError(
 }
 
 // WriteGraphReadError writes the stable HTTP contract for a bounded
-// graph-read availability error. It returns false without touching the
-// response when err is not one of the shared graph-read errors.
+// graph-read availability error and marks the request span on shared-snapshot
+// refusals. It returns false without touching the response when err is not one
+// of the shared graph-read errors.
 func WriteGraphReadError(w http.ResponseWriter, r *http.Request, err error, capability string) bool {
-	return querycontract.WriteGraphReadError(w, r, err, capability)
+	return tracing.WriteGraphReadError(w, r, err, capability)
 }
 
 // ReadJSON decodes a JSON request body into v.
