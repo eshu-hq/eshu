@@ -294,7 +294,7 @@ func hasRawUnreceiptedScannerEvidence(envelopes []facts.Envelope) bool {
 	for _, env := range envelopes {
 		switch env.FactKind {
 		case chain.VulnerabilityOSPackageFactKind, facts.ScannerWorkerAnalysisFactKind,
-			facts.ScannerWorkerWarningFactKind, chain.VulnerabilityWarningFactKind:
+			facts.ScannerWorkerWarningFactKind:
 			if !env.IsTombstone {
 				return true
 			}
