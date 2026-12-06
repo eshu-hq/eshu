@@ -56,6 +56,7 @@ type ReindexReport struct {
 	BytesReclaimed   int64
 	Duration         time.Duration
 	Outcome          ReindexOutcome
+	CleanupErr       error
 }
 
 type catalogIdent struct {
@@ -235,7 +236,7 @@ func runLockedReindex(
 	_, reindexErr := session.ExecContext(execCtx, reindexIndexConcurrentlyQuery(pk.schema, pk.name))
 	execCancel()
 	if reindexErr != nil {
-		cleanupInvalidIndexesAfterFailure(ctx, openSession, session, leaf, canonicalLeaf, timeoutsDirty, closed)
+		report.CleanupErr = cleanupInvalidIndexesAfterFailure(ctx, openSession, session, leaf, canonicalLeaf, timeoutsDirty, closed)
 		report.Outcome = ReindexOutcomeFailed
 		report.Duration = time.Since(started)
 		return report, fmt.Errorf("search index partition reindex %s: %w", canonicalLeaf, reindexErr)
@@ -262,14 +263,17 @@ func cleanupInvalidIndexesAfterFailure(
 	canonicalLeaf string,
 	timeoutsDirty *bool,
 	closed *bool,
-) {
+) error {
 	cleanupCtx, cleanupCancel := context.WithTimeout(context.WithoutCancel(ctx), reindexCleanupTimeout)
 	defer cleanupCancel()
 
-	if err := setSessionTimeouts(cleanupCtx, session, reindexCleanupTimeout); err == nil {
-		if dropErr := dropInvalidReindexIndexes(cleanupCtx, session, leaf); dropErr == nil {
-			return
-		}
+	var primaryErr error
+	if err := setSessionTimeouts(cleanupCtx, session, reindexCleanupTimeout); err != nil {
+		primaryErr = fmt.Errorf("primary cleanup set timeouts: %w", err)
+	} else if dropErr := dropInvalidReindexIndexes(cleanupCtx, session, leaf); dropErr != nil {
+		primaryErr = fmt.Errorf("primary cleanup drop invalid indexes: %w", dropErr)
+	} else {
+		return nil
 	}
 
 	// If client cancellation killed the underlying transport, close this
@@ -282,13 +286,16 @@ func cleanupInvalidIndexesAfterFailure(
 
 	fallback, err := openSession(cleanupCtx)
 	if err != nil {
-		return
+		return fmt.Errorf("cleanup invalid indexes after failure: %w", errors.Join(primaryErr, fmt.Errorf("fallback open session: %w", err)))
 	}
 	defer func() { _ = fallback.Close() }()
 
-	locked := acquireCleanupAdvisoryLock(cleanupCtx, fallback, canonicalLeaf)
+	locked, lockErr := acquireCleanupAdvisoryLock(cleanupCtx, fallback, canonicalLeaf)
+	if lockErr != nil {
+		return fmt.Errorf("cleanup invalid indexes after failure: %w", errors.Join(primaryErr, fmt.Errorf("fallback acquire advisory lock: %w", lockErr)))
+	}
 	if !locked {
-		return
+		return fmt.Errorf("cleanup invalid indexes after failure: %w", errors.Join(primaryErr, errors.New("fallback acquire advisory lock: busy after retries")))
 	}
 	defer func() {
 		if resetErr := resetSessionTimeouts(cleanupCtx, fallback); resetErr != nil {
@@ -302,30 +309,33 @@ func cleanupInvalidIndexesAfterFailure(
 
 	if err := setSessionTimeouts(cleanupCtx, fallback, reindexCleanupTimeout); err != nil {
 		fallback.Taint()
-		return
+		return fmt.Errorf("cleanup invalid indexes after failure: %w", errors.Join(primaryErr, fmt.Errorf("fallback set timeouts: %w", err)))
 	}
-	_ = dropInvalidReindexIndexes(cleanupCtx, fallback, leaf)
+	if dropErr := dropInvalidReindexIndexes(cleanupCtx, fallback, leaf); dropErr != nil {
+		return fmt.Errorf("cleanup invalid indexes after failure: %w", errors.Join(primaryErr, fmt.Errorf("fallback drop invalid indexes: %w", dropErr)))
+	}
+	return nil
 }
 
-func acquireCleanupAdvisoryLock(ctx context.Context, session reindexSession, canonicalLeaf string) bool {
+func acquireCleanupAdvisoryLock(ctx context.Context, session reindexSession, canonicalLeaf string) (bool, error) {
 	for attempt := 0; attempt < 20; attempt++ {
 		locked, err := tryLockReindex(ctx, session, canonicalLeaf)
 		if err != nil {
 			session.Taint()
-			return false
+			return false, err
 		}
 		if locked {
-			return true
+			return true, nil
 		}
 		timer := time.NewTimer(50 * time.Millisecond)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return false
+			return false, ctx.Err()
 		case <-timer.C:
 		}
 	}
-	return false
+	return false, nil
 }
 
 func resolveTermsLeaf(ctx context.Context, q db.Queryer, leafArg string) (catalogIdent, error) {

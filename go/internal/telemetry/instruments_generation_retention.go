@@ -219,7 +219,7 @@ func registerSearchIndexPartitionReindexInstruments(meter metric.Meter, inst *In
 	var err error
 	if inst.SearchIndexPartitionReindexRuns, err = meter.Int64Counter(
 		"eshu_dp_search_index_partition_reindex_total",
-		metric.WithDescription("Automated search index terms PK reindex attempts, by partition (p00-p63) and closed outcome (reindexed, failed, skipped_lock_held, skipped_advisory_busy, skipped_stale_stats)"),
+		metric.WithDescription("Automated search index terms PK reindex attempts, by partition (p00-p63) and closed outcome (reindexed, failed, skipped_lock_held, skipped_advisory_busy, skipped_stale_stats, skipped_max_index_bytes)"),
 		metric.WithUnit("{run}"),
 	); err != nil {
 		return fmt.Errorf("register SearchIndexPartitionReindexRuns counter: %w", err)

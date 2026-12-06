@@ -16,12 +16,20 @@ const (
 	DefaultReindexTimeout = 30 * time.Minute
 
 	// DefaultReindexCooldown spaces repeat reindex attempts per leaf after any
-	// attempt (reindexed, failed, lock_held, or advisory_busy).
+	// attempt (reindexed, failed, skipped_lock_held, skipped_advisory_busy, or
+	// skipped_max_index_bytes).
 	DefaultReindexCooldown = 24 * time.Hour
 
 	// DefaultReindexMinIndexBytes is the minimum leaf PK/index size (4 GiB)
 	// before automated reindex triggers.
 	DefaultReindexMinIndexBytes = PartitionSizeWarnTotalBytes
+
+	// DefaultReindexMaxIndexBytes caps the maximum catalog PK index size
+	// (256 GiB) that automated reindex will touch before skipping with
+	// outcome="skipped_max_index_bytes". REINDEX INDEX CONCURRENTLY builds _ccnew
+	// proportional to live rows rather than dead pages, while this cap provides
+	// an explicit upper-bound operator safety guard.
+	DefaultReindexMaxIndexBytes = int64(256) << 30
 
 	// DefaultReindexMinIndexBytesPerRow is the minimum IndexBytes/EstimatedRows
 	// ratio (8 KiB/row) before automated reindex triggers.

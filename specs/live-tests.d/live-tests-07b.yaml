@@ -175,3 +175,8 @@ tests:
     class: verified_scheduled
     reason: "#12152: postgres-scheduled containerimage group; proves migration 425 last_set_id partial index validity, protection of active_set_id, last_set_id (with active_set_id NULL), and young grace-window sets, bounded child-before-parent deletion, and wait-free SKIP LOCKED lock_busy skipping on live PostgreSQL 18"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/search/index/retention/reindex_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11944 Stage 2: postgres-scheduled search_index_retention group; proves REINDEX INDEX CONCURRENTLY bloated PK shrink, exact lexical and parity preservation, concurrent read/write non-blocking, lock_busy skip, invalid index cleanup, and zero-row vs stale-stats admission on live PostgreSQL 18"
+    runner: postgres-scheduled

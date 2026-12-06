@@ -98,17 +98,15 @@ type Policy struct {
 	// SearchIndexReindexEnabled opts into automated online per-leaf PK
 	// REINDEX INDEX CONCURRENTLY (#11944 Stage 2).
 	SearchIndexReindexEnabled bool
-	// SearchIndexReindexTimeout bounds one REINDEX INDEX CONCURRENTLY run;
-	// unset (<= 0) uses 30m.
+	// SearchIndexReindexTimeout bounds one REINDEX run; unset (<= 0) uses 30m.
 	SearchIndexReindexTimeout time.Duration
-	// SearchIndexReindexCooldown bounds repeat attempts on the same leaf;
-	// unset (<= 0) uses 24h.
+	// SearchIndexReindexCooldown spaces repeat attempts per leaf; unset (<= 0) uses 24h.
 	SearchIndexReindexCooldown time.Duration
-	// SearchIndexReindexMinIndexBytes sets the minimum PK index byte size to
-	// admit a leaf; unset (<= 0) uses 4 GiB.
+	// SearchIndexReindexMinIndexBytes sets the minimum PK bytes to admit a leaf (<= 0 uses 4 GiB).
 	SearchIndexReindexMinIndexBytes int64
-	// SearchIndexReindexMinIndexBytesPerRow sets the minimum PK index bytes per
-	// estimated row to admit a leaf; unset (<= 0) uses 8 KiB.
+	// SearchIndexReindexMaxIndexBytes caps PK bytes automated REINDEX may touch (<= 0 uses 256 GiB).
+	SearchIndexReindexMaxIndexBytes int64
+	// SearchIndexReindexMinIndexBytesPerRow sets minimum PK bytes/row (<= 0 uses 8 KiB).
 	SearchIndexReindexMinIndexBytesPerRow int64
 }
 

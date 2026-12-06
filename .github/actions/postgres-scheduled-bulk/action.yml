@@ -258,6 +258,29 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Create fresh search_index_retention database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_search_index_retention_scheduled'
+    - name: Run search_index_retention proofs
+      working-directory: go
+      env:
+        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_search_index_retention_scheduled?sslmode=disable
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group search_index_retention)"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/search/index/retention -run "${selector}" | tee "${RUNNER_TEMP}/search_index_retention.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/search_index_retention.jsonl" --group search_index_retention
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Upload bulk proof streams
       if: always()
       uses: actions/upload-artifact@v4
@@ -275,5 +298,6 @@ runs:
           ${{ runner.temp }}/container_image_retention.jsonl
           ${{ runner.temp }}/containerimage.jsonl
           ${{ runner.temp }}/supply_chain_index.jsonl
+          ${{ runner.temp }}/search_index_retention.jsonl
         if-no-files-found: error
         retention-days: 14

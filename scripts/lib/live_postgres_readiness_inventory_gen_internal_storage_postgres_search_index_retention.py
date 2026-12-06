@@ -36,12 +36,6 @@ TABLE = {
             "TestOrphanSweepLiveSweepsALateWriter",
             "TestOrphanLiveUnknownScopeWriteIsRejected",
         ),
-        "go/internal/storage/postgres/search/index/retention/reindex_live_test.go": (
-            "TestReindexLiveShrinksBloatedPKPreservesParityAndLexicalSearch",
-            "TestReindexLiveAllowsConcurrentReadsAndWritesAndSkipsLockedOrBusy",
-            "TestReindexLiveCleansPreExistingAndMidFlightInvalidIndexes",
-            "TestReindexLiveZeroRowEmptyVsStaleStatsNonEmpty",
-        ),
         "go/internal/storage/postgres/search/index/retention/sweep_live_test.go": (
             "TestSweepSupersededLiveKeepsTheActiveReaderUnchanged",
             "TestSweepSupersededLiveSkipsPinnedAndInflight",

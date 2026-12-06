@@ -561,6 +561,9 @@ func TestReindexPartitionFallbackCleanupAfterPrimaryFailure(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected error from failed REINDEX")
 			}
+			if report.CleanupErr != nil {
+				t.Fatalf("expected nil CleanupErr when fallback cleanup succeeds, got %v", report.CleanupErr)
+			}
 			if report.Outcome != ReindexOutcomeFailed {
 				t.Fatalf("Outcome = %q, want %q", report.Outcome, ReindexOutcomeFailed)
 			}
@@ -688,4 +691,121 @@ func TestReindexPartitionZeroRowProbesEmptyVsNonEmpty(t *testing.T) {
 			{setting: "statement_timeout", value: "0", ctxActive: true},
 		})
 	})
+}
+
+func TestReindexPartitionSurfacesCleanupFailureWithoutMaskingReindexError(t *testing.T) {
+	t.Parallel()
+
+	sentinelReindexErr := errors.New("reindex statement timed out")
+	sentinelPrimaryErr := errors.New("primary cleanup broken")
+	sentinelFallbackErr := errors.New("fallback cleanup broken")
+
+	cases := []struct {
+		name               string
+		primaryDropErr     bool
+		fallbackOpenErr    bool
+		fallbackLockErr    bool
+		fallbackTimeoutErr bool
+		fallbackDropErr    bool
+	}{
+		{name: "primary_timeout_fail_and_fallback_open_fail", fallbackOpenErr: true},
+		{name: "primary_drop_fail_and_fallback_lock_fail", primaryDropErr: true, fallbackLockErr: true},
+		{name: "primary_timeout_fail_and_fallback_timeout_fail", fallbackTimeoutErr: true},
+		{name: "primary_drop_fail_and_fallback_drop_fail", primaryDropErr: true, fallbackDropErr: true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			afterReindex := false
+			primary := &scriptedReindexSession{
+				answer: func(_ int, _ context.Context, query string, _ []any) ([][]any, error) {
+					switch {
+					case strings.Contains(query, "FROM pg_inherits") && !strings.Contains(query, "pg_index"):
+						return [][]any{{"public", "eshu_search_index_terms_p29"}}, nil
+					case query == tryReindexLockQuery:
+						return [][]any{{true}}, nil
+					case strings.Contains(query, "FROM pg_locks"):
+						return [][]any{{false}}, nil
+					case strings.Contains(query, "AND idx.indisprimary") && strings.Contains(query, "AND idx.indisvalid"):
+						return [][]any{{"public", "eshu_search_index_terms_p29_pkey"}}, nil
+					case strings.Contains(query, "pg_relation_size"):
+						return [][]any{{int64(8 << 30)}}, nil
+					case strings.Contains(query, "NOT idx.indisprimary"):
+						if afterReindex && tc.primaryDropErr {
+							return nil, sentinelPrimaryErr
+						}
+						return nil, nil
+					default:
+						return nil, nil
+					}
+				},
+				execErr: func(_ int, _ context.Context, query string, _ []any) error {
+					if strings.HasPrefix(query, "REINDEX INDEX CONCURRENTLY") {
+						afterReindex = true
+						return sentinelReindexErr
+					}
+					if afterReindex && !tc.primaryDropErr && query == setLockTimeoutSessionQuery {
+						return sentinelPrimaryErr
+					}
+					return nil
+				},
+			}
+
+			fallback := &scriptedReindexSession{
+				answer: func(_ int, _ context.Context, query string, _ []any) ([][]any, error) {
+					switch {
+					case query == tryReindexLockQuery:
+						if tc.fallbackLockErr {
+							return nil, sentinelFallbackErr
+						}
+						return [][]any{{true}}, nil
+					case strings.Contains(query, "NOT idx.indisprimary"):
+						if tc.fallbackDropErr {
+							return nil, sentinelFallbackErr
+						}
+						return [][]any{{"public", "eshu_search_index_terms_p29_pkey_ccnew"}}, nil
+					case query == unlockReindexQuery:
+						return [][]any{{true}}, nil
+					default:
+						return nil, nil
+					}
+				},
+				execErr: func(_ int, _ context.Context, query string, _ []any) error {
+					if tc.fallbackTimeoutErr && query == setLockTimeoutSessionQuery {
+						return sentinelFallbackErr
+					}
+					return nil
+				},
+			}
+
+			openCount := 0
+			report, err := reindexPartitionWithOpener(context.Background(), func(context.Context) (reindexSession, error) {
+				openCount++
+				if openCount == 1 {
+					return primary, nil
+				}
+				if tc.fallbackOpenErr {
+					return nil, sentinelFallbackErr
+				}
+				return fallback, nil
+			}, ReindexRequest{Leaf: "eshu_search_index_terms_p29", EstimatedRows: 100})
+
+			if !errors.Is(err, sentinelReindexErr) {
+				t.Fatalf("expected original reindex error %v, got %v", sentinelReindexErr, err)
+			}
+			if report.Outcome != ReindexOutcomeFailed {
+				t.Fatalf("Outcome = %q, want %q", report.Outcome, ReindexOutcomeFailed)
+			}
+			if report.CleanupErr == nil {
+				t.Fatal("expected non-nil report.CleanupErr when both primary and fallback cleanup fail")
+			}
+			if !errors.Is(report.CleanupErr, sentinelPrimaryErr) {
+				t.Fatalf("CleanupErr %v does not wrap primary error %v", report.CleanupErr, sentinelPrimaryErr)
+			}
+			if !errors.Is(report.CleanupErr, sentinelFallbackErr) {
+				t.Fatalf("CleanupErr %v does not wrap fallback error %v", report.CleanupErr, sentinelFallbackErr)
+			}
+		})
+	}
 }

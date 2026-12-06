@@ -77,10 +77,12 @@ sequenceDiagram
 - Size census & online PK reindex (#10874, #11944 Stage 2):
   `TakePartitionSizeCensus`, `PartitionSize` (`IndexBytesPerRow`),
   `ReindexPartition(ctx, ConnOpener, ReindexRequest) (ReindexReport, error)`,
-  `ConnOpener`, `ReindexOutcome` (`reindexed`, `skipped_lock_held`,
-  `skipped_advisory_busy`, `skipped_stale_stats`, `failed`),
-  `DefaultReindexTimeout` (`30m`), `DefaultReindexCooldown` (`24h`),
+  `ConnOpener`, `ReindexReport` (carries `CleanupErr` if post-failure cleanup
+  fails on both primary and fallback connections), `ReindexOutcome` (`reindexed`,
+  `skipped_lock_held`, `skipped_advisory_busy`, `skipped_stale_stats`,
+  `failed`), `DefaultReindexTimeout` (`30m`), `DefaultReindexCooldown` (`24h`),
   `DefaultReindexMinIndexBytes` (`4 GiB`),
+  `DefaultReindexMaxIndexBytes` (`256 GiB`),
   `DefaultReindexMinIndexBytesPerRow` (`8 KiB`).
 
 See `doc.go` for the contract.

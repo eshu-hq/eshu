@@ -49,8 +49,12 @@ side-runner startup loop in the reducer root.
   `SearchIndexReindexResult` — the #11944 Stage 2 bounded online per-leaf PK
   reclaimer (`search_index_reindex.go`); `Runner.PartitionReindexer` runs
   immediately after `censusPartitionSizesIfDue` on the same due cadence when
-  `Policy.SearchIndexReindexEnabled` holds, picks at most one leaf (highest
-  `IndexBytes` first) per poll interval under per-leaf cooldown (default 24h)
+  `Policy.SearchIndexReindexEnabled` holds (off by default), picks at most one
+  leaf (highest `IndexBytes` first within
+  `SearchIndexReindexMinIndexBytes`..`SearchIndexReindexMaxIndexBytes`) per
+  poll interval under per-leaf cooldown (default 24h); leaves above
+  `SearchIndexReindexMaxIndexBytes` emit `skipped_max_index_bytes` and enter
+  cooldown without consuming another leaf's slot
 
 See `doc.go` for the full contract.
 
@@ -104,8 +108,8 @@ Never `internal/reducer`.
   `eshu_dp_search_index_partition_reindex_total{partition,outcome}`,
   `eshu_dp_search_index_partition_reindex_bytes_reclaimed_total{partition}`,
   `eshu_dp_search_index_partition_reindex_duration_seconds{partition,outcome}`
-  (#11944 Stage 2; phase `reindex_search_index_partition`, failure reason
-  `search_index_partition_reindex`)
+  (#11944 Stage 2; phase `reindex_search_index_partition`, failure reasons
+  `search_index_partition_reindex` and `search_index_partition_reindex_cleanup`)
 - Spans: none here; the drain runs inline in the side-runner goroutine, and
   the relationship sweep's pass span `generation_retention.relationship_sweep`
   is opened by the storage leaf (`storage/postgres/retention/relationships`)
@@ -129,9 +133,12 @@ Never `internal/reducer`.
   rows_swept, generations_swept, skipped, batches, capped) and ERROR
   `generation retention relationship sweep failed` (#10823; the per-batch
   lines come from the storage leaf); `generation retention search index
-  partition reindex completed` / `skipped` / `failed` (`partition`, `leaf`,
-  `index_bytes_before`, `index_bytes_after`, `bytes_reclaimed`,
-  `duration_seconds`, `outcome`, #11944 Stage 2)
+  partition reindex completed` / `skipped` / `skipped: index size exceeds max
+  guard` / `failed` (`partition`, `leaf`, `index_bytes_before`,
+  `index_bytes_after`, `bytes_reclaimed`, `duration_seconds`, `outcome`,
+  `index_bytes`, `max_index_bytes`) and WARN `generation retention search
+  index partition invalid index cleanup failed` (`partition`, `leaf`,
+  `cleanup_error`, #11944 Stage 2)
 
 ## Gotchas / invariants
 

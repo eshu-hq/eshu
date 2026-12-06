@@ -18,19 +18,22 @@ import (
 )
 
 const (
-	phaseReindexSearchIndexPartition  = "reindex_search_index_partition"
-	reasonSearchIndexPartitionReindex = "search_index_partition_reindex"
+	phaseReindexSearchIndexPartition         = "reindex_search_index_partition"
+	reasonSearchIndexPartitionReindex        = "search_index_partition_reindex"
+	reasonSearchIndexPartitionReindexCleanup = "search_index_partition_reindex_cleanup"
 
 	defaultSearchIndexReindexTimeout             = 30 * time.Minute
 	defaultSearchIndexReindexCooldown            = 24 * time.Hour
 	defaultSearchIndexReindexMinIndexBytes       = int64(4) << 30
+	defaultSearchIndexReindexMaxIndexBytes       = int64(256) << 30
 	defaultSearchIndexReindexMinIndexBytesPerRow = int64(8) << 10
 
-	reindexOutcomeReindexed           = "reindexed"
-	reindexOutcomeSkippedLockHeld     = "skipped_lock_held"
-	reindexOutcomeSkippedAdvisoryBusy = "skipped_advisory_busy"
-	reindexOutcomeSkippedStaleStats   = "skipped_stale_stats"
-	reindexOutcomeFailed              = "failed"
+	reindexOutcomeReindexed            = "reindexed"
+	reindexOutcomeSkippedLockHeld      = "skipped_lock_held"
+	reindexOutcomeSkippedAdvisoryBusy  = "skipped_advisory_busy"
+	reindexOutcomeSkippedStaleStats    = "skipped_stale_stats"
+	reindexOutcomeSkippedMaxIndexBytes = "skipped_max_index_bytes"
+	reindexOutcomeFailed               = "failed"
 )
 
 // SearchIndexReindexRequest bounds one automated online PK REINDEX INDEX
@@ -50,6 +53,7 @@ type SearchIndexReindexResult struct {
 	BytesReclaimed   int64
 	Duration         time.Duration
 	Outcome          string
+	CleanupErr       error
 }
 
 // PartitionReindexer runs an online per-leaf REINDEX INDEX CONCURRENTLY pass
@@ -80,6 +84,10 @@ func (r *Runner) reindexSearchIndexPartitionIfDue(
 	if minIndexBytes <= 0 {
 		minIndexBytes = defaultSearchIndexReindexMinIndexBytes
 	}
+	maxIndexBytes := policy.SearchIndexReindexMaxIndexBytes
+	if maxIndexBytes <= 0 {
+		maxIndexBytes = defaultSearchIndexReindexMaxIndexBytes
+	}
 	minIndexBytesPerRow := policy.SearchIndexReindexMinIndexBytesPerRow
 	if minIndexBytesPerRow <= 0 {
 		minIndexBytesPerRow = defaultSearchIndexReindexMinIndexBytesPerRow
@@ -95,6 +103,13 @@ func (r *Runner) reindexSearchIndexPartitionIfDue(
 			r.lastSearchIndexReindex = make(map[string]time.Time)
 		}
 		key := reindexCooldownKey(cand)
+		if cand.IndexBytes > maxIndexBytes {
+			// Skip oversized leaves safely without running DDL or consuming
+			// another eligible leaf's cycle slot, and cool down per leaf.
+			r.lastSearchIndexReindex[key] = r.now()
+			r.recordSearchIndexReindexSkippedMaxIndexBytes(ctx, cand, maxIndexBytes)
+			continue
+		}
 
 		started := time.Now()
 		res, err := r.PartitionReindexer.ReindexSearchIndexPartition(ctx, SearchIndexReindexRequest{
@@ -230,6 +245,29 @@ func (r *Runner) recordSearchIndexReindexSuccess(ctx context.Context, res Search
 	r.Logger.WarnContext(ctx, "generation retention search index partition reindex skipped", attrs...)
 }
 
+func (r *Runner) recordSearchIndexReindexSkippedMaxIndexBytes(ctx context.Context, cand PartitionLeafSize, maxIndexBytes int64) {
+	partition := cmp.Or(cand.Partition, cand.Leaf)
+	leafName := cmp.Or(cand.Leaf, cand.Partition)
+	if r.Instruments != nil && r.Instruments.SearchIndexPartitionReindexRuns != nil {
+		r.Instruments.SearchIndexPartitionReindexRuns.Add(ctx, 1, metric.WithAttributes(
+			attribute.String("partition", partition),
+			attribute.String("outcome", reindexOutcomeSkippedMaxIndexBytes),
+		))
+	}
+	if r.Logger != nil {
+		r.Logger.WarnContext(
+			ctx,
+			"generation retention search index partition reindex skipped: index size exceeds max guard",
+			slog.String("partition", partition),
+			slog.String("leaf", leafName),
+			slog.Int64("index_bytes", cand.IndexBytes),
+			slog.Int64("max_index_bytes", maxIndexBytes),
+			slog.String("outcome", reindexOutcomeSkippedMaxIndexBytes),
+			telemetry.PhaseAttr(telemetry.PhaseReduction),
+		)
+	}
+}
+
 func (r *Runner) recordSearchIndexReindexFailure(ctx context.Context, res SearchIndexReindexResult, err error) {
 	durSeconds := res.Duration.Seconds()
 	if r.Instruments != nil {
@@ -254,6 +292,11 @@ func (r *Runner) recordSearchIndexReindexFailure(ctx context.Context, res Search
 			r.Instruments.GenerationRetentionFailures.Add(ctx, 1, metric.WithAttributes(
 				attribute.String("reason", reasonSearchIndexPartitionReindex),
 			))
+			if res.CleanupErr != nil {
+				r.Instruments.GenerationRetentionFailures.Add(ctx, 1, metric.WithAttributes(
+					attribute.String("reason", reasonSearchIndexPartitionReindexCleanup),
+				))
+			}
 		}
 	}
 	if r.Logger != nil {
@@ -271,5 +314,16 @@ func (r *Runner) recordSearchIndexReindexFailure(ctx context.Context, res Search
 			telemetry.FailureClassAttr("generation_retention_search_index_partition_reindex_error"),
 			telemetry.PhaseAttr(telemetry.PhaseReduction),
 		)
+		if res.CleanupErr != nil {
+			r.Logger.WarnContext(
+				ctx,
+				"generation retention search index partition invalid index cleanup failed",
+				slog.String("partition", res.Partition),
+				slog.String("leaf", res.Leaf),
+				slog.String("cleanup_error", res.CleanupErr.Error()),
+				telemetry.FailureClassAttr("generation_retention_search_index_partition_reindex_cleanup_error"),
+				telemetry.PhaseAttr(telemetry.PhaseReduction),
+			)
+		}
 	}
 }

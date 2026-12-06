@@ -61,6 +61,7 @@ const (
 	generationRetentionSearchIndexReindexTimeoutEnv             = "ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_TIMEOUT"
 	generationRetentionSearchIndexReindexCooldownEnv            = "ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_COOLDOWN"
 	generationRetentionSearchIndexReindexMinIndexBytesEnv       = "ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MIN_INDEX_BYTES"
+	generationRetentionSearchIndexReindexMaxIndexBytesEnv       = "ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MAX_INDEX_BYTES"
 	generationRetentionSearchIndexReindexMinIndexBytesPerRowEnv = "ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MIN_INDEX_BYTES_PER_ROW"
 
 	generationLivenessEnabledEnv            = "ESHU_GENERATION_LIVENESS_ENABLED"
@@ -601,11 +602,73 @@ func loadPositiveInt64OrDefault(getenv func(string) string, key string, defaultV
 }
 
 func applySearchIndexReindexPolicy(getenv func(string) string, policy *retention.Policy) {
-	policy.SearchIndexReindexEnabled = loadBoolOrDefault(getenv, generationRetentionSearchIndexReindexEnabledEnv, true)
+	enabled := false
+	if raw := strings.TrimSpace(getenv(generationRetentionSearchIndexReindexEnabledEnv)); raw != "" {
+		if parsed, err := strconv.ParseBool(raw); err == nil {
+			enabled = parsed
+		}
+	}
+	policy.SearchIndexReindexEnabled = enabled
 	policy.SearchIndexReindexTimeout = loadDurationOrDefault(getenv, generationRetentionSearchIndexReindexTimeoutEnv, indexretention.DefaultReindexTimeout)
 	policy.SearchIndexReindexCooldown = loadDurationOrDefault(getenv, generationRetentionSearchIndexReindexCooldownEnv, indexretention.DefaultReindexCooldown)
 	policy.SearchIndexReindexMinIndexBytes = loadPositiveInt64OrDefault(getenv, generationRetentionSearchIndexReindexMinIndexBytesEnv, indexretention.DefaultReindexMinIndexBytes)
+	policy.SearchIndexReindexMaxIndexBytes = loadPositiveInt64OrDefault(getenv, generationRetentionSearchIndexReindexMaxIndexBytesEnv, indexretention.DefaultReindexMaxIndexBytes)
 	policy.SearchIndexReindexMinIndexBytesPerRow = loadPositiveInt64OrDefault(getenv, generationRetentionSearchIndexReindexMinIndexBytesPerRowEnv, indexretention.DefaultReindexMinIndexBytesPerRow)
+}
+
+func validateSearchIndexReindexConfig(getenv func(string) string, policy retention.Policy) error {
+	if raw := strings.TrimSpace(getenv(generationRetentionSearchIndexReindexEnabledEnv)); raw != "" {
+		if _, err := strconv.ParseBool(raw); err != nil {
+			return fmt.Errorf("%s=%q: want a strconv.ParseBool value (true/false, 1/0, t/f spellings)", generationRetentionSearchIndexReindexEnabledEnv, raw)
+		}
+	}
+	for _, key := range []string{
+		generationRetentionSearchIndexReindexTimeoutEnv,
+		generationRetentionSearchIndexReindexCooldownEnv,
+	} {
+		if raw := strings.TrimSpace(getenv(key)); raw != "" {
+			d, err := time.ParseDuration(raw)
+			if err != nil || d <= 0 {
+				return fmt.Errorf("%s=%q: want a positive Go duration (e.g. 30m)", key, raw)
+			}
+		}
+	}
+	for _, key := range []string{
+		generationRetentionSearchIndexReindexMinIndexBytesEnv,
+		generationRetentionSearchIndexReindexMinIndexBytesPerRowEnv,
+		generationRetentionSearchIndexReindexMaxIndexBytesEnv,
+	} {
+		if raw := strings.TrimSpace(getenv(key)); raw != "" {
+			v, err := strconv.ParseInt(raw, 10, 64)
+			if err != nil || v <= 0 {
+				return fmt.Errorf("%s=%q: want a positive integer byte count", key, raw)
+			}
+		}
+	}
+	minIndexBytes := policy.SearchIndexReindexMinIndexBytes
+	if minIndexBytes <= 0 {
+		minIndexBytes = indexretention.DefaultReindexMinIndexBytes
+	}
+	if raw := strings.TrimSpace(getenv(generationRetentionSearchIndexReindexMinIndexBytesEnv)); raw != "" {
+		if v, err := strconv.ParseInt(raw, 10, 64); err == nil && v > 0 {
+			minIndexBytes = v
+		}
+	}
+	maxIndexBytes := policy.SearchIndexReindexMaxIndexBytes
+	if maxIndexBytes <= 0 {
+		maxIndexBytes = indexretention.DefaultReindexMaxIndexBytes
+	}
+	if raw := strings.TrimSpace(getenv(generationRetentionSearchIndexReindexMaxIndexBytesEnv)); raw != "" {
+		if v, err := strconv.ParseInt(raw, 10, 64); err == nil && v > 0 {
+			maxIndexBytes = v
+		}
+	}
+	if maxIndexBytes < minIndexBytes {
+		return fmt.Errorf("%s (%d) must not be below %s (%d)",
+			generationRetentionSearchIndexReindexMaxIndexBytesEnv, maxIndexBytes,
+			generationRetentionSearchIndexReindexMinIndexBytesEnv, minIndexBytes)
+	}
+	return nil
 }
 
 type searchIndexPartitionReindexer struct {
@@ -629,6 +692,7 @@ func (r searchIndexPartitionReindexer) ReindexSearchIndexPartition(
 		BytesReclaimed:   report.BytesReclaimed,
 		Duration:         report.Duration,
 		Outcome:          string(report.Outcome),
+		CleanupErr:       report.CleanupErr,
 	}
 	if err != nil {
 		return res, fmt.Errorf("search index partition reindex: %w", err)

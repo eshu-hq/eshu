@@ -306,16 +306,19 @@ autovacuum debt on that single leaf partition.
   all-stopword queries return zero lexical candidates cleanly without scanning
   `eshu_search_index_terms`.
 - **Legacy `p29` PK and heap reclamation:** Updating the tokenizer stops new
-  term bloat on subsequent generations, and automated generation retention
-  maintenance (`ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_ENABLED=true`,
-  default) runs at most one bounded online `REINDEX INDEX CONCURRENTLY` per
+  term bloat on subsequent generations, and opt-in automated generation
+  retention maintenance
+  (`ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_ENABLED=true`, default
+  `false`) runs at most one bounded online `REINDEX INDEX CONCURRENTLY` per
   poll interval (`lock_timeout = '0'`, `statement_timeout = '30m'`, `24h`
-  per-leaf cooldown) on any leaf whose primary key `IndexBytes >= 4 GiB` and
-  `IndexBytes / EstimatedRows >= 8 KiB/row` (or verified zero rows). Because
-  eligibility reads PK `IndexBytes` rather than `TotalBytes`, retained dead
-  heap pages do not re-trigger PK rebuilds; heap space shrinks through
-  normal autovacuum or a separately gated manual step after superseded
-  generations drain.
+  per-leaf cooldown) on any leaf whose primary key `IndexBytes >= 4 GiB`
+  (`<= 256 GiB` safety guard, `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MAX_INDEX_BYTES`)
+  and `IndexBytes / EstimatedRows >= 8 KiB/row` (or verified zero rows). Because
+  `REINDEX INDEX CONCURRENTLY` builds `_ccnew` proportional to live rows rather
+  than bloated dead pages and eligibility reads PK `IndexBytes` rather than
+  `TotalBytes`, retained dead heap pages do not re-trigger PK rebuilds; heap
+  space shrinks through normal autovacuum or a separately gated manual step
+  after superseded generations drain.
 - **Multi-replica read-pool and standby separation:** In hosted deployments
   running concurrent monorepo ingestion alongside interactive API and MCP
   queries, separate read-only API/MCP search traffic onto dedicated read

@@ -141,6 +141,10 @@ func TestSearchIndexPartitionReindexInstrumentsRecordClosedLabels(t *testing.T) 
 		attribute.String("partition", "p29"),
 		attribute.String("outcome", "reindexed"),
 	))
+	inst.SearchIndexPartitionReindexRuns.Add(ctx, 1, metric.WithAttributes(
+		attribute.String("partition", "p30"),
+		attribute.String("outcome", "skipped_max_index_bytes"),
+	))
 	inst.SearchIndexPartitionReindexBytesReclaimed.Add(ctx, 8<<30, metric.WithAttributes(
 		attribute.String("partition", "p29"),
 	))
@@ -157,6 +161,11 @@ func TestSearchIndexPartitionReindexInstrumentsRecordClosedLabels(t *testing.T) 
 		"partition": "p29", "outcome": "reindexed",
 	}); got != 1 {
 		t.Fatalf("reindex total = %d, want 1", got)
+	}
+	if got := searchIndexCounterValue(t, rm, "eshu_dp_search_index_partition_reindex_total", map[string]string{
+		"partition": "p30", "outcome": "skipped_max_index_bytes",
+	}); got != 1 {
+		t.Fatalf("skipped_max_index_bytes total = %d, want 1", got)
 	}
 	if got := searchIndexCounterValue(t, rm, "eshu_dp_search_index_partition_reindex_bytes_reclaimed_total", map[string]string{
 		"partition": "p29",

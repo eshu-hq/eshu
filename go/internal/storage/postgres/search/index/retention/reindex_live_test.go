@@ -3,26 +3,83 @@
 
 package indexretention_test
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11944 Stage 2 disposable PostgreSQL 18 proof of automated per-leaf REINDEX INDEX CONCURRENTLY: proportional PK pg_relation_size shrinkage after generation retention drain, exact ComparePartitionParity preservation, zero lexical query latency regression or symbol recall loss, non-blocking concurrent reads and writes under VirtualXactLock snapshot waits, pre-existing and injected mid-flight _ccnew/_ccold invalid index cleanup, zero-row empty leaf reclamation and stale-stats non-empty leaf skip, and ShareUpdateExclusiveLock pg_locks skip; enrolled in the live-postgres-readiness runner; reads ESHU_GENERATION_RETENTION_PROOF_DSN (with its DISPOSABLE flag) and creates one isolated bootstrapped schema per test
-//eshu:readiness:env ESHU_GENERATION_RETENTION_PROOF_DISPOSABLE ESHU_GENERATION_RETENTION_PROOF_DSN ESHU_POSTGRES_DSN
-
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"math"
+	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
 	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
 	"github.com/eshu-hq/eshu/go/internal/searchretrieval"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	indexstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index"
 	indexretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention"
 )
+
+func openReindexLiveFixture(t *testing.T) *liveFixture {
+	t.Helper()
+	if os.Getenv("ESHU_GENERATION_RETENTION_PROOF_DSN") != "" || os.Getenv("ESHU_POSTGRES_DISPOSABLE") != "" {
+		return openLiveFixture(t)
+	}
+	dsn := os.Getenv("ESHU_POSTGRES_DSN")
+	if dsn == "" {
+		return openLiveFixture(t)
+	}
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		t.Fatalf("parse ESHU_POSTGRES_DSN: %v", err)
+	}
+	if cfg.Database == "" || cfg.Database == "postgres" {
+		t.Fatalf("ESHU_POSTGRES_DSN database %q requires ESHU_POSTGRES_DISPOSABLE=1", cfg.Database)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	t.Cleanup(cancel)
+	database, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open postgres: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	database.SetMaxOpenConns(8)
+	if err := database.PingContext(ctx); err != nil {
+		t.Fatalf("ping postgres: %v", err)
+	}
+	if err := postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: database}); err != nil {
+		t.Fatalf("ApplyBootstrap: %v", err)
+	}
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	f := &liveFixture{
+		ctx: ctx, db: database, database: postgres.SQLDB{DB: database},
+		scope:   "scope-11944-" + suffix,
+		active:  "gen-active-" + suffix,
+		old:     "gen-old-" + suffix,
+		pending: "gen-pending-" + suffix,
+	}
+	f.exec(t, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind,
+    partition_key, observed_at, ingested_at, status, payload)
+VALUES ($1, 'repository', 'git', $1, 'git', $1, now(), now(), 'active', '{}'::jsonb)`, f.scope)
+	f.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, superseded_at)
+VALUES ($1, $4, 'snapshot', now(), now(), 'active', NULL),
+       ($2, $4, 'snapshot', now() - interval '10 days', now() - interval '10 days', 'superseded', now() - interval '9 days'),
+       ($3, $4, 'snapshot', now(), now(), 'pending', NULL)`, f.active, f.old, f.pending, f.scope)
+	f.exec(t, `UPDATE ingestion_scopes SET active_generation_id = $1 WHERE scope_id = $2`, f.active, f.scope)
+	t.Cleanup(func() {
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cleanupCancel()
+		_, _ = database.ExecContext(cleanupCtx, `DELETE FROM eshu_search_index_terms WHERE scope_id = $1`, f.scope)
+		_, _ = database.ExecContext(cleanupCtx, `DELETE FROM eshu_search_index_documents WHERE scope_id = $1`, f.scope)
+		_, _ = database.ExecContext(cleanupCtx, `DELETE FROM eshu_search_index_stats WHERE scope_id = $1`, f.scope)
+	})
+	return f
+}
 
 func (f *liveFixture) probeTermsLeaf(t *testing.T, scopeID string) (leaf string, pkName string) {
 	t.Helper()
@@ -120,7 +177,7 @@ VALUES ($1, $2, $3, 6.0, now())`, f.scope, f.active, docs)
 }
 
 func TestReindexLiveShrinksBloatedPKPreservesParityAndLexicalSearch(t *testing.T) {
-	f := openLiveFixture(t)
+	f := openReindexLiveFixture(t)
 	leaf, pkName := f.probeTermsLeaf(t, f.scope)
 	shortLeaf := strings.TrimPrefix(leaf, "public.")
 
@@ -243,7 +300,7 @@ func TestReindexLiveShrinksBloatedPKPreservesParityAndLexicalSearch(t *testing.T
 }
 
 func TestReindexLiveAllowsConcurrentReadsAndWritesAndSkipsLockedOrBusy(t *testing.T) {
-	f := openLiveFixture(t)
+	f := openReindexLiveFixture(t)
 	leaf, _ := f.probeTermsLeaf(t, f.scope)
 	shortLeaf := strings.TrimPrefix(leaf, "public.")
 	f.seedLexicalActiveCorpus(t, 20)
@@ -393,7 +450,7 @@ VALUES ($1, $2, 'concurrent-doc', 'tk-concurrent', 'concurrent', 1)`, f.scope, f
 }
 
 func TestReindexLiveCleansPreExistingAndMidFlightInvalidIndexes(t *testing.T) {
-	f := openLiveFixture(t)
+	f := openReindexLiveFixture(t)
 	leaf, pkName := f.probeTermsLeaf(t, f.scope)
 	shortLeaf := strings.TrimPrefix(leaf, "public.")
 	f.seedIndex(t, f.active, 20, 5)
@@ -583,7 +640,7 @@ WHERE datname = current_database() AND pid <> pg_backend_pid() AND state = 'acti
 }
 
 func TestReindexLiveZeroRowEmptyVsStaleStatsNonEmpty(t *testing.T) {
-	f := openLiveFixture(t)
+	f := openReindexLiveFixture(t)
 	leaf, pkName := f.probeTermsLeaf(t, f.scope)
 	shortLeaf := strings.TrimPrefix(leaf, "public.")
 

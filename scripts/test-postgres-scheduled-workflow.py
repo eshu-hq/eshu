@@ -48,6 +48,19 @@ class PostgresScheduledWorkflowTests(unittest.TestCase):
             bulk_steps.index("Upload bulk proof streams"),
         )
 
+    def test_scheduled_bulk_enrolls_search_index_retention_steps(self) -> None:
+        bulk_steps = WORKFLOW.JOB_STEPS["scheduled-bulk"]
+        self.assertIn("Create fresh search_index_retention database", bulk_steps)
+        self.assertIn("Run search_index_retention proofs", bulk_steps)
+        self.assertLess(
+            bulk_steps.index("Create fresh search_index_retention database"),
+            bulk_steps.index("Run search_index_retention proofs"),
+        )
+        self.assertLess(
+            bulk_steps.index("Run search_index_retention proofs"),
+            bulk_steps.index("Upload bulk proof streams"),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

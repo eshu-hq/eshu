@@ -70,11 +70,15 @@
 // pg_locks already shows ShareUpdateExclusiveLock or stronger on the leaf or
 // PK, runs DROP INDEX CONCURRENTLY IF EXISTS on leftover invalid _ccnew/_ccold
 // non-PK indexes before REINDEX and in a context.WithoutCancel cleanup before
-// unlocking after any REINDEX failure, and keeps lock_timeout = '0' per #7004
-// bounded by statement_timeout and context deadline. When EstimatedRows <= 0,
-// an O(1) SELECT NOT EXISTS (SELECT 1 FROM leaf LIMIT 1) check admits only
-// genuinely empty bloated leaves and skips non-empty leaves whose stats are
-// stale (ReindexOutcomeSkippedStaleStats).
+// unlocking after any REINDEX failure (recording any unresolved primary+fallback
+// cleanup error in ReindexReport.CleanupErr without masking the primary error),
+// and keeps lock_timeout = '0' per #7004 bounded by statement_timeout and context
+// deadline. REINDEX INDEX CONCURRENTLY builds _ccnew proportional to live rows
+// rather than bloated dead pages, while DefaultReindexMaxIndexBytes (256 GiB)
+// provides an explicit upper-bound operator guard. When EstimatedRows <= 0, an
+// O(1) SELECT NOT EXISTS (SELECT 1 FROM leaf LIMIT 1) check admits only genuinely
+// empty bloated leaves and skips non-empty leaves whose stats are stale
+// (ReindexOutcomeSkippedStaleStats).
 //
 // This package must not import the parent postgres package.
 package indexretention

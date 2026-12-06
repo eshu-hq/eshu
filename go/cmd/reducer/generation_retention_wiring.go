@@ -127,6 +127,9 @@ func validateGenerationRetentionConfig(
 	if cfg.Runner.BatchCooldown < 0 {
 		return fmt.Errorf("%s (%v) must not be negative", generationRetentionBatchCooldownEnv, cfg.Runner.BatchCooldown)
 	}
+	if err := validateSearchIndexReindexConfig(getenv, cfg.Runner.Policy); err != nil {
+		return err
+	}
 	// The hard history ceiling (#7585) caps the soft keep window: a hard
 	// ceiling below the soft age promises retention the ceiling denies, so
 	// that combination fails closed instead of silently deleting what the

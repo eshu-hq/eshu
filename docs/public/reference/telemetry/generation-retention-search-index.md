@@ -102,18 +102,28 @@ shrink only as a gated second step. Never `VACUUM FULL`, non-concurrent
 
 Immediately after each due size census inside `runPostPruneSweeps` (never
 overlapping retention delete transactions), when
-`ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_ENABLED` is `true` (default),
-the runner inspects the census result and admits at most one terms leaf per
-poll interval, highest `IndexBytes` first:
+`ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_ENABLED` is `true` (default
+`false`, fail-closed until explicitly enabled), the runner inspects the census
+result and admits at most one terms leaf per poll interval, highest `IndexBytes`
+first:
 
-- **Strict index-byte admission:** a non-empty leaf qualifies only when
+- **Strict index-byte admission and upper-bound guard:** a non-empty leaf
+  qualifies only when
   `IndexBytes >= ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MIN_INDEX_BYTES`
-  (default `4 GiB`) **and** `IndexBytes / EstimatedRows >= ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MIN_INDEX_BYTES_PER_ROW`
+  (default `4 GiB`), `IndexBytes <= ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MAX_INDEX_BYTES`
+  (default `256 GiB`), **and** `IndexBytes / EstimatedRows >= ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MIN_INDEX_BYTES_PER_ROW`
   (default `8 KiB/row`). It never triggers on `TotalBytes`, so retained heap
-  never re-triggers PK rebuilds. If `IndexBytes >= min` while `EstimatedRows <= 0`,
-  an O(1) `SELECT NOT EXISTS (SELECT 1 FROM leaf LIMIT 1)` check admits empty
-  bloated leaves and skips non-empty stale-stats leaves (`skipped_stale_stats`)
-  without entering cooldown or spending the cycle slot.
+  never re-triggers PK rebuilds. `REINDEX INDEX CONCURRENTLY` builds `_ccnew`
+  proportional to live rows rather than bloated dead pages, while
+  `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MAX_INDEX_BYTES` provides an
+  explicit upper-bound operator safety guard: an otherwise-eligible leaf whose
+  `IndexBytes > MaxIndexBytes` is skipped safely with
+  `outcome="skipped_max_index_bytes"`, logs a `WARN` (`partition`, `leaf`,
+  `index_bytes`, `max_index_bytes`), and enters per-leaf cooldown without
+  running DDL or consuming another leaf's slot. If `IndexBytes >= min` while
+  `EstimatedRows <= 0`, an O(1) `SELECT NOT EXISTS (SELECT 1 FROM leaf LIMIT 1)`
+  check admits empty bloated leaves and skips non-empty stale-stats leaves
+  (`skipped_stale_stats`) without entering cooldown or spending the cycle slot.
 - **Session and lock safety:** executes on a dedicated pooled connection with
   `lock_timeout = '0'` (#7004) so unrelated open transactions never abort
   `VirtualXactLock` snapshot waits mid-build. Takes a session advisory try-lock
@@ -122,21 +132,33 @@ poll interval, highest `IndexBytes` first:
   resolves the valid primary key and any leftover invalid `_ccnew`/`_ccold`
   indexes from catalogs, runs `DROP INDEX CONCURRENTLY IF EXISTS` before `REINDEX`
   and again inside a bounded `context.WithoutCancel` cleanup on failure before
-  unlocking, and resets session timeouts before returning the connection.
-- **Configuration:** `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_ENABLED`
-  (`true`), `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_TIMEOUT` (`30m`),
-  `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_COOLDOWN` (`24h` per-leaf
-  across `reindexed`, `failed`, `skipped_lock_held`, and
-  `skipped_advisory_busy`), `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MIN_INDEX_BYTES`
-  (`4294967296`), and `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MIN_INDEX_BYTES_PER_ROW`
-  (`8192`).
+  unlocking (surfacing unresolved primary+fallback cleanup errors via `CleanupErr`,
+  a `WARN` log with `partition`, `leaf`, and `cleanup_error`, and
+  `eshu_dp_generation_retention_failures_total{reason="search_index_partition_reindex_cleanup"}`
+  without masking the primary reindex error), and resets session timeouts before
+  returning the connection.
+- **Configuration (all validated strictly at reducer startup):**
+  `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_ENABLED` (`false`; accepts
+  `strconv.ParseBool` values),
+  `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_TIMEOUT` (`30m`; must be
+  `> 0`), `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_COOLDOWN` (`24h`
+  per-leaf across `reindexed`, `failed`, `skipped_lock_held`,
+  `skipped_advisory_busy`, and `skipped_max_index_bytes`; must be `> 0`),
+  `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MIN_INDEX_BYTES` (`4294967296`;
+  must be `> 0`), `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MAX_INDEX_BYTES`
+  (`274877906944`, `256 GiB`; must be `> 0` and `>= _MIN_INDEX_BYTES`), and
+  `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MIN_INDEX_BYTES_PER_ROW`
+  (`8192`; must be `> 0`).
 - **Metrics and logs:** `eshu_dp_search_index_partition_reindex_total{partition,outcome}`,
   `eshu_dp_search_index_partition_reindex_bytes_reclaimed_total{partition}`,
   `eshu_dp_search_index_partition_reindex_duration_seconds{partition,outcome}`
   (0.1 s–3600 s), phase `reindex_search_index_partition` on
-  `eshu_dp_generation_retention_phase_duration_seconds`, failure reason
-  `search_index_partition_reindex` on `eshu_dp_generation_retention_failures_total`,
-  and structured logs (`generation retention search index partition reindex
-  completed` / `skipped` / `failed`) carrying `partition`, `leaf`,
-  `index_bytes_before`, `index_bytes_after`, `bytes_reclaimed`,
-  `duration_seconds`, and `outcome`.
+  `eshu_dp_generation_retention_phase_duration_seconds`, failure reasons
+  `search_index_partition_reindex` and `search_index_partition_reindex_cleanup` on
+  `eshu_dp_generation_retention_failures_total`, and structured logs (`generation
+  retention search index partition reindex completed` / `skipped` / `skipped:
+  index size exceeds max guard` / `failed`, plus `WARN` `generation retention
+  search index partition invalid index cleanup failed`) carrying `partition`,
+  `leaf`, `index_bytes_before`, `index_bytes_after`, `bytes_reclaimed`,
+  `duration_seconds`, `outcome`, `index_bytes`, `max_index_bytes`, and
+  `cleanup_error`.
