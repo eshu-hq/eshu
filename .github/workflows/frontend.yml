@@ -68,7 +68,13 @@ on:
       - scripts/lib/console-verify-explore.mjs
       - scripts/lib/console-verify-invariants.mjs
       - scripts/lib/console-verify-session.mjs
+      - scripts/dev/prepush-proof-gate.py
+      - scripts/dev/prepush-proof-gate.sh
+      - scripts/lib/prepush_proof_gate.py
+      - scripts/lib/prepush_proof_gate_js.py
       - scripts/lib/prepush_proof_gate_ts.mjs
+      - scripts/lib/test-prepush-proof-gate-equiv.sh
+      - scripts/test-prepush-proof-gate.sh
       - .pre-commit-config.yaml
       - .github/workflows/frontend.yml
       - scripts/lib/auth_e2e_cli.sh
@@ -273,6 +279,14 @@ jobs:
         run: scripts/verify-eslint-config.sh
       - name: Test eslint config, console guards, and shrink-only ratchet
         run: scripts/test-eslint-config.sh
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Run pre-push proof gate verifier (Tier 1 + Tier 2)
+        env:
+          ESHU_REQUIRE_TS_TIER2: "1"
+        run: bash scripts/test-prepush-proof-gate.sh
   format:
     if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'format') }}
     name: "Prettier format check (issue #3763)"
