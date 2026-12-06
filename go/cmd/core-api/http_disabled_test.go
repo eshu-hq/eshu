@@ -256,13 +256,11 @@ func TestServeHTTPDisabledEndToEnd(t *testing.T) {
 	}()
 
 	var listenAddr string
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		select {
-		case err := <-errCh:
-			t.Fatalf("serve() exited early: %v\nlogs:\n%s", err, logs.String())
-		default:
-		}
+	deadline := time.NewTimer(10 * time.Second)
+	defer deadline.Stop()
+	tick := time.NewTicker(15 * time.Millisecond)
+	defer tick.Stop()
+	for listenAddr == "" {
 		for _, line := range strings.Split(logs.String(), "\n") {
 			if strings.TrimSpace(line) == "" {
 				continue
@@ -283,11 +281,14 @@ func TestServeHTTPDisabledEndToEnd(t *testing.T) {
 		if listenAddr != "" {
 			break
 		}
-		time.Sleep(15 * time.Millisecond)
-	}
-	if listenAddr == "" {
-		cancel()
-		t.Fatalf("server never logged runtime.server.listening; logs:\n%s", logs.String())
+		select {
+		case err := <-errCh:
+			t.Fatalf("serve() exited early: %v\nlogs:\n%s", err, logs.String())
+		case <-deadline.C:
+			cancel()
+			t.Fatalf("server never logged runtime.server.listening; logs:\n%s", logs.String())
+		case <-tick.C:
+		}
 	}
 
 	baseURL := "http://" + listenAddr
