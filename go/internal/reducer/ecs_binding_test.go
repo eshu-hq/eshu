@@ -240,18 +240,15 @@ func ecsBindingCloudUID(name string) string {
 	return cloudjoin.CloudResourceUID(ecsBindingTestAccount, "us-east-1", "aws_ecs_service", ecsBindingServiceARN("prod", name))
 }
 
-func TestExtractWorkloadECSBindingTfstateScaffold(t *testing.T) {
+func TestExtractWorkloadECSBindingTfstatePostgresLookup(t *testing.T) {
 	t.Parallel()
 
-	// The tfstate scaffold reads applied identity from a
-	// terraform_state_resource fact. Producer coverage is zero today, so
-	// this synthetic envelope proves the code path, not live data.
 	const digest = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-	envelopes := []facts.Envelope{
+	envelopesWithInScopeTfstate := []facts.Envelope{
 		ecsBindingServiceEnvelope("fact-svc-tf", "tf", "prod", map[string]any{"environment": "prod"}),
 		ecsBindingTaskEnvelope("fact-task-tf", "tf", "prod", []string{digest}),
 		{
-			FactID:        "fact-tfstate-1",
+			FactID:        "fact-tfstate-in-scope",
 			StableFactKey: "stable-fact-tfstate-1",
 			FactKind:      "terraform_state_resource",
 			Payload: map[string]any{
@@ -266,15 +263,87 @@ func TestExtractWorkloadECSBindingTfstateScaffold(t *testing.T) {
 			CollectorKind: "terraform_state",
 		},
 	}
-	rows, tally, _, err := ExtractWorkloadECSBindingRows(envelopes, ECSBindingCensusResult{}, map[string][]string{"tf": {"prod"}})
+
+	// Negative: in-scope terraform_state_resource envelopes are ignored; state
+	// comes exclusively from the Postgres lookup across active terraform-state
+	// scope generations.
+	rows, tally, _, err := ExtractWorkloadECSBindingRows(envelopesWithInScopeTfstate, ECSBindingCensusResult{}, map[string][]string{"tf": {"prod"}})
 	if err != nil {
 		t.Fatalf("ExtractWorkloadECSBindingRows returned error: %v", err)
 	}
+	if len(rows) != 0 {
+		t.Fatalf("bound %d services from in-scope tfstate envelope, want 0 (must read from Postgres lookup); tally=%#v", len(rows), tally.skipped)
+	}
+
+	// Positive: bounded Postgres lookup binds even when declaration census is incomplete.
+	rows, tally, _, err = ExtractWorkloadECSBindingRowsWithTfstate(
+		envelopesWithInScopeTfstate[:2],
+		ECSBindingCensusResult{Complete: false},
+		cloudjoin.ECSTfstateResult{
+			Complete: true,
+			Claims: []cloudjoin.ECSTfstateClaim{{
+				Name:       "tf",
+				Cluster:    "arn:aws:ecs:us-east-1:111122223333:cluster/prod",
+				RepoID:     "repo-infra",
+				Path:       "terraform.tfstate",
+				Address:    "aws_ecs_service.tf",
+				ServiceARN: ecsBindingServiceARN("prod", "tf"),
+			}},
+		},
+		map[string][]string{"tf": {"prod"}},
+	)
+	if err != nil {
+		t.Fatalf("ExtractWorkloadECSBindingRowsWithTfstate returned error: %v", err)
+	}
 	if len(rows) != 1 {
-		t.Fatalf("tfstate scaffold: bound %d services, want 1; tally=%#v", len(rows), tally.skipped)
+		t.Fatalf("tfstate lookup: bound %d services, want 1; tally=%#v", len(rows), tally.skipped)
 	}
 	if got := anyToString(rows[0]["relationship_basis"]); got != ecsBindingBasisTfstate {
-		t.Errorf("tfstate scaffold: basis = %q, want %q", got, ecsBindingBasisTfstate)
+		t.Errorf("tfstate lookup: basis = %q, want %q", got, ecsBindingBasisTfstate)
+	}
+
+	// Ambiguous: two distinct tfstate claims for the same service/cluster fail closed.
+	ambigRows, ambigTally, _, err := ExtractWorkloadECSBindingRowsWithTfstate(
+		envelopesWithInScopeTfstate[:2],
+		ECSBindingCensusResult{Complete: false},
+		cloudjoin.ECSTfstateResult{
+			Complete: true,
+			Claims: []cloudjoin.ECSTfstateClaim{
+				{Name: "tf", Cluster: "prod", RepoID: "repo-a", Path: "a.tfstate", Address: "aws_ecs_service.tf"},
+				{Name: "tf", Cluster: "prod", RepoID: "repo-b", Path: "b.tfstate", Address: "aws_ecs_service.tf"},
+			},
+		},
+		map[string][]string{"tf": {"prod"}},
+	)
+	if err != nil {
+		t.Fatalf("ambiguous tfstate error = %v", err)
+	}
+	if len(ambigRows) != 0 {
+		t.Fatalf("ambiguous tfstate bound %d rows, want 0", len(ambigRows))
+	}
+	if got := ambigTally.skipped[ecsBindingSkipDuplicateTfstate]; got != 1 {
+		t.Errorf("ecs_tfstate_duplicate skips = %d, want 1; tally=%#v", got, ambigTally.skipped)
+	}
+
+	// Cross-account / mismatched ServiceARN fails cleanly.
+	mismatchRows, _, _, err := ExtractWorkloadECSBindingRowsWithTfstate(
+		envelopesWithInScopeTfstate[:2],
+		ECSBindingCensusResult{Complete: false},
+		cloudjoin.ECSTfstateResult{
+			Complete: true,
+			Claims: []cloudjoin.ECSTfstateClaim{{
+				Name:       "tf",
+				Cluster:    "prod",
+				ServiceARN: "arn:aws:ecs:us-east-1:999999999999:service/prod/tf",
+			}},
+		},
+		map[string][]string{"tf": {"prod"}},
+	)
+	if err != nil {
+		t.Fatalf("mismatched ServiceARN tfstate error = %v", err)
+	}
+	if len(mismatchRows) != 0 {
+		t.Fatalf("mismatched ServiceARN tfstate bound %d rows, want 0", len(mismatchRows))
 	}
 }
 

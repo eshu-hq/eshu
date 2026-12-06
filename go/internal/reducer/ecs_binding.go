@@ -50,6 +50,14 @@ const (
 	// for that extraction (#11084). The tfstate and anchor-path legs do
 	// not read the census and are unaffected.
 	ecsBindingSkipCensusIncomplete = "ecs_census_incomplete"
+	// ecsBindingSkipDuplicateTfstate records an aws_ecs_service claimed by
+	// more than one active terraform_state_resource row; ambiguous state
+	// claims fail closed.
+	ecsBindingSkipDuplicateTfstate = "ecs_tfstate_duplicate"
+	// ecsBindingSkipTfstateIncomplete records a truncated active
+	// terraform_state_resource lookup; state binds fail closed rather than
+	// binding on an incomplete prefix.
+	ecsBindingSkipTfstateIncomplete = "ecs_tfstate_incomplete"
 )
 
 // Resolution-path reasons recorded on each bound row.
@@ -136,6 +144,24 @@ func ExtractWorkloadECSBindingRows(
 	census ECSBindingCensusResult,
 	instances map[string][]string,
 ) ([]map[string]any, workloadCloudRelationshipTally, []factdecode.QuarantinedFact, error) {
+	return ExtractWorkloadECSBindingRowsWithTfstate(
+		envelopes,
+		census,
+		cloudjoin.ECSTfstateResult{Complete: true},
+		instances,
+	)
+}
+
+// ExtractWorkloadECSBindingRowsWithTfstate builds canonical USES edge rows
+// binding workloads to live ECS services from bounded active
+// terraform_state_resource state claims and resolved Terraform/Terragrunt
+// declaration census claims.
+func ExtractWorkloadECSBindingRowsWithTfstate(
+	envelopes []facts.Envelope,
+	census ECSBindingCensusResult,
+	tfstate cloudjoin.ECSTfstateResult,
+	instances map[string][]string,
+) ([]map[string]any, workloadCloudRelationshipTally, []factdecode.QuarantinedFact, error) {
 	tally := newWorkloadCloudRelationshipTally()
 	services := ecsBindingLiveServices(envelopes, &tally)
 	if len(services) == 0 {
@@ -154,7 +180,12 @@ func ExtractWorkloadECSBindingRows(
 	}
 	services = unique
 	tasks := ecsBindingTaskCorroboration(envelopes, &tally)
-	tfstate := ecsBindingTfstateCandidates(envelopes)
+	var tfstateClaims []cloudjoin.ECSTfstateClaim
+	if !tfstate.Complete {
+		tally.skipped[ecsBindingSkipTfstateIncomplete]++
+	} else {
+		tfstateClaims = tfstate.Claims
+	}
 	ctx := ecsBindingResolutionContext{Declarations: census.Declarations}
 	if !census.Complete {
 		// Complete-or-blocked (#11084): a competing declaration beyond
@@ -162,13 +193,10 @@ func ExtractWorkloadECSBindingRows(
 		// the retained rows (duplicate, shared-name-elsewhere,
 		// for_each/count poison, bridge shadowing) is unsound. Drop
 		// the declaration leg for this extraction and say so in the
-		// tally. The tfstate leg reads envelopes, not the census, so
-		// applied-state binds still proceed. With no tfstate
-		// candidates there is nothing left to evaluate: return the
-		// single blocked point rather than a per-service
-		// declaration-missing tally for rows that were never read.
+		// tally. The tfstate leg reads bounded Postgres state claims,
+		// not the census, so applied-state binds still proceed.
 		tally.skipped[ecsBindingSkipCensusIncomplete]++
-		if len(tfstate) == 0 {
+		if len(tfstateClaims) == 0 {
 			return nil, tally, nil, nil
 		}
 		ctx.Declarations = nil
@@ -177,7 +205,7 @@ func ExtractWorkloadECSBindingRows(
 
 	rows := make([]map[string]any, 0, len(services))
 	for _, service := range services {
-		row := ecsBindingBindService(service, ctx, resolved, tasks, tfstate, instances, &tally)
+		row := ecsBindingBindService(service, ctx, resolved, tasks, tfstateClaims, instances, &tally)
 		if row != nil {
 			rows = append(rows, row)
 		}

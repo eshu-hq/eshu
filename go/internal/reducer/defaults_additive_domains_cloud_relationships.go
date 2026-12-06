@@ -34,6 +34,9 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 			Ledger:               handlers.ProjectedSourceLedger,
 			Tracer:               handlers.Tracer,
 			Instruments:          handlers.Instruments,
+			CrossScopeTargets:    handlers.AWSRelationshipCrossScopeTargets,
+			ReadinessWaits:       handlers.ReadinessWaits,
+			Logger:               handlers.CrossScopeReadinessLogger,
 		}
 		definitions = append(definitions, awsRelationships)
 	}
@@ -72,6 +75,8 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 			ReadinessLookup:           handlers.ReadinessLookup,
 			PriorGenerationCheck:      handlers.PriorGenerationCheck,
 			WorkloadInstanceExistence: handlers.WorkloadInstanceExistence,
+			ProvenanceWorkloads:       handlers.ProvenanceWorkloads,
+			ProvenanceInstanceWriter:  handlers.ProvenanceInstanceWriter,
 			AffectedGraph:             handlers.RefreshAffectedGraph,
 			Tracer:                    handlers.Tracer,
 			ReadinessWaits:            handlers.ReadinessWaits,
@@ -79,6 +84,7 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 			ScopeRepos:                handlers.ScopeRepos,
 			WorkloadLookup:            handlers.WorkloadSiblingLookup,
 			ECSDeclarationCensus:      handlers.ECSBindingDeclarationCensus,
+			ECSTfstateLookup:          handlers.ECSBindingTfstateLookup,
 			ECSInstanceEnvironments:   handlers.ECSBindingInstanceEnvironments,
 		}
 		definitions = append(definitions, workloadCloud)

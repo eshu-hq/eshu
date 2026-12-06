@@ -4,17 +4,26 @@
 package reducer
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
+	"sort"
 	"strings"
 	"time"
+
+	"go.opentelemetry.io/otel/metric"
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
 // relationshipTypeEC2InstanceUsesAMI is the one AWS relationship whose SOURCE
@@ -209,4 +218,213 @@ func (h AWSRelationshipMaterializationHandler) ec2InstanceNodesReady(intent redu
 	state.Key.AcceptanceUnitID = ec2InstanceNodeAcceptanceUnitPrefix + strings.TrimSpace(intent.ScopeID)
 	ready, found := h.ReadinessLookup(state.Key, gpphase.PhaseCanonicalNodesCommitted)
 	return found && ready
+}
+
+// AWSRelationshipTargetNotReadyFailureClass classifies a bounded commit-first
+// deferral when one or more same-(account_id, region) sibling AWS scopes have
+// pending ingestions or uncommitted CloudResource nodes while unresolved
+// cross-slice relationship targets remain. Enrolled in
+// nonCountingReducerRetryFailureClasses so waiting does not burn retries.
+const AWSRelationshipTargetNotReadyFailureClass = "aws_relationship_target_not_ready"
+
+type awsRelationshipTargetNotReadyError struct {
+	scopeID      string
+	generationID string
+	pendingCount int
+}
+
+func (e awsRelationshipTargetNotReadyError) Error() string {
+	return fmt.Sprintf(
+		"%d sibling aws scope(s) pending or uncommitted for relationship scope %s generation %s",
+		e.pendingCount, e.scopeID, e.generationID,
+	)
+}
+
+func (awsRelationshipTargetNotReadyError) Retryable() bool { return true }
+
+func (awsRelationshipTargetNotReadyError) FailureClass() string {
+	return AWSRelationshipTargetNotReadyFailureClass
+}
+
+func (h AWSRelationshipMaterializationHandler) loadSiblingTargetResources(
+	ctx context.Context,
+	intentScopeID string,
+	localResources []facts.Envelope,
+	relationshipEnvelopes []facts.Envelope,
+) ([]facts.Envelope, []string, error) {
+	if h.CrossScopeTargets == nil {
+		return nil, nil, nil
+	}
+	accountID, region, _, ok := cloudjoin.ParseAWSScopeID(intentScopeID)
+	if !ok {
+		return nil, nil, nil
+	}
+	keys := cloudjoin.CollectSiblingTargetKeys(localResources, relationshipEnvelopes, intentScopeID)
+	if len(keys) == 0 {
+		return nil, nil, nil
+	}
+	snapshot, err := h.CrossScopeTargets.LoadSiblingTargets(ctx, cloudjoin.SiblingTargetRequest{
+		AccountID:      accountID,
+		Region:         region,
+		ExcludeScopeID: intentScopeID,
+		TargetKeys:     keys,
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("load sibling aws relationship targets: %w", err)
+	}
+	var resources []facts.Envelope
+	var pending []string
+	for _, scope := range snapshot.Scopes {
+		if scope.GenerationActive && scope.NodesCommitted {
+			resources = append(resources, snapshot.Resources[scope.ScopeID]...)
+			continue
+		}
+		if scope.GenerationPending || scope.GenerationActive {
+			pending = append(pending, scope.ScopeID)
+		}
+	}
+	sort.Strings(pending)
+	return resources, pending, nil
+}
+
+func awsRelationshipPendingSiblingMissing(tally awsRelationshipEdgeTally, pendingSiblings []string) []string {
+	if len(pendingSiblings) == 0 {
+		return nil
+	}
+	unresolved := 0
+	for targetType, count := range tally.unresolved {
+		unresolved += count - tally.ambiguous[targetType]
+	}
+	if unresolved <= 0 {
+		return nil
+	}
+	return pendingSiblings
+}
+
+func (h AWSRelationshipMaterializationHandler) retractAndWriteAWSRelationshipEdges(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	rows []map[string]any,
+	skipRetract bool,
+) (retractDuration, writeDuration time.Duration, err error) {
+	if !skipRetract {
+		retractStart := time.Now()
+		if h.Ledger != nil {
+			uids, listErr := h.Ledger.ListSourceUIDsForScopes(ctx, awsRelationshipEvidenceSource, []string{intent.ScopeID})
+			if listErr != nil {
+				return 0, 0, fmt.Errorf("list source uids for aws relationship retract: %w", listErr)
+			}
+			if retractErr := h.EdgeWriter.RetractCloudResourceEdgesByUIDs(
+				ctx, uids, []string{intent.ScopeID}, awsRelationshipEvidenceSource,
+			); retractErr != nil {
+				return 0, 0, fmt.Errorf("retract canonical aws relationship edges by uids: %w", retractErr)
+			}
+			if pruneErr := h.Ledger.PruneForScopes(ctx, awsRelationshipEvidenceSource, []string{intent.ScopeID}); pruneErr != nil {
+				return 0, 0, fmt.Errorf("prune aws relationship projected sources: %w", pruneErr)
+			}
+		} else if retractErr := h.EdgeWriter.RetractCloudResourceEdges(
+			ctx,
+			[]string{intent.ScopeID},
+			intent.GenerationID,
+			awsRelationshipEvidenceSource,
+		); retractErr != nil {
+			return 0, 0, fmt.Errorf("retract canonical aws relationship edges: %w", retractErr)
+		}
+		retractDuration = time.Since(retractStart)
+	}
+
+	if len(rows) > 0 {
+		if h.Ledger != nil {
+			uids := sourceUIDsFromRowsByKey(rows, "source_uid")
+			if len(uids) > 0 {
+				if recErr := h.Ledger.RecordProjectedSources(
+					ctx, awsRelationshipEvidenceSource, intent.ScopeID, intent.GenerationID, uids, time.Now(),
+				); recErr != nil {
+					return 0, 0, fmt.Errorf("record aws relationship projected sources: %w", recErr)
+				}
+			}
+		}
+		writeStart := time.Now()
+		if writeErr := h.EdgeWriter.WriteCloudResourceEdges(ctx, rows, intent.ScopeID, intent.GenerationID, awsRelationshipEvidenceSource); writeErr != nil {
+			return 0, 0, fmt.Errorf("write canonical aws relationship edges: %w", writeErr)
+		}
+		writeDuration = time.Since(writeStart)
+	}
+	return retractDuration, writeDuration, nil
+}
+
+func (h AWSRelationshipMaterializationHandler) evaluateAWSRelationshipSiblingWait(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	existingWait crossscope.ReadinessWait,
+	waitFound bool,
+	tally awsRelationshipEdgeTally,
+	pendingSiblings []string,
+) error {
+	waitMissing := awsRelationshipPendingSiblingMissing(tally, pendingSiblings)
+	if h.ReadinessWaits == nil || (len(waitMissing) == 0 && (!waitFound || existingWait.Cleared())) {
+		return nil
+	}
+	now := time.Now().UTC()
+	if h.Now != nil {
+		now = h.Now().UTC()
+	}
+	waitDecision := crossscope.DecideWait(crossscope.WaitInput{
+		Existing:       existingWait,
+		Found:          waitFound,
+		ScopeID:        intent.ScopeID,
+		Domain:         DomainAWSRelationshipMaterialization,
+		GenerationID:   intent.GenerationID,
+		CycleStartedAt: intent.CycleStartedAt,
+		Missing:        waitMissing,
+		Now:            now,
+		MaxWait:        h.ReadinessMaxWait,
+	})
+	if waitErr := h.applyTargetWaitDecision(ctx, intent, waitDecision); waitErr != nil {
+		return waitErr
+	}
+	if waitDecision.Defer {
+		return awsRelationshipTargetNotReadyError{
+			scopeID:      intent.ScopeID,
+			generationID: intent.GenerationID,
+			pendingCount: len(pendingSiblings),
+		}
+	}
+	return nil
+}
+
+func (h AWSRelationshipMaterializationHandler) applyTargetWaitDecision(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	decision crossscope.WaitDecision,
+) error {
+	if decision.Upsert {
+		if err := h.ReadinessWaits.UpsertReadinessWait(ctx, decision.Row); err != nil {
+			return fmt.Errorf("upsert aws relationship readiness wait: %w", err)
+		}
+	}
+	if decision.Clear {
+		if err := h.ReadinessWaits.ClearReadinessWait(ctx, decision.Row); err != nil {
+			return fmt.Errorf("clear aws relationship readiness wait: %w", err)
+		}
+	}
+	if decision.Outcome != "" {
+		if h.Instruments != nil && h.Instruments.ReducerReadinessWaits != nil {
+			h.Instruments.ReducerReadinessWaits.Add(ctx, 1, metric.WithAttributes(
+				telemetry.AttrDomain(string(DomainAWSRelationshipMaterialization)),
+				telemetry.AttrOutcome(decision.Outcome),
+			))
+		}
+		if h.Logger != nil {
+			h.Logger.InfoContext(ctx, "aws relationship sibling readiness wait evaluated",
+				log.ScopeID(intent.ScopeID),
+				log.GenerationID(intent.GenerationID),
+				log.Domain(string(DomainAWSRelationshipMaterialization)),
+				slog.String("outcome", decision.Outcome),
+				slog.Int("missing_count", len(decision.Row.MissingKeys)),
+				slog.Duration("elapsed", decision.Elapsed),
+			)
+		}
+	}
+	return nil
 }

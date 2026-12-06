@@ -8,12 +8,20 @@ import (
 	"fmt"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
 )
 
-// commitEdges retracts this scope's USES edges and rewrites every row. The
-// retract is skipped only for the first commit of a scope's first generation;
-// recommit (an earlier commit of this generation is in the ledger) forces it.
-func (h WorkloadCloudRelationshipMaterializationHandler) commitEdges(ctx context.Context, intent reducercontract.Intent, rows []map[string]any, recommit bool) error {
+// commitEdges retracts this scope's USES edges and provenance-owned
+// WorkloadInstance nodes, writes provenance WorkloadInstance nodes before USES
+// edges, and rewrites every resolved USES row. The retract is skipped only for
+// the first commit of a scope's first generation; recommit forces it.
+func (h WorkloadCloudRelationshipMaterializationHandler) commitEdges(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	rows []map[string]any,
+	provenanceInstances []workloadinstance.ProvenanceInstanceRow,
+	recommit bool,
+) error {
 	skipRetract := false
 	if !recommit {
 		var err error
@@ -29,6 +37,27 @@ func (h WorkloadCloudRelationshipMaterializationHandler) commitEdges(ctx context
 			workloadCloudRelationshipEvidenceSource,
 		); err != nil {
 			return fmt.Errorf("retract workload cloud USES edges: %w", err)
+		}
+		if h.ProvenanceInstanceWriter != nil {
+			if err := h.ProvenanceInstanceWriter.RetractWorkloadInstances(
+				ctx,
+				[]string{intent.ScopeID},
+				intent.GenerationID,
+				workloadinstance.ProvenanceEvidenceSource,
+			); err != nil {
+				return fmt.Errorf("retract provenance workload instances: %w", err)
+			}
+		}
+	}
+	if h.ProvenanceInstanceWriter != nil && len(provenanceInstances) > 0 {
+		if err := h.ProvenanceInstanceWriter.WriteWorkloadInstances(
+			ctx,
+			provenanceInstances,
+			intent.ScopeID,
+			intent.GenerationID,
+			workloadinstance.ProvenanceEvidenceSource,
+		); err != nil {
+			return fmt.Errorf("write provenance workload instances: %w", err)
 		}
 	}
 	if len(rows) == 0 {

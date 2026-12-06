@@ -10,6 +10,7 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
@@ -138,7 +139,7 @@ func ExtractAWSCloudImageEdgeRows(
 	relationshipEnvelopes []facts.Envelope,
 ) ([]map[string]any, awsCloudImageEdgeTally, []factdecode.QuarantinedFact, error) {
 	tally := newAWSCloudImageEdgeTally()
-	if len(relationshipEnvelopes) == 0 {
+	if len(resourceEnvelopes) == 0 && len(relationshipEnvelopes) == 0 {
 		return nil, tally, nil, nil
 	}
 
@@ -148,11 +149,59 @@ func ExtractAWSCloudImageEdgeRows(
 	}
 
 	type edgeKey struct {
-		source string
-		target string
+		source  string
+		relType string
+		target  string
 	}
-	seen := make(map[edgeKey]struct{}, len(relationshipEnvelopes))
-	rows := make([]map[string]any, 0, len(relationshipEnvelopes))
+	seen := make(map[edgeKey]struct{}, len(relationshipEnvelopes)+len(resourceEnvelopes))
+	rows := make([]map[string]any, 0, len(relationshipEnvelopes)+len(resourceEnvelopes))
+	appendRow := func(sourceUID, relType, targetUID string) {
+		key := edgeKey{source: sourceUID, relType: relType, target: targetUID}
+		if _, dup := seen[key]; dup {
+			return
+		}
+		seen[key] = struct{}{}
+		tally.resolved++
+		rows = append(rows, map[string]any{
+			"source_uid":        sourceUID,
+			"target_uid":        targetUID,
+			"relationship_type": relType,
+			"resolution_mode":   awsCloudImageResolutionMode,
+		})
+	}
+
+	for _, env := range resourceEnvelopes {
+		if env.FactKind != cloud.AWSResourceFactKind {
+			continue
+		}
+		resource, decodeErr := schemadecode.DecodeAWSResource(env)
+		if decodeErr != nil {
+			// BuildCloudResourceJoinIndex already partitioned/quarantined top-level
+			// aws_resource decode failures on resourceEnvelopes.
+			continue
+		}
+		if !isECSRunningTaskResourceType(resource.ResourceType) {
+			continue
+		}
+		sourceUID, sourceOK := cloudjoin.ResolveSource(index, payloadcore.DerefString(resource.ARN), resource.ResourceID)
+		if !sourceOK {
+			tally.skipped[awsCloudImageSkipSourceUnresolved]++
+			continue
+		}
+		taskAttrs, attrErr := awsv1.DecodeResourceECSTaskAttributes(resource)
+		if attrErr != nil {
+			quarantined = append(quarantined, factdecode.QuarantinedAttributeShapeFact(env, attrErr))
+			continue
+		}
+		for _, container := range taskAttrs.Containers {
+			targetUID, skipReason, ok := containerImageNodeUIDFromECSTaskContainer(container)
+			if !ok {
+				tally.skipped[skipReason]++
+				continue
+			}
+			appendRow(sourceUID, string(edgetype.RunsImage), targetUID)
+		}
+	}
 
 	for _, env := range relationshipEnvelopes {
 		if env.FactKind != cloud.AWSRelationshipFactKind {
@@ -204,19 +253,7 @@ func ExtractAWSCloudImageEdgeRows(
 			continue
 		}
 
-		key := edgeKey{source: sourceUID, target: targetUID}
-		if _, dup := seen[key]; dup {
-			continue
-		}
-		seen[key] = struct{}{}
-
-		tally.resolved++
-		rows = append(rows, map[string]any{
-			"source_uid":        sourceUID,
-			"target_uid":        targetUID,
-			"relationship_type": relationship.RelationshipType,
-			"resolution_mode":   awsCloudImageResolutionMode,
-		})
+		appendRow(sourceUID, relationship.RelationshipType, targetUID)
 	}
 
 	if len(rows) == 0 {
@@ -224,11 +261,52 @@ func ExtractAWSCloudImageEdgeRows(
 	}
 
 	sort.Slice(rows, func(a, b int) bool {
-		left := payloadcore.AnyToString(rows[a]["source_uid"]) + "->" + payloadcore.AnyToString(rows[a]["target_uid"])
-		right := payloadcore.AnyToString(rows[b]["source_uid"]) + "->" + payloadcore.AnyToString(rows[b]["target_uid"])
+		left := payloadcore.AnyToString(rows[a]["source_uid"]) + "|" + payloadcore.AnyToString(rows[a]["relationship_type"]) + "->" + payloadcore.AnyToString(rows[a]["target_uid"])
+		right := payloadcore.AnyToString(rows[b]["source_uid"]) + "|" + payloadcore.AnyToString(rows[b]["relationship_type"]) + "->" + payloadcore.AnyToString(rows[b]["target_uid"])
 		return left < right
 	})
 	return rows, tally, quarantined, nil
+}
+
+func isECSRunningTaskResourceType(resourceType string) bool {
+	switch strings.ToLower(strings.TrimSpace(resourceType)) {
+	case "aws_ecs_task", "ecs.task":
+		return true
+	default:
+		return false
+	}
+}
+
+func containerImageNodeUIDFromECSTaskContainer(container awsv1.ResourceECSTaskContainerImage) (string, awsCloudImageEdgeSkipReason, bool) {
+	rawDigest := strings.TrimSpace(container.ImageDigest)
+	if rawDigest == "" {
+		return "", awsCloudImageSkipNoDigest, false
+	}
+	rawImage := strings.TrimSpace(container.Image)
+	if rawImage == "" {
+		return "", awsCloudImageSkipUnparseableRef, false
+	}
+	normalizedDigest := strings.ToLower(rawDigest)
+	if !strings.HasPrefix(normalizedDigest, "sha256:") || len(normalizedDigest) <= len("sha256:") {
+		return "", awsCloudImageSkipUnparseableRef, false
+	}
+	repoAndTag := rawImage
+	if before, embeddedDigest, hasAt := strings.Cut(rawImage, "@"); hasAt {
+		if strings.ToLower(strings.TrimSpace(embeddedDigest)) != normalizedDigest {
+			return "", awsCloudImageSkipUnparseableRef, false
+		}
+		repoAndTag = before
+	}
+	lastSlash := strings.LastIndex(repoAndTag, "/")
+	lastColon := strings.LastIndex(repoAndTag, ":")
+	if lastColon > lastSlash {
+		repoAndTag = repoAndTag[:lastColon]
+	}
+	targetUID, ok := containerImageNodeUIDFromDigestRef(repoAndTag + "@" + normalizedDigest)
+	if !ok {
+		return "", awsCloudImageSkipUnparseableRef, false
+	}
+	return targetUID, "", true
 }
 
 // containerImageNodeUIDFromDigestRef computes the exact :ContainerImage node

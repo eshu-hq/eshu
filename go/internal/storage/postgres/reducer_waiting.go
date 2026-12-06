@@ -235,6 +235,12 @@ func WaitingDeferralMap() []WaitingDeferral {
 			ProvidingSave: "sibling-scope target commit; audit terminal-progress fallback + backstop",
 		},
 		{
+			FailureClass:  reducer.AWSRelationshipTargetNotReadyFailureClass,
+			WaitsForKind:  WaitingKindTargetCommitted,
+			WakeSite:      WaitingWakeSiteAudit,
+			ProvidingSave: "sibling-scope aws_resource target commit; audit terminal-progress fallback + backstop",
+		},
+		{
 			// #11104: the handler gates on the generation's own
 			// cross_repo_evidence/backward_evidence_committed row, which
 			// only the deferred-backfill fan-in publishes, so the wait is

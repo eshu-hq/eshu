@@ -259,3 +259,204 @@ func TestContainerImageNodeUIDFromDigestRef(t *testing.T) {
 		}
 	})
 }
+
+func TestExtractAWSCloudImageEdgeRowsResolvesECSTaskSingleDigest(t *testing.T) {
+	t.Parallel()
+
+	taskARN := "arn:aws:ecs:us-east-1:123456789012:task/demo/task-1"
+	resources := []facts.Envelope{
+		awsResourceEnvelope(map[string]any{
+			"account_id":    "123456789012",
+			"region":        "us-east-1",
+			"resource_type": "aws_ecs_task",
+			"resource_id":   taskARN,
+			"arn":           taskARN,
+			"attributes": map[string]any{
+				"containers": []any{
+					map[string]any{
+						"name":         "app",
+						"image":        "123456789012.dkr.ecr.us-east-1.amazonaws.com/api:v1.2.3",
+						"image_digest": "sha256:aaaa",
+					},
+				},
+			},
+		}),
+	}
+
+	rows, tally, quarantined, err := ExtractAWSCloudImageEdgeRows(resources, nil)
+	if err != nil {
+		t.Fatalf("ExtractAWSCloudImageEdgeRows() error = %v, want nil", err)
+	}
+	if len(quarantined) != 0 {
+		t.Fatalf("quarantined = %v, want none", quarantined)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("len(rows) = %d, want 1 (%+v)", len(rows), rows)
+	}
+	wantUID, ok := containerImageNodeUIDFromDigestRef("123456789012.dkr.ecr.us-east-1.amazonaws.com/api@sha256:aaaa")
+	if !ok {
+		t.Fatal("containerImageNodeUIDFromDigestRef() ok = false")
+	}
+	if got := payloadcore.AnyToString(rows[0]["target_uid"]); got != wantUID {
+		t.Fatalf("target_uid = %q, want %q", got, wantUID)
+	}
+	if got := payloadcore.AnyToString(rows[0]["relationship_type"]); got != "RUNS_IMAGE" {
+		t.Fatalf("relationship_type = %q, want RUNS_IMAGE", got)
+	}
+	if tally.resolved != 1 {
+		t.Fatalf("tally.resolved = %d, want 1", tally.resolved)
+	}
+}
+
+func TestExtractAWSCloudImageEdgeRowsResolvesECSTaskMultipleContainersWithSidecar(t *testing.T) {
+	t.Parallel()
+
+	taskARN := "arn:aws:ecs:us-east-1:123456789012:task/demo/task-sidecar"
+	fnARN := "arn:aws:lambda:us-east-1:123456789012:function:demo"
+	resources := []facts.Envelope{
+		awsResourceEnvelope(map[string]any{
+			"account_id":    "123456789012",
+			"region":        "us-east-1",
+			"resource_type": "aws_ecs_task",
+			"resource_id":   taskARN,
+			"arn":           taskARN,
+			"attributes": map[string]any{
+				"containers": []any{
+					map[string]any{
+						"name":         "app",
+						"image":        "123456789012.dkr.ecr.us-east-1.amazonaws.com/api:v1.2.3",
+						"image_digest": "sha256:aaaa",
+					},
+					map[string]any{
+						"name":         "envoy-sidecar",
+						"image":        "Registry.Example.Com:5000/Sidecar/Envoy:1.30@SHA256:BBBB",
+						"image_digest": "SHA256:BBBB",
+					},
+					map[string]any{
+						"name":  "tag-only-init",
+						"image": "123456789012.dkr.ecr.us-east-1.amazonaws.com/init:latest",
+					},
+					map[string]any{
+						"name":         "app-duplicate-worker",
+						"image":        "123456789012.dkr.ecr.us-east-1.amazonaws.com/api:v1.2.3",
+						"image_digest": "sha256:aaaa",
+					},
+				},
+			},
+		}),
+		awsResourceEnvelope(map[string]any{
+			"account_id":    "123456789012",
+			"region":        "us-east-1",
+			"resource_type": "aws_lambda_function",
+			"resource_id":   fnARN,
+			"arn":           fnARN,
+		}),
+	}
+	relationships := []facts.Envelope{
+		awsRelationshipEnvelope(map[string]any{
+			"account_id":         "123456789012",
+			"region":             "us-east-1",
+			"relationship_type":  lambdaFunctionUsesImageRelationshipType,
+			"source_resource_id": fnARN,
+			"source_arn":         fnARN,
+			"target_resource_id": "123456789012.dkr.ecr.us-east-1.amazonaws.com/fn:latest",
+			"target_type":        "container_image",
+			"attributes": map[string]any{
+				"resolved_image_uri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/fn@sha256:cccc",
+			},
+		}),
+	}
+
+	rows, tally, quarantined, err := ExtractAWSCloudImageEdgeRows(resources, relationships)
+	if err != nil {
+		t.Fatalf("ExtractAWSCloudImageEdgeRows() error = %v, want nil", err)
+	}
+	if len(quarantined) != 0 {
+		t.Fatalf("quarantined = %v, want none", quarantined)
+	}
+	// Two distinct digest-resolved containers (app + sidecar) on ECS task plus
+	// one Lambda edge = 3 rows total; tag-only container skipped, duplicate app digest deduped.
+	if len(rows) != 3 {
+		t.Fatalf("len(rows) = %d, want 3 (%+v)", len(rows), rows)
+	}
+	gotTargets := map[string]string{}
+	for _, row := range rows {
+		relType := payloadcore.AnyToString(row["relationship_type"])
+		target := payloadcore.AnyToString(row["target_uid"])
+		gotTargets[relType+"|"+target] = payloadcore.AnyToString(row["source_uid"])
+	}
+	wantAppUID := "oci-descriptor://123456789012.dkr.ecr.us-east-1.amazonaws.com/api@sha256:aaaa"
+	wantSidecarUID := "oci-descriptor://registry.example.com:5000/sidecar/envoy@sha256:bbbb"
+	wantFnUID := "oci-descriptor://123456789012.dkr.ecr.us-east-1.amazonaws.com/fn@sha256:cccc"
+	if gotTargets["RUNS_IMAGE|"+wantAppUID] == "" {
+		t.Fatalf("missing RUNS_IMAGE row for app digest %s; got %+v", wantAppUID, gotTargets)
+	}
+	if gotTargets["RUNS_IMAGE|"+wantSidecarUID] == "" {
+		t.Fatalf("missing RUNS_IMAGE row for sidecar digest %s; got %+v", wantSidecarUID, gotTargets)
+	}
+	if gotTargets["lambda_function_uses_image|"+wantFnUID] == "" {
+		t.Fatalf("missing lambda_function_uses_image row for fn digest %s; got %+v", wantFnUID, gotTargets)
+	}
+	if got := tally.skipped[awsCloudImageSkipNoDigest]; got != 1 {
+		t.Fatalf("tally.skipped[no_resolved_digest] = %d, want 1", got)
+	}
+}
+
+func TestExtractAWSCloudImageEdgeRowsECSTaskSkipsDigestConflictAndQuarantinesMalformed(t *testing.T) {
+	t.Parallel()
+
+	goodTaskARN := "arn:aws:ecs:us-east-1:123456789012:task/demo/good"
+	badTaskARN := "arn:aws:ecs:us-east-1:123456789012:task/demo/bad"
+	resources := []facts.Envelope{
+		awsResourceEnvelope(map[string]any{
+			"account_id":    "123456789012",
+			"region":        "us-east-1",
+			"resource_type": "aws_ecs_task",
+			"resource_id":   goodTaskARN,
+			"arn":           goodTaskARN,
+			"attributes": map[string]any{
+				"containers": []any{
+					map[string]any{
+						"name":         "conflict",
+						"image":        "123456789012.dkr.ecr.us-east-1.amazonaws.com/api@sha256:1111",
+						"image_digest": "sha256:2222",
+					},
+					map[string]any{
+						"name":         "blank-image",
+						"image":        "",
+						"image_digest": "sha256:3333",
+					},
+					map[string]any{
+						"name":         "ok",
+						"image":        "123456789012.dkr.ecr.us-east-1.amazonaws.com/ok:v1",
+						"image_digest": "sha256:4444",
+					},
+				},
+			},
+		}),
+		awsResourceEnvelope(map[string]any{
+			"account_id":    "123456789012",
+			"region":        "us-east-1",
+			"resource_type": "aws_ecs_task",
+			"resource_id":   badTaskARN,
+			"arn":           badTaskARN,
+			"attributes": map[string]any{
+				"containers": "not-a-slice",
+			},
+		}),
+	}
+
+	rows, tally, quarantined, err := ExtractAWSCloudImageEdgeRows(resources, nil)
+	if err != nil {
+		t.Fatalf("ExtractAWSCloudImageEdgeRows() error = %v, want nil", err)
+	}
+	if len(quarantined) != 1 {
+		t.Fatalf("len(quarantined) = %d, want 1 (%+v)", len(quarantined), quarantined)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("len(rows) = %d, want 1", len(rows))
+	}
+	if got := tally.skipped[awsCloudImageSkipUnparseableRef]; got != 2 {
+		t.Fatalf("tally.skipped[unparseable_digest_ref] = %d, want 2", got)
+	}
+}

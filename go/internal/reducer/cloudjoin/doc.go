@@ -32,6 +32,13 @@
 // internet-exposure slice all resolve bucket names against it, so it lives
 // here rather than in any one family.
 //
+// Cross-slice AWS target loading ([SiblingTargetLoader],
+// [ParseAWSScopeID], [SameAWSAccountRegionScope],
+// [BuildEndpointTargetIndexes], [CollectSiblingTargetKeys],
+// [RelationshipTargetIndex]) extends endpoint lookup to active sibling scopes
+// sharing the exact same (account_id, region) without allowing cross-account
+// or cross-region joins.
+//
 // Imports point strictly downward: this package reaches [factdecode],
 // [payloadcore], [schemadecode] and internal/facts, and never the parent
 // internal/reducer package.

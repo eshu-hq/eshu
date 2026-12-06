@@ -354,7 +354,7 @@ func buildReducerServiceWithLSNReader(
 		// nil and every gate failed open.
 		RefreshAffectedGraph:          graphReader,
 		FactLoader:                    factStore,
-		CrossScopeHandlers:            buildReducerCrossScopeHandlers(database, graphReader, logger),
+		CrossScopeHandlers:            buildReducerCrossScopeHandlers(database, graphReader, cypherExec, logger),
 		AdmissionDecisionWriter:       admissionDecisionWriter,
 		CodeCallIntentWriter:          codeCallIntentWriter,
 		GraphProjectionPhasePublisher: graphProjectionStateStore,
@@ -422,6 +422,7 @@ func buildReducerServiceWithLSNReader(
 		// declaration-binding section of the workload-cloud handler. A nil
 		// graphReader disables the instance leg; the census always reads.
 		ECSBindingDeclarationCensus:     postgres.NewECSBindingDeclarationCensusStore(database, 0),
+		ECSBindingTfstateLookup:         ecsBindingTfstateLookupFor(database),
 		ECSBindingInstanceEnvironments:  neo4jECSBindingInstanceLookup{reader: graphReader},
 		SecurityGroupEndpointNodeWriter: graphWriters.securityGroupEndpointNode,
 		SecurityGroupRuleNodeWriter:     graphWriters.securityGroupReachability,

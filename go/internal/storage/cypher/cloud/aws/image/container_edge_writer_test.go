@@ -145,8 +145,8 @@ func TestCloudResourceContainerImageEdgeWriterRetractScopedToEvidenceSource(t *t
 		t.Fatalf("len(calls) = %d, want 1", len(executor.calls))
 	}
 	cypher := executor.calls[0].Cypher
-	if !strings.Contains(cypher, "[rel:AWS_lambda_function_uses_image]") {
-		t.Fatalf("retract must match the AWS_lambda_function_uses_image relationship type:\n%s", cypher)
+	if !strings.Contains(cypher, "[rel:AWS_lambda_function_uses_image|RUNS_IMAGE]") {
+		t.Fatalf("retract must match AWS_lambda_function_uses_image|RUNS_IMAGE relationship types:\n%s", cypher)
 	}
 	if !strings.Contains(cypher, "rel.scope_id IN $scope_ids") {
 		t.Fatalf("retract must scope by the edge's own scope_id:\n%s", cypher)
@@ -172,5 +172,53 @@ func TestCloudResourceContainerImageEdgeWriterRetractEmptyScopesIsNoOp(t *testin
 	}
 	if len(executor.calls) != 0 {
 		t.Fatalf("len(calls) = %d, want 0 for empty scope set", len(executor.calls))
+	}
+}
+
+func TestCloudResourceContainerImageEdgeWriterSupportsRunsImageAndLambdaGrouped(t *testing.T) {
+	t.Parallel()
+
+	executor := &recordingExecutor{}
+	writer := NewCloudResourceContainerImageEdgeWriter(executor, 0)
+
+	rows := []map[string]any{
+		{
+			"source_uid":        "ecs-task-1",
+			"target_uid":        "oci-descriptor://example/app@sha256:aa",
+			"relationship_type": "RUNS_IMAGE",
+			"resolution_mode":   "container_image_digest",
+		},
+		{
+			"source_uid":        "lambda-1",
+			"target_uid":        "oci-descriptor://example/fn@sha256:bb",
+			"relationship_type": "lambda_function_uses_image",
+			"resolution_mode":   "container_image_digest",
+		},
+		{
+			"source_uid":        "ecs-task-1",
+			"target_uid":        "oci-descriptor://example/sidecar@sha256:cc",
+			"relationship_type": "RUNS_IMAGE",
+			"resolution_mode":   "container_image_digest",
+		},
+	}
+
+	if err := writer.WriteCloudResourceContainerImageEdges(
+		context.Background(), rows, "scope-1", "gen-1", "reducer/aws-cloud-image",
+	); err != nil {
+		t.Fatalf("WriteCloudResourceContainerImageEdges() error = %v", err)
+	}
+	if len(executor.calls) != 2 {
+		t.Fatalf("len(calls) = %d, want 2 (deterministic grouped writes for AWS_lambda_function_uses_image and RUNS_IMAGE)", len(executor.calls))
+	}
+	if !strings.Contains(executor.calls[0].Cypher, "MERGE (source)-[rel:AWS_lambda_function_uses_image]->(target)") {
+		t.Fatalf("first call cypher = %s, want AWS_lambda_function_uses_image", executor.calls[0].Cypher)
+	}
+	if !strings.Contains(executor.calls[1].Cypher, "MERGE (source)-[rel:RUNS_IMAGE]->(target)") {
+		t.Fatalf("second call cypher = %s, want RUNS_IMAGE", executor.calls[1].Cypher)
+	}
+
+	derived := CloudResourceContainerImageRelationshipTypes()
+	if derived["AWS_lambda_function_uses_image"] == "" || derived["RUNS_IMAGE"] == "" || len(derived) != 2 {
+		t.Fatalf("CloudResourceContainerImageRelationshipTypes() = %+v, want exactly AWS_lambda_function_uses_image and RUNS_IMAGE", derived)
 	}
 }

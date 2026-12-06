@@ -27,11 +27,14 @@ func familyRegistry(t *testing.T, family string) map[string]string {
 	case "inheritance_edges":
 		return inheritance.MaterializedEdgeTypes()
 	default:
-		reg, ok := SingleTypeMaterializedEdgeTypes(family)
-		if !ok {
-			t.Fatalf("family %q is not registered anywhere", family)
+		if reg, ok := SingleTypeMaterializedEdgeTypes(family); ok {
+			return reg
 		}
-		return reg
+		if reg, ok := MultiTypeDirectMaterializedEdgeTypes(family); ok {
+			return reg
+		}
+		t.Fatalf("family %q is not registered anywhere", family)
+		return nil
 	}
 }
 

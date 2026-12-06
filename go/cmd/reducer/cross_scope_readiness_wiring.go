@@ -5,13 +5,30 @@ package main
 
 import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
+	awscloud "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/cloud"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/iamcantargets"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait"
 )
+
+// awsRelationshipCrossScopeTargetsFor wires the #12221 same-(account_id, region)
+// sibling-scope target loader over active Postgres generations.
+func awsRelationshipCrossScopeTargetsFor(database db.Queryer) cloudjoin.SiblingTargetLoader {
+	return awscloud.RelationshipTargetStore{DB: database}
+}
+
+// ecsBindingTfstateLookupFor wires the #12221 bounded active
+// terraform_state_resource store for aws_ecs_service bindings.
+func ecsBindingTfstateLookupFor(database db.Queryer) cloudjoin.ECSTfstateLookup {
+	if database == nil {
+		return nil
+	}
+	return awscloud.NewECSTfstateStore(database, 0)
+}
 
 // iamCanPerformCrossScopeTargetsFor wires the #6785 / #12027 CAN_PERFORM
 // cross-scope target store: candidate-scope readiness and batched exact-ARN
@@ -24,6 +41,20 @@ func iamCanPerformCrossScopeTargetsFor(database db.Queryer) iamcan.CrossScopeTar
 // graph-backed WorkloadInstance existence lookup.
 func workloadInstanceExistenceFor(graphReader querycontract.GraphQuery) workloadinstance.ExistenceLookup {
 	return workloadinstance.GraphExistenceLookup{Graph: graphReader}
+}
+
+func provenanceWorkloadsFor(graphReader querycontract.GraphQuery) workloadinstance.ProvenanceWorkloadLookup {
+	if graphReader == nil {
+		return nil
+	}
+	return workloadinstance.GraphProvenanceWorkloadLookup{Graph: graphReader}
+}
+
+func provenanceInstanceWriterFor(cypherExec workloadinstance.CypherExecutor) workloadinstance.ProvenanceInstanceWriter {
+	if cypherExec == nil {
+		return nil
+	}
+	return workloadinstance.CypherProvenanceInstanceWriter{Executor: cypherExec}
 }
 
 // readinessWaitsFor wires the #6785 (scope, domain) readiness-wait ledger the

@@ -402,3 +402,214 @@ func TestExtractAWSRelationshipEdgeRowsSelfEdgeSkipped(t *testing.T) {
 		t.Fatalf("len(rows) = %d, want 0 for self edge", len(rows))
 	}
 }
+
+func TestExtractAWSRelationshipEdgeRowsSiblingScopeResolution(t *testing.T) {
+	t.Parallel()
+
+	const (
+		intentScope      = "aws:111122223333:us-east-1:lambda"
+		siblingKMS       = "aws:111122223333:us-east-1:kms"
+		siblingEC2       = "aws:111122223333:us-east-1:ec2"
+		siblingSageMaker = "aws:111122223333:us-east-1:sagemaker"
+		foreignAcctScope = "aws:999988887777:us-east-1:kms"
+		foreignRegScope  = "aws:111122223333:eu-west-1:kms"
+		fnARN            = "arn:aws:lambda:us-east-1:111122223333:function:orders-api"
+		kmsARN           = "arn:aws:kms:us-east-1:111122223333:key/orders-key"
+		foreignAcctARN   = "arn:aws:kms:us-east-1:999988887777:key/foreign-key"
+		foreignRegARN    = "arn:aws:kms:eu-west-1:111122223333:key/eu-key"
+	)
+
+	scopedResource := func(scopeID, accountID, region, resType, resID, arn string, anchors ...string) facts.Envelope {
+		env := resourceEnvelope(accountID, region, resType, resID, arn, anchors...)
+		env.ScopeID = scopeID
+		return env
+	}
+	scopedRel := func(scopeID string, payload map[string]any) facts.Envelope {
+		env := awsRelationshipEnvelope(payload)
+		env.ScopeID = scopeID
+		return env
+	}
+
+	source := scopedResource(intentScope, "111122223333", "us-east-1", "aws_lambda_function", fnARN, fnARN)
+	targetKMS := scopedResource(siblingKMS, "111122223333", "us-east-1", "aws_kms_key", kmsARN, kmsARN)
+	targetSubnet := scopedResource(siblingEC2, "111122223333", "us-east-1", "aws_ec2_subnet", "subnet-0abc1234", "")
+	targetAnchor := scopedResource(siblingSageMaker, "111122223333", "us-east-1", "aws_sagemaker_endpoint_config", "ep-cfg-uid-1", "", "shared-cfg-name")
+	foreignAcctTarget := scopedResource(foreignAcctScope, "999988887777", "us-east-1", "aws_kms_key", foreignAcctARN, foreignAcctARN, "cross-acct-anchor")
+	foreignRegTarget := scopedResource(foreignRegScope, "111122223333", "eu-west-1", "aws_kms_key", foreignRegARN, foreignRegARN, "cross-reg-anchor")
+
+	t.Run("admits sibling targets by ARN, bare resource_id, and correlation anchor", func(t *testing.T) {
+		t.Parallel()
+
+		rels := []facts.Envelope{
+			scopedRel(intentScope, map[string]any{
+				"account_id":         "111122223333",
+				"region":             "us-east-1",
+				"relationship_type":  "USES_KMS_KEY",
+				"source_resource_id": fnARN,
+				"source_arn":         fnARN,
+				"target_resource_id": kmsARN,
+				"target_arn":         kmsARN,
+				"target_type":        "aws_kms_key",
+			}),
+			scopedRel(intentScope, map[string]any{
+				"account_id":         "111122223333",
+				"region":             "us-east-1",
+				"relationship_type":  "RUNS_IN_SUBNET",
+				"source_resource_id": fnARN,
+				"source_arn":         fnARN,
+				"target_resource_id": "subnet-0abc1234",
+				"target_type":        "aws_ec2_subnet",
+			}),
+			scopedRel(intentScope, map[string]any{
+				"account_id":         "111122223333",
+				"region":             "us-east-1",
+				"relationship_type":  "USES_CONFIG",
+				"source_resource_id": fnARN,
+				"source_arn":         fnARN,
+				"target_resource_id": "shared-cfg-name",
+				"target_type":        "aws_sagemaker_endpoint_config",
+			}),
+		}
+
+		rows, tally, _, err := ExtractAWSRelationshipEdgeRows(
+			[]facts.Envelope{source, targetKMS, targetSubnet, targetAnchor},
+			rels,
+			intentScope,
+		)
+		if err != nil {
+			t.Fatalf("ExtractAWSRelationshipEdgeRows() error = %v", err)
+		}
+		if len(rows) != 3 {
+			t.Fatalf("len(rows) = %d, want 3 cross-slice edges; tally=%+v", len(rows), tally)
+		}
+		if got := tally.resolved[joinModeARN]; got != 1 {
+			t.Errorf("resolved[arn] = %d, want 1", got)
+		}
+		if got := tally.resolved[joinModeBareID]; got != 1 {
+			t.Errorf("resolved[bare_id] = %d, want 1", got)
+		}
+		if got := tally.resolved[joinModeCorrelationAnchor]; got != 1 {
+			t.Errorf("resolved[correlation_anchor] = %d, want 1", got)
+		}
+	})
+
+	t.Run("isolates cross-account and cross-region targets", func(t *testing.T) {
+		t.Parallel()
+
+		rels := []facts.Envelope{
+			scopedRel(intentScope, map[string]any{
+				"account_id":         "111122223333",
+				"region":             "us-east-1",
+				"relationship_type":  "USES_KMS_KEY",
+				"source_resource_id": fnARN,
+				"source_arn":         fnARN,
+				"target_resource_id": foreignAcctARN,
+				"target_arn":         foreignAcctARN,
+				"target_type":        "aws_kms_key",
+			}),
+			scopedRel(intentScope, map[string]any{
+				"account_id":         "111122223333",
+				"region":             "us-east-1",
+				"relationship_type":  "USES_KMS_KEY",
+				"source_resource_id": fnARN,
+				"source_arn":         fnARN,
+				"target_resource_id": "cross-reg-anchor",
+				"target_type":        "aws_kms_key",
+			}),
+		}
+
+		rows, tally, _, err := ExtractAWSRelationshipEdgeRows(
+			[]facts.Envelope{source, foreignAcctTarget, foreignRegTarget},
+			rels,
+			intentScope,
+		)
+		if err != nil {
+			t.Fatalf("ExtractAWSRelationshipEdgeRows() error = %v", err)
+		}
+		if len(rows) != 0 {
+			t.Fatalf("len(rows) = %d, want 0 (cross-account and cross-region must be rejected)", len(rows))
+		}
+		if got := tally.crossScopeEndpoint["aws_kms_key"]; got != 2 {
+			t.Fatalf("crossScopeEndpoint[aws_kms_key] = %d, want 2", got)
+		}
+	})
+
+	t.Run("refuses ambiguous bare resource_id or anchor across sibling scopes", func(t *testing.T) {
+		t.Parallel()
+
+		dupBareID1 := scopedResource(siblingEC2, "111122223333", "us-east-1", "aws_ec2_subnet", "shared-id", "")
+		dupBareID2 := scopedResource(siblingSageMaker, "111122223333", "us-east-1", "aws_sagemaker_endpoint", "shared-id", "")
+		dupAnchor1 := scopedResource(siblingEC2, "111122223333", "us-east-1", "aws_ec2_security_group", "sg-1", "", "ambig-name")
+		dupAnchor2 := scopedResource(siblingSageMaker, "111122223333", "us-east-1", "aws_sagemaker_endpoint_config", "cfg-2", "", "ambig-name")
+
+		rels := []facts.Envelope{
+			scopedRel(intentScope, map[string]any{
+				"account_id":         "111122223333",
+				"region":             "us-east-1",
+				"relationship_type":  "REFERENCES_ID",
+				"source_resource_id": fnARN,
+				"source_arn":         fnARN,
+				"target_resource_id": "shared-id",
+				"target_type":        "aws_ec2_subnet",
+			}),
+			scopedRel(intentScope, map[string]any{
+				"account_id":         "111122223333",
+				"region":             "us-east-1",
+				"relationship_type":  "USES_CONFIG",
+				"source_resource_id": fnARN,
+				"source_arn":         fnARN,
+				"target_resource_id": "ambig-name",
+				"target_type":        "aws_sagemaker_endpoint_config",
+			}),
+		}
+
+		rows, tally, _, err := ExtractAWSRelationshipEdgeRows(
+			[]facts.Envelope{source, dupBareID1, dupBareID2, dupAnchor1, dupAnchor2},
+			rels,
+			intentScope,
+		)
+		if err != nil {
+			t.Fatalf("ExtractAWSRelationshipEdgeRows() error = %v", err)
+		}
+		if len(rows) != 0 {
+			t.Fatalf("len(rows) = %d, want 0 for ambiguous bare_id and anchor targets", len(rows))
+		}
+		if got := tally.byRelTypeMode[relTypeMode{"REFERENCES_ID", joinModeUnresolved}]; got != 1 {
+			t.Errorf("byRelTypeMode[REFERENCES_ID/unresolved] = %d, want 1", got)
+		}
+		if got := tally.byRelTypeMode[relTypeMode{"USES_CONFIG", joinModeUnresolved}]; got != 1 {
+			t.Errorf("byRelTypeMode[USES_CONFIG/unresolved] = %d, want 1", got)
+		}
+	})
+
+	t.Run("refuses cross-scope source even in same account and region", func(t *testing.T) {
+		t.Parallel()
+
+		siblingFn := scopedResource(siblingEC2, "111122223333", "us-east-1", "aws_lambda_function", fnARN, fnARN)
+		rel := scopedRel(intentScope, map[string]any{
+			"account_id":         "111122223333",
+			"region":             "us-east-1",
+			"relationship_type":  "USES_KMS_KEY",
+			"source_resource_id": fnARN,
+			"source_arn":         fnARN,
+			"target_resource_id": kmsARN,
+			"target_arn":         kmsARN,
+			"target_type":        "aws_kms_key",
+		})
+
+		rows, tally, _, err := ExtractAWSRelationshipEdgeRows(
+			[]facts.Envelope{siblingFn, targetKMS},
+			[]facts.Envelope{rel},
+			intentScope,
+		)
+		if err != nil {
+			t.Fatalf("ExtractAWSRelationshipEdgeRows() error = %v", err)
+		}
+		if len(rows) != 0 {
+			t.Fatalf("len(rows) = %d, want 0 when source lives in sibling scope instead of intentScope", len(rows))
+		}
+		if got := tally.crossScopeEndpoint["aws_kms_key"]; got != 1 {
+			t.Fatalf("crossScopeEndpoint[aws_kms_key] = %d, want 1", got)
+		}
+	})
+}

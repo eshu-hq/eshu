@@ -421,13 +421,17 @@ func buildReducerCodeEvidenceHandlers(
 func buildReducerCrossScopeHandlers(
 	database db.ExecQueryer,
 	graphReader querycontract.GraphQuery,
+	cypherExec reducer.CypherExecutor,
 	logger *slog.Logger,
 ) reducer.CrossScopeHandlers {
 	return reducer.CrossScopeHandlers{
-		CrossScopeProducerReadiness:    completionstore.CrossScopeProducerReadinessStore{DB: database},
-		IAMCanPerformCrossScopeTargets: iamCanPerformCrossScopeTargetsFor(database),
-		WorkloadInstanceExistence:      workloadInstanceExistenceFor(graphReader),
-		ReadinessWaits:                 readinessWaitsFor(database),
-		CrossScopeReadinessLogger:      logger,
+		CrossScopeProducerReadiness:      completionstore.CrossScopeProducerReadinessStore{DB: database},
+		IAMCanPerformCrossScopeTargets:   iamCanPerformCrossScopeTargetsFor(database),
+		AWSRelationshipCrossScopeTargets: awsRelationshipCrossScopeTargetsFor(database),
+		WorkloadInstanceExistence:        workloadInstanceExistenceFor(graphReader),
+		ProvenanceWorkloads:              provenanceWorkloadsFor(graphReader),
+		ProvenanceInstanceWriter:         provenanceInstanceWriterFor(cypherExec),
+		ReadinessWaits:                   readinessWaitsFor(database),
+		CrossScopeReadinessLogger:        logger,
 	}
 }

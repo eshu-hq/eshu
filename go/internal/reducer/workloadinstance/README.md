@@ -21,6 +21,8 @@ through the cross-scope reopen list; the owner chose this bounded gate instead.
 | `Wait`, `Evaluation`, `AnchorKey`, `ParseAnchorKey` | `wait.go` | commit-first wait over `crossscope.DecideWait`, cheap poll, wait log |
 | `NotReadyError`, `NotReadyFailureClass` | `readiness.go` | retryable, non-counting readiness class |
 | `GraphExistenceLookup` | `lookup.go` | one bounded UNWIND read with the writer's MATCH shape |
+| `GraphProvenanceWorkloadLookup` | `cloud_provenance.go` | runtime image / applied state workload provenance resolution |
+| `CypherProvenanceInstanceWriter` | `cloud_provenance_writer.go` | scoped `WorkloadInstance` + `INSTANCE_OF` materialization and retraction |
 
 ## Contract
 

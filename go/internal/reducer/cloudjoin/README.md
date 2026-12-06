@@ -18,6 +18,9 @@ and owns no domain, it just answers "which scanned node is this identity?".
 | `S3BucketJoinIndex` | `s3_bucket_join_index.go` | bucket-name to uid map shared by the three S3 slices |
 | `BuildS3BucketJoinIndex` | `s3_bucket_join_index.go` | folds a scope generation's `aws_resource` S3 bucket facts into the index |
 | `S3BucketNameFromARN`, `S3PostureBucketName` | `s3_bucket_join_index.go` | bucket-name derivation from S3 ARNs and posture structs |
+| `SiblingTargetLoader`, `ParseAWSScopeID`, `SameAWSAccountRegionScope` | `sibling_targets.go` | cross-slice `(account_id, region)` sibling-scope target lookup contract |
+| `RelationshipTargetIndex`, `BuildEndpointTargetIndexes`, `CollectSiblingTargetKeys` | `sibling_target_index.go` | ambiguity-aware ARN/resource_id/anchor target index and sibling lookup-key extraction |
+| `ECSTfstateLookup`, `ECSTfstateClaim`, `ECSTfstateResult` | `ecs_tfstate.go` | bounded lookup contract for active `terraform_state_resource` ECS service claims |
 
 The index never fabricates a uid. Every entry comes from an `aws_resource` fact
 that carried its own `account_id` and `region`, so a cross-account or

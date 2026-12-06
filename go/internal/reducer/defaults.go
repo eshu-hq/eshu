@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudasset"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/affected"
 	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
@@ -183,6 +184,10 @@ type DefaultHandlers struct {
 	// Nil keeps the workload-cloud handler on anchor-only rows; set it to
 	// enable the declaration-binding section.
 	ECSBindingDeclarationCensus ECSBindingDeclarationCensus
+	// ECSBindingTfstateLookup lists bounded active-generation
+	// terraform_state_resource claims for aws_ecs_service. Nil disables the
+	// Postgres state-claim leg.
+	ECSBindingTfstateLookup cloudjoin.ECSTfstateLookup
 	// ECSBindingInstanceEnvironments lists materialized instance
 	// environments by workload name for the binding's single-instance
 	// environment leg. Nil disables that leg.

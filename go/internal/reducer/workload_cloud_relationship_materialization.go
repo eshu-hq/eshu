@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/affected"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
@@ -95,10 +96,21 @@ type WorkloadCloudRelationshipMaterializationHandler struct {
 	// declaration-binding section entirely (pre-#9661 behavior); the anchor
 	// path is unaffected.
 	ECSDeclarationCensus ECSBindingDeclarationCensus
+	// ECSTfstateLookup lists bounded active-generation terraform_state_resource
+	// claims for aws_ecs_service across active terraform-state scopes. Nil skips
+	// Postgres tfstate claims.
+	ECSTfstateLookup cloudjoin.ECSTfstateLookup
 	// ECSInstanceEnvironments lists materialized instance environments by
 	// workload name for the single-instance environment leg. Nil disables
 	// that leg (environment must then come from fact or terragrunt tags).
 	ECSInstanceEnvironments ECSBindingInstanceLookup
+	// ProvenanceWorkloads resolves corroborated ECS services and Lambda
+	// functions via RUNS_IMAGE -> BUILT_FROM and APPLIED_AS <- MATCHES_STATE
+	// when explicit workload anchors are absent. Nil disables provenance inference.
+	ProvenanceWorkloads workloadinstance.ProvenanceWorkloadLookup
+	// ProvenanceInstanceWriter persists and retracts unambiguous
+	// WorkloadInstance nodes and INSTANCE_OF edges inferred from provenance.
+	ProvenanceInstanceWriter workloadinstance.ProvenanceInstanceWriter
 	// AffectedGraph runs the value-flow refresh emit gate over the committed
 	// workload ids. Nil skips the gate and reports affected (fail open);
 	// production wires the graph query runner.
@@ -174,11 +186,18 @@ func (h WorkloadCloudRelationshipMaterializationHandler) Handle(
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
+	rows, provenanceInstances, provenanceSummary, err := h.appendProvenanceWorkloadRows(ctx, envelopes, rows, &tally)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
 	// Per-fact isolation: a malformed aws_resource fact (a missing required
 	// identity field) is quarantined as a visible input_invalid dead-letter —
 	// counter + structured error log — while every valid workload anchor still
 	// projects its edge below.
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, DomainWorkloadCloudRelationshipMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	if wait.Lookup != nil && h.ProvenanceInstanceWriter != nil && len(provenanceInstances) > 0 {
+		wait.Lookup = provenanceReadyLookup{base: wait.Lookup, ready: provenanceInstanceAnchorSet(provenanceInstances)}
+	}
 	eval, err := wait.Evaluate(ctx, intent, existingWait, waitFound, workloadCloudRelationshipAnchors(rows))
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("workload cloud relationship: %w", err)
@@ -190,19 +209,20 @@ func (h WorkloadCloudRelationshipMaterializationHandler) Handle(
 		// ledger already committed always retracts: the rows come from a fresh
 		// fact load and a resolved anchor can disappear between evaluations.
 		recommit := crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID)
-		if err := h.commitEdges(ctx, intent, rows, recommit); err != nil {
+		if err := h.commitEdges(ctx, intent, rows, provenanceInstances, recommit); err != nil {
 			return reducercontract.Result{}, err
 		}
 		readyRows = workloadCloudRelationshipReadyRows(rows, eval)
 	}
 	summary := fmt.Sprintf(
-		"materialized %d workload cloud USES edge(s) from %d aws resource fact(s); %d candidate(s) skipped; %d input_invalid fact(s) quarantined; %d workload instance anchor(s) missing%s",
+		"materialized %d workload cloud USES edge(s) from %d aws resource fact(s); %d candidate(s) skipped; %d input_invalid fact(s) quarantined; %d workload instance anchor(s) missing%s%s",
 		readyRows,
 		len(envelopes),
 		tally.totalSkipped(),
 		inputInvalidCount,
 		len(eval.Missing),
 		ecsSummary,
+		provenanceSummary,
 	)
 	return h.finishInstanceWait(ctx, intent, wait, eval, eval.Decision.Commit, reducercontract.Result{
 		IntentID:        intent.IntentID,

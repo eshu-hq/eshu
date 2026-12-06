@@ -161,8 +161,8 @@ builders:
           count: 1
           operation: sourcecypher.OperationCanonicalRetract
           variants:
-            - template: MATCH (:CloudResource)-[rel:AWS_lambda_function_uses_image]->(:ContainerImage) WHERE rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source DELETE rel
-          source_sha256: e8a71b40f86be6c5a636ea41a2bf7b640416a4efc336e204f292dd07515f7def
+            - template: MATCH (:CloudResource)-[rel:AWS_lambda_function_uses_image|RUNS_IMAGE]->(:ContainerImage) WHERE rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source DELETE rel
+          source_sha256: 6fd590d79b71d9b28ad4c012f9c945a5ae1e68df24d772d86c3c150b2b7d7cd7
           exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit tests, not the corpus replay
     - file: internal/storage/cypher/cloud/aws/rds/posture_node_writer.go
       builders:

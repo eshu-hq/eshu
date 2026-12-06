@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 )
@@ -44,7 +45,7 @@ func (h WorkloadCloudRelationshipMaterializationHandler) appendECSBindingRows(
 		return nil, nil, "", err
 	}
 	rows = ecsBindingDeduplicateRows(rows, ecsRows, tally)
-	if h.ECSDeclarationCensus == nil {
+	if h.ECSDeclarationCensus == nil && h.ECSTfstateLookup == nil {
 		return rows, quarantined, "", nil
 	}
 	// An incomplete census blocks declaration binds with a named tally
@@ -52,58 +53,13 @@ func (h WorkloadCloudRelationshipMaterializationHandler) appendECSBindingRows(
 	// declaration-bound edge(s)" stays distinguishable between
 	// binds-blocked and no-declarations-exist for the operator.
 	summary := fmt.Sprintf("; %d ECS declaration-bound edge(s)", ecsBindingCommittedRows(rows))
-	if ecsTally.skipped[ecsBindingSkipCensusIncomplete] > 0 {
+	if h.ECSDeclarationCensus != nil && ecsTally.skipped[ecsBindingSkipCensusIncomplete] > 0 {
 		summary += " (declaration census incomplete: binds blocked)"
 	}
-	return rows, quarantined, summary, nil
-}
-
-// ecsBindingTfstateClaim is one applied-state candidate for an
-// aws_ecs_service: the terraform_state_resource fact names the managed
-// type with concrete applied attribute values (phase-2 scaffold; the
-// producer emits no such facts today, so this path is proven by a
-// synthetic envelope, not live data).
-type ecsBindingTfstateClaim struct {
-	name    string
-	cluster string
-	repoID  string
-	path    string
-	address string
-}
-
-// ecsBindingTfstateCandidates reads applied ECS service identity from
-// terraform_state_resource facts. The payload shape is provisional
-// (resource_type/type naming the managed type, attributes carrying the
-// applied name/cluster): producer coverage is zero, so anything
-// unshaped is ignored rather than rejected.
-func ecsBindingTfstateCandidates(envelopes []facts.Envelope) []ecsBindingTfstateClaim {
-	var claims []ecsBindingTfstateClaim
-	for _, env := range envelopes {
-		if env.FactKind != "terraform_state_resource" || env.IsTombstone {
-			continue
-		}
-		managedType := anyToString(env.Payload["resource_type"])
-		if managedType == "" {
-			managedType = anyToString(env.Payload["type"])
-		}
-		if managedType != "aws_ecs_service" {
-			continue
-		}
-		attrs, _ := env.Payload["attributes"].(map[string]any)
-		name := anyToString(attrs["name"])
-		cluster := anyToString(attrs["cluster"])
-		if name == "" || cluster == "" {
-			continue
-		}
-		claims = append(claims, ecsBindingTfstateClaim{
-			name:    name,
-			cluster: cluster,
-			repoID:  anyToString(env.Payload["repo_id"]),
-			path:    anyToString(env.Payload["path"]),
-			address: anyToString(env.Payload["address"]),
-		})
+	if h.ECSTfstateLookup != nil && ecsTally.skipped[ecsBindingSkipTfstateIncomplete] > 0 {
+		summary += " (tfstate lookup incomplete: state binds blocked)"
 	}
-	return claims
+	return rows, quarantined, summary, nil
 }
 
 // ecsBindingBindService binds one live service or returns nil with the
@@ -114,7 +70,7 @@ func ecsBindingBindService(
 	ctx ecsBindingResolutionContext,
 	resolved []ecsBindingResolvedDeclaration,
 	tasks ecsBindingTaskIndex,
-	tfstate []ecsBindingTfstateClaim,
+	tfstate []cloudjoin.ECSTfstateClaim,
 	instances map[string][]string,
 	tally *workloadCloudRelationshipTally,
 ) map[string]any {
@@ -122,12 +78,17 @@ func ecsBindingBindService(
 		tally.skipped[ecsBindingSkipAnchorOwned]++
 		return nil
 	}
-	for _, claim := range tfstate {
-		if claim.name != service.name || !ecsBindingClusterMatches(claim.cluster, service.clusterARN) {
-			continue
-		}
+	matchingTfstate := matchingECSTfstateClaims(service, tfstate)
+	switch len(matchingTfstate) {
+	case 0:
+		// fall through to static HCL/Terragrunt declaration binding
+	case 1:
+		claim := matchingTfstate[0]
 		return ecsBindingEmitRow(service, ecsBindingBasisTfstate, ecsBindingReasonTfstateApplied,
-			claim.repoID, claim.path, "", ctx, instances, tally)
+			claim.RepoID, claim.Path, "", ctx, instances, tally)
+	default:
+		tally.skipped[ecsBindingSkipDuplicateTfstate]++
+		return nil
 	}
 	matched, repeat, nameUnresolved := ecsBindingDeclarationClaims(resolved, service)
 	switch {
@@ -179,6 +140,26 @@ func ecsBindingNameClaimedElsewhere(
 // ecsBindingClusterMatches compares a declared cluster (full ARN or bare
 // name) against a live cluster ARN. A malformed ARN-shaped declaration
 // never matches: fail closed.
+func matchingECSTfstateClaims(service ecsBindingService, claims []cloudjoin.ECSTfstateClaim) []cloudjoin.ECSTfstateClaim {
+	if len(claims) == 0 {
+		return nil
+	}
+	var matched []cloudjoin.ECSTfstateClaim
+	for _, claim := range claims {
+		if strings.TrimSpace(claim.Name) != service.name {
+			continue
+		}
+		if !ecsBindingClusterMatches(claim.Cluster, service.clusterARN) {
+			continue
+		}
+		if claimARN := strings.TrimSpace(claim.ServiceARN); claimARN != "" && service.arn != "" && claimARN != service.arn {
+			continue
+		}
+		matched = append(matched, claim)
+	}
+	return matched
+}
+
 func ecsBindingClusterMatches(declCluster, factClusterARN string) bool {
 	declCluster = strings.TrimSpace(declCluster)
 	factClusterARN = strings.TrimSpace(factClusterARN)
@@ -187,6 +168,9 @@ func ecsBindingClusterMatches(declCluster, factClusterARN string) bool {
 	}
 	if declCluster == factClusterARN {
 		return true
+	}
+	if strings.HasPrefix(declCluster, "arn:") && strings.HasPrefix(factClusterARN, "arn:") {
+		return false
 	}
 	short, factShort := ecsBindingClusterShortName(declCluster), ecsBindingClusterShortName(factClusterARN)
 	return short != "" && short == factShort
@@ -308,7 +292,7 @@ func (h WorkloadCloudRelationshipMaterializationHandler) extractECSBindingRows(
 	envelopes []facts.Envelope,
 ) ([]map[string]any, workloadCloudRelationshipTally, []factdecode.QuarantinedFact, error) {
 	tally := newWorkloadCloudRelationshipTally()
-	if h.ECSDeclarationCensus == nil {
+	if h.ECSDeclarationCensus == nil && h.ECSTfstateLookup == nil {
 		return nil, tally, nil, nil
 	}
 	serviceNames := make([]string, 0, len(envelopes))
@@ -335,9 +319,20 @@ func (h WorkloadCloudRelationshipMaterializationHandler) extractECSBindingRows(
 	if len(serviceNames) == 0 {
 		return nil, tally, nil, nil
 	}
-	census, err := h.ECSDeclarationCensus.ListECSBindingDeclarations(ctx)
-	if err != nil {
-		return nil, tally, nil, fmt.Errorf("load ECS declaration census: %w", err)
+	census := ECSBindingCensusResult{Complete: true}
+	var err error
+	if h.ECSDeclarationCensus != nil {
+		census, err = h.ECSDeclarationCensus.ListECSBindingDeclarations(ctx)
+		if err != nil {
+			return nil, tally, nil, fmt.Errorf("load ECS declaration census: %w", err)
+		}
+	}
+	tfstate := cloudjoin.ECSTfstateResult{Complete: true}
+	if h.ECSTfstateLookup != nil {
+		tfstate, err = h.ECSTfstateLookup.ListECSTfstateClaims(ctx, serviceNames)
+		if err != nil {
+			return nil, tally, nil, fmt.Errorf("load ECS tfstate claims: %w", err)
+		}
 	}
 	var instances map[string][]string
 	if h.ECSInstanceEnvironments != nil {
@@ -346,7 +341,7 @@ func (h WorkloadCloudRelationshipMaterializationHandler) extractECSBindingRows(
 			return nil, tally, nil, fmt.Errorf("load ECS binding instance environments: %w", err)
 		}
 	}
-	rows, extractTally, quarantined, err := ExtractWorkloadECSBindingRows(envelopes, census, instances)
+	rows, extractTally, quarantined, err := ExtractWorkloadECSBindingRowsWithTfstate(envelopes, census, tfstate, instances)
 	if err != nil {
 		return nil, tally, nil, err
 	}

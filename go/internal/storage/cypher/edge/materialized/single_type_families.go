@@ -12,7 +12,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ec2"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/image"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/relationship"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/s3"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/group"
@@ -462,25 +461,6 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 		RetractCypher:      edgewriter.RetractProvenanceDerivedFromEdgesCypher,
 		IdentityCypher:     edgewriter.CanonicalProvenanceDerivedFromCypher,
 		IdentityProperties: []string{"evidence_source", "scope_id"},
-	},
-	// cloud_resource_container_image follows the same single-vocabulary shape
-	// as iam_instance_profile_role: IdentityCypher holds the %s FORMAT const
-	// unformatted, and the token substituted into it comes from
-	// cloudResourceContainerImageRelationshipVocabulary, a closed
-	// single-member set screened per row by
-	// validateCloudResourceContainerImageRelationshipType, so
-	// AWS_lambda_function_uses_image is the only type this writer can emit.
-	// The template MERGEs on its two endpoint nodes alone (both are MATCHed,
-	// never merged), so the identity scan yields nothing whether or not the
-	// %s has been substituted.
-	// cloudResourceContainerImageEdgeLabel ("AWS_LAMBDA_FUNCTION_USES_IMAGE")
-	// is statement metadata carried beside the query, not a graph
-	// relationship type -- the same #6181-shaped trap
-	// iam_instance_profile_role documents one level below the port name.
-	"cloud_resource_container_image": {
-		EdgeTypes:      map[string]string{"AWS_lambda_function_uses_image": "Lambda-function to container-image attachment (CanonicalCloudResourceContainerImageEdgeUpsertCypherFormat)"},
-		RetractCypher:  image.RetractCloudResourceContainerImageEdgesCypher,
-		IdentityCypher: image.CanonicalCloudResourceContainerImageEdgeUpsertCypherFormat,
 	},
 	// crossplane_satisfied_by follows the same static-token shape as
 	// kubernetes_correlation: the write template MERGEs the static

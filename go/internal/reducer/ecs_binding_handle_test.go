@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 )
 
 type stubECSBindingCensus struct {
@@ -223,5 +224,91 @@ func TestECSBindingRowCarriesNoGrantIdentity(t *testing.T) {
 		if _, ok := allowed[key]; !ok {
 			t.Errorf("binding row carries unexpected key %q (grant/identity leak surface)", key)
 		}
+	}
+}
+
+type stubECSTfstateLookup struct {
+	result cloudjoin.ECSTfstateResult
+	err    error
+	calls  [][]string
+}
+
+func (s *stubECSTfstateLookup) ListECSTfstateClaims(_ context.Context, names []string) (cloudjoin.ECSTfstateResult, error) {
+	copied := append([]string(nil), names...)
+	s.calls = append(s.calls, copied)
+	return s.result, s.err
+}
+
+func TestECSBindingHandleUsesPostgresTfstateLookup(t *testing.T) {
+	t.Parallel()
+
+	const digest = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+	writer := &recordingWorkloadCloudRelationshipWriter{}
+	tfstate := &stubECSTfstateLookup{
+		result: cloudjoin.ECSTfstateResult{
+			Complete: true,
+			Claims: []cloudjoin.ECSTfstateClaim{{
+				Name:       "api",
+				Cluster:    "arn:aws:ecs:us-east-1:111122223333:cluster/prod",
+				RepoID:     "repo-infra",
+				Path:       "terraform.tfstate",
+				Address:    "aws_ecs_service.api",
+				ServiceARN: ecsBindingServiceARN("prod", "api"),
+			}},
+		},
+	}
+	handler := WorkloadCloudRelationshipMaterializationHandler{
+		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{
+			ecsBindingServiceEnvelope("fact-svc-api", "api", "prod", map[string]any{"environment": "prod"}),
+			ecsBindingTaskEnvelope("fact-task-api", "api", "prod", []string{digest}),
+		}},
+		EdgeWriter:              writer,
+		ReadinessLookup:         readyLookup(true, true),
+		PriorGenerationCheck:    func(context.Context, string, string) (bool, error) { return true, nil },
+		ECSTfstateLookup:        tfstate,
+		ECSInstanceEnvironments: &stubECSBindingInstances{envs: map[string][]string{"api": {"prod"}}},
+	}
+	result, err := handler.Handle(context.Background(), workloadCloudRelationshipIntent())
+	if err != nil {
+		t.Fatalf("Handle returned error: %v", err)
+	}
+	if len(tfstate.calls) != 1 || len(tfstate.calls[0]) != 1 || tfstate.calls[0][0] != "api" {
+		t.Fatalf("tfstate lookup calls = %#v, want [[api]]", tfstate.calls)
+	}
+	if len(writer.writtenRows) != 1 {
+		t.Fatalf("written rows = %d, want 1", len(writer.writtenRows))
+	}
+	if got := anyToString(writer.writtenRows[0]["relationship_basis"]); got != ecsBindingBasisTfstate {
+		t.Errorf("basis = %q, want %q", got, ecsBindingBasisTfstate)
+	}
+	if !strings.Contains(result.EvidenceSummary, "1 ECS declaration-bound edge(s)") {
+		t.Errorf("summary lacks ECS-bound count: %q", result.EvidenceSummary)
+	}
+}
+
+func TestECSBindingHandleBlocksOnIncompleteTfstateLookup(t *testing.T) {
+	t.Parallel()
+
+	const digest = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+	writer := &recordingWorkloadCloudRelationshipWriter{}
+	tfstate := &stubECSTfstateLookup{
+		result: cloudjoin.ECSTfstateResult{Complete: false},
+	}
+	handler := WorkloadCloudRelationshipMaterializationHandler{
+		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{
+			ecsBindingServiceEnvelope("fact-svc-api", "api", "prod", map[string]any{"environment": "prod"}),
+			ecsBindingTaskEnvelope("fact-task-api", "api", "prod", []string{digest}),
+		}},
+		EdgeWriter:              writer,
+		ReadinessLookup:         readyLookup(true, true),
+		PriorGenerationCheck:    func(context.Context, string, string) (bool, error) { return true, nil },
+		ECSTfstateLookup:        tfstate,
+		ECSInstanceEnvironments: &stubECSBindingInstances{envs: map[string][]string{"api": {"prod"}}},
+	}
+	if _, err := handler.Handle(context.Background(), workloadCloudRelationshipIntent()); err != nil {
+		t.Fatalf("Handle returned error: %v", err)
+	}
+	if len(writer.writtenRows) != 0 {
+		t.Fatalf("written rows = %d, want 0 when tfstate lookup is incomplete", len(writer.writtenRows))
 	}
 }

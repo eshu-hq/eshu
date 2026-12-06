@@ -4,6 +4,7 @@
 package materialized
 
 import (
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/image"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/group"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 )
@@ -74,6 +75,12 @@ var multiTypeDirectMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 			group.RetractSecurityGroupSGRuleEdgesByUIDsCypher,
 		},
 		IdentityCypher: group.CanonicalSecurityGroupSGRuleEdgeUpsertCypherFormat,
+	},
+	"cloud_resource_container_image": {
+		EdgeTypes:      image.CloudResourceContainerImageRelationshipTypes(),
+		RetractKind:    retractKindRelAlternation,
+		RetractCypher:  image.RetractCloudResourceContainerImageEdgesCypher,
+		IdentityCypher: image.CanonicalCloudResourceContainerImageEdgeUpsertCypherFormat,
 	},
 }
 

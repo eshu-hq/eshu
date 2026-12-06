@@ -71,17 +71,18 @@ const (
 	// hosting the fixture image. Lambda container images are exclusively
 	// ECR-hosted (a platform restriction, not a convention), so the
 	// resolved_image_uri values below are ECR references.
-	cloudResourceContainerImageFamilyImageRegistry = "123456789012.dkr.ecr.us-east-1.amazonaws.com/demo"
+	cloudResourceContainerImageFamilyImageRegistry       = "123456789012.dkr.ecr.us-east-1.amazonaws.com/demo"
+	cloudResourceContainerImageFamilySidecarRepositoryID = "oci-registry://123456789012.dkr.ecr.us-east-1.amazonaws.com/sidecar"
+	cloudResourceContainerImageFamilySidecarRegistry     = "123456789012.dkr.ecr.us-east-1.amazonaws.com/sidecar"
 
 	// cloudResourceContainerImageFamilyDigest is the exact image digest both
-	// edge-producing functions resolve. Synthetic but full-length, so the
-	// ref parser exercises the real digest-qualified path.
-	cloudResourceContainerImageFamilyDigest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	// edge-producing functions resolve, plus the primary ECS task container.
+	cloudResourceContainerImageFamilyDigest        = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	cloudResourceContainerImageFamilySidecarDigest = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 )
 
 // cloudResourceContainerImageFamilyResource describes one aws_resource fact
-// in the Odù: a Lambda function or ECS task definition the join index can
-// resolve a relationship source against.
+// in the Odù: a Lambda function, ECS task definition, or running ECS task.
 type cloudResourceContainerImageFamilyResource struct {
 	// ResourceType is the provider-defined type. It is a uid input, so it
 	// is what the expected-edge fixture's source identities derive from.
@@ -90,6 +91,9 @@ type cloudResourceContainerImageFamilyResource struct {
 	// also set, so the uid derives through the ARN index path the
 	// extractor prefers.
 	ResourceID string
+	// Attributes holds optional typed resource attributes (e.g. running
+	// ECS task containers[]).
+	Attributes map[string]any
 }
 
 // cloudResourceContainerImageFamilyRelationship describes one
@@ -121,6 +125,30 @@ var cloudResourceContainerImageFamilyResources = []cloudResourceContainerImageFa
 	{ResourceType: "aws_lambda_function", ResourceID: "arn:aws:lambda:us-east-1:123456789012:function:zipped"},
 	{ResourceType: "aws_lambda_function", ResourceID: "arn:aws:lambda:us-east-1:123456789012:function:badref"},
 	{ResourceType: "aws_ecs_task_definition", ResourceID: "arn:aws:ecs:us-east-1:123456789012:task-definition/demo:1"},
+	{
+		ResourceType: "aws_ecs_task",
+		ResourceID:   "arn:aws:ecs:us-east-1:123456789012:task/demo/running-1",
+		Attributes: map[string]any{
+			"attributes": map[string]any{
+				"containers": []any{
+					map[string]any{
+						"name":         "app",
+						"image":        cloudResourceContainerImageFamilyImageRegistry + ":latest",
+						"image_digest": cloudResourceContainerImageFamilyDigest,
+					},
+					map[string]any{
+						"name":         "sidecar",
+						"image":        cloudResourceContainerImageFamilySidecarRegistry + ":1.0",
+						"image_digest": cloudResourceContainerImageFamilySidecarDigest,
+					},
+					map[string]any{
+						"name":  "init",
+						"image": "123456789012.dkr.ecr.us-east-1.amazonaws.com/init:latest",
+					},
+				},
+			},
+		},
+	},
 }
 
 // cloudResourceContainerImageFamilyRelationships holds the relationship
@@ -200,7 +228,7 @@ func stringPtr(value string) *string { return &value }
 // claim built on it is already void.
 func CloudResourceContainerImageFamilyOdu() CatalogOdu {
 	factsForOdu := make([]facts.Envelope, 0,
-		len(cloudResourceContainerImageFamilyResources)+len(cloudResourceContainerImageFamilyRelationships)+1)
+		len(cloudResourceContainerImageFamilyResources)+len(cloudResourceContainerImageFamilyRelationships)+2)
 	for _, resource := range cloudResourceContainerImageFamilyResources {
 		arn := resource.ResourceID
 		payload, err := factschema.EncodeAWSResource(awsv1.Resource{
@@ -209,6 +237,7 @@ func CloudResourceContainerImageFamilyOdu() CatalogOdu {
 			Region:       cloudResourceContainerImageFamilyRegion,
 			ResourceType: resource.ResourceType,
 			ARN:          &arn,
+			Attributes:   resource.Attributes,
 		})
 		if err != nil {
 			panic(fmt.Sprintf(
@@ -271,30 +300,38 @@ func CloudResourceContainerImageFamilyOdu() CatalogOdu {
 	// non-producer digests deliberately get no manifest: badref is
 	// unparseable, ghost is unscanned, and the zip has no digest, so
 	// their targets must stay absent.
-	manifestPayload, err := factschema.EncodeOCIImageManifest(ociregistryv1.ImageManifest{
-		RepositoryID: cloudResourceContainerImageFamilyManifestRepositoryID,
-		Digest:       cloudResourceContainerImageFamilyDigest,
-		MediaType:    stringPtr("application/vnd.oci.image.manifest.v1+json"),
-	})
-	if err != nil {
-		panic(fmt.Sprintf(
-			"familyodu: catalog_seed %s: encode oci manifest payload for %q: %v",
-			CloudResourceContainerImageFamilyOduName, cloudResourceContainerImageFamilyDigest, err,
-		))
+	for _, manifest := range []struct {
+		repoID string
+		digest string
+	}{
+		{repoID: cloudResourceContainerImageFamilyManifestRepositoryID, digest: cloudResourceContainerImageFamilyDigest},
+		{repoID: cloudResourceContainerImageFamilySidecarRepositoryID, digest: cloudResourceContainerImageFamilySidecarDigest},
+	} {
+		manifestPayload, err := factschema.EncodeOCIImageManifest(ociregistryv1.ImageManifest{
+			RepositoryID: manifest.repoID,
+			Digest:       manifest.digest,
+			MediaType:    stringPtr("application/vnd.oci.image.manifest.v1+json"),
+		})
+		if err != nil {
+			panic(fmt.Sprintf(
+				"familyodu: catalog_seed %s: encode oci manifest payload for %q: %v",
+				CloudResourceContainerImageFamilyOduName, manifest.digest, err,
+			))
+		}
+		factsForOdu = append(factsForOdu, facts.Envelope{
+			ScopeID:          cloudResourceContainerImageFamilyScopeID,
+			GenerationID:     cloudResourceContainerImageFamilyGenerationID,
+			FactKind:         chain.OCIImageManifestFactKind,
+			StableFactKey:    "oci-manifest:" + manifest.digest,
+			SchemaVersion:    cloudResourceContainerImageFamilySchemaVersion,
+			CollectorKind:    cloudResourceContainerImageFamilyOCICollectorKind,
+			SourceConfidence: facts.SourceConfidenceObserved,
+			Payload:          manifestPayload,
+		})
 	}
-	factsForOdu = append(factsForOdu, facts.Envelope{
-		ScopeID:          cloudResourceContainerImageFamilyScopeID,
-		GenerationID:     cloudResourceContainerImageFamilyGenerationID,
-		FactKind:         chain.OCIImageManifestFactKind,
-		StableFactKey:    "oci-manifest:" + cloudResourceContainerImageFamilyDigest,
-		SchemaVersion:    cloudResourceContainerImageFamilySchemaVersion,
-		CollectorKind:    cloudResourceContainerImageFamilyOCICollectorKind,
-		SourceConfidence: facts.SourceConfidenceObserved,
-		Payload:          manifestPayload,
-	})
 
 	return CatalogOdu{
 		Odu:    Odu{Name: CloudResourceContainerImageFamilyOduName, Facts: factsForOdu},
-		Detail: "thirteen facts for the direct-materialization cloud_resource_container_image family: five scanned resources, seven relationships, and one OCI manifest for the shared digest — two edge-producing lambda_function_uses_image facts on one shared digest plus five deliberate non-producers covering the tag-only policy, no-digest, unparseable-ref, source-unresolved and foreign-verb branches, so the AWS_lambda_function_uses_image expected set proves both promotion and restraint",
+		Detail: "fifteen facts for the direct-materialization cloud_resource_container_image family: six scanned resources (including one running aws_ecs_task with app, sidecar, and digest-less init containers), seven relationships, and two OCI manifests — emitting both AWS_lambda_function_uses_image and RUNS_IMAGE (including sidecar) expected edges while proving tag-only, digest-less, unparseable, ghost-source, and foreign-verb restraint",
 	}
 }

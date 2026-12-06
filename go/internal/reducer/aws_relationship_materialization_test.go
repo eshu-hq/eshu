@@ -13,7 +13,9 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -457,4 +459,170 @@ func TestAWSRelationshipMaterializationMetricCarriesRelationshipTypeAndJoinMode(
 			t.Fatalf("target_type %q leaked into the relationship_type label", leaked)
 		}
 	}
+}
+
+type stubAWSSiblingTargetLoader struct {
+	snapshot cloudjoin.SiblingTargetSnapshot
+	err      error
+	requests []cloudjoin.SiblingTargetRequest
+}
+
+func (s *stubAWSSiblingTargetLoader) LoadSiblingTargets(_ context.Context, req cloudjoin.SiblingTargetRequest) (cloudjoin.SiblingTargetSnapshot, error) {
+	s.requests = append(s.requests, req)
+	if s.err != nil {
+		return cloudjoin.SiblingTargetSnapshot{}, s.err
+	}
+	return s.snapshot, nil
+}
+
+func TestAWSRelationshipMaterializationHandlerCrossScopeTargets(t *testing.T) {
+	t.Parallel()
+
+	const (
+		intentScope = "aws:111122223333:us-east-1:lambda"
+		siblingKMS  = "aws:111122223333:us-east-1:kms"
+		siblingEC2  = "aws:111122223333:us-east-1:ec2"
+		fnARN       = "arn:aws:lambda:us-east-1:111122223333:function:orders"
+		kmsARN      = "arn:aws:kms:us-east-1:111122223333:key/orders-key"
+	)
+
+	scopedRes := func(scopeID, resType, resID, arn string, anchors ...string) facts.Envelope {
+		env := resourceEnvelope("111122223333", "us-east-1", resType, resID, arn, anchors...)
+		env.ScopeID = scopeID
+		return env
+	}
+	scopedRel := func(payload map[string]any) facts.Envelope {
+		env := awsRelationshipEnvelope(payload)
+		env.ScopeID = intentScope
+		return env
+	}
+
+	source := scopedRes(intentScope, "aws_lambda_function", fnARN, fnARN)
+	relKMS := scopedRel(map[string]any{
+		"account_id":         "111122223333",
+		"region":             "us-east-1",
+		"relationship_type":  "USES_KMS_KEY",
+		"source_resource_id": fnARN,
+		"source_arn":         fnARN,
+		"target_resource_id": kmsARN,
+		"target_arn":         kmsARN,
+		"target_type":        "aws_kms_key",
+	})
+	relSubnet := scopedRel(map[string]any{
+		"account_id":         "111122223333",
+		"region":             "us-east-1",
+		"relationship_type":  "RUNS_IN_SUBNET",
+		"source_resource_id": fnARN,
+		"source_arn":         fnARN,
+		"target_resource_id": "subnet-123",
+		"target_type":        "aws_ec2_subnet",
+	})
+	relAnchor := scopedRel(map[string]any{
+		"account_id":         "111122223333",
+		"region":             "us-east-1",
+		"relationship_type":  "USES_ANCHOR_TARGET",
+		"source_resource_id": fnARN,
+		"source_arn":         fnARN,
+		"target_resource_id": "shared-cfg",
+		"target_type":        "aws_kms_alias",
+	})
+
+	t.Run("resolves committed sibling scopes across ARN, resource_id, and anchor", func(t *testing.T) {
+		t.Parallel()
+
+		siblingTargetKMS := scopedRes(siblingKMS, "aws_kms_key", kmsARN, kmsARN, "shared-cfg")
+		siblingTargetSubnet := scopedRes(siblingEC2, "aws_ec2_subnet", "subnet-123", "")
+		loader := &stubAWSSiblingTargetLoader{
+			snapshot: cloudjoin.SiblingTargetSnapshot{
+				Scopes: []cloudjoin.SiblingTargetScope{
+					{ScopeID: siblingKMS, ActiveGenerationID: "gen-kms-1", GenerationActive: true, NodesCommitted: true},
+					{ScopeID: siblingEC2, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: true},
+				},
+				Resources: map[string][]facts.Envelope{
+					siblingKMS: {siblingTargetKMS},
+					siblingEC2: {siblingTargetSubnet},
+				},
+			},
+		}
+		writer := &recordingCloudResourceEdgeWriter{}
+		intent := reducercontract.Intent{
+			IntentID:     "intent-aws-rel-cross-scope",
+			Domain:       DomainAWSRelationshipMaterialization,
+			ScopeID:      intentScope,
+			GenerationID: "gen-lambda-1",
+			EnqueuedAt:   time.Now().UTC(),
+		}
+		handler := AWSRelationshipMaterializationHandler{
+			FactLoader:           &stubFactLoader{envelopes: []facts.Envelope{source, relKMS, relSubnet, relAnchor}},
+			EdgeWriter:           writer,
+			CrossScopeTargets:    loader,
+			ReadinessLookup:      readyLookup(true, true),
+			PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return true, nil },
+		}
+
+		res, err := handler.Handle(context.Background(), intent)
+		if err != nil {
+			t.Fatalf("Handle() error = %v", err)
+		}
+		if res.CanonicalWrites != 3 {
+			t.Fatalf("CanonicalWrites = %d, want 3; writer rows=%#v", res.CanonicalWrites, writer.writtenRows)
+		}
+		if len(loader.requests) != 1 {
+			t.Fatalf("loader requests = %d, want 1", len(loader.requests))
+		}
+		req := loader.requests[0]
+		if req.AccountID != "111122223333" || req.Region != "us-east-1" || req.ExcludeScopeID != intentScope {
+			t.Fatalf("unexpected request metadata: %+v", req)
+		}
+	})
+
+	t.Run("defers bounded when pending or uncommitted sibling scope exists", func(t *testing.T) {
+		t.Parallel()
+
+		now := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
+		siblingTargetKMS := scopedRes(siblingKMS, "aws_kms_key", kmsARN, kmsARN)
+		loader := &stubAWSSiblingTargetLoader{
+			snapshot: cloudjoin.SiblingTargetSnapshot{
+				Scopes: []cloudjoin.SiblingTargetScope{
+					{ScopeID: siblingKMS, ActiveGenerationID: "gen-kms-1", GenerationActive: true, NodesCommitted: true},
+					{ScopeID: siblingEC2, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: false, GenerationPending: true},
+				},
+				Resources: map[string][]facts.Envelope{
+					siblingKMS: {siblingTargetKMS},
+				},
+			},
+		}
+		writer := &recordingCloudResourceEdgeWriter{}
+		ledger := &usesWaitLedger{rows: map[string]crossscope.ReadinessWait{}}
+		intent := reducercontract.Intent{
+			IntentID:       "intent-aws-rel-wait",
+			Domain:         DomainAWSRelationshipMaterialization,
+			ScopeID:        intentScope,
+			GenerationID:   "gen-lambda-1",
+			CycleStartedAt: now,
+		}
+		handler := AWSRelationshipMaterializationHandler{
+			FactLoader:        &stubFactLoader{envelopes: []facts.Envelope{source, relKMS, relSubnet}},
+			EdgeWriter:        writer,
+			CrossScopeTargets: loader,
+			ReadinessLookup:   readyLookup(true, true),
+			ReadinessWaits:    ledger,
+			ReadinessMaxWait:  10 * time.Minute,
+			Now:               func() time.Time { return now },
+		}
+
+		_, err := handler.Handle(context.Background(), intent)
+		var classified interface {
+			Retryable() bool
+			FailureClass() string
+		}
+		if err == nil || !errors.As(err, &classified) || !classified.Retryable() ||
+			classified.FailureClass() != AWSRelationshipTargetNotReadyFailureClass {
+			t.Fatalf("Handle() error = %v, want retryable %s defer", err, AWSRelationshipTargetNotReadyFailureClass)
+		}
+		// Partial commit MUST happen before returning the deferral.
+		if len(writer.writtenRows) != 1 {
+			t.Fatalf("expected 1 ready KMS edge committed before deferral, got %d", len(writer.writtenRows))
+		}
+	})
 }
