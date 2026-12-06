@@ -84,14 +84,7 @@ func importEntries(node *tree_sitter.Node, source []byte, lang string) []map[str
 	}
 	for _, child := range children {
 		child := child
-		switch child.Kind() {
-		case "import_clause":
-			items = append(items, importClauseEntries(&child, moduleSource, source, lang)...)
-		case "identifier":
-			items = append(items, importEntriesFromClause(&child, moduleSource, source, lang)...)
-		case "namespace_import", "named_imports":
-			items = append(items, importEntriesFromClause(&child, moduleSource, source, lang)...)
-		}
+		items = append(items, importEntriesFromClause(&child, moduleSource, source, lang)...)
 	}
 	if len(items) == 0 {
 		items = append(items, map[string]any{
@@ -100,17 +93,6 @@ func importEntries(node *tree_sitter.Node, source []byte, lang string) []map[str
 			"line_number": shared.NodeLine(sourceNode),
 			"lang":        lang,
 		})
-	}
-	return items
-}
-
-func importClauseEntries(clause *tree_sitter.Node, moduleSource string, source []byte, lang string) []map[string]any {
-	clauseCursor := clause.Walk()
-	defer clauseCursor.Close()
-	var items []map[string]any
-	for _, clauseChild := range clause.NamedChildren(clauseCursor) {
-		clauseChild := clauseChild
-		items = append(items, importEntriesFromClause(&clauseChild, moduleSource, source, lang)...)
 	}
 	return items
 }
