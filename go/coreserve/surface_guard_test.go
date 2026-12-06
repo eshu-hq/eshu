@@ -341,22 +341,22 @@ func TestGoModNoReplaceDirectives(t *testing.T) {
 	}{
 		{
 			name:    "valid pseudo-version require",
-			content: "module example\nrequire (\n\tgithub.com/eshu-hq/eshu/go v0.0.0-20261206140145-31b6dc7a9fb7\n)\n",
+			content: "module example\nrequire (\n\tgithub.com/eshu-hq/eshu/go v0.0.0-20261206184725-828c009e9af9\n)\n",
 			wantErr: false,
 		},
 		{
 			name:    "space replace rejected",
-			content: "module example\nrequire github.com/eshu-hq/eshu/go v0.0.0-20261206140145-31b6dc7a9fb7\nreplace foo => ../foo\n",
+			content: "module example\nrequire github.com/eshu-hq/eshu/go v0.0.0-20261206184725-828c009e9af9\nreplace foo => ../foo\n",
 			wantErr: true,
 		},
 		{
 			name:    "tab replace rejected",
-			content: "module example\nrequire github.com/eshu-hq/eshu/go v0.0.0-20261206140145-31b6dc7a9fb7\nreplace\tfoo => ../foo\n",
+			content: "module example\nrequire github.com/eshu-hq/eshu/go v0.0.0-20261206184725-828c009e9af9\nreplace\tfoo => ../foo\n",
 			wantErr: true,
 		},
 		{
 			name:    "block replace without space rejected",
-			content: "module example\nrequire github.com/eshu-hq/eshu/go v0.0.0-20261206140145-31b6dc7a9fb7\nreplace(\n\tfoo => ../foo\n)\n",
+			content: "module example\nrequire github.com/eshu-hq/eshu/go v0.0.0-20261206184725-828c009e9af9\nreplace(\n\tfoo => ../foo\n)\n",
 			wantErr: true,
 		},
 		{

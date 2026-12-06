@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -249,6 +250,52 @@ func TestBuildAuthWiringAcceptsLoginHTTPClient(t *testing.T) {
 	wiring, err = coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{Getenv: validDEKEnv})
 	if err != nil || wiring == nil {
 		t.Fatalf("BuildAuthWiring(nil LoginHTTPClient) = (%v, %v), want wiring", wiring, err)
+	}
+}
+
+type noopScopedTokenConnector struct{}
+
+func (noopScopedTokenConnector) Connect(context.Context) (driver.Conn, error) {
+	return nil, driver.ErrBadConn
+}
+
+func (noopScopedTokenConnector) Driver() driver.Driver { return nil }
+
+// TestBuildScopedTokenAuthHTTPClientContract pins the v0.9.5 OIDC bearer
+// HTTPClient seam (eshu#11945) through the exported coreserve surface only:
+// ScopedTokenDeps.HTTPClient compiles and succeeds when ESHU_AUTH_RESOURCE_URI
+// is unset, and fails closed at startup when ESHU_AUTH_RESOURCE_URI is set
+// with either a nil DB or a nil HTTPClient.
+func TestBuildScopedTokenAuthHTTPClientContract(t *testing.T) {
+	ctx := context.Background()
+	client := &http.Client{Timeout: 15 * time.Second}
+	if _, err := coreserve.BuildScopedTokenAuth(ctx, coreserve.ScopedTokenDeps{
+		HTTPClient: client,
+		Getenv:     func(string) string { return "" },
+	}); err != nil {
+		t.Fatalf("BuildScopedTokenAuth(HTTPClient, OIDC off) error = %v", err)
+	}
+
+	oidcEnv := func(key string) string {
+		if key == "ESHU_AUTH_RESOURCE_URI" {
+			return "https://eshu.example.invalid"
+		}
+		return ""
+	}
+	if _, err := coreserve.BuildScopedTokenAuth(ctx, coreserve.ScopedTokenDeps{
+		HTTPClient: client,
+		Getenv:     oidcEnv,
+	}); err == nil {
+		t.Fatal("BuildScopedTokenAuth(OIDC on, nil DB) error = nil, want fail-closed error")
+	}
+
+	db := sql.OpenDB(noopScopedTokenConnector{})
+	t.Cleanup(func() { _ = db.Close() })
+	if _, err := coreserve.BuildScopedTokenAuth(ctx, coreserve.ScopedTokenDeps{
+		DB:     db,
+		Getenv: oidcEnv,
+	}); err == nil {
+		t.Fatal("BuildScopedTokenAuth(OIDC on, nil HTTPClient) error = nil, want fail-closed error")
 	}
 }
 
