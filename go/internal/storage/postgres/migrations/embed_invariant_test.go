@@ -517,7 +517,7 @@ import (
 // fact_work_items_supply_chain_stage2b1_backfill_active_idx (456 = 451 + 5).
 // 434 (#12217) adds config_state_drift_repo_reopen_fingerprints (457 = 456 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "71acf956c9ce6e069f39688832fb694faec2db62b547e49955f2105d9c583762"
+	goldenBootstrapDefinitionsDigest = "a196450dd4dbe460dcff55cc9cd5e038cc7bf6171b490b71905e1403153d29ce"
 	goldenBootstrapDefinitionsCount  = 457
 )
 

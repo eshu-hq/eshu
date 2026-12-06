@@ -408,12 +408,15 @@
 // Repository Terraform config changes (#12217): ConfigStateDriftRuntimeTrigger
 // also implements ConfigStateDriftRepositoryTrigger. When an activated
 // scope.KindRepository generation changes HCL TerraformBackend or
-// TerraformResource facts relative to config_state_drift_repo_reopen_fingerprints
-// (migration 434), it resolves uniquely owned active state_snapshot:* scopes
-// and re-opens succeeded config_state_drift work items (or flags claimed/running
-// rows with cross_scope_replay_required and enqueues absent items). Unchanged
-// config snapshots hit the fingerprint gate and skip reopen. State snapshots
-// with ambiguous or no unique owner remain skipped until uniquely owned.
+// TerraformResource facts (or removes a declared backend or last .tf file)
+// relative to config_state_drift_repo_reopen_fingerprints (migration 434), it
+// evaluates union(prior backend_targets, current backends) via one batched
+// canonical backend ownership scan (ListTerraformBackendsByLocators) and inside
+// a single lock-ordered bounded retry tx flags claimed/running items with
+// cross_scope_replay_required, reopens succeeded items, enqueues absent items,
+// and upserts/deletes the fingerprint row fenced on active_generation_id,
+// emitting bounded ConfigStateDriftRepoReopenOutcomes telemetry. Ambiguous or
+// unowned targets remain skipped unless previously declared and released.
 //
 // RelationshipStore.GetResolvedRelationshipsForReposWithCorpusFence fuses the
 // corpus-completeness fence and the by-repos resolved read into one statement

@@ -313,8 +313,12 @@ func requeueWriterViolations(t *testing.T, files map[string]string) []string {
 					strings.Contains(source, "RequeueReasonScheduleValue") ||
 					strings.Contains(source, "RequeueReasonStageGatedValue") ||
 					strings.Contains(source, "RequeueReasonUpsertValue")
-				hasReason := strings.Contains(source, "'"+string(entry.reason)+"'") ||
-					(entry.reasonConst != "" && strings.Contains(source, entry.reasonConst))
+				var hasReason bool
+				if entry.reasonConst != "" {
+					hasReason = strings.Contains(source, entry.reasonConst)
+				} else {
+					hasReason = strings.Contains(source, "'"+string(entry.reason)+"'")
+				}
 				if entry.reasonConst != "" && strings.Contains(entry.reasonConst, "telemetry.RequeueReason") &&
 					strings.Contains(source, "ReopenSucceededReducerSetClause(") {
 					// A delegating composer passes the reason constant

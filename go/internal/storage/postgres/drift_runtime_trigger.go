@@ -7,17 +7,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const driftRepoReopenTriggerReason = "runtime_repo_terraform_config_change_reopen"
@@ -109,6 +111,7 @@ type ConfigStateDriftRuntimeTrigger struct {
 	Queue       runtime.ReducerIntentWriter
 	DB          db.ExecQueryer
 	Instruments *telemetry.Instruments
+	lockTimeout time.Duration
 }
 
 // TriggerConfigStateDrift enqueues one config_state_drift reducer intent for
@@ -140,7 +143,7 @@ func (t ConfigStateDriftRuntimeTrigger) TriggerConfigStateDrift(
 	return nil
 }
 
-const flagConfigStateDriftInFlightReplayQuery = `
+var flagConfigStateDriftInFlightReplayQuery = fmt.Sprintf(`
 WITH locked AS (
     SELECT work_item_id
     FROM fact_work_items
@@ -154,7 +157,7 @@ WITH locked AS (
 )
 UPDATE fact_work_items AS f
 SET cross_scope_replay_required = TRUE,
-    last_requeue_reason = 'cross_scope_replay',
+    last_requeue_reason = %s,
     updated_at = $1
 FROM locked
 WHERE f.work_item_id = locked.work_item_id
@@ -162,13 +165,30 @@ WHERE f.work_item_id = locked.work_item_id
   AND f.domain = 'config_state_drift'
   AND f.status IN ('claimed', 'running')
   AND NOT f.cross_scope_replay_required
-`
+`, telemetry.RequeueReasonCrossScopeReplay.SQLLiteral())
+
+type repoConfigReopenPlan struct {
+	summary          tfstate.RepoTerraformConfigSummary
+	intents          []runtime.ReducerIntent
+	activeTargets    int
+	ambiguousSkipped int
+	unownedSkipped   int
+	skipOutcome      string
+	superseded       bool
+}
+
+type repoConfigReopenTxResult struct {
+	flagged    int64
+	reopened   int64
+	enqueued   int64
+	superseded bool
+}
 
 // TriggerConfigStateDriftForRepository evaluates a fingerprint gate over the
 // repository's surviving HCL TerraformBackend and TerraformResource facts and,
-// when the fingerprint changes (or first appears), re-opens or enqueues
-// config_state_drift work items for active state_snapshot:* scopes uniquely
-// owned by this repository (#12217).
+// when the fingerprint changes (or a repository removes its Terraform config or
+// declared backend targets), re-opens or enqueues config_state_drift work items
+// for affected active state_snapshot:* scopes inside one bounded transaction (#12217).
 func (t ConfigStateDriftRuntimeTrigger) TriggerConfigStateDriftForRepository(
 	ctx context.Context,
 	scopeID string,
@@ -185,231 +205,279 @@ func (t ConfigStateDriftRuntimeTrigger) TriggerConfigStateDriftForRepository(
 	if t.DB == nil {
 		return fmt.Errorf("config state drift repository trigger requires a database queryer")
 	}
+	beginner, ok := t.DB.(db.Beginner)
+	if !ok {
+		return fmt.Errorf("config state drift repository trigger requires a transactional database")
+	}
 
+	plan, err := t.loadRepoConfigReopenPlan(ctx, scopeID, generationID)
+	if err != nil {
+		telemetry.RecordConfigStateDriftRepoReopenOutcome(ctx, t.Instruments, telemetry.ConfigStateDriftRepoReopenOutcomeError)
+		return err
+	}
+	if plan.superseded {
+		telemetry.RecordConfigStateDriftRepoReopenOutcome(ctx, t.Instruments, telemetry.ConfigStateDriftRepoReopenOutcomeSuperseded)
+		return nil
+	}
+	if plan.skipOutcome != "" {
+		telemetry.RecordConfigStateDriftRepoReopenOutcome(ctx, t.Instruments, plan.skipOutcome)
+		return nil
+	}
+
+	txResult, err := t.applyRepoConfigReopenWithRetry(ctx, beginner, scopeID, generationID, plan)
+	if err != nil {
+		telemetry.RecordConfigStateDriftRepoReopenOutcome(ctx, t.Instruments, telemetry.ConfigStateDriftRepoReopenOutcomeError)
+		return err
+	}
+	if txResult.superseded {
+		telemetry.RecordConfigStateDriftRepoReopenOutcome(ctx, t.Instruments, telemetry.ConfigStateDriftRepoReopenOutcomeSuperseded)
+		return nil
+	}
+
+	if totalRequeued := txResult.reopened + txResult.flagged; totalRequeued > 0 {
+		telemetry.RecordReducerRequeue(ctx, t.Instruments, telemetry.RequeueReasonCrossScopeReplay, totalRequeued)
+	}
+	if txResult.enqueued > 0 {
+		recordDriftEnqueueCounter(ctx, t.Instruments, int(txResult.enqueued), driftRuntimeTriggerSourceSystem)
+	}
+	outcome := classifyRepoConfigReopenOutcome(plan, txResult)
+	telemetry.RecordConfigStateDriftRepoReopenOutcome(ctx, t.Instruments, outcome)
+	slog.InfoContext(ctx, "config_state_drift repo reopen evaluated",
+		"scope_id", scopeID, "generation_id", generationID, "outcome", outcome,
+		"has_terraform_config", plan.summary.HasTerraformConfig,
+		"active_targets", plan.activeTargets, "owned_targets", len(plan.intents),
+		"flagged", txResult.flagged, "reopened", txResult.reopened, "enqueued", txResult.enqueued,
+		"ambiguous_skipped", plan.ambiguousSkipped, "unowned_skipped", plan.unownedSkipped)
+	return nil
+}
+
+func classifyRepoConfigReopenOutcome(plan repoConfigReopenPlan, res repoConfigReopenTxResult) string {
+	switch {
+	case !plan.summary.HasTerraformConfig:
+		return telemetry.ConfigStateDriftRepoReopenOutcomeNonTFCleared
+	case len(plan.intents) > 0 || res.reopened+res.flagged+res.enqueued > 0:
+		return telemetry.ConfigStateDriftRepoReopenOutcomeReopened
+	case plan.activeTargets == 0:
+		return telemetry.ConfigStateDriftRepoReopenOutcomeNoActiveTargets
+	case plan.ambiguousSkipped > 0:
+		return telemetry.ConfigStateDriftRepoReopenOutcomeAmbiguousSkipped
+	default:
+		return telemetry.ConfigStateDriftRepoReopenOutcomeUnownedSkipped
+	}
+}
+
+func (t ConfigStateDriftRuntimeTrigger) loadRepoConfigReopenPlan(ctx context.Context, scopeID, generationID string) (repoConfigReopenPlan, error) {
 	store := NewFactStore(t.DB).WithInstruments(t.Instruments)
 	overlay := TerraformDriftOverlay{Store: store}
 	configBaseQuery, err := deriveDeltaOverlayBaseQuery(tfstate.ActiveRepoTerraformConfigForOverlayQuery, 2)
 	if err != nil {
-		return fmt.Errorf("derive repo terraform config base query: %w", err)
+		return repoConfigReopenPlan{}, fmt.Errorf("derive repo terraform config base query: %w", err)
 	}
-
-	var (
-		isActiveGeneration bool
-		priorFingerprint   string
-		hasPrior           bool
-		repoLocalPath      string
-		mergedRows         []driftOverlayRow
-	)
+	var plan repoConfigReopenPlan
 	if err := store.withDeltaOverlaySnapshot(ctx, func(snapshot *deltaOverlaySnapshot) error {
-		activeGenID, active, activeErr := tfstate.ReadRepoActiveGeneration(ctx, snapshot.store.database, scopeID)
-		if activeErr != nil {
-			return fmt.Errorf("read active generation for repository scope %q: %w", scopeID, activeErr)
+		activeGenID, active, err := tfstate.ReadRepoActiveGeneration(ctx, snapshot.store.database, scopeID)
+		if err != nil {
+			return fmt.Errorf("read active generation for repository scope %q: %w", scopeID, err)
 		}
 		if !active || activeGenID != generationID {
+			plan.superseded = true
 			return nil
 		}
-		isActiveGeneration = true
-
-		priorFingerprint, hasPrior, activeErr = tfstate.ReadSingleStringRow(ctx, snapshot.store.database, tfstate.SelectRepoReopenFingerprintQuery, scopeID)
-		if activeErr != nil {
-			return fmt.Errorf("read config_state_drift repo reopen fingerprint for %q: %w", scopeID, activeErr)
+		priorState, hasPrior, err := tfstate.ReadRepoReopenFingerprint(ctx, snapshot.store.database, scopeID)
+		if err != nil {
+			return fmt.Errorf("read config_state_drift repo reopen fingerprint for %q: %w", scopeID, err)
 		}
-
-		localPath, _, localErr := tfstate.ReadSingleStringRow(ctx, snapshot.store.database, tfstate.SelectRepoLocalPathQuery, scopeID)
-		if localErr != nil {
-			return fmt.Errorf("read repository local_path for %q: %w", scopeID, localErr)
+		localPath, _, err := tfstate.ReadSingleStringRow(ctx, snapshot.store.database, tfstate.SelectRepoLocalPathQuery, scopeID)
+		if err != nil {
+			return fmt.Errorf("read repository local_path for %q: %w", scopeID, err)
 		}
-		repoLocalPath = localPath
-
-		rows, _, _, overlayErr := overlay.overlaidRowsOnSnapshot(
-			ctx,
-			snapshot,
-			overlay.sink(terraformDriftReadConfig),
-			tfstate.ActiveRepoTerraformConfigForOverlayQuery,
-			configBaseQuery,
-			[]any{scopeID},
-			scanRepoTerraformConfigOverlayRow,
-		)
-		if overlayErr != nil {
-			return fmt.Errorf("load overlaid terraform config rows for %q: %w", scopeID, overlayErr)
+		mergedRows, _, _, err := overlay.overlaidRowsOnSnapshot(ctx, snapshot, overlay.sink(terraformDriftReadConfig),
+			tfstate.ActiveRepoTerraformConfigForOverlayQuery, configBaseQuery, []any{scopeID}, scanRepoTerraformConfigOverlayRow)
+		if err != nil {
+			return fmt.Errorf("load overlaid terraform config rows for %q: %w", scopeID, err)
 		}
-		mergedRows = rows
-		return nil
+		summaryRows := make([]tfstate.RepoTerraformConfigRow, len(mergedRows))
+		for i, row := range mergedRows {
+			summaryRows[i] = tfstate.RepoTerraformConfigRow{
+				RepoID: row.repoID, RelativePath: row.relativePath, StableFactKey: row.stableKey, Payload: row.contextPayload,
+			}
+		}
+		summary, err := tfstate.SummarizeRepoTerraformConfig(localPath, summaryRows)
+		if err != nil {
+			return fmt.Errorf("summarize terraform config for %q: %w", scopeID, err)
+		}
+		plan.summary = summary
+		if !summary.HasTerraformConfig && !hasPrior {
+			plan.skipOutcome = telemetry.ConfigStateDriftRepoReopenOutcomeNonTFSkip
+			return nil
+		}
+		if hasPrior && summary.ConfigFingerprint == priorState.ConfigFingerprint {
+			plan.skipOutcome = telemetry.ConfigStateDriftRepoReopenOutcomeUnchanged
+			return nil
+		}
+		return t.resolveRepoReopenIntentsOnSnapshot(ctx, snapshot, overlay, scopeID, priorState.BackendTargets, &plan)
 	}); err != nil {
-		return err
+		return repoConfigReopenPlan{}, err
 	}
-	if !isActiveGeneration {
+	return plan, nil
+}
+
+func (t ConfigStateDriftRuntimeTrigger) resolveRepoReopenIntentsOnSnapshot(
+	ctx context.Context, snapshot *deltaOverlaySnapshot, overlay TerraformDriftOverlay,
+	repoScopeID string, priorTargets []tfstate.RepoTerraformBackendTarget, plan *repoConfigReopenPlan,
+) error {
+	unionTargets := tfstate.MergeRepoBackendTargets(priorTargets, plan.summary.Backends)
+	if len(unionTargets) == 0 {
 		return nil
 	}
-
-	summaryRows := make([]tfstate.RepoTerraformConfigRow, 0, len(mergedRows))
-	for _, row := range mergedRows {
-		summaryRows = append(summaryRows, tfstate.RepoTerraformConfigRow{
-			RepoID:        row.repoID,
-			RelativePath:  row.relativePath,
-			StableFactKey: row.stableKey,
-			Payload:       row.contextPayload,
-		})
-	}
-	summary, err := tfstate.SummarizeRepoTerraformConfig(repoLocalPath, summaryRows)
+	activeTargets, err := tfstate.ListActiveStateSnapshotTargets(ctx, snapshot.store.database, tfstate.ScopeIDsForTargets(unionTargets))
 	if err != nil {
-		return fmt.Errorf("summarize terraform config for %q: %w", scopeID, err)
-	}
-
-	if !summary.HasTerraformConfig && !hasPrior {
-		return nil
-	}
-	if hasPrior && summary.ConfigFingerprint == priorFingerprint {
-		return nil
-	}
-	now := time.Now().UTC()
-	if !summary.HasTerraformConfig {
-		if _, err := t.DB.ExecContext(ctx, tfstate.DeleteRepoReopenFingerprintQuery, scopeID, generationID); err != nil {
-			return fmt.Errorf("clear config_state_drift repo reopen fingerprint for %q: %w", scopeID, err)
-		}
-		return nil
-	}
-
-	if err := t.reopenOwnedActiveStateSnapshots(ctx, scopeID, summary, now); err != nil {
 		return err
 	}
-
-	if _, err := t.DB.ExecContext(ctx, tfstate.UpsertRepoReopenFingerprintQuery, scopeID, generationID, summary.ConfigFingerprint, now); err != nil {
-		return fmt.Errorf("upsert config_state_drift repo reopen fingerprint for %q: %w", scopeID, err)
+	plan.activeTargets = len(activeTargets)
+	if len(activeTargets) == 0 {
+		return nil
+	}
+	grouped, err := overlay.listTerraformBackendsByLocatorsOnSnapshot(ctx, snapshot, tfstate.LocatorKeysForActiveTargets(unionTargets, activeTargets))
+	if err != nil {
+		return fmt.Errorf("list terraform backends by locators: %w", err)
+	}
+	eval, err := tfstate.EvaluateRepoReopenTargets(ctx, repoScopeID, activeTargets, priorTargets, plan.summary.Backends, grouped)
+	if err != nil {
+		return err
+	}
+	plan.ambiguousSkipped, plan.unownedSkipped = eval.AmbiguousSkipped, eval.UnownedSkipped
+	for _, target := range eval.Selected {
+		plan.intents = append(plan.intents, runtime.ReducerIntent{
+			ScopeID: target.ScopeID, GenerationID: target.GenerationID,
+			Domain: reducer.DomainConfigStateDrift, Reason: driftRepoReopenTriggerReason, SourceSystem: driftRuntimeTriggerSourceSystem,
+		})
 	}
 	return nil
 }
 
-func (t ConfigStateDriftRuntimeTrigger) reopenOwnedActiveStateSnapshots(
+func (t ConfigStateDriftRuntimeTrigger) applyRepoConfigReopenWithRetry(
 	ctx context.Context,
-	repoScopeID string,
-	summary tfstate.RepoTerraformConfigSummary,
+	beginner db.Beginner,
+	scopeID string,
+	generationID string,
+	plan repoConfigReopenPlan,
+) (repoConfigReopenTxResult, error) {
+	timeout := t.lockTimeout
+	if timeout <= 0 {
+		timeout = defaultCompletionWakeLockTimeout
+	}
+	for attempt := 0; ; attempt++ {
+		res, err := t.applyRepoConfigReopenInTx(ctx, beginner, timeout, time.Now().UTC(), scopeID, generationID, plan)
+		if err == nil {
+			return res, nil
+		}
+		if !isTransientRepoReopenContention(err) || attempt >= completionWakeMaxContentionRetries {
+			return repoConfigReopenTxResult{}, err
+		}
+		if waitErr := waitCompletionWakeRetry(ctx, completionWakeContentionBackoff()); waitErr != nil {
+			return repoConfigReopenTxResult{}, waitErr
+		}
+	}
+}
+
+func (t ConfigStateDriftRuntimeTrigger) applyRepoConfigReopenInTx(
+	ctx context.Context,
+	beginner db.Beginner,
+	timeout time.Duration,
 	now time.Time,
-) error {
-	candidateScopeIDs := summary.ScopeIDs()
-	if len(candidateScopeIDs) == 0 {
-		return nil
-	}
-	activeTargets, err := tfstate.ListActiveStateSnapshotTargets(ctx, t.DB, candidateScopeIDs)
+	scopeID string,
+	generationID string,
+	plan repoConfigReopenPlan,
+) (repoConfigReopenTxResult, error) {
+	tx, err := beginner.Begin(ctx)
 	if err != nil {
-		return err
+		return repoConfigReopenTxResult{}, fmt.Errorf("begin config_state_drift repo reopen tx: %w", err)
 	}
-	if len(activeTargets) == 0 {
-		return nil
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+	if _, err := tx.ExecContext(ctx, "SELECT set_config('lock_timeout', $1, true)", fmt.Sprintf("%dms", timeout.Milliseconds())); err != nil {
+		return repoConfigReopenTxResult{}, fmt.Errorf("config_state_drift repo reopen set lock timeout: %w", err)
 	}
 
-	backendsByScope := make(map[string]tfstate.RepoTerraformBackendTarget, len(summary.Backends))
-	for _, target := range summary.Backends {
-		backendsByScope[target.ScopeID] = target
-	}
+	sortedIDs, sortedIntents := sortAndDedupeRepoReopenIntents(plan.intents)
+	var res repoConfigReopenTxResult
+	reopenQuery := reopenSucceededReducerWorkBatch(telemetry.RequeueReasonCrossScopeReplay)
+	for start := 0; start < len(sortedIDs); start += reopenSucceededBatchSize {
+		end := min(start+reopenSucceededBatchSize, len(sortedIDs))
+		chunkIDs, chunkIntents := sortedIDs[start:end], sortedIntents[start:end]
 
-	store := NewFactStore(t.DB).WithInstruments(t.Instruments)
-	resolver := tfstatebackend.NewResolver(TerraformDriftOverlay{Store: store})
-
-	var ownedIntents []runtime.ReducerIntent
-	for _, target := range activeTargets {
-		backend, ok := backendsByScope[target.ScopeID]
-		if !ok {
-			continue
-		}
-		anchor, resolveErr := resolver.ResolveConfigCommitForBackend(ctx, backend.BackendKind, backend.LocatorHash)
-		if errors.Is(resolveErr, tfstatebackend.ErrNoConfigRepoOwnsBackend) ||
-			errors.Is(resolveErr, tfstatebackend.ErrAmbiguousBackendOwner) {
-			continue
-		}
-		if resolveErr != nil {
-			return fmt.Errorf("resolve unique ownership for state snapshot %q: %w", target.ScopeID, resolveErr)
-		}
-		if strings.TrimSpace(anchor.ScopeID) != repoScopeID {
-			continue
-		}
-		ownedIntents = append(ownedIntents, runtime.ReducerIntent{
-			ScopeID:      target.ScopeID,
-			GenerationID: target.GenerationID,
-			Domain:       reducer.DomainConfigStateDrift,
-			Reason:       driftRepoReopenTriggerReason,
-			SourceSystem: driftRuntimeTriggerSourceSystem,
-		})
-	}
-	if len(ownedIntents) == 0 {
-		return nil
-	}
-
-	workItemIDs := make([]string, len(ownedIntents))
-	intentByWorkItem := make(map[string]runtime.ReducerIntent, len(ownedIntents))
-	for i, intent := range ownedIntents {
-		workItemID := reducerWorkItemID(intent)
-		workItemIDs[i] = workItemID
-		intentByWorkItem[workItemID] = intent
-	}
-	sort.Strings(workItemIDs)
-
-	existing, err := tfstate.LoadConfigStateDriftWorkItems(ctx, t.DB, workItemIDs)
-	if err != nil {
-		return err
-	}
-
-	var reopenIDs []string
-	var flagIDs []string
-	var missingIntents []runtime.ReducerIntent
-	for _, id := range workItemIDs {
-		state, exists := existing[id]
-		if !exists {
-			missingIntents = append(missingIntents, intentByWorkItem[id])
-			continue
-		}
-		switch state.Status {
-		case "succeeded":
-			reopenIDs = append(reopenIDs, id)
-		case "claimed", "running":
-			if !state.CrossScopeReplayRequired {
-				flagIDs = append(flagIDs, id)
-			}
-		}
-	}
-
-	if len(reopenIDs) > 0 {
-		reopened, reopenErr := (ReducerQueue{database: t.DB}).ReopenSucceededBatch(
-			ctx, reopenIDs, telemetry.RequeueReasonCrossScopeReplay,
-		)
-		if reopenErr != nil {
-			return fmt.Errorf("reopen succeeded config_state_drift work items: %w", reopenErr)
-		}
-		telemetry.RecordReducerRequeue(ctx, t.Instruments, telemetry.RequeueReasonCrossScopeReplay, reopened)
-	}
-	if len(flagIDs) > 0 {
-		res, flagErr := t.DB.ExecContext(ctx, flagConfigStateDriftInFlightReplayQuery, now, array.StringArray(flagIDs))
+		flaggedDelta, flagErr := tfstate.ExecTxRowsAffected(ctx, tx, "flag in-flight config_state_drift work items for replay", flagConfigStateDriftInFlightReplayQuery, now, array.StringArray(chunkIDs))
 		if flagErr != nil {
-			return fmt.Errorf("flag in-flight config_state_drift work items for replay: %w", flagErr)
+			return repoConfigReopenTxResult{}, flagErr
 		}
-		if flagged, err := res.RowsAffected(); err == nil {
-			telemetry.RecordReducerRequeue(ctx, t.Instruments, telemetry.RequeueReasonCrossScopeReplay, flagged)
+		res.flagged += flaggedDelta
+
+		reopenedDelta, reopenErr := tfstate.ExecTxRowsAffected(ctx, tx, "reopen succeeded config_state_drift work items", reopenQuery, now, array.StringArray(chunkIDs))
+		if reopenErr != nil {
+			return repoConfigReopenTxResult{}, reopenErr
 		}
-	}
-	if len(missingIntents) > 0 {
-		result, enqueueErr := t.Queue.Enqueue(ctx, missingIntents)
+		res.reopened += reopenedDelta
+
+		enqueuedDelta, enqueueErr := (ReducerQueue{database: tx}).enqueueReducerBatch(ctx, chunkIntents, now)
 		if enqueueErr != nil {
-			return fmt.Errorf("enqueue missing config_state_drift work items: %w", enqueueErr)
+			return repoConfigReopenTxResult{}, fmt.Errorf("enqueue missing config_state_drift work items: %w", enqueueErr)
 		}
-		recordDriftEnqueueCounter(ctx, t.Instruments, result.Count, driftRuntimeTriggerSourceSystem)
+		res.enqueued += enqueuedDelta
 	}
-	return nil
+
+	affected, fpErr := tfstate.PersistRepoReopenFingerprintInTx(ctx, tx, scopeID, generationID, plan.summary, now)
+	if fpErr != nil {
+		return repoConfigReopenTxResult{}, fpErr
+	}
+	if affected == 0 {
+		res.superseded = true
+		return res, nil
+	}
+	if res.reopened+res.enqueued > 0 {
+		if err := wake.NotifyReducerDomains(ctx, tx, string(reducer.DomainConfigStateDrift)); err != nil {
+			return repoConfigReopenTxResult{}, fmt.Errorf("notify config_state_drift reducer wake: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return repoConfigReopenTxResult{}, fmt.Errorf("commit config_state_drift repo reopen tx: %w", err)
+	}
+	committed = true
+	return res, nil
+}
+
+func sortAndDedupeRepoReopenIntents(intents []runtime.ReducerIntent) ([]string, []runtime.ReducerIntent) {
+	if len(intents) == 0 {
+		return nil, nil
+	}
+	sorted := append([]runtime.ReducerIntent(nil), intents...)
+	sort.Slice(sorted, func(i, j int) bool { return reducerWorkItemID(sorted[i]) < reducerWorkItemID(sorted[j]) })
+	ids := make([]string, 0, len(sorted))
+	deduped := make([]runtime.ReducerIntent, 0, len(sorted))
+	for _, intent := range sorted {
+		id := reducerWorkItemID(intent)
+		if len(ids) == 0 || ids[len(ids)-1] != id {
+			ids = append(ids, id)
+			deduped = append(deduped, intent)
+		}
+	}
+	return ids, deduped
+}
+
+func isTransientRepoReopenContention(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && (pgErr.Code == "55P03" || pgErr.Code == "40P01" || pgErr.Code == "40001")
 }
 
 func scanRepoTerraformConfigOverlayRow(rows db.Rows) (driftOverlayRow, error) {
 	var row driftOverlayRow
 	var tombstone bool
-	if err := rows.Scan(
-		&row.factID,
-		&row.scopeID,
-		&row.generationID,
-		&row.stableKey,
-		&tombstone,
-		&row.repoID,
-		&row.relativePath,
-		&row.contextPayload,
-		&row.observedAt,
-	); err != nil {
+	err := rows.Scan(&row.factID, &row.scopeID, &row.generationID, &row.stableKey, &tombstone, &row.repoID, &row.relativePath, &row.contextPayload, &row.observedAt)
+	if err != nil {
 		return driftOverlayRow{}, err
 	}
 	return row, nil

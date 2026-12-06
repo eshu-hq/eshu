@@ -153,6 +153,8 @@ func TestNewInstrumentsNoError(t *testing.T) {
 	assert.NotNil(t, inst.ConfluenceLinksEmitted, "ConfluenceLinksEmitted counter should be registered")
 	assert.NotNil(t, inst.ConfluenceSyncFailures, "ConfluenceSyncFailures counter should be registered")
 	assert.NotNil(t, inst.CorrelationDriftIntentsEnqueued, "CorrelationDriftIntentsEnqueued counter should be registered")
+	assert.NotNil(t, inst.ConfigStateDriftRuntimeTriggerFailures, "ConfigStateDriftRuntimeTriggerFailures counter should be registered")
+	assert.NotNil(t, inst.ConfigStateDriftRepoReopenOutcomes, "ConfigStateDriftRepoReopenOutcomes counter should be registered")
 	assert.NotNil(t, inst.CorrelationOrphanDetected, "CorrelationOrphanDetected counter should be registered")
 	assert.NotNil(t, inst.CorrelationUnmanagedDetected, "CorrelationUnmanagedDetected counter should be registered")
 	assert.NotNil(t, inst.WebhookRequests, "WebhookRequests counter should be registered")

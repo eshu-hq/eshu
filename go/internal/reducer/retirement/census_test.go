@@ -476,3 +476,21 @@ func TestCensusClassifiesStage2B1CatalogAndAssetKeyTables(t *testing.T) {
 		}
 	}
 }
+
+func TestCensusClassifiesMigration434ConfigStateDriftRepoReopenFingerprints(t *testing.T) {
+	t.Parallel()
+
+	entry, ok := RetireTableDispositionFor("config_state_drift_repo_reopen_fingerprints")
+	if !ok {
+		t.Fatal("config_state_drift_repo_reopen_fingerprints missing from RetireTableDispositions")
+	}
+	if entry.Disposition != "3" {
+		t.Fatalf("Disposition = %q, want %q", entry.Disposition, "3")
+	}
+	if len(entry.RemoveSteps) != 1 || entry.RemoveSteps[0] != "3" {
+		t.Fatalf("RemoveSteps = %v, want [3]", entry.RemoveSteps)
+	}
+	if len(entry.KeyColumns) != 1 || entry.KeyColumns[0] != "scope_id" {
+		t.Fatalf("KeyColumns = %v, want [scope_id]", entry.KeyColumns)
+	}
+}

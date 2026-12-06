@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -19,6 +20,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
@@ -46,18 +50,29 @@ type repoDriftFakeWorkItem struct {
 type repoDriftFakeFingerprint struct {
 	generationID string
 	fingerprint  string
+	targetsJSON  string
 }
 
+type repoDriftRowsAffectedErrResult struct {
+	err error
+}
+
+func (r repoDriftRowsAffectedErrResult) LastInsertId() (int64, error) { return 0, nil }
+func (r repoDriftRowsAffectedErrResult) RowsAffected() (int64, error) { return 0, r.err }
+
 type repoDriftFakeDB struct {
-	mu           sync.Mutex
-	activeGen    map[string]string
-	scopeKinds   map[string]string
-	repoLocal    map[string]string
-	files        []repoDriftFakeFile
-	fingerprints map[string]repoDriftFakeFingerprint
-	workItems    map[string]*repoDriftFakeWorkItem
-	execs        []string
-	queries      []string
+	mu              sync.Mutex
+	activeGen       map[string]string
+	scopeKinds      map[string]string
+	repoLocal       map[string]string
+	files           []repoDriftFakeFile
+	fingerprints    map[string]repoDriftFakeFingerprint
+	workItems       map[string]*repoDriftFakeWorkItem
+	execs           []string
+	queries         []string
+	canonicalScans  int
+	flagRowsErr     error
+	execErrSequence []error
 }
 
 func newRepoDriftFakeDB() *repoDriftFakeDB {
@@ -70,14 +85,37 @@ func newRepoDriftFakeDB() *repoDriftFakeDB {
 	}
 }
 
+func (f *repoDriftFakeDB) Begin(context.Context) (db.Transaction, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	fpBackup := make(map[string]repoDriftFakeFingerprint, len(f.fingerprints))
+	for k, v := range f.fingerprints {
+		fpBackup[k] = v
+	}
+	wiBackup := make(map[string]*repoDriftFakeWorkItem, len(f.workItems))
+	for k, v := range f.workItems {
+		copied := *v
+		wiBackup[k] = &copied
+	}
+	return &repoDriftFakeTx{db: f, fpBackup: fpBackup, wiBackup: wiBackup}, nil
+}
+
 func (f *repoDriftFakeDB) BeginReadOnlyRepeatableRead(context.Context) (db.Transaction, error) {
-	return &repoDriftFakeTx{db: f}, nil
+	return &repoDriftFakeTx{db: f, readOnly: true}, nil
 }
 
 func (f *repoDriftFakeDB) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.execs = append(f.execs, query)
+
+	if len(f.execErrSequence) > 0 && !strings.Contains(query, "set_config") {
+		err := f.execErrSequence[0]
+		f.execErrSequence = f.execErrSequence[1:]
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	switch {
 	case strings.Contains(query, "FROM ingestion_scopes") && strings.Contains(query, "UPDATE scope_generations"):
@@ -99,10 +137,17 @@ func (f *repoDriftFakeDB) ExecContext(_ context.Context, query string, args ...a
 		scopeID, _ := args[0].(string)
 		genID, _ := args[1].(string)
 		fp, _ := args[2].(string)
+		targetsJSON := "[]"
+		switch raw := args[3].(type) {
+		case string:
+			targetsJSON = raw
+		case []byte:
+			targetsJSON = string(raw)
+		}
 		if f.activeGen[scopeID] != genID {
 			return rowsAffectedResult{rowsAffected: 0}, nil
 		}
-		f.fingerprints[scopeID] = repoDriftFakeFingerprint{generationID: genID, fingerprint: fp}
+		f.fingerprints[scopeID] = repoDriftFakeFingerprint{generationID: genID, fingerprint: fp, targetsJSON: targetsJSON}
 		return rowsAffectedResult{rowsAffected: 1}, nil
 	case strings.Contains(query, "UPDATE fact_work_items") && strings.Contains(query, "status = 'pending'"):
 		ids := extractStringSliceArg(args[1])
@@ -119,6 +164,9 @@ func (f *repoDriftFakeDB) ExecContext(_ context.Context, query string, args ...a
 		}
 		return rowsAffectedResult{rowsAffected: affected}, nil
 	case strings.Contains(query, "UPDATE fact_work_items") && strings.Contains(query, "cross_scope_replay_required = TRUE"):
+		if f.flagRowsErr != nil {
+			return repoDriftRowsAffectedErrResult{err: f.flagRowsErr}, nil
+		}
 		ids := extractStringSliceArg(args[1])
 		var affected int64
 		for _, id := range ids {
@@ -132,18 +180,21 @@ func (f *repoDriftFakeDB) ExecContext(_ context.Context, query string, args ...a
 		}
 		return rowsAffectedResult{rowsAffected: affected}, nil
 	case strings.Contains(query, "INSERT INTO fact_work_items"):
-		ids := extractStringSliceArg(args[0])
-		scopes := extractStringSliceArg(args[2])
-		gens := extractStringSliceArg(args[3])
 		var affected int64
-		for i, id := range ids {
+		for offset := 0; offset+2 < len(args); offset += columnsPerReducerEnqueue {
+			id, _ := args[offset].(string)
+			scopeID, _ := args[offset+1].(string)
+			genID, _ := args[offset+2].(string)
+			if id == "" {
+				continue
+			}
 			if _, exists := f.workItems[id]; exists {
 				continue
 			}
 			f.workItems[id] = &repoDriftFakeWorkItem{
 				workItemID:   id,
-				scopeID:      scopes[i],
-				generationID: gens[i],
+				scopeID:      scopeID,
+				generationID: genID,
 				status:       "pending",
 			}
 			affected++
@@ -175,7 +226,11 @@ func (f *repoDriftFakeDB) QueryContext(_ context.Context, query string, args ...
 		if !ok {
 			return &queueFakeRows{}, nil
 		}
-		return &queueFakeRows{rows: [][]any{{fp.fingerprint}}}, nil
+		rawTargets := []byte(fp.targetsJSON)
+		if len(rawTargets) == 0 {
+			rawTargets = []byte("[]")
+		}
+		return &queueFakeRows{rows: [][]any{{fp.fingerprint, rawTargets}}}, nil
 	case strings.Contains(query, "FROM ingestion_scopes AS scope") && strings.Contains(query, "LIMIT 1"):
 		scopeID, _ := args[0].(string)
 		localPath, ok := f.repoLocal[scopeID]
@@ -205,6 +260,7 @@ func (f *repoDriftFakeDB) QueryContext(_ context.Context, query string, args ...
 		}
 		return &queueFakeRows{rows: rows}, nil
 	case strings.Contains(query, "AS terraform_backend_context") && strings.Contains(query, "FROM backend_with_path"):
+		f.canonicalScans++
 		var rows [][]any
 		for _, file := range f.files {
 			if f.activeGen[file.scopeID] != file.generationID {
@@ -242,6 +298,8 @@ func (f *repoDriftFakeDB) QueryContext(_ context.Context, query string, args ...
 			rows = append(rows, []any{id, gen})
 		}
 		return &queueFakeRows{rows: rows}, nil
+	case strings.Contains(query, "IS DISTINCT FROM") && strings.Contains(query, "fact_work_items"):
+		return &queueFakeRows{}, nil
 	case strings.Contains(query, "FROM fact_work_items") && strings.Contains(query, "domain = 'config_state_drift'"):
 		wantIDs := extractStringSliceArg(args[0])
 		var rows [][]any
@@ -259,7 +317,11 @@ func (f *repoDriftFakeDB) QueryContext(_ context.Context, query string, args ...
 }
 
 type repoDriftFakeTx struct {
-	db *repoDriftFakeDB
+	db        *repoDriftFakeDB
+	readOnly  bool
+	committed bool
+	fpBackup  map[string]repoDriftFakeFingerprint
+	wiBackup  map[string]*repoDriftFakeWorkItem
 }
 
 func (t *repoDriftFakeTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
@@ -270,8 +332,21 @@ func (t *repoDriftFakeTx) ExecContext(ctx context.Context, query string, args ..
 	return t.db.ExecContext(ctx, query, args...)
 }
 
-func (t *repoDriftFakeTx) Commit() error   { return nil }
-func (t *repoDriftFakeTx) Rollback() error { return nil }
+func (t *repoDriftFakeTx) Commit() error {
+	t.committed = true
+	return nil
+}
+
+func (t *repoDriftFakeTx) Rollback() error {
+	if t.readOnly || t.committed {
+		return nil
+	}
+	t.db.mu.Lock()
+	defer t.db.mu.Unlock()
+	t.db.fingerprints = t.fpBackup
+	t.db.workItems = t.wiBackup
+	return nil
+}
 
 func extractStringSliceArg(arg any) []string {
 	switch v := arg.(type) {
@@ -489,6 +564,9 @@ func TestConfigStateDriftRepositoryTriggerFingerprintGateAndOwnership(t *testing
 	if got, ok := db.workItems[addedWI]; !ok || got.status != "pending" {
 		t.Fatalf("missing config_state_drift item for new backend scope was not enqueued: %+v", db.workItems[addedWI])
 	}
+	if got := db.workItems[sharedWI].status; got != "pending" {
+		t.Fatalf("de-conflicted shared item status = %q, want pending after Repo A dropped conflicting backend", got)
+	}
 
 	// Superseded generation check: firing with gen-3 when activeGen is gen-4 must be a no-op.
 	execCountBefore = len(db.execs)
@@ -518,8 +596,8 @@ func TestConfigStateDriftRepositoryTriggerFingerprintGateAndOwnership(t *testing
 	if err := reader.Collect(context.Background(), &rm); err != nil {
 		t.Fatalf("Collect() error = %v", err)
 	}
-	if got := counterTotal(rm, "eshu_dp_reducer_requeue_total"); got < 3 {
-		t.Fatalf("eshu_dp_reducer_requeue_total = %d, want >= 3 (2 reopens + 1 inflight flag)", got)
+	if got := counterTotal(rm, "eshu_dp_reducer_requeue_total"); got < 4 {
+		t.Fatalf("eshu_dp_reducer_requeue_total = %d, want >= 4 (3 reopens + 1 inflight flag)", got)
 	}
 	if got := counterTotal(rm, "eshu_dp_correlation_drift_intents_enqueued_total"); got != 1 {
 		t.Fatalf("eshu_dp_correlation_drift_intents_enqueued_total = %d, want 1", got)
@@ -581,4 +659,289 @@ type repoTriggerHookFake struct {
 func (f repoTriggerHookFake) TriggerConfigStateDriftForRepository(_ context.Context, scopeID, generationID string) error {
 	*f.repoArgs = append(*f.repoArgs, [2]string{scopeID, generationID})
 	return nil
+}
+
+func counterByOutcome(rm metricdata.ResourceMetrics, metricName, outcome string) int64 {
+	var total int64
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != metricName {
+				continue
+			}
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok {
+				continue
+			}
+			for _, dp := range sum.DataPoints {
+				if val, exists := dp.Attributes.Value("outcome"); exists && val.AsString() == outcome {
+					total += dp.Value
+				}
+			}
+		}
+	}
+	return total
+}
+
+func makeS3BackendFactJSON(bucket, key string, withResource bool) string {
+	res := `[]`
+	if withResource {
+		res = `[{"address":"aws_s3_bucket.app","resource_type":"aws_s3_bucket","resource_name":"app"}]`
+	}
+	return fmt.Sprintf(`{
+		"terraform_backends":[{"backend_kind":"s3","bucket":%q,"bucket_is_literal":true,"key":%q,"key_is_literal":true,"region":"us-east-1","region_is_literal":true}],
+		"terraform_resources":%s,
+		"terraform_variables":[],
+		"terraform_locals":[]
+	}`, bucket, key, res)
+}
+
+func TestConfigStateDriftRepositoryTriggerDeletionAndDeconflictionTransitions(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.December, 6, 16, 0, 0, 0, time.UTC)
+	fakeDB := newRepoDriftFakeDB()
+	inst, reader := newEnqueueInstruments(t)
+	trigger := ConfigStateDriftRuntimeTrigger{Queue: ReducerQueue{database: fakeDB}, DB: fakeDB, Instruments: inst}
+
+	s1, _ := scope.NewTerraformStateSnapshotScope("", "s3", "s3://b1/a.tfstate", nil)
+	s2, _ := scope.NewTerraformStateSnapshotScope("", "s3", "s3://b2/b.tfstate", nil)
+	sShared, _ := scope.NewTerraformStateSnapshotScope("", "s3", "s3://b3/shared.tfstate", nil)
+	for _, s := range []struct {
+		id, gen string
+	}{{s1.ScopeID, "sg-1"}, {s2.ScopeID, "sg-2"}, {sShared.ScopeID, "sg-shared"}} {
+		fakeDB.scopeKinds[s.id] = string(scope.KindStateSnapshot)
+		fakeDB.activeGen[s.id] = s.gen
+		wi := reducerWorkItemID(runtime.ReducerIntent{ScopeID: s.id, GenerationID: s.gen, Domain: reducer.DomainConfigStateDrift})
+		fakeDB.workItems[wi] = &repoDriftFakeWorkItem{workItemID: wi, scopeID: s.id, generationID: s.gen, status: "succeeded"}
+	}
+
+	repoA, repoB := "repo:github.com/example/a", "repo:github.com/example/b"
+	fakeDB.scopeKinds[repoA] = string(scope.KindRepository)
+	fakeDB.activeGen[repoA] = "a-gen-1"
+	fakeDB.scopeKinds[repoB] = string(scope.KindRepository)
+	fakeDB.activeGen[repoB] = "b-gen-1"
+
+	fakeDB.files = []repoDriftFakeFile{
+		{factID: "fa-1", scopeID: repoA, generationID: "a-gen-1", stableFactKey: "file:a.tf", repoID: "a", relativePath: "a.tf", observedAt: now, contextJSON: makeS3BackendFactJSON("b1", "a.tfstate", true)},
+		{factID: "fa-2", scopeID: repoA, generationID: "a-gen-1", stableFactKey: "file:b.tf", repoID: "a", relativePath: "b.tf", observedAt: now, contextJSON: makeS3BackendFactJSON("b2", "b.tfstate", false)},
+		{factID: "fb-1", scopeID: repoB, generationID: "b-gen-1", stableFactKey: "file:shared.tf", repoID: "b", relativePath: "shared.tf", observedAt: now, contextJSON: makeS3BackendFactJSON("b3", "shared.tfstate", false)},
+	}
+
+	// Initial trigger persists targets [s1, s2] and reopens both.
+	if err := trigger.TriggerConfigStateDriftForRepository(context.Background(), repoA, "a-gen-1"); err != nil {
+		t.Fatalf("Trigger(a-gen-1) error = %v", err)
+	}
+	wi1 := reducerWorkItemID(runtime.ReducerIntent{ScopeID: s1.ScopeID, GenerationID: "sg-1", Domain: reducer.DomainConfigStateDrift})
+	wi2 := reducerWorkItemID(runtime.ReducerIntent{ScopeID: s2.ScopeID, GenerationID: "sg-2", Domain: reducer.DomainConfigStateDrift})
+	wiShared := reducerWorkItemID(runtime.ReducerIntent{ScopeID: sShared.ScopeID, GenerationID: "sg-shared", Domain: reducer.DomainConfigStateDrift})
+
+	// Transition 1: remove b2 while keeping b1; both b1 (still owned) and b2 (deleted -> now unowned) reopen.
+	fakeDB.workItems[wi1].status = "succeeded"
+	fakeDB.workItems[wi2].status = "succeeded"
+	fakeDB.activeGen[repoA] = "a-gen-2"
+	fakeDB.files[0].generationID = "a-gen-2"
+	fakeDB.files[0].factID = "fa-1b"
+	if err := trigger.TriggerConfigStateDriftForRepository(context.Background(), repoA, "a-gen-2"); err != nil {
+		t.Fatalf("Trigger(a-gen-2 remove s2) error = %v", err)
+	}
+	if fakeDB.workItems[wi1].status != "pending" || fakeDB.workItems[wi2].status != "pending" {
+		t.Fatalf("single backend removal statuses: wi1=%q wi2=%q, both want pending", fakeDB.workItems[wi1].status, fakeDB.workItems[wi2].status)
+	}
+
+	// Transition 2: remove last .tf file on repoA; s1 must reopen before fingerprint is cleared!
+	fakeDB.workItems[wi1].status = "succeeded"
+	fakeDB.activeGen[repoA] = "a-gen-3"
+	if err := trigger.TriggerConfigStateDriftForRepository(context.Background(), repoA, "a-gen-3"); err != nil {
+		t.Fatalf("Trigger(a-gen-3 last .tf removed) error = %v", err)
+	}
+	if fakeDB.workItems[wi1].status != "pending" {
+		t.Fatalf("last .tf removed wi1 status = %q, want pending", fakeDB.workItems[wi1].status)
+	}
+	if _, exists := fakeDB.fingerprints[repoA]; exists {
+		t.Fatal("fingerprint row still exists after removing last .tf file")
+	}
+
+	// Next non-TF activation hits fast non_tf_skip.
+	fakeDB.activeGen[repoA] = "a-gen-4"
+	execBefore := len(fakeDB.execs)
+	if err := trigger.TriggerConfigStateDriftForRepository(context.Background(), repoA, "a-gen-4"); err != nil {
+		t.Fatalf("Trigger(a-gen-4 subsequent non-tf) error = %v", err)
+	}
+	if len(fakeDB.execs) != execBefore {
+		t.Fatalf("subsequent non-tf executed %d writes, want 0", len(fakeDB.execs)-execBefore)
+	}
+
+	// Transition 3: Repo A adds conflicting shared backend (ambiguous -> skipped), then drops it freeing Repo B!
+	fakeDB.activeGen[repoA] = "a-gen-5"
+	fakeDB.files = append(fakeDB.files, repoDriftFakeFile{
+		factID: "fa-conflict", scopeID: repoA, generationID: "a-gen-5", stableFactKey: "file:conflict.tf", repoID: "a", relativePath: "conflict.tf", observedAt: now, contextJSON: makeS3BackendFactJSON("b3", "shared.tfstate", false),
+	})
+	if err := trigger.TriggerConfigStateDriftForRepository(context.Background(), repoA, "a-gen-5"); err != nil {
+		t.Fatalf("Trigger(a-gen-5 conflict) error = %v", err)
+	}
+	if fakeDB.workItems[wiShared].status != "succeeded" {
+		t.Fatalf("ambiguous shared status = %q, want succeeded", fakeDB.workItems[wiShared].status)
+	}
+	fakeDB.activeGen[repoA] = "a-gen-6"
+	if err := trigger.TriggerConfigStateDriftForRepository(context.Background(), repoA, "a-gen-6"); err != nil {
+		t.Fatalf("Trigger(a-gen-6 drop conflict) error = %v", err)
+	}
+	if fakeDB.workItems[wiShared].status != "pending" {
+		t.Fatalf("after conflict cleared wiShared status = %q, want pending", fakeDB.workItems[wiShared].status)
+	}
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	if got := counterByOutcome(rm, "eshu_dp_config_state_drift_repo_reopen_outcomes_total", telemetry.ConfigStateDriftRepoReopenOutcomeNonTFCleared); got != 2 {
+		t.Fatalf("non_tf_cleared outcome count = %d, want 2", got)
+	}
+	if got := counterByOutcome(rm, "eshu_dp_config_state_drift_repo_reopen_outcomes_total", telemetry.ConfigStateDriftRepoReopenOutcomeNonTFSkip); got != 1 {
+		t.Fatalf("non_tf_skip outcome count = %d, want 1", got)
+	}
+	if got := counterByOutcome(rm, "eshu_dp_config_state_drift_repo_reopen_outcomes_total", telemetry.ConfigStateDriftRepoReopenOutcomeAmbiguousSkipped); got != 1 {
+		t.Fatalf("ambiguous_skipped outcome count = %d, want 1", got)
+	}
+}
+
+func TestConfigStateDriftRepositoryTriggerBatchesCanonicalScan(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.December, 6, 16, 15, 0, 0, time.UTC)
+	fakeDB := newRepoDriftFakeDB()
+	inst, reader := newEnqueueInstruments(t)
+	trigger := ConfigStateDriftRuntimeTrigger{Queue: ReducerQueue{database: fakeDB}, DB: fakeDB, Instruments: inst}
+
+	repoScope := "repo:github.com/example/multi"
+	fakeDB.scopeKinds[repoScope] = string(scope.KindRepository)
+	fakeDB.activeGen[repoScope] = "gen-1"
+
+	var backendsJSON []string
+	var workIDs []string
+	for i := 0; i < 5; i++ {
+		key := fmt.Sprintf("s%d.tfstate", i)
+		s, err := scope.NewTerraformStateSnapshotScope("", "s3", fmt.Sprintf("s3://multi/%s", key), nil)
+		if err != nil {
+			t.Fatalf("NewTerraformStateSnapshotScope error = %v", err)
+		}
+		fakeDB.scopeKinds[s.ScopeID] = string(scope.KindStateSnapshot)
+		fakeDB.activeGen[s.ScopeID] = fmt.Sprintf("sg-%d", i)
+		wi := reducerWorkItemID(runtime.ReducerIntent{ScopeID: s.ScopeID, GenerationID: fakeDB.activeGen[s.ScopeID], Domain: reducer.DomainConfigStateDrift})
+		fakeDB.workItems[wi] = &repoDriftFakeWorkItem{workItemID: wi, scopeID: s.ScopeID, generationID: fakeDB.activeGen[s.ScopeID], status: "succeeded"}
+		workIDs = append(workIDs, wi)
+		backendsJSON = append(backendsJSON, fmt.Sprintf(`{"backend_kind":"s3","bucket":"multi","bucket_is_literal":true,"key":%q,"key_is_literal":true,"region":"us-east-1","region_is_literal":true}`, key))
+	}
+	fakeDB.files = []repoDriftFakeFile{{
+		factID: "f-multi", scopeID: repoScope, generationID: "gen-1", stableFactKey: "file:main.tf", repoID: "multi", relativePath: "main.tf", observedAt: now,
+		contextJSON: fmt.Sprintf(`{"terraform_backends":[%s],"terraform_resources":[],"terraform_variables":[],"terraform_locals":[]}`, strings.Join(backendsJSON, ",")),
+	}}
+
+	if err := trigger.TriggerConfigStateDriftForRepository(context.Background(), repoScope, "gen-1"); err != nil {
+		t.Fatalf("TriggerConfigStateDriftForRepository() error = %v", err)
+	}
+	if fakeDB.canonicalScans != 1 {
+		t.Fatalf("canonicalScans = %d, want 1 across 5 active backends (zero N+1 scans)", fakeDB.canonicalScans)
+	}
+	for _, wi := range workIDs {
+		if fakeDB.workItems[wi].status != "pending" {
+			t.Fatalf("work item %q status = %q, want pending", wi, fakeDB.workItems[wi].status)
+		}
+	}
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	if got := counterByOutcome(rm, "eshu_dp_config_state_drift_repo_reopen_outcomes_total", telemetry.ConfigStateDriftRepoReopenOutcomeReopened); got != 1 {
+		t.Fatalf("reopened outcome = %d, want 1", got)
+	}
+}
+
+func TestConfigStateDriftRepositoryTriggerRowsAffectedChunkingAndContentionRetry(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.December, 6, 16, 30, 0, 0, time.UTC)
+	// 1. Over-500-item chunking check (505 owned active backends -> 2 batches of 500 + 5).
+	chunkDB := newRepoDriftFakeDB()
+	repoScope := "repo:github.com/example/scale"
+	chunkDB.scopeKinds[repoScope] = string(scope.KindRepository)
+	chunkDB.activeGen[repoScope] = "gen-1"
+	var backendsJSON []string
+	for i := 0; i < 505; i++ {
+		key := fmt.Sprintf("state-%04d.tfstate", i)
+		s, err := scope.NewTerraformStateSnapshotScope("", "s3", fmt.Sprintf("s3://scale/%s", key), nil)
+		if err != nil {
+			t.Fatalf("NewTerraformStateSnapshotScope error = %v", err)
+		}
+		chunkDB.scopeKinds[s.ScopeID] = string(scope.KindStateSnapshot)
+		chunkDB.activeGen[s.ScopeID] = fmt.Sprintf("sg-%04d", i)
+		wi := reducerWorkItemID(runtime.ReducerIntent{ScopeID: s.ScopeID, GenerationID: chunkDB.activeGen[s.ScopeID], Domain: reducer.DomainConfigStateDrift})
+		chunkDB.workItems[wi] = &repoDriftFakeWorkItem{workItemID: wi, scopeID: s.ScopeID, generationID: chunkDB.activeGen[s.ScopeID], status: "succeeded"}
+		backendsJSON = append(backendsJSON, fmt.Sprintf(`{"backend_kind":"s3","bucket":"scale","bucket_is_literal":true,"key":%q,"key_is_literal":true,"region":"us-east-1","region_is_literal":true}`, key))
+	}
+	chunkDB.files = []repoDriftFakeFile{{
+		factID: "f-scale", scopeID: repoScope, generationID: "gen-1", stableFactKey: "file:main.tf", repoID: "scale", relativePath: "main.tf", observedAt: now,
+		contextJSON: fmt.Sprintf(`{"terraform_backends":[%s],"terraform_resources":[],"terraform_variables":[],"terraform_locals":[]}`, strings.Join(backendsJSON, ",")),
+	}}
+
+	trigger := ConfigStateDriftRuntimeTrigger{Queue: ReducerQueue{database: chunkDB}, DB: chunkDB}
+	if err := trigger.TriggerConfigStateDriftForRepository(context.Background(), repoScope, "gen-1"); err != nil {
+		t.Fatalf("Trigger(505 items) error = %v", err)
+	}
+	var flagExecs, reopenExecs int
+	for _, stmt := range chunkDB.execs {
+		if strings.Contains(stmt, "cross_scope_replay_required = TRUE") {
+			flagExecs++
+		} else if strings.Contains(stmt, "status = 'pending'") && strings.Contains(stmt, "UPDATE fact_work_items") {
+			reopenExecs++
+		}
+	}
+	if flagExecs != 2 || reopenExecs != 2 {
+		t.Fatalf("505-item chunked execs: flag=%d reopen=%d, want 2 and 2", flagExecs, reopenExecs)
+	}
+
+	// 2. RowsAffected() error on flag query must be propagated (never swallowed) and roll back.
+	errDB := newRepoDriftFakeDB()
+	errDB.scopeKinds[repoScope] = string(scope.KindRepository)
+	errDB.activeGen[repoScope] = "gen-1"
+	s1, _ := scope.NewTerraformStateSnapshotScope("", "s3", "s3://err/a.tfstate", nil)
+	errDB.scopeKinds[s1.ScopeID] = string(scope.KindStateSnapshot)
+	errDB.activeGen[s1.ScopeID] = "sg-1"
+	errDB.files = []repoDriftFakeFile{{
+		factID: "f-err", scopeID: repoScope, generationID: "gen-1", stableFactKey: "file:main.tf", repoID: "err", relativePath: "main.tf", observedAt: now,
+		contextJSON: makeS3BackendFactJSON("err", "a.tfstate", false),
+	}}
+	wantRowsErr := errors.New("rows affected driver failure")
+	errDB.flagRowsErr = wantRowsErr
+	inst, reader := newEnqueueInstruments(t)
+	errTrigger := ConfigStateDriftRuntimeTrigger{Queue: ReducerQueue{database: errDB}, DB: errDB, Instruments: inst}
+	if err := errTrigger.TriggerConfigStateDriftForRepository(context.Background(), repoScope, "gen-1"); !errors.Is(err, wantRowsErr) {
+		t.Fatalf("Trigger with flag RowsAffected err = %v, want %v", err, wantRowsErr)
+	}
+	if _, exists := errDB.fingerprints[repoScope]; exists {
+		t.Fatal("fingerprint committed despite flag RowsAffected error")
+	}
+
+	// 3. Transient contention (40001) on tx write retries and succeeds cleanly.
+	errDB.flagRowsErr = nil
+	errDB.execErrSequence = []error{&pgconn.PgError{Code: "40001"}}
+	if err := errTrigger.TriggerConfigStateDriftForRepository(context.Background(), repoScope, "gen-1"); err != nil {
+		t.Fatalf("Trigger with transient 40001 retry error = %v", err)
+	}
+	if _, exists := errDB.fingerprints[repoScope]; !exists {
+		t.Fatal("fingerprint not committed after contention retry")
+	}
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	if got := counterByOutcome(rm, "eshu_dp_config_state_drift_repo_reopen_outcomes_total", telemetry.ConfigStateDriftRepoReopenOutcomeError); got != 1 {
+		t.Fatalf("error outcome count = %d, want 1", got)
+	}
+	if got := counterByOutcome(rm, "eshu_dp_config_state_drift_repo_reopen_outcomes_total", telemetry.ConfigStateDriftRepoReopenOutcomeReopened); got != 1 {
+		t.Fatalf("reopened outcome count = %d, want 1", got)
+	}
+	_ = tfstate.RepoReopenFingerprintState{}
 }

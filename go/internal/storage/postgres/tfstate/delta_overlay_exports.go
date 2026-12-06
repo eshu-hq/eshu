@@ -66,6 +66,25 @@ func MatchingBackendRowsFromCandidates(
 	return matchingBackendRowsFromCandidates(repoID, scopeID, generationID, observedAt, candidates, backendKind, locatorHash)
 }
 
+// AppendMatchingBackendRowsByKeysFromCandidates appends canonical backend rows
+// matching any requested (backend_kind, locator_hash) key in keySet.
+func AppendMatchingBackendRowsByKeysFromCandidates(
+	out map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow,
+	repoID string,
+	scopeID string,
+	generationID string,
+	observedAt time.Time,
+	candidates []terraformstate.DiscoveryCandidate,
+	keySet map[tfstatebackend.BackendLocatorKey]struct{},
+) {
+	appendMatchingBackendRowsByKeysFromCandidates(out, repoID, scopeID, generationID, observedAt, candidates, keySet)
+}
+
+// NormalizeBackendLocatorKeySet validates and deduplicates batched backend lookup keys.
+func NormalizeBackendLocatorKeySet(keys []tfstatebackend.BackendLocatorKey) (map[tfstatebackend.BackendLocatorKey]struct{}, error) {
+	return normalizeBackendLocatorKeySet(keys)
+}
+
 // TerraformBackendReadCanonical names the canonical ownership read label
 // for eshu_dp_terraform_backend_canonical_read_duration_seconds. See
 // terraformBackendReadCanonical.

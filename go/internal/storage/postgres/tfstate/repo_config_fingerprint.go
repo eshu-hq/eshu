@@ -26,7 +26,7 @@ const repoTerraformConfigFingerprintDomain = "eshu.config_state_drift.repo_reope
 // uniquely owned state_snapshot:* scope lookup (#12217).
 var (
 	SelectRepoActiveGenerationQuery  = `SELECT scope.active_generation_id FROM ingestion_scopes AS scope WHERE scope.scope_id = $1`
-	SelectRepoReopenFingerprintQuery = `SELECT config_fingerprint FROM config_state_drift_repo_reopen_fingerprints WHERE scope_id = $1`
+	SelectRepoReopenFingerprintQuery = `SELECT config_fingerprint, backend_targets FROM config_state_drift_repo_reopen_fingerprints WHERE scope_id = $1`
 	SelectRepoLocalPathQuery         = `
 SELECT COALESCE(repository.payload->>'local_path', repository.source_uri, '')
 FROM ingestion_scopes AS scope
@@ -45,9 +45,10 @@ INSERT INTO config_state_drift_repo_reopen_fingerprints (
     scope_id,
     generation_id,
     config_fingerprint,
+    backend_targets,
     updated_at
 )
-SELECT $1, $2, $3, $4
+SELECT $1, $2, $3, $4::jsonb, $5
 WHERE EXISTS (
     SELECT 1
     FROM ingestion_scopes AS scope
@@ -57,6 +58,7 @@ WHERE EXISTS (
 ON CONFLICT (scope_id) DO UPDATE
 SET generation_id = EXCLUDED.generation_id,
     config_fingerprint = EXCLUDED.config_fingerprint,
+    backend_targets = EXCLUDED.backend_targets,
     updated_at = EXCLUDED.updated_at
 WHERE EXISTS (
     SELECT 1
@@ -74,13 +76,6 @@ WHERE scope_id = $1
       WHERE scope.scope_id = $1
         AND scope.active_generation_id = $2
   )
-`
-	SelectExistingConfigStateDriftWorkItemsQuery = `
-SELECT work_item_id, status, cross_scope_replay_required
-FROM fact_work_items
-WHERE work_item_id = ANY($1::text[])
-  AND stage = 'reducer'
-  AND domain = 'config_state_drift'
 `
 	ListActiveMatchingStateSnapshotScopesQuery = fmt.Sprintf(`
 SELECT scope.scope_id, scope.active_generation_id
@@ -160,14 +155,6 @@ type RepoTerraformConfigRow struct {
 	Payload       []byte
 }
 
-// RepoTerraformBackendTarget identifies one declared Terraform backend scope
-// target in canonical state_snapshot:<backend>:<ScopeLocatorHash> form.
-type RepoTerraformBackendTarget struct {
-	ScopeID     string
-	BackendKind string
-	LocatorHash string
-}
-
 // RepoTerraformConfigSummary summarizes one repository snapshot's effective
 // TerraformBackend and TerraformResource fingerprint plus declared backend
 // targets.
@@ -180,14 +167,7 @@ type RepoTerraformConfigSummary struct {
 // ScopeIDs returns the deduplicated sorted state_snapshot:* scope IDs declared
 // in this repository snapshot.
 func (s RepoTerraformConfigSummary) ScopeIDs() []string {
-	if len(s.Backends) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(s.Backends))
-	for _, target := range s.Backends {
-		out = append(out, target.ScopeID)
-	}
-	return out
+	return ScopeIDsForTargets(s.Backends)
 }
 
 type repoTerraformConfigPayload struct {
@@ -355,13 +335,6 @@ type ActiveStateSnapshotTarget struct {
 	GenerationID string
 }
 
-// ConfigStateDriftWorkItemState captures the current queue state of an existing
-// config_state_drift reducer work item.
-type ConfigStateDriftWorkItemState struct {
-	Status                   string
-	CrossScopeReplayRequired bool
-}
-
 // ReadRepoActiveGeneration reads ingestion_scopes.active_generation_id for one
 // scope, reporting whether an active generation exists.
 func ReadRepoActiveGeneration(ctx context.Context, q db.Queryer, scopeID string) (string, bool, error) {
@@ -431,31 +404,4 @@ func ListActiveStateSnapshotTargets(
 		return nil, fmt.Errorf("iterate active matching state_snapshot scopes: %w", err)
 	}
 	return targets, nil
-}
-
-// LoadConfigStateDriftWorkItems reads the current queue status and replay flag
-// for existing config_state_drift reducer work items.
-func LoadConfigStateDriftWorkItems(
-	ctx context.Context,
-	q db.Queryer,
-	workItemIDs []string,
-) (map[string]ConfigStateDriftWorkItemState, error) {
-	rows, err := q.QueryContext(ctx, SelectExistingConfigStateDriftWorkItemsQuery, array.StringArray(workItemIDs))
-	if err != nil {
-		return nil, fmt.Errorf("query existing config_state_drift work items: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	out := make(map[string]ConfigStateDriftWorkItemState, len(workItemIDs))
-	for rows.Next() {
-		var id, status string
-		var flagged bool
-		if err := rows.Scan(&id, &status, &flagged); err != nil {
-			return nil, fmt.Errorf("scan existing config_state_drift work item: %w", err)
-		}
-		out[id] = ConfigStateDriftWorkItemState{Status: status, CrossScopeReplayRequired: flagged}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate existing config_state_drift work items: %w", err)
-	}
-	return out, nil
 }

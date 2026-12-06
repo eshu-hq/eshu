@@ -234,14 +234,13 @@ type PostgresTerraformBackendQuery struct {
 // Blank inputs are rejected as errors; the resolver already trims and
 // validates before calling, but the adapter enforces the same contract to
 // keep accidental empty scans out of fact_records.
+var _ tfstatebackend.BatchTerraformBackendQuery = PostgresTerraformBackendQuery{}
+
 func (q PostgresTerraformBackendQuery) ListTerraformBackendsByLocator(
 	ctx context.Context,
 	backendKind string,
 	locatorHash string,
 ) ([]tfstatebackend.TerraformBackendRow, error) {
-	if q.DB == nil {
-		return nil, fmt.Errorf("terraform backend canonical database is required")
-	}
 	backendKind = strings.TrimSpace(backendKind)
 	if backendKind == "" {
 		return nil, fmt.Errorf("backend kind must not be blank")
@@ -249,6 +248,30 @@ func (q PostgresTerraformBackendQuery) ListTerraformBackendsByLocator(
 	locatorHash = strings.TrimSpace(locatorHash)
 	if locatorHash == "" {
 		return nil, fmt.Errorf("locator hash must not be blank")
+	}
+	key := tfstatebackend.BackendLocatorKey{BackendKind: backendKind, LocatorHash: locatorHash}
+	grouped, err := q.ListTerraformBackendsByLocators(ctx, []tfstatebackend.BackendLocatorKey{key})
+	if err != nil {
+		return nil, err
+	}
+	return grouped[key], nil
+}
+
+// ListTerraformBackendsByLocators scans the active canonical backend rows once
+// and returns matches grouped by every requested (backend_kind, locator_hash).
+func (q PostgresTerraformBackendQuery) ListTerraformBackendsByLocators(
+	ctx context.Context,
+	keys []tfstatebackend.BackendLocatorKey,
+) (map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow, error) {
+	if q.DB == nil {
+		return nil, fmt.Errorf("terraform backend canonical database is required")
+	}
+	keySet, err := normalizeBackendLocatorKeySet(keys)
+	if err != nil {
+		return nil, err
+	}
+	if len(keySet) == 0 {
+		return map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow{}, nil
 	}
 
 	// Blank inputs return above without a sample: they never reach SQL.
@@ -313,17 +336,32 @@ func (q PostgresTerraformBackendQuery) ListTerraformBackendsByLocator(
 		return nil, fmt.Errorf("iterate terraform backend canonical rows: %w", err)
 	}
 
-	var out []tfstatebackend.TerraformBackendRow
+	out := make(map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow, len(keySet))
 	for _, key := range order {
 		group := contexts[key]
-		matches := matchingBackendRowsFromContext(
-			group.repoID, group.scopeID, group.generationID, group.observedAt, group.repoLocalPath,
-			group.context, backendKind, locatorHash,
+		candidates := terraformBackendCandidatesFromContext(group.repoID, group.repoLocalPath, group.context)
+		appendMatchingBackendRowsByKeysFromCandidates(
+			out, group.repoID, group.scopeID, group.generationID, group.observedAt, candidates, keySet,
 		)
-		out = append(out, matches...)
 	}
 	recordBackendRead(ctx, q.Instruments, terraformBackendReadCanonical, start, false)
 	return out, nil
+}
+
+func normalizeBackendLocatorKeySet(keys []tfstatebackend.BackendLocatorKey) (map[tfstatebackend.BackendLocatorKey]struct{}, error) {
+	keySet := make(map[tfstatebackend.BackendLocatorKey]struct{}, len(keys))
+	for _, key := range keys {
+		backendKind := strings.TrimSpace(key.BackendKind)
+		if backendKind == "" {
+			return nil, fmt.Errorf("backend kind must not be blank")
+		}
+		locatorHash := strings.TrimSpace(key.LocatorHash)
+		if locatorHash == "" {
+			return nil, fmt.Errorf("locator hash must not be blank")
+		}
+		keySet[tfstatebackend.BackendLocatorKey{BackendKind: backendKind, LocatorHash: locatorHash}] = struct{}{}
+	}
+	return keySet, nil
 }
 
 type terraformBackendCanonicalContextKey struct {
@@ -341,27 +379,6 @@ type terraformBackendCanonicalContext struct {
 	context       terraformBackendFactContext
 }
 
-// matchingBackendRowsFromContext converts one active repo-generation context
-// into canonical backend rows. Entries that fail the exact-attribute filter are
-// silently skipped because drift detection requires deterministic locator
-// hashes and cannot operate on ambiguous inputs. repoLocalPath is the
-// repository checkout root for this same generation (blank when no
-// `repository` fact was found), threaded through so a BackendLocal candidate
-// can compute an absolute locator (issue #5594).
-func matchingBackendRowsFromContext(
-	repoID string,
-	scopeID string,
-	generationID string,
-	observedAt time.Time,
-	repoLocalPath string,
-	contextValue terraformBackendFactContext,
-	backendKind string,
-	locatorHash string,
-) []tfstatebackend.TerraformBackendRow {
-	candidates := terraformBackendCandidatesFromContext(repoID, repoLocalPath, contextValue)
-	return matchingBackendRowsFromCandidates(repoID, scopeID, generationID, observedAt, candidates, backendKind, locatorHash)
-}
-
 func matchingBackendRowsFromCandidates(
 	repoID string,
 	scopeID string,
@@ -371,24 +388,33 @@ func matchingBackendRowsFromCandidates(
 	backendKind string,
 	locatorHash string,
 ) []tfstatebackend.TerraformBackendRow {
-	var out []tfstatebackend.TerraformBackendRow
+	key := tfstatebackend.BackendLocatorKey{BackendKind: backendKind, LocatorHash: locatorHash}
+	grouped := make(map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow, 1)
+	appendMatchingBackendRowsByKeysFromCandidates(
+		grouped, repoID, scopeID, generationID, observedAt, candidates,
+		map[tfstatebackend.BackendLocatorKey]struct{}{key: {}},
+	)
+	return grouped[key]
+}
+
+func appendMatchingBackendRowsByKeysFromCandidates(
+	out map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow,
+	repoID string,
+	scopeID string,
+	generationID string,
+	observedAt time.Time,
+	candidates []terraformstate.DiscoveryCandidate,
+	keySet map[tfstatebackend.BackendLocatorKey]struct{},
+) {
 	for _, candidate := range candidates {
 		gotKind := strings.TrimSpace(string(candidate.State.BackendKind))
-		if gotKind != backendKind {
-			continue
-		}
-		// Use ScopeLocatorHash, NOT LocatorHash, for the canonical join key.
-		// The state side (drift handler) parses this hash out of the
-		// state-snapshot scope ID, which is built by
-		// scope.NewTerraformStateSnapshotScope and is intentionally
-		// version-agnostic. LocatorHash digests VersionID and would diverge
-		// here for empty VersionID by exactly one trailing null byte,
-		// silently rejecting every drift candidate (issue #203).
+		// Use ScopeLocatorHash, NOT LocatorHash, for the canonical join key (issue #203).
 		gotHash := terraformstate.ScopeLocatorHash(candidate.State.BackendKind, candidate.State.Locator)
-		if gotHash != locatorHash {
+		key := tfstatebackend.BackendLocatorKey{BackendKind: gotKind, LocatorHash: gotHash}
+		if _, wanted := keySet[key]; !wanted {
 			continue
 		}
-		out = append(out, tfstatebackend.TerraformBackendRow{
+		out[key] = append(out[key], tfstatebackend.TerraformBackendRow{
 			RepoID:           strings.TrimSpace(repoID),
 			ScopeID:          strings.TrimSpace(scopeID),
 			CommitID:         strings.TrimSpace(generationID),
@@ -398,5 +424,4 @@ func matchingBackendRowsFromCandidates(
 			LocatorDefaulted: candidate.LocatorDefaulted,
 		})
 	}
-	return out
 }

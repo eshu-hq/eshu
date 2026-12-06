@@ -246,3 +246,70 @@ func TestResolverWithoutQueryReturnsErrNoConfigRepoOwnsBackend(t *testing.T) {
 		t.Fatalf("err = %v, want ErrNoConfigRepoOwnsBackend", err)
 	}
 }
+
+type stubBatchQuery struct {
+	stubQuery
+	batchCalls int
+	lastKeys   []BackendLocatorKey
+	grouped    map[BackendLocatorKey][]TerraformBackendRow
+}
+
+func (s *stubBatchQuery) ListTerraformBackendsByLocators(
+	_ context.Context,
+	keys []BackendLocatorKey,
+) (map[BackendLocatorKey][]TerraformBackendRow, error) {
+	s.batchCalls++
+	s.lastKeys = append([]BackendLocatorKey(nil), keys...)
+	if s.err != nil {
+		return nil, s.err
+	}
+	return s.grouped, nil
+}
+
+func TestResolverBatchResolveConfigCommitsForBackends(t *testing.T) {
+	t.Parallel()
+
+	k1 := BackendLocatorKey{BackendKind: "s3", LocatorHash: "h1"}
+	k2 := BackendLocatorKey{BackendKind: "gcs", LocatorHash: "h2"}
+	k3 := BackendLocatorKey{BackendKind: "s3", LocatorHash: "h3"}
+	obs := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
+
+	q := &stubBatchQuery{
+		grouped: map[BackendLocatorKey][]TerraformBackendRow{
+			k1: {{RepoID: "repo-a", ScopeID: "repo:a", CommitID: "gen-a", CommitObservedAt: obs, BackendKind: "s3", LocatorHash: "h1"}},
+			k2: {
+				{RepoID: "repo-a", ScopeID: "repo:a", CommitID: "gen-a", CommitObservedAt: obs, BackendKind: "gcs", LocatorHash: "h2"},
+				{RepoID: "repo-b", ScopeID: "repo:b", CommitID: "gen-b", CommitObservedAt: obs, BackendKind: "gcs", LocatorHash: "h2"},
+			},
+		},
+	}
+	r := NewResolver(q)
+	res, err := r.ResolveConfigCommitsForBackends(context.Background(), []BackendLocatorKey{
+		k3, k1, {BackendKind: " s3 ", LocatorHash: " h1 "}, k2,
+	})
+	if err != nil {
+		t.Fatalf("ResolveConfigCommitsForBackends error = %v", err)
+	}
+	if q.batchCalls != 1 {
+		t.Fatalf("batchCalls = %d, want 1", q.batchCalls)
+	}
+	if len(q.lastKeys) != 3 {
+		t.Fatalf("deduped keys = %d, want 3", len(q.lastKeys))
+	}
+	if res[k1].Err != nil || res[k1].Anchor.ScopeID != "repo:a" {
+		t.Fatalf("k1 resolution = %+v, want repo:a", res[k1])
+	}
+	if !errors.Is(res[k2].Err, ErrAmbiguousBackendOwner) {
+		t.Fatalf("k2 err = %v, want ErrAmbiguousBackendOwner", res[k2].Err)
+	}
+	if !errors.Is(res[k3].Err, ErrNoConfigRepoOwnsBackend) {
+		t.Fatalf("k3 err = %v, want ErrNoConfigRepoOwnsBackend", res[k3].Err)
+	}
+	empty, err := r.ResolveConfigCommitsForBackends(context.Background(), nil)
+	if err != nil || len(empty) != 0 || q.batchCalls != 1 {
+		t.Fatalf("empty batch = (%v, %v), batchCalls=%d", empty, err, q.batchCalls)
+	}
+	if _, err := r.ResolveConfigCommitsForBackends(context.Background(), []BackendLocatorKey{{BackendKind: "", LocatorHash: "h"}}); err == nil {
+		t.Fatal("blank backend kind in batch: got nil, want error")
+	}
+}

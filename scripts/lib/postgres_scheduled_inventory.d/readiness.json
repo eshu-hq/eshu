@@ -52,6 +52,15 @@
       "TestDomainReadinessGatesParityResetBackfillConcurrencyAndExplainLive"
     ]
   },
+  "go/internal/storage/postgres/drift_repo_reopen_trigger_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestConfigStateDriftRepoReopenTriggerConcurrentAckContentionLive",
+      "TestConfigStateDriftRepoReopenTriggerDeletionsAndDeconflictionLive",
+      "TestConfigStateDriftRepoReopenTriggerLifecycleAndExplainLive"
+    ]
+  },
   "go/internal/storage/postgres/generation_retention_lease_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
