@@ -93,6 +93,11 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertIn(target, CONTRACT.PR_PATHS)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
 
+    def test_tfstate_backend_uid_paths_enrolled_in_pr_paths(self) -> None:
+        target = "go/internal/storage/postgres/tfstate/backend_canonical.go"
+        self.assertIn(target, CONTRACT.PR_PATHS)
+        self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
+
 
 if __name__ == "__main__":
     unittest.main()
