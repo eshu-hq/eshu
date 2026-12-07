@@ -181,10 +181,14 @@ var matrixVariableRE = regexp.MustCompile(`\$\{\{\s*matrix\.([A-Za-z0-9_]+)\s*\}
 //  18. docs-cli-env-refs decoded step (#12118): jobs.gate in
 //     static-contract-gates.yml must hold exactly one step running
 //     scripts/verify-docs-cli-env-refs.sh, that step decoded with no
-//     continue-on-error and no `if` key, the job decoded with no
-//     continue-on-error key and its one `if` equal to the plan selector.
-//     Asserted on the parsed structure, never on line spellings. See
-//     checkDocsCLIEnvRefsStep (docsclienvrefs.go).
+//     continue-on-error, no `if` key, and no `shell` key, the job decoded
+//     with no continue-on-error key and its one `if` equal to the plan
+//     selector, jobs.gate defaults.run.shell
+//     present and pinned to bash, any workflow-level defaults.run.shell
+//     also bash, and no workflow-, job-, or gate-step-level `env` key
+//     naming a checker knob (ESHU_DOCS_CLI_ENV_*). Asserted on the parsed
+//     structure, never on line spellings. See checkDocsCLIEnvRefsStep
+//     (docsclienvrefs.go).
 func DriftCheck(repoRoot string, reg *Registry) []error {
 	var errs []error
 

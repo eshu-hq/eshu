@@ -27,14 +27,42 @@ const (
 	// plan-based selector that runs the serial gate job only when the PR
 	// plan selected it. Any other value can skip the job silently.
 	docsCLIEnvRefsJobIf = "${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'gate') }}"
-	// docsCLIEnvRefsJobShell is the one legitimate job shell default: the
-	// committed workflow sets defaults.run.shell to bash on jobs.gate, so
-	// the check pins that exact decoded value instead of banning the key.
-	// Any other value replaces the template for every step and can no-op
-	// the gate (e.g. 'true {0}' exits 0) while the registry claims a
-	// blocking runner.
+	// docsCLIEnvRefsJobShell is the one legitimate shell default: the
+	// committed workflow sets defaults.run.shell to bash on jobs.gate, and
+	// the check REQUIRES that pin (it does not merely vet it when present).
+	// Without the job pin, a workflow-level defaults.run.shell governs the
+	// step, and any non-bash value at either level replaces the template
+	// and can no-op the gate (e.g. 'true {0}' exits 0) while the registry
+	// claims a blocking runner.
 	docsCLIEnvRefsJobShell = "bash"
+	// docsCLIEnvRefsEnvPrefix is the environment namespace
+	// scripts/verify-docs-cli-env-refs.sh reads. Any decoded env key in it
+	// can retarget the checker, so the check fails closed on the prefix as
+	// well as on the enumerated knobs below.
+	docsCLIEnvRefsEnvPrefix = "ESHU_DOCS_CLI_ENV_"
 )
+
+// docsCLIEnvRefsEnvKnobs is every environment knob
+// scripts/verify-docs-cli-env-refs.sh reads (its lines deriving docs_root,
+// baseline, ceiling, gocache, eshu_binary, checker_binary, pinned_skipped,
+// and min_attributed). Each maps to a go/cmd/docs-cli-env-refs flag
+// (-docs-root, -baseline, -baseline-ceiling, -eshu,
+// -pinned-skipped-lines, -min-attributed-segments), to the binary that is
+// built or run, or to the Go build cache those builds use, so a workflow,
+// job, or gate-step `env:` naming any of them can point the gate at an
+// empty docs root with zeroed floors — or at a stand-in binary — and exit 0
+// having checked nothing. Comparison is case-insensitive, matching how the
+// decoded mapping keys are compared everywhere else in this check.
+var docsCLIEnvRefsEnvKnobs = []string{
+	"ESHU_DOCS_CLI_ENV_DOCS_ROOT",
+	"ESHU_DOCS_CLI_ENV_BASELINE_PATH",
+	"ESHU_DOCS_CLI_ENV_BASELINE_CEILING_PATH",
+	"ESHU_DOCS_CLI_ENV_GOCACHE",
+	"ESHU_DOCS_CLI_ENV_ESHU_BINARY",
+	"ESHU_DOCS_CLI_ENV_CHECKER_BINARY",
+	"ESHU_DOCS_CLI_ENV_PINNED_SKIPPED_LINES",
+	"ESHU_DOCS_CLI_ENV_MIN_ATTRIBUTED_SEGMENTS",
+}
 
 // decodedEntry is one key/value pair of a decoded YAML mapping. Keys are the
 // parser-decoded scalars, so every spelling that decodes to the same key —
@@ -55,17 +83,27 @@ type decodedEntry struct {
 // guard matching raw lines while actionlint and PyYAML accepted the
 // neutering. This check therefore asserts on the parsed structure only:
 //
-//  1. jobs.gate has no continue-on-error key (any value — key presence is
+//  1. The workflow (root) defaults.run.shell, when present, decodes to
+//     docsCLIEnvRefsJobShell. A job pin overrides a workflow default in
+//     GitHub's precedence, but the check fails closed on any non-bash root
+//     value anyway: a root no-op template has no legitimate use here and
+//     becomes live the moment the job pin is edited away.
+//  2. No workflow-level `env` key names a checker knob
+//     (docsCLIEnvRefsEnvKnobs, or the docsCLIEnvRefsEnvPrefix namespace).
+//  3. jobs.gate has no continue-on-error key (any value — key presence is
 //     the violation, matching the "no such key" registry claim).
-//  2. jobs.gate has exactly one `if` key, decoding to the plan selector.
-//  3. jobs.gate defaults.run.shell, when present, decodes to
-//     docsCLIEnvRefsJobShell: a job shell default replaces the template
-//     for every step, so any other value neuters the gate.
-//  4. jobs.gate.steps holds exactly one step whose single run value is the
+//  4. jobs.gate has exactly one `if` key, decoding to the plan selector.
+//  5. jobs.gate defaults.run.shell is PRESENT and decodes to
+//     docsCLIEnvRefsJobShell, so no workflow-level default can take
+//     effect: a shell default replaces the template for every step, so a
+//     missing pin or any other value neuters the gate.
+//  6. No jobs.gate `env` key names a checker knob.
+//  7. jobs.gate.steps holds exactly one step whose single run value is the
 //     gate command, named docsCLIEnvRefsStepName, with no continue-on-error
-//     key, no `if` key, and no `shell` key (any value — key presence is
+//     key, no `if` key, no `shell` key (any value — key presence is
 //     the violation: a step-level shell template such as 'true {0}'
-//     exits 0 without running the gate command).
+//     exits 0 without running the gate command), and no `env` key naming
+//     a checker knob.
 //
 // Key comparison is case-insensitive because GitHub treats workflow keys
 // case-insensitively. Merge keys (<<) are expanded before inspection so an
@@ -125,6 +163,15 @@ func checkDocsCLIEnvRefsStep(repoRoot string, reg *Registry) []error {
 	}
 
 	var errs []error
+	for _, got := range decodedDefaultsShells(root) {
+		if got != docsCLIEnvRefsJobShell {
+			errs = append(errs, fail("workflow defaults.run.shell is %q, want %q; "+
+				"a workflow shell default replaces the template for every step without its own "+
+				"pin and can no-op the gate while the registry claims a blocking runner",
+				got, docsCLIEnvRefsJobShell)...)
+		}
+	}
+	errs = append(errs, docsCLIEnvRefsEnvErrors(root, "workflow", fail)...)
 	if len(decodedValues(job, "continue-on-error")) > 0 {
 		errs = append(errs, fail("jobs.%s must not set continue-on-error: "+
 			"a failing gate would stay green while the registry claims a blocking runner",
@@ -143,29 +190,22 @@ func checkDocsCLIEnvRefsStep(repoRoot string, reg *Registry) []error {
 				docsCLIEnvRefsJobKey, got, docsCLIEnvRefsJobIf)...)
 		}
 	}
-	for _, defaultsNode := range decodedValues(job, "defaults") {
-		defEntries, err := decodedMapping(defaultsNode)
-		if err != nil {
-			// A non-mapping defaults block cannot carry a shell
-			// default; GitHub rejects it before any step runs.
-			continue
-		}
-		for _, runNode := range decodedValues(defEntries, "run") {
-			runEntries, err := decodedMapping(runNode)
-			if err != nil {
-				continue
-			}
-			for _, shellNode := range decodedValues(runEntries, "shell") {
-				got, ok := decodedScalar(shellNode)
-				if !ok || strings.TrimSpace(got) != docsCLIEnvRefsJobShell {
-					errs = append(errs, fail("jobs.%s defaults.run.shell is %q, want %q; "+
-						"a job shell default replaces the template for every step and can no-op "+
-						"the gate while the registry claims a blocking runner",
-						docsCLIEnvRefsJobKey, got, docsCLIEnvRefsJobShell)...)
-				}
-			}
+	jobShells := decodedDefaultsShells(job)
+	if len(jobShells) == 0 {
+		errs = append(errs, fail("jobs.%s must carry defaults.run.shell pinned to %q; "+
+			"without the job pin a workflow-level shell default governs the gate step "+
+			"and can no-op it while the registry claims a blocking runner",
+			docsCLIEnvRefsJobKey, docsCLIEnvRefsJobShell)...)
+	}
+	for _, got := range jobShells {
+		if got != docsCLIEnvRefsJobShell {
+			errs = append(errs, fail("jobs.%s defaults.run.shell is %q, want %q; "+
+				"a job shell default replaces the template for every step and can no-op "+
+				"the gate while the registry claims a blocking runner",
+				docsCLIEnvRefsJobKey, got, docsCLIEnvRefsJobShell)...)
 		}
 	}
+	errs = append(errs, docsCLIEnvRefsEnvErrors(job, "jobs."+docsCLIEnvRefsJobKey, fail)...)
 
 	stepsNode, err := decodedSingle(job, "steps")
 	if err != nil {
@@ -224,7 +264,74 @@ func checkDocsCLIEnvRefsStep(repoRoot string, reg *Registry) []error {
 			"a step-level shell template replaces the runner for that step and can no-op "+
 			"the gate (e.g. 'true {0}' exits 0) while the registry claims a blocking runner")...)
 	}
+	errs = append(errs, docsCLIEnvRefsEnvErrors(step.entries, "the gate step", fail)...)
 	return errs
+}
+
+// decodedDefaultsShells returns every trimmed defaults.run.shell scalar in a
+// decoded mapping (a non-scalar shell reports as "", which no caller accepts
+// as the pinned value). A non-mapping defaults or run block carries no shell;
+// GitHub rejects it before any step runs.
+func decodedDefaultsShells(entries []decodedEntry) []string {
+	var shells []string
+	for _, defaultsNode := range decodedValues(entries, "defaults") {
+		defEntries, err := decodedMapping(defaultsNode)
+		if err != nil {
+			continue
+		}
+		for _, runNode := range decodedValues(defEntries, "run") {
+			runEntries, err := decodedMapping(runNode)
+			if err != nil {
+				continue
+			}
+			for _, shellNode := range decodedValues(runEntries, "shell") {
+				got, _ := decodedScalar(shellNode)
+				shells = append(shells, strings.TrimSpace(got))
+			}
+		}
+	}
+	return shells
+}
+
+// docsCLIEnvRefsEnvErrors rejects every decoded `env` key in entries that
+// names a checker knob (docsCLIEnvRefsEnvKnobs or the
+// docsCLIEnvRefsEnvPrefix namespace), compared case-insensitively on the
+// decoded key so quoted and unicode-escaped spellings cannot slip past.
+// Scope names the workflow level in the error. Unrelated env keys pass: the
+// committed workflow legitimately sets CGO_CFLAGS at the root and
+// GOTOOLCHAIN/GOCACHE/GOMODCACHE on the job.
+func docsCLIEnvRefsEnvErrors(entries []decodedEntry, scope string, fail func(string, ...any) []error) []error {
+	var errs []error
+	for _, envNode := range decodedValues(entries, "env") {
+		envEntries, err := decodedMapping(envNode)
+		if err != nil {
+			continue
+		}
+		for _, entry := range envEntries {
+			if !docsCLIEnvRefsIsEnvKnob(entry.key) {
+				continue
+			}
+			errs = append(errs, fail("%s env must not set %s: "+
+				"the gate script reads it to choose what the checker scans or runs, so it can "+
+				"make the gate check nothing and exit 0 while the registry claims a blocking runner",
+				scope, entry.key)...)
+		}
+	}
+	return errs
+}
+
+// docsCLIEnvRefsIsEnvKnob reports whether a decoded env key names the gate
+// script's own knobs, by exact case-insensitive match or by the reserved
+// ESHU_DOCS_CLI_ENV_ namespace prefix (fail closed on a future knob).
+func docsCLIEnvRefsIsEnvKnob(key string) bool {
+	key = strings.TrimSpace(key)
+	for _, knob := range docsCLIEnvRefsEnvKnobs {
+		if strings.EqualFold(key, knob) {
+			return true
+		}
+	}
+	return len(key) >= len(docsCLIEnvRefsEnvPrefix) &&
+		strings.EqualFold(key[:len(docsCLIEnvRefsEnvPrefix)], docsCLIEnvRefsEnvPrefix)
 }
 
 // resolveAlias follows YAML alias nodes to the anchored node they name.

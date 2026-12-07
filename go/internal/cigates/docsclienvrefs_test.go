@@ -24,6 +24,7 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'gate') }}
     name: Product Contract Gates
     runs-on: ubuntu-24.04
+    defaults: {run: {shell: bash}}
     steps:
       - name: Verify docs CLI/env refs gate
         run: bash scripts/verify-docs-cli-env-refs.sh
@@ -33,10 +34,13 @@ jobs:
 `
 
 const (
-	docsCLIRunLine  = "        run: bash scripts/verify-docs-cli-env-refs.sh\n"
-	docsCLIJobIf    = "    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'gate') }}\n"
-	docsCLIJobName  = "    name: Product Contract Gates\n"
-	docsCLIStepHead = "      - name: Verify docs CLI/env refs gate\n" + docsCLIRunLine
+	docsCLIRunLine       = "        run: bash scripts/verify-docs-cli-env-refs.sh\n"
+	docsCLIJobIf         = "    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'gate') }}\n"
+	docsCLIJobName       = "    name: Product Contract Gates\n"
+	docsCLIJobDefaults   = "    defaults: {run: {shell: bash}}\n"
+	docsCLIStepHead      = "      - name: Verify docs CLI/env refs gate\n" + docsCLIRunLine
+	docsCLIStepEnvKnobs  = "        env:\n          ESHU_DOCS_CLI_ENV_DOCS_ROOT: /tmp/empty\n          ESHU_DOCS_CLI_ENV_MIN_ATTRIBUTED_SEGMENTS: '0'\n          ESHU_DOCS_CLI_ENV_PINNED_SKIPPED_LINES: '0'\n"
+	docsCLIWorkflowShell = "defaults:\n  run:\n    shell: 'true {0}'\n"
 )
 
 // docsCLIStaticErrors returns only the DriftCheck errors raised by the
@@ -95,6 +99,14 @@ func TestCheckDocsCLIEnvRefsStepDecoded(t *testing.T) {
 	afterJobName := func(extra string) string {
 		return strings.Replace(docsCLIWorkflowClean, docsCLIJobName, docsCLIJobName+extra, 1)
 	}
+	// withoutJobDefaults strips the clean fixture's required job shell pin.
+	withoutJobDefaults := func(workflow string) string {
+		return strings.Replace(workflow, docsCLIJobDefaults, "", 1)
+	}
+	// atRoot inserts workflow-level keys before the jobs mapping.
+	atRoot := func(workflow, extra string) string {
+		return strings.Replace(workflow, "jobs:\n", extra+"jobs:\n", 1)
+	}
 
 	tests := []struct {
 		name     string
@@ -133,6 +145,24 @@ func TestCheckDocsCLIEnvRefsStepDecoded(t *testing.T) {
 		{name: "job defaults shell flow true template", workflow: afterJobName("    defaults: {run: {shell: 'true {0}'}}\n"), wantErr: true},
 		{name: "job defaults shell sh not pinned", workflow: afterJobName("    defaults: {run: {shell: sh}}\n"), wantErr: true},
 		{name: "job defaults shell bash pinned", workflow: afterJobName("    defaults: {run: {shell: bash}}\n")},
+		{name: "job defaults removed", workflow: withoutJobDefaults(docsCLIWorkflowClean), wantErr: true},
+		{name: "job defaults without shell", workflow: strings.Replace(docsCLIWorkflowClean, docsCLIJobDefaults, "    defaults: {run: {working-directory: .}}\n", 1), wantErr: true},
+		{name: "workflow defaults shell true with job defaults removed", workflow: withoutJobDefaults(atRoot(docsCLIWorkflowClean, docsCLIWorkflowShell)), wantErr: true},
+		{name: "workflow defaults shell true with job bash pin", workflow: atRoot(docsCLIWorkflowClean, docsCLIWorkflowShell), wantErr: true},
+		{name: "workflow defaults shell sh", workflow: atRoot(docsCLIWorkflowClean, "defaults: {run: {shell: sh}}\n"), wantErr: true},
+		{name: "workflow defaults shell flow true template", workflow: atRoot(docsCLIWorkflowClean, "defaults: {run: {shell: 'true {0}'}}\n"), wantErr: true},
+		{name: "workflow defaults shell bash with job pin", workflow: atRoot(docsCLIWorkflowClean, "defaults: {run: {shell: bash}}\n")},
+		{name: "workflow defaults shell bash without job pin", workflow: withoutJobDefaults(atRoot(docsCLIWorkflowClean, "defaults: {run: {shell: bash}}\n")), wantErr: true},
+		{name: "step env checker knobs", workflow: afterRun(docsCLIStepEnvKnobs), wantErr: true},
+		{name: "step env checker knob lowercase key", workflow: afterRun("        env: {eshu_docs_cli_env_docs_root: /tmp/empty}\n"), wantErr: true},
+		{name: "step env checker knob unicode-escaped key", workflow: afterRun("        env: {\"ESHU_DOCS_CLI_ENV_\\u0044OCS_ROOT\": /tmp/empty}\n"), wantErr: true},
+		{name: "job env checker knobs", workflow: afterJobName("    env:\n      ESHU_DOCS_CLI_ENV_DOCS_ROOT: /tmp/empty\n      ESHU_DOCS_CLI_ENV_MIN_ATTRIBUTED_SEGMENTS: '0'\n      ESHU_DOCS_CLI_ENV_PINNED_SKIPPED_LINES: '0'\n"), wantErr: true},
+		{name: "workflow env checker knobs", workflow: atRoot(docsCLIWorkflowClean, "env:\n  ESHU_DOCS_CLI_ENV_DOCS_ROOT: /tmp/empty\n  ESHU_DOCS_CLI_ENV_MIN_ATTRIBUTED_SEGMENTS: '0'\n  ESHU_DOCS_CLI_ENV_PINNED_SKIPPED_LINES: '0'\n"), wantErr: true},
+		{name: "unrelated env keys pass", workflow: afterRun("        env: {SOME_OTHER_FLAG: '1'}\n")},
+		{name: "unrelated workflow and job env pass", workflow: func() string {
+			wf := atRoot(docsCLIWorkflowClean, "env: {CGO_CFLAGS: '-O2 -g -std=gnu17'}\n")
+			return strings.Replace(wf, docsCLIJobName, docsCLIJobName+"    env: {GOTOOLCHAIN: local, GOCACHE: /tmp/eshu-ci/go-build, GOMODCACHE: /tmp/eshu-ci/go-mod}\n", 1)
+		}()},
 	}
 
 	for _, tt := range tests {
@@ -165,6 +195,37 @@ func TestCheckDocsCLIEnvRefsStepSkipsWithoutGate(t *testing.T) {
 
 	if got := docsCLIStaticErrors(cigates.DriftCheck(root, reg)); len(got) != 0 {
 		t.Fatalf("registry without the gate: got %d errors, want 0:\n%s", len(got), strings.Join(got, "\n"))
+	}
+}
+
+// TestCheckDocsCLIEnvRefsStepEnvKnobs proves every env knob the gate script
+// reads (scripts/verify-docs-cli-env-refs.sh) is rejected on the gate step:
+// each maps to a checker flag, a built binary, or the build cache, so any one
+// of them can make the gate check nothing or run a stand-in binary.
+func TestCheckDocsCLIEnvRefsStepEnvKnobs(t *testing.T) {
+	t.Parallel()
+
+	knobs := []string{
+		"ESHU_DOCS_CLI_ENV_DOCS_ROOT",
+		"ESHU_DOCS_CLI_ENV_BASELINE_PATH",
+		"ESHU_DOCS_CLI_ENV_BASELINE_CEILING_PATH",
+		"ESHU_DOCS_CLI_ENV_GOCACHE",
+		"ESHU_DOCS_CLI_ENV_ESHU_BINARY",
+		"ESHU_DOCS_CLI_ENV_CHECKER_BINARY",
+		"ESHU_DOCS_CLI_ENV_PINNED_SKIPPED_LINES",
+		"ESHU_DOCS_CLI_ENV_MIN_ATTRIBUTED_SEGMENTS",
+	}
+	for _, knob := range knobs {
+		t.Run(knob, func(t *testing.T) {
+			t.Parallel()
+
+			workflow := strings.Replace(docsCLIWorkflowClean, docsCLIRunLine,
+				docsCLIRunLine+"        env: {"+knob+": neutered}\n", 1)
+			root := buildDocsCLIRepo(t, workflow)
+			if got := docsCLIStaticErrors(cigates.DriftCheck(root, docsCLIRegistry())); len(got) == 0 {
+				t.Fatalf("step env %s: got no docs-cli-env-refs error, want one", knob)
+			}
+		})
 	}
 }
 

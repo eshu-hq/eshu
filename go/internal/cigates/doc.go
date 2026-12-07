@@ -122,12 +122,15 @@
 // DriftCheck also pins the docs-cli-env-refs CI step in the decoded
 // static-contract workflow (docsclienvrefs.go, #12118): exactly one
 // jobs.gate step runs the gate script, that step carries no
-// continue-on-error, no `if`, and no `shell` key, and the job carries no
-// continue-on-error key with its one `if` equal to the plan selector and
-// its defaults.run.shell, when present, pinned to bash. The
-// assertion reads the parsed structure, never line spellings, because two
-// rounds of spelling guards were bypassed by YAML forms that decode to the
-// same neutering keys.
+// continue-on-error, no `if`, and no `shell` key, the job carries no
+// continue-on-error key with its one `if` equal to the plan selector, the
+// workflow-level defaults.run.shell (when present) and the REQUIRED
+// jobs.gate defaults.run.shell both decode to bash so no workflow default
+// can govern the step, and no workflow-, job-, or gate-step-level `env`
+// key names a checker knob (the ESHU_DOCS_CLI_ENV_* variables the gate
+// script reads). The assertion reads the parsed structure, never line
+// spellings, because two rounds of spelling guards were bypassed by YAML
+// forms that decode to the same neutering keys.
 //
 // That last part is not read out of the workflow's text -- it is observed.
 // EvaluatePublisher runs the publisher step's own shell under bash with `gh`
