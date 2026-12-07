@@ -24,6 +24,7 @@ the directory is the single source of truth root already documented it as.
 - `Checksum(statement)` -- sha256 hex digest of a migration statement, the
   value recorded in the `eshu_schema_migrations` ledger's `checksum_sha256`
   column.
+- `CloudResourceOwnerSearch*` -- single-source migration 446 expression helpers.
 
 ## Invariants
 
@@ -484,7 +485,8 @@ Migrations `442`–`445` add partial/expression indexes (`ECSTfstateStore`,
 Migration `447_cloud_resource_owner_search_trgm_idx.sql` adds
 `graph_node_owner_cloud_resource_search_trgm_idx` (`CONCURRENTLY`, 9-field
 lowercased trigram GIN where `winning_row->>'resource_type' IS NOT NULL`,
-pinned by `TestCloudResourceOwnerSearchTrgmIdxMigrationShape`).
+pinned via `CloudResourceOwnerSearchTextSQL`/`CloudResourceOwnerSearchPartialWhere`,
+shared with `cloud_resources_params.go`).
 
 ## Verification
 

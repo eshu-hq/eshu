@@ -488,4 +488,263 @@ func TestCloudResourcesOwningRepoIDGraphParityAndFailClosed(t *testing.T) {
 			t.Fatalf("Postgres was queried on graph error: %d calls", len(calls))
 		}
 	})
+
+	t.Run("canonical owning_repo_id consistency under multi-USES and ledger-owned rows", func(t *testing.T) {
+		t.Parallel()
+
+		// Simulate a graph where uid-shared is used by BOTH repository:a and repository:b,
+		// so its canonical WorkloadInstance owner (min(wi.repo_id)) is repository:a.
+		// Also simulate uid-ledger-owned which has a USES edge from repository:b,
+		// while the Postgres owner ledger already records owning_repo_id = repository:a.
+		usesEdges := map[string][]string{
+			"uid-shared":       {"repository:a", "repository:b"},
+			"uid-ledger-owned": {"repository:b"},
+		}
+		evalGraphUsesOwner := func(cypher string, params map[string]any) []map[string]any {
+			repoID := params["repo_id"].(string)
+			excludesSmaller := strings.Contains(cypher, "OPTIONAL MATCH (other:WorkloadInstance)-[:USES]->(n)") &&
+				strings.Contains(cypher, "other.repo_id < $repo_id") &&
+				strings.Contains(cypher, "WHERE other IS NULL")
+			var out []map[string]any
+			for _, uid := range []string{"uid-ledger-owned", "uid-shared"} {
+				repos := usesEdges[uid]
+				if !slices.Contains(repos, repoID) {
+					continue
+				}
+				if excludesSmaller {
+					hasSmaller := false
+					for _, r := range repos {
+						if r != "" && r < repoID {
+							hasSmaller = true
+							break
+						}
+					}
+					if hasSmaller {
+						continue
+					}
+				}
+				out = append(out, map[string]any{"uid": uid})
+			}
+			return out
+		}
+
+		// Unit-level SQL check: ExtraOwningRepoUIDs must be gated on empty or matching ledger owning_repo_id.
+		listSQL, _ := buildCloudResourceIdentityListQueryWithMatches(CloudResourceListPageFilter{
+			OwningRepoID:        "repository:b",
+			ExtraOwningRepoUIDs: []string{"uid-ledger-owned"},
+			Limit:               10,
+			AllScopes:           true,
+		}, cloudResourceFactMatches{})
+		if !strings.Contains(listSQL, "COALESCE(owner.winning_row->>'owning_repo_id', '') = '' OR owner.winning_row->>'owning_repo_id' =") {
+			t.Fatalf("ExtraOwningRepoUIDs SQL missing ledger owning_repo_id guard:\n%s", listSQL)
+		}
+
+		type ledgerRow struct {
+			uid          string
+			resourceType string
+			ledgerOwner  string
+		}
+		ledger := []ledgerRow{
+			{uid: "uid-shared", resourceType: "aws_ec2_instance", ledgerOwner: ""},
+			{uid: "uid-ledger-owned", resourceType: "aws_ec2_instance", ledgerOwner: "repository:a"},
+		}
+		matchingLedger := func(query string, args []any) []ledgerRow {
+			var repoID string
+			var extraUIDs []string
+			for _, a := range args {
+				if s, ok := a.(string); ok && strings.HasPrefix(s, "repository:") {
+					repoID = s
+				}
+				if ss, ok := a.([]string); ok {
+					extraUIDs = append(extraUIDs, ss...)
+				}
+			}
+			hasLedgerGuard := strings.Contains(query, "COALESCE(owner.winning_row->>'owning_repo_id', '') = ''")
+			var out []ledgerRow
+			for _, row := range ledger {
+				if row.ledgerOwner == repoID {
+					out = append(out, row)
+					continue
+				}
+				if slices.Contains(extraUIDs, row.uid) {
+					if !hasLedgerGuard || row.ledgerOwner == "" || row.ledgerOwner == repoID {
+						out = append(out, row)
+					}
+				}
+			}
+			return out
+		}
+
+		var sqlCalls []recordedSQLCall
+		db := sql.OpenDB(&recordingSQLConnector{
+			calls: &sqlCalls,
+			respond: func(query string, args []any) queuedSQLResult {
+				switch {
+				case strings.Contains(query, "FROM graph_node_owner AS owner") && strings.Contains(query, "WITH grouped AS"):
+					rows := matchingLedger(query, args)
+					if len(rows) == 0 {
+						return queuedSQLResult{cols: []string{"group_key", "group_count", "total_count"}}
+					}
+					return queuedSQLResult{
+						cols: []string{"group_key", "group_count", "total_count"},
+						rows: [][]driver.Value{{"aws_ec2_instance", int64(len(rows)), int64(len(rows))}},
+					}
+				case strings.Contains(query, "FROM graph_node_owner AS owner") && strings.Contains(query, "ORDER BY owner.winning_row->>'resource_type', owner.uid"):
+					rows := matchingLedger(query, args)
+					vals := make([][]driver.Value, 0, len(rows))
+					for _, r := range rows {
+						vals = append(vals, []driver.Value{r.uid, r.resourceType})
+					}
+					return queuedSQLResult{cols: []string{"uid", "resource_type"}, rows: vals}
+				case strings.Contains(query, "COALESCE(owner.winning_row->>'source_fact_id'"):
+					var wantUIDs []string
+					for _, a := range args {
+						if ss, ok := a.([]string); ok {
+							wantUIDs = ss
+						}
+					}
+					var vals [][]driver.Value
+					for _, r := range ledger {
+						if slices.Contains(wantUIDs, r.uid) {
+							vals = append(vals, []driver.Value{r.uid, r.resourceType, "src-" + r.uid, "arn:aws:ec2:us-east-1:123:instance/" + r.uid, "observed", r.ledgerOwner, ""})
+						}
+					}
+					return queuedSQLResult{
+						cols: []string{"uid", "resource_type", "source_fact_id", "arn", "owner_management_origin", "owner_owning_repo_id", "owner_state_address"},
+						rows: vals,
+					}
+				default:
+					return queuedSQLResult{}
+				}
+			},
+		})
+		t.Cleanup(func() { _ = db.Close() })
+
+		var capturedOwnershipCyphers []string
+		graph := &routingCloudGraphQuery{runFn: func(cypher string, params map[string]any) ([]map[string]any, error) {
+			switch {
+			case strings.Contains(cypher, "MATCH (wi:WorkloadInstance {repo_id: $repo_id})-[:USES]->(n:CloudResource)"):
+				capturedOwnershipCyphers = append(capturedOwnershipCyphers, cypher)
+				return evalGraphUsesOwner(cypher, params), nil
+			case strings.Contains(cypher, "MATCH (wi:WorkloadInstance)-[:USES]->(n:CloudResource)"):
+				uids := params["uids"].([]string)
+				var out []map[string]any
+				for _, uid := range uids {
+					repos := usesEdges[uid]
+					if len(repos) == 0 {
+						continue
+					}
+					minRepo := repos[0]
+					for _, r := range repos[1:] {
+						if r < minRepo {
+							minRepo = r
+						}
+					}
+					out = append(out, map[string]any{"uid": uid, "repo_id": minRepo})
+				}
+				return out, nil
+			case strings.Contains(cypher, "WHERE n.uid IN $uids"):
+				uids := params["uids"].([]string)
+				var out []map[string]any
+				for _, uid := range uids {
+					row := cloudRow(uid, "aws_ec2_instance", "name-"+uid)
+					for _, lr := range ledger {
+						if lr.uid == uid && lr.ledgerOwner != "" {
+							row["owning_repo_id"] = lr.ledgerOwner
+						}
+					}
+					out = append(out, row)
+				}
+				return out, nil
+			default:
+				return nil, nil
+			}
+		}}
+		mux := newPagedCloudHandler(graph, NewPostgresCloudResourceListStore(db))
+
+		// owning_repo_id=repository:a must return both uid-ledger-owned and uid-shared with owning_repo_id == "repository:a".
+		recA := httptest.NewRecorder()
+		mux.ServeHTTP(recA, httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resources?owning_repo_id=repository:a&limit=10", nil))
+		if recA.Code != http.StatusOK {
+			t.Fatalf("list(repository:a) status = %d, want 200; body = %s", recA.Code, recA.Body.String())
+		}
+		resA := decodeCloudBody(t, recA)["resources"].([]any)
+		if len(resA) != 2 {
+			t.Fatalf("list(repository:a) len = %d, want 2: %#v", len(resA), resA)
+		}
+		for _, item := range resA {
+			m := item.(map[string]any)
+			if got := m["owning_repo_id"]; got != "repository:a" {
+				t.Fatalf("list(repository:a) row %v owning_repo_id = %v, want repository:a", m["id"], got)
+			}
+		}
+
+		// owning_repo_id=repository:b must NOT return uid-shared (canonical min USES owner is repository:a)
+		// and must NOT return uid-ledger-owned (ledger owner is repository:a).
+		recB := httptest.NewRecorder()
+		mux.ServeHTTP(recB, httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resources?owning_repo_id=repository:b&limit=10", nil))
+		if recB.Code != http.StatusOK {
+			t.Fatalf("list(repository:b) status = %d, want 200; body = %s", recB.Code, recB.Body.String())
+		}
+		resB := decodeCloudBody(t, recB)["resources"].([]any)
+		if len(resB) != 0 {
+			t.Fatalf("list(repository:b) returned %#v, want empty (canonical owner is repository:a)", resB)
+		}
+
+		sumB := httptest.NewRecorder()
+		mux.ServeHTTP(sumB, httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resources/summary?owning_repo_id=repository:b&group_by=resource_type&limit=10", nil))
+		if sumB.Code != http.StatusOK {
+			t.Fatalf("summary(repository:b) status = %d, want 200; body = %s", sumB.Code, sumB.Body.String())
+		}
+		if got := int(decodeCloudBody(t, sumB)["total"].(float64)); got != 0 {
+			t.Fatalf("summary(repository:b) total = %d, want 0", got)
+		}
+
+		for _, c := range capturedOwnershipCyphers {
+			if strings.Contains(c, "COUNT {") {
+				t.Fatalf("ownership Cypher must not use COUNT { ... }:\n%s", c)
+			}
+			if !strings.Contains(c, "OPTIONAL MATCH (other:WorkloadInstance)-[:USES]->(n)") || !strings.Contains(c, "WHERE other IS NULL") {
+				t.Fatalf("ownership Cypher missing OPTIONAL MATCH exclusion:\n%s", c)
+			}
+		}
+
+		// Handler post-hydration guard: even if Postgres returns a row whose hydrated
+		// canonical OwningRepoID resolves to repository:a (e.g. from graph node property
+		// or enrichment), listCloudResources must not emit it under owning_repo_id=repository:b.
+		mismatchDB := sql.OpenDB(&recordingSQLConnector{
+			calls: new([]recordedSQLCall),
+			respond: func(query string, _ []any) queuedSQLResult {
+				switch {
+				case strings.Contains(query, "ORDER BY owner.winning_row->>'resource_type', owner.uid"):
+					return queuedSQLResult{cols: []string{"uid", "resource_type"}, rows: [][]driver.Value{{"uid-mismatch", "aws_ec2_instance"}}}
+				case strings.Contains(query, "COALESCE(owner.winning_row->>'source_fact_id'"):
+					return queuedSQLResult{
+						cols: []string{"uid", "resource_type", "source_fact_id", "arn", "owner_management_origin", "owner_owning_repo_id", "owner_state_address"},
+						rows: [][]driver.Value{{"uid-mismatch", "aws_ec2_instance", "src-m", "arn:aws:ec2:us-east-1:123:instance/m", "observed", "", ""}},
+					}
+				default:
+					return queuedSQLResult{}
+				}
+			},
+		})
+		t.Cleanup(func() { _ = mismatchDB.Close() })
+		mismatchGraph := &routingCloudGraphQuery{runFn: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+			if strings.Contains(cypher, "WHERE n.uid IN $uids") {
+				row := cloudRow("uid-mismatch", "aws_ec2_instance", "mismatch-box")
+				row["owning_repo_id"] = "repository:a"
+				return []map[string]any{row}, nil
+			}
+			return nil, nil
+		}}
+		mismatchMux := newPagedCloudHandler(mismatchGraph, NewPostgresCloudResourceListStore(mismatchDB))
+		recMismatch := httptest.NewRecorder()
+		mismatchMux.ServeHTTP(recMismatch, httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resources?owning_repo_id=repository:b&limit=10", nil))
+		if recMismatch.Code != http.StatusOK {
+			t.Fatalf("mismatch list status = %d, want 200; body = %s", recMismatch.Code, recMismatch.Body.String())
+		}
+		if resMismatch := decodeCloudBody(t, recMismatch)["resources"].([]any); len(resMismatch) != 0 {
+			t.Fatalf("post-hydration guard failed: owning_repo_id=repository:b returned %#v", resMismatch)
+		}
+	})
 }

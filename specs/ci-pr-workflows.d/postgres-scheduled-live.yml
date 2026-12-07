@@ -23,9 +23,12 @@ workflows:
   - go/internal/query/admin/replay_retry_fence_live_test.go
   - go/internal/query/admin/replay_superseded_live_test.go
   - go/internal/query/advisory_catalog_rollup_unanalyzed_plan_live_test.go
+  - go/internal/query/cloud_resource_explain_helpers_test.go
   - go/internal/query/cloud_resource_extended_summary_origin_live_test.go
   - go/internal/query/cloud_resource_forwarders.go
   - go/internal/query/cloud_resource_list_store.go
+  - go/internal/query/cloud_resource_owner_backfill.go
+  - go/internal/query/cloud_resources.go
   - go/internal/query/cloud_resources_params.go
   - go/internal/query/cloud_runtime_drift_store.go
   - go/internal/query/code_topic_path_first_live_test.go

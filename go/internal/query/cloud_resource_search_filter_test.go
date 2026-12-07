@@ -9,6 +9,8 @@ import (
 	"io"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
 type recordedSQLCall struct {
@@ -79,16 +81,24 @@ func TestCloudResourceQueryFilterLikePrefilterAndEscaping(t *testing.T) {
 		for _, want := range []string{
 			`LIKE $`,
 			`ESCAPE '\'`,
-			`owner.winning_row->>'resource_type' IS NOT NULL`,
-			`COALESCE(owner.winning_row->>'name', '')`,
-			`owner.uid`,
-			`COALESCE(owner.winning_row->>'arn', '')`,
-			`COALESCE(owner.winning_row->>'service_name', '')`,
+			migrations.CloudResourceOwnerSearchPartialWhereSQL("owner."),
+			migrations.CloudResourceOwnerSearchTextSQL("owner."),
 			`strpos(lower(COALESCE(owner.winning_row->>'name', '')), lower(`,
+			`strpos(lower(owner.uid), lower(`,
+			`strpos(lower(COALESCE(owner.winning_row->>'arn', '')), lower(`,
+			`strpos(lower(COALESCE(owner.winning_row->>'resource_type', '')), lower(`,
+			`strpos(lower(COALESCE(owner.winning_row->>'service_name', '')), lower(`,
+			`strpos(lower(COALESCE(owner.winning_row->>'service_kind', '')), lower(`,
+			`strpos(lower(COALESCE(owner.winning_row->>'region', '')), lower(`,
+			`strpos(lower(COALESCE(owner.winning_row->>'account_id', '')), lower(`,
+			`strpos(lower(COALESCE(owner.winning_row->>'state', '')), lower(`,
 		} {
 			if !strings.Contains(tc.sql, want) {
 				t.Errorf("%s SQL missing %q:\n%s", tc.name, want, tc.sql)
 			}
+		}
+		if got := strings.Count(tc.sql, "strpos("); got != 9 {
+			t.Errorf("%s strpos( count = %d, want 9:\n%s", tc.name, got, tc.sql)
 		}
 		likeIdx := strings.Index(tc.sql, `ESCAPE '\'`)
 		strposIdx := strings.Index(tc.sql, `strpos(`)

@@ -126,8 +126,11 @@ class PostgresScheduledContractTests(unittest.TestCase):
 
     def test_cloud_and_iac_disposable_query_paths_enrolled_in_pr_paths(self) -> None:
         for target in (
+            "go/internal/query/cloud_resource_explain_helpers_test.go",
             "go/internal/query/cloud_resource_forwarders.go",
             "go/internal/query/cloud_resource_list_store.go",
+            "go/internal/query/cloud_resource_owner_backfill.go",
+            "go/internal/query/cloud_resources.go",
             "go/internal/query/cloud_resources_params.go",
             "go/internal/query/cloud_runtime_drift_store.go",
             "go/internal/query/iac/inventory_extended.go",

@@ -398,8 +398,20 @@ FROM generate_series(1, 2000) AS g`); err != nil {
 	}
 	insertNamedOwner("beta-boundary-uid", "alpha", "arn:aws:s3:::boundary-live", "src-boundary")
 	insertNamedOwner("uid-live-07-escaped", `100%_lit\val`, "arn:aws:s3:::escaped-live", "src-escaped")
+	const uidARNOnly = "uid-live-08-plain"
+	insertNamedOwner(uidARNOnly, "plain-bucket", "arn:aws:s3:::bucket-arnonly98765", "src-arnonly")
 	if _, err := db.ExecContext(ctx, `ANALYZE fact_records; ANALYZE graph_node_owner;`); err != nil {
 		t.Fatalf("re-analyze live tables: %v", err)
+	}
+
+	// ARN-only rare query must match solely via winning_row->>'arn' in both list and summary.
+	arnOnlyRows, err := store.ListCloudResourceIdentities(ctx, CloudResourceListPageFilter{Query: "arnonly98765", Limit: 50, AllScopes: true})
+	if err != nil || len(arnOnlyRows) != 1 || arnOnlyRows[0].UID != uidARNOnly {
+		t.Fatalf("ARN-only query 'arnonly98765' list = %+v, err=%v, want [%s]", arnOnlyRows, err, uidARNOnly)
+	}
+	arnOnlySummary, err := store.SummarizeCloudResources(ctx, CloudResourceSummaryFilter{GroupBy: "resource_type", Query: "arnonly98765", Limit: 10, AllScopes: true})
+	if err != nil || arnOnlySummary.Total != 1 || len(arnOnlySummary.Groups) != 1 || arnOnlySummary.Groups[0].Key != "aws_s3_bucket" || arnOnlySummary.Groups[0].Count != 1 {
+		t.Fatalf("ARN-only query 'arnonly98765' summary = %+v, err=%v, want total=1 [{aws_s3_bucket 1}]", arnOnlySummary, err)
 	}
 
 	// Cross-field "alpha beta" matches concatenation "alpha beta-boundary-uid" under LIKE,

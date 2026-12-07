@@ -31,15 +31,11 @@ func TestCloudResourceOwnerSearchTrgmIdxMigrationShape(t *testing.T) {
 	code = strings.ReplaceAll(code, "( ", "(")
 	code = strings.ReplaceAll(code, " )", ")")
 
-	for _, want := range []string{
-		"CREATE INDEX CONCURRENTLY IF NOT EXISTS graph_node_owner_cloud_resource_search_trgm_idx ON graph_node_owner USING gin",
-		"COALESCE(winning_row->>'name', '') || ' ' || uid || ' ' || COALESCE(winning_row->>'arn', '') || ' ' || COALESCE(winning_row->>'resource_type', '') || ' ' || COALESCE(winning_row->>'service_name', '') || ' ' || COALESCE(winning_row->>'service_kind', '') || ' ' || COALESCE(winning_row->>'region', '') || ' ' || COALESCE(winning_row->>'account_id', '') || ' ' || COALESCE(winning_row->>'state', '')",
-		"gin_trgm_ops",
-		"WHERE winning_row->>'resource_type' IS NOT NULL",
-	} {
-		if !strings.Contains(code, want) {
-			t.Fatalf("migration SQL missing %q:\n%s", want, code)
-		}
+	want := "CREATE INDEX CONCURRENTLY IF NOT EXISTS graph_node_owner_cloud_resource_search_trgm_idx" +
+		" ON graph_node_owner USING gin (" + CloudResourceOwnerSearchTextSQL("") + " gin_trgm_ops)" +
+		" WHERE " + CloudResourceOwnerSearchPartialWhere + ";"
+	if code != want {
+		t.Fatalf("migration SQL drifted from shared search expression:\ngot:  %s\nwant: %s", code, want)
 	}
 	if strings.Count(code, ";") != 1 {
 		t.Fatalf("migration must hold exactly one statement, got %d semicolons", strings.Count(code, ";"))

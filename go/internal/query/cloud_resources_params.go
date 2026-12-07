@@ -14,20 +14,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
-const cloudResourceSearchTextExpr = "lower(" +
-	"COALESCE(owner.winning_row->>'name', '') || ' ' || " +
-	"owner.uid || ' ' || " +
-	"COALESCE(owner.winning_row->>'arn', '') || ' ' || " +
-	"COALESCE(owner.winning_row->>'resource_type', '') || ' ' || " +
-	"COALESCE(owner.winning_row->>'service_name', '') || ' ' || " +
-	"COALESCE(owner.winning_row->>'service_kind', '') || ' ' || " +
-	"COALESCE(owner.winning_row->>'region', '') || ' ' || " +
-	"COALESCE(owner.winning_row->>'account_id', '') || ' ' || " +
-	"COALESCE(owner.winning_row->>'state', '')" +
-	")"
+var cloudResourceSearchTextExpr = migrations.CloudResourceOwnerSearchTextSQL("owner.")
 
 const (
 	cloudResourceSummaryDefaultLimit = 100
@@ -321,12 +312,19 @@ func appendExtendedCloudResourceFilterConditions(
 	if filter.OwningRepoID != "" {
 		repoArg := bind(filter.OwningRepoID)
 		clauses := []string{"owner.winning_row->>'owning_repo_id' = " + repoArg}
-		repoUIDs := mergeUniqueNonEmptyStrings(matches.repoUIDs, filter.ExtraOwningRepoUIDs)
-		if len(repoUIDs) > 0 {
-			clauses = append(clauses, "owner.uid = ANY("+bind(repoUIDs)+"::text[])")
+		if len(matches.repoUIDs) > 0 {
+			clauses = append(clauses, "owner.uid = ANY("+bind(matches.repoUIDs)+"::text[])")
 		}
 		if len(matches.repoARNs) > 0 {
 			clauses = append(clauses, "owner.winning_row->>'arn' = ANY("+bind(matches.repoARNs)+"::text[])")
+		}
+		extraUIDs := mergeUniqueNonEmptyStrings(nil, filter.ExtraOwningRepoUIDs)
+		if len(extraUIDs) > 0 {
+			clauses = append(clauses,
+				"(owner.uid = ANY("+bind(extraUIDs)+"::text[])"+
+					" AND (COALESCE(owner.winning_row->>'owning_repo_id', '') = ''"+
+					" OR owner.winning_row->>'owning_repo_id' = "+repoArg+"))",
+			)
 		}
 		cond := "(" + strings.Join(clauses, " OR ") + ")"
 		if !filter.AllScopes {
@@ -361,7 +359,7 @@ func buildCloudResourceSummaryQueryWithMatches(filter CloudResourceSummaryFilter
 	bind := func(value any) string { args = append(args, value); return fmt.Sprintf("$%d", len(args)) }
 	authorization := cloudResourceActiveFactAuth(filter.AllScopes, filter.AllowedRepositoryIDs, filter.AllowedScopeIDs, bind)
 	conditions := []string{
-		"owner.winning_row->>'resource_type' IS NOT NULL",
+		migrations.CloudResourceOwnerSearchPartialWhereSQL("owner."),
 		"owner.winning_row->>'resource_type' <> 'aws_appsync_api_key' AND owner.winning_row->>'data_type' IS DISTINCT FROM 'aws_appsync_api_key'",
 		"COALESCE((SELECT TRUE " + cloudResourceActiveFactJoinAs("fact") +
 			" WHERE fact.fact_id = owner.winning_row->>'source_fact_id' " + cloudResourceActiveFactWhereAs("fact") + authorization +

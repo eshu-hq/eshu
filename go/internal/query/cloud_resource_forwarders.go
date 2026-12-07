@@ -231,7 +231,7 @@ func (s *PostgresCloudResourceListStore) ListCloudResourceIdentityPage(
 			var err error
 			matches, err = s.loadCloudResourceRepoMatches(
 				ctx, filter.OwningRepoID, filter.Provider, filter.ResourceType, filter.AccountID,
-				filter.AllScopes, filter.AllowedRepositoryIDs, filter.AllowedScopeIDs, filter.ExtraOwningRepoUIDs...,
+				filter.AllScopes, filter.AllowedRepositoryIDs, filter.AllowedScopeIDs,
 			)
 			if err != nil {
 				return CloudResourceListPageResult{}, err

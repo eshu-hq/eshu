@@ -99,27 +99,19 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 
 	if querycontract.CapabilityUnsupported(h.profile(), cloudResourceListCapability) {
 		WriteContractError(
-			w,
-			r,
-			http.StatusNotImplemented,
+			w, r, http.StatusNotImplemented,
 			"cloud resource list requires the authoritative graph",
-			ErrorCodeUnsupportedCapability,
-			cloudResourceListCapability,
-			h.profile(),
-			querycontract.RequiredProfile(cloudResourceListCapability),
+			ErrorCodeUnsupportedCapability, cloudResourceListCapability,
+			h.profile(), querycontract.RequiredProfile(cloudResourceListCapability),
 		)
 		return
 	}
 	if h.Neo4j == nil || h.CloudResources == nil {
 		WriteContractError(
-			w,
-			r,
-			http.StatusServiceUnavailable,
+			w, r, http.StatusServiceUnavailable,
 			"cloud resource list requires the authoritative graph",
-			ErrorCodeBackendUnavailable,
-			cloudResourceListCapability,
-			h.profile(),
-			querycontract.RequiredProfile(cloudResourceListCapability),
+			ErrorCodeBackendUnavailable, cloudResourceListCapability,
+			h.profile(), querycontract.RequiredProfile(cloudResourceListCapability),
 		)
 		return
 	}
@@ -230,6 +222,15 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 		recordCloudResourceList(r.Context(), start, selectedRows, 0, truncated, "graph_error")
 		writeReadFailure(w, r, err, cloudResourceListCapability, cloudResourceGraphHydrationFailedMessage)
 		return
+	}
+	if filter.OwningRepoID != "" {
+		matched := make([]CloudResourceRow, 0, len(results))
+		for _, row := range results {
+			if row.OwningRepoID == filter.OwningRepoID {
+				matched = append(matched, row)
+			}
+		}
+		results = matched
 	}
 	recordCloudResourceList(r.Context(), start, selectedRows, len(results), truncated, "ok")
 	writeCloudResourceListResponse(w, r, h.profile(), filter, limit, results, truncated)
@@ -416,11 +417,13 @@ func buildCloudResourceHydrationQuery(identities []CloudResourceListIdentity) (s
 	return cypher, map[string]any{"uids": uids}
 }
 
-// queryWorkloadOwnedCloudResourceUIDs resolves CloudResource UIDs connected to
-// repoID via (WorkloadInstance {repo_id: $repo_id})-[:USES]->(CloudResource),
-// matching hydrateCloudResourceGraphOwnership. It anchors on the indexed
-// WorkloadInstance.repo_id property (workload_instance_repo_id) with a cap+1
-// bound so truncation is detected without a second count query.
+// queryWorkloadOwnedCloudResourceUIDs resolves CloudResource UIDs whose
+// canonical WorkloadInstance USES owner is repoID, matching min(wi.repo_id) in
+// hydrateCloudResourceGraphOwnership. It anchors on the indexed
+// WorkloadInstance.repo_id property (workload_instance_repo_id), excludes any
+// resource with a strictly smaller non-empty WorkloadInstance repo_id via
+// OPTIONAL MATCH ... WHERE other IS NULL, and bounds output to cap+1 so
+// truncation is detected without a second count query.
 func queryWorkloadOwnedCloudResourceUIDs(
 	ctx context.Context,
 	graph GraphQuery,
@@ -436,7 +439,12 @@ func queryWorkloadOwnedCloudResourceUIDs(
 	cypher := `
 		MATCH (wi:WorkloadInstance {repo_id: $repo_id})-[:USES]->(n:CloudResource)
 		WHERE n.uid IS NOT NULL AND n.uid <> ''
-		RETURN DISTINCT n.uid AS uid
+		WITH DISTINCT n
+		OPTIONAL MATCH (other:WorkloadInstance)-[:USES]->(n)
+		WHERE other.repo_id IS NOT NULL AND other.repo_id <> '' AND other.repo_id < $repo_id
+		WITH DISTINCT n, other
+		WHERE other IS NULL
+		RETURN n.uid AS uid
 		ORDER BY uid
 		LIMIT $limit
 	`
