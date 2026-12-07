@@ -119,6 +119,11 @@ tests:
     tag: live_nornicdb_answer_truth
     class: ci
     reason: deterministic seeded answer-truth proof; runs on both backends in the live-backend CI job
+  - file: go/internal/query/entity/resolve_cloud_resource_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "deterministic 1,500-node Neo4j PROFILE and UID-prefix answer-truth proof for #12315 / #12334 follow-up (ORDER BY CASE 12061 DB hits with Top vs index-backed ORDER BY n.<prop> ASC LIMIT $limit 132 DB hits / 162 scoped with 0 Top/Sort, UID prefix via cloud_resource_uid_unique, scope grants, and 3-rune floor); Neo4j only; local pinned ci-neo4j-community run took 9.6s"
+    backends: neo4j
   - file: go/internal/query/entity/scoped_grant_live_test.go
     tag: live_nornicdb_answer_truth
     class: ci

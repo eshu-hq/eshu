@@ -29,8 +29,12 @@ dependencies, respelled onto the leaf ports (`querycontract`, `supplychain`,
 CloudResource resolution (#12315): `type="cloud_resource"` and the omit-type
 name-first fan-out probe `:CloudResource` nodes via single-label indexed seeks
 (`uid`, `arn`, `resource_id`, `name` exact seeks followed by bounded prefix
-`name`, `resource_id`, `arn` seeks when fewer than `limit+1` rows are found;
-default Cypher contains zero `CALL` tokens). For queries shorter than
+`name`, `resource_id`, `arn`, `uid` seeks when fewer than `limit+1` rows are
+found; default Cypher contains zero `CALL` tokens). Each seek uses index-backed
+ordering (`ORDER BY n.<prop> ASC LIMIT $limit`) so Neo4j stops early at `LIMIT`
+without scanning or sorting the full prefix range (`0 Sort`, `0 Top`, `0
+NodeByLabelScan`), and Go sorts the bounded candidate set deterministically by
+match tier, display name, and canonical id. For queries shorter than
 `resolveNameFirstMinNameLength` (`3` trimmed runes), `type="cloud_resource"` runs
 the O(1) exact seeks only and skips both `STARTS WITH` prefix range seeks and
 optional `infra_search_key_ft` fallback. Legacy `aws_appsync_api_key` nodes are
@@ -38,23 +42,29 @@ excluded, caller grant scope matches `find_infra_resources` (Neo4j list-EXISTS
 over `$scope_grants`; NornicDB SHAPE-A inline-map disjunction via
 `querycontract.ScopeGrantInlineMapDisjunction`), and optional Neo4j
 `infra_search_key_ft` fallback runs only when `InfraSearchKey` is wired,
-enabled, and ready. Every returned `CloudResource` row carries
+enabled, and ready (ranked `ORDER BY score DESC, coalesce(n.uid, n.id) ASC
+LIMIT $limit`). Every returned `CloudResource` row carries
 `kind: "cloud_resource"` and `next_selector: {"argument": "resource_id", "value": id}`.
 
 **Performance & Budget** (CloudResource resolution on pinned
 `ghcr.io/eshu-hq/ci-neo4j-community@sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f`,
-1,500 `:CloudResource` nodes):
+1,500 `:CloudResource` nodes, `limit=10`; prefix rows measured at 100% prefix
+match where all 1,500 nodes share the 3-rune prefix `"qpr"`):
 
-| Query / operation | Before (`cloud_resource_name` absent) | After (`cloud_resource_name` active) | Stop threshold / budget |
+| Query / operation | Before | After | Stop threshold / budget |
 | --- | --- | --- | --- |
-| Exact `n.name = $name` (`QP-CLOUD-RESOURCE-RESOLVE-EXACT`) | `3030` DB hits (`NodeByLabelScan`) | `17` DB hits (`NodeIndexSeek`) | `0` `NodeByLabelScan`; `<= 50` DB hits |
-| Prefix `n.name STARTS WITH $name` (`>= 3` runes, `QP-CLOUD-RESOURCE-RESOLVE-PREFIX`) | `3165` DB hits (`NodeByLabelScan`) | `161` DB hits (`NodeIndexSeekByRange`) | `0` `NodeByLabelScan`; `<= 500` DB hits; disabled `< 3` runes |
+| Exact `n.name = $name` (`QP-CLOUD-RESOURCE-RESOLVE-EXACT`) | `3030` DB hits (`NodeByLabelScan`, index absent) | `14` DB hits (`NodeIndexSeek`, `ORDER BY n.name ASC`) | `0` `NodeByLabelScan`, `0` `Sort`/`Top`; `<= 50` DB hits |
+| Prefix `n.name STARTS WITH $name` (3-rune 100% match, `QP-CLOUD-RESOURCE-RESOLVE-PREFIX`) | `12061` DB hits (`ORDER BY CASE` -> `Top` over all 1,500 rows) | `132` DB hits (`NodeIndexSeekByRange`, `ORDER BY n.name ASC`) | `0` `NodeByLabelScan`, `0` `Sort`/`Top`; `<= 500` DB hits; disabled `< 3` runes |
+| Prefix `n.resource_id` / `n.arn` STARTS WITH (3-rune 100% match) | `12061` DB hits (`ORDER BY CASE` -> `Top`) | `132` DB hits (`NodeIndexSeekByRange`, `ORDER BY n.<prop> ASC`) | `0` `NodeByLabelScan`, `0` `Sort`/`Top`; `<= 500` DB hits; disabled `< 3` runes |
+| Prefix `n.uid STARTS WITH $name` (3-rune 100% match, `QP-CLOUD-RESOURCE-RESOLVE-PREFIX-UID`) | absent (contract gap) | `132` DB hits (`NodeUniqueIndexSeekByRange` on `cloud_resource_uid_unique`, `ORDER BY n.uid ASC`) | `0` `NodeByLabelScan`, `0` `Sort`/`Top`; `<= 500` DB hits; disabled `< 3` runes |
+| Scoped prefix `n.name STARTS WITH $name` (3-rune 100% match, `QP-CLOUD-RESOURCE-RESOLVE-PREFIX-SCOPED`) | full-range `Top` | `162` DB hits (`NodeIndexSeekByRange` + `SelectOrSemiApply`) | `0` `NodeByLabelScan`, `0` `Sort`/`Top`; `<= 500` DB hits |
 | 1,500-node `WriteCloudResourceNodes` index overhead | `p50=72.95ms` baseline | `p50=66.76ms` | Write overhead `p50` delta `<= 15%` |
 
-`scripts/verify-query-plan-regression.sh` enforces zero `NodeByLabelScan` across
-all 9 `QP-CLOUD-RESOURCE-RESOLVE-*` entries (`NodeIndexSeek` /
-`NodeUniqueIndexSeek` for exact lookups and `NodeIndexSeekByRange` for prefix
-lookups).
+`scripts/verify-query-plan-regression.sh` enforces zero `NodeByLabelScan`,
+`Sort`, `Top`, `PartialSort`, and `PartialTop` across all 10
+`QP-CLOUD-RESOURCE-RESOLVE-*` entries (`NodeIndexSeek` / `NodeUniqueIndexSeek`
+for exact lookups and `NodeIndexSeekByRange` / `NodeUniqueIndexSeekByRange` for
+prefix lookups).
 
 ## Ownership boundary
 

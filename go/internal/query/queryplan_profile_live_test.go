@@ -47,6 +47,7 @@ func TestQueryplanBoundedAnchorOperatorPolicyIsClosed(t *testing.T) {
 		"QP-CLOUD-RESOURCE-RESOLVE-PREFIX":                {"NodeIndexSeekByRange"},
 		"QP-CLOUD-RESOURCE-RESOLVE-PREFIX-RESOURCE-ID":    {"NodeIndexSeekByRange"},
 		"QP-CLOUD-RESOURCE-RESOLVE-PREFIX-ARN":            {"NodeIndexSeekByRange"},
+		"QP-CLOUD-RESOURCE-RESOLVE-PREFIX-UID":            {"NodeUniqueIndexSeekByRange"},
 		"QP-CLOUD-RESOURCE-RESOLVE-PREFIX-SCOPED":         {"NodeIndexSeekByRange"},
 		"unregistered-or-indexed-production-path":         {"NodeIndexSeek", "NodeUniqueIndexSeek", "NodeCountFromCountStore"},
 	}
@@ -463,6 +464,8 @@ func queryplanBoundedAnchorOperators(entryID string) []string {
 		"QP-CLOUD-RESOURCE-RESOLVE-PREFIX-ARN",
 		"QP-CLOUD-RESOURCE-RESOLVE-PREFIX-SCOPED":
 		return []string{"NodeIndexSeekByRange"}
+	case "QP-CLOUD-RESOURCE-RESOLVE-PREFIX-UID":
+		return []string{"NodeUniqueIndexSeekByRange"}
 	case "QP-GRAPH-ENTITY-COUNT":
 		return []string{"NodeCountFromCountStore"}
 	default:

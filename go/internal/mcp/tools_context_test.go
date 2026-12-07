@@ -33,7 +33,7 @@ func TestResolveEntitySchemaDocumentsExactTypedGlobalContract(t *testing.T) {
 		}
 	}
 	description := strings.ToLower(tool.Description)
-	for _, fragment := range []string{"exact", "case-sensitive", "global", "content-entity", "cloud_resource", "find_infra_resources"} {
+	for _, fragment := range []string{"exact", "case-sensitive", "global", "content-entity", "cloud_resource", "find_infra_resources", "name, resource_id, arn, or uid"} {
 		if !strings.Contains(description, fragment) {
 			t.Fatalf("resolve_entity description missing %q: %s", fragment, tool.Description)
 		}

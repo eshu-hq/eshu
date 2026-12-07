@@ -480,13 +480,16 @@ func TestResolveEntityCloudResourceBlankNameOrderingAndNegativeLimitGuard(t *tes
 	}
 	for _, cypher := range seenCyphers {
 		if strings.Contains(cypher, "labels(n) AS labels") {
-			t.Fatalf("cloudResourceReturnClause should not project unused labels(n):\n%s", cypher)
+			t.Fatalf("cloudResourceReturnProjection should not project unused labels(n):\n%s", cypher)
 		}
 		if strings.Contains(cypher, "ORDER BY coalesce(n.name, n.resource_id") {
-			t.Fatalf("ORDER BY coalesce(n.name, ...) sorts empty-string n.name before non-empty names:\n%s", cypher)
+			t.Fatalf("ORDER BY coalesce(n.name, ...) defeats index ordering:\n%s", cypher)
 		}
-		if !strings.Contains(cypher, "ORDER BY CASE WHEN coalesce(n.name, '') <> '' THEN n.name") {
-			t.Fatalf("ORDER BY missing blank-name CASE guard:\n%s", cypher)
+		if strings.Contains(cypher, "ORDER BY CASE") {
+			t.Fatalf("ORDER BY CASE defeats RANGE index ordering and forces full prefix scan/sort:\n%s", cypher)
+		}
+		if !strings.Contains(cypher, "ORDER BY n.") || !strings.Contains(cypher, " ASC\nLIMIT $limit") {
+			t.Fatalf("seek query must use index-backed ORDER BY n.<prop> ASC LIMIT $limit:\n%s", cypher)
 		}
 	}
 
@@ -563,30 +566,217 @@ func TestResolveEntityCloudResourceShortNameSkipsPrefixAndFulltext(t *testing.T)
 				}
 			}
 
-			var sawPrefix, sawFulltext bool
-			var exactCount int
+			var sawPrefix, sawUIDPrefix, sawFulltext bool
+			var exactCount, prefixCount int
 			for _, q := range seen {
 				if strings.Contains(q, "STARTS WITH") {
 					sawPrefix = true
 				}
+				if strings.Contains(q, "n.uid STARTS WITH $name") {
+					sawUIDPrefix = true
+				}
 				if strings.Contains(q, "db.index.fulltext.queryNodes") {
 					sawFulltext = true
 				}
-				for _, pred := range cloudResourceExactPredicates {
-					if strings.Contains(q, pred) {
+				for _, prop := range []string{"uid", "arn", "resource_id", "name"} {
+					if strings.Contains(q, "n."+prop+" = $name") {
 						exactCount++
+					}
+					if strings.Contains(q, "n."+prop+" STARTS WITH $name") {
+						prefixCount++
 					}
 				}
 			}
-			if exactCount != len(cloudResourceExactPredicates) {
-				t.Fatalf("exact seek count = %d, want %d", exactCount, len(cloudResourceExactPredicates))
+			if exactCount != 4 {
+				t.Fatalf("exact seek count = %d, want 4", exactCount)
+			}
+			wantPrefixCount := 0
+			if tc.wantBroadSearch {
+				wantPrefixCount = 4
+			}
+			if prefixCount != wantPrefixCount {
+				t.Fatalf("prefix seek count = %d, want %d (queries=%v)", prefixCount, wantPrefixCount, seen)
 			}
 			if sawPrefix != tc.wantBroadSearch {
 				t.Fatalf("sawPrefix = %v, want %v (queries=%v)", sawPrefix, tc.wantBroadSearch, seen)
 			}
+			if sawUIDPrefix != tc.wantBroadSearch {
+				t.Fatalf("sawUIDPrefix = %v, want %v (queries=%v)", sawUIDPrefix, tc.wantBroadSearch, seen)
+			}
 			if sawFulltext != tc.wantBroadSearch {
 				t.Fatalf("sawFulltext = %v, want %v (queries=%v)", sawFulltext, tc.wantBroadSearch, seen)
 			}
+		})
+	}
+}
+
+func TestResolveEntityCloudResourceEverySeekUsesIndexBackedOrder(t *testing.T) {
+	t.Parallel()
+
+	var seen []string
+	handler := &Handler{
+		GraphBackend: querycontract.GraphBackendNeo4j,
+		Neo4j: graph.FakeGraphReader{RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+			seen = append(seen, cypher)
+			return nil, nil
+		}},
+		Profile: querycontract.ProfileLocalAuthoritative,
+	}
+
+	scopedCtx := auth.ContextWithAuthContext(context.Background(), auth.AuthContext{
+		Mode:                 auth.AuthModeScoped,
+		AllowedRepositoryIDs: []string{"repo-team-a"},
+	})
+	for _, ctx := range []context.Context{allScopesContext(context.Background()), scopedCtx} {
+		seen = nil
+		rec := doCloudResourceResolve(handler, `{"name":"aws-orders","type":"cloud_resource","limit":10}`, ctx)
+		if got, want := rec.Code, http.StatusOK; got != want {
+			t.Fatalf("status = %d, want %d body=%s", got, want, rec.Body.String())
+		}
+		if len(seen) != 8 {
+			t.Fatalf("seek query count = %d, want 8 (4 exact + 4 prefix)", len(seen))
+		}
+		wantOrder := []struct {
+			predicate string
+			orderBy   string
+		}{
+			{"n.uid = $name", "ORDER BY n.uid ASC\nLIMIT $limit"},
+			{"n.arn = $name", "ORDER BY n.arn ASC\nLIMIT $limit"},
+			{"n.resource_id = $name", "ORDER BY n.resource_id ASC\nLIMIT $limit"},
+			{"n.name = $name", "ORDER BY n.name ASC\nLIMIT $limit"},
+			{"n.name STARTS WITH $name", "ORDER BY n.name ASC\nLIMIT $limit"},
+			{"n.resource_id STARTS WITH $name", "ORDER BY n.resource_id ASC\nLIMIT $limit"},
+			{"n.arn STARTS WITH $name", "ORDER BY n.arn ASC\nLIMIT $limit"},
+			{"n.uid STARTS WITH $name", "ORDER BY n.uid ASC\nLIMIT $limit"},
+		}
+		for i, want := range wantOrder {
+			q := seen[i]
+			if strings.Contains(q, "ORDER BY CASE") {
+				t.Fatalf("query[%d] contains ORDER BY CASE:\n%s", i, q)
+			}
+			if !strings.Contains(q, want.predicate) {
+				t.Fatalf("query[%d] missing predicate %q:\n%s", i, want.predicate, q)
+			}
+			if !strings.Contains(q, want.orderBy) {
+				t.Fatalf("query[%d] missing index-ordered %q:\n%s", i, want.orderBy, q)
+			}
+		}
+	}
+}
+
+func TestResolveEntityCloudResourceUIDPrefixHonorsScopeAndFloor(t *testing.T) {
+	t.Parallel()
+
+	newHandler := func() *Handler {
+		return &Handler{
+			GraphBackend: querycontract.GraphBackendNeo4j,
+			Neo4j: graph.FakeGraphReader{RunFn: func(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+				if !strings.Contains(cypher, "n.uid STARTS WITH $name") {
+					return nil, nil
+				}
+				if !strings.Contains(cypher, "ORDER BY n.uid ASC\nLIMIT $limit") {
+					t.Fatalf("UID prefix query missing ORDER BY n.uid ASC LIMIT $limit:\n%s", cypher)
+				}
+				const seededUID = "aws:123456789012:us-east-1:aws_rds_instance:orders"
+				wantPrefix, _ := params["name"].(string)
+				if !strings.HasPrefix(seededUID, wantPrefix) {
+					return nil, nil
+				}
+				if grants, ok := params["scope_grants"].([]string); ok {
+					allowed := false
+					for _, g := range grants {
+						if g == "repo-orders" {
+							allowed = true
+						}
+					}
+					if !allowed {
+						return nil, nil
+					}
+				}
+				return []map[string]any{{
+					"id":            "aws:123456789012:us-east-1:aws_rds_instance:orders",
+					"name":          "orders-db",
+					"resource_id":   "orders-db",
+					"resource_type": "aws_rds_instance",
+					"provider":      "aws",
+					"repo_id":       "repo-orders",
+				}}, nil
+			}},
+			Profile: querycontract.ProfileLocalAuthoritative,
+		}
+	}
+
+	t.Run("all_scopes_resolves_uid_prefix", func(t *testing.T) {
+		t.Parallel()
+		rec := doCloudResourceResolve(newHandler(), `{"name":"aws:1234","type":"cloud_resource","limit":5}`, allScopesContext(context.Background()))
+		if got, want := rec.Code, http.StatusOK; got != want {
+			t.Fatalf("status = %d, want %d body=%s", got, want, rec.Body.String())
+		}
+		body := testutil.DecodeResponseBody(t, rec)
+		entities := body["entities"].([]any)
+		if len(entities) != 1 || entities[0].(map[string]any)["id"] != "aws:123456789012:us-east-1:aws_rds_instance:orders" {
+			t.Fatalf("entities = %#v, want UID prefix match", entities)
+		}
+	})
+
+	t.Run("scoped_authorized_resolves_and_unauthorized_excludes", func(t *testing.T) {
+		t.Parallel()
+		authorizedCtx := auth.ContextWithAuthContext(context.Background(), auth.AuthContext{
+			Mode:                 auth.AuthModeScoped,
+			AllowedRepositoryIDs: []string{"repo-orders"},
+		})
+		rec := doCloudResourceResolve(newHandler(), `{"name":"aws:1234","type":"cloud_resource","limit":5}`, authorizedCtx)
+		if got, want := rec.Code, http.StatusOK; got != want {
+			t.Fatalf("status = %d, want %d", got, want)
+		}
+		if entities := testutil.DecodeResponseBody(t, rec)["entities"].([]any); len(entities) != 1 {
+			t.Fatalf("authorized entities = %#v, want 1", entities)
+		}
+
+		unauthorizedCtx := auth.ContextWithAuthContext(context.Background(), auth.AuthContext{
+			Mode:                 auth.AuthModeScoped,
+			AllowedRepositoryIDs: []string{"repo-other"},
+		})
+		rec = doCloudResourceResolve(newHandler(), `{"name":"aws:1234","type":"cloud_resource","limit":5}`, unauthorizedCtx)
+		if got, want := rec.Code, http.StatusOK; got != want {
+			t.Fatalf("status = %d, want %d", got, want)
+		}
+		if entities := testutil.DecodeResponseBody(t, rec)["entities"].([]any); len(entities) != 0 {
+			t.Fatalf("unauthorized entities = %#v, want 0", entities)
+		}
+	})
+
+	t.Run("two_rune_prefix_skips_uid_prefix_seek", func(t *testing.T) {
+		t.Parallel()
+		rec := doCloudResourceResolve(newHandler(), `{"name":"aw","type":"cloud_resource","limit":5}`, allScopesContext(context.Background()))
+		if got, want := rec.Code, http.StatusOK; got != want {
+			t.Fatalf("status = %d, want %d", got, want)
+		}
+		if entities := testutil.DecodeResponseBody(t, rec)["entities"].([]any); len(entities) != 0 {
+			t.Fatalf("two-rune query entities = %#v, want 0 (prefix skipped below 3 runes)", entities)
+		}
+	})
+}
+
+func TestBuildCloudResourceSeekQueryRejectsUnsupportedPropertyOrOperator(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name     string
+		property string
+		operator string
+	}{
+		{name: "unsupported_property", property: "region", operator: "="},
+		{name: "unsupported_operator", property: "name", operator: "CONTAINS"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			defer func() {
+				if recover() == nil {
+					t.Fatalf("BuildCloudResourceSeekQuery(%q, %q) did not panic", tc.property, tc.operator)
+				}
+			}()
+			BuildCloudResourceSeekQuery(tc.property, tc.operator, "")
 		})
 	}
 }

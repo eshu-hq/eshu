@@ -32,6 +32,7 @@ required_ids:
   - QP-CLOUD-RESOURCE-RESOLVE-PREFIX
   - QP-CLOUD-RESOURCE-RESOLVE-PREFIX-RESOURCE-ID
   - QP-CLOUD-RESOURCE-RESOLVE-PREFIX-ARN
+  - QP-CLOUD-RESOURCE-RESOLVE-PREFIX-UID
   - QP-CLOUD-RESOURCE-RESOLVE-EXACT-SCOPED
   - QP-CLOUD-RESOURCE-RESOLVE-PREFIX-SCOPED
   - QP-RESOURCE-INVESTIGATION-SELECTOR
@@ -416,140 +417,155 @@ entries:
     domain: entity
     backend: nornicdb_neo4j
     query_kind: cypher
-    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 89fc4ecfa2a85e221843dac38c03c9974be9bc716fa46376d573580441a43a36}
+    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 343eeb3b197df501834e1098957cf66fff1f46b2473d6bd4feda6a39e5b9d9e3}
     query_fragment: 'MATCH (n:CloudResource)'
-    cypher_sha256: 1ab964915be9461cfce555ce8e645a6151bfd1542eafc107644f9da5c55beb8c
+    cypher_sha256: 0b4ce4a49cf9f73eef186b4487196fd39aa65cc21ec1484e75188d96791ef656
     required_anchors: [{label: CloudResource, property: name}]
     required_schema: [cloud_resource_name]
     required_limits: [$limit]
     requires_order: true
     plan:
       operators: [NodeIndexSeek]
-      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct]
+      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct, Sort, Top, PartialSort, PartialTop]
 
   - id: QP-CLOUD-RESOURCE-RESOLVE-EXACT-UID
     domain: entity
     backend: nornicdb_neo4j
     query_kind: cypher
-    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 89fc4ecfa2a85e221843dac38c03c9974be9bc716fa46376d573580441a43a36}
+    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 343eeb3b197df501834e1098957cf66fff1f46b2473d6bd4feda6a39e5b9d9e3}
     query_fragment: 'MATCH (n:CloudResource)'
-    cypher_sha256: 0b268c11b96b47c48dda9f7d899bcd1b8af52df5f741ade56d835cf6101b05ee
+    cypher_sha256: 5256ab1c6776a1be6d4cd6e45699e626c8ba0174290cccd4e0dc653bffdc5acb
     required_anchors: [{label: CloudResource, property: uid}]
     required_schema: [cloud_resource_uid_unique]
     required_limits: [$limit]
     requires_order: true
     plan:
       operators: [NodeUniqueIndexSeek]
-      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct]
+      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct, Sort, Top, PartialSort, PartialTop]
 
   - id: QP-CLOUD-RESOURCE-RESOLVE-EXACT-ARN
     domain: entity
     backend: nornicdb_neo4j
     query_kind: cypher
-    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 89fc4ecfa2a85e221843dac38c03c9974be9bc716fa46376d573580441a43a36}
+    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 343eeb3b197df501834e1098957cf66fff1f46b2473d6bd4feda6a39e5b9d9e3}
     query_fragment: 'MATCH (n:CloudResource)'
-    cypher_sha256: b7f35e82d4375ba0fe1ab187173e5704ca2b62c6c71402c5069820f7d687a2e0
+    cypher_sha256: 330390b1072edcbfc5c1896e2a04d1249bdcbd3cb3653319ca1fa6dee237228b
     required_anchors: [{label: CloudResource, property: arn}]
     required_schema: [cloud_resource_arn]
     required_limits: [$limit]
     requires_order: true
     plan:
       operators: [NodeIndexSeek]
-      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct]
+      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct, Sort, Top, PartialSort, PartialTop]
 
   - id: QP-CLOUD-RESOURCE-RESOLVE-EXACT-RESOURCE-ID
     domain: entity
     backend: nornicdb_neo4j
     query_kind: cypher
-    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 89fc4ecfa2a85e221843dac38c03c9974be9bc716fa46376d573580441a43a36}
+    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 343eeb3b197df501834e1098957cf66fff1f46b2473d6bd4feda6a39e5b9d9e3}
     query_fragment: 'MATCH (n:CloudResource)'
-    cypher_sha256: dcb249b6e188a740c23a673ea1588445202947b93e2acb93c0e8304f894b52fa
+    cypher_sha256: 8649aaf274258c1d9663a6840656745b62cb12f57f34578189fee8ad0063fbe3
     required_anchors: [{label: CloudResource, property: resource_id}]
     required_schema: [cloud_resource_resource_id]
     required_limits: [$limit]
     requires_order: true
     plan:
       operators: [NodeIndexSeek]
-      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct]
+      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct, Sort, Top, PartialSort, PartialTop]
 
   - id: QP-CLOUD-RESOURCE-RESOLVE-PREFIX
     domain: entity
     backend: nornicdb_neo4j
     query_kind: cypher
-    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 89fc4ecfa2a85e221843dac38c03c9974be9bc716fa46376d573580441a43a36}
+    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 343eeb3b197df501834e1098957cf66fff1f46b2473d6bd4feda6a39e5b9d9e3}
     query_fragment: 'MATCH (n:CloudResource)'
-    cypher_sha256: 4961081a634484e97da6227ae1120edfc774ea83fadb3d7bafe8792ae229e4eb
+    cypher_sha256: 31794e9fbac75b33a436a49cd12fe9a3a08a2c7a0b5533106a0904ec1c378cca
     required_anchors: [{label: CloudResource, property: name}]
     required_schema: [cloud_resource_name]
     required_limits: [$limit]
     requires_order: true
     plan:
       operators: [NodeIndexSeekByRange]
-      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct]
+      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct, Sort, Top, PartialSort, PartialTop]
 
   - id: QP-CLOUD-RESOURCE-RESOLVE-PREFIX-RESOURCE-ID
     domain: entity
     backend: nornicdb_neo4j
     query_kind: cypher
-    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 89fc4ecfa2a85e221843dac38c03c9974be9bc716fa46376d573580441a43a36}
+    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 343eeb3b197df501834e1098957cf66fff1f46b2473d6bd4feda6a39e5b9d9e3}
     query_fragment: 'MATCH (n:CloudResource)'
-    cypher_sha256: 5fe477d30402d7326c589c405662eab60173d8fd9109724b1312eba0e851a310
+    cypher_sha256: 6a4699ba96cad3a34ac6cbbf7a9acc72e14c3eadf4729201841489ae7d1bac28
     required_anchors: [{label: CloudResource, property: resource_id}]
     required_schema: [cloud_resource_resource_id]
     required_limits: [$limit]
     requires_order: true
     plan:
       operators: [NodeIndexSeekByRange]
-      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct]
+      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct, Sort, Top, PartialSort, PartialTop]
 
   - id: QP-CLOUD-RESOURCE-RESOLVE-PREFIX-ARN
     domain: entity
     backend: nornicdb_neo4j
     query_kind: cypher
-    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 89fc4ecfa2a85e221843dac38c03c9974be9bc716fa46376d573580441a43a36}
+    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 343eeb3b197df501834e1098957cf66fff1f46b2473d6bd4feda6a39e5b9d9e3}
     query_fragment: 'MATCH (n:CloudResource)'
-    cypher_sha256: 73e3a4773bbeac302ac43446a470f419b701d1834673b62cd623944ee30ed532
+    cypher_sha256: e5d7825a2d48d402f9a26b4238de5bb8efa9d2b984ba3dc8d5a36d1f96b42562
     required_anchors: [{label: CloudResource, property: arn}]
     required_schema: [cloud_resource_arn]
     required_limits: [$limit]
     requires_order: true
     plan:
       operators: [NodeIndexSeekByRange]
-      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct]
+      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct, Sort, Top, PartialSort, PartialTop]
+
+  - id: QP-CLOUD-RESOURCE-RESOLVE-PREFIX-UID
+    domain: entity
+    backend: nornicdb_neo4j
+    query_kind: cypher
+    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 343eeb3b197df501834e1098957cf66fff1f46b2473d6bd4feda6a39e5b9d9e3}
+    query_fragment: 'MATCH (n:CloudResource)'
+    cypher_sha256: 0cac06e27831068486ef8ab7152fdd6732234f91fe0108171391121a4ea4c1b4
+    required_anchors: [{label: CloudResource, property: uid}]
+    required_schema: [cloud_resource_uid_unique]
+    required_limits: [$limit]
+    requires_order: true
+    plan:
+      operators: [NodeUniqueIndexSeekByRange]
+      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct, Sort, Top, PartialSort, PartialTop]
 
   - id: QP-CLOUD-RESOURCE-RESOLVE-EXACT-SCOPED
     domain: entity
     backend: neo4j
     query_kind: cypher
-    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 89fc4ecfa2a85e221843dac38c03c9974be9bc716fa46376d573580441a43a36}
+    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 343eeb3b197df501834e1098957cf66fff1f46b2473d6bd4feda6a39e5b9d9e3}
     query_fragment: 'MATCH (n:CloudResource)'
-    cypher_sha256: 67213f54998d7fc6b34a1f7123f86f97a01295e3d4b358ca7ade0c54ddb9d2e8
+    cypher_sha256: ae105a3e832652f876f4f68f313780d7e17e1f2183032ac37de9ab8a068eb2e0
     required_anchors: [{label: CloudResource, property: name}]
     required_schema: [cloud_resource_name, workload_instance_repo_id]
     required_limits: [$limit]
     requires_order: true
     allow_unlabeled: true
-    caveats: ['Neo4j-only scoped shape: outer MATCH anchors n:CloudResource via cloud_resource_name, and EXISTS { MATCH (n)<-[:USES]-(scopeUsesInstance:WorkloadInstance) WHERE scopeUsesInstance.repo_id IN $scope_grants } reuses the already-bound n variable with a labeled WorkloadInstance expansion.']
+    caveats: ['Neo4j-only scoped shape: outer MATCH anchors n:CloudResource via cloud_resource_name with index-backed ORDER BY n.name ASC LIMIT $limit, and EXISTS { MATCH (n)<-[:USES]-(scopeUsesInstance:WorkloadInstance) WHERE scopeUsesInstance.repo_id IN $scope_grants } reuses the already-bound n variable with a labeled WorkloadInstance expansion.']
     plan:
       operators: [NodeIndexSeek]
-      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct]
+      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct, Sort, Top, PartialSort, PartialTop]
 
   - id: QP-CLOUD-RESOURCE-RESOLVE-PREFIX-SCOPED
     domain: entity
     backend: neo4j
     query_kind: cypher
-    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 89fc4ecfa2a85e221843dac38c03c9974be9bc716fa46376d573580441a43a36}
+    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 343eeb3b197df501834e1098957cf66fff1f46b2473d6bd4feda6a39e5b9d9e3}
     query_fragment: 'MATCH (n:CloudResource)'
-    cypher_sha256: 438dfa8b3722505828d3f45462dcd633ab2e5ef10bb97fff3939aaf3b98def05
+    cypher_sha256: 7bb4ba3c3aeb61ffae99b0331b1146223c190e69beb8fb9e5a220d1facd0e0ed
     required_anchors: [{label: CloudResource, property: name}]
     required_schema: [cloud_resource_name, workload_instance_repo_id]
     required_limits: [$limit]
     requires_order: true
     allow_unlabeled: true
-    caveats: ['Neo4j-only scoped prefix shape: outer MATCH anchors n:CloudResource via cloud_resource_name (NodeIndexSeekByRange), and EXISTS { MATCH (n)<-[:USES]-(scopeUsesInstance:WorkloadInstance) WHERE scopeUsesInstance.repo_id IN $scope_grants } reuses the already-bound n variable with a labeled WorkloadInstance expansion.']
+    caveats: ['Neo4j-only scoped prefix shape: outer MATCH anchors n:CloudResource via cloud_resource_name (NodeIndexSeekByRange with index-backed ORDER BY n.name ASC LIMIT $limit), and EXISTS { MATCH (n)<-[:USES]-(scopeUsesInstance:WorkloadInstance) WHERE scopeUsesInstance.repo_id IN $scope_grants } reuses the already-bound n variable with a labeled WorkloadInstance expansion.']
     plan:
       operators: [NodeIndexSeekByRange]
-      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct]
+      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct, Sort, Top, PartialSort, PartialTop]
 
   - id: QP-RESOURCE-INVESTIGATION-SELECTOR
     domain: impact
