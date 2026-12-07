@@ -26,7 +26,8 @@
 # attempt outcome belongs, `inputs.name` where `inputs.path` belongs), a
 # disabled or reordered verify step, a hardcoded passthrough, a dropped
 # truth-table branch, a fail-open exit code, a removed continue-on-error,
-# a swapped guard glob, a renamed step id, or a version-prefix drift
+# a swapped guard glob, a renamed step id, a version-prefix drift, a
+# duplicated step/env/with key, a duplicated with subkey, or a duplicated input default
 # (`@v40` is not `@v4`). Structural checks are scoped to the owning step
 # block, never file-wide substrings, and never satisfied by YAML comments:
 # full-line comments are dropped and keys must match anchored on code lines.
@@ -83,7 +84,7 @@ uniq_keys() {
 }
 w_guard_step() {
 	local w="$1/${WRAPPER_REL}" blk; blk="$(step_block "${w}" 'Guard upload sources exist (fail fast, no retry)')" || return 1
-	uniq_keys "${blk}" name id if shell run continue-on-error=0 uses=0 || return 1
+	uniq_keys "${blk}" name id if shell run env continue-on-error=0 uses=0 with=0 || return 1
 	printf '%s\n' "${blk}" | rg -q -- '^    (- |  )id[[:space:]]*:\s*guard\s*(#.*)?$' &&
 		printf '%s\n' "${blk}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*\}\}\s*(#.*)?$' && no_coe "${blk}"
 }
@@ -109,6 +110,13 @@ each_attempt() { # <file> <pattern>: pattern must hit a code line in EACH attemp
 		printf '%s\n' "${blk}" | rg -q -- "${pat}" || return 1
 	done
 }
+with_one() { # <file> <key>: exactly one `key:` under with: in EACH attempt block.
+	local file="$1" k="$2" blk m
+	for m in 'attempt 1 of 3' 'attempt 2 of 3' 'attempt 3 of 3'; do
+		blk="$(step_block "${file}" "${m}")" || return 1
+		[ "$(printf '%s\n' "${blk}" | rg -c -- "^        ${k}[[:space:]]*:" || true)" -eq 1 ] || return 1
+	done
+}
 ids_scoped() { # <file> <id-prefix>: each attempt id occurs exactly once, bound to its own block.
 	local file="$1" pfx="$2" code n blk
 	code="$(rg -v -- '^[[:space:]]*#' "${file}" | canon_keys)"
@@ -116,7 +124,7 @@ ids_scoped() { # <file> <id-prefix>: each attempt id occurs exactly once, bound 
 		[ "$(printf '%s\n' "${code}" | rg -c -- "^    (- |  )id[[:space:]]*:\s*${pfx}-${n}\s*(#.*)?\$")" -eq 1 ] || return 1
 		blk="$(step_block "${file}" "attempt ${n} of 3")" || return 1
 		printf '%s\n' "${blk}" | rg -q -- "^    (- |  )id[[:space:]]*:\s*${pfx}-${n}\s*(#.*)?\$" || return 1
-		uniq_keys "${blk}" name id if uses continue-on-error shell=0 run=0 || return 1
+		uniq_keys "${blk}" name id if uses with continue-on-error env=0 shell=0 run=0 || return 1
 	done
 }
 w_three_attempts() {
@@ -139,7 +147,7 @@ w_continue_on_error() {
 w_verify() {
 	local w="$1/${WRAPPER_REL}" blk; blk="$(step_block "${w}" 'Verify artifact upload (fail-closed)')" || return 1
 	[ "$(printf '%s\n' "${blk}" | rg -c -- '^        ATTEMPT_[123][[:space:]]*:')" -eq 3 ] || return 1
-	uniq_keys "${blk}" name if shell run continue-on-error=0 id=0 uses=0 || return 1
+	uniq_keys "${blk}" name if shell run env continue-on-error=0 id=0 uses=0 with=0 || return 1
 	[ "$(env_block "${blk}" | rg -c -- '^        [A-Za-z_0-9-]+[[:space:]]*:' || echo 0)" -eq 4 ] || return 1
 	printf '%s\n' "${blk}" | rg -qF 'failing closed' &&
 		printf '%s\n' "${blk}" | rg -q -- '^        ATTEMPT_1[[:space:]]*:\s*\$\{\{\s*steps\.upload-attempt-1\.outcome\s*\}\}\s*(#.*)?$' &&
@@ -149,7 +157,7 @@ w_verify() {
 }
 w_verify_always_ordered() {
 	local w="$1/${WRAPPER_REL}" blk g a1 a2 a3 v; blk="$(step_block "${w}" 'Verify artifact upload (fail-closed)')" || return 1
-	uniq_keys "${blk}" if || return 1
+	uniq_keys "${blk}" if env with=0 || return 1
 	printf '%s\n' "${blk}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*\}\}\s*(#.*)?$' || return 1
 	g="$(marker_line "${w}" 'Guard upload sources exist')"
 	a1="$(marker_line "${w}" 'Upload artifact (attempt 1 of 3)')"
@@ -165,6 +173,7 @@ w_verify_success_paths() {
 }
 w_passthrough() {
 	local blk; blk="$(input_block "$1/${WRAPPER_REL}")"; [ -n "${blk}" ] || return 1
+	[ "$(printf '%s\n' "${blk}" | rg -c -- '^    default[[:space:]]*:' || true)" -eq 1 ] || return 1
 	each_attempt "$1/${WRAPPER_REL}" '^        if-no-files-found[[:space:]]*:\s*\$\{\{\s*inputs\.if-no-files-found\s*\}\}\s*(#.*)?$' &&
 		printf '%s\n' "${blk}" | rg -q -- "^    default[[:space:]]*:\\s*['\"]?warn['\"]?\\s*(#.*)?\$"
 }
@@ -175,13 +184,14 @@ w_passthrough_rest() {
 		each_attempt "${w}" '^        retention-days[[:space:]]*:\s*\$\{\{\s*inputs\.retention-days\s*\}\}\s*(#.*)?$'
 }
 w_passthrough_name_path() {
-	local w="$1/${WRAPPER_REL}"
+	local w="$1/${WRAPPER_REL}" k
+	for k in name path if-no-files-found overwrite include-hidden-files retention-days; do with_one "${w}" "${k}" || return 1; done
 	each_attempt "${w}" '^        name[[:space:]]*:\s*\$\{\{\s*inputs\.name\s*\}\}\s*(#.*)?$' &&
 		each_attempt "${w}" '^        path[[:space:]]*:\s*\$\{\{\s*inputs\.path\s*\}\}\s*(#.*)?$'
 }
 c_guard() {
 	local c="$1/${CONTRACTS_REL}" blk ablk; blk="$(step_block "${c}" 'Guard query methodology evidence exists')" || return 1
-	uniq_keys "${blk}" name id if shell run continue-on-error=0 uses=0 || return 1
+	uniq_keys "${blk}" name id if shell run continue-on-error=0 uses=0 env=0 with=0 || return 1
 	ablk="$(step_block "${c}" 'attempt 1 of 3')" || return 1
 	printf '%s\n' "${blk}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*&&\s*inputs\.mode\s*!=\s*.smoke.\s*&&\s*inputs\.query_plan\s*==\s*.true.\s*\}\}\s*(#.*)?$' &&
 	[ "$(env_block "${blk}" | rg -c -- '^        [A-Za-z_0-9-]+[[:space:]]*:' || echo 0)" -eq 0 ] || return 1
@@ -204,13 +214,14 @@ c_attempts() {
 }
 c_coe() { each_attempt "$1/${CONTRACTS_REL}" '^    (- |  )continue-on-error[[:space:]]*:\s*true\s*(#.*)?$'; }
 c_verify() { # step-scoped: name + 'failing closed' in the verify block, error flag in each attempt block.
-	local c="$1/${CONTRACTS_REL}" blk; blk="$(step_block "${c}" 'Verify query methodology evidence archived (fail-closed)')" || return 1
+	local c="$1/${CONTRACTS_REL}" blk k; blk="$(step_block "${c}" 'Verify query methodology evidence archived (fail-closed)')" || return 1
+	for k in name path if-no-files-found; do with_one "${c}" "${k}" || return 1; done
 	printf '%s\n' "${blk}" | rg -qF 'failing closed' &&
 		each_attempt "${c}" '^        if-no-files-found[[:space:]]*:\s*error\s*(#.*)?$'
 }
 c_verify_env() {
 	local c="$1/${CONTRACTS_REL}" blk; blk="$(step_block "${c}" 'Verify query methodology evidence archived (fail-closed)')" || return 1
-	uniq_keys "${blk}" name if shell run continue-on-error=0 id=0 uses=0 || return 1
+	uniq_keys "${blk}" name if shell run env continue-on-error=0 id=0 uses=0 with=0 || return 1
 	[ "$(printf '%s\n' "${blk}" | rg -c -- '^        ATTEMPT_[123][[:space:]]*:')" -eq 3 ] || return 1
 	[ "$(env_block "${blk}" | rg -c -- '^        [A-Za-z_0-9-]+[[:space:]]*:' || echo 0)" -eq 3 ] || return 1
 	printf '%s\n' "${blk}" | rg -q -- '^        ATTEMPT_1[[:space:]]*:\s*\$\{\{\s*steps\.qm-evidence-upload-1\.outcome\s*\}\}\s*(#.*)?$' &&
@@ -220,7 +231,7 @@ c_verify_env() {
 }
 c_verify_pinned_ordered() {
 	local c="$1/${CONTRACTS_REL}" blk g a1 a2 a3 v; blk="$(step_block "${c}" 'Verify query methodology evidence archived (fail-closed)')" || return 1
-	uniq_keys "${blk}" if || return 1
+	uniq_keys "${blk}" if env with=0 || return 1
 	printf '%s\n' "${blk}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*&&\s*inputs\.mode\s*!=\s*.smoke.\s*&&\s*inputs\.query_plan\s*==\s*.true.\s*\}\}\s*(#.*)?$' || return 1
 	g="$(marker_line "${c}" 'Guard query methodology evidence exists')"
 	a1="$(marker_line "${c}" 'attempt 1 of 3')"
@@ -235,7 +246,7 @@ c_constraint_doc() {
 }
 s_wiring() { # mirror step resolves by name; pins if/shell + anchored run:.
 	local blk; blk="$(step_block "$1/${CONTRACTS_REL}" 'Verify retry-upload-artifact mirror')" || return 1
-	uniq_keys "${blk}" name if shell run continue-on-error=0 id=0 uses=0 || return 1
+	uniq_keys "${blk}" name if shell run continue-on-error=0 id=0 uses=0 env=0 with=0 || return 1
 	printf '%s\n' "${blk}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*inputs\.mode\s*!=\s*.smoke.\s*\}\}\s*(#.*)?$' &&
 		printf '%s\n' "${blk}" | rg -q -- '^    (- |  )shell[[:space:]]*:\s*bash\s*(#.*)?$' &&
 		printf '%s\n' "${blk}" | rg -q -- '^      run[[:space:]]*: scripts/test-retry-upload-artifact\.sh\s*(#.*)?$' && no_coe "${blk}"
@@ -405,6 +416,9 @@ mut_wiring_echo() { local f="$1/${CONTRACTS_REL}" top runln; top="$(awk -v s="$(
 mut_wiring_coe() { coe_into "$1/${CONTRACTS_REL}" 'Verify retry-upload-artifact mirror'; }
 mut_verify_name() { sed -i 's/["'"'"']\?ARTIFACT_NAME["'"'"']\?[[:space:]]*:[[:space:]]*\${{ *inputs\.name *}}/ARTIFACT_NAME: ${{ inputs.path }}/' "$1/${WRAPPER_REL}"; }
 mut_verify_extra() { sed -i '/^        ["'"'"']\?ARTIFACT_NAME["'"'"']\?[[:space:]]*:/a\        EXTRA_UNPINNED: ${{ inputs.name }}' "$1/${WRAPPER_REL}"; }
+mut_dup_env_w() { dup_after "$1/${WRAPPER_REL}" 'Verify artifact upload (fail-closed)' '^      env:' '      env:'; }
+mut_dup_path_w() { dup_after "$1/${WRAPPER_REL}" 'Upload artifact (attempt 1 of 3)' '^        path:' '        path: /tmp/evil'; }
+mut_dup_default() { sed -i 's/^    default: warn$/    default: warn\n    default: error/' "$1/${WRAPPER_REL}"; }
 run_seed() { # <name> <mutator|''> <want>: mutated copy must FAIL naming want.
 	local name="$1" mut="$2" want="$3" dir log outer_fail="${fail}"
 	dir="$(mktemp -d "${tmp_root}/seed-${name}.XXXXXX")"
@@ -471,6 +485,9 @@ run_seed wiring-echo mut_wiring_echo 'FAIL: contracts: verify-contracts runs thi
 run_seed wiring-coe mut_wiring_coe 'FAIL: contracts: verify-contracts runs this mirror'
 run_seed verify-name mut_verify_name 'FAIL: wrapper: fail-closed verify'
 run_seed verify-extra-key mut_verify_extra 'FAIL: wrapper: fail-closed verify'
+run_seed dup-env-wrapper mut_dup_env_w 'FAIL: wrapper: fail-closed verify binds'
+run_seed dup-path-evil mut_dup_path_w 'FAIL: wrapper: name/path passed through'
+run_seed dup-default mut_dup_default 'FAIL: wrapper: if-no-files-found passed through'
 echo
 echo "test-retry-upload-artifact: ${fail} failed"
 [ "${fail}" -eq 0 ]
