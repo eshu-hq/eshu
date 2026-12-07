@@ -30,13 +30,31 @@ CloudResource resolution (#12315): `type="cloud_resource"` and the omit-type
 name-first fan-out probe `:CloudResource` nodes via single-label indexed seeks
 (`uid`, `arn`, `resource_id`, `name` exact seeks followed by bounded prefix
 `name`, `resource_id`, `arn` seeks when fewer than `limit+1` rows are found;
-default Cypher contains zero `CALL` tokens). Legacy `aws_appsync_api_key` nodes
-are excluded, caller grant scope matches `find_infra_resources` (Neo4j
-list-EXISTS over `$scope_grants`; NornicDB SHAPE-A inline-map disjunction via
+default Cypher contains zero `CALL` tokens). For queries shorter than
+`resolveNameFirstMinNameLength` (`3` trimmed runes), `type="cloud_resource"` runs
+the O(1) exact seeks only and skips both `STARTS WITH` prefix range seeks and
+optional `infra_search_key_ft` fallback. Legacy `aws_appsync_api_key` nodes are
+excluded, caller grant scope matches `find_infra_resources` (Neo4j list-EXISTS
+over `$scope_grants`; NornicDB SHAPE-A inline-map disjunction via
 `querycontract.ScopeGrantInlineMapDisjunction`), and optional Neo4j
 `infra_search_key_ft` fallback runs only when `InfraSearchKey` is wired,
 enabled, and ready. Every returned `CloudResource` row carries
 `kind: "cloud_resource"` and `next_selector: {"argument": "resource_id", "value": id}`.
+
+**Performance & Budget** (CloudResource resolution on pinned
+`ghcr.io/eshu-hq/ci-neo4j-community@sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f`,
+1,500 `:CloudResource` nodes):
+
+| Query / operation | Before (`cloud_resource_name` absent) | After (`cloud_resource_name` active) | Stop threshold / budget |
+| --- | --- | --- | --- |
+| Exact `n.name = $name` (`QP-CLOUD-RESOURCE-RESOLVE-EXACT`) | `3030` DB hits (`NodeByLabelScan`) | `17` DB hits (`NodeIndexSeek`) | `0` `NodeByLabelScan`; `<= 50` DB hits |
+| Prefix `n.name STARTS WITH $name` (`>= 3` runes, `QP-CLOUD-RESOURCE-RESOLVE-PREFIX`) | `3165` DB hits (`NodeByLabelScan`) | `161` DB hits (`NodeIndexSeekByRange`) | `0` `NodeByLabelScan`; `<= 500` DB hits; disabled `< 3` runes |
+| 1,500-node `WriteCloudResourceNodes` index overhead | `p50=72.95ms` baseline | `p50=66.76ms` | Write overhead `p50` delta `<= 15%` |
+
+`scripts/verify-query-plan-regression.sh` enforces zero `NodeByLabelScan` across
+all 9 `QP-CLOUD-RESOURCE-RESOLVE-*` entries (`NodeIndexSeek` /
+`NodeUniqueIndexSeek` for exact lookups and `NodeIndexSeekByRange` for prefix
+lookups).
 
 ## Ownership boundary
 

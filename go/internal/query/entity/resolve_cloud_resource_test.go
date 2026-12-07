@@ -500,3 +500,93 @@ func TestResolveEntityCloudResourceBlankNameOrderingAndNegativeLimitGuard(t *tes
 		}
 	}
 }
+
+func TestResolveEntityCloudResourceShortNameSkipsPrefixAndFulltext(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name            string
+		query           string
+		withFulltext    bool
+		directCall      bool
+		exactHitID      string
+		wantBroadSearch bool
+	}{
+		{name: "one_char_runs_exact_only", query: "a", exactHitID: "cloud:exact-a"},
+		{name: "two_chars_with_ready_fulltext_runs_exact_only", query: "ab", withFulltext: true, exactHitID: "cloud:exact-ab"},
+		{name: "padded_two_chars_direct_runs_exact_only", query: " ab ", withFulltext: true, directCall: true},
+		{name: "two_multibyte_runes_runs_exact_only", query: "😀😀", withFulltext: true},
+		{name: "three_chars_boundary_allows_prefix_and_fulltext", query: "abc", withFulltext: true, wantBroadSearch: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			var seen []string
+			handler := &Handler{
+				GraphBackend: querycontract.GraphBackendNeo4j,
+				Neo4j: graph.FakeGraphReader{RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+					seen = append(seen, cypher)
+					if tc.exactHitID != "" && strings.Contains(cypher, "n.name = $name") {
+						return []map[string]any{{"id": tc.exactHitID, "name": tc.query}}, nil
+					}
+					return nil, nil
+				}},
+				Profile: querycontract.ProfileLocalAuthoritative,
+			}
+			if tc.withFulltext {
+				handler.InfraSearchKey = newReadyCloudResourceFulltextReader(t, true)
+			}
+
+			var gotIDs []string
+			if tc.directCall {
+				entities, err := handler.ResolveCloudResourceEntities(allScopesContext(context.Background()), tc.query, "", 5)
+				if err != nil {
+					t.Fatalf("ResolveCloudResourceEntities() error = %v", err)
+				}
+				for _, e := range entities {
+					gotIDs = append(gotIDs, e["id"].(string))
+				}
+			} else {
+				rec := doCloudResourceResolve(handler, `{"name":"`+tc.query+`","type":"cloud_resource","limit":5}`, allScopesContext(context.Background()))
+				if got, want := rec.Code, http.StatusOK; got != want {
+					t.Fatalf("status = %d, want %d body=%s", got, want, rec.Body.String())
+				}
+				body := testutil.DecodeResponseBody(t, rec)
+				for _, raw := range body["entities"].([]any) {
+					gotIDs = append(gotIDs, raw.(map[string]any)["id"].(string))
+				}
+			}
+
+			if tc.exactHitID != "" {
+				if len(gotIDs) != 1 || gotIDs[0] != tc.exactHitID {
+					t.Fatalf("entities = %v, want [%s]", gotIDs, tc.exactHitID)
+				}
+			}
+
+			var sawPrefix, sawFulltext bool
+			var exactCount int
+			for _, q := range seen {
+				if strings.Contains(q, "STARTS WITH") {
+					sawPrefix = true
+				}
+				if strings.Contains(q, "db.index.fulltext.queryNodes") {
+					sawFulltext = true
+				}
+				for _, pred := range cloudResourceExactPredicates {
+					if strings.Contains(q, pred) {
+						exactCount++
+					}
+				}
+			}
+			if exactCount != len(cloudResourceExactPredicates) {
+				t.Fatalf("exact seek count = %d, want %d", exactCount, len(cloudResourceExactPredicates))
+			}
+			if sawPrefix != tc.wantBroadSearch {
+				t.Fatalf("sawPrefix = %v, want %v (queries=%v)", sawPrefix, tc.wantBroadSearch, seen)
+			}
+			if sawFulltext != tc.wantBroadSearch {
+				t.Fatalf("sawFulltext = %v, want %v (queries=%v)", sawFulltext, tc.wantBroadSearch, seen)
+			}
+		})
+	}
+}

@@ -107,7 +107,8 @@ func cloudResourceEntityResolveTruthEnvelope(profile querycontract.QueryProfile)
 
 // ResolveCloudResourceEntities resolves CloudResource nodes from the graph
 // using indexed single-label seeks (exact uid/arn/resource_id/name first, then
-// bounded prefix name/resource_id/arn fallback when fewer than limit rows were
+// bounded prefix name/resource_id/arn fallback and optional fulltext fallback
+// when the trimmed query has at least 3 runes and fewer than limit rows were
 // found), ordered deterministically by match tier, name, and canonical id.
 func (h *Handler) ResolveCloudResourceEntities(
 	ctx context.Context,
@@ -181,7 +182,10 @@ func (h *Handler) resolveCloudResourceCandidates(
 		addRows(rows, cloudResourceTierExact)
 	}
 
-	if limit <= 0 || len(candidates) < limit {
+	trimmed := strings.TrimSpace(name)
+	allowPrefixAndFulltext := len([]rune(trimmed)) >= resolveNameFirstMinNameLength
+
+	if allowPrefixAndFulltext && (limit <= 0 || len(candidates) < limit) {
 		for _, predicate := range cloudResourcePrefixPredicates {
 			cypher := BuildCloudResourceSeekQuery(predicate, scopeClause)
 			rows, err := h.Neo4j.Run(ctx, cypher, params)
@@ -192,7 +196,7 @@ func (h *Handler) resolveCloudResourceCandidates(
 		}
 	}
 
-	if (limit <= 0 || len(candidates) < limit) && h.canUseCloudResourceFulltext(name) {
+	if allowPrefixAndFulltext && (limit <= 0 || len(candidates) < limit) && h.canUseCloudResourceFulltext(name) {
 		ftCypher, ftParams := buildCloudResourceFulltextQuery(name, scopeClause, params)
 		rows, err := h.Neo4j.Run(ctx, ftCypher, ftParams)
 		if err != nil {
