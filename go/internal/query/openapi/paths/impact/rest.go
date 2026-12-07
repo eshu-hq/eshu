@@ -39,6 +39,7 @@ const Rest = `
                     "description": "Changed files with status and optional rename source.",
                     "items": {
                       "type": "object",
+                      "additionalProperties": false,
                       "properties": {
                         "path": {"type": "string", "description": "Current repo-relative path"},
                         "old_path": {"type": "string", "description": "Previous repo-relative path for renamed or copied files"},
@@ -137,6 +138,7 @@ const Rest = `
                     "description": "Changed files with status and optional rename source.",
                     "items": {
                       "type": "object",
+                      "additionalProperties": false,
                       "properties": {
                         "path": {"type": "string", "description": "Current repo-relative path"},
                         "old_path": {"type": "string", "description": "Previous repo-relative path for renamed or copied files"},

@@ -103,3 +103,61 @@ func TestStrictRequestSchemasClosed(t *testing.T) {
 		}
 	}
 }
+
+// TestStrictRequestNestedChangesItemsClosed proves the pre-change and
+// developer-change-plan changes[] item schemas are closed objects whose
+// property set is exactly the decoded preChangeFileChange fields (#11766
+// review round 2, PR #12278): the handlers strict-decode changes items
+// through DisallowUnknownFields (impact/prechange_request.go), so an
+// undeclared item key answers 400 and the published schema must not
+// advertise it. Removing a nested additionalProperties:false marker fails
+// this test.
+func TestStrictRequestNestedChangesItemsClosed(t *testing.T) {
+	t.Parallel()
+
+	fragment := func(t *testing.T, raw, where string) map[string]any {
+		t.Helper()
+		trimmed := strings.TrimSpace(raw)
+		trimmed = strings.TrimSuffix(trimmed, ",")
+		var doc map[string]any
+		if err := json.Unmarshal([]byte("{"+trimmed+"}"), &doc); err != nil {
+			t.Fatalf("%s: fragment is not valid JSON: %v", where, err)
+		}
+		return doc
+	}
+
+	child := func(t *testing.T, node map[string]any, key, where string) map[string]any {
+		t.Helper()
+		next, ok := node[key].(map[string]any)
+		if !ok {
+			t.Fatalf("%s: missing or non-object property %q", where, key)
+		}
+		return next
+	}
+
+	rest := fragment(t, Rest, "Rest")
+	for _, path := range []string{"/api/v0/impact/pre-change", "/api/v0/impact/developer-change-plan"} {
+		where := "post " + path
+		route, ok := rest[path].(map[string]any)
+		if !ok {
+			t.Fatalf("Rest fragment missing path %s", path)
+		}
+		schema := child(t, child(t, child(t, child(t, child(t, route, "post", path), "requestBody", where), "content", where), "application/json", where), "schema", where)
+		properties := child(t, schema, "properties", where)
+		changes := child(t, properties, "changes", where+" changes")
+		items := child(t, changes, "items", where+" changes")
+		if items["additionalProperties"] != false {
+			t.Errorf("%s changes items additionalProperties = %#v, want false (handler strict-decodes items)",
+				where, items["additionalProperties"])
+		}
+		itemProps := child(t, items, "properties", where+" changes items")
+		for _, want := range []string{"path", "old_path", "status"} {
+			if _, ok := itemProps[want]; !ok {
+				t.Errorf("%s changes items missing property %q (decoded preChangeFileChange field)", where, want)
+			}
+		}
+		if got, want := len(itemProps), 3; got != want {
+			t.Errorf("%s changes items property count = %d, want %d (exactly the decoded struct fields)", where, got, want)
+		}
+	}
+}

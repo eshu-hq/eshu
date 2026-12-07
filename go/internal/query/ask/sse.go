@@ -85,7 +85,7 @@ func (h *Handler) handleAskSSE(w http.ResponseWriter, r *http.Request) {
 	if err := querycontract.ReadJSON(r, &req); err != nil {
 		querycontract.WriteJSON(w, http.StatusBadRequest, map[string]string{
 			"error":  "bad_request",
-			"detail": "invalid JSON body",
+			"detail": "invalid JSON body" + querycontract.UnknownFieldSuffix(err),
 		})
 		return
 	}

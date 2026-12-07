@@ -273,6 +273,68 @@ func TestStrictRequestSchemaCompleteness(t *testing.T) {
 	}
 }
 
+// TestStrictRequestNestedChangesItemsClosed proves the published spec's
+// pre-change and developer-change-plan changes[] item schemas are closed
+// objects whose property set is exactly the decoded preChangeFileChange
+// fields (#11766 review round 2, PR #12278). TestStrictRequestSchemaCompleteness
+// above only inspects the top-level object schema returned by
+// requestSchemaIfPresent; without this test a removed nested
+// additionalProperties:false marker would pass the sweep while the handler
+// (impact/prechange_request.go) still rejects undeclared item keys with
+// 400. Removing a nested marker fails this test.
+func TestStrictRequestNestedChangesItemsClosed(t *testing.T) {
+	t.Parallel()
+
+	var spec map[string]any
+	if err := json.Unmarshal([]byte(Spec()), &spec); err != nil {
+		t.Fatalf("unmarshal spec: %v", err)
+	}
+	paths, ok := spec["paths"].(map[string]any)
+	if !ok {
+		t.Fatal("spec has no paths object")
+	}
+	components, ok := spec["components"].(map[string]any)
+	if !ok {
+		t.Fatal("spec has no components object")
+	}
+	schemas, ok := components["schemas"].(map[string]any)
+	if !ok {
+		t.Fatal("spec components has no schemas object")
+	}
+
+	for _, path := range []string{"/api/v0/impact/pre-change", "/api/v0/impact/developer-change-plan"} {
+		schema := strictRequestSchema(t, paths, schemas, "post", path)
+		properties, ok := schema["properties"].(map[string]any)
+		if !ok {
+			t.Fatalf("post %s request schema has no properties object", path)
+		}
+		changes, ok := properties["changes"].(map[string]any)
+		if !ok {
+			t.Fatalf("post %s request schema has no changes object", path)
+		}
+		items, ok := changes["items"].(map[string]any)
+		if !ok {
+			t.Fatalf("post %s changes has no items object", path)
+		}
+		if items["additionalProperties"] != false {
+			t.Errorf("post %s changes items additionalProperties = %#v, want false (handler strict-decodes items)",
+				path, items["additionalProperties"])
+		}
+		itemProps, ok := items["properties"].(map[string]any)
+		if !ok {
+			t.Fatalf("post %s changes items has no properties object", path)
+		}
+		for _, want := range []string{"path", "old_path", "status"} {
+			if _, ok := itemProps[want]; !ok {
+				t.Errorf("post %s changes items missing property %q (decoded preChangeFileChange field)", path, want)
+			}
+		}
+		if got, want := len(itemProps), 3; got != want {
+			t.Errorf("post %s changes items property count = %d, want %d (exactly the decoded struct fields)", path, got, want)
+		}
+	}
+}
+
 // requestSchemaIfPresent returns the operation's JSON request schema
 // (resolving a top-level $ref), or found=false when the operation has no
 // JSON request body.
