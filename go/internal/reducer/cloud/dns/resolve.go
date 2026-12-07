@@ -33,7 +33,8 @@ const (
 	awsResourceAPIGatewayStage      = "aws_apigateway_stage"
 	awsResourceAPIGatewayV2API      = "aws_apigatewayv2_api"
 	awsResourceS3Bucket             = "aws_s3_bucket"
-	gcpAssetDNSManagedZone          = "dns.googleapis.com/ManagedZone"
+	gcpDNSAssetPrefix               = "dns.googleapis.com/"
+	gcpDNSManagedZoneKind           = "ManagedZone"
 	azureResourceDNSZone            = "microsoft.network/dnszones"
 	azureResourcePrivateDNSZone     = "microsoft.network/privatednszones"
 )
@@ -191,7 +192,7 @@ func (idx *resourceJoinIndex) addAWSHostVariant(accountID, host, uid string, inc
 }
 
 func (idx *resourceJoinIndex) indexGCPResource(resource gcpv1.Resource) {
-	if resource.AssetType != gcpAssetDNSManagedZone {
+	if resource.AssetType != gcpDNSAssetPrefix+gcpDNSManagedZoneKind {
 		return
 	}
 	fullName := strings.TrimSpace(resource.FullResourceName)
