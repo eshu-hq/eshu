@@ -268,7 +268,7 @@ extract_run_body() { # <file> <step-marker> <out>: dedented body, anchor-checked
 	awk -v m="$marker" '
 		index($0, m) { in_step = 1; next }
 		in_step && $0 ~ /^      run[ \t]*: \|[-+]?[ \t]*$/ { in_run = 1; next }
-		in_run && /^    - name: / { exit }
+		in_run && /^    - / { exit }
 		in_run { print substr($0, 9) }
 	' "${file}" >"${out}"
 	rg -qF 'set -euo pipefail' "${out}"
@@ -426,8 +426,8 @@ mut_quoted_id() { sed -i 's/^\( *\)id: upload-attempt-1/\1"id": upload-attempt-1
 mut_wiring_off() { local f="$1/${CONTRACTS_REL}" top ifln; top="$(awk -v s="$(marker_line "${f}" 'Verify retry-upload-artifact mirror')" 'NR<=s && /^    - /{t=NR} END{print t+0}' "${f}")"; ifln="$(awk -v s="${top}" 'NR>s && /^[[:space:]]+if:/{print NR; exit}' "${f}")"; [ -n "${ifln}" ] || return 1; sed -i "${ifln}s/.*/      if: \${{ false }}/" "${f}"; }
 mut_wiring_echo() { local f="$1/${CONTRACTS_REL}" top runln; top="$(awk -v s="$(marker_line "${f}" 'Verify retry-upload-artifact mirror')" 'NR<=s && /^    - /{t=NR} END{print t+0}' "${f}")"; runln="$(awk -v s="${top}" 'NR>s && /^[[:space:]]+run:/{print NR; exit}' "${f}")"; [ -n "${runln}" ] || return 1; sed -i "${runln}s|.*|      run: echo noop # run: scripts/test-retry-upload-artifact.sh|" "${f}"; }
 mut_wiring_coe() { coe_into "$1/${CONTRACTS_REL}" 'Verify retry-upload-artifact mirror'; }
-mut_verify_name() { sed -i 's/ARTIFACT_NAME: \${{ *inputs\.name *}}/ARTIFACT_NAME: ${{ inputs.path }}/' "$1/${WRAPPER_REL}"; }
-mut_verify_extra() { sed -i '/^        ARTIFACT_NAME:/a\        EXTRA_UNPINNED: ${{ inputs.name }}' "$1/${WRAPPER_REL}"; }
+mut_verify_name() { sed -i 's/["'"'"']\?ARTIFACT_NAME["'"'"']\?[[:space:]]*:[[:space:]]*\${{ *inputs\.name *}}/ARTIFACT_NAME: ${{ inputs.path }}/' "$1/${WRAPPER_REL}"; }
+mut_verify_extra() { sed -i '/^        ["'"'"']\?ARTIFACT_NAME["'"'"']\?[[:space:]]*:/a\        EXTRA_UNPINNED: ${{ inputs.name }}' "$1/${WRAPPER_REL}"; }
 
 run_seed() { # <name> <mutator|''> <want>: mutated copy must FAIL naming want.
 	local name="$1" mut="$2" want="$3" dir log outer_fail="${fail}"
