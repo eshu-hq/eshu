@@ -47,4 +47,12 @@ func TestGroupedInventoryAWSLegPinsBucketColumnAndGuards(t *testing.T) {
 			t.Fatalf("AWS filter matches CTE missing %q", want)
 		}
 	}
+	// The matches-CTE definition alone changes no finding: the account bucket
+	// is openable as environment=<account> only because runtime_filter_digests
+	// UNIONs runtime_aws_environment_matches into the digest set. Pin the
+	// consumption site on the composed filter SQL so deleting the UNION arm
+	// fails here without a database.
+	if !strings.Contains(supplyChainImpactRuntimeFilterCTESQL, "FROM runtime_aws_environment_matches") {
+		t.Fatal("runtime filter digests CTE must consume runtime_aws_environment_matches or environment=<account> returns nothing")
+	}
 }
