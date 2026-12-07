@@ -74,6 +74,23 @@ recent shipped work grouped by feature area.
   `go/apilib` change in this pin range), and leaves admin/reader grant
   manifests unchanged.
 
+### coreserve re-pin to b0ace498de8c for v0.9.9
+
+- **coreserve re-pins the parent from `887822079957` to `b0ace498de8c` (`v0.0.0-20261207193737-b0ace498de8c`) for `go/coreserve/v0.9.9`**
+  ([#12319](https://github.com/eshu-hq/eshu/issues/12319)). The pin carries
+  dynamic active-predicate `RouteWinners` SQL and composite winners index
+  migration `451` (#12313, #12338), `search_file_content` repo-level trigram
+  prefilter and unordered fast path bumping internal
+  `ContentSearchReadAdmission` `v0 -> v1` (`10 -> 12` methods; #12314, #12337),
+  and `CloudResource` parity in `resolve_entity` (#12315, #12334) alongside
+  satellite config decode in security-alert target decode (#12343). It embeds
+  476 migration ledger rows (+1 over `v0.9.8`: migration `451`,
+  `451_supply_chain_impact_winners_repo_severity_priority_idx.sql`; a database
+  behind `b0ace498de8c` probes `AdminMutationSchemaIncompatible`, so core must
+  migrate to `b0ace498de8c` before or alongside booting `v0.9.9`), keeps the
+  exact 195 exported names (zero new exported names or signature changes) and
+  `go/apilib v0.5.0`, and leaves admin/reader grant manifests unchanged.
+
 ### Readiness dependency gap ignores central version declarations
 
 - **Pip constraints direct-URL lines no longer count as unsupported dependency

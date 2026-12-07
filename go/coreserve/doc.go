@@ -356,7 +356,7 @@
 // #11923).
 //
 // Answer-quality score, core auth middleware seams, and parent re-pin
-// (v0.9.4, tag pending): adds 2 names over v0.9.3 (193 in v0.9.3, 195 here;
+// (v0.9.4, tagged): adds 2 names over v0.9.3 (193 in v0.9.3, 195 here;
 // #12215) and changes no earlier signature; module closure holds at
 // 1146/1148 packages (0 new packages, 0 new third-party modules).
 // answer_quality.go exports MountAnswerQualityScore (+1 name), delegating to
@@ -448,25 +448,25 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261207181353-887822079957 (main commit 887822079957, v0.9.8),
+// v0.0.0-20261207193737-b0ace498de8c (main commit b0ace498de8c, v0.9.9),
 // supplying all exported mounts, builders, readers, Ask/CLI-support/service-intel
 // seams, ScopedTokenDeps.HTTPClient (DB and HTTPClient required when
-// ESHU_AUTH_RESOURCE_URI is set; nil fails closed at startup without
-// http.DefaultClient), the degraded nil-keyring startup when the DEK is
-// unset (#12273), strict JSON body decoding (#12278), multi-cloud DNS record serving
-// (#12224), enriched cloud/IaC resource listing (#12269), advisory-evidence detail
-// projection (#12331), the 297-column probe shape table for CodeFlowReadGrants and
-// CodeContentReadGrants (#12261), and 475 migration ledger rows (+4 over v0.9.7:
-// 447-450; a database behind 887822079957 probes AdminMutationSchemaIncompatible, so
-// core must migrate to 887822079957 before or alongside booting v0.9.8). No parent go/v* tag is ever
-// cut; consumers pin the go/coreserve/vX.Y.Z tag, never a pseudo-versioned
-// fork. The parent module resolves go/apilib through a replace that dependents
-// never see, so this module requires go/apilib v0.5.0 as a direct require
-// because NewCollectorFailureReader returns an apilib/admin type; MVS carries
-// that floor to every consumer. Main carries untagged apilib changes since
-// v0.5.0 (#12272, #12278), so the direct require stays at the newest published
-// apilib tag until a newer one is cut. Re-check the apilib version on every
-// parent re-pin.
+// ESHU_AUTH_RESOURCE_URI is set; nil fails closed without http.DefaultClient),
+// degraded nil-keyring startup (#12273), strict JSON decoding (#12278),
+// multi-cloud DNS serving (#12224), enriched cloud/IaC listing (#12269),
+// advisory-evidence detail projection (#12331), the 297-column probe shape
+// table (#12261), #12313-#12315 (dynamic winners SQL & index #12338,
+// search_file_content trigram prefilter & unordered fast path #12337 bumping
+// ContentSearchReadAdmission v0 -> v1, CloudResource resolve_entity parity
+// #12334), and 476 migration rows (+1 over v0.9.8: 451; a DB behind
+// b0ace498de8c probes AdminMutationSchemaIncompatible, so core must migrate
+// before or alongside booting v0.9.9). No parent go/v* tag is ever cut;
+// consumers pin go/coreserve/vX.Y.Z, never a pseudo-versioned fork. Because
+// the parent resolves go/apilib via a replace dependents never see, this module
+// directly requires go/apilib v0.5.0 (NewCollectorFailureReader returns an
+// apilib/admin type; MVS carries that floor). Main has untagged apilib changes
+// since v0.5.0 (#12272, #12278, #12328), so the require stays at the newest
+// published tag until a newer one is cut; re-check on every re-pin.
 //
 // Observability: pure delegation. This package defines no new metric,
 // span, log, status field, env var, queue, worker, lease, batch, runtime
