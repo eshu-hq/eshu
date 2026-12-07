@@ -142,7 +142,11 @@ parent-owned behavior must be supplied. The parent wrapper converts the
 lineage result into the JSON package boundary type.
 
 CloudFormation and SAM documents return after template extraction so generic
-JSON dependency rows do not mix with infrastructure payload rows.
+JSON dependency rows do not mix with infrastructure payload rows. Packer JSON
+templates (`*.pkr.json` or JSON containing Packer `builders`/`provisioners`)
+delegate to `internal/parser/packer` (`packer.go`) and return after attaching
+`variables`, `iac_runtime_evidence`, and safe `packer_metadata` without
+retaining literal secret variable defaults.
 
 SwiftPM `Package.resolved` rows are intentionally narrow. Only remote
 source-control pins with an exact `state.version` become `config_kind:

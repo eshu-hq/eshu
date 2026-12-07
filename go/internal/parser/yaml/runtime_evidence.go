@@ -6,6 +6,7 @@ package yaml
 import (
 	"github.com/eshu-hq/eshu/go/internal/parser/cloudformation"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+	"github.com/eshu-hq/eshu/go/internal/parser/yaml/ansible"
 	yamlv3 "gopkg.in/yaml.v3"
 )
 
@@ -128,4 +129,29 @@ func helmRuntimeEvidence(source []byte) shared.RuntimeEvidence {
 		evidence.Add("helm_chart_kube_version", "kubernetes", value.Value, value.Line)
 	}
 	return evidence
+}
+
+func parseAnsiblePayload(payload map[string]any, path string, source []byte, options Options) (map[string]any, bool) {
+	result := ansible.Extract(path, source)
+	if !result.Handled {
+		return nil, false
+	}
+	for _, row := range result.Variables {
+		shared.AppendBucket(payload, "variables", row)
+	}
+	shared.SortNamedBucket(payload, "variables")
+	payload["iac_runtime_evidence"] = result.RuntimeEvidence
+	if options.IndexSource {
+		payload["source"] = string(source)
+	}
+	return payload, true
+}
+
+func attachEmptyAnsibleRuntimeEvidenceIfNeeded(payload map[string]any, path string, source []byte) {
+	if _, present := payload["iac_runtime_evidence"]; present {
+		return
+	}
+	if ansible.IsAnsiblePath(path) {
+		payload["iac_runtime_evidence"] = shared.NewRuntimeEvidence(source)
+	}
 }

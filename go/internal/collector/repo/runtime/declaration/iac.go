@@ -3,10 +3,33 @@
 
 package declaration
 
-import "github.com/eshu-hq/eshu/go/internal/parser/shared"
+import (
+	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+)
+
+var allowedVMWorkloadRuntimes = map[string]struct{}{
+	"ansible":    {},
+	"dotnet":     {},
+	"elixir":     {},
+	"erlang":     {},
+	"go":         {},
+	"java":       {},
+	"kubernetes": {},
+	"node":       {},
+	"packer":     {},
+	"perl":       {},
+	"php":        {},
+	"python":     {},
+	"ruby":       {},
+	"rust":       {},
+	"terraform":  {},
+	"tomcat":     {},
+}
 
 // ExtractIACEvidence normalizes private parser values from Terraform,
-// Terragrunt, and Helm without retaining their configuration bodies.
+// Terragrunt, Helm, Ansible, and Packer without retaining their configuration bodies.
 func ExtractIACEvidence(e shared.RuntimeEvidence) Extraction {
 	if e.ByteSize > MaxManifestBytesPerFile || e.State == "over_cap" {
 		return Extraction{skip: Skip{Reason: SkipReasonByteCap, ByteSize: e.ByteSize, ByteCap: MaxManifestBytesPerFile}}
@@ -20,7 +43,10 @@ func ExtractIACEvidence(e shared.RuntimeEvidence) Extraction {
 	out := make([]declaration, 0, len(e.Values))
 	rejected := e.Rejected
 	for _, v := range e.Values {
-		var section section
+		var (
+			section      section
+			isVMWorkload bool
+		)
 		switch v.SourceKind {
 		case sourceKindTerraformRequired:
 			section = sectionTerraformRequired
@@ -28,21 +54,46 @@ func ExtractIACEvidence(e shared.RuntimeEvidence) Extraction {
 			section = sectionTerragruntConstraint
 		case sourceKindHelmKubeVersion:
 			section = sectionHelmKubeVersion
+		case sourceKindAnsibleTaskRuntime:
+			section = sectionAnsibleTaskRuntime
+			isVMWorkload = true
+		case sourceKindAnsibleVarRuntime:
+			section = sectionAnsibleVarRuntime
+			isVMWorkload = true
+		case sourceKindPackerRuntime:
+			section = sectionPackerRuntime
+			isVMWorkload = true
 		default:
 			rejected++
 			continue
 		}
-		if v.Line < 1 || !safeSpec(v.Value) || (v.Runtime != "terraform" && v.Runtime != "kubernetes") {
+		if v.Line < 1 || !safeSpec(v.Value) {
+			rejected++
+			continue
+		}
+		runtime := v.Runtime
+		var toolName *string
+		if isVMWorkload {
+			runtime, toolName = normalizeRuntime(v.Runtime)
+			if _, ok := allowedVMWorkloadRuntimes[runtime]; !ok {
+				rejected++
+				continue
+			}
+		} else if runtime != "terraform" && runtime != "kubernetes" {
 			rejected++
 			continue
 		}
 		order := 0
 		for _, prior := range out {
-			if prior.line == v.Line && prior.runtime == v.Runtime {
+			if prior.line == v.Line && prior.runtime == runtime {
 				order++
 			}
 		}
-		out = append(out, declaration{line: v.Line, order: order, runtime: v.Runtime, rawSpec: v.Value, section: section})
+		d := declaration{line: v.Line, order: order, runtime: runtime, toolName: toolName, rawSpec: v.Value, section: section}
+		if dist := strings.ToLower(strings.TrimSpace(v.Distribution)); dist != "" && safeSpec(dist) {
+			d.distribution = &dist
+		}
+		out = append(out, d)
 	}
 	extraction := Extraction{declarations: detach(out)}
 	if rejected > 0 {

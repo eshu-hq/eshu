@@ -64,6 +64,8 @@ func TestSourceToolForEvidenceKind(t *testing.T) {
 		{relationships.EvidenceKindDockerComposeImage, "docker_compose"},
 		{relationships.EvidenceKindDockerfileSourceLabel, "docker"},
 		{relationships.EvidenceKindAnsibleRoleReference, "ansible"},
+		{relationships.EvidenceKindPackerAnsiblePlaybook, "ansible"},
+		{relationships.EvidenceKindPackerBaseAMI, "aws"},
 		{relationships.EvidenceKindPuppetModuleReference, "puppet"},
 		{relationships.EvidenceKindChefCookbookDependency, "chef"},
 		{relationships.EvidenceKindGCPCloudRelationship, "gcp"},

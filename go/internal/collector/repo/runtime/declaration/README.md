@@ -182,6 +182,9 @@ a constraint from a pin.
 | `terraform_required_version` | top-level `terraform.required_version` in `.tf` | `terraform` |
 | `terragrunt_version_constraint` | top-level `terraform_version_constraint` in `terragrunt.hcl` | `terraform` |
 | `helm_chart_kube_version` | root `kubeVersion` in `Chart.yaml` | `kubernetes` |
+| `ansible_task_runtime` | Ansible task package/archive installs (`get_url`, `unarchive`, `yum`, `dnf`, `apt`, `package`, `shell`) | normalized runtime (`java`, `tomcat`, `node`, `python`, `go`, `ruby`, `php`, etc.) with optional `distribution` |
+| `ansible_var_runtime` | Ansible allowlisted runtime version vars (`playbooks/`, `roles/`, `group_vars/`, `host_vars/`, `inventories/`) | normalized runtime with optional `distribution` |
+| `packer_runtime` | Packer `.pkr.hcl` / `.pkr.json` `required_version`, allowlisted version vars, and shell provisioner installs | normalized runtime with optional `distribution` |
 | `terragrunt_version` | `.terragrunt-version` pin | `terragrunt` |
 | `runtime_txt` | `runtime.txt` `python-<spec>` line | `python` |
 | `go_mod_go` | the `go` directive | `go` |

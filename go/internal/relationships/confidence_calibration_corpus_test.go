@@ -325,6 +325,32 @@ var goldenSet = []goldenCase{
 		ID: "ansible-role-neg-1", Kind: EvidenceKindAnsibleRoleReference, Label: goldenNegative, GoldenConfidence: 0.8096,
 		Rationale: "role name is a built-in community role (geerlingguy.docker) with no catalog match",
 	},
+	// PACKER_ANSIBLE_PLAYBOOK (prior 0.91; neg 0.8008)
+	{
+		ID: "packer-ansible-playbook-pos-1", Kind: EvidenceKindPackerAnsiblePlaybook, Label: goldenPositive, GoldenConfidence: 0.91,
+		Rationale: "Packer ansible provisioner playbook_file references the payments-ansible repo",
+	},
+	{
+		ID: "packer-ansible-playbook-pos-2", Kind: EvidenceKindPackerAnsiblePlaybook, Label: goldenPositive, GoldenConfidence: 0.91,
+		Rationale: "Packer ansible-local provisioner role_paths references the shared-roles repo",
+	},
+	{
+		ID: "packer-ansible-playbook-neg-1", Kind: EvidenceKindPackerAnsiblePlaybook, Label: goldenNegative, GoldenConfidence: 0.8008,
+		Rationale: "generic local playbook filename main.yml with no catalog match",
+	},
+	// PACKER_BASE_AMI (prior 0.89; neg 0.7832)
+	{
+		ID: "packer-base-ami-pos-1", Kind: EvidenceKindPackerBaseAMI, Label: goldenPositive, GoldenConfidence: 0.89,
+		Rationale: "Packer source_ami_filter name references the golden-base-ami build repo",
+	},
+	{
+		ID: "packer-base-ami-pos-2", Kind: EvidenceKindPackerBaseAMI, Label: goldenPositive, GoldenConfidence: 0.89,
+		Rationale: "Packer source_ami references a cataloged base AMI repo alias",
+	},
+	{
+		ID: "packer-base-ami-neg-1", Kind: EvidenceKindPackerBaseAMI, Label: goldenNegative, GoldenConfidence: 0.7832,
+		Rationale: "public vendor AMI filter al2023-ami-* has no matching internal catalog repo",
+	},
 	// Puppet module references. Positive golden score == the registry prior
 	// (0.90); negative == prior × 0.88 (0.792), mirroring the kustomize/ansible
 	// rows. A Puppetfile mod with an explicit git source resolves to the

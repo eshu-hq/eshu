@@ -8,7 +8,9 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/ghactionsref"
+	"github.com/eshu-hq/eshu/go/internal/parser/packer"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+	"github.com/eshu-hq/eshu/go/internal/parser/yaml/ansible"
 )
 
 // Source kinds for the manifest files. Unlike a pin file, one manifest holds
@@ -61,6 +63,9 @@ const (
 	sourceKindDartPubspecSDK            = "dart_pubspec_environment_sdk"
 	sourceKindDartFvmrcFlutter          = "dart_fvmrc_flutter"
 	sourceKindCabalTestedWith           = "cabal_tested_with"
+	sourceKindAnsibleTaskRuntime        = "ansible_task_runtime"
+	sourceKindAnsibleVarRuntime         = "ansible_var_runtime"
+	sourceKindPackerRuntime             = "packer_runtime"
 )
 
 // section identifies the manifest section a declaration was read from.
@@ -111,6 +116,9 @@ const (
 	sectionDartPubspecSDK
 	sectionDartFvmrcFlutter
 	sectionCabalTestedWith
+	sectionAnsibleTaskRuntime
+	sectionAnsibleVarRuntime
+	sectionPackerRuntime
 )
 
 // sectionSourceKinds maps a section to its source kind.
@@ -159,6 +167,9 @@ var sectionSourceKinds = [...]string{
 	sectionDartPubspecSDK:            sourceKindDartPubspecSDK,
 	sectionDartFvmrcFlutter:          sourceKindDartFvmrcFlutter,
 	sectionCabalTestedWith:           sourceKindCabalTestedWith,
+	sectionAnsibleTaskRuntime:        sourceKindAnsibleTaskRuntime,
+	sectionAnsibleVarRuntime:         sourceKindAnsibleVarRuntime,
+	sectionPackerRuntime:             sourceKindPackerRuntime,
 }
 
 // MaxManifestBytesPerFile bounds one package.json, Composer, or go.mod body. A manifest
@@ -201,6 +212,8 @@ const (
 	manifestDartPubspec
 	manifestDartFvmrc
 	manifestHaskellCabal
+	manifestAnsible
+	manifestPacker
 )
 
 // dependencyDirs are directory names whose manifests belong to a dependency,
@@ -278,6 +291,10 @@ func manifestKindForBase(base, relativePath string) manifestKind {
 		kind = manifestTerragrunt
 	case strings.EqualFold(base, "Chart.yaml") || strings.EqualFold(base, "Chart.yml"):
 		kind = manifestHelmChart
+	case isPackerManifestPath(base, relativePath):
+		kind = manifestPacker
+	case ansible.IsAnsiblePath(relativePath):
+		kind = manifestAnsible
 	case base == "pubspec.yaml" || base == "pubspec.yml":
 		kind = manifestDartPubspec
 	case base == ".fvmrc":
@@ -308,6 +325,28 @@ func manifestKindForBase(base, relativePath string) manifestKind {
 func isDockerfileName(base string) bool {
 	lower := strings.ToLower(base)
 	return lower == "dockerfile" || strings.HasPrefix(lower, "dockerfile.")
+}
+
+func isPackerManifestPath(base, relativePath string) bool {
+	if packer.IsHCLPath(base) {
+		return true
+	}
+	lowerBase := strings.ToLower(base)
+	if strings.HasSuffix(lowerBase, ".pkr.json") {
+		return true
+	}
+	if strings.HasSuffix(lowerBase, ".json") {
+		slashed := strings.ToLower(relativePath)
+		if strings.HasPrefix(slashed, "packer/") || strings.Contains(slashed, "/packer/") {
+			switch lowerBase {
+			case "package.json", "package-lock.json", "composer.json", "composer.lock",
+				"packages.lock.json", "pipfile.lock", "global.json":
+				return false
+			}
+			return !strings.HasPrefix(lowerBase, "tsconfig")
+		}
+	}
+	return false
 }
 
 // FileClass says how this package reads a repository file.

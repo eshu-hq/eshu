@@ -27,6 +27,7 @@ Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint a
 ## Current Truth
 - The current Go runtime ships the documented Terraform parser surface, including first-class `terraform {}` block entities and provider-schema-backed relationship extraction.
 - The first-class `terraform_blocks` surface persists a standalone `terraform {}` entity with provider metadata.
+- Packer HCL2 files (`*.pkr.hcl` and `*.pkrvars.hcl`) dispatch to `go/internal/parser/packer` before Terraform block extraction runs, so Packer variables and locals never fall through into `terraform_variables` or `terraform_locals`. Packer extracts base AMI metadata, Ansible and shell provisioners, baked runtime declarations (`iac_runtime_evidence`), package dependencies, and metadata-only Vault/SSM/SecretsManager/env `secret_reference` rows with `source_cache_withheld: true`.
 - The packaged Terraform provider schemas are still intentionally present
   because the Go runtime uses them for schema-driven relationship extraction.
   They are part of the current relationship path.

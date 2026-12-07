@@ -121,6 +121,9 @@ func Parse(
 		}
 		return payload, nil
 	}
+	if out, handled := parseAnsiblePayload(payload, path, source, options); handled {
+		return out, nil
+	}
 
 	sanitizedSource := SanitizeTemplating(string(source))
 	// decodeDocumentsWithNodes performs exactly one decode pass over
@@ -153,6 +156,16 @@ func Parse(
 		appendYAMLDocument(payload, path, filename, object, rootNode, source)
 	}
 
+	sortYAMLNamedBuckets(payload)
+	sortObservabilityBuckets(payload)
+	attachEmptyAnsibleRuntimeEvidenceIfNeeded(payload, path, source)
+	if options.IndexSource {
+		payload["source"] = string(source)
+	}
+	return payload, nil
+}
+
+func sortYAMLNamedBuckets(payload map[string]any) {
 	for _, bucket := range []string{
 		"k8s_resources",
 		"argocd_applications",
@@ -185,11 +198,6 @@ func Parse(
 	} {
 		shared.SortNamedBucket(payload, bucket)
 	}
-	sortObservabilityBuckets(payload)
-	if options.IndexSource {
-		payload["source"] = string(source)
-	}
-	return payload, nil
 }
 
 // parseChartFile attaches the Helm chart evidence and rows for a chart file.

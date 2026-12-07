@@ -156,6 +156,12 @@ func Parse(
 		}
 		return payload, nil
 	}
+	if applyPackerJSONDocument(payload, path, object, source) {
+		if options.IndexSource {
+			payload["source"] = string(source)
+		}
+		return payload, nil
+	}
 
 	// Lockfile branches below build their own newlineIndex lazily (a cheap
 	// O(n) byte scan) rather than reusing sourceIndex: sourceIndex is only

@@ -126,7 +126,7 @@ func newDefaultConfidenceRegistry() *ConfidenceRegistry {
 // inlined in its return literal) so that function stays under the funlen
 // limit as the registry grows a new entry per extractor.
 func defaultConfidenceEntries() map[EvidenceKind]ConfidenceEntry {
-	return map[EvidenceKind]ConfidenceEntry{
+	entries := map[EvidenceKind]ConfidenceEntry{
 		EvidenceKindTerraformAppRepo: {
 			Confidence: 0.99, Tier: TierDirectBinding,
 			Rationale: "app_repo names the target repository directly in provisioning config",
@@ -186,22 +186,6 @@ func defaultConfidenceEntries() map[EvidenceKind]ConfidenceEntry {
 		EvidenceKindJenkinsGitHubRepository: {
 			Confidence: 0.92, Tier: TierStrongReference,
 			Rationale: "an explicit GitHub repository URL inside Jenkins automation is unambiguous",
-		},
-		EvidenceKindAnsibleRoleReference: {
-			Confidence: 0.92, Tier: TierStrongReference,
-			Rationale: "an Ansible role reference names the role-owning repository",
-		},
-		EvidenceKindPuppetModuleReference: {
-			Confidence: 0.90, Tier: TierStrongReference,
-			Rationale: "a Puppetfile mod git source names the module-owning repository",
-		},
-		EvidenceKindChefCookbookDependency: {
-			Confidence: 0.90, Tier: TierStrongReference,
-			Rationale: "a Berksfile cookbook git source names the cookbook-owning repository",
-		},
-		EvidenceKindSaltFormulaReference: {
-			Confidence: 0.90, Tier: TierStrongReference,
-			Rationale: "a Salt gitfs_remotes formula source names the formula-owning repository",
 		},
 		EvidenceKindHelmTemplateValueReference: {
 			Confidence: 0.90, Tier: TierStrongReference,
@@ -275,6 +259,35 @@ func defaultConfidenceEntries() map[EvidenceKind]ConfidenceEntry {
 			Confidence: 0.82, Tier: TierWeakReference,
 			Rationale: "a single-provider GCP endpoint resolves to one repo only when each side is unambiguous",
 		},
+	}
+	addConfigManagementConfidenceEntries(entries)
+	return entries
+}
+
+func addConfigManagementConfidenceEntries(entries map[EvidenceKind]ConfidenceEntry) {
+	entries[EvidenceKindAnsibleRoleReference] = ConfidenceEntry{
+		Confidence: 0.92, Tier: TierStrongReference,
+		Rationale: "an Ansible role reference names the role-owning repository",
+	}
+	entries[EvidenceKindPackerAnsiblePlaybook] = ConfidenceEntry{
+		Confidence: 0.91, Tier: TierStrongReference,
+		Rationale: "a Packer ansible provisioner playbook_file or role_paths reference names the Ansible repository",
+	}
+	entries[EvidenceKindPackerBaseAMI] = ConfidenceEntry{
+		Confidence: 0.89, Tier: TierReference,
+		Rationale: "a Packer source_ami or source_ami_filter name references a base AMI build repository",
+	}
+	entries[EvidenceKindPuppetModuleReference] = ConfidenceEntry{
+		Confidence: 0.90, Tier: TierStrongReference,
+		Rationale: "a Puppetfile mod git source names the module-owning repository",
+	}
+	entries[EvidenceKindChefCookbookDependency] = ConfidenceEntry{
+		Confidence: 0.90, Tier: TierStrongReference,
+		Rationale: "a Berksfile cookbook git source names the cookbook-owning repository",
+	}
+	entries[EvidenceKindSaltFormulaReference] = ConfidenceEntry{
+		Confidence: 0.90, Tier: TierStrongReference,
+		Rationale: "a Salt gitfs_remotes formula source names the formula-owning repository",
 	}
 }
 

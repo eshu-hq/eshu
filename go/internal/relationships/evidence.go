@@ -166,6 +166,10 @@ func discoverFromEnvelopeWithIndex(
 		evidence = append(evidence, discoverAnsibleEvidence(
 			sourceRepoID, filePath, content, matcher, seen,
 		)...)
+	case isPackerArtifact(artifactType, filePath, parsedFileData, content):
+		evidence = append(evidence, discoverPackerEvidence(
+			sourceRepoID, filePath, content, parsedFileData, matcher, seen,
+		)...)
 	case isTerraformArtifact(artifactType, filePath):
 		evidence = append(evidence, discoverTerraformEvidence(
 			sourceRepoID, filePath, content, commitSHA, matcher, seen,

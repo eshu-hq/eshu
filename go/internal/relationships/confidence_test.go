@@ -42,6 +42,8 @@ var allEvidenceKinds = []EvidenceKind{
 	EvidenceKindKustomizeHelmChart,
 	EvidenceKindKustomizeImage,
 	EvidenceKindAnsibleRoleReference,
+	EvidenceKindPackerAnsiblePlaybook,
+	EvidenceKindPackerBaseAMI,
 	EvidenceKindPuppetModuleReference,
 	EvidenceKindChefCookbookDependency,
 	EvidenceKindSaltFormulaReference,

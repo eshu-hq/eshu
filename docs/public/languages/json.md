@@ -28,8 +28,13 @@ Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint a
 Supported today:
 
 - JSON does not claim framework runtime support.
-- `package.json`, `composer.json`, `tsconfig`, generic JSON metadata, and JSON
-  CloudFormation templates are modeled as configuration evidence.
+- `package.json`, `composer.json`, `tsconfig`, generic JSON metadata, JSON
+  CloudFormation templates, and Packer templates (`*.pkr.json` or JSON carrying
+  Packer `builders`/`provisioners`, delegated to `go/internal/parser/packer`)
+  are modeled as configuration evidence. Packer JSON emits base AMI metadata,
+  Ansible/shell provisioners, `iac_runtime_evidence`, package dependencies, and
+  metadata-only `secret_reference` rows (`source_cache_withheld: true`) without
+  retaining literal variable defaults.
 
 Not claimed today:
 

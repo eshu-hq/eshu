@@ -14,10 +14,12 @@ import (
 	runtimepaths "github.com/eshu-hq/eshu/go/internal/collector/repo/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	parserjson "github.com/eshu-hq/eshu/go/internal/parser/json"
+	"github.com/eshu-hq/eshu/go/internal/parser/packer"
 	pythonparser "github.com/eshu-hq/eshu/go/internal/parser/python"
 	"github.com/eshu-hq/eshu/go/internal/parser/pythondep"
 	rubyparser "github.com/eshu-hq/eshu/go/internal/parser/ruby"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+	"github.com/eshu-hq/eshu/go/internal/parser/yaml/ansible"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -180,16 +182,16 @@ func noteComposerOrRuntimeCandidate(snapshot *RepositorySnapshot, candidates map
 		noteDartOrSwiftCandidate(snapshot, candidates, relativePath, body, dropped, droppedPaths) {
 		return
 	}
-	if isIACRuntimePath(relativePath) {
-		if parsed, ok := snapshot.IACRuntime[relativePath]; ok {
-			if parsed.Digest != shared.RuntimeDigest([]byte(body)) {
-				dropped.Store(true)
-				droppedPaths.Note(relativePath)
-				return
-			}
-			runtimedeclaration.NoteParsedIACCandidate(candidates, relativePath, parsed.Extraction)
+	if parsed, ok := snapshot.IACRuntime[relativePath]; ok {
+		if parsed.Digest != shared.RuntimeDigest([]byte(body)) {
+			dropped.Store(true)
+			droppedPaths.Note(relativePath)
 			return
 		}
+		runtimedeclaration.NoteParsedIACCandidate(candidates, relativePath, parsed.Extraction)
+		return
+	}
+	if isIACRuntimePath(relativePath) {
 		if snapshot.IACRuntimeExpected {
 			if len(body) > runtimepaths.MaxManifestBytesPerFile {
 				runtimedeclaration.NoteCappedIACCandidate(candidates, relativePath, len(body))
@@ -423,5 +425,12 @@ func isJVMRuntimePath(relativePath string) bool {
 
 func isIACRuntimePath(relativePath string) bool {
 	base := filepath.Base(relativePath)
-	return strings.HasSuffix(base, ".tf") || base == "terragrunt.hcl" || strings.EqualFold(base, "Chart.yaml") || strings.EqualFold(base, "Chart.yml")
+	lowerBase := strings.ToLower(base)
+	return strings.HasSuffix(base, ".tf") ||
+		base == "terragrunt.hcl" ||
+		strings.EqualFold(base, "Chart.yaml") ||
+		strings.EqualFold(base, "Chart.yml") ||
+		packer.IsHCLPath(base) ||
+		strings.HasSuffix(lowerBase, ".pkr.json") ||
+		ansible.IsAnsiblePath(relativePath)
 }
