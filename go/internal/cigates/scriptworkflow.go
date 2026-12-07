@@ -36,7 +36,9 @@ var verifyScriptRE = regexp.MustCompile(`scripts/verify-[\w.-]+\.sh`)
 // do not hand-edit it without doing so.
 // The contention workflow also invokes verify-live-tests-ledger.sh, which
 // already runs in the live-backend workflow, so that gate leaves this subset.
-const scriptWorkflowSoundSubsetCount = 48
+// The npm-audit gate left this subset when its verify-script wrapper was
+// removed in favour of a plain npm audit command (#10854).
+const scriptWorkflowSoundSubsetCount = 47
 
 // runStep is the minimal shape needed to read a step's executable command.
 type runStep struct {

@@ -34,8 +34,6 @@ workflows:
   - specs/console-eslint-ratchet.v1.json
   - scripts/test-verify-frontend-format-changed.sh
   - scripts/verify-frontend-format-changed.sh
-  - scripts/test-verify-npm-audit-exceptions.sh
-  - scripts/verify-npm-audit-exceptions.sh
   - scripts/ci/install-apt-packages.sh
   - scripts/run-console-live-e2e.sh
   - scripts/run-console-retained-e2e.sh
