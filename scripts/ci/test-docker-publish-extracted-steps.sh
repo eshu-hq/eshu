@@ -64,6 +64,11 @@ actual_legs="$(yq -r '.jobs."trivy-image".strategy.matrix.include[] | select(.im
   printf 'expected:\n%s\nactual:\n%s\n' "${expected_legs}" "${actual_legs}" >&2
   exit 1
 }
+root_leg="$(yq -r '.jobs."trivy-image".strategy.matrix.include[] | select(.image == "eshu") | [.repository, .tag_style] | @tsv' "${security_workflow}")"
+[[ "${root_leg}" == "$(printf 'eshu-hq/eshu\tauto')" ]] || {
+  echo "FAIL: trivy-image root leg is not repository eshu-hq/eshu with tag_style auto: ${root_leg}" >&2
+  exit 1
+}
 # The resolve step forwards the leg's matrix values into the resolver:
 # REPOSITORY selects which eshu-hq repo to resolve and TAG_STYLE selects
 # the tag scheme, mirroring the matrix legs pinned above. Without this tie
