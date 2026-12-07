@@ -52,16 +52,40 @@ ORDER BY fact.fact_kind ASC, raw_identity ASC, fact.fact_id ASC
 // boundary so stale caller input cannot widen the join.
 //
 // Terraform stores the provider-native identity inside attributes under a
-// provider-specific key (AWS arn, Azure id, GCP self_link or id). To avoid
-// scanning every active terraform_state_resource row across hundreds of state
-// scopes, state_identity_matches splits into two mutually exclusive LATERAL
-// arms using the #7666 OFFSET 0 + MATERIALIZED fence:
-//   - GCP (//%) and Azure (/subscriptions/%, lower-folded) probe migration 441
+// provider-specific key (AWS arn, GCP self_link or id, Azure id). Checking
+// self_link before id avoids shadowing real google_compute_* /
+// google_container_* self_link URLs with short Terraform id paths
+// (projects/...), while normalizing real Google API URLs
+// (https://www.googleapis.com/<svc>/<ver>/<rest> and
+// https://<svc>.googleapis.com/<ver>/<rest>) onto Cloud Asset Inventory
+// //<svc>.googleapis.com/<rest> form so both the index key and returned
+// native_identity match observed CAI full_resource_name values.
+//
+// To avoid scanning every active terraform_state_resource row across hundreds
+// of state scopes, state_identity_matches splits into two mutually exclusive
+// LATERAL arms using the #7666 OFFSET 0 + MATERIALIZED fence:
+//   - GCP (//%, including normalized Google self_link URLs) and Azure
+//     (/subscriptions/%, lower-folded) probe migration 441
 //     (fact_records_terraform_state_resource_multicloud_identity_idx).
 //   - AWS ARNs probe migration 180 (fact_records_terraform_state_resource_arn_idx).
 //
 // Both arms exclude tombstones and Terraform data sources (mode = 'data').
-const listActiveStateResourcesForMultiCloudIdentitiesQuery = `
+const (
+	terraformStateRawMultiCloudIdentitySQL = `COALESCE(
+                NULLIF(btrim(fact.payload->'attributes'->>'arn'), ''),
+                NULLIF(btrim(fact.payload->'attributes'->>'self_link'), ''),
+                NULLIF(btrim(fact.payload->'attributes'->>'id'), '')
+            )`
+	terraformStateNormalizedMultiCloudGCPIdentitySQL = `regexp_replace(
+                regexp_replace(
+                    ` + terraformStateRawMultiCloudIdentitySQL + `,
+                    '^https://www\.googleapis\.com/([a-z0-9-]+)/(?:v[0-9a-zA-Z_-]+|alpha|beta)/(.+)$',
+                    '//\1.googleapis.com/\2'
+                ),
+                '^https://((?!www\.)[a-z0-9-]+)\.googleapis\.com/(?:v[0-9a-zA-Z_-]+|alpha|beta)/(.+)$',
+                '//\1.googleapis.com/\2'
+            )`
+	listActiveStateResourcesForMultiCloudIdentitiesQuery = `
 WITH requested_identities AS MATERIALIZED (
     SELECT DISTINCT
         btrim(value) AS identity,
@@ -90,44 +114,20 @@ state_identity_matches AS MATERIALIZED (
             fact.scope_id,
             fact.generation_id,
             fact.payload,
-            COALESCE(
-                NULLIF(btrim(fact.payload->'attributes'->>'arn'), ''),
-                NULLIF(btrim(fact.payload->'attributes'->>'id'), ''),
-                NULLIF(btrim(fact.payload->'attributes'->>'self_link'), '')
-            ) AS native_identity
+            ` + terraformStateNormalizedMultiCloudGCPIdentitySQL + ` AS native_identity
         FROM fact_records AS fact
         WHERE fact.fact_kind = 'terraform_state_resource'
           AND fact.is_tombstone = FALSE
           AND COALESCE(NULLIF(btrim(fact.payload->>'mode'), ''), 'managed') = 'managed'
           AND (
-              lower(COALESCE(
-                  NULLIF(btrim(fact.payload->'attributes'->>'arn'), ''),
-                  NULLIF(btrim(fact.payload->'attributes'->>'id'), ''),
-                  NULLIF(btrim(fact.payload->'attributes'->>'self_link'), '')
-              )) LIKE '/subscriptions/%'
-              OR COALESCE(
-                  NULLIF(btrim(fact.payload->'attributes'->>'arn'), ''),
-                  NULLIF(btrim(fact.payload->'attributes'->>'id'), ''),
-                  NULLIF(btrim(fact.payload->'attributes'->>'self_link'), '')
-              ) LIKE '//%'
+              lower(` + terraformStateRawMultiCloudIdentitySQL + `) LIKE '/subscriptions/%'
+              OR ` + terraformStateNormalizedMultiCloudGCPIdentitySQL + ` LIKE '//%'
           )
           AND (
               CASE
-                  WHEN lower(COALESCE(
-                      NULLIF(btrim(fact.payload->'attributes'->>'arn'), ''),
-                      NULLIF(btrim(fact.payload->'attributes'->>'id'), ''),
-                      NULLIF(btrim(fact.payload->'attributes'->>'self_link'), '')
-                  )) LIKE '/subscriptions/%'
-                  THEN lower(COALESCE(
-                      NULLIF(btrim(fact.payload->'attributes'->>'arn'), ''),
-                      NULLIF(btrim(fact.payload->'attributes'->>'id'), ''),
-                      NULLIF(btrim(fact.payload->'attributes'->>'self_link'), '')
-                  ))
-                  ELSE COALESCE(
-                      NULLIF(btrim(fact.payload->'attributes'->>'arn'), ''),
-                      NULLIF(btrim(fact.payload->'attributes'->>'id'), ''),
-                      NULLIF(btrim(fact.payload->'attributes'->>'self_link'), '')
-                  )
+                  WHEN lower(` + terraformStateRawMultiCloudIdentitySQL + `) LIKE '/subscriptions/%'
+                  THEN lower(` + terraformStateRawMultiCloudIdentitySQL + `)
+                  ELSE ` + terraformStateNormalizedMultiCloudGCPIdentitySQL + `
               END
           ) = req.match_key
         OFFSET 0
@@ -171,3 +171,4 @@ JOIN ingestion_scopes AS scope
  AND scope.active_generation_id = state.generation_id
 ORDER BY state.native_identity ASC, state.scope_id ASC, state.payload->>'address' ASC, state.fact_id ASC
 `
+)

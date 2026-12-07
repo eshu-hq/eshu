@@ -112,6 +112,7 @@ func MaterializationDomainDefinition() reducercontract.DomainDefinition {
 type Handler struct {
 	FactLoader           factload.FactLoader
 	StateARNLookup       StateARNLookup
+	StateNodeExistence   StateNodeExistenceLookup
 	EdgeWriter           AppliedAsEdgeWriter
 	ReadinessLookup      gpphase.ReadinessLookup
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
@@ -127,10 +128,11 @@ type cloudCandidate struct {
 }
 
 type tfstateCloudTally struct {
-	materialized int
-	unmanaged    int
-	ambiguous    int
-	skipped      int
+	materialized          int
+	unmanaged             int
+	ambiguous             int
+	skipped               int
+	sourceNotMaterialized int
 }
 
 // Handle processes one DomainTerraformStateCloudMaterialization reducer intent.
@@ -218,6 +220,10 @@ func (h Handler) Handle(
 	}
 
 	rows, tally := buildAppliedAsRows(candidates, skippedCount, matchesByARN)
+	rows, tally, err = h.filterRowsToExistingStateNodes(ctx, rows, tally)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
 	extractDuration := time.Since(extractStart)
 
 	skipRetract, err := h.shouldSkipRetract(ctx, intent)
@@ -261,16 +267,63 @@ func (h Handler) Handle(
 		Domain:   reducercontract.DomainTerraformStateCloudMaterialization,
 		Status:   reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf(
-			"materialized %d APPLIED_AS edge(s); %d unmanaged; %d ambiguous; %d skipped; %d input_invalid fact(s) quarantined",
+			"materialized %d APPLIED_AS edge(s); %d unmanaged; %d ambiguous; %d skipped (%d source_not_materialized); %d input_invalid fact(s) quarantined",
 			tally.materialized,
 			tally.unmanaged,
 			tally.ambiguous,
 			tally.skipped,
+			tally.sourceNotMaterialized,
 			inputInvalidCount,
 		),
 		CanonicalWrites: len(rows),
 		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
+}
+
+// filterRowsToExistingStateNodes queries StateNodeExistence for every distinct
+// candidate source_uid and reclassifies rows whose TerraformStateResource node
+// is absent in Neo4j as skipped (source_not_materialized) before any retract,
+// write, metric, CanonicalWrites, or evidence summary reads rows/tally. A nil
+// StateNodeExistence (test wiring) or empty rows slice is a no-op passthrough.
+func (h Handler) filterRowsToExistingStateNodes(
+	ctx context.Context,
+	rows []map[string]any,
+	tally tfstateCloudTally,
+) ([]map[string]any, tfstateCloudTally, error) {
+	if len(rows) == 0 || h.StateNodeExistence == nil {
+		return rows, tally, nil
+	}
+
+	seen := make(map[string]struct{}, len(rows))
+	sourceUIDs := make([]string, 0, len(rows))
+	for _, row := range rows {
+		uid, _ := row["source_uid"].(string)
+		if uid == "" {
+			continue
+		}
+		if _, dup := seen[uid]; dup {
+			continue
+		}
+		seen[uid] = struct{}{}
+		sourceUIDs = append(sourceUIDs, uid)
+	}
+	existing, err := h.StateNodeExistence.ExistingTerraformStateResourceUIDs(ctx, sourceUIDs)
+	if err != nil {
+		return nil, tally, fmt.Errorf("check terraform state resource node existence: %w", err)
+	}
+
+	presentRows := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		sourceUID, _ := row["source_uid"].(string)
+		if _, ok := existing[sourceUID]; ok {
+			presentRows = append(presentRows, row)
+			continue
+		}
+		tally.materialized--
+		tally.skipped++
+		tally.sourceNotMaterialized++
+	}
+	return presentRows, tally, nil
 }
 
 func (h Handler) primaryTargetNodesReady(intent reducercontract.Intent) bool {
@@ -353,6 +406,7 @@ func (h Handler) logCompletion(
 		slog.Int("unmanaged_count", tally.unmanaged),
 		slog.Int("ambiguous_count", tally.ambiguous),
 		slog.Int("skipped_count", tally.skipped),
+		slog.Int("source_not_materialized_count", tally.sourceNotMaterialized),
 		slog.Int("input_invalid_count", inputInvalidCount),
 		slog.Bool("skip_retract", skipRetract),
 		slog.Int64("load_ms", loadDuration.Milliseconds()),

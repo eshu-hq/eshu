@@ -521,7 +521,7 @@ import (
 // indexes concurrently (465 = 459 + 6).
 // 441 (#12219) adds fact_records_terraform_state_resource_multicloud_identity_idx (466 = 465 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "9d95cd76dd40d813bea678fca9a389c9907ce4ffd4c549e482699968f2c8767f"
+	goldenBootstrapDefinitionsDigest = "0c698abc3b9d3504d4c88637936965133b0ad97c35e992dc84cb0b3b05f3ef42"
 	goldenBootstrapDefinitionsCount  = 466
 )
 

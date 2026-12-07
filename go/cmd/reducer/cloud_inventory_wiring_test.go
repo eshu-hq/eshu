@@ -4,10 +4,12 @@
 package main
 
 import (
+	"context"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/graphowner"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
@@ -40,11 +42,23 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 		FactLoader:                   postgres.NewFactStore(nil),
 		AppliedAsEdgeWriter:          writers.appliedAsEdge,
 		TerraformStateCloudARNLookup: stateLookup,
+		TerraformStateNodeExistence:  tfstatecloud.GraphStateNodeExistenceLookup{Graph: stubCypherReader{}},
 	})
 	if err != nil {
 		t.Fatalf("NewDefaultRegistry: %v", err)
 	}
-	if _, ok := reg.Definition(reducer.DomainTerraformStateCloudMaterialization); !ok {
+	def, ok := reg.Definition(reducer.DomainTerraformStateCloudMaterialization)
+	if !ok {
 		t.Fatalf("missing domain %s from NewDefaultRegistry", reducer.DomainTerraformStateCloudMaterialization)
+	}
+	h, ok := def.Handler.(tfstatecloud.Handler)
+	if !ok {
+		t.Fatalf("handler type = %T, want tfstatecloud.Handler", def.Handler)
+	}
+	if h.StateNodeExistence == nil {
+		t.Fatal("tfstatecloud.Handler.StateNodeExistence = nil, want non-nil GraphStateNodeExistenceLookup")
+	}
+	if _, err := h.StateNodeExistence.ExistingTerraformStateResourceUIDs(context.Background(), []string{"tsr-1"}); err != nil {
+		t.Fatalf("ExistingTerraformStateResourceUIDs() error = %v", err)
 	}
 }

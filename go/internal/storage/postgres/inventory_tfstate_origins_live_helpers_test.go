@@ -103,13 +103,17 @@ SELECT 'mc-tf:' || i || ':' || g || ':' || j, 'state_snapshot:s3:mc-h' || i, 'mc
            'attributes', jsonb_build_object('arn', 'arn:aws:s3:::mc-b-' || i || '-' || j, 'id', 'mc-b-' || i || '-' || j))
          WHEN j %% 8 = 2 THEN jsonb_build_object(
            'address', 'google_compute_instance.vm' || j, 'type', 'google_compute_instance', 'mode', 'managed',
-           'attributes', jsonb_build_object('self_link', '//compute.googleapis.com/projects/proj-1/zones/us-central1-a/instances/vm-' || i || '-' || j))
+           'attributes', jsonb_build_object(
+             'id', 'projects/proj-1/zones/us-central1-a/instances/vm-' || i || '-' || j,
+             'self_link', 'https://www.googleapis.com/compute/v1/projects/proj-1/zones/us-central1-a/instances/vm-' || i || '-' || j))
          WHEN j %% 8 = 4 THEN jsonb_build_object(
            'address', 'azurerm_virtual_machine.az' || j, 'type', 'azurerm_virtual_machine', 'mode', 'managed',
            'attributes', jsonb_build_object('id', '/subscriptions/sub-1/resourceGroups/rg-' || i || '/providers/Microsoft.Compute/virtualMachines/vm-' || j))
          WHEN j %% 8 = 6 THEN jsonb_build_object(
            'address', 'data.google_compute_instance.d' || j, 'type', 'google_compute_instance', 'mode', 'data',
-           'attributes', jsonb_build_object('self_link', '//compute.googleapis.com/projects/proj-1/zones/us-central1-a/instances/vm-' || i || '-2'))
+           'attributes', jsonb_build_object(
+             'id', 'projects/proj-1/zones/us-central1-a/instances/vm-' || i || '-2',
+             'self_link', 'https://www.googleapis.com/compute/v1/projects/proj-1/zones/us-central1-a/instances/vm-' || i || '-2'))
          ELSE jsonb_build_object(
            'address', 'random_id.r' || j, 'type', 'random_id', 'mode', 'managed',
            'attributes', jsonb_build_object('id', 'rand-' || i || '-' || j))
@@ -181,6 +185,57 @@ func sortedStringKeys(m map[string]struct{}) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+func explainCloudInventoryStateQueryText(
+	t *testing.T,
+	ctx context.Context,
+	database *sql.DB,
+	stmtName string,
+	query string,
+	encodedParam string,
+	generic bool,
+) string {
+	t.Helper()
+	conn, err := database.Conn(ctx)
+	if err != nil {
+		t.Fatalf("pin connection: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	statement := "EXPLAIN (ANALYZE, BUFFERS) " + query
+	args := []any{encodedParam}
+	if generic {
+		if _, err := conn.ExecContext(ctx, fmt.Sprintf("PREPARE %s(jsonb) AS %s", stmtName, query)); err != nil {
+			t.Fatalf("prepare %s: %v", stmtName, err)
+		}
+		defer func() { _, _ = conn.ExecContext(context.Background(), "DEALLOCATE "+stmtName) }()
+		if _, err := conn.ExecContext(ctx, "SET plan_cache_mode = force_generic_plan"); err != nil {
+			t.Fatalf("force generic plan: %v", err)
+		}
+		defer func() { _, _ = conn.ExecContext(context.Background(), "RESET plan_cache_mode") }()
+		statement = fmt.Sprintf("EXPLAIN (ANALYZE, BUFFERS) EXECUTE %s(%s)", stmtName, awsDriftQuoteLiteral(encodedParam))
+		args = nil
+	}
+
+	rows, err := conn.QueryContext(ctx, statement, args...)
+	if err != nil {
+		t.Fatalf("explain text %s (generic=%t): %v", stmtName, generic, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var lines []string
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatalf("scan explain text %s (generic=%t): %v", stmtName, generic, err)
+		}
+		lines = append(lines, line)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate explain text %s (generic=%t): %v", stmtName, generic, err)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func explainCloudInventoryStateQuery(

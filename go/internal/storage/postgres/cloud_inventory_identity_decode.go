@@ -470,16 +470,19 @@ func dedupeActiveStateMatches(matches []reducertfstatecloud.ActiveStateARNMatch)
 
 func cloudInventoryMatchKeyForProvider(provider, rawIdentity string) string {
 	trimmed := strings.TrimSpace(rawIdentity)
-	if provider == cloudinventory.ProviderAzure || strings.HasPrefix(strings.ToLower(trimmed), "/subscriptions/") {
+	if provider == cloudinventory.ProviderAzure || strings.HasPrefix(strings.ToLower(trimmed), azureStateIdentityPrefix) {
 		return strings.ToLower(trimmed)
+	}
+	if provider == cloudinventory.ProviderGCP {
+		return normalizeTerraformGCPIdentity(trimmed)
 	}
 	return trimmed
 }
 
 func cloudInventoryMatchKey(identity string) string {
 	trimmed := strings.TrimSpace(identity)
-	if strings.HasPrefix(strings.ToLower(trimmed), "/subscriptions/") {
+	if strings.HasPrefix(strings.ToLower(trimmed), azureStateIdentityPrefix) {
 		return strings.ToLower(trimmed)
 	}
-	return trimmed
+	return normalizeTerraformGCPIdentity(trimmed)
 }

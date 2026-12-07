@@ -272,10 +272,13 @@ type DefaultHandlers struct {
 	// so edges never resolve against an uncommitted source.
 	CloudResourceContainerImageEdgeWriter awscloud.CloudResourceContainerImageEdgeWriter
 
-	// AppliedAsEdgeWriter and TerraformStateCloudARNLookup wire
-	// DomainTerraformStateCloudMaterialization (#12219).
+	// AppliedAsEdgeWriter, TerraformStateCloudARNLookup, and
+	// TerraformStateNodeExistence wire DomainTerraformStateCloudMaterialization
+	// (#12219). TerraformStateNodeExistence is optional for unit test wiring
+	// (nil keeps passthrough), while production wires the graph-backed lookup.
 	AppliedAsEdgeWriter          tfstatecloud.AppliedAsEdgeWriter
 	TerraformStateCloudARNLookup tfstatecloud.StateARNLookup
+	TerraformStateNodeExistence  tfstatecloud.StateNodeExistenceLookup
 
 	// RefreshAffectedGraph runs the value-flow refresh emit gate (issue #6785)
 	// over each producer's committed keys. The four producer handlers consult

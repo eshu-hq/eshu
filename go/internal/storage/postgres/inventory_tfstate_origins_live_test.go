@@ -41,8 +41,15 @@ func TestCloudInventoryTFStateOriginsLive(t *testing.T) {
 		awsAppliedOnlyARN    = "arn:aws:s3:::origins-aws-applied-only"
 		awsDataOnlyARN       = "arn:aws:s3:::origins-aws-data-only"
 		awsManagedPlusData   = "arn:aws:s3:::origins-aws-managed-plus-data"
-		gcpDeclaredSelfLink  = "//compute.googleapis.com/projects/proj-live/zones/us-central1-a/instances/vpc-prod"
-		gcpDataOnlySelfLink  = "//compute.googleapis.com/projects/proj-live/zones/us-central1-a/instances/data-only"
+		gcpDeclaredCAIName   = "//compute.googleapis.com/projects/proj-live/zones/us-central1-a/instances/vpc-prod"
+		gcpDeclaredSelfLink  = "https://www.googleapis.com/compute/v1/projects/proj-live/zones/us-central1-a/instances/vpc-prod"
+		gcpDeclaredStateID   = "projects/proj-live/zones/us-central1-a/instances/vpc-prod"
+		gcpGKECAIName        = "//container.googleapis.com/projects/proj-live/locations/us-central1/clusters/prod"
+		gcpGKESelfLink       = "https://container.googleapis.com/v1/projects/proj-live/locations/us-central1/clusters/prod"
+		gcpGKEStateID        = "projects/proj-live/locations/us-central1/clusters/prod"
+		gcpDataOnlyCAIName   = "//compute.googleapis.com/projects/proj-live/zones/us-central1-a/instances/data-only"
+		gcpDataOnlySelfLink  = "https://www.googleapis.com/compute/v1/projects/proj-live/zones/us-central1-a/instances/data-only"
+		gcpDataOnlyStateID   = "projects/proj-live/zones/us-central1-a/instances/data-only"
 		azureDeclaredARM     = "/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/rg-live/providers/Microsoft.Resources/resourceGroups/rg-live"
 		azureManagedPlusData = "/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/rg-live/providers/Microsoft.Storage/storageAccounts/sa1"
 		azureDataMixedCase   = "/SUBSCRIPTIONS/11111111-2222-3333-4444-555555555555/resourceGroups/rg-live/providers/Microsoft.Storage/storageAccounts/sa1"
@@ -60,7 +67,7 @@ func TestCloudInventoryTFStateOriginsLive(t *testing.T) {
 		},
 		{
 			factID: "f-st-gcp-decl", address: `module.net.google_compute_instance.vpc["prod"]`, mode: "managed", resType: "google_compute_instance",
-			attributes: map[string]any{"self_link": gcpDeclaredSelfLink},
+			attributes: map[string]any{"id": gcpDeclaredStateID, "self_link": gcpDeclaredSelfLink},
 		},
 		{
 			factID: "f-st-az-decl", address: "azurerm_resource_group.rg[key:abc123]", mode: "managed", resType: "azurerm_resource_group",
@@ -78,7 +85,7 @@ func TestCloudInventoryTFStateOriginsLive(t *testing.T) {
 		},
 		{
 			factID: "f-st-gcp-dataonly", address: "data.google_compute_instance.ref", mode: "data", resType: "google_compute_instance",
-			attributes: map[string]any{"self_link": gcpDataOnlySelfLink},
+			attributes: map[string]any{"id": gcpDataOnlyStateID, "self_link": gcpDataOnlySelfLink},
 		},
 		{
 			factID: "f-st-az-dshare", address: "data.azurerm_storage_account.sa1", mode: "data", resType: "azurerm_storage_account",
@@ -89,6 +96,10 @@ func TestCloudInventoryTFStateOriginsLive(t *testing.T) {
 		{
 			factID: "f-st-aws-applied", address: "aws_s3_bucket.unbacked", mode: "managed", resType: "aws_s3_bucket",
 			attributes: map[string]any{"arn": awsAppliedOnlyARN},
+		},
+		{
+			factID: "f-st-gcp-gke", address: "google_container_cluster.prod", mode: "managed", resType: "google_container_cluster",
+			attributes: map[string]any{"id": gcpGKEStateID, "self_link": gcpGKESelfLink},
 		},
 		{
 			factID: "f-st-az-mshare", address: "azurerm_storage_account.sa1", mode: "managed", resType: "azurerm_storage_account",
@@ -133,8 +144,9 @@ func TestCloudInventoryTFStateOriginsLive(t *testing.T) {
 		{factID: "obs-aws-data", factKind: cloud.AWSResourceFactKind, payload: fmt.Sprintf(`{"arn":%q,"resource_type":"aws_s3_bucket","account_id":"122190001111","resource_id":"aws-data","region":"us-east-1"}`, awsDataOnlyARN)},
 		{factID: "obs-aws-mdata", factKind: cloud.AWSResourceFactKind, payload: fmt.Sprintf(`{"arn":%q,"resource_type":"aws_s3_bucket","account_id":"122190001111","resource_id":"aws-md","region":"us-east-1"}`, awsManagedPlusData)},
 		{factID: "obs-aws-obs", factKind: cloud.AWSResourceFactKind, payload: fmt.Sprintf(`{"arn":%q,"resource_type":"aws_s3_bucket","account_id":"122190001111","resource_id":"aws-obs","region":"us-east-1"}`, observedOnlyARN)},
-		{factID: "obs-gcp-decl", factKind: cloud.GCPCloudResourceFactKind, payload: fmt.Sprintf(`{"full_resource_name":%q,"asset_type":"compute.googleapis.com/Instance","project_id":"proj-live"}`, gcpDeclaredSelfLink)},
-		{factID: "obs-gcp-data", factKind: cloud.GCPCloudResourceFactKind, payload: fmt.Sprintf(`{"full_resource_name":%q,"asset_type":"compute.googleapis.com/Instance","project_id":"proj-live"}`, gcpDataOnlySelfLink)},
+		{factID: "obs-gcp-decl", factKind: cloud.GCPCloudResourceFactKind, payload: fmt.Sprintf(`{"full_resource_name":%q,"asset_type":"compute.googleapis.com/Instance","project_id":"proj-live"}`, gcpDeclaredCAIName)},
+		{factID: "obs-gcp-gke", factKind: cloud.GCPCloudResourceFactKind, payload: fmt.Sprintf(`{"full_resource_name":%q,"asset_type":"container.googleapis.com/Cluster","project_id":"proj-live"}`, gcpGKECAIName)},
+		{factID: "obs-gcp-data", factKind: cloud.GCPCloudResourceFactKind, payload: fmt.Sprintf(`{"full_resource_name":%q,"asset_type":"compute.googleapis.com/Instance","project_id":"proj-live"}`, gcpDataOnlyCAIName)},
 		{factID: "obs-az-decl", factKind: cloud.AzureCloudResourceFactKind, payload: fmt.Sprintf(`{"arm_resource_id":%q,"resource_type":"microsoft.resources/resourcegroups","subscription_id":"11111111-2222-3333-4444-555555555555","location":"eastus"}`, azureDeclaredARM)},
 		{factID: "obs-az-mdata", factKind: cloud.AzureCloudResourceFactKind, payload: fmt.Sprintf(`{"arm_resource_id":%q,"resource_type":"microsoft.storage/storageaccounts","subscription_id":"11111111-2222-3333-4444-555555555555","location":"eastus"}`, azureManagedPlusData)},
 	})
@@ -153,12 +165,13 @@ func TestCloudInventoryTFStateOriginsLive(t *testing.T) {
 	expected := map[string]string{
 		awsDeclaredARN:       "declared",
 		awsManagedPlusData:   "declared",
-		gcpDeclaredSelfLink:  "declared",
+		gcpDeclaredCAIName:   "declared",
 		azureDeclaredARM:     "declared",
 		awsAppliedOnlyARN:    "applied",
+		gcpGKECAIName:        "applied",
 		azureManagedPlusData: "applied",
 		awsDataOnlyARN:       "observed",
-		gcpDataOnlySelfLink:  "observed",
+		gcpDataOnlyCAIName:   "observed",
 		observedOnlyARN:      "observed",
 	}
 	for id, wantOrigin := range expected {
@@ -209,9 +222,10 @@ func TestCloudInventoryTFStateMultiCloudIndexPlanAndScaleLive(t *testing.T) {
 				}
 
 				multiPlan := explainCloudInventoryStateQuery(t, ctx, database, "ci_multicloud_state", listActiveStateResourcesForMultiCloudIdentitiesQuery, string(encodedMulti), generic)
+				multiPlanText := explainCloudInventoryStateQueryText(t, ctx, database, "ci_multicloud_state_text", listActiveStateResourcesForMultiCloudIdentitiesQuery, string(encodedMulti), generic)
 				multiStats := collectCloudInventoryPlanStats(multiPlan, cloudInventoryMultiCloudStateIndexName)
-				t.Logf("[MultiCloud %s generic=%t] rows=%.0f want=%d index_used=%t index_rows=%.0f max_fact_loops=%.0f seq_scan=%t shared_buffers=%d budget=%d",
-					name, generic, multiPlan.ActualRows, fixture.wantMultiMatched, multiStats.indexUsed, multiStats.indexRows, multiStats.maxFactLoops, multiStats.seqScanFacts, multiStats.sharedBuffers, maxMultiBuffers)
+				t.Logf("[MultiCloud %s generic=%t] rows=%.0f want=%d index_used=%t index_rows=%.0f max_fact_loops=%.0f seq_scan=%t shared_buffers=%d budget=%d\n%s",
+					name, generic, multiPlan.ActualRows, fixture.wantMultiMatched, multiStats.indexUsed, multiStats.indexRows, multiStats.maxFactLoops, multiStats.seqScanFacts, multiStats.sharedBuffers, maxMultiBuffers, multiPlanText)
 				if int(multiPlan.ActualRows) != fixture.wantMultiMatched {
 					t.Errorf("multicloud generic=%t: rows=%.0f, want %d", generic, multiPlan.ActualRows, fixture.wantMultiMatched)
 				}
@@ -255,16 +269,18 @@ func TestCloudInventoryTFStateOriginsConcurrencyAndProducerConsumerLive(t *testi
 	ctx, database, targetDSN := openRepoReopenLiveTestDB(t)
 
 	const (
-		cloudScope = "cloud:conc-1"
-		cloudGen   = "gen-conc-1"
-		awsARN     = "arn:aws:s3:::conc-managed"
-		gcpLink    = "//compute.googleapis.com/projects/conc/zones/z/instances/vm1"
-		azureID    = "/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm1"
+		cloudScope  = "cloud:conc-1"
+		cloudGen    = "gen-conc-1"
+		awsARN      = "arn:aws:s3:::conc-managed"
+		gcpLink     = "//compute.googleapis.com/projects/conc/zones/z/instances/vm1"
+		gcpSelfLink = "https://www.googleapis.com/compute/v1/projects/conc/zones/z/instances/vm1"
+		gcpStateID  = "projects/conc/zones/z/instances/vm1"
+		azureID     = "/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm1"
 	)
 
 	stateScope, _ := seedStateSnapshotScopeWithResources(t, ctx, database, "conc-bucket", "conc.tfstate", "sg-conc-0", "lin-conc", []tfstateOriginStateSeed{
 		{factID: "c-st-aws", address: "aws_s3_bucket.conc", mode: "managed", resType: "aws_s3_bucket", attributes: map[string]any{"arn": awsARN}},
-		{factID: "c-st-gcp", address: "google_compute_instance.vm1", mode: "managed", resType: "google_compute_instance", attributes: map[string]any{"self_link": gcpLink}},
+		{factID: "c-st-gcp", address: "google_compute_instance.vm1", mode: "managed", resType: "google_compute_instance", attributes: map[string]any{"id": gcpStateID, "self_link": gcpSelfLink}},
 		{factID: "c-st-az", address: "azurerm_linux_virtual_machine.vm1", mode: "managed", resType: "azurerm_linux_virtual_machine", attributes: map[string]any{"id": azureID}},
 	})
 	seedCloudInventoryScopeAndFacts(t, ctx, database, cloudScope, cloudGen, []tfstateObservedFactSeed{
@@ -366,7 +382,7 @@ ON CONFLICT (work_item_id) DO UPDATE SET status = 'pending', lease_owner = NULL,
 			<-goStart
 			pairErrs <- activateNextStateSnapshotGeneration(ctx, producerConn, stateScope, prevGen, nextGen, "lin-conc", round+1, []tfstateOriginStateSeed{
 				{factID: fmt.Sprintf("r-%d-aws", round), address: addrPrefix + "aws_s3_bucket.conc", mode: mode, resType: "aws_s3_bucket", attributes: map[string]any{"arn": awsARN}},
-				{factID: fmt.Sprintf("r-%d-gcp", round), address: addrPrefix + "google_compute_instance.vm1", mode: mode, resType: "google_compute_instance", attributes: map[string]any{"self_link": gcpLink}},
+				{factID: fmt.Sprintf("r-%d-gcp", round), address: addrPrefix + "google_compute_instance.vm1", mode: mode, resType: "google_compute_instance", attributes: map[string]any{"id": gcpStateID, "self_link": gcpSelfLink}},
 				{factID: fmt.Sprintf("r-%d-az", round), address: addrPrefix + "azurerm_linux_virtual_machine.vm1", mode: mode, resType: "azurerm_linux_virtual_machine", attributes: map[string]any{"id": azureID}},
 			})
 		}()

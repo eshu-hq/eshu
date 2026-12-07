@@ -4,13 +4,13 @@
 
 ## Purpose and ownership boundary
 
-This package owns readiness gating against `gpphase.KeyspaceCloudResourceUID` (`canonical_nodes_committed`), candidate extraction from `aws_resource` and `ec2_instance_posture` envelopes, exact-only arbitration over active state matches, and per-generation retract/write orchestration. Graph Cypher generation lives in `internal/storage/cypher/cloud/tfstate`; Postgres state lookup lives in `internal/storage/postgres`.
+This package owns readiness gating against `gpphase.KeyspaceCloudResourceUID` (`canonical_nodes_committed`), candidate extraction from `aws_resource` and `ec2_instance_posture` envelopes, exact-only arbitration over active state matches, `:TerraformStateResource` node-existence verification (`StateNodeExistenceLookup` / `GraphStateNodeExistenceLookup`), and per-generation retract/write orchestration. Graph Cypher generation lives in `internal/storage/cypher/cloud/tfstate`; Postgres state lookup lives in `internal/storage/postgres`.
 
 ## Exported surface
 
 - `MaterializationDomainDefinition` returns the additive domain contract for `DomainTerraformStateCloudMaterialization`.
 - `Handler` reduces scope-generation intents into `APPLIED_AS` graph edge retracts and writes.
-- `ActiveStateARNMatch`, `StateARNLookup`, and `AppliedAsEdgeWriter` define the storage ports.
+- `ActiveStateARNMatch`, `StateARNLookup`, `StateNodeExistenceLookup`, `GraphQueryRunner`, `GraphStateNodeExistenceLookup`, and `AppliedAsEdgeWriter` define the storage ports and graph existence lookup.
 - `TerraformStateCloudNodesNotReadyFailureClass` names the non-counting retryable deferral class.
 
 ## Dependencies
@@ -19,12 +19,13 @@ Depends on `internal/facts`, `internal/facts/cloud`, `internal/facts/contract`, 
 
 ## Telemetry
 
-Emits `eshu_dp_tfstate_cloud_edges_total{outcome}` (`materialized`, `unmanaged`, `ambiguous`, `skipped`) and wraps runs in span `reducer.terraform_state_cloud_materialization`.
+Emits `eshu_dp_tfstate_cloud_edges_total{outcome}` (`materialized`, `unmanaged`, `ambiguous`, `skipped`) and wraps runs in span `reducer.terraform_state_cloud_materialization`. Structured completion logs include `source_not_materialized_count`.
 
 ## Gotchas and invariants
 
 - **Exact-only promotion**: zero `APPLIED_AS` edges are emitted when more than one active state scope or address claims the same ARN.
 - **No fabricated endpoints**: Cypher uses `MATCH (source:TerraformStateResource {uid}) MATCH (target:CloudResource {uid}) MERGE (source)-[rel:APPLIED_AS]->(target)`.
+- **Existence-checked writes and counts**: before retracting/writing or emitting metrics, `Handler` queries `StateNodeExistence` for every distinct `source_uid` and reclassifies absent cross-scope `:TerraformStateResource` nodes as `skipped` (`source_not_materialized`), excluding them from `WriteAppliedAsEdges`, `CanonicalWrites`, and `outcome="materialized"`.
 
 ## Verification
 

@@ -55,6 +55,7 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 		tfstateCloud.Handler = tfstatecloud.Handler{
 			FactLoader:           handlers.FactLoader,
 			StateARNLookup:       handlers.TerraformStateCloudARNLookup,
+			StateNodeExistence:   handlers.TerraformStateNodeExistence,
 			EdgeWriter:           handlers.AppliedAsEdgeWriter,
 			ReadinessLookup:      handlers.ReadinessLookup,
 			PriorGenerationCheck: handlers.PriorGenerationCheck,

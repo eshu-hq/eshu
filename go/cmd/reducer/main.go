@@ -29,6 +29,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/clock"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudasset"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/projection"
 	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
@@ -411,6 +412,7 @@ func buildReducerServiceWithLSNReader(
 		CloudResourceContainerImageEdgeWriter:              graphWriters.cloudResourceContainerImageEdge,
 		AppliedAsEdgeWriter:                                graphWriters.appliedAsEdge,
 		TerraformStateCloudARNLookup:                       tfstateCloudARNLookup,
+		TerraformStateNodeExistence:                        tfstatecloud.GraphStateNodeExistenceLookup{Graph: graphReader},
 		ContainerImageExistence:                            containerimage.GraphContainerImageExistenceLookup{Graph: graphReader},
 		GCPCloudResourceEdgeWriter:                         graphWriters.gcpCloudResourceEdge,
 		AzureCloudResourceEdgeWriter:                       graphWriters.azureCloudResourceEdge,

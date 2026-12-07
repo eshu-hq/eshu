@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -428,4 +429,192 @@ func TestTerraformStateCloudMaterializationRetryAndRetractionDeterminism(t *test
 	if len(writer.writes) != 2 {
 		t.Fatalf("gen-3 should perform zero edge writes, got %d", len(writer.writes))
 	}
+}
+
+type stubStateNodeExistenceLookup struct {
+	existing map[string]struct{}
+	calls    [][]string
+	err      error
+}
+
+func (s *stubStateNodeExistenceLookup) ExistingTerraformStateResourceUIDs(
+	_ context.Context,
+	uids []string,
+) (map[string]struct{}, error) {
+	s.calls = append(s.calls, append([]string(nil), uids...))
+	if s.err != nil {
+		return nil, s.err
+	}
+	return s.existing, nil
+}
+
+// TestTerraformStateCloudMaterializationSkipsAbsentStateNodes is the
+// fail-before/pass-after regression proof for PR #12267 P1: when Postgres
+// returns an active terraform_state_resource match whose :TerraformStateResource
+// node is absent in Neo4j, WriteAppliedAsEdges's two-MATCH-MERGE silently
+// writes 0 edges. The handler must query StateNodeExistence before writing,
+// reclassify missing source UIDs as skipped (source_not_materialized), exclude
+// them from WriteAppliedAsEdges and CanonicalWrites, and increment outcome=skipped
+// instead of outcome=materialized.
+func TestTerraformStateCloudMaterializationSkipsAbsentStateNodes(t *testing.T) {
+	t.Parallel()
+
+	const (
+		awsScope   = "aws:111111111111:us-east-1:all"
+		genID      = "gen-aws-missing-state"
+		presentARN = "arn:aws:s3:::present-bucket"
+		absentARN  = "arn:aws:s3:::absent-bucket"
+	)
+	presentSourceUID := expectedStateUID("state_snapshot:s3:b1", "lin-1", "aws_s3_bucket.present")
+	absentSourceUID := expectedStateUID("state_snapshot:s3:b2", "lin-2", "aws_s3_bucket.absent")
+
+	t.Run("all_sources_absent", func(t *testing.T) {
+		t.Parallel()
+
+		inst, reader := newTestInstruments(t)
+		writer := &recordingEdgeWriter{}
+		existence := &stubStateNodeExistenceLookup{existing: map[string]struct{}{}}
+		intent := reducercontract.Intent{
+			IntentID:     "intent-all-absent",
+			ScopeID:      awsScope,
+			GenerationID: genID,
+			Domain:       reducercontract.DomainTerraformStateCloudMaterialization,
+			EntityKeys:   []string{"aws_resource_materialization:" + awsScope},
+		}
+		handler := Handler{
+			FactLoader: &stubFactLoader{
+				envelopes: []facts.Envelope{
+					awsResourceFact("f-absent", "111111111111", "us-east-1", "aws_s3_bucket", "absent-bucket", absentARN),
+				},
+			},
+			StateARNLookup: &stubARNMatchLookup{
+				matches: []ActiveStateARNMatch{
+					{ARN: absentARN, StateScopeID: "state_snapshot:s3:b2", StateGenerationID: "sg-2", Address: "aws_s3_bucket.absent", ResourceType: "aws_s3_bucket", Lineage: "lin-2"},
+				},
+			},
+			StateNodeExistence:   existence,
+			EdgeWriter:           writer,
+			ReadinessLookup:      readyLookupFor(intent),
+			PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return true, nil },
+			Instruments:          inst,
+		}
+
+		res, err := handler.Handle(context.Background(), intent)
+		if err != nil {
+			t.Fatalf("Handle() error = %v", err)
+		}
+		if res.CanonicalWrites != 0 {
+			t.Fatalf("CanonicalWrites = %d, want 0 when source node is absent", res.CanonicalWrites)
+		}
+		if len(writer.writes) != 0 {
+			t.Fatalf("WriteAppliedAsEdges calls = %d, want 0 when all source nodes are absent", len(writer.writes))
+		}
+		if len(existence.calls) != 1 || !reflect.DeepEqual(existence.calls[0], []string{absentSourceUID}) {
+			t.Fatalf("StateNodeExistence calls = %#v, want [[%q]]", existence.calls, absentSourceUID)
+		}
+		if got := counterSumForOutcome(t, reader, OutcomeMaterialized); got != 0 {
+			t.Fatalf("materialized metric = %d, want 0", got)
+		}
+		if got := counterSumForOutcome(t, reader, OutcomeSkipped); got != 1 {
+			t.Fatalf("skipped metric = %d, want 1", got)
+		}
+		if !strings.Contains(res.EvidenceSummary, "1 source_not_materialized") {
+			t.Fatalf("EvidenceSummary = %q, want mention of 1 source_not_materialized", res.EvidenceSummary)
+		}
+	})
+
+	t.Run("mixed_present_and_absent_sources", func(t *testing.T) {
+		t.Parallel()
+
+		inst, reader := newTestInstruments(t)
+		writer := &recordingEdgeWriter{}
+		existence := &stubStateNodeExistenceLookup{
+			existing: map[string]struct{}{presentSourceUID: {}},
+		}
+		intent := reducercontract.Intent{
+			IntentID:     "intent-mixed",
+			ScopeID:      awsScope,
+			GenerationID: genID,
+			Domain:       reducercontract.DomainTerraformStateCloudMaterialization,
+			EntityKeys:   []string{"aws_resource_materialization:" + awsScope},
+		}
+		handler := Handler{
+			FactLoader: &stubFactLoader{
+				envelopes: []facts.Envelope{
+					awsResourceFact("f-present", "111111111111", "us-east-1", "aws_s3_bucket", "present-bucket", presentARN),
+					awsResourceFact("f-absent", "111111111111", "us-east-1", "aws_s3_bucket", "absent-bucket", absentARN),
+				},
+			},
+			StateARNLookup: &stubARNMatchLookup{
+				matches: []ActiveStateARNMatch{
+					{ARN: presentARN, StateScopeID: "state_snapshot:s3:b1", StateGenerationID: "sg-1", Address: "aws_s3_bucket.present", ResourceType: "aws_s3_bucket", Lineage: "lin-1"},
+					{ARN: absentARN, StateScopeID: "state_snapshot:s3:b2", StateGenerationID: "sg-2", Address: "aws_s3_bucket.absent", ResourceType: "aws_s3_bucket", Lineage: "lin-2"},
+				},
+			},
+			StateNodeExistence:   existence,
+			EdgeWriter:           writer,
+			ReadinessLookup:      readyLookupFor(intent),
+			PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return true, nil },
+			Instruments:          inst,
+		}
+
+		res, err := handler.Handle(context.Background(), intent)
+		if err != nil {
+			t.Fatalf("Handle() error = %v", err)
+		}
+		if res.CanonicalWrites != 1 {
+			t.Fatalf("CanonicalWrites = %d, want 1", res.CanonicalWrites)
+		}
+		if len(writer.writes) != 1 || len(writer.writes[0].rows) != 1 || writer.writes[0].rows[0]["source_uid"] != presentSourceUID {
+			t.Fatalf("writes = %#v, want 1 row for present source %q", writer.writes, presentSourceUID)
+		}
+		if got := counterSumForOutcome(t, reader, OutcomeMaterialized); got != 1 {
+			t.Fatalf("materialized metric = %d, want 1", got)
+		}
+		if got := counterSumForOutcome(t, reader, OutcomeSkipped); got != 1 {
+			t.Fatalf("skipped metric = %d, want 1", got)
+		}
+		if !strings.Contains(res.EvidenceSummary, "1 source_not_materialized") {
+			t.Fatalf("EvidenceSummary = %q, want mention of 1 source_not_materialized", res.EvidenceSummary)
+		}
+	})
+
+	t.Run("existence_lookup_error_propagates_before_retract_or_write", func(t *testing.T) {
+		t.Parallel()
+
+		writer := &recordingEdgeWriter{}
+		sentinel := errors.New("neo4j lookup timeout")
+		existence := &stubStateNodeExistenceLookup{err: sentinel}
+		intent := reducercontract.Intent{
+			IntentID:     "intent-err",
+			ScopeID:      awsScope,
+			GenerationID: genID,
+			Domain:       reducercontract.DomainTerraformStateCloudMaterialization,
+			EntityKeys:   []string{"aws_resource_materialization:" + awsScope},
+		}
+		handler := Handler{
+			FactLoader: &stubFactLoader{
+				envelopes: []facts.Envelope{
+					awsResourceFact("f-present", "111111111111", "us-east-1", "aws_s3_bucket", "present-bucket", presentARN),
+				},
+			},
+			StateARNLookup: &stubARNMatchLookup{
+				matches: []ActiveStateARNMatch{
+					{ARN: presentARN, StateScopeID: "state_snapshot:s3:b1", StateGenerationID: "sg-1", Address: "aws_s3_bucket.present", ResourceType: "aws_s3_bucket", Lineage: "lin-1"},
+				},
+			},
+			StateNodeExistence:   existence,
+			EdgeWriter:           writer,
+			ReadinessLookup:      readyLookupFor(intent),
+			PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return true, nil },
+		}
+
+		_, err := handler.Handle(context.Background(), intent)
+		if !errors.Is(err, sentinel) {
+			t.Fatalf("Handle() error = %v, want wrapped %v", err, sentinel)
+		}
+		if len(writer.retracts) != 0 || len(writer.writes) != 0 {
+			t.Fatalf("expected zero retracts or writes on existence error, got retracts=%d writes=%d", len(writer.retracts), len(writer.writes))
+		}
+	})
 }

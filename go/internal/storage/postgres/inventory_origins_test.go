@@ -378,7 +378,9 @@ func TestFactRecordsTerraformStateResourceMultiCloudIdentityIndexMatchesProbe(t 
 	for _, want := range []string{
 		"CREATE INDEX CONCURRENTLY IF NOT EXISTS fact_records_terraform_state_resource_multicloud_identity_idx ON fact_records",
 		"WHERE fact_kind = 'terraform_state_resource' AND is_tombstone = FALSE AND COALESCE(NULLIF(btrim(payload->>'mode'), ''), 'managed') = 'managed'",
-		"LIKE '/subscriptions/%' OR COALESCE(",
+		"NULLIF(btrim(payload->'attributes'->>'self_link'), ''), NULLIF(btrim(payload->'attributes'->>'id'), '')",
+		"regexp_replace(",
+		"LIKE '/subscriptions/%' OR regexp_replace(",
 		"LIKE '//%'",
 	} {
 		if !strings.Contains(compactMigration, want) {
@@ -391,6 +393,8 @@ func TestFactRecordsTerraformStateResourceMultiCloudIdentityIndexMatchesProbe(t 
 		"requested_identities AS MATERIALIZED (",
 		"state_identity_matches AS MATERIALIZED (",
 		"WHERE fact.fact_kind = 'terraform_state_resource' AND fact.is_tombstone = FALSE AND COALESCE(NULLIF(btrim(fact.payload->>'mode'), ''), 'managed') = 'managed'",
+		"NULLIF(btrim(fact.payload->'attributes'->>'self_link'), ''), NULLIF(btrim(fact.payload->'attributes'->>'id'), '')",
+		"regexp_replace(",
 		"fact.payload->'attributes'->>'arn' = req.identity",
 		"OFFSET 0 ) AS state",
 		"JOIN ingestion_scopes AS scope",
@@ -398,5 +402,52 @@ func TestFactRecordsTerraformStateResourceMultiCloudIdentityIndexMatchesProbe(t 
 		if !strings.Contains(compactQuery, want) {
 			t.Fatalf("multi-cloud state query missing %q:\n%s", want, listActiveStateResourcesForMultiCloudIdentitiesQuery)
 		}
+	}
+}
+
+func TestNormalizeTerraformGCPIdentityAndInventoryMatchKey(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "www compute v1 self_link",
+			in:   "https://www.googleapis.com/compute/v1/projects/proj-live/zones/us-central1-a/instances/vpc-prod",
+			want: "//compute.googleapis.com/projects/proj-live/zones/us-central1-a/instances/vpc-prod",
+		},
+		{
+			name: "www compute beta self_link",
+			in:   "https://www.googleapis.com/compute/beta/projects/proj-live/global/networks/vpc-prod",
+			want: "//compute.googleapis.com/projects/proj-live/global/networks/vpc-prod",
+		},
+		{
+			name: "regional service subdomain v1 self_link",
+			in:   "https://container.googleapis.com/v1/projects/proj-live/locations/us-central1/clusters/prod",
+			want: "//container.googleapis.com/projects/proj-live/locations/us-central1/clusters/prod",
+		},
+		{
+			name: "already CAI full_resource_name preserved",
+			in:   "//compute.googleapis.com/projects/proj-live/zones/us-central1-a/instances/vpc-prod",
+			want: "//compute.googleapis.com/projects/proj-live/zones/us-central1-a/instances/vpc-prod",
+		},
+		{
+			name: "non googleapis url preserved unchanged",
+			in:   "https://acme.example.com/compute/v1/projects/p/zones/z/instances/i",
+			want: "https://acme.example.com/compute/v1/projects/p/zones/z/instances/i",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := normalizeTerraformGCPIdentity(tc.in); got != tc.want {
+				t.Fatalf("normalizeTerraformGCPIdentity(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+			if got := cloudInventoryMatchKey(tc.in); got != tc.want {
+				t.Fatalf("cloudInventoryMatchKey(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
 	}
 }

@@ -19,8 +19,9 @@ import (
 //   - `arn` — go/internal/storage/postgres/aws_cloud_runtime_drift_evidence_sql.go
 //     inner-joins state rows on payload->'attributes'->>'arn'.
 //   - `id`, `self_link` — multi_cloud_runtime_drift_evidence_sql.go derives
-//     native_identity as COALESCE(arn, id, self_link), so an uncovered GCP
-//     provider loses `self_link` exactly the way AWS loses `arn`.
+//     native_identity as COALESCE(arn, self_link, id) and normalizes Google
+//     provider self_link URLs onto CAI //<svc>.googleapis.com/... form, so an
+//     uncovered GCP provider loses `self_link` exactly the way AWS loses `arn`.
 //
 // `self_link` is deliberately here while it is NOT in correlationAnchorFields,
 // which is why that list is not the criterion.

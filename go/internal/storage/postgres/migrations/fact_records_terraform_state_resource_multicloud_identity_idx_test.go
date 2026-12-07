@@ -38,6 +38,8 @@ func TestFactRecordsTerraformStateResourceMultiCloudIdentityIdxMigrationShape(t 
 		"fact_kind = 'terraform_state_resource'",
 		"is_tombstone = FALSE",
 		"COALESCE(NULLIF(btrim(payload->>'mode'), ''), 'managed') = 'managed'",
+		"regexp_replace(",
+		`//\1.googleapis.com/\2`,
 		"LIKE '/subscriptions/%'",
 		"LIKE '//%'",
 	} {

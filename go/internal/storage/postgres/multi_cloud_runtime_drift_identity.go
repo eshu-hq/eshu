@@ -3,7 +3,33 @@
 
 package postgres
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
+
+var (
+	gcpWWWGoogleAPIsSelfLinkPattern = regexp.MustCompile(`^https://www\.googleapis\.com/([a-z0-9-]+)/(?:v[0-9a-zA-Z_-]+|alpha|beta)/(.+)$`)
+	gcpSvcGoogleAPIsSelfLinkPattern = regexp.MustCompile(`^https://([a-z0-9-]+)\.googleapis\.com/(?:v[0-9a-zA-Z_-]+|alpha|beta)/(.+)$`)
+)
+
+// normalizeTerraformGCPIdentity rewrites real Terraform google-provider
+// self_link URLs to Cloud Asset Inventory full_resource_name format
+// (//<service>.googleapis.com/<rest>), while leaving CAI //..., Azure
+// /subscriptions/..., AWS ARNs, and non-googleapis URLs unchanged.
+func normalizeTerraformGCPIdentity(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || strings.HasPrefix(trimmed, "//") {
+		return trimmed
+	}
+	if match := gcpWWWGoogleAPIsSelfLinkPattern.FindStringSubmatch(trimmed); len(match) == 3 {
+		return "//" + match[1] + ".googleapis.com/" + match[2]
+	}
+	if match := gcpSvcGoogleAPIsSelfLinkPattern.FindStringSubmatch(trimmed); len(match) == 3 && match[1] != "www" {
+		return "//" + match[1] + ".googleapis.com/" + match[2]
+	}
+	return trimmed
+}
 
 // azureStateIdentityPrefix roots every Azure ARM resource id. The shared
 // cloud_resource_uid keyspace treats Azure ids as case-insensitive (it lower-cases
@@ -35,6 +61,11 @@ func uidForMatchedStateIdentity(uidByIdentity, uidByAzureFold map[string]string,
 	matched = strings.TrimSpace(matched)
 	if uid, ok := uidByIdentity[matched]; ok {
 		return uid, true
+	}
+	if normalized := normalizeTerraformGCPIdentity(matched); normalized != matched {
+		if uid, ok := uidByIdentity[normalized]; ok {
+			return uid, true
+		}
 	}
 	if key, ok := azureStateFoldKey(matched); ok {
 		if uid, ok := uidByAzureFold[key]; ok {
