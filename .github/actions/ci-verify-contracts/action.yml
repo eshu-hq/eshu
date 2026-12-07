@@ -28,6 +28,10 @@ runs:
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
       run: scripts/test-security-scan-tee-status.sh
+    - name: Verify retry-upload-artifact mirror
+      if: ${{ inputs.mode != 'smoke' }}
+      shell: bash
+      run: scripts/test-retry-upload-artifact.sh
     - name: Verify hot-path evidence
       if: ${{ inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'perf-evidence') }}
       env:
