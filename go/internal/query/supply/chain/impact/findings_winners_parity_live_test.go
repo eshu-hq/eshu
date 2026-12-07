@@ -4,14 +4,13 @@
 package impact
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10880 slice 2 disposable PostgreSQL 18 proof that the winners-payload list read (migration 331 stored payload, no fact_records payload join) returns byte-identical FindingRow pages to the legacy fact read across the grouped-inventory seed: unfiltered, precise profile, priority sorts, cursor paging, suppressed inclusion with live and expired operator suppressions, and scoped-token repository and scope grants; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in
+//eshu:readiness:reason #10880 slice 2 and #12313 disposable PostgreSQL 18 proof that the winners-payload list read returns byte-identical FindingRow pages to the legacy fact read across the grouped-inventory seed (including ecosystem case-fold, advisory_id, subject_digest, precise profile, priority sorts, cursor paging, live/expired suppressions, and scoped-token grants), backfill migration 332 serves without resweep, and TestRouteWinnersCompositeIndexAndGenericPlanLive verifies migration 451 composite index Index Scan with zero Sort, zero JIT, zero Seq Scan across CacheDescribe, generic prepared plan, keyset cursor CTE, and 25k-row identical-corpus before/after comparison; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in
 //eshu:readiness:env ESHU_GROUPED_INVENTORY_PROOF_DISPOSABLE ESHU_GROUPED_INVENTORY_PROOF_DSN
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -41,6 +40,17 @@ func TestFindingsWinnersPayloadParityLive(t *testing.T) {
 		},
 	)
 	seedGroupedInventoryLive(t, ctx, database)
+	// Plant one parity row locally in this test via groupedLiveFact (reusing the
+	// allowlisted SeedFindingFacts helper) with non-empty ecosystem, advisory_id,
+	// and subject_digest before backfill/winners rebuild so positive case-fold
+	// Ecosystem, AdvisoryID, and SubjectDigest parity are proved alongside misses.
+	groupedLiveScope(t, ctx, database, "git-repository-scope:repository:r_meta", "gen:r_meta")
+	metaPayload := groupedLiveFindingPayload("f_meta", "r_meta", 50, 5.0)
+	metaPayload["ecosystem"] = "npm"
+	metaPayload["advisory_id"] = "GHSA-f1-2026"
+	metaPayload["subject_digest"] = "sha256:f1parity"
+	metaPayload["priority_bucket"] = "medium"
+	groupedLiveFact(t, ctx, database, "finding:f_meta", "git-repository-scope:repository:r_meta", "gen:r_meta", FindingFactKind, metaPayload)
 	// The winners build reads the supports table, so fill it with the real
 	// backfill before the rebuild; granted calls read it too.
 	runSupportsBackfillToCompletion(t, ctx, database)
@@ -66,8 +76,11 @@ func TestFindingsWinnersPayloadParityLive(t *testing.T) {
 		"repo_and_severity":          {Limit: 50, RepositoryID: "repository:r1", Severity: "critical", Sort: "priority_score_desc"},
 		"repo_zero_critical":         {Limit: 50, RepositoryID: "repository:r2", Severity: "critical", Sort: "priority_score_desc"},
 		"cve_id":                     {Limit: 50, CVEID: "CVE-2026-f1"},
+		"advisory_id":                {Limit: 50, AdvisoryID: "GHSA-f1-2026"},
 		"package_id":                 {Limit: 50, PackageID: "pkg:npm/example-f3@1.0.0"},
-		"ecosystem_miss":             {Limit: 50, Ecosystem: "NPM"},
+		"subject_digest":             {Limit: 50, SubjectDigest: "sha256:f1parity"},
+		"ecosystem_case_fold":        {Limit: 50, Ecosystem: "NPM"},
+		"ecosystem_miss":             {Limit: 50, Ecosystem: "PyPI"},
 		"priority_bucket":            {Limit: 50, PriorityBucket: "high"},
 		"service_id":                 {Limit: 50, ServiceID: "service:a", Sort: "priority_score_desc"},
 		"workload_id":                {Limit: 50, WorkloadID: "workload:w1"},
@@ -79,6 +92,12 @@ func TestFindingsWinnersPayloadParityLive(t *testing.T) {
 		"scoped_scopes":              {Limit: 50, Status: "affected_exact", AllowedScopeIDs: []string{"git-repository-scope:repository:r2"}},
 		"min_priority":               {Limit: 50, MinPriorityScore: 60},
 	}
+	wantCounts := map[string]int{
+		"advisory_id":         1,
+		"subject_digest":      1,
+		"ecosystem_case_fold": 1,
+		"ecosystem_miss":      0,
+	}
 	for name, filter := range filters {
 		t.Run(name, func(t *testing.T) {
 			want, err := legacy.ListSupplyChainImpactFindings(ctx, filter)
@@ -88,6 +107,9 @@ func TestFindingsWinnersPayloadParityLive(t *testing.T) {
 			got, err := winners.ListSupplyChainImpactFindings(ctx, filter)
 			if err != nil {
 				t.Fatalf("winners list: %v", err)
+			}
+			if wantN, ok := wantCounts[name]; ok && len(got) != wantN {
+				t.Fatalf("%s row count = %d, want %d", name, len(got), wantN)
 			}
 			wantJSON, _ := json.Marshal(want)
 			gotJSON, _ := json.Marshal(got)
@@ -317,103 +339,112 @@ FROM generate_series(1, 25000) AS g`); err != nil {
 		t.Fatalf("store manyFilter list: %v", err)
 	} else if len(gotMany) != 51 {
 		t.Fatalf("store manyFilter rows = %d, want 51", len(gotMany))
-	}
-
-	conn, err := database.Conn(ctx)
-	if err != nil {
-		t.Fatalf("acquire pooled conn: %v", err)
-	}
-	defer func() { _ = conn.Close() }()
-
-	for name, tc := range map[string]struct {
-		filter   FindingFilter
-		wantRows int
-	}{
-		"zero_critical_repo": {zeroFilter, 0},
-		"many_critical_repo": {manyFilter, 51},
-	} {
-		sqlText, bindArgs := BuildListFindingsFromWinnersQuery(tc.filter, readAt)
-		cacheDescribeArgs := append([]any{pgx.QueryExecModeCacheDescribe}, bindArgs...)
-		for i := range 12 {
-			rows, err := conn.QueryContext(ctx, sqlText, cacheDescribeArgs...)
-			if err != nil {
-				t.Fatalf("%s CacheDescribe iter %d: %v", name, i+1, err)
-			}
-			count := 0
-			for rows.Next() {
-				count++
-			}
-			if err := rows.Err(); err != nil {
-				_ = rows.Close()
-				t.Fatalf("%s CacheDescribe iter %d rows.Err: %v", name, i+1, err)
-			}
-			_ = rows.Close()
-			if count != tc.wantRows {
-				t.Fatalf("%s CacheDescribe iter %d count = %d, want %d", name, i+1, count, tc.wantRows)
-			}
+	} else {
+		cursorFilter := manyFilter
+		cursorFilter.AfterFindingID = gotMany[len(gotMany)-1].FindingID
+		if gotCursor, err := store.ListSupplyChainImpactFindings(ctx, cursorFilter); err != nil {
+			t.Fatalf("store cursorFilter list: %v", err)
+		} else if len(gotCursor) != 51 {
+			t.Fatalf("store cursorFilter rows = %d, want 51", len(gotCursor))
+		} else if gotCursor[0].FindingID == cursorFilter.AfterFindingID {
+			t.Fatalf("cursorFilter repeated boundary finding %q", cursorFilter.AfterFindingID)
 		}
 
-		// Capture EXPLAIN (ANALYZE, BUFFERS) under CacheDescribe (unnamed
-		// protocol) and under real server-side prepared plan cache (>10 runs).
-		explainSQL := "EXPLAIN (ANALYZE, BUFFERS) " + sqlText
-		cacheDescribePlan := collectLiveExplainPlan(t, ctx, conn, explainSQL, cacheDescribeArgs...)
-		t.Logf("%s [QueryExecModeCacheDescribe]:\n%s", name, cacheDescribePlan)
+		conn, err := database.Conn(ctx)
+		if err != nil {
+			t.Fatalf("acquire pooled conn: %v", err)
+		}
+		defer func() { _ = conn.Close() }()
 
-		stmtName := "plan_" + name
-		if _, err := conn.ExecContext(ctx, "PREPARE "+stmtName+" AS "+sqlText); err != nil {
-			t.Fatalf("prepare %s: %v", stmtName, err)
-		}
-		execArgsSQL := fmt.Sprintf("EXECUTE %s('%s'::timestamptz, '%s', '%s', %d)",
-			stmtName, readAt.Format(time.RFC3339Nano), tc.filter.RepositoryID, tc.filter.Severity, tc.filter.Limit)
-		for i := range 11 {
-			if _, err := conn.ExecContext(ctx, execArgsSQL); err != nil {
-				t.Fatalf("execute %s iter %d: %v", stmtName, i+1, err)
-			}
-		}
-		genericPlan := collectLiveExplainPlan(t, ctx, conn, "EXPLAIN (ANALYZE, BUFFERS) "+execArgsSQL)
-		var customPlans, genericPlans int64
-		if err := conn.QueryRowContext(ctx,
-			"SELECT custom_plans, generic_plans FROM pg_prepared_statements WHERE name = $1", stmtName,
-		).Scan(&customPlans, &genericPlans); err != nil {
-			t.Fatalf("inspect pg_prepared_statements for %s: %v", stmtName, err)
-		}
-		_, _ = conn.ExecContext(ctx, "DEALLOCATE "+stmtName)
-		t.Logf("%s [GenericPlan iter 12 custom_plans=%d generic_plans=%d]:\n%s", name, customPlans, genericPlans, genericPlan)
-		if genericPlans == 0 {
-			t.Fatalf("%s prepared statement stayed on custom plan (custom=%d generic=%d), expected generic plan transition", name, customPlans, genericPlans)
-		}
-
-		for label, plan := range map[string]string{
-			"CacheDescribe": cacheDescribePlan,
-			"GenericPlan12": genericPlan,
+		for _, tc := range []struct {
+			name         string
+			filter       FindingFilter
+			wantRows     int
+			requireNoSrt bool
+		}{
+			{"zero_critical_repo", zeroFilter, 0, false},
+			{"many_critical_repo", manyFilter, 51, true},
+			{"many_critical_cursor", cursorFilter, 51, false},
 		} {
-			if !strings.Contains(plan, "supply_chain_impact_winners_repo_severity_priority_idx") {
-				t.Fatalf("%s (%s) did not use composite index supply_chain_impact_winners_repo_severity_priority_idx:\n%s", name, label, plan)
+			sqlText, bindArgs := BuildListFindingsFromWinnersQuery(tc.filter, readAt)
+			cacheDescribeArgs := append([]any{pgx.QueryExecModeCacheDescribe}, bindArgs...)
+			for i := range 12 {
+				rows, err := conn.QueryContext(ctx, sqlText, cacheDescribeArgs...)
+				if err != nil {
+					t.Fatalf("%s CacheDescribe iter %d: %v", tc.name, i+1, err)
+				}
+				count := 0
+				for rows.Next() {
+					count++
+				}
+				if err := rows.Err(); err != nil {
+					_ = rows.Close()
+					t.Fatalf("%s CacheDescribe iter %d rows.Err: %v", tc.name, i+1, err)
+				}
+				_ = rows.Close()
+				if count != tc.wantRows {
+					t.Fatalf("%s CacheDescribe iter %d count = %d, want %d", tc.name, i+1, count, tc.wantRows)
+				}
 			}
-			if strings.Contains(plan, "Seq Scan on supply_chain_impact_canonical_winners") {
-				t.Fatalf("%s (%s) fell back to Seq Scan on supply_chain_impact_canonical_winners:\n%s", name, label, plan)
-			}
-		}
-	}
-}
 
-func collectLiveExplainPlan(t *testing.T, ctx context.Context, conn *sql.Conn, explainSQL string, args ...any) string {
-	t.Helper()
-	rows, err := conn.QueryContext(ctx, explainSQL, args...)
-	if err != nil {
-		t.Fatalf("run EXPLAIN: %v\nSQL:\n%s", err, explainSQL)
-	}
-	defer func() { _ = rows.Close() }()
-	var lines []string
-	for rows.Next() {
-		var line string
-		if err := rows.Scan(&line); err != nil {
-			t.Fatalf("scan EXPLAIN line: %v", err)
+			explainSQL := "EXPLAIN (ANALYZE, BUFFERS) " + sqlText
+			cacheDescribePlan := collectLiveExplainPlan(t, ctx, conn, explainSQL, cacheDescribeArgs...)
+			t.Logf("%s [QueryExecModeCacheDescribe]:\n%s", tc.name, cacheDescribePlan)
+
+			stmtName := "plan_" + tc.name
+			if _, err := conn.ExecContext(ctx, "PREPARE "+stmtName+" AS "+sqlText); err != nil {
+				t.Fatalf("prepare %s: %v", stmtName, err)
+			}
+			execArgsSQL := newWinnersExecuteSQL(stmtName, tc.filter, readAt)
+			for i := range 11 {
+				if _, err := conn.ExecContext(ctx, execArgsSQL); err != nil {
+					t.Fatalf("execute %s iter %d: %v", stmtName, i+1, err)
+				}
+			}
+			genericPlan := collectLiveExplainPlan(t, ctx, conn, "EXPLAIN (ANALYZE, BUFFERS) "+execArgsSQL)
+			var customPlans, genericPlans int64
+			if err := conn.QueryRowContext(ctx,
+				"SELECT custom_plans, generic_plans FROM pg_prepared_statements WHERE name = $1", stmtName,
+			).Scan(&customPlans, &genericPlans); err != nil {
+				t.Fatalf("inspect pg_prepared_statements for %s: %v", stmtName, err)
+			}
+			_, _ = conn.ExecContext(ctx, "DEALLOCATE "+stmtName)
+			t.Logf("%s [GenericPlan iter 12 custom_plans=%d generic_plans=%d]:\n%s", tc.name, customPlans, genericPlans, genericPlan)
+			if genericPlans == 0 {
+				t.Fatalf("%s prepared statement stayed on custom plan (custom=%d generic=%d), expected generic plan transition", tc.name, customPlans, genericPlans)
+			}
+
+			for label, plan := range map[string]string{
+				"CacheDescribe": cacheDescribePlan,
+				"GenericPlan12": genericPlan,
+			} {
+				if !strings.Contains(plan, "supply_chain_impact_winners_repo_severity_priority_idx") {
+					t.Fatalf("%s (%s) did not use composite index supply_chain_impact_winners_repo_severity_priority_idx:\n%s", tc.name, label, plan)
+				}
+				if tc.requireNoSrt {
+					if !strings.Contains(plan, "Index Scan using supply_chain_impact_winners_repo_severity_priority_idx") {
+						t.Fatalf("%s (%s) must use Index Scan (not Bitmap/Sort) on composite index:\n%s", tc.name, label, plan)
+					}
+					if strings.Contains(plan, "Sort") {
+						t.Fatalf("%s (%s) unexpectedly contained Sort:\n%s", tc.name, label, plan)
+					}
+				}
+				if strings.Contains(plan, "JIT:") {
+					t.Fatalf("%s (%s) unexpectedly triggered JIT compilation:\n%s", tc.name, label, plan)
+				}
+				if strings.Contains(plan, "Seq Scan on supply_chain_impact_canonical_winners") {
+					t.Fatalf("%s (%s) fell back to Seq Scan on supply_chain_impact_canonical_winners:\n%s", tc.name, label, plan)
+				}
+			}
 		}
-		lines = append(lines, fmt.Sprintf("  %s", line))
+
+		runRouteWinnersBeforeAfterComparison(t, ctx, database, readAt, []struct {
+			name   string
+			filter FindingFilter
+		}{
+			{"many_critical_repo", manyFilter},
+			{"zero_critical_repo", zeroFilter},
+			{"many_critical_cursor", cursorFilter},
+		})
 	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("iterate EXPLAIN lines: %v", err)
-	}
-	return strings.Join(lines, "\n")
 }

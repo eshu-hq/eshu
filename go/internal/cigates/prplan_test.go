@@ -57,6 +57,12 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 		"go/internal/query/supply/chain/impact/readiness_postgres_query_source.go",
 		"go/internal/query/supply/chain/impact/readiness_postgres_query_source_scantier.go",
 		"go/internal/storage/postgres/workflow_control_schema_sql.go",
+		// #12313: dynamic RouteWinners query builder, parity live proof, and generic-plan composite index proof select postgres-scheduled-live.
+		"go/internal/query/findings_winners_route_live_test.go",
+		"go/internal/query/supply/chain/impact/findings.go",
+		"go/internal/query/supply/chain/impact/findings_queries.go",
+		"go/internal/query/supply/chain/impact/findings_winners_parity_live_test.go",
+		"go/internal/query/supply/chain/impact/jit_off.go",
 	} {
 		t.Run(path, func(t *testing.T) {
 			jobs, err := PlanPRWorkflows([]PRWorkflowDefinition{def}, []string{path}, false, "main", "full", nil)

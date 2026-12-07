@@ -31,6 +31,11 @@ tests:
     class: verified_scheduled
     reason: "#12095 disposable PostgreSQL 18 proof that default unset ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ serves count, inventory, grouped inventory, findings, and advisory evidence from the maintained supports/winners read models when migration 358 leaves zero legacy impact finding facts on a post-PR-C2 generation while explicit false routes to legacy fact_records; runs in postgres-scheduled disposable_query group"
     runner: postgres-scheduled
+  - file: go/internal/query/findings_winners_route_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12313 disposable PostgreSQL 18 proof exercising RouteWinners (BuildListFindingsFromWinnersQuery) via PostgresFindingStore across ecosystem case-fold, advisory_id, subject_digest, repository+severity ordering, keyset cursor CTE, suppression expiry parity with ListFindingsFromWinnersQuery, and migration 451 composite index Index Scan with zero Sort, zero Seq Scan, and zero JIT under force_generic_plan; runs in postgres-scheduled disposable_query group"
+    runner: postgres-scheduled
   - file: go/internal/query/advisory_evidence_package_kind_live_test.go
     tag: ~
     class: scheduled
