@@ -17,6 +17,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scalars"
 )
 
+// AWSWarningFactKind names the raw cloud warning fact_kind stored in fact_records
+// and aggregated by readAWSCloudScanStatuses and listGenerationLifecycleQuery.
+const AWSWarningFactKind = "aws_warning"
+
 const awsCloudScanStatusQuery = `
 SELECT
     aws_scan_status.collector_instance_id,
