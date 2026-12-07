@@ -38,8 +38,10 @@ type ProvenanceInstanceWriter interface {
 }
 
 // ProvenanceInstanceRetractCandidateLookup queries candidate WorkloadInstance
-// IDs linked to a scope's USES edges before edge retraction runs, so node
-// retraction stays indexed on WorkloadInstance.id instead of scanning labels.
+// IDs anchored on WorkloadInstance.evidence_source (backed by the
+// workload_instance_evidence_source index) and linked to a scope's USES edges
+// before edge retraction runs, so both lookup and node retraction stay indexed
+// instead of scanning labels.
 type ProvenanceInstanceRetractCandidateLookup interface {
 	FindRetractCandidateInstanceIDs(ctx context.Context, scopeIDs []string, usesEvidenceSource, instanceEvidenceSource string) ([]string, error)
 }
@@ -91,10 +93,12 @@ SET rel.confidence = row.materialization_confidence,
     rel.scope_id = row.scope_id,
     rel.generation_id = row.generation_id`
 
-const findProvenanceRetractCandidateIDsCypher = `MATCH (i:WorkloadInstance)-[r:USES]->(:CloudResource)
-WHERE r.scope_id IN $scope_ids
-  AND r.evidence_source = $uses_evidence_source
-  AND i.evidence_source = $instance_evidence_source
+const findProvenanceRetractCandidateIDsCypher = `MATCH (i:WorkloadInstance {evidence_source: $instance_evidence_source})
+WHERE EXISTS {
+  MATCH (i)-[r:USES]->(:CloudResource)
+  WHERE r.scope_id IN $scope_ids
+    AND r.evidence_source = $uses_evidence_source
+}
 RETURN DISTINCT i.id AS res_instance_id`
 
 // retractProvenanceWorkloadInstancesCypher anchors on the unique
@@ -195,8 +199,9 @@ func (w CypherProvenanceInstanceWriter) WriteWorkloadInstances(
 	return nil
 }
 
-// FindRetractCandidateInstanceIDs queries WorkloadInstance.id values currently
-// linked to scopeIDs via USES edges before USES retraction removes them.
+// FindRetractCandidateInstanceIDs queries WorkloadInstance.id values anchored on
+// workload_instance_evidence_source and linked to scopeIDs via USES edges
+// before USES retraction removes them.
 func (w CypherProvenanceInstanceWriter) FindRetractCandidateInstanceIDs(
 	ctx context.Context,
 	scopeIDs []string,

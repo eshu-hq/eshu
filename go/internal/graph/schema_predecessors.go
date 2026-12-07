@@ -113,13 +113,26 @@ const (
 // constraints are additive: old writers emit no SSM host observation nodes,
 // so they can write safely against the expanded schema.
 
+// graphSchemaNeo4jPreWorkloadInstanceEvidenceSourceIndexFingerprint and its
+// NornicDB peer are the digests immediately before #12221 added the
+// workload_instance_evidence_source index (the #10411 Neo4j / #11535 NornicDB
+// tips). The bump is additive and index-only: it changes no MERGE or MATCH
+// identity, so a writer on the previous schema writes the identical graph,
+// leaving only FindRetractCandidateInstanceIDs without the secondary seek until
+// schema bootstrap catches up.
+const (
+	graphSchemaNeo4jPreWorkloadInstanceEvidenceSourceIndexFingerprint    = "dbdb3f94defd391d7a4f313c3e43d30305a4a72de89c6e9434cc13391da14237"
+	graphSchemaNornicDBPreWorkloadInstanceEvidenceSourceIndexFingerprint = "7bcdb6018406641e7b423acf483d6750a8df00839ed56da5b9cf2d5758dc06bc"
+)
+
 var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	SchemaBackendNeo4j: {
-		// #10411: additive domain-coupled constraint; the pre-AdvisoryGroup
-		// tip is the current fingerprint's single compatible predecessor,
-		// and keeps its own historical entry below.
-		graphSchemaNeo4jFingerprint:                 {graphSchemaNeo4jPreAdvisoryGroupFingerprint},
-		graphSchemaNeo4jPreAdvisoryGroupFingerprint: {graphSchemaNeo4jPreSSMHostFingerprint},
+		// #12221: additive index-only bump; the pre-index tip stays the
+		// current fingerprint's single compatible predecessor, preserving the
+		// #10411 advisory-group entry beneath it.
+		graphSchemaNeo4jFingerprint:                                       {graphSchemaNeo4jPreWorkloadInstanceEvidenceSourceIndexFingerprint},
+		graphSchemaNeo4jPreWorkloadInstanceEvidenceSourceIndexFingerprint: {graphSchemaNeo4jPreAdvisoryGroupFingerprint},
+		graphSchemaNeo4jPreAdvisoryGroupFingerprint:                       {graphSchemaNeo4jPreSSMHostFingerprint},
 		graphSchemaNeo4jPreModuleImportKeyFingerprint: {
 			graphSchemaNeo4jPreInfraSearchKeyIndexesFingerprint,
 			graphSchemaNeo4jPreFulltextModernFormFingerprint,
@@ -149,12 +162,13 @@ var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 		},
 	},
 	SchemaBackendNornicDB: {
-		// #11535: DDL-only retirement of the uid lookup indexes; the
-		// pre-#11535 tip is the current fingerprint's single compatible
-		// predecessor, and keeps its own historical entry below.
-		graphSchemaNornicDBFingerprint:                 {graphSchemaNornicDBPre11535Fingerprint},
-		graphSchemaNornicDBPre11535Fingerprint:         {graphSchemaNornicDBPreAdvisoryGroupFingerprint},
-		graphSchemaNornicDBPreAdvisoryGroupFingerprint: {graphSchemaNornicDBPreSSMHostFingerprint},
+		// #12221: additive index-only bump; the pre-index tip (#11535) stays
+		// the current fingerprint's single compatible predecessor, preserving
+		// the #11535 and #10411 entries beneath it.
+		graphSchemaNornicDBFingerprint:                                       {graphSchemaNornicDBPreWorkloadInstanceEvidenceSourceIndexFingerprint},
+		graphSchemaNornicDBPreWorkloadInstanceEvidenceSourceIndexFingerprint: {graphSchemaNornicDBPre11535Fingerprint},
+		graphSchemaNornicDBPre11535Fingerprint:                               {graphSchemaNornicDBPreAdvisoryGroupFingerprint},
+		graphSchemaNornicDBPreAdvisoryGroupFingerprint:                       {graphSchemaNornicDBPreSSMHostFingerprint},
 		graphSchemaNornicDBPreModuleImportKeyFingerprint: {
 			graphSchemaNornicDBPreRetiredNarrowConstraintsFingerprint,
 			graphSchemaNornicDBPreInfraEvidenceSourceIndexFingerprint,

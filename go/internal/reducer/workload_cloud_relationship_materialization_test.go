@@ -988,7 +988,8 @@ func (g *simWorkloadCloudProvenanceGraph) Run(_ context.Context, cypher string, 
 			}
 		}
 		return rows, nil
-	case strings.Contains(cypher, "MATCH (i:WorkloadInstance)-[r:USES]->(:CloudResource)"):
+	case strings.Contains(cypher, "MATCH (i:WorkloadInstance {evidence_source: $instance_evidence_source})") &&
+		strings.Contains(cypher, "MATCH (i)-[r:USES]->(:CloudResource)"):
 		scopeIDs, _ := params["scope_ids"].([]string)
 		usesSrc, _ := params["uses_evidence_source"].(string)
 		instSrc, _ := params["instance_evidence_source"].(string)

@@ -21,7 +21,9 @@
 // Lambda functions through exact RUNS_IMAGE -> BUILT_FROM and APPLIED_AS <-
 // MATCHES_STATE chains to materialize unambiguous WorkloadInstance nodes and
 // INSTANCE_OF edges under [ProvenanceEvidenceSource], track multi-scope
-// ownership via provenance_scope_ids, and retract only truly orphaned nodes via
+// ownership via provenance_scope_ids, discover retract candidates via
+// workload_instance_evidence_source-indexed WorkloadInstance.evidence_source
+// lookups with EXISTS USES filtering, and retract only truly orphaned nodes via
 // indexed WorkloadInstance.id lookups after USES edges retract.
 //
 // The package emits no metric itself. The root handler records

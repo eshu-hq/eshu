@@ -273,6 +273,21 @@ func TestCypherProvenanceInstanceWriterRetractMustBeIndexedAndOrphanSafe(t *test
 	}
 }
 
+func TestCypherProvenanceInstanceWriterFindCandidatesMustAnchorOnEvidenceSourceIndex(t *testing.T) {
+	t.Parallel()
+
+	if strings.Contains(findProvenanceRetractCandidateIDsCypher, "MATCH (i:WorkloadInstance)-[r:USES]->(:CloudResource)") {
+		t.Fatalf("find-candidates cypher performs unindexed WorkloadInstance/CloudResource scan:\n%s", findProvenanceRetractCandidateIDsCypher)
+	}
+	if !strings.Contains(findProvenanceRetractCandidateIDsCypher, "MATCH (i:WorkloadInstance {evidence_source: $instance_evidence_source})") {
+		t.Fatalf("find-candidates cypher must anchor on indexed WorkloadInstance.evidence_source:\n%s", findProvenanceRetractCandidateIDsCypher)
+	}
+	if !strings.Contains(findProvenanceRetractCandidateIDsCypher, "WHERE EXISTS {") ||
+		!strings.Contains(findProvenanceRetractCandidateIDsCypher, "MATCH (i)-[r:USES]->(:CloudResource)") {
+		t.Fatalf("find-candidates cypher must filter via bounded EXISTS USES traversal from anchored i:\n%s", findProvenanceRetractCandidateIDsCypher)
+	}
+}
+
 type simWorkloadInstanceNode struct {
 	id                 string
 	evidenceSource     string
@@ -290,7 +305,8 @@ type simProvenanceGraph struct {
 func (g *simProvenanceGraph) Run(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if !strings.Contains(cypher, "MATCH (i:WorkloadInstance)-[r:USES]->(:CloudResource)") {
+	if !strings.Contains(cypher, "MATCH (i:WorkloadInstance {evidence_source: $instance_evidence_source})") ||
+		!strings.Contains(cypher, "MATCH (i)-[r:USES]->(:CloudResource)") {
 		return nil, nil
 	}
 	scopeSet := map[string]struct{}{}
