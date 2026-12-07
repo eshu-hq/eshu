@@ -7,6 +7,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
 	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
 )
@@ -137,17 +138,35 @@ func (stubIAMCanPerformWriter) RetractIAMCanPerformEdges(context.Context, []stri
 	return nil
 }
 
+type stubGlobalExposureTargetLoader struct{ id int }
+
+func (stubGlobalExposureTargetLoader) LoadGlobalExposureTargets(context.Context, string, string) (cloudjoin.GlobalExposureTargetResult, error) {
+	return cloudjoin.GlobalExposureTargetResult{}, nil
+}
+
+type stubCloudflareWAFLoader struct{ id int }
+
+func (stubCloudflareWAFLoader) LoadCloudflareWAFRulesets(context.Context) (cloudjoin.CloudflareWAFRulesetResult, error) {
+	return cloudjoin.CloudflareWAFRulesetResult{}, nil
+}
+
 func TestImplementedDefaultDomainDefinitionsWiresIndirectExposureAndIAMBroadGrantWriters(t *testing.T) {
 	t.Parallel()
 
 	indirectWriter := &stubIndirectExposureWriter{id: 1}
 	broadWriter := &stubIAMBroadGrantWriter{id: 2}
+	globalLoader := &stubGlobalExposureTargetLoader{id: 3}
+	cfLoader := &stubCloudflareWAFLoader{id: 4}
 	defs := implementedDefaultDomainDefinitions(DefaultHandlers{
 		FactLoader:              &stubFactLoader{},
 		CloudResourceEdgeWriter: stubCloudResourceEdgeWriter{},
 		IndirectExposureWriter:  indirectWriter,
 		IAMCanPerformEdgeWriter: stubIAMCanPerformWriter{},
 		IAMBroadGrantWriter:     broadWriter,
+		CrossScopeHandlers: CrossScopeHandlers{
+			GlobalExposureTargets: globalLoader,
+			CloudflareWAF:         cfLoader,
+		},
 	})
 	byDomain := unwiredByDomain(defs)
 
@@ -157,6 +176,12 @@ func TestImplementedDefaultDomainDefinitionsWiresIndirectExposureAndIAMBroadGran
 	}
 	if awsRel.IndirectExposureWriter != indirectWriter {
 		t.Fatal("AWSRelationshipMaterializationHandler IndirectExposureWriter was not wired")
+	}
+	if awsRel.GlobalExposureTargets != globalLoader {
+		t.Fatal("AWSRelationshipMaterializationHandler GlobalExposureTargets was not wired")
+	}
+	if awsRel.CloudflareWAF != cfLoader {
+		t.Fatal("AWSRelationshipMaterializationHandler CloudflareWAF was not wired")
 	}
 
 	iamPerform, ok := byDomain[DomainIAMCanPerformMaterialization].Handler.(iamcan.IAMCanPerformMaterializationHandler)

@@ -16,11 +16,13 @@
 //     repository and flagging ambiguous owners (RepoAmbiguous = true) rather
 //     than reading nonexistent repository keys on terraform_state_resource facts.
 //
-// Reads remain strictly bounded by (account_id, region), explicit limits, or
-// active scope generations, stamp bounded db.WithQuerySummary read labels
+// Reads remain strictly bounded by (account_id, region), explicit limits
+// (`limit+1` fetch with `Truncated` result flags and WARN logging on overflow),
+// or active scope generations, stamp bounded db.WithQuerySummary read labels
 // (aws_relationship_candidate_sibling_scopes,
 // aws_relationship_load_sibling_targets,
 // aws_relationship_load_global_exposure_targets,
+// aws_relationship_load_cloudflare_waf_scopes,
 // aws_relationship_load_cloudflare_waf_rulesets, and
 // aws_ecs_list_tfstate_claims) on postgres.query spans, anchor on indexed
 // predicates (ingestion_scopes_aws_account_region_idx,

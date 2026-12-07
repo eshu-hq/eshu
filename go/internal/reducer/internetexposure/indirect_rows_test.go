@@ -4,8 +4,12 @@
 package internetexposure
 
 import (
+	"bytes"
+	"context"
+	"log/slog"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -769,4 +773,168 @@ func TestExtractIndirectExposureFromMixedWiresCloudflareEnvelopes(t *testing.T) 
 		}
 	}
 	t.Fatalf("missing CloudFront edge from ExtractIndirectExposureFromMixed: %+v", got.EdgeRows)
+}
+
+type stubCrossScopeExposureLoaders struct {
+	globalRes cloudjoin.GlobalExposureTargetResult
+	globalErr error
+	cfRes     cloudjoin.CloudflareWAFRulesetResult
+	cfErr     error
+}
+
+func (s stubCrossScopeExposureLoaders) LoadGlobalExposureTargets(_ context.Context, _, _ string) (cloudjoin.GlobalExposureTargetResult, error) {
+	return s.globalRes, s.globalErr
+}
+
+func (s stubCrossScopeExposureLoaders) LoadCloudflareWAFRulesets(_ context.Context) (cloudjoin.CloudflareWAFRulesetResult, error) {
+	return s.cfRes, s.cfErr
+}
+
+func TestExtractIndirectExposureCloudflareWAFTruncatedEmitsUnknown(t *testing.T) {
+	const (
+		acct       = "111122223333"
+		region     = "us-east-1"
+		cfUnmatch  = "arn:aws:cloudfront::111122223333:distribution/CFUNMATCH"
+		cfMatch    = "arn:aws:cloudfront::111122223333:distribution/CFMATCH"
+		albARN     = "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/trunc-alb/1"
+		lisARN     = "arn:aws:elasticloadbalancing:us-east-1:111122223333:listener/app/trunc-alb/1/l1"
+		tgARN      = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/trunc-tg/1"
+		backendID  = "i-trunc1"
+		backendARN = "arn:aws:ec2:us-east-1:111122223333:instance/i-trunc1"
+	)
+
+	cfUnmatched := indirectResourceEnvelope("f-cf-unmatched", acct, "aws-global", "aws_cloudfront_distribution", cfUnmatch, cfUnmatch, map[string]any{
+		"enabled": true,
+		"aliases": []any{"unmatched.example.com"},
+		"origins": []any{map[string]any{
+			"id":                  "alb",
+			"domain_name":         "trunc-alb-1.us-east-1.elb.amazonaws.com",
+			"custom_header_names": []any{"X-Origin-Verify"},
+		}},
+	})
+	cfMatched := indirectResourceEnvelope("f-cf-matched", acct, "aws-global", "aws_cloudfront_distribution", cfMatch, cfMatch, map[string]any{
+		"enabled": true,
+		"aliases": []any{"matched.example.com"},
+		"origins": []any{map[string]any{
+			"id":                  "alb",
+			"domain_name":         "trunc-alb-1.us-east-1.elb.amazonaws.com",
+			"custom_header_names": []any{"X-Origin-Verify"},
+		}},
+	})
+	alb := indirectResourceEnvelope("f-alb", acct, region, "aws_elbv2_load_balancer", albARN, albARN, map[string]any{
+		"scheme": "internet-facing", "type": "application", "dns_name": "trunc-alb-1.us-east-1.elb.amazonaws.com",
+	})
+	lis := indirectResourceEnvelope("f-lis", acct, region, "aws_elbv2_listener", lisARN, lisARN, map[string]any{"port": 443, "protocol": "HTTPS"})
+	tg := indirectResourceEnvelope("f-tg", acct, region, "aws_elbv2_target_group", tgARN, tgARN, nil)
+	ec2Posture := indirectPostureEnvelope("f-p", acct, region, backendID, false)
+	cfWAFMatched := facts.Envelope{
+		FactID: "f-cf-waf", ScopeID: "cloudflare:acc-1", GenerationID: "gen-1", FactKind: "cloudflare_waf_ruleset", SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"account_id":           "acc-1",
+			"ruleset_id":           "rs-1",
+			"name":                 "Matched WAF",
+			"kind":                 "zone",
+			"phase":                "http_request_firewall_managed",
+			"zone_name":            "matched.example.com",
+			"enabled":              true,
+			"managed_ruleset_refs": []any{"cf_managed"},
+		},
+	}
+	resEnvs := []facts.Envelope{alb, lis, tg}
+	rels := []facts.Envelope{
+		indirectRelEnvelope("r1", acct, region, "elbv2_load_balancer_has_listener", albARN, albARN, lisARN, lisARN, "aws_elbv2_listener", nil),
+		indirectRelEnvelope("r2", acct, region, "elbv2_listener_routes_to_target_group", lisARN, lisARN, tgARN, tgARN, "aws_elbv2_target_group", nil),
+		indirectRelEnvelope("r3", acct, region, "elbv2_target_group_targets_instance", tgARN, tgARN, backendID, backendARN, "aws_ec2_instance", nil),
+	}
+
+	got, err := ExtractIndirectExposureRows(IndirectExposureInput{
+		ScopeID:                "aws:111122223333:us-east-1:elbv2",
+		GenerationID:           "gen-1",
+		ResourceEnvelopes:      resEnvs,
+		SiblingResources:       []facts.Envelope{cfUnmatched, cfMatched},
+		RelationshipEnvelopes:  rels,
+		EC2PostureEnvelopes:    []facts.Envelope{ec2Posture},
+		CloudflareEnvelopes:    []facts.Envelope{cfWAFMatched},
+		CloudflareWAFTruncated: true,
+	})
+	if err != nil {
+		t.Fatalf("ExtractIndirectExposureRows() error = %v", err)
+	}
+	if !got.CloudflareWAFTruncated {
+		t.Fatal("CloudflareWAFTruncated = false, want true")
+	}
+
+	cfUnmatchedUID := cloudjoin.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfUnmatch)
+	cfMatchedUID := cloudjoin.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfMatch)
+	byEntry := make(map[string]map[string]any, len(got.EdgeRows))
+	for _, edge := range got.EdgeRows {
+		if uid, ok := edge["entry_point_uid"].(string); ok {
+			byEntry[uid] = edge
+		}
+	}
+	if edge := byEntry[cfUnmatchedUID]; edge == nil || edge["waf_posture"] != WAFPostureUnknown {
+		t.Fatalf("truncated unmatched CloudFront edge = %+v, want waf_posture=%q (never %q)", edge, WAFPostureUnknown, WAFPostureNoWAF)
+	}
+	if edge := byEntry[cfMatchedUID]; edge == nil || edge["waf_posture"] != WAFPostureProtectedL7 {
+		t.Fatalf("matched CloudFront edge = %+v, want waf_posture=%q", edge, WAFPostureProtectedL7)
+	}
+
+	// Verify ExtractIndirectExposureWithCrossScope propagates truncation flags and logs structured warnings.
+	var logBuf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	crossRes, err := ExtractIndirectExposureWithCrossScope(context.Background(), CrossScopeIndirectExposureInput{
+		ScopeID:               "aws:111122223333:us-east-1:elbv2",
+		GenerationID:          "gen-1",
+		ResourceEnvelopes:     resEnvs,
+		RelationshipEnvelopes: rels,
+		AllEnvelopes:          append([]facts.Envelope{ec2Posture}, resEnvs...),
+		GlobalExposureTargets: stubCrossScopeExposureLoaders{
+			globalRes: cloudjoin.GlobalExposureTargetResult{
+				Envelopes: []facts.Envelope{cfUnmatched},
+				Truncated: true,
+			},
+		},
+		CloudflareWAF: stubCrossScopeExposureLoaders{
+			cfRes: cloudjoin.CloudflareWAFRulesetResult{
+				Envelopes: []facts.Envelope{cfWAFMatched},
+				Truncated: true,
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("ExtractIndirectExposureWithCrossScope() error = %v", err)
+	}
+	if !crossRes.GlobalExposureTruncated || !crossRes.CloudflareWAFTruncated {
+		t.Fatalf("expected both truncation flags true, got %+v", crossRes)
+	}
+	for _, edge := range crossRes.EdgeRows {
+		if edge["entry_point_uid"] == cfUnmatchedUID && edge["waf_posture"] != WAFPostureUnknown {
+			t.Fatalf("cross-scope truncated CloudFront edge = %+v, want waf_posture=%q", edge, WAFPostureUnknown)
+		}
+	}
+	logged := logBuf.String()
+	if !strings.Contains(logged, "aws-global indirect exposure target lookup truncated") ||
+		!strings.Contains(logged, "cloudflare waf ruleset lookup truncated") {
+		t.Fatalf("expected structured truncation warnings, got logs:\n%s", logged)
+	}
+
+	// Verify nil loaders with relevant resources emit structured warnings rather than silent degradation.
+	logBuf.Reset()
+	if _, err := ExtractIndirectExposureWithCrossScope(context.Background(), CrossScopeIndirectExposureInput{
+		ScopeID:               "aws:111122223333:us-east-1:elbv2",
+		GenerationID:          "gen-1",
+		ResourceEnvelopes:     append([]facts.Envelope{cfUnmatched}, resEnvs...),
+		RelationshipEnvelopes: rels,
+		AllEnvelopes:          append([]facts.Envelope{ec2Posture}, resEnvs...),
+	}); err != nil {
+		t.Fatalf("ExtractIndirectExposureWithCrossScope(nil loaders) error = %v", err)
+	}
+	loggedNil := logBuf.String()
+	if !strings.Contains(loggedNil, "global target loader not wired") ||
+		!strings.Contains(loggedNil, "cloudflare waf loader not wired") {
+		t.Fatalf("expected structured nil-loader warnings, got logs:\n%s", loggedNil)
+	}
 }

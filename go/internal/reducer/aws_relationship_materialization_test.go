@@ -954,18 +954,18 @@ type globalAndCloudflareStubLoader struct {
 	cfWAFErr   error
 }
 
-func (g *globalAndCloudflareStubLoader) LoadGlobalExposureTargets(_ context.Context, _, _ string) ([]facts.Envelope, error) {
+func (g *globalAndCloudflareStubLoader) LoadGlobalExposureTargets(_ context.Context, _, _ string) (cloudjoin.GlobalExposureTargetResult, error) {
 	if g.globalErr != nil {
-		return nil, g.globalErr
+		return cloudjoin.GlobalExposureTargetResult{}, g.globalErr
 	}
-	return g.globalEnvs, nil
+	return cloudjoin.GlobalExposureTargetResult{Envelopes: g.globalEnvs}, nil
 }
 
-func (g *globalAndCloudflareStubLoader) LoadCloudflareWAFRulesets(_ context.Context) ([]facts.Envelope, error) {
+func (g *globalAndCloudflareStubLoader) LoadCloudflareWAFRulesets(_ context.Context) (cloudjoin.CloudflareWAFRulesetResult, error) {
 	if g.cfWAFErr != nil {
-		return nil, g.cfWAFErr
+		return cloudjoin.CloudflareWAFRulesetResult{}, g.cfWAFErr
 	}
-	return g.cfWAFEnvs, nil
+	return cloudjoin.CloudflareWAFRulesetResult{Envelopes: g.cfWAFEnvs}, nil
 }
 
 func TestAWSRelationshipMaterializationSplitSliceELBv2AndGhostTargetsDoNotDeadlock(t *testing.T) {
@@ -1179,6 +1179,8 @@ func TestAWSRelationshipMaterializationGlobalCloudFrontAndCloudflareWAF(t *testi
 		FactLoader:             &stubFactLoader{envelopes: localEnvs},
 		EdgeWriter:             edgeWriter,
 		CrossScopeTargets:      loader,
+		GlobalExposureTargets:  loader,
+		CloudflareWAF:          loader,
 		IndirectExposureWriter: indirectWriter,
 		ReadinessLookup:        readyLookup(true, true),
 	}
@@ -1208,20 +1210,26 @@ func TestAWSRelationshipMaterializationGlobalCloudFrontAndCloudflareWAF(t *testi
 
 	// Failing global or Cloudflare WAF loaders must propagate typed errors rather than degrading silently.
 	errGlobal := errors.New("global cloudfront store unavailable")
-	handler.CrossScopeTargets = &globalAndCloudflareStubLoader{
+	errGlobalLoader := &globalAndCloudflareStubLoader{
 		stubAWSSiblingTargetLoader: loader.stubAWSSiblingTargetLoader,
 		globalErr:                  errGlobal,
 	}
+	handler.CrossScopeTargets = errGlobalLoader
+	handler.GlobalExposureTargets = errGlobalLoader
+	handler.CloudflareWAF = errGlobalLoader
 	if _, err := handler.Handle(context.Background(), intent); !errors.Is(err, errGlobal) {
 		t.Fatalf("expected wrapped global exposure error %v, got %v", errGlobal, err)
 	}
 
 	errCF := errors.New("cloudflare waf store unavailable")
-	handler.CrossScopeTargets = &globalAndCloudflareStubLoader{
+	errCFLoader := &globalAndCloudflareStubLoader{
 		stubAWSSiblingTargetLoader: loader.stubAWSSiblingTargetLoader,
 		globalEnvs:                 []facts.Envelope{globalCFDist},
 		cfWAFErr:                   errCF,
 	}
+	handler.CrossScopeTargets = errCFLoader
+	handler.GlobalExposureTargets = errCFLoader
+	handler.CloudflareWAF = errCFLoader
 	if _, err := handler.Handle(context.Background(), intent); !errors.Is(err, errCF) {
 		t.Fatalf("expected wrapped cloudflare WAF error %v, got %v", errCF, err)
 	}

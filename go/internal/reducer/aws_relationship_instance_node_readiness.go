@@ -19,9 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -470,27 +468,4 @@ func (h AWSRelationshipMaterializationHandler) applyTargetWaitDecision(
 		}
 	}
 	return nil
-}
-
-func (h AWSRelationshipMaterializationHandler) extractIndirectExposurePhase2(
-	ctx context.Context,
-	intent reducercontract.Intent,
-	envelopes, resourceEnvelopes, siblingResources, relationshipEnvelopes []facts.Envelope,
-) (internetexposure.IndirectExposureResult, []factdecode.QuarantinedFact, error) {
-	if h.IndirectExposureWriter == nil {
-		return internetexposure.IndirectExposureResult{}, nil, nil
-	}
-	indirectRes, err := internetexposure.ExtractIndirectExposureWithCrossScope(
-		ctx, intent.ScopeID, intent.GenerationID, resourceEnvelopes, siblingResources, relationshipEnvelopes, envelopes, h.CrossScopeTargets,
-	)
-	if err != nil {
-		return internetexposure.IndirectExposureResult{}, nil, err
-	}
-	hasLocalEC2 := scopeHasLiveEC2InstanceResource(resourceEnvelopes) || internetexposure.HasLiveEC2InstancePosture(envelopes)
-	if indirectRes.TargetsEC2Instances && hasLocalEC2 && !h.ec2InstanceNodesReady(intent) {
-		return internetexposure.IndirectExposureResult{}, nil, awsRelationshipEC2InstanceNodesNotReadyError{
-			scopeID: intent.ScopeID, generationID: intent.GenerationID,
-		}
-	}
-	return indirectRes, indirectRes.Quarantined, nil
 }

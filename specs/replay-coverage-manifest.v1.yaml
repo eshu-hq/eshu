@@ -946,19 +946,26 @@ exemptions:
       could bound. Remove when the #5393 overlay-projection leaf lands,
       with its cost-counting test.
 
-  # eshu-hq/eshu#12301: the cloudflare contract-only kinds declare the
-  # cloudflare_resource_materialization reducer domain, but no projection
-  # writer exists for it yet — Wave 2 reducer materialization lands in
-  # eshu-hq/eshu#12303. A cost scenario bounds a real production write path;
-  # with no writer there is no path to drive, so no credential-free
-  # scenario of any kind can exist for this surface today. The #12303 leaf
-  # removes this exemption and authors the cost scenario.
+  # eshu-hq/eshu#12301 / #12305: cloudflare_waf_ruleset is bound to
+  # internetexposure (Phase 2 indirect public exposure, #12305), while the
+  # seven remaining Cloudflare kinds still declare the
+  # cloudflare_resource_materialization reducer domain with no projection
+  # writer yet — Wave 2 reducer materialization lands in eshu-hq/eshu#12303. A
+  # cost scenario bounds a real production write path; with no writer for the
+  # seven unconsumed kinds there is no path to drive, so no credential-free
+  # scenario can exist for this surface today. The #12303 leaf removes this
+  # exemption and authors the cost scenario.
   - surface: projection:cloudflare_resource_materialization
     reason: >-
-      Contract-only domain: the eight cloudflare_* v1.0.0 kinds are admitted
-      facts with no reducer binding and no materialization path yet
-      (DispositionUnconsumed, read_surface none). A cost scenario must drive
-      the domain's real production writer; no writer exists, so there is
+      Partially bound contract-only domain: cloudflare_waf_ruleset is bound to
+      internetexposure (Phase 2 indirect public exposure, #12305), while the
+      seven remaining cloudflare_* v1.0.0 kinds (cloudflare_zone,
+      cloudflare_dns_record, cloudflare_edge_rule, cloudflare_zero_trust_tunnel,
+      cloudflare_access_app, cloudflare_logpush_job,
+      cloudflare_collection_warning) remain unconsumed admitted facts with no
+      reducer binding and no materialization path yet (DispositionUnconsumed,
+      read_surface none). A cost scenario must drive the domain's real
+      production writer; no writer exists for those seven kinds, so there is
       nothing whose cost a scenario could bound. Remove when the #12303
       Cloudflare reducer materialization leaf lands, with its cost-counting
       test.

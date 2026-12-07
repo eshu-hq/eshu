@@ -37,6 +37,8 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 			Tracer:                 handlers.Tracer,
 			Instruments:            handlers.Instruments,
 			CrossScopeTargets:      handlers.AWSRelationshipCrossScopeTargets,
+			GlobalExposureTargets:  handlers.GlobalExposureTargets,
+			CloudflareWAF:          handlers.CloudflareWAF,
 			ReadinessWaits:         handlers.ReadinessWaits,
 			Logger:                 handlers.CrossScopeReadinessLogger,
 			IndirectExposureWriter: handlers.IndirectExposureWriter,

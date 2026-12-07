@@ -107,6 +107,12 @@ type AWSRelationshipMaterializationHandler struct {
 	// sibling AWS scopes sharing the same (account_id, region). Nil keeps
 	// resolution within intent.ScopeID.
 	CrossScopeTargets cloudjoin.SiblingTargetLoader
+	// GlobalExposureTargets loads committed aws-global CloudFront and WAFv2
+	// targets for Phase 2 indirect exposure evaluation (#12305).
+	GlobalExposureTargets cloudjoin.GlobalExposureTargetLoader
+	// CloudflareWAF loads active cloudflare_waf_ruleset facts for Phase 2
+	// CloudFront edge WAF evaluation (#12305).
+	CloudflareWAF cloudjoin.CloudflareWAFLoader
 	// ReadinessWaits persists the bounded commit-first deferral state when a
 	// registered sibling scope in the same (account_id, region) has a pending
 	// generation or has not yet committed canonical CloudResource nodes.

@@ -145,7 +145,10 @@ const (
 
 // RelationshipTargetStore implements cloudjoin.SiblingTargetLoader over Postgres.
 type RelationshipTargetStore struct {
-	DB db.Queryer
+	DB                        db.Queryer
+	GlobalExposureTargetLimit int
+	CloudflareScopeLimit      int
+	CloudflareWAFRulesetLimit int
 }
 
 // LoadSiblingTargets loads matching aws_resource facts from active, node-committed

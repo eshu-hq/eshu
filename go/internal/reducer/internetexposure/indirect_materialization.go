@@ -9,6 +9,9 @@ import (
 	"log/slog"
 	"strings"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -65,13 +68,15 @@ type IndirectExposureWriter interface {
 // IndirectExposureInput supplies same-scope and sibling-scope facts needed to
 // compose indirect exposure chains.
 type IndirectExposureInput struct {
-	ScopeID               string
-	GenerationID          string
-	ResourceEnvelopes     []facts.Envelope
-	SiblingResources      []facts.Envelope
-	RelationshipEnvelopes []facts.Envelope
-	EC2PostureEnvelopes   []facts.Envelope
-	CloudflareEnvelopes   []facts.Envelope
+	ScopeID                 string
+	GenerationID            string
+	ResourceEnvelopes       []facts.Envelope
+	SiblingResources        []facts.Envelope
+	RelationshipEnvelopes   []facts.Envelope
+	EC2PostureEnvelopes     []facts.Envelope
+	CloudflareEnvelopes     []facts.Envelope
+	CloudflareWAFTruncated  bool
+	GlobalExposureTruncated bool
 }
 
 // IndirectExposureResult holds deterministic edge and node rows derived from
@@ -83,6 +88,8 @@ type IndirectExposureResult struct {
 	UnresolvedTargets       int
 	SkippedUnhealthyTargets int
 	TargetsEC2Instances     bool
+	CloudflareWAFTruncated  bool
+	GlobalExposureTruncated bool
 	Quarantined             []factdecode.QuarantinedFact
 }
 
@@ -111,6 +118,28 @@ func ExtractIndirectExposureFromMixed(
 	relationshipEnvelopes []facts.Envelope,
 	allEnvelopes []facts.Envelope,
 ) (IndirectExposureResult, error) {
+	return extractIndirectExposureFromMixedWithTruncation(
+		scopeID,
+		generationID,
+		resourceEnvelopes,
+		siblingResources,
+		relationshipEnvelopes,
+		allEnvelopes,
+		false,
+		false,
+	)
+}
+
+func extractIndirectExposureFromMixedWithTruncation(
+	scopeID string,
+	generationID string,
+	resourceEnvelopes []facts.Envelope,
+	siblingResources []facts.Envelope,
+	relationshipEnvelopes []facts.Envelope,
+	allEnvelopes []facts.Envelope,
+	globalExposureTruncated bool,
+	cloudflareWAFTruncated bool,
+) (IndirectExposureResult, error) {
 	var postures []facts.Envelope
 	var cloudflare []facts.Envelope
 	for _, env := range allEnvelopes {
@@ -122,44 +151,72 @@ func ExtractIndirectExposureFromMixed(
 		}
 	}
 	return ExtractIndirectExposureRows(IndirectExposureInput{
-		ScopeID:               scopeID,
-		GenerationID:          generationID,
-		ResourceEnvelopes:     resourceEnvelopes,
-		SiblingResources:      siblingResources,
-		RelationshipEnvelopes: relationshipEnvelopes,
-		EC2PostureEnvelopes:   postures,
-		CloudflareEnvelopes:   cloudflare,
+		ScopeID:                 scopeID,
+		GenerationID:            generationID,
+		ResourceEnvelopes:       resourceEnvelopes,
+		SiblingResources:        siblingResources,
+		RelationshipEnvelopes:   relationshipEnvelopes,
+		EC2PostureEnvelopes:     postures,
+		CloudflareEnvelopes:     cloudflare,
+		CloudflareWAFTruncated:  cloudflareWAFTruncated,
+		GlobalExposureTruncated: globalExposureTruncated,
 	})
+}
+
+// CrossScopeIndirectExposureInput supplies typed same-scope, sibling-scope,
+// and optional cross-region/Cloudflare loaders for Phase 2 indirect exposure
+// evaluation.
+type CrossScopeIndirectExposureInput struct {
+	ScopeID               string
+	GenerationID          string
+	ResourceEnvelopes     []facts.Envelope
+	SiblingResources      []facts.Envelope
+	RelationshipEnvelopes []facts.Envelope
+	AllEnvelopes          []facts.Envelope
+	GlobalExposureTargets cloudjoin.GlobalExposureTargetLoader
+	CloudflareWAF         cloudjoin.CloudflareWAFLoader
 }
 
 // ExtractIndirectExposureWithCrossScope augments Phase 2 indirect exposure inputs
 // with optional cross-region aws-global CloudFront/WAFv2 targets and active
-// Cloudflare WAF rulesets resolved from crossScopeTargets when implemented.
+// Cloudflare WAF rulesets resolved from the typed cross-scope loaders.
 func ExtractIndirectExposureWithCrossScope(
 	ctx context.Context,
-	scopeID string,
-	generationID string,
-	resourceEnvelopes []facts.Envelope,
-	siblingResources []facts.Envelope,
-	relationshipEnvelopes []facts.Envelope,
-	allEnvelopes []facts.Envelope,
-	crossScopeTargets any,
+	input CrossScopeIndirectExposureInput,
 ) (IndirectExposureResult, error) {
-	mergedSiblings := siblingResources
-	mergedRels := relationshipEnvelopes
-	mergedAll := allEnvelopes
+	mergedSiblings := input.SiblingResources
+	mergedRels := input.RelationshipEnvelopes
+	mergedAll := input.AllEnvelopes
+	globalTruncated := false
+	cloudflareWAFTruncated := false
 
-	if loader, ok := crossScopeTargets.(cloudjoin.GlobalExposureTargetLoader); ok &&
-		batchNeedsGlobalExposureTargets(resourceEnvelopes, siblingResources) {
-		if accountID, _, _, parsed := cloudjoin.ParseAWSScopeID(scopeID); parsed {
-			globalEnvs, err := loader.LoadGlobalExposureTargets(ctx, accountID, scopeID)
+	if batchNeedsGlobalExposureTargets(input.ResourceEnvelopes, input.SiblingResources) {
+		if input.GlobalExposureTargets == nil {
+			slog.WarnContext(
+				ctx,
+				"indirect exposure global target loader not wired; skipping aws-global CloudFront/WAFv2 lookup",
+				log.ScopeID(input.ScopeID),
+				log.GenerationID(input.GenerationID),
+			)
+		} else if accountID, _, _, parsed := cloudjoin.ParseAWSScopeID(input.ScopeID); parsed {
+			globalRes, err := input.GlobalExposureTargets.LoadGlobalExposureTargets(ctx, accountID, input.ScopeID)
 			if err != nil {
 				return IndirectExposureResult{}, fmt.Errorf("load global indirect exposure targets: %w", err)
 			}
-			if len(globalEnvs) > 0 {
-				mergedSiblings = append([]facts.Envelope(nil), siblingResources...)
-				mergedRels = append([]facts.Envelope(nil), relationshipEnvelopes...)
-				for _, env := range globalEnvs {
+			if globalRes.Truncated {
+				globalTruncated = true
+				slog.WarnContext(
+					ctx,
+					"aws-global indirect exposure target lookup truncated at store limit",
+					log.ScopeID(input.ScopeID),
+					log.GenerationID(input.GenerationID),
+					slog.Int("loaded_count", len(globalRes.Envelopes)),
+				)
+			}
+			if len(globalRes.Envelopes) > 0 {
+				mergedSiblings = append([]facts.Envelope(nil), input.SiblingResources...)
+				mergedRels = append([]facts.Envelope(nil), input.RelationshipEnvelopes...)
+				for _, env := range globalRes.Envelopes {
 					switch env.FactKind {
 					case cloud.AWSResourceFactKind:
 						mergedSiblings = append(mergedSiblings, env)
@@ -171,34 +228,66 @@ func ExtractIndirectExposureWithCrossScope(
 		}
 	}
 
-	if cfLoader, ok := crossScopeTargets.(cloudjoin.CloudflareWAFLoader); ok &&
-		hasCloudFrontDistribution(resourceEnvelopes, mergedSiblings) {
-		cfEnvs, err := cfLoader.LoadCloudflareWAFRulesets(ctx)
-		if err != nil {
-			return IndirectExposureResult{}, fmt.Errorf("load cloudflare waf rulesets: %w", err)
-		}
-		if len(cfEnvs) > 0 {
-			seen := make(map[string]struct{}, len(allEnvelopes))
-			mergedAll = append(make([]facts.Envelope, 0, len(allEnvelopes)+len(cfEnvs)), allEnvelopes...)
-			for _, env := range allEnvelopes {
-				if env.FactID != "" {
-					seen[env.FactID] = struct{}{}
-				}
+	if hasCloudFrontDistribution(input.ResourceEnvelopes, mergedSiblings) {
+		if input.CloudflareWAF == nil {
+			slog.WarnContext(
+				ctx,
+				"indirect exposure cloudflare waf loader not wired; skipping active cloudflare_waf_ruleset lookup",
+				log.ScopeID(input.ScopeID),
+				log.GenerationID(input.GenerationID),
+			)
+		} else {
+			cfRes, err := input.CloudflareWAF.LoadCloudflareWAFRulesets(ctx)
+			if err != nil {
+				return IndirectExposureResult{}, fmt.Errorf("load cloudflare waf rulesets: %w", err)
 			}
-			for _, env := range cfEnvs {
-				if env.FactID != "" {
-					if _, dup := seen[env.FactID]; dup {
-						continue
+			if cfRes.Truncated {
+				cloudflareWAFTruncated = true
+				slog.WarnContext(
+					ctx,
+					"cloudflare waf ruleset lookup truncated at store limit; unmatched cloudfront waf_posture forced to unknown",
+					log.ScopeID(input.ScopeID),
+					log.GenerationID(input.GenerationID),
+					slog.Int("loaded_count", len(cfRes.Envelopes)),
+				)
+			}
+			if len(cfRes.Envelopes) > 0 {
+				seen := make(map[string]struct{}, len(input.AllEnvelopes))
+				mergedAll = append(make([]facts.Envelope, 0, len(input.AllEnvelopes)+len(cfRes.Envelopes)), input.AllEnvelopes...)
+				for _, env := range input.AllEnvelopes {
+					if env.FactID != "" {
+						seen[env.FactID] = struct{}{}
 					}
-					seen[env.FactID] = struct{}{}
 				}
-				mergedAll = append(mergedAll, env)
+				for _, env := range cfRes.Envelopes {
+					if env.FactID != "" {
+						if _, dup := seen[env.FactID]; dup {
+							continue
+						}
+						seen[env.FactID] = struct{}{}
+					}
+					mergedAll = append(mergedAll, env)
+				}
 			}
 		}
 	}
 
-	return ExtractIndirectExposureFromMixed(
-		scopeID, generationID, resourceEnvelopes, mergedSiblings, mergedRels, mergedAll,
+	if span := trace.SpanFromContext(ctx); span.IsRecording() {
+		span.SetAttributes(
+			attribute.Bool("indirect_exposure.global_targets_truncated", globalTruncated),
+			attribute.Bool("indirect_exposure.cloudflare_waf_truncated", cloudflareWAFTruncated),
+		)
+	}
+
+	return extractIndirectExposureFromMixedWithTruncation(
+		input.ScopeID,
+		input.GenerationID,
+		input.ResourceEnvelopes,
+		mergedSiblings,
+		mergedRels,
+		mergedAll,
+		globalTruncated,
+		cloudflareWAFTruncated,
 	)
 }
 
@@ -294,6 +383,8 @@ func CommitIndirectExposure(
 		slog.Int("unresolved_target_count", result.UnresolvedTargets),
 		slog.Int("skipped_unhealthy_target_count", result.SkippedUnhealthyTargets),
 		slog.Bool("skip_retract", skipRetract),
+		slog.Bool("global_exposure_truncated", result.GlobalExposureTruncated),
+		slog.Bool("cloudflare_waf_truncated", result.CloudflareWAFTruncated),
 	)
 	return nil
 }

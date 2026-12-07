@@ -486,6 +486,10 @@ type CrossScopeHandlers struct {
 	IAMCanPerformCrossScopeTargets iamcan.CrossScopeTargetLoader
 	// AWSRelationshipCrossScopeTargets resolves sibling same-(account_id, region) CloudResource targets (#12221).
 	AWSRelationshipCrossScopeTargets cloudjoin.SiblingTargetLoader
+	// GlobalExposureTargets resolves committed aws-global CloudFront/WAFv2 targets for Phase 2 indirect exposure (#12305).
+	GlobalExposureTargets cloudjoin.GlobalExposureTargetLoader
+	// CloudflareWAF resolves active cloudflare_waf_ruleset facts for CloudFront edge WAF evaluation (#12305).
+	CloudflareWAF cloudjoin.CloudflareWAFLoader
 	// WorkloadInstanceExistence lets the USES handler wait for WorkloadInstance endpoints (#6785).
 	WorkloadInstanceExistence workloadinstance.ExistenceLookup
 	// ProvenanceWorkloads resolves corroborated ECS services and Lambda functions (#12221).

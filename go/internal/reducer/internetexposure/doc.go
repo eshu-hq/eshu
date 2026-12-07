@@ -30,7 +30,10 @@
 //     indirect_exposure_* CloudResource properties via [IndirectExposureWriter],
 //     filtering unhealthy/draining/unused/unavailable ELB target-group targets,
 //     supplementing ASG membership from InstanceIDs attributes, and joining
-//     committed aws-global CloudFront/WAFv2 targets and Cloudflare WAF rulesets.
+//     explicitly typed cross-scope loaders ([CrossScopeIndirectExposureInput])
+//     for committed aws-global CloudFront/WAFv2 targets and Cloudflare WAF rulesets
+//     (emitting waf_posture=unknown rather than no_waf when truncated, and warning
+//     when relevant resources are present without a configured loader).
 //
 // Standalone handlers gate on the cloud_resource_uid / canonical_nodes_committed
 // readiness phase before loading facts, retract prior-generation properties
@@ -48,7 +51,7 @@
 // [EC2InternetExposureMaterializationHandler],
 // [S3InternetExposureMaterializationHandler], [EC2InternetExposureNodeWriter],
 // [S3InternetExposureNodeWriter], [IndirectExposureWriter],
-// [IndirectExposureInput], [IndirectExposureResult],
+// [IndirectExposureInput], [CrossScopeIndirectExposureInput], [IndirectExposureResult],
 // [ExtractEC2InternetExposureRows], [ExtractS3InternetExposureRows],
 // [ExtractIndirectExposureRows], [ExtractIndirectExposureFromMixed],
 // [ExtractIndirectExposureWithCrossScope], [HasLiveEC2InstancePosture],

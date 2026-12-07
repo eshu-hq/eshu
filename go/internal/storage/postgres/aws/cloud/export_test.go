@@ -10,4 +10,10 @@ const (
 	BatchedSiblingTargetFactsQuerySQL = batchedSiblingTargetFactsQuery
 	// ECSTfstateLookupSQL exposes the shipped ECS tfstate SQL for live EXPLAIN tests.
 	ECSTfstateLookupSQL = ecsTfstateLookupSQL
+	// GlobalExposureTargetFactsQuerySQL exposes the shipped aws-global target SQL for live EXPLAIN tests.
+	GlobalExposureTargetFactsQuerySQL = globalExposureTargetFactsQuery
+	// ActiveCloudflareScopesQuerySQL exposes the shipped active Cloudflare scope SQL for live EXPLAIN tests.
+	ActiveCloudflareScopesQuerySQL = activeCloudflareScopesQuery
+	// CloudflareWAFRulesetsQuerySQL exposes the shipped Cloudflare WAF ruleset SQL for live EXPLAIN tests.
+	CloudflareWAFRulesetsQuerySQL = cloudflareWAFRulesetsQuery
 )

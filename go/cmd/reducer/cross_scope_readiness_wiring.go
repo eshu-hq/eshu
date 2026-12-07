@@ -24,6 +24,24 @@ func awsRelationshipCrossScopeTargetsFor(database db.Queryer) cloudjoin.SiblingT
 	return awscloud.RelationshipTargetStore{DB: database}
 }
 
+// globalExposureTargetsFor wires the #12305 committed aws-global CloudFront and
+// WAFv2 target loader over Postgres.
+func globalExposureTargetsFor(database db.Queryer) cloudjoin.GlobalExposureTargetLoader {
+	if database == nil {
+		return nil
+	}
+	return awscloud.RelationshipTargetStore{DB: database}
+}
+
+// cloudflareWAFFor wires the #12305 active cloudflare_waf_ruleset loader over
+// Postgres.
+func cloudflareWAFFor(database db.Queryer) cloudjoin.CloudflareWAFLoader {
+	if database == nil {
+		return nil
+	}
+	return awscloud.RelationshipTargetStore{DB: database}
+}
+
 // ecsBindingTfstateLookupFor wires the #12221 bounded active
 // terraform_state_resource store for aws_ecs_service bindings.
 func ecsBindingTfstateLookupFor(database db.Queryer) cloudjoin.ECSTfstateLookup {

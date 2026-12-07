@@ -53,3 +53,8 @@ BenchmarkPackageOwnershipPublishesRows	703526	469017
 BenchmarkPackagePublicationPublishesRows	693965	462643
 BenchmarkContainerImageBuiltFromRows	875376	583584
 BenchmarkContainerImageDerivedFromRows	780604	520403
+# #12305 Phase 2 indirect exposure & broad IAM grant extractors: baseline
+# captured on linux/arm64 (16 vCPU), go test ./internal/reducer/... -bench=...
+# -benchtime=100ms -count=6, 2026-12-07, median of 6 samples, with ~2.5x headroom.
+BenchmarkExtractIndirectExposure	6100000	2433609
+BenchmarkExtractIAMBroadGrantRows	10300000	4114838

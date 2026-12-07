@@ -4,6 +4,7 @@
 package reducer
 
 import (
+	"context"
 	"sort"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -11,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 )
@@ -256,4 +258,37 @@ func extractAWSRelationshipEdgeRowsWithSiblings(
 // derefString forwards to [payloadcore.DerefString].
 func derefString(value *string) string {
 	return payloadcore.DerefString(value)
+}
+
+func (h AWSRelationshipMaterializationHandler) extractIndirectExposurePhase2(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	envelopes, resourceEnvelopes, siblingResources, relationshipEnvelopes []facts.Envelope,
+) (internetexposure.IndirectExposureResult, []factdecode.QuarantinedFact, error) {
+	if h.IndirectExposureWriter == nil {
+		return internetexposure.IndirectExposureResult{}, nil, nil
+	}
+	indirectRes, err := internetexposure.ExtractIndirectExposureWithCrossScope(
+		ctx,
+		internetexposure.CrossScopeIndirectExposureInput{
+			ScopeID:               intent.ScopeID,
+			GenerationID:          intent.GenerationID,
+			ResourceEnvelopes:     resourceEnvelopes,
+			SiblingResources:      siblingResources,
+			RelationshipEnvelopes: relationshipEnvelopes,
+			AllEnvelopes:          envelopes,
+			GlobalExposureTargets: h.GlobalExposureTargets,
+			CloudflareWAF:         h.CloudflareWAF,
+		},
+	)
+	if err != nil {
+		return internetexposure.IndirectExposureResult{}, nil, err
+	}
+	hasLocalEC2 := scopeHasLiveEC2InstanceResource(resourceEnvelopes) || internetexposure.HasLiveEC2InstancePosture(envelopes)
+	if indirectRes.TargetsEC2Instances && hasLocalEC2 && !h.ec2InstanceNodesReady(intent) {
+		return internetexposure.IndirectExposureResult{}, nil, awsRelationshipEC2InstanceNodesNotReadyError{
+			scopeID: intent.ScopeID, generationID: intent.GenerationID,
+		}
+	}
+	return indirectRes, indirectRes.Quarantined, nil
 }

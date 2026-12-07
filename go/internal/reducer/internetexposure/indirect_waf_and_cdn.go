@@ -91,6 +91,9 @@ func (t *indirectTopology) wafPostureFor(uid string) string {
 				return p
 			}
 		}
+		if t.cloudflareWAFTruncated || t.globalExposureTruncated {
+			return WAFPostureUnknown
+		}
 	}
 	return WAFPostureNoWAF
 }

@@ -33,8 +33,9 @@
 // here rather than in any one family.
 //
 // Cross-slice AWS target loading ([SiblingTargetLoader],
-// [SiblingScopeLister], [GlobalExposureTargetLoader], [CloudflareWAFLoader],
-// [ParseAWSScopeID], [SameAWSAccountRegionScope],
+// [SiblingScopeLister], [GlobalExposureTargetLoader],
+// [GlobalExposureTargetResult], [CloudflareWAFLoader],
+// [CloudflareWAFRulesetResult], [ParseAWSScopeID], [SameAWSAccountRegionScope],
 // [BuildEndpointTargetIndexes], [CollectSiblingTargetKeys],
 // [RelationshipTargetIndex]) extends endpoint lookup and cheap wait-poll
 // readiness checks to active sibling scopes sharing the exact same

@@ -67,13 +67,14 @@ Cypher node writers live under `internal/storage/cypher`.
   `DefaultHandlers.S3InternetExposureNodeWriter`, and
   `DefaultHandlers.IndirectExposureWriter` with these types directly — no root
   compat file
-- `ExtractEC2InternetExposureRows`, `ExtractS3InternetExposureRows`,
-  `ExtractIndirectExposureRows`, `ExtractIndirectExposureFromMixed`,
-  `ExtractIndirectExposureWithCrossScope`, `HasLiveEC2InstancePosture`,
-  `CommitIndirectExposure` — extraction, cross-region CloudFront / Cloudflare WAF
-  augmentation, EC2 posture gating, and graph-commit helpers for EC2 direct
-  exposure, S3 exposure, and Phase 2 indirect public exposure
-  (`DomainAWSRelationshipMaterialization`)
+- `CrossScopeIndirectExposureInput`, `ExtractEC2InternetExposureRows`,
+  `ExtractS3InternetExposureRows`, `ExtractIndirectExposureRows`,
+  `ExtractIndirectExposureFromMixed`, `ExtractIndirectExposureWithCrossScope`,
+  `HasLiveEC2InstancePosture`, `CommitIndirectExposure` — extraction,
+  explicitly typed cross-region CloudFront / Cloudflare WAF augmentation (failing
+  to `unknown` WAF posture when rulesets or global targets truncate), EC2
+  posture gating, and graph-commit helpers for EC2 direct exposure, S3 exposure,
+  and Phase 2 indirect public exposure (`DomainAWSRelationshipMaterialization`)
 - `EC2InternetExposureNodesNotReadyFailureClass`,
   `S3InternetExposureNodesNotReadyFailureClass` —
   `internal/storage/postgres`'s readiness claim gate — storage contract
@@ -110,5 +111,9 @@ logged. Phase 2 indirect exposure runs inside
 `eshu_dp_reducer_run_duration_seconds`, and `LockOnlyGate` metrics under
 `family="indirect_exposure"`) and logs `"indirect exposure phase 2 completed"`
 with `edge_count`, `node_count`, `bypass_risk_count`, `unresolved_target_count`,
-`skipped_unhealthy_target_count`, and `skip_retract`. Malformed facts are
+`skipped_unhealthy_target_count`, `global_exposure_truncated`,
+`cloudflare_waf_truncated`, and `skip_retract`, alongside structured WARN logs
+on truncated cross-scope reads or missing cross-scope loaders when relevant
+resources exist, and span attributes `indirect_exposure.global_targets_truncated`
+and `indirect_exposure.cloudflare_waf_truncated`. Malformed facts are
 quarantined via `eshu_dp_reducer_input_invalid_facts_total`.

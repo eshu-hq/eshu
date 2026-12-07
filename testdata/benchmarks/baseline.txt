@@ -488,6 +488,24 @@ BenchmarkRecordReducerResultNoSubDurations-12                               	   
 BenchmarkRecordReducerResultNoSubDurations-12                               	   95908	      1258 ns/op	     978 B/op	      13 allocs/op
 BenchmarkRecordReducerResultNoSubDurations-12                               	   94639	      1256 ns/op	     978 B/op	      13 allocs/op
 BenchmarkRecordReducerResultNoSubDurations-12                               	   95192	      1265 ns/op	     978 B/op	      13 allocs/op
+goos: linux
+goarch: arm64
+pkg: github.com/eshu-hq/eshu/go/internal/reducer/iamcan
+BenchmarkExtractIAMBroadGrantRows-16    	      27	   4139576 ns/op	 4171719 B/op	   46471 allocs/op
+BenchmarkExtractIAMBroadGrantRows-16    	      30	   4123173 ns/op	 4170054 B/op	   46467 allocs/op
+BenchmarkExtractIAMBroadGrantRows-16    	      30	   4103713 ns/op	 4169693 B/op	   46464 allocs/op
+BenchmarkExtractIAMBroadGrantRows-16    	      31	   4116537 ns/op	 4169969 B/op	   46467 allocs/op
+BenchmarkExtractIAMBroadGrantRows-16    	      31	   4081793 ns/op	 4169798 B/op	   46465 allocs/op
+BenchmarkExtractIAMBroadGrantRows-16    	      30	   4113138 ns/op	 4170072 B/op	   46468 allocs/op
+goos: linux
+goarch: arm64
+pkg: github.com/eshu-hq/eshu/go/internal/reducer/internetexposure
+BenchmarkExtractIndirectExposure-16    	      42	   2413036 ns/op	 2554852 B/op	   26607 allocs/op
+BenchmarkExtractIndirectExposure-16    	      50	   2462783 ns/op	 2553916 B/op	   26603 allocs/op
+BenchmarkExtractIndirectExposure-16    	      46	   2428053 ns/op	 2553749 B/op	   26602 allocs/op
+BenchmarkExtractIndirectExposure-16    	      50	   2443629 ns/op	 2553723 B/op	   26602 allocs/op
+BenchmarkExtractIndirectExposure-16    	      48	   2435459 ns/op	 2553892 B/op	   26603 allocs/op
+BenchmarkExtractIndirectExposure-16    	      46	   2431758 ns/op	 2553834 B/op	   26602 allocs/op
 goos: darwin
 goarch: arm64
 pkg: github.com/eshu-hq/eshu/go/internal/relationships
