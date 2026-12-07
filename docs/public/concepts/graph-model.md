@@ -29,11 +29,11 @@ representative, not exhaustive; the authoritative label set lives in
   (state-observed, from a Terraform state backend). A `TerraformStateResource`
   links to its declaring `TerraformResource` via `MATCHES_STATE` (carrying
   `resolution_method = "exact_address"` or `"resolved_module_address"`) only
-  when all three hold: the state backend resolves to exactly one owning
-  config repository, the exact or normalized address (`ResourceAddressKey`,
-  which strips module prefixes and trailing `count`/`for_each` index suffixes)
-  matches exactly one `TerraformResource` in that repository (failing closed
-  whenever candidate count != 1), and ownership is unambiguous. When backend
+  when both hold: the state backend resolves to exactly one owning config
+  repository, and the exact or normalized address (`ResourceAddressKey`, which
+  strips module prefixes and trailing `count`/`for_each` index suffixes) matches
+  exactly one `TerraformResource` in that repository (failing closed whenever
+  candidate count != 1). When backend
   ownership resolves uniquely to a known `TerraformBackend` node,
   `(:TerraformBackend)-[:TRACKS_STATE]->(:TerraformStateResource)` links that
   backend directly to every state resource it tracks, including external

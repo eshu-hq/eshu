@@ -114,7 +114,7 @@ func TestCanonicalNodeWriterSkipsAmbiguousMatchesStateEdgeLive(t *testing.T) {
 	seedConfig(ambiguousRepoID, "envs/a/main.tf")
 	seedConfig(ambiguousRepoID, "envs/b/main.tf")
 	// One Terraform root in a different repo: the unambiguous control.
-	seedConfig(uniqueRepoID, "envs/a/main.tf")
+	seedConfig(uniqueRepoID, "envs/unique/main.tf")
 
 	writer := NewCanonicalNodeWriter(&boltTestExecutor{runner: runner}, 500, nil).
 		WithTerraformStateConfigMatchResolver(boltConfigMatchResolver{runner: runner})

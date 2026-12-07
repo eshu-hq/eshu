@@ -386,4 +386,47 @@ func TestResolverPreservesUniqueBackendUIDAndRejectsDuplicateWinningBlocks(t *te
 			t.Fatalf("anchor.BackendUID = %q, want empty on ambiguous winning backends", anchor.BackendUID)
 		}
 	})
+
+	for _, tc := range []struct {
+		name string
+		uids [2]string
+	}{
+		{name: "mixed winning blocks uid then blank clear BackendUID", uids: [2]string{"backend-uid-a", ""}},
+		{name: "mixed winning blocks blank then uid clear BackendUID", uids: [2]string{"", "backend-uid-a"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rows := []TerraformBackendRow{
+				{
+					RepoID:           "repo-mono",
+					ScopeID:          "repository:repo-mono",
+					CommitID:         "gen-new",
+					CommitObservedAt: newer,
+					BackendKind:      "s3",
+					LocatorHash:      "hash-1",
+					BackendUID:       tc.uids[0],
+				},
+				{
+					RepoID:           "repo-mono",
+					ScopeID:          "repository:repo-mono",
+					CommitID:         "gen-new",
+					CommitObservedAt: newer,
+					BackendKind:      "s3",
+					LocatorHash:      "hash-1",
+					BackendUID:       tc.uids[1],
+				},
+			}
+			r := NewResolver(&stubQuery{rows: rows})
+			anchor, err := r.ResolveConfigCommitForBackend(context.Background(), "s3", "hash-1")
+			if err != nil {
+				t.Fatalf("err = %v, want nil", err)
+			}
+			if anchor.RepoID != "repo-mono" {
+				t.Fatalf("anchor.RepoID = %q, want repo-mono", anchor.RepoID)
+			}
+			if anchor.BackendUID != "" {
+				t.Fatalf("anchor.BackendUID = %q, want empty on mixed winning blocks %v", anchor.BackendUID, tc.uids)
+			}
+		})
+	}
 }

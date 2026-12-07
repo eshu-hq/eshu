@@ -26,6 +26,13 @@ func TestResourceAddressKey(t *testing.T) {
 		{name: "single identifier fails closed", address: "aws_vpc", want: "", wantOK: false},
 		{name: "unterminated quote fails closed", address: `module.vpc["prod.aws_subnet.private`, want: "", wantOK: false},
 		{name: "unterminated bracket fails closed", address: "aws_subnet.private[index:0", want: "", wantOK: false},
+		{name: "empty module name fails closed", address: "module..aws_vpc.main", want: "", wantOK: false},
+		{name: "unbalanced closing bracket in module name fails closed", address: "module.a]b[.aws_vpc.main", want: "", wantOK: false},
+		{name: "unbalanced closing bracket in resource type fails closed", address: "aws_vpc]b[.main", want: "", wantOK: false},
+		{name: "incomplete data source address fails closed", address: "data.aws_ami", want: "", wantOK: false},
+		{name: "module incomplete data source address fails closed", address: "module.x.data.aws_ami", want: "", wantOK: false},
+		{name: "data source missing type fails closed", address: "data..ubuntu", want: "", wantOK: false},
+		{name: "data source missing name fails closed", address: "data.aws_ami.", want: "", wantOK: false},
 	}
 
 	for _, tc := range cases {

@@ -103,10 +103,19 @@ func skipModuleNameSegment(rest string) (string, bool) {
 			inQuotes = !inQuotes
 		case inQuotes:
 		case c == '[':
+			if depth == 0 && i == 0 {
+				return "", false
+			}
 			depth++
 		case c == ']':
 			depth--
+			if depth < 0 {
+				return "", false
+			}
 		case c == '.' && depth == 0:
+			if i == 0 {
+				return "", false
+			}
 			return rest[i+1:], true
 		}
 	}
@@ -114,20 +123,37 @@ func skipModuleNameSegment(rest string) (string, bool) {
 }
 
 func hasResourceTypeNameShape(remaining string) bool {
+	if rest, isData := strings.CutPrefix(remaining, "data."); isData {
+		return hasTwoSegmentDot(rest)
+	}
+	return hasTwoSegmentDot(remaining)
+}
+
+func hasTwoSegmentDot(s string) bool {
 	depth := 0
 	inQuotes := false
-	for i := 0; i < len(remaining); i++ {
-		switch c := remaining[i]; {
+	dotIdx := -1
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
 		case c == '"':
 			inQuotes = !inQuotes
 		case inQuotes:
 		case c == '[':
+			if depth == 0 && (i == 0 || i == dotIdx+1) {
+				return false
+			}
 			depth++
 		case c == ']':
 			depth--
+			if depth < 0 {
+				return false
+			}
 		case c == '.' && depth == 0:
-			return i > 0 && i < len(remaining)-1
+			if dotIdx != -1 || i == 0 || i == len(s)-1 {
+				return false
+			}
+			dotIdx = i
 		}
 	}
-	return false
+	return dotIdx > 0 && dotIdx < len(s)-1 && !inQuotes && depth == 0
 }

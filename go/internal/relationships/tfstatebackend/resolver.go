@@ -306,7 +306,7 @@ func resolveUniqueWinningBackendUID(rows []TerraformBackendRow, scopeID, commitI
 		}
 		uid := strings.TrimSpace(row.BackendUID)
 		if uid == "" {
-			continue
+			return ""
 		}
 		if uniqueUID == "" {
 			uniqueUID = uid

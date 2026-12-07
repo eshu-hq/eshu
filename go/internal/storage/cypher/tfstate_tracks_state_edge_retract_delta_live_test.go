@@ -7,11 +7,23 @@ package cypher
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 )
+
+func openTracksStateBoltRunner(ctx context.Context, t *testing.T) *boltRetractTestRunner {
+	t.Helper()
+	runner := openBoltTestRunner(t)
+	if err := graph.EnsureSchema(ctx, boltSchemaExecutor{runner: runner}, slog.New(slog.DiscardHandler)); err != nil {
+		runner.close(context.Background())
+		t.Fatalf("ensure neo4j schema: %v", err)
+	}
+	return runner
+}
 
 type liveTracksStateOwnershipResolver struct {
 	answers map[string]struct {
@@ -46,7 +58,8 @@ func (r liveTracksStateOwnershipResolver) ResolveOwningBackend(
 //   - TRACKS_STATE anchors solely on the owning TerraformBackend UID without
 //     fanning out to sibling TerraformBackend nodes in the same monorepo.
 func TestCanonicalNodeWriterBroadensMatchesStateAndLinksTracksStateLive(t *testing.T) {
-	runner := openBoltTestRunner(t)
+	ctx := context.Background()
+	runner := openTracksStateBoltRunner(ctx, t)
 	t.Cleanup(func() { runner.close(context.Background()) })
 
 	const (
@@ -58,10 +71,11 @@ func TestCanonicalNodeWriterBroadensMatchesStateAndLinksTracksStateLive(t *testi
 		uidRoot           = "tf-state-12220-root"
 		uidModIdx0        = "tf-state-12220-mod-0"
 		uidModIdx1        = "tf-state-12220-mod-1"
+		uidModNum0        = "tf-state-12220-mod-num0"
+		uidModKey         = "tf-state-12220-mod-key"
 		uidExtReg         = "tf-state-12220-ext"
 		uidCollision      = "tf-state-12220-collision"
 	)
-	ctx := context.Background()
 
 	cleanup := func() {
 		if err := boltWriteStatement(
@@ -70,7 +84,7 @@ func TestCanonicalNodeWriterBroadensMatchesStateAndLinksTracksStateLive(t *testi
 			map[string]any{
 				"backend_uids": []string{backendProdUID, backendStagingUID},
 				"repo_id":      monoRepoID,
-				"state_uids":   []string{uidRoot, uidModIdx0, uidModIdx1, uidExtReg, uidCollision},
+				"state_uids":   []string{uidRoot, uidModIdx0, uidModIdx1, uidModNum0, uidModKey, uidExtReg, uidCollision},
 			},
 		); err != nil {
 			t.Errorf("cleanup: %v", err)
@@ -84,6 +98,7 @@ func TestCanonicalNodeWriterBroadensMatchesStateAndLinksTracksStateLive(t *testi
 		        (:TerraformBackend {uid: $staging_uid, name: 's3', repo_id: $repo_id, backend_kind: 's3', path: 'envs/staging/backend.tf', line_number: 2}),
 		        (:TerraformResource {repo_id: $repo_id, name: 'aws_vpc.main', path: 'envs/prod/main.tf', line_number: 1}),
 		        (:TerraformResource {repo_id: $repo_id, name: 'aws_subnet.private', path: 'modules/vpc/subnets.tf', line_number: 1}),
+		        (:TerraformResource {repo_id: $repo_id, name: 'aws_route53_record.api', path: 'modules/dns/records.tf', line_number: 1}),
 		        (:TerraformResource {repo_id: $repo_id, name: 'aws_security_group.shared', path: 'envs/prod/sg.tf', line_number: 1}),
 		        (:TerraformResource {repo_id: $repo_id, name: 'aws_security_group.shared', path: 'envs/staging/sg.tf', line_number: 1})`,
 		map[string]any{
@@ -136,6 +151,8 @@ func TestCanonicalNodeWriterBroadensMatchesStateAndLinksTracksStateLive(t *testi
 			baseRow(uidRoot, "aws_vpc.main", "aws_vpc", "main"),
 			baseRow(uidModIdx0, `module.vpc["primary"].aws_subnet.private[index:0]`, "aws_subnet", "private"),
 			baseRow(uidModIdx1, `module.vpc["primary"].aws_subnet.private[index:1]`, "aws_subnet", "private"),
+			baseRow(uidModNum0, "module.vpc.aws_subnet.private[0]", "aws_subnet", "private"),
+			baseRow(uidModKey, `module.dns["prod.us"].aws_route53_record.api[key:a1b2c3d4]`, "aws_route53_record", "api"),
 			baseRow(uidExtReg, "module.eks.aws_iam_role.this[0]", "aws_iam_role", "this"),
 			baseRow(uidCollision, "module.shared.aws_security_group.shared", "aws_security_group", "shared"),
 		},
@@ -165,19 +182,21 @@ func TestCanonicalNodeWriterBroadensMatchesStateAndLinksTracksStateLive(t *testi
 	assertMatch(uidRoot, 1, "exact_address")
 	assertMatch(uidModIdx0, 1, "resolved_module_address")
 	assertMatch(uidModIdx1, 1, "resolved_module_address")
+	assertMatch(uidModNum0, 1, "resolved_module_address")
+	assertMatch(uidModKey, 1, "resolved_module_address")
 	assertMatch(uidExtReg, 0, "")
 	assertMatch(uidCollision, 0, "")
 
 	prodTracks, err := boltCount(
 		ctx, runner,
 		`MATCH (b:TerraformBackend {uid: $backend_uid})-[e:TRACKS_STATE]->(s:TerraformStateResource) WHERE s.uid IN $uids RETURN count(e) AS count`,
-		map[string]any{"backend_uid": backendProdUID, "uids": []string{uidRoot, uidModIdx0, uidModIdx1, uidExtReg, uidCollision}},
+		map[string]any{"backend_uid": backendProdUID, "uids": []string{uidRoot, uidModIdx0, uidModIdx1, uidModNum0, uidModKey, uidExtReg, uidCollision}},
 	)
 	if err != nil {
 		t.Fatalf("count prod TRACKS_STATE: %v", err)
 	}
-	if prodTracks != 5 {
-		t.Fatalf("prod backend TRACKS_STATE count = %d, want 5", prodTracks)
+	if prodTracks != 7 {
+		t.Fatalf("prod backend TRACKS_STATE count = %d, want 7", prodTracks)
 	}
 
 	stagingTracks, err := boltCount(
@@ -197,7 +216,8 @@ func TestCanonicalNodeWriterBroadensMatchesStateAndLinksTracksStateLive(t *testi
 // delta-cycle supersession, retry idempotency, ownership-loss retraction,
 // sibling-scope isolation, and transient-failure preservation for TRACKS_STATE.
 func TestCanonicalNodeWriterRetractsStaleTracksStateEdgeOnDeltaCycleLive(t *testing.T) {
-	runner := openBoltTestRunner(t)
+	ctx := context.Background()
+	runner := openTracksStateBoltRunner(ctx, t)
 	t.Cleanup(func() { runner.close(context.Background()) })
 
 	const (
@@ -207,11 +227,12 @@ func TestCanonicalNodeWriterRetractsStaleTracksStateEdgeOnDeltaCycleLive(t *test
 		stateUID        = "tf-state-12220-retract"
 		siblingStateUID = "tf-state-12220-retract-sib"
 		transientUID    = "tf-state-12220-transient"
+		ambiguousUID    = "tf-state-12220-ambiguous"
 		scopeID         = "state_snapshot:s3:12220-retract"
 		siblingScopeID  = "state_snapshot:s3:12220-retract-sib"
 		transientScope  = "state_snapshot:s3:12220-transient"
+		ambiguousScope  = "state_snapshot:s3:12220-ambiguous"
 	)
-	ctx := context.Background()
 
 	cleanup := func() {
 		if err := boltWriteStatement(
@@ -219,7 +240,7 @@ func TestCanonicalNodeWriterRetractsStaleTracksStateEdgeOnDeltaCycleLive(t *test
 			`MATCH (n) WHERE (n:TerraformBackend AND n.uid IN $backend_uids) OR (n:TerraformStateResource AND n.uid IN $state_uids) DETACH DELETE n`,
 			map[string]any{
 				"backend_uids": []string{backendAUID, backendBUID, backendSibUID},
-				"state_uids":   []string{stateUID, siblingStateUID, transientUID},
+				"state_uids":   []string{stateUID, siblingStateUID, transientUID, ambiguousUID},
 			},
 		); err != nil {
 			t.Errorf("cleanup: %v", err)
@@ -349,5 +370,51 @@ func TestCanonicalNodeWriterRetractsStaleTracksStateEdgeOnDeltaCycleLive(t *test
 	}
 	if got := countTrack(backendAUID, transientUID); got != 1 {
 		t.Fatalf("after TransientFailure delta cycle: TRACKS_STATE = %d, want 1 (preserved)", got)
+	}
+
+	// Part 3: AmbiguousOwner retracts previously projected TRACKS_STATE edge
+	// on delta supersession while keeping the state node and sibling scope intact.
+	ambGen1 := canonical.CanonicalMaterialization{
+		ScopeID:         ambiguousScope,
+		GenerationID:    "gen-ambiguous-1",
+		FirstGeneration: true,
+		TerraformStateResources: []canonical.TerraformStateResourceRow{{
+			UID: ambiguousUID, Address: "aws_vpc.amb", Mode: "managed", ResourceType: "aws_vpc", Name: "amb",
+			SourceConfidence: facts.SourceConfidenceObserved, CollectorKind: "terraform_state",
+			OwningRepoID: "repo-a", OwningBackendUID: backendAUID, OwnershipOutcome: canonical.TerraformStateOwnershipResolved,
+		}},
+	}
+	if err := writer.Write(ctx, ambGen1); err != nil {
+		t.Fatalf("ambiguous gen1 Write: %v", err)
+	}
+	ambGen2 := canonical.CanonicalMaterialization{
+		ScopeID:         ambiguousScope,
+		GenerationID:    "gen-ambiguous-2",
+		DeltaProjection: true,
+		TerraformStateResources: []canonical.TerraformStateResourceRow{{
+			UID: ambiguousUID, Address: "aws_vpc.amb", Mode: "managed", ResourceType: "aws_vpc", Name: "amb",
+			SourceConfidence: facts.SourceConfidenceObserved, CollectorKind: "terraform_state",
+			OwnershipOutcome: canonical.TerraformStateOwnershipAmbiguousOwner,
+		}},
+	}
+	if err := writer.Write(ctx, ambGen2); err != nil {
+		t.Fatalf("ambiguous gen2 Write: %v", err)
+	}
+	if got := countTrack(backendAUID, ambiguousUID); got != 0 {
+		t.Fatalf("after AmbiguousOwner delta cycle: TRACKS_STATE = %d, want 0 (retracted)", got)
+	}
+	if got := countTrack(backendSibUID, siblingStateUID); got != 1 {
+		t.Fatalf("after AmbiguousOwner delta cycle: sibling scope TRACKS_STATE = %d, want 1", got)
+	}
+	ambNodes, err := boltCount(
+		ctx, runner,
+		`MATCH (s:TerraformStateResource {uid: $uid}) RETURN count(s) AS count`,
+		map[string]any{"uid": ambiguousUID},
+	)
+	if err != nil {
+		t.Fatalf("count ambiguous state node: %v", err)
+	}
+	if ambNodes != 1 {
+		t.Fatalf("TerraformStateResource node count for %s = %d, want 1", ambiguousUID, ambNodes)
 	}
 }
