@@ -93,7 +93,7 @@ gates:
     name: Trivy image scan (GHCR)
     category: security
     layer: hygiene
-    purpose: "Scans the published GHCR container image for known vulnerabilities after publish."
+    purpose: "Scans the published GHCR container images for known vulnerabilities after publish."
     tier: ci-heavy
     # Post-publish evidence: the image does not exist until docker-publish has
     # completed on main, so this cannot honestly be a pre-merge blocker.
@@ -103,7 +103,7 @@ gates:
       - "Dockerfile"
     ci:
       workflow: security-scan.yml
-      job: "Trivy image scan (ghcr.io/eshu-hq/eshu)"
+      job: "Trivy image scan"
     requirements:
       - credentials
     ci_only_reason: "requires published container image and GHCR credentials"

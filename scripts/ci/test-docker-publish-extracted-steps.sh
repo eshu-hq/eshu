@@ -34,6 +34,69 @@ for binding in 'PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}' \
   rg -Fq "${binding}" "${workflow}" || { echo "FAIL: missing ${binding}" >&2; exit 1; }
 done
 
+# #12080: the trivy-image mock legs in security-scan.yml must be exactly the
+# images docker-publish.yml tags. The publish step tags
+# eshu-hq/eshu-<component>:sha-<full SHA> for each matrix component, so each
+# scan leg must carry image eshu-<component>, repository
+# eshu-hq/eshu-<component>, and tag_style sha — no leg missing, none extra,
+# and the root (tag_style auto) leg is the only non-mock leg. Without this
+# tie a typo'd repository or a flipped tag_style scans a ref that was never
+# pushed and skips green on the resolver's 404.
+security_workflow="${root}/.github/workflows/security-scan.yml"
+# GitHub expression bindings are literal YAML bytes in this wiring check.
+# shellcheck disable=SC2016
+mock_tags="$(yq -r '.jobs."build-and-push-mock-images".steps[] | select(.name == "Build and push mock image") | .with.tags' "${workflow}")"
+# shellcheck disable=SC2016
+[[ "${mock_tags}" == '${{ env.REGISTRY }}/eshu-hq/eshu-${{ matrix.component }}:sha-${{ github.sha }}' ]] || {
+  echo "FAIL: mock publish tags are not eshu-hq/eshu-<component>:sha-<SHA>: ${mock_tags}" >&2
+  exit 1
+}
+mock_components="$(yq -r '.jobs."build-and-push-mock-images".strategy.matrix.include[].component' "${workflow}" | LC_ALL=C sort)"
+[[ -n "${mock_components}" ]] || { echo 'FAIL: no mock components in docker-publish.yml' >&2; exit 1; }
+expected_legs=""
+while IFS= read -r component; do
+  expected_legs+="$(printf 'eshu-%s\teshu-hq/eshu-%s\tsha' "${component}" "${component}")"$'\n'
+done <<< "${mock_components}"
+expected_legs="${expected_legs%$'\n'}"
+actual_legs="$(yq -r '.jobs."trivy-image".strategy.matrix.include[] | select(.image != "eshu") | [.image, .repository, .tag_style] | @tsv' "${security_workflow}" | LC_ALL=C sort)"
+[[ "${actual_legs}" == "${expected_legs}" ]] || {
+  echo 'FAIL: trivy-image mock legs do not match the docker-publish mock tags' >&2
+  printf 'expected:\n%s\nactual:\n%s\n' "${expected_legs}" "${actual_legs}" >&2
+  exit 1
+}
+# #12080: the root leg must name the repository docker-publish actually
+# pushes (env.IMAGE_NAME), not a hardcoded literal, or a repository rename
+# leaves the root image unscanned while this guard stays green. Pin both
+# sides to the same expression so they cannot diverge on a rename.
+# GitHub expression bindings are literal YAML bytes in this wiring check.
+# shellcheck disable=SC2016
+image_name="$(yq -r '.env.IMAGE_NAME' "${workflow}")"
+[[ "${image_name}" == '${{ github.repository }}' ]] || {
+  echo "FAIL: docker-publish env.IMAGE_NAME is not \${{ github.repository }}: ${image_name}" >&2
+  exit 1
+}
+root_leg="$(yq -r '.jobs."trivy-image".strategy.matrix.include[] | select(.image == "eshu") | [.repository, .tag_style] | @tsv' "${security_workflow}")"
+# shellcheck disable=SC2016
+[[ "${root_leg}" == "$(printf '${{ github.repository }}\tauto')" ]] || {
+  echo "FAIL: trivy-image root leg repository is not \${{ github.repository }} with tag_style auto: ${root_leg}" >&2
+  exit 1
+}
+# The resolve step forwards the leg's matrix values into the resolver:
+# REPOSITORY selects which eshu-hq repo to resolve and TAG_STYLE selects
+# the tag scheme, mirroring the matrix legs pinned above. Without this tie
+# a leg whose env still names a renamed repository, or a flipped tag_style,
+# scans a ref that was never pushed and skips green on the resolver's 404.
+# Scoped to the resolve step so a same-named binding elsewhere cannot
+# satisfy the pin.
+# GitHub expression bindings are literal YAML bytes in this wiring check.
+# shellcheck disable=SC2016
+resolve_env="$(STEP_NAME='Resolve image reference from triggering workflow_run' yq -r '.jobs."trivy-image".steps[] | select(.name == strenv(STEP_NAME)) | .env' "${security_workflow}")"
+# shellcheck disable=SC2016
+for binding in 'REPOSITORY: ${{ matrix.repository }}' \
+  'TAG_STYLE: ${{ matrix.tag_style }}'; do
+  printf '%s\n' "${resolve_env}" | rg -Fq "${binding}" || { echo "FAIL: resolve step env missing ${binding}" >&2; exit 1; }
+done
+
 repo="${scratch}/repo"
 mkdir -p "${repo}/scripts/ci"
 ln -s "${root}/scripts/ci/select-docker-publish-lanes.sh" "${repo}/scripts/ci/select-docker-publish-lanes.sh"
@@ -248,6 +311,24 @@ for sat_path in docker/satellites/ocr/Dockerfile docker/satellites/transcription
   rg -q '^apkfloors=true$' "${scratch}/output"
   rg -q '^scannerpins=false$' "${scratch}/output"
   rg -q '^satellites=true$' "${scratch}/output"
+done
+# #12080: the two collector seed Dockerfiles carry apk floors the
+# --dockerfile audit covers (apkfloors lane), so a seed-only change must
+# select that lane like a satellite Dockerfile does. Without a dedicated
+# seed arm above go/*, a seed path selects only the image lane, the
+# verify-apk-floors job skips, and no workflow ever audits the seed floors.
+for seed_path in go/cmd/collector-document-import/Dockerfile.seed go/cmd/collector-media-import/Dockerfile.seed; do
+  seed_base="$(git -C "${repo}" rev-parse HEAD)"
+  mkdir -p "${repo}/$(dirname "${seed_path}")"
+  printf '# seed floors\n' > "${repo}/${seed_path}"
+  git -C "${repo}" add "${seed_path}"
+  git -C "${repo}" commit -qm "${seed_path##*/}"
+  run_selection pull_request "$(git -C "${repo}" rev-parse HEAD)" "${seed_base}"
+  rg -q '^image=false$' "${scratch}/output"
+  rg -q '^apkfloors=true$' "${scratch}/output"
+  rg -q '^scannerpins=false$' "${scratch}/output"
+  rg -q '^satellites=false$' "${scratch}/output"
+  rg -q '^mocks=false$' "${scratch}/output"
 done
 # #10248: a pull_request run diffs the PR head against the branch point, not
 # against the payload base.sha. base.sha is the base branch tip when the event

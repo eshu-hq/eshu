@@ -128,7 +128,16 @@ RUN cd go \
 
 FROM ${ESHU_ALPINE_IMAGE} AS mock-oidc-idp
 
-RUN apk add --no-cache curl
+# The mock images are published (docker-publish.yml), so they carry the
+# runtime stage's Alpine security floors for the packages this stage
+# installs or inherits from the base (#12080; see the runtime comment for
+# the CVEs). libexpat is omitted: it reaches the runtime stage through
+# git, which the mocks do not install. Keep these floors in lockstep with
+# the runtime stage; the Trivy image scan covers the published mocks.
+RUN apk add --no-cache curl "c-ares>=1.34.9-r0" \
+    "libssl3>=3.3.7-r2" "libcrypto3>=3.3.7-r2" \
+    "musl>=1.2.5-r12" "musl-utils>=1.2.5-r12" "zlib>=1.4-r0" \
+    "busybox>=1.37.0-r15" "busybox-binsh>=1.37.0-r15" "ssl_client>=1.37.0-r15"
 
 COPY --from=mock-oidc-builder /mock-bin/ /usr/local/bin/
 
@@ -158,7 +167,11 @@ RUN cd go \
 
 FROM ${ESHU_ALPINE_IMAGE} AS mock-github
 
-RUN apk add --no-cache curl
+# Same published-image security floors as mock-oidc-idp above (#12080).
+RUN apk add --no-cache curl "c-ares>=1.34.9-r0" \
+    "libssl3>=3.3.7-r2" "libcrypto3>=3.3.7-r2" \
+    "musl>=1.2.5-r12" "musl-utils>=1.2.5-r12" "zlib>=1.4-r0" \
+    "busybox>=1.37.0-r15" "busybox-binsh>=1.37.0-r15" "ssl_client>=1.37.0-r15"
 
 COPY --from=mock-github-builder /mock-bin/ /usr/local/bin/
 
@@ -188,7 +201,11 @@ RUN cd go \
 
 FROM ${ESHU_ALPINE_IMAGE} AS mock-saml-idp
 
-RUN apk add --no-cache curl
+# Same published-image security floors as mock-oidc-idp above (#12080).
+RUN apk add --no-cache curl "c-ares>=1.34.9-r0" \
+    "libssl3>=3.3.7-r2" "libcrypto3>=3.3.7-r2" \
+    "musl>=1.2.5-r12" "musl-utils>=1.2.5-r12" "zlib>=1.4-r0" \
+    "busybox>=1.37.0-r15" "busybox-binsh>=1.37.0-r15" "ssl_client>=1.37.0-r15"
 
 COPY --from=mock-saml-builder /mock-bin/ /usr/local/bin/
 

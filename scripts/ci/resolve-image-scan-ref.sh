@@ -13,9 +13,16 @@
 # exchange docker/login-action performs.
 #
 # Required env: TRIGGER_HEAD_BRANCH, TRIGGER_HEAD_SHA (either may be empty),
-# REPOSITORY, GITHUB_TOKEN (packages read), GITHUB_OUTPUT. Writes ref=<ref>
-# (when resolvable) and skip=<true|false> to GITHUB_OUTPUT. The token and
-# the Bearer token never appear on stdout or stderr.
+# REPOSITORY, GITHUB_TOKEN (packages read), GITHUB_OUTPUT. Optional env:
+# TAG_STYLE=sha forces the sha-<full sha> ref even on a tag release, for
+# images docker-publish.yml pushes with no version tags (the published
+# mock images, #12080); unset or TAG_STYLE=auto keeps the root image's
+# version-ref behavior (the workflow passes auto for the root leg, #12080).
+# Any other value fails closed instead of resolving a ref that was never
+# pushed.
+# Writes ref=<ref> (when resolvable) and skip=<true|false> to
+# GITHUB_OUTPUT. The token and the Bearer token never appear on stdout
+# or stderr.
 set -euo pipefail
 
 branch="${TRIGGER_HEAD_BRANCH:-}"
@@ -23,9 +30,21 @@ sha="${TRIGGER_HEAD_SHA:-}"
 repo="${REPOSITORY:?REPOSITORY is required}"
 token="${GITHUB_TOKEN:?GITHUB_TOKEN is required}"
 out="${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
+tag_style="${TAG_STYLE:-}"
+
+case "${tag_style}" in
+"" | auto)
+	;;
+sha)
+	;;
+*)
+	echo "image-scan: unknown TAG_STYLE: ${tag_style}" >&2
+	exit 1
+	;;
+esac
 
 ref=""
-if [[ "${branch}" =~ ^v[0-9] ]]; then
+if [[ "${tag_style}" != "sha" && "${branch}" =~ ^v[0-9] ]]; then
 	ref="ghcr.io/${repo}:${branch#v}"
 elif [[ -n "${sha}" ]]; then
 	ref="ghcr.io/${repo}:sha-${sha}"

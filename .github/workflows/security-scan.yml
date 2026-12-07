@@ -152,22 +152,83 @@ jobs:
         with:
           sarif_file: trivy-fs.sarif
           category: trivy-fs
-  # #10074 scope decision: this job scans only the root image this repo
-  # publishes (ghcr.io/eshu-hq/eshu). The OCR/transcription satellite
-  # proof images are never published, so there is no registry ref to
-  # scan; their pins are verified by the proof scripts at build time,
-  # and the trivy-fs job above already scans the repo tree (including
-  # those Dockerfiles) at the filesystem/misconfig level. Images
-  # published from sibling repos are outside this job's scope.
+  # #10074 scope decision, extended by #12080: this job scans the root
+  # image (ghcr.io/eshu-hq/eshu) and the three mock images
+  # (ghcr.io/eshu-hq/eshu-mock-*), one matrix leg each, published by
+  # docker-publish.yml with per-commit tags the resolver can follow from
+  # the triggering Publish Image run. It does not scan every image this
+  # repo publishes from a CI lane. Recorded exclusion by name: the
+  # publish-ci-service-mirrors job in docker-publish.yml publishes
+  # exactly four byte-identical, digest-verified upstream copies,
+  # ghcr.io/eshu-hq/ci-postgres-alpine, ci-postgres-bookworm,
+  # ci-neo4j-community, and ci-mirror-golang
+  # (scripts/dev/publish-ci-image-mirrors.sh publish; its verify-public
+  # mode and the verify-public-ci-service-mirrors job check the same
+  # four by digest). They are not built here, so they are not scanned
+  # here. The other five ghcr.io/eshu-hq/ci-mirror-* copies (neo4j, xx,
+  # alpine, buildkit, ubuntu) are not published by that job; they are
+  # likewise byte-identical, digest-verified upstream copies, refreshed
+  # by the manual scripts/ci/mirror-images.sh procedure
+  # (docs/internal/ci-images.md, "Refresh and proof"), and are likewise
+  # not scanned here. Seed images ARE published, but not from a CI lane this
+  # job follows, so they are not scanned here: seed-publish.yml
+  # (dispatch-only) pushes ghcr.io/eshu-hq/eshu-synth-zero under a
+  # :seed-<full SHA> tag, and the document/media seeds are hand-published
+  # as ghcr.io/eshu-hq/eshu-collector-{document,media}-import under
+  # :seed-<short SHA>-<arch> tags with per-platform digests pinned in
+  # their manifest.yaml files (see each image-provenance.md). None has a
+  # per-commit CI tag from a Publish Image run for
+  # scripts/ci/resolve-image-scan-ref.sh to follow. The document/media
+  # seed floors are audited by scripts/verify-apk-floors.sh (the
+  # docker-publish.yml verify-apk-floors job on PRs and the daily
+  # apk-floors-drift.yml run) and their build-time digest gates fail
+  # closed on a missing or mismatched pin; synth-zero adds no apk layer
+  # over its digest-pinned base image. The OCR/transcription satellites
+  # and the sandbox proof images are locally built proof images,
+  # unpublished from any workflow (the satellites lane is build-only);
+  # satellite floors are audited by the same verify-apk-floors runs, the
+  # media-transcript sandbox carries an explicit #12080 exception in its
+  # Dockerfile header, and the trivy-fs job above scans all those
+  # Dockerfiles at the filesystem/misconfig level. Images published from
+  # sibling repos are outside this job's scope.
   trivy-image:
     if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'trivy-image')) && (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')) }}
-    name: Trivy image scan (ghcr.io/eshu-hq/eshu)
+    # Literal display name (not a ${{ matrix.* }} expression): the
+    # gate-registry validator only accepts literal or key names, and
+    # GitHub appends every matrix value per leg (e.g. "Trivy image scan
+    # (eshu-mock-oidc-idp, eshu-hq/eshu-mock-oidc-idp, sha)").
+    # Only main-health prefix-matches those cells (ci-gates await
+    # resolves only blocking gates and matches check names exactly, so
+    # this advisory gate is never awaited), so this umbrella name must
+    # stay a literal prefix of every cell check name.
+    name: Trivy image scan
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
       packages: read
       security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: eshu
+            repository: ${{ github.repository }}
+            tag_style: auto
+          # Mock images publish only sha-<full SHA> tags
+          # (docker-publish.yml), so tag_style=sha keeps a tag-release
+          # trigger from resolving a version ref that never exists. A
+          # leg whose image the triggering run did not push skips green
+          # on the resolver's 404, like the chart-only root case.
+          - image: eshu-mock-oidc-idp
+            repository: eshu-hq/eshu-mock-oidc-idp
+            tag_style: sha
+          - image: eshu-mock-github
+            repository: eshu-hq/eshu-mock-github
+            tag_style: sha
+          - image: eshu-mock-saml-idp
+            repository: eshu-hq/eshu-mock-saml-idp
+            tag_style: sha
     steps:
       - name: Log in to GHCR
         uses: docker/login-action@v3
@@ -184,7 +245,8 @@ jobs:
         env:
           TRIGGER_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           TRIGGER_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          REPOSITORY: ${{ github.repository }}
+          REPOSITORY: ${{ matrix.repository }}
+          TAG_STYLE: ${{ matrix.tag_style }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash scripts/ci/resolve-image-scan-ref.sh
       - name: Run Trivy image scan
@@ -198,13 +260,13 @@ jobs:
           exit-code: "1"
           ignore-unfixed: true
           format: sarif
-          output: trivy-image.sarif
+          output: trivy-image-${{ matrix.image }}.sarif
       - name: Upload Trivy image SARIF to GitHub Security tab
         if: ${{ always() && steps.image.outputs.skip != 'true' && steps.image.outcome == 'success' }}
         uses: github/codeql-action/upload-sarif@v3
         with:
-          sarif_file: trivy-image.sarif
-          category: trivy-image
+          sarif_file: trivy-image-${{ matrix.image }}.sarif
+          category: trivy-image-${{ matrix.image }}
   govulncheck:
     if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'govulncheck')) && (github.event_name != 'workflow_run' && (github.event_name != 'pull_request' || ((needs.changes.outputs.code == 'true' || needs.changes.outputs.lockstep == 'true') && needs.changes.outputs.go_security == 'true'))) }}
     name: govulncheck (Go vulnerability database)

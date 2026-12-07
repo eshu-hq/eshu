@@ -171,13 +171,13 @@ Wiring note (no scan configuration changes in this lane):
   filesystem on every PR, including Dockerfile misconfiguration checks, and
   this directory is not in `specs/trivy-skip-dirs.txt`. No workflow change
   was needed for that coverage.
-- `trivy-image` does NOT cover these images: that job scans only the
-  published `ghcr.io/eshu-hq/eshu` image after `docker-publish` runs, and
-  these satellites are not published from any workflow yet (the satellites
-  lane in `docker-publish.yml` is build-only proof; the selector does match
-  `docker/satellites/**`). Wiring image scans needs a publish lane plus a
-  `security-scan.yml` entry, which belongs with the deployment lane that
-  first publishes a satellite, not here.
+- `trivy-image` does NOT cover these images: that job scans the root
+  image plus the three published mock images after `docker-publish` runs,
+  and these satellites are not published from any workflow yet (the
+  satellites lane in `docker-publish.yml` is build-only proof; the selector
+  does match `docker/satellites/**`). Wiring image scans needs a publish
+  lane plus a `security-scan.yml` entry, which belongs with the deployment
+  lane that first publishes a satellite, not here.
 - Until then, scan locally before publishing:
   `trivy image --severity CRITICAL,HIGH eshu-satellite-ocr:<arch>` (and the
   transcription tag), with `--exit-code 1` to gate promotion.

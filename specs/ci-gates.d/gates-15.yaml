@@ -36,7 +36,7 @@ gates:
     name: Alpine apk floors match the repository
     category: exactness
     layer: contract
-    purpose: "Fails when a Dockerfile final-stage apk floor is below the lowest version served across built arches; splits print SPLIT but stay green."
+    purpose: "Fails when an audited apk floor (root, named mock, satellite, or seed stage) is below the lowest served across built arches; splits print SPLIT but stay green."
     tier: pre-pr
     blocking: true
     # Path-triggered only: the Dockerfile, the publish workflow, and the
@@ -55,9 +55,14 @@ gates:
       - "scripts/fixtures/apk-floors/**"
       - "docker/satellites/ocr/Dockerfile"
       - "docker/satellites/transcription/Dockerfile"
+      - "go/cmd/collector-document-import/Dockerfile.seed"
+      - "go/cmd/collector-media-import/Dockerfile.seed"
       - "specs/satellite-pins/**"
     local:
-      command: "bash scripts/verify-apk-floors.sh"
+      # Same stage sets CI audits in docker-publish.yml verify-apk-floors:
+      # the root final stage (bare invocation) plus the two satellite, two
+      # seed, and three mock stage sets. Keep in sync with that job.
+      command: "bash scripts/verify-apk-floors.sh && bash scripts/verify-apk-floors.sh --dockerfile docker/satellites/ocr/Dockerfile && bash scripts/verify-apk-floors.sh --dockerfile docker/satellites/transcription/Dockerfile && bash scripts/verify-apk-floors.sh --dockerfile go/cmd/collector-document-import/Dockerfile.seed && bash scripts/verify-apk-floors.sh --dockerfile go/cmd/collector-media-import/Dockerfile.seed && bash scripts/verify-apk-floors.sh --stage mock-oidc-idp && bash scripts/verify-apk-floors.sh --stage mock-github && bash scripts/verify-apk-floors.sh --stage mock-saml-idp"
       test_command: "bash scripts/test-verify-apk-floors.sh"
     ci:
       workflow: docker-publish.yml
@@ -75,6 +80,10 @@ gates:
     blocking: false
     triggers:
       - "Dockerfile"
+      - "docker/satellites/ocr/Dockerfile"
+      - "docker/satellites/transcription/Dockerfile"
+      - "go/cmd/collector-document-import/Dockerfile.seed"
+      - "go/cmd/collector-media-import/Dockerfile.seed"
       - ".github/workflows/apk-floors-drift.yml"
       - "scripts/verify-apk-floors.sh"
       - "scripts/test-verify-apk-floors.sh"
@@ -467,6 +476,14 @@ gates:
       - "scripts/ci/go-mod-download-retry.sh"
       - "scripts/dev/regen-conflicts.sh"
       - "scripts/test-regen-conflicts.sh"
+      - "scripts/ci/test-docker-publish-extracted-steps.sh"
+      # #12080: the resolver suite this gate runs guards
+      # scripts/ci/resolve-image-scan-ref.sh, and the seed-arm selector guard
+      # above asserts on scripts/ci/select-docker-publish-lanes.sh, so a
+      # change to any of the three must run this lane.
+      - "scripts/ci/select-docker-publish-lanes.sh"
+      - "scripts/ci/resolve-image-scan-ref.sh"
+      - "scripts/test-resolve-image-scan-ref.sh"
     # #9621: the machine-readable file classes whose changes can alter the
     # regenerated ci-gates.md. The drift check fails when no trigger matches
     # one.
@@ -534,10 +551,14 @@ gates:
       - "scripts/resolve-required-gates-pr.sh"
       - "scripts/test-resolve-required-gates-pr.sh"
       - "scripts/lib/test-resolve-required-gates-pr-fake-gh.sh"
+      - "scripts/ci/test-docker-publish-extracted-steps.sh"
+      - "scripts/ci/select-docker-publish-lanes.sh"
+      - "scripts/ci/resolve-image-scan-ref.sh"
+      - "scripts/test-resolve-image-scan-ref.sh"
     local:
       command: "bash scripts/verify-ci-gates-registry.sh --drift"
       pre_push: floor
-      test_command: "bash scripts/test-verify-ci-gates-registry.sh && bash scripts/test-pre-pr-whole-module-gates.sh && bash scripts/test-pre-push.sh && bash scripts/test-go-toolchain.sh && bash scripts/test-no-prepr-stamp-references.sh && bash scripts/test-generate-ci-gates-doc.sh && bash scripts/test-regen-conflicts.sh && bash scripts/test-verify-live-required-status-checks.sh && bash scripts/test-resolve-required-gates-pr.sh && python3 scripts/test-gate-timing.py && (cd go && go test ./internal/cigates -count=1)"
+      test_command: "bash scripts/test-verify-ci-gates-registry.sh && bash scripts/test-pre-pr-whole-module-gates.sh && bash scripts/test-pre-push.sh && bash scripts/test-go-toolchain.sh && bash scripts/test-no-prepr-stamp-references.sh && bash scripts/test-generate-ci-gates-doc.sh && bash scripts/test-regen-conflicts.sh && bash scripts/test-verify-live-required-status-checks.sh && bash scripts/test-resolve-required-gates-pr.sh && bash scripts/ci/test-docker-publish-extracted-steps.sh && bash scripts/test-resolve-image-scan-ref.sh && python3 scripts/test-gate-timing.py && (cd go && go test ./internal/cigates -count=1)"
     ci:
       workflow: verify-ci-gate-registry.yml
       job: "Verify ci-gate registry + drift"

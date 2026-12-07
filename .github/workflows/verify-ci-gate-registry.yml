@@ -91,6 +91,8 @@ jobs:
           scripts/test-regen-conflicts.sh
           scripts/test-verify-live-required-status-checks.sh
           scripts/test-resolve-required-gates-pr.sh
+          bash scripts/ci/test-docker-publish-extracted-steps.sh
+          bash scripts/test-resolve-image-scan-ref.sh
           python3 scripts/test-gate-timing.py
           scripts/test-main-health.sh
           scripts/test-dirgate-main-alarm.sh
