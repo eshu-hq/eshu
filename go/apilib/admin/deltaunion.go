@@ -84,10 +84,10 @@ type DeltaUnionCompletenessReport struct {
 	Mismatches int                    `json:"mismatches"`
 }
 
-// DeltaUnionCapError reports a completeness check past its scope or
-// repository cap. Its text holds only the counts and the cap, so the route
-// answers it as its own narrow-the-filter message rather than a store
-// error's text.
+// DeltaUnionCapError reports a completeness check past its scope,
+// repository, or fact-row cap. Its text holds only the counts and the cap,
+// so the route answers it as its own narrow-the-filter message rather than
+// a store error's text.
 type DeltaUnionCapError struct {
 	Count, Limit int
 	Unit         string
