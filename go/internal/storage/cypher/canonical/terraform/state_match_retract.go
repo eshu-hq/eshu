@@ -161,6 +161,22 @@ DELETE e`
 // BEFORE TerraformStateMatchesConfigEdgeParts' MERGE, matching that
 // precedent's retract-then-MERGE ordering.
 func TerraformStateMatchesConfigEdgeRetractParts(mat canonical.CanonicalMaterialization, batchSize int) []Part {
+	return terraformStateResourceEdgeRetractParts(
+		mat,
+		batchSize,
+		TerraformStateMatchesConfigEdgeRetractCypher,
+		"MATCHES_STATE",
+		"retract_stale_matches_state_edge",
+	)
+}
+
+func terraformStateResourceEdgeRetractParts(
+	mat canonical.CanonicalMaterialization,
+	batchSize int,
+	cypher string,
+	edgeLabel string,
+	summary string,
+) []Part {
 	if mat.FirstGeneration {
 		return nil
 	}
@@ -184,16 +200,16 @@ func TerraformStateMatchesConfigEdgeRetractParts(mat canonical.CanonicalMaterial
 		}
 		statements = append(statements, Part{
 			IsRetract: true,
-			Cypher:    TerraformStateMatchesConfigEdgeRetractCypher,
+			Cypher:    cypher,
 			Parameters: map[string]any{
 				"scope_id":      mat.ScopeID,
 				"generation_id": mat.GenerationID,
 				"uids":          uids[start:end],
 				phaseKey:        phaseTerraformState,
-				entityLabelKey:  "MATCHES_STATE",
+				entityLabelKey:  edgeLabel,
 				scopeIDKey:      mat.ScopeID,
 				generationIDKey: mat.GenerationID,
-				summaryKey:      "retract_stale_matches_state_edge",
+				summaryKey:      summary,
 			},
 			Drain: true,
 		})

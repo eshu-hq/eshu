@@ -219,6 +219,11 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
+  - file: go/internal/storage/cypher/tfstate_tracks_state_edge_retract_delta_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12220 broadened MATCHES_STATE (exact_address vs resolved_module_address, fail-closed monorepo collisions) and TRACKS_STATE projection + delta-cycle supersession/ownership-loss retract + transient-failure preservation against Neo4j; replay-coverage TRACKS_STATE row proof; measured locally against pinned neo4j:2026-community: both tests pass, package 2.458s; Neo4j-only matching canonical graph backend support"
+    backends: neo4j
   - file: go/internal/storage/cypher/unwind_row_keys_live_test.go
     tag: live_nornicdb_answer_truth
     class: ci

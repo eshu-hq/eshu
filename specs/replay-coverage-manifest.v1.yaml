@@ -770,6 +770,11 @@ coverage:
   # deletes only in-scope edges via sequential Execute while preserving
   # TerraformStateResource and CloudResource endpoints.
   - {surface: retractable_edge:APPLIED_AS, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_tfstate_cloud_edge_retract_live_test.go, proof_gate: live-backend-tests}
+  # TerraformBackend -> TerraformStateResource TRACKS_STATE edge (#12220):
+  # projects uniquely owning backend links without monorepo fan-out and
+  # retracts stale edges on delta-cycle supersession or ownership loss while
+  # preserving edges on transient resolver failure.
+  - {surface: retractable_edge:TRACKS_STATE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/tfstate_tracks_state_edge_retract_delta_live_test.go, proof_gate: live-backend-tests}
   - {surface: reducer_drain:reducer-projection-drain, scenario: go_test, scenario_type: crash, ref: go/internal/replay/crashreplay/scenario_test.go, proof_gate: go-test-race}
   # C-14 (#4367) projection-COST pilot slice: R-16 deterministic cost-counting
   # scenarios (go/internal/replay/costcounting) for three of the C-13-derived

@@ -111,3 +111,28 @@ func TestResolveOwningRepoIDOutcomeTransientFailure(t *testing.T) {
 		t.Fatalf("outcome = %v, want %v", got, want)
 	}
 }
+
+func TestResolveBackendOwnershipOutcome(t *testing.T) {
+	t.Parallel()
+
+	rows := []tfstatebackend.TerraformBackendRow{{
+		RepoID:           "repo-a",
+		CommitID:         "aaa",
+		CommitObservedAt: time.Date(2026, 5, 10, 12, 0, 0, 0, time.UTC),
+		BackendKind:      "s3",
+		LocatorHash:      "hash-resolved",
+		BackendUID:       "backend-uid-a",
+	}}
+	resolver := tfstatebackend.NewResolver(&fakeTerraformBackendQuery{rows: rows})
+
+	repoID, backendUID, outcome := ResolveBackendOwnershipOutcome(context.Background(), resolver, "s3", "hash-resolved")
+	if got, want := repoID, "repo-a"; got != want {
+		t.Fatalf("repoID = %q, want %q", got, want)
+	}
+	if got, want := backendUID, "backend-uid-a"; got != want {
+		t.Fatalf("backendUID = %q, want %q", got, want)
+	}
+	if got, want := outcome, canonical.TerraformStateOwnershipResolved; got != want {
+		t.Fatalf("outcome = %v, want %v", got, want)
+	}
+}

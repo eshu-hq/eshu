@@ -112,3 +112,26 @@ func TestBootstrapTerraformStateOwnershipResolverQueryFailure(t *testing.T) {
 		t.Fatalf("ResolveOwningRepoID() repoID = %q, want empty", repoID)
 	}
 }
+
+func TestBootstrapTerraformStateOwnershipResolverBackendUID(t *testing.T) {
+	t.Parallel()
+
+	query := fakeTerraformBackendQuery{rows: []tfstatebackend.TerraformBackendRow{{
+		RepoID:           "repo-a",
+		ScopeID:          "scope-a",
+		CommitID:         "commit-a",
+		CommitObservedAt: time.Now(),
+		BackendKind:      "s3",
+		LocatorHash:      "locator-a",
+		BackendUID:       "backend-uid-a",
+	}}}
+	adapter := bootstrapTerraformStateOwnershipResolver{resolver: tfstatebackend.NewResolver(query)}
+
+	repoID, backendUID, outcome := adapter.ResolveOwningBackend(context.Background(), "s3", "locator-a")
+	if got, want := outcome, canonical.TerraformStateOwnershipResolved; got != want {
+		t.Fatalf("ResolveOwningBackend() outcome = %v, want %v", got, want)
+	}
+	if repoID != "repo-a" || backendUID != "backend-uid-a" {
+		t.Fatalf("ResolveOwningBackend() = (%q, %q), want (repo-a, backend-uid-a)", repoID, backendUID)
+	}
+}

@@ -33,6 +33,10 @@
 //     carries cross-scope EvidenceAtoms tying the config and state ScopeIDs.
 //   - AllowlistFor, AllowlistResourceTypes — the per-resource-type ordered
 //     attribute allowlist consulted by classifyAttributeDrift.
+//   - ResourceAddressKey, StripTrailingIndexSuffix — deterministic Terraform
+//     resource address normalizers shared between config-vs-state drift pairing
+//     and canonical MATCHES_STATE projection (preserving "data." prefixes and
+//     failing closed on malformed addresses).
 //   - Evidence type and key constants — stable tokens read by the rule
 //     pack's structural admission gate and the explain trace.
 //

@@ -38,6 +38,11 @@ type CommitAnchor struct {
 	// resolution log distinguish "resolved via explicit path" from "resolved
 	// via implicit default" instead of the two looking identical.
 	LocatorDefaulted bool
+	// BackendUID identifies the canonical TerraformBackend graph node within the
+	// winning commit when uniquely identifiable, or "" if duplicate blocks
+	// within the winning commit share the same locator key or UID metadata was
+	// absent.
+	BackendUID string
 }
 
 // TerraformBackendRow is one sealed config-side row from a
@@ -55,6 +60,8 @@ type TerraformBackendRow struct {
 	// same field order as CommitAnchor because ResolveConfigCommitForBackend
 	// converts a winning row directly via CommitAnchor(winner).
 	LocatorDefaulted bool
+	// BackendUID mirrors CommitAnchor.BackendUID in the exact same field position.
+	BackendUID string
 }
 
 // TerraformBackendQuery is the narrow port the resolver depends on. The port
@@ -287,5 +294,27 @@ func resolveCommitFromRows(rows []TerraformBackendRow) (CommitAnchor, error) {
 		return cmp.Compare(a.CommitID, b.CommitID)
 	})
 	winner := sorted[0]
+	winner.BackendUID = resolveUniqueWinningBackendUID(sorted, winner.ScopeID, winner.CommitID)
 	return CommitAnchor(winner), nil
+}
+
+func resolveUniqueWinningBackendUID(rows []TerraformBackendRow, scopeID, commitID string) string {
+	uniqueUID := ""
+	for _, row := range rows {
+		if row.ScopeID != scopeID || row.CommitID != commitID {
+			continue
+		}
+		uid := strings.TrimSpace(row.BackendUID)
+		if uid == "" {
+			continue
+		}
+		if uniqueUID == "" {
+			uniqueUID = uid
+			continue
+		}
+		if uid != uniqueUID {
+			return ""
+		}
+	}
+	return uniqueUID
 }

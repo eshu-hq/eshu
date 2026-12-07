@@ -304,7 +304,9 @@ func BuildTerraformStateStatements(mat canonical.CanonicalMaterialization, searc
 		)...,
 	)
 	statements = append(statements, TerraformStateMatchesConfigEdgeRetractParts(mat, batchSize)...)
+	statements = append(statements, TerraformStateTracksStateEdgeRetractParts(mat, batchSize)...)
 	statements = append(statements, TerraformStateMatchesConfigEdgeParts(mat, batchSize)...)
+	statements = append(statements, TerraformStateTracksStateEdgeParts(mat, batchSize)...)
 	return statements
 }
 

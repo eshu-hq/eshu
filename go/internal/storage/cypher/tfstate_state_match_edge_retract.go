@@ -11,3 +11,7 @@ import (
 func (w *CanonicalNodeWriter) terraformStateMatchesConfigEdgeRetractStatements(mat canonical.CanonicalMaterialization) []Statement {
 	return wrapTerraformParts(terraformstate.TerraformStateMatchesConfigEdgeRetractParts(mat, w.batchSize))
 }
+
+func (w *CanonicalNodeWriter) terraformStateTracksStateEdgeRetractStatements(mat canonical.CanonicalMaterialization) []Statement {
+	return wrapTerraformParts(terraformstate.TerraformStateTracksStateEdgeRetractParts(mat, w.batchSize))
+}

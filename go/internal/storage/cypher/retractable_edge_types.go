@@ -69,6 +69,7 @@ var retractableGraphEdgeTypes = []edgetype.EdgeType{
 	edgetype.TaintFlowsTo,
 	edgetype.TargetsEnvironment,
 	edgetype.To,
+	edgetype.TracksState,
 	edgetype.Triggers,
 	edgetype.WritesTo,
 	edgetype.Uses,

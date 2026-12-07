@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
@@ -41,17 +42,27 @@ import (
 func ResolveOwningRepoIDOutcome(
 	ctx context.Context, resolver *tfstatebackend.Resolver, backendKind, locatorHash string,
 ) (repoID string, outcome canonical.TerraformStateOwnershipOutcome) {
+	repoID, _, outcome = ResolveBackendOwnershipOutcome(ctx, resolver, backendKind, locatorHash)
+	return repoID, outcome
+}
+
+// ResolveBackendOwnershipOutcome resolves both the owning repository ID and
+// the uniquely resolved canonical TerraformBackend node UID (when unambiguous
+// in the winning commit) alongside the authoritative ownership classification.
+func ResolveBackendOwnershipOutcome(
+	ctx context.Context, resolver *tfstatebackend.Resolver, backendKind, locatorHash string,
+) (repoID string, backendUID string, outcome canonical.TerraformStateOwnershipOutcome) {
 	anchor, err := resolver.ResolveConfigCommitForBackend(ctx, backendKind, locatorHash)
 	if err != nil {
 		if errors.Is(err, tfstatebackend.ErrNoConfigRepoOwnsBackend) {
-			return "", canonical.TerraformStateOwnershipNoOwner
+			return "", "", canonical.TerraformStateOwnershipNoOwner
 		}
 		if errors.Is(err, tfstatebackend.ErrAmbiguousBackendOwner) {
-			return "", canonical.TerraformStateOwnershipAmbiguousOwner
+			return "", "", canonical.TerraformStateOwnershipAmbiguousOwner
 		}
 		slog.WarnContext(ctx, "terraform state backend ownership resolution failed",
 			"backend_kind", backendKind, "locator_hash", locatorHash, "error", err)
-		return "", canonical.TerraformStateOwnershipTransientFailure
+		return "", "", canonical.TerraformStateOwnershipTransientFailure
 	}
 	if anchor.RepoID == "" {
 		// Defensive, not a documented outcome: ResolveConfigCommitForBackend's
@@ -63,7 +74,7 @@ func ResolveOwningRepoIDOutcome(
 		// it the same as a transient failure -- conservative, not a guess --
 		// rather than assume it means "no owner" or fabricate a resolved
 		// answer from data that should not be possible.
-		return "", canonical.TerraformStateOwnershipTransientFailure
+		return "", "", canonical.TerraformStateOwnershipTransientFailure
 	}
-	return anchor.RepoID, canonical.TerraformStateOwnershipResolved
+	return anchor.RepoID, strings.TrimSpace(anchor.BackendUID), canonical.TerraformStateOwnershipResolved
 }

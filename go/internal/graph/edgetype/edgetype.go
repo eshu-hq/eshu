@@ -258,6 +258,10 @@ const (
 	TargetsEnvironment EdgeType = "TARGETS_ENVIRONMENT"
 	// To is the "TO" graph relationship type.
 	To EdgeType = "TO"
+	// TracksState is the "TRACKS_STATE" graph relationship type (a
+	// TerraformBackend block node to the TerraformStateResource nodes whose
+	// remote/local state it tracks).
+	TracksState EdgeType = "TRACKS_STATE"
 	// Triggers is the "TRIGGERS" graph relationship type.
 	Triggers EdgeType = "TRIGGERS"
 	// TriggersOn is the "TRIGGERS_ON" graph relationship type.
@@ -297,7 +301,7 @@ var registered = []EdgeType{
 	ReadsFrom, ReconcilesFrom, References, ReferencesTable, RepoContains, ReportedWith,
 	RunsImage, RunsIn, RunsOn, SameName, SatisfiedBy,
 	SecretsIamAssumesIamRole, SecretsIamAuthenticatesToVaultRole, SecretsIamGrantsSecretRead, SecretsIamUsesServiceAccount,
-	SecretsIamUsesVaultPolicy, TaintFlowsTo, TargetsEnvironment, To,
+	SecretsIamUsesVaultPolicy, TaintFlowsTo, TargetsEnvironment, To, TracksState,
 	Triggers, TriggersOn, WritesTo, Uses, UsesMetaclass,
 	UsesModule, UsesProfile, UsesWorkflow,
 }

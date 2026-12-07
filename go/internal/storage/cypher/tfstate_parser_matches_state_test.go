@@ -79,8 +79,17 @@ func (a *crossPackageOwnershipAdapter) ResolveOwningRepoID(
 	backendKind string,
 	locatorHash string,
 ) (string, canonical.TerraformStateOwnershipOutcome) {
+	repoID, _, outcome := a.ResolveOwningBackend(ctx, backendKind, locatorHash)
+	return repoID, outcome
+}
+
+func (a *crossPackageOwnershipAdapter) ResolveOwningBackend(
+	ctx context.Context,
+	backendKind string,
+	locatorHash string,
+) (string, string, canonical.TerraformStateOwnershipOutcome) {
 	a.seenHashes = append(a.seenHashes, locatorHash)
-	return canonicalwriter.ResolveOwningRepoIDOutcome(ctx, a.resolver, backendKind, locatorHash)
+	return canonicalwriter.ResolveBackendOwnershipOutcome(ctx, a.resolver, backendKind, locatorHash)
 }
 
 type noopConfigMatchResolver struct{}

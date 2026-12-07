@@ -48,7 +48,8 @@ calls and never the reverse.
   change has no flag property and readers must treat that as unknown (#7345).
 - The row types (`FileRow`, `EntityRow`, `DirectoryRow`, `ImportRow`,
   `ModuleRow`, `TerraformStateResourceRow` with version-agnostic
-  `ScopeLocatorHash`, `OCIImageManifestRow`, `PackageRegistryPackageRow` and
+  `ScopeLocatorHash`, `OwningBackendUID`, `ConfigMatchAmbiguous`, and
+  `ConfigMatchNoCandidate`, `OCIImageManifestRow`, `PackageRegistryPackageRow` and
   their siblings) and the `TerraformStateOwnershipOutcome` vocabulary the
   tfstate writers read back.
 

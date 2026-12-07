@@ -67,6 +67,8 @@ unrelated reason, before #5623 existed.
 - `ResolveOwningRepoIDOutcome(ctx, resolver, backendKind, locatorHash) (string, projector.TerraformStateOwnershipOutcome)`
   runs the resolve call and classifies the result. `repoID` is non-empty only
   when the outcome is `TerraformStateOwnershipResolved`.
+- `ResolveBackendOwnershipOutcome(ctx, resolver, backendKind, locatorHash) (string, string, projector.TerraformStateOwnershipOutcome)`
+  also returns `anchor.BackendUID` alongside `repoID` and `outcome` for `TRACKS_STATE` projection.
 - Logs a warning for a genuine transient failure only — never for the two
   documented, expected "no owner" / "ambiguous owner" outcomes.
 

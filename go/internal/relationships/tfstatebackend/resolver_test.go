@@ -313,3 +313,77 @@ func TestResolverBatchResolveConfigCommitsForBackends(t *testing.T) {
 		t.Fatal("blank backend kind in batch: got nil, want error")
 	}
 }
+
+func TestResolverPreservesUniqueBackendUIDAndRejectsDuplicateWinningBlocks(t *testing.T) {
+	t.Parallel()
+
+	older := time.Date(2026, 5, 10, 12, 0, 0, 0, time.UTC)
+	newer := time.Date(2026, 5, 11, 12, 0, 0, 0, time.UTC)
+
+	t.Run("unique backend uid in winning commit supersedes older commit", func(t *testing.T) {
+		t.Parallel()
+		rows := []TerraformBackendRow{
+			{
+				RepoID:           "repo-mono",
+				ScopeID:          "repository:repo-mono",
+				CommitID:         "gen-old",
+				CommitObservedAt: older,
+				BackendKind:      "s3",
+				LocatorHash:      "hash-1",
+				BackendUID:       "backend-uid-old",
+			},
+			{
+				RepoID:           "repo-mono",
+				ScopeID:          "repository:repo-mono",
+				CommitID:         "gen-new",
+				CommitObservedAt: newer,
+				BackendKind:      "s3",
+				LocatorHash:      "hash-1",
+				BackendUID:       "backend-uid-new",
+			},
+		}
+		r := NewResolver(&stubQuery{rows: rows})
+		anchor, err := r.ResolveConfigCommitForBackend(context.Background(), "s3", "hash-1")
+		if err != nil {
+			t.Fatalf("err = %v, want nil", err)
+		}
+		if anchor.BackendUID != "backend-uid-new" {
+			t.Fatalf("anchor.BackendUID = %q, want %q", anchor.BackendUID, "backend-uid-new")
+		}
+	})
+
+	t.Run("duplicate identical backends in winning commit clear BackendUID", func(t *testing.T) {
+		t.Parallel()
+		rows := []TerraformBackendRow{
+			{
+				RepoID:           "repo-mono",
+				ScopeID:          "repository:repo-mono",
+				CommitID:         "gen-new",
+				CommitObservedAt: newer,
+				BackendKind:      "s3",
+				LocatorHash:      "hash-1",
+				BackendUID:       "backend-uid-a",
+			},
+			{
+				RepoID:           "repo-mono",
+				ScopeID:          "repository:repo-mono",
+				CommitID:         "gen-new",
+				CommitObservedAt: newer,
+				BackendKind:      "s3",
+				LocatorHash:      "hash-1",
+				BackendUID:       "backend-uid-b",
+			},
+		}
+		r := NewResolver(&stubQuery{rows: rows})
+		anchor, err := r.ResolveConfigCommitForBackend(context.Background(), "s3", "hash-1")
+		if err != nil {
+			t.Fatalf("err = %v, want nil", err)
+		}
+		if anchor.RepoID != "repo-mono" {
+			t.Fatalf("anchor.RepoID = %q, want repo-mono", anchor.RepoID)
+		}
+		if anchor.BackendUID != "" {
+			t.Fatalf("anchor.BackendUID = %q, want empty on ambiguous winning backends", anchor.BackendUID)
+		}
+	})
+}

@@ -96,6 +96,7 @@ func TestEdgeTypeStringParity(t *testing.T) {
 		TaintFlowsTo:                       "TAINT_FLOWS_TO",
 		TargetsEnvironment:                 "TARGETS_ENVIRONMENT",
 		To:                                 "TO",
+		TracksState:                        "TRACKS_STATE",
 		Triggers:                           "TRIGGERS",
 		WritesTo:                           "WRITES_TO",
 		TriggersOn:                         "TRIGGERS_ON",

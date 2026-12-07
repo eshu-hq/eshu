@@ -140,6 +140,7 @@ paths) out of label space — those live in `slog` log keys instead.
 - No graph projection of drift nodes until a current relationship-mapping
   contract and query surface exist.
 - No state-to-cloud ARN joins (blocked by issue #48).
+- `ResourceAddressKey` and `StripTrailingIndexSuffix` (`address.go`) are the shared module/index address normalizers consumed by both Postgres drift pairing (`storage/postgres/tfstate`) and canonical `MATCHES_STATE` projection (`storage/cypher/canonical/terraform`).
 
 ## Durability and outcome model (issue #5442)
 

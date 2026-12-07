@@ -11,8 +11,17 @@ import (
 )
 
 type (
-	TerraformStateOwnershipResolver   = terraformstate.TerraformStateOwnershipResolver
-	TerraformStateConfigMatchQuery    = terraformstate.TerraformStateConfigMatchQuery
+	// TerraformStateOwnershipResolver resolves owning config repositories for
+	// Terraform state backends.
+	TerraformStateOwnershipResolver = terraformstate.TerraformStateOwnershipResolver
+	// TerraformStateBackendOwnershipResolver resolves owning config repositories
+	// and canonical TerraformBackend node UIDs for Terraform state backends.
+	TerraformStateBackendOwnershipResolver = terraformstate.TerraformStateBackendOwnershipResolver
+	// TerraformStateConfigMatchQuery identifies one MATCHES_STATE candidate
+	// count lookup.
+	TerraformStateConfigMatchQuery = terraformstate.TerraformStateConfigMatchQuery
+	// TerraformStateConfigMatchResolver counts matching TerraformResource nodes
+	// for MATCHES_STATE candidate queries.
 	TerraformStateConfigMatchResolver = terraformstate.TerraformStateConfigMatchResolver
 )
 
@@ -26,4 +35,8 @@ func (w *CanonicalNodeWriter) resolveTerraformStateConfigMatchAmbiguity(ctx cont
 
 func (w *CanonicalNodeWriter) terraformStateMatchesConfigEdgeStatements(mat canonical.CanonicalMaterialization) []Statement {
 	return wrapTerraformParts(terraformstate.TerraformStateMatchesConfigEdgeParts(mat, w.batchSize))
+}
+
+func (w *CanonicalNodeWriter) terraformStateTracksStateEdgeStatements(mat canonical.CanonicalMaterialization) []Statement {
+	return wrapTerraformParts(terraformstate.TerraformStateTracksStateEdgeParts(mat, w.batchSize))
 }

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package canonicalwriter adapts tfstatebackend.Resolver's backend-ownership
-// resolution to the (repoID string, outcome canonical.TerraformStateOwnershipOutcome)
-// contract cmd/{bootstrap-index,ingester,projector}'s canonical-writer wiring
-// needs to implement sourcecypher.TerraformStateOwnershipResolver (#5623 P1
-// review, second finding).
+// Package canonicalwriter adapts *tfstatebackend.Resolver backend-ownership
+// resolution to the TerraformStateOwnershipResolver and
+// TerraformStateBackendOwnershipResolver contracts
+// cmd/{bootstrap-index,ingester,projector}'s canonical-writer wiring needs
+// (#5623 P1 review, second finding; #12220 TRACKS_STATE).
 //
 // This package exists ONLY to break an import cycle: package projector
 // (owner of TerraformStateOwnershipOutcome) transitively imports package
