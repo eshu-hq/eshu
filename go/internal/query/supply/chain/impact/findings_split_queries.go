@@ -17,6 +17,8 @@ source_candidates AS (
          COALESCE(NULLIF(fact.payload->>'suppression_state', ''), 'active') AS suppression_state,
          COALESCE(NULLIF(fact.payload->>'priority_score', '')::int, 0) AS priority_score,
          ` + supplyChainImpactPayloadFindingIDPresentSQL + ` AS has_payload_finding_id,
+         (COALESCE(fact.payload->>'known_exploited', 'false') = 'true') AS known_exploited,
+         COALESCE(fact.payload->'reachability'->>'state', '') AS reachability_state,
          ` + supplyChainImpactProtectedSourceCanonicalKeySQL + ` AS canonical_key
   FROM fact_records AS fact
   JOIN ingestion_scopes AS scope
@@ -124,6 +126,8 @@ canonical_facts AS (
   SELECT *
   FROM joined_winners
   WHERE ($20 = '' OR effective_suppression_state = $20)
+    AND ($31 = '' OR known_exploited = ($31 = 'true'))
+    AND ($32 = '' OR ($32 = 'reachable' AND reachability_state = 'reachable') OR ($32 = 'unreachable' AND reachability_state = 'not_called') OR ($32 = 'unknown' AND reachability_state NOT IN ('reachable', 'not_called')))
     AND ($21::boolean OR effective_suppression_state NOT IN (` + supplyChainImpactHiddenSuppressionStatesSQL + `))
 ),
 paged_facts AS (

@@ -27,7 +27,7 @@ var listSupplementBinds = supplementBinds{
 // ListFindingsFromWinnersSupplementQuery is the unscoped profile=precise list read
 // of route V: the shipped winners list read (branch A, the precise filter on the
 // winner row) plus the supplement (branch B, supplement_sql.go) in one statement.
-// It takes the same 30 parameters as ListFindingsFromWinnersQuery; the profile
+// It takes the same 32 parameters as ListFindingsFromWinnersQuery; the profile
 // parameter ($13) is unused because the route fixes the profile to precise, and
 // $16 (image_ref) is unused because an image_ref call takes the supports image
 // read. It is derived from the shipped text, so the winners read cannot drift
@@ -80,6 +80,16 @@ filtered AS NOT MATERIALIZED (
 ),
 paged AS MATERIALIZED (`
 	if query, err = replaceOnce(query, "),\npaged AS MATERIALIZED (", union, "paged CTE"); err != nil {
+		return "", err
+	}
+	// Lane 2A sibling (#12259): KEV ($31) and reachability ($32) apply to the
+	// picked support, mirroring the aggregate supplement derivation and
+	// Branch B rule 4; b_candidates stays key-determined. The probe exposes
+	// both columns.
+	if query, err = replaceOnce(query,
+		"    AND ($15 = 0 OR source.priority_score >= $15)",
+		"    AND ($15 = 0 OR source.priority_score >= $15)\n    AND ($31 = '' OR source.known_exploited = ($31 = 'true'))\n    AND ($32 = '' OR ($32 = 'reachable' AND source.reachability_state = 'reachable') OR ($32 = 'unreachable' AND source.reachability_state = 'not_called') OR ($32 = 'unknown' AND source.reachability_state NOT IN ('reachable', 'not_called')))",
+		"branch_b KEV/reachability rank filter"); err != nil {
 		return "", err
 	}
 	finalOld := "SELECT page.finding_id,\n       win.source_confidence,\n       " + supplyChainImpactPayloadWithEffectiveSuppressionSQL("win.payload", "page.effective_suppression_state") +

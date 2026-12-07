@@ -33,7 +33,7 @@ func imageSourceCTE(b supportsSourceBinds) string {
 }
 
 // ListFindingsFromSupportsImageQuery is the unscoped image_ref list read. It takes
-// the same 30 parameters as ListFindingsQuery.
+// the same 32 parameters as ListFindingsQuery.
 var ListFindingsFromSupportsImageQuery = mustDeriveImageList(ListFindingsQuery)
 
 func mustDeriveImageList(legacy string) string {
@@ -49,7 +49,7 @@ func mustDeriveImageList(legacy string) string {
 var AggregateSupportsImageCanonicalFactsCTE = mustDeriveImageAggregate()
 
 func mustDeriveImageAggregate() string {
-	text, err := deriveSupportsCanonicalFactsCTE(AggregateCanonicalFactsCTE, imageSourceCTE(aggregateSupportsBinds))
+	text, err := deriveSupportsCanonicalFactsCTE(AggregateCanonicalFactsCTE, imageSourceCTE(aggregateSupportsBinds), aggregateSupportsRankFilter)
 	if err != nil {
 		panic(err)
 	}
@@ -69,7 +69,7 @@ var AggregateSupportsImageInventoryQueryTemplate = AggregateSupportsImageCanonic
 var groupedImageCanonicalFactsCTE = mustDeriveImageGrouped()
 
 func mustDeriveImageGrouped() string {
-	text, err := deriveSupportsCanonicalFactsCTE(AggregateCanonicalFactsCTE, imageSourceCTE(groupedSupportsBinds))
+	text, err := deriveSupportsCanonicalFactsCTE(AggregateCanonicalFactsCTE, imageSourceCTE(groupedSupportsBinds), baseSupportsRankFilter)
 	if err != nil {
 		panic(err)
 	}

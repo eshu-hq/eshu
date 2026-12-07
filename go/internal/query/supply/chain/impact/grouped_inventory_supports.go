@@ -12,7 +12,9 @@ import "fmt"
 var groupedSupportsBinds = supportsSourceBinds{
 	columns: `fact.fact_id, fact.scope_id, fact.suppression_state, fact.priority_score,
          fact.has_payload_finding_id, fact.canonical_key, fact.subject_digest, fact.impact_status,
-         fact.priority_bucket, fact.severity_bucket, fact.repository_id, fact.ecosystem`,
+         fact.priority_bucket, fact.severity_bucket, fact.repository_id, fact.ecosystem,
+         (fact.payload->>'known_exploited' = 'true') AS known_exploited,
+         COALESCE(fact.payload->'reachability'->>'state', '') AS reachability_state`,
 	cve: "$1", pkg: "$2", repo: "$3", digest: "$4", status: "$5", advisory: "$6", ecosystem: "$7",
 	service: "$8", workload: "$9", environment: "$10", profile: "$12", image: "$17",
 	repoGrant: "$18", scopeGrant: "$19",
@@ -27,7 +29,9 @@ var groupedSupportsSourceCTE = supportsSourceCTE(groupedSupportsBinds)
 var groupedSupportsCanonicalFactsCTE = mustDeriveGroupedSupportsCTE()
 
 func mustDeriveGroupedSupportsCTE() string {
-	query, err := deriveSupportsCanonicalFactsCTE(AggregateCanonicalFactsCTE, groupedSupportsSourceCTE)
+	// The base rank filter keeps KEV ($27) and reachability ($28) out: the
+	// grouped SQL binds 22 arguments, so grouped calls ignore both filters.
+	query, err := deriveSupportsCanonicalFactsCTE(AggregateCanonicalFactsCTE, groupedSupportsSourceCTE, baseSupportsRankFilter)
 	if err != nil {
 		panic(err)
 	}

@@ -92,6 +92,15 @@ func supplyChainImpactAggregateTools() []ToolDefinition {
 						"minimum":     0,
 						"maximum":     100,
 					},
+					"kev": map[string]any{
+						"type":        "boolean",
+						"description": "Known-exploited rank filter on the picked finding row. true narrows the totals to known-exploited findings, false excludes them; omitted disables the filter.",
+					},
+					"reachability": map[string]any{
+						"type":        "string",
+						"description": "Coarse reachability rank filter on the picked finding row: reachable admits only proven-reachable findings, unreachable only proven-uncalled findings, unknown everything else. Omitted disables the filter.",
+						"enum":        []string{"reachable", "unreachable", "unknown"},
+					},
 					"suppression_state": map[string]any{
 						"type":        "string",
 						"description": "Optional reducer suppression-state filter. Hidden states (operator suppressions and advisory_retracted) require include_suppressed=true to be counted.",
@@ -192,6 +201,15 @@ func supplyChainImpactAggregateTools() []ToolDefinition {
 						"default":     0,
 						"minimum":     0,
 						"maximum":     100,
+					},
+					"kev": map[string]any{
+						"type":        "boolean",
+						"description": "Known-exploited rank filter on the picked finding row, applied before grouping. true narrows the buckets to known-exploited findings, false excludes them; omitted disables the filter. Not supported with the service_id, workload_id, or environment groupings.",
+					},
+					"reachability": map[string]any{
+						"type":        "string",
+						"description": "Coarse reachability rank filter on the picked finding row, applied before grouping: reachable admits only proven-reachable findings, unreachable only proven-uncalled findings, unknown everything else. Omitted disables the filter. Not supported with the service_id, workload_id, or environment groupings.",
+						"enum":        []string{"reachable", "unreachable", "unknown"},
 					},
 					"suppression_state": map[string]any{
 						"type":        "string",

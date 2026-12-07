@@ -154,7 +154,7 @@ func suppressionListPlanArgs(
 		array.Of(filter.AllowedRepositoryIDs),
 		array.Of(filter.AllowedScopeIDs),
 		readAt,
-	}, suppressionCallerPlanArgs()...)
+	}, append(suppressionCallerPlanArgs(), filter.KEV, filter.Reachability)...)
 }
 
 func suppressionAggregatePlanArgs(
@@ -182,7 +182,7 @@ func suppressionAggregatePlanArgs(
 		array.Of(filter.AllowedRepositoryIDs),
 		array.Of(filter.AllowedScopeIDs),
 		readAt,
-	}, suppressionCallerPlanArgs()...)
+	}, append(suppressionCallerPlanArgs(), filter.KEV, filter.Reachability)...)
 }
 
 func suppressionExplainPlanArgs(readAt time.Time) []any {

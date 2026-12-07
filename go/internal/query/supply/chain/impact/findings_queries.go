@@ -149,7 +149,7 @@ func supplyChainImpactPayloadWithSuppressionOverlaySQL(
 // matching keys (#10880 (retired evidence record) names the
 // measured envelope: 80,001 keys, not above it).
 //
-// It takes the SAME 30-parameter slice as ListFindingsQuery so
+// It takes the SAME 32-parameter slice as ListFindingsQuery so
 // the store can swap queries without rebuilding args; $1 (fact_kind) is not a
 // filter here because the winners table is impact-only, but it is referenced in a
 // trivially-true guard so every bound parameter is used.
@@ -216,6 +216,8 @@ filtered AS NOT MATERIALIZED (
           )
       AND ($14 = '' OR w.priority_bucket = $14)
       AND ($15 = 0 OR w.priority_score >= $15)
+      AND ($31 = '' OR (COALESCE(w.payload->>'known_exploited', 'false') = 'true') = ($31 = 'true'))
+      AND ($32 = '' OR ($32 = 'reachable' AND COALESCE(w.payload->'reachability'->>'state', '') = 'reachable') OR ($32 = 'unreachable' AND COALESCE(w.payload->'reachability'->>'state', '') = 'not_called') OR ($32 = 'unknown' AND COALESCE(w.payload->'reachability'->>'state', '') NOT IN ('reachable', 'not_called')))
       AND ($16 = '' OR w.image_ref = $16)
       AND (
             $20 = ''
@@ -300,6 +302,13 @@ func (b *winnersQueryBuilder) bind(v any) string {
 
 func winnersOrderByClause(alias, sortMode string) string {
 	switch sortMode {
+	// No KEV key here by design: the composite winners index serves
+	// (priority_score, finding_id) order without a Sort step
+	// (TestRouteWinnersCompositeIndexAndGenericPlanLive), and finding_id is
+	// unique, so the page order stays deterministic. The DISTINCT ON and
+	// probe picks that decide which row survives per key likewise keep the
+	// pre-existing order; KEV and reachability filter the picked row instead
+	// of re-ranking it.
 	case "priority_score_desc":
 		return alias + ".priority_score DESC, " + alias + ".finding_id ASC"
 	case "priority_score_asc":
@@ -417,6 +426,7 @@ func BuildListFindingsFromWinnersQuery(filter FindingFilter, readAt time.Time) (
 	if filter.MinPriorityScore != 0 {
 		predicates = append(predicates, "w.priority_score >= "+b.bind(filter.MinPriorityScore))
 	}
+	predicates = appendWinnersKEVReachabilityPredicates(&b, predicates, filter)
 	if filter.SuppressionState != "" {
 		predicates = append(predicates, effectiveDecisionSQL+" = "+b.bind(filter.SuppressionState))
 	}

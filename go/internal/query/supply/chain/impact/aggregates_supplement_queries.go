@@ -37,7 +37,18 @@ func deriveAggregateSupplement(winners string) (string, error) {
 	if text, err = replaceOnce(text, "aggregate_winners AS NOT MATERIALIZED (\n  SELECT w.impact_status,", "winners_branch AS NOT MATERIALIZED (\n  SELECT w.impact_status,", "aggregate_winners CTE"); err != nil {
 		return "", err
 	}
-	return text + supplementCTEs(aggregateSupplementBinds) + `,
+	text += supplementCTEs(aggregateSupplementBinds)
+	// Lane 2A (#12259): KEV ($27) and reachability ($28) apply to the picked
+	// support, mirroring severity/priority bucket/ecosystem (Branch B rule 4);
+	// b_candidates stays key-determined. The supplement probe exposes both
+	// columns, and the grouped supplement derivation never takes this path.
+	if text, err = replaceOnce(text,
+		"    AND ($14 = 0 OR source.priority_score >= $14)",
+		"    AND ($14 = 0 OR source.priority_score >= $14)\n    AND ($27 = '' OR source.known_exploited = ($27 = 'true'))\n    AND ($28 = '' OR ($28 = 'reachable' AND source.reachability_state = 'reachable') OR ($28 = 'unreachable' AND source.reachability_state = 'not_called') OR ($28 = 'unknown' AND source.reachability_state NOT IN ('reachable', 'not_called')))",
+		"branch_b KEV/reachability rank filter"); err != nil {
+		return "", err
+	}
+	return text + `,
 aggregate_winners AS NOT MATERIALIZED (
   SELECT impact_status, priority_bucket, severity_bucket, repository_id, ecosystem FROM winners_branch
   UNION ALL

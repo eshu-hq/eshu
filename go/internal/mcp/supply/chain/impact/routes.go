@@ -57,6 +57,7 @@ func findingsRequest(args routecontract.Arguments) routecontract.Request {
 		"package_id":         args.String("package_id"),
 		"priority_bucket":    args.String("priority_bucket"),
 		"profile":            args.String("profile"),
+		"reachability":       args.String("reachability"),
 		"repository_id":      args.String("repository_id"),
 		"service_id":         args.String("service_id"),
 		"severity":           args.String("severity"),
@@ -65,12 +66,17 @@ func findingsRequest(args routecontract.Arguments) routecontract.Request {
 		"suppression_state":  args.String("suppression_state"),
 		"workload_id":        args.String("workload_id"),
 	}
-	// include_suppressed is omitted when the caller did not set it so the
-	// query string stays free of the empty key; the handler accepts a missing
-	// value as the documented default (false) and only rejects a non-true/false
-	// string.
+	// include_suppressed and kev are omitted when the caller did not set them
+	// so the query string stays free of the empty key; the handler accepts a
+	// missing value as the documented default (false) and only rejects a
+	// non-true/false string. The three-state distinction matters for kev:
+	// an explicit false excludes known-exploited findings rather than
+	// disabling the filter.
 	if encoded := boolStr(args, "include_suppressed"); encoded != "" {
 		query["include_suppressed"] = encoded
+	}
+	if encoded := boolStr(args, "kev"); encoded != "" {
+		query["kev"] = encoded
 	}
 	return routecontract.Request{Method: "GET", Path: "/api/v0/supply-chain/impact/findings", Query: query}
 }
@@ -137,11 +143,13 @@ func aggregateInventoryRequest(args routecontract.Arguments) routecontract.Reque
 	return routecontract.Request{Method: "GET", Path: "/api/v0/supply-chain/impact/inventory", Query: query}
 }
 
-// aggregateFilterQuery builds the eighteen-key filter set the count and
+// aggregateFilterQuery builds the twenty-key filter set the count and
 // inventory routes share. Both routes require nothing: a filter dropped here
 // returns 200 over a wider scope and drops that key from the scope block the
 // response echoes back, rather than failing loudly the way the listing's
-// missing limit or scope anchor does.
+// missing limit or scope anchor does. kev rides the same three-state
+// include_suppressed encoding: an explicit false narrows the read to
+// non-known-exploited findings.
 func aggregateFilterQuery(args routecontract.Arguments) map[string]string {
 	query := map[string]string{
 		"advisory_id":        args.String("advisory_id"),
@@ -156,6 +164,7 @@ func aggregateFilterQuery(args routecontract.Arguments) map[string]string {
 		"package_id":         args.String("package_id"),
 		"priority_bucket":    args.String("priority_bucket"),
 		"profile":            args.String("profile"),
+		"reachability":       args.String("reachability"),
 		"repository_id":      args.String("repository_id"),
 		"service_id":         args.String("service_id"),
 		"severity":           args.String("severity"),
@@ -165,6 +174,9 @@ func aggregateFilterQuery(args routecontract.Arguments) map[string]string {
 	}
 	if encoded := boolStr(args, "include_suppressed"); encoded != "" {
 		query["include_suppressed"] = encoded
+	}
+	if encoded := boolStr(args, "kev"); encoded != "" {
+		query["kev"] = encoded
 	}
 	return query
 }

@@ -108,6 +108,8 @@ aggregate_winners AS NOT MATERIALIZED (
         )
     AND ($13 = '' OR w.priority_bucket = $13)
     AND ($14 = 0 OR w.priority_score >= $14)
+    AND ($27 = '' OR (COALESCE(w.payload->>'known_exploited', 'false') = 'true') = ($27 = 'true'))
+    AND ($28 = '' OR ($28 = 'reachable' AND COALESCE(w.payload->'reachability'->>'state', '') = 'reachable') OR ($28 = 'unreachable' AND COALESCE(w.payload->'reachability'->>'state', '') = 'not_called') OR ($28 = 'unknown' AND COALESCE(w.payload->'reachability'->>'state', '') NOT IN ('reachable', 'not_called')))
     AND ($15 = '' OR ` + aggregateWinnersEffectiveStateSQL + ` = $15)
     AND (
           $16::boolean
@@ -179,7 +181,7 @@ SELECT ` + supplyChainImpactInventoryGroupExpressionPlaceholder + ` AS bucket, C
 FROM aggregate_winners AS fact
 GROUP BY bucket
 ORDER BY bucket_count DESC, bucket
-LIMIT $27 OFFSET $28;
+LIMIT $29 OFFSET $30;
 `
 
 // AggregateWinnersInventoryQuery inserts one expression selected by the

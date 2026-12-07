@@ -66,6 +66,14 @@ func (h *Handler) impactGroupedInventory(
 	if !ok {
 		return
 	}
+	// The grouped SQL (Lane 1D) binds 22 arguments and cannot filter on KEV
+	// or reachability, so a grouped call that sets either fails closed
+	// instead of serving buckets that silently ignore an explicit filter.
+	// The count and flat-inventory routes serve both; see kev_reachability.go.
+	if filter.KEV != "" || filter.Reachability != "" {
+		querycontract.WriteError(w, http.StatusBadRequest, "kev and reachability filters are not supported for service_id, workload_id, or environment groupings; use the count or flat-inventory routes")
+		return
+	}
 
 	timer := startSupplyChainQueryStage(r.Context(), h.Logger, supplyChainImpactAggregateOperation, filter.RepositoryID, impactGroupedInventoryStage)
 	readCtx, routeObserver := impact.WithReadRouteObserver(r.Context())

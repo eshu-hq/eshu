@@ -1230,10 +1230,10 @@ FROM generate_series(1, 200) AS i`); err != nil {
 	digestArrayLit := `ARRAY['` + strings.Join(candidateDigests, `','`) + `']::text[]`
 	twoDigestArrayLit := `ARRAY['sha256:scale-digest-1','sha256:scale-digest-2']::text[]`
 	groupedExecArgs := `'CVE-2026-12160-SCALE', '', '', '', '', '', '', '', '', '', '', '', '', 0, '', FALSE, '', ARRAY[]::text[], ARRAY[]::text[], ` + nowLit + `, 50, 0`
-	rfExecArgs := `'` + FindingFactKind + `', 'CVE-2026-12160-SCALE', '', '', '', '', '', '', '', '', 'prod', '', '', '', 0, '', '', 'priority_score_desc', 50, '', FALSE, ARRAY[]::text[], ARRAY[]::text[], ` + nowLit + `, FALSE, '', '', '', '', ARRAY[]::text[]`
-	rfEmptyEnvExecArgs := `'` + FindingFactKind + `', 'CVE-2026-12160-SCALE', '', '', '', '', '', '', '', '', '', '', '', '', 0, '', '', 'priority_score_desc', 50, '', FALSE, ARRAY[]::text[], ARRAY[]::text[], ` + nowLit + `, FALSE, '', '', '', '', ARRAY[]::text[]`
-	rfNonCanonicalEnvExecArgs := `'` + FindingFactKind + `', 'CVE-2026-12160-SCALE', '', '', '', '', '', '', '', '', 'custom-cicd-env', '', '', '', 0, '', '', 'priority_score_desc', 50, '', FALSE, ARRAY[]::text[], ARRAY[]::text[], ` + nowLit + `, FALSE, '', '', '', '', ARRAY[]::text[]`
-	aggEmptyEnvExecArgs := `'CVE-2026-12160-SCALE', '', '', '', '', '', '', '', '', '', '', '', '', 0, '', FALSE, '', ARRAY[]::text[], ARRAY[]::text[], ` + nowLit + `, FALSE, '', '', '', '', ARRAY[]::text[]`
+	rfExecArgs := `'` + FindingFactKind + `', 'CVE-2026-12160-SCALE', '', '', '', '', '', '', '', '', 'prod', '', '', '', 0, '', '', 'priority_score_desc', 50, '', FALSE, ARRAY[]::text[], ARRAY[]::text[], ` + nowLit + `, FALSE, '', '', '', '', ARRAY[]::text[], '', ''`
+	rfEmptyEnvExecArgs := `'` + FindingFactKind + `', 'CVE-2026-12160-SCALE', '', '', '', '', '', '', '', '', '', '', '', '', 0, '', '', 'priority_score_desc', 50, '', FALSE, ARRAY[]::text[], ARRAY[]::text[], ` + nowLit + `, FALSE, '', '', '', '', ARRAY[]::text[], '', ''`
+	rfNonCanonicalEnvExecArgs := `'` + FindingFactKind + `', 'CVE-2026-12160-SCALE', '', '', '', '', '', '', '', '', 'custom-cicd-env', '', '', '', 0, '', '', 'priority_score_desc', 50, '', FALSE, ARRAY[]::text[], ARRAY[]::text[], ` + nowLit + `, FALSE, '', '', '', '', ARRAY[]::text[], '', ''`
+	aggEmptyEnvExecArgs := `'CVE-2026-12160-SCALE', '', '', '', '', '', '', '', '', '', '', '', '', 0, '', FALSE, '', ARRAY[]::text[], ARRAY[]::text[], ` + nowLit + `, FALSE, '', '', '', '', ARRAY[]::text[], '', ''`
 	rcExecArgs := digestArrayLit + `, ARRAY[]::text[], ARRAY[]::text[]`
 	rcTwoDigestExecArgs := twoDigestArrayLit + `, ARRAY[]::text[], ARRAY[]::text[]`
 

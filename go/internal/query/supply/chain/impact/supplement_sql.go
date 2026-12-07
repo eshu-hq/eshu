@@ -72,9 +72,15 @@ func supportsEligibleCopySQL(alias string) string {
 
 // supplementProbe returns the best precise-eligible support of the candidate key
 // c.canonical_key as one row aliased source.
+// The probe carries the KEV flag and reachability state alongside the rank
+// columns so the aggregate supplement (Lane 2A) can rank-filter the pick on
+// $27/$28. The list branch_b select names its columns explicitly, so the two
+// extra probe outputs change nothing there.
 var supplementProbe = `CROSS JOIN LATERAL (
     SELECT s.fact_id, s.finding_id, s.canonical_key, s.subject_digest, s.priority_score, s.impact_status,
-           s.priority_bucket, s.severity_bucket, s.repository_id, s.ecosystem, s.suppression_state
+           s.priority_bucket, s.severity_bucket, s.repository_id, s.ecosystem, s.suppression_state,
+           (COALESCE(s.payload->>'known_exploited', 'false') = 'true') AS known_exploited,
+           COALESCE(s.payload->'reachability'->>'state', '') AS reachability_state
     FROM supply_chain_impact_finding_supports AS s
     WHERE s.canonical_key = c.canonical_key
       AND ` + supplyChainImpactPrecisePredicateSQL("s") + `

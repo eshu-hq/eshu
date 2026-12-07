@@ -201,6 +201,7 @@ func scanStaticWinnersFindingRows(t *testing.T, ctx context.Context, database *s
 		filter.SuppressionState, filter.IncludeSuppressed,
 		"{}", "{}", readAt,
 		false, "", "", "", "", "{}",
+		filter.KEV, filter.Reachability,
 	}
 	rows, err := database.QueryContext(ctx, impact.ListFindingsFromWinnersQuery, args...)
 	if err != nil {
@@ -341,7 +342,7 @@ FROM generate_series(1, 25000) AS i`); err != nil {
 	}
 }
 
-const legacyRoutePrepareTypes = "(text, text, text, text, text, text, text, text, text, text, text, text, text, text, integer, text, text, text, integer, text, boolean, text[], text[], timestamptz, boolean, text, text, text, text, text[])"
+const legacyRoutePrepareTypes = "(text, text, text, text, text, text, text, text, text, text, text, text, text, text, integer, text, text, text, integer, text, boolean, text[], text[], timestamptz, boolean, text, text, text, text, text[], text, text)"
 
 func formatRouteWinnersExec(stmtName string, filter impact.FindingFilter, readAt time.Time) string {
 	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
@@ -358,7 +359,7 @@ func formatRouteWinnersExec(stmtName string, filter impact.FindingFilter, readAt
 func formatLegacyWinnersExec(stmtName string, filter impact.FindingFilter, readAt time.Time) string {
 	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 	return fmt.Sprintf(
-		"EXECUTE %s(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %d, %s, %s, %s, %d, %s, %t, '{}'::text[], '{}'::text[], %s::timestamptz, false, '', '', '', '', '{}'::text[])",
+		"EXECUTE %s(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %d, %s, %s, %s, %d, %s, %t, '{}'::text[], '{}'::text[], %s::timestamptz, false, '', '', '', '', '{}'::text[], %s, %s)",
 		stmtName,
 		quote(impact.FindingFactKind), quote(filter.CVEID), quote(filter.PackageID), quote(filter.RepositoryID),
 		quote(filter.SubjectDigest), quote(filter.Status), quote(filter.AdvisoryID), quote(filter.Ecosystem),
@@ -366,6 +367,7 @@ func formatLegacyWinnersExec(stmtName string, filter impact.FindingFilter, readA
 		quote(filter.DetectionProfile), quote(filter.PriorityBucket), filter.MinPriorityScore,
 		quote(filter.ImageRef), quote(filter.AfterFindingID), quote(impact.NormalizeSort(filter.Sort)), filter.Limit,
 		quote(filter.SuppressionState), filter.IncludeSuppressed, quote(readAt.UTC().Format(time.RFC3339Nano)),
+		quote(filter.KEV), quote(filter.Reachability),
 	)
 }
 

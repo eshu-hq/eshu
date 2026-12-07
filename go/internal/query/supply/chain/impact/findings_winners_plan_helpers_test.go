@@ -81,7 +81,7 @@ func collectTxExplainPlan(t *testing.T, ctx context.Context, tx *sql.Tx, explain
 func legacyWinnersExecuteSQL(stmtName string, filter FindingFilter, readAt time.Time) string {
 	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 	return fmt.Sprintf(
-		"EXECUTE %s(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %d, %s, %s, %s, %d, %s, %t, '{}'::text[], '{}'::text[], %s::timestamptz, false, '', '', '', '', '{}'::text[])",
+		"EXECUTE %s(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %d, %s, %s, %s, %d, %s, %t, '{}'::text[], '{}'::text[], %s::timestamptz, false, '', '', '', '', '{}'::text[], '', '')",
 		stmtName,
 		quote(FindingFactKind), quote(filter.CVEID), quote(filter.PackageID), quote(filter.RepositoryID),
 		quote(filter.SubjectDigest), quote(filter.Status), quote(filter.AdvisoryID), quote(filter.Ecosystem),
@@ -92,7 +92,10 @@ func legacyWinnersExecuteSQL(stmtName string, filter FindingFilter, readAt time.
 	)
 }
 
-const legacyWinnersPrepareTypes = "(text, text, text, text, text, text, text, text, text, text, text, text, text, text, integer, text, text, text, integer, text, boolean, text[], text[], timestamptz, boolean, text, text, text, text, text[])"
+// legacyWinnersPrepareTypes types the 32 PREPARE parameters of
+// ListFindingsFromWinnersQuery: the 30 historical binds plus KEV ($31) and
+// reachability ($32), both text (#12259).
+const legacyWinnersPrepareTypes = "(text, text, text, text, text, text, text, text, text, text, text, text, text, text, integer, text, text, text, integer, text, boolean, text[], text[], timestamptz, boolean, text, text, text, text, text[], text, text)"
 
 func newWinnersExecuteSQL(stmtName string, filter FindingFilter, readAt time.Time) string {
 	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
@@ -194,6 +197,9 @@ func runRouteWinnersBeforeAfterComparison(
 			tc.filter.SuppressionState, tc.filter.IncludeSuppressed,
 			"{}", "{}", readAt,
 		}, supplyChainImpactCallerAuthorizationArgs(ctx)...)
+		// KEV ($31) and reachability ($32) ride after the
+		// caller-authorization binds, mirroring PostgresFindingStore (#12259).
+		legacyArgs = append(legacyArgs, tc.filter.KEV, tc.filter.Reachability)
 
 		wantRows, err := database.QueryContext(ctx, ListFindingsFromWinnersQuery, legacyArgs...)
 		if err != nil {

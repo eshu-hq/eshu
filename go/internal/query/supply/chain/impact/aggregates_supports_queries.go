@@ -16,7 +16,9 @@ import (
 var aggregateSupportsBinds = supportsSourceBinds{
 	columns: `fact.fact_id, fact.scope_id, fact.suppression_state, fact.priority_score,
          fact.has_payload_finding_id, fact.canonical_key, fact.subject_digest, fact.impact_status,
-         fact.priority_bucket, fact.severity_bucket, fact.repository_id, fact.ecosystem`,
+         fact.priority_bucket, fact.severity_bucket, fact.repository_id, fact.ecosystem,
+         (COALESCE(fact.payload->>'known_exploited', 'false') = 'true') AS known_exploited,
+         COALESCE(fact.payload->'reachability'->>'state', '') AS reachability_state`,
 	cve: "$1", pkg: "$2", repo: "$3", digest: "$4", status: "$5", advisory: "$6", ecosystem: "$7",
 	service: "$8", workload: "$9", environment: "$10", profile: "$12", image: "$17",
 	repoGrant: "$18", scopeGrant: "$19",
@@ -26,13 +28,37 @@ var aggregateSupportsSourceCTE = supportsSourceCTE(aggregateSupportsBinds)
 
 // aggregateSupportsRankFilter is the canonical_facts predicate of the supports
 // aggregates. The rank filters (severity $11, priority bucket $13, minimum
-// priority score $14) apply to the picked row, ahead of the suppression filters,
-// exactly as the list read does (arbiter ruling for #10880 PR-B1, Q2), so a
-// count equals the number of rows the list returns for the same filter.
+// priority score $14, KEV $27, reachability $28) apply to the picked row, ahead
+// of the suppression filters, exactly as the list read does (arbiter ruling
+// for #10880 PR-B1, Q2), so a count equals the number of rows the list returns
+// for the same filter on the same route. Every pick (read-time and the baked
+// winners maintainer) ranks copies the pre-existing way, so no route
+// disagrees on which copy wins a key.
 const aggregateSupportsRankFilter = `  WHERE ($11 = '' OR fact.severity_bucket = $11)
     AND ($13 = '' OR fact.priority_bucket = $13)
     AND ($14 = 0 OR fact.priority_score >= $14)
+    AND ($15 = '' OR fact.suppression_state = $15)
+    AND ($27 = '' OR fact.known_exploited = ($27 = 'true'))
+    AND ($28 = '' OR ($28 = 'reachable' AND fact.reachability_state = 'reachable') OR ($28 = 'unreachable' AND fact.reachability_state = 'not_called') OR ($28 = 'unknown' AND fact.reachability_state NOT IN ('reachable', 'not_called')))`
+
+// baseSupportsRankFilter is the canonical_facts replacement for supports reads
+// that cannot bind the KEV ($27) and reachability ($28) filters: the grouped
+// inventory SQL (grouped_inventory_sql.go, Lane 1D's file) binds 22 arguments
+// and grows no new predicates in this lane, so the grouped handler rejects
+// both filters with 400 before reading. Grouped calls keep the shipped rank
+// filters; a kev/reachability value never reaches this derivation.
+const baseSupportsRankFilter = `  WHERE ($11 = '' OR fact.severity_bucket = $11)
+    AND ($13 = '' OR fact.priority_bucket = $13)
+    AND ($14 = 0 OR fact.priority_score >= $14)
     AND ($15 = '' OR fact.suppression_state = $15)`
+
+// canonicalFactsKEVReachabilityFilter is the legacy canonical_facts KEV and
+// reachability block the supports derivation consumes: the marker it replaces
+// covers the block, so a grouped derivation (baseSupportsRankFilter) drops both
+// predicates while an aggregate derivation keeps them.
+const canonicalFactsKEVReachabilityFilter = `  WHERE ($15 = '' OR fact.suppression_state = $15)
+    AND ($27 = '' OR fact.known_exploited = ($27 = 'true'))
+    AND ($28 = '' OR ($28 = 'reachable' AND fact.reachability_state = 'reachable') OR ($28 = 'unreachable' AND fact.reachability_state = 'not_called') OR ($28 = 'unknown' AND fact.reachability_state NOT IN ('reachable', 'not_called')))`
 
 // AggregateSupportsCanonicalFactsCTE is the aggregates' canonical-facts CTE for a
 // granted call, derived from the legacy AggregateCanonicalFactsCTE: the text
@@ -64,13 +90,14 @@ func mustDeriveAggregateSupportsCTE(legacy string) string {
 // canonical-facts CTE for its supports equivalent, returning an error that names
 // a marker the legacy text no longer carries.
 func deriveAggregateSupportsCTE(legacy string) (string, error) {
-	return deriveSupportsCanonicalFactsCTE(legacy, aggregateSupportsSourceCTE)
+	return deriveSupportsCanonicalFactsCTE(legacy, aggregateSupportsSourceCTE, aggregateSupportsRankFilter)
 }
 
 // deriveSupportsCanonicalFactsCTE is deriveAggregateSupportsCTE with the source
-// CTE chosen by the caller, so the grouped inventory, which binds no caller
-// authorization arguments, shares the derivation without those guards.
-func deriveSupportsCanonicalFactsCTE(legacy, sourceCTE string) (string, error) {
+// CTE and the canonical_facts rank filter chosen by the caller, so the grouped
+// inventory, which binds no caller authorization arguments and no KEV or
+// reachability binds, shares the derivation with the base rank filter.
+func deriveSupportsCanonicalFactsCTE(legacy, sourceCTE, rankFilter string) (string, error) {
 	cut := func(text, from, to string) (before, after string, err error) {
 		start := strings.Index(text, from)
 		if start < 0 {
@@ -110,9 +137,8 @@ func deriveSupportsCanonicalFactsCTE(legacy, sourceCTE string) (string, error) {
 		return "", fmt.Errorf("legacy aggregate CTE lost the canonical_facts select: update the supports derivation")
 	}
 	query = strings.Replace(query, canonicalHead, "canonical_facts AS (\n  SELECT priority_score,\n         canonical_key,\n         subject_digest,\n         impact_status,", 1)
-	const suppressionFilter = "  WHERE ($15 = '' OR fact.suppression_state = $15)"
-	if !strings.Contains(query, suppressionFilter) {
+	if !strings.Contains(query, canonicalFactsKEVReachabilityFilter) {
 		return "", fmt.Errorf("legacy aggregate CTE lost the canonical_facts filter: update the supports derivation")
 	}
-	return strings.Replace(query, suppressionFilter, aggregateSupportsRankFilter, 1), nil
+	return strings.Replace(query, canonicalFactsKEVReachabilityFilter, rankFilter, 1), nil
 }

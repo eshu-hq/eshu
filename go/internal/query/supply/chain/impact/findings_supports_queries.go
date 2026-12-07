@@ -149,7 +149,9 @@ var supportsListBinds = supportsSourceBinds{
 	columns: `fact.fact_id, fact.scope_id, fact.finding_id, fact.source_confidence,
          fact.suppression_state, fact.priority_score,
          fact.has_payload_finding_id, fact.canonical_key,
-         fact.severity_bucket, fact.priority_bucket`,
+         fact.severity_bucket, fact.priority_bucket,
+         (COALESCE(fact.payload->>'known_exploited', 'false') = 'true') AS known_exploited,
+         COALESCE(fact.payload->'reachability'->>'state', '') AS reachability_state`,
 	guard: "$1::text IS NOT NULL",
 	cve:   "$2", pkg: "$3", repo: "$4", digest: "$5", status: "$6", advisory: "$7", ecosystem: "$8",
 	service: "$9", workload: "$10", environment: "$11", profile: "$13", image: "$16",
@@ -178,7 +180,9 @@ const supportsListOverrideLateral = `LEFT JOIN LATERAL (
 
 // supportsListRankFilter is the rank predicate the read applies to the
 // picked row, ahead of the suppression filters. $12, $14 and $15 keep the legacy
-// bind order.
+// bind order. KEV ($31) and reachability ($32) need no line here: the legacy
+// canonical_facts text the derivation keeps already filters the picked row on
+// both, and the supports source CTE above selects both columns.
 const supportsListRankFilter = `  WHERE ($12 = '' OR severity_bucket = $12)
     AND ($14 = '' OR priority_bucket = $14)
     AND ($15 = 0 OR priority_score >= $15)
@@ -188,7 +192,7 @@ const supportsListRankFilter = `  WHERE ($12 = '' OR severity_bucket = $12)
 // legacy ListFindingsQuery with its fact_records reads swapped for reads of
 // supply_chain_impact_finding_supports. PR-B1 built it test-only and proved it
 // against the legacy read and the PR-B1 theory proof's plan shape; PR-B2a
-// serves it. It takes the SAME 30-parameter slice as ListFindingsQuery, so the
+// serves it. It takes the SAME 32-parameter slice as ListFindingsQuery, so the
 // store swaps queries without rebuilding args.
 //
 // It implements the ruled rank-filter order (arbiter ruling for #10880 PR-B1,

@@ -29,9 +29,10 @@ func TestAggregateCountSingleStatement10970(t *testing.T) {
 			t.Fatalf("combined count query missing bucket expression %q", needle)
 		}
 	}
-	// The combined shape must keep the 26 positional parameters of the three
-	// existing count queries (no new placeholders).
-	for _, needle := range []string{"$1", "$14", "$20::timestamptz", "$26"} {
+	// The combined shape must keep the positional parameters of the three
+	// existing count queries plus the KEV ($27) and reachability ($28) rank
+	// filters (Lane 2A, #12259).
+	for _, needle := range []string{"$1", "$14", "$20::timestamptz", "$26", "$27", "$28"} {
 		if !strings.Contains(AggregateCombinedCountQuery, needle) {
 			t.Fatalf("combined count query missing placeholder %q", needle)
 		}
@@ -46,7 +47,7 @@ func TestAggregateCountSingleStatement10970(t *testing.T) {
 			highest = n
 		}
 	}
-	if highest != 26 {
-		t.Fatalf("combined count query highest placeholder = $%d, want $26 (same 26-arg contract as the facet queries)", highest)
+	if highest != 28 {
+		t.Fatalf("combined count query highest placeholder = $%d, want $28 (26-arg contract plus KEV $27 and reachability $28)", highest)
 	}
 }
