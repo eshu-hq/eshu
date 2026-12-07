@@ -68,9 +68,15 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	reflect.TypeFor[query.RepositoryHandler](): {literal: "RepositoryHandler", omitted: map[string]string{
 		"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore,
 	}},
-	reflect.TypeFor[query.EntityHandler](): {literal: "EntityHandler", omitted: map[string]string{
-		"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore,
-	}},
+	reflect.TypeFor[query.EntityHandler](): {
+		literal: "EntityHandler",
+		omitted: map[string]string{
+			"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore,
+		},
+		unset: map[string]string{
+			"InfraSearchKey": "optional Neo4j infra_search_key_ft fallback for CloudResource resolution (#12315); nil by default so default ResolveEntity Cypher stays free of CALL tokens",
+		},
+	},
 	reflect.TypeFor[query.ImageHandler](): {literal: "ImageHandler", omitted: map[string]string{
 		"Profile": profileNotAStore,
 	}},

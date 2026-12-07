@@ -243,7 +243,18 @@ source_coverage:
           max_results: 1
   - file: entity/handler.go
     calls:
-      - {symbol: "(*Handler).ResolveEntity", count: 1, source_sha256: fc720cf03d7517e0d46fab079cb8a44ad443ea7b3217b530994ddf5c914c3035, entry_ids: [QP-ENTITY-RESOLVE-REPOSITORY]}
+      - {symbol: "(*Handler).ResolveEntity", count: 1, source_sha256: 997d313ce61c1fdf879ed92d4e31c8dacdc64d166098c6ccf9c5c55c0495110d, entry_ids: [QP-ENTITY-RESOLVE-REPOSITORY]}
+  - file: entity/resolve_cloud_resource.go
+    calls:
+      - {symbol: "(*Handler).resolveCloudResourceCandidates", count: 3, non_hot: {class: label_inventory, source_sha256: f7f31b8d4262c05fd9d91f05a2c0281c216ca6abbc365a09efe0ff29f848e580, label: "CloudResource", max_results: 101}}
+      - symbol: "(*Handler).hydrateCloudResourceRepoNames"
+        count: 1
+        non_hot:
+          class: keyed_support
+          source_sha256: f0fc240e01531ce235a47cda084d7e658fcf901a9904e03c1b71a8ff60f4e752
+          key_bound: bounded_key_batch
+          max_keys: 101
+          max_results: 101
   - file: entity/resolve_namefirst.go
     calls:
       - {symbol: "(*Handler).resolveNameFirstRepositories", count: 1, non_hot: {class: label_inventory, source_sha256: 61ec84d89931710d6d02dc4d46f75135e44ef759e2061c1e78b3d5c523143dfa, label: "Repository", max_results: 101}}

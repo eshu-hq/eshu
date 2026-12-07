@@ -78,6 +78,10 @@ func TestResolveEntityServerFailureAnswersFixedMessage(t *testing.T) {
 			func(err error) *Handler {
 				return &Handler{Neo4j: resolveFailureGraph(nil, err)}
 			}),
+		entityFailureRoute("cloud resource", http.MethodPost, resolveFailurePath, `{"name":"orders-db","type":"cloud_resource"}`, resolveCloudResourceEntitiesFailedMessage,
+			func(err error) *Handler {
+				return &Handler{Neo4j: resolveFailureGraph(nil, err)}
+			}),
 	})
 }
 
@@ -110,4 +114,8 @@ func TestResolveEntityUnavailableSentinelsAnswerSentinelText(t *testing.T) {
 		http.MethodPost, resolveFailurePath, `{"name":"api","type":"workload"}`, errWorkloadGraphUnavailable,
 		func() *Handler { return &Handler{} }),
 		entityBareSentinelCase(errWorkloadGraphUnavailable))
+	checkEntitySentinel(t, entitySentinelRoute("cloud resource graph not wired",
+		http.MethodPost, resolveFailurePath, `{"name":"orders-db","type":"cloud_resource"}`, errCloudResourceGraphUnavailable,
+		func() *Handler { return &Handler{} }),
+		entityBareSentinelCase(errCloudResourceGraphUnavailable))
 }

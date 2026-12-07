@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/graph/rows"
+	"github.com/eshu-hq/eshu/go/internal/query/infra/fulltext"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/entity"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/taxonomy"
@@ -49,6 +50,11 @@ type Handler struct {
 	// is refused with a 503 rather than silently returning empty
 	// relationship lists (#6060).
 	ContentRelationships querycontract.ContentRelationshipBuilder
+	// InfraSearchKey optionally enables bounded infra_search_key_ft full-text
+	// fallback for CloudResource resolution on Neo4j after indexed exact and
+	// prefix seeks yield fewer than limit+1 rows (#12315). Nil keeps default
+	// entity-resolution Cypher free of CALL tokens.
+	InfraSearchKey *fulltext.Reader
 }
 
 // errContentRelationshipBuilderNotConfigured is returned when the entity
@@ -155,7 +161,7 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Type = strings.ToLower(strings.TrimSpace(req.Type))
 	canonicalContentHandle := strings.HasPrefix(strings.TrimSpace(req.Name), contentEntityIDPrefix)
-	if req.Type != "" && req.Type != "workload" && !knownResolveEntityType(req.Type) {
+	if req.Type != "" && !knownResolveEntityType(req.Type) {
 		querycontract.WriteError(w, http.StatusBadRequest, fmt.Sprintf("unknown entity type %q", req.Type))
 		return
 	}
@@ -191,6 +197,9 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 		if strings.EqualFold(strings.TrimSpace(req.Type), "workload") {
 			truth = workloadEntityResolveTruthEnvelope(h.profile())
 		}
+		if strings.EqualFold(strings.TrimSpace(req.Type), "cloud_resource") {
+			truth = cloudResourceEntityResolveTruthEnvelope(h.profile())
+		}
 		querycontract.WriteSuccess(w, r, http.StatusOK, resolvedEntityResponse([]map[string]any{}, limit, false), truth)
 		return
 	}
@@ -198,6 +207,9 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.writeWorkloadEntityResolution(w, r, req, limit) {
+		return
+	}
+	if h.writeCloudResourceEntityResolution(w, r, req, limit) {
 		return
 	}
 	if req.RepoID == "" {

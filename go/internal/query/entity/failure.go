@@ -45,6 +45,7 @@ const (
 	resolveCanonicalContentEntityFailedMessage = "canonical content entity resolve failed"
 	resolveCanonicalRepoIdentityFailedMessage  = "canonical content entity repository identity hydration failed"
 	resolveWorkloadEntitiesFailedMessage       = "workload entity resolve failed"
+	resolveCloudResourceEntitiesFailedMessage  = "cloud resource entity resolve failed"
 	entityContextQueryFailedMessage            = "entity context query failed"
 	entityContextContentFallbackFailedMessage  = "entity context content fallback failed"
 	entityContextRepoIdentityFailedMessage     = "entity context repository identity hydration failed"

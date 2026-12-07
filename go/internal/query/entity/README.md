@@ -21,9 +21,22 @@ which scripts/verify-openapi.sh reaches by scanning that tree recursively.
 
 The `Handler` struct keeps its `Neo4j`, `Content`,
 `CICDRunCorrelations`, `ContainerImageIdentities`, `SBOMAttachments`,
-`Profile`, `Logger`, and `Instruments` dependencies, respelled onto the
-leaf ports (`querycontract`, `supplychain`); `cmd/api` and `cmd/mcp-server`
-wire it through the root `query.EntityHandler` alias unchanged.
+`Profile`, `Logger`, `Instruments`, and optional `InfraSearchKey`
+dependencies, respelled onto the leaf ports (`querycontract`, `supplychain`,
+`infra/fulltext`); `cmd/api` and `cmd/mcp-server` wire it through the root
+`query.EntityHandler` alias unchanged.
+
+CloudResource resolution (#12315): `type="cloud_resource"` and the omit-type
+name-first fan-out probe `:CloudResource` nodes via single-label indexed seeks
+(`uid`, `arn`, `resource_id`, `name` exact seeks followed by bounded prefix
+`name`, `resource_id`, `arn` seeks when fewer than `limit+1` rows are found;
+default Cypher contains zero `CALL` tokens). Legacy `aws_appsync_api_key` nodes
+are excluded, caller grant scope matches `find_infra_resources` (Neo4j
+list-EXISTS over `$scope_grants`; NornicDB SHAPE-A inline-map disjunction via
+`querycontract.ScopeGrantInlineMapDisjunction`), and optional Neo4j
+`infra_search_key_ft` fallback runs only when `InfraSearchKey` is wired,
+enabled, and ready. Every returned `CloudResource` row carries
+`kind: "cloud_resource"` and `next_selector: {"argument": "resource_id", "value": id}`.
 
 ## Ownership boundary
 
