@@ -472,6 +472,58 @@ SELECT
     )
 FROM generate_series(1, 128) AS s`, now)
 
+	// Shared-name fan-out corpus: 64 state_snapshot scopes all deploying service
+	// name "api", each with 4 retained superseded generations inserted before
+	// 1 active generation per scope (320 "api" rows total: 64 active + 256 superseded),
+	// so capped lookups must skip interleaved superseded generations in index order.
+	mustExecLiveSQL(ctx, t, tx, "seed shared-name tf scopes", `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+SELECT 'state_snapshot:s3:shared-' || s, 'state_snapshot', 'terraform_state', 's3://b/shared-' || s, 'terraform_state', 'terraform_state:s3:shared-' || s, $1, $1, 'active', 'gen-tf-shared-' || s || '-5', '{}'::jsonb
+FROM generate_series(1, 64) AS s`, now)
+	mustExecLiveSQL(ctx, t, tx, "seed shared-name tf gens", `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, activated_at, status, payload)
+SELECT
+    'gen-tf-shared-' || s || '-' || g,
+    'state_snapshot:s3:shared-' || s,
+    'snapshot',
+    $1, $1, $1,
+    CASE WHEN g = 5 THEN 'active' ELSE 'superseded' END,
+    '{}'::jsonb
+FROM generate_series(1, 64) AS s, generate_series(1, 5) AS g`, now)
+	mustExecLiveSQL(ctx, t, tx, "seed shared-name tf ecs facts", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT
+    'fact-tf-shared-' || s || '-' || g,
+    'state_snapshot:s3:shared-' || s,
+    'gen-tf-shared-' || s || '-' || g,
+    'terraform_state_resource',
+    'tf-shared:' || s || ':' || g,
+    'terraform_state',
+    'tf-shared:' || s || ':' || g,
+    $1, $1, FALSE,
+    jsonb_build_object(
+        'address', 'aws_ecs_service.api',
+        'mode', 'managed',
+        'type', 'aws_ecs_service',
+        'name', 'api',
+        'provider', 'provider["registry.terraform.io/hashicorp/aws"]',
+        'attributes', CASE WHEN g = 5 THEN
+            jsonb_build_object(
+                'id', 'arn:aws:ecs:us-east-1:123456789012:service/shared-' || s || '/api',
+                'name', 'api',
+                'cluster', 'arn:aws:ecs:us-east-1:123456789012:cluster/shared-' || s
+            )
+        ELSE
+            jsonb_build_object(
+                'id', 'arn:aws:ecs:us-east-1:123456789012:service/shared-sup-' || s || '-' || g || '/api',
+                'name', 'api',
+                'cluster', 'arn:aws:ecs:us-east-1:123456789012:cluster/shared-sup-' || s || '-' || g
+            )
+        END
+    )
+FROM generate_series(1, 64) AS s, generate_series(1, 5) AS g
+ORDER BY s, g`, now)
+
 	if err := tx.Commit(); err != nil {
 		t.Fatalf("Commit scaled fixture: %v", err)
 	}
@@ -615,7 +667,7 @@ func TestAWSCloudStoreLiveScaledExplainAndLatency(t *testing.T) {
 		array.StringArray(tfNames), 5001)
 	assertExplainBudgets(t, "custom ecsTfstateLookupSQL", tfExplain,
 		"fact_records_terraform_state_ecs_service_name_idx",
-		[]string{"Seq Scan on fact_records"},
+		[]string{"Seq Scan", "SubPlan", "CTE Scan"},
 		150)
 
 	// Verify generic cached plans under force_generic_plan on a dedicated connection.
@@ -651,7 +703,7 @@ func TestAWSCloudStoreLiveScaledExplainAndLatency(t *testing.T) {
 		"EXECUTE p_tf(ARRAY['orders-1','orders-42','orders-120']::text[], 5001)")
 	assertExplainBudgets(t, "generic ecsTfstateLookupSQL", genTFExplain,
 		"fact_records_terraform_state_ecs_service_name_idx",
-		[]string{"Seq Scan on fact_records"},
+		[]string{"Seq Scan", "SubPlan", "CTE Scan"},
 		150)
 
 	// Measure warm p50/p95 across 25 calls through production stores.
@@ -696,6 +748,125 @@ func TestAWSCloudStoreLiveScaledExplainAndLatency(t *testing.T) {
 	}
 	if tfP95 >= maxWarmP95 {
 		t.Errorf("ListECSTfstateClaims p95=%s exceeded %s budget", tfP95, maxWarmP95)
+	}
+
+	// Shared-name fan-out ("api" across 64 scopes x (1 active + 4 superseded) = 320 rows):
+	// verify only active generations return, cap truncation fails closed cleanly,
+	// custom and force_generic_plan stay anchored on fact_records_terraform_state_ecs_service_name_idx
+	// with zero Seq Scan, zero SubPlan, zero CTE Scan, and warm p95 < 50ms.
+	var sharedAPIRows int
+	if err := db.QueryRowContext(ctx, `
+SELECT count(*) FROM fact_records
+WHERE fact_kind = 'terraform_state_resource'
+  AND is_tombstone = FALSE
+  AND payload->>'type' = 'aws_ecs_service'
+  AND btrim(COALESCE(payload->'attributes'->>'name', '')) = 'api'`).Scan(&sharedAPIRows); err != nil {
+		t.Fatalf("count shared api rows: %v", err)
+	}
+	if sharedAPIRows != 320 {
+		t.Fatalf("seeded shared api rows = %d, want 320 (64 active + 256 superseded)", sharedAPIRows)
+	}
+
+	sharedAllRes, err := tfStore.ListECSTfstateClaims(ctx, []string{"api"})
+	if err != nil {
+		t.Fatalf("ListECSTfstateClaims(api, default cap): %v", err)
+	}
+	if !sharedAllRes.Complete || len(sharedAllRes.Claims) != 64 {
+		t.Fatalf("shared api claims = %d (complete=%v), want 64 complete active claims", len(sharedAllRes.Claims), sharedAllRes.Complete)
+	}
+	seenScopes := make(map[string]struct{}, 64)
+	for _, c := range sharedAllRes.Claims {
+		if c.Name != "api" || !strings.HasPrefix(c.ScopeID, "state_snapshot:s3:shared-") {
+			t.Fatalf("unexpected shared claim: %+v", c)
+		}
+		if strings.Contains(c.Cluster, "shared-sup-") || !strings.Contains(c.Cluster, ":cluster/shared-") {
+			t.Fatalf("superseded generation leaked into active claims: %+v", c)
+		}
+		seenScopes[c.ScopeID] = struct{}{}
+	}
+	if len(seenScopes) != 64 {
+		t.Fatalf("distinct active shared scopes = %d, want 64", len(seenScopes))
+	}
+
+	cappedStore := awscloud.NewECSTfstateStore(postgres.SQLDB{DB: db}, 16)
+	cappedRes, err := cappedStore.ListECSTfstateClaims(ctx, []string{"api"})
+	if err != nil {
+		t.Fatalf("ListECSTfstateClaims(api, cap=16): %v", err)
+	}
+	if cappedRes.Complete || len(cappedRes.Claims) != 0 {
+		t.Fatalf("expected Complete=false (truncated) and nil Claims when active rows (64) > cap (16), got complete=%v len=%d",
+			cappedRes.Complete, len(cappedRes.Claims))
+	}
+
+	exactCapStore := awscloud.NewECSTfstateStore(postgres.SQLDB{DB: db}, 64)
+	exactRes, err := exactCapStore.ListECSTfstateClaims(ctx, []string{"api"})
+	if err != nil {
+		t.Fatalf("ListECSTfstateClaims(api, cap=64): %v", err)
+	}
+	if !exactRes.Complete || len(exactRes.Claims) != 64 {
+		t.Fatalf("exact cap=64 claims = %d (complete=%v), want 64 complete", len(exactRes.Claims), exactRes.Complete)
+	}
+
+	sharedExplain := runExplainLines(ctx, t, db, "AFTER shared-name fanout custom ecsTfstateLookupSQL (cap=5000)",
+		"EXPLAIN (ANALYZE, BUFFERS) ", awscloud.ECSTfstateLookupSQL,
+		array.StringArray([]string{"api"}), 5001)
+	assertExplainBudgets(t, "custom shared-name ecsTfstateLookupSQL (cap=5000)", sharedExplain,
+		"fact_records_terraform_state_ecs_service_name_idx",
+		[]string{"Seq Scan", "SubPlan", "CTE Scan"},
+		1300)
+
+	sharedCappedExplain := runExplainLines(ctx, t, db, "AFTER shared-name fanout custom ecsTfstateLookupSQL (cap=16)",
+		"EXPLAIN (ANALYZE, BUFFERS) ", awscloud.ECSTfstateLookupSQL,
+		array.StringArray([]string{"api"}), 17)
+	assertExplainBudgets(t, "custom shared-name ecsTfstateLookupSQL (cap=16)", sharedCappedExplain,
+		"fact_records_terraform_state_ecs_service_name_idx",
+		[]string{"Seq Scan", "SubPlan", "CTE Scan"},
+		450)
+
+	genSharedExplain := runExplainLines(ctx, t, conn, "AFTER shared-name fanout generic ecsTfstateLookupSQL (cap=5000)",
+		"EXPLAIN (ANALYZE, BUFFERS) ",
+		"EXECUTE p_tf(ARRAY['api']::text[], 5001)")
+	assertExplainBudgets(t, "generic shared-name ecsTfstateLookupSQL (cap=5000)", genSharedExplain,
+		"fact_records_terraform_state_ecs_service_name_idx",
+		[]string{"Seq Scan", "SubPlan", "CTE Scan"},
+		1300)
+
+	genSharedCappedExplain := runExplainLines(ctx, t, conn, "AFTER shared-name fanout generic ecsTfstateLookupSQL (cap=16)",
+		"EXPLAIN (ANALYZE, BUFFERS) ",
+		"EXECUTE p_tf(ARRAY['api']::text[], 17)")
+	assertExplainBudgets(t, "generic shared-name ecsTfstateLookupSQL (cap=16)", genSharedCappedExplain,
+		"fact_records_terraform_state_ecs_service_name_idx",
+		[]string{"Seq Scan", "SubPlan", "CTE Scan"},
+		450)
+
+	sharedAllTimes := make([]time.Duration, 0, 25)
+	sharedCapTimes := make([]time.Duration, 0, 25)
+	for i := 0; i < 25; i++ {
+		sStart := time.Now()
+		sRes, sErr := tfStore.ListECSTfstateClaims(ctx, []string{"api"})
+		if sErr != nil || !sRes.Complete || len(sRes.Claims) != 64 {
+			t.Fatalf("shared api iter %d: err=%v complete=%v len=%d", i, sErr, sRes.Complete, len(sRes.Claims))
+		}
+		sharedAllTimes = append(sharedAllTimes, time.Since(sStart))
+
+		cStart := time.Now()
+		cRes, cErr := cappedStore.ListECSTfstateClaims(ctx, []string{"api"})
+		if cErr != nil || cRes.Complete || len(cRes.Claims) != 0 {
+			t.Fatalf("shared api capped iter %d: err=%v complete=%v len=%d", i, cErr, cRes.Complete, len(cRes.Claims))
+		}
+		sharedCapTimes = append(sharedCapTimes, time.Since(cStart))
+	}
+	sharedAllP50 := percentileDuration(sharedAllTimes, 50)
+	sharedAllP95 := percentileDuration(sharedAllTimes, 95)
+	sharedCapP50 := percentileDuration(sharedCapTimes, 50)
+	sharedCapP95 := percentileDuration(sharedCapTimes, 95)
+	t.Logf("WARM SHARED-NAME FAN-OUT LATENCY (25 runs, 64 scopes x 5 gens = 320 'api' rows): full64 p50=%s p95=%s; capped16 p50=%s p95=%s",
+		sharedAllP50, sharedAllP95, sharedCapP50, sharedCapP95)
+	if sharedAllP95 >= maxWarmP95 {
+		t.Errorf("shared-name full64 p95=%s exceeded %s budget", sharedAllP95, maxWarmP95)
+	}
+	if sharedCapP95 >= maxWarmP95 {
+		t.Errorf("shared-name capped16 p95=%s exceeded %s budget", sharedCapP95, maxWarmP95)
 	}
 }
 

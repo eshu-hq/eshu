@@ -136,6 +136,13 @@ JOIN active_scopes AS active
 ORDER BY fact.scope_id ASC, fact.observed_at ASC, fact.fact_id ASC
 `
 
+// Closed db.query.summary read labels stamped on postgres.query spans (#12221).
+const (
+	querySummaryCandidateSiblingScopes = "aws_relationship_candidate_sibling_scopes"
+	querySummaryLoadSiblingTargets     = "aws_relationship_load_sibling_targets"
+	querySummaryECSListTfstateClaims   = "aws_ecs_list_tfstate_claims"
+)
+
 // RelationshipTargetStore implements cloudjoin.SiblingTargetLoader over Postgres.
 type RelationshipTargetStore struct {
 	DB db.Queryer
@@ -202,7 +209,8 @@ func (s RelationshipTargetStore) listCandidateScopes(
 	ctx context.Context,
 	accountID, region, excludeScopeID string,
 ) ([]cloudjoin.SiblingTargetScope, error) {
-	rows, err := s.DB.QueryContext(ctx, candidateSiblingScopesQuery, accountID, region, excludeScopeID)
+	queryCtx := db.WithQuerySummary(ctx, querySummaryCandidateSiblingScopes)
+	rows, err := s.DB.QueryContext(queryCtx, candidateSiblingScopesQuery, accountID, region, excludeScopeID)
 	if err != nil {
 		return nil, fmt.Errorf("list cross-scope aws relationship target scopes: %w", err)
 	}
@@ -232,8 +240,9 @@ func (s RelationshipTargetStore) loadTargetFactsBatch(
 	ctx context.Context,
 	scopeIDs, generationIDs, targetKeys []string,
 ) (map[string][]facts.Envelope, error) {
+	queryCtx := db.WithQuerySummary(ctx, querySummaryLoadSiblingTargets)
 	rows, err := s.DB.QueryContext(
-		ctx,
+		queryCtx,
 		batchedSiblingTargetFactsQuery,
 		array.StringArray(scopeIDs),
 		array.StringArray(generationIDs),
@@ -264,19 +273,27 @@ func (s RelationshipTargetStore) loadTargetFactsBatch(
 // Real terraformstate.Parse payloads carry address, mode, type, name, module,
 // provider, and attributes (with AWS provider v5 ECS service ARN under
 // attributes.id rather than attributes.arn), never repo_id or path. The LATERAL
-// probe targets fact_records_terraform_state_ecs_service_name_idx before
-// verifying state_snapshot active-generation ownership.
+// probe anchors on fact_records_terraform_state_ecs_service_name_idx via
+// OFFSET 0 and enforces state_snapshot active-generation ownership + LIMIT $2
+// inside the probe so superseded generations are filtered per candidate row
+// without materializing an unbounded intermediate CTE.
 const ecsTfstateLookupSQL = `
 WITH requested_names AS (
     SELECT DISTINCT btrim(n) AS name
     FROM unnest($1::text[]) AS n
     WHERE btrim(n) <> ''
-),
-matched_state_facts AS MATERIALIZED (
+)
+SELECT
+    matched.scope_id,
+    matched.service_name,
+    matched.cluster,
+    matched.address,
+    matched.service_arn
+FROM requested_names AS req
+CROSS JOIN LATERAL (
     SELECT
         fact.fact_id,
         fact.scope_id,
-        fact.generation_id,
         btrim(COALESCE(fact.payload->'attributes'->>'name', '')) AS service_name,
         btrim(COALESCE(fact.payload->'attributes'->>'cluster', '')) AS cluster,
         btrim(COALESCE(fact.payload->>'address', '')) AS address,
@@ -288,8 +305,7 @@ matched_state_facts AS MATERIALIZED (
                 ELSE ''
             END
         ) AS service_arn
-    FROM requested_names AS req
-    CROSS JOIN LATERAL (
+    FROM (
         SELECT fact.fact_id, fact.scope_id, fact.generation_id, fact.payload
         FROM fact_records AS fact
         WHERE fact.fact_kind = 'terraform_state_resource'
@@ -299,23 +315,17 @@ matched_state_facts AS MATERIALIZED (
           AND btrim(COALESCE(fact.payload->'attributes'->>'cluster', '')) <> ''
         OFFSET 0
     ) AS fact
-)
-SELECT
-    matched.scope_id,
-    matched.service_name,
-    matched.cluster,
-    matched.address,
-    matched.service_arn
-FROM matched_state_facts AS matched
-JOIN ingestion_scopes AS scope
-  ON scope.scope_id = matched.scope_id
- AND scope.scope_kind = 'state_snapshot'
- AND scope.active_generation_id IS NOT NULL
- AND scope.active_generation_id = matched.generation_id
-JOIN scope_generations AS generation
-  ON generation.scope_id = matched.scope_id
- AND generation.generation_id = matched.generation_id
-WHERE generation.status = 'active'
+    JOIN ingestion_scopes AS scope
+      ON scope.scope_id = fact.scope_id
+     AND scope.scope_kind = 'state_snapshot'
+     AND scope.active_generation_id IS NOT NULL
+     AND scope.active_generation_id = fact.generation_id
+    JOIN scope_generations AS generation
+      ON generation.scope_id = fact.scope_id
+     AND generation.generation_id = fact.generation_id
+    WHERE generation.status = 'active'
+    LIMIT $2
+) AS matched
 ORDER BY matched.scope_id ASC, matched.address ASC, matched.fact_id ASC
 LIMIT $2
 `
@@ -354,7 +364,8 @@ func (s ECSTfstateStore) ListECSTfstateClaims(
 		limit = cloudjoin.DefaultECSTfstateLookupCap
 	}
 
-	rows, err := s.Reader.QueryContext(ctx, ecsTfstateLookupSQL, array.StringArray(names), limit+1)
+	queryCtx := db.WithQuerySummary(ctx, querySummaryECSListTfstateClaims)
+	rows, err := s.Reader.QueryContext(queryCtx, ecsTfstateLookupSQL, array.StringArray(names), limit+1)
 	if err != nil {
 		return cloudjoin.ECSTfstateResult{}, fmt.Errorf("query active ECS terraform_state_resource claims: %w", err)
 	}

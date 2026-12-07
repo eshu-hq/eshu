@@ -15,7 +15,10 @@
 //     than reading nonexistent repository keys on terraform_state_resource facts.
 //
 // Reads remain strictly bounded by (account_id, region) or explicit service
-// names and active scope generations, anchor on indexed predicates
+// names and active scope generations, stamp bounded db.WithQuerySummary read
+// labels (aws_relationship_candidate_sibling_scopes,
+// aws_relationship_load_sibling_targets, aws_ecs_list_tfstate_claims) on
+// postgres.query spans, anchor on indexed predicates
 // (ingestion_scopes_aws_account_region_idx,
 // fact_records_aws_resource_target_keys_v1_idx, and
 // fact_records_terraform_state_ecs_service_name_idx), and every query error

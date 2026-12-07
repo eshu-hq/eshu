@@ -22,8 +22,9 @@ import (
 )
 
 type recordedCall struct {
-	query string
-	args  []any
+	summary string
+	query   string
+	args    []any
 }
 
 type fakeRows struct {
@@ -79,8 +80,12 @@ type queryerStub struct {
 	calls       []recordedCall
 }
 
-func (q *queryerStub) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
-	q.calls = append(q.calls, recordedCall{query: query, args: slices.Clone(args)})
+func (q *queryerStub) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	q.calls = append(q.calls, recordedCall{
+		summary: db.QuerySummaryFromContext(ctx),
+		query:   query,
+		args:    slices.Clone(args),
+	})
 	switch query {
 	case candidateSiblingScopesQuery:
 		if q.scopeErr != nil {
@@ -324,10 +329,17 @@ func TestECSTfstateStoreListClaims(t *testing.T) {
 			}
 		}
 		compactState := strings.Join(strings.Fields(ecsTfstateLookupSQL), " ")
+		if strings.Contains(compactState, "matched_state_facts") {
+			t.Errorf("ecsTfstateLookupSQL must filter active generations inside LATERAL without materializing matched_state_facts CTE")
+		}
+		if strings.Count(compactState, "LIMIT $2") < 2 {
+			t.Errorf("ecsTfstateLookupSQL must bound work inside LATERAL and on outer query with LIMIT $2, got %d", strings.Count(compactState, "LIMIT $2"))
+		}
 		for _, want := range []string{
+			"CROSS JOIN LATERAL (",
 			"matched.scope_id",
 			"scope.scope_kind = 'state_snapshot'",
-			"scope.active_generation_id = matched.generation_id",
+			"scope.active_generation_id = fact.generation_id",
 			"generation.status = 'active'",
 			"fact.fact_kind = 'terraform_state_resource'",
 			"'aws_ecs_service'",
@@ -346,22 +358,104 @@ func TestECSTfstateStoreListClaims(t *testing.T) {
 	})
 }
 
+func TestAWSCloudStoreQuerySummaries(t *testing.T) {
+	t.Parallel()
+
+	t.Run("ListSiblingScopes stamps candidate sibling scopes summary", func(t *testing.T) {
+		t.Parallel()
+		stub := &queryerStub{
+			scopeRows: [][]any{
+				{"aws:123456789012:us-east-1:kms", "gen-kms-1", true, true, false},
+			},
+		}
+		if _, err := (RelationshipTargetStore{DB: stub}).ListSiblingScopes(
+			context.Background(),
+			"123456789012",
+			"us-east-1",
+			"aws:123456789012:us-east-1:lambda",
+		); err != nil {
+			t.Fatalf("ListSiblingScopes() error = %v", err)
+		}
+		if len(stub.calls) != 1 || stub.calls[0].summary != "aws_relationship_candidate_sibling_scopes" {
+			t.Fatalf("ListSiblingScopes summaries = %+v, want [aws_relationship_candidate_sibling_scopes]", stub.calls)
+		}
+	})
+
+	t.Run("LoadSiblingTargets stamps distinct summaries for candidate and target queries", func(t *testing.T) {
+		t.Parallel()
+		stub := &queryerStub{
+			scopeRows: [][]any{
+				{"aws:123456789012:us-east-1:kms", "gen-kms-1", true, true, false},
+			},
+			factRows: [][]any{
+				fakeAWSFactRow(t, "aws:123456789012:us-east-1:kms", "gen-kms-1", "key-1", "arn:aws:kms:us-east-1:123456789012:key/k1"),
+			},
+		}
+		if _, err := (RelationshipTargetStore{DB: stub}).LoadSiblingTargets(context.Background(), cloudjoin.SiblingTargetRequest{
+			AccountID:      "123456789012",
+			Region:         "us-east-1",
+			ExcludeScopeID: "aws:123456789012:us-east-1:lambda",
+			TargetKeys:     []string{"key-1"},
+		}); err != nil {
+			t.Fatalf("LoadSiblingTargets() error = %v", err)
+		}
+		if len(stub.calls) != 2 {
+			t.Fatalf("calls = %d, want 2", len(stub.calls))
+		}
+		got := []string{stub.calls[0].summary, stub.calls[1].summary}
+		want := []string{"aws_relationship_candidate_sibling_scopes", "aws_relationship_load_sibling_targets"}
+		if !slices.Equal(got, want) {
+			t.Fatalf("LoadSiblingTargets query summaries = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("ListECSTfstateClaims stamps aws_ecs_list_tfstate_claims without leaking to BackendResolver", func(t *testing.T) {
+		t.Parallel()
+		stub := &queryerStub{
+			tfstateRows: [][]any{
+				{"state_snapshot:s3:hash-owned", "orders", "arn:aws:ecs:us-east-1:123456789012:cluster/prod", "aws_ecs_service.orders", "arn:aws:ecs:us-east-1:123456789012:service/prod/orders"},
+			},
+		}
+		backend := &stubBatchBackendQuery{
+			rows: map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow{
+				{BackendKind: "s3", LocatorHash: "hash-owned"}: {
+					{RepoID: "repo:orders", BackendKind: "s3", LocatorHash: "hash-owned"},
+				},
+			},
+		}
+		store := NewECSTfstateStore(stub, 10)
+		store.BackendResolver = tfstatebackend.NewResolver(backend)
+		if _, err := store.ListECSTfstateClaims(context.Background(), []string{"orders"}); err != nil {
+			t.Fatalf("ListECSTfstateClaims() error = %v", err)
+		}
+		if len(stub.calls) != 1 || stub.calls[0].summary != "aws_ecs_list_tfstate_claims" {
+			t.Fatalf("ListECSTfstateClaims query summaries = %+v, want [aws_ecs_list_tfstate_claims]", stub.calls)
+		}
+		if !slices.Equal(backend.summaries, []string{""}) {
+			t.Fatalf("BackendResolver summaries = %q, want [\"\"] (must not leak ECS query summary)", backend.summaries)
+		}
+	})
+}
+
 type stubBatchBackendQuery struct {
-	rows map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow
+	rows      map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow
+	summaries []string
 }
 
 func (s *stubBatchBackendQuery) ListTerraformBackendsByLocator(
-	_ context.Context,
+	ctx context.Context,
 	backendKind string,
 	locatorHash string,
 ) ([]tfstatebackend.TerraformBackendRow, error) {
+	s.summaries = append(s.summaries, db.QuerySummaryFromContext(ctx))
 	return s.rows[tfstatebackend.BackendLocatorKey{BackendKind: backendKind, LocatorHash: locatorHash}], nil
 }
 
 func (s *stubBatchBackendQuery) ListTerraformBackendsByLocators(
-	_ context.Context,
+	ctx context.Context,
 	keys []tfstatebackend.BackendLocatorKey,
 ) (map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow, error) {
+	s.summaries = append(s.summaries, db.QuerySummaryFromContext(ctx))
 	out := make(map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow, len(keys))
 	for _, key := range keys {
 		out[key] = s.rows[key]
