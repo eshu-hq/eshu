@@ -27,6 +27,25 @@ recent shipped work grouped by feature area.
   their existing IDs, and a re-emitted intent may run once extra during the
   transition window.
 
+### core-api starts without a DEK except the generated-credential seed
+
+- **Unset `ESHU_AUTH_SECRET_ENC_KEY(_FILE)` starts degraded instead of
+  refusing startup** ([#11713](https://github.com/eshu-hq/eshu/issues/11713)).
+  BuildWiring logs `auth.provider_config.keyring_unconfigured` and every mode
+  except a fresh generated seed serves with a nil keyring, so provider-secret
+  writes fail closed until the DEK is set; the generated-mode seed with
+  no existing identity and no ESHU_ADMIN_USERNAME/PASSWORD still requires
+  a DEK. DB-backed
+  OIDC/GitHub/SAML provider login cannot resolve sealed provider secrets
+  without the DEK and is disabled — each wired login path logs one
+  `auth.<family>.db_providers.keyring_unconfigured` warning — while env-file
+  providers keep working. TOTP enrollment, login-time verification, and
+  TOTP re-proof on password rotation fail closed as well: a TOTP login
+  attempt or TOTP re-proof on password rotation without the DEK reads as a
+  wrong code (counting toward lockout) while logging one
+  `local identity totp verification skipped; totp secret keyring not
+  configured` warning per attempt; recovery-code login is unaffected.
+
 ### Readiness dependency gap ignores central version declarations
 
 - **Pip constraints direct-URL lines no longer count as unsupported dependency

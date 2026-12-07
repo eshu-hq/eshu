@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -180,6 +181,11 @@ func (s *IdentitySubjectStore) ConfirmLocalIdentityTOTPEnrollment(
 // factor's last_used_at — and (false, "", nil), never an error, when no
 // active factor verifies, so AuthenticateLocalIdentity treats "wrong TOTP
 // code" identically to "wrong recovery code" for failed-attempt accounting.
+// When the TOTP secret keyring is unconfigured, every open fails with
+// ErrLocalIdentityTOTPKeyringUnavailable and the result is (false, "", nil),
+// indistinguishable from a wrong code to the caller — so the first skip also
+// logs one warning (no user identifiers, no secret material) to keep the
+// misconfiguration visible to operators.
 func (s *IdentitySubjectStore) verifyLocalIdentityTOTPCode(
 	ctx context.Context,
 	database db.ExecQueryer,
@@ -215,9 +221,20 @@ func (s *IdentitySubjectStore) verifyLocalIdentityTOTPCode(
 		return false, "", fmt.Errorf("select active local identity totp secrets: %w", err)
 	}
 
+	keyringWarned := false
 	for _, fs := range factors {
 		plaintext, err := s.openTOTPSecret(userID, fs.factorID, fs.sealed)
 		if err != nil {
+			if errors.Is(err, ErrLocalIdentityTOTPKeyringUnavailable) && !keyringWarned {
+				// No DEK is configured, so every factor fails to open and
+				// the attempt collapses to a wrong code (review P2, PR
+				// #12273): without this warning the operator cannot tell a
+				// misconfigured DEK from mistyped codes before the failed
+				// attempts trip the lockout. One warning per attempt — no
+				// user identifiers, no secret material.
+				slog.WarnContext(ctx, "local identity totp verification skipped; totp secret keyring not configured")
+				keyringWarned = true
+			}
 			// A decrypt failure on one factor (stale DEK, corrupted
 			// envelope) must not abort verification of the rest — fail
 			// closed on that one factor only, same as a non-matching code.

@@ -4,23 +4,21 @@
 package auth
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/secretcrypto"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// resolveProviderKeyring loads the provider-config DEK. An unset or malformed
-// DEK fails startup with "configure provider secret keyring", so
-// secret-backed writes never silently degrade to unencrypted operation. The
-// unset case is meant to be non-fatal (the isKeyNotConfigured branch below
-// would log and return a nil keyring so those writes fail closed), but that
-// branch is currently unreachable: isKeyNotConfigured keeps main's string
-// check, which never matches secretcrypto.ErrKeyNotConfigured. TODO(eshu#11713):
-// matching the sentinel there would turn an unset DEK into a nil keyring
-// instead of a startup failure. The keyring never leaves this package.
+// resolveProviderKeyring loads the provider-config DEK. An unset DEK is
+// non-fatal: it logs auth.provider_config.keyring_unconfigured and returns
+// a nil keyring, so every mode starts and secret-backed writes fail closed
+// at request time. A malformed DEK (bad base64, short key, unreadable or
+// empty-but-set file) fails startup with "configure provider secret
+// keyring" in every mode, so secret-backed writes never silently degrade
+// to unencrypted operation. The keyring never leaves this package.
 func resolveProviderKeyring(
 	getenv func(string) string,
 	logger *slog.Logger,
@@ -29,7 +27,7 @@ func resolveProviderKeyring(
 	if err != nil {
 		if isKeyNotConfigured(err) {
 			logger.Info(
-				"provider secret encryption key not configured; provider-config secret writes fail closed",
+				"provider secret encryption key not configured; provider-config secret writes, TOTP login verification, and DB-backed OIDC/GitHub/SAML provider login fail closed",
 				telemetry.EventAttr("auth.provider_config.keyring_unconfigured"),
 			)
 			return nil, nil
@@ -40,7 +38,8 @@ func resolveProviderKeyring(
 }
 
 // isKeyNotConfigured reports the empty-DEK sentinel from KeyringFromEnv.
-// TODO(eshu#11713): matches main's string check, which never matches secretcrypto.ErrKeyNotConfigured
+// Only errors.Is counts: a message that merely contains "not configured"
+// without carrying the sentinel is a different error.
 func isKeyNotConfigured(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "not configured")
+	return errors.Is(err, secretcrypto.ErrKeyNotConfigured)
 }

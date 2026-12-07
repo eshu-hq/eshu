@@ -52,13 +52,25 @@ It lives outside `internal/query` because
   DB-backed routes fail closed at request time: the session and local-login
   routes answer 503, and the setup routes (`/api/v0/auth/setup-state`,
   `/api/v0/auth/setup/*`) answer 500, the same as `cmd/core-api` on main.
-- Unset DEK: `BuildWiring` fails with `configure provider secret keyring`,
-  wrapping `secretcrypto.ErrKeyNotConfigured`. This matches `cmd/core-api`
-  on main, where `isKeyNotConfigured` keeps a string check that never
-  matches the sentinel. A follow-up issue owns changing that.
-- Malformed DEK: `BuildWiring` fails with
-  `configure provider secret keyring`. The DEK variables are documented in
-  `internal/secretcrypto`.
+- Unset DEK: `BuildWiring` succeeds in every mode with a nil keyring (eshu#11713) and
+  logs `auth.provider_config.keyring_unconfigured`, while `cmd/core-api`'s
+  generated-mode seed with no existing identity and no
+  ESHU_ADMIN_USERNAME/PASSWORD still requires a DEK at seed time so the
+  generated credential stays retrievable.
+  Provider-config secret writes, TOTP enrollment, TOTP login verification
+  and TOTP re-proof on password rotation, and setup-credential verification
+  fail closed at request time until a DEK is configured. A TOTP login
+  attempt or TOTP re-proof on password rotation without a DEK fails closed
+  as a wrong code (counting toward lockout) and logs one
+  `local identity totp verification skipped; totp secret keyring not
+  configured` warning per attempt; recovery-code login is unaffected.
+  DB-backed OIDC/GitHub/SAML provider login cannot resolve sealed provider
+  secrets without the DEK and is disabled (one
+  `auth.<family>.db_providers.keyring_unconfigured` warning per wired login
+  path); env-file providers are unaffected.
+- Malformed DEK (bad base64, short key, unreadable or set-but-empty file):
+  `BuildWiring` fails with `configure provider secret keyring` in every
+  mode. The DEK variables are documented in `internal/secretcrypto`.
 - Nil `ProbeHTTPClient`: provider-config test-connection and enable fail
   closed with the existing audited 503
   (`provider_config_connection_tester_unavailable`); every other route is
