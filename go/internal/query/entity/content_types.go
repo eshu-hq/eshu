@@ -22,7 +22,8 @@ import (
 const contentEntityIDPrefix = "content-entity:"
 
 var resolverOnlyGraphEntityTypes = map[string]string{
-	"workload": "Workload",
+	"workload":       "Workload",
+	"cloud_resource": "CloudResource",
 }
 
 // graphResolvableNotLanguageQueryableEntityTypes maps entity types that
@@ -73,7 +74,7 @@ var globalGraphOnlyEntityTypes = map[string]struct{}{
 // rows for an id a single-label MATCH resolves correctly -- live-proven on
 // QA for both a code-entity and an infra-entity id (issue #7006). Use
 // EntityContextAnchorLabels to iterate one label per MATCH instead.
-const EntityContextAnchorLabelDisjunction = "Repository|Directory|File|Module|Function|Class|Struct|Enum|Union|Macro|TypeAnnotation|Workload|WorkloadInstance|Interface|TypeAlias"
+const EntityContextAnchorLabelDisjunction = "Repository|Directory|File|Module|Function|Class|Struct|Enum|Union|Macro|TypeAnnotation|Workload|WorkloadInstance|CloudResource|Interface|TypeAlias"
 
 // EntityContextAnchorLabels is EntityContextAnchorLabelDisjunction's labels,
 // ordered most-common-first (the six code-entity labels
@@ -86,11 +87,14 @@ const EntityContextAnchorLabelDisjunction = "Repository|Directory|File|Module|Fu
 var EntityContextAnchorLabels = []string{
 	"Function", "Class", "Struct", "Interface", "TypeAlias", "File",
 	"Repository", "Directory", "Module", "Enum", "Union", "Macro", "TypeAnnotation", "Workload",
-	"WorkloadInstance",
+	"WorkloadInstance", "CloudResource",
 }
 
 func knownResolveEntityType(typeName string) bool {
 	if _, ok := globalGraphOnlyEntityTypes[typeName]; ok {
+		return true
+	}
+	if _, ok := resolverOnlyGraphEntityTypes[typeName]; ok {
 		return true
 	}
 	_, ok := globalContentEntityType(typeName)

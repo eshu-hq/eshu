@@ -44,6 +44,10 @@ func TestQueryplanBoundedAnchorOperatorPolicyIsClosed(t *testing.T) {
 		"QP-INFRA-RESOURCE-AGGREGATE":                     {"NodeByLabelScan"},
 		"QP-INFRA-RESOURCE-AGGREGATE-GRAPH":               {"NodeByLabelScan", "NodeIndexSeek"},
 		"QP-INFRA-RESOURCE-SEARCH-FULLTEXT":               {"ProcedureCall"},
+		"QP-CLOUD-RESOURCE-RESOLVE-PREFIX":                {"NodeIndexSeekByRange"},
+		"QP-CLOUD-RESOURCE-RESOLVE-PREFIX-RESOURCE-ID":    {"NodeIndexSeekByRange"},
+		"QP-CLOUD-RESOURCE-RESOLVE-PREFIX-ARN":            {"NodeIndexSeekByRange"},
+		"QP-CLOUD-RESOURCE-RESOLVE-PREFIX-SCOPED":         {"NodeIndexSeekByRange"},
 		"unregistered-or-indexed-production-path":         {"NodeIndexSeek", "NodeUniqueIndexSeek", "NodeCountFromCountStore"},
 	}
 	for entryID, want := range tests {
@@ -454,6 +458,11 @@ func queryplanBoundedAnchorOperators(entryID string) []string {
 		return []string{"DirectedRelationshipTypeScan"}
 	case "QP-RELATIONSHIPS-CATALOG-COUNT", "QP-REPOSITORY-DEPENDS-ON-EDGE-COUNT":
 		return []string{"RelationshipCountFromCountStore"}
+	case "QP-CLOUD-RESOURCE-RESOLVE-PREFIX",
+		"QP-CLOUD-RESOURCE-RESOLVE-PREFIX-RESOURCE-ID",
+		"QP-CLOUD-RESOURCE-RESOLVE-PREFIX-ARN",
+		"QP-CLOUD-RESOURCE-RESOLVE-PREFIX-SCOPED":
+		return []string{"NodeIndexSeekByRange"}
 	case "QP-GRAPH-ENTITY-COUNT":
 		return []string{"NodeCountFromCountStore"}
 	default:

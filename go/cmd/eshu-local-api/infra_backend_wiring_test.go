@@ -51,8 +51,8 @@ func TestInfraHandlerReceivesGraphBackendInAPIWiring(t *testing.T) {
 }
 
 // TestStartInfraSearchKeyReadWiresTheReader proves cmd/api hands the #7245
-// full-text reader to the InfraHandler, refuses an invalid flag, and starts
-// readiness only on a driven Neo4j graph.
+// full-text reader to both InfraHandler and EntityHandler, refuses an invalid
+// flag, and starts readiness only on a driven Neo4j graph.
 func TestStartInfraSearchKeyReadWiresTheReader(t *testing.T) {
 	t.Parallel()
 	env := func(v string) func(string) string {
@@ -67,26 +67,36 @@ func TestStartInfraSearchKeyReadWiresTheReader(t *testing.T) {
 	t.Cleanup(cancel)
 
 	infra := &query.InfraHandler{}
-	if err := startInfraSearchKeyRead(ctx, env("yes"), infra, query.GraphBackendNeo4j, true, nil, nil, nil); err == nil {
+	entities := &query.EntityHandler{}
+	if err := startInfraSearchKeyRead(ctx, env("yes"), infra, entities, query.GraphBackendNeo4j, true, nil, nil, nil); err == nil {
 		t.Fatal("invalid ESHU_INFRA_SEARCH_KEY_READ accepted")
 	}
-	if err := startInfraSearchKeyRead(ctx, env("on"), infra, query.GraphBackendNornicDB, true, nil, nil, nil); err != nil {
+	if err := startInfraSearchKeyRead(ctx, env("on"), infra, entities, query.GraphBackendNornicDB, true, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if infra.SearchKey == nil || !infra.SearchKey.Enabled || infra.SearchKey.Readiness != nil {
 		t.Fatalf("NornicDB SearchKey = %+v, want enabled with no readiness", infra.SearchKey)
 	}
-	if err := startInfraSearchKeyRead(ctx, env(""), infra, query.GraphBackendNeo4j, false, nil, nil, nil); err != nil {
+	if entities.InfraSearchKey != infra.SearchKey {
+		t.Fatalf("NornicDB Entities.InfraSearchKey = %p, want %p (same reader as Infra.SearchKey)", entities.InfraSearchKey, infra.SearchKey)
+	}
+	if err := startInfraSearchKeyRead(ctx, env(""), infra, entities, query.GraphBackendNeo4j, false, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if infra.SearchKey == nil || infra.SearchKey.Enabled || infra.SearchKey.Readiness != nil {
 		t.Fatalf("graph-free SearchKey = %+v, want disabled with no readiness", infra.SearchKey)
 	}
-	if err := startInfraSearchKeyRead(ctx, env("on"), infra, query.GraphBackendNeo4j, true, onlineProbeGraph{}, nil, nil); err != nil {
+	if entities.InfraSearchKey != infra.SearchKey {
+		t.Fatalf("graph-free Entities.InfraSearchKey = %p, want %p (same reader as Infra.SearchKey)", entities.InfraSearchKey, infra.SearchKey)
+	}
+	if err := startInfraSearchKeyRead(ctx, env("on"), infra, entities, query.GraphBackendNeo4j, true, onlineProbeGraph{}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if infra.SearchKey == nil || !infra.SearchKey.Enabled || infra.SearchKey.Readiness == nil {
 		t.Fatalf("driven Neo4j SearchKey = %+v, want enabled with readiness", infra.SearchKey)
+	}
+	if entities.InfraSearchKey != infra.SearchKey {
+		t.Fatalf("driven Neo4j Entities.InfraSearchKey = %p, want %p (same reader as Infra.SearchKey)", entities.InfraSearchKey, infra.SearchKey)
 	}
 	// The watcher goroutine runs the first probe; a Start that built the
 	// cache but never spawned Watch would leave it unready forever.

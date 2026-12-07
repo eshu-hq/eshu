@@ -338,8 +338,8 @@ func seedLiveFulltextFixture(t *testing.T, g *liveFulltextGraph, token string) {
 		cypher string
 		params map[string]any
 	}{
-		// overflow: a 40 KB name holding the term, a 70 KB config_path
-		{"CREATE (:CloudResource {uid: $t + ':ovf1', id: $t + ':ovf1', name: $big + $t + '-ovf-aws_iam_role' + $big, resource_type: 'aws_iam_role', repo_id: $a})", nil},
+		// overflow: a 40 KB region holding the term, a 70 KB config_path
+		{"CREATE (:CloudResource {uid: $t + ':ovf1', id: $t + ':ovf1', name: $t + '-ovf-aws_iam_role', region: $big + $t + '-ovf-aws_iam_role' + $big, resource_type: 'aws_iam_role', repo_id: $a})", nil},
 		{"CREATE (:TerraformResource {uid: $t + ':ovf2', id: $t + ':ovf2', name: 'plain-ovf', config_path: $big + $big + $t + '-cfgovf', repo_id: $a})", nil},
 		// case sensitivity
 		{"CREATE (:TerraformResource {uid: $t + ':case', id: $t + ':case', name: 'MyAWS_IAM_Role-' + $t, resource_type: 'AWS_IAM_ROLE', repo_id: $a})", nil},

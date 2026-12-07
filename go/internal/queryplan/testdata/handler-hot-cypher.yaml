@@ -25,6 +25,15 @@ required_ids:
   - QP-GRAPH-ENTITY-LIST
   - QP-WORKLOAD-RESOLVE-PROPERTY
   - QP-WORKLOAD-RESOLVE-RELATIONSHIP
+  - QP-CLOUD-RESOURCE-RESOLVE-EXACT
+  - QP-CLOUD-RESOURCE-RESOLVE-EXACT-UID
+  - QP-CLOUD-RESOURCE-RESOLVE-EXACT-ARN
+  - QP-CLOUD-RESOURCE-RESOLVE-EXACT-RESOURCE-ID
+  - QP-CLOUD-RESOURCE-RESOLVE-PREFIX
+  - QP-CLOUD-RESOURCE-RESOLVE-PREFIX-RESOURCE-ID
+  - QP-CLOUD-RESOURCE-RESOLVE-PREFIX-ARN
+  - QP-CLOUD-RESOURCE-RESOLVE-EXACT-SCOPED
+  - QP-CLOUD-RESOURCE-RESOLVE-PREFIX-SCOPED
   - QP-RESOURCE-INVESTIGATION-SELECTOR
   - QP-RESOURCE-INVESTIGATION-WORKLOADS
   - QP-RESOURCE-INVESTIGATION-INSTANCE-WORKLOADS
@@ -402,6 +411,145 @@ entries:
     required_limits: [$limit]
     requires_order: true
     plan: *indexed_plan
+
+  - id: QP-CLOUD-RESOURCE-RESOLVE-EXACT
+    domain: entity
+    backend: nornicdb_neo4j
+    query_kind: cypher
+    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 89fc4ecfa2a85e221843dac38c03c9974be9bc716fa46376d573580441a43a36}
+    query_fragment: 'MATCH (n:CloudResource)'
+    cypher_sha256: 1ab964915be9461cfce555ce8e645a6151bfd1542eafc107644f9da5c55beb8c
+    required_anchors: [{label: CloudResource, property: name}]
+    required_schema: [cloud_resource_name]
+    required_limits: [$limit]
+    requires_order: true
+    plan:
+      operators: [NodeIndexSeek]
+      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct]
+
+  - id: QP-CLOUD-RESOURCE-RESOLVE-EXACT-UID
+    domain: entity
+    backend: nornicdb_neo4j
+    query_kind: cypher
+    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 89fc4ecfa2a85e221843dac38c03c9974be9bc716fa46376d573580441a43a36}
+    query_fragment: 'MATCH (n:CloudResource)'
+    cypher_sha256: 0b268c11b96b47c48dda9f7d899bcd1b8af52df5f741ade56d835cf6101b05ee
+    required_anchors: [{label: CloudResource, property: uid}]
+    required_schema: [cloud_resource_uid_unique]
+    required_limits: [$limit]
+    requires_order: true
+    plan:
+      operators: [NodeUniqueIndexSeek]
+      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct]
+
+  - id: QP-CLOUD-RESOURCE-RESOLVE-EXACT-ARN
+    domain: entity
+    backend: nornicdb_neo4j
+    query_kind: cypher
+    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 89fc4ecfa2a85e221843dac38c03c9974be9bc716fa46376d573580441a43a36}
+    query_fragment: 'MATCH (n:CloudResource)'
+    cypher_sha256: b7f35e82d4375ba0fe1ab187173e5704ca2b62c6c71402c5069820f7d687a2e0
+    required_anchors: [{label: CloudResource, property: arn}]
+    required_schema: [cloud_resource_arn]
+    required_limits: [$limit]
+    requires_order: true
+    plan:
+      operators: [NodeIndexSeek]
+      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct]
+
+  - id: QP-CLOUD-RESOURCE-RESOLVE-EXACT-RESOURCE-ID
+    domain: entity
+    backend: nornicdb_neo4j
+    query_kind: cypher
+    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 89fc4ecfa2a85e221843dac38c03c9974be9bc716fa46376d573580441a43a36}
+    query_fragment: 'MATCH (n:CloudResource)'
+    cypher_sha256: dcb249b6e188a740c23a673ea1588445202947b93e2acb93c0e8304f894b52fa
+    required_anchors: [{label: CloudResource, property: resource_id}]
+    required_schema: [cloud_resource_resource_id]
+    required_limits: [$limit]
+    requires_order: true
+    plan:
+      operators: [NodeIndexSeek]
+      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct]
+
+  - id: QP-CLOUD-RESOURCE-RESOLVE-PREFIX
+    domain: entity
+    backend: nornicdb_neo4j
+    query_kind: cypher
+    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 89fc4ecfa2a85e221843dac38c03c9974be9bc716fa46376d573580441a43a36}
+    query_fragment: 'MATCH (n:CloudResource)'
+    cypher_sha256: 4961081a634484e97da6227ae1120edfc774ea83fadb3d7bafe8792ae229e4eb
+    required_anchors: [{label: CloudResource, property: name}]
+    required_schema: [cloud_resource_name]
+    required_limits: [$limit]
+    requires_order: true
+    plan:
+      operators: [NodeIndexSeekByRange]
+      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct]
+
+  - id: QP-CLOUD-RESOURCE-RESOLVE-PREFIX-RESOURCE-ID
+    domain: entity
+    backend: nornicdb_neo4j
+    query_kind: cypher
+    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 89fc4ecfa2a85e221843dac38c03c9974be9bc716fa46376d573580441a43a36}
+    query_fragment: 'MATCH (n:CloudResource)'
+    cypher_sha256: 5fe477d30402d7326c589c405662eab60173d8fd9109724b1312eba0e851a310
+    required_anchors: [{label: CloudResource, property: resource_id}]
+    required_schema: [cloud_resource_resource_id]
+    required_limits: [$limit]
+    requires_order: true
+    plan:
+      operators: [NodeIndexSeekByRange]
+      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct]
+
+  - id: QP-CLOUD-RESOURCE-RESOLVE-PREFIX-ARN
+    domain: entity
+    backend: nornicdb_neo4j
+    query_kind: cypher
+    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 89fc4ecfa2a85e221843dac38c03c9974be9bc716fa46376d573580441a43a36}
+    query_fragment: 'MATCH (n:CloudResource)'
+    cypher_sha256: 73e3a4773bbeac302ac43446a470f419b701d1834673b62cd623944ee30ed532
+    required_anchors: [{label: CloudResource, property: arn}]
+    required_schema: [cloud_resource_arn]
+    required_limits: [$limit]
+    requires_order: true
+    plan:
+      operators: [NodeIndexSeekByRange]
+      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct]
+
+  - id: QP-CLOUD-RESOURCE-RESOLVE-EXACT-SCOPED
+    domain: entity
+    backend: neo4j
+    query_kind: cypher
+    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 89fc4ecfa2a85e221843dac38c03c9974be9bc716fa46376d573580441a43a36}
+    query_fragment: 'MATCH (n:CloudResource)'
+    cypher_sha256: 67213f54998d7fc6b34a1f7123f86f97a01295e3d4b358ca7ade0c54ddb9d2e8
+    required_anchors: [{label: CloudResource, property: name}]
+    required_schema: [cloud_resource_name, workload_instance_repo_id]
+    required_limits: [$limit]
+    requires_order: true
+    allow_unlabeled: true
+    caveats: ['Neo4j-only scoped shape: outer MATCH anchors n:CloudResource via cloud_resource_name, and EXISTS { MATCH (n)<-[:USES]-(scopeUsesInstance:WorkloadInstance) WHERE scopeUsesInstance.repo_id IN $scope_grants } reuses the already-bound n variable with a labeled WorkloadInstance expansion.']
+    plan:
+      operators: [NodeIndexSeek]
+      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct]
+
+  - id: QP-CLOUD-RESOURCE-RESOLVE-PREFIX-SCOPED
+    domain: entity
+    backend: neo4j
+    query_kind: cypher
+    source: {file: go/internal/query/entity/resolve_cloud_resource.go, symbol: BuildCloudResourceSeekQuery, source_sha256: 89fc4ecfa2a85e221843dac38c03c9974be9bc716fa46376d573580441a43a36}
+    query_fragment: 'MATCH (n:CloudResource)'
+    cypher_sha256: 438dfa8b3722505828d3f45462dcd633ab2e5ef10bb97fff3939aaf3b98def05
+    required_anchors: [{label: CloudResource, property: name}]
+    required_schema: [cloud_resource_name, workload_instance_repo_id]
+    required_limits: [$limit]
+    requires_order: true
+    allow_unlabeled: true
+    caveats: ['Neo4j-only scoped prefix shape: outer MATCH anchors n:CloudResource via cloud_resource_name (NodeIndexSeekByRange), and EXISTS { MATCH (n)<-[:USES]-(scopeUsesInstance:WorkloadInstance) WHERE scopeUsesInstance.repo_id IN $scope_grants } reuses the already-bound n variable with a labeled WorkloadInstance expansion.']
+    plan:
+      operators: [NodeIndexSeekByRange]
+      forbidden_operators: [AllNodesScan, NodeByLabelScan, CartesianProduct]
 
   - id: QP-RESOURCE-INVESTIGATION-SELECTOR
     domain: impact

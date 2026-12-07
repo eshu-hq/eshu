@@ -68,9 +68,12 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	reflect.TypeFor[query.RepositoryHandler](): {literal: "RepositoryHandler", omitted: map[string]string{
 		"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore,
 	}},
-	reflect.TypeFor[query.EntityHandler](): {literal: "EntityHandler", omitted: map[string]string{
-		"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore,
-	}},
+	reflect.TypeFor[query.EntityHandler](): {
+		literal: "EntityHandler",
+		omitted: map[string]string{
+			"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore,
+		},
+	},
 	reflect.TypeFor[query.ImageHandler](): {literal: "ImageHandler", omitted: map[string]string{
 		"Profile": profileNotAStore,
 	}},
@@ -131,7 +134,7 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 // productionPorts parses the composition-root files and returns, per handler
 // type name, the fields production assigns: the keys of each composite literal
 // of that type, plus fields assigned through a parameter of that pointer type
-// (startCoreInfraSearchKeyRead sets InfraHandler.SearchKey after the literal)
+// (startCoreInfraSearchKeyRead sets InfraHandler.SearchKey and EntityHandler.InfraSearchKey after the literal)
 // or through an APIRouter field (router.Admin.Recovery, routerFieldLiteral).
 func productionPorts(t *testing.T) map[string][]string {
 	t.Helper()

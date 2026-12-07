@@ -368,6 +368,16 @@ func TestOpenAPISpec_ContentEntitySchemasExposeMetadata(t *testing.T) {
 	if got, want := entityRefMetadata["type"], "object"; got != want {
 		t.Fatalf("EntityRef.metadata.type = %#v, want %#v", got, want)
 	}
+	for _, field := range []string{"kind", "resource_id", "arn", "resource_type", "provider", "account_id", "region", "environment"} {
+		prop := testutil.MustMapField(t, entityRefProperties, field)
+		if got, want := prop["type"], "string"; got != want {
+			t.Fatalf("EntityRef.%s.type = %#v, want %#v", field, got, want)
+		}
+	}
+	entityRefNextSelector := testutil.MustMapField(t, entityRefProperties, "next_selector")
+	if got, want := entityRefNextSelector["type"], "object"; got != want {
+		t.Fatalf("EntityRef.next_selector.type = %#v, want %#v", got, want)
+	}
 
 	entityContextPath := testutil.MustMapField(t, paths, "/api/v0/entities/{entity_id}/context")
 	entityContextGet := testutil.MustMapField(t, entityContextPath, "get")

@@ -5,7 +5,7 @@
 
 // Live proof for #7245 PR-1 on the pinned Neo4j: real writers store the
 // infra search key under the 8,000 code-point cap and set
-// infra_search_ovf = 'T' with no key past it, so a 40 KB name and a 70 KB
+// infra_search_ovf = 'T' with no key past it, so a 40 KB region and a 70 KB
 // config_path are written, the infra_search_key_ft FULLTEXT index stays
 // ONLINE, and the overflowed nodes are found through infra_search_ovf:T.
 // NornicDB cannot evaluate the clause, so this file is Neo4j-only.
@@ -130,17 +130,23 @@ func (g *liveSearchKeyGraph) must(ctx context.Context, t *testing.T, cypher stri
 	return rows
 }
 
-// ensureIndex applies the production DDL statement for the index and waits.
+// ensureIndex applies the production DDL statements for infra_search_key_ft and
+// cloud_resource_name, then waits.
 func (g *liveSearchKeyGraph) ensureIndex(ctx context.Context, t *testing.T) {
 	t.Helper()
 	stmts, err := graph.SchemaStatementsForBackend(graph.SchemaBackendNeo4j)
 	if err != nil {
 		t.Fatal(err)
 	}
+	applied := 0
 	for _, stmt := range stmts {
-		if strings.Contains(stmt, graph.InfraSearchKeyIndexName) {
+		if strings.Contains(stmt, graph.InfraSearchKeyIndexName) || strings.Contains(stmt, "cloud_resource_name") {
 			g.must(ctx, t, stmt, nil)
+			applied++
 		}
+	}
+	if applied != 2 {
+		t.Fatalf("applied %d DDL statements for %s + cloud_resource_name, want 2", applied, graph.InfraSearchKeyIndexName)
 	}
 	g.must(ctx, t, "CALL db.awaitIndexes(300)", nil)
 }
@@ -196,14 +202,17 @@ func TestLiveInfraSearchKey(t *testing.T) {
 	at8000 := liveSearchKeyPrefix + "emoji-8000"
 	at8001 := liveSearchKeyPrefix + "emoji-8001"
 	// The CloudResource writer sets id = uid and ten empty fields, so the key
-	// is name + uid + ten separators. Size the emoji names to land exactly on
-	// 8,000 and 8,001 code points (about 32,000 UTF-8 bytes).
-	emojiName := func(uid string, total int) string { return strings.Repeat("😀", total-10-len([]rune(uid))) }
+	// is region + uid + ten separators when name is left empty. Store the
+	// overflow and boundary payloads on the non-RANGE-indexed region property
+	// (keeping name empty so cloud_resource_name stays within Neo4j's RANGE
+	// index entry limit) to land exactly on 8,000 and 8,001 code points (about
+	// 32,000 UTF-8 bytes).
+	emojiRegion := func(uid string, total int) string { return strings.Repeat("😀", total-10-len([]rune(uid))) }
 	rows := []map[string]any{
-		{"uid": bigName, "name": strings.Repeat("x", 40000)},
+		{"uid": bigName, "region": strings.Repeat("x", 40000)},
 		{"uid": normal, "name": "zz7245-alpha-bucket", "resource_type": "aws_s3_bucket", "region": "us-east-1"},
-		{"uid": at8000, "name": emojiName(at8000, 8000)},
-		{"uid": at8001, "name": emojiName(at8001, 8001)},
+		{"uid": at8000, "region": emojiRegion(at8000, 8000)},
+		{"uid": at8001, "region": emojiRegion(at8001, 8001)},
 	}
 	if err := NewCloudResourceNodeWriterWithDialect(exec, 0, search.On).WriteCloudResourceNodes(ctx, rows, "reducer/aws"); err != nil {
 		t.Fatalf("WriteCloudResourceNodes() error = %v (a capped key must never fail the write)", err)
