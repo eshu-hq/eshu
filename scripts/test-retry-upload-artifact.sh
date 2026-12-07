@@ -29,7 +29,7 @@
 # a swapped guard glob, a renamed step id, a version-prefix drift, a
 # duplicated step/env/with key, a duplicated with subkey, or a duplicated input default
 # (`@v40` is not `@v4`). Structural checks are scoped to the owning step
-# block, never file-wide substrings, and never satisfied by YAML comments:
+# block, never file-wide substrings, and never satisfied by YAML comments (except c_constraint_doc, which asserts the documenting comment itself):
 # full-line comments are dropped and keys must match anchored on code lines.
 set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -66,8 +66,9 @@ step_block() { # <file> <marker>: owning step's code lines (comments dropped).
 	if [ -n "${next}" ]; then sed -n "${top},$((next - 1))p" "${file}"; else sed -n "${top},\$p" "${file}"; fi | rg -v -- '^[[:space:]]*#' | canon_keys
 }
 input_block() { # <file>: owning input block; file is canonicalized first so quoted keys locate.
-	canon_keys < "$1" | awk '/^  if-no-files-found[ \t]*:/{f=1; print; next} f{ if ($0 ~ /^  [A-Za-z_-]+[ \t]*:/ || $0 ~ /^[^[:space:]]/) exit; print }' | rg -v -- '^[[:space:]]*#'
+	canon_keys < "$1" | awk '/^  if-no-files-found[ \t]*:/{if(f)exit 1;f=1; print; next} f{ if ($0 ~ /^  [A-Za-z_-]+[ \t]*:/ || $0 ~ /^[^[:space:]]/) exit; print }' | rg -v -- '^[[:space:]]*#'
 }
+w_inputs_once() { local c code; code="$(rg -v -- '^[[:space:]]*#' "$1/${WRAPPER_REL}" | canon_keys)"; for c in name path if-no-files-found overwrite include-hidden-files retention-days; do [ "$(printf '%s\n' "${code}" | rg -c -- "^  ${c}[[:space:]]*:" || true)" -eq 1 ] || return 1; done; }
 env_block() { awk '/^      env:[[:space:]]*(#.*)?$/{f=1;next} f&&/^      [A-Za-z-]+[[:space:]]*:/{exit} f' <<<"$1"; }
 # no_coe <block>: reject any step-indent continue-on-error key (fail-open slip).
 no_coe() { ! printf '%s\n' "$1" | rg -q -- '^    (- |  )continue-on-error[[:space:]]*:'; }
@@ -172,7 +173,7 @@ w_verify_success_paths() {
 	[ "$(printf '%s\n' "${blk}" | rg -c -- '^\s*exit 0\s*(#.*)?$')" -eq 2 ]
 }
 w_passthrough() {
-	local blk; blk="$(input_block "$1/${WRAPPER_REL}")"; [ -n "${blk}" ] || return 1
+	local blk; blk="$(input_block "$1/${WRAPPER_REL}")"; [ -n "${blk}" ] || return 1; w_inputs_once "$1" || return 1
 	[ "$(printf '%s\n' "${blk}" | rg -c -- '^    default[[:space:]]*:' || true)" -eq 1 ] || return 1
 	each_attempt "$1/${WRAPPER_REL}" '^        if-no-files-found[[:space:]]*:\s*\$\{\{\s*inputs\.if-no-files-found\s*\}\}\s*(#.*)?$' &&
 		printf '%s\n' "${blk}" | rg -q -- "^    default[[:space:]]*:\\s*['\"]?warn['\"]?\\s*(#.*)?\$"
@@ -419,6 +420,7 @@ mut_verify_extra() { sed -i '/^        ["'"'"']\?ARTIFACT_NAME["'"'"']\?[[:space
 mut_dup_env_w() { dup_after "$1/${WRAPPER_REL}" 'Verify artifact upload (fail-closed)' '^      env:' '      env:'; }
 mut_dup_path_w() { dup_after "$1/${WRAPPER_REL}" 'Upload artifact (attempt 1 of 3)' '^        path:' '        path: /tmp/evil'; }
 mut_dup_default() { sed -i 's/^    default: warn$/    default: warn\n    default: error/' "$1/${WRAPPER_REL}"; }
+mut_dup_input() { sed -i '/^runs:/i\  if-no-files-found:\n    description: duplicate input block (must trip passthrough).\n    required: false\n    default: error' "$1/${WRAPPER_REL}"; }
 run_seed() { # <name> <mutator|''> <want>: mutated copy must FAIL naming want.
 	local name="$1" mut="$2" want="$3" dir log outer_fail="${fail}"
 	dir="$(mktemp -d "${tmp_root}/seed-${name}.XXXXXX")"
@@ -488,6 +490,7 @@ run_seed verify-extra-key mut_verify_extra 'FAIL: wrapper: fail-closed verify'
 run_seed dup-env-wrapper mut_dup_env_w 'FAIL: wrapper: fail-closed verify binds'
 run_seed dup-path-evil mut_dup_path_w 'FAIL: wrapper: name/path passed through'
 run_seed dup-default mut_dup_default 'FAIL: wrapper: if-no-files-found passed through'
+run_seed dup-input-block mut_dup_input 'FAIL: wrapper: if-no-files-found passed through'
 echo
 echo "test-retry-upload-artifact: ${fail} failed"
 [ "${fail}" -eq 0 ]
