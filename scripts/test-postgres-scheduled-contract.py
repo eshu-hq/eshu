@@ -124,6 +124,16 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertIn(target, CONTRACT.PR_PATHS)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
 
+    def test_delta_union_admin_env_enrolled_in_disposable_storage(self) -> None:
+        """Keep the delta-union proof on the existing disposable storage leg."""
+        prefixes = CONTRACT.ADMIN_ENVS["disposable_storage"]
+        self.assertIn("ESHU_TEST_DELTA_UNION_POSTGRES", prefixes)
+        expanded = {f"{prefix}_DSN" for prefix in prefixes} | {
+            f"{prefix}_DISPOSABLE" for prefix in prefixes
+        }
+        self.assertIn("ESHU_TEST_DELTA_UNION_POSTGRES_DSN", expanded)
+        self.assertIn("ESHU_TEST_DELTA_UNION_POSTGRES_DISPOSABLE", expanded)
+
     def test_cloud_and_iac_disposable_query_paths_enrolled_in_pr_paths(self) -> None:
         for target in (
             "go/internal/query/cloud_resource_explain_helpers_test.go",
