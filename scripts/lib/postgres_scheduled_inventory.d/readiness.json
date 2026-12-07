@@ -20,6 +20,13 @@
       "TestAWSCloudRuntimeDriftRegionalScopesLive"
     ]
   },
+  "go/internal/storage/postgres/backend_uid_resolver_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestPostgresTerraformBackendUIDResolverRoundTripLive"
+    ]
+  },
   "go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

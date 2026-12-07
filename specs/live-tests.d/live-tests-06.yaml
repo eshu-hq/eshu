@@ -310,6 +310,11 @@ tests:
     class: verified_scheduled
     reason: "Verified PostgreSQL 18 readiness proof for cloud inventory Terraform origin precedence, data-mode exclusion, migration 441 multi-cloud partial identity index plan/scale, and concurrency"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/backend_uid_resolver_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12220 verified PostgreSQL 18 readiness proof for BackendUID round-trip through PostgresTerraformBackendQuery and tfstatebackend.Resolver (unique, duplicate-cleared, and mixed-blank fail-closed)"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/state_warning_index_live_test.go
     tag: ~
     class: verified_scheduled
