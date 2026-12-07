@@ -60,9 +60,9 @@ t() { # t <desc> <command...>: record PASS/FAIL, never abort the suite.
 # --- structural predicates over a tree root (real repo or scratch copy) ---
 
 # DERIVED (round 3): comments are not configuration. Every structural match
-# runs against code lines only; step-level keys pin to `^    (- |  )key:`
+# runs against code lines only; step-level keys pin to `^    (- |  )key[[:space:]]*:`
 # (8-space with:/env: subkeys never satisfy a step pin), with:/env:
-# subkeys pin to `^        key:`. uses: count == 3 per file (comment-free).
+# subkeys pin to `^        key[[:space:]]*:`. uses: count == 3 per file (comment-free).
 # Markers resolve to code lines; step blocks span the whole owning step.
 
 marker_line() { # <file> <marker>: first code-line number holding marker.
@@ -78,24 +78,24 @@ step_block() { # <file> <marker>: owning step's code lines (comments dropped).
 }
 
 input_block() { # <file>: owning if-no-files-found input block, comments dropped.
-	awk '/^  if-no-files-found:/{f=1; print; next} f{ if ($0 ~ /^  [A-Za-z_-]+:/ || $0 ~ /^[^[:space:]]/) exit; print }' "$1" | rg -v -- '^[[:space:]]*#'
+	awk '/^  if-no-files-found[ \t]*:/{f=1; print; next} f{ if ($0 ~ /^  [A-Za-z_-]+[ \t]*:/ || $0 ~ /^[^[:space:]]/) exit; print }' "$1" | rg -v -- '^[[:space:]]*#'
 }
 
 # no_coe <block>: reject any step-indent continue-on-error key (fail-open slip).
-no_coe() { ! printf '%s\n' "$1" | rg -q -- '^    (- |  )continue-on-error:'; }
+no_coe() { ! printf '%s\n' "$1" | rg -q -- '^    (- |  )continue-on-error[[:space:]]*:'; }
 
 w_guard_step() {
 	local w="$1/${WRAPPER_REL}" blk
 	blk="$(step_block "${w}" 'Guard upload sources exist (fail fast, no retry)')" || return 1
-	printf '%s\n' "${blk}" | rg -q -- '^    (- |  )id:\s*guard\s*(#.*)?$' &&
-		printf '%s\n' "${blk}" | rg -q -- '^    (- |  )if:\s*\$\{\{\s*always\(\)\s*\}\}\s*(#.*)?$' && no_coe "${blk}"
+	printf '%s\n' "${blk}" | rg -q -- '^    (- |  )id[[:space:]]*:\s*guard\s*(#.*)?$' &&
+		printf '%s\n' "${blk}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*\}\}\s*(#.*)?$' && no_coe "${blk}"
 }
 
 w_guard_env() {
 	local w="$1/${WRAPPER_REL}" blk
 	blk="$(step_block "${w}" 'Guard upload sources exist (fail fast, no retry)')" || return 1
-	printf '%s\n' "${blk}" | rg -q -- '^        WRAPPER_PATH:\s*\$\{\{\s*inputs\.path\s*\}\}\s*(#.*)?$' &&
-		printf '%s\n' "${blk}" | rg -q -- '^        WRAPPER_IF_NO_FILES_FOUND:\s*\$\{\{\s*inputs\.if-no-files-found\s*\}\}\s*(#.*)?$'
+	printf '%s\n' "${blk}" | rg -q -- '^        WRAPPER_PATH[[:space:]]*:\s*\$\{\{\s*inputs\.path\s*\}\}\s*(#.*)?$' &&
+		printf '%s\n' "${blk}" | rg -q -- '^        WRAPPER_IF_NO_FILES_FOUND[[:space:]]*:\s*\$\{\{\s*inputs\.if-no-files-found\s*\}\}\s*(#.*)?$'
 }
 
 w_guard_error_only() {
@@ -108,7 +108,7 @@ w_guard_error_only() {
 w_no_retry() {
 	local blk
 	blk="$(step_block "$1/${WRAPPER_REL}" 'Upload artifact (attempt 1 of 3)')" || return 1
-	printf '%s\n' "${blk}" | rg -q -- '^    (- |  )if:\s*\$\{\{\s*always\(\)\s*&&\s*steps\.guard\.outcome\s*==\s*.success.\s*\}\}\s*(#.*)?$'
+	printf '%s\n' "${blk}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*&&\s*steps\.guard\.outcome\s*==\s*.success.\s*\}\}\s*(#.*)?$'
 }
 
 each_attempt() { # <file> <pattern>: pattern must hit a code line in EACH attempt block.
@@ -123,15 +123,15 @@ ids_scoped() { # <file> <id-prefix>: each attempt id occurs exactly once, bound 
 	local file="$1" pfx="$2" code n blk
 	code="$(rg -v -- '^[[:space:]]*#' "${file}")"
 	for n in 1 2 3; do
-		[ "$(printf '%s\n' "${code}" | rg -c -- "^    (- |  )id:\s*${pfx}-${n}\s*(#.*)?\$")" -eq 1 ] || return 1
+		[ "$(printf '%s\n' "${code}" | rg -c -- "^    (- |  )id[[:space:]]*:\s*${pfx}-${n}\s*(#.*)?\$")" -eq 1 ] || return 1
 		blk="$(step_block "${file}" "attempt ${n} of 3")" || return 1
-		printf '%s\n' "${blk}" | rg -q -- "^    (- |  )id:\s*${pfx}-${n}\s*(#.*)?\$" || return 1
+		printf '%s\n' "${blk}" | rg -q -- "^    (- |  )id[[:space:]]*:\s*${pfx}-${n}\s*(#.*)?\$" || return 1
 	done
 }
 
 w_three_attempts() {
-	[ "$(rg -v -- '^[[:space:]]*#' "$1/${WRAPPER_REL}" | rg -c -- '^\s*uses:\s*actions/upload-artifact')" -eq 3 ] &&
-		each_attempt "$1/${WRAPPER_REL}" '^    (- |  )uses:\s*actions/upload-artifact@v4\s*(#.*)?$'
+	[ "$(rg -v -- '^[[:space:]]*#' "$1/${WRAPPER_REL}" | rg -c -- '^\s*uses[[:space:]]*:\s*actions/upload-artifact')" -eq 3 ] &&
+		each_attempt "$1/${WRAPPER_REL}" '^    (- |  )uses[[:space:]]*:\s*actions/upload-artifact@v4\s*(#.*)?$'
 }
 
 w_step_ids() {
@@ -142,27 +142,27 @@ w_chain() {
 	local root="$1" b2 b3
 	b2="$(step_block "${root}/${WRAPPER_REL}" 'attempt 2 of 3')" || return 1
 	b3="$(step_block "${root}/${WRAPPER_REL}" 'attempt 3 of 3')" || return 1
-	printf '%s\n' "${b2}" | rg -q -- '^    (- |  )if:\s*\$\{\{\s*always\(\)\s*&&\s*steps\.upload-attempt-1\.outcome\s*==\s*.failure.\s*\}\}\s*(#.*)?$' &&
-		printf '%s\n' "${b3}" | rg -q -- '^    (- |  )if:\s*\$\{\{\s*always\(\)\s*&&\s*steps\.upload-attempt-2\.outcome\s*==\s*.failure.\s*\}\}\s*(#.*)?$'
+	printf '%s\n' "${b2}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*&&\s*steps\.upload-attempt-1\.outcome\s*==\s*.failure.\s*\}\}\s*(#.*)?$' &&
+		printf '%s\n' "${b3}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*&&\s*steps\.upload-attempt-2\.outcome\s*==\s*.failure.\s*\}\}\s*(#.*)?$'
 }
 
 w_continue_on_error() {
-	each_attempt "$1/${WRAPPER_REL}" '^    (- |  )continue-on-error:\s*true\s*(#.*)?$'
+	each_attempt "$1/${WRAPPER_REL}" '^    (- |  )continue-on-error[[:space:]]*:\s*true\s*(#.*)?$'
 }
 
 w_verify() {
 	local w="$1/${WRAPPER_REL}" blk
 	blk="$(step_block "${w}" 'Verify artifact upload (fail-closed)')" || return 1
-	[ "$(printf '%s\n' "${blk}" | rg -c -- '^        ATTEMPT_[123]:')" -eq 3 ] || return 1
+	[ "$(printf '%s\n' "${blk}" | rg -c -- '^        ATTEMPT_[123][[:space:]]*:')" -eq 3 ] || return 1
 	printf '%s\n' "${blk}" | rg -qF 'failing closed' &&
-		printf '%s\n' "${blk}" | rg -q -- '^        ATTEMPT_1:\s*\$\{\{\s*steps\.upload-attempt-1\.outcome\s*\}\}\s*(#.*)?$' &&
-		printf '%s\n' "${blk}" | rg -q -- '^        ATTEMPT_2:\s*\$\{\{\s*steps\.upload-attempt-2\.outcome\s*\}\}\s*(#.*)?$' &&
-		printf '%s\n' "${blk}" | rg -q -- '^        ATTEMPT_3:\s*\$\{\{\s*steps\.upload-attempt-3\.outcome\s*\}\}\s*(#.*)?$' && no_coe "${blk}"
+		printf '%s\n' "${blk}" | rg -q -- '^        ATTEMPT_1[[:space:]]*:\s*\$\{\{\s*steps\.upload-attempt-1\.outcome\s*\}\}\s*(#.*)?$' &&
+		printf '%s\n' "${blk}" | rg -q -- '^        ATTEMPT_2[[:space:]]*:\s*\$\{\{\s*steps\.upload-attempt-2\.outcome\s*\}\}\s*(#.*)?$' &&
+		printf '%s\n' "${blk}" | rg -q -- '^        ATTEMPT_3[[:space:]]*:\s*\$\{\{\s*steps\.upload-attempt-3\.outcome\s*\}\}\s*(#.*)?$' && no_coe "${blk}"
 }
 
 w_verify_always_ordered() {
 	local w="$1/${WRAPPER_REL}" blk g a1 a2 a3 v; blk="$(step_block "${w}" 'Verify artifact upload (fail-closed)')" || return 1
-	printf '%s\n' "${blk}" | rg -q -- '^    (- |  )if:\s*\$\{\{\s*always\(\)\s*\}\}\s*(#.*)?$' || return 1
+	printf '%s\n' "${blk}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*\}\}\s*(#.*)?$' || return 1
 	g="$(marker_line "${w}" 'Guard upload sources exist')"
 	a1="$(marker_line "${w}" 'Upload artifact (attempt 1 of 3)')"
 	a2="$(marker_line "${w}" 'attempt 2 of 3')"
@@ -180,21 +180,21 @@ w_verify_success_paths() {
 
 w_passthrough() {
 	local blk; blk="$(input_block "$1/${WRAPPER_REL}")"; [ -n "${blk}" ] || return 1
-	each_attempt "$1/${WRAPPER_REL}" '^        if-no-files-found:\s*\$\{\{\s*inputs\.if-no-files-found\s*\}\}\s*(#.*)?$' &&
-		printf '%s\n' "${blk}" | rg -q -- "^    default:\\s*['\"]?warn['\"]?\\s*(#.*)?\$"
+	each_attempt "$1/${WRAPPER_REL}" '^        if-no-files-found[[:space:]]*:\s*\$\{\{\s*inputs\.if-no-files-found\s*\}\}\s*(#.*)?$' &&
+		printf '%s\n' "${blk}" | rg -q -- "^    default[[:space:]]*:\\s*['\"]?warn['\"]?\\s*(#.*)?\$"
 }
 
 w_passthrough_rest() {
 	local w="$1/${WRAPPER_REL}"
-	each_attempt "${w}" '^        overwrite:\s*\$\{\{\s*inputs\.overwrite\s*\}\}\s*(#.*)?$' &&
-		each_attempt "${w}" '^        include-hidden-files:\s*\$\{\{\s*inputs\.include-hidden-files\s*\}\}\s*(#.*)?$' &&
-		each_attempt "${w}" '^        retention-days:\s*\$\{\{\s*inputs\.retention-days\s*\}\}\s*(#.*)?$'
+	each_attempt "${w}" '^        overwrite[[:space:]]*:\s*\$\{\{\s*inputs\.overwrite\s*\}\}\s*(#.*)?$' &&
+		each_attempt "${w}" '^        include-hidden-files[[:space:]]*:\s*\$\{\{\s*inputs\.include-hidden-files\s*\}\}\s*(#.*)?$' &&
+		each_attempt "${w}" '^        retention-days[[:space:]]*:\s*\$\{\{\s*inputs\.retention-days\s*\}\}\s*(#.*)?$'
 }
 
 w_passthrough_name_path() {
 	local w="$1/${WRAPPER_REL}"
-	each_attempt "${w}" '^        name:\s*\$\{\{\s*inputs\.name\s*\}\}\s*(#.*)?$' &&
-		each_attempt "${w}" '^        path:\s*\$\{\{\s*inputs\.path\s*\}\}\s*(#.*)?$'
+	each_attempt "${w}" '^        name[[:space:]]*:\s*\$\{\{\s*inputs\.name\s*\}\}\s*(#.*)?$' &&
+		each_attempt "${w}" '^        path[[:space:]]*:\s*\$\{\{\s*inputs\.path\s*\}\}\s*(#.*)?$'
 }
 
 c_guard() {
@@ -213,37 +213,37 @@ c_attempts() {
 	b1="$(step_block "${c}" 'attempt 1 of 3')" || return 1
 	b2="$(step_block "${c}" 'attempt 2 of 3')" || return 1
 	b3="$(step_block "${c}" 'attempt 3 of 3')" || return 1
-	printf '%s\n' "${b1}" | rg -q -- '^    (- |  )if:\s*\$\{\{\s*always\(\)\s*&&\s*inputs\.mode\s*!=\s*.smoke.\s*&&\s*inputs\.query_plan\s*==\s*.true.\s*&&\s*steps\.qm-evidence-guard\.outcome\s*==\s*.success.\s*\}\}\s*(#.*)?$' || return 1
-	printf '%s\n' "${b2}" | rg -q -- '^    (- |  )if:\s*\$\{\{\s*always\(\)\s*&&\s*inputs\.mode\s*!=\s*.smoke.\s*&&\s*inputs\.query_plan\s*==\s*.true.\s*&&\s*steps\.qm-evidence-upload-1\.outcome\s*==\s*.failure.\s*\}\}\s*(#.*)?$' || return 1
-	printf '%s\n' "${b3}" | rg -q -- '^    (- |  )if:\s*\$\{\{\s*always\(\)\s*&&\s*inputs\.mode\s*!=\s*.smoke.\s*&&\s*inputs\.query_plan\s*==\s*.true.\s*&&\s*steps\.qm-evidence-upload-2\.outcome\s*==\s*.failure.\s*\}\}\s*(#.*)?$' || return 1
-	[ "$(rg -v -- '^[[:space:]]*#' "${c}" | rg -c -- '^\s*uses:\s*actions/upload-artifact')" -eq 3 ] &&
-		each_attempt "${root}/${CONTRACTS_REL}" '^    (- |  )uses:\s*actions/upload-artifact@v4\s*(#.*)?$'
+	printf '%s\n' "${b1}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*&&\s*inputs\.mode\s*!=\s*.smoke.\s*&&\s*inputs\.query_plan\s*==\s*.true.\s*&&\s*steps\.qm-evidence-guard\.outcome\s*==\s*.success.\s*\}\}\s*(#.*)?$' || return 1
+	printf '%s\n' "${b2}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*&&\s*inputs\.mode\s*!=\s*.smoke.\s*&&\s*inputs\.query_plan\s*==\s*.true.\s*&&\s*steps\.qm-evidence-upload-1\.outcome\s*==\s*.failure.\s*\}\}\s*(#.*)?$' || return 1
+	printf '%s\n' "${b3}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*&&\s*inputs\.mode\s*!=\s*.smoke.\s*&&\s*inputs\.query_plan\s*==\s*.true.\s*&&\s*steps\.qm-evidence-upload-2\.outcome\s*==\s*.failure.\s*\}\}\s*(#.*)?$' || return 1
+	[ "$(rg -v -- '^[[:space:]]*#' "${c}" | rg -c -- '^\s*uses[[:space:]]*:\s*actions/upload-artifact')" -eq 3 ] &&
+		each_attempt "${root}/${CONTRACTS_REL}" '^    (- |  )uses[[:space:]]*:\s*actions/upload-artifact@v4\s*(#.*)?$'
 }
 
 c_coe() {
-	each_attempt "$1/${CONTRACTS_REL}" '^    (- |  )continue-on-error:\s*true\s*(#.*)?$'
+	each_attempt "$1/${CONTRACTS_REL}" '^    (- |  )continue-on-error[[:space:]]*:\s*true\s*(#.*)?$'
 }
 
 c_verify() {
 	local c="$1/${CONTRACTS_REL}"
 	rg -qF 'Verify query methodology evidence archived (fail-closed)' "${c}" &&
 		rg -qF 'failing closed' "${c}" &&
-		[ "$(rg -v -- '^[[:space:]]*#' "${c}" | rg -cF -- 'if-no-files-found: error')" -eq 3 ]
+		[ "$(rg -v -- '^[[:space:]]*#' "${c}" | rg -c -- 'if-no-files-found[[:space:]]*:[[:space:]]*error')" -eq 3 ]
 }
 
 c_verify_env() {
 	local c="$1/${CONTRACTS_REL}" blk
 	blk="$(step_block "${c}" 'Verify query methodology evidence archived (fail-closed)')" || return 1
-	[ "$(printf '%s\n' "${blk}" | rg -c -- '^        ATTEMPT_[123]:')" -eq 3 ] || return 1
-	printf '%s\n' "${blk}" | rg -q -- '^        ATTEMPT_1:\s*\$\{\{\s*steps\.qm-evidence-upload-1\.outcome\s*\}\}\s*(#.*)?$' &&
-		printf '%s\n' "${blk}" | rg -q -- '^        ATTEMPT_2:\s*\$\{\{\s*steps\.qm-evidence-upload-2\.outcome\s*\}\}\s*(#.*)?$' &&
-		printf '%s\n' "${blk}" | rg -q -- '^        ATTEMPT_3:\s*\$\{\{\s*steps\.qm-evidence-upload-3\.outcome\s*\}\}\s*(#.*)?$' &&
+	[ "$(printf '%s\n' "${blk}" | rg -c -- '^        ATTEMPT_[123][[:space:]]*:')" -eq 3 ] || return 1
+	printf '%s\n' "${blk}" | rg -q -- '^        ATTEMPT_1[[:space:]]*:\s*\$\{\{\s*steps\.qm-evidence-upload-1\.outcome\s*\}\}\s*(#.*)?$' &&
+		printf '%s\n' "${blk}" | rg -q -- '^        ATTEMPT_2[[:space:]]*:\s*\$\{\{\s*steps\.qm-evidence-upload-2\.outcome\s*\}\}\s*(#.*)?$' &&
+		printf '%s\n' "${blk}" | rg -q -- '^        ATTEMPT_3[[:space:]]*:\s*\$\{\{\s*steps\.qm-evidence-upload-3\.outcome\s*\}\}\s*(#.*)?$' &&
 		printf '%s\n' "${blk}" | rg -q -- '^\s*exit 1\s*$' && no_coe "${blk}"
 }
 
 c_verify_pinned_ordered() {
 	local c="$1/${CONTRACTS_REL}" blk g a1 a2 a3 v; blk="$(step_block "${c}" 'Verify query methodology evidence archived (fail-closed)')" || return 1
-	printf '%s\n' "${blk}" | rg -q -- '^    (- |  )if:\s*\$\{\{\s*always\(\)\s*&&\s*inputs\.mode\s*!=\s*.smoke.\s*&&\s*inputs\.query_plan\s*==\s*.true.\s*\}\}\s*(#.*)?$' || return 1
+	printf '%s\n' "${blk}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*&&\s*inputs\.mode\s*!=\s*.smoke.\s*&&\s*inputs\.query_plan\s*==\s*.true.\s*\}\}\s*(#.*)?$' || return 1
 	g="$(marker_line "${c}" 'Guard query methodology evidence exists')"
 	a1="$(marker_line "${c}" 'attempt 1 of 3')"
 	a2="$(marker_line "${c}" 'attempt 2 of 3')"
@@ -259,9 +259,9 @@ c_constraint_doc() {
 
 s_wiring() { # mirror step resolves by name; pins if/shell + anchored run:.
 	local blk; blk="$(step_block "$1/${CONTRACTS_REL}" 'Verify retry-upload-artifact mirror')" || return 1
-	printf '%s\n' "${blk}" | rg -q -- '^    (- |  )if:\s*\$\{\{\s*inputs\.mode\s*!=\s*.smoke.\s*\}\}\s*(#.*)?$' &&
-		printf '%s\n' "${blk}" | rg -q -- '^    (- |  )shell:\s*bash\s*(#.*)?$' &&
-		printf '%s\n' "${blk}" | rg -q -- "^      ${mirror_run}\s*(#.*)?\$" && no_coe "${blk}"
+	printf '%s\n' "${blk}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*inputs\.mode\s*!=\s*.smoke.\s*\}\}\s*(#.*)?$' &&
+		printf '%s\n' "${blk}" | rg -q -- '^    (- |  )shell[[:space:]]*:\s*bash\s*(#.*)?$' &&
+		printf '%s\n' "${blk}" | rg -q -- '^      run[[:space:]]*: scripts/test-retry-upload-artifact\.sh\s*(#.*)?$' && no_coe "${blk}"
 }
 
 # --- behavioral predicates: run the real `run:` bodies under env control ---
@@ -270,7 +270,7 @@ extract_run_body() { # <file> <step-marker> <out>: dedented body, anchor-checked
 	local file="$1" marker="$2" out="$3"
 	awk -v m="$marker" '
 		index($0, m) { in_step = 1; next }
-		in_step && $0 ~ /^      run: \|[-+]?[ \t]*$/ { in_run = 1; next }
+		in_step && $0 ~ /^      run[ \t]*: \|[-+]?[ \t]*$/ { in_run = 1; next }
 		in_run && /^    - name: / { exit }
 		in_run { print substr($0, 9) }
 	' "${file}" >"${out}"
@@ -427,6 +427,7 @@ mut_inline_drop() { drop_step_block "$1/${CONTRACTS_REL}" 'Verify query methodol
 mut_unwire() { sed -i "/${mirror_run//\//\\/}/d" "$1/${CONTRACTS_REL}"; }
 mut_verify_coe_w() { coe_into "$1/${WRAPPER_REL}" 'Verify artifact upload (fail-closed)'; }
 mut_verify_coe_c() { coe_into "$1/${CONTRACTS_REL}" 'Verify query methodology evidence archived (fail-closed)'; }
+mut_verify_coe_sp_w() { local f="$1/${WRAPPER_REL}" top; top="$(awk -v s="$(marker_line "${f}" 'Verify artifact upload (fail-closed)')" 'NR<=s && /^    - /{t=NR} END{print t+0}' "${f}")"; sed -i "${top}a\\      continue-on-error : true" "${f}"; }
 mut_wiring_off() { local f="$1/${CONTRACTS_REL}" top ifln; top="$(awk -v s="$(marker_line "${f}" 'Verify retry-upload-artifact mirror')" 'NR<=s && /^    - /{t=NR} END{print t+0}' "${f}")"; ifln="$(awk -v s="${top}" 'NR>s && /^[[:space:]]+if:/{print NR; exit}' "${f}")"; [ -n "${ifln}" ] || return 1; sed -i "${ifln}s/.*/      if: \${{ false }}/" "${f}"; }
 mut_wiring_echo() { local f="$1/${CONTRACTS_REL}" top runln; top="$(awk -v s="$(marker_line "${f}" 'Verify retry-upload-artifact mirror')" 'NR<=s && /^    - /{t=NR} END{print t+0}' "${f}")"; runln="$(awk -v s="${top}" 'NR>s && /^[[:space:]]+run:/{print NR; exit}' "${f}")"; [ -n "${runln}" ] || return 1; sed -i "${runln}s|.*|      run: echo noop # run: scripts/test-retry-upload-artifact.sh|" "${f}"; }
 mut_wiring_coe() { coe_into "$1/${CONTRACTS_REL}" 'Verify retry-upload-artifact mirror'; }
@@ -486,6 +487,7 @@ run_seed default-comment mut_default_comment 'FAIL: wrapper: if-no-files-found p
 run_seed inline-drop mut_inline_drop 'FAIL: contracts: inlined copy fails closed'
 run_seed unwire-mirror mut_unwire 'FAIL: contracts: verify-contracts runs this mirror'
 run_seed verify-coe-wrapper mut_verify_coe_w 'FAIL: wrapper: fail-closed verify step'
+run_seed verify-coe-spaced mut_verify_coe_sp_w 'FAIL: wrapper: fail-closed verify step'
 run_seed verify-coe-contracts mut_verify_coe_c 'FAIL: contracts: inlined verify binds each attempt'
 run_seed wiring-off mut_wiring_off 'FAIL: contracts: verify-contracts runs this mirror'
 run_seed wiring-echo mut_wiring_echo 'FAIL: contracts: verify-contracts runs this mirror'
