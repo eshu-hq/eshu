@@ -226,5 +226,45 @@ check "unpushed mock skips" "$(out_has 'skip=true' && echo 0 || echo 1)"
 check "unpushed mock still records the ref" "$(out_has "ref=ghcr.io/eshu-hq/eshu-mock-github:sha-${SHA}" && echo 0 || echo 1)"
 unset RESOLVE_REPO RESOLVE_TAG_STYLE
 
+# 15. An unknown TAG_STYLE (e.g. a "sah" typo) fails closed instead of
+# silently falling back to the version-ref branch and 404-skipping green
+# on a ref that was never pushed (#12080 review P3).
+fresh_case
+RESOLVE_TAG_STYLE="sah"
+run_resolver "v1.2.3" "${SHA}"
+check "unknown TAG_STYLE exits non-zero (rc=${RESOLVE_RC})" "$([ "${RESOLVE_RC}" != "0" ] && echo 0 || echo 1)"
+check "unknown TAG_STYLE says why" "$(printf '%s' "${RESOLVE_OUTPUT}" | grep -q 'unknown TAG_STYLE' && echo 0 || echo 1)"
+check "unknown TAG_STYLE makes no registry call" "$([ ! -s "${STUB_DIR}/curl.log" ] && echo 0 || echo 1)"
+unset RESOLVE_TAG_STYLE
+
+# 16. TAG_STYLE=auto behaves exactly as unset: version ref on a v* branch,
+# sha ref otherwise.
+fresh_case
+printf 'x' >"${STUB_DIR}/tags/1.2.3"
+RESOLVE_TAG_STYLE="auto"
+run_resolver "v1.2.3" "${SHA}"
+check "auto tag release exits 0 (rc=${RESOLVE_RC})" "$([ "${RESOLVE_RC}" == "0" ] && echo 0 || echo 1)"
+check "auto tag release resolves the version ref" "$(out_has 'ref=ghcr.io/eshu-hq/eshu:1.2.3' && echo 0 || echo 1)"
+check "auto tag release does not skip" "$(out_has 'skip=false' && echo 0 || echo 1)"
+fresh_case
+printf 'x' >"${STUB_DIR}/tags/sha-${SHA}"
+RESOLVE_TAG_STYLE="auto"
+run_resolver "main" "${SHA}"
+check "auto main push exits 0 (rc=${RESOLVE_RC})" "$([ "${RESOLVE_RC}" == "0" ] && echo 0 || echo 1)"
+check "auto main push resolves sha-<full sha>" "$(out_has "ref=ghcr.io/eshu-hq/eshu:sha-${SHA}" && echo 0 || echo 1)"
+check "auto main push does not skip" "$(out_has 'skip=false' && echo 0 || echo 1)"
+unset RESOLVE_TAG_STYLE
+
+# 17. TAG_STYLE=sha on a non-tag branch still resolves the sha ref
+# (sha behavior unchanged outside the tag-release case).
+fresh_case
+printf 'x' >"${STUB_DIR}/tags/sha-${SHA}"
+RESOLVE_TAG_STYLE="sha"
+run_resolver "main" "${SHA}"
+check "sha main push exits 0 (rc=${RESOLVE_RC})" "$([ "${RESOLVE_RC}" == "0" ] && echo 0 || echo 1)"
+check "sha main push resolves sha-<full sha>" "$(out_has "ref=ghcr.io/eshu-hq/eshu:sha-${SHA}" && echo 0 || echo 1)"
+check "sha main push does not skip" "$(out_has 'skip=false' && echo 0 || echo 1)"
+unset RESOLVE_TAG_STYLE
+
 printf 'test-resolve-image-scan-ref: %d passed, %d failed\n' "${pass}" "${fail}"
 [ "${fail}" == "0" ]

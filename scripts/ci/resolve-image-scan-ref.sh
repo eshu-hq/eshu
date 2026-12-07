@@ -16,7 +16,10 @@
 # REPOSITORY, GITHUB_TOKEN (packages read), GITHUB_OUTPUT. Optional env:
 # TAG_STYLE=sha forces the sha-<full sha> ref even on a tag release, for
 # images docker-publish.yml pushes with no version tags (the published
-# mock images, #12080); unset keeps the root image's version-ref behavior.
+# mock images, #12080); unset or TAG_STYLE=auto keeps the root image's
+# version-ref behavior (the workflow passes auto for the root leg, #12080).
+# Any other value fails closed instead of resolving a ref that was never
+# pushed.
 # Writes ref=<ref> (when resolvable) and skip=<true|false> to
 # GITHUB_OUTPUT. The token and the Bearer token never appear on stdout
 # or stderr.
@@ -28,6 +31,17 @@ repo="${REPOSITORY:?REPOSITORY is required}"
 token="${GITHUB_TOKEN:?GITHUB_TOKEN is required}"
 out="${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
 tag_style="${TAG_STYLE:-}"
+
+case "${tag_style}" in
+"" | auto)
+	;;
+sha)
+	;;
+*)
+	echo "image-scan: unknown TAG_STYLE: ${tag_style}" >&2
+	exit 1
+	;;
+esac
 
 ref=""
 if [[ "${tag_style}" != "sha" && "${branch}" =~ ^v[0-9] ]]; then
