@@ -21,6 +21,7 @@ const TerraformConfigStateDrift = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "scope_id": {"type": "string", "description": "Exact Terraform state-snapshot scope, for example state_snapshot:s3:hash-1."},
                   "address": {"type": "string", "description": "Optional exact Terraform resource address to inspect."},

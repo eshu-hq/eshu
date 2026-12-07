@@ -26,6 +26,7 @@ const componentsSignInPolicy = `      "AdminSignInPolicy": {
       },
       "AdminSignInPolicyUpdateRequest": {
         "type": "object",
+        "additionalProperties": false,
         "description": "Partial update. Every field is optional; an absent field leaves the current value unchanged.",
         "properties": {
           "require_sso": {"type": "boolean"},

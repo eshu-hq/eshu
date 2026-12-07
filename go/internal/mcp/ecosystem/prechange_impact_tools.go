@@ -52,7 +52,8 @@ func preChangeImpactInputSchema(includeIntent bool) map[string]any {
 			"type":        "array",
 			"description": "Changed files with status and optional rename source.",
 			"items": map[string]any{
-				"type": "object",
+				"type":                 "object",
+				"additionalProperties": false,
 				"properties": map[string]any{
 					"path": map[string]any{
 						"type":        "string",

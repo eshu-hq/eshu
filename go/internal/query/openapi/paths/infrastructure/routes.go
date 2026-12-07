@@ -20,6 +20,7 @@ const Routes = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "query": {"type": "string"},
                   "kind": {"type": "string"},
@@ -98,6 +99,7 @@ const Routes = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["entity_id"],
                 "properties": {
                   "entity_id": {"type": "string"},
@@ -184,6 +186,7 @@ const Routes = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "description": "Send an empty object {} for the ecosystem-wide packet, or set repo_id for the repo-scoped packet.",
                 "properties": {
                   "repo_id": {"type": "string"},
@@ -307,6 +310,7 @@ const Routes = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["verb"],
                 "properties": {
                   "verb": {"type": "string", "description": "A relationship verb from the catalog, e.g. CALLS, IMPORTS, RUNS_ON."},

@@ -75,6 +75,7 @@ const ManagementStatus = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "scope_id": {"type": "string"},
                   "account_id": {"type": "string"},
@@ -157,6 +158,7 @@ const ManagementExplanation = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "scope_id": {"type": "string"},
                   "account_id": {"type": "string"},

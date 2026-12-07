@@ -50,20 +50,101 @@ func TestToolsPreserveEcosystemRegistrationContract(t *testing.T) {
 	}
 
 	encoded := marshalEcosystemDefinitions(t, tools)
-	// Length grows by the additionalProperties:true marker on
-	// explain_dependency_path (mcp#80 in-tree twin) and by the
-	// get_relationship_evidence note that a resolved_id from a retention-removed
-	// generation answers not found (#10823).
-	if got, want := len(encoded), 24268; got != want {
+	// Length reflects the additionalProperties:false marker closing
+	// explain_dependency_path (#11766; previously true for the mcp#80
+	// in-tree twin), the nested changes[] item markers closing
+	// analyze_pre_change_impact and plan_developer_change (#11766 review
+	// round 2, PR #12278), and the get_relationship_evidence note that a
+	// resolved_id from a retention-removed generation answers not found
+	// (#10823).
+	if got, want := len(encoded), 24327; got != want {
 		t.Fatalf("serialized ecosystem definitions length = %d, want %d", got, want)
 	}
 	// Hash of the serialized registry; changes whenever a tool is added or
-	// a schema changes (here: the additionalProperties:true marker on
-	// explain_dependency_path for the mcp#80 in-tree twin, and the
-	// get_relationship_evidence description note, #10823).
-	const wantDefinitionsHash = "ed946845768df705253a54962abd390e52d949bbee6313e1e8a3d45358073306"
+	// a schema changes (here: additionalProperties:false closing
+	// explain_dependency_path, #11766, the nested changes[] item markers,
+	// #11766 review round 2, PR #12278, and the get_relationship_evidence
+	// description note, #10823).
+	const wantDefinitionsHash = "51e1638527fd964aab376622e242fa2b2a0293cd73090038a1182c66eb6e6038"
 	if got := fmt.Sprintf("%x", sha256.Sum256(encoded)); got != wantDefinitionsHash {
 		t.Fatalf("ecosystem definitions hash = %s, want %s", got, wantDefinitionsHash)
+	}
+}
+
+// TestExplainDependencyPathSchemaClosed proves the explain_dependency_path
+// input schema no longer advertises additionalProperties:true: the handler
+// strict-decodes through querycontract.ReadJSON, so an undeclared key
+// forwarded by the dispatcher answers 400 (#11766 review). The schema must
+// declare the object closed.
+func TestExplainDependencyPathSchemaClosed(t *testing.T) {
+	t.Parallel()
+
+	for _, tool := range Tools() {
+		if tool.Name != "explain_dependency_path" {
+			continue
+		}
+		schema, ok := tool.InputSchema.(map[string]any)
+		if !ok {
+			t.Fatalf("explain_dependency_path schema type = %T, want map[string]any", tool.InputSchema)
+		}
+		if got := schema["additionalProperties"]; got != false {
+			t.Fatalf("explain_dependency_path additionalProperties = %#v, want false (closed object)", got)
+		}
+		return
+	}
+	t.Fatal("explain_dependency_path not registered")
+}
+
+// TestPreChangeChangesItemsClosed proves the analyze_pre_change_impact and
+// plan_developer_change changes[] item schemas are closed objects whose
+// property set is exactly the decoded preChangeFileChange fields
+// (#11766 review round 2, PR #12278): the handlers strict-decode changes
+// items through DisallowUnknownFields, so an undeclared item key answers
+// 400 and the published MCP schema must not advertise it. Removing the
+// nested additionalProperties:false marker fails this test.
+func TestPreChangeChangesItemsClosed(t *testing.T) {
+	t.Parallel()
+
+	var checked int
+	for _, tool := range Tools() {
+		if tool.Name != "analyze_pre_change_impact" && tool.Name != "plan_developer_change" {
+			continue
+		}
+		checked++
+		schema, ok := tool.InputSchema.(map[string]any)
+		if !ok {
+			t.Fatalf("%s schema type = %T, want map[string]any", tool.Name, tool.InputSchema)
+		}
+		properties, ok := schema["properties"].(map[string]any)
+		if !ok {
+			t.Fatalf("%s properties type = %T, want map[string]any", tool.Name, schema["properties"])
+		}
+		changes, ok := properties["changes"].(map[string]any)
+		if !ok {
+			t.Fatalf("%s changes type = %T, want map[string]any", tool.Name, properties["changes"])
+		}
+		items, ok := changes["items"].(map[string]any)
+		if !ok {
+			t.Fatalf("%s changes items type = %T, want map[string]any", tool.Name, changes["items"])
+		}
+		if got := items["additionalProperties"]; got != false {
+			t.Fatalf("%s changes items additionalProperties = %#v, want false (closed object)", tool.Name, got)
+		}
+		itemProps, ok := items["properties"].(map[string]any)
+		if !ok {
+			t.Fatalf("%s changes items properties type = %T, want map[string]any", tool.Name, items["properties"])
+		}
+		for _, want := range []string{"path", "old_path", "status"} {
+			if _, ok := itemProps[want]; !ok {
+				t.Fatalf("%s changes items missing property %q (decoded preChangeFileChange field)", tool.Name, want)
+			}
+		}
+		if got, want := len(itemProps), 3; got != want {
+			t.Fatalf("%s changes items property count = %d, want %d (exactly the decoded struct fields)", tool.Name, got, want)
+		}
+	}
+	if checked != 2 {
+		t.Fatalf("checked %d pre-change tools, want 2", checked)
 	}
 }
 

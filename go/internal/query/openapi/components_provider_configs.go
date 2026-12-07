@@ -29,6 +29,7 @@ const componentsProviderConfigs = `      "AdminProviderConfig": {
       },
       "AdminProviderConfigWriteRequest": {
         "type": "object",
+        "additionalProperties": false,
         "description": "Create/update request. Exactly one of the oidc, saml, or github field groups applies, selected by provider_kind. Secret fields (client_secret, sp_private_key, sp_certificate) are write-only and are never echoed back. The github group (issue #5166) reuses client_id/client_secret/scopes and adds base_url/api_base_url/allowed_orgs.",
         "required": ["provider_kind"],
         "properties": {

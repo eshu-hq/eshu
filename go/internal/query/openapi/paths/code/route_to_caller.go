@@ -21,6 +21,7 @@ const RouteToCaller = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["path"],
                 "properties": {
                   "repo_id": {"type": "string", "description": "Canonical repository identifier to scope route resolution"},

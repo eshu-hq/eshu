@@ -202,7 +202,12 @@ paths:
         Marks dead-lettered collector generation commit failures for
         source-level replay. The route does not reconstruct consumed fact
         streams; callers should use it after fixing the underlying commit
-        failure.
+        failure. The request body uses a closed field set: an unknown field
+        answers 400 naming the field, and trailing data after the request
+        object answers 400. The same closed contract applies to the sibling
+        recovery routes `POST /admin/replay` and `POST /admin/refinalize`,
+        whose request schemas are likewise `additionalProperties: false` in
+        behavior (they are not yet documented as paths in this file).
       requestBody:
         required: true
         content:

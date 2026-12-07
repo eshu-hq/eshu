@@ -21,6 +21,7 @@ const Semantic = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["repo_id", "query", "mode", "limit", "timeout_ms"],
                 "properties": {
                   "repo_id": {"type": "string", "description": "Repository id that bounds the searchable corpus."},

@@ -181,7 +181,7 @@ func parseView(w http.ResponseWriter, r *http.Request) (full bool, ok bool) {
 func (h *Handler) resolve(w http.ResponseWriter, r *http.Request) {
 	var req resolveRequest
 	if err := querycontract.ReadJSON(r, &req); err != nil {
-		h.writeError(w, r, http.StatusBadRequest, querycontract.ErrorCodeInvalidArgument, "invalid query playbook resolve request")
+		h.writeError(w, r, http.StatusBadRequest, querycontract.ErrorCodeInvalidArgument, "invalid query playbook resolve request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	playbookID := strings.TrimSpace(req.PlaybookID)

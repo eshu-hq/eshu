@@ -14,13 +14,14 @@ const AdminQueries = `
       "post": {
         "tags": ["admin"],
         "summary": "Query fact work items",
-        "description": "A 503 with Retry-After means a transient condition that is safe to retry: the read hit a stale or timed-out PostgreSQL reader, or the request checkpoint step failed; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. The read runs with no route deadline, so it never answers 504. A reader-verdict 503 names capability operator.work_items.list in its error envelope.",
+        "description": "A 503 with Retry-After means a transient condition that is safe to retry: the read hit a stale or timed-out PostgreSQL reader, or the request checkpoint step failed; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. The read runs with no route deadline, so it never answers 504. A reader-verdict 503 names capability operator.work_items.list in its error envelope. Unknown body fields are rejected.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "description": "Work-item list filters; every filter is optional. Owner: admin.listWorkItems.",
                 "properties": {
                   "statuses": {"type": "array", "items": {"type": "string"}, "description": "Return only work items in these statuses, per admin.listWorkItems."},
@@ -45,13 +46,14 @@ const AdminQueries = `
       "post": {
         "tags": ["admin"],
         "summary": "Query projection decisions",
-        "description": "A 503 with Retry-After means a transient condition that is safe to retry: the read hit a stale or timed-out PostgreSQL reader, or the request checkpoint step failed; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. The read runs with no route deadline, so it never answers 504. A reader-verdict 503 names capability operator.decisions.list, or operator.decision_evidence.list for the include_evidence read in its error envelope.",
+        "description": "A 503 with Retry-After means a transient condition that is safe to retry: the read hit a stale or timed-out PostgreSQL reader, or the request checkpoint step failed; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. The read runs with no route deadline, so it never answers 504. A reader-verdict 503 names capability operator.decisions.list, or operator.decision_evidence.list for the include_evidence read in its error envelope. Unknown body fields are rejected.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "description": "Decision list selectors. Owner: admin.listDecisions.",
                 "required": ["repository_id", "source_run_id"],
                 "properties": {
@@ -77,7 +79,7 @@ const AdminQueries = `
       "post": {
         "tags": ["admin"],
         "summary": "Query dead-letter work items",
-        "description": "Returns a bounded deterministic page of durable fact_work_items dead letters. Requires limit and timeout_ms, supports failure_class, domain, scope_id, collector_kind, and updated_at window filters, and returns truncated=true when more rows matched than the requested limit. Scoped tokens are restricted to their granted component scopes. A 503 with Retry-After means a transient condition that is safe to retry: the read hit a stale or timed-out PostgreSQL reader, or the request checkpoint step failed; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. A reader-verdict 503 names capability operator.dead_letters.list in its error envelope.",
+        "description": "Returns a bounded deterministic page of durable fact_work_items dead letters. Requires limit and timeout_ms, supports failure_class, domain, scope_id, collector_kind, and updated_at window filters, and returns truncated=true when more rows matched than the requested limit. Scoped tokens are restricted to their granted component scopes. A 503 with Retry-After means a transient condition that is safe to retry: the read hit a stale or timed-out PostgreSQL reader, or the request checkpoint step failed; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. A reader-verdict 503 names capability operator.dead_letters.list in its error envelope. Unknown body fields are rejected.",
         "x-scoped-token-support": true,
         "requestBody": {
           "required": true,
@@ -85,6 +87,7 @@ const AdminQueries = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["limit", "timeout_ms"],
                 "properties": {
                   "failure_class": {"type": "string"},
@@ -114,7 +117,7 @@ const AdminQueries = `
       "post": {
         "tags": ["admin"],
         "summary": "Query durable input_invalid quarantine facts",
-        "description": "Returns a bounded deterministic page of durable reducer_input_invalid_facts rows (issue #4630): facts the reducer quarantined during typed-payload decode because a required field was missing or null. Requires scope_id, generation_id, limit, and timeout_ms, supports optional domain and fact_kind filters, and returns truncated=true when more rows matched than the requested limit. Scoped tokens are restricted to their granted component scopes. A 503 with Retry-After means a transient condition that is safe to retry: the read hit a stale or timed-out PostgreSQL reader, or the request checkpoint step failed; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. A reader-verdict 503 names capability operator.reducer_input_invalid_facts.list in its error envelope.",
+        "description": "Returns a bounded deterministic page of durable reducer_input_invalid_facts rows (issue #4630): facts the reducer quarantined during typed-payload decode because a required field was missing or null. Requires scope_id, generation_id, limit, and timeout_ms, supports optional domain and fact_kind filters, and returns truncated=true when more rows matched than the requested limit. Scoped tokens are restricted to their granted component scopes. A 503 with Retry-After means a transient condition that is safe to retry: the read hit a stale or timed-out PostgreSQL reader, or the request checkpoint step failed; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. A reader-verdict 503 names capability operator.reducer_input_invalid_facts.list in its error envelope. Unknown body fields are rejected.",
         "x-scoped-token-support": true,
         "requestBody": {
           "required": true,
@@ -122,6 +125,7 @@ const AdminQueries = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["scope_id", "generation_id", "limit", "timeout_ms"],
                 "properties": {
                   "scope_id": {"type": "string"},
@@ -149,7 +153,7 @@ const AdminQueries = `
       "post": {
         "tags": ["admin"],
         "summary": "Query poisoned and retrying changed-since links",
-        "description": "Returns a bounded deterministic page of durable changed_since_scope_cursor rows that are poisoned (the link hit its counting-failure limit, #7127 ruling 8.10) or retrying (a counted failure is pending on the scope's head activation). The changed-since link writer (go/internal/storage/postgres/freshness/links) is a runner over its own ledger, not a fact_work_items queue domain, so this state never appears in the dead-letter or reducer_input_invalid_facts surfaces (#7290). Requires limit and timeout_ms; supports optional status (poisoned|retrying), scope_id, and a forward keyset cursor (the last scope_id of a prior page). Returns truncated=true and next_cursor when more rows matched than the requested limit. Scoped tokens are restricted to their granted component scopes. A 503 with Retry-After means a transient condition that is safe to retry: the read hit a stale or timed-out PostgreSQL reader, or the request checkpoint step failed; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. A reader-verdict 503 names capability operator.changed_since_poisoned_links.list in its error envelope.",
+        "description": "Returns a bounded deterministic page of durable changed_since_scope_cursor rows that are poisoned (the link hit its counting-failure limit, #7127 ruling 8.10) or retrying (a counted failure is pending on the scope's head activation). The changed-since link writer (go/internal/storage/postgres/freshness/links) is a runner over its own ledger, not a fact_work_items queue domain, so this state never appears in the dead-letter or reducer_input_invalid_facts surfaces (#7290). Requires limit and timeout_ms; supports optional status (poisoned|retrying), scope_id, and a forward keyset cursor (the last scope_id of a prior page). Returns truncated=true and next_cursor when more rows matched than the requested limit. Scoped tokens are restricted to their granted component scopes. A 503 with Retry-After means a transient condition that is safe to retry: the read hit a stale or timed-out PostgreSQL reader, or the request checkpoint step failed; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. A reader-verdict 503 names capability operator.changed_since_poisoned_links.list in its error envelope. Unknown body fields are rejected.",
         "x-scoped-token-support": true,
         "requestBody": {
           "required": true,
@@ -157,6 +161,7 @@ const AdminQueries = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["limit", "timeout_ms"],
                 "properties": {
                   "status": {"type": "string", "enum": ["poisoned", "retrying"]},
@@ -183,7 +188,7 @@ const AdminQueries = `
       "post": {
         "tags": ["admin"],
         "summary": "Dead-letter work items",
-        "description": "A 503 with Retry-After means the request checkpoint step failed, a transient condition that is safe to retry; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. At least one selector is required: work_item_ids, scope_id, or stage. An optional Idempotency-Key header dedupes the request; a duplicate answers the recorded count and work_item_ids without items. Every request that runs writes a dead_letter_accepted audit event after the update.",
+        "description": "A 503 with Retry-After means the request checkpoint step failed, a transient condition that is safe to retry; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. At least one selector is required: work_item_ids, scope_id, or stage. An optional Idempotency-Key header dedupes the request; a duplicate answers the recorded count and work_item_ids without items. Every request that runs writes a dead_letter_accepted audit event after the update. Unknown body fields are rejected.",
         "parameters": [` + adminIdempotencyKeyParameter + `],
         "requestBody": {
           "required": true,
@@ -191,6 +196,7 @@ const AdminQueries = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "description": "Dead-letter selectors; at least one of work_item_ids, scope_id, or stage is required. Owner: admin.deadLetter.",
                 "properties": {
                   "work_item_ids": {"type": "array", "items": {"type": "string"}, "description": "Work items to dead-letter, per admin.deadLetter."},
@@ -217,7 +223,7 @@ const AdminQueries = `
       "post": {
         "tags": ["admin"],
         "summary": "Skip repository work items",
-        "description": "Dead-letters at most 100 pending, retrying, or failed work items for a repository or scope. Claimed, running, succeeded, superseded, and already dead-lettered items are left unchanged. The response count includes only rows transitioned by this call. The repository_id accepts a scope id or a source key; a selector matching more than one scope fails closed with 409, naming the matched scopes. A 503 with Retry-After means the request checkpoint step failed, a transient condition that is safe to retry; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. An optional Idempotency-Key header dedupes the request; a keyed skip resolves repository_id first, so an ambiguous selector answers 409 and leaves the key unused, and a duplicate answers the recorded count and work_item_ids without items. Every request that runs writes a skip_accepted audit event after the update.",
+        "description": "Dead-letters at most 100 pending, retrying, or failed work items for a repository or scope. Claimed, running, succeeded, superseded, and already dead-lettered items are left unchanged. The response count includes only rows transitioned by this call. The repository_id accepts a scope id or a source key; a selector matching more than one scope fails closed with 409, naming the matched scopes. A 503 with Retry-After means the request checkpoint step failed, a transient condition that is safe to retry; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. An optional Idempotency-Key header dedupes the request; a keyed skip resolves repository_id first, so an ambiguous selector answers 409 and leaves the key unused, and a duplicate answers the recorded count and work_item_ids without items. Every request that runs writes a skip_accepted audit event after the update. Unknown body fields are rejected.",
         "parameters": [` + adminIdempotencyKeyParameter + `],
         "requestBody": {
           "required": true,
@@ -225,6 +231,7 @@ const AdminQueries = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "description": "Skip selectors. Owner: admin.skip.",
                 "required": ["repository_id"],
                 "properties": {
@@ -248,13 +255,14 @@ const AdminQueries = `
       "post": {
         "tags": ["admin"],
         "summary": "Replay failed work items",
-        "description": "Safely replays terminal work items. Requires an explicit reason and idempotency_key, an admin (all-scopes) token, and refuses unsafe failure classes (input_invalid, unsafe_payload, and the manual-review dead-letter triage classes projection_bug and resource_exhausted) unless force is set, whether they arrive as the failure_class selector or as explicit work_item_ids. A 200 with replayed_count 0 means nothing matched. Duplicate delivery of the same idempotency_key returns the prior outcome instead of replaying again. A replayed projector row gets the retry allowance of a new row (#11182): the replay keeps attempt_count (the claim fence, never lowered), sets replay_attempt_baseline to it, and resets admission_wait_attempts to 0, so the row gets 3 projection claims, counted as attempt_count - admission_wait_attempts - replay_attempt_baseline (2 retries; the third failure dead-letters it again), and 48 admission waits (47 retries; the 48th wait dead-letters it again); each returned item carries replay_attempt_baseline. A 503 with Retry-After means the request checkpoint step failed, a transient condition that is safe to retry; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text.",
+        "description": "Safely replays terminal work items. Requires an explicit reason and idempotency_key, an admin (all-scopes) token, and refuses unsafe failure classes (input_invalid, unsafe_payload, and the manual-review dead-letter triage classes projection_bug and resource_exhausted) unless force is set, whether they arrive as the failure_class selector or as explicit work_item_ids. A 200 with replayed_count 0 means nothing matched. Duplicate delivery of the same idempotency_key returns the prior outcome instead of replaying again. A replayed projector row gets the retry allowance of a new row (#11182): the replay keeps attempt_count (the claim fence, never lowered), sets replay_attempt_baseline to it, and resets admission_wait_attempts to 0, so the row gets 3 projection claims, counted as attempt_count - admission_wait_attempts - replay_attempt_baseline (2 retries; the third failure dead-letters it again), and 48 admission waits (47 retries; the 48th wait dead-letters it again); each returned item carries replay_attempt_baseline. A 503 with Retry-After means the request checkpoint step failed, a transient condition that is safe to retry; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. Unknown body fields are rejected.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["reason", "idempotency_key"],
                 "properties": {
                   "work_item_ids": {"type": "array", "items": {"type": "string"}},
@@ -318,13 +326,14 @@ const AdminQueries = `
       "post": {
         "tags": ["admin"],
         "summary": "Reopen completed work items",
-        "description": "Reopens completed reducer or shared-projection work for one domain and scope, the admin surface for the #7285 hand-SQL repair. Requires an explicit domain, scope_id, reason and idempotency_key, and an admin (all-scopes) token. Only repo_dependency (one completed intent row per acceptance unit, at the accepted source run), workload_materialization and submodule_pin (succeeded reducer rows) reopen; every other domain is refused. The store resolves the scope's active generation at run time and locks with SKIP LOCKED under a lock_timeout. A 200 with reopened_total_count 0 means nothing matched. Duplicate delivery of the same idempotency_key returns the prior outcome (duplicate=true, totals without the reducer/intent split) instead of reopening again. A scope_id matching more than one scope fails closed with 409, naming the matched scopes. A 503 with Retry-After means the request checkpoint step failed, a transient condition that is safe to retry; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text.",
+        "description": "Reopens completed reducer or shared-projection work for one domain and scope, the admin surface for the #7285 hand-SQL repair. Requires an explicit domain, scope_id, reason and idempotency_key, and an admin (all-scopes) token. Only repo_dependency (one completed intent row per acceptance unit, at the accepted source run), workload_materialization and submodule_pin (succeeded reducer rows) reopen; every other domain is refused. The store resolves the scope's active generation at run time and locks with SKIP LOCKED under a lock_timeout. A 200 with reopened_total_count 0 means nothing matched. Duplicate delivery of the same idempotency_key returns the prior outcome (duplicate=true, totals without the reducer/intent split) instead of reopening again. A scope_id matching more than one scope fails closed with 409, naming the matched scopes. A 503 with Retry-After means the request checkpoint step failed, a transient condition that is safe to retry; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. Unknown body fields are rejected.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["domain", "scope_id", "reason", "idempotency_key"],
                 "properties": {
                   "domain": {"type": "string", "enum": ["repo_dependency", "workload_materialization", "submodule_pin"], "description": "Which completed work to reopen."},
@@ -370,7 +379,7 @@ const AdminQueries = `
       "post": {
         "tags": ["admin"],
         "summary": "Request a backfill",
-        "description": "A 503 with Retry-After means the request checkpoint step failed, a transient condition that is safe to retry; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. At least one selector is required: scope_id or generation_id. An unknown scope_id or generation_id answers 404 with a backfill_refused_unknown_scope or backfill_refused_unknown_generation audit event. Without an Idempotency-Key header a repeated request records a second backfill request row; with one, the ledger claim and insert run atomically in one transaction so a 404 or insert failure rolls the claim back and leaves the key unused, while a same-key retry after success answers the first row with duplicate true and records nothing. Every request that runs writes a backfill_accepted audit event after the insert.",
+        "description": "A 503 with Retry-After means the request checkpoint step failed, a transient condition that is safe to retry; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. At least one selector is required: scope_id or generation_id. An unknown scope_id or generation_id answers 404 with a backfill_refused_unknown_scope or backfill_refused_unknown_generation audit event. Without an Idempotency-Key header a repeated request records a second backfill request row; with one, the ledger claim and insert run atomically in one transaction so a 404 or insert failure rolls the claim back and leaves the key unused, while a same-key retry after success answers the first row with duplicate true and records nothing. Every request that runs writes a backfill_accepted audit event after the insert. Unknown body fields are rejected.",
         "parameters": [` + adminIdempotencyKeyParameter + `],
         "requestBody": {
           "required": true,
@@ -378,6 +387,7 @@ const AdminQueries = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "description": "Backfill selectors; at least one of scope_id or generation_id is required. Owner: admin.backfill.",
                 "properties": {
                   "scope_id": {"type": "string", "description": "Scope to backfill, per admin.backfill."},
@@ -402,13 +412,14 @@ const AdminQueries = `
       "post": {
         "tags": ["admin"],
         "summary": "Query replay events",
-        "description": "A 503 with Retry-After means a transient condition that is safe to retry: the read hit a stale or timed-out PostgreSQL reader, or the request checkpoint step failed; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. The read runs with no route deadline, so it never answers 504. A reader-verdict 503 names capability operator.replay_events.list in its error envelope.",
+        "description": "A 503 with Retry-After means a transient condition that is safe to retry: the read hit a stale or timed-out PostgreSQL reader, or the request checkpoint step failed; a 503 without Retry-After means a configuration state: the admin store or the checkpoint source is not configured on this API instance. No 503 body carries backend error text. The read runs with no route deadline, so it never answers 504. A reader-verdict 503 names capability operator.replay_events.list in its error envelope. Unknown body fields are rejected.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "description": "Replay-event list filters; every filter is optional. Owner: admin.listReplayEvents.",
                 "properties": {
                   "scope_id": {"type": "string", "description": "Return only events for this scope, per admin.listReplayEvents."},

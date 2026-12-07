@@ -19,6 +19,7 @@ const Routes = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["query"],
                 "properties": {
                   "query": {"type": "string", "description": "Entity name or substring. Exact matching, graph substring matching, and global content substring matching are case-sensitive; repository content fallback fuzzy matching ignores case. Global substring searches require at least 3 Unicode characters."},
@@ -65,6 +66,7 @@ const Routes = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["language", "entity_type"],
                 "properties": {
                   "language": {"type": "string", "description": "Language family to query"},
@@ -152,6 +154,7 @@ const Routes = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "anyOf": [
                   {"required": ["entity_id"]},
                   {"required": ["name"]}
@@ -242,6 +245,7 @@ const Routes = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "anyOf": [{"required": ["target"]}, {"required": ["entity_id"]}, {"required": ["query_type", "repo_id"], "properties": {"query_type": {"enum": ["overrides"]}}}],
                 "properties": {
                   "query_type": {"type": "string", "enum": ["class_hierarchy", "overrides"], "description": "Optional story enrichment mode for class hierarchy or override prompts."},
@@ -312,6 +316,7 @@ const Routes = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "start": {"type": "string", "description": "Exact caller function name when start_entity_id is omitted"},
                   "end": {"type": "string", "description": "Exact callee function name when end_entity_id is omitted"},
@@ -399,6 +404,7 @@ const Routes = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "start": {"type": "string", "description": "Exact caller function name when start_entity_id is omitted"},
                   "end": {"type": "string", "description": "Exact callee function name when end_entity_id is omitted"},
@@ -485,6 +491,7 @@ const Routes = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "entity_id": {"type": "string"},
                   "function_name": {"type": "string"},

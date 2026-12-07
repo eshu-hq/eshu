@@ -5,7 +5,6 @@ package compare
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"sort"
@@ -411,14 +410,8 @@ func compareStringVal(row map[string]any, key string) string {
 	return fmt.Sprintf("%v", value)
 }
 
+// readCompareJSON strictly decodes one compare request body (#11766):
+// unknown fields and trailing data fail closed naming the field.
 func readCompareJSON(r *http.Request, value any) error {
-	if r.Body == nil {
-		return fmt.Errorf("request body is required")
-	}
-	defer func() { _ = r.Body.Close() }()
-	dec := json.NewDecoder(r.Body)
-	if err := dec.Decode(value); err != nil {
-		return fmt.Errorf("invalid JSON: %w", err)
-	}
-	return nil
+	return querycontract.ReadJSON(r, value)
 }

@@ -13,13 +13,14 @@ const WorkflowRetireUnclaimed = `
       "post": {
         "tags": ["admin"],
         "summary": "Retire unclaimed workflow work items",
-        "description": "Moves at most 100 never-claimed pending workflow work items (status pending, attempt_count 0, no current claim) of one deconfigured collector instance to failed_terminal with the operator-retired failure class. The response count includes only rows transitioned by this call; a repeat call retires the residue or nothing. An unknown instance fails closed with 404; a still-configured instance fails closed with 409 and a deny audit event, naming the instance. A 503 means the admin store is not configured on this API instance.",
+        "description": "Moves at most 100 never-claimed pending workflow work items (status pending, attempt_count 0, no current claim) of one deconfigured collector instance to failed_terminal with the operator-retired failure class. The response count includes only rows transitioned by this call; a repeat call retires the residue or nothing. An unknown instance fails closed with 404; a still-configured instance fails closed with 409 and a deny audit event, naming the instance. A 503 means the admin store is not configured on this API instance. Unknown body fields are rejected.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["collector_kind", "collector_instance_id"],
                 "properties": {
                   "collector_kind": {"type": "string"},

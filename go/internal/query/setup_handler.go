@@ -95,7 +95,7 @@ func (h *SetupHandler) handleClaim(w http.ResponseWriter, r *http.Request) {
 	}
 	var req setupClaimRequest
 	if err := ReadJSON(r, &req); err != nil {
-		WriteError(w, http.StatusBadRequest, "invalid setup claim request")
+		WriteError(w, http.StatusBadRequest, "invalid setup claim request"+UnknownFieldSuffix(err))
 		return
 	}
 	ok, err := h.Store.VerifyBootstrapCredential(r.Context(), req.Username, req.Password)
@@ -122,7 +122,7 @@ func (h *SetupHandler) handleCreateAdmin(w http.ResponseWriter, r *http.Request)
 	}
 	var req setupAdminRequest
 	if err := ReadJSON(r, &req); err != nil {
-		WriteError(w, http.StatusBadRequest, "invalid setup admin request")
+		WriteError(w, http.StatusBadRequest, "invalid setup admin request"+UnknownFieldSuffix(err))
 		return
 	}
 	if err := validateSetupNewPassword(req.NewPassword); err != nil {

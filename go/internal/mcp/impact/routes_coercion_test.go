@@ -122,7 +122,9 @@ func TestRouteDoesNotAliasCallerImpactArguments(t *testing.T) {
 		}
 	}
 
-	args := routecontract.Arguments{"from": "svc-a", "to": "svc-b"}
+	// Declared fields only: the tool schema is closed and the handler
+	// strict-decodes, so an undeclared key answers 400 at the route.
+	args := routecontract.Arguments{"source": "svc-a", "target": "svc-b"}
 	request, handled := Route("explain_dependency_path", args)
 	if !handled {
 		t.Fatal("Route(explain_dependency_path) handled = false, want true")
@@ -131,8 +133,8 @@ func TestRouteDoesNotAliasCallerImpactArguments(t *testing.T) {
 	if !ok {
 		t.Fatalf("body type = %T, want map[string]any", request.Body)
 	}
-	body["from"] = "mutated"
-	if got := args["from"]; got != "mutated" {
-		t.Fatalf("explain_dependency_path body no longer aliases the caller's map: args[from] = %#v; this pass-through is the pre-extraction contract and changing it changes the wire body", got)
+	body["source"] = "mutated"
+	if got := args["source"]; got != "mutated" {
+		t.Fatalf("explain_dependency_path body no longer aliases the caller's map: args[source] = %#v; this pass-through is the pre-extraction contract and changing it changes the wire body", got)
 	}
 }

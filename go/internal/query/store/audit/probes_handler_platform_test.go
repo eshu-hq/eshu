@@ -25,15 +25,15 @@ func platformHandlerProbes() []handlerProbe {
 	}
 	const impactRoot = "/api/v0/impact/"
 	return []handlerProbe{
-		route("platform_impact.blast_radius", "repository target", impactRoot+"blast-radius", `{"target":"svc","target_type":"repository","repo_id":"repository:r"}`, impactMount),
-		route("platform_impact.change_surface", "by target", impactRoot+"change-surface", `{"target":"svc","repo_id":"repository:r"}`, impactMount),
+		route("platform_impact.blast_radius", "repository target", impactRoot+"blast-radius", `{"target":"svc","target_type":"repository"}`, impactMount),
+		route("platform_impact.change_surface", "by target", impactRoot+"change-surface", `{"target":"svc"}`, impactMount),
 		route("platform_impact.change_surface", "investigate by service", impactRoot+"change-surface/investigate", `{"service_name":"svc"}`, impactMount),
 		route("platform_impact.pre_change", "by service", impactRoot+"pre-change", `{"service_name":"svc","repo_id":"repository:r"}`, impactMount),
 		route("platform_impact.developer_change_plan", "by service", impactRoot+"developer-change-plan", `{"service_name":"svc","repo_id":"repository:r"}`, impactMount),
 		route("platform_impact.contract_impact", "by service", impactRoot+"contracts", `{"service_name":"svc","repo_id":"repository:r"}`, impactMount),
 		route("platform_impact.entity_map", "map from", impactRoot+"entity-map", `{"from":"e","repo_id":"repository:r"}`, impactMount),
-		route("platform_impact.resource_investigation", "by query", impactRoot+"resource-investigation", `{"query":"q","repo_id":"repository:r"}`, impactMount),
-		route("platform_impact.resource_to_code", "from entity", impactRoot+"trace-resource-to-code", `{"start":"e","repo_id":"repository:r"}`, impactMount),
+		route("platform_impact.resource_investigation", "by query", impactRoot+"resource-investigation", `{"query":"q"}`, impactMount),
+		route("platform_impact.resource_to_code", "from entity", impactRoot+"trace-resource-to-code", `{"start":"e"}`, impactMount),
 		route("platform_impact.dependency_path", "source and target", impactRoot+"explain-dependency-path", `{"source":"a","target":"b"}`, impactMount),
 		route("code_to_cloud.trace_exposure_path", "by source", impactRoot+"trace-exposure-path", `{"source":"a","repo_id":"repository:r"}`, impactMount),
 		route("platform_impact.environment_compare", "two environments", "/api/v0/compare/environments", `{"workload_id":"w","left":"a","right":"b"}`, compareMount),

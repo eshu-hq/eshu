@@ -83,3 +83,63 @@ func TestEvidenceCitationToolAdvertisesInputHandleCap(t *testing.T) {
 		t.Fatalf("handles.maxItems = %#v, want %#v", got, want)
 	}
 }
+
+// TestEvidenceCitationToolHandlesItemsClosed pins the handles[] item
+// object (#11766 review, PR #12278): content.Route forwards handles
+// verbatim to POST /api/v0/evidence/citations, whose handler
+// strict-decodes []evidence.EvidenceCitationHandle
+// (querycontract/evidence/citation_handle.go), so an undeclared key
+// inside a handle answers 400. The published items object must
+// declare additionalProperties:false with exactly the nine decoded
+// handle fields, including confidence, which an earlier schema
+// omitted while the handler accepts it.
+func TestEvidenceCitationToolHandlesItemsClosed(t *testing.T) {
+	t.Parallel()
+
+	var tool *ToolDefinition
+	for _, candidate := range contentTools() {
+		if candidate.Name == "build_evidence_citation_packet" {
+			tool = &candidate
+			break
+		}
+	}
+	if tool == nil {
+		t.Fatal("build_evidence_citation_packet tool is not registered")
+	}
+	schema, ok := tool.InputSchema.(map[string]any)
+	if !ok {
+		t.Fatalf("InputSchema type = %T, want map", tool.InputSchema)
+	}
+	properties, ok := schema["properties"].(map[string]any)
+	if !ok {
+		t.Fatalf("properties type = %T, want map", schema["properties"])
+	}
+	handles, ok := properties["handles"].(map[string]any)
+	if !ok {
+		t.Fatalf("handles schema type = %T, want map", properties["handles"])
+	}
+	items, ok := handles["items"].(map[string]any)
+	if !ok {
+		t.Fatalf("handles items type = %T, want map", handles["items"])
+	}
+	if got := items["additionalProperties"]; got != false {
+		t.Errorf("handles items additionalProperties = %#v, want false (handler strict-decodes []EvidenceCitationHandle)", got)
+	}
+	itemProps, ok := items["properties"].(map[string]any)
+	if !ok {
+		t.Fatalf("handles items properties type = %T, want map", items["properties"])
+	}
+	for _, want := range []string{"kind", "repo_id", "relative_path", "entity_id", "evidence_family", "reason", "start_line", "end_line", "confidence"} {
+		if _, ok := itemProps[want]; !ok {
+			t.Errorf("handles items missing property %q (EvidenceCitationHandle field)", want)
+		}
+	}
+	if got, want := len(itemProps), 9; got != want {
+		t.Errorf("handles items property count = %d, want %d (exactly the EvidenceCitationHandle fields)", got, want)
+	}
+	if confidence, ok := itemProps["confidence"].(map[string]any); ok {
+		if got := confidence["type"]; got != "number" {
+			t.Errorf("handles items confidence type = %#v, want number (EvidenceCitationHandle.Confidence float64)", got)
+		}
+	}
+}

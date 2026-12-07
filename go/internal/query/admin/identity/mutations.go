@@ -173,7 +173,7 @@ func (h *MutationHandler) handleGrantRoleAssignment(w http.ResponseWriter, r *ht
 	var req roleAssignmentRequest
 	if err := querycontract.ReadJSON(r, &req); err != nil {
 		h.audit(r, eventType, governanceaudit.DecisionDenied, "role_assignment_invalid_request", "")
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid role assignment request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid role assignment request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	userID := strings.TrimSpace(req.UserID)
@@ -240,7 +240,7 @@ func (h *MutationHandler) handleRevokeRoleAssignment(w http.ResponseWriter, r *h
 	var req roleAssignmentRequest
 	if err := querycontract.ReadJSON(r, &req); err != nil {
 		h.audit(r, eventType, governanceaudit.DecisionDenied, "role_assignment_invalid_request", "")
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid role assignment request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid role assignment request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	userID := strings.TrimSpace(req.UserID)
@@ -297,7 +297,7 @@ func (h *MutationHandler) handleCreateIdPGroupMapping(w http.ResponseWriter, r *
 	var req idPGroupMappingRequest
 	if err := querycontract.ReadJSON(r, &req); err != nil {
 		h.audit(r, eventType, governanceaudit.DecisionDenied, "idp_group_mapping_invalid_request", "")
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid idp group mapping request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid idp group mapping request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	providerConfigID := strings.TrimSpace(req.ProviderConfigID)

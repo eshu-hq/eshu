@@ -61,7 +61,7 @@ const SignInPolicy = `
       "patch": {
         "tags": ["auth"],
         "summary": "Update the tenant's sign-in policy",
-        "description": "All-scopes admin route. Every field is optional; an absent field leaves the current value unchanged. Setting require_sso=true is guarded: it is rejected with 400 unless the tenant has at least one provider config with a passing connection test AND at least one admin has completed at least one SSO sign-in. Break-glass local admin sign-in (POST /api/v0/auth/local/login, evaluated the same way regardless of the console's /login?local=1 UI hint) always stays reachable regardless of require_sso, so this guardrail cannot lock a tenant out of its own dashboard. Emits a governance audit event for every allowed and denied attempt, including a guardrail rejection.",
+        "description": "All-scopes admin route. Every field is optional; an absent field leaves the current value unchanged. Setting require_sso=true is guarded: it is rejected with 400 unless the tenant has at least one provider config with a passing connection test AND at least one admin has completed at least one SSO sign-in. Break-glass local admin sign-in (POST /api/v0/auth/local/login, evaluated the same way regardless of the console's /login?local=1 UI hint) always stays reachable regardless of require_sso, so this guardrail cannot lock a tenant out of its own dashboard. Emits a governance audit event for every allowed and denied attempt, including a guardrail rejection. Unknown body fields are rejected.",
         "operationId": "updateAdminSignInPolicy",
         "x-scoped-token-support": true,
         "requestBody": {

@@ -3,6 +3,10 @@
 The admin proof reads served from fixture stores by the external proof
 consumer (Refs eshu-hq/eshu-api#456).
 
+Every query body is strictly decoded: an unknown field answers 400 naming
+the field and trailing data after the request object answers 400, so a misspelled
+narrowing field can never silently widen a query (#11766).
+
 Layout:
 
 - `types.go` — the 7-method `ReadStore` port (`ListWorkItems`,

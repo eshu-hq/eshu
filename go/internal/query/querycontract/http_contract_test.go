@@ -81,6 +81,28 @@ func TestReadJSON(t *testing.T) {
 	}
 }
 
+// TestReadJSONRejectsUnknownFieldAndTrailingData proves strict decoding:
+// an undeclared field and a second JSON value both fail closed with the
+// offending input named, mirroring the reindex precedent (#11766).
+func TestReadJSONRejectsUnknownFieldAndTrailingData(t *testing.T) {
+	t.Parallel()
+
+	typo := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(`{"limit":5,"limt":5}`))
+	var value struct {
+		Limit int `json:"limit"`
+	}
+	if err := ReadJSON(typo, &value); err == nil {
+		t.Fatal("unknown field decoded without error, want a failure")
+	} else if !strings.Contains(err.Error(), "limt") {
+		t.Fatalf("unknown-field error = %q, want it to name limt", err.Error())
+	}
+
+	trailing := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(`{"limit":5} {}`))
+	if err := ReadJSON(trailing, &value); err == nil {
+		t.Fatal("trailing data decoded without error, want a failure")
+	}
+}
+
 // TestQueryParamHelpers proves trimming with the int default fallback.
 func TestQueryParamHelpers(t *testing.T) {
 	t.Parallel()
@@ -580,5 +602,36 @@ func TestAppendReasonAndFilterNullRelationships(t *testing.T) {
 	}
 	if got := FilterNullRelationships("nope"); got != nil {
 		t.Fatalf("scalar filter = %#v, want nil", got)
+	}
+}
+
+// TestUnknownFieldSuffix proves the suffix names only an unknown field and
+// stays empty for every other decode error, so a fixed operator message can
+// append it without ever echoing a request value (#11766).
+func TestUnknownFieldSuffix(t *testing.T) {
+	t.Parallel()
+	var v struct {
+		Name string `json:"name"`
+	}
+	err := ReadJSON(httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(`{"name":"s3cr3t","nme":"x"}`)), &v)
+	if err == nil {
+		t.Fatal("want unknown field error")
+	}
+	suffix := UnknownFieldSuffix(err)
+	if !strings.Contains(suffix, `"nme"`) {
+		t.Fatalf("suffix = %q, want it to name nme", suffix)
+	}
+	if strings.Contains(suffix, "s3cr3t") {
+		t.Fatalf("suffix leaks a request value: %q", suffix)
+	}
+	err = ReadJSON(httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(`{"name":42}`)), &v)
+	if err == nil {
+		t.Fatal("want type error")
+	}
+	if got := UnknownFieldSuffix(err); got != "" {
+		t.Fatalf("type error suffix = %q, want empty", got)
+	}
+	if got := UnknownFieldSuffix(nil); got != "" {
+		t.Fatalf("nil suffix = %q, want empty", got)
 	}
 }

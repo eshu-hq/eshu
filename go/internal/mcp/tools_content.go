@@ -47,7 +47,7 @@ func contentTools() []ToolDefinition {
 					},
 				},
 				"required":             []string{"repo_id", "relative_path", "start_line", "end_line"},
-				"additionalProperties": true,
+				"additionalProperties": false,
 			},
 		},
 		{
@@ -83,7 +83,8 @@ func contentTools() []ToolDefinition {
 						"description": "Evidence handles returned by story, investigation, search, or drilldown tools.",
 						"maxItems":    500,
 						"items": map[string]any{
-							"type": "object",
+							"type":                 "object",
+							"additionalProperties": false,
 							"properties": map[string]any{
 								"kind": map[string]any{
 									"type":        "string",
@@ -117,6 +118,12 @@ func contentTools() []ToolDefinition {
 								"end_line": map[string]any{
 									"type":        "integer",
 									"description": "Optional ending line for file citations.",
+								},
+								"confidence": map[string]any{
+									"type":        "number",
+									"minimum":     0,
+									"maximum":     1,
+									"description": "Optional caller-supplied confidence carried through onto the hydrated citation.",
 								},
 							},
 						},
@@ -174,8 +181,9 @@ func contentTools() []ToolDefinition {
 						"description": "Optional per-request work budget in milliseconds for a file search with no repository filter; omitted uses the configured server budget. Refused on scoped searches.",
 					},
 					"cursor": map[string]any{
-						"type":        "object",
-						"description": "Resume a search with no repo_ids after this key: pass partial.cursor from a previous partial reply. Refused when repo_ids is set, and refused when it carries start_line or entity_id (a search_entity_content cursor).",
+						"type":                 "object",
+						"additionalProperties": false,
+						"description":          "Resume a search with no repo_ids after this key: pass partial.cursor from a previous partial reply. Refused when repo_ids is set, and refused when it carries start_line or entity_id (a search_entity_content cursor).",
 						"properties": map[string]any{
 							"repo_id":       map[string]any{"type": "string"},
 							"relative_path": map[string]any{"type": "string"},
@@ -223,8 +231,9 @@ func contentTools() []ToolDefinition {
 						"maximum":     10000,
 					},
 					"cursor": map[string]any{
-						"type":        "object",
-						"description": "Resume a search with no repo_ids after this entity key: pass partial.cursor from a previous partial reply. Refused when repo_ids is set, and refused when it has no entity_id (a search_file_content cursor).",
+						"type":                 "object",
+						"additionalProperties": false,
+						"description":          "Resume a search with no repo_ids after this entity key: pass partial.cursor from a previous partial reply. Refused when repo_ids is set, and refused when it has no entity_id (a search_file_content cursor).",
 						"properties": map[string]any{
 							"repo_id":       map[string]any{"type": "string"},
 							"relative_path": map[string]any{"type": "string"},
@@ -256,7 +265,7 @@ func dockerfileInstallTool() ToolDefinition {
 				"repo_id":  map[string]any{"type": "string", "description": "Optional repository selector"},
 				"repo_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional repository selectors"},
 				"limit":    map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 10},
-				"cursor": map[string]any{"type": "object", "description": "Full next_cursor from the prior page", "properties": map[string]any{
+				"cursor": map[string]any{"type": "object", "additionalProperties": false, "description": "Full next_cursor from the prior page", "properties": map[string]any{
 					"basis": map[string]any{"type": "string"}, "repo_id": map[string]any{"type": "string"}, "relative_path": map[string]any{"type": "string"}, "start_line": map[string]any{"type": "integer"}, "entity_id": map[string]any{"type": "string"},
 				}},
 			},

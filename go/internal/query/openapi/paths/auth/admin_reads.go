@@ -60,7 +60,7 @@ const AdminReads = `
       "post": {
         "tags": ["auth"],
         "summary": "Grant a membership-role assignment",
-        "description": "All-scopes admin route that idempotently activates a membership-role assignment for a user within the caller's own tenant/workspace. The role must exist and be active in the tenant. A repeated grant converges on one row. Optional workspace_id must match the caller's workspace. Emits a governance audit event.",
+        "description": "All-scopes admin route that idempotently activates a membership-role assignment for a user within the caller's own tenant/workspace. The role must exist and be active in the tenant. A repeated grant converges on one row. Optional workspace_id must match the caller's workspace. Emits a governance audit event. Unknown body fields are rejected.",
         "operationId": "grantAdminRoleAssignment",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -69,6 +69,7 @@ const AdminReads = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["user_id", "role_id"],
                 "properties": {
                   "user_id": {"type": "string"},
@@ -263,7 +264,7 @@ const AdminReads = `
       "post": {
         "tags": ["auth"],
         "summary": "Create an IdP group to role mapping",
-        "description": "All-scopes admin route that idempotently activates an external group to role mapping within the caller's own tenant/workspace. The provider config and role must exist and be active in the tenant. The raw external_group name is hashed server-side with the same hash the OIDC login path uses to read mappings and is never stored or returned; only the opaque 64-hex SHA-256 mapping_ref over the composite key is returned. Optional workspace_id must match the caller's workspace. Emits a governance audit event.",
+        "description": "All-scopes admin route that idempotently activates an external group to role mapping within the caller's own tenant/workspace. The provider config and role must exist and be active in the tenant. The raw external_group name is hashed server-side with the same hash the OIDC login path uses to read mappings and is never stored or returned; only the opaque 64-hex SHA-256 mapping_ref over the composite key is returned. Optional workspace_id must match the caller's workspace. Emits a governance audit event. Unknown body fields are rejected.",
         "operationId": "createAdminIdPGroupMapping",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -272,6 +273,7 @@ const AdminReads = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["provider_config_id", "external_group", "role_id"],
                 "properties": {
                   "provider_config_id": {"type": "string"},

@@ -45,7 +45,7 @@ const suppressionMutation = `
                   "scope": {
                     "type": "object",
                     "additionalProperties": false,
-                    "description": "At least one discoverable identity anchor is required: cve_id, advisory_id, package_id, purl, repository_id, or subject_digest. evidence_path, environment, workload_id, and service_id may narrow an anchored suppression but cannot stand alone.",
+                    "description": "At least one discoverable identity anchor is required: cve_id, advisory_id, package_id, purl, repository_id, or subject_digest. evidence_path, environment, workload_id, workload_repository_id, and service_id may narrow an anchored suppression but cannot stand alone.",
                     "properties": {
                       "cve_id": {"type": "string"},
                       "advisory_id": {"type": "string"},
@@ -60,6 +60,10 @@ const suppressionMutation = `
                       "workload_id": {
                         "type": "string",
                         "description": "Optional workload identity conjunct; narrows a suppression with a discoverable identity anchor."
+                      },
+                      "workload_repository_id": {
+                        "type": "string",
+                        "description": "Optional repository that defines the workload workload_id names; a handle-form workload_id resolves inside this repository when present (vulnerabilitysuppressionv1.Scope.WorkloadRepositoryID)."
                       },
                       "service_id": {
                         "type": "string",

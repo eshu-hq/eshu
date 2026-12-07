@@ -68,7 +68,7 @@ func (h *IdentityHandler) handleBootstrap(w http.ResponseWriter, r *http.Request
 	}
 	var req localIdentityBootstrapRequest
 	if err := querycontract.ReadJSON(r, &req); err != nil {
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity bootstrap request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity bootstrap request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	now := h.now()
@@ -121,7 +121,7 @@ func (h *IdentityHandler) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	var req localIdentityLoginRequest
 	if err := querycontract.ReadJSON(r, &req); err != nil {
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity login request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity login request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	now := h.now()
@@ -199,7 +199,7 @@ func (h *IdentityHandler) handleCreateInvitation(w http.ResponseWriter, r *http.
 	}
 	var req localIdentityInvitationRequest
 	if err := querycontract.ReadJSON(r, &req); err != nil {
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity invitation request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity invitation request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	now := h.now()
@@ -255,7 +255,7 @@ func (h *IdentityHandler) handleAcceptInvitation(w http.ResponseWriter, r *http.
 	}
 	var req localIdentityAcceptInvitationRequest
 	if err := querycontract.ReadJSON(r, &req); err != nil {
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity invitation acceptance request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity invitation acceptance request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	passwordHash, err := h.hashPassword(req.Password)
@@ -299,7 +299,7 @@ func (h *IdentityHandler) handleResetPassword(w http.ResponseWriter, r *http.Req
 	}
 	var req localIdentityPasswordResetRequest
 	if err := querycontract.ReadJSON(r, &req); err != nil {
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity password reset request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity password reset request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	passwordHash, err := h.hashPassword(req.Password)
@@ -338,7 +338,7 @@ func (h *IdentityHandler) handleRotatePassword(w http.ResponseWriter, r *http.Re
 	}
 	var req localIdentityPasswordRotationRequest
 	if err := querycontract.ReadJSON(r, &req); err != nil {
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity password rotation request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity password rotation request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	passwordHash, err := h.hashPassword(req.NewPassword)
@@ -400,7 +400,7 @@ func (h *IdentityHandler) handleResetMFA(w http.ResponseWriter, r *http.Request)
 	}
 	var req localIdentityMFAResetRequest
 	if err := querycontract.ReadJSON(r, &req); err != nil {
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity mfa reset request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity mfa reset request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	reset := IdentityMFAReset{

@@ -38,6 +38,7 @@ const RuntimeDrift = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "scope_id": {"type": "string", "description": "Canonical ingestion scope, for example cloud-scope:gcp:project-synthetic."},
                   "account_id": {"type": "string", "description": "Alias for scope_id (AWS account scope)."},

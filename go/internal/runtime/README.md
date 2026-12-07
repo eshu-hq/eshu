@@ -178,6 +178,10 @@ ComposeLifecycles in `internal/app` chains multiple Lifecycle values
   (POST), `/admin/refinalize` (POST), and
   `/admin/replay-collector-generations` (POST) on the admin mux; delegates to
   `recovery.Handler`; replaces the Python write-plane admin surface.
+  Request bodies use a closed field set (#11766): an unknown field answers
+  400 naming the field and trailing data after the request object answers
+  400, matching `querycontract.ReadJSON` through the local
+  `decodeStrictJSONBody` (the runtime must not import the query plane).
   Failure answers: a bad request body is 400; a filter rejection keeps its
   caller-actionable text with 422; a store failure answers the fixed message
   `replay failed` / `collector generation replay failed` / `refinalize failed`

@@ -206,6 +206,7 @@ const Routes = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "subject": {"type": "object"},
                   "question": {"type": "string"},
@@ -215,6 +216,7 @@ const Routes = `
                     "maxItems": 500,
                     "items": {
                       "type": "object",
+                      "additionalProperties": false,
                       "properties": {
                         "kind": {"type": "string", "enum": ["file", "entity"]},
                         "repo_id": {"type": "string"},

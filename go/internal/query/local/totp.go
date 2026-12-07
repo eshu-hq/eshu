@@ -79,7 +79,7 @@ func (h *IdentityHandler) handleBeginTOTPEnrollment(w http.ResponseWriter, r *ht
 	}
 	var req localIdentityTOTPBeginRequest
 	if err := readOptionalTOTPBeginRequest(r, &req); err != nil {
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid totp enrollment request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid totp enrollment request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	userID, found, err := h.Store.ResolveLocalIdentityUserID(r.Context(), authCtx.SubjectIDHash)
@@ -146,7 +146,7 @@ func (h *IdentityHandler) handleConfirmTOTPEnrollment(w http.ResponseWriter, r *
 	}
 	var req localIdentityTOTPConfirmRequest
 	if err := querycontract.ReadJSON(r, &req); err != nil {
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid totp confirm request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid totp confirm request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	userID, found, err := h.Store.ResolveLocalIdentityUserID(r.Context(), authCtx.SubjectIDHash)
@@ -182,11 +182,15 @@ func readOptionalTOTPBeginRequest(r *http.Request, req *localIdentityTOTPBeginRe
 	}
 	defer func() { _ = r.Body.Close() }()
 	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
 	if err := dec.Decode(req); err != nil {
 		if errors.Is(err, io.EOF) {
 			return nil
 		}
 		return err
+	}
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return errors.New("invalid JSON: unexpected trailing data after the request object")
 	}
 	return nil
 }

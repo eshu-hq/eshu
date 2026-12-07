@@ -20,6 +20,7 @@ const Content = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["repo_id", "relative_path"],
                 "properties": {
                   "repo_id": {"type": "string"},
@@ -59,6 +60,7 @@ const Content = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["repo_id", "relative_path", "start_line", "end_line"],
                 "properties": {
                   "repo_id": {"type": "string"},
@@ -100,6 +102,7 @@ const Content = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["entity_id"],
                 "properties": {
                   "entity_id": {"type": "string"}
@@ -138,6 +141,7 @@ const Content = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "anyOf": [
                   {"required": ["query"]},
                   {"required": ["pattern"]}
@@ -159,6 +163,7 @@ const Content = `
                   "budget_ms": {"type": "integer", "minimum": 100, "maximum": 10000, "description": "Optional per-request work budget in milliseconds for searches with no repository filter. Omitted uses ESHU_CONTENT_SEARCH_BUDGET_MS. Refused (400) when the search is scoped."},
                   "cursor": {
                     "type": "object",
+                    "additionalProperties": false,
                     "description": "Resumes a search with no repository filter strictly after this key. Use the cursor of a previous partial result. Refused (400) on any search that has a repository filter, and refused (400) when it carries start_line or entity_id: that is an entity search cursor, and the file search resumes from repo_id and relative_path only.",
                     "properties": {
                       "repo_id": {"type": "string"},
@@ -234,6 +239,7 @@ const Content = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "anyOf": [
                   {"required": ["query"]},
                   {"required": ["pattern"]}
@@ -254,6 +260,7 @@ const Content = `
                   "offset": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000},
                   "cursor": {
                     "type": "object",
+                    "additionalProperties": false,
                     "description": "Resumes a search with no repository filter strictly after this entity key. Use the cursor of a previous partial result. Refused (400) on any search that has a repository filter, and refused (400) when it has no entity_id: a file search cursor names no entity, and several entities share one file.",
                     "properties": {
                       "repo_id": {"type": "string"},
@@ -297,13 +304,14 @@ const Content = `
           "required": true,
           "content": {"application/json": {"schema": {
             "type": "object",
+            "additionalProperties": false,
             "required": ["package"],
             "properties": {
               "package": {"type": "string", "description": "Exact declared install name"},
               "repo_id": {"type": "string"},
               "repo_ids": {"type": "array", "items": {"type": "string"}},
               "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10},
-              "cursor": {"type": "object", "required": ["basis", "repo_id", "relative_path", "start_line", "entity_id"], "properties": {
+              "cursor": {"type": "object", "additionalProperties": false, "required": ["basis", "repo_id", "relative_path", "start_line", "entity_id"], "properties": {
                 "basis": {"type": "string"}, "repo_id": {"type": "string"}, "relative_path": {"type": "string"},
                 "start_line": {"type": "integer"}, "entity_id": {"type": "string"}
               }}
@@ -371,7 +379,7 @@ const Content = `
         "operationId": "searchPHPConfiguration",
         "x-scoped-token-support": true,
         "requestBody": {"required": true, "content": {"application/json": {"schema": {
-          "type": "object", "oneOf": [{"required": ["directive"]}, {"required": ["mode"]}],
+          "type": "object", "additionalProperties": false, "oneOf": [{"required": ["directive"]}, {"required": ["mode"]}],
           "properties": {
             "directive": {"type": "string", "maxLength": 128},
             "mode": {"type": "string", "enum": ["mod_php", "php-fpm"]},

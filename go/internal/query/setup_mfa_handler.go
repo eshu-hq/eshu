@@ -51,7 +51,7 @@ func (h *SetupHandler) handleCompleteMFA(w http.ResponseWriter, r *http.Request)
 	}
 	var req setupMFARequest
 	if err := ReadJSON(r, &req); err != nil {
-		WriteError(w, http.StatusBadRequest, "invalid setup mfa request")
+		WriteError(w, http.StatusBadRequest, "invalid setup mfa request"+UnknownFieldSuffix(err))
 		return
 	}
 	owner, ok := h.verifyAndResolveOwner(w, r, req.Username, req.Password, "mfa")

@@ -50,7 +50,7 @@ const AdminProviderConfigs = `
       "post": {
         "tags": ["auth"],
         "summary": "Create a DB-backed identity provider config",
-        "description": "All-scopes admin route that creates a new draft provider config with one active revision carrying the sealed secret. client_secret (oidc) or sp_private_key/sp_certificate (saml) are write-only: never echoed back, never logged. The provider cannot be enabled until it passes a test-connection call. Emits a governance audit event.",
+        "description": "All-scopes admin route that creates a new draft provider config with one active revision carrying the sealed secret. client_secret (oidc) or sp_private_key/sp_certificate (saml) are write-only: never echoed back, never logged. The provider cannot be enabled until it passes a test-connection call. Emits a governance audit event. Unknown body fields are rejected.",
         "operationId": "createAdminProviderConfig",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -105,7 +105,7 @@ const AdminProviderConfigs = `
       "post": {
         "tags": ["auth"],
         "summary": "Update an identity provider config, creating a new active revision",
-        "description": "All-scopes admin route. Every change creates a new audited revision superseding the current one. The full secret must be resupplied on every update — write-only secrets are never carried forward automatically (the AAD binds each sealed envelope to its own revision id specifically to prevent that). Emits a governance audit event.",
+        "description": "All-scopes admin route. Every change creates a new audited revision superseding the current one. The full secret must be resupplied on every update — write-only secrets are never carried forward automatically (the AAD binds each sealed envelope to its own revision id specifically to prevent that). Emits a governance audit event. Unknown body fields are rejected.",
         "operationId": "updateAdminProviderConfig",
         "x-scoped-token-support": true,
         "parameters": [{"name": "provider_config_id", "in": "path", "required": true, "schema": {"type": "string"}}],
@@ -185,7 +185,7 @@ const AdminProviderConfigs = `
       "post": {
         "tags": ["auth"],
         "summary": "Revert a provider config to a prior revision",
-        "description": "All-scopes admin route. Activates a prior revision, restoring its sealed secret automatically (no secret is transmitted or re-entered). Idempotent: reverting to the already-active revision is a safe no-op. Emits a governance audit event.",
+        "description": "All-scopes admin route. Activates a prior revision, restoring its sealed secret automatically (no secret is transmitted or re-entered). Idempotent: reverting to the already-active revision is a safe no-op. Emits a governance audit event. Unknown body fields are rejected.",
         "operationId": "revertAdminProviderConfig",
         "x-scoped-token-support": true,
         "parameters": [{"name": "provider_config_id", "in": "path", "required": true, "schema": {"type": "string"}}],
@@ -195,6 +195,7 @@ const AdminProviderConfigs = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["revision_id"],
                 "properties": {"revision_id": {"type": "string"}}
               }

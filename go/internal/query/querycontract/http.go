@@ -5,7 +5,9 @@ package querycontract
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -96,16 +98,42 @@ func WriteContractError(
 	WriteError(w, status, message)
 }
 
-// ReadJSON decodes one request body and closes it.
+// ReadJSON decodes one request body and closes it. Unknown fields and
+// trailing data fail closed so a misspelled narrowing field can never
+// silently widen a mutation or a query; an unknown field is named in the
+// error, while trailing data is rejected without naming a field.
 func ReadJSON(r *http.Request, value any) error {
 	if r.Body == nil {
 		return fmt.Errorf("request body is required")
 	}
 	defer func() { _ = r.Body.Close() }()
-	if err := json.NewDecoder(r.Body).Decode(value); err != nil {
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(value); err != nil {
 		return fmt.Errorf("invalid JSON: %w", err)
 	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return errors.New("invalid JSON: unexpected trailing data after the request object")
+	}
 	return nil
+}
+
+// UnknownFieldSuffix returns ": json: unknown field \"...\"" when err wraps
+// a strict-decode unknown-field error, and "" otherwise. Handlers whose 400
+// keeps a fixed operator message (identity and provider-config mutations,
+// local-identity, setup, TOTP and api-token handlers, and the
+// browser-session context switch, whose bodies can carry secrets) append
+// it so the answer still names the misspelled field. A Go unknown-field error carries only the field name,
+// never a request value, so the suffix cannot echo a secret; every other
+// decode error (syntax, type mismatch) yields "" and the fixed message
+// stands alone.
+func UnknownFieldSuffix(err error) string {
+	for e := err; e != nil; e = errors.Unwrap(e) {
+		if strings.HasPrefix(e.Error(), "json: unknown field ") {
+			return ": " + e.Error()
+		}
+	}
+	return ""
 }
 
 // QueryParam returns one trimmed query parameter.

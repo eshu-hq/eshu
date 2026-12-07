@@ -6,6 +6,7 @@ package openapi
 const componentsLocalIdentity = `
       "LocalIdentityBootstrapRequest": {
         "type": "object",
+        "additionalProperties": false,
         "required": ["tenant_id", "workspace_id", "login_id", "password", "recovery_codes"],
         "properties": {
           "tenant_id": {"type": "string"},
@@ -20,6 +21,7 @@ const componentsLocalIdentity = `
       },
       "LocalIdentityLoginRequest": {
         "type": "object",
+        "additionalProperties": false,
         "required": ["login_id", "password"],
         "properties": {
           "login_id": {"type": "string"},
@@ -30,6 +32,7 @@ const componentsLocalIdentity = `
       },
       "LocalIdentityInvitationRequest": {
         "type": "object",
+        "additionalProperties": false,
         "properties": {
           "tenant_id": {"type": "string"},
           "workspace_id": {"type": "string"},
@@ -41,6 +44,7 @@ const componentsLocalIdentity = `
       },
       "LocalIdentityInvitationAcceptanceRequest": {
         "type": "object",
+        "additionalProperties": false,
         "required": ["invite_code", "login_id", "password"],
         "properties": {
           "invite_code": {"type": "string", "format": "password"},
@@ -54,6 +58,7 @@ const componentsLocalIdentity = `
       },
       "LocalIdentityPasswordRotationRequest": {
         "type": "object",
+        "additionalProperties": false,
         "required": ["login_id", "current_password", "new_password"],
         "properties": {
           "login_id": {"type": "string"},
@@ -65,6 +70,7 @@ const componentsLocalIdentity = `
       },
       "LocalIdentityBreakGlassRequest": {
         "type": "object",
+        "additionalProperties": false,
         "required": ["tenant_id", "workspace_id", "subject_id"],
         "properties": {
           "tenant_id": {"type": "string"},
@@ -77,6 +83,7 @@ const componentsLocalIdentity = `
       },
       "LocalIdentityAPITokenCreateRequest": {
         "type": "object",
+        "additionalProperties": false,
         "properties": {
           "token_class": {"type": "string", "enum": ["personal", "service_principal"], "default": "personal", "description": "Token class. Optional: defaults to personal when absent, per the token create handler."},
           "tenant_id": {"type": "string"},

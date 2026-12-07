@@ -20,6 +20,7 @@ const Symbols = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "anyOf": [
                   {"required": ["symbol"]},
                   {"required": ["query"]}
@@ -70,6 +71,7 @@ const Symbols = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "repo_id": {"type": "string", "description": "Optional repository selector (canonical ID, name, slug, or path). One of repo_id, file_path, language, entity_kind, or symbol is required."},
                   "language": {"type": "string", "description": "Optional language filter"},
@@ -147,6 +149,7 @@ const Symbols = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "query_type": {
                     "type": "string",
@@ -267,6 +270,7 @@ const Symbols = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["repo_id"],
                 "properties": {
                   "metric_type": {
@@ -337,6 +341,7 @@ const Symbols = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "anyOf": [
                   {"required": ["topic"]},
                   {"required": ["query"]}

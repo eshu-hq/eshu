@@ -4,6 +4,7 @@
 package impact
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -16,8 +17,13 @@ func (r *preChangeImpactRequest) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
 	}
+	// Strict-decode the alias: ReadJSON's DisallowUnknownFields does not
+	// reach inside a custom UnmarshalJSON, so without this an unknown field
+	// would be silently dropped (#11766).
 	var decoded preChangeImpactRequestAlias
-	if err := json.Unmarshal(data, &decoded); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&decoded); err != nil {
 		return err
 	}
 	*r = preChangeImpactRequest(decoded)

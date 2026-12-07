@@ -22,6 +22,7 @@ const Ask = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["question"],
                 "properties": {
                   "question": {

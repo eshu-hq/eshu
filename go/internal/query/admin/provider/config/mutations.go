@@ -170,7 +170,7 @@ func (h *MutationHandler) handleCreate(w http.ResponseWriter, r *http.Request) {
 	var body providerConfigWriteRequest
 	if err := querycontract.ReadJSON(r, &body); err != nil {
 		h.audit(r, eventType, governanceaudit.DecisionDenied, "provider_config_invalid_request", "")
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid provider config request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid provider config request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	built, err := buildProviderConfigWrite(body)
@@ -242,7 +242,7 @@ func (h *MutationHandler) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	var body providerConfigWriteRequest
 	if err := querycontract.ReadJSON(r, &body); err != nil {
 		h.audit(r, eventType, governanceaudit.DecisionDenied, "provider_config_invalid_request", "")
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid provider config request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid provider config request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	built, err := buildProviderConfigWrite(body)
@@ -299,7 +299,7 @@ func (h *MutationHandler) handleRevert(w http.ResponseWriter, r *http.Request) {
 	var body providerConfigRevertRequest
 	if err := querycontract.ReadJSON(r, &body); err != nil {
 		h.audit(r, eventType, governanceaudit.DecisionDenied, "provider_config_revert_invalid_request", "")
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid revert request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid revert request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	targetRevisionID := strings.TrimSpace(body.RevisionID)

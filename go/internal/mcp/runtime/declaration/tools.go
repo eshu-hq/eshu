@@ -24,16 +24,16 @@ func listTool() toolcontract.ToolDefinition {
 			"There is no effective-version view: every declaration is returned with its scope_dir (. at the repository root), so a root .nvmrc and a services/web/.nvmrc are separate rows. " +
 			"Rows are ordered by repo_id, relative_path, line_number, runtime and order_index. When truncated is true, pass next_cursor as cursor to continue. " +
 			"Use get_repo_context for one repository's declared-runtime summary.",
-		// The object stays open and length caps stay out of the schema: the
-		// router validator accepts a bool additionalProperties as an
-		// annotation (true is allow-all) but does not implement maxLength;
-		// the HTTP handler enforces both (DisallowUnknownFields plus the
-		// maxFilterLength/maxRepoIDLength/maxRepoIDs caps in
-		// go/internal/query/runtime/declaration/request.go). Sibling tools
-		// follow the same descriptions-plus-handler-validation split.
+		// The object is closed (additionalProperties:false) because the
+		// HTTP handler strict-decodes with DisallowUnknownFields, so an
+		// undeclared key answers 400 (#11766). Length caps stay out of the
+		// schema: the router validator does not implement maxLength; the
+		// handler enforces them (maxFilterLength/maxRepoIDLength/maxRepoIDs
+		// in go/internal/query/runtime/declaration/request.go). Sibling
+		// tools follow the same descriptions-plus-handler-validation split.
 		InputSchema: map[string]any{
 			"type":                 "object",
-			"additionalProperties": true,
+			"additionalProperties": false,
 			"properties": map[string]any{
 				"runtime": map[string]any{
 					"type":        "string",

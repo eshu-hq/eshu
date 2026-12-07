@@ -139,8 +139,12 @@ func TestAuthMiddlewareWithScopedTokensAllowsChangeSurfaceFamily(t *testing.T) {
 	for _, path := range []string{"/api/v0/impact/change-surface", "/api/v0/impact/change-surface/investigate"} {
 		t.Run(path, func(t *testing.T) {
 			t.Parallel()
-			key := "target"
-			body := `{"` + key + `":"repo-a","target_type":"repository","kind":"repository"}`
+			// The legacy route accepts the kind hint; investigate never
+			// declared it, so strict decoding (#11766) rejects it there.
+			body := `{"target":"repo-a","target_type":"repository"}`
+			if path == "/api/v0/impact/change-surface" {
+				body = `{"target":"repo-a","target_type":"repository","kind":"repository"}`
+			}
 			handler := &ImpactHandler{Neo4j: changeSurfaceRepositoryTargetGraph(t), Profile: ProfileLocalAuthoritative}
 			mux := http.NewServeMux()
 			handler.Mount(mux)

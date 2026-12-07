@@ -49,6 +49,11 @@ func WriteContractError(
 	querycontract.WriteContractError(w, r, status, message, errCode, capability, currentProfile, requiredProfile)
 }
 
+// UnknownFieldSuffix forwards to querycontract.UnknownFieldSuffix.
+func UnknownFieldSuffix(err error) string {
+	return querycontract.UnknownFieldSuffix(err)
+}
+
 // ReadJSON decodes a JSON request body into v.
 func ReadJSON(r *http.Request, v any) error {
 	return querycontract.ReadJSON(r, v)

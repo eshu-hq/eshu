@@ -134,17 +134,18 @@ func serveDeadIaC(t *testing.T, h *Handler, body []byte) *httptest.ResponseRecor
 }
 
 // paddedDeadIaCBody returns a valid dead-IaC request body of exactly size
-// bytes. The padding rides in an unknown field, which ReadJSON ignores, so
-// the only thing that differs between sizes is the byte count.
+// bytes. The padding is JSON whitespace before the closing brace, which the
+// strict decoder accepts, so the only thing that differs between sizes is
+// the byte count.
 func paddedDeadIaCBody(t *testing.T, repoID string, size int) []byte {
 	t.Helper()
-	prefix := fmt.Sprintf(`{"repo_id":%q,"pad":"`, repoID)
-	const suffix = `"}`
+	prefix := fmt.Sprintf(`{"repo_id":%q`, repoID)
+	const suffix = `}`
 	padding := size - len(prefix) - len(suffix)
 	if padding < 0 {
 		t.Fatalf("size %d is smaller than the request skeleton", size)
 	}
-	body := prefix + strings.Repeat("x", padding) + suffix
+	body := prefix + strings.Repeat(" ", padding) + suffix
 	if len(body) != size {
 		t.Fatalf("body is %d bytes, want %d", len(body), size)
 	}
@@ -207,18 +208,23 @@ func TestHandleDeadIaCRequestBodyBound(t *testing.T) {
 		}
 	})
 
-	// At the bound, ReadJSON's existing behavior is unchanged: it decodes the
-	// first value and ignores trailing bytes.
+	// At the bound the size check passes, but strict decoding (#11766) still
+	// rejects the non-JSON trailing bytes with the same invalid-JSON 400 and
+	// never reaches a store. (Before strict decoding this body was served;
+	// the byte bound itself is unchanged, as the at-bound case above proves.)
 	t.Run("trailing bytes at bound", func(t *testing.T) {
 		t.Parallel()
 		var listCalls int
 		h := &Handler{Content: smallDeadBoundsStore([]string{repoID}, &listCalls)}
 		rec := serveDeadIaC(t, h, deadIaCBodyWithTrailing(repoID, deadIaCRequestMaxBytes))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, want 200; body = %.200s", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400; body = %.200s", rec.Code, rec.Body.String())
 		}
-		if listCalls != 1 {
-			t.Fatalf("ListRepoFiles calls = %d, want 1", listCalls)
+		if !strings.Contains(rec.Body.String(), "invalid JSON") {
+			t.Fatalf("body = %.200s, want the invalid JSON 400", rec.Body.String())
+		}
+		if listCalls != 0 {
+			t.Fatalf("ListRepoFiles calls = %d, want 0 for a rejected body", listCalls)
 		}
 	})
 }
