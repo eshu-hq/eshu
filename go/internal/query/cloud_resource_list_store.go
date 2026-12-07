@@ -435,6 +435,9 @@ func (s *PostgresCloudResourceListStore) SummarizeCloudResources(ctx context.Con
 	if fetchLimit <= 0 {
 		fetchLimit = cloudResourceSummaryDefaultLimit
 	}
+	if filter.OwningRepoID != "" {
+		return s.summarizeCloudResourcesForOwningRepo(ctx, filter, fetchLimit)
+	}
 	queryFilter := filter
 	needOverrideAdjust := filter.ManagementOrigin != "" || filter.GroupBy == "management_origin"
 	if needOverrideAdjust {
@@ -442,15 +445,7 @@ func (s *PostgresCloudResourceListStore) SummarizeCloudResources(ctx context.Con
 	} else {
 		queryFilter.Limit = fetchLimit + 1
 	}
-	var matches cloudResourceFactMatches
-	if filter.OwningRepoID != "" {
-		var err error
-		matches, err = s.loadCloudResourceRepoMatches(ctx, filter.OwningRepoID, filter.Provider, filter.ResourceType, filter.AccountID, filter.AllScopes, filter.AllowedRepositoryIDs, filter.AllowedScopeIDs)
-		if err != nil {
-			return CloudResourceSummary{}, err
-		}
-	}
-	query, args := buildCloudResourceSummaryQueryWithMatches(queryFilter, matches)
+	query, args := buildCloudResourceSummaryQueryWithMatches(queryFilter, cloudResourceFactMatches{})
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return CloudResourceSummary{}, fmt.Errorf("summarize cloud resources: %w", err)
@@ -470,7 +465,7 @@ func (s *PostgresCloudResourceListStore) SummarizeCloudResources(ctx context.Con
 		return CloudResourceSummary{}, fmt.Errorf("iterate cloud resource summary: %w", err)
 	}
 	if needOverrideAdjust {
-		return s.applyCloudResourceSummaryOriginOverrides(ctx, filter, matches, summary, fetchLimit)
+		return s.applyCloudResourceSummaryOriginOverrides(ctx, filter, cloudResourceFactMatches{}, summary, fetchLimit)
 	}
 	if len(summary.Groups) > fetchLimit {
 		summary.Truncated = true

@@ -464,4 +464,167 @@ FROM generate_series(1, 2000) AS g`); err != nil {
 			500, 500,
 		)
 	})
+
+	// 8. Canonical owning_repo_id list/summary parity under conflicting identity vs drift/state/USES owners.
+	const (
+		uidOwnerConflict  = "uid-live-09-owner-conflict"
+		uidUsesOnly       = "uid-live-10-uses-only"
+		uidUsesOverridden = "uid-live-11-uses-overridden"
+
+		arnOwnerConflict  = "arn:aws:s3:::owner-conflict-live"
+		arnUsesOnly       = "arn:aws:ec2:us-east-1:123456789012:instance/i-uses-only-live"
+		arnUsesOverridden = "arn:aws:ec2:us-east-1:123456789012:instance/i-uses-overridden-live"
+	)
+	insertOwner(uidOwnerConflict, "aws_s3_bucket", "observed", arnOwnerConflict, "src-owner-conflict")
+	insertOwner(uidUsesOnly, "aws_ec2_instance", "observed", arnUsesOnly, "src-uses-only")
+	insertOwner(uidUsesOverridden, "aws_ec2_instance", "observed", arnUsesOverridden, "src-uses-overridden")
+	insertFact("src-owner-conflict", s3Scope, "gen-s3", "aws_resource", "aws", map[string]any{"resource_type": "aws_s3_bucket", "arn": arnOwnerConflict})
+	insertFact("src-uses-only", ec2Scope, "gen-ec2", "aws_resource", "aws", map[string]any{"resource_type": "aws_ec2_instance", "arn": arnUsesOnly})
+	insertFact("src-uses-overridden", ec2Scope, "gen-ec2", "aws_resource", "aws", map[string]any{"resource_type": "aws_ec2_instance", "arn": arnUsesOverridden})
+
+	// Canonical identity owner is repository:owner-a (with management_origin override to applied),
+	// while drift and state facts attribute the same ARN to repository:drift-b.
+	insertFact("id-owner-conflict", s3Scope, "gen-s3", "reducer_cloud_resource_identity", "aws", map[string]any{
+		"cloud_resource_uid": uidOwnerConflict,
+		"provider":           "aws",
+		"resource_type":      "aws_s3_bucket",
+		"account_id":         "123456789012",
+		"management_origin":  "applied",
+		"owning_repo_id":     "repository:owner-a",
+	})
+	insertFact("drift-owner-conflict", s3Scope, "gen-s3", "reducer_aws_cloud_runtime_drift_finding", "aws", map[string]any{
+		"arn":                             arnOwnerConflict,
+		"config_repo_id":                  "repository:drift-b",
+		"matched_terraform_state_address": "aws_s3_bucket.conflict",
+		"evidence": []map[string]any{
+			{"evidence_type": "terraform_config_resource", "scope_id": querycontract.GitRepositoryScopePrefix + "repository:drift-b", "key": "arn", "value": arnOwnerConflict},
+		},
+	})
+	insertFact("tsr-owner-conflict", stateScope, "gen-state", "terraform_state_resource", "terraform_state", map[string]any{
+		"address":        "aws_s3_bucket.conflict",
+		"type":           "aws_s3_bucket",
+		"config_repo_id": "repository:drift-b",
+		"attributes":     map[string]any{"arn": arnOwnerConflict},
+	})
+	// uidUsesOverridden has empty ledger owning_repo_id, identity owner repository:owner-a,
+	// and is supplied in ExtraOwningRepoUIDs for repository:drift-b.
+	insertFact("id-uses-overridden", ec2Scope, "gen-ec2", "reducer_cloud_resource_identity", "aws", map[string]any{
+		"cloud_resource_uid": uidUsesOverridden,
+		"provider":           "aws",
+		"resource_type":      "aws_ec2_instance",
+		"account_id":         "123456789012",
+		"owning_repo_id":     "repository:owner-a",
+	})
+
+	filteredListCount := func(repoID, origin string, extraUIDs []string) int {
+		t.Helper()
+		ids, err := store.ListCloudResourceIdentities(ctx, CloudResourceListPageFilter{
+			OwningRepoID:        repoID,
+			ManagementOrigin:    origin,
+			ExtraOwningRepoUIDs: extraUIDs,
+			Limit:               50,
+			AllScopes:           true,
+		})
+		if err != nil {
+			t.Fatalf("ListCloudResourceIdentities(%s, %s): %v", repoID, origin, err)
+		}
+		if len(ids) == 0 {
+			return 0
+		}
+		enr, err := store.EnrichCloudResources(ctx, ids, true, nil, nil)
+		if err != nil {
+			t.Fatalf("EnrichCloudResources(%s, %s): %v", repoID, origin, err)
+		}
+		extraSet := map[string]struct{}{}
+		for _, u := range extraUIDs {
+			extraSet[u] = struct{}{}
+		}
+		n := 0
+		for _, id := range ids {
+			owner := enr[id.UID].OwningRepoID
+			if owner == "" {
+				if _, ok := extraSet[id.UID]; ok {
+					owner = repoID
+				}
+			}
+			if owner == repoID {
+				n++
+			}
+		}
+		return n
+	}
+
+	// Without ExtraOwningRepoUIDs: drift/state on repository:drift-b loses to identity owner repository:owner-a -> BOTH 0.
+	if gotList := filteredListCount("repository:drift-b", "", nil); gotList != 0 {
+		t.Fatalf("filtered list(repository:drift-b, no extra) = %d, want 0", gotList)
+	}
+	driftBSummaryNoExtra, err := store.SummarizeCloudResources(ctx, CloudResourceSummaryFilter{
+		GroupBy:      "resource_type",
+		OwningRepoID: "repository:drift-b",
+		Limit:        10,
+		AllScopes:    true,
+	})
+	if err != nil || driftBSummaryNoExtra.Total != 0 || len(driftBSummaryNoExtra.Groups) != 0 {
+		t.Fatalf("summary(repository:drift-b, no extra) = %+v, err=%v, want total=0", driftBSummaryNoExtra, err)
+	}
+
+	// With ExtraOwningRepoUIDs=[uidUsesOnly, uidUsesOverridden]: ONLY uidUsesOnly survives -> BOTH 1.
+	extraB := []string{uidUsesOnly, uidUsesOverridden}
+	if gotList := filteredListCount("repository:drift-b", "", extraB); gotList != 1 {
+		t.Fatalf("filtered list(repository:drift-b, extra) = %d, want 1", gotList)
+	}
+	driftBSummaryExtra, err := store.SummarizeCloudResources(ctx, CloudResourceSummaryFilter{
+		GroupBy:             "resource_type",
+		OwningRepoID:        "repository:drift-b",
+		ExtraOwningRepoUIDs: extraB,
+		Limit:               10,
+		AllScopes:           true,
+	})
+	if err != nil || driftBSummaryExtra.Total != 1 || len(driftBSummaryExtra.Groups) != 1 ||
+		driftBSummaryExtra.Groups[0].Key != "aws_ec2_instance" || driftBSummaryExtra.Groups[0].Count != 1 {
+		t.Fatalf("summary(repository:drift-b, extra) = %+v, err=%v, want total=1 [{aws_ec2_instance 1}]", driftBSummaryExtra, err)
+	}
+
+	// Canonical owner repository:owner-a sees BOTH uidOwnerConflict (applied) and uidUsesOverridden (observed) -> BOTH 2.
+	if gotList := filteredListCount("repository:owner-a", "", nil); gotList != 2 {
+		t.Fatalf("filtered list(repository:owner-a) = %d, want 2", gotList)
+	}
+	ownerASummary, err := store.SummarizeCloudResources(ctx, CloudResourceSummaryFilter{
+		GroupBy:      "resource_type",
+		OwningRepoID: "repository:owner-a",
+		Limit:        10,
+		AllScopes:    true,
+	})
+	if err != nil || ownerASummary.Total != 2 {
+		t.Fatalf("summary(repository:owner-a) = %+v, err=%v, want total=2", ownerASummary, err)
+	}
+	ownerAOriginSummary, err := store.SummarizeCloudResources(ctx, CloudResourceSummaryFilter{
+		GroupBy:      "management_origin",
+		OwningRepoID: "repository:owner-a",
+		Limit:        10,
+		AllScopes:    true,
+	})
+	if err != nil || ownerAOriginSummary.Total != 2 {
+		t.Fatalf("summary(repository:owner-a, group_by=management_origin) = %+v, err=%v, want total=2", ownerAOriginSummary, err)
+	}
+	ownerAOriginMap := map[string]int64{}
+	for _, g := range ownerAOriginSummary.Groups {
+		ownerAOriginMap[g.Key] = g.Count
+	}
+	if ownerAOriginMap["applied"] != 1 || ownerAOriginMap["observed"] != 1 {
+		t.Fatalf("summary(repository:owner-a, management_origin) = %+v, want applied=1 observed=1", ownerAOriginMap)
+	}
+	if gotList := filteredListCount("repository:owner-a", "applied", nil); gotList != 1 {
+		t.Fatalf("filtered list(repository:owner-a, applied) = %d, want 1", gotList)
+	}
+	ownerAApplied, err := store.SummarizeCloudResources(ctx, CloudResourceSummaryFilter{
+		GroupBy:          "resource_type",
+		OwningRepoID:     "repository:owner-a",
+		ManagementOrigin: "applied",
+		Limit:            10,
+		AllScopes:        true,
+	})
+	if err != nil || ownerAApplied.Total != 1 || len(ownerAApplied.Groups) != 1 || ownerAApplied.Groups[0].Key != "aws_s3_bucket" {
+		t.Fatalf("summary(repository:owner-a, applied) = %+v, err=%v, want total=1 [{aws_s3_bucket 1}]", ownerAApplied, err)
+	}
 }

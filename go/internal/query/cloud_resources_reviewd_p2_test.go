@@ -265,8 +265,8 @@ func TestCloudResourcesOwningRepoIDGraphParityAndFailClosed(t *testing.T) {
 			calls: &calls,
 			respond: func(query string, _ []any) queuedSQLResult {
 				switch {
-				case strings.Contains(query, "FROM graph_node_owner AS owner") && strings.Contains(query, "WITH grouped AS"):
-					return queuedSQLResult{cols: []string{"group_key", "group_count", "total_count"}, rows: [][]driver.Value{{"aws_ec2_instance", int64(1), int64(1)}}}
+				case strings.Contains(query, "FROM graph_node_owner AS owner") && strings.Contains(query, "AS owner_origin"):
+					return queuedSQLResult{cols: []string{"uid", "resource_type", "owner_origin", "group_key"}, rows: [][]driver.Value{{"uid-uses-only", "aws_ec2_instance", "observed", "aws_ec2_instance"}}}
 				case strings.Contains(query, "FROM graph_node_owner AS owner") && strings.Contains(query, "ORDER BY owner.winning_row->>'resource_type', owner.uid"):
 					return queuedSQLResult{cols: []string{"uid", "resource_type"}, rows: [][]driver.Value{{"uid-uses-only", "aws_ec2_instance"}}}
 				case strings.Contains(query, "COALESCE(owner.winning_row->>'source_fact_id'"):
@@ -340,7 +340,7 @@ func TestCloudResourcesOwningRepoIDGraphParityAndFailClosed(t *testing.T) {
 			}
 			for _, a := range c.args {
 				if ss, ok := a.([]string); ok && slices.Contains(ss, "uid-uses-only") {
-					if strings.Contains(c.query, "WITH grouped AS") {
+					if strings.Contains(c.query, "AS owner_origin") {
 						sawSummaryOwnerUID = true
 					} else {
 						sawListOwnerUID = true
@@ -402,8 +402,8 @@ func TestCloudResourcesOwningRepoIDGraphParityAndFailClosed(t *testing.T) {
 			calls: &calls,
 			respond: func(query string, _ []any) queuedSQLResult {
 				switch {
-				case strings.Contains(query, "WITH grouped AS"):
-					return queuedSQLResult{cols: []string{"group_key", "group_count", "total_count"}, rows: [][]driver.Value{{"aws_ec2_instance", int64(1), int64(1)}}}
+				case strings.Contains(query, "AS owner_origin"):
+					return queuedSQLResult{cols: []string{"uid", "resource_type", "owner_origin", "group_key"}, rows: [][]driver.Value{{"uid-0000", "aws_ec2_instance", "observed", "aws_ec2_instance"}}}
 				case strings.Contains(query, "ORDER BY owner.winning_row->>'resource_type', owner.uid"):
 					return queuedSQLResult{cols: []string{"uid", "resource_type"}, rows: [][]driver.Value{{"uid-0000", "aws_ec2_instance"}}}
 				case strings.Contains(query, "COALESCE(owner.winning_row->>'source_fact_id'"):
@@ -580,15 +580,13 @@ func TestCloudResourcesOwningRepoIDGraphParityAndFailClosed(t *testing.T) {
 			calls: &sqlCalls,
 			respond: func(query string, args []any) queuedSQLResult {
 				switch {
-				case strings.Contains(query, "FROM graph_node_owner AS owner") && strings.Contains(query, "WITH grouped AS"):
+				case strings.Contains(query, "FROM graph_node_owner AS owner") && strings.Contains(query, "AS owner_origin"):
 					rows := matchingLedger(query, args)
-					if len(rows) == 0 {
-						return queuedSQLResult{cols: []string{"group_key", "group_count", "total_count"}}
+					vals := make([][]driver.Value, 0, len(rows))
+					for _, r := range rows {
+						vals = append(vals, []driver.Value{r.uid, r.resourceType, "observed", r.resourceType})
 					}
-					return queuedSQLResult{
-						cols: []string{"group_key", "group_count", "total_count"},
-						rows: [][]driver.Value{{"aws_ec2_instance", int64(len(rows)), int64(len(rows))}},
-					}
+					return queuedSQLResult{cols: []string{"uid", "resource_type", "owner_origin", "group_key"}, rows: vals}
 				case strings.Contains(query, "FROM graph_node_owner AS owner") && strings.Contains(query, "ORDER BY owner.winning_row->>'resource_type', owner.uid"):
 					rows := matchingLedger(query, args)
 					vals := make([][]driver.Value, 0, len(rows))
@@ -772,13 +770,13 @@ func TestCloudResourcesOwningRepoIDScopedTokenParityNoCrossTenantOracle(t *testi
 		calls: new([]recordedSQLCall),
 		respond: func(query string, args []any) queuedSQLResult {
 			switch {
-			case strings.Contains(query, "FROM graph_node_owner AS owner") && strings.Contains(query, "WITH grouped AS"):
+			case strings.Contains(query, "FROM graph_node_owner AS owner") && strings.Contains(query, "AS owner_origin"):
 				if !hasSharedUIDArg(args) {
-					return queuedSQLResult{cols: []string{"group_key", "group_count", "total_count"}}
+					return queuedSQLResult{cols: []string{"uid", "resource_type", "owner_origin", "group_key"}}
 				}
 				return queuedSQLResult{
-					cols: []string{"group_key", "group_count", "total_count"},
-					rows: [][]driver.Value{{"aws_ec2_instance", int64(1), int64(1)}},
+					cols: []string{"uid", "resource_type", "owner_origin", "group_key"},
+					rows: [][]driver.Value{{"uid-shared", "aws_ec2_instance", "observed", "aws_ec2_instance"}},
 				}
 			case strings.Contains(query, "FROM graph_node_owner AS owner") && strings.Contains(query, "ORDER BY owner.winning_row->>'resource_type', owner.uid"):
 				if !hasSharedUIDArg(args) {
@@ -991,5 +989,373 @@ func TestListCloudResourcesNextCursorUsesLastScannedIdentityOnPostHydrationDrop(
 				t.Fatalf("next_cursor.after_id = %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+func TestCloudResourcesListSummaryOwningRepoCanonicalParity(t *testing.T) {
+	t.Parallel()
+
+	type simResource struct {
+		uid            string
+		resourceType   string
+		arn            string
+		ownerOrigin    string
+		ownerRepo      string
+		identityOrigin string
+		identityRepo   string
+		driftRepo      string
+		usesRepos      []string
+	}
+	resources := []simResource{
+		{
+			uid:            "uid-conflict",
+			resourceType:   "aws_ec2_instance",
+			arn:            "arn:aws:ec2:us-east-1:123456789012:instance/i-conflict",
+			ownerOrigin:    "observed",
+			identityOrigin: "applied",
+			identityRepo:   "repository:a",
+			driftRepo:      "repository:b",
+		},
+		{
+			uid:          "uid-uses-only",
+			resourceType: "aws_s3_bucket",
+			arn:          "arn:aws:s3:::bucket-uses-only",
+			ownerOrigin:  "observed",
+			usesRepos:    []string{"repository:b"},
+		},
+		{
+			uid:          "uid-uses-overridden",
+			resourceType: "aws_s3_bucket",
+			arn:          "arn:aws:s3:::bucket-uses-overridden",
+			ownerOrigin:  "observed",
+			identityRepo: "repository:a",
+			usesRepos:    []string{"repository:b"},
+		},
+	}
+
+	candidateRows := func(query string, args []any) []simResource {
+		var repoID string
+		var uidSets [][]string
+		var originFilter string
+		for _, a := range args {
+			switch v := a.(type) {
+			case string:
+				if strings.HasPrefix(v, "repository:") {
+					repoID = v
+				} else if v == "applied" || v == "observed" || v == "declared" {
+					originFilter = v
+				}
+			case []string:
+				uidSets = append(uidSets, v)
+			}
+		}
+		inAnySet := func(val string) bool {
+			for _, set := range uidSets {
+				if slices.Contains(set, val) {
+					return true
+				}
+			}
+			return false
+		}
+		hasOriginPred := strings.Contains(query, "owner.winning_row->>'management_origin' = ")
+		isOverrideVerify := strings.Contains(query, "COALESCE(NULLIF(BTRIM(owner.winning_row->>'management_origin'), ''), '') <> ")
+		var out []simResource
+		for _, r := range resources {
+			if isOverrideVerify && (len(uidSets) == 0 || !slices.Contains(uidSets[0], r.uid)) {
+				continue
+			}
+			if hasOriginPred && originFilter != "" && r.ownerOrigin != originFilter {
+				continue
+			}
+			if r.ownerRepo == repoID || inAnySet(r.uid) || inAnySet(r.arn) {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+
+	db := sql.OpenDB(&recordingSQLConnector{
+		calls: new([]recordedSQLCall),
+		respond: func(query string, args []any) queuedSQLResult {
+			switch {
+			case strings.Contains(query, "SELECT DISTINCT COALESCE(NULLIF(BTRIM(fact.payload->>'cloud_resource_uid')"):
+				var repoID string
+				for _, a := range args {
+					if s, ok := a.(string); ok && strings.HasPrefix(s, "repository:") {
+						repoID = s
+						break
+					}
+				}
+				var vals [][]driver.Value
+				for _, r := range resources {
+					if r.identityRepo == repoID {
+						vals = append(vals, []driver.Value{r.uid, ""})
+					}
+					if r.driftRepo == repoID {
+						vals = append(vals, []driver.Value{r.uid, r.arn})
+					}
+				}
+				return queuedSQLResult{cols: []string{"uid", "arn"}, rows: vals}
+			case strings.Contains(query, "fact.fact_kind = 'terraform_state_snapshot'"):
+				return queuedSQLResult{cols: []string{"scope_id", "backend_kind", "locator_hash"}}
+			case strings.Contains(query, "identity_facts AS ("):
+				var wantUIDs []string
+				for _, a := range args {
+					if ss, ok := a.([]string); ok {
+						wantUIDs = append(wantUIDs, ss...)
+					}
+				}
+				var vals [][]driver.Value
+				for _, r := range resources {
+					if slices.Contains(wantUIDs, r.uid) && (r.identityRepo != "" || r.identityOrigin != "") {
+						vals = append(vals, []driver.Value{"identity_fact", r.uid, r.identityOrigin, r.identityRepo, "", "", "", "", []byte("{}")})
+					}
+					if slices.Contains(wantUIDs, r.arn) && r.driftRepo != "" {
+						vals = append(vals, []driver.Value{"drift_arn", r.arn, "", r.driftRepo, "", "", "", "", []byte("{}")})
+					}
+				}
+				return queuedSQLResult{
+					cols: []string{"row_kind", "match_key", "management_origin", "owning_repo_id", "terraform_state_address", "drift_config_scope_id", "state_backend_kind", "state_locator_hash", "attributes"},
+					rows: vals,
+				}
+			case strings.Contains(query, "WITH batch_uids AS"):
+				var vals [][]driver.Value
+				for _, r := range resources {
+					if r.identityOrigin != "" {
+						vals = append(vals, []driver.Value{r.uid, r.identityOrigin})
+					}
+				}
+				return queuedSQLResult{cols: []string{"uid", "origin"}, rows: vals}
+			case strings.Contains(query, "SELECT DISTINCT ON (fact.payload->>'cloud_resource_uid')") &&
+				strings.Contains(query, "BTRIM(fact.payload->>'management_origin')"):
+				var wantUIDs []string
+				for _, a := range args {
+					if ss, ok := a.([]string); ok {
+						wantUIDs = ss
+					}
+				}
+				var vals [][]driver.Value
+				for _, r := range resources {
+					if r.identityOrigin != "" && slices.Contains(wantUIDs, r.uid) {
+						vals = append(vals, []driver.Value{r.uid, r.identityOrigin})
+					}
+				}
+				return queuedSQLResult{cols: []string{"uid", "origin"}, rows: vals}
+			case strings.Contains(query, "FROM graph_node_owner AS owner") && strings.Contains(query, "WITH grouped AS"):
+				matched := candidateRows(query, args)
+				counts := map[string]int64{}
+				var total int64
+				for _, r := range matched {
+					counts[r.resourceType]++
+					total++
+				}
+				var vals [][]driver.Value
+				for k, c := range counts {
+					vals = append(vals, []driver.Value{k, c, total})
+				}
+				return queuedSQLResult{cols: []string{"group_key", "group_count", "total_count"}, rows: vals}
+			case strings.Contains(query, "FROM graph_node_owner AS owner") && strings.Contains(query, "AS owner_origin"):
+				matched := candidateRows(query, args)
+				vals := make([][]driver.Value, 0, len(matched))
+				for _, r := range matched {
+					vals = append(vals, []driver.Value{r.uid, r.resourceType, r.ownerOrigin, r.resourceType})
+				}
+				return queuedSQLResult{cols: []string{"uid", "resource_type", "owner_origin", "group_key"}, rows: vals}
+			case strings.Contains(query, "FROM graph_node_owner AS owner") && strings.Contains(query, "ORDER BY owner.winning_row->>'resource_type', owner.uid"):
+				matched := candidateRows(query, args)
+				vals := make([][]driver.Value, 0, len(matched))
+				for _, r := range matched {
+					vals = append(vals, []driver.Value{r.uid, r.resourceType})
+				}
+				return queuedSQLResult{cols: []string{"uid", "resource_type"}, rows: vals}
+			case strings.Contains(query, "COALESCE(owner.winning_row->>'source_fact_id'"):
+				var wantUIDs []string
+				for _, a := range args {
+					if ss, ok := a.([]string); ok {
+						wantUIDs = ss
+					}
+				}
+				var vals [][]driver.Value
+				for _, r := range resources {
+					if slices.Contains(wantUIDs, r.uid) {
+						vals = append(vals, []driver.Value{r.uid, r.resourceType, "src-" + r.uid, r.arn, r.ownerOrigin, r.ownerRepo, ""})
+					}
+				}
+				return queuedSQLResult{
+					cols: []string{"uid", "resource_type", "source_fact_id", "arn", "owner_management_origin", "owner_owning_repo_id", "owner_state_address"},
+					rows: vals,
+				}
+			default:
+				return queuedSQLResult{}
+			}
+		},
+	})
+	t.Cleanup(func() { _ = db.Close() })
+
+	graph := &routingCloudGraphQuery{runFn: func(cypher string, params map[string]any) ([]map[string]any, error) {
+		switch {
+		case strings.Contains(cypher, "MATCH (wi:WorkloadInstance {repo_id: $repo_id})-[:USES]->(n:CloudResource)"):
+			repoID := params["repo_id"].(string)
+			var out []map[string]any
+			for _, r := range resources {
+				if slices.Contains(r.usesRepos, repoID) {
+					out = append(out, map[string]any{"uid": r.uid})
+				}
+			}
+			return out, nil
+		case strings.Contains(cypher, "MATCH (wi:WorkloadInstance)-[:USES]->(n:CloudResource)"):
+			uids := params["uids"].([]string)
+			var out []map[string]any
+			for _, r := range resources {
+				if slices.Contains(uids, r.uid) && len(r.usesRepos) > 0 {
+					out = append(out, map[string]any{"uid": r.uid, "repo_id": r.usesRepos[0]})
+				}
+			}
+			return out, nil
+		case strings.Contains(cypher, "WHERE n.uid IN $uids"):
+			uids := params["uids"].([]string)
+			var out []map[string]any
+			for _, r := range resources {
+				if slices.Contains(uids, r.uid) {
+					row := cloudRow(r.uid, r.resourceType, "name-"+r.uid)
+					row["arn"] = r.arn
+					row["management_origin"] = r.ownerOrigin
+					out = append(out, row)
+				}
+			}
+			return out, nil
+		default:
+			return nil, nil
+		}
+	}}
+
+	mux := newPagedCloudHandler(graph, NewPostgresCloudResourceListStore(db))
+
+	cases := []struct {
+		name    string
+		query   string
+		wantIDs []string
+		wantTot int
+	}{
+		{
+			name:    "repository:b keeps only uid-uses-only and drops drift/USES conflicts owned by repository:a",
+			query:   "owning_repo_id=repository:b",
+			wantIDs: []string{"uid-uses-only"},
+			wantTot: 1,
+		},
+		{
+			name:    "repository:a keeps both identity-owned resources",
+			query:   "owning_repo_id=repository:a",
+			wantIDs: []string{"uid-conflict", "uid-uses-overridden"},
+			wantTot: 2,
+		},
+		{
+			name:    "repository:a with management_origin=applied keeps overridden uid-conflict in both list and summary",
+			query:   "owning_repo_id=repository:a&management_origin=applied",
+			wantIDs: []string{"uid-conflict"},
+			wantTot: 1,
+		},
+		{
+			name:    "repository:a with management_origin=observed excludes overridden uid-conflict in both list and summary",
+			query:   "owning_repo_id=repository:a&management_origin=observed",
+			wantIDs: []string{"uid-uses-overridden"},
+			wantTot: 1,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			listRec := httptest.NewRecorder()
+			mux.ServeHTTP(listRec, httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resources?"+tc.query+"&limit=10", nil))
+			if listRec.Code != http.StatusOK {
+				t.Fatalf("list status = %d, want 200; body = %s", listRec.Code, listRec.Body.String())
+			}
+			listRows := decodeCloudBody(t, listRec)["resources"].([]any)
+			gotIDs := make([]string, 0, len(listRows))
+			for _, item := range listRows {
+				gotIDs = append(gotIDs, item.(map[string]any)["id"].(string))
+			}
+			slices.Sort(gotIDs)
+			wantSorted := slices.Clone(tc.wantIDs)
+			slices.Sort(wantSorted)
+			if !slices.Equal(gotIDs, wantSorted) {
+				t.Fatalf("list IDs = %v, want %v", gotIDs, wantSorted)
+			}
+
+			sumRec := httptest.NewRecorder()
+			mux.ServeHTTP(sumRec, httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resources/summary?"+tc.query+"&group_by=resource_type&limit=10", nil))
+			if sumRec.Code != http.StatusOK {
+				t.Fatalf("summary status = %d, want 200; body = %s", sumRec.Code, sumRec.Body.String())
+			}
+			gotTot := int(decodeCloudBody(t, sumRec)["total"].(float64))
+			if gotTot != tc.wantTot {
+				t.Fatalf("summary total = %d, want %d (list count = %d); body = %s", gotTot, tc.wantTot, len(gotIDs), sumRec.Body.String())
+			}
+		})
+	}
+
+	t.Run("repository:a with group_by=management_origin reflects effective origin override", func(t *testing.T) {
+		sumRec := httptest.NewRecorder()
+		mux.ServeHTTP(sumRec, httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resources/summary?owning_repo_id=repository:a&group_by=management_origin&limit=10", nil))
+		if sumRec.Code != http.StatusOK {
+			t.Fatalf("summary status = %d, want 200; body = %s", sumRec.Code, sumRec.Body.String())
+		}
+		body := decodeCloudBody(t, sumRec)
+		if got := int(body["total"].(float64)); got != 2 {
+			t.Fatalf("summary total = %d, want 2; body = %s", got, sumRec.Body.String())
+		}
+		gotBuckets := map[string]int{}
+		for _, item := range body["groups"].([]any) {
+			g := item.(map[string]any)
+			gotBuckets[g["key"].(string)] = int(g["count"].(float64))
+		}
+		if gotBuckets["applied"] != 1 || gotBuckets["observed"] != 1 {
+			t.Fatalf("management_origin buckets = %v, want applied=1 observed=1", gotBuckets)
+		}
+	})
+}
+
+func TestSummarizeCloudResourcesOwningRepoMarksTruncatedAtBatchCap(t *testing.T) {
+	t.Parallel()
+
+	responses := make([]queuedSQLResult, 0, 2+3*cloudOriginMaxBatches)
+	responses = append(responses,
+		queuedSQLResult{cols: []string{"uid", "arn"}},
+		queuedSQLResult{cols: []string{"scope_id", "backend_kind", "locator_hash"}},
+	)
+	for b := range cloudOriginMaxBatches {
+		candRows := make([][]driver.Value, 0, cloudOriginOverrideBatchSize)
+		targetRows := make([][]driver.Value, 0, cloudOriginOverrideBatchSize)
+		for i := range cloudOriginOverrideBatchSize {
+			uid := fmt.Sprintf("uid-cap-%02d-%04d", b, i)
+			candRows = append(candRows, []driver.Value{uid, "aws_ec2_instance", "observed", "aws_ec2_instance"})
+			targetRows = append(targetRows, []driver.Value{uid, "aws_ec2_instance", "src-" + uid, "arn:aws:ec2:us-east-1:123:instance/" + uid, "observed", "repository:a", ""})
+		}
+		responses = append(responses,
+			queuedSQLResult{cols: []string{"uid", "resource_type", "owner_origin", "group_key"}, rows: candRows},
+			queuedSQLResult{cols: []string{"uid", "resource_type", "source_fact_id", "arn", "owner_management_origin", "owner_owning_repo_id", "owner_state_address"}, rows: targetRows},
+			queuedSQLResult{cols: []string{"row_kind", "match_key", "management_origin", "owning_repo_id", "terraform_state_address", "drift_config_scope_id", "state_backend_kind", "state_locator_hash", "attributes"}},
+		)
+	}
+
+	db := sql.OpenDB(&queuedSQLConnector{responses: responses})
+	t.Cleanup(func() { _ = db.Close() })
+
+	store := NewPostgresCloudResourceListStore(db)
+	summary, err := store.SummarizeCloudResources(context.Background(), CloudResourceSummaryFilter{
+		GroupBy:      "resource_type",
+		OwningRepoID: "repository:a",
+		Limit:        10,
+		AllScopes:    true,
+	})
+	if err != nil {
+		t.Fatalf("SummarizeCloudResources: %v", err)
+	}
+	if !summary.Truncated {
+		t.Fatalf("summary.Truncated = false, want true when owning_repo_id scan hits batch cap")
+	}
+	wantTotal := int64(cloudOriginMaxBatches * cloudOriginOverrideBatchSize)
+	if summary.Total != wantTotal {
+		t.Fatalf("summary.Total = %d, want %d", summary.Total, wantTotal)
 	}
 }
