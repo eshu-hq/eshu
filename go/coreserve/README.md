@@ -366,25 +366,25 @@ admin/reader grant manifests, and 0 new third-party modules:
 
 ## v0.9.7 (re-pin)
 
-Parent re-pin to main commit `fd9c926790`
-(`v0.0.0-20261207083836-fd9c926790f7`), keeping the exact 195 exported names,
-`go/apilib v0.5.0`, unchanged grant manifests, and 0 new third-party modules:
+Parent re-pin to main commit `db6deb4e5fa1` (`v0.0.0-20261207114903-db6deb4e5fa1`),
+keeping the exact 195 exported names, `go/apilib v0.5.0`, unchanged grant
+manifests, and 0 new third-party modules:
 
 - **Degraded nil-keyring startup without a DEK (#12273):** an unset
   `ESHU_AUTH_SECRET_ENC_KEY(_FILE)` builds wiring with no error and the host
-  starts degraded: provider-config secret writes, TOTP enrollment and
-  verification, and DB-backed OIDC/GitHub/SAML provider login fail closed
-  until a DEK is set, while env-file providers keep working. A malformed DEK
-  still fails with `configure provider secret keyring`; only core-api's
-  generated-mode seed (no existing identity, no `ESHU_ADMIN_USERNAME`/
-  `PASSWORD`) still needs a DEK, and that seed is not exported here.
-- **Migration ledger (`465 -> 466` rows, +1):** embeds migration `441`
-  (terraform state-resource multicloud identity index, #12267). A database
-  behind `fd9c926790` probes `AdminMutationSchemaIncompatible`, so any host
-  moving to `go/coreserve/v0.9.7` must migrate core's database to
-  `fd9c926790` before or alongside booting `v0.9.7`.
+  starts degraded (provider-config secret writes, TOTP, and DB-backed
+  OIDC/GitHub/SAML login fail closed until a DEK is set; env-file providers keep
+  working). A malformed DEK still fails with `configure provider secret keyring`;
+  only core-api's unexported generated-mode seed still needs a DEK.
+- **Strict JSON request decoding (#12278):** admin and query-route decoders fail
+  closed with 400 on unknown fields and trailing data.
+- **Migration ledger (`465 -> 471` rows, +6):** embeds migrations `441`–`446`
+  (tfstate multicloud/ECS indexes, AWS target-key/scope indexes, and vuln-intel
+  `workflow_runs` index; #12267, #12271, #12288). A database behind `db6deb4e5fa1`
+  probes `AdminMutationSchemaIncompatible`, so core's database must migrate to
+  `db6deb4e5fa1` before or alongside booting `v0.9.7`.
 - **`go/apilib` stays `v0.5.0`:** main carries untagged apilib changes since
-  `v0.5.0` (#12272), so the require stays at the newest published tag.
+  `v0.5.0` (#12272, #12278), so the require stays at the newest published tag.
 
 ## Versioning
 
@@ -398,23 +398,21 @@ applied would fail the consumer's boot probe.
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
-1. This module's parent require pins the pseudo-version of main commit
-   `fd9c926790` (`v0.0.0-20261207083836-fd9c926790f7`), supplying all
-   exported mounts, builders, readers, `ScopedTokenDeps.HTTPClient`, the
-   degraded nil-keyring startup when the DEK is unset (#12273), the
-   297-column probe shape table for `CodeFlowReadGrants` and
-   `CodeContentReadGrants` (#12261), and 466 migration ledger rows (+1 over
-   `v0.9.6`: `441`, replacing pin `097414b9d2f8`), so it
-   builds in a plain checkout with no workspace file. A database behind
-   `fd9c926790` probes `AdminMutationSchemaIncompatible`, so core's database
-   must migrate to `fd9c926790` before or alongside booting `v0.9.7`. The
+1. This module's parent require pins main commit `db6deb4e5fa1`
+   (`v0.0.0-20261207114903-db6deb4e5fa1`), supplying all exported mounts,
+   builders, readers, `ScopedTokenDeps.HTTPClient`, degraded nil-keyring
+   startup (#12273), strict JSON decoding (#12278), the 297-column probe shape
+   table for `CodeFlowReadGrants` and `CodeContentReadGrants` (#12261), and 471
+   migration ledger rows (+6 over `v0.9.6`: `441`–`446`, replacing `097414b9d2f8`),
+   so it builds in a plain checkout with no workspace file. A database behind
+   `db6deb4e5fa1` probes `AdminMutationSchemaIncompatible`, so core's database
+   must migrate to `db6deb4e5fa1` before or alongside booting `v0.9.7`. The
    pinned commit must already be on main; re-pins carry newly added internal
    packages or runtime fixes (`v0.9.3` through `v0.9.7`). Because the parent
    resolves `go/apilib` through a `replace` that dependents never see, this
-   module directly requires `github.com/eshu-hq/eshu/go/apilib v0.5.0`
-   (main carries untagged apilib changes since `v0.5.0`, so the require stays
-   at the newest published tag). Re-check the apilib version on every
-   parent re-pin.
+   module directly requires `github.com/eshu-hq/eshu/go/apilib v0.5.0` (main
+   carries untagged apilib changes since `v0.5.0`, so the require stays at the
+   newest published tag). Re-check the apilib version on every parent re-pin.
 2. NO parent `go/v*` tag is cut: it would be irreversible and was never
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.

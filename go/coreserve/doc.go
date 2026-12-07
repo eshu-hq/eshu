@@ -448,24 +448,24 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261207083836-fd9c926790f7 (main commit fd9c926790, v0.9.7),
+// v0.0.0-20261207114903-db6deb4e5fa1 (main commit db6deb4e5fa1, v0.9.7),
 // supplying all exported mounts, builders, readers, Ask/CLI-support/service-intel
 // seams, ScopedTokenDeps.HTTPClient (DB and HTTPClient required when
 // ESHU_AUTH_RESOURCE_URI is set; nil fails closed at startup without
 // http.DefaultClient), the degraded nil-keyring startup when the DEK is
-// unset (#12273), the 297-column probe shape table for
-// CodeFlowReadGrants and CodeContentReadGrants (#12261), and 466 migration
-// ledger rows (+1 over v0.9.6: 441; a database behind
-// fd9c926790 probes AdminMutationSchemaIncompatible, so core must migrate to
-// fd9c926790 before or alongside booting v0.9.7). No parent go/v* tag is ever
+// unset (#12273), strict JSON body decoding (#12278), the 297-column probe
+// shape table for CodeFlowReadGrants and CodeContentReadGrants (#12261), and
+// 471 migration ledger rows (+6 over v0.9.6: 441-446; a database behind
+// db6deb4e5fa1 probes AdminMutationSchemaIncompatible, so core must migrate to
+// db6deb4e5fa1 before or alongside booting v0.9.7). No parent go/v* tag is ever
 // cut; consumers pin the go/coreserve/vX.Y.Z tag, never a pseudo-versioned
 // fork. The parent module resolves go/apilib through a replace that dependents
 // never see, so this module requires go/apilib v0.5.0 as a direct require
 // because NewCollectorFailureReader returns an apilib/admin type; MVS carries
 // that floor to every consumer. Main carries untagged apilib changes since
-// v0.5.0 (the #12272 delta-union alignment), so the direct require stays at
-// the newest published apilib tag until a newer one is cut. Re-check the
-// apilib version on every parent re-pin.
+// v0.5.0 (#12272, #12278), so the direct require stays at the newest published
+// apilib tag until a newer one is cut. Re-check the apilib version on every
+// parent re-pin.
 //
 // Observability: pure delegation. This package defines no new metric,
 // span, log, status field, env var, queue, worker, lease, batch, runtime
