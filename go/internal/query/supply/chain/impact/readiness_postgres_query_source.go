@@ -3,6 +3,8 @@
 
 package impact
 
+import storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+
 // The component's document_id is scoped by the active SBOM document's scope
 // and generation. The digest lives on the document, not the component.
 const listSupplyChainImpactReadinessSBOMComponentQuery = `
@@ -81,7 +83,7 @@ package_dependency_gap_active AS (
               'url_dependency',
               'editable_dependency',
               'unsupported_dependency'
-          )
+          ) AND ` + storagepostgres.NotCentralVersionDeclarationSQL + ` -- #9073: central pins declare no dependency, so they are not gaps; same predicate as the package.consumption arm.
         OFFSET 0
     ) AS fact
     WHERE $11 <> ''

@@ -65,6 +65,9 @@ TABLE = {
         "go/internal/query/supply/chain/impact/readiness_central_pin_live_test.go": (
             "TestReadinessExcludesCentralVersionPinsLive",
         ),
+        "go/internal/query/supply/chain/impact/readiness_constraints_pin_live_test.go": (
+            "TestReadinessExcludesConstraintsPinsFromGapLive",
+        ),
         "go/internal/query/supply/chain/impact/readiness_container_identity_live_test.go": (
             "TestSupplyChainImpactReadinessMutableRefIncludesEveryCurrentDigestLive",
         ),

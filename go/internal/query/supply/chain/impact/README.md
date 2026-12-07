@@ -344,7 +344,10 @@ promissory — each names what a reader can check.
   repository arm filters it with `storagepostgres.NotCentralVersionDeclarationSQL`
   after the index probe; the package-anchored arm reads the consumption
   sidecar, which never stores a pin. A repository with only pins therefore
-  reports `owned_packages` missing.
+  reports `owned_packages` missing. `package_dependency_gap_active` splices
+  the same predicate into its probe, so a pip constraints direct-URL row
+  (also `central_version_declaration`, #8821) never surfaces as a
+  `dependency_source` unsupported target either (#9073).
 - `package_manifest_active` (both payload shapes) and
   `package_dependency_gap_active` are repository-anchored only (#7088). Each
   starts from the repository's own scopes (`ingestion_scopes.source_key = $11`,

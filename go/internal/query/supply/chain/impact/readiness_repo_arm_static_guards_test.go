@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
@@ -283,6 +284,23 @@ const (
 	// are not probes, from satisfying the count.
 	repoArmRepositoryBindNeedle = "dependency.payload->>'repo_id' = $11"
 )
+
+// TestReadinessGapCTEDropsCentralVersionDeclarations pins that the gap probe
+// excludes central version pins with the same predicate the
+// package.consumption repository arm uses (#9073). A pip constraints
+// direct-URL row carries config_kind url_dependency with
+// central_version_declaration (#8821); without this predicate it surfaces as
+// url_dependency_unsupported, and a constraints-only repository reads
+// unsupported. The needle is the shipped constant verbatim: the probes must
+// classify pins alike, so the text must stay byte-identical, not merely
+// similar.
+func TestReadinessGapCTEDropsCentralVersionDeclarations(t *testing.T) {
+	t.Parallel()
+
+	if !strings.Contains(stripSQLLineComments(repoArmGapCTE(t)), storagepostgres.NotCentralVersionDeclarationSQL) {
+		t.Errorf("package_dependency_gap_active lost the central version pin exclusion; constraints pins would read as unsupported gaps")
+	}
+}
 
 // TestReadinessRepoArmProbesBindGenerationAndTombstone pins, from the shipped
 // constants, that all three LATERAL probes (both package_manifest_active arms
