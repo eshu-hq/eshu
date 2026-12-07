@@ -262,23 +262,18 @@ ORDER BY fact.scope_id ASC, fact.fact_id ASC
 	// passed via three unnested arrays and paginates deterministically by
 	// (scope_id, fact_id) with LIMIT $4.
 	crossStackTagObservationsSQL = `
-WITH requested_targets AS MATERIALIZED (
-    SELECT DISTINCT
+WITH requested_generations AS MATERIALIZED (
+    SELECT
         btrim(t.scope_id) AS scope_id,
         btrim(t.generation_id) AS generation_id,
-        btrim(t.resource_address) AS resource_address
+        array_agg(DISTINCT btrim(t.resource_address)) AS resource_addresses
     FROM unnest($1::text[], $2::text[], $3::text[]) AS t(scope_id, generation_id, resource_address)
     WHERE btrim(t.scope_id) <> ''
       AND btrim(t.generation_id) <> ''
       AND btrim(t.resource_address) <> ''
       AND btrim(t.scope_id) >= $5::text
-),
-requested_generations AS MATERIALIZED (
-    SELECT DISTINCT
-        req.scope_id,
-        req.generation_id
-    FROM requested_targets AS req
-    ORDER BY req.scope_id ASC, req.generation_id ASC
+    GROUP BY btrim(t.scope_id), btrim(t.generation_id)
+    ORDER BY btrim(t.scope_id) ASC, btrim(t.generation_id) ASC
 )
 SELECT
     matched.fact_id,
@@ -301,13 +296,7 @@ CROSS JOIN LATERAL (
           $5::text,
           CASE WHEN $5::text = '' THEN '' ELSE $6::text END
       )
-      AND EXISTS (
-          SELECT 1
-          FROM requested_targets AS target
-          WHERE target.scope_id = fact.scope_id
-            AND target.generation_id = fact.generation_id
-            AND target.resource_address = btrim(COALESCE(fact.payload->>'resource_address', ''))
-      )
+      AND btrim(COALESCE(fact.payload->>'resource_address', '')) = ANY(req.resource_addresses)
     ORDER BY fact.scope_id ASC, fact.fact_id ASC
     LIMIT $4
 ) AS matched

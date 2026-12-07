@@ -455,31 +455,85 @@ func walkScaledPlan(node scaledExplainPlanNode, indexes map[string]struct{}, seq
 	}
 }
 
+func formatPGTextArrayLiteral(vals []string) string {
+	var b strings.Builder
+	b.WriteString("'{")
+	for i, v := range vals {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		escaped := strings.ReplaceAll(v, `\`, `\\`)
+		escaped = strings.ReplaceAll(escaped, `"`, `\"`)
+		escaped = strings.ReplaceAll(escaped, `'`, `''`)
+		b.WriteByte('"')
+		b.WriteString(escaped)
+		b.WriteByte('"')
+	}
+	b.WriteString("}'")
+	return b.String()
+}
+
+func formatPGExecuteArgs(args []any) string {
+	parts := make([]string, len(args))
+	for i, a := range args {
+		switch v := a.(type) {
+		case array.StringArray:
+			parts[i] = formatPGTextArrayLiteral([]string(v))
+		case []string:
+			parts[i] = formatPGTextArrayLiteral(v)
+		case int:
+			parts[i] = fmt.Sprintf("%d", v)
+		case string:
+			parts[i] = "'" + strings.ReplaceAll(v, "'", "''") + "'"
+		default:
+			panic(fmt.Sprintf("unsupported EXPLAIN EXECUTE arg type %T", a))
+		}
+	}
+	return "(" + strings.Join(parts, ", ") + ")"
+}
+
 func runScaledExplainJSON(
 	b *testing.B,
 	ctx context.Context,
 	db *sql.DB,
 	mode string,
 	name string,
+	prepTypes string,
 	sqlText string,
 	wantIdx string,
 	args ...any,
 ) (execMs float64, sharedBuffers int64, rootRows float64) {
 	b.Helper()
-	if _, err := db.ExecContext(ctx, "SET plan_cache_mode = "+mode); err != nil {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		b.Fatalf("acquire conn for EXPLAIN %s (%s): %v", name, mode, err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	if _, err := conn.ExecContext(ctx, "SET plan_cache_mode = "+mode); err != nil {
 		b.Fatalf("SET plan_cache_mode=%s: %v", mode, err)
 	}
-	stmt, err := db.PrepareContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+sqlText)
-	if err != nil {
-		b.Fatalf("prepare EXPLAIN %s (%s): %v", name, mode, err)
+	stmtName := "scaled_" + name + "_" + mode
+	if _, err := conn.ExecContext(ctx, fmt.Sprintf("PREPARE %s %s AS %s", stmtName, prepTypes, sqlText)); err != nil {
+		b.Fatalf("PREPARE %s (%s): %v", name, mode, err)
 	}
-	defer func() { _ = stmt.Close() }()
+	defer func() { _, _ = conn.ExecContext(ctx, "DEALLOCATE "+stmtName) }()
 
-	// Warm execution guarantees generic plans actually execute under force_generic_plan
-	// after plan cache threshold if ever gated, and populates exact runtime stats cleanly.
+	// EXPLAIN EXECUTE on a SQL-level PREPARE goes through PostgreSQL's plancache,
+	// so SET plan_cache_mode = force_generic_plan genuinely plans and executes a generic plan.
+	execSQL := "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) EXECUTE " + stmtName + formatPGExecuteArgs(args)
 	var raw []byte
-	if err := stmt.QueryRowContext(ctx, args...).Scan(&raw); err != nil {
+	if err := conn.QueryRowContext(ctx, execSQL).Scan(&raw); err != nil {
 		b.Fatalf("exec EXPLAIN %s (%s): %v", name, mode, err)
+	}
+	if mode == "force_generic_plan" {
+		var genericPlans int64
+		if err := conn.QueryRowContext(ctx, "SELECT generic_plans FROM pg_prepared_statements WHERE name = $1", stmtName).Scan(&genericPlans); err != nil {
+			b.Fatalf("check pg_prepared_statements for %s: %v", stmtName, err)
+		}
+		if genericPlans < 1 {
+			b.Fatalf("%s (force_generic_plan) generic_plans = %d, want >= 1", name, genericPlans)
+		}
 	}
 	var parsed []scaledExplainJSONRoot
 	if err := json.Unmarshal(raw, &parsed); err != nil {
@@ -764,22 +818,49 @@ FROM generate_series(1, 4000) AS i
 		return []any{tagTypes, lim, cs, cf}
 	})
 
-	// Build 100 candidate observation triples from page 1 of aws_s3_bucket candidates.
-	tagPage1Rows, err := store.queryStateRows(ctx, crossStackTagStateResourcesSQL, tagTypes, pageLimit, "", "")
-	if err != nil || len(tagPage1Rows) != pageLimit {
-		b.Fatalf("load tag page 1 rows: len=%d err=%v", len(tagPage1Rows), err)
+	// Load the 2,000 multi-scope candidate observation triples matching seeded observations across all 50 active scopes,
+	// then walk 9 full pages of size 100 to obtain a genuine page-10 cursor.
+	var obsScopes, obsGens, obsAddrs array.StringArray
+	obsTargetRows, err := db.QueryContext(ctx, `
+		SELECT DISTINCT scope_id, generation_id, payload->>'resource_address'
+		FROM fact_records
+		WHERE fact_kind = 'terraform_state_tag_observation'
+		  AND payload->>'resource_address' LIKE 'aws_s3_bucket.b_%'
+		ORDER BY 1, 2, 3
+	`)
+	if err != nil {
+		b.Fatalf("load obs targets: %v", err)
 	}
-	obsScopes := make(array.StringArray, len(tagPage1Rows))
-	obsGens := make(array.StringArray, len(tagPage1Rows))
-	obsAddrs := make(array.StringArray, len(tagPage1Rows))
-	for i, r := range tagPage1Rows {
-		obsScopes[i] = r.ScopeID
-		obsGens[i] = r.GenerationID
-		obsAddrs[i] = r.Decoded.Address
+	for obsTargetRows.Next() {
+		var s, g, a string
+		if err := obsTargetRows.Scan(&s, &g, &a); err != nil {
+			_ = obsTargetRows.Close()
+			b.Fatalf("scan obs target: %v", err)
+		}
+		obsScopes = append(obsScopes, s)
+		obsGens = append(obsGens, g)
+		obsAddrs = append(obsAddrs, a)
+	}
+	_ = obsTargetRows.Close()
+	if len(obsScopes) < pageLimit*10 {
+		b.Fatalf("loaded %d obs targets, want >= %d for deep page 10", len(obsScopes), pageLimit*10)
+	}
+	var obsCS10, obsCF10 string
+	for page := 1; page <= 9; page++ {
+		rows, err := store.queryTagObservationRows(ctx, crossStackTagObservationsSQL, obsScopes, obsGens, obsAddrs, pageLimit, obsCS10, obsCF10)
+		if err != nil {
+			b.Fatalf("walk cs_tag_obs page %d: %v", page, err)
+		}
+		if len(rows) < pageLimit {
+			b.Fatalf("walk cs_tag_obs page %d returned %d rows, want full page %d to test deep page 10", page, len(rows), pageLimit)
+		}
+		last := rows[len(rows)-1]
+		obsCS10, obsCF10 = last.ScopeID, last.FactID
 	}
 
 	type queryProbeSpec struct {
 		name      string
+		prepTypes string
 		sqlText   string
 		wantIdx   string
 		isObs     bool
@@ -790,6 +871,7 @@ FROM generate_series(1, 4000) AS i
 	specs := []queryProbeSpec{
 		{
 			name:      "cs_arn",
+			prepTypes: "(text[], int, text, text)",
 			sqlText:   crossStackARNProbeSQL,
 			wantIdx:   "fact_records_terraform_state_resource_arn_idx",
 			p1Args:    []any{arnTypes, pageLimit, "", ""},
@@ -798,6 +880,7 @@ FROM generate_series(1, 4000) AS i
 		},
 		{
 			name:      "cs_anchor",
+			prepTypes: "(text[], text[], int, text, text)",
 			sqlText:   crossStackIDAndAnchorSQL,
 			wantIdx:   "fact_records_tfstate_resource_anchor_keys_v1_idx",
 			p1Args:    []any{idVals, ancVals, pageLimit, "", ""},
@@ -806,6 +889,7 @@ FROM generate_series(1, 4000) AS i
 		},
 		{
 			name:      "cs_tag",
+			prepTypes: "(text[], int, text, text)",
 			sqlText:   crossStackTagStateResourcesSQL,
 			wantIdx:   "fact_records_terraform_state_managed_type_idx",
 			p1Args:    []any{tagTypes, pageLimit, "", ""},
@@ -814,26 +898,27 @@ FROM generate_series(1, 4000) AS i
 		},
 		{
 			name:      "cs_tag_obs",
+			prepTypes: "(text[], text[], text[], int, text, text)",
 			sqlText:   crossStackTagObservationsSQL,
 			wantIdx:   "fact_records_scope_generation_idx",
 			isObs:     true,
 			p1Args:    []any{obsScopes, obsGens, obsAddrs, pageLimit, "", ""},
-			p10Args:   []any{obsScopes, obsGens, obsAddrs, pageLimit, obsScopes[50], ""},
+			p10Args:   []any{obsScopes, obsGens, obsAddrs, pageLimit, obsCS10, obsCF10},
 			budgetP95: 25.0,
 		},
 	}
 
 	for _, sp := range specs {
 		for _, mode := range []string{"auto", "force_generic_plan"} {
-			p1ExecMs, p1Buf, p1Rows := runScaledExplainJSON(b, ctx, db, mode, sp.name+"_p1", sp.sqlText, sp.wantIdx, sp.p1Args...)
-			p10ExecMs, p10Buf, p10Rows := runScaledExplainJSON(b, ctx, db, mode, sp.name+"_p10", sp.sqlText, sp.wantIdx, sp.p10Args...)
+			p1ExecMs, p1Buf, p1Rows := runScaledExplainJSON(b, ctx, db, mode, sp.name+"_p1", sp.prepTypes, sp.sqlText, sp.wantIdx, sp.p1Args...)
+			p10ExecMs, p10Buf, p10Rows := runScaledExplainJSON(b, ctx, db, mode, sp.name+"_p10", sp.prepTypes, sp.sqlText, sp.wantIdx, sp.p10Args...)
+			if int(p1Rows) != pageLimit || int(p10Rows) != pageLimit {
+				b.Fatalf("%s (%s) rows p1=%.0f p10=%.0f, want full page %d on both", sp.name, mode, p1Rows, p10Rows, pageLimit)
+			}
 			b.Logf(
 				"EXPLAIN_SCALE query=%s mode=%s p1_ms=%.3f p1_buffers=%d p1_rows=%.0f p10_ms=%.3f p10_buffers=%d p10_rows=%.0f index=%s seq_scans=0",
 				sp.name, mode, p1ExecMs, p1Buf, p1Rows, p10ExecMs, p10Buf, p10Rows, sp.wantIdx,
 			)
-		}
-		if _, err := db.ExecContext(ctx, "SET plan_cache_mode = auto"); err != nil {
-			b.Fatalf("reset plan_cache_mode: %v", err)
 		}
 		p1P50, p1P95, n1 := measureScaledWarmP95(b, ctx, store, sp.sqlText, 40, sp.isObs, sp.p1Args...)
 		p10P50, p10P95, n10 := measureScaledWarmP95(b, ctx, store, sp.sqlText, 40, sp.isObs, sp.p10Args...)
