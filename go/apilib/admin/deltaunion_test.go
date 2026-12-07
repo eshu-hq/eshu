@@ -119,6 +119,36 @@ func TestServeDeltaUnionCompletenessStoreCapErrorIsNarrowFilter500(t *testing.T)
 	}
 }
 
+// TestDeltaUnionCapErrorFactRowsRendersLowerBound pins #11734: the
+// fact-rows refusal carries the cap+1 sentinel, so its text renders a
+// lower bound, while scope/repository refusals keep their exact counts.
+func TestDeltaUnionCapErrorFactRowsRendersLowerBound(t *testing.T) {
+	if got := (&DeltaUnionCapError{Count: 500_001, Limit: 500_000, Unit: "fact rows"}).Error(); got != "delta union completeness covers at least 500001 fact rows, past the 500000 cap: narrow the scope filter" {
+		t.Fatalf("fact rows cap error = %q, want lower-bound text", got)
+	}
+	if got := (&DeltaUnionCapError{Count: 502, Limit: 500, Unit: "repositories"}).Error(); got != "delta union completeness covers 502 repositories, past the 500 cap: narrow the scope filter" {
+		t.Fatalf("repositories cap error = %q, want exact-count text", got)
+	}
+	if got := (&DeltaUnionCapError{Count: 501, Limit: 500, Unit: "scopes"}).Error(); got != "delta union completeness covers 501 scopes, past the 500 cap: narrow the scope filter" {
+		t.Fatalf("scopes cap error = %q, want exact-count text", got)
+	}
+}
+
+// TestServeDeltaUnionCompletenessFactRowCapErrorIsLowerBound500 pins
+// #11734: a fact-rows store cap refusal answers 500 with the lower-bound
+// narrow-the-filter text, not the fixed check-failed detail.
+func TestServeDeltaUnionCompletenessFactRowCapErrorIsLowerBound500(t *testing.T) {
+	store := &fakeDeltaUnionStore{err: &DeltaUnionCapError{Count: 500_001, Limit: 500_000, Unit: "fact rows"}}
+	rec := serveCompleteness(t, "?scope=scope-1", store, nil)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("fact-rows cap error: want 500, got %d", rec.Code)
+	}
+	body := decodeJSONBody(t, rec)
+	if body["detail"] != "delta union completeness covers at least 500001 fact rows, past the 500000 cap: narrow the scope filter" {
+		t.Fatalf("fact-rows cap error: want lower-bound narrow-filter detail, got %v", body)
+	}
+}
+
 func TestServeDeltaUnionCompletenessSuccessShape(t *testing.T) {
 	store := &fakeDeltaUnionStore{report: completeDeltaUnionReport()}
 	rec := serveCompleteness(t, "?scope=scope-1", store, nil)

@@ -91,9 +91,11 @@ graph-read verdicts under the capability-matrix key
   `delta-union completeness check failed`, or `499` when the client canceled.
   The ACTIVE read runs on the writer pool, so a PostgreSQL reader verdict does
   not reach this route.
-- A filter past the repository cap keeps its `500` with the narrow-the-filter
-  text, which names only the counts and the cap. A missing scope filter stays
-  `400`, and an unconfigured check stays `503` with no `Retry-After`.
+- A filter past the scope, repository, or fact-rows cap keeps its `500` with
+  the narrow-the-filter text, which names only the counts and the cap. The
+  fact-rows text names a lower bound (`at least` N fact rows) because the
+  ACTIVE read stops at cap+1. A missing scope filter stays `400`, and an
+  unconfigured check stays `503` with no `Retry-After`.
 
 No body carries backend error text.
 
