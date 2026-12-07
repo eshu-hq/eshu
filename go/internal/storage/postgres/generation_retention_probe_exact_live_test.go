@@ -53,11 +53,11 @@ func TestGenerationRetentionProbeMatchesGroupedPassLive(t *testing.T) {
 			// security-alert key sidecar, the four reopen
 			// fingerprint/epoch sidecars (#10878 x2, #10877 x2), and the
 			// #10879 lease sidecar, the #10880 supports table, and the #10880
-			// retracted-keys table, the #11728 owed-reopen table, and the
-			// #11942 ArgoCD manifest scope index. Equality holds on the
-			// oracle's tables; the pair count pins the probe's full 49-table
-			// coverage (13 + 16 + 1 + 5 + 1 + 2 + 1 + 1 + 4 + 1 + 1 + 1 + 1 +
-			// 1).
+			// retracted-keys table, the #11728 owed-reopen table, the #11942
+			// ArgoCD manifest scope index, and the two #12225 Terraform catalog
+			// declaration tables. Equality holds on the oracle's tables; the
+			// pair count pins the probe's full 51-table coverage (13 + 16 + 1 +
+			// 5 + 1 + 2 + 1 + 1 + 4 + 1 + 1 + 1 + 1 + 1 + 2).
 			legacyTables := map[string]bool{}
 			for key := range groupedCounts {
 				if i := strings.LastIndexByte(key, '|'); i >= 0 {
@@ -78,8 +78,8 @@ func TestGenerationRetentionProbeMatchesGroupedPassLive(t *testing.T) {
 			if len(groupedCounts) != len(tc.candidates)*13 {
 				t.Errorf("oracle covers %d (generation, table) pairs, want %d", len(groupedCounts), len(tc.candidates)*13)
 			}
-			if len(probeCounts) != len(tc.candidates)*49 {
-				t.Errorf("row counts cover %d (generation, table) pairs, want %d", len(probeCounts), len(tc.candidates)*49)
+			if len(probeCounts) != len(tc.candidates)*51 {
+				t.Errorf("row counts cover %d (generation, table) pairs, want %d", len(probeCounts), len(tc.candidates)*51)
 			}
 			probeKept := retentionPruneSurvivors(t, ctx, database, tc.candidates, [3]string{
 				pruneContentFileReferencesForGenerationsQuery,
