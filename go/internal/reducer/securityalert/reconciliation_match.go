@@ -199,8 +199,13 @@ func SecurityAlertSupportsKeyMatches(
 	if len(filter.PackageIDs) > 0 && !slices.Contains(filter.PackageIDs, payloadcore.PayloadStr(payload, "package_id")) {
 		return false
 	}
-	return slices.Contains(filter.CVEIDs, payloadcore.PayloadStr(payload, "cve_id")) ||
-		slices.Contains(filter.GHSAIDs, payloadcore.PayloadStr(payload, "advisory_id"))
+	// CVE and advisory identifiers fold case exactly like the downstream
+	// admission predicate (securityAlertImpactMatches via
+	// SecurityAlertIDMatches); an exact slices.Contains here would drop a
+	// case-divergent copy the admission would accept. Package ids stay
+	// exact in both predicates.
+	return SecurityAlertIDMatches(filter.CVEIDs, payloadcore.PayloadStr(payload, "cve_id")) ||
+		SecurityAlertIDMatches(filter.GHSAIDs, payloadcore.PayloadStr(payload, "advisory_id"))
 }
 
 // securityAlertImpactMatches is the admission predicate of

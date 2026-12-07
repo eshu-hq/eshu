@@ -82,3 +82,64 @@ func TestSecurityAlertSupportsKeyMatches(t *testing.T) {
 		t.Fatal("package-only payload passes a repos-only filter: with no keys the predicate must keep nothing")
 	}
 }
+
+// TestSecurityAlertSupportsKeyMatchesCaseFoldsIDs pins the admission parity
+// the doc comment promises: the downstream admission predicate
+// (securityAlertImpactMatches) compares CVE/GHSA identifiers with
+// SecurityAlertIDMatches (case-insensitive), so the scoped drain's key
+// predicate must fold the same way. A case-divergent copy the admission
+// would accept must survive the drain; otherwise a matched decision flips to
+// unmatched/provider_only on the scoped path alone.
+func TestSecurityAlertSupportsKeyMatchesCaseFoldsIDs(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		filter  SecurityAlertReconciliationFactFilter
+		payload map[string]any
+		want    bool
+	}{
+		{
+			"cve folds down",
+			SecurityAlertReconciliationFactFilter{PackageIDs: []string{"pkg:npm/hot"}, CVEIDs: []string{"CVE-2026-0001"}},
+			map[string]any{"package_id": "pkg:npm/hot", "cve_id": "cve-2026-0001"},
+			true,
+		},
+		{
+			"cve folds up",
+			SecurityAlertReconciliationFactFilter{PackageIDs: []string{"pkg:npm/hot"}, CVEIDs: []string{"cve-2026-0002"}},
+			map[string]any{"package_id": "pkg:npm/hot", "cve_id": "CVE-2026-0002"},
+			true,
+		},
+		{
+			"advisory folds down",
+			SecurityAlertReconciliationFactFilter{PackageIDs: []string{"pkg:npm/hot"}, GHSAIDs: []string{"GHSA-aaaa-1111"}},
+			map[string]any{"package_id": "pkg:npm/hot", "advisory_id": "ghsa-aaaa-1111"},
+			true,
+		},
+		{
+			"advisory folds up",
+			SecurityAlertReconciliationFactFilter{PackageIDs: []string{"pkg:npm/hot"}, GHSAIDs: []string{"ghsa-bbbb-2222"}},
+			map[string]any{"package_id": "pkg:npm/hot", "advisory_id": "GHSA-BBBB-2222"},
+			true,
+		},
+		{
+			"blank cve never matches",
+			SecurityAlertReconciliationFactFilter{PackageIDs: []string{"pkg:npm/hot"}, CVEIDs: []string{"CVE-2026-0001"}},
+			map[string]any{"package_id": "pkg:npm/hot", "cve_id": ""},
+			false,
+		},
+		{
+			"blank advisory never matches",
+			SecurityAlertReconciliationFactFilter{PackageIDs: []string{"pkg:npm/hot"}, GHSAIDs: []string{"GHSA-aaaa-1111"}},
+			map[string]any{"package_id": "pkg:npm/hot", "advisory_id": ""},
+			false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := SecurityAlertSupportsKeyMatches(tc.filter, tc.payload); got != tc.want {
+				t.Fatalf("SecurityAlertSupportsKeyMatches(%v) = %v, want %v", tc.payload, got, tc.want)
+			}
+		})
+	}
+}
