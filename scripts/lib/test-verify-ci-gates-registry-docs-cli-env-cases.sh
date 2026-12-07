@@ -53,12 +53,43 @@ check_docs_cli_env_refs_trigger_parity() {
   printf '%s\n' "${step_block}" |
     rg '^        run: bash scripts/verify-docs-cli-env-refs\.sh$' >/dev/null ||
     fail "docs-cli-env-refs step block does not run the gate script"
-  if printf '%s\n' "${step_block}" | rg --quiet '^        continue-on-error:'; then
+  # YAML keys may be quoted ('if', "continue-on-error") and may carry a
+  # space before the colon; GitHub honors all of those spellings, so the
+  # guard must match the key loosely and not just the bare `key:` form.
+  if printf '%s\n' "${step_block}" | rg --quiet "^        [\"']?continue-on-error[\"']?[[:space:]]*:"; then
     fail "docs-cli-env-refs CI step must not set continue-on-error: a failing gate would stay green while the registry claims a blocking runner"
   fi
-  if printf '%s\n' "${step_block}" | rg --quiet '^        if:'; then
+  if printf '%s\n' "${step_block}" | rg --quiet "^        [\"']?if[\"']?[[:space:]]*:"; then
     fail "docs-cli-env-refs CI step must not carry an if: guard: a skipped gate would stay green while the registry claims a blocking runner"
   fi
+
+  # The step block is only half the job: a job-level `continue-on-error` or
+  # `if:` on the `gate` job neuters the same gate the same dark way, and the
+  # step check above (eight-space keys) cannot see four-space job keys. So
+  # the gate job block itself must be un-neutered too. Scoped to the `gate`
+  # job block because other jobs may carry their own legitimate guards, and
+  # the eight-space step `if:` guards inside this job (cache save,
+  # private-identifiers setup) sit deeper than the four-space job-key match.
+  local gate_job_block job_if_lines job_if_count
+  gate_job_block="$(awk '/^  gate:$/{flag=1; print; next} /^  [A-Za-z0-9_-]+:/{flag=0} flag' "${static_contract_workflow}")"
+  [[ -n "${gate_job_block}" ]] || fail "missing gate job block in ${static_contract_workflow}"
+  if printf '%s\n' "${gate_job_block}" | rg --quiet "^    [\"']?continue-on-error[\"']?[[:space:]]*:"; then
+    fail "Product Contract Gates gate job must not set job-level continue-on-error: a failing gate would stay green while the registry claims a blocking runner"
+  fi
+  # The gate job legitimately carries one job-level `if:` today -- the
+  # plan-based selector `if: ${{ github.event_name != 'pull_request' || ... }}`
+  # (workflow line 57) -- so the key cannot be banned outright. Pin its exact
+  # condition instead: exactly one four-space `if:` key whose whole line is
+  # the legitimate selector; a neutered `if: ${{ false }}` (or a deleted or
+  # second guard) fails here.
+  job_if_lines="$(printf '%s\n' "${gate_job_block}" | rg "^    [\"']?if[\"']?[[:space:]]*:" || true)"
+  [[ -n "${job_if_lines}" ]] || fail "Product Contract Gates gate job lost its plan-selector if: guard in ${static_contract_workflow}"
+  job_if_count="$(printf '%s\n' "${job_if_lines}" | rg --count "^    [\"']?if[\"']?[[:space:]]*:" || true)"
+  (( job_if_count == 1 )) || fail "Product Contract Gates gate job must carry exactly one job-level if: guard (found ${job_if_count})"
+  local expected_gate_job_if="    if: \${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'gate') }}"
+  printf '%s\n' "${job_if_lines}" |
+    rg --fixed-strings --line-regexp -- "${expected_gate_job_if}" >/dev/null ||
+    fail "Product Contract Gates gate job if: guard is not the plan selector; a changed guard can skip the gate while the registry claims a blocking runner"
 
   # The inputs are READ OUT OF the registry gate above rather than restated
   # here. A hand-maintained copy only ever proves the pairs someone remembered
