@@ -61,6 +61,24 @@ require "dashboard in docs nav" "reference/generated/replay-coverage.md" "${repo
 require "advisory default" 'blocking=""' "${script}"
 require "blocking is opt-in" "--blocking) blocking=" "${script}"
 
+# Drift guard for the committed C-7 artifacts (#12283): both artifacts are
+# held current by hermetic lockstep tests that render in blocking mode and
+# compare against the committed bytes, so the verifier's unit proof fails on
+# a stale artifact before the in-place refresh can mask it. Advisory runs
+# must write neither artifact: the report goes to a temp file unless the
+# operator explicitly points RCOV_REPORT_OUT somewhere.
+report_test="${repo_root}/go/cmd/replay-coverage-gate/report_lockstep_test.go"
+[[ -f "${report_test}" ]] || fail "missing report lockstep test ${report_test}"
+require "report lockstep test" "func TestCommittedReportIsCurrent" "${report_test}"
+require "report regen flag" '"update-report"' "${report_test}"
+require "report committed path" 'committedReportRelPath = "replay-coverage-report.json"' "${report_test}"
+dashboard_test="${repo_root}/go/cmd/replay-coverage-gate/dashboard_lockstep_test.go"
+require "dashboard lockstep test" "func TestCommittedDashboardIsCurrent" "${dashboard_test}"
+require "explicit report out wins" 'if [[ -n "${RCOV_REPORT_OUT:-}" ]]' "${script}"
+require "blocking refreshes committed report" 'report_out="replay-coverage-report.json"' "${script}"
+require "advisory report to temp" 'mktemp "${TMPDIR:-/tmp}/replay-coverage-report.XXXXXX"' "${script}"
+require "unit proof names report lockstep" "TestCommittedReportIsCurrent" "${script}"
+
 require_pr_path() {
 	local label="$1" pattern="$2"
 	rg --fixed-strings --line-regexp --quiet -- "  - ${pattern}" "${pr_inventory}" \
@@ -79,6 +97,8 @@ require "workflow runs verifier" "scripts/verify-replay-coverage-gate.sh" "${wor
 require "workflow runs blocking gate" "verify-replay-coverage-gate.sh --blocking" "${workflow}"
 require "workflow uploads report via retry wrapper" "retry-upload-artifact" "${workflow}"
 require "workflow report name" "replay-coverage-report" "${workflow}"
+require "workflow drift guard step" "Fail on committed replay artifact drift" "${workflow}"
+require "workflow drift guard diff" "git diff --exit-code -- replay-coverage-report.json docs/public/reference/generated/replay-coverage.md" "${workflow}"
 require_pr_path "workflow watches inputtape depth proofs" "go/internal/replay/inputtape/**"
 require_pr_path "workflow watches schedule depth proofs" "go/internal/replay/schedulereplay/**"
 require_pr_path "workflow watches crash depth proofs" "go/internal/replay/crashreplay/**"
@@ -100,6 +120,8 @@ require_pr_path "workflow watches ci gate loader" "go/internal/cigates/**"
 require_pr_path "workflow watches authorization catalog" "specs/authorization-catalog.v1.yaml"
 require_pr_path "workflow watches authorization replay proof" "specs/authorization-replay-coverage.v1.yaml"
 require_pr_path "workflow watches cassettes" "testdata/cassettes/**"
+require_pr_path "workflow watches committed report" "replay-coverage-report.json"
+require_pr_path "workflow watches committed dashboard" "docs/public/reference/generated/replay-coverage.md"
 
 # Seed one missing path in the same inventory parser used above.
 seeded_inventory="$(mktemp)"
@@ -107,6 +129,17 @@ rg --invert-match --fixed-strings -- '  - go/internal/replay/inputtape/**' "${pr
 if (pr_inventory="${seeded_inventory}"; require_pr_path "seeded inputtape proof" "go/internal/replay/inputtape/**" >/dev/null 2>&1); then
 	rm -f "${seeded_inventory}"
 	fail "missing replay path passed its PR inventory guard"
+fi
+rm -f "${seeded_inventory}"
+
+# Same seeded-negative for the committed report path: dropping it from the
+# inventory must fail the guard, proving the drift check still selects when
+# only the artifact changes.
+seeded_inventory="$(mktemp)"
+rg --invert-match --fixed-strings -- '  - replay-coverage-report.json' "${pr_inventory}" >"${seeded_inventory}"
+if (pr_inventory="${seeded_inventory}"; require_pr_path "seeded committed report" "replay-coverage-report.json" >/dev/null 2>&1); then
+	rm -f "${seeded_inventory}"
+	fail "missing committed report path passed its PR inventory guard"
 fi
 rm -f "${seeded_inventory}"
 
@@ -142,6 +175,8 @@ require "ci registry watches ci gate loader" "go/internal/cigates/**" "${ci_gate
 require "ci registry watches authorization catalog" "specs/authorization-catalog.v1.yaml" "${ci_gates}"
 require "ci registry watches authorization replay proof" "specs/authorization-replay-coverage.v1.yaml" "${ci_gates}"
 require "ci registry watches cassettes" "testdata/cassettes/**" "${ci_gates}"
+require "ci registry watches committed report" "replay-coverage-report.json" "${ci_gates}"
+require "ci registry watches committed dashboard" "docs/public/reference/generated/replay-coverage.md" "${ci_gates}"
 require "ci registry watches depth requirements" "specs/replay-depth-requirements.v1.yaml" "${ci_gates}"
 require "ci registry watches cypher retract labels" "go/internal/storage/cypher/**" "${ci_gates}"
 require_pr_path "workflow watches depth requirements" "specs/replay-depth-requirements.v1.yaml"

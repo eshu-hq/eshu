@@ -35,9 +35,11 @@
 // that C-2..C-10 have burned the gaps down, so coverage can never regress. When
 // requested, the command writes a machine-readable coverage report (-report-out)
 // and the committed, docs-discoverable C-7 dashboard (-dashboard-out,
-// docs/public/reference/generated/replay-coverage.md);
-// TestCommittedDashboardIsCurrent holds the dashboard in lockstep (refresh with
-// -update-dashboard).
+// docs/public/reference/generated/replay-coverage.md).
+// TestCommittedDashboardIsCurrent and TestCommittedReportIsCurrent hold both
+// committed artifacts in lockstep by rendering in blocking mode and comparing
+// against the committed bytes (refresh with -update-dashboard /
+// -update-report).
 //
 // Coverage is existence-only: the gate proves a scenario artifact exists and is
 // wired, not that it passes. Greenness is proven by the sibling gate named in

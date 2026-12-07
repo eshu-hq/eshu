@@ -69,9 +69,17 @@ coverage regressions block; omit it only for local exploratory reports.
 | `-dashboard-out` | (none) | path to write the Markdown coverage dashboard (the committed C-7 artifact) |
 | `-blocking` | `false` | fail on any uncovered/unresolved/stale surface |
 
-The committed dashboard is held in lockstep by `TestCommittedDashboardIsCurrent`;
-regenerate it after a coverage-moving change with
-`go test ./cmd/replay-coverage-gate/ -update-dashboard`.
+The committed dashboard and the committed JSON report
+(`replay-coverage-report.json` at the repo root) are held in lockstep by
+`TestCommittedDashboardIsCurrent` and `TestCommittedReportIsCurrent`, which
+render both in blocking mode and compare against the committed bytes;
+regenerate them after a coverage-moving change with
+`go test ./cmd/replay-coverage-gate/ -update-dashboard` and
+`go test ./cmd/replay-coverage-gate/ -update-report`. The verifier script
+(`scripts/verify-replay-coverage-gate.sh`) runs those tests before its
+in-place refresh, writes the committed report only in `--blocking` mode (or
+when `RCOV_REPORT_OUT` is set explicitly), and routes advisory reports to a
+temp file so a local run cannot rewrite the committed `"blocking": true`.
 
 ## Greenness is proven elsewhere
 

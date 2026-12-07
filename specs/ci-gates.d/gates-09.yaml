@@ -257,6 +257,8 @@ gates:
       - "specs/surface-inventory.v1.yaml"
       - "testdata/golden/e2e-20repo-snapshot.json"
       - "testdata/cassettes/**"
+      - "replay-coverage-report.json"
+      - "docs/public/reference/generated/replay-coverage.md"
       - "scripts/test-verify-replay-coverage-gate.sh"
       - "scripts/verify-replay-coverage-gate.sh"
       - "scripts/lib/go-test-run-guard.sh"
