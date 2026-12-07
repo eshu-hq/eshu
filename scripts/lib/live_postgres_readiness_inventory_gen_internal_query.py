@@ -211,6 +211,9 @@ TABLE = {
             "TestSecurityAlertUnreadRepositoriesLive",
             "TestSecurityAlertUnreadRepositoriesPlanLive",
         ),
+        "go/internal/query/state_resource_browse_live_test.go": (
+            "TestIaCStateResourceLiveCassetteAndSharedAddressPagination",
+        ),
         "go/internal/query/status_terraform_selection_live_test.go": (
             "TestStatusRoutesTerraformSelectionLive",
         ),
