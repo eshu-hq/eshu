@@ -319,7 +319,7 @@ func TestGroupedInventorySQLShape(t *testing.T) {
 	kinds := map[GroupedInventoryDimension][]string{
 		GroupedInventoryByService:     {"'reducer_service_catalog_correlation'"},
 		GroupedInventoryByWorkload:    {"'reducer_service_catalog_correlation'", "'reducer_workload_identity'", "entity_keys"},
-		GroupedInventoryByEnvironment: {"'reducer_ci_cd_run_correlation'"},
+		GroupedInventoryByEnvironment: {"'reducer_ci_cd_run_correlation'", "'aws_image_reference'"},
 	}
 	for dimension, wantKinds := range kinds {
 		query, err := groupedInventoryQuery(dimension)
@@ -405,6 +405,45 @@ func TestGroupedInventoryStoreProbeFailureWithEmptyPageIsUnavailable(t *testing.
 	_, err := groupedTestStore(q).SupplyChainImpactGroupedInventory(context.Background(), AggregateFilter{}, GroupedInventoryByService, 10, 0)
 	if !errors.Is(err, ErrGroupedInventoryReadModelUnavailable) {
 		t.Fatalf("err = %v, want ErrGroupedInventoryReadModelUnavailable for a probe failure with no bucket", err)
+	}
+}
+
+// TestGroupedInventoryEnvironmentIncludesAWSImageReferenceLeg pins the #12341
+// SQL contract across all four grouped inventory routes:
+// GroupedInventoryByEnvironment gains a digest-anchored aws_image_reference
+// leg alongside the CI/CD and Kubernetes legs. Active, non-tombstoned image
+// reference facts (the reducer-admitted ECS/ECR deployment evidence) join
+// findings on manifest/image digest and bucket by the deployment account id,
+// with the fact scope admitted under the scope-id grant ($19) exactly like the
+// correlation side of the Kubernetes leg.
+func TestGroupedInventoryEnvironmentIncludesAWSImageReferenceLeg(t *testing.T) {
+	builders := map[string]func(GroupedInventoryDimension) (string, error){
+		"winners":    groupedInventoryQuery,
+		"supplement": groupedInventorySupplementQuery,
+		"supports":   groupedInventorySupportsQuery,
+		"image":      groupedInventoryImageQuery,
+	}
+	for name, build := range builders {
+		t.Run(name, func(t *testing.T) {
+			query, err := build(GroupedInventoryByEnvironment)
+			if err != nil {
+				t.Fatalf("build(%s) error = %v", name, err)
+			}
+			for _, want := range []string{
+				"'aws_image_reference'",
+				"manifest_digest",
+				"image_digest",
+				"account_id",
+				"subject_digest",
+				"active_generation_id",
+				"is_tombstone = FALSE",
+			} {
+				if !strings.Contains(query, want) {
+					t.Fatalf("%s environment grouped query missing %q", name, want)
+				}
+			}
+			assertGroupedPlaceholdersBound(t, query, groupedInventoryArgCount)
+		})
 	}
 }
 
