@@ -55,6 +55,15 @@ func awsResourceMaterializationDomainDefinition() DomainDefinition {
 // writes to reducer-owned AWS resource materialization.
 const awsResourceEvidenceSource = "reducer/aws-resources"
 
+// AWSResourceRetractedNodesSignal is the Result.SubSignals key carrying the
+// count of predecessor-only CloudResource nodes retracted during an
+// aws_resource_materialization run. Recording a positive count lets the
+// completion ACK emit for destructive zero-write generations
+// (CanonicalWrites == 0, retracted > 0) so downstream consumers such as
+// DomainDNSRecordMaterialization refresh and retract stale edges without
+// waking DomainCodeValueFlowRefresh.
+const AWSResourceRetractedNodesSignal = "retracted_nodes"
+
 // CloudResourceNodeWriter persists canonical CloudResource graph nodes from
 // extracted node rows. Implementations MUST be idempotent by node uid so
 // reducer retries and duplicate facts converge on one node rather than
@@ -237,6 +246,11 @@ func (h AWSResourceMaterializationHandler) Handle(
 		totalDuration:        time.Since(totalStart),
 	})
 
+	subSignals := h.refreshResultSignals(ctx, intent, factdecode.InputInvalidSubSignals(inputInvalidCount), len(rows), rows)
+	if retractedNodes > 0 {
+		subSignals[AWSResourceRetractedNodesSignal] = float64(retractedNodes)
+	}
+
 	return reducercontract.Result{
 		IntentID: intent.IntentID,
 		Domain:   DomainAWSResourceMaterialization,
@@ -249,7 +263,7 @@ func (h AWSResourceMaterializationHandler) Handle(
 			retractedNodes,
 		),
 		CanonicalWrites: len(rows),
-		SubSignals:      h.refreshResultSignals(ctx, intent, factdecode.InputInvalidSubSignals(inputInvalidCount), len(rows), rows),
+		SubSignals:      subSignals,
 	}, nil
 }
 

@@ -126,14 +126,59 @@ func TestSplitValueFlowRefreshAckIntentsRoutesAWSResourceForDNSAndRefresh(t *tes
 		t.Fatal("zero-refresh AWS group unexpectedly set changedKeysUnbounded=true")
 	}
 
-	// CanonicalWrites == 0 emits nothing.
+	// CanonicalWrites == 0 with no retraction emits nothing.
+	emptyRes := reducercontract.Result{
+		CanonicalWrites: 0,
+		SubSignals:      map[string]float64{affected.RefreshAffectedReposSignal: 0},
+	}
+	if shouldEmitAWSResourceCompletion(emptyRes) {
+		t.Fatal("zero-write non-retracting AWS result unexpectedly passed shouldEmitAWSResourceCompletion")
+	}
 	_, groupsEmpty := splitValueFlowRefreshAckIntents(
 		[]reducercontract.Intent{intent("aws-empty", reducer.DomainAWSResourceMaterialization)},
-		map[string]reducercontract.Result{
-			"aws-empty": {CanonicalWrites: 0, SubSignals: map[string]float64{affected.RefreshAffectedReposSignal: 0}},
-		},
+		map[string]reducercontract.Result{"aws-empty": emptyRes},
 	)
 	if len(groupsEmpty) != 1 || len(groupsEmpty[0].emitIDs) != 0 {
 		t.Fatalf("zero-write AWS groups = %+v, want empty emitIDs", groupsEmpty)
+	}
+
+	// CanonicalWrites == 0 with explicit zero retraction emits nothing.
+	zeroRetractRes := reducercontract.Result{
+		CanonicalWrites: 0,
+		SubSignals: map[string]float64{
+			affected.RefreshAffectedReposSignal:     0,
+			reducer.AWSResourceRetractedNodesSignal: 0,
+		},
+	}
+	if shouldEmitAWSResourceCompletion(zeroRetractRes) {
+		t.Fatal("zero-write zero-retraction AWS result unexpectedly passed shouldEmitAWSResourceCompletion")
+	}
+
+	// CanonicalWrites == 0 with retracted_nodes > 0 (destructive zero-write
+	// generation) MUST emit a completion event so dns_record_materialization
+	// wakes and retracts stale ROUTES_TO/IN_ZONE edges, while keeping
+	// changedKeysUnbounded=false so code_value_flow_refresh stays suppressed.
+	retractOnlyRes := reducercontract.Result{
+		CanonicalWrites: 0,
+		SubSignals: map[string]float64{
+			affected.RefreshAffectedReposSignal:     0,
+			reducer.AWSResourceRetractedNodesSignal: 2,
+		},
+	}
+	if !shouldEmitAWSResourceCompletion(retractOnlyRes) {
+		t.Fatal("zero-write retracting AWS result failed shouldEmitAWSResourceCompletion, want true")
+	}
+	if shouldEmitValueFlowRefresh(retractOnlyRes) {
+		t.Fatal("zero-write retracting AWS result unexpectedly passed shouldEmitValueFlowRefresh")
+	}
+	_, groupsRetractOnly := splitValueFlowRefreshAckIntents(
+		[]reducercontract.Intent{intent("aws-retract-only", reducer.DomainAWSResourceMaterialization)},
+		map[string]reducercontract.Result{"aws-retract-only": retractOnlyRes},
+	)
+	if len(groupsRetractOnly) != 1 || len(groupsRetractOnly[0].emitIDs) != 1 || groupsRetractOnly[0].emitIDs[0] != "aws-retract-only" {
+		t.Fatalf("retract-only AWS groups = %+v, want emitIDs=[aws-retract-only] for DNS wakeup", groupsRetractOnly)
+	}
+	if groupsRetractOnly[0].changedKeysUnbounded {
+		t.Fatal("retract-only AWS group unexpectedly set changedKeysUnbounded=true")
 	}
 }

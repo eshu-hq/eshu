@@ -42,13 +42,20 @@ func shouldEmitValueFlowRefresh(result reducercontract.Result) bool {
 	return affected.ShouldEmitRefresh(result.CanonicalWrites, result.SubSignals)
 }
 
+// hasAWSResourceRetractionSignal reports whether an aws_resource_materialization
+// run retracted at least one predecessor-only CloudResource node.
+func hasAWSResourceRetractionSignal(result reducercontract.Result) bool {
+	return result.SubSignals[reducer.AWSResourceRetractedNodesSignal] > 0
+}
+
 // shouldEmitAWSResourceCompletion reports whether an aws_resource_materialization
 // ACK should emit a cross_scope_completion_events row: any run with positive
-// canonical writes emits so DomainDNSRecordMaterialization is notified even when
-// zero repositories call cloud actions (changed_keys_unbounded tracks whether
+// canonical writes or retracted nodes emits so DomainDNSRecordMaterialization is
+// notified even when zero repositories call cloud actions or a destructive
+// generation deletes its last resource (changed_keys_unbounded tracks whether
 // DomainCodeValueFlowRefresh is also interested).
 func shouldEmitAWSResourceCompletion(result reducercontract.Result) bool {
-	return result.CanonicalWrites > 0
+	return result.CanonicalWrites > 0 || hasAWSResourceRetractionSignal(result)
 }
 
 const ackValueFlowRefreshSinglePrefix = `
@@ -128,7 +135,7 @@ const ackValueFlowRefreshConflictTail = `
 // ackAWSResourceMaterializationReducerWorkQuery ACKs one aws_resource_materialization
 // work item and, when $6 is true, emits its completion event with $7 setting
 // changed_keys_unbounded so Fanout wakes code_value_flow_refresh only when $7 is
-// true while always waking dns_record_materialization on canonical writes.
+// true while always waking dns_record_materialization on canonical writes or retractions.
 const ackAWSResourceMaterializationReducerWorkQuery = ackValueFlowRefreshSinglePrefix + `
     INSERT INTO cross_scope_completion_events (
         producer_domain, producer_item_count, status,

@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/affected"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -218,5 +219,78 @@ func TestAWSResourceMaterializationRetractErrorFailsIntent(t *testing.T) {
 	}
 	if _, err := handler.Handle(context.Background(), retractTestIntent()); err == nil {
 		t.Fatal("Handle with failing retracter = nil, want error")
+	}
+}
+
+// TestAWSResourceMaterializationZeroWriteRetractionSetsSubSignal proves a
+// destructive zero-write generation (CanonicalWrites == 0, retracted > 0)
+// records AWSResourceRetractedNodesSignal on Result.SubSignals while keeping
+// RefreshAffectedReposSignal at 0, so the completion ACK wakes
+// DomainDNSRecordMaterialization without spuriously waking
+// DomainCodeValueFlowRefresh.
+func TestAWSResourceMaterializationZeroWriteRetractionSetsSubSignal(t *testing.T) {
+	t.Parallel()
+
+	_, prior := retractTestEnvelopes()
+	loader := &generationScopedFactLoader{byGeneration: map[string][]facts.Envelope{
+		"gen-2": nil,
+		"gen-1": prior,
+	}}
+	writer := &recordingCloudResourceNodeWriter{}
+	retracter := &recordingCloudResourceNodeRetracter{retracted: 2}
+
+	handler := AWSResourceMaterializationHandler{
+		FactLoader:      loader,
+		NodeWriter:      writer,
+		NodeRetracter:   retracter,
+		PriorGeneration: func(context.Context, string, string) (string, bool, error) { return "gen-1", true, nil },
+	}
+
+	result, err := handler.Handle(context.Background(), retractTestIntent())
+	if err != nil {
+		t.Fatalf("Handle returned error: %v", err)
+	}
+	if result.Status != ResultStatusSucceeded {
+		t.Fatalf("status = %q, want succeeded", result.Status)
+	}
+	if result.CanonicalWrites != 0 {
+		t.Fatalf("CanonicalWrites = %d, want 0", result.CanonicalWrites)
+	}
+	if retracter.calls != 1 {
+		t.Fatalf("retracter.calls = %d, want 1", retracter.calls)
+	}
+	if got := result.SubSignals[AWSResourceRetractedNodesSignal]; got != 2 {
+		t.Fatalf("SubSignals[%q] = %v, want 2", AWSResourceRetractedNodesSignal, got)
+	}
+	if got := result.SubSignals[affected.RefreshAffectedReposSignal]; got != 0 {
+		t.Fatalf("SubSignals[%q] = %v, want 0", affected.RefreshAffectedReposSignal, got)
+	}
+}
+
+// TestAWSResourceMaterializationNoRetractionOmitsSubSignal proves a non-retracting
+// zero-write generation omits AWSResourceRetractedNodesSignal so the completion
+// ACK stays silent when nothing was written or retracted.
+func TestAWSResourceMaterializationNoRetractionOmitsSubSignal(t *testing.T) {
+	t.Parallel()
+
+	loader := &generationScopedFactLoader{byGeneration: map[string][]facts.Envelope{
+		"gen-2": nil,
+		"gen-1": nil,
+	}}
+	retracter := &recordingCloudResourceNodeRetracter{retracted: 0}
+
+	handler := AWSResourceMaterializationHandler{
+		FactLoader:      loader,
+		NodeWriter:      &recordingCloudResourceNodeWriter{},
+		NodeRetracter:   retracter,
+		PriorGeneration: func(context.Context, string, string) (string, bool, error) { return "gen-1", true, nil },
+	}
+
+	result, err := handler.Handle(context.Background(), retractTestIntent())
+	if err != nil {
+		t.Fatalf("Handle returned error: %v", err)
+	}
+	if _, ok := result.SubSignals[AWSResourceRetractedNodesSignal]; ok {
+		t.Fatalf("SubSignals[%q] unexpectedly present on zero-retraction run: %v", AWSResourceRetractedNodesSignal, result.SubSignals)
 	}
 }
