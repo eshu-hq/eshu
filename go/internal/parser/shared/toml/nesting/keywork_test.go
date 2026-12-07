@@ -405,3 +405,55 @@ func legalLockfileV1(n int) []byte {
 	}
 	return []byte(b.String())
 }
+
+// TestCheckBoundsPinsRepeatedHeaderCalibration is the numerical pin from
+// #9937 (arbiter verdict B): the "array header after root siblings" layout at
+// the ratified scale costs exactly 24,034,504 steps with repeats=0 — below
+// the limit but close enough to catch calibration drift — and already exceeds
+// the limit at repeats=200. The tuple assertion below is what freezes the
+// scale: repeatScale() must stay (4900, 12_000, 0).
+//
+// Derivation (keywork.go header/plainKey charges; testBounds sets no known
+// tables, so no scope is skipped):
+//
+//   - `[[package]]` opens the first distinct header with the widest scope
+//     still 0: (1+1)*(1+0) = 2. `name = "a"` then holds scope 1 under 1
+//     header: 1*(1+1) = 2. Subtotal 4, widest scope 1.
+//   - Each of the 4900 `[cN]` siblings adds one distinct header with the
+//     widest scope still 1, so the k-th header (k = 2..4901 distinct)
+//     costs 2*(k+1): 6 + 8 + ... + 9804 = (6+9804)*4900/2 = 24,034,500.
+//   - Total 24,034,504, inside (24_000_000, 25_000_000). The arbiter's
+//     24,014,900 estimate is 19,604 short of the measured value; the exact
+//     pin below is the observed scanBounds total, confirmed by hand against
+//     the charge formulas above.
+//
+// Each repeated `[[package]]` block then costs a header rescan plus its key:
+// 2*(4901+1) + 1*(1+4901) = 14,706, so repeats=200 adds ~2.9M and passes the
+// 25M limit (rejection lands at work 25,000,198, just past the limit).
+//
+// Mutation check: dropping distinct to 4800 removes the top 100 headers
+// (2*(4802+...+4901+100) = 970,500) for a total of 23,064,004, breaking the
+// exact pin; even 4899 leaves 24,024,700, which only the
+// exact pin catches. Lowering testWorkLimit to 24M rejects the repeats=0
+// document, breaking the nil-error assertion; raising it to 30M accepts the
+// repeats=200 document (26,975,704 uncapped), breaking the rejection.
+func TestCheckBoundsPinsRepeatedHeaderCalibration(t *testing.T) {
+	t.Parallel()
+	distinct, repeats, elemKeys := repeatScale()
+	if distinct != 4900 || repeats != 12_000 || elemKeys != 0 {
+		t.Fatalf("repeatScale() = (%d, %d, %d), want arbiter-ratified (4900, 12000, 0) per #9937 verdict B: any change needs re-derivation + fresh arbiter review", distinct, repeats, elemKeys)
+	}
+	layouts := repeatedHeaderDocs(distinct, 0, 0)
+	got, err := scanBounds([]byte(layouts["array header after root siblings"]), testBounds)
+	if err != nil {
+		t.Fatalf("scanBounds(repeats=0) = %v, want nil (work %d)", err, got.work)
+	}
+	const wantWork = 24_034_504
+	if got.work != wantWork {
+		t.Fatalf("work = %d, want %d", got.work, wantWork)
+	}
+	repeated := repeatedHeaderDocs(distinct, 200, 0)
+	if _, err := scanBounds([]byte(repeated["array header after root siblings"]), testBounds); !errors.Is(err, ErrTooManyKeys) {
+		t.Fatalf("scanBounds(repeats=200) = %v, want ErrTooManyKeys", err)
+	}
+}
