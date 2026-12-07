@@ -1454,10 +1454,12 @@
         "projection_surfaces": [
           "aws_cloud_runtime_drift",
           "cloud_asset_resolution",
+          "dns_record_materialization",
           "secrets_iam_trust_chain",
           "supply_chain_impact"
         ],
         "read_surfaces": [
+          "GET /api/v0/cloud/dns-records",
           "GET /api/v0/cloud/inventory",
           "GET /api/v0/cloud/resources",
           "GET /api/v0/cloud/resources/summary",
@@ -1466,6 +1468,7 @@
           "count_cloud_resources",
           "list_aws_runtime_drift_findings",
           "list_cloud_resources",
+          "list_dns_records",
           "list_secrets_iam_identity_trust_chains"
         ],
         "proof_gates": [
@@ -1502,15 +1505,18 @@
         ],
         "projection_surfaces": [
           "cloud_asset_resolution",
+          "dns_record_materialization",
           "supply_chain_impact"
         ],
         "read_surfaces": [
+          "GET /api/v0/cloud/dns-records",
           "GET /api/v0/cloud/inventory",
           "GET /api/v0/cloud/resources",
           "GET /api/v0/cloud/resources/summary",
           "count_cloud_resources",
           "get_cloud_inventory",
-          "list_cloud_resources"
+          "list_cloud_resources",
+          "list_dns_records"
         ],
         "proof_gates": [
           "cd go \u0026\u0026 go test ./internal/reducer ./internal/query -count=1"
@@ -1632,16 +1638,19 @@
         ],
         "projection_surfaces": [
           "cloud_asset_resolution",
+          "dns_record_materialization",
           "secrets_iam_trust_chain",
           "supply_chain_impact"
         ],
         "read_surfaces": [
+          "GET /api/v0/cloud/dns-records",
           "GET /api/v0/cloud/inventory",
           "GET /api/v0/cloud/resources",
           "GET /api/v0/cloud/resources/summary",
           "count_cloud_resources",
           "get_cloud_inventory",
-          "list_cloud_resources"
+          "list_cloud_resources",
+          "list_dns_records"
         ],
         "proof_gates": [
           "cd go \u0026\u0026 go test ./internal/collector/gcpcloud ./internal/reducer/... ./internal/query -count=1"
