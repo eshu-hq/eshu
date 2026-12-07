@@ -35,12 +35,8 @@ func TestDeltaUnionCompletenessOpenAPIContract(t *testing.T) {
 	}
 
 	routeDesc, _ := get["description"].(string)
-	for _, want := range []string{
-		"fact-rows cap",
-		"narrow-the-filter",
-	} {
-		if !strings.Contains(routeDesc, want) {
-			t.Errorf("/api/v0/admin/delta-union/completeness description missing %q", want)
-		}
+	const want = "a filter past the scope, repository, or fact-rows cap answers 500 with the narrow-the-filter text"
+	if !strings.Contains(routeDesc, want) {
+		t.Errorf("/api/v0/admin/delta-union/completeness description missing %q", want)
 	}
 }
