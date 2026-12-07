@@ -18,9 +18,10 @@ type urlParts struct {
 }
 
 var (
-	placeholderTokenRE = regexp.MustCompile(`(\{\{[^}]+\}\}|\$\{[^}]+\}|__ESHU_[A-Za-z0-9_./:#-]+__)`)
-	oracleAtSlashRE    = regexp.MustCompile(`^//([^/:]+)(?::([^/]+))?/(.+)$`)
-	oracleColonRE      = regexp.MustCompile(`^([^/:]+):([^/:]+):([^/:]+)$`)
+	jinjaMaskTokenRE = regexp.MustCompile(`^\{\{[^}]+\}\}`)
+	eshuMaskTokenRE  = regexp.MustCompile(`^__ESHU_[A-Za-z0-9_./:#-]+__`)
+	oracleAtSlashRE  = regexp.MustCompile(`^//([^/:]+)(?::([^/]+))?/(.+)$`)
+	oracleColonRE    = regexp.MustCompile(`^([^/:]+):([^/:]+):([^/:]+)$`)
 )
 
 func parseConnectionURL(raw string) urlParts {
@@ -53,17 +54,23 @@ func parseConnectionURL(raw string) urlParts {
 	}
 
 	masked, tokens := maskPlaceholders(rest)
+	var semiParams string
+	masked, semiParams = splitSemicolonAuthorityParams(out.driver, masked)
 	var authOK bool
 	masked, authOK = stripAuthorityUserinfo(masked)
 	if !authOK {
 		return out
 	}
 	// Strip semicolon query parameters used by SQL Server / Derby after authority userinfo removal.
-	var semiParams string
 	if semiIdx := strings.IndexByte(masked, ';'); semiIdx >= 0 {
-		semiParams = masked[semiIdx+1:]
+		if semiParams != "" {
+			semiParams = masked[semiIdx+1:] + ";" + semiParams
+		} else {
+			semiParams = masked[semiIdx+1:]
+		}
 		masked = masked[:semiIdx]
 	}
+	masked = selectFirstMultiHostAuthority(masked)
 
 	parsed, err := url.Parse(masked)
 	if err != nil || parsed.User != nil {
@@ -73,15 +80,19 @@ func parseConnectionURL(raw string) urlParts {
 	if out.driver == "" && parsed.Scheme != "" && !strings.EqualFold(parsed.Scheme, "tcp") && !strings.EqualFold(parsed.Scheme, "ssl") {
 		out.driver = strings.ToLower(parsed.Scheme)
 	}
-	if h := parsed.Hostname(); h != "" {
-		host := unmaskPlaceholders(h, tokens)
-		if first, _, hasComma := strings.Cut(host, ","); hasComma {
-			host = first
+	if parsed.Host != "" {
+		if first, _, hasComma := strings.Cut(parsed.Host, ","); hasComma {
+			h, p := splitHostPortValue(first)
+			out.host = cleanURLComponent(unmaskPlaceholders(h, tokens))
+			out.port = cleanURLComponent(unmaskPlaceholders(p, tokens))
+		} else {
+			if h := parsed.Hostname(); h != "" {
+				out.host = cleanURLComponent(unmaskPlaceholders(h, tokens))
+			}
+			if p := parsed.Port(); p != "" {
+				out.port = cleanURLComponent(unmaskPlaceholders(p, tokens))
+			}
 		}
-		out.host = cleanURLComponent(host)
-	}
-	if p := parsed.Port(); p != "" {
-		out.port = cleanURLComponent(unmaskPlaceholders(p, tokens))
 	}
 	if dbPath := strings.TrimPrefix(parsed.Path, "/"); dbPath != "" {
 		out.schema = cleanURLComponent(unmaskPlaceholders(dbPath, tokens))
@@ -145,45 +156,134 @@ func parseH2Rest(out urlParts, rest string) urlParts {
 	return out
 }
 
-func stripAuthorityUserinfo(raw string) (string, bool) {
-	authStart := -1
-	if idx := strings.Index(raw, "://"); idx >= 0 {
-		authStart = idx + 3
-	} else if strings.HasPrefix(raw, "//") {
-		authStart = 2
+func selectFirstMultiHostAuthority(raw string) string {
+	authStart := authorityStartIndex(raw)
+	if authStart < 0 || authStart >= len(raw) {
+		return raw
 	}
+	afterAuth := raw[authStart:]
+	authEnd := len(afterAuth)
+	if endIdx := strings.IndexAny(afterAuth, "/?#"); endIdx >= 0 {
+		authEnd = endIdx
+	}
+	authority := afterAuth[:authEnd]
+	first, _, hasComma := strings.Cut(authority, ",")
+	if !hasComma {
+		return raw
+	}
+	return raw[:authStart] + first + afterAuth[authEnd:]
+}
+
+func authorityStartIndex(raw string) int {
+	if idx := strings.Index(raw, "://"); idx >= 0 {
+		return idx + 3
+	}
+	if strings.HasPrefix(raw, "//") {
+		return 2
+	}
+	return -1
+}
+
+func isSemicolonParamDriver(driver string) bool {
+	switch strings.ToLower(driver) {
+	case "sqlserver", "jtds", "derby", "informix-sqli":
+		return true
+	default:
+		return false
+	}
+}
+
+func splitSemicolonAuthorityParams(driver, raw string) (string, string) {
+	if !isSemicolonParamDriver(driver) {
+		return raw, ""
+	}
+	authStart := authorityStartIndex(raw)
+	if authStart < 0 || authStart >= len(raw) {
+		return raw, ""
+	}
+	afterAuth := raw[authStart:]
+	semiIdx := strings.IndexByte(afterAuth, ';')
+	if semiIdx <= 0 {
+		return raw, ""
+	}
+	beforeSemi := afterAuth[:semiIdx]
+	if strings.Contains(beforeSemi, "@") {
+		return raw, ""
+	}
+	if !isSemicolonAuthorityPrefix(beforeSemi, afterAuth[semiIdx+1:]) {
+		return raw, ""
+	}
+	return raw[:authStart+semiIdx], afterAuth[semiIdx+1:]
+}
+
+func isSemicolonAuthorityPrefix(beforeSemi, afterSemi string) bool {
+	host, port := splitHostPortValue(beforeSemi)
+	if !isValidAuthorityHost(host) {
+		return false
+	}
+	hasPort := port != ""
+	if hasPort && !isValidPortString(port) {
+		return false
+	}
+	relAt := strings.LastIndexByte(afterSemi, '@')
+	if relAt < 0 {
+		return true
+	}
+	paramsBeforeAt := afterSemi[:relAt]
+	if !strings.Contains(paramsBeforeAt, "=") {
+		return false
+	}
+	afterAt := afterSemi[relAt+1:]
+	if hasPort && !strings.Contains(host, ".") && !strings.HasPrefix(beforeSemi, "[") &&
+		!strings.EqualFold(host, "localhost") && !strings.HasPrefix(host, "eshutok") {
+		if !hasKnownDBSemiParam(paramsBeforeAt) && strings.Contains(afterAt, ".") {
+			return false
+		}
+	}
+	return true
+}
+
+func hasKnownDBSemiParam(params string) bool {
+	for _, kv := range strings.Split(params, ";") {
+		k, _, ok := strings.Cut(kv, "=")
+		if !ok {
+			continue
+		}
+		switch strings.ToLower(strings.TrimSpace(k)) {
+		case "databasename", "database", "encrypt", "trustservercertificate",
+			"integratedsecurity", "applicationname", "truststore", "keystore":
+			return true
+		}
+	}
+	return false
+}
+
+func stripAuthorityUserinfo(raw string) (string, bool) {
+	authStart := authorityStartIndex(raw)
 	if authStart < 0 || authStart >= len(raw) {
 		return raw, true
 	}
 
 	afterAuth := raw[authStart:]
-	scope := afterAuth
+	scopeEnd := len(afterAuth)
 	if qIdx := strings.IndexAny(afterAuth, "?#"); qIdx >= 0 {
 		beforeQ := afterAuth[:qIdx]
-		if strings.Contains(beforeQ, "@") || strings.ContainsAny(beforeQ, "/;") {
-			scope = beforeQ
+		if atIdx := findUserinfoAtAfterQuery(afterAuth, qIdx); atIdx >= 0 {
+			scopeEnd = atIdx + 1
+		} else if strings.Contains(beforeQ, "@") || strings.ContainsAny(beforeQ, "/;") {
+			scopeEnd = qIdx
 		} else if lastAt := strings.LastIndexByte(afterAuth, '@'); lastAt > qIdx {
-			// Check whether '?' was inside a password before '@host' (e.g. //u:p?1@host/db).
+			// Check whether '?'/'#' was inside a password before '@host' (e.g. //u:p?1@host/db).
 			if strings.Contains(afterAuth[qIdx:lastAt], "=") {
-				scope = beforeQ
+				scopeEnd = qIdx
 			}
 		} else {
-			scope = beforeQ
+			scopeEnd = qIdx
 		}
 	}
 
-	if atIdx := strings.LastIndexByte(scope, '@'); atIdx >= 0 {
-		keepParamAt := false
-		if semiIdx := strings.IndexByte(scope[:atIdx], ';'); semiIdx >= 0 {
-			beforeSemi := scope[:semiIdx]
-			afterAt := afterAuth[atIdx+1:]
-			if isHostValidPort(beforeSemi) && strings.Contains(scope[semiIdx:atIdx], "=") && !strings.ContainsAny(afterAt, "/:") {
-				keepParamAt = true
-			}
-		}
-		if !keepParamAt {
-			raw = raw[:authStart] + afterAuth[atIdx+1:]
-		}
+	if atIdx := strings.LastIndexByte(afterAuth[:scopeEnd], '@'); atIdx >= 0 {
+		raw = raw[:authStart] + afterAuth[atIdx+1:]
 	}
 
 	rem := raw[authStart:]
@@ -196,28 +296,128 @@ func stripAuthorityUserinfo(raw string) (string, bool) {
 	return raw, true
 }
 
-func isHostValidPort(hostPort string) bool {
-	if strings.Contains(hostPort, "/") {
+func findUserinfoAtAfterQuery(afterAuth string, qIdx int) int {
+	for i := len(afterAuth) - 1; i > qIdx; i-- {
+		if afterAuth[i] != '@' {
+			continue
+		}
+		tail := afterAuth[i+1:]
+		if looksLikeHostTarget(tail) {
+			return i
+		}
+		if afterAuth[qIdx] == '#' && !strings.Contains(afterAuth[:qIdx], "/") && isValidAuthorityHost(tail) {
+			return i
+		}
+	}
+	return -1
+}
+
+func looksLikeHostTarget(tail string) bool {
+	if tail == "" {
 		return false
 	}
-	colon := strings.LastIndexByte(hostPort, ':')
-	if colon <= 0 || colon+1 >= len(hostPort) {
+	if cut := strings.IndexAny(tail, "?#;"); cut >= 0 {
+		tail = tail[:cut]
+	}
+	hostPort := tail
+	hasSlash := false
+	if slash := strings.IndexByte(tail, '/'); slash >= 0 {
+		hostPort = tail[:slash]
+		hasSlash = true
+	}
+	if hostPort == "" || strings.ContainsAny(hostPort, "=&@ \t\r\n") {
 		return false
 	}
-	p, err := strconv.Atoi(hostPort[colon+1:])
+	if first, _, hasComma := strings.Cut(hostPort, ","); hasComma {
+		hostPort = first
+	}
+	if isHostValidPort(hostPort) {
+		return true
+	}
+	if hasSlash {
+		return isValidAuthorityHost(hostPort)
+	}
+	return false
+}
+
+func splitHostPortValue(hostPort string) (string, string) {
+	if strings.HasPrefix(hostPort, "[") {
+		if endBracket := strings.IndexByte(hostPort, ']'); endBracket > 0 {
+			host := hostPort[1:endBracket]
+			rest := hostPort[endBracket+1:]
+			if strings.HasPrefix(rest, ":") {
+				return host, rest[1:]
+			}
+			return host, ""
+		}
+	}
+	if colon := strings.LastIndexByte(hostPort, ':'); colon >= 0 {
+		return hostPort[:colon], hostPort[colon+1:]
+	}
+	return hostPort, ""
+}
+
+func isValidAuthorityHost(host string) bool {
+	if host == "" || strings.ContainsAny(host, "_/?#=&@; \t\r\n") {
+		return false
+	}
+	return true
+}
+
+func isValidPortString(port string) bool {
+	p, err := strconv.Atoi(port)
 	return err == nil && p >= 1 && p <= 65535
+}
+
+func isHostValidPort(hostPort string) bool {
+	host, port := splitHostPortValue(hostPort)
+	if !isValidAuthorityHost(host) || port == "" {
+		return false
+	}
+	return isValidPortString(port)
 }
 
 func maskPlaceholders(input string) (string, map[string]string) {
 	tokens := map[string]string{}
 	idx := 0
-	masked := placeholderTokenRE.ReplaceAllStringFunc(input, func(match string) string {
-		key := placeholderKey(idx)
-		idx++
-		tokens[key] = match
-		return key
-	})
-	return masked, tokens
+	var b strings.Builder
+	b.Grow(len(input))
+	for i := 0; i < len(input); {
+		if i+1 < len(input) && input[i] == '$' && input[i+1] == '{' {
+			spans := findPlaceholderSpans(input[i:])
+			if len(spans) > 0 && spans[0].start == 0 {
+				if !spans[0].closed {
+					// Fail closed on unclosed ${... spans in URLs.
+					break
+				}
+				key := placeholderKey(idx)
+				idx++
+				tokens[key] = input[i : i+spans[0].end]
+				b.WriteString(key)
+				i += spans[0].end
+				continue
+			}
+		}
+		if loc := jinjaMaskTokenRE.FindStringIndex(input[i:]); len(loc) == 2 && loc[0] == 0 {
+			key := placeholderKey(idx)
+			idx++
+			tokens[key] = input[i : i+loc[1]]
+			b.WriteString(key)
+			i += loc[1]
+			continue
+		}
+		if loc := eshuMaskTokenRE.FindStringIndex(input[i:]); len(loc) == 2 && loc[0] == 0 {
+			key := placeholderKey(idx)
+			idx++
+			tokens[key] = input[i : i+loc[1]]
+			b.WriteString(key)
+			i += loc[1]
+			continue
+		}
+		b.WriteByte(input[i])
+		i++
+	}
+	return b.String(), tokens
 }
 
 func unmaskPlaceholders(input string, tokens map[string]string) string {

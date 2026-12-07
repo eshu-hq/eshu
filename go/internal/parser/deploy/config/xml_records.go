@@ -15,8 +15,9 @@ func appendXMLResourceOrDatasource(records []variableRecord, top *xmlFrame, sour
 	driver := firstNonEmpty(sanitizeStructuralField(top.driver), parts.driver)
 	username := safeUsername(top.username)
 
-	if top.hasPass && (top.localName == "datasource" || top.localName == "local-tx-datasource" || top.localName == "xa-datasource") {
-		configKey := firstNonEmpty(jndi, top.localName) + ".password"
+	lt := strings.ToLower(top.localName)
+	if top.hasPass && (lt == "resource" || lt == "resourcelink" || lt == "datasource" || lt == "local-tx-datasource" || lt == "xa-datasource") {
+		configKey := firstNonEmpty(jndi, lt) + ".password"
 		records, _ = appendAttributeSecretRefs(records, top.passLine, configKey, top.passVal, sourceFormat)
 	}
 

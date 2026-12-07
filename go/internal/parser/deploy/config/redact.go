@@ -6,6 +6,7 @@ package config
 import (
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -17,11 +18,10 @@ const maxSanitizedFieldBytes = 512
 var (
 	jasyptRE      = regexp.MustCompile(`(?i)\bENC\s*\([^)]*\)`)
 	ansibleVault  = regexp.MustCompile(`(?i)(?:\$ANSIBLE_VAULT;|!vault\b)`)
-	propRefRE     = regexp.MustCompile(`\$\{([^}]+)\}`)
 	upperEnvVarRE = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,127}$`)
 	jinjaTokenRE  = regexp.MustCompile(`\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}`)
 	eshuRefRE     = regexp.MustCompile(`__ESHU_REF_(vault|ssm|env)__([A-Za-z0-9_./:#-]+)__`)
-	inlineCredRE  = regexp.MustCompile(`(?i)(?:^|[?;&\s])(?:password|passwd|pwd|pass|secret|token|apikey|api_key|credential|private_key)=`)
+	inlineCredRE  = regexp.MustCompile(`(?i)(?:^|[?;&\s#])(?:password|passwd|pwd|pass|passphrase|secret|secrets|token|tokens|apikey|api_key|credential|credentials|creds|private_key|privatekey|client_secret|clientsecret|signing_key|signingkey|access_key|accesskey|secret_key|secretkey|auth_token|authtoken|master_key|encryption_key|keystore_pass|truststore_pass|bearer)\s*=`)
 )
 
 type secretRefSpec struct {
@@ -52,7 +52,8 @@ func hasSecretToken(val string) bool {
 	if val == "" {
 		return false
 	}
-	if jasyptRE.MatchString(val) || ansibleVault.MatchString(val) || inlineCredRE.MatchString(val) {
+	if jasyptRE.MatchString(val) || ansibleVault.MatchString(val) ||
+		inlineCredRE.MatchString(val) || hasInlineCredentialParam(val) {
 		return true
 	}
 	if containsUserinfoPassword(val) {
@@ -64,21 +65,92 @@ func hasSecretToken(val string) bool {
 	return len(detect.Spans(val)) > 0
 }
 
+func hasInlineCredentialParam(val string) bool {
+	for i := 0; i < len(val); i++ {
+		if val[i] != '=' {
+			continue
+		}
+		keyEnd := i
+		for keyEnd > 0 && (val[keyEnd-1] == ' ' || val[keyEnd-1] == '\t') {
+			keyEnd--
+		}
+		keyStart := keyEnd
+		for keyStart > 0 {
+			c := val[keyStart-1]
+			isKeyChar := (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+				c == '_' || c == '-' || c == '.'
+			if !isKeyChar {
+				break
+			}
+			keyStart--
+		}
+		if keyStart == keyEnd {
+			continue
+		}
+		if keyStart > 0 && !strings.ContainsRune("?;& \t\r\n#,", rune(val[keyStart-1])) {
+			continue
+		}
+		if isSecretKeyName(val[keyStart:keyEnd]) {
+			return true
+		}
+	}
+	return false
+}
+
 func containsUserinfoPassword(val string) bool {
-	schemeIdx := strings.Index(val, "://")
-	if schemeIdx < 0 {
+	if schemeIdx := strings.Index(val, "://"); schemeIdx >= 0 {
+		scheme := strings.ToLower(val[:schemeIdx])
+		rest := val[schemeIdx+3:]
+		if qIdx := strings.IndexAny(rest, "?#"); qIdx >= 0 {
+			if lastAt := strings.LastIndexByte(rest, '@'); lastAt > qIdx {
+				if strings.Contains(rest[qIdx:lastAt], "=") && !looksLikeHostTarget(rest[lastAt+1:]) {
+					rest = rest[:qIdx]
+				}
+			} else {
+				rest = rest[:qIdx]
+			}
+		}
+		if atIdx := strings.LastIndexByte(rest, '@'); atIdx >= 0 {
+			beforeAt := rest[:atIdx]
+			if strings.Contains(beforeAt, ":") {
+				// Allow path-segment scoped URLs like https://registry.example:8443/@scope/pkg.
+				if slash := strings.IndexByte(beforeAt, '/'); slash > 0 && strings.HasSuffix(beforeAt, "/") && isHostValidPort(beforeAt[:slash]) {
+					return false
+				}
+				return true
+			}
+			return false
+		}
+		if scheme == "vault" && hasNonPortColonInAuthority(rest) {
+			return true
+		}
 		return false
 	}
-	rest := val[schemeIdx+3:]
-	slashIdx := strings.IndexAny(rest, "/?;")
-	if slashIdx >= 0 {
-		rest = rest[:slashIdx]
-	}
-	atIdx := strings.IndexByte(rest, '@')
-	if atIdx < 0 {
+
+	// Detect schemeless or Oracle-style credentials like user/LEAK@//db:1521/orcl or user:LEAK@db:1521/orcl.
+	atIdx := strings.LastIndexByte(val, '@')
+	if atIdx <= 0 || atIdx+1 >= len(val) {
 		return false
 	}
-	return strings.Contains(rest[:atIdx], ":")
+	beforeAt := val[:atIdx]
+	afterAt := val[atIdx+1:]
+	if !strings.HasPrefix(afterAt, "//") && !oracleColonRE.MatchString(afterAt) && !looksLikeHostTarget(afterAt) {
+		return false
+	}
+	credPart := beforeAt
+	if strings.HasPrefix(strings.ToLower(credPart), "jdbc:") {
+		parts := strings.SplitN(credPart, ":", 4)
+		if len(parts) == 4 {
+			credPart = parts[3]
+		}
+	}
+	if slash := strings.IndexByte(credPart, '/'); slash > 0 && slash+1 < len(credPart) {
+		return true
+	}
+	if colon := strings.IndexByte(credPart, ':'); colon > 0 && colon+1 < len(credPart) {
+		return true
+	}
+	return false
 }
 
 func isSecretKeyName(key string) bool {
@@ -178,10 +250,14 @@ func inspectValue(configKey, rawValue string, sourceFormat string) (refs []secre
 		return []secretRefSpec{ssmRef}, true
 	}
 
-	if matches := propRefRE.FindAllStringSubmatch(trimmed, -1); len(matches) > 0 {
+	if spans := findPlaceholderSpans(trimmed); len(spans) > 0 {
 		var anySecretRef bool
-		for _, m := range matches {
-			if ref, ok := classifyPlaceholder(m[1], configKey, secretKey); ok {
+		for _, span := range spans {
+			if !span.closed {
+				return nil, true
+			}
+			inside := trimmed[span.start+2 : span.end-1]
+			if ref, ok := classifyPlaceholder(inside, configKey, secretKey); ok {
 				refs = append(refs, ref)
 				anySecretRef = true
 			}
@@ -224,9 +300,11 @@ func inspectValue(configKey, rawValue string, sourceFormat string) (refs []secre
 func parseVaultURI(val, configKey string) (secretRefSpec, bool) {
 	lower := strings.ToLower(val)
 	var afterScheme string
+	hasDoubleSlash := false
 	switch {
 	case strings.HasPrefix(lower, "vault://"):
 		afterScheme = val[len("vault://"):]
+		hasDoubleSlash = true
 	case strings.HasPrefix(lower, "vault:"):
 		afterScheme = val[len("vault:"):]
 	default:
@@ -235,19 +313,62 @@ func parseVaultURI(val, configKey string) (secretRefSpec, bool) {
 	if idx := strings.IndexByte(afterScheme, '?'); idx >= 0 {
 		afterScheme = afterScheme[:idx]
 	}
+	hadAt := false
 	if atIdx := strings.LastIndexByte(afterScheme, '@'); atIdx >= 0 {
 		afterScheme = afterScheme[atIdx+1:]
+		hadAt = true
 	}
 	clean := strings.TrimSpace(afterScheme)
-	if strings.Contains(clean, "@") {
+	if strings.Contains(clean, "@") || clean == "" {
 		return secretRefSpec{}, false
 	}
 	clean = stripPlaceholderDefaults(clean)
+	if clean == "" {
+		return secretRefSpec{}, false
+	}
+	if hasDoubleSlash && !hadAt && hasNonPortColonInAuthority(clean) {
+		return secretRefSpec{}, false
+	}
 	return secretRefSpec{
 		provider: ProviderVault,
 		keyName:  extractLeafKey(clean, configKey),
 		refPath:  sanitizeField(clean),
 	}, true
+}
+
+func hasNonPortColonInAuthority(clean string) bool {
+	auth := clean
+	if idx := strings.IndexAny(auth, "/#"); idx >= 0 {
+		auth = auth[:idx]
+	}
+	if auth == "" {
+		return false
+	}
+	if strings.HasPrefix(auth, "[") {
+		end := strings.IndexByte(auth, ']')
+		if end < 0 {
+			return true
+		}
+		rest := auth[end+1:]
+		if rest == "" {
+			return false
+		}
+		if !strings.HasPrefix(rest, ":") {
+			return true
+		}
+		p, err := strconv.Atoi(rest[1:])
+		return err != nil || p < 1 || p > 65535
+	}
+	colon := strings.IndexByte(auth, ':')
+	if colon < 0 {
+		return false
+	}
+	portStr := auth[colon+1:]
+	if strings.Contains(portStr, ":") {
+		return true
+	}
+	p, err := strconv.Atoi(portStr)
+	return err != nil || p < 1 || p > 65535
 }
 
 func parseSSMURI(val, configKey string) (secretRefSpec, bool) {

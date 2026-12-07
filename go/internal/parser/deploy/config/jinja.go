@@ -186,7 +186,7 @@ func extractLookupRefs(line int, expr string) []j2InlineRef {
 		arg := strings.TrimSpace(m[2])
 		switch {
 		case strings.Contains(plugin, "hashi_vault") || strings.Contains(plugin, "vault"):
-			target := extractLookupTarget(arg, "secret")
+			target := extractLookupTarget(arg, "secret", "path")
 			if target != "" {
 				out = append(out, j2InlineRef{
 					line:     line,
@@ -225,9 +225,7 @@ func extractLookupTarget(arg string, keyAliases ...string) string {
 	if normalized == "" {
 		return ""
 	}
-	fields := strings.FieldsFunc(normalized, func(r rune) bool {
-		return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == ','
-	})
+	fields := splitLookupFields(normalized)
 	for _, field := range fields {
 		k, v, hasEq := strings.Cut(field, "=")
 		if !hasEq {
@@ -254,6 +252,44 @@ func extractLookupTarget(arg string, keyAliases ...string) string {
 		}
 	}
 	return ""
+}
+
+func splitLookupFields(s string) []string {
+	var fields []string
+	var cur strings.Builder
+	var quote byte
+	flush := func() {
+		if cur.Len() > 0 {
+			fields = append(fields, cur.String())
+			cur.Reset()
+		}
+	}
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if quote != 0 {
+			cur.WriteByte(ch)
+			if ch == '\\' && i+1 < len(s) {
+				i++
+				cur.WriteByte(s[i])
+				continue
+			}
+			if ch == quote {
+				quote = 0
+			}
+			continue
+		}
+		switch ch {
+		case '\'', '"':
+			quote = ch
+			cur.WriteByte(ch)
+		case ' ', '\t', '\n', '\r':
+			flush()
+		default:
+			cur.WriteByte(ch)
+		}
+	}
+	flush()
+	return fields
 }
 
 func sanitizeLookupPath(val string) string {

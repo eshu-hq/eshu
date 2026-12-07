@@ -109,8 +109,8 @@ func jvmDefinitions() []Definition {
 func deployConfigPathDispatch() PathDispatch {
 	return PathDispatch{
 		Patterns: []string{
-			"**/WEB-INF/web.xml",
-			"**/WEB-INF/web-*.xml",
+			"**/WEB-INF/**/web.xml",
+			"**/WEB-INF/**/web-*.xml",
 			"components.xml",
 			"pages.xml",
 			"context.xml",

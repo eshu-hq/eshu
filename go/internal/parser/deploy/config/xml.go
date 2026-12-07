@@ -185,10 +185,6 @@ func initFrameFromAttrs(f *xmlFrame, attrs map[string]string) {
 			f.url = v
 		case "username", "user":
 			f.username = v
-		case "password", "passwd", "pwd":
-			f.hasPass = true
-			f.passVal = v
-			f.passLine = f.startLine
 		case "jndi-name", "jndiname":
 			f.jndiName = safeJNDIName(v)
 		case "class", "classname":
@@ -267,7 +263,7 @@ func applyXMLChildTextToParent(
 		parent.driver = text
 	case "user-name":
 		parent.username = text
-	case "password":
+	case "password", "passwd", "pwd":
 		parent.hasPass = true
 		parent.passVal = text
 		parent.passLine = top.startLine

@@ -15,17 +15,21 @@ func sanitizeStructuralField(val string) string {
 
 func containsSecretPlaceholder(val string) bool {
 	for _, span := range findPlaceholderSpans(val) {
+		if !span.closed {
+			return true
+		}
 		inside := strings.TrimSpace(val[span.start+2 : span.end-1])
-		lower := strings.ToLower(inside)
 		switch {
-		case strings.HasPrefix(lower, "env:"):
-			if isSecretKeyName(strings.TrimSpace(beforeDefault(inside[len("env:"):]))) {
+		case hasPlaceholderProviderPrefix(inside, "env:"):
+			name := strings.TrimSpace(stripPlaceholderDefaults(beforeDefault(inside[len("env:"):])))
+			if isSecretKeyName(name) {
 				return true
 			}
-		case strings.HasPrefix(lower, "ssm:") || strings.HasPrefix(lower, "vault:"):
+		case hasPlaceholderProviderPrefix(inside, "ssm:") || hasPlaceholderProviderPrefix(inside, "vault:"):
 			return true
 		default:
-			if isSecretKeyName(strings.TrimSpace(beforeDefault(inside))) {
+			name := strings.TrimSpace(stripPlaceholderDefaults(beforeDefault(inside)))
+			if isSecretKeyName(name) {
 				return true
 			}
 		}
@@ -38,12 +42,29 @@ func containsSecretPlaceholder(val string) bool {
 	return false
 }
 
+func hasPlaceholderProviderPrefix(inside, prefix string) bool {
+	if strings.HasPrefix(inside, prefix) {
+		return true
+	}
+	if len(inside) < len(prefix) || !strings.EqualFold(inside[:len(prefix)], prefix) {
+		return false
+	}
+	rest := inside[len(prefix):]
+	switch prefix {
+	case "ssm:":
+		return strings.HasPrefix(rest, "/")
+	case "vault:":
+		return strings.Contains(rest, "/")
+	default:
+		return false
+	}
+}
+
 func classifyPlaceholder(inside, configKey string, secretKey bool) (secretRefSpec, bool) {
 	expr := inside
-	if strings.HasPrefix(strings.ToLower(expr), "env:") {
-		name := beforeDefault(expr[len("env:"):])
-		name = strings.TrimSpace(name)
-		if name == "" {
+	if hasPlaceholderProviderPrefix(expr, "env:") {
+		name := strings.TrimSpace(stripPlaceholderDefaults(beforeDefault(expr[len("env:"):])))
+		if name == "" || hasBareOpenBrace(name) {
 			return secretRefSpec{}, false
 		}
 		if !secretKey && !isSecretKeyName(name) {
@@ -55,16 +76,22 @@ func classifyPlaceholder(inside, configKey string, secretKey bool) (secretRefSpe
 			refPath:  "env:" + name,
 		}, true
 	}
-	if strings.HasPrefix(strings.ToLower(expr), "ssm:") {
-		ref := strings.TrimSpace(beforeDefault(expr[len("ssm:"):]))
+	if hasPlaceholderProviderPrefix(expr, "ssm:") {
+		ref := strings.TrimSpace(stripPlaceholderDefaults(beforeTopLevelDefaultOp(expr[len("ssm:"):])))
+		if ref == "" || hasBareOpenBrace(ref) {
+			return secretRefSpec{}, false
+		}
 		return secretRefSpec{
 			provider: ProviderSSM,
 			keyName:  extractLeafKey(ref, configKey),
 			refPath:  sanitizeField(ref),
 		}, true
 	}
-	if strings.HasPrefix(strings.ToLower(expr), "vault:") {
-		ref := strings.TrimSpace(beforeDefault(expr[len("vault:"):]))
+	if hasPlaceholderProviderPrefix(expr, "vault:") {
+		ref := strings.TrimSpace(stripPlaceholderDefaults(beforeTopLevelDefaultOp(expr[len("vault:"):])))
+		if ref == "" || hasBareOpenBrace(ref) {
+			return secretRefSpec{}, false
+		}
 		return secretRefSpec{
 			provider: ProviderVault,
 			keyName:  extractLeafKey(ref, configKey),
@@ -72,8 +99,8 @@ func classifyPlaceholder(inside, configKey string, secretKey bool) (secretRefSpe
 		}, true
 	}
 
-	expr = strings.TrimSpace(beforeDefault(expr))
-	if expr == "" {
+	expr = strings.TrimSpace(stripPlaceholderDefaults(beforeDefault(expr)))
+	if expr == "" || hasBareOpenBrace(expr) {
 		return secretRefSpec{}, false
 	}
 	if upperEnvVarRE.MatchString(expr) {
@@ -96,6 +123,13 @@ func classifyPlaceholder(inside, configKey string, secretKey bool) (secretRefSpe
 	return secretRefSpec{}, false
 }
 
+func beforeTopLevelDefaultOp(expr string) string {
+	if opIdx := findTopLevelDefaultOp(expr); opIdx >= 0 {
+		return expr[:opIdx]
+	}
+	return expr
+}
+
 func beforeDefault(expr string) string {
 	opIdx := findTopLevelDefaultOp(expr)
 	prefix := expr
@@ -104,12 +138,11 @@ func beforeDefault(expr string) string {
 	}
 	if dashIdx := strings.IndexByte(prefix, '-'); dashIdx > 0 {
 		varPart := prefix[:dashIdx]
-		restPart := expr[dashIdx+1:]
-		if isPOSIXVarBeforeDash(varPart, restPart) {
+		if isPOSIXIdentifier(varPart) {
 			return varPart
 		}
 	}
-	if opIdx > 0 {
+	if opIdx >= 0 {
 		return expr[:opIdx]
 	}
 	return expr
@@ -123,10 +156,6 @@ func findTopLevelDefaultOp(expr string) int {
 			i++
 			continue
 		}
-		if expr[i] == '{' {
-			depth++
-			continue
-		}
 		if expr[i] == '}' && depth > 0 {
 			depth--
 			continue
@@ -138,41 +167,34 @@ func findTopLevelDefaultOp(expr string) int {
 	return -1
 }
 
-func isPOSIXVarBeforeDash(varPart, restPart string) bool {
-	if varPart == "" {
+func isPOSIXIdentifier(name string) bool {
+	if name == "" {
 		return false
 	}
-	for i := 0; i < len(varPart); i++ {
-		c := varPart[i]
-		isAlphaNum := (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'
-		if !isAlphaNum || (i == 0 && c >= '0' && c <= '9') {
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		isAlpha := (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_'
+		isDigit := c >= '0' && c <= '9'
+		if !isAlpha && (i == 0 || !isDigit) {
 			return false
 		}
 	}
-	for i := 0; i < len(varPart); i++ {
-		if (varPart[i] >= 'A' && varPart[i] <= 'Z') || varPart[i] == '_' {
+	return true
+}
+
+func hasBareOpenBrace(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] == '{' && (i == 0 || s[i-1] != '$') {
 			return true
 		}
-	}
-	for i := 0; i < len(restPart); i++ {
-		c := restPart[i]
-		if (c >= 'A' && c <= 'Z') || strings.ContainsRune("./:\\@ ?&;=${}", rune(c)) {
-			return true
-		}
-	}
-	if isSecretKeyName(varPart) {
-		switch strings.ToLower(restPart) {
-		case "key", "keys", "id", "ids", "name", "names", "path", "file", "url", "uri", "header", "prefix":
-			return false
-		}
-		return true
 	}
 	return false
 }
 
 type textSpan struct {
-	start int
-	end   int
+	start  int
+	end    int
+	closed bool
 }
 
 func findPlaceholderSpans(val string) []textSpan {
@@ -187,12 +209,10 @@ func findPlaceholderSpans(val string) []textSpan {
 					j += 2
 					continue
 				}
-				if val[j] == '{' {
-					depth++
-				} else if val[j] == '}' {
+				if val[j] == '}' {
 					depth--
 					if depth == 0 {
-						spans = append(spans, textSpan{start: i, end: j + 1})
+						spans = append(spans, textSpan{start: i, end: j + 1, closed: true})
 						i = j + 1
 						break
 					}
@@ -200,7 +220,8 @@ func findPlaceholderSpans(val string) []textSpan {
 				j++
 			}
 			if depth > 0 {
-				i += 2
+				spans = append(spans, textSpan{start: i, end: len(val), closed: false})
+				i = len(val)
 			}
 			continue
 		}
@@ -219,33 +240,50 @@ func stripPlaceholderDefaults(val string) string {
 	pos := 0
 	for _, span := range spans {
 		b.WriteString(val[pos:span.start])
+		if !span.closed {
+			// Fail closed: drop corrupted/unclosed ${... spans completely.
+			pos = span.end
+			continue
+		}
 		inside := val[span.start+2 : span.end-1]
-		lower := strings.ToLower(inside)
-		switch {
-		case strings.HasPrefix(lower, "env:"):
+		stripped := stripPlaceholderInside(inside)
+		if stripped != "" && !hasBareOpenBrace(stripped) {
 			b.WriteString("${")
-			b.WriteString(inside[:len("env:")])
-			b.WriteString(beforeDefault(inside[len("env:"):]))
-			b.WriteByte('}')
-		case strings.HasPrefix(lower, "ssm:"):
-			b.WriteString("${")
-			b.WriteString(inside[:len("ssm:")])
-			b.WriteString(beforeDefault(inside[len("ssm:"):]))
-			b.WriteByte('}')
-		case strings.HasPrefix(lower, "vault:"):
-			b.WriteString("${")
-			b.WriteString(inside[:len("vault:")])
-			b.WriteString(beforeDefault(inside[len("vault:"):]))
-			b.WriteByte('}')
-		default:
-			b.WriteString("${")
-			b.WriteString(beforeDefault(inside))
+			b.WriteString(stripped)
 			b.WriteByte('}')
 		}
 		pos = span.end
 	}
 	b.WriteString(val[pos:])
 	return b.String()
+}
+
+func stripPlaceholderInside(inside string) string {
+	switch {
+	case hasPlaceholderProviderPrefix(inside, "env:"):
+		prefix := inside[:len("env:")]
+		rest := stripPlaceholderDefaults(beforeDefault(inside[len("env:"):]))
+		if rest == "" {
+			return ""
+		}
+		return prefix + rest
+	case hasPlaceholderProviderPrefix(inside, "ssm:"):
+		prefix := inside[:len("ssm:")]
+		rest := stripPlaceholderDefaults(beforeTopLevelDefaultOp(inside[len("ssm:"):]))
+		if rest == "" {
+			return ""
+		}
+		return prefix + rest
+	case hasPlaceholderProviderPrefix(inside, "vault:"):
+		prefix := inside[:len("vault:")]
+		rest := stripPlaceholderDefaults(beforeTopLevelDefaultOp(inside[len("vault:"):]))
+		if rest == "" {
+			return ""
+		}
+		return prefix + rest
+	default:
+		return stripPlaceholderDefaults(beforeDefault(inside))
+	}
 }
 
 func stripTemplateBlocks(val string) string {
