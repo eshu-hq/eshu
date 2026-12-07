@@ -10,11 +10,13 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
@@ -27,7 +29,7 @@ import (
 const (
 	// DNSRecordNodesNotReadyFailureClass classifies readiness deferral as
 	// non-counting retryable in reducer_queue_readiness_sql.go so intents wait until
-	// same-scope CloudResource nodes commit.
+	// same-scope or sibling-scope CloudResource nodes commit.
 	DNSRecordNodesNotReadyFailureClass = "dns_record_nodes_not_ready"
 
 	dnsEvidenceSource = "reducer/cloud-dns"
@@ -39,6 +41,13 @@ const (
 type DNSRecordStore interface {
 	ReplaceGenerationRecords(ctx context.Context, scopeID, generationID string, records []clouddns.Record) error
 	LoadActiveAccountResources(ctx context.Context, provider, accountID string) ([]clouddns.AccountResourceFact, error)
+}
+
+// SiblingScopeLister reports active or pending sibling resource scopes in the
+// same provider account and whether their canonical CloudResource nodes phase
+// has committed. When unset on Handler, Handler falls back to type-asserting Store.
+type SiblingScopeLister interface {
+	ListAccountSiblingScopes(ctx context.Context, provider, accountID, excludeScopeID string) ([]clouddns.AccountSiblingScope, error)
 }
 
 // DNSRecordGraphWriter projects canonical :DNSRecord nodes and closed-vocabulary
@@ -61,6 +70,7 @@ func MaterializationDomainDefinition() reducercontract.DomainDefinition {
 			CrossScope:     true,
 			CanonicalWrite: true,
 		},
+		CrossScopeDependencies: crossscope.DependenciesForRegistration(reducercontract.DomainDNSRecordMaterialization),
 		TruthContract: truth.Contract{
 			CanonicalKind: "dns_record_materialization",
 			SourceLayers: []truth.Layer{
@@ -77,6 +87,11 @@ type Handler struct {
 	GraphWriter          DNSRecordGraphWriter
 	ReadinessLookup      gpphase.ReadinessLookup
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
+	SiblingScopes        SiblingScopeLister
+	ReadinessWaits       crossscope.ReadinessWaitLedger
+	ReadinessMaxWait     time.Duration
+	Now                  func() time.Time
+	Logger               *slog.Logger
 	Tracer               trace.Tracer
 	Instruments          *telemetry.Instruments
 }
@@ -129,6 +144,11 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		}
 	}
 
+	existingWait, waitFound, err := crossscope.ReadWait(ctx, h.ReadinessWaits, intent.ScopeID, reducercontract.DomainDNSRecordMaterialization, crossscope.ReadinessCycleAnchor(intent))
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
+
 	extractStart := time.Now()
 	decodedDNS, quarantined, err := decodeDNSRecordEnvelopes(envelopes)
 	if err != nil {
@@ -139,11 +159,48 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		intent.ScopeID, intent.GenerationID, quarantined,
 	)
 
+	accounts := collectDistinctProviderAccounts(decodedDNS)
+	pendingSiblings, err := h.listPendingSiblingScopes(ctx, intent.ScopeID, accounts)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
+	if len(pendingSiblings) > 0 && h.ReadinessWaits == nil {
+		return reducercontract.Result{}, dnsRecordNodesNotReadyError{
+			scopeID:      intent.ScopeID,
+			generationID: intent.GenerationID,
+			pendingCount: len(pendingSiblings),
+		}
+	}
+
+	waitDecision, hasWait := h.evaluateSiblingWaitDecision(intent, existingWait, waitFound, pendingSiblings)
+	if hasWait && !waitDecision.Commit {
+		if err := h.applySiblingWaitDecision(ctx, intent, waitDecision); err != nil {
+			return reducercontract.Result{}, err
+		}
+		if waitDecision.Defer {
+			return reducercontract.Result{}, dnsRecordNodesNotReadyError{
+				scopeID:      intent.ScopeID,
+				generationID: intent.GenerationID,
+				pendingCount: len(pendingSiblings),
+			}
+		}
+		return reducercontract.Result{
+			IntentID: intent.IntentID,
+			Domain:   reducercontract.DomainDNSRecordMaterialization,
+			Status:   reducercontract.ResultStatusSucceeded,
+			EvidenceSummary: fmt.Sprintf(
+				"dns sibling readiness wait settled in generation %s; %d pending sibling(s) expired",
+				intent.GenerationID, len(pendingSiblings),
+			),
+			SubSignals: factdecode.InputInvalidSubSignals(inputInvalidCount),
+		}, nil
+	}
+
 	joinIdx := newResourceJoinIndex()
 	for _, env := range envelopes {
 		joinIdx.indexEnvelope(env)
 	}
-	for _, pair := range collectDistinctProviderAccounts(decodedDNS) {
+	for _, pair := range accounts {
 		accountResources, err := h.Store.LoadActiveAccountResources(ctx, pair.provider, pair.accountID)
 		if err != nil {
 			return reducercontract.Result{}, fmt.Errorf("load active account resources for dns join (%s/%s): %w", pair.provider, pair.accountID, err)
@@ -158,9 +215,23 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		return reducercontract.Result{}, fmt.Errorf("replace generation dns records in postgres: %w", err)
 	}
 
-	writeDuration, retractDuration, skipRetract, err := h.syncGraph(ctx, intent, nodeRows, edgeRows)
+	recommit := crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID)
+	writeDuration, retractDuration, skipRetract, err := h.syncGraph(ctx, intent, nodeRows, edgeRows, recommit)
 	if err != nil {
 		return reducercontract.Result{}, err
+	}
+
+	if hasWait {
+		if err := h.applySiblingWaitDecision(ctx, intent, waitDecision); err != nil {
+			return reducercontract.Result{}, err
+		}
+		if waitDecision.Defer {
+			return reducercontract.Result{}, dnsRecordNodesNotReadyError{
+				scopeID:      intent.ScopeID,
+				generationID: intent.GenerationID,
+				pendingCount: len(pendingSiblings),
+			}
+		}
 	}
 
 	h.recordMetrics(ctx, tally)
@@ -184,6 +255,7 @@ func (h Handler) syncGraph(
 	intent reducercontract.Intent,
 	nodeRows []map[string]any,
 	edgeRows []map[string]any,
+	forceRetract bool,
 ) (writeDuration, retractDuration time.Duration, skipRetract bool, err error) {
 	if h.GraphWriter == nil {
 		return 0, 0, true, nil
@@ -197,12 +269,14 @@ func (h Handler) syncGraph(
 	}
 	writeDuration = time.Since(writeStart)
 
-	skipRetract, err = h.shouldSkipRetract(ctx, intent)
-	if err != nil {
-		return writeDuration, 0, false, err
-	}
-	if skipRetract {
-		return writeDuration, 0, true, nil
+	if !forceRetract {
+		skipRetract, err = h.shouldSkipRetract(ctx, intent)
+		if err != nil {
+			return writeDuration, 0, false, err
+		}
+		if skipRetract {
+			return writeDuration, 0, true, nil
+		}
 	}
 	retractStart := time.Now()
 	if err := h.GraphWriter.RetractStaleDNSRecordEdges(ctx, intent.ScopeID, intent.GenerationID, dnsEvidenceSource); err != nil {
@@ -306,12 +380,79 @@ func (h Handler) logCompletion(
 	)
 }
 
+func (h Handler) nowTime() time.Time {
+	if h.Now != nil {
+		return h.Now().UTC()
+	}
+	return time.Now().UTC()
+}
+
+func (h Handler) evaluateSiblingWaitDecision(
+	intent reducercontract.Intent,
+	existingWait crossscope.ReadinessWait,
+	waitFound bool,
+	pendingSiblings []string,
+) (crossscope.WaitDecision, bool) {
+	if h.ReadinessWaits == nil || (len(pendingSiblings) == 0 && (!waitFound || existingWait.Cleared())) {
+		return crossscope.WaitDecision{Commit: true}, false
+	}
+	return crossscope.DecideWait(crossscope.WaitInput{
+		Existing:       existingWait,
+		Found:          waitFound,
+		ScopeID:        intent.ScopeID,
+		Domain:         reducercontract.DomainDNSRecordMaterialization,
+		GenerationID:   intent.GenerationID,
+		CycleStartedAt: intent.CycleStartedAt,
+		Missing:        pendingSiblings,
+		Now:            h.nowTime(),
+		MaxWait:        h.ReadinessMaxWait,
+	}), true
+}
+
+func (h Handler) applySiblingWaitDecision(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	decision crossscope.WaitDecision,
+) error {
+	if err := crossscope.ApplyWaitDecision(
+		ctx, h.ReadinessWaits, decision, intent.ScopeID, reducercontract.DomainDNSRecordMaterialization,
+	); err != nil {
+		return err
+	}
+	if decision.Outcome != "" {
+		if h.Instruments != nil && h.Instruments.ReducerReadinessWaits != nil {
+			h.Instruments.ReducerReadinessWaits.Add(ctx, 1, metric.WithAttributes(
+				telemetry.AttrDomain(string(reducercontract.DomainDNSRecordMaterialization)),
+				telemetry.AttrOutcome(decision.Outcome),
+			))
+		}
+		if h.Logger != nil {
+			h.Logger.InfoContext(ctx, "dns record sibling readiness wait evaluated",
+				log.ScopeID(intent.ScopeID),
+				log.GenerationID(intent.GenerationID),
+				log.Domain(string(reducercontract.DomainDNSRecordMaterialization)),
+				slog.String("outcome", decision.Outcome),
+				slog.Int("missing_count", len(decision.Row.MissingKeys)),
+				slog.Duration("elapsed", decision.Elapsed),
+			)
+		}
+	}
+	return nil
+}
+
 type dnsRecordNodesNotReadyError struct {
 	scopeID      string
 	generationID string
+	pendingCount int
 }
 
 func (e dnsRecordNodesNotReadyError) Error() string {
+	if e.pendingCount > 0 {
+		return fmt.Sprintf(
+			"%d sibling cloud scope(s) pending or uncommitted canonical nodes for dns scope %s generation %s",
+			e.pendingCount, e.scopeID, e.generationID,
+		)
+	}
 	return fmt.Sprintf("canonical cloud resource nodes not committed for scope %s generation %s", e.scopeID, e.generationID)
 }
 

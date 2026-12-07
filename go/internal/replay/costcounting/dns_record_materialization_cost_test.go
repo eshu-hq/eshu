@@ -17,7 +17,7 @@ import (
 
 const (
 	dnsRecordBudgetRelPath        = "../../../../testdata/cassettes/replayoffline/dns-record-materialization.cost-budget.json"
-	dnsRecordCostEvidenceSource   = "reducer/dns-record-materialization"
+	dnsRecordCostEvidenceSource   = "reducer/cloud-dns"
 	dnsRecordCostTestGenerationID = "gen-dns-cost"
 	dnsRecordCostTestScopeID      = "aws:111122223333:us-east-1:route53"
 )

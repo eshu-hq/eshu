@@ -61,6 +61,17 @@ type AccountResourceFact struct {
 	ObservedAt   time.Time
 }
 
+// AccountSiblingScope reports one sibling resource ingestion scope in the
+// same provider account and whether its active generation has committed
+// canonical CloudResource nodes in graph_projection_phase_state.
+type AccountSiblingScope struct {
+	ScopeID            string
+	ActiveGenerationID string
+	GenerationActive   bool
+	NodesCommitted     bool
+	GenerationPending  bool
+}
+
 // Filter scopes and pages a ReadDNSRecords query.
 type Filter struct {
 	Provider        string
@@ -137,4 +148,36 @@ func IsValidProvider(provider string) bool {
 // NormalizeDNSName lowercases and trims surrounding whitespace and any trailing dot.
 func NormalizeDNSName(name string) string {
 	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(name)), ".")
+}
+
+// NormalizeUnfingerprintedTargets canonicalizes non-empty target values for
+// un-fingerprinted DNS records, normalizing hostname/address targets (A, AAAA,
+// CNAME, ALIAS, NS, PTR) via NormalizeDNSName while preserving case-sensitive
+// payloads such as TXT records.
+func NormalizeUnfingerprintedTargets(recordType string, targets []string) []string {
+	if len(targets) == 0 {
+		return []string{}
+	}
+	normalizeHost := false
+	switch strings.ToUpper(strings.TrimSpace(recordType)) {
+	case "A", "AAAA", "CNAME", "ALIAS", "NS", "PTR":
+		normalizeHost = true
+	}
+	seen := make(map[string]struct{}, len(targets))
+	out := make([]string, 0, len(targets))
+	for _, raw := range targets {
+		val := strings.TrimSpace(raw)
+		if normalizeHost {
+			val = NormalizeDNSName(val)
+		}
+		if val == "" {
+			continue
+		}
+		if _, dup := seen[val]; dup {
+			continue
+		}
+		seen[val] = struct{}{}
+		out = append(out, val)
+	}
+	return out
 }

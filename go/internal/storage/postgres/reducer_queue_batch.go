@@ -131,14 +131,29 @@ func (q ReducerQueue) AckBatch(ctx context.Context, intents []reducercontract.In
 			}
 			continue
 		}
-		query, args := ackValueFlowRefreshProducerReducerWorkBatchQuery(
-			now,
-			q.LeaseOwner,
-			string(group.domain),
-			group.ids,
-			group.claimedAts,
-			group.emitIDs,
+		var (
+			query string
+			args  []any
 		)
+		if group.domain == reducer.DomainAWSResourceMaterialization {
+			query, args = ackAWSResourceMaterializationReducerWorkBatchQuery(
+				now,
+				q.LeaseOwner,
+				group.ids,
+				group.claimedAts,
+				group.emitIDs,
+				group.changedKeysUnbounded,
+			)
+		} else {
+			query, args = ackValueFlowRefreshProducerReducerWorkBatchQuery(
+				now,
+				q.LeaseOwner,
+				string(group.domain),
+				group.ids,
+				group.claimedAts,
+				group.emitIDs,
+			)
+		}
 		result, err := q.database.ExecContext(ctx, query, args...)
 		if err != nil {
 			return fmt.Errorf(

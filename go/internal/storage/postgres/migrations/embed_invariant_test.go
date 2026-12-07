@@ -526,9 +526,11 @@ import (
 // 446 (#12268) adds workflow_runs_vuln_intel_latest_idx (471 = 470 + 1).
 // 447 (#12223) adds graph_node_owner_cloud_resource_search_trgm_idx (472 = 471 + 1).
 // 448 (#12224) adds dns_records_current (473 = 472 + 1).
+// 449-450 (#12224) widen fact_work_items_cross_scope_source_v3_idx to include
+// dns_record_materialization and drop v2 concurrently (475 = 473 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "016a7081bcec271b94fc5688395ad8211d1803c87e01b5505d42403121904ae9"
-	goldenBootstrapDefinitionsCount  = 473
+	goldenBootstrapDefinitionsDigest = "289e859c9d212af4831e77ccf414314c1e24e285d9f79a22d11ce2f94bd807cd"
+	goldenBootstrapDefinitionsCount  = 475
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

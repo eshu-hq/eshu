@@ -63,6 +63,12 @@ WITH lease AS MATERIALIZED (
     WHERE ` + consumerStatePredicate + `
       AND NOT (` + manifestMarkerPredicate + `)
       AND (
+            source.domain <> '` + string(reducer.DomainCodeValueFlowRefresh) + `'
+         OR lease.producer_domain <> '` + string(reducer.DomainAWSResourceMaterialization) + `'
+         OR source.status <> 'succeeded'
+         OR lease.changed_keys_unbounded
+      )
+      AND (
             source.domain <> '` + string(reducer.DomainSupplyChainImpact) + `'
          OR source.status <> 'succeeded'
          OR source.cross_scope_interest_unbounded

@@ -102,3 +102,38 @@ func TestSplitValueFlowRefreshAckIntentsRoutesCodeFunctionSummary(t *testing.T) 
 		}
 	}
 }
+
+func TestSplitValueFlowRefreshAckIntentsRoutesAWSResourceForDNSAndRefresh(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC().Truncate(time.Second)
+	intent := func(id string, domain reducercontract.Domain) reducercontract.Intent {
+		return reducercontract.Intent{IntentID: id, Domain: domain, ClaimedAt: &now}
+	}
+
+	// CanonicalWrites > 0 with RefreshAffectedReposSignal=0 must still emit to
+	// wake dns_record_materialization, with changedKeysUnbounded=false so Fanout
+	// keeps code_value_flow_refresh suppressed.
+	_, groupsZeroRefresh := splitValueFlowRefreshAckIntents(
+		[]reducercontract.Intent{intent("aws-dns-only", reducer.DomainAWSResourceMaterialization)},
+		map[string]reducercontract.Result{
+			"aws-dns-only": {CanonicalWrites: 2, SubSignals: map[string]float64{affected.RefreshAffectedReposSignal: 0}},
+		},
+	)
+	if len(groupsZeroRefresh) != 1 || len(groupsZeroRefresh[0].emitIDs) != 1 {
+		t.Fatalf("zero-refresh AWS writes groups = %+v, want emit for DNS wakeup", groupsZeroRefresh)
+	}
+	if groupsZeroRefresh[0].changedKeysUnbounded {
+		t.Fatal("zero-refresh AWS group unexpectedly set changedKeysUnbounded=true")
+	}
+
+	// CanonicalWrites == 0 emits nothing.
+	_, groupsEmpty := splitValueFlowRefreshAckIntents(
+		[]reducercontract.Intent{intent("aws-empty", reducer.DomainAWSResourceMaterialization)},
+		map[string]reducercontract.Result{
+			"aws-empty": {CanonicalWrites: 0, SubSignals: map[string]float64{affected.RefreshAffectedReposSignal: 0}},
+		},
+	)
+	if len(groupsEmpty) != 1 || len(groupsEmpty[0].emitIDs) != 0 {
+		t.Fatalf("zero-write AWS groups = %+v, want empty emitIDs", groupsEmpty)
+	}
+}

@@ -4,6 +4,8 @@
 package mcp
 
 import (
+	"fmt"
+	"math"
 	"strconv"
 
 	"github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
@@ -113,19 +115,24 @@ func cloudInventoryQuery(args map[string]any) map[string]string {
 }
 
 // cloudDNSRecordsRoute maps the multi-cloud DNS record readback tool to
-// GET /api/v0/cloud/dns-records.
-func cloudDNSRecordsRoute(toolName string, args map[string]any) (*routecontract.Request, bool) {
+// GET /api/v0/cloud/dns-records, failing closed on wrong-typed optional filters
+// or non-integer/out-of-range limits instead of silently dropping them.
+func cloudDNSRecordsRoute(toolName string, args map[string]any) (*routecontract.Request, bool, error) {
 	if toolName != "list_dns_records" {
-		return nil, false
+		return nil, false, nil
+	}
+	query, err := cloudDNSRecordsQuery(args)
+	if err != nil {
+		return nil, true, err
 	}
 	return &routecontract.Request{
 		Method: "GET",
 		Path:   "/api/v0/cloud/dns-records",
-		Query:  cloudDNSRecordsQuery(args),
-	}, true
+		Query:  query,
+	}, true, nil
 }
 
-func cloudDNSRecordsQuery(args map[string]any) map[string]string {
+func cloudDNSRecordsQuery(args map[string]any) (map[string]string, error) {
 	query := map[string]string{}
 	for _, key := range []string{
 		"provider",
@@ -138,12 +145,50 @@ func cloudDNSRecordsQuery(args map[string]any) map[string]string {
 		"owning_repo_id",
 		"cursor",
 	} {
-		if value := str(args, key); value != "" {
+		raw, present := args[key]
+		if !present {
+			continue
+		}
+		value, ok := raw.(string)
+		if !ok {
+			return nil, fmt.Errorf("%s must be a string", key)
+		}
+		if value != "" {
 			query[key] = value
 		}
 	}
-	if limit := intOr(args, "limit", 50); limit > 0 {
+	if rawLimit, present := args["limit"]; present {
+		limit, err := parseBoundedIntArg(rawLimit, "limit", 1, 200)
+		if err != nil {
+			return nil, err
+		}
 		query["limit"] = strconv.Itoa(limit)
+	} else {
+		query["limit"] = "50"
 	}
-	return query
+	return query, nil
+}
+
+func parseBoundedIntArg(raw any, name string, minVal, maxVal int) (int, error) {
+	var parsed int
+	switch v := raw.(type) {
+	case int:
+		parsed = v
+	case int64:
+		parsed = int(v)
+	case float64:
+		if math.IsNaN(v) || math.IsInf(v, 0) || v != math.Trunc(v) {
+			return 0, fmt.Errorf("%s must be an integer between %d and %d", name, minVal, maxVal)
+		}
+		if v < float64(minVal) || v > float64(maxVal) {
+			return 0, fmt.Errorf("%s must be an integer between %d and %d", name, minVal, maxVal)
+		}
+		parsed = int(v)
+	default:
+		return 0, fmt.Errorf("%s must be an integer between %d and %d", name, minVal, maxVal)
+	}
+	if parsed < minVal || parsed > maxVal {
+		return 0, fmt.Errorf("%s must be an integer between %d and %d", name, minVal, maxVal)
+	}
+	return parsed, nil
 }

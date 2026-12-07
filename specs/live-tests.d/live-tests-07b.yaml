@@ -188,5 +188,5 @@ tests:
   - file: go/internal/storage/postgres/cloud/dns/store_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#12224: postgres-scheduled clouddns group; proves migration 447 dns_records_current atomic generation replacement, retry idempotency, active-generation filtering, scoped grant isolation, ON DELETE CASCADE, LoadActiveAccountResources active-gen filtering, and indexed PG18 EXPLAIN (ANALYZE, BUFFERS) plans plus warm p50/p95 read latency on live PostgreSQL 18"
+    reason: "#12224: postgres-scheduled clouddns group; proves migration 448 dns_records_current atomic generation replacement, retry idempotency, active-generation filtering, scoped grant isolation, ON DELETE CASCADE, LoadActiveAccountResources active-gen filtering, and indexed PG18 EXPLAIN (ANALYZE, BUFFERS) plans plus warm p50/p95 read latency on live PostgreSQL 18"
     runner: postgres-scheduled

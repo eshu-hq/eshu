@@ -210,8 +210,8 @@ func selectRoute(toolName string, args map[string]any) (*routecontract.Request, 
 	if route, ok := cloudInventoryRoute(toolName, args); ok {
 		return route, nil
 	}
-	if route, ok := cloudDNSRecordsRoute(toolName, args); ok {
-		return route, nil
+	if route, ok, err := cloudDNSRecordsRoute(toolName, args); ok {
+		return route, err
 	}
 	if route, ok := ssmHostInventoryRoute(toolName, args); ok {
 		return route, nil

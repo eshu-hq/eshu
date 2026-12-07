@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
@@ -30,11 +31,13 @@ func (s stubFactLoader) ListFacts(context.Context, string, string) ([]facts.Enve
 
 type stubDNSStore struct {
 	accountResources map[string][]clouddns.AccountResourceFact
+	siblingScopes    map[string][]clouddns.AccountSiblingScope
 	replacedScopeID  string
 	replacedGenID    string
 	replacedRecords  []clouddns.Record
 	replaceCalls     int
 	loadAccountCalls int
+	listSiblingCalls int
 }
 
 func (s *stubDNSStore) ReplaceGenerationRecords(_ context.Context, scopeID, generationID string, records []clouddns.Record) error {
@@ -47,7 +50,71 @@ func (s *stubDNSStore) ReplaceGenerationRecords(_ context.Context, scopeID, gene
 
 func (s *stubDNSStore) LoadActiveAccountResources(_ context.Context, provider, accountID string) ([]clouddns.AccountResourceFact, error) {
 	s.loadAccountCalls++
-	return s.accountResources[provider+":"+accountID], nil
+	// Enforce the canonical_nodes_committed contract in the two-scope stub too:
+	// when siblingScopes are modeled for this account, filter out any sibling
+	// scope that has not committed canonical nodes yet.
+	siblings := s.siblingScopes[provider+":"+accountID]
+	if len(siblings) == 0 {
+		return s.accountResources[provider+":"+accountID], nil
+	}
+	uncommitted := make(map[string]bool, len(siblings))
+	for _, sib := range siblings {
+		if !sib.GenerationActive || !sib.NodesCommitted {
+			uncommitted[sib.ScopeID] = true
+		}
+	}
+	all := s.accountResources[provider+":"+accountID]
+	filtered := make([]clouddns.AccountResourceFact, 0, len(all))
+	for _, row := range all {
+		if uncommitted[row.ScopeID] {
+			continue
+		}
+		filtered = append(filtered, row)
+	}
+	return filtered, nil
+}
+
+func (s *stubDNSStore) ListAccountSiblingScopes(_ context.Context, provider, accountID, excludeScopeID string) ([]clouddns.AccountSiblingScope, error) {
+	s.listSiblingCalls++
+	var out []clouddns.AccountSiblingScope
+	for _, sc := range s.siblingScopes[provider+":"+accountID] {
+		if sc.ScopeID == excludeScopeID {
+			continue
+		}
+		out = append(out, sc)
+	}
+	return out, nil
+}
+
+type stubWaitLedger struct {
+	rows map[string]crossscope.ReadinessWait
+}
+
+func (l *stubWaitLedger) GetReadinessWait(_ context.Context, scopeID string, domain reducercontract.Domain) (crossscope.ReadinessWait, bool, error) {
+	row, ok := l.rows[scopeID+"|"+string(domain)]
+	return row, ok, nil
+}
+
+func (l *stubWaitLedger) UpsertReadinessWait(_ context.Context, row crossscope.ReadinessWait) error {
+	key := row.ScopeID + "|" + string(row.Domain)
+	existing, exists := l.rows[key]
+	if exists && row.AnchorEpoch < existing.AnchorEpoch {
+		return nil
+	}
+	row.RowVersion = existing.RowVersion + 1
+	l.rows[key] = row
+	return nil
+}
+
+func (l *stubWaitLedger) ClearReadinessWait(_ context.Context, row crossscope.ReadinessWait) error {
+	key := row.ScopeID + "|" + string(row.Domain)
+	existing, exists := l.rows[key]
+	if exists && row.RowVersion != existing.RowVersion {
+		return nil
+	}
+	row.RowVersion = existing.RowVersion + 1
+	l.rows[key] = row
+	return nil
 }
 
 type stubGraphWriter struct {
@@ -449,4 +516,477 @@ func TestHandlerDefersWhenCloudResourceNodesNotReady(t *testing.T) {
 	if store.replaceCalls != 0 || len(graph.nodes) != 0 {
 		t.Fatal("deferred handler must not touch Postgres or Neo4j")
 	}
+}
+
+func TestHandlerS3BareVirtualHostedEndpointPositiveAndNegative(t *testing.T) {
+	t.Parallel()
+
+	const (
+		scopeID   = "aws:123456789012:us-east-1:route53"
+		genID     = "gen-s3-bare"
+		accountID = "123456789012"
+	)
+	now := time.Now().UTC()
+	bucketUID := payloadcore.CloudResourceUID(accountID, "us-east-1", "aws_s3_bucket", "static-assets")
+	cnBucketUID := payloadcore.CloudResourceUID(accountID, "cn-north-1", "aws_s3_bucket", "cn-assets")
+	zoneUID := payloadcore.CloudResourceUID(accountID, "us-east-1", "aws_route53_hosted_zone", "Z222")
+
+	store := &stubDNSStore{
+		accountResources: map[string][]clouddns.AccountResourceFact{
+			"aws:" + accountID: {
+				{
+					FactID: "f-s3-global", ScopeID: "aws:123456789012:us-east-1:s3", GenerationID: "gen-s3",
+					FactKind: cloud.AWSResourceFactKind, ObservedAt: now,
+					Payload: mustJSON(t, map[string]any{
+						"account_id": accountID, "region": "us-east-1",
+						"resource_id": "static-assets", "name": "static-assets", "resource_type": "aws_s3_bucket",
+					}),
+				},
+				{
+					FactID: "f-s3-cn", ScopeID: "aws:123456789012:cn-north-1:s3", GenerationID: "gen-s3-cn",
+					FactKind: cloud.AWSResourceFactKind, ObservedAt: now,
+					Payload: mustJSON(t, map[string]any{
+						"account_id": accountID, "region": "cn-north-1",
+						"resource_id": "cn-assets", "name": "cn-assets", "resource_type": "aws_s3_bucket",
+					}),
+				},
+			},
+		},
+	}
+
+	envelopes := []facts.Envelope{
+		{
+			FactID: "f-zone", ScopeID: scopeID, GenerationID: genID,
+			FactKind: cloud.AWSResourceFactKind, SchemaVersion: cloud.AWSResourceSchemaVersion,
+			ObservedAt: now,
+			Payload: map[string]any{
+				"account_id": accountID, "region": "us-east-1",
+				"resource_id": "Z222", "resource_type": "aws_route53_hosted_zone",
+				"name": "example.org.",
+			},
+		},
+		{
+			FactID: "dns-bare-com", ScopeID: scopeID, GenerationID: genID,
+			FactKind: cloud.AWSDNSRecordFactKind, SchemaVersion: cloud.AWSDNSRecordSchemaVersion,
+			ObservedAt: now,
+			Payload: map[string]any{
+				"account_id": accountID, "region": "us-east-1", "hosted_zone_id": "Z222",
+				"record_name": "assets.example.org.", "normalized_record_name": "assets.example.org", "record_type": "CNAME",
+				"values": []string{"static-assets.s3.amazonaws.com."},
+			},
+		},
+		{
+			FactID: "dns-bare-cn", ScopeID: scopeID, GenerationID: genID,
+			FactKind: cloud.AWSDNSRecordFactKind, SchemaVersion: cloud.AWSDNSRecordSchemaVersion,
+			ObservedAt: now,
+			Payload: map[string]any{
+				"account_id": accountID, "region": "us-east-1", "hosted_zone_id": "Z222",
+				"record_name": "cn.example.org.", "normalized_record_name": "cn.example.org", "record_type": "CNAME",
+				"values": []string{"cn-assets.s3.amazonaws.com.cn"},
+			},
+		},
+		{
+			FactID: "dns-apex-neg", ScopeID: scopeID, GenerationID: genID,
+			FactKind: cloud.AWSDNSRecordFactKind, SchemaVersion: cloud.AWSDNSRecordSchemaVersion,
+			ObservedAt: now,
+			Payload: map[string]any{
+				"account_id": accountID, "region": "us-east-1", "hosted_zone_id": "Z222",
+				"record_name": "apex.example.org.", "normalized_record_name": "apex.example.org", "record_type": "CNAME",
+				"values": []string{"s3.amazonaws.com"},
+			},
+		},
+		{
+			FactID: "dns-external-neg", ScopeID: scopeID, GenerationID: genID,
+			FactKind: cloud.AWSDNSRecordFactKind, SchemaVersion: cloud.AWSDNSRecordSchemaVersion,
+			ObservedAt: now,
+			Payload: map[string]any{
+				"account_id": accountID, "region": "us-east-1", "hosted_zone_id": "Z222",
+				"record_name": "ext.example.org.", "normalized_record_name": "ext.example.org", "record_type": "CNAME",
+				"values": []string{"static-assets.s3.example.org"},
+			},
+		},
+	}
+
+	graph := &stubGraphWriter{}
+	handler := Handler{
+		FactLoader:      stubFactLoader{envelopes: envelopes},
+		Store:           store,
+		GraphWriter:     graph,
+		ReadinessLookup: readyAllCloudResources(scopeID, genID),
+	}
+	if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+		Domain: reducercontract.DomainDNSRecordMaterialization, ScopeID: scopeID, GenerationID: genID,
+	}); err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+
+	byName := map[string]clouddns.Record{}
+	for _, rec := range store.replacedRecords {
+		byName[rec.NormalizedRecordName] = rec
+	}
+	if got := byName["assets.example.org"].TargetCloudResourceUID; got != bucketUID {
+		t.Fatalf("assets.example.org target UID = %q, want %q", got, bucketUID)
+	}
+	if got := byName["assets.example.org"].ZoneCloudResourceUID; got != zoneUID {
+		t.Fatalf("assets.example.org zone UID = %q, want %q", got, zoneUID)
+	}
+	if got := byName["cn.example.org"].TargetCloudResourceUID; got != cnBucketUID {
+		t.Fatalf("cn.example.org target UID = %q, want %q", got, cnBucketUID)
+	}
+	if got := byName["apex.example.org"].TargetCloudResourceUID; got != "" {
+		t.Fatalf("apex.example.org target UID = %q, want empty", got)
+	}
+	if got := byName["ext.example.org"].TargetCloudResourceUID; got != "" {
+		t.Fatalf("ext.example.org target UID = %q, want empty", got)
+	}
+	if name, ok := s3BucketNameFromEndpointHost(".s3.amazonaws.com"); ok || name != "" {
+		t.Fatalf("empty bucket prefix (.s3.amazonaws.com) = (%q, %v), want (\"\", false)", name, ok)
+	}
+}
+
+func TestHandlerCaseNormalizationAzureSubFallbackAndUnfingerprintedTargets(t *testing.T) {
+	t.Parallel()
+
+	const (
+		azScope  = "azure:sub:mixed"
+		awsScope = "aws:123456789012:us-east-1:route53"
+		genID    = "gen-case-norm"
+	)
+	now := time.Now().UTC()
+	upperSub := "11111111-2222-3333-4444-555555555555-Mixed"
+	lowerSub := strings.ToLower(upperSub)
+	azZoneNorm := "/subscriptions/" + lowerSub + "/resourcegroups/rg/providers/microsoft.network/dnszones/case.example.com"
+
+	azStore := &stubDNSStore{
+		accountResources: map[string][]clouddns.AccountResourceFact{
+			"azure:" + lowerSub: {
+				{
+					FactID: "f-az-zone-ext", ScopeID: "azure:sub:zones", GenerationID: "gen-zones",
+					FactKind: cloud.AzureCloudResourceFactKind, ObservedAt: now,
+					Payload: mustJSON(t, map[string]any{
+						"arm_resource_id":        "/subscriptions/" + upperSub + "/resourceGroups/RG/providers/Microsoft.Network/dnsZones/case.example.com",
+						"normalized_resource_id": azZoneNorm,
+						"resource_type":          "Microsoft.Network/dnsZones",
+						"subscription_id":        upperSub,
+						"location":               "global",
+						"resource_name":          "case.example.com",
+					}),
+				},
+			},
+		},
+	}
+	azHandler := Handler{
+		FactLoader: stubFactLoader{envelopes: []facts.Envelope{
+			{
+				FactID: "f-az-rec-norm-only", ScopeID: azScope, GenerationID: genID,
+				FactKind: cloud.AzureDNSRecordFactKind, SchemaVersion: cloud.AzureDNSRecordSchemaVersion,
+				ObservedAt: now,
+				Payload: map[string]any{
+					"zone_arm_resource_id":    "",
+					"zone_normalized_id":      azZoneNorm,
+					"record_type":             "CNAME",
+					"record_name_fingerprint": "Fp:Az:MixedName",
+					"target_fingerprints":     []string{"Fp:Az:HMACTarget"},
+				},
+			},
+		}},
+		Store:           azStore,
+		GraphWriter:     &stubGraphWriter{},
+		ReadinessLookup: readyAllCloudResources(azScope, genID),
+	}
+	if _, err := azHandler.Handle(context.Background(), reducercontract.Intent{
+		Domain: reducercontract.DomainDNSRecordMaterialization, ScopeID: azScope, GenerationID: genID,
+	}); err != nil {
+		t.Fatalf("azHandler.Handle() error = %v", err)
+	}
+	if len(azStore.replacedRecords) != 1 {
+		t.Fatalf("az replacedRecords = %d, want 1", len(azStore.replacedRecords))
+	}
+	azRec := azStore.replacedRecords[0]
+	if azRec.AccountID != lowerSub {
+		t.Fatalf("az AccountID = %q, want lowercased %q", azRec.AccountID, lowerSub)
+	}
+	if azRec.ZoneCloudResourceUID == "" {
+		t.Fatal("az ZoneCloudResourceUID = empty, want resolved zone via ZoneNormalizedID fallback and lowercased subscription lookup")
+	}
+	if len(azRec.Targets) != 1 || azRec.Targets[0] != "Fp:Az:HMACTarget" {
+		t.Fatalf("fingerprinted Azure Targets modified = %v, want exact [\"Fp:Az:HMACTarget\"]", azRec.Targets)
+	}
+
+	awsStore := &stubDNSStore{}
+	awsHandler := Handler{
+		FactLoader: stubFactLoader{envelopes: []facts.Envelope{
+			{
+				FactID: "f-aws-cname-mixed", ScopeID: awsScope, GenerationID: genID,
+				FactKind: cloud.AWSDNSRecordFactKind, SchemaVersion: cloud.AWSDNSRecordSchemaVersion,
+				ObservedAt: now,
+				Payload: map[string]any{
+					"account_id":             "123456789012",
+					"region":                 "us-east-1",
+					"hosted_zone_id":         "Z111",
+					"record_name":            "Web.Example.COM.",
+					"normalized_record_name": "web.example.com",
+					"record_type":            "CNAME",
+					"values":                 []string{"DualStack.ALB.us-east-1.elb.amazonaws.com."},
+				},
+			},
+		}},
+		Store:           awsStore,
+		GraphWriter:     &stubGraphWriter{},
+		ReadinessLookup: readyAllCloudResources(awsScope, genID),
+	}
+	if _, err := awsHandler.Handle(context.Background(), reducercontract.Intent{
+		Domain: reducercontract.DomainDNSRecordMaterialization, ScopeID: awsScope, GenerationID: genID,
+	}); err != nil {
+		t.Fatalf("awsHandler.Handle() error = %v", err)
+	}
+	if len(awsStore.replacedRecords) != 1 {
+		t.Fatalf("aws replacedRecords = %d, want 1", len(awsStore.replacedRecords))
+	}
+	gotTargets := awsStore.replacedRecords[0].Targets
+	if len(gotTargets) != 1 || gotTargets[0] != "dualstack.alb.us-east-1.elb.amazonaws.com" {
+		t.Fatalf("aws CNAME Targets = %v, want [\"dualstack.alb.us-east-1.elb.amazonaws.com\"]", gotTargets)
+	}
+}
+
+func TestHandlerTwoScopeAWSSiblingReadinessPreventsSplitBrainAndConvergesOnCommit(t *testing.T) {
+	t.Parallel()
+
+	const (
+		route53Scope = "aws:123456789012:aws-global:route53"
+		elbv2Scope   = "aws:123456789012:us-east-1:elbv2"
+		cfScope      = "aws:123456789012:aws-global:cloudfront"
+		genR53       = "gen-r53-1"
+		genALB       = "gen-alb-1"
+		genCF        = "gen-cf-1"
+		accountID    = "123456789012"
+	)
+	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	albUID := payloadcore.CloudResourceUID(accountID, "us-east-1", "aws_elbv2_load_balancer", "alb-split")
+	cfUID := payloadcore.CloudResourceUID(accountID, "aws-global", "aws_cloudfront_distribution", "CF123")
+
+	envelopes := []facts.Envelope{
+		{
+			FactID: "f-r53-zone", ScopeID: route53Scope, GenerationID: genR53,
+			FactKind: cloud.AWSResourceFactKind, SchemaVersion: cloud.AWSResourceSchemaVersion,
+			ObservedAt: now,
+			Payload: map[string]any{
+				"account_id": accountID, "region": "aws-global",
+				"resource_id": "ZSPLIT", "resource_type": "aws_route53_hosted_zone",
+				"name": "split.example.com.",
+			},
+		},
+		{
+			FactID: "dns-alb-alias", ScopeID: route53Scope, GenerationID: genR53,
+			FactKind: cloud.AWSDNSRecordFactKind, SchemaVersion: cloud.AWSDNSRecordSchemaVersion,
+			ObservedAt: now,
+			Payload: map[string]any{
+				"account_id": accountID, "region": "aws-global", "hosted_zone_id": "ZSPLIT",
+				"record_name": "api.split.example.com.", "normalized_record_name": "api.split.example.com", "record_type": "A",
+				"alias_target": map[string]any{"dns_name": "dualstack.alb-split.us-east-1.elb.amazonaws.com.", "hosted_zone_id": "Z35SXDOTRQ7X7K"},
+			},
+		},
+		{
+			FactID: "dns-cf-cname", ScopeID: route53Scope, GenerationID: genR53,
+			FactKind: cloud.AWSDNSRecordFactKind, SchemaVersion: cloud.AWSDNSRecordSchemaVersion,
+			ObservedAt: now,
+			Payload: map[string]any{
+				"account_id": accountID, "region": "aws-global", "hosted_zone_id": "ZSPLIT",
+				"record_name": "cdn.split.example.com.", "normalized_record_name": "cdn.split.example.com", "record_type": "CNAME",
+				"values": []string{"d999.cloudfront.net"},
+			},
+		},
+	}
+
+	albFact := clouddns.AccountResourceFact{
+		FactID: "f-alb-1", ScopeID: elbv2Scope, GenerationID: genALB,
+		FactKind: cloud.AWSResourceFactKind, ObservedAt: now,
+		Payload: mustJSON(t, map[string]any{
+			"account_id": accountID, "region": "us-east-1",
+			"resource_id": "alb-split", "resource_type": "aws_elbv2_load_balancer",
+			"attributes": map[string]any{"dns_name": "alb-split.us-east-1.elb.amazonaws.com"},
+		}),
+	}
+	cfFact := clouddns.AccountResourceFact{
+		FactID: "f-cf-1", ScopeID: cfScope, GenerationID: genCF,
+		FactKind: cloud.AWSResourceFactKind, ObservedAt: now,
+		Payload: mustJSON(t, map[string]any{
+			"account_id": accountID, "region": "aws-global",
+			"resource_id": "CF123", "resource_type": "aws_cloudfront_distribution",
+			"attributes": map[string]any{"domain_name": "d999.cloudfront.net"},
+		}),
+	}
+
+	t.Run("defers with zero writes when ReadinessWaits is nil until sibling commits", func(t *testing.T) {
+		t.Parallel()
+
+		store := &stubDNSStore{
+			accountResources: map[string][]clouddns.AccountResourceFact{
+				"aws:" + accountID: {albFact, cfFact},
+			},
+			siblingScopes: map[string][]clouddns.AccountSiblingScope{
+				"aws:" + accountID: {
+					{ScopeID: cfScope, ActiveGenerationID: genCF, GenerationActive: true, NodesCommitted: true},
+					{ScopeID: elbv2Scope, ActiveGenerationID: genALB, GenerationActive: true, NodesCommitted: false},
+				},
+			},
+		}
+		graph := &stubGraphWriter{}
+		handler := Handler{
+			FactLoader:      stubFactLoader{envelopes: envelopes},
+			Store:           store,
+			GraphWriter:     graph,
+			ReadinessLookup: readyAllCloudResources(route53Scope, genR53),
+		}
+		intent := reducercontract.Intent{
+			IntentID:     "i-two-scope-nil",
+			Domain:       reducercontract.DomainDNSRecordMaterialization,
+			ScopeID:      route53Scope,
+			GenerationID: genR53,
+		}
+		_, err := handler.Handle(context.Background(), intent)
+		var retryable interface{ Retryable() bool }
+		var classed interface{ FailureClass() string }
+		if !errors.As(err, &retryable) || !retryable.Retryable() ||
+			!errors.As(err, &classed) || classed.FailureClass() != DNSRecordNodesNotReadyFailureClass {
+			t.Fatalf("Handle() error = %v, want retryable %s", err, DNSRecordNodesNotReadyFailureClass)
+		}
+		if store.replaceCalls != 0 || len(graph.nodes) != 0 || len(graph.edges) != 0 {
+			t.Fatalf("expected zero split-brain writes during deferral; replaceCalls=%d nodes=%d edges=%d",
+				store.replaceCalls, len(graph.nodes), len(graph.edges))
+		}
+
+		// Sibling elbv2 commits canonical nodes; re-run converges Postgres + Neo4j.
+		store.siblingScopes["aws:"+accountID][1].NodesCommitted = true
+		res, err := handler.Handle(context.Background(), intent)
+		if err != nil {
+			t.Fatalf("Handle() after sibling commit error = %v", err)
+		}
+		if res.Status != reducercontract.ResultStatusSucceeded || store.replaceCalls != 1 {
+			t.Fatalf("expected succeeded converge with replaceCalls=1, got status=%s replaceCalls=%d", res.Status, store.replaceCalls)
+		}
+		var gotALBUID string
+		for _, r := range store.replacedRecords {
+			if r.NormalizedRecordName == "api.split.example.com" {
+				gotALBUID = r.TargetCloudResourceUID
+			}
+		}
+		if gotALBUID != albUID {
+			t.Fatalf("converged api TargetCloudResourceUID = %q, want %q", gotALBUID, albUID)
+		}
+		var routesToTargets []string
+		for _, e := range graph.edges {
+			if e["relationship_type"] == string(edgetype.RoutesTo) {
+				routesToTargets = append(routesToTargets, e["target_uid"].(string))
+			}
+		}
+		if len(routesToTargets) != 2 {
+			t.Fatalf("ROUTES_TO edges = %v, want both %s and %s", routesToTargets, albUID, cfUID)
+		}
+	})
+
+	t.Run("bounded ReadinessWaits prevents split-brain target write, skips polls, and converges with retract on sibling commit", func(t *testing.T) {
+		t.Parallel()
+
+		clock := now
+		store := &stubDNSStore{
+			accountResources: map[string][]clouddns.AccountResourceFact{
+				"aws:" + accountID: {albFact, cfFact},
+			},
+			siblingScopes: map[string][]clouddns.AccountSiblingScope{
+				"aws:" + accountID: {
+					{ScopeID: cfScope, ActiveGenerationID: genCF, GenerationActive: true, NodesCommitted: true},
+					{ScopeID: elbv2Scope, ActiveGenerationID: genALB, GenerationActive: true, NodesCommitted: false},
+				},
+			},
+		}
+		ledger := &stubWaitLedger{rows: map[string]crossscope.ReadinessWait{}}
+		graph := &stubGraphWriter{}
+		priorChecks := 0
+		handler := Handler{
+			FactLoader:      stubFactLoader{envelopes: envelopes},
+			Store:           store,
+			GraphWriter:     graph,
+			ReadinessLookup: readyAllCloudResources(route53Scope, genR53),
+			PriorGenerationCheck: func(context.Context, string, string) (bool, error) {
+				priorChecks++
+				return false, nil
+			},
+			ReadinessWaits:   ledger,
+			ReadinessMaxWait: 10 * time.Minute,
+			Now:              func() time.Time { return clock },
+		}
+		intent := reducercontract.Intent{
+			IntentID:       "i-two-scope-wait",
+			Domain:         reducercontract.DomainDNSRecordMaterialization,
+			ScopeID:        route53Scope,
+			GenerationID:   genR53,
+			CycleStartedAt: now,
+		}
+
+		// Evaluation 1: defers with dnsRecordNodesNotReadyError; ready cf commits cleanly
+		// while uncommitted alb leaves target_cloud_resource_uid = "" and 0 ALB ROUTES_TO (no split-brain).
+		_, err := handler.Handle(context.Background(), intent)
+		var classed interface{ FailureClass() string }
+		if !errors.As(err, &classed) || classed.FailureClass() != DNSRecordNodesNotReadyFailureClass {
+			t.Fatalf("eval 1 Handle() error = %v, want %s", err, DNSRecordNodesNotReadyFailureClass)
+		}
+		if store.replaceCalls != 1 {
+			t.Fatalf("eval 1 replaceCalls = %d, want 1", store.replaceCalls)
+		}
+		for _, r := range store.replacedRecords {
+			if r.NormalizedRecordName == "api.split.example.com" && r.TargetCloudResourceUID != "" {
+				t.Fatalf("split-brain write! uncommitted ALB resolved TargetCloudResourceUID = %q", r.TargetCloudResourceUID)
+			}
+			if r.NormalizedRecordName == "cdn.split.example.com" && r.TargetCloudResourceUID != cfUID {
+				t.Fatalf("ready CF target UID = %q, want %q", r.TargetCloudResourceUID, cfUID)
+			}
+		}
+		for _, e := range graph.edges {
+			if e["relationship_type"] == string(edgetype.RoutesTo) && e["target_uid"] == albUID {
+				t.Fatalf("unexpected ROUTES_TO edge to uncommitted ALB %s", albUID)
+			}
+		}
+
+		// Evaluation 2 (poll within MaxWait): no redundant Postgres or Neo4j writes.
+		clock = clock.Add(time.Minute)
+		pollGraph := &stubGraphWriter{}
+		handler.GraphWriter = pollGraph
+		if _, err := handler.Handle(context.Background(), intent); err == nil {
+			t.Fatal("eval 2 poll unexpectedly succeeded while sibling uncommitted")
+		}
+		if store.replaceCalls != 1 || len(pollGraph.nodes) != 0 || len(pollGraph.edges) != 0 {
+			t.Fatalf("unchanged poll mutated store/graph: replaceCalls=%d nodes=%d edges=%d",
+				store.replaceCalls, len(pollGraph.nodes), len(pollGraph.edges))
+		}
+
+		// Evaluation 3 (sibling elbv2 commits canonical nodes): clears wait, forces retract, converges both ALB & CF.
+		clock = clock.Add(time.Minute)
+		store.siblingScopes["aws:"+accountID][1].NodesCommitted = true
+		convergeGraph := &stubGraphWriter{}
+		handler.GraphWriter = convergeGraph
+		res, err := handler.Handle(context.Background(), intent)
+		if err != nil {
+			t.Fatalf("eval 3 converge error = %v", err)
+		}
+		if res.Status != reducercontract.ResultStatusSucceeded || store.replaceCalls != 2 {
+			t.Fatalf("converged status=%s replaceCalls=%d, want succeeded/2", res.Status, store.replaceCalls)
+		}
+		if convergeGraph.retractEdges != 1 || convergeGraph.retractNodes != 1 {
+			t.Fatalf("expected forced retract on recommit, got retractEdges=%d retractNodes=%d",
+				convergeGraph.retractEdges, convergeGraph.retractNodes)
+		}
+		var apiUID string
+		for _, r := range store.replacedRecords {
+			if r.NormalizedRecordName == "api.split.example.com" {
+				apiUID = r.TargetCloudResourceUID
+			}
+		}
+		if apiUID != albUID {
+			t.Fatalf("converged api TargetCloudResourceUID = %q, want %q", apiUID, albUID)
+		}
+		if !ledger.rows[route53Scope+"|"+string(reducercontract.DomainDNSRecordMaterialization)].Cleared() {
+			t.Fatal("expected ReadinessWait row cleared after sibling commit convergence")
+		}
+	})
 }

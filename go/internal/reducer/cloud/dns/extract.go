@@ -4,6 +4,8 @@
 package dns
 
 import (
+	"context"
+	"fmt"
 	"sort"
 	"strings"
 
@@ -129,7 +131,10 @@ func collectDistinctProviderAccounts(items []decodedDNSEnvelope) []providerAccou
 				gcpProjectIDFromFullName(item.gcpRec.ManagedZoneFullResourceName),
 			))
 		case providerAzure:
-			accountID = strings.TrimSpace(azureSubscriptionIDFromARMID(item.azureRec.ZoneARMResourceID))
+			accountID = strings.ToLower(strings.TrimSpace(azureSubscriptionIDFromARMID(payloadcore.FirstNonBlank(
+				payloadcore.DerefString(item.azureRec.ZoneNormalizedID),
+				item.azureRec.ZoneARMResourceID,
+			))))
 		}
 		if accountID != "" {
 			seen[providerAccountKey{provider: item.provider, accountID: accountID}] = struct{}{}
@@ -297,7 +302,7 @@ func buildAWSDNSItem(intent reducercontract.Intent, env facts.Envelope, rec awsv
 
 	var aliasDNS, aliasZone string
 	var candidates []string
-	targets := payloadcore.CleanFactFilterValues(rec.Values)
+	targets := clouddns.NormalizeUnfingerprintedTargets(recordType, payloadcore.CleanFactFilterValues(rec.Values))
 	if rec.AliasTarget != nil {
 		aliasDNS = normalizeHostOrEndpointHost(payloadcore.FirstNonBlank(rec.AliasTarget.NormalizedDNSName, rec.AliasTarget.DNSName))
 		aliasZone = normalizeAWSZoneID(rec.AliasTarget.HostedZoneID)
@@ -367,11 +372,11 @@ func buildAzureDNSItem(intent reducercontract.Intent, env facts.Envelope, rec az
 	zoneNorm := strings.TrimSpace(payloadcore.DerefString(rec.ZoneNormalizedID))
 	recordName := strings.TrimSpace(rec.RecordNameFingerprint)
 	recordType := strings.ToUpper(strings.TrimSpace(rec.RecordType))
-	if zoneARM == "" || recordName == "" || recordType == "" {
+	canonicalZoneID := strings.ToLower(payloadcore.FirstNonBlank(zoneNorm, zoneARM))
+	if canonicalZoneID == "" || recordName == "" || recordType == "" {
 		return extractedDNSItem{}
 	}
-	subID := azureSubscriptionIDFromARMID(payloadcore.FirstNonBlank(zoneNorm, zoneARM))
-	canonicalZoneID := strings.ToLower(payloadcore.FirstNonBlank(zoneNorm, zoneARM))
+	subID := strings.ToLower(strings.TrimSpace(azureSubscriptionIDFromARMID(payloadcore.FirstNonBlank(zoneNorm, zoneARM))))
 	uid := facts.StableID(dnsRecordLabel, map[string]any{
 		"account_id":             subID,
 		"hosted_zone_id":         canonicalZoneID,
@@ -397,6 +402,50 @@ func buildAzureDNSItem(intent reducercontract.Intent, env facts.Envelope, rec az
 		orderKey:       payloadcore.SourceOrderKey(env),
 		zoneUnresolved: zoneUID == "",
 	}
+}
+
+func (h Handler) siblingScopeLister() SiblingScopeLister {
+	if h.SiblingScopes != nil {
+		return h.SiblingScopes
+	}
+	if lister, ok := h.Store.(SiblingScopeLister); ok {
+		return lister
+	}
+	return nil
+}
+
+func (h Handler) listPendingSiblingScopes(
+	ctx context.Context,
+	intentScopeID string,
+	accounts []providerAccountKey,
+) ([]string, error) {
+	lister := h.siblingScopeLister()
+	if lister == nil || len(accounts) == 0 {
+		return nil, nil
+	}
+	seen := make(map[string]struct{})
+	var pending []string
+	for _, pair := range accounts {
+		scopes, err := lister.ListAccountSiblingScopes(ctx, pair.provider, pair.accountID, intentScopeID)
+		if err != nil {
+			return nil, fmt.Errorf("list sibling cloud scopes for dns join (%s/%s): %w", pair.provider, pair.accountID, err)
+		}
+		for _, scope := range scopes {
+			if scope.GenerationActive && scope.NodesCommitted {
+				continue
+			}
+			if !scope.GenerationPending && !scope.GenerationActive {
+				continue
+			}
+			if _, ok := seen[scope.ScopeID]; ok {
+				continue
+			}
+			seen[scope.ScopeID] = struct{}{}
+			pending = append(pending, scope.ScopeID)
+		}
+	}
+	sort.Strings(pending)
+	return pending, nil
 }
 
 func providerForFactKind(kind string) string {

@@ -82,6 +82,11 @@ var (
 // 66-byte DDL identifier matching 003a) and schema_fact_records*.go no longer
 // creates the three Go-mirrored indexes, so every tracked install converges
 // once and stays converged.
+// fact_work_items_cross_scope_source_v2_idx (#12224): migration 113 is shipped
+// and immutable (#7002 pins its checksum), so its create stays in the tree.
+// Migration 449 builds replacement fact_work_items_cross_scope_source_v3_idx
+// (including dns_record_materialization), and migration 450 drops v2_idx
+// concurrently; every tracked install converges once and stays converged.
 var replayRebuiltIndexNames = []string{
 	"fact_records_active_container_image_refs_idx",
 	"fact_records_active_package_dependency_entity_idx",
@@ -99,6 +104,7 @@ var replayRebuiltIndexNames = []string{
 	"fact_records_supply_chain_impact_repository_lookup_idx",
 	"fact_records_supply_chain_impact_status_lookup_idx",
 	"fact_records_work_item_external_link_url_idx",
+	"fact_work_items_cross_scope_source_v2_idx",
 	"supply_chain_impact_finding_supports_keyed_triple_guard_idx",
 }
 

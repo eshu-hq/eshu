@@ -118,13 +118,21 @@ func normalizeWriteBatch(scopeID, generationID string, records []Record) ([]Reco
 		normalized.Provider = provider
 		normalized.ScopeID = scopeID
 		normalized.GenerationID = generationID
+		normalized.AccountID = strings.TrimSpace(rec.AccountID)
+		if provider == "azure" {
+			normalized.AccountID = strings.ToLower(normalized.AccountID)
+		}
 		normalized.RecordType = strings.ToUpper(strings.TrimSpace(rec.RecordType))
 		normalized.NormalizedRecordName = strings.TrimSpace(rec.NormalizedRecordName)
 		if normalized.NormalizedRecordName == "" && !rec.IsFingerprinted {
 			normalized.NormalizedRecordName = NormalizeDNSName(rec.RecordName)
 		}
-		if normalized.Targets == nil {
-			normalized.Targets = []string{}
+		if normalized.IsFingerprinted {
+			if normalized.Targets == nil {
+				normalized.Targets = []string{}
+			}
+		} else {
+			normalized.Targets = NormalizeUnfingerprintedTargets(normalized.RecordType, normalized.Targets)
 		}
 		if normalized.UpdatedAt.IsZero() {
 			normalized.UpdatedAt = time.Now().UTC()

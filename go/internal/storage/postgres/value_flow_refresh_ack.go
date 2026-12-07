@@ -42,21 +42,16 @@ func shouldEmitValueFlowRefresh(result reducercontract.Result) bool {
 	return affected.ShouldEmitRefresh(result.CanonicalWrites, result.SubSignals)
 }
 
-// ackValueFlowRefreshProducerReducerWorkQuery ACKs one refresh-producer work
-// item and, when $6 is true, emits its domain's completion event in the same
-// statement. Beside the domain predicate ($5) and the emit CTE it bumps
-// cross_scope_completion_ack_epoch like the other emitting ACKs, so the
-// rolling-upgrade fallback trigger (which fires only on a preserved epoch)
-// never double-emits a new-path ACK — including a gate-suppressed one.
-const ackValueFlowRefreshProducerReducerWorkQuery = ackValueFlowRefreshProducerReducerWorkCTEs + `
-SELECT 1 FROM acknowledged
-`
+// shouldEmitAWSResourceCompletion reports whether an aws_resource_materialization
+// ACK should emit a cross_scope_completion_events row: any run with positive
+// canonical writes emits so DomainDNSRecordMaterialization is notified even when
+// zero repositories call cloud actions (changed_keys_unbounded tracks whether
+// DomainCodeValueFlowRefresh is also interested).
+func shouldEmitAWSResourceCompletion(result reducercontract.Result) bool {
+	return result.CanonicalWrites > 0
+}
 
-// ackValueFlowRefreshProducerReducerWorkCTEs is the single-item ACK and emit
-// CTE list both the value-flow ACK and the workload_materialization ACK
-// (service_catalog_runtime_retrigger.go, #8169) compose. acknowledged returns
-// the scope_id so the workload ACK can name the repository it re-triggers.
-const ackValueFlowRefreshProducerReducerWorkCTEs = `
+const ackValueFlowRefreshSinglePrefix = `
 WITH acknowledged AS MATERIALIZED (
     UPDATE fact_work_items AS work
     SET status = 'succeeded', lease_owner = NULL, claim_until = NULL,
@@ -74,51 +69,9 @@ WITH acknowledged AS MATERIALIZED (
     RETURNING work.work_item_id, work.status, work.scope_id
 ), emission_clock AS MATERIALIZED (
     SELECT clock_timestamp() AS emitted_at
-), emitted AS (
-    INSERT INTO cross_scope_completion_events (
-        producer_domain, producer_item_count, status,
-        visible_at, created_at, updated_at
-    )
-    SELECT $5, count(*)::BIGINT, 'pending',
-           emission_clock.emitted_at + INTERVAL '250 milliseconds',
-           emission_clock.emitted_at, emission_clock.emitted_at
-    FROM acknowledged CROSS JOIN emission_clock
-    WHERE acknowledged.status = 'succeeded'
-      AND $6
-    GROUP BY emission_clock.emitted_at
-    ON CONFLICT (producer_domain) WHERE status IN ('pending', 'retrying') DO UPDATE SET
-        producer_item_count = cross_scope_completion_events.producer_item_count + EXCLUDED.producer_item_count,
-        visible_at = CASE
-            WHEN cross_scope_completion_events.status = 'retrying'
-                THEN cross_scope_completion_events.visible_at
-            ELSE LEAST(cross_scope_completion_events.created_at + INTERVAL '2 seconds', EXCLUDED.visible_at)
-        END,
-        updated_at = EXCLUDED.updated_at
-    RETURNING 1
-)` + ",\n" + reducerQueueLeaseClearCTE
+), emitted AS (`
 
-// ackValueFlowRefreshProducerReducerWorkBatchQuery ACKs one domain's
-// refresh-producer batch and emits a completion event covering only the
-// emit-approved ids ($6). Items outside $6 still transition to succeeded;
-// with an empty $6 the INSERT selects no rows, so no event row appears.
-func ackValueFlowRefreshProducerReducerWorkBatchQuery(
-	now time.Time,
-	leaseOwner string,
-	domain string,
-	ids []string,
-	claimedAts []time.Time,
-	emitIDs []string,
-) (string, []any) {
-	return ackValueFlowRefreshProducerReducerWorkBatchCTEs + `
-SELECT 1 FROM acknowledged
-`, []any{now, leaseOwner, ids, claimedAts, domain, emitIDs}
-}
-
-// ackValueFlowRefreshProducerReducerWorkBatchCTEs is the batch ACK and emit
-// CTE list the value-flow batch ACK and the workload_materialization batch
-// ACK (#8169) compose. Its binds are $1 now, $2 lease owner, $3 ids, $4 claim
-// times, $5 domain, $6 emit ids.
-const ackValueFlowRefreshProducerReducerWorkBatchCTEs = `
+const ackValueFlowRefreshBatchPrefix = `
 WITH requested AS MATERIALIZED (
     SELECT id, claimed_at, 'reducer'::text AS expected_stage,
            $5::text AS expected_domain
@@ -156,7 +109,115 @@ WHERE work.work_item_id IN (SELECT work_item_id FROM locked_work)
 RETURNING work.work_item_id, work.status, work.scope_id
 ), emission_clock AS MATERIALIZED (
     SELECT clock_timestamp() AS emitted_at
-), emitted AS (
+), emitted AS (`
+
+const ackValueFlowRefreshConflictHead = `
+    ON CONFLICT (producer_domain) WHERE status IN ('pending', 'retrying') DO UPDATE SET
+        producer_item_count = cross_scope_completion_events.producer_item_count + EXCLUDED.producer_item_count,
+        visible_at = CASE
+            WHEN cross_scope_completion_events.status = 'retrying'
+                THEN cross_scope_completion_events.visible_at
+            ELSE LEAST(cross_scope_completion_events.created_at + INTERVAL '2 seconds', EXCLUDED.visible_at)
+        END,`
+
+const ackValueFlowRefreshConflictTail = `
+        updated_at = EXCLUDED.updated_at
+    RETURNING 1
+)` + ",\n" + reducerQueueLeaseClearCTE
+
+// ackAWSResourceMaterializationReducerWorkQuery ACKs one aws_resource_materialization
+// work item and, when $6 is true, emits its completion event with $7 setting
+// changed_keys_unbounded so Fanout wakes code_value_flow_refresh only when $7 is
+// true while always waking dns_record_materialization on canonical writes.
+const ackAWSResourceMaterializationReducerWorkQuery = ackValueFlowRefreshSinglePrefix + `
+    INSERT INTO cross_scope_completion_events (
+        producer_domain, producer_item_count, status,
+        visible_at, created_at, updated_at, changed_keys_unbounded
+    )
+    SELECT $5, count(*)::BIGINT, 'pending',
+           emission_clock.emitted_at + INTERVAL '250 milliseconds',
+           emission_clock.emitted_at, emission_clock.emitted_at, $7::boolean
+    FROM acknowledged CROSS JOIN emission_clock
+    WHERE acknowledged.status = 'succeeded'
+      AND $6
+    GROUP BY emission_clock.emitted_at` + ackValueFlowRefreshConflictHead + "\n        " + reducercontract.CrossScopeCompletionMergeKeysSQL + "," + ackValueFlowRefreshConflictTail + `
+SELECT 1 FROM acknowledged
+`
+
+func ackAWSResourceMaterializationReducerWorkBatchQuery(
+	now time.Time,
+	leaseOwner string,
+	ids []string,
+	claimedAts []time.Time,
+	emitIDs []string,
+	changedKeysUnbounded bool,
+) (string, []any) {
+	return ackValueFlowRefreshBatchPrefix + `
+INSERT INTO cross_scope_completion_events (
+    producer_domain, producer_item_count, status,
+    visible_at, created_at, updated_at, changed_keys_unbounded
+)
+SELECT $5, count(*)::BIGINT, 'pending',
+       emission_clock.emitted_at + INTERVAL '250 milliseconds',
+       emission_clock.emitted_at, emission_clock.emitted_at, $7::boolean
+FROM acknowledged
+CROSS JOIN emission_clock
+WHERE acknowledged.status = 'succeeded'
+  AND acknowledged.work_item_id = ANY($6::text[])
+GROUP BY emission_clock.emitted_at` + ackValueFlowRefreshConflictHead + "\n        " + reducercontract.CrossScopeCompletionMergeKeysSQL + "," + ackValueFlowRefreshConflictTail + `
+SELECT 1 FROM acknowledged
+`, []any{now, leaseOwner, ids, claimedAts, string(reducer.DomainAWSResourceMaterialization), emitIDs, changedKeysUnbounded}
+}
+
+// ackValueFlowRefreshProducerReducerWorkQuery ACKs one refresh-producer work
+// item and, when $6 is true, emits its domain's completion event in the same
+// statement. Beside the domain predicate ($5) and the emit CTE it bumps
+// cross_scope_completion_ack_epoch like the other emitting ACKs, so the
+// rolling-upgrade fallback trigger (which fires only on a preserved epoch)
+// never double-emits a new-path ACK — including a gate-suppressed one.
+const ackValueFlowRefreshProducerReducerWorkQuery = ackValueFlowRefreshProducerReducerWorkCTEs + `
+SELECT 1 FROM acknowledged
+`
+
+// ackValueFlowRefreshProducerReducerWorkCTEs is the single-item ACK and emit
+// CTE list both the value-flow ACK and the workload_materialization ACK
+// (service_catalog_runtime_retrigger.go, #8169) compose. acknowledged returns
+// the scope_id so the workload ACK can name the repository it re-triggers.
+const ackValueFlowRefreshProducerReducerWorkCTEs = ackValueFlowRefreshSinglePrefix + `
+    INSERT INTO cross_scope_completion_events (
+        producer_domain, producer_item_count, status,
+        visible_at, created_at, updated_at
+    )
+    SELECT $5, count(*)::BIGINT, 'pending',
+           emission_clock.emitted_at + INTERVAL '250 milliseconds',
+           emission_clock.emitted_at, emission_clock.emitted_at
+    FROM acknowledged CROSS JOIN emission_clock
+    WHERE acknowledged.status = 'succeeded'
+      AND $6
+    GROUP BY emission_clock.emitted_at` + ackValueFlowRefreshConflictHead + ackValueFlowRefreshConflictTail
+
+// ackValueFlowRefreshProducerReducerWorkBatchQuery ACKs one domain's
+// refresh-producer batch and emits a completion event covering only the
+// emit-approved ids ($6). Items outside $6 still transition to succeeded;
+// with an empty $6 the INSERT selects no rows, so no event row appears.
+func ackValueFlowRefreshProducerReducerWorkBatchQuery(
+	now time.Time,
+	leaseOwner string,
+	domain string,
+	ids []string,
+	claimedAts []time.Time,
+	emitIDs []string,
+) (string, []any) {
+	return ackValueFlowRefreshProducerReducerWorkBatchCTEs + `
+SELECT 1 FROM acknowledged
+`, []any{now, leaseOwner, ids, claimedAts, domain, emitIDs}
+}
+
+// ackValueFlowRefreshProducerReducerWorkBatchCTEs is the batch ACK and emit
+// CTE list the value-flow batch ACK and the workload_materialization batch
+// ACK (#8169) compose. Its binds are $1 now, $2 lease owner, $3 ids, $4 claim
+// times, $5 domain, $6 emit ids.
+const ackValueFlowRefreshProducerReducerWorkBatchCTEs = ackValueFlowRefreshBatchPrefix + `
 INSERT INTO cross_scope_completion_events (
     producer_domain, producer_item_count, status,
     visible_at, created_at, updated_at
@@ -168,25 +229,16 @@ FROM acknowledged
 CROSS JOIN emission_clock
 WHERE acknowledged.status = 'succeeded'
   AND acknowledged.work_item_id = ANY($6::text[])
-GROUP BY emission_clock.emitted_at
-ON CONFLICT (producer_domain) WHERE status IN ('pending', 'retrying') DO UPDATE SET
-    producer_item_count = cross_scope_completion_events.producer_item_count + EXCLUDED.producer_item_count,
-    visible_at = CASE
-        WHEN cross_scope_completion_events.status = 'retrying'
-            THEN cross_scope_completion_events.visible_at
-        ELSE LEAST(cross_scope_completion_events.created_at + INTERVAL '2 seconds', EXCLUDED.visible_at)
-    END,
-    updated_at = EXCLUDED.updated_at
-RETURNING 1
-)` + ",\n" + reducerQueueLeaseClearCTE
+GROUP BY emission_clock.emitted_at` + ackValueFlowRefreshConflictHead + ackValueFlowRefreshConflictTail
 
 // valueFlowRefreshAckGroup is one domain's batch slice: every id is ACKed,
 // only emitIDs contribute to the completion event.
 type valueFlowRefreshAckGroup struct {
-	domain     reducercontract.Domain
-	ids        []string
-	claimedAts []time.Time
-	emitIDs    []string
+	domain               reducercontract.Domain
+	ids                  []string
+	claimedAts           []time.Time
+	emitIDs              []string
+	changedKeysUnbounded bool
 }
 
 // splitValueFlowRefreshAckIntents pulls refresh-producer items out of the
@@ -216,8 +268,18 @@ func splitValueFlowRefreshAckIntents(
 		// is a future caller bug, and a bounded spurious refresh is the
 		// documented better outcome versus a silent missed one (#6884 P2).
 		result, paired := resultByID[intent.IntentID]
+		if intent.Domain == reducer.DomainAWSResourceMaterialization {
+			if !paired || shouldEmitAWSResourceCompletion(result) {
+				group.emitIDs = append(group.emitIDs, intent.IntentID)
+				if !paired || shouldEmitValueFlowRefresh(result) {
+					group.changedKeysUnbounded = true
+				}
+			}
+			continue
+		}
 		if !paired || shouldEmitValueFlowRefresh(result) {
 			group.emitIDs = append(group.emitIDs, intent.IntentID)
+			group.changedKeysUnbounded = true
 		}
 	}
 	domains := make([]reducercontract.Domain, 0, len(byDomain))

@@ -178,6 +178,8 @@ func appendCloudDNSMaterializationDomain(definitions []DomainDefinition, handler
 		GraphWriter:          handlers.DNSRecordGraphWriter,
 		ReadinessLookup:      handlers.ReadinessLookup,
 		PriorGenerationCheck: handlers.PriorGenerationCheck,
+		ReadinessWaits:       handlers.ReadinessWaits,
+		Logger:               handlers.CrossScopeReadinessLogger,
 		Tracer:               handlers.Tracer,
 		Instruments:          handlers.Instruments,
 	}

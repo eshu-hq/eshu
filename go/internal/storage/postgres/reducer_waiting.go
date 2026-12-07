@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
@@ -195,10 +196,54 @@ func supplyChainNonWaitDeferrals() []WaitingDeferral {
 	}
 }
 
+func nonWaitContentionAndSupersededDeferrals() []WaitingDeferral {
+	return []WaitingDeferral{
+		{
+			FailureClass:  awscloud.AWSCloudRuntimeDriftWriteSupersededFailureClass,
+			WaitsForKind:  WaitingKindTargetCommitted,
+			WakeSite:      WaitingWakeSiteNotAWait,
+			ProvidingSave: "none: a fresher admission already won; never parked",
+		},
+		{
+			FailureClass:  awscloud.AWSCloudRuntimeDriftStatePendingFailureClass,
+			WaitsForKind:  WaitingKindTargetCommitted,
+			WakeSite:      WaitingWakeSiteNotAWait,
+			ProvidingSave: "none: waits on a fresher snapshot, not a providing save; never parked",
+		},
+		{
+			// #11875: not parked. Momentary row-lock contention during the
+			// cross-repo completion wake clears when the competing locker
+			// commits or rolls back; the retry timer re-claims the row inside
+			// the 30-minute deferral bound before transitioning to the
+			// counting completion_wake_lock_contention_stale class.
+			FailureClass:  crossrepo.CompletionWakeLockContentionFailureClass,
+			WaitsForKind:  WaitingKindTargetCommitted,
+			WakeSite:      WaitingWakeSiteNotAWait,
+			ProvidingSave: "none: competing row-lock holder commits or rolls back; never parked, retry timer re-claims inside the 30-minute bound",
+		},
+		{
+			// #10880 PR-C0: not parked. The refusal means this pod's image is older
+			// than the schema; no save wakes it, the retry timer re-claims the row
+			// and a pod on the new image takes it.
+			FailureClass:  SupplyChainImpactFactWriteStoppedFailureClass,
+			WaitsForKind:  WaitingKindTargetCommitted,
+			WakeSite:      WaitingWakeSiteNotAWait,
+			ProvidingSave: "none: a rollout to the image that no longer writes the finding facts; never parked, the retry timer re-claims the row",
+		},
+		{
+			FailureClass:  supplychaincore.SupplyChainImpactWriteSupersededFailureClass,
+			WaitsForKind:  WaitingKindTargetCommitted,
+			WakeSite:      WaitingWakeSiteNotAWait,
+			ProvidingSave: "none: a fresher pass already won; never parked",
+		},
+	}
+}
+
 func WaitingDeferralMap() []WaitingDeferral {
 	entries := append([]WaitingDeferral{}, waitingPhaseDeferrals()...)
 	entries = append(entries, winnersWatermarkDeferrals()...)
 	entries = append(entries, supplyChainNonWaitDeferrals()...)
+	entries = append(entries, nonWaitContentionAndSupersededDeferrals()...)
 	entries = append(entries, []WaitingDeferral{
 		{
 			FailureClass: crossscope.ProducerNotReadyFailureClass,
@@ -239,6 +284,12 @@ func WaitingDeferralMap() []WaitingDeferral {
 			WaitsForKind:  WaitingKindTargetCommitted,
 			WakeSite:      WaitingWakeSiteAudit,
 			ProvidingSave: "sibling-scope aws_resource target commit; audit terminal-progress fallback + backstop",
+		},
+		{
+			FailureClass:  dnscloud.DNSRecordNodesNotReadyFailureClass,
+			WaitsForKind:  WaitingKindTargetCommitted,
+			WakeSite:      WaitingWakeSiteAudit,
+			ProvidingSave: "own-scope or sibling-scope <provider>_resource_materialization canonical_nodes_committed phase commit; audit terminal-progress fallback + completion fanout + backstop",
 		},
 		{
 			// #11104: the handler gates on the generation's own
@@ -334,44 +385,6 @@ func WaitingDeferralMap() []WaitingDeferral {
 			ProvidingSave:    "sbom_attestation_attachment terminal Ack in the wait's scope and generation (#11105)",
 			ProducerDomain:   string(reducercontract.DomainSBOMAttestationAttachment),
 			ProviderLocality: WaitingProviderSameScopeGeneration,
-		},
-		{
-			FailureClass:  awscloud.AWSCloudRuntimeDriftWriteSupersededFailureClass,
-			WaitsForKind:  WaitingKindTargetCommitted,
-			WakeSite:      WaitingWakeSiteNotAWait,
-			ProvidingSave: "none: a fresher admission already won; never parked",
-		},
-		{
-			FailureClass:  awscloud.AWSCloudRuntimeDriftStatePendingFailureClass,
-			WaitsForKind:  WaitingKindTargetCommitted,
-			WakeSite:      WaitingWakeSiteNotAWait,
-			ProvidingSave: "none: waits on a fresher snapshot, not a providing save; never parked",
-		},
-		{
-			// #11875: not parked. Momentary row-lock contention during the
-			// cross-repo completion wake clears when the competing locker
-			// commits or rolls back; the retry timer re-claims the row inside
-			// the 30-minute deferral bound before transitioning to the
-			// counting completion_wake_lock_contention_stale class.
-			FailureClass:  crossrepo.CompletionWakeLockContentionFailureClass,
-			WaitsForKind:  WaitingKindTargetCommitted,
-			WakeSite:      WaitingWakeSiteNotAWait,
-			ProvidingSave: "none: competing row-lock holder commits or rolls back; never parked, retry timer re-claims inside the 30-minute bound",
-		},
-		{
-			// #10880 PR-C0: not parked. The refusal means this pod's image is older
-			// than the schema; no save wakes it, the retry timer re-claims the row
-			// and a pod on the new image takes it.
-			FailureClass:  SupplyChainImpactFactWriteStoppedFailureClass,
-			WaitsForKind:  WaitingKindTargetCommitted,
-			WakeSite:      WaitingWakeSiteNotAWait,
-			ProvidingSave: "none: a rollout to the image that no longer writes the finding facts; never parked, the retry timer re-claims the row",
-		},
-		{
-			FailureClass:  supplychaincore.SupplyChainImpactWriteSupersededFailureClass,
-			WaitsForKind:  WaitingKindTargetCommitted,
-			WakeSite:      WaitingWakeSiteNotAWait,
-			ProvidingSave: "none: a fresher pass already won; never parked",
 		},
 	}...)
 	for _, class := range ownGateCountingClasses() {

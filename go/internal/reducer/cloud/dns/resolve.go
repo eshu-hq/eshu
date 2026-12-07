@@ -384,6 +384,12 @@ func s3BucketNameFromEndpointHost(host string) (string, bool) {
 			return base[:idx], true
 		}
 	}
+	if strings.HasSuffix(base, ".s3") {
+		bucket := strings.TrimSuffix(base, ".s3")
+		if bucket != "" {
+			return bucket, true
+		}
+	}
 	return "", false
 }
 

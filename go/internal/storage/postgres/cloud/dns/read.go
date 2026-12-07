@@ -129,6 +129,9 @@ func normalizeFilter(filter Filter) (Filter, *Cursor, error) {
 		return Filter{}, nil, fmt.Errorf("%w: unsupported provider %q", ErrInvalidFilter, filter.Provider)
 	}
 	out.AccountID = strings.TrimSpace(filter.AccountID)
+	if out.Provider == "azure" && out.AccountID != "" {
+		out.AccountID = strings.ToLower(out.AccountID)
+	}
 	out.HostedZoneID = strings.TrimSpace(filter.HostedZoneID)
 	out.HostedZoneName = strings.TrimSpace(filter.HostedZoneName)
 	out.RecordName = strings.TrimSpace(filter.RecordName)
@@ -196,8 +199,8 @@ func buildReadDNSRecordsSQL(filter Filter, cursor *Cursor) (string, []any) {
 
 	// OFFSET 0 keeps active-generation verification as a per-candidate correlated
 	// semi-join probe instead of letting PostgreSQL flatten (s JOIN g) into a
-	// HashAggregate outer loop that scans dns_records_current_scope_generation_idx
-	// across all scopes on filtered or keyset-paginated reads.
+	// HashAggregate outer loop that scans dns_records_current_pkey across all
+	// scopes on filtered or keyset-paginated reads.
 	b.WriteString(`SELECT
     r.record_uid,
     r.provider,
@@ -254,7 +257,12 @@ WHERE EXISTS (
 	}
 	if filter.AccountID != "" {
 		p := addArg(filter.AccountID)
-		fmt.Fprintf(&b, "\n  AND r.account_id = %s", p)
+		if filter.Provider != "" {
+			fmt.Fprintf(&b, "\n  AND r.account_id = %s", p)
+		} else {
+			lp := addArg(strings.ToLower(filter.AccountID))
+			fmt.Fprintf(&b, "\n  AND (r.account_id = %s OR (r.provider = 'azure' AND r.account_id = %s))", p, lp)
+		}
 	}
 	if filter.HostedZoneID != "" {
 		p := addArg(filter.HostedZoneID)

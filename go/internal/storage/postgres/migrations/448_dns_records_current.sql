@@ -39,9 +39,6 @@ CREATE INDEX IF NOT EXISTS dns_records_current_provider_account_type_name_idx
 CREATE INDEX IF NOT EXISTS dns_records_current_hosted_zone_id_idx
     ON dns_records_current (hosted_zone_id);
 
-CREATE INDEX IF NOT EXISTS dns_records_current_scope_generation_idx
-    ON dns_records_current (scope_id, generation_id);
-
 CREATE INDEX IF NOT EXISTS dns_records_current_keyset_idx
     ON dns_records_current (normalized_record_name, record_type, hosted_zone_id, record_uid);
 

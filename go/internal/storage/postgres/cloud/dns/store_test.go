@@ -35,17 +35,21 @@ func (q *recordingQueryer) QueryContext(_ context.Context, query string, args ..
 }
 
 type stubExecQueryer struct {
-	queries []string
-	execs   []string
+	queries   []string
+	queryArgs [][]any
+	execs     []string
+	execArgs  [][]any
 }
 
-func (e *stubExecQueryer) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+func (e *stubExecQueryer) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
 	e.queries = append(e.queries, query)
+	e.queryArgs = append(e.queryArgs, args)
 	return &stubRows{}, nil
 }
 
-func (e *stubExecQueryer) ExecContext(_ context.Context, query string, _ ...any) (sql.Result, error) {
+func (e *stubExecQueryer) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
 	e.execs = append(e.execs, query)
+	e.execArgs = append(e.execArgs, args)
 	return stubResult{}, nil
 }
 
@@ -231,5 +235,90 @@ func TestStoreReplaceGenerationRecordsValidatesAndWrites(t *testing.T) {
 	}
 	if !strings.Contains(exec.execs[2], "DELETE FROM dns_records_current") {
 		t.Fatalf("empty generation write did not delete generation rows: %s", exec.execs[2])
+	}
+}
+
+func TestStoreNormalizesUnfingerprintedTargetsPreservesFingerprintsAndChecksAzurePhase(t *testing.T) {
+	t.Parallel()
+
+	exec := &stubExecQueryer{}
+	store := NewStore(exec)
+
+	err := store.ReplaceGenerationRecords(context.Background(), "aws:1:global:route53", "gen-1", []Record{
+		{
+			RecordUID:            "dns:cname",
+			Provider:             "aws",
+			AccountID:            "1",
+			Region:               "global",
+			HostedZoneID:         "Z1",
+			RecordName:           "App.Example.COM.",
+			RecordType:           "cname",
+			Targets:              []string{"DualStack.ALB.us-east-1.elb.amazonaws.com."},
+			IsFingerprinted:      false,
+			ZoneCloudResourceUID: "cloud:zone:1",
+		},
+		{
+			RecordUID:            "dns:az-fp",
+			Provider:             "azure",
+			AccountID:            "1111-Mixed-Sub",
+			Region:               "global",
+			HostedZoneID:         "/subscriptions/1111-mixed-sub/zones/z",
+			RecordName:           "Fp:Name",
+			NormalizedRecordName: "Fp:Name",
+			RecordType:           "CNAME",
+			Targets:              []string{"Fp:HMAC:CaseSensitive"},
+			IsFingerprinted:      true,
+			ZoneCloudResourceUID: "azure:zone:1",
+		},
+	})
+	if err != nil {
+		t.Fatalf("ReplaceGenerationRecords() error = %v", err)
+	}
+	if len(exec.execArgs) < 2 {
+		t.Fatalf("expected upsert args, got %d execs", len(exec.execArgs))
+	}
+	// execArgs[1] is upsertBatchSQL args: index 4 is accounts, index 12 is targetsJSON.
+	upsertArgs := exec.execArgs[1]
+	accounts := upsertArgs[4].(array.StringArray)
+	targetsJSON := upsertArgs[12].(array.StringArray)
+	// Sorted by UID: "dns:az-fp" < "dns:cname".
+	if accounts[0] != "1111-mixed-sub" {
+		t.Fatalf("azure AccountID = %q, want lowercased 1111-mixed-sub", accounts[0])
+	}
+	if targetsJSON[0] != `["Fp:HMAC:CaseSensitive"]` {
+		t.Fatalf("fingerprinted targetsJSON = %q, want case preserved", targetsJSON[0])
+	}
+	if targetsJSON[1] != `["dualstack.alb.us-east-1.elb.amazonaws.com"]` {
+		t.Fatalf("unfingerprinted CNAME targetsJSON = %q, want normalized [\"dualstack.alb.us-east-1.elb.amazonaws.com\"]", targetsJSON[1])
+	}
+
+	// Verify Azure account resource SQL uses case-insensitive subscription comparison and phase commit gate.
+	azSQL, _ := buildLoadActiveAccountResourcesSQL("azure", "Sub-Mixed")
+	if !strings.Contains(azSQL, "lower(COALESCE(fr.payload->>'subscription_id', '')) = lower($1)") {
+		t.Fatalf("azure account resource SQL missing case-insensitive subscription filter:\n%s", azSQL)
+	}
+	for _, provider := range []string{"aws", "gcp", "azure"} {
+		sqlText, _ := buildLoadActiveAccountResourcesSQL(provider, "acct-1")
+		if !strings.Contains(sqlText, "graph_projection_phase_state") || !strings.Contains(sqlText, "canonical_nodes_committed") {
+			t.Fatalf("%s LoadActiveAccountResources SQL missing phase commit gate:\n%s", provider, sqlText)
+		}
+		sibSQL, sibArgs := buildListAccountSiblingScopesSQL(provider, "Acct-1", "self-scope")
+		if !strings.Contains(sibSQL, "canonical_nodes_committed") || len(sibArgs) < 2 {
+			t.Fatalf("%s ListAccountSiblingScopes SQL unexpected: args=%v\n%s", provider, sibArgs, sibSQL)
+		}
+	}
+
+	// Reader normalizes Azure AccountID filter casing whether provider is azure or wildcard.
+	azureFilterSQL, azureFilterArgs, err := BuildReadDNSRecordsSQLForTest(Filter{
+		AllScopes: true, Provider: "azure", AccountID: "Sub-Upper-Case", Limit: 10,
+	}, nil)
+	if err != nil || azureFilterArgs[0] != "azure" || azureFilterArgs[1] != "sub-upper-case" {
+		t.Fatalf("azure AccountID filter = (%v, %v, %s)", azureFilterArgs, err, azureFilterSQL)
+	}
+	anyProvSQL, anyProvArgs, err := BuildReadDNSRecordsSQLForTest(Filter{
+		AllScopes: true, AccountID: "Sub-Upper-Case", Limit: 10,
+	}, nil)
+	if err != nil || len(anyProvArgs) < 3 || anyProvArgs[0] != "Sub-Upper-Case" || anyProvArgs[1] != "sub-upper-case" {
+		t.Fatalf("any-provider AccountID filter = (%v, %v, %s)", anyProvArgs, err, anyProvSQL)
 	}
 }

@@ -445,6 +445,9 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// substring filtering.
 	"cloud_resource_owner_search_trgm_idx",
 	// Migration 448 (#12224) adds dns_records_current and its read/retract
-	// indexes.
+	// indexes; migrations 449-450 widen the completion consumer partial index
+	// to dns_record_materialization and drop v2 concurrently.
 	"dns_records_current",
+	"fact_work_items_cross_scope_source_v3_idx",
+	"drop_fact_work_items_cross_scope_source_v2_idx",
 }

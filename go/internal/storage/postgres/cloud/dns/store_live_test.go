@@ -11,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -44,6 +45,18 @@ func mustExecDNSSQL(ctx context.Context, t *testing.T, db *sql.DB, label, stmt s
 	if _, err := db.ExecContext(ctx, stmt, args...); err != nil {
 		t.Fatalf("%s: %v", label, err)
 	}
+}
+
+func seedPhaseCommittedLive(ctx context.Context, t *testing.T, db *sql.DB, scopeID, acceptanceUnitPrefix, genID string, now time.Time) {
+	t.Helper()
+	mustExecDNSSQL(ctx, t, db, "seed canonical_nodes_committed "+scopeID, `
+INSERT INTO graph_projection_phase_state (
+    scope_id, acceptance_unit_id, source_run_id, generation_id, keyspace, phase, committed_at, updated_at
+) VALUES ($1, $2 || $1, $3, $3, 'cloud_resource_uid', 'canonical_nodes_committed', $4, $4)
+ON CONFLICT (scope_id, acceptance_unit_id, source_run_id, generation_id, keyspace, phase) DO UPDATE SET
+    committed_at = EXCLUDED.committed_at,
+    updated_at = EXCLUDED.updated_at`,
+		scopeID, acceptanceUnitPrefix, genID, now)
 }
 
 func seedScopeGenLive(ctx context.Context, t *testing.T, db *sql.DB, scopeID, sourceSystem, sourceKey, genID, genStatus string, activeGen string, now time.Time) {
@@ -240,7 +253,7 @@ func TestCloudDNSStoreLiveActiveGenRetryCascadeAndScoping(t *testing.T) {
 		}
 	}
 
-	// Active sibling resource loading excludes superseded generations.
+	// Active sibling resource loading excludes uncommitted and superseded generations (P1-1 split-brain guard).
 	sibScope := "aws:111122223333:us-west-2:s3"
 	seedScopeGenLive(ctx, t, db, sibScope, "aws", "111122223333:us-west-2:s3", "gen-s3-old", "superseded", "gen-s3-cur", now.Add(-time.Hour))
 	seedScopeGenLive(ctx, t, db, sibScope, "aws", "111122223333:us-west-2:s3", "gen-s3-cur", "active", "gen-s3-cur", now)
@@ -253,12 +266,93 @@ INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fa
 VALUES ($1, $2, 'gen-s3-cur', 'aws_resource', 's3-cur', 'aws', 's3-cur', $3, $3, '{"account_id":"111122223333","resource_type":"aws_s3_bucket","resource_id":"cur-bkt"}'::jsonb)`,
 		"fact-s3-cur", sibScope, now)
 
+	uncommittedSiblings, err := store.ListAccountSiblingScopes(ctx, "aws", "111122223333", awsScope)
+	if err != nil {
+		t.Fatalf("ListAccountSiblingScopes(uncommitted): %v", err)
+	}
+	if len(uncommittedSiblings) != 1 || uncommittedSiblings[0].ScopeID != sibScope || !uncommittedSiblings[0].GenerationActive || uncommittedSiblings[0].NodesCommitted {
+		t.Fatalf("ListAccountSiblingScopes(uncommitted) = %+v, want [%s active uncommitted]", uncommittedSiblings, sibScope)
+	}
+	beforeCommit, err := store.LoadActiveAccountResources(ctx, "aws", "111122223333")
+	if err != nil {
+		t.Fatalf("LoadActiveAccountResources(uncommitted): %v", err)
+	}
+	if len(beforeCommit) != 0 {
+		t.Fatalf("LoadActiveAccountResources(uncommitted) = %+v, want 0 rows before canonical_nodes_committed", beforeCommit)
+	}
+
+	seedPhaseCommittedLive(ctx, t, db, sibScope, "aws_resource_materialization:", "gen-s3-cur", now)
+	committedSiblings, err := store.ListAccountSiblingScopes(ctx, "aws", "111122223333", awsScope)
+	if err != nil {
+		t.Fatalf("ListAccountSiblingScopes(committed): %v", err)
+	}
+	if len(committedSiblings) != 1 || !committedSiblings[0].NodesCommitted {
+		t.Fatalf("ListAccountSiblingScopes(committed) = %+v, want NodesCommitted=true", committedSiblings)
+	}
 	loaded, err := store.LoadActiveAccountResources(ctx, "aws", "111122223333")
 	if err != nil {
 		t.Fatalf("LoadActiveAccountResources: %v", err)
 	}
 	if len(loaded) != 1 || loaded[0].FactID != "fact-s3-cur" {
 		t.Fatalf("LoadActiveAccountResources = %+v, want only fact-s3-cur", loaded)
+	}
+
+	// Case normalization (P2-3): mixed-case AWS CNAME target normalizes cleanly on write & filter,
+	// and mixed-case Azure subscription_id joins case-insensitively across scopes.
+	cnameScope := "aws:111122223333:us-east-1:route53-cname"
+	seedScopeGenLive(ctx, t, db, cnameScope, "aws", "111122223333:us-east-1:route53-cname", "gen-cname-1", "active", "gen-cname-1", now)
+	if err := store.ReplaceGenerationRecords(ctx, cnameScope, "gen-cname-1", []clouddns.Record{{
+		RecordUID:            "dns:aws:111122223333:Z1:cname-mixed:CNAME:",
+		Provider:             "aws",
+		AccountID:            "111122223333",
+		Region:               "us-east-1",
+		HostedZoneID:         "Z1",
+		HostedZoneName:       "example.com.",
+		RecordName:           "Edge.Example.COM.",
+		RecordType:           "CNAME",
+		Targets:              []string{"DualStack.MixedALB.us-east-1.elb.amazonaws.com."},
+		ZoneCloudResourceUID: "aws:111122223333:global:aws_route53_hosted_zone:Z1",
+		UpdatedAt:            now,
+	}}); err != nil {
+		t.Fatalf("ReplaceGenerationRecords(mixed cname): %v", err)
+	}
+	cnamePage, err := reader.ReadDNSRecords(ctx, clouddns.Filter{
+		AllScopes: true, Provider: "aws", Target: "dualstack.mixedalb.us-east-1.elb.amazonaws.com", Limit: 10,
+	})
+	if err != nil || len(cnamePage.Records) != 1 || cnamePage.Records[0].Targets[0] != "dualstack.mixedalb.us-east-1.elb.amazonaws.com" {
+		t.Fatalf("mixed CNAME ReadDNSRecords = (%+v, %v), want normalized match", cnamePage.Records, err)
+	}
+
+	azCaseScope := "azure:sub:mixed-live"
+	seedScopeGenLive(ctx, t, db, azCaseScope, "azure", "Sub-Mixed-Live", "gen-az-case", "active", "gen-az-case", now)
+	seedPhaseCommittedLive(ctx, t, db, azCaseScope, "azure_resource_materialization:", "gen-az-case", now)
+	mustExecDNSSQL(ctx, t, db, "insert mixed azure zone", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ('fact-az-case', $1, 'gen-az-case', 'azure_cloud_resource', 'az-case', 'azure', 'az-case', $2, $2, '{"subscription_id":"1111-Mixed-Live-Sub","resource_type":"Microsoft.Network/dnsZones","arm_resource_id":"/subscriptions/1111-Mixed-Live-Sub/resourceGroups/RG/providers/Microsoft.Network/dnsZones/mixed.az"}'::jsonb)`,
+		azCaseScope, now)
+	azLoaded, err := store.LoadActiveAccountResources(ctx, "azure", "1111-mixed-live-sub")
+	if err != nil || len(azLoaded) != 1 || azLoaded[0].FactID != "fact-az-case" {
+		t.Fatalf("azure mixed-case LoadActiveAccountResources = (%+v, %v), want fact-az-case", azLoaded, err)
+	}
+	if err := store.ReplaceGenerationRecords(ctx, azCaseScope, "gen-az-case", []clouddns.Record{{
+		RecordUID:            "dns:azure:1111-mixed-live-sub:az-case:fp:A:",
+		Provider:             "azure",
+		AccountID:            "1111-Mixed-Live-Sub",
+		Region:               "global",
+		HostedZoneID:         "/subscriptions/1111-mixed-live-sub/zones/mixed.az",
+		RecordName:           "Fp:Az:Live",
+		NormalizedRecordName: "Fp:Az:Live",
+		RecordType:           "A",
+		Targets:              []string{"Fp:Az:TargetExact"},
+		IsFingerprinted:      true,
+		ZoneCloudResourceUID: "az:zone:case",
+		UpdatedAt:            now,
+	}}); err != nil {
+		t.Fatalf("ReplaceGenerationRecords(az mixed): %v", err)
+	}
+	azCasePage, err := reader.ReadDNSRecords(ctx, clouddns.Filter{AllScopes: true, Provider: "azure", AccountID: "1111-MIXED-LIVE-SUB", Limit: 10})
+	if err != nil || len(azCasePage.Records) != 1 || azCasePage.Records[0].AccountID != "1111-mixed-live-sub" {
+		t.Fatalf("azure mixed-case ReadDNSRecords = (%+v, %v), want lowercased match", azCasePage.Records, err)
 	}
 
 	// ON DELETE CASCADE on ingestion_scopes removes dns_records_current rows.
@@ -285,6 +379,7 @@ func TestCloudDNSStoreLiveScaledExplainAndLatency(t *testing.T) {
 		scopeID := fmt.Sprintf("aws:%s:us-east-1:route53", acct)
 		seedScopeGenLive(ctx, t, db, scopeID, "aws", acct+":us-east-1:route53", "gen-old-"+acct, "superseded", "gen-cur-"+acct, now.Add(-time.Hour))
 		seedScopeGenLive(ctx, t, db, scopeID, "aws", acct+":us-east-1:route53", "gen-cur-"+acct, "active", "gen-cur-"+acct, now)
+		seedPhaseCommittedLive(ctx, t, db, scopeID, "aws_resource_materialization:", "gen-cur-"+acct, now)
 
 		batch := make([]clouddns.Record, 0, perScope)
 		for rIdx := 0; rIdx < perScope; rIdx++ {
@@ -320,7 +415,37 @@ VALUES ($1, $2, $3, 'aws_resource', $4, 'aws', $4, $5, $5, jsonb_build_object('a
 				fmt.Sprintf("f-%s-%02d", acct, fIdx), scopeID, "gen-cur-"+acct, fmt.Sprintf("sk-%s-%02d", acct, fIdx), now, acct, fmt.Sprintf("alb-%02d", fIdx))
 		}
 	}
-	mustExecDNSSQL(ctx, t, db, "analyze clouddns tables", `ANALYZE dns_records_current, ingestion_scopes, scope_generations, fact_records`)
+	mustExecDNSSQL(ctx, t, db, "analyze clouddns tables", `ANALYZE dns_records_current, ingestion_scopes, scope_generations, fact_records, graph_projection_phase_state`)
+
+	// Verify redundant PK-prefix index was removed (P2-1).
+	var redundantIdx sql.NullString
+	if err := db.QueryRowContext(ctx, `SELECT to_regclass('dns_records_current_scope_generation_idx')::text`).Scan(&redundantIdx); err != nil {
+		t.Fatalf("check dropped index: %v", err)
+	}
+	if redundantIdx.Valid {
+		t.Fatalf("redundant index dns_records_current_scope_generation_idx still exists: %s", redundantIdx.String)
+	}
+
+	logExplainText := func(label, query string, args ...any) {
+		t.Helper()
+		rows, err := db.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+query, args...)
+		if err != nil {
+			t.Fatalf("%s text EXPLAIN: %v", label, err)
+		}
+		defer rows.Close()
+		var lines []string
+		for rows.Next() {
+			var line string
+			if err := rows.Scan(&line); err != nil {
+				t.Fatalf("%s text EXPLAIN scan: %v", label, err)
+			}
+			lines = append(lines, line)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("%s text EXPLAIN rows: %v", label, err)
+		}
+		t.Logf("=== EXPLAIN (ANALYZE, BUFFERS) [%s] ===\n%s", label, strings.Join(lines, "\n"))
+	}
 
 	q1, a1, err := clouddns.BuildReadDNSRecordsSQLForTest(clouddns.Filter{
 		AllScopes: true, Provider: "aws", AccountID: "111122220005", RecordType: "A", RecordName: "svc-010.acct-05.example.com.", Limit: 25,
@@ -329,6 +454,7 @@ VALUES ($1, $2, $3, 'aws_resource', $4, 'aws', $4, $5, $5, jsonb_build_object('a
 		t.Fatalf("build fProviderAcct: %v", err)
 	}
 	p1, _ := explainDNSJSON(t, ctx, db, "provider+account+type+name", q1, a1...)
+	logExplainText("provider+account+type+name", q1, a1...)
 	assertNoRelationSeqScan(t, "provider+account+type+name", "dns_records_current", p1)
 	assertPlanUsesAnyIndex(t, "provider+account+type+name", p1,
 		"dns_records_current_provider_account_type_name_idx", "dns_records_current_record_name_idx", "dns_records_current_keyset_idx")
@@ -338,6 +464,7 @@ VALUES ($1, $2, $3, 'aws_resource', $4, 'aws', $4, $5, $5, jsonb_build_object('a
 		t.Fatalf("build fZone: %v", err)
 	}
 	p2, _ := explainDNSJSON(t, ctx, db, "hosted_zone_id", q2, a2...)
+	logExplainText("hosted_zone_id", q2, a2...)
 	assertNoRelationSeqScan(t, "hosted_zone_id", "dns_records_current", p2)
 	assertPlanUsesAnyIndex(t, "hosted_zone_id", p2, "dns_records_current_hosted_zone_id_idx")
 
@@ -346,6 +473,7 @@ VALUES ($1, $2, $3, 'aws_resource', $4, 'aws', $4, $5, $5, jsonb_build_object('a
 		t.Fatalf("build fTarget: %v", err)
 	}
 	p3, _ := explainDNSJSON(t, ctx, db, "target_filter", q3, a3...)
+	logExplainText("target_filter", q3, a3...)
 	assertNoRelationSeqScan(t, "target_filter", "dns_records_current", p3)
 	assertPlanUsesAnyIndex(t, "target_filter", p3,
 		"dns_records_current_targets_gin_idx", "dns_records_current_alias_target_dns_name_idx", "dns_records_current_target_cloud_uid_idx")
@@ -357,9 +485,11 @@ VALUES ($1, $2, $3, 'aws_resource', $4, 'aws', $4, $5, $5, jsonb_build_object('a
 		t.Fatalf("build fKeyset: %v", err)
 	}
 	p4, _ := explainDNSJSON(t, ctx, db, "keyset_page", q4, a4...)
+	logExplainText("keyset_page", q4, a4...)
 	assertPlanUsesAnyIndex(t, "keyset_page", p4, "dns_records_current_keyset_idx", "dns_records_current_pkey")
 
 	pSib, _ := explainDNSJSON(t, ctx, db, "loadActiveAWSAccountResources", clouddns.LoadActiveAWSAccountResourcesSQLForTest, "111122220005", array.StringArray(clouddns.AWSRelevantResourceTypesForTest))
+	logExplainText("loadActiveAWSAccountResources", clouddns.LoadActiveAWSAccountResourcesSQLForTest, "111122220005", array.StringArray(clouddns.AWSRelevantResourceTypesForTest))
 	assertNoRelationSeqScan(t, "loadActiveAWSAccountResources", "fact_records", pSib)
 	assertPlanUsesAnyIndex(t, "loadActiveAWSAccountResources", pSib, "fact_records_scope_generation_idx", "fact_records_collector_status_active_idx")
 
@@ -378,5 +508,122 @@ VALUES ($1, $2, $3, 'aws_resource', $4, 'aws', $4, $5, $5, jsonb_build_object('a
 	t.Logf("WARM LATENCY ReadDNSRecords (2,400 rows / 24 scopes): p50=%s p95=%s", durations[len(durations)/2], p95)
 	if p95 >= 500*time.Millisecond {
 		t.Errorf("ReadDNSRecords warm p95=%s exceeded 500ms budget", p95)
+	}
+}
+
+func TestCloudDNSStoreLiveConcurrentSameGenerationReplay(t *testing.T) {
+	ctx, db := openCloudDNSProofDB(t)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	db.SetMaxOpenConns(16)
+	store := clouddns.NewStore(postgres.SQLDB{DB: db})
+	reader := clouddns.NewReader(postgres.SQLDB{DB: db})
+
+	const (
+		scopeID   = "aws:555566667777:us-east-1:route53"
+		genID     = "gen-concurrent-1"
+		accountID = "555566667777"
+		workers   = 8
+		rounds    = 8
+	)
+	seedScopeGenLive(ctx, t, db, scopeID, "aws", accountID+":us-east-1:route53", genID, "active", genID, now)
+
+	makeBatch := func(tag string, count int) []clouddns.Record {
+		out := make([]clouddns.Record, 0, count)
+		ttl := int64(120)
+		for i := 0; i < count; i++ {
+			name := fmt.Sprintf("rec-%02d-%s.concurrent.example.com.", i, tag)
+			out = append(out, clouddns.Record{
+				RecordUID:              fmt.Sprintf("dns:aws:%s:ZCONC:%s:CNAME:", accountID, strings.TrimSuffix(name, ".")),
+				Provider:               "aws",
+				AccountID:              accountID,
+				Region:                 "us-east-1",
+				HostedZoneID:           "ZCONC",
+				HostedZoneName:         "concurrent.example.com.",
+				RecordName:             name,
+				RecordType:             "CNAME",
+				TTL:                    &ttl,
+				Targets:                []string{fmt.Sprintf("DualStack.ALB-%02d.us-east-1.elb.amazonaws.com.", i)},
+				TargetCloudResourceUID: fmt.Sprintf("aws:%s:us-east-1:aws_elbv2_load_balancer:alb-%02d", accountID, i),
+				ZoneCloudResourceUID:   fmt.Sprintf("aws:%s:aws-global:aws_route53_hosted_zone:ZCONC", accountID),
+				UpdatedAt:              now,
+			})
+		}
+		return out
+	}
+
+	// Barrier-synchronized contention race: 8 writers calling ReplaceGenerationRecords on
+	// the SAME (scope_id, generation_id) across rounds while concurrent readers query the
+	// active generation, asserting zero deadlocks/errors and clean convergence.
+	for r := 0; r < rounds; r++ {
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		errs := make(chan error, workers+4)
+		for w := 0; w < workers; w++ {
+			wg.Add(1)
+			go func(worker int) {
+				defer wg.Done()
+				<-start
+				batch := makeBatch(fmt.Sprintf("w%d", worker), 6)
+				if err := store.ReplaceGenerationRecords(ctx, scopeID, genID, batch); err != nil {
+					errs <- fmt.Errorf("round %d worker %d ReplaceGenerationRecords: %w", r, worker, err)
+				}
+			}(w)
+		}
+		for rd := 0; rd < 4; rd++ {
+			wg.Add(1)
+			go func(readerID int) {
+				defer wg.Done()
+				<-start
+				if _, err := reader.ReadDNSRecords(ctx, clouddns.Filter{AllScopes: true, AccountID: accountID, Limit: 50}); err != nil {
+					errs <- fmt.Errorf("round %d reader %d ReadDNSRecords: %w", r, readerID, err)
+				}
+			}(rd)
+		}
+		close(start)
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			t.Fatal(err)
+		}
+	}
+
+	// Converge all 8 concurrent workers simultaneously onto the canonical final batch and verify exact row set.
+	finalBatch := makeBatch("final", 5)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	errs := make(chan error, workers)
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func(worker int) {
+			defer wg.Done()
+			<-start
+			if err := store.ReplaceGenerationRecords(ctx, scopeID, genID, finalBatch); err != nil {
+				errs <- fmt.Errorf("final converge worker %d: %w", worker, err)
+			}
+		}(w)
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+
+	page, err := reader.ReadDNSRecords(ctx, clouddns.Filter{AllScopes: true, AccountID: accountID, Limit: 50})
+	if err != nil {
+		t.Fatalf("final ReadDNSRecords: %v", err)
+	}
+	if len(page.Records) != len(finalBatch) {
+		t.Fatalf("converged record count = %d, want %d: %+v", len(page.Records), len(finalBatch), page.Records)
+	}
+	for i, got := range page.Records {
+		wantUID := finalBatch[i].RecordUID
+		if got.RecordUID != wantUID {
+			t.Fatalf("converged record[%d].RecordUID = %q, want %q", i, got.RecordUID, wantUID)
+		}
+		wantTarget := fmt.Sprintf("dualstack.alb-%02d.us-east-1.elb.amazonaws.com", i)
+		if len(got.Targets) != 1 || got.Targets[0] != wantTarget {
+			t.Fatalf("converged record[%d].Targets = %v, want [%q]", i, got.Targets, wantTarget)
+		}
 	}
 }
