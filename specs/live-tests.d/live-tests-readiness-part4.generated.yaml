@@ -319,11 +319,6 @@ tests:
     class: postgres_ci
     reason: "#7472 disposable PostgreSQL 18 proof that retention keeps an uncovered superseded writer (reconcile-probe evidence) at any age while still pruning a covered writer, enrolled in the live-postgres-readiness runner; bridges the family ESHU_GENERATION_RETENTION_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN as the hard-ceiling proof does. local run passed in 1.30s wall with the full 188-migration setup on postgres:18 on 2026-10-10"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/generation_warning_readback_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#12304 isolated PostgreSQL 18 proof for awsCloudScanStatusQuery and listGenerationLifecycleQuery LEFT JOIN LATERAL aws_warning aggregation (per-service attribution, loader_failed mapping, tombstone exclusion) and EXPLAIN ANALYZE BUFFERS index scan plan over fact_records_scope_generation_idx; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/gomodules/fence_concurrency_live_test.go
     tag: ~
     class: postgres_ci

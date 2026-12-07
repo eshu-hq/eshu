@@ -315,6 +315,11 @@ tests:
     class: verified_scheduled
     reason: "#12220 verified PostgreSQL 18 readiness proof for BackendUID round-trip through PostgresTerraformBackendQuery and tfstatebackend.Resolver (unique, duplicate-cleared, and mixed-blank fail-closed)"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/generation_warning_readback_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12304 verified PostgreSQL 18 readiness proof for awsCloudScanStatusQuery and listGenerationLifecycleQuery LEFT JOIN LATERAL aws_warning aggregation, loader_failed mapping, tombstone exclusion, and EXPLAIN index scan"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/state_warning_index_live_test.go
     tag: ~
     class: verified_scheduled

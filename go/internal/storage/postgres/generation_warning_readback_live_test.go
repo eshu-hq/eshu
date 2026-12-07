@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12304 isolated PostgreSQL 18 proof for awsCloudScanStatusQuery and listGenerationLifecycleQuery LEFT JOIN LATERAL aws_warning aggregation (per-service attribution, loader_failed mapping, tombstone exclusion) and EXPLAIN ANALYZE BUFFERS index scan plan over fact_records_scope_generation_idx; enrolled in the live-postgres-readiness runner
-//eshu:readiness:env ESHU_POSTGRES_DSN
-
 import (
 	"context"
 	"database/sql"
