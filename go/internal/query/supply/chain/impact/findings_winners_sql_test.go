@@ -123,7 +123,7 @@ func TestRouteWinnersEmitsActivePredicatesOnlyAndCacheDescribe(t *testing.T) {
 			want: []string{
 				"w.repository_id = $2",
 				"w.severity_bucket = $3",
-				"ORDER BY w.priority_score DESC, w.finding_id ASC",
+				"ORDER BY w.priority_score DESC, (w.payload->>'known_exploited' = 'true') DESC, w.finding_id ASC",
 				"LIMIT $4",
 			},
 			wantNot: []string{
@@ -149,7 +149,7 @@ func TestRouteWinnersEmitsActivePredicatesOnlyAndCacheDescribe(t *testing.T) {
 				"filtered AS NOT MATERIALIZED (",
 				"SELECT c.priority_score FROM filtered c WHERE c.finding_id = $4",
 				"-1)",
-				"ORDER BY f.priority_score DESC, f.finding_id ASC",
+				"ORDER BY f.priority_score DESC, (f.payload->>'known_exploited' = 'true') DESC, f.finding_id ASC",
 				"LIMIT $5",
 			},
 			wantNot: []string{
@@ -358,7 +358,7 @@ func TestBuildListFindingsFromWinnersQueryAllFiltersAndGrantedColumns(t *testing
 				"w.match_reason IN (", "w.priority_score >=",
 				"w.repository_id = ANY(", "w.owner_scope_id = ANY(", "w.winner_scope_id = ANY(",
 				"SELECT c.priority_score FROM filtered c WHERE c.finding_id =",
-				"ORDER BY f.priority_score DESC, f.finding_id ASC",
+				"ORDER BY f.priority_score DESC, (f.payload->>'known_exploited' = 'true') DESC, f.finding_id ASC",
 			},
 			wantGone: []string{"= '' OR", "= 0 OR", "CASE WHEN", "runtime_filter_"},
 		},

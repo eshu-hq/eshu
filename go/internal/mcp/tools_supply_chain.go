@@ -113,6 +113,15 @@ func supplyChainTools() []ToolDefinition {
 						"minimum":     0,
 						"maximum":     100,
 					},
+					"kev": map[string]any{
+						"type":        "boolean",
+						"description": "Known-exploited rank filter on the picked finding row. true narrows the page to known-exploited findings, false excludes them; omitted disables the filter. Never satisfies the scope anchor on its own.",
+					},
+					"reachability": map[string]any{
+						"type":        "string",
+						"description": "Coarse reachability rank filter on the picked finding row: reachable admits only proven-reachable findings, unreachable only proven-uncalled findings, unknown everything else. Omitted disables the filter.",
+						"enum":        []string{"reachable", "unreachable", "unknown"},
+					},
 					"sort": map[string]any{
 						"type":        "string",
 						"description": "Optional result ordering. Priority sorts are secondary triage views over reducer-owned impact facts.",

@@ -156,6 +156,7 @@ func productionQueryArgCount(t *testing.T, file, fnName string) int {
 	count := -1
 	baseCount := -1
 	callerAppend := false
+	kevAppend := false
 	// found counts every QueryContext call, not just the last one. ast.Inspect's
 	// `return false` prunes only the matched call's own subtree; the walk
 	// continues past it. Without this count a second QueryContext added to the
@@ -182,6 +183,12 @@ func productionQueryArgCount(t *testing.T, file, fnName string) int {
 								}
 							}
 						}
+						// The KEV ($31) and reachability ($32) rank binds ride
+						// after the caller-authorization append as two filter
+						// fields (#12259).
+						if fn, ok := appendCall.Fun.(*ast.Ident); ok && fn.Name == "append" && len(appendCall.Args) == 3 {
+							kevAppend = true
+						}
 					}
 				}
 			}
@@ -200,6 +207,9 @@ func productionQueryArgCount(t *testing.T, file, fnName string) int {
 					t.Fatalf("%s must build the query argument slice and append six caller bounds before execution", fnName)
 				}
 				count = baseCount + 6
+				if kevAppend {
+					count += 2
+				}
 			}
 			found++
 			return false

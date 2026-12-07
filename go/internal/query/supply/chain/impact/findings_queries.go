@@ -216,6 +216,8 @@ filtered AS NOT MATERIALIZED (
           )
       AND ($14 = '' OR w.priority_bucket = $14)
       AND ($15 = 0 OR w.priority_score >= $15)
+      AND ($31 = '' OR (w.payload->>'known_exploited' = 'true') = ($31 = 'true'))
+      AND ($32 = '' OR ($32 = 'reachable' AND COALESCE(w.payload->'reachability'->>'state', '') = 'reachable') OR ($32 = 'unreachable' AND COALESCE(w.payload->'reachability'->>'state', '') = 'not_called') OR ($32 = 'unknown' AND COALESCE(w.payload->'reachability'->>'state', '') NOT IN ('reachable', 'not_called')))
       AND ($16 = '' OR w.image_ref = $16)
       AND (
             $20 = ''
@@ -301,7 +303,7 @@ func (b *winnersQueryBuilder) bind(v any) string {
 func winnersOrderByClause(alias, sortMode string) string {
 	switch sortMode {
 	case "priority_score_desc":
-		return alias + ".priority_score DESC, " + alias + ".finding_id ASC"
+		return alias + ".priority_score DESC, " + winnersKnownExploitedOrderSQL(alias) + ", " + alias + ".finding_id ASC"
 	case "priority_score_asc":
 		return alias + ".priority_score ASC, " + alias + ".finding_id ASC"
 	default:
@@ -417,6 +419,7 @@ func BuildListFindingsFromWinnersQuery(filter FindingFilter, readAt time.Time) (
 	if filter.MinPriorityScore != 0 {
 		predicates = append(predicates, "w.priority_score >= "+b.bind(filter.MinPriorityScore))
 	}
+	predicates = appendWinnersKEVReachabilityPredicates(&b, predicates, filter)
 	if filter.SuppressionState != "" {
 		predicates = append(predicates, effectiveDecisionSQL+" = "+b.bind(filter.SuppressionState))
 	}

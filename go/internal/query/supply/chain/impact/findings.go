@@ -67,6 +67,17 @@ type FindingFilter struct {
 	SuppressionState, AfterFindingID       string
 	MinPriorityScore, Limit                int
 	IncludeSuppressed                      bool
+	// KEV narrows the read to known-exploited findings ("true") or excludes
+	// them ("false"), mirroring the advisory catalog kev flag. Empty disables
+	// the filter. It is a rank filter: it applies to the picked row, so a
+	// filtered list page carries exactly the rows the count reports for the
+	// same filters.
+	KEV string
+	// Reachability narrows the read to one coarse reachability bucket
+	// (reachable, unreachable, unknown); see ValidReachabilityState and the
+	// partition documented in kev_reachability.go. Empty disables the filter.
+	// Like KEV it is a rank filter on the picked row.
+	Reachability string
 	// AllowedRepositoryIDs and AllowedScopeIDs carry scoped-token repository
 	// and ingestion-scope grants. When both are empty the read is
 	// unrestricted (shared token, all-scope admin, or local dev mode). When
@@ -322,6 +333,9 @@ func (s PostgresFindingStore) ListSupplyChainImpactFindings(
 		SuppressionReadAt(s.Now),
 	}
 	args = append(args, supplyChainImpactCallerAuthorizationArgs(ctx)...)
+	// KEV ($31) and reachability ($32) ride after the caller-authorization
+	// binds so the $1-$30 numbering every list read shares is untouched.
+	args = append(args, filter.KEV, filter.Reachability)
 	queryer, endRead, err := s.readScope(ctx, route)
 	if err != nil {
 		return nil, fmt.Errorf("list supply chain impact findings: %w", err)

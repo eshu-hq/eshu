@@ -488,7 +488,10 @@ func supplyChainRuntimeFilterListArgs(filter impact.FindingFilter) []any {
 		// is produced, so every plan assertion below is skipped rather than run.
 		impact.SuppressionReadAt(nil),
 	}
-	return append(args, supplyChainRuntimeFilterCallerArgs()...)
+	args = append(args, supplyChainRuntimeFilterCallerArgs()...)
+	// Lane 2A sibling (#12259): KEV ($31) and reachability ($32) ride after the
+	// caller-authorization binds, mirroring PostgresFindingStore.
+	return append(args, filter.KEV, filter.Reachability)
 }
 
 func supplyChainRuntimeFilterAggregateArgs(filter impact.AggregateFilter) []any {

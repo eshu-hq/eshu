@@ -290,6 +290,16 @@ func (h *Handler) supplyChainImpactAggregateFilterFromRequest(
 	if !ok {
 		return impact.AggregateFilter{}, false
 	}
+	kev, err := impact.ParseKEVFilter(r)
+	if err != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return impact.AggregateFilter{}, false
+	}
+	reachability, err := impact.ParseReachabilityFilter(r)
+	if err != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return impact.AggregateFilter{}, false
+	}
 	filter := impact.AggregateFilter{
 		CVEID:             querycontract.QueryParam(r, "cve_id"),
 		AdvisoryID:        advisoryID,
@@ -308,6 +318,8 @@ func (h *Handler) supplyChainImpactAggregateFilterFromRequest(
 		MinPriorityScore:  minPriorityScore,
 		SuppressionState:  suppressionState,
 		IncludeSuppressed: includeSuppressed,
+		KEV:               kev,
+		Reachability:      reachability,
 	}
 	if access.Scoped() {
 		filter.AllowedRepositoryIDs = append([]string(nil), access.AllowedRepositoryIDs...)
@@ -373,6 +385,17 @@ func supplyChainImpactAggregateScope(filter impact.AggregateFilter) map[string]s
 	}
 	if filter.IncludeSuppressed {
 		out["include_suppressed"] = strconv.FormatBool(filter.IncludeSuppressed)
+	}
+	// KEV and reachability ride the scope echo exactly like the other rank
+	// filters, so a count or inventory page names the filters that narrowed
+	// it. The grouped handler rejects both before reading (its SQL binds 22
+	// arguments and cannot filter on either), so this echo only materializes
+	// on the count and flat-inventory routes.
+	if filter.KEV != "" {
+		out["kev"] = filter.KEV
+	}
+	if filter.Reachability != "" {
+		out["reachability"] = filter.Reachability
 	}
 	return out
 }

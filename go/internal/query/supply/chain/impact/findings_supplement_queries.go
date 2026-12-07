@@ -82,6 +82,16 @@ paged AS MATERIALIZED (`
 	if query, err = replaceOnce(query, "),\npaged AS MATERIALIZED (", union, "paged CTE"); err != nil {
 		return "", err
 	}
+	// Lane 2A sibling (#12259): KEV ($31) and reachability ($32) apply to the
+	// picked support, mirroring the aggregate supplement derivation and
+	// Branch B rule 4; b_candidates stays key-determined. The probe exposes
+	// both columns.
+	if query, err = replaceOnce(query,
+		"    AND ($15 = 0 OR source.priority_score >= $15)",
+		"    AND ($15 = 0 OR source.priority_score >= $15)\n    AND ($31 = '' OR source.known_exploited = ($31 = 'true'))\n    AND ($32 = '' OR ($32 = 'reachable' AND source.reachability_state = 'reachable') OR ($32 = 'unreachable' AND source.reachability_state = 'not_called') OR ($32 = 'unknown' AND source.reachability_state NOT IN ('reachable', 'not_called')))",
+		"branch_b KEV/reachability rank filter"); err != nil {
+		return "", err
+	}
 	finalOld := "SELECT page.finding_id,\n       win.source_confidence,\n       " + supplyChainImpactPayloadWithEffectiveSuppressionSQL("win.payload", "page.effective_suppression_state") +
 		" AS payload\nFROM paged AS page\nJOIN supply_chain_impact_canonical_winners AS win\n  ON win.canonical_key = page.canonical_key\n"
 	finalNew := "SELECT page.finding_id,\n       COALESCE(win.source_confidence, pick.source_confidence) AS source_confidence,\n       CASE WHEN page.pick_fact_id IS NULL THEN " +

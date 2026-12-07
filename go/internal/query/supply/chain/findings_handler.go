@@ -87,6 +87,19 @@ func (h *Handler) listImpactFindings(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// KEV and reachability are rank filters on the picked row (#12259): they
+	// narrow the page exactly as they narrow the count, but they never satisfy
+	// the scope anchor below on their own.
+	kev, err := impact.ParseKEVFilter(r)
+	if err != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	reachability, err := impact.ParseReachabilityFilter(r)
+	if err != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	// Resolve scoped-token grants before any reducer or readiness store read.
 	// An empty grant returns the bounded zero-findings page without touching
 	// the impact, readiness, or repository-selector stores so a scoped caller
@@ -119,6 +132,8 @@ func (h *Handler) listImpactFindings(w http.ResponseWriter, r *http.Request) {
 		Sort:              sort,
 		SuppressionState:  suppressionState,
 		IncludeSuppressed: includeSuppressed,
+		KEV:               kev,
+		Reachability:      reachability,
 		AfterFindingID:    querycontract.QueryParam(r, "after_finding_id"),
 		Limit:             limit + 1,
 	}
