@@ -22,12 +22,11 @@ var unifiedLogsToRelationshipVocabulary = map[string]struct{}{
 }
 
 var unifiedLogSourceTypeVocabulary = map[string]struct{}{
-	"alb_access_logs":    {},
-	"nlb_access_logs":    {},
-	"waf_logs":           {},
-	"vpc_flow_logs":      {},
-	"cloudtrail":         {},
-	"cloudflare_logpush": {},
+	"alb_access_logs": {},
+	"nlb_access_logs": {},
+	"waf_logs":        {},
+	"vpc_flow_logs":   {},
+	"cloudtrail":      {},
 }
 
 var unifiedTargetServiceTypeVocabulary = map[string]struct{}{

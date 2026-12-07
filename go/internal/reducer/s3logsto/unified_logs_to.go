@@ -8,9 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu-sdk/factschema"
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
-	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
@@ -31,7 +29,7 @@ func UnifiedLogsToEvidenceSource() string {
 }
 
 // UnifiedLogsToWriter persists Phase 2 metadata-only LOGS_TO edges across
-// ELBv2, WAFv2, VPC Flow Logs, CloudTrail, and Cloudflare Logpush.
+// ELBv2, WAFv2, VPC Flow Logs, and CloudTrail.
 type UnifiedLogsToWriter interface {
 	WriteUnifiedLogsToEdges(ctx context.Context, rows []map[string]any, scopeID, generationID, evidenceSource string) error
 	RetractUnifiedLogsToEdges(ctx context.Context, scopeIDs []string, generationID, evidenceSource string) error
@@ -113,10 +111,9 @@ func (h S3LogsToMaterializationHandler) handleUnifiedLogsTo(
 }
 
 // ExtractUnifiedLogsToEdgeRows derives bounded metadata-only LOGS_TO edge
-// rows from ELBv2, WAFv2, VPC Flow Logs, CloudTrail, and Cloudflare Logpush
-// without fabricating missing S3 bucket or CloudWatch log group nodes.
-// Note: Cloudflare Logpush projector triggering is deferred until Cloudflare
-// canonical node materialization exists; pure extraction remains covered here.
+// rows from ELBv2, WAFv2, VPC Flow Logs, and CloudTrail without fabricating
+// missing S3 bucket or CloudWatch log group nodes. (Cloudflare Logpush edges
+// are deferred until Cloudflare canonical node materialization lands in #12303.)
 func ExtractUnifiedLogsToEdgeRows(envelopes []facts.Envelope) (unifiedLogsToResult, error) {
 	ctx := newUnifiedExtractionContext()
 	for _, env := range envelopes {
@@ -140,8 +137,6 @@ func ExtractUnifiedLogsToEdgeRows(envelopes []facts.Envelope) (unifiedLogsToResu
 			ctx.resources = append(ctx.resources, parsedUnifiedResource{env: env, res: res})
 		case cloud.AWSRelationshipFactKind:
 			ctx.relEnvs = append(ctx.relEnvs, env)
-		case factschema.FactKindCloudflareLogpushJob:
-			ctx.cfEnvs = append(ctx.cfEnvs, env)
 		}
 	}
 
@@ -149,9 +144,6 @@ func ExtractUnifiedLogsToEdgeRows(envelopes []facts.Envelope) (unifiedLogsToResu
 		return unifiedLogsToResult{}, err
 	}
 	if err := ctx.processCloudTrailRelationships(); err != nil {
-		return unifiedLogsToResult{}, err
-	}
-	if err := ctx.processCloudflareLogpush(); err != nil {
 		return unifiedLogsToResult{}, err
 	}
 
@@ -166,7 +158,6 @@ type unifiedExtractionContext struct {
 	idx              *unifiedLogIndex
 	resources        []parsedUnifiedResource
 	relEnvs          []facts.Envelope
-	cfEnvs           []facts.Envelope
 	acc              map[unifiedEdgeKey]*unifiedEdgeAccumulator
 	disabledTrails   map[string]bool
 	activeTrailsByID map[string]parsedUnifiedResource
@@ -391,33 +382,6 @@ func (c *unifiedExtractionContext) processCloudTrailRelationships() error {
 				c.skipped++
 			}
 		}
-	}
-	return nil
-}
-
-func (c *unifiedExtractionContext) processCloudflareLogpush() error {
-	for _, env := range c.cfEnvs {
-		job, err := factschema.DecodeCloudflareLogpushJob(factenvelope.FactSchemaFromInternal(env))
-		if err != nil {
-			if fatal := c.quarantineOrFatal(env, err); fatal != nil {
-				return fatal
-			}
-			continue
-		}
-		if !job.Enabled || !strings.EqualFold(strings.TrimSpace(job.DestinationScheme), "s3") {
-			continue
-		}
-		bucket := payloadcore.DerefStringTrimmed(job.DestinationBucket)
-		if bucket == "" {
-			continue
-		}
-		dstUID, mode, resolved := c.idx.resolveS3Target(bucket)
-		if !resolved {
-			c.skipped++
-			continue
-		}
-		srcUID := c.idx.resolveCloudflareLogpushUID(job)
-		c.record(srcUID, dstUID, "cloudflare_logpush", "aws_s3_bucket", mode, env.FactID)
 	}
 	return nil
 }

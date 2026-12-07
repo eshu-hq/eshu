@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
@@ -107,19 +106,6 @@ func TestUnifiedLogsToMaterializationCoversAllLogSources(t *testing.T) {
 		unifiedAWSResourceEnv("f-trail", acct, region, "aws_cloudtrail_trail", trailARN, trailARN, "org-trail", "active", map[string]any{
 			"s3_bucket_name": "central-forensic-logs", "cloudwatch_logs_log_group_arn": cwLogsARN + ":*", "logging_enabled": true,
 		}),
-		{
-			FactID:        "f-cf-logpush",
-			FactKind:      factschema.FactKindCloudflareLogpushJob,
-			SchemaVersion: "1.0.0",
-			Payload: map[string]any{
-				"account_id":         acct,
-				"job_id":             "lp-1",
-				"dataset":            "http_requests",
-				"enabled":            true,
-				"destination_scheme": "s3",
-				"destination_bucket": "central-forensic-logs",
-			},
-		},
 	}
 
 	phase1Writer := &recordingS3LogsToEdgeWriter{}
@@ -159,7 +145,6 @@ func TestUnifiedLogsToMaterializationCoversAllLogSources(t *testing.T) {
 		{"vpc_flow_cw", cloudjoin.CloudResourceUID(acct, region, "aws_ec2_vpc", "vpc-1"), cwUID, "vpc_flow_logs", "aws_cloudwatch_logs_log_group"},
 		{"cloudtrail_s3", cloudjoin.CloudResourceUID(acct, region, "aws_cloudtrail_trail", trailARN), s3UID, "cloudtrail", "aws_s3_bucket"},
 		{"cloudtrail_cw", cloudjoin.CloudResourceUID(acct, region, "aws_cloudtrail_trail", trailARN), cwUID, "cloudtrail", "aws_cloudwatch_logs_log_group"},
-		{"cloudflare", cloudjoin.CloudResourceUID(acct, "global", "cloudflare_logpush_job", "lp-1"), s3UID, "cloudflare_logpush", "aws_s3_bucket"},
 	}
 
 	for _, tc := range cases {
@@ -280,7 +265,7 @@ func TestUnifiedLogsToMaterializationNegativeAmbiguousAndRetract(t *testing.T) {
 		}
 	})
 
-	t.Run("tombstoned envelopes across aws_resource aws_relationship and cloudflare_logpush_job emit zero edges", func(t *testing.T) {
+	t.Run("tombstoned envelopes across aws_resource and aws_relationship emit zero edges", func(t *testing.T) {
 		albARN := "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/tomb/111"
 		trailARN := "arn:aws:cloudtrail:us-east-1:111122223333:trail/tomb-trail"
 		s3ARN := "arn:aws:s3:::tomb-logs"
@@ -304,18 +289,8 @@ func TestUnifiedLogsToMaterializationNegativeAmbiguousAndRetract(t *testing.T) {
 				"source_resource_id": trailARN, "target_resource_id": s3ARN,
 			},
 		}
-		cfTomb := facts.Envelope{
-			FactID:        "f-cf-tomb",
-			FactKind:      factschema.FactKindCloudflareLogpushJob,
-			SchemaVersion: "1.0.0",
-			IsTombstone:   true,
-			Payload: map[string]any{
-				"account_id": acct1, "job_id": "lp-tomb", "dataset": "http_requests",
-				"enabled": true, "destination_scheme": "s3", "destination_bucket": "tomb-logs",
-			},
-		}
 
-		res, err := ExtractUnifiedLogsToEdgeRows([]facts.Envelope{s3Active, albTomb, trailActive, relTomb, cfTomb})
+		res, err := ExtractUnifiedLogsToEdgeRows([]facts.Envelope{s3Active, albTomb, trailActive, relTomb})
 		if err != nil {
 			t.Fatalf("ExtractUnifiedLogsToEdgeRows() error = %v", err)
 		}

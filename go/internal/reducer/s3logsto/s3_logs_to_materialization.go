@@ -13,7 +13,6 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -106,7 +105,6 @@ func s3LogsToFactKinds() []string {
 		cloud.AWSResourceFactKind,
 		cloud.S3BucketPostureFactKind,
 		cloud.AWSRelationshipFactKind,
-		factschema.FactKindCloudflareLogpushJob,
 	}
 }
 

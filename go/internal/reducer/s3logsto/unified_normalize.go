@@ -7,9 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu-sdk/factschema"
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
-	cloudflarev1 "github.com/eshu-hq/eshu-sdk/factschema/cloudflare/v1"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
@@ -174,7 +172,6 @@ type unifiedLogIndex struct {
 	cwByScopedKey map[string]map[string]struct{}
 	vpcByKey      map[string]map[string]struct{}
 	vpcByID       map[string]map[string]struct{}
-	cfByJobKey    map[string]string
 }
 
 func newUnifiedLogIndex() *unifiedLogIndex {
@@ -186,7 +183,6 @@ func newUnifiedLogIndex() *unifiedLogIndex {
 		cwByScopedKey: map[string]map[string]struct{}{},
 		vpcByKey:      map[string]map[string]struct{}{},
 		vpcByID:       map[string]map[string]struct{}{},
-		cfByJobKey:    map[string]string{},
 	}
 }
 
@@ -245,9 +241,6 @@ func (i *unifiedLogIndex) addResource(_ string, res awsv1.Resource) {
 	case awsv1.ResourceTypeEC2VPC:
 		addSetEntry(i.vpcByID, resID, uid)
 		addSetEntry(i.vpcByKey, res.AccountID+"|"+res.Region+"|"+resID, uid)
-	case factschema.FactKindCloudflareLogpushJob:
-		i.cfByJobKey[res.AccountID+"|"+resID] = uid
-		i.cfByJobKey[resID] = uid
 	}
 }
 
@@ -353,14 +346,4 @@ func (i *unifiedLogIndex) resolveVPC(accountID, region, vpcID string) (string, b
 		}
 	}
 	return singleUID(i.vpcByID[vpcID])
-}
-
-func (i *unifiedLogIndex) resolveCloudflareLogpushUID(job cloudflarev1.LogpushJob) string {
-	if uid, ok := i.cfByJobKey[job.AccountID+"|"+job.JobID]; ok {
-		return uid
-	}
-	if uid, ok := i.cfByJobKey[job.JobID]; ok {
-		return uid
-	}
-	return cloudjoin.CloudResourceUID(job.AccountID, "global", factschema.FactKindCloudflareLogpushJob, job.JobID)
 }

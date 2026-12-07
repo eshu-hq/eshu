@@ -39,8 +39,8 @@ Cypher edge writer lives under `internal/storage/cypher`.
   identifier -- called directly, no root compat alias
 - `UnifiedLogsToWriter`, `ExtractUnifiedLogsToEdgeRows`,
   `UnifiedLogsToEvidenceSource` — Phase 2 metadata-only forensic `LOGS_TO`
-  projection across ELBv2 access logs, WAFv2 logs, VPC Flow Logs, CloudTrail,
-  and Cloudflare Logpush under `"reducer/unified-logs-to"`
+  projection across ELBv2 access logs, WAFv2 logs, VPC Flow Logs, and
+  CloudTrail under `"reducer/unified-logs-to"`
   (`S3LogsToMaterializationHandler.UnifiedWriter`), emitting canonical
   `aws_s3_bucket` and `aws_cloudwatch_logs_log_group` target service types.
 
