@@ -26,9 +26,11 @@
 #  10. the golang/go#82362 overlay: go/go.mod still pins go 1.26.11 (else the
 #      overlay block is stale); a fake `go` serves synthetic fuzz.go files and
 #      the runner overlays the unfixed one on every `go test`, leaves the
-#      fixed one alone, and exits 1 before any target runs on an ambiguous
-#      file, an unsafe GOROOT path, or an overlay that does not change the
-#      internal/fuzz BuildID;
+#      fixed one alone, copies a GOROOT that sits under GOMODCACHE (where the
+#      go command refuses -overlay) outside it before overlaying, and exits 1
+#      before any target runs on an ambiguous file, an unsafe GOROOT path, an
+#      overlay that does not change the internal/fuzz BuildID, or a
+#      module-cache GOROOT it cannot copy into a runnable toolchain;
 #  11. on the live toolchain the runner takes the branch an independent
 #      reading of its fuzz.go predicts, and the RED crasher above was
 #      captured through the overlay whenever that toolchain is unfixed.
@@ -385,6 +387,34 @@ run_fake "${fake}/fixed"
 ! rg -q -- '-overlay' "${fake}/out/calls" || fail "fixed fuzz.go: the runner passed -overlay"
 rg -q '^run-go-fuzz: toolchain .*fuzz\.go=fixed overlay=none internal/fuzz BuildID base-id \(upstream c51f95634bfc / golang/go#82362\)$' \
 	"${fake}/out/runner.log" || { cat "${fake}/out/runner.log" >&2; fail "fixed fuzz.go: no toolchain line"; }
+
+# Unfixed under GOMODCACHE (a GOTOOLCHAIN-switched toolchain, as the #9098 gate
+# pin produces on a host without a real go1.26.11 install): the go command
+# refuses -overlay for files there, so the runner copies the GOROOT outside
+# GOMODCACHE and keys the overlay on the copy, running the copy's go. The
+# synthetic GOROOT carries bin/go (this fake) so the copy is runnable.
+modcache_goroot="${fake}/modcache/golang.org/toolchain@v0.0.1-go1.26.11.linux-arm64"
+synthetic_goroot "${modcache_goroot}" "${unfixed_line}"
+mkdir -p "${modcache_goroot}/bin"
+cp "${fake}/bin/go" "${modcache_goroot}/bin/go"
+run_fake "${modcache_goroot}" FAKE_GOMODCACHE="${fake}/modcache"
+[[ "${status}" -eq 0 ]] || { cat "${fake}/out/runner.log" >&2; fail "module-cache GOROOT: runner exited ${status}, want 0"; }
+[[ "$(rg -c '^test ' "${fake}/out/calls")" == "3" ]] || fail "module-cache GOROOT: want 3 go test calls, got: $(<"${fake}/out/calls")"
+[[ "$(rg -c '^test .* -overlay ' "${fake}/out/calls")" == "3" ]] || fail "module-cache GOROOT: a go test call ran without -overlay: $(<"${fake}/out/calls")"
+overlay_key="$(sed -E 's/^\{"Replace":\{"([^"]*)":.*/\1/' "${fake}/out/overlay.json")"
+[[ "${overlay_key}" != "${fake}/modcache/"* ]] || fail "module-cache GOROOT: overlay still keys on a file under GOMODCACHE: ${overlay_key}"
+[[ "${overlay_key}" == */goroot-*/src/internal/fuzz/fuzz.go ]] || fail "module-cache GOROOT: overlay is not keyed on a copied fuzz.go: ${overlay_key}"
+[[ "$(rg -c -x -F -e $'\t\t'"${fixed_line}" "${fake}/out/patched.go")" == "1" ]] ||
+	fail "module-cache GOROOT: overlay replacement does not hold the fixed line once"
+rg -q '^run-go-fuzz: toolchain .*is under GOMODCACHE .*using a copy at ' "${fake}/out/runner.log" ||
+	{ cat "${fake}/out/runner.log" >&2; fail "module-cache GOROOT: no relocation line"; }
+rg -q '^run-go-fuzz: toolchain .*fuzz\.go=unfixed overlay=on internal/fuzz BuildID base-id -> overlaid-id \(upstream c51f95634bfc / golang/go#82362\)$' \
+	"${fake}/out/runner.log" || { cat "${fake}/out/runner.log" >&2; fail "module-cache GOROOT: no toolchain line naming both BuildIDs"; }
+
+# A module-cache GOROOT whose copy cannot run (no bin/go): refuse, nothing fuzzed.
+synthetic_goroot "${fake}/modcache/toolchain-nobin" "${unfixed_line}"
+run_fake "${fake}/modcache/toolchain-nobin" FAKE_GOMODCACHE="${fake}/modcache"
+expect_refusal "module-cache GOROOT without bin/go" 'under GOMODCACHE'
 
 # Neither, duplicated, both, or a near miss: refuse before any target runs.
 synthetic_goroot "${fake}/neither" 'if err == nil {'

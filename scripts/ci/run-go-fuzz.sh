@@ -40,10 +40,14 @@
 # when go/go.mod moves past go 1.26.11; scripts/ci/test-run-go-fuzz.sh fails
 # until it is.
 #
-# Local runs: a `go` older than 1.26.11 with GOTOOLCHAIN switching (auto) runs
-# go1.26.11 from GOMODCACHE, and the go command refuses -overlay for files
-# there, so the runner exits 1 before any target. Use a go1.26.11 installed
-# outside GOMODCACHE, or a newer Go that already carries the fix.
+# Local runs: a `go` older than 1.26.11 with GOTOOLCHAIN switching (auto, or
+# the #9098 gate pin GOTOOLCHAIN=go1.26.11) runs go1.26.11 from GOMODCACHE,
+# and the go command refuses -overlay for files there. When the resolved
+# GOROOT sits under GOMODCACHE and needs the overlay, the runner copies that
+# GOROOT into its temp dir (hardlinks where possible, a full copy otherwise),
+# keys the overlay on the copy, and runs the copy's bin/go with
+# GOTOOLCHAIN=local, so the exact resolved toolchain still builds every
+# target. If the copy cannot be made runnable, it exits 1 before any target.
 #
 # Hangs: Go reports a hang only when one input runs past the fuzzer's 10s
 # per-input timer (60s from go1.27) before the -fuzztime budget ends, so the
@@ -296,11 +300,41 @@ json_safe() {
 	[[ "$1" != *'"'* && "$1" != *\\* && ! "$1" =~ [[:cntrl:]] ]]
 }
 
+# make_dirs_writable adds owner-write to the directories of $1 only, never to
+# files: in a hardlinked GOROOT copy the files share inodes with the module
+# cache, whose modes must not change. A module-cache toolchain tree is
+# read-only, so without this the EXIT trap could not remove the copy.
+make_dirs_writable() {
+	chmod u+w "$1" || return 1
+	(
+		shopt -s globstar nullglob dotglob
+		for d in "$1"/**/; do
+			[[ -L "${d%/}" ]] || chmod u+w "${d}" || exit 1
+		done
+	)
+}
+
+# toolchain_go runs a prepared toolchain's go: the plain `go` for "-", or a
+# copied GOROOT's bin/go pinned with GOTOOLCHAIN=local and its own GOROOT so
+# it cannot switch back into GOMODCACHE. Arguments: go-bin, then go arguments.
+toolchain_go() {
+	local go_bin="$1"
+	shift
+	if [[ "${go_bin}" == "-" ]]; then
+		go "$@"
+	else
+		GOTOOLCHAIN=local GOROOT="${go_bin%/bin/go}" "${go_bin}" "$@"
+	fi
+}
+
 # prepare_toolchain classifies the fuzz.go of the toolchain `go` resolves in
-# mod_dir and records "<mod_dir><TAB><overlay json or ->" for the run loop.
+# mod_dir and records "<mod_dir><TAB><overlay json or -><TAB><go bin or ->"
+# for the run loop. The go bin is set only when a GOROOT under GOMODCACHE was
+# copied out (see the header): the run loop must use that copy's bin/go.
 prepared=0
 prepare_toolchain() {
 	local mod_dir="$1" goroot goversion fuzz_go n_unfixed n_fixed base_id over_id patched overlay
+	local gomodcache go_bin eff_goroot eff_fuzz_go copy
 	goroot="$(cd "${mod_dir}" && go env GOROOT)" || guard_fail "go env GOROOT failed in ${mod_dir}"
 	goversion="$(cd "${mod_dir}" && go env GOVERSION)" || guard_fail "go env GOVERSION failed in ${mod_dir}"
 	fuzz_go="${goroot}/src/internal/fuzz/fuzz.go"
@@ -309,48 +343,88 @@ prepare_toolchain() {
 	n_fixed="$(count_line "${fuzz_go}" "${fixed_line}")"
 	[[ "${n_unfixed}:${n_fixed}" == "1:0" || "${n_unfixed}:${n_fixed}" == "0:1" ]] ||
 		guard_fail "${fuzz_go} (${goversion}) has the unfixed line ${n_unfixed} time(s) and the fixed line ${n_fixed} time(s); want exactly one of them, once"
-	base_id="$(cd "${mod_dir}" && go list -export -f '{{.BuildID}}' internal/fuzz)" ||
-		guard_fail "go list -export internal/fuzz failed in ${mod_dir}"
-	[[ -n "${base_id}" ]] || guard_fail "go list printed no internal/fuzz BuildID in ${mod_dir}"
 	if [[ "${n_fixed}" == "1" ]]; then
+		base_id="$(cd "${mod_dir}" && go list -export -f '{{.BuildID}}' internal/fuzz)" ||
+			guard_fail "go list -export internal/fuzz failed in ${mod_dir}"
+		[[ -n "${base_id}" ]] || guard_fail "go list printed no internal/fuzz BuildID in ${mod_dir}"
 		printf 'run-go-fuzz: toolchain module=%s GOVERSION=%s GOROOT=%s fuzz.go=fixed overlay=none internal/fuzz BuildID %s (upstream c51f95634bfc / golang/go#82362)\n' \
 			"${mod_dir}" "${goversion}" "${goroot}" "${base_id}"
-		printf '%s\t-\n' "${mod_dir}" >>"${work_dir}/overlays"
+		printf '%s\t-\t-\n' "${mod_dir}" >>"${work_dir}/overlays"
 		return 0
 	fi
 
 	prepared=$((prepared + 1))
+	go_bin="-"
+	eff_goroot="${goroot}"
+	eff_fuzz_go="${fuzz_go}"
+	gomodcache="$(cd "${mod_dir}" && go env GOMODCACHE)" || guard_fail "go env GOMODCACHE failed in ${mod_dir}"
+	gomodcache="${gomodcache%/}"
+	if [[ -n "${gomodcache}" && ( "${goroot}" == "${gomodcache}" || "${goroot}" == "${gomodcache}/"* ) ]]; then
+		copy="${work_dir}/goroot-${prepared}"
+		if ! cp -al "${goroot}" "${copy}" 2>/dev/null; then
+			if [[ -e "${copy}" ]]; then
+				make_dirs_writable "${copy}" >/dev/null 2>&1 || true
+				rm -rf "${copy}" || guard_fail "GOROOT '${goroot}' is under GOMODCACHE '${gomodcache}', where the go command refuses -overlay, and a partial copy at '${copy}' could not be removed"
+			fi
+			cp -a "${goroot}" "${copy}" || guard_fail "GOROOT '${goroot}' is under GOMODCACHE '${gomodcache}', where the go command refuses -overlay, and copying it to '${copy}' failed"
+		fi
+		make_dirs_writable "${copy}" || guard_fail "GOROOT '${goroot}' is under GOMODCACHE '${gomodcache}', where the go command refuses -overlay, and the copy at '${copy}' could not be made removable"
+		[[ -x "${copy}/bin/go" ]] || guard_fail "GOROOT '${goroot}' is under GOMODCACHE '${gomodcache}', where the go command refuses -overlay, and the copy at '${copy}' has no runnable bin/go"
+		eff_fuzz_go="${copy}/src/internal/fuzz/fuzz.go"
+		[[ -f "${eff_fuzz_go}" && "$(count_line "${eff_fuzz_go}" "${unfixed_line}")" == "1" && "$(count_line "${eff_fuzz_go}" "${fixed_line}")" == "0" ]] ||
+			guard_fail "GOROOT '${goroot}' is under GOMODCACHE '${gomodcache}', where the go command refuses -overlay, and the copy at '${copy}' does not hold the unfixed fuzz.go line exactly once"
+		printf 'run-go-fuzz: toolchain GOROOT=%s is under GOMODCACHE %s, where the go command refuses -overlay; using a copy at %s\n' \
+			"${goroot}" "${gomodcache}" "${copy}"
+		eff_goroot="${copy}"
+		go_bin="${copy}/bin/go"
+	fi
+	base_id="$(cd "${mod_dir}" && toolchain_go "${go_bin}" list -export -f '{{.BuildID}}' internal/fuzz)" ||
+		guard_fail "go list -export internal/fuzz failed in ${mod_dir}"
+	[[ -n "${base_id}" ]] || guard_fail "go list printed no internal/fuzz BuildID in ${mod_dir}"
+
 	patched="${work_dir}/fuzz-${prepared}/fuzz.go"
 	overlay="${work_dir}/overlay-${prepared}.json"
-	json_safe "${fuzz_go}" || guard_fail "GOROOT path '${goroot}' holds a quote, backslash or control character, so it cannot be written into the -overlay JSON"
+	json_safe "${eff_fuzz_go}" || guard_fail "GOROOT path '${eff_goroot}' holds a quote, backslash or control character, so it cannot be written into the -overlay JSON"
 	json_safe "${patched}" || guard_fail "temp path '${patched}' holds a quote, backslash or control character, so it cannot be written into the -overlay JSON"
 	mkdir -p "$(dirname "${patched}")"
 	awk -v old="${unfixed_line}" -v new="${fixed_line}" '{
 		s = $0; sub(/^[ \t]+/, "", s)
 		if (s == old) { match($0, /^[ \t]*/); print substr($0, 1, RLENGTH) new } else print
-	}' "${fuzz_go}" >"${patched}"
+	}' "${eff_fuzz_go}" >"${patched}"
 	[[ "$(count_line "${patched}" "${fixed_line}")" == "1" && "$(count_line "${patched}" "${unfixed_line}")" == "0" ]] ||
-		guard_fail "patched copy of ${fuzz_go} does not hold the fixed line exactly once"
-	[[ "$(wc -l <"${patched}" | tr -d ' ')" == "$(wc -l <"${fuzz_go}" | tr -d ' ')" ]] ||
-		guard_fail "patched copy of ${fuzz_go} changed the line count"
-	[[ "$(awk 'NR == FNR { a[FNR] = $0; next } a[FNR] != $0 { d++ } END { print d + 0 }' "${fuzz_go}" "${patched}")" == "1" ]] ||
-		guard_fail "patched copy of ${fuzz_go} differs in more than one line"
-	printf '{"Replace":{"%s":"%s"}}\n' "${fuzz_go}" "${patched}" >"${overlay}"
-	over_id="$(cd "${mod_dir}" && go list -overlay "${overlay}" -export -f '{{.BuildID}}' internal/fuzz)" ||
+		guard_fail "patched copy of ${eff_fuzz_go} does not hold the fixed line exactly once"
+	[[ "$(wc -l <"${patched}" | tr -d ' ')" == "$(wc -l <"${eff_fuzz_go}" | tr -d ' ')" ]] ||
+		guard_fail "patched copy of ${eff_fuzz_go} changed the line count"
+	[[ "$(awk 'NR == FNR { a[FNR] = $0; next } a[FNR] != $0 { d++ } END { print d + 0 }' "${eff_fuzz_go}" "${patched}")" == "1" ]] ||
+		guard_fail "patched copy of ${eff_fuzz_go} differs in more than one line"
+	printf '{"Replace":{"%s":"%s"}}\n' "${eff_fuzz_go}" "${patched}" >"${overlay}"
+	over_id="$(cd "${mod_dir}" && toolchain_go "${go_bin}" list -overlay "${overlay}" -export -f '{{.BuildID}}' internal/fuzz)" ||
 		guard_fail "go list -overlay -export internal/fuzz failed in ${mod_dir}"
 	[[ -n "${over_id}" && "${over_id}" != "${base_id}" ]] ||
-		guard_fail "-overlay did not change the internal/fuzz BuildID (${base_id}) in ${mod_dir}, so the go command does not build ${fuzz_go}"
+		guard_fail "-overlay did not change the internal/fuzz BuildID (${base_id}) in ${mod_dir}, so the go command does not build ${eff_fuzz_go}"
 	printf 'run-go-fuzz: toolchain module=%s GOVERSION=%s GOROOT=%s fuzz.go=unfixed overlay=on internal/fuzz BuildID %s -> %s (upstream c51f95634bfc / golang/go#82362)\n' \
-		"${mod_dir}" "${goversion}" "${goroot}" "${base_id}" "${over_id}"
-	printf '%s\t%s\n' "${mod_dir}" "${overlay}" >>"${work_dir}/overlays"
+		"${mod_dir}" "${goversion}" "${eff_goroot}" "${base_id}" "${over_id}"
+	printf '%s\t%s\t%s\n' "${mod_dir}" "${overlay}" "${go_bin}" >>"${work_dir}/overlays"
 }
 
 # overlay_for prints the recorded overlay (or -) for a module root.
 overlay_for() {
-	local dir ov
-	while IFS=$'\t' read -r dir ov; do
+	local dir ov gb
+	while IFS=$'\t' read -r dir ov gb; do
 		if [[ "${dir}" == "$1" ]]; then
 			printf '%s\n' "${ov}"
+			return 0
+		fi
+	done <"${work_dir}/overlays"
+	return 1
+}
+
+# gobin_for prints the recorded go bin (or -) for a module root.
+gobin_for() {
+	local dir ov gb
+	while IFS=$'\t' read -r dir ov gb; do
+		if [[ "${dir}" == "$1" ]]; then
+			printf '%s\n' "${gb:--}"
 			return 0
 		fi
 	done <"${work_dir}/overlays"
@@ -374,6 +448,7 @@ while read -r pkg_dir name; do
 	[[ "${pkg_dir}" == "${mod_dir}" ]] && rel_pkg="."
 	fuzz_args=(-run '^$' -fuzz "^${name}\$" -fuzztime "${fuzz_time}")
 	overlay="$(overlay_for "${mod_dir}")" || guard_fail "no toolchain classification for ${mod_dir}"
+	go_bin="$(gobin_for "${mod_dir}")" || guard_fail "no toolchain classification for ${mod_dir}"
 	overlay_note=""
 	if [[ "${overlay}" != "-" ]]; then
 		fuzz_args+=(-overlay "${overlay}")
@@ -382,7 +457,7 @@ while read -r pkg_dir name; do
 	printf '::group::fuzz %s %s%s\n' "${rel_pkg}" "${name}" "${overlay_note}"
 	log="$(mktemp)"
 	status=0
-	(cd "${mod_dir}" && go test "${fuzz_args[@]}" "${rel_pkg}") >"${log}" 2>&1 || status=$?
+	(cd "${mod_dir}" && toolchain_go "${go_bin}" test "${fuzz_args[@]}" "${rel_pkg}") >"${log}" 2>&1 || status=$?
 	cat "${log}"
 	printf '::endgroup::\n'
 	if [[ "${status}" -ne 0 ]]; then

@@ -3,6 +3,8 @@
 # synthetic toolchain in FAKE_GOROOT, records every call in FAKE_GO_DIR/calls, and
 # keeps the -overlay JSON and the replacement file a `test` call carried.
 # FAKE_OVERLAY_BUILDID overrides the BuildID reported for an overlaid list.
+# FAKE_GOMODCACHE is the GOMODCACHE `env` reports (default: a path no synthetic
+# GOROOT sits under, so only a case that sets it looks module-cache hosted).
 set -euo pipefail
 printf '%s\n' "$*" >>"${FAKE_GO_DIR}/calls"
 case "$1" in
@@ -12,6 +14,7 @@ case "$1" in
 			case "${v}" in
 				GOROOT) printf '%s\n' "${FAKE_GOROOT}" ;;
 				GOVERSION) printf 'go1.26.11-fake\n' ;;
+				GOMODCACHE) printf '%s\n' "${FAKE_GOMODCACHE:-/nonexistent-fake-modcache}" ;;
 				*) exit 2 ;;
 			esac
 		done
