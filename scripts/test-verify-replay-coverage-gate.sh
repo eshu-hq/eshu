@@ -186,6 +186,42 @@ cp "${dashboard_backup}" "${dashboard}"
 cmp -s "${dashboard}" "${dashboard_backup}" \
 	|| fail "could not restore committed dashboard after blocking run"
 
+# Explicit RCOV_REPORT_OUT run: the operator path must win even in advisory
+# mode (no --blocking). The stub report must land EXACTLY at the explicit
+# path, both committed artifacts must stay byte-identical, and no mktemp
+# advisory file may be created in the isolated TMPDIR nor consumed by the
+# gate. A neutered explicit branch (body `:`) falls through to the temp
+# path, so the routing needle and the file assertion fail; an explicit
+# branch writing the committed path instead dirties it, so the cmp fails.
+explicit_tmp="${routing_scratch}/explicit-tmp"
+explicit_out="${routing_scratch}/explicit-report.json"
+mkdir -p "${explicit_tmp}"
+rm -f "${explicit_out}"
+explicit_log="${routing_scratch}/explicit.log"
+explicit_capture="${routing_scratch}/explicit.capture"
+if ! env RCOV_REPORT_OUT="${explicit_out}" TMPDIR="${explicit_tmp}" ROUTING_CAPTURE="${explicit_capture}" PATH="${routing_bin}:${PATH}" \
+	bash "${script}" >"${explicit_log}" 2>&1; then
+	cat "${explicit_log}" >&2
+	fail "explicit RCOV_REPORT_OUT verifier run failed"
+fi
+require "explicit report lands at explicit path" '"stub": true' "${explicit_out}"
+require "explicit report routing" "report_out=${explicit_out}" "${explicit_capture}"
+require "explicit gate mode" "saw_blocking=0" "${explicit_capture}"
+rg --line-regexp --quiet -- 'dashboard_out=' "${explicit_capture}" \
+	|| fail "explicit run passed -dashboard-out in advisory mode"
+if rg --fixed-strings --quiet -- "report_out=${explicit_tmp}/" "${explicit_capture}"; then
+	fail "explicit run consumed an advisory temp report (explicit branch ignored?)"
+fi
+cmp -s "${committed_report}" "${routing_backup}" \
+	|| fail "explicit run dirtied the committed report (explicit branch writes committed path?)"
+cmp -s "${dashboard}" "${dashboard_backup}" \
+	|| fail "explicit run dirtied the committed dashboard"
+if compgen -G "${explicit_tmp}/replay-coverage-report.*" >/dev/null; then
+	fail "explicit run created an advisory temp report (explicit branch ignored?)"
+fi
+rg --fixed-strings --quiet -- "report at ${explicit_out}" "${explicit_log}" \
+	|| fail "explicit run did not report the explicit path"
+
 require_pr_path() {
 	local label="$1" pattern="$2"
 	rg --fixed-strings --line-regexp --quiet -- "  - ${pattern}" "${pr_inventory}" \
