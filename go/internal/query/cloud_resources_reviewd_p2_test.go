@@ -748,3 +748,248 @@ func TestCloudResourcesOwningRepoIDGraphParityAndFailClosed(t *testing.T) {
 		}
 	})
 }
+
+func TestCloudResourcesOwningRepoIDScopedTokenParityNoCrossTenantOracle(t *testing.T) {
+	t.Parallel()
+
+	// uid-shared has WorkloadInstance USES edges from both repository:a (ungranted)
+	// and repository:b (granted). A token granted only ["repository:b"] + a cloud
+	// scope must scope the OPTIONAL MATCH exclusion to $allowed_repo_ids so
+	// repository:a neither hides uid-shared nor acts as a cross-tenant oracle,
+	// matching hydrateCloudResourceGraphOwnership's min(wi.repo_id) over granted repos.
+	usesEdges := map[string][]string{
+		"uid-shared": {"repository:a", "repository:b"},
+	}
+	hasSharedUIDArg := func(args []any) bool {
+		for _, a := range args {
+			if ss, ok := a.([]string); ok && slices.Contains(ss, "uid-shared") {
+				return true
+			}
+		}
+		return false
+	}
+	db := sql.OpenDB(&recordingSQLConnector{
+		calls: new([]recordedSQLCall),
+		respond: func(query string, args []any) queuedSQLResult {
+			switch {
+			case strings.Contains(query, "FROM graph_node_owner AS owner") && strings.Contains(query, "WITH grouped AS"):
+				if !hasSharedUIDArg(args) {
+					return queuedSQLResult{cols: []string{"group_key", "group_count", "total_count"}}
+				}
+				return queuedSQLResult{
+					cols: []string{"group_key", "group_count", "total_count"},
+					rows: [][]driver.Value{{"aws_ec2_instance", int64(1), int64(1)}},
+				}
+			case strings.Contains(query, "FROM graph_node_owner AS owner") && strings.Contains(query, "ORDER BY owner.winning_row->>'resource_type', owner.uid"):
+				if !hasSharedUIDArg(args) {
+					return queuedSQLResult{cols: []string{"uid", "resource_type"}}
+				}
+				return queuedSQLResult{
+					cols: []string{"uid", "resource_type"},
+					rows: [][]driver.Value{{"uid-shared", "aws_ec2_instance"}},
+				}
+			case strings.Contains(query, "COALESCE(owner.winning_row->>'source_fact_id'"):
+				return queuedSQLResult{
+					cols: []string{"uid", "resource_type", "source_fact_id", "arn", "owner_management_origin", "owner_owning_repo_id", "owner_state_address"},
+					rows: [][]driver.Value{{"uid-shared", "aws_ec2_instance", "src-shared", "arn:aws:ec2:us-east-1:123456789012:instance/i-shared", "observed", "", ""}},
+				}
+			default:
+				return queuedSQLResult{}
+			}
+		},
+	})
+	t.Cleanup(func() { _ = db.Close() })
+
+	type capturedOwnershipCall struct {
+		cypher string
+		params map[string]any
+	}
+	var ownershipCalls []capturedOwnershipCall
+	graph := &routingCloudGraphQuery{runFn: func(cypher string, params map[string]any) ([]map[string]any, error) {
+		switch {
+		case strings.Contains(cypher, "MATCH (wi:WorkloadInstance {repo_id: $repo_id})-[:USES]->(n:CloudResource)"):
+			ownershipCalls = append(ownershipCalls, capturedOwnershipCall{cypher: cypher, params: params})
+			repoID := params["repo_id"].(string)
+			scoped := strings.Contains(cypher, "other.repo_id IN $allowed_repo_ids")
+			allowed, _ := params["allowed_repo_ids"].([]string)
+			var out []map[string]any
+			for uid, repos := range usesEdges {
+				if !slices.Contains(repos, repoID) {
+					continue
+				}
+				hasSmaller := false
+				for _, r := range repos {
+					if scoped && !slices.Contains(allowed, r) {
+						continue
+					}
+					if r != "" && r < repoID {
+						hasSmaller = true
+						break
+					}
+				}
+				if !hasSmaller {
+					out = append(out, map[string]any{"uid": uid})
+				}
+			}
+			return out, nil
+		case strings.Contains(cypher, "MATCH (wi:WorkloadInstance)-[:USES]->(n:CloudResource)"):
+			allowed, _ := params["allowed_repo_ids"].([]string)
+			var out []map[string]any
+			for _, uid := range params["uids"].([]string) {
+				var minRepo string
+				for _, r := range usesEdges[uid] {
+					if len(allowed) > 0 && !slices.Contains(allowed, r) {
+						continue
+					}
+					if minRepo == "" || r < minRepo {
+						minRepo = r
+					}
+				}
+				if minRepo != "" {
+					out = append(out, map[string]any{"uid": uid, "repo_id": minRepo})
+				}
+			}
+			return out, nil
+		case strings.Contains(cypher, "WHERE n.uid IN $uids"):
+			return []map[string]any{cloudRow("uid-shared", "aws_ec2_instance", "shared-ec2")}, nil
+		default:
+			return nil, nil
+		}
+	}}
+
+	mux := newPagedCloudHandler(graph, NewPostgresCloudResourceListStore(db))
+	authCtx := ContextWithAuthContext(context.Background(), AuthContext{
+		Mode:                 AuthModeScoped,
+		TenantID:             "tenant-b",
+		AllowedRepositoryIDs: []string{"repository:b"},
+		AllowedScopeIDs:      []string{"aws:acct-1"},
+	})
+
+	listRec := httptest.NewRecorder()
+	mux.ServeHTTP(listRec, httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resources?owning_repo_id=repository:b&limit=10", nil).WithContext(authCtx))
+	if listRec.Code != http.StatusOK {
+		t.Fatalf("list status = %d, want 200; body = %s", listRec.Code, listRec.Body.String())
+	}
+	listResources := decodeCloudBody(t, listRec)["resources"].([]any)
+	if len(listResources) != 1 {
+		t.Fatalf("list resources len = %d, want 1 (uid-shared visible under granted repository:b); body = %s", len(listResources), listRec.Body.String())
+	}
+	row := listResources[0].(map[string]any)
+	if row["id"] != "uid-shared" || row["owning_repo_id"] != "repository:b" {
+		t.Fatalf("list row = %#v, want id=uid-shared owning_repo_id=repository:b", row)
+	}
+
+	sumRec := httptest.NewRecorder()
+	mux.ServeHTTP(sumRec, httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resources/summary?owning_repo_id=repository:b&group_by=resource_type&limit=10", nil).WithContext(authCtx))
+	if sumRec.Code != http.StatusOK {
+		t.Fatalf("summary status = %d, want 200; body = %s", sumRec.Code, sumRec.Body.String())
+	}
+	if got := int(decodeCloudBody(t, sumRec)["total"].(float64)); got != 1 {
+		t.Fatalf("summary total = %d, want 1", got)
+	}
+
+	if len(ownershipCalls) != 2 {
+		t.Fatalf("ownershipCalls count = %d, want 2 (list + summary)", len(ownershipCalls))
+	}
+	for i, call := range ownershipCalls {
+		if !strings.Contains(call.cypher, "other.repo_id IN $allowed_repo_ids") {
+			t.Fatalf("ownershipCall[%d] missing scoped predicate other.repo_id IN $allowed_repo_ids:\n%s", i, call.cypher)
+		}
+		gotAllowed, ok := call.params["allowed_repo_ids"].([]string)
+		if !ok || !slices.Equal(gotAllowed, []string{"repository:b"}) {
+			t.Fatalf("ownershipCall[%d] allowed_repo_ids = %#v, want [repository:b]", i, call.params["allowed_repo_ids"])
+		}
+	}
+}
+
+func TestListCloudResourcesNextCursorUsesLastScannedIdentityOnPostHydrationDrop(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		owners    map[string]string
+		wantCount int
+	}{
+		{
+			name:      "all rows dropped on truncated page",
+			owners:    map[string]string{"uid-1": "repository:a", "uid-2": "repository:a"},
+			wantCount: 0,
+		},
+		{
+			name:      "last row dropped on truncated page",
+			owners:    map[string]string{"uid-1": "repository:b", "uid-2": "repository:a"},
+			wantCount: 1,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			db := sql.OpenDB(&recordingSQLConnector{
+				calls: new([]recordedSQLCall),
+				respond: func(query string, _ []any) queuedSQLResult {
+					switch {
+					case strings.Contains(query, "ORDER BY owner.winning_row->>'resource_type', owner.uid"):
+						// limit=2 requests 3 identities (limit+1); returning 3 sets truncated=true
+						// and trims identities to [uid-1, uid-2], so identities[len-1] is uid-2 / aws_s3_bucket.
+						return queuedSQLResult{
+							cols: []string{"uid", "resource_type"},
+							rows: [][]driver.Value{
+								{"uid-1", "aws_ec2_instance"},
+								{"uid-2", "aws_s3_bucket"},
+								{"uid-3", "aws_s3_bucket"},
+							},
+						}
+					case strings.Contains(query, "COALESCE(owner.winning_row->>'source_fact_id'"):
+						return queuedSQLResult{
+							cols: []string{"uid", "resource_type", "source_fact_id", "arn", "owner_management_origin", "owner_owning_repo_id", "owner_state_address"},
+							rows: [][]driver.Value{
+								{"uid-1", "aws_ec2_instance", "src-1", "arn:aws:ec2:us-east-1:123:instance/1", "observed", "", ""},
+								{"uid-2", "aws_s3_bucket", "src-2", "arn:aws:s3:::bucket-2", "observed", "", ""},
+							},
+						}
+					default:
+						return queuedSQLResult{}
+					}
+				},
+			})
+			t.Cleanup(func() { _ = db.Close() })
+
+			graph := &routingCloudGraphQuery{runFn: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+				if strings.Contains(cypher, "WHERE n.uid IN $uids") {
+					r1 := cloudRow("uid-1", "aws_ec2_instance", "ec2-1")
+					r1["owning_repo_id"] = tc.owners["uid-1"]
+					r2 := cloudRow("uid-2", "aws_s3_bucket", "bucket-2")
+					r2["owning_repo_id"] = tc.owners["uid-2"]
+					return []map[string]any{r1, r2}, nil
+				}
+				return nil, nil
+			}}
+
+			mux := newPagedCloudHandler(graph, NewPostgresCloudResourceListStore(db))
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resources?owning_repo_id=repository:b&limit=2", nil))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+			}
+			body := decodeCloudBody(t, rec)
+			if got := int(body["count"].(float64)); got != tc.wantCount {
+				t.Fatalf("count = %d, want %d; body = %s", got, tc.wantCount, rec.Body.String())
+			}
+			if truncated, _ := body["truncated"].(bool); !truncated {
+				t.Fatalf("truncated = %v, want true", body["truncated"])
+			}
+			cursor, ok := body["next_cursor"].(map[string]any)
+			if !ok {
+				t.Fatalf("next_cursor missing on truncated page after post-hydration drop; body = %s", rec.Body.String())
+			}
+			if got, want := cursor["after_resource_type"], "aws_s3_bucket"; got != want {
+				t.Fatalf("next_cursor.after_resource_type = %v, want %v", got, want)
+			}
+			if got, want := cursor["after_id"], "uid-2"; got != want {
+				t.Fatalf("next_cursor.after_id = %v, want %v", got, want)
+			}
+		})
+	}
+}
