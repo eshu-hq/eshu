@@ -16,9 +16,11 @@
 # (A, expired), so an active A fails it findings-empty. The end-clean fix
 # arms A late on a 400s window (#10473: 200s->300s after a ~276s worst
 # overran it; #10834: 300s->400s after a ~319.1s worst (64.2+126.5+128.4,
-# run 43984153334) overran that: 319.1 + one #10474 resweep interval
-# (60s) ~= 380s, rounded to 400s), then waits A out and asserts the expired
-# readback under A, so the phase always ends at the exact B-7c pins.
+# run 43984153334) overran that: 400 covers the 319.1s worst observed drain
+# total plus inter-drain create/query/assert overhead plus headroom (~25%
+# over the worst observed); the winners resweep runs before A is armed, so
+# it contributes no additive term), then waits A out and asserts the
+# expired readback under A, so the phase always ends at the exact B-7c pins.
 # These cases simulate drain regimes against the CURRENT libs with a fake
 # clock and a findings API that mirrors the real semantics: the reducer
 # persists one winner per drain (newest-authored active wins, else
@@ -45,7 +47,15 @@
 # setup/malformed/expiry/ignored drains in call order (space-separated),
 # stall-line expectation (want|want-not), outcome expectation (pass, or
 # red-hidden for a beyond-ceiling stall that must die at the hidden assert).
-suppression_seq_run_case() (
+# The wrapper runs in the caller's shell and counts executed cases: the impl
+# below runs in a subshell per case (so its date/sleep/pg/curl shadows never
+# leak), where variable writes cannot propagate to the caller.
+suppression_seq_run_case() {
+	suppression_seq_run_case_impl "$@" || return $?
+	suppression_sequencing_cases_run=$((suppression_sequencing_cases_run + 1))
+}
+suppression_sequencing_cases_run=0
+suppression_seq_run_case_impl() (
 	local case_name="$1" drain_seconds="$2" stall_want="$3" expect="$4"
 	local case_dir epoch_file gens_file work_file dur_file state_dir log_dir bin_dir
 	case_dir="$(mktemp -d -t golden-suppression-seq.XXXXXX)"
