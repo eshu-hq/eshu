@@ -181,14 +181,16 @@ var matrixVariableRE = regexp.MustCompile(`\$\{\{\s*matrix\.([A-Za-z0-9_]+)\s*\}
 //  18. docs-cli-env-refs decoded step (#12118): jobs.gate in
 //     static-contract-gates.yml must hold exactly one step running
 //     scripts/verify-docs-cli-env-refs.sh, that step decoded with no
-//     continue-on-error, no `if` key, and no `shell` key, the job decoded
-//     with no continue-on-error key and its one `if` equal to the plan
-//     selector, jobs.gate defaults.run.shell
-//     present and pinned to bash, any workflow-level defaults.run.shell
-//     also bash, and no workflow-, job-, or gate-step-level `env` key
-//     naming a checker knob (ESHU_DOCS_CLI_ENV_*). Asserted on the parsed
-//     structure, never on line spellings. See checkDocsCLIEnvRefsStep
-//     (docsclienvrefs.go).
+//     continue-on-error, no `if` key, no `shell` key, and no `env` key at
+//     all (it needs none), the job decoded with no continue-on-error key
+//     and its one `if` equal to the plan selector, jobs.gate
+//     defaults.run.shell present and pinned to bash, any workflow-level
+//     defaults.run.shell also bash, and no workflow- or job-level `env`
+//     key naming a checker knob (ESHU_DOCS_CLI_ENV_*, the variables the
+//     gate script reads) or a shell-shaping key (BASH_ENV, ENV, PATH,
+//     LD_PRELOAD, LD_LIBRARY_PATH, SHELLOPTS, BASHOPTS). Asserted on the
+//     parsed structure, never on line spellings. See
+//     checkDocsCLIEnvRefsStep (docsclienvrefs.go).
 func DriftCheck(repoRoot string, reg *Registry) []error {
 	var errs []error
 

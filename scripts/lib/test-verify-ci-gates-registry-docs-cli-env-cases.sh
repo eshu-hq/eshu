@@ -45,12 +45,14 @@ check_docs_cli_env_refs_trigger_parity() {
   # assertion lives in the Go validator instead:
   # checkDocsCLIEnvRefsStep (go/internal/cigates/docsclienvrefs.go, drift
   # check 18) parses the workflow and requires exactly one jobs.gate step
-  # running the gate script with no continue-on-error/if key on the step,
-  # no continue-on-error key on the job, the job if equal to the plan
-  # selector, no shell key on the step, jobs.gate defaults.run.shell
+  # running the gate script with no continue-on-error/if/shell/env key on
+  # the step (it needs none), no continue-on-error key on the job, the
+  # job if equal to the plan selector, jobs.gate defaults.run.shell
   # present and pinned to bash, any workflow-level defaults.run.shell also
-  # bash, and no workflow-, job-, or gate-step-level env key naming a
-  # checker knob (ESHU_DOCS_CLI_ENV_*). Both this suite's live validate
+  # bash, and no workflow- or job-level env key naming a checker knob
+  # (ESHU_DOCS_CLI_ENV_*) or a shell-shaping key (BASH_ENV, ENV, PATH,
+  # LD_PRELOAD, LD_LIBRARY_PATH, SHELLOPTS, BASHOPTS). Both this suite's
+  # live validate
   # step below and
   # scripts/verify-ci-gates-registry.sh run it via
   # `ci-gates validate --drift`, so both verify paths enforce it. Do not
