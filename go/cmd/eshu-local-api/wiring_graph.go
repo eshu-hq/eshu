@@ -84,21 +84,22 @@ func openQueryGraph(
 }
 
 // startInfraSearchKeyRead wires the #7245 infra search full-text read onto
-// the infra handler: it parses ESHU_INFRA_SEARCH_KEY_READ (an invalid value
-// fails startup) and, on a driven Neo4j graph, starts the readiness refresher
-// for the life of ctx. NornicDB and graph-free profiles get a Reader that
-// always serves the legacy statement.
+// the infra and entity handlers: it parses ESHU_INFRA_SEARCH_KEY_READ (an
+// invalid value fails startup) and, on a driven Neo4j graph, starts the
+// readiness refresher for the life of ctx. NornicDB and graph-free profiles
+// get a Reader that always serves the legacy statement.
 func startInfraSearchKeyRead(
 	ctx context.Context,
 	getenv func(string) string,
 	infra *query.InfraHandler,
+	entities *query.EntityHandler,
 	graphBackend query.GraphBackend,
 	graphDriven bool,
 	graphReader query.GraphQuery,
 	logger *slog.Logger,
 	instruments *telemetry.Instruments,
 ) error {
-	if infra == nil {
+	if infra == nil && entities == nil {
 		return nil
 	}
 	reader, err := fulltext.Start(ctx, getenv(fulltext.ReadEnv),
@@ -106,6 +107,11 @@ func startInfraSearchKeyRead(
 	if err != nil {
 		return fmt.Errorf("configure infra search key read: %w", err)
 	}
-	infra.SearchKey = reader
+	if infra != nil {
+		infra.SearchKey = reader
+	}
+	if entities != nil {
+		entities.InfraSearchKey = reader
+	}
 	return nil
 }

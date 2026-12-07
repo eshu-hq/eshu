@@ -114,6 +114,13 @@ func wiredCompareHandler(store db.ReadStore, graph *audit.GraphRecorder) *compar
 }
 
 func wiredEntityHandler(store db.ReadStore, graph *audit.GraphRecorder) *query.EntityHandler {
+	// InfraSearchKey is assigned after the literal by startCoreInfraSearchKeyRead.
+	// An empty ESHU_INFRA_SEARCH_KEY_READ builds a disabled reader; the probe
+	// passes no graph runner so no background readiness refresher starts.
+	searchKey, err := fulltext.Start(context.Background(), "", false, nil, nil, nil)
+	if err != nil {
+		panic(err)
+	}
 	return &query.EntityHandler{
 		GraphBackend:             querycontract.GraphBackendNeo4j,
 		Neo4j:                    graph,
@@ -122,6 +129,7 @@ func wiredEntityHandler(store db.ReadStore, graph *audit.GraphRecorder) *query.E
 		ContainerImageIdentities: query.NewPostgresContainerImageIdentityStoreWithReadStore(store),
 		SBOMAttachments:          query.NewPostgresSBOMAttestationAttachmentStoreWithReadStore(store),
 		ContentRelationships:     fallback.Builder{},
+		InfraSearchKey:           searchKey,
 	}
 }
 

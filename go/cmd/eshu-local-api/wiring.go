@@ -266,7 +266,7 @@ func wireAPI(
 	if err := configureConfigArtifactReads(getenv, readStore, instruments, logger); err != nil {
 		return nil, nil, nil, fmt.Errorf("configure config artifact reads: %w", err)
 	}
-	if err := startInfraSearchKeyRead(ctx, getenv, router.Infra, graphBackend, driver != nil, graphReader, logger, instruments); err != nil {
+	if err := startInfraSearchKeyRead(ctx, getenv, router.Infra, router.Entities, graphBackend, driver != nil, graphReader, logger, instruments); err != nil {
 		return nil, nil, nil, err
 	}
 	// Provider-config secret keyring (#4966, epic #4962). ErrKeyNotConfigured

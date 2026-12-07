@@ -52,8 +52,9 @@ type Handler struct {
 	ContentRelationships querycontract.ContentRelationshipBuilder
 	// InfraSearchKey optionally enables bounded infra_search_key_ft full-text
 	// fallback for CloudResource resolution on Neo4j after indexed exact and
-	// prefix seeks yield fewer than limit+1 rows (#12315). Nil keeps default
-	// entity-resolution Cypher free of CALL tokens.
+	// prefix seeks yield fewer than limit+1 rows (#12315). Nil or a disabled
+	// reader (the default when ESHU_INFRA_SEARCH_KEY_READ is unset) keeps
+	// default entity-resolution Cypher free of CALL tokens.
 	InfraSearchKey *fulltext.Reader
 }
 

@@ -139,20 +139,23 @@ func TestResolveEntityCloudResourceExactRanksBeforePrefixAndTieBreaks(t *testing
 		Neo4j: graph.FakeGraphReader{RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
 			seen = append(seen, cypher)
 			switch {
-			case strings.Contains(cypher, "n.name = $name"):
+			case strings.Contains(cypher, "n.uid = $name"):
+				// Exact-match rows carry name="orders-z" so they sort AFTER prefix
+				// rows ("orders-a", "orders-b") alphabetically and by ID; only the
+				// exact-before-prefix tier rank keeps them ahead of prefix rows.
 				return []map[string]any{
-					{"id": "cloud:z-exact", "labels": []any{"CloudResource"}, "name": "orders"},
+					{"id": "cloud:z-exact", "labels": []any{"CloudResource"}, "name": "orders-z", "uid": "orders"},
 				}, nil
 			case strings.Contains(cypher, "n.resource_id = $name"):
 				return []map[string]any{
-					{"id": "cloud:a-exact", "labels": []any{"CloudResource"}, "name": "orders", "resource_id": "orders"},
+					{"id": "cloud:a-exact", "labels": []any{"CloudResource"}, "name": "orders-z", "resource_id": "orders"},
 				}, nil
 			case strings.Contains(cypher, "n.name STARTS WITH $name"):
 				return []map[string]any{
 					{"id": "cloud:prefix-b", "labels": []any{"CloudResource"}, "name": "orders-b", "repo_id": "repo-1"},
 					{"id": "cloud:prefix-a", "labels": []any{"CloudResource"}, "name": "orders-a", "repo_id": "repo-1"},
 					// Duplicate of exact match must stay in exact tier and not repeat.
-					{"id": "cloud:z-exact", "labels": []any{"CloudResource"}, "name": "orders"},
+					{"id": "cloud:z-exact", "labels": []any{"CloudResource"}, "name": "orders-z", "uid": "orders"},
 				}, nil
 			case strings.Contains(cypher, "MATCH (repo:Repository) WHERE repo.id IN $repo_ids"):
 				return []map[string]any{{"repo_id": "repo-1", "repo_name": "repo-one"}}, nil
@@ -347,16 +350,41 @@ func TestResolveEntityNameFirstIncludesCloudResourceWithDeterministicRanking(t *
 				"resource_type": "aws_rds_instance",
 				"provider":      "aws",
 			}}, nil
-		case strings.Contains(cypher, "MATCH (n:CloudResource)") && strings.Contains(cypher, "n.name STARTS WITH $name"):
+		case strings.Contains(cypher, "MATCH (n:CloudResource)") && strings.Contains(cypher, "n.resource_id = $name"):
+			// Exact match without repo_id and name="orders-z" sorts AFTER the
+			// repo-affiliated prefix match ("orders-a", repo_id="repo-1") under
+			// both alphabetical ID tie-break and repo affinity; only the
+			// resolveRank tier penalty keeps exact ahead of prefix.
 			return []map[string]any{{
-				"id":          "cloud:aws:123:us-east-1:aws_rds_instance:orders-replica",
-				"labels":      []any{"CloudResource"},
-				"name":        "orders-replica",
-				"resource_id": "orders-replica",
-				"provider":    "aws",
+				"id":            "cloud:aws:123:us-east-1:aws_rds_instance:orders-z",
+				"labels":        []any{"CloudResource"},
+				"name":          "orders-z",
+				"resource_id":   "orders",
+				"resource_type": "aws_rds_instance",
+				"provider":      "aws",
 			}}, nil
+		case strings.Contains(cypher, "MATCH (n:CloudResource)") && strings.Contains(cypher, "n.name STARTS WITH $name"):
+			return []map[string]any{
+				{
+					"id":          "cloud:aws:123:us-east-1:aws_rds_instance:orders-a",
+					"labels":      []any{"CloudResource"},
+					"name":        "orders-a",
+					"resource_id": "orders-a",
+					"provider":    "aws",
+					"repo_id":     "repo-1",
+				},
+				{
+					"id":          "cloud:aws:123:us-east-1:aws_rds_instance:orders-replica",
+					"labels":      []any{"CloudResource"},
+					"name":        "orders-replica",
+					"resource_id": "orders-replica",
+					"provider":    "aws",
+				},
+			}, nil
 		case strings.Contains(cypher, "MATCH (n:CloudResource)"):
 			return nil, nil
+		case strings.Contains(cypher, "MATCH (repo:Repository) WHERE repo.id IN $repo_ids"):
+			return []map[string]any{{"repo_id": "repo-1", "repo_name": "repo-one"}}, nil
 		default:
 			t.Fatalf("unexpected name-first query:\n%s", cypher)
 			return nil, nil
@@ -384,6 +412,8 @@ func TestResolveEntityNameFirstIncludesCloudResourceWithDeterministicRanking(t *
 		"repository:r_orders",
 		"workload:orders",
 		"cloud:aws:123:us-east-1:aws_rds_instance:orders",
+		"cloud:aws:123:us-east-1:aws_rds_instance:orders-z",
+		"cloud:aws:123:us-east-1:aws_rds_instance:orders-a",
 		"cloud:aws:123:us-east-1:aws_rds_instance:orders-replica",
 		"content-entity:tf-orders",
 	}
