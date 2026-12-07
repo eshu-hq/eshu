@@ -152,17 +152,25 @@ jobs:
         with:
           sarif_file: trivy-fs.sarif
           category: trivy-fs
-  # #10074 scope decision, extended by #12080: this job scans every image
-  # this repo publishes from a CI lane — the root image
-  # (ghcr.io/eshu-hq/eshu) and the three mock images
+  # #10074 scope decision, extended by #12080: this job scans the root
+  # image (ghcr.io/eshu-hq/eshu) and the three mock images
   # (ghcr.io/eshu-hq/eshu-mock-*), one matrix leg each, published by
   # docker-publish.yml with per-commit tags the resolver can follow from
-  # the triggering Publish Image run. The six
-  # ghcr.io/eshu-hq/ci-mirror-* copies (neo4j, xx, golang, alpine,
-  # buildkit, ubuntu) are byte-identical upstream copies published by the
-  # publish-ci-service-mirrors job in docker-publish.yml and verified by
-  # digest in verify-public-ci-service-mirrors — not built here, so not
-  # scanned here. Seed images ARE published, but not from a CI lane this
+  # the triggering Publish Image run. It does not scan every image this
+  # repo publishes from a CI lane. Recorded exclusion by name: the
+  # publish-ci-service-mirrors job in docker-publish.yml publishes
+  # exactly four byte-identical, digest-verified upstream copies,
+  # ghcr.io/eshu-hq/ci-postgres-alpine, ci-postgres-bookworm,
+  # ci-neo4j-community, and ci-mirror-golang
+  # (scripts/dev/publish-ci-image-mirrors.sh publish; its verify-public
+  # mode and the verify-public-ci-service-mirrors job check the same
+  # four by digest). They are not built here, so they are not scanned
+  # here. The other five ghcr.io/eshu-hq/ci-mirror-* copies (neo4j, xx,
+  # alpine, buildkit, ubuntu) are not published by that job; they are
+  # likewise byte-identical, digest-verified upstream copies, refreshed
+  # by the manual scripts/ci/mirror-images.sh procedure
+  # (docs/internal/ci-images.md, "Refresh and proof"), and are likewise
+  # not scanned here. Seed images ARE published, but not from a CI lane this
   # job follows, so they are not scanned here: seed-publish.yml
   # (dispatch-only) pushes ghcr.io/eshu-hq/eshu-synth-zero under a
   # :seed-<full SHA> tag, and the document/media seeds are hand-published
@@ -188,8 +196,10 @@ jobs:
     # Literal display name (not a ${{ matrix.* }} expression): the
     # gate-registry validator only accepts literal or key names, and
     # GitHub appends one matrix suffix per leg (e.g. " (eshu-mock-oidc-idp)").
-    # main-health and ci-gates await match those cells by prefix, so this
-    # umbrella name must stay a literal prefix of every cell check name.
+    # Only main-health prefix-matches those cells (ci-gates await
+    # resolves only blocking gates and matches check names exactly, so
+    # this advisory gate is never awaited), so this umbrella name must
+    # stay a literal prefix of every cell check name.
     name: Trivy image scan
     runs-on: ubuntu-24.04
     timeout-minutes: 15
