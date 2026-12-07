@@ -15,16 +15,21 @@ manifest="${repo_root}/specs/replay-coverage-manifest.v1.yaml"
 ci_gates="$(mktemp)"
 routing_scratch="$(mktemp -d)"
 routing_backup="$(mktemp)"
+dashboard_backup="$(mktemp)"
 # restore_routing_backup runs on EXIT: a routing-proof run below must never
-# leave the committed C-7 report dirtied, including the inverted-branch
-# mutant this proof is built to catch (it writes the committed path in
-# advisory mode). The backup is empty until populated just before the runs,
-# so the -s guard makes early exits a no-op.
+# leave a committed C-7 artifact dirtied, including the inverted-branch
+# mutant this proof is built to catch (it writes the committed report path in
+# advisory mode) and the unconditional-dashboard mutant (it writes the
+# committed dashboard path in advisory mode). Backups are empty until
+# populated just before the runs, so the -s guards make early exits a no-op.
 restore_routing_backup() {
 	if [[ -s "${routing_backup}" ]]; then
 		cp "${routing_backup}" "${repo_root}/replay-coverage-report.json"
 	fi
-	rm -rf "${routing_scratch}" "${routing_backup}"
+	if [[ -s "${dashboard_backup}" ]]; then
+		cp "${dashboard_backup}" "${repo_root}/docs/public/reference/generated/replay-coverage.md"
+	fi
+	rm -rf "${routing_scratch}" "${routing_backup}" "${dashboard_backup}"
 }
 trap 'rm -f "${ci_gates}"; restore_routing_backup' EXIT
 . "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh"
@@ -92,16 +97,22 @@ require "blocking refreshes committed report" 'report_out="replay-coverage-repor
 require "advisory report to temp" 'mktemp "${TMPDIR:-/tmp}/replay-coverage-report.XXXXXX"' "${script}"
 require "unit proof names report lockstep" "TestCommittedReportIsCurrent" "${script}"
 
-# Executable routing proof for the advisory/blocking report split above: the
-# presence checks pin the branch text, but an inverted condition
-# (`elif [[ -n "${blocking}" ]]` -> `-z`) keeps every needle while swapping
-# which mode writes the committed report. These runs execute the verifier's
-# own routing with a stubbed `go` (unit proof + gate, same PATH-stub seam as
+# Executable routing proof for the advisory/blocking report AND dashboard
+# split above: the presence checks pin the branch text, but an inverted report
+# condition (`elif [[ -n "${blocking}" ]]` -> `-z`) keeps every needle while
+# swapping which mode writes the committed report, and an unconditional
+# -dashboard-out keeps the dashboard needles while writing the committed
+# dashboard in advisory mode. These runs execute the verifier's own routing
+# with a stubbed `go` (unit proof + gate, same PATH-stub seam as
 # scripts/test-ci-image-compose.sh) and assert the observable file effects,
-# so the inverted-branch mutant fails here.
+# so both mutants fail here. The stub also records each gate invocation's
+# routing triple in ROUTING_CAPTURE: the advisory temp report is removed on
+# verifier exit (scratch hygiene), so the capture — not the removed file —
+# carries the advisory routing evidence.
 committed_report="${repo_root}/replay-coverage-report.json"
 [[ -f "${committed_report}" ]] || fail "missing committed report ${committed_report}"
 cp "${committed_report}" "${routing_backup}"
+cp "${dashboard}" "${dashboard_backup}"
 routing_bin="${routing_scratch}/bin"
 mkdir -p "${routing_bin}"
 cat >"${routing_bin}/go" <<'GO_STUB_EOF'
@@ -109,7 +120,8 @@ cat >"${routing_bin}/go" <<'GO_STUB_EOF'
 # Stub for the verifier's two go invocations. `go test` (unit proof and the
 # go_test_run_guard -list pre-check + -run) exits 0 with a full 6-test
 # listing; `go run ./cmd/replay-coverage-gate` writes a blocking-flagged
-# marker to whatever -report-out path the verifier's routing selected, so
+# marker to whatever -report-out and -dashboard-out paths the verifier's
+# routing selected, and appends the routing triple to ROUTING_CAPTURE, so
 # the test below observes the routing decision as file effects.
 set -euo pipefail
 if [[ "${1:-}" == "test" ]]; then
@@ -131,11 +143,15 @@ fi
 if [[ "${1:-}" == "run" ]]; then
 	shift
 	report_out=""
+	dashboard_out=""
 	saw_blocking=0
 	prev=""
 	for arg in "$@"; do
 		if [[ "${prev}" == "-report-out" ]]; then
 			report_out="${arg}"
+		fi
+		if [[ "${prev}" == "-dashboard-out" ]]; then
+			dashboard_out="${arg}"
 		fi
 		if [[ "${arg}" == "-blocking" ]]; then
 			saw_blocking=1
@@ -149,6 +165,17 @@ if [[ "${1:-}" == "run" ]]; then
 			printf '{"blocking": false, "stub": true}\n' >"${report_out}"
 		fi
 	fi
+	if [[ -n "${dashboard_out}" ]]; then
+		if [[ "${saw_blocking}" == "1" ]]; then
+			printf '<!-- stub dashboard blocking=true -->\n' >"${dashboard_out}"
+		else
+			printf '<!-- stub dashboard blocking=false -->\n' >"${dashboard_out}"
+		fi
+	fi
+	if [[ -n "${ROUTING_CAPTURE:-}" ]]; then
+		printf 'saw_blocking=%s\nreport_out=%s\ndashboard_out=%s\n' \
+			"${saw_blocking}" "${report_out}" "${dashboard_out}" >>"${ROUTING_CAPTURE}"
+	fi
 	exit 0
 fi
 printf 'routing-proof go stub: unexpected invocation: %s\n' "$*" >&2
@@ -156,41 +183,55 @@ exit 1
 GO_STUB_EOF
 chmod +x "${routing_bin}/go"
 
-# Advisory run: the committed report must stay byte-identical, the temp
-# report must exist under the isolated TMPDIR carrying "blocking": false,
-# and stdout must name that temp path as the report location.
+# Advisory run: both committed artifacts must stay byte-identical, the gate
+# must select a temp report under the isolated TMPDIR with no -blocking flag
+# and no -dashboard-out (per the stub capture), stdout must name that temp
+# path as the report location, and no temp report may remain once the
+# verifier exits (it cleans its own scratch).
 advisory_tmp="${routing_scratch}/advisory-tmp"
 mkdir -p "${advisory_tmp}"
 advisory_log="${routing_scratch}/advisory.log"
-if ! env -u RCOV_REPORT_OUT TMPDIR="${advisory_tmp}" PATH="${routing_bin}:${PATH}" \
+advisory_capture="${routing_scratch}/advisory.capture"
+if ! env -u RCOV_REPORT_OUT TMPDIR="${advisory_tmp}" ROUTING_CAPTURE="${advisory_capture}" PATH="${routing_bin}:${PATH}" \
 	bash "${script}" >"${advisory_log}" 2>&1; then
 	cat "${advisory_log}" >&2
 	fail "advisory verifier run failed"
 fi
 cmp -s "${committed_report}" "${routing_backup}" \
 	|| fail "advisory run dirtied the committed report (routing branch inverted?)"
-advisory_reports=( "${advisory_tmp}"/replay-coverage-report.* )
-[[ "${#advisory_reports[@]}" -eq 1 && -f "${advisory_reports[0]}" ]] \
-	|| fail "advisory run wrote ${#advisory_reports[@]} temp reports, expected 1"
-require "advisory report mode" '"blocking": false' "${advisory_reports[0]}"
+cmp -s "${dashboard}" "${dashboard_backup}" \
+	|| fail "advisory run dirtied the committed dashboard (dashboard branch unconditional?)"
+require "advisory gate mode" "saw_blocking=0" "${advisory_capture}"
+require "advisory report routing" "report_out=${advisory_tmp}/" "${advisory_capture}"
+rg --line-regexp --quiet -- 'dashboard_out=' "${advisory_capture}" \
+	|| fail "advisory run passed -dashboard-out (dashboard branch unconditional?)"
+if compgen -G "${advisory_tmp}/replay-coverage-report.*" >/dev/null; then
+	fail "advisory run left its temp report behind"
+fi
 rg --fixed-strings --quiet -- "report at ${advisory_tmp}/" "${advisory_log}" \
 	|| fail "advisory run did not report a temp path"
 rg --fixed-strings --quiet -- "(advisory)" "${advisory_log}" \
 	|| fail "advisory run did not announce advisory mode"
 
-# Blocking run: the committed report is the path written (stub marker with
-# "blocking": true lands there), and no temp report escapes into the
-# isolated TMPDIR. The EXIT trap restores the committed bytes afterwards.
+# Blocking run: the committed report and dashboard are the paths written
+# (stub markers with blocking=true land there), and no temp report escapes
+# into the isolated TMPDIR. The EXIT trap restores the committed bytes
+# afterwards.
 blocking_tmp="${routing_scratch}/blocking-tmp"
 mkdir -p "${blocking_tmp}"
 blocking_log="${routing_scratch}/blocking.log"
-if ! env -u RCOV_REPORT_OUT TMPDIR="${blocking_tmp}" PATH="${routing_bin}:${PATH}" \
+blocking_capture="${routing_scratch}/blocking.capture"
+if ! env -u RCOV_REPORT_OUT TMPDIR="${blocking_tmp}" ROUTING_CAPTURE="${blocking_capture}" PATH="${routing_bin}:${PATH}" \
 	bash "${script}" --blocking >"${blocking_log}" 2>&1; then
 	cat "${blocking_log}" >&2
 	fail "blocking verifier run failed"
 fi
 require "blocking report refresh" '"blocking": true' "${committed_report}"
 require "blocking report from this run" '"stub": true' "${committed_report}"
+require "blocking dashboard refresh" "stub dashboard blocking=true" "${dashboard}"
+require "blocking gate mode" "saw_blocking=1" "${blocking_capture}"
+require "blocking report routing" "report_out=${committed_report}" "${blocking_capture}"
+require "blocking dashboard routing" "dashboard_out=${dashboard}" "${blocking_capture}"
 rg --fixed-strings --quiet -- "(-blocking)" "${blocking_log}" \
 	|| fail "blocking run did not announce blocking mode"
 if compgen -G "${blocking_tmp}/replay-coverage-report.*" >/dev/null; then
@@ -199,6 +240,9 @@ fi
 cp "${routing_backup}" "${committed_report}"
 cmp -s "${committed_report}" "${routing_backup}" \
 	|| fail "could not restore committed report after blocking run"
+cp "${dashboard_backup}" "${dashboard}"
+cmp -s "${dashboard}" "${dashboard_backup}" \
+	|| fail "could not restore committed dashboard after blocking run"
 
 require_pr_path() {
 	local label="$1" pattern="$2"
@@ -220,6 +264,13 @@ require "workflow uploads report via retry wrapper" "retry-upload-artifact" "${w
 require "workflow report name" "replay-coverage-report" "${workflow}"
 require "workflow drift guard step" "Fail on committed replay artifact drift" "${workflow}"
 require "workflow drift guard diff" "git diff --exit-code -- replay-coverage-report.json docs/public/reference/generated/replay-coverage.md" "${workflow}"
+# The drift guard must fire even when the verifier step fails, so the step
+# carries `if: !cancelled()`. Pin it inside the drift step's own block (name
+# line through its run line): a workflow-wide needle would still match after
+# a deletion here, and a success() swap keeps the step name and diff above.
+drift_block="$(awk '/Fail on committed replay artifact drift/{show=1} show{print} show && /git diff --exit-code/{exit}' "${workflow}")"
+printf '%s\n' "${drift_block}" | rg --fixed-strings --quiet -- 'if: ${{ !cancelled() }}' \
+	|| fail "drift step lost its if: !cancelled() guard"
 require_pr_path "workflow watches inputtape depth proofs" "go/internal/replay/inputtape/**"
 require_pr_path "workflow watches schedule depth proofs" "go/internal/replay/schedulereplay/**"
 require_pr_path "workflow watches crash depth proofs" "go/internal/replay/crashreplay/**"

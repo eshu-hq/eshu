@@ -41,17 +41,30 @@ done
 # path for the artifact upload). Otherwise only blocking runs may refresh the
 # committed report; advisory runs go to a temp file, mirroring how advisory
 # runs already skip the committed dashboard below.
+# Only the advisory temp path is recorded for cleanup: the explicit
+# RCOV_REPORT_OUT belongs to the operator and the blocking refresh is the
+# committed artifact CI uploads, so those branches stay untrapped.
+tmp_report=""
 if [[ -n "${RCOV_REPORT_OUT:-}" ]]; then
 	report_out="${RCOV_REPORT_OUT}"
 elif [[ -n "${blocking}" ]]; then
 	report_out="replay-coverage-report.json"
 else
 	report_out="$(mktemp "${TMPDIR:-/tmp}/replay-coverage-report.XXXXXX")"
+	tmp_report="${report_out}"
 fi
 case "${report_out}" in
 /*) report_abs="${report_out}" ;;
 *) report_abs="${repo_root}/${report_out}" ;;
 esac
+
+# Advisory scratch hygiene: the temp report is removed on exit. The PASS line
+# below still names it as the report location — printed before this trap
+# runs, while the file exists — so local runs leave no
+# replay-coverage-report.* behind.
+if [[ -n "${tmp_report}" ]]; then
+	trap 'rm -f "${tmp_report}"' EXIT
+fi
 
 # Unit proof for the gate logic before running it, so a logic regression fails
 # here rather than producing a wrong coverage report.
