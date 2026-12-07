@@ -100,7 +100,8 @@ func WriteContractError(
 
 // ReadJSON decodes one request body and closes it. Unknown fields and
 // trailing data fail closed so a misspelled narrowing field can never
-// silently widen a mutation or a query; the error names the field.
+// silently widen a mutation or a query; an unknown field is named in the
+// error, while trailing data is rejected without naming a field.
 func ReadJSON(r *http.Request, value any) error {
 	if r.Body == nil {
 		return fmt.Errorf("request body is required")

@@ -54,14 +54,13 @@ recent shipped work grouped by feature area.
   probe excludes them like NuGet central pins.
 ### Admin JSON bodies reject unknown fields and trailing data
 
-- **Unknown fields and trailing data in a JSON request body now answer 400
-  naming the field**
+- **Unknown fields and trailing data in a JSON request body now answer 400**
   ([#11766](https://github.com/eshu-hq/eshu/issues/11766)). The admin API and
   query-route decoders used to ignore undocumented fields and bytes after the
   request object, so a misspelled narrowing field silently widened a mutation
-  or a query. They now fail closed: an unknown field or trailing data answers
-  400 with the field named in the error. Clients sending undocumented fields
-  must drop them.
+  or a query. They now fail closed: an unknown field answers 400 naming the
+  field, and trailing data after the request object answers 400. Clients
+  sending undocumented fields must drop them.
 
 ### The Postgres store error log withholds pgx encode failures and data exceptions
 

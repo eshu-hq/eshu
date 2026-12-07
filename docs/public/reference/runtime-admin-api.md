@@ -368,6 +368,10 @@ does not reconstruct a consumed fact stream; it records a bounded replay request
 after the underlying commit failure has been fixed. A later successful commit
 for the same source scope marks unresolved rows `replayed`.
 
+All three recovery routes decode their request body against a closed field
+set: an unknown field answers 400 naming the field, and trailing data after
+the request object answers 400.
+
 Recovery routes are mounted only when the runtime is explicitly configured
 with `WithRecoveryHandler`.
 

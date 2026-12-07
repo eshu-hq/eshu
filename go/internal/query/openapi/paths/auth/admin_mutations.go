@@ -55,7 +55,7 @@ const AdminMutations = `
       "post": {
         "tags": ["auth"],
         "summary": "Revoke a membership-role assignment",
-        "description": "All-scopes admin route that tombstones a membership-role assignment for a user within the caller's own tenant/workspace. Idempotent: an already revoked assignment is a safe no-op. Optional workspace_id must match the caller's workspace. Emits a governance audit event.",
+        "description": "All-scopes admin route that tombstones a membership-role assignment for a user within the caller's own tenant/workspace. Idempotent: an already revoked assignment is a safe no-op. Optional workspace_id must match the caller's workspace. Emits a governance audit event. Unknown body fields are rejected.",
         "operationId": "revokeAdminRoleAssignment",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -64,6 +64,7 @@ const AdminMutations = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["user_id", "role_id"],
                 "properties": {
                   "user_id": {"type": "string"},

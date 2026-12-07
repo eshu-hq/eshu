@@ -50,21 +50,46 @@ func TestToolsPreserveEcosystemRegistrationContract(t *testing.T) {
 	}
 
 	encoded := marshalEcosystemDefinitions(t, tools)
-	// Length grows by the additionalProperties:true marker on
-	// explain_dependency_path (mcp#80 in-tree twin) and by the
-	// get_relationship_evidence note that a resolved_id from a retention-removed
-	// generation answers not found (#10823).
-	if got, want := len(encoded), 24268; got != want {
+	// Length reflects the additionalProperties:false marker closing
+	// explain_dependency_path (#11766; previously true for the mcp#80
+	// in-tree twin) and the get_relationship_evidence note that a
+	// resolved_id from a retention-removed generation answers not found
+	// (#10823).
+	if got, want := len(encoded), 24269; got != want {
 		t.Fatalf("serialized ecosystem definitions length = %d, want %d", got, want)
 	}
 	// Hash of the serialized registry; changes whenever a tool is added or
-	// a schema changes (here: the additionalProperties:true marker on
-	// explain_dependency_path for the mcp#80 in-tree twin, and the
-	// get_relationship_evidence description note, #10823).
-	const wantDefinitionsHash = "ed946845768df705253a54962abd390e52d949bbee6313e1e8a3d45358073306"
+	// a schema changes (here: additionalProperties:false closing
+	// explain_dependency_path, #11766, and the get_relationship_evidence
+	// description note, #10823).
+	const wantDefinitionsHash = "e86f8540911f61c3ae1d479e9fff2b14f502e8c2bdf506b2e9b4d2bc45a0f5b9"
 	if got := fmt.Sprintf("%x", sha256.Sum256(encoded)); got != wantDefinitionsHash {
 		t.Fatalf("ecosystem definitions hash = %s, want %s", got, wantDefinitionsHash)
 	}
+}
+
+// TestExplainDependencyPathSchemaClosed proves the explain_dependency_path
+// input schema no longer advertises additionalProperties:true: the handler
+// strict-decodes through querycontract.ReadJSON, so an undeclared key
+// forwarded by the dispatcher answers 400 (#11766 review). The schema must
+// declare the object closed.
+func TestExplainDependencyPathSchemaClosed(t *testing.T) {
+	t.Parallel()
+
+	for _, tool := range Tools() {
+		if tool.Name != "explain_dependency_path" {
+			continue
+		}
+		schema, ok := tool.InputSchema.(map[string]any)
+		if !ok {
+			t.Fatalf("explain_dependency_path schema type = %T, want map[string]any", tool.InputSchema)
+		}
+		if got := schema["additionalProperties"]; got != false {
+			t.Fatalf("explain_dependency_path additionalProperties = %#v, want false (closed object)", got)
+		}
+		return
+	}
+	t.Fatal("explain_dependency_path not registered")
 }
 
 func TestToolsReturnIndependentDefinitions(t *testing.T) {

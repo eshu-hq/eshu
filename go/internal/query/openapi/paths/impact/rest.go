@@ -11,7 +11,7 @@ const Rest = `
       "post": {
         "tags": ["impact"],
         "summary": "Analyze pre-change impact",
-        "description": "Maps a changed-file list or base/head diff descriptor onto the bounded change-surface evidence graph, returning affected symbols, graph impacts, truth labels, missing evidence, truncation, and recommended next calls without requiring provider credentials. Scoped tokens receive the same shape; a required repo_id and every impacted row outside the caller's grant are withheld.",
+        "description": "Maps a changed-file list or base/head diff descriptor onto the bounded change-surface evidence graph, returning affected symbols, graph impacts, truth labels, missing evidence, truncation, and recommended next calls without requiring provider credentials. Scoped tokens receive the same shape; a required repo_id and every impacted row outside the caller's grant are withheld. Unknown body fields are rejected.",
         "operationId": "analyzePreChangeImpact",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -20,6 +20,7 @@ const Rest = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "description": "Provide changed_paths or changes with repo_id, optionally including base/head refs as provenance for that caller-derived diff, or provide an explicit graph target/topic.",
                 "anyOf": [
                   {"required": ["changed_paths", "repo_id"]},
@@ -107,7 +108,7 @@ const Rest = `
       "post": {
         "tags": ["impact"],
         "summary": "Plan a developer change",
-        "description": "Builds a read-only developer_change_plan.v1 action plan over the pre-change impact evidence graph, returning changed-file coverage, affected entities, recommended tests, bounded next calls, missing evidence, and patch guidance without generating or applying code. Scoped tokens receive the same shape; a required repo_id and every impacted row outside the caller's grant are withheld.",
+        "description": "Builds a read-only developer_change_plan.v1 action plan over the pre-change impact evidence graph, returning changed-file coverage, affected entities, recommended tests, bounded next calls, missing evidence, and patch guidance without generating or applying code. Scoped tokens receive the same shape; a required repo_id and every impacted row outside the caller's grant are withheld. Unknown body fields are rejected.",
         "operationId": "planDeveloperChange",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -116,6 +117,7 @@ const Rest = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "description": "Provide changed_paths or changes with repo_id, optionally including base/head refs as provenance for that caller-derived diff, or provide an explicit graph target/topic. developer_intent adds caller-supplied context but never overrides graph evidence.",
                 "anyOf": [
                   {"required": ["changed_paths", "repo_id"]},
@@ -205,7 +207,7 @@ const Rest = `
       "post": {
         "tags": ["impact"],
         "summary": "Map a bounded entity neighborhood",
-        "description": "Resolves one supported entity handle with typed label/property probes, then returns a bounded code/cloud neighborhood through relationship-family traversal grouped into defined_by, deployed_by, runs_as, depends_on, consumed_by, and evidence sections.",
+        "description": "Resolves one supported entity handle with typed label/property probes, then returns a bounded code/cloud neighborhood through relationship-family traversal grouped into defined_by, deployed_by, runs_as, depends_on, consumed_by, and evidence sections. Unknown body fields are rejected.",
         "operationId": "entityMap",
         "requestBody": {
           "required": true,
@@ -213,6 +215,7 @@ const Rest = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["from"],
                 "properties": {
                   "from": {"type": "string", "description": "Entity handle such as terraform/aws_lb.main, workload:checkout, a repo id, or a typed graph id"},
@@ -272,7 +275,7 @@ const Rest = `
       "post": {
         "tags": ["impact"],
         "summary": "Investigate resource",
-        "description": "Resolves a queue, database, cloud resource, Terraform resource, or Kubernetes object into a bounded investigation packet with ambiguity metadata, workload users, repository provenance paths, source handles, limitations, and recommended next calls. Scoped tokens receive the same shape; resolved candidates, dependent workloads, and repository-provenance paths outside the caller's grant are withheld.",
+        "description": "Resolves a queue, database, cloud resource, Terraform resource, or Kubernetes object into a bounded investigation packet with ambiguity metadata, workload users, repository provenance paths, source handles, limitations, and recommended next calls. Scoped tokens receive the same shape; resolved candidates, dependent workloads, and repository-provenance paths outside the caller's grant are withheld. Unknown body fields are rejected.",
         "operationId": "investigateResource",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -281,6 +284,7 @@ const Rest = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "description": "Provide query or resource_id.",
                 "anyOf": [
                   {"required": ["query"]},
@@ -341,7 +345,7 @@ const Rest = `
       "post": {
         "tags": ["impact"],
         "summary": "Trace resource to code",
-        "description": "Traces a resource back to its source code repositories. The walk is bounded: max_depth defaults to 8 and is clamped to 1-20, and at most 200 rows are returned. Scoped tokens receive the same shape filtered to their grant (#5167): the terminal repository must be granted; every interior node must be owned (a Repository by id; a Workload, WorkloadInstance, TerraformResource, TerraformModule, KubernetesWorkload, Function, SqlTable, or ShellCommand by repo_id; a WorkloadInstance also through DEPLOYMENT_SOURCE to a granted repository; a CloudResource through USES from a granted WorkloadInstance; a TerraformStateResource through MATCHES_STATE from a granted TerraformResource); any other node class is ungranted, and a path crossing an ungranted node is dropped whole. A start given by name resolves to the first node carrying that id or name that the grant owns (in id order among up to 32 matches), so another tenant's same-named node cannot hide the caller's own. An ungranted start renders exactly like an unknown one, and an empty grant returns no paths without a graph read. truncated is computed from the raw row count before the filter, so a scoped page can hold fewer than limit paths with truncated true; it is also true when the page held more checked nodes than the per-request ownership budget (4500 distinct statement-checked keys per request, whatever the grant size), because unchecked nodes are treated as ungranted. The 403 remains for browser sessions refused by policy.",
+        "description": "Traces a resource back to its source code repositories. The walk is bounded: max_depth defaults to 8 and is clamped to 1-20, and at most 200 rows are returned. Scoped tokens receive the same shape filtered to their grant (#5167): the terminal repository must be granted; every interior node must be owned (a Repository by id; a Workload, WorkloadInstance, TerraformResource, TerraformModule, KubernetesWorkload, Function, SqlTable, or ShellCommand by repo_id; a WorkloadInstance also through DEPLOYMENT_SOURCE to a granted repository; a CloudResource through USES from a granted WorkloadInstance; a TerraformStateResource through MATCHES_STATE from a granted TerraformResource); any other node class is ungranted, and a path crossing an ungranted node is dropped whole. A start given by name resolves to the first node carrying that id or name that the grant owns (in id order among up to 32 matches), so another tenant's same-named node cannot hide the caller's own. An ungranted start renders exactly like an unknown one, and an empty grant returns no paths without a graph read. truncated is computed from the raw row count before the filter, so a scoped page can hold fewer than limit paths with truncated true; it is also true when the page held more checked nodes than the per-request ownership budget (4500 distinct statement-checked keys per request, whatever the grant size), because unchecked nodes are treated as ungranted. The 403 remains for browser sessions refused by policy. Unknown body fields are rejected.",
         "operationId": "traceResourceToCode",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -350,6 +354,7 @@ const Rest = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["start"],
                 "properties": {
                   "start": {"type": "string", "description": "Starting entity ID"},
@@ -395,7 +400,7 @@ const Rest = `
       "post": {
         "tags": ["impact"],
         "summary": "Explain dependency path",
-        "description": "Finds and explains the shortest path between two entities. Identical source and target arguments return 400 immediately for shared callers; scoped callers first verify endpoint visibility, returning 404 for an unknown or ungranted endpoint. Distinct arguments resolving to the same entity also return 400. The walk is bounded: one shortestPath of at most 8 hops. Scoped tokens receive the same shape filtered to their grant (#5167): both endpoints must be owned by the grant (the same per-class rule as trace-resource-to-code; an endpoint given by name resolves to the first matching node the grant owns) before any shortestPath runs, otherwise the response is the same 404 an unknown endpoint gets; and when any node on the shortest path is not owned, the response carries no path, depth, confidence, or reason, exactly as when no path exists. The 403 remains for browser sessions refused by policy.",
+        "description": "Finds and explains the shortest path between two entities. Identical source and target arguments return 400 immediately for shared callers; scoped callers first verify endpoint visibility, returning 404 for an unknown or ungranted endpoint. Distinct arguments resolving to the same entity also return 400. The walk is bounded: one shortestPath of at most 8 hops. Scoped tokens receive the same shape filtered to their grant (#5167): both endpoints must be owned by the grant (the same per-class rule as trace-resource-to-code; an endpoint given by name resolves to the first matching node the grant owns) before any shortestPath runs, otherwise the response is the same 404 an unknown endpoint gets; and when any node on the shortest path is not owned, the response carries no path, depth, confidence, or reason, exactly as when no path exists. The 403 remains for browser sessions refused by policy. Unknown body fields are rejected.",
         "operationId": "explainDependencyPath",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -404,6 +409,7 @@ const Rest = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["source", "target"],
                 "properties": {
                   "source": {"type": "string", "description": "Source entity ID"},

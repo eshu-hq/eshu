@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 
@@ -84,7 +85,7 @@ func (h *RecoveryHandler) handleReplay(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req replayRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeStrictJSONBody(r, &req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
 		return
 	}
@@ -143,7 +144,7 @@ func (h *RecoveryHandler) handleReplayCollectorGenerations(w http.ResponseWriter
 	}
 
 	var req collectorGenerationReplayRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeStrictJSONBody(r, &req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
 		return
 	}
@@ -217,7 +218,7 @@ func (h *RecoveryHandler) handleRefinalize(w http.ResponseWriter, r *http.Reques
 	}
 
 	var req refinalizeRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeStrictJSONBody(r, &req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
 		return
 	}
@@ -260,6 +261,28 @@ func (h *RecoveryHandler) handleRefinalize(w http.ResponseWriter, r *http.Reques
 		DeltaActiveScopes:                 result.DeltaActive.Report(),
 		ReindexRequestsWritten:            result.DeltaActive.ReindexRequestsWritten(),
 	})
+}
+
+// decodeStrictJSONBody decodes one recovery admin request body under the
+// same closed contract as querycontract.ReadJSON (#11766): unknown fields
+// and trailing data after the request object fail closed, and an unknown
+// field is named in the error. It is implemented locally because the
+// runtime package must not import the query plane (querycontract pulls in
+// auth and graph packages every long-running service would inherit).
+func decodeStrictJSONBody(r *http.Request, value any) error {
+	if r.Body == nil {
+		return fmt.Errorf("request body is required")
+	}
+	defer func() { _ = r.Body.Close() }()
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(value); err != nil {
+		return fmt.Errorf("invalid JSON: %w", err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return errors.New("invalid JSON: unexpected trailing data after the request object")
+	}
+	return nil
 }
 
 type jsonErrorResponse struct {

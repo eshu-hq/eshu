@@ -438,5 +438,8 @@ func readOptionalAPITokenRevokeRequest(r *http.Request, req *localIdentityAPITok
 		}
 		return err
 	}
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return errors.New("invalid JSON: unexpected trailing data after the request object")
+	}
 	return nil
 }

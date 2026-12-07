@@ -13,7 +13,7 @@ const blastRadius = `
       "post": {
         "tags": ["impact"],
         "summary": "Find blast radius",
-        "description": "Analyzes the blast radius for a target entity. Scoped tokens receive the same shape; affected repositories outside the caller's grant are withheld.",
+        "description": "Analyzes the blast radius for a target entity. Scoped tokens receive the same shape; affected repositories outside the caller's grant are withheld. Unknown body fields are rejected.",
         "operationId": "findBlastRadius",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -22,6 +22,7 @@ const blastRadius = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["target", "target_type"],
                 "properties": {
                   "target": {"type": "string", "description": "Target entity name"},

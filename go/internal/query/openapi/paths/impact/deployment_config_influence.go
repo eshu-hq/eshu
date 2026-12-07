@@ -8,7 +8,7 @@ const deploymentConfigInfluence = `
       "post": {
         "tags": ["impact"],
         "summary": "Investigate deployment configuration influence",
-        "description": "Returns a bounded service deployment configuration story with influencing repositories, values layers, image tag sources, runtime setting sources, resource limit sources, rendered targets, and portable file handles. Scoped tokens receive the same shape; a service outside the caller's grant 404s and cross-repository evidence outside the grant is withheld.",
+        "description": "Returns a bounded service deployment configuration story with influencing repositories, values layers, image tag sources, runtime setting sources, resource limit sources, rendered targets, and portable file handles. Scoped tokens receive the same shape; a service outside the caller's grant 404s and cross-repository evidence outside the grant is withheld. Unknown body fields are rejected.",
         "operationId": "investigateDeploymentConfigInfluence",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -17,6 +17,7 @@ const deploymentConfigInfluence = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "description": "Provide service_name or workload_id.",
                 "anyOf": [
                   {"required": ["service_name"]},

@@ -203,10 +203,18 @@ func TestImpactDispatchKeepsEveryBodyKey(t *testing.T) {
 		}
 	}
 
-	// explain_dependency_path forwards the caller's argument map unchanged;
-	// asserting the full 23-key map again would only re-list args, so pin
-	// the pass-through by identity of content instead.
-	got, err := resolveRoute("explain_dependency_path", args)
+	// explain_dependency_path forwards the caller's argument map unchanged.
+	// Its tool schema is closed (additionalProperties:false) because the
+	// handler strict-decodes, so pin the pass-through with the declared
+	// fields only: an undeclared key is forwarded verbatim too and then
+	// answers 400 at the route (TestExplainDependencyPathStrictDecode*
+	// in query/impact), it is no longer a permitted wire shape here.
+	declared := map[string]any{
+		"source":      "ingress-gateway",
+		"target":      "payments-db",
+		"environment": "prod",
+	}
+	got, err := resolveRoute("explain_dependency_path", declared)
 	if err != nil {
 		t.Fatalf("resolveRoute(explain_dependency_path) error = %v, want nil", err)
 	}
@@ -217,7 +225,7 @@ func TestImpactDispatchKeepsEveryBodyKey(t *testing.T) {
 	if !ok {
 		t.Fatalf("explain_dependency_path body type = %T, want map[string]any", got.Body)
 	}
-	if !reflect.DeepEqual(passBody, args) {
+	if !reflect.DeepEqual(passBody, declared) {
 		t.Fatalf("explain_dependency_path body = %#v, want the argument map unchanged", passBody)
 	}
 	// DeepEqual alone would still pass if the adapter started copying the map.
@@ -227,7 +235,7 @@ func TestImpactDispatchKeepsEveryBodyKey(t *testing.T) {
 	// map. Mutate and restore so the surrounding assertions stay unaffected.
 	const aliasProbeKey = "__alias_probe__"
 	passBody[aliasProbeKey] = struct{}{}
-	if _, aliased := args[aliasProbeKey]; !aliased {
+	if _, aliased := declared[aliasProbeKey]; !aliased {
 		t.Fatalf("explain_dependency_path body does not alias the caller's map; a write through the body was not visible in args, but routes.go and the package docs promise aliasing")
 	}
 	delete(passBody, aliasProbeKey)

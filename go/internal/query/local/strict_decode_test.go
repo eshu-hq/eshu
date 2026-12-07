@@ -40,6 +40,22 @@ func TestOptionalBodyDecodersStrict(t *testing.T) {
 			t.Fatalf("err = %v, want unknown field reasn", err)
 		}
 	})
+	t.Run("totp trailing data", func(t *testing.T) {
+		t.Parallel()
+		var req localIdentityTOTPBeginRequest
+		r := httptest.NewRequest("POST", "/x", strings.NewReader(`{"account_label":"a"} {}`))
+		if err := readOptionalTOTPBeginRequest(r, &req); err == nil {
+			t.Fatal("trailing data err = nil, want rejection")
+		}
+	})
+	t.Run("api token revoke trailing data", func(t *testing.T) {
+		t.Parallel()
+		var req localIdentityAPITokenRevokeRequest
+		r := httptest.NewRequest("POST", "/x", strings.NewReader(`{"reason_code":"x"} {}`))
+		if err := readOptionalAPITokenRevokeRequest(r, &req); err == nil {
+			t.Fatal("trailing data err = nil, want rejection")
+		}
+	})
 	t.Run("api token revoke empty body", func(t *testing.T) {
 		t.Parallel()
 		var req localIdentityAPITokenRevokeRequest

@@ -77,6 +77,7 @@ const componentsLocalIdentity = `
       },
       "LocalIdentityAPITokenCreateRequest": {
         "type": "object",
+        "additionalProperties": false,
         "properties": {
           "token_class": {"type": "string", "enum": ["personal", "service_principal"], "default": "personal", "description": "Token class. Optional: defaults to personal when absent, per the token create handler."},
           "tenant_id": {"type": "string"},

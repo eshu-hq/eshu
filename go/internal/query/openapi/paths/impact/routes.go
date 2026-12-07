@@ -26,7 +26,7 @@ const Routes = `
       "post": {
         "tags": ["impact"],
         "summary": "Trace deployment chain",
-        "description": "Returns a story-first deployment trace for a service, including deployment overview and normalized deployment fact summary. Scoped tokens receive the same shape; a service outside the caller's grant 404s and cross-repository deployment-source evidence outside the grant is withheld.",
+        "description": "Returns a story-first deployment trace for a service, including deployment overview and normalized deployment fact summary. Scoped tokens receive the same shape; a service outside the caller's grant 404s and cross-repository deployment-source evidence outside the grant is withheld. Unknown body fields are rejected.",
         "operationId": "traceDeploymentChain",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -35,6 +35,7 @@ const Routes = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["service_name"],
                 "properties": {
                   "service_name": {"type": "string", "description": "Service or workload name to trace"},
@@ -338,7 +339,7 @@ const Routes = `
       "post": {
         "tags": ["impact"],
         "summary": "Find change surface",
-        "description": "Analyzes the change surface for a target entity. The start node is resolved through label-anchored indexed lookups (optionally hinted by kind) and the impact traversal is bounded by max_depth, so dense service-kind targets stay within the repo-scale traversal budget. Results beyond limit set truncated. Scoped tokens receive the same shape; a resolved target and every impacted row outside the caller's grant are withheld.",
+        "description": "Analyzes the change surface for a target entity. The start node is resolved through label-anchored indexed lookups (optionally hinted by kind) and the impact traversal is bounded by max_depth, so dense service-kind targets stay within the repo-scale traversal budget. Results beyond limit set truncated. Scoped tokens receive the same shape; a resolved target and every impacted row outside the caller's grant are withheld. Unknown body fields are rejected.",
         "operationId": "findChangeSurface",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -347,6 +348,7 @@ const Routes = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["target"],
                 "properties": {
                   "target": {"type": "string", "description": "Target entity ID"},
@@ -392,7 +394,7 @@ const Routes = `
       "post": {
         "tags": ["impact"],
         "summary": "Investigate change surface",
-        "description": "Resolves a service, workload, resource, module, code topic, or changed path set into one bounded change-surface response with ambiguity metadata, code handles, direct impact, transitive impact, limits, and truncation. Scoped tokens receive the same shape; a resolved target, an explicit repo_id, and every impacted row outside the caller's grant are withheld. An explicit repo_id the caller holds no grant for answers 404.",
+        "description": "Resolves a service, workload, resource, module, code topic, or changed path set into one bounded change-surface response with ambiguity metadata, code handles, direct impact, transitive impact, limits, and truncation. Scoped tokens receive the same shape; a resolved target, an explicit repo_id, and every impacted row outside the caller's grant are withheld. An explicit repo_id the caller holds no grant for answers 404. Unknown body fields are rejected.",
         "operationId": "investigateChangeSurface",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -401,6 +403,7 @@ const Routes = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "description": "Provide at least one target family: target, service_name, workload_id, resource_id, module_id, topic or query, or changed_paths with repo_id.",
                 "anyOf": [
                   {"required": ["target"]},
