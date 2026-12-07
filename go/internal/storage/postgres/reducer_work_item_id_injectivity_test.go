@@ -31,12 +31,13 @@ func legacyReducerWorkItemID(intent runtime.ReducerIntent) string {
 	return "reducer_" + strings.Join(sanitized, "_")
 }
 
-// TestReducerWorkItemIDIsInjective is the #11215 regression: every pair
-// below shared one work_item_id under the legacy sanitized join, so the
-// second intent was coalesced away by ON CONFLICT DO NOTHING. The derived
-// id now appends a length-framed hash of the raw tuple, so distinct
-// (scope, generation, domain, entity key) tuples get distinct ids while
-// the readable sanitized form stays as the prefix.
+// TestReducerWorkItemIDIsInjective is the #11215 regression: 12 of the
+// 13 pairs below shared one work_item_id under the legacy sanitized join,
+// so the second intent was coalesced away by ON CONFLICT DO NOTHING; the
+// domain-suffix pair is a distinctness guard that never collided. The
+// derived id now appends a length-framed hash of the raw tuple, so
+// distinct (scope, generation, domain, entity key) tuples get distinct
+// ids while the readable sanitized form stays as the prefix.
 func TestReducerWorkItemIDIsInjective(t *testing.T) {
 	t.Parallel()
 
@@ -73,6 +74,16 @@ func TestReducerWorkItemIDIsInjective(t *testing.T) {
 		{"empty entity key versus domain-suffix entity key", intent("s", "g", ""), intent("s", "g_"+string(reducer.DomainWorkloadMaterialization), "")},
 		{"surrounding spaces are raw tuple bytes", intent(" s", "g", "e"), intent("s", "g", "e")},
 		{"trailing space in entity key is a raw tuple byte", intent("s", "g", "e "), intent("s", "g", "e")},
+	}
+	legacyCollisions := 0
+	for _, tc := range cases {
+		if legacyReducerWorkItemID(tc.a) == legacyReducerWorkItemID(tc.b) {
+			legacyCollisions++
+		}
+	}
+	if legacyCollisions != 12 {
+		t.Fatalf("legacy-colliding pairs = %d of %d, want 12 (the domain-suffix pair never collided); update the count above",
+			legacyCollisions, len(cases))
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

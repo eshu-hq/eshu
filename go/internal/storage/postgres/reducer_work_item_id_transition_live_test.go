@@ -4,25 +4,30 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11215 disposable PostgreSQL proof of the injective reducer work item id transition: a pending row seeded under the legacy sanitized id still claims and acks terminal under the new binary, the same intent enqueued while its legacy twin is pending admits a second row and both drain terminal with none stuck, a workload replay that misses a succeeded legacy row enqueues fresh under the new id and that row drains while the legacy row stays succeeded, and a refused colliding batch leaves its already-inserted sibling row in place (partial-insert-then-error characterized, not worsened); isolated proof schema with exact row counts; wall time logged not gated
+//eshu:readiness:reason #11215 disposable PostgreSQL proof of the injective reducer work item id transition: a pending row seeded under the legacy sanitized id still claims and acks terminal under the new binary, the same intent enqueued while its legacy twin is pending admits a second row and both drain terminal with none stuck, eight concurrent claimers racing a legacy and new twin pair from one barrier never hold both twins at once (exactly one live lease per burst on the shared conflict key, both twins terminal after the second burst), a workload replay that misses a succeeded legacy row enqueues fresh under the new id and that row drains while the legacy row stays succeeded, and a refused colliding batch leaves its already-inserted sibling row in place (partial-insert-then-error characterized, not worsened); isolated proof schema with exact row counts; wall time logged not gated
 //eshu:readiness:env ESHU_POSTGRES_DSN ESHU_POSTGRES_DISPOSABLE
 
 import (
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 // TestReducerWorkItemIDLegacyTransitionLive is the #11215 deploy-transition
 // proof. Rows an older binary wrote carry the legacy sanitized id; the new
 // derivation appends a hash suffix, so every re-deriving lookup misses a
 // legacy twin. This pins the cost as bounded and terminal: legacy rows
-// drain by their stored id, twins run once each under lease fencing, a
-// replay miss becomes a fresh enqueue, and nothing stays stuck.
+// drain by their stored id, twins run once each under lease fencing
+// (Phase 3 races concurrent claimers at one twin pair and never lets
+// both hold a live lease at once), a replay miss becomes a fresh
+// enqueue, and nothing stays stuck.
 func TestReducerWorkItemIDLegacyTransitionLive(t *testing.T) {
 	db, ctx := openIsolatedLiveDB(t, "workitem_11215",
 		"set ESHU_POSTGRES_DSN to run the #11215 work item id transition proof")
@@ -119,7 +124,144 @@ WHERE scope_id = $1 AND generation_id = $2 AND payload ->> 'entity_key' = $3 AND
 		}
 	}
 
-	// Phase 3: a replay/schedule lookup derives the new id, misses the
+	// Phase 3 (contention): the lease-fencing half of the twin claim,
+	// raced concurrently. The twins are distinct rows, but seeding and
+	// Enqueue both derive conflict_domain/conflict_key from the intent
+	// alone — never from work_item_id — so they share one fence key and
+	// fact_work_items_reducer_live_lease_uniq admits at most one live
+	// (claimed/running) lease per key. Eight claimers race each burst
+	// from one barrier, and nobody acks until every claim in the burst
+	// has returned, so a second simultaneous lease would still be live
+	// at the assertion. Synchronization is the barrier and WaitGroup
+	// only; no sleeps.
+	concurrentTwin := intentFor("entity-11215-concurrent-twin")
+	concurrentTwinIDs := []string{
+		legacyReducerWorkItemID(concurrentTwin),
+		reducerWorkItemID(concurrentTwin),
+	}
+	if concurrentTwinIDs[0] == concurrentTwinIDs[1] {
+		t.Fatalf("concurrent twin ids collide at %q, want legacy and new ids distinct", concurrentTwinIDs[0])
+	}
+	seedRow(concurrentTwinIDs[0], concurrentTwin, "pending")
+	if result, err := queue.Enqueue(ctx, []runtime.ReducerIntent{concurrentTwin}); err != nil || result.Count != 1 {
+		t.Fatalf("enqueue concurrent twin = %+v, %v, want one fresh row beside the legacy twin", result, err)
+	}
+	if got := countForEntity(concurrentTwin.EntityKey, "pending"); got != 2 {
+		t.Fatalf("pending concurrent twin rows = %d, want 2 (legacy + new id)", got)
+	}
+	// Premise: both stored rows carry the one conflict key the intent
+	// derives, so the live-lease fence — not the distinct ids — is what
+	// can keep the twins from overlapping.
+	wantConflictDomain, wantConflictKey := reducerConflictDomainKey(concurrentTwin)
+	for _, id := range concurrentTwinIDs {
+		var conflictDomain, conflictKey string
+		if err := db.QueryRowContext(ctx, `
+SELECT conflict_domain, COALESCE(conflict_key, scope_id) FROM fact_work_items WHERE work_item_id = $1`, id).
+			Scan(&conflictDomain, &conflictKey); err != nil {
+			t.Fatalf("read conflict key of %s: %v", id, err)
+		}
+		if conflictDomain != wantConflictDomain || conflictKey != wantConflictKey {
+			t.Fatalf("twin %s conflict key = (%q, %q), want shared (%q, %q)",
+				id, conflictDomain, conflictKey, wantConflictDomain, wantConflictKey)
+		}
+	}
+	liveLeasesOnTwinKey := func() int {
+		t.Helper()
+		var count int
+		if err := db.QueryRowContext(ctx, `
+SELECT count(*) FROM fact_work_items
+WHERE conflict_domain = $1 AND COALESCE(conflict_key, scope_id) = $2
+  AND status IN ('claimed', 'running')`,
+			wantConflictDomain, wantConflictKey).Scan(&count); err != nil {
+			t.Fatalf("count live leases on the twin conflict key: %v", err)
+		}
+		return count
+	}
+	const twinClaimers = 8
+	postgresproof.RaisePoolForConcurrentClaimers(db, twinClaimers)
+	twinQueues := make([]ReducerQueue, twinClaimers)
+	for i := range twinQueues {
+		twinQueues[i] = NewReducerQueue(SQLDB{DB: db},
+			fmt.Sprintf("workitem-11215-twin-claimer-%d", i), time.Minute)
+		twinQueues[i].ClaimDomain = reducer.DomainWorkloadMaterialization
+	}
+	burstClaim := func(burst int) (reducercontract.Intent, ReducerQueue) {
+		t.Helper()
+		type claimResult struct {
+			intent reducercontract.Intent
+			ok     bool
+			err    error
+		}
+		results := make([]claimResult, twinClaimers)
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for i := range twinQueues {
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				<-start
+				intent, ok, err := twinQueues[idx].Claim(ctx)
+				results[idx] = claimResult{intent: intent, ok: ok, err: err}
+			}(i)
+		}
+		close(start)
+		wg.Wait()
+		var winner reducercontract.Intent
+		var winnerQueue ReducerQueue
+		winners := 0
+		for i, result := range results {
+			if result.err != nil {
+				t.Fatalf("burst %d claimer %d Claim: %v", burst, i, result.err)
+			}
+			if !result.ok {
+				continue
+			}
+			winners++
+			winner, winnerQueue = result.intent, twinQueues[i]
+		}
+		if winners != 1 {
+			t.Fatalf("burst %d concurrent winners = %d, want exactly 1 live lease across the twin conflict key", burst, winners)
+		}
+		// No ack has run yet in this burst, so the winner's lease is
+		// still live here; a second live twin would show as 2.
+		if got := liveLeasesOnTwinKey(); got != 1 {
+			t.Fatalf("burst %d live leases on the twin conflict key before ack = %d, want exactly 1", burst, got)
+		}
+		return winner, winnerQueue
+	}
+	claimedTwins := make(map[string]struct{}, len(concurrentTwinIDs))
+	for burst := 1; burst <= len(concurrentTwinIDs); burst++ {
+		winner, winnerQueue := burstClaim(burst)
+		if winner.IntentID != concurrentTwinIDs[0] && winner.IntentID != concurrentTwinIDs[1] {
+			t.Fatalf("burst %d claimed %q, want one of the concurrent twins %v", burst, winner.IntentID, concurrentTwinIDs)
+		}
+		if _, dup := claimedTwins[winner.IntentID]; dup {
+			t.Fatalf("burst %d re-claimed twin %q; each twin must claim exactly once", burst, winner.IntentID)
+		}
+		claimedTwins[winner.IntentID] = struct{}{}
+		if err := winnerQueue.Ack(ctx, winner, reducercontract.Result{}); err != nil {
+			t.Fatalf("burst %d ack %s: %v", burst, winner.IntentID, err)
+		}
+		if got := statusOf(winner.IntentID); got != "succeeded" {
+			t.Fatalf("burst %d twin %s status after ack = %q, want succeeded", burst, winner.IntentID, got)
+		}
+		if got := liveLeasesOnTwinKey(); got != 0 {
+			t.Fatalf("burst %d live leases on the twin conflict key after ack = %d, want 0", burst, got)
+		}
+	}
+	if len(claimedTwins) != len(concurrentTwinIDs) {
+		t.Fatalf("distinct concurrent twins claimed = %d, want both %v", len(claimedTwins), concurrentTwinIDs)
+	}
+	if got := countForEntity(concurrentTwin.EntityKey, "succeeded"); got != 2 {
+		t.Fatalf("succeeded concurrent twin rows = %d, want 2 (both eventually terminal)", got)
+	}
+	for _, stuck := range []string{"pending", "claimed", "running", "retrying"} {
+		if got := countForEntity(concurrentTwin.EntityKey, stuck); got != 0 {
+			t.Fatalf("%s concurrent twin rows = %d, want 0 stuck", stuck, got)
+		}
+	}
+
+	// Phase 4: a replay/schedule lookup derives the new id, misses the
 	// succeeded legacy row, and falls through to a fresh enqueue that
 	// drains. The legacy row stays succeeded and is not reopened: a
 	// succeeded legacy row no longer coalesces, so the replay runs once
@@ -141,7 +283,7 @@ WHERE scope_id = $1 AND generation_id = $2 AND payload ->> 'entity_key' = $3 AND
 		t.Fatalf("succeeded replay rows = %d, want 2 (legacy + fresh)", got)
 	}
 
-	// Phase 4 (characterization, unchanged by #11215): a batch whose second
+	// Phase 5 (characterization, unchanged by #11215): a batch whose second
 	// intent is refused by the collision guard keeps its first inserted
 	// row. The INSERT is one autocommit statement and the guard runs after
 	// it, so the caller sees partial-insert-then-error and retries through
@@ -169,8 +311,9 @@ WHERE scope_id = $1 AND generation_id = $2 AND payload ->> 'entity_key' = $3 AND
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM fact_work_items WHERE scope_id = $1`, scopeID).Scan(&total); err != nil {
 		t.Fatalf("count all proof rows: %v", err)
 	}
-	// legacy-only 1 + twin 2 + replay 2 + partial (foreign seed + fresh) 2.
-	if total != 7 {
-		t.Fatalf("total proof rows = %d, want exactly 7", total)
+	// legacy-only 1 + twin 2 + concurrent twin 2 + replay 2 + partial
+	// (foreign seed + fresh) 2.
+	if total != 9 {
+		t.Fatalf("total proof rows = %d, want exactly 9", total)
 	}
 }
