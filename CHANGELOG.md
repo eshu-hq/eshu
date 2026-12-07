@@ -13,6 +13,7 @@ recent shipped work grouped by feature area.
 
 - **Apilib delta-union errors use the core `{status,detail}` envelope**
   ([#11733](https://github.com/eshu-hq/eshu/issues/11733)). Non-verdict bodies, including the nil-store 503 text, now match the core route, and the scope filter trims ids at the shared check layer so padded ids no longer surface as unseen-scope skips.
+
 ### core-api starts without a DEK in every bootstrap mode
 
 - **Unset `ESHU_AUTH_SECRET_ENC_KEY(_FILE)` starts degraded instead of
