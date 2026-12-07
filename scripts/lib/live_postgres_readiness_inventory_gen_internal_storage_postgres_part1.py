@@ -314,6 +314,7 @@ TABLE = {
             "TestFactStoreListFactsDeltaUnionLive",
             "TestFactStoreListFactsDeltaBaseMissingLive",
             "TestFactStoreReadDeltaUnionActiveLive",
+            "TestFactStoreReadDeltaUnionActiveOverCapLive",
             "TestFactStoreListFactsPrunedBaseRefusesLive",
         ),
         "go/internal/storage/postgres/delta_union_projection_live_test.go": (

@@ -50,12 +50,18 @@ ORDER BY a.scope_id, (g.status IN ('active', 'completed')) DESC, g.ingested_at D
 
 // maxDeltaUnionActiveFactRows bounds the total fact rows one
 // ReadDeltaUnionActive call accumulates in memory (#11734). It is a
-// memory-derived safety cap, not a production percentile: facts.go sizes a
-// large single generation at ~91k facts, and one wanted set holds each
-// in-filter scope's active generation plus its union base, so 500k is
-// several times that two-generation scale. Past it the read fails closed
-// with a fact-rows cap error instead of growing process heap without bound
-// (pod OOM) or silently returning a truncated snapshot.
+// memory-derived safety cap, not a production percentile, and it is NOT
+// sized to cover every call the route admits: facts.go sizes a large
+// single generation at ~91k facts, so one in-filter scope's wanted set
+// (its active generation plus its union base) is ~182k rows at that
+// scale, while the route admits up to 500 scopes per check
+// (defaultDeltaUnionMaxScopes in apilib/admin). 500k therefore bounds one
+// call at roughly 2-3 large scopes; a check over more large scopes fails
+// closed with the fact-rows cap error ("narrow the scope filter") and the
+// caller re-checks in narrower slices. That fail-closed refusal is the
+// intended trade for bounded memory: past the cap the read returns the
+// error instead of growing process heap without bound (pod OOM) or
+// silently returning a truncated snapshot.
 var maxDeltaUnionActiveFactRows = 500_000
 
 // deltaUnionActiveFactsQuery reads every fact of the wanted generations with
