@@ -149,7 +149,7 @@ gates:
     name: npm audit (fail on high/critical)
     category: frontend
     layer: hygiene
-    purpose: "Fails the build if npm audit finds any high- or critical-severity dependency vulnerability outside the single tracked GHSA-fc5q-39xc-vjpf exception (#10856)."
+    purpose: "Fails the build if npm audit finds any high- or critical-severity dependency vulnerability in the root or apps/console lockfile."
     tier: pre-push
     blocking: true
     triggers:
@@ -158,11 +158,9 @@ gates:
       - "apps/console/package.json"
       - "apps/console/package-lock.json"
       - ".github/workflows/frontend.yml"
-      - "scripts/verify-npm-audit-exceptions.sh"
-      - "scripts/test-verify-npm-audit-exceptions.sh"
     local:
-      command: "bash scripts/verify-npm-audit-exceptions.sh && bash scripts/verify-npm-audit-exceptions.sh apps/console"
-      test_command: "bash scripts/test-verify-npm-audit-exceptions.sh"
+      command: "npm audit --audit-level=high && npm --prefix apps/console audit --audit-level=high"
+      test_command: ""
     ci:
       workflow: frontend.yml
       job: "npm audit (fail on high/critical)"
