@@ -82,7 +82,9 @@ For the supply-chain impact reducer, the practical implications are:
   rows as `dependency_source` unsupported target evidence with stable reason
   codes such as `vcs_dependency_unsupported` or `path_dependency_unsupported`,
   so a repository with only local or source-control dependencies never looks
-  clean.
+  clean. URL/VCS/path rows count as unsupported EXCEPT rows flagged
+  `central_version_declaration` (pip constraints files, NuGet central pins),
+  which declare versions centrally and never count toward the gap.
 - When a parser graduates a file from gap to covered, the matrix MUST be
   updated in the same PR, the covered-fixture guard MUST grow a row, and a
   reducer test MUST prove the new evidence path can produce a consumption
