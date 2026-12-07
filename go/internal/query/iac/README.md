@@ -267,7 +267,9 @@ regional scopes (`Service == ""`) as `<region> (account ...<last4>)` (or
   (`filterStateResourcesByGraphRepository` / `hydrateMissingStateResourceRepos`);
   when a caller requests `repository` on `state-resource` without inline payload
   ownership keys, Postgres omits the inline `config_repo_id`/`repo_id` filter
-  unless graph filtering proves membership, and scoped callers always fail
-  closed on ungranted repositories.
+  unless graph filtering proves membership; the graph-fallback scan is bounded
+  to `25 x 201` (`5,025` candidate rows) and sets `truncated: true` with
+  `next_cursor` advancing past the last scanned candidate when the cap is hit,
+  and scoped callers always fail closed on ungranted repositories.
 - `LookupModuleMetadata` returns a wrapped error if module manifest JSON fails
   to unmarshal rather than returning blank metadata silently.

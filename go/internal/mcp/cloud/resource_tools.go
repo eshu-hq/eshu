@@ -51,7 +51,8 @@ func ResourceTools() []toolcontract.ToolDefinition {
 					},
 					"q": map[string]any{
 						"type":        "string",
-						"description": "Case-insensitive substring search across name, id, arn, resource_type, service_name, service_kind, region, account_id, and state.",
+						"minLength":   3,
+						"description": "Case-insensitive substring search (minimum 3 characters) across name, id, arn, resource_type, service_name, service_kind, region, account_id, and state.",
 					},
 					"limit": map[string]any{
 						"type":        "integer",
@@ -119,7 +120,8 @@ func ResourceTools() []toolcontract.ToolDefinition {
 					},
 					"q": map[string]any{
 						"type":        "string",
-						"description": "Case-insensitive substring search across name, id, arn, resource_type, service_name, service_kind, region, account_id, and state.",
+						"minLength":   3,
+						"description": "Case-insensitive substring search (minimum 3 characters) across name, id, arn, resource_type, service_name, service_kind, region, account_id, and state.",
 					},
 					"limit": map[string]any{
 						"type":        "integer",

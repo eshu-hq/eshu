@@ -306,7 +306,7 @@ source_coverage:
         count: 1
         non_hot:
           class: keyed_support
-          source_sha256: a02b268a673a7eac6e18d7d60b848e36d9b96b2291185d4dbf76ef6809c6d37a
+          source_sha256: 55ef9ca0ddccf3055aabfe15c55db376d87a4189fe6f49b204c4643af884fd6f
           key_bound: bounded_key_batch
           max_keys: 201
           max_results: 201
@@ -316,7 +316,7 @@ source_coverage:
         count: 1
         non_hot:
           class: keyed_support
-          source_sha256: 84c86c9b8f6436c89495089341c74e68b5b809119babf8247159e6097986c135
+          source_sha256: cc50bec4e5f0305dc202540e1c8eede8da1047a3997aa7e59460e1db2a39c2af
           key_bound: bounded_key_batch
           max_keys: 201
           max_results: 201

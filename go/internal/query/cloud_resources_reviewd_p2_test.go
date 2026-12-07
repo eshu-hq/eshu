@@ -1359,3 +1359,70 @@ func TestSummarizeCloudResourcesOwningRepoMarksTruncatedAtBatchCap(t *testing.T)
 		t.Fatalf("summary.Total = %d, want %d", summary.Total, wantTotal)
 	}
 }
+
+func TestCloudResourcesRejectsShortQueryAndAllowsThreeRuneQuery(t *testing.T) {
+	t.Parallel()
+
+	var sqlCalls, graphCalls int
+	db := sql.OpenDB(&recordingSQLConnector{
+		calls: new([]recordedSQLCall),
+		respond: func(query string, _ []any) queuedSQLResult {
+			sqlCalls++
+			switch {
+			case strings.Contains(query, "WITH grouped AS"):
+				return queuedSQLResult{
+					cols: []string{"group_key", "group_count", "total_count"},
+					rows: [][]driver.Value{{"aws_lambda_function", int64(1), int64(1)}},
+				}
+			case strings.Contains(query, "ORDER BY owner.winning_row->>'resource_type', owner.uid"):
+				return queuedSQLResult{
+					cols: []string{"uid", "resource_type"},
+					rows: [][]driver.Value{{"uid-fn", "aws_lambda_function"}},
+				}
+			default:
+				return queuedSQLResult{}
+			}
+		},
+	})
+	t.Cleanup(func() { _ = db.Close() })
+
+	graph := &routingCloudGraphQuery{runFn: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+		graphCalls++
+		if strings.Contains(cypher, "WHERE n.uid IN $uids") {
+			return []map[string]any{cloudRow("uid-fn", "aws_lambda_function", "fn-short")}, nil
+		}
+		return nil, nil
+	}}
+	mux := newPagedCloudHandler(graph, NewPostgresCloudResourceListStore(db))
+
+	for _, path := range []string{
+		"/api/v0/cloud/resources?q=fn",
+		"/api/v0/cloud/resources?q=a",
+		"/api/v0/cloud/resources?q=%20ab%20",
+		"/api/v0/cloud/resources/summary?q=a",
+		"/api/v0/cloud/resources/summary?q=fn",
+	} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if got, want := rec.Code, http.StatusBadRequest; got != want {
+			t.Fatalf("%s status = %d, want %d; body = %s", path, got, want, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), "q must be at least 3 characters") {
+			t.Fatalf("%s body = %s, want 'q must be at least 3 characters'", path, rec.Body.String())
+		}
+	}
+	if sqlCalls != 0 || graphCalls != 0 {
+		t.Fatalf("short q validation should reject before hitting backends: sqlCalls=%d graphCalls=%d", sqlCalls, graphCalls)
+	}
+
+	for _, path := range []string{
+		"/api/v0/cloud/resources?q=fn-&limit=10",
+		"/api/v0/cloud/resources/summary?q=fn-&limit=10",
+	} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if got, want := rec.Code, http.StatusOK; got != want {
+			t.Fatalf("%s status = %d, want %d; body = %s", path, got, want, rec.Body.String())
+		}
+	}
+}

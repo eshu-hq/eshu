@@ -182,12 +182,13 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 		Limit: limit + 1,
 	}
 	query := querycontract.QueryParam(r, "q")
-	candidates, errReason, errMsg, err := resolveIaCResourceCandidates(r.Context(), h.Inventory, h.Graph, kind, query, filter, access, limit+1)
+	resolved, errReason, errMsg, err := resolveIaCResourceCandidates(r.Context(), h.Inventory, h.Graph, kind, query, filter, access, limit+1)
 	if err != nil {
 		metrics.recordError(r.Context(), string(kind), errReason)
 		writeIaCReadFailure(w, r, err, ResourcesCapability, errMsg)
 		return
 	}
+	candidates := resolved.candidates
 	filter.CandidateIDs = make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
 		filter.CandidateIDs = append(filter.CandidateIDs, candidate.ID)
@@ -209,8 +210,9 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	truncated := len(rows) > limit
-	if truncated {
+	hasMoreRows := len(rows) > limit
+	truncated := hasMoreRows || resolved.scanTruncated
+	if hasMoreRows {
 		rows = rows[:limit]
 	}
 	results := make([]resourceRow, 0, len(rows))
@@ -248,11 +250,9 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 		}
 		body["summary"] = summary
 	}
-	if truncated && len(results) > 0 {
-		last := results[len(results)-1]
-		body["next_cursor"] = map[string]string{
-			"after_name": last.Name,
-			"after_id":   last.ID,
+	if truncated {
+		if cursor := iacResourceNextCursor(hasMoreRows, results, resolved.lastScanned); cursor != nil {
+			body["next_cursor"] = cursor
 		}
 	}
 

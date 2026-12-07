@@ -238,10 +238,11 @@ only.
 authoritative `CloudResource` graph. Optional equality filters `provider`,
 `resource_type`, `region`, `account_id`, `service_kind`, `state`,
 `management_origin` (`declared`, `applied`, or `observed`), and
-`owning_repo_id`, plus case-insensitive substring search `q`, are applied
-before paging. Invalid `management_origin` or incomplete cursor values return
-HTTP 400. Continue a truncated page by passing both
-`next_cursor.after_resource_type` and `next_cursor.after_id`.
+`owning_repo_id`, plus case-insensitive substring search `q` (minimum 3
+characters so queries stay backed by the `pg_trgm` GIN index), are applied
+before paging. Invalid `management_origin`, `q` shorter than 3 characters, or
+incomplete cursor values return HTTP 400. Continue a truncated page by passing
+both `next_cursor.after_resource_type` and `next_cursor.after_id`.
 
 The route first selects a current, authorized `limit+1` identity page from the
 Postgres graph-owner ledger, hydrates only the returned `uid` values from the

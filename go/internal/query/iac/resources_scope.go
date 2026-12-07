@@ -79,6 +79,27 @@ func allowsStateResourceRepositoryQuery(access querycontract.RepositoryAccessFil
 	return access.AllowsRepositoryID(trimmed)
 }
 
+type stateResourceRepoFilterResult struct {
+	candidates    []InventoryCandidate
+	scanTruncated bool
+	lastScanned   *InventoryCandidate
+}
+
+func iacResourceNextCursor(hasMoreRows bool, results []resourceRow, lastScanned *InventoryCandidate) map[string]string {
+	switch {
+	case hasMoreRows && len(results) > 0:
+		last := results[len(results)-1]
+		return map[string]string{"after_name": last.Name, "after_id": last.ID}
+	case lastScanned != nil:
+		return map[string]string{"after_name": lastScanned.Name, "after_id": lastScanned.ID}
+	case len(results) > 0:
+		last := results[len(results)-1]
+		return map[string]string{"after_name": last.Name, "after_id": last.ID}
+	default:
+		return nil
+	}
+}
+
 func filterStateResourcesByGraphRepository(
 	ctx context.Context,
 	store InventoryStore,
@@ -87,9 +108,9 @@ func filterStateResourcesByGraphRepository(
 	filter resourceFilter,
 	access querycontract.RepositoryAccessFilter,
 	targetCount int,
-) ([]InventoryCandidate, bool, error) {
+) (stateResourceRepoFilterResult, bool, error) {
 	if targetCount <= 0 {
-		return nil, false, nil
+		return stateResourceRepoFilterResult{}, false, nil
 	}
 	noRepoFilter := filter
 	noRepoFilter.Repository = ""
@@ -100,7 +121,7 @@ func filterStateResourcesByGraphRepository(
 		noRepoFilter.Limit = batchLimit
 		candidates, err := searchActiveIaCInventory(ctx, store, resourceKindStateResource, query, noRepoFilter, access)
 		if err != nil {
-			return nil, false, err
+			return stateResourceRepoFilterResult{}, false, err
 		}
 		if len(candidates) == 0 {
 			break
@@ -114,17 +135,17 @@ func filterStateResourcesByGraphRepository(
 		cypher, params := buildIaCResourceQuery(batchFilter)
 		rows, err := graph.Run(ctx, cypher, params)
 		if err != nil {
-			return nil, true, err
+			return stateResourceRepoFilterResult{}, true, err
 		}
 		if !searchHydrationMatches(candidates, rows) {
-			return nil, true, errIaCResourcesMismatch
+			return stateResourceRepoFilterResult{}, true, errIaCResourcesMismatch
 		}
 		batchRows := make([]resourceRow, 0, len(rows))
 		for _, row := range rows {
 			batchRows = append(batchRows, resourceRowFromGraph(resourceKindStateResource, row))
 		}
 		if err := hydrateMissingStateResourceRepos(ctx, graph, batchRows, access); err != nil {
-			return nil, true, err
+			return stateResourceRepoFilterResult{}, true, err
 		}
 		repoByUID := make(map[string]string, len(batchRows))
 		for _, r := range batchRows {
@@ -134,7 +155,7 @@ func filterStateResourcesByGraphRepository(
 			if repoByUID[c.ID] == filter.Repository {
 				matched = append(matched, c)
 				if len(matched) >= targetCount {
-					return matched, false, nil
+					return stateResourceRepoFilterResult{candidates: matched}, false, nil
 				}
 			}
 		}
@@ -142,10 +163,17 @@ func filterStateResourcesByGraphRepository(
 			break
 		}
 		last := candidates[len(candidates)-1]
+		if batch == maxStateResourceRepoFallbackBatches-1 {
+			return stateResourceRepoFilterResult{
+				candidates:    matched,
+				scanTruncated: true,
+				lastScanned:   &last,
+			}, false, nil
+		}
 		noRepoFilter.AfterName = last.Name
 		noRepoFilter.AfterID = last.ID
 	}
-	return matched, false, nil
+	return stateResourceRepoFilterResult{candidates: matched}, false, nil
 }
 
 func hydrateMissingStateResourceRepos(
@@ -238,23 +266,27 @@ func resolveIaCResourceCandidates(
 	filter resourceFilter,
 	access querycontract.RepositoryAccessFilter,
 	limitPlusOne int,
-) ([]InventoryCandidate, string, string, error) {
+) (stateResourceRepoFilterResult, string, string, error) {
 	if kind == resourceKindStateResource && !allowsStateResourceRepositoryQuery(access, filter.Repository) {
-		return nil, "", "", nil
+		return stateResourceRepoFilterResult{}, "", "", nil
 	}
 	candidates, err := searchActiveIaCInventory(ctx, inv, kind, query, filter, access)
 	if err != nil {
-		return nil, "inventory_search_error", iacResourcesSearchFailedMessage, err
+		return stateResourceRepoFilterResult{}, "inventory_search_error", iacResourcesSearchFailedMessage, err
 	}
 	if kind == resourceKindStateResource && filter.Repository != "" && len(candidates) == 0 {
-		var graphFailed bool
-		candidates, graphFailed, err = filterStateResourcesByGraphRepository(ctx, inv, graph, query, filter, access, limitPlusOne)
+		var (
+			resolved    stateResourceRepoFilterResult
+			graphFailed bool
+		)
+		resolved, graphFailed, err = filterStateResourcesByGraphRepository(ctx, inv, graph, query, filter, access, limitPlusOne)
 		if err != nil {
 			if graphFailed {
-				return nil, "graph_error", iacResourcesGraphFailedMessage, err
+				return stateResourceRepoFilterResult{}, "graph_error", iacResourcesGraphFailedMessage, err
 			}
-			return nil, "inventory_search_error", iacResourcesSearchFailedMessage, err
+			return stateResourceRepoFilterResult{}, "inventory_search_error", iacResourcesSearchFailedMessage, err
 		}
+		return resolved, "", "", nil
 	}
-	return candidates, "", "", nil
+	return stateResourceRepoFilterResult{candidates: candidates}, "", "", nil
 }

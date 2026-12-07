@@ -423,7 +423,9 @@ FROM generate_series(1, 2000) AS g`); err != nil {
 	if len(boundaryRows) != 0 {
 		t.Fatalf("cross-field boundary query returned %+v, want empty", boundaryRows)
 	}
-	// Wildcard escaping: "%" matches only the literal-% row; "100x" matches nothing.
+	// Store-level wildcard escaping and short-query safety: HTTP and MCP enforce
+	// minLength: 3 for q so requests stay trigram-GIN indexed, while the store
+	// method itself stays safe and exact for arbitrary strings.
 	pctRows, err := store.ListCloudResourceIdentities(ctx, CloudResourceListPageFilter{Query: "%", Limit: 50, AllScopes: true})
 	if err != nil || len(pctRows) != 1 || pctRows[0].UID != "uid-live-07-escaped" {
 		t.Fatalf("literal %% query = %+v, err=%v, want [uid-live-07-escaped]", pctRows, err)

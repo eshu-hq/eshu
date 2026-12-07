@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
@@ -24,6 +25,7 @@ const (
 	cloudResourceSummaryDefaultLimit = 100
 	cloudResourceSummaryMaxLimit     = 500
 	cloudResourceSummaryDefaultGroup = "resource_type"
+	cloudResourceQueryMinLength      = 3
 )
 
 func isValidCloudResourceManagementOrigin(v string) bool {
@@ -154,11 +156,12 @@ func cloudResourceListFilterFromRequest(r *http.Request) cloudResourceListFilter
 }
 
 func validateCloudResourceFilter(w http.ResponseWriter, filter cloudResourceListFilter) bool {
-	if filter.ManagementOrigin == "" {
-		return true
-	}
-	if !isValidCloudResourceManagementOrigin(filter.ManagementOrigin) {
+	if filter.ManagementOrigin != "" && !isValidCloudResourceManagementOrigin(filter.ManagementOrigin) {
 		WriteError(w, http.StatusBadRequest, "management_origin must be one of: declared, applied, observed")
+		return false
+	}
+	if filter.Query != "" && utf8.RuneCountInString(filter.Query) < cloudResourceQueryMinLength {
+		WriteError(w, http.StatusBadRequest, "q must be at least 3 characters")
 		return false
 	}
 	return true

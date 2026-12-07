@@ -23,7 +23,7 @@ const Routes = `
           {"name": "state", "in": "query", "description": "Filter by provider resource state (for example running, available, ACTIVE).", "schema": {"type": "string"}},
           {"name": "management_origin", "in": "query", "description": "Filter by IaC management origin (declared, applied, or observed).", "schema": {"type": "string", "enum": ["declared", "applied", "observed"]}},
           {"name": "owning_repo_id", "in": "query", "description": "Filter by canonical owning repository id.", "schema": {"type": "string"}},
-          {"name": "q", "in": "query", "description": "Case-insensitive substring search across name, id, arn, resource_type, service_name, service_kind, region, account_id, and state.", "schema": {"type": "string"}},
+          {"name": "q", "in": "query", "description": "Case-insensitive substring search (minimum 3 characters) across name, id, arn, resource_type, service_name, service_kind, region, account_id, and state.", "schema": {"type": "string", "minLength": 3}},
           {"name": "limit", "in": "query", "description": "Page size.", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}},
           {"name": "after_resource_type", "in": "query", "description": "Keyset cursor: resource_type of the last row from the previous page. Use the values returned in next_cursor.", "schema": {"type": "string"}},
           {"name": "after_id", "in": "query", "description": "Keyset cursor: id of the last row from the previous page. Use the values returned in next_cursor.", "schema": {"type": "string"}}
@@ -81,7 +81,7 @@ const Routes = `
               }
             }
           },
-          "400": {"description": "Invalid limit, management_origin, or incomplete cursor"},
+          "400": {"description": "Invalid limit, management_origin, q, or incomplete cursor"},
           "500": {"$ref": "#/components/responses/InternalError"},
           "501": {"description": "Capability unsupported by the active query profile"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
@@ -104,7 +104,7 @@ const Routes = `
           {"name": "state", "in": "query", "description": "Filter by provider resource state.", "schema": {"type": "string"}},
           {"name": "management_origin", "in": "query", "description": "Filter by IaC management origin (declared, applied, or observed).", "schema": {"type": "string", "enum": ["declared", "applied", "observed"]}},
           {"name": "owning_repo_id", "in": "query", "description": "Filter by canonical owning repository id.", "schema": {"type": "string"}},
-          {"name": "q", "in": "query", "description": "Case-insensitive substring search across name, id, arn, resource_type, service_name, service_kind, region, account_id, and state.", "schema": {"type": "string"}},
+          {"name": "q", "in": "query", "description": "Case-insensitive substring search (minimum 3 characters) across name, id, arn, resource_type, service_name, service_kind, region, account_id, and state.", "schema": {"type": "string", "minLength": 3}},
           {"name": "limit", "in": "query", "description": "Maximum grouped buckets to return.", "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}}
         ],
         "responses": {
@@ -141,7 +141,7 @@ const Routes = `
               }
             }
           },
-          "400": {"description": "Invalid group_by, management_origin, or limit"},
+          "400": {"description": "Invalid group_by, management_origin, q, or limit"},
           "500": {"$ref": "#/components/responses/InternalError"},
           "501": {"description": "Capability unsupported by the active query profile"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}

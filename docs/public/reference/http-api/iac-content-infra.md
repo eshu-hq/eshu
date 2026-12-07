@@ -45,16 +45,16 @@ longer agrees with the selected inventory rather than returning stale rows.
 - `module` filters by module name. For resources and data sources it matches the
   `module."<name>".` address prefix; for modules it matches the module name
   exactly.
-- `q` performs case-insensitive server search across name, source path, type,
-  provider, module, canonical repository id, and kind over the full current
-  caller-authorized inventory. `repository` filters by canonical repository id.
-- `include_facets=true` adds authoritative current totals and bounded type,
-  provider, module, and repository selectors. Each selector family is capped at
-  200 values and reports truncation explicitly.
-- `limit` is 1-200 and defaults to 50. The list is keyset-paginated and ordered
-  by `(name, id)`; when `truncated` is true, pass `next_cursor.after_name` and
-  `next_cursor.after_id` back as `after_name` and `after_id` to fetch the next
-  page.
+- `q` performs case-insensitive server search across name, source path, type, provider, module,
+  canonical repository id, and kind over the current authorized inventory. `repository` filters
+  by canonical repository id; when `kind=state-resource` falls back to graph ownership, the scan
+  is bounded to `25 x 201` (`5,025` candidate rows) and sets `truncated: true` with `next_cursor`
+  advancing past the last scanned candidate so callers can continue across the next scan window.
+- `include_facets=true` adds authoritative current totals and bounded type, provider, module,
+  and repository selectors (capped at 200 values per family with explicit truncation flags).
+- `limit` is 1-200 (default 50). The list is keyset-paginated by `(name, id)`; when `truncated`
+  is true, pass `next_cursor.after_name` and `next_cursor.after_id` as `after_name` and
+  `after_id` to fetch the next page.
 
 The endpoint requires the local-authoritative profile or higher; lower profiles
 receive `501 unsupported_capability`. When the graph backend is not wired the
@@ -605,9 +605,9 @@ evidence payload values are not returned by this generic search route.
 resources projected as `CloudResource` graph nodes. Optional equality filters
 are `provider` (`collector_kind`), `resource_type`, `region`, `account_id`,
 `service_kind`, `state`, `management_origin` (`declared`, `applied`, or
-`observed`), and `owning_repo_id`, plus substring search `q`. Unknown equality
-values return no rows; invalid `management_origin` returns `400`. `limit`
-defaults to 50 and caps at 200.
+`observed`), and `owning_repo_id`, plus substring search `q` (minimum 3
+characters). Unknown equality values return no rows; invalid `management_origin`
+or short `q` returns `400`. `limit` defaults to 50 and caps at 200.
 
 Paging is keyset (`resource_type`, then `id`) with `truncated` (also true when
 a bounded `management_origin` scan cap is hit) and `next_cursor`

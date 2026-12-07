@@ -76,8 +76,14 @@ func TestResourceToolsPreserveCloudResourceAndSummaryContract(t *testing.T) {
 			t.Errorf("list_cloud_resources schema missing property %q", key)
 		}
 	}
+	if got := listProps["q"].(map[string]any)["minLength"]; got != 3 {
+		t.Fatalf("list_cloud_resources q.minLength = %v, want 3", got)
+	}
 
 	summaryProps := first[1].InputSchema.(map[string]any)["properties"].(map[string]any)
+	if got := summaryProps["q"].(map[string]any)["minLength"]; got != 3 {
+		t.Fatalf("count_cloud_resources q.minLength = %v, want 3", got)
+	}
 	groupBy := summaryProps["group_by"].(map[string]any)["enum"].([]string)
 	wantGroupBy := []string{"resource_type", "account_id", "region", "management_origin"}
 	if !reflect.DeepEqual(groupBy, wantGroupBy) {
