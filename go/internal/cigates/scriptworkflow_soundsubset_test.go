@@ -80,6 +80,30 @@ type npmAuditWorkflowStep struct {
 	WorkingDirectory string `yaml:"working-directory"`
 }
 
+// npmAuditWorkflowJob is the minimal decoded shape this test reads from the
+// frontend audit job itself. Step-level pins cannot see a job-level `if:`
+// that skips the whole job, a job-level `defaults.run.working-directory`
+// that moves every plain `run:` into the wrong directory, or a job-level
+// `continue-on-error` that waives every step failure at once -- each passes
+// the step assertions untouched. If and ContinueOnError decode as strings
+// (same coercion note as npmAuditWorkflowStep), so presence of either key is
+// observable; Defaults decodes only the run mapping so the test can reject
+// a working-directory key by presence.
+type npmAuditWorkflowJob struct {
+	If              string `yaml:"if"`
+	ContinueOnError string `yaml:"continue-on-error"`
+	Defaults        *struct {
+		Run map[string]string `yaml:"run"`
+	} `yaml:"defaults"`
+	Steps []npmAuditWorkflowStep `yaml:"steps"`
+}
+
+// npmAuditJobIf is the exact plan-gated condition the committed frontend.yml
+// audit job carries: the job runs on non-PR events and on PRs only when the
+// planner selected the audit job. Whole-string equality (the 12118 selector
+// pin form) fails both an `if: false` job skip and a mutated expression.
+const npmAuditJobIf = "${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'audit') }}"
+
 // TestScriptWorkflowSoundSubsetNpmAuditPlainCommand pins the #10854 removal
 // of the npm-audit verify-script wrapper: the npm-audit gate now runs plain
 // `npm audit --audit-level=high` for both locks instead of the deleted
@@ -87,13 +111,16 @@ type npmAuditWorkflowStep struct {
 // sits outside the sound subset while the frontend workflow still enforces
 // the plain audit steps. It re-derives the subset with the same
 // scriptWorkflowSoundSubset call the production check makes (not a
-// reimplementation), then pins the decoded steps of the frontend audit job
-// directly: each plain audit command must appear as the EXACT run: of a step
-// with no continue-on-error key, no if key, and no working-directory (the
-// console audit addresses apps/console via the --prefix flag, as committed).
-// Presence of either key is itself the violation -- even an explicit false --
-// because the committed steps carry neither, and any waiver/guard key on a
-// fail-closed audit step is one edit away from neutering it.
+// reimplementation), then pins the decoded audit job of frontend.yml
+// directly: the job carries exactly the committed plan-gated `if`, no
+// job-level continue-on-error, and no job-level
+// defaults.run.working-directory, and each plain audit command must appear
+// as the EXACT run: of a step with no continue-on-error key, no if key, and
+// no working-directory (the console audit addresses apps/console via the
+// --prefix flag, as committed). Presence of either step key is itself the
+// violation -- even an explicit false -- because the committed steps carry
+// neither, and any waiver/guard key on a fail-closed audit step is one edit
+// away from neutering it.
 //
 // Substring matching cannot see that neutering, which is why this test does
 // not use the production workflowRunCommandsWithActions scanner here: that
@@ -127,10 +154,8 @@ func TestScriptWorkflowSoundSubsetNpmAuditPlainCommand(t *testing.T) {
 	if got := verifyScriptRE.FindString(npmAudit.Local.Command); got != "" {
 		t.Errorf("npm-audit local command still references verify script %q; want plain npm audit commands", got)
 	}
-	for _, want := range npmAuditPlainCommands {
-		if !strings.Contains(npmAudit.Local.Command, want) {
-			t.Errorf("npm-audit local command %q does not contain %q", npmAudit.Local.Command, want)
-		}
+	if want := strings.Join(npmAuditPlainCommands, " && "); npmAudit.Local.Command != want {
+		t.Errorf("npm-audit local command = %q, want exactly %q (clause order and separator are the contract: no waiver or prefix may ride along)", npmAudit.Local.Command, want)
 	}
 
 	subset, err := scriptWorkflowSoundSubset(repoRoot, reg)
@@ -154,18 +179,20 @@ func TestScriptWorkflowSoundSubsetNpmAuditPlainCommand(t *testing.T) {
 	assertNpmAuditStepsFailClosed(t, raw)
 }
 
-// assertNpmAuditStepsFailClosed pins the decoded steps of the audit job in
-// frontend.yml: each plain audit command must be the exact run: of exactly
-// one step, and that step must carry no continue-on-error key, no if key, no
-// uses:, and no working-directory. Exact equality (not substring) is what
-// fails an echo-neutered step whose run: merely prints the command text.
+// assertNpmAuditStepsFailClosed pins the decoded audit job in frontend.yml:
+// the job if must equal the committed plan-gated selector exactly, the job
+// must carry no continue-on-error key and no defaults.run.working-directory
+// key, and each plain audit command must be the exact run: of exactly one
+// step carrying no continue-on-error key, no if key, no uses:, and no
+// working-directory. Exact equality (not substring) is what fails an
+// echo-neutered step whose run: merely prints the command text, and the
+// job-level pins are what fail a job-level skip, waiver, or directory move
+// the step assertions cannot see.
 func assertNpmAuditStepsFailClosed(t *testing.T, raw []byte) {
 	t.Helper()
 
 	var wf struct {
-		Jobs map[string]struct {
-			Steps []npmAuditWorkflowStep `yaml:"steps"`
-		} `yaml:"jobs"`
+		Jobs map[string]npmAuditWorkflowJob `yaml:"jobs"`
 	}
 	if err := yaml.Unmarshal(raw, &wf); err != nil {
 		t.Fatalf("parse frontend.yml: %v", err)
@@ -173,6 +200,17 @@ func assertNpmAuditStepsFailClosed(t *testing.T, raw []byte) {
 	job, ok := wf.Jobs["audit"]
 	if !ok {
 		t.Fatal(`frontend.yml has no "audit" job`)
+	}
+	if job.If != npmAuditJobIf {
+		t.Errorf("frontend audit job if = %q, want exactly %q (the plan-gated selector: any skip or mutated expression neuters the job)", job.If, npmAuditJobIf)
+	}
+	if job.ContinueOnError != "" {
+		t.Errorf("frontend audit job sets continue-on-error %q; the audit must fail the job, not waive failure", job.ContinueOnError)
+	}
+	if job.Defaults != nil {
+		if _, ok := job.Defaults.Run["working-directory"]; ok {
+			t.Errorf("frontend audit job sets defaults.run.working-directory %q; the root audit must run at the repo root", job.Defaults.Run["working-directory"])
+		}
 	}
 	for _, step := range job.Steps {
 		if strings.Contains(step.Run, "verify-npm-audit-exceptions") {
