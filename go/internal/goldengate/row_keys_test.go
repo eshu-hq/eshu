@@ -213,3 +213,13 @@ func TestOnlyRowBindingWritesMapValues(t *testing.T) {
 		}
 	}
 }
+
+func TestWritePathRowKeysIncludesCloudDNSTargetsAndTTL(t *testing.T) {
+	t.Parallel()
+
+	for _, key := range []string{"targets", "ttl"} {
+		if _, ok := writePathRowKeys[key]; !ok {
+			t.Fatalf("writePathRowKeys missing cloud DNS write-path key %q", key)
+		}
+	}
+}
