@@ -67,4 +67,36 @@ func init() {
 		RetractCypher:  tfstateedge.RetractAppliedAsEdgesCypher,
 		IdentityCypher: tfstateedge.UpsertAppliedAsEdgesCypher,
 	}
+
+	// Phase 2 cross-stack Terraform and tag-correlation families (#12307) share
+	// this single init to register each distinct D3 edge family without duplicating
+	// init symbols in the materialized package.
+	singleTypeMaterializedEdgeFamilies["tfstate_applied_from_module"] = materializedEdgeFamily{
+		EdgeTypes: map[string]string{
+			"APPLIED_FROM_MODULE": "terraform state resource to owning TerraformModule cross-stack anchor edge (CrossStackEdgeWriter in storage/cypher/cloud/tfstate)",
+		},
+		RetractCypher:  tfstateedge.RetractAppliedFromModuleEdgesCypher,
+		IdentityCypher: tfstateedge.UpsertAppliedFromModuleEdgesCypher,
+	}
+	singleTypeMaterializedEdgeFamilies["tfstate_reads_remote_state"] = materializedEdgeFamily{
+		EdgeTypes: map[string]string{
+			"READS_REMOTE_STATE": "terraform_remote_state state resource to target TerraformBackend edge (CrossStackEdgeWriter in storage/cypher/cloud/tfstate)",
+		},
+		RetractCypher:  tfstateedge.RetractReadsRemoteStateEdgesCypher,
+		IdentityCypher: tfstateedge.UpsertReadsRemoteStateEdgesCypher,
+	}
+	singleTypeMaterializedEdgeFamilies["tfstate_reads_cloud_resource"] = materializedEdgeFamily{
+		EdgeTypes: map[string]string{
+			"READS_CLOUD_RESOURCE": "Terraform data source state resource to live CloudResource read edge (CrossStackEdgeWriter in storage/cypher/cloud/tfstate)",
+		},
+		RetractCypher:  tfstateedge.RetractReadsCloudResourceEdgesCypher,
+		IdentityCypher: tfstateedge.UpsertReadsCloudResourceEdgesCypher,
+	}
+	singleTypeMaterializedEdgeFamilies["tfstate_tag_correlation"] = materializedEdgeFamily{
+		EdgeTypes: map[string]string{
+			"TAG_CORRELATED_WITH": "Terraform state resource to unique canonical tag-matched CloudResource candidate edge (CrossStackEdgeWriter in storage/cypher/cloud/tfstate)",
+		},
+		RetractCypher:  tfstateedge.RetractTagCorrelatedWithEdgesCypher,
+		IdentityCypher: tfstateedge.UpsertTagCorrelatedWithEdgesCypher,
+	}
 }

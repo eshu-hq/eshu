@@ -31,6 +31,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 	terraformcatalog "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -243,6 +244,10 @@ func buildReducerCloudInventoryHandlers(
 		CloudInventoryIdentityPolicyEvidenceLoader: identityPolicyEvidenceLoader,
 		CloudInventoryResourceChangeEvidenceLoader: resourceChangeEvidenceLoader,
 	}, evidenceLoader
+}
+
+func terraformStateCrossStackLookupFor(database db.Queryer) tfstatecloud.CrossStackLookup {
+	return pgtfstate.NewCrossStackStore(database)
 }
 
 // buildReducerKubernetesHandlers assembles the kubernetes correlation writer and

@@ -356,6 +356,15 @@ builders:
             - template: MATCH (:TerraformStateResource)-[rel:APPLIED_AS]->(:CloudResource) WHERE rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source DELETE rel
           source_sha256: 653defd6545c481e140a9767c40e785bf4369654e69048afd82c693fbf3f3637
           exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit tests and CI live-backend retract proof, not the corpus replay
+    - file: internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer.go
+      builders:
+        - symbol: (*CrossStackEdgeWriter).retractEdges
+          count: 1
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - {}
+          source_sha256: e90841f7081c4c78d45442dd56f81f6063da64c65c23da64a79e6a9a73644501
+          exempt: B-7 differential captures contain zero executions of this Phase 2 cross-stack retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit tests in cross_stack_edge_writer_test.go, not the corpus replay
     - file: internal/storage/cypher/edge/writer/advisory_group.go
       builders:
         - symbol: (*AdvisoryGroupWriter).ReconcileAdvisoryGroup

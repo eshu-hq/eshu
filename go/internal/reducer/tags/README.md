@@ -57,6 +57,11 @@ Accepted scaffold: one component (`normalizer`), one canonical keyspace
 - `NormalizedResource{CanonicalResourceID, NormalizedTags}` — `normalizer.go:33`.
 - `NormalizationResult{Resources}` — `normalizer.go:39`; `Validate` at
   `normalizer.go:47`; `PhaseStates` at `normalizer.go:58`.
+- `NormalizeTagKey` & `MatchStateToCloudByTags` — `matcher.go`; normalizes
+  canonical stack/service tag keys (`terraform_stack`, `workspace`,
+  `terraform_workspace`, `service`, `environment`), ignores redacted markers,
+  enforces 1:1 unique matching (`confidence < 0.80`), and refuses ambiguous or
+  conflicting pairs.
 - `PublishNormalizationResult(ctx, publisher, scopeID, generationID, result,
   observedAt)` — `normalizer.go:108`.
 

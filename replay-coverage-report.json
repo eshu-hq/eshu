@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 466,
-    "covered": 452,
+    "total": 470,
+    "covered": 456,
     "uncovered": 0,
     "unresolved": 0,
     "exempt": 14,
@@ -93,8 +93,8 @@
     },
     {
       "registry": "retractable_edge_type",
-      "total": 71,
-      "covered": 71,
+      "total": 75,
+      "covered": 75,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -155,8 +155,8 @@
     },
     {
       "scenario_type": "delta_tombstone",
-      "total": 176,
-      "covered": 175,
+      "total": 180,
+      "covered": 179,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
@@ -2968,6 +2968,16 @@
     },
     {
       "registry": "retractable_edge_type",
+      "key": "retractable_edge:APPLIED_FROM_MODULE",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
       "key": "retractable_edge:ATLANTIS_DEPENDS_ON",
       "scenario_type": "delta_tombstone",
       "status": "covered",
@@ -3408,6 +3418,16 @@
     },
     {
       "registry": "retractable_edge_type",
+      "key": "retractable_edge:READS_CLOUD_RESOURCE",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
       "key": "retractable_edge:READS_CONFIG_FROM",
       "scenario_type": "delta_tombstone",
       "status": "covered",
@@ -3425,6 +3445,16 @@
       "ref": "go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go",
       "proof_gate": "replay-tier",
       "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
+      "key": "retractable_edge:READS_REMOTE_STATE",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3525,6 +3555,16 @@
       "ref": "go/internal/replay/offlinetier/delta_tier_reducer_secrets_iam_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
       "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_secrets_iam_edge_retract_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
+      "key": "retractable_edge:TAG_CORRELATED_WITH",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_test.go"
     },
     {
       "registry": "retractable_edge_type",

@@ -57,11 +57,18 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 	}
 	if handlers.FactLoader != nil && handlers.AppliedAsEdgeWriter != nil && handlers.TerraformStateCloudARNLookup != nil {
 		tfstateCloud := tfstatecloud.MaterializationDomainDefinition()
+		var targetExistence tfstatecloud.TargetNodeExistenceLookup
+		if lookup, ok := handlers.TerraformStateNodeExistence.(tfstatecloud.TargetNodeExistenceLookup); ok {
+			targetExistence = lookup
+		}
 		tfstateCloud.Handler = tfstatecloud.Handler{
 			FactLoader:           handlers.FactLoader,
 			StateARNLookup:       handlers.TerraformStateCloudARNLookup,
 			StateNodeExistence:   handlers.TerraformStateNodeExistence,
 			EdgeWriter:           handlers.AppliedAsEdgeWriter,
+			CrossStackLookup:     handlers.TerraformStateCrossStackLookup,
+			TargetNodeExistence:  targetExistence,
+			CrossStackEdgeWriter: handlers.TerraformStateCrossStackEdgeWriter,
 			ReadinessLookup:      handlers.ReadinessLookup,
 			PriorGenerationCheck: handlers.PriorGenerationCheck,
 			Tracer:               handlers.Tracer,

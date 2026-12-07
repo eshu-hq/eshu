@@ -2,12 +2,14 @@
 
 ## Purpose
 
-This package owns the Terraform-state backend-fact and drift-evidence reads
-that back graph discovery (`internal/collector/terraformstate`), the reducer
-drift wirings, the repository Terraform config fingerprint gate and target
+This package owns the Terraform-state backend-fact, drift-evidence, and
+Phase 2 cross-stack correlation reads that back graph discovery
+(`internal/collector/terraformstate`), the reducer drift and `cloud/tfstate`
+wirings, the repository Terraform config fingerprint gate and target
 helpers (`repo_config_fingerprint.go`, `repo_config_targets.go`, #12217), and the root AWS runtime-drift consumer:
 backend candidates (S3, local, Terragrunt), the canonical-backend locator
-query, prior-snapshot metadata, git readiness, and the config/state/prior join
+query, prior-snapshot metadata, git readiness, external module call preservation
+(`LoadExternalModuleCalls`), `CrossStackStore`, and the config/state/prior join
 that produces per-address drift rows.
 
 ## Ownership boundary

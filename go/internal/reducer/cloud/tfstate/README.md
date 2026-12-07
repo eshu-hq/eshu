@@ -10,7 +10,7 @@ This package owns readiness gating against `gpphase.KeyspaceCloudResourceUID` (`
 
 - `MaterializationDomainDefinition` returns the additive domain contract for `DomainTerraformStateCloudMaterialization`.
 - `Handler` reduces scope-generation intents into `APPLIED_AS` graph edge retracts and writes.
-- `ActiveStateARNMatch`, `StateARNLookup`, `StateNodeExistenceLookup`, `GraphQueryRunner`, `GraphStateNodeExistenceLookup`, and `AppliedAsEdgeWriter` define the storage ports and graph existence lookup.
+- `ActiveStateARNMatch`, `StateARNLookup`, `StateNodeExistenceLookup`, `TargetNodeExistenceLookup`, `GraphQueryRunner`, `GraphStateNodeExistenceLookup`, `AppliedAsEdgeWriter`, `CrossStackLookup`, and `CrossStackEdgeWriter` define the storage ports and graph existence lookups (Phase 1 exact `APPLIED_AS` and Phase 2 cross-stack / normalized tag correlation).
 - `TerraformStateCloudNodesNotReadyFailureClass` names the non-counting retryable deferral class.
 
 ## Dependencies

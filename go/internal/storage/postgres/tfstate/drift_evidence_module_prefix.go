@@ -34,7 +34,6 @@ package tfstate
 
 import (
 	"context"
-	"fmt"
 	"path"
 	"sort"
 	"strings"
@@ -109,6 +108,10 @@ type moduleCallEntry struct {
 	// directory is path.Clean(path.Join(path.Dir(path), source)) when the
 	// source resolves locally.
 	path string
+	// uid is the canonical TerraformModule entity UID annotated by HCL parsing.
+	uid string
+	// lineNumber is the HCL module block line number used as UID fallback.
+	lineNumber int
 }
 
 // classifyModuleSource maps a raw `source` attribute string to either a
@@ -244,26 +247,9 @@ func (l PostgresDriftEvidenceLoader) BuildModulePrefixMap(
 	if recorder == nil {
 		recorder = nopUnresolvedRecorder{}
 	}
-	rows, err := l.DB.QueryContext(ctx, listModuleCallsForCommitQuery, scopeID, generationID)
+	entries, err := l.loadModuleCallEntries(ctx, scopeID, generationID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("list config terraform_modules: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	var entries []moduleCallEntry
-	for rows.Next() {
-		var raw []byte
-		if err := rows.Scan(&raw); err != nil {
-			return nil, nil, fmt.Errorf("scan config terraform_modules: %w", err)
-		}
-		decoded, err := decodeJSONArray(raw, "terraform_modules")
-		if err != nil {
-			return nil, nil, err
-		}
-		entries = append(entries, moduleCallEntriesFromDecoded(decoded)...)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, nil, fmt.Errorf("iterate config terraform_modules: %w", err)
+		return nil, nil, err
 	}
 	return buildModulePrefixMapFromEntries(ctx, entries, recorder)
 }
@@ -281,9 +267,11 @@ func moduleCallEntriesFromDecoded(decoded []map[string]any) []moduleCallEntry {
 			continue
 		}
 		entries = append(entries, moduleCallEntry{
-			name:   name,
-			source: CoerceJSONString(entry["source"]),
-			path:   strings.TrimSpace(CoerceJSONString(entry["path"])),
+			name:       name,
+			source:     CoerceJSONString(entry["source"]),
+			path:       strings.TrimSpace(CoerceJSONString(entry["path"])),
+			uid:        strings.TrimSpace(CoerceJSONString(entry["uid"])),
+			lineNumber: coerceJSONInt(entry["line_number"]),
 		})
 	}
 	return entries

@@ -114,6 +114,9 @@ type Handler struct {
 	StateARNLookup       StateARNLookup
 	StateNodeExistence   StateNodeExistenceLookup
 	EdgeWriter           AppliedAsEdgeWriter
+	CrossStackLookup     CrossStackLookup
+	TargetNodeExistence  TargetNodeExistenceLookup
+	CrossStackEdgeWriter CrossStackEdgeWriter
 	ReadinessLookup      gpphase.ReadinessLookup
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
 	Tracer               trace.Tracer
@@ -121,10 +124,14 @@ type Handler struct {
 }
 
 type cloudCandidate struct {
-	TargetUID      string
-	ARN            string
-	ResourceType   string
-	SourceOrderKey string
+	TargetUID            string
+	ARN                  string
+	ResourceID           string
+	Name                 string
+	ResourceType         string
+	Tags                 map[string]string
+	PhysicalAnchorHashes []string
+	SourceOrderKey       string
 }
 
 type tfstateCloudTally struct {
@@ -259,6 +266,11 @@ func (h Handler) Handle(
 		writeDuration = time.Since(writeStart)
 	}
 
+	phase2Writes, err := h.runCrossStackPhase2(ctx, intent, skipRetract, candidates, rows, matchesByARN)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
+
 	h.recordOutcomeMetrics(ctx, tally)
 	h.logCompletion(ctx, intent, tally, inputInvalidCount, skipRetract, loadDuration, extractDuration, retractDuration, writeDuration, time.Since(totalStart))
 
@@ -275,7 +287,7 @@ func (h Handler) Handle(
 			tally.sourceNotMaterialized,
 			inputInvalidCount,
 		),
-		CanonicalWrites: len(rows),
+		CanonicalWrites: len(rows) + phase2Writes,
 		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }

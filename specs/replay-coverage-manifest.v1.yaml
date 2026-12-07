@@ -780,6 +780,12 @@ coverage:
   # deletes only in-scope edges via sequential Execute while preserving
   # TerraformStateResource and CloudResource endpoints.
   - {surface: retractable_edge:APPLIED_AS, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_tfstate_cloud_edge_retract_live_test.go, proof_gate: live-backend-tests}
+  # Terraform state Phase 2 cross-stack & normalized tag-correlation edges (#12307):
+  # scoped per-scope retract via sequential Execute DELETE rel for each family.
+  - {surface: retractable_edge:APPLIED_FROM_MODULE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_test.go, proof_gate: go-test-race}
+  - {surface: retractable_edge:READS_CLOUD_RESOURCE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_test.go, proof_gate: go-test-race}
+  - {surface: retractable_edge:READS_REMOTE_STATE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_test.go, proof_gate: go-test-race}
+  - {surface: retractable_edge:TAG_CORRELATED_WITH, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_test.go, proof_gate: go-test-race}
   # TerraformBackend -> TerraformStateResource TRACKS_STATE edge (#12220):
   # projects uniquely owning backend links without monorepo fan-out and
   # retracts stale edges on delta-cycle supersession or ownership loss while

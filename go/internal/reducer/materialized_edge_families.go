@@ -153,6 +153,10 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 	"WriteKubernetesCorrelationEdges": "kubernetes_correlation",
 	"WriteCrossplaneSatisfiedByEdges": "crossplane_satisfied_by",
 	"WriteAppliedAsEdges":             "tfstate_cloud",
+	"WriteAppliedFromModuleEdges":     "tfstate_applied_from_module",
+	"WriteReadsRemoteStateEdges":      "tfstate_reads_remote_state",
+	"WriteReadsCloudResourceEdges":    "tfstate_reads_cloud_resource",
+	"WriteTagCorrelatedWithEdges":     "tfstate_tag_correlation",
 	"WriteDNSRecordEdges":             "cloud_dns",
 	"WriteIndirectExposureEdges":      "indirect_exposure",
 

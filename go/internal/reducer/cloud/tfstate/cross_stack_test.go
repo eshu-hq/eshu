@@ -1,0 +1,514 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package tfstate
+
+import (
+	"context"
+	"slices"
+	"testing"
+
+	"go.opentelemetry.io/otel/attribute"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/contract"
+)
+
+type stubCrossStackLookup struct {
+	evidence CrossStackEvidence
+	err      error
+}
+
+func (s *stubCrossStackLookup) LoadCrossStackEvidence(
+	_ context.Context,
+	_ CrossStackQuery,
+) (CrossStackEvidence, error) {
+	if s.err != nil {
+		return CrossStackEvidence{}, s.err
+	}
+	return s.evidence, nil
+}
+
+type stubCrossStackExistenceLookup struct {
+	stateUIDs   map[string]struct{}
+	moduleUIDs  map[string]struct{}
+	backendUIDs map[string]struct{}
+}
+
+func (s *stubCrossStackExistenceLookup) ExistingTerraformStateResourceUIDs(
+	_ context.Context,
+	uids []string,
+) (map[string]struct{}, error) {
+	return filterStubUIDs(s.stateUIDs, uids), nil
+}
+
+func (s *stubCrossStackExistenceLookup) ExistingTerraformModuleUIDs(
+	_ context.Context,
+	uids []string,
+) (map[string]struct{}, error) {
+	return filterStubUIDs(s.moduleUIDs, uids), nil
+}
+
+func (s *stubCrossStackExistenceLookup) ExistingTerraformBackendUIDs(
+	_ context.Context,
+	uids []string,
+) (map[string]struct{}, error) {
+	return filterStubUIDs(s.backendUIDs, uids), nil
+}
+
+func filterStubUIDs(present map[string]struct{}, requested []string) map[string]struct{} {
+	out := make(map[string]struct{}, len(requested))
+	for _, uid := range requested {
+		if _, ok := present[uid]; ok {
+			out[uid] = struct{}{}
+		}
+	}
+	return out
+}
+
+type recordingCrossStackWriter struct {
+	moduleWrites [][]map[string]any
+	remoteWrites [][]map[string]any
+	cloudWrites  [][]map[string]any
+	tagWrites    [][]map[string]any
+	retractCalls []crossStackRetractCall
+}
+
+type crossStackRetractCall struct {
+	kind           string
+	scopeIDs       []string
+	generationID   string
+	evidenceSource string
+}
+
+func (w *recordingCrossStackWriter) WriteAppliedFromModuleEdges(_ context.Context, rows []map[string]any, _, _, _ string) error {
+	w.moduleWrites = append(w.moduleWrites, slices.Clone(rows))
+	return nil
+}
+
+func (w *recordingCrossStackWriter) WriteReadsRemoteStateEdges(_ context.Context, rows []map[string]any, _, _, _ string) error {
+	w.remoteWrites = append(w.remoteWrites, slices.Clone(rows))
+	return nil
+}
+
+func (w *recordingCrossStackWriter) WriteReadsCloudResourceEdges(_ context.Context, rows []map[string]any, _, _, _ string) error {
+	w.cloudWrites = append(w.cloudWrites, slices.Clone(rows))
+	return nil
+}
+
+func (w *recordingCrossStackWriter) WriteTagCorrelatedWithEdges(_ context.Context, rows []map[string]any, _, _, _ string) error {
+	w.tagWrites = append(w.tagWrites, slices.Clone(rows))
+	return nil
+}
+
+func (w *recordingCrossStackWriter) RetractAppliedFromModuleEdges(_ context.Context, scopeIDs []string, generationID, evidenceSource string) error {
+	w.retractCalls = append(w.retractCalls, crossStackRetractCall{kind: "module", scopeIDs: scopeIDs, generationID: generationID, evidenceSource: evidenceSource})
+	return nil
+}
+
+func (w *recordingCrossStackWriter) RetractReadsRemoteStateEdges(_ context.Context, scopeIDs []string, generationID, evidenceSource string) error {
+	w.retractCalls = append(w.retractCalls, crossStackRetractCall{kind: "remote_state", scopeIDs: scopeIDs, generationID: generationID, evidenceSource: evidenceSource})
+	return nil
+}
+
+func (w *recordingCrossStackWriter) RetractReadsCloudResourceEdges(_ context.Context, scopeIDs []string, generationID, evidenceSource string) error {
+	w.retractCalls = append(w.retractCalls, crossStackRetractCall{kind: "reads_cloud", scopeIDs: scopeIDs, generationID: generationID, evidenceSource: evidenceSource})
+	return nil
+}
+
+func (w *recordingCrossStackWriter) RetractTagCorrelatedWithEdges(_ context.Context, scopeIDs []string, generationID, evidenceSource string) error {
+	w.retractCalls = append(w.retractCalls, crossStackRetractCall{kind: "tag", scopeIDs: scopeIDs, generationID: generationID, evidenceSource: evidenceSource})
+	return nil
+}
+
+func awsResourceFactWithTags(
+	factID, accountID, region, resourceType, resourceID, arn, name string,
+	tags map[string]string,
+	anchors []string,
+) facts.Envelope {
+	env := awsResourceFact(factID, accountID, region, resourceType, resourceID, arn)
+	env.Payload["name"] = name
+	if tags != nil {
+		env.Payload["tags"] = tags
+	}
+	if len(anchors) > 0 {
+		env.Payload["correlation_anchors"] = anchors
+	}
+	return env
+}
+
+func crossStackCounterSum(t *testing.T, reader *sdkmetric.ManualReader, metricName string, wantAttrs map[string]string) int64 {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	var total int64
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != metricName {
+				continue
+			}
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok {
+				continue
+			}
+			for _, dp := range sum.DataPoints {
+				matched := true
+				for k, v := range wantAttrs {
+					val, ok := dp.Attributes.Value(attribute.Key(k))
+					if !ok || val.AsString() != v {
+						matched = false
+						break
+					}
+				}
+				if matched {
+					total += dp.Value
+				}
+			}
+		}
+	}
+	return total
+}
+
+func TestPhase2CrossStackAndTagsPreservePhase1AppliedAs(t *testing.T) {
+	t.Parallel()
+
+	const (
+		accountID  = "111122223333"
+		region     = "us-east-1"
+		awsScope   = "aws:111122223333:us-east-1"
+		genID      = "gen-aws-1"
+		stateScope = "state_snapshot:s3:app-hash"
+		lineage    = "lin-app"
+		asgARN     = "arn:aws:autoscaling:us-east-1:111122223333:autoScalingGroup:1:autoScalingGroupName/asg-app"
+		tgARN      = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/app/123"
+		tagBucket  = "tagged-bucket"
+	)
+
+	modAsgStateUID := expectedStateUID(stateScope, lineage, "module.app.aws_autoscaling_group.this")
+	dataTGStateUID := expectedStateUID(stateScope, lineage, "data.aws_lb_target_group.shared")
+	remoteStateUID := expectedStateUID(stateScope, lineage, "data.terraform_remote_state.network")
+	tagBucketStateUID := expectedStateUID(stateScope, lineage, "aws_s3_bucket.tagged")
+	ambTagStateUID := expectedStateUID(stateScope, lineage, "aws_s3_bucket.ambiguous")
+
+	intent := contract.Intent{
+		Domain:       contract.DomainTerraformStateCloudMaterialization,
+		ScopeID:      awsScope,
+		GenerationID: genID,
+		EntityKeys:   []string{"aws_resource_materialization:" + awsScope},
+	}
+
+	modUID := "hcl-mod-app-uid"
+	backendUID := "hcl-tb-network-uid"
+
+	asgFact := awsResourceFactWithTags("f-asg", accountID, region, "aws_autoscaling_group", "asg-app", asgARN, "asg-app", nil, []string{asgARN, "asg-app"})
+	tgFact := awsResourceFactWithTags("f-tg", accountID, region, "aws_lb_target_group", tgARN, tgARN, "app", nil, []string{tgARN})
+	taggedBucketFact := awsResourceFactWithTags("f-bkt-tag", accountID, region, "aws_s3_bucket", tagBucket, "arn:aws:s3:::"+tagBucket, tagBucket, map[string]string{"terraform-stack": "payments", "Service": "billing"}, nil)
+	ambBucket1 := awsResourceFactWithTags("f-amb-1", accountID, region, "aws_s3_bucket", "amb-bkt-1", "arn:aws:s3:::amb-bkt-1", "amb-bkt-1", map[string]string{"TerraformStack": "shared-dup"}, nil)
+	ambBucket2 := awsResourceFactWithTags("f-amb-2", accountID, region, "aws_s3_bucket", "amb-bkt-2", "arn:aws:s3:::amb-bkt-2", "amb-bkt-2", map[string]string{"terraform_stack": "shared-dup"}, nil)
+
+	phase1Writer := &recordingEdgeWriter{}
+	phase2Writer := &recordingCrossStackWriter{}
+	existence := &stubCrossStackExistenceLookup{
+		stateUIDs: map[string]struct{}{
+			modAsgStateUID:    {},
+			dataTGStateUID:    {},
+			remoteStateUID:    {},
+			tagBucketStateUID: {},
+			ambTagStateUID:    {},
+		},
+		moduleUIDs:  map[string]struct{}{modUID: {}},
+		backendUIDs: map[string]struct{}{backendUID: {}},
+	}
+	inst, reader := newTestInstruments(t)
+
+	handler := Handler{
+		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{
+			asgFact, tgFact, taggedBucketFact, ambBucket1, ambBucket2,
+		}},
+		StateARNLookup: &stubARNMatchLookup{
+			matches: []ActiveStateARNMatch{{
+				ARN:               asgARN,
+				StateScopeID:      stateScope,
+				StateGenerationID: "gen-state-app",
+				Lineage:           lineage,
+				Address:           "module.app.aws_autoscaling_group.this",
+				ResourceType:      "aws_autoscaling_group",
+			}},
+		},
+		StateNodeExistence: existence,
+		EdgeWriter:         phase1Writer,
+		CrossStackLookup: &stubCrossStackLookup{
+			evidence: CrossStackEvidence{
+				DataCloudMatches: []DataCloudStateMatch{
+					{
+						StateScopeID:     stateScope,
+						Lineage:          lineage,
+						Address:          "data.aws_lb_target_group.shared",
+						DataSourceType:   "aws_lb_target_group",
+						StateResourceUID: dataTGStateUID,
+						ARN:              tgARN,
+					},
+				},
+				ManagedAnchorMatches: []ManagedAnchorStateMatch{
+					{
+						StateScopeID:     stateScope,
+						Lineage:          lineage,
+						Address:          "module.app.aws_autoscaling_group.this",
+						ModuleAddress:    "module.app",
+						ResourceType:     "aws_autoscaling_group",
+						StateResourceUID: modAsgStateUID,
+						AnchorHashes:     []string{facts.StableID("TerraformStateCorrelationAnchor", map[string]any{"anchor_kind": "name", "value": "asg-app"})},
+					},
+				},
+				ExternalModulesByStateScope: map[string]map[string]ExternalModuleCallMeta{
+					stateScope: {
+						"module.app": {
+							ModuleAddress:  "module.app",
+							ModuleSource:   "terraform-aws-modules/autoscaling/aws",
+							Classification: "external_registry",
+							ModuleUID:      modUID,
+						},
+					},
+				},
+				RemoteStateReads: []RemoteStateReadEvidence{
+					{
+						StateScopeID:     stateScope,
+						Lineage:          lineage,
+						Address:          "data.terraform_remote_state.network",
+						StateResourceUID: remoteStateUID,
+						BackendKind:      "s3",
+						LocatorHash:      "net-locator-hash",
+						OutputNames:      []string{"subnet_ids", "vpc_id"},
+						TargetBackendUID: backendUID,
+					},
+				},
+				TagStateCandidates: []TagStateCandidateEvidence{
+					{
+						StateResourceUID: tagBucketStateUID,
+						StateScopeID:     stateScope,
+						Address:          "aws_s3_bucket.tagged",
+						ResourceType:     "aws_s3_bucket",
+						RawTags:          map[string]any{"TerraformStack": "payments", "service": "billing"},
+					},
+					{
+						StateResourceUID: ambTagStateUID,
+						StateScopeID:     stateScope,
+						Address:          "aws_s3_bucket.ambiguous",
+						ResourceType:     "aws_s3_bucket",
+						RawTags:          map[string]any{"terraform-stack": "shared-dup"},
+					},
+				},
+			},
+		},
+		TargetNodeExistence:  existence,
+		CrossStackEdgeWriter: phase2Writer,
+		ReadinessLookup:      readyLookupFor(intent),
+		Instruments:          inst,
+	}
+
+	res, err := handler.Handle(context.Background(), intent)
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+
+	// Phase 1 APPLIED_AS must remain completely untouched (only exact ARN managed ASG!)
+	if len(phase1Writer.writes) != 1 || len(phase1Writer.writes[0].rows) != 1 {
+		t.Fatalf("phase1 APPLIED_AS writes = %+v, want 1 batch of 1 row", phase1Writer.writes)
+	}
+	if phase1Writer.writes[0].rows[0]["source_uid"] != modAsgStateUID || phase1Writer.writes[0].rows[0]["resolution_mode"] != "arn_exact" {
+		t.Fatalf("phase1 APPLIED_AS row = %+v, unexpected mutation", phase1Writer.writes[0].rows[0])
+	}
+
+	// Phase 2 edges
+	if len(phase2Writer.moduleWrites) != 1 || len(phase2Writer.moduleWrites[0]) != 1 || phase2Writer.moduleWrites[0][0]["target_uid"] != modUID {
+		t.Fatalf("moduleWrites = %+v, want 1 APPLIED_FROM_MODULE targeting %s", phase2Writer.moduleWrites, modUID)
+	}
+	if len(phase2Writer.remoteWrites) != 1 || len(phase2Writer.remoteWrites[0]) != 1 || phase2Writer.remoteWrites[0][0]["target_uid"] != backendUID {
+		t.Fatalf("remoteWrites = %+v, want 1 READS_REMOTE_STATE targeting %s", phase2Writer.remoteWrites, backendUID)
+	}
+	if len(phase2Writer.cloudWrites) != 1 || len(phase2Writer.cloudWrites[0]) != 1 || phase2Writer.cloudWrites[0][0]["resolution_mode"] != "arn_exact" {
+		t.Fatalf("cloudWrites = %+v, want 1 READS_CLOUD_RESOURCE", phase2Writer.cloudWrites)
+	}
+	if len(phase2Writer.tagWrites) != 1 || len(phase2Writer.tagWrites[0]) != 1 || phase2Writer.tagWrites[0][0]["source_uid"] != tagBucketStateUID {
+		t.Fatalf("tagWrites = %+v, want exactly 1 TAG_CORRELATED_WITH (ambiguous refused)", phase2Writer.tagWrites)
+	}
+
+	// Telemetry checks for matched_unambiguous & ambiguous_refused
+	if got := crossStackCounterSum(t, reader, "eshu_dp_tfstate_tag_correlations_total", map[string]string{"outcome": "matched_unambiguous"}); got != 1 {
+		t.Fatalf("matched_unambiguous counter = %d, want 1", got)
+	}
+	if got := crossStackCounterSum(t, reader, "eshu_dp_tfstate_tag_correlations_total", map[string]string{"outcome": "ambiguous_refused"}); got != 1 {
+		t.Fatalf("ambiguous_refused counter = %d, want 1", got)
+	}
+	if res.CanonicalWrites != 5 {
+		t.Fatalf("CanonicalWrites = %d, want 5 (1 Phase1 + 4 Phase2)", res.CanonicalWrites)
+	}
+
+	// Retry idempotency: rerun produces identical edge sets & retracts cleanly
+	_, err = handler.Handle(context.Background(), intent)
+	if err != nil {
+		t.Fatalf("second Handle() error = %v", err)
+	}
+	if len(phase2Writer.retractCalls) != 8 {
+		t.Fatalf("len(retractCalls) = %d, want 8 (4 per pass)", len(phase2Writer.retractCalls))
+	}
+}
+
+func TestPhase2CrossStackExternalModulePhysicalAnchorAndRefusals(t *testing.T) {
+	t.Parallel()
+
+	const (
+		accountID  = "111122223333"
+		region     = "us-east-1"
+		awsScope   = "aws:111122223333:us-east-1"
+		genID      = "gen-aws-2"
+		stateScope = "state_snapshot:s3:mod-hash"
+		lineage    = "lin-mod"
+	)
+
+	modAsgStateUID := expectedStateUID(stateScope, lineage, "module.app.aws_autoscaling_group.this")
+	ambAsgStateUID := expectedStateUID(stateScope, lineage, "module.amb.aws_autoscaling_group.this")
+	remoteAmbigUID := expectedStateUID(stateScope, lineage, "data.terraform_remote_state.ambig")
+	remoteMissingBackendUID := expectedStateUID(stateScope, lineage, "data.terraform_remote_state.absent_node")
+	dataMissingStateUID := expectedStateUID(stateScope, lineage, "data.aws_lb_target_group.absent_state")
+
+	intent := contract.Intent{
+		Domain:       contract.DomainTerraformStateCloudMaterialization,
+		ScopeID:      awsScope,
+		GenerationID: genID,
+		EntityKeys:   []string{"aws_resource_materialization:" + awsScope},
+	}
+
+	// Managed external-module ASG matched purely by physical name anchor (no state ARN!)
+	// must NOT emit Phase 1 APPLIED_AS, MUST bridge via APPLIED_FROM_MODULE (state_anchor
+	// fallback or HCL UID), while ambiguous multi-target anchors and absent Neo4j nodes
+	// are safely skipped/refused.
+	asg1 := awsResourceFactWithTags("f-1", accountID, region, "aws_autoscaling_group", "asg-app", "arn:aws:autoscaling:us-east-1:111122223333:autoScalingGroup:1:autoScalingGroupName/asg-app", "asg-app", nil, []string{"asg-app"})
+	dupAnchorA := awsResourceFactWithTags("f-2", accountID, region, "aws_autoscaling_group", "dup-a", "arn:aws:autoscaling:us-east-1:111122223333:autoScalingGroup:2:autoScalingGroupName/dup", "shared-name", nil, []string{"shared-name"})
+	dupAnchorB := awsResourceFactWithTags("f-3", accountID, region, "aws_autoscaling_group", "dup-b", "arn:aws:autoscaling:us-east-1:111122223333:autoScalingGroup:3:autoScalingGroupName/dup", "shared-name", nil, []string{"shared-name"})
+	tgFact := awsResourceFactWithTags("f-4", accountID, region, "aws_lb_target_group", "tg-1", "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/tg/1", "tg-1", nil, nil)
+
+	phase1Writer := &recordingEdgeWriter{}
+	phase2Writer := &recordingCrossStackWriter{}
+	existence := &stubCrossStackExistenceLookup{
+		stateUIDs: map[string]struct{}{
+			modAsgStateUID:          {},
+			ambAsgStateUID:          {},
+			remoteAmbigUID:          {},
+			remoteMissingBackendUID: {},
+		},
+		moduleUIDs: map[string]struct{}{
+			facts.StableID("TerraformStateCanonicalNode", map[string]any{
+				"kind":    "module",
+				"scope":   stateScope,
+				"lineage": lineage,
+				"key":     "module.app",
+			}): {},
+		},
+		backendUIDs: map[string]struct{}{},
+	}
+	inst, reader := newTestInstruments(t)
+
+	handler := Handler{
+		FactLoader:           &stubFactLoader{envelopes: []facts.Envelope{asg1, dupAnchorA, dupAnchorB, tgFact}},
+		StateARNLookup:       &stubARNMatchLookup{},
+		StateNodeExistence:   existence,
+		TargetNodeExistence:  existence,
+		EdgeWriter:           phase1Writer,
+		CrossStackEdgeWriter: phase2Writer,
+		CrossStackLookup: &stubCrossStackLookup{
+			evidence: CrossStackEvidence{
+				ManagedAnchorMatches: []ManagedAnchorStateMatch{
+					{
+						StateScopeID:     stateScope,
+						Lineage:          lineage,
+						Address:          "module.app.aws_autoscaling_group.this",
+						ModuleAddress:    "module.app",
+						ResourceType:     "aws_autoscaling_group",
+						StateResourceUID: modAsgStateUID,
+						Name:             "asg-app",
+						AnchorHashes:     []string{facts.StableID("TerraformStateCorrelationAnchor", map[string]any{"anchor_kind": "name", "value": "asg-app"})},
+					},
+					{
+						StateScopeID:     stateScope,
+						Lineage:          lineage,
+						Address:          "module.amb.aws_autoscaling_group.this",
+						ModuleAddress:    "module.amb",
+						ResourceType:     "aws_autoscaling_group",
+						StateResourceUID: ambAsgStateUID,
+						Name:             "shared-name",
+						AnchorHashes:     []string{facts.StableID("TerraformStateCorrelationAnchor", map[string]any{"anchor_kind": "name", "value": "shared-name"})},
+					},
+				},
+				DataCloudMatches: []DataCloudStateMatch{
+					{
+						StateScopeID:     stateScope,
+						Lineage:          lineage,
+						Address:          "data.aws_lb_target_group.absent_state",
+						DataSourceType:   "aws_lb_target_group",
+						StateResourceUID: dataMissingStateUID,
+						ARN:              "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/tg/1",
+					},
+				},
+				RemoteStateReads: []RemoteStateReadEvidence{
+					{
+						StateScopeID:     stateScope,
+						Lineage:          lineage,
+						Address:          "data.terraform_remote_state.ambig",
+						StateResourceUID: remoteAmbigUID,
+						BackendKind:      "s3",
+						LocatorHash:      "amb-hash",
+						Ambiguous:        true,
+					},
+					{
+						StateScopeID:     stateScope,
+						Lineage:          lineage,
+						Address:          "data.terraform_remote_state.absent_node",
+						StateResourceUID: remoteMissingBackendUID,
+						BackendKind:      "s3",
+						LocatorHash:      "absent-hash",
+						TargetBackendUID: "absent-tb-uid",
+					},
+				},
+			},
+		},
+		ReadinessLookup: readyLookupFor(intent),
+		Instruments:     inst,
+	}
+
+	res, err := handler.Handle(context.Background(), intent)
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	// Phase 1 must emit ZERO APPLIED_AS edges for physical-anchor-only external-module match.
+	if len(phase1Writer.writes) != 0 {
+		t.Fatalf("phase1Writer.writes = %+v, want 0 (never emit APPLIED_AS for non-ARN module anchor)", phase1Writer.writes)
+	}
+	// Only module.app -> state_anchor module node survives (ambiguous module.amb refused!).
+	if len(phase2Writer.moduleWrites) != 1 || len(phase2Writer.moduleWrites[0]) != 1 {
+		t.Fatalf("moduleWrites = %+v, want 1 state_anchor edge", phase2Writer.moduleWrites)
+	}
+	if got := phase2Writer.moduleWrites[0][0]["resolution_mode"]; got != "state_anchor" {
+		t.Fatalf("resolution_mode = %v, want state_anchor", got)
+	}
+	// Absent source state node + absent target backend node + ambiguous remote state must emit ZERO writes.
+	if len(phase2Writer.cloudWrites) != 0 || len(phase2Writer.remoteWrites) != 0 {
+		t.Fatalf("unexpected writes for absent/ambiguous targets: cloud=%+v remote=%+v", phase2Writer.cloudWrites, phase2Writer.remoteWrites)
+	}
+	if res.CanonicalWrites != 1 {
+		t.Fatalf("CanonicalWrites = %d, want 1", res.CanonicalWrites)
+	}
+	if got := crossStackCounterSum(t, reader, "eshu_dp_tfstate_cross_stack_edges_total", map[string]string{"edge_type": "READS_REMOTE_STATE", "outcome": "ambiguous"}); got != 1 {
+		t.Fatalf("READS_REMOTE_STATE ambiguous metric = %d, want 1", got)
+	}
+	if got := crossStackCounterSum(t, reader, "eshu_dp_tfstate_cross_stack_edges_total", map[string]string{"edge_type": "READS_REMOTE_STATE", "outcome": "skipped"}); got != 1 {
+		t.Fatalf("READS_REMOTE_STATE skipped metric = %d, want 1", got)
+	}
+	if got := crossStackCounterSum(t, reader, "eshu_dp_tfstate_cross_stack_edges_total", map[string]string{"edge_type": "READS_CLOUD_RESOURCE", "outcome": "skipped"}); got != 1 {
+		t.Fatalf("READS_CLOUD_RESOURCE skipped metric = %d, want 1", got)
+	}
+}

@@ -28,6 +28,10 @@ const (
 	// TerraformStateResource node with the CloudResource node it applied via
 	// exact ARN match.
 	AppliedAs EdgeType = "APPLIED_AS"
+	// AppliedFromModule is the "APPLIED_FROM_MODULE" graph relationship type
+	// bridging a module-prefixed TerraformStateResource node to its owning
+	// TerraformModule node.
+	AppliedFromModule EdgeType = "APPLIED_FROM_MODULE"
 	// AWSLambdaFunctionUsesImage is the "AWS_lambda_function_uses_image" graph
 	// relationship type (issue #5450): a Lambda function CloudResource node to
 	// the digest-addressed ContainerImage it runs, resolved from the
@@ -233,10 +237,18 @@ const (
 	Publishes EdgeType = "PUBLISHES"
 	// QueriesTable is the "QUERIES_TABLE" graph relationship type.
 	QueriesTable EdgeType = "QUERIES_TABLE"
+	// ReadsCloudResource is the "READS_CLOUD_RESOURCE" graph relationship type
+	// associating a Terraform data-source state resource with the live
+	// CloudResource node it reads.
+	ReadsCloudResource EdgeType = "READS_CLOUD_RESOURCE"
 	// ReadsConfigFrom is the "READS_CONFIG_FROM" graph relationship type.
 	ReadsConfigFrom EdgeType = "READS_CONFIG_FROM"
 	// ReadsFrom is the "READS_FROM" graph relationship type.
 	ReadsFrom EdgeType = "READS_FROM"
+	// ReadsRemoteState is the "READS_REMOTE_STATE" graph relationship type
+	// associating a terraform_remote_state state resource with the target
+	// TerraformBackend node whose state outputs it reads.
+	ReadsRemoteState EdgeType = "READS_REMOTE_STATE"
 	// ReconcilesFrom is the "RECONCILES_FROM" graph relationship type (a Flux
 	// Kustomization to the GitRepository/OCIRepository/Bucket source CR its
 	// spec.sourceRef resolves to, issue #5360 PR B).
@@ -273,6 +285,10 @@ const (
 	SecretsIamUsesServiceAccount EdgeType = "SECRETS_IAM_USES_SERVICE_ACCOUNT"
 	// SecretsIamUsesVaultPolicy is the "SECRETS_IAM_USES_VAULT_POLICY" graph relationship type.
 	SecretsIamUsesVaultPolicy EdgeType = "SECRETS_IAM_USES_VAULT_POLICY"
+	// TagCorrelatedWith is the "TAG_CORRELATED_WITH" graph relationship type
+	// linking a TerraformStateResource node to a uniquely tag-matched
+	// CloudResource node with explicit candidate provenance.
+	TagCorrelatedWith EdgeType = "TAG_CORRELATED_WITH"
 	// TaintFlowsTo is the "TAINT_FLOWS_TO" graph relationship type.
 	TaintFlowsTo EdgeType = "TAINT_FLOWS_TO"
 	// TargetsEnvironment is the "TARGETS_ENVIRONMENT" graph relationship type.
@@ -306,7 +322,7 @@ const (
 // significant; All returns a defensive copy.
 var registered = []EdgeType{
 	AffectedBy, AWSLambdaFunctionUsesImage,
-	Aliases, AllowsEgress, AllowsIngress, AppliedAs, AtlantisDependsOn, BuiltFrom, Calls,
+	Aliases, AllowsEgress, AllowsIngress, AppliedAs, AppliedFromModule, AtlantisDependsOn, BuiltFrom, Calls,
 	CanAssume, CanEscalateTo, CanPerform, CanPerformBroad, Contains,
 	CorrelatesDeployableUnit, DeclaresCodeowner, DeclaresDependency, DeclaresRuntime, Defines, DefinesJob, DependsOn,
 	DependsOnPackage, DeploymentSource, DeploysFrom, DerivedFrom, DiscoversConfigIn,
@@ -318,11 +334,11 @@ var registered = []EdgeType{
 	Inherits, InstanceOf, Instantiates, InvokesCloudAction,
 	LogsTo, Manages, MapsToTable, MatchesState, Migrates, Needs, Overrides,
 	PinsSubmodule,
-	ProvisionsDependencyFor, ProvisionsPlatform, Publishes, QueriesTable, ReadsConfigFrom,
-	ReadsFrom, ReconcilesFrom, References, ReferencesTable, RepoContains, ReportedWith,
+	ProvisionsDependencyFor, ProvisionsPlatform, Publishes, QueriesTable, ReadsCloudResource, ReadsConfigFrom,
+	ReadsFrom, ReadsRemoteState, ReconcilesFrom, References, ReferencesTable, RepoContains, ReportedWith,
 	RoutesTo, RunsImage, RunsIn, RunsOn, SameName, SatisfiedBy,
 	SecretsIamAssumesIamRole, SecretsIamAuthenticatesToVaultRole, SecretsIamGrantsSecretRead, SecretsIamUsesServiceAccount,
-	SecretsIamUsesVaultPolicy, TaintFlowsTo, TargetsEnvironment, To, TracksState,
+	SecretsIamUsesVaultPolicy, TagCorrelatedWith, TaintFlowsTo, TargetsEnvironment, To, TracksState,
 	Triggers, TriggersOn, WritesTo, Uses, UsesMetaclass,
 	UsesModule, UsesProfile, UsesWorkflow,
 }

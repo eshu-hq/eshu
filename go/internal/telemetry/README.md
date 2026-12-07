@@ -323,6 +323,8 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `AWSRelationshipEdges` | `eshu_dp_aws_relationship_edges_total` |
 | `AWSCloudImageEdges` | `eshu_dp_aws_cloud_image_edges_total` (labels: `resolution_mode`; counts AWS `CloudResource`->`ContainerImage` edges materialized per generation, issue #5450) |
 | `TerraformStateCloudEdges` | `eshu_dp_tfstate_cloud_edges_total` (labels: `outcome` = `materialized` \| `unmanaged` \| `ambiguous` \| `skipped`; counts Terraform state to CloudResource `APPLIED_AS` edge outcomes per generation, #12219) |
+| `TerraformStateCrossStackEdges` | `eshu_dp_tfstate_cross_stack_edges_total` (labels: `edge_type`, `outcome` = `materialized` \| `ambiguous` \| `unresolved` \| `skipped`; counts Phase 2 cross-stack edges per generation, #12307) |
+| `TerraformStateTagCorrelations` | `eshu_dp_tfstate_tag_correlations_total` (labels: `outcome` = `matched_unambiguous` \| `ambiguous_refused` \| `skipped`; counts Phase 2 normalized tag-join decisions, #12307) |
 | `DNSRecordMaterializationRecords` | `eshu_dp_dns_record_materialization_records_total` (labels: `provider`, `outcome` = `materialized` \| `fingerprinted` \| `skipped_invalid`; #12224) |
 | `DNSRecordMaterializationEdges` | `eshu_dp_dns_record_materialization_edges_total` (labels: `provider`, `outcome` = `in_zone` \| `routes_to` \| `zone_unresolved` \| `target_unresolved` \| `target_ambiguous`; #12224) |
 | `CrossScopeOwnershipContendedRows` | `eshu_dp_cross_scope_ownership_contended_rows_total` |
