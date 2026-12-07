@@ -2,8 +2,6 @@
 
 Moved out of [README.md](README.md) to keep that file under 500 lines.
 
-## v0.9.0 (tagged)
-
 `go/coreserve/v0.9.0` is the annotated tag on merge commit `9caf0fef07`
 (eshu-hq/eshu#12176). v0.9.0 adds 12 names (177 in the v0.8.2 tag, 189 here) and changes no
 earlier name or signature. The parent pin moves from main commit

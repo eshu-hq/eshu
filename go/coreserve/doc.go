@@ -453,12 +453,12 @@
 // seams, ScopedTokenDeps.HTTPClient (DB and HTTPClient required when
 // ESHU_AUTH_RESOURCE_URI is set; nil fails closed at startup without
 // http.DefaultClient), the degraded nil-keyring startup when the DEK is
-// unset (#12273), strict JSON body decoding (#12278), multi-cloud DNS record
-// serving (#12224), enriched cloud/IaC resource listing (#12269), the 297-column
-// probe shape table for CodeFlowReadGrants and CodeContentReadGrants (#12261),
-// and 475 migration ledger rows (+4 over v0.9.7: 447-450; a database behind
-// 887822079957 probes AdminMutationSchemaIncompatible, so core must migrate to
-// 887822079957 before or alongside booting v0.9.8). No parent go/v* tag is ever
+// unset (#12273), strict JSON body decoding (#12278), multi-cloud DNS record serving
+// (#12224), enriched cloud/IaC resource listing (#12269), advisory-evidence detail
+// projection (#12331), the 297-column probe shape table for CodeFlowReadGrants and
+// CodeContentReadGrants (#12261), and 475 migration ledger rows (+4 over v0.9.7:
+// 447-450; a database behind 887822079957 probes AdminMutationSchemaIncompatible, so
+// core must migrate to 887822079957 before or alongside booting v0.9.8). No parent go/v* tag is ever
 // cut; consumers pin the go/coreserve/vX.Y.Z tag, never a pseudo-versioned
 // fork. The parent module resolves go/apilib through a replace that dependents
 // never see, so this module requires go/apilib v0.5.0 as a direct require
