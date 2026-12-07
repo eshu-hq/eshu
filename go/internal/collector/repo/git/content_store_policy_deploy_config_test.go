@@ -4,15 +4,19 @@
 package git
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/content/shape"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/parser"
+	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
@@ -360,9 +364,43 @@ func TestDeployConfigLogsEmitZeroRawSecret(t *testing.T) {
 		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug})
 	})
 
+	registry := parser.DefaultRegistry()
+	engine, err := parser.NewEngine(registry, parser.NewRuntime())
+	if err != nil {
+		t.Fatalf("NewEngine: %v", err)
+	}
+	observedAt, _ := time.Parse(time.RFC3339, policyObservedAt)
+	snapshotter := NativeRepositorySnapshotter{Engine: engine, Registry: registry, Logger: slog.Default()}
+	source := &GitSource{Logger: slog.Default()}
+
 	for _, tc := range deployConfigMatrixCases() {
-		_, _ = snapshotWithPolicy(t, parser.DefaultRegistry(), tc.path, tc.body)
+		buf.Reset()
+		repoRoot := t.TempDir()
+		writeCollectorTestFile(t, filepath.Join(repoRoot, ".git", "HEAD"), "ref: refs/heads/main\n")
+		writeCollectorTestFile(t, filepath.Join(repoRoot, filepath.FromSlash(tc.path)), tc.body)
+		resolved, evalErr := filepath.EvalSymlinks(repoRoot)
+		if evalErr != nil {
+			resolved = repoRoot
+		}
+		snapshot, snapErr := snapshotter.SnapshotRepository(context.Background(), SelectedRepository{RepoPath: resolved})
+		if snapErr != nil {
+			t.Fatalf("%s: SnapshotRepository: %v", tc.path, snapErr)
+		}
+		ctx := source.withStreamDropRecorder(context.Background())
+		collected := buildStreamingGenerationWithContext(
+			ctx, resolved,
+			repositoryidentity.Metadata{ID: "repo://example/policy", Name: "policy"},
+			"run", observedAt, snapshot, false, "",
+		)
+		_ = drainFactChannel(collected.Facts)
+
 		logged := buf.String()
+		if !strings.Contains(logged, "collector snapshot stage completed") {
+			t.Fatalf("%s: expected collector snapshot stage completed log line, got:\n%s", tc.path, logged)
+		}
+		if !strings.Contains(logged, "git content store policy applied") {
+			t.Fatalf("%s: expected git content store policy applied log line, got:\n%s", tc.path, logged)
+		}
 		for _, secret := range tc.seeds {
 			if strings.Contains(logged, secret) {
 				t.Fatalf("%s: structured logs leaked %q:\n%s", tc.path, secret, logged)

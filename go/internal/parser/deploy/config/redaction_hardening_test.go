@@ -223,6 +223,7 @@ func TestParseBytesInlineCredsSlashUserinfoVaultWithoutAtAndURLPatterns(t *testi
 		"https://api.internal?access_key=ak12",
 		"https://api.internal?secret_key=sk12",
 		"https://u:LEAK_SLASH/p2@evil.internal",
+		"https://registry.npmjs.org:8443/@scope/pkg",
 		"user/LEAK_ORA@//db:1521/orcl",
 		"jdbc:oracle:thin:scott/LEAK_ORA2@//db:1521/orcl",
 	} {
@@ -236,7 +237,6 @@ func TestParseBytesInlineCredsSlashUserinfoVaultWithoutAtAndURLPatterns(t *testi
 
 	for _, safeVal := range []string{
 		"https://api.internal?bypass=true&sslmode=require",
-		"https://registry.npmjs.org:8443/@scope/pkg",
 		"jdbc:oracle:thin:@//db:1521/orcl",
 	} {
 		if hasSecretToken(safeVal) {

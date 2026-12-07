@@ -120,6 +120,7 @@ func TestRound3F4SlashUserinfoWithPortPathFailClosed(t *testing.T) {
 	for _, secretURL := range []string{
 		"https://u:8443/LEAK_F4/@host.internal/path",
 		"https://u:8443/LEAK_F4/@host.internal",
+		"https://registry.npmjs.org:8443/@scope/pkg",
 	} {
 		if !hasSecretToken(secretURL) {
 			t.Errorf("hasSecretToken(%q) = false, want true", secretURL)
@@ -127,9 +128,6 @@ func TestRound3F4SlashUserinfoWithPortPathFailClosed(t *testing.T) {
 		if got := sanitizeStructuralField(secretURL); got != "" {
 			t.Errorf("sanitizeStructuralField(%q) = %q, want empty", secretURL, got)
 		}
-	}
-	if hasSecretToken("https://registry.npmjs.org:8443/@scope/pkg") {
-		t.Errorf("hasSecretToken falsely flagged scoped npm registry URL")
 	}
 
 	props := "spring.mvc.servlet.path=https://u:8443/LEAK_F4_PROP/@host.internal\n"

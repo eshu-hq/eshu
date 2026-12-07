@@ -74,8 +74,6 @@ func parseXMLDocument(filePath string, src []byte, sourceFormat string) ([]varia
 			attrs := make(map[string]string, len(node.Attr))
 			for _, attr := range node.Attr {
 				attrs[attr.Name.Local] = attr.Value
-				configKey := node.Name.Local + "." + attr.Name.Local
-				records, _ = appendAttributeSecretRefs(records, line, configKey, attr.Value, sourceFormat)
 			}
 			frame := &xmlFrame{
 				localName: node.Name.Local,
@@ -83,6 +81,14 @@ func parseXMLDocument(filePath string, src []byte, sourceFormat string) ([]varia
 				attrs:     attrs,
 			}
 			initFrameFromAttrs(frame, attrs)
+			skipValueAttr := shouldSkipValueAttrScan(frame.localName, frame.kvName)
+			for _, attr := range node.Attr {
+				if skipValueAttr && strings.EqualFold(attr.Name.Local, "value") {
+					continue
+				}
+				configKey := node.Name.Local + "." + attr.Name.Local
+				records, _ = appendAttributeSecretRefs(records, line, configKey, attr.Value, sourceFormat)
+			}
 			stack = append(stack, frame)
 
 		case xml.CharData:
@@ -148,6 +154,18 @@ func parseXMLDocument(filePath string, src []byte, sourceFormat string) ([]varia
 	return records, true
 }
 
+func shouldSkipValueAttrScan(localName, kvName string) bool {
+	if strings.TrimSpace(kvName) == "" {
+		return false
+	}
+	switch strings.ToLower(localName) {
+	case "property", "environment", "parameter":
+		return true
+	default:
+		return false
+	}
+}
+
 func appendAttributeSecretRefs(records []variableRecord, line int, configKey, value, sourceFormat string) ([]variableRecord, bool) {
 	refs, isSec := inspectValue(configKey, value, sourceFormat)
 	for _, ref := range refs {
@@ -210,6 +228,9 @@ func handleEndXMLFrame(
 
 	if parent != nil {
 		records = applyXMLChildTextToParent(top, parent, tag, text, sourceFormat, records)
+	} else if tag == "property" && strings.TrimSpace(top.kvName) != "" {
+		v := firstNonEmpty(top.kvValue, text)
+		records, _ = appendAttributeSecretRefs(records, top.startLine, top.kvName, v, sourceFormat)
 	}
 
 	records = emitXMLElementRecords(
@@ -273,7 +294,7 @@ func applyXMLChildTextToParent(
 		parent.kvValue = text
 		parent.kvLine = top.startLine
 	case "property":
-		if top.kvName != "" {
+		if strings.TrimSpace(top.kvName) != "" {
 			v := firstNonEmpty(top.kvValue, text)
 			var isSec bool
 			records, isSec = appendAttributeSecretRefs(records, top.startLine, top.kvName, v, sourceFormat)
@@ -305,7 +326,7 @@ func emitXMLElementRecords(
 			records, _ = appendAttributeSecretRefs(records, ln, top.kvName, top.kvValue, sourceFormat)
 		}
 	case "environment", "parameter":
-		if top.kvName != "" && top.kvValue != "" {
+		if strings.TrimSpace(top.kvName) != "" && top.kvValue != "" {
 			records, _ = appendAttributeSecretRefs(records, top.startLine, top.kvName, top.kvValue, sourceFormat)
 		}
 	case "servlet":

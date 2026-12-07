@@ -26,7 +26,7 @@ var (
 
 func parseConnectionURL(raw string) urlParts {
 	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
+	if trimmed == "" || hasSecretSchemePrefix(trimmed) {
 		return urlParts{}
 	}
 
@@ -299,26 +299,6 @@ func splitHostPortValue(hostPort string) (string, string) {
 		return hostPort[:colon], hostPort[colon+1:]
 	}
 	return hostPort, ""
-}
-
-func isValidAuthorityHost(host string) bool {
-	if host == "" || strings.ContainsAny(host, "_/?#=&@; \t\r\n") {
-		return false
-	}
-	return true
-}
-
-func isValidPortString(port string) bool {
-	p, err := strconv.Atoi(port)
-	return err == nil && p >= 1 && p <= 65535
-}
-
-func isHostValidPort(hostPort string) bool {
-	host, port := splitHostPortValue(hostPort)
-	if !isValidAuthorityHost(host) || port == "" {
-		return false
-	}
-	return isValidPortString(port)
 }
 
 func maskPlaceholders(input string) (string, map[string]string, bool) {

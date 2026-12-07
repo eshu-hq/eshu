@@ -48,18 +48,26 @@ func preprocessJinja(src []byte) ([]byte, []j2InlineRef) {
 				i = end
 				continue
 			case '%':
-				end := findClosingTag(text, i+2, "%}")
+				end, ok := findClosingTag(text, i+2, "%}")
 				segment := text[i:end]
-				inner := strings.TrimSuffix(strings.TrimPrefix(segment, "{%"), "%}")
-				inner = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(inner, "-"), "-"))
-				refs = append(refs, extractLookupRefs(line, inner)...)
+				if ok {
+					inner := strings.TrimSuffix(strings.TrimPrefix(segment, "{%"), "%}")
+					inner = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(inner, "-"), "-"))
+					refs = append(refs, extractLookupRefs(line, inner)...)
+				}
 				out.WriteString(preserveNewlinesSpaces(segment))
 				line += strings.Count(segment, "\n")
 				i = end
 				continue
 			case '{':
-				end := findClosingTag(text, i+2, "}}")
+				end, ok := findClosingTag(text, i+2, "}}")
 				segment := text[i:end]
+				if !ok {
+					out.WriteString(appendNewlines("__ESHU_REDACTED__", strings.Count(segment, "\n")))
+					line += strings.Count(segment, "\n")
+					i = end
+					continue
+				}
 				replacement, inlineRefs := sanitizeJinjaExpr(line, segment)
 				refs = append(refs, inlineRefs...)
 				out.WriteString(replacement)
@@ -77,7 +85,7 @@ func preprocessJinja(src []byte) ([]byte, []j2InlineRef) {
 	return []byte(out.String()), refs
 }
 
-func findClosingTag(text string, start int, closeSeq string) int {
+func findClosingTag(text string, start int, closeSeq string) (int, bool) {
 	var quote byte
 	for i := start; i < len(text); i++ {
 		ch := text[i]
@@ -96,10 +104,10 @@ func findClosingTag(text string, start int, closeSeq string) int {
 			continue
 		}
 		if strings.HasPrefix(text[i:], closeSeq) {
-			return i + len(closeSeq)
+			return i + len(closeSeq), true
 		}
 	}
-	return len(text)
+	return len(text), false
 }
 
 func preserveNewlinesSpaces(segment string) string {
@@ -116,6 +124,9 @@ func preserveNewlinesSpaces(segment string) string {
 }
 
 func sanitizeJinjaExpr(line int, segment string) (string, []j2InlineRef) {
+	if !strings.HasPrefix(segment, "{{") || !strings.HasSuffix(segment, "}}") {
+		return appendNewlines("__ESHU_REDACTED__", strings.Count(segment, "\n")), nil
+	}
 	inner := strings.TrimSuffix(strings.TrimPrefix(segment, "{{"), "}}")
 	inner = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(inner, "-"), "-"))
 	expr := splitTopLevelPipe(inner)

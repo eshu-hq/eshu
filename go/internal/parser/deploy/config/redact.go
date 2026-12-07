@@ -21,7 +21,7 @@ var (
 	upperEnvVarRE = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,127}$`)
 	jinjaTokenRE  = regexp.MustCompile(`\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}`)
 	eshuRefRE     = regexp.MustCompile(`__ESHU_REF_(vault|ssm|env)__([A-Za-z0-9_./:#-]+)~__`)
-	inlineCredRE  = regexp.MustCompile(`(?i)(?:^|[?;&\s#])(?:password|passwd|pwd|pass|passphrase|secret|secrets|token|tokens|apikey|api_key|credential|credentials|creds|private_key|privatekey|client_secret|clientsecret|signing_key|signingkey|access_key|accesskey|secret_key|secretkey|auth_token|authtoken|master_key|encryption_key|keystore_pass|truststore_pass|bearer)\s*=`)
+	inlineCredRE  = regexp.MustCompile(`(?i)(?:^|[?;&\s#])(?:password|passwd|pwd|pw|pass|passphrase|secret|secrets|token|tokens|apikey|api_key|credential|credentials|creds|private_key|privatekey|client_secret|clientsecret|signing_key|signingkey|access_key|accesskey|secret_key|secretkey|auth_token|authtoken|master_key|encryption_key|keystore_pass|truststore_pass|bearer)\s*=`)
 )
 
 type secretRefSpec struct {
@@ -108,18 +108,7 @@ func containsUserinfoPassword(val string) bool {
 			rest = rest[:qIdx]
 		}
 		if atIdx := strings.LastIndexByte(rest, '@'); atIdx >= 0 {
-			beforeAt := rest[:atIdx]
-			if strings.Contains(beforeAt, ":") {
-				// Allow path-segment scoped URLs like https://registry.example:8443/@scope/pkg.
-				if slash := strings.IndexByte(beforeAt, '/'); slash > 0 &&
-					slash == len(beforeAt)-1 &&
-					!strings.ContainsAny(beforeAt[:slash], "@?#;") &&
-					isHostValidPort(beforeAt[:slash]) {
-					return false
-				}
-				return true
-			}
-			return false
+			return strings.Contains(rest[:atIdx], ":")
 		}
 		if scheme == "vault" && hasNonPortColonInAuthority(rest) {
 			return true
@@ -179,7 +168,7 @@ func isSecretKeyName(key string) bool {
 	tokens := splitIdentifierTokens(key)
 	for _, tok := range tokens {
 		switch tok {
-		case "password", "passwd", "pwd", "pass", "passphrase", "secret", "secrets",
+		case "password", "passwd", "pwd", "pw", "pass", "passphrase", "secret", "secrets",
 			"token", "tokens", "apikey", "credential", "credentials", "creds",
 			"privatekey", "clientsecret", "signingkey", "accesskey", "secretkey",
 			"authtoken", "bearer", "keystore", "truststore", "encryption", "shutdown":
@@ -331,8 +320,11 @@ func parseVaultURI(val, configKey string) (secretRefSpec, bool) {
 	default:
 		return secretRefSpec{}, false
 	}
-	if idx := strings.IndexByte(afterScheme, '?'); idx >= 0 {
-		afterScheme = afterScheme[:idx]
+	if qIdx := strings.IndexAny(afterScheme, "?;"); qIdx >= 0 {
+		if strings.LastIndexByte(afterScheme, '@') > qIdx {
+			return secretRefSpec{}, false
+		}
+		afterScheme = afterScheme[:qIdx]
 	}
 	hadAt := false
 	if atIdx := strings.LastIndexByte(afterScheme, '@'); atIdx >= 0 {
@@ -340,11 +332,8 @@ func parseVaultURI(val, configKey string) (secretRefSpec, bool) {
 		hadAt = true
 	}
 	clean := strings.TrimSpace(afterScheme)
-	if strings.Contains(clean, "@") || clean == "" {
-		return secretRefSpec{}, false
-	}
 	clean = stripPlaceholderDefaults(clean)
-	if clean == "" || (!hadAt && hasNonPortColonInAuthority(clean)) {
+	if clean == "" || strings.ContainsAny(clean, "=@,\"' \t\n\r") || (!hadAt && hasNonPortColonInAuthority(clean)) {
 		return secretRefSpec{}, false
 	}
 	sanitized := sanitizeField(clean)
@@ -400,22 +389,22 @@ func parseSSMURI(val, configKey string) (secretRefSpec, bool) {
 	switch {
 	case strings.HasPrefix(lower, "ssm://"):
 		clean = strings.TrimPrefix(val[len("ssm://"):], "//")
-		if idx := strings.IndexAny(clean, "?, \t"); idx >= 0 {
-			clean = clean[:idx]
-		}
 	case strings.HasPrefix(lower, "ssm:"):
 		clean = val[len("ssm:"):]
-		if idx := strings.IndexAny(clean, "?, \t"); idx >= 0 {
-			clean = clean[:idx]
-		}
 	case strings.HasPrefix(lower, "arn:aws:ssm:"):
 		clean = val
 		allowColon = true
 	default:
 		return secretRefSpec{}, false
 	}
+	if strings.Contains(clean, "@") {
+		return secretRefSpec{}, false
+	}
+	if idx := strings.IndexAny(clean, "?;"); idx >= 0 {
+		clean = clean[:idx]
+	}
 	clean = stripPlaceholderDefaults(clean)
-	if clean == "" || strings.Contains(clean, "@") || (!allowColon && strings.Contains(clean, ":")) {
+	if clean == "" || strings.ContainsAny(clean, "=@,\"' \t\n\r") || (!allowColon && strings.Contains(clean, ":")) {
 		return secretRefSpec{}, false
 	}
 	sanitized := sanitizeField(clean)
