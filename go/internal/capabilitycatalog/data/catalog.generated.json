@@ -13803,8 +13803,6 @@
       "capability": "terraform_catalog.modules.list",
       "answering_stores": [
         "read_table:terraform_module_declarations",
-        "read_table:ingestion_scopes",
-        "read_table:scope_generations",
         "read_table:resolved_relationships",
         "read_table:relationship_generations"
       ],
@@ -13883,9 +13881,7 @@
     {
       "capability": "terraform_catalog.providers.list",
       "answering_stores": [
-        "read_table:terraform_provider_declarations",
-        "read_table:ingestion_scopes",
-        "read_table:scope_generations"
+        "read_table:terraform_provider_declarations"
       ],
       "display_name": "Terraform Provider Catalog",
       "owner_package": "internal/query/terraform/catalog",

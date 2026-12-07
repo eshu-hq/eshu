@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
+	tfcatalog "github.com/eshu-hq/eshu/go/internal/query/terraform/catalog"
 	"github.com/eshu-hq/eshu/go/internal/serviceintelhttp"
 )
 
@@ -125,6 +126,7 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	reflect.TypeFor[query.SemanticEvidenceHandler]():     factLaneSemanticEvidencePorts,
 	reflect.TypeFor[query.CloudInventoryHandler]():       factLaneCloudInventoryPorts,
 	reflect.TypeFor[queryclouddns.Handler]():             factLaneCloudDNSPorts,
+	reflect.TypeFor[tfcatalog.Handler]():                 factLaneTerraformCatalogPorts,
 	reflect.TypeFor[query.FreshnessHandler]():            factLaneFreshnessPorts,
 	reflect.TypeFor[query.GraphEntityInventoryHandler](): {literal: "GraphEntityInventoryHandler", omitted: map[string]string{"Profile": profileNotAStore}},
 	reflect.TypeFor[query.IncidentHandler]():             {literal: "IncidentHandler", omitted: map[string]string{"Profile": profileNotAStore}},
