@@ -306,6 +306,7 @@ skip this read, because the rows already prove the collector ran.
 | --- | --- | --- | --- | --- |
 | No enabled `security_alert` instance | `not_configured` | `collector_not_configured` | `fallback` | `unavailable` |
 | No enabled target covers the repository | `not_configured` | `repository_outside_target_set` | `fallback` | `unavailable` |
+| Enabled component-hosted satellite, but no decoded target provably covers the repository | `not_configured` | `host_scope_membership_unknown` | `fallback` | `unavailable` |
 | Covering target has no projected generation yet, or its latest projected generation did not collect the repository | `target_incomplete` | `no_committed_generation` | `derived` | `building` |
 | Latest fetch failed terminally, nothing projected before | `target_incomplete` | `terminal_fetch_failure:<class>` | `fallback` | `unavailable` |
 | Latest fetch failed terminally after an earlier projected generation | `target_incomplete` | `terminal_fetch_failure:<class>` | `derived` | `stale` |
@@ -317,6 +318,17 @@ skip this read, because the rows already prove the collector ran.
 provider slug: one with no GitHub repository slug or remote URL and no provider
 facts yet. Nothing proves such a repository is outside every target, so the
 answer never reads `complete`; only the reason is broader than its name.
+`host_scope_membership_unknown` is the satellite variant of that honesty. A
+component-hosted `security_alert` instance stores its configuration as an
+`eshu.component.instance.v1` activation envelope, and a registry-planned
+activation carries no `component_config` targets block, so the decoder marks
+the host-claim scope configured without naming any repository. An anchored or
+scoped-grant read that no decoded target provably covers reports this reason:
+the same `not_configured` state, `fallback` truth, `unavailable` freshness,
+and `missing_collector_completion` cause as the outside-target row, and no
+readiness envelope. The satellite's repository membership lives in its
+activation file, not in its claim, so no read can prove the repository is
+outside it. Adding a claim target does not fix this reason.
 
 Every non-complete row classified from a successful collector-state read sets
 `truth.freshness.cause=missing_collector_completion`, whose next check is

@@ -144,6 +144,133 @@ func TestSecurityAlertSatelliteEnvelopeReadsConfiguredNotNotConfigured(t *testin
 	}
 }
 
+// satelliteEnvelopeForeignBlockTarget is a hand-written static activation
+// document whose component_config block names a scope id the planner never
+// claims: the envelope's host claim is sa-sat-host, but the block target
+// carries sa-block-foreign. The planner writes exactly one work item per
+// activation under the host scope id
+// (internal/coordinator/planner/component/extension/planner.go), and the
+// collector refuses a generation under any other scope
+// (internal/collector/claimed_service_validation.go), so the block target
+// can never be collected.
+const satelliteEnvelopeForeignBlockTarget = `{"schema_version":"eshu.component.instance.v1",` +
+	`"component_id":"dev.eshu.collector.security_alerts",` +
+	`"component_version":"1.2.3","publisher":"eshu-hq",` +
+	`"manifest_digest":"sha256:abc","config_handle":"h",` +
+	`"host":{"source_system":"security_alert","scope":{"id":"sa-sat-host","kind":"security_alert"}},` +
+	`"runtime":{"sdk_protocol":"eshu.collector/v1alpha3","adapter":"oci"},` +
+	`"component_config":{"targets":[{"provider":"github_dependabot","scope":"org",` +
+	`"scope_id":"sa-block-foreign","organization":"example-org",` +
+	`"allowed_repositories":["example-org/example-repo"]}]}}`
+
+// satelliteEnvelopeMixedBlockTargets carries a two-target component_config
+// block: one target for the claimed host scope and one for a foreign scope.
+const satelliteEnvelopeMixedBlockTargets = `{"schema_version":"eshu.component.instance.v1",` +
+	`"component_id":"dev.eshu.collector.security_alerts",` +
+	`"component_version":"1.2.3","publisher":"eshu-hq",` +
+	`"manifest_digest":"sha256:abc","config_handle":"h",` +
+	`"host":{"source_system":"security_alert","scope":{"id":"sa-sat-host","kind":"security_alert"}},` +
+	`"runtime":{"sdk_protocol":"eshu.collector/v1alpha3","adapter":"oci"},` +
+	`"component_config":{"targets":[{"provider":"github_dependabot","scope":"repository",` +
+	`"scope_id":"sa-sat-host","repository":"Example-Org/Example-Repo",` +
+	`"allowed_repositories":["example-org/example-repo"]},` +
+	`{"provider":"github_dependabot","scope":"repository",` +
+	`"scope_id":"sa-sat-foreign","repository":"Example-Org/Foreign-Repo",` +
+	`"allowed_repositories":["example-org/foreign-repo"]}]}}`
+
+// TestSecurityAlertDecoderDropsBlockTargetsOutsideHostClaim is the P2(1)
+// regression: a component_config target whose scope id differs from the
+// envelope's host scope id names a scope no work item can carry, so it must
+// not decode. Only the host-claim target remains, and no anchored read
+// treats the foreign scope as covering.
+func TestSecurityAlertDecoderDropsBlockTargetsOutsideHostClaim(t *testing.T) {
+	t.Parallel()
+
+	targets := decodeSecurityAlertTargets([]string{satelliteEnvelopeForeignBlockTarget})
+	if got := securityAlertTargetScopeIDs(targets, nil, false); !slices.Equal(got, []string{"sa-sat-host"}) {
+		t.Fatalf("unanchored scope ids = %v, want [sa-sat-host]", got)
+	}
+	if got := securityAlertTargetScopeIDs(targets, []string{"example-org/example-repo"}, true); len(got) != 0 {
+		t.Fatalf("anchored scope ids = %v, want none: the foreign block scope is unclaimable", got)
+	}
+}
+
+// TestSecurityAlertDecoderKeepsOnlyHostClaimBlockTarget is the P2(1)
+// two-target regression: of a block naming the claimed host scope and a
+// foreign scope, only the host-scope target decodes. The decoded host-scope
+// target already covers the claim, so no bare host-scope target is added.
+func TestSecurityAlertDecoderKeepsOnlyHostClaimBlockTarget(t *testing.T) {
+	t.Parallel()
+
+	targets := decodeSecurityAlertTargets([]string{satelliteEnvelopeMixedBlockTargets})
+	if got := securityAlertTargetScopeIDs(targets, nil, false); !slices.Equal(got, []string{"sa-sat-host"}) {
+		t.Fatalf("unanchored scope ids = %v, want [sa-sat-host]", got)
+	}
+	if got := securityAlertTargetScopeIDs(targets, []string{"example-org/example-repo"}, true); !slices.Equal(got, []string{"sa-sat-host"}) {
+		t.Fatalf("anchored scope ids = %v, want [sa-sat-host]", got)
+	}
+	if got := securityAlertTargetScopeIDs(targets, []string{"example-org/foreign-repo"}, true); len(got) != 0 {
+		t.Fatalf("anchored scope ids = %v, want none: the foreign block scope is unclaimable", got)
+	}
+}
+
+// TestSecurityAlertHostOnlyEnvelopeAnchoredReportsUnknownMembership is the
+// P2(2) regression: an anchored read over a host-scope-only satellite cannot
+// prove the repository is outside every target — the satellite's repository
+// membership lives in its activation file, not in its claim — so it reports
+// host_scope_membership_unknown, never repository_outside_target_set.
+func TestSecurityAlertHostOnlyEnvelopeAnchoredReportsUnknownMembership(t *testing.T) {
+	t.Parallel()
+
+	const cause = "missing_collector_completion"
+	for route, target := range coverageRoutes(coverageTestRepositoryID) {
+		t.Run(route, func(t *testing.T) {
+			t.Parallel()
+			store := &fakeSecurityAlertCollectionState{configs: []string{satelliteEnvelopeHostOnly}}
+			code, body, resp := serveCoverage(context.Background(), t, coverageTestHandler(store, 0), target)
+			if code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body = %s", code, body)
+			}
+			assertCoverage(t, resp, coverageWant{"not_configured", []string{"host_scope_membership_unknown"}, "fallback", "unavailable", cause, ""})
+			assertNoTargetIdentity(t, body)
+			assertCoverageInvariant(t, resp)
+		})
+	}
+}
+
+// TestSecurityAlertHostOnlyEnvelopeGrantReportsUnknownMembership is the P2(2)
+// scoped-grant regression: a granted repository no decoded target provably
+// covers reads host_scope_membership_unknown while a host-claim satellite is
+// configured — alone and beside a legacy target that covers another grant.
+func TestSecurityAlertHostOnlyEnvelopeGrantReportsUnknownMembership(t *testing.T) {
+	t.Parallel()
+
+	const cause = "missing_collector_completion"
+	cases := []struct {
+		name    string
+		configs []string
+	}{
+		{"host-only satellite", []string{satelliteEnvelopeHostOnly}},
+		{"host-only satellite beside a legacy target", []string{coverageTestRepoTarget, satelliteEnvelopeHostOnly}},
+	}
+	for _, tc := range cases {
+		for route, target := range grantScopeUnanchoredRoutes() {
+			t.Run(tc.name+"/"+route, func(t *testing.T) {
+				t.Parallel()
+				store := &fakeSecurityAlertCollectionState{configs: tc.configs}
+				ctx := grantScopedContext([]string{"repository:r_lonely"}, nil)
+				code, body, resp := serveCoverage(ctx, t, grantScopeHandler(store), target)
+				if code != http.StatusOK {
+					t.Fatalf("status = %d, want 200; body = %s", code, body)
+				}
+				assertCoverage(t, resp, coverageWant{"not_configured", []string{"host_scope_membership_unknown"}, "fallback", "unavailable", cause, ""})
+				assertNoTargetIdentity(t, body)
+				assertCoverageInvariant(t, resp)
+			})
+		}
+	}
+}
+
 // TestSecurityAlertHostOnlyEnvelopeSurfacesBacklog runs the full verdict for
 // the registry-planned (host-only) shape on an unanchored read: outstanding
 // reducer work reads as reducer_backlog, proving the queue state is reached

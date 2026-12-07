@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/scope/org/shard"
 )
 
@@ -74,31 +75,39 @@ func parseSecurityAlertComponentEnvelope(raw string) (securityAlertComponentEnve
 }
 
 // targets decodes the envelope's targets: the component_config block first,
-// then the host claim. Registry-planned satellite activations store no
+// then the host claim. A component-hosted instance gets exactly one work
+// item per activation, claimed under the host scope id
+// (componentExtensionClaimIdentity), and the collector refuses a generation
+// under any other scope (validateClaimedGeneration), so a block target
+// decodes only when its scope id equals the host scope id: any other block
+// scope can never be collected and would pin a healthy satellite at still
+// collecting. Registry-planned satellite activations store no
 // component_config block, so the host scope id alone contributes a bare
-// host-scope target: it names no repository (an anchored read still reports
-// the repository outside the target set), but it marks the scope as
-// configured, so an unanchored read reaches the real per-scope state —
+// host-scope target: it names no repository (an anchored read reports the
+// membership unknown), but it marks the scope as configured, so an
+// unanchored read reaches the real per-scope state —
 // no_committed_generation, reducer_backlog, or dead_lettered_domain —
 // instead of collector_not_configured. A host scope id the collector would
 // refuse contributes nothing, like any other unusable target.
 func (e securityAlertComponentEnvelope) targets() []securityAlertTargetConfig {
+	hostScope := strings.TrimSpace(e.Host.Scope.ID)
 	var out []securityAlertTargetConfig
 	if len(e.ComponentConfig) != 0 {
 		var block securityAlertCollectorConfig
 		if err := json.Unmarshal(e.ComponentConfig, &block); err == nil {
 			for _, target := range block.Targets {
-				if normalized, ok := normalizeSecurityAlertTarget(target); ok {
-					out = append(out, expandSecurityAlertOrgTarget(normalized)...)
+				normalized, ok := normalizeSecurityAlertTarget(target)
+				if !ok || normalized.ScopeID != hostScope {
+					continue
 				}
+				out = append(out, expandSecurityAlertOrgTarget(normalized)...)
 			}
 		}
 	}
-	hostScope := strings.TrimSpace(e.Host.Scope.ID)
 	if hostScope == "" || shard.HasMarker(hostScope) || hasSecurityAlertScopeID(out, hostScope) {
 		return out
 	}
-	return append(out, securityAlertTargetConfig{Scope: "repository", ScopeID: hostScope})
+	return append(out, securityAlertTargetConfig{Scope: "repository", ScopeID: hostScope, HostClaim: true})
 }
 
 // hasSecurityAlertScopeID reports whether any decoded target already covers
@@ -110,4 +119,60 @@ func hasSecurityAlertScopeID(targets []securityAlertTargetConfig, scopeID string
 		}
 	}
 	return false
+}
+
+// securityAlertOutsideTargetsVerdict is the verdict when an enabled instance
+// exists but no target covers the requested repository. It carries no
+// readiness envelope: the collector is configured, only target membership is
+// missing, and coverage.reasons already names that.
+func securityAlertOutsideTargetsVerdict() securityAlertCoverageVerdict {
+	return securityAlertCoverageVerdict{
+		coverageState:  securityAlertCoverageNotConfigured,
+		reasons:        []string{securityAlertReasonRepositoryOutsideTargets},
+		level:          querycontract.TruthLevelFallback,
+		freshness:      querycontract.FreshnessUnavailable,
+		collectorState: securityAlertCollectorStateOutsideTargets,
+		cause:          querycontract.FreshnessCauseMissingCollectorCompletion,
+	}
+}
+
+// securityAlertHostScopeMembershipUnknownVerdict is the verdict when an
+// enabled component-hosted satellite is configured but no decoded target
+// provably covers the requested repository. Same shape as the
+// outside-targets verdict — the stage log keeps the bounded
+// outside_target_set collector state — with a reason that names the
+// unknowable membership instead of asserting it.
+func securityAlertHostScopeMembershipUnknownVerdict() securityAlertCoverageVerdict {
+	return securityAlertCoverageVerdict{
+		coverageState:  securityAlertCoverageNotConfigured,
+		reasons:        []string{securityAlertReasonHostScopeMembershipUnknown},
+		level:          querycontract.TruthLevelFallback,
+		freshness:      querycontract.FreshnessUnavailable,
+		collectorState: securityAlertCollectorStateOutsideTargets,
+		cause:          querycontract.FreshnessCauseMissingCollectorCompletion,
+	}
+}
+
+// securityAlertHasHostClaimTarget reports whether any decoded target is a
+// host-claim synthesis: an enabled satellite whose repository membership no
+// read can prove.
+func securityAlertHasHostClaimTarget(targets []securityAlertTargetConfig) bool {
+	for _, target := range targets {
+		if target.HostClaim {
+			return true
+		}
+	}
+	return false
+}
+
+// securityAlertUncoveredVerdict is the verdict when no decoded target
+// provably covers the requested repositories. A configured host-claim
+// satellite makes that membership unknowable, so the answer reports
+// host_scope_membership_unknown instead of asserting
+// repository_outside_target_set.
+func securityAlertUncoveredVerdict(targets []securityAlertTargetConfig) securityAlertCoverageVerdict {
+	if securityAlertHasHostClaimTarget(targets) {
+		return securityAlertHostScopeMembershipUnknownVerdict()
+	}
+	return securityAlertOutsideTargetsVerdict()
 }

@@ -196,7 +196,7 @@ func (h *Handler) readSecurityAlertCollectionVerdict(
 	slugs := securityAlertRequestedSlugs(repositoryScopeIDs)
 	scopeIDs := securityAlertTargetScopeIDs(targets, slugs, anchored)
 	if len(scopeIDs) == 0 {
-		return securityAlertOutsideTargetsVerdict(), nil
+		return securityAlertUncoveredVerdict(targets), nil
 	}
 	var requestedSlugs []string
 	if anchored {
@@ -253,7 +253,7 @@ func (h *Handler) readSecurityAlertGrantVerdict(
 	}
 	scopeIDs := securityAlertGrantCoveringScopeIDs(targets, slugs)
 	if len(scopeIDs) == 0 {
-		return securityAlertOutsideTargetsVerdict(), nil
+		return securityAlertUncoveredVerdict(targets), nil
 	}
 	states, err := h.SecurityAlertCollectionState.SecurityAlertTargetStates(ctx, scopeIDs, slugs)
 	if err != nil {

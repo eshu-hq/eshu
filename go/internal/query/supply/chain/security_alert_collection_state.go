@@ -42,6 +42,14 @@ const (
 	// scoped token with no grants gets: it authorizes no repository, so no
 	// enabled target covers the requested scope for that caller.
 	securityAlertReasonNoAuthorizedRepositories = "no_authorized_repositories"
+	// securityAlertReasonHostScopeMembershipUnknown marks the empty answer
+	// when an enabled component-hosted satellite is configured but no
+	// decoded target provably covers the requested repository. The
+	// satellite's repository membership lives in its activation file, not
+	// in the host claim query decodes, so the answer cannot prove the
+	// repository is outside every target; repository_outside_target_set
+	// would assert a membership the answer cannot know.
+	securityAlertReasonHostScopeMembershipUnknown = "host_scope_membership_unknown"
 	// securityAlertReasonReducerBacklog marks a collection-healthy empty
 	// answer whose security_alert_reconciliation work is still outstanding
 	// (#8839). securityAlertReasonDeadLetteredDomain marks one whose work is
@@ -84,6 +92,7 @@ func securityAlertCoverageReasons() []string {
 		securityAlertReasonRepositoryOutsideTargets,
 		securityAlertReasonNoCommittedGeneration,
 		securityAlertReasonCollectorStateUnavailable,
+		securityAlertReasonHostScopeMembershipUnknown,
 		securityAlertReasonNoAuthorizedRepositories,
 		securityAlertReasonReducerBacklog,
 		securityAlertReasonDeadLetteredDomain,
@@ -134,6 +143,12 @@ type securityAlertTargetConfig struct {
 	Repository          string   `json:"repository"`
 	Organization        string   `json:"organization"`
 	AllowedRepositories []string `json:"allowed_repositories"`
+	// HostClaim is true when the target is synthesized from a
+	// component-hosted satellite activation's host claim rather than
+	// decoded from a stored targets block. It marks the claimed scope
+	// configured but names no repository, so no read can prove a
+	// repository is outside it. Never serialized; decode leaves it false.
+	HostClaim bool `json:"-"`
 }
 
 type securityAlertCollectorConfig struct {
@@ -326,21 +341,6 @@ func securityAlertCollectorNotConfiguredVerdict() securityAlertCoverageVerdict {
 		freshness:      querycontract.FreshnessUnavailable,
 		collectorState: securityAlertCollectorStateNotConfigured,
 		readiness:      querycontract.CollectorListReadinessStateNotConfigured,
-		cause:          querycontract.FreshnessCauseMissingCollectorCompletion,
-	}
-}
-
-// securityAlertOutsideTargetsVerdict is the verdict when an enabled instance
-// exists but no target covers the requested repository. It carries no
-// readiness envelope: the collector is configured, only target membership is
-// missing, and coverage.reasons already names that.
-func securityAlertOutsideTargetsVerdict() securityAlertCoverageVerdict {
-	return securityAlertCoverageVerdict{
-		coverageState:  securityAlertCoverageNotConfigured,
-		reasons:        []string{securityAlertReasonRepositoryOutsideTargets},
-		level:          querycontract.TruthLevelFallback,
-		freshness:      querycontract.FreshnessUnavailable,
-		collectorState: securityAlertCollectorStateOutsideTargets,
 		cause:          querycontract.FreshnessCauseMissingCollectorCompletion,
 	}
 }

@@ -55,7 +55,12 @@ reported `truth.freshness.state = stale`.
   `repository_outside_target_set` are configuration: add an enabled
   `security_alert` instance or a target that covers the repository. The
   `repository_outside_target_set` reason also covers a repository with no
-  provider slug mapped yet.
+  provider slug mapped yet. `host_scope_membership_unknown` is not
+  configuration you can fix this way: a component-hosted satellite is
+  enabled, but its repository membership is not in its claim, so no read
+  can prove the repository is outside it. Do not add a claim target for
+  this reason; check the satellite's activation file and its per-scope
+  collection state instead.
   `no_committed_generation` is still collecting. `collector_state_unavailable`
   means the state read failed: the stage log's `error_class` is
   `deadline_exceeded` (the 1 s deadline), `bound_exceeded` (more than 64

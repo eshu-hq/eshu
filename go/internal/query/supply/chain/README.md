@@ -244,6 +244,20 @@ data until its next collection activates, so it classifies as nothing
 committed (`collecting`, `no_committed_generation`), never complete. A
 `repositories_total` of 0 is not that marker: an org target whose allowlist
 holds only other owners' repositories stores 0 too.
+A component-hosted security_alert instance stores its configuration as an
+`eshu.component.instance.v1` activation envelope, not raw `{"targets":[...]}`:
+`security_alert_satellite_envelope.go` unwraps the `component_config` targets
+block and marks the host-claim scope configured. A block target decodes only
+when its scope id equals the envelope's host scope id — the single scope the
+planner claims a work item under, and the only scope the collector accepts a
+generation for — so a foreign block scope never pins the answer at still
+collecting. A registry-planned activation carries no block, so its host scope
+alone contributes a bare host-claim target: it names no repository, and an
+anchored or scoped-grant read it cannot provably cover reports
+`host_scope_membership_unknown` (fallback truth, unavailable freshness,
+`missing_collector_completion`, no readiness envelope) instead of asserting
+`repository_outside_target_set`, whose documented "add a covering target"
+remedy cannot work for a satellite whose allowlist is not in its claim.
 The read runs as stage `security_alert_collection_state`, whose completion log
 carries `coverage_state`, `coverage_reason`, and `collector_state`, and it
 increments `eshu_dp_query_security_alert_empty_answers_total`. Pages with rows
