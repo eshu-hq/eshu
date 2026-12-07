@@ -57,10 +57,20 @@ flowchart TB
 - `AddressedRow` (`candidate.go:51`) — joined per-address input.
 - `BuildCandidates` (`candidate.go:73`) — emits one
   `model.Candidate` per drifted address with cross-scope `EvidenceAtom`s.
-- `AllowlistFor` (`attribute_allowlist.go:13`),
-  `AllowlistResourceTypes` (`attribute_allowlist.go:22`) — attribute allowlist
-  surface delegating to `terraformstate/v1.DriftAllowlistFor` /
-  `DriftAllowlistResourceTypes`.
+- `AllowlistFor` (`attribute_allowlist.go:28`),
+  `AllowlistResourceTypes` (`attribute_allowlist.go:41`) — attribute allowlist
+  surface for the 14 managed Terraform resource types, delegating to
+  `terraformstate/v1.DriftAllowlistFor` / `DriftAllowlistResourceTypes` while
+  returning `nil` for `"data."`-prefixed keys and excluding them from
+  `AllowlistResourceTypes`. `terraformstate/v1.DriftAllowlistFor` carries
+  those 14 managed types (consumed by both `eshu-collector-terraform-state`
+  and `tfconfigstate.Classify`, which compares managed `terraform_resources`
+  config rows against state rows) plus 1 data-source entry
+  (`data.aws_lb_target_group`) consumed exclusively by
+  `eshu-collector-terraform-state` (`mode == "data"`) for cross-stack state
+  correlation (#12307); `tfconfigstate.Classify` does not load
+  `terraform_data_sources` and therefore fires config-vs-state attribute drift
+  only on the 14 managed resource types.
 - `EvidenceTypeDriftAddress`, `EvidenceTypeDriftKind`,
   `EvidenceTypeConfigResource`, `EvidenceTypeStateResource`,
   `EvidenceTypePriorStateResource`, `EvidenceKeyAddress`,
@@ -120,8 +130,11 @@ paths) out of label space — those live in `slog` log keys instead.
 - Add a new resource type: extend `driftAttributeAllowlist` in the contracts
   module (`terraformstate/v1/drift_allowlist.go`) and mirror it to
   `sdk/go/factschema/terraformstate/v1/drift_allowlist.go`; `attribute_allowlist.go`
-  delegates directly to `tfstatev1.DriftAllowlistFor`. The fixture corpus does
-  not need to grow unless the new type exposes a new attribute-comparison shape.
+  delegates directly to `tfstatev1.DriftAllowlistFor` for managed resource
+  types (while filtering `"data."`-prefixed entries, which remain
+  satellite-only because `Classify` does not load `terraform_data_sources`).
+  The fixture corpus does not need to grow unless the new type exposes a new
+  attribute-comparison shape.
 - Add a new drift kind: extend the `DriftKind` enum, add a classifier
   function, slot it into `Classify`, and add positive/negative/ambiguous
   fixtures under `testdata/<new_kind>/`.
@@ -141,10 +154,13 @@ paths) out of label space — those live in `slog` log keys instead.
 
 ## Known limitations (v1)
 
-- Only the resource types in the contracts-owned drift allowlist
-  (`terraformstate/v1.DriftAllowlistResourceTypes`, delegated via
-  `attribute_allowlist.go`) are covered for attribute_drift. Other types fall
-  through silently.
+- Only the 14 managed resource types in the contracts-owned drift allowlist
+  (`terraformstate/v1.DriftAllowlistResourceTypes`, filtered via
+  `attribute_allowlist.go`) are covered for `attribute_drift`. Data-source
+  entries such as `data.aws_lb_target_group` are consumed exclusively by
+  `eshu-collector-terraform-state` (`mode == "data"`) for cross-stack state
+  correlation (#12307) because `tfconfigstate.Classify` does not load
+  `terraform_data_sources`. Other types fall through silently.
 - No graph projection of drift nodes until a current relationship-mapping
   contract and query surface exist.
 - No state-to-cloud ARN joins (blocked by issue #48).

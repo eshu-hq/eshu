@@ -5,10 +5,22 @@ package v1
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 )
+
+var forbiddenSensitiveJSONTokens = []string{
+	"secret",
+	"token",
+	"password",
+	"credential",
+	"api_key",
+	"raw_expression",
+	"log_body",
+	"header_value",
+}
 
 func TestCloudflareV1StructsJSONRoundTripAndNoSensitiveTags(t *testing.T) {
 	t.Parallel()
@@ -19,8 +31,9 @@ func TestCloudflareV1StructsJSONRoundTripAndNoSensitiveTags(t *testing.T) {
 	i64Ptr := func(v int64) *int64 { return &v }
 
 	cases := []struct {
-		name string
-		val  any
+		name              string
+		val               any
+		wantVisitedNested []reflect.Type
 	}{
 		{
 			name: "Zone",
@@ -45,6 +58,7 @@ func TestCloudflareV1StructsJSONRoundTripAndNoSensitiveTags(t *testing.T) {
 				Phase: "http_request_firewall_managed", ActionCounts: map[string]int32{"block": 2},
 				RuleSummaries: []WAFRuleSummary{{RuleID: "r-1", Action: "block", Enabled: true}},
 			},
+			wantVisitedNested: []reflect.Type{reflect.TypeOf(WAFRuleSummary{})},
 		},
 		{
 			name: "EdgeRule",
@@ -83,8 +97,8 @@ func TestCloudflareV1StructsJSONRoundTripAndNoSensitiveTags(t *testing.T) {
 		},
 	}
 
-	forbiddenTokens := []string{"secret", "token", "password", "credential", "api_key", "raw_expression", "log_body", "header_value"}
 	for _, tc := range cases {
+		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -100,15 +114,85 @@ func TestCloudflareV1StructsJSONRoundTripAndNoSensitiveTags(t *testing.T) {
 				t.Fatalf("round-trip mismatch:\ngot:  %#v\nwant: %#v", ptr.Elem().Interface(), tc.val)
 			}
 
-			typ := reflect.TypeOf(tc.val)
-			for i := 0; i < typ.NumField(); i++ {
-				tag := strings.ToLower(typ.Field(i).Tag.Get("json"))
-				for _, bad := range forbiddenTokens {
-					if strings.Contains(tag, bad) {
-						t.Fatalf("struct %s field %s has forbidden json tag token %q (%q)", tc.name, typ.Field(i).Name, bad, tag)
-					}
+			visited := map[reflect.Type]bool{}
+			violations := findSensitiveJSONTags(reflect.TypeOf(tc.val), tc.name, forbiddenSensitiveJSONTokens, visited)
+			if len(violations) > 0 {
+				t.Fatalf("forbidden json tags found:\n%s", strings.Join(violations, "\n"))
+			}
+			if !visited[reflect.TypeOf(tc.val)] {
+				t.Fatalf("root struct %s was not visited", tc.name)
+			}
+			for _, nested := range tc.wantVisitedNested {
+				if !visited[nested] {
+					t.Fatalf("nested struct %s was not visited while walking %s", nested.Name(), tc.name)
 				}
 			}
 		})
 	}
+}
+
+// TestFindSensitiveJSONTagsRecursiveSensitivity proves the recursive walker
+// descends through slices, pointers, arrays, and maps (including cyclic
+// references) and catches forbidden tags on nested structs rather than
+// skipping them silently.
+func TestFindSensitiveJSONTagsRecursiveSensitivity(t *testing.T) {
+	t.Parallel()
+
+	type badLeaf struct {
+		RawExpr string `json:"raw_expression"`
+	}
+	type badMapVal struct {
+		APIKey string `json:"api_key"`
+	}
+	type container struct {
+		SlicePtrs []*badLeaf           `json:"items"`
+		Arr       [1]*badLeaf          `json:"arr"`
+		ByName    map[string]badMapVal `json:"by_name"`
+		Self      *container           `json:"self,omitempty"`
+	}
+
+	visited := map[reflect.Type]bool{}
+	violations := findSensitiveJSONTags(reflect.TypeOf(container{}), "container", forbiddenSensitiveJSONTokens, visited)
+	if !visited[reflect.TypeOf(badLeaf{})] {
+		t.Fatal("expected recursive walker to visit badLeaf through slice/pointer")
+	}
+	if !visited[reflect.TypeOf(badMapVal{})] {
+		t.Fatal("expected recursive walker to visit badMapVal through map value")
+	}
+	if len(violations) != 2 {
+		t.Fatalf("got %d violations (%v), want 2 (badLeaf.RawExpr and badMapVal.APIKey)", len(violations), violations)
+	}
+}
+
+func findSensitiveJSONTags(typ reflect.Type, path string, forbidden []string, visited map[reflect.Type]bool) []string {
+	for typ.Kind() == reflect.Pointer || typ.Kind() == reflect.Slice || typ.Kind() == reflect.Array {
+		typ = typ.Elem()
+	}
+	if typ.Kind() == reflect.Map {
+		var out []string
+		out = append(out, findSensitiveJSONTags(typ.Key(), path+".<key>", forbidden, visited)...)
+		out = append(out, findSensitiveJSONTags(typ.Elem(), path+".<val>", forbidden, visited)...)
+		return out
+	}
+	if typ.Kind() != reflect.Struct {
+		return nil
+	}
+	if visited[typ] {
+		return nil
+	}
+	visited[typ] = true
+
+	var violations []string
+	for i := 0; i < typ.NumField(); i++ {
+		field := typ.Field(i)
+		fieldPath := path + "." + field.Name
+		tag := strings.ToLower(field.Tag.Get("json"))
+		for _, bad := range forbidden {
+			if strings.Contains(tag, bad) {
+				violations = append(violations, fmt.Sprintf("struct field %s has forbidden json tag token %q (%q)", fieldPath, bad, tag))
+			}
+		}
+		violations = append(violations, findSensitiveJSONTags(field.Type, fieldPath, forbidden, visited)...)
+	}
+	return violations
 }

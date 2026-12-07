@@ -32,7 +32,8 @@ const attributePromotionValueSizeCapBytes = 512
 // resource's TerraformResource graph node.
 //
 // This is deliberately NOT the same list as
-// internal/correlation/drift/tfconfigstate.attributeAllowlist, even though
+// internal/correlation/drift/tfconfigstate.AllowlistFor (delegating to
+// terraformstate/v1.DriftAllowlistFor), even though
 // both start from Phase 1's operator-meaningful attribute set. The drift
 // allowlist only ever COMPARES two ResourceRow.Attributes values in memory
 // to emit a boolean drift signal; the compared value is never written

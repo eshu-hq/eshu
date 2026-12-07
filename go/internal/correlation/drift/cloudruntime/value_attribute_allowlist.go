@@ -17,7 +17,8 @@ import "sort"
 // (AWS returns "ami_id", Terraform declares "ami"), so the decoders in
 // go/internal/storage/postgres normalize both onto this allowlist's key
 // before ClassifyValueDrift ever runs a comparison. See
-// go/internal/correlation/drift/tfconfigstate.attributeAllowlist for the
+// go/internal/correlation/drift/tfconfigstate.AllowlistFor (delegating to
+// terraformstate/v1.DriftAllowlistFor) for the
 // sibling config-vs-state allowlist this mirrors; that allowlist compares
 // Terraform config against Terraform state, this one compares the observed
 // AWS runtime resource against Terraform state.

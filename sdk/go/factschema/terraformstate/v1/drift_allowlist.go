@@ -32,18 +32,26 @@ import "sort"
 // Tags are intentionally omitted here because Terraform state tags and
 // tags_all flow through the dedicated terraform_state_tag_observation path.
 //
-// Consumers (once the host/satellite follow-ups land):
-//   - Host classifier: go/internal/correlation/drift/tfconfigstate AllowlistFor
-//     will delegate to DriftAllowlistFor so the compared set cannot drift from
-//     this contract; until then the core table remains authoritative.
-//   - Extracted satellites (eshu-collector-terraform-state) will emit
-//     allowlist-only and fail-closed — a resource type with no entry emits no
-//     attributes, and only the listed leaf paths are emitted, re-nested in
-//     the shape the drift evidence loader flattens. The satellite additionally
-//     intersects this list with its hard-sensitive deny list (aws_iam_policy
-//     policy is allowlisted here but never emitted there); the classifier
-//     skips absent state values, so that exclusion is a documented coverage
-//     gap, not false drift.
+// Consumers:
+//   - Managed resource types (14 entries): consumed by BOTH
+//     eshu-collector-terraform-state and go/internal/correlation/drift/tfconfigstate.Classify
+//     (via tfconfigstate.AllowlistFor), which compares managed
+//     terraform_resources config rows against state rows.
+//   - Data-source entries (1 entry: "data.aws_lb_target_group"): consumed
+//     exclusively by eshu-collector-terraform-state (mode == "data") for
+//     cross-stack state correlation (#12307). tfconfigstate.Classify does not
+//     load terraform_data_sources and therefore fires config-vs-state
+//     attribute_drift only on the 14 managed resource types (tfconfigstate
+//     returns nil for "data."-prefixed keys and excludes them from
+//     tfconfigstate.AllowlistResourceTypes).
+//   - Extracted satellites (eshu-collector-terraform-state) emit
+//     allowlist-only and fail-closed across all 15 entries — a resource type
+//     with no entry emits no attributes, and only the listed leaf paths are
+//     emitted, re-nested in the shape the drift evidence loader flattens. The
+//     satellite additionally intersects this list with its hard-sensitive deny
+//     list (aws_iam_policy policy is allowlisted here but never emitted there);
+//     the classifier skips absent state values, so that exclusion is a
+//     documented coverage gap, not false drift.
 //
 // Promotion to a versioned data file lives in a follow-up ADR.
 var driftAttributeAllowlist = map[string][]string{
@@ -180,9 +188,16 @@ var driftAttributeAllowlist = map[string][]string{
 }
 
 // DriftAllowlistFor returns the ordered leaf dot-path drift allowlist for one
-// Terraform resource type. For Terraform data sources (mode == "data"), callers
+// Terraform resource type. The table carries 14 managed resource types
+// (consumed by both eshu-collector-terraform-state and tfconfigstate.Classify,
+// which compares managed terraform_resources config rows against state rows)
+// plus 1 data-source entry ("data.aws_lb_target_group") consumed exclusively
+// by eshu-collector-terraform-state (mode == "data") for cross-stack state
+// correlation (#12307). For Terraform data sources (mode == "data"), callers
 // MUST pass "data." + resourceType (for example, "data.aws_lb_target_group");
 // bare resourceType names match managed resources (mode == "managed") only.
+// tfconfigstate.Classify does not load terraform_data_sources and therefore
+// fires config-vs-state attribute_drift only on the 14 managed resource types.
 // Returns nil when the type has no entry — attribute_drift cannot fire for
 // such resources, and satellites must emit no attributes for them.
 func DriftAllowlistFor(resourceType string) []string {

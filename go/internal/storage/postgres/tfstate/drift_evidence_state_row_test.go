@@ -173,7 +173,8 @@ func TestFlattenStateAttributesNilLoggerDoesNotPanic(t *testing.T) {
 // A redaction marker is a map, and flattenStateAttributes recurses into maps, so
 // a redacted `ami` becomes three dotted leaves -- `ami.marker`, `ami.reason`,
 // `ami.source` -- and the literal `ami` key vanishes. `aws_instance.ami` is in
-// tfconfigstate.attributeAllowlist, the same attribute this branch's cloudruntime
+// tfconfigstate.AllowlistFor (terraformstate/v1.DriftAllowlistFor), the same
+// attribute this branch's cloudruntime
 // regression targets.
 //
 // Today that is ACCIDENTALLY safe: classifyAttributeDrift skips the attribute
