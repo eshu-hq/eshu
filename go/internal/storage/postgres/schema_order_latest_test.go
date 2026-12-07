@@ -474,4 +474,9 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// for active SSM host application name/prefix and instance_id lookups.
 	"fact_records_aws_ssm_host_app_name_lookup_idx",
 	"fact_records_aws_ssm_host_instance_lookup_idx",
+	// Migration 460 (#12222, PRRT_kwDOSU-uHM7AximS) adds the concurrent
+	// composite keyset index dns_records_current_scope_keyset_idx on
+	// dns_records_current (scope_id, normalized_record_name, record_type,
+	// hosted_zone_id, record_uid).
+	"dns_records_current_scope_keyset_idx",
 }

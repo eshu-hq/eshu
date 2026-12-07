@@ -138,6 +138,28 @@ func assertPlanUsesAnyIndex(t *testing.T, label string, plan map[string]any, can
 	}
 }
 
+func assertPlanNoNodeTypes(t *testing.T, label string, plan map[string]any, forbidden ...string) {
+	t.Helper()
+	walkJSONPlan(plan, func(node map[string]any) {
+		nodeType, _ := node["Node Type"].(string)
+		if slices.Contains(forbidden, nodeType) {
+			raw, _ := json.Marshal(plan)
+			t.Errorf("%s unexpectedly used forbidden node type %q: %s", label, nodeType, raw)
+		}
+	})
+}
+
+func assertPlanExcludesIndexes(t *testing.T, label string, plan map[string]any, forbidden ...string) {
+	t.Helper()
+	walkJSONPlan(plan, func(node map[string]any) {
+		idx, _ := node["Index Name"].(string)
+		if idx != "" && slices.Contains(forbidden, idx) {
+			raw, _ := json.Marshal(plan)
+			t.Errorf("%s unexpectedly scanned forbidden index %q: %s", label, idx, raw)
+		}
+	})
+}
+
 func assertMaxRowsRemovedByFilter(t *testing.T, label, relation string, plan map[string]any, maxRemoved int) {
 	t.Helper()
 	var totalRemoved float64
@@ -508,18 +530,18 @@ VALUES ($1, $2, $3, 'aws_resource', $4, 'aws', $4, $5, $5, jsonb_build_object('a
 	logExplainText("keyset_page", q4, a4...)
 	assertPlanUsesAnyIndex(t, "keyset_page", p4, "dns_records_current_keyset_idx", "dns_records_current_pkey")
 
-	// Scoped caller EXPLAIN + warm latency (1 of 24 scopes, 100 of 2,400 rows):
-	// both first page and keyset cursor page must stay anchored on a scope-selective
-	// index rather than walking unrelated scopes in the global keyset index.
+	// Scoped caller EXPLAIN + warm latency (1 of 24 scopes, 100 of 2,400 rows,
+	// page size 25): both first page and keyset cursor page must stay anchored
+	// on dns_records_current_scope_keyset_idx without BitmapAnd or in-memory Sort.
 	const singleSmallScope = "aws:111122220005:us-east-1:route53"
 	scopedFilter := clouddns.Filter{
 		AllScopes:       false,
 		AllowedScopeIDs: []string{singleSmallScope},
-		Limit:           50,
+		Limit:           25,
 	}
 	scopedPage1, err := reader.ReadDNSRecords(ctx, scopedFilter)
-	if err != nil || len(scopedPage1.Records) != 50 || !scopedPage1.Truncated || scopedPage1.NextCursor == "" {
-		t.Fatalf("scoped first page ReadDNSRecords = (len=%d truncated=%v cursor=%q err=%v), want 50 truncated with cursor",
+	if err != nil || len(scopedPage1.Records) != 25 || !scopedPage1.Truncated || scopedPage1.NextCursor == "" {
+		t.Fatalf("scoped first page ReadDNSRecords = (len=%d truncated=%v cursor=%q err=%v), want 25 truncated with cursor",
 			len(scopedPage1.Records), scopedPage1.Truncated, scopedPage1.NextCursor, err)
 	}
 	scopedCursor, err := clouddns.DecodeCursor(scopedPage1.NextCursor)
@@ -534,7 +556,9 @@ VALUES ($1, $2, $3, 'aws_resource', $4, 'aws', $4, $5, $5, jsonb_build_object('a
 	pScoped1, _ := explainDNSJSON(t, ctx, db, "scoped_first_page", qScoped1, aScoped1...)
 	logExplainText("scoped_first_page", qScoped1, aScoped1...)
 	assertNoRelationSeqScan(t, "scoped_first_page", "dns_records_current", pScoped1)
-	assertPlanUsesAnyIndex(t, "scoped_first_page", pScoped1, "dns_records_current_pkey", "dns_records_current_scope_keyset_idx")
+	assertPlanUsesAnyIndex(t, "scoped_first_page", pScoped1, "dns_records_current_scope_keyset_idx")
+	assertPlanNoNodeTypes(t, "scoped_first_page", pScoped1, "BitmapAnd", "Sort")
+	assertPlanExcludesIndexes(t, "scoped_first_page", pScoped1, "dns_records_current_keyset_idx")
 	assertMaxRowsRemovedByFilter(t, "scoped_first_page", "dns_records_current", pScoped1, perScope)
 
 	qScoped2, aScoped2, err := clouddns.BuildReadDNSRecordsSQLForTest(scopedFilter, &scopedCursor)
@@ -544,7 +568,9 @@ VALUES ($1, $2, $3, 'aws_resource', $4, 'aws', $4, $5, $5, jsonb_build_object('a
 	pScoped2, _ := explainDNSJSON(t, ctx, db, "scoped_cursor_page", qScoped2, aScoped2...)
 	logExplainText("scoped_cursor_page", qScoped2, aScoped2...)
 	assertNoRelationSeqScan(t, "scoped_cursor_page", "dns_records_current", pScoped2)
-	assertPlanUsesAnyIndex(t, "scoped_cursor_page", pScoped2, "dns_records_current_pkey", "dns_records_current_scope_keyset_idx")
+	assertPlanUsesAnyIndex(t, "scoped_cursor_page", pScoped2, "dns_records_current_scope_keyset_idx")
+	assertPlanNoNodeTypes(t, "scoped_cursor_page", pScoped2, "BitmapAnd", "Sort")
+	assertPlanExcludesIndexes(t, "scoped_cursor_page", pScoped2, "dns_records_current_keyset_idx")
 	assertMaxRowsRemovedByFilter(t, "scoped_cursor_page", "dns_records_current", pScoped2, perScope)
 
 	pSib, _ := explainDNSJSON(t, ctx, db, "loadActiveAWSAccountResources", clouddns.LoadActiveAWSAccountResourcesSQLForTest, "111122220005", array.StringArray(clouddns.AWSRelevantResourceTypesForTest))
@@ -573,7 +599,7 @@ VALUES ($1, $2, $3, 'aws_resource', $4, 'aws', $4, $5, $5, jsonb_build_object('a
 	for i := 0; i < 25; i++ {
 		start := time.Now()
 		res, rErr := reader.ReadDNSRecords(ctx, scopedFilter)
-		if rErr != nil || len(res.Records) != 50 || !res.Truncated {
+		if rErr != nil || len(res.Records) != 25 || !res.Truncated {
 			t.Fatalf("warm scoped first page read %d: len=%d truncated=%v err=%v", i, len(res.Records), res.Truncated, rErr)
 		}
 		scopedFirstDurations = append(scopedFirstDurations, time.Since(start))
@@ -592,7 +618,7 @@ VALUES ($1, $2, $3, 'aws_resource', $4, 'aws', $4, $5, $5, jsonb_build_object('a
 	for i := 0; i < 25; i++ {
 		start := time.Now()
 		res, rErr := reader.ReadDNSRecords(ctx, scopedCursorFilter)
-		if rErr != nil || len(res.Records) != 50 || res.Truncated {
+		if rErr != nil || len(res.Records) != 25 || !res.Truncated {
 			t.Fatalf("warm scoped cursor page read %d: len=%d truncated=%v err=%v", i, len(res.Records), res.Truncated, rErr)
 		}
 		scopedCursorDurations = append(scopedCursorDurations, time.Since(start))

@@ -538,9 +538,11 @@ import (
 // 457 (#12307) adds fact_records_tfstate_tag_observation_keyset_idx (482 = 481 + 1).
 // 458-459 (#12310) add fact_records_aws_ssm_host_app_name_lookup_idx and
 // fact_records_aws_ssm_host_instance_lookup_idx (484 = 482 + 2).
+// 460 (#12222, PRRT_kwDOSU-uHM7AximS) adds dns_records_current_scope_keyset_idx
+// concurrently on dns_records_current (scope_id, normalized_record_name, record_type, hosted_zone_id, record_uid) (485 = 484 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "e94bdf20bbfac9138f8a362c39c0ea7d4f6dd609a1ea732728f5f4d8919c6229"
-	goldenBootstrapDefinitionsCount  = 484
+	goldenBootstrapDefinitionsDigest = "2a1ba59b56864bde490e032850381762c4647c258c8d6e8ce738b50f6521f1bc"
+	goldenBootstrapDefinitionsCount  = 485
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

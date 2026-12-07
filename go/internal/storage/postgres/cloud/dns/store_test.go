@@ -321,4 +321,21 @@ func TestStoreNormalizesUnfingerprintedTargetsPreservesFingerprintsAndChecksAzur
 	if err != nil || len(anyProvArgs) < 3 || anyProvArgs[0] != "Sub-Upper-Case" || anyProvArgs[1] != "sub-upper-case" {
 		t.Fatalf("any-provider AccountID filter = (%v, %v, %s)", anyProvArgs, err, anyProvSQL)
 	}
+
+	singleScopeSQL, singleScopeArgs, err := BuildReadDNSRecordsSQLForTest(Filter{
+		AllowedScopeIDs: []string{"aws:1:us-east-1:route53", "aws:1:us-east-1:route53"}, Limit: 10,
+	}, nil)
+	if err != nil || !strings.Contains(singleScopeSQL, "AND r.scope_id = $1") || strings.Contains(singleScopeSQL, "ANY($1") {
+		t.Fatalf("single-scope filter should use scalar equality, got SQL:\n%s", singleScopeSQL)
+	}
+	if len(singleScopeArgs) != 2 || singleScopeArgs[0] != "aws:1:us-east-1:route53" {
+		t.Fatalf("single-scope args = %v, want [aws:1:us-east-1:route53 11]", singleScopeArgs)
+	}
+
+	multiScopeSQL, _, err := BuildReadDNSRecordsSQLForTest(Filter{
+		AllowedScopeIDs: []string{"aws:1:us-east-1:route53", "aws:2:us-east-1:route53"}, Limit: 10,
+	}, nil)
+	if err != nil || !strings.Contains(multiScopeSQL, "AND r.scope_id = ANY($1::text[])") {
+		t.Fatalf("multi-scope filter should use ANY($1::text[]), got SQL:\n%s", multiScopeSQL)
+	}
 }

@@ -761,6 +761,9 @@ var migrationShippedChecksums = map[string]string{
 	// fact_records for active SSM host application name/prefix and instance_id lookups.
 	"458_fact_records_aws_ssm_host_app_name_lookup_idx.sql": "dc99b3aabc31d040c73da60b1f4561bed1bd5aefde044f934582ee6c5ba5d5ba",
 	"459_fact_records_aws_ssm_host_instance_lookup_idx.sql": "f23c5525e893a46eacf080244c0d3bfae4af28e285f3b9beb9177fabb3f44ab1",
+	// Migration 460 (#12222, PRRT_kwDOSU-uHM7AximS) adds the concurrent
+	// scope-leading keyset index dns_records_current_scope_keyset_idx.
+	"460_dns_records_current_scope_keyset_idx.sql": "9b2096c79ae14c037f4fa2c64ec95981ffc1274712aa6807d6f48fd3f84b801c",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition
