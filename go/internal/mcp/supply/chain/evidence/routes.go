@@ -5,6 +5,7 @@ package supplychainevidencetools
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
 )
@@ -42,11 +43,12 @@ func vulnerabilityScannerReadContractRequest(args routecontract.Arguments) route
 }
 
 // advisoryEvidenceRequest maps list_advisory_evidence to its bounded,
-// keyset-paged route. limit defaults to 10 and detail defaults to "summary";
-// any non-empty detail is forwarded verbatim so the HTTP handler validates it.
+// keyset-paged route. limit defaults to 10 and detail defaults to "summary"
+// when absent or whitespace-only; any non-blank detail is forwarded verbatim so
+// the HTTP handler validates it.
 func advisoryEvidenceRequest(args routecontract.Arguments) routecontract.Request {
 	detail := args.String("detail")
-	if detail == "" {
+	if strings.TrimSpace(detail) == "" {
 		detail = "summary"
 	}
 	return routecontract.Request{Method: "GET", Path: "/api/v0/supply-chain/advisories/evidence", Query: map[string]string{

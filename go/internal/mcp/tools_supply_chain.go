@@ -182,7 +182,7 @@ func supplyChainTools() []ToolDefinition {
 					},
 					"detail": map[string]any{
 						"type":        "string",
-						"description": "Response detail projection: summary (default) returns canonical IDs, counts, source/EPSS/KEV rollups, and disagreements without bulky nested arrays; handles adds full EPSS/KEV plus projected, 20-item-capped source/package/product/reference/fact handles; full returns complete EvidenceRow payloads.",
+						"description": "Response detail projection: summary (default) returns canonical IDs, counts, source/EPSS/KEV rollups, and disagreements without bulky nested arrays; handles adds full EPSS/KEV, projected source handles, and 20-item-capped package/product/reference/fact handles; full returns complete EvidenceRow payloads.",
 						"enum":        []string{"summary", "handles", "full"},
 						"default":     "summary",
 					},

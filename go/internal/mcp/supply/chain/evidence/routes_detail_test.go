@@ -19,10 +19,12 @@ func TestRouteDefaultsAndForwardsAdvisoryEvidenceDetail(t *testing.T) {
 	}{
 		{name: "absent", detail: nil, want: "summary"},
 		{name: "empty", detail: "", want: "summary"},
+		{name: "whitespace-only", detail: " \t\n ", want: "summary"},
 		{name: "non-string", detail: 42, want: "summary"},
 		{name: "explicit summary", detail: "summary", want: "summary"},
 		{name: "explicit handles", detail: "handles", want: "handles"},
 		{name: "explicit full", detail: "full", want: "full"},
+		{name: "padded value forwarded verbatim", detail: " summary ", want: " summary "},
 		{name: "invalid forwarded verbatim", detail: "invalid", want: "invalid"},
 	} {
 		args := routecontract.Arguments{"cve_id": "CVE-2026-0001"}

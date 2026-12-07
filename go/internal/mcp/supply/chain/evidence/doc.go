@@ -14,8 +14,8 @@
 // request paths, and query keys stable.
 //
 // The family is deliberately asymmetric. list_advisory_evidence pages with
-// limit defaulting to 10 and detail defaulting to "summary" (forwarding any
-// non-empty detail verbatim for HTTP validation);
+// limit defaulting to 10 and detail defaulting to "summary" when absent or
+// blank (forwarding any non-blank detail verbatim for HTTP validation);
 // list_sbom_attestation_attachments pages and defaults limit to 50;
 // get_sbom_attestation_attachment_inventory also pages but defaults limit to
 // 100, defaults offset to 0, and substitutes "attachment_status" for an

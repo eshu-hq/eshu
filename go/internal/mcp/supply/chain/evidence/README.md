@@ -57,7 +57,7 @@ the shared API request duration and error metrics.
 - `get_sbom_attestation_attachment_inventory` substitutes `"attachment_status"`
   for an absent or empty `group_by`. No sibling route reads `group_by` at all.
 - `list_advisory_evidence` defaults `detail` to `"summary"` when absent or
-  empty (forwarding any non-empty `detail` verbatim so the HTTP handler
+  blank (forwarding any non-blank `detail` verbatim so the HTTP handler
   rejects invalid modes) and defaults `limit` to 10 so default pages fit the
   MCP response budget. No sibling route reads `detail`.
 - `limit` defaults to 10 on `list_advisory_evidence`, 50 on
