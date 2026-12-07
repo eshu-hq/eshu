@@ -193,6 +193,7 @@ func (s *PostgresCloudResourceListStore) applyCloudResourceSummaryOriginOverride
 		counts[g.Key] = g.Count
 	}
 	lastUID := ""
+	overrideExhausted := false
 	for b := 0; b < cloudOriginMaxBatches; b++ {
 		batch, nextLast, err := s.queryLatestOriginOverrideBatch(
 			ctx, lastUID, filter.Provider, filter.ResourceType, filter.AccountID,
@@ -202,6 +203,7 @@ func (s *PostgresCloudResourceListStore) applyCloudResourceSummaryOriginOverride
 			return CloudResourceSummary{}, err
 		}
 		if len(batch) == 0 {
+			overrideExhausted = true
 			break
 		}
 		uids := make([]string, 0, len(batch))
@@ -235,6 +237,7 @@ func (s *PostgresCloudResourceListStore) applyCloudResourceSummaryOriginOverride
 			}
 		}
 		if len(batch) < cloudOriginOverrideBatchSize {
+			overrideExhausted = true
 			break
 		}
 		lastUID = nextLast
@@ -255,8 +258,8 @@ func (s *PostgresCloudResourceListStore) applyCloudResourceSummaryOriginOverride
 		}
 		return groups[i].Key < groups[j].Key
 	})
-	truncated := len(groups) > fetchLimit
-	if truncated {
+	truncated := len(groups) > fetchLimit || !overrideExhausted
+	if len(groups) > fetchLimit {
 		groups = groups[:fetchLimit]
 	}
 	return CloudResourceSummary{Total: total, Groups: groups, Truncated: truncated}, nil

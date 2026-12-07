@@ -153,8 +153,11 @@ func hydrateCloudResourceGraphOwnership(
 	if len(missingUIDs) == 0 {
 		return nil
 	}
+	if access.Scoped() && len(access.GrantedRepositoryIDs()) == 0 {
+		return nil
+	}
 
-	repoByUID, err := queryWorkloadInstanceCloudResourceRepos(ctx, graph, missingUIDs)
+	repoByUID, err := queryWorkloadInstanceCloudResourceRepos(ctx, graph, missingUIDs, access)
 	if err != nil {
 		return err
 	}
@@ -186,7 +189,7 @@ func hydrateCloudResourceGraphOwnership(
 		return nil
 	}
 
-	repoByAddr, err := queryStateResourceConfigRepos(ctx, graph, remainingAddrs)
+	repoByAddr, err := queryStateResourceConfigRepos(ctx, graph, remainingAddrs, access)
 	if err != nil {
 		return err
 	}
@@ -197,7 +200,7 @@ func hydrateCloudResourceGraphOwnership(
 		}
 	}
 	if len(matchAddrs) > 0 {
-		matchedRepos, err := queryStateMatchCloudResourceRepos(ctx, graph, matchAddrs)
+		matchedRepos, err := queryStateMatchCloudResourceRepos(ctx, graph, matchAddrs, access)
 		if err != nil {
 			return err
 		}
@@ -217,51 +220,126 @@ func hydrateCloudResourceGraphOwnership(
 	return nil
 }
 
-func queryWorkloadInstanceCloudResourceRepos(ctx context.Context, graph GraphQuery, uids []string) (map[string]string, error) {
-	cypher := "MATCH (wi:WorkloadInstance)-[:USES]->(n:CloudResource) WHERE n.uid IN $uids RETURN n.uid AS uid, wi.repo_id AS repo_id LIMIT $limit"
-	rows, err := graph.Run(ctx, cypher, map[string]any{"uids": uids, "limit": len(uids) * 4})
+func queryWorkloadInstanceCloudResourceRepos(
+	ctx context.Context,
+	graph GraphQuery,
+	uids []string,
+	access querycontract.RepositoryAccessFilter,
+) (map[string]string, error) {
+	params := map[string]any{"uids": uids, "limit": len(uids)}
+	scopedPredicate := ""
+	if access.Scoped() {
+		allowedRepoIDs := access.GrantedRepositoryIDs()
+		if len(allowedRepoIDs) == 0 {
+			return nil, nil
+		}
+		scopedPredicate = " AND wi.repo_id IN $allowed_repo_ids"
+		params["allowed_repo_ids"] = allowedRepoIDs
+	}
+	cypher := "MATCH (wi:WorkloadInstance)-[:USES]->(n:CloudResource)" +
+		" WHERE n.uid IN $uids AND wi.repo_id IS NOT NULL AND wi.repo_id <> ''" +
+		scopedPredicate +
+		" WITH n.uid AS uid, min(wi.repo_id) AS repo_id" +
+		" WHERE repo_id IS NOT NULL AND repo_id <> ''" +
+		" RETURN uid, repo_id" +
+		" ORDER BY uid" +
+		" LIMIT $limit"
+	rows, err := graph.Run(ctx, cypher, params)
 	if err != nil {
 		return nil, err
 	}
 	out := make(map[string]string, len(rows))
 	for _, row := range rows {
-		uid := StringVal(row, "uid")
-		repo := StringVal(row, "repo_id")
-		if uid != "" && repo != "" && out[uid] == "" {
+		uid := strings.TrimSpace(StringVal(row, "uid"))
+		repo := strings.TrimSpace(StringVal(row, "repo_id"))
+		if uid == "" || repo == "" || !allowsOwningRepoID(!access.Scoped(), access.GrantedRepositoryIDs(), repo) {
+			continue
+		}
+		if existing, exists := out[uid]; !exists || repo < existing {
 			out[uid] = repo
 		}
 	}
 	return out, nil
 }
 
-func queryStateResourceConfigRepos(ctx context.Context, graph GraphQuery, addresses []string) (map[string]string, error) {
-	cypher := "MATCH (s:TerraformStateResource) WHERE s.address IN $addresses RETURN s.address AS address, s.config_repo_id AS repo_id LIMIT $limit"
-	rows, err := graph.Run(ctx, cypher, map[string]any{"addresses": addresses, "limit": len(addresses) * 4})
+func queryStateResourceConfigRepos(
+	ctx context.Context,
+	graph GraphQuery,
+	addresses []string,
+	access querycontract.RepositoryAccessFilter,
+) (map[string]string, error) {
+	params := map[string]any{"addresses": addresses, "limit": len(addresses)}
+	scopedPredicate := ""
+	if access.Scoped() {
+		allowedRepoIDs := access.GrantedRepositoryIDs()
+		if len(allowedRepoIDs) == 0 {
+			return nil, nil
+		}
+		scopedPredicate = " AND s.config_repo_id IN $allowed_repo_ids"
+		params["allowed_repo_ids"] = allowedRepoIDs
+	}
+	cypher := "MATCH (s:TerraformStateResource)" +
+		" WHERE s.address IN $addresses AND s.config_repo_id IS NOT NULL AND s.config_repo_id <> ''" +
+		scopedPredicate +
+		" WITH s.address AS address, min(s.config_repo_id) AS repo_id" +
+		" WHERE repo_id IS NOT NULL AND repo_id <> ''" +
+		" RETURN address, repo_id" +
+		" ORDER BY address" +
+		" LIMIT $limit"
+	rows, err := graph.Run(ctx, cypher, params)
 	if err != nil {
 		return nil, err
 	}
 	out := make(map[string]string, len(rows))
 	for _, row := range rows {
-		addr := StringVal(row, "address")
-		repo := StringVal(row, "repo_id")
-		if addr != "" && repo != "" && out[addr] == "" {
+		addr := strings.TrimSpace(StringVal(row, "address"))
+		repo := strings.TrimSpace(StringVal(row, "repo_id"))
+		if addr == "" || repo == "" || !allowsOwningRepoID(!access.Scoped(), access.GrantedRepositoryIDs(), repo) {
+			continue
+		}
+		if existing, exists := out[addr]; !exists || repo < existing {
 			out[addr] = repo
 		}
 	}
 	return out, nil
 }
 
-func queryStateMatchCloudResourceRepos(ctx context.Context, graph GraphQuery, addresses []string) (map[string]string, error) {
-	cypher := "MATCH (c:TerraformResource)-[:MATCHES_STATE]->(s:TerraformStateResource) WHERE s.address IN $addresses RETURN s.address AS address, c.repo_id AS repo_id LIMIT $limit"
-	rows, err := graph.Run(ctx, cypher, map[string]any{"addresses": addresses, "limit": len(addresses) * 4})
+func queryStateMatchCloudResourceRepos(
+	ctx context.Context,
+	graph GraphQuery,
+	addresses []string,
+	access querycontract.RepositoryAccessFilter,
+) (map[string]string, error) {
+	params := map[string]any{"addresses": addresses, "limit": len(addresses)}
+	scopedPredicate := ""
+	if access.Scoped() {
+		allowedRepoIDs := access.GrantedRepositoryIDs()
+		if len(allowedRepoIDs) == 0 {
+			return nil, nil
+		}
+		scopedPredicate = " AND c.repo_id IN $allowed_repo_ids"
+		params["allowed_repo_ids"] = allowedRepoIDs
+	}
+	cypher := "MATCH (c:TerraformResource)-[:MATCHES_STATE]->(s:TerraformStateResource)" +
+		" WHERE s.address IN $addresses AND c.repo_id IS NOT NULL AND c.repo_id <> ''" +
+		scopedPredicate +
+		" WITH s.address AS address, min(c.repo_id) AS repo_id" +
+		" WHERE repo_id IS NOT NULL AND repo_id <> ''" +
+		" RETURN address, repo_id" +
+		" ORDER BY address" +
+		" LIMIT $limit"
+	rows, err := graph.Run(ctx, cypher, params)
 	if err != nil {
 		return nil, err
 	}
 	out := make(map[string]string, len(rows))
 	for _, row := range rows {
-		addr := StringVal(row, "address")
-		repo := StringVal(row, "repo_id")
-		if addr != "" && repo != "" && out[addr] == "" {
+		addr := strings.TrimSpace(StringVal(row, "address"))
+		repo := strings.TrimSpace(StringVal(row, "repo_id"))
+		if addr == "" || repo == "" || !allowsOwningRepoID(!access.Scoped(), access.GrantedRepositoryIDs(), repo) {
+			continue
+		}
+		if existing, exists := out[addr]; !exists || repo < existing {
 			out[addr] = repo
 		}
 	}

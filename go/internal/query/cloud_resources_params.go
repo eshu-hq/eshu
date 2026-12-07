@@ -88,6 +88,19 @@ type CloudResourceSummaryStore interface {
 	SummarizeCloudResources(context.Context, CloudResourceSummaryFilter) (CloudResourceSummary, error)
 }
 
+// CloudResourceListPageResult carries the selected identity page alongside
+// whether an internal bounded scan cap stopped before exhausting eligible rows.
+type CloudResourceListPageResult struct {
+	Identities    []CloudResourceListIdentity
+	ScanTruncated bool
+}
+
+// CloudResourceListPageStore optionally exposes bounded-scan truncation
+// metadata alongside CloudResourceListStore.ListCloudResourceIdentities.
+type CloudResourceListPageStore interface {
+	ListCloudResourceIdentityPage(context.Context, CloudResourceListPageFilter) (CloudResourceListPageResult, error)
+}
+
 func parseCloudResourceListLimit(w http.ResponseWriter, r *http.Request) (int, bool) {
 	return parseBoundedCloudLimit(w, r, cloudResourceListDefaultLimit, cloudResourceListMaxLimit)
 }

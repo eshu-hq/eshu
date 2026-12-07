@@ -23,6 +23,11 @@ workflows:
   - go/internal/query/admin/replay_retry_fence_live_test.go
   - go/internal/query/admin/replay_superseded_live_test.go
   - go/internal/query/advisory_catalog_rollup_unanalyzed_plan_live_test.go
+  - go/internal/query/cloud_resource_extended_summary_origin_live_test.go
+  - go/internal/query/cloud_resource_forwarders.go
+  - go/internal/query/cloud_resource_list_store.go
+  - go/internal/query/cloud_resources_params.go
+  - go/internal/query/cloud_runtime_drift_store.go
   - go/internal/query/code_topic_path_first_live_test.go
   - go/internal/query/content_reader_entity_search_plan_live_test.go
   - go/internal/query/content_reader_fingerprint_metadata_live_test.go
@@ -32,7 +37,11 @@ workflows:
   - go/internal/query/documentation_facts_label_authz_live_test.go
   - go/internal/query/documentation_related_generation_live_test.go
   - go/internal/query/documentation_target_facts_differential_live_test.go
+  - go/internal/query/iac/inventory_extended.go
+  - go/internal/query/iac/inventory_postgres.go
+  - go/internal/query/iac/inventory_summary_extended.go
   - go/internal/query/readiness_subject_digest_shape_a_live_test.go
+  - go/internal/query/state_resource_browse_live_test.go
   - go/internal/query/supply/chain/impact/readiness_package_consumption_query.go
   - go/internal/query/supply/chain/impact/readiness_postgres_query.go
   - go/internal/query/supply/chain/impact/readiness_postgres_query_source.go

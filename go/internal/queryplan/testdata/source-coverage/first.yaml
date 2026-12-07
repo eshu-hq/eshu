@@ -34,14 +34,14 @@ source_coverage:
           max_results: 500
   - file: cloud_resources.go
     calls:
-      - {symbol: "(*InfraHandler).listCloudResources", count: 1, source_sha256: b31fab6f70fa6a7b021610dc087ae5a4fd8b3335b3314178fe8d3847e97c13ec, entry_ids: [QP-CLOUD-RESOURCE-LIST-HYDRATION]}
+      - {symbol: "(*InfraHandler).listCloudResources", count: 1, source_sha256: 7700e54ae397d0bccf4df6ff5c9cc52e8a7eff6f74480fd8955a779ad0772620, entry_ids: [QP-CLOUD-RESOURCE-LIST-HYDRATION]}
   - file: cloud_runtime_drift_aggregate.go
     calls:
       - symbol: queryWorkloadInstanceCloudResourceRepos
         count: 1
         non_hot:
           class: keyed_support
-          source_sha256: 04ec52bc628d0499bb3b2dbc075e16265c4cf7760bf27f33492f35c107d0e0ec
+          source_sha256: 0f09252eb9841788c0761163f6aacc33779e46261dd7c7874800f4de35bd83de
           key_bound: bounded_key_batch
           max_keys: 200
           fan_out_multiplier: 4
@@ -50,7 +50,7 @@ source_coverage:
         count: 1
         non_hot:
           class: keyed_support
-          source_sha256: 440ac409a32f46450819a207ff2aaedba03159290b5313cc001215206a8981ad
+          source_sha256: cc3a0af28cd15459f9c49de8a345959bbeadcab54e82f3d5b9cdc50b129531f4
           key_bound: bounded_key_batch
           max_keys: 200
           fan_out_multiplier: 4
@@ -59,7 +59,7 @@ source_coverage:
         count: 1
         non_hot:
           class: keyed_support
-          source_sha256: a2657ce2a601de158839e6befb21373145121102643fb6dc140424d77ca56743
+          source_sha256: ef2f80c2738de51661c32c88a14527ec3fcc0dafb072350da9b76a76f27f3955
           key_bound: bounded_key_batch
           max_keys: 200
           fan_out_multiplier: 4
@@ -299,7 +299,7 @@ source_coverage:
         count: 1
         non_hot:
           class: keyed_support
-          source_sha256: cf5bb2935038c7989592c7c085f4887e2f730bd008852bef8040c2f9b831bbd5
+          source_sha256: a02b268a673a7eac6e18d7d60b848e36d9b96b2291185d4dbf76ef6809c6d37a
           key_bound: bounded_key_batch
           max_keys: 201
           max_results: 201

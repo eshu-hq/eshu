@@ -240,7 +240,7 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 		"truncated": truncated,
 	}
 	if querycontract.QueryParam(r, "include_facets") == "true" {
-		summary, err := h.Inventory.Summary(r.Context(), access, inventoryFacetLimit)
+		summary, err := summarizeActiveIaCInventory(r.Context(), h.Inventory, kind, access, inventoryFacetLimit)
 		if err != nil {
 			metrics.recordError(r.Context(), string(kind), "inventory_summary_error")
 			writeIaCReadFailure(w, r, err, ResourcesCapability, iacResourcesSummaryFailedMessage)

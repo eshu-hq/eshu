@@ -16,6 +16,16 @@ tests:
     class: verified_scheduled
     reason: "#12268 disposable PostgreSQL 18 proof that pure SubjectDigest and ImageRef readiness queries (both ListReadinessQuery and listCurrentReadinessQuery, under custom and generic plans) avoid package_manifest_consumption_keys, package_registry_active, package_consumption_correlation_active, and package_registry_warning_active executions, filter scanner_worker CTEs via ingestion_scopes.collector_kind, use workflow_runs_vuln_intel_latest_idx, exclude non-matching collector_kind decoys, and keep 8-column 0-diff row parity across anchored combinations; runs in postgres-scheduled disposable_query group"
     runner: postgres-scheduled
+  - file: go/internal/query/cloud_resource_extended_summary_origin_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12223 disposable PostgreSQL 18 proof of effective management_origin filtering across list, summary, and enrichment, owning_repo_id and terraform_state_address resolution, scoped tenant isolation, and EXPLAIN (ANALYZE, BUFFERS) index-scan/buffer/latency budgets at 2,000+ rows; runs in PR-triggered postgres-scheduled disposable_query group"
+    runner: postgres-scheduled
+  - file: go/internal/query/state_resource_browse_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12223 disposable PostgreSQL 18 proof of real tfstatev1 cassette state-resource decoding, 73-scope shared-address limit=1 keyset pagination, backend and state-resource facet/total parity across CTE and infra_resource_entities read-model paths, and scoped tenant isolation through GET /api/v0/iac/resources; runs in PR-triggered postgres-scheduled disposable_query group"
+    runner: postgres-scheduled
   - file: go/internal/query/winners_read_default_env_live_test.go
     tag: ~
     class: verified_scheduled

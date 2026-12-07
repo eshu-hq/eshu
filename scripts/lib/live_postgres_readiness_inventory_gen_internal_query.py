@@ -30,9 +30,6 @@ TABLE = {
         "go/internal/query/aws_service_slice_isolation_live_test.go": (
             "TestAWSServiceSlicesMultiGenerationIsolationLive",
         ),
-        "go/internal/query/cloud_resource_extended_summary_origin_live_test.go": (
-            "TestCloudResourceExtendedEnrichmentSummaryOriginAndEXPLAINLive",
-        ),
         "go/internal/query/cloud_resource_legacy_keys_postgres_live_test.go": (
             "TestCloudResourceListSuppressesHistoricalAppSyncKeysLive",
         ),
@@ -210,9 +207,6 @@ TABLE = {
         "go/internal/query/security_alert_unread_state_postgres_live_test.go": (
             "TestSecurityAlertUnreadRepositoriesLive",
             "TestSecurityAlertUnreadRepositoriesPlanLive",
-        ),
-        "go/internal/query/state_resource_browse_live_test.go": (
-            "TestIaCStateResourceLiveCassetteAndSharedAddressPagination",
         ),
         "go/internal/query/status_terraform_selection_live_test.go": (
             "TestStatusRoutesTerraformSelectionLive",

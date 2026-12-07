@@ -141,7 +141,7 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	identities, err := h.CloudResources.ListCloudResourceIdentities(r.Context(), CloudResourceListPageFilter{
+	pageFilter := CloudResourceListPageFilter{
 		Provider:             filter.Provider,
 		ResourceType:         filter.ResourceType,
 		Region:               filter.Region,
@@ -157,7 +157,18 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 		AllScopes:            !access.Scoped(),
 		AllowedRepositoryIDs: access.GrantedRepositoryIDs(),
 		AllowedScopeIDs:      access.GrantedScopeIDs(),
-	})
+	}
+	var (
+		identities    []CloudResourceListIdentity
+		scanTruncated bool
+		err           error
+	)
+	if pageStore, ok := h.CloudResources.(CloudResourceListPageStore); ok {
+		page, pageErr := pageStore.ListCloudResourceIdentityPage(r.Context(), pageFilter)
+		identities, scanTruncated, err = page.Identities, page.ScanTruncated, pageErr
+	} else {
+		identities, err = h.CloudResources.ListCloudResourceIdentities(r.Context(), pageFilter)
+	}
 	if err != nil {
 		recordCloudResourceList(r.Context(), start, 0, 0, false, "store_error")
 		writeReadFailure(w, r, err, cloudResourceListCapability, cloudResourcePageSelectionFailedMessage)
@@ -165,8 +176,8 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 	}
 
 	selectedRows := len(identities)
-	truncated := len(identities) > limit
-	if truncated {
+	truncated := len(identities) > limit || scanTruncated
+	if len(identities) > limit {
 		identities = identities[:limit]
 	}
 	if len(identities) == 0 {

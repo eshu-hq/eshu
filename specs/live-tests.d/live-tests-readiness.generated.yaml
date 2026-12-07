@@ -234,11 +234,6 @@ tests:
     class: postgres_ci
     reason: "#12027 disposable PostgreSQL 18 proof that service-sliced collector-aws-cloud scopes (aws:<account>:<region>:<slice>) and 3-part regional scopes commit independent active generations concurrently and sequentially without superseding sibling generations, preserving aws_resource_materialization, aws_image_reference identity facts, cloud_inventory readback, and iamcan/iamcantargets cross-slice resolution"
     runner: live-postgres-readiness
-  - file: go/internal/query/cloud_resource_extended_summary_origin_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#12223 disposable PostgreSQL 18.6 proof of effective management_origin filtering across list, summary, and enrichment, real owning_repo_id and terraform_state_address resolution, scoped tenant isolation on owning_repo_id, and EXPLAIN index scans"
-    runner: live-postgres-readiness
   - file: go/internal/query/cloud_resource_legacy_keys_postgres_live_test.go
     tag: ~
     class: postgres_ci

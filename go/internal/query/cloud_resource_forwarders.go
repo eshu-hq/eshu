@@ -215,24 +215,70 @@ ORDER BY owner.winning_row->>'resource_type', owner.uid`
 	return out, rows.Err()
 }
 
+// ListCloudResourceIdentityPage returns the bounded identity page alongside
+// whether an internal management_origin scan cap stopped before exhausting
+// eligible rows.
+func (s *PostgresCloudResourceListStore) ListCloudResourceIdentityPage(
+	ctx context.Context,
+	filter CloudResourceListPageFilter,
+) (CloudResourceListPageResult, error) {
+	if s == nil || s.db == nil {
+		return CloudResourceListPageResult{}, fmt.Errorf("cloud resource list database is required")
+	}
+	if filter.ManagementOrigin != "" {
+		var matches cloudResourceFactMatches
+		if filter.OwningRepoID != "" {
+			var err error
+			matches, err = s.loadCloudResourceRepoMatches(
+				ctx, filter.OwningRepoID, filter.Provider, filter.ResourceType, filter.AccountID,
+				filter.AllScopes, filter.AllowedRepositoryIDs, filter.AllowedScopeIDs,
+			)
+			if err != nil {
+				return CloudResourceListPageResult{}, err
+			}
+		}
+		identities, scanTruncated, err := s.listCloudResourceIdentitiesByOriginPage(ctx, filter, matches)
+		if err != nil {
+			return CloudResourceListPageResult{}, err
+		}
+		return CloudResourceListPageResult{Identities: identities, ScanTruncated: scanTruncated}, nil
+	}
+	identities, err := s.ListCloudResourceIdentities(ctx, filter)
+	if err != nil {
+		return CloudResourceListPageResult{}, err
+	}
+	return CloudResourceListPageResult{Identities: identities}, nil
+}
+
 func (s *PostgresCloudResourceListStore) listCloudResourceIdentitiesByOrigin(
 	ctx context.Context,
 	filter CloudResourceListPageFilter,
 	matches cloudResourceFactMatches,
 ) ([]CloudResourceListIdentity, error) {
+	identities, _, err := s.listCloudResourceIdentitiesByOriginPage(ctx, filter, matches)
+	return identities, err
+}
+
+func (s *PostgresCloudResourceListStore) listCloudResourceIdentitiesByOriginPage(
+	ctx context.Context,
+	filter CloudResourceListPageFilter,
+	matches cloudResourceFactMatches,
+) ([]CloudResourceListIdentity, bool, error) {
 	// Arm 2: collect latest active reducer_cloud_resource_identity overrides matching
 	// filter.ManagementOrigin whose owner.winning_row has a different or empty origin.
 	var overrideRows []CloudResourceListIdentity
 	lastUID := ""
+	overrideExhausted := false
 	for b := 0; b < cloudOriginMaxBatches; b++ {
 		batch, nextLast, err := s.queryLatestOriginOverrideBatch(
 			ctx, lastUID, filter.Provider, filter.ResourceType, filter.AccountID,
 			filter.AllScopes, filter.AllowedRepositoryIDs, filter.AllowedScopeIDs,
 		)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if len(batch) == 0 {
+			overrideExhausted = true
 			break
 		}
 		var matching []string
@@ -248,11 +294,12 @@ func (s *PostgresCloudResourceListStore) listCloudResourceIdentitiesByOrigin(
 				filter.ManagementOrigin,
 			)
 			if err != nil {
-				return nil, err
+				return nil, false, err
 			}
 			overrideRows = append(overrideRows, verified...)
 		}
 		if len(batch) < cloudOriginOverrideBatchSize {
+			overrideExhausted = true
 			break
 		}
 		lastUID = nextLast
@@ -268,12 +315,13 @@ func (s *PostgresCloudResourceListStore) listCloudResourceIdentitiesByOrigin(
 	armFilter.Limit = batchLimit
 	kept := make([]CloudResourceListIdentity, 0, filter.Limit)
 	armExhausted := false
+	reachedTarget := false
 
 	for b := 0; b < cloudOriginMaxBatches; b++ {
 		q, args := buildCloudResourceIdentityListQueryWithMatches(armFilter, matches)
 		rows, err := s.db.QueryContext(ctx, q, args...)
 		if err != nil {
-			return nil, fmt.Errorf("select cloud resource identity origin page: %w", err)
+			return nil, false, fmt.Errorf("select cloud resource identity origin page: %w", err)
 		}
 		var raw []CloudResourceListIdentity
 		var rawUIDs []string
@@ -281,14 +329,14 @@ func (s *PostgresCloudResourceListStore) listCloudResourceIdentitiesByOrigin(
 			var id CloudResourceListIdentity
 			if err := rows.Scan(&id.UID, &id.ResourceType); err != nil {
 				_ = rows.Close()
-				return nil, fmt.Errorf("scan cloud resource identity origin page: %w", err)
+				return nil, false, fmt.Errorf("scan cloud resource identity origin page: %w", err)
 			}
 			raw = append(raw, id)
 			rawUIDs = append(rawUIDs, id.UID)
 		}
 		if err := rows.Err(); err != nil {
 			_ = rows.Close()
-			return nil, fmt.Errorf("iterate cloud resource identity origin page: %w", err)
+			return nil, false, fmt.Errorf("iterate cloud resource identity origin page: %w", err)
 		}
 		_ = rows.Close()
 
@@ -300,7 +348,7 @@ func (s *PostgresCloudResourceListStore) listCloudResourceIdentitiesByOrigin(
 			ctx, rawUIDs, filter.AllScopes, filter.AllowedRepositoryIDs, filter.AllowedScopeIDs,
 		)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		for _, id := range raw {
 			if ov, has := overrides[id.UID]; !has || ov == filter.ManagementOrigin {
@@ -322,11 +370,12 @@ func (s *PostgresCloudResourceListStore) listCloudResourceIdentitiesByOrigin(
 			}
 		}
 		if finalizedCount >= filter.Limit {
+			reachedTarget = true
 			break
 		}
 	}
 
-	_ = armExhausted
+	scanTruncated := !overrideExhausted || (!armExhausted && !reachedTarget)
 	seen := make(map[string]struct{}, len(kept)+len(overrideRows))
 	merged := make([]CloudResourceListIdentity, 0, len(kept)+len(overrideRows))
 	for _, id := range append(kept, overrideRows...) {
@@ -345,5 +394,5 @@ func (s *PostgresCloudResourceListStore) listCloudResourceIdentitiesByOrigin(
 	if len(merged) > filter.Limit {
 		merged = merged[:filter.Limit]
 	}
-	return merged, nil
+	return merged, scanTruncated, nil
 }

@@ -18,7 +18,7 @@ comparison. The route list is verified against `go/internal/query`.
 | Replatforming rollups | `POST /api/v0/replatforming/rollups` |
 | Replatforming ownership packets | `POST /api/v0/replatforming/ownership-packets` |
 | Content | `POST /api/v0/content/files/read`, `POST /api/v0/content/files/lines`, `POST /api/v0/content/entities/read`, `POST /api/v0/content/files/search`, `POST /api/v0/content/entities/search`, `POST /api/v0/content/php-config/search` |
-| Infrastructure | `POST /api/v0/infra/resources/search`, `GET /api/v0/infra/resources/count` and `GET /api/v0/infra/resources/inventory` ([aggregates](infra-resource-aggregates.md)), `POST /api/v0/infra/relationships`, `GET /api/v0/ecosystem/overview`, `GET /api/v0/graph/entities`, `POST /api/v0/ecosystem/graph-summary`, `GET /api/v0/cloud/resources`, `GET /api/v0/cloud/inventory` |
+| Infrastructure | `POST /api/v0/infra/resources/search`, `GET /api/v0/infra/resources/count` and `GET /api/v0/infra/resources/inventory` ([aggregates](infra-resource-aggregates.md)), `POST /api/v0/infra/relationships`, `GET /api/v0/ecosystem/overview`, `GET /api/v0/graph/entities`, `POST /api/v0/ecosystem/graph-summary`, `GET /api/v0/cloud/resources`, `GET /api/v0/cloud/resources/summary`, `GET /api/v0/cloud/inventory` |
 | Impact | `POST /api/v0/impact/trace-resource-to-code`, `POST /api/v0/impact/explain-dependency-path`, and `POST /api/v0/impact/trace-exposure-path` (scoped tokens are filtered node by node; see [Scoped callers on the impact path routes](../http-api.md#scoped-callers-on-the-impact-path-routes)), `POST /api/v0/impact/blast-radius`, `POST /api/v0/impact/contracts`, `POST /api/v0/impact/change-surface`, `POST /api/v0/impact/change-surface/investigate`, `POST /api/v0/impact/pre-change`, `POST /api/v0/impact/developer-change-plan`, `POST /api/v0/impact/entity-map`, `POST /api/v0/impact/resource-investigation`, `POST /api/v0/compare/environments` |
 
 OpenAPI remains canonical for full request and response schemas.
@@ -32,12 +32,12 @@ fields. The handler rejects the page if graph identity, name, or generation no
 longer agrees with the selected inventory rather than returning stale rows.
 
 - `kind` selects the node label: `resource` (default, `TerraformResource`),
-  `module` (`TerraformModule`), or `data-source` (`TerraformDataSource`).
-  `resource` always means config-declared resources parsed from `.tf` files;
-  it never includes `TerraformStateResource`, the state-observed sibling
-  label a Terraform state backend materializes, because this endpoint's
-  candidate identities come from the current-inventory Postgres index, which
-  only ever indexes parsed content-entity facts.
+  `module` (`TerraformModule`, hydrating `source` and `version`), `data-source`
+  (`TerraformDataSource`), `state-resource` (`TerraformStateResource` from
+  active `terraform_state_resource` facts), or `backend` (`TerraformBackend`).
+  `resource` stays config-declared `.tf` resources only; `state-resource` and
+  `backend` browse their dedicated labels and include those kinds in `summary`
+  when `include_facets=true`.
 - `type` filters by Terraform resource type (e.g. `aws_iam_role`); for
   `data-source` it filters the data type. `provider` filters by provider (e.g.
   `aws`); provider is present only on canonical-sourced nodes, so a provider
@@ -602,28 +602,27 @@ evidence payload values are not returned by this generic search route.
 ## Cloud Resource Inventory
 
 `GET /api/v0/cloud/resources` is the bounded browse list for cloud-provider
-resources projected as `CloudResource` graph nodes. It backs the console Cloud
-page and any client that needs to page the full cloud inventory rather than
-search one entity at a time.
+resources projected as `CloudResource` graph nodes. Optional equality filters
+are `provider` (`collector_kind`), `resource_type`, `region`, `account_id`,
+`service_kind`, `state`, `management_origin` (`declared`, `applied`, or
+`observed`), and `owning_repo_id`, plus substring search `q`. Unknown equality
+values return no rows; invalid `management_origin` returns `400`. `limit`
+defaults to 50 and caps at 200.
 
-Optional equality filters: `provider` (matched against `collector_kind`),
-`resource_type`, `region`, and `account_id`. Unknown filter values simply
-return no rows. `limit` defaults to 50 and is capped at 200.
+Paging is keyset (`resource_type`, then `id`) with `truncated` (also true when
+a bounded `management_origin` scan cap is hit) and `next_cursor`
+(`after_resource_type`, `after_id`) using `limit + 1` probing. Each row
+projects `id`, `resource_type`, `name`, `provider`, `region`, `account_id`,
+`arn`, `service_name` (placeholder-scrubbed), `service_kind`, `state`,
+`management_origin`, `owning_repo_id`, `terraform_state_address`, and
+allowlisted non-secret per-type `attributes` (omitting empty optional fields).
 
-Paging is keyset, not offset. The response orders by `resource_type` then `id`
-and returns `truncated` plus `next_cursor` when more rows exist. To fetch the
-next page, pass `next_cursor.after_resource_type` and `next_cursor.after_id`
-back as the `after_resource_type` and `after_id` query parameters. The handler
-fetches `limit + 1` rows to detect truncation without a count query, so deep
-pages never use a `SKIP` scan.
-
-Each row projects only fields present on the node: `id`, `resource_type`,
-`name`, `provider`, `region`, `account_id`, `arn`, `service_name`, and `state`.
-Empty optional fields are omitted from the wire payload, and a known
-`service_name` placeholder is scrubbed so it never reaches a client. The
-response carries the authoritative-graph truth envelope; when the active query
-profile cannot serve the authoritative graph the route returns `501`, and `503`
-when the graph backend is unavailable.
+`GET /api/v0/cloud/resources/summary` returns tenant-grant-enforced grouped
+counts (`group_by`: `resource_type` default, `account_id`, `region`, or
+`management_origin`; `limit` 1-500, default 100) using the same filters and
+owner ledger, returning `group_by`, `total`, `groups`, `count`, `limit`,
+`truncated`, and `scope`. Both routes carry the authoritative-graph truth
+envelope (`501` when unsupported by profile, `503` when backend unavailable).
 
 ## Canonical Cloud Inventory Readback
 

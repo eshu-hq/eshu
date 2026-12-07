@@ -34,15 +34,26 @@ func NewPostgresIaCInventoryStoreWithReadStore(reader db.Queryer) PostgresIaCInv
 	return PostgresIaCInventoryStore{db: reader}
 }
 
-// iacReadModelLabels is the closed label set the infra read model mirrors
-// for the IaC list route: every resourceKindLabels value. Scoped callers
-// always stay on the active-inventory CTE: the table's scope_id is derive
-// provenance the backfill records as "", so scope-granted callers cannot be
-// bounded from the table the way the CTE bounds them through fact scope_id.
+// iacLegacyReadModelLabels is the three-label set served by the legacy Summary
+// contract (frozen by IaCReadAdmission v0 and the default B-7 golden snapshot).
+var iacLegacyReadModelLabels = []string{
+	resourceKindLabels[resourceKindResource],
+	resourceKindLabels[resourceKindModule],
+	resourceKindLabels[resourceKindDataSource],
+}
+
+// iacReadModelLabels is the full four-label content_entity set the infra read
+// model mirrors for the IaC list and extended-summary routes, including
+// TerraformBackend so SummarizeIaCEntities exercises its backend mapping.
+// Scoped callers always stay on the active-inventory CTE: the table's scope_id
+// is derive provenance the backfill records as "", so scope-granted callers
+// cannot be bounded from the table the way the CTE bounds them through fact
+// scope_id.
 var iacReadModelLabels = []string{
 	resourceKindLabels[resourceKindResource],
 	resourceKindLabels[resourceKindModule],
 	resourceKindLabels[resourceKindDataSource],
+	resourceKindLabels[resourceKindBackend],
 }
 
 // inventoryDBAdapter lets the read-model inventory package query through the
@@ -361,7 +372,7 @@ func (s PostgresIaCInventoryStore) summarizeTable(
 	summary InventorySummary,
 	limit int,
 ) (InventorySummary, error) {
-	tableRows, err := inventory.SummarizeIaCEntities(ctx, s.db, iacReadModelLabels, limit)
+	tableRows, err := inventory.SummarizeIaCEntities(ctx, s.db, iacLegacyReadModelLabels, limit)
 	if err != nil {
 		return summary, err
 	}

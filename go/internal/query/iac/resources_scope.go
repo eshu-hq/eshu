@@ -52,7 +52,11 @@ func writeIaCResourceEmptyPage(
 		"truncated": false,
 	}
 	if querycontract.QueryParam(r, "include_facets") == "true" {
-		body["summary"] = newIaCInventorySummary(inventoryFacetLimit)
+		if isExtendedSummaryKind(kind) {
+			body["summary"] = newExtendedIaCInventorySummary(inventoryFacetLimit)
+		} else {
+			body["summary"] = newIaCInventorySummary(inventoryFacetLimit)
+		}
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		profile,

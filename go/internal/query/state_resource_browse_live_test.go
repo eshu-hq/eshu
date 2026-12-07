@@ -3,10 +3,6 @@
 
 package query
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12223 disposable PostgreSQL 18.6 proof of real tfstatev1 cassette state-resource decoding and 73-scope shared-address limit=1 keyset pagination through GET /api/v0/iac/resources
-//eshu:readiness:env ESHU_POSTGRES_DSN ESHU_POSTGRES_DISPOSABLE
-
 import (
 	"context"
 	"encoding/json"
@@ -21,15 +17,16 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/iac"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
 )
 
 type recordingIaCInventoryStore struct {
-	inner     iac.InventoryStore
+	iac.PostgresIaCInventoryStore
 	candByUID map[string]iac.InventoryCandidate
 }
 
 func (s *recordingIaCInventoryStore) SearchActive(ctx context.Context, search iac.InventorySearch, access querycontract.RepositoryAccessFilter) ([]iac.InventoryCandidate, error) {
-	rows, err := s.inner.SearchActive(ctx, search, access)
+	rows, err := s.PostgresIaCInventoryStore.SearchActive(ctx, search, access)
 	if err != nil {
 		return nil, err
 	}
@@ -37,10 +34,6 @@ func (s *recordingIaCInventoryStore) SearchActive(ctx context.Context, search ia
 		s.candByUID[row.ID] = row
 	}
 	return rows, nil
-}
-
-func (s *recordingIaCInventoryStore) Summary(ctx context.Context, access querycontract.RepositoryAccessFilter, limit int) (iac.InventorySummary, error) {
-	return s.inner.Summary(ctx, access, limit)
 }
 
 type liveIaCStateResourceGraphStub struct {
@@ -83,7 +76,7 @@ func (s liveIaCStateResourceGraphStub) RunSingle(_ context.Context, _ string, _ 
 // across 73 distinct scopes sharing two Terraform addresses (3 logs + 70 lots,
 // exceeding the old +64 cap) without skips or duplicates.
 func TestIaCStateResourceLiveCassetteAndSharedAddressPagination(t *testing.T) {
-	db, ctx := openAWSServiceSliceLiveDB(t)
+	db, ctx := openCloudResourceDisposableQueryLiveDB(t)
 
 	cassetteBytes, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata", "cassettes", "terraformstate", "supply-chain-demo.json"))
 	if err != nil {
@@ -184,22 +177,26 @@ INSERT INTO fact_records (
 	mux := http.NewServeMux()
 	h := &iac.Handler{
 		Inventory: &recordingIaCInventoryStore{
-			inner:     iac.NewPostgresIaCInventoryStore(db),
-			candByUID: candByUID,
+			PostgresIaCInventoryStore: iac.NewPostgresIaCInventoryStore(db),
+			candByUID:                 candByUID,
 		},
 		Graph: liveIaCStateResourceGraphStub{candByUID: candByUID},
 	}
 	h.Mount(mux)
 
-	getPage := func(params url.Values) struct {
+	getPage := func(params url.Values, authCtx *AuthContext) struct {
 		Resources []struct {
 			ID   string `json:"id"`
 			Name string `json:"name"`
 		} `json:"resources"`
-		Truncated bool `json:"truncated"`
+		Truncated bool                 `json:"truncated"`
+		Summary   iac.InventorySummary `json:"summary"`
 	} {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/iac/resources?"+params.Encode(), nil)
+		if authCtx != nil {
+			req = req.WithContext(ContextWithAuthContext(req.Context(), *authCtx))
+		}
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
@@ -210,7 +207,8 @@ INSERT INTO fact_records (
 				ID   string `json:"id"`
 				Name string `json:"name"`
 			} `json:"resources"`
-			Truncated bool `json:"truncated"`
+			Truncated bool                 `json:"truncated"`
+			Summary   iac.InventorySummary `json:"summary"`
 		}
 		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 			t.Fatalf("decode response: %v", err)
@@ -223,7 +221,7 @@ INSERT INTO fact_records (
 		"type":     {"aws_ecs_cluster"},
 		"provider": {"aws"},
 		"limit":    {"10"},
-	})
+	}, nil)
 	if len(ecsResp.Resources) != 1 || ecsResp.Resources[0].Name != "module.ecs.aws_ecs_cluster.supply-chain-demo" {
 		t.Fatalf("cassette state-resource search = %#v, want [module.ecs.aws_ecs_cluster.supply-chain-demo]", ecsResp.Resources)
 	}
@@ -242,7 +240,7 @@ INSERT INTO fact_records (
 			q.Set("after_name", afterName)
 			q.Set("after_id", afterID)
 		}
-		resp := getPage(q)
+		resp := getPage(q, nil)
 		if len(resp.Resources) == 0 {
 			break
 		}
@@ -264,5 +262,90 @@ INSERT INTO fact_records (
 	}
 	if len(seenLots) != 70 {
 		t.Fatalf("aws_s3_bucket.lots paged count = %d, want 70 (exceeding old +64 cap)", len(seenLots))
+	}
+
+	// Prove Finding 3 live on Postgres 18: seed one active TerraformResource and one
+	// TerraformBackend, then assert CTE + read-model table parity and scoped isolation.
+	const repoScope = "git-repository-scope:repository:infra-live"
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+VALUES ($1, 'repository', 'git', 'repository:infra-live', 'git', $1, now(), now(), 'active', NULL)`, repoScope); err != nil {
+		t.Fatalf("insert repo scope: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO scope_generations (generation_id, scope_id, status, observed_at, ingested_at, trigger_kind)
+VALUES ('gen-repo-live', $1, 'active', now(), now(), 'scheduled')`, repoScope); err != nil {
+		t.Fatalf("insert repo generation: %v", err)
+	}
+	for _, ent := range []struct{ factID, entID, name, etype, rtype, provider string }{
+		{"fact-res-live", "ce-res-live", "aws_s3_bucket.app", "TerraformResource", "aws_s3_bucket", "aws"},
+		{"fact-be-live", "ce-be-live", "s3", "TerraformBackend", "s3", "terraform"},
+	} {
+		payload, _ := json.Marshal(map[string]any{
+			"entity_id":     ent.entID,
+			"entity_name":   ent.name,
+			"entity_type":   ent.etype,
+			"repo_id":       "repository:infra-live",
+			"relative_path": "main.tf",
+			"entity_metadata": map[string]any{
+				"resource_type": ent.rtype,
+				"provider":      ent.provider,
+			},
+		})
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_records (
+  fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+  collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
+  observed_at, ingested_at, is_tombstone, payload
+) VALUES ($1, $2, 'gen-repo-live', 'content_entity', $1, '1.0.0', 'git', 1, 'declared', 'git', $1, now(), now(), false, $3::jsonb)`,
+			ent.factID, repoScope, payload); err != nil {
+			t.Fatalf("insert content entity %s: %v", ent.factID, err)
+		}
+	}
+
+	// 1. CTE path: kind=backend and kind=state-resource include backend=1 and state-resource=81 (8 cassette + 73 shared)
+	cteBackend := getPage(url.Values{"kind": {"backend"}, "include_facets": {"true"}, "limit": {"10"}}, nil)
+	if cteBackend.Summary.ByKind["backend"] != 1 || cteBackend.Summary.ByKind["state-resource"] != 81 || cteBackend.Summary.ByKind["resource"] != 1 || cteBackend.Summary.Total != 83 {
+		t.Fatalf("CTE backend summary = %+v, want backend=1 state-resource=81 resource=1 total=83", cteBackend.Summary)
+	}
+	cteState := getPage(url.Values{"kind": {"state-resource"}, "include_facets": {"true"}, "limit": {"10"}}, nil)
+	if cteState.Summary.ByKind["backend"] != 1 || cteState.Summary.ByKind["state-resource"] != 81 || cteState.Summary.Total != 83 {
+		t.Fatalf("CTE state-resource summary = %+v, want backend=1 state-resource=81 total=83", cteState.Summary)
+	}
+
+	// 2. Default kind=resource preserves legacy three-kind totals (B-7 snapshot contract)
+	legacyRes := getPage(url.Values{"kind": {"resource"}, "include_facets": {"true"}, "limit": {"10"}}, nil)
+	if legacyRes.Summary.Total != 1 || legacyRes.Summary.ByKind["resource"] != 1 {
+		t.Fatalf("legacy kind=resource summary = %+v, want total=1 resource=1", legacyRes.Summary)
+	}
+	if _, hasBackend := legacyRes.Summary.ByKind["backend"]; hasBackend {
+		t.Fatalf("legacy kind=resource summary unexpectedly included backend: %+v", legacyRes.Summary.ByKind)
+	}
+
+	// 3. Scoped token with repo grant only fails closed on non-repo-bound state-resource rows
+	scopedState := getPage(url.Values{"kind": {"state-resource"}, "include_facets": {"true"}, "limit": {"10"}}, &AuthContext{
+		Mode:                 AuthModeScoped,
+		TenantID:             "tenant-live",
+		AllowedRepositoryIDs: []string{"repository:infra-live"},
+	})
+	if scopedState.Summary.ByKind["state-resource"] != 0 || scopedState.Summary.ByKind["backend"] != 1 || scopedState.Summary.Total != 2 {
+		t.Fatalf("scoped repo-only state-resource summary = %+v, want state-resource=0 backend=1 total=2", scopedState.Summary)
+	}
+
+	// 4. Read-model table path: mark infra_resource_entities ready and prove list.go TerraformBackend CASE fires with CTE parity
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO infra_resource_entities (entity_id, repo_id, relative_path, label, entity_name, resource_type, provider, updated_at)
+VALUES ('ce-res-live', 'repository:infra-live', 'main.tf', 'TerraformResource', 'aws_s3_bucket.app', 'aws_s3_bucket', 'aws', now()),
+       ('ce-be-live', 'repository:infra-live', 'main.tf', 'TerraformBackend', 's3', 's3', 'terraform', now())`); err != nil {
+		t.Fatalf("seed infra_resource_entities: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO infra_resource_entity_backfill_markers (marker_name, completed_at)
+VALUES ($1, now())`, inventory.BackfillMarker); err != nil {
+		t.Fatalf("seed backfill marker: %v", err)
+	}
+	tableBackend := getPage(url.Values{"kind": {"backend"}, "include_facets": {"true"}, "limit": {"10"}}, nil)
+	if tableBackend.Summary.ByKind["backend"] != 1 || tableBackend.Summary.ByKind["state-resource"] != 81 || tableBackend.Summary.ByKind["resource"] != 1 || tableBackend.Summary.Total != 83 {
+		t.Fatalf("read-model table backend summary = %+v, want backend=1 state-resource=81 resource=1 total=83", tableBackend.Summary)
 	}
 }
