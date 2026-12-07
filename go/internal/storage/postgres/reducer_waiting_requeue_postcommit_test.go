@@ -17,6 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -110,7 +111,10 @@ func TestActivationWakeRequeueCounterEmitsOnlyAfterCommit(t *testing.T) {
 		commitErr   error
 		wantRequeue int64
 	}{
-		{name: "committed counts reopened rows", wantRequeue: 3},
+		// The activation runs two in-tx waiting wakes (the coarse
+		// own-generation wake and the narrowed corpus wake); the fake
+		// reopens 3 rows on each, so a commit counts 6.
+		{name: "committed counts reopened rows", wantRequeue: 6},
 		{name: "rolled back counts nothing", commitErr: errors.New("commit failed"), wantRequeue: 0},
 	}
 	for _, tt := range tests {
@@ -273,5 +277,117 @@ func TestProjectorAckWakeRequeueCounterEmitsOnlyAfterCommit(t *testing.T) {
 				t.Fatalf("waiting_wake requeue = %d, want %d", got, tt.want)
 			}
 		})
+	}
+}
+
+// scriptedWakeRequeueFake isolates one wake leg at a time: the narrowed and
+// cross-scope statements reopen their scripted counts while every other
+// waiting-table wake reopens none, so a count can only come from the leg
+// under test. It doubles as the transaction beginner for activation tests.
+type scriptedWakeRequeueFake struct {
+	narrowed   int64
+	crossScope int64
+	commitErr  error
+	onCommit   func()
+}
+
+func (f *scriptedWakeRequeueFake) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return fakeResultWithRowsAffected{rowsAffected: 1}, nil
+}
+
+func (f *scriptedWakeRequeueFake) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	switch query {
+	case wakeNarrowedCorpusWaitsForScopeQuery:
+		return &waitingWakeCountRows{reopened: f.narrowed, cleared: f.narrowed}, nil
+	case wakeProducerTerminalCrossScopeQuery:
+		return &waitingWakeCountRows{reopened: f.crossScope, cleared: f.crossScope}, nil
+	case terminalGenerationActiveWaitKeysQuery:
+		return &recordingRows{}, nil
+	}
+	if strings.Contains(query, "reducer_waiting_items") {
+		return &waitingWakeCountRows{}, nil
+	}
+	return newRelationshipRows(nil), nil
+}
+
+func (f *scriptedWakeRequeueFake) Begin(context.Context) (db.Transaction, error) {
+	return scriptedWakeRequeueFakeTx{f}, nil
+}
+
+type scriptedWakeRequeueFakeTx struct{ *scriptedWakeRequeueFake }
+
+func (t scriptedWakeRequeueFakeTx) Commit() error {
+	if t.onCommit != nil {
+		t.onCommit()
+	}
+	return t.commitErr
+}
+
+func (t scriptedWakeRequeueFakeTx) Rollback() error { return nil }
+
+// TestNarrowedCorpusWakeRequeueCounterFollowsActivationCommit pins the
+// narrowed corpus leg (#11624 residual): it runs on the activation's
+// deferWakeRequeues context, so its reopened rows count 0 at Commit time
+// and land only on the post-commit flush; a rolled-back activation counts
+// nothing while the outcome counter keeps the statement.
+func TestNarrowedCorpusWakeRequeueCounterFollowsActivationCommit(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name        string
+		commitErr   error
+		wantRequeue int64
+	}{
+		{name: "committed counts narrowed reopened rows", wantRequeue: 3},
+		{name: "rolled back counts nothing", commitErr: errors.New("commit failed"), wantRequeue: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			instruments, reader := newWakeMetrics(t)
+			atCommit := int64(-1)
+			fake := &scriptedWakeRequeueFake{
+				narrowed:  3,
+				commitErr: tt.commitErr,
+				onCommit:  func() { atCommit = waitingWakeRequeues(t, reader) },
+			}
+			err := NewRelationshipStore(fake).WithInstruments(instruments).
+				ActivateResolutionGeneration(context.Background(), "gen-1", "scope-1")
+			if (err != nil) != (tt.commitErr != nil) {
+				t.Fatalf("activation error = %v, want error %v", err, tt.commitErr != nil)
+			}
+			if atCommit != 0 {
+				t.Fatalf("waiting_wake requeue at activation commit = %d, want 0 before the post-commit flush", atCommit)
+			}
+			if got := waitingWakeRequeues(t, reader); got != tt.wantRequeue {
+				t.Fatalf("waiting_wake requeue = %d, want %d", got, tt.wantRequeue)
+			}
+			if got := waitingWakeOutcome(t, reader, telemetry.WaitingWakeOutcomeReopened); got < 1 {
+				t.Fatalf("waiting-wake outcome reopened = %d, want the narrowed statement counted even on rollback", got)
+			}
+		})
+	}
+}
+
+// TestCrossScopeProducerTerminalWakeRequeueCountsImmediatelyAfterAck pins
+// the cross-scope producer-terminal leg (#11624 residual): it runs after
+// the reducer Ack statement committed, on the pool with no deferral, so
+// its reopened rows count at once.
+func TestCrossScopeProducerTerminalWakeRequeueCountsImmediatelyAfterAck(t *testing.T) {
+	t.Parallel()
+	instruments, reader := newWakeMetrics(t)
+	fake := &scriptedWakeRequeueFake{crossScope: 5}
+	intents := []reducercontract.Intent{{
+		IntentID: "i-1", Domain: reducercontract.DomainWorkloadMaterialization,
+		ScopeID: "scope-1", GenerationID: "gen-1",
+	}}
+	if err := wakeProducerTerminalAfterAck(context.Background(), fake, instruments, intents,
+		time.Date(2026, time.November, 28, 12, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("wakeProducerTerminalAfterAck: %v", err)
+	}
+	if got := waitingWakeRequeues(t, reader); got != 5 {
+		t.Fatalf("waiting_wake requeue after Ack = %d, want 5 counted immediately", got)
+	}
+	if got := waitingWakeOutcome(t, reader, telemetry.WaitingWakeOutcomeReopened); got < 1 {
+		t.Fatalf("waiting-wake outcome reopened = %d, want the cross-scope statement counted", got)
 	}
 }
