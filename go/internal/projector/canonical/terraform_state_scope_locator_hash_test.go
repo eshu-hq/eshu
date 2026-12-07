@@ -94,6 +94,11 @@ func TestExtractTerraformStateRowsPopulatesScopeLocatorHash(t *testing.T) {
 			if got.ScopeLocatorHash != tc.wantScopeLocatorHash {
 				t.Fatalf("ScopeLocatorHash = %q, want %q", got.ScopeLocatorHash, tc.wantScopeLocatorHash)
 			}
+			if got.OwningRepoID != "" || got.OwningBackendUID != "" ||
+				got.OwnershipOutcome != canonical.TerraformStateOwnershipTransientFailure ||
+				got.ConfigMatchAmbiguous || got.ConfigMatchNoCandidate {
+				t.Fatalf("extracted row unexpectedly pre-populated enrichment fields: %+v", got)
+			}
 		})
 	}
 }
