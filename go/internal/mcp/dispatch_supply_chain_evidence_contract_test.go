@@ -37,6 +37,7 @@ func TestResolveRouteUsesExactSupplyChainEvidenceChildRequest(t *testing.T) {
 			"artifact_kind":       "sbom",
 			"attachment_status":   "verified",
 			"cve_id":              "CVE-2026-0002",
+			"detail":              "handles",
 			"digest":              "sha256:digest-1",
 			"document_digest":     "sha256:doc-digest-1",
 			"document_id":         "doc-1",

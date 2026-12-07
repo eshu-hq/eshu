@@ -10,15 +10,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
 )
 
-// pagedListingTools are the two routes that page with a limit-carrying
-// listing shape: list_advisory_evidence and list_sbom_attestation_attachments
-// both default limit to 50. get_sbom_attestation_attachment_inventory also
-// pages but defaults limit to 100 and adds offset and group_by, so it is
-// exercised on its own below.
-var pagedListingTools = []string{
-	"list_advisory_evidence",
-	"list_sbom_attestation_attachments",
+var pagedListingDefaultLimits = map[string]string{
+	"list_advisory_evidence":            "10",
+	"list_sbom_attestation_attachments": "50",
 }
+var pagedListingTools = []string{"list_advisory_evidence", "list_sbom_attestation_attachments"}
 
 // familyTools are all five names this package owns, in the order the root
 // repository switch used to answer them.
@@ -89,6 +85,7 @@ var populatedArguments = routecontract.Arguments{
 	"artifact_kind":       "sbom",
 	"attachment_status":   "verified",
 	"cve_id":              "CVE-2026-0002",
+	"detail":              "handles",
 	"digest":              "sha256:digest-1",
 	"document_digest":     "sha256:doc-digest-1",
 	"document_id":         "doc-1",
@@ -148,6 +145,7 @@ func TestRoutePreservesSupplyChainEvidenceRequestContracts(t *testing.T) {
 				"advisory_id":        "GHSA-aaaa-bbbb-cccc",
 				"after_advisory_key": "CVE-2026-0001",
 				"cve_id":             "CVE-2026-0002",
+				"detail":             "handles",
 				"limit":              "25",
 				"package_id":         "pkg:npm/example",
 				"repository_id":      "repo://example/api",
@@ -292,15 +290,15 @@ func TestRouteKeepsTheAttachmentCountUnpaged(t *testing.T) {
 func TestRouteAppliesSupplyChainEvidenceDefaultsAndCoercions(t *testing.T) {
 	t.Parallel()
 
-	// The two 50-default listings fall back to the dispatcher's documented
-	// limit default of 50 when absent.
+	// The two paged listings fall back to their documented limit defaults
+	// (10 for list_advisory_evidence, 50 for list_sbom_attestation_attachments).
 	for _, toolName := range pagedListingTools {
 		request, handled := Route(toolName, routecontract.Arguments{})
 		if !handled {
 			t.Fatalf("Route(%s) handled = false, want true", toolName)
 		}
-		if got := request.Query["limit"]; got != "50" {
-			t.Errorf("Route(%s) absent limit -> %q, want 50", toolName, got)
+		if got, want := request.Query["limit"], pagedListingDefaultLimits[toolName]; got != want {
+			t.Errorf("Route(%s) absent limit -> %q, want %s", toolName, got, want)
 		}
 	}
 
@@ -320,7 +318,7 @@ func TestRouteAppliesSupplyChainEvidenceDefaultsAndCoercions(t *testing.T) {
 	// limit-carrying route, including float truncation toward zero and the
 	// fallback for unsupported types.
 	for _, toolName := range append(append([]string{}, pagedListingTools...), "get_sbom_attestation_attachment_inventory") {
-		def := "50"
+		def := pagedListingDefaultLimits[toolName]
 		if toolName == "get_sbom_attestation_attachment_inventory" {
 			def = "100"
 		}
@@ -385,7 +383,8 @@ func TestRouteHandlesNilAndTypedNilSupplyChainEvidenceArguments(t *testing.T) {
 			"advisory_id":        "",
 			"after_advisory_key": "",
 			"cve_id":             "",
-			"limit":              "50",
+			"detail":             "summary",
+			"limit":              "10",
 			"package_id":         "",
 			"repository_id":      "",
 			"service_id":         "",

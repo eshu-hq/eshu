@@ -5,6 +5,7 @@ package supplychainevidencetools
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
 )
@@ -42,14 +43,20 @@ func vulnerabilityScannerReadContractRequest(args routecontract.Arguments) route
 }
 
 // advisoryEvidenceRequest maps list_advisory_evidence to its bounded,
-// keyset-paged route. limit defaults to 50; the HTTP handler enforces its own
-// bound and derives the advisory anchor from reducer-owned impact findings.
+// keyset-paged route. limit defaults to 10 and detail defaults to "summary"
+// when absent or whitespace-only; any non-blank detail is forwarded verbatim so
+// the HTTP handler validates it.
 func advisoryEvidenceRequest(args routecontract.Arguments) routecontract.Request {
+	detail := args.String("detail")
+	if strings.TrimSpace(detail) == "" {
+		detail = "summary"
+	}
 	return routecontract.Request{Method: "GET", Path: "/api/v0/supply-chain/advisories/evidence", Query: map[string]string{
 		"advisory_id":        args.String("advisory_id"),
 		"after_advisory_key": args.String("after_advisory_key"),
 		"cve_id":             args.String("cve_id"),
-		"limit":              strconv.Itoa(args.IntOr("limit", 50)),
+		"detail":             detail,
+		"limit":              strconv.Itoa(args.IntOr("limit", 10)),
 		"package_id":         args.String("package_id"),
 		"repository_id":      args.String("repository_id"),
 		"service_id":         args.String("service_id"),

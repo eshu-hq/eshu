@@ -86,13 +86,14 @@ func TestContractShapesLane2Supply(t *testing.T) {
 		schema := lane2SchemaAt(t, doc, "/api/v0/supply-chain/advisories/evidence", "get")
 		props := lane2PropsOf(t, schema, "evidence")
 		lane2RequireExactKeys(t, props, "evidence",
-			"advisories", "count", "limit", "scope", "truncated", "next_cursor")
+			"advisories", "count", "detail", "detail_drilldown", "limit", "scope", "truncated", "next_cursor")
 		lane2RequireScalarTypes(t, props, "evidence", map[string]string{
-			"advisories": "array", "count": "integer", "limit": "integer",
+			"advisories": "array", "count": "integer", "detail": "string",
+			"detail_drilldown": "object", "limit": "integer",
 			"scope": "object", "truncated": "boolean", "next_cursor": "object",
 		})
 		lane2RequireDescribed(t, props, "evidence",
-			"advisories", "count", "limit", "scope", "truncated", "next_cursor")
+			"advisories", "count", "detail", "detail_drilldown", "limit", "scope", "truncated", "next_cursor")
 
 		row := lane2ItemsOf(t, lane2Child(t, props, "advisories", "evidence"), "evidence.advisories[]")
 		rowProps := lane2PropsOf(t, row, "evidence.advisories[]")
@@ -101,40 +102,58 @@ func TestContractShapesLane2Supply(t *testing.T) {
 			"source_ids", "sources", "affected_packages", "affected_products",
 			"epss", "kev", "references", "source_disagreements",
 			"evidence_fact_ids", "latest_observed_at", "source_freshness",
-			"source_confidence")
+			"source_confidence",
+			"source_count", "affected_package_count", "affected_product_count",
+			"epss_count", "kev_count", "reference_count", "evidence_fact_count",
+			"source_summaries", "epss_summary", "kev_summary",
+			"affected_ecosystems", "fixed_versions_available",
+			"affected_packages_truncated", "affected_products_truncated",
+			"references_truncated", "evidence_fact_ids_truncated")
 		lane2RequireScalarTypes(t, rowProps, "evidence.advisories[]", map[string]string{
 			"advisory_key": "string", "canonical_id": "string",
 			"latest_observed_at": "string", "source_freshness": "string",
 			"source_confidence": "string",
+			"source_count":      "integer", "affected_package_count": "integer",
+			"affected_product_count": "integer", "epss_count": "integer",
+			"kev_count": "integer", "reference_count": "integer",
+			"evidence_fact_count": "integer", "fixed_versions_available": "boolean",
+			"affected_packages_truncated": "boolean", "affected_products_truncated": "boolean",
+			"references_truncated": "boolean", "evidence_fact_ids_truncated": "boolean",
 		})
 		lane2RequireDescribed(t, rowProps, "evidence.advisories[]",
 			"advisory_key", "canonical_id", "cve_ids", "ghsa_ids", "osv_ids",
 			"source_ids", "sources", "affected_packages", "affected_products",
 			"epss", "kev", "references", "source_disagreements",
 			"evidence_fact_ids", "latest_observed_at", "source_freshness",
-			"source_confidence")
+			"source_confidence",
+			"source_count", "affected_package_count", "affected_product_count",
+			"epss_count", "kev_count", "reference_count", "evidence_fact_count",
+			"source_summaries", "epss_summary", "kev_summary",
+			"affected_ecosystems", "fixed_versions_available",
+			"affected_packages_truncated", "affected_products_truncated",
+			"references_truncated", "evidence_fact_ids_truncated")
 
-		// Owner: advisory.SourceEvidence.
+		// Owner: advisory.SourceEvidence and advisory.SourceHandle.
 		src := lane2ItemsOf(t, lane2Child(t, rowProps, "sources", "evidence.sources"), "evidence.sources[]")
 		srcProps := lane2PropsOf(t, src, "evidence.sources[]")
 		lane2RequireExactKeys(t, srcProps, "evidence.sources[]",
 			"source", "advisory_id", "cve_id", "ghsa_id", "aliases",
 			"published_at", "modified_at", "withdrawn_at", "severity_label",
 			"cvss_score", "cvss_vector", "cvss_v2", "cvss_v3", "cvss_v4",
-			"cvss_metrics", "severity", "cwes", "source_fact_ids")
+			"cvss_metrics", "severity", "cwes", "source_fact_ids", "source_fact_id_count")
 		lane2RequireScalarTypes(t, srcProps, "evidence.sources[]", map[string]string{
 			"source": "string", "advisory_id": "string", "cve_id": "string",
 			"ghsa_id": "string", "published_at": "string", "modified_at": "string",
 			"withdrawn_at": "string", "severity_label": "string",
 			"cvss_score": "number", "cvss_vector": "string", "cvss_v2": "string",
 			"cvss_v3": "string", "cvss_v4": "string", "cvss_metrics": "object",
-			"severity": "array",
+			"severity": "array", "source_fact_id_count": "integer",
 		})
 		lane2RequireDescribed(t, srcProps, "evidence.sources[]",
 			"source", "advisory_id", "cve_id", "ghsa_id", "aliases",
 			"published_at", "modified_at", "withdrawn_at", "severity_label",
 			"cvss_score", "cvss_vector", "cvss_v2", "cvss_v3", "cvss_v4",
-			"cvss_metrics", "severity", "cwes", "source_fact_ids")
+			"cvss_metrics", "severity", "cwes", "source_fact_ids", "source_fact_id_count")
 
 		// Owner: advisory.AffectedPackage.
 		pkg := lane2ItemsOf(t, lane2Child(t, rowProps, "affected_packages", "evidence.packages"), "evidence.packages[]")
@@ -218,6 +237,26 @@ func TestContractShapesLane2Supply(t *testing.T) {
 		valProps := lane2PropsOf(t, val, "evidence.dis.values[]")
 		lane2RequireExactKeys(t, valProps, "evidence.dis.values[]", "source", "value")
 		lane2RequireDescribed(t, valProps, "evidence.dis.values[]", "source", "value")
+
+		// Owner: advisory.SourceSummary, advisory.EPSSSummary, advisory.KEVSummary.
+		srcSum := lane2ItemsOf(t, lane2Child(t, rowProps, "source_summaries", "evidence.source_summaries"), "evidence.source_summaries[]")
+		srcSumProps := lane2PropsOf(t, srcSum, "evidence.source_summaries[]")
+		lane2RequireExactKeys(t, srcSumProps, "evidence.source_summaries[]",
+			"source", "advisory_id", "severity_label", "cvss_score", "withdrawn_at")
+		lane2RequireDescribed(t, srcSumProps, "evidence.source_summaries[]",
+			"source", "advisory_id", "severity_label", "cvss_score", "withdrawn_at")
+
+		epssSumProps := lane2PropsOf(t, lane2Child(t, rowProps, "epss_summary", "evidence"), "evidence.epss_summary")
+		lane2RequireExactKeys(t, epssSumProps, "evidence.epss_summary",
+			"source", "probability", "percentile", "score_date")
+		lane2RequireDescribed(t, epssSumProps, "evidence.epss_summary",
+			"source", "probability", "percentile", "score_date")
+
+		kevSumProps := lane2PropsOf(t, lane2Child(t, rowProps, "kev_summary", "evidence"), "evidence.kev_summary")
+		lane2RequireExactKeys(t, kevSumProps, "evidence.kev_summary",
+			"known_exploited", "date_added", "due_date", "required_action", "known_ransomware_campaign_use")
+		lane2RequireDescribed(t, kevSumProps, "evidence.kev_summary",
+			"known_exploited", "date_added", "due_date", "required_action", "known_ransomware_campaign_use")
 
 		// Owner: listAdvisoryEvidence builds next_cursor only when
 		// truncated, carrying the last row key forward.

@@ -616,6 +616,14 @@ and workload scopes first select active reducer-owned impact findings, then use
 only those finding CVE/advisory/package anchors to read advisory source facts.
 Provider-alert-only rows are not used to seed advisory evidence.
 
+The optional `detail` parameter selects the row projection: `full` (HTTP
+default, complete `EvidenceRow` payloads), `summary` (MCP default, replaces
+bulky nested arrays with 7 counts and compact source/EPSS/KEV/ecosystem/fixed-version
+rollups), or `handles` (adds full EPSS/KEV, projected source handles, and
+20-item-capped package/product/reference/fact handles). Invalid values return
+`400` (`invalid_argument`). Non-full pages with omissions include
+`detail_drilldown` and `truth.omissions`.
+
 This route reads active `vulnerability.*` source facts only. It does not emit
 or imply reducer-owned package, repository, image, workload, deployment, or
 reachability impact. Use the impact routes below when you need admitted impact

@@ -50,6 +50,15 @@ func (h *Handler) listAdvisoryEvidence(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	detail, ok := advisory.ParseEvidenceDetail(querycontract.QueryParam(r, "detail"))
+	if !ok {
+		querycontract.WriteErrorEnvelope(w, r, http.StatusBadRequest, &querycontract.ErrorEnvelope{
+			Code:       querycontract.ErrorCodeInvalidArgument,
+			Message:    advisory.EvidenceDetailInvalidMessage,
+			Capability: advisory.EvidenceCapability,
+		})
+		return
+	}
 	// Advisory evidence facts are global CVE/advisory data with no repository
 	// of their own, so the bare cve_id/advisory_id/package_id path is public.
 	// The repository-anchored path resolves under scoped grants: an out-of-grant
@@ -111,22 +120,31 @@ func (h *Handler) listAdvisoryEvidence(w http.ResponseWriter, r *http.Request) {
 	if truncated {
 		rows = rows[:limit]
 	}
+	projected, omissions := advisory.ProjectEvidenceRows(rows, detail)
 	body := map[string]any{
-		"advisories": rows,
+		"advisories": projected,
 		"count":      len(rows),
+		"detail":     detail,
 		"limit":      limit,
 		"scope":      advisoryEvidenceResponseScope(filter),
 		"truncated":  truncated,
 	}
+	if detail != advisory.EvidenceDetailFull && len(omissions) > 0 {
+		body["detail_drilldown"] = advisory.EvidenceDetailDrilldown()
+	}
 	if truncated && len(rows) > 0 {
 		body["next_cursor"] = map[string]string{"after_advisory_key": rows[len(rows)-1].Key}
 	}
-	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
+	truth := querycontract.BuildTruthEnvelope(
 		h.profile(),
 		advisory.EvidenceCapability,
 		querycontract.TruthBasisSemanticFacts,
 		"resolved from active vulnerability source facts; repository, service, and workload scopes use reducer-owned impact findings only as bounded advisory anchors and do not imply additional package, image, workload, or deployment impact",
-	))
+	)
+	if len(omissions) > 0 {
+		truth.Omissions = omissions
+	}
+	querycontract.WriteSuccess(w, r, http.StatusOK, body, truth)
 }
 
 func advisoryEvidenceResponseScope(filter advisory.EvidenceFilter) map[string]string {
