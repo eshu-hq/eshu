@@ -111,6 +111,9 @@ spring.datasource.pgmail.url=jdbc:postgresql://pg.internal:5432/maildb?user=alic
 		"rest_LEAK",
 		"LEAK_H2_QP",
 		"LEAK_PG_QP",
+		"alice",
+		"corp.com",
+		"maildb",
 	)
 
 	rows := variablesFromPayload(t, payload)
@@ -138,7 +141,7 @@ spring.datasource.pgmail.url=jdbc:postgresql://pg.internal:5432/maildb?user=alic
 		{"pgsemi", "pg.internal", "5432", "mydb"},
 		{"h2mem", "", "", "testdb"},
 		{"pgqp", "pg.internal", "5432", "pgqpdb"},
-		{"pgmail", "pg.internal", "5432", "maildb"},
+		{"pgmail", "", "", ""},
 	}
 	for _, want := range checks {
 		got := byDS[want.ds]

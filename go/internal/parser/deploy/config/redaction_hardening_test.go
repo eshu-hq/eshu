@@ -83,8 +83,8 @@ ssm.hyphen=${ssm:my-app/db}
 	if got := stripPlaceholderDefaults("${app.name-${ENV_VAR:LEAK}}"); got != "${app.name-${ENV_VAR}}" {
 		t.Errorf("dotted nested strip = %q, want ${app.name-${ENV_VAR}}", got)
 	}
-	if got := stripPlaceholderDefaults("${A:LEAK1{1}-${B:LEAK2}"); got != "${A}-${B}" {
-		t.Errorf("unmatched brace multi strip = %q, want ${A}-${B}", got)
+	if got := stripPlaceholderDefaults("${A:LEAK1{1}-${B:LEAK2}"); got != "" {
+		t.Errorf("unmatched brace multi strip = %q, want empty fail-closed", got)
 	}
 	if got := stripPlaceholderDefaults("${dbuser-mysecret123}"); got != "${dbuser}" {
 		t.Errorf("lowercase posix strip = %q, want ${dbuser}", got)
@@ -103,11 +103,17 @@ ssm.hyphen=${ssm:my-app/db}
 	if ds := byDS["nestedhost"]; ds == nil || ds["host"] != "${DB_HOST_${ENV}}" {
 		t.Fatalf("unexpected nestedhost datasource fields: %v", ds)
 	}
-	if ds := byDS["badhost"]; ds == nil || ds["host"] != "${DB_HOST}" {
-		t.Fatalf("unexpected badhost datasource fields: %v", ds)
+	if ds := byDS["badhost"]; ds == nil || ds["host"] != "" || ds["port"] != "" || ds["schema"] != "" || ds["driver"] != "" {
+		t.Fatalf("expected fail-closed empty badhost datasource fields, got: %v", ds)
 	}
-	if ds := byDS["${A}-${B}"]; ds == nil || ds["datasource_name"] != "${A}-${B}" {
+	if byDS["${A}-${B}"] != nil {
+		t.Fatalf("expected fail-closed splitbrace datasource name, got: %v", byDS["${A}-${B}"])
+	}
+	if ds := byDS["splitbrace"]; ds == nil || ds["datasource_name"] != "splitbrace" {
 		t.Fatalf("unexpected splitbrace datasource fields: %v", ds)
+	}
+	if got := refsByConfigKey["p3.password"]; got != nil {
+		t.Fatalf("expected fail-closed nil ref for unbalanced p3.password, got: %v", got)
 	}
 
 	wantRefs := []struct {
@@ -118,7 +124,6 @@ ssm.hyphen=${ssm:my-app/db}
 	}{
 		{"p1.password", ProviderProperties, "dbuser", "${dbuser}"},
 		{"p2.password", ProviderEnv, "dbpass", "env:dbpass"},
-		{"p3.password", ProviderEnv, "DB_PASS", "env:DB_PASS"},
 		{"p4.password", ProviderEnv, "${SECRET_ENV_NAME}", "env:${SECRET_ENV_NAME}"},
 		{"p5.password", ProviderSSM, "${SECRET_SSM_NAME}", "${SECRET_SSM_NAME}"},
 		{"p6.password", ProviderVault, "${SECRET_VAULT}", "${SECRET_VAULT}"},
@@ -165,6 +170,7 @@ spring.datasource.multi6.url=jdbc:mysql://u:LEAK_MH6_PASS@[::1]:3306,[::2]:3307/
 		"corp.com",
 		"LEAK_SQL_USER",
 		"LEAK_SQL_PASS",
+		"evil.host",
 		"pguser_q",
 		"pguser_h",
 		"pguser_sq",
@@ -186,14 +192,14 @@ spring.datasource.multi6.url=jdbc:mysql://u:LEAK_MH6_PASS@[::1]:3306,[::2]:3307/
 	checks := []struct {
 		ds, host, port, schema string
 	}{
-		{"sql1", "mssql.prod", "1433", "ledger"},
-		{"sql2", "mssql.prod", "1433", "ledger"},
-		{"sql3", "mssql.prod", "1433", ""},
-		{"sql4", "mssql.prod", "", "ledger"},
-		{"sqlevil", "evil.host", "", ""},
-		{"pgq", "pg.internal", "5432", "mydb"},
-		{"pghash", "pg.internal", "5432", "mydb"},
-		{"pgslashq", "pg.internal", "5432", "mydb"},
+		{"sql1", "", "", ""},
+		{"sql2", "", "", ""},
+		{"sql3", "", "", ""},
+		{"sql4", "", "", ""},
+		{"sqlevil", "", "", ""},
+		{"pgq", "", "", ""},
+		{"pghash", "", "", ""},
+		{"pgslashq", "", "", ""},
 		{"multihost", "h1", "3306", "db"},
 		{"multi6", "::1", "3306", "db6"},
 	}
@@ -330,13 +336,14 @@ func TestParseBytesXMLResourceChildPasswordAndNoAttrDuplicate(t *testing.T) {
 func TestParseBytesJinjaLookupCommaSeparatedOptions(t *testing.T) {
 	tmpl := `v1={{ lookup('hashi_vault', 'token=t1,LEAK_COMMA_1 path=secret/data/app1') }}
 v2={{ lookup('hashi_vault', 'token=tok1,LEAK_COMMA_2 secret/data/app2') }}
+v2_explicit={{ lookup('hashi_vault', 'token=tok2,LEAK_COMMA_2B path=secret/data/app2_explicit') }}
 v3={{ lookup('hashi_vault', 'token=tok_only,LEAK_COMMA_3') }}
 `
 	payload, err := ParseBytes("templates/application.properties.jinja", []byte(tmpl), false)
 	if err != nil {
 		t.Fatalf("ParseBytes: %v", err)
 	}
-	assertContainsNone(t, payload, "LEAK_COMMA_1", "LEAK_COMMA_2", "LEAK_COMMA_3", "tok_only")
+	assertContainsNone(t, payload, "LEAK_COMMA_1", "LEAK_COMMA_2", "LEAK_COMMA_2B", "LEAK_COMMA_3", "tok_only")
 
 	rows := variablesFromPayload(t, payload)
 	refPaths := map[string]bool{}
@@ -349,8 +356,11 @@ v3={{ lookup('hashi_vault', 'token=tok_only,LEAK_COMMA_3') }}
 			}
 		}
 	}
-	if !refPaths["secret/data/app2"] {
-		t.Errorf("missing expected ref_path secret/data/app2 in %v", refPaths)
+	if refPaths["secret/data/app2"] {
+		t.Errorf("unexpected positional extraction of secret/data/app2 after key=val in %v", refPaths)
+	}
+	if !refPaths["secret/data/app2_explicit"] {
+		t.Errorf("missing expected explicit path= ref_path secret/data/app2_explicit in %v", refPaths)
 	}
 	if !refPaths["secret/data/app1"] {
 		t.Errorf("missing expected ref_path secret/data/app1 in %v", refPaths)

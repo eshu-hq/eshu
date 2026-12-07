@@ -122,7 +122,7 @@ func sanitizeJinjaExpr(line int, segment string) (string, []j2InlineRef) {
 
 	if refs := extractLookupRefs(line, expr); len(refs) > 0 {
 		first := refs[0]
-		marker := "__ESHU_REF_" + first.provider + "__" + sanitizeMarkerToken(first.refPath) + "__"
+		marker := "__ESHU_REF_" + first.provider + "__" + sanitizeMarkerToken(first.refPath) + "~__"
 		return appendNewlines(marker, strings.Count(segment, "\n")), refs
 	}
 
@@ -242,14 +242,12 @@ func extractLookupTarget(arg string, keyAliases ...string) string {
 			}
 		}
 	}
-	for _, field := range fields {
-		if strings.Contains(field, "=") {
-			continue
+	if len(fields) > 0 && !strings.Contains(fields[0], "=") {
+		if len(keyAliases) == 0 && !cleanIdentRE.MatchString(fields[0]) {
+			return ""
 		}
-		val := strings.Trim(field, "\"'")
-		if val != "" {
-			return sanitizeLookupPath(val)
-		}
+		val := strings.Trim(fields[0], "\"'")
+		return sanitizeLookupPath(val)
 	}
 	return ""
 }
@@ -282,7 +280,7 @@ func splitLookupFields(s string) []string {
 		case '\'', '"':
 			quote = ch
 			cur.WriteByte(ch)
-		case ' ', '\t', '\n', '\r':
+		case ' ', '\t', '\n', '\r', ',':
 			flush()
 		default:
 			cur.WriteByte(ch)
@@ -293,7 +291,7 @@ func splitLookupFields(s string) []string {
 }
 
 func sanitizeLookupPath(val string) string {
-	if val == "" || strings.Contains(val, "=") || strings.Contains(val, "@") {
+	if val == "" || strings.ContainsAny(val, "=@,\"' \t\n\r{}") {
 		return ""
 	}
 	return sanitizeField(val)

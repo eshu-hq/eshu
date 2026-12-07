@@ -14,6 +14,9 @@ func sanitizeStructuralField(val string) string {
 }
 
 func containsSecretPlaceholder(val string) bool {
+	if hasResidualTemplateSyntax(val) {
+		return true
+	}
 	for _, span := range findPlaceholderSpans(val) {
 		if !span.closed {
 			return true
@@ -64,60 +67,78 @@ func classifyPlaceholder(inside, configKey string, secretKey bool) (secretRefSpe
 	expr := inside
 	if hasPlaceholderProviderPrefix(expr, "env:") {
 		name := strings.TrimSpace(stripPlaceholderDefaults(beforeDefault(expr[len("env:"):])))
-		if name == "" || hasBareOpenBrace(name) {
+		if name == "" || hasBareBrace(name) || strings.Contains(name, "@") {
 			return secretRefSpec{}, false
 		}
-		if !secretKey && !isSecretKeyName(name) {
+		cleanName := sanitizeField(name)
+		if cleanName == "" {
+			return secretRefSpec{}, false
+		}
+		if !secretKey && !isSecretKeyName(cleanName) {
 			return secretRefSpec{}, false
 		}
 		return secretRefSpec{
 			provider: ProviderEnv,
-			keyName:  name,
-			refPath:  "env:" + name,
+			keyName:  cleanName,
+			refPath:  "env:" + cleanName,
 		}, true
 	}
 	if hasPlaceholderProviderPrefix(expr, "ssm:") {
-		ref := strings.TrimSpace(stripPlaceholderDefaults(beforeTopLevelDefaultOp(expr[len("ssm:"):])))
-		if ref == "" || hasBareOpenBrace(ref) {
+		rawAfter := expr[len("ssm:"):]
+		ref := strings.TrimSpace(stripPlaceholderDefaults(beforeTopLevelDefaultOp(rawAfter)))
+		if ref == "" || hasBareBrace(ref) || strings.Contains(ref, "@") || strings.Contains(rawAfter, "@") || strings.HasPrefix(ref, "//") {
+			return secretRefSpec{}, false
+		}
+		cleanRef := sanitizeField(ref)
+		if cleanRef == "" {
 			return secretRefSpec{}, false
 		}
 		return secretRefSpec{
 			provider: ProviderSSM,
-			keyName:  extractLeafKey(ref, configKey),
-			refPath:  sanitizeField(ref),
+			keyName:  extractLeafKey(cleanRef, configKey),
+			refPath:  cleanRef,
 		}, true
 	}
 	if hasPlaceholderProviderPrefix(expr, "vault:") {
-		ref := strings.TrimSpace(stripPlaceholderDefaults(beforeTopLevelDefaultOp(expr[len("vault:"):])))
-		if ref == "" || hasBareOpenBrace(ref) {
+		rawAfter := expr[len("vault:"):]
+		ref := strings.TrimSpace(stripPlaceholderDefaults(beforeTopLevelDefaultOp(rawAfter)))
+		if ref == "" || hasBareBrace(ref) || strings.Contains(ref, "@") || strings.Contains(rawAfter, "@") || strings.HasPrefix(ref, "//") {
+			return secretRefSpec{}, false
+		}
+		cleanRef := sanitizeField(ref)
+		if cleanRef == "" {
 			return secretRefSpec{}, false
 		}
 		return secretRefSpec{
 			provider: ProviderVault,
-			keyName:  extractLeafKey(ref, configKey),
-			refPath:  sanitizeField(ref),
+			keyName:  extractLeafKey(cleanRef, configKey),
+			refPath:  cleanRef,
 		}, true
 	}
 
 	expr = strings.TrimSpace(stripPlaceholderDefaults(beforeDefault(expr)))
-	if expr == "" || hasBareOpenBrace(expr) {
+	if expr == "" || hasBareBrace(expr) {
 		return secretRefSpec{}, false
 	}
-	if upperEnvVarRE.MatchString(expr) {
-		if secretKey || isSecretKeyName(expr) {
+	cleanExpr := sanitizeField(expr)
+	if cleanExpr == "" {
+		return secretRefSpec{}, false
+	}
+	if upperEnvVarRE.MatchString(cleanExpr) {
+		if secretKey || isSecretKeyName(cleanExpr) {
 			return secretRefSpec{
 				provider: ProviderEnv,
-				keyName:  expr,
-				refPath:  "env:" + expr,
+				keyName:  cleanExpr,
+				refPath:  "env:" + cleanExpr,
 			}, true
 		}
 		return secretRefSpec{}, false
 	}
-	if secretKey || isSecretKeyName(expr) {
+	if secretKey || isSecretKeyName(cleanExpr) {
 		return secretRefSpec{
 			provider: ProviderPropertiesPlaceholder,
-			keyName:  expr,
-			refPath:  "${" + expr + "}",
+			keyName:  cleanExpr,
+			refPath:  "${" + cleanExpr + "}",
 		}, true
 	}
 	return secretRefSpec{}, false
@@ -156,6 +177,10 @@ func findTopLevelDefaultOp(expr string) int {
 			i++
 			continue
 		}
+		if expr[i] == '{' {
+			depth++
+			continue
+		}
 		if expr[i] == '}' && depth > 0 {
 			depth--
 			continue
@@ -182,11 +207,90 @@ func isPOSIXIdentifier(name string) bool {
 	return true
 }
 
-func hasBareOpenBrace(s string) bool {
+func hasBareBrace(s string) bool {
+	depth := 0
 	for i := 0; i < len(s); i++ {
-		if s[i] == '{' && (i == 0 || s[i-1] != '$') {
+		if i+1 < len(s) && s[i] == '$' && s[i+1] == '{' {
+			depth++
+			i++
+			continue
+		}
+		switch s[i] {
+		case '{':
+			return true
+		case '}':
+			if depth == 0 {
+				return true
+			}
+			depth--
+		}
+	}
+	return depth != 0
+}
+
+// scanPlaceholderSpanEnd scans a `${...}` span starting at start, tracking both
+// `${` and bare `{` against `}` so nested braces inside defaults stay balanced.
+func scanPlaceholderSpanEnd(s string, start int) (int, bool) {
+	depth := 1
+	for i := start + 2; i < len(s); i++ {
+		if i+1 < len(s) && s[i] == '$' && s[i+1] == '{' {
+			depth++
+			i++
+			continue
+		}
+		switch s[i] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 {
+				return i + 1, true
+			}
+		}
+	}
+	return len(s), false
+}
+
+// hasResidualTemplateSyntax validates O(N) that outside balanced `${...}` spans,
+// only bare `{{ <cleanIdentRE> }}` and `#{ <cleanIdentRE> }` remain.
+func hasResidualTemplateSyntax(val string) bool {
+	for i := 0; i < len(val); {
+		if i+1 < len(val) && val[i] == '$' && val[i+1] == '{' {
+			end, closed := scanPlaceholderSpanEnd(val, i)
+			if !closed {
+				return true
+			}
+			i = end
+			continue
+		}
+		if i+1 < len(val) && val[i] == '{' && val[i+1] == '{' {
+			rel := strings.Index(val[i+2:], "}}")
+			if rel < 0 {
+				return true
+			}
+			inner := strings.TrimSpace(val[i+2 : i+2+rel])
+			if !cleanIdentRE.MatchString(inner) {
+				return true
+			}
+			i = i + 2 + rel + 2
+			continue
+		}
+		if i+1 < len(val) && val[i] == '#' && val[i+1] == '{' {
+			rel := strings.IndexByte(val[i+2:], '}')
+			if rel < 0 {
+				return true
+			}
+			inner := strings.TrimSpace(val[i+2 : i+2+rel])
+			if !cleanIdentRE.MatchString(inner) {
+				return true
+			}
+			i = i + 2 + rel + 1
+			continue
+		}
+		if val[i] == '{' || val[i] == '}' {
 			return true
 		}
+		i++
 	}
 	return false
 }
@@ -201,28 +305,9 @@ func findPlaceholderSpans(val string) []textSpan {
 	var spans []textSpan
 	for i := 0; i+1 < len(val); {
 		if val[i] == '$' && val[i+1] == '{' {
-			depth := 1
-			j := i + 2
-			for j < len(val) && depth > 0 {
-				if j+1 < len(val) && val[j] == '$' && val[j+1] == '{' {
-					depth++
-					j += 2
-					continue
-				}
-				if val[j] == '}' {
-					depth--
-					if depth == 0 {
-						spans = append(spans, textSpan{start: i, end: j + 1, closed: true})
-						i = j + 1
-						break
-					}
-				}
-				j++
-			}
-			if depth > 0 {
-				spans = append(spans, textSpan{start: i, end: len(val), closed: false})
-				i = len(val)
-			}
+			end, closed := scanPlaceholderSpanEnd(val, i)
+			spans = append(spans, textSpan{start: i, end: end, closed: closed})
+			i = end
 			continue
 		}
 		i++
@@ -239,19 +324,18 @@ func stripPlaceholderDefaults(val string) string {
 	b.Grow(len(val))
 	pos := 0
 	for _, span := range spans {
-		b.WriteString(val[pos:span.start])
 		if !span.closed {
-			// Fail closed: drop corrupted/unclosed ${... spans completely.
-			pos = span.end
-			continue
+			return ""
 		}
+		b.WriteString(val[pos:span.start])
 		inside := val[span.start+2 : span.end-1]
 		stripped := stripPlaceholderInside(inside)
-		if stripped != "" && !hasBareOpenBrace(stripped) {
-			b.WriteString("${")
-			b.WriteString(stripped)
-			b.WriteByte('}')
+		if stripped == "" || hasBareBrace(stripped) {
+			return ""
 		}
+		b.WriteString("${")
+		b.WriteString(stripped)
+		b.WriteByte('}')
 		pos = span.end
 	}
 	b.WriteString(val[pos:])
@@ -291,11 +375,9 @@ func stripTemplateBlocks(val string) string {
 	b.Grow(len(val))
 	for i := 0; i < len(val); {
 		if i+1 < len(val) && val[i] == '$' && val[i+1] == '{' {
-			spans := findPlaceholderSpans(val[i:])
-			if len(spans) > 0 && spans[0].start == 0 {
-				i += spans[0].end
-				continue
-			}
+			end, _ := scanPlaceholderSpanEnd(val, i)
+			i = end
+			continue
 		}
 		if i+1 < len(val) && val[i] == '{' && val[i+1] == '{' {
 			if end := strings.Index(val[i+2:], "}}"); end >= 0 {
