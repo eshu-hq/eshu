@@ -259,6 +259,8 @@ func terraformStateCrossStackLookupFor(
 	store.DriftLoader.OverlaidConfig = driftOverlay.LoadDriftConfig
 	store.DriftLoader.Instruments = instruments
 	store.DriftLoader.Logger = logger
+	store.Instruments = instruments
+	store.Logger = logger
 	return store
 }
 

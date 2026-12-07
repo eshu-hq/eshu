@@ -7,80 +7,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"sort"
 	"strings"
-
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/redact"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
-
-func (s CrossStackStore) queryPaginatedStateRows(
-	ctx context.Context,
-	querySummary string,
-	sqlText string,
-	limit int,
-	maxRows int,
-	buildArgs func(pageLimit int, cursorScope, cursorFact string) []any,
-) ([]rawStateFactRow, error) {
-	if limit <= 0 {
-		limit = defaultCrossStackLookupLimit
-	}
-	if maxRows <= 0 {
-		maxRows = defaultCrossStackMaxRows
-	}
-
-	var (
-		all         []rawStateFactRow
-		cursorScope string
-		cursorFact  string
-	)
-	for {
-		remaining := maxRows - len(all)
-		if remaining <= 0 {
-			break
-		}
-		pageLimit := limit
-		if pageLimit > remaining {
-			pageLimit = remaining
-		}
-		args := buildArgs(pageLimit, cursorScope, cursorFact)
-		page, err := s.queryStateRows(db.WithQuerySummary(ctx, querySummary), sqlText, args...)
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, page...)
-		if len(page) < pageLimit {
-			break
-		}
-		last := page[len(page)-1]
-		if last.ScopeID == cursorScope && last.FactID == cursorFact {
-			break
-		}
-		cursorScope = last.ScopeID
-		cursorFact = last.FactID
-		if len(all) >= maxRows {
-			slog.WarnContext(ctx, "tfstate cross-stack lookup reached max_rows safety ceiling",
-				slog.String("query_summary", querySummary),
-				slog.Int("max_rows", maxRows),
-				slog.String("last_scope_id", cursorScope),
-				slog.String("last_fact_id", cursorFact),
-			)
-			if span := trace.SpanFromContext(ctx); span.IsRecording() {
-				span.SetAttributes(attribute.Bool("tfstate_cross_stack_truncated", true))
-			}
-			break
-		}
-	}
-	return all, nil
-}
 
 func (s CrossStackStore) queryStateRows(ctx context.Context, sqlText string, args ...any) ([]rawStateFactRow, error) {
 	rows, err := s.DB.QueryContext(ctx, sqlText, args...)
@@ -152,13 +87,45 @@ func (s CrossStackStore) queryTagObservationRows(ctx context.Context, sqlText st
 	return out, nil
 }
 
+func (s CrossStackStore) queryPaginatedTagObservationRows(
+	ctx context.Context,
+	scopeIDs []string,
+	genIDs []string,
+	addresses []string,
+	limit int,
+	maxRows int,
+) ([]rawTagObservationRow, bool, error) {
+	return queryKeysetPages(
+		ctx,
+		s.logger(),
+		"tfstate_cross_stack_tag_observations",
+		limit,
+		maxRows,
+		func(queryCtx context.Context, pageLimit int, cursorScope, cursorFact string) ([]rawTagObservationRow, error) {
+			return s.queryTagObservationRows(
+				queryCtx,
+				crossStackTagObservationsSQL,
+				array.StringArray(scopeIDs),
+				array.StringArray(genIDs),
+				array.StringArray(addresses),
+				pageLimit,
+				cursorScope,
+				cursorFact,
+			)
+		},
+		func(row rawTagObservationRow) (string, string) {
+			return row.ScopeID, row.FactID
+		},
+	)
+}
+
 func (s CrossStackStore) loadTagStateCandidates(
 	ctx context.Context,
 	resourceTypes []string,
 	limit int,
 	maxRows int,
 ) ([]tfstatecloud.TagStateCandidateEvidence, error) {
-	resourceRows, err := s.queryPaginatedStateRows(
+	resourceRows, resTruncated, err := s.queryPaginatedStateRowsWithTruncated(
 		ctx,
 		"tfstate_cross_stack_tag_resources",
 		crossStackTagStateResourcesSQL,
@@ -175,25 +142,59 @@ func (s CrossStackStore) loadTagStateCandidates(
 		return nil, nil
 	}
 
-	genSet := make(map[string]string, len(resourceRows))
-	for _, r := range resourceRows {
-		if r.ScopeID != "" && r.GenerationID != "" {
-			genSet[r.ScopeID] = r.GenerationID
-		}
+	type tagObsTarget struct {
+		scopeID    string
+		genID      string
+		resAddress string
 	}
-	obsScopeIDs := sortedMapKeys(genSetAsSet(genSet))
-	obsGenIDs := make([]string, len(obsScopeIDs))
-	for i, sc := range obsScopeIDs {
-		obsGenIDs[i] = genSet[sc]
+	seenTargets := make(map[tagObsTarget]struct{}, len(resourceRows))
+	targets := make([]tagObsTarget, 0, len(resourceRows))
+	for _, r := range resourceRows {
+		addr := strings.TrimSpace(r.Decoded.Address)
+		if r.ScopeID == "" || r.GenerationID == "" || addr == "" {
+			continue
+		}
+		target := tagObsTarget{
+			scopeID:    r.ScopeID,
+			genID:      r.GenerationID,
+			resAddress: addr,
+		}
+		if _, dup := seenTargets[target]; dup {
+			continue
+		}
+		seenTargets[target] = struct{}{}
+		targets = append(targets, target)
+	}
+	sort.Slice(targets, func(i, j int) bool {
+		if targets[i].scopeID != targets[j].scopeID {
+			return targets[i].scopeID < targets[j].scopeID
+		}
+		if targets[i].genID != targets[j].genID {
+			return targets[i].genID < targets[j].genID
+		}
+		return targets[i].resAddress < targets[j].resAddress
+	})
+
+	obsScopeIDs := make([]string, len(targets))
+	obsGenIDs := make([]string, len(targets))
+	obsAddrs := make([]string, len(targets))
+	for i, t := range targets {
+		obsScopeIDs[i] = t.scopeID
+		obsGenIDs[i] = t.genID
+		obsAddrs[i] = t.resAddress
 	}
 
+	obsTruncated := false
 	obsTagsByResource := make(map[string]map[string]any)
-	if len(obsScopeIDs) > 0 {
-		obsRows, err := s.queryTagObservationRows(
-			db.WithQuerySummary(ctx, "tfstate_cross_stack_tag_observations"),
-			crossStackTagObservationsSQL,
-			array.StringArray(obsScopeIDs),
-			array.StringArray(obsGenIDs),
+	if len(targets) > 0 {
+		var obsRows []rawTagObservationRow
+		obsRows, obsTruncated, err = s.queryPaginatedTagObservationRows(
+			ctx,
+			obsScopeIDs,
+			obsGenIDs,
+			obsAddrs,
+			limit,
+			maxRows,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("load cross-stack tag observations: %w", err)
@@ -211,6 +212,9 @@ func (s CrossStackStore) loadTagStateCandidates(
 			}
 			obsTagsByResource[key][tagKey] = tagVal
 		}
+	}
+	if resTruncated || obsTruncated {
+		s.recordTagCorrelationTruncated(ctx)
 	}
 
 	out := make([]tfstatecloud.TagStateCandidateEvidence, 0, len(resourceRows))
@@ -434,14 +438,6 @@ func sortedLocatorKeys(keysSet map[tfstatebackend.BackendLocatorKey]struct{}) []
 		return keys[i].LocatorHash < keys[j].LocatorHash
 	})
 	return keys
-}
-
-func genSetAsSet(m map[string]string) map[string]struct{} {
-	out := make(map[string]struct{}, len(m))
-	for k := range m {
-		out[k] = struct{}{}
-	}
-	return out
 }
 
 func sortedMapKeys(m map[string]struct{}) []string {

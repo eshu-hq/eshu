@@ -43,7 +43,8 @@ increments `DriftUnresolvedModuleCalls` plus a structured log per
 unresolved module call when `Instruments` is wired, and logs WARN on payload
 decode failures and snapshots missing `lineage` or `serial` metadata
 (`failure_class="state_snapshot_metadata_missing"`) via `Logger`. All three
-are optional; nil disables emission.
+are optional; nil disables emission. `CrossStackStore` optionally accepts
+`Instruments` and `Logger`, logging WARN (`tfstate cross-stack lookup reached max_rows safety ceiling`), setting span attribute `tfstate_cross_stack_truncated=true`, and incrementing `eshu_dp_tfstate_tag_correlations_total{outcome="truncated"}` when tag-candidate or tag-observation pagination reaches `MaxRows`.
 
 ## Gotchas / invariants
 
@@ -61,7 +62,7 @@ are optional; nil disables emission.
   delegate to `tfconfigstate.ResourceAddressKey` and
   `tfconfigstate.StripTrailingIndexSuffix` so Postgres drift pairing and canonical
   `MATCHES_STATE` projection share one normalizer.
-- `CrossStackStore` recovers snapshot `lineage` from active `terraform_state_snapshot` facts via lateral joins across all four state queries, handles redacted `tag_key`/`tag_value` and `data.terraform_remote_state` attributes fail-safely (with literal-only HCL `terraform_data_sources` locator fallback), paginates keyset-wise by `(scope_id, fact_id)` up to `MaxRows` (`tfstate_cross_stack_truncated` span attribute + WARN log on cap), and excludes `is_tombstone = TRUE` rows from ARN probes.
+- `CrossStackStore` recovers snapshot `lineage` from active `terraform_state_snapshot` facts via bounded `page_matches AS MATERIALIZED (... LIMIT $pageLimit)` lateral joins across state queries, pushes keyset cursors `(scope_id, fact_id)` inside the indexed probes (avoiding full-set per-page re-materialization), filters `crossStackTagObservationsSQL` to loaded candidate `(scope_id, generation_id, resource_address)` triples with keyset pagination and `MaxRows` capping (`tfstate_cross_stack_truncated` span attribute, WARN log, and `eshu_dp_tfstate_tag_correlations_total{outcome="truncated"}`), handles redacted `tag_key`/`tag_value` and `data.terraform_remote_state` attributes fail-safely (with literal-only HCL `terraform_data_sources` locator fallback), and excludes `is_tombstone = TRUE` rows.
 - `LoadExternalModuleCalls` honors `OverlaidConfig` when wired (delta-active repository generations).
 - Do not import the parent `postgres` package: that is an import cycle.
 

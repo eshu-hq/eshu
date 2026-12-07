@@ -4,6 +4,7 @@
 package tags
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 )
@@ -374,5 +375,155 @@ func TestMatchStateToCloudByTagsPartialAndAsymmetricKeys(t *testing.T) {
 				t.Fatalf("%s: len(Matches) = %d, want %d (matches=%+v)", tc.name, len(res.Matches), tc.wantMatch, res.Matches)
 			}
 		})
+	}
+}
+
+func TestMatchStateToCloudByTagsEdgeSemantics(t *testing.T) {
+	t.Parallel()
+
+	// 1. Delimiter characters ('|' and '=') inside tag values must not collide across buckets.
+	delimRes := MatchStateToCloudByTags(
+		[]StateTagCandidate{
+			{StateResourceUID: "tsr-1", ResourceType: "aws_s3_bucket", RawTags: map[string]any{"TerraformStack": "a=b|service=c"}},
+			{StateResourceUID: "tsr-2", ResourceType: "aws_s3_bucket", RawTags: map[string]any{"TerraformStack": "a=b", "Service": "c"}},
+		},
+		[]CloudTagCandidate{
+			{CloudResourceUID: "cr-1", ResourceType: "aws_s3_bucket", Tags: map[string]string{"terraform_stack": "a=b|service=c"}},
+			{CloudResourceUID: "cr-2", ResourceType: "aws_s3_bucket", Tags: map[string]string{"terraform_stack": "a=b", "service": "c"}},
+		},
+	)
+	if delimRes.MatchedUnambiguous != 2 || delimRes.AmbiguousRefused != 0 || len(delimRes.Matches) != 2 {
+		t.Fatalf("delimiter non-collision result = %+v, want 2 matches and 0 refused", delimRes)
+	}
+
+	// 2. Multiple states sharing tags with ZERO matching clouds -> degree=0, AmbiguousRefused=0.
+	orphanMulti := MatchStateToCloudByTags(
+		[]StateTagCandidate{
+			{StateResourceUID: "tsr-a", ResourceType: "aws_s3_bucket", RawTags: map[string]any{"TerraformStack": "shared"}},
+			{StateResourceUID: "tsr-b", ResourceType: "aws_s3_bucket", RawTags: map[string]any{"TerraformStack": "shared"}},
+		},
+		[]CloudTagCandidate{
+			{CloudResourceUID: "cr-other", ResourceType: "aws_s3_bucket", Tags: map[string]string{"terraform_stack": "other"}},
+		},
+	)
+	if orphanMulti.MatchedUnambiguous != 0 || orphanMulti.AmbiguousRefused != 0 {
+		t.Fatalf("orphanMulti result = %+v, want 0 matched and 0 refused", orphanMulti)
+	}
+
+	// 3. M=2 states x N=2 clouds in same canonical bucket -> stateDegrees(2) + cloudDegrees(2) = 4 refused, 0 matched.
+	twoByTwo := MatchStateToCloudByTags(
+		[]StateTagCandidate{
+			{StateResourceUID: "tsr-1", ResourceType: "aws_s3_bucket", RawTags: map[string]any{"TerraformStack": "dup", "Environment": "prod"}},
+			{StateResourceUID: "tsr-2", ResourceType: "aws_s3_bucket", RawTags: map[string]any{"TerraformStack": "dup", "Environment": "prod"}},
+		},
+		[]CloudTagCandidate{
+			{CloudResourceUID: "cr-1", ResourceType: "aws_s3_bucket", Tags: map[string]string{"terraform_stack": "dup", "environment": "prod"}},
+			{CloudResourceUID: "cr-2", ResourceType: "aws_s3_bucket", Tags: map[string]string{"terraform_stack": "dup", "environment": "prod"}},
+		},
+	)
+	if twoByTwo.MatchedUnambiguous != 0 || twoByTwo.AmbiguousRefused != 4 {
+		t.Fatalf("twoByTwo result = %+v, want 0 matched and 4 ambiguous refused", twoByTwo)
+	}
+
+	// 4. Blank ResourceType or duplicate StateResourceUID candidates must preserve exact behavior.
+	blankTypeAndDup := MatchStateToCloudByTags(
+		[]StateTagCandidate{
+			{StateResourceUID: "tsr-blank", ResourceType: "  ", RawTags: map[string]any{"TerraformStack": "s1"}},
+			{StateResourceUID: "tsr-dup", ResourceType: "aws_s3_bucket", RawTags: map[string]any{"TerraformStack": "s2"}},
+			{StateResourceUID: "tsr-dup", ResourceType: "aws_s3_bucket", RawTags: map[string]any{"terraform-stack": "s2"}},
+		},
+		[]CloudTagCandidate{
+			{CloudResourceUID: "cr-blank", ResourceType: "", Tags: map[string]string{"terraform_stack": "s1"}},
+			{CloudResourceUID: "cr-dup", ResourceType: "aws_s3_bucket", Tags: map[string]string{"terraform_stack": "s2"}},
+		},
+	)
+	if blankTypeAndDup.MatchedUnambiguous != 0 || blankTypeAndDup.AmbiguousRefused != 1 {
+		t.Fatalf("blankTypeAndDup result = %+v, want 0 matched and 1 cloud degree-2 refused", blankTypeAndDup)
+	}
+}
+
+var benchmarkTagMatchResultSink TagMatchResult
+
+func buildTagMatcherScaleFixture() ([]StateTagCandidate, []CloudTagCandidate) {
+	resourceTypes := []string{
+		"aws_s3_bucket",
+		"aws_autoscaling_group",
+		"aws_lb_target_group",
+		"aws_db_instance",
+		"aws_ecs_service",
+		"aws_lambda_function",
+		"aws_sqs_queue",
+		"aws_sns_topic",
+		"aws_kms_key",
+		"aws_security_group",
+	}
+	const (
+		stateCount = 10000
+		cloudCount = 1000
+	)
+	states := make([]StateTagCandidate, stateCount)
+	for i := 0; i < stateCount; i++ {
+		rt := resourceTypes[i%len(resourceTypes)]
+		stack := fmt.Sprintf("stack-%05d", i)
+		if i >= 9950 {
+			stack = "shared-ambiguous"
+		}
+		states[i] = StateTagCandidate{
+			StateResourceUID: fmt.Sprintf("tsr-%05d", i),
+			StateScopeID:     fmt.Sprintf("state_snapshot:s3:scope-%03d", i%100),
+			Address:          fmt.Sprintf("%s.res_%05d", rt, i),
+			ResourceType:     rt,
+			RawTags: map[string]any{
+				"TerraformStack": stack,
+				"Service":        fmt.Sprintf("svc-%05d", i%2500),
+				"Environment":    "prod",
+				"CostCenter":     "cc-platform",
+			},
+		}
+	}
+
+	clouds := make([]CloudTagCandidate, cloudCount)
+	for i := 0; i < cloudCount; i++ {
+		var rt string
+		var stack string
+		var svc string
+		if i < 500 {
+			rt = resourceTypes[i%len(resourceTypes)]
+			stack = fmt.Sprintf("stack-%05d", i)
+			svc = fmt.Sprintf("svc-%05d", i%2500)
+		} else if i < 520 {
+			rt = resourceTypes[i%len(resourceTypes)]
+			stack = "shared-ambiguous"
+			svc = fmt.Sprintf("svc-%05d", (9950+i)%2500)
+		} else {
+			rt = resourceTypes[i%len(resourceTypes)]
+			stack = fmt.Sprintf("unmatched-%05d", i)
+			svc = fmt.Sprintf("cloud-svc-%05d", i)
+		}
+		clouds[i] = CloudTagCandidate{
+			CloudResourceUID: fmt.Sprintf("cr-%05d", i),
+			ResourceType:     rt,
+			Tags: map[string]string{
+				"terraform-stack": stack,
+				"service":         svc,
+				"environment":     "PROD",
+				"Owner":           "platform-team",
+			},
+		}
+	}
+	return states, clouds
+}
+
+func BenchmarkMatchStateToCloudByTags(b *testing.B) {
+	states, clouds := buildTagMatcherScaleFixture()
+	probe := MatchStateToCloudByTags(states, clouds)
+	if probe.MatchedUnambiguous != 500 {
+		b.Fatalf("fixture sanity: MatchedUnambiguous = %d, want 500", probe.MatchedUnambiguous)
+	}
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		benchmarkTagMatchResultSink = MatchStateToCloudByTags(states, clouds)
 	}
 }

@@ -5,6 +5,8 @@ package main
 
 import (
 	"context"
+	"io"
+	"log/slog"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/graphowner"
@@ -15,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *testing.T) {
@@ -44,12 +47,17 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 		t.Fatal("newCanonicalGraphWriters().dnsRecord = nil, want non-nil")
 	}
 
-	crossStackLookup, ok := terraformStateCrossStackLookupFor(nil, nil, nil).(pgtfstate.CrossStackStore)
+	wiredInst := &telemetry.Instruments{}
+	wiredLogger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	crossStackLookup, ok := terraformStateCrossStackLookupFor(nil, wiredInst, wiredLogger).(pgtfstate.CrossStackStore)
 	if !ok {
 		t.Fatal("terraformStateCrossStackLookupFor() did not return pgtfstate.CrossStackStore")
 	}
 	if crossStackLookup.DriftLoader.OverlaidConfig == nil {
 		t.Fatal("terraformStateCrossStackLookupFor().DriftLoader.OverlaidConfig = nil, want wired delta overlay")
+	}
+	if crossStackLookup.Instruments != wiredInst || crossStackLookup.Logger != wiredLogger {
+		t.Fatal("terraformStateCrossStackLookupFor() did not wire Instruments and Logger onto CrossStackStore")
 	}
 
 	reg, err := reducer.NewDefaultRegistry(reducer.DefaultHandlers{

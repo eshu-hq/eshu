@@ -6,12 +6,18 @@ package tfstate
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // CrossStackStore queries Postgres active Terraform state generations and config
@@ -20,6 +26,8 @@ type CrossStackStore struct {
 	DB              db.Queryer
 	DriftLoader     PostgresDriftEvidenceLoader
 	BackendResolver *tfstatebackend.Resolver
+	Instruments     *telemetry.Instruments
+	Logger          *slog.Logger
 	Limit           int
 	MaxRows         int
 }
@@ -242,4 +250,120 @@ func appendCrossStackStateRows(
 			}
 		}
 	}
+}
+
+func (s CrossStackStore) logger() *slog.Logger {
+	if s.Logger != nil {
+		return s.Logger
+	}
+	return slog.Default()
+}
+
+func (s CrossStackStore) recordTagCorrelationTruncated(ctx context.Context) {
+	if s.Instruments == nil || s.Instruments.TerraformStateTagCorrelations == nil {
+		return
+	}
+	s.Instruments.TerraformStateTagCorrelations.Add(
+		ctx,
+		1,
+		metric.WithAttributes(telemetry.AttrOutcome("truncated")),
+	)
+}
+
+func queryKeysetPages[T any](
+	ctx context.Context,
+	logger *slog.Logger,
+	querySummary string,
+	limit int,
+	maxRows int,
+	fetchPage func(queryCtx context.Context, pageLimit int, cursorScope, cursorFact string) ([]T, error),
+	cursorFor func(row T) (string, string),
+) ([]T, bool, error) {
+	if limit <= 0 {
+		limit = defaultCrossStackLookupLimit
+	}
+	if maxRows <= 0 {
+		maxRows = defaultCrossStackMaxRows
+	}
+	if logger == nil {
+		logger = slog.Default()
+	}
+
+	var (
+		all         []T
+		cursorScope string
+		cursorFact  string
+	)
+	for {
+		remaining := maxRows - len(all)
+		if remaining <= 0 {
+			break
+		}
+		pageLimit := limit
+		if pageLimit > remaining {
+			pageLimit = remaining
+		}
+		page, err := fetchPage(db.WithQuerySummary(ctx, querySummary), pageLimit, cursorScope, cursorFact)
+		if err != nil {
+			return nil, false, err
+		}
+		all = append(all, page...)
+		if len(page) < pageLimit {
+			return all, false, nil
+		}
+		nextScope, nextFact := cursorFor(page[len(page)-1])
+		if nextScope == cursorScope && nextFact == cursorFact {
+			return all, false, nil
+		}
+		cursorScope = nextScope
+		cursorFact = nextFact
+		if len(all) >= maxRows {
+			logger.WarnContext(ctx, "tfstate cross-stack lookup reached max_rows safety ceiling",
+				slog.String("query_summary", querySummary),
+				slog.Int("max_rows", maxRows),
+				slog.String("last_scope_id", cursorScope),
+				slog.String("last_fact_id", cursorFact),
+			)
+			if span := trace.SpanFromContext(ctx); span.IsRecording() {
+				span.SetAttributes(attribute.Bool("tfstate_cross_stack_truncated", true))
+			}
+			return all, true, nil
+		}
+	}
+	return all, false, nil
+}
+
+func (s CrossStackStore) queryPaginatedStateRows(
+	ctx context.Context,
+	querySummary string,
+	sqlText string,
+	limit int,
+	maxRows int,
+	buildArgs func(pageLimit int, cursorScope, cursorFact string) []any,
+) ([]rawStateFactRow, error) {
+	rows, _, err := s.queryPaginatedStateRowsWithTruncated(ctx, querySummary, sqlText, limit, maxRows, buildArgs)
+	return rows, err
+}
+
+func (s CrossStackStore) queryPaginatedStateRowsWithTruncated(
+	ctx context.Context,
+	querySummary string,
+	sqlText string,
+	limit int,
+	maxRows int,
+	buildArgs func(pageLimit int, cursorScope, cursorFact string) []any,
+) ([]rawStateFactRow, bool, error) {
+	return queryKeysetPages(
+		ctx,
+		s.logger(),
+		querySummary,
+		limit,
+		maxRows,
+		func(queryCtx context.Context, pageLimit int, cursorScope, cursorFact string) ([]rawStateFactRow, error) {
+			return s.queryStateRows(queryCtx, sqlText, buildArgs(pageLimit, cursorScope, cursorFact)...)
+		},
+		func(row rawStateFactRow) (string, string) {
+			return row.ScopeID, row.FactID
+		},
+	)
 }

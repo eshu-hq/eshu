@@ -19,11 +19,11 @@ Depends on `internal/facts`, `internal/facts/cloud`, `internal/facts/contract`, 
 
 ## Telemetry
 
-Emits `eshu_dp_tfstate_cloud_edges_total{outcome}` (`materialized`, `unmanaged`, `ambiguous`, `skipped`), `eshu_dp_tfstate_cross_stack_edges_total{edge_type, outcome}`, and `eshu_dp_tfstate_tag_correlations_total{outcome}`, and wraps runs in span `reducer.terraform_state_cloud_materialization`. `EvidenceSummary` and structured completion logs include Phase 1 (`APPLIED_AS`) and Phase 2 (`APPLIED_FROM_MODULE`, `READS_REMOTE_STATE`, `READS_CLOUD_RESOURCE`, `TAG_CORRELATED_WITH`) counts plus `source_not_materialized_count`.
+Emits `eshu_dp_tfstate_cloud_edges_total{outcome}` (`materialized`, `unmanaged`, `ambiguous`, `skipped`), `eshu_dp_tfstate_cross_stack_edges_total{edge_type, outcome}`, and `eshu_dp_tfstate_tag_correlations_total{outcome}` (`matched_unambiguous`, `ambiguous_refused`, `skipped`, `truncated`, where `truncated` records `MaxRows` bounding in `CrossStackStore`), and wraps runs in span `reducer.terraform_state_cloud_materialization`. `EvidenceSummary` and structured completion logs include Phase 1 (`APPLIED_AS`) and Phase 2 (`APPLIED_FROM_MODULE`, `READS_REMOTE_STATE`, `READS_CLOUD_RESOURCE`, `TAG_CORRELATED_WITH`) counts plus `source_not_materialized_count`.
 
 ## Gotchas and invariants
 
-- **Exact-only promotion**: zero `APPLIED_AS` edges are emitted when more than one active state scope or address claims the same ARN. Phase 2 ARN module touches enforce the same unique-ARN guard, and managed physical-anchor module touches require 1:1 uniqueness on both state and cloud sides.
+- **Exact-only & scoped 1:1 promotion**: zero `APPLIED_AS` edges are emitted when more than one active state scope or address claims the same ARN. Phase 2 ARN module touches enforce the same unique-ARN guard, managed physical-anchor module touches require 1:1 uniqueness on both state and cloud sides, and canonical tag correlation (`TAG_CORRELATED_WITH`) enforces per-cloud-intent-scope (`intent.ScopeID`) 1:1 bipartite uniqueness against active Terraform state scopes (state collisions within a cloud batch fail closed).
 - **No fabricated endpoints**: Cypher uses `MATCH (source:TerraformStateResource {uid}) MATCH (target:CloudResource {uid}) MERGE (source)-[rel:APPLIED_AS]->(target)`.
 - **Existence-checked writes and counts**: before retracting/writing or emitting metrics, `Handler` queries `StateNodeExistence` for every distinct `source_uid` and reclassifies absent cross-scope `:TerraformStateResource` nodes as `skipped` (`source_not_materialized`), excluding them from `WriteAppliedAsEdges`, `CanonicalWrites`, and `outcome="materialized"`.
 

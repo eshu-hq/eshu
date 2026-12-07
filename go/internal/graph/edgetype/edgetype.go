@@ -287,7 +287,8 @@ const (
 	SecretsIamUsesVaultPolicy EdgeType = "SECRETS_IAM_USES_VAULT_POLICY"
 	// TagCorrelatedWith is the "TAG_CORRELATED_WITH" graph relationship type
 	// linking a TerraformStateResource node to a uniquely tag-matched
-	// CloudResource node with explicit candidate provenance.
+	// CloudResource node (enforced via per-cloud-intent-scope 1:1 bipartite
+	// matching with confidence < 0.80 and explicit candidate provenance).
 	TagCorrelatedWith EdgeType = "TAG_CORRELATED_WITH"
 	// TaintFlowsTo is the "TAINT_FLOWS_TO" graph relationship type.
 	TaintFlowsTo EdgeType = "TAINT_FLOWS_TO"

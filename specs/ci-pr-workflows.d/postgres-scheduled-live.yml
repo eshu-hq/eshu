@@ -322,7 +322,9 @@ workflows:
   - go/internal/storage/postgres/testdata/**
   - go/internal/storage/postgres/tfstate/backend_canonical.go
   - go/internal/storage/postgres/tfstate/cross_stack_lookup.go
+  - go/internal/storage/postgres/tfstate/cross_stack_lookup_helpers.go
   - go/internal/storage/postgres/tfstate/cross_stack_lookup_live_test.go
+  - go/internal/storage/postgres/tfstate/cross_stack_lookup_producer_test.go
   - go/internal/storage/postgres/tfstate/cross_stack_lookup_sql.go
   - go/internal/storage/postgres/tfstate/cross_stack_remote_state.go
   - go/internal/storage/postgres/tfstate/drift_evidence.go

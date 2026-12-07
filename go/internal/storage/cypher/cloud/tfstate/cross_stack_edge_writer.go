@@ -257,7 +257,9 @@ func (w *CrossStackEdgeWriter) RetractReadsCloudResourceEdges(
 	return w.retractEdges(ctx, scopeIDs, generationID, evidenceSource, EdgeLabelReadsCloudResource, retractReadsCloudResourceEdgesCypher)
 }
 
-// WriteTagCorrelatedWithEdges upserts (:TerraformStateResource)-[:TAG_CORRELATED_WITH]->(:CloudResource) edges.
+// WriteTagCorrelatedWithEdges upserts (:TerraformStateResource)-[:TAG_CORRELATED_WITH]->(:CloudResource)
+// candidate edges backed by per-cloud-intent-scope 1:1 bipartite canonical tag
+// matching (match_cardinality="unique", confidence < 0.80).
 func (w *CrossStackEdgeWriter) WriteTagCorrelatedWithEdges(
 	ctx context.Context,
 	rows []map[string]any,

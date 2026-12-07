@@ -8,7 +8,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"io"
+	"log/slog"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -24,18 +27,18 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/terraformschema"
 )
 
-func openCrossStackLiveSchema(t *testing.T, ctx context.Context) *sql.DB {
-	t.Helper()
-	db := openDriftJSONBNullDB(t)
+func openCrossStackLiveSchema(tb testing.TB, ctx context.Context) *sql.DB {
+	tb.Helper()
+	db := openDriftJSONBNullDB(tb)
 	schemaName := fmt.Sprintf("cross_stack_live_%d", time.Now().UnixNano())
 	if _, err := db.ExecContext(ctx, "CREATE SCHEMA "+schemaName); err != nil {
-		t.Fatalf("create schema %s error = %v", schemaName, err)
+		tb.Fatalf("create schema %s error = %v", schemaName, err)
 	}
-	t.Cleanup(func() {
-		_, _ = db.ExecContext(context.Background(), "DROP SCHEMA "+schemaName+" CASCADE")
+	tb.Cleanup(func() {
+		_, _ = db.ExecContext(context.Background(), "DROP SCHEMA IF EXISTS "+schemaName+" CASCADE")
 	})
 	if _, err := db.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
-		t.Fatalf("set search_path error = %v", err)
+		tb.Fatalf("set search_path error = %v", err)
 	}
 	for _, defName := range []string{
 		"ingestion_scopes",
@@ -47,9 +50,9 @@ func openCrossStackLiveSchema(t *testing.T, ctx context.Context) *sql.DB {
 		"fact_records_tfstate_resource_anchor_keys_v1_idx",
 		"fact_records_terraform_state_managed_type_idx",
 	} {
-		sqlStmt := tfstateMigrationSQL(t, defName)
+		sqlStmt := tfstateMigrationSQL(tb, defName)
 		if _, err := db.ExecContext(ctx, sqlStmt); err != nil {
-			t.Fatalf("apply migration %q error = %v", defName, err)
+			tb.Fatalf("apply migration %q error = %v", defName, err)
 		}
 	}
 	return db
@@ -420,5 +423,442 @@ VALUES ($1, $2, $3, 'terraform_state_resource', $1, 'terraform-state', $1, $4, $
 			"('{aws_s3_bucket}', 50, '', '')",
 			"fact_records_terraform_state_managed_type_idx",
 		)
+	}
+}
+
+type scaledExplainPlanNode struct {
+	NodeType     string                  `json:"Node Type"`
+	RelationName string                  `json:"Relation Name"`
+	IndexName    string                  `json:"Index Name"`
+	SharedHit    int64                   `json:"Shared Hit Blocks"`
+	SharedRead   int64                   `json:"Shared Read Blocks"`
+	ActualRows   float64                 `json:"Actual Rows"`
+	Plans        []scaledExplainPlanNode `json:"Plans"`
+}
+
+type scaledExplainJSONRoot struct {
+	Plan          scaledExplainPlanNode `json:"Plan"`
+	PlanningTime  float64               `json:"Planning Time"`
+	ExecutionTime float64               `json:"Execution Time"`
+}
+
+func walkScaledPlan(node scaledExplainPlanNode, indexes map[string]struct{}, seqFactScans *int, nodeTypes map[string]struct{}) {
+	nodeTypes[node.NodeType] = struct{}{}
+	if node.IndexName != "" {
+		indexes[node.IndexName] = struct{}{}
+	}
+	if node.NodeType == "Seq Scan" && node.RelationName == "fact_records" {
+		*seqFactScans++
+	}
+	for _, child := range node.Plans {
+		walkScaledPlan(child, indexes, seqFactScans, nodeTypes)
+	}
+}
+
+func runScaledExplainJSON(
+	b *testing.B,
+	ctx context.Context,
+	db *sql.DB,
+	mode string,
+	name string,
+	sqlText string,
+	wantIdx string,
+	args ...any,
+) (execMs float64, sharedBuffers int64, rootRows float64) {
+	b.Helper()
+	if _, err := db.ExecContext(ctx, "SET plan_cache_mode = "+mode); err != nil {
+		b.Fatalf("SET plan_cache_mode=%s: %v", mode, err)
+	}
+	stmt, err := db.PrepareContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+sqlText)
+	if err != nil {
+		b.Fatalf("prepare EXPLAIN %s (%s): %v", name, mode, err)
+	}
+	defer func() { _ = stmt.Close() }()
+
+	// Warm execution guarantees generic plans actually execute under force_generic_plan
+	// after plan cache threshold if ever gated, and populates exact runtime stats cleanly.
+	var raw []byte
+	if err := stmt.QueryRowContext(ctx, args...).Scan(&raw); err != nil {
+		b.Fatalf("exec EXPLAIN %s (%s): %v", name, mode, err)
+	}
+	var parsed []scaledExplainJSONRoot
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		b.Fatalf("decode EXPLAIN JSON %s (%s): %v\nraw=%s", name, mode, err, string(raw))
+	}
+	if len(parsed) != 1 {
+		b.Fatalf("EXPLAIN JSON root len = %d, want 1", len(parsed))
+	}
+	root := parsed[0]
+	indexes := make(map[string]struct{})
+	nodeTypes := make(map[string]struct{})
+	seqFactScans := 0
+	walkScaledPlan(root.Plan, indexes, &seqFactScans, nodeTypes)
+
+	if seqFactScans != 0 {
+		b.Fatalf("%s (%s) performed %d Seq Scan(s) on fact_records:\n%s", name, mode, seqFactScans, string(raw))
+	}
+	if _, ok := indexes[wantIdx]; !ok {
+		b.Fatalf("%s (%s) did not use %s (indexes=%v nodeTypes=%v)", name, mode, wantIdx, indexes, nodeTypes)
+	}
+	return root.ExecutionTime, root.Plan.SharedHit + root.Plan.SharedRead, root.Plan.ActualRows
+}
+
+func measureScaledWarmP95(
+	b *testing.B,
+	ctx context.Context,
+	store CrossStackStore,
+	sqlText string,
+	iters int,
+	isObs bool,
+	args ...any,
+) (p50Ms, p95Ms float64, rowCount int) {
+	b.Helper()
+	samples := make([]float64, 0, iters)
+	for i := 0; i < iters; i++ {
+		start := time.Now()
+		if isObs {
+			rows, err := store.queryTagObservationRows(ctx, sqlText, args...)
+			if err != nil {
+				b.Fatalf("warm queryTagObservationRows: %v", err)
+			}
+			rowCount = len(rows)
+		} else {
+			rows, err := store.queryStateRows(ctx, sqlText, args...)
+			if err != nil {
+				b.Fatalf("warm queryStateRows: %v", err)
+			}
+			rowCount = len(rows)
+		}
+		samples = append(samples, float64(time.Since(start).Nanoseconds())/1e6)
+	}
+	sort.Float64s(samples)
+	p50 := samples[len(samples)/2]
+	p95Idx := (len(samples)*95 + 99) / 100
+	if p95Idx >= len(samples) {
+		p95Idx = len(samples) - 1
+	}
+	return p50, samples[p95Idx], rowCount
+}
+
+// BenchmarkPostgresCrossStackLookupScaledLive seeds 15,000 terraform_state_resource
+// facts (12,000 active across 50 state_snapshot scopes + 3,000 superseded) plus
+// 4,000 terraform_state_tag_observation facts, then captures live PostgreSQL 18
+// EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) plans on page 1 and page 10 plus warm
+// p50/p95 query latencies across all cross-stack lookup paths.
+func BenchmarkPostgresCrossStackLookupScaledLive(b *testing.B) {
+	ctx := context.Background()
+	db := openCrossStackLiveSchema(b, ctx)
+	now := time.Date(2026, time.December, 7, 16, 0, 0, 0, time.UTC)
+
+	hotARN := "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/hot-bench/001"
+	hotAnchor := facts.StableID("TerraformStateCorrelationAnchor", map[string]any{"anchor_kind": "name", "value": "asg-hot-bench"})
+
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO ingestion_scopes
+    (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+SELECT
+    format('state_snapshot:s3:bench-%03s', g),
+    'state_snapshot',
+    'terraform_state',
+    format('s3://tfstate-bench/scope-%03s/terraform.tfstate', g),
+    'terraform_state',
+    format('bench-%03s', g),
+    $1,
+    $1,
+    'active',
+    format('gen-active-%03s', g)
+FROM generate_series(0, 49) AS g
+`, now); err != nil {
+		b.Fatalf("seed scopes: %v", err)
+	}
+
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO scope_generations
+    (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
+SELECT
+    format('gen-active-%03s', g),
+    format('state_snapshot:s3:bench-%03s', g),
+    'sync',
+    $1::timestamptz,
+    $1::timestamptz,
+    'active',
+    $1::timestamptz
+FROM generate_series(0, 49) AS g
+UNION ALL
+SELECT
+    format('gen-sup-%03s', g),
+    format('state_snapshot:s3:bench-%03s', g),
+    'sync',
+    $1::timestamptz,
+    $1::timestamptz,
+    'superseded',
+    NULL::timestamptz
+FROM generate_series(0, 49) AS g
+`, now); err != nil {
+		b.Fatalf("seed generations: %v", err)
+	}
+
+	// Seed 50 active snapshot lineage facts + 12,000 active terraform_state_resource facts
+	// + 3,000 superseded terraform_state_resource facts + 4,000 tag observation facts.
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_records
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+SELECT
+    format('f-snap-%03s', g),
+    format('state_snapshot:s3:bench-%03s', g),
+    format('gen-active-%03s', g),
+    'terraform_state_snapshot',
+    format('snapshot:bench-%03s', g),
+    'terraform_state',
+    format('snapshot:bench-%03s', g),
+    $1,
+    $1,
+    jsonb_build_object('lineage', format('lin-bench-%03s', g), 'serial', 1)
+FROM generate_series(0, 49) AS g
+`, now); err != nil {
+		b.Fatalf("seed snapshots: %v", err)
+	}
+
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_records
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+SELECT
+    format('f-res-%05s', i),
+    format('state_snapshot:s3:bench-%03s', i % 50),
+    format('gen-active-%03s', i % 50),
+    'terraform_state_resource',
+    format('res-%05s', i),
+    'terraform_state',
+    format('res-%05s', i),
+    $1::timestamptz,
+    $1::timestamptz,
+    CASE
+        WHEN i % 2 = 0 THEN jsonb_build_object(
+            'mode', 'managed',
+            'type', 'aws_s3_bucket',
+            'name', format('b-%05s', i),
+            'address', format('aws_s3_bucket.b_%05s', i),
+            'attributes', jsonb_build_object(
+                'id', format('bucket-%05s', i),
+                'tags', jsonb_build_object('TerraformStack', format('stack-%05s', i), 'Environment', 'prod')
+            )
+        )
+        WHEN i % 4 = 1 THEN jsonb_build_object(
+            'mode', 'data',
+            'type', 'aws_lb_target_group',
+            'name', format('tg-%05s', i),
+            'address', format('data.aws_lb_target_group.tg_%05s', i),
+            'attributes', jsonb_build_object(
+                'arn', CASE WHEN i <= 20 THEN format('arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/cold-%05s/1', i) ELSE $2::text END
+            )
+        )
+        ELSE jsonb_build_object(
+            'mode', 'managed',
+            'type', 'aws_autoscaling_group',
+            'name', format('asg-%05s', i),
+            'module', 'module.app',
+            'address', format('module.app.aws_autoscaling_group.asg_%05s', i),
+            'attributes', jsonb_build_object('id', format('asg-id-%05s', i), 'name', 'asg-hot-bench'),
+            'correlation_anchors', jsonb_build_array(jsonb_build_object('anchor_kind', 'name', 'value_hash', $3::text))
+        )
+    END
+FROM generate_series(1, 12000) AS i
+`, now, hotARN, hotAnchor); err != nil {
+		b.Fatalf("seed 12,000 active state resources: %v", err)
+	}
+
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_records
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+SELECT
+    format('f-sup-%05s', i),
+    format('state_snapshot:s3:bench-%03s', i % 50),
+    format('gen-sup-%03s', i % 50),
+    'terraform_state_resource',
+    format('sup-%05s', i),
+    'terraform_state',
+    format('sup-%05s', i),
+    $1::timestamptz,
+    $1::timestamptz,
+    jsonb_build_object(
+        'mode', 'managed',
+        'type', 'aws_s3_bucket',
+        'name', format('sup-%05s', i),
+        'address', format('aws_s3_bucket.sup_%05s', i),
+        'attributes', jsonb_build_object('arn', $2::text, 'id', 'asg-hot-bench'),
+        'correlation_anchors', jsonb_build_array(jsonb_build_object('anchor_kind', 'name', 'value_hash', $3::text))
+    )
+FROM generate_series(1, 3000) AS i
+`, now, hotARN, hotAnchor); err != nil {
+		b.Fatalf("seed 3,000 superseded resources: %v", err)
+	}
+
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_records
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+SELECT
+    format('f-obs-%05s', i),
+    format('state_snapshot:s3:bench-%03s', (i * 2) % 50),
+    format('gen-active-%03s', (i * 2) % 50),
+    'terraform_state_tag_observation',
+    format('obs-%05s', i),
+    'terraform_state',
+    format('obs-%05s', i),
+    $1,
+    $1,
+    jsonb_build_object(
+        'resource_address', CASE WHEN i <= 2000 THEN format('aws_s3_bucket.b_%05s', i * 2) ELSE format('aws_s3_bucket.unselected_%05s', i) END,
+        'tag_key', 'Service',
+        'tag_value', format('svc-%05s', i)
+    )
+FROM generate_series(1, 4000) AS i
+`, now); err != nil {
+		b.Fatalf("seed 4,000 tag observations: %v", err)
+	}
+
+	for _, stmt := range []string{
+		"ANALYZE ingestion_scopes",
+		"ANALYZE scope_generations",
+		"ANALYZE fact_records",
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			b.Fatalf("%s: %v", stmt, err)
+		}
+	}
+
+	store := NewCrossStackStore(tfstateSQLDB{db: db})
+	store.BackendResolver = nil
+	const pageLimit = 100
+
+	// Walk 9 pages of size 100 to capture authentic page 10 cursors cleanly.
+	walkToPage10 := func(name, sqlText string, buildArgs func(limit int, cs, cf string) []any) (string, string) {
+		b.Helper()
+		var cs, cf string
+		for page := 1; page <= 9; page++ {
+			rows, err := store.queryStateRows(ctx, sqlText, buildArgs(pageLimit, cs, cf)...)
+			if err != nil {
+				b.Fatalf("walk %s page %d: %v", name, page, err)
+			}
+			if len(rows) < pageLimit {
+				b.Fatalf("walk %s page %d returned %d rows, want full page %d to test deep page 10", name, page, len(rows), pageLimit)
+			}
+			last := rows[len(rows)-1]
+			cs, cf = last.ScopeID, last.FactID
+		}
+		return cs, cf
+	}
+
+	arnTypes := array.StringArray([]string{hotARN})
+	arnCS10, arnCF10 := walkToPage10("cs_arn", crossStackARNProbeSQL, func(lim int, cs, cf string) []any {
+		return []any{arnTypes, lim, cs, cf}
+	})
+
+	idVals := array.StringArray([]string{"asg-hot-bench"})
+	ancVals := array.StringArray([]string{hotAnchor})
+	ancCS10, ancCF10 := walkToPage10("cs_anchor", crossStackIDAndAnchorSQL, func(lim int, cs, cf string) []any {
+		return []any{idVals, ancVals, lim, cs, cf}
+	})
+
+	tagTypes := array.StringArray([]string{"aws_s3_bucket"})
+	tagCS10, tagCF10 := walkToPage10("cs_tag", crossStackTagStateResourcesSQL, func(lim int, cs, cf string) []any {
+		return []any{tagTypes, lim, cs, cf}
+	})
+
+	// Build 100 candidate observation triples from page 1 of aws_s3_bucket candidates.
+	tagPage1Rows, err := store.queryStateRows(ctx, crossStackTagStateResourcesSQL, tagTypes, pageLimit, "", "")
+	if err != nil || len(tagPage1Rows) != pageLimit {
+		b.Fatalf("load tag page 1 rows: len=%d err=%v", len(tagPage1Rows), err)
+	}
+	obsScopes := make(array.StringArray, len(tagPage1Rows))
+	obsGens := make(array.StringArray, len(tagPage1Rows))
+	obsAddrs := make(array.StringArray, len(tagPage1Rows))
+	for i, r := range tagPage1Rows {
+		obsScopes[i] = r.ScopeID
+		obsGens[i] = r.GenerationID
+		obsAddrs[i] = r.Decoded.Address
+	}
+
+	type queryProbeSpec struct {
+		name      string
+		sqlText   string
+		wantIdx   string
+		isObs     bool
+		p1Args    []any
+		p10Args   []any
+		budgetP95 float64
+	}
+	specs := []queryProbeSpec{
+		{
+			name:      "cs_arn",
+			sqlText:   crossStackARNProbeSQL,
+			wantIdx:   "fact_records_terraform_state_resource_arn_idx",
+			p1Args:    []any{arnTypes, pageLimit, "", ""},
+			p10Args:   []any{arnTypes, pageLimit, arnCS10, arnCF10},
+			budgetP95: 50.0,
+		},
+		{
+			name:      "cs_anchor",
+			sqlText:   crossStackIDAndAnchorSQL,
+			wantIdx:   "fact_records_tfstate_resource_anchor_keys_v1_idx",
+			p1Args:    []any{idVals, ancVals, pageLimit, "", ""},
+			p10Args:   []any{idVals, ancVals, pageLimit, ancCS10, ancCF10},
+			budgetP95: 50.0,
+		},
+		{
+			name:      "cs_tag",
+			sqlText:   crossStackTagStateResourcesSQL,
+			wantIdx:   "fact_records_terraform_state_managed_type_idx",
+			p1Args:    []any{tagTypes, pageLimit, "", ""},
+			p10Args:   []any{tagTypes, pageLimit, tagCS10, tagCF10},
+			budgetP95: 25.0,
+		},
+		{
+			name:      "cs_tag_obs",
+			sqlText:   crossStackTagObservationsSQL,
+			wantIdx:   "fact_records_scope_generation_idx",
+			isObs:     true,
+			p1Args:    []any{obsScopes, obsGens, obsAddrs, pageLimit, "", ""},
+			p10Args:   []any{obsScopes, obsGens, obsAddrs, pageLimit, obsScopes[50], ""},
+			budgetP95: 25.0,
+		},
+	}
+
+	for _, sp := range specs {
+		for _, mode := range []string{"auto", "force_generic_plan"} {
+			p1ExecMs, p1Buf, p1Rows := runScaledExplainJSON(b, ctx, db, mode, sp.name+"_p1", sp.sqlText, sp.wantIdx, sp.p1Args...)
+			p10ExecMs, p10Buf, p10Rows := runScaledExplainJSON(b, ctx, db, mode, sp.name+"_p10", sp.sqlText, sp.wantIdx, sp.p10Args...)
+			b.Logf(
+				"EXPLAIN_SCALE query=%s mode=%s p1_ms=%.3f p1_buffers=%d p1_rows=%.0f p10_ms=%.3f p10_buffers=%d p10_rows=%.0f index=%s seq_scans=0",
+				sp.name, mode, p1ExecMs, p1Buf, p1Rows, p10ExecMs, p10Buf, p10Rows, sp.wantIdx,
+			)
+		}
+		if _, err := db.ExecContext(ctx, "SET plan_cache_mode = auto"); err != nil {
+			b.Fatalf("reset plan_cache_mode: %v", err)
+		}
+		p1P50, p1P95, n1 := measureScaledWarmP95(b, ctx, store, sp.sqlText, 40, sp.isObs, sp.p1Args...)
+		p10P50, p10P95, n10 := measureScaledWarmP95(b, ctx, store, sp.sqlText, 40, sp.isObs, sp.p10Args...)
+		b.Logf(
+			"WARM_LATENCY query=%s p1_p50_ms=%.3f p1_p95_ms=%.3f p1_rows=%d p10_p50_ms=%.3f p10_p95_ms=%.3f p10_rows=%d budget_p95_ms=%.1f",
+			sp.name, p1P50, p1P95, n1, p10P50, p10P95, n10, sp.budgetP95,
+		)
+		if p1P95 > sp.budgetP95 || p10P95 > sp.budgetP95 {
+			b.Fatalf("%s p95 latency exceeded budget %.1fms (p1_p95=%.3fms p10_p95=%.3fms)", sp.name, sp.budgetP95, p1P95, p10P95)
+		}
+	}
+
+	store.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	b.ResetTimer()
+	for b.Loop() {
+		store.Limit = pageLimit
+		store.MaxRows = pageLimit
+		if _, err := store.LoadCrossStackEvidence(ctx, tfstatecloud.CrossStackQuery{
+			CloudARNs:              []string{hotARN},
+			CloudResourceIDs:       []string{"asg-hot-bench"},
+			PhysicalAnchorHashes:   []string{hotAnchor},
+			TagSearchEnabled:       true,
+			CandidateResourceTypes: []string{"aws_s3_bucket"},
+		}); err != nil {
+			b.Fatalf("LoadCrossStackEvidence() scaled bench error = %v", err)
+		}
 	}
 }

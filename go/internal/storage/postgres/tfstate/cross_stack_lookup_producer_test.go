@@ -6,15 +6,23 @@ package tfstate
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/redact"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	pgarray "github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/terraformschema"
 )
 
@@ -507,5 +515,278 @@ func TestPostgresCrossStackLookupKeysetPaginationAcrossScopes(t *testing.T) {
 	}
 	if got := dbCapped.queries[1].args[1]; got != 1 {
 		t.Fatalf("second pageLimit = %v, want 1 (MaxRows=3 minus 2 loaded)", got)
+	}
+}
+
+func TestCrossStackSQLQueriesAvoidFullSetMaterializationAndPushCursor(t *testing.T) {
+	t.Parallel()
+
+	bannedFullMaterialization := []string{
+		"arn_matches AS MATERIALIZED",
+		"matched_facts AS MATERIALIZED",
+		"active_state_scopes AS MATERIALIZED",
+	}
+
+	allQueries := map[string]string{
+		"crossStackARNProbeSQL":          crossStackARNProbeSQL,
+		"crossStackIDAndAnchorSQL":       crossStackIDAndAnchorSQL,
+		"crossStackTagStateResourcesSQL": crossStackTagStateResourcesSQL,
+		"crossStackTagObservationsSQL":   crossStackTagObservationsSQL,
+		"crossStackRemoteStateSQL":       crossStackRemoteStateSQL,
+	}
+	for name, sqlText := range allQueries {
+		compact := strings.Join(strings.Fields(sqlText), " ")
+		for _, banned := range bannedFullMaterialization {
+			if strings.Contains(compact, banned) {
+				t.Fatalf("%s must not materialize full match set (%q):\n%s", name, banned, sqlText)
+			}
+		}
+		if strings.Contains(compact, "= '' OR (fact.scope_id, fact.fact_id) >") {
+			t.Fatalf("%s must push indexable cursor threshold without OR:\n%s", name, sqlText)
+		}
+		if !strings.Contains(compact, "(fact.scope_id, fact.fact_id) > (") || !strings.Contains(compact, "CASE WHEN $") {
+			t.Fatalf("%s must filter by keyset cursor threshold (fact.scope_id, fact.fact_id) > (... CASE WHEN ...):\n%s", name, sqlText)
+		}
+		if !strings.Contains(compact, "LIMIT $") {
+			t.Fatalf("%s must bound output with LIMIT parameter:\n%s", name, sqlText)
+		}
+	}
+
+	for name, sqlText := range map[string]string{
+		"crossStackARNProbeSQL":          crossStackARNProbeSQL,
+		"crossStackIDAndAnchorSQL":       crossStackIDAndAnchorSQL,
+		"crossStackTagStateResourcesSQL": crossStackTagStateResourcesSQL,
+	} {
+		compact := strings.Join(strings.Fields(sqlText), " ")
+		pageIdx := strings.Index(compact, "page_matches AS MATERIALIZED (")
+		snapIdx := strings.Index(compact, "LEFT JOIN LATERAL (")
+		if pageIdx < 0 || snapIdx < 0 || pageIdx > snapIdx {
+			t.Fatalf("%s must materialize bounded page_matches before snapshot LATERAL:\n%s", name, sqlText)
+		}
+		pageBlock := compact[pageIdx:snapIdx]
+		if !strings.Contains(pageBlock, "LIMIT $") {
+			t.Fatalf("%s page_matches CTE must enforce page LIMIT before snapshot LATERAL:\n%s", name, pageBlock)
+		}
+	}
+
+	obsCompact := strings.Join(strings.Fields(crossStackTagObservationsSQL), " ")
+	for _, want := range []string{
+		"unnest($1::text[], $2::text[], $3::text[])",
+		"resource_address",
+		"LIMIT $4",
+	} {
+		if !strings.Contains(obsCompact, want) {
+			t.Fatalf("crossStackTagObservationsSQL missing %q:\n%s", want, crossStackTagObservationsSQL)
+		}
+	}
+	_ = pgarray.StringArray(nil)
+}
+
+func TestPostgresCrossStackLookupTagObservationsFilteredPaginatedAndTruncated(t *testing.T) {
+	t.Parallel()
+
+	const (
+		scopeA = "state_snapshot:s3:scope-a"
+		genA   = "gen-a"
+		scopeB = "state_snapshot:s3:scope-b"
+		genB   = "gen-b"
+	)
+
+	resA := fixtureCrossStackStatePayloadMap(map[string]any{
+		"mode":    "managed",
+		"type":    "aws_s3_bucket",
+		"name":    "alpha",
+		"address": "aws_s3_bucket.alpha",
+	})
+	resB := fixtureCrossStackStatePayloadMap(map[string]any{
+		"mode":    "managed",
+		"type":    "aws_s3_bucket",
+		"name":    "beta",
+		"address": "aws_s3_bucket.beta",
+	})
+
+	// Case 1: Filtered strictly to candidate (scope_id, generation_id, resource_address)
+	// triples and paginated deterministically across 2 pages (Limit=2).
+	pagedDB := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			// Resource page 1: 2 rows (< Limit=3).
+			{rows: [][]any{
+				{"f-res-1", scopeA, genA, "lin-a", resA},
+				{"f-res-2", scopeB, genB, "lin-b", resB},
+			}},
+			// Tag observation page 1: 2 rows (triggers page 2 because Limit=2, set below via separate MaxRows / Wait: let Limit=2 and return 1 resource or check resource page 2!).
+			// To keep resource query 1 call while paginating tag observations, see Case 1 setup with 2 pages of tag observations:
+			// We return 2 resources when Limit=2 -> resource page 2 empty, then obs page 1 (2 rows), obs page 2 (1 row), remote state (empty).
+			{rows: nil},
+			{rows: [][]any{
+				{"f-obs-1", scopeA, genA, fixtureCrossStackStatePayloadMap(map[string]any{
+					"resource_address": "aws_s3_bucket.alpha",
+					"tag_key":          "TerraformStack",
+					"tag_value":        "payments",
+				})},
+				{"f-obs-2", scopeA, genA, fixtureCrossStackStatePayloadMap(map[string]any{
+					"resource_address": "aws_s3_bucket.alpha",
+					"tag_key":          "Environment",
+					"tag_value":        "prod",
+				})},
+			}},
+			{rows: [][]any{
+				{"f-obs-3", scopeB, genB, fixtureCrossStackStatePayloadMap(map[string]any{
+					"resource_address": "aws_s3_bucket.beta",
+					"tag_key":          "Service",
+					"tag_value":        "billing",
+				})},
+			}},
+			{rows: nil}, // remote state rows
+		},
+	}
+
+	pagedStore := NewCrossStackStore(pagedDB)
+	pagedStore.Limit = 2
+	pagedStore.MaxRows = 10
+	pagedStore.BackendResolver = nil
+	ev, err := pagedStore.LoadCrossStackEvidence(context.Background(), tfstatecloud.CrossStackQuery{
+		TagSearchEnabled:       true,
+		CandidateResourceTypes: []string{"aws_s3_bucket"},
+	})
+	if err != nil {
+		t.Fatalf("LoadCrossStackEvidence(paged obs) error = %v", err)
+	}
+	if len(ev.TagStateCandidates) != 2 {
+		t.Fatalf("len(TagStateCandidates) = %d, want 2", len(ev.TagStateCandidates))
+	}
+	if ev.TagStateCandidates[0].RawTags["TerraformStack"] != "payments" || ev.TagStateCandidates[0].RawTags["Environment"] != "prod" {
+		t.Fatalf("candidate[0].RawTags = %+v, want merged paged observations", ev.TagStateCandidates[0].RawTags)
+	}
+	if ev.TagStateCandidates[1].RawTags["Service"] != "billing" {
+		t.Fatalf("candidate[1].RawTags = %+v, want page 2 observation merged", ev.TagStateCandidates[1].RawTags)
+	}
+
+	// Verify 3-array candidate address filtering and cursor args on queries[2] and queries[3].
+	obsQ1 := pagedDB.queries[2]
+	obsQ2 := pagedDB.queries[3]
+	if gotScopes := []string(obsQ1.args[0].(pgarray.StringArray)); !slices.Equal(gotScopes, []string{scopeA, scopeB}) {
+		t.Fatalf("obs query 1 scope array = %v, want [%s %s]", gotScopes, scopeA, scopeB)
+	}
+	if gotGens := []string(obsQ1.args[1].(pgarray.StringArray)); !slices.Equal(gotGens, []string{genA, genB}) {
+		t.Fatalf("obs query 1 generation array = %v, want [%s %s]", gotGens, genA, genB)
+	}
+	if gotAddrs := []string(obsQ1.args[2].(pgarray.StringArray)); !slices.Equal(gotAddrs, []string{"aws_s3_bucket.alpha", "aws_s3_bucket.beta"}) {
+		t.Fatalf("obs query 1 address array = %v, want [aws_s3_bucket.alpha aws_s3_bucket.beta]", gotAddrs)
+	}
+	if obsQ1.args[3] != 2 || obsQ1.args[4] != "" || obsQ1.args[5] != "" {
+		t.Fatalf("obs query 1 limit/cursor args = %v, want [2 \"\" \"\"]", obsQ1.args[3:])
+	}
+	if obsQ2.args[3] != 2 || obsQ2.args[4] != scopeA || obsQ2.args[5] != "f-obs-2" {
+		t.Fatalf("obs query 2 limit/cursor args = %v, want [2 %s f-obs-2]", obsQ2.args[3:], scopeA)
+	}
+
+	// Case 2: MaxRows truncation sets span attribute, logs WARN, and increments
+	// eshu_dp_tfstate_tag_correlations_total{outcome="truncated"}.
+	metricReader := sdkmetric.NewManualReader()
+	instruments := sensorInstruments(t, metricReader)
+	spanRecorder := tracetest.NewSpanRecorder()
+	tracerProvider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spanRecorder))
+	defer func() { _ = tracerProvider.Shutdown(context.Background()) }()
+	logHandler := newRecordingHandler(slog.LevelWarn)
+
+	truncDB := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			// 1 resource row (< Limit=2 -> tag_resources itself NOT truncated).
+			{rows: [][]any{{"f-res-1", scopeA, genA, "lin-a", resA}}},
+			// Obs page 1 returns 2 rows (Limit=2).
+			{rows: [][]any{
+				{"f-obs-1", scopeA, genA, fixtureCrossStackStatePayloadMap(map[string]any{"resource_address": "aws_s3_bucket.alpha", "tag_key": "TerraformStack", "tag_value": "payments"})},
+				{"f-obs-2", scopeA, genA, fixtureCrossStackStatePayloadMap(map[string]any{"resource_address": "aws_s3_bucket.alpha", "tag_key": "Service", "tag_value": "api"})},
+			}},
+			// Obs page 2 requested with pageLimit=1 (MaxRows=3 - 2) -> triggers truncation!
+			{rows: [][]any{
+				{"f-obs-3", scopeA, genA, fixtureCrossStackStatePayloadMap(map[string]any{"resource_address": "aws_s3_bucket.alpha", "tag_key": "Environment", "tag_value": "prod"})},
+			}},
+			{rows: nil}, // remote state rows
+		},
+	}
+
+	truncStore := NewCrossStackStore(truncDB)
+	truncStore.Limit = 2
+	truncStore.MaxRows = 3
+	truncStore.BackendResolver = nil
+	truncStore.Instruments = instruments
+	truncStore.Logger = slog.New(logHandler)
+
+	ctx, span := tracerProvider.Tracer("test").Start(context.Background(), "load-cross-stack")
+	truncEv, err := truncStore.LoadCrossStackEvidence(ctx, tfstatecloud.CrossStackQuery{
+		TagSearchEnabled:       true,
+		CandidateResourceTypes: []string{"aws_s3_bucket"},
+	})
+	span.End()
+	if err != nil {
+		t.Fatalf("LoadCrossStackEvidence(truncated obs) error = %v", err)
+	}
+	if len(truncEv.TagStateCandidates) != 1 || len(truncEv.TagStateCandidates[0].RawTags) != 3 {
+		t.Fatalf("truncated candidate tags = %+v, want 3 tags loaded up to MaxRows=3", truncEv.TagStateCandidates)
+	}
+	if got := truncDB.queries[2].args[3]; got != 1 {
+		t.Fatalf("truncated page 2 limit = %v, want 1 (MaxRows=3 minus 2 loaded)", got)
+	}
+
+	// Assert span attribute tfstate_cross_stack_truncated=true.
+	ended := spanRecorder.Ended()
+	if len(ended) != 1 {
+		t.Fatalf("ended spans = %d, want 1", len(ended))
+	}
+	foundTruncAttr := false
+	for _, kv := range ended[0].Attributes() {
+		if string(kv.Key) == "tfstate_cross_stack_truncated" && kv.Value.AsBool() {
+			foundTruncAttr = true
+		}
+	}
+	if !foundTruncAttr {
+		t.Fatalf("span missing tfstate_cross_stack_truncated=true; attrs=%v", ended[0].Attributes())
+	}
+
+	// Assert WARN log emitted.
+	logs := logHandler.snapshot()
+	foundWarn := false
+	for _, rec := range logs {
+		if rec.Level == slog.LevelWarn && strings.Contains(rec.Message, "max_rows") {
+			attrs := attrMap(rec)
+			if attrs["query_summary"].String() == "tfstate_cross_stack_tag_observations" {
+				foundWarn = true
+			}
+		}
+	}
+	if !foundWarn {
+		t.Fatalf("expected WARN log for tfstate_cross_stack_tag_observations truncation, got %+v", logs)
+	}
+
+	// Assert metric eshu_dp_tfstate_tag_correlations_total{outcome="truncated"} == 1.
+	var rm metricdata.ResourceMetrics
+	if err := metricReader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	var truncatedCount int64
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "eshu_dp_tfstate_tag_correlations_total" {
+				continue
+			}
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok {
+				t.Fatalf("%s data = %T, want Sum[int64]", m.Name, m.Data)
+			}
+			for _, dp := range sum.DataPoints {
+				iter := dp.Attributes.Iter()
+				for iter.Next() {
+					kv := iter.Attribute()
+					if string(kv.Key) == "outcome" && kv.Value.AsString() == "truncated" {
+						truncatedCount += dp.Value
+					}
+				}
+			}
+		}
+	}
+	if truncatedCount != 1 {
+		t.Fatalf("eshu_dp_tfstate_tag_correlations_total{outcome=truncated} = %d, want 1", truncatedCount)
 	}
 }

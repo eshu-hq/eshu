@@ -1,9 +1,10 @@
 # internal/reducer/tags
 
-`reducer/tags` defines the tag-normalization seam and the helpers that
-publish canonical-cloud readiness rows once normalization completes. The
-package owns the contract, defensive scaffold copies, and validation shape; it
-does not own a concrete normalizer.
+`reducer/tags` owns the tag-normalization seam, the concrete canonical
+stack/service key normalizer and per-cloud-intent-scope 1:1 bipartite matcher
+(`NormalizeTagKey`, `NormalizeCanonicalTags`, `MatchStateToCloudByTags`), and
+the helpers that publish canonical-cloud readiness rows once normalization
+completes.
 
 ## Where this fits in the pipeline
 
@@ -29,9 +30,17 @@ Pin two contracts:
 
 ## Ownership boundary
 
-- Owns: the scaffold contract, the `Normalizer` seam, the observation and
-  result shapes, and the result-to-phase conversion plus publish helper.
-- Does not own: a concrete normalizer. The substrate lands elsewhere.
+- Owns: the scaffold contract, the `Normalizer` seam, the concrete canonical
+  stack/service key normalizer and per-cloud-intent-scope (`intent.ScopeID`)
+  1:1 bipartite matcher (`matcher.go`), the observation and result shapes, and
+  the result-to-phase conversion plus publish helper.
+- Uniqueness & account boundary: `MatchStateToCloudByTags` enforces strict 1:1
+  bipartite uniqueness per reducer batch (one active cloud intent scope against
+  candidate active state scopes). Because `terraform_state_resource` facts
+  withhold standalone `account_id`, any canonical tag collision across multiple
+  state stacks or multiple cloud targets within a batch fails closed via
+  `AmbiguousRefused`, while separate AWS account/region intent scopes run
+  independently.
 - Does not write to the graph. Phase rows go through
   `gpphase.PhasePublisher`.
 
@@ -61,8 +70,9 @@ Accepted scaffold: one component (`normalizer`), one canonical keyspace
   canonical stack/service tag keys (`terraform_stack`, `workspace`,
   `terraform_workspace`, `service`, `environment`), drops conflicting
   case-variant keys fail-closed, ignores redacted markers, enforces strict
-  1:1 bipartite matching over symmetric canonical distinguishing keysets
-  (`confidence < 0.80`), and refuses ambiguous or partial-key pairs.
+  per-cloud-intent-scope 1:1 bipartite matching over symmetric canonical
+  distinguishing keysets (`confidence < 0.80`), and refuses ambiguous or
+  partial-key pairs.
 - `PublishNormalizationResult(ctx, publisher, scopeID, generationID, result,
   observedAt)` — `normalizer.go:108`.
 

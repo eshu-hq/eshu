@@ -115,15 +115,19 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "eshu_tfstate_scheduled",
         )
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["tfstate"], (2, 2))
+        workflow_text = (ROOT / "specs" / "ci-pr-workflows.d" / "postgres-scheduled-live.yml").read_text(encoding="utf-8")
         for target in (
             "go/internal/storage/postgres/tfstate/cross_stack_lookup.go",
+            "go/internal/storage/postgres/tfstate/cross_stack_lookup_helpers.go",
             "go/internal/storage/postgres/tfstate/cross_stack_lookup_live_test.go",
+            "go/internal/storage/postgres/tfstate/cross_stack_lookup_producer_test.go",
             "go/internal/storage/postgres/tfstate/cross_stack_lookup_sql.go",
             "go/internal/storage/postgres/tfstate/cross_stack_remote_state.go",
             "go/internal/storage/postgres/tfstate/drift_evidence.go",
             "go/internal/storage/postgres/tfstate/drift_evidence_sql.go",
         ):
             self.assertIn(target, CONTRACT.PR_PATHS)
+            self.assertIn(target, workflow_text)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
 
     def test_aws_cloud_group_and_contract_entries(self) -> None:

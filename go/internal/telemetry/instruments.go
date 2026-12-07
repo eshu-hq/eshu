@@ -2391,8 +2391,8 @@ type Instruments struct {
 	// edge_type and outcome (materialized, ambiguous, unresolved, skipped).
 	TerraformStateCrossStackEdges metric.Int64Counter
 	// TerraformStateTagCorrelations counts Phase 2 normalized tag-join
-	// decisions (TAG_CORRELATED_WITH) by closed outcome
-	// (matched_unambiguous, ambiguous_refused, skipped).
+	// decisions (TAG_CORRELATED_WITH) and bounded lookup truncations by closed
+	// outcome (matched_unambiguous, ambiguous_refused, skipped, truncated).
 	TerraformStateTagCorrelations metric.Int64Counter
 	// DNSRecordMaterializationRecords counts multi-cloud DNS record materialization
 	// record outcomes (#12224) by bounded provider (aws, gcp, azure) and outcome
@@ -6893,7 +6893,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.TerraformStateTagCorrelations, err = meter.Int64Counter(
 		"eshu_dp_tfstate_tag_correlations_total",
-		metric.WithDescription("Total Phase 2 normalized tag-correlation decisions by outcome (matched_unambiguous, ambiguous_refused, skipped)"),
+		metric.WithDescription("Total Phase 2 normalized tag-correlation decisions and bounded lookup truncations by outcome (matched_unambiguous, ambiguous_refused, skipped, truncated)"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register TerraformStateTagCorrelations counter: %w", err)

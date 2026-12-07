@@ -227,13 +227,13 @@ func (s tfstateSQLDB) QueryContext(ctx context.Context, query string, args ...an
 // tfstateMigrationSQL returns the shipped bootstrap SQL for a migration def
 // name, sourced from the migrations package's embed.FS — the same bytes the
 // root's MigrationSQL serves, without importing the parent package.
-func tfstateMigrationSQL(t *testing.T, name string) string {
-	t.Helper()
+func tfstateMigrationSQL(tb testing.TB, name string) string {
+	tb.Helper()
 	for _, definition := range migrations.BootstrapDefinitions() {
 		if definition.Name == name {
 			return definition.SQL
 		}
 	}
-	t.Fatalf("migration not found: %q", name)
+	tb.Fatalf("migration not found: %q", name)
 	return ""
 }
