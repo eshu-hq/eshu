@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 
+	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 	"github.com/eshu-hq/eshu/go/internal/goldengate"
 )
 
@@ -47,6 +48,28 @@ JOIN scope_generations AS g
 ORDER BY a.scope_id, (g.status IN ('active', 'completed')) DESC, g.ingested_at DESC, g.generation_id DESC
 `
 
+// maxDeltaUnionActiveFactRows bounds the total fact rows one
+// ReadDeltaUnionActive call accumulates in memory (#11734). It is a
+// memory-derived safety cap, not a production percentile, and it is NOT
+// sized to cover every call the route admits. The only local scale anchor
+// is illustrative batch arithmetic, not a measured generation size:
+// facts.go notes 91k facts as ~184 batches of 500 round trips. At that
+// illustrative scale one delta-active scope's wanted set (its active
+// generation plus its union base; bases are added only for isDelta
+// scopes below) is ~182k rows, while a full-active scope contributes its
+// single generation (~91k). The route admits up to 500 scopes per check
+// (defaultDeltaUnionMaxScopes in apilib/admin), and the unfiltered
+// golden-gate caller is bounded only by the generations query's
+// LIMIT 2000 above, so this cap is what bounds both paths: at the
+// illustrative scale 500000/182000 = 2.75, so two large delta-active
+// scopes pass and the third in one call fails closed with the fact-rows
+// cap error ("narrow the scope filter"); the caller re-checks in
+// narrower slices. That fail-closed refusal is the intended trade for
+// bounded memory: past the cap the read returns the error instead of
+// growing process heap without bound (pod OOM) or silently returning a
+// truncated snapshot.
+var maxDeltaUnionActiveFactRows = 500_000
+
 // deltaUnionActiveFactsQuery reads every fact of the wanted generations with
 // the per-row file attribution the assembly needs. Tombstones ride along
 // with their flag; the assembly excludes them from both sides. The Entity
@@ -56,6 +79,9 @@ ORDER BY a.scope_id, (g.status IN ('active', 'completed')) DESC, g.ingested_at D
 // (Module, Parameter, and Variable skip the generic phase-E entity write),
 // so flagging every content_entity row would read correct graphs as Drifted.
 // Both payload casings ride along: collectors emit function and Function.
+// The LIMIT is the #11734 in-SQL bound at maxDeltaUnionActiveFactRows+1: the
+// extra row proves the caller asked past the cap, and no ORDER BY keeps
+// Postgres from sorting the whole wanted set before the bound applies.
 const deltaUnionActiveFactsQuery = `
 SELECT fr.scope_id,
        NULLIF(fr.payload ->> 'repo_id', ''),
@@ -72,6 +98,7 @@ SELECT fr.scope_id,
 FROM (SELECT unnest($1::text[]) AS scope_id, unnest($2::text[]) AS generation_id) AS wanted
 JOIN scope_generations AS g USING (scope_id, generation_id)
 JOIN fact_records AS fr USING (scope_id, generation_id)
+LIMIT $3
 `
 
 // deltaUnionActiveDeltaRepoQuery reads the active deltas' repository facts,
@@ -100,7 +127,11 @@ type DeltaUnionActiveSnapshot struct {
 // in-filter scope, its active generation plus, when the active generation is
 // a delta, the union's base full generation at its baseline. An empty filter
 // covers every active generation, bounded by the scope cap. It never calls
-// the union overlay: the SQL re-derives the expected set independently.
+// the union overlay: the SQL re-derives the expected set independently. The
+// facts read is bounded in SQL at maxDeltaUnionActiveFactRows; a wanted set
+// past it fails closed with *apilibadmin.DeltaUnionCapError (unit "fact
+// rows") and no snapshot, so callers narrow the scope filter instead of
+// truncating (#11734).
 // deltaUnionActiveGen is one in-filter active generation.
 type deltaUnionActiveGen struct {
 	scope, generation, baseline string
@@ -170,10 +201,14 @@ func (s FactStore) ReadDeltaUnionActive(
 		}
 		_ = baseRows.Close()
 	}
-	factRows, err := s.database.QueryContext(ctx, deltaUnionActiveFactsQuery, wantedScopes, wantedGens)
+	factRows, err := s.database.QueryContext(ctx, deltaUnionActiveFactsQuery,
+		wantedScopes, wantedGens, maxDeltaUnionActiveFactRows+1)
 	if err != nil {
 		return DeltaUnionActiveSnapshot{}, fmt.Errorf("read delta union facts: %w", err)
 	}
+	// Count every returned row, including the empty-repo rows dropped below:
+	// each was read into process memory, so each is part of the #11734 bound.
+	scanned := 0
 	for factRows.Next() {
 		var (
 			row    goldengate.DeltaUnionActiveRow
@@ -183,6 +218,13 @@ func (s FactStore) ReadDeltaUnionActive(
 			&row.IsDelta, &row.Kind, &row.StableKey, &row.Path, &row.Tombstone, &row.Entity); err != nil {
 			_ = factRows.Close()
 			return DeltaUnionActiveSnapshot{}, fmt.Errorf("read delta union facts scan: %w", err)
+		}
+		scanned++
+		if scanned > maxDeltaUnionActiveFactRows {
+			_ = factRows.Close()
+			return DeltaUnionActiveSnapshot{}, &apilibadmin.DeltaUnionCapError{
+				Count: maxDeltaUnionActiveFactRows + 1, Limit: maxDeltaUnionActiveFactRows, Unit: "fact rows",
+			}
 		}
 		if repoID == nil || strings.TrimSpace(*repoID) == "" {
 			continue

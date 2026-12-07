@@ -49,7 +49,10 @@ Layout:
   (`ServeDeltaUnionCompleteness` over the synchronous
   `DeltaUnionStore` port): explicit scope filter required, 500-scope
   cap with the narrow-the-filter text, graph outages answered as a
-  fixed local 500 (never a partial `complete`), never repairs.
+  fixed local 500 (never a partial `complete`), never repairs. A
+  conforming ACTIVE source also bounds its fact rows in SQL (#11734,
+  semantics step 5 in `deltaunion_check.go`) and refuses past its cap
+  with `DeltaUnionCapError` (unit `fact rows`) instead of truncating.
 - `deltaunion_check.go` / `deltaunion_expectations.go` /
   `deltaunion_graphverdict.go` — the checker itself behind
   `DeltaUnionStore`: `DeltaUnionCompletenessChecker` over the narrow

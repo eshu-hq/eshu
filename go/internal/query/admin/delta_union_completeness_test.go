@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 	"github.com/eshu-hq/eshu/go/internal/goldengate"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -284,6 +285,24 @@ func TestDeltaUnionCompletenessCheckCapsRepos(t *testing.T) {
 		t.Fatal("Check() error = nil, want repo cap error")
 	} else if got := err.Error(); !strings.Contains(got, "scope filter") {
 		t.Fatalf("Check() error = %q, want a narrow-the-filter error", got)
+	}
+}
+
+// TestDeltaUnionCompletenessCheckFactRowCapSurvivesCoreAdapter pins #11734:
+// the fact-rows cap error the ACTIVE source returns reaches the core route
+// through errors.As after the adapter and the apilib checker's wrap, so the
+// route answers the narrow-the-filter text instead of the fixed 500.
+func TestDeltaUnionCompletenessCheckFactRowCapSurvivesCoreAdapter(t *testing.T) {
+	checker, active := deltaUnionChecker()
+	active.err = &apilibadmin.DeltaUnionCapError{Count: 500_001, Limit: 500_000, Unit: "fact rows"}
+
+	_, err := checker.Check(context.Background(), []string{"scope-1"})
+	var overCap *apilibadmin.DeltaUnionCapError
+	if !errors.As(err, &overCap) {
+		t.Fatalf("Check() error = %v, want *DeltaUnionCapError through the core adapter", err)
+	}
+	if overCap.Count != 500_001 || overCap.Limit != 500_000 || overCap.Unit != "fact rows" {
+		t.Fatalf("cap error = %+v, want Count=500001 Limit=500000 Unit=fact rows", overCap)
 	}
 }
 

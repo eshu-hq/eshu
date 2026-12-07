@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+)
+
+// deltaUnionCapCall records one QueryContext call against the cap fake.
+type deltaUnionCapCall struct {
+	query string
+	args  []any
+}
+
+// deltaUnionCapRows is a db.Rows cursor over staged cells. Unlike the
+// shared queueFakeRows it supports the **string repo_id destination the
+// ACTIVE facts read scans into.
+type deltaUnionCapRows struct {
+	rows  [][]any
+	index int
+	scans *int
+}
+
+// Next reports whether one more staged row is available.
+func (r *deltaUnionCapRows) Next() bool { return r.index < len(r.rows) }
+
+// Scan copies the current staged row into the destinations.
+func (r *deltaUnionCapRows) Scan(dest ...any) error {
+	if r.index >= len(r.rows) {
+		return errors.New("scan called without row")
+	}
+	row := r.rows[r.index]
+	if len(dest) != len(row) {
+		return fmt.Errorf("scan destination count = %d, want %d", len(dest), len(row))
+	}
+	for i := range dest {
+		switch target := dest[i].(type) {
+		case *string:
+			value, ok := row[i].(string)
+			if !ok {
+				return fmt.Errorf("row[%d] type = %T, want string", i, row[i])
+			}
+			*target = value
+		case **string:
+			switch value := row[i].(type) {
+			case nil:
+				*target = nil
+			case string:
+				text := value
+				*target = &text
+			case *string:
+				*target = value
+			default:
+				return fmt.Errorf("row[%d] type = %T, want string or nil", i, row[i])
+			}
+		case *bool:
+			value, ok := row[i].(bool)
+			if !ok {
+				return fmt.Errorf("row[%d] type = %T, want bool", i, row[i])
+			}
+			*target = value
+		case *[]byte:
+			value, _ := row[i].([]byte)
+			*target = value
+		default:
+			return fmt.Errorf("unsupported scan target %T", dest[i])
+		}
+	}
+	r.index++
+	if r.scans != nil {
+		*r.scans++
+	}
+	return nil
+}
+
+// Err reports no staged iteration error.
+func (r *deltaUnionCapRows) Err() error { return nil }
+
+// Close is a no-op for the fake.
+func (r *deltaUnionCapRows) Close() error { return nil }
+
+// deltaUnionCapDB routes the four ACTIVE-side statements to staged rows and
+// records every call so the cap tests can pin the LIMIT argument.
+type deltaUnionCapDB struct {
+	calls       []deltaUnionCapCall
+	generations [][]any
+	bases       [][]any
+	facts       [][]any
+	deltas      [][]any
+	factScans   int
+}
+
+// QueryContext records the call and serves the staged rows for its statement.
+func (d *deltaUnionCapDB) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
+	d.calls = append(d.calls, deltaUnionCapCall{query: query, args: append([]any(nil), args...)})
+	switch query {
+	case deltaUnionActiveGenerationsQuery:
+		return &deltaUnionCapRows{rows: d.generations}, nil
+	case deltaUnionActiveBaseQuery:
+		return &deltaUnionCapRows{rows: d.bases}, nil
+	case deltaUnionActiveFactsQuery:
+		return &deltaUnionCapRows{rows: d.facts, scans: &d.factScans}, nil
+	case deltaUnionActiveDeltaRepoQuery:
+		return &deltaUnionCapRows{rows: d.deltas}, nil
+	default:
+		return nil, fmt.Errorf("unexpected query %q", query)
+	}
+}
+
+// ExecContext fails: the ACTIVE read never executes.
+func (d *deltaUnionCapDB) ExecContext(_ context.Context, _ string, _ ...any) (sql.Result, error) {
+	return nil, errors.New("exec not expected on the delta-union ACTIVE read")
+}
+
+// deltaUnionCapFactRow builds one ACTIVE facts row in the read's scan order.
+func deltaUnionCapFactRow(repoID, key string) []any {
+	var repo any
+	if repoID != "" {
+		repo = repoID
+	}
+	return []any{
+		"scope-1",
+		repo,
+		"gen-delta",
+		"active",
+		true,
+		"file",
+		key,
+		"keep.go",
+		false,
+		false,
+	}
+}
+
+// newDeltaUnionCapDB stages one delta-active generation plus its base and
+// len(factRows) fact rows.
+func newDeltaUnionCapDB(factRows [][]any) *deltaUnionCapDB {
+	return &deltaUnionCapDB{
+		generations: [][]any{{"scope-1", "gen-delta", true, "commit-a"}},
+		bases:       [][]any{{"scope-1", "gen-base"}},
+		facts:       factRows,
+	}
+}
+
+// factsCall returns the recorded ACTIVE facts query call.
+func (d *deltaUnionCapDB) factsCall(t *testing.T) deltaUnionCapCall {
+	t.Helper()
+	for _, call := range d.calls {
+		if call.query == deltaUnionActiveFactsQuery {
+			return call
+		}
+	}
+	t.Fatal("ACTIVE facts query was never issued")
+	return deltaUnionCapCall{}
+}
+
+// shrinkDeltaUnionFactCap lowers the package cap for one test and restores it.
+func shrinkDeltaUnionFactCap(t *testing.T, capRows int) {
+	t.Helper()
+	prior := maxDeltaUnionActiveFactRows
+	maxDeltaUnionActiveFactRows = capRows
+	t.Cleanup(func() { maxDeltaUnionActiveFactRows = prior })
+}
+
+// TestFactStoreReadDeltaUnionActiveOverCapFailsClosed pins #11734: the ACTIVE
+// facts read is bounded in SQL at cap+1, and serving more than the cap fails
+// closed with a fact-rows cap error instead of accumulating rows unbounded
+// in memory (the pod-OOM acceptance).
+func TestFactStoreReadDeltaUnionActiveOverCapFailsClosed(t *testing.T) {
+	shrinkDeltaUnionFactCap(t, 3)
+
+	database := newDeltaUnionCapDB([][]any{
+		deltaUnionCapFactRow("repo-1", "file:repo-1:a.go"),
+		deltaUnionCapFactRow("repo-1", "file:repo-1:b.go"),
+		deltaUnionCapFactRow("repo-1", "file:repo-1:c.go"),
+		deltaUnionCapFactRow("repo-1", "file:repo-1:d.go"),
+	})
+	store := NewFactStore(database)
+
+	snapshot, err := store.ReadDeltaUnionActive(context.Background(), []string{"scope-1"})
+	var overCap *apilibadmin.DeltaUnionCapError
+	if !errors.As(err, &overCap) {
+		t.Fatalf("ReadDeltaUnionActive() error = %v, want *DeltaUnionCapError", err)
+	}
+	if overCap.Count != 4 || overCap.Limit != 3 || overCap.Unit != "fact rows" {
+		t.Fatalf("cap error = %+v, want Count=4 Limit=3 Unit=fact rows", overCap)
+	}
+	if len(snapshot.Rows) != 0 || len(snapshot.Deltas) != 0 {
+		t.Fatalf("snapshot = %+v, want discarded on cap refusal", snapshot)
+	}
+	if got := database.factScans; got > 4 {
+		t.Fatalf("fact rows scanned = %d, want at most cap+1 (4)", got)
+	}
+	call := database.factsCall(t)
+	if len(call.args) != 3 {
+		t.Fatalf("facts query args = %v, want (scopes, generations, limit)", call.args)
+	}
+	if got, want := call.args[2], 4; got != want {
+		t.Fatalf("facts query LIMIT arg = %v, want cap+1 (%d)", got, want)
+	}
+}
+
+// TestFactStoreReadDeltaUnionActiveOverCapCountsDroppedRows pins that rows
+// dropped for an empty repo_id still count toward the cap: they were read
+// into process memory to be dropped, so they are part of the bound.
+func TestFactStoreReadDeltaUnionActiveOverCapCountsDroppedRows(t *testing.T) {
+	shrinkDeltaUnionFactCap(t, 3)
+
+	database := newDeltaUnionCapDB([][]any{
+		deltaUnionCapFactRow("", "file::a.go"),
+		deltaUnionCapFactRow("", "file::b.go"),
+		deltaUnionCapFactRow("", "file::c.go"),
+		deltaUnionCapFactRow("", "file::d.go"),
+	})
+	store := NewFactStore(database)
+
+	_, err := store.ReadDeltaUnionActive(context.Background(), []string{"scope-1"})
+	var overCap *apilibadmin.DeltaUnionCapError
+	if !errors.As(err, &overCap) {
+		t.Fatalf("ReadDeltaUnionActive() error = %v, want *DeltaUnionCapError (drops count)", err)
+	}
+	if overCap.Count != 4 || overCap.Limit != 3 {
+		t.Fatalf("cap error = %+v, want Count=4 Limit=3", overCap)
+	}
+}
+
+// TestFactStoreReadDeltaUnionActiveAtCapSucceeds pins the boundary: exactly
+// the cap is a snapshot, not a refusal, and a dropped empty-repo row rides
+// inside the cap without appearing in the snapshot.
+func TestFactStoreReadDeltaUnionActiveAtCapSucceeds(t *testing.T) {
+	shrinkDeltaUnionFactCap(t, 3)
+
+	database := newDeltaUnionCapDB([][]any{
+		deltaUnionCapFactRow("repo-1", "file:repo-1:a.go"),
+		deltaUnionCapFactRow("", "file::dropped.go"),
+		deltaUnionCapFactRow("repo-1", "file:repo-1:b.go"),
+	})
+	store := NewFactStore(database)
+
+	snapshot, err := store.ReadDeltaUnionActive(context.Background(), []string{"scope-1"})
+	if err != nil {
+		t.Fatalf("ReadDeltaUnionActive() error = %v, want nil at the cap", err)
+	}
+	if got, want := len(snapshot.Rows), 2; got != want {
+		t.Fatalf("snapshot rows = %d, want %d (empty-repo row dropped)", got, want)
+	}
+}
+
+// TestDeltaUnionActiveFactsQueryIsBoundedWithoutOrdering pins the SQL shape:
+// bounded by a parameterized LIMIT and never sorted (an ORDER BY would force
+// Postgres to sort the whole wanted set before the bound applies).
+func TestDeltaUnionActiveFactsQueryIsBoundedWithoutOrdering(t *testing.T) {
+	t.Parallel()
+
+	if !strings.Contains(deltaUnionActiveFactsQuery, "LIMIT $3") {
+		t.Fatalf("deltaUnionActiveFactsQuery is missing the parameterized bound:\n%s", deltaUnionActiveFactsQuery)
+	}
+	if strings.Contains(deltaUnionActiveFactsQuery, "ORDER BY") {
+		t.Fatalf("deltaUnionActiveFactsQuery must not order before the bound:\n%s", deltaUnionActiveFactsQuery)
+	}
+}

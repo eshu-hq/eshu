@@ -92,6 +92,11 @@ tests:
     class: verified_scheduled
     reason: "linuxdynasty: postgres-scheduled daily/manual PostgreSQL 18.6 runner; Crossplane 9 named tests in 5 files, 45.186s process wall; -race -count=1, one run and pass each"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/delta_union_overcap_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11734 disposable PostgreSQL proof that the delta-union ACTIVE facts read is bounded in SQL at the 500k fact-row cap and fails closed past it; runs in PR-triggered postgres-scheduled disposable_storage group"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/documentation_facts_write_index_live_test.go
     tag: ~
     class: scheduled

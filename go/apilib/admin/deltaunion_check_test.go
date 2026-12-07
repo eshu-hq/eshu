@@ -162,6 +162,29 @@ func TestDeltaUnionCheckerScopeRequiredAndCaps(t *testing.T) {
 	}
 }
 
+// TestDeltaUnionCheckerFactRowCapPropagates pins #11734 step 5: a fact-rows
+// cap error from the ACTIVE source reaches the route through errors.As after
+// Check's wrap, and no graph read or partial report follows it.
+func TestDeltaUnionCheckerFactRowCapPropagates(t *testing.T) {
+	checker, active, graph := newDeltaUnionChecker()
+	active.err = &DeltaUnionCapError{Count: 500_001, Limit: 500_000, Unit: "fact rows"}
+
+	report, err := checker.Check(context.Background(), []string{"scope-1"})
+	var overCap *DeltaUnionCapError
+	if !errors.As(err, &overCap) {
+		t.Fatalf("Check() error = %v, want *DeltaUnionCapError", err)
+	}
+	if overCap.Count != 500_001 || overCap.Limit != 500_000 || overCap.Unit != "fact rows" {
+		t.Fatalf("cap error = %+v, want Count=500001 Limit=500000 Unit=fact rows", overCap)
+	}
+	if len(report.Repos) != 0 {
+		t.Fatalf("report = %+v, want no partial report", report)
+	}
+	if graph.calls != 0 {
+		t.Fatalf("graph calls = %d, want 0 (cap refuses before the graph read)", graph.calls)
+	}
+}
+
 // TestDeltaUnionCheckerUnconfiguredAndGraphError pins no partial complete on
 // graph failure and the unconfigured error.
 func TestDeltaUnionCheckerUnconfiguredAndGraphError(t *testing.T) {
