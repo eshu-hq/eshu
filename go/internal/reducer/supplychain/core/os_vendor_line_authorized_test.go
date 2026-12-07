@@ -53,7 +53,7 @@ func TestAuthorizedBranchFilterKeepsNonVendorBranchesWithAForeignLine(t *testing
 	untaggedOSV.AffectedRanges = []supplychainmodel.AffectedRange{{Kind: "ECOSYSTEM", Events: untaggedOSV.AffectedRanges[0].Events}}
 	untaggedOSV.PURL = foreign
 	language := supplychainmodel.AffectedPackage{
-		CVEID: "CVE-2099-9945", Source: "glad", AdvisoryID: "GLAD-1", Ecosystem: "npm",
+		CVEID: "CVE-2099-9945", Source: "nvd", AdvisoryID: "CVE-2026-9945", Ecosystem: "npm",
 		PackageID: "pkg:npm/example", PURL: "pkg:npm/example", Name: "example",
 	}
 	branches := []supplychainmodel.AffectedPackage{untaggedOSV, language}

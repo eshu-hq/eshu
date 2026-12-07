@@ -12,7 +12,7 @@ const impactFindings = `
         "x-scoped-token-support": true,
         "parameters": [
           {"name": "cve_id", "in": "query", "schema": {"type": "string"}},
-          {"name": "advisory_id", "in": "query", "description": "Exact source advisory identifier such as GHSA, OSV, GLAD, vendor advisory, or CVE id.", "schema": {"type": "string"}},
+          {"name": "advisory_id", "in": "query", "description": "Exact source advisory identifier such as GHSA, OSV, vendor advisory, or CVE id.", "schema": {"type": "string"}},
           {"name": "ghsa_id", "in": "query", "description": "GHSA advisory identifier alias for advisory_id.", "schema": {"type": "string"}},
           {"name": "osv_id", "in": "query", "description": "OSV advisory identifier alias for advisory_id.", "schema": {"type": "string"}},
           {"name": "package_id", "in": "query", "schema": {"type": "string"}},
@@ -166,7 +166,7 @@ const impactFindings = `
                           },
                           "provenance": {
                             "type": "object",
-                            "description": "Selected EPSS observation and per-source advisory provenance, emitted by listImpactFindings (packet.Provenance). Reducers preserve advisory source observations behind a finding so callers see which source supplied severity, fixed version, and vulnerable range plus alternates. Advisory selection uses documented per-ecosystem priority (vendor advisory for OS package classes, GHSA/GLAD/OSV/NVD for language ecosystems).",
+                            "description": "Selected EPSS observation and per-source advisory provenance, emitted by listImpactFindings (packet.Provenance). Reducers preserve advisory source observations behind a finding so callers see which source supplied severity, fixed version, and vulnerable range plus alternates. Advisory selection uses documented per-ecosystem priority (vendor advisory for OS package classes, GHSA/OSV/NVD for language ecosystems).",
                             "properties": {
                               "selected_severity_source": {"type": "string", "description": "Advisory source whose severity was selected, emitted by listImpactFindings (packet.Provenance.SelectedSeveritySource)."},
                               "selected_severity_score": {"type": "number", "description": "Selected severity score emitted by listImpactFindings (packet.Provenance.SelectedSeverityScore)."},

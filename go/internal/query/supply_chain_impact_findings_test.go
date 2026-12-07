@@ -403,12 +403,12 @@ func TestDecodeSupplyChainImpactFindingRowPreservesProvenance(t *testing.T) {
                 ],
                 "fixed_version_branches": [
                     {"version": "8.6.77", "source": "ghsa"},
-                    {"version": "9.9.1-alpha.1", "source": "glad"}
+                    {"version": "9.9.1-alpha.1", "source": "osv"}
                 ],
                 "advisory_sources": [
                     {"source": "ghsa", "advisory_id": "GHSA-test-1", "source_updated_at": "2026-05-20T12:00:00Z"},
                     {"source": "nvd", "advisory_id": "CVE-2026-7777", "source_updated_at": "2026-05-18T09:00:00Z"},
-                    {"source": "glad", "advisory_id": "GMS-2026-99", "source_updated_at": "2026-05-24T08:00:00Z", "withdrawn_at": "2026-05-24T10:00:00Z"}
+                    {"source": "osv", "advisory_id": "OSV-2026-99", "source_updated_at": "2026-05-24T08:00:00Z", "withdrawn_at": "2026-05-24T10:00:00Z"}
                 ]
             }
         }`)
@@ -444,12 +444,12 @@ func TestDecodeSupplyChainImpactFindingRowPreservesProvenance(t *testing.T) {
 	}
 	withdrawnFound := false
 	for _, source := range provenance.AdvisorySources {
-		if source.Source == "glad" && source.WithdrawnAt == "2026-05-24T10:00:00Z" {
+		if source.Source == "osv" && source.WithdrawnAt == "2026-05-24T10:00:00Z" {
 			withdrawnFound = true
 		}
 	}
 	if !withdrawnFound {
-		t.Fatalf("AdvisorySources missing withdrawn glad row: %#v", provenance.AdvisorySources)
+		t.Fatalf("AdvisorySources missing withdrawn osv row: %#v", provenance.AdvisorySources)
 	}
 }
 

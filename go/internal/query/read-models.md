@@ -114,7 +114,7 @@ read model over active `vulnerability.*` facts. Advisory evidence reads require
 a CVE, advisory, package, repository, service, or workload anchor plus `limit`.
 Repository, service, and workload scopes first select active reducer-owned
 impact findings, then use those finding CVE/advisory/package anchors to read
-advisory source facts. They group GHSA, CVE/NVD, OSV, GLAD, EPSS, KEV, CWE,
+advisory source facts. They group GHSA, CVE/NVD, OSV, EPSS, KEV, CWE,
 affected package ranges, fixed versions, affected products, references,
 withdrawal state, and source disagreements under a canonical advisory identity
 without emitting impact findings or inferring that any additional repository,

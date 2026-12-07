@@ -227,7 +227,6 @@ nav:
       - Security Intelligence CLI Contract: reference/security-intelligence-cli-contract.md
       - Standalone Vulnerability Scanner Boundary: reference/standalone-vulnerability-scanner-boundary.md
       - Vulnerability Scanner Confidence Matrix: reference/vulnerability-scanner-confidence.md
-      - GitLab Gemnasium Integration: reference/gitlab-gemnasium-integration.md
       - Vulnerability Scanner Read Contract: reference/vulnerability-scanner-read-contract.md
       - Value-Flow Emission: reference/value-flow-emission.md
       - Dependency And Lockfile Coverage: reference/dependency-coverage.md

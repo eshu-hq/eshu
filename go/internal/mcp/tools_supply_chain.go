@@ -43,7 +43,7 @@ func supplyChainTools() []ToolDefinition {
 					},
 					"advisory_id": map[string]any{
 						"type":        "string",
-						"description": "Exact source advisory identifier such as GHSA, OSV, GLAD, vendor advisory, or CVE id.",
+						"description": "Exact source advisory identifier such as GHSA, OSV, vendor advisory, or CVE id.",
 					},
 					"ghsa_id": map[string]any{
 						"type":        "string",
@@ -163,7 +163,7 @@ func supplyChainTools() []ToolDefinition {
 					},
 					"advisory_id": map[string]any{
 						"type":        "string",
-						"description": "Source advisory identifier such as GHSA, OSV, GLAD, NVD/CVE, or vendor advisory id.",
+						"description": "Source advisory identifier such as GHSA, OSV, NVD/CVE, or vendor advisory id.",
 					},
 					"package_id": map[string]any{
 						"type":        "string",
@@ -183,7 +183,7 @@ func supplyChainTools() []ToolDefinition {
 					},
 					"source": map[string]any{
 						"type":        "string",
-						"description": "Optional source filter such as ghsa, osv, nvd, glad, first_epss, or cisa_kev.",
+						"description": "Optional source filter such as ghsa, osv, nvd, first_epss, or cisa_kev.",
 					},
 					"after_advisory_key": map[string]any{
 						"type":        "string",
@@ -217,7 +217,7 @@ func supplyChainTools() []ToolDefinition {
 					},
 					"advisory_id": map[string]any{
 						"type":        "string",
-						"description": "Advisory identifier such as GHSA, OSV, GLAD, vendor advisory, or CVE id.",
+						"description": "Advisory identifier such as GHSA, OSV, vendor advisory, or CVE id.",
 					},
 					"cve_id": map[string]any{
 						"type":        "string",

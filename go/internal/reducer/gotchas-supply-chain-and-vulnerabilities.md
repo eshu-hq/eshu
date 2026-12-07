@@ -364,8 +364,8 @@ for the same reason.
   observations for the same advisory identity are consolidated into one
   finding per `(cve_id, package_id)` anchor. `supplyChainImpactProvenance`
   selects severity, fixed-version, and vulnerable-range using documented
-  per-ecosystem source priority (vendor advisory beats GLAD/GHSA/OSV/NVD for
-  OS package classes; GHSA beats GLAD/OSV/NVD for language ecosystems) and
+  per-ecosystem source priority (vendor advisory beats GHSA/OSV/NVD for
+  OS package classes; GHSA beats OSV/NVD for language ecosystems) and
   records the selected source, every alternate severity, every source-reported
   fixed-version branch with originating source, and per-source advisory IDs
   with update and withdrawal timestamps. Withdrawn advisories are excluded

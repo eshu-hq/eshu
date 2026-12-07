@@ -311,8 +311,8 @@ func TestBuildAdvisoryEvidenceRowsMergesSourceOnlyEvidence(t *testing.T) {
 			"affected_ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.2.4"}]}],
 			"fixed_versions": ["1.2.4"]
 		}`),
-		factRow("glad-package", "vulnerability.affected_package", `{
-			"source": "glad",
+		factRow("ghsa-package", "vulnerability.affected_package", `{
+			"source": "ghsa",
 			"advisory_id": "GHSA-aaaa-bbbb-cccc",
 			"cve_id": "CVE-2026-0001",
 			"ghsa_id": "GHSA-aaaa-bbbb-cccc",
@@ -372,7 +372,7 @@ func TestBuildAdvisoryEvidenceRowsMergesSourceOnlyEvidence(t *testing.T) {
 		t.Fatalf("KEV = %#v, want CISA KEV observation", row.KEV)
 	}
 	if len(row.AffectedPackages) != 2 {
-		t.Fatalf("AffectedPackages = %#v, want OSV and GLAD package rows", row.AffectedPackages)
+		t.Fatalf("AffectedPackages = %#v, want OSV and GHSA package rows", row.AffectedPackages)
 	}
 	if len(row.AffectedProducts) != 1 || row.AffectedProducts[0].Criteria == "" {
 		t.Fatalf("AffectedProducts = %#v, want NVD CPE row", row.AffectedProducts)

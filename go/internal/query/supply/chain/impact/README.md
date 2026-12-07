@@ -112,7 +112,7 @@ absent once NVD returned any record for that target, and the target's
 Source-state freshness ages by `last_success_at` only; the
 collection window is reported, not aged. The window is
 `vulnsource.DefaultFreshnessWindow` (14 days), the one window every writer
-uses for OSV, NVD, KEV, EPSS, and GLAD, and each read ages every row against
+uses for OSV, NVD, KEV, and EPSS, and each read ages every row against
 one cutoff (#9423). An unchanged
 upstream answer stores no new generation (#9694), so the active
 `vulnerability.advisory` and `vulnerability.exploitability` facts keep the

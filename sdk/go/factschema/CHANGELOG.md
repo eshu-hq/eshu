@@ -39,13 +39,13 @@ version — pinning this module pins the fixture pack too.
   publishes no release). Nothing is narrowed and no field becomes required:
   `advisory_id` is still the only required key, and the wire `schema_version`
   stays `1.0.0` because every older and current fact still decodes unchanged.
-  Declared types follow what the NVD, CVE List, GHSA, OSV, and GitLab Gemnasium
+  Declared types follow what the NVD, CVE List, GHSA, and OSV
   envelopes write: `collector_instance_id` and `source_identifier` are strings,
   `descriptions` is a list of `{lang, value}` objects, `cvss_metrics` is an open
   object (NVD maps a version key to a list of metric objects; the CVE List maps a
   container and version key to one metric object), `correlation_anchors` is a
-  list of strings, and `cwes` is a list whose elements are id strings (NVD,
-  GitLab Gemnasium) or `{"cwe_id": ...}` objects (CVE List). The `cwes` schema
+  list of strings, and `cwes` is a list whose elements are id strings (NVD)
+  or `{"cwe_id": ...}` objects (CVE List). The `cwes` schema
   therefore declares element `type: ["string", "object"]` rather than open
   `items: true`, which the collector conformance validator cannot compile. The
   reducer still does not attach CWEs; the advisory query reads `cwes` at read

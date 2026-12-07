@@ -160,8 +160,8 @@ func (s SupplyChainImpactFanOutStore) FindPackageHolderCandidates(
 
 // ecosystemSpellings expands each requested ecosystem to every spelling
 // packageidentity.NormalizeEcosystem maps to the same canonical ecosystem.
-// Sources store raw spellings (a GitLab Gemnasium slug writes go, packagist,
-// gem), and the handler's consumption-key join normalizes them, so binding
+// Sources store raw spellings (go, packagist, gem), and the handler's
+// consumption-key join normalizes them, so binding
 // only the canonical name would under-match (#9874 F1). An unknown ecosystem
 // contributes nothing: the join could not match it either.
 func ecosystemSpellings(ecosystems []string) []string {

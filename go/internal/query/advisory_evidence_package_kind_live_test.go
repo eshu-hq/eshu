@@ -24,10 +24,8 @@ import (
 // regression proof for eshu-hq/eshu#9474 P1: the package legs of
 // ListEvidenceQuery were pinned to
 // fact_kind = 'vulnerability.affected_package', silently dropping
-// package-matching rows of other kinds. GitLab (GLAD) CVE envelopes carry
-// package_id (newGitLabCVEEnvelope in
-// eshu-hq/eshu-collector-vulnerability-intelligence), so a
-// package-scoped read must return those CVE rows even when no
+// package-matching rows of other kinds. CVE envelopes can carry package_id,
+// so a package-scoped read must return those CVE rows even when no
 // affected_package sibling exists.
 //
 // The test runs the shipped SQL text against a hermetic seeded schema, so it
@@ -289,7 +287,7 @@ INSERT INTO ingestion_scopes (
     scope_id, scope_kind, source_system, source_key, collector_kind,
     partition_key, observed_at, ingested_at, status, active_generation_id, payload
 ) VALUES (
-    'pkgkind:s1', 'advisory', 'glad', 'pkgkind:s1', 'vulnerability',
+    'pkgkind:s1', 'advisory', 'osv', 'pkgkind:s1', 'vulnerability',
     'pkgkind:s1', clock_timestamp(), clock_timestamp(), 'active', 'pkgkind:g1', '{}'::jsonb
 );
 INSERT INTO scope_generations (
@@ -312,18 +310,18 @@ INSERT INTO fact_records (
     observed_at, ingested_at, is_tombstone, payload
 ) VALUES (
     $1, 'pkgkind:s1', 'pkgkind:g1', $2, $1,
-    'glad', $1, 'reported',
+    'osv', $1, 'reported',
     TIMESTAMPTZ '2026-05-24 12:00:00+00', TIMESTAMPTZ '2026-05-24 12:00:00+00', $4, $3::jsonb
 )`, factID, kind, payload, tombstone); err != nil {
 			t.Fatalf("seed fact %s: %v", factID, err)
 		}
 	}
 
-	// GLAD-shaped CVE row carrying package_id, with no affected_package
+	// OSV-shaped CVE row carrying package_id, with no affected_package
 	// sibling: the exact shape #9474 P1 says the pinned legs drop.
 	insertFact("pkgkind-cve-only", "vulnerability.cve", `{
-		"source": "glad",
-		"advisory_id": "GLAD-PKG-1",
+		"source": "osv",
+		"advisory_id": "OSV-PKG-1",
 		"cve_id": "CVE-2026-9001",
 		"package_id": "pkg:npm/leftpad",
 		"title": "leftpad rejoices"
@@ -332,15 +330,15 @@ INSERT INTO fact_records (
 	// CVE with package_id plus a tombstoned affected_package sibling: the
 	// live row must survive while the tombstone stays excluded.
 	insertFact("pkgkind-cve-tomb-sib", "vulnerability.cve", `{
-		"source": "glad",
-		"advisory_id": "GLAD-PKG-2",
+		"source": "osv",
+		"advisory_id": "OSV-PKG-2",
 		"cve_id": "CVE-2026-9002",
 		"package_id": "pkg:npm/tomb",
 		"title": "tomb rejoices"
 	}`, false)
 	insertFact("pkgkind-ap-tombstone", "vulnerability.affected_package", `{
-		"source": "glad",
-		"advisory_id": "GLAD-PKG-2",
+		"source": "osv",
+		"advisory_id": "OSV-PKG-2",
 		"cve_id": "CVE-2026-9002",
 		"package_id": "pkg:npm/tomb",
 		"purl": "pkg:npm/tomb@1.0.0"
@@ -349,12 +347,12 @@ INSERT INTO fact_records (
 	// Synthetic non-affected_package row carrying purl: proves the purl
 	// five-kind slice reaches beyond affected_package.
 	insertFact("pkgkind-ref-purl", "vulnerability.reference", `{
-		"source": "glad",
-		"advisory_id": "GLAD-PKG-3",
+		"source": "osv",
+		"advisory_id": "OSV-PKG-3",
 		"cve_id": "CVE-2026-9003",
 		"purl": "pkg:npm/leftpad@1.0.0",
 		"reference_type": "ADVISORY",
-		"url": "https://example.test/advisories/GLAD-PKG-3"
+		"url": "https://example.test/advisories/OSV-PKG-3"
 	}`, false)
 
 	// Noise so a fact_records sequence scan is never the cheapest plan.

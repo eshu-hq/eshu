@@ -24,7 +24,6 @@ func TestSourceForScopeIDMapsEveryScopeAuthority(t *testing.T) {
 		// authority (#10009).
 		{scopeID: "vuln-intel://first_epss/_findings/0", want: SourceFirstEPSS, wantOK: true},
 		{scopeID: "vuln-intel://first_epss/_findings/17", want: SourceFirstEPSS, wantOK: true},
-		{scopeID: "vuln-intel://glad/npm", want: SourceGLAD, wantOK: true},
 		{scopeID: "vuln-intel://ghsa/reviewed", want: SourceGHSA, wantOK: true},
 		{scopeID: "vuln-intel://ghsa/malware", want: SourceGHSA, wantOK: true},
 		{scopeID: "vuln-intel://ghsa/reviewed?modified=1", want: SourceGHSA, wantOK: true},

@@ -58,7 +58,7 @@ func repJoinOtherFact(factID, source, ecosystem string) facts.Envelope {
 func repJoinCases() []struct{ ecosystem, other string } {
 	var cases []struct{ ecosystem, other string }
 	for _, ecosystem := range []string{"deb", "dpkg", ""} {
-		for _, other := range []string{"nvd", "debian", "glad", "alpine", "", "osv"} {
+		for _, other := range []string{"nvd", "debian", "alpine", "", "osv"} {
 			cases = append(cases, struct{ ecosystem, other string }{ecosystem, other})
 		}
 	}

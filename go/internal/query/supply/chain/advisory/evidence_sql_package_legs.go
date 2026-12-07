@@ -8,10 +8,9 @@ package advisory
 // seed purl, matched package_id, matched purl) is split in two: the
 // affected_package slice stays in evidence_sql.go pinned to
 // fact_kind = 'vulnerability.affected_package', and the slice below covers
-// the remaining five advisory kinds. GitLab (GLAD) CVE envelopes carry
-// package_id (see newGitLabCVEEnvelope), so pinning the legs to
-// affected_package alone silently dropped package-matching CVE rows
-// (eshu-hq/eshu#9474 P1).
+// the remaining five advisory kinds. CVE envelopes can carry package_id, so
+// pinning the legs to affected_package alone silently dropped
+// package-matching CVE rows (eshu-hq/eshu#9474 P1).
 //
 // Both IN predicates are retained on every slice: the six-kind IN keeps the
 // shared kind-envelope shape the root SQL tests pin, and the five-kind IN

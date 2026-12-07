@@ -93,26 +93,19 @@ For the supply-chain impact reducer, the practical implications are:
 ## Advisory Source Coverage
 
 Eshu collects advisory source truth from OSV, FIRST EPSS, CISA KEV, and NVD CVE
-API 2.0. The GitLab Advisory Database is not collected: its normalizer is
-fixture-only, gated off pending an owner and legal record (#9992). GitHub Advisory Database (`ghsa`) targets admit reviewed and malware advisories only, and are off by default. GHSA rolling is activatable for production truth via `derive_ghsa_rolling_windows` with a host-minted token since the S6 1-hour tokened QA run went green (owner-accepted shortened soak; see amended activation criteria in the window-scope decision) (QA-run [#10465](https://github.com/eshu-hq/eshu/issues/10465), [S6 record](https://github.com/eshu-hq/eshu/issues/10465#issuecomment-6788316515)) — satellite [eshu-collector-vulnerability-intelligence#75](https://github.com/eshu-hq/eshu-collector-vulnerability-intelligence/issues/75), core [#10464](https://github.com/eshu-hq/eshu/issues/10464), tracked from [#10037](https://github.com/eshu-hq/eshu/issues/10037): core admits the target only as a rolling anchor, so a production coordinator configuration must enable the section on any `ghsa` target. Readiness reads accept a `ghsa` target, and the extracted satellite (`eshu-hq/eshu-collector-vulnerability-intelligence`) dispatches the `ghsa` source since v0.1.10. Core admits a `ghsa` target only as a rolling anchor under `derive_ghsa_rolling_windows` and refuses it otherwise ([#10516](https://github.com/eshu-hq/eshu/issues/10516)); activation rides the green #10465 S6 evidence. CVE List v5 (`cve_list`) targets collect explicit owned CVE IDs only (at most one request per second, at most 100 CVE IDs per claim); whole-corpus mirroring is out of scope ([#9880](https://github.com/eshu-hq/eshu/issues/9880)). CVE List snapshots and this page carry the required attribution: Copyright (c) 1999-2026, The MITRE Corporation. CVE List v5 content is used per the [CVE Program Terms of Use](https://www.cve.org/Legal/TermsOfUse). FIRST EPSS snapshots and this page carry FIRST's requested attribution: EPSS scores are provided by FIRST (Forum of Incident Response and Security Teams, Inc.), https://www.first.org/epss. Each source is
+API 2.0. The GitLab Advisory Database is not collected: its Terms (sections
+4(f) and 5(f)) bar copying or storing the content and bar automated access by
+other tools, so Eshu keeps no parser, fixture, or registry entry for it
+(owner decision 2026-11-15, superseding #9992). GitHub Advisory Database (`ghsa`) targets admit reviewed and malware advisories only, and are off by default. GHSA rolling is activatable for production truth via `derive_ghsa_rolling_windows` with a host-minted token since the S6 1-hour tokened QA run went green (owner-accepted shortened soak; see amended activation criteria in the window-scope decision) (QA-run [#10465](https://github.com/eshu-hq/eshu/issues/10465), [S6 record](https://github.com/eshu-hq/eshu/issues/10465#issuecomment-6788316515)) — satellite [eshu-collector-vulnerability-intelligence#75](https://github.com/eshu-hq/eshu-collector-vulnerability-intelligence/issues/75), core [#10464](https://github.com/eshu-hq/eshu/issues/10464), tracked from [#10037](https://github.com/eshu-hq/eshu/issues/10037): core admits the target only as a rolling anchor, so a production coordinator configuration must enable the section on any `ghsa` target. Readiness reads accept a `ghsa` target, and the extracted satellite (`eshu-hq/eshu-collector-vulnerability-intelligence`) dispatches the `ghsa` source since v0.1.10. Core admits a `ghsa` target only as a rolling anchor under `derive_ghsa_rolling_windows` and refuses it otherwise ([#10516](https://github.com/eshu-hq/eshu/issues/10516)); activation rides the green #10465 S6 evidence. CVE List v5 (`cve_list`) targets collect explicit owned CVE IDs only (at most one request per second, at most 100 CVE IDs per claim); whole-corpus mirroring is out of scope ([#9880](https://github.com/eshu-hq/eshu/issues/9880)). CVE List snapshots and this page carry the required attribution: Copyright (c) 1999-2026, The MITRE Corporation. CVE List v5 content is used per the [CVE Program Terms of Use](https://www.cve.org/Legal/TermsOfUse). FIRST EPSS snapshots and this page carry FIRST's requested attribution: EPSS scores are provided by FIRST (Forum of Incident Response and Security Teams, Inc.), https://www.first.org/epss. Each source is
 normalized into the shared `vulnerability.*` fact contract with
-`source_confidence=reported` and a source-namespaced stable fact key, so a
-GLAD fixture observation of `CVE-2026-0001` coexists with OSV, GHSA, or NVD
-observations of the same CVE rather than overwriting them. Reducers join
+`source_confidence=reported` and a source-namespaced stable fact key, so
+observations of `CVE-2026-0001` from different sources coexist rather than
+overwriting each other. Reducers join
 across sources at admission time and may detect cross-source disagreement on
 range, severity, or fixed version.
 
-The GLAD adapter preserves the source `package_slug`, ecosystem, package
-name, normalized package ID, PURL, raw and structured `affected_range`,
-human-readable `affected_versions`
-and `not_impacted` text, multiple `fixed_versions` (including prerelease and
-`+build` branches), CVSS v2/v3/v4 vectors, CWE IDs, URLs, and the source
-advisory UUID. Range evaluation belongs to reducers.
-
-The GLAD adapter is parser-only with no runtime caller, and the workflow
-configuration rejects a `glad` target (#9992). Cache and freshness lifecycle
-for advisory snapshots is owned by the shared source interface in
-[#603](https://github.com/eshu-hq/eshu/issues/603).
+Cache and freshness lifecycle for advisory snapshots is owned by the shared
+source interface in [#603](https://github.com/eshu-hq/eshu/issues/603).
 
 ## Advisory Provenance
 
@@ -128,13 +121,13 @@ Selection rules:
 - For OS package classes (`rpm`, `deb`, `apk`, `rhel`, `redhat`, `debian`,
   `ubuntu`, `alpine`, `amazonlinux`, `suse`, `opensuse`, `wolfi`,
   `chainguard`, `oracle`, `rocky`, `alma`, `centos`), the matching vendor
-  advisory outranks GLAD, GHSA, OSV, CVE List, and NVD because vendor backports change
+  advisory outranks GHSA, OSV, CVE List, and NVD because vendor backports change
   applicability. RPM-family installed package evidence must include distro,
   distro version, arch, repository class, and a matching
   `vendor_advisory_source`; third-party or ambiguous vendor-origin rows remain
   source warnings and do not join as vendor-applicable impact truth.
 - For language ecosystems (npm, PyPI, Go, Maven, Crates.io, RubyGems,
-  Composer, Pub, Hex, Swift, NuGet), GHSA outranks GLAD, OSV-via-OSV,
+  Composer, Pub, Hex, Swift, NuGet), GHSA outranks OSV-via-OSV,
   PYSEC-via-OSV, RUSTSEC-via-OSV, GO-via-OSV, CVE List, and NVD. A CVE that
   NVD has not scored shows severity from the CNA; a scored tie keeps NVD as an alternate.
   The reducer has version matchers for npm, PyPI, Cargo, Go, Pub, Hex, Swift,
@@ -190,7 +183,7 @@ repository names.
 
 Version and range matching is reducer-owned and ecosystem-aware. The supported
 matchers are npm, Cargo, Go modules, Pub, Hex, and Swift semver over OSV-style
-event ranges and GLAD-style comparator ranges; PyPI PEP 440 versions and
+event ranges and comparator ranges; PyPI PEP 440 versions and
 specifier sets including epochs, local versions, compatible releases,
 exclusions, and prereleases; Composer constraints for exact, comparator, caret,
 tilde, wildcard, stability-flagged, and OR branches; RubyGems exact,

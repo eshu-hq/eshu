@@ -34,7 +34,7 @@ import (
 // ParsedAffectedRange field, and its typed AffectedRanges field is a
 // different Go shape than the response's []map[string]any). Reading those
 // specific keys through the typed seam would silently drop real evidence
-// data emitted by OSV/NVD/GitLab Gemnasium collectors, so those specific
+// data emitted by OSV/NVD collectors, so those specific
 // fields keep their pre-existing raw payload read (each marked with a
 // struct-gap comment in evidence_model.go) alongside
 // the fields that do decode losslessly.

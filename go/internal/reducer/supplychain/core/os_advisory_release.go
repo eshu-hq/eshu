@@ -209,7 +209,7 @@ const (
 // join's vendor gate (the installed row's VendorAdvisorySource must equal the
 // fact's classified source) restated as a case-insensitive source compare, so
 // an untagged OSV fact on the hot path is rejected without classifying its
-// advisory id. An OSV, NVD or GLAD fact never is one: the row's vendor source
+// advisory id. An OSV or NVD fact never is one: the row's vendor source
 // is a distro name. It takes the two strings, not the fact and the row, because
 // it runs once per fact per finding and the structs are large to copy.
 func osAdvisoryFactIsHostVendorFact(factSource, rowVendorSource string) bool {

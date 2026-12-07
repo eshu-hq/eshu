@@ -47,16 +47,16 @@ func TestSupplyChainCVEGroupRepresentativeUsesSourcePriority(t *testing.T) {
 			},
 			{
 				CVEID:      "CVE-2026-4242",
-				Source:     "glad",
-				AdvisoryID: "GMS-2026-4242",
+				Source:     "osv",
+				AdvisoryID: "OSV-2026-4242",
 				FactID:     "fact-003",
 			},
 		},
 	}
 
 	representative := group.representative()
-	if representative.Source != "glad" {
-		t.Fatalf("representative source = %q, want glad priority over nvd while skipping withdrawn ghsa", representative.Source)
+	if representative.Source != "osv" {
+		t.Fatalf("representative source = %q, want osv priority over nvd while skipping withdrawn ghsa", representative.Source)
 	}
 	if representative.FactID != "fact-003" {
 		t.Fatalf("representative factID = %q, want fact-003", representative.FactID)
@@ -337,11 +337,11 @@ func TestSupplyChainImpactPreservesMultipleFixedVersionBranches(t *testing.T) {
 		"HIGH",
 		"2026-05-24T09:00:00Z",
 	)
-	glad := vulnerabilityCVEFactWithProvenance(
-		"glad-cve",
+	osvFact := vulnerabilityCVEFactWithProvenance(
+		"osv-cve",
 		"CVE-2026-2020",
-		"glad",
-		"GMS-2026-99",
+		"osv",
+		"OSV-2026-99",
 		8.4,
 		"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
 		"HIGH",
@@ -357,11 +357,11 @@ func TestSupplyChainImpactPreservesMultipleFixedVersionBranches(t *testing.T) {
 		"parse-server",
 		[]string{"8.6.77"},
 	)
-	gladPkg := vulnerabilityAffectedPackageMultiFixed(
-		"glad-affected",
+	osvPkg := vulnerabilityAffectedPackageMultiFixed(
+		"osv-affected",
 		"CVE-2026-2020",
-		"glad",
-		"GMS-2026-99",
+		"osv",
+		"OSV-2026-99",
 		"npm://registry.npmjs.org/parse-server",
 		"npm",
 		"parse-server",
@@ -369,7 +369,7 @@ func TestSupplyChainImpactPreservesMultipleFixedVersionBranches(t *testing.T) {
 	)
 	consume := packageConsumptionFactWithRange("consume-1", "npm://registry.npmjs.org/parse-server", testImpactRepositoryID, "8.0.0")
 
-	findings := BuildSupplyChainImpactFindings([]facts.Envelope{ghsa, glad, ghsaPkg, gladPkg, consume})
+	findings := BuildSupplyChainImpactFindings([]facts.Envelope{ghsa, osvFact, ghsaPkg, osvPkg, consume})
 	if len(findings) != 1 {
 		t.Fatalf("findings = %d, want 1 consolidated finding", len(findings))
 	}
@@ -377,11 +377,11 @@ func TestSupplyChainImpactPreservesMultipleFixedVersionBranches(t *testing.T) {
 	if !findingHasFixedVersionBranch(finding, "8.6.77", "ghsa") {
 		t.Fatalf("FixedVersionBranches missing 8.6.77@ghsa: %#v", finding.FixedVersionBranches)
 	}
-	if !findingHasFixedVersionBranch(finding, "8.6.77", "glad") {
-		t.Fatalf("FixedVersionBranches missing 8.6.77@glad: %#v", finding.FixedVersionBranches)
+	if !findingHasFixedVersionBranch(finding, "8.6.77", "osv") {
+		t.Fatalf("FixedVersionBranches missing 8.6.77@osv: %#v", finding.FixedVersionBranches)
 	}
-	if !findingHasFixedVersionBranch(finding, "9.9.1-alpha.1", "glad") {
-		t.Fatalf("FixedVersionBranches missing 9.9.1-alpha.1@glad (GLAD-only branch): %#v", finding.FixedVersionBranches)
+	if !findingHasFixedVersionBranch(finding, "9.9.1-alpha.1", "osv") {
+		t.Fatalf("FixedVersionBranches missing 9.9.1-alpha.1@osv (osv-only branch): %#v", finding.FixedVersionBranches)
 	}
 	if finding.FixedVersionSource != "ghsa" {
 		t.Fatalf("FixedVersionSource = %q, want ghsa (npm priority)", finding.FixedVersionSource)

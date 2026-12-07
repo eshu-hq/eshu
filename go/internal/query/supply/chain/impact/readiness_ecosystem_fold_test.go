@@ -79,7 +79,9 @@ func TestReadinessEcosystemFoldsASCIIOnly(t *testing.T) {
 				packageManagerFold + ` NOT IN`: 1,
 				`LOWER(TRIM(consumption.payload->>'ecosystem') COLLATE "C") COLLATE "default"`:    2,
 				`LOWER(TRIM(registry.payload->>'package_manager') COLLATE "C") COLLATE "default"`: 1,
-				`LOWER(TRIM(snapshot.payload->>'ecosystem') COLLATE "C") COLLATE "default"`:       1,
+				// The ecosystem-scoped snapshot arm removed by #10737 was the
+				// only snapshot-ecosystem fold; no site folds it now.
+				`LOWER(TRIM(snapshot.payload->>'ecosystem') COLLATE "C") COLLATE "default"`: 0,
 				"END\n    ) " + asciiFold: 1,
 			},
 		},

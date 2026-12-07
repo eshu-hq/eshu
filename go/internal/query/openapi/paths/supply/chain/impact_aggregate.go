@@ -17,7 +17,7 @@ const ImpactAggregate = `
         "x-scoped-token-support": true,
         "parameters": [
           {"name": "cve_id", "in": "query", "schema": {"type": "string"}},
-          {"name": "advisory_id", "in": "query", "description": "Exact source advisory identifier such as GHSA, OSV, GLAD, vendor advisory, or CVE id.", "schema": {"type": "string"}},
+          {"name": "advisory_id", "in": "query", "description": "Exact source advisory identifier such as GHSA, OSV, vendor advisory, or CVE id.", "schema": {"type": "string"}},
           {"name": "ghsa_id", "in": "query", "description": "GHSA advisory identifier alias for advisory_id.", "schema": {"type": "string"}},
           {"name": "osv_id", "in": "query", "description": "OSV advisory identifier alias for advisory_id.", "schema": {"type": "string"}},
           {"name": "package_id", "in": "query", "schema": {"type": "string"}},
@@ -80,7 +80,7 @@ const ImpactAggregate = `
         "parameters": [
           {"name": "group_by", "in": "query", "description": "Grouping dimension. service_id, workload_id, and environment resolve each finding to its runtime service, workload, or environment at read time, so a finding with two services counts in both buckets and bucket counts can sum above distinct_findings. They return per-bucket completeness, by_impact_status, by_severity, max_priority_score, and missing_evidence, plus a unattributed bucket (value empty, unattributed true) for findings with no resolved group. They answer 503 when the grouped read model is not available, for an unscoped call with image_ref or profile=precise (the default) because the winners read model holds only the canonical copy, and for a scoped-token call while the per-support read model is not ready (Retry-After 30). A scoped-token call is served from the per-support table, which serves image_ref and profile=precise from every granted copy. Composition works: group_by=environment&service_id=X groups one service's findings by environment.", "schema": {"type": "string", "enum": ["impact_status", "priority_bucket", "severity", "repository_id", "ecosystem", "service_id", "workload_id", "environment"], "default": "impact_status"}},
           {"name": "cve_id", "in": "query", "schema": {"type": "string"}},
-          {"name": "advisory_id", "in": "query", "description": "Exact source advisory identifier such as GHSA, OSV, GLAD, vendor advisory, or CVE id.", "schema": {"type": "string"}},
+          {"name": "advisory_id", "in": "query", "description": "Exact source advisory identifier such as GHSA, OSV, vendor advisory, or CVE id.", "schema": {"type": "string"}},
           {"name": "ghsa_id", "in": "query", "description": "GHSA advisory identifier alias for advisory_id.", "schema": {"type": "string"}},
           {"name": "osv_id", "in": "query", "description": "OSV advisory identifier alias for advisory_id.", "schema": {"type": "string"}},
           {"name": "package_id", "in": "query", "schema": {"type": "string"}},

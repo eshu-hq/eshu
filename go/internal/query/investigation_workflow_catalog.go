@@ -12,7 +12,7 @@ func vulnerableDependencyWorkflow() InvestigationWorkflow {
 		Description: "Starts from a CVE, advisory, or dependency and guides callers through advisory, package, SBOM, image, workload, service, and owner evidence.",
 		RequiredInputs: []PlaybookInput{
 			{Name: "subject", Type: PlaybookInputString, Required: true, Description: "CVE, advisory ID, or dependency/package selector."},
-			{Name: "advisory_id", Type: PlaybookInputIdentifier, Description: "Optional source advisory identifier such as GHSA, OSV, GLAD, vendor advisory, or CVE id."},
+			{Name: "advisory_id", Type: PlaybookInputIdentifier, Description: "Optional source advisory identifier such as GHSA, OSV, vendor advisory, or CVE id."},
 			{Name: "cve_id", Type: PlaybookInputIdentifier, Description: "Optional CVE identifier when the subject is known to be a CVE."},
 			{Name: "finding_id", Type: PlaybookInputIdentifier, Description: "Optional reducer-owned supply-chain finding identifier for explain drilldowns."},
 			{Name: "image_ref", Type: PlaybookInputIdentifier, Description: "Optional image reference for reducer-owned image identity and impact reads."},

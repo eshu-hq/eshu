@@ -43,7 +43,7 @@ const (
 // A ghsa target (#9959) is a well-formed source the workflow validator admits,
 // so the malformed check accepts it. A static ghsa target is never a
 // readiness candidate: it carries no CVE selector and no ecosystem, and its
-// records carry no CVE key, so neither the CVE arm nor the osv/glad ecosystem
+// records carry no CVE key, so neither the CVE arm nor the osv ecosystem
 // arm selects it. GHSA rolling windows are candidates through the GHSA
 // rolling leg instead (readiness_postgres_query_ghsa_window.go, #10464): the
 // planned window scopes come from the latest run's requested_scope_set, and
@@ -209,7 +209,7 @@ configured_vulnerability_source_targets AS (
           OR (selector.source = 'first_epss' AND selector.cve_selected)
           OR (selector.source = 'cve_list' AND selector.cve_selected)
           OR selector.source = 'cisa_kev'))
-        OR (selector.source IN ('osv', 'glad')
+        OR (selector.source = 'osv'
             AND NULLIF(LOWER(TRIM(target->>'ecosystem') COLLATE "C") COLLATE "default", '') IN
                 (SELECT ecosystem FROM target_vulnerability_source_ecosystems))
       )

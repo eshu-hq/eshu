@@ -215,7 +215,7 @@ func TestMixedExactSourceResultsDoNotCertifyZero(t *testing.T) {
 
 func TestSourceHealthDoesNotCertifyAdvisoryAbsence(t *testing.T) {
 	t.Parallel()
-	for _, source := range []string{"nvd", "cisa_kev", "first_epss", "osv", "glad"} {
+	for _, source := range []string{"nvd", "cisa_kev", "first_epss", "osv", "ghsa"} {
 		t.Run(source, func(t *testing.T) {
 			t.Parallel()
 			envelope := BuildReadiness(TargetScope{CVEID: "CVE-2026-9227"}, nil, false,
@@ -265,7 +265,7 @@ func TestAgeSourceSnapshotsAtReadTime(t *testing.T) {
 	got := AgeSourceSnapshots([]SourceSnapshot{
 		{Source: "nvd", Freshness: "fresh", LastUpdatedAt: "2026-10-20T00:00:00Z"},
 		{Source: "first_epss", Freshness: "fresh", LastUpdatedAt: "2026-09-20T00:00:00Z"},
-		{Source: "glad", Freshness: "fresh"},
+		{Source: "ghsa", Freshness: "fresh"},
 	}, cutoff)
 	if got[0].Freshness != FreshnessLabelFresh ||
 		got[1].Freshness != FreshnessLabelStale ||

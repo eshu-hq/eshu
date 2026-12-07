@@ -88,7 +88,7 @@ func TestPublicAdvisoryReconcileRefusesGHSALive(t *testing.T) {
 		{"ghsa malware", publicAdvisoryProofGHSATarget("malware", "vuln-intel://ghsa/malware")},
 		{"ghsa unreviewed", publicAdvisoryProofGHSATarget("unreviewed", "vuln-intel://ghsa/unreviewed")},
 		{"typeless ghsa", publicAdvisoryProofGHSATarget("", "vuln-intel://ghsa/reviewed")},
-		{"glad", map[string]any{"source": "glad", "scope_id": "vuln-intel://glad/npm"}},
+		{"cve_list", map[string]any{"source": "cve_list", "scope_id": "vuln-intel://cve_list/cve"}},
 	}
 	for _, tc := range refused {
 		err := reconcile(0, 1, publicAdvisoryProofInstance("refused-"+strings.ReplaceAll(tc.name, " ", "-"), tc.target))

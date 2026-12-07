@@ -184,8 +184,8 @@ func TestFindPackageHolderCandidatesLive(t *testing.T) {
 }
 
 // TestFindPackageHolderCandidatesMatchesRawEcosystemSpellingsLive is the
-// #9874 F1 regression: sources store raw ecosystem spellings (a GitLab
-// Gemnasium slug writes go, packagist, gem), and the handler asks with the
+// #9874 F1 regression: sources store raw ecosystem spellings (go, packagist,
+// gem), and the handler asks with the
 // canonical names. Every spelling NormalizeEcosystem accepts must reach the
 // candidate set, or the prefilter under-matches the findings pass's join.
 func TestFindPackageHolderCandidatesMatchesRawEcosystemSpellingsLive(t *testing.T) {

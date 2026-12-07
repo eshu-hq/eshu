@@ -165,7 +165,7 @@ func TestSelectOSVendorFactLine(t *testing.T) {
 // TestSelectOSVendorFactLineLeavesOtherFactsAlone pins the split. An untagged
 // OSV fact is returned as it was, and an input with only OSV facts allocates
 // nothing. A non-OSV OS fact whose source is not the installed row's vendor
-// (nvd, glad, ubuntu on a Debian row, or blank) cannot be line-checked against
+// (nvd, ubuntu on a Debian row, or blank) cannot be line-checked against
 // the row, so it takes the unknown arm: no fix of its own and no release
 // evidence, even when its purl names the host's own line (#9945).
 func TestSelectOSVendorFactLineLeavesOtherFactsAlone(t *testing.T) {
@@ -186,7 +186,7 @@ func TestSelectOSVendorFactLineLeavesOtherFactsAlone(t *testing.T) {
 	for _, row := range []supplychainmodel.OSPackage{
 		bookwormRow, {Distro: "debian", DistroVersion: "12"},
 	} {
-		for _, source := range []string{"nvd", "glad", "ubuntu", ""} {
+		for _, source := range []string{"nvd", "ubuntu", ""} {
 			for _, factPURL := range []string{purl, "pkg:deb/debian/curl?distro=debian-12"} {
 				got := selectOSAdvisoryRelease([]supplychainmodel.AffectedPackage{vendorLineFact(source, factPURL, "1:1.0-3")}, row)
 				if got[0].FixedVersions != nil || got[0].ReleaseLine != "" || osAffectedFactCarriesReleaseEvidence(got[0]) {

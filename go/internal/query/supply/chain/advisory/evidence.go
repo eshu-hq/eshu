@@ -101,7 +101,7 @@ type SourceEvidence struct {
 }
 
 // AffectedPackage preserves package-native affected range and fixed
-// version evidence from OSV, GHSA, GLAD, or vendor package advisories.
+// version evidence from OSV, GHSA, or vendor package advisories.
 type AffectedPackage struct {
 	Source              string           `json:"source"`
 	ID                  string           `json:"advisory_id,omitempty"`

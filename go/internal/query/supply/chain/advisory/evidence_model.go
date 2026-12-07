@@ -258,10 +258,8 @@ func (a *advisoryEvidenceAccumulator) addAffectedPackage(
 		PURL:          decode.DerefString(typedPackage.PURL),
 		AffectedRange: decode.DerefString(typedPackage.AffectedRangeRaw),
 		// TODO(#4795 struct gap): vulnerability/v1.AffectedPackage (sdk/go/factschema)
-		// has no ParsedAffectedRange field yet (GitLab Gemnasium-sourced facts
-		// carry a real "parsed_affected_range" object,
-		// gitlab_gemnasium_envelope.go in
-		// eshu-hq/eshu-collector-vulnerability-intelligence),
+		// has no ParsedAffectedRange field yet (some producers carry a real
+		// "parsed_affected_range" object),
 		// and its typed AffectedRanges field is []AffectedRange, a different Go
 		// shape than this response's []map[string]any. Read both raw until a
 		// W1 change extends the struct (or a verified round trip is added).

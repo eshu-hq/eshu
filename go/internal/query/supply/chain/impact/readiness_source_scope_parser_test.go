@@ -33,7 +33,6 @@ func TestReadinessSourceTokensAgreeWithSharedSourceParser(t *testing.T) {
 		"first_epss": "vuln-intel://first/epss",
 		"cisa_kev":   "vuln-intel://cisa/kev",
 		"osv":        "vuln-intel://osv/npm",
-		"glad":       "vuln-intel://glad/npm",
 		"ghsa":       "vuln-intel://ghsa/reviewed",
 		"cve_list":   "vuln-intel://cve_list/cve",
 	}
