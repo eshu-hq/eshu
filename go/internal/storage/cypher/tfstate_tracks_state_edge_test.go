@@ -141,6 +141,9 @@ func TestTerraformStateTracksStateEdgeRetractStatements(t *testing.T) {
 	if strings.Contains(stmt.Cypher, "COUNT {") || strings.Contains(stmt.Cypher, "DETACH DELETE") {
 		t.Fatalf("forbidden Cypher construct in TRACKS_STATE retract: %s", stmt.Cypher)
 	}
+	if !strings.Contains(stmt.Cypher, "MATCH (s:TerraformStateResource)\nWHERE s.uid IN $uids\nCALL {") {
+		t.Fatalf("TRACKS_STATE retract must anchor uid index seek before CALL subquery:\n%s", stmt.Cypher)
+	}
 	uids := stmt.Parameters["uids"].([]string)
 	if len(uids) != 3 {
 		t.Fatalf("retract uids = %v, want 3 (excluding transient failure)", uids)

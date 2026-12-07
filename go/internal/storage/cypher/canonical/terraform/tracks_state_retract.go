@@ -11,13 +11,18 @@ import "github.com/eshu-hq/eshu/go/internal/projector/canonical"
 // was lost, moved to a different TerraformBackend node, or became ambiguous.
 // Anchored on TerraformStateResource.uid ($uids excludes transient resolver
 // failures so existing edges survive temporary Postgres outages).
-const TerraformStateTracksStateEdgeRetractCypher = `MATCH (s:TerraformStateResource)<-[e:TRACKS_STATE]-(:TerraformBackend)
-WHERE s.scope_id = $scope_id
-  AND s.generation_id = $generation_id
-  AND s.uid IN $uids
-  AND e.evidence_source = 'projector/tfstate'
-  AND e.generation_id <> $generation_id
-DELETE e`
+const TerraformStateTracksStateEdgeRetractCypher = `MATCH (s:TerraformStateResource)
+WHERE s.uid IN $uids
+CALL {
+  WITH s
+  WITH s
+  WHERE s.scope_id = $scope_id
+    AND s.generation_id = $generation_id
+  MATCH (s)<-[e:TRACKS_STATE]-(:TerraformBackend)
+  WHERE e.evidence_source = 'projector/tfstate'
+    AND e.generation_id <> $generation_id
+  DELETE e
+}`
 
 // TerraformStateTracksStateEdgeRetractParts builds the generation-gated
 // stale-TRACKS_STATE-edge retraction for non-first generations.
