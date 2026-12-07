@@ -79,7 +79,8 @@ regenerate them after a coverage-moving change with
 (`scripts/verify-replay-coverage-gate.sh`) runs those tests before its
 in-place refresh, writes the committed report only in `--blocking` mode (or
 when `RCOV_REPORT_OUT` is set explicitly), and routes advisory reports to a
-temp file so a local run cannot rewrite the committed `"blocking": true`.
+temp file removed on exit (set `RCOV_REPORT_OUT=/path/to/report.json` to
+retain it) so a local run cannot rewrite the committed `"blocking": true`.
 
 ## Greenness is proven elsewhere
 

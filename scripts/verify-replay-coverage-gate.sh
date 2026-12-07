@@ -9,9 +9,11 @@
 # Docker-free, and needs no running service — unlike the golden-corpus-gate it
 # composes with, which actually replays the scenarios this gate counts.
 #
-# Local runs default to advisory so a developer can inspect a coverage report
-# without failing the command. CI passes --blocking now that C-2..C-10 burned the
-# gaps down, so any uncovered, unresolved, or stale surface fails the workflow.
+# Local runs default to advisory so a developer can see coverage results
+# without failing the command. The advisory report is a temp file removed on
+# exit — set RCOV_REPORT_OUT=/path/to/report.json to retain it. CI passes
+# --blocking now that C-2..C-10 burned the gaps down, so any uncovered,
+# unresolved, or stale surface fails the workflow.
 #
 # Usage:
 #   scripts/verify-replay-coverage-gate.sh [--blocking]
@@ -108,3 +110,6 @@ fi
 (cd go && go run ./cmd/replay-coverage-gate "${gate_args[@]}")
 
 printf '\nPASS: C-1/C-8/C-9/C-10/C-13 replay coverage gate (%s); report at %s\n' "${blocking:-advisory}" "${report_abs}"
+if [[ -n "${tmp_report}" ]]; then
+	printf 'advisory temp report removed on exit; set RCOV_REPORT_OUT=/path/to/report.json to retain it\n'
+fi

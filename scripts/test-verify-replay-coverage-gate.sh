@@ -212,6 +212,10 @@ rg --fixed-strings --quiet -- "report at ${advisory_tmp}/" "${advisory_log}" \
 	|| fail "advisory run did not report a temp path"
 rg --fixed-strings --quiet -- "(advisory)" "${advisory_log}" \
 	|| fail "advisory run did not announce advisory mode"
+rg --fixed-strings --quiet -- "advisory temp report removed on exit" "${advisory_log}" \
+	|| fail "advisory run did not warn the temp report is removed on exit"
+rg --fixed-strings --quiet -- "RCOV_REPORT_OUT=/path/to/report.json" "${advisory_log}" \
+	|| fail "advisory run did not document RCOV_REPORT_OUT retention"
 
 # Blocking run: the committed report and dashboard are the paths written
 # (stub markers with blocking=true land there), and no temp report escapes
