@@ -14,13 +14,14 @@ recent shipped work grouped by feature area.
 - **Apilib delta-union errors use the core `{status,detail}` envelope**
   ([#11733](https://github.com/eshu-hq/eshu/issues/11733)). Non-verdict bodies, including the nil-store 503 text, now match the core route, and the scope filter trims ids at the shared check layer so padded ids no longer surface as unseen-scope skips.
 
-### core-api starts without a DEK in every bootstrap mode
+### core-api starts without a DEK except generated mode on a fresh database
 
 - **Unset `ESHU_AUTH_SECRET_ENC_KEY(_FILE)` starts degraded instead of
   refusing startup** ([#11713](https://github.com/eshu-hq/eshu/issues/11713)).
-  Every mode logs `auth.provider_config.keyring_unconfigured` and runs with a
-  nil keyring, so provider-secret writes fail closed until the DEK is set; the
-  generated-mode seed still requires a DEK for a fresh identity. DB-backed
+  BuildWiring logs `auth.provider_config.keyring_unconfigured` and every mode
+  except a fresh generated seed serves with a nil keyring, so provider-secret
+  writes fail closed until the DEK is set; the generated-mode seed still
+  requires a DEK for a fresh identity. DB-backed
   OIDC/GitHub/SAML provider login cannot resolve sealed provider secrets
   without the DEK and is disabled — each wired login path logs one
   `auth.<family>.db_providers.keyring_unconfigured` warning — while env-file

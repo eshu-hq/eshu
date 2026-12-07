@@ -160,7 +160,6 @@ func TestStartupCompositionGeneratedFreshRequiresDEK(t *testing.T) {
 // credential seeds without any DEK: the env path never seals a bootstrap
 // envelope (the operator already holds the password).
 func TestStartupCompositionEnvSeededNoDEK(t *testing.T) {
-	t.Parallel()
 	// Keep the one-time banner out of test logs.
 	previousBannerWriter := coreBootstrapBannerWriter
 	coreBootstrapBannerWriter = io.Discard
