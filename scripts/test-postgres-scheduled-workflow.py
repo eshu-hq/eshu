@@ -100,6 +100,19 @@ class PostgresScheduledWorkflowTests(unittest.TestCase):
             bulk_steps.index("Upload bulk proof streams"),
         )
 
+    def test_scheduled_bulk_enrolls_terraform_catalog_steps(self) -> None:
+        bulk_steps = WORKFLOW.JOB_STEPS["scheduled-bulk"]
+        self.assertIn("Create fresh terraform_catalog database", bulk_steps)
+        self.assertIn("Run terraform_catalog proofs", bulk_steps)
+        self.assertLess(
+            bulk_steps.index("Create fresh terraform_catalog database"),
+            bulk_steps.index("Run terraform_catalog proofs"),
+        )
+        self.assertLess(
+            bulk_steps.index("Run terraform_catalog proofs"),
+            bulk_steps.index("Upload bulk proof streams"),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

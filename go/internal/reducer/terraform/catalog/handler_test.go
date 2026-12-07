@@ -1,0 +1,447 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package catalog
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu-sdk/factschema"
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	terraformcatalog "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog"
+)
+
+type fakeFactLoader struct {
+	envelopes []facts.Envelope
+	err       error
+}
+
+func (f fakeFactLoader) ListFacts(context.Context, string, string) ([]facts.Envelope, error) {
+	return f.envelopes, f.err
+}
+
+type recordingStore struct {
+	calls     int
+	scopeID   string
+	genID     string
+	providers []terraformcatalog.ProviderDeclarationRow
+	modules   []terraformcatalog.ModuleDeclarationRow
+	err       error
+}
+
+func (s *recordingStore) ReplaceScopeGeneration(
+	_ context.Context,
+	scopeID string,
+	generationID string,
+	providers []terraformcatalog.ProviderDeclarationRow,
+	modules []terraformcatalog.ModuleDeclarationRow,
+) error {
+	s.calls++
+	s.scopeID = scopeID
+	s.genID = generationID
+	s.providers = append([]terraformcatalog.ProviderDeclarationRow(nil), providers...)
+	s.modules = append([]terraformcatalog.ModuleDeclarationRow(nil), modules...)
+	return s.err
+}
+
+type fakeBackendQuery struct {
+	rows []tfstatebackend.TerraformBackendRow
+	err  error
+}
+
+func (q fakeBackendQuery) ListTerraformBackendsByLocator(context.Context, string, string) ([]tfstatebackend.TerraformBackendRow, error) {
+	return q.rows, q.err
+}
+
+func TestHandlerProjectsFileAndLockfileAndModulesIdempotently(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			FactID:   "f-lock",
+			FactKind: "file",
+			Payload: map[string]any{
+				"repo_id":       "repo-infra",
+				"relative_path": ".terraform.lock.hcl",
+				"parsed_file_data": map[string]any{
+					"terraform_lock_providers": []any{
+						map[string]any{
+							"name":        "registry.terraform.io/hashicorp/aws",
+							"source":      "registry.terraform.io/hashicorp/aws",
+							"version":     "5.42.0",
+							"constraints": "~> 5.0",
+							"hash_count":  2,
+							"line_number": 1,
+						},
+					},
+				},
+			},
+		},
+		{
+			FactID:   "f-main",
+			FactKind: "file",
+			Payload: map[string]any{
+				"repo_id":       "repo-infra",
+				"relative_path": "versions.tf",
+				"parsed_file_data": map[string]any{
+					"terraform_blocks": []any{
+						map[string]any{
+							"name":                      "terraform",
+							"line_number":               1,
+							"required_providers":        "aws,random",
+							"required_provider_sources": "aws=hashicorp/aws,random=hashicorp/random",
+							"required_provider_versions": map[string]any{
+								"aws":    ">= 4.10, < 6.0",
+								"random": "3.6.2",
+							},
+						},
+					},
+					"terraform_providers": []any{
+						map[string]any{
+							"name":        "aws",
+							"source":      "hashicorp/aws",
+							"version":     ">= 4.10, < 6.0",
+							"alias":       "west",
+							"line_number": 18,
+						},
+					},
+					"terraform_modules": []any{
+						map[string]any{
+							"name":        "vpc",
+							"source":      "terraform-aws-modules/vpc/aws",
+							"version":     "5.5.0",
+							"line_number": 25,
+						},
+						map[string]any{
+							"name":        "internal_net",
+							"source":      "git::https://github.com/acme/tf-net.git?ref=v1.4.2",
+							"line_number": 35,
+						},
+						map[string]any{
+							"name":        "local_app",
+							"source":      "./modules/app",
+							"line_number": 45,
+						},
+					},
+				},
+			},
+		},
+	}
+
+	store := &recordingStore{}
+	handler := Handler{
+		Facts: fakeFactLoader{envelopes: envelopes},
+		Store: store,
+	}
+	intent := reducercontract.Intent{
+		IntentID:     "i-1",
+		ScopeID:      "git:repo-infra",
+		GenerationID: "gen-1",
+		Domain:       reducercontract.DomainTerraformCatalogProjection,
+	}
+
+	res1, err := handler.Handle(context.Background(), intent)
+	if err != nil {
+		t.Fatalf("Handle(1) error = %v", err)
+	}
+	if res1.Status != reducercontract.ResultStatusSucceeded {
+		t.Fatalf("Handle(1) status = %q, want succeeded", res1.Status)
+	}
+	if len(store.providers) != 4 {
+		t.Fatalf("provider count = %d, want 4 (1 lockfile + 2 required_providers + 1 provider_block)", len(store.providers))
+	}
+	if len(store.modules) != 3 {
+		t.Fatalf("module count = %d, want 3", len(store.modules))
+	}
+
+	// Verify retry idempotency: second run produces identical counts & rows.
+	firstProviders := append([]terraformcatalog.ProviderDeclarationRow(nil), store.providers...)
+	firstModules := append([]terraformcatalog.ModuleDeclarationRow(nil), store.modules...)
+	if _, err := handler.Handle(context.Background(), intent); err != nil {
+		t.Fatalf("Handle(2) error = %v", err)
+	}
+	if len(store.providers) != len(firstProviders) || len(store.modules) != len(firstModules) {
+		t.Fatalf("retry diverged: providers %d vs %d, modules %d vs %d",
+			len(store.providers), len(firstProviders), len(store.modules), len(firstModules))
+	}
+	// Check git ?ref=v1.4.2 promoted to exact 1.4.2.
+	foundGit := false
+	for _, m := range store.modules {
+		if m.ModuleName == "internal_net" {
+			foundGit = true
+			if m.SourceKind != terraformcatalog.ModuleSourceKindGit || m.NormalizedSource != "github.com/acme/tf-net" {
+				t.Fatalf("git module = %+v", m)
+			}
+			if m.SpecKind != terraformcatalog.SpecKindExact || m.VersionMajor == nil || *m.VersionMajor != 1 || *m.VersionMinor != 4 || *m.VersionPatch != 2 {
+				t.Fatalf("git module version = %+v, want exact 1.4.2", m)
+			}
+		}
+	}
+	if !foundGit {
+		t.Fatal("missing internal_net module row")
+	}
+}
+
+func TestHandlerProjectsAppliedStateBindingsWithBackendResolution(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			FactID:        "b-1",
+			ScopeID:       "state_snapshot:s3:abc123",
+			GenerationID:  "gen-s1",
+			FactKind:      cloud.TerraformStateProviderBindingFactKind,
+			SchemaVersion: "1.0.0",
+			Payload: map[string]any{
+				"resource_address":        "aws_instance.a",
+				"provider_address":        `provider["registry.terraform.io/hashicorp/aws"]`,
+				"provider_source_address": "registry.terraform.io/hashicorp/aws",
+				"provider_type":           "aws",
+			},
+		},
+		{
+			FactID:        "b-2",
+			ScopeID:       "state_snapshot:s3:abc123",
+			GenerationID:  "gen-s1",
+			FactKind:      cloud.TerraformStateProviderBindingFactKind,
+			SchemaVersion: "1.0.0",
+			Payload: map[string]any{
+				"resource_address":        "aws_instance.b",
+				"provider_address":        `provider["registry.terraform.io/hashicorp/aws"]`,
+				"provider_source_address": "registry.terraform.io/hashicorp/aws",
+				"provider_type":           "aws",
+			},
+		},
+	}
+
+	resolver := tfstatebackend.NewResolver(fakeBackendQuery{
+		rows: []tfstatebackend.TerraformBackendRow{{
+			RepoID:           "repo-prod-infra",
+			ScopeID:          "git:repo-prod-infra",
+			CommitID:         "deadbeef",
+			CommitObservedAt: time.Now().UTC(),
+			BackendKind:      "s3",
+			LocatorHash:      "abc123",
+		}},
+	})
+	store := &recordingStore{}
+	handler := Handler{
+		Facts:           fakeFactLoader{envelopes: envelopes},
+		Store:           store,
+		BackendResolver: resolver,
+	}
+
+	_, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "i-state",
+		ScopeID:      "state_snapshot:s3:abc123",
+		GenerationID: "gen-s1",
+		Domain:       reducercontract.DomainTerraformCatalogProjection,
+	})
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if len(store.providers) != 1 {
+		t.Fatalf("applied_state provider rows = %d, want 1 deduplicated row", len(store.providers))
+	}
+	row := store.providers[0]
+	if row.SourceKind != terraformcatalog.ProviderSourceKindAppliedState {
+		t.Fatalf("source_kind = %q, want applied_state", row.SourceKind)
+	}
+	if row.RepoID != "repo-prod-infra" {
+		t.Fatalf("repo_id = %q, want repo-prod-infra", row.RepoID)
+	}
+	if row.SpecKind != terraformcatalog.SpecKindUnresolved || row.VersionMajor != nil {
+		t.Fatalf("applied_state version = (%q, %v), want (unresolved, nil)", row.SpecKind, row.VersionMajor)
+	}
+}
+
+func TestHandlerAppliedStateTransientBackendResolverErrorBubblesUp(t *testing.T) {
+	t.Parallel()
+
+	wantErr := errors.New("postgres timeout")
+	handler := Handler{
+		Facts: fakeFactLoader{envelopes: []facts.Envelope{{
+			FactID:        "b-1",
+			FactKind:      cloud.TerraformStateProviderBindingFactKind,
+			SchemaVersion: "1.0.0",
+			Payload: map[string]any{
+				"resource_address": "aws_instance.a",
+				"provider_address": `provider["registry.terraform.io/hashicorp/aws"]`,
+			},
+		}}},
+		Store:           &recordingStore{},
+		BackendResolver: tfstatebackend.NewResolver(fakeBackendQuery{err: wantErr}),
+	}
+
+	_, err := handler.Handle(context.Background(), reducercontract.Intent{
+		ScopeID:      "state_snapshot:s3:abc123",
+		GenerationID: "gen-s1",
+		Domain:       reducercontract.DomainTerraformCatalogProjection,
+	})
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("Handle() error = %v, want wrapped %v", err, wantErr)
+	}
+}
+
+func TestHandlerExtractsTerragruntTFRQueryVersion(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{{
+		FactID:   "f-tg",
+		FactKind: "file",
+		Payload: map[string]any{
+			"repo_id":       "repo-infra",
+			"relative_path": "env/prod/terragrunt.hcl",
+			"parsed_file_data": map[string]any{
+				"terraform_modules": []any{
+					map[string]any{
+						"name":        "terragrunt_vpc",
+						"source":      "tfr:///terraform-aws-modules/vpc/aws?version=5.5.0",
+						"line_number": 3,
+					},
+					map[string]any{
+						"name":        "terragrunt_eks",
+						"source":      "tfr:///terraform-aws-modules/eks/aws?version=~>%2020.0",
+						"line_number": 10,
+					},
+				},
+			},
+		},
+	}}
+
+	store := &recordingStore{}
+	handler := Handler{
+		Facts: fakeFactLoader{envelopes: envelopes},
+		Store: store,
+	}
+	if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "i-tg",
+		ScopeID:      "git:repo-infra",
+		GenerationID: "gen-tg",
+		Domain:       reducercontract.DomainTerraformCatalogProjection,
+	}); err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if len(store.modules) != 2 {
+		t.Fatalf("module count = %d, want 2", len(store.modules))
+	}
+	byName := make(map[string]terraformcatalog.ModuleDeclarationRow, 2)
+	for _, m := range store.modules {
+		byName[m.ModuleName] = m
+	}
+	vpc := byName["terragrunt_vpc"]
+	if vpc.NormalizedSource != "terraform-aws-modules/vpc/aws" || vpc.RawVersion != "5.5.0" ||
+		vpc.SpecKind != terraformcatalog.SpecKindExact || vpc.VersionMajor == nil || *vpc.VersionMajor != 5 ||
+		vpc.VersionMinor == nil || *vpc.VersionMinor != 5 || vpc.VersionPatch == nil || *vpc.VersionPatch != 0 {
+		t.Fatalf("terragrunt_vpc = %+v, want exact 5.5.0", vpc)
+	}
+	eks := byName["terragrunt_eks"]
+	if eks.NormalizedSource != "terraform-aws-modules/eks/aws" || eks.RawVersion != "~> 20.0" ||
+		eks.SpecKind != terraformcatalog.SpecKindRange || eks.VersionMajor != nil {
+		t.Fatalf("terragrunt_eks = %+v, want range ~> 20.0", eks)
+	}
+}
+
+func TestHandlerMalformedStateProviderBindingReturnsFactDecodeError(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name         string
+		schemaVer    string
+		payload      map[string]any
+		wantField    string
+		wantMajorErr bool
+	}{
+		{
+			name:      "missing provider_address",
+			schemaVer: "1.0.0",
+			payload: map[string]any{
+				"resource_address":        "aws_instance.web",
+				"provider_source_address": "registry.terraform.io/hashicorp/aws",
+				"provider_type":           "aws",
+			},
+			wantField: "provider_address",
+		},
+		{
+			name:      "missing resource_address",
+			schemaVer: "1.0.0",
+			payload: map[string]any{
+				"provider_address":        `provider["registry.terraform.io/hashicorp/aws"]`,
+				"provider_source_address": "registry.terraform.io/hashicorp/aws",
+				"provider_type":           "aws",
+			},
+			wantField: "resource_address",
+		},
+		{
+			name:      "unsupported schema major",
+			schemaVer: "99.0.0",
+			payload: map[string]any{
+				"resource_address": "aws_instance.web",
+				"provider_address": `provider["registry.terraform.io/hashicorp/aws"]`,
+			},
+			wantMajorErr: true,
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			store := &recordingStore{}
+			handler := Handler{
+				Facts: fakeFactLoader{envelopes: []facts.Envelope{{
+					FactID:        "b-bad",
+					ScopeID:       "state_snapshot:s3:abc123",
+					GenerationID:  "gen-s1",
+					FactKind:      cloud.TerraformStateProviderBindingFactKind,
+					SchemaVersion: tc.schemaVer,
+					Payload:       tc.payload,
+				}}},
+				Store: store,
+			}
+
+			_, err := handler.Handle(context.Background(), reducercontract.Intent{
+				IntentID:     "i-bad-binding",
+				ScopeID:      "state_snapshot:s3:abc123",
+				GenerationID: "gen-s1",
+				Domain:       reducercontract.DomainTerraformCatalogProjection,
+			})
+			if err == nil {
+				t.Fatalf("Handle() error = nil, want classified *factdecode.FactDecodeError (never silently succeed)")
+			}
+			if store.calls != 0 {
+				t.Fatalf("ReplaceScopeGeneration calls = %d, want 0 when decode fails", store.calls)
+			}
+
+			var decodeErr *factdecode.FactDecodeError
+			if !errors.As(err, &decodeErr) {
+				t.Fatalf("Handle() error = %v (%T), want wrapped *factdecode.FactDecodeError", err, err)
+			}
+			if decodeErr.Retryable() {
+				t.Fatal("FactDecodeError.Retryable() = true, want false")
+			}
+			if got := decodeErr.FailureClass(); got != factschema.ClassificationInputInvalid {
+				t.Fatalf("FactDecodeError.FailureClass() = %q, want %q", got, factschema.ClassificationInputInvalid)
+			}
+
+			var schemaErr *factschema.DecodeError
+			if !errors.As(err, &schemaErr) {
+				t.Fatalf("Handle() error = %v, want wrapped *factschema.DecodeError", err)
+			}
+			if tc.wantField != "" && schemaErr.Field != tc.wantField {
+				t.Fatalf("DecodeError.Field = %q, want %q", schemaErr.Field, tc.wantField)
+			}
+			if tc.wantMajorErr && !errors.Is(err, factschema.ErrUnsupportedSchemaMajor) {
+				t.Fatalf("Handle() error = %v, want ErrUnsupportedSchemaMajor", err)
+			}
+		})
+	}
+}

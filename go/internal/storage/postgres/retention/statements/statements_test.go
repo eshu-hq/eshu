@@ -77,3 +77,32 @@ func TestLockAndRecheckCandidateWorkContract(t *testing.T) {
 		}
 	}
 }
+
+func TestTerraformCatalogDeleteStatementsContract(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name  string
+		sql   string
+		table string
+	}{
+		{
+			name:  "DeleteTerraformProviderDeclarationsForGenerations",
+			sql:   DeleteTerraformProviderDeclarationsForGenerations,
+			table: "terraform_provider_declarations",
+		},
+		{
+			name:  "DeleteTerraformModuleDeclarationsForGenerations",
+			sql:   DeleteTerraformModuleDeclarationsForGenerations,
+			table: "terraform_module_declarations",
+		},
+	}
+	for _, tc := range cases {
+		if !strings.Contains(tc.sql, "DELETE FROM "+tc.table) {
+			t.Fatalf("%s missing DELETE FROM %s:\n%s", tc.name, tc.table, tc.sql)
+		}
+		if !strings.Contains(tc.sql, "WHERE generation_id = ANY($1::text[])") {
+			t.Fatalf("%s missing indexed ANY($1::text[]) predicate:\n%s", tc.name, tc.sql)
+		}
+	}
+}

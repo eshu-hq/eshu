@@ -64,8 +64,8 @@ It can ingest and correlate:
 - cross-repo references such as module sources, image names, repository URLs,
   deployment config, and shared resources
 
-The same query and truth model is exposed through 177 read-only MCP tools (with
-context-saving `router` modes), 283 HTTP API routes, 41 CLI command families,
+The same query and truth model is exposed through 179 read-only MCP tools (with
+context-saving `router` modes), 285 HTTP API routes, 41 CLI command families,
 and a 42-page self-hosted Console with built-in OIDC/SAML/GitHub SSO, TOTP MFA,
 RBAC, and audit logs.
 

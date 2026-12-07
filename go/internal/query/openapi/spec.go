@@ -96,6 +96,7 @@ func Spec() string {
 			iac.Resources+
 			cloud.AWSRuntimeDrift+
 			iac.TerraformConfigStateDrift+
+			iac.TerraformCatalog+
 			iac.ReplatformingSelectors+
 			iac.ReplatformingRollups+
 			iac.Replatforming+

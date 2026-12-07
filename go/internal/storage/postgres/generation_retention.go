@@ -78,10 +78,7 @@ func NewGenerationRetentionStore(database db.ExecQueryer) GenerationRetentionSto
 // #7279 pair, the #7420 sidecar partition indexes, and the generation
 // indexes of migrations 292 and 294) is valid; if any is not, it refuses
 // with ErrGenerationRetentionKeyIndexUnavailable, changing nothing (#7279).
-func (s GenerationRetentionStore) PruneSupersededGenerations(
-	ctx context.Context,
-	policy GenerationRetentionPolicy,
-) (GenerationRetentionResult, error) {
+func (s GenerationRetentionStore) PruneSupersededGenerations(ctx context.Context, policy GenerationRetentionPolicy) (GenerationRetentionResult, error) {
 	if s.database == nil {
 		return GenerationRetentionResult{}, errors.New("generation retention database is required")
 	}
@@ -202,9 +199,9 @@ func (s GenerationRetentionStore) PruneSupersededGenerations(
 // never drains under the narrow lock: the #10020 predrain already drained
 // it in committed pre-Begin batches, so a still-over-limit target is
 // excluded for this pass and waits silently for a later cycle, when it is
-// re-selected and re-checked like any crash resume. The #7981 witness retains the newest copy per same-identity group
-// in the planned batch before counting, so unlocked planning never assembles
-// a batch that removes every copy at once.
+// re-selected and re-checked like any crash resume. The #7981 witness retains
+// the newest copy per same-identity group in the planned batch before
+// counting, so unlocked planning never drops every copy at once.
 func (s GenerationRetentionStore) selectPrunableCandidates(
 	ctx context.Context,
 	tx db.Transaction,
@@ -424,6 +421,8 @@ func (s GenerationRetentionStore) pruneCandidates(
 	}{
 		{GenerationRetentionPhaseDeleteIntents, "shared_projection_intents", deleteWith(deleteSharedProjectionIntentsForGenerationsQuery)},
 		{GenerationRetentionPhaseDeleteIntents, "shared_projection_unroutable_intents", deleteWith(deleteSharedProjectionUnroutableIntentsForGenerationsQuery)},
+		{GenerationRetentionPhaseDeleteIntents, "terraform_provider_declarations", deleteWith(deleteTerraformProviderDeclarationsForGenerationsQuery)},
+		{GenerationRetentionPhaseDeleteIntents, "terraform_module_declarations", deleteWith(deleteTerraformModuleDeclarationsForGenerationsQuery)},
 		{GenerationRetentionPhasePruneFileReferences, "content_file_references", deleteWith(pruneContentFileReferencesForGenerationsQuery)},
 		// The infra read model mirrors content_entities (#6793): lock its
 		// repositories before the content prune, drop its orphans after it.

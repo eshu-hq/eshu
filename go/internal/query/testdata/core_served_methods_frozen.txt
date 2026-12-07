@@ -163,6 +163,8 @@ GET /api/v0/supply-chain/security-alerts/reconciliations/inventory
 GET /api/v0/supply-chain/vulnerabilities/{advisory_id}
 GET /api/v0/supply-chain/vulnerability-scanner/contract
 GET /api/v0/surface-inventory
+GET /api/v0/terraform/modules
+GET /api/v0/terraform/providers
 GET /api/v0/work-items/evidence
 GET /api/v0/workloads/{workload_id}/context
 GET /api/v0/workloads/{workload_id}/story

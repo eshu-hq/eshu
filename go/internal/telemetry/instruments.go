@@ -2395,6 +2395,16 @@ type Instruments struct {
 	// azure) and outcome (in_zone, routes_to, zone_unresolved, target_unresolved,
 	// target_ambiguous).
 	DNSRecordMaterializationEdges metric.Int64Counter
+	// TerraformCatalogDeclarationsProjected counts Terraform provider and
+	// module catalog declarations projected into Postgres (#12225) by closed
+	// kind (provider, module) and source_kind (lockfile, required_providers,
+	// provider_block, applied_state, registry, git, local).
+	TerraformCatalogDeclarationsProjected metric.Int64Counter
+	// TerraformCatalogQueryDuration measures Postgres reads behind
+	// GET /api/v0/terraform/providers and GET /api/v0/terraform/modules (#12225)
+	// by closed operation (list_providers, list_modules, excluded_providers,
+	// excluded_modules, module_consumer_counts, module_relationships) and outcome (ok, error).
+	TerraformCatalogQueryDuration metric.Float64Histogram
 	// S3LogsToEdges counts S3 LOGS_TO server-access-log edge projection outcomes
 	// (issue #1144 PR2). Label: resolution_mode (name — the only resolution path,
 	// bucket-name equality against the in-memory join index). It counts only
@@ -6870,6 +6880,25 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register DNSRecordMaterializationEdges counter: %w", err)
+	}
+
+	inst.TerraformCatalogDeclarationsProjected, err = meter.Int64Counter(
+		"eshu_dp_terraform_catalog_declarations_projected_total",
+		metric.WithDescription("Total Terraform provider and module catalog declarations projected by closed kind and source_kind (#12225)"),
+		metric.WithUnit("{declaration}"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register TerraformCatalogDeclarationsProjected counter: %w", err)
+	}
+
+	inst.TerraformCatalogQueryDuration, err = meter.Float64Histogram(
+		"eshu_dp_terraform_catalog_query_duration_seconds",
+		metric.WithDescription("Postgres read duration behind Terraform provider and module catalog APIs by closed operation and outcome (#12225)"),
+		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register TerraformCatalogQueryDuration histogram: %w", err)
 	}
 
 	inst.S3LogsToEdges, err = meter.Int64Counter(

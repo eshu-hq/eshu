@@ -35,7 +35,7 @@ func TestGenerationRetentionStoreRecountsAfterRowLimitSkip(t *testing.T) {
 			{"generation-small", "fact_records", int64(2)},
 			{"generation-small", "content_entities", int64(0)},
 		},
-		execResults: generationRetentionExecResults(1, 0, 0, 0, 0, 0, 0, 1),
+		execResults: generationRetentionExecResults(1, 0, 0, 0, 0, 0, 0, 0, 0, 1),
 	}
 	store := NewGenerationRetentionStore(database)
 	store.Now = func() time.Time { return now }
@@ -97,7 +97,7 @@ func TestGenerationRetentionStoreCountsCandidatesOldestFirst(t *testing.T) {
 			{"scope-a", "generation-tie-b", "repository", older, older, false},
 			{"scope-a", "generation-tie-a", "repository", older, older, false},
 		},
-		execResults: generationRetentionExecResults(3, 0, 0, 0, 0, 0, 0, 3),
+		execResults: generationRetentionExecResults(3, 0, 0, 0, 0, 0, 0, 0, 0, 3),
 	}
 	store := NewGenerationRetentionStore(database)
 	store.Now = func() time.Time { return now }

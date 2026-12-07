@@ -459,10 +459,18 @@ func applyMappedDeltaFixtures(registry []graphReadProbe) {
 			probe.query = map[string]any{"limit": 1}
 		case "api:POST /api/v0/terraform/config-state-drift/findings":
 			probe.arguments = map[string]any{"scope_id": selector("scope_id"), "limit": 1, "offset": 0}
+		case "api:GET /api/v0/terraform/providers":
+			probe.query = map[string]any{"limit": 1}
+		case "api:GET /api/v0/terraform/modules":
+			probe.query = map[string]any{"limit": 1}
 		case "mcp:list_codeowners_ownership":
 			probe.arguments = map[string]any{"repository_id": selector("repository_id"), "limit": 1}
 		case "mcp:list_terraform_config_state_drift_findings":
 			probe.arguments = map[string]any{"scope_id": selector("scope_id"), "limit": 1, "offset": 0}
+		case "mcp:list_terraform_providers":
+			probe.arguments = map[string]any{"limit": 1}
+		case "mcp:list_terraform_modules":
+			probe.arguments = map[string]any{"limit": 1}
 		case "mcp:investigate_code_divergence":
 			// kind is a closed enum, not a discoverable identity: pin the
 			// exact family. fingerprint resolves via the divergence

@@ -39,6 +39,7 @@ import (
 	projectorsecurity "github.com/eshu-hq/eshu/go/internal/projector/security"
 	"github.com/eshu-hq/eshu/go/internal/projector/service/catalog"
 	"github.com/eshu-hq/eshu/go/internal/projector/supply/chain/impact"
+	projectortfcatalog "github.com/eshu-hq/eshu/go/internal/projector/terraform/catalog"
 	workload "github.com/eshu-hq/eshu/go/internal/projector/workload/cloud"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
@@ -73,39 +74,20 @@ func appendScopeGenerationReducerIntents(
 
 	add(packagesource.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(awsdrift.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
-	if intent, ok := multidrift.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
-		intents = append(intents, intent)
-	}
-	if intent, ok := resource.BuildMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
-		intents = append(intents, intent)
-	}
-	if intent, ok := projectorgcp.BuildResourceMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
-		intents = append(intents, intent)
-	}
-	if intent, ok := projectorgcp.BuildRelationshipMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
-		intents = append(intents, intent)
-	}
-	if intent, ok := projectorazure.BuildResourceMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
-		intents = append(intents, intent)
-	}
-	if intent, ok := projectorazure.BuildRelationshipMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
-		intents = append(intents, intent)
-	}
-	if intent, ok := inventory.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
-		intents = append(intents, intent)
-	}
-	if intent, ok := workload.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
-		intents = append(intents, intent)
-	}
-	if intent, ok := ec2.BuildInstanceNodeMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
-		intents = append(intents, intent)
-	}
-	if intent, ok := relationship.BuildMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
-		intents = append(intents, intent)
-	}
+	add(multidrift.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
+	add(resource.BuildMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
+	add(projectorgcp.BuildResourceMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
+	add(projectorgcp.BuildRelationshipMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
+	add(projectorazure.BuildResourceMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
+	add(projectorazure.BuildRelationshipMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
+	add(inventory.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
+	add(workload.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
+	add(ec2.BuildInstanceNodeMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
+	add(relationship.BuildMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(awsimage.BuildMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(projectortfstate.BuildTerraformStateCloudMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(projectordns.BuildDNSRecordMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
+	add(projectortfcatalog.BuildTerraformCatalogProjectionReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	if intent, ok := materialization.BuildObservabilityCoverageMaterializationReducerIntent(scopeValue, generation, index.lookup); ok {
 		intents = append(intents, intent)
 	}

@@ -218,7 +218,7 @@ func TestGenerationRetentionChunkDrainsOverLimitAlongsideBatch(t *testing.T) {
 		// chunk delete did.
 		execResults: append(
 			[]sql.Result{fakeRowsAffected{n: 100}},
-			generationRetentionExecResults(1, 0, 0, 0, 0, 0, 0, 1)...,
+			generationRetentionExecResults(1, 0, 0, 0, 0, 0, 0, 0, 0, 1)...,
 		),
 	}
 	store := NewGenerationRetentionStore(database)

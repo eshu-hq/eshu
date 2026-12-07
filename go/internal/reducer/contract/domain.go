@@ -163,6 +163,10 @@ const (
 	DomainSubmodulePin Domain = "submodule_pin"
 	// DomainSupplyChainImpact owns supply-chain impact correlation.
 	DomainSupplyChainImpact Domain = "supply_chain_impact"
+	// DomainTerraformCatalogProjection projects Terraform provider and module
+	// declarations from active file facts and terraform_state_provider_binding
+	// facts into PostgreSQL catalog tables (#12225).
+	DomainTerraformCatalogProjection Domain = "terraform_catalog_projection"
 	// DomainTerraformStateCloudMaterialization owns exact ARN graph
 	// materialization of (:TerraformStateResource)-[:APPLIED_AS]->(:CloudResource)
 	// edges (#12219).
@@ -279,6 +283,7 @@ var knownDomains = map[Domain]struct{}{
 	DomainServiceCatalogCorrelation:                {},
 	DomainSBOMAttestationAttachment:                {},
 	DomainSSMHostInventoryMaterialization:          {},
+	DomainTerraformCatalogProjection:               {},
 	DomainTerraformStateCloudMaterialization:       {},
 	DomainSupplyChainImpact:                        {},
 	DomainSecurityAlertReconciliation:              {},

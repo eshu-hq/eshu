@@ -6,6 +6,7 @@ package audit_test
 import (
 	"github.com/eshu-hq/eshu/go/internal/query"
 	queryclouddns "github.com/eshu-hq/eshu/go/internal/query/cloud/dns"
+	tfcatalog "github.com/eshu-hq/eshu/go/internal/query/terraform/catalog"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -32,6 +33,10 @@ var (
 	factLaneCloudDNSPorts = handlerPorts{literal: "queryclouddns.Handler", omitted: map[string]string{
 		"Profile": profileNotAStore,
 	}}
+	factLaneTerraformCatalogPorts = handlerPorts{literal: "tfcatalog.Handler", omitted: map[string]string{
+		"Profile":     profileNotAStore,
+		"Instruments": instrumentsNotAStore,
+	}}
 	factLaneFreshnessPorts = handlerPorts{literal: "FreshnessHandler", omitted: map[string]string{
 		"Profile": profileNotAStore,
 	}}
@@ -54,6 +59,10 @@ func wiredCloudInventoryHandler(store db.ReadStore) *query.CloudInventoryHandler
 
 func wiredCloudDNSHandler(store db.ReadStore) *queryclouddns.Handler {
 	return &queryclouddns.Handler{Store: queryclouddns.NewPostgresReader(store)}
+}
+
+func wiredTerraformCatalogHandler(store db.ReadStore) *tfcatalog.Handler {
+	return &tfcatalog.Handler{Store: tfcatalog.NewPostgresStoreWithReadStore(store)}
 }
 
 // wiredFreshnessHandler builds the handler as newCoreFreshnessHandler does:

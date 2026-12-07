@@ -144,6 +144,7 @@ nav:
         - Code: reference/http-api/code.md
         - Source Cache Read Clip: reference/http-api/source-cache-clip.md
         - IaC, Content, And Infra: reference/http-api/iac-content-infra.md
+        - Terraform Catalog: reference/http-api/terraform-catalog.md
         - PHP Configuration Search: reference/http-api/php-configuration.md
         - Unscoped File Search: reference/http-api/unscoped-file-search.md
         - Unscoped Entity Search: reference/http-api/unscoped-entity-search.md

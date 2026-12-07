@@ -35,7 +35,7 @@ func BenchmarkGenerationRetentionStoreLargeFixture(b *testing.B) {
 
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		execResults := generationRetentionExecResults(len(candidates), 400, 5, 20, 20, 4, 20, 100)
+		execResults := generationRetentionExecResults(len(candidates), 400, 5, 0, 0, 20, 20, 4, 20, 100)
 		scriptedExecs := len(execResults)
 		db := &generationRetentionFakeDB{
 			candidateRows: candidates,
@@ -109,13 +109,15 @@ func generationRetentionExecResults(
 	eventCount int,
 	sharedProjectionIntents int64,
 	sharedProjectionUnroutableIntents int64,
+	terraformProviderDeclarations int64,
+	terraformModuleDeclarations int64,
 	contentReferences int64,
 	contentEntities int64,
 	infraOrphans int64,
 	contentFiles int64,
 	scopeGenerations int64,
 ) []sql.Result {
-	results := make([]sql.Result, 0, eventCount+9)
+	results := make([]sql.Result, 0, eventCount+11)
 	for i := 0; i < eventCount; i++ {
 		results = append(results, fakeRowsAffected{})
 	}
@@ -123,6 +125,8 @@ func generationRetentionExecResults(
 		results,
 		fakeRowsAffected{n: sharedProjectionIntents},
 		fakeRowsAffected{n: sharedProjectionUnroutableIntents},
+		fakeRowsAffected{n: terraformProviderDeclarations},
+		fakeRowsAffected{n: terraformModuleDeclarations},
 		fakeRowsAffected{n: contentReferences},
 		// infra_resource_entities repository lock taken before the content
 		// prune (#6793); its row count is ignored.

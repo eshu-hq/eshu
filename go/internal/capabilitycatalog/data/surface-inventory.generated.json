@@ -743,6 +743,16 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/terraform/modules",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/terraform/providers",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/work-items/evidence",
       "readiness": "implemented"
     },
@@ -3670,6 +3680,16 @@
     },
     {
       "category": "mcp_tool",
+      "name": "list_terraform_modules",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "list_terraform_providers",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
       "name": "list_work_item_evidence",
       "readiness": "implemented"
     },
@@ -4181,6 +4201,11 @@
     {
       "category": "reducer_domain",
       "name": "supply_chain_impact",
+      "readiness": "implemented"
+    },
+    {
+      "category": "reducer_domain",
+      "name": "terraform_catalog_projection",
       "readiness": "implemented"
     },
     {

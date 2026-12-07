@@ -12,7 +12,7 @@ comparison. The route list is verified against `go/internal/query`.
 | IaC quality | `POST /api/v0/iac/dead` |
 | AWS management and drift | `POST /api/v0/iac/unmanaged-resources`, `POST /api/v0/iac/management-status`, `POST /api/v0/iac/management-status/explain`, `POST /api/v0/iac/terraform-import-plan/candidates`, `POST /api/v0/aws/runtime-drift/findings` |
 | Provider-neutral cloud runtime drift | `POST /api/v0/cloud/runtime-drift/findings` |
-| Terraform config-vs-state drift | `POST /api/v0/terraform/config-state-drift/findings` |
+| Terraform drift and catalog | `POST /api/v0/terraform/config-state-drift/findings`, `GET /api/v0/terraform/providers`, `GET /api/v0/terraform/modules` ([catalog](terraform-catalog.md)) |
 | Replatforming selectors | `GET /api/v0/replatforming/selectors` |
 | Replatforming | `POST /api/v0/replatforming/plans` |
 | Replatforming rollups | `POST /api/v0/replatforming/rollups` |

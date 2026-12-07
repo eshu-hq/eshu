@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 462,
-    "covered": 448,
+    "total": 464,
+    "covered": 450,
     "uncovered": 0,
     "unresolved": 0,
     "exempt": 14,
@@ -23,8 +23,8 @@
     },
     {
       "registry": "capability_matrix",
-      "total": 162,
-      "covered": 162,
+      "total": 164,
+      "covered": 164,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -125,8 +125,8 @@
   "scenario_type_summaries": [
     {
       "scenario_type": "baseline",
-      "total": 242,
-      "covered": 239,
+      "total": 244,
+      "covered": 241,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 3,
@@ -2004,6 +2004,26 @@
       "ref": "symbol_graph.language_entities",
       "proof_gate": "capability-inventory",
       "detail": "capability \"symbol_graph.language_entities\" matrix profile proofs present (supported=4 refusal=0)"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:terraform_catalog.modules.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/query/terraform/catalog/handler_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/query/terraform/catalog/handler_test.go"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:terraform_catalog.providers.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/query/terraform/catalog/handler_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/query/terraform/catalog/handler_test.go"
     },
     {
       "registry": "capability_matrix",

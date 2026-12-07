@@ -68,7 +68,7 @@ func TestGenerationRetentionProgressiveWindowExtendsOnRoom(t *testing.T) {
 			{"g3", "fact_records", int64(40000)},
 			{"g4", "fact_records", int64(40000)},
 		},
-		execResults: generationRetentionExecResults(2, 0, 0, 0, 0, 0, 0, 2),
+		execResults: generationRetentionExecResults(2, 0, 0, 0, 0, 0, 0, 0, 0, 2),
 	}
 	store := NewGenerationRetentionStore(database)
 	store.Now = func() time.Time { return now }
@@ -132,7 +132,7 @@ func TestGenerationRetentionProgressiveWindowExtendsWhileFitEmpty(t *testing.T) 
 			{"g3", "fact_records", int64(1000)},
 			{"g4", "fact_records", int64(1000)},
 		},
-		execResults: generationRetentionExecResults(2, 0, 0, 0, 0, 0, 0, 2),
+		execResults: generationRetentionExecResults(2, 0, 0, 0, 0, 0, 0, 0, 0, 2),
 	}
 	store := NewGenerationRetentionStore(database)
 	store.Now = func() time.Time { return now }
@@ -207,7 +207,7 @@ func TestGenerationRetentionProgressiveWindowStopsExactlyAtLimit(t *testing.T) {
 			{"g3", "fact_records", int64(39000)},
 			{"g4", "fact_records", int64(40000)},
 		},
-		execResults: generationRetentionExecResults(3, 0, 0, 0, 0, 0, 0, 3),
+		execResults: generationRetentionExecResults(3, 0, 0, 0, 0, 0, 0, 0, 0, 3),
 	}
 	store := NewGenerationRetentionStore(database)
 	store.Now = func() time.Time { return now }
@@ -276,7 +276,7 @@ func TestGenerationRetentionProgressiveWindowOfOneExhausts(t *testing.T) {
 			{"g2", "fact_records", int64(1000)},
 			{"g3", "fact_records", int64(1000)},
 		},
-		execResults: generationRetentionExecResults(3, 0, 0, 0, 0, 0, 0, 3),
+		execResults: generationRetentionExecResults(3, 0, 0, 0, 0, 0, 0, 0, 0, 3),
 	}
 	store := NewGenerationRetentionStore(database)
 	store.Now = func() time.Time { return now }
@@ -344,7 +344,7 @@ func TestGenerationRetentionProgressiveWindowStopsOnDeferredSkip(t *testing.T) {
 		},
 		countRows:   counts,
 		recountRows: counts,
-		execResults: generationRetentionExecResults(1, 0, 0, 0, 0, 0, 0, 1),
+		execResults: generationRetentionExecResults(1, 0, 0, 0, 0, 0, 0, 0, 0, 1),
 	}
 	store := NewGenerationRetentionStore(database)
 	store.Now = func() time.Time { return now }
@@ -424,7 +424,7 @@ func TestGenerationRetentionChunkTargetStaysOutsideWindowCounts(t *testing.T) {
 		chunkPageScripts: [][][]any{page, {}},
 		execResults: append(
 			[]sql.Result{fakeRowsAffected{n: 100}},
-			generationRetentionExecResults(2, 0, 0, 0, 0, 0, 0, 2)...,
+			generationRetentionExecResults(2, 0, 0, 0, 0, 0, 0, 0, 0, 2)...,
 		),
 	}
 	store := NewGenerationRetentionStore(database)

@@ -529,9 +529,11 @@ import (
 // 449-450 (#12224) widen fact_work_items_cross_scope_source_v3_idx to include
 // dns_record_materialization and drop v2 concurrently (475 = 473 + 2).
 // 451 (#12313) adds supply_chain_impact_winners_repo_severity_priority_idx (476 = 475 + 1).
+// 452 (#12225) adds terraform_provider_declarations and terraform_module_declarations
+// with ingestion_scopes(scope_id) ON DELETE CASCADE and generation-leading indexes for explicit PruneSupersededGenerations pruning (477 = 476 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "c1ea1b40a0b71772825b8a47d24d3f6a93f8aab0eda6203e3ed78f98f54300ac"
-	goldenBootstrapDefinitionsCount  = 476
+	goldenBootstrapDefinitionsDigest = "495606f5db85631417f9203381295f0af4f8887d89c963cd0c5cc4dcd95cb395"
+	goldenBootstrapDefinitionsCount  = 477
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

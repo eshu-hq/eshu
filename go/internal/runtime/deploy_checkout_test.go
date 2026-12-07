@@ -16,7 +16,7 @@ import (
 // satellite cutover). The pin
 // advances only with a reviewed deploy cutover; tests fail on any other
 // commit instead of asserting against drifted assets.
-const expectedDeployCheckoutCommit = "2eac18c4a48576252d808af139090e06859d27de"
+const expectedDeployCheckoutCommit = "cf4af7bb98dbfdfd00c4201338345e5c085e02b3"
 
 // deployCheckoutRoot resolves the eshu-deploy checkout every repointed
 // contract test reads deploy assets from. It fails closed: an absent

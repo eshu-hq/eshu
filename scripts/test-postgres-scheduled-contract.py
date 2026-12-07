@@ -226,6 +226,21 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertIn(target, CONTRACT.PR_PATHS)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
 
+    def test_terraform_catalog_group_and_contract_entries(self) -> None:
+        self.assertEqual(
+            CONTRACT.PACKAGES["terraform_catalog"],
+            "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog",
+        )
+        self.assertEqual(CONTRACT.DSNS["terraform_catalog"], "ESHU_TERRAFORM_CATALOG_PROOF_DSN")
+        self.assertEqual(
+            CONTRACT.DATABASES["terraform_catalog"],
+            "eshu_terraform_catalog_scheduled",
+        )
+        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["terraform_catalog"], (1, 3))
+        pattern = "go/internal/storage/postgres/terraform/catalog/*.go"
+        self.assertIn(pattern, CONTRACT.PR_PATHS)
+        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+
 
 if __name__ == "__main__":
     unittest.main()

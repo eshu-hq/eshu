@@ -1312,6 +1312,24 @@
         }
       }
     ],
+    "list_terraform_providers": [
+      {
+        "label": "default",
+        "arguments": {
+          "provider_source": "hashicorp/aws",
+          "limit": 5
+        }
+      }
+    ],
+    "list_terraform_modules": [
+      {
+        "label": "default",
+        "arguments": {
+          "source_kind": "registry",
+          "limit": 5
+        }
+      }
+    ],
     "list_kubernetes_correlations": [
       {
         "label": "default",

@@ -28,6 +28,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
+	tfcatalog "github.com/eshu-hq/eshu/go/internal/query/terraform/catalog"
 	"github.com/eshu-hq/eshu/go/internal/query/terraform/drift"
 	"github.com/eshu-hq/eshu/go/internal/query/workitem"
 	"github.com/eshu-hq/eshu/go/internal/searchembedruntime"
@@ -213,6 +214,11 @@ func newCoreReadRouterBase(deps CoreServeDeps, stores *coreRouterStores) *APIRou
 		TerraformConfigStateDrift: &TerraformConfigStateDriftHandler{
 			Store:   drift.NewPostgresFindingStoreWithReadStore(reader),
 			Profile: profile,
+		},
+		TerraformCatalog: &tfcatalog.Handler{
+			Store:       tfcatalog.NewPostgresStoreWithReadStore(reader),
+			Profile:     profile,
+			Instruments: instruments,
 		},
 		IaC: &IaCHandler{
 			Content:      contentReader,

@@ -7876,6 +7876,46 @@
           "repo_id": "container-base-lineage",
           "limit": 10
         }
+      },
+      "list_terraform_providers": {
+        "description": "MCP tool coverage shape for list_terraform_providers (issue #12225); asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools(). Non-vacuous: terraform_comprehensive/main.tf declares required_providers { aws = { source = \"hashicorp/aws\", version = \"~> 5.0\" } } and provider \"aws\", projected by terraform_catalog_projection into terraform_provider_declarations.",
+        "required_response_fields": [
+          "providers",
+          "groups",
+          "group_by",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
+        "minimum_results": 1,
+        "results_field": "providers",
+        "arguments": {
+          "provider_source": "hashicorp/aws",
+          "limit": 10
+        }
+      },
+      "list_terraform_modules": {
+        "description": "MCP tool coverage shape for list_terraform_modules (issue #12225); asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools(). Non-vacuous: terraform_comprehensive/modules.tf declares registry module terraform-aws-modules/vpc/aws (version 5.1.0), projected by terraform_catalog_projection into terraform_module_declarations.",
+        "required_response_fields": [
+          "modules",
+          "groups",
+          "group_by",
+          "count",
+          "limit",
+          "truncated",
+          "filters",
+          "excluded_from_comparison",
+          "partial_reasons"
+        ],
+        "minimum_results": 1,
+        "results_field": "modules",
+        "arguments": {
+          "source_kind": "registry",
+          "limit": 10
+        }
       }
     },
     "cli": {

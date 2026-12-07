@@ -44,11 +44,14 @@ func TestGenerationRetentionLockedRecountHasItsOwnPhase(t *testing.T) {
 			fakeResult{},           // retention event insert
 			fakeRowsAffected{n: 2}, // shared_projection_intents delete
 			fakeRowsAffected{n: 0}, // shared_projection_unroutable_intents delete
+			fakeRowsAffected{n: 0}, // terraform_provider_declarations delete
+			fakeRowsAffected{n: 0}, // terraform_module_declarations delete
 			fakeRowsAffected{n: 0}, // content_file_references prune
 			fakeResult{},           // infra inventory repository locks
 			fakeRowsAffected{n: 0}, // content_entities prune
 			fakeRowsAffected{n: 0}, // infra_resource_entities orphan delete
 			fakeRowsAffected{n: 0}, // content_files prune
+			fakeResult{},           // fact_work_items pre-delete lock
 			fakeRowsAffected{n: 1}, // scope_generations delete cascades owned rows
 		},
 	}

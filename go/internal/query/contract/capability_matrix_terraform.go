@@ -5,6 +5,7 @@ package contract
 
 import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	tfcatalog "github.com/eshu-hq/eshu/go/internal/query/terraform/catalog"
 	"github.com/eshu-hq/eshu/go/internal/query/terraform/drift"
 )
 
@@ -53,6 +54,8 @@ var canonicalCapabilityOrder = []string{
 	"iac_management.propose_terraform_import_plan",
 	"aws_runtime_drift.findings.list",
 	"terraform_config_state_drift.findings.list",
+	"terraform_catalog.providers.list",
+	"terraform_catalog.modules.list",
 	"iac_inventory.resources.list",
 	"platform_impact.deployment_chain",
 	"platform_impact.deployment_config_influence",
@@ -183,5 +186,7 @@ func init() {
 	// canonical order is installed only after every earlier matrix fragment has
 	// registered its rows.
 	register(drift.Capability, drift.Support())
+	register(tfcatalog.ProvidersCapability, tfcatalog.ProvidersSupport())
+	register(tfcatalog.ModulesCapability, tfcatalog.ModulesSupport())
 	querycontract.SetCapabilityOrder(canonicalCapabilityOrder)
 }

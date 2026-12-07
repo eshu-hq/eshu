@@ -31,6 +31,7 @@ func scopedCloudFamilyRoute(r *http.Request) bool {
 		scopedCloudRuntimeDriftFindingsRoute(r),
 		scopedAWSRuntimeDriftFindingsRoute(r),
 		scopedTerraformConfigStateDriftFindingsRoute(r),
+		scopedTerraformCatalogRoute(r),
 		scopedKubernetesCorrelationsRoute(r),
 		scopedObservabilityCoverageCorrelationsRoute(r),
 		scopedEcosystemOverviewRoute(r),
@@ -117,6 +118,17 @@ func scopedAWSRuntimeDriftFindingsRoute(r *http.Request) bool {
 // calls the store for a scoped caller without that grant.
 func scopedTerraformConfigStateDriftFindingsRoute(r *http.Request) bool {
 	return r.Method == http.MethodPost && r.URL.Path == "/api/v0/terraform/config-state-drift/findings"
+}
+
+// scopedTerraformCatalogRoute reports whether the request targets the
+// Terraform provider or module catalog read surfaces (#12225). Both handlers
+// short-circuit empty grants with TruthBasisNoBackendRead and intersect all
+// SQL reads and internal resolved_repo_id values with the caller's grant.
+func scopedTerraformCatalogRoute(r *http.Request) bool {
+	if r.Method != http.MethodGet {
+		return false
+	}
+	return r.URL.Path == "/api/v0/terraform/providers" || r.URL.Path == "/api/v0/terraform/modules"
 }
 
 // scopedKubernetesCorrelationsRoute reports whether the request targets the

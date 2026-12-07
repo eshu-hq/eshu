@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package contract
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestCanonicalCapabilityOrderIncludesTerraformCatalog(t *testing.T) {
+	t.Parallel()
+
+	for _, id := range []string{"terraform_catalog.providers.list", "terraform_catalog.modules.list"} {
+		if !slices.Contains(canonicalCapabilityOrder, id) {
+			t.Fatalf("canonicalCapabilityOrder missing %q", id)
+		}
+	}
+}

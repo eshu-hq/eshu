@@ -55,6 +55,9 @@
                 "path": "{{REPO_ROOT}}/go/internal/replay/parserfixture/testdata/trees/hcl/main.tf",
                 "required_provider_count": 1,
                 "required_provider_sources": "aws=hashicorp/aws",
+                "required_provider_versions": {
+                  "aws": "~> 5.0"
+                },
                 "required_providers": "aws"
               }
             ],

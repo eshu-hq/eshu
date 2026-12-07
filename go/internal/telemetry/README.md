@@ -489,7 +489,10 @@ and `walkBlockAttributes` (`internal/parser/hcl/terraform_resource_attributes.go
 
 Pipeline phase constants (defined in `logging.go`): `PhaseDiscovery`,
 `PhaseParsing`, `PhaseEmission`, `PhaseProjection`, `PhaseReduction`,
-`PhaseShared`, `PhaseQuery`, `PhaseServe`.
+`PhaseShared`, `PhaseQuery`, `PhaseServe`. Terraform catalog signals (`#12225`):
+`eshu_dp_terraform_catalog_declarations_projected_total`,
+`eshu_dp_terraform_catalog_query_duration_seconds`, and spans
+`query.terraform.providers` / `query.terraform.modules`.
 
 See [operational helpers and invariants](operations.md) for logger setup,
 attribute helpers, and runtime gotchas.

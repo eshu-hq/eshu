@@ -28,6 +28,7 @@ import (
 	runtimedeclarationtools "github.com/eshu-hq/eshu/go/internal/mcp/runtime/declaration"
 	semantictools "github.com/eshu-hq/eshu/go/internal/mcp/semantic"
 	servicetools "github.com/eshu-hq/eshu/go/internal/mcp/service"
+	terraformtools "github.com/eshu-hq/eshu/go/internal/mcp/terraform"
 	visualizationtools "github.com/eshu-hq/eshu/go/internal/mcp/visualization"
 )
 
@@ -92,6 +93,7 @@ func ReadOnlyTools() []ToolDefinition {
 	tools = append(tools, cloudResourceTools()...)
 	tools = append(tools, iacResourceTools()...)
 	tools = append(tools, dnsRecordTools()...)
+	tools = append(tools, terraformtools.Tools()...)
 	return tools
 }
 

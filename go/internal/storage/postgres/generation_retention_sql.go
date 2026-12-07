@@ -49,6 +49,16 @@ DELETE FROM shared_projection_unroutable_intents
 WHERE generation_id = ANY($1::text[])
 `
 
+// deleteTerraformProviderDeclarationsForGenerationsQuery explicitly deletes
+// superseded-generation rows from terraform_provider_declarations using
+// terraform_provider_declarations_generation_idx (#12225).
+const deleteTerraformProviderDeclarationsForGenerationsQuery = statements.DeleteTerraformProviderDeclarationsForGenerations
+
+// deleteTerraformModuleDeclarationsForGenerationsQuery explicitly deletes
+// superseded-generation rows from terraform_module_declarations using
+// terraform_module_declarations_generation_idx (#12225).
+const deleteTerraformModuleDeclarationsForGenerationsQuery = statements.DeleteTerraformModuleDeclarationsForGenerations
+
 // pruneContentFileReferencesForGenerationsQuery deletes the content_file_references
 // rows whose only live facts sit in the pruned generations (#7279). It reads
 // the candidates' own file facts through the (scope_id, generation_id) index

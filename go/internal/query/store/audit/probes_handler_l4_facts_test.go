@@ -49,6 +49,16 @@ func factHandlerProbes() []handlerProbe {
 		get("cloud_inventory.readback.list", "account alias, provider and origin", "/api/v0/cloud/inventory?provider=aws&account_id=123&management_origin=observed&limit=10", cloudInventoryMount),
 		get("cloud_dns.records.list", "unfiltered page", "/api/v0/cloud/dns-records?limit=10", cloudDNSMount),
 		get("cloud_dns.records.list", "every filter", "/api/v0/cloud/dns-records?provider=aws&account_id=111122223333&hosted_zone_id=Z1&hosted_zone_name=example.com&record_name=app.example.com&record_type=A&target=alb&owning_repo_id=repo-1&limit=10", cloudDNSMount),
+		get("terraform_catalog.providers.list", "unfiltered page", "/api/v0/terraform/providers?limit=10", terraformCatalogMount),
+		get("terraform_catalog.providers.list", "every filter and version comparison", "/api/v0/terraform/providers?provider_source=hashicorp/aws&repo_id=repository:r&source_kind=lockfile&version_below=5.10.0&limit=10", terraformCatalogMount),
+		get("terraform_catalog.providers.list", "grouped by provider_source", "/api/v0/terraform/providers?group_by=provider_source&major_below=5&limit=10", terraformCatalogMount),
+		get("terraform_catalog.providers.list", "grouped by version", "/api/v0/terraform/providers?group_by=version&limit=10", terraformCatalogMount),
+		get("terraform_catalog.providers.list", "grouped by repo", "/api/v0/terraform/providers?group_by=repo&limit=10", terraformCatalogMount),
+		get("terraform_catalog.modules.list", "unfiltered page", "/api/v0/terraform/modules?limit=10", terraformCatalogMount),
+		get("terraform_catalog.modules.list", "every filter and version comparison", "/api/v0/terraform/modules?source=terraform-aws-modules/vpc/aws&source_kind=registry&repo_id=repository:r&version_below=5.10.0&limit=10", terraformCatalogMount),
+		get("terraform_catalog.modules.list", "grouped by source", "/api/v0/terraform/modules?group_by=source&version_below=5.0&limit=10", terraformCatalogMount),
+		get("terraform_catalog.modules.list", "grouped by source_version", "/api/v0/terraform/modules?group_by=source_version&limit=10", terraformCatalogMount),
+		get("terraform_catalog.modules.list", "grouped by repo", "/api/v0/terraform/modules?group_by=repo&limit=10", terraformCatalogMount),
 	}, slices.Concat(cloudResourceListHandlerProbes(), freshnessHandlerProbes(), changedSinceHandlerProbes())...)
 }
 
@@ -88,4 +98,8 @@ func cloudInventoryMount(sql *audit.Recorder, _ *audit.GraphRecorder) mounter {
 
 func cloudDNSMount(sql *audit.Recorder, _ *audit.GraphRecorder) mounter {
 	return wiredCloudDNSHandler(sql)
+}
+
+func terraformCatalogMount(sql *audit.Recorder, _ *audit.GraphRecorder) mounter {
+	return wiredTerraformCatalogHandler(sql)
 }

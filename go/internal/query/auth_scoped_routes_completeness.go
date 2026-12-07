@@ -251,6 +251,8 @@ var scopedTokenAdvertisedRoutes = map[string]scopedRouteClass{
 	"POST /api/v0/auth/local/mfa/totp/confirm":                                      scopedRouteIdentityBound,
 	"POST /api/v0/aws/runtime-drift/findings":                                       scopedRouteGrantBound,
 	"POST /api/v0/cloud/runtime-drift/findings":                                     scopedRouteGrantBound,
+	"GET /api/v0/terraform/modules":                                                 scopedRouteGrantBound,
+	"GET /api/v0/terraform/providers":                                               scopedRouteGrantBound,
 	"POST /api/v0/terraform/config-state-drift/findings":                            scopedRouteGrantBound,
 	"POST /api/v0/code/flow/cfg-summary":                                            scopedRouteGrantBound,
 	"POST /api/v0/code/flow/pdg-summary":                                            scopedRouteGrantBound,
