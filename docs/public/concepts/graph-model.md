@@ -91,7 +91,10 @@ reducer; their authoritative definitions live alongside the node labels in
   distributions, and API gateways) along indirect public exposure paths.
 - **VPC lateral reachability** — `(:CloudResource)-[:CAN_REACH_LATERALLY]->(:CloudResource)`
   projects evaluated lateral reachability across ENIs, security groups, VPC
-  peering connections, Transit Gateways, and VPC endpoints.
+  peering connections, Transit Gateways, and Interface VPC endpoints
+  (`confidence_tier = "rule_evaluated"`), plus same-VPC Gateway VPC endpoint
+  reachability when egress permits `0.0.0.0/0`, `::/0`, or a managed prefix
+  list without route-table evaluation (`confidence_tier = "gateway_egress_inferred"`).
 - **Forensic logging** — `(:CloudResource)-[:LOGS_TO]->(:CloudResource)` maps
   metadata-only log delivery from S3 buckets, ELBv2 load balancers (ALB/NLB),
   WAFv2 web ACLs, VPC Flow Logs, and CloudTrail trails to their destination S3

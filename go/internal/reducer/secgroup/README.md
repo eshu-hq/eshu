@@ -84,6 +84,12 @@ completion log carries per-stage `load` / `extract` / `retract` /
   (rule, endpoint, cloud-resource); a miss on any one is retryable via
   `SecurityGroupReachabilityNodesNotReadyFailureClass`, enrolled in
   `nonCountingReducerRetryFailureClasses` so it never erodes the retry budget.
+- Phase 2 `CAN_REACH_LATERALLY` edges stamp `confidence_tier = "rule_evaluated"`
+  for peer SG-to-SG / CIDR-to-CIDR intersections (same-VPC, VPC peering,
+  Transit Gateway, Interface VPCE) and `confidence_tier = "gateway_egress_inferred"`
+  for same-VPC Gateway VPC endpoints permitted by wildcard CIDR (`0.0.0.0/0` /
+  `::/0`) or managed prefix-list (`prefix_list`) egress rules, since VPC
+  route-table associations are not evaluated.
 - The projected-source ledger (issue #4858, #4881) records the UNION of the
   SG->rule edge source uids (keyed `sg_uid`) and the rule->endpoint edge
   source uids (keyed `rule_uid`) BEFORE the edge writes, so a crash mid-write

@@ -703,6 +703,42 @@ func TestVPCLateralReachabilityGatewayVPCEMultiENIGuard(t *testing.T) {
 		if hasFact("f-sg-b") || hasFact("f-reg-b") {
 			t.Fatalf("source_fact_ids = %#v, must not include cross-VPC f-sg-b or f-reg-b", factIDs)
 		}
+		if edge["confidence_tier"] != "gateway_egress_inferred" {
+			t.Fatalf("confidence_tier = %v, want gateway_egress_inferred", edge["confidence_tier"])
+		}
+	})
+
+	t.Run("narrow CIDR and SG-ref egress rules do not project Gateway VPCE edge", func(t *testing.T) {
+		envelopes := append(baseEnvelopes(),
+			lateralRuleEnv("f-reg-narrow", "sg-a", "egress", "tcp", 443, 443, "cidr_ipv4", "10.99.0.0/24"),
+			lateralRuleEnv("f-reg-sgref", "sg-a", "egress", "tcp", 443, 443, "referenced_security_group", "sg-other"),
+		)
+		res, err := ExtractVPCLateralReachabilityRows(envelopes)
+		if err != nil {
+			t.Fatalf("ExtractVPCLateralReachabilityRows() error = %v", err)
+		}
+		if len(res.Rows) != 0 {
+			t.Fatalf("rows = %#v, want 0 when sg-a permits only narrow CIDR or SG-ref", res.Rows)
+		}
+	})
+
+	t.Run("managed prefix-list egress rule projects Gateway VPCE edge with gateway_egress_inferred", func(t *testing.T) {
+		envelopes := append(baseEnvelopes(),
+			lateralRuleEnv("f-reg-pl", "sg-a", "egress", "tcp", 443, 443, "prefix_list", "pl-63a5400a"),
+		)
+		res, err := ExtractVPCLateralReachabilityRows(envelopes)
+		if err != nil {
+			t.Fatalf("ExtractVPCLateralReachabilityRows() error = %v", err)
+		}
+		wantSrc := cloudResourceUID(acct, region, "aws_ec2_instance", "i-multi")
+		wantDst := cloudResourceUID(acct, region, "aws_vpc_endpoint", "vpce-gw-a")
+		edge, ok := findLateralEdge(res.Rows, wantSrc, wantDst)
+		if !ok || len(res.Rows) != 1 {
+			t.Fatalf("rows = %#v, want single prefix-list Gateway VPCE edge %s -> %s", res.Rows, wantSrc, wantDst)
+		}
+		if edge["confidence_tier"] != "gateway_egress_inferred" {
+			t.Fatalf("confidence_tier = %v, want gateway_egress_inferred", edge["confidence_tier"])
+		}
 	})
 }
 

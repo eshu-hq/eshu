@@ -43,6 +43,7 @@ type lateralEdgeAccumulator struct {
 	sourceUID         string
 	targetUID         string
 	targetAuthPosture string
+	confidenceTier    string
 	scopePriority     int
 	reachabilityScope string
 	resolutionMode    string
@@ -62,6 +63,7 @@ func newLateralEdgeAccumulator(sourceUID, targetUID, targetAuthPosture string) *
 		sourceUID:         sourceUID,
 		targetUID:         targetUID,
 		targetAuthPosture: targetAuthPosture,
+		confidenceTier:    "rule_evaluated",
 		scopePriority:     99,
 		protocols:         map[string]struct{}{},
 		portRanges:        map[string]struct{}{},
@@ -128,7 +130,7 @@ func (a *lateralEdgeAccumulator) row() map[string]any {
 		"via_network_uids":    payloadcore.SortedKeys(a.networkUIDs),
 		"target_auth_posture": a.targetAuthPosture,
 		"resolution_mode":     a.resolutionMode,
-		"confidence_tier":     "rule_evaluated",
+		"confidence_tier":     a.confidenceTier,
 		"source_fact_ids":     payloadcore.SortedKeys(a.factIDs),
 	}
 }
@@ -289,6 +291,21 @@ func sortedUniqueAccumulatedRows(acc map[string]*lateralEdgeAccumulator) []map[s
 	return rows
 }
 
+// egressAllowsGatewayVPCE returns true only when an egress rule can reach an
+// AWS Gateway VPC Endpoint (S3/DynamoDB): either an unrestricted wildcard CIDR
+// (0.0.0.0/0 or ::/0) or a non-empty managed prefix list target (pl-*). Narrow
+// CIDRs and referenced security groups cannot route to a Gateway VPCE.
+func egressAllowsGatewayVPCE(rule evaluatedSGRule) bool {
+	switch rule.sourceKind {
+	case securityGroupRuleSourceCIDRIPv4, securityGroupRuleSourceCIDRIPv6:
+		return rule.hasCIDR && rule.cidrPrefix.Bits() == 0
+	case securityGroupRuleSourcePrefixList:
+		return rule.sourceValue != ""
+	default:
+		return false
+	}
+}
+
 func (t *lateralTopology) evaluateGatewayVPCE(
 	src, dst *lateralNode,
 	path networkPathMatch,
@@ -301,10 +318,17 @@ func (t *lateralTopology) evaluateGatewayVPCE(
 			continue
 		}
 		for _, eg := range t.egressBySG[srcSG] {
+			if !egressAllowsGatewayVPCE(eg) {
+				continue
+			}
 			key := src.uid + "->" + dst.uid
 			entry, exists := acc[key]
 			if !exists {
 				entry = newLateralEdgeAccumulator(src.uid, dst.uid, dst.authPosture)
+				// Gateway VPCE reachability also depends on VPC route-table entries
+				// which are not evaluated here; keep provenance distinct from
+				// SG-to-SG/CIDR peer-evaluated rows.
+				entry.confidenceTier = "gateway_egress_inferred"
 				acc[key] = entry
 			}
 			facts := []string{eg.factID}
