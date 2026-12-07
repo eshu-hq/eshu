@@ -39,6 +39,7 @@ import (
 	projectorsecurity "github.com/eshu-hq/eshu/go/internal/projector/security"
 	"github.com/eshu-hq/eshu/go/internal/projector/service/catalog"
 	"github.com/eshu-hq/eshu/go/internal/projector/supply/chain/impact"
+	projectortfcatalog "github.com/eshu-hq/eshu/go/internal/projector/terraform/catalog"
 	workload "github.com/eshu-hq/eshu/go/internal/projector/workload/cloud"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
@@ -106,7 +107,7 @@ func appendScopeGenerationReducerIntents(
 	add(awsimage.BuildMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(projectortfstate.BuildTerraformStateCloudMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(projectordns.BuildDNSRecordMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
-	add(projectortfstate.BuildTerraformCatalogProjectionReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
+	add(projectortfcatalog.BuildTerraformCatalogProjectionReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	if intent, ok := materialization.BuildObservabilityCoverageMaterializationReducerIntent(scopeValue, generation, index.lookup); ok {
 		intents = append(intents, intent)
 	}

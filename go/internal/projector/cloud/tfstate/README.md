@@ -24,10 +24,6 @@ write/retract execution.
   `aws_resource` fact (keyed on `aws_resource_materialization:<scope>`) or, if
   only `ec2_instance_posture` is present, the earliest posture fact (keyed on
   `ec2_instance_node_materialization:<scope>`).
-- `BuildTerraformCatalogProjectionReducerIntent` builds the
-  `terraform_catalog_projection` intent whenever a scope generation contains an
-  active `file` fact carrying Terraform provider/module buckets or an active
-  `terraform_state_provider_binding` fact (`#12225`).
 
 ## Dependencies
 
