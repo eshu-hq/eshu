@@ -227,7 +227,7 @@ fi
 # package line streams out, then (when $2 is given) TERMs again once the
 # package block streams out, and reaps into probe_log/probe_status/probe_elapsed.
 run_term_probe() {
-	local id="$1" redeliver_after="${2:-}" needle="${3:-example.com/go/internal/parser/shared}" pid i
+	local id="$1" poll_budget="${2:-}" needle="${3:-example.com/go/internal/parser/shared}" pid i; probe_synced=0
 	probe_log="${tmp_root}/${id}-generator.log"
 	SECONDS=0
 	PATH="${tmp_root}/${id}-bin:${PATH}" \
@@ -243,9 +243,9 @@ run_term_probe() {
 		sleep 0.1
 	done
 	kill -TERM "${pid}" 2>/dev/null || true
-	if [[ -n "${redeliver_after}" ]]; then
-		for i in $(seq 1 $((redeliver_after * 10 + 50))); do if rg --fixed-strings --quiet -- "last completed package:" "${probe_log}" 2>/dev/null; then break; fi; sleep 0.1; done
-		kill -TERM "${pid}" 2>/dev/null || true
+	if [[ -n "${poll_budget}" ]]; then
+		for i in $(seq 1 $((poll_budget * 10 + 50))); do if rg --fixed-strings --quiet -- "last completed package:" "${probe_log}" 2>/dev/null; then probe_synced=1; break; fi; sleep 0.1; done
+		if [[ "${probe_synced}" -eq 0 ]]; then record_fail "redelivery probe never synchronised: package line not observed within poll budget"; fi; kill -TERM "${pid}" 2>/dev/null || true
 	fi
 	for i in $(seq 1 600); do
 		if ! kill -0 "${pid}" 2>/dev/null; then
