@@ -101,6 +101,29 @@ const BootstrapIndexProjectorLeaseOwner = "bootstrap-index"
 // CorrelationDriftIntentsEnqueued{source="reducer_catch_up_sweep"} advancing
 // above zero is the trace that the sweep actually had to pick something up.
 //
+// The second branch is the KindRepository reopen (E22, issue #12217): when
+// an activated repository generation changes HCL TerraformBackend or
+// TerraformResource facts (or removes a declared backend or its last .tf
+// file) relative to config_state_drift_repo_reopen_fingerprints, the hook
+// calls TriggerConfigStateDriftForRepository, which evaluates
+// union(prior backend_targets, current backends) through one batched
+// canonical ownership scan and, inside a single transaction, flags
+// claimed/running config_state_drift rows cross_scope_replay_required,
+// reopens succeeded rows, enqueues absent items, and upserts or deletes
+// the fingerprint row fenced on active_generation_id. An unchanged
+// fingerprint (unchanged), a non-Terraform repository with no prior
+// fingerprint (non_tf_skip), and ambiguous or unowned targets stay skipped
+// unless a removal just released them.
+//
+// Catch-up boundary (issue #12248, still open): unlike the
+// state_snapshot:* branch above, a failed
+// TriggerConfigStateDriftForRepository call has NO bounded recovery.
+// ConfigStateDriftCatchUpSweeper lists only state_snapshot scopes and both
+// it and bootstrap's EnqueueConfigStateDriftIntents re-enqueue with
+// ON CONFLICT DO NOTHING, which skips already-succeeded rows -- so an idle
+// repository whose reopen failed stays stale until its next commit or a
+// state serial bump on an owned backend.
+//
 // MUST NOT be wired on the ProjectorQueue bootstrap-index constructs
 // (cmd/bootstrap-index/wiring.go): bootstrap's Phase 3.5 deliberately runs
 // after "wait for source-local projector drain" has activated every scope in
