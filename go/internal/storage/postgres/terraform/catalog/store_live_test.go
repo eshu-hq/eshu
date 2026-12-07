@@ -678,14 +678,53 @@ func TestTerraformCatalogLiveExplainPlansAndBudgets(t *testing.T) {
 	if planHasSeqScanOn(cascadeModRoots[0].Plan, "terraform_module_declarations") {
 		t.Fatalf("cascade module delete used Seq Scan on terraform_module_declarations: %+v", cascadeModRoots[0].Plan)
 	}
+	_ = tx.Rollback()
+
+	// Plan 8: run the parent scope_generations DELETE in its own rolled-back
+	// transaction so the child rows for gen-repo-0042 are still populated when
+	// the ON DELETE CASCADE FK triggers fire.
+	cascadeTx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin tx for scope_generations cascade explain: %v", err)
+	}
+	defer func() { _ = cascadeTx.Rollback() }()
+	var preProvCount, preModCount int
+	if err := cascadeTx.QueryRowContext(ctx,
+		`SELECT count(*) FROM terraform_provider_declarations WHERE generation_id = $1`,
+		"gen-repo-0042").Scan(&preProvCount); err != nil {
+		t.Fatalf("count pre-cascade providers: %v", err)
+	}
+	if err := cascadeTx.QueryRowContext(ctx,
+		`SELECT count(*) FROM terraform_module_declarations WHERE generation_id = $1`,
+		"gen-repo-0042").Scan(&preModCount); err != nil {
+		t.Fatalf("count pre-cascade modules: %v", err)
+	}
+	if preProvCount == 0 || preModCount == 0 {
+		t.Fatalf("expected populated child rows before scope_generations cascade delete, got providers=%d modules=%d", preProvCount, preModCount)
+	}
 	var cascadeScopeGenRaw string
-	if err := tx.QueryRowContext(ctx,
+	if err := cascadeTx.QueryRowContext(ctx,
 		`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) DELETE FROM scope_generations WHERE generation_id = $1`,
 		"gen-repo-0042").Scan(&cascadeScopeGenRaw); err != nil {
 		t.Fatalf("EXPLAIN scope_generations delete: %v", err)
 	}
-	t.Logf("EXPLAIN delete_scope_generations_cascade:\n%s", cascadeScopeGenRaw)
-	_ = tx.Rollback()
+	var postProvCount, postModCount int
+	if err := cascadeTx.QueryRowContext(ctx,
+		`SELECT count(*) FROM terraform_provider_declarations WHERE generation_id = $1`,
+		"gen-repo-0042").Scan(&postProvCount); err != nil {
+		t.Fatalf("count post-cascade providers: %v", err)
+	}
+	if err := cascadeTx.QueryRowContext(ctx,
+		`SELECT count(*) FROM terraform_module_declarations WHERE generation_id = $1`,
+		"gen-repo-0042").Scan(&postModCount); err != nil {
+		t.Fatalf("count post-cascade modules: %v", err)
+	}
+	if postProvCount != 0 || postModCount != 0 {
+		t.Fatalf("expected ON DELETE CASCADE to clear child rows for gen-repo-0042, got providers=%d modules=%d", postProvCount, postModCount)
+	}
+	t.Logf("EXPLAIN delete_scope_generations_cascade (pre providers=%d modules=%d -> post=%d/%d):\n%s",
+		preProvCount, preModCount, postProvCount, postModCount, cascadeScopeGenRaw)
+	_ = cascadeTx.Rollback()
 
 	// Also prove keyset pagination walks ALL matching pages cleanly without duplicates or early exit.
 	expectedMatching := 0

@@ -491,4 +491,5 @@ LEFT JOIN security_alert_unread_repositories AS unread
   ON unread.generation_id = candidate.generation_id
 GROUP BY candidate.generation_id
 ` + generationRetentionRowCountsLeaseArm + generationRetentionRowCountsSupportsArm + generationRetentionRowCountsRetractedKeysArm +
-	generationRetentionRowCountsOwedArm + generationRetentionRowCountsArgoCDScopeIndexArm
+	generationRetentionRowCountsOwedArm + generationRetentionRowCountsArgoCDScopeIndexArm +
+	generationRetentionRowCountsTerraformProvidersArm + generationRetentionRowCountsTerraformModulesArm

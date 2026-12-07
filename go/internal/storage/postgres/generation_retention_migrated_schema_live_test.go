@@ -199,6 +199,9 @@ func TestGenerationRetentionPrunesMigratedSchemaLive(t *testing.T) {
 		"security_alert_unread_repositories": 2,
 		// #12022: the ArgoCD manifest scope index sidecar.
 		"argocd_manifest_scope_index": 0,
+		// #12225: the Terraform provider and module declaration catalog tables.
+		"terraform_provider_declarations": 0,
+		"terraform_module_declarations":   0,
 	}
 
 	tx, err := SQLDB{DB: database}.Begin(ctx)

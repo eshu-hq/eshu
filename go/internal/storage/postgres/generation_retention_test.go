@@ -102,6 +102,12 @@ func TestGenerationRetentionRowCountsAreGenerationAware(t *testing.T) {
 		"LEFT JOIN workload_materialization_reopen_fingerprints AS fp\n  ON fp.work_item_id = work.work_item_id",
 		"SELECT candidate.generation_id, 'service_catalog_correlation_reopen_fingerprints'",
 		"LEFT JOIN service_catalog_correlation_reopen_fingerprints AS fp\n  ON fp.work_item_id = work.work_item_id",
+		// #12225: Terraform provider and module declaration catalog arms
+		// (migration 452), generation-keyed on their *_generation_idx indexes.
+		"SELECT candidate.generation_id, 'terraform_provider_declarations'",
+		"LEFT JOIN terraform_provider_declarations AS row\n  ON row.generation_id = candidate.generation_id",
+		"SELECT candidate.generation_id, 'terraform_module_declarations'",
+		"LEFT JOIN terraform_module_declarations AS row\n  ON row.generation_id = candidate.generation_id",
 	} {
 		if !strings.Contains(generationRetentionRowCountsQuery, want) {
 			t.Fatalf("row-count query missing %q:\n%s", want, generationRetentionRowCountsQuery)
