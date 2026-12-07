@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 454,
-    "covered": 441,
+    "total": 455,
+    "covered": 442,
     "uncovered": 0,
     "unresolved": 0,
     "exempt": 13,
@@ -93,8 +93,8 @@
     },
     {
       "registry": "retractable_edge_type",
-      "total": 66,
-      "covered": 66,
+      "total": 67,
+      "covered": 67,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -155,8 +155,8 @@
     },
     {
       "scenario_type": "delta_tombstone",
-      "total": 170,
-      "covered": 169,
+      "total": 171,
+      "covered": 170,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
@@ -3458,6 +3458,16 @@
       "ref": "go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go",
       "proof_gate": "replay-tier",
       "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
+      "key": "retractable_edge:TRACKS_STATE",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/tfstate_tracks_state_edge_retract_delta_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/tfstate_tracks_state_edge_retract_delta_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
