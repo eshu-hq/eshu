@@ -556,6 +556,7 @@ func TestCrossStackSQLQueriesAvoidFullSetMaterializationAndPushCursor(t *testing
 		"crossStackARNProbeSQL":          crossStackARNProbeSQL,
 		"crossStackIDAndAnchorSQL":       crossStackIDAndAnchorSQL,
 		"crossStackTagStateResourcesSQL": crossStackTagStateResourcesSQL,
+		"crossStackRemoteStateSQL":       crossStackRemoteStateSQL,
 	} {
 		compact := strings.Join(strings.Fields(sqlText), " ")
 		pageIdx := strings.Index(compact, "page_matches AS MATERIALIZED (")
@@ -572,11 +573,17 @@ func TestCrossStackSQLQueriesAvoidFullSetMaterializationAndPushCursor(t *testing
 	obsCompact := strings.Join(strings.Fields(crossStackTagObservationsSQL), " ")
 	for _, want := range []string{
 		"unnest($1::text[], $2::text[], $3::text[])",
-		"resource_address",
+		"array_agg(DISTINCT",
+		"= ANY(req.resource_addresses)",
 		"LIMIT $4",
 	} {
 		if !strings.Contains(obsCompact, want) {
 			t.Fatalf("crossStackTagObservationsSQL missing %q:\n%s", want, crossStackTagObservationsSQL)
+		}
+	}
+	for _, forbidden := range []string{"requested_targets", "EXISTS ("} {
+		if strings.Contains(obsCompact, forbidden) {
+			t.Fatalf("crossStackTagObservationsSQL must not regress to unindexed %q scan:\n%s", forbidden, crossStackTagObservationsSQL)
 		}
 	}
 	_ = pgarray.StringArray(nil)

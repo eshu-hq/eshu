@@ -513,6 +513,7 @@ func runScaledExplainJSON(
 	if _, err := conn.ExecContext(ctx, "SET plan_cache_mode = "+mode); err != nil {
 		b.Fatalf("SET plan_cache_mode=%s: %v", mode, err)
 	}
+	defer func() { _, _ = conn.ExecContext(context.Background(), "RESET plan_cache_mode") }()
 	stmtName := "scaled_" + name + "_" + mode
 	if _, err := conn.ExecContext(ctx, fmt.Sprintf("PREPARE %s %s AS %s", stmtName, prepTypes, sqlText)); err != nil {
 		b.Fatalf("PREPARE %s (%s): %v", name, mode, err)
@@ -818,7 +819,7 @@ FROM generate_series(1, 4000) AS i
 		return []any{tagTypes, lim, cs, cf}
 	})
 
-	// Load the 2,000 multi-scope candidate observation triples matching seeded observations across all 50 active scopes,
+	// Load the 2,000 multi-scope candidate observation triples matching seeded observations across 25 even active scopes,
 	// then walk 9 full pages of size 100 to obtain a genuine page-10 cursor.
 	var obsScopes, obsGens, obsAddrs array.StringArray
 	obsTargetRows, err := db.QueryContext(ctx, `
@@ -840,6 +841,10 @@ FROM generate_series(1, 4000) AS i
 		obsScopes = append(obsScopes, s)
 		obsGens = append(obsGens, g)
 		obsAddrs = append(obsAddrs, a)
+	}
+	if err := obsTargetRows.Err(); err != nil {
+		_ = obsTargetRows.Close()
+		b.Fatalf("iterate obs targets: %v", err)
 	}
 	_ = obsTargetRows.Close()
 	if len(obsScopes) < pageLimit*10 {
