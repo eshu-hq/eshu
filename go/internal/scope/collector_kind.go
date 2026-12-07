@@ -74,6 +74,12 @@ const (
 	// credentials and emits bounded, redacted log-signal metadata facts; it
 	// never reads log payloads.
 	CollectorLoki CollectorKind = "loki"
+	// CollectorCloudflare represents the read-only Cloudflare control-plane
+	// collector. It observes zones, DNS records, WAF rulesets, edge rules,
+	// Zero Trust tunnels, Access applications, and Logpush jobs with read-only
+	// credentials and emits redacted source facts; it never mutates Cloudflare
+	// state or reads data-plane traffic.
+	CollectorCloudflare CollectorKind = "cloudflare"
 )
 
 // AllCollectorKinds returns every collector kind known to the platform in a
@@ -105,5 +111,6 @@ func AllCollectorKinds() []CollectorKind {
 		CollectorTempo,
 		CollectorGrafana,
 		CollectorLoki,
+		CollectorCloudflare,
 	}
 }

@@ -125,6 +125,10 @@ const (
 	// variable-length traversal MUST bound its depth explicitly; an
 	// unbounded traversal over a cyclic overlay graph does not terminate.
 	ExtendsBase EdgeType = "EXTENDS_BASE"
+	// FrontedBy is the "FRONTED_BY" graph relationship type (an origin or edge
+	// target fronted by a Cloudflare zone, DNS record, or Zero Trust surface,
+	// issue #12301).
+	FrontedBy EdgeType = "FRONTED_BY"
 	// GrantsAccessTo is the "GRANTS_ACCESS_TO" graph relationship type.
 	GrantsAccessTo EdgeType = "GRANTS_ACCESS_TO"
 	// HandlesRoute is the "HANDLES_ROUTE" graph relationship type.
@@ -296,7 +300,7 @@ var registered = []EdgeType{
 	CorrelatesDeployableUnit, DeclaresCodeowner, DeclaresDependency, DeclaresRuntime, Defines, DefinesJob, DependsOn,
 	DependsOnPackage, DeploymentSource, DeploysFrom, DerivedFrom, DiscoversConfigIn,
 	Documents, EvidencesRepositoryRelationship, Executes, ExecutesShell,
-	Explains, ExposesEndpoint, ExtendsBase, GrantsAccessTo, HandlesRoute,
+	Explains, ExposesEndpoint, ExtendsBase, FrontedBy, GrantsAccessTo, HandlesRoute,
 	HasAppliedRouting, HasArtifact, HasColumn, HasDeploymentEvidence, HasIntendedRouting,
 	HasLiveRouting, HasParameter, HasRegistryEvent, HasRole, HasTaintEvidence,
 	HasVersion, HelmValueReference, Implements, Imports, InZone, Indexes,

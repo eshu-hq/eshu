@@ -2,14 +2,14 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package cloud declares the fact-kind and schema-version constants for
-// cloud-provider and cloud-derived-posture evidence: AWS, Azure, GCP,
-// Kubernetes live-cluster observations, Terraform state, and the derived
+// cloud-provider and cloud-derived-posture evidence: AWS, Azure, Cloudflare,
+// GCP, Kubernetes live-cluster observations, Terraform state, and the derived
 // EC2 instance, RDS instance, S3 bucket, and S3 external-principal-grant
 // posture facts. It moved out of go/internal/facts (issue #6776) with no
 // identifier renamed: every exported name is unchanged from its facts-root
 // declaration.
 //
-// Each family file (aws.go, azure.go, gcp.go, kubernetes_live.go,
+// Each family file (aws.go, azure.go, cloudflare.go, gcp.go, kubernetes_live.go,
 // terraform_state.go, ec2_instance_posture.go, rds_posture.go,
 // s3_bucket_posture.go, s3_external_principal_grant.go, ssm_host.go)
 // declares that

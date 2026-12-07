@@ -1,3 +1,4 @@
+import { collectors } from "./siteContentCollectors";
 import type {
   CapabilityTab,
   MetricStat,
@@ -34,7 +35,7 @@ export const metrics: readonly MetricStat[] = [
     detail: "Plus 9+ IaC & GitOps formats",
   },
   {
-    value: "23",
+    value: String(collectors.length),
     label: "Read-only collectors",
     detail: "Off by default; enable only what you use",
   },
@@ -246,7 +247,7 @@ export const capabilityTabs: readonly CapabilityTab[] = [
 export const pipeline: readonly PipelineStep[] = [
   {
     step: "01",
-    label: "Sources & 23 collectors",
+    label: `Sources & ${collectors.length} collectors`,
     detail:
       "Read-only intake across repos, registries, cloud APIs, CI/CD, incidents, and observability metadata.",
   },

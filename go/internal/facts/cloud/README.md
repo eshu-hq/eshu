@@ -4,13 +4,13 @@
 
 `cloud` declares the fact-kind and schema-version constants for evidence
 reported by cloud-provider collectors and posture derivations: AWS, Azure,
-GCP, Kubernetes live-cluster observations, Terraform state, and the derived
-EC2 instance, RDS instance, S3 bucket, and S3 external-principal-grant
+Cloudflare, GCP, Kubernetes live-cluster observations, Terraform state, and the
+derived EC2 instance, RDS instance, S3 bucket, and S3 external-principal-grant
 posture facts.
 
 ## Ownership boundary
 
-Owns the fact-kind vocabulary and schema-version contract for these nine
+Owns the fact-kind vocabulary and schema-version contract for these cloud
 families. Does not own collection (`internal/collector/*`), reducer
 projection or graph writes (`internal/reducer/*`, `internal/projector/*`),
 or Postgres storage (`internal/storage/postgres`) — those packages consume
@@ -24,6 +24,10 @@ the kind and schema-version constants declared here.
 - `AzureFactKinds`/`AzureSchemaVersion` — resource, relationship, tag,
   identity, resource-change, DNS, image-reference, and collection-warning
   evidence
+- `CloudflareFactKinds`/`CloudflareSchemaVersion` — zone, DNS record, WAF
+  ruleset, edge rule, Zero Trust tunnel, Access application, Logpush job, and
+  collection-warning evidence (contract-only until Wave 2 reducer
+  materialization lands in #12303)
 - `GCPFactKinds`/`GCPSchemaVersion` — Cloud Asset Inventory resource,
   collection-warning, relationship, tag, IAM policy observation, DNS
   record, and image-reference evidence

@@ -22,6 +22,8 @@ on:
       - src/**
       - apps/console/**
       - index.html
+      - go/internal/capabilitycatalog/data/surface-inventory.generated.json
+      - specs/surface-inventory.v1.yaml
       - package.json
       - package-lock.json
       - vite.config.ts
@@ -127,6 +129,8 @@ jobs:
     name: Marketing site (root Vite)
     timeout-minutes: 20
     runs-on: ubuntu-24.04
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -144,6 +148,28 @@ jobs:
         run: npm test
       - name: Build root site
         run: npm run build
+      - name: Install Playwright OS dependencies (retry apt DNS flakes)
+        run: |
+          for i in 1 2 3 4 5; do sudo apt-get update && sudo npx playwright install-deps chromium && break; sleep $((i*15)); [ $i -eq 5 ] && exit 1; done
+      - name: Restore Playwright browser cache
+        id: playwright-browsers
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ github.workspace }}/.playwright-browsers
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            playwright-chromium-${{ runner.os }}-
+      - name: Install Playwright browsers (cached; no second apt-get)
+        run: npx playwright install chromium
+      - name: Review rendered root site in Chromium (desktop + mobile + a11y)
+        run: npm run site:review -- --no-build
+      - name: Upload marketing site review artifacts (screenshots + report)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: marketing-site-review
+          path: site-review-artifacts/
+          retention-days: 7
   console:
     if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'console') }}
     name: Console (apps/console)

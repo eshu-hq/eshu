@@ -79,6 +79,7 @@ func defaultCatalogMetadata() map[string]collectorCatalogMetadata {
 		string(scope.CollectorTempo):                     {"Tempo", true, "trace_source"},
 		string(scope.CollectorGrafana):                   {"Grafana", true, "grafana_instance"},
 		string(scope.CollectorLoki):                      {"Loki", true, "log_source"},
+		string(scope.CollectorCloudflare):                {"Cloudflare", true, "account"},
 	}
 }
 

@@ -42,6 +42,9 @@ describe("collectorReadiness", () => {
                 evidence_sources: ["source_facts"],
                 reducer_readback: "pending",
               }),
+              readinessRow("cloudflare", "Cloudflare", "gated", {
+                blockers: ["Wave 2 reducer materialization pending (#12303)"],
+              }),
             ],
           },
           error: null,
@@ -68,6 +71,7 @@ describe("collectorReadiness", () => {
       "permission_hidden",
       "unsupported",
       "partial",
+      "gated",
     ]);
     expect(result.rows.find((row) => row.kind === "aws")?.blockingGate).toBe(
       "runtime health degraded: credential denied",
@@ -80,6 +84,12 @@ describe("collectorReadiness", () => {
       "permission hidden",
     );
     expect(result.rows.find((row) => row.kind === "vault_live")?.stateLabel).toBe("unsupported");
+    expect(result.rows.find((row) => row.kind === "cloudflare")).toMatchObject({
+      displayName: "Cloudflare",
+      family: "Cloud and runtime",
+      kind: "cloudflare",
+      state: "gated",
+    });
   });
 });
 

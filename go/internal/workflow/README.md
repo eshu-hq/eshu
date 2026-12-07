@@ -130,7 +130,8 @@ Types in this package flow through four phases of the workflow control plane:
 - `CollectorContract`, `CollectorContractFor`, `CanonicalKeyspacesForCollector`,
   `RequiredPhasesForCollector` — lookup table of required reducer phases per
   collector family; registered entries: `CollectorGit`,
-  `CollectorTerraformState`, `CollectorAWS`, `CollectorGCP`, `CollectorWebhook`,
+  `CollectorTerraformState`, `CollectorAWS`, `CollectorGCP`, `CollectorAzure`,
+  `CollectorCloudflare`, `CollectorWebhook`,
   `CollectorDocumentation`, `CollectorOCIRegistry`, `CollectorPackageRegistry`,
   `CollectorVulnerabilityIntelligence`, `CollectorSBOMAttestation`,
   `CollectorSecurityAlert`, `CollectorCICDRun`, `CollectorPagerDuty`,

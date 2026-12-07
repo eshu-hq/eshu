@@ -63,7 +63,7 @@ const contract = {
     { label: "Try it locally", href: "#try-it" },
     {
       label: "Read the docs",
-      href: "https://github.com/eshu-hq/eshu/tree/main/docs/public",
+      href: "https://github.com/eshu-hq/eshu/blob/main/docs/public/index.md",
     },
   ],
   askEshuPositioning: ["organizational knowledge base", "eshu demo up", "173"],

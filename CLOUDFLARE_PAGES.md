@@ -22,9 +22,12 @@ npm run build
 
 ### Browser Review Gate
 
-Before shipping a marketing-site change, run the local browser review gate. It
-is a repeatable Playwright check of the root marketing site (the site that
-builds to `site-dist`), kept separate from any console private-data proof.
+Before shipping a marketing-site change, run the browser review gate (also
+executed automatically in CI by `.github/workflows/frontend.yml`
+`marketing-site`, uploading `marketing-site-review` screenshots and JSON
+report). It is a repeatable Playwright check of the root marketing site (the
+site that builds to `site-dist`), kept separate from any console private-data
+proof.
 
 The gate does not require Node's native TypeScript loader; it transforms the
 unit-tested evaluator through Vite before running the browser checks.

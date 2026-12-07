@@ -938,6 +938,23 @@ exemptions:
       could bound. Remove when the #5393 overlay-projection leaf lands,
       with its cost-counting test.
 
+  # eshu-hq/eshu#12301: the cloudflare contract-only kinds declare the
+  # cloudflare_resource_materialization reducer domain, but no projection
+  # writer exists for it yet — Wave 2 reducer materialization lands in
+  # eshu-hq/eshu#12303. A cost scenario bounds a real production write path;
+  # with no writer there is no path to drive, so no credential-free
+  # scenario of any kind can exist for this surface today. The #12303 leaf
+  # removes this exemption and authors the cost scenario.
+  - surface: projection:cloudflare_resource_materialization
+    reason: >-
+      Contract-only domain: the eight cloudflare_* v1.0.0 kinds are admitted
+      facts with no reducer binding and no materialization path yet
+      (DispositionUnconsumed, read_surface none). A cost scenario must drive
+      the domain's real production writer; no writer exists, so there is
+      nothing whose cost a scenario could bound. Remove when the #12303
+      Cloudflare reducer materialization leaf lands, with its cost-counting
+      test.
+
   # eshu-hq/eshu#9556 contract-only exemption REMOVED by the #9558
   # host-inventory projection leaf: ssm.HostNodeWriter lands the production
   # write path and the cost scenario above (ssm_host_inventory_cost_test.go)

@@ -86,7 +86,7 @@ export function CapabilityExplorerSection(): React.JSX.Element {
   );
 }
 
-/** Compact 4-column desktop integration matrix for all 23 read-only collectors. */
+/** Compact 4-column desktop integration matrix for all 24 read-only collectors. */
 export function CollectorEcosystemSection(): React.JSX.Element {
   const [selectedCategory, setSelectedCategory] = useState<"All" | CollectorCategory>("All");
   const [showAllCollectors, setShowAllCollectors] = useState(false);
@@ -113,7 +113,9 @@ export function CollectorEcosystemSection(): React.JSX.Element {
     >
       <div className="section-heading section-heading--split">
         <div>
-          <span className="section-kicker">23 collector lanes · 31 org repos</span>
+          <span className="section-kicker">
+            {siteContent.collectors.length} collector lanes · 31 org repos
+          </span>
           <h2 id="collectors-title">Read-only collectors, off by default</h2>
           <p>
             Collectors only observe and emit typed facts into Postgres — only the reducer writes

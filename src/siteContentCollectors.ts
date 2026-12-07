@@ -36,7 +36,7 @@ export const collectorCategories: readonly ("All" | CollectorCategory)[] = [
 ];
 
 /**
- * All 23 collector lanes tracked in surface-inventory.generated.json.
+ * All 24 collector lanes tracked in surface-inventory.generated.json.
  * Every collector is strictly read-only and stays off by default until configured.
  */
 export const collectors: readonly CollectorItem[] = [
@@ -136,6 +136,15 @@ export const collectors: readonly CollectorItem[] = [
     readiness: "gated",
     summary:
       "Azure resource inventory, relationships, and multi-cloud drift evidence for governed cloud estates.",
+  },
+  {
+    name: "Cloudflare",
+    lane: "cloudflare",
+    category: "Cloud & IaC",
+    readiness: "gated",
+    summary:
+      "Read-only zones, DNS records, WAF rulesets, edge rules, Zero Trust tunnels, Access apps, and Logpush metadata.",
+    privacyNote: "Metadata and fingerprints only — never reads secrets or raw logs",
   },
   {
     name: "Kubernetes Live",

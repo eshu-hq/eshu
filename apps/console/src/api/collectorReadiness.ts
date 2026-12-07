@@ -121,7 +121,17 @@ function readinessState(value: string | undefined): CollectorReadinessState {
 }
 
 function collectorFamily(kind: string): string {
-  if (["aws", "azure", "gcp", "kubernetes_live", "oci_registry", "terraform_state"].includes(kind))
+  if (
+    [
+      "aws",
+      "azure",
+      "cloudflare",
+      "gcp",
+      "kubernetes_live",
+      "oci_registry",
+      "terraform_state",
+    ].includes(kind)
+  )
     return "Cloud and runtime";
   if (["pagerduty", "jira", "prometheus_mimir", "tempo", "grafana", "loki"].includes(kind))
     return "Operations evidence";
