@@ -138,6 +138,26 @@ func assertPlanUsesAnyIndex(t *testing.T, label string, plan map[string]any, can
 	}
 }
 
+func assertMaxRowsRemovedByFilter(t *testing.T, label, relation string, plan map[string]any, maxRemoved int) {
+	t.Helper()
+	var totalRemoved float64
+	walkJSONPlan(plan, func(node map[string]any) {
+		if node["Relation Name"] != relation {
+			return
+		}
+		removed, _ := node["Rows Removed by Filter"].(float64)
+		loops, _ := node["Actual Loops"].(float64)
+		if loops < 1 {
+			loops = 1
+		}
+		totalRemoved += removed * loops
+	})
+	if totalRemoved > float64(maxRemoved) {
+		raw, _ := json.Marshal(plan)
+		t.Errorf("%s removed %.0f rows by filter on %s (budget <= %d): %s", label, totalRemoved, relation, maxRemoved, raw)
+	}
+}
+
 func TestCloudDNSStoreLiveActiveGenRetryCascadeAndScoping(t *testing.T) {
 	ctx, db := openCloudDNSProofDB(t)
 	now := time.Now().UTC().Truncate(time.Microsecond)
@@ -488,6 +508,45 @@ VALUES ($1, $2, $3, 'aws_resource', $4, 'aws', $4, $5, $5, jsonb_build_object('a
 	logExplainText("keyset_page", q4, a4...)
 	assertPlanUsesAnyIndex(t, "keyset_page", p4, "dns_records_current_keyset_idx", "dns_records_current_pkey")
 
+	// Scoped caller EXPLAIN + warm latency (1 of 24 scopes, 100 of 2,400 rows):
+	// both first page and keyset cursor page must stay anchored on a scope-selective
+	// index rather than walking unrelated scopes in the global keyset index.
+	const singleSmallScope = "aws:111122220005:us-east-1:route53"
+	scopedFilter := clouddns.Filter{
+		AllScopes:       false,
+		AllowedScopeIDs: []string{singleSmallScope},
+		Limit:           50,
+	}
+	scopedPage1, err := reader.ReadDNSRecords(ctx, scopedFilter)
+	if err != nil || len(scopedPage1.Records) != 50 || !scopedPage1.Truncated || scopedPage1.NextCursor == "" {
+		t.Fatalf("scoped first page ReadDNSRecords = (len=%d truncated=%v cursor=%q err=%v), want 50 truncated with cursor",
+			len(scopedPage1.Records), scopedPage1.Truncated, scopedPage1.NextCursor, err)
+	}
+	scopedCursor, err := clouddns.DecodeCursor(scopedPage1.NextCursor)
+	if err != nil {
+		t.Fatalf("decode scoped cursor: %v", err)
+	}
+
+	qScoped1, aScoped1, err := clouddns.BuildReadDNSRecordsSQLForTest(scopedFilter, nil)
+	if err != nil {
+		t.Fatalf("build scopedFirstPage: %v", err)
+	}
+	pScoped1, _ := explainDNSJSON(t, ctx, db, "scoped_first_page", qScoped1, aScoped1...)
+	logExplainText("scoped_first_page", qScoped1, aScoped1...)
+	assertNoRelationSeqScan(t, "scoped_first_page", "dns_records_current", pScoped1)
+	assertPlanUsesAnyIndex(t, "scoped_first_page", pScoped1, "dns_records_current_pkey", "dns_records_current_scope_keyset_idx")
+	assertMaxRowsRemovedByFilter(t, "scoped_first_page", "dns_records_current", pScoped1, perScope)
+
+	qScoped2, aScoped2, err := clouddns.BuildReadDNSRecordsSQLForTest(scopedFilter, &scopedCursor)
+	if err != nil {
+		t.Fatalf("build scopedCursorPage: %v", err)
+	}
+	pScoped2, _ := explainDNSJSON(t, ctx, db, "scoped_cursor_page", qScoped2, aScoped2...)
+	logExplainText("scoped_cursor_page", qScoped2, aScoped2...)
+	assertNoRelationSeqScan(t, "scoped_cursor_page", "dns_records_current", pScoped2)
+	assertPlanUsesAnyIndex(t, "scoped_cursor_page", pScoped2, "dns_records_current_pkey", "dns_records_current_scope_keyset_idx")
+	assertMaxRowsRemovedByFilter(t, "scoped_cursor_page", "dns_records_current", pScoped2, perScope)
+
 	pSib, _ := explainDNSJSON(t, ctx, db, "loadActiveAWSAccountResources", clouddns.LoadActiveAWSAccountResourcesSQLForTest, "111122220005", array.StringArray(clouddns.AWSRelevantResourceTypesForTest))
 	logExplainText("loadActiveAWSAccountResources", clouddns.LoadActiveAWSAccountResourcesSQLForTest, "111122220005", array.StringArray(clouddns.AWSRelevantResourceTypesForTest))
 	assertNoRelationSeqScan(t, "loadActiveAWSAccountResources", "fact_records", pSib)
@@ -508,6 +567,42 @@ VALUES ($1, $2, $3, 'aws_resource', $4, 'aws', $4, $5, $5, jsonb_build_object('a
 	t.Logf("WARM LATENCY ReadDNSRecords (2,400 rows / 24 scopes): p50=%s p95=%s", durations[len(durations)/2], p95)
 	if p95 >= 500*time.Millisecond {
 		t.Errorf("ReadDNSRecords warm p95=%s exceeded 500ms budget", p95)
+	}
+
+	scopedFirstDurations := make([]time.Duration, 0, 25)
+	for i := 0; i < 25; i++ {
+		start := time.Now()
+		res, rErr := reader.ReadDNSRecords(ctx, scopedFilter)
+		if rErr != nil || len(res.Records) != 50 || !res.Truncated {
+			t.Fatalf("warm scoped first page read %d: len=%d truncated=%v err=%v", i, len(res.Records), res.Truncated, rErr)
+		}
+		scopedFirstDurations = append(scopedFirstDurations, time.Since(start))
+	}
+	slices.Sort(scopedFirstDurations)
+	scopedFirstP95 := scopedFirstDurations[len(scopedFirstDurations)*95/100]
+	t.Logf("WARM LATENCY ReadDNSRecords scoped first page (1/24 scopes, 100/2,400 rows): p50=%s p95=%s",
+		scopedFirstDurations[len(scopedFirstDurations)/2], scopedFirstP95)
+	if scopedFirstP95 >= 500*time.Millisecond {
+		t.Errorf("ReadDNSRecords scoped first page warm p95=%s exceeded 500ms budget", scopedFirstP95)
+	}
+
+	scopedCursorFilter := scopedFilter
+	scopedCursorFilter.Cursor = scopedPage1.NextCursor
+	scopedCursorDurations := make([]time.Duration, 0, 25)
+	for i := 0; i < 25; i++ {
+		start := time.Now()
+		res, rErr := reader.ReadDNSRecords(ctx, scopedCursorFilter)
+		if rErr != nil || len(res.Records) != 50 || res.Truncated {
+			t.Fatalf("warm scoped cursor page read %d: len=%d truncated=%v err=%v", i, len(res.Records), res.Truncated, rErr)
+		}
+		scopedCursorDurations = append(scopedCursorDurations, time.Since(start))
+	}
+	slices.Sort(scopedCursorDurations)
+	scopedCursorP95 := scopedCursorDurations[len(scopedCursorDurations)*95/100]
+	t.Logf("WARM LATENCY ReadDNSRecords scoped cursor page (1/24 scopes, 100/2,400 rows): p50=%s p95=%s",
+		scopedCursorDurations[len(scopedCursorDurations)/2], scopedCursorP95)
+	if scopedCursorP95 >= 500*time.Millisecond {
+		t.Errorf("ReadDNSRecords scoped cursor page warm p95=%s exceeded 500ms budget", scopedCursorP95)
 	}
 }
 
