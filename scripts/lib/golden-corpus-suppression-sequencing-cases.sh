@@ -446,8 +446,9 @@ suppression_seq_run_case "worst-observation-276s" "2 92 92 92" "any" "pass" ||
 # 64.2s + ignored_expiry 126.5s + ignored 128.4s = 319.1s post-arm against
 # the 300s window, so the hidden assert lands past expiry and must die
 # there: red at 300s, green once the window widens past 319.1s with
-# headroom. The case models 320s (observed drains rounded up to whole
-# seconds: 65+127+128), i.e. +0.9s conservative vs the observed 319.1s.
+# headroom. The case models 320s: the observed 319.1s total rounded up
+# to a whole second, split per drain as 65+127+128, i.e. +0.9s
+# conservative vs the observed 319.1s.
 # All three post-arm drains stall, so any stall line satisfies the
 # diagnostic check.
 suppression_seq_run_case "worst-observation-319s" "2 65 127 128" "any" "pass" ||
