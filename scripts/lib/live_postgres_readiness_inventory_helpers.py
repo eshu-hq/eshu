@@ -25,7 +25,7 @@ HELPER_PROOFS = {
             {
                 "consumer_file": "go/internal/query/supply/chain/runtime_filter_plan_live_test.go",
                 "consumer_test": "TestSupplyChainImpactRuntimeFilterPlansLive",
-                "consumer_sha256": "7d3cf0756f06cb6267f4bf872033d0e80318f07fe4fd530ea43ac7c5271830ae",
+                "consumer_sha256": "fa0dbe2e1e5aecdb68f5501375f675b625fe565b7b7505123e6125cf72fd30ee",
             },
             {
                 "consumer_file": "go/internal/query/supply/chain/runtime_filter_workload_id_shape_live_test.go",
