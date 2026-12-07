@@ -56,11 +56,14 @@ the shared API request duration and error metrics.
   endpoint does not honor.
 - `get_sbom_attestation_attachment_inventory` substitutes `"attachment_status"`
   for an absent or empty `group_by`. No sibling route reads `group_by` at all.
-- `limit` defaults to 50 on the two listings
-  (`list_advisory_evidence`, `list_sbom_attestation_attachments`) and to 100
-  on the inventory route; `offset` defaults to 0 on the inventory route only.
-  These are the dispatcher's historical defaults, not handler defaults; the
-  handlers still enforce their own bounds.
+- `list_advisory_evidence` defaults `detail` to `"summary"` when absent or
+  empty (forwarding any non-empty `detail` verbatim so the HTTP handler
+  rejects invalid modes) and defaults `limit` to 10 so default pages fit the
+  MCP response budget. No sibling route reads `detail`.
+- `limit` defaults to 10 on `list_advisory_evidence`, 50 on
+  `list_sbom_attestation_attachments`, and 100 on the inventory route; `offset`
+  defaults to 0 on the inventory route only. These are the dispatcher's
+  defaults, not handler defaults; the handlers still enforce their own bounds.
 - Numeric coercion follows `routecontract.Arguments.IntOr`: `int`, `int64`,
   and `float64` are accepted, a `float64` truncates toward zero, and every
   other type — `float32` and a numeric string included — falls back to the

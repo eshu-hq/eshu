@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
 )
 
 // TestMain registers this family's capabilities with querycontract before
@@ -77,6 +78,10 @@ func TestMain(m *testing.M) {
 		},
 		querycontract.CapabilityRegistration{
 			Capability: SBOMAttestationAttachmentAggregateCapability,
+			Support:    AuthoritativeExactSupport(),
+		},
+		querycontract.CapabilityRegistration{
+			Capability: advisory.EvidenceCapability,
 			Support:    AuthoritativeExactSupport(),
 		},
 	)

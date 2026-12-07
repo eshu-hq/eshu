@@ -144,7 +144,7 @@ func supplyChainTools() []ToolDefinition {
 		},
 		{
 			Name:        "list_advisory_evidence",
-			Description: "List source-only advisory evidence by CVE, advisory, package, repository, service, or workload. Repository/service/workload scopes derive advisory anchors from reducer-owned impact findings only; provider-alert-only rows are not promoted into owned vulnerability truth.",
+			Description: "List source-only advisory evidence by CVE, advisory, package, repository, service, or workload. Repository/service/workload scopes derive advisory anchors from reducer-owned impact findings only; provider-alert-only rows are not promoted into owned vulnerability truth. Defaults to detail=summary (canonical IDs, counts, source/EPSS/KEV rollups, and disagreements) and limit=10; request detail=handles for bounded projected lists or detail=full for complete source records.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -180,10 +180,16 @@ func supplyChainTools() []ToolDefinition {
 						"type":        "string",
 						"description": "Advisory key from next_cursor when continuing a truncated page.",
 					},
+					"detail": map[string]any{
+						"type":        "string",
+						"description": "Response detail projection: summary (default) returns canonical IDs, counts, source/EPSS/KEV rollups, and disagreements without bulky nested arrays; handles adds full EPSS/KEV plus projected, 20-item-capped source/package/product/reference/fact handles; full returns complete EvidenceRow payloads.",
+						"enum":        []string{"summary", "handles", "full"},
+						"default":     "summary",
+					},
 					"limit": map[string]any{
 						"type":        "integer",
 						"description": "Maximum canonical advisory rows to return.",
-						"default":     50,
+						"default":     10,
 						"minimum":     1,
 						"maximum":     200,
 					},

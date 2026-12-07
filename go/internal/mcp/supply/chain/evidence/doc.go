@@ -13,8 +13,10 @@
 // these paths. This package runs no query and must keep the tool names,
 // request paths, and query keys stable.
 //
-// The family is deliberately asymmetric. list_advisory_evidence and
-// list_sbom_attestation_attachments page and default limit to 50;
+// The family is deliberately asymmetric. list_advisory_evidence pages with
+// limit defaulting to 10 and detail defaulting to "summary" (forwarding any
+// non-empty detail verbatim for HTTP validation);
+// list_sbom_attestation_attachments pages and defaults limit to 50;
 // get_sbom_attestation_attachment_inventory also pages but defaults limit to
 // 100, defaults offset to 0, and substitutes "attachment_status" for an
 // absent or empty group_by. count_sbom_attestation_attachments carries the

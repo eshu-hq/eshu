@@ -3,7 +3,25 @@
 
 package mcp
 
-import "testing"
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/query"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
+)
+
+type stubAdvisoryEvidenceStore struct {
+	rows []advisory.EvidenceRow
+}
+
+func (s stubAdvisoryEvidenceStore) ListAdvisoryEvidence(_ context.Context, _ advisory.EvidenceFilter) ([]advisory.EvidenceRow, error) {
+	return append([]advisory.EvidenceRow(nil), s.rows...), nil
+}
 
 func TestResolveRouteMapsAdvisoryEvidenceToBoundedQuery(t *testing.T) {
 	t.Parallel()
@@ -51,6 +69,37 @@ func TestResolveRouteMapsAdvisoryEvidenceToBoundedQuery(t *testing.T) {
 	if got, want := route.Query["limit"], "25"; got != want {
 		t.Fatalf("route.Query[limit] = %#v, want %#v", got, want)
 	}
+	if got, want := route.Query["detail"], "summary"; got != want {
+		t.Fatalf("route.Query[detail] = %#v, want %#v", got, want)
+	}
+}
+
+func TestResolveRouteAdvisoryEvidenceDefaultsAndDetailForwarding(t *testing.T) {
+	t.Parallel()
+
+	def, err := resolveRoute("list_advisory_evidence", map[string]any{"cve_id": "CVE-2026-0001"})
+	if err != nil {
+		t.Fatalf("resolveRoute(default) error = %v", err)
+	}
+	if got, want := def.Query["detail"], "summary"; got != want {
+		t.Errorf("default detail = %q, want %q", got, want)
+	}
+	if got, want := def.Query["limit"], "10"; got != want {
+		t.Errorf("default limit = %q, want %q", got, want)
+	}
+
+	for _, detail := range []string{"summary", "handles", "full", "invalid"} {
+		got, err := resolveRoute("list_advisory_evidence", map[string]any{
+			"cve_id": "CVE-2026-0001",
+			"detail": detail,
+		})
+		if err != nil {
+			t.Fatalf("resolveRoute(detail=%q) error = %v", detail, err)
+		}
+		if got.Query["detail"] != detail {
+			t.Errorf("forwarded detail = %q, want %q", got.Query["detail"], detail)
+		}
+	}
 }
 
 func TestAdvisoryEvidenceToolSchemaAdvertisesRepositoryScope(t *testing.T) {
@@ -86,6 +135,81 @@ func TestAdvisoryEvidenceToolSchemaAdvertisesRepositoryScope(t *testing.T) {
 		description, _ := schema["description"].(string)
 		if !containsAll(description, "impact", "finding") {
 			t.Fatalf("%s.description = %q, want impact-finding semantics", property, description)
+		}
+	}
+
+	detailSchema, ok := properties["detail"].(map[string]any)
+	if !ok {
+		t.Fatalf("detail schema = %T, want map[string]any", properties["detail"])
+	}
+	if got, want := detailSchema["default"], "summary"; got != want {
+		t.Fatalf("detail.default = %#v, want %q", got, want)
+	}
+	limitSchema, ok := properties["limit"].(map[string]any)
+	if !ok {
+		t.Fatalf("limit schema = %T, want map[string]any", properties["limit"])
+	}
+	if got, want := limitSchema["default"], 10; got != want {
+		t.Fatalf("limit.default = %#v, want %d", got, want)
+	}
+}
+
+func TestDispatchToolAdvisoryEvidenceDetailDefaultsAndValidation(t *testing.T) {
+	t.Parallel()
+
+	mux := http.NewServeMux()
+	h := &query.SupplyChainHandler{
+		AdvisoryEvidence: stubAdvisoryEvidenceStore{
+			rows: []advisory.EvidenceRow{
+				{
+					Key:             "CVE-2026-0001",
+					CanonicalID:     "CVE-2026-0001",
+					Sources:         []advisory.SourceEvidence{{Source: "nvd", ID: "CVE-2026-0001", SeverityLabel: "HIGH", CVSSScore: 8.8}},
+					EvidenceFactIDs: []string{"fact-1"},
+				},
+			},
+		},
+	}
+	h.Mount(mux)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	res, err := dispatchTool(context.Background(), mux, "list_advisory_evidence", map[string]any{"cve_id": "CVE-2026-0001"}, "", logger)
+	if err != nil {
+		t.Fatalf("dispatchTool(default) error = %v", err)
+	}
+	if res.IsError {
+		t.Fatalf("dispatchTool(default) IsError = true: %#v", res.Envelope)
+	}
+	data, _ := res.Envelope.Data.(map[string]any)
+	if got, want := data["detail"], "summary"; got != want {
+		t.Errorf("default detail = %#v, want %q", got, want)
+	}
+	if got, want := data["limit"], float64(10); got != want {
+		t.Errorf("default limit = %#v, want %v", got, want)
+	}
+	if res.Envelope.Truth == nil || len(res.Envelope.Truth.Omissions) == 0 {
+		t.Errorf("default summary call missing truth.omissions: %#v", res.Envelope.Truth)
+	}
+
+	for _, badDetail := range []string{"invalid", "SUMMARY"} {
+		badRes, err := dispatchTool(context.Background(), mux, "list_advisory_evidence", map[string]any{
+			"cve_id": "CVE-2026-0001",
+			"detail": badDetail,
+		}, "", logger)
+		if err != nil {
+			t.Fatalf("dispatchTool(detail=%q) error = %v", badDetail, err)
+		}
+		if !badRes.IsError {
+			t.Fatalf("dispatchTool(detail=%q) IsError = false, want true", badDetail)
+		}
+		if badRes.Envelope == nil || badRes.Envelope.Error == nil {
+			t.Fatalf("dispatchTool(detail=%q) error envelope missing: %#v", badDetail, badRes.Envelope)
+		}
+		if got, want := badRes.Envelope.Error.Code, querycontract.ErrorCodeInvalidArgument; got != want {
+			t.Errorf("detail=%q error.code = %q, want %q", badDetail, got, want)
+		}
+		if got, want := badRes.Envelope.Error.Message, advisory.EvidenceDetailInvalidMessage; got != want {
+			t.Errorf("detail=%q error.message = %q, want %q", badDetail, got, want)
 		}
 	}
 }

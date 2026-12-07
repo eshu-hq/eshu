@@ -28,6 +28,7 @@ const AdvisoryEvidence = `
           {"name": "workload_id", "in": "query", "schema": {"type": "string"}, "description": "Reducer-admitted workload anchor used to select impact findings before reading advisory source facts."},
           {"name": "source", "in": "query", "schema": {"type": "string"}},
           {"name": "after_advisory_key", "in": "query", "schema": {"type": "string"}},
+          {"name": "detail", "in": "query", "required": false, "schema": {"type": "string", "enum": ["summary", "handles", "full"], "default": "full"}, "description": "Response detail projection. full (HTTP default) returns unmodified advisory.EvidenceRow records; summary (MCP default) replaces heavy nested arrays with 7 counts and compact rollups; handles keeps summary fields plus full EPSS/KEV and projected, 20-item-capped handle lists. Non-full responses with omissions emit detail_drilldown and truth.omissions. Invalid values return 400 invalid_argument."},
           {"name": "limit", "in": "query", "required": true, "schema": {"type": "integer", "minimum": 1, "maximum": 200}}
         ],
         "responses": {
@@ -75,7 +76,8 @@ const AdvisoryEvidence = `
                                 "cvss_metrics": {"type": "object", "additionalProperties": {}, "description": "Source CVSS metric map with implementation-defined keys, emitted by listAdvisoryEvidence (advisory.SourceEvidence.CVSSMetrics)."},
                                 "severity": {"type": "array", "items": {"type": "object", "description": "One source severity entry (open string map). emitted by listAdvisoryEvidence (advisory.SourceEvidence.Severity).", "additionalProperties": {"type": "string"}}, "description": "Source severity entries as string maps, emitted by listAdvisoryEvidence (advisory.SourceEvidence.Severity)."},
                                 "cwes": {"type": "array", "items": {"type": "string"}, "description": "CWE ids reported by the source, emitted by listAdvisoryEvidence (advisory.SourceEvidence.CWEs)."},
-                                "source_fact_ids": {"type": "array", "items": {"type": "string"}, "description": "Source fact ids behind the observation, emitted by listAdvisoryEvidence (advisory.SourceEvidence.SourceFactIDs)."}
+                                "source_fact_ids": {"type": "array", "items": {"type": "string"}, "description": "Source fact ids behind the observation, emitted by listAdvisoryEvidence under detail=full (advisory.SourceEvidence.SourceFactIDs)."},
+                                "source_fact_id_count": {"type": "integer", "description": "Count of source fact ids behind the observation, emitted by listAdvisoryEvidence under detail=handles (advisory.SourceHandle.SourceFactIDCount)."}
                               }
                             }
                           },
@@ -176,15 +178,53 @@ const AdvisoryEvidence = `
                               }
                             }
                           },
-                          "evidence_fact_ids": {"type": "array", "items": {"type": "string"}, "description": "Evidence fact ids behind the row, emitted by listAdvisoryEvidence (advisory.EvidenceRow.EvidenceFactIDs)."},
+                          "evidence_fact_ids": {"type": "array", "items": {"type": "string"}, "description": "Evidence fact ids behind the row, emitted by listAdvisoryEvidence (advisory.EvidenceRow.EvidenceFactIDs; capped at 20 under detail=handles)."},
                           "latest_observed_at": {"type": "string", "description": "Latest source observation time, emitted by listAdvisoryEvidence (advisory.EvidenceRow.LatestObservedAt)."},
                           "source_freshness": {"type": "string", "description": "Source freshness signal, emitted by listAdvisoryEvidence (advisory.EvidenceRow.SourceFreshness)."},
-                          "source_confidence": {"type": "string", "description": "Source confidence signal, emitted by listAdvisoryEvidence (advisory.EvidenceRow.SourceConfidence)."}
+                          "source_confidence": {"type": "string", "description": "Source confidence signal, emitted by listAdvisoryEvidence (advisory.EvidenceRow.SourceConfidence)."},
+                          "source_count": {"type": "integer", "description": "Total source observations on the advisory, emitted under detail=summary and detail=handles (advisory.EvidenceSummaryRow.SourceCount)."},
+                          "affected_package_count": {"type": "integer", "description": "Total affected package observations on the advisory, emitted under detail=summary and detail=handles (advisory.EvidenceSummaryRow.AffectedPackageCount)."},
+                          "affected_product_count": {"type": "integer", "description": "Total affected product observations on the advisory, emitted under detail=summary and detail=handles (advisory.EvidenceSummaryRow.AffectedProductCount)."},
+                          "epss_count": {"type": "integer", "description": "Total EPSS observations on the advisory, emitted under detail=summary and detail=handles (advisory.EvidenceSummaryRow.EPSSCount)."},
+                          "kev_count": {"type": "integer", "description": "Total KEV observations on the advisory, emitted under detail=summary and detail=handles (advisory.EvidenceSummaryRow.KEVCount)."},
+                          "reference_count": {"type": "integer", "description": "Total reference URLs on the advisory, emitted under detail=summary and detail=handles (advisory.EvidenceSummaryRow.ReferenceCount)."},
+                          "evidence_fact_count": {"type": "integer", "description": "Total evidence fact ids on the advisory, emitted under detail=summary and detail=handles (advisory.EvidenceSummaryRow.EvidenceFactCount)."},
+                          "source_summaries": {"type": "array", "description": "Compact per-source severity and withdrawal rollups emitted under detail=summary and detail=handles (advisory.SourceSummary).", "items": {
+                            "type": "object", "description": "One compact source summary emitted under detail=summary and detail=handles (advisory.SourceSummary).",
+                            "properties": {
+                              "source": {"type": "string", "description": "Source system name (advisory.SourceSummary.Source)."},
+                              "advisory_id": {"type": "string", "description": "Source-native advisory id (advisory.SourceSummary.ID)."},
+                              "severity_label": {"type": "string", "description": "Source severity label (advisory.SourceSummary.SeverityLabel)."},
+                              "cvss_score": {"type": "number", "description": "Source CVSS score (advisory.SourceSummary.CVSSScore)."},
+                              "withdrawn_at": {"type": "string", "description": "Source withdrawal timestamp when withdrawn (advisory.SourceSummary.WithdrawnAt)."}
+                            }
+                          }},
+                          "epss_summary": {"type": "object", "description": "Latest EPSS observation rollup emitted under detail=summary and detail=handles when EPSS rows exist (advisory.EPSSSummary).", "properties": {
+                            "source": {"type": "string", "description": "EPSS source system (advisory.EPSSSummary.Source)."},
+                            "probability": {"type": "string", "description": "Latest EPSS probability (advisory.EPSSSummary.Probability)."},
+                            "percentile": {"type": "string", "description": "Latest EPSS percentile (advisory.EPSSSummary.Percentile)."},
+                            "score_date": {"type": "string", "description": "Latest EPSS score date (advisory.EPSSSummary.ScoreDate)."}
+                          }},
+                          "kev_summary": {"type": "object", "description": "CISA KEV known-exploited rollup emitted under detail=summary and detail=handles when KEV rows exist (advisory.KEVSummary).", "properties": {
+                            "known_exploited": {"type": "boolean", "description": "Always true when kev_summary is present (advisory.KEVSummary.KnownExploited)."},
+                            "date_added": {"type": "string", "description": "KEV catalog date added (advisory.KEVSummary.DateAdded)."},
+                            "due_date": {"type": "string", "description": "KEV remediation due date (advisory.KEVSummary.DueDate)."},
+                            "required_action": {"type": "string", "description": "KEV required action (advisory.KEVSummary.RequiredAction)."},
+                            "known_ransomware_campaign_use": {"type": "string", "description": "KEV known ransomware campaign use (advisory.KEVSummary.KnownRansomwareCampaignUse)."}
+                          }},
+                          "affected_ecosystems": {"type": "array", "items": {"type": "string"}, "description": "Sorted deduplicated ecosystems from affected packages, emitted under detail=summary and detail=handles (advisory.EvidenceSummaryRow.AffectedEcosystems)."},
+                          "fixed_versions_available": {"type": "boolean", "description": "Whether any affected package lists a fixed version, emitted under detail=summary and detail=handles (advisory.EvidenceSummaryRow.FixedVersionsAvailable)."},
+                          "affected_packages_truncated": {"type": "boolean", "description": "True under detail=handles when affected_packages exceeded 20 items (advisory.EvidenceHandleRow.AffectedPackagesTruncated)."},
+                          "affected_products_truncated": {"type": "boolean", "description": "True under detail=handles when affected_products exceeded 20 items (advisory.EvidenceHandleRow.AffectedProductsTruncated)."},
+                          "references_truncated": {"type": "boolean", "description": "True under detail=handles when references exceeded 20 items (advisory.EvidenceHandleRow.ReferencesTruncated)."},
+                          "evidence_fact_ids_truncated": {"type": "boolean", "description": "True under detail=handles when evidence_fact_ids exceeded 20 items (advisory.EvidenceHandleRow.EvidenceFactIDsTruncated)."}
                         },
                         "required": ["advisory_key", "canonical_id"]
                       }
                     },
                     "count": {"type": "integer", "description": "Rows on this page, emitted by listAdvisoryEvidence."},
+                    "detail": {"type": "string", "enum": ["summary", "handles", "full"], "description": "Applied detail projection mode echoed by listAdvisoryEvidence."},
+                    "detail_drilldown": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Present only when detail is summary or handles and omissions were applied; names how to fetch full rows via HTTP and MCP."},
                     "limit": {"type": "integer", "description": "Requested page size echoed by listAdvisoryEvidence."},
                     "scope": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Echo of the applied evidence filters, as string pairs (cve_id, advisory_id, package_id, repository_id, service_id, workload_id) emitted by advisoryEvidenceResponseScope; only non-empty filters appear. Render as filter chips, never a fixed form."},
                     "truncated": {"type": "boolean", "description": "Whether more rows exist past this page, emitted by listAdvisoryEvidence."},
@@ -192,12 +232,12 @@ const AdvisoryEvidence = `
                       "after_advisory_key": {"type": "string", "description": "Advisory key of the last row, emitted by listAdvisoryEvidence for the next page cursor."}
                     }}
                   },
-                  "required": ["advisories", "count", "limit", "scope", "truncated"]
+                  "required": ["advisories", "count", "detail", "limit", "scope", "truncated"]
                 }
               }
             }
           },
-          "400": {"description": "Missing limit or advisory scope"},
+          "400": {"description": "Missing limit, missing advisory scope, or invalid detail parameter"},
           "404": {"description": "Repository selector did not match an indexed repository"},
           "409": {"description": "Repository selector matched multiple repositories; the body carries error.code ambiguous with error.details.candidates, each an object carrying repo_id plus, when known, repo_name and match_basis (the selector field that matched)"},
           "501": {"description": "Capability unsupported for the active profile"},

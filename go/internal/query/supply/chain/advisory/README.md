@@ -42,6 +42,9 @@ The store ports `CatalogStore` and `EvidenceStore`, the
 Postgres implementations and their constructors, the values crossing those
 ports (`CatalogFilter`, `CatalogPage`, `CatalogRow`,
 `EvidenceFilter`, `EvidenceRow` and its evidence structs),
+the detail projection helpers (`ParseEvidenceDetail`,
+`ProjectEvidenceRows`, `EvidenceDetailDrilldown`,
+`EvidenceSummaryRow`, `EvidenceHandleRow`, and their summary/handle structs),
 the grouping entry point `BuildEvidenceRows` with its fact-row and
 key helpers (`EvidenceFactRow`, `CanonicalKey`,
 `PageEvidenceRows`, `EvidenceLookupIDs`,
