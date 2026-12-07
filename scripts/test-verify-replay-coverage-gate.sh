@@ -13,7 +13,20 @@ workflow="${repo_root}/.github/workflows/replay-coverage-gate.yml"
 pr_inventory="${repo_root}/specs/ci-pr-workflows.d/replay-coverage-gate.yml"
 manifest="${repo_root}/specs/replay-coverage-manifest.v1.yaml"
 ci_gates="$(mktemp)"
-trap 'rm -f "${ci_gates}"' EXIT
+routing_scratch="$(mktemp -d)"
+routing_backup="$(mktemp)"
+# restore_routing_backup runs on EXIT: a routing-proof run below must never
+# leave the committed C-7 report dirtied, including the inverted-branch
+# mutant this proof is built to catch (it writes the committed path in
+# advisory mode). The backup is empty until populated just before the runs,
+# so the -s guard makes early exits a no-op.
+restore_routing_backup() {
+	if [[ -s "${routing_backup}" ]]; then
+		cp "${routing_backup}" "${repo_root}/replay-coverage-report.json"
+	fi
+	rm -rf "${routing_scratch}" "${routing_backup}"
+}
+trap 'rm -f "${ci_gates}"; restore_routing_backup' EXIT
 . "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh"
 ci_gates_flat_view "${repo_root}/specs/ci-gates.v1.yaml" "${ci_gates}" "${repo_root}"
 
@@ -78,6 +91,114 @@ require "explicit report out wins" 'if [[ -n "${RCOV_REPORT_OUT:-}" ]]' "${scrip
 require "blocking refreshes committed report" 'report_out="replay-coverage-report.json"' "${script}"
 require "advisory report to temp" 'mktemp "${TMPDIR:-/tmp}/replay-coverage-report.XXXXXX"' "${script}"
 require "unit proof names report lockstep" "TestCommittedReportIsCurrent" "${script}"
+
+# Executable routing proof for the advisory/blocking report split above: the
+# presence checks pin the branch text, but an inverted condition
+# (`elif [[ -n "${blocking}" ]]` -> `-z`) keeps every needle while swapping
+# which mode writes the committed report. These runs execute the verifier's
+# own routing with a stubbed `go` (unit proof + gate, same PATH-stub seam as
+# scripts/test-ci-image-compose.sh) and assert the observable file effects,
+# so the inverted-branch mutant fails here.
+committed_report="${repo_root}/replay-coverage-report.json"
+[[ -f "${committed_report}" ]] || fail "missing committed report ${committed_report}"
+cp "${committed_report}" "${routing_backup}"
+routing_bin="${routing_scratch}/bin"
+mkdir -p "${routing_bin}"
+cat >"${routing_bin}/go" <<'GO_STUB_EOF'
+#!/usr/bin/env bash
+# Stub for the verifier's two go invocations. `go test` (unit proof and the
+# go_test_run_guard -list pre-check + -run) exits 0 with a full 6-test
+# listing; `go run ./cmd/replay-coverage-gate` writes a blocking-flagged
+# marker to whatever -report-out path the verifier's routing selected, so
+# the test below observes the routing decision as file effects.
+set -euo pipefail
+if [[ "${1:-}" == "test" ]]; then
+	shift
+	for arg in "$@"; do
+		if [[ "${arg}" == "-list" ]]; then
+			printf 'TestAuthorizationReplayCoverageContract\n'
+			printf 'TestSecretsIAMPostureSummaryScopedGrant\n'
+			printf 'TestAuthMiddlewareWithScopedTokensAllowsSecretsIAMRoutes\n'
+			printf 'TestRoutingProofExtraOne\n'
+			printf 'TestRoutingProofExtraTwo\n'
+			printf 'TestRoutingProofExtraThree\n'
+			printf 'ok  \tquery\t0.1s\n'
+			exit 0
+		fi
+	done
+	exit 0
+fi
+if [[ "${1:-}" == "run" ]]; then
+	shift
+	report_out=""
+	saw_blocking=0
+	prev=""
+	for arg in "$@"; do
+		if [[ "${prev}" == "-report-out" ]]; then
+			report_out="${arg}"
+		fi
+		if [[ "${arg}" == "-blocking" ]]; then
+			saw_blocking=1
+		fi
+		prev="${arg}"
+	done
+	if [[ -n "${report_out}" ]]; then
+		if [[ "${saw_blocking}" == "1" ]]; then
+			printf '{"blocking": true, "stub": true}\n' >"${report_out}"
+		else
+			printf '{"blocking": false, "stub": true}\n' >"${report_out}"
+		fi
+	fi
+	exit 0
+fi
+printf 'routing-proof go stub: unexpected invocation: %s\n' "$*" >&2
+exit 1
+GO_STUB_EOF
+chmod +x "${routing_bin}/go"
+
+# Advisory run: the committed report must stay byte-identical, the temp
+# report must exist under the isolated TMPDIR carrying "blocking": false,
+# and stdout must name that temp path as the report location.
+advisory_tmp="${routing_scratch}/advisory-tmp"
+mkdir -p "${advisory_tmp}"
+advisory_log="${routing_scratch}/advisory.log"
+if ! env -u RCOV_REPORT_OUT TMPDIR="${advisory_tmp}" PATH="${routing_bin}:${PATH}" \
+	bash "${script}" >"${advisory_log}" 2>&1; then
+	cat "${advisory_log}" >&2
+	fail "advisory verifier run failed"
+fi
+cmp -s "${committed_report}" "${routing_backup}" \
+	|| fail "advisory run dirtied the committed report (routing branch inverted?)"
+advisory_reports=( "${advisory_tmp}"/replay-coverage-report.* )
+[[ "${#advisory_reports[@]}" -eq 1 && -f "${advisory_reports[0]}" ]] \
+	|| fail "advisory run wrote ${#advisory_reports[@]} temp reports, expected 1"
+require "advisory report mode" '"blocking": false' "${advisory_reports[0]}"
+rg --fixed-strings --quiet -- "report at ${advisory_tmp}/" "${advisory_log}" \
+	|| fail "advisory run did not report a temp path"
+rg --fixed-strings --quiet -- "(advisory)" "${advisory_log}" \
+	|| fail "advisory run did not announce advisory mode"
+
+# Blocking run: the committed report is the path written (stub marker with
+# "blocking": true lands there), and no temp report escapes into the
+# isolated TMPDIR. The EXIT trap restores the committed bytes afterwards.
+blocking_tmp="${routing_scratch}/blocking-tmp"
+mkdir -p "${blocking_tmp}"
+blocking_log="${routing_scratch}/blocking.log"
+if ! env -u RCOV_REPORT_OUT TMPDIR="${blocking_tmp}" PATH="${routing_bin}:${PATH}" \
+	bash "${script}" --blocking >"${blocking_log}" 2>&1; then
+	cat "${blocking_log}" >&2
+	fail "blocking verifier run failed"
+fi
+require "blocking report refresh" '"blocking": true' "${committed_report}"
+require "blocking report from this run" '"stub": true' "${committed_report}"
+rg --fixed-strings --quiet -- "(-blocking)" "${blocking_log}" \
+	|| fail "blocking run did not announce blocking mode"
+if compgen -G "${blocking_tmp}/replay-coverage-report.*" >/dev/null; then
+	fail "blocking run leaked a temp report (routing branch inverted?)"
+fi
+cp "${routing_backup}" "${committed_report}"
+cmp -s "${committed_report}" "${routing_backup}" \
+	|| fail "could not restore committed report after blocking run"
 
 require_pr_path() {
 	local label="$1" pattern="$2"
