@@ -187,21 +187,21 @@ func (h Handler) runCrossStackPhase2(
 	candidates []cloudCandidate,
 	phase1Rows []map[string]any,
 	matchesByARN map[string][]ActiveStateARNMatch,
-) (int, error) {
+) (int, phase2MetricsSummary, error) {
 	if h.CrossStackLookup == nil || h.CrossStackEdgeWriter == nil {
-		return 0, nil
+		return 0, phase2MetricsSummary{}, nil
 	}
 
 	query := buildCrossStackQuery(candidates, matchesByARN)
 	evidence, err := h.CrossStackLookup.LoadCrossStackEvidence(ctx, query)
 	if err != nil {
-		return 0, fmt.Errorf("load tfstate cross-stack evidence: %w", err)
+		return 0, phase2MetricsSummary{}, fmt.Errorf("load tfstate cross-stack evidence: %w", err)
 	}
 
 	appliedStateUIDs, appliedCloudUIDs := phase1MatchedEndpointSets(phase1Rows)
 	readsCloudRows, readsCloudAmbig := buildReadsCloudResourceRows(candidates, evidence.DataCloudMatches)
 	managedAnchorTouched, anchorAmbig := resolveManagedModuleAnchorTouches(candidates, evidence.ManagedAnchorMatches)
-	moduleRows, moduleAmbig := buildAppliedFromModuleRows(matchesByARN, managedAnchorTouched, evidence.DataCloudMatches, evidence.ExternalModulesByStateScope)
+	moduleRows, moduleAmbig, moduleUnresolved := buildAppliedFromModuleRows(matchesByARN, managedAnchorTouched, evidence.DataCloudMatches, evidence.ExternalModulesByStateScope)
 	remoteRows, remoteAmbig, remoteUnresolved := buildReadsRemoteStateRows(evidence.RemoteStateReads)
 	tagRows, tagUnambig, tagAmbigRefused := buildTagCorrelatedRows(candidates, evidence.TagStateCandidates, appliedStateUIDs, appliedCloudUIDs)
 
@@ -211,7 +211,7 @@ func (h Handler) runCrossStackPhase2(
 		stateUIDs := collectSourceUIDs(moduleRows, remoteRows, readsCloudRows, tagRows)
 		existingStates, err := existence.ExistingTerraformStateResourceUIDs(ctx, stateUIDs)
 		if err != nil {
-			return 0, fmt.Errorf("verify cross-stack source state uids: %w", err)
+			return 0, phase2MetricsSummary{}, fmt.Errorf("verify cross-stack source state uids: %w", err)
 		}
 		moduleRows, skippedModules = filterRowsByEndpointKey(moduleRows, "source_uid", existingStates, skippedModules)
 		remoteRows, skippedRemotes = filterRowsByEndpointKey(remoteRows, "source_uid", existingStates, skippedRemotes)
@@ -221,14 +221,14 @@ func (h Handler) runCrossStackPhase2(
 		modTargetUIDs := collectTargetUIDs(moduleRows)
 		existingModules, err := existence.ExistingTerraformModuleUIDs(ctx, modTargetUIDs)
 		if err != nil {
-			return 0, fmt.Errorf("verify cross-stack target module uids: %w", err)
+			return 0, phase2MetricsSummary{}, fmt.Errorf("verify cross-stack target module uids: %w", err)
 		}
 		moduleRows, skippedModules = filterRowsByEndpointKey(moduleRows, "target_uid", existingModules, skippedModules)
 
 		backendTargetUIDs := collectTargetUIDs(remoteRows)
 		existingBackends, err := existence.ExistingTerraformBackendUIDs(ctx, backendTargetUIDs)
 		if err != nil {
-			return 0, fmt.Errorf("verify cross-stack target backend uids: %w", err)
+			return 0, phase2MetricsSummary{}, fmt.Errorf("verify cross-stack target backend uids: %w", err)
 		}
 		remoteRows, skippedRemotes = filterRowsByEndpointKey(remoteRows, "target_uid", existingBackends, skippedRemotes)
 	}
@@ -236,43 +236,44 @@ func (h Handler) runCrossStackPhase2(
 	if !skipRetract {
 		scopeIDs := []string{intent.ScopeID}
 		if err := h.CrossStackEdgeWriter.RetractAppliedFromModuleEdges(ctx, scopeIDs, intent.GenerationID, EvidenceSourceCrossStack); err != nil {
-			return 0, fmt.Errorf("retract applied_from_module edges: %w", err)
+			return 0, phase2MetricsSummary{}, fmt.Errorf("retract applied_from_module edges: %w", err)
 		}
 		if err := h.CrossStackEdgeWriter.RetractReadsRemoteStateEdges(ctx, scopeIDs, intent.GenerationID, EvidenceSourceCrossStack); err != nil {
-			return 0, fmt.Errorf("retract reads_remote_state edges: %w", err)
+			return 0, phase2MetricsSummary{}, fmt.Errorf("retract reads_remote_state edges: %w", err)
 		}
 		if err := h.CrossStackEdgeWriter.RetractReadsCloudResourceEdges(ctx, scopeIDs, intent.GenerationID, EvidenceSourceCrossStack); err != nil {
-			return 0, fmt.Errorf("retract reads_cloud_resource edges: %w", err)
+			return 0, phase2MetricsSummary{}, fmt.Errorf("retract reads_cloud_resource edges: %w", err)
 		}
 		if err := h.CrossStackEdgeWriter.RetractTagCorrelatedWithEdges(ctx, scopeIDs, intent.GenerationID, EvidenceSourceTagCorrelation); err != nil {
-			return 0, fmt.Errorf("retract tag_correlated_with edges: %w", err)
+			return 0, phase2MetricsSummary{}, fmt.Errorf("retract tag_correlated_with edges: %w", err)
 		}
 	}
 
 	if len(moduleRows) > 0 {
 		if err := h.CrossStackEdgeWriter.WriteAppliedFromModuleEdges(ctx, moduleRows, intent.ScopeID, intent.GenerationID, EvidenceSourceCrossStack); err != nil {
-			return 0, fmt.Errorf("write applied_from_module edges: %w", err)
+			return 0, phase2MetricsSummary{}, fmt.Errorf("write applied_from_module edges: %w", err)
 		}
 	}
 	if len(remoteRows) > 0 {
 		if err := h.CrossStackEdgeWriter.WriteReadsRemoteStateEdges(ctx, remoteRows, intent.ScopeID, intent.GenerationID, EvidenceSourceCrossStack); err != nil {
-			return 0, fmt.Errorf("write reads_remote_state edges: %w", err)
+			return 0, phase2MetricsSummary{}, fmt.Errorf("write reads_remote_state edges: %w", err)
 		}
 	}
 	if len(readsCloudRows) > 0 {
 		if err := h.CrossStackEdgeWriter.WriteReadsCloudResourceEdges(ctx, readsCloudRows, intent.ScopeID, intent.GenerationID, EvidenceSourceCrossStack); err != nil {
-			return 0, fmt.Errorf("write reads_cloud_resource edges: %w", err)
+			return 0, phase2MetricsSummary{}, fmt.Errorf("write reads_cloud_resource edges: %w", err)
 		}
 	}
 	if len(tagRows) > 0 {
 		if err := h.CrossStackEdgeWriter.WriteTagCorrelatedWithEdges(ctx, tagRows, intent.ScopeID, intent.GenerationID, EvidenceSourceTagCorrelation); err != nil {
-			return 0, fmt.Errorf("write tag_correlated_with edges: %w", err)
+			return 0, phase2MetricsSummary{}, fmt.Errorf("write tag_correlated_with edges: %w", err)
 		}
 	}
 
-	h.recordPhase2Metrics(ctx, phase2MetricsSummary{
+	summary := phase2MetricsSummary{
 		moduleMaterialized:    len(moduleRows),
 		moduleAmbiguous:       moduleAmbig + anchorAmbig,
+		moduleUnresolved:      moduleUnresolved,
 		moduleSkipped:         skippedModules,
 		remoteMaterialized:    len(remoteRows),
 		remoteAmbiguous:       remoteAmbig,
@@ -284,7 +285,8 @@ func (h Handler) runCrossStackPhase2(
 		tagMatchedUnambiguous: maxInt(0, tagUnambig-skippedTags),
 		tagAmbiguousRefused:   tagAmbigRefused,
 		tagSkipped:            skippedTags,
-	})
+	}
+	h.recordPhase2Metrics(ctx, summary)
 	if span := trace.SpanFromContext(ctx); span.IsRecording() {
 		span.SetAttributes(
 			attribute.Int("tfstate_cross_stack_module_edges", len(moduleRows)),
@@ -295,12 +297,13 @@ func (h Handler) runCrossStackPhase2(
 		)
 	}
 
-	return len(moduleRows) + len(remoteRows) + len(readsCloudRows) + len(tagRows), nil
+	return len(moduleRows) + len(remoteRows) + len(readsCloudRows) + len(tagRows), summary, nil
 }
 
 type phase2MetricsSummary struct {
 	moduleMaterialized    int
 	moduleAmbiguous       int
+	moduleUnresolved      int
 	moduleSkipped         int
 	remoteMaterialized    int
 	remoteAmbiguous       int
@@ -330,6 +333,7 @@ func (h Handler) recordPhase2Metrics(ctx context.Context, summary phase2MetricsS
 		}
 		add(edgetype.AppliedFromModule, "materialized", summary.moduleMaterialized)
 		add(edgetype.AppliedFromModule, "ambiguous", summary.moduleAmbiguous)
+		add(edgetype.AppliedFromModule, "unresolved", summary.moduleUnresolved)
 		add(edgetype.AppliedFromModule, "skipped", summary.moduleSkipped)
 		add(edgetype.ReadsRemoteState, "materialized", summary.remoteMaterialized)
 		add(edgetype.ReadsRemoteState, "ambiguous", summary.remoteAmbiguous)

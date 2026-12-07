@@ -246,8 +246,20 @@ func buildReducerCloudInventoryHandlers(
 	}, evidenceLoader
 }
 
-func terraformStateCrossStackLookupFor(database db.Queryer) tfstatecloud.CrossStackLookup {
-	return pgtfstate.NewCrossStackStore(database)
+func terraformStateCrossStackLookupFor(
+	database db.ExecQueryer,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) tfstatecloud.CrossStackLookup {
+	store := pgtfstate.NewCrossStackStore(database)
+	driftOverlay := postgres.TerraformDriftOverlay{
+		Store: postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
+	}
+	store.BackendResolver = tfstatebackend.NewResolver(driftOverlay)
+	store.DriftLoader.OverlaidConfig = driftOverlay.LoadDriftConfig
+	store.DriftLoader.Instruments = instruments
+	store.DriftLoader.Logger = logger
+	return store
 }
 
 // buildReducerKubernetesHandlers assembles the kubernetes correlation writer and

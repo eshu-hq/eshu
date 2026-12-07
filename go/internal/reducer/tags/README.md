@@ -59,9 +59,10 @@ Accepted scaffold: one component (`normalizer`), one canonical keyspace
   `normalizer.go:47`; `PhaseStates` at `normalizer.go:58`.
 - `NormalizeTagKey` & `MatchStateToCloudByTags` — `matcher.go`; normalizes
   canonical stack/service tag keys (`terraform_stack`, `workspace`,
-  `terraform_workspace`, `service`, `environment`), ignores redacted markers,
-  enforces 1:1 unique matching (`confidence < 0.80`), and refuses ambiguous or
-  conflicting pairs.
+  `terraform_workspace`, `service`, `environment`), drops conflicting
+  case-variant keys fail-closed, ignores redacted markers, enforces strict
+  1:1 bipartite matching over symmetric canonical distinguishing keysets
+  (`confidence < 0.80`), and refuses ambiguous or partial-key pairs.
 - `PublishNormalizationResult(ctx, publisher, scopeID, generationID, result,
   observedAt)` — `normalizer.go:108`.
 

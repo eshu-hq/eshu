@@ -44,6 +44,14 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 		t.Fatal("newCanonicalGraphWriters().dnsRecord = nil, want non-nil")
 	}
 
+	crossStackLookup, ok := terraformStateCrossStackLookupFor(nil, nil, nil).(pgtfstate.CrossStackStore)
+	if !ok {
+		t.Fatal("terraformStateCrossStackLookupFor() did not return pgtfstate.CrossStackStore")
+	}
+	if crossStackLookup.DriftLoader.OverlaidConfig == nil {
+		t.Fatal("terraformStateCrossStackLookupFor().DriftLoader.OverlaidConfig = nil, want wired delta overlay")
+	}
+
 	reg, err := reducer.NewDefaultRegistry(reducer.DefaultHandlers{
 		FactLoader:                         postgres.NewFactStore(nil),
 		AppliedAsEdgeWriter:                writers.appliedAsEdge,

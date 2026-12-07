@@ -227,7 +227,11 @@ func (o TerraformDriftOverlay) LoadDriftConfig(
 	for _, row := range moduleRows {
 		modulePayloads = append(modulePayloads, row.payload)
 	}
-	prefixMap, confidenceMap, err := tfstate.ModulePrefixMapFromPayloads(ctx, modulePayloads, recorder)
+	moduleEntries, err := tfstate.ModuleEntriesFromPayloads(modulePayloads)
+	if err != nil {
+		return tfstate.OverlaidConfig{}, err
+	}
+	prefixMap, confidenceMap, err := tfstate.ModulePrefixMapFromEntries(ctx, moduleEntries, recorder)
 	if err != nil {
 		return tfstate.OverlaidConfig{}, err
 	}
@@ -241,5 +245,5 @@ func (o TerraformDriftOverlay) LoadDriftConfig(
 			tfstate.EmitConfigRowsForEntry(entry, prefixMap, confidenceMap, out)
 		}
 	}
-	return tfstate.NewOverlaidConfig(out, prefixMap, confidenceMap), nil
+	return tfstate.NewOverlaidConfig(out, prefixMap, confidenceMap).WithModuleEntries(moduleEntries), nil
 }

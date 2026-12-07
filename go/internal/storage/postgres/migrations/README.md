@@ -471,6 +471,8 @@ Migrations `442`–`445` add partial/expression indexes (`ECSTfstateStore`, `Rel
 
 Migration `453_content_entities_config_kind_partial_idx.sql` (#12308) adds concurrent partial B-tree `content_entities_config_kind_partial_idx` (`repo_id`, `relative_path`, `start_line`, `entity_id`, `(metadata->>'config_kind')`) for `Variable` deployment-config rows.
 
+Migrations `454_eshu_tfstate_resource_anchor_keys_v1.sql`, `455_fact_records_tfstate_resource_anchor_keys_v1_idx.sql`, and `456_fact_records_terraform_state_managed_type_idx.sql` (`#12307`) add the immutable tfstate anchor/ID extractor `eshu_tfstate_resource_anchor_keys_v1(jsonb)`, its concurrent partial GIN index `fact_records_tfstate_resource_anchor_keys_v1_idx`, and the concurrent partial managed-type index `fact_records_terraform_state_managed_type_idx` backing `CrossStackStore`.
+
 ## Verification
 
 ```bash

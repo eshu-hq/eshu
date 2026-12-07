@@ -205,3 +205,8 @@ tests:
     class: verified_scheduled
     reason: "#12308: postgres-scheduled deploy_config group; proves migration 453 content_entities_config_kind_partial_idx valid/idempotent bootstrap, unconditional source_cache='' and forbidden metadata key stripping, deterministic keyset pagination, multi-repo/config_kind/provider/jndi_name/host filtering, and PG18 EXPLAIN (ANALYZE, BUFFERS) index-scan without Sort or Seq Scan"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/tfstate/cross_stack_lookup_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12307: postgres-scheduled tfstate group; proves CrossStackStore real collector/terraformstate producer facts with snapshot lineage lateral joins, redacted tag/remote_state safety plus HCL fallback, tombstone ARN filtering, multi-scope keyset pagination, and EXPLAIN (ANALYZE, BUFFERS) index anchoring (zero Seq Scan under auto and force_generic_plan) on live PostgreSQL 18 (measured 6.09s test, 7.441s package under -race)"
+    runner: postgres-scheduled

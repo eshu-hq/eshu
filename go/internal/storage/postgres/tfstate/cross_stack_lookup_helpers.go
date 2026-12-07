@@ -6,12 +6,14 @@ package tfstate
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/redact"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
@@ -19,6 +21,66 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
+
+func (s CrossStackStore) queryPaginatedStateRows(
+	ctx context.Context,
+	querySummary string,
+	sqlText string,
+	limit int,
+	maxRows int,
+	buildArgs func(pageLimit int, cursorScope, cursorFact string) []any,
+) ([]rawStateFactRow, error) {
+	if limit <= 0 {
+		limit = defaultCrossStackLookupLimit
+	}
+	if maxRows <= 0 {
+		maxRows = defaultCrossStackMaxRows
+	}
+
+	var (
+		all         []rawStateFactRow
+		cursorScope string
+		cursorFact  string
+	)
+	for {
+		remaining := maxRows - len(all)
+		if remaining <= 0 {
+			break
+		}
+		pageLimit := limit
+		if pageLimit > remaining {
+			pageLimit = remaining
+		}
+		args := buildArgs(pageLimit, cursorScope, cursorFact)
+		page, err := s.queryStateRows(db.WithQuerySummary(ctx, querySummary), sqlText, args...)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, page...)
+		if len(page) < pageLimit {
+			break
+		}
+		last := page[len(page)-1]
+		if last.ScopeID == cursorScope && last.FactID == cursorFact {
+			break
+		}
+		cursorScope = last.ScopeID
+		cursorFact = last.FactID
+		if len(all) >= maxRows {
+			slog.WarnContext(ctx, "tfstate cross-stack lookup reached max_rows safety ceiling",
+				slog.String("query_summary", querySummary),
+				slog.Int("max_rows", maxRows),
+				slog.String("last_scope_id", cursorScope),
+				slog.String("last_fact_id", cursorFact),
+			)
+			if span := trace.SpanFromContext(ctx); span.IsRecording() {
+				span.SetAttributes(attribute.Bool("tfstate_cross_stack_truncated", true))
+			}
+			break
+		}
+	}
+	return all, nil
+}
 
 func (s CrossStackStore) queryStateRows(ctx context.Context, sqlText string, args ...any) ([]rawStateFactRow, error) {
 	rows, err := s.DB.QueryContext(ctx, sqlText, args...)
@@ -29,9 +91,9 @@ func (s CrossStackStore) queryStateRows(ctx context.Context, sqlText string, arg
 
 	var out []rawStateFactRow
 	for rows.Next() {
-		var scopeID, genID string
+		var factID, scopeID, genID, lineage string
 		var rawDoc []byte
-		if scanErr := rows.Scan(&scopeID, &genID, &rawDoc); scanErr != nil {
+		if scanErr := rows.Scan(&factID, &scopeID, &genID, &lineage, &rawDoc); scanErr != nil {
 			return nil, fmt.Errorf("scan state fact row: %w", scanErr)
 		}
 		var doc stateResourcePayloadJSON
@@ -39,8 +101,10 @@ func (s CrossStackStore) queryStateRows(ctx context.Context, sqlText string, arg
 			return nil, fmt.Errorf("decode state fact body: %w", unmarshalErr)
 		}
 		out = append(out, rawStateFactRow{
+			FactID:       strings.TrimSpace(factID),
 			ScopeID:      strings.TrimSpace(scopeID),
 			GenerationID: strings.TrimSpace(genID),
+			Lineage:      strings.TrimSpace(lineage),
 			Decoded:      doc,
 		})
 	}
@@ -51,6 +115,7 @@ func (s CrossStackStore) queryStateRows(ctx context.Context, sqlText string, arg
 }
 
 type rawTagObservationRow struct {
+	FactID       string
 	ScopeID      string
 	GenerationID string
 	Decoded      tagObservationPayloadJSON
@@ -65,9 +130,9 @@ func (s CrossStackStore) queryTagObservationRows(ctx context.Context, sqlText st
 
 	var out []rawTagObservationRow
 	for rows.Next() {
-		var scopeID, genID string
+		var factID, scopeID, genID string
 		var rawDoc []byte
-		if scanErr := rows.Scan(&scopeID, &genID, &rawDoc); scanErr != nil {
+		if scanErr := rows.Scan(&factID, &scopeID, &genID, &rawDoc); scanErr != nil {
 			return nil, fmt.Errorf("scan tag observation row: %w", scanErr)
 		}
 		var doc tagObservationPayloadJSON
@@ -75,6 +140,7 @@ func (s CrossStackStore) queryTagObservationRows(ctx context.Context, sqlText st
 			return nil, fmt.Errorf("decode tag observation body: %w", unmarshalErr)
 		}
 		out = append(out, rawTagObservationRow{
+			FactID:       strings.TrimSpace(factID),
 			ScopeID:      strings.TrimSpace(scopeID),
 			GenerationID: strings.TrimSpace(genID),
 			Decoded:      doc,
@@ -90,12 +156,17 @@ func (s CrossStackStore) loadTagStateCandidates(
 	ctx context.Context,
 	resourceTypes []string,
 	limit int,
+	maxRows int,
 ) ([]tfstatecloud.TagStateCandidateEvidence, error) {
-	resourceRows, err := s.queryStateRows(
-		db.WithQuerySummary(ctx, "tfstate_cross_stack_tag_resources"),
+	resourceRows, err := s.queryPaginatedStateRows(
+		ctx,
+		"tfstate_cross_stack_tag_resources",
 		crossStackTagStateResourcesSQL,
-		array.StringArray(resourceTypes),
 		limit,
+		maxRows,
+		func(pageLimit int, cursorScope, cursorFact string) []any {
+			return []any{array.StringArray(resourceTypes), pageLimit, cursorScope, cursorFact}
+		},
 	)
 	if err != nil {
 		return nil, fmt.Errorf("load cross-stack tag resource candidates: %w", err)
@@ -129,20 +200,16 @@ func (s CrossStackStore) loadTagStateCandidates(
 		}
 		for _, obs := range obsRows {
 			addr := strings.TrimSpace(obs.Decoded.ResourceAddress)
-			tagKey := strings.TrimSpace(obs.Decoded.TagKey)
-			tagVal := obs.Decoded.TagValue
-			if addr == "" || tagKey == "" || redact.IsRedactedValue(tagVal) {
-				continue
-			}
-			strVal, ok := tagVal.(string)
-			if !ok || strings.TrimSpace(strVal) == "" {
+			tagKey, keyOK := extractUnredactedTagString(obs.Decoded.TagKey)
+			tagVal, valOK := extractUnredactedTagString(obs.Decoded.TagValue)
+			if addr == "" || !keyOK || !valOK {
 				continue
 			}
 			key := obs.ScopeID + "\x00" + addr
 			if obsTagsByResource[key] == nil {
 				obsTagsByResource[key] = make(map[string]any)
 			}
-			obsTagsByResource[key][tagKey] = strVal
+			obsTagsByResource[key][tagKey] = tagVal
 		}
 	}
 
@@ -154,16 +221,8 @@ func (s CrossStackStore) loadTagStateCandidates(
 		if addr == "" || resType == "" {
 			continue
 		}
-		lineage := strings.TrimSpace(doc.Lineage)
-		uid := strings.TrimSpace(doc.UID)
-		if uid == "" && r.ScopeID != "" && lineage != "" {
-			uid = facts.StableID("TerraformStateCanonicalNode", map[string]any{
-				"kind":    "resource",
-				"scope":   r.ScopeID,
-				"lineage": lineage,
-				"key":     addr,
-			})
-		}
+		lineage := strings.TrimSpace(r.Lineage)
+		uid := deriveStateResourceUID(r.ScopeID, lineage, addr)
 
 		mergedTags := make(map[string]any)
 		copyUnredactedTags(mergedTags, doc.Attributes.TagsAll)
@@ -215,36 +274,16 @@ func (s CrossStackStore) resolveBackendsAndModules(
 		return nil
 	}
 
-	keys := make([]tfstatebackend.BackendLocatorKey, 0, len(keysSet))
-	for k := range keysSet {
-		keys = append(keys, k)
-	}
-	sort.Slice(keys, func(i, j int) bool {
-		if keys[i].BackendKind != keys[j].BackendKind {
-			return keys[i].BackendKind < keys[j].BackendKind
-		}
-		return keys[i].LocatorHash < keys[j].LocatorHash
-	})
-
+	keys := sortedLocatorKeys(keysSet)
 	resolutions, err := s.BackendResolver.ResolveConfigCommitsForBackends(ctx, keys)
 	if err != nil {
 		return fmt.Errorf("resolve cross-stack backend commits: %w", err)
 	}
 
-	for i := range evidence.RemoteStateReads {
-		rr := &evidence.RemoteStateReads[i]
-		key := tfstatebackend.BackendLocatorKey{BackendKind: rr.BackendKind, LocatorHash: rr.LocatorHash}
-		res, ok := resolutions[key]
-		if !ok {
-			continue
-		}
-		if errors.Is(res.Err, tfstatebackend.ErrAmbiguousBackendOwner) || (res.Err == nil && strings.TrimSpace(res.Anchor.BackendUID) == "") {
-			rr.Ambiguous = true
-			continue
-		}
-		if res.Err == nil {
-			rr.TargetBackendUID = strings.TrimSpace(res.Anchor.BackendUID)
-		}
+	applyRemoteStateBackendResolutions(resolutions, evidence.RemoteStateReads)
+
+	if err := s.enrichRedactedRemoteStateFromHCL(ctx, scopeKeys, resolutions, evidence); err != nil {
+		return err
 	}
 
 	for sc, key := range scopeKeys {
@@ -276,87 +315,39 @@ func (s CrossStackStore) resolveBackendsAndModules(
 	return nil
 }
 
-func parseRemoteStateReads(rows []rawStateFactRow) []tfstatecloud.RemoteStateReadEvidence {
-	out := make([]tfstatecloud.RemoteStateReadEvidence, 0, len(rows))
-	for _, r := range rows {
-		doc := r.Decoded
-		addr := strings.TrimSpace(doc.Address)
-		if addr == "" {
-			continue
-		}
-		lineage := strings.TrimSpace(doc.Lineage)
-		uid := strings.TrimSpace(doc.UID)
-		if uid == "" && r.ScopeID != "" && lineage != "" {
-			uid = facts.StableID("TerraformStateCanonicalNode", map[string]any{
-				"kind":    "resource",
-				"scope":   r.ScopeID,
-				"lineage": lineage,
-				"key":     addr,
-			})
-		}
-		backendKind := strings.ToLower(strings.TrimSpace(doc.Attributes.Backend))
-		locatorHash := remoteStateLocatorHash(backendKind, doc.Attributes.Config)
-
-		var outputNames []string
-		if len(doc.Attributes.Outputs) > 0 {
-			outputNames = make([]string, 0, len(doc.Attributes.Outputs))
-			for k := range doc.Attributes.Outputs {
-				if trimmed := strings.TrimSpace(k); trimmed != "" {
-					outputNames = append(outputNames, trimmed)
-				}
-			}
-			sort.Strings(outputNames)
-		}
-
-		out = append(out, tfstatecloud.RemoteStateReadEvidence{
-			StateScopeID:     r.ScopeID,
-			Lineage:          lineage,
-			Address:          addr,
-			ModuleAddress:    extractModuleAddressFromPayload(addr, doc.Module),
-			StateResourceUID: uid,
-			BackendKind:      backendKind,
-			LocatorHash:      locatorHash,
-			OutputNames:      outputNames,
-		})
+func deriveStateResourceUID(scopeID, lineage, addr string) string {
+	if scopeID == "" || lineage == "" || addr == "" {
+		return ""
 	}
-	return out
+	return facts.StableID("TerraformStateCanonicalNode", map[string]any{
+		"kind":    "resource",
+		"scope":   scopeID,
+		"lineage": lineage,
+		"key":     addr,
+	})
 }
 
-func remoteStateLocatorHash(backendKind string, cfg map[string]any) string {
-	if backendKind == "" || len(cfg) == 0 {
+func extractUnredactedAttrString(raw any) string {
+	val, ok := extractUnredactedTagString(raw)
+	if !ok {
 		return ""
 	}
-	var locator string
-	switch backendKind {
-	case string(terraformstate.BackendS3):
-		bucket := strings.TrimSpace(CoerceJSONString(cfg["bucket"]))
-		key := strings.TrimSpace(CoerceJSONString(cfg["key"]))
-		if bucket != "" && key != "" {
-			locator = "s3://" + bucket + "/" + key
-		}
-	case string(terraformstate.BackendLocal):
-		p := strings.TrimSpace(CoerceJSONString(cfg["path"]))
-		if p != "" {
-			locator = p
-		}
-	case "gcs":
-		bucket := strings.TrimSpace(CoerceJSONString(cfg["bucket"]))
-		prefix := strings.TrimLeft(strings.TrimSpace(CoerceJSONString(cfg["prefix"])), "/")
-		if bucket != "" && prefix != "" {
-			locator = "gs://" + bucket + "/" + prefix
-		}
-	case "azurerm":
-		acct := strings.TrimSpace(CoerceJSONString(cfg["storage_account_name"]))
-		container := strings.TrimSpace(CoerceJSONString(cfg["container_name"]))
-		key := strings.TrimSpace(CoerceJSONString(cfg["key"]))
-		if acct != "" && container != "" && key != "" {
-			locator = "azurerm://" + acct + "/" + container + "/" + key
-		}
+	return val
+}
+
+func extractUnredactedTagString(raw any) (string, bool) {
+	if raw == nil || redact.IsRedactedValue(raw) {
+		return "", false
 	}
-	if locator == "" {
-		return ""
+	s, ok := raw.(string)
+	if !ok {
+		return "", false
 	}
-	return terraformstate.ScopeLocatorHash(terraformstate.BackendKind(backendKind), locator)
+	trimmed := strings.TrimSpace(s)
+	if trimmed == "" || strings.HasPrefix(strings.ToLower(trimmed), "redacted:") {
+		return "", false
+	}
+	return trimmed, true
 }
 
 func extractCorrelationAnchorHashes(items []stateCorrelationAnchorJSON) []string {
@@ -381,14 +372,15 @@ func copyUnredactedTags(dst map[string]any, raw map[string]any) {
 		return
 	}
 	for k, v := range raw {
-		if redact.IsRedactedValue(v) {
+		trimmedKey := strings.TrimSpace(k)
+		if trimmedKey == "" || strings.HasPrefix(strings.ToLower(trimmedKey), "redacted:") {
 			continue
 		}
-		strVal, ok := v.(string)
-		if !ok || strings.TrimSpace(strVal) == "" {
+		strVal, ok := extractUnredactedTagString(v)
+		if !ok {
 			continue
 		}
-		dst[k] = strVal
+		dst[trimmedKey] = strVal
 	}
 }
 
@@ -428,6 +420,20 @@ func parseStateSnapshotScopeLocator(scopeID string) (tfstatebackend.BackendLocat
 		BackendKind: strings.TrimSpace(kind),
 		LocatorHash: strings.TrimSpace(hash),
 	}, true
+}
+
+func sortedLocatorKeys(keysSet map[tfstatebackend.BackendLocatorKey]struct{}) []tfstatebackend.BackendLocatorKey {
+	keys := make([]tfstatebackend.BackendLocatorKey, 0, len(keysSet))
+	for k := range keysSet {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].BackendKind != keys[j].BackendKind {
+			return keys[i].BackendKind < keys[j].BackendKind
+		}
+		return keys[i].LocatorHash < keys[j].LocatorHash
+	})
+	return keys
 }
 
 func genSetAsSet(m map[string]string) map[string]struct{} {

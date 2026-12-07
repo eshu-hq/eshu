@@ -61,6 +61,8 @@ are optional; nil disables emission.
   delegate to `tfconfigstate.ResourceAddressKey` and
   `tfconfigstate.StripTrailingIndexSuffix` so Postgres drift pairing and canonical
   `MATCHES_STATE` projection share one normalizer.
+- `CrossStackStore` recovers snapshot `lineage` from active `terraform_state_snapshot` facts via lateral joins across all four state queries, handles redacted `tag_key`/`tag_value` and `data.terraform_remote_state` attributes fail-safely (with literal-only HCL `terraform_data_sources` locator fallback), paginates keyset-wise by `(scope_id, fact_id)` up to `MaxRows` (`tfstate_cross_stack_truncated` span attribute + WARN log on cap), and excludes `is_tombstone = TRUE` rows from ARN probes.
+- `LoadExternalModuleCalls` honors `OverlaidConfig` when wired (delta-active repository generations).
 - Do not import the parent `postgres` package: that is an import cycle.
 
 ## Related docs

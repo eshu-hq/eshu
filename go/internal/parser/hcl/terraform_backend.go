@@ -98,3 +98,57 @@ func isLiteralStringAttribute(attribute *hclsyntax.Attribute, source []byte) boo
 		return false
 	}
 }
+
+var dataRemoteStateSafeConfigAttributes = map[string]struct{}{
+	"bucket":               {},
+	"container_name":       {},
+	"dynamodb_table":       {},
+	"key":                  {},
+	"path":                 {},
+	"prefix":               {},
+	"region":               {},
+	"storage_account_name": {},
+	"workspace_key_prefix": {},
+}
+
+// enrichTerraformRemoteStateDataRow attaches non-secret literal backend and
+// locator metadata from a `data "terraform_remote_state" "<name>"` block onto its
+// `terraform_data_sources` row. Non-literal/interpolated expressions and unlisted
+// config keys (tokens, secrets, role ARNs) are excluded fail-closed.
+func enrichTerraformRemoteStateDataRow(row map[string]any, block *hclsyntax.Block, source []byte) {
+	if row == nil || block == nil || len(block.Labels) < 2 || block.Labels[0] != "terraform_remote_state" {
+		return
+	}
+	if backendAttr := block.Body.Attributes["backend"]; backendAttr != nil && isLiteralRemoteStateConfigValue(backendAttr.Expr, source) {
+		if backendKind := strings.TrimSpace(attributeValue(backendAttr, source)); backendKind != "" {
+			row["backend"] = backendKind
+			row["backend_is_literal"] = true
+		}
+	}
+	configAttr := block.Body.Attributes["config"]
+	if configAttr == nil {
+		return
+	}
+	objectExpr, ok := configAttr.Expr.(*hclsyntax.ObjectConsExpr)
+	if !ok {
+		return
+	}
+	cfg := make(map[string]any)
+	for _, item := range objectExpr.Items {
+		name := strings.TrimSpace(strings.Trim(expressionText(item.KeyExpr, source), `"`))
+		if _, allowed := dataRemoteStateSafeConfigAttributes[name]; !allowed {
+			continue
+		}
+		if !isLiteralRemoteStateConfigValue(item.ValueExpr, source) {
+			continue
+		}
+		value := strings.TrimSpace(expressionText(item.ValueExpr, source))
+		if value == "" {
+			continue
+		}
+		cfg[name] = value
+	}
+	if len(cfg) > 0 {
+		row["remote_state_config"] = cfg
+	}
+}

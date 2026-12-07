@@ -172,12 +172,39 @@ func TestCrossStackEdgeWriterRetractsUseSequentialExecute(t *testing.T) {
 	if len(exec.execCalls) != 4 {
 		t.Fatalf("len(execCalls) = %d, want 4", len(exec.execCalls))
 	}
+	expectedSources := []string{
+		EvidenceSourceCrossStack,
+		EvidenceSourceCrossStack,
+		EvidenceSourceCrossStack,
+		EvidenceSourceTagCorrelation,
+	}
+	expectedLabels := []string{
+		EdgeLabelAppliedFromModule,
+		EdgeLabelReadsRemoteState,
+		EdgeLabelReadsCloudResource,
+		EdgeLabelTagCorrelatedWith,
+	}
 	for i, stmt := range exec.execCalls {
 		if stmt.Operation != sourcecypher.OperationCanonicalRetract {
 			t.Fatalf("stmt[%d].Operation = %q, want %q", i, stmt.Operation, sourcecypher.OperationCanonicalRetract)
 		}
-		if !strings.Contains(stmt.Cypher, "WHERE rel.scope_id IN $scope_ids") {
-			t.Fatalf("stmt[%d].Cypher = %q, want scoped DELETE", i, stmt.Cypher)
+		assertContainsAll(t, stmt.Cypher,
+			"WHERE rel.scope_id IN $scope_ids",
+			"AND rel.evidence_source = $evidence_source",
+			"DELETE rel",
+		)
+		scopeIDs, ok := stmt.Parameters["scope_ids"].([]string)
+		if !ok || len(scopeIDs) != 1 || scopeIDs[0] != "aws:111:us-east-1" {
+			t.Fatalf("stmt[%d].Parameters[scope_ids] = %#v, want [aws:111:us-east-1]", i, stmt.Parameters["scope_ids"])
+		}
+		if got := stmt.Parameters["evidence_source"]; got != expectedSources[i] {
+			t.Fatalf("stmt[%d].Parameters[evidence_source] = %#v, want %q", i, got, expectedSources[i])
+		}
+		if got := stmt.Parameters[sourcecypher.StatementMetadataEntityLabelKey]; got != expectedLabels[i] {
+			t.Fatalf("stmt[%d] entity_label = %#v, want %q", i, got, expectedLabels[i])
+		}
+		if got := stmt.Parameters[sourcecypher.StatementMetadataPhaseKey]; got != PhaseCrossStack {
+			t.Fatalf("stmt[%d] phase = %#v, want %q", i, got, PhaseCrossStack)
 		}
 	}
 }

@@ -512,3 +512,178 @@ func TestPhase2CrossStackExternalModulePhysicalAnchorAndRefusals(t *testing.T) {
 		t.Fatalf("READS_CLOUD_RESOURCE skipped metric = %d, want 1", got)
 	}
 }
+
+func TestResolveManagedModuleAnchorTouchesStrictOneToOneAndBuildAppliedFromModuleUnambiguousARN(t *testing.T) {
+	t.Parallel()
+
+	// 1. N:1 contention on a single CloudResource must reject BOTH managed state resources.
+	candidates := []cloudCandidate{{
+		TargetUID:    "cr-asg-shared",
+		ResourceType: "aws_autoscaling_group",
+		Name:         "asg-shared",
+	}}
+	touches, ambig := resolveManagedModuleAnchorTouches(candidates, []ManagedAnchorStateMatch{
+		{
+			StateScopeID:     "state_snapshot:s3:a",
+			Lineage:          "lin-a",
+			Address:          "module.a.aws_autoscaling_group.this",
+			ModuleAddress:    "module.a",
+			ResourceType:     "aws_autoscaling_group",
+			StateResourceUID: "tsr-a",
+			Name:             "asg-shared",
+		},
+		{
+			StateScopeID:     "state_snapshot:s3:b",
+			Lineage:          "lin-b",
+			Address:          "module.b.aws_autoscaling_group.this",
+			ModuleAddress:    "module.b",
+			ResourceType:     "aws_autoscaling_group",
+			StateResourceUID: "tsr-b",
+			Name:             "asg-shared",
+		},
+	})
+	if len(touches) != 0 || ambig == 0 {
+		t.Fatalf("N:1 contention touches = %+v, ambig = %d; want 0 touches and ambig > 0", touches, ambig)
+	}
+
+	// 2. Coupled bipartite contention: S1 matches {C1, C2} AND S2 matches {C1}.
+	// C1 has cloud degree 2 across {S1, S2}, so S2->C1 MUST ALSO be rejected!
+	coupledCandidates := []cloudCandidate{
+		{
+			TargetUID:    "cr-c1",
+			ResourceType: "aws_autoscaling_group",
+			ResourceID:   "id-shared",
+			Name:         "name-only-s1",
+		},
+		{
+			TargetUID:    "cr-c2",
+			ResourceType: "aws_autoscaling_group",
+			Name:         "name-only-s1",
+		},
+	}
+	touchesCoupled, ambigCoupled := resolveManagedModuleAnchorTouches(coupledCandidates, []ManagedAnchorStateMatch{
+		{
+			StateScopeID:     "state_snapshot:s3:a",
+			Lineage:          "lin-a",
+			Address:          "module.s1.aws_autoscaling_group.this",
+			ModuleAddress:    "module.s1",
+			ResourceType:     "aws_autoscaling_group",
+			StateResourceUID: "tsr-s1",
+			Name:             "name-only-s1",
+		},
+		{
+			StateScopeID:     "state_snapshot:s3:b",
+			Lineage:          "lin-b",
+			Address:          "module.s2.aws_autoscaling_group.this",
+			ModuleAddress:    "module.s2",
+			ResourceType:     "aws_autoscaling_group",
+			StateResourceUID: "tsr-s2",
+			ResourceID:       "id-shared",
+		},
+	})
+	if len(touchesCoupled) != 0 || ambigCoupled < 2 {
+		t.Fatalf("coupled bipartite touches = %+v, ambig = %d; want 0 touches and ambig >= 2", touchesCoupled, ambigCoupled)
+	}
+
+	// 3. buildAppliedFromModuleRows must refuse ambiguous ARN matches (len(matches) > 1).
+	modRows, modAmbig, modUnresolved := buildAppliedFromModuleRows(
+		map[string][]ActiveStateARNMatch{
+			"arn:aws:ec2:us-east-1:111122223333:instance/i-dup": {
+				{StateScopeID: "state_snapshot:s3:a", Lineage: "lin-a", Address: "module.a.aws_instance.app"},
+				{StateScopeID: "state_snapshot:s3:b", Lineage: "lin-b", Address: "module.b.aws_instance.app"},
+			},
+			"arn:aws:ec2:us-east-1:111122223333:instance/i-nolineage": {
+				{StateScopeID: "state_snapshot:s3:c", Lineage: "", Address: "module.c.aws_instance.app"},
+			},
+		},
+		nil,
+		nil,
+		nil,
+	)
+	if len(modRows) != 0 || modAmbig != 2 || modUnresolved != 1 {
+		t.Fatalf("buildAppliedFromModuleRows() rows=%d ambig=%d unresolved=%d, want (0, 2, 1)", len(modRows), modAmbig, modUnresolved)
+	}
+}
+
+func TestPhase2EvidenceSummaryAndUnresolvedModuleMetric(t *testing.T) {
+	t.Parallel()
+
+	const (
+		accountID  = "111122223333"
+		region     = "us-east-1"
+		awsScope   = "aws:111122223333:us-east-1"
+		genID      = "gen-aws-summary"
+		stateScope = "state_snapshot:s3:sum-hash"
+		lineage    = "lin-sum"
+		asgARN     = "arn:aws:autoscaling:us-east-1:111122223333:autoScalingGroup:1:autoScalingGroupName/asg-sum"
+	)
+
+	intent := contract.Intent{
+		Domain:       contract.DomainTerraformStateCloudMaterialization,
+		ScopeID:      awsScope,
+		GenerationID: genID,
+		EntityKeys:   []string{"aws_resource_materialization:" + awsScope},
+	}
+	asgFact := awsResourceFactWithTags("f-asg", accountID, region, "aws_autoscaling_group", "asg-sum", asgARN, "asg-sum", nil, []string{asgARN})
+	phase2Writer := &recordingCrossStackWriter{}
+	inst, reader := newTestInstruments(t)
+
+	handler := Handler{
+		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{asgFact}},
+		StateARNLookup: &stubARNMatchLookup{
+			matches: []ActiveStateARNMatch{{
+				ARN:               asgARN,
+				StateScopeID:      stateScope,
+				StateGenerationID: "gen-state",
+				Lineage:           "", // forces unresolved module target
+				Address:           "module.app.aws_autoscaling_group.this",
+				ResourceType:      "aws_autoscaling_group",
+			}},
+		},
+		EdgeWriter:           &recordingEdgeWriter{},
+		CrossStackEdgeWriter: phase2Writer,
+		CrossStackLookup: &stubCrossStackLookup{
+			evidence: CrossStackEvidence{
+				DataCloudMatches: []DataCloudStateMatch{{
+					StateScopeID:     stateScope,
+					Lineage:          lineage,
+					Address:          "data.aws_autoscaling_group.self",
+					DataSourceType:   "aws_autoscaling_group",
+					StateResourceUID: "tsr-data-self",
+					ARN:              asgARN,
+				}},
+			},
+		},
+		ReadinessLookup: readyLookupFor(intent),
+		Instruments:     inst,
+	}
+
+	res, err := handler.Handle(context.Background(), intent)
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	for _, wantSubstr := range []string{
+		"APPLIED_FROM_MODULE=",
+		"READS_REMOTE_STATE=",
+		"READS_CLOUD_RESOURCE=",
+		"TAG_CORRELATED_WITH=",
+	} {
+		if !containsSubstring(res.EvidenceSummary, wantSubstr) {
+			t.Fatalf("EvidenceSummary = %q, want substring %q", res.EvidenceSummary, wantSubstr)
+		}
+	}
+	if got := crossStackCounterSum(t, reader, "eshu_dp_tfstate_cross_stack_edges_total", map[string]string{"edge_type": "APPLIED_FROM_MODULE", "outcome": "unresolved"}); got != 1 {
+		t.Fatalf("APPLIED_FROM_MODULE unresolved counter = %d, want 1", got)
+	}
+}
+
+func containsSubstring(haystack, needle string) bool {
+	return len(needle) == 0 || (len(haystack) >= len(needle) && func() bool {
+		for i := 0; i+len(needle) <= len(haystack); i++ {
+			if haystack[i:i+len(needle)] == needle {
+				return true
+			}
+		}
+		return false
+	}())
+}

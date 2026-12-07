@@ -123,23 +123,47 @@ func NormalizeTagKey(raw string) string {
 
 // NormalizeCanonicalTags extracts only unredacted canonical stack/service tag
 // key/value pairs from heterogeneous map inputs (`map[string]string` or
-// `map[string]any`), omitting redacted marker objects/strings.
+// `map[string]any`), omitting redacted marker objects/strings. Raw keys are
+// processed in sorted order; if two raw keys normalize to the same canonical
+// key with conflicting non-empty values, that key is dropped fail-closed.
 func NormalizeCanonicalTags(raw any) map[string]string {
-	out := make(map[string]string)
-	switch typed := raw.(type) {
-	case map[string]string:
-		for k, v := range typed {
-			addNormalizedCanonicalTag(out, k, v)
-		}
-	case map[string]any:
-		for k, v := range typed {
-			addNormalizedCanonicalTag(out, k, v)
-		}
+	entries := collectRawTagEntries(raw)
+	if len(entries) == 0 {
+		return map[string]string{}
+	}
+	keys := make([]string, 0, len(entries))
+	for k := range entries {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	out := make(map[string]string, len(keys))
+	conflicted := make(map[string]struct{})
+	for _, k := range keys {
+		addNormalizedCanonicalTag(out, conflicted, k, entries[k])
 	}
 	return out
 }
 
-func addNormalizedCanonicalTag(dst map[string]string, rawKey string, rawVal any) {
+func collectRawTagEntries(raw any) map[string]any {
+	switch typed := raw.(type) {
+	case map[string]string:
+		if len(typed) == 0 {
+			return nil
+		}
+		out := make(map[string]any, len(typed))
+		for k, v := range typed {
+			out[k] = v
+		}
+		return out
+	case map[string]any:
+		return typed
+	default:
+		return nil
+	}
+}
+
+func addNormalizedCanonicalTag(dst map[string]string, conflicted map[string]struct{}, rawKey string, rawVal any) {
 	if redact.IsRedactedValue(rawVal) {
 		return
 	}
@@ -158,12 +182,20 @@ func addNormalizedCanonicalTag(dst map[string]string, rawKey string, rawVal any)
 	if normVal == "" {
 		return
 	}
+	if _, isConflicted := conflicted[normKey]; isConflicted {
+		return
+	}
+	if prev, exists := dst[normKey]; exists && prev != normVal {
+		delete(dst, normKey)
+		conflicted[normKey] = struct{}{}
+		return
+	}
 	dst[normKey] = normVal
 }
 
 // MatchStateToCloudByTags pairs Terraform state resources with live AWS cloud
 // resources solely on unique, unambiguous canonical tag matches while refusing
-// ambiguous multi-target or conflicting-tag pairs.
+// ambiguous multi-target, multi-source, or coupled bipartite pairs.
 func MatchStateToCloudByTags(
 	stateCandidates []StateTagCandidate,
 	cloudCandidates []CloudTagCandidate,
@@ -204,18 +236,17 @@ func MatchStateToCloudByTags(
 		})
 	}
 
-	type forwardCandidate struct {
+	type candidateEdge struct {
+		stateIdx int
 		cloudIdx int
 		match    TagCorrelationMatch
 	}
 
-	forwardMatches := make(map[int]forwardCandidate, len(states))
-	ambiguousStateUIDs := make(map[string]struct{})
-	ambiguousCloudCounted := make(map[string]struct{})
-	var ambiguousRefused int64
+	var edges []candidateEdge
+	stateDegree := make(map[int]int, len(states))
+	cloudDegree := make(map[int]int, len(clouds))
 
 	for si, st := range states {
-		var matched []forwardCandidate
 		for ci, cl := range clouds {
 			if !compatibleResourceTypes(st.resType, cl.resType) {
 				continue
@@ -226,7 +257,8 @@ func MatchStateToCloudByTags(
 			}
 			mode, confidence := classifyTagMatch(keys)
 			sig := canonicalSignature(keys, st.tags)
-			matched = append(matched, forwardCandidate{
+			edges = append(edges, candidateEdge{
+				stateIdx: si,
 				cloudIdx: ci,
 				match: TagCorrelationMatch{
 					StateResourceUID:       st.candidate.StateResourceUID,
@@ -238,36 +270,29 @@ func MatchStateToCloudByTags(
 					ResolutionMode:         mode,
 				},
 			})
+			stateDegree[si]++
+			cloudDegree[ci]++
 		}
-		if len(matched) == 0 {
-			continue
-		}
-		if len(matched) > 1 {
-			if _, seen := ambiguousStateUIDs[st.candidate.StateResourceUID]; !seen {
-				ambiguousStateUIDs[st.candidate.StateResourceUID] = struct{}{}
-				ambiguousRefused++
-			}
-			continue
-		}
-		forwardMatches[si] = matched[0]
 	}
 
-	byCloud := make(map[int][]TagCorrelationMatch, len(forwardMatches))
-	for _, fm := range forwardMatches {
-		byCloud[fm.cloudIdx] = append(byCloud[fm.cloudIdx], fm.match)
+	var ambiguousRefused int64
+	for _, deg := range stateDegree {
+		if deg > 1 {
+			ambiguousRefused++
+		}
+	}
+	for _, deg := range cloudDegree {
+		if deg > 1 {
+			ambiguousRefused++
+		}
 	}
 
-	out := make([]TagCorrelationMatch, 0, len(byCloud))
-	for ci, items := range byCloud {
-		if len(items) > 1 {
-			cloudUID := clouds[ci].candidate.CloudResourceUID
-			if _, seen := ambiguousCloudCounted[cloudUID]; !seen {
-				ambiguousCloudCounted[cloudUID] = struct{}{}
-				ambiguousRefused++
-			}
+	out := make([]TagCorrelationMatch, 0, len(edges))
+	for _, edge := range edges {
+		if stateDegree[edge.stateIdx] != 1 || cloudDegree[edge.cloudIdx] != 1 {
 			continue
 		}
-		out = append(out, items[0])
+		out = append(out, edge.match)
 	}
 
 	sort.Slice(out, func(i, j int) bool {
@@ -295,15 +320,20 @@ func compatibleResourceTypes(left, right string) bool {
 	return left == right
 }
 
+// canonicalKeysMatch requires exact symmetric canonical keyset equality and
+// equal values across all distinguishing canonical tags present on either side,
+// plus at least one identifying key (`terraform_stack`, `terraform_workspace`,
+// `workspace`, or `service`), preventing single partial keys from matching when
+// the other side specifies a distinct stack/workspace/environment scope.
 func canonicalKeysMatch(stateTags, cloudTags map[string]string) ([]string, bool) {
-	matched := make([]string, 0, len(canonicalStackTagKeys))
+	if len(stateTags) == 0 || len(stateTags) != len(cloudTags) {
+		return nil, false
+	}
+	matched := make([]string, 0, len(stateTags))
 	hasIdentifying := false
 	for k, sv := range stateTags {
 		cv, exists := cloudTags[k]
-		if !exists {
-			continue
-		}
-		if sv != cv {
+		if !exists || sv != cv {
 			return nil, false
 		}
 		matched = append(matched, k)

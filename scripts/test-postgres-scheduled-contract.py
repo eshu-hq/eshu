@@ -114,8 +114,12 @@ class PostgresScheduledContractTests(unittest.TestCase):
             CONTRACT.DATABASES["tfstate"],
             "eshu_tfstate_scheduled",
         )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["tfstate"], (1, 1))
+        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["tfstate"], (2, 2))
         for target in (
+            "go/internal/storage/postgres/tfstate/cross_stack_lookup.go",
+            "go/internal/storage/postgres/tfstate/cross_stack_lookup_live_test.go",
+            "go/internal/storage/postgres/tfstate/cross_stack_lookup_sql.go",
+            "go/internal/storage/postgres/tfstate/cross_stack_remote_state.go",
             "go/internal/storage/postgres/tfstate/drift_evidence.go",
             "go/internal/storage/postgres/tfstate/drift_evidence_sql.go",
         ):

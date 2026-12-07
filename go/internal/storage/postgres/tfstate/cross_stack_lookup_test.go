@@ -31,17 +31,18 @@ func TestPostgresCrossStackLookupLoadsDataRemoteStateAndTags(t *testing.T) {
 
 	db := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{
-			// 1. ARN-matched state rows (migration 180 lateral probe)
+			// 1. ARN-matched state rows (migration 180 lateral probe + snapshot lineage join)
 			{rows: [][]any{
 				{
+					"f-arn-1",
 					"state_snapshot:s3:app-hash",
 					"gen-state-app",
+					"lin-app",
 					fixtureCrossStackStatePayloadMap(map[string]any{
 						"mode":    "data",
 						"type":    "aws_lb_target_group",
 						"name":    "shared",
 						"address": "data.aws_lb_target_group.shared",
-						"lineage": "lin-app",
 						"attributes": map[string]any{
 							"arn": tgARN,
 						},
@@ -54,15 +55,16 @@ func TestPostgresCrossStackLookupLoadsDataRemoteStateAndTags(t *testing.T) {
 			// 2. ID / physical-anchor matched state rows
 			{rows: [][]any{
 				{
+					"f-anchor-1",
 					"state_snapshot:s3:app-hash",
 					"gen-state-app",
+					"lin-app",
 					fixtureCrossStackStatePayloadMap(map[string]any{
 						"mode":    "managed",
 						"type":    "aws_autoscaling_group",
 						"name":    "this",
 						"address": "module.app.aws_autoscaling_group.this",
 						"module":  "module.app",
-						"lineage": "lin-app",
 						"attributes": map[string]any{
 							"name": "asg-app",
 						},
@@ -75,14 +77,15 @@ func TestPostgresCrossStackLookupLoadsDataRemoteStateAndTags(t *testing.T) {
 			// 3. Tag candidates: state_resource rows matching CandidateResourceTypes
 			{rows: [][]any{
 				{
+					"f-tag-1",
 					"state_snapshot:s3:app-hash",
 					"gen-state-app",
+					"lin-app",
 					fixtureCrossStackStatePayloadMap(map[string]any{
 						"mode":    "managed",
 						"type":    "aws_autoscaling_group",
 						"name":    "tagged",
 						"address": "aws_autoscaling_group.tagged",
-						"lineage": "lin-app",
 						"attributes": map[string]any{
 							"tags_all": map[string]any{
 								"TerraformStack": "payments",
@@ -91,9 +94,10 @@ func TestPostgresCrossStackLookupLoadsDataRemoteStateAndTags(t *testing.T) {
 					}),
 				},
 			}},
-			// 4. Tag observation rows in touched active state scopes
+			// 4. Tag observation rows in touched active state scopes (4 cols: fact_id, scope_id, generation_id, payload)
 			{rows: [][]any{
 				{
+					"f-obs-1",
 					"state_snapshot:s3:app-hash",
 					"gen-state-app",
 					fixtureCrossStackStatePayloadMap(map[string]any{
@@ -103,17 +107,18 @@ func TestPostgresCrossStackLookupLoadsDataRemoteStateAndTags(t *testing.T) {
 					}),
 				},
 			}},
-			// 5. Remote state data sources in touched state scope
+			// 5. Remote state data sources in touched state scope (5 cols)
 			{rows: [][]any{
 				{
+					"f-remote-1",
 					"state_snapshot:s3:app-hash",
 					"gen-state-app",
+					"lin-app",
 					fixtureCrossStackStatePayloadMap(map[string]any{
 						"mode":    "data",
 						"type":    "terraform_remote_state",
 						"name":    "network",
 						"address": "data.terraform_remote_state.network",
-						"lineage": "lin-app",
 						"attributes": map[string]any{
 							"backend": "s3",
 							"config": map[string]any{
@@ -197,43 +202,58 @@ func TestPostgresCrossStackLookupAmbiguousBackendAndRedactedTags(t *testing.T) {
 	netHash := expectedLocatorHash("tfstate-org", "shared/terraform.tfstate")
 	db := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{
-			// 1. Tag candidates with redacted attributes tag + plaintext Service
+			// 1. Tag candidates with redacted attributes tag
 			{rows: [][]any{{
+				"f-tag-sec",
 				"state_snapshot:s3:app-hash",
 				"gen-state-app",
+				"lin-sec",
 				fixtureCrossStackStatePayloadMap(map[string]any{
 					"mode":    "managed",
 					"type":    "aws_s3_bucket",
 					"name":    "sec",
 					"address": "aws_s3_bucket.sec",
-					"lineage": "lin-sec",
 					"attributes": map[string]any{
 						"tags": map[string]any{
-							"TerraformStack": map[string]any{"marker": "redacted:hmac-sha256:secret"},
+							"TerraformStack": map[string]any{"marker": "redacted:hmac-sha256:secret", "reason": "unknown_provider_schema", "source": "terraform_state"},
 						},
 					},
 				}),
 			}}},
-			// 2. Tag observations also redacted
-			{rows: [][]any{{
-				"state_snapshot:s3:app-hash",
-				"gen-state-app",
-				fixtureCrossStackStatePayloadMap(map[string]any{
-					"resource_address": "aws_s3_bucket.sec",
-					"tag_key":          "Workspace",
-					"tag_value":        map[string]any{"marker": "redacted:hmac-sha256:ws"},
-				}),
-			}}},
+			// 2. Tag observations also redacted (including redacted tag_key object!)
+			{rows: [][]any{
+				{
+					"f-obs-sec-1",
+					"state_snapshot:s3:app-hash",
+					"gen-state-app",
+					fixtureCrossStackStatePayloadMap(map[string]any{
+						"resource_address": "aws_s3_bucket.sec",
+						"tag_key":          "Workspace",
+						"tag_value":        map[string]any{"marker": "redacted:hmac-sha256:ws", "reason": "unknown_provider_schema", "source": "terraform_state"},
+					}),
+				},
+				{
+					"f-obs-sec-2",
+					"state_snapshot:s3:app-hash",
+					"gen-state-app",
+					fixtureCrossStackStatePayloadMap(map[string]any{
+						"resource_address": "aws_s3_bucket.sec",
+						"tag_key":          map[string]any{"marker": "redacted:hmac-sha256:key", "reason": "unknown_provider_schema", "source": "terraform_state"},
+						"tag_value":        map[string]any{"marker": "redacted:hmac-sha256:val", "reason": "unknown_provider_schema", "source": "terraform_state"},
+					}),
+				},
+			}},
 			// 3. Remote state data source pointing at ambiguous backend owned by 2 distinct repos
 			{rows: [][]any{{
+				"f-remote-ambig",
 				"state_snapshot:s3:app-hash",
 				"gen-state-app",
+				"lin-sec",
 				fixtureCrossStackStatePayloadMap(map[string]any{
 					"mode":    "data",
 					"type":    "terraform_remote_state",
 					"name":    "shared",
 					"address": "data.terraform_remote_state.shared",
-					"lineage": "lin-sec",
 					"attributes": map[string]any{
 						"backend": "s3",
 						"config": map[string]any{

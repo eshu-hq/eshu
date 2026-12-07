@@ -34,6 +34,11 @@ tests:
     reason: "#7533 exact nine-test NornicDB conformance enrollment on pinned v1.3.3; combined local race run at a7623da9 had package 1.342s and process 2.367s; hosted proof pending"
     runner: backend-conformance-nornicdb
     backends: nornicdb
+  - file: go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12307 seeded Neo4j proof of CrossStackEdgeWriter batched MERGE idempotency and scoped sequential DELETE retract across APPLIED_FROM_MODULE, READS_REMOTE_STATE, READS_CLOUD_RESOURCE, and TAG_CORRELATED_WITH while preserving out-of-scope edges and endpoint nodes; replay-coverage Phase 2 edge delta_tombstone proof; Neo4j-only matching canonical graph backend support; measured locally under -race against pinned Neo4j 2026.08.1 (12.82s test, 13.847s package)"
+    backends: neo4j
   - file: go/internal/storage/cypher/edge/writer/code_call_matched_count_live_test.go
     tag: ~
     class: scheduled

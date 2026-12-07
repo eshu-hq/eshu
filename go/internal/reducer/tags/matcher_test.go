@@ -258,3 +258,121 @@ func TestMatchStateToCloudByTagsNegativeCasesEmitZeroEdges(t *testing.T) {
 		t.Fatalf("expected clean zero match/ambiguous counts for negative cases, got %+v", res)
 	}
 }
+
+func TestMatchStateToCloudByTagsRefusesCoupledBipartiteContention(t *testing.T) {
+	t.Parallel()
+
+	// Both state nodes and both cloud nodes participate in a 2x2 complete
+	// bipartite component: S1->{C1,C2} and S2->{C1,C2}. Both sides have
+	// degree > 1 and zero edges may survive, with ambiguity counted across
+	// both state and cloud endpoints.
+	res := MatchStateToCloudByTags(
+		[]StateTagCandidate{
+			{
+				StateResourceUID: "tsr-s1",
+				ResourceType:     "aws_autoscaling_group",
+				RawTags:          map[string]any{"TerraformStack": "shared", "Service": "web"},
+			},
+			{
+				StateResourceUID: "tsr-s2",
+				ResourceType:     "aws_autoscaling_group",
+				RawTags:          map[string]any{"TerraformStack": "shared", "Service": "web"},
+			},
+		},
+		[]CloudTagCandidate{
+			{
+				CloudResourceUID: "cr-c1",
+				ResourceType:     "aws_autoscaling_group",
+				Tags:             map[string]string{"terraform-stack": "shared", "service": "web"},
+			},
+			{
+				CloudResourceUID: "cr-c2",
+				ResourceType:     "aws_autoscaling_group",
+				Tags:             map[string]string{"terraform-stack": "shared", "service": "web"},
+			},
+		},
+	)
+	if len(res.Matches) != 0 || res.MatchedUnambiguous != 0 {
+		t.Fatalf("coupled bipartite matches = %+v, want 0", res)
+	}
+	if res.AmbiguousRefused < 2 {
+		t.Fatalf("AmbiguousRefused = %d, want >= 2 (both state and cloud degrees > 1)", res.AmbiguousRefused)
+	}
+}
+
+func TestNormalizeCanonicalTagsDeterministicallyDropsConflictingCaseKeys(t *testing.T) {
+	t.Parallel()
+
+	for i := 0; i < 25; i++ {
+		got := NormalizeCanonicalTags(map[string]any{
+			"Service":         "api",
+			"service":         "billing",
+			"TerraformStack":  "Core",
+			"terraform_stack": "core",
+		})
+		if _, exists := got["service"]; exists {
+			t.Fatalf("iter %d: conflicting case-variant keys produced service=%q, want key dropped fail-closed", i, got["service"])
+		}
+		if got["terraform_stack"] != "core" {
+			t.Fatalf("iter %d: agreeing case-variant keys gave terraform_stack=%q, want core", i, got["terraform_stack"])
+		}
+	}
+}
+
+func TestMatchStateToCloudByTagsPartialAndAsymmetricKeys(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		stateTags map[string]any
+		cloudTags map[string]string
+		wantMatch int
+	}{
+		{
+			name:      "partial_state_env_missing_on_cloud_refused",
+			stateTags: map[string]any{"Service": "api", "Environment": "staging"},
+			cloudTags: map[string]string{"service": "api"},
+			wantMatch: 0,
+		},
+		{
+			name:      "partial_cloud_workspace_missing_on_state_refused",
+			stateTags: map[string]any{"TerraformStack": "payments"},
+			cloudTags: map[string]string{"terraform-stack": "payments", "workspace": "dev"},
+			wantMatch: 0,
+		},
+		{
+			name:      "cross_dimension_asymmetric_keys_refused",
+			stateTags: map[string]any{"Service": "api", "Workspace": "blue"},
+			cloudTags: map[string]string{"service": "api", "terraform_stack": "payments"},
+			wantMatch: 0,
+		},
+		{
+			name:      "symmetric_multi_key_ignoring_non_canonical_accepted",
+			stateTags: map[string]any{"TerraformStack": "payments", "Environment": "prod", "CostCenter": "123"},
+			cloudTags: map[string]string{"terraform-stack": "payments", "environment": "prod", "Owner": "platform"},
+			wantMatch: 1,
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			res := MatchStateToCloudByTags(
+				[]StateTagCandidate{{
+					StateResourceUID: "tsr-1",
+					ResourceType:     "aws_autoscaling_group",
+					RawTags:          tc.stateTags,
+				}},
+				[]CloudTagCandidate{{
+					CloudResourceUID: "cr-1",
+					ResourceType:     "aws_autoscaling_group",
+					Tags:             tc.cloudTags,
+				}},
+			)
+			if len(res.Matches) != tc.wantMatch {
+				t.Fatalf("%s: len(Matches) = %d, want %d (matches=%+v)", tc.name, len(res.Matches), tc.wantMatch, res.Matches)
+			}
+		})
+	}
+}

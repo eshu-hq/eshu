@@ -414,7 +414,7 @@ func buildReducerServiceWithLSNReader(
 		AppliedAsEdgeWriter:                                graphWriters.appliedAsEdge,
 		TerraformStateCloudARNLookup:                       tfstateCloudARNLookup,
 		TerraformStateNodeExistence:                        tfstatecloud.GraphStateNodeExistenceLookup{Graph: graphReader},
-		TerraformStateCrossStackLookup:                     terraformStateCrossStackLookupFor(database),
+		TerraformStateCrossStackLookup:                     terraformStateCrossStackLookupFor(database, instruments, logger),
 		TerraformStateCrossStackEdgeWriter:                 graphWriters.appliedCrossStackEdge,
 		DNSRecordStore:                                     clouddns.NewStore(database),
 		DNSRecordGraphWriter:                               graphWriters.dnsRecord,

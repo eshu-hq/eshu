@@ -1,4 +1,11 @@
 {
+  "go/internal/storage/postgres/tfstate/cross_stack_lookup_live_test.go": {
+    "group": "tfstate",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate",
+    "tests": [
+      "TestPostgresCrossStackLookupLiveQueriesAndIndexes"
+    ]
+  },
   "go/internal/storage/postgres/tfstate/drift_nullable_snapshot_live_test.go": {
     "group": "tfstate",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate",

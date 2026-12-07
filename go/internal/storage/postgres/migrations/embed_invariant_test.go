@@ -532,9 +532,12 @@ import (
 // 452 (#12225) adds terraform_provider_declarations and terraform_module_declarations
 // with ingestion_scopes(scope_id) ON DELETE CASCADE and generation-leading indexes for explicit PruneSupersededGenerations pruning (477 = 476 + 1).
 // 453 (#12308) adds content_entities_config_kind_partial_idx (478 = 477 + 1).
+// 454-456 (#12307) add eshu_tfstate_resource_anchor_keys_v1,
+// fact_records_tfstate_resource_anchor_keys_v1_idx, and
+// fact_records_terraform_state_managed_type_idx (481 = 478 + 3).
 const (
-	goldenBootstrapDefinitionsDigest = "cc6ffb979b8c741bf2fc2dc619272fe06cf347630512afc3ee956493910f2967"
-	goldenBootstrapDefinitionsCount  = 478
+	goldenBootstrapDefinitionsDigest = "9516033319bf804bf23671fbcef6f5a7ad442e6e3a55a1ea62593477e3724cc9"
+	goldenBootstrapDefinitionsCount  = 481
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

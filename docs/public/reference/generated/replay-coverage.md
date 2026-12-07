@@ -329,7 +329,7 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `retractable_edge:ALLOWS_EGRESS` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go` |
 | `retractable_edge:ALLOWS_INGRESS` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go` |
 | `retractable_edge:APPLIED_AS` | delta_tombstone | go_test | live-backend-tests | `go/internal/replay/offlinetier/delta_tier_reducer_tfstate_cloud_edge_retract_live_test.go` |
-| `retractable_edge:APPLIED_FROM_MODULE` | delta_tombstone | go_test | go-test-race | `go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_test.go` |
+| `retractable_edge:APPLIED_FROM_MODULE` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_live_test.go` |
 | `retractable_edge:ATLANTIS_DEPENDS_ON` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go` |
 | `retractable_edge:AWS_lambda_function_uses_image` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_cloud_image_edge_retract_live_test.go` |
 | `retractable_edge:BUILT_FROM` | delta_tombstone | go_test | replay-tier | `go/internal/reducer/provenance_replay_tombstone_live_test.go` |
@@ -374,10 +374,10 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `retractable_edge:PROVISIONS_DEPENDENCY_FOR` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go` |
 | `retractable_edge:PUBLISHES` | delta_tombstone | go_test | replay-tier | `go/internal/reducer/provenance_replay_tombstone_live_test.go` |
 | `retractable_edge:QUERIES_TABLE` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go` |
-| `retractable_edge:READS_CLOUD_RESOURCE` | delta_tombstone | go_test | go-test-race | `go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_test.go` |
+| `retractable_edge:READS_CLOUD_RESOURCE` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_live_test.go` |
 | `retractable_edge:READS_CONFIG_FROM` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go` |
 | `retractable_edge:READS_FROM` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go` |
-| `retractable_edge:READS_REMOTE_STATE` | delta_tombstone | go_test | go-test-race | `go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_test.go` |
+| `retractable_edge:READS_REMOTE_STATE` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_live_test.go` |
 | `retractable_edge:RECONCILES_FROM` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_canonical_flux_edge_retract_live_test.go` |
 | `retractable_edge:REFERENCES` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go` |
 | `retractable_edge:REFERENCES_TABLE` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go` |
@@ -388,7 +388,7 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `retractable_edge:RUNS_ON` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go` |
 | `retractable_edge:SATISFIED_BY` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_crossplane_edge_retract_live_test.go` |
 | `retractable_edge:SECRETS_IAM_USES_SERVICE_ACCOUNT` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_secrets_iam_edge_retract_live_test.go` |
-| `retractable_edge:TAG_CORRELATED_WITH` | delta_tombstone | go_test | go-test-race | `go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_test.go` |
+| `retractable_edge:TAG_CORRELATED_WITH` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_live_test.go` |
 | `retractable_edge:TAINT_FLOWS_TO` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go` |
 | `retractable_edge:TARGETS_ENVIRONMENT` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go` |
 | `retractable_edge:TO` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go` |

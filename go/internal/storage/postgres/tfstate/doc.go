@@ -19,10 +19,12 @@
 //     prior-config addresses into per-address drift rows, and
 //     LoadExternalModuleCalls preserves external module metadata
 //     (external_registry, external_git, external_archive, cross_repo_local).
-//   - Cross-stack correlation evidence: CrossStackStore loads bounded active
-//     mode='data' reads, module-prefixed physical-anchor matches,
-//     data.terraform_remote_state backend resolutions, and unredacted tag
-//     observations for reducer/cloud/tfstate Phase 2.
+//   - Cross-stack correlation evidence: CrossStackStore loads bounded,
+//     keyset-paginated active mode='data' reads, module-prefixed physical-anchor
+//     matches, data.terraform_remote_state backend resolutions (state attributes
+//     or literal-only repo HCL fallback), and unredacted tag observations with
+//     snapshot lineage recovered from active terraform_state_snapshot facts for
+//     reducer/cloud/tfstate Phase 2.
 //
 // The loader takes only db.Queryer and fails closed on a nil DB. Three
 // loader methods stay exported because the root AWS runtime-drift consumer

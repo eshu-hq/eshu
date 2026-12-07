@@ -123,8 +123,10 @@ func resolveManagedModuleAnchorTouches(
 	candidates []cloudCandidate,
 	matches []ManagedAnchorStateMatch,
 ) ([]moduleTouch, int) {
-	out := make([]moduleTouch, 0, len(matches))
-	ambiguous := 0
+	touchesBySource := make(map[string]moduleTouch, len(matches))
+	stateToCloud := make(map[string]map[string]struct{}, len(matches))
+	cloudToState := make(map[string]map[string]struct{}, len(candidates))
+
 	for _, match := range matches {
 		modAddr := extractModuleAddress(match.Address, match.ModuleAddress)
 		if modAddr == "" {
@@ -134,6 +136,12 @@ func resolveManagedModuleAnchorTouches(
 		if sourceUID == "" {
 			continue
 		}
+		touchesBySource[sourceUID] = moduleTouch{
+			stateResourceUID: sourceUID,
+			stateScopeID:     match.StateScopeID,
+			lineage:          match.Lineage,
+			moduleAddress:    modAddr,
+		}
 		anchorSet := make(map[string]struct{}, len(match.AnchorHashes))
 		for _, h := range match.AnchorHashes {
 			if h != "" {
@@ -141,7 +149,6 @@ func resolveManagedModuleAnchorTouches(
 			}
 		}
 		resType := strings.ToLower(strings.TrimSpace(match.ResourceType))
-		var matchedTargets []string
 		for _, cand := range candidates {
 			if resType != "" && strings.ToLower(strings.TrimSpace(cand.ResourceType)) != resType {
 				continue
@@ -150,22 +157,41 @@ func resolveManagedModuleAnchorTouches(
 				(match.ResourceID != "" && (match.ResourceID == cand.ResourceID || match.ResourceID == cand.Name)) ||
 				(match.Name != "" && (match.Name == cand.Name || match.Name == cand.ResourceID)) ||
 				hasAnchorOverlap(anchorSet, cand.PhysicalAnchorHashes) {
-				matchedTargets = append(matchedTargets, cand.TargetUID)
+				if stateToCloud[sourceUID] == nil {
+					stateToCloud[sourceUID] = make(map[string]struct{})
+				}
+				stateToCloud[sourceUID][cand.TargetUID] = struct{}{}
+				if cloudToState[cand.TargetUID] == nil {
+					cloudToState[cand.TargetUID] = make(map[string]struct{})
+				}
+				cloudToState[cand.TargetUID][sourceUID] = struct{}{}
 			}
 		}
-		matchedTargets = uniqueSorted(matchedTargets)
-		if len(matchedTargets) > 1 {
+	}
+
+	sourceUIDs := make([]string, 0, len(stateToCloud))
+	for sourceUID := range stateToCloud {
+		sourceUIDs = append(sourceUIDs, sourceUID)
+	}
+	sort.Strings(sourceUIDs)
+
+	out := make([]moduleTouch, 0, len(sourceUIDs))
+	ambiguous := 0
+	for _, sourceUID := range sourceUIDs {
+		targets := stateToCloud[sourceUID]
+		if len(targets) != 1 {
 			ambiguous++
 			continue
 		}
-		if len(matchedTargets) == 1 {
-			out = append(out, moduleTouch{
-				stateResourceUID: sourceUID,
-				stateScopeID:     match.StateScopeID,
-				lineage:          match.Lineage,
-				moduleAddress:    modAddr,
-			})
+		var onlyTarget string
+		for targetUID := range targets {
+			onlyTarget = targetUID
 		}
+		if len(cloudToState[onlyTarget]) != 1 {
+			ambiguous++
+			continue
+		}
+		out = append(out, touchesBySource[sourceUID])
 	}
 	return out, ambiguous
 }
@@ -175,21 +201,32 @@ func buildAppliedFromModuleRows(
 	anchorTouches []moduleTouch,
 	dataMatches []DataCloudStateMatch,
 	extByScope map[string]map[string]ExternalModuleCallMeta,
-) ([]map[string]any, int) {
+) ([]map[string]any, int, int) {
 	touched := make(map[string]moduleTouch)
+	ambiguous := 0
 	for _, matches := range matchesByARN {
-		for _, m := range matches {
-			modAddr := extractModuleAddress(m.Address, "")
-			if modAddr == "" {
-				continue
+		if len(matches) != 1 {
+			for _, m := range matches {
+				if extractModuleAddress(m.Address, "") != "" {
+					ambiguous++
+				}
 			}
-			uid := terraformStateResourceUID(m.StateScopeID, m.Lineage, m.Address)
-			touched[uid] = moduleTouch{
-				stateResourceUID: uid,
-				stateScopeID:     m.StateScopeID,
-				lineage:          m.Lineage,
-				moduleAddress:    modAddr,
-			}
+			continue
+		}
+		m := matches[0]
+		modAddr := extractModuleAddress(m.Address, "")
+		if modAddr == "" {
+			continue
+		}
+		uid := terraformStateResourceUID(m.StateScopeID, m.Lineage, m.Address)
+		if uid == "" {
+			continue
+		}
+		touched[uid] = moduleTouch{
+			stateResourceUID: uid,
+			stateScopeID:     m.StateScopeID,
+			lineage:          m.Lineage,
+			moduleAddress:    modAddr,
 		}
 	}
 	for _, t := range anchorTouches {
@@ -211,9 +248,16 @@ func buildAppliedFromModuleRows(
 		}
 	}
 
-	rows := make([]map[string]any, 0, len(touched))
-	ambiguous := 0
-	for _, item := range touched {
+	keys := make([]string, 0, len(touched))
+	for k := range touched {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	rows := make([]map[string]any, 0, len(keys))
+	unresolved := 0
+	for _, uid := range keys {
+		item := touched[uid]
 		scopeModules := extByScope[item.stateScopeID]
 		meta, hasMeta := scopeModules[item.moduleAddress]
 		if hasMeta && meta.Ambiguous {
@@ -241,6 +285,7 @@ func buildAppliedFromModuleRows(
 			})
 		}
 		if targetUID == "" {
+			unresolved++
 			continue
 		}
 		rows = append(rows, map[string]any{
@@ -251,7 +296,7 @@ func buildAppliedFromModuleRows(
 			"resolution_mode": mode,
 		})
 	}
-	return rows, ambiguous
+	return rows, ambiguous, unresolved
 }
 
 func buildReadsRemoteStateRows(reads []RemoteStateReadEvidence) ([]map[string]any, int, int) {
@@ -343,130 +388,4 @@ func buildTagCorrelatedRows(
 		})
 	}
 	return rows, int(res.MatchedUnambiguous), res.AmbiguousRefused
-}
-
-func resolveStateUID(explicitUID, scopeID, lineage, address string) string {
-	if trimmed := strings.TrimSpace(explicitUID); trimmed != "" {
-		return trimmed
-	}
-	if strings.TrimSpace(scopeID) == "" || strings.TrimSpace(lineage) == "" || strings.TrimSpace(address) == "" {
-		return ""
-	}
-	return terraformStateResourceUID(scopeID, lineage, address)
-}
-
-func extractModuleAddress(resourceAddress, explicit string) string {
-	if trimmed := strings.TrimSpace(explicit); trimmed != "" {
-		return trimmed
-	}
-	addr := strings.TrimSpace(resourceAddress)
-	if !strings.HasPrefix(addr, "module.") {
-		return ""
-	}
-	parts := strings.Split(addr, ".")
-	lastMod := -1
-	for i := 0; i+1 < len(parts); i += 2 {
-		if parts[i] == "module" {
-			lastMod = i + 1
-			continue
-		}
-		break
-	}
-	if lastMod < 1 {
-		return ""
-	}
-	return strings.Join(parts[:lastMod+1], ".")
-}
-
-func collectSourceUIDs(batches ...[]map[string]any) []string {
-	seen := make(map[string]struct{})
-	for _, rows := range batches {
-		for _, r := range rows {
-			if uid, ok := r["source_uid"].(string); ok && uid != "" {
-				seen[uid] = struct{}{}
-			}
-		}
-	}
-	return sortedSetKeys(seen)
-}
-
-func collectTargetUIDs(rows []map[string]any) []string {
-	seen := make(map[string]struct{}, len(rows))
-	for _, r := range rows {
-		if uid, ok := r["target_uid"].(string); ok && uid != "" {
-			seen[uid] = struct{}{}
-		}
-	}
-	return sortedSetKeys(seen)
-}
-
-func filterRowsByEndpointKey(
-	rows []map[string]any,
-	key string,
-	existing map[string]struct{},
-	skipped int,
-) ([]map[string]any, int) {
-	if len(rows) == 0 {
-		return rows, skipped
-	}
-	kept := make([]map[string]any, 0, len(rows))
-	for _, r := range rows {
-		uid, _ := r[key].(string)
-		if _, ok := existing[uid]; !ok {
-			skipped++
-			continue
-		}
-		kept = append(kept, r)
-	}
-	return kept, skipped
-}
-
-func hasAnchorOverlap(set map[string]struct{}, hashes []string) bool {
-	for _, h := range hashes {
-		if _, ok := set[h]; ok {
-			return true
-		}
-	}
-	return false
-}
-
-func sortedSetKeys(m map[string]struct{}) []string {
-	if len(m) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
-}
-
-func uniqueSorted(items []string) []string {
-	if len(items) == 0 {
-		return nil
-	}
-	seen := make(map[string]struct{}, len(items))
-	for _, v := range items {
-		if v != "" {
-			seen[v] = struct{}{}
-		}
-	}
-	return sortedSetKeys(seen)
-}
-
-func slicesCloneStrings(in []string) []string {
-	if len(in) == 0 {
-		return []string{}
-	}
-	out := make([]string, len(in))
-	copy(out, in)
-	return out
-}
-
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }

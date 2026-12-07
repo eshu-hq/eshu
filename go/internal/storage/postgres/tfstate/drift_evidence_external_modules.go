@@ -73,6 +73,15 @@ func (l PostgresDriftEvidenceLoader) LoadExternalModuleCalls(
 	if strings.TrimSpace(anchor.ScopeID) == "" || strings.TrimSpace(anchor.CommitID) == "" {
 		return nil, nil
 	}
+	if l.OverlaidConfig != nil {
+		overlaid, err := l.OverlaidConfig(ctx, anchor.ScopeID, anchor.CommitID)
+		if err != nil {
+			return nil, err
+		}
+		if overlaid.hasModules {
+			return extractExternalModuleCalls(ctx, anchor.RepoID, overlaid.moduleEntries)
+		}
+	}
 	entries, err := l.loadModuleCallEntries(ctx, anchor.ScopeID, anchor.CommitID)
 	if err != nil {
 		return nil, err

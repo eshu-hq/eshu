@@ -165,3 +165,42 @@ func TestExtractExternalModuleCallsMarksDuplicateAddressAmbiguous(t *testing.T) 
 		t.Fatalf("calls = %+v, want single Ambiguous=true entry for conflicting module.app", calls)
 	}
 }
+
+func TestLoadExternalModuleCallsUsesOverlaidConfigWhenSet(t *testing.T) {
+	t.Parallel()
+
+	anchor := tfstatebackend.CommitAnchor{
+		RepoID:      "repo-delta",
+		ScopeID:     "repository:repo-delta",
+		CommitID:    "gen-delta-2",
+		BackendKind: "s3",
+		LocatorHash: "hash-delta",
+	}
+	baseEntries := []moduleCallEntry{
+		{name: "base_mod", source: "./modules/base_mod", path: "main.tf", uid: "mod-base", lineNumber: 2},
+		{name: "app", source: "terraform-aws-modules/autoscaling/aws", path: "modules/base_mod/main.tf", uid: "mod-app-delta", lineNumber: 9},
+	}
+	prefixMap, confMap, err := buildModulePrefixMapFromEntries(context.Background(), baseEntries, nopUnresolvedRecorder{})
+	if err != nil {
+		t.Fatalf("buildModulePrefixMapFromEntries() error = %v", err)
+	}
+
+	loader := PostgresDriftEvidenceLoader{
+		// Deliberately nil DB: delta-active overlay MUST satisfy LoadExternalModuleCalls without falling back.
+		OverlaidConfig: func(ctx context.Context, scopeID, generationID string) (OverlaidConfig, error) {
+			if scopeID != anchor.ScopeID || generationID != anchor.CommitID {
+				t.Fatalf("OverlaidConfig called with (%q, %q), want (%q, %q)", scopeID, generationID, anchor.ScopeID, anchor.CommitID)
+			}
+			overlaid := NewOverlaidConfig(nil, prefixMap, confMap)
+			return overlaid.WithModuleEntries(baseEntries), nil
+		},
+	}
+
+	calls, err := loader.LoadExternalModuleCalls(context.Background(), anchor)
+	if err != nil {
+		t.Fatalf("LoadExternalModuleCalls() error = %v, want nil", err)
+	}
+	if len(calls) != 1 || calls[0].ModuleAddress != "module.base_mod.module.app" || calls[0].ModuleUID != "mod-app-delta" {
+		t.Fatalf("calls = %+v, want [module.base_mod.module.app -> mod-app-delta]", calls)
+	}
+}
