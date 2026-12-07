@@ -32,7 +32,7 @@ func openDNSBoltRunner(t *testing.T) *dnsBoltRunner {
 		dsn = strings.TrimSpace(os.Getenv("ESHU_NEO4J_URI"))
 	}
 	if dsn == "" {
-		t.Skip("ESHU_CYPHER_BOLT_DSN/ESHU_NEO4J_URI not set; skipping live DNS Cypher test")
+		t.Fatalf("ESHU_CYPHER_BOLT_DSN/ESHU_NEO4J_URI must be set when running -tags live_nornicdb_answer_truth")
 	}
 	database := strings.TrimSpace(os.Getenv("ESHU_CYPHER_BOLT_DATABASE"))
 	if database == "" {
