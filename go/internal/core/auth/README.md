@@ -57,10 +57,11 @@ It lives outside `internal/query` because
   generated-mode seed with no existing identity and no
   ESHU_ADMIN_USERNAME/PASSWORD still requires a DEK at seed time so the
   generated credential stays retrievable.
-  Provider-config secret writes, TOTP enrollment, TOTP login verification,
-  and setup-credential verification fail closed at request time until a DEK
-  is configured. A TOTP login attempt without a DEK fails closed as a wrong
-  code (counting toward lockout) and logs one
+  Provider-config secret writes, TOTP enrollment, TOTP login verification
+  and TOTP re-proof on password rotation, and setup-credential verification
+  fail closed at request time until a DEK is configured. A TOTP login
+  attempt or TOTP re-proof on password rotation without a DEK fails closed
+  as a wrong code (counting toward lockout) and logs one
   `local identity totp verification skipped; totp secret keyring not
   configured` warning per attempt; recovery-code login is unaffected.
   DB-backed OIDC/GitHub/SAML provider login cannot resolve sealed provider

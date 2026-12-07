@@ -26,9 +26,10 @@ recent shipped work grouped by feature area.
   OIDC/GitHub/SAML provider login cannot resolve sealed provider secrets
   without the DEK and is disabled — each wired login path logs one
   `auth.<family>.db_providers.keyring_unconfigured` warning — while env-file
-  providers keep working. TOTP enrollment and login-time verification fail
-  closed as well: a TOTP login attempt without the DEK reads as a wrong code
-  (counting toward lockout) while logging one
+  providers keep working. TOTP enrollment, login-time verification, and
+  TOTP re-proof on password rotation fail closed as well: a TOTP login
+  attempt or TOTP re-proof on password rotation without the DEK reads as a
+  wrong code (counting toward lockout) while logging one
   `local identity totp verification skipped; totp secret keyring not
   configured` warning per attempt; recovery-code login is unaffected.
 
