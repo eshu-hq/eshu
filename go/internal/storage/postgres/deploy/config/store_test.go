@@ -106,7 +106,7 @@ func TestStoreListClearsSourceCacheAndHonorsTolerantProviders(t *testing.T) {
 			int64(12),
 			"deploy_config",
 			"RAW_DB_SOURCE_LEAK_MUST_BE_CLEARED",
-			[]byte(`{"config_kind":"secret_reference","provider":"future_12309_kms","key_name":"master","ref_path":"kms/master","source_cache_withheld":true}`),
+			[]byte(`{"config_kind":"secret_reference","provider":"future_12309_kms","key_name":"master","ref_path":"kms/master","source_cache_withheld":true,"password":"LEAK_META_PASSWORD","secret":"LEAK_META_SECRET","token":"LEAK_META_TOKEN","source_cache":"LEAK_META_BODY","content_body":"LEAK_META_CONTENT","Password":"LEAK_MIXED"}`),
 		},
 	}
 
@@ -128,8 +128,31 @@ func TestStoreListClearsSourceCacheAndHonorsTolerantProviders(t *testing.T) {
 	if item.ConfigKind != "secret_reference" {
 		t.Fatalf("item.ConfigKind = %q, want secret_reference", item.ConfigKind)
 	}
-	if got := item.Metadata["provider"]; got != "future_12309_kms" {
-		t.Fatalf("tolerant provider metadata = %v, want future_12309_kms", got)
+	for _, want := range []struct {
+		key string
+		val any
+	}{
+		{"config_kind", "secret_reference"},
+		{"provider", "future_12309_kms"},
+		{"key_name", "master"},
+		{"ref_path", "kms/master"},
+		{"source_cache_withheld", true},
+	} {
+		if got := item.Metadata[want.key]; got != want.val {
+			t.Fatalf("item.Metadata[%q] = %v, want %v", want.key, got, want.val)
+		}
+	}
+	for _, forbidden := range []string{
+		"password",
+		"secret",
+		"token",
+		"source_cache",
+		"content_body",
+		"Password",
+	} {
+		if val, exists := item.Metadata[forbidden]; exists {
+			t.Fatalf("item.Metadata retained forbidden key %q = %v", forbidden, val)
+		}
 	}
 	if len(*recorded) != 1 {
 		t.Fatalf("recorded queries = %d, want 1", len(*recorded))

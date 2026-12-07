@@ -48,12 +48,22 @@ func sanitizeField(val string) string {
 	return trimmed
 }
 
+func matchJasypt(s string) bool {
+	return strings.IndexByte(s, '(') >= 0 && strings.IndexByte(s, ')') >= 0 && jasyptRE.MatchString(s)
+}
+
+func matchAnsibleVault(s string) bool {
+	return (strings.IndexByte(s, '$') >= 0 || strings.IndexByte(s, '!') >= 0) && ansibleVault.MatchString(s)
+}
+
 func hasSecretToken(val string) bool {
 	if val == "" {
 		return false
 	}
-	if jasyptRE.MatchString(val) || ansibleVault.MatchString(val) ||
-		inlineCredRE.MatchString(val) || hasInlineCredentialParam(val) {
+	if matchJasypt(val) || matchAnsibleVault(val) {
+		return true
+	}
+	if strings.IndexByte(val, '=') >= 0 && (inlineCredRE.MatchString(val) || hasInlineCredentialParam(val)) {
 		return true
 	}
 	if containsUserinfoPassword(val) {
@@ -62,7 +72,21 @@ func hasSecretToken(val string) bool {
 	if strings.Contains(val, "-----BEGIN ") {
 		return true
 	}
-	return len(detect.Spans(val)) > 0
+	return mayMatchDetectSpans(val) && len(detect.Spans(val)) > 0
+}
+
+func mayMatchDetectSpans(val string) bool {
+	for i := 0; i < len(val); i++ {
+		if c := val[i]; c >= 0x80 || c == ':' || c == '=' {
+			return true
+		}
+	}
+	if len(val) < 15 {
+		return false
+	}
+	lower := strings.ToLower(val)
+	return strings.Contains(lower, "akia") || strings.Contains(lower, "sk_live_") ||
+		strings.Contains(lower, "xox") || strings.Contains(lower, "-----begin")
 }
 
 func hasInlineCredentialParam(val string) bool {
@@ -223,31 +247,33 @@ func inspectValue(configKey, rawValue string, sourceFormat string) (refs []secre
 
 	secretKey := isSecretKeyName(configKey)
 
-	if ansibleVault.MatchString(trimmed) {
+	if matchAnsibleVault(trimmed) {
 		return []secretRefSpec{{
 			provider: ProviderAnsibleVault,
 			keyName:  fallbackKeyName(configKey, "ansible_vault"),
 		}}, true
 	}
 
-	if jasyptRE.MatchString(trimmed) {
+	if matchJasypt(trimmed) {
 		return []secretRefSpec{{
 			provider: ProviderJasypt,
 			keyName:  fallbackKeyName(configKey, "jasypt"),
 		}}, true
 	}
 
-	if matches := eshuRefRE.FindAllStringSubmatch(trimmed, -1); len(matches) > 0 {
-		for _, m := range matches {
-			provider := m[1]
-			target := m[2]
-			refs = append(refs, secretRefSpec{
-				provider: provider,
-				keyName:  extractLeafKey(target, configKey),
-				refPath:  target,
-			})
+	if strings.Contains(trimmed, "__ESHU_REF_") {
+		if matches := eshuRefRE.FindAllStringSubmatch(trimmed, -1); len(matches) > 0 {
+			for _, m := range matches {
+				provider := m[1]
+				target := m[2]
+				refs = append(refs, secretRefSpec{
+					provider: provider,
+					keyName:  extractLeafKey(target, configKey),
+					refPath:  target,
+				})
+			}
+			return refs, true
 		}
-		return refs, true
 	}
 
 	if hasResidualTemplateSyntax(trimmed) {
@@ -279,17 +305,19 @@ func inspectValue(configKey, rawValue string, sourceFormat string) (refs []secre
 		}
 	}
 
-	if matches := jinjaTokenRE.FindAllStringSubmatch(trimmed, -1); len(matches) > 0 {
-		var anySecretRef bool
-		for _, m := range matches {
-			ident := m[1]
-			if ref, ok := classifyJinjaIdent(ident, configKey, secretKey, sourceFormat); ok {
-				refs = append(refs, ref)
-				anySecretRef = true
+	if strings.Contains(trimmed, "{{") {
+		if matches := jinjaTokenRE.FindAllStringSubmatch(trimmed, -1); len(matches) > 0 {
+			var anySecretRef bool
+			for _, m := range matches {
+				ident := m[1]
+				if ref, ok := classifyJinjaIdent(ident, configKey, secretKey, sourceFormat); ok {
+					refs = append(refs, ref)
+					anySecretRef = true
+				}
 			}
-		}
-		if anySecretRef || secretKey {
-			return refs, true
+			if anySecretRef || secretKey {
+				return refs, true
+			}
 		}
 	}
 

@@ -18,6 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	deployconfig "github.com/eshu-hq/eshu/go/internal/storage/postgres/deploy/config"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -225,7 +226,16 @@ WHERE n.nspname = 'public'
 	}
 }
 
-func explainDeployJSON(t *testing.T, ctx context.Context, db *sql.DB, label, query string, args ...any) map[string]any {
+type explainSummary struct {
+	plan          map[string]any
+	execMs        float64
+	sharedBuffers int64
+	rowsRemoved   int64
+	actualRows    int64
+	nodes         []string
+}
+
+func explainDeployJSON(t *testing.T, ctx context.Context, db *sql.DB, label, query string, args ...any) explainSummary {
 	t.Helper()
 	var raw json.RawMessage
 	if err := db.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+query, args...).Scan(&raw); err != nil {
@@ -240,8 +250,37 @@ func explainDeployJSON(t *testing.T, ctx context.Context, db *sql.DB, label, que
 		t.Fatalf("%s EXPLAIN JSON missing Plan", label)
 	}
 	execMs, _ := docs[0]["Execution Time"].(float64)
-	t.Logf("PG18 EXPLAIN [%s]: exec_ms=%.3f root_node=%v index=%v", label, execMs, plan["Node Type"], plan["Index Name"])
-	return plan
+	hit, _ := plan["Shared Hit Blocks"].(float64)
+	read, _ := plan["Shared Read Blocks"].(float64)
+	actualRows, _ := plan["Actual Rows"].(float64)
+	var rowsRemoved int64
+	var nodes []string
+	walkExplainNodes(plan, func(node map[string]any) {
+		nt, _ := node["Node Type"].(string)
+		idx, _ := node["Index Name"].(string)
+		rel, _ := node["Relation Name"].(string)
+		if idx != "" {
+			nodes = append(nodes, fmt.Sprintf("%s(%s)", nt, idx))
+		} else if rel != "" {
+			nodes = append(nodes, fmt.Sprintf("%s(%s)", nt, rel))
+		} else {
+			nodes = append(nodes, nt)
+		}
+		if rem, ok := node["Rows Removed by Filter"].(float64); ok {
+			rowsRemoved += int64(rem)
+		}
+	})
+	summary := explainSummary{
+		plan:          plan,
+		execMs:        execMs,
+		sharedBuffers: int64(hit) + int64(read),
+		rowsRemoved:   rowsRemoved,
+		actualRows:    int64(actualRows),
+		nodes:         nodes,
+	}
+	t.Logf("PG18 EXPLAIN [%s]: exec_ms=%.3f rows=%d removed=%d buffers=%d plan=%s",
+		label, summary.execMs, summary.actualRows, summary.rowsRemoved, summary.sharedBuffers, strings.Join(summary.nodes, " -> "))
+	return summary
 }
 
 func walkExplainNodes(node map[string]any, visit func(map[string]any)) {
@@ -288,94 +327,171 @@ func assertExplainUsesPartialIndexWithoutSeqScan(t *testing.T, label string, pla
 	}
 }
 
-func TestDeployConfigStoreLiveExplainIndexScan(t *testing.T) {
-	ctx, db, prefix := openDeployConfigLiveDB(t)
-
-	// Seed general Variable rows alongside selective deploy-config rows via set-based
-	// generate_series so ANALYZE exercises content_entities_config_kind_partial_idx
-	// for both global and single-repo LIMIT queries.
+func seedScaledDeployConfigCorpus(t *testing.T, ctx context.Context, db *sql.DB, prefix string, polyglotNoise, javaNoise, deployRows int) {
+	t.Helper()
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO content_entities (
     entity_id, repo_id, relative_path, entity_type, entity_name,
     start_line, end_line, language, source_cache, metadata, indexed_at
 )
 SELECT
-    $1 || 'bg_' || g::text,
-    $1 || 'repo_' || (g % 4)::text,
-    'src/file_' || (g % 20)::text || '.java',
-    'Variable',
-    'var_' || g::text,
-    g,
-    g,
-    'java',
-    '',
-    '{"type":"String"}'::jsonb,
-    NOW()
-FROM generate_series(1, 2000) AS g`,
-		prefix,
-	); err != nil {
-		t.Fatalf("seed background Variable rows: %v", err)
+    $1 || 'poly_' || lpad(g::text, 6, '0'),
+    $1 || 'repo_' || lpad(((g - 1) % 16)::text, 2, '0'),
+    'src/pkg_' || lpad((g % 20)::text, 2, '0') || '/mod_' || (g % 10)::text || '.code',
+    CASE WHEN g % 20 < 7 THEN 'Function' WHEN g % 20 < 11 THEN 'Class' ELSE 'Variable' END,
+    'sym_' || g::text, (g % 500) + 1, (g % 500) + 12,
+    (ARRAY['ansible','dockerfile','go','java','python','typescript'])[1 + ((g - 1) % 6)],
+    '', '{"type":"String"}'::jsonb, NOW()
+FROM generate_series(1, $2) AS g`, prefix, polyglotNoise); err != nil {
+		t.Fatalf("seed polyglot noise rows: %v", err)
 	}
-
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO content_entities (
     entity_id, repo_id, relative_path, entity_type, entity_name,
     start_line, end_line, language, source_cache, metadata, indexed_at
 )
 SELECT
-    $1 || 'cfg_' || lpad((g - 1)::text, 4, '0'),
-    $1 || 'repo_' || ((g - 1) % 4)::text,
-    'conf/file_' || lpad((g - 1)::text, 4, '0') || '.xml',
+    $1 || 'java_' || lpad(g::text, 6, '0'),
+    $1 || 'repo_' || lpad((16 + ((g - 1) % 4))::text, 2, '0'),
+    'src/main/java/com/example/Service_' || (g % 25)::text || '.java',
+    CASE WHEN g % 20 < 7 THEN 'Function' WHEN g % 20 < 11 THEN 'Class' ELSE 'Variable' END,
+    'jvar_' || g::text, (g % 500) + 1, (g % 500) + 12,
+    'java', '', '{"type":"String"}'::jsonb, NOW()
+FROM generate_series(1, $2) AS g`, prefix, javaNoise); err != nil {
+		t.Fatalf("seed java noise rows: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO content_entities (
+    entity_id, repo_id, relative_path, entity_type, entity_name,
+    start_line, end_line, language, source_cache, metadata, indexed_at
+)
+SELECT
+    $1 || 'cfg_' || lpad(g::text, 5, '0'),
+    $1 || 'repo_' || lpad((16 + ((g - 1) % 4))::text, 2, '0'),
+    'conf/file_' || lpad(((g - 1) / 4)::text, 4, '0') || '.xml',
     'Variable',
-    (ARRAY['datasource','jndi_resource','servlet_declaration','secret_reference'])[1 + ((g - 1) % 4)] || ':item_' || lpad((g - 1)::text, 4, '0'),
-    g,
-    g,
-    'deploy_config',
-    '',
+    (ARRAY['datasource','jndi_resource','servlet_declaration','secret_reference'])[1 + (((g - 1) / 4) % 4)] || ':item_' || lpad(g::text, 5, '0'),
+    (g % 200) + 1, (g % 200) + 1, 'deploy_config', '',
     jsonb_build_object(
-        'config_kind', (ARRAY['datasource','jndi_resource','servlet_declaration','secret_reference'])[1 + ((g - 1) % 4)],
+        'config_kind', (ARRAY['datasource','jndi_resource','servlet_declaration','secret_reference'])[1 + (((g - 1) / 4) % 4)],
         'provider', 'vault',
         'host', 'db-' || ((g - 1) % 3)::text || '.internal'
     ),
     NOW()
-FROM generate_series(1, 1600) AS g`,
-		prefix,
-	); err != nil {
+FROM generate_series(1, $2) AS g`, prefix, deployRows); err != nil {
 		t.Fatalf("seed deploy config rows: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, "ANALYZE content_entities"); err != nil {
 		t.Fatalf("ANALYZE content_entities: %v", err)
 	}
+}
 
-	// Unfiltered AllRepos LIMIT 10 must walk content_entities_config_kind_partial_idx
-	// directly in keyset order with zero Sort node.
+func TestDeployConfigStoreLiveExplainIndexScan(t *testing.T) {
+	ctx, db, prefix := openDeployConfigLiveDB(t)
+	seedScaledDeployConfigCorpus(t, ctx, db, prefix, 16000, 4000, 2000)
+
 	qAll, aAll := deployconfig.BuildListQueryForTest(deployconfig.Filter{
 		AllowAllRepos: true,
-		Limit:         10,
+		Limit:         50,
 	})
-	planAll := explainDeployJSON(t, ctx, db, "unfiltered_all_repos", qAll, aAll...)
-	assertExplainUsesPartialIndexWithoutSeqScan(t, "unfiltered_all_repos", planAll, true)
+	sumAll := explainDeployJSON(t, ctx, db, "unfiltered_all_repos", qAll, aAll...)
+	assertExplainUsesPartialIndexWithoutSeqScan(t, "unfiltered_all_repos", sumAll.plan, true)
+	if sumAll.actualRows != 51 {
+		t.Fatalf("unfiltered_all_repos actualRows = %d, want 51 (LIMIT 50 + 1)", sumAll.actualRows)
+	}
 
-	// Single-repo unfiltered query also walks the leading (repo_id, relative_path, start_line, entity_id) order without Sort.
 	qSingle, aSingle := deployconfig.BuildListQueryForTest(deployconfig.Filter{
-		RepoIDs: []string{prefix + "repo_0"},
-		Limit:   10,
+		RepoIDs: []string{prefix + "repo_17"},
+		Limit:   50,
 	})
-	planSingle := explainDeployJSON(t, ctx, db, "single_repo_unfiltered", qSingle, aSingle...)
-	assertExplainUsesPartialIndexWithoutSeqScan(t, "single_repo_unfiltered", planSingle, true)
+	sumSingle := explainDeployJSON(t, ctx, db, "single_repo_unfiltered", qSingle, aSingle...)
+	assertExplainUsesPartialIndexWithoutSeqScan(t, "single_repo_unfiltered", sumSingle.plan, true)
+	if sumSingle.actualRows != 51 {
+		t.Fatalf("single_repo_unfiltered actualRows = %d, want 51 (LIMIT 50 + 1)", sumSingle.actualRows)
+	}
 
-	// Multi-repo + keyset cursor continuation + config_kind filter must use the partial index without Seq Scan.
 	qMulti, aMulti := deployconfig.BuildListQueryForTest(deployconfig.Filter{
-		RepoIDs:    []string{prefix + "repo_0", prefix + "repo_2"},
+		RepoIDs:    []string{prefix + "repo_16", prefix + "repo_18"},
 		ConfigKind: "datasource",
-		Limit:      10,
+		Limit:      50,
 		After: &deployconfig.Cursor{
-			RepoID:       prefix + "repo_0",
+			RepoID:       prefix + "repo_16",
 			RelativePath: "conf/file_0000.xml",
 			StartLine:    1,
-			EntityID:     prefix + "cfg_0000",
+			EntityID:     prefix + "cfg_00001",
 		},
 	})
-	planMulti := explainDeployJSON(t, ctx, db, "multi_repo_cursor_config_kind", qMulti, aMulti...)
-	assertExplainUsesPartialIndexWithoutSeqScan(t, "multi_repo_cursor_config_kind", planMulti, false)
+	sumMulti := explainDeployJSON(t, ctx, db, "multi_repo_cursor_config_kind", qMulti, aMulti...)
+	assertExplainUsesPartialIndexWithoutSeqScan(t, "multi_repo_cursor_config_kind", sumMulti.plan, false)
+	if sumMulti.actualRows != 51 {
+		t.Fatalf("multi_repo_cursor_config_kind actualRows = %d, want 51 (LIMIT 50 + 1)", sumMulti.actualRows)
+	}
+}
+
+func TestDeployConfigStoreLiveBeforeAfterIndexBenefit(t *testing.T) {
+	ctx, db, prefix := openDeployConfigLiveDB(t)
+	seedScaledDeployConfigCorpus(t, ctx, db, prefix, 16000, 4000, 1200)
+
+	qAll, aAll := deployconfig.BuildListQueryForTest(deployconfig.Filter{
+		AllowAllRepos: true,
+		Limit:         50,
+	})
+	qSingle, aSingle := deployconfig.BuildListQueryForTest(deployconfig.Filter{
+		RepoIDs: []string{prefix + "repo_17"},
+		Limit:   50,
+	})
+
+	if _, err := db.ExecContext(ctx, "DROP INDEX IF EXISTS content_entities_config_kind_partial_idx"); err != nil {
+		t.Fatalf("drop partial index for BEFORE proof: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "ANALYZE content_entities"); err != nil {
+		t.Fatalf("ANALYZE BEFORE: %v", err)
+	}
+
+	// Warmup + measure BEFORE (index absent).
+	_ = explainDeployJSON(t, ctx, db, "before_warmup_all", qAll, aAll...)
+	beforeAll := explainDeployJSON(t, ctx, db, "before_unfiltered_all_repos", qAll, aAll...)
+	beforeSingle := explainDeployJSON(t, ctx, db, "before_single_repo_unfiltered", qSingle, aSingle...)
+	if beforeAll.actualRows != 51 || beforeSingle.actualRows != 51 {
+		t.Fatalf("BEFORE row counts = (%d, %d), want (51, 51)", beforeAll.actualRows, beforeSingle.actualRows)
+	}
+	if beforeAll.rowsRemoved == 0 {
+		t.Fatalf("BEFORE unfiltered_all_repos filtered 0 rows; corpus failed to exercise pre-index scan cost")
+	}
+
+	// Recreate via embedded migration 452 SQL and verify AFTER plan, buffer drop, and latency drop.
+	var migSQL string
+	for _, def := range migrations.BootstrapDefinitions() {
+		if def.Name == "content_entities_config_kind_partial_idx" {
+			migSQL = def.SQL
+			break
+		}
+	}
+	if migSQL == "" {
+		t.Fatal("missing embedded migration content_entities_config_kind_partial_idx")
+	}
+	if _, err := db.ExecContext(ctx, migSQL); err != nil {
+		t.Fatalf("recreate partial index via migration 452: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "ANALYZE content_entities"); err != nil {
+		t.Fatalf("ANALYZE AFTER: %v", err)
+	}
+
+	_ = explainDeployJSON(t, ctx, db, "after_warmup_all", qAll, aAll...)
+	afterAll := explainDeployJSON(t, ctx, db, "after_unfiltered_all_repos", qAll, aAll...)
+	afterSingle := explainDeployJSON(t, ctx, db, "after_single_repo_unfiltered", qSingle, aSingle...)
+
+	assertExplainUsesPartialIndexWithoutSeqScan(t, "after_unfiltered_all_repos", afterAll.plan, true)
+	assertExplainUsesPartialIndexWithoutSeqScan(t, "after_single_repo_unfiltered", afterSingle.plan, true)
+	if afterAll.actualRows != 51 || afterSingle.actualRows != 51 {
+		t.Fatalf("AFTER row counts = (%d, %d), want (51, 51)", afterAll.actualRows, afterSingle.actualRows)
+	}
+	if afterAll.sharedBuffers >= beforeAll.sharedBuffers || afterSingle.sharedBuffers >= beforeSingle.sharedBuffers {
+		t.Fatalf("expected buffer reduction with partial index: all=%d->%d single=%d->%d",
+			beforeAll.sharedBuffers, afterAll.sharedBuffers, beforeSingle.sharedBuffers, afterSingle.sharedBuffers)
+	}
+	if afterAll.execMs >= beforeAll.execMs {
+		t.Fatalf("expected latency reduction on unfiltered_all_repos: before=%.3fms after=%.3fms",
+			beforeAll.execMs, afterAll.execMs)
+	}
 }

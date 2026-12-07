@@ -10,6 +10,7 @@ func TestDeployConfigPathAdmissionAndPrecedence(t *testing.T) {
 
 	positive := []string{
 		"WEB-INF/web.xml",
+		"WEB-INF/web.xml/.",
 		"src/main/webapp/WEB-INF/web.xml",
 		"src/main/webapp/WEB-INF/web-prod.xml",
 		"app/web-inf/web-local.xml",
@@ -108,5 +109,38 @@ func TestDeployConfigPathAdmissionAndPrecedence(t *testing.T) {
 		if def, ok := registry.LookupByPath(path); ok {
 			t.Errorf("LookupByPath(%q) unexpectedly admitted as %q", path, def.ParserKey)
 		}
+	}
+}
+
+// BenchmarkRegistryLookupNonDeployConfig measures LookupByPath cost for common
+// non-deploy-config source and config paths so deploy_config dispatch stays O(1)
+// with zero regression on unrelated files.
+func BenchmarkRegistryLookupNonDeployConfig(b *testing.B) {
+	registry := DefaultRegistry()
+	cases := []struct {
+		name      string
+		path      string
+		parserKey string
+	}{
+		{name: "go_source", path: "go/internal/parser/engine.go", parserKey: "go"},
+		{name: "java_source", path: "src/main/java/com/example/orders/OrderService.java", parserKey: "java"},
+		{name: "yaml_config", path: "deploy/helm/eshu/values.yaml", parserKey: "yaml"},
+	}
+
+	for _, tc := range cases {
+		b.Run(tc.name, func(b *testing.B) {
+			def, ok := registry.LookupByPath(tc.path)
+			if !ok || def.ParserKey != tc.parserKey {
+				b.Fatalf("LookupByPath(%q) = %q (ok=%v), want %q", tc.path, def.ParserKey, ok, tc.parserKey)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for b.Loop() {
+				got, found := registry.LookupByPath(tc.path)
+				if !found || got.ParserKey != tc.parserKey {
+					b.Fatalf("LookupByPath(%q) = %q (ok=%v)", tc.path, got.ParserKey, found)
+				}
+			}
+		})
 	}
 }

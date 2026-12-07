@@ -150,7 +150,29 @@ func deployConfigPathDispatch() PathDispatch {
 	}
 }
 
+func hasDeployConfigSuffix(trimmed string) bool {
+	return hasFoldSuffix(trimmed, ".xml") ||
+		hasFoldSuffix(trimmed, ".properties") ||
+		hasFoldSuffix(trimmed, ".j2") ||
+		hasFoldSuffix(trimmed, ".jinja") ||
+		hasFoldSuffix(trimmed, ".jinja2")
+}
+
+func hasFoldSuffix(s, suffix string) bool {
+	return len(s) >= len(suffix) && strings.EqualFold(s[len(s)-len(suffix):], suffix)
+}
+
 func isDeployConfigPath(rawPath string) bool {
+	trimmed := strings.TrimRight(rawPath, "/\\")
+	if trimmed == "" {
+		return false
+	}
+	// Fast path: non-deploy extensions (.go, .java, .yaml, ...) cannot match
+	// unless a trailing "."/".." segment changes the basename under path.Clean.
+	if trimmed[len(trimmed)-1] != '.' && !hasDeployConfigSuffix(trimmed) {
+		return false
+	}
+
 	cleaned := strings.ToLower(posixpath.Clean(strings.ReplaceAll(rawPath, "\\", "/")))
 	base := posixpath.Base(cleaned)
 	if base == "" || base == "." || base == "/" {
