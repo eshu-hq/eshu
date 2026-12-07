@@ -26,6 +26,7 @@ filesystems; a real read of a correctly spelled docs-set path remains guarded.
 | `validate.go` | `(*Registry).Validate` — script (command + test_command) + workflow existence checks, plus literal-trigger existence ([#6055](https://github.com/eshu-hq/eshu/issues/6055)) |
 | `globtrigger.go` | `trackedPaths` + `checkGlobTriggerResolves`, called from `Validate` — a glob trigger must select at least one tracked path, or it can never select its gate ([#6159](https://github.com/eshu-hq/eshu/issues/6159)) |
 | `drift.go` | `DriftCheck` — `.pre-commit-config.yaml` / `.github/workflows` lockstep ([#4220](https://github.com/eshu-hq/eshu/issues/4220)), plus `ci.job` check-name resolution ([#5010](https://github.com/eshu-hq/eshu/issues/5010)) |
+| `docsclienvrefs.go` | `checkDocsCLIEnvRefsStep`, called from `DriftCheck` — the decoded `jobs.gate` step running `scripts/verify-docs-cli-env-refs.sh` in `static-contract-gates.yml` must exist exactly once with no `continue-on-error`/`if` key on the step or the job and the job `if` equal to the plan selector; parsed structure only, never line spellings ([#12118](https://github.com/eshu-hq/eshu/issues/12118)) |
 | `requiredworkflow.go` | trusted required-status publisher validation: trigger, source workflow, permissions, checkout, and status command |
 | `requiredworkflow_concurrency.go` | serialized per-head publisher concurrency contract |
 | `requiredworkflow_triggers.go` | trusted workflow trigger and source-workflow validation |

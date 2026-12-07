@@ -35,61 +35,22 @@ check_docs_cli_env_refs_trigger_parity() {
   # going dark while the registry still claims a runner.
   require "docs-cli-env-refs CI step" "bash scripts/verify-docs-cli-env-refs.sh" "${static_contract_workflow}"
 
-  # The substring pin above is still neuterable at the step level:
-  # `continue-on-error: true` (or an `if:` guard) on this step leaves this
-  # suite and verify-ci-gates-registry.sh green while the gate goes
-  # effectively optional -- the registry keeps claiming a blocking runner
-  # that CI no longer enforces. So the step block itself must be
-  # un-neutered: no `continue-on-error`, no `if:` that could skip it.
-  # Scoped to this step's block because other steps (cache save,
-  # private-identifiers setup) carry legitimate `if:` guards -- a file-wide
-  # ban would be wrong. Step entries sit at six-space `- ` indent with their
-  # keys at eight spaces, so the next `^      - ` line ends the block; the
-  # eight-space key match also keeps commented-out lines from counting,
-  # the same live-code rule `require` enforces.
-  local step_block
-  step_block="$(awk '/^      - name: Verify docs CLI\/env refs gate$/{flag=1; print; next} /^      - /{flag=0} flag' "${static_contract_workflow}")"
-  [[ -n "${step_block}" ]] || fail "missing docs-cli-env-refs step block in ${static_contract_workflow}"
-  printf '%s\n' "${step_block}" |
-    rg '^        run: bash scripts/verify-docs-cli-env-refs\.sh$' >/dev/null ||
-    fail "docs-cli-env-refs step block does not run the gate script"
-  # YAML keys may be quoted ('if', "continue-on-error") and may carry a
-  # space before the colon; GitHub honors all of those spellings, so the
-  # guard must match the key loosely and not just the bare `key:` form.
-  if printf '%s\n' "${step_block}" | rg --quiet "^        [\"']?continue-on-error[\"']?[[:space:]]*:"; then
-    fail "docs-cli-env-refs CI step must not set continue-on-error: a failing gate would stay green while the registry claims a blocking runner"
-  fi
-  if printf '%s\n' "${step_block}" | rg --quiet "^        [\"']?if[\"']?[[:space:]]*:"; then
-    fail "docs-cli-env-refs CI step must not carry an if: guard: a skipped gate would stay green while the registry claims a blocking runner"
-  fi
-
-  # The step block is only half the job: a job-level `continue-on-error` or
-  # `if:` on the `gate` job neuters the same gate the same dark way, and the
-  # step check above (eight-space keys) cannot see four-space job keys. So
-  # the gate job block itself must be un-neutered too. Scoped to the `gate`
-  # job block because other jobs may carry their own legitimate guards, and
-  # the eight-space step `if:` guards inside this job (cache save,
-  # private-identifiers setup) sit deeper than the four-space job-key match.
-  local gate_job_block job_if_lines job_if_count
-  gate_job_block="$(awk '/^  gate:$/{flag=1; print; next} /^  [A-Za-z0-9_-]+:/{flag=0} flag' "${static_contract_workflow}")"
-  [[ -n "${gate_job_block}" ]] || fail "missing gate job block in ${static_contract_workflow}"
-  if printf '%s\n' "${gate_job_block}" | rg --quiet "^    [\"']?continue-on-error[\"']?[[:space:]]*:"; then
-    fail "Product Contract Gates gate job must not set job-level continue-on-error: a failing gate would stay green while the registry claims a blocking runner"
-  fi
-  # The gate job legitimately carries one job-level `if:` today -- the
-  # plan-based selector `if: ${{ github.event_name != 'pull_request' || ... }}`
-  # (workflow line 57) -- so the key cannot be banned outright. Pin its exact
-  # condition instead: exactly one four-space `if:` key whose whole line is
-  # the legitimate selector; a neutered `if: ${{ false }}` (or a deleted or
-  # second guard) fails here.
-  job_if_lines="$(printf '%s\n' "${gate_job_block}" | rg "^    [\"']?if[\"']?[[:space:]]*:" || true)"
-  [[ -n "${job_if_lines}" ]] || fail "Product Contract Gates gate job lost its plan-selector if: guard in ${static_contract_workflow}"
-  job_if_count="$(printf '%s\n' "${job_if_lines}" | rg --count "^    [\"']?if[\"']?[[:space:]]*:" || true)"
-  (( job_if_count == 1 )) || fail "Product Contract Gates gate job must carry exactly one job-level if: guard (found ${job_if_count})"
-  local expected_gate_job_if="    if: \${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'gate') }}"
-  printf '%s\n' "${job_if_lines}" |
-    rg --fixed-strings --line-regexp -- "${expected_gate_job_if}" >/dev/null ||
-    fail "Product Contract Gates gate job if: guard is not the plan selector; a changed guard can skip the gate while the registry claims a blocking runner"
+  # The substring pin above is neuterable: a decoded continue-on-error or
+  # if key on this step (or on the gate job) keeps the text present while CI
+  # stops enforcing it. That half is NOT asserted here. Two rounds of
+  # line-regex guards in this file were bypassed by YAML spellings that
+  # decode to the same keys -- unicode-escaped quoted keys
+  # ("continue-on-\u0065rror", "\u0069f") and the explicit ? key form --
+  # while a real parser accepted the neutering (#12118). The decoded
+  # assertion lives in the Go validator instead:
+  # checkDocsCLIEnvRefsStep (go/internal/cigates/docsclienvrefs.go, drift
+  # check 18) parses the workflow and requires exactly one jobs.gate step
+  # running the gate script with no continue-on-error/if key on the step,
+  # no continue-on-error key on the job, and the job if equal to the plan
+  # selector. Both this suite's live validate step below and
+  # scripts/verify-ci-gates-registry.sh run it via
+  # `ci-gates validate --drift`, so both verify paths enforce it. Do not
+  # re-add spelling regexes here; extend the decoded check.
 
   # The inputs are READ OUT OF the registry gate above rather than restated
   # here. A hand-maintained copy only ever proves the pairs someone remembered

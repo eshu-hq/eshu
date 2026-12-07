@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package cigates_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/cigates"
+)
+
+// docsCLIWorkflowClean is the smallest static-contract-gates.yml shape that
+// satisfies the decoded docs-cli-env-refs contract: the gate job carries only
+// the plan-selector `if`, and exactly one step runs the gate script with no
+// guard keys. The second step keeps a legitimate `if:` so every mutant below
+// proves the ban is scoped to the gate step, not file-wide.
+const docsCLIWorkflowClean = `name: Static Contract Gates
+on: [push]
+jobs:
+  gate:
+    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'gate') }}
+    name: Product Contract Gates
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify docs CLI/env refs gate
+        run: bash scripts/verify-docs-cli-env-refs.sh
+      - name: Save static-contract cache
+        if: ${{ github.event_name == 'push' }}
+        run: echo ok
+`
+
+const (
+	docsCLIRunLine  = "        run: bash scripts/verify-docs-cli-env-refs.sh\n"
+	docsCLIJobIf    = "    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'gate') }}\n"
+	docsCLIJobName  = "    name: Product Contract Gates\n"
+	docsCLIStepHead = "      - name: Verify docs CLI/env refs gate\n" + docsCLIRunLine
+)
+
+// docsCLIStaticErrors returns only the DriftCheck errors raised by the
+// decoded docs-cli-env-refs step check, so a fixture can stay minimal without
+// every sibling drift check having to pass on it.
+func docsCLIStaticErrors(errs []error) []string {
+	var got []string
+	for _, err := range errs {
+		if msg := err.Error(); strings.Contains(msg, "docs-cli-env-refs static-contract") {
+			got = append(got, msg)
+		}
+	}
+	return got
+}
+
+// buildDocsCLIRepo writes a hermetic repo whose only workflow is
+// static-contract-gates.yml with the given content.
+func buildDocsCLIRepo(t *testing.T, workflow string) string {
+	t.Helper()
+	root := t.TempDir()
+	wfDir := filepath.Join(root, ".github", "workflows")
+	if err := os.MkdirAll(wfDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".pre-commit-config.yaml"),
+		[]byte(minimalPreCommit("docs-cli-env-refs")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wfDir, "static-contract-gates.yml"),
+		[]byte(workflow), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+// docsCLIRegistry builds the one-gate registry that arms the decoded check.
+func docsCLIRegistry() *cigates.Registry {
+	gate := gateWith("docs-cli-env-refs", "docs-cli-env-refs", "static-contract-gates.yml")
+	gate.CI.Job = "Product Contract Gates"
+	return minimalReg([]cigates.Gate{gate}, nil, nil)
+}
+
+// TestCheckDocsCLIEnvRefsStepDecoded pins the #12118 round-4 contract: the
+// guards assert on the DECODED workflow, so every YAML spelling that decodes
+// to a neutering key fails — unicode-escaped quoted keys, the explicit
+// `? key` form, flow mappings, folded keys — not just the bare `key:` form
+// the retired shell regexes matched. Key PRESENCE is the violation: a
+// `continue-on-error: false` still fails, because the registry claims a
+// blocking runner with no such key at all.
+func TestCheckDocsCLIEnvRefsStepDecoded(t *testing.T) {
+	t.Parallel()
+
+	afterRun := func(extra string) string {
+		return strings.Replace(docsCLIWorkflowClean, docsCLIRunLine, docsCLIRunLine+extra, 1)
+	}
+	afterJobName := func(extra string) string {
+		return strings.Replace(docsCLIWorkflowClean, docsCLIJobName, docsCLIJobName+extra, 1)
+	}
+
+	tests := []struct {
+		name     string
+		workflow string
+		wantErr  bool
+	}{
+		{name: "clean", workflow: docsCLIWorkflowClean},
+		{name: "step continue-on-error plain", workflow: afterRun("        continue-on-error: true\n"), wantErr: true},
+		{name: "step continue-on-error false still banned", workflow: afterRun("        continue-on-error: false\n"), wantErr: true},
+		{name: "step continue-on-error double-quoted key", workflow: afterRun("        \"continue-on-error\": true\n"), wantErr: true},
+		{name: "step continue-on-error single-quoted key", workflow: afterRun("        'continue-on-error': true\n"), wantErr: true},
+		{name: "step continue-on-error space before colon", workflow: afterRun("        continue-on-error : true\n"), wantErr: true},
+		{name: "step continue-on-error unicode-escaped key", workflow: afterRun("        \"continue-on-\\u0065rror\": true\n"), wantErr: true},
+		{name: "step continue-on-error case variant key", workflow: afterRun("        Continue-On-Error: true\n"), wantErr: true},
+		{name: "step continue-on-error explicit key", workflow: afterRun("        ? continue-on-error\n        : true\n"), wantErr: true},
+		{name: "step continue-on-error folded key", workflow: afterRun("        \"continue-on-\\\n          error\": true\n"), wantErr: true},
+		{name: "step if plain", workflow: afterRun("        if: ${{ false }}\n"), wantErr: true},
+		{name: "step if unicode-escaped key", workflow: afterRun("        \"\\u0069f\": ${{ false }}\n"), wantErr: true},
+		{name: "step if quoted key", workflow: afterRun("        'if': ${{ false }}\n"), wantErr: true},
+		{name: "step flow mapping with continue-on-error", workflow: strings.Replace(docsCLIWorkflowClean, docsCLIStepHead,
+			"      - {name: \"Verify docs CLI/env refs gate\", run: \"bash scripts/verify-docs-cli-env-refs.sh\", continue-on-error: true}\n", 1), wantErr: true},
+		{name: "step duplicate run key", workflow: afterRun("        run: echo neutered\n"), wantErr: true},
+		{name: "step removed", workflow: strings.Replace(docsCLIWorkflowClean, docsCLIStepHead, "", 1), wantErr: true},
+		{name: "step renamed", workflow: strings.Replace(docsCLIWorkflowClean,
+			"      - name: Verify docs CLI/env refs gate\n", "      - name: Verify docs references\n", 1), wantErr: true},
+		{name: "step run changed", workflow: strings.Replace(docsCLIWorkflowClean, docsCLIRunLine, "        run: echo ok\n", 1), wantErr: true},
+		{name: "job continue-on-error plain", workflow: afterJobName("    continue-on-error: true\n"), wantErr: true},
+		{name: "job continue-on-error unicode-escaped key", workflow: afterJobName("    \"continue-on-\\u0065rror\": \"true\"\n"), wantErr: true},
+		{name: "job if neutered", workflow: strings.Replace(docsCLIWorkflowClean, docsCLIJobIf, "    if: ${{ false }}\n", 1), wantErr: true},
+		{name: "job if removed", workflow: strings.Replace(docsCLIWorkflowClean, docsCLIJobIf, "", 1), wantErr: true},
+		{name: "job if block scalar false", workflow: strings.Replace(docsCLIWorkflowClean, docsCLIJobIf, "    if: >-\n      ${{ false }}\n", 1), wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			root := buildDocsCLIRepo(t, tt.workflow)
+			got := docsCLIStaticErrors(cigates.DriftCheck(root, docsCLIRegistry()))
+			if tt.wantErr && len(got) == 0 {
+				t.Fatalf("mutant %q: got no docs-cli-env-refs error, want one", tt.name)
+			}
+			if !tt.wantErr && len(got) != 0 {
+				t.Fatalf("clean fixture: got %d docs-cli-env-refs errors, want 0:\n%s",
+					len(got), strings.Join(got, "\n"))
+			}
+		})
+	}
+}
+
+// TestCheckDocsCLIEnvRefsStepSkipsWithoutGate proves synthetic drift fixtures
+// stay untouched: with no docs-cli-env-refs gate in the registry the decoded
+// check does not read the workflow at all, even a neutered one.
+func TestCheckDocsCLIEnvRefsStepSkipsWithoutGate(t *testing.T) {
+	t.Parallel()
+
+	neutered := strings.Replace(docsCLIWorkflowClean, docsCLIRunLine,
+		docsCLIRunLine+"        continue-on-error: true\n", 1)
+	root := buildDocsCLIRepo(t, neutered)
+	reg := minimalReg([]cigates.Gate{gateWith("other-gate", "other-gate", "static-contract-gates.yml")}, nil, nil)
+
+	if got := docsCLIStaticErrors(cigates.DriftCheck(root, reg)); len(got) != 0 {
+		t.Fatalf("registry without the gate: got %d errors, want 0:\n%s", len(got), strings.Join(got, "\n"))
+	}
+}
+
+// TestCheckDocsCLIEnvRefsStepCommittedWorkflow is the live GREEN proof: the
+// committed static-contract-gates.yml satisfies the decoded contract today.
+func TestCheckDocsCLIEnvRefsStepCommittedWorkflow(t *testing.T) {
+	t.Parallel()
+
+	repoRoot := filepath.Join("..", "..", "..")
+	reg := mustLoadCommittedRegistryForPrewarmTest(t, repoRoot)
+	if got := docsCLIStaticErrors(cigates.DriftCheck(repoRoot, reg)); len(got) != 0 {
+		t.Fatalf("committed workflow: got %d errors, want 0:\n%s", len(got), strings.Join(got, "\n"))
+	}
+}

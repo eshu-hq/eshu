@@ -119,6 +119,15 @@
 // selected check is one the workflow starts (ownerrowtriggers.go). There is no
 // exception list.
 //
+// DriftCheck also pins the docs-cli-env-refs CI step in the decoded
+// static-contract workflow (docsclienvrefs.go, #12118): exactly one
+// jobs.gate step runs the gate script, that step carries no
+// continue-on-error and no `if` key, and the job carries no
+// continue-on-error key with its one `if` equal to the plan selector. The
+// assertion reads the parsed structure, never line spellings, because two
+// rounds of spelling guards were bypassed by YAML forms that decode to the
+// same neutering keys.
+//
 // That last part is not read out of the workflow's text -- it is observed.
 // EvaluatePublisher runs the publisher step's own shell under bash with `gh`
 // replaced by a recorder, once per exit code, and the contract is asserted
