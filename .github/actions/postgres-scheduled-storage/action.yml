@@ -139,6 +139,8 @@ runs:
         ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DISPOSABLE: "1"
         ESHU_TEST_WORKLOAD_PROBE_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
         ESHU_TEST_WORKLOAD_PROBE_POSTGRES_DISPOSABLE: "1"
+        ESHU_TEST_DELTA_UNION_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+        ESHU_TEST_DELTA_UNION_POSTGRES_DISPOSABLE: "1"
       shell: bash
       run: |
         set -euo pipefail
