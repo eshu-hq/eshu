@@ -147,14 +147,16 @@ func decodeYAMLDocuments(
 	options Options,
 ) ([]any, []*yamlv3.Node, map[string]any, bool, error) {
 	excluded := ansible.IsExcludedYAMLPath(path)
-	hasTemplating := hasYAMLTemplatingOrTab(source)
+	hasTemplating := hasYAMLTemplating(source)
+	hasTab := bytes.IndexByte(source, '\t') >= 0
+	sanitizedOnFirstPass := excluded && hasTemplating
 
 	var (
 		documents     []any
 		documentNodes []*yamlv3.Node
 		err           error
 	)
-	if excluded && hasTemplating {
+	if sanitizedOnFirstPass {
 		documents, documentNodes, err = decodeDocumentsWithNodes(SanitizeTemplating(string(source)))
 	} else {
 		documents, documentNodes, err = decodeDocumentsWithNodes(string(source))
@@ -165,11 +167,10 @@ func decodeYAMLDocuments(
 			if result := ansible.ExtractFromJinjaSource(path, source, original); result.Handled {
 				return nil, nil, applyAnsibleResult(payload, source, original, options, result), true, nil
 			}
-			if hasTemplating {
-				raw := string(source)
-				if sanitized := SanitizeTemplating(raw); sanitized != raw {
-					documents, documentNodes, err = decodeDocumentsWithNodes(sanitized)
-				}
+		}
+		if !sanitizedOnFirstPass && (hasTemplating || hasTab) {
+			if sanitized, changed := sanitizeTemplating(string(source), true); changed {
+				documents, documentNodes, err = decodeDocumentsWithNodes(sanitized)
 			}
 		}
 		if err != nil {
@@ -183,8 +184,7 @@ func decodeYAMLDocuments(
 			return nil, nil, applyAnsibleResult(payload, source, original, options, result), true, nil
 		}
 		if hasTemplating {
-			raw := string(source)
-			if sanitized := SanitizeTemplating(raw); sanitized != raw {
+			if sanitized, changed := sanitizeTemplating(string(source), false); changed {
 				if sanitizedDocs, sanitizedNodes, sanitizedErr := decodeDocumentsWithNodes(sanitized); sanitizedErr == nil {
 					documents, documentNodes = sanitizedDocs, sanitizedNodes
 				}
@@ -194,9 +194,8 @@ func decodeYAMLDocuments(
 	return documents, documentNodes, nil, false, nil
 }
 
-func hasYAMLTemplatingOrTab(source []byte) bool {
-	return bytes.IndexByte(source, '\t') >= 0 ||
-		bytes.Contains(source, []byte("{{")) ||
+func hasYAMLTemplating(source []byte) bool {
+	return bytes.Contains(source, []byte("{{")) ||
 		bytes.Contains(source, []byte("{%")) ||
 		bytes.Contains(source, []byte("{#"))
 }

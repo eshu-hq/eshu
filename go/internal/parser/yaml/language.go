@@ -125,9 +125,11 @@ func Parse(
 		return out, nil
 	}
 
-	// Decode YAML once and share the resulting *yamlv3.Node roots across
+	// Decode standard YAML once (including files containing literal tabs or
+	// quoted template strings) and share the resulting *yamlv3.Node roots across
 	// Ansible classification, Stack resolution, and CloudFormation position
-	// attribution without paying for a second decode pass on non-Ansible YAML.
+	// attribution. Only files that fail standard YAML decoding or contain
+	// unquoted templating directives/expressions retry with template sanitization.
 	documents, documentNodes, ansibleOut, handled, err := decodeYAMLDocuments(payload, path, source, original, options)
 	if err != nil {
 		return nil, fmt.Errorf("parse yaml file %q: %w", path, err)
@@ -439,23 +441,39 @@ func decodeDocumentsWithNodes(source string) ([]any, []*yamlv3.Node, error) {
 // SanitizeTemplating removes or quotes common templating forms that would
 // otherwise prevent YAML decoding without evaluating those templates.
 func SanitizeTemplating(source string) string {
+	sanitized, _ := sanitizeTemplating(source, true)
+	return sanitized
+}
+
+func sanitizeTemplating(source string, expandTabs bool) (string, bool) {
 	lines := strings.Split(source, "\n")
 	sanitized := make([]string, 0, len(lines))
+	changed := false
 	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "{%") || strings.HasPrefix(trimmed, "{#") {
+			changed = true
 			continue
 		}
 		replaced := line
 		if prefix, expr, suffix, ok := splitTemplatedMapping(line); ok {
 			replaced = prefix + `"` + expr + `"` + suffix
+			changed = true
 		}
 		if prefix, expr, suffix, ok := splitTemplatedSequence(replaced); ok {
 			replaced = prefix + `"` + expr + `"` + suffix
+			changed = true
 		}
-		sanitized = append(sanitized, strings.ReplaceAll(replaced, "\t", "  "))
+		if expandTabs && strings.ContainsRune(replaced, '\t') {
+			replaced = strings.ReplaceAll(replaced, "\t", "  ")
+			changed = true
+		}
+		sanitized = append(sanitized, replaced)
 	}
-	return strings.Join(sanitized, "\n")
+	if !changed {
+		return source, false
+	}
+	return strings.Join(sanitized, "\n"), true
 }
 
 func splitTemplatedMapping(line string) (string, string, string, bool) {

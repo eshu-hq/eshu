@@ -373,3 +373,137 @@ func TestParseAnsibleParityAcrossValidUnquotedJinjaShellVaultAndMalformed(t *tes
 		}
 	})
 }
+
+func TestParseKubernetesManifestWithTabsProducesZeroAnsibleArtifacts(t *testing.T) {
+	t.Parallel()
+
+	dir := filepath.Join(t.TempDir(), "k8s")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "deploy-tabs.yaml")
+	source := buildRepresentativeKubernetesManifestWithTabs(16)
+	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := Parse(path, false, shared.Options{})
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	resources, _ := payload["k8s_resources"].([]map[string]any)
+	if len(resources) != 16 {
+		t.Fatalf("k8s_resources = %d, want 16", len(resources))
+	}
+	if vars, _ := payload["variables"].([]map[string]any); len(vars) != 0 {
+		t.Fatalf("variables = %#v, want empty", vars)
+	}
+	if _, present := payload["iac_runtime_evidence"]; present {
+		t.Fatalf("unexpected iac_runtime_evidence on tab-bearing Kubernetes manifest: %#v", payload["iac_runtime_evidence"])
+	}
+}
+
+func TestDecodeYAMLDocumentsTabAndTemplatingBehavior(t *testing.T) {
+	t.Parallel()
+
+	t.Run("valid tab-bearing ConfigMap preserves literal tab without sanitize re-decode", func(t *testing.T) {
+		t.Parallel()
+		source := []byte("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: routes\ndata:\n  routes.tsv: \"service\tport\"\n")
+		docs, _, _, handled, err := decodeYAMLDocuments(yamlBasePayload("k8s/configmap.yaml", false), "k8s/configmap.yaml", source, source, Options{})
+		if err != nil {
+			t.Fatalf("decodeYAMLDocuments() error = %v", err)
+		}
+		if handled {
+			t.Fatal("decodeYAMLDocuments() handled = true, want false")
+		}
+		if len(docs) != 1 {
+			t.Fatalf("len(docs) = %d, want 1", len(docs))
+		}
+		data := docs[0].(map[string]any)["data"].(map[string]any)
+		if got, want := data["routes.tsv"], "service\tport"; got != want {
+			t.Fatalf("data[routes.tsv] = %q, want %q (tab should not trigger SanitizeTemplating re-decode)", got, want)
+		}
+	})
+
+	t.Run("valid manifest with quoted template string and literal tab skips sanitize re-decode", func(t *testing.T) {
+		t.Parallel()
+		source := []byte("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: app-template\n  annotations:\n    template: \"{{ .Values.name }}\"\ndata:\n  routes.tsv: \"service\tport\"\n")
+		docs, _, _, handled, err := decodeYAMLDocuments(yamlBasePayload("k8s/configmap.yaml", false), "k8s/configmap.yaml", source, source, Options{})
+		if err != nil {
+			t.Fatalf("decodeYAMLDocuments() error = %v", err)
+		}
+		if handled {
+			t.Fatal("decodeYAMLDocuments() handled = true, want false")
+		}
+		data := docs[0].(map[string]any)["data"].(map[string]any)
+		if got, want := data["routes.tsv"], "service\tport"; got != want {
+			t.Fatalf("data[routes.tsv] = %q, want %q (quoted template + tab should not trigger re-decode)", got, want)
+		}
+	})
+
+	t.Run("excluded path with valid literal tab preserves tab without sanitize re-decode", func(t *testing.T) {
+		t.Parallel()
+		source := []byte("apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\ncommonAnnotations:\n  note: \"team\tplatform\"\nresources:\n  - deploy.yaml\n")
+		docs, _, _, handled, err := decodeYAMLDocuments(yamlBasePayload("k8s/kustomization.yaml", false), "k8s/kustomization.yaml", source, source, Options{})
+		if err != nil {
+			t.Fatalf("decodeYAMLDocuments() error = %v", err)
+		}
+		if handled {
+			t.Fatal("decodeYAMLDocuments() handled = true, want false")
+		}
+		ann := docs[0].(map[string]any)["commonAnnotations"].(map[string]any)
+		if got, want := ann["note"], "team\tplatform"; got != want {
+			t.Fatalf("commonAnnotations[note] = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("illegal tab indentation falls back to SanitizeTemplating on non-Ansible and excluded paths", func(t *testing.T) {
+		t.Parallel()
+		dir := filepath.Join(t.TempDir(), "k8s")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		deployPath := filepath.Join(dir, "tab-indented.yaml")
+		deployBody := "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n\tname: tab-web\n"
+		if err := os.WriteFile(deployPath, []byte(deployBody), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		payload, err := Parse(deployPath, false, shared.Options{})
+		if err != nil {
+			t.Fatalf("Parse(tab-indented.yaml) error = %v", err)
+		}
+		resources := payload["k8s_resources"].([]map[string]any)
+		if len(resources) != 1 || resources[0]["name"] != "tab-web" {
+			t.Fatalf("k8s_resources = %#v, want single Deployment tab-web", resources)
+		}
+
+		kustPath := filepath.Join(dir, "kustomization.yaml")
+		kustBody := "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n\t- deploy.yaml\n"
+		if err := os.WriteFile(kustPath, []byte(kustBody), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		kustPayload, err := Parse(kustPath, false, shared.Options{})
+		if err != nil {
+			t.Fatalf("Parse(kustomization.yaml) error = %v", err)
+		}
+		overlays := kustPayload["kustomize_overlays"].([]map[string]any)
+		if len(overlays) != 1 {
+			t.Fatalf("kustomize_overlays = %#v, want 1 overlay", overlays)
+		}
+	})
+
+	t.Run("unquoted Go-template value in non-Ansible manifest still sanitizes to placeholder", func(t *testing.T) {
+		t.Parallel()
+		source := []byte("apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: {{ .Values.replicas }}\n")
+		docs, _, _, handled, err := decodeYAMLDocuments(yamlBasePayload("k8s/deploy.yaml", false), "k8s/deploy.yaml", source, source, Options{})
+		if err != nil {
+			t.Fatalf("decodeYAMLDocuments() error = %v", err)
+		}
+		if handled {
+			t.Fatal("decodeYAMLDocuments() handled = true, want false")
+		}
+		spec := docs[0].(map[string]any)["spec"].(map[string]any)
+		if got, want := spec["replicas"], "__ESHU_JINJA_EXPR__"; got != want {
+			t.Fatalf("spec[replicas] = %#v, want %q", got, want)
+		}
+	})
+}
