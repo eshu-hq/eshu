@@ -1,4 +1,13 @@
 {
+  "go/internal/query/active_generation_dependency_count_live_test.go": {
+    "group": "disposable_query",
+    "package": "github.com/eshu-hq/eshu/go/internal/query",
+    "tests": [
+      "TestRepositoryDependencyCountAcrossScopesLive",
+      "TestRepositoryDependencyCountActiveGenerationLive",
+      "TestRepositoryDependencyCountPlanLive"
+    ]
+  },
   "go/internal/query/advisory_catalog_rollup_unanalyzed_plan_live_test.go": {
     "group": "disposable_query",
     "package": "github.com/eshu-hq/eshu/go/internal/query",

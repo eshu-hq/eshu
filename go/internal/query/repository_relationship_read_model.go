@@ -86,7 +86,12 @@ func (cr *ContentReader) RepositoryRelationshipReadModel(ctx context.Context, re
 	}, nil
 }
 
-const repositoryRelationshipReadModelSQL = `
+// repositoryRelationshipReadModelSQL hydrates repository relationship rows from
+// the active generation. Both IN lists are the #10826 single source
+// (repository.RepositoryDependencyRelationshipSQLList), so these rows agree
+// with the dependency count and every graph fallback. It is a var because the
+// lists are built from that fragment.
+var repositoryRelationshipReadModelSQL = `
 WITH scoped_relationships AS (
 	SELECT 'outgoing' AS direction, r.*
 	FROM resolved_relationships AS r
@@ -95,14 +100,7 @@ WITH scoped_relationships AS (
 	WHERE g.status = 'active'
 	  AND r.source_repo_id = $1
 	  AND r.relationship_type IN (
-		'DEPENDS_ON',
-		'USES_MODULE',
-		'DEPLOYS_FROM',
-		'DISCOVERS_CONFIG_IN',
-		'PROVISIONS_DEPENDENCY_FOR',
-		'READS_CONFIG_FROM',
-		'RUNS_ON',
-		'CORRELATES_DEPLOYABLE_UNIT'
+` + repository.RepositoryDependencyRelationshipSQLList() + `
 	  )
 	UNION ALL
 	SELECT 'incoming' AS direction, r.*
@@ -112,14 +110,7 @@ WITH scoped_relationships AS (
 	WHERE g.status = 'active'
 	  AND r.target_repo_id = $1
 	  AND r.relationship_type IN (
-		'DEPENDS_ON',
-		'USES_MODULE',
-		'DEPLOYS_FROM',
-		'DISCOVERS_CONFIG_IN',
-		'PROVISIONS_DEPENDENCY_FOR',
-		'READS_CONFIG_FROM',
-		'RUNS_ON',
-		'CORRELATES_DEPLOYABLE_UNIT'
+` + repository.RepositoryDependencyRelationshipSQLList() + `
 	  )
 )
 SELECT r.direction,

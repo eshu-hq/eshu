@@ -223,8 +223,12 @@ func (cr *ContentReader) repositoryPlatformMaterializationCount(ctx context.Cont
 // relationship_type). The generation side is not index-led for a hub: the
 // planner may scan relationship_generations in full, so its cost grows with
 // generation history, the same as the other readers (#10825).
-// It is a const so the live plan proof explains the exact shipped statement.
-const repositoryDependencyCountSQL = `
+// The type list is the #10826 single source
+// (repository.RepositoryDependencyRelationshipSQLList), so this count agrees
+// with the relationship read model and every graph fallback, including
+// CORRELATES_DEPLOYABLE_UNIT. It is a var because the list is built from that
+// fragment; the live plan proof still explains the exact shipped statement.
+var repositoryDependencyCountSQL = `
 	SELECT count(DISTINCT r.target_repo_id)
 	FROM resolved_relationships AS r
 	JOIN relationship_generations AS g
@@ -232,13 +236,7 @@ const repositoryDependencyCountSQL = `
 	WHERE g.status = 'active'
 	  AND r.source_repo_id = $1
 	  AND r.relationship_type IN (
-		'DEPENDS_ON',
-		'USES_MODULE',
-		'DEPLOYS_FROM',
-		'DISCOVERS_CONFIG_IN',
-		'PROVISIONS_DEPENDENCY_FOR',
-		'READS_CONFIG_FROM',
-		'RUNS_ON'
+` + repository.RepositoryDependencyRelationshipSQLList() + `
 	  )
 `
 

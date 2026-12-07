@@ -7,11 +7,6 @@ Do not edit by hand; regenerate with
 
 TABLE = {
     "./internal/query": {
-        "go/internal/query/active_generation_dependency_count_live_test.go": (
-            "TestRepositoryDependencyCountActiveGenerationLive",
-            "TestRepositoryDependencyCountPlanLive",
-            "TestRepositoryDependencyCountAcrossScopesLive",
-        ),
         "go/internal/query/advisory_catalog_filtered_rollup_live_test.go": (
             "TestSupplyChainAdvisoryCatalogFilteredRollupMatchesLive",
         ),

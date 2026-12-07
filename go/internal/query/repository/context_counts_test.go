@@ -171,3 +171,117 @@ func TestQueryRepositoryDependencyCountLaterPositionCallPropagatesGraphReadError
 		t.Fatalf("queryRepositoryContextCounts() error = %v, want it to wrap querycontract.ErrGraphReadDeadline", err)
 	}
 }
+
+// wantRepositoryDependencyTypes pins the #10826 single source byte-for-byte:
+// exactly these eight types in this order. The graph fallback Cypher and the
+// Postgres read-model SQL both derive from
+// repository.RepositoryDependencyRelationshipTypes, so dropping any one type
+// (notably CORRELATES_DEPLOYABLE_UNIT) must turn these tests RED.
+func wantRepositoryDependencyTypes() []string {
+	return []string{
+		"DEPENDS_ON",
+		"USES_MODULE",
+		"DEPLOYS_FROM",
+		"DISCOVERS_CONFIG_IN",
+		"PROVISIONS_DEPENDENCY_FOR",
+		"READS_CONFIG_FROM",
+		"RUNS_ON",
+		"CORRELATES_DEPLOYABLE_UNIT",
+	}
+}
+
+func assertCypherHoldsExactlyTheSharedEightTypes(t *testing.T, cypher string) {
+	t.Helper()
+	wantTypes := wantRepositoryDependencyTypes()
+	wantAlternation := strings.Join(wantTypes, "|")
+	if got := repository.RepositoryDependencyRelationshipCypherAlternation(); got != wantAlternation {
+		t.Fatalf("shared cypher alternation = %q; want %q", got, wantAlternation)
+	}
+	if got := repository.RepositoryDependencyRelationshipTypes(); len(got) != len(wantTypes) {
+		t.Fatalf("shared types = %q; want %d types %q", got, len(wantTypes), wantTypes)
+	} else {
+		for i := range wantTypes {
+			if got[i] != wantTypes[i] {
+				t.Fatalf("shared types = %q; want %q", got, wantTypes)
+			}
+		}
+	}
+	bracketed := "[rel:" + wantAlternation + "]"
+	if !strings.Contains(cypher, bracketed) {
+		t.Fatalf("cypher missing exactly the shared 8-type alternation %q:\n%s", bracketed, cypher)
+	}
+	for _, relType := range wantTypes {
+		if !strings.Contains(cypher, relType) {
+			t.Fatalf("cypher missing dependency type %q:\n%s", relType, cypher)
+		}
+	}
+	if strings.Contains(cypher, "CALLS") {
+		t.Fatalf("cypher contains non-dependency type CALLS:\n%s", cypher)
+	}
+}
+
+// TestQueryRepositoryDependencyCypherUsesSharedEightTypes pins that every
+// repository dependency graph read (count, dependencies, overview both
+// directions, consumers) splices exactly the shared 8-type alternation, so
+// the graph fallback agrees with the Postgres read-model count byte-for-byte.
+func TestQueryRepositoryDependencyCypherUsesSharedEightTypes(t *testing.T) {
+	t.Parallel()
+	params := map[string]any{"repo_id": "repo-1"}
+
+	t.Run("dependency_count", func(t *testing.T) {
+		t.Parallel()
+		var saw string
+		reader := graph.FakeRepoGraphReader{RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+			saw = cypher
+			return []map[string]any{{"count": int64(1)}}, nil
+		}}
+		if _, err := queryRepositoryDependencyCount(t.Context(), reader, params, nil, nil); err != nil {
+			t.Fatalf("queryRepositoryDependencyCount: %v", err)
+		}
+		assertCypherHoldsExactlyTheSharedEightTypes(t, saw)
+	})
+
+	t.Run("dependencies", func(t *testing.T) {
+		t.Parallel()
+		var saw string
+		reader := graph.FakeRepoGraphReader{RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+			saw = cypher
+			return nil, nil
+		}}
+		QueryRepoDependencies(t.Context(), reader, params)
+		assertCypherHoldsExactlyTheSharedEightTypes(t, saw)
+	})
+
+	t.Run("overview_both_directions", func(t *testing.T) {
+		t.Parallel()
+		var saw []string
+		reader := graph.FakeRepoGraphReader{RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+			saw = append(saw, cypher)
+			return nil, nil
+		}}
+		queryRepoRelationshipOverview(t.Context(), reader, params)
+		if len(saw) != 2 {
+			t.Fatalf("overview graph reads = %d; want 2 (outgoing and incoming)", len(saw))
+		}
+		for _, cypher := range saw {
+			assertCypherHoldsExactlyTheSharedEightTypes(t, cypher)
+		}
+		if !strings.Contains(saw[0], "->(target:Repository)") {
+			t.Fatalf("overview outgoing read missing outgoing pattern:\n%s", saw[0])
+		}
+		if !strings.Contains(saw[1], "]-(source:Repository)") {
+			t.Fatalf("overview incoming read missing incoming pattern:\n%s", saw[1])
+		}
+	})
+
+	t.Run("consumers", func(t *testing.T) {
+		t.Parallel()
+		var saw string
+		reader := graph.FakeRepoGraphReader{RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+			saw = cypher
+			return nil, nil
+		}}
+		queryRepoConsumers(t.Context(), reader, params)
+		assertCypherHoldsExactlyTheSharedEightTypes(t, saw)
+	})
+}

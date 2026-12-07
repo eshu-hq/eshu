@@ -90,8 +90,10 @@ func queryRepoLanguageDistribution(ctx context.Context, reader querycontract.Gra
 }
 
 func QueryRepoDependencies(ctx context.Context, reader querycontract.GraphQuery, params map[string]any) ([]map[string]any, bool) {
+	// The type alternation is the #10826 single source, so this read agrees
+	// with the read-model count byte-for-byte.
 	rows, err := reader.Run(ctx, `
-		MATCH (r:Repository {id: $repo_id})-[rel:DEPENDS_ON|USES_MODULE|DEPLOYS_FROM|DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR|READS_CONFIG_FROM|RUNS_ON|CORRELATES_DEPLOYABLE_UNIT]->(target:Repository)
+		MATCH (r:Repository {id: $repo_id})-[rel:`+repository.RepositoryDependencyRelationshipCypherAlternation()+`]->(target:Repository)
 		RETURN type(rel) AS type, target.name AS target_name,
 		       target.id AS target_id, rel.evidence_type AS evidence_type,
 		       rel.resolved_id AS resolved_id,
@@ -128,7 +130,7 @@ func QueryRepoDependencies(ctx context.Context, reader querycontract.GraphQuery,
 
 func queryRepoRelationshipOverview(ctx context.Context, reader querycontract.GraphQuery, params map[string]any) ([]map[string]any, bool) {
 	outgoing, outgoingDegraded := queryRepoRelationshipOverviewDirection(ctx, reader, params, `
-		MATCH (r:Repository {id: $repo_id})-[rel:DEPENDS_ON|USES_MODULE|DEPLOYS_FROM|DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR|READS_CONFIG_FROM|RUNS_ON|CORRELATES_DEPLOYABLE_UNIT]->(target:Repository)
+		MATCH (r:Repository {id: $repo_id})-[rel:`+repository.RepositoryDependencyRelationshipCypherAlternation()+`]->(target:Repository)
 		RETURN 'outgoing' AS direction,
 		       type(rel) AS type,
 		       r.name AS source_name,
@@ -146,7 +148,7 @@ func queryRepoRelationshipOverview(ctx context.Context, reader querycontract.Gra
 		ORDER BY type, target_name
 	`)
 	incoming, incomingDegraded := queryRepoRelationshipOverviewDirection(ctx, reader, params, `
-		MATCH (r:Repository {id: $repo_id})<-[rel:DEPENDS_ON|USES_MODULE|DEPLOYS_FROM|DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR|READS_CONFIG_FROM|RUNS_ON|CORRELATES_DEPLOYABLE_UNIT]-(source:Repository)
+		MATCH (r:Repository {id: $repo_id})<-[rel:`+repository.RepositoryDependencyRelationshipCypherAlternation()+`]-(source:Repository)
 		RETURN 'incoming' AS direction,
 		       type(rel) AS type,
 		       source.name AS source_name,
@@ -236,7 +238,7 @@ func QueryRepoSourceToolBreakdown(ctx context.Context, reader querycontract.Grap
 
 func queryRepoConsumers(ctx context.Context, reader querycontract.GraphQuery, params map[string]any) ([]map[string]any, bool) {
 	rows, err := reader.Run(ctx, `
-		MATCH (r:Repository {id: $repo_id})<-[rel:DEPENDS_ON|USES_MODULE|DEPLOYS_FROM|DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR|READS_CONFIG_FROM|RUNS_ON|CORRELATES_DEPLOYABLE_UNIT]-(consumer:Repository)
+		MATCH (r:Repository {id: $repo_id})<-[rel:`+repository.RepositoryDependencyRelationshipCypherAlternation()+`]-(consumer:Repository)
 		RETURN consumer.name AS consumer_name, consumer.id AS consumer_id
 		ORDER BY consumer_name
 	`, params)

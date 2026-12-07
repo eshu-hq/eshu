@@ -16,6 +16,11 @@ tests:
     class: verified_scheduled
     reason: "#12268 disposable PostgreSQL 18 proof that pure SubjectDigest and ImageRef readiness queries (both ListReadinessQuery and listCurrentReadinessQuery, under custom and generic plans) avoid package_manifest_consumption_keys, package_registry_active, package_consumption_correlation_active, and package_registry_warning_active executions, filter scanner_worker CTEs via ingestion_scopes.collector_kind, use workflow_runs_vuln_intel_latest_idx, exclude non-matching collector_kind decoys, and keep 8-column 0-diff row parity across anchored combinations; runs in postgres-scheduled disposable_query group"
     runner: postgres-scheduled
+  - file: go/internal/query/active_generation_dependency_count_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#10826 disposable PostgreSQL 18 proof that the repository dependency count joins the active relationship generation over all eight dependency types: rows in superseded, pending, or deleted generations do not count, a non-dependency relationship type does not count while CORRELATES_DEPLOYABLE_UNIT does, the count is the distinct union of active generations across scopes and a per-scope mutant is caught, and EXPLAIN (ANALYZE, BUFFERS) over 210,000 populated resolved rows stays index-led on resolved_relationships; runs in PR-triggered postgres-scheduled disposable_query group"
+    runner: postgres-scheduled
   - file: go/internal/query/cloud_resource_extended_summary_origin_live_test.go
     tag: ~
     class: verified_scheduled
