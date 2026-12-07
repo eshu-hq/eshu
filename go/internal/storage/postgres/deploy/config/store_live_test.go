@@ -426,20 +426,16 @@ func TestDeployConfigStoreLiveExplainIndexScan(t *testing.T) {
 	if sumMulti.actualRows != 51 {
 		t.Fatalf("multi_repo_cursor_config_kind actualRows = %d, want 51 (LIMIT 50 + 1)", sumMulti.actualRows)
 	}
+
+	t.Run("BeforeAfterIndexBenefit", runBeforeAfterIndexBenefit)
 }
 
-func TestDeployConfigStoreLiveBeforeAfterIndexBenefit(t *testing.T) {
+func runBeforeAfterIndexBenefit(t *testing.T) {
 	ctx, db, prefix := openDeployConfigLiveDB(t)
 	seedScaledDeployConfigCorpus(t, ctx, db, prefix, 16000, 4000, 1200)
 
-	qAll, aAll := deployconfig.BuildListQueryForTest(deployconfig.Filter{
-		AllowAllRepos: true,
-		Limit:         50,
-	})
-	qSingle, aSingle := deployconfig.BuildListQueryForTest(deployconfig.Filter{
-		RepoIDs: []string{prefix + "repo_17"},
-		Limit:   50,
-	})
+	qAll, aAll := deployconfig.BuildListQueryForTest(deployconfig.Filter{AllowAllRepos: true, Limit: 50})
+	qSingle, aSingle := deployconfig.BuildListQueryForTest(deployconfig.Filter{RepoIDs: []string{prefix + "repo_17"}, Limit: 50})
 
 	if _, err := db.ExecContext(ctx, "DROP INDEX IF EXISTS content_entities_config_kind_partial_idx"); err != nil {
 		t.Fatalf("drop partial index for BEFORE proof: %v", err)
