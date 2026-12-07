@@ -34,7 +34,11 @@ import (
 // Emits one AddressedRow per address present in any input; classify.go filters
 // aligned rows downstream. Leaf-value encoding must stay byte-identical between
 // configRowFromParserEntry (drift_evidence_config_row.go) and
-// flattenStateAttributes (drift_evidence_state_row.go) — see CoerceJSONString.
+// flattenStateAttributes (drift_evidence_state_row.go) — see CoerceJSONString
+// for the per-type contract and the float64 scientific-notation hazard.
+// Operator-imported addresses never declared within the PriorConfigDepth window
+// stay outside the prior-config set and surface as added_in_state (conservative
+// outside-window fallback).
 type PostgresDriftEvidenceLoader struct {
 	DB db.Queryer
 	// Tracer wraps LoadDriftEvidence in one span; optional (nil disables).
@@ -408,8 +412,19 @@ func (l PostgresDriftEvidenceLoader) logIncompleteStateSnapshot(
 }
 
 // logDecodeFailure surfaces a corrupt state-resource payload as an
-// operator-actionable WARN log and skips the row so drift detection remains
-// bounded over committed facts. Optional; nil drops logs.
+// operator-actionable WARN log. A decode failure indicates real corruption
+// or a payload schema break in the collector pipeline upstream; the loader
+// skips the row to keep the join bounded, but the row is real drift evidence
+// that has gone dark. Without the log, the corruption is invisible.
+//
+// The loader deliberately continues past a decode failure rather than
+// propagating it: drift detection is best-effort observability over
+// committed facts, not a transactional invariant. One corrupt payload in a
+// scope of thousands must not disable drift classification for every other
+// address; the structured log gives operators the signal to remediate the
+// corrupt fact while the rest of the join still runs. Reducer handlers that
+// own transactional truth (e.g. canonical materialization) propagate
+// upstream errors instead — drift does not, by design. Optional; nil drops logs.
 func (l PostgresDriftEvidenceLoader) logDecodeFailure(ctx context.Context, scopeID, generationID, address string) {
 	if l.Logger == nil {
 		return
