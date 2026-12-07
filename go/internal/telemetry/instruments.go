@@ -3527,6 +3527,13 @@ type Instruments struct {
 	// Steady-state projections record nothing: only a refusal or a
 	// degraded unprobed decision moves the counter.
 	CanonicalFilelessWipeGuard metric.Int64Counter
+	// CanonicalTerraformTracksStateSkipped counts TerraformStateResource rows
+	// that did not emit a TRACKS_STATE edge in the canonical writer (#12220),
+	// by the closed reason set (resolver_not_wired, blank_backend_uid,
+	// no_owner, ambiguous_owner, blank_backend_identity, transient_failure,
+	// unresolved_ownership). Steady-state rows that emit a TRACKS_STATE edge
+	// record nothing.
+	CanonicalTerraformTracksStateSkipped metric.Int64Counter
 	// GraphOversizedIndexKeysSkipped counts graph node writes dropped before
 	// they reach the backend because a schema index key exceeded
 	// graph.MaxIndexKeyBytes (#7058). It is emitted by the canonical
@@ -7828,6 +7835,13 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	}
 	if err := registerCanonicalFilelessWipeGuard(meter, inst); err != nil {
 		return nil, err
+	}
+	if inst.CanonicalTerraformTracksStateSkipped, err = meter.Int64Counter(
+		"eshu_dp_canonical_terraform_tracks_state_skipped_total",
+		metric.WithDescription("TerraformStateResource rows skipped by canonical TRACKS_STATE edge emission, by closed reason (resolver_not_wired, blank_backend_uid, no_owner, ambiguous_owner, blank_backend_identity, transient_failure, unresolved_ownership) (#12220)"),
+		metric.WithUnit("{row}"),
+	); err != nil {
+		return nil, fmt.Errorf("register CanonicalTerraformTracksStateSkipped counter: %w", err)
 	}
 	if err := registerCollectorTerminalFailureAcknowledgements(meter, inst); err != nil {
 		return nil, err

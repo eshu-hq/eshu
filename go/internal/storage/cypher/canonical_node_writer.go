@@ -155,6 +155,7 @@ func (w *CanonicalNodeWriter) Write(ctx context.Context, mat canonical.Canonical
 
 	mat.TerraformStateResources = w.resolveTerraformStateOwnership(ctx, mat.TerraformStateResources)
 	mat.TerraformStateResources = w.resolveTerraformStateConfigMatchAmbiguity(ctx, mat.TerraformStateResources)
+	w.recordTerraformStateTracksStateSkips(ctx, mat)
 
 	phases := w.buildPhases(mat)
 	if kustomizeStmts := w.kustomizeExtendsBaseEdgeStatements(ctx, mat); len(kustomizeStmts) > 0 {

@@ -25,9 +25,11 @@ wrapping, the writer API, and canonical phase dispatch.
 - `ResolveTerraformStateMatchTarget` — normalizes state resource addresses via
   `tfconfigstate.ResourceAddressKey` and classifies `resolution_method` as
   `exact_address` or `resolved_module_address`.
-- `TerraformStateTracksStateEdgeParts` / `TerraformStateTracksStateEdgeRetractParts` —
-  emit and delta-retract `TRACKS_STATE` edges anchored by `TerraformBackend.uid` and
-  `TerraformStateResource.uid`.
+- `TerraformStateTracksStateEdgeParts` / `TerraformStateTracksStateEdgePartsWithSummary` /
+  `TerraformStateTracksStateEdgeRetractParts` — emit and delta-retract `TRACKS_STATE`
+  edges anchored by `TerraformBackend.uid` and `TerraformStateResource.uid`, and classify
+  skipped rows into bounded low-cardinality reasons (`ClassifyTracksStateRowSkip`,
+  `SummarizeTerraformStateTracksStateSkips`, `TracksStateSkipSummary`).
 
 See `doc.go` for the package contract.
 
@@ -39,7 +41,11 @@ See `doc.go` for the package contract.
 
 ## Telemetry
 
-None. The parent writer executes parts through its existing instrumentation.
+This leaf defines the closed `TRACKS_STATE` skip-reason vocabulary and pure
+batch summary (`TracksStateSkipSummary`); the parent `CanonicalNodeWriter`
+emits `eshu_dp_canonical_terraform_tracks_state_skipped_total{reason}` and one
+bounded batch summary log (`terraform state TRACKS_STATE edges skipped`) when
+any row is skipped, alongside its existing phase instrumentation.
 
 ## Gotchas / invariants
 

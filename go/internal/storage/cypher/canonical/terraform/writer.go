@@ -200,8 +200,9 @@ SET o.id = row.uid,
     o.generation_id = row.generation_id,
     o.evidence_source = 'projector/tfstate'`
 
-// buildTerraformStateStatements returns every statement this writer emits for
-// one tfstate materialization, in strict phase order:
+// BuildTerraformStateStatements returns every statement this writer emits for
+// one tfstate materialization, in strict phase order (batchSize must be
+// positive):
 //
 //  1. Migration (TerraformStateResourceMigrationParts, #5443): relabels
 //     any pre-#5443 TerraformResource node whose uid reappears in this
@@ -245,17 +246,25 @@ SET o.id = row.uid,
 //     deleted, since a legacy node still carries a stale generation_id until
 //     migration or the upsert above touches it.
 //  5. Module/output upserts (unchanged from before #5443).
-//  6. MATCHES_STATE config-edge retract-then-write
-//     (TerraformStateMatchesConfigEdgeRetractParts, then
-//     TerraformStateMatchesConfigEdgeParts, #5443 P1 review finding):
-//     the retract deletes a stale edge from a state resource refreshed this
-//     generation whose resolved config match changed or became ambiguous --
-//     node retraction alone never catches this because both endpoints
-//     survive, only the relationship is wrong. Retract runs BEFORE the MERGE,
-//     mirroring canonical_atlantis_edges.go's own retract-then-MERGE
-//     ordering for the same reason: both are relationship DELETEs mixed into
-//     a phase of otherwise-MERGE statements and need the Drain-marked
-//     standalone-autocommit treatment (#4476 class).
+//  6. Relationship retract-then-write for BOTH MATCHES_STATE and TRACKS_STATE
+//     in strict execution order (#5443 P1 review finding, #12220):
+//     a. TerraformStateMatchesConfigEdgeRetractParts
+//     b. TerraformStateTracksStateEdgeRetractParts
+//     c. TerraformStateMatchesConfigEdgeParts
+//     d. TerraformStateTracksStateEdgeParts
+//     BOTH retracts MUST execute before BOTH MERGEs. Each retract deletes
+//     stale edges (`e.generation_id <> $generation_id`) attached to
+//     TerraformStateResource nodes refreshed this generation whose resolved
+//     config match or owning TerraformBackend changed, moved, or became
+//     ambiguous/unowned -- node retraction alone never catches this because
+//     both endpoints survive, only the relationship is wrong. Running both
+//     retracts ahead of both MERGEs ensures stale relationships are cleared
+//     before current-generation edges are materialized and prevents an
+//     inverted retract-after-MERGE sequence from deleting newly materialized
+//     edges (or leaving stale prior-generation edges competing alongside new
+//     ones on partial failure). Both retracts mirror canonical_atlantis_edges.go's
+//     retract-then-MERGE ordering and carry the Drain-marked standalone-autocommit
+//     treatment (#4476 class) before the MERGE statements run.
 //
 // Partial-failure note: every phase above is a separate statement, not one
 // atomic transaction (this repo's own precedent -- rds_posture_node_writer.go,
@@ -265,8 +274,6 @@ SET o.id = row.uid,
 // already-absent node, a REMOVE of an already-absent property, or a SET to
 // an already-current value are all no-ops), so a retry of the whole
 // generation after a partial failure is self-healing.
-// BuildTerraformStateStatements returns the ordered write parts for one
-// Terraform state materialization. batchSize must be positive.
 func BuildTerraformStateStatements(mat canonical.CanonicalMaterialization, searchKey search.Dialect, batchSize int) []Part {
 	var statements []Part
 	statements = append(statements, TerraformStateResourceMigrationParts(mat, batchSize)...)
