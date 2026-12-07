@@ -244,9 +244,19 @@ require "workflow drift guard step" "Fail on committed replay artifact drift" "$
 require "workflow drift guard diff" "git diff --exit-code -- replay-coverage-report.json docs/public/reference/generated/replay-coverage.md" "${workflow}"
 # Push layer (#12285 P3): the PR-time selection above pins the frozen
 # inventory, but the post-merge main run is selected by the workflow's own
-# push.paths. Pin the stub registration there: dropping it keeps every other
-# needle green while stub-only changes silently skip the main run.
-require "workflow push watches routing stub" "scripts/lib/test-verify-replay-coverage-gate-fake-go.sh" "${workflow}"
+# push.paths. Pin the stub registration inside the push.paths block (push:
+# line through the next top-level key) as a live list item: a workflow-wide
+# needle would still match after the entry is commented out, keeping every
+# other needle green while stub-only changes silently skip the main run.
+push_block() {
+	awk '/^  push:/{show=1} show{print} show && /^concurrency:/{exit}' "$1"
+}
+require_push_path() {
+	local label="$1" pattern="$2" file="${3:-${workflow}}"
+	push_block "${file}" | rg --fixed-strings --line-regexp --quiet -- "      - ${pattern}" \
+	|| fail "missing ${label} in workflow push.paths: ${pattern}"
+}
+require_push_path "workflow push watches routing stub" "scripts/lib/test-verify-replay-coverage-gate-fake-go.sh"
 # The drift guard must fire even when the verifier step fails, so the step
 # carries `if: !cancelled()`. Pin it inside the drift step's own block (name
 # line through its run line): a workflow-wide needle would still match after
@@ -310,14 +320,22 @@ if (pr_inventory="${seeded_inventory}"; require_pr_path "seeded routing stub" "s
 fi
 rm -f "${seeded_inventory}"
 
-# Same seeded-negative for the workflow push.paths registration (#12285 P3):
-# dropping the stub line from push.paths must fail the push-layer guard,
-# proving a stub-only change still triggers the post-merge main run.
+# Same seeded-negatives for the workflow push.paths registration (#12285
+# P3): dropping the stub line from push.paths — or commenting it out, which
+# the old workflow-wide needle could not see — must fail the push-layer
+# guard, proving a stub-only change still triggers the post-merge main run.
 seeded_workflow="$(mktemp)"
 rg --invert-match --fixed-strings -- 'scripts/lib/test-verify-replay-coverage-gate-fake-go.sh' "${workflow}" >"${seeded_workflow}"
-if (require "seeded workflow push stub" "scripts/lib/test-verify-replay-coverage-gate-fake-go.sh" "${seeded_workflow}" >/dev/null 2>&1); then
+if (require_push_path "seeded workflow push stub" "scripts/lib/test-verify-replay-coverage-gate-fake-go.sh" "${seeded_workflow}" >/dev/null 2>&1); then
 	rm -f "${seeded_workflow}"
 	fail "missing workflow push stub path passed its push guard"
+fi
+rm -f "${seeded_workflow}"
+seeded_workflow="$(mktemp)"
+sed 's|^\( *\)- scripts/lib/test-verify-replay-coverage-gate-fake-go\.sh$|\1# - scripts/lib/test-verify-replay-coverage-gate-fake-go.sh|' "${workflow}" >"${seeded_workflow}"
+if (require_push_path "seeded commented-out workflow push stub" "scripts/lib/test-verify-replay-coverage-gate-fake-go.sh" "${seeded_workflow}" >/dev/null 2>&1); then
+	rm -f "${seeded_workflow}"
+	fail "commented-out workflow push stub path passed its push guard"
 fi
 rm -f "${seeded_workflow}"
 

@@ -267,6 +267,8 @@ To re-enable everything, revert in this order and run each check after its step:
 5. The replay-coverage dashboard needs no replay-tier step: #10223 restored the
    tier on Neo4j and the dashboard is 457/457. (If a future owner order switches
    a proof gate off again, regenerate the dashboard with
-   `cd go && go test ./cmd/replay-coverage-gate/ -update-dashboard`; while a
+   `cd go && go test ./cmd/replay-coverage-gate/ -update-dashboard` and the
+   committed report with
+   `(cd go && go test ./cmd/replay-coverage-gate/ -update-report)`; while a
    proof-gate row is off, its surfaces report as unproven "Proof off".)
 6. Run the focused tests the disabling PR listed, then open a normal PR.
