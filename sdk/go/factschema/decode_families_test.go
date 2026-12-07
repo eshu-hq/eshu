@@ -133,8 +133,12 @@ func fullPayloadForKind(t *testing.T, factKind string) map[string]any {
 // error only, which is all the required-field tests assert on.
 func decodeByKind(t *testing.T, factKind string, payload map[string]any) error {
 	t.Helper()
-	env := Envelope{FactKind: factKind, SchemaVersion: "1.0.0", Payload: payload}
-	switch factKind {
+	return decodeEnvelopeByKind(t, Envelope{FactKind: factKind, SchemaVersion: "1.0.0", Payload: payload})
+}
+
+func decodeEnvelopeByKind(t *testing.T, env Envelope) error {
+	t.Helper()
+	switch env.FactKind {
 	case FactKindAWSResource:
 		_, err := DecodeAWSResource(env)
 		return err
@@ -630,6 +634,30 @@ func decodeByKind(t *testing.T, factKind string, payload map[string]any) error {
 	case FactKindRuntimeDeclarationVersion:
 		_, err := DecodeRuntimeDeclarationVersion(env)
 		return err
+	case FactKindCloudflareZone:
+		_, err := DecodeCloudflareZone(env)
+		return err
+	case FactKindCloudflareDNSRecord:
+		_, err := DecodeCloudflareDNSRecord(env)
+		return err
+	case FactKindCloudflareWAFRuleset:
+		_, err := DecodeCloudflareWAFRuleset(env)
+		return err
+	case FactKindCloudflareEdgeRule:
+		_, err := DecodeCloudflareEdgeRule(env)
+		return err
+	case FactKindCloudflareZeroTrustTunnel:
+		_, err := DecodeCloudflareZeroTrustTunnel(env)
+		return err
+	case FactKindCloudflareAccessApp:
+		_, err := DecodeCloudflareAccessApp(env)
+		return err
+	case FactKindCloudflareLogpushJob:
+		_, err := DecodeCloudflareLogpushJob(env)
+		return err
+	case FactKindCloudflareCollectionWarning:
+		_, err := DecodeCloudflareCollectionWarning(env)
+		return err
 	case FactKindObservabilityDeclaredFolder:
 		_, err := DecodeObservabilityDeclaredFolder(env)
 		return err
@@ -685,7 +713,7 @@ func decodeByKind(t *testing.T, factKind string, payload map[string]any) error {
 		_, err := DecodeObservabilitySourceInstance(env)
 		return err
 	default:
-		t.Fatalf("decodeByKind: unhandled fact kind %q — add it to the switch", factKind)
+		t.Fatalf("decodeEnvelopeByKind: unhandled fact kind %q — add it to the switch", env.FactKind)
 		return nil
 	}
 }
@@ -877,6 +905,14 @@ var allDecodedKinds = []string{
 	FactKindRefOverlayBranchObservation,
 	FactKindConfigKeyDivergence,
 	FactKindRuntimeDeclarationVersion,
+	FactKindCloudflareZone,
+	FactKindCloudflareDNSRecord,
+	FactKindCloudflareWAFRuleset,
+	FactKindCloudflareEdgeRule,
+	FactKindCloudflareZeroTrustTunnel,
+	FactKindCloudflareAccessApp,
+	FactKindCloudflareLogpushJob,
+	FactKindCloudflareCollectionWarning,
 }
 
 // TestDecodeEachKind_MissingEachRequiredFieldDeadLetters proves, for every
@@ -1340,6 +1376,22 @@ func TestDecodeEachKind_UnsupportedMajorDeadLetters(t *testing.T) {
 				_, err = DecodeConfigKeyDivergence(env)
 			case FactKindRuntimeDeclarationVersion:
 				_, err = DecodeRuntimeDeclarationVersion(env)
+			case FactKindCloudflareZone:
+				_, err = DecodeCloudflareZone(env)
+			case FactKindCloudflareDNSRecord:
+				_, err = DecodeCloudflareDNSRecord(env)
+			case FactKindCloudflareWAFRuleset:
+				_, err = DecodeCloudflareWAFRuleset(env)
+			case FactKindCloudflareEdgeRule:
+				_, err = DecodeCloudflareEdgeRule(env)
+			case FactKindCloudflareZeroTrustTunnel:
+				_, err = DecodeCloudflareZeroTrustTunnel(env)
+			case FactKindCloudflareAccessApp:
+				_, err = DecodeCloudflareAccessApp(env)
+			case FactKindCloudflareLogpushJob:
+				_, err = DecodeCloudflareLogpushJob(env)
+			case FactKindCloudflareCollectionWarning:
+				_, err = DecodeCloudflareCollectionWarning(env)
 			}
 			if !errors.Is(err, ErrUnsupportedSchemaMajor) {
 				t.Fatalf("decode %s unsupported major: error = %v, want errors.Is ErrUnsupportedSchemaMajor", factKind, err)

@@ -1,0 +1,81 @@
+{
+  "$id": "https://eshu.dev/schemas/factschema/cloudflare/v1/access_app.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "account_id": {
+      "type": "string"
+    },
+    "allowed_idp_count": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "app_id": {
+      "type": "string"
+    },
+    "app_type": {
+      "type": "string"
+    },
+    "auto_redirect_to_identity": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "correlation_anchors": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "domain": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "policy_count": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "self_hosted_domains": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "service_auth_enabled": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "session_duration": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "account_id",
+    "app_id",
+    "name",
+    "app_type"
+  ],
+  "title": "Eshu cloudflare_access_app Payload (schema version 1)",
+  "type": "object"
+}

@@ -53,6 +53,44 @@ func anyToStringMap(raw any) (map[string]string, bool) {
 	}
 }
 
+// anyToInt32Map coerces a JSONB-native map[string]any of integral numeric
+// values (or an already-typed map[string]int32) into map[string]int32. Every
+// map[string]any value is decoded through jsonNumberToInt32 so explicit null,
+// non-integral floats, out-of-range integers, oversized json.Number tokens,
+// and non-numeric values fail closed with bounded errors instead of falling
+// back to encoding/json's silent null-to-zero or unbounded error strings.
+//
+// Like anyToStringMap, a non-nil result is always a freshly allocated map that
+// does not alias raw, even on the already-typed map[string]int32 branch.
+func anyToInt32Map(raw any) (map[string]int32, error) {
+	switch v := raw.(type) {
+	case map[string]int32:
+		if v == nil {
+			return nil, nil
+		}
+		out := make(map[string]int32, len(v))
+		for key, value := range v {
+			out[key] = value
+		}
+		return out, nil
+	case map[string]any:
+		if v == nil {
+			return nil, nil
+		}
+		out := make(map[string]int32, len(v))
+		for key, value := range v {
+			n, err := jsonNumberToInt32(value)
+			if err != nil {
+				return nil, fmt.Errorf("key %q: %w", key, err)
+			}
+			out[key] = n
+		}
+		return out, nil
+	default:
+		return nil, fmt.Errorf("want map[string]int32, got %T", raw)
+	}
+}
+
 // anyToStringMapSlice coerces a JSONB-native []any of string-valued object maps
 // (or an already-typed []map[string]string / []map[string]any) into
 // []map[string]string. ok is false when raw is not one of those shapes, or when

@@ -1,0 +1,25 @@
+{
+  "account_id": "acct-1001",
+  "zone_id": "zone-2001",
+  "rule_id": "edge-5001",
+  "rule_family": "origin_rule",
+  "enabled": true,
+  "zone_name": "example.com",
+  "ruleset_id": "rs-origin-1",
+  "phase": "http_request_origin",
+  "description": "Route API to internal origin port",
+  "action": "route",
+  "priority": 1,
+  "target_hostnames": [
+    "api.example.com"
+  ],
+  "origin_host_override": "origin-api.internal.example.net",
+  "origin_port_override": 8443,
+  "modified_header_names": [
+    "X-Edge-Region"
+  ],
+  "expression_fingerprint": "sha256:cccc3333dddd4444",
+  "correlation_anchors": [
+    "hostname:api.example.com"
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "$id": "https://eshu.dev/schemas/factschema/cloudflare/v1/zero_trust_tunnel.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "account_id": {
+      "type": "string"
+    },
+    "connection_count": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "connector_versions": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "correlation_anchors": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "created_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ingress_hostnames": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "origin_services": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "remote_config": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "status": {
+      "type": "string"
+    },
+    "tunnel_id": {
+      "type": "string"
+    },
+    "tunnel_type": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "account_id",
+    "tunnel_id",
+    "name",
+    "status"
+  ],
+  "title": "Eshu cloudflare_zero_trust_tunnel Payload (schema version 1)",
+  "type": "object"
+}

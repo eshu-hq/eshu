@@ -1,0 +1,11 @@
+{
+  "account_id": "acct-1001",
+  "warning_kind": "permission_denied",
+  "outcome": "skipped",
+  "zone_id": "zone-2001",
+  "endpoint": "/zones/zone-2001/logpush/jobs",
+  "http_status": 403,
+  "reason": "missing Logs Read scope",
+  "retryable": false,
+  "hidden_count": 0
+}

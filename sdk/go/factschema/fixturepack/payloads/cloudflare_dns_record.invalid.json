@@ -1,0 +1,8 @@
+{
+  "account_id": "acct-1001",
+  "zone_id": "zone-2001",
+  "record_id": "rec-3001",
+  "record_name": "API.example.com.",
+  "record_type": "CNAME",
+  "proxied": true
+}

@@ -1,0 +1,102 @@
+{
+  "$id": "https://eshu.dev/schemas/factschema/cloudflare/v1/zone.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "account_id": {
+      "type": "string"
+    },
+    "account_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "always_use_https": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "correlation_anchors": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "development_mode": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "min_tls_version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name_servers": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "original_name_servers": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "paused": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "plan_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "type": "string"
+    },
+    "tls_mode": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "type": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "zone_id": {
+      "type": "string"
+    },
+    "zone_name": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "account_id",
+    "zone_id",
+    "zone_name",
+    "status"
+  ],
+  "title": "Eshu cloudflare_zone Payload (schema version 1)",
+  "type": "object"
+}
