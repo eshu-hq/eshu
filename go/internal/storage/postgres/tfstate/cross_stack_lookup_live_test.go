@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -25,16 +24,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/terraformschema"
 )
 
-func openCrossStackLiveSchema(t *testing.T, ctx context.Context, dsn string) *sql.DB {
+func openCrossStackLiveSchema(t *testing.T, ctx context.Context) *sql.DB {
 	t.Helper()
+	db := openDriftJSONBNullDB(t)
 	schemaName := fmt.Sprintf("cross_stack_live_%d", time.Now().UnixNano())
-	db, err := sql.Open("pgx", dsn)
-	if err != nil {
-		t.Fatalf("sql.Open() error = %v, want nil", err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	db.SetMaxOpenConns(1)
-	db.SetMaxIdleConns(1)
 	if _, err := db.ExecContext(ctx, "CREATE SCHEMA "+schemaName); err != nil {
 		t.Fatalf("create schema %s error = %v", schemaName, err)
 	}
@@ -63,13 +56,8 @@ func openCrossStackLiveSchema(t *testing.T, ctx context.Context, dsn string) *sq
 }
 
 func TestPostgresCrossStackLookupLiveQueriesAndIndexes(t *testing.T) {
-	dsn := os.Getenv("ESHU_POSTGRES_DSN")
-	if dsn == "" {
-		t.Skip("ESHU_POSTGRES_DSN is not set; skipping live cross-stack lookup proof")
-	}
-
 	ctx := context.Background()
-	db := openCrossStackLiveSchema(t, ctx, dsn)
+	db := openCrossStackLiveSchema(t, ctx)
 	now := time.Date(2026, time.December, 7, 16, 0, 0, 0, time.UTC)
 
 	mustExec := func(label, stmt string, args ...any) {
