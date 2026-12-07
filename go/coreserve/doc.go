@@ -418,8 +418,14 @@
 // Secret boundary: no secretcrypto type appears in the exported surface.
 // The provider-config keyring is resolved inside go/internal/core/auth
 // from AuthWiringDeps.Getenv (the module links secretcrypto
-// transitively). An unset or malformed DEK fails BuildAuthWiring, the
-// same startup failure core-api has.
+// transitively). An unset DEK builds nil-keyring wiring with no error:
+// every mode starts degraded, provider-config secret writes, TOTP handling,
+// and DB-backed OIDC/GitHub/SAML provider login fail closed until a DEK is
+// configured, while env-file providers keep working. A malformed DEK fails
+// BuildAuthWiring with "configure provider secret keyring" in every mode,
+// the same degraded startup core-api has. Only core-api's generated-mode
+// seed (no existing identity, no ESHU_ADMIN_USERNAME/PASSWORD) still needs
+// a DEK at seed time, and that seed is not exported here.
 //
 // Surface limits: component.Policy, status.AnswerNarrationStatus,
 // APIRouter, and the ExtraMounts hook are deliberately NOT re-exported.
@@ -442,20 +448,24 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261207000314-097414b9d2f8 (main commit 097414b9d2f8, v0.9.6),
+// v0.0.0-20261207083836-fd9c926790f7 (main commit fd9c926790, v0.9.7),
 // supplying all exported mounts, builders, readers, Ask/CLI-support/service-intel
 // seams, ScopedTokenDeps.HTTPClient (DB and HTTPClient required when
 // ESHU_AUTH_RESOURCE_URI is set; nil fails closed at startup without
-// http.DefaultClient), the 297-column probe shape table for
-// CodeFlowReadGrants and CodeContentReadGrants (#12261), and 465 migration
-// ledger rows (+9 over v0.9.5: 400, 401, 434-440; a database behind
-// 097414b9d2f8 probes AdminMutationSchemaIncompatible, so core must migrate to
-// 097414b9d2f8 before or alongside booting v0.9.6). No parent go/v* tag is ever
+// http.DefaultClient), the degraded nil-keyring startup when the DEK is
+// unset (#12273), the 297-column probe shape table for
+// CodeFlowReadGrants and CodeContentReadGrants (#12261), and 466 migration
+// ledger rows (+1 over v0.9.6: 441; a database behind
+// fd9c926790 probes AdminMutationSchemaIncompatible, so core must migrate to
+// fd9c926790 before or alongside booting v0.9.7). No parent go/v* tag is ever
 // cut; consumers pin the go/coreserve/vX.Y.Z tag, never a pseudo-versioned
 // fork. The parent module resolves go/apilib through a replace that dependents
-// never see, so this module requires go/apilib v0.5.0 (verified unchanged in
-// 097414b9d2f8) as a direct require because NewCollectorFailureReader returns
-// an apilib/admin type; MVS carries that floor to every consumer.
+// never see, so this module requires go/apilib v0.5.0 as a direct require
+// because NewCollectorFailureReader returns an apilib/admin type; MVS carries
+// that floor to every consumer. Main carries untagged apilib changes since
+// v0.5.0 (the #12272 delta-union alignment), so the direct require stays at
+// the newest published apilib tag until a newer one is cut. Re-check the
+// apilib version on every parent re-pin.
 //
 // Observability: pure delegation. This package defines no new metric,
 // span, log, status field, env var, queue, worker, lease, batch, runtime

@@ -32,9 +32,9 @@ const (
 	sessionCookieValue = "fixture-session-secret"
 )
 
-// validDEKEnv is a Getenv carrying a well-formed provider-config DEK. The
-// builder needs one: an unset DEK fails BuildAuthWiring the way it fails
-// core-api startup.
+// validDEKEnv is a Getenv carrying a well-formed provider-config DEK. A
+// host that seals provider secrets supplies one; an unset DEK builds a
+// degraded nil-keyring wiring instead of failing, the way core-api starts.
 func validDEKEnv(key string) string {
 	if key == "ESHU_AUTH_SECRET_ENC_KEY" {
 		return base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{5}, 32))
@@ -183,23 +183,31 @@ func TestBuildAuthWiringNoDatabaseFailsClosed(t *testing.T) {
 	}
 }
 
-// TestBuildAuthWiringRequiresDEK pins the startup failure core-api has: an
-// unset or malformed DEK is an error, never a silently unencrypted wiring.
-func TestBuildAuthWiringRequiresDEK(t *testing.T) {
+// TestBuildAuthWiringUnsetDEKBuildsDegradedWiring pins the degraded startup
+// contract core-api has (#12273): an unset DEK builds nil-keyring wiring
+// with no error, and secret-backed writes fail closed at request time.
+// A malformed DEK is still a startup error, never silently unencrypted
+// wiring.
+func TestBuildAuthWiringUnsetDEKBuildsDegradedWiring(t *testing.T) {
 	for name, getenv := range map[string]func(string) string{
 		"zero deps": nil,
 		"unset DEK": func(string) string { return "" },
-		"malformed": func(key string) string {
-			if key == "ESHU_AUTH_SECRET_ENC_KEY" {
-				return "not-base64-!!"
-			}
-			return ""
-		},
 	} {
 		wiring, err := coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{Getenv: getenv})
-		if err == nil || wiring != nil || !strings.Contains(err.Error(), "configure provider secret keyring") {
-			t.Errorf("BuildAuthWiring(%s) = (%v, %v), want configure provider secret keyring error", name, wiring, err)
+		if err != nil || wiring == nil {
+			t.Errorf("BuildAuthWiring(%s) = (%v, %v), want degraded wiring without error", name, wiring, err)
 		}
+	}
+
+	malformed := func(key string) string {
+		if key == "ESHU_AUTH_SECRET_ENC_KEY" {
+			return "not-base64-!!"
+		}
+		return ""
+	}
+	wiring, err := coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{Getenv: malformed})
+	if err == nil || wiring != nil || !strings.Contains(err.Error(), "configure provider secret keyring") {
+		t.Errorf("BuildAuthWiring(malformed DEK) = (%v, %v), want configure provider secret keyring error", wiring, err)
 	}
 }
 

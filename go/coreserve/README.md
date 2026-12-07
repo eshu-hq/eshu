@@ -17,9 +17,12 @@ computes a given auth family.
   in `doc.go`).
 - No secretcrypto type appears in the exported surface: `BuildAuthWiring`
   resolves the provider-config keyring inside `go/internal/core/auth` from
-  `AuthWiringDeps.Getenv`. An unset or malformed DEK fails
-  `BuildAuthWiring` with `configure provider secret keyring`, the same
-  startup failure core-api has.
+  `AuthWiringDeps.Getenv`. An unset DEK builds nil-keyring wiring with no
+  error and the host starts degraded: provider-config secret writes, TOTP
+  handling, and DB-backed OIDC/GitHub/SAML provider login fail closed until
+  a DEK is set, while env-file providers keep working. A malformed DEK fails
+  with `configure provider secret keyring`; only core-api's generated-mode
+  seed (not exported here) still needs a DEK.
 - With a nil `AuthWiringDeps.DB`, every handler is still built and the
   DB-backed routes fail closed at request time: session and login routes
   answer 503, and setup routes answer 500, as core-api does.
@@ -361,6 +364,28 @@ admin/reader grant manifests, and 0 new third-party modules:
   any host moving to `go/coreserve/v0.9.6` must migrate core's database to
   `097414b9d2f8` before or alongside booting `v0.9.6`.
 
+## v0.9.7 (re-pin)
+
+Parent re-pin to main commit `fd9c926790`
+(`v0.0.0-20261207083836-fd9c926790f7`), keeping the exact 195 exported names,
+`go/apilib v0.5.0`, unchanged grant manifests, and 0 new third-party modules:
+
+- **Degraded nil-keyring startup without a DEK (#12273):** an unset
+  `ESHU_AUTH_SECRET_ENC_KEY(_FILE)` builds wiring with no error and the host
+  starts degraded: provider-config secret writes, TOTP enrollment and
+  verification, and DB-backed OIDC/GitHub/SAML provider login fail closed
+  until a DEK is set, while env-file providers keep working. A malformed DEK
+  still fails with `configure provider secret keyring`; only core-api's
+  generated-mode seed (no existing identity, no `ESHU_ADMIN_USERNAME`/
+  `PASSWORD`) still needs a DEK, and that seed is not exported here.
+- **Migration ledger (`465 -> 466` rows, +1):** embeds migration `441`
+  (terraform state-resource multicloud identity index, #12267). A database
+  behind `fd9c926790` probes `AdminMutationSchemaIncompatible`, so any host
+  moving to `go/coreserve/v0.9.7` must migrate core's database to
+  `fd9c926790` before or alongside booting `v0.9.7`.
+- **`go/apilib` stays `v0.5.0`:** main carries untagged apilib changes since
+  `v0.5.0` (#12272), so the require stays at the newest published tag.
+
 ## Versioning
 
 The parent pin follows the migration ledger of the database the consumer
@@ -374,25 +399,27 @@ Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
 1. This module's parent require pins the pseudo-version of main commit
-   `097414b9d2f8` (`v0.0.0-20261207000314-097414b9d2f8`), supplying all
+   `fd9c926790` (`v0.0.0-20261207083836-fd9c926790f7`), supplying all
    exported mounts, builders, readers, `ScopedTokenDeps.HTTPClient`, the
+   degraded nil-keyring startup when the DEK is unset (#12273), the
    297-column probe shape table for `CodeFlowReadGrants` and
-   `CodeContentReadGrants` (#12261), and 465 migration ledger rows (+9 over
-   `v0.9.5`: `400`, `401`, `434`–`440`, replacing pin `828c009e9af9`), so it
+   `CodeContentReadGrants` (#12261), and 466 migration ledger rows (+1 over
+   `v0.9.6`: `441`, replacing pin `097414b9d2f8`), so it
    builds in a plain checkout with no workspace file. A database behind
-   `097414b9d2f8` probes `AdminMutationSchemaIncompatible`, so core's database
-   must migrate to `097414b9d2f8` before or alongside booting `v0.9.6`. The
+   `fd9c926790` probes `AdminMutationSchemaIncompatible`, so core's database
+   must migrate to `fd9c926790` before or alongside booting `v0.9.7`. The
    pinned commit must already be on main; re-pins carry newly added internal
-   packages or runtime fixes (`v0.9.3` through `v0.9.6`). Because the parent
+   packages or runtime fixes (`v0.9.3` through `v0.9.7`). Because the parent
    resolves `go/apilib` through a `replace` that dependents never see, this
    module directly requires `github.com/eshu-hq/eshu/go/apilib v0.5.0`
-   (verified unchanged in `097414b9d2f8`). Re-check the apilib version on every
+   (main carries untagged apilib changes since `v0.5.0`, so the require stays
+   at the newest published tag). Re-check the apilib version on every
    parent re-pin.
 2. NO parent `go/v*` tag is cut: it would be irreversible and was never
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.9.6`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.9.7`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    compare the pin's migration ledger with the ledger of the database
    the consumer boots against, and diff the pin against main over the
@@ -400,7 +427,7 @@ nor the PR):
    main migration alone is no reason to re-pin. A ledger mismatch with
    the consumer's database means a re-pin PR first, because a tag never
    moves. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.9.6`. Committed
+   `require github.com/eshu-hq/eshu/go/coreserve v0.9.7`. Committed
    `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification
