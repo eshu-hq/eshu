@@ -35,6 +35,31 @@ check_docs_cli_env_refs_trigger_parity() {
   # going dark while the registry still claims a runner.
   require "docs-cli-env-refs CI step" "bash scripts/verify-docs-cli-env-refs.sh" "${static_contract_workflow}"
 
+  # The substring pin above is still neuterable at the step level:
+  # `continue-on-error: true` (or an `if:` guard) on this step leaves this
+  # suite and verify-ci-gates-registry.sh green while the gate goes
+  # effectively optional -- the registry keeps claiming a blocking runner
+  # that CI no longer enforces. So the step block itself must be
+  # un-neutered: no `continue-on-error`, no `if:` that could skip it.
+  # Scoped to this step's block because other steps (cache save,
+  # private-identifiers setup) carry legitimate `if:` guards -- a file-wide
+  # ban would be wrong. Step entries sit at six-space `- ` indent with their
+  # keys at eight spaces, so the next `^      - ` line ends the block; the
+  # eight-space key match also keeps commented-out lines from counting,
+  # the same live-code rule `require` enforces.
+  local step_block
+  step_block="$(awk '/^      - name: Verify docs CLI\/env refs gate$/{flag=1; print; next} /^      - /{flag=0} flag' "${static_contract_workflow}")"
+  [[ -n "${step_block}" ]] || fail "missing docs-cli-env-refs step block in ${static_contract_workflow}"
+  printf '%s\n' "${step_block}" |
+    rg '^        run: bash scripts/verify-docs-cli-env-refs\.sh$' >/dev/null ||
+    fail "docs-cli-env-refs step block does not run the gate script"
+  if printf '%s\n' "${step_block}" | rg --quiet '^        continue-on-error:'; then
+    fail "docs-cli-env-refs CI step must not set continue-on-error: a failing gate would stay green while the registry claims a blocking runner"
+  fi
+  if printf '%s\n' "${step_block}" | rg --quiet '^        if:'; then
+    fail "docs-cli-env-refs CI step must not carry an if: guard: a skipped gate would stay green while the registry claims a blocking runner"
+  fi
+
   # The inputs are READ OUT OF the registry gate above rather than restated
   # here. A hand-maintained copy only ever proves the pairs someone remembered
   # to add: `go/internal/cli/**` was added to specs/ci-gates.v1.yaml when the
