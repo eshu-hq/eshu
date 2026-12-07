@@ -9,7 +9,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -256,6 +258,15 @@ func TestECSTfstateStoreLiveRealParseAndSupersededGenerations(t *testing.T) {
 	}
 }
 
+const (
+	scaledAWSAccountCount           = 64
+	scaledAWSRegionCount            = 4
+	scaledAWSServiceScopesPerRegion = 8
+	scaledAWSTotalScopeCount        = scaledAWSAccountCount * scaledAWSRegionCount * scaledAWSServiceScopesPerRegion // 2,048 AWS scopes
+	scaledAWSTargetScopeCount       = scaledAWSServiceScopesPerRegion                                                // 8 scopes in target (account, region)
+	scaledAWSTargetCommittedCount   = 6
+)
+
 func seedScaledAWSAndTfstateCorpus(ctx context.Context, t *testing.T, db *sql.DB) ([]string, []string) {
 	t.Helper()
 	now := time.Now().UTC()
@@ -265,7 +276,7 @@ func seedScaledAWSAndTfstateCorpus(ctx context.Context, t *testing.T, db *sql.DB
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	// 500 decoy repo scopes + 64 other-region AWS decoy scopes with overlapping anchors.
+	// 500 decoy repo scopes.
 	mustExecLiveSQL(ctx, t, tx, "seed decoy repo scopes", `
 INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
 SELECT 'repo:decoy-' || i, 'repository', 'git', 'decoy-' || i, 'git', 'decoy-' || i, $1, $1, 'active', 'gen-decoy-' || i, '{}'::jsonb
@@ -279,33 +290,72 @@ INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fa
 SELECT 'fact-decoy-' || i, 'repo:decoy-' || i, 'gen-decoy-' || i, 'file', 'f-' || i, 'git', 'f-' || i, $1, $1, FALSE, '{"repo_id":"repo:decoy","relative_path":"main.tf"}'::jsonb
 FROM generate_series(1, 500) AS g(i)`, now)
 
-	// 128 target-region AWS scopes: 96 committed + 32 uncommitted/pending, 40 active aws_resource facts each (5,120 rows) + superseded gen rows.
-	mustExecLiveSQL(ctx, t, tx, "seed aws scopes", `
+	// 2,048 multi-account, multi-region AWS scopes: 64 accounts x 4 regions x 8 service scopes.
+	// Account 1 is target '123456789012'; region 1 is target 'us-east-1'.
+	mustExecLiveSQL(ctx, t, tx, "seed aws scopes (2,048)", `
+WITH grid AS (
+    SELECT
+        a,
+        CASE WHEN a = 1 THEN '123456789012' ELSE '12345678' || lpad((9011 + a)::text, 4, '0') END AS account_id,
+        r.region,
+        s
+    FROM generate_series(1, 64) AS a
+    CROSS JOIN (VALUES ('us-east-1'), ('us-west-2'), ('eu-west-1'), ('ap-southeast-1')) AS r(region)
+    CROSS JOIN generate_series(1, 8) AS s
+)
 INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
-SELECT 'aws:123456789012:us-east-1:svc' || s, 'aws_account_region', 'aws', '123456789012:us-east-1', 'aws', 'aws:123456789012:us-east-1', $1, $1, 'active', 'gen-aws-act-' || s, '{}'::jsonb
-FROM generate_series(1, 128) AS s`, now)
+SELECT
+    'aws:' || account_id || ':' || region || ':svc' || s,
+    'aws_account_region',
+    'aws',
+    account_id || ':' || region,
+    'aws',
+    'aws:' || account_id || ':' || region,
+    $1, $1, 'active',
+    'gen-aws-act-' || account_id || '-' || region || '-' || s,
+    '{}'::jsonb
+FROM grid`, now)
 	mustExecLiveSQL(ctx, t, tx, "seed aws active gens", `
 INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, activated_at, status, payload)
-SELECT 'gen-aws-act-' || s, 'aws:123456789012:us-east-1:svc' || s, 'sync', $1, $1, $1, 'active', '{}'::jsonb
-FROM generate_series(1, 128) AS s`, now)
+SELECT active_generation_id, scope_id, 'sync', $1, $1, $1, 'active', '{}'::jsonb
+FROM ingestion_scopes
+WHERE source_system = 'aws' AND active_generation_id IS NOT NULL`, now)
 	mustExecLiveSQL(ctx, t, tx, "seed aws superseded gens", `
 INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, activated_at, status, payload)
-SELECT 'gen-aws-sup-' || s, 'aws:123456789012:us-east-1:svc' || s, 'sync', $1, $1, $1, 'superseded', '{}'::jsonb
-FROM generate_series(1, 128) AS s`, now)
+SELECT replace(active_generation_id, 'gen-aws-act-', 'gen-aws-sup-'), scope_id, 'sync', $1, $1, $1, 'superseded', '{}'::jsonb
+FROM ingestion_scopes
+WHERE source_system = 'aws' AND active_generation_id IS NOT NULL`, now)
 	mustExecLiveSQL(ctx, t, tx, "seed aws committed phases", `
 INSERT INTO graph_projection_phase_state (scope_id, acceptance_unit_id, source_run_id, generation_id, keyspace, phase, committed_at, updated_at)
-SELECT 'aws:123456789012:us-east-1:svc' || s, 'aws_resource_materialization:aws:123456789012:us-east-1:svc' || s, 'gen-aws-act-' || s, 'gen-aws-act-' || s, 'cloud_resource_uid', 'canonical_nodes_committed', $1, $1
-FROM generate_series(1, 96) AS s ON CONFLICT DO NOTHING`, now)
-	mustExecLiveSQL(ctx, t, tx, "seed aws active facts", `
+SELECT
+    scope_id,
+    'aws_resource_materialization:' || scope_id,
+    active_generation_id,
+    active_generation_id,
+    'cloud_resource_uid',
+    'canonical_nodes_committed',
+    $1, $1
+FROM ingestion_scopes
+WHERE source_system = 'aws'
+  AND active_generation_id IS NOT NULL
+  AND (
+      NOT starts_with(scope_id, 'aws:123456789012:us-east-1:')
+      OR split_part(scope_id, ':', 4) IN ('svc1', 'svc2', 'svc3', 'svc4', 'svc5', 'svc6')
+  )
+ON CONFLICT DO NOTHING`, now)
+	// Seed 40 active aws_resource facts per target (123456789012, us-east-1) scope (320 rows)
+	// plus 3 active aws_resource facts per sibling account/region scope (6,120 rows; 6,440 total)
+	// including overlapping target keys in other accounts/regions so active_scopes filtering is non-vacuous.
+	mustExecLiveSQL(ctx, t, tx, "seed aws target active facts", `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT
     'fact-aws-' || s || '-' || r,
     'aws:123456789012:us-east-1:svc' || s,
-    'gen-aws-act-' || s,
+    'gen-aws-act-123456789012-us-east-1-' || s,
     'aws_resource',
-    'aws:' || s || ':' || r,
+    'aws:target:' || s || ':' || r,
     'aws',
-    'aws:' || s || ':' || r,
+    'aws:target:' || s || ':' || r,
     $1, $1, FALSE,
     jsonb_build_object(
         'account_id', '123456789012',
@@ -315,20 +365,43 @@ SELECT
         'arn', 'arn:aws:kms:us-east-1:123456789012:key/k-' || s || '-' || r,
         'correlation_anchors', CASE WHEN r = 1 THEN jsonb_build_array('subnet-' || s) ELSE '[]'::jsonb END
     )
-FROM generate_series(1, 128) AS s, generate_series(1, 40) AS r`, now)
+FROM generate_series(1, 8) AS s, generate_series(1, 40) AS r`, now)
+	mustExecLiveSQL(ctx, t, tx, "seed aws sibling active facts", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT
+    'fact-aws-sib-' || sc.scope_id || '-' || r,
+    sc.scope_id,
+    sc.active_generation_id,
+    'aws_resource',
+    'aws:sib:' || sc.scope_id || ':' || r,
+    'aws',
+    'aws:sib:' || sc.scope_id || ':' || r,
+    $1, $1, FALSE,
+    jsonb_build_object(
+        'account_id', split_part(sc.scope_id, ':', 2),
+        'region', split_part(sc.scope_id, ':', 3),
+        'resource_type', 'aws_kms_key',
+        'resource_id', CASE WHEN r = 1 AND (hashtext(sc.scope_id) & 31) = 0 THEN 'key-5-10' ELSE 'sib-key-' || sc.scope_id || '-' || r END,
+        'arn', 'arn:aws:kms:' || split_part(sc.scope_id, ':', 3) || ':' || split_part(sc.scope_id, ':', 2) || ':key/sib-' || r,
+        'correlation_anchors', CASE WHEN r = 2 AND (hashtext(sc.scope_id) & 31) = 0 THEN jsonb_build_array('subnet-5') ELSE '[]'::jsonb END
+    )
+FROM ingestion_scopes AS sc
+CROSS JOIN generate_series(1, 3) AS r
+WHERE sc.source_system = 'aws'
+  AND NOT starts_with(sc.scope_id, 'aws:123456789012:us-east-1:')`, now)
 	mustExecLiveSQL(ctx, t, tx, "seed aws superseded facts", `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT
     'fact-aws-sup-' || s || '-' || r,
     'aws:123456789012:us-east-1:svc' || s,
-    'gen-aws-sup-' || s,
+    'gen-aws-sup-123456789012-us-east-1-' || s,
     'aws_resource',
     'aws-sup:' || s || ':' || r,
     'aws',
     'aws-sup:' || s || ':' || r,
     $1, $1, FALSE,
     jsonb_build_object('account_id', '123456789012', 'region', 'us-east-1', 'resource_type', 'aws_kms_key', 'resource_id', 'key-sup-' || s || '-' || r, 'arn', 'arn:aws:kms:us-east-1:123456789012:key/k-sup-' || s || '-' || r)
-FROM generate_series(1, 64) AS s, generate_series(1, 10) AS r`, now)
+FROM generate_series(1, 8) AS s, generate_series(1, 10) AS r`, now)
 
 	// 128 state_snapshot scopes x 25 terraform_state_resource rows (3,200 active + 128 superseded ECS rows).
 	mustExecLiveSQL(ctx, t, tx, "seed tf scopes", `
@@ -404,11 +477,11 @@ FROM generate_series(1, 128) AS s`, now)
 	}
 	mustExecLiveSQL(ctx, t, db, "ANALYZE scaled corpus", `ANALYZE`)
 
-	scopeIDs := make([]string, 96)
-	genIDs := make([]string, 96)
+	scopeIDs := make([]string, scaledAWSTargetCommittedCount)
+	genIDs := make([]string, scaledAWSTargetCommittedCount)
 	for i := range scopeIDs {
 		scopeIDs[i] = fmt.Sprintf("aws:123456789012:us-east-1:svc%d", i+1)
-		genIDs[i] = fmt.Sprintf("gen-aws-act-%d", i+1)
+		genIDs[i] = fmt.Sprintf("gen-aws-act-123456789012-us-east-1-%d", i+1)
 	}
 	return scopeIDs, genIDs
 }
@@ -453,28 +526,97 @@ func percentileDuration(samples []time.Duration, pct int) time.Duration {
 	return sorted[idx]
 }
 
+var (
+	explainRootBuffersPattern = regexp.MustCompile(`(?m)^ {8}Buffers: shared ([^\n]+)`)
+	explainHitPattern         = regexp.MustCompile(`hit=(\d+)`)
+	explainReadPattern        = regexp.MustCompile(`read=(\d+)`)
+	explainExecTimePattern    = regexp.MustCompile(`Execution Time:\s+([0-9.]+)\s+ms`)
+)
+
+func assertExplainBudgets(t *testing.T, label, explain, requiredIndex string, forbidden []string, maxSharedBuffers int) {
+	t.Helper()
+	if requiredIndex != "" && !strings.Contains(explain, requiredIndex) {
+		t.Errorf("%s did not use expected index %q:\n%s", label, requiredIndex, explain)
+	}
+	for _, bad := range forbidden {
+		if strings.Contains(explain, bad) {
+			t.Errorf("%s unexpectedly contained %q:\n%s", label, bad, explain)
+		}
+	}
+	if strings.Contains(explain, "temp read=") || strings.Contains(explain, "temp written=") {
+		t.Errorf("%s spilled to temp storage:\n%s", label, explain)
+	}
+	bufMatch := explainRootBuffersPattern.FindStringSubmatch(explain)
+	if len(bufMatch) < 2 {
+		// Fallback to first Buffers: shared line after root node.
+		firstBuf := regexp.MustCompile(`Buffers: shared ([^\n]+)`).FindStringSubmatch(explain)
+		if len(firstBuf) < 2 {
+			t.Fatalf("%s missing root Buffers line:\n%s", label, explain)
+		}
+		bufMatch = firstBuf
+	}
+	totalBuffers := 0
+	if m := explainHitPattern.FindStringSubmatch(bufMatch[1]); len(m) == 2 {
+		n, err := strconv.Atoi(m[1])
+		if err != nil {
+			t.Fatalf("%s parse hit buffers %q: %v", label, m[1], err)
+		}
+		totalBuffers += n
+	}
+	if m := explainReadPattern.FindStringSubmatch(bufMatch[1]); len(m) == 2 {
+		n, err := strconv.Atoi(m[1])
+		if err != nil {
+			t.Fatalf("%s parse read buffers %q: %v", label, m[1], err)
+		}
+		totalBuffers += n
+	}
+	if totalBuffers == 0 || totalBuffers > maxSharedBuffers {
+		t.Errorf("%s shared buffers=%d (line %q), want in [1, %d]:\n%s", label, totalBuffers, bufMatch[1], maxSharedBuffers, explain)
+	}
+	execMatch := explainExecTimePattern.FindStringSubmatch(explain)
+	if len(execMatch) != 2 {
+		t.Fatalf("%s missing Execution Time:\n%s", label, explain)
+	}
+	t.Logf("%s summary: shared_buffers=%d execution_time_ms=%s", label, totalBuffers, execMatch[1])
+}
+
 func TestAWSCloudStoreLiveScaledExplainAndLatency(t *testing.T) {
 	ctx, db := openAWSCloudProofDB(t)
 	scopeIDs, genIDs := seedScaledAWSAndTfstateCorpus(ctx, t, db)
 
-	keys := []string{"arn:aws:kms:us-east-1:123456789012:key/k-1-1", "subnet-5", "key-40-10"}
+	var seededAWSScopes int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM ingestion_scopes WHERE source_system = 'aws'`).Scan(&seededAWSScopes); err != nil {
+		t.Fatalf("count seeded aws scopes: %v", err)
+	}
+	if seededAWSScopes != scaledAWSTotalScopeCount {
+		t.Fatalf("seeded aws scopes = %d, want %d", seededAWSScopes, scaledAWSTotalScopeCount)
+	}
+
+	candExplain := runExplainLines(ctx, t, db, "AFTER scaled candidateSiblingScopesQuery",
+		"EXPLAIN (ANALYZE, BUFFERS) ", awscloud.CandidateSiblingScopesQuerySQL,
+		"123456789012", "us-east-1", "aws:123456789012:us-east-1:caller")
+	assertExplainBudgets(t, "custom candidateSiblingScopesQuery", candExplain,
+		"ingestion_scopes_aws_account_region_idx",
+		[]string{"Seq Scan on ingestion_scopes"},
+		150)
+
+	keys := []string{"arn:aws:kms:us-east-1:123456789012:key/k-1-1", "subnet-5", "key-5-10"}
 	sibExplain := runExplainLines(ctx, t, db, "AFTER scaled batchedSiblingTargetFactsQuery",
 		"EXPLAIN (ANALYZE, BUFFERS) ", awscloud.BatchedSiblingTargetFactsQuerySQL,
 		array.StringArray(scopeIDs), array.StringArray(genIDs), "aws_resource", array.StringArray(keys))
-	if !strings.Contains(sibExplain, "fact_records_aws_resource_target_keys_v1_idx") {
-		t.Errorf("sibling target query plan did not use fact_records_aws_resource_target_keys_v1_idx:\n%s", sibExplain)
-	}
-	if strings.Contains(sibExplain, "SubPlan") {
-		t.Errorf("sibling target query plan unexpectedly kept SubPlan:\n%s", sibExplain)
-	}
+	assertExplainBudgets(t, "custom batchedSiblingTargetFactsQuery", sibExplain,
+		"fact_records_aws_resource_target_keys_v1_idx",
+		[]string{"SubPlan", "Seq Scan on fact_records"},
+		250)
 
 	tfNames := []string{"orders-1", "orders-42", "orders-120"}
 	tfExplain := runExplainLines(ctx, t, db, "AFTER scaled ecsTfstateLookupSQL",
 		"EXPLAIN (ANALYZE, BUFFERS) ", awscloud.ECSTfstateLookupSQL,
 		array.StringArray(tfNames), 5001)
-	if !strings.Contains(tfExplain, "fact_records_terraform_state_ecs_service_name_idx") {
-		t.Errorf("ecsTfstateLookupSQL plan did not use fact_records_terraform_state_ecs_service_name_idx:\n%s", tfExplain)
-	}
+	assertExplainBudgets(t, "custom ecsTfstateLookupSQL", tfExplain,
+		"fact_records_terraform_state_ecs_service_name_idx",
+		[]string{"Seq Scan on fact_records"},
+		150)
 
 	// Verify generic cached plans under force_generic_plan on a dedicated connection.
 	conn, err := db.Conn(ctx)
@@ -483,22 +625,34 @@ func TestAWSCloudStoreLiveScaledExplainAndLatency(t *testing.T) {
 	}
 	defer conn.Close()
 	mustExecLiveSQL(ctx, t, conn, "force_generic_plan", `SET plan_cache_mode = force_generic_plan`)
+	mustExecLiveSQL(ctx, t, conn, "prepare cand generic", `PREPARE p_cand (text, text, text) AS `+awscloud.CandidateSiblingScopesQuerySQL)
+	genCandExplain := runExplainLines(ctx, t, conn, "AFTER generic candidateSiblingScopesQuery",
+		"EXPLAIN (ANALYZE, BUFFERS) ",
+		"EXECUTE p_cand('123456789012', 'us-east-1', 'aws:123456789012:us-east-1:caller')")
+	assertExplainBudgets(t, "generic candidateSiblingScopesQuery", genCandExplain,
+		"ingestion_scopes_aws_account_region_idx",
+		[]string{"Seq Scan on ingestion_scopes"},
+		150)
+
 	scopeArrLiteral := "ARRAY['" + strings.Join(scopeIDs, "','") + "']::text[]"
 	genArrLiteral := "ARRAY['" + strings.Join(genIDs, "','") + "']::text[]"
 	mustExecLiveSQL(ctx, t, conn, "prepare sib generic", `PREPARE p_sib (text[], text[], text, text[]) AS `+awscloud.BatchedSiblingTargetFactsQuerySQL)
 	genSibExplain := runExplainLines(ctx, t, conn, "AFTER generic batchedSiblingTargetFactsQuery",
 		"EXPLAIN (ANALYZE, BUFFERS) ",
-		"EXECUTE p_sib("+scopeArrLiteral+", "+genArrLiteral+", 'aws_resource', ARRAY['arn:aws:kms:us-east-1:123456789012:key/k-1-1','subnet-5','key-40-10']::text[])")
-	if !strings.Contains(genSibExplain, "fact_records_aws_resource_target_keys_v1_idx") {
-		t.Errorf("generic sibling query plan did not use fact_records_aws_resource_target_keys_v1_idx:\n%s", genSibExplain)
-	}
+		"EXECUTE p_sib("+scopeArrLiteral+", "+genArrLiteral+", 'aws_resource', ARRAY['arn:aws:kms:us-east-1:123456789012:key/k-1-1','subnet-5','key-5-10']::text[])")
+	assertExplainBudgets(t, "generic batchedSiblingTargetFactsQuery", genSibExplain,
+		"fact_records_aws_resource_target_keys_v1_idx",
+		[]string{"SubPlan", "Seq Scan on fact_records"},
+		250)
+
 	mustExecLiveSQL(ctx, t, conn, "prepare tf generic", `PREPARE p_tf (text[], integer) AS `+awscloud.ECSTfstateLookupSQL)
 	genTFExplain := runExplainLines(ctx, t, conn, "AFTER generic ecsTfstateLookupSQL",
 		"EXPLAIN (ANALYZE, BUFFERS) ",
 		"EXECUTE p_tf(ARRAY['orders-1','orders-42','orders-120']::text[], 5001)")
-	if !strings.Contains(genTFExplain, "fact_records_terraform_state_ecs_service_name_idx") {
-		t.Errorf("generic tfstate query plan did not use fact_records_terraform_state_ecs_service_name_idx:\n%s", genTFExplain)
-	}
+	assertExplainBudgets(t, "generic ecsTfstateLookupSQL", genTFExplain,
+		"fact_records_terraform_state_ecs_service_name_idx",
+		[]string{"Seq Scan on fact_records"},
+		150)
 
 	// Measure warm p50/p95 across 25 calls through production stores.
 	targetStore := awscloud.RelationshipTargetStore{DB: postgres.SQLDB{DB: db}}
@@ -514,8 +668,11 @@ func TestAWSCloudStoreLiveScaledExplainAndLatency(t *testing.T) {
 		if sErr != nil {
 			t.Fatalf("LoadSiblingTargets iter %d: %v", i, sErr)
 		}
-		if len(snap.Scopes) != 128 {
-			t.Fatalf("snap.Scopes=%d, want 128", len(snap.Scopes))
+		if len(snap.Scopes) != scaledAWSTargetScopeCount {
+			t.Fatalf("snap.Scopes=%d, want %d", len(snap.Scopes), scaledAWSTargetScopeCount)
+		}
+		if len(snap.Resources) != 2 {
+			t.Fatalf("snap.Resources matched %d scopes, want 2 (only target account/region committed scopes)", len(snap.Resources))
 		}
 		sibTimes = append(sibTimes, time.Since(start))
 
@@ -526,9 +683,20 @@ func TestAWSCloudStoreLiveScaledExplainAndLatency(t *testing.T) {
 		}
 		tfTimes = append(tfTimes, time.Since(tStart))
 	}
-	t.Logf("WARM LATENCY (25 runs, 128 AWS scopes / 5,120 active aws_resource + 3,200 tfstate): LoadSiblingTargets p50=%s p95=%s; ListECSTfstateClaims p50=%s p95=%s",
-		percentileDuration(sibTimes, 50), percentileDuration(sibTimes, 95),
-		percentileDuration(tfTimes, 50), percentileDuration(tfTimes, 95))
+	sibP50 := percentileDuration(sibTimes, 50)
+	sibP95 := percentileDuration(sibTimes, 95)
+	tfP50 := percentileDuration(tfTimes, 50)
+	tfP95 := percentileDuration(tfTimes, 95)
+	t.Logf("WARM LATENCY (25 runs, %d AWS scopes across %dx%dx%d / 6,440 active aws_resource + 3,200 tfstate): LoadSiblingTargets p50=%s p95=%s; ListECSTfstateClaims p50=%s p95=%s",
+		seededAWSScopes, scaledAWSAccountCount, scaledAWSRegionCount, scaledAWSServiceScopesPerRegion,
+		sibP50, sibP95, tfP50, tfP95)
+	const maxWarmP95 = 50 * time.Millisecond
+	if sibP95 >= maxWarmP95 {
+		t.Errorf("LoadSiblingTargets p95=%s exceeded %s budget at %d AWS scopes", sibP95, maxWarmP95, seededAWSScopes)
+	}
+	if tfP95 >= maxWarmP95 {
+		t.Errorf("ListECSTfstateClaims p95=%s exceeded %s budget", tfP95, maxWarmP95)
+	}
 }
 
 func TestAWSCloudStoreLiveConcurrentContentionAndReads(t *testing.T) {
@@ -538,7 +706,7 @@ func TestAWSCloudStoreLiveConcurrentContentionAndReads(t *testing.T) {
 
 	targetStore := awscloud.RelationshipTargetStore{DB: postgres.SQLDB{DB: db}}
 	tfStore := awscloud.NewECSTfstateStore(postgres.SQLDB{DB: db}, 0)
-	keys := []string{"arn:aws:kms:us-east-1:123456789012:key/k-1-1", "subnet-5", "key-40-10"}
+	keys := []string{"arn:aws:kms:us-east-1:123456789012:key/k-1-1", "subnet-5", "key-5-10"}
 
 	var wg sync.WaitGroup
 	errs := make(chan error, 64)
@@ -554,8 +722,8 @@ func TestAWSCloudStoreLiveConcurrentContentionAndReads(t *testing.T) {
 					errs <- fmt.Errorf("worker %d LoadSiblingTargets: %w", worker, err)
 					return
 				}
-				if len(snap.Scopes) != 128 {
-					errs <- fmt.Errorf("worker %d scopes=%d want 128", worker, len(snap.Scopes))
+				if len(snap.Scopes) != scaledAWSTargetScopeCount {
+					errs <- fmt.Errorf("worker %d scopes=%d want %d", worker, len(snap.Scopes), scaledAWSTargetScopeCount)
 					return
 				}
 				claims, err := tfStore.ListECSTfstateClaims(ctx, []string{"orders-1", "orders-12"})

@@ -16,7 +16,8 @@
 //
 // Reads remain strictly bounded by (account_id, region) or explicit service
 // names and active scope generations, anchor on indexed predicates
-// (fact_records_aws_resource_target_keys_v1_idx and
+// (ingestion_scopes_aws_account_region_idx,
+// fact_records_aws_resource_target_keys_v1_idx, and
 // fact_records_terraform_state_ecs_service_name_idx), and every query error
 // fails closed rather than degrading silently to an empty snapshot.
 package cloud

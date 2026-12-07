@@ -429,10 +429,12 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// fact_records_terraform_state_resource_multicloud_identity_idx for GCP/Azure
 	// active managed Terraform state lookups.
 	"fact_records_terraform_state_resource_multicloud_identity_idx",
-	// Migrations 442-444 (#12221) add the concurrent partial ECS tfstate
+	// Migrations 442-445 (#12221) add the concurrent partial ECS tfstate
 	// service-name index, immutable aws_resource target-key extractor function,
-	// and concurrent partial GIN index for cross-scope sibling target lookups.
+	// concurrent partial GIN index for cross-scope sibling target lookups, and
+	// concurrent partial AWS sibling scope (account_id, region) index.
 	"fact_records_terraform_state_ecs_service_name_idx",
 	"eshu_aws_resource_target_keys_v1",
 	"fact_records_aws_resource_target_keys_v1_idx",
+	"ingestion_scopes_aws_account_region_idx",
 }

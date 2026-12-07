@@ -4,7 +4,7 @@ Postgres read adapters for AWS reducer cross-scope joins:
 
 | Type | Port Implemented | Purpose |
 |---|---|---|
-| `RelationshipTargetStore` | `cloudjoin.SiblingTargetLoader`, `cloudjoin.SiblingScopeLister` | Loads active `aws_resource` target facts matching ARNs, `resource_id`s, or `correlation_anchors` via `fact_records_aws_resource_target_keys_v1_idx` and lists sibling scope readiness states for cheap unchanged polls within `(account_id, region)`. |
+| `RelationshipTargetStore` | `cloudjoin.SiblingTargetLoader`, `cloudjoin.SiblingScopeLister` | Lists sibling AWS scopes within `(account_id, region)` via `ingestion_scopes_aws_account_region_idx` and loads active `aws_resource` target facts matching ARNs, `resource_id`s, or `correlation_anchors` via `fact_records_aws_resource_target_keys_v1_idx`. |
 | `ECSTfstateStore` | `cloudjoin.ECSTfstateLookup` | Bounded read over active `terraform_state_resource` rows (`aws_ecs_service`) via `fact_records_terraform_state_ecs_service_name_idx` and `ingestion_scopes_active_state_snapshot_idx`, resolving owning repositories via `tfstatebackend.Resolver` and extracting `attributes.arn` with AWS v5 `attributes.id` (`arn:%`) fallback. |
 
 ## Gotchas / invariants

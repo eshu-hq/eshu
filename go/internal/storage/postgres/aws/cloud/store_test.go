@@ -315,6 +315,7 @@ func TestECSTfstateStoreListClaims(t *testing.T) {
 		}
 		compactScopes := strings.Join(strings.Fields(candidateSiblingScopesQuery), " ")
 		for _, want := range []string{
+			"split_part(scope.scope_id, ':', 2) = $1",
 			"split_part(scope.scope_id, ':', 3) = $2",
 			"scope.scope_id <> $3",
 		} {

@@ -32,7 +32,7 @@ Imports point strictly downward. This package reaches `reducer/contract`
 `reducer/factdecode`, `reducer/factload`, `reducer/factwrite`,
 `reducer/gpphase`, `reducer/payloadcore`, `reducer/schemadecode`,
 `internal/correlation/drift/cloudruntime` and its `engine`/`model`/`rules`
-siblings, `internal/facts`, `internal/graph/edgetype`, `internal/telemetry`, `internal/truth`, and the
+siblings, `internal/facts`, `internal/graph/edgetype`, `internal/oci/registry`, `internal/telemetry`, `internal/truth`, and the
 factschema SDK. It never imports the parent `internal/reducer` package. The
 dependency runs the other way: the root keeps compatibility aliases in
 the aws-cloud stanza of `compat_cloud.go` for the wiring types `cmd/reducer`,

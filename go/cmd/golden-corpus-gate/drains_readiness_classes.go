@@ -85,6 +85,9 @@ const (
 		"repository's workload_materialization work is in flight; the family writes only service-catalog " +
 		"correlations and service evidence lineage, which no pre-maintenance cell asserts absent, and the " +
 		"awaited workload work can itself wait on the maintenance pass (#7816)"
+	toleratedAWSRelationshipTarget = "returned by aws_relationship_materialization while a same-(account_id, region) " +
+		"sibling AWS scope has a pending generation or uncommitted CloudResource nodes; the family writes only " +
+		"CloudResource -> CloudResource relationship edges, which no pre-maintenance cell asserts absent (#12221)"
 )
 
 // preMaintenanceToleratedFailureClasses maps each failure class that
@@ -147,6 +150,9 @@ var preMaintenanceToleratedFailureClasses = map[string]string{
 	// #6785.
 	"workload_cloud_relationship_instances_not_ready": toleratedCloudRelationshipEndpoint,
 	"iam_can_perform_target_not_ready":                toleratedCloudRelationshipEndpoint,
+	// #12221: aws_relationship_materialization waiting on a same-(account, region)
+	// sibling AWS scope's canonical_nodes_committed phase before resolving cross-slice targets.
+	"aws_relationship_target_not_ready": toleratedAWSRelationshipTarget,
 	// #5046 / #7284: graph-node readiness classes.
 	"aws_cloud_image_nodes_not_ready":              toleratedOwnScopeNodes,
 	"terraform_state_cloud_nodes_not_ready":        toleratedOwnScopeNodes,

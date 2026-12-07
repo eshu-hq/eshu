@@ -35,7 +35,8 @@
 // (aliased as reducercontract), [cloudjoin], [containerimage], [factdecode],
 // [factload], [factwrite], [gpphase], [payloadcore], [schemadecode],
 // internal/correlation/drift/cloudruntime and its engine/model/rules
-// sibling entities, internal/facts, internal/graph/edgetype, internal/telemetry,
+// sibling entities, internal/facts, internal/graph/edgetype,
+// internal/oci/registry, internal/telemetry,
 // internal/truth, and the factschema SDK, and never the parent internal/reducer package. The reducer
 // root keeps compatibility aliases in the aws-cloud stanza of compat_cloud.go so the
 // reducer command, internal/storage/postgres, and

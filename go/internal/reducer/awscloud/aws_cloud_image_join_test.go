@@ -6,6 +6,7 @@ package awscloud
 import (
 	"testing"
 
+	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
@@ -518,5 +519,110 @@ func TestExtractAWSCloudImageEdgeRowsIgnoresTombstones(t *testing.T) {
 	}
 	if tally.resolved != 0 || tally.totalSkipped() != 0 {
 		t.Fatalf("tally = %+v, want all zero for tombstones", tally)
+	}
+}
+
+func TestContainerImageNodeUIDFromECSTaskContainerNormalizesRegistries(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name       string
+		image      string
+		digest     string
+		wantUID    string
+		wantOK     bool
+		wantReason awsCloudImageEdgeSkipReason
+	}{
+		{
+			name:    "ECR repository uppercased path",
+			image:   "123456789012.dkr.ecr.us-east-1.amazonaws.com/Team/API:v1.2.3",
+			digest:  "sha256:1111",
+			wantUID: "oci-descriptor://123456789012.dkr.ecr.us-east-1.amazonaws.com/team/api@sha256:1111",
+			wantOK:  true,
+		},
+		{
+			name:    "GHCR repository",
+			image:   "ghcr.io/MyOrg/App:v2",
+			digest:  "sha256:2222",
+			wantUID: "oci-descriptor://ghcr.io/myorg/app@sha256:2222",
+			wantOK:  true,
+		},
+		{
+			name:    "Docker Hub official shorthand with digest",
+			image:   "nginx@sha256:3333",
+			digest:  "sha256:3333",
+			wantUID: "oci-descriptor://docker.io/library/nginx@sha256:3333",
+			wantOK:  true,
+		},
+		{
+			name:    "Docker Hub official shorthand with tag",
+			image:   "NGINX:1.25",
+			digest:  "SHA256:3333",
+			wantUID: "oci-descriptor://docker.io/library/nginx@sha256:3333",
+			wantOK:  true,
+		},
+		{
+			name:    "Docker Hub explicit host official shorthand",
+			image:   "docker.io/nginx:1.25",
+			digest:  "sha256:3333",
+			wantUID: "oci-descriptor://docker.io/library/nginx@sha256:3333",
+			wantOK:  true,
+		},
+		{
+			name:    "Docker Hub org shorthand with digest",
+			image:   "myorg/app@sha256:4444",
+			digest:  "sha256:4444",
+			wantUID: "oci-descriptor://docker.io/myorg/app@sha256:4444",
+			wantOK:  true,
+		},
+		{
+			name:    "Docker Hub org shorthand with tag",
+			image:   "MyOrg/App:v1",
+			digest:  "sha256:4444",
+			wantUID: "oci-descriptor://docker.io/myorg/app@sha256:4444",
+			wantOK:  true,
+		},
+		{
+			name:       "bare registry host without repository",
+			image:      "ghcr.io",
+			digest:     "sha256:5555",
+			wantOK:     false,
+			wantReason: awsCloudImageSkipUnparseableRef,
+		},
+		{
+			name:       "empty repository segment",
+			image:      "myorg//app:v1",
+			digest:     "sha256:6666",
+			wantOK:     false,
+			wantReason: awsCloudImageSkipUnparseableRef,
+		},
+		{
+			name:       "trailing colon without tag",
+			image:      "nginx:",
+			digest:     "sha256:7777",
+			wantOK:     false,
+			wantReason: awsCloudImageSkipUnparseableRef,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			gotUID, gotReason, gotOK := containerImageNodeUIDFromECSTaskContainer(
+				awsv1.ResourceECSTaskContainerImage{
+					Image:       tc.image,
+					ImageDigest: tc.digest,
+				},
+			)
+			if gotOK != tc.wantOK {
+				t.Fatalf("ok = %v, want %v (uid=%q reason=%q)", gotOK, tc.wantOK, gotUID, gotReason)
+			}
+			if gotUID != tc.wantUID {
+				t.Fatalf("uid = %q, want %q", gotUID, tc.wantUID)
+			}
+			if gotReason != tc.wantReason {
+				t.Fatalf("reason = %q, want %q", gotReason, tc.wantReason)
+			}
+		})
 	}
 }

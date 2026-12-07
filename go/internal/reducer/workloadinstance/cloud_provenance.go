@@ -78,29 +78,29 @@ type GraphProvenanceWorkloadLookup struct {
 	Graph GraphQueryRunner
 }
 
-const provenanceRunsImageBuiltFromCypher = `UNWIND $targets AS target
-MATCH (cr:CloudResource {uid: target.image_uid})-[:RUNS_IMAGE]->(:ContainerImage)-[:BUILT_FROM]->(repo:Repository)-[:DEFINES]->(w:Workload)
-RETURN DISTINCT target.cloud_uid AS target_cloud_uid,
+const provenanceRunsImageBuiltFromCypher = `UNWIND $targets AS row
+MATCH (cr:CloudResource {uid: row.image_uid})-[:RUNS_IMAGE]->(:ContainerImage)-[:BUILT_FROM]->(repo:Repository)-[:DEFINES]->(w:Workload)
+RETURN DISTINCT row.cloud_uid AS target_cloud_uid,
        w.id AS res_workload_id,
        COALESCE(w.name, '') AS res_workload_name,
        COALESCE(w.kind, '') AS res_workload_kind,
        COALESCE(w.classification, '') AS res_classification,
        COALESCE(w.repo_id, repo.id) AS res_repo_id`
 
-const provenanceLambdaImageBuiltFromCypher = `UNWIND $targets AS target
-MATCH (cr:CloudResource {uid: target.image_uid})-[:AWS_lambda_function_uses_image]->(:ContainerImage)-[:BUILT_FROM]->(repo:Repository)-[:DEFINES]->(w:Workload)
-RETURN DISTINCT target.cloud_uid AS target_cloud_uid,
+const provenanceLambdaImageBuiltFromCypher = `UNWIND $targets AS row
+MATCH (cr:CloudResource {uid: row.image_uid})-[:AWS_lambda_function_uses_image]->(:ContainerImage)-[:BUILT_FROM]->(repo:Repository)-[:DEFINES]->(w:Workload)
+RETURN DISTINCT row.cloud_uid AS target_cloud_uid,
        w.id AS res_workload_id,
        COALESCE(w.name, '') AS res_workload_name,
        COALESCE(w.kind, '') AS res_workload_kind,
        COALESCE(w.classification, '') AS res_classification,
        COALESCE(w.repo_id, repo.id) AS res_repo_id`
 
-const provenanceAppliedStateConfigCypher = `UNWIND $targets AS target
-MATCH (cr:CloudResource {uid: target.cloud_uid})<-[applied]-(s:TerraformStateResource)<-[:MATCHES_STATE]-(c:TerraformResource)
+const provenanceAppliedStateConfigCypher = `UNWIND $targets AS row
+MATCH (cr:CloudResource {uid: row.cloud_uid})<-[applied]-(s:TerraformStateResource)<-[:MATCHES_STATE]-(c:TerraformResource)
 WHERE type(applied) = $applied_as_edge_type
 MATCH (repo:Repository {id: c.repo_id})-[:DEFINES]->(w:Workload)
-RETURN DISTINCT target.cloud_uid AS target_cloud_uid,
+RETURN DISTINCT row.cloud_uid AS target_cloud_uid,
        w.id AS res_workload_id,
        COALESCE(w.name, '') AS res_workload_name,
        COALESCE(w.kind, '') AS res_workload_kind,

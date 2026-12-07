@@ -22,9 +22,10 @@ import (
 // candidateSiblingScopesQuery samples readiness of canonical AWS scopes sharing
 // one (account_id, region) pair ($1, $2), excluding the caller's scope ($3).
 // account_scopes MATERIALIZED narrows ingestion_scopes via
-// ingestion_scopes_source_idx (source_system = 'aws') before split_part shape
-// validation enforces 3-part aws:<account>:<region> or 4-part
-// aws:<account>:<region>:<slice> scope IDs with exact region equality.
+// ingestion_scopes_aws_account_region_idx (source_system = 'aws',
+// split_part(scope_id, ':', 2) = $1, split_part(scope_id, ':', 3) = $2)
+// before split_part shape validation enforces 3-part aws:<account>:<region> or
+// 4-part aws:<account>:<region>:<slice> scope IDs.
 const candidateSiblingScopesQuery = `
 WITH account_scopes AS MATERIALIZED (
     SELECT scope.scope_id, scope.active_generation_id
@@ -34,6 +35,8 @@ WITH account_scopes AS MATERIALIZED (
       AND $2 <> ''
       AND position(':' IN $1) = 0
       AND position(':' IN $2) = 0
+      AND split_part(scope.scope_id, ':', 2) = $1
+      AND split_part(scope.scope_id, ':', 3) = $2
       AND starts_with(scope.scope_id, 'aws:' || $1 || ':' || $2)
       AND scope.scope_id <> $3
 ),
