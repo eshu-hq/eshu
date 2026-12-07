@@ -70,6 +70,7 @@ scanner_worker_warning_active AS (
     WHERE fact.fact_kind = 'scanner_worker.warning'
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
+      AND scope.collector_kind = 'scanner_worker'
 ),
 exploitability_active AS (
     SELECT fact.payload, fact.observed_at
@@ -111,6 +112,7 @@ var listSupplyChainImpactReadinessQueryCoreFromPackageRegistry = `package_regist
     WHERE fact.fact_kind = ANY($4::text[])
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
+      AND scope.collector_kind = 'package_registry'
 ),
 package_registry_warning_active AS (
     SELECT fact.payload, fact.observed_at
@@ -124,6 +126,7 @@ package_registry_warning_active AS (
     WHERE fact.fact_kind = 'package_registry.warning'
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
+      AND scope.collector_kind = 'package_registry'
 ),
 sbom_attestation_active AS (
     SELECT fact.payload, fact.observed_at
@@ -191,8 +194,11 @@ target_vulnerability_source_ecosystems AS (
     UNION
     SELECT DISTINCT NULLIF(LOWER(TRIM(consumption.payload->>'ecosystem') COLLATE "C") COLLATE "default", '') AS ecosystem
     FROM package_consumption_correlation_active AS consumption
-    WHERE ($11 <> '' AND consumption.payload->>'repository_id' = $11)
-       OR ($10 <> '' AND consumption.payload->>'package_id' = $10)
+    WHERE ($10 <> '' OR $11 <> '')
+      AND (
+          ($11 <> '' AND consumption.payload->>'repository_id' = $11)
+          OR ($10 <> '' AND consumption.payload->>'package_id' = $10)
+      )
     UNION
     SELECT DISTINCT NULLIF(LOWER(TRIM(registry.payload->>'package_manager') COLLATE "C") COLLATE "default", '') AS ecosystem
     FROM package_registry_active AS registry
@@ -251,7 +257,8 @@ package_consumption_correlation AS (
         NULL::text AS source_states_json,
         NULL::text AS unsupported_targets_json
     FROM package_consumption_correlation_active
-    WHERE ($11 = '' OR payload->>'repository_id' = $11)
+    WHERE (NOT $20 OR $9 <> '' OR $10 <> '' OR $11 <> '')
+      AND ($11 = '' OR payload->>'repository_id' = $11)
       AND (
           NOT $20
           OR payload->>'package_id' IN (SELECT package_id FROM target_consumption_package_ids)
@@ -270,6 +277,7 @@ package_registry_scope_packages AS (
     UNION
     SELECT package_id
     FROM target_consumption_package_ids
+    WHERE ($9 <> '' OR $10 <> '' OR $11 <> '')
     UNION
     SELECT DISTINCT NULLIF(TRIM(consumption.payload->>'package_id'), '') AS package_id
     FROM package_consumption_correlation_active AS consumption

@@ -523,9 +523,10 @@ import (
 // 442-445 (#12221) add fact_records_terraform_state_ecs_service_name_idx,
 // eshu_aws_resource_target_keys_v1, fact_records_aws_resource_target_keys_v1_idx,
 // and ingestion_scopes_aws_account_region_idx (470 = 466 + 4).
+// 446 (#12268) adds workflow_runs_vuln_intel_latest_idx (471 = 470 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "933648f05dbdf8db08ab748a6c29831f9f53a213dcf2ef14cfb389392812a256"
-	goldenBootstrapDefinitionsCount  = 470
+	goldenBootstrapDefinitionsDigest = "9db858e79a4c4b15fe3276ea3b3b89667beeaf0edf1f4fcb3313247002454e8c"
+	goldenBootstrapDefinitionsCount  = 471
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

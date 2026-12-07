@@ -51,7 +51,7 @@ package_manifest_dependency AS (
                 JOIN target_consumption_keys AS target
                   ON target.ecosystem = consumption.ecosystem
                  AND target.package_name = consumption.package_name
-                WHERE $20
+                WHERE $20 AND ($9 <> '' OR $10 <> '' OR $11 <> '')
             )
             SELECT fact_id, scope_id, generation_id, repository_id
             FROM package_manifest_target_match
@@ -66,7 +66,7 @@ package_manifest_dependency AS (
         JOIN scope_generations AS generation
           ON generation.scope_id = consumption.scope_id
          AND generation.generation_id = consumption.generation_id
-        WHERE $20
+        WHERE $20 AND ($9 <> '' OR $10 <> '' OR $11 <> '')
           AND fact.is_tombstone = FALSE
           AND generation.status = 'active'
           AND ($11 = '' OR consumption.repository_id = $11)

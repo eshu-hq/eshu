@@ -50,6 +50,13 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 		"go/internal/storage/postgres/freshness/links/link.go",
 		"go/internal/storage/postgres/migrations/400_changed_since_scope_delete_cleanup.sql",
 		"go/internal/storage/postgres/migrations/401_changed_since_orphan_cleanup.sql",
+		// #12268: readiness query SQL, workflow_control_schema_sql, and live proof select postgres-scheduled-live.
+		"go/internal/query/readiness_subject_digest_shape_a_live_test.go",
+		"go/internal/query/supply/chain/impact/readiness_package_consumption_query.go",
+		"go/internal/query/supply/chain/impact/readiness_postgres_query.go",
+		"go/internal/query/supply/chain/impact/readiness_postgres_query_source.go",
+		"go/internal/query/supply/chain/impact/readiness_postgres_query_source_scantier.go",
+		"go/internal/storage/postgres/workflow_control_schema_sql.go",
 	} {
 		t.Run(path, func(t *testing.T) {
 			jobs, err := PlanPRWorkflows([]PRWorkflowDefinition{def}, []string{path}, false, "main", "full", nil)

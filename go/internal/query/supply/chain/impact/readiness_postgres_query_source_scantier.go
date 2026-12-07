@@ -39,9 +39,12 @@ scanner_worker_analysis_in_scope AS (
     JOIN scope_generations AS generation
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
+    JOIN ingestion_scopes AS scope
+      ON scope.scope_id = generation.scope_id
     WHERE fact.fact_kind = ANY($16::text[])
       AND fact.is_tombstone = FALSE
       AND generation.status IN ('active', 'superseded')
+      AND scope.collector_kind = 'scanner_worker'
 ),
 scanner_worker_analysis AS (
     -- Present whenever a scan completed for the requested image, whether or
