@@ -250,6 +250,9 @@ TABLE = {
             "TestWinnersKeyedTickWakesParkedAdvisoryWaitLive",
             "TestWinnersAuditReopenedWaitConvergesOnNextTickLive",
         ),
+        "go/internal/storage/postgres/reducer_work_item_id_transition_live_test.go": (
+            "TestReducerWorkItemIDLegacyTransitionLive",
+        ),
         "go/internal/storage/postgres/relationship_activation_wake_live_test.go": (
             "TestReplayOfDeadLetteredProductionItemIsNotACollisionLive",
             "TestActivationWakesOwnGateConsumersLive",
