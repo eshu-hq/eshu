@@ -28,11 +28,33 @@ test_ok="${tmp_root}/test-ok"
 # hung package -- say where it stopped instead of exiting silently. The
 # last package with a result line completed; the packages after it in
 # `go list` order were the ones still running when the run died.
+# #9939: runner shutdown can redeliver SIGTERM while a trap below is still
+# inside the suspects `go list`. Bash runs the pending trap after that
+# foreground command. The flag below keeps one death to one package block,
+# and the origin records which trap is reporting: a TERM landing during a
+# TERM-path report stays a no-op, while a TERM during an EXIT-path report
+# arms the pending flag so the EXIT string re-raises it -- cancellation
+# still ends the run 143 without a second block.
+report_stalled_package_reported=0
+report_origin=""
+report_term_pending=0
 report_stalled_package() {
 	# The status rides along because a TERM trap must name it: bash does
 	# not run the EXIT trap when an untrapped fatal signal kills the
-	# script itself, so the TERM trap below passes 143 explicitly.
+	# script itself, so the TERM trap below passes 143 explicitly and the
+	# EXIT trap passes its own "$?" (safer than reading $? inside, where
+	# any earlier statement would overwrite it). The origin rides along so
+	# the TERM trap can tell an EXIT-path report -- where a nested TERM
+	# must still kill the run -- from a TERM-path one.
 	local status=${1:-$?}
+	local origin=${2:-exit}
+	# The reported flag is checked before any output so a redelivered
+	# SIGTERM re-entering this function prints no second block.
+	if [[ "${report_stalled_package_reported:-0}" -eq 1 ]]; then
+		return 0
+	fi
+	report_stalled_package_reported=1
+	report_origin="${origin}"
 	# Only test-stage failures get this report. A failure before the
 	# test run started (bad config) or after it passed (render error)
 	# keeps its own message without a stalled-package addendum.
@@ -57,7 +79,32 @@ report_stalled_package() {
 		return 0
 	fi
 	printf 'generate-code-coverage-report: test run failed (exit %d); last completed package: %s\n' "${status}" "${last_pkg}" >&2
-	suspects="$( (cd "${repo_root}/go" && go list ./...) 2>/dev/null | awk -v last="${last_pkg}" 'seen && n < 5 { print; n++ } $0 == last { seen = 1 }')" || suspects=""
+	# #9939: the suspects lookup must stay inside teardown. A cold module
+	# cache or a hung `go list` used to outlive the runner's kill grace,
+	# so bound it: on expiry the package line above stands as the report
+	# with a skipped note. `timeout` exits 124 on expiry; any other
+	# failure keeps the old silent behavior (no suspects section). Without
+	# `timeout` on PATH there is no bound to enforce, so skip the lookup
+	# with its own not-on-PATH note instead of running `go list`
+	# unbounded. The wording stays distinct from the real-timeout note
+	# below so a test for one branch cannot pass on the other's text.
+	local suspect_timeout_secs=10
+	local list_out="${tmp_root}/go-list.out"
+	local list_status=0
+	: >"${list_out}"
+	if ! command -v timeout >/dev/null 2>&1; then
+		printf 'generate-code-coverage-report: suspect lookup skipped: timeout not on PATH\n' >&2
+		return 0
+	fi
+	(cd "${repo_root}/go" && timeout "${suspect_timeout_secs}s" go list ./...) 2>/dev/null >"${list_out}" || list_status=$?
+	if [[ "${list_status}" -eq 124 ]]; then
+		printf 'generate-code-coverage-report: suspect lookup timed out after %ds; skipped\n' "${suspect_timeout_secs}" >&2
+		return 0
+	fi
+	if [[ "${list_status}" -ne 0 || ! -s "${list_out}" ]]; then
+		return 0
+	fi
+	suspects="$(awk -v last="${last_pkg}" 'seen && n < 5 { print; n++ } $0 == last { seen = 1 }' "${list_out}")" || suspects=""
 	if [[ -n "${suspects}" ]]; then
 		printf 'generate-code-coverage-report: still running when the run died (next in go list order):\n' >&2
 		while IFS= read -r suspect; do
@@ -68,11 +115,16 @@ report_stalled_package() {
 	fi
 	return 0
 }
-trap 'report_stalled_package; rm -rf "${tmp_root}"' EXIT
+trap 'report_stalled_package "$?" exit; rm -rf "${tmp_root}"; if [[ "${report_term_pending:-0}" -eq 1 ]]; then report_term_pending=0; trap - TERM EXIT; kill -TERM $$; fi' EXIT
 # Runner shutdown and job timeouts deliver SIGTERM to this script itself,
 # where the EXIT trap above never fires. Report first, then re-raise with
 # a cleared trap so the 143 exit is preserved without a second report.
-trap 'report_stalled_package 143; rm -rf "${tmp_root}"; trap - TERM; kill -TERM $$' TERM
+# A TERM landing inside a TERM-path report stays a no-op and the first
+# report runs to its own re-raise (one block, 143). A TERM landing inside
+# an EXIT-path report arms the pending flag instead, and the EXIT string
+# above re-raises after teardown: the in-flight block still prints whole,
+# then cancellation wins and the run dies 143 with exactly one block.
+trap 'if [[ "${report_stalled_package_reported:-0}" -eq 0 ]]; then report_stalled_package 143 term; rm -rf "${tmp_root}"; trap - TERM; kill -TERM $$; elif [[ "${report_origin:-}" == "exit" ]]; then report_term_pending=1; fi' TERM
 
 profile="${profile_in:-${profile_out}}"
 if [[ "${run_tests}" != "0" ]]; then
