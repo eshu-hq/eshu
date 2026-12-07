@@ -78,7 +78,9 @@ call (`RequestedProfile`, `FilterProfile`,
 `TrimExplanationFilter`,
 `ExplanationAmbiguousCandidateCount`,
 `FindingReadinessScope`, `PriorityFilter` with its
-bucket/score helpers, `HasScope`/`HasBoundedScope`/`ReadinessScope`),
+bucket/score helpers, `ParseKEVFilter`/`ValidReachabilityState`/
+`ParseReachabilityFilter` for the KEV and reachability rank filters,
+`HasScope`/`HasBoundedScope`/`ReadinessScope`),
 the decode entry points (`DecodeFindingRow`,
 `DecodeRemediation`,
 `NormalizeSort`, `ReadinessMissingContains`,

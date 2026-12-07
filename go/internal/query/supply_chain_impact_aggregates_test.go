@@ -269,8 +269,9 @@ func TestSupplyChainImpactAggregateQueriesUseListProfileAndSuppressionPredicates
 	}
 	// Scoped-token grant arrays occupy $18/$19 and the bound suppression
 	// evaluation clock occupies $20; the six caller-visibility args occupy
-	// $21-$26, so inventory limit/offset use $27/$28.
-	if !strings.Contains(impact.InventoryQueryTemplate, "LIMIT $27 OFFSET $28") {
+	// $21-$26, the KEV and reachability rank filters occupy $27/$28 (Lane 2A,
+	// #12259), so inventory limit/offset use $29/$30.
+	if !strings.Contains(impact.InventoryQueryTemplate, "LIMIT $29 OFFSET $30") {
 		t.Fatalf("inventory query must keep limit/offset after filter parameters:\n%s", impact.InventoryQueryTemplate)
 	}
 }

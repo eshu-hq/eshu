@@ -25,7 +25,9 @@ source_candidates AS (
          COALESCE(fact.payload->>'priority_bucket', '') AS priority_bucket,
          ` + severityBucketFactSQL + ` AS severity_bucket,
          COALESCE(fact.payload->>'repository_id', '') AS repository_id,
-         COALESCE(LOWER((fact.payload->>'ecosystem') COLLATE "C") COLLATE "default", '') AS ecosystem
+         COALESCE(LOWER((fact.payload->>'ecosystem') COLLATE "C") COLLATE "default", '') AS ecosystem,
+         (fact.payload->>'known_exploited' = 'true') AS known_exploited,
+         COALESCE(fact.payload->'reachability'->>'state', '') AS reachability_state
   FROM fact_records AS fact
   JOIN ingestion_scopes AS scope
     ON scope.scope_id = fact.scope_id
@@ -101,6 +103,7 @@ operator_candidates AS (
          fact.payload #>> '{suppression,expires_at}' AS expires_at,
          COALESCE(NULLIF(fact.payload->>'priority_score', '')::int, 0) AS priority_score,
          ` + supplyChainImpactPayloadFindingIDPresentSQL + ` AS has_payload_finding_id,
+         (fact.payload->>'known_exploited' = 'true') AS known_exploited,
          ` + CanonicalFindingKeySQL + ` AS canonical_key
   FROM fact_records AS fact
   JOIN ingestion_scopes AS scope
@@ -120,6 +123,7 @@ source_winners AS (
   FROM source_candidates
   ORDER BY canonical_key,
            priority_score DESC,
+           known_exploited DESC,
            has_payload_finding_id DESC,
            fact_id ASC
 ),
@@ -128,6 +132,7 @@ operator_overrides AS (
   FROM operator_candidates
   ORDER BY canonical_key,
            priority_score DESC,
+           known_exploited DESC,
            has_payload_finding_id DESC,
            fact_id ASC
 ),
@@ -137,6 +142,8 @@ joined_winners AS (
          source.severity_bucket,
          source.repository_id,
          source.ecosystem,
+         source.known_exploited,
+         source.reachability_state,
          CASE
            WHEN override.fact_id IS NULL THEN source.suppression_state
            ELSE ` + supplyChainImpactEffectiveDecisionStateSQL(
@@ -154,9 +161,13 @@ canonical_facts AS (
          priority_bucket,
          severity_bucket,
          repository_id,
-         ecosystem
+         ecosystem,
+         known_exploited,
+         reachability_state
   FROM joined_winners AS fact
   WHERE ($15 = '' OR fact.suppression_state = $15)
+    AND ($27 = '' OR fact.known_exploited = ($27 = 'true'))
+    AND ($28 = '' OR ($28 = 'reachable' AND fact.reachability_state = 'reachable') OR ($28 = 'unreachable' AND fact.reachability_state = 'not_called') OR ($28 = 'unknown' AND fact.reachability_state NOT IN ('reachable', 'not_called')))
     AND (
       $16::boolean
       OR fact.suppression_state NOT IN (` + supplyChainImpactHiddenSuppressionStatesSQL + `)
@@ -241,5 +252,5 @@ SELECT ` + supplyChainImpactInventoryGroupExpressionPlaceholder + ` AS bucket, C
 FROM canonical_facts AS fact
 GROUP BY bucket
 ORDER BY bucket_count DESC, bucket
-LIMIT $27 OFFSET $28;
+LIMIT $29 OFFSET $30;
 `

@@ -514,7 +514,10 @@ func supplyChainRuntimeFilterAggregateArgs(filter impact.AggregateFilter) []any 
 		array.Of(filter.AllowedScopeIDs),
 		impact.SuppressionReadAt(nil),
 	}
-	return append(args, supplyChainRuntimeFilterCallerArgs()...)
+	args = append(args, supplyChainRuntimeFilterCallerArgs()...)
+	// Lane 2A (#12259): KEV ($27) and reachability ($28) ride after the
+	// caller-authorization binds, mirroring PostgresAggregateStore.
+	return append(args, filter.KEV, filter.Reachability)
 }
 
 func supplyChainRuntimeFilterCallerArgs() []any {

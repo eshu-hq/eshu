@@ -95,8 +95,8 @@ func TestSupportsReadsReferenceEveryBind(t *testing.T) {
 		unreferenced map[int]bool
 	}{
 		"list":      {ListFindingsFromSupportsQuery, 30, nil},
-		"count":     {AggregateSupportsCombinedCountQuery, 26, nil},
-		"inventory": {InventorySupportsQueryTemplate, 28, nil},
+		"count":     {AggregateSupportsCombinedCountQuery, 28, nil},
+		"inventory": {InventorySupportsQueryTemplate, 30, nil},
 	} {
 		for n := 1; n <= tc.binds; n++ {
 			if tc.unreferenced[n] {

@@ -103,12 +103,12 @@ func TestRouteVAndImageReadsReferenceEveryBind(t *testing.T) {
 		binds int
 	}{
 		"V list":          {ListFindingsFromWinnersSupplementQuery, 30},
-		"V count":         {AggregateSupplementCombinedCountQuery, 26},
-		"V inventory":     {AggregateSupplementInventoryQuery("fact.impact_status"), 28},
+		"V count":         {AggregateSupplementCombinedCountQuery, 28},
+		"V inventory":     {AggregateSupplementInventoryQuery("fact.impact_status"), 30},
 		"V grouped":       {groupedV, 22},
 		"image list":      {ListFindingsFromSupportsImageQuery, 30},
-		"image count":     {AggregateSupportsImageCombinedCountQuery, 26},
-		"image inventory": {strings.Replace(AggregateSupportsImageInventoryQueryTemplate, supplyChainImpactInventoryGroupExpressionPlaceholder, "fact.impact_status", 1), 28},
+		"image count":     {AggregateSupportsImageCombinedCountQuery, 28},
+		"image inventory": {strings.Replace(AggregateSupportsImageInventoryQueryTemplate, supplyChainImpactInventoryGroupExpressionPlaceholder, "fact.impact_status", 1), 30},
 		"image grouped":   {groupedImage, 22},
 	} {
 		for n := 1; n <= tc.binds; n++ {

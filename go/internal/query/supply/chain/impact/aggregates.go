@@ -72,6 +72,18 @@ type AggregateFilter struct {
 	MinPriorityScore  int
 	SuppressionState  string
 	IncludeSuppressed bool
+	// KEV narrows the read to known-exploited findings ("true") or excludes
+	// them ("false"), mirroring the advisory catalog kev flag. Empty disables
+	// the filter. It is a rank filter: it applies to the picked row, so a
+	// count equals the number of rows the list returns for the same filters.
+	KEV string
+	// Reachability narrows the read to one coarse reachability bucket
+	// (reachable, unreachable, unknown); see ValidReachabilityState and the
+	// partition documented in kev_reachability.go. Empty disables the filter.
+	// Like KEV it is a rank filter on the picked row. Grouped inventory calls
+	// ignore both fields until the grouped SQL binds them
+	// (grouped_inventory_sql.go, Lane 1D's file).
+	Reachability string
 	// AllowedRepositoryIDs and AllowedScopeIDs carry scoped-token grants.
 	// When both are empty the aggregate is unrestricted. When either is
 	// populated the canonical-facts CTE intersects impact facts with the
@@ -260,7 +272,10 @@ func (s PostgresAggregateStore) CountSupplyChainImpactFindings(
 		array.Of(filter.AllowedScopeIDs),
 		readAt,
 	}
+	// KEV ($27) and reachability ($28) ride after the caller-authorization
+	// binds so the $1-$26 numbering every aggregate query shares is untouched.
 	args = append(args, supplyChainImpactCallerAuthorizationArgs(ctx)...)
+	args = append(args, filter.KEV, filter.Reachability)
 	query := AggregateCombinedCountQuery
 	switch route {
 	case RouteLegacy, RouteSupportsFindingID, RouteSupportsSelector:
@@ -399,7 +414,10 @@ func (s PostgresAggregateStore) SupplyChainImpactInventory(
 		array.Of(filter.AllowedScopeIDs),
 		readAt,
 	}
+	// KEV ($27) and reachability ($28) ride after the caller-authorization
+	// binds; limit/offset move to $29/$30 behind them.
 	args = append(args, supplyChainImpactCallerAuthorizationArgs(ctx)...)
+	args = append(args, filter.KEV, filter.Reachability)
 	args = append(args, limit, offset)
 	rowsQueryer, _, endRead, err := s.readScope(ctx, route)
 	if err != nil {
