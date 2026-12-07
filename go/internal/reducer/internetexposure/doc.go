@@ -31,9 +31,11 @@
 //     filtering unhealthy/draining/unused/unavailable ELB target-group targets,
 //     supplementing ASG membership from InstanceIDs attributes, and joining
 //     explicitly typed cross-scope loaders ([CrossScopeIndirectExposureInput])
-//     for committed aws-global CloudFront/WAFv2 targets and Cloudflare WAF rulesets
-//     (emitting waf_posture=unknown rather than no_waf when truncated, and warning
-//     when relevant resources are present without a configured loader).
+//     for committed aws-global CloudFront/WAFv2 targets (default bound 2000) and
+//     active Cloudflare WAF rulesets (default bounds 100 scopes / 2000 rulesets,
+//     30s store TTL cache; emitting waf_posture=unknown rather than no_waf when
+//     truncated, and warning when relevant resources are present without a
+//     configured loader).
 //
 // Standalone handlers gate on the cloud_resource_uid / canonical_nodes_committed
 // readiness phase before loading facts, retract prior-generation properties

@@ -21,7 +21,7 @@ import (
 // awsRelationshipCrossScopeTargetsFor wires the #12221 same-(account_id, region)
 // sibling-scope target loader over active Postgres generations.
 func awsRelationshipCrossScopeTargetsFor(database db.Queryer) cloudjoin.SiblingTargetLoader {
-	return awscloud.RelationshipTargetStore{DB: database}
+	return &awscloud.RelationshipTargetStore{DB: database}
 }
 
 // globalExposureTargetsFor wires the #12305 committed aws-global CloudFront and
@@ -30,7 +30,7 @@ func globalExposureTargetsFor(database db.Queryer) cloudjoin.GlobalExposureTarge
 	if database == nil {
 		return nil
 	}
-	return awscloud.RelationshipTargetStore{DB: database}
+	return &awscloud.RelationshipTargetStore{DB: database}
 }
 
 // cloudflareWAFFor wires the #12305 active cloudflare_waf_ruleset loader over
@@ -39,7 +39,7 @@ func cloudflareWAFFor(database db.Queryer) cloudjoin.CloudflareWAFLoader {
 	if database == nil {
 		return nil
 	}
-	return awscloud.RelationshipTargetStore{DB: database}
+	return &awscloud.RelationshipTargetStore{DB: database}
 }
 
 // ecsBindingTfstateLookupFor wires the #12221 bounded active

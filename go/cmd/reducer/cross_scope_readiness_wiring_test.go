@@ -600,6 +600,29 @@ func TestBuildReducerServiceWiresGlobalExposureTargetsAndCloudflareWAF(t *testin
 	if !graphExec.sawQuerySubstring("EXPOSED_VIA") {
 		t.Fatal("AWS relationship handler did not write EXPOSED_VIA edge from aws-global CloudFront + Cloudflare WAF join")
 	}
+
+	// Execute a second AWS relationship intent through the same wired service to
+	// prove Phase 2 runs again (re-querying aws-global targets) while the 30s
+	// per-store TTL cache prevents repeating the Cloudflare DB scan.
+	if _, err := service.Executor.Execute(context.Background(), reducercontract.Intent{
+		IntentID:       "aws-global-exposure-wiring-check-2",
+		Domain:         reducer.DomainAWSRelationshipMaterialization,
+		ScopeID:        "aws:123456789012:us-east-1:elbv2-b",
+		GenerationID:   "generation-456",
+		EntityKeys:     []string{"aws_resource_materialization:aws:123456789012:us-east-1:elbv2-b"},
+		SourceSystem:   "aws",
+		CycleStartedAt: time.Now().UTC(),
+		EnqueuedAt:     time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("second AWSRelationship Execute() error = %v", err)
+	}
+	if database.globalExposureQueries != 2 {
+		t.Fatalf("expected second AWS intent to re-query aws-global targets (count=%d), want 2", database.globalExposureQueries)
+	}
+	if database.cloudflareScopeQueries != 1 || database.cloudflareRulesetQueries != 1 {
+		t.Fatalf("expected second AWS intent to hit Cloudflare WAF cache (scopeQueries=%d rulesetQueries=%d), want 1/1",
+			database.cloudflareScopeQueries, database.cloudflareRulesetQueries)
+	}
 }
 
 type globalExposureWiringDB struct {
@@ -607,6 +630,9 @@ type globalExposureWiringDB struct {
 	queriedGlobalExposure     bool
 	queriedCloudflareScopes   bool
 	queriedCloudflareRulesets bool
+	globalExposureQueries     int
+	cloudflareScopeQueries    int
+	cloudflareRulesetQueries  int
 }
 
 func (f *globalExposureWiringDB) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
@@ -620,14 +646,17 @@ func (f *globalExposureWiringDB) QueryContext(ctx context.Context, query string,
 	}
 	if strings.Contains(query, "aws_cloudfront_distribution") {
 		f.queriedGlobalExposure = true
+		f.globalExposureQueries++
 		return &crossScopeReadinessRows{rows: [][]any{globalCloudFrontWiringRow()}}, nil
 	}
 	if strings.Contains(query, "scope.source_system = 'cloudflare'") {
 		f.queriedCloudflareScopes = true
+		f.cloudflareScopeQueries++
 		return &crossScopeReadinessRows{rows: [][]any{{"cloudflare:cf-acct-1", "gen-cf-waf-1"}}}, nil
 	}
 	if strings.Contains(query, "FROM active_cloudflare_scopes") {
 		f.queriedCloudflareRulesets = true
+		f.cloudflareRulesetQueries++
 		return &crossScopeReadinessRows{rows: [][]any{cloudflareWAFWiringRow()}}, nil
 	}
 	if strings.Contains(query, "FROM graph_projection_phase_state") {
@@ -640,7 +669,13 @@ func (f *globalExposureWiringDB) QueryContext(ctx context.Context, query string,
 		return &crossScopeReadinessRows{}, nil
 	}
 	if strings.Contains(query, "FROM fact_records") {
-		return &crossScopeReadinessRows{rows: elbv2WiringFactRows("aws:123456789012:us-east-1:elbv2", "generation-456")}, nil
+		scopeID := "aws:123456789012:us-east-1:elbv2"
+		if len(args) > 0 {
+			if s, ok := args[0].(string); ok && s != "" {
+				scopeID = s
+			}
+		}
+		return &crossScopeReadinessRows{rows: elbv2WiringFactRows(scopeID, "generation-456")}, nil
 	}
 	return f.fakeReducerDB.QueryContext(ctx, query, args...)
 }

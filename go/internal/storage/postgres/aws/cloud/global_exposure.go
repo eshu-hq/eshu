@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -23,10 +25,20 @@ const (
 	querySummaryLoadCloudflareWAFScopes   = "aws_relationship_load_cloudflare_waf_scopes"
 	querySummaryLoadCloudflareWAFRulesets = "aws_relationship_load_cloudflare_waf_rulesets"
 
-	defaultGlobalExposureTargetLimit = 10000
-	defaultCloudflareScopeLimit      = 1000
-	defaultCloudflareWAFRulesetLimit = 10000
+	// Default worst-case query bounds aligned with 100%-ceiling live PG18 EXPLAIN
+	// proofs and the short-TTL Cloudflare ruleset cache window.
+	defaultGlobalExposureTargetLimit = 2000
+	defaultCloudflareScopeLimit      = 100
+	defaultCloudflareWAFRulesetLimit = 2000
+	defaultCloudflareWAFCacheTTL     = 30 * time.Second
 )
+
+type cloudflareWAFRulesetCache struct {
+	mu       sync.Mutex
+	hasEntry bool
+	loadedAt time.Time
+	result   cloudjoin.CloudflareWAFRulesetResult
+}
 
 // globalExposureTargetFactsQuery loads committed active aws-global CloudFront
 // and WAFv2 resources/relationships for an AWS account via two scalar
@@ -176,13 +188,77 @@ func effectiveQueryLimit(configured, fallback int) int {
 	return fallback
 }
 
+func (s *RelationshipTargetStore) currentTime() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
+}
+
+func (s *RelationshipTargetStore) cloudflareCacheTTL() (time.Duration, bool) {
+	if s.CloudflareWAFCacheTTL < 0 || s.CloudflareScopeLimit > 0 || s.CloudflareWAFRulesetLimit > 0 {
+		return 0, false
+	}
+	if s.CloudflareWAFCacheTTL > 0 {
+		return s.CloudflareWAFCacheTTL, true
+	}
+	return defaultCloudflareWAFCacheTTL, true
+}
+
+func cloneCloudflareWAFRulesetResult(res cloudjoin.CloudflareWAFRulesetResult) cloudjoin.CloudflareWAFRulesetResult {
+	var clonedEnvs []facts.Envelope
+	if len(res.Envelopes) > 0 {
+		clonedEnvs = make([]facts.Envelope, len(res.Envelopes))
+		for i, env := range res.Envelopes {
+			clonedEnvs[i] = env.Clone()
+		}
+	}
+	return cloudjoin.CloudflareWAFRulesetResult{
+		Envelopes: clonedEnvs,
+		Truncated: res.Truncated,
+	}
+}
+
+func (s *RelationshipTargetStore) loadCachedCloudflareWAFRulesets(ttl time.Duration) (cloudjoin.CloudflareWAFRulesetResult, bool) {
+	now := s.currentTime()
+	s.cfCache.mu.Lock()
+	if !s.cfCache.hasEntry {
+		s.cfCache.mu.Unlock()
+		return cloudjoin.CloudflareWAFRulesetResult{}, false
+	}
+	elapsed := now.Sub(s.cfCache.loadedAt)
+	if elapsed < 0 || elapsed >= ttl {
+		s.cfCache.mu.Unlock()
+		return cloudjoin.CloudflareWAFRulesetResult{}, false
+	}
+	cached := s.cfCache.result
+	s.cfCache.mu.Unlock()
+	return cloneCloudflareWAFRulesetResult(cached), true
+}
+
+func (s *RelationshipTargetStore) storeCachedCloudflareWAFRulesets(fetchedAt time.Time, res cloudjoin.CloudflareWAFRulesetResult) {
+	cloned := cloneCloudflareWAFRulesetResult(res)
+	s.cfCache.mu.Lock()
+	defer s.cfCache.mu.Unlock()
+	if s.cfCache.hasEntry && fetchedAt.Before(s.cfCache.loadedAt) {
+		return
+	}
+	s.cfCache.loadedAt = fetchedAt
+	s.cfCache.result = cloned
+	s.cfCache.hasEntry = true
+}
+
 // LoadGlobalExposureTargets implements cloudjoin.GlobalExposureTargetLoader,
-// loading committed aws-global CloudFront and WAFv2 facts for accountID so
-// regional ALBs join cross-region CloudFront distributions in Phase 2.
-func (s RelationshipTargetStore) LoadGlobalExposureTargets(
+// loading up to defaultGlobalExposureTargetLimit (2000) committed aws-global
+// CloudFront and WAFv2 facts for accountID so regional ALBs join cross-region
+// CloudFront distributions in Phase 2, flagging Truncated on limit+1 overflow.
+func (s *RelationshipTargetStore) LoadGlobalExposureTargets(
 	ctx context.Context,
 	accountID, excludeScopeID string,
 ) (cloudjoin.GlobalExposureTargetResult, error) {
+	if s == nil || s.DB == nil {
+		return cloudjoin.GlobalExposureTargetResult{}, fmt.Errorf("aws relationship cross-scope target store requires a database")
+	}
 	account := strings.TrimSpace(accountID)
 	if account == "" || strings.Contains(account, ":") {
 		return cloudjoin.GlobalExposureTargetResult{}, fmt.Errorf("aws global exposure target lookup requires non-empty account id")
@@ -236,11 +312,37 @@ func (s RelationshipTargetStore) LoadGlobalExposureTargets(
 }
 
 // LoadCloudflareWAFRulesets implements cloudjoin.CloudflareWAFLoader, loading
-// active non-tombstoned cloudflare_waf_ruleset facts from Postgres.
-func (s RelationshipTargetStore) LoadCloudflareWAFRulesets(ctx context.Context) (cloudjoin.CloudflareWAFRulesetResult, error) {
-	if s.DB == nil {
+// up to defaultCloudflareScopeLimit (100) active Cloudflare scopes and
+// defaultCloudflareWAFRulesetLimit (2000) non-tombstoned cloudflare_waf_ruleset
+// facts from Postgres. Default-limit reads are cached for
+// defaultCloudflareWAFCacheTTL (30s; override via CloudflareWAFCacheTTL, <0
+// disables; bypassed when custom limits are set) so multi-intent AWS runs do
+// not repeat the cluster-wide Cloudflare scan.
+func (s *RelationshipTargetStore) LoadCloudflareWAFRulesets(ctx context.Context) (cloudjoin.CloudflareWAFRulesetResult, error) {
+	if s == nil || s.DB == nil {
 		return cloudjoin.CloudflareWAFRulesetResult{}, fmt.Errorf("cloudflare waf ruleset loader requires a database")
 	}
+	if err := ctx.Err(); err != nil {
+		return cloudjoin.CloudflareWAFRulesetResult{}, fmt.Errorf("load active cloudflare_waf_ruleset facts: %w", err)
+	}
+	ttl, useCache := s.cloudflareCacheTTL()
+	if useCache {
+		if cached, ok := s.loadCachedCloudflareWAFRulesets(ttl); ok {
+			return cached, nil
+		}
+	}
+	fetchStarted := s.currentTime()
+	res, err := s.queryCloudflareWAFRulesets(ctx)
+	if err != nil {
+		return cloudjoin.CloudflareWAFRulesetResult{}, err
+	}
+	if useCache {
+		s.storeCachedCloudflareWAFRulesets(fetchStarted, res)
+	}
+	return res, nil
+}
+
+func (s *RelationshipTargetStore) queryCloudflareWAFRulesets(ctx context.Context) (cloudjoin.CloudflareWAFRulesetResult, error) {
 	scopeLimit := effectiveQueryLimit(s.CloudflareScopeLimit, defaultCloudflareScopeLimit)
 	scopeIDs, genIDs, scopesTruncated, err := s.loadActiveCloudflareScopes(ctx, scopeLimit)
 	if err != nil {
@@ -290,7 +392,7 @@ func (s RelationshipTargetStore) LoadCloudflareWAFRulesets(ctx context.Context) 
 	}, nil
 }
 
-func (s RelationshipTargetStore) loadActiveCloudflareScopes(
+func (s *RelationshipTargetStore) loadActiveCloudflareScopes(
 	ctx context.Context,
 	scopeLimit int,
 ) (scopeIDs, genIDs []string, truncated bool, err error) {

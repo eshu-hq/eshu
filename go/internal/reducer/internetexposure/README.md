@@ -71,10 +71,13 @@ Cypher node writers live under `internal/storage/cypher`.
   `ExtractS3InternetExposureRows`, `ExtractIndirectExposureRows`,
   `ExtractIndirectExposureFromMixed`, `ExtractIndirectExposureWithCrossScope`,
   `HasLiveEC2InstancePosture`, `CommitIndirectExposure` — extraction,
-  explicitly typed cross-region CloudFront / Cloudflare WAF augmentation (failing
-  to `unknown` WAF posture when rulesets or global targets truncate), EC2
-  posture gating, and graph-commit helpers for EC2 direct exposure, S3 exposure,
-  and Phase 2 indirect public exposure (`DomainAWSRelationshipMaterialization`)
+  explicitly typed cross-region CloudFront / Cloudflare WAF augmentation (backed
+  by Postgres defaults of `2000` `aws-global` targets and `100` active
+  Cloudflare scopes / `2000` `cloudflare_waf_ruleset` rows with a 30s per-store
+  TTL cache, failing closed to `waf_posture=unknown` when rulesets or global
+  targets truncate), EC2 posture gating, and graph-commit helpers for EC2 direct
+  exposure, S3 exposure, and Phase 2 indirect public exposure
+  (`DomainAWSRelationshipMaterialization`)
 - `EC2InternetExposureNodesNotReadyFailureClass`,
   `S3InternetExposureNodesNotReadyFailureClass` —
   `internal/storage/postgres`'s readiness claim gate — storage contract

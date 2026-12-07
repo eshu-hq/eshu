@@ -16,9 +16,13 @@
 //     repository and flagging ambiguous owners (RepoAmbiguous = true) rather
 //     than reading nonexistent repository keys on terraform_state_resource facts.
 //
-// Reads remain strictly bounded by (account_id, region), explicit limits
-// (`limit+1` fetch with `Truncated` result flags and WARN logging on overflow),
-// or active scope generations, stamp bounded db.WithQuerySummary read labels
+// Reads remain strictly bounded by (account_id, region), explicit defaults
+// (2000 aws-global targets, 100 active Cloudflare scopes / 2000 Cloudflare WAF
+// rulesets; `limit+1` fetch with `Truncated` result flags and WARN logging on
+// overflow), or active scope generations, with a 30s per-store TTL cache on
+// default-limit Cloudflare WAF ruleset reads (defensive copy, honors ctx.Err(),
+// override via RelationshipTargetStore.CloudflareWAFCacheTTL). Queries stamp
+// bounded db.WithQuerySummary read labels
 // (aws_relationship_candidate_sibling_scopes,
 // aws_relationship_load_sibling_targets,
 // aws_relationship_load_global_exposure_targets,
