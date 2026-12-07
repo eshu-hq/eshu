@@ -63,11 +63,16 @@ const BootstrapIndexProjectorLeaseOwner = "bootstrap-index"
 // runConfigStateDriftTriggerHook calls the wired ConfigStateDriftTrigger
 // AFTER Ack's own transaction has committed, mirroring
 // runCrossplaneRedriveHook's ordering rationale (issue #5476): the
-// generation is already durably active by the time this runs, and enqueueing
-// one reducer intent is a single bounded INSERT (not unbounded fan-out), but
-// keeping it outside Ack's transaction still avoids growing Ack's fixed
-// six-statement critical section for the many scope kinds that never match
-// the state_snapshot prefix.
+// generation is already durably active by the time this runs. For the
+// state_snapshot:* branch, enqueueing one reducer intent is a single
+// bounded INSERT (not unbounded fan-out), but keeping it outside Ack's
+// transaction still avoids growing Ack's fixed six-statement critical
+// section for the many scope kinds that never match the state_snapshot
+// prefix. (That single-INSERT characterization covers only the
+// state_snapshot:* branch: the KindRepository branch below performs
+// overlaid config reads plus a chunked multi-statement tx -- per-chunk
+// flag, reopen, and enqueue statements plus the fingerprint upsert, two
+// chunks for the 505-target case in the trigger test.)
 //
 // A hook failure is deliberately never returned to the caller: by the time
 // this runs, the generation is already correctly activated (Ack committed),
@@ -112,17 +117,25 @@ const BootstrapIndexProjectorLeaseOwner = "bootstrap-index"
 // reopens succeeded rows, enqueues absent items, and upserts or deletes
 // the fingerprint row fenced on active_generation_id. An unchanged
 // fingerprint (unchanged), a non-Terraform repository with no prior
-// fingerprint (non_tf_skip), and ambiguous or unowned targets stay skipped
-// unless a removal just released them.
+// fingerprint (non_tf_skip), and unowned targets stay skipped unless a
+// removal just released them. Ambiguous targets stay skipped even when a
+// removal released them (repo_config_targets.go keeps
+// ErrAmbiguousBackendOwner skipped ahead of the removed-target release
+// case).
 //
 // Catch-up boundary (issue #12248, still open): unlike the
 // state_snapshot:* branch above, a failed
-// TriggerConfigStateDriftForRepository call has NO bounded recovery.
-// ConfigStateDriftCatchUpSweeper lists only state_snapshot scopes and both
-// it and bootstrap's EnqueueConfigStateDriftIntents re-enqueue with
-// ON CONFLICT DO NOTHING, which skips already-succeeded rows -- so an idle
-// repository whose reopen failed stays stale until its next commit or a
-// state serial bump on an owned backend.
+// TriggerConfigStateDriftForRepository call has NO bounded recovery for
+// already-succeeded or in-flight rows. A failed call writes nothing at all
+// (the tx rolls back, fingerprint row included), and lock/write contention
+// inside the call is retried (applyRepoConfigReopenWithRetry); but once a
+// non-transient failure escapes, ConfigStateDriftCatchUpSweeper lists only
+// state_snapshot scopes and both it and bootstrap's
+// EnqueueConfigStateDriftIntents re-enqueue with ON CONFLICT DO NOTHING,
+// which skips rows that already exist -- so absent items still converge
+// within one sweep interval, while an already-succeeded or in-flight row an
+// idle repository's reopen failed to flag stays stale until its next commit
+// or a state serial bump on an owned backend.
 //
 // MUST NOT be wired on the ProjectorQueue bootstrap-index constructs
 // (cmd/bootstrap-index/wiring.go): bootstrap's Phase 3.5 deliberately runs
