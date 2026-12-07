@@ -14,6 +14,8 @@ func iacDriftToolIntents() map[string]toolIntent {
 		"export_cloud_runtime_drift_packet": intents("export drift evidence packet", "runtime drift investigation packet", "shareable drift report", "drift packet artifact"),
 		// terraform config vs state drift (not in a family)
 		"list_terraform_config_state_drift_findings": intents("terraform config vs state drift", "state snapshot drift", "terraform address drift", "config state mismatch"),
+		"list_terraform_providers":                   intents("terraform providers versions", "which repos use aws provider below 5", "terraform provider lockfile skew", "applied state terraform providers"),
+		"list_terraform_modules":                     intents("terraform modules versions", "which repos consume terraform module", "internal terraform modules", "terragrunt module sources"),
 		// iac-management
 		"find_unmanaged_resources":       canonicalIntents("unmanaged aws resources", "resources not in terraform", "click ops resources", "cloud resources without iac owner", "image version drift"),
 		"find_unmanaged_resource_owners": intents("who owns unmanaged resource", "owner candidates for drifted resource", "ownership packet for unmanaged resource", "which repo should manage resource"),

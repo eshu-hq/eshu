@@ -272,6 +272,8 @@ func TestNewInstrumentsNoError(t *testing.T) {
 	assert.NotNil(t, inst.TerraformStateCloudEdges, "TerraformStateCloudEdges counter should be registered")
 	assert.NotNil(t, inst.DNSRecordMaterializationRecords, "DNSRecordMaterializationRecords counter should be registered")
 	assert.NotNil(t, inst.DNSRecordMaterializationEdges, "DNSRecordMaterializationEdges counter should be registered")
+	assert.NotNil(t, inst.TerraformCatalogDeclarationsProjected, "TerraformCatalogDeclarationsProjected counter should be registered")
+	assert.NotNil(t, inst.TerraformCatalogQueryDuration, "TerraformCatalogQueryDuration histogram should be registered")
 }
 
 func TestNewInstrumentsNilMeterError(t *testing.T) {

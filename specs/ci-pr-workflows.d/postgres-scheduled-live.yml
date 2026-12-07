@@ -314,6 +314,8 @@ workflows:
   - go/internal/storage/postgres/supply_chain_impact_repo_scope_probe_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_advisory_defer_live_test.go
   - go/internal/storage/postgres/supply_chain_runtime_filter_index_restart_live_test.go
+  - go/internal/storage/postgres/terraform/catalog/*.go
+  - go/internal/storage/postgres/terraform/catalog/store_live_test.go
   - go/internal/storage/postgres/testdata/**
   - go/internal/storage/postgres/tfstate/backend_canonical.go
   - go/internal/storage/postgres/tfstate/drift_evidence.go

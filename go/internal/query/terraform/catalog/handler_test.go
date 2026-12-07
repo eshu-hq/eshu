@@ -1,0 +1,284 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package catalog
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/query/auth"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	terraformcatalog "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog"
+)
+
+type fakeStore struct {
+	providerPage     terraformcatalog.ProviderPage
+	providerExcluded terraformcatalog.ExcludedSummary
+	modulePage       terraformcatalog.ModulePage
+	moduleExcluded   terraformcatalog.ExcludedSummary
+	consumerCounts   map[string]int
+	edges            []terraformcatalog.ModuleRelationshipEdge
+	err              error
+	providerCalls    int
+	moduleCalls      int
+	lastProvFilter   terraformcatalog.ProviderFilter
+	lastModFilter    terraformcatalog.ModuleFilter
+}
+
+func (f *fakeStore) ListProviders(_ context.Context, filter terraformcatalog.ProviderFilter) (terraformcatalog.ProviderPage, error) {
+	f.providerCalls++
+	f.lastProvFilter = filter
+	return f.providerPage, f.err
+}
+
+func (f *fakeStore) CountExcludedProviders(_ context.Context, _ terraformcatalog.ProviderFilter) (terraformcatalog.ExcludedSummary, error) {
+	return f.providerExcluded, f.err
+}
+
+func (f *fakeStore) ListModules(_ context.Context, filter terraformcatalog.ModuleFilter) (terraformcatalog.ModulePage, error) {
+	f.moduleCalls++
+	f.lastModFilter = filter
+	return f.modulePage, f.err
+}
+
+func (f *fakeStore) CountExcludedModules(_ context.Context, _ terraformcatalog.ModuleFilter) (terraformcatalog.ExcludedSummary, error) {
+	return f.moduleExcluded, f.err
+}
+
+func (f *fakeStore) ListModuleConsumerCounts(_ context.Context, _ []string, _ terraformcatalog.ModuleFilter) (map[string]int, error) {
+	return f.consumerCounts, f.err
+}
+
+func (f *fakeStore) ListActiveUsesModuleRelationships(_ context.Context, _ []string) ([]terraformcatalog.ModuleRelationshipEdge, error) {
+	return f.edges, f.err
+}
+
+func newTestMux(store Store, profile querycontract.QueryProfile) *http.ServeMux {
+	mux := http.NewServeMux()
+	h := &Handler{Store: store, Profile: profile}
+	h.Mount(mux)
+	return mux
+}
+
+func scopedRequest(method, target string, repoIDs, scopeIDs []string) *http.Request {
+	req := httptest.NewRequest(method, target, nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	ctx := auth.ContextWithAuthContext(req.Context(), auth.AuthContext{
+		Mode:                 auth.AuthModeScoped,
+		AllowedRepositoryIDs: repoIDs,
+		AllowedScopeIDs:      scopeIDs,
+	})
+	return req.WithContext(ctx)
+}
+
+func TestListProvidersNormalizesSourceAndReturnsExcluded(t *testing.T) {
+	t.Parallel()
+
+	maj, minV, pat := 5, 4, 0
+	store := &fakeStore{
+		providerPage: terraformcatalog.ProviderPage{
+			Rows: []terraformcatalog.ProviderDeclarationRow{{
+				ScopeID:        "git:repo-a",
+				GenerationID:   "gen-1",
+				RepoID:         "repo-a",
+				RelativePath:   ".terraform.lock.hcl",
+				LineNumber:     1,
+				ProviderName:   "aws",
+				ProviderSource: "registry.terraform.io/hashicorp/aws",
+				SourceKind:     terraformcatalog.ProviderSourceKindLockfile,
+				RawVersion:     "5.4.0",
+				SpecKind:       terraformcatalog.SpecKindExact,
+				VersionMajor:   &maj,
+				VersionMinor:   &minV,
+				VersionPatch:   &pat,
+			}},
+			Truncated:  true,
+			NextCursor: &terraformcatalog.ProviderCursor{ProviderSource: "registry.terraform.io/hashicorp/aws", RepoID: "repo-a"},
+		},
+		providerExcluded: terraformcatalog.ExcludedSummary{
+			Total:      2,
+			BySpecKind: map[string]int{"range": 1, "unresolved": 1},
+		},
+	}
+
+	mux := newTestMux(store, querycontract.ProfileProduction)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/terraform/providers?provider_source=hashicorp/aws&version_below=5.10&limit=1", nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	if store.lastProvFilter.ProviderSource != "registry.terraform.io/hashicorp/aws" {
+		t.Fatalf("normalized provider_source = %q, want registry.terraform.io/hashicorp/aws", store.lastProvFilter.ProviderSource)
+	}
+	if len(store.lastProvFilter.VersionBounds) != 2 || store.lastProvFilter.VersionBounds[0] != 5 || store.lastProvFilter.VersionBounds[1] != 10 {
+		t.Fatalf("version bounds = %v, want [5 10]", store.lastProvFilter.VersionBounds)
+	}
+
+	var envelope struct {
+		Data struct {
+			Providers  []terraformcatalog.ProviderDeclarationRow `json:"providers"`
+			Count      int                                       `json:"count"`
+			Truncated  bool                                      `json:"truncated"`
+			NextCursor string                                    `json:"next_cursor"`
+			Excluded   terraformcatalog.ExcludedSummary          `json:"excluded_from_comparison"`
+			Reasons    []string                                  `json:"partial_reasons"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if envelope.Data.Count != 1 || !envelope.Data.Truncated || envelope.Data.NextCursor == "" {
+		t.Fatalf("unexpected page metadata: %+v", envelope.Data)
+	}
+	if envelope.Data.Excluded.Total != 2 || len(envelope.Data.Reasons) != 2 {
+		t.Fatalf("excluded = %+v reasons = %v", envelope.Data.Excluded, envelope.Data.Reasons)
+	}
+}
+
+func TestListProvidersEmptyGrantSkipsBackendWithNoBackendRead(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeStore{}
+	mux := newTestMux(store, querycontract.ProfileProduction)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, scopedRequest(http.MethodGet, "/api/v0/terraform/providers", nil, nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if store.providerCalls != 0 {
+		t.Fatalf("store.ListProviders called %d times, want 0 for empty grant", store.providerCalls)
+	}
+	var env map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	truth := env["truth"].(map[string]any)
+	if truth["basis"] != string(querycontract.TruthBasisNoBackendRead) {
+		t.Fatalf("truth.basis = %v, want %q", truth["basis"], querycontract.TruthBasisNoBackendRead)
+	}
+}
+
+func TestListModulesResolvesAndRedactsInternalRepoIDUnderScopedGrant(t *testing.T) {
+	t.Parallel()
+
+	details, _ := json.Marshal(map[string]any{
+		"evidence_preview": []map[string]any{
+			{
+				"kind": "terraform_module_source",
+				"details": map[string]any{
+					"module_name": "net",
+					"source_ref":  "git::https://github.com/acme/tf-net.git?ref=v1.2.0",
+					"file_path":   "main.tf",
+				},
+			},
+		},
+	})
+	store := &fakeStore{
+		modulePage: terraformcatalog.ModulePage{
+			Rows: []terraformcatalog.ModuleDeclarationRow{{
+				ScopeID:          "git:repo-consumer",
+				GenerationID:     "gen-1",
+				RepoID:           "repo-consumer",
+				RelativePath:     "main.tf",
+				LineNumber:       10,
+				ModuleName:       "net",
+				Source:           "git::https://github.com/acme/tf-net.git?ref=v1.2.0",
+				NormalizedSource: "github.com/acme/tf-net",
+				SourceKind:       terraformcatalog.ModuleSourceKindGit,
+				RawVersion:       "v1.2.0",
+				SpecKind:         terraformcatalog.SpecKindExact,
+			}},
+		},
+		consumerCounts: map[string]int{"github.com/acme/tf-net": 3},
+		edges: []terraformcatalog.ModuleRelationshipEdge{{
+			SourceRepoID: "repo-consumer",
+			TargetRepoID: "repo-internal-net",
+			DetailsJSON:  details,
+		}},
+	}
+	mux := newTestMux(store, querycontract.ProfileProduction)
+
+	// Unscoped / granted both consumer & target: resolved_repo_id is populated.
+	recGranted := httptest.NewRecorder()
+	mux.ServeHTTP(recGranted, scopedRequest(http.MethodGet, "/api/v0/terraform/modules", []string{"repo-consumer", "repo-internal-net"}, nil))
+	if recGranted.Code != http.StatusOK {
+		t.Fatalf("granted status = %d, want 200", recGranted.Code)
+	}
+	var grantedResp struct {
+		Data struct {
+			Modules []terraformcatalog.ModuleDeclarationRow `json:"modules"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(recGranted.Body.Bytes(), &grantedResp); err != nil {
+		t.Fatalf("unmarshal granted: %v", err)
+	}
+	if got := grantedResp.Data.Modules[0].ResolvedRepoID; got != "repo-internal-net" {
+		t.Fatalf("granted resolved_repo_id = %q, want repo-internal-net", got)
+	}
+	if got := grantedResp.Data.Modules[0].ConsumerCount; got != 3 {
+		t.Fatalf("granted consumer_count = %d, want 3", got)
+	}
+
+	// Scoped to ONLY repo-consumer (NOT repo-internal-net): resolved_repo_id MUST be redacted!
+	recRedacted := httptest.NewRecorder()
+	mux.ServeHTTP(recRedacted, scopedRequest(http.MethodGet, "/api/v0/terraform/modules", []string{"repo-consumer"}, nil))
+	if recRedacted.Code != http.StatusOK {
+		t.Fatalf("redacted status = %d, want 200", recRedacted.Code)
+	}
+	var redactedResp struct {
+		Data struct {
+			Modules []terraformcatalog.ModuleDeclarationRow `json:"modules"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(recRedacted.Body.Bytes(), &redactedResp); err != nil {
+		t.Fatalf("unmarshal redacted: %v", err)
+	}
+	if got := redactedResp.Data.Modules[0].ResolvedRepoID; got != "" {
+		t.Fatalf("redacted resolved_repo_id = %q, want empty string for ungranted target repo", got)
+	}
+}
+
+func TestValidationProfileAndBackendErrors(t *testing.T) {
+	t.Parallel()
+
+	// 400: mutually exclusive version_below and major_below
+	mux := newTestMux(&fakeStore{}, querycontract.ProfileProduction)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/terraform/providers?version_below=5.0&major_below=5", nil))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("mutually exclusive status = %d, want 400", rec.Code)
+	}
+
+	// 501: local_lightweight unsupported
+	muxLight := newTestMux(&fakeStore{}, querycontract.ProfileLocalLightweight)
+	recLight := httptest.NewRecorder()
+	muxLight.ServeHTTP(recLight, httptest.NewRequest(http.MethodGet, "/api/v0/terraform/modules", nil))
+	if recLight.Code != http.StatusNotImplemented {
+		t.Fatalf("local_lightweight status = %d, want 501", recLight.Code)
+	}
+
+	// 503: nil store
+	muxNil := newTestMux(nil, querycontract.ProfileProduction)
+	recNil := httptest.NewRecorder()
+	muxNil.ServeHTTP(recNil, httptest.NewRequest(http.MethodGet, "/api/v0/terraform/providers", nil))
+	if recNil.Code != http.StatusServiceUnavailable {
+		t.Fatalf("nil store status = %d, want 503", recNil.Code)
+	}
+
+	// 500: store error uses fixed message
+	muxErr := newTestMux(&fakeStore{err: errors.New("secret db details")}, querycontract.ProfileProduction)
+	recErr := httptest.NewRecorder()
+	muxErr.ServeHTTP(recErr, httptest.NewRequest(http.MethodGet, "/api/v0/terraform/providers", nil))
+	if recErr.Code != http.StatusInternalServerError {
+		t.Fatalf("store error status = %d, want 500", recErr.Code)
+	}
+}

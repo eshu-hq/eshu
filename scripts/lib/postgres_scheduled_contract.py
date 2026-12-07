@@ -26,6 +26,7 @@ PACKAGES = {
     "aws_cloud": "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/cloud",
     "clouddns": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns",
     "tfstate": "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate",
+    "terraform_catalog": "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog",
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
@@ -57,6 +58,7 @@ DSNS = {
     "aws_cloud": "ESHU_AWS_CLOUD_STORE_PROOF_DSN",
     "clouddns": "ESHU_CLOUD_DNS_STORE_PROOF_DSN",
     "tfstate": "ESHU_POSTGRES_DSN",
+    "terraform_catalog": "ESHU_TERRAFORM_CATALOG_PROOF_DSN",
 }
 
 DATABASES = {
@@ -81,6 +83,7 @@ DATABASES = {
     "aws_cloud": "eshu_aws_cloud_scheduled",
     "clouddns": "eshu_clouddns_scheduled",
     "tfstate": "eshu_tfstate_scheduled",
+    "terraform_catalog": "eshu_terraform_catalog_scheduled",
 }
 
 ADMIN_ENVS = {
@@ -135,6 +138,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "aws_cloud": (1, 3),
     "clouddns": (1, 2),
     "tfstate": (1, 1),
+    "terraform_catalog": (1, 3),
 }
 
 EXPECTED_POSTGRES_SERVICE = [
@@ -244,6 +248,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/retention/statements/*.go",
     "go/internal/storage/postgres/search/index/retention/*.go",
     "go/internal/storage/postgres/supply/chain/index/*.go",
+    "go/internal/storage/postgres/terraform/catalog/*.go",
     "go/internal/storage/postgres/testdata/**",
     "go/internal/storage/postgres/tfstate/backend_canonical.go",
     "go/internal/storage/postgres/tfstate/drift_evidence.go",

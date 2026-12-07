@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/openapi"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
+	tfcatalog "github.com/eshu-hq/eshu/go/internal/query/terraform/catalog"
 )
 
 // WriteJSON writes a JSON response with the given status code.
@@ -95,6 +96,7 @@ type APIRouter struct {
 	SSMHostInventory               *SSMHostInventoryHandler
 	CloudRuntimeDrift              *CloudRuntimeDriftHandler
 	TerraformConfigStateDrift      *TerraformConfigStateDriftHandler
+	TerraformCatalog               *tfcatalog.Handler
 	IaC                            *IaCHandler
 	Impact                         *ImpactHandler
 	Evidence                       *EvidenceHandler
@@ -260,6 +262,9 @@ func (a *APIRouter) Mount(mux *http.ServeMux) {
 	// IaC.Management -- config-vs-state drift is not cloud-specific.
 	if a.TerraformConfigStateDrift != nil {
 		a.TerraformConfigStateDrift.Mount(mux)
+	}
+	if a.TerraformCatalog != nil {
+		a.TerraformCatalog.Mount(mux)
 	}
 	if a.CloudInventory != nil {
 		a.CloudInventory.Mount(mux)

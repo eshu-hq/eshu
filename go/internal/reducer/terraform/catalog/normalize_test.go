@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package catalog
+
+import (
+	"testing"
+
+	terraformcatalog "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog"
+)
+
+func intPtr(v int) *int { return &v }
+
+func equalIntPtr(a, b *int) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
+func TestClassifyVersion(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name     string
+		raw      string
+		wantKind string
+		maj      *int
+		min      *int
+		pat      *int
+	}{
+		{name: "exact semver", raw: "5.42.0", wantKind: terraformcatalog.SpecKindExact, maj: intPtr(5), min: intPtr(42), pat: intPtr(0)},
+		{name: "exact with leading v", raw: "v5.42.1", wantKind: terraformcatalog.SpecKindExact, maj: intPtr(5), min: intPtr(42), pat: intPtr(1)},
+		{name: "exact equals pin", raw: "= 4.67.0", wantKind: terraformcatalog.SpecKindExact, maj: intPtr(4), min: intPtr(67), pat: intPtr(0)},
+		{name: "exact prerelease", raw: "5.0.0-rc1", wantKind: terraformcatalog.SpecKindExact, maj: intPtr(5), min: intPtr(0), pat: intPtr(0)},
+		{name: "partial major minor", raw: "5.42", wantKind: terraformcatalog.SpecKindPartial, maj: intPtr(5), min: intPtr(42)},
+		{name: "partial major only", raw: "5", wantKind: terraformcatalog.SpecKindPartial, maj: intPtr(5)},
+		{name: "partial wildcard", raw: "5.42.x", wantKind: terraformcatalog.SpecKindPartial, maj: intPtr(5), min: intPtr(42)},
+		{name: "range pessimistic", raw: "~> 5.0", wantKind: terraformcatalog.SpecKindRange},
+		{name: "range multi constraint", raw: ">= 4.10, < 6.0", wantKind: terraformcatalog.SpecKindRange},
+		{name: "range not equal + lower", raw: "!= 5.1.0, >= 5.0.0", wantKind: terraformcatalog.SpecKindRange},
+		{name: "unresolved blank", raw: "", wantKind: terraformcatalog.SpecKindUnresolved},
+		{name: "unresolved interpolation", raw: "${var.aws_version}", wantKind: terraformcatalog.SpecKindUnresolved},
+		{name: "unresolved branch ref", raw: "main", wantKind: terraformcatalog.SpecKindUnresolved},
+		{name: "unresolved latest", raw: "latest", wantKind: terraformcatalog.SpecKindUnresolved},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := ClassifyVersion(tc.raw)
+			if got.SpecKind != tc.wantKind {
+				t.Fatalf("ClassifyVersion(%q).SpecKind = %q, want %q", tc.raw, got.SpecKind, tc.wantKind)
+			}
+			if !equalIntPtr(got.Major, tc.maj) || !equalIntPtr(got.Minor, tc.min) || !equalIntPtr(got.Patch, tc.pat) {
+				t.Fatalf("ClassifyVersion(%q) version = (%v, %v, %v), want (%v, %v, %v)",
+					tc.raw, got.Major, got.Minor, got.Patch, tc.maj, tc.min, tc.pat)
+			}
+		})
+	}
+}
+
+func TestNormalizeProviderSource(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		raw      string
+		fallback string
+		want     string
+	}{
+		{"hashicorp/aws", "", "registry.terraform.io/hashicorp/aws"},
+		{"registry.terraform.io/hashicorp/aws", "", "registry.terraform.io/hashicorp/aws"},
+		{`provider["registry.terraform.io/hashicorp/aws"]`, "", "registry.terraform.io/hashicorp/aws"},
+		{"", "aws", "registry.terraform.io/hashicorp/aws"},
+		{"terraform.example.com/ACME/custom", "", "terraform.example.com/acme/custom"},
+	}
+
+	for _, tc := range cases {
+		if got := NormalizeProviderSource(tc.raw, tc.fallback); got != tc.want {
+			t.Fatalf("NormalizeProviderSource(%q, %q) = %q, want %q", tc.raw, tc.fallback, got, tc.want)
+		}
+	}
+}
+
+func TestClassifyModuleSource(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		raw      string
+		wantNorm string
+		wantKind string
+		wantRef  string
+	}{
+		{"terraform-aws-modules/vpc/aws", "terraform-aws-modules/vpc/aws", terraformcatalog.ModuleSourceKindRegistry, ""},
+		{"tfr:///terraform-aws-modules/vpc/aws//modules/vpc", "terraform-aws-modules/vpc/aws//modules/vpc", terraformcatalog.ModuleSourceKindRegistry, ""},
+		{"registry.terraform.io/terraform-aws-modules/eks/aws", "terraform-aws-modules/eks/aws", terraformcatalog.ModuleSourceKindRegistry, ""},
+		{"app.terraform.io/acme/vpc/aws", "app.terraform.io/acme/vpc/aws", terraformcatalog.ModuleSourceKindRegistry, ""},
+		{"git::https://github.com/Acme/terraform-aws-vpc.git//modules/net?ref=v2.4.1", "github.com/acme/terraform-aws-vpc//modules/net", terraformcatalog.ModuleSourceKindGit, "v2.4.1"},
+		{"git@github.com:Acme/infra-modules.git?ref=main", "github.com/acme/infra-modules", terraformcatalog.ModuleSourceKindGit, "main"},
+		{"./modules/network/", "./modules/network", terraformcatalog.ModuleSourceKindLocal, ""},
+		{"../shared/vpc", "../shared/vpc", terraformcatalog.ModuleSourceKindLocal, ""},
+		{"${get_repo_root()}/modules/vpc", "${get_repo_root()}/modules/vpc", terraformcatalog.ModuleSourceKindLocal, ""},
+	}
+
+	for _, tc := range cases {
+		gotNorm, gotKind, gotRef := ClassifyModuleSource(tc.raw)
+		if gotNorm != tc.wantNorm || gotKind != tc.wantKind || gotRef != tc.wantRef {
+			t.Fatalf("ClassifyModuleSource(%q) = (%q, %q, %q), want (%q, %q, %q)",
+				tc.raw, gotNorm, gotKind, gotRef, tc.wantNorm, tc.wantKind, tc.wantRef)
+		}
+	}
+}

@@ -1,0 +1,37 @@
+# reducer/terraform/catalog
+
+Implements `DomainTerraformCatalogProjection` (`terraform_catalog_projection`,
+`WorkerLaneCorrelation`, `#12225`).
+
+## Ownership
+
+- `normalize.go`: semver constraint classification (`exact`, `partial`,
+  `range`, `unresolved` with NULL version columns for ranges and unresolved
+  expressions), canonical Terraform provider source normalization, and module
+  source classification (`registry`, `git`, `local`) and normalization.
+- `extract.go`: deterministic extraction and primary-key deduplication from
+  active `file` facts (`parsed_file_data`) and active
+  `terraform_state_provider_binding` facts.
+- `handler.go`: `Handler` and `Definition()` wiring `factload.FactLoader`,
+  `Store` (`storage/postgres/terraform/catalog.Writer`), optional `tfstatebackend.Resolver`,
+  telemetry counter `eshu_dp_terraform_catalog_declarations_projected_total`,
+  and structured completion logs.
+
+## Invariants
+
+- Unparseable expressions, blank versions, git branch refs, and ranges keep
+  `version_major`, `version_minor`, and `version_patch` nil so `version_below`
+  and `major_below` never misclassify them.
+- `applied_state` bindings are deduplicated per `(provider_source,
+  provider_name, provider_alias)` per state snapshot scope so high-resource
+  states remain bounded; owning `repo_id` resolves via `tfstatebackend.Resolver`
+  with empty-string scope-level fallback on `ErrNoConfigRepoOwnsBackend` or
+  `ErrAmbiguousBackendOwner` while transient DB errors bubble up for retry.
+- Every execution writes atomically via `Store.ReplaceScopeGeneration`, making
+  retries and retractions idempotent.
+
+## Verification
+
+```bash
+GOTOOLCHAIN=go1.26.11 go -C go test -race -count=1 ./internal/reducer/terraform/catalog/...
+```

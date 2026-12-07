@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/rdsposture"
 	"github.com/eshu-hq/eshu/go/internal/reducer/s3grant"
 	"github.com/eshu-hq/eshu/go/internal/reducer/s3logsto"
+	terraformcataloghandler "github.com/eshu-hq/eshu/go/internal/reducer/terraform/catalog"
 )
 
 // appendCloudRelationshipAdditiveDomains registers the cloud-relationship edge
@@ -53,6 +54,16 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 			Instruments:             handlers.Instruments,
 		}
 		definitions = append(definitions, awsCloudImage)
+	}
+	if handlers.FactLoader != nil && handlers.TerraformCatalogWriter != nil {
+		tfCatalog := terraformcataloghandler.Handler{
+			Facts:           handlers.FactLoader,
+			Store:           handlers.TerraformCatalogWriter,
+			BackendResolver: handlers.TerraformBackendResolver,
+			Instruments:     handlers.Instruments,
+			Logger:          handlers.DriftLogger,
+		}
+		definitions = append(definitions, tfCatalog.Definition())
 	}
 	if handlers.FactLoader != nil && handlers.AppliedAsEdgeWriter != nil && handlers.TerraformStateCloudARNLookup != nil {
 		tfstateCloud := tfstatecloud.MaterializationDomainDefinition()

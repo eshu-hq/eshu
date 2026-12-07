@@ -31,6 +31,7 @@ import (
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
+	tfcatalog "github.com/eshu-hq/eshu/go/internal/query/terraform/catalog"
 	"github.com/eshu-hq/eshu/go/internal/query/terraform/drift"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	internalruntime "github.com/eshu-hq/eshu/go/internal/runtime"
@@ -224,6 +225,11 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 		TerraformConfigStateDrift: &query.TerraformConfigStateDriftHandler{
 			Store:   drift.NewPostgresFindingStoreWithReadStore(reader),
 			Profile: queryProfile,
+		},
+		TerraformCatalog: &tfcatalog.Handler{
+			Store:       tfcatalog.NewPostgresStoreWithReadStore(reader),
+			Profile:     queryProfile,
+			Instruments: instruments,
 		},
 		IaC: &query.IaCHandler{
 			Content:      contentReader,

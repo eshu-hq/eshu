@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
 	runtimedeclarationtools "github.com/eshu-hq/eshu/go/internal/mcp/runtime/declaration"
+	terraformtools "github.com/eshu-hq/eshu/go/internal/mcp/terraform"
 )
 
 // repositorySummarySelector resolves the repository selector for
@@ -57,6 +58,9 @@ func repositoryRoute(toolName string, args map[string]any) (*routecontract.Reque
 		return route, true, nil
 	}
 	if route, ok := runtimeDeclarationRoute(toolName, args); ok {
+		return route, true, nil
+	}
+	if route, ok := adaptChildRoute(terraformtools.Route(toolName, routecontract.Arguments(args))); ok {
 		return route, true, nil
 	}
 	if route, ok := secretsIAMRoute(toolName, args); ok {

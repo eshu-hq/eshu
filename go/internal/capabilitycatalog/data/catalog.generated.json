@@ -591,6 +591,7 @@
           "iac_management.",
           "aws_runtime_drift.",
           "terraform_config_state_drift.",
+          "terraform_catalog.",
           "iac_inventory.",
           "cloud_dns.",
           "cloud_inventory.",
@@ -13793,6 +13794,166 @@
         ],
         "default_roles": [
           "developer",
+          "owner"
+        ],
+        "sensitive_data": true
+      }
+    },
+    {
+      "capability": "terraform_catalog.modules.list",
+      "answering_stores": [
+        "read_table:terraform_module_declarations",
+        "read_table:ingestion_scopes",
+        "read_table:scope_generations",
+        "read_table:resolved_relationships",
+        "read_table:relationship_generations"
+      ],
+      "display_name": "Terraform Module Catalog",
+      "owner_package": "internal/query/terraform/catalog",
+      "maturity": "general_availability",
+      "derived_maturity": "general_availability",
+      "surfaces": [
+        {
+          "tool": "list_terraform_modules",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 500,
+          "max_scope_size": "tenant_granted_repositories"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 500,
+          "max_scope_size": "tenant_granted_repositories"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "tenant_granted_repositories"
+        },
+        "production": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 500,
+          "max_scope_size": "tenant_granted_repositories"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/terraform/catalog"
+        },
+        {
+          "kind": "go_test",
+          "ref": "./internal/storage/postgres/terraform/catalog"
+        }
+      ],
+      "docs": [
+        "reference/http-api/iac-content-infra.md"
+      ],
+      "console": false,
+      "authorization": {
+        "family": "cloud_iac",
+        "action": "cloud.iac.read",
+        "data_classes": [
+          "cloud_iac"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "security_analyst",
+          "owner"
+        ],
+        "sensitive_data": true
+      }
+    },
+    {
+      "capability": "terraform_catalog.providers.list",
+      "answering_stores": [
+        "read_table:terraform_provider_declarations",
+        "read_table:ingestion_scopes",
+        "read_table:scope_generations"
+      ],
+      "display_name": "Terraform Provider Catalog",
+      "owner_package": "internal/query/terraform/catalog",
+      "maturity": "general_availability",
+      "derived_maturity": "general_availability",
+      "surfaces": [
+        {
+          "tool": "list_terraform_providers",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 500,
+          "max_scope_size": "tenant_granted_repositories"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 500,
+          "max_scope_size": "tenant_granted_repositories"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "tenant_granted_repositories"
+        },
+        "production": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 500,
+          "max_scope_size": "tenant_granted_repositories"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/terraform/catalog"
+        },
+        {
+          "kind": "go_test",
+          "ref": "./internal/storage/postgres/terraform/catalog"
+        }
+      ],
+      "docs": [
+        "reference/http-api/iac-content-infra.md"
+      ],
+      "console": false,
+      "authorization": {
+        "family": "cloud_iac",
+        "action": "cloud.iac.read",
+        "data_classes": [
+          "cloud_iac"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "security_analyst",
           "owner"
         ],
         "sensitive_data": true

@@ -109,6 +109,7 @@ JOB_STEPS = {
         "Create fresh aws_cloud database", "Run aws_cloud proofs",
         "Create fresh clouddns database", "Run clouddns proofs",
         "Create fresh tfstate database", "Run tfstate proofs",
+        "Create fresh terraform_catalog database", "Run terraform_catalog proofs",
         "Upload bulk proof streams",
     ),
     "scheduled-storage": (
@@ -413,6 +414,7 @@ GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
     "admin": (("ESHU_ADMIN_REPLAY_FENCE_LIVE", '"1"'),),
     "aws_cloud": (("ESHU_AWS_CLOUD_STORE_PROOF_DISPOSABLE", "'1'"),),
     "clouddns": (("ESHU_CLOUD_DNS_STORE_PROOF_DISPOSABLE", "'1'"),),
+    "terraform_catalog": (("ESHU_TERRAFORM_CATALOG_PROOF_DISPOSABLE", "'1'"),),
     "crossplane": (("ESHU_CROSSPLANE_REDRIVE_PROOF_DISPOSABLE", "'1'"),),
     "claim": (
         ("ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DISPOSABLE", "'1'"),

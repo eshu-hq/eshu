@@ -30,6 +30,7 @@ import (
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
+	terraformcatalog "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -142,8 +143,13 @@ func buildReducerDriftHandlers(
 	// service, so concurrent workers on one input version share exactly
 	// one evidence load, keyed by the run's fresh snapshot fingerprint.
 	awsDriftEvidenceCache := awscloud.NewAWSDriftEvidenceCache(awsDriftEvidenceCacheMaxBytes(getenv, logger))
+	var tfCatalogWriter *terraformcatalog.Writer
+	if beginner := reducerBeginner(database); beginner != nil {
+		tfCatalogWriter = terraformcatalog.NewWriter(beginner)
+	}
 	return reducer.DriftHandlers{
 		TerraformBackendResolver: tfstatebackend.NewResolver(driftOverlay),
+		TerraformCatalogWriter:   tfCatalogWriter,
 		DriftEvidenceLoader: postgres.PostgresDriftEvidenceLoader{
 			DB:               database,
 			Tracer:           tracer,

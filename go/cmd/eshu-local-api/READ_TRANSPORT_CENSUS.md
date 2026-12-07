@@ -119,6 +119,7 @@ reorders; the drift test pins only coverage, not the mapping.
 | SupplyChain | 19 | read+mutation | Dispatch until Leaf B-D | 18 reads share the suppression handler; suppressions row is the Never-satellite survivor via SuppressionAdmission |
 | SurfaceInventory | 1 | read | Native anytime | Reader ports only |
 | TagHistory | 1 | read | Native anytime | Reader ports only |
+| TerraformCatalog | 2 | read | Native anytime | Reader ports only |
 | TerraformConfigStateDrift | 1 | read | Native anytime | Reader ports only |
 | Visualization | 1 | read | Native anytime | Reader ports only |
 | WorkItems | 1 | read | Native anytime | Reader ports only |

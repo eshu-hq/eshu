@@ -795,6 +795,8 @@ const (
 	SpanQueryManifestDependencies        = "query.manifest_dependencies"
 	SpanQueryCodeownersOwnership         = "query.codeowners_ownership"
 	SpanQueryRuntimeDeclarations         = "query.runtime_declarations"
+	SpanQueryTerraformProviders          = "query.terraform.providers"
+	SpanQueryTerraformModules            = "query.terraform.modules"
 	SpanTerraformStateClaimProcess       = "tfstate.collector.claim.process"
 	SpanTerraformStateDiscoveryResolve   = "tfstate.discovery.resolve"
 	SpanTerraformStateSourceOpen         = "tfstate.source.open"

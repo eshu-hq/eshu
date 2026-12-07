@@ -167,6 +167,7 @@ var canonicalWorkerLanes = []WorkerLane{
 			reducercontract.DomainSBOMAttestationAttachment,
 			reducercontract.DomainSecurityAlertReconciliation,
 			reducercontract.DomainServiceCatalogCorrelation,
+			reducercontract.DomainTerraformCatalogProjection,
 			reducercontract.DomainWorkloadCloudRelationshipMaterialization,
 			reducercontract.DomainWorkloadIdentity,
 			reducercontract.DomainWorkloadMaterialization,

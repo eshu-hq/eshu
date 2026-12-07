@@ -182,39 +182,9 @@ func parseTerraformBlocks(payload map[string]any, body *hclsyntax.Body, source [
 	for _, block := range body.Blocks {
 		switch block.Type {
 		case "resource":
-			if len(block.Labels) < 2 {
-				continue
+			if row := parseTerraformResourceBlock(block, source, path); row != nil {
+				shared.AppendBucket(payload, "terraform_resources", row)
 			}
-			row := map[string]any{
-				"name":          block.Labels[0] + "." + block.Labels[1],
-				"line_number":   block.TypeRange.Start.Line,
-				"resource_type": block.Labels[0],
-				"resource_name": block.Labels[1],
-				"path":          path,
-				"lang":          "hcl",
-			}
-			addTerraformTypeClassification(row, block.Labels[0])
-			if countAttr := block.Body.Attributes["count"]; countAttr != nil {
-				count := strings.TrimSpace(sourceRange(source, countAttr.Expr.Range()))
-				if count != "" {
-					row["count"] = count
-				}
-			}
-			if forEachAttr := block.Body.Attributes["for_each"]; forEachAttr != nil {
-				forEach := strings.TrimSpace(sourceRange(source, forEachAttr.Expr.Range()))
-				if forEach != "" {
-					row["for_each"] = forEach
-				}
-			}
-			if known, unknown := extractResourceAttributes(block); len(known) > 0 || len(unknown) > 0 {
-				if len(known) > 0 {
-					row["attributes"] = known
-				}
-				if len(unknown) > 0 {
-					row["unknown_attributes"] = unknown
-				}
-			}
-			shared.AppendBucket(payload, "terraform_resources", row)
 		case "variable":
 			if len(block.Labels) == 0 {
 				continue
@@ -303,16 +273,7 @@ func parseTerraformBlocks(payload map[string]any, body *hclsyntax.Body, source [
 				})
 			}
 		case "terraform":
-			requiredProviders, requiredProviderSources, requiredProviderCount := collectRequiredProviderSummaries(providerMetadata)
-			shared.AppendBucket(payload, "terraform_blocks", map[string]any{
-				"name":                      "terraform",
-				"line_number":               block.TypeRange.Start.Line,
-				"required_providers":        requiredProviders,
-				"required_provider_sources": requiredProviderSources,
-				"required_provider_count":   requiredProviderCount,
-				"path":                      path,
-				"lang":                      "hcl",
-			})
+			shared.AppendBucket(payload, "terraform_blocks", parseTerraformBlockRow(block, providerMetadata, path))
 		case "import":
 			shared.AppendBucket(payload, "terraform_imports", parseTerraformImportBlock(block, source, path))
 		case "moved":
@@ -326,6 +287,59 @@ func parseTerraformBlocks(payload map[string]any, body *hclsyntax.Body, source [
 			shared.AppendBucket(payload, "terraform_checks", parseTerraformCheckBlock(block, path))
 		}
 	}
+}
+
+func parseTerraformResourceBlock(block *hclsyntax.Block, source []byte, path string) map[string]any {
+	if len(block.Labels) < 2 {
+		return nil
+	}
+	row := map[string]any{
+		"name":          block.Labels[0] + "." + block.Labels[1],
+		"line_number":   block.TypeRange.Start.Line,
+		"resource_type": block.Labels[0],
+		"resource_name": block.Labels[1],
+		"path":          path,
+		"lang":          "hcl",
+	}
+	addTerraformTypeClassification(row, block.Labels[0])
+	if countAttr := block.Body.Attributes["count"]; countAttr != nil {
+		count := strings.TrimSpace(sourceRange(source, countAttr.Expr.Range()))
+		if count != "" {
+			row["count"] = count
+		}
+	}
+	if forEachAttr := block.Body.Attributes["for_each"]; forEachAttr != nil {
+		forEach := strings.TrimSpace(sourceRange(source, forEachAttr.Expr.Range()))
+		if forEach != "" {
+			row["for_each"] = forEach
+		}
+	}
+	if known, unknown := extractResourceAttributes(block); len(known) > 0 || len(unknown) > 0 {
+		if len(known) > 0 {
+			row["attributes"] = known
+		}
+		if len(unknown) > 0 {
+			row["unknown_attributes"] = unknown
+		}
+	}
+	return row
+}
+
+func parseTerraformBlockRow(block *hclsyntax.Block, providerMetadata map[string]map[string]string, path string) map[string]any {
+	requiredProviders, requiredProviderSources, requiredProviderVersions, requiredProviderCount := collectRequiredProviderSummaries(providerMetadata)
+	row := map[string]any{
+		"name":                      "terraform",
+		"line_number":               block.TypeRange.Start.Line,
+		"required_providers":        requiredProviders,
+		"required_provider_sources": requiredProviderSources,
+		"required_provider_count":   requiredProviderCount,
+		"path":                      path,
+		"lang":                      "hcl",
+	}
+	if len(requiredProviderVersions) > 0 {
+		row["required_provider_versions"] = requiredProviderVersions
+	}
+	return row
 }
 
 func addTerraformTypeClassification(row map[string]any, terraformType string) {
@@ -358,20 +372,27 @@ func collectRequiredProviders(body *hclsyntax.Body, source []byte) map[string]ma
 	return result
 }
 
-func collectRequiredProviderSummaries(metadata map[string]map[string]string) (string, string, int) {
+func collectRequiredProviderSummaries(metadata map[string]map[string]string) (string, string, map[string]string, int) {
 	if len(metadata) == 0 {
-		return "", "", 0
+		return "", "", nil, 0
 	}
 
 	names := make([]string, 0, len(metadata))
 	sources := make([]string, 0, len(metadata))
+	var versions map[string]string
 	for name, provider := range metadata {
 		names = append(names, name)
 		if source := strings.TrimSpace(provider["source"]); source != "" {
 			sources = append(sources, fmt.Sprintf("%s=%s", name, source))
 		}
+		if version := strings.TrimSpace(provider["version"]); version != "" {
+			if versions == nil {
+				versions = make(map[string]string)
+			}
+			versions[name] = version
+		}
 	}
 	sort.Strings(names)
 	sort.Strings(sources)
-	return strings.Join(names, ","), strings.Join(sources, ","), len(metadata)
+	return strings.Join(names, ","), strings.Join(sources, ","), versions, len(metadata)
 }

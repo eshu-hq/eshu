@@ -43,6 +43,18 @@ capabilities:
   - capability: semantic_search.curated_retrieval
     owner_package: internal/searchretrieval
     console: true
+  - capability: terraform_catalog.providers.list
+    display_name: Terraform Provider Catalog
+    owner_package: internal/query/terraform/catalog
+    docs:
+      - reference/http-api/iac-content-infra.md
+    console: false
+  - capability: terraform_catalog.modules.list
+    display_name: Terraform Module Catalog
+    owner_package: internal/query/terraform/catalog
+    docs:
+      - reference/http-api/iac-content-infra.md
+    console: false
   - capability: capability_catalog.list
     owner_package: internal/capabilitycatalog
     docs:

@@ -55,6 +55,71 @@ func TestDefaultEngineParsePathHCLTerraformBlockMetadata(t *testing.T) {
 	if got, want := blocks[0]["required_provider_count"], 1; got != want {
 		t.Fatalf("terraform_blocks[0].required_provider_count = %#v, want %#v", got, want)
 	}
+	versions, ok := blocks[0]["required_provider_versions"].(map[string]string)
+	if !ok {
+		t.Fatalf("terraform_blocks[0].required_provider_versions = %T, want map[string]string", blocks[0]["required_provider_versions"])
+	}
+	if got, want := versions["aws"], "~> 5.0"; got != want {
+		t.Fatalf("terraform_blocks[0].required_provider_versions[aws] = %q, want %q", got, want)
+	}
+}
+
+func TestDefaultEngineParsePathHCLRequiredProviderVersionsWithoutProviderBlock(t *testing.T) {
+	t.Parallel()
+
+	repoRoot := t.TempDir()
+	filePath := filepath.Join(repoRoot, "versions.tf")
+	writeTestFile(
+		t,
+		filePath,
+		`terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = ">= 4.10, < 6.0"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = "3.6.2"
+    }
+    null = {
+      source = "hashicorp/null"
+    }
+  }
+}
+`,
+	)
+
+	engine, err := parser.DefaultEngine()
+	if err != nil {
+		t.Fatalf("parser.DefaultEngine() error = %v, want nil", err)
+	}
+	got, err := engine.ParsePath(repoRoot, filePath, false, parser.Options{})
+	if err != nil {
+		t.Fatalf("ParsePath() error = %v, want nil", err)
+	}
+
+	providers, ok := got["terraform_providers"].([]map[string]any)
+	if !ok || len(providers) != 0 {
+		t.Fatalf("terraform_providers = %#v, want empty slice", got["terraform_providers"])
+	}
+	blocks, ok := got["terraform_blocks"].([]map[string]any)
+	if !ok || len(blocks) != 1 {
+		t.Fatalf("terraform_blocks = %#v, want 1 block", got["terraform_blocks"])
+	}
+	versions, ok := blocks[0]["required_provider_versions"].(map[string]string)
+	if !ok {
+		t.Fatalf("required_provider_versions = %T, want map[string]string", blocks[0]["required_provider_versions"])
+	}
+	if versions["aws"] != ">= 4.10, < 6.0" {
+		t.Fatalf("versions[aws] = %q, want %q", versions["aws"], ">= 4.10, < 6.0")
+	}
+	if versions["random"] != "3.6.2" {
+		t.Fatalf("versions[random] = %q, want %q", versions["random"], "3.6.2")
+	}
+	if _, exists := versions["null"]; exists {
+		t.Fatalf("versions[null] = %q, want omitted when version attribute is absent", versions["null"])
+	}
 }
 
 func TestDefaultEngineParsePathHCLTerraformBackendMetadata(t *testing.T) {

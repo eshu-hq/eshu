@@ -30,6 +30,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/multicloudruntimedrift"
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	terraformcataloghandler "github.com/eshu-hq/eshu/go/internal/reducer/terraform/catalog"
 	"github.com/eshu-hq/eshu/go/internal/reducer/tfconfigstate"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 )
@@ -57,6 +58,8 @@ type DriftHandlers struct {
 	DriftEvidenceLoader      tfconfigstate.DriftEvidenceLoader
 	DriftWriter              tfconfigstate.TerraformConfigStateDriftFindingWriter
 	DriftLogger              *slog.Logger
+	// TerraformCatalogWriter persists provider and module catalog declarations (#12225).
+	TerraformCatalogWriter terraformcataloghandler.Store
 
 	// Code drifted-pair adapters (issue #6837). DriftedCandidateLoader and
 	// DriftedFindingWriter must both be non-nil for the registry to register

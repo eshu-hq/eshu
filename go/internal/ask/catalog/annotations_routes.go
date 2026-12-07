@@ -144,6 +144,8 @@ func askRouteAnnotations() map[string]Annotation {
 		"POST /api/v0/ask":                                      {Backend: BackendBoth, Cost: CostHigh},
 		"POST /api/v0/aws/runtime-drift/findings":               {Backend: BackendPostgres, Cost: CostModerate},
 		"POST /api/v0/cloud/runtime-drift/findings":             {Backend: BackendPostgres, Cost: CostModerate},
+		"GET /api/v0/terraform/modules":                         {Backend: BackendPostgres, Cost: CostModerate},
+		"GET /api/v0/terraform/providers":                       {Backend: BackendPostgres, Cost: CostModerate},
 		"POST /api/v0/terraform/config-state-drift/findings":    {Backend: BackendPostgres, Cost: CostModerate},
 		"POST /api/v0/code/bundles":                             {Backend: BackendNornicDB, Cost: CostLow},
 		"POST /api/v0/code/call-chain":                          {Backend: BackendNornicDB, Cost: CostModerate},

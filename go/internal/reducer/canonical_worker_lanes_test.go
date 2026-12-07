@@ -25,7 +25,7 @@ func TestCanonicalWorkerLanesPartitionKnownDomains(t *testing.T) {
 		WorkerLaneVulnImpact:  2,
 		WorkerLaneCodeSearch:  16,
 		WorkerLaneCloudInfra:  39,
-		WorkerLaneCorrelation: 19,
+		WorkerLaneCorrelation: 20,
 	}
 	if len(lanes) != len(wantNames) {
 		t.Fatalf("len(CanonicalWorkerLanes()) = %d, want %d", len(lanes), len(wantNames))

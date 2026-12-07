@@ -195,3 +195,8 @@ tests:
     class: verified_scheduled
     reason: "#12311: postgres-scheduled tfstate group; proves LoadDriftEvidence handles omitted, JSON-null, and empty lineage plus omitted, JSON-null, and zero serial on active and prior terraform_state_snapshot rows and safely coexists with NULL/omitted-serial decoy rows on live PostgreSQL 18"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/terraform/catalog/store_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12225: postgres-scheduled terraform_catalog group; proves active vs superseded generation filtering, version-skew exclusion counts, group_by rollups, keyset cursor pagination, scoped-grant isolation and internal USES_MODULE resolved_repo_id redaction, ON DELETE CASCADE, indexed EXPLAIN (ANALYZE, BUFFERS) plans under 50ms budget, and concurrent replace/read safety on live PostgreSQL 18"
+    runner: postgres-scheduled
