@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
@@ -102,6 +103,17 @@ type AWSRelationshipMaterializationHandler struct {
 	Ledger      ProjectedSourceLedger
 	Tracer      trace.Tracer
 	Instruments *telemetry.Instruments
+	// CrossScopeTargets loads matching target aws_resource facts from active
+	// sibling AWS scopes sharing the same (account_id, region). Nil keeps
+	// resolution within intent.ScopeID.
+	CrossScopeTargets cloudjoin.SiblingTargetLoader
+	// ReadinessWaits persists the bounded commit-first deferral state when a
+	// registered sibling scope in the same (account_id, region) has a pending
+	// generation or has not yet committed canonical CloudResource nodes.
+	ReadinessWaits   crossscope.ReadinessWaitLedger
+	ReadinessMaxWait time.Duration
+	Now              func() time.Time
+	Logger           *slog.Logger
 }
 
 // Handle executes one AWS relationship materialization intent.
@@ -146,6 +158,19 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 		}
 	}
 
+	var existingWait crossscope.ReadinessWait
+	var waitFound bool
+	if h.ReadinessWaits != nil {
+		var waitErr error
+		existingWait, waitFound, waitErr = h.ReadinessWaits.GetReadinessWait(ctx, intent.ScopeID, DomainAWSRelationshipMaterialization)
+		if waitErr != nil {
+			return reducercontract.Result{}, fmt.Errorf("read aws relationship readiness wait: %w", waitErr)
+		}
+	}
+	if pollRes, handled, pollErr := h.pollAWSRelationshipSiblingWait(ctx, intent, existingWait, waitFound); handled {
+		return pollRes, pollErr
+	}
+
 	loadStart := time.Now()
 	envelopes, err := factload.LoadFactsForKinds(
 		ctx,
@@ -180,8 +205,12 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 	}
 
 	extractStart := time.Now()
-	rows, tally, quarantined, err := ExtractAWSRelationshipEdgeRows(
-		resourceEnvelopes, relationshipEnvelopes, intent.ScopeID)
+	siblingResources, pendingSiblings, siblingErr := h.loadSiblingTargetResources(ctx, intent.ScopeID, resourceEnvelopes, relationshipEnvelopes)
+	if siblingErr != nil {
+		return reducercontract.Result{}, siblingErr
+	}
+	rows, tally, quarantined, err := extractAWSRelationshipEdgeRowsWithSiblings(
+		resourceEnvelopes, siblingResources, relationshipEnvelopes, intent.ScopeID)
 	if err != nil {
 		// A non-decode error (transient fact-load, unsupported major, or other
 		// fatal condition factdecode.PartitionDecodeFailures did NOT quarantine) fails the
@@ -196,54 +225,35 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, DomainAWSRelationshipMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	extractDuration := time.Since(extractStart)
 
-	skipRetract, err := h.shouldSkipRetract(ctx, intent)
-	if err != nil {
-		return reducercontract.Result{}, err
-	}
-	var retractDuration time.Duration
-	if !skipRetract {
-		retractStart := time.Now()
-		if h.Ledger != nil {
-			uids, err := h.Ledger.ListSourceUIDsForScopes(ctx, awsRelationshipEvidenceSource, []string{intent.ScopeID})
+	waitDecision, hasWait := h.evaluateAWSRelationshipWaitDecision(intent, existingWait, waitFound, tally, pendingSiblings)
+	skipRetract := false
+	var retractDuration, writeDuration time.Duration
+	canonicalWrites := 0
+	if waitDecision.Commit {
+		recommit := crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID)
+		if !recommit {
+			skipRetract, err = h.shouldSkipRetract(ctx, intent)
 			if err != nil {
-				return reducercontract.Result{}, fmt.Errorf("list source uids for aws relationship retract: %w", err)
+				return reducercontract.Result{}, err
 			}
-			if err := h.EdgeWriter.RetractCloudResourceEdgesByUIDs(
-				ctx, uids, []string{intent.ScopeID}, awsRelationshipEvidenceSource,
-			); err != nil {
-				return reducercontract.Result{}, fmt.Errorf("retract canonical aws relationship edges by uids: %w", err)
-			}
-			if err := h.Ledger.PruneForScopes(ctx, awsRelationshipEvidenceSource, []string{intent.ScopeID}); err != nil {
-				return reducercontract.Result{}, fmt.Errorf("prune aws relationship projected sources: %w", err)
-			}
-		} else if err := h.EdgeWriter.RetractCloudResourceEdges(
-			ctx,
-			[]string{intent.ScopeID},
-			intent.GenerationID,
-			awsRelationshipEvidenceSource,
-		); err != nil {
-			return reducercontract.Result{}, fmt.Errorf("retract canonical aws relationship edges: %w", err)
 		}
-		retractDuration = time.Since(retractStart)
+		retractDuration, writeDuration, err = h.retractAndWriteAWSRelationshipEdges(ctx, intent, rows, skipRetract)
+		if err != nil {
+			return reducercontract.Result{}, err
+		}
+		canonicalWrites = len(rows)
 	}
-
-	var writeDuration time.Duration
-	if len(rows) > 0 {
-		if h.Ledger != nil {
-			uids := sourceUIDsFromRowsByKey(rows, "source_uid")
-			if len(uids) > 0 {
-				if err := h.Ledger.RecordProjectedSources(
-					ctx, awsRelationshipEvidenceSource, intent.ScopeID, intent.GenerationID, uids, time.Now(),
-				); err != nil {
-					return reducercontract.Result{}, fmt.Errorf("record aws relationship projected sources: %w", err)
-				}
+	if hasWait {
+		if err := h.applyTargetWaitDecision(ctx, intent, waitDecision); err != nil {
+			return reducercontract.Result{}, err
+		}
+		if waitDecision.Defer {
+			return reducercontract.Result{}, awsRelationshipTargetNotReadyError{
+				scopeID:      intent.ScopeID,
+				generationID: intent.GenerationID,
+				pendingCount: len(pendingSiblings),
 			}
 		}
-		writeStart := time.Now()
-		if err := h.EdgeWriter.WriteCloudResourceEdges(ctx, rows, intent.ScopeID, intent.GenerationID, awsRelationshipEvidenceSource); err != nil {
-			return reducercontract.Result{}, fmt.Errorf("write canonical aws relationship edges: %w", err)
-		}
-		writeDuration = time.Since(writeStart)
 	}
 
 	h.recordTally(ctx, tally)
@@ -251,12 +261,13 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 		intent:             intent,
 		resourceFactCount:  len(resourceEnvelopes),
 		relationshipCount:  len(relationshipEnvelopes),
-		edgeCount:          len(rows),
+		edgeCount:          canonicalWrites,
 		resolvedTally:      tally.resolved,
 		unresolvedTally:    tally.unresolved,
+		ambiguousTally:     tally.ambiguous,
 		unresolvedSrcTally: tally.unresolvedSource,
 		crossScopeTally:    tally.crossScopeEndpoint,
-		skipRetract:        skipRetract,
+		skipRetract:        skipRetract || !waitDecision.Commit,
 		loadDuration:       loadDuration,
 		extractDuration:    extractDuration,
 		retractDuration:    retractDuration,
@@ -270,12 +281,12 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 		Status:   ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf(
 			"materialized %d aws relationship edge(s) from %d relationship fact(s); %d target(s) unresolved; %d input_invalid fact(s) quarantined",
-			len(rows),
+			canonicalWrites,
 			len(relationshipEnvelopes),
 			tally.totalUnresolved(),
 			inputInvalidCount,
 		),
-		CanonicalWrites: len(rows),
+		CanonicalWrites: canonicalWrites,
 		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
@@ -405,6 +416,7 @@ type awsRelationshipMaterializationTiming struct {
 	edgeCount          int
 	resolvedTally      map[string]int
 	unresolvedTally    map[string]int
+	ambiguousTally     map[string]int
 	unresolvedSrcTally map[string]int
 	crossScopeTally    map[string]int
 	skipRetract        bool
@@ -454,6 +466,7 @@ func logAWSRelationshipMaterializationCompleted(
 		slog.Int("edge_count", timing.edgeCount),
 		slog.String("resolved_by_mode", formatTally(timing.resolvedTally)),
 		slog.String("unresolved_target_by_type", formatTally(timing.unresolvedTally)),
+		slog.String("ambiguous_target_by_type", formatTally(timing.ambiguousTally)),
 		slog.String("unresolved_source_by_type", formatTally(timing.unresolvedSrcTally)),
 		slog.Int("cross_scope_endpoint_count", crossScopeTotal(timing.crossScopeTally)),
 		slog.Bool("skip_retract", timing.skipRetract),

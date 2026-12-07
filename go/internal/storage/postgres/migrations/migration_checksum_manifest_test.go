@@ -725,6 +725,13 @@ var migrationShippedChecksums = map[string]string{
 	"439_drop_fact_records_container_image_identity_workload_anchor_idx.sql":          "dd80e135c7dca0cd6fc2235291b63435fd42e65425067a934abf184c38adf16c",
 	"440_drop_fact_records_container_image_identity_repository_idx.sql":               "b6335428d778efc71046293d3f92b1c13f1433c70d9a00e6082431d8d4252101",
 	"441_fact_records_terraform_state_resource_multicloud_identity_idx.sql":           "14dc495940771fe82d17660f9004137bc5cde3d34e5aef9279eb33d4226b5502",
+	// #12221: partial ECS tfstate service name index (442), immutable AWS
+	// resource target key extractor function (443), partial GIN index (444),
+	// and partial AWS sibling scope (account_id, region) index (445).
+	"442_fact_records_terraform_state_ecs_service_name_idx.sql": "a393ea4e41b800e76893d4a62c4ca67f8f6025f2123ba20ef9f75acb7648eb91",
+	"443_eshu_aws_resource_target_keys_v1.sql":                  "98351e753dc1523507636fd1417e3fd76a88fe9007b366a26914ffa939fe64f8",
+	"444_fact_records_aws_resource_target_keys_v1_idx.sql":      "1e8357cfa6ab92c0cf8c51bb2520e0db57e2a3d2ee62cc18507069459d6309fe",
+	"445_ingestion_scopes_aws_account_region_idx.sql":           "8e3875b4851a2729379953a21a3f9c59db4e9f106529894e5f84ee5769e99b1e",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

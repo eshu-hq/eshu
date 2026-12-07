@@ -13,7 +13,7 @@ nothing else in the reducer depends on its internals.
 | piece | file | what it does |
 |---|---|---|
 | `AWSCloudImageMaterializationHandler` | `aws_cloud_image_materialization.go` | the cloud-image edge handler and its single-keyspace readiness gate |
-| cloud-image edge extraction | `aws_cloud_image_join.go` | resolves `lambda_function_uses_image` relationships to `(CloudResource, ContainerImage)` edge rows |
+| cloud-image edge extraction | `aws_cloud_image_join.go` | resolves `lambda_function_uses_image` relationships and digest-resolved `aws_ecs_task` containers to `AWS_lambda_function_uses_image` / `RUNS_IMAGE` `(CloudResource, ContainerImage)` edge rows |
 | `AWSCloudRuntimeDriftHandler` | `aws_cloud_runtime_drift.go` | evaluates the drift rule pack and drives the fencing-token-ordered write |
 | drift write admission | `aws_cloud_runtime_drift_admission.go` | the begin-before-mutate admission CAS (#5848) and the fencing-token issuer contract |
 | drift readiness defer | `aws_cloud_runtime_drift_readiness.go` | the bounded state_snapshot-pending defer (#5837 root cause) |
@@ -32,7 +32,7 @@ Imports point strictly downward. This package reaches `reducer/contract`
 `reducer/factdecode`, `reducer/factload`, `reducer/factwrite`,
 `reducer/gpphase`, `reducer/payloadcore`, `reducer/schemadecode`,
 `internal/correlation/drift/cloudruntime` and its `engine`/`model`/`rules`
-siblings, `internal/facts`, `internal/telemetry`, `internal/truth`, and the
+siblings, `internal/facts`, `internal/graph/edgetype`, `internal/oci/registry`, `internal/telemetry`, `internal/truth`, and the
 factschema SDK. It never imports the parent `internal/reducer` package. The
 dependency runs the other way: the root keeps compatibility aliases in
 the aws-cloud stanza of `compat_cloud.go` for the wiring types `cmd/reducer`,

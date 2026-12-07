@@ -68,6 +68,13 @@ var runtimeWriterClasses = map[string]runtimeWriterClass{
 	"internal/backendconformance/corpus_value_flow.go": {
 		excluded: "backend-conformance corpus seeder, not a reducer runtime path",
 	},
+	// workload_cloud_relationship_materialization creates missing WorkloadInstance
+	// nodes only under already-materialized Workload nodes and runs under AWS
+	// cloud scopes (not repository scopes queried by RuntimeProducerStatesQuery),
+	// with no RUNS_ON edges (#12221).
+	"internal/reducer/workloadinstance/cloud_provenance_writer.go": {
+		excluded: "cloud-scoped AWS provenance writer (workload_cloud_relationship_materialization); runs under AWS scopes after Workload nodes exist and writes no RUNS_ON edges",
+	},
 }
 
 // goModuleRoot is the go/ module root relative to this package directory.

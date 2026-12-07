@@ -52,7 +52,10 @@ func TestSchemaApplicationsDeclareCompatibilityDecision(t *testing.T) {
 			// The #10411 advisory_group_id constraint backs a new reducer
 			// domain and touches no existing label, so the pre-AdvisoryGroup
 			// tip is the current tip's single compatible predecessor.
-			compatible: []string{graphSchemaNeo4jPreAdvisoryGroupFingerprint},
+			// The #12221 workload_instance_evidence_source index is an additive
+			// secondary index on top of #10411 without changing write identity,
+			// so the pre-index Neo4j tip is the single compatible predecessor.
+			compatible: []string{graphSchemaNeo4jPreWorkloadInstanceEvidenceSourceIndexFingerprint},
 		},
 		{
 			name:        "nornicdb",
@@ -64,7 +67,10 @@ func TestSchemaApplicationsDeclareCompatibilityDecision(t *testing.T) {
 			// The #11535 uid lookup index retirement is DDL-only here too:
 			// writers MERGE on uid and never emit indexes, so the
 			// pre-#11535 tip stays the single compatible predecessor.
-			compatible: []string{graphSchemaNornicDBPre11535Fingerprint},
+			// The #12221 workload_instance_evidence_source index is an additive
+			// secondary index on top of #11535 without changing write identity,
+			// so the pre-index NornicDB tip is the single compatible predecessor.
+			compatible: []string{graphSchemaNornicDBPreWorkloadInstanceEvidenceSourceIndexFingerprint},
 		},
 	}
 

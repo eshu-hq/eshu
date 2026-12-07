@@ -173,6 +173,7 @@ var nonCountingReducerRetryFailureClasses = []string{
 	// the repair cycle began, not by this budget.
 	workloadinstance.NotReadyFailureClass,
 	iamcan.IAMCanPerformTargetNotReadyFailureClass,
+	reducer.AWSRelationshipTargetNotReadyFailureClass,
 	ec2blockkms.EC2BlockDeviceKMSPostureNodesNotReadyFailureClass,
 	internetexposure.EC2InternetExposureNodesNotReadyFailureClass,
 	ec2usesprofile.EC2UsesProfileNodesNotReadyFailureClass,

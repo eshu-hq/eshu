@@ -1,0 +1,11 @@
+{
+  "go/internal/storage/postgres/aws/cloud/store_live_test.go": {
+    "group": "aws_cloud",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/cloud",
+    "tests": [
+      "TestAWSCloudStoreLiveConcurrentContentionAndReads",
+      "TestAWSCloudStoreLiveScaledExplainAndLatency",
+      "TestECSTfstateStoreLiveRealParseAndSupersededGenerations"
+    ]
+  }
+}

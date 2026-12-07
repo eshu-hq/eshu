@@ -10,6 +10,8 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
+	ociregistry "github.com/eshu-hq/eshu/go/internal/oci/registry"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
@@ -105,10 +107,12 @@ func (t *awsCloudImageEdgeTally) totalSkipped() int {
 }
 
 // ExtractAWSCloudImageEdgeRows builds canonical CloudResource -> ContainerImage
-// edge rows for the lambda_function_uses_image relationship (issue #5450).
+// edge rows for the lambda_function_uses_image relationship (issue #5450) and
+// digest-resolved aws_ecs_task container images (issue #12221).
 // Unlike ExtractAWSRelationshipEdgeRows (CloudResource -> CloudResource), the
 // target here is a :ContainerImage node whose uid is computed directly from
-// the relationship's own resolved_image_uri attribute — never resolved
+// the relationship's resolved_image_uri attribute (Lambda) or the normalized
+// container image reference + image_digest (ECS task) — never resolved
 // against the aws_resource join index, because a container image is not an
 // aws_resource. Both endpoints are still validated only through a two-MATCH
 // (see the writer): an unscanned ContainerImage produces a no-op, never a
@@ -138,7 +142,7 @@ func ExtractAWSCloudImageEdgeRows(
 	relationshipEnvelopes []facts.Envelope,
 ) ([]map[string]any, awsCloudImageEdgeTally, []factdecode.QuarantinedFact, error) {
 	tally := newAWSCloudImageEdgeTally()
-	if len(relationshipEnvelopes) == 0 {
+	if len(resourceEnvelopes) == 0 && len(relationshipEnvelopes) == 0 {
 		return nil, tally, nil, nil
 	}
 
@@ -148,14 +152,62 @@ func ExtractAWSCloudImageEdgeRows(
 	}
 
 	type edgeKey struct {
-		source string
-		target string
+		source  string
+		relType string
+		target  string
 	}
-	seen := make(map[edgeKey]struct{}, len(relationshipEnvelopes))
-	rows := make([]map[string]any, 0, len(relationshipEnvelopes))
+	seen := make(map[edgeKey]struct{}, len(relationshipEnvelopes)+len(resourceEnvelopes))
+	rows := make([]map[string]any, 0, len(relationshipEnvelopes)+len(resourceEnvelopes))
+	appendRow := func(sourceUID, relType, targetUID string) {
+		key := edgeKey{source: sourceUID, relType: relType, target: targetUID}
+		if _, dup := seen[key]; dup {
+			return
+		}
+		seen[key] = struct{}{}
+		tally.resolved++
+		rows = append(rows, map[string]any{
+			"source_uid":        sourceUID,
+			"target_uid":        targetUID,
+			"relationship_type": relType,
+			"resolution_mode":   awsCloudImageResolutionMode,
+		})
+	}
+
+	for _, env := range resourceEnvelopes {
+		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
+			continue
+		}
+		resource, decodeErr := schemadecode.DecodeAWSResource(env)
+		if decodeErr != nil {
+			// BuildCloudResourceJoinIndex already partitioned/quarantined top-level
+			// aws_resource decode failures on resourceEnvelopes.
+			continue
+		}
+		if !isECSRunningTaskResourceType(resource.ResourceType) {
+			continue
+		}
+		sourceUID, sourceOK := cloudjoin.ResolveSource(index, payloadcore.DerefString(resource.ARN), resource.ResourceID)
+		if !sourceOK {
+			tally.skipped[awsCloudImageSkipSourceUnresolved]++
+			continue
+		}
+		taskAttrs, attrErr := awsv1.DecodeResourceECSTaskAttributes(resource)
+		if attrErr != nil {
+			quarantined = append(quarantined, factdecode.QuarantinedAttributeShapeFact(env, attrErr))
+			continue
+		}
+		for _, container := range taskAttrs.Containers {
+			targetUID, skipReason, ok := containerImageNodeUIDFromECSTaskContainer(container)
+			if !ok {
+				tally.skipped[skipReason]++
+				continue
+			}
+			appendRow(sourceUID, string(edgetype.RunsImage), targetUID)
+		}
+	}
 
 	for _, env := range relationshipEnvelopes {
-		if env.FactKind != cloud.AWSRelationshipFactKind {
+		if env.FactKind != cloud.AWSRelationshipFactKind || env.IsTombstone {
 			continue
 		}
 		relationship, err := schemadecode.DecodeAWSRelationship(env)
@@ -204,19 +256,7 @@ func ExtractAWSCloudImageEdgeRows(
 			continue
 		}
 
-		key := edgeKey{source: sourceUID, target: targetUID}
-		if _, dup := seen[key]; dup {
-			continue
-		}
-		seen[key] = struct{}{}
-
-		tally.resolved++
-		rows = append(rows, map[string]any{
-			"source_uid":        sourceUID,
-			"target_uid":        targetUID,
-			"relationship_type": relationship.RelationshipType,
-			"resolution_mode":   awsCloudImageResolutionMode,
-		})
+		appendRow(sourceUID, relationship.RelationshipType, targetUID)
 	}
 
 	if len(rows) == 0 {
@@ -224,11 +264,131 @@ func ExtractAWSCloudImageEdgeRows(
 	}
 
 	sort.Slice(rows, func(a, b int) bool {
-		left := payloadcore.AnyToString(rows[a]["source_uid"]) + "->" + payloadcore.AnyToString(rows[a]["target_uid"])
-		right := payloadcore.AnyToString(rows[b]["source_uid"]) + "->" + payloadcore.AnyToString(rows[b]["target_uid"])
+		left := payloadcore.AnyToString(rows[a]["source_uid"]) + "|" + payloadcore.AnyToString(rows[a]["relationship_type"]) + "->" + payloadcore.AnyToString(rows[a]["target_uid"])
+		right := payloadcore.AnyToString(rows[b]["source_uid"]) + "|" + payloadcore.AnyToString(rows[b]["relationship_type"]) + "->" + payloadcore.AnyToString(rows[b]["target_uid"])
 		return left < right
 	})
 	return rows, tally, quarantined, nil
+}
+
+func isECSRunningTaskResourceType(resourceType string) bool {
+	switch strings.ToLower(strings.TrimSpace(resourceType)) {
+	case "aws_ecs_task", "ecs.task":
+		return true
+	default:
+		return false
+	}
+}
+
+func containerImageNodeUIDFromECSTaskContainer(container awsv1.ResourceECSTaskContainerImage) (string, awsCloudImageEdgeSkipReason, bool) {
+	rawDigest := strings.TrimSpace(container.ImageDigest)
+	if rawDigest == "" {
+		return "", awsCloudImageSkipNoDigest, false
+	}
+	rawImage := strings.TrimSpace(container.Image)
+	if rawImage == "" {
+		return "", awsCloudImageSkipUnparseableRef, false
+	}
+	normalizedDigest := strings.ToLower(rawDigest)
+	if !strings.HasPrefix(normalizedDigest, "sha256:") || len(normalizedDigest) <= len("sha256:") {
+		return "", awsCloudImageSkipUnparseableRef, false
+	}
+	repoAndTag := rawImage
+	if before, embeddedDigest, hasAt := strings.Cut(rawImage, "@"); hasAt {
+		if strings.ToLower(strings.TrimSpace(embeddedDigest)) != normalizedDigest {
+			return "", awsCloudImageSkipUnparseableRef, false
+		}
+		repoAndTag = before
+	}
+	lastSlash := strings.LastIndex(repoAndTag, "/")
+	lastColon := strings.LastIndex(repoAndTag, ":")
+	if lastColon > lastSlash {
+		if lastColon == len(repoAndTag)-1 {
+			return "", awsCloudImageSkipUnparseableRef, false
+		}
+		repoAndTag = repoAndTag[:lastColon]
+	}
+	normalized, ok := normalizeECSTaskRepositoryIdentity(repoAndTag)
+	if !ok {
+		return "", awsCloudImageSkipUnparseableRef, false
+	}
+	return "oci-descriptor://" + strings.TrimPrefix(normalized.RepositoryID, "oci-registry://") + "@" + normalizedDigest, "", true
+}
+
+func normalizeECSTaskRepositoryIdentity(raw string) (ociregistry.NormalizedRepositoryIdentity, bool) {
+	trimmed := strings.Trim(strings.TrimSpace(raw), "/")
+	if trimmed == "" || strings.Contains(trimmed, "//") || strings.Contains(trimmed, "://") {
+		return ociregistry.NormalizedRepositoryIdentity{}, false
+	}
+	first, rest, hasSlash := strings.Cut(trimmed, "/")
+	var identity ociregistry.RepositoryIdentity
+	switch {
+	case !hasSlash:
+		if isExplicitOCIRegistryHost(trimmed) {
+			return ociregistry.NormalizedRepositoryIdentity{}, false
+		}
+		var err error
+		identity, err = ociregistry.DockerHubRepositoryIdentity(trimmed)
+		if err != nil {
+			return ociregistry.NormalizedRepositoryIdentity{}, false
+		}
+	case !isExplicitOCIRegistryHost(first):
+		var err error
+		identity, err = ociregistry.DockerHubRepositoryIdentity(trimmed)
+		if err != nil {
+			return ociregistry.NormalizedRepositoryIdentity{}, false
+		}
+	default:
+		repo := strings.Trim(strings.TrimSpace(rest), "/")
+		if repo == "" || strings.Contains(repo, "//") {
+			return ociregistry.NormalizedRepositoryIdentity{}, false
+		}
+		if isDockerHubRegistryHost(first) {
+			var err error
+			repo, err = ociregistry.DockerHubRepositoryName(repo)
+			if err != nil {
+				return ociregistry.NormalizedRepositoryIdentity{}, false
+			}
+		}
+		identity = ociregistry.RepositoryIdentity{
+			Provider:   inferECSTaskRegistryProvider(first),
+			Registry:   first,
+			Repository: repo,
+		}
+	}
+	normalized, err := ociregistry.NormalizeRepositoryIdentity(identity)
+	if err != nil {
+		return ociregistry.NormalizedRepositoryIdentity{}, false
+	}
+	return normalized, true
+}
+
+func isExplicitOCIRegistryHost(segment string) bool {
+	return strings.ContainsAny(segment, ".:") || strings.EqualFold(segment, "localhost")
+}
+
+func isDockerHubRegistryHost(host string) bool {
+	return strings.EqualFold(host, ociregistry.DockerHubRegistryHost) ||
+		strings.EqualFold(host, "index.docker.io") ||
+		strings.EqualFold(host, "registry-1.docker.io")
+}
+
+func inferECSTaskRegistryProvider(host string) ociregistry.Provider {
+	lower := strings.ToLower(strings.TrimSpace(host))
+	switch {
+	case isDockerHubRegistryHost(lower):
+		return ociregistry.ProviderDockerHub
+	case lower == ociregistry.GHCRRegistryHost:
+		return ociregistry.ProviderGHCR
+	case strings.HasSuffix(lower, ".amazonaws.com") || strings.HasSuffix(lower, ".amazonaws.com.cn"):
+		return ociregistry.ProviderECR
+	case strings.HasSuffix(lower, "-docker.pkg.dev"):
+		return ociregistry.ProviderGoogleArtifactRegistry
+	case strings.HasSuffix(lower, ".azurecr.io"):
+		return ociregistry.ProviderAzureContainerRegistry
+	default:
+		return ociregistry.Provider("oci")
+	}
 }
 
 // containerImageNodeUIDFromDigestRef computes the exact :ContainerImage node
@@ -258,23 +418,20 @@ func ExtractAWSCloudImageEdgeRows(
 // conventionally lowercase, but this is a documented AWS convention, not a
 // hard API guarantee this reducer should silently depend on) would compute a
 // uid that can never MATCH the real node the OCI registry collector creates —
-// exactly the silent no-op #5450 exists to close. Lowercasing unconditionally
-// (rather than trusting "ECR is conventionally lowercase") removes that
-// otherwise-hidden dependency for the ECR-hosted references this domain
-// actually processes; see the note below on why that is the reachable case,
-// not a claim that this matches the collector for an arbitrary registry
-// shape.
+// exactly the silent no-op #5450 exists to close.
 //
-// This is proven equivalent for ECR-hosted references specifically — the only
-// shape this domain ever processes, since AWS Lambda container images are
-// exclusively ECR-hosted (a platform restriction, not a convention) — not for
-// an arbitrary registry value. normalizeRegistry lowercases only the leading
-// host segment when its input contains an embedded path (its url.Parse and
-// Cut branches both split host from path and lowercase only the host,
-// preserving the path's case); that branch is unreachable here because a bare
-// ECR hostname (e.g. "123456789012.dkr.ecr.us-east-1.amazonaws.com") never
+// This fast-path string form is equivalent specifically for pre-qualified
+// ECR-hosted references — the only shape Lambda's resolved_image_uri produces,
+// since AWS Lambda container images are exclusively ECR-hosted (a platform
+// restriction, not a convention). By contrast, ECS task containers can name
+// arbitrary registries including Docker Hub shorthands ("nginx", "myorg/app"),
+// so containerImageNodeUIDFromECSTaskContainer normalizes through
+// internal/oci/registry (NormalizeRepositoryIdentity and
+// DockerHubRepositoryIdentity) instead of calling this function on bare refs.
+// For ECR hostnames, normalizeRegistry lowercases only the leading host
+// segment when its input contains an embedded path; a bare ECR hostname never
 // contains a "/", so normalizeRegistry always takes its whole-string
-// lowercase path for every reference this function actually sees.
+// lowercase path for every Lambda reference.
 //
 // Returns ok=false for anything that is not a digest-qualified reference
 // (no "@sha256:" suffix) or has an empty registry/repository portion — never

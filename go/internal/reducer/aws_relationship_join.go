@@ -5,7 +5,6 @@ package reducer
 
 import (
 	"sort"
-	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
@@ -55,43 +54,6 @@ func resolveCloudResourceSource(i cloudjoin.CloudResourceJoinIndex, sourceARN, s
 	return cloudjoin.ResolveSource(i, sourceARN, sourceResourceID)
 }
 
-// resolveTarget resolves the relationship target endpoint to a uid and reports
-// the join mode that matched. Mode selection is data-driven (design §5.2): try
-// the ARN index (when target_arn is set or target_resource_id is ARN-shaped),
-// then the bare-id index, then the correlation-anchor index. The first hit
-// wins.
-func resolveCloudResourceTarget(i cloudjoin.CloudResourceJoinIndex, targetARN, targetResourceID string) (string, string, bool) {
-	if targetARN != "" {
-		if uid, ok := i.ByARN[targetARN]; ok {
-			return uid, joinModeARN, true
-		}
-	}
-	if targetResourceID != "" {
-		if looksLikeARN(targetResourceID) {
-			if uid, ok := i.ByARN[targetResourceID]; ok {
-				return uid, joinModeARN, true
-			}
-		}
-		if uid, ok := i.ByResourceID[targetResourceID]; ok {
-			if looksLikeARN(targetResourceID) {
-				return uid, joinModeARN, true
-			}
-			return uid, joinModeBareID, true
-		}
-		if uid, ok := i.ByAnchor[targetResourceID]; ok {
-			return uid, joinModeCorrelationAnchor, true
-		}
-	}
-	return "", joinModeUnresolved, false
-}
-
-// looksLikeARN reports whether an identity string is an AWS ARN. Used only to
-// classify the resolution mode for the metric; resolution itself is index
-// membership, never string fabrication.
-func looksLikeARN(value string) bool {
-	return strings.HasPrefix(value, "arn:")
-}
-
 // relTypeMode is the bounded composite key for the edge-projection counter
 // (eshu_dp_aws_relationship_edges_total): the AWS relationship type crossed with
 // the join/resolution mode. Both members are drawn from closed enums — the
@@ -121,16 +83,17 @@ type awsRelationshipEdgeTally struct {
 	// unresolved counts relationships whose target could not be resolved,
 	// keyed by target_type, for the completion log diagnostic.
 	unresolved map[string]int
+	// ambiguous counts relationships dropped fail-closed because multiple
+	// distinct admissible CloudResource UIDs matched the target identity,
+	// keyed by target_type, for the completion log diagnostic.
+	ambiguous map[string]int
 	// unresolvedSource counts relationships whose source could not be resolved,
 	// keyed by target_type (the relationship's own classification), for the
 	// completion log diagnostic.
 	unresolvedSource map[string]int
 	// crossScopeEndpoint counts relationships refused because an endpoint
-	// belongs to another ingestion scope, keyed by target_type. This is an
-	// invariant violation rather than graceful degradation: the fact loader is
-	// scoped, so a non-zero count means cross-scope facts reached this join
-	// (#6162). Kept separate from unresolved so the two are distinguishable in
-	// the completion log.
+	// belongs to an out-of-bounds ingestion scope, keyed by target_type. Kept
+	// separate from unresolved so cross-boundary refusals are observable.
 	crossScopeEndpoint map[string]int
 }
 
@@ -139,6 +102,7 @@ func newAWSRelationshipEdgeTally() awsRelationshipEdgeTally {
 		byRelTypeMode:      make(map[relTypeMode]int),
 		resolved:           make(map[string]int),
 		unresolved:         make(map[string]int),
+		ambiguous:          make(map[string]int),
 		unresolvedSource:   make(map[string]int),
 		crossScopeEndpoint: make(map[string]int),
 	}
@@ -147,13 +111,7 @@ func newAWSRelationshipEdgeTally() awsRelationshipEdgeTally {
 // ExtractAWSRelationshipEdgeRows builds canonical AWS relationship edge rows by
 // resolving each aws_relationship fact's endpoints against an in-memory index
 // built from the scope generation's aws_resource facts. It never fabricates a
-// node: an endpoint that is not a materialized CloudResource in this scope is
-// counted in the returned tally and produces no row (graceful degradation).
-//
-// Both the aws_resource facts (via cloudjoin.BuildCloudResourceJoinIndex) and each
-// aws_relationship fact are decoded through the factschema seam, so a payload
-// missing a required field returns a classified input_invalid error the caller
-// dead-letters instead of resolving an edge against an empty-string identity.
+// node: an unresolved, out-of-scope, or ambiguous endpoint produces no row.
 //
 // Returned rows are deduplicated by (source_uid, relationship_type,
 // target_uid) and sorted deterministically so the batched write is stable
@@ -163,15 +121,30 @@ func ExtractAWSRelationshipEdgeRows(
 	relationshipEnvelopes []facts.Envelope,
 	intentScopeID string,
 ) ([]map[string]any, awsRelationshipEdgeTally, []factdecode.QuarantinedFact, error) {
+	return extractAWSRelationshipEdgeRowsWithSiblings(resourceEnvelopes, nil, relationshipEnvelopes, intentScopeID)
+}
+
+func extractAWSRelationshipEdgeRowsWithSiblings(
+	localResourceEnvelopes []facts.Envelope,
+	siblingResourceEnvelopes []facts.Envelope,
+	relationshipEnvelopes []facts.Envelope,
+	intentScopeID string,
+) ([]map[string]any, awsRelationshipEdgeTally, []factdecode.QuarantinedFact, error) {
 	tally := newAWSRelationshipEdgeTally()
 	if len(relationshipEnvelopes) == 0 {
 		return nil, tally, nil, nil
 	}
 
-	index, quarantined, err := cloudjoin.BuildCloudResourceJoinIndex(resourceEnvelopes)
+	idx, err := cloudjoin.BuildEndpointTargetIndexes(localResourceEnvelopes, siblingResourceEnvelopes, intentScopeID)
 	if err != nil {
 		return nil, tally, nil, err
 	}
+	quarantined := idx.Quarantined
+	index := idx.SourceIndex
+	mixedSourceIndex := idx.MixedSourceIndex
+	admissibleTargets := idx.AdmissibleTargets
+	foreignTargets := idx.ForeignTargets
+	inIntentScopeUIDs := idx.InIntentScopeUIDs
 
 	type edgeKey struct {
 		source           string
@@ -210,26 +183,34 @@ func ExtractAWSRelationshipEdgeRows(
 		}
 
 		sourceUID, sourceOK := resolveCloudResourceSource(index, sourceARN, sourceResourceID)
-		if !sourceOK {
+		if !sourceOK || (intentScopeID != "" && !inIntentScopeUIDs[sourceUID]) {
+			mixedUID, mixedOK := resolveCloudResourceSource(mixedSourceIndex, sourceARN, sourceResourceID)
+			if mixedOK && (intentScopeID != "" && !inIntentScopeUIDs[mixedUID]) {
+				tally.crossScopeEndpoint[targetType]++
+				tally.byRelTypeMode[relTypeMode{relationshipType, joinModeCrossScopeEndpoint}]++
+				continue
+			}
 			tally.unresolvedSource[targetType]++
 			tally.byRelTypeMode[relTypeMode{relationshipType, joinModeUnresolved}]++
 			continue
 		}
-		if !index.ScopeInBounds(sourceUID, intentScopeID) {
-			tally.crossScopeEndpoint[targetType]++
-			tally.byRelTypeMode[relTypeMode{relationshipType, joinModeCrossScopeEndpoint}]++
-			continue
-		}
 
-		targetUID, mode, targetOK := resolveCloudResourceTarget(index, targetARN, targetResourceID)
-		if !targetOK {
+		targetUID, mode, targetStatus := admissibleTargets.ResolveTarget(targetARN, targetResourceID)
+		switch targetStatus {
+		case cloudjoin.TargetStatusResolved:
+		case cloudjoin.TargetStatusAmbiguous:
+			tally.ambiguous[targetType]++
 			tally.unresolved[targetType]++
 			tally.byRelTypeMode[relTypeMode{relationshipType, joinModeUnresolved}]++
 			continue
-		}
-		if !index.ScopeInBounds(targetUID, intentScopeID) {
-			tally.crossScopeEndpoint[targetType]++
-			tally.byRelTypeMode[relTypeMode{relationshipType, joinModeCrossScopeEndpoint}]++
+		default:
+			if foreignTargets.HasAnyMatch(targetARN, targetResourceID) {
+				tally.crossScopeEndpoint[targetType]++
+				tally.byRelTypeMode[relTypeMode{relationshipType, joinModeCrossScopeEndpoint}]++
+				continue
+			}
+			tally.unresolved[targetType]++
+			tally.byRelTypeMode[relTypeMode{relationshipType, joinModeUnresolved}]++
 			continue
 		}
 

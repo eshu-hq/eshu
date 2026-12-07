@@ -221,10 +221,15 @@ func TestAWSCorpusShapePreserved(t *testing.T) {
 	// extensions are asserted separately below so they cannot rewrite it.
 	// The #9307 ECS extension re-types the ECS rows to the collector's
 	// aws_ecs_* resource types and adds one aws_ecs_service and one
-	// aws_ecs_task CloudResource row plus two aws_image_reference facts
-	// (identity decisions only, no new relationship rows), so the baseline
-	// pins below carry that extension on both sides.
+	// aws_ecs_task CloudResource row plus two aws_image_reference facts; #12221
+	// projects one RUNS_IMAGE edge per digest-resolved container on those two
+	// aws_ecs_task rows alongside the Lambda lambda_function_uses_image edge,
+	// so the baseline pins below carry those three image rows on both sides.
 	wantTypes := map[string]int{"aws_ec2_ami": 1, "aws_iam_role": 1, "aws_s3_bucket": 1, "ecr.repository": 1, "aws_ecs_service": 2, "aws_ecs_task": 2, "aws_ecs_task_definition": 1, "lambda.function": 3}
+	wantImageRows := map[string]int{
+		"RUNS_IMAGE|container_image_digest":                 2,
+		"lambda_function_uses_image|container_image_digest": 1,
+	}
 	for label, sh := range map[string]shape{"raw baseline": baselineRaw, "pseudonymized baseline": baselinePseudo} {
 		if sh.nodes != 12 || sh.distinctUIDs != 12 {
 			t.Errorf("%s: CloudResource rows=%d distinct uids=%d, want 12/12", label, sh.nodes, sh.distinctUIDs)
@@ -235,8 +240,8 @@ func TestAWSCorpusShapePreserved(t *testing.T) {
 		if fmt.Sprint(sh.relRows) != fmt.Sprint(map[string]int{"ec2_instance_uses_ami|bare_id": 1}) {
 			t.Errorf("%s: relationship rows=%v, want ec2_instance_uses_ami|bare_id:1", label, sh.relRows)
 		}
-		if fmt.Sprint(sh.imageRows) != fmt.Sprint(map[string]int{"lambda_function_uses_image|container_image_digest": 1}) {
-			t.Errorf("%s: image rows=%v, want lambda_function_uses_image|container_image_digest:1", label, sh.imageRows)
+		if fmt.Sprint(sh.imageRows) != fmt.Sprint(wantImageRows) {
+			t.Errorf("%s: image rows=%v, want %v", label, sh.imageRows, wantImageRows)
 		}
 		if sh.usesRows != 2 || fmt.Sprint(sh.usesEnvs) != fmt.Sprint(map[string]int{"prod": 1, "stage": 1}) {
 			t.Errorf("%s: USES rows=%d envs=%v, want 2 (prod 1, stage 1)", label, sh.usesRows, sh.usesEnvs)

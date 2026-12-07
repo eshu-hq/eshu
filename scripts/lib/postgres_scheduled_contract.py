@@ -22,7 +22,8 @@ PACKAGES = {
     "freshness_links_a": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links",
     "freshness_links_b": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links",
     "supply_chain_index": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index",
-    "search_index_retention": "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention"
+    "search_index_retention": "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention",
+    "aws_cloud": "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/cloud"
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
@@ -50,7 +51,8 @@ DSNS = {
     "freshness_links_a": "ESHU_POSTGRES_TEST_DSN",
     "freshness_links_b": "ESHU_POSTGRES_TEST_DSN",
     "supply_chain_index": "ESHU_POSTGRES_DSN",
-    "search_index_retention": "ESHU_POSTGRES_DSN"
+    "search_index_retention": "ESHU_POSTGRES_DSN",
+    "aws_cloud": "ESHU_AWS_CLOUD_STORE_PROOF_DSN"
 }
 
 DATABASES = {
@@ -71,7 +73,8 @@ DATABASES = {
     "freshness_links_a": "eshu_freshness_a",
     "freshness_links_b": "eshu_freshness_b",
     "supply_chain_index": "eshu_supply_chain_index_scheduled",
-    "search_index_retention": "eshu_search_index_retention_scheduled"
+    "search_index_retention": "eshu_search_index_retention_scheduled",
+    "aws_cloud": "eshu_aws_cloud_scheduled"
 }
 
 ADMIN_ENVS = {
@@ -122,6 +125,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "freshness_links_b": (9, 21),
     "supply_chain_index": (3, 11),
     "search_index_retention": (1, 4),
+    "aws_cloud": (1, 3),
 }
 
 EXPECTED_POSTGRES_SERVICE = [
@@ -169,6 +173,7 @@ PR_PATHS = {
     "go/internal/reducer/maintenance/backstop/*.go",
     "go/internal/storage/postgres/*fixture*test.go",
     "go/internal/storage/postgres/ack_supersession_assertions_test.go",
+    "go/internal/storage/postgres/aws/cloud/*.go",
     "go/internal/storage/postgres/aws_cloud_runtime_drift_evidence.go",
     "go/internal/storage/postgres/aws_cloud_runtime_drift_findings.go",
     "go/internal/storage/postgres/aws_cloud_runtime_drift_selectors.go",

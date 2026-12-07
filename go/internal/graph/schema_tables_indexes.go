@@ -269,6 +269,12 @@ var schemaPerformanceIndexes = []string{
 	"CREATE INDEX workload_instance_environment IF NOT EXISTS FOR (i:WorkloadInstance) ON (i.environment)",
 	"CREATE INDEX workload_instance_workload_id IF NOT EXISTS FOR (i:WorkloadInstance) ON (i.workload_id)",
 	"CREATE INDEX workload_instance_repo_id IF NOT EXISTS FOR (i:WorkloadInstance) ON (i.repo_id)",
+	// Backs FindRetractCandidateInstanceIDs (#12221): provenance instance
+	// candidate discovery anchors on `i:WorkloadInstance {evidence_source: ...}`
+	// before testing EXISTS { (i)-[r:USES]->(:CloudResource) ... } so Neo4j
+	// plans NodeIndexSeek on this index instead of scanning every WorkloadInstance
+	// or CloudResource node.
+	"CREATE INDEX workload_instance_evidence_source IF NOT EXISTS FOR (i:WorkloadInstance) ON (i.evidence_source)",
 	// endpoint_repo_id backs the #5385 retirement cascade's Endpoint leg
 	// (`MATCH (n:Endpoint {repo_id: r.id}) DETACH DELETE n`): without it the
 	// leg falls back to an Endpoint label scan on every path-conflict

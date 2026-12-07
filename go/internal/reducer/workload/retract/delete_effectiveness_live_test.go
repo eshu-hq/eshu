@@ -8,14 +8,19 @@ package retract_test
 import (
 	"context"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
+	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/retract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 	relationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/relationship"
@@ -402,5 +407,143 @@ WHERE rel.scope_id = $scope AND rel.evidence_source = $ev DELETE rel`, countPara
 			return nil
 		},
 		count: func(ctx context.Context) (int64, error) { return db.count(ctx, countCypher, countParams) },
+	}
+}
+
+type profiledProvenanceGraphRunner struct {
+	db      *proofDB
+	profile neo4jdriver.ProfiledPlan
+}
+
+func (r *profiledProvenanceGraphRunner) Run(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+	session := r.db.session(ctx, neo4jdriver.AccessModeRead)
+	defer func() { _ = session.Close(ctx) }()
+	result, err := session.Run(ctx, "PROFILE "+cypher, params)
+	if err != nil {
+		return nil, err
+	}
+	var rows []map[string]any
+	for result.Next(ctx) {
+		rec := result.Record()
+		row := make(map[string]any, len(rec.Keys))
+		for i, k := range rec.Keys {
+			row[k] = rec.Values[i]
+		}
+		rows = append(rows, row)
+	}
+	if err := result.Err(); err != nil {
+		return nil, err
+	}
+	summary, err := result.Consume(ctx)
+	if err != nil {
+		return nil, err
+	}
+	r.profile = summary.Profile()
+	return rows, nil
+}
+
+type proofSchemaExecutor struct {
+	db *proofDB
+}
+
+func (e proofSchemaExecutor) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
+	return e.db.write(ctx, stmt.Cypher, stmt.Parameters)
+}
+
+func applyWorkloadInstanceSchemaForProof(ctx context.Context, t *testing.T, db *proofDB) {
+	t.Helper()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	if err := graph.EnsureSchemaWithBackendStrict(ctx, proofSchemaExecutor{db: db}, logger, graph.SchemaBackendNeo4j); err != nil {
+		t.Fatalf("EnsureSchemaWithBackendStrict: %v", err)
+	}
+	if err := db.write(ctx, `CALL db.awaitIndexes(120)`, nil); err != nil {
+		t.Fatalf("await indexes: %v", err)
+	}
+}
+
+type profilePlanSummary struct {
+	lines        []string
+	totalHits    int64
+	sawIndexSeek bool
+	bannedOps    []string
+}
+
+func collectProfilePlanSummary(plan neo4jdriver.ProfiledPlan, out *profilePlanSummary) {
+	if plan == nil {
+		return
+	}
+	out.totalHits += plan.DbHits()
+	op := plan.Operator()
+	argsText := fmt.Sprintf("%v", plan.Arguments())
+	if strings.Contains(op, "NodeIndexSeek") && strings.Contains(argsText, "workload_instance_evidence_source") {
+		out.sawIndexSeek = true
+	}
+	for _, banned := range []string{"AllNodesScan", "NodeByLabelScan", "NodeIndexScan"} {
+		if strings.Contains(op, banned) {
+			out.bannedOps = append(out.bannedOps, op)
+		}
+	}
+	out.lines = append(out.lines, fmt.Sprintf("%s rows=%d hits=%d identifiers=%v args=%v",
+		op, plan.Records(), plan.DbHits(), plan.Identifiers(), plan.Arguments()))
+	for _, child := range plan.Children() {
+		collectProfilePlanSummary(child, out)
+	}
+}
+
+// TestLiveProvenanceRetractCandidateLookupSeeksIndex proves #12221 against
+// pinned Neo4j: FindRetractCandidateInstanceIDs anchors on a NodeIndexSeek of
+// workload_instance_evidence_source with zero label or index scans even when
+// 1,000+ non-provenance WorkloadInstance nodes carry USES edges in target scope.
+func TestLiveProvenanceRetractCandidateLookupSeeksIndex(t *testing.T) {
+	db := openProofDriver(t)
+	ctx := context.Background()
+	prefix := fmt.Sprintf("p12221-%d", time.Now().UnixNano())
+	t.Cleanup(func() {
+		if err := db.write(context.Background(), `MATCH (n) WHERE n.id STARTS WITH $p OR n.uid STARTS WITH $p DETACH DELETE n`, map[string]any{"p": prefix}); err != nil {
+			t.Errorf("cleanup %s: %v", prefix, err)
+		}
+	})
+	applyWorkloadInstanceSchemaForProof(ctx, t, db)
+
+	scopeA, scopeB, scopeOther := prefix+"-scope-a", prefix+"-scope-b", prefix+"-scope-other"
+	seedCypher := `UNWIND range(1, 1000) AS idx
+CREATE (:WorkloadInstance {id: $p + '-k8s-' + toString(idx), evidence_source: 'projector/k8s'})
+-[:USES {scope_id: $scopeA, evidence_source: $usesEv}]->(:CloudResource {uid: $p + '-cr-k8s-' + toString(idx)})
+WITH count(*) AS _
+UNWIND range(1, 20) AS idx
+CREATE (:WorkloadInstance {id: $p + '-prov-' + toString(idx), evidence_source: $instEv})
+-[:USES {
+  scope_id: CASE WHEN idx <= 3 THEN $scopeA WHEN idx <= 5 THEN $scopeB ELSE $scopeOther END,
+  evidence_source: $usesEv
+}]->(:CloudResource {uid: $p + '-cr-prov-' + toString(idx)})`
+	if err := db.write(ctx, seedCypher, map[string]any{
+		"p": prefix, "scopeA": scopeA, "scopeB": scopeB, "scopeOther": scopeOther,
+		"usesEv": "reducer/workload-cloud-relationship", "instEv": workloadinstance.ProvenanceEvidenceSource,
+	}); err != nil {
+		t.Fatalf("seed fixture: %v", err)
+	}
+
+	runner := &profiledProvenanceGraphRunner{db: db}
+	writer := workloadinstance.CypherProvenanceInstanceWriter{Graph: runner}
+	got, err := writer.FindRetractCandidateInstanceIDs(ctx, []string{scopeA, scopeB}, "reducer/workload-cloud-relationship", workloadinstance.ProvenanceEvidenceSource)
+	if err != nil {
+		t.Fatalf("FindRetractCandidateInstanceIDs() error = %v", err)
+	}
+	want := []string{prefix + "-prov-1", prefix + "-prov-2", prefix + "-prov-3", prefix + "-prov-4", prefix + "-prov-5"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("FindRetractCandidateInstanceIDs() = %v, want %v", got, want)
+	}
+	var summary profilePlanSummary
+	collectProfilePlanSummary(runner.profile, &summary)
+	joined := strings.Join(summary.lines, "\n")
+	t.Logf("PROFILE total_db_hits=%d\n%s", summary.totalHits, joined)
+	if !summary.sawIndexSeek {
+		t.Fatalf("expected NodeIndexSeek operator on workload_instance_evidence_source, got:\n%s", joined)
+	}
+	if len(summary.bannedOps) > 0 {
+		t.Fatalf("unexpected scan operator(s) %v in plan:\n%s", summary.bannedOps, joined)
+	}
+	if summary.totalHits >= 500 {
+		t.Fatalf("total DbHits = %d, want bounded (< 500) independent of 1,000 non-provenance instances", summary.totalHits)
 	}
 }

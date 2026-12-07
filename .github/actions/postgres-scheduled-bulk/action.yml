@@ -281,6 +281,30 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Create fresh aws_cloud database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_aws_cloud_scheduled'
+    - name: Run aws_cloud proofs
+      working-directory: go
+      env:
+        ESHU_AWS_CLOUD_STORE_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_aws_cloud_scheduled?sslmode=disable
+        ESHU_AWS_CLOUD_STORE_PROOF_DISPOSABLE: '1'
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group aws_cloud)"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/aws/cloud -run "${selector}" | tee "${RUNNER_TEMP}/aws_cloud.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/aws_cloud.jsonl" --group aws_cloud
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Upload bulk proof streams
       if: always()
       uses: actions/upload-artifact@v4
@@ -299,5 +323,6 @@ runs:
           ${{ runner.temp }}/containerimage.jsonl
           ${{ runner.temp }}/supply_chain_index.jsonl
           ${{ runner.temp }}/search_index_retention.jsonl
+          ${{ runner.temp }}/aws_cloud.jsonl
         if-no-files-found: error
         retention-days: 14

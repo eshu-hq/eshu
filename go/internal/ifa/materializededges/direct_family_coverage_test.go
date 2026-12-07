@@ -214,7 +214,7 @@ var guardedDirectMaterializedEdgeFamilies = []guardedDirectFamily{
 	{
 		Family:     cloudResourceContainerImageFamily,
 		OduName:    ifa.CloudResourceContainerImageFamilyOduName,
-		EdgeTypes:  []string{"AWS_lambda_function_uses_image"},
+		EdgeTypes:  []string{"AWS_lambda_function_uses_image", "RUNS_IMAGE"},
 		LiveProven: true,
 	},
 	{

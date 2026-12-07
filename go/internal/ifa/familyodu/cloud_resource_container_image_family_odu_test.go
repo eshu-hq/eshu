@@ -23,8 +23,8 @@ import "testing"
 func TestCloudResourceContainerImageFamilyOduStableKeysAreUnique(t *testing.T) {
 	t.Parallel()
 	odu := CloudResourceContainerImageFamilyOdu().Odu
-	if len(odu.Facts) != 13 {
-		t.Fatalf("cloud_resource_container_image Odù carries %d facts, want 13 (5 resources + 7 relationships + 1 OCI manifest)", len(odu.Facts))
+	if len(odu.Facts) != 15 {
+		t.Fatalf("cloud_resource_container_image Odù carries %d facts, want 15 (6 resources + 7 relationships + 2 OCI manifests)", len(odu.Facts))
 	}
 	seen := make(map[string]string, len(odu.Facts))
 	for _, env := range odu.Facts {

@@ -8,12 +8,12 @@
 //
 // The family owns two handlers. [AWSCloudImageMaterializationHandler],
 // registered additively through [ImageMaterializationDomainDefinition],
-// resolves a lambda_function_uses_image aws_relationship fact's source
-// endpoint through the shared cloudjoin.CloudResourceJoinIndex and its
-// resolved_image_uri attribute directly to a :ContainerImage node uid, then
-// filters the result to targets [containerimage.ContainerImageExistenceLookup]
-// confirms actually exist before counting an edge as materialized (issue
-// #5450 P1 follow-up). [AWSCloudRuntimeDriftHandler] evaluates joined
+// resolves lambda_function_uses_image aws_relationship facts and digest-resolved
+// aws_ecs_task containers (attributes.containers[] with image_digest) through
+// the shared cloudjoin.CloudResourceJoinIndex and target digest references
+// directly to :ContainerImage node uids, projecting AWS_lambda_function_uses_image
+// and RUNS_IMAGE edges after filters confirm target [containerimage.ContainerImageExistenceLookup]
+// exists (issue #5450, #12221). [AWSCloudRuntimeDriftHandler] evaluates joined
 // AWS/Terraform-state/Terraform-config evidence through the
 // internal/correlation/drift/cloudruntime rule pack and publishes admitted
 // candidates through a begin-before-mutate, fencing-token-ordered admission
@@ -35,8 +35,9 @@
 // (aliased as reducercontract), [cloudjoin], [containerimage], [factdecode],
 // [factload], [factwrite], [gpphase], [payloadcore], [schemadecode],
 // internal/correlation/drift/cloudruntime and its engine/model/rules
-// siblings, internal/facts, internal/telemetry, internal/truth, and the
-// factschema SDK, and never the parent internal/reducer package. The reducer
+// sibling entities, internal/facts, internal/graph/edgetype,
+// internal/oci/registry, internal/telemetry,
+// internal/truth, and the factschema SDK, and never the parent internal/reducer package. The reducer
 // root keeps compatibility aliases in the aws-cloud stanza of compat_cloud.go so the
 // reducer command, internal/storage/postgres, and
 // internal/replay/costcounting compile unchanged; that direction is root

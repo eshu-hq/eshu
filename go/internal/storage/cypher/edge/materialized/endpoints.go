@@ -167,6 +167,29 @@ var materializedEdgeEndpointsByFamily = map[string]map[string]MaterializedEdgeEn
 			EvidenceSource: entity.SemanticEntityEvidenceSource,
 		},
 	},
+	// cloud_resource_container_image and kubernetes_correlation both emit
+	// RUNS_IMAGE edges from distinct runtime families (CloudResource vs
+	// KubernetesWorkload -> OCI nodes), so both declare explicit endpoint and
+	// evidence_source fences.
+	"cloud_resource_container_image": {
+		"AWS_lambda_function_uses_image": {
+			FromLabel:      "CloudResource",
+			ToLabel:        "ContainerImage",
+			EvidenceSource: "reducer/aws-cloud-image",
+		},
+		"RUNS_IMAGE": {
+			FromLabel:      "CloudResource",
+			ToLabel:        "ContainerImage",
+			EvidenceSource: "reducer/aws-cloud-image",
+		},
+	},
+	"kubernetes_correlation": {
+		"RUNS_IMAGE": {
+			FromLabel:      "KubernetesWorkload",
+			ToLabels:       []string{"OciImageManifest", "OciImageIndex", "OciImageDescriptor"},
+			EvidenceSource: "reducer/kubernetes-correlation",
+		},
+	},
 }
 
 // MatchesFrom reports whether a source endpoint carrying labels satisfies

@@ -108,8 +108,16 @@ const (
 	// tf_module/tf_output evidence_source, the Neo4j-only #7057 uid indexes,
 	// the #7095/#7097 constraint retirements, #7675, and the Neo4j-only #7245
 	// infra_search_key_ft index.
-	graphSchemaNeo4jFingerprint    = "dbdb3f94defd391d7a4f313c3e43d30305a4a72de89c6e9434cc13391da14237"
-	graphSchemaNornicDBFingerprint = "7bcdb6018406641e7b423acf483d6750a8df00839ed56da5b9cf2d5758dc06bc"
+	// On top of that stack rides the #12221 additive
+	// workload_instance_evidence_source secondary index on both dialects:
+	// it backs FindRetractCandidateInstanceIDs without changing any MERGE or
+	// MATCH identity, so the immediate pre-index tips remain compatible
+	// predecessors (see
+	// graphSchemaNeo4jPreWorkloadInstanceEvidenceSourceIndexFingerprint and
+	// graphSchemaNornicDBPreWorkloadInstanceEvidenceSourceIndexFingerprint in
+	// schema_predecessors.go).
+	graphSchemaNeo4jFingerprint    = "e7bae1d1b9faef92c51af7002c6826703e3637c46fdbae92d6d485830f15afdd"
+	graphSchemaNornicDBFingerprint = "c598cac5a35ac3aefcb2b0bdf179fc57f2fd24a530497191052f2e973e85b178"
 
 	// graphSchemaNeo4jPreAdvisoryGroupFingerprint and its NornicDB peer are
 	// the schema fingerprints immediately before the #10411 advisory_group_id

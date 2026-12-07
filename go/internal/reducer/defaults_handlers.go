@@ -8,6 +8,7 @@ import (
 
 	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/function/summary"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
@@ -480,15 +481,16 @@ type CrossScopeHandlers struct {
 	// IAMCanPerformCrossScopeTargets resolves exact CAN_PERFORM targets from
 	// sibling AWS scopes of the account (#6785). Nil keeps resolution same-scope.
 	IAMCanPerformCrossScopeTargets iamcan.CrossScopeTargetLoader
-	// WorkloadInstanceExistence lets the USES handler wait, bounded, for its
-	// WorkloadInstance endpoints (#6785). Nil disables the gate.
+	// AWSRelationshipCrossScopeTargets resolves sibling same-(account_id, region) CloudResource targets (#12221).
+	AWSRelationshipCrossScopeTargets cloudjoin.SiblingTargetLoader
+	// WorkloadInstanceExistence lets the USES handler wait for WorkloadInstance endpoints (#6785).
 	WorkloadInstanceExistence workloadinstance.ExistenceLookup
-	// ReadinessWaits is the (scope, domain) ledger both #6785 handlers anchor
-	// their commit-first wait on. Nil uses the claimed row's cycle anchor.
+	// ProvenanceWorkloads resolves corroborated ECS services and Lambda functions (#12221).
+	ProvenanceWorkloads workloadinstance.ProvenanceWorkloadLookup
+	// ProvenanceInstanceWriter persists and retracts provenance WorkloadInstance nodes (#12221).
+	ProvenanceInstanceWriter workloadinstance.ProvenanceInstanceWriter
+	// ReadinessWaits is the (scope, domain) ledger both #6785 handlers anchor on.
 	ReadinessWaits crossscope.ReadinessWaitLedger
-
-	// CrossScopeReadinessLogger records each cross-scope readiness deferral as
-	// its own structured line. Optional: nil silences it, and the deferral is
-	// still durable on the work item's failure_class.
+	// CrossScopeReadinessLogger logs cross-scope readiness deferrals; nil disables.
 	CrossScopeReadinessLogger *slog.Logger
 }
