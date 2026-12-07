@@ -17,10 +17,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-# GOLDEN_SUPPRESSION_LIB_DIR exists only so sensitivity probes can point the
-# suite at scratch copies (e.g. a 300s window proving the 319s case can still
-# fail); CI and the gate always use the default.
-lib_dir="${GOLDEN_SUPPRESSION_LIB_DIR:-${repo_root}/scripts/lib}"
+# Sensitivity probes copy this file to scratch; it always uses the real libs.
+lib_dir="${repo_root}/scripts/lib"
 
 fail() { printf 'test-golden-corpus-suppression-sequencing: %s\n' "$*" >&2; exit 1; }
 
