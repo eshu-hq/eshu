@@ -60,7 +60,7 @@ recent shipped work grouped by feature area.
   before or alongside booting `v0.9.7`), keeps the exact 195 exported names and
   `go/apilib v0.5.0`, and leaves admin/reader grant manifests unchanged.
 
-### coreserve re-pin carries multi-cloud DNS serving and enriched cloud listing
+### coreserve re-pin to 887822079957 for v0.9.8
 
 - **coreserve re-pins the parent to `887822079957` (`v0.0.0-20261207181353-887822079957`) for `go/coreserve/v0.9.8`**.
   The pin carries multi-cloud DNS record serving (#12224), enriched
