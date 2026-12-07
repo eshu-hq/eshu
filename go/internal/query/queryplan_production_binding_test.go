@@ -9,6 +9,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
 	"github.com/eshu-hq/eshu/go/internal/query/codequery/metrics"
+	"github.com/eshu-hq/eshu/go/internal/query/entity"
 	"github.com/eshu-hq/eshu/go/internal/query/impact"
 	"github.com/eshu-hq/eshu/go/internal/query/language"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -77,6 +78,8 @@ func handlerQueryplanProductionCypher() map[string]string {
 		10,
 		allAccess,
 	)
+	cloudResourceUnscoped, _ := entity.BuildCloudResourceScopePredicate("", allAccess, querycontract.GraphBackendNeo4j)
+	cloudResourceScoped, _ := entity.BuildCloudResourceScopePredicate("", queryplanScopedRepositoryAccess(), querycontract.GraphBackendNeo4j)
 	directoryCypher, _ := language.BuildCypherWithSemanticFilter(
 		"go", "Directory", "", "", 10, "", "", allAccess, []string{"proof-repository"},
 	)
@@ -166,15 +169,24 @@ func handlerQueryplanProductionCypher() map[string]string {
 			impact.EntityMapCandidate{AnchorLabel: "Repository", AnchorProperty: "id"},
 			impact.EntityMapTraversalSpec{Direction: "outgoing", Relationships: []string{"DEPENDS_ON"}, MinHops: 2, MaxHops: 3},
 		),
-		"QP-CLOUD-RESOURCE-LIST-HYDRATION":    cloudCypher,
-		"QP-SUPPLY-CHAIN-KUBERNETES-RUNTIME":  supplyChainKubernetesRuntimeProbeCypher,
-		"QP-CALL-GRAPH-HUBS":                  mustCallGraphMetricsEdgesCypher("proof-repository"),
-		"QP-CALL-GRAPH-RECURSIVE":             mustCallGraphMetricsEdgesCypher("proof-repository"),
-		"QP-INFRA-GRAPH-SUMMARY-HOT-ENTITIES": graphSummaryNeo4jDegreeCypher,
-		"QP-GRAPH-ENTITY-COUNT":               graphEntityKindCountsCypher(graphEntityKinds),
-		"QP-GRAPH-ENTITY-LIST":                graphEntityKindListCypher(graphEntityKinds[0], true),
-		"QP-WORKLOAD-RESOLVE-PROPERTY":        workloadPropertyCypher,
-		"QP-WORKLOAD-RESOLVE-RELATIONSHIP":    workloadRelationshipCypher,
+		"QP-CLOUD-RESOURCE-LIST-HYDRATION":             cloudCypher,
+		"QP-SUPPLY-CHAIN-KUBERNETES-RUNTIME":           supplyChainKubernetesRuntimeProbeCypher,
+		"QP-CALL-GRAPH-HUBS":                           mustCallGraphMetricsEdgesCypher("proof-repository"),
+		"QP-CALL-GRAPH-RECURSIVE":                      mustCallGraphMetricsEdgesCypher("proof-repository"),
+		"QP-INFRA-GRAPH-SUMMARY-HOT-ENTITIES":          graphSummaryNeo4jDegreeCypher,
+		"QP-GRAPH-ENTITY-COUNT":                        graphEntityKindCountsCypher(graphEntityKinds),
+		"QP-GRAPH-ENTITY-LIST":                         graphEntityKindListCypher(graphEntityKinds[0], true),
+		"QP-WORKLOAD-RESOLVE-PROPERTY":                 workloadPropertyCypher,
+		"QP-WORKLOAD-RESOLVE-RELATIONSHIP":             workloadRelationshipCypher,
+		"QP-CLOUD-RESOURCE-RESOLVE-EXACT":              entity.BuildCloudResourceSeekQuery("n.name = $name", cloudResourceUnscoped),
+		"QP-CLOUD-RESOURCE-RESOLVE-EXACT-UID":          entity.BuildCloudResourceSeekQuery("n.uid = $name", cloudResourceUnscoped),
+		"QP-CLOUD-RESOURCE-RESOLVE-EXACT-ARN":          entity.BuildCloudResourceSeekQuery("n.arn = $name", cloudResourceUnscoped),
+		"QP-CLOUD-RESOURCE-RESOLVE-EXACT-RESOURCE-ID":  entity.BuildCloudResourceSeekQuery("n.resource_id = $name", cloudResourceUnscoped),
+		"QP-CLOUD-RESOURCE-RESOLVE-PREFIX":             entity.BuildCloudResourceSeekQuery("n.name STARTS WITH $name", cloudResourceUnscoped),
+		"QP-CLOUD-RESOURCE-RESOLVE-PREFIX-RESOURCE-ID": entity.BuildCloudResourceSeekQuery("n.resource_id STARTS WITH $name", cloudResourceUnscoped),
+		"QP-CLOUD-RESOURCE-RESOLVE-PREFIX-ARN":         entity.BuildCloudResourceSeekQuery("n.arn STARTS WITH $name", cloudResourceUnscoped),
+		"QP-CLOUD-RESOURCE-RESOLVE-EXACT-SCOPED":       entity.BuildCloudResourceSeekQuery("n.name = $name", cloudResourceScoped),
+		"QP-CLOUD-RESOURCE-RESOLVE-PREFIX-SCOPED":      entity.BuildCloudResourceSeekQuery("n.name STARTS WITH $name", cloudResourceScoped),
 		"QP-RESOURCE-INVESTIGATION-WORKLOADS": impact.ResourceInvestigationWorkloadsCypher(
 			selectedResource,
 		),

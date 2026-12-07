@@ -243,13 +243,12 @@ drivers.
 ## Verification
 
 Run focused `entity` tests, then root `query`, `queryplan`, `mcp`,
-`cmd/api`, and `cmd/mcp-server` suites, plus whole-module build and vet.
-Run `scripts/verify-package-docs.sh` whenever this package changes. The B-7
-cassettes and B-12 snapshot must stay byte-identical: this family moves
-code, never Cypher text or queue/projection behavior. The
-`query-source-coverage.yaml` file keys move with the functions; digests
-change only when a function source actually changes, proven by the queryplan
-test.
+`./cmd/core-api/...`, and `./cmd/eshu-local-api/...` suites, plus whole-module
+build and vet. Run `scripts/verify-package-docs.sh` and
+`scripts/verify-query-plan-regression.sh` whenever this package or its Cypher
+builders change. The `query-source-coverage.yaml` and `handler-hot-cypher.yaml`
+digests and production-binding tests must stay synchronized with any changed
+query builders or query callsites.
 
 ## Naming (#6642 Part D)
 

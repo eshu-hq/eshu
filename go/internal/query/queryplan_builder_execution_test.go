@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/query/entity"
 	"github.com/eshu-hq/eshu/go/internal/query/impact"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
@@ -185,6 +186,67 @@ func TestHydrateResolvedWorkloadRepoNamesExecutesBuilderBytes(t *testing.T) {
 			)
 			assertQueryplanCapturedRun(t, captured, wantCypher, wantParams)
 			assertQueryplanBaselineSHA256(t, captured.cypher, tt.wantSHA256)
+		})
+	}
+}
+
+func TestResolveCloudResourceEntitiesExecutesBuilderBytes(t *testing.T) {
+	tests := []struct {
+		name           string
+		auth           *AuthContext
+		wantExactName  string
+		wantPrefixName string
+	}{
+		{
+			name:           "all scopes",
+			wantExactName:  "1ab964915be9461cfce555ce8e645a6151bfd1542eafc107644f9da5c55beb8c",
+			wantPrefixName: "4961081a634484e97da6227ae1120edfc774ea83fadb3d7bafe8792ae229e4eb",
+		},
+		{
+			name: "scoped",
+			auth: &AuthContext{
+				Mode:                 AuthModeScoped,
+				AllowedRepositoryIDs: []string{"proof-repository"},
+				AllowedScopeIDs:      []string{"proof-scope"},
+			},
+			wantExactName:  "67213f54998d7fc6b34a1f7123f86f97a01295e3d4b358ca7ade0c54ddb9d2e8",
+			wantPrefixName: "438dfa8b3722505828d3f45462dcd633ab2e5ef10bb97fff3939aaf3b98def05",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var captured []queryplanCapturedRun
+			graph := &captureGraphQuery{runFn: func(
+				_ context.Context,
+				cypher string,
+				params map[string]any,
+			) ([]map[string]any, error) {
+				captured = append(captured, queryplanCapturedRun{cypher: cypher, params: params})
+				return nil, nil
+			}}
+			handler := &EntityHandler{
+				GraphBackend: querycontract.GraphBackendNeo4j,
+				Neo4j:        graph,
+			}
+			ctx := context.Background()
+			if tt.auth != nil {
+				ctx = ContextWithAuthContext(ctx, *tt.auth)
+			}
+			if _, err := handler.ResolveCloudResourceEntities(ctx, "proof", "", 10); err != nil {
+				t.Fatalf("ResolveCloudResourceEntities() error = %v", err)
+			}
+			if len(captured) != 7 {
+				t.Fatalf("graph calls = %d, want 7 (4 exact + 3 prefix)", len(captured))
+			}
+			access := querycontract.RepositoryAccessFilterFromContext(ctx)
+			scopeClause, wantParams := entity.BuildCloudResourceScopePredicate("", access, querycontract.GraphBackendNeo4j)
+			wantParams["name"] = "proof"
+			wantParams["limit"] = 10
+			assertQueryplanCapturedRun(t, captured[3], entity.BuildCloudResourceSeekQuery("n.name = $name", scopeClause), wantParams)
+			assertQueryplanCapturedRun(t, captured[4], entity.BuildCloudResourceSeekQuery("n.name STARTS WITH $name", scopeClause), wantParams)
+			assertQueryplanBaselineSHA256(t, captured[3].cypher, tt.wantExactName)
+			assertQueryplanBaselineSHA256(t, captured[4].cypher, tt.wantPrefixName)
 		})
 	}
 }

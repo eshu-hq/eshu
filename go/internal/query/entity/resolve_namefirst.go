@@ -17,7 +17,7 @@ import (
 )
 
 // resolveNameFirstMinNameLength bounds the omit-type name-first fan-out: a
-// shorter exact name is refused with 400 instead of probing four indexes.
+// shorter exact name is refused with 400 instead of probing five indexes.
 // The typed resolve paths keep their existing contracts; only the new
 // omit-type path enforces this floor (#10659).
 const resolveNameFirstMinNameLength = 3
@@ -94,13 +94,13 @@ func nameFirstEntityResolveTruthEnvelope(profile querycontract.QueryProfile) *qu
 }
 
 // writeNameFirstEntityResolution answers an omit-type, repo-unscoped resolve
-// by fanning out to the four exact-name branches and returning one ranked
+// by fanning out to the five exact-name branches and returning one ranked
 // list. Every row carries its kind, its canonical id, and the next selector
 // to pass on a follow-up call; a name matching several kinds lists every
 // kind instead of picking one. Grant scoping rides each branch: the
 // repository predicate, the workload resolver, the package visibility gate,
-// and the content search scope all read the request's access filter, and a
-// grantless caller never reaches this writer (ResolveEntity answers the
+// the cloud_resource resolver, and the content search scope all read the
+// request's access filter, and a grantless caller never reaches this writer (ResolveEntity answers the
 // empty list first). Each branch is bounded by limit+1 rows under the request
 // context, the same bound every other resolve call carries.
 func (h *Handler) writeNameFirstEntityResolution(

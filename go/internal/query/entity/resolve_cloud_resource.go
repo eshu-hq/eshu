@@ -16,12 +16,19 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/infra/fulltext"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 const (
-	cloudResourceScopeGrantsParam       = "scope_grants"
-	cloudResourceLegacyAppSyncExclusion = "coalesce(n.resource_type, '') <> 'aws_appsync_api_key' AND coalesce(n.data_type, '') <> 'aws_appsync_api_key'"
-	internalMatchTierKey                = "_match_tier"
+	cloudResourceScopeGrantsParam             = "scope_grants"
+	cloudResourceLegacyAppSyncExclusion       = "coalesce(n.resource_type, '') <> 'aws_appsync_api_key' AND coalesce(n.data_type, '') <> 'aws_appsync_api_key'"
+	cloudResourceFulltextIdentifierPredicate  = "(coalesce(n.name, '') CONTAINS $name OR coalesce(n.resource_id, '') CONTAINS $name OR coalesce(n.arn, '') CONTAINS $name OR coalesce(n.uid, '') CONTAINS $name OR coalesce(n.id, '') CONTAINS $name)"
+	cloudResourceFulltextFallbackEvent        = "query.cloud_resource_resolve.fulltext_fallback"
+	spanAttrCloudResourceFulltextDegraded     = "eshu.cloud_resource_resolve.fulltext_degraded"
+	spanAttrCloudResourceFulltextFailureClass = "eshu.cloud_resource_resolve.fulltext_failure_class"
+	internalMatchTierKey                      = "_match_tier"
 
 	cloudResourceTierExact    = 0
 	cloudResourceTierPrefix   = 1
@@ -132,7 +139,11 @@ func (h *Handler) resolveCloudResourceCandidates(
 		h.recordScopeGrantInlineCapped(ctx, access, "resolve_cloud_resource")
 	}
 
-	scopeClause, params := buildCloudResourceScopePredicate(repoID, access, h.GraphBackend)
+	if limit < 0 {
+		limit = 0
+	}
+
+	scopeClause, params := BuildCloudResourceScopePredicate(repoID, access, h.GraphBackend)
 	params["name"] = name
 	params["limit"] = limit
 
@@ -162,7 +173,7 @@ func (h *Handler) resolveCloudResourceCandidates(
 	}
 
 	for _, predicate := range cloudResourceExactPredicates {
-		cypher := buildCloudResourceSeekQuery(predicate, scopeClause)
+		cypher := BuildCloudResourceSeekQuery(predicate, scopeClause)
 		rows, err := h.Neo4j.Run(ctx, cypher, params)
 		if err != nil {
 			return nil, fmt.Errorf("query cloud resources (exact): %w", err)
@@ -172,7 +183,7 @@ func (h *Handler) resolveCloudResourceCandidates(
 
 	if limit <= 0 || len(candidates) < limit {
 		for _, predicate := range cloudResourcePrefixPredicates {
-			cypher := buildCloudResourceSeekQuery(predicate, scopeClause)
+			cypher := BuildCloudResourceSeekQuery(predicate, scopeClause)
 			rows, err := h.Neo4j.Run(ctx, cypher, params)
 			if err != nil {
 				return nil, fmt.Errorf("query cloud resources (prefix): %w", err)
@@ -188,9 +199,7 @@ func (h *Handler) resolveCloudResourceCandidates(
 			if ctx.Err() != nil {
 				return nil, fmt.Errorf("query cloud resources (fulltext): %w", err)
 			}
-			if h.Logger != nil {
-				h.Logger.WarnContext(ctx, "cloud resource fulltext fallback failed; keeping indexed results", slog.Any("error", err))
-			}
+			h.recordCloudResourceFulltextFallbackDegraded(ctx, err, len(candidates))
 		} else {
 			addRows(rows, cloudResourceTierFulltext)
 		}
@@ -223,6 +232,38 @@ func (h *Handler) resolveCloudResourceCandidates(
 	return entities, nil
 }
 
+func (h *Handler) recordCloudResourceFulltextFallbackDegraded(
+	ctx context.Context,
+	err error,
+	indexedCandidates int,
+) {
+	classified := querycontract.ClassifyBoundedGraphReadError(ctx, err)
+	failureClass := "graph_read_error"
+	switch {
+	case errors.Is(classified, querycontract.ErrGraphReadDeadline):
+		failureClass = "deadline"
+	case errors.Is(classified, querycontract.ErrGraphUnavailable):
+		failureClass = "graph_unavailable"
+	}
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(
+		attribute.Bool(spanAttrCloudResourceFulltextDegraded, true),
+		attribute.String(spanAttrCloudResourceFulltextFailureClass, failureClass),
+	)
+	span.AddEvent(cloudResourceFulltextFallbackEvent,
+		trace.WithAttributes(attribute.String(telemetry.LogKeyFailureClass, failureClass)))
+	if h != nil && h.Logger != nil {
+		h.Logger.WarnContext(
+			ctx,
+			"cloud resource fulltext fallback failed; keeping indexed results",
+			telemetry.EventAttr(cloudResourceFulltextFallbackEvent),
+			telemetry.PhaseAttr(telemetry.PhaseQuery),
+			telemetry.FailureClassAttr(failureClass),
+			slog.Int("indexed_candidates", indexedCandidates),
+		)
+	}
+}
+
 func (h *Handler) canUseCloudResourceFulltext(name string) bool {
 	if h == nil || h.GraphBackend != querycontract.GraphBackendNeo4j || h.InfraSearchKey == nil || h.InfraSearchKey.Readiness == nil {
 		return false
@@ -231,7 +272,10 @@ func (h *Handler) canUseCloudResourceFulltext(name string) bool {
 	return path == fulltext.PathFulltext
 }
 
-func buildCloudResourceScopePredicate(
+// BuildCloudResourceScopePredicate renders the repository/access scope filter
+// clause and bound parameters for CloudResource resolution. Exported for
+// queryplan production-binding tests that pin builder bytes.
+func BuildCloudResourceScopePredicate(
 	repoID string,
 	access querycontract.RepositoryAccessFilter,
 	backend querycontract.GraphBackend,
@@ -268,7 +312,6 @@ func buildCloudResourceScopePredicate(
 }
 
 const cloudResourceReturnClause = `RETURN coalesce(n.uid, n.id) AS id,
-       labels(n) AS labels,
        coalesce(n.name, '') AS name,
        coalesce(n.resource_id, '') AS resource_id,
        coalesce(n.arn, '') AS arn,
@@ -280,10 +323,13 @@ const cloudResourceReturnClause = `RETURN coalesce(n.uid, n.id) AS id,
        coalesce(n.region, '') AS region,
        coalesce(n.environment, '') AS environment,
        coalesce(n.repo_id, '') AS repo_id
-ORDER BY coalesce(n.name, n.resource_id, n.arn, n.uid, n.id) ASC, coalesce(n.uid, n.id) ASC
+ORDER BY CASE WHEN coalesce(n.name, '') <> '' THEN n.name WHEN coalesce(n.resource_id, '') <> '' THEN n.resource_id WHEN coalesce(n.arn, '') <> '' THEN n.arn ELSE coalesce(n.uid, n.id) END ASC, coalesce(n.uid, n.id) ASC
 LIMIT $limit`
 
-func buildCloudResourceSeekQuery(predicate, scopeClause string) string {
+// BuildCloudResourceSeekQuery renders an indexed single-label CloudResource
+// exact or prefix lookup Cypher statement for predicate and optional scopeClause.
+// Exported for queryplan production-binding tests that pin builder bytes.
+func BuildCloudResourceSeekQuery(predicate, scopeClause string) string {
 	where := []string{predicate, cloudResourceLegacyAppSyncExclusion}
 	if scopeClause != "" {
 		where = append(where, scopeClause)
@@ -292,7 +338,7 @@ func buildCloudResourceSeekQuery(predicate, scopeClause string) string {
 }
 
 func buildCloudResourceFulltextQuery(name, scopeClause string, baseParams map[string]any) (string, map[string]any) {
-	where := []string{"n:CloudResource", cloudResourceLegacyAppSyncExclusion}
+	where := []string{"n:CloudResource", cloudResourceFulltextIdentifierPredicate, cloudResourceLegacyAppSyncExclusion}
 	if scopeClause != "" {
 		where = append(where, scopeClause)
 	}

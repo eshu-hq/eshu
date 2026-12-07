@@ -256,6 +256,7 @@ func queryplanProfileParams() map[string]any {
 		"resource_type":                "proof-type",
 		"resource_type_query":          "proof-type",
 		"resolution_mode":              supplyChainKubernetesRuntimeResolutionMode,
+		"scope_grants":                 []string{"proof-repository", "proof-scope"},
 		"selector":                     "proof",
 		"semantic_filter":              "proof",
 		"service_id":                   "proof-service",

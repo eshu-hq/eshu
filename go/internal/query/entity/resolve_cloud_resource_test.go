@@ -408,3 +408,65 @@ func TestResolveEntityNameFirstIncludesCloudResourceWithDeterministicRanking(t *
 		t.Fatalf("crExact.next_selector = %#v, want resource_id selector", next)
 	}
 }
+
+func TestResolveEntityCloudResourceBlankNameOrderingAndNegativeLimitGuard(t *testing.T) {
+	t.Parallel()
+
+	var seenCyphers []string
+	var seenLimits []any
+	handler := &Handler{
+		GraphBackend: querycontract.GraphBackendNeo4j,
+		Neo4j: graph.FakeGraphReader{RunFn: func(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+			seenCyphers = append(seenCyphers, cypher)
+			seenLimits = append(seenLimits, params["limit"])
+			if strings.Contains(cypher, "n.resource_id STARTS WITH $name") {
+				return []map[string]any{
+					{"id": "cloud:z-blank", "name": "", "resource_id": "orders-zeta"},
+					{"id": "cloud:m-arn", "name": "", "resource_id": "", "arn": "orders-mid"},
+				}, nil
+			}
+			if strings.Contains(cypher, "n.name STARTS WITH $name") {
+				return []map[string]any{
+					{"id": "cloud:a-named", "name": "orders-alpha", "resource_id": "orders-alpha"},
+				}, nil
+			}
+			return nil, nil
+		}},
+		Profile: querycontract.ProfileLocalAuthoritative,
+	}
+
+	entities, err := handler.ResolveCloudResourceEntities(allScopesContext(context.Background()), "orders", "", 10)
+	if err != nil {
+		t.Fatalf("ResolveCloudResourceEntities() error = %v", err)
+	}
+	wantOrder := []string{"cloud:a-named", "cloud:m-arn", "cloud:z-blank"}
+	if len(entities) != len(wantOrder) {
+		t.Fatalf("len(entities) = %d, want %d (%#v)", len(entities), len(wantOrder), entities)
+	}
+	for i, wantID := range wantOrder {
+		if got := entities[i]["id"]; got != wantID {
+			t.Fatalf("entities[%d].id = %#v, want %q", i, got, wantID)
+		}
+	}
+	for _, cypher := range seenCyphers {
+		if strings.Contains(cypher, "labels(n) AS labels") {
+			t.Fatalf("cloudResourceReturnClause should not project unused labels(n):\n%s", cypher)
+		}
+		if strings.Contains(cypher, "ORDER BY coalesce(n.name, n.resource_id") {
+			t.Fatalf("ORDER BY coalesce(n.name, ...) sorts empty-string n.name before non-empty names:\n%s", cypher)
+		}
+		if !strings.Contains(cypher, "ORDER BY CASE WHEN coalesce(n.name, '') <> '' THEN n.name") {
+			t.Fatalf("ORDER BY missing blank-name CASE guard:\n%s", cypher)
+		}
+	}
+
+	seenLimits = nil
+	if _, err := handler.ResolveCloudResourceEntities(allScopesContext(context.Background()), "orders", "", -5); err != nil {
+		t.Fatalf("ResolveCloudResourceEntities(limit=-5) error = %v", err)
+	}
+	for _, lim := range seenLimits {
+		if v, ok := lim.(int); ok && v < 0 {
+			t.Fatalf("negative limit %d leaked to Cypher params", v)
+		}
+	}
+}

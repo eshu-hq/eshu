@@ -168,9 +168,9 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 	if req.RepoID == "" {
 		if req.Type == "" && !canonicalContentHandle {
 			// Omit-type triggers the name-first fan-out (#10659): one exact
-			// name resolves across repository, workload, package, and
-			// content entity indexes. A sub-3-character name is refused
-			// instead of probing four indexes.
+			// name resolves across repository, workload, package,
+			// cloud_resource, and content entity indexes. A sub-3-character
+			// name is refused instead of probing five indexes.
 			if len([]rune(req.Name)) < resolveNameFirstMinNameLength {
 				querycontract.WriteError(w, http.StatusBadRequest, "name-first lookup requires a name of at least 3 characters")
 				return

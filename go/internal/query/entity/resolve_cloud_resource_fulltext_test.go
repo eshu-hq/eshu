@@ -4,10 +4,18 @@
 package entity
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
+
+	"go.opentelemetry.io/otel/attribute"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/eshu-hq/eshu/go/internal/query/infra/fulltext"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -86,6 +94,17 @@ func TestResolveEntityCloudResourceOptionalFulltextFallback(t *testing.T) {
 					ftSeen = true
 					if !strings.Contains(cypher, "n:CloudResource") || !strings.Contains(cypher, "aws_appsync_api_key") {
 						t.Fatalf("fulltext query missing CloudResource or legacy key guard:\n%s", cypher)
+					}
+					for _, pred := range []string{
+						"coalesce(n.name, '') CONTAINS $name",
+						"coalesce(n.resource_id, '') CONTAINS $name",
+						"coalesce(n.arn, '') CONTAINS $name",
+						"coalesce(n.uid, '') CONTAINS $name",
+						"coalesce(n.id, '') CONTAINS $name",
+					} {
+						if !strings.Contains(cypher, pred) {
+							t.Fatalf("fulltext query missing identifier recheck predicate %q (overflowed nodes would match unconditionally):\n%s", pred, cypher)
+						}
 					}
 					if _, ok := params[fulltext.LuceneParam]; !ok {
 						t.Fatalf("fulltext query missing %q param: %#v", fulltext.LuceneParam, params)
@@ -196,5 +215,114 @@ func TestResolveEntityCloudResourceNameFallbackAndOmitEmptyOptionalFields(t *tes
 		if _, present := row[omitted]; present {
 			t.Fatalf("empty optional field %q must be omitted, got %#v", omitted, row[omitted])
 		}
+	}
+}
+
+func TestResolveEntityCloudResourceFulltextRejectsNonMatchingOverflowPredicate(t *testing.T) {
+	t.Parallel()
+
+	// Verify that buildCloudResourceFulltextQuery enforces the case-sensitive
+	// identifier CONTAINS predicate so an overflowed node (infra_search_ovf='T')
+	// whose name/resource_id/arn/uid/id do not contain $name cannot pass WHERE.
+	ftCypher, ftParams := buildCloudResourceFulltextQuery("orders", "", map[string]any{"name": "orders", "limit": 5})
+	if !strings.Contains(ftCypher, "(coalesce(n.name, '') CONTAINS $name OR coalesce(n.resource_id, '') CONTAINS $name OR coalesce(n.arn, '') CONTAINS $name OR coalesce(n.uid, '') CONTAINS $name OR coalesce(n.id, '') CONTAINS $name)") {
+		t.Fatalf("buildCloudResourceFulltextQuery missing grouped identifier predicate:\n%s", ftCypher)
+	}
+	if got, want := ftParams[fulltext.LuceneParam], "infra_search_key:*orders* OR infra_search_ovf:T"; got != want {
+		t.Fatalf("lucene param = %q, want %q", got, want)
+	}
+}
+
+func TestResolveEntityCloudResourceFulltextFallbackRedactsErrorAndEmitsSignal(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name             string
+		err              error
+		wantFailureClass string
+	}{
+		{
+			name:             "deadline_classified",
+			err:              fmt.Errorf("Neo.ClientError: MATCH (secret_cypher) WHERE x = 'secret': %w", querycontract.ErrGraphReadDeadline),
+			wantFailureClass: "deadline",
+		},
+		{
+			name:             "unavailable_classified",
+			err:              fmt.Errorf("dial bolt://internal-host:7687: %w", querycontract.ErrGraphUnavailable),
+			wantFailureClass: "graph_unavailable",
+		},
+		{
+			name:             "driver_error_classified_without_raw_leak",
+			err:              errors.New("Neo.ClientError.Statement.SyntaxError: CALL db.index.fulltext.queryNodes('secret_cypher')"),
+			wantFailureClass: "graph_read_error",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			var logBuf bytes.Buffer
+			recorder := tracetest.NewSpanRecorder()
+			tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+			defer func() { _ = tp.Shutdown(context.Background()) }()
+
+			ctx, span := tp.Tracer("test").Start(allScopesContext(context.Background()), "POST /api/v0/entities/resolve")
+
+			handler := &Handler{
+				GraphBackend:   querycontract.GraphBackendNeo4j,
+				InfraSearchKey: newReadyCloudResourceFulltextReader(t, true),
+				Logger:         slog.New(slog.NewJSONHandler(&logBuf, nil)),
+				Neo4j: graph.FakeGraphReader{RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+					if strings.Contains(cypher, "db.index.fulltext.queryNodes('infra_search_key_ft'") {
+						return nil, tc.err
+					}
+					if strings.Contains(cypher, "n.name = $name") {
+						return []map[string]any{{"id": "cloud:exact-hit", "name": "orders"}}, nil
+					}
+					return nil, nil
+				}},
+				Profile: querycontract.ProfileLocalAuthoritative,
+			}
+
+			entities, err := handler.ResolveCloudResourceEntities(ctx, "orders", "", 5)
+			span.End()
+			if err != nil {
+				t.Fatalf("ResolveCloudResourceEntities() error = %v, want degraded success", err)
+			}
+			if len(entities) != 1 || entities[0]["id"] != "cloud:exact-hit" {
+				t.Fatalf("entities = %#v, want exact-hit kept", entities)
+			}
+
+			logOut := logBuf.String()
+			for _, forbidden := range []string{"secret_cypher", "internal-host", "SyntaxError", tc.err.Error()} {
+				if strings.Contains(logOut, forbidden) {
+					t.Fatalf("degraded fulltext log leaked raw driver text %q:\n%s", forbidden, logOut)
+				}
+			}
+			for _, want := range []string{
+				`"event_name":"query.cloud_resource_resolve.fulltext_fallback"`,
+				`"failure_class":"` + tc.wantFailureClass + `"`,
+			} {
+				if !strings.Contains(logOut, want) {
+					t.Fatalf("degraded fulltext log missing %s:\n%s", want, logOut)
+				}
+			}
+
+			ended := recorder.Ended()
+			if len(ended) != 1 {
+				t.Fatalf("ended spans = %d, want 1", len(ended))
+			}
+			attrs := map[string]attribute.Value{}
+			for _, a := range ended[0].Attributes() {
+				attrs[string(a.Key)] = a.Value
+			}
+			if v, ok := attrs["eshu.cloud_resource_resolve.fulltext_degraded"]; !ok || !v.AsBool() {
+				t.Fatalf("span missing eshu.cloud_resource_resolve.fulltext_degraded=true: %#v", attrs)
+			}
+			if v, ok := attrs["eshu.cloud_resource_resolve.fulltext_failure_class"]; !ok || v.AsString() != tc.wantFailureClass {
+				t.Fatalf("span failure_class = %#v, want %q", v, tc.wantFailureClass)
+			}
+		})
 	}
 }
