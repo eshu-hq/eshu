@@ -307,6 +307,9 @@ func (r loggingUnresolvedRecorder) record(ctx context.Context, reason string) {
 
 func scanStateSnapshotMetadata(rows db.Rows, role string) (snapshotMetadata, bool, error) {
 	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return snapshotMetadata{}, false, fmt.Errorf("iterate %s state snapshot: %w", role, err)
+		}
 		return snapshotMetadata{}, false, nil
 	}
 	var lineage sql.NullString

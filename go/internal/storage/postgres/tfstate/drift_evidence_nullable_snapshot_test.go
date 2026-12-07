@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 
@@ -25,6 +26,7 @@ import (
 type stubDriverResultSet struct {
 	columns []string
 	rows    [][]driver.Value
+	nextErr error
 }
 
 type stubSQLConnector struct {
@@ -74,12 +76,13 @@ func (c *stubSQLConn) QueryContext(_ context.Context, query string, _ []driver.N
 	if err != nil {
 		return nil, err
 	}
-	return &stubSQLRows{columns: res.columns, rows: res.rows}, nil
+	return &stubSQLRows{columns: res.columns, rows: res.rows, nextErr: res.nextErr}, nil
 }
 
 type stubSQLRows struct {
 	columns []string
 	rows    [][]driver.Value
+	nextErr error
 	index   int
 }
 
@@ -88,6 +91,9 @@ func (r *stubSQLRows) Close() error      { return nil }
 
 func (r *stubSQLRows) Next(dest []driver.Value) error {
 	if r.index >= len(r.rows) {
+		if r.nextErr != nil {
+			return r.nextErr
+		}
 		return io.EOF
 	}
 	copy(dest, r.rows[r.index])
@@ -297,15 +303,17 @@ func TestLoadDriftEvidenceNullableActiveSnapshot(t *testing.T) {
 	cases := []struct {
 		name              string
 		snapshotRow       []driver.Value
+		nilLogger         bool
 		wantWarn          bool
 		wantLineageState  string
 		wantSerialPresent bool
 	}{
-		{"active_null_lineage_and_serial", []driver.Value{nil, nil, "gen-active-null-both"}, true, "null", false},
-		{"active_null_lineage_positive_serial", []driver.Value{nil, int64(5), "gen-active-null-lineage"}, true, "null", true},
-		{"active_empty_string_lineage_positive_serial", []driver.Value{"", int64(5), "gen-active-empty-lineage"}, true, "empty", true},
-		{"active_valid_lineage_null_serial", []driver.Value{"lineage-1", nil, "gen-active-null-serial"}, true, "present", false},
-		{"active_valid_lineage_zero_serial_no_warn", []driver.Value{"lineage-1", int64(0), "gen-active-valid-zero"}, false, "", false},
+		{"active_null_lineage_and_serial", []driver.Value{nil, nil, "gen-active-null-both"}, false, true, "null", false},
+		{"active_null_lineage_nil_logger", []driver.Value{nil, nil, "gen-active-null-nolog"}, true, false, "", false},
+		{"active_null_lineage_positive_serial", []driver.Value{nil, int64(5), "gen-active-null-lineage"}, false, true, "null", true},
+		{"active_empty_string_lineage_positive_serial", []driver.Value{"", int64(5), "gen-active-empty-lineage"}, false, true, "empty", true},
+		{"active_valid_lineage_null_serial", []driver.Value{"lineage-1", nil, "gen-active-null-serial"}, false, true, "present", false},
+		{"active_valid_lineage_zero_serial_no_warn", []driver.Value{"lineage-1", int64(0), "gen-active-valid-zero"}, false, false, "", false},
 	}
 
 	for _, tc := range cases {
@@ -319,7 +327,10 @@ func TestLoadDriftEvidenceNullableActiveSnapshot(t *testing.T) {
 				{columns: []string{"address", "payload"}, rows: [][]driver.Value{{"aws_s3_bucket.logs", statePayload}}},
 			})
 			logHandler := &capturingLogHandler{}
-			loader := PostgresDriftEvidenceLoader{DB: db, Logger: slog.New(logHandler)}
+			loader := PostgresDriftEvidenceLoader{DB: db}
+			if !tc.nilLogger {
+				loader.Logger = slog.New(logHandler)
+			}
 
 			rows, err := loader.LoadDriftEvidence(context.Background(), stateScopeID, anchor)
 			if err != nil {
@@ -432,6 +443,54 @@ func TestLoadDriftEvidencePriorSnapshotMissingLineage(t *testing.T) {
 			if attrs["snapshot.role"] != "prior" || attrs["snapshot.lineage_state"] != tc.wantLineageState ||
 				attrs["snapshot.serial_present"] != true || attrs[telemetry.LogKeyScopeID] != stateScopeID {
 				t.Fatalf("unexpected warn attrs = %#v", attrs)
+			}
+		})
+	}
+}
+
+func TestLoadStateSnapshotPropagatesRowsErrOnEmptyNext(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("connection reset mid-stream")
+	cases := []struct {
+		name     string
+		wantRole string
+		call     func(PostgresDriftEvidenceLoader) (snapshotMetadata, bool, error)
+	}{
+		{
+			name:     "active",
+			wantRole: "iterate active state snapshot",
+			call: func(l PostgresDriftEvidenceLoader) (snapshotMetadata, bool, error) {
+				return l.loadActiveStateSnapshot(context.Background(), "state_snapshot:s3:hash-xyz")
+			},
+		},
+		{
+			name:     "prior",
+			wantRole: "iterate prior state snapshot",
+			call: func(l PostgresDriftEvidenceLoader) (snapshotMetadata, bool, error) {
+				return l.loadPriorStateSnapshot(context.Background(), "state_snapshot:s3:hash-xyz", 4)
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rs := snapshotResultSet()
+			rs.nextErr = sentinel
+			db, _ := openStubSQLDB(t, []stubDriverResultSet{rs})
+			loader := PostgresDriftEvidenceLoader{DB: db}
+
+			meta, ok, err := tc.call(loader)
+			if !errors.Is(err, sentinel) {
+				t.Fatalf("err = %v, want wrapped %v", err, sentinel)
+			}
+			if !strings.Contains(err.Error(), tc.wantRole) {
+				t.Fatalf("err = %q, want substring %q", err.Error(), tc.wantRole)
+			}
+			if ok || meta != (snapshotMetadata{}) {
+				t.Fatalf("got (%+v, %v), want zero metadata and ok=false", meta, ok)
 			}
 		})
 	}
