@@ -1833,7 +1833,7 @@ type Instruments struct {
 	// posture and internet-exposure property writers, and the EC2 instance
 	// identity writer). Labels: family (rds_posture / ec2_internet_exposure /
 	// ec2_block_device_kms_posture / s3_internet_exposure /
-	// ec2_instance_identity). This is the operator-facing volume signal
+	// ec2_instance_identity / indirect_exposure). This is the operator-facing volume signal
 	// LockOnlyGate had no metric for before #5101 — how much lock-only gating
 	// traffic each posture/exposure writer is doing, alongside the pre-existing
 	// "slow lock wait" structured log.
@@ -10262,7 +10262,7 @@ func AttrJoinMode(v string) attribute.KeyValue {
 // (cloud_resource / ec2_instance / kubernetes_workload) and the #5101
 // lock-only gate locked-rows counter and lock-wait histogram (rds_posture /
 // ec2_internet_exposure / ec2_block_device_kms_posture / s3_internet_exposure
-// / ec2_instance_identity). See MetricDimensionOwnershipFamily.
+// / ec2_instance_identity / indirect_exposure). See MetricDimensionOwnershipFamily.
 func AttrOwnershipFamily(v string) attribute.KeyValue {
 	return attribute.String(MetricDimensionOwnershipFamily, v)
 }

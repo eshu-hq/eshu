@@ -121,8 +121,9 @@ write, not an unrelated lock:
 4. commits, releasing the locks.
 
 `RDSPostureLockedWriter`, `EC2InternetExposureLockedWriter`,
-`EC2BlockDeviceKMSPostureLockedWriter`, and `S3InternetExposureLockedWriter`
-adapt `LockOnlyGate` to the four writer consumer interfaces in
+`EC2BlockDeviceKMSPostureLockedWriter`, `S3InternetExposureLockedWriter`,
+`EC2InstanceIdentityLockedWriter`, and `IndirectExposureLockedWriter`
+adapt `LockOnlyGate` to the writer consumer interfaces in
 `internal/reducer`. `Retract*` is forwarded to the underlying writer
 unwrapped: retraction removes properties by scope (`WHERE
 r.<x>_scope_id IN $scope_ids`), not by an explicit uid list, so there is no
@@ -173,9 +174,9 @@ it, mirroring `Gate.Instruments`):
   slow-wait log's >=100ms tail), so an operator can see the full lock-wait
   distribution trending, not just alert-threshold breaches.
 
-Both are labeled `family`, the same closed five-value writer-name enum
+Both are labeled `family`, the same closed six-value writer-name enum
 `familyRDSPosture` / `familyEC2InternetExposure` / `familyEC2BlockDeviceKMS` /
-`familyS3InternetExposure` / `familyEC2InstanceIdentity` already use for the
+`familyS3InternetExposure` / `familyEC2InstanceIdentity` / `familyIndirectExposure` already use for the
 structured log and error context (`posture_locked_writers.go`) — no scope id,
 uid, or other high-cardinality value is a label. A nil `Instruments` (a
 `LockOnlyGate` wired without telemetry) is a silent no-op for both metrics,

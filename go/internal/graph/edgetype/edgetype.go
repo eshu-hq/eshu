@@ -64,6 +64,11 @@ const (
 	CanEscalateTo EdgeType = "CAN_ESCALATE_TO"
 	// CanPerform is the "CAN_PERFORM" graph relationship type.
 	CanPerform EdgeType = "CAN_PERFORM"
+	// CanPerformBroad is the "CAN_PERFORM_BROAD" graph relationship type
+	// associating an AWS IAM principal :CloudResource node with an
+	// :IAMWildcardScope node representing a wildcard, admin, service-full,
+	// resource-wildcard, or negated-selector permission (#12305).
+	CanPerformBroad EdgeType = "CAN_PERFORM_BROAD"
 	// Contains is the "CONTAINS" graph relationship type.
 	Contains EdgeType = "CONTAINS"
 	// CorrelatesDeployableUnit is the "CORRELATES_DEPLOYABLE_UNIT" graph relationship type.
@@ -111,6 +116,12 @@ const (
 	ExecutesShell EdgeType = "EXECUTES_SHELL"
 	// Explains is the "EXPLAINS" graph relationship type.
 	Explains EdgeType = "EXPLAINS"
+	// ExposedVia is the "EXPOSED_VIA" graph relationship type associating a
+	// backend :CloudResource (for example an EC2 instance or ASG-backed node)
+	// with the internet-facing entry-point :CloudResource (ALB, NLB,
+	// CloudFront, or API Gateway) through which it is indirectly reachable
+	// (#12305).
+	ExposedVia EdgeType = "EXPOSED_VIA"
 	// ExposesEndpoint is the "EXPOSES_ENDPOINT" graph relationship type.
 	ExposesEndpoint EdgeType = "EXPOSES_ENDPOINT"
 	// ExtendsBase is the "EXTENDS_BASE" graph relationship type (issue #5445
@@ -296,11 +307,11 @@ const (
 var registered = []EdgeType{
 	AffectedBy, AWSLambdaFunctionUsesImage,
 	Aliases, AllowsEgress, AllowsIngress, AppliedAs, AtlantisDependsOn, BuiltFrom, Calls,
-	CanAssume, CanEscalateTo, CanPerform, Contains,
+	CanAssume, CanEscalateTo, CanPerform, CanPerformBroad, Contains,
 	CorrelatesDeployableUnit, DeclaresCodeowner, DeclaresDependency, DeclaresRuntime, Defines, DefinesJob, DependsOn,
 	DependsOnPackage, DeploymentSource, DeploysFrom, DerivedFrom, DiscoversConfigIn,
 	Documents, EvidencesRepositoryRelationship, Executes, ExecutesShell,
-	Explains, ExposesEndpoint, ExtendsBase, FrontedBy, GrantsAccessTo, HandlesRoute,
+	Explains, ExposedVia, ExposesEndpoint, ExtendsBase, FrontedBy, GrantsAccessTo, HandlesRoute,
 	HasAppliedRouting, HasArtifact, HasColumn, HasDeploymentEvidence, HasIntendedRouting,
 	HasLiveRouting, HasParameter, HasRegistryEvent, HasRole, HasTaintEvidence,
 	HasVersion, HelmValueReference, Implements, Imports, InZone, Indexes,

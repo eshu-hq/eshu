@@ -446,6 +446,13 @@ type DefaultHandlers struct {
 	// properties never resolve against uncommitted EC2 nodes.
 	EC2InternetExposureNodeWriter internetexposure.EC2InternetExposureNodeWriter
 
+	// IndirectExposureWriter projects Phase 2 indirect public exposure
+	// EXPOSED_VIA edges and disjoint indirect_exposure_* CloudResource node
+	// properties from ALB/NLB/CloudFront/API Gateway/WAF/ASG chains inside
+	// DomainAWSRelationshipMaterialization. Nil keeps Phase 2 disabled in
+	// unit tests; cmd/reducer wires the lock-gated Cypher writer.
+	IndirectExposureWriter internetexposure.IndirectExposureWriter
+
 	// SSMHostGraphWriter projects admitted SSM host inventory observations
 	// into canonical observation nodes and platform-pairing edges
 	// (eshu-hq/eshu#9558). It must be non-nil alongside factload.FactLoader
@@ -587,6 +594,13 @@ type DefaultHandlers struct {
 	// CAN_PERFORM intent before it reached the graph. The handler also gates on
 	// ReadinessLookup so edges never resolve against uncommitted nodes.
 	IAMCanPerformEdgeWriter iamcan.IAMCanPerformEdgeWriter
+
+	// IAMBroadGrantWriter projects Phase 2 :IAMWildcardScope nodes and
+	// :CAN_PERFORM_BROAD edges inside DomainIAMCanPerformMaterialization
+	// (running inside decision.Commit so Phase 1 deferrals never drop broad
+	// grants). Nil keeps Phase 2 disabled in unit tests; cmd/reducer wires
+	// the Cypher writer.
+	IAMBroadGrantWriter iamcan.IAMBroadGrantWriter
 
 	// PackageWriter persists package ownership candidates and
 	// manifest-backed consumption decisions for package-registry evidence.

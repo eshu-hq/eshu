@@ -29,16 +29,17 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 	if handlers.FactLoader != nil && handlers.CloudResourceEdgeWriter != nil {
 		awsRelationships := awsRelationshipMaterializationDomainDefinition()
 		awsRelationships.Handler = AWSRelationshipMaterializationHandler{
-			FactLoader:           handlers.FactLoader,
-			EdgeWriter:           handlers.CloudResourceEdgeWriter,
-			ReadinessLookup:      handlers.ReadinessLookup,
-			PriorGenerationCheck: handlers.PriorGenerationCheck,
-			Ledger:               handlers.ProjectedSourceLedger,
-			Tracer:               handlers.Tracer,
-			Instruments:          handlers.Instruments,
-			CrossScopeTargets:    handlers.AWSRelationshipCrossScopeTargets,
-			ReadinessWaits:       handlers.ReadinessWaits,
-			Logger:               handlers.CrossScopeReadinessLogger,
+			FactLoader:             handlers.FactLoader,
+			EdgeWriter:             handlers.CloudResourceEdgeWriter,
+			ReadinessLookup:        handlers.ReadinessLookup,
+			PriorGenerationCheck:   handlers.PriorGenerationCheck,
+			Ledger:                 handlers.ProjectedSourceLedger,
+			Tracer:                 handlers.Tracer,
+			Instruments:            handlers.Instruments,
+			CrossScopeTargets:      handlers.AWSRelationshipCrossScopeTargets,
+			ReadinessWaits:         handlers.ReadinessWaits,
+			Logger:                 handlers.CrossScopeReadinessLogger,
+			IndirectExposureWriter: handlers.IndirectExposureWriter,
 		}
 		definitions = append(definitions, awsRelationships)
 	}

@@ -49,15 +49,15 @@ Cypher node writers live under `internal/storage/cypher`.
   registry (`defaults_additive_domains_cloud_posture.go`)
 - `EC2InternetExposureMaterializationHandler`,
   `S3InternetExposureMaterializationHandler` — the root registry above
-- `EC2InternetExposureNodeWriter`, `S3InternetExposureNodeWriter` —
-  `cmd/reducer`; `defaults.go` declares
-  `DefaultHandlers.EC2InternetExposureNodeWriter` /
-  `S3InternetExposureNodeWriter` with these types directly — no root compat
-  file
-- `ExtractEC2InternetExposureRows`, `ExtractS3InternetExposureRows` — no
-  cross-package caller today; kept exported for symmetry with the sibling
-  extraction seams (`rdsposture.ExtractRDSPostureRows`,
-  `ec2usesprofile.ExtractEC2UsesProfileEdgeRows`)
+- `EC2InternetExposureNodeWriter`, `S3InternetExposureNodeWriter`,
+  `IndirectExposureWriter` — `cmd/reducer`; `defaults.go` declares
+  `DefaultHandlers.EC2InternetExposureNodeWriter`,
+  `DefaultHandlers.S3InternetExposureNodeWriter`, and
+  `DefaultHandlers.IndirectExposureWriter` with these types directly — no root
+  compat file
+- `ExtractEC2InternetExposureRows`, `ExtractS3InternetExposureRows`,
+  `ExtractIndirectExposureRows` — direct extraction seams for EC2 direct exposure,
+  S3 exposure, and Phase 2 indirect public exposure (`DomainAWSRelationshipMaterialization`)
 - `EC2InternetExposureNodesNotReadyFailureClass`,
   `S3InternetExposureNodesNotReadyFailureClass` —
   `internal/storage/postgres`'s readiness claim gate — storage contract

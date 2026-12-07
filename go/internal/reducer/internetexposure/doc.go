@@ -35,8 +35,10 @@
 // [S3InternetExposureMaterializationDomainDefinition],
 // [EC2InternetExposureMaterializationHandler],
 // [S3InternetExposureMaterializationHandler], [EC2InternetExposureNodeWriter],
-// [S3InternetExposureNodeWriter], [ExtractEC2InternetExposureRows],
-// [ExtractS3InternetExposureRows],
+// [S3InternetExposureNodeWriter], [IndirectExposureWriter],
+// [IndirectExposureInput], [IndirectExposureResult],
+// [ExtractEC2InternetExposureRows], [ExtractS3InternetExposureRows],
+// [ExtractIndirectExposureRows],
 // [EC2InternetExposureNodesNotReadyFailureClass], and
 // [S3InternetExposureNodesNotReadyFailureClass]. This package never imports
 // internal/reducer.

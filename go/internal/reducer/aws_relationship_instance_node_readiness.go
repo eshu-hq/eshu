@@ -19,7 +19,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -35,7 +37,11 @@ import (
 // makes this gate silently stop firing, which is why
 // TestAWSRelationshipInstanceNodeGateMatchesTheCollectorConstant pins them
 // together.
-const relationshipTypeEC2InstanceUsesAMI = "ec2_instance_uses_ami"
+const (
+	relationshipTypeEC2InstanceUsesAMI               = "ec2_instance_uses_ami"
+	relationshipTypeELBv2TargetGroupTargetsInstance  = "elbv2_target_group_targets_instance"
+	relationshipTypeAutoScalingGroupContainsInstance = "autoscaling_group_contains_instance"
+)
 
 // ec2InstanceNodeAcceptanceUnitPrefix is the acceptance unit
 // DomainEC2InstanceNodeMaterialization publishes its canonical-nodes phase
@@ -112,7 +118,10 @@ func batchNeedsEC2InstanceNodes(resourceEnvelopes, relationshipEnvelopes []facts
 			// fact into a stalled scope.
 			continue
 		}
-		if strings.EqualFold(strings.TrimSpace(resource.RelationshipType), relationshipTypeEC2InstanceUsesAMI) {
+		relType := strings.TrimSpace(resource.RelationshipType)
+		if strings.EqualFold(relType, relationshipTypeEC2InstanceUsesAMI) ||
+			strings.EqualFold(relType, relationshipTypeELBv2TargetGroupTargetsInstance) ||
+			strings.EqualFold(relType, relationshipTypeAutoScalingGroupContainsInstance) {
 			return true
 		}
 	}
@@ -467,4 +476,25 @@ func (h AWSRelationshipMaterializationHandler) applyTargetWaitDecision(
 		}
 	}
 	return nil
+}
+
+func (h AWSRelationshipMaterializationHandler) extractIndirectExposurePhase2(
+	intent reducercontract.Intent,
+	envelopes, resourceEnvelopes, siblingResources, relationshipEnvelopes []facts.Envelope,
+) (internetexposure.IndirectExposureResult, []factdecode.QuarantinedFact, error) {
+	if h.IndirectExposureWriter == nil {
+		return internetexposure.IndirectExposureResult{}, nil, nil
+	}
+	indirectRes, err := internetexposure.ExtractIndirectExposureFromMixed(
+		intent.ScopeID, intent.GenerationID, resourceEnvelopes, siblingResources, relationshipEnvelopes, envelopes,
+	)
+	if err != nil {
+		return internetexposure.IndirectExposureResult{}, nil, err
+	}
+	if indirectRes.TargetsEC2Instances && !h.ec2InstanceNodesReady(intent) {
+		return internetexposure.IndirectExposureResult{}, nil, awsRelationshipEC2InstanceNodesNotReadyError{
+			scopeID: intent.ScopeID, generationID: intent.GenerationID,
+		}
+	}
+	return indirectRes, indirectRes.Quarantined, nil
 }

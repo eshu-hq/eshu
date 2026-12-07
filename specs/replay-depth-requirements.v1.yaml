@@ -211,6 +211,8 @@ retractable_edge_types:
   - CAN_ASSUME
   - CAN_ESCALATE_TO
   - CAN_PERFORM
+  - CAN_PERFORM_BROAD
+  - EXPOSED_VIA
   - GRANTS_ACCESS_TO
   - HAS_ROLE
   - IN_ZONE

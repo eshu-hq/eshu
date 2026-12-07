@@ -111,6 +111,31 @@ builders:
             - template: MATCH (:CloudResource)-[rel:USES_PROFILE]->(:CloudResource) WHERE rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source DELETE rel
           source_sha256: 6b165f0f0f539d780117d7fa27a4a60bf58b9523630cef589d4a90c8fdaab41e
           exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit tests, not the corpus replay
+    - file: internal/storage/cypher/cloud/aws/exposure/indirect_writer.go
+      builders:
+        - symbol: (*IndirectExposureWriter).RetractIndirectExposureEdges
+          count: 1
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - template: MATCH (backend:CloudResource)-[rel:EXPOSED_VIA]->(entry:CloudResource) WHERE rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source DELETE rel
+          source_sha256: 85de2cbe7101974ceb3218f681d6f9f0d85d090ac827e9de467277f2435cbbcd
+          exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit tests, not the corpus replay
+        - symbol: (*IndirectExposureWriter).RetractIndirectExposureNodes
+          count: 1
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - template: MATCH (resource:CloudResource) WHERE resource.indirect_exposure_scope_id IN $scope_ids AND resource.indirect_exposure_evidence_source = $evidence_source REMOVE resource.indirectly_exposed, resource.indirect_exposure_state, resource.indirect_exposure_reason, resource.indirect_exposure_entry_point_uid, resource.indirect_exposure_hop_count, resource.indirect_exposure_via_uids, resource.indirect_exposure_waf_posture, resource.indirect_exposure_origin_bypass_risk, resource.indirect_exposure_scope_id, resource.indirect_exposure_generation_id, resource.indirect_exposure_evidence_source, resource.indirect_exposure_source_fact_id
+          source_sha256: c680455ca1a1c00880d5433968325eae9d323a612b4e6dc713a72ec57f84f98a
+          exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit tests, not the corpus replay
+    - file: internal/storage/cypher/cloud/aws/iam/broad/wildcard_scope_writer.go
+      builders:
+        - symbol: (*WildcardScopeWriter).RetractIAMBroadGrants
+          count: 1
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - template: MATCH (n:IAMWildcardScope) WHERE n.scope_id IN $scope_ids AND n.evidence_source = $evidence_source DETACH DELETE n
+          source_sha256: e8fee06637e9e5073a1dd0640d6e9d76f2e930a394dcd8ac87b5d0e6c6d3ef46
+          exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit tests, not the corpus replay
     - file: internal/storage/cypher/cloud/aws/iam/can_assume_edge_writer.go
       builders:
         - symbol: (*IAMCanAssumeEdgeWriter).RetractIAMCanAssumeEdges

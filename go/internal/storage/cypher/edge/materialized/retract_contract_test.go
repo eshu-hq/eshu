@@ -193,6 +193,8 @@ func deriveEvidenceNodeDetachTypes(t *testing.T, family string, entry materializ
 			out[relType] = struct{}{}
 		}
 		return out
+	case "iam_broad_grant":
+		return map[string]struct{}{mergeRelTypeFromWriteCypher(t, family, entry.IdentityCypher): {}}
 	default:
 		t.Fatalf("family %q: no EdgeTypes derivation for an evidenceNodeDetach family; add one reading the held write const and vocabulary map, never a copied literal", family)
 		return nil

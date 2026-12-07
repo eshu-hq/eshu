@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package iamcan projects AWS IAM permission facts into the two canonical
-// "what can this principal actually do" graph edges: CAN_ASSUME (a principal
-// may assume a role, read from trust policies) and CAN_PERFORM (a principal
-// holds a catalogued sensitive action against exactly one scanned resource).
+// Package iamcan projects AWS IAM permission facts into CAN_ASSUME (trust
+// policies), exact CAN_PERFORM (catalogued sensitive actions on scanned
+// resources), and additive Phase 2 CAN_PERFORM_BROAD grants (wildcard,
+// service-full, admin, resource-wildcard, and NotAction/NotResource permissions
+// linked to :IAMWildcardScope nodes).
 //
 // The family owns two handlers,
 // [IAMCanAssumeMaterializationHandler] and [IAMCanPerformMaterializationHandler],
 // registered additively through [AssumeMaterializationDomainDefinition] and
 // [PerformMaterializationDomainDefinition]. Both are additive rather than
 // default because each needs an explicitly wired edge writer
-// ([IAMCanAssumeEdgeWriter], [IAMCanPerformEdgeWriter]) and a fact loader;
-// registering either without them would accept intents and drop every one.
+// ([IAMCanAssumeEdgeWriter], [IAMCanPerformEdgeWriter], plus optional Phase 2
+// [IAMBroadGrantWriter]) and a fact loader; registering either without them
+// would accept intents and drop every one.
 //
 // Both slices are deliberate under-approximations. An edge is emitted only
 // when the grant is unconditioned, un-denied, and the target resolves to

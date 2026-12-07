@@ -219,6 +219,9 @@ var uidConstraintLabels = []string{
 	"HelmValues",
 	"HelmValueDefinition",
 	"HelmTemplateValueUsage",
+	// IAMWildcardScope backs the uid uniqueness constraint on broad/wildcard IAM
+	// permission scope nodes (#12305).
+	"IAMWildcardScope",
 	"ImplBlock",
 	"IncidentRoutingEvidence",
 	"Interface",

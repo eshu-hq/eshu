@@ -1,0 +1,285 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package iamcan
+
+import (
+	"context"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+)
+
+type recordingIAMBroadGrantWriter struct {
+	writeCalls    int
+	writtenRows   []map[string]any
+	writeEvidence string
+	retractCalls  int
+}
+
+func (w *recordingIAMBroadGrantWriter) WriteIAMBroadGrants(_ context.Context, rows []map[string]any, _, _, evidence string) error {
+	w.writeCalls++
+	w.writtenRows = append(w.writtenRows, rows...)
+	w.writeEvidence = evidence
+	return nil
+}
+
+func (w *recordingIAMBroadGrantWriter) RetractIAMBroadGrants(_ context.Context, _ []string, _, evidence string) error {
+	w.retractCalls++
+	w.writeEvidence = evidence
+	return nil
+}
+
+func broadPrincipalResource(factID, acct, arn, resType, name string) facts.Envelope {
+	return facts.Envelope{
+		FactID:        factID,
+		ScopeID:       "scope-1",
+		GenerationID:  "gen-1",
+		FactKind:      cloud.AWSResourceFactKind,
+		SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"account_id":    acct,
+			"region":        "global",
+			"resource_type": resType,
+			"resource_id":   arn,
+			"arn":           arn,
+			"name":          name,
+		},
+	}
+}
+
+func broadPermEnvelope(factID, acct, principalARN, effect, policySource string, actions, resources []string, extras ...func(map[string]any)) facts.Envelope {
+	payload := map[string]any{
+		"account_id":    acct,
+		"region":        "global",
+		"principal_arn": principalARN,
+		"effect":        effect,
+		"policy_source": policySource,
+		"actions":       actions,
+		"resources":     resources,
+	}
+	for _, fn := range extras {
+		fn(payload)
+	}
+	return facts.Envelope{
+		FactID:        factID,
+		ScopeID:       "scope-1",
+		GenerationID:  "gen-1",
+		FactKind:      cloud.AWSIAMPermissionFactKind,
+		SchemaVersion: "1.0.0",
+		Payload:       payload,
+	}
+}
+
+func TestExtractIAMBroadGrantRowsPositiveAndNegativeCases(t *testing.T) {
+	t.Parallel()
+
+	const (
+		acct      = "111122223333"
+		roleS3    = "arn:aws:iam::111122223333:role/s3-role"
+		roleAdmin = "arn:aws:iam::111122223333:role/admin-role"
+		roleSSM   = "arn:aws:iam::111122223333:role/ssm-managed-role"
+		roleExact = "arn:aws:iam::111122223333:role/exact-role"
+		roleDeny  = "arn:aws:iam::111122223333:role/denied-role"
+		roleNeg   = "arn:aws:iam::111122223333:role/negated-role"
+	)
+
+	resources := []facts.Envelope{
+		broadPrincipalResource("res-1", acct, roleS3, "aws_iam_role", "s3-role"),
+		broadPrincipalResource("res-2", acct, roleAdmin, "aws_iam_role", "admin-role"),
+		broadPrincipalResource("res-3", acct, roleSSM, "aws_iam_role", "ssm-managed-role"),
+		broadPrincipalResource("res-4", acct, roleExact, "aws_iam_role", "exact-role"),
+		broadPrincipalResource("res-5", acct, roleDeny, "aws_iam_role", "denied-role"),
+		broadPrincipalResource("res-6", acct, roleNeg, "aws_iam_role", "negated-role"),
+	}
+
+	perms := []facts.Envelope{
+		// s3:* on * with condition key (never condition value)
+		broadPermEnvelope("p-s3", acct, roleS3, "Allow", "inline", []string{"s3:*"}, []string{"*"}, func(p map[string]any) {
+			p["has_conditions"] = true
+			p["condition_keys"] = []string{"aws:SourceVpce"}
+		}),
+		// *:* on * full admin
+		broadPermEnvelope("p-admin", acct, roleAdmin, "Allow", "inline", []string{"*:*"}, []string{"*"}),
+		// Expanded AWS managed policy (AmazonEC2RoleforSSM): ssm:GetParameters & s3:* on *
+		broadPermEnvelope("p-ssm-1", acct, roleSSM, "Allow", "attached_managed", []string{"ssm:getparameters", "s3:*"}, []string{"*"}, func(p map[string]any) {
+			p["policy_arn"] = "arn:aws:iam::aws:policy/service-role/AmazonEC2RoleforSSM"
+			p["policy_name"] = "AmazonEC2RoleforSSM"
+		}),
+		// Exact non-wildcard grant MUST NOT emit CAN_PERFORM_BROAD (stays on CAN_PERFORM only)
+		broadPermEnvelope("p-exact", acct, roleExact, "Allow", "inline", []string{"s3:getobject"}, []string{"arn:aws:s3:::exact-bucket"}),
+		// Explicit unconditioned Deny shadows broad Allow
+		broadPermEnvelope("p-allow-shadowed", acct, roleDeny, "Allow", "inline", []string{"secretsmanager:*"}, []string{"*"}),
+		broadPermEnvelope("p-deny-shadowed", acct, roleDeny, "Deny", "inline", []string{"secretsmanager:*"}, []string{"*"}),
+		// NotAction & NotResource
+		broadPermEnvelope("p-notaction", acct, roleNeg, "Allow", "inline", nil, []string{"*"}, func(p map[string]any) {
+			p["not_actions"] = []string{"iam:*"}
+		}),
+		// Unscanned principal must never fabricate node/edge
+		broadPermEnvelope("p-unscanned", acct, "arn:aws:iam::111122223333:role/missing", "Allow", "inline", []string{"iam:*"}, []string{"*"}),
+	}
+
+	rows, _, err := ExtractIAMBroadGrantRows("scope-1", resources, perms)
+	if err != nil {
+		t.Fatalf("ExtractIAMBroadGrantRows error = %v", err)
+	}
+
+	byPrincipalService := map[string]map[string]any{}
+	exactUID := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleExact)
+	deniedUID := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleDeny)
+	for _, row := range rows {
+		if row["principal_uid"] == exactUID {
+			t.Fatalf("exact-ARN non-wildcard policy must emit 0 CAN_PERFORM_BROAD rows, got %+v", row)
+		}
+		if row["principal_uid"] == deniedUID {
+			t.Fatalf("explicitly denied grant must emit 0 CAN_PERFORM_BROAD rows, got %+v", row)
+		}
+		key := row["principal_uid"].(string) + "|" + row["scope_kind"].(string) + "|" + row["service"].(string)
+		byPrincipalService[key] = row
+	}
+
+	s3Key := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleS3) + "|" + scopeKindServiceWildcard + "|s3"
+	s3Row, ok := byPrincipalService[s3Key]
+	if !ok {
+		t.Fatalf("missing s3:* broad grant row in %+v", byPrincipalService)
+	}
+	if s3Row["wildcard_tier"] != wildcardTierServiceFull || s3Row["conditioned"] != true || !slices.Equal(s3Row["condition_keys"].([]string), []string{"aws:SourceVpce"}) {
+		t.Fatalf("unexpected s3:* row: %+v", s3Row)
+	}
+
+	adminKey := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleAdmin) + "|" + scopeKindAdminWildcard + "|*"
+	if adminRow, ok := byPrincipalService[adminKey]; !ok || adminRow["wildcard_tier"] != wildcardTierFullAdmin {
+		t.Fatalf("unexpected *:* admin row: %+v", adminRow)
+	}
+
+	ssmKey := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleSSM) + "|" + scopeKindResourceWildcard + "|ssm"
+	if ssmRow, ok := byPrincipalService[ssmKey]; !ok || ssmRow["wildcard_tier"] != wildcardTierResourceWildcard || !slices.Contains(ssmRow["grant_sources"].([]string), "attached_managed") {
+		t.Fatalf("unexpected AmazonEC2RoleforSSM ssm:GetParameters row: %+v", ssmRow)
+	}
+
+	negKey := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleNeg) + "|" + scopeKindNotAction + "|*"
+	if negRow, ok := byPrincipalService[negKey]; !ok || negRow["wildcard_tier"] != wildcardTierNegatedSelector {
+		t.Fatalf("unexpected NotAction row: %+v", negRow)
+	}
+
+	// Permutation invariance: reversing resource/permission order yields identical rows.
+	revPerms := slices.Clone(perms)
+	slices.Reverse(revPerms)
+	revRows, _, err := ExtractIAMBroadGrantRows("scope-1", resources, revPerms)
+	if err != nil {
+		t.Fatalf("reversed ExtractIAMBroadGrantRows error = %v", err)
+	}
+	if len(revRows) != len(rows) {
+		t.Fatalf("permutation row count mismatch: %d vs %d", len(revRows), len(rows))
+	}
+	for i := range rows {
+		if rows[i]["uid"] != revRows[i]["uid"] ||
+			rows[i]["principal_uid"] != revRows[i]["principal_uid"] ||
+			!slices.Equal(rows[i]["actions"].([]string), revRows[i]["actions"].([]string)) {
+			t.Fatalf("permutation row %d mismatch:\nforward=%+v\nreversed=%+v", i, rows[i], revRows[i])
+		}
+	}
+}
+
+func TestExtractIAMBroadGrantNotResourceAndActionWildcard(t *testing.T) {
+	t.Parallel()
+
+	const (
+		acct = "111122223333"
+		role = "arn:aws:iam::111122223333:role/notres-role"
+	)
+	resources := []facts.Envelope{broadPrincipalResource("r1", acct, role, "aws_iam_role", "notres-role")}
+	perms := []facts.Envelope{
+		broadPermEnvelope("p1", acct, role, "Allow", "inline", []string{"s3:get*"}, []string{"*"}),
+		broadPermEnvelope("p2", acct, role, "Allow", "inline", []string{"kms:decrypt"}, nil, func(p map[string]any) {
+			p["not_resources"] = []string{"arn:aws:kms:us-east-1:111122223333:key/protected"}
+		}),
+	}
+	rows, _, err := ExtractIAMBroadGrantRows("scope-1", resources, perms)
+	if err != nil {
+		t.Fatalf("ExtractIAMBroadGrantRows error = %v", err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("expected 2 broad rows (action_wildcard + not_resource), got %+v", rows)
+	}
+	var sawActionWild, sawNotRes bool
+	for _, r := range rows {
+		if r["scope_kind"] == scopeKindServiceWildcard && r["wildcard_tier"] == wildcardTierActionWildcard {
+			sawActionWild = true
+		}
+		if r["scope_kind"] == scopeKindNotResource && r["wildcard_tier"] == wildcardTierNegatedSelector {
+			sawNotRes = true
+		}
+	}
+	if !sawActionWild || !sawNotRes {
+		t.Fatalf("missing action_wildcard (%v) or not_resource (%v) in %+v", sawActionWild, sawNotRes, rows)
+	}
+}
+
+func TestIAMCanPerformHandlerPhase2WaitDeferCommitsBroadGrants(t *testing.T) {
+	t.Parallel()
+
+	broadPerm := broadPermEnvelope("p-broad", crossScopeAccount, crossScopeRoleARN, "Allow", "attached_managed", []string{"kms:*"}, []string{"*"})
+	broadPerm.Payload["region"] = "us-east-1"
+
+	broadWriter := &recordingIAMBroadGrantWriter{}
+	canWriter := &recordingIAMCanPerformWriter{}
+	ledger := newMemoryWaitLedger()
+	clock := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
+
+	handler := IAMCanPerformMaterializationHandler{
+		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{
+			crossScopeRoleFact(),
+			crossScopePermission([]string{"s3:putobject"}, []string{crossScopeBucket}),
+			broadPerm,
+		}},
+		Writer:               canWriter,
+		BroadGrantWriter:     broadWriter,
+		ReadinessLookup:      allKeyspacesReady(),
+		PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return true, nil },
+		CrossScopeTargets: &fakeCrossScopeTargets{
+			snapshot: CrossScopeTargetSnapshot{
+				Scopes: []CrossScopeTargetScope{{
+					ScopeID: crossScopeS3Scope, ActiveGenerationID: "s3-gen-1", GenerationActive: true, NodesCommitted: false,
+				}},
+				Resources: map[string][]facts.Envelope{
+					crossScopeS3Scope: {crossScopeBucketFact(crossScopeBucket)},
+				},
+			},
+		},
+		ReadinessWaits:   ledger,
+		ReadinessMaxWait: 10 * time.Minute,
+		Now:              func() time.Time { return clock },
+	}
+
+	intent := crossScopeIntent()
+	intent.CycleStartedAt = clock
+	_, err := handler.Handle(context.Background(), intent)
+	if err == nil || !reducercontract.IsRetryable(err) {
+		t.Fatalf("expected retryable WaitDefer error when cross-scope S3 bucket is uncommitted, got %v", err)
+	}
+	if broadWriter.retractCalls != 1 || broadWriter.writeCalls != 1 || len(broadWriter.writtenRows) != 1 {
+		t.Fatalf("Phase 1 deferral (WaitDefer) must STILL commit Phase 2 broad grants inside decision.Commit; got retract=%d write=%d rows=%+v",
+			broadWriter.retractCalls, broadWriter.writeCalls, broadWriter.writtenRows)
+	}
+	if broadWriter.writeEvidence != IAMBroadGrantEvidenceSource {
+		t.Fatalf("Phase 2 evidence = %q, want %q", broadWriter.writeEvidence, IAMBroadGrantEvidenceSource)
+	}
+
+	// Subsequent empty generation retracts stale broad grants even with zero new rows.
+	emptyWriter := &recordingIAMBroadGrantWriter{}
+	handler.BroadGrantWriter = emptyWriter
+	handler.FactLoader = &stubFactLoader{envelopes: nil}
+	handler.CrossScopeTargets = nil
+	if _, err := handler.Handle(context.Background(), iamCanPerformIntent()); err != nil {
+		t.Fatalf("empty gen Handle() error = %v", err)
+	}
+	if emptyWriter.retractCalls != 1 || emptyWriter.writeCalls != 0 {
+		t.Fatalf("expected retract=1 write=0 on empty gen-2, got (%d, %d)", emptyWriter.retractCalls, emptyWriter.writeCalls)
+	}
+}

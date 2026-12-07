@@ -432,6 +432,7 @@ func buildReducerServiceWithLSNReader(
 		SecurityGroupReachabilityWriter: graphWriters.securityGroupReachability,
 		IAMEscalationEdgeWriter:         graphWriters.iamEscalationEdge,
 		IAMCanPerformEdgeWriter:         graphWriters.iamCanPerformEdge,
+		IAMBroadGrantWriter:             graphWriters.iamBroadGrant,
 		ObservabilityCoverageEdgeWriter: graphWriters.observabilityCoverageEdge,
 		// ProjectedSourceLedger (issue #4858, #4881) is shared by the AWS,
 		// Azure, GCP relationship, observability-coverage, and
@@ -450,6 +451,7 @@ func buildReducerServiceWithLSNReader(
 		EC2UsesProfileEdgeWriter:           graphWriters.ec2UsesProfileEdge,
 		IAMInstanceProfileRoleEdgeWriter:   graphWriters.iamInstanceProfileRoleEdge,
 		EC2InternetExposureNodeWriter:      graphWriters.ec2InternetExposureNode,
+		IndirectExposureWriter:             graphWriters.indirectExposure,
 		EC2BlockDeviceKMSPostureNodeWriter: graphWriters.ec2BlockDeviceKMSPostureNode,
 		S3InternetExposureNodeWriter:       graphWriters.s3InternetExposureNode,
 		// SSM host inventory (eshu-hq/eshu#9558): without explicit

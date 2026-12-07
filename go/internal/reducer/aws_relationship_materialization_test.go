@@ -17,6 +17,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -765,6 +766,182 @@ func TestAWSRelationshipMaterializationHandlerCrossScopeTargets(t *testing.T) {
 		}
 		if loader.scopeCalls != 1 {
 			t.Fatalf("fast poll scopeCalls=%d, want 1", loader.scopeCalls)
+		}
+	})
+}
+
+type recordingIndirectExposureWriter struct {
+	writeEdgeCalls   int
+	writtenEdges     []map[string]any
+	retractEdgeCalls int
+	writeNodeCalls   int
+	writtenNodes     []map[string]any
+	retractNodeCalls int
+	lastEvidence     string
+}
+
+func (w *recordingIndirectExposureWriter) WriteIndirectExposureEdges(_ context.Context, rows []map[string]any, _, _, evidence string) error {
+	w.writeEdgeCalls++
+	w.writtenEdges = append(w.writtenEdges, rows...)
+	w.lastEvidence = evidence
+	return nil
+}
+
+func (w *recordingIndirectExposureWriter) RetractIndirectExposureEdges(_ context.Context, _ []string, _ string, evidence string) error {
+	w.retractEdgeCalls++
+	w.lastEvidence = evidence
+	return nil
+}
+
+func (w *recordingIndirectExposureWriter) WriteIndirectExposureNodes(_ context.Context, rows []map[string]any, _, _, evidence string) error {
+	w.writeNodeCalls++
+	w.writtenNodes = append(w.writtenNodes, rows...)
+	w.lastEvidence = evidence
+	return nil
+}
+
+func (w *recordingIndirectExposureWriter) RetractIndirectExposureNodes(_ context.Context, _ []string, _ string, evidence string) error {
+	w.retractNodeCalls++
+	w.lastEvidence = evidence
+	return nil
+}
+
+func TestAWSRelationshipMaterializationIndirectExposurePhase2AndEC2Readiness(t *testing.T) {
+	t.Parallel()
+
+	const (
+		acct   = "111122223333"
+		region = "us-east-1"
+		albARN = "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/pub-alb/1"
+		lisARN = "arn:aws:elasticloadbalancing:us-east-1:111122223333:listener/app/pub-alb/1/l1"
+		tgARN  = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/tg/1"
+	)
+
+	alb := facts.Envelope{
+		FactID: "f-alb", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "aws_resource", SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"account_id": acct, "region": region, "resource_type": "aws_elbv2_load_balancer",
+			"resource_id": albARN, "arn": albARN,
+			"attributes": map[string]any{"scheme": "internet-facing", "type": "application"},
+		},
+	}
+	lis := facts.Envelope{
+		FactID: "f-lis", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "aws_resource", SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"account_id": acct, "region": region, "resource_type": "aws_elbv2_listener",
+			"resource_id": lisARN, "arn": lisARN,
+			"attributes": map[string]any{"port": 443, "protocol": "HTTPS"},
+		},
+	}
+	tg := facts.Envelope{
+		FactID: "f-tg", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "aws_resource", SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"account_id": acct, "region": region, "resource_type": "aws_elbv2_target_group",
+			"resource_id": tgARN, "arn": tgARN,
+		},
+	}
+	ec2Posture := facts.Envelope{
+		FactID: "f-ec2p", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "ec2_instance_posture", SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"account_id": acct, "region": region, "instance_id": "i-priv99",
+			"arn": "arn:aws:ec2:us-east-1:111122223333:instance/i-priv99", "resource_type": "aws_ec2_instance",
+			"public_ip_associated": false,
+		},
+	}
+	rels := []facts.Envelope{
+		awsRelationshipEnvelope(map[string]any{
+			"account_id": acct, "region": region, "relationship_type": "elbv2_load_balancer_has_listener",
+			"source_resource_id": albARN, "source_arn": albARN, "target_resource_id": lisARN, "target_arn": lisARN, "target_type": "aws_elbv2_listener",
+		}),
+		awsRelationshipEnvelope(map[string]any{
+			"account_id": acct, "region": region, "relationship_type": "elbv2_listener_routes_to_target_group",
+			"source_resource_id": lisARN, "source_arn": lisARN, "target_resource_id": tgARN, "target_arn": tgARN, "target_type": "aws_elbv2_target_group",
+		}),
+		awsRelationshipEnvelope(map[string]any{
+			"account_id": acct, "region": region, "relationship_type": "elbv2_target_group_targets_instance",
+			"source_resource_id": tgARN, "source_arn": tgARN, "target_resource_id": "i-priv99",
+			"target_arn": "arn:aws:ec2:us-east-1:111122223333:instance/i-priv99", "target_type": "aws_ec2_instance",
+		}),
+	}
+	allEnvs := append([]facts.Envelope{alb, lis, tg, ec2Posture}, rels...)
+
+	t.Run("defers until ec2 instance nodes commit", func(t *testing.T) {
+		t.Parallel()
+		edgeWriter := &recordingCloudResourceEdgeWriter{}
+		indirectWriter := &recordingIndirectExposureWriter{}
+		lookup := func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+			if key.Keyspace == gpphase.KeyspaceCloudResourceUID && key.AcceptanceUnitID == "ec2_instance_node_materialization:scope-1" {
+				return false, false
+			}
+			return true, true
+		}
+		handler := AWSRelationshipMaterializationHandler{
+			FactLoader:             &stubFactLoader{envelopes: allEnvs},
+			EdgeWriter:             edgeWriter,
+			IndirectExposureWriter: indirectWriter,
+			ReadinessLookup:        lookup,
+		}
+		_, err := handler.Handle(context.Background(), awsRelationshipIntent())
+		if err == nil || !IsRetryable(err) {
+			t.Fatalf("expected retryable error waiting for ec2 instance nodes, got %v", err)
+		}
+		if indirectWriter.writeEdgeCalls != 0 || indirectWriter.writeNodeCalls != 0 {
+			t.Fatalf("indirect exposure wrote before ec2 instance nodes ready: %+v", indirectWriter)
+		}
+	})
+
+	t.Run("writes phase 2 edges and nodes alongside untouched phase 1", func(t *testing.T) {
+		t.Parallel()
+		edgeWriter := &recordingCloudResourceEdgeWriter{}
+		indirectWriter := &recordingIndirectExposureWriter{}
+		handler := AWSRelationshipMaterializationHandler{
+			FactLoader:             &stubFactLoader{envelopes: allEnvs},
+			EdgeWriter:             edgeWriter,
+			IndirectExposureWriter: indirectWriter,
+			ReadinessLookup:        readyLookup(true, true),
+			PriorGenerationCheck:   func(context.Context, string, string) (bool, error) { return true, nil },
+		}
+		res, err := handler.Handle(context.Background(), awsRelationshipIntent())
+		if err != nil {
+			t.Fatalf("Handle() error = %v", err)
+		}
+		if res.Status != ResultStatusSucceeded {
+			t.Fatalf("status = %q, want succeeded", res.Status)
+		}
+		if edgeWriter.writeEvidence != awsRelationshipEvidenceSource {
+			t.Fatalf("Phase 1 evidence = %q, want %q", edgeWriter.writeEvidence, awsRelationshipEvidenceSource)
+		}
+		if indirectWriter.retractEdgeCalls != 1 || indirectWriter.retractNodeCalls != 1 {
+			t.Fatalf("expected Phase 2 prior-gen retract calls (1, 1), got (%d, %d)", indirectWriter.retractEdgeCalls, indirectWriter.retractNodeCalls)
+		}
+		if indirectWriter.writeEdgeCalls != 1 || len(indirectWriter.writtenEdges) != 1 ||
+			indirectWriter.writeNodeCalls != 1 || len(indirectWriter.writtenNodes) != 1 {
+			t.Fatalf("expected 1 indirect edge and 1 indirect node row, got edges=%+v nodes=%+v", indirectWriter.writtenEdges, indirectWriter.writtenNodes)
+		}
+		if indirectWriter.lastEvidence != internetexposure.IndirectExposureEvidenceSource {
+			t.Fatalf("Phase 2 evidence = %q, want %q", indirectWriter.lastEvidence, internetexposure.IndirectExposureEvidenceSource)
+		}
+	})
+
+	t.Run("prior-generation retract clears indirect exposure when new generation has zero paths", func(t *testing.T) {
+		t.Parallel()
+		edgeWriter := &recordingCloudResourceEdgeWriter{}
+		indirectWriter := &recordingIndirectExposureWriter{}
+		handler := AWSRelationshipMaterializationHandler{
+			FactLoader:             &stubFactLoader{envelopes: nil},
+			EdgeWriter:             edgeWriter,
+			IndirectExposureWriter: indirectWriter,
+			ReadinessLookup:        readyLookup(true, true),
+			PriorGenerationCheck:   func(context.Context, string, string) (bool, error) { return true, nil },
+		}
+		if _, err := handler.Handle(context.Background(), awsRelationshipIntent()); err != nil {
+			t.Fatalf("Handle() error = %v", err)
+		}
+		if indirectWriter.retractEdgeCalls != 1 || indirectWriter.retractNodeCalls != 1 {
+			t.Fatalf("expected retract calls (1, 1) on empty gen-2, got (%d, %d)", indirectWriter.retractEdgeCalls, indirectWriter.retractNodeCalls)
+		}
+		if indirectWriter.writeEdgeCalls != 0 || indirectWriter.writeNodeCalls != 0 {
+			t.Fatalf("expected 0 writes on empty gen-2, got (%d, %d)", indirectWriter.writeEdgeCalls, indirectWriter.writeNodeCalls)
 		}
 	})
 }

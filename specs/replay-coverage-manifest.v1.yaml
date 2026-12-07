@@ -680,6 +680,12 @@ coverage:
   - {surface: retractable_edge:CAN_ASSUME, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go, proof_gate: replay-tier}
   - {surface: retractable_edge:CAN_ESCALATE_TO, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go, proof_gate: replay-tier}
   - {surface: retractable_edge:CAN_PERFORM, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go, proof_gate: replay-tier}
+  # Indirect public exposure (EXPOSED_VIA) and broad/wildcard IAM
+  # (CAN_PERFORM_BROAD) retract proofs (#12305): sequential dispatchRetract
+  # over scoped EXPOSED_VIA edges and DETACH DELETE over scoped
+  # IAMWildcardScope nodes.
+  - {surface: retractable_edge:EXPOSED_VIA, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/aws/exposure/indirect_writer_test.go, proof_gate: go-test-race}
+  - {surface: retractable_edge:CAN_PERFORM_BROAD, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/aws/iam/broad/wildcard_scope_writer_test.go, proof_gate: go-test-race}
   # Secrets/IAM workload edge (C-14 #4367 retract-depth backfill). Unlike the
   # writers above, SecretsIAMGraphWriter.RetractScope already dispatched every
   # retract statement through dispatchSequential (never ExecuteGroup) from its

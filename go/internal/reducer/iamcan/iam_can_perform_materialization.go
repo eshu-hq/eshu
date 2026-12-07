@@ -107,7 +107,8 @@ type IAMCanPerformMaterializationHandler struct {
 	// partial commit so an unchanged poll writes nothing (#6785). Nil treats
 	// every evaluation as the first of its queue cycle, anchored at the claim's
 	// cycle start (test wiring); production wires the Postgres ledger.
-	ReadinessWaits crossscope.ReadinessWaitLedger
+	ReadinessWaits   crossscope.ReadinessWaitLedger
+	BroadGrantWriter IAMBroadGrantWriter
 	// ReadinessMaxWait bounds the wait since the first defer. Zero means
 	// crossscope.ProducerReadinessMaxWait.
 	ReadinessMaxWait time.Duration
@@ -224,6 +225,9 @@ func (h IAMCanPerformMaterializationHandler) Handle(
 	if decision.Commit {
 		recommit := crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID)
 		if commit, err = h.commitEdges(ctx, intent, result.Edges, recommit); err != nil {
+			return reducercontract.Result{}, err
+		}
+		if err = commitIAMBroadGrants(ctx, h.BroadGrantWriter, h.PriorGenerationCheck, intent, resourceEnvelopes, permissionEnvelopes, recommit); err != nil {
 			return reducercontract.Result{}, err
 		}
 		h.recordTally(ctx, result)
