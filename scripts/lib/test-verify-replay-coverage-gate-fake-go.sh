@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Fake `go` for scripts/test-verify-replay-coverage-gate.sh (#12283). It
-# models the verifier's two go invocations. Copied to <scratch>/bin/go so
-# the test script itself holds no over-budget heredoc (#12285).
-# Stub for the verifier's two go invocations. `go test` (unit proof and the
-# go_test_run_guard -list pre-check + -run) exits 0 with a full 6-test
-# listing; `go run ./cmd/replay-coverage-gate` writes a blocking-flagged
+# Fake `go` for scripts/test-verify-replay-coverage-gate.sh (#12283). Copied
+# to <scratch>/bin/go so the test script itself holds no over-budget heredoc
+# (#12285). It models the verifier's three go invocations: `go test` (unit
+# proof) and the go_test_run_guard -list pre-check + -run exit 0 with a full
+# 6-test listing; `go run ./cmd/replay-coverage-gate` writes a blocking-flagged
 # marker to whatever -report-out and -dashboard-out paths the verifier's
 # routing selected, and appends the routing triple to ROUTING_CAPTURE, so
 # the test below observes the routing decision as file effects.

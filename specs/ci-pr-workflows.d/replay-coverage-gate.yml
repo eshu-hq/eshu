@@ -46,6 +46,7 @@ workflows:
   - scripts/verify-replay-coverage-gate.sh
   - scripts/test-verify-replay-coverage-gate.sh
   - scripts/lib/go-test-run-guard.sh
+  - scripts/lib/test-verify-replay-coverage-gate-fake-go.sh
   - scripts/go-test-run-guard.sh
   - scripts/lib/ci-gates-resolved-fixtures.sh
   - scripts/ci/install-apt-packages.sh

@@ -326,6 +326,7 @@ For generated replay dashboard updates, refresh through the owning test:
 ```bash
 cd "$(git rev-parse --show-toplevel)"
 (cd go && go test ./cmd/replay-coverage-gate/ -update-dashboard)
+(cd go && go test ./cmd/replay-coverage-gate/ -update-report)
 ```
 
 For API/MCP/CLI golden truth, also run the golden-corpus gate commands named in
