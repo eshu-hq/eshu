@@ -368,11 +368,11 @@ func TestNarrowedCorpusWakeRequeueCounterFollowsActivationCommit(t *testing.T) {
 	}
 }
 
-// TestCrossScopeProducerTerminalWakeRequeueCountsImmediatelyAfterAck pins
-// the cross-scope producer-terminal leg (#11624 residual): it runs after
-// the reducer Ack statement committed, on the pool with no deferral, so
-// its reopened rows count at once.
-func TestCrossScopeProducerTerminalWakeRequeueCountsImmediatelyAfterAck(t *testing.T) {
+// TestCrossScopeWakeRequeueCountsImmediatelyOnAutocommitContext pins
+// the cross-scope producer-terminal leg (#11624 residual): the helper
+// emits at once on a context with no deferral, so its reopened rows count
+// at once; production callers are autocommit Ack paths.
+func TestCrossScopeWakeRequeueCountsImmediatelyOnAutocommitContext(t *testing.T) {
 	t.Parallel()
 	instruments, reader := newWakeMetrics(t)
 	fake := &scriptedWakeRequeueFake{crossScope: 5}
