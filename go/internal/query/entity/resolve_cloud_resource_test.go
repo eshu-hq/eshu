@@ -480,7 +480,7 @@ func TestResolveEntityCloudResourceBlankNameOrderingAndNegativeLimitGuard(t *tes
 	}
 	for _, cypher := range seenCyphers {
 		if strings.Contains(cypher, "labels(n) AS labels") {
-			t.Fatalf("cloudResourceReturnClause should not project unused labels(n):\n%s", cypher)
+			t.Fatalf("cloudResourceReturnProjection should not project unused labels(n):\n%s", cypher)
 		}
 		if strings.Contains(cypher, "ORDER BY coalesce(n.name, n.resource_id") {
 			t.Fatalf("ORDER BY coalesce(n.name, ...) defeats index ordering:\n%s", cypher)

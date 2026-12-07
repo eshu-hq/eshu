@@ -223,6 +223,8 @@ CREATE (:WorkloadInstance {id: $wi_id, repo_id: $repo_uses})-[:USES]->(n)`, map[
 			operator   string
 			query      string
 			wantAnchor string
+			wantRows   int64
+			maxDBHits  int64
 		}{
 			{
 				name:       "exact_name",
@@ -230,6 +232,8 @@ CREATE (:WorkloadInstance {id: $wi_id, repo_id: $repo_uses})-[:USES]->(n)`, map[
 				operator:   "=",
 				query:      prefix3 + "-name-" + nonce + "-0500",
 				wantAnchor: "NodeIndexSeek",
+				wantRows:   1,
+				maxDBHits:  50,
 			},
 			{
 				name:       "prefix_name_3_rune_100pct_match",
@@ -237,6 +241,8 @@ CREATE (:WorkloadInstance {id: $wi_id, repo_id: $repo_uses})-[:USES]->(n)`, map[
 				operator:   "STARTS WITH",
 				query:      prefix3,
 				wantAnchor: "NodeIndexSeekByRange",
+				wantRows:   10,
+				maxDBHits:  500,
 			},
 			{
 				name:       "prefix_resource_id_3_rune_100pct_match",
@@ -244,6 +250,8 @@ CREATE (:WorkloadInstance {id: $wi_id, repo_id: $repo_uses})-[:USES]->(n)`, map[
 				operator:   "STARTS WITH",
 				query:      prefix3,
 				wantAnchor: "NodeIndexSeekByRange",
+				wantRows:   10,
+				maxDBHits:  500,
 			},
 			{
 				name:       "prefix_arn_3_rune_100pct_match",
@@ -251,6 +259,8 @@ CREATE (:WorkloadInstance {id: $wi_id, repo_id: $repo_uses})-[:USES]->(n)`, map[
 				operator:   "STARTS WITH",
 				query:      prefix3,
 				wantAnchor: "NodeIndexSeekByRange",
+				wantRows:   10,
+				maxDBHits:  500,
 			},
 			{
 				name:       "prefix_uid_3_rune_100pct_match",
@@ -258,6 +268,8 @@ CREATE (:WorkloadInstance {id: $wi_id, repo_id: $repo_uses})-[:USES]->(n)`, map[
 				operator:   "STARTS WITH",
 				query:      prefix3,
 				wantAnchor: "NodeUniqueIndexSeekByRange",
+				wantRows:   10,
+				maxDBHits:  500,
 			},
 		}
 
@@ -275,8 +287,11 @@ CREATE (:WorkloadInstance {id: $wi_id, repo_id: $repo_uses})-[:USES]->(n)`, map[
 			if !slices.Contains(after.operators, tc.wantAnchor) {
 				t.Fatalf("%s plan missing %s: %v", tc.name, tc.wantAnchor, after.operators)
 			}
-			if after.dbHits > 500 {
-				t.Fatalf("%s dbHits = %d, want <= 500", tc.name, after.dbHits)
+			if after.rows != tc.wantRows {
+				t.Fatalf("%s rows = %d, want %d", tc.name, after.rows, tc.wantRows)
+			}
+			if after.dbHits > tc.maxDBHits {
+				t.Fatalf("%s dbHits = %d, want <= %d", tc.name, after.dbHits, tc.maxDBHits)
 			}
 			t.Logf("AFTER (%s): dbHits=%d rows=%d operators=%v", tc.name, after.dbHits, after.rows, after.operators)
 		}
@@ -295,6 +310,9 @@ CREATE (:WorkloadInstance {id: $wi_id, repo_id: $repo_uses})-[:USES]->(n)`, map[
 		}
 		if !slices.Contains(scopedAfter.operators, "NodeIndexSeekByRange") {
 			t.Fatalf("scoped prefix plan missing NodeIndexSeekByRange: %v", scopedAfter.operators)
+		}
+		if scopedAfter.rows != 10 {
+			t.Fatalf("scoped prefix rows = %d, want 10", scopedAfter.rows)
 		}
 		if scopedAfter.dbHits > 500 {
 			t.Fatalf("scoped prefix dbHits = %d, want <= 500", scopedAfter.dbHits)
