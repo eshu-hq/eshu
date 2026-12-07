@@ -60,9 +60,12 @@ on:
       - specs/product-claims.v1.yaml
       - testdata/golden/e2e-20repo-snapshot.json
       - testdata/cassettes/**
+      - replay-coverage-report.json
+      - docs/public/reference/generated/replay-coverage.md
       - scripts/verify-replay-coverage-gate.sh
       - scripts/test-verify-replay-coverage-gate.sh
       - scripts/lib/go-test-run-guard.sh
+      - scripts/lib/test-verify-replay-coverage-gate-fake-go.sh
       - scripts/go-test-run-guard.sh
       - scripts/lib/ci-gates-resolved-fixtures.sh
       - scripts/ci/install-apt-packages.sh
@@ -116,6 +119,15 @@ jobs:
         env:
           RCOV_REPORT_OUT: replay-coverage-report.json
         run: bash scripts/verify-replay-coverage-gate.sh --blocking
+      # Drift guard: the blocking run rewrites both committed C-7 artifacts
+      # in place, so any diff here means the committed bytes were stale.
+      # The verifier's unit proof (TestCommittedReportIsCurrent /
+      # TestCommittedDashboardIsCurrent) already renders-and-compares
+      # hermetically before that rewrite; this step makes the same drift
+      # visible as a named CI failure even if that ordering ever changes.
+      - name: Fail on committed replay artifact drift
+        if: ${{ !cancelled() }}
+        run: git diff --exit-code -- replay-coverage-report.json docs/public/reference/generated/replay-coverage.md
       # D2: retry wrapper hardens the upload against the transient
       # artifact-service HTML-response flake; see retry-upload-artifact.
       # The report is a terminal regression artifact with no in-repo

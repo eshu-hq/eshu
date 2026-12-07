@@ -13,7 +13,25 @@ workflow="${repo_root}/.github/workflows/replay-coverage-gate.yml"
 pr_inventory="${repo_root}/specs/ci-pr-workflows.d/replay-coverage-gate.yml"
 manifest="${repo_root}/specs/replay-coverage-manifest.v1.yaml"
 ci_gates="$(mktemp)"
-trap 'rm -f "${ci_gates}"' EXIT
+routing_scratch="$(mktemp -d)"
+routing_backup="$(mktemp)"
+dashboard_backup="$(mktemp)"
+# restore_routing_backup runs on EXIT: a routing-proof run below must never
+# leave a committed C-7 artifact dirtied, including the inverted-branch
+# mutant this proof is built to catch (it writes the committed report path in
+# advisory mode) and the unconditional-dashboard mutant (it writes the
+# committed dashboard path in advisory mode). Backups are empty until
+# populated just before the runs, so the -s guards make early exits a no-op.
+restore_routing_backup() {
+	if [[ -s "${routing_backup}" ]]; then
+		cp "${routing_backup}" "${repo_root}/replay-coverage-report.json"
+	fi
+	if [[ -s "${dashboard_backup}" ]]; then
+		cp "${dashboard_backup}" "${repo_root}/docs/public/reference/generated/replay-coverage.md"
+	fi
+	rm -rf "${routing_scratch}" "${routing_backup}" "${dashboard_backup}"
+}
+trap 'rm -f "${ci_gates}"; restore_routing_backup' EXIT
 . "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh"
 ci_gates_flat_view "${repo_root}/specs/ci-gates.v1.yaml" "${ci_gates}" "${repo_root}"
 
@@ -61,6 +79,149 @@ require "dashboard in docs nav" "reference/generated/replay-coverage.md" "${repo
 require "advisory default" 'blocking=""' "${script}"
 require "blocking is opt-in" "--blocking) blocking=" "${script}"
 
+# Drift guard for the committed C-7 artifacts (#12283): both artifacts are
+# held current by hermetic lockstep tests that render in blocking mode and
+# compare against the committed bytes, so the verifier's unit proof fails on
+# a stale artifact before the in-place refresh can mask it. Advisory runs
+# must write neither artifact: the report goes to a temp file unless the
+# operator explicitly points RCOV_REPORT_OUT somewhere.
+report_test="${repo_root}/go/cmd/replay-coverage-gate/report_lockstep_test.go"
+[[ -f "${report_test}" ]] || fail "missing report lockstep test ${report_test}"
+require "report lockstep test" "func TestCommittedReportIsCurrent" "${report_test}"
+require "report regen flag" '"update-report"' "${report_test}"
+require "report committed path" 'committedReportRelPath = "replay-coverage-report.json"' "${report_test}"
+dashboard_test="${repo_root}/go/cmd/replay-coverage-gate/dashboard_lockstep_test.go"
+require "dashboard lockstep test" "func TestCommittedDashboardIsCurrent" "${dashboard_test}"
+require "explicit report out wins" 'if [[ -n "${RCOV_REPORT_OUT:-}" ]]' "${script}"
+require "blocking refreshes committed report" 'report_out="replay-coverage-report.json"' "${script}"
+require "advisory report to temp" 'mktemp "${TMPDIR:-/tmp}/replay-coverage-report.XXXXXX"' "${script}"
+require "unit proof names report lockstep" "TestCommittedReportIsCurrent" "${script}"
+
+# Executable routing proof for the advisory/blocking report AND dashboard
+# split above: the presence checks pin the branch text, but an inverted report
+# condition (`elif [[ -n "${blocking}" ]]` -> `-z`) keeps every needle while
+# swapping which mode writes the committed report, and an unconditional
+# -dashboard-out keeps the dashboard needles while writing the committed
+# dashboard in advisory mode. These runs execute the verifier's own routing
+# with a stubbed `go` (unit proof + gate, same PATH-stub seam as
+# scripts/test-ci-image-compose.sh) and assert the observable file effects,
+# so both mutants fail here. The stub also records each gate invocation's
+# routing triple in ROUTING_CAPTURE: the advisory temp report is removed on
+# verifier exit (scratch hygiene), so the capture — not the removed file —
+# carries the advisory routing evidence.
+committed_report="${repo_root}/replay-coverage-report.json"
+[[ -f "${committed_report}" ]] || fail "missing committed report ${committed_report}"
+cp "${committed_report}" "${routing_backup}"
+cp "${dashboard}" "${dashboard_backup}"
+routing_bin="${routing_scratch}/bin"
+mkdir -p "${routing_bin}"
+# The routing-proof `go` stub lives in scripts/lib (same PATH-stub seam as
+# scripts/test-ci-image-compose.sh): inlining it here as a heredoc would
+# exceed the 512-byte heredoc budget (#12285).
+cp "${repo_root}/scripts/lib/test-verify-replay-coverage-gate-fake-go.sh" "${routing_bin}/go"
+chmod +x "${routing_bin}/go"
+
+# Advisory run: both committed artifacts must stay byte-identical, the gate
+# must select a temp report under the isolated TMPDIR with no -blocking flag
+# and no -dashboard-out (per the stub capture), stdout must name that temp
+# path as the report location, and no temp report may remain once the
+# verifier exits (it cleans its own scratch).
+advisory_tmp="${routing_scratch}/advisory-tmp"
+mkdir -p "${advisory_tmp}"
+advisory_log="${routing_scratch}/advisory.log"
+advisory_capture="${routing_scratch}/advisory.capture"
+if ! env -u RCOV_REPORT_OUT TMPDIR="${advisory_tmp}" ROUTING_CAPTURE="${advisory_capture}" PATH="${routing_bin}:${PATH}" \
+	bash "${script}" >"${advisory_log}" 2>&1; then
+	cat "${advisory_log}" >&2
+	fail "advisory verifier run failed"
+fi
+cmp -s "${committed_report}" "${routing_backup}" \
+	|| fail "advisory run dirtied the committed report (routing branch inverted?)"
+cmp -s "${dashboard}" "${dashboard_backup}" \
+	|| fail "advisory run dirtied the committed dashboard (dashboard branch unconditional?)"
+require "advisory gate mode" "saw_blocking=0" "${advisory_capture}"
+require "advisory report routing" "report_out=${advisory_tmp}/" "${advisory_capture}"
+rg --line-regexp --quiet -- 'dashboard_out=' "${advisory_capture}" \
+	|| fail "advisory run passed -dashboard-out (dashboard branch unconditional?)"
+if compgen -G "${advisory_tmp}/replay-coverage-report.*" >/dev/null; then
+	fail "advisory run left its temp report behind"
+fi
+rg --fixed-strings --quiet -- "report at ${advisory_tmp}/" "${advisory_log}" \
+	|| fail "advisory run did not report a temp path"
+rg --fixed-strings --quiet -- "(advisory)" "${advisory_log}" \
+	|| fail "advisory run did not announce advisory mode"
+rg --fixed-strings --quiet -- "advisory temp report removed on exit" "${advisory_log}" \
+	|| fail "advisory run did not warn the temp report is removed on exit"
+rg --fixed-strings --quiet -- "RCOV_REPORT_OUT=/path/to/report.json" "${advisory_log}" \
+	|| fail "advisory run did not document RCOV_REPORT_OUT retention"
+
+# Blocking run: the committed report and dashboard are the paths written
+# (stub markers with blocking=true land there), and no temp report escapes
+# into the isolated TMPDIR. The EXIT trap restores the committed bytes
+# afterwards.
+blocking_tmp="${routing_scratch}/blocking-tmp"
+mkdir -p "${blocking_tmp}"
+blocking_log="${routing_scratch}/blocking.log"
+blocking_capture="${routing_scratch}/blocking.capture"
+if ! env -u RCOV_REPORT_OUT TMPDIR="${blocking_tmp}" ROUTING_CAPTURE="${blocking_capture}" PATH="${routing_bin}:${PATH}" \
+	bash "${script}" --blocking >"${blocking_log}" 2>&1; then
+	cat "${blocking_log}" >&2
+	fail "blocking verifier run failed"
+fi
+require "blocking report refresh" '"blocking": true' "${committed_report}"
+require "blocking report from this run" '"stub": true' "${committed_report}"
+require "blocking dashboard refresh" "stub dashboard blocking=true" "${dashboard}"
+require "blocking gate mode" "saw_blocking=1" "${blocking_capture}"
+require "blocking report routing" "report_out=${committed_report}" "${blocking_capture}"
+require "blocking dashboard routing" "dashboard_out=${dashboard}" "${blocking_capture}"
+rg --fixed-strings --quiet -- "(-blocking)" "${blocking_log}" \
+	|| fail "blocking run did not announce blocking mode"
+if compgen -G "${blocking_tmp}/replay-coverage-report.*" >/dev/null; then
+	fail "blocking run leaked a temp report (routing branch inverted?)"
+fi
+cp "${routing_backup}" "${committed_report}"
+cmp -s "${committed_report}" "${routing_backup}" \
+	|| fail "could not restore committed report after blocking run"
+cp "${dashboard_backup}" "${dashboard}"
+cmp -s "${dashboard}" "${dashboard_backup}" \
+	|| fail "could not restore committed dashboard after blocking run"
+
+# Explicit RCOV_REPORT_OUT run: the operator path must win even in advisory
+# mode (no --blocking). The stub report must land EXACTLY at the explicit
+# path, both committed artifacts must stay byte-identical, and no mktemp
+# advisory file may be created in the isolated TMPDIR nor consumed by the
+# gate. A neutered explicit branch (body `:`) falls through to the temp
+# path, so the routing needle and the file assertion fail; an explicit
+# branch writing the committed path instead dirties it, so the cmp fails.
+explicit_tmp="${routing_scratch}/explicit-tmp"
+explicit_out="${routing_scratch}/explicit-report.json"
+mkdir -p "${explicit_tmp}"
+rm -f "${explicit_out}"
+explicit_log="${routing_scratch}/explicit.log"
+explicit_capture="${routing_scratch}/explicit.capture"
+if ! env RCOV_REPORT_OUT="${explicit_out}" TMPDIR="${explicit_tmp}" ROUTING_CAPTURE="${explicit_capture}" PATH="${routing_bin}:${PATH}" \
+	bash "${script}" >"${explicit_log}" 2>&1; then
+	cat "${explicit_log}" >&2
+	fail "explicit RCOV_REPORT_OUT verifier run failed"
+fi
+require "explicit report lands at explicit path" '"stub": true' "${explicit_out}"
+require "explicit report routing" "report_out=${explicit_out}" "${explicit_capture}"
+require "explicit gate mode" "saw_blocking=0" "${explicit_capture}"
+rg --line-regexp --quiet -- 'dashboard_out=' "${explicit_capture}" \
+	|| fail "explicit run passed -dashboard-out in advisory mode"
+if rg --fixed-strings --quiet -- "report_out=${explicit_tmp}/" "${explicit_capture}"; then
+	fail "explicit run consumed an advisory temp report (explicit branch ignored?)"
+fi
+cmp -s "${committed_report}" "${routing_backup}" \
+	|| fail "explicit run dirtied the committed report (explicit branch writes committed path?)"
+cmp -s "${dashboard}" "${dashboard_backup}" \
+	|| fail "explicit run dirtied the committed dashboard"
+if compgen -G "${explicit_tmp}/replay-coverage-report.*" >/dev/null; then
+	fail "explicit run created an advisory temp report (explicit branch ignored?)"
+fi
+rg --fixed-strings --quiet -- "report at ${explicit_out}" "${explicit_log}" \
+	|| fail "explicit run did not report the explicit path"
+
 require_pr_path() {
 	local label="$1" pattern="$2"
 	rg --fixed-strings --line-regexp --quiet -- "  - ${pattern}" "${pr_inventory}" \
@@ -79,6 +240,30 @@ require "workflow runs verifier" "scripts/verify-replay-coverage-gate.sh" "${wor
 require "workflow runs blocking gate" "verify-replay-coverage-gate.sh --blocking" "${workflow}"
 require "workflow uploads report via retry wrapper" "retry-upload-artifact" "${workflow}"
 require "workflow report name" "replay-coverage-report" "${workflow}"
+require "workflow drift guard step" "Fail on committed replay artifact drift" "${workflow}"
+require "workflow drift guard diff" "git diff --exit-code -- replay-coverage-report.json docs/public/reference/generated/replay-coverage.md" "${workflow}"
+# Push layer (#12285 P3): the PR-time selection above pins the frozen
+# inventory, but the post-merge main run is selected by the workflow's own
+# push.paths. Pin the stub registration inside the push.paths block (push:
+# line through the next top-level key) as a live list item: a workflow-wide
+# needle would still match after the entry is commented out, keeping every
+# other needle green while stub-only changes silently skip the main run.
+push_block() {
+	awk '/^  push:/{show=1} show{print} show && /^concurrency:/{exit}' "$1"
+}
+require_push_path() {
+	local label="$1" pattern="$2" file="${3:-${workflow}}"
+	push_block "${file}" | rg --fixed-strings --line-regexp --quiet -- "      - ${pattern}" \
+	|| fail "missing ${label} in workflow push.paths: ${pattern}"
+}
+require_push_path "workflow push watches routing stub" "scripts/lib/test-verify-replay-coverage-gate-fake-go.sh"
+# The drift guard must fire even when the verifier step fails, so the step
+# carries `if: !cancelled()`. Pin it inside the drift step's own block (name
+# line through its run line): a workflow-wide needle would still match after
+# a deletion here, and a success() swap keeps the step name and diff above.
+drift_block="$(awk '/Fail on committed replay artifact drift/{show=1} show{print} show && /git diff --exit-code/{exit}' "${workflow}")"
+printf '%s\n' "${drift_block}" | rg --fixed-strings --quiet -- 'if: ${{ !cancelled() }}' \
+	|| fail "drift step lost its if: !cancelled() guard"
 require_pr_path "workflow watches inputtape depth proofs" "go/internal/replay/inputtape/**"
 require_pr_path "workflow watches schedule depth proofs" "go/internal/replay/schedulereplay/**"
 require_pr_path "workflow watches crash depth proofs" "go/internal/replay/crashreplay/**"
@@ -100,6 +285,9 @@ require_pr_path "workflow watches ci gate loader" "go/internal/cigates/**"
 require_pr_path "workflow watches authorization catalog" "specs/authorization-catalog.v1.yaml"
 require_pr_path "workflow watches authorization replay proof" "specs/authorization-replay-coverage.v1.yaml"
 require_pr_path "workflow watches cassettes" "testdata/cassettes/**"
+require_pr_path "workflow watches committed report" "replay-coverage-report.json"
+require_pr_path "workflow watches committed dashboard" "docs/public/reference/generated/replay-coverage.md"
+require_pr_path "workflow watches routing stub" "scripts/lib/test-verify-replay-coverage-gate-fake-go.sh"
 
 # Seed one missing path in the same inventory parser used above.
 seeded_inventory="$(mktemp)"
@@ -109,6 +297,47 @@ if (pr_inventory="${seeded_inventory}"; require_pr_path "seeded inputtape proof"
 	fail "missing replay path passed its PR inventory guard"
 fi
 rm -f "${seeded_inventory}"
+
+# Same seeded-negative for the committed report path: dropping it from the
+# inventory must fail the guard, proving the drift check still selects when
+# only the artifact changes.
+seeded_inventory="$(mktemp)"
+rg --invert-match --fixed-strings -- '  - replay-coverage-report.json' "${pr_inventory}" >"${seeded_inventory}"
+if (pr_inventory="${seeded_inventory}"; require_pr_path "seeded committed report" "replay-coverage-report.json" >/dev/null 2>&1); then
+	rm -f "${seeded_inventory}"
+	fail "missing committed report path passed its PR inventory guard"
+fi
+rm -f "${seeded_inventory}"
+
+# Same seeded-negative for the routing stub (#12285): dropping it from the
+# inventory must fail the guard, proving stub-only changes still select when
+# the fixture registration is present.
+seeded_inventory="$(mktemp)"
+rg --invert-match --fixed-strings -- '  - scripts/lib/test-verify-replay-coverage-gate-fake-go.sh' "${pr_inventory}" >"${seeded_inventory}"
+if (pr_inventory="${seeded_inventory}"; require_pr_path "seeded routing stub" "scripts/lib/test-verify-replay-coverage-gate-fake-go.sh" >/dev/null 2>&1); then
+	rm -f "${seeded_inventory}"
+	fail "missing routing stub path passed its PR inventory guard"
+fi
+rm -f "${seeded_inventory}"
+
+# Same seeded-negatives for the workflow push.paths registration (#12285
+# P3): dropping the stub line from push.paths — or commenting it out, which
+# the old workflow-wide needle could not see — must fail the push-layer
+# guard, proving a stub-only change still triggers the post-merge main run.
+seeded_workflow="$(mktemp)"
+rg --invert-match --fixed-strings -- 'scripts/lib/test-verify-replay-coverage-gate-fake-go.sh' "${workflow}" >"${seeded_workflow}"
+if (require_push_path "seeded workflow push stub" "scripts/lib/test-verify-replay-coverage-gate-fake-go.sh" "${seeded_workflow}" >/dev/null 2>&1); then
+	rm -f "${seeded_workflow}"
+	fail "missing workflow push stub path passed its push guard"
+fi
+rm -f "${seeded_workflow}"
+seeded_workflow="$(mktemp)"
+sed 's|^\( *\)- scripts/lib/test-verify-replay-coverage-gate-fake-go\.sh$|\1# - scripts/lib/test-verify-replay-coverage-gate-fake-go.sh|' "${workflow}" >"${seeded_workflow}"
+if (require_push_path "seeded commented-out workflow push stub" "scripts/lib/test-verify-replay-coverage-gate-fake-go.sh" "${seeded_workflow}" >/dev/null 2>&1); then
+	rm -f "${seeded_workflow}"
+	fail "commented-out workflow push stub path passed its push guard"
+fi
+rm -f "${seeded_workflow}"
 
 # The CI gate registry must agree with the workflow. The registry powers local
 # gate selection, so it must fail on the same replay coverage gaps CI rejects.
@@ -142,6 +371,9 @@ require "ci registry watches ci gate loader" "go/internal/cigates/**" "${ci_gate
 require "ci registry watches authorization catalog" "specs/authorization-catalog.v1.yaml" "${ci_gates}"
 require "ci registry watches authorization replay proof" "specs/authorization-replay-coverage.v1.yaml" "${ci_gates}"
 require "ci registry watches cassettes" "testdata/cassettes/**" "${ci_gates}"
+require "ci registry watches committed report" "replay-coverage-report.json" "${ci_gates}"
+require "ci registry watches committed dashboard" "docs/public/reference/generated/replay-coverage.md" "${ci_gates}"
+require "ci registry watches routing stub" "scripts/lib/test-verify-replay-coverage-gate-fake-go.sh" "${ci_gates}"
 require "ci registry watches depth requirements" "specs/replay-depth-requirements.v1.yaml" "${ci_gates}"
 require "ci registry watches cypher retract labels" "go/internal/storage/cypher/**" "${ci_gates}"
 require_pr_path "workflow watches depth requirements" "specs/replay-depth-requirements.v1.yaml"
