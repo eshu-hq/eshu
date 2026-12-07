@@ -118,6 +118,45 @@ gates:
       "docs/public/reference/env-registry.md": "bash scripts/generate-env-registry-doc.sh"
       "docs/public/reference/env-registry/*.md": "bash scripts/generate-env-registry-doc.sh"
 
+  - id: docs-cli-env-refs
+    name: Docs CLI and environment reference truth
+    category: exactness
+    layer: contract
+    purpose: "Rebuilds the real CLI and env registry to check docs' CLI commands and environment variables match what exists."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "docs/public/**"
+      - "go/cmd/eshu/**"
+      - "go/internal/cli/**"
+      - "go/internal/envregistry/**"
+      - "go/cmd/docs-cli-env-refs/**"
+      - "scripts/verify-docs-cli-env-refs.sh"
+      - "scripts/test-verify-docs-cli-env-refs.sh"
+      - "scripts/lib/test-verify-docs-cli-env-refs-segment-cases.sh"
+      - "scripts/docs-cli-env-refs-baseline.txt"
+      - "scripts/docs-cli-env-refs-ceiling.txt"
+      - "specs/ci-gates.v1.yaml"
+      - "specs/ci-gates.d/**"
+      - ".github/workflows/static-contract-gates.yml"
+    # Keep the self-test fail-closed: it rebuilds the real CLI/checker and
+    # regenerates the committed baseline, beyond the primary check's coverage.
+    local:
+      command: "bash scripts/verify-docs-cli-env-refs.sh"
+      test_command: "bash scripts/test-verify-docs-cli-env-refs.sh"
+      # #7111 F5: promoted from deferred. #7048 reached CI with an unregistered
+      # env var this gate catches. Measured alone: 34.9s on a cold worktree
+      # (the gate keeps its own .gocache-docs-cli-env-refs-* caches) and 7.2s
+      # warm. The 62s median the old deferral cited was measured inside full
+      # `make pre-pr` runs.
+      pre_push: floor
+    ci:
+      workflow: static-contract-gates.yml
+      job: "Product Contract Gates"
+    requirements:
+      - go
+    ci_only_reason: ""
+
   # ─── RACE ──────────────────────────────────────────────────────────────────
 
   - id: race-graph-writes

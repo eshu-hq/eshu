@@ -106,7 +106,7 @@ results are derived from the inputs rather than written by hand. See
 - `frontend-console-checks` (blocking): Typechecks, unit-tests, and builds the admin console, including its JS bundle-size budget checks.
 - `go-test-race` (blocking): Runs the replay and scheduling test packages under Go's race detector to catch data races.
 
-### Contract: Do declared or generated artifacts match the code? (50 gates)
+### Contract: Do declared or generated artifacts match the code? (51 gates)
 
 - `openapi-surface` (blocking): Fails when a registered HTTP route has no matching OpenAPI fragment, or vice versa.
 - `route-coverage` (blocking): Fails when a new HTTP route in go/internal/query or go/cmd/eshu-local-api has no test that references its handler.
@@ -136,6 +136,7 @@ results are derived from the inputs rather than written by hand. See
 - `telemetry-coverage` (blocking): Fails when OTEL instrumentation in code doesn't match what the telemetry-coverage doc claims is instrumented.
 - `operator-dashboard` (blocking): Fails when the committed operator Grafana dashboard JSON no longer matches what the generator template would produce.
 - `env-registry-doc` (blocking): Fails when the environment-variable reference doc is out of date with the actual env registry in code.
+- `docs-cli-env-refs` (blocking): Rebuilds the real CLI and env registry to check docs' CLI commands and environment variables match what exists.
 - `live-backend-static-mirror` (blocking): Validates the live-test ledger and the generated readiness registration against the live tests under go/ and probes the live-backend runner without Docker.
 - `replay-coverage-gate` (blocking): Checks that every surface Eshu claims to support has a recorded, non-stale replay scenario in the coverage manifest.
 - `ifa-contract-layer` (blocking): Runs the Ifá contract-layer test suite, verifying the Odù catalog, coverage manifest, and reducer code stay in lockstep.
@@ -262,6 +263,7 @@ results are derived from the inputs rather than written by hand. See
 | `telemetry-coverage` | Verify Telemetry Coverage | telemetry | pre-pr | true | `bash scripts/verify-telemetry-coverage.sh`<br>then self-test: `bash scripts/test-verify-telemetry-coverage.sh` | static-contract-gates.yml / Product Contract Gates | 15 path(s): go/internal/**, go/cmd/**, docs/internal/observability/telemetry-coverage.md, … |
 | `operator-dashboard` | Generate Operator Dashboard | telemetry | pre-pr | true | `bash scripts/generate-operator-dashboard.sh`<br>then self-test: `bash scripts/test-generate-operator-dashboard.sh` | static-contract-gates.yml / Product Contract Gates | 11 path(s): go/internal/query/**, go/internal/mcp/**, docs/public/observability/**, … |
 | `env-registry-doc` | Generate Environment Variable Registry Reference | exactness | pre-pr | true | `bash scripts/verify-env-registry-doc.sh`<br>then self-test: `bash scripts/test-generate-env-registry-doc.sh` | static-contract-gates.yml / Product Contract Gates | 7 path(s): go/internal/envregistry/**, docs/public/reference/env-registry.md, docs/public/reference/env-registry/**, … |
+| `docs-cli-env-refs` | Docs CLI and environment reference truth | exactness | pre-pr | true | `bash scripts/verify-docs-cli-env-refs.sh`<br>then self-test: `bash scripts/test-verify-docs-cli-env-refs.sh` | static-contract-gates.yml / Product Contract Gates | 13 path(s): docs/public/**, go/cmd/eshu/**, go/internal/cli/**, … |
 | `race-graph-writes` | Race detector — graph writes | race | pre-pr | true | `cd go && go test -race -count=1 -timeout 600s ./cmd/ingester/... ./cmd/projector/... ./internal/storage/cypher/... ./internal/storage/nornicdb/... ./internal/reducer/... ./internal/projector/... ./internal/correlation/... ./internal/content/shape/... ./internal/relationships/...` | race-graph-writes.yml / race | 11 path(s): go/cmd/ingester/**, go/cmd/projector/**, go/internal/storage/cypher/**, … |
 | `docs-catalog-metadata` | Docs catalog metadata | exactness | pre-pr | true | `bash scripts/verify-docs-catalog.sh`<br>then self-test: `bash scripts/test-verify-docs-catalog.sh` | test.yml / docs-helm-hygiene | 6 path(s): docs/public/**, docs/mkdocs.yml, scripts/verify-docs-catalog.sh, … |
 | `required-doc-sections` | Required hand-written doc sections | docs | pre-pr | true | `bash scripts/verify-required-doc-sections.sh`<br>then self-test: `bash scripts/test-verify-required-doc-sections.sh` | test.yml / docs-helm-hygiene | 6 path(s): docs/public/**, scripts/required-doc-sections.txt, scripts/verify-required-doc-sections.sh, … |

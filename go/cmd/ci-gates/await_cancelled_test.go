@@ -25,7 +25,10 @@ import (
 // by the cigates fixture tests.
 
 // cancelledTranscriptChecks reproduces the eleven-gate rollup from the #6189
-// report: every selected blocking gate CANCELLED, none FAILURE.
+// report: every selected blocking gate CANCELLED, none FAILURE. The
+// workflow/job strings are opaque classifier labels, not live CI assertions;
+// the docs-cli-env-refs row tracks its restored CI job (#12118) while the
+// remaining rows keep the historical report shape.
 func cancelledTranscriptChecks() ([]resolvedRequiredGate, []checkRollup) {
 	rows := []struct{ workflow, job, gate string }{
 		{"Static Contract Gates", "Verify route coverage gate", "route-coverage"},
@@ -34,7 +37,7 @@ func cancelledTranscriptChecks() ([]resolvedRequiredGate, []checkRollup) {
 		{"Static Contract Gates", "Verify generate-operator-dashboard gate", "operator-dashboard"},
 		{"Build Test", "docs-helm-hygiene", "docs-catalog-metadata"},
 		{"Static Contract Gates", "Verify docs-refs gate", "docs-refs"},
-		{"Static Contract Gates", "Verify docs CLI/env refs gate", "docs-cli-env-refs"},
+		{"Static Contract Gates", "Product Contract Gates", "docs-cli-env-refs"},
 		{"Static Contract Gates", "Verify query-doc-commit-refs gate", "query-doc-commit-refs"},
 		{"Static Contract Gates", "Verify doc-citations gate", "doc-citations"},
 		{"Static Contract Gates", "Verify measurement-citations gate", "measurement-citations"},
