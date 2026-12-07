@@ -343,7 +343,7 @@ added), unchanged admin/reader grant manifests, and 0 new third-party modules:
   `in_progress` ledger keys, and `eshu_dp_admin_replay_ledger_outcomes_total`
   across all eight ledger-backed admin operations.
 
-### `v0.9.6` additions
+## v0.9.6 (re-pin)
 
 Parent re-pin to main commit `097414b9d2f8`
 (`v0.0.0-20261207000314-097414b9d2f8`), keeping the exact 195 exported names,
@@ -357,9 +357,9 @@ admin/reader grant manifests, and 0 new third-party modules:
   reader roles.
 - **Migration ledger (`456 -> 465` rows, +9):** embeds migrations `400`, `401`,
   and `434`–`440`. A database behind `097414b9d2f8` probes
-  `AdminMutationSchemaIncompatible` (`FindingMigrationMissing`), so any host
-  moving to `go/coreserve/v0.9.6` must migrate core's database to `097414b9d2f8`
-  before or alongside booting `v0.9.6`.
+  `AdminMutationSchemaIncompatible` (`AdminMutationFindingMigrationMissing`), so
+  any host moving to `go/coreserve/v0.9.6` must migrate core's database to
+  `097414b9d2f8` before or alongside booting `v0.9.6`.
 
 ## Versioning
 

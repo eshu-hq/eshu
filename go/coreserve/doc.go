@@ -444,8 +444,10 @@
 // parent require pins the pseudo-version
 // v0.0.0-20261207000314-097414b9d2f8 (main commit 097414b9d2f8, v0.9.6),
 // supplying all exported mounts, builders, readers, Ask/CLI-support/service-intel
-// seams, ScopedTokenDeps.HTTPClient, the complete 297-column probe shape table
-// for CodeFlowReadGrants and CodeContentReadGrants (#12261), and 465 migration
+// seams, ScopedTokenDeps.HTTPClient (DB and HTTPClient required when
+// ESHU_AUTH_RESOURCE_URI is set; nil fails closed at startup without
+// http.DefaultClient), the 297-column probe shape table for
+// CodeFlowReadGrants and CodeContentReadGrants (#12261), and 465 migration
 // ledger rows (+9 over v0.9.5: 400, 401, 434-440; a database behind
 // 097414b9d2f8 probes AdminMutationSchemaIncompatible, so core must migrate to
 // 097414b9d2f8 before or alongside booting v0.9.6). No parent go/v* tag is ever
