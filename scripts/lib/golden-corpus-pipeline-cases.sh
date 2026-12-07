@@ -164,6 +164,7 @@ bash "${repo_root}/scripts/lib/test-golden-corpus-metrics-source.sh" || fail "me
 bash "${repo_root}/scripts/lib/test-golden-corpus-vulnerability-readiness-fixture.sh" || fail "vulnerability-readiness fixture helper tests failed"
 bash "${repo_root}/scripts/lib/test-golden-corpus-relationship-evidence.sh" || fail "relationship evidence helper tests failed"
 bash "${repo_root}/scripts/lib/test-golden-corpus-aggregate-counts.sh" || fail "aggregate count helper tests failed"
+bash "${repo_root}/scripts/lib/test-golden-corpus-suppression-sequencing.sh" || fail "suppression sequencing helper tests failed"
 unset aggregate_counts_lib relationship_evidence_lib
 require "projector drain" "eshu-projector"
 require "reducer drain" "eshu-reducer"
