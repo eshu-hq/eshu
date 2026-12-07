@@ -18,10 +18,14 @@ import (
 
 // touchCountingDB is a non-nil ExecQueryer that records every call. A
 // nil-keyring adapter must fail before touching it, so any recorded call is
-// a fail-closed violation.
+// a fail-closed violation. It also implements Beginner: the write path seals
+// before it opens a transaction, so Begin is the first database interaction
+// a regressed seal-after-begin ordering would reach, and the untouched
+// assertions below must observe it.
 type touchCountingDB struct {
 	queries []string
 	execs   []string
+	begins  int
 }
 
 func (f *touchCountingDB) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
@@ -34,12 +38,40 @@ func (f *touchCountingDB) ExecContext(_ context.Context, query string, _ ...any)
 	return nil, errors.New("touchCountingDB: unexpected exec")
 }
 
+func (f *touchCountingDB) Begin(_ context.Context) (db.Transaction, error) {
+	f.begins++
+	return &touchCountingTx{parent: f}, nil
+}
+
+// touchCountingTx is the counted transaction handed out by
+// touchCountingDB.Begin. Statements run against it count toward the parent,
+// so any seal-after-begin regression surfaces in the untouched assertions.
+type touchCountingTx struct {
+	parent *touchCountingDB
+}
+
+func (tx *touchCountingTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	return tx.parent.QueryContext(ctx, query, args...)
+}
+
+func (tx *touchCountingTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return tx.parent.ExecContext(ctx, query, args...)
+}
+
+func (tx *touchCountingTx) Commit() error {
+	return errors.New("touchCountingDB: unexpected commit")
+}
+
+func (tx *touchCountingTx) Rollback() error {
+	return nil
+}
+
 // TestNilKeyringProviderConfigWriteFailsClosed proves a provider-config
 // secret write with no DEK fails closed without panicking and without
 // touching the database. The seal-first ordering it pins lives in the
 // store (sealProviderSecret returns ErrProviderSecretKeyringUnavailable
 // before any transaction; see
-// TestCreateProviderConfig_FailsClosedWithoutKeyring-adjacent pins in
+// TestCreateProviderConfigWithoutKeyringFailsClosed in
 // go/internal/storage/postgres/identity_provider_config_writes_test.go);
 // this test pins that the core/auth adapter surfaces it as the query-layer
 // keyring-unavailable error.
@@ -61,8 +93,8 @@ func TestNilKeyringProviderConfigWriteFailsClosed(t *testing.T) {
 	if !errors.Is(err, query.ErrAdminProviderConfigKeyringUnavailable) {
 		t.Fatalf("CreateProviderConfig without DEK err = %v, want ErrAdminProviderConfigKeyringUnavailable", err)
 	}
-	if len(touched.queries)+len(touched.execs) != 0 {
-		t.Fatalf("database touched without DEK: queries=%v execs=%v", touched.queries, touched.execs)
+	if len(touched.queries)+len(touched.execs)+touched.begins != 0 {
+		t.Fatalf("database touched without DEK: queries=%v execs=%v begins=%d", touched.queries, touched.execs, touched.begins)
 	}
 }
 
@@ -86,8 +118,8 @@ func TestNilKeyringTOTPEnrollmentFailsClosed(t *testing.T) {
 	if !errors.Is(err, pgstatus.ErrLocalIdentityTOTPKeyringUnavailable) {
 		t.Fatalf("BeginLocalIdentityTOTPEnrollment without DEK err = %v, want ErrLocalIdentityTOTPKeyringUnavailable", err)
 	}
-	if len(touched.queries)+len(touched.execs) != 0 {
-		t.Fatalf("database touched without DEK: queries=%v execs=%v", touched.queries, touched.execs)
+	if len(touched.queries)+len(touched.execs)+touched.begins != 0 {
+		t.Fatalf("database touched without DEK: queries=%v execs=%v begins=%d", touched.queries, touched.execs, touched.begins)
 	}
 }
 

@@ -27,7 +27,7 @@ func resolveProviderKeyring(
 	if err != nil {
 		if isKeyNotConfigured(err) {
 			logger.Info(
-				"provider secret encryption key not configured; provider-config secret writes fail closed",
+				"provider secret encryption key not configured; provider-config secret writes and DB-backed OIDC/GitHub/SAML provider login fail closed",
 				telemetry.EventAttr("auth.provider_config.keyring_unconfigured"),
 			)
 			return nil, nil

@@ -56,6 +56,10 @@ It lives outside `internal/query` because
   logs `auth.provider_config.keyring_unconfigured`, so every mode starts.
   Provider-config secret writes, TOTP enrollment, and setup-credential
   verification fail closed at request time until a DEK is configured.
+  DB-backed OIDC/GitHub/SAML provider login cannot resolve sealed provider
+  secrets without the DEK and is disabled (one
+  `auth.<family>.db_providers.keyring_unconfigured` warning per wired login
+  path); env-file providers are unaffected.
 - Malformed DEK (bad base64, short key, unreadable or set-but-empty file):
   `BuildWiring` fails with `configure provider secret keyring` in every
   mode. The DEK variables are documented in `internal/secretcrypto`.

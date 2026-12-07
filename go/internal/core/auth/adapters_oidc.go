@@ -164,6 +164,14 @@ func newCoreOIDCLoginHandler(
 	var serviceOptions []oidclogin.Option
 	if resolver := newCoreOIDCDBProviderResolver(database, providerSecretKeyring); resolver != nil {
 		serviceOptions = append(serviceOptions, oidclogin.WithDBProviderResolver(resolver))
+	} else if providerSecretKeyring == nil && logger != nil {
+		// The enablement gates above already returned for unwired login, so
+		// this Warn fires only when OIDC login is being wired: without a DEK
+		// no sealed DB provider secret can ever open.
+		logger.Warn(
+			"oidc login db-backed providers disabled: provider secret encryption key not configured; env-file providers are unaffected",
+			telemetry.EventAttr("auth.oidc.db_providers.keyring_unconfigured"),
+		)
 	}
 	service := oidclogin.NewService(
 		config,

@@ -177,6 +177,14 @@ func newCoreGitHubLoginHandler(
 	var serviceOptions []githublogin.Option
 	if resolver := newCoreGitHubDBProviderResolver(database, providerSecretKeyring); resolver != nil {
 		serviceOptions = append(serviceOptions, githublogin.WithDBProviderResolver(resolver))
+	} else if providerSecretKeyring == nil && logger != nil {
+		// The enablement gates above already returned for unwired login, so
+		// this Warn fires only when GitHub login is being wired: without a
+		// DEK no sealed DB provider secret can ever open.
+		logger.Warn(
+			"github login db-backed providers disabled: provider secret encryption key not configured; env-file providers are unaffected",
+			telemetry.EventAttr("auth.github.db_providers.keyring_unconfigured"),
+		)
 	}
 	service := githublogin.NewService(
 		config,

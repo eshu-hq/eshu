@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -67,6 +68,7 @@ func newCoreSAMLHandler(
 	sessions query.BrowserSessionStore,
 	cookieSecureMode query.CookieSecureMode,
 	providerSecretKeyring *secretcrypto.Keyring,
+	logger *slog.Logger,
 ) (*query.SAMLHandler, error) {
 	if EnvOrEmpty(getenv, coreEnvSAMLProvidersJSON) == "" {
 		return nil, nil
@@ -77,12 +79,22 @@ func newCoreSAMLHandler(
 	if sessions == nil {
 		return nil, errors.New("browser sessions are required when SAML providers are configured")
 	}
+	dbProviders := newCoreSAMLDBProviderResolver(rawDB, providerSecretKeyring)
+	if dbProviders == nil && providerSecretKeyring == nil && logger != nil {
+		// ESHU_SAML_PROVIDERS_JSON is set, so SAML login is being wired: name
+		// that DB-backed providers cannot resolve sealed secrets without the
+		// DEK. Env-file providers are unaffected.
+		logger.Warn(
+			"saml db-backed providers disabled: provider secret encryption key not configured; env-file providers are unaffected",
+			telemetry.EventAttr("auth.saml.db_providers.keyring_unconfigured"),
+		)
+	}
 	samlDB := InstrumentedDB(rawDB, instruments, "saml_sso")
 	store, err := newCorePostgresSAMLStore(
 		pgstatus.NewSAMLSSOStore(samlDB),
 		pgstatus.NewIdentitySubjectStore(samlDB),
 		getenv,
-		newCoreSAMLDBProviderResolver(rawDB, providerSecretKeyring),
+		dbProviders,
 	)
 	if err != nil {
 		return nil, err

@@ -214,7 +214,7 @@ func BuildWiring(deps Deps) (*query.CoreAuthWiring, error) {
 		samlSessions = sessionAdapter
 	}
 	samlHandler, err := newCoreSAMLHandler(
-		rawDB, instruments, getenv, samlSessions, cookieSecureMode, keyring,
+		rawDB, instruments, getenv, samlSessions, cookieSecureMode, keyring, logger,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("configure saml sso: %w", err)
