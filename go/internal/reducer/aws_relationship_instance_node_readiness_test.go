@@ -418,3 +418,42 @@ func TestBatchDetectsBareInstanceIDEndpoint(t *testing.T) {
 		t.Fatal("bare instance-id endpoint with live EC2 inventory does not wait on the instance-node phase; the edge races the node commit")
 	}
 }
+
+func TestBatchIgnoresELBv2AndASGEC2TargetsWithoutLiveInventory(t *testing.T) {
+	t.Parallel()
+
+	elbv2Targets := awsRelationshipEnvelope(map[string]any{
+		"account_id":         "123456789012",
+		"region":             "us-east-1",
+		"relationship_type":  "elbv2_target_group_targets_instance",
+		"source_resource_id": "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/tg/1",
+		"source_arn":         "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/tg/1",
+		"target_resource_id": "i-0abc123def4567890",
+		"target_arn":         "arn:aws:ec2:us-east-1:123456789012:instance/i-0abc123def4567890",
+		"target_type":        "aws_ec2_instance",
+	})
+	asgContains := awsRelationshipEnvelope(map[string]any{
+		"account_id":         "123456789012",
+		"region":             "us-east-1",
+		"relationship_type":  "autoscaling_group_contains_instance",
+		"source_resource_id": "arn:aws:autoscaling:us-east-1:123456789012:autoScalingGroup:1:autoScalingGroupName/web",
+		"source_arn":         "arn:aws:autoscaling:us-east-1:123456789012:autoScalingGroup:1:autoScalingGroupName/web",
+		"target_resource_id": "i-0abc123def4567890",
+		"target_arn":         "arn:aws:ec2:us-east-1:123456789012:instance/i-0abc123def4567890",
+		"target_type":        "aws_ec2_instance",
+	})
+
+	for _, rel := range []facts.Envelope{elbv2Targets, asgContains} {
+		if batchNeedsEC2InstanceNodes(nil, []facts.Envelope{rel}) {
+			t.Fatalf("split-slice or ghost EC2 target %v must not require local ec2_instance_node_materialization without live EC2 inventory", rel.Payload["relationship_type"])
+		}
+		reaped := liveEC2InstanceResourceEnvelope()
+		reaped.IsTombstone = true
+		if batchNeedsEC2InstanceNodes([]facts.Envelope{reaped}, []facts.Envelope{rel}) {
+			t.Fatalf("tombstoned EC2 inventory with %v must not require ec2_instance_node_materialization", rel.Payload["relationship_type"])
+		}
+		if !batchNeedsEC2InstanceNodes([]facts.Envelope{liveEC2InstanceResourceEnvelope()}, []facts.Envelope{rel}) {
+			t.Fatalf("live local EC2 inventory with %v must still wait on ec2_instance_node_materialization", rel.Payload["relationship_type"])
+		}
+	}
+}

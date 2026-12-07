@@ -7,10 +7,15 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
+	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -72,16 +77,32 @@ type IndirectExposureInput struct {
 // IndirectExposureResult holds deterministic edge and node rows derived from
 // IndirectExposureInput.
 type IndirectExposureResult struct {
-	EdgeRows            []map[string]any
-	NodeRows            []map[string]any
-	BypassRiskCount     int
-	UnresolvedTargets   int
-	TargetsEC2Instances bool
-	Quarantined         []factdecode.QuarantinedFact
+	EdgeRows                []map[string]any
+	NodeRows                []map[string]any
+	BypassRiskCount         int
+	UnresolvedTargets       int
+	SkippedUnhealthyTargets int
+	TargetsEC2Instances     bool
+	Quarantined             []factdecode.QuarantinedFact
 }
 
-// ExtractIndirectExposureFromMixed filters EC2 posture envelopes out of the
-// loaded batch and delegates to ExtractIndirectExposureRows.
+// HasLiveEC2InstancePosture reports whether the batch contains at least one
+// non-tombstoned, decodable ec2_instance_posture fact belonging to this scope.
+func HasLiveEC2InstancePosture(envelopes []facts.Envelope) bool {
+	for _, env := range envelopes {
+		if env.FactKind != cloud.EC2InstancePostureFactKind || env.IsTombstone {
+			continue
+		}
+		if _, err := schemadecode.DecodeEC2InstancePosture(env); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// ExtractIndirectExposureFromMixed filters EC2 posture and Cloudflare WAF
+// ruleset envelopes out of the loaded batch and delegates to
+// ExtractIndirectExposureRows.
 func ExtractIndirectExposureFromMixed(
 	scopeID string,
 	generationID string,
@@ -91,9 +112,13 @@ func ExtractIndirectExposureFromMixed(
 	allEnvelopes []facts.Envelope,
 ) (IndirectExposureResult, error) {
 	var postures []facts.Envelope
+	var cloudflare []facts.Envelope
 	for _, env := range allEnvelopes {
-		if env.FactKind == cloud.EC2InstancePostureFactKind {
+		switch env.FactKind {
+		case cloud.EC2InstancePostureFactKind:
 			postures = append(postures, env)
+		case factschema.FactKindCloudflareWAFRuleset:
+			cloudflare = append(cloudflare, env)
 		}
 	}
 	return ExtractIndirectExposureRows(IndirectExposureInput{
@@ -103,7 +128,128 @@ func ExtractIndirectExposureFromMixed(
 		SiblingResources:      siblingResources,
 		RelationshipEnvelopes: relationshipEnvelopes,
 		EC2PostureEnvelopes:   postures,
+		CloudflareEnvelopes:   cloudflare,
 	})
+}
+
+// ExtractIndirectExposureWithCrossScope augments Phase 2 indirect exposure inputs
+// with optional cross-region aws-global CloudFront/WAFv2 targets and active
+// Cloudflare WAF rulesets resolved from crossScopeTargets when implemented.
+func ExtractIndirectExposureWithCrossScope(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	resourceEnvelopes []facts.Envelope,
+	siblingResources []facts.Envelope,
+	relationshipEnvelopes []facts.Envelope,
+	allEnvelopes []facts.Envelope,
+	crossScopeTargets any,
+) (IndirectExposureResult, error) {
+	mergedSiblings := siblingResources
+	mergedRels := relationshipEnvelopes
+	mergedAll := allEnvelopes
+
+	if loader, ok := crossScopeTargets.(cloudjoin.GlobalExposureTargetLoader); ok &&
+		batchNeedsGlobalExposureTargets(resourceEnvelopes, siblingResources) {
+		if accountID, _, _, parsed := cloudjoin.ParseAWSScopeID(scopeID); parsed {
+			globalEnvs, err := loader.LoadGlobalExposureTargets(ctx, accountID, scopeID)
+			if err != nil {
+				return IndirectExposureResult{}, fmt.Errorf("load global indirect exposure targets: %w", err)
+			}
+			if len(globalEnvs) > 0 {
+				mergedSiblings = append([]facts.Envelope(nil), siblingResources...)
+				mergedRels = append([]facts.Envelope(nil), relationshipEnvelopes...)
+				for _, env := range globalEnvs {
+					switch env.FactKind {
+					case cloud.AWSResourceFactKind:
+						mergedSiblings = append(mergedSiblings, env)
+					case cloud.AWSRelationshipFactKind:
+						mergedRels = append(mergedRels, env)
+					}
+				}
+			}
+		}
+	}
+
+	if cfLoader, ok := crossScopeTargets.(cloudjoin.CloudflareWAFLoader); ok &&
+		hasCloudFrontDistribution(resourceEnvelopes, mergedSiblings) {
+		cfEnvs, err := cfLoader.LoadCloudflareWAFRulesets(ctx)
+		if err != nil {
+			return IndirectExposureResult{}, fmt.Errorf("load cloudflare waf rulesets: %w", err)
+		}
+		if len(cfEnvs) > 0 {
+			seen := make(map[string]struct{}, len(allEnvelopes))
+			mergedAll = append(make([]facts.Envelope, 0, len(allEnvelopes)+len(cfEnvs)), allEnvelopes...)
+			for _, env := range allEnvelopes {
+				if env.FactID != "" {
+					seen[env.FactID] = struct{}{}
+				}
+			}
+			for _, env := range cfEnvs {
+				if env.FactID != "" {
+					if _, dup := seen[env.FactID]; dup {
+						continue
+					}
+					seen[env.FactID] = struct{}{}
+				}
+				mergedAll = append(mergedAll, env)
+			}
+		}
+	}
+
+	return ExtractIndirectExposureFromMixed(
+		scopeID, generationID, resourceEnvelopes, mergedSiblings, mergedRels, mergedAll,
+	)
+}
+
+func batchNeedsGlobalExposureTargets(resourceEnvelopes, siblingResources []facts.Envelope) bool {
+	for _, list := range [][]facts.Envelope{resourceEnvelopes, siblingResources} {
+		for _, env := range list {
+			if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
+				continue
+			}
+			res, err := schemadecode.DecodeAWSResource(env)
+			if err != nil {
+				continue
+			}
+			if len(res.CorrelationAnchors) > 0 {
+				return true
+			}
+			switch strings.TrimSpace(res.ResourceType) {
+			case awsv1.ResourceTypeELBv2LoadBalancer,
+				awsv1.ResourceTypeELBv2Listener,
+				awsv1.ResourceTypeELBv2TargetGroup,
+				awsv1.ResourceTypeAutoScalingGroup,
+				awsv1.ResourceTypeWAFv2WebACL,
+				"aws_cloudfront_distribution",
+				"aws_apigateway_rest_api",
+				"aws_apigatewayv2_api",
+				"aws_apigatewayv2_route",
+				"aws_apigatewayv2_integration",
+				"aws_apigatewayv2_vpc_link":
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasCloudFrontDistribution(resourceEnvelopes, siblingResources []facts.Envelope) bool {
+	for _, list := range [][]facts.Envelope{resourceEnvelopes, siblingResources} {
+		for _, env := range list {
+			if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
+				continue
+			}
+			res, err := schemadecode.DecodeAWSResource(env)
+			if err != nil {
+				continue
+			}
+			if strings.TrimSpace(res.ResourceType) == "aws_cloudfront_distribution" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // CommitIndirectExposure retracts prior-generation indirect exposure state (when
@@ -146,6 +292,7 @@ func CommitIndirectExposure(
 		slog.Int("node_count", len(result.NodeRows)),
 		slog.Int("bypass_risk_count", result.BypassRiskCount),
 		slog.Int("unresolved_target_count", result.UnresolvedTargets),
+		slog.Int("skipped_unhealthy_target_count", result.SkippedUnhealthyTargets),
 		slog.Bool("skip_retract", skipRetract),
 	)
 	return nil

@@ -82,3 +82,16 @@ type SiblingTargetLoader interface {
 type SiblingScopeLister interface {
 	ListSiblingScopes(ctx context.Context, accountID, region, excludeScopeID string) ([]SiblingTargetScope, error)
 }
+
+// GlobalExposureTargetLoader loads committed aws-global CloudFront and WAFv2
+// facts for the requested AWS account so regional ALBs/APIGWs join cross-region
+// distributions during Phase 2 indirect exposure evaluation.
+type GlobalExposureTargetLoader interface {
+	LoadGlobalExposureTargets(ctx context.Context, accountID, excludeScopeID string) ([]facts.Envelope, error)
+}
+
+// CloudflareWAFLoader loads active cloudflare_waf_ruleset facts so aliased
+// CloudFront distributions evaluate edge Cloudflare WAF posture at runtime.
+type CloudflareWAFLoader interface {
+	LoadCloudflareWAFRulesets(ctx context.Context) ([]facts.Envelope, error)
+}

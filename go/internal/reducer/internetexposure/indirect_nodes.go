@@ -14,24 +14,25 @@ import (
 func (t *indirectTopology) collectNonInternetBackends() (internal map[string]string, unknownLB map[string]string) {
 	internal = make(map[string]string)
 	unknownLB = make(map[string]string)
-	for lbUID, lb := range t.lbs {
+	for _, lbUID := range sortedStringKeys(t.lbs) {
+		lb := t.lbs[lbUID]
 		if lb.internet {
 			continue
 		}
-		for _, lisUID := range t.listenersByLB[lbUID] {
+		for _, lisUID := range sortedUniqueStrings(t.listenersByLB[lbUID]) {
 			var routes []indirectRouteHop
 			routes = append(routes, t.routesByListener[lisUID]...)
-			for _, ruleUID := range t.rulesByListener[lisUID] {
+			for _, ruleUID := range sortedUniqueStrings(t.rulesByListener[lisUID]) {
 				routes = append(routes, t.routesByRule[ruleUID]...)
 			}
 			for _, route := range routes {
 				for _, bh := range t.tgBackends(route.tgUID) {
 					if lb.unknown {
-						if _, ok := unknownLB[bh.backendUID]; !ok {
+						if existing, ok := unknownLB[bh.backendUID]; !ok || lbUID < existing {
 							unknownLB[bh.backendUID] = lbUID
 						}
 					} else if lb.internal {
-						internal[bh.backendUID] = t.wafPostureFor(lbUID)
+						internal[bh.backendUID] = mergeWAFPosture(internal[bh.backendUID], t.wafPostureFor(lbUID))
 					}
 				}
 			}

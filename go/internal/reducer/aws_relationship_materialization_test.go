@@ -945,3 +945,284 @@ func TestAWSRelationshipMaterializationIndirectExposurePhase2AndEC2Readiness(t *
 		}
 	})
 }
+
+type globalAndCloudflareStubLoader struct {
+	*stubAWSSiblingTargetLoader
+	globalEnvs []facts.Envelope
+	globalErr  error
+	cfWAFEnvs  []facts.Envelope
+	cfWAFErr   error
+}
+
+func (g *globalAndCloudflareStubLoader) LoadGlobalExposureTargets(_ context.Context, _, _ string) ([]facts.Envelope, error) {
+	if g.globalErr != nil {
+		return nil, g.globalErr
+	}
+	return g.globalEnvs, nil
+}
+
+func (g *globalAndCloudflareStubLoader) LoadCloudflareWAFRulesets(_ context.Context) ([]facts.Envelope, error) {
+	if g.cfWAFErr != nil {
+		return nil, g.cfWAFErr
+	}
+	return g.cfWAFEnvs, nil
+}
+
+func TestAWSRelationshipMaterializationSplitSliceELBv2AndGhostTargetsDoNotDeadlock(t *testing.T) {
+	t.Parallel()
+
+	const (
+		acct       = "111122223333"
+		region     = "us-east-1"
+		elbv2Scope = "aws:111122223333:us-east-1:elbv2"
+		ec2Scope   = "aws:111122223333:us-east-1:ec2"
+		albARN     = "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/split-alb/1"
+		lisARN     = "arn:aws:elasticloadbalancing:us-east-1:111122223333:listener/app/split-alb/1/l1"
+		tgARN      = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/split-tg/1"
+	)
+
+	scopedRes := func(scopeID, factID, resType, resID, arn string, attrs map[string]any) facts.Envelope {
+		env := facts.Envelope{
+			FactID: factID, ScopeID: scopeID, GenerationID: "gen-1", FactKind: "aws_resource", SchemaVersion: "1.0.0",
+			Payload: map[string]any{
+				"account_id": acct, "region": region, "resource_type": resType,
+				"resource_id": resID, "arn": arn,
+			},
+		}
+		if attrs != nil {
+			env.Payload["attributes"] = attrs
+		}
+		return env
+	}
+	scopedRel := func(relType, srcID, srcARN, dstID, dstARN, dstType string) facts.Envelope {
+		env := awsRelationshipEnvelope(map[string]any{
+			"account_id": acct, "region": region, "relationship_type": relType,
+			"source_resource_id": srcID, "source_arn": srcARN,
+			"target_resource_id": dstID, "target_arn": dstARN, "target_type": dstType,
+		})
+		env.ScopeID = elbv2Scope
+		return env
+	}
+
+	elbv2Envs := []facts.Envelope{
+		scopedRes(elbv2Scope, "f-alb", "aws_elbv2_load_balancer", albARN, albARN, map[string]any{"scheme": "internet-facing", "type": "application"}),
+		scopedRes(elbv2Scope, "f-lis", "aws_elbv2_listener", lisARN, lisARN, map[string]any{"port": 443, "protocol": "HTTPS"}),
+		scopedRes(elbv2Scope, "f-tg", "aws_elbv2_target_group", tgARN, tgARN, nil),
+		scopedRel("elbv2_load_balancer_has_listener", albARN, albARN, lisARN, lisARN, "aws_elbv2_listener"),
+		scopedRel("elbv2_listener_routes_to_target_group", lisARN, lisARN, tgARN, tgARN, "aws_elbv2_target_group"),
+		scopedRel("elbv2_target_group_targets_instance", tgARN, tgARN, "i-sib01", "arn:aws:ec2:us-east-1:111122223333:instance/i-sib01", "aws_ec2_instance"),
+	}
+
+	neverLocalEC2Ready := func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+		if key.Keyspace == gpphase.KeyspaceCloudResourceUID && key.AcceptanceUnitID == "ec2_instance_node_materialization:"+elbv2Scope {
+			return false, false
+		}
+		return true, true
+	}
+
+	t.Run("split-slice elbv2 referencing sibling ec2 does not wait on local ec2_instance_node_materialization", func(t *testing.T) {
+		t.Parallel()
+		siblingEC2 := scopedRes(ec2Scope, "f-sib-ec2", "aws_ec2_instance", "i-sib01", "arn:aws:ec2:us-east-1:111122223333:instance/i-sib01", nil)
+		edgeWriter := &recordingCloudResourceEdgeWriter{}
+		indirectWriter := &recordingIndirectExposureWriter{}
+		handler := AWSRelationshipMaterializationHandler{
+			FactLoader: &stubFactLoader{envelopes: elbv2Envs},
+			EdgeWriter: edgeWriter,
+			CrossScopeTargets: &stubAWSSiblingTargetLoader{
+				snapshot: cloudjoin.SiblingTargetSnapshot{
+					Scopes: []cloudjoin.SiblingTargetScope{{
+						ScopeID: ec2Scope, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: true,
+					}},
+					Resources: map[string][]facts.Envelope{ec2Scope: {siblingEC2}},
+				},
+			},
+			IndirectExposureWriter: indirectWriter,
+			ReadinessLookup:        neverLocalEC2Ready,
+		}
+		intent := awsRelationshipIntent()
+		intent.ScopeID = elbv2Scope
+		intent.EntityKeys = []string{"aws_resource_materialization:" + elbv2Scope}
+		res, err := handler.Handle(context.Background(), intent)
+		if err != nil {
+			t.Fatalf("split-slice :elbv2 must not deadlock waiting on local ec2_instance_node_materialization, got %v", err)
+		}
+		if res.Status != ResultStatusSucceeded {
+			t.Fatalf("status = %q, want succeeded", res.Status)
+		}
+		if len(indirectWriter.writtenEdges) != 1 || len(indirectWriter.writtenNodes) != 1 {
+			t.Fatalf("expected sibling EC2 indirect exposure edge+node, got edges=%+v nodes=%+v", indirectWriter.writtenEdges, indirectWriter.writtenNodes)
+		}
+	})
+
+	t.Run("ghost or terminated target instance without live local EC2 inventory does not stall", func(t *testing.T) {
+		t.Parallel()
+		ghostTG := scopedRes(elbv2Scope, "f-tg-ghost", "aws_elbv2_target_group", tgARN, tgARN, nil)
+		reapedEC2 := scopedRes(elbv2Scope, "f-ec2-dead", "aws_ec2_instance", "i-sib01", "arn:aws:ec2:us-east-1:111122223333:instance/i-sib01", nil)
+		reapedEC2.IsTombstone = true
+		ghostRel := scopedRel("elbv2_target_group_targets_instance", tgARN, tgARN, "i-sib01", "arn:aws:ec2:us-east-1:111122223333:instance/i-sib01", "aws_ec2_instance")
+		edgeWriter := &recordingCloudResourceEdgeWriter{}
+		indirectWriter := &recordingIndirectExposureWriter{}
+		handler := AWSRelationshipMaterializationHandler{
+			FactLoader:             &stubFactLoader{envelopes: []facts.Envelope{ghostTG, reapedEC2, ghostRel}},
+			EdgeWriter:             edgeWriter,
+			IndirectExposureWriter: indirectWriter,
+			ReadinessLookup:        neverLocalEC2Ready,
+		}
+		intent := awsRelationshipIntent()
+		intent.ScopeID = elbv2Scope
+		intent.EntityKeys = []string{"aws_resource_materialization:" + elbv2Scope}
+		if _, err := handler.Handle(context.Background(), intent); err != nil {
+			t.Fatalf("terminated/ghost target instance must not stall waiting on ec2_instance_node_materialization, got %v", err)
+		}
+	})
+}
+
+func TestAWSRelationshipMaterializationGlobalCloudFrontAndCloudflareWAF(t *testing.T) {
+	t.Parallel()
+
+	const (
+		acct       = "111122223333"
+		region     = "us-east-1"
+		elbv2Scope = "aws:111122223333:us-east-1:elbv2"
+		ec2Scope   = "aws:111122223333:us-east-1:ec2"
+		globalCF   = "aws:111122223333:aws-global:cloudfront"
+		albARN     = "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/cf-alb/1"
+		lisARN     = "arn:aws:elasticloadbalancing:us-east-1:111122223333:listener/app/cf-alb/1/l1"
+		tgARN      = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/cf-tg/1"
+		asgARN     = "arn:aws:autoscaling:us-east-1:111122223333:autoScalingGroup:1:autoScalingGroupName/cf-asg"
+		wafARN     = "arn:aws:wafv2:us-east-1:111122223333:regional/webacl/cf-alb-waf/w1"
+		cfARN      = "arn:aws:cloudfront::111122223333:distribution/ECFGLOBAL1"
+	)
+
+	scopedRes := func(scopeID, factID, rgn, resType, resID, arn string, attrs map[string]any) facts.Envelope {
+		env := facts.Envelope{
+			FactID: factID, ScopeID: scopeID, GenerationID: "gen-1", FactKind: "aws_resource", SchemaVersion: "1.0.0",
+			Payload: map[string]any{
+				"account_id": acct, "region": rgn, "resource_type": resType,
+				"resource_id": resID, "arn": arn,
+			},
+		}
+		if attrs != nil {
+			env.Payload["attributes"] = attrs
+		}
+		return env
+	}
+	scopedRel := func(relType, srcID, srcARN, dstID, dstARN, dstType string) facts.Envelope {
+		env := awsRelationshipEnvelope(map[string]any{
+			"account_id": acct, "region": region, "relationship_type": relType,
+			"source_resource_id": srcID, "source_arn": srcARN,
+			"target_resource_id": dstID, "target_arn": dstARN, "target_type": dstType,
+		})
+		env.ScopeID = elbv2Scope
+		return env
+	}
+
+	localEnvs := []facts.Envelope{
+		scopedRes(elbv2Scope, "f-alb", region, "aws_elbv2_load_balancer", albARN, albARN, map[string]any{
+			"scheme": "internet-facing", "type": "application", "dns_name": "cf-alb-1.us-east-1.elb.amazonaws.com",
+		}),
+		scopedRes(elbv2Scope, "f-alb-waf", region, "aws_wafv2_web_acl", wafARN, wafARN, map[string]any{
+			"scope": "REGIONAL", "has_l7_managed_rules": true,
+		}),
+		scopedRes(elbv2Scope, "f-lis", region, "aws_elbv2_listener", lisARN, lisARN, map[string]any{"port": 443, "protocol": "HTTPS"}),
+		scopedRes(elbv2Scope, "f-tg", region, "aws_elbv2_target_group", tgARN, tgARN, nil),
+		scopedRes(elbv2Scope, "f-asg", region, "aws_autoscaling_group", asgARN, asgARN, map[string]any{
+			"instance_ids": []any{"i-asgfb1"},
+		}),
+		scopedRel("wafv2_web_acl_protects_resource", wafARN, wafARN, albARN, albARN, "aws_elbv2_load_balancer"),
+		scopedRel("elbv2_load_balancer_has_listener", albARN, albARN, lisARN, lisARN, "aws_elbv2_listener"),
+		scopedRel("elbv2_listener_routes_to_target_group", lisARN, lisARN, tgARN, tgARN, "aws_elbv2_target_group"),
+		scopedRel("autoscaling_group_attached_to_target_group", asgARN, asgARN, tgARN, tgARN, "aws_elbv2_target_group"),
+	}
+
+	siblingEC2 := scopedRes(ec2Scope, "f-ec2", region, "aws_ec2_instance", "i-asgfb1", "arn:aws:ec2:us-east-1:111122223333:instance/i-asgfb1", nil)
+	globalCFDist := scopedRes(globalCF, "f-cf", "aws-global", "aws_cloudfront_distribution", cfARN, cfARN, map[string]any{
+		"enabled": true,
+		"aliases": []any{"edge.example.com"},
+		"origins": []any{map[string]any{
+			"id":                  "alb-origin",
+			"domain_name":         "cf-alb-1.us-east-1.elb.amazonaws.com",
+			"custom_header_names": []any{"X-Origin-Secret"},
+		}},
+	})
+	cfWAF := facts.Envelope{
+		FactID: "f-cf-waf", ScopeID: "cloudflare:cf-acct-1", GenerationID: "cf-gen-1",
+		FactKind: "cloudflare_waf_ruleset", SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"account_id":           "cf-acct-1",
+			"ruleset_id":           "rs-1",
+			"name":                 "CF Managed WAF",
+			"kind":                 "zone",
+			"phase":                "http_request_firewall_managed",
+			"zone_name":            "edge.example.com",
+			"enabled":              true,
+			"managed_ruleset_refs": []any{"cf_managed"},
+		},
+	}
+
+	edgeWriter := &recordingCloudResourceEdgeWriter{}
+	indirectWriter := &recordingIndirectExposureWriter{}
+	loader := &globalAndCloudflareStubLoader{
+		stubAWSSiblingTargetLoader: &stubAWSSiblingTargetLoader{
+			snapshot: cloudjoin.SiblingTargetSnapshot{
+				Scopes: []cloudjoin.SiblingTargetScope{{
+					ScopeID: ec2Scope, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: true,
+				}},
+				Resources: map[string][]facts.Envelope{ec2Scope: {siblingEC2}},
+			},
+		},
+		globalEnvs: []facts.Envelope{globalCFDist},
+		cfWAFEnvs:  []facts.Envelope{cfWAF},
+	}
+
+	handler := AWSRelationshipMaterializationHandler{
+		FactLoader:             &stubFactLoader{envelopes: localEnvs},
+		EdgeWriter:             edgeWriter,
+		CrossScopeTargets:      loader,
+		IndirectExposureWriter: indirectWriter,
+		ReadinessLookup:        readyLookup(true, true),
+	}
+	intent := awsRelationshipIntent()
+	intent.ScopeID = elbv2Scope
+	intent.EntityKeys = []string{"aws_resource_materialization:" + elbv2Scope}
+	if _, err := handler.Handle(context.Background(), intent); err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+
+	cfUID := cloudjoin.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfARN)
+	var cfEdge map[string]any
+	for _, edge := range indirectWriter.writtenEdges {
+		if edge["entry_point_uid"] == cfUID {
+			cfEdge = edge
+			break
+		}
+	}
+	if cfEdge == nil {
+		t.Fatalf("expected aws-global CloudFront EXPOSED_VIA edge across split scopes + ASG InstanceIDs fallback, got %+v", indirectWriter.writtenEdges)
+	}
+	if cfEdge["exposure_mode"] != internetexposure.ExposureModeCloudFrontOrigin ||
+		cfEdge["waf_posture"] != internetexposure.WAFPostureProtectedL7 ||
+		cfEdge["origin_bypass_risk"] != false {
+		t.Fatalf("unexpected CloudFront + Cloudflare WAF edge posture: %+v", cfEdge)
+	}
+
+	// Failing global or Cloudflare WAF loaders must propagate typed errors rather than degrading silently.
+	errGlobal := errors.New("global cloudfront store unavailable")
+	handler.CrossScopeTargets = &globalAndCloudflareStubLoader{
+		stubAWSSiblingTargetLoader: loader.stubAWSSiblingTargetLoader,
+		globalErr:                  errGlobal,
+	}
+	if _, err := handler.Handle(context.Background(), intent); !errors.Is(err, errGlobal) {
+		t.Fatalf("expected wrapped global exposure error %v, got %v", errGlobal, err)
+	}
+
+	errCF := errors.New("cloudflare waf store unavailable")
+	handler.CrossScopeTargets = &globalAndCloudflareStubLoader{
+		stubAWSSiblingTargetLoader: loader.stubAWSSiblingTargetLoader,
+		globalEnvs:                 []facts.Envelope{globalCFDist},
+		cfWAFErr:                   errCF,
+	}
+	if _, err := handler.Handle(context.Background(), intent); !errors.Is(err, errCF) {
+		t.Fatalf("expected wrapped cloudflare WAF error %v, got %v", errCF, err)
+	}
+}

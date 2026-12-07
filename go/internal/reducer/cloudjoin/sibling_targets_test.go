@@ -4,6 +4,7 @@
 package cloudjoin
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -89,5 +90,34 @@ func TestIndexTargetEnvelopesSkipsTombstonesUnconditionally(t *testing.T) {
 	uid, mode, status := admissible.ResolveTarget(tombARN, "key-deleted")
 	if status != TargetStatusUnresolved {
 		t.Fatalf("tombstoned sibling fact should remain unresolved, got uid=%q mode=%q status=%v", uid, mode, status)
+	}
+}
+
+func TestCollectSiblingTargetKeysIncludesASGInstanceIDs(t *testing.T) {
+	t.Parallel()
+
+	const (
+		acct   = "123456789012"
+		region = "us-east-1"
+		scope  = "aws:123456789012:us-east-1:autoscaling"
+		asgARN = "arn:aws:autoscaling:us-east-1:123456789012:autoScalingGroup:1:autoScalingGroupName/web"
+	)
+	asgEnv := facts.Envelope{
+		FactID: "f-asg", ScopeID: scope, GenerationID: "gen-1",
+		FactKind: cloud.AWSResourceFactKind, SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"account_id":    acct,
+			"region":        region,
+			"resource_type": "aws_autoscaling_group",
+			"resource_id":   asgARN,
+			"arn":           asgARN,
+			"attributes": map[string]any{
+				"instance_ids": []any{"i-asgkey1", "i-asgkey2"},
+			},
+		},
+	}
+	got := CollectSiblingTargetKeys([]facts.Envelope{asgEnv}, nil, scope)
+	if !slices.Equal(got, []string{"i-asgkey1", "i-asgkey2"}) {
+		t.Fatalf("CollectSiblingTargetKeys() = %v, want [i-asgkey1 i-asgkey2]", got)
 	}
 }

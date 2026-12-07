@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -297,6 +298,35 @@ func CollectSiblingTargetKeys(
 		}
 		if rid := strings.TrimSpace(relationship.TargetResourceID); rid != "" {
 			keySet[rid] = struct{}{}
+		}
+	}
+	for _, env := range localResourceEnvelopes {
+		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
+			continue
+		}
+		resource, err := schemadecode.DecodeAWSResource(env)
+		if err != nil || resource.ResourceType != awsv1.ResourceTypeAutoScalingGroup {
+			continue
+		}
+		resourceID := strings.TrimSpace(resource.ResourceID)
+		if resourceID == "" {
+			resourceID = strings.TrimSpace(payloadcore.DerefString(resource.ARN))
+		}
+		if resourceID == "" {
+			continue
+		}
+		uid := CloudResourceUID(resource.AccountID, resource.Region, resource.ResourceType, resourceID)
+		if !localIndex.ScopeInBounds(uid, intentScopeID) {
+			continue
+		}
+		attrs, err := awsv1.DecodeResourceAutoScalingGroupAttributes(resource)
+		if err != nil {
+			continue
+		}
+		for _, instID := range attrs.InstanceIDs {
+			if trimmed := strings.TrimSpace(instID); trimmed != "" {
+				keySet[trimmed] = struct{}{}
+			}
 		}
 	}
 	if len(keySet) == 0 {

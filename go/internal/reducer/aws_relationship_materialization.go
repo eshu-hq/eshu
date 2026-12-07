@@ -220,7 +220,7 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 		return reducercontract.Result{}, err
 	}
 	indirectRes, indirectQuarantined, err := h.extractIndirectExposurePhase2(
-		intent, envelopes, resourceEnvelopes, siblingResources, relationshipEnvelopes,
+		ctx, intent, envelopes, resourceEnvelopes, siblingResources, relationshipEnvelopes,
 	)
 	if err != nil {
 		return reducercontract.Result{}, err

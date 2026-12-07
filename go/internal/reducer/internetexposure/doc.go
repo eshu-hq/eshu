@@ -2,10 +2,12 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package internetexposure derives conservative internet-exposure state for
-// EC2 instances and S3 buckets and writes it as properties onto existing
-// CloudResource graph nodes (issues #1301 and #1232).
+// EC2 instances, S3 buckets, and Phase 2 indirect public exposure paths
+// (ALB, NLB, CloudFront, API Gateway, WAFv2/Cloudflare WAF, target group,
+// ASG, and EC2 backend chains) projecting onto CloudResource graph nodes
+// (issues #1301, #1232, and #12305).
 //
-// Two domains, one family:
+// Two standalone domain handlers and one Phase 2 slice form the family:
 //
 //   - [EC2InternetExposureMaterializationHandler] (DomainEC2InternetExposure-
 //     Materialization) projects ec2_instance_posture facts joined against ENI
@@ -21,16 +23,26 @@
 //     not scan as an S3 CloudResource produces no row. Unknown or partial
 //     posture stays state=unknown with a nil boolean, never a fabricated
 //     false.
+//   - Phase 2 indirect public exposure ([ExtractIndirectExposureRows],
+//     [ExtractIndirectExposureFromMixed], [ExtractIndirectExposureWithCrossScope],
+//     [CommitIndirectExposure]) runs inside DomainAWSRelationshipMaterialization
+//     to emit (:CloudResource)-[:EXPOSED_VIA]->(:CloudResource) edges and disjoint
+//     indirect_exposure_* CloudResource properties via [IndirectExposureWriter],
+//     filtering unhealthy/draining/unused/unavailable ELB target-group targets,
+//     supplementing ASG membership from InstanceIDs attributes, and joining
+//     committed aws-global CloudFront/WAFv2 targets and Cloudflare WAF rulesets.
 //
-// Both handlers gate on the cloud_resource_uid / canonical_nodes_committed
+// Standalone handlers gate on the cloud_resource_uid / canonical_nodes_committed
 // readiness phase before loading facts, retract prior-generation properties
 // before writing, and never create CloudResource nodes: a missing uid is
-// always a no-op. A malformed fact is quarantined per-fact (input_invalid)
-// while every valid fact in the same batch still projects. Rows are
-// deduplicated by uid and sorted, so a batched write is byte-stable and
+// always a no-op. Phase 2 indirect exposure gates EC2 instance readiness only
+// when live local EC2 resource or posture facts exist in the executing scope.
+// Malformed facts are quarantined per-fact (input_invalid) while every valid
+// fact in the same batch still projects. Rows are deduplicated by uid and
+// sorted, so batched writes are deterministic across input permutations and
 // idempotent across retries and reprojections.
 //
-// The exported surface is
+// The exported surface includes
 // [EC2InternetExposureMaterializationDomainDefinition],
 // [S3InternetExposureMaterializationDomainDefinition],
 // [EC2InternetExposureMaterializationHandler],
@@ -38,7 +50,9 @@
 // [S3InternetExposureNodeWriter], [IndirectExposureWriter],
 // [IndirectExposureInput], [IndirectExposureResult],
 // [ExtractEC2InternetExposureRows], [ExtractS3InternetExposureRows],
-// [ExtractIndirectExposureRows],
+// [ExtractIndirectExposureRows], [ExtractIndirectExposureFromMixed],
+// [ExtractIndirectExposureWithCrossScope], [HasLiveEC2InstancePosture],
+// [CommitIndirectExposure],
 // [EC2InternetExposureNodesNotReadyFailureClass], and
 // [S3InternetExposureNodesNotReadyFailureClass]. This package never imports
 // internal/reducer.

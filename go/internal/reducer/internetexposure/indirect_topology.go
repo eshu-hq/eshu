@@ -51,12 +51,28 @@ func (t *indirectTopology) indexRelationships(envelopes []facts.Envelope) {
 			if !srcOK {
 				continue
 			}
+			decoded, decErr := awsv1.DecodeRelationshipELBv2TargetGroupTargetsInstanceAttributes(rel)
+			healthState := ""
+			if decErr == nil {
+				healthState = decoded.HealthState
+			}
+			if healthState == "" {
+				healthState = payloadcore.PayloadString(relAttrs, "health_state")
+			}
+			if healthState == "" {
+				healthState = payloadcore.PayloadString(relAttrs, "state")
+			}
+			switch strings.ToLower(strings.TrimSpace(healthState)) {
+			case "unhealthy", "unused", "draining", "unavailable":
+				t.skippedUnhealthyCount++
+				continue
+			}
 			if !dstOK {
 				t.unresolvedCount++
 				continue
 			}
 			targetPort := 0
-			if decoded, decErr := awsv1.DecodeRelationshipELBv2TargetGroupTargetsInstanceAttributes(rel); decErr == nil && decoded.TargetPort != nil {
+			if decErr == nil && decoded.TargetPort != nil {
 				targetPort = int(*decoded.TargetPort)
 			} else {
 				targetPort = payloadcore.PayloadInt(relAttrs, "port")
@@ -82,6 +98,12 @@ func (t *indirectTopology) indexRelationships(envelopes []facts.Envelope) {
 			}
 			if !dstOK {
 				t.unresolvedCount++
+				if tid := strings.TrimSpace(rel.TargetResourceID); tid != "" {
+					t.asgUnresolvedEdges[srcUID+"\x00"+tid] = struct{}{}
+				}
+				if dstARN != "" {
+					t.asgUnresolvedEdges[srcUID+"\x00"+dstARN] = struct{}{}
+				}
 				continue
 			}
 			t.asgInstances[srcUID] = append(t.asgInstances[srcUID], indirectBackendHop{
@@ -170,10 +192,54 @@ func (t *indirectTopology) applyListenerFallbackAttributes() {
 			t.listenersByLB[lbUID] = appendUnique(t.listenersByLB[lbUID], lisUID)
 		}
 	}
+	for _, asgUID := range sortedStringKeys(t.asgs) {
+		t.applyASGInstanceIDsFallback(asgUID, t.asgs[asgUID])
+	}
 	for resUID, res := range t.resourcesByUID {
 		if res.resourceType == "aws_cloudfront_distribution" {
 			t.resolveCloudFrontWebACLAttr(resUID)
 		}
+	}
+}
+
+func (t *indirectTopology) applyASGInstanceIDsFallback(asgUID string, rec indirectResource) {
+	decoded, err := awsv1.DecodeResourceAutoScalingGroupAttributes(rec.raw)
+	var instanceIDs []string
+	if err == nil {
+		instanceIDs = decoded.InstanceIDs
+	}
+	if len(instanceIDs) == 0 {
+		instanceIDs = payloadcore.ToStringSlice(rec.attrs["instance_ids"])
+	}
+	if len(instanceIDs) == 0 {
+		return
+	}
+	existing := make(map[string]struct{}, len(t.asgInstances[asgUID]))
+	for _, hop := range t.asgInstances[asgUID] {
+		existing[hop.backendUID] = struct{}{}
+	}
+	for _, rawID := range instanceIDs {
+		instID := strings.TrimSpace(rawID)
+		if instID == "" {
+			continue
+		}
+		dstUID, dstOK := t.resolveEndpoint(instID, instID)
+		if !dstOK {
+			if _, counted := t.asgUnresolvedEdges[asgUID+"\x00"+instID]; !counted {
+				t.unresolvedCount++
+			}
+			continue
+		}
+		if _, dup := existing[dstUID]; dup {
+			continue
+		}
+		existing[dstUID] = struct{}{}
+		t.asgInstances[asgUID] = append(t.asgInstances[asgUID], indirectBackendHop{
+			backendUID:  dstUID,
+			backendType: t.resourcesByUID[dstUID].resourceType,
+			asgUID:      asgUID,
+			factIDs:     []string{rec.factID},
+		})
 	}
 }
 

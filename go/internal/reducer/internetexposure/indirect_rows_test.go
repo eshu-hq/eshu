@@ -4,6 +4,7 @@
 package internetexposure
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -418,6 +419,9 @@ func TestExtractIndirectExposurePermutationAndExtendedModes(t *testing.T) {
 			t.Fatalf("edge %d differs across slice permutation:\nforward=%+v\nreversed=%+v", i, forward.EdgeRows[i], reversed.EdgeRows[i])
 		}
 	}
+	if !reflect.DeepEqual(forward.NodeRows, reversed.NodeRows) {
+		t.Fatalf("node rows differ across slice permutation:\nforward=%+v\nreversed=%+v", forward.NodeRows, reversed.NodeRows)
+	}
 }
 
 func TestExtractIndirectExposureCloudFrontCustomOriginHeaderAndCloudflareWAF(t *testing.T) {
@@ -491,4 +495,278 @@ func TestExtractIndirectExposureCloudFrontCustomOriginHeaderAndCloudflareWAF(t *
 	if cfEdge["waf_posture"] != WAFPostureProtectedL7 || cfEdge["origin_bypass_risk"] != false {
 		t.Fatalf("guarded origin + Cloudflare WAF should be protected_l7 and bypass_risk=false, got %+v", cfEdge)
 	}
+}
+
+func TestExtractIndirectExposureTargetHealthFiltering(t *testing.T) {
+	t.Parallel()
+
+	const (
+		acct   = "111122223333"
+		region = "us-east-1"
+		albARN = "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/health-alb/1"
+		lisARN = "arn:aws:elasticloadbalancing:us-east-1:111122223333:listener/app/health-alb/1/l1"
+		tgARN  = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/health-tg/1"
+	)
+
+	resources := []facts.Envelope{
+		indirectResourceEnvelope("f-alb", acct, region, "aws_elbv2_load_balancer", albARN, albARN, map[string]any{"scheme": "internet-facing", "type": "application"}),
+		indirectResourceEnvelope("f-lis", acct, region, "aws_elbv2_listener", lisARN, lisARN, map[string]any{"port": 80, "protocol": "HTTP"}),
+		indirectResourceEnvelope("f-tg", acct, region, "aws_elbv2_target_group", tgARN, tgARN, nil),
+		indirectResourceEnvelope("f-healthy", acct, region, "aws_ec2_instance", "i-healthy", ec2ARN(acct, region, "i-healthy"), nil),
+		indirectResourceEnvelope("f-initial", acct, region, "aws_ec2_instance", "i-initial", ec2ARN(acct, region, "i-initial"), nil),
+		indirectResourceEnvelope("f-empty", acct, region, "aws_ec2_instance", "i-empty", ec2ARN(acct, region, "i-empty"), nil),
+		indirectResourceEnvelope("f-unhealthy", acct, region, "aws_ec2_instance", "i-unhealthy", ec2ARN(acct, region, "i-unhealthy"), nil),
+		indirectResourceEnvelope("f-unused", acct, region, "aws_ec2_instance", "i-unused", ec2ARN(acct, region, "i-unused"), nil),
+		indirectResourceEnvelope("f-draining", acct, region, "aws_ec2_instance", "i-draining", ec2ARN(acct, region, "i-draining"), nil),
+		indirectResourceEnvelope("f-unavailable", acct, region, "aws_ec2_instance", "i-unavail", ec2ARN(acct, region, "i-unavail"), nil),
+	}
+	rels := []facts.Envelope{
+		indirectRelEnvelope("r1", acct, region, "elbv2_load_balancer_has_listener", albARN, albARN, lisARN, lisARN, "aws_elbv2_listener", nil),
+		indirectRelEnvelope("r2", acct, region, "elbv2_listener_routes_to_target_group", lisARN, lisARN, tgARN, tgARN, "aws_elbv2_target_group", nil),
+		indirectRelEnvelope("r-healthy", acct, region, "elbv2_target_group_targets_instance", tgARN, tgARN, "i-healthy", ec2ARN(acct, region, "i-healthy"), "aws_ec2_instance", map[string]any{"health_state": "healthy"}),
+		indirectRelEnvelope("r-initial", acct, region, "elbv2_target_group_targets_instance", tgARN, tgARN, "i-initial", ec2ARN(acct, region, "i-initial"), "aws_ec2_instance", map[string]any{"health_state": "initial"}),
+		indirectRelEnvelope("r-empty", acct, region, "elbv2_target_group_targets_instance", tgARN, tgARN, "i-empty", ec2ARN(acct, region, "i-empty"), "aws_ec2_instance", nil),
+		indirectRelEnvelope("r-unhealthy", acct, region, "elbv2_target_group_targets_instance", tgARN, tgARN, "i-unhealthy", ec2ARN(acct, region, "i-unhealthy"), "aws_ec2_instance", map[string]any{"health_state": " Unhealthy "}),
+		indirectRelEnvelope("r-unused", acct, region, "elbv2_target_group_targets_instance", tgARN, tgARN, "i-unused", ec2ARN(acct, region, "i-unused"), "aws_ec2_instance", map[string]any{"health_state": "unused"}),
+		indirectRelEnvelope("r-draining", acct, region, "elbv2_target_group_targets_instance", tgARN, tgARN, "i-draining", ec2ARN(acct, region, "i-draining"), "aws_ec2_instance", map[string]any{"health_state": "draining"}),
+		indirectRelEnvelope("r-unavail", acct, region, "elbv2_target_group_targets_instance", tgARN, tgARN, "i-unavail", ec2ARN(acct, region, "i-unavail"), "aws_ec2_instance", map[string]any{"state": "unavailable"}),
+	}
+
+	got, err := ExtractIndirectExposureRows(IndirectExposureInput{
+		ResourceEnvelopes:     resources,
+		RelationshipEnvelopes: rels,
+	})
+	if err != nil {
+		t.Fatalf("ExtractIndirectExposureRows error = %v", err)
+	}
+	gotBackends := map[string]bool{}
+	for _, edge := range got.EdgeRows {
+		gotBackends[edge["backend_uid"].(string)] = true
+	}
+	for _, wantID := range []string{"i-healthy", "i-initial", "i-empty"} {
+		uid := cloudjoin.CloudResourceUID(acct, region, "aws_ec2_instance", wantID)
+		if !gotBackends[uid] {
+			t.Fatalf("expected admitted target %s in EXPOSED_VIA edges, got %+v", wantID, got.EdgeRows)
+		}
+	}
+	for _, skipID := range []string{"i-unhealthy", "i-unused", "i-draining", "i-unavail"} {
+		uid := cloudjoin.CloudResourceUID(acct, region, "aws_ec2_instance", skipID)
+		if gotBackends[uid] {
+			t.Fatalf("excluded target %s must NOT be marked exposed, got %+v", skipID, got.EdgeRows)
+		}
+	}
+	if len(got.NodeRows) != 3 {
+		t.Fatalf("expected 3 exposed node rows for admitted targets only, got %+v", got.NodeRows)
+	}
+	if got.SkippedUnhealthyTargets != 4 {
+		t.Fatalf("SkippedUnhealthyTargets = %d, want 4", got.SkippedUnhealthyTargets)
+	}
+}
+
+func TestExtractIndirectExposureASGInstanceIDsFallbackAndSupplement(t *testing.T) {
+	t.Parallel()
+
+	const (
+		acct   = "111122223333"
+		region = "us-east-1"
+		albARN = "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/asg-alb/1"
+		lisARN = "arn:aws:elasticloadbalancing:us-east-1:111122223333:listener/app/asg-alb/1/l1"
+		tgARN  = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/asg-tg/1"
+		asgARN = "arn:aws:autoscaling:us-east-1:111122223333:autoScalingGroup:1:autoScalingGroupName/web-asg"
+	)
+
+	resources := []facts.Envelope{
+		indirectResourceEnvelope("f-alb", acct, region, "aws_elbv2_load_balancer", albARN, albARN, map[string]any{"scheme": "internet-facing", "type": "application"}),
+		indirectResourceEnvelope("f-lis", acct, region, "aws_elbv2_listener", lisARN, lisARN, map[string]any{"port": 80, "protocol": "HTTP"}),
+		indirectResourceEnvelope("f-tg", acct, region, "aws_elbv2_target_group", tgARN, tgARN, nil),
+		indirectResourceEnvelope("f-asg", acct, region, "aws_autoscaling_group", asgARN, asgARN, map[string]any{
+			"instance_ids": []any{"i-asg1", "i-asg2"},
+		}),
+		indirectResourceEnvelope("f-e1", acct, region, "aws_ec2_instance", "i-asg1", ec2ARN(acct, region, "i-asg1"), nil),
+		indirectResourceEnvelope("f-e2", acct, region, "aws_ec2_instance", "i-asg2", ec2ARN(acct, region, "i-asg2"), nil),
+	}
+	rels := []facts.Envelope{
+		indirectRelEnvelope("r1", acct, region, "elbv2_load_balancer_has_listener", albARN, albARN, lisARN, lisARN, "aws_elbv2_listener", nil),
+		indirectRelEnvelope("r2", acct, region, "elbv2_listener_routes_to_target_group", lisARN, lisARN, tgARN, tgARN, "aws_elbv2_target_group", nil),
+		indirectRelEnvelope("r3", acct, region, "autoscaling_group_attached_to_target_group", asgARN, asgARN, tgARN, tgARN, "aws_elbv2_target_group", nil),
+		// Include one edge for i-asg1 to prove InstanceIDs supplements without duplicating i-asg1.
+		indirectRelEnvelope("r4", acct, region, "autoscaling_group_contains_instance", asgARN, asgARN, "i-asg1", ec2ARN(acct, region, "i-asg1"), "aws_ec2_instance", nil),
+	}
+
+	got, err := ExtractIndirectExposureRows(IndirectExposureInput{
+		ResourceEnvelopes:     resources,
+		RelationshipEnvelopes: rels,
+	})
+	if err != nil {
+		t.Fatalf("ExtractIndirectExposureRows error = %v", err)
+	}
+	if len(got.EdgeRows) != 2 || len(got.NodeRows) != 2 {
+		t.Fatalf("expected 2 ASG EC2 exposure edges and 2 node rows via edge + InstanceIDs fallback, got edges=%+v nodes=%+v", got.EdgeRows, got.NodeRows)
+	}
+}
+
+func TestExtractIndirectExposureDeterministicNonInternetLBs(t *testing.T) {
+	t.Parallel()
+
+	const (
+		acct      = "111122223333"
+		region    = "us-east-1"
+		unkALB1   = "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/unk-a/1"
+		unkALB2   = "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/unk-z/2"
+		lisUnk1   = "arn:aws:elasticloadbalancing:us-east-1:111122223333:listener/app/unk-a/1/l1"
+		lisUnk2   = "arn:aws:elasticloadbalancing:us-east-1:111122223333:listener/app/unk-z/2/l1"
+		tgUnk1    = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/unk-tg-1/1"
+		tgUnk2    = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/unk-tg-2/2"
+		intALB1   = "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/int-a/1"
+		intALB2   = "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/int-z/2"
+		lisInt1   = "arn:aws:elasticloadbalancing:us-east-1:111122223333:listener/app/int-a/1/l1"
+		lisInt2   = "arn:aws:elasticloadbalancing:us-east-1:111122223333:listener/app/int-z/2/l1"
+		tgInt1    = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/int-tg-1/1"
+		tgInt2    = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/int-tg-2/2"
+		intWAFARN = "arn:aws:wafv2:us-east-1:111122223333:regional/webacl/int-waf/w1"
+	)
+
+	resources := []facts.Envelope{
+		indirectResourceEnvelope("f-unk-1", acct, region, "aws_elbv2_load_balancer", unkALB1, unkALB1, nil),
+		indirectResourceEnvelope("f-unk-2", acct, region, "aws_elbv2_load_balancer", unkALB2, unkALB2, nil),
+		indirectResourceEnvelope("f-l-u1", acct, region, "aws_elbv2_listener", lisUnk1, lisUnk1, map[string]any{"port": 80, "protocol": "HTTP"}),
+		indirectResourceEnvelope("f-l-u2", acct, region, "aws_elbv2_listener", lisUnk2, lisUnk2, map[string]any{"port": 80, "protocol": "HTTP"}),
+		indirectResourceEnvelope("f-t-u1", acct, region, "aws_elbv2_target_group", tgUnk1, tgUnk1, nil),
+		indirectResourceEnvelope("f-t-u2", acct, region, "aws_elbv2_target_group", tgUnk2, tgUnk2, nil),
+		indirectResourceEnvelope("f-ec2-unk", acct, region, "aws_ec2_instance", "i-unkboth", ec2ARN(acct, region, "i-unkboth"), nil),
+		indirectResourceEnvelope("f-int-1", acct, region, "aws_elbv2_load_balancer", intALB1, intALB1, map[string]any{"scheme": "internal", "type": "application"}),
+		indirectResourceEnvelope("f-int-2", acct, region, "aws_elbv2_load_balancer", intALB2, intALB2, map[string]any{"scheme": "internal", "type": "application"}),
+		indirectResourceEnvelope("f-l-i1", acct, region, "aws_elbv2_listener", lisInt1, lisInt1, map[string]any{"port": 80, "protocol": "HTTP"}),
+		indirectResourceEnvelope("f-l-i2", acct, region, "aws_elbv2_listener", lisInt2, lisInt2, map[string]any{"port": 80, "protocol": "HTTP"}),
+		indirectResourceEnvelope("f-t-i1", acct, region, "aws_elbv2_target_group", tgInt1, tgInt1, nil),
+		indirectResourceEnvelope("f-t-i2", acct, region, "aws_elbv2_target_group", tgInt2, tgInt2, nil),
+		indirectResourceEnvelope("f-waf-int", acct, region, "aws_wafv2_web_acl", intWAFARN, intWAFARN, map[string]any{"scope": "REGIONAL", "has_l7_managed_rules": true}),
+		indirectResourceEnvelope("f-ec2-int", acct, region, "aws_ec2_instance", "i-intboth", ec2ARN(acct, region, "i-intboth"), nil),
+	}
+	rels := []facts.Envelope{
+		indirectRelEnvelope("ru1", acct, region, "elbv2_load_balancer_has_listener", unkALB1, unkALB1, lisUnk1, lisUnk1, "aws_elbv2_listener", nil),
+		indirectRelEnvelope("ru2", acct, region, "elbv2_load_balancer_has_listener", unkALB2, unkALB2, lisUnk2, lisUnk2, "aws_elbv2_listener", nil),
+		indirectRelEnvelope("ru3", acct, region, "elbv2_listener_routes_to_target_group", lisUnk1, lisUnk1, tgUnk1, tgUnk1, "aws_elbv2_target_group", nil),
+		indirectRelEnvelope("ru4", acct, region, "elbv2_listener_routes_to_target_group", lisUnk2, lisUnk2, tgUnk2, tgUnk2, "aws_elbv2_target_group", nil),
+		indirectRelEnvelope("ru5", acct, region, "elbv2_target_group_targets_instance", tgUnk1, tgUnk1, "i-unkboth", ec2ARN(acct, region, "i-unkboth"), "aws_ec2_instance", nil),
+		indirectRelEnvelope("ru6", acct, region, "elbv2_target_group_targets_instance", tgUnk2, tgUnk2, "i-unkboth", ec2ARN(acct, region, "i-unkboth"), "aws_ec2_instance", nil),
+		indirectRelEnvelope("ri0", acct, region, "wafv2_web_acl_protects_resource", intWAFARN, intWAFARN, intALB1, intALB1, "aws_elbv2_load_balancer", nil),
+		indirectRelEnvelope("ri1", acct, region, "elbv2_load_balancer_has_listener", intALB1, intALB1, lisInt1, lisInt1, "aws_elbv2_listener", nil),
+		indirectRelEnvelope("ri2", acct, region, "elbv2_load_balancer_has_listener", intALB2, intALB2, lisInt2, lisInt2, "aws_elbv2_listener", nil),
+		indirectRelEnvelope("ri3", acct, region, "elbv2_listener_routes_to_target_group", lisInt1, lisInt1, tgInt1, tgInt1, "aws_elbv2_target_group", nil),
+		indirectRelEnvelope("ri4", acct, region, "elbv2_listener_routes_to_target_group", lisInt2, lisInt2, tgInt2, tgInt2, "aws_elbv2_target_group", nil),
+		indirectRelEnvelope("ri5", acct, region, "elbv2_target_group_targets_instance", tgInt1, tgInt1, "i-intboth", ec2ARN(acct, region, "i-intboth"), "aws_ec2_instance", nil),
+		indirectRelEnvelope("ri6", acct, region, "elbv2_target_group_targets_instance", tgInt2, tgInt2, "i-intboth", ec2ARN(acct, region, "i-intboth"), "aws_ec2_instance", nil),
+	}
+
+	unkUID1 := cloudjoin.CloudResourceUID(acct, region, "aws_elbv2_load_balancer", unkALB1)
+	unkUID2 := cloudjoin.CloudResourceUID(acct, region, "aws_elbv2_load_balancer", unkALB2)
+	smallestUnknownUID := min(unkUID1, unkUID2)
+	intBackendUID := cloudjoin.CloudResourceUID(acct, region, "aws_ec2_instance", "i-intboth")
+	unkBackendUID := cloudjoin.CloudResourceUID(acct, region, "aws_ec2_instance", "i-unkboth")
+
+	revResources := slices.Clone(resources)
+	slices.Reverse(revResources)
+	revRels := slices.Clone(rels)
+	slices.Reverse(revRels)
+
+	for run := 0; run < 20; run++ {
+		got, err := ExtractIndirectExposureRows(IndirectExposureInput{
+			ResourceEnvelopes:     resources,
+			RelationshipEnvelopes: rels,
+		})
+		if err != nil {
+			t.Fatalf("ExtractIndirectExposureRows error = %v", err)
+		}
+		gotRev, err := ExtractIndirectExposureRows(IndirectExposureInput{
+			ResourceEnvelopes:     revResources,
+			RelationshipEnvelopes: revRels,
+		})
+		if err != nil {
+			t.Fatalf("reversed ExtractIndirectExposureRows error = %v", err)
+		}
+		if !reflect.DeepEqual(got.NodeRows, gotRev.NodeRows) {
+			t.Fatalf("run %d: reversed node rows mismatch:\nforward=%+v\nreversed=%+v", run, got.NodeRows, gotRev.NodeRows)
+		}
+		for _, row := range got.NodeRows {
+			switch row["uid"] {
+			case unkBackendUID:
+				if row["entry_point_uid"] != smallestUnknownUID {
+					t.Fatalf("run %d: unknown entry_point_uid = %v, want deterministic %s", run, row["entry_point_uid"], smallestUnknownUID)
+				}
+			case intBackendUID:
+				if row["waf_posture"] != WAFPostureProtectedL7 {
+					t.Fatalf("run %d: internal waf_posture = %v, want merged %s (intALB1 has WAF, intALB2 has no_waf)", run, row["waf_posture"], WAFPostureProtectedL7)
+				}
+			}
+		}
+	}
+}
+
+func TestExtractIndirectExposureFromMixedWiresCloudflareEnvelopes(t *testing.T) {
+	t.Parallel()
+
+	const (
+		acct   = "111122223333"
+		region = "us-east-1"
+		cfARN  = "arn:aws:cloudfront::111122223333:distribution/CFMIXED1"
+		albARN = "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/mix-alb/1"
+		lisARN = "arn:aws:elasticloadbalancing:us-east-1:111122223333:listener/app/mix-alb/1/l1"
+		tgARN  = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/mix-tg/1"
+		wafARN = "arn:aws:wafv2:us-east-1:111122223333:regional/webacl/mix-waf/w1"
+	)
+
+	cf := indirectResourceEnvelope("f-cf", acct, "aws-global", "aws_cloudfront_distribution", cfARN, cfARN, map[string]any{
+		"enabled": true,
+		"aliases": []any{"mixed.example.com"},
+		"origins": []any{map[string]any{
+			"id":                  "alb",
+			"domain_name":         "mix-alb-1.us-east-1.elb.amazonaws.com",
+			"custom_header_names": []any{"X-Origin-Verify"},
+		}},
+	})
+	alb := indirectResourceEnvelope("f-alb", acct, region, "aws_elbv2_load_balancer", albARN, albARN, map[string]any{
+		"scheme": "internet-facing", "type": "application", "dns_name": "mix-alb-1.us-east-1.elb.amazonaws.com",
+	})
+	albWAF := indirectResourceEnvelope("f-waf", acct, region, "aws_wafv2_web_acl", wafARN, wafARN, map[string]any{
+		"scope": "REGIONAL", "has_l7_managed_rules": true,
+	})
+	lis := indirectResourceEnvelope("f-lis", acct, region, "aws_elbv2_listener", lisARN, lisARN, map[string]any{"port": 443, "protocol": "HTTPS"})
+	tg := indirectResourceEnvelope("f-tg", acct, region, "aws_elbv2_target_group", tgARN, tgARN, nil)
+	ec2Posture := indirectPostureEnvelope("f-p", acct, region, "i-mixed1", false)
+	cfWAF := facts.Envelope{
+		FactID: "f-cf-waf", ScopeID: "cloudflare:acc-1", GenerationID: "gen-1", FactKind: "cloudflare_waf_ruleset", SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"account_id":           "acc-1",
+			"ruleset_id":           "rs-1",
+			"name":                 "Managed WAF",
+			"kind":                 "zone",
+			"phase":                "http_request_firewall_managed",
+			"zone_name":            "mixed.example.com",
+			"enabled":              true,
+			"managed_ruleset_refs": []any{"cf_managed"},
+		},
+	}
+	resEnvs := []facts.Envelope{alb, albWAF, lis, tg}
+	rels := []facts.Envelope{
+		indirectRelEnvelope("r0", acct, region, "wafv2_web_acl_protects_resource", wafARN, wafARN, albARN, albARN, "aws_elbv2_load_balancer", nil),
+		indirectRelEnvelope("r1", acct, region, "elbv2_load_balancer_has_listener", albARN, albARN, lisARN, lisARN, "aws_elbv2_listener", nil),
+		indirectRelEnvelope("r2", acct, region, "elbv2_listener_routes_to_target_group", lisARN, lisARN, tgARN, tgARN, "aws_elbv2_target_group", nil),
+		indirectRelEnvelope("r3", acct, region, "elbv2_target_group_targets_instance", tgARN, tgARN, "i-mixed1", ec2ARN(acct, region, "i-mixed1"), "aws_ec2_instance", nil),
+	}
+	allEnvs := append([]facts.Envelope{ec2Posture, cfWAF}, resEnvs...)
+	got, err := ExtractIndirectExposureFromMixed("scope-1", "gen-1", resEnvs, []facts.Envelope{cf}, rels, allEnvs)
+	if err != nil {
+		t.Fatalf("ExtractIndirectExposureFromMixed() error = %v", err)
+	}
+	cfUID := cloudjoin.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfARN)
+	for _, edge := range got.EdgeRows {
+		if edge["entry_point_uid"] == cfUID {
+			if edge["waf_posture"] != WAFPostureProtectedL7 || edge["origin_bypass_risk"] != false {
+				t.Fatalf("unexpected mixed CloudFront edge: %+v", edge)
+			}
+			return
+		}
+	}
+	t.Fatalf("missing CloudFront edge from ExtractIndirectExposureFromMixed: %+v", got.EdgeRows)
 }

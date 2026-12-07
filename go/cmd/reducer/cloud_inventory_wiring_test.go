@@ -50,9 +50,17 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 		TerraformStateNodeExistence:  tfstatecloud.GraphStateNodeExistenceLookup{Graph: stubCypherReader{}},
 		DNSRecordStore:               clouddns.NewStore(nil),
 		DNSRecordGraphWriter:         writers.dnsRecord,
+		IndirectExposureWriter:       writers.indirectExposure,
+		IAMBroadGrantWriter:          writers.iamBroadGrant,
 	})
 	if err != nil {
 		t.Fatalf("NewDefaultRegistry: %v", err)
+	}
+	if writers.indirectExposure == nil {
+		t.Fatal("writers.indirectExposure = nil, want non-nil IndirectExposureLockedWriter")
+	}
+	if writers.iamBroadGrant == nil {
+		t.Fatal("writers.iamBroadGrant = nil, want non-nil WildcardScopeWriter")
 	}
 	def, ok := reg.Definition(reducer.DomainTerraformStateCloudMaterialization)
 	if !ok {

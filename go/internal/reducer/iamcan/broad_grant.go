@@ -193,9 +193,6 @@ func extractBroadEntriesFromAllow(
 	if len(resources) == 0 && payloadcore.DerefBool(p.IsWildcardResource) {
 		resources = []string{"*"}
 	}
-	if len(resources) == 0 && len(p.NotResources) == 0 {
-		resources = []string{"*"}
-	}
 
 	if len(p.NotActions) > 0 {
 		notActions := normalizeBroadStrings(p.NotActions, true)
@@ -327,6 +324,18 @@ func denyMatchesAction(deny broadDenyRule, action string) bool {
 func denyMatchesResource(deny broadDenyRule, resourcePattern string) bool {
 	for _, dr := range deny.resources {
 		if dr == "*" || dr == resourcePattern || iampolicy.GlobMatch(dr, resourcePattern) {
+			return true
+		}
+	}
+	if len(deny.notResources) > 0 && resourcePattern != "*" {
+		excluded := false
+		for _, nr := range deny.notResources {
+			if nr == "*" || nr == resourcePattern || iampolicy.GlobMatch(nr, resourcePattern) {
+				excluded = true
+				break
+			}
+		}
+		if !excluded {
 			return true
 		}
 	}

@@ -33,11 +33,13 @@
 // here rather than in any one family.
 //
 // Cross-slice AWS target loading ([SiblingTargetLoader],
-// [SiblingScopeLister], [ParseAWSScopeID], [SameAWSAccountRegionScope],
+// [SiblingScopeLister], [GlobalExposureTargetLoader], [CloudflareWAFLoader],
+// [ParseAWSScopeID], [SameAWSAccountRegionScope],
 // [BuildEndpointTargetIndexes], [CollectSiblingTargetKeys],
 // [RelationshipTargetIndex]) extends endpoint lookup and cheap wait-poll
 // readiness checks to active sibling scopes sharing the exact same
-// (account_id, region) without allowing cross-account or cross-region joins or
+// (account_id, region) plus Phase 2 aws-global CloudFront/Cloudflare WAF joins
+// without allowing cross-account or Phase 1 cross-region joins or
 // indexing tombstoned envelopes.
 //
 // Imports point strictly downward: this package reaches [factdecode],

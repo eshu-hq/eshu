@@ -1103,3 +1103,15 @@ func int64CounterValue(
 	t.Fatalf("metric %s with attrs %#v not found", name, wantAttrs)
 	return 0
 }
+
+func TestAttrOwnershipFamilyIndirectExposure(t *testing.T) {
+	t.Parallel()
+
+	attr := AttrOwnershipFamily("indirect_exposure")
+	if string(attr.Key) != MetricDimensionOwnershipFamily {
+		t.Fatalf("AttrOwnershipFamily key = %q, want %q", attr.Key, MetricDimensionOwnershipFamily)
+	}
+	if got := attr.Value.AsString(); got != "indirect_exposure" {
+		t.Fatalf("AttrOwnershipFamily value = %q, want %q", got, "indirect_exposure")
+	}
+}

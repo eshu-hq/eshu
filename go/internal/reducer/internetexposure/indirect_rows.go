@@ -97,33 +97,36 @@ type indirectEdgeCandidate struct {
 }
 
 type indirectTopology struct {
-	resourcesByUID   map[string]indirectResource
-	uidsByARN        map[string][]string
-	uidsByID         map[string][]string
-	lbUIDsByDNS      map[string][]string
-	anchorUIDs       map[string][]string
-	ec2PostureByUID  map[string]ec2PostureInfo
-	wafByACLUID      map[string]wafACLPosture
-	resourceWAF      map[string]string
-	lbs              map[string]indirectLB
-	listeners        map[string]indirectListener
-	listenersByLB    map[string][]string
-	rulesByListener  map[string][]string
-	listenerByRule   map[string]string
-	targetGroups     map[string]indirectTargetGroup
-	routesByListener map[string][]indirectRouteHop
-	routesByRule     map[string][]indirectRouteHop
-	asgsByTG         map[string][]asgLink
-	tgDirectTargets  map[string][]indirectBackendHop
-	asgInstances     map[string][]indirectBackendHop
-	cfDistributions  map[string]cloudFrontMeta
-	apigwRestInts    []apigwIntegrationLink
-	apigwV2Routes    map[string][]string
-	apigwV2Ints      map[string][]string
-	apigwV2Targets   map[string][]indirectBackendHop
-	apigwV2VPCLinks  map[string][]indirectBackendHop
-	cloudflareWAF    map[string]string
-	unresolvedCount  int
+	resourcesByUID        map[string]indirectResource
+	uidsByARN             map[string][]string
+	uidsByID              map[string][]string
+	lbUIDsByDNS           map[string][]string
+	anchorUIDs            map[string][]string
+	ec2PostureByUID       map[string]ec2PostureInfo
+	wafByACLUID           map[string]wafACLPosture
+	resourceWAF           map[string]string
+	lbs                   map[string]indirectLB
+	listeners             map[string]indirectListener
+	listenersByLB         map[string][]string
+	rulesByListener       map[string][]string
+	listenerByRule        map[string]string
+	targetGroups          map[string]indirectTargetGroup
+	routesByListener      map[string][]indirectRouteHop
+	routesByRule          map[string][]indirectRouteHop
+	asgs                  map[string]indirectResource
+	asgsByTG              map[string][]asgLink
+	tgDirectTargets       map[string][]indirectBackendHop
+	asgInstances          map[string][]indirectBackendHop
+	asgUnresolvedEdges    map[string]struct{}
+	cfDistributions       map[string]cloudFrontMeta
+	apigwRestInts         []apigwIntegrationLink
+	apigwV2Routes         map[string][]string
+	apigwV2Ints           map[string][]string
+	apigwV2Targets        map[string][]indirectBackendHop
+	apigwV2VPCLinks       map[string][]indirectBackendHop
+	cloudflareWAF         map[string]string
+	unresolvedCount       int
+	skippedUnhealthyCount int
 }
 
 type ec2PostureInfo struct {
@@ -201,42 +204,45 @@ func ExtractIndirectExposureRows(input IndirectExposureInput) (IndirectExposureR
 	}
 
 	return IndirectExposureResult{
-		EdgeRows:            edgeRows,
-		NodeRows:            nodeRows,
-		BypassRiskCount:     bypassCount,
-		UnresolvedTargets:   topo.unresolvedCount,
-		TargetsEC2Instances: targetsEC2,
-		Quarantined:         quarantined,
+		EdgeRows:                edgeRows,
+		NodeRows:                nodeRows,
+		BypassRiskCount:         bypassCount,
+		UnresolvedTargets:       topo.unresolvedCount,
+		SkippedUnhealthyTargets: topo.skippedUnhealthyCount,
+		TargetsEC2Instances:     targetsEC2,
+		Quarantined:             quarantined,
 	}, nil
 }
 
 func buildIndirectTopology(input IndirectExposureInput) (*indirectTopology, []factdecode.QuarantinedFact, error) {
 	topo := &indirectTopology{
-		resourcesByUID:   make(map[string]indirectResource),
-		uidsByARN:        make(map[string][]string),
-		uidsByID:         make(map[string][]string),
-		lbUIDsByDNS:      make(map[string][]string),
-		anchorUIDs:       make(map[string][]string),
-		ec2PostureByUID:  make(map[string]ec2PostureInfo),
-		wafByACLUID:      make(map[string]wafACLPosture),
-		resourceWAF:      make(map[string]string),
-		lbs:              make(map[string]indirectLB),
-		listeners:        make(map[string]indirectListener),
-		listenersByLB:    make(map[string][]string),
-		rulesByListener:  make(map[string][]string),
-		listenerByRule:   make(map[string]string),
-		targetGroups:     make(map[string]indirectTargetGroup),
-		routesByListener: make(map[string][]indirectRouteHop),
-		routesByRule:     make(map[string][]indirectRouteHop),
-		asgsByTG:         make(map[string][]asgLink),
-		tgDirectTargets:  make(map[string][]indirectBackendHop),
-		asgInstances:     make(map[string][]indirectBackendHop),
-		cfDistributions:  make(map[string]cloudFrontMeta),
-		apigwV2Routes:    make(map[string][]string),
-		apigwV2Ints:      make(map[string][]string),
-		apigwV2Targets:   make(map[string][]indirectBackendHop),
-		apigwV2VPCLinks:  make(map[string][]indirectBackendHop),
-		cloudflareWAF:    make(map[string]string),
+		resourcesByUID:     make(map[string]indirectResource),
+		uidsByARN:          make(map[string][]string),
+		uidsByID:           make(map[string][]string),
+		lbUIDsByDNS:        make(map[string][]string),
+		anchorUIDs:         make(map[string][]string),
+		ec2PostureByUID:    make(map[string]ec2PostureInfo),
+		wafByACLUID:        make(map[string]wafACLPosture),
+		resourceWAF:        make(map[string]string),
+		lbs:                make(map[string]indirectLB),
+		listeners:          make(map[string]indirectListener),
+		listenersByLB:      make(map[string][]string),
+		rulesByListener:    make(map[string][]string),
+		listenerByRule:     make(map[string]string),
+		targetGroups:       make(map[string]indirectTargetGroup),
+		routesByListener:   make(map[string][]indirectRouteHop),
+		routesByRule:       make(map[string][]indirectRouteHop),
+		asgs:               make(map[string]indirectResource),
+		asgsByTG:           make(map[string][]asgLink),
+		tgDirectTargets:    make(map[string][]indirectBackendHop),
+		asgInstances:       make(map[string][]indirectBackendHop),
+		asgUnresolvedEdges: make(map[string]struct{}),
+		cfDistributions:    make(map[string]cloudFrontMeta),
+		apigwV2Routes:      make(map[string][]string),
+		apigwV2Ints:        make(map[string][]string),
+		apigwV2Targets:     make(map[string][]indirectBackendHop),
+		apigwV2VPCLinks:    make(map[string][]indirectBackendHop),
+		cloudflareWAF:      make(map[string]string),
 	}
 
 	if err := topo.indexCloudflareEnvelopes(input.CloudflareEnvelopes); err != nil {
@@ -354,6 +360,8 @@ func (t *indirectTopology) addResource(factID string, res awsv1.Resource) {
 		}
 	case awsv1.ResourceTypeWAFv2WebACL:
 		t.addWAFv2WebACL(rec)
+	case awsv1.ResourceTypeAutoScalingGroup:
+		t.asgs[uid] = rec
 	case "aws_cloudfront_distribution":
 		t.addCloudFront(rec)
 	}

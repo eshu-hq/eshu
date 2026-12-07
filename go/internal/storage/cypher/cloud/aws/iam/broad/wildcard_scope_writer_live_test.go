@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+//go:build live_nornicdb_answer_truth
+
+package broad
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/graph"
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
+)
+
+type broadBoltRunner struct {
+	driver   neo4jdriver.DriverWithContext
+	database string
+}
+
+func openBroadBoltRunner(t *testing.T) *broadBoltRunner {
+	t.Helper()
+	dsn := strings.TrimSpace(os.Getenv("ESHU_CYPHER_BOLT_DSN"))
+	if dsn == "" {
+		dsn = strings.TrimSpace(os.Getenv("ESHU_NEO4J_URI"))
+	}
+	if dsn == "" {
+		t.Fatalf("ESHU_CYPHER_BOLT_DSN/ESHU_NEO4J_URI must be set when running -tags live_nornicdb_answer_truth")
+	}
+	database := strings.TrimSpace(os.Getenv("ESHU_CYPHER_BOLT_DATABASE"))
+	if database == "" {
+		database = strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_DATABASE"))
+	}
+	if database == "" {
+		database = strings.TrimSpace(os.Getenv("ESHU_NEO4J_DATABASE"))
+	}
+	if database == "" {
+		database = "neo4j"
+	}
+
+	driver, err := neo4jdriver.NewDriverWithContext(dsn, neo4jdriver.NoAuth())
+	if err != nil {
+		t.Fatalf("open bolt driver %q: %v", dsn, err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := driver.VerifyConnectivity(ctx); err != nil {
+		_ = driver.Close(ctx)
+		t.Fatalf("verify bolt connectivity %q: %v", dsn, err)
+	}
+	runner := &broadBoltRunner{driver: driver, database: database}
+	t.Cleanup(func() { _ = driver.Close(context.Background()) })
+	return runner
+}
+
+func (r *broadBoltRunner) Execute(ctx context.Context, stmt sourcecypher.Statement) error {
+	return r.ExecuteGroup(ctx, []sourcecypher.Statement{stmt})
+}
+
+func (r *broadBoltRunner) ExecuteGroup(ctx context.Context, stmts []sourcecypher.Statement) error {
+	session := r.driver.NewSession(ctx, neo4jdriver.SessionConfig{
+		AccessMode:   neo4jdriver.AccessModeWrite,
+		DatabaseName: r.database,
+	})
+	defer func() { _ = session.Close(ctx) }()
+	for _, stmt := range stmts {
+		if _, err := session.ExecuteWrite(ctx, func(tx neo4jdriver.ManagedTransaction) (any, error) {
+			res, err := tx.Run(ctx, stmt.Cypher, stmt.Parameters)
+			if err != nil {
+				return nil, err
+			}
+			_, err = res.Consume(ctx)
+			return nil, err
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *broadBoltRunner) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
+	return r.Execute(ctx, sourcecypher.Statement{Cypher: stmt.Cypher, Parameters: stmt.Parameters})
+}
+
+func (r *broadBoltRunner) runCypher(ctx context.Context, cypher string, params map[string]any) error {
+	return r.Execute(ctx, sourcecypher.Statement{Cypher: cypher, Parameters: params})
+}
+
+func (r *broadBoltRunner) Query(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+	session := r.driver.NewSession(ctx, neo4jdriver.SessionConfig{
+		AccessMode:   neo4jdriver.AccessModeRead,
+		DatabaseName: r.database,
+	})
+	defer func() { _ = session.Close(ctx) }()
+	res, err := session.Run(ctx, cypher, params)
+	if err != nil {
+		return nil, err
+	}
+	recs, err := res.Collect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]map[string]any, 0, len(recs))
+	for _, rec := range recs {
+		rows = append(rows, rec.AsMap())
+	}
+	return rows, nil
+}
+
+// TestWildcardScopeWriterLiveRetractParity proves WildcardScopeWriter's
+// batched :IAMWildcardScope + CAN_PERFORM_BROAD upsert and sequential
+// DETACH DELETE retraction against a real Neo4j backend: missing principals
+// never leave orphan :IAMWildcardScope nodes, retracting scopeA removes only
+// scopeA's :IAMWildcardScope nodes and CAN_PERFORM_BROAD edges while keeping
+// :CloudResource principals and sibling scopeB intact.
+func TestWildcardScopeWriterLiveRetractParity(t *testing.T) {
+	ctx := context.Background()
+	runner := openBroadBoltRunner(t)
+	if err := graph.EnsureSchema(ctx, runner, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatalf("graph.EnsureSchema: %v", err)
+	}
+
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	scopeA := "aws:12305001:global:iam:" + suffix
+	scopeB := "aws:12305999:global:iam:" + suffix
+	principalA := "aws:12305001:global:aws_iam_role:role-a-" + suffix
+	principalB := "aws:12305999:global:aws_iam_role:role-b-" + suffix
+	missingPrincipal := "aws:12305001:global:aws_iam_role:role-missing-" + suffix
+	scopeNodeA := "broad-a-" + suffix
+	scopeNodeB := "broad-b-" + suffix
+	orphanNode := "broad-orphan-" + suffix
+
+	cleanup := func() {
+		_ = runner.runCypher(context.Background(), `
+MATCH (n:IAMWildcardScope) WHERE n.uid IN $uids DETACH DELETE n`,
+			map[string]any{"uids": []string{scopeNodeA, scopeNodeB, orphanNode}})
+		_ = runner.runCypher(context.Background(), `
+MATCH (c:CloudResource) WHERE c.uid IN $uids DETACH DELETE c`,
+			map[string]any{"uids": []string{principalA, principalB, missingPrincipal}})
+	}
+	t.Cleanup(cleanup)
+	cleanup()
+
+	if err := runner.runCypher(ctx, `
+UNWIND $uids AS uid
+MERGE (c:CloudResource {uid: uid})
+SET c.id = uid, c.provider = 'aws'`,
+		map[string]any{"uids": []string{principalA, principalB}},
+	); err != nil {
+		t.Fatalf("seed principal CloudResource nodes: %v", err)
+	}
+
+	writer := NewWildcardScopeWriter(runner, 2)
+	row := func(uid, account, principal string) map[string]any {
+		return map[string]any{
+			"uid":              uid,
+			"id":               uid,
+			"account_id":       account,
+			"scope_kind":       "service_wildcard",
+			"service":          "s3",
+			"resource_pattern": "*",
+			"principal_uid":    principal,
+			"actions":          []string{"s3:*"},
+			"action_count":     int64(1),
+			"wildcard_tier":    "service_full",
+			"conditioned":      false,
+			"condition_keys":   []string{},
+			"grant_sources":    []string{"inline"},
+			"evaluation_scope": "identity_policy_broad_grant",
+			"confidence_tier":  "broad_grant",
+			"resolution_mode":  "wildcard_pattern",
+			"source_fact_ids":  []string{"fact-" + uid},
+		}
+	}
+
+	if err := writer.WriteIAMBroadGrants(ctx, []map[string]any{
+		row(scopeNodeA, "12305001", principalA),
+		row(orphanNode, "12305001", missingPrincipal),
+	}, scopeA, "gen-1", IAMBroadGrantEvidenceSource); err != nil {
+		t.Fatalf("WriteIAMBroadGrants(scopeA) error = %v", err)
+	}
+	if err := writer.WriteIAMBroadGrants(ctx, []map[string]any{
+		row(scopeNodeB, "12305999", principalB),
+	}, scopeB, "gen-1", IAMBroadGrantEvidenceSource); err != nil {
+		t.Fatalf("WriteIAMBroadGrants(scopeB) error = %v", err)
+	}
+
+	orphanCheck, err := runner.Query(ctx, `MATCH (n:IAMWildcardScope {uid: $uid}) RETURN count(n) AS cnt`, map[string]any{"uid": orphanNode})
+	if err != nil {
+		t.Fatalf("query orphan IAMWildcardScope: %v", err)
+	}
+	if len(orphanCheck) != 1 || orphanCheck[0]["cnt"].(int64) != 0 {
+		t.Fatalf("missing principal left orphan IAMWildcardScope node: %+v", orphanCheck)
+	}
+
+	if err := writer.RetractIAMBroadGrants(ctx, []string{scopeA}, "gen-2", IAMBroadGrantEvidenceSource); err != nil {
+		t.Fatalf("RetractIAMBroadGrants(scopeA) error = %v", err)
+	}
+
+	retracted, err := runner.Query(ctx, `
+MATCH (n:IAMWildcardScope) WHERE n.scope_id = $scope AND n.evidence_source = $src
+RETURN count(n) AS cnt`, map[string]any{"scope": scopeA, "src": IAMBroadGrantEvidenceSource})
+	if err != nil {
+		t.Fatalf("query retracted scopeA IAMWildcardScope: %v", err)
+	}
+	if len(retracted) != 1 || retracted[0]["cnt"].(int64) != 0 {
+		t.Fatalf("scopeA IAMWildcardScope count after retract = %+v, want 0", retracted)
+	}
+
+	principalCheck, err := runner.Query(ctx, `MATCH (p:CloudResource {uid: $uid}) RETURN count(p) AS cnt`, map[string]any{"uid": principalA})
+	if err != nil {
+		t.Fatalf("query surviving principalA: %v", err)
+	}
+	if len(principalCheck) != 1 || principalCheck[0]["cnt"].(int64) != 1 {
+		t.Fatalf("principalA CloudResource node should survive DETACH DELETE of IAMWildcardScope, got %+v", principalCheck)
+	}
+
+	keptCheck, err := runner.Query(ctx, `
+MATCH (p:CloudResource {uid: $p})-[rel:CAN_PERFORM_BROAD]->(s:IAMWildcardScope {uid: $s})
+RETURN count(rel) AS edges, s.scope_id AS scope_id`,
+		map[string]any{"p": principalB, "s": scopeNodeB})
+	if err != nil {
+		t.Fatalf("query surviving scopeB broad grant: %v", err)
+	}
+	if len(keptCheck) != 1 || keptCheck[0]["edges"].(int64) != 1 || keptCheck[0]["scope_id"] != scopeB {
+		t.Fatalf("sibling scopeB broad grant did not survive retract intact: %+v", keptCheck)
+	}
+}

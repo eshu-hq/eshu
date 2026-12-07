@@ -283,3 +283,54 @@ func TestIAMCanPerformHandlerPhase2WaitDeferCommitsBroadGrants(t *testing.T) {
 		t.Fatalf("expected retract=1 write=0 on empty gen-2, got (%d, %d)", emptyWriter.retractCalls, emptyWriter.writeCalls)
 	}
 }
+
+func TestExtractIAMBroadGrantEmptyResourcesAndDenyNotResources(t *testing.T) {
+	t.Parallel()
+
+	const (
+		acct         = "111122223333"
+		roleEmptyRes = "arn:aws:iam::111122223333:role/empty-res-role"
+		roleDenyNR   = "arn:aws:iam::111122223333:role/deny-notres-role"
+	)
+	resources := []facts.Envelope{
+		broadPrincipalResource("r-empty", acct, roleEmptyRes, "aws_iam_role", "empty-res-role"),
+		broadPrincipalResource("r-dnr", acct, roleDenyNR, "aws_iam_role", "deny-notres-role"),
+	}
+	perms := []facts.Envelope{
+		// Empty Resources + IsWildcardResource=false must NOT fabricate Resource: ["*"].
+		broadPermEnvelope("p-empty-res", acct, roleEmptyRes, "Allow", "inline", []string{"s3:*"}, nil, func(p map[string]any) {
+			p["is_wildcard_resource"] = false
+		}),
+		broadPermEnvelope("p-empty-res-notact", acct, roleEmptyRes, "Allow", "inline", nil, nil, func(p map[string]any) {
+			p["not_actions"] = []string{"iam:*"}
+			p["is_wildcard_resource"] = false
+		}),
+		// Allow on public/* + protected/sub/* alongside Deny with NotResources: [protected/*].
+		broadPermEnvelope("p-allow-public", acct, roleDenyNR, "Allow", "inline", []string{"s3:*"}, []string{"arn:aws:s3:::public/*"}),
+		broadPermEnvelope("p-allow-protected", acct, roleDenyNR, "Allow", "inline", []string{"s3:*"}, []string{"arn:aws:s3:::protected/sub/*"}),
+		broadPermEnvelope("p-deny-notres", acct, roleDenyNR, "Deny", "inline", []string{"*"}, nil, func(p map[string]any) {
+			p["not_resources"] = []string{"arn:aws:s3:::protected/*"}
+		}),
+	}
+
+	rows, _, err := ExtractIAMBroadGrantRows("scope-1", resources, perms)
+	if err != nil {
+		t.Fatalf("ExtractIAMBroadGrantRows error = %v", err)
+	}
+
+	emptyUID := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleEmptyRes)
+	denyNRUID := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleDenyNR)
+
+	var kept []string
+	for _, r := range rows {
+		if r["principal_uid"] == emptyUID {
+			t.Fatalf("empty Resources with IsWildcardResource=false must NOT fabricate Resource:[*], got %+v", r)
+		}
+		if r["principal_uid"] == denyNRUID {
+			kept = append(kept, r["resource_pattern"].(string))
+		}
+	}
+	if !slices.Equal(kept, []string{"arn:aws:s3:::protected/sub/*"}) {
+		t.Fatalf("Deny.NotResources kept resource patterns = %v, want ONLY [arn:aws:s3:::protected/sub/*] (public/* must be denied)", kept)
+	}
+}
