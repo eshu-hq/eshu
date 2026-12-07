@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/alerts"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // NewSupplyChainReadAdmissionWithReadStore builds the versioned #9669 D6
@@ -39,21 +40,37 @@ import (
 // the shared GraphQuery/ContentStore ports (blanket-pin forbidden),
 // the shared root CollectorListReadinessStore, and the
 // ImpactPacketResponder writer. A nil reader yields a nil admission —
-// the legs' existing nil-port 503s keep failing closed.
+// the legs' existing nil-port 503s keep failing closed. Pass the same
+// instruments handle the API wiring passes newCoreSupplyChainHandler; a
+// nil instruments handle stays safe (the per-route counters and timers
+// are nil-tolerant) and the readiness store takes none.
 //
 // D-wave consumer: D6 (Status + SupplyChain reads, per the arbiter
 // D-wave ruling on #9669). Rollback: revert this file. No handler,
 // route, or caller depends on it yet, so rollback moves no traffic and
 // changes no data.
-func NewSupplyChainReadAdmissionWithReadStore(reader db.ReadStore, readImpactFromWinners bool, logger *slog.Logger) supplychain.SupplyChainReadAdmission {
+func NewSupplyChainReadAdmissionWithReadStore(reader db.ReadStore, readImpactFromWinners bool, logger *slog.Logger, instruments *telemetry.Instruments) supplychain.SupplyChainReadAdmission {
 	if reader == nil {
 		return nil
 	}
 	cloudResources := NewPostgresCloudResourceListStoreWithReadStore(reader)
 	// The probe-failure WARN names the deployment the 503 blames, so a
 	// lagging maintainer is distinguishable from an unwired route.
+	// The instrumented stores take the same instruments handle the API
+	// wiring passes newCoreSupplyChainHandler (serve_adapters_data.go);
+	// a nil handle stays safe. The readiness store takes none: it is
+	// not a ReadRoute store (satellite parity per its godoc).
 	supplyChainAggregates := impact.NewPostgresAggregateStoreWithReadStore(reader, readImpactFromWinners)
 	supplyChainAggregates.Logger = logger
+	supplyChainAggregates.Instruments = instruments
+	supplyChainFindings := impact.NewPostgresFindingStoreWithReadStore(reader, readImpactFromWinners)
+	supplyChainFindings.Instruments = instruments
+	supplyChainExplanations := impact.NewPostgresFindingStoreWithReadStore(reader, readImpactFromWinners)
+	supplyChainExplanations.Instruments = instruments
+	supplyChainGrouped := impact.NewPostgresGroupedInventoryStoreWithReadStore(reader, readImpactFromWinners, logger)
+	supplyChainGrouped.Instruments = instruments
+	supplyChainCatalog := advisory.NewPostgresCatalogStoreWithReadStore(reader)
+	supplyChainCatalog.Instruments = instruments
 	return &supplyChainReadAdmission{
 		SBOMAttestationAttachmentStore:            NewPostgresSBOMAttestationAttachmentStoreWithReadStore(reader),
 		SBOMAttestationAttachmentAggregateStore:   NewPostgresSBOMAttestationAttachmentAggregateStoreWithReadStore(reader),
@@ -65,13 +82,13 @@ func NewSupplyChainReadAdmissionWithReadStore(reader db.ReadStore, readImpactFro
 		CloudResourceCurrentInventoryFilter:       cloudResources,
 		CloudResourceRuntimeDigestResolver:        cloudResources,
 		KubernetesWorkloadCurrentInventoryFilter:  kubernetes.NewPostgresRuntimeWorkloadStoreWithReadStore(reader),
-		FindingStore:                              impact.NewPostgresFindingStoreWithReadStore(reader, readImpactFromWinners),
+		FindingStore:                              supplyChainFindings,
 		AggregateStore:                            supplyChainAggregates,
-		GroupedInventoryStore:                     impact.NewPostgresGroupedInventoryStoreWithReadStore(reader, readImpactFromWinners, logger),
-		ExplanationStore:                          impact.NewPostgresFindingStoreWithReadStore(reader, readImpactFromWinners),
+		GroupedInventoryStore:                     supplyChainGrouped,
+		ExplanationStore:                          supplyChainExplanations,
 		ReadinessStore:                            impact.NewPostgresReadinessStoreWithReadStore(reader),
 		EvidenceStore:                             advisory.NewPostgresEvidenceStoreWithReadModel(reader, readImpactFromWinners),
-		CatalogStore:                              advisory.NewPostgresCatalogStoreWithReadStore(reader),
+		CatalogStore:                              supplyChainCatalog,
 	}
 }
 

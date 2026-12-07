@@ -66,11 +66,11 @@ var (
 func TestSupplyChainReadAdmissionWireShapesAreSatelliteConsumable(t *testing.T) {
 	t.Parallel()
 
-	admission := NewSupplyChainReadAdmissionWithReadStore(errSupplyWireShapeStore{err: errSupplyWireShapeProbe}, true, nil)
+	admission := NewSupplyChainReadAdmissionWithReadStore(errSupplyWireShapeStore{err: errSupplyWireShapeProbe}, true, nil, nil)
 	if admission == nil {
 		t.Fatal("NewSupplyChainReadAdmissionWithReadStore() = nil, want a SupplyChainReadAdmission bound to the guarded store")
 	}
-	if NewSupplyChainReadAdmissionWithReadStore(nil, true, nil) != nil {
+	if NewSupplyChainReadAdmissionWithReadStore(nil, true, nil, nil) != nil {
 		t.Error("NewSupplyChainReadAdmissionWithReadStore(nil, ...) = non-nil, want nil: an unwired store must fail closed")
 	}
 
@@ -210,7 +210,7 @@ func TestSupplyChainReadAdmissionWireShapesAreSatelliteConsumable(t *testing.T) 
 func TestSupplyChainReadAdmissionMirrorStaysHonest(t *testing.T) {
 	t.Parallel()
 
-	admission := NewSupplyChainReadAdmissionWithReadStore(errSupplyWireShapeStore{err: errSupplyWireShapeProbe}, true, nil)
+	admission := NewSupplyChainReadAdmissionWithReadStore(errSupplyWireShapeStore{err: errSupplyWireShapeProbe}, true, nil, nil)
 	var _ supplychain.SupplyChainReadAdmission = (*supplyChainReadAdmission)(nil)
 	var _ supplychain.SBOMAttestationAttachmentStore = admission
 	var _ supplychain.SBOMAttestationAttachmentAggregateStore = admission

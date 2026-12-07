@@ -21,7 +21,7 @@ func TestSupplyChainReadAdmissionRoutesExplanationsThroughWinnersReadModel(t *te
 	t.Parallel()
 
 	for _, want := range []bool{true, false} {
-		admission := NewSupplyChainReadAdmissionWithReadStore(errSupplyWireShapeStore{err: errSupplyWireShapeProbe}, want, nil)
+		admission := NewSupplyChainReadAdmissionWithReadStore(errSupplyWireShapeStore{err: errSupplyWireShapeProbe}, want, nil, nil)
 		if admission == nil {
 			t.Fatalf("NewSupplyChainReadAdmissionWithReadStore(winners=%v) = nil", want)
 		}
