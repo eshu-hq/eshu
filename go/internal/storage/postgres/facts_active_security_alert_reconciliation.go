@@ -69,9 +69,16 @@ LIMIT $6
 // Alert and consumption facts come from fact_records on their own cursor; the
 // supply-chain impact findings come from the per-support table (#11198) as
 // impact-kind envelopes carrying the verbatim payload, drained on their own raw
-// cursor (supplyChainImpactSupportsDrain). The result is the fact rows in fact_id
-// order followed by the supports rows in fact_id order: the handler reads each
-// kind in its own order and never the interleave between kinds. The supports
+// cursor (supplyChainImpactSupportsDrain). When the filter names repositories
+// alongside package, CVE or advisory keys (NEW-1), the drain runs on the
+// repository arm alone — the (repository_id, fact_id) composite still stops
+// after N index entries per repository key, so a hot shared package recorded
+// by many repositories cannot spend the shared per-call budget on rows the
+// handler must drop — and each page's active envelopes are filtered in Go to
+// the filter's keys before they count toward the delivered budget. The result
+// is the fact rows in fact_id order followed by the supports rows in fact_id
+// order: the handler reads each kind in its own order and never the
+// interleave between kinds. The supports
 // readiness check comes first and refuses with the retryable non-counting
 // *supplychaincore.SupplyChainImpactSupportsNotReadyError until the supports
 // backfill is ready: an unready table must not read as "no impact finding",
@@ -122,9 +129,18 @@ func (s FactStore) ListActiveSecurityAlertReconciliationFacts(
 	}
 	impactsBase := tracker.delivered
 	var impacts []facts.Envelope
-	impactStats, err := newSupplyChainImpactSupportsDrain(s.instruments, reader, securityAlertReconciliationSupportsArms,
-		filter.RepositoryIDs, filter.PackageIDs, filter.CVEIDs, filter.GHSAIDs).drainPages(ctx, s.database,
+	drain, match := securityAlertReconciliationSupportsDrainForFilter(s.instruments, reader, filter)
+	impactStats, err := drain.drainPages(ctx, s.database,
 		func(page []facts.Envelope) error {
+			if match != nil {
+				kept := page[:0:0]
+				for _, envelope := range page {
+					if match(envelope.Payload) {
+						kept = append(kept, envelope)
+					}
+				}
+				page = kept
+			}
 			serve := tracker.head(page)
 			impacts = append(impacts, serve...)
 			if len(serve) < len(page) {
@@ -177,6 +193,66 @@ var securityAlertReconciliationSupportsArms = []supplyChainImpactSupportsArm{
 	{column: "package_id", guard: supplyChainImpactSupportsPackageIndexPredicate, param: 2},
 	{column: "cve_id", guard: "cve_id <> ''", param: 3},
 	{column: "advisory_id", guard: "advisory_id <> ''", param: 4},
+}
+
+// securityAlertReconciliationSupportsScoped reports whether the reconciliation
+// read drains scoped: the filter names repositories alongside at least one
+// package, CVE or advisory key. With no repositories, or with repositories
+// but no other keys, scoping is a no-op and the read keeps the static arms.
+func securityAlertReconciliationSupportsScoped(filter securityalert.SecurityAlertReconciliationFactFilter) bool {
+	return len(filter.RepositoryIDs) > 0 &&
+		(len(filter.PackageIDs) > 0 || len(filter.CVEIDs) > 0 || len(filter.GHSAIDs) > 0)
+}
+
+// securityAlertReconciliationSupportsDrainForFilter returns the supports drain
+// for one reconciliation read, and the key predicate each page's active
+// envelopes must satisfy before they count toward the delivered budget (nil
+// when the read is unscoped).
+//
+// A scoped read drains the repository arm alone over the filter's repository
+// ids: each lateral is the proven (repository_id, fact_id) composite walk that
+// stops after N index entries per repository key, so a hot shared package, CVE
+// or advisory recorded by many repositories cannot spend the shared per-call
+// budget on rows the handler must drop — the unscoped arms served those rows
+// and the call truncated instead of serving the alert repository's rows. The
+// key predicate then keeps only the envelopes the downstream admission
+// predicate can accept (the filter's packages, and one of its CVE or advisory
+// identifiers; the repository is implied by the arm). No predicate enters the
+// lateral fence: the rendered statement is the single-arm repository page the
+// repository-arm bounds proof already covers.
+//
+// The scope contract is exact repository_id equality with the filter's
+// RepositoryIDs, which carry the provider alert payload's repository_id
+// (reconciliation_handler.go). The downstream admission predicate compares an
+// impact against the consumption-resolved repository id instead
+// (classifyProviderSecurityAlert overwrites the alert id with the exact
+// consumption's), and consumption matching also accepts a repository-name
+// fallback across differently spelled ids. An impact stored under such a
+// differently spelled consumption id is outside the scoped drain's reach: the
+// decision then degrades to unmatched with missing impact evidence (never to a
+// fabricated matched verdict). Widening the scope would need the resolved
+// consumption ids, which are unknowable at load time — the intent batch that
+// builds the filter carries only alert and package facts — so the exact-id
+// contract stands, pinned by the both-ids regression test below.
+func securityAlertReconciliationSupportsDrainForFilter(
+	instruments *telemetry.Instruments,
+	reader string,
+	filter securityalert.SecurityAlertReconciliationFactFilter,
+) (supplyChainImpactSupportsDrain, func(map[string]any) bool) {
+	if !securityAlertReconciliationSupportsScoped(filter) {
+		return newSupplyChainImpactSupportsDrain(instruments, reader, securityAlertReconciliationSupportsArms,
+			filter.RepositoryIDs, filter.PackageIDs, filter.CVEIDs, filter.GHSAIDs), nil
+	}
+	drain := newSupplyChainImpactSupportsDrain(instruments, reader,
+		[]supplyChainImpactSupportsArm{
+			{column: "repository_id", guard: supplyChainImpactSupportsRepositoryIndexPredicate, param: 1},
+		}, filter.RepositoryIDs)
+	// The key rule lives with the admission logic it mirrors
+	// (securityalert.SecurityAlertSupportsKeyMatches): the loader only binds
+	// the drain.
+	return drain, func(payload map[string]any) bool {
+		return securityalert.SecurityAlertSupportsKeyMatches(filter, payload)
+	}
 }
 
 // drainActiveSecurityAlertReconciliationFacts pages the alert and consumption

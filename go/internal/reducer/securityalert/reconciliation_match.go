@@ -3,7 +3,12 @@
 
 package securityalert
 
-import "strings"
+import (
+	"slices"
+	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+)
 
 // MatchSecurityAlertConsumption selects, from consumptions, the evidence that
 // best matches alert's repository and package identity. It returns three
@@ -176,6 +181,26 @@ func matchSecurityAlertImpact(
 		return bestInManifest
 	}
 	return best
+}
+
+// SecurityAlertSupportsKeyMatches reports whether a support payload carries
+// the reconciliation filter's keys: one of the filter's packages when the
+// filter names any, and one of its CVE or advisory identifiers. The
+// repository is not checked: the supports drain reads only the filter's
+// repositories, so the arm implies it. Every impact the downstream admission
+// predicate (securityAlertImpactMatches, via the consumption-resolved
+// repository id) can accept under the exact-id scope contract satisfies this
+// predicate; the handler drops the rest exactly. Filter-only reads: a missing
+// key drops the row, and a blank package id never equals a cleaned key.
+func SecurityAlertSupportsKeyMatches(
+	filter SecurityAlertReconciliationFactFilter,
+	payload map[string]any,
+) bool {
+	if len(filter.PackageIDs) > 0 && !slices.Contains(filter.PackageIDs, payloadcore.PayloadStr(payload, "package_id")) {
+		return false
+	}
+	return slices.Contains(filter.CVEIDs, payloadcore.PayloadStr(payload, "cve_id")) ||
+		slices.Contains(filter.GHSAIDs, payloadcore.PayloadStr(payload, "advisory_id"))
 }
 
 // securityAlertImpactMatches is the admission predicate of

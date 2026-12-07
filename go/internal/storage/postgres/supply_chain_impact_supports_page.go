@@ -61,6 +61,16 @@ const supplyChainImpactSupportsPackageIndexPredicate = `package_id <> ''`
 const supplyChainImpactSupportsRepositoryIndexPredicate = `repository_id <> ''`
 
 // supplyChainImpactSupportsArm names one filter arm of a supports page read.
+// Every arm is a per-key ordered LIMIT scan on the arm's own partial btree:
+// unnest($n) AS k(v) CROSS JOIN LATERAL (SELECT ... WHERE s.column = k.v
+// [guard] [cursor] ORDER BY s.fact_id LIMIT N). The arm carries no other
+// predicate: nothing but the column equality, the partial-index guard literal
+// and the cursor appears inside the fence, so the planner cannot flip to one
+// probe per active scope and every page stops after N index entries per key.
+// A caller that must serve only a subset of an arm's rows (for example the
+// reconciliation read's key intersection) drains the arm whole and filters in
+// Go: a filter inside the lateral would bound returned rows but not examined
+// rows, and a hot shared key would walk its whole index range for one page.
 type supplyChainImpactSupportsArm struct {
 	// column is the supports column the arm matches a key against.
 	column string

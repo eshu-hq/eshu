@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -425,16 +426,21 @@ func TestSecurityAlertReconciliationAndAdvisoryLoadersEqualFactReadsLive(t *test
 				"package":         {PackageIDs: []string{"pkg:npm/p1"}},
 				"cve":             {CVEIDs: []string{"CVE-2026-0001"}},
 				"ghsa advisory":   {GHSAIDs: []string{"GHSA-2222"}},
-				"combined":        {RepositoryIDs: []string{"repo:r2"}, PackageIDs: []string{"pkg:npm/p2"}, CVEIDs: []string{"CVE-2026-0005"}, GHSAIDs: []string{"GHSA-1111"}},
+				"combined":        {RepositoryIDs: []string{"repo:r1"}, PackageIDs: []string{"pkg:npm/p1", "pkg:npm/p2"}, CVEIDs: []string{"CVE-2026-0005"}, GHSAIDs: []string{"GHSA-1111"}}, // scoped: keys its repository carries (narrowed below)
 				"unmatched":       {RepositoryIDs: []string{"repo:nope"}},
 				"retracted":       {RepositoryIDs: []string{"repo:r4"}},
-				"superseded only": {RepositoryIDs: []string{"repo:r3"}, CVEIDs: []string{"CVE-2026-0004"}},
+				"superseded only": {RepositoryIDs: []string{"repo:r3"}, CVEIDs: []string{"CVE-2026-0001"}}, // scoped: active finding matches; superseded never read
 				"numeric repo id": {RepositoryIDs: []string{"424242"}},
 				"blank repo id":   {GHSAIDs: []string{"GHSA-9999"}, CVEIDs: []string{"CVE-2026-0009"}},
 			} {
 				t.Run(name, func(t *testing.T) {
-					want := b2cOracleRows(t, ctx, db, oracle,
-						filter.RepositoryIDs, filter.PackageIDs, filter.CVEIDs, filter.GHSAIDs, "", 100000)
+					want := scopedReconciliationWant(t, filter, b2cOracleRows(t, ctx, db, oracle,
+						filter.RepositoryIDs, filter.PackageIDs, filter.CVEIDs, filter.GHSAIDs, "", 100000))
+					if name == "combined" && !slices.ContainsFunc(want, func(r b2cRow) bool {
+						return r.Kind == facts.ReducerSupplyChainImpactFindingFactKind
+					}) {
+						t.Fatal("scoped combined want holds no impact row (must stay non-degenerate)")
+					}
 					got, err := store.ListActiveSecurityAlertReconciliationFacts(ctx, filter)
 					if err != nil {
 						t.Fatalf("ListActiveSecurityAlertReconciliationFacts() error = %v, want nil", err)
