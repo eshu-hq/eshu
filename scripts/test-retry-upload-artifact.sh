@@ -2,11 +2,8 @@
 # test-retry-upload-artifact.sh - hermetic mirror for
 # .github/actions/retry-upload-artifact/action.yml (#10569).
 #
-# The wrapper is consumed by the build / live-backend / replay-coverage /
-# delta-union / live-postgres-readiness / golden-corpus surfaces (plus an
-# inlined copy in ci-verify-contracts/action.yml), and nothing pinned its
-# internals: silently dropping the verify step or weakening the guard would
-# go green locally. This mirror pins the contract instead:
+# Consumed by 8 workflows (build, delta-union-scheduled, formal-tlc, go-fuzz, golden-corpus-gate, live-backend-tests, live-postgres-readiness, replay-coverage-gate) + inlined copy in ci-verify-contracts; nothing pinned its
+# internals: silently dropping the verify step or weakening the guard would go green locally. This mirror pins the contract instead:
 #   - guard fails fast on a missing source with NO retry (attempt 1 runs
 #     only on guard success), and only when if-no-files-found is error
 #     (warn keeps the warn-through fallback); guard alone binds WRAPPER_*;
@@ -217,15 +214,12 @@ c_attempts() {
 		each_attempt "${root}/${CONTRACTS_REL}" '^    (- |  )uses[[:space:]]*:\s*actions/upload-artifact@v4\s*(#.*)?$'
 }
 
-c_coe() {
-	each_attempt "$1/${CONTRACTS_REL}" '^    (- |  )continue-on-error[[:space:]]*:\s*true\s*(#.*)?$'
-}
+c_coe() { each_attempt "$1/${CONTRACTS_REL}" '^    (- |  )continue-on-error[[:space:]]*:\s*true\s*(#.*)?$'; }
 
-c_verify() {
-	local c="$1/${CONTRACTS_REL}"
-	rg -qF 'Verify query methodology evidence archived (fail-closed)' "${c}" &&
-		rg -qF 'failing closed' "${c}" &&
-		[ "$(rg -v -- '^[[:space:]]*#' "${c}" | canon_keys | rg -c -- 'if-no-files-found[[:space:]]*:[[:space:]]*error')" -eq 3 ]
+c_verify() { # step-scoped: name + 'failing closed' in the verify block, error flag in each attempt block.
+	local c="$1/${CONTRACTS_REL}" blk; blk="$(step_block "${c}" 'Verify query methodology evidence archived (fail-closed)')" || return 1
+	printf '%s\n' "${blk}" | rg -qF 'failing closed' &&
+		each_attempt "${c}" '^        if-no-files-found[[:space:]]*:\s*error\s*(#.*)?$'
 }
 
 c_verify_env() {
@@ -414,8 +408,10 @@ mut_guard() { # delete attempt 1's live if: line; comment decoys never satisfy t
 mut_passthrough() { sed -i '0,/if-no-files-found: \${{ *inputs\.if-no-files-found *}}/s//if-no-files-found: warn/' "$1/${WRAPPER_REL}"; }
 mut_default_comment() { # flip live default warn->error; keep a `default: warn` comment decoy.
 	local f="$1/${WRAPPER_REL}"
-	sed -i -e '/^  if-no-files-found:/,/^  overwrite:/s/^    default: warn$/    default: error/' -e 's/^  if-no-files-found:$/  if-no-files-found:\n    # legacy note: default: warn/' "${f}"
+	sed -i -e '/^  if-no-files-found:/,/^  overwrite:/s/^    default:[[:space:]]*['"'"'"]\?warn['"'"'"]\?[[:space:]]*\(#.*\)\?$/    default: error/' -e 's/^  if-no-files-found:$/  if-no-files-found:\n    # legacy note: default: warn/' "${f}"
 }
+mut_default_quoted() { sed -i "s/^    default: warn\$/    default: 'warn'/" "$1/${WRAPPER_REL}"; }
+mut_default_trailing() { sed -i "s/^    default: warn\$/    default: warn  # still warn/" "$1/${WRAPPER_REL}"; }
 mut_inline_drop() { drop_step_block "$1/${CONTRACTS_REL}" 'Verify query methodology evidence archived (fail-closed)'; }
 mut_unwire() { sed -i "/${mirror_run//\//\\/}/d" "$1/${CONTRACTS_REL}"; }
 mut_verify_coe_w() { coe_into "$1/${WRAPPER_REL}" 'Verify artifact upload (fail-closed)'; }
@@ -477,6 +473,8 @@ seed_green_like() { # <name> [mut]: copy (+ optional harmless mutation) must pas
 
 seed_green_like green
 seed_green_like quoted-id mut_quoted_id
+seed_green_like quoted-default mut_default_quoted
+seed_green_like trailing-comment-default mut_default_trailing
 run_seed drop-verify mut_drop_verify 'FAIL: wrapper: fail-closed verify binds'
 run_seed attempt-count mut_attempt_count 'FAIL: wrapper: exactly 3 upload-artifact attempts'
 run_seed remove-guard mut_guard 'FAIL: wrapper: attempt 1 runs only on guard success'
