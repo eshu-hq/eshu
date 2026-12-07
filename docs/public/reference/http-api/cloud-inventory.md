@@ -269,4 +269,8 @@ counts over the same owner ledger and active facts, accepting `group_by`
 same optional filters as `/api/v0/cloud/resources`, and `limit` (1-500, default
 100). Responses return `group_by`, `total`, `groups` (`[{key, count}]` ordered
 by count descending then key ascending), `count`, `limit`, `truncated`, and
-`scope`. Both routes return `unsupported_capability` on `local_lightweight`.
+`scope`. When `owning_repo_id` is supplied, the route resolves canonical owner
+and `management_origin` precedence across at most `50` keyset batches of `500`
+candidate rows (`25,000` candidate rows total); reaching that scan cap before
+exhausting candidates sets `truncated: true` alongside the counted groups. Both
+routes return `unsupported_capability` on `local_lightweight`.

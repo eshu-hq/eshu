@@ -464,6 +464,40 @@ FROM generate_series(1, 2000) AS g`); err != nil {
 			500, 500,
 		)
 	})
+	owningRepoBatchSQL, owningRepoBatchArgs := buildCloudResourceOwningRepoSummaryBatchQuery(
+		CloudResourceSummaryFilter{
+			GroupBy:      "resource_type",
+			Provider:     "aws",
+			OwningRepoID: "repository:infra-prod",
+			AllScopes:    true,
+		},
+		listMatches, "", "", cloudOriginOverrideBatchSize,
+	)
+	t.Run("owning_repo_id summary batch EXPLAIN", func(t *testing.T) {
+		assertLiveExplainBudget(
+			t, ctx, db, "SummarizeCloudResourcesOwningRepoBatch(owning_repo_id)", owningRepoBatchSQL, owningRepoBatchArgs,
+			[]string{"graph_node_owner_cloud_resource_provider_page_idx"},
+			[]string{"graph_node_owner", "fact_records"},
+			500, 500,
+		)
+	})
+	owningRepoRareQBatchSQL, owningRepoRareQBatchArgs := buildCloudResourceOwningRepoSummaryBatchQuery(
+		CloudResourceSummaryFilter{
+			GroupBy:      "resource_type",
+			OwningRepoID: "repository:infra-prod",
+			Query:        "fn-short",
+			AllScopes:    true,
+		},
+		listMatches, "", "", cloudOriginOverrideBatchSize,
+	)
+	t.Run("owning_repo_id+rare-q summary batch EXPLAIN", func(t *testing.T) {
+		assertLiveExplainBudget(
+			t, ctx, db, "SummarizeCloudResourcesOwningRepoBatch(owning_repo_id+rare-q)", owningRepoRareQBatchSQL, owningRepoRareQBatchArgs,
+			[]string{"graph_node_owner_cloud_resource_search_trgm_idx"},
+			[]string{"graph_node_owner", "fact_records"},
+			500, 500,
+		)
+	})
 
 	// 8. Canonical owning_repo_id list/summary parity under conflicting identity vs drift/state/USES owners.
 	const (

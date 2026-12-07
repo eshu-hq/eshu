@@ -387,13 +387,12 @@ func (s *PostgresCloudResourceListStore) summarizeCloudResourcesForOwningRepo(
 	return CloudResourceSummary{Total: total, Groups: groups, Truncated: truncated}, nil
 }
 
-func (s *PostgresCloudResourceListStore) queryCloudResourceOwningRepoSummaryBatch(
-	ctx context.Context,
+func buildCloudResourceOwningRepoSummaryBatchQuery(
 	filter CloudResourceSummaryFilter,
 	matches cloudResourceFactMatches,
 	afterResourceType, afterID string,
 	batchLimit int,
-) ([]cloudResourceOwningRepoCandidate, error) {
+) (string, []any) {
 	args := make([]any, 0, 14)
 	bind := func(v any) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
 	auth := cloudResourceActiveFactAuth(filter.AllScopes, filter.AllowedRepositoryIDs, filter.AllowedScopeIDs, bind)
@@ -446,7 +445,19 @@ func (s *PostgresCloudResourceListStore) queryCloudResourceOwningRepoSummaryBatc
 		" " + groupExpr + " AS group_key" +
 		" FROM graph_node_owner AS owner WHERE " + strings.Join(conditions, "\n  AND ") +
 		"\nORDER BY owner.winning_row->>'resource_type', owner.uid\nLIMIT " + limitArg
+	return q, args
+}
 
+func (s *PostgresCloudResourceListStore) queryCloudResourceOwningRepoSummaryBatch(
+	ctx context.Context,
+	filter CloudResourceSummaryFilter,
+	matches cloudResourceFactMatches,
+	afterResourceType, afterID string,
+	batchLimit int,
+) ([]cloudResourceOwningRepoCandidate, error) {
+	q, args := buildCloudResourceOwningRepoSummaryBatchQuery(
+		filter, matches, afterResourceType, afterID, batchLimit,
+	)
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("scan cloud resource owning repo summary batch: %w", err)
