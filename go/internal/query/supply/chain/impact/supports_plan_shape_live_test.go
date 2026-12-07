@@ -226,7 +226,10 @@ func TestSupportsCandidatePlanDrivesFromTheGrantLive(t *testing.T) {
 		"", "", "", "", "affected_exact", "", "", "", "", "", "", "", "", 0, "", false, "",
 		array.Of(filter.AllowedRepositoryIDs), array.Of(filter.AllowedScopeIDs), time.Now().UTC(),
 	}
+	// KEV ($27) and reachability ($28) ride after the caller-authorization
+	// binds, mirroring PostgresAggregateStore (#12259).
 	countArgs := append(append([]any{}, aggregateArgs...), supplyChainImpactCallerAuthorizationArgs(ctx)...)
+	countArgs = append(countArgs, filter.KEV, filter.Reachability)
 	inventoryQuery := InventorySupportsQuery("COALESCE(NULLIF(fact.impact_status, ''), 'unknown')")
 	groupedQuery, err := groupedInventorySupportsQuery(GroupedInventoryByService)
 	if err != nil {

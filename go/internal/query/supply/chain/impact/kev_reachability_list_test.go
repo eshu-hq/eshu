@@ -82,10 +82,12 @@ func TestDynamicWinnersListFiltersByKEVAndReachabilityOnlyWhenSet(t *testing.T) 
 	t.Parallel()
 	plain := FindingFilter{Limit: 10, Sort: "priority_score_desc"}
 	query, args := BuildListFindingsFromWinnersQuery(plain, testKEVReachabilityReadAt())
-	// The KEV-first ORDER BY tie-break is structural (always present); only
-	// the WHERE predicates are conditional.
-	if !strings.Contains(query, "known_exploited' = 'true') DESC") {
-		t.Fatalf("dynamic winners list lost the KEV-first ORDER BY tie-break:\n%s", query)
+	// The page ORDER BY carries no KEV key by design: the composite winners
+	// index serves (priority_score, finding_id) without a Sort step and
+	// finding_id is unique, so the page stays deterministic; KEV-first lives
+	// in the picks. Only the WHERE predicates are conditional.
+	if strings.Contains(query, "known_exploited") {
+		t.Fatalf("dynamic winners page ORDER BY must not key on KEV (composite-index Sort gate):\n%s", query)
 	}
 	if strings.Contains(query, "= ($") || strings.Contains(query, "reachability'->>'state'") {
 		t.Fatalf("dynamic winners list emits KEV/reachability predicates without the filters:\n%s", query)

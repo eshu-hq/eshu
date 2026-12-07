@@ -79,15 +79,6 @@ func ParseReachabilityFilter(r *http.Request) (string, error) {
 // Empty binds admit every row, so every aggregate route binds the same shape
 // whether or not the caller filters.
 
-// winnersKnownExploitedOrderSQL breaks priority-score ties KEV-first, so the
-// dynamic winners list route agrees with the legacy and supports picks, which
-// break the same ties in their DISTINCT ON order. The winners table carries no
-// denormalized KEV column, so the tie-break reads the winner payload; the
-// page and filtered CTEs both project the payload, so both aliases satisfy it.
-func winnersKnownExploitedOrderSQL(alias string) string {
-	return "(" + alias + ".payload->>'known_exploited' = 'true') DESC"
-}
-
 // appendWinnersKEVReachabilityPredicates adds the KEV and reachability rank
 // filters on the winner row to a dynamic winners list build, mirroring the
 // legacy and supports canonical_facts. It emits each predicate only when its

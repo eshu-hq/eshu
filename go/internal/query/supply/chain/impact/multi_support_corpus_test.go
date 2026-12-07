@@ -109,7 +109,10 @@ func multiSupportWinnersListArgs(ctx context.Context, filter FindingFilter) []an
 		filter.Limit, filter.SuppressionState, filter.IncludeSuppressed,
 		array.Of(filter.AllowedRepositoryIDs), array.Of(filter.AllowedScopeIDs), SuppressionReadAt(nil),
 	}
-	return append(args, supplyChainImpactCallerAuthorizationArgs(ctx)...)
+	args = append(args, supplyChainImpactCallerAuthorizationArgs(ctx)...)
+	// KEV ($31) and reachability ($32) ride after the caller-authorization
+	// binds, mirroring PostgresFindingStore (#12259).
+	return append(args, filter.KEV, filter.Reachability)
 }
 
 func multiSupportWinnersList(ctx context.Context, database *sql.DB, filter FindingFilter) ([]FindingRow, error) {
@@ -141,7 +144,10 @@ func multiSupportAggregateArgs(ctx context.Context, f AggregateFilter, at time.T
 		f.MinPriorityScore, f.SuppressionState, f.IncludeSuppressed, f.ImageRef,
 		array.Of(f.AllowedRepositoryIDs), array.Of(f.AllowedScopeIDs), at,
 	}
-	return append(args, supplyChainImpactCallerAuthorizationArgs(ctx)...)
+	args = append(args, supplyChainImpactCallerAuthorizationArgs(ctx)...)
+	// KEV ($27) and reachability ($28) ride after the caller-authorization
+	// binds, mirroring PostgresAggregateStore (#12259).
+	return append(args, f.KEV, f.Reachability)
 }
 
 func multiSupportWinnersCount(

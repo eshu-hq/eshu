@@ -302,8 +302,14 @@ func (b *winnersQueryBuilder) bind(v any) string {
 
 func winnersOrderByClause(alias, sortMode string) string {
 	switch sortMode {
+	// No KEV key here by design: the composite winners index serves
+	// (priority_score, finding_id) order without a Sort step
+	// (TestRouteWinnersCompositeIndexAndGenericPlanLive), and finding_id is
+	// unique, so the page order stays deterministic. KEV-first applies one
+	// level down, in the DISTINCT ON and probe picks that decide which row
+	// survives per key.
 	case "priority_score_desc":
-		return alias + ".priority_score DESC, " + winnersKnownExploitedOrderSQL(alias) + ", " + alias + ".finding_id ASC"
+		return alias + ".priority_score DESC, " + alias + ".finding_id ASC"
 	case "priority_score_asc":
 		return alias + ".priority_score ASC, " + alias + ".finding_id ASC"
 	default:
