@@ -221,6 +221,78 @@ else
 	record_fail "generator must name the last package when TERM kills it mid-run"
 fi
 
+# A redelivered SIGTERM during a stalled suspects lookup must still print
+# exactly one package block and stay inside the lookup bound (#9939).
+# run_term_probe starts the generator on the case stub, TERMs it once the
+# package line streams out (redelivering once more after $2 when given),
+# then reaps it into probe_log/probe_status/probe_elapsed.
+run_term_probe() {
+	local id="$1" redeliver_after="${2:-}" pid i
+	probe_log="${tmp_root}/${id}-generator.log"
+	SECONDS=0
+	PATH="${tmp_root}/${id}-bin:${PATH}" \
+		ESHU_CODE_COVERAGE_REPO_ROOT="${tmp_root}/${id}-repo" \
+		ESHU_CODE_COVERAGE_PROFILE_OUT="${tmp_root}/${id}.out" \
+		ESHU_CODE_COVERAGE_REPORT_OUT="${tmp_root}/${id}.md" \
+		ESHU_CODE_COVERAGE_SHIELD_OUT="${tmp_root}/${id}.json" \
+		"${generator}" >"${probe_log}" 2>&1 & pid=$!
+	for i in $(seq 1 100); do
+		if rg --fixed-strings --quiet -- "example.com/go/internal/parser/shared" "${probe_log}" 2>/dev/null; then
+			break
+		fi
+		sleep 0.1
+	done
+	kill -TERM "${pid}" 2>/dev/null || true
+	if [[ -n "${redeliver_after}" ]]; then
+		sleep "${redeliver_after}"
+		kill -TERM "${pid}" 2>/dev/null || true
+	fi
+	for i in $(seq 1 600); do
+		if ! kill -0 "${pid}" 2>/dev/null; then
+			break
+		fi
+		sleep 0.1
+	done
+	probe_status=0
+	wait "${pid}" || probe_status=$?
+	probe_elapsed="${SECONDS}"
+	pkill -f "${tmp_root}/${id}-bin/go" 2>/dev/null || true
+}
+mkdir -p "${tmp_root}/stalledterm-repo/go" "${tmp_root}/stalledterm-bin"
+cat >"${tmp_root}/stalledterm-bin/go" <<'STUB'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "list" ]]; then
+	sleep 60
+	printf 'example.com/go/internal/parser/shared\n'
+	exit 0
+fi
+printf 'ok  \texample.com/go/internal/parser/shared\t0.149s\tcoverage: 75.5%% of statements\n'
+sleep 2
+exit 0
+STUB
+chmod +x "${tmp_root}/stalledterm-bin/go"
+run_term_probe stalledterm 4
+if [[ "${probe_status}" -eq 143 ]]; then
+	record_pass "generator preserves 143 across redelivered SIGTERM on a stalled lookup"
+else
+	record_fail "generator exit code ${probe_status}, want 143 across redelivered SIGTERM on a stalled lookup"
+fi
+require "generator names the last package across redelivered SIGTERM" \
+	"last completed package: example.com/go/internal/parser/shared" "${probe_log}"
+probe_blocks="$(rg --count --fixed-strings -- "last completed package:" "${probe_log}" || echo 0)"
+if [[ "${probe_blocks}" -eq 1 ]]; then
+	record_pass "redelivered SIGTERM prints exactly one package block"
+else
+	record_fail "redelivered SIGTERM printed ${probe_blocks} package blocks, want exactly 1"
+fi
+require "generator notes the skipped suspects lookup after its timeout" \
+	"suspect lookup timed out" "${probe_log}"
+if [[ "${probe_elapsed}" -lt 40 ]]; then
+	record_pass "generator tears down within the lookup bound (${probe_elapsed}s)"
+else
+	record_fail "generator teardown took ${probe_elapsed}s, want under 40s"
+fi
+
 canonical_profile_a="${tmp_root}/canonical-a.out"
 canonical_profile_b="${tmp_root}/canonical-b.out"
 cat >"${canonical_profile_a}" <<'PROFILE'
