@@ -82,6 +82,11 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertIn(pattern, CONTRACT.PR_PATHS)
             self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
+    def test_drift_repo_reopen_trigger_perf_live_helpers_enrolled_in_pr_paths(self) -> None:
+        target = "go/internal/storage/postgres/drift_repo_reopen_trigger_perf_live_helpers_test.go"
+        self.assertIn(target, CONTRACT.PR_PATHS)
+        self.assertTrue((ROOT / target).is_file())
+
     def test_inventory_tfstate_origins_paths_enrolled_in_pr_paths(self) -> None:
         for target in (
             "go/internal/storage/postgres/aws_cloud_runtime_drift_evidence.go",
