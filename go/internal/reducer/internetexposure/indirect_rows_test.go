@@ -4,8 +4,8 @@
 package internetexposure
 
 import (
-	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"reflect"
 	"slices"
@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func indirectResourceEnvelope(factID, acct, region, resType, resID, arn string, attrs map[string]any, anchors ...string) facts.Envelope {
@@ -880,10 +881,9 @@ func TestExtractIndirectExposureCloudflareWAFTruncatedEmitsUnknown(t *testing.T)
 	}
 
 	// Verify ExtractIndirectExposureWithCrossScope propagates truncation flags and logs structured warnings.
-	var logBuf bytes.Buffer
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn})))
-	t.Cleanup(func() { slog.SetDefault(prev) })
+	logBuf := testlogging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelWarn})
+	})
 
 	crossRes, err := ExtractIndirectExposureWithCrossScope(context.Background(), CrossScopeIndirectExposureInput{
 		ScopeID:               "aws:111122223333:us-east-1:elbv2",
