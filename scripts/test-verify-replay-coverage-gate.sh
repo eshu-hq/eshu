@@ -242,6 +242,11 @@ require "workflow uploads report via retry wrapper" "retry-upload-artifact" "${w
 require "workflow report name" "replay-coverage-report" "${workflow}"
 require "workflow drift guard step" "Fail on committed replay artifact drift" "${workflow}"
 require "workflow drift guard diff" "git diff --exit-code -- replay-coverage-report.json docs/public/reference/generated/replay-coverage.md" "${workflow}"
+# Push layer (#12285 P3): the PR-time selection above pins the frozen
+# inventory, but the post-merge main run is selected by the workflow's own
+# push.paths. Pin the stub registration there: dropping it keeps every other
+# needle green while stub-only changes silently skip the main run.
+require "workflow push watches routing stub" "scripts/lib/test-verify-replay-coverage-gate-fake-go.sh" "${workflow}"
 # The drift guard must fire even when the verifier step fails, so the step
 # carries `if: !cancelled()`. Pin it inside the drift step's own block (name
 # line through its run line): a workflow-wide needle would still match after
@@ -304,6 +309,17 @@ if (pr_inventory="${seeded_inventory}"; require_pr_path "seeded routing stub" "s
 	fail "missing routing stub path passed its PR inventory guard"
 fi
 rm -f "${seeded_inventory}"
+
+# Same seeded-negative for the workflow push.paths registration (#12285 P3):
+# dropping the stub line from push.paths must fail the push-layer guard,
+# proving a stub-only change still triggers the post-merge main run.
+seeded_workflow="$(mktemp)"
+rg --invert-match --fixed-strings -- 'scripts/lib/test-verify-replay-coverage-gate-fake-go.sh' "${workflow}" >"${seeded_workflow}"
+if (require "seeded workflow push stub" "scripts/lib/test-verify-replay-coverage-gate-fake-go.sh" "${seeded_workflow}" >/dev/null 2>&1); then
+	rm -f "${seeded_workflow}"
+	fail "missing workflow push stub path passed its push guard"
+fi
+rm -f "${seeded_workflow}"
 
 # The CI gate registry must agree with the workflow. The registry powers local
 # gate selection, so it must fail on the same replay coverage gaps CI rejects.
