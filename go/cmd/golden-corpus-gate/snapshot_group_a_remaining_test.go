@@ -113,7 +113,7 @@ func TestGoldenSnapshotGroupARemainingCapabilitiesAreNonVacuous(t *testing.T) {
 		},
 		{
 			slug: "prod-content-search", key: "search_file_content", minimum: 1, maximum: 1, resultsField: "results",
-			arguments: map[string]any{"query": "GoldenDataflowHandler", "repo_id": goRepo, "limit": float64(1)},
+			arguments: map[string]any{"pattern": "GoldenDataflowHandler", "repo_id": goRepo, "limit": float64(1)},
 			required:  []string{"results", "count", "limit", "offset", "truncated", "source_backend"},
 			values:    map[string]any{"count": float64(1), "limit": float64(1), "offset": float64(0), "source_backend": "postgres_content_store", "results[].repo_id": goRepo, "results[].relative_path": "dataflow_proof.go"},
 		},

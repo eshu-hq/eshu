@@ -3593,7 +3593,7 @@
         },
         "arguments": {
           "language": "python",
-          "entity_type": "Function",
+          "entity_type": "function",
           "query": "fetch_remote",
           "limit": 10
         }
@@ -4262,6 +4262,7 @@
         "minimum_results": 0,
         "expected_error_contains": "entity not found",
         "arguments": {
+          "query_type": "what_deploys",
           "target": "aws:s3:us-east-1:123456789012:bucket/supply-chain-demo-artifacts"
         }
       },
@@ -6763,7 +6764,7 @@
         "maximum_results": 1,
         "results_field": "results",
         "arguments": {
-          "query": "GoldenDataflowHandler",
+          "pattern": "GoldenDataflowHandler",
           "repo_id": "repository:r_8477a002",
           "limit": 1
         },
@@ -6799,7 +6800,7 @@
         "results_field": "results",
         "minimum_results": 8,
         "arguments": {
-          "query": "runtime",
+          "pattern": "runtime",
           "limit": 10
         }
       },
