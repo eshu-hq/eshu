@@ -98,15 +98,22 @@ jobs:
       - name: Verify apk floors against the Alpine repository
         if: ${{ env.LANE_APPLIES == 'true' }}
         run: bash scripts/verify-apk-floors.sh
-      # #8879: audit the satellite Dockerfiles too — their apk floors live in
-      # the satellite final stages, not the root final stage, so the default
-      # audit never sees them. This job runs on the apkfloors lane, which
-      # satellite paths select — unlike build-and-push-image (image lane).
-      - name: Audit satellite stage floors
+      # #8879/#12080: audit every other floored stage too — the satellite
+      # and seed apk floors live in their own Dockerfiles' final stages and
+      # the published mock floors in named non-final stages of the root
+      # Dockerfile, so the default (root final-stage) audit never sees
+      # them. This job runs on the apkfloors lane, which satellite and seed
+      # paths select — unlike build-and-push-image (image lane).
+      - name: Audit satellite, seed, and mock stage floors
         if: ${{ env.LANE_APPLIES == 'true' }}
         run: |
           bash scripts/verify-apk-floors.sh --dockerfile docker/satellites/ocr/Dockerfile
           bash scripts/verify-apk-floors.sh --dockerfile docker/satellites/transcription/Dockerfile
+          bash scripts/verify-apk-floors.sh --dockerfile go/cmd/collector-document-import/Dockerfile.seed
+          bash scripts/verify-apk-floors.sh --dockerfile go/cmd/collector-media-import/Dockerfile.seed
+          bash scripts/verify-apk-floors.sh --stage mock-oidc-idp
+          bash scripts/verify-apk-floors.sh --stage mock-github
+          bash scripts/verify-apk-floors.sh --stage mock-saml-idp
   # Scanner digest pins (#9491): the drift gate for the artifactDigests pins
   # in go/internal/collector/scannercomponent/manifest.go. Lives
   # beside verify-apk-floors (own scannerpins lane, no dependency on the
@@ -470,6 +477,10 @@ jobs:
             type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:runtime
             type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:${{ matrix.component }}
           cache-to: ${{ github.event_name == 'push' && format('type=registry,ref=ghcr.io/eshu-hq/eshu-buildcache:{0},mode=max', matrix.component) || '' }}
+          # Mirror the runtime lane's `no-cache-filters: runtime` (#12080):
+          # each mock target stage resolves its apk floors afresh on every
+          # publish instead of reshipping a cached layer with stale packages.
+          no-cache-filters: ${{ matrix.component }}
           platforms: ${{ env.IMAGE_PLATFORMS }}
       - name: Generate artifact attestation
         if: ${{ github.event_name != 'pull_request' }}

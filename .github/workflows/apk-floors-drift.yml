@@ -7,8 +7,11 @@ name: Apk Floors Drift
 # This workflow has no pull_request trigger, so it never holds
 # an unrelated change.
 #
-# #10074 scope decision: the root Dockerfile only. The satellite proof
-# Dockerfiles (scripts/ocr-sandbox/Dockerfile,
+# #10074 scope decision, extended by #12080: every floored stage — the root
+# runtime stage, the satellite and seed Dockerfiles, and the published mock
+# stages — is audited daily here, mirroring the blocking docker-publish
+# verify-apk-floors job. The sandbox proof Dockerfiles
+# (scripts/ocr-sandbox/Dockerfile,
 # scripts/lib/media-transcript-sandbox/Dockerfile) pin every apk package
 # with exact `=` versions, not `>=` floors, so the floor check does not
 # apply: a superseded version fails their build by design, which is
@@ -36,3 +39,17 @@ jobs:
 
       - name: Verify apk floors against the Alpine repository
         run: bash scripts/verify-apk-floors.sh
+
+      # Same additional stages the blocking docker-publish job audits
+      # (#8879/#12080): satellite and seed final stages live in their own
+      # Dockerfiles and the mock floors in named root-Dockerfile stages,
+      # so the default audit above never sees them.
+      - name: Audit satellite, seed, and mock stage floors
+        run: |
+          bash scripts/verify-apk-floors.sh --dockerfile docker/satellites/ocr/Dockerfile
+          bash scripts/verify-apk-floors.sh --dockerfile docker/satellites/transcription/Dockerfile
+          bash scripts/verify-apk-floors.sh --dockerfile go/cmd/collector-document-import/Dockerfile.seed
+          bash scripts/verify-apk-floors.sh --dockerfile go/cmd/collector-media-import/Dockerfile.seed
+          bash scripts/verify-apk-floors.sh --stage mock-oidc-idp
+          bash scripts/verify-apk-floors.sh --stage mock-github
+          bash scripts/verify-apk-floors.sh --stage mock-saml-idp

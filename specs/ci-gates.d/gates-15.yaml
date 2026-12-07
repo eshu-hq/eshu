@@ -55,6 +55,8 @@ gates:
       - "scripts/fixtures/apk-floors/**"
       - "docker/satellites/ocr/Dockerfile"
       - "docker/satellites/transcription/Dockerfile"
+      - "go/cmd/collector-document-import/Dockerfile.seed"
+      - "go/cmd/collector-media-import/Dockerfile.seed"
       - "specs/satellite-pins/**"
     local:
       command: "bash scripts/verify-apk-floors.sh"
@@ -75,6 +77,10 @@ gates:
     blocking: false
     triggers:
       - "Dockerfile"
+      - "docker/satellites/ocr/Dockerfile"
+      - "docker/satellites/transcription/Dockerfile"
+      - "go/cmd/collector-document-import/Dockerfile.seed"
+      - "go/cmd/collector-media-import/Dockerfile.seed"
       - ".github/workflows/apk-floors-drift.yml"
       - "scripts/verify-apk-floors.sh"
       - "scripts/test-verify-apk-floors.sh"

@@ -128,6 +128,15 @@ while IFS= read -r path; do
       satellites=true
       apkfloors=true
       ;;
+    # Seed images (#12080): the two collector seed Dockerfiles carry the
+    # same apk floors as their satellite runtimes (their final stages are
+    # audited with --dockerfile), so a seed-only change must run the
+    # apkfloors lane like a satellite Dockerfile does. This arm stays
+    # above go/*, which matches the same paths first and sets only the
+    # image lane — without it no workflow ever audits the seed floors.
+    go/cmd/collector-document-import/Dockerfile.seed|go/cmd/collector-media-import/Dockerfile.seed)
+      apkfloors=true
+      ;;
     # Scanner module files: a go.mod/go.sum bump is worth a pins
     # re-verification, so it runs the scannerpins lane as well as the image
     # lane (which go/* below would otherwise select alone).

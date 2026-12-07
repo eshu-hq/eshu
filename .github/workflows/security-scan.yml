@@ -158,7 +158,9 @@ jobs:
   # leg each. The OCR/transcription satellite and seed images are never
   # published to a registry from this repo, so there is no registry ref
   # to scan; their runtime stages carry the same Alpine floors, checked
-  # by scripts/verify-apk-floors.sh and their build-time digest gates,
+  # by scripts/verify-apk-floors.sh (the docker-publish.yml
+  # verify-apk-floors job on PRs and the daily apk-floors-drift.yml run)
+  # and their build-time digest gates,
   # and the trivy-fs job above already scans the repo tree (including
   # those Dockerfiles) at the filesystem/misconfig level. The
   # media-transcript sandbox proof image is likewise unpublished and

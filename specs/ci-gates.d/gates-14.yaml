@@ -93,7 +93,7 @@ gates:
     name: Trivy image scan (GHCR)
     category: security
     layer: hygiene
-    purpose: "Scans the published GHCR container image for known vulnerabilities after publish."
+    purpose: "Scans the published GHCR container images for known vulnerabilities after publish."
     tier: ci-heavy
     # Post-publish evidence: the image does not exist until docker-publish has
     # completed on main, so this cannot honestly be a pre-merge blocker.

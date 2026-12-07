@@ -249,6 +249,24 @@ for sat_path in docker/satellites/ocr/Dockerfile docker/satellites/transcription
   rg -q '^scannerpins=false$' "${scratch}/output"
   rg -q '^satellites=true$' "${scratch}/output"
 done
+# #12080: the two collector seed Dockerfiles carry apk floors the
+# --dockerfile audit covers (apkfloors lane), so a seed-only change must
+# select that lane like a satellite Dockerfile does. Without a dedicated
+# seed arm above go/*, a seed path selects only the image lane, the
+# verify-apk-floors job skips, and no workflow ever audits the seed floors.
+for seed_path in go/cmd/collector-document-import/Dockerfile.seed go/cmd/collector-media-import/Dockerfile.seed; do
+  seed_base="$(git -C "${repo}" rev-parse HEAD)"
+  mkdir -p "${repo}/$(dirname "${seed_path}")"
+  printf '# seed floors\n' > "${repo}/${seed_path}"
+  git -C "${repo}" add "${seed_path}"
+  git -C "${repo}" commit -qm "${seed_path##*/}"
+  run_selection pull_request "$(git -C "${repo}" rev-parse HEAD)" "${seed_base}"
+  rg -q '^image=false$' "${scratch}/output"
+  rg -q '^apkfloors=true$' "${scratch}/output"
+  rg -q '^scannerpins=false$' "${scratch}/output"
+  rg -q '^satellites=false$' "${scratch}/output"
+  rg -q '^mocks=false$' "${scratch}/output"
+done
 # #10248: a pull_request run diffs the PR head against the branch point, not
 # against the payload base.sha. base.sha is the base branch tip when the event
 # fired, so a PR branched before later main commits diffed against it picked up

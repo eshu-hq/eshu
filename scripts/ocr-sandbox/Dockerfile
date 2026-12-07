@@ -140,14 +140,18 @@ FROM ${ESHU_ALPINE_IMAGE} AS proof
 # (musl 1.2.5-r11, zlib 1.3.2-r0 on the pinned base) skips the index. The musl
 # and zlib pins below are upgrades, so they fail the build when their version
 # leaves the index. The per-arch digests in scripts/prove-ocr-sandbox.sh are the
-# fail-closed backstop. Keep these in step with those digests.
+# fail-closed backstop. Keep these in step with those digests. The busybox
+# set is not an ldd owner; it is pinned because the base ships it at r14
+# and CVE-2026-140044 needs r15 (#12080), the same upgrade shape as the
+# musl and zlib pins, so it fails closed when r15 leaves the index.
 RUN apk add --no-cache \
         "tesseract-ocr=5.5.0-r0" "tesseract-ocr-data-eng=5.5.0-r0" \
         "leptonica=1.84.1-r0" "libwebp=1.4.0-r0" "libwebpmux=1.4.0-r0" \
         "libsharpyuv=1.4.0-r0" "musl=1.2.5-r12" "libgcc=14.2.0-r4" \
         "libgomp=14.2.0-r4" "libstdc++=14.2.0-r4" "giflib=5.2.2-r2" \
         "libjpeg-turbo=3.0.4-r0" "libpng=1.6.59-r0" "tiff=4.7.2-r0" \
-        "zlib=1.4-r0" "zstd-libs=1.6.0-r1"
+        "zlib=1.4-r0" "zstd-libs=1.6.0-r1" \
+        "busybox=1.37.0-r15" "busybox-binsh=1.37.0-r15" "ssl_client=1.37.0-r15"
 COPY --from=fixtures /fixtures/ /ocr/fixtures/
 COPY ocr-sandbox.test /ocr/ocr-sandbox.test
 USER 65532:65532
