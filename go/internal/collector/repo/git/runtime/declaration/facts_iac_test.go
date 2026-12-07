@@ -71,4 +71,31 @@ func TestNoteParsedIACCandidateAdmitsOnlyAdmittedIACPaths(t *testing.T) {
 			t.Errorf("NoteParsedIACCandidate(%q, declared) recorded %d candidates, want 1", path, len(candidates))
 		}
 	}
+
+	ansibleExtraction := runtimedeclaration.ExtractIACEvidence(shared.RuntimeEvidence{
+		Values:   []shared.RuntimeValue{{SourceKind: "ansible_var_runtime", Runtime: "python", Value: "3.11.7", Line: 3}},
+		ByteSize: 64,
+	})
+	packerExtraction := runtimedeclaration.ExtractIACEvidence(shared.RuntimeEvidence{
+		Values:   []shared.RuntimeValue{{SourceKind: "packer_runtime", Runtime: "java", Value: "17", Distribution: "openjdk", Line: 2}},
+		ByteSize: 64,
+	})
+	for _, tc := range []struct {
+		path       string
+		extraction runtimedeclaration.Extraction
+		wantCount  int
+	}{
+		{path: "site.yml", extraction: ansibleExtraction, wantCount: 1},
+		{path: "deploy.yml", extraction: ansibleExtraction, wantCount: 1},
+		{path: "ami/web-image.json", extraction: packerExtraction, wantCount: 1},
+		{path: "packer/legacy.json", extraction: packerExtraction, wantCount: 1},
+		{path: "vendor/roles/app/tasks/main.yml", extraction: ansibleExtraction, wantCount: 0},
+		{path: "node_modules/ami/web-image.json", extraction: packerExtraction, wantCount: 0},
+	} {
+		candidates := map[string]Candidate{}
+		NoteParsedIACCandidate(candidates, tc.path, tc.extraction)
+		if len(candidates) != tc.wantCount {
+			t.Errorf("NoteParsedIACCandidate(%q) recorded %d candidates, want %d", tc.path, len(candidates), tc.wantCount)
+		}
+	}
 }

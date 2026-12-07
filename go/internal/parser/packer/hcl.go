@@ -5,6 +5,7 @@ package packer
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -12,6 +13,8 @@ import (
 
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 )
+
+var hclSecretAttrPattern = regexp.MustCompile(`(?i)\b(?:vault|env|ssm|(?:aws_)?secretsmanager)\s*\(`)
 
 // Result holds Packer metadata, variables (dependency, secret_reference, and
 // source/provisioner rows), and private digest-bound runtime evidence.
@@ -32,6 +35,7 @@ func ParseHCL(path string, body *hclsyntax.Body, source []byte) Result {
 
 	secEmitter := newSecretRefEmitter(sourceFormatPackerHCL, "hcl")
 	rtEmitter := newRuntimeDepEmitter("hcl", &ev)
+	entityNames := newPerLineNameDisambiguator()
 	safeVars := make(map[string]string)
 
 	var (
@@ -108,7 +112,7 @@ func ParseHCL(path string, body *hclsyntax.Body, source []byte) Result {
 			if len(block.Labels) < 2 {
 				continue
 			}
-			row, meta := parseHCLSourceBlock(block, source, safeVars, secEmitter)
+			row, meta := parseHCLSourceBlock(block, source, safeVars, secEmitter, entityNames)
 			metaRows = append(metaRows, row)
 			sourcesMeta = append(sourcesMeta, meta)
 		case "build":
@@ -122,7 +126,7 @@ func ParseHCL(path string, body *hclsyntax.Body, source []byte) Result {
 						continue
 					}
 					provType := strings.ToLower(strings.TrimSpace(child.Labels[0]))
-					parseHCLProvisionerBlock(child, provType, source, safeVars, secEmitter, rtEmitter, &metaRows, &playbooksMeta, &shellScripts)
+					parseHCLProvisionerBlock(child, provType, source, safeVars, secEmitter, rtEmitter, entityNames, &metaRows, &playbooksMeta, &shellScripts)
 				case "post-processor":
 					if len(child.Labels) == 0 {
 						continue
@@ -132,12 +136,13 @@ func ParseHCL(path string, body *hclsyntax.Body, source []byte) Result {
 					for _, attr := range sortedHCLAttributes(child.Body.Attributes) {
 						extractHCLSecretExpr(attr.Expr, "post-processor."+ppType+"."+attr.Name, secEmitter)
 					}
+					ppLine := child.TypeRange.Start.Line
 					metaRows = append(metaRows, map[string]any{
-						"name":                  "packer_post_processor:" + ppType,
+						"name":                  entityNames.next(ppLine, "packer_post_processor:"+ppType),
 						"config_kind":           "packer_post_processor",
 						"post_processor_type":   ppType,
 						"source_format":         sourceFormatPackerHCL,
-						"line_number":           child.TypeRange.Start.Line,
+						"line_number":           ppLine,
 						"source_cache_withheld": true,
 						"lang":                  "hcl",
 					})
@@ -159,7 +164,7 @@ func ParseHCL(path string, body *hclsyntax.Body, source []byte) Result {
 	}
 }
 
-func parseHCLSourceBlock(block *hclsyntax.Block, source []byte, safeVars map[string]string, secEmitter *secretRefEmitter) (map[string]any, map[string]any) {
+func parseHCLSourceBlock(block *hclsyntax.Block, source []byte, safeVars map[string]string, secEmitter *secretRefEmitter, entityNames *perLineNameDisambiguator) (map[string]any, map[string]any) {
 	builderType := strings.TrimSpace(block.Labels[0])
 	sourceName := strings.TrimSpace(block.Labels[1])
 	line := block.TypeRange.Start.Line
@@ -195,7 +200,7 @@ func parseHCLSourceBlock(block *hclsyntax.Block, source []byte, safeVars map[str
 	}
 
 	row := map[string]any{
-		"name":                  fmt.Sprintf("packer_source:%s.%s", builderType, sourceName),
+		"name":                  entityNames.next(line, fmt.Sprintf("packer_source:%s.%s", builderType, sourceName)),
 		"config_kind":           "packer_source",
 		"builder_type":          builderType,
 		"source_name":           sourceName,
@@ -239,6 +244,7 @@ func parseHCLProvisionerBlock(
 	safeVars map[string]string,
 	secEmitter *secretRefEmitter,
 	rtEmitter *runtimeDepEmitter,
+	entityNames *perLineNameDisambiguator,
 	metaRows *[]map[string]any,
 	playbooksMeta *[]map[string]any,
 	shellScripts *[]string,
@@ -254,7 +260,7 @@ func parseHCLProvisionerBlock(
 		playbookDir := hclSafeStringAttr(block.Body.Attributes["playbook_dir"], source, safeVars)
 		rolePaths := evalLiteralStringList(attrExpr(block.Body.Attributes["role_paths"]))
 		row := map[string]any{
-			"name":                  fmt.Sprintf("packer_provisioner:%s:%d", provType, line),
+			"name":                  entityNames.next(line, fmt.Sprintf("packer_provisioner:%s:%d", provType, line)),
 			"config_kind":           "packer_provisioner",
 			"provisioner_type":      provType,
 			"source_format":         sourceFormatPackerHCL,
@@ -312,11 +318,15 @@ func hclSafeStringAttr(attr *hclsyntax.Attribute, source []byte, safeVars map[st
 		return ""
 	}
 	if str, ok := evalLiteralString(attr.Expr); ok {
-		return strings.TrimSpace(resolveSafePackerVars(str, safeVars))
+		resolved := strings.TrimSpace(resolveSafePackerVars(str, safeVars))
+		if hclSecretAttrPattern.MatchString(resolved) {
+			return ""
+		}
+		return resolved
 	}
 	raw := hclExprTemplateText(attr.Expr, source)
 	resolved := strings.TrimSpace(resolveSafePackerVars(raw, safeVars))
-	if strings.Contains(resolved, "vault(") || strings.Contains(resolved, "aws_secretsmanager(") || strings.Contains(resolved, "env(") {
+	if hclSecretAttrPattern.MatchString(resolved) {
 		return ""
 	}
 	return resolved

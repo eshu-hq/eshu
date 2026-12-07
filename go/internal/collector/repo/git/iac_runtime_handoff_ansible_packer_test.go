@@ -10,10 +10,14 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/collector/repo/discovery"
+	gitruntime "github.com/eshu-hq/eshu/go/internal/collector/repo/git/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 // TestAnsibleAndPackerEndToEndRuntimeConsumptionAndSecretMatrix proves:
@@ -252,6 +256,223 @@ build {
 	for _, seed := range forbiddenSeeds {
 		if strings.Contains(logOutput, seed) {
 			t.Fatalf("logs leaked seed %q: %s", seed, logOutput)
+		}
+	}
+}
+
+func TestAnsibleAndPackerCRLFHandoffNoStreamDrops(t *testing.T) {
+	root := t.TempDir()
+	crlf := func(s string) string { return strings.ReplaceAll(s, "\n", "\r\n") }
+
+	files := map[string]string{
+		"playbooks/crlf.yml": crlf("---\n- hosts: all\n  vars:\n    corretto_version: \"17.0.10\"\n"),
+		"packer/crlf.pkr.hcl": crlf(`variable "tomcat_version" {
+  type    = string
+  default = "9.0.85"
+}
+source "amazon-ebs" "web" {
+  region = "us-east-1"
+}
+`),
+		"packer/crlf.pkr.json": crlf(`{
+  "builders": [{"type": "amazon-ebs"}],
+  "provisioners": [{"type": "shell", "inline": ["sudo apt-get install -y openjdk-17-jdk"]}]
+}`),
+	}
+	for rel, body := range files {
+		writeCollectorTestFile(t, filepath.Join(root, rel), body)
+	}
+
+	observed := time.Date(2026, time.December, 7, 0, 0, 0, 0, time.UTC)
+	snapshot, err := (NativeRepositorySnapshotter{Now: func() time.Time { return observed }}).SnapshotRepository(context.Background(), SelectedRepository{RepoPath: root})
+	if err != nil {
+		t.Fatalf("SnapshotRepository() error = %v", err)
+	}
+	collected := buildStreamingGeneration(root, testCollectorRepositoryMetadata(root), "run-crlf", observed, snapshot, false, "")
+	allEnvelopes := drainFactChannel(collected.Facts)
+	if collected.Generation.PreparseIdentityDropped.Load() {
+		t.Fatalf("CRLF files caused stream drop: %v", collected.Generation.PreparseIdentityDroppedPaths.Sorted())
+	}
+	declarations := decodeDeclarationList(t, allEnvelopes)
+	want := map[string]bool{
+		"playbooks/crlf.yml|java":    false,
+		"packer/crlf.pkr.hcl|tomcat": false,
+		"packer/crlf.pkr.json|java":  false,
+	}
+	for _, d := range declarations {
+		key := d.RelativePath + "|" + d.Runtime
+		if _, ok := want[key]; ok {
+			want[key] = true
+		}
+	}
+	for k, seen := range want {
+		if !seen {
+			t.Errorf("missing CRLF runtime_declaration.version for %q in %+v", k, declarations)
+		}
+	}
+}
+
+func TestAnsibleAndPackerAdmissionAlignment(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		"site.yml":                        "---\n- hosts: all\n  vars:\n    python_version: \"3.11.7\"\n",
+		"site.yaml":                       "---\n- hosts: all\n  vars:\n    ruby_version: \"3.2.3\"\n",
+		"playbook.yml":                    "---\n- hosts: all\n  vars:\n    php_version: \"8.2.15\"\n",
+		"playbook.yaml":                   "---\n- hosts: all\n  vars:\n    go_version: \"1.22.5\"\n",
+		"deploy.yml":                      "---\n- hosts: web\n  tasks:\n    - ansible.builtin.yum:\n        name: java-11-amazon-corretto\n",
+		"ami/web-image.json":              `{"builders":[{"type":"amazon-ebs"}],"provisioners":[{"type":"shell","inline":["sudo apt-get install -y openjdk-17-jdk"]}]}`,
+		"packer/legacy.json":              `{"builders":[{"type":"amazon-ebs"}],"provisioners":[{"type":"shell","inline":["sudo yum install -y java-17-amazon-corretto"]}]}`,
+		"packer/empty.pkr.json":           `{}`,
+		"vendor/roles/app/tasks/main.yml": "- name: Vendored\n  ansible.builtin.yum:\n    name: java-11-amazon-corretto\n",
+		"node_modules/packer/app.pkr.hcl": "variable \"tomcat_version\" {\n  default = \"9.0.85\"\n}\n",
+	}
+	for rel, body := range files {
+		writeCollectorTestFile(t, filepath.Join(root, rel), body)
+	}
+
+	observed := time.Date(2026, time.December, 7, 0, 0, 0, 0, time.UTC)
+	snapshotter := NativeRepositorySnapshotter{
+		Now:              func() time.Time { return observed },
+		DiscoveryOptions: discovery.Options{PreservedPathGlobs: []string{"vendor/**", "node_modules/**"}},
+	}
+	snapshot, err := snapshotter.SnapshotRepository(context.Background(), SelectedRepository{RepoPath: root})
+	if err != nil {
+		t.Fatalf("SnapshotRepository() error = %v", err)
+	}
+	collected := buildStreamingGeneration(root, testCollectorRepositoryMetadata(root), "run-admit", observed, snapshot, false, "")
+	allEnvelopes := drainFactChannel(collected.Facts)
+	if collected.Generation.PreparseIdentityDropped.Load() {
+		t.Fatalf("unexpected stream drop: %v", collected.Generation.PreparseIdentityDroppedPaths.Sorted())
+	}
+	declarations := decodeDeclarationList(t, allEnvelopes)
+	gotPaths := map[string]bool{}
+	for _, d := range declarations {
+		gotPaths[d.RelativePath] = true
+	}
+	for _, wantPath := range []string{"site.yml", "site.yaml", "playbook.yml", "playbook.yaml", "deploy.yml", "ami/web-image.json", "packer/legacy.json"} {
+		if !gotPaths[wantPath] {
+			t.Errorf("missing runtime_declaration.version for %q in %+v", wantPath, declarations)
+		}
+	}
+	for _, forbiddenPath := range []string{"vendor/roles/app/tasks/main.yml", "node_modules/packer/app.pkr.hcl"} {
+		if gotPaths[forbiddenPath] {
+			t.Fatalf("vendored path %q emitted runtime_declaration.version: %+v", forbiddenPath, declarations)
+		}
+	}
+
+	// Verify vendored paths never mark dropped even when IACRuntimeExpected is true and snapshot lacks them.
+	vendoredSnapshot := &RepositorySnapshot{IACRuntimeExpected: true}
+	for _, vendored := range []string{"vendor/roles/app/tasks/main.yml", "node_modules/packer/app.pkr.hcl"} {
+		var dropped atomic.Bool
+		paths := &scope.StreamDroppedPaths{}
+		candidates := map[string]gitruntime.Candidate{}
+		noteComposerOrRuntimeCandidate(vendoredSnapshot, candidates, vendored, "hosts: all", &dropped, paths)
+		if dropped.Load() || len(candidates) != 0 || len(paths.Sorted()) != 0 {
+			t.Fatalf("vendored path %q caused drop=%v candidates=%v paths=%v", vendored, dropped.Load(), candidates, paths.Sorted())
+		}
+	}
+}
+
+func TestPackerCompactJSONAndAnsibleSameLineDistinctEntityIDs(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		"packer/compact.pkr.json": `{"builders":[{"type":"amazon-ebs","name":"dup"},{"type":"amazon-ebs","name":"dup"}],"provisioners":[{"type":"ansible","playbook_file":"a.yml"},{"type":"ansible","playbook_file":"b.yml"},{"type":"shell","inline":["yum install -y openssl=1.1.1 && apt-get install -y openssl=3.0.13"]}],"post-processors":["manifest","manifest"]}`,
+		"playbooks/same-line.yml": `[{"hosts":"all","tasks":[{"yum":{"name":"openssl=1.1.1"}},{"apt":{"name":"openssl=3.0.13"}}]}]`,
+	}
+	for rel, body := range files {
+		writeCollectorTestFile(t, filepath.Join(root, rel), body)
+	}
+
+	observed := time.Date(2026, time.December, 7, 0, 0, 0, 0, time.UTC)
+	snapshot, err := (NativeRepositorySnapshotter{Now: func() time.Time { return observed }}).SnapshotRepository(context.Background(), SelectedRepository{RepoPath: root})
+	if err != nil {
+		t.Fatalf("SnapshotRepository() error = %v", err)
+	}
+
+	seenIDs := map[string]string{}
+	opensslManagers := map[string]map[string]bool{}
+	for _, ent := range snapshot.ContentEntities {
+		if prev, dup := seenIDs[ent.EntityID]; dup {
+			t.Fatalf("duplicate EntityID %q on %s (prev=%s, curr=%s)", ent.EntityID, ent.RelativePath, prev, ent.EntityName)
+		}
+		seenIDs[ent.EntityID] = ent.RelativePath + ":" + ent.EntityName
+		if ent.EntityName == "openssl" {
+			if opensslManagers[ent.RelativePath] == nil {
+				opensslManagers[ent.RelativePath] = map[string]bool{}
+			}
+			mgr, _ := ent.Metadata["package_manager"].(string)
+			opensslManagers[ent.RelativePath][mgr] = true
+		}
+	}
+	for _, path := range []string{"packer/compact.pkr.json", "playbooks/same-line.yml"} {
+		if !opensslManagers[path]["rpm"] || !opensslManagers[path]["deb"] {
+			t.Fatalf("%s missing distinct rpm/deb openssl entities in %#v", path, opensslManagers[path])
+		}
+	}
+}
+
+func TestEndToEndShellInjectionAndSAMThroughSnapshot(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		"roles/sec/tasks/main.yml": `- name: Adversarial shell
+  ansible.builtin.shell: |
+    yum install -y openssl=3.0.13 # auth=SEED_E2E_AUTH
+    apt-get install -y jq # token: SEED_E2E_TOKEN
+    yum install -y {{ lookup('hashicorp_vault', 'secret/data/pkg', pwd='SEED_E2E_J2') }}
+`,
+		"packer/sec.pkr.hcl": `build {
+  provisioner "shell" {
+    inline = [
+      "apk add curl # pwd=SEED_E2E_PKR_PWD",
+      "apt-get install -y $${var.pkg_override != \"\" ? var.pkg_override : \"SEED_E2E_PKR_INTERP\"}"
+    ]
+  }
+}`,
+		"roles/infra/files/sam.yaml": "Transform: AWS::Serverless-2016-10-31\nResources:\n  ApiFn:\n    Type: AWS::Serverless::Function\n",
+	}
+	for rel, body := range files {
+		writeCollectorTestFile(t, filepath.Join(root, rel), body)
+	}
+
+	observed := time.Date(2026, time.December, 7, 0, 0, 0, 0, time.UTC)
+	snapshot, err := (NativeRepositorySnapshotter{Now: func() time.Time { return observed }}).SnapshotRepository(context.Background(), SelectedRepository{RepoPath: root})
+	if err != nil {
+		t.Fatalf("SnapshotRepository() error = %v", err)
+	}
+
+	samParsedAsCFN := false
+	for _, payload := range snapshot.FileData {
+		p, _ := payload["path"].(string)
+		if strings.HasSuffix(p, "roles/infra/files/sam.yaml") {
+			if cfnRes, _ := payload["cloudformation_resources"].([]map[string]any); len(cfnRes) == 1 {
+				samParsedAsCFN = true
+			}
+			if vars, _ := payload["variables"].([]map[string]any); len(vars) > 0 {
+				t.Fatalf("SAM file leaked into Ansible variables: %#v", vars)
+			}
+		}
+	}
+	if !samParsedAsCFN {
+		t.Fatal("roles/infra/files/sam.yaml did not parse into cloudformation_resources")
+	}
+
+	collected := buildStreamingGeneration(root, testCollectorRepositoryMetadata(root), "run-sec", observed, snapshot, false, "")
+	allEnvelopes := drainFactChannel(collected.Facts)
+	deps := correlation.ExtractPackageManifestDependencies(allEnvelopes)
+	for _, dep := range deps {
+		if dep.DependencyName != "openssl" && dep.DependencyName != "jq" && dep.DependencyName != "curl" {
+			t.Fatalf("unexpected junk dependency in ExtractPackageManifestDependencies: %+v", dep)
+		}
+	}
+	for _, env := range allEnvelopes {
+		if env.FactKind != "content_entity" {
+			continue
+		}
+		raw, _ := json.Marshal(env.Payload)
+		for _, seed := range []string{"SEED_E2E_AUTH", "SEED_E2E_TOKEN", "SEED_E2E_J2", "SEED_E2E_PKR_PWD", "SEED_E2E_PKR_INTERP"} {
+			if strings.Contains(string(raw), seed) {
+				t.Fatalf("content_entity leaked %q: %s", seed, string(raw))
+			}
 		}
 	}
 }

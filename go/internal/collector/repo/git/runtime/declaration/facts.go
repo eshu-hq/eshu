@@ -141,9 +141,9 @@ func NoteCappedPythonCandidate(candidates map[string]Candidate, relativePath str
 	candidates[relativePath] = Candidate{Manifest: true, Extraction: runtimedeclaration.CappedPythonExtraction(byteSize)}
 }
 
-// NoteParsedIACCandidate stores guarded native HCL or Helm parser evidence.
+// NoteParsedIACCandidate stores guarded native HCL, Helm, Ansible, or Packer parser evidence.
 func NoteParsedIACCandidate(candidates map[string]Candidate, relativePath string, extraction runtimedeclaration.Extraction) {
-	if runtimedeclaration.ClassifyPath(relativePath) != runtimedeclaration.FileManifest {
+	if !runtimedeclaration.IsAdmittedParsedIACPath(relativePath, extraction) {
 		return
 	}
 	if extraction.Len() == 0 && !extraction.Skip().Skipped() {

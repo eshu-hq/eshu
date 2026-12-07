@@ -111,3 +111,33 @@ func UnavailableIACExtraction(byteSize int) Extraction {
 func CappedIACExtraction(byteSize int) Extraction {
 	return ExtractIACEvidence(shared.RuntimeEvidence{State: "over_cap", ByteSize: byteSize})
 }
+
+// HasContentDetectedIACDeclarations reports whether extraction carries
+// Ansible or Packer declarations identified by content inspection rather than
+// fixed path rules.
+func (e Extraction) HasContentDetectedIACDeclarations() bool {
+	for _, d := range e.declarations {
+		if d.section == sectionAnsibleTaskRuntime || d.section == sectionAnsibleVarRuntime || d.section == sectionPackerRuntime {
+			return true
+		}
+	}
+	return false
+}
+
+// IsAdmittedParsedIACPath reports whether a parsed IaC snapshot entry is
+// admitted to emit runtime declarations, admitting non-vendored root playbooks
+// and legacy Packer JSON templates outside packer/ while rejecting vendored
+// paths and non-IaC files.
+func IsAdmittedParsedIACPath(relativePath string, extraction Extraction) bool {
+	if IsInDependencyDir(relativePath) {
+		return false
+	}
+	if ClassifyPath(relativePath) == FileManifest {
+		return true
+	}
+	if !extraction.HasContentDetectedIACDeclarations() {
+		return false
+	}
+	lower := strings.ToLower(relativePath)
+	return strings.HasSuffix(lower, ".yml") || strings.HasSuffix(lower, ".yaml") || strings.HasSuffix(lower, ".json")
+}

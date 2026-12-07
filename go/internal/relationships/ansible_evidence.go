@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/parser/yaml/ansible"
+
 	"gopkg.in/yaml.v3"
 )
 
@@ -16,7 +18,8 @@ func discoverAnsibleEvidence(
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 ) []EvidenceFact {
-	if strings.HasPrefix(strings.TrimSpace(content), "$ANSIBLE_VAULT;") {
+	trimmed := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(content), "\xef\xbb\xbf"))
+	if strings.HasPrefix(trimmed, "$ANSIBLE_VAULT;") {
 		return nil
 	}
 	kind := classifyAnsibleEvidenceSource(filePath, content)
@@ -25,6 +28,9 @@ func discoverAnsibleEvidence(
 	}
 	var evidence []EvidenceFact
 	for _, document := range parseAnsibleDocuments(content) {
+		if isNonAnsibleYAMLDocument(document) {
+			continue
+		}
 		evidence = append(evidence, discoverAnsibleDocumentEvidence(
 			sourceRepoID, filePath, kind, document, matcher, seen,
 		)...)
@@ -286,14 +292,65 @@ func classifyAnsibleEvidenceSource(filePath, content string) ansibleSourceClass 
 }
 
 func isAnsibleArtifact(artifactType, filePath string) bool {
-	if strings.HasPrefix(artifactType, "ansible_") {
+	lower := strings.ToLower(filepath.ToSlash(filePath))
+	if !strings.HasSuffix(lower, ".yml") && !strings.HasSuffix(lower, ".yaml") {
+		return false
+	}
+	if ansible.IsExcludedYAMLPath(lower) {
+		return false
+	}
+	if artifactType == "ansible" || strings.HasPrefix(artifactType, "ansible_") {
 		return true
 	}
-
-	lower := strings.ToLower(filepath.ToSlash(filePath))
 	for _, part := range []string{"playbooks/", "/playbooks/", "roles/", "/roles/", "group_vars/", "/group_vars/", "host_vars/", "/host_vars/", "inventories/", "/inventories/", "inventory/", "/inventory/"} {
 		if strings.Contains(lower, part) {
 			return true
+		}
+	}
+	return false
+}
+
+func isNonAnsibleYAMLDocument(document any) bool {
+	doc, ok := document.(map[string]any)
+	if !ok {
+		return false
+	}
+	if _, hasCFN := doc["AWSTemplateFormatVersion"]; hasCFN {
+		return true
+	}
+	if _, hasResources := doc["Resources"]; hasResources {
+		if _, hasTransform := doc["Transform"]; hasTransform {
+			return true
+		}
+		if _, hasOutputs := doc["Outputs"]; hasOutputs {
+			return true
+		}
+		if _, hasParams := doc["Parameters"]; hasParams {
+			return true
+		}
+	}
+	if _, hasAPI := doc["apiVersion"]; hasAPI {
+		if _, hasKind := doc["kind"]; hasKind {
+			return true
+		}
+	}
+	if kind, _ := doc["kind"].(string); strings.EqualFold(strings.TrimSpace(kind), "Kustomization") {
+		return true
+	}
+	if services, hasServices := doc["services"].(map[string]any); hasServices {
+		if _, hasVersion := doc["version"]; hasVersion {
+			return true
+		}
+		for _, svcRaw := range services {
+			svc, ok := svcRaw.(map[string]any)
+			if !ok {
+				continue
+			}
+			for _, k := range []string{"image", "build", "ports", "volumes", "environment", "depends_on", "command", "entrypoint", "container_name", "restart", "networks", "deploy", "env_file", "expose", "profiles"} {
+				if _, ok := svc[k]; ok {
+					return true
+				}
+			}
 		}
 	}
 	return false

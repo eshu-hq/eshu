@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/zclconf/go-cty/cty"
 )
@@ -22,9 +24,28 @@ var (
 	// {{ vault `secret/data/db` `password` }}, {{ env `AWS_SECRET` }},
 	// {{ aws_secretsmanager `prod/db` `password` }}, {{ ssm `/prod/db/pass` }}.
 	legacyTemplateFnPattern = regexp.MustCompile(`(?i)\{\{\s*(vault|aws_secretsmanager|secretsmanager|env|ssm)\s+([^}]+)\}\}`)
-	legacyArgTokenPattern   = regexp.MustCompile("`([^`]*)`|\"([^\"]*)\"|'([^']*)'")
 	hclInlineFnPattern      = regexp.MustCompile(`(?i)\b(vault|aws_secretsmanager|secretsmanager|env|ssm)\s*\(([^)]+)\)`)
 )
+
+type perLineNameDisambiguator struct {
+	counts map[string]int
+}
+
+func newPerLineNameDisambiguator() *perLineNameDisambiguator {
+	return &perLineNameDisambiguator{counts: make(map[string]int)}
+}
+
+func (d *perLineNameDisambiguator) next(line int, baseName string) string {
+	if line < 1 {
+		line = 1
+	}
+	key := fmt.Sprintf("%d|%s", line, baseName)
+	d.counts[key]++
+	if count := d.counts[key]; count > 1 {
+		return fmt.Sprintf("%s:%d", baseName, count)
+	}
+	return baseName
+}
 
 type secretRefEmitter struct {
 	sourceFormat string
@@ -138,16 +159,20 @@ func extractHCLSecretExpr(expr hclsyntax.Expression, configKey string, emitter *
 }
 
 func emitHCLSecretFunction(call *hclsyntax.FunctionCallExpr, configKey string, emitter *secretRefEmitter) {
-	if call == nil {
+	if call == nil || len(call.Args) == 0 {
 		return
 	}
-	fn := strings.ToLower(strings.TrimSpace(call.Name))
-	args := make([]string, 0, len(call.Args))
-	for _, arg := range call.Args {
-		if str, ok := evalLiteralString(arg); ok {
-			args = append(args, str)
+	first, ok := evalLiteralString(call.Args[0])
+	if !ok || strings.TrimSpace(first) == "" {
+		return
+	}
+	args := []string{first}
+	if len(call.Args) >= 2 {
+		if second, ok := evalLiteralString(call.Args[1]); ok {
+			args = append(args, second)
 		}
 	}
+	fn := strings.ToLower(strings.TrimSpace(call.Name))
 	emitSecretFunctionCall(fn, args, configKey, call.NameRange.Start.Line, emitter)
 }
 
@@ -156,7 +181,10 @@ func extractInlineSecretFunctions(raw, configKey string, line int, emitter *secr
 		if len(match) < 3 {
 			continue
 		}
-		args := extractTokenArgs(match[2])
+		args := extractPositionalQuotedCommaArgs(match[2])
+		if len(args) == 0 {
+			continue
+		}
 		emitSecretFunctionCall(strings.ToLower(match[1]), args, configKey, line, emitter)
 	}
 }
@@ -169,7 +197,10 @@ func extractLegacyJSONSecretTemplates(raw, configKey string, line int, emitter *
 		if len(match) < 3 {
 			continue
 		}
-		args := extractTokenArgs(match[2])
+		args := extractPositionalTemplateArgs(match[2])
+		if len(args) == 0 {
+			continue
+		}
 		emitSecretFunctionCall(strings.ToLower(match[1]), args, configKey, line, emitter)
 	}
 }
@@ -210,18 +241,145 @@ func emitSecretFunctionCall(fn string, args []string, configKey string, line int
 	}
 }
 
-func extractTokenArgs(raw string) []string {
-	matches := legacyArgTokenPattern.FindAllStringSubmatch(raw, -1)
-	out := make([]string, 0, len(matches))
-	for _, m := range matches {
-		for _, candidate := range m[1:] {
-			if candidate != "" {
-				out = append(out, candidate)
-				break
-			}
+func extractPositionalQuotedCommaArgs(raw string) []string {
+	firstRaw, rest := splitFirstComma(raw)
+	first, ok := parsePackerQuotedLiteral(firstRaw)
+	if !ok {
+		return nil
+	}
+	args := []string{first}
+	if rest != "" {
+		secondRaw, _ := splitFirstComma(rest)
+		if second, ok := parsePackerQuotedLiteral(secondRaw); ok {
+			args = append(args, second)
 		}
 	}
+	return args
+}
+
+func extractPositionalTemplateArgs(raw string) []string {
+	tokens := splitSpaceTokensRespectingQuotes(raw)
+	if len(tokens) == 0 {
+		return nil
+	}
+	first, ok := parsePackerQuotedLiteral(tokens[0])
+	if !ok {
+		return nil
+	}
+	args := []string{first}
+	if len(tokens) >= 2 {
+		if second, ok := parsePackerQuotedLiteral(tokens[1]); ok {
+			args = append(args, second)
+		}
+	}
+	return args
+}
+
+func splitFirstComma(raw string) (string, string) {
+	var quote byte
+	escaped := false
+	for i := 0; i < len(raw); i++ {
+		ch := raw[i]
+		if escaped {
+			escaped = false
+			continue
+		}
+		if quote != 0 {
+			if ch == '\\' && quote != '`' {
+				escaped = true
+				continue
+			}
+			if ch == quote {
+				quote = 0
+			}
+			continue
+		}
+		switch ch {
+		case '`', '\'', '"':
+			quote = ch
+		case ',':
+			return strings.TrimSpace(raw[:i]), strings.TrimSpace(raw[i+1:])
+		}
+	}
+	return strings.TrimSpace(raw), ""
+}
+
+func splitSpaceTokensRespectingQuotes(raw string) []string {
+	var out []string
+	i := 0
+	for i < len(raw) {
+		for i < len(raw) && (raw[i] == ' ' || raw[i] == '\t') {
+			i++
+		}
+		if i >= len(raw) {
+			break
+		}
+		start := i
+		var quote byte
+		escaped := false
+		for i < len(raw) {
+			ch := raw[i]
+			if escaped {
+				escaped = false
+				i++
+				continue
+			}
+			if quote != 0 {
+				if ch == '\\' && quote != '`' {
+					escaped = true
+					i++
+					continue
+				}
+				if ch == quote {
+					quote = 0
+				}
+				i++
+				continue
+			}
+			if ch == ' ' || ch == '\t' {
+				break
+			}
+			if ch == '`' || ch == '\'' || ch == '"' {
+				quote = ch
+			}
+			i++
+		}
+		out = append(out, raw[start:i])
+	}
 	return out
+}
+
+func parsePackerQuotedLiteral(raw string) (string, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if len(trimmed) < 2 {
+		return "", false
+	}
+	quote := trimmed[0]
+	if quote != '`' && quote != '\'' && quote != '"' {
+		return "", false
+	}
+	var out strings.Builder
+	escaped := false
+	for i := 1; i < len(trimmed); i++ {
+		ch := trimmed[i]
+		if escaped {
+			out.WriteByte(ch)
+			escaped = false
+			continue
+		}
+		if ch == '\\' && quote != '`' {
+			escaped = true
+			continue
+		}
+		if ch == quote {
+			if i != len(trimmed)-1 {
+				return "", false
+			}
+			return out.String(), true
+		}
+		out.WriteByte(ch)
+	}
+	return "", false
 }
 
 func evalLiteralString(expr hclsyntax.Expression) (string, bool) {
@@ -278,18 +436,5 @@ func lastSegment(value, sep string) string {
 }
 
 func isSecretKeyName(key string) bool {
-	lower := strings.ToLower(strings.TrimSpace(key))
-	if lower == "" {
-		return false
-	}
-	for _, token := range []string{
-		"password", "passwd", "secret", "token", "api_key", "apikey",
-		"private_key", "access_key", "credential", "auth_key", "passphrase",
-		"keystore_pass", "truststore_pass", "vault_pass", "signing_key",
-	} {
-		if strings.Contains(lower, token) {
-			return true
-		}
-	}
-	return false
+	return shared.IsSecretKeyName(key)
 }

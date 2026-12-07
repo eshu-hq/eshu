@@ -34,9 +34,11 @@ land.
 
 - `Classify` — one version string to a `Spec` (`exact`, `partial`, `range`,
   `alias`, `unresolved`) with parsed parts and range bounds.
-- `SourceKindForPath`, `ClassifyPath`, `ScopeDir` — the admitted pin file
-  names, how a path is read (`FilePin`, `FileManifest`, `FileNotAdmitted`) and
-  the declaring directory in the contract's form (`.` at the repository root).
+- `SourceKindForPath`, `ClassifyPath`, `ScopeDir`, `IsInDependencyDir`,
+  `IsIACManifestPath`, `IsAdmittedParsedIACPath` — the admitted pin file names,
+  how a path is read (`FilePin`, `FileManifest`, `FileNotAdmitted`), dependency-dir
+  exclusion, IaC manifest admission, and the declaring directory in the
+  contract's form (`.` at the repository root).
 - `Emit` — one admitted file body to fact envelopes, built from the typed
   `runtimedeclarationv1.Version` through `factschema.EncodeRuntimeDeclarationVersion`.
 - `Extract`, `Extraction`, `EmitExtraction` — `EmitFile` split in two, so the

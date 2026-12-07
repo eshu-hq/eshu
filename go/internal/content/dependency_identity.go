@@ -61,6 +61,11 @@ var dependencyIdentityPackageManagers = map[string]struct{}{
 	"pub":      {},
 	"hex":      {},
 	"sbt":      {},
+	"rpm":      {},
+	"deb":      {},
+	"apk":      {},
+	"os":       {},
+	"generic":  {},
 }
 
 // CanonicalEntityIDWithMetadata returns a stable content-entity ID. It routes
@@ -373,6 +378,14 @@ func dependencyIdentityDiscriminator(packageManager string, metadata map[string]
 		// dedupes by id and keeps only the later occurrence) — see
 		// TestCanonicalEntityIDWithMetadataPyPIConstraintValueDistinctness.
 		return dependencyExtrasMarkerAndValue(metadata)
+	case "rpm", "deb", "apk", "os", "generic":
+		// Ansible tasks and Packer provisioners can declare the same package
+		// name within one section using different package managers (e.g. a
+		// single shell provisioner invoking both yum and apt-get for openssl)
+		// or at different versions. Folding package_manager and raw value keeps
+		// coexisting managers and versions distinct while staying
+		// line-independent.
+		return packageManager + "\x1e" + metadataStringValue(metadata, "value")
 	default:
 		return ""
 	}
@@ -394,77 +407,6 @@ func dependencyExtrasMarkerAndValue(metadata map[string]any) string {
 		return ""
 	}
 	return strings.Join(extras, ",") + "\x1e" + marker + "\x1e" + value
-}
-
-// metadataStringValue reads a string-typed metadata value, returning "" for a
-// missing key or a value of any other type.
-func metadataStringValue(metadata map[string]any, key string) string {
-	value, ok := metadata[key]
-	if !ok {
-		return ""
-	}
-	text, _ := value.(string)
-	return text
-}
-
-// metadataStringSliceValue reads a string-slice metadata value, accepting
-// both a native []string (the collector snapshot mint site's shape) and a
-// []any of strings (the shape a JSON-decoded fact-replay payload produces).
-// Any other type, or a missing key, returns nil.
-func metadataStringSliceValue(metadata map[string]any, key string) []string {
-	value, ok := metadata[key]
-	if !ok {
-		return nil
-	}
-	switch typed := value.(type) {
-	case []string:
-		return append([]string(nil), typed...)
-	case []any:
-		out := make([]string, 0, len(typed))
-		for _, element := range typed {
-			if text, ok := element.(string); ok {
-				out = append(out, text)
-			}
-		}
-		return out
-	default:
-		return nil
-	}
-}
-
-// metadataLockfileAbsentOrFalse reports whether a row's "lockfile" metadata
-// permits section-keyed dependency identity. It is deliberately fail-safe:
-// section-keying is allowed ONLY when the key is absent, or its value is a
-// recognized false (native bool false, or the strings "false"/"" after
-// trimming, case-insensitive). ANY other present value — bool true, string
-// "true", but also an unrecognized truthy scalar a future producer might emit
-// (JSON number 1, "1", "yes", nil, an unexpected type) — returns false so the
-// caller falls back to the legacy line-keyed CanonicalEntityID.
-//
-// This is the load-bearing safety check of the whole dependency-identity gate:
-// the section-keyed form collapses (path, section, name[, discriminator]) to
-// one id, which is correct only for manifests that guarantee per-section
-// uniqueness. Lockfiles do not — an npm lockfile legitimately repeats a
-// package name across nested node_modules at different versions — so
-// admitting a lockfile row would merge react@17 and react@18 into one
-// identity, a hard accuracy violation. Falling back to the line-keyed id is
-// the safe direction: it never merges distinct entities, it only risks
-// line-churn (which is exactly the churn this feature removes for real
-// manifest rows).
-func metadataLockfileAbsentOrFalse(metadata map[string]any) bool {
-	value, present := metadata["lockfile"]
-	if !present {
-		return true
-	}
-	switch typed := value.(type) {
-	case bool:
-		return !typed
-	case string:
-		trimmed := strings.TrimSpace(typed)
-		return trimmed == "" || strings.EqualFold(trimmed, "false")
-	default:
-		return false
-	}
 }
 
 // CanonicalDependencyEntityID returns the section-keyed, line-independent

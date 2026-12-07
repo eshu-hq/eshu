@@ -53,6 +53,7 @@ func Parse(
 	payload := jsonBasePayload(path, isDependency)
 	normalized, translate := normalizeJSONSource(source, filepath.Base(path))
 	if strings.TrimSpace(normalized) == "" {
+		attachEmptyPackerRuntimeEvidenceIfNeeded(payload, path, original)
 		if options.IndexSource {
 			payload["source"] = string(source)
 		}
@@ -67,6 +68,7 @@ func Parse(
 
 	object, ok := document.(map[string]any)
 	if !ok {
+		attachEmptyPackerRuntimeEvidenceIfNeeded(payload, path, original)
 		if options.IndexSource {
 			payload["source"] = string(source)
 		}
@@ -156,12 +158,13 @@ func Parse(
 		}
 		return payload, nil
 	}
-	if applyPackerJSONDocument(payload, path, object, source) {
+	if applyPackerJSONDocument(payload, path, object, source, original) {
 		if options.IndexSource {
 			payload["source"] = string(source)
 		}
 		return payload, nil
 	}
+	attachEmptyPackerRuntimeEvidenceIfNeeded(payload, path, original)
 
 	// Lockfile branches below build their own newlineIndex lazily (a cheap
 	// O(n) byte scan) rather than reusing sourceIndex: sourceIndex is only

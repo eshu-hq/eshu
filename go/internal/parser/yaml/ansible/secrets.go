@@ -9,14 +9,16 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+
 	yamlv3 "gopkg.in/yaml.v3"
 )
 
 const ansibleSourceFormat = "ansible_yaml"
 
 var (
-	lookupCallPattern = regexp.MustCompile(`(?i)\b(?:lookup|query)\s*\(\s*(?:'([^']+)'|"([^"]+)")\s*,\s*([^)]+)\)`)
-	quotedArgPattern  = regexp.MustCompile(`'([^']*)'|"([^"]*)"`)
+	lookupStartPattern = regexp.MustCompile(`(?i)\b(?:lookup|query)\s*\(`)
+	kvPrefixPattern    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 )
 
 type secretRefEmitter struct {
@@ -164,13 +166,17 @@ func extractLookupSecrets(raw, configKey string, line int, emitter *secretRefEmi
 	if !strings.Contains(strings.ToLower(raw), "lookup") && !strings.Contains(strings.ToLower(raw), "query") {
 		return
 	}
-	for _, match := range lookupCallPattern.FindAllStringSubmatch(raw, -1) {
-		if len(match) < 4 {
+	for _, call := range findLookupCalls(raw) {
+		pluginRaw, rest, hasComma := splitFirstTopLevelArg(call)
+		if !hasComma {
 			continue
 		}
-		plugin := strings.ToLower(strings.TrimSpace(firstNonEmpty(match[1], match[2])))
-		argsRaw := match[3]
-		provider, keyName, refPath, ok := parseLookupPluginArgs(plugin, argsRaw)
+		plugin, ok := parseSingleQuotedLiteral(pluginRaw)
+		if !ok {
+			continue
+		}
+		plugin = strings.ToLower(strings.TrimSpace(plugin))
+		provider, keyName, refPath, ok := parseLookupPluginArgs(plugin, rest)
 		if !ok {
 			continue
 		}
@@ -178,13 +184,138 @@ func extractLookupSecrets(raw, configKey string, line int, emitter *secretRefEmi
 	}
 }
 
+func findLookupCalls(raw string) []string {
+	var calls []string
+	locs := lookupStartPattern.FindAllStringIndex(raw, -1)
+	for _, loc := range locs {
+		if len(loc) < 2 {
+			continue
+		}
+		openIdx := loc[1] - 1
+		if openIdx < 0 || openIdx >= len(raw) || raw[openIdx] != '(' {
+			continue
+		}
+		depth := 1
+		var quote byte
+		escaped := false
+		endIdx := -1
+		for i := openIdx + 1; i < len(raw); i++ {
+			ch := raw[i]
+			if escaped {
+				escaped = false
+				continue
+			}
+			if quote != 0 {
+				if ch == '\\' {
+					escaped = true
+					continue
+				}
+				if ch == quote {
+					quote = 0
+				}
+				continue
+			}
+			switch ch {
+			case '\'', '"':
+				quote = ch
+			case '(':
+				depth++
+			case ')':
+				depth--
+				if depth == 0 {
+					endIdx = i
+				}
+			}
+			if endIdx >= 0 {
+				break
+			}
+		}
+		if endIdx > openIdx {
+			calls = append(calls, raw[openIdx+1:endIdx])
+		}
+	}
+	return calls
+}
+
+func splitFirstTopLevelArg(raw string) (first, rest string, hasComma bool) {
+	depth := 0
+	var quote byte
+	escaped := false
+	for i := 0; i < len(raw); i++ {
+		ch := raw[i]
+		if escaped {
+			escaped = false
+			continue
+		}
+		if quote != 0 {
+			if ch == '\\' {
+				escaped = true
+				continue
+			}
+			if ch == quote {
+				quote = 0
+			}
+			continue
+		}
+		switch ch {
+		case '\'', '"':
+			quote = ch
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			if depth > 0 {
+				depth--
+			}
+		case ',':
+			if depth == 0 {
+				return strings.TrimSpace(raw[:i]), strings.TrimSpace(raw[i+1:]), true
+			}
+		}
+	}
+	return strings.TrimSpace(raw), "", false
+}
+
+func parseSingleQuotedLiteral(raw string) (string, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if len(trimmed) < 2 {
+		return "", false
+	}
+	quote := trimmed[0]
+	if quote != '\'' && quote != '"' {
+		return "", false
+	}
+	var out strings.Builder
+	escaped := false
+	for i := 1; i < len(trimmed); i++ {
+		ch := trimmed[i]
+		if escaped {
+			out.WriteByte(ch)
+			escaped = false
+			continue
+		}
+		if ch == '\\' {
+			escaped = true
+			continue
+		}
+		if ch == quote {
+			if i != len(trimmed)-1 {
+				return "", false
+			}
+			return out.String(), true
+		}
+		out.WriteByte(ch)
+	}
+	return "", false
+}
+
 func parseLookupPluginArgs(plugin, argsRaw string) (provider, keyName, refPath string, ok bool) {
-	quoted := extractQuotedArgs(argsRaw)
-	if len(quoted) == 0 {
+	firstRaw, _, _ := splitFirstTopLevelArg(argsRaw)
+	firstArg, ok := parseSingleQuotedLiteral(firstRaw)
+	if !ok {
 		return "", "", "", false
 	}
-	firstArg := strings.TrimSpace(quoted[0])
-	if firstArg == "" {
+	firstArg = strings.TrimSpace(firstArg)
+	if firstArg == "" || strings.Contains(firstArg, "{{") || strings.Contains(firstArg, "${") {
 		return "", "", "", false
 	}
 
@@ -196,6 +327,9 @@ func parseLookupPluginArgs(plugin, argsRaw string) (provider, keyName, refPath s
 		}
 		return "vault", keyName, refPath, true
 	case "amazon.aws.aws_ssm", "aws_ssm", "amazon.aws.ssm_parameter", "ssm_parameter":
+		if kvPrefixPattern.MatchString(firstArg) {
+			return "", "", "", false
+		}
 		refPath = firstArg
 		keyName = lastSegment(refPath, "/")
 		if keyName == "" {
@@ -203,32 +337,23 @@ func parseLookupPluginArgs(plugin, argsRaw string) (provider, keyName, refPath s
 		}
 		return "ssm", keyName, refPath, true
 	case "amazon.aws.aws_secret", "aws_secret", "amazon.aws.secretsmanager_secret", "secretsmanager_secret":
+		if kvPrefixPattern.MatchString(firstArg) {
+			return "", "", "", false
+		}
 		refPath, keyName = parseAWSSecretRef(firstArg)
 		if refPath == "" {
 			return "", "", "", false
 		}
 		return "aws_secretsmanager", keyName, refPath, true
 	case "env":
+		if kvPrefixPattern.MatchString(firstArg) {
+			return "", "", "", false
+		}
 		keyName = firstArg
 		return "env", keyName, "env:" + keyName, true
 	default:
 		return "", "", "", false
 	}
-}
-
-func extractQuotedArgs(raw string) []string {
-	matches := quotedArgPattern.FindAllStringSubmatch(raw, -1)
-	out := make([]string, 0, len(matches))
-	for _, m := range matches {
-		if len(m) >= 3 {
-			if m[1] != "" {
-				out = append(out, m[1])
-			} else {
-				out = append(out, m[2])
-			}
-		}
-	}
-	return out
 }
 
 func parseHashiVaultRef(arg string) (refPath, keyName string) {
@@ -291,18 +416,5 @@ func lastSegment(value, sep string) string {
 }
 
 func isSecretKeyName(key string) bool {
-	lower := strings.ToLower(strings.TrimSpace(key))
-	if lower == "" {
-		return false
-	}
-	for _, token := range []string{
-		"password", "passwd", "secret", "token", "api_key", "apikey",
-		"private_key", "access_key", "credential", "auth_key", "passphrase",
-		"keystore_pass", "truststore_pass", "vault_pass", "signing_key",
-	} {
-		if strings.Contains(lower, token) {
-			return true
-		}
-	}
-	return false
+	return shared.IsSecretKeyName(key)
 }

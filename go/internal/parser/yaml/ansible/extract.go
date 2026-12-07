@@ -4,6 +4,7 @@
 package ansible
 
 import (
+	"bytes"
 	"io"
 	"strings"
 
@@ -24,11 +25,13 @@ type Result struct {
 // dependency rows, and metadata-only secret references when the file is an
 // Ansible playbook, role, vars, inventory, or vault file.
 func Extract(path string, source []byte) Result {
-	if IsVaultFile(source) {
+	original := source
+	normalized := bytes.ReplaceAll(shared.NormalizeLineEndings(source), []byte("\r\n"), []byte("\n"))
+	if IsVaultFile(normalized) {
 		return Result{
 			Handled:         true,
 			Variables:       []map[string]any{wholeFileVaultSecretRow(path)},
-			RuntimeEvidence: shared.NewRuntimeEvidence(source),
+			RuntimeEvidence: shared.NewRuntimeEvidence(original),
 		}
 	}
 
@@ -37,12 +40,12 @@ func Extract(path string, source []byte) Result {
 		return Result{}
 	}
 
-	nodes, ok := decodeYAMLNodesPreservingJinja(string(source))
+	nodes, ok := decodeYAMLNodesPreservingJinja(string(normalized))
 	if !ok {
 		if !IsAnsiblePath(path) {
 			return Result{}
 		}
-		ev := shared.NewRuntimeEvidence(source)
+		ev := shared.NewRuntimeEvidence(original)
 		ev.State = "unavailable"
 		return Result{Handled: true, RuntimeEvidence: ev}
 	}
@@ -50,7 +53,7 @@ func Extract(path string, source []byte) Result {
 		return Result{}
 	}
 
-	ev := shared.NewRuntimeEvidence(source)
+	ev := shared.NewRuntimeEvidence(original)
 	secretEmitter := newSecretRefEmitter()
 	for _, root := range nodes {
 		extractNodeSecrets(root, "", secretEmitter)

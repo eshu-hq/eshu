@@ -54,7 +54,7 @@ var (
 	phpArchivePattern    = regexp.MustCompile(`(?i)\bphp-(\d+(?:\.\d+){1,2})\.tar`)
 	pkgPinEqualsPattern  = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._+-]*?)(?:==|=)(\d[A-Za-z0-9._~+-]*)$`)
 	pkgPinDashPattern    = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9._+-]*?)-(\d+(?:\.\d+){1,3}(?:-[A-Za-z0-9._]+)?)$`)
-	shellInstallPattern  = regexp.MustCompile(`(?i)\b(yum|dnf|apt-get|apt|apk)\s+(?:-[A-Za-z]+\s+)*(?:install|add)\s+([^\n;&|]+)`)
+	shellInstallPattern  = regexp.MustCompile(`(?i)\b(yum|dnf|apt-get|apt|apk)\s+(?:-[A-Za-z]+\s+)*(?:install|add)\s+([^\n;&|<>]+)`)
 	urlTokenPattern      = regexp.MustCompile(`https?://[^\s"'` + "`" + `<>]+`)
 )
 
@@ -95,13 +95,13 @@ func (e *runtimeDepEmitter) addDependency(name, version, manager, section string
 	if name == "" || manager == "" || line < 1 {
 		return
 	}
-	if strings.Contains(name, "{{") || strings.Contains(name, "${") || isSecretKeyName(name) {
+	if !shared.IsValidOSPackageName(name) || shared.IsSecretDependencyName(name) {
 		return
 	}
 	if version != "" && !shared.SafeVersionSpec(version) {
 		return
 	}
-	key := fmt.Sprintf("%d|%s|%s|%s|%s", line, manager, section, name, version)
+	key := fmt.Sprintf("%s|%s|%s|%s", manager, section, name, version)
 	if _, ok := e.seenDep[key]; ok {
 		return
 	}
@@ -171,8 +171,9 @@ func extractShellCommandLine(raw string, line int, section string, vars map[stri
 	resolved := resolveSafePackerVars(raw, vars)
 	for idx, chunk := range strings.Split(resolved, "\n") {
 		lineNum := line + idx
-		trimmed := strings.TrimSpace(chunk)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+		cleaned := shared.StripTemplateExpressions(shared.StripShellComment(chunk))
+		trimmed := strings.TrimSpace(cleaned)
+		if trimmed == "" {
 			continue
 		}
 		for _, urlTok := range urlTokenPattern.FindAllString(trimmed, -1) {
@@ -184,7 +185,7 @@ func extractShellCommandLine(raw string, line int, section string, vars map[stri
 			}
 			manager := shellToolManager(strings.ToLower(m[1]))
 			for _, tok := range strings.Fields(m[2]) {
-				if strings.HasPrefix(tok, "-") {
+				if tok == `\` || strings.HasPrefix(tok, "-") {
 					continue
 				}
 				extractOSPackageSpec(strings.Trim(tok, `"'`), lineNum, manager, section, emitter)
@@ -250,7 +251,10 @@ func extractArtifactString(raw string, line int, section string, emitter *runtim
 
 func extractOSPackageSpec(raw string, line int, manager, section string, emitter *runtimeDepEmitter) {
 	spec := strings.TrimSpace(raw)
-	if spec == "" || strings.HasPrefix(spec, "-") || strings.Contains(spec, "{{") || strings.Contains(spec, "${") {
+	if spec == "" || strings.HasPrefix(spec, "-") ||
+		strings.Contains(spec, "{{") || strings.Contains(spec, "}}") ||
+		strings.Contains(spec, "${") || strings.Contains(spec, "$(") ||
+		strings.Contains(spec, "`") {
 		return
 	}
 	if strings.Contains(spec, "://") {
@@ -258,7 +262,7 @@ func extractOSPackageSpec(raw string, line int, manager, section string, emitter
 		return
 	}
 	pkgName, pkgVer := splitPackageVersion(spec)
-	if pkgName == "" {
+	if pkgName == "" || !shared.IsValidOSPackageName(pkgName) || shared.IsSecretDependencyName(pkgName) {
 		return
 	}
 	emitter.addDependency(pkgName, pkgVer, manager, section, line, pkgVer == "")
@@ -306,20 +310,8 @@ func extractRuntimeFromPackageName(fullSpec, pkgName, pkgVer string, line int, e
 		}
 		return
 	}
-	lower := strings.ToLower(pkgName)
-	switch {
-	case strings.HasPrefix(lower, "tomcat") && len(lower) > len("tomcat") && lower[len("tomcat")] >= '0' && lower[len("tomcat")] <= '9':
-		emitter.addRuntime("tomcat", firstNonEmpty(pkgVer, lower[len("tomcat"):]), "", line)
-	case (lower == "nodejs" || lower == "node") && pkgVer != "":
-		emitter.addRuntime("node", pkgVer, "", line)
-	case strings.HasPrefix(lower, "python") && pkgVer != "":
-		emitter.addRuntime("python", pkgVer, "", line)
-	case (lower == "golang" || lower == "go") && pkgVer != "":
-		emitter.addRuntime("go", pkgVer, "", line)
-	case strings.HasPrefix(lower, "ruby") && pkgVer != "":
-		emitter.addRuntime("ruby", pkgVer, "", line)
-	case strings.HasPrefix(lower, "php") && pkgVer != "":
-		emitter.addRuntime("php", pkgVer, "", line)
+	if rt, ver, ok := shared.MatchInterpreterPackageRuntime(pkgName, pkgVer); ok {
+		emitter.addRuntime(rt, ver, "", line)
 	}
 }
 

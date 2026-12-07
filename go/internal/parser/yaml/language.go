@@ -24,14 +24,14 @@ func Parse(
 	isDependency bool,
 	options Options,
 ) (map[string]any, error) {
-	source, err := shared.ReadSource(path)
+	source, original, err := shared.ReadSourceWithOriginal(path)
 	if err != nil {
 		return nil, err
 	}
 
 	payload := yamlBasePayload(path, isDependency)
 	filename := filepath.Base(path)
-	if out, handled := parseChartFile(payload, path, filename, source, options); handled {
+	if out, handled := parseChartFile(payload, path, filename, source, original, options); handled {
 		return out, nil
 	}
 	if isHelmValuesFile(filename) {
@@ -121,7 +121,7 @@ func Parse(
 		}
 		return payload, nil
 	}
-	if out, handled := parseAnsiblePayload(payload, path, source, options); handled {
+	if out, handled := parseAnsiblePayload(payload, path, source, original, options); handled {
 		return out, nil
 	}
 
@@ -140,7 +140,7 @@ func Parse(
 	}
 
 	// The Stack resolver reuses this same decode, never a second parse.
-	if out, handled := parseStackPayload(payload, filename, source, options, documents, documentNodes); handled {
+	if out, handled := parseStackPayload(payload, filename, source, original, options, documents, documentNodes); handled {
 		return out, nil
 	}
 
@@ -158,7 +158,7 @@ func Parse(
 
 	sortYAMLNamedBuckets(payload)
 	sortObservabilityBuckets(payload)
-	attachEmptyAnsibleRuntimeEvidenceIfNeeded(payload, path, source)
+	attachEmptyAnsibleRuntimeEvidenceIfNeeded(payload, path, original)
 	if options.IndexSource {
 		payload["source"] = string(source)
 	}
@@ -202,11 +202,13 @@ func sortYAMLNamedBuckets(payload map[string]any) {
 
 // parseChartFile attaches the Helm chart evidence and rows for a chart file.
 // It reports whether it handled the file.
-func parseChartFile(payload map[string]any, path, filename string, source []byte, options Options) (map[string]any, bool) {
+func parseChartFile(payload map[string]any, path, filename string, source, original []byte, options Options) (map[string]any, bool) {
 	if !isHelmChartFile(filename) {
 		return nil, false
 	}
-	payload["iac_runtime_evidence"] = helmRuntimeEvidence(source)
+	ev := helmRuntimeEvidence(source)
+	ev.BindOriginal(original)
+	payload["iac_runtime_evidence"] = ev
 	if item := parseHelmChart(path, source); item != nil {
 		shared.AppendBucket(payload, "helm_charts", item)
 	}
@@ -221,7 +223,7 @@ func parseChartFile(payload map[string]any, path, filename string, source []byte
 // other name, or a CloudFormation template carrying the name, falls through
 // to the generic handling. The resolver is the only version declaration this
 // reader owns; every other stack.yaml key stays out of runtime truth.
-func parseStackPayload(payload map[string]any, filename string, source []byte, options Options, documents []any, documentNodes []*yamlv3.Node) (map[string]any, bool) {
+func parseStackPayload(payload map[string]any, filename string, source, original []byte, options Options, documents []any, documentNodes []*yamlv3.Node) (map[string]any, bool) {
 	if !isStackFile(filename) {
 		return nil, false
 	}
@@ -229,6 +231,7 @@ func parseStackPayload(payload map[string]any, filename string, source []byte, o
 	if !ok {
 		return nil, false
 	}
+	evidence.BindOriginal(original)
 	payload["haskell_runtime_evidence"] = evidence
 	if options.IndexSource {
 		payload["source"] = string(source)

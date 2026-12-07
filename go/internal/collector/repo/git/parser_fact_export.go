@@ -14,12 +14,10 @@ import (
 	runtimepaths "github.com/eshu-hq/eshu/go/internal/collector/repo/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	parserjson "github.com/eshu-hq/eshu/go/internal/parser/json"
-	"github.com/eshu-hq/eshu/go/internal/parser/packer"
 	pythonparser "github.com/eshu-hq/eshu/go/internal/parser/python"
 	"github.com/eshu-hq/eshu/go/internal/parser/pythondep"
 	rubyparser "github.com/eshu-hq/eshu/go/internal/parser/ruby"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
-	"github.com/eshu-hq/eshu/go/internal/parser/yaml/ansible"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -424,13 +422,5 @@ func isJVMRuntimePath(relativePath string) bool {
 }
 
 func isIACRuntimePath(relativePath string) bool {
-	base := filepath.Base(relativePath)
-	lowerBase := strings.ToLower(base)
-	return strings.HasSuffix(base, ".tf") ||
-		base == "terragrunt.hcl" ||
-		strings.EqualFold(base, "Chart.yaml") ||
-		strings.EqualFold(base, "Chart.yml") ||
-		packer.IsHCLPath(base) ||
-		strings.HasSuffix(lowerBase, ".pkr.json") ||
-		ansible.IsAnsiblePath(relativePath)
+	return runtimepaths.IsIACManifestPath(relativePath)
 }

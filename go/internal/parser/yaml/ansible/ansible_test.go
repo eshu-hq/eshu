@@ -273,12 +273,165 @@ func TestExtractDoesNotHijackNonAnsibleYAML(t *testing.T) {
 			path:   ".github/workflows/ci.yml",
 			source: "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n",
 		},
+		{
+			path:   "roles/infra/files/sam.yaml",
+			source: "Transform: AWS::Serverless-2016-10-31\nResources:\n  ApiFn:\n    Type: AWS::Serverless::Function\n",
+		},
+		{
+			path:   "compose.yaml",
+			source: "services:\n  api:\n    image: nginx:1.25\n",
+		},
+		{
+			path:   "roles/app/files/compose.yml",
+			source: "services:\n  web:\n    build: .\n",
+		},
+		{
+			path:   "roles/app/files/kustomize-no-apiversion.yml",
+			source: "kind: Kustomization\nresources:\n  - base\n",
+		},
 	}
 
 	for _, tc := range cases {
 		res := Extract(tc.path, []byte(tc.source))
 		if res.Handled {
 			t.Errorf("Extract(%q) Handled = true, want false", tc.path)
+		}
+	}
+}
+
+func TestAnsibleLookupUnquotedFirstArgNeverLeaksSecrets(t *testing.T) {
+	t.Parallel()
+
+	source := `---
+- hosts: web
+  vars:
+    vault_secret: "{{ lookup('community.hashi_vault.hashi_vault', vault_path_var, token='SEED_LOOKUP_VAULT_TOKEN') }}"
+    ssm_secret: "{{ lookup('amazon.aws.aws_ssm', ssm_param_var, aws_secret_key='SEED_LOOKUP_SSM_KEY') }}"
+    aws_secret: "{{ lookup('amazon.aws.aws_secret', secret_id_var, aws_secret_key='SEED_LOOKUP_AWS_SECRET') }}"
+    env_secret: "{{ lookup('env', env_key_var, default='SEED_LOOKUP_ENV_DEFAULT') }}"
+    kwarg_first: "{{ query('community.hashi_vault.hashi_vault', token='SEED_KWARG_FIRST_TOKEN', secret='secret/data/app/db') }}"
+    valid_with_token: "{{ lookup('community.hashi_vault.hashi_vault', 'secret=secret/data/prod/db:password', token='SEED_VALID_EXTRA_TOKEN') }}"
+`
+	res := Extract("playbooks/lookup.yml", []byte(source))
+	if !res.Handled {
+		t.Fatal("Extract() Handled = false, want true")
+	}
+	var secretNames []string
+	for _, row := range res.Variables {
+		if row["config_kind"] == "secret_reference" {
+			secretNames = append(secretNames, row["name"].(string))
+		}
+	}
+	if len(secretNames) != 1 || secretNames[0] != "secret_reference:vault:password" {
+		t.Fatalf("secret_reference names = %#v, want ONLY [secret_reference:vault:password]", secretNames)
+	}
+	rawOut, _ := json.Marshal(res)
+	outStr := string(rawOut)
+	for _, forbidden := range []string{
+		"SEED_LOOKUP_VAULT_TOKEN",
+		"SEED_LOOKUP_SSM_KEY",
+		"SEED_LOOKUP_AWS_SECRET",
+		"SEED_LOOKUP_ENV_DEFAULT",
+		"SEED_KWARG_FIRST_TOKEN",
+		"SEED_VALID_EXTRA_TOKEN",
+	} {
+		if strings.Contains(outStr, forbidden) {
+			t.Fatalf("lookup extraction leaked %q: %s", forbidden, outStr)
+		}
+	}
+}
+
+func TestAnsibleShellCommentAndTemplateInjectionNeverLeaksSecretsOrJunk(t *testing.T) {
+	t.Parallel()
+
+	source := `---
+- hosts: web
+  tasks:
+    - name: Install packages with adversarial shell comments and templates
+      ansible.builtin.shell: |
+        yum install -y openssl=3.0.13 # auth=SEED_SHELL_AUTH
+        apt-get install -y jq # token: SEED_SHELL_TOKEN
+        apk add curl # pwd=SEED_SHELL_PWD
+        yum install -y {{ lookup('hashicorp_vault', 'secret/data/pkg', pwd='SEED_SHELL_JINJA_PWD') }}
+        apt-get install -y ${var.pkg_override != "" ? var.pkg_override : "SEED_SHELL_INTERP"}
+        yum install -y $(echo SEED_SHELL_SUBSHELL)
+        apk add ` + "`echo SEED_SHELL_BACKTICK`" + `
+`
+	res := Extract("roles/app/tasks/main.yml", []byte(source))
+	if !res.Handled {
+		t.Fatal("Extract() Handled = false, want true")
+	}
+	gotDeps := map[string]bool{}
+	for _, row := range res.Variables {
+		if row["config_kind"] == "dependency" {
+			gotDeps[row["name"].(string)] = true
+		}
+	}
+	if len(gotDeps) != 3 || !gotDeps["openssl"] || !gotDeps["jq"] || !gotDeps["curl"] {
+		t.Fatalf("dependencies = %#v, want ONLY openssl, jq, curl", gotDeps)
+	}
+	rawOut, _ := json.Marshal(res)
+	outStr := string(rawOut)
+	for _, forbidden := range []string{
+		"SEED_SHELL_AUTH",
+		"SEED_SHELL_TOKEN",
+		"SEED_SHELL_PWD",
+		"SEED_SHELL_JINJA_PWD",
+		"SEED_SHELL_INTERP",
+		"SEED_SHELL_SUBSHELL",
+		"SEED_SHELL_BACKTICK",
+	} {
+		if strings.Contains(outStr, forbidden) {
+			t.Fatalf("shell extraction leaked %q: %s", forbidden, outStr)
+		}
+	}
+}
+
+func TestAnsibleOSLibraryPackagesDoNotEmitInterpreterRuntimes(t *testing.T) {
+	t.Parallel()
+
+	source := `---
+- hosts: web
+  tasks:
+    - name: Install OS libraries and real interpreters
+      ansible.builtin.apt:
+        name:
+          - python3-pip=23.0.1
+          - python3-requests=2.31.0
+          - python3-cryptography=41.0.7
+          - ruby-bundler=2.4.19
+          - php-pear=1.10.13
+          - python3.11=3.11.7
+          - ruby3.2=3.2.3
+          - php8.2-cli=8.2.15
+        state: present
+`
+	res := Extract("roles/app/tasks/main.yml", []byte(source))
+	if !res.Handled {
+		t.Fatal("Extract() Handled = false, want true")
+	}
+	if len(res.RuntimeEvidence.Values) != 3 {
+		t.Fatalf("RuntimeEvidence.Values = %+v, want 3 interpreter entries only", res.RuntimeEvidence.Values)
+	}
+	wantRT := map[string]string{"python": "3.11.7", "ruby": "3.2.3", "php": "8.2.15"}
+	for _, v := range res.RuntimeEvidence.Values {
+		if wantRT[v.Runtime] != v.Value {
+			t.Fatalf("unexpected runtime declaration %+v", v)
+		}
+		delete(wantRT, v.Runtime)
+	}
+	if len(wantRT) != 0 {
+		t.Fatalf("missing expected interpreter runtimes: %#v", wantRT)
+	}
+	depNames := map[string]bool{}
+	for _, row := range res.Variables {
+		if row["config_kind"] == "dependency" {
+			depNames[row["name"].(string)] = true
+		}
+	}
+	for _, pkg := range []string{"python3-pip", "python3-requests", "python3-cryptography", "ruby-bundler", "php-pear", "python3.11", "ruby3.2", "php8.2-cli"} {
+		if !depNames[pkg] {
+			t.Errorf("missing dependency row for %q in %#v", pkg, depNames)
 		}
 	}
 }

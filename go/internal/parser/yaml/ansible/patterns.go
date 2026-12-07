@@ -6,6 +6,8 @@ package ansible
 import (
 	"regexp"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 )
 
 var (
@@ -23,7 +25,7 @@ var (
 	phpArchivePattern    = regexp.MustCompile(`(?i)\bphp-(\d+(?:\.\d+){1,2})\.tar`)
 	pkgPinEqualsPattern  = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._+-]*?)(?:==|=)(\d[A-Za-z0-9._~+-]*)$`)
 	pkgPinDashPattern    = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9._+-]*?)-(\d+(?:\.\d+){1,3}(?:-[A-Za-z0-9._]+)?)$`)
-	shellInstallPattern  = regexp.MustCompile(`(?i)\b(yum|dnf|apt-get|apt|apk)\s+(?:-[A-Za-z]+\s+)*(?:install|add)\s+([^\n;&|]+)`)
+	shellInstallPattern  = regexp.MustCompile(`(?i)\b(yum|dnf|apt-get|apt|apk)\s+(?:-[A-Za-z]+\s+)*(?:install|add)\s+([^\n;&|<>]+)`)
 	urlTokenPattern      = regexp.MustCompile(`https?://[^\s"'` + "`" + `<>]+`)
 )
 
@@ -100,7 +102,10 @@ func extractArtifactString(raw string, line int, section string, emitter *runtim
 
 func extractOSPackageSpec(raw string, line int, manager, section string, emitter *runtimeDepEmitter) {
 	spec := strings.TrimSpace(raw)
-	if spec == "" || strings.HasPrefix(spec, "-") || strings.Contains(spec, "{{") {
+	if spec == "" || strings.HasPrefix(spec, "-") ||
+		strings.Contains(spec, "{{") || strings.Contains(spec, "}}") ||
+		strings.Contains(spec, "${") || strings.Contains(spec, "$(") ||
+		strings.Contains(spec, "`") {
 		return
 	}
 	if strings.Contains(spec, "://") {
@@ -108,7 +113,7 @@ func extractOSPackageSpec(raw string, line int, manager, section string, emitter
 		return
 	}
 	pkgName, pkgVer := splitPackageVersion(spec)
-	if pkgName == "" {
+	if pkgName == "" || !shared.IsValidOSPackageName(pkgName) || shared.IsSecretDependencyName(pkgName) {
 		return
 	}
 	emitter.addDependency(pkgName, pkgVer, manager, section, line, pkgVer == "")
@@ -161,20 +166,8 @@ func extractRuntimeFromPackageName(fullSpec, pkgName, pkgVer string, line int, e
 		}
 		return
 	}
-	lower := strings.ToLower(pkgName)
-	switch {
-	case strings.HasPrefix(lower, "tomcat") && len(lower) > len("tomcat") && lower[len("tomcat")] >= '0' && lower[len("tomcat")] <= '9':
-		emitter.addRuntime(sourceKindAnsibleTaskRuntime, "tomcat", firstNonEmpty(pkgVer, lower[len("tomcat"):]), "", line)
-	case (lower == "nodejs" || lower == "node") && pkgVer != "":
-		emitter.addRuntime(sourceKindAnsibleTaskRuntime, "node", pkgVer, "", line)
-	case strings.HasPrefix(lower, "python") && pkgVer != "":
-		emitter.addRuntime(sourceKindAnsibleTaskRuntime, "python", pkgVer, "", line)
-	case (lower == "golang" || lower == "go") && pkgVer != "":
-		emitter.addRuntime(sourceKindAnsibleTaskRuntime, "go", pkgVer, "", line)
-	case strings.HasPrefix(lower, "ruby") && pkgVer != "":
-		emitter.addRuntime(sourceKindAnsibleTaskRuntime, "ruby", pkgVer, "", line)
-	case strings.HasPrefix(lower, "php") && pkgVer != "":
-		emitter.addRuntime(sourceKindAnsibleTaskRuntime, "php", pkgVer, "", line)
+	if rt, ver, ok := shared.MatchInterpreterPackageRuntime(pkgName, pkgVer); ok {
+		emitter.addRuntime(sourceKindAnsibleTaskRuntime, rt, ver, "", line)
 	}
 }
 
@@ -182,8 +175,9 @@ func extractShellCommands(script string, startLine int, section string, emitter 
 	lines := strings.Split(script, "\n")
 	for idx, rawLine := range lines {
 		lineNum := startLine + idx
-		trimmed := strings.TrimSpace(rawLine)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+		cleaned := shared.StripTemplateExpressions(shared.StripShellComment(rawLine))
+		trimmed := strings.TrimSpace(cleaned)
+		if trimmed == "" {
 			continue
 		}
 		for _, urlTok := range urlTokenPattern.FindAllString(trimmed, -1) {
@@ -195,7 +189,7 @@ func extractShellCommands(script string, startLine int, section string, emitter 
 			}
 			manager := shellToolManager(strings.ToLower(m[1]))
 			for _, tok := range strings.Fields(m[2]) {
-				if strings.HasPrefix(tok, "-") {
+				if tok == `\` || strings.HasPrefix(tok, "-") {
 					continue
 				}
 				extractOSPackageSpec(strings.Trim(tok, `"'`), lineNum, manager, section, emitter)

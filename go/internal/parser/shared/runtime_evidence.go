@@ -44,6 +44,17 @@ func NewRuntimeEvidence(source []byte) RuntimeEvidence {
 	return RuntimeEvidence{State: state, ByteSize: len(source), Digest: RuntimeDigest(source)}
 }
 
+// BindOriginal binds digest and size cap to the raw on-disk bytes when
+// parsing ran on a line-ending-normalized or sanitized view.
+func (e *RuntimeEvidence) BindOriginal(original []byte) {
+	e.ByteSize = len(original)
+	e.Digest = RuntimeDigest(original)
+	if len(original) > 1<<20 {
+		e.Values = nil
+		e.State = "over_cap"
+	}
+}
+
 // Add keeps a short, safe version source value under the token cap.
 func (e *RuntimeEvidence) Add(kind, runtime, raw string, line int) {
 	e.AddWithDistribution(kind, runtime, raw, "", line)

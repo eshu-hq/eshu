@@ -44,6 +44,13 @@ func IsAnsiblePath(path string) bool {
 	return false
 }
 
+// IsExcludedYAMLPath reports whether path matches a non-Ansible YAML file
+// convention (Helm charts/values, Kustomize, Compose, CI, Pubspec, Stack).
+func IsExcludedYAMLPath(path string) bool {
+	slashed := strings.ToLower(filepath.ToSlash(path))
+	return isExcludedYAMLPath(slashed)
+}
+
 func isExcludedYAMLPath(slashed string) bool {
 	base := filepath.Base(slashed)
 	switch {
@@ -65,7 +72,9 @@ func isExcludedYAMLPath(slashed string) bool {
 		return true
 	case base == "values.yaml", base == "values.yml":
 		return true
-	case strings.HasPrefix(base, "docker-compose") && (strings.HasSuffix(base, ".yaml") || strings.HasSuffix(base, ".yml")):
+	case base == "compose.yaml", base == "compose.yml",
+		(strings.HasPrefix(base, "compose.") || strings.HasPrefix(base, "docker-compose")) &&
+			(strings.HasSuffix(base, ".yaml") || strings.HasSuffix(base, ".yml")):
 		return true
 	case strings.Contains(slashed, ".github/workflows/"):
 		return true
@@ -112,28 +121,98 @@ func hasNonAnsibleDocument(nodes []*yamlv3.Node) bool {
 		}
 		keys := mappingKeys(root)
 		_, hasAPIVersion := keys["apiVersion"]
-		_, hasKind := keys["kind"]
+		kindNode, hasKind := keys["kind"]
 		if hasAPIVersion && hasKind {
+			return true
+		}
+		if hasKind && strings.EqualFold(strings.TrimSpace(kindNode.Value), "Kustomization") {
 			return true
 		}
 		if _, hasCFN := keys["AWSTemplateFormatVersion"]; hasCFN {
 			return true
 		}
-		if _, hasResources := keys["Resources"]; hasResources {
+		if transformNode, hasTransform := keys["Transform"]; hasTransform && isSAMTransformNode(transformNode) {
+			if _, hasResources := keys["Resources"]; hasResources {
+				return true
+			}
+		}
+		if resNode, hasResources := keys["Resources"]; hasResources {
 			if _, hasOutputs := keys["Outputs"]; hasOutputs {
 				return true
 			}
 			if _, hasParams := keys["Parameters"]; hasParams {
 				return true
 			}
+			if hasCloudFormationResourceTypes(resNode) {
+				return true
+			}
 		}
-		if _, hasServices := keys["services"]; hasServices {
+		if servicesNode, hasServices := keys["services"]; hasServices {
 			if _, hasVersion := keys["version"]; hasVersion {
+				return true
+			}
+			if isComposeServicesMapping(servicesNode) {
 				return true
 			}
 		}
 		if _, hasJobs := keys["jobs"]; hasJobs {
 			if _, hasOn := keys["on"]; hasOn {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isSAMTransformNode(node *yamlv3.Node) bool {
+	if node == nil {
+		return false
+	}
+	if node.Kind == yamlv3.ScalarNode {
+		return strings.HasPrefix(strings.TrimSpace(node.Value), "AWS::Serverless")
+	}
+	if node.Kind == yamlv3.SequenceNode {
+		for _, item := range node.Content {
+			if item != nil && item.Kind == yamlv3.ScalarNode && strings.HasPrefix(strings.TrimSpace(item.Value), "AWS::Serverless") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasCloudFormationResourceTypes(node *yamlv3.Node) bool {
+	if node == nil || node.Kind != yamlv3.MappingNode {
+		return false
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		res := node.Content[i+1]
+		if res == nil || res.Kind != yamlv3.MappingNode {
+			continue
+		}
+		resKeys := mappingKeys(res)
+		if typeNode, ok := resKeys["Type"]; ok && typeNode.Kind == yamlv3.ScalarNode {
+			t := strings.TrimSpace(typeNode.Value)
+			if strings.HasPrefix(t, "AWS::") || strings.HasPrefix(t, "Alexa::") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isComposeServicesMapping(node *yamlv3.Node) bool {
+	if node == nil || node.Kind != yamlv3.MappingNode || len(node.Content) < 2 {
+		return false
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		svc := node.Content[i+1]
+		if svc == nil || svc.Kind != yamlv3.MappingNode {
+			continue
+		}
+		svcKeys := mappingKeys(svc)
+		for _, k := range []string{"image", "build", "ports", "volumes", "environment", "depends_on", "command", "entrypoint", "container_name", "restart", "networks", "deploy", "env_file", "expose", "profiles"} {
+			if _, ok := svcKeys[k]; ok {
 				return true
 			}
 		}

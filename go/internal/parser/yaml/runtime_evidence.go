@@ -131,11 +131,12 @@ func helmRuntimeEvidence(source []byte) shared.RuntimeEvidence {
 	return evidence
 }
 
-func parseAnsiblePayload(payload map[string]any, path string, source []byte, options Options) (map[string]any, bool) {
+func parseAnsiblePayload(payload map[string]any, path string, source, original []byte, options Options) (map[string]any, bool) {
 	result := ansible.Extract(path, source)
 	if !result.Handled {
 		return nil, false
 	}
+	result.RuntimeEvidence.BindOriginal(original)
 	for _, row := range result.Variables {
 		shared.AppendBucket(payload, "variables", row)
 	}
@@ -147,11 +148,11 @@ func parseAnsiblePayload(payload map[string]any, path string, source []byte, opt
 	return payload, true
 }
 
-func attachEmptyAnsibleRuntimeEvidenceIfNeeded(payload map[string]any, path string, source []byte) {
+func attachEmptyAnsibleRuntimeEvidenceIfNeeded(payload map[string]any, path string, original []byte) {
 	if _, present := payload["iac_runtime_evidence"]; present {
 		return
 	}
 	if ansible.IsAnsiblePath(path) {
-		payload["iac_runtime_evidence"] = shared.NewRuntimeEvidence(source)
+		payload["iac_runtime_evidence"] = shared.NewRuntimeEvidence(original)
 	}
 }

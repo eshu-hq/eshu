@@ -81,13 +81,13 @@ func (e *runtimeDepEmitter) addDependency(name, version, manager, section string
 	if name == "" || manager == "" || line < 1 {
 		return
 	}
-	if strings.Contains(name, "{{") || strings.Contains(name, "$") || isSecretKeyName(name) {
+	if !shared.IsValidOSPackageName(name) || shared.IsSecretDependencyName(name) {
 		return
 	}
 	if version != "" && !shared.SafeVersionSpec(version) {
 		return
 	}
-	key := fmt.Sprintf("%d|%s|%s|%s|%s", line, manager, section, name, version)
+	key := fmt.Sprintf("%s|%s|%s|%s", manager, section, name, version)
 	if _, ok := e.seenDep[key]; ok {
 		return
 	}

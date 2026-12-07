@@ -22,3 +22,23 @@ func TestRuntimeEvidenceAddWithDistribution(t *testing.T) {
 		t.Fatalf("Values[1].Distribution = %q, want empty for unsafe token", got)
 	}
 }
+
+func TestRuntimeEvidenceBindOriginal(t *testing.T) {
+	t.Parallel()
+
+	normalized := []byte("corretto_version: 17.0.10\n")
+	original := []byte("corretto_version: 17.0.10\r\n")
+	ev := NewRuntimeEvidence(normalized)
+	ev.Add("ansible_var_runtime", "java", "17.0.10", 1)
+	ev.BindOriginal(original)
+
+	if ev.Digest != RuntimeDigest(original) {
+		t.Fatalf("Digest = %q, want %q", ev.Digest, RuntimeDigest(original))
+	}
+	if ev.ByteSize != len(original) {
+		t.Fatalf("ByteSize = %d, want %d", ev.ByteSize, len(original))
+	}
+	if len(ev.Values) != 1 || ev.State != "parsed_values" {
+		t.Fatalf("unexpected Values/State after BindOriginal: %+v", ev)
+	}
+}

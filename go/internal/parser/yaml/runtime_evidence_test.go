@@ -114,3 +114,29 @@ func TestHelmChartIgnoresNestedKubeVersion(t *testing.T) {
 		t.Fatalf("nested value emitted %+v", evidence.Values)
 	}
 }
+
+func TestSAMInsideRolesDirParsesAsCloudFormationNotAnsible(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	samDir := filepath.Join(dir, "roles", "infra", "files")
+	if err := os.MkdirAll(samDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(samDir, "sam.yaml")
+	body := "Transform: AWS::Serverless-2016-10-31\nResources:\n  ApiFn:\n    Type: AWS::Serverless::Function\n"
+	if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := Parse(file, false, shared.Options{})
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	cfnRes, _ := payload["cloudformation_resources"].([]map[string]any)
+	if len(cfnRes) != 1 || cfnRes[0]["name"] != "ApiFn" {
+		t.Fatalf("cloudformation_resources = %#v, want ApiFn", payload["cloudformation_resources"])
+	}
+	if vars, _ := payload["variables"].([]map[string]any); len(vars) != 0 {
+		t.Fatalf("SAM template leaked into Ansible variables: %#v", vars)
+	}
+}

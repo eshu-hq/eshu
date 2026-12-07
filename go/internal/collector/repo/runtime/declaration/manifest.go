@@ -318,6 +318,31 @@ func manifestKindForBase(base, relativePath string) manifestKind {
 	return kind
 }
 
+// IsInDependencyDir reports whether relativePath sits inside a vendored or
+// package-manager dependency directory (node_modules, vendor,
+// bower_components, jspm_packages).
+func IsInDependencyDir(relativePath string) bool {
+	dir := path.Dir(path.Clean(relativePath))
+	for dir != "." && dir != "/" && dir != "" {
+		if _, skip := dependencyDirs[path.Base(dir)]; skip {
+			return true
+		}
+		dir = path.Dir(dir)
+	}
+	return false
+}
+
+// IsIACManifestPath reports whether relativePath is an unconditionally admitted
+// IaC manifest path outside dependency directories.
+func IsIACManifestPath(relativePath string) bool {
+	switch manifestKindForPath(relativePath) {
+	case manifestTerraform, manifestTerragrunt, manifestHelmChart, manifestAnsible, manifestPacker:
+		return true
+	default:
+		return false
+	}
+}
+
 // isDockerfileName reports whether a base name is a Dockerfile: the exact
 // name or a suffixed variant, case-insensitively. It mirrors the parser
 // registry's Dockerfile exact and prefix names, which the registry itself
@@ -340,7 +365,7 @@ func isPackerManifestPath(base, relativePath string) bool {
 		if strings.HasPrefix(slashed, "packer/") || strings.Contains(slashed, "/packer/") {
 			switch lowerBase {
 			case "package.json", "package-lock.json", "composer.json", "composer.lock",
-				"packages.lock.json", "pipfile.lock", "global.json":
+				"packages.lock.json", "pipfile.lock", "package.resolved", "global.json", ".fvmrc":
 				return false
 			}
 			return !strings.HasPrefix(lowerBase, "tsconfig")

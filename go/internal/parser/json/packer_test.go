@@ -61,3 +61,35 @@ func TestParsePackerJSONTemplate(t *testing.T) {
 		t.Fatalf("Packer JSON payload leaked literal secret: %s", string(raw))
 	}
 }
+
+func TestParseEmptyPackerJSONAttachesEmptyRuntimeEvidence(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{name: "empty object", body: "{}"},
+		{name: "empty array", body: "[]"},
+		{name: "whitespace", body: "   \r\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "empty.pkr.json")
+			if err := os.WriteFile(path, []byte(tc.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := Parse(path, false, shared.Options{}, Config{})
+			if err != nil {
+				t.Fatalf("Parse() error = %v", err)
+			}
+			ev, ok := got["iac_runtime_evidence"].(shared.RuntimeEvidence)
+			if !ok {
+				t.Fatalf("iac_runtime_evidence = %T, want shared.RuntimeEvidence", got["iac_runtime_evidence"])
+			}
+			if ev.Digest != shared.RuntimeDigest([]byte(tc.body)) || ev.ByteSize != len(tc.body) {
+				t.Fatalf("RuntimeEvidence digest/size mismatch: %+v", ev)
+			}
+		})
+	}
+}

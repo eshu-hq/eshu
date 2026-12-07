@@ -162,10 +162,6 @@ func discoverFromEnvelopeWithIndex(
 	}
 
 	switch {
-	case isAnsibleArtifact(artifactType, filePath):
-		evidence = append(evidence, discoverAnsibleEvidence(
-			sourceRepoID, filePath, content, matcher, seen,
-		)...)
 	case isPackerArtifact(artifactType, filePath, parsedFileData, content):
 		evidence = append(evidence, discoverPackerEvidence(
 			sourceRepoID, filePath, content, parsedFileData, matcher, seen,
@@ -237,6 +233,10 @@ func discoverFromEnvelopeWithIndex(
 		)...)
 	case artifactType == "github_actions_workflow":
 		evidence = append(evidence, discoverGitHubActionsEvidence(
+			sourceRepoID, filePath, content, matcher, seen,
+		)...)
+	case isAnsibleArtifact(artifactType, filePath):
+		evidence = append(evidence, discoverAnsibleEvidence(
 			sourceRepoID, filePath, content, matcher, seen,
 		)...)
 	case isSaltGitfsArtifact(content):

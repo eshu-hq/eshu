@@ -5,11 +5,14 @@ package packer
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 )
+
+var legacySecretFieldPattern = regexp.MustCompile(`(?i)\{\{\s*(?:vault|env|ssm|(?:aws_)?secretsmanager)\b`)
 
 // ParseJSON extracts legacy Packer JSON metadata, baked runtime declarations,
 // dependencies, and metadata-only secret references without emitting literal
@@ -20,9 +23,11 @@ func ParseJSON(path string, document map[string]any, source []byte) Result {
 		return Result{RuntimeEvidence: ev}
 	}
 
-	lines := strings.Split(string(source), "\n")
+	lf := strings.ReplaceAll(string(shared.NormalizeLineEndings(source)), "\r\n", "\n")
+	lines := strings.Split(lf, "\n")
 	secEmitter := newSecretRefEmitter(sourceFormatPackerJSON, "json")
 	rtEmitter := newRuntimeDepEmitter("json", &ev)
+	entityNames := newPerLineNameDisambiguator()
 	safeVars := extractJSONVariables(document, lines, secEmitter, rtEmitter)
 
 	var (
@@ -33,12 +38,12 @@ func ParseJSON(path string, document map[string]any, source []byte) Result {
 		postProcessors []string
 	)
 
-	extractJSONBuilders(document, lines, safeVars, secEmitter, &metaRows, &sourcesMeta)
-	extractJSONProvisioners(document, lines, safeVars, secEmitter, rtEmitter, &metaRows, &playbooksMeta, &shellScripts)
+	extractJSONBuilders(document, lines, safeVars, secEmitter, entityNames, &metaRows, &sourcesMeta)
+	extractJSONProvisioners(document, lines, safeVars, secEmitter, rtEmitter, entityNames, &metaRows, &playbooksMeta, &shellScripts)
 
 	if rawPPs, ok := document["post-processors"].([]any); ok {
 		searchFrom := findJSONKeyLine(lines, "post-processors", 1)
-		extractJSONPostProcessors(rawPPs, lines, searchFrom, secEmitter, &metaRows, &postProcessors)
+		extractJSONPostProcessors(rawPPs, lines, &searchFrom, secEmitter, entityNames, &metaRows, &postProcessors)
 	}
 
 	variables := make([]map[string]any, 0, len(metaRows)+len(rtEmitter.deps)+len(secEmitter.rows))
@@ -83,6 +88,7 @@ func extractJSONBuilders(
 	lines []string,
 	safeVars map[string]string,
 	secEmitter *secretRefEmitter,
+	entityNames *perLineNameDisambiguator,
 	metaRows *[]map[string]any,
 	sourcesMeta *[]map[string]any,
 ) {
@@ -105,7 +111,7 @@ func extractJSONBuilders(
 		if line < 1 {
 			line = searchFrom
 		}
-		searchFrom = line
+		searchFrom = advanceSearchLine(line, len(lines))
 
 		scanJSONMapForSecrets(builder, "builders."+builderName, lines, line, secEmitter)
 
@@ -123,7 +129,7 @@ func extractJSONBuilders(
 		}
 
 		row := map[string]any{
-			"name":                  fmt.Sprintf("packer_source:%s.%s", builderType, builderName),
+			"name":                  entityNames.next(line, fmt.Sprintf("packer_source:%s.%s", builderType, builderName)),
 			"config_kind":           "packer_source",
 			"builder_type":          builderType,
 			"source_name":           builderName,
@@ -168,6 +174,7 @@ func extractJSONProvisioners(
 	safeVars map[string]string,
 	secEmitter *secretRefEmitter,
 	rtEmitter *runtimeDepEmitter,
+	entityNames *perLineNameDisambiguator,
 	metaRows *[]map[string]any,
 	playbooksMeta *[]map[string]any,
 	shellScripts *[]string,
@@ -187,7 +194,7 @@ func extractJSONProvisioners(
 		if line < 1 {
 			line = searchFrom
 		}
-		searchFrom = line
+		searchFrom = advanceSearchLine(line, len(lines))
 
 		scanJSONMapForSecrets(prov, "provisioners."+provType, lines, line, secEmitter)
 
@@ -197,7 +204,7 @@ func extractJSONProvisioners(
 			playbookDir := safeJSONStringField(prov, "playbook_dir", safeVars)
 			rolePaths := stringSliceField(prov["role_paths"])
 			row := map[string]any{
-				"name":                  fmt.Sprintf("packer_provisioner:%s:%d", provType, line),
+				"name":                  entityNames.next(line, fmt.Sprintf("packer_provisioner:%s:%d", provType, line)),
 				"config_kind":           "packer_provisioner",
 				"provisioner_type":      provType,
 				"source_format":         sourceFormatPackerJSON,
@@ -238,7 +245,7 @@ func extractJSONProvisioners(
 					if cmdLine < 1 {
 						cmdLine = line
 					} else {
-						cmdFrom = cmdLine
+						cmdFrom = advanceSearchLine(cmdLine, len(lines))
 					}
 					extractShellCommandLine(cmd, cmdLine, section, safeVars, rtEmitter)
 				}
@@ -254,8 +261,9 @@ func extractJSONProvisioners(
 func extractJSONPostProcessors(
 	items []any,
 	lines []string,
-	searchFrom int,
+	searchFrom *int,
 	secEmitter *secretRefEmitter,
+	entityNames *perLineNameDisambiguator,
 	metaRows *[]map[string]any,
 	postProcessors *[]string,
 ) {
@@ -266,13 +274,14 @@ func extractJSONPostProcessors(
 			if ppType == "" {
 				continue
 			}
-			line := findJSONValueLine(lines, ppType, searchFrom)
+			line := findJSONValueLine(lines, ppType, *searchFrom)
 			if line < 1 {
-				line = searchFrom
+				line = *searchFrom
 			}
+			*searchFrom = advanceSearchLine(line, len(lines))
 			*postProcessors = append(*postProcessors, ppType)
 			*metaRows = append(*metaRows, map[string]any{
-				"name":                  "packer_post_processor:" + ppType,
+				"name":                  entityNames.next(line, "packer_post_processor:"+ppType),
 				"config_kind":           "packer_post_processor",
 				"post_processor_type":   ppType,
 				"source_format":         sourceFormatPackerJSON,
@@ -282,15 +291,16 @@ func extractJSONPostProcessors(
 			})
 		case map[string]any:
 			ppType := strings.TrimSpace(stringField(typed["type"]))
-			line := findJSONValueLine(lines, ppType, searchFrom)
+			line := findJSONValueLine(lines, ppType, *searchFrom)
 			if line < 1 {
-				line = searchFrom
+				line = *searchFrom
 			}
+			*searchFrom = advanceSearchLine(line, len(lines))
 			scanJSONMapForSecrets(typed, "post-processors."+ppType, lines, line, secEmitter)
 			if ppType != "" {
 				*postProcessors = append(*postProcessors, ppType)
 				*metaRows = append(*metaRows, map[string]any{
-					"name":                  "packer_post_processor:" + ppType,
+					"name":                  entityNames.next(line, "packer_post_processor:"+ppType),
 					"config_kind":           "packer_post_processor",
 					"post_processor_type":   ppType,
 					"source_format":         sourceFormatPackerJSON,
@@ -300,9 +310,23 @@ func extractJSONPostProcessors(
 				})
 			}
 		case []any:
-			extractJSONPostProcessors(typed, lines, searchFrom, secEmitter, metaRows, postProcessors)
+			extractJSONPostProcessors(typed, lines, searchFrom, secEmitter, entityNames, metaRows, postProcessors)
 		}
 	}
+}
+
+func advanceSearchLine(line, totalLines int) int {
+	if totalLines < 1 {
+		return 1
+	}
+	next := line + 1
+	if next > totalLines {
+		return totalLines
+	}
+	if next < 1 {
+		return 1
+	}
+	return next
 }
 
 func scanJSONMapForSecrets(obj map[string]any, prefix string, lines []string, startLine int, emitter *secretRefEmitter) {
@@ -343,7 +367,7 @@ func scanJSONValueForSecrets(val any, configKey string, lines []string, line int
 func safeJSONStringField(obj map[string]any, key string, safeVars map[string]string) string {
 	val, _ := obj[key].(string)
 	trimmed := strings.TrimSpace(resolveSafePackerVars(val, safeVars))
-	if trimmed == "" || strings.Contains(trimmed, "{{ vault") || strings.Contains(trimmed, "{{ env") || strings.Contains(trimmed, "{{ aws_secretsmanager") {
+	if trimmed == "" || legacySecretFieldPattern.MatchString(trimmed) {
 		return ""
 	}
 	return trimmed

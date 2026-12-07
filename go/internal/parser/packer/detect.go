@@ -29,6 +29,46 @@ var knownPackerBuilderTypes = map[string]struct{}{
 	"null":                {},
 }
 
+var knownPackerProvisionerTypes = map[string]struct{}{
+	"shell":             {},
+	"shell-local":       {},
+	"ansible":           {},
+	"ansible-local":     {},
+	"file":              {},
+	"breakpoint":        {},
+	"chef-client":       {},
+	"chef-solo":         {},
+	"puppet-masterless": {},
+	"puppet-server":     {},
+	"salt-masterless":   {},
+	"powershell":        {},
+	"windows-shell":     {},
+	"windows-restart":   {},
+	"windows-update":    {},
+	"inspec":            {},
+	"sleep":             {},
+}
+
+var knownPackerPostProcessorTypes = map[string]struct{}{
+	"manifest":             {},
+	"shell-local":          {},
+	"checksum":             {},
+	"compress":             {},
+	"artifice":             {},
+	"docker-import":        {},
+	"docker-push":          {},
+	"docker-save":          {},
+	"docker-tag":           {},
+	"vagrant":              {},
+	"vagrant-cloud":        {},
+	"vsphere":              {},
+	"vsphere-template":     {},
+	"amazon-import":        {},
+	"googlecompute-import": {},
+	"googlecompute-export": {},
+	"azure-dtl":            {},
+}
+
 // IsHCLPath reports whether path is a Packer HCL2 configuration or variable file.
 func IsHCLPath(path string) bool {
 	lower := strings.ToLower(strings.TrimSpace(path))
@@ -66,8 +106,46 @@ func IsJSONDocument(path string, document map[string]any) bool {
 			return true
 		}
 	}
-	if provs, ok := document["provisioners"].([]any); ok && len(provs) > 0 {
+	if provs, ok := document["provisioners"].([]any); ok && hasKnownPackerProvisionerType(provs) {
 		return true
+	}
+	if pps, ok := document["post-processors"].([]any); ok && hasKnownPackerPostProcessorType(pps) {
+		return true
+	}
+	return false
+}
+
+func hasKnownPackerProvisionerType(provs []any) bool {
+	for _, raw := range provs {
+		prov, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		provType, _ := prov["type"].(string)
+		if _, known := knownPackerProvisionerTypes[strings.ToLower(strings.TrimSpace(provType))]; known {
+			return true
+		}
+	}
+	return false
+}
+
+func hasKnownPackerPostProcessorType(items []any) bool {
+	for _, raw := range items {
+		switch typed := raw.(type) {
+		case string:
+			if _, known := knownPackerPostProcessorTypes[strings.ToLower(strings.TrimSpace(typed))]; known {
+				return true
+			}
+		case map[string]any:
+			ppType, _ := typed["type"].(string)
+			if _, known := knownPackerPostProcessorTypes[strings.ToLower(strings.TrimSpace(ppType))]; known {
+				return true
+			}
+		case []any:
+			if hasKnownPackerPostProcessorType(typed) {
+				return true
+			}
+		}
 	}
 	return false
 }

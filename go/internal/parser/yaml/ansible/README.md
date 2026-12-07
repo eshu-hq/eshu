@@ -20,6 +20,7 @@ payload bucket assembly.
 - `Result` — extracted variables, private digest-bound runtime evidence, and handled flag.
 - `IsVaultFile` — reports whether raw bytes start with an `$ANSIBLE_VAULT;` header.
 - `IsAnsiblePath` — reports whether a file path matches standard Ansible directory conventions.
+- `IsExcludedYAMLPath` — reports whether a file path matches non-Ansible YAML conventions (Helm, Kustomize, Compose, CI, Pubspec, Stack).
 - `Extract` — parses one candidate YAML file and returns Ansible variables and runtime evidence when applicable.
 
 See `doc.go` for the full godoc contract.
