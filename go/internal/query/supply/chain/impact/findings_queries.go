@@ -3,7 +3,14 @@
 
 package impact
 
-import "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core/cvss"
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core/cvss"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+)
 
 // FindingFactKind is the reducer-derived fact kind backing the impact
 // finding read model.
@@ -283,3 +290,186 @@ ORDER BY
 
 // ListFindingsFromWinnersQuery is the legacy materialized winner read.
 var ListFindingsFromWinnersQuery = supplyChainImpactReadModeSQL(listFindingsFromWinnersQueryTemplate, false)
+
+type winnersQueryBuilder struct{ args []any }
+
+func (b *winnersQueryBuilder) bind(v any) string {
+	b.args = append(b.args, v)
+	return fmt.Sprintf("$%d", len(b.args))
+}
+
+func winnersOrderByClause(alias, sortMode string) string {
+	switch sortMode {
+	case "priority_score_desc":
+		return alias + ".priority_score DESC, " + alias + ".finding_id ASC"
+	case "priority_score_asc":
+		return alias + ".priority_score ASC, " + alias + ".finding_id ASC"
+	default:
+		return alias + ".finding_id ASC"
+	}
+}
+
+func runtimeFilterRepoExistsSQL(kind string) string {
+	return "EXISTS (SELECT 1 FROM runtime_filter_repositories AS runtime_filter" +
+		" WHERE runtime_filter.filter_kind = '" + kind + "'" +
+		" AND runtime_filter.repository_id = w.repository_id)"
+}
+
+const runtimeFilterEnvironmentPredicateSQL = "(" +
+	"EXISTS (SELECT 1 FROM runtime_filter_repositories AS runtime_filter" +
+	" WHERE runtime_filter.filter_kind = 'environment'" +
+	" AND runtime_filter.repository_id = w.repository_id)" +
+	" OR (COALESCE(w.subject_digest, '') <> '' AND EXISTS (" +
+	"SELECT 1 FROM runtime_filter_digests AS runtime_digest_filter" +
+	" WHERE runtime_digest_filter.filter_kind = 'environment'" +
+	" AND runtime_digest_filter.subject_digest = w.subject_digest)))"
+
+// BuildListFindingsFromWinnersQuery builds an active-predicate SQL statement
+// and matched parameter slice for RouteWinners reads over
+// supply_chain_impact_canonical_winners (#12313). It emits only predicates for
+// populated filter fields, omits unused runtime_filter_* CTEs and keyset
+// cursor subqueries, and renders a direct ORDER BY without CASE WHEN.
+// ListFindingsFromWinnersQuery remains untouched for ListFindingsFromWinnersSupplementQuery
+// derivation and static parity pins.
+func BuildListFindingsFromWinnersQuery(filter FindingFilter, readAt time.Time) (string, []any) {
+	b := winnersQueryBuilder{}
+	readAtParam := b.bind(readAt)
+	effectiveDecisionSQL := supplyChainImpactEffectiveDecisionStateSQL(
+		"w.suppression_state", "COALESCE(w.suppression_expires_at::text, '')", readAtParam+"::timestamptz",
+	)
+
+	var ctes []string
+	hasRuntime := filter.ServiceID != "" || filter.WorkloadID != "" || filter.Environment != ""
+	serviceParam, workloadParam, envParam := runtimeFilterEmptyLiteral, runtimeFilterEmptyLiteral, runtimeFilterEmptyLiteral
+	if filter.ServiceID != "" {
+		serviceParam = b.bind(filter.ServiceID)
+	}
+	if filter.WorkloadID != "" {
+		workloadParam = b.bind(filter.WorkloadID)
+	}
+	if filter.Environment != "" {
+		envParam = b.bind(filter.Environment)
+	}
+	allowedReposExpr, allowedScopesExpr := "'{}'::text[]", "'{}'::text[]"
+	if len(filter.AllowedRepositoryIDs) > 0 {
+		allowedReposExpr = b.bind(array.Of(filter.AllowedRepositoryIDs))
+	}
+	if len(filter.AllowedScopeIDs) > 0 {
+		allowedScopesExpr = b.bind(array.Of(filter.AllowedScopeIDs))
+	}
+	if hasRuntime {
+		ctes = append(ctes, supplyChainImpactRuntimeFilterCTE(
+			serviceParam, workloadParam, envParam, allowedReposExpr, allowedScopesExpr,
+		))
+	}
+
+	predicates := []string{
+		"NOT EXISTS (SELECT 1 FROM scanner_image_result_fact_associations AS finding_association" +
+			" WHERE finding_association.finding_fact_id = w.winner_fact_id)",
+		"w.winner_scope_id NOT LIKE 'image://derived/%'",
+	}
+	for _, eq := range []struct{ val, col string }{
+		{filter.CVEID, "w.cve_id"},
+		{filter.PackageID, "w.package_id"},
+		{filter.RepositoryID, "w.repository_id"},
+		{filter.SubjectDigest, "w.subject_digest"},
+		{filter.Status, "w.impact_status"},
+		{filter.AdvisoryID, "w.advisory_id"},
+		{filter.Severity, "w.severity_bucket"},
+		{filter.PriorityBucket, "w.priority_bucket"},
+		{filter.ImageRef, "w.image_ref"},
+	} {
+		if eq.val != "" {
+			predicates = append(predicates, eq.col+" = "+b.bind(eq.val))
+		}
+	}
+	if filter.Ecosystem != "" {
+		predicates = append(predicates, fmt.Sprintf(
+			`LOWER((w.ecosystem) COLLATE "C") COLLATE "default" = LOWER((%s) COLLATE "C") COLLATE "default"`,
+			b.bind(filter.Ecosystem),
+		))
+	}
+	if filter.ServiceID != "" {
+		predicates = append(predicates, runtimeFilterRepoExistsSQL("service"))
+	}
+	if filter.WorkloadID != "" {
+		predicates = append(predicates, runtimeFilterRepoExistsSQL("workload"))
+	}
+	if filter.Environment != "" {
+		predicates = append(predicates, runtimeFilterEnvironmentPredicateSQL)
+	}
+	switch filter.DetectionProfile {
+	case ProfileComprehensive:
+		p := b.bind(filter.DetectionProfile)
+		predicates = append(predicates, fmt.Sprintf("(w.detection_profile = %s OR COALESCE(w.detection_profile, '') = '')", p))
+	case ProfilePrecise:
+		p := b.bind(filter.DetectionProfile)
+		reasons := "'" + strings.Join(supplyChainImpactPreciseMatchReasons, "', '") + "'"
+		predicates = append(predicates, fmt.Sprintf(
+			"(w.detection_profile = %s OR (COALESCE(w.detection_profile, '') = '' AND w.impact_status IN ('affected_exact', 'not_affected_known_fixed') AND COALESCE(w.observed_version, '') <> '' AND w.match_reason IN (%s)))",
+			p, reasons,
+		))
+	default:
+		if filter.DetectionProfile != "" {
+			predicates = append(predicates, "w.detection_profile = "+b.bind(filter.DetectionProfile))
+		}
+	}
+	if filter.MinPriorityScore != 0 {
+		predicates = append(predicates, "w.priority_score >= "+b.bind(filter.MinPriorityScore))
+	}
+	if filter.SuppressionState != "" {
+		predicates = append(predicates, effectiveDecisionSQL+" = "+b.bind(filter.SuppressionState))
+	}
+	if !filter.IncludeSuppressed {
+		predicates = append(predicates, effectiveDecisionSQL+" NOT IN ("+supplyChainImpactHiddenSuppressionStatesSQL+")")
+	}
+	switch {
+	case len(filter.AllowedRepositoryIDs) > 0 && len(filter.AllowedScopeIDs) > 0:
+		predicates = append(predicates, fmt.Sprintf(
+			"(w.repository_id = ANY(%[1]s::text[]) OR (w.owner_scope_id = ANY(%[2]s::text[]) AND w.owner_scope_id <> '') OR (w.owner_scope_id = '' AND w.winner_scope_id = ANY(%[2]s::text[])))",
+			allowedReposExpr, allowedScopesExpr,
+		))
+	case len(filter.AllowedRepositoryIDs) > 0:
+		predicates = append(predicates, fmt.Sprintf("w.repository_id = ANY(%s::text[])", allowedReposExpr))
+	case len(filter.AllowedScopeIDs) > 0:
+		predicates = append(predicates, fmt.Sprintf(
+			"((w.owner_scope_id = ANY(%[1]s::text[]) AND w.owner_scope_id <> '') OR (w.owner_scope_id = '' AND w.winner_scope_id = ANY(%[1]s::text[])))",
+			allowedScopesExpr,
+		))
+	}
+
+	sortMode := NormalizeSort(filter.Sort)
+	whereSQL := strings.Join(predicates, "\n  AND ")
+	if filter.AfterFindingID != "" && (sortMode == "priority_score_desc" || sortMode == "priority_score_asc") {
+		cursorParam := b.bind(filter.AfterFindingID)
+		limitParam := b.bind(filter.Limit)
+		boundOp, cmpOp, sentinel := "<=", "<", "-1"
+		if sortMode == "priority_score_asc" {
+			boundOp, cmpOp, sentinel = ">=", ">", "101"
+		}
+		ctes = append(ctes, fmt.Sprintf(
+			"filtered AS NOT MATERIALIZED (\n  SELECT w.finding_id, w.priority_score, w.source_confidence, w.payload, %s AS effective_suppression_state\n  FROM supply_chain_impact_canonical_winners AS w\n  WHERE %s\n)",
+			effectiveDecisionSQL, whereSQL,
+		))
+		return fmt.Sprintf(
+			"WITH %s\nSELECT f.finding_id, f.source_confidence, %s AS payload\nFROM filtered AS f\nWHERE f.priority_score %[3]s COALESCE((SELECT c.priority_score FROM filtered c WHERE c.finding_id = %[5]s), %[6]s)\n  AND (f.priority_score %[4]s COALESCE((SELECT c.priority_score FROM filtered c WHERE c.finding_id = %[5]s), %[6]s) OR f.finding_id > %[5]s)\nORDER BY %[7]s\nLIMIT %[8]s",
+			strings.Join(ctes, ",\n"),
+			supplyChainImpactPayloadWithEffectiveSuppressionSQL("f.payload", "f.effective_suppression_state"),
+			boundOp, cmpOp, cursorParam, sentinel, winnersOrderByClause("f", sortMode), limitParam,
+		), b.args
+	}
+	if filter.AfterFindingID != "" {
+		predicates = append(predicates, "w.finding_id > "+b.bind(filter.AfterFindingID))
+		whereSQL = strings.Join(predicates, "\n  AND ")
+	}
+	limitParam := b.bind(filter.Limit)
+	withClause := ""
+	if len(ctes) > 0 {
+		withClause = "WITH " + strings.Join(ctes, ",\n") + "\n"
+	}
+	return fmt.Sprintf(
+		"%[1]sSELECT w.finding_id, w.source_confidence, %[2]s AS payload\nFROM supply_chain_impact_canonical_winners AS w\nWHERE %[3]s\nORDER BY %[4]s\nLIMIT %[5]s",
+		withClause, supplyChainImpactPayloadWithEffectiveSuppressionSQL("w.payload", effectiveDecisionSQL),
+		whereSQL, winnersOrderByClause("w", sortMode), limitParam,
+	), b.args
+}

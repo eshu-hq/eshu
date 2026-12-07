@@ -41,6 +41,7 @@ workflows:
   - go/internal/query/documentation_facts_label_authz_live_test.go
   - go/internal/query/documentation_related_generation_live_test.go
   - go/internal/query/documentation_target_facts_differential_live_test.go
+  - go/internal/query/findings_winners_route_live_test.go
   - go/internal/query/iac/inventory.go
   - go/internal/query/iac/inventory_extended.go
   - go/internal/query/iac/inventory_postgres.go
@@ -49,6 +50,10 @@ workflows:
   - go/internal/query/iac/resources_scope.go
   - go/internal/query/readiness_subject_digest_shape_a_live_test.go
   - go/internal/query/state_resource_browse_live_test.go
+  - go/internal/query/supply/chain/impact/findings.go
+  - go/internal/query/supply/chain/impact/findings_queries.go
+  - go/internal/query/supply/chain/impact/findings_winners_parity_live_test.go
+  - go/internal/query/supply/chain/impact/jit_off.go
   - go/internal/query/supply/chain/impact/readiness_package_consumption_query.go
   - go/internal/query/supply/chain/impact/readiness_postgres_query.go
   - go/internal/query/supply/chain/impact/readiness_postgres_query_source.go

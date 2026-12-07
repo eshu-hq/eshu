@@ -29,7 +29,9 @@ const jitOffSQL = `SELECT set_config('jit', 'off', true)`
 // and both counts, and the list's generic plan is 68 percent faster; the counts'
 // generic plan costs 2.7 percent less than jit_above_cost on the lab corpus, is not
 // compiled, and the wrapper is neutral there (within 1 percent), a state a larger
-// corpus can change. The winners and grant routes are unchanged.
+// corpus can change. The winners and grant routes are unchanged (#12313: dynamic
+// active-predicate RouteWinners SQL drops plan cost to ~27-38 << jit_above_cost=100000,
+// so RouteWinners stays wantsJITOff() == false).
 func (r ReadRoute) wantsJITOff() bool {
 	return r == RouteWinnersSupplement || r == RouteSupportsImage
 }

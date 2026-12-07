@@ -67,7 +67,7 @@ tests:
   - file: go/internal/query/supply/chain/impact/findings_winners_parity_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#10880 slice 2 disposable PostgreSQL 18 proof that the winners-payload list read (migration 331 stored payload, no fact_records payload join) returns byte-identical FindingRow pages to the legacy fact read across the grouped-inventory seed: unfiltered, precise profile, priority sorts, cursor paging, suppressed inclusion with live and expired operator suppressions, and scoped-token repository and scope grants; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in"
+    reason: "#10880 slice 2 and #12313 disposable PostgreSQL 18 proof that the winners-payload list read returns byte-identical FindingRow pages to the legacy fact read across the grouped-inventory seed (including ecosystem case-fold, advisory_id, subject_digest, precise profile, priority sorts, cursor paging, live/expired suppressions, and scoped-token grants), backfill migration 332 serves without resweep, and TestRouteWinnersCompositeIndexAndGenericPlanLive verifies migration 451 composite index Index Scan with zero Sort, zero JIT, zero Seq Scan across CacheDescribe, generic prepared plan, keyset cursor CTE, and 25k-row identical-corpus before/after comparison; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in"
     runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/grouped_inventory_postgres_live_test.go
     tag: ~

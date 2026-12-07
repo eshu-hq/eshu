@@ -528,9 +528,10 @@ import (
 // 448 (#12224) adds dns_records_current (473 = 472 + 1).
 // 449-450 (#12224) widen fact_work_items_cross_scope_source_v3_idx to include
 // dns_record_materialization and drop v2 concurrently (475 = 473 + 2).
+// 451 (#12313) adds supply_chain_impact_winners_repo_severity_priority_idx (476 = 475 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "289e859c9d212af4831e77ccf414314c1e24e285d9f79a22d11ce2f94bd807cd"
-	goldenBootstrapDefinitionsCount  = 475
+	goldenBootstrapDefinitionsDigest = "c1ea1b40a0b71772825b8a47d24d3f6a93f8aab0eda6203e3ed78f98f54300ac"
+	goldenBootstrapDefinitionsCount  = 476
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

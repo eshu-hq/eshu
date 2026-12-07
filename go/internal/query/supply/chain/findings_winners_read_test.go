@@ -9,6 +9,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 )
@@ -29,6 +30,7 @@ func TestSupplyChainImpactReadGateSelectsQuery(t *testing.T) {
 	t.Parallel()
 
 	filter := impact.FindingFilter{Status: "affected_exact", Limit: 51}
+	wantWinnersQuery, _ := impact.BuildListFindingsFromWinnersQuery(filter, time.Time{})
 
 	for _, tc := range []struct {
 		name        string
@@ -36,7 +38,7 @@ func TestSupplyChainImpactReadGateSelectsQuery(t *testing.T) {
 		wantQuery   string
 	}{
 		{"legacy", false, impact.ListFindingsQuery},
-		{"winners", true, impact.ListFindingsFromWinnersQuery},
+		{"winners", true, wantWinnersQuery},
 	} {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {

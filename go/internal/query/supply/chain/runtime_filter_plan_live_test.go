@@ -182,9 +182,20 @@ FROM generate_series(1, 100000) AS sample`,
 		Limit:                10,
 		AllowedRepositoryIDs: []string{runtimeFilterLiveRepository},
 	}
+	winnersCombinedFilter := baseFilter
+	winnersCombinedQuery, winnersCombinedArgs := impact.BuildListFindingsFromWinnersQuery(winnersCombinedFilter, impact.SuppressionReadAt(nil))
+	winnersEnvHighCardFilter := withSupplyChainRuntimeFilterDimensions(
+		baseFilter,
+		"",
+		"",
+		runtimeFilterHighCardinalityEnvironment,
+	)
+	winnersEnvHighCardQuery, winnersEnvHighCardArgs := impact.BuildListFindingsFromWinnersQuery(winnersEnvHighCardFilter, impact.SuppressionReadAt(nil))
+
 	for _, tc := range []struct {
 		name        string
 		query       string
+		args        []any
 		filter      impact.FindingFilter
 		wantIndexes []string
 	}{
@@ -255,8 +266,9 @@ FROM generate_series(1, 100000) AS sample`,
 		},
 		{
 			name:   "winners_combined",
-			query:  impact.ListFindingsFromWinnersQuery,
-			filter: baseFilter,
+			query:  winnersCombinedQuery,
+			args:   winnersCombinedArgs,
+			filter: winnersCombinedFilter,
 			wantIndexes: []string{
 				"fact_records_workload_identity_workload_idx",
 				"fact_records_service_catalog_correlations_service_idx",
@@ -264,24 +276,24 @@ FROM generate_series(1, 100000) AS sample`,
 			},
 		},
 		{
-			name:  "winners_environment_high_cardinality",
-			query: impact.ListFindingsFromWinnersQuery,
-			filter: withSupplyChainRuntimeFilterDimensions(
-				baseFilter,
-				"",
-				"",
-				runtimeFilterHighCardinalityEnvironment,
-			),
+			name:        "winners_environment_high_cardinality",
+			query:       winnersEnvHighCardQuery,
+			args:        winnersEnvHighCardArgs,
+			filter:      winnersEnvHighCardFilter,
 			wantIndexes: []string{"fact_records_ci_cd_run_correlations_environment_lookup_idx"},
 		},
 	} {
+		args := tc.args
+		if args == nil {
+			args = supplyChainRuntimeFilterListArgs(tc.filter)
+		}
 		plan := explainSupplyChainRuntimeFilterPlan(
 			t,
 			ctx,
 			tx,
 			tc.name,
 			tc.query,
-			supplyChainRuntimeFilterListArgs(tc.filter)...,
+			args...,
 		)
 		for _, wantIndex := range tc.wantIndexes {
 			if !strings.Contains(plan, wantIndex) {

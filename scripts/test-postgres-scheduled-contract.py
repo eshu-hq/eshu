@@ -3,6 +3,7 @@
 # Copyright (c) 2025-2026 eshu-hq
 """Focused contract checks for scripts/lib/postgres_scheduled_contract.py."""
 
+import json
 import pathlib
 import sys
 import unittest
@@ -180,6 +181,21 @@ class PostgresScheduledContractTests(unittest.TestCase):
         pattern = "go/internal/storage/postgres/cloud/dns/*.go"
         self.assertIn(pattern, CONTRACT.PR_PATHS)
         self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+
+    def test_winners_route_disposable_query_paths_enrolled_in_pr_paths(self) -> None:
+        for target in (
+            "go/internal/query/supply/chain/impact/findings.go",
+            "go/internal/query/supply/chain/impact/findings_queries.go",
+            "go/internal/query/supply/chain/impact/findings_winners_parity_live_test.go",
+            "go/internal/query/supply/chain/impact/jit_off.go",
+        ):
+            self.assertIn(target, CONTRACT.PR_PATHS)
+            self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
+        disposable_query = json.loads(
+            (ROOT / "scripts" / "lib" / "postgres_scheduled_inventory.d" / "disposable_query.json").read_text(encoding="utf-8")
+        )
+        self.assertIn("go/internal/query/findings_winners_route_live_test.go", disposable_query)
+        self.assertTrue((ROOT / "go/internal/query/findings_winners_route_live_test.go").is_file())
 
 
 if __name__ == "__main__":

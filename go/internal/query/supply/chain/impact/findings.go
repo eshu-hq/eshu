@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/jackc/pgx/v5"
 )
 
 // WinnersReadEnv is the operator gate (#3389 Phase 2, #12095) that controls
@@ -278,19 +279,21 @@ func (s PostgresFindingStore) ListSupplyChainImpactFindings(
 	// The duration sample is the read: it starts after the readiness probe, so a
 	// refused call records nothing and an accepted call does not include the probe.
 	defer timeRoute(ctx, s.Instruments, route)()
+	if route == RouteWinners {
+		return s.listFindingsFromWinners(ctx, filter, route)
+	}
 	query := ListFindingsQuery
 	switch route {
-	case RouteLegacy, RouteSupportsFindingID, RouteSupportsSelector:
+	case RouteLegacy, RouteSupportsFindingID, RouteSupportsSelector, RouteWinners:
 		// the legacy fact read stays the default statement (gate off); the
-		// finding-id route is an explain label no list or aggregate takes
+		// finding-id route is an explain label no list or aggregate takes;
+		// RouteWinners returns above via BuildListFindingsFromWinnersQuery
 	case RouteSupportsGrant:
 		query = ListFindingsFromSupportsQuery
 	case RouteSupportsImage:
 		query = ListFindingsFromSupportsImageQuery
 	case RouteWinnersSupplement:
 		query = ListFindingsFromWinnersSupplementQuery
-	case RouteWinners:
-		query = ListFindingsFromWinnersQuery
 	}
 	args := []any{
 		FindingFactKind,
@@ -328,9 +331,35 @@ func (s PostgresFindingStore) ListSupplyChainImpactFindings(
 	if err != nil {
 		return nil, fmt.Errorf("list supply chain impact findings: %w", err)
 	}
+	return scanSupplyChainImpactFindingRows(rows, filter.Limit)
+}
+
+func (s PostgresFindingStore) listFindingsFromWinners(
+	ctx context.Context,
+	filter FindingFilter,
+	route ReadRoute,
+) ([]FindingRow, error) {
+	query, bindArgs := BuildListFindingsFromWinnersQuery(filter, SuppressionReadAt(s.Now))
+	args := make([]any, 0, len(bindArgs)+1)
+	args = append(args, pgx.QueryExecModeCacheDescribe)
+	args = append(args, bindArgs...)
+
+	queryer, endRead, err := s.readScope(ctx, route)
+	if err != nil {
+		return nil, fmt.Errorf("list supply chain impact findings: %w", err)
+	}
+	defer endRead()
+	rows, err := queryer.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list supply chain impact findings: %w", err)
+	}
+	return scanSupplyChainImpactFindingRows(rows, filter.Limit)
+}
+
+func scanSupplyChainImpactFindingRows(rows db.Rows, limit int) ([]FindingRow, error) {
 	defer func() { _ = rows.Close() }()
 
-	out := make([]FindingRow, 0, filter.Limit)
+	out := make([]FindingRow, 0, limit)
 	for rows.Next() {
 		var factID string
 		var sourceConfidence string

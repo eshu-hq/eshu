@@ -450,4 +450,8 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	"dns_records_current",
 	"fact_work_items_cross_scope_source_v3_idx",
 	"drop_fact_work_items_cross_scope_source_v2_idx",
+	// Migration 451 (#12313) adds the concurrent composite B-tree index
+	// supply_chain_impact_winners_repo_severity_priority_idx on
+	// supply_chain_impact_canonical_winners.
+	"supply_chain_impact_winners_repo_severity_priority_idx",
 }

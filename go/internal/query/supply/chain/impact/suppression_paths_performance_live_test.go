@@ -218,6 +218,7 @@ supply_chain_impact_winners_materialization`); err != nil {
 	phaseStart = time.Now()
 	readAt := time.Now().UTC()
 	listArgs := suppressionListPlanArgs(listFilter, readAt)
+	materializedListQuery, materializedListArgs := BuildListFindingsFromWinnersQuery(listFilter, readAt)
 	aggregateArgs := suppressionAggregatePlanArgs(aggregateFilter, readAt)
 	planQueries := []struct {
 		name  string
@@ -225,7 +226,7 @@ supply_chain_impact_winners_materialization`); err != nil {
 		args  []any
 	}{
 		{"direct_list", ListFindingsQuery, listArgs},
-		{"materialized_list", ListFindingsFromWinnersQuery, listArgs},
+		{"materialized_list", materializedListQuery, materializedListArgs},
 		{"aggregate_count", AggregateCountQuery, aggregateArgs},
 		{"aggregate_priority_facet", AggregatePriorityCountQuery, aggregateArgs},
 		{"explain", ExplainFindingByPublicIDQuery, suppressionExplainPlanArgs(readAt)},
