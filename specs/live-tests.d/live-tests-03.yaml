@@ -11,6 +11,11 @@ tests:
     tag: integration
     class: scheduled
     reason: full-stack cost unmeasured on this tree; promote to blocking after a measured green run
+  - file: go/internal/query/readiness_subject_digest_shape_a_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12268 disposable PostgreSQL 18 proof that pure SubjectDigest and ImageRef readiness queries (both ListReadinessQuery and listCurrentReadinessQuery, under custom and generic plans) avoid package_manifest_consumption_keys, package_registry_active, package_consumption_correlation_active, and package_registry_warning_active executions, filter scanner_worker CTEs via ingestion_scopes.collector_kind, use workflow_runs_vuln_intel_latest_idx, exclude non-matching collector_kind decoys, and keep 8-column 0-diff row parity across anchored combinations; runs in postgres-scheduled disposable_query group"
+    runner: postgres-scheduled
   - file: go/internal/query/winners_read_default_env_live_test.go
     tag: ~
     class: verified_scheduled

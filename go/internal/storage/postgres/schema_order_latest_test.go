@@ -437,4 +437,7 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	"eshu_aws_resource_target_keys_v1",
 	"fact_records_aws_resource_target_keys_v1_idx",
 	"ingestion_scopes_aws_account_region_idx",
+	// Migration 446 (#12268) adds the concurrent partial index backing
+	// latest_vulnerability_planner_runs in supply-chain readiness queries.
+	"workflow_runs_vuln_intel_latest_idx",
 }

@@ -16,6 +16,12 @@ CREATE TABLE IF NOT EXISTS workflow_runs (
 );
 CREATE INDEX IF NOT EXISTS workflow_runs_status_updated_idx
     ON workflow_runs (status, updated_at DESC);
+CREATE INDEX IF NOT EXISTS workflow_runs_vuln_intel_latest_idx
+    ON workflow_runs (
+        (COALESCE(NULLIF(TRIM(requested_scope_set->>'collector_instance_id'), ''), requested_collector)),
+        updated_at DESC
+    )
+    WHERE requested_collector = 'vulnerability_intelligence';
 
 CREATE TABLE IF NOT EXISTS workflow_work_items (
     work_item_id TEXT PRIMARY KEY,

@@ -128,7 +128,13 @@ func TestSupplyChainImpactReadinessPackageConsumptionScopeLive(t *testing.T) {
 		{
 			name:     "digest through SBOM document",
 			query:    ReadinessQuery{SubjectDigest: "sha256:readiness-7088"},
-			want:     2,
+			want:     0,
+			wantSBOM: 1,
+		},
+		{
+			name:     "digest and repository intersection",
+			query:    ReadinessQuery{SubjectDigest: "sha256:readiness-7088", RepositoryID: "repository:consuming-one"},
+			want:     1,
 			wantSBOM: 1,
 		},
 		{
@@ -200,7 +206,7 @@ func readinessPackageConsumptionFactCount(snapshot packet.ReadinessSnapshot) int
 
 func seedReadinessRegistryPackage(t *testing.T, ctx context.Context, db *sql.DB, suffix, packageID string) {
 	t.Helper()
-	seedReadinessSourceScope(t, ctx, db, suffix)
+	seedReadinessCollectorScope(t, ctx, db, suffix, "package_registry")
 	scopeID := "readiness-" + suffix
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records
@@ -276,14 +282,19 @@ VALUES ($1, 'readiness-sbom', 'readiness-sbom-gen', $2, $1,
 
 func seedReadinessSourceScope(t *testing.T, ctx context.Context, db *sql.DB, suffix string) {
 	t.Helper()
+	seedReadinessCollectorScope(t, ctx, db, suffix, "test")
+}
+
+func seedReadinessCollectorScope(t *testing.T, ctx context.Context, db *sql.DB, suffix, collectorKind string) {
+	t.Helper()
 	scopeID := "readiness-" + suffix
 	generationID := scopeID + "-gen"
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO ingestion_scopes
     (scope_id, scope_kind, source_system, source_key, collector_kind,
      partition_key, observed_at, ingested_at, status, payload)
-VALUES ($1, 'source', 'test', $1, 'test', $1,
-        clock_timestamp(), clock_timestamp(), 'active', '{}'::jsonb)`, scopeID); err != nil {
+VALUES ($1, 'source', 'test', $1, $2, $1,
+        clock_timestamp(), clock_timestamp(), 'active', '{}'::jsonb)`, scopeID, collectorKind); err != nil {
 		t.Fatalf("seed %s scope: %v", suffix, err)
 	}
 	if _, err := db.ExecContext(ctx, `
