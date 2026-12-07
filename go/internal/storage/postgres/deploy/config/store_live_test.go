@@ -24,14 +24,15 @@ import (
 func openDeployConfigLiveDB(t *testing.T) (context.Context, *sql.DB, string) {
 	t.Helper()
 	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
-	if dsn == "" {
-		t.Skip("set ESHU_POSTGRES_TEST_DSN to run deploy config live Postgres proof")
-	}
 	optIn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DISPOSABLE"))
-	if optIn == "1" {
-		baseDSN, err := postgresproof.WithDatabase(dsn, "postgres")
-		if err != nil {
-			t.Fatalf("retarget deploy config proof DSN to postgres: %v", err)
+	if dsn == "" || optIn == "1" {
+		baseDSN := dsn
+		if baseDSN != "" {
+			var err error
+			baseDSN, err = postgresproof.WithDatabase(dsn, "postgres")
+			if err != nil {
+				t.Fatalf("retarget deploy config proof DSN to postgres: %v", err)
+			}
 		}
 		template := postgresproof.OpenBootstrapTemplate(t, baseDSN, optIn, 5*time.Minute,
 			postgresproof.FlavourPublicBootstrap,
