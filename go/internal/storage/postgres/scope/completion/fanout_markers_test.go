@@ -219,3 +219,25 @@ func TestFanoutQuerySemanticTargetingAndSingleLeaseShape(t *testing.T) {
 		t.Fatalf("lease.changed_keys_unbounded must be nested inside source.cross_scope_producer_relevant AND (...):\n%s", consumers)
 	}
 }
+
+// TestFanoutQueryAWSResourceRefreshVsDNSWakeupGate verifies that
+// aws_resource_materialization completions with zero affected repos
+// (changed_keys_unbounded = FALSE) skip only succeeded code_value_flow_refresh
+// consumers while leaving dns_record_materialization (and non-succeeded
+// replay rows) eligible.
+func TestFanoutQueryAWSResourceRefreshVsDNSWakeupGate(t *testing.T) {
+	t.Parallel()
+
+	consumers := strings.Join(strings.Fields(between(
+		FanoutCrossScopeCompletionQuery,
+		"current_consumers AS MATERIALIZED (",
+		"), captured AS MATERIALIZED (",
+	)), " ")
+	wantClause := "( source.domain <> 'code_value_flow_refresh' OR lease.producer_domain <> 'aws_resource_materialization' OR source.status <> 'succeeded' OR lease.changed_keys_unbounded )"
+	if !strings.Contains(consumers, wantClause) {
+		t.Fatalf("current_consumers missing decoupled aws_resource -> value_flow refresh gate %q:\n%s", wantClause, consumers)
+	}
+	if strings.Contains(consumers, "dns_record_materialization") {
+		t.Fatalf("current_consumers must not exclude dns_record_materialization from aws_resource wakes:\n%s", consumers)
+	}
+}
