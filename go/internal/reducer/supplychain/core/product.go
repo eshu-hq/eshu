@@ -48,13 +48,23 @@ func classifySupplyChainImpactProducts(
 		}
 		return out
 	}
+	// AMI-baked SBOM components resolve after image subjects and before the
+	// CPE-consumption bridge (host_sbom_match.go).
+	hostFindings, hostPathMissing := hostSBOMProductImpactFindings(cve, severityObservation, product, index)
+	if len(hostFindings) > 0 {
+		return hostFindings
+	}
+	productPathMissing := payloadcore.UniqueSortedStrings(append(imagePathMissing, hostPathMissing...))
+	if cpeFindings, ok := appendConsumptionProductImpactFindings(cve, severityObservation, product, index, productPathMissing); ok {
+		return cpeFindings
+	}
 	finding := baseSupplyChainImpactProductFinding(cve, severityObservation, product, index)
 	finding.ObservedVersion = versionFromCPE23Criteria(product.Criteria)
 	finding.Status = SupplyChainImpactPossiblyAffected
 	finding.Confidence = "weak_product"
 	finding.RuntimeReachability = "unknown"
 	finding.CanonicalWrites = 1
-	finalizeSupplyChainImpactFinding(&finding, index, imagePathMissing, aliasGroupMissingEvidence(finding.CVEID, index))
+	finalizeSupplyChainImpactFinding(&finding, index, productPathMissing, aliasGroupMissingEvidence(finding.CVEID, index))
 	return []SupplyChainImpactFinding{finding}
 }
 

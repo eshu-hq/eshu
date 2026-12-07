@@ -6,6 +6,7 @@ package sbomattest
 import (
 	sbomv1 "github.com/eshu-hq/eshu-sdk/factschema/sbom/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
@@ -14,10 +15,17 @@ import (
 )
 
 type sbomAttachmentDocument struct {
-	factID             string
-	documentID         string
-	documentDigest     string
-	subjectDigest      string
+	factID         string
+	documentID     string
+	documentDigest string
+	subjectDigest  string
+	// subjectKind names the attachment surface the collector reported in the
+	// additive subject_kind payload key ("image", "ami", "host", "ec2").
+	// Blank (a collector that predates the key) means "image". The typed SDK
+	// struct does not carry the key yet, so this reads raw like the OCI
+	// referrer and image-identity anchors; it follows the SDK field once the
+	// factschema types it.
+	subjectKind        string
 	parseStatus        string
 	verificationStatus string
 	verificationPolicy string
@@ -44,9 +52,12 @@ type sbomAttachmentImageAnchor struct {
 }
 
 type sbomAttachmentAnchorContext struct {
-	repositories    []string
-	workloads       []string
-	services        []string
+	repositories []string
+	workloads    []string
+	services     []string
+	// hosts carries the sorted instance IDs whose platform observations
+	// anchor this document's AMI/EC2 host subject.
+	hosts           []string
 	evidenceFactIDs []string
 	missingEvidence []string
 }
@@ -136,6 +147,7 @@ type sbomAttachmentIndex struct {
 	components         map[string][]sbomAttachmentComponentEvidence
 	referrers          map[string][]sbomAttachmentReferrer
 	images             map[string][]sbomAttachmentImageAnchor
+	hosts              map[string][]sbomAttachmentHostAnchor
 	verifications      map[string]sbomAttachmentVerificationEvidence
 	warnings           map[string][]sbomAttachmentWarningEvidence
 	dependencies       map[string][]sbomAttachmentDependencyEvidence
@@ -164,6 +176,7 @@ func buildSBOMAttachmentIndex(envelopes []facts.Envelope) (sbomAttachmentIndex, 
 		components:         map[string][]sbomAttachmentComponentEvidence{},
 		referrers:          map[string][]sbomAttachmentReferrer{},
 		images:             map[string][]sbomAttachmentImageAnchor{},
+		hosts:              map[string][]sbomAttachmentHostAnchor{},
 		verifications:      map[string]sbomAttachmentVerificationEvidence{},
 		warnings:           map[string][]sbomAttachmentWarningEvidence{},
 		dependencies:       map[string][]sbomAttachmentDependencyEvidence{},
@@ -204,31 +217,12 @@ func buildSBOMAttachmentIndex(envelopes []facts.Envelope) (sbomAttachmentIndex, 
 				index.documents[doc.documentID] = doc
 			}
 		case chain.SBOMComponentFactKind:
-			component, err := schemadecode.DecodeSBOMComponent(envelope)
-			if err != nil {
-				q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(envelope, err)
-				if fatal != nil {
-					return sbomAttachmentIndex{}, nil, fatal
-				}
-				if isQuarantine {
-					quarantined = append(quarantined, q)
-				}
-				continue
+			q, isQuarantine, fatal := indexSBOMComponent(index, envelope)
+			if fatal != nil {
+				return sbomAttachmentIndex{}, nil, fatal
 			}
-			if component.DocumentID != "" {
-				index.components[component.DocumentID] = append(index.components[component.DocumentID], sbomAttachmentComponentEvidence{
-					factID:           envelope.FactID,
-					componentID:      derefString(component.ComponentID),
-					name:             derefString(component.Name),
-					version:          derefString(component.Version),
-					purl:             derefString(component.PURL),
-					cpe:              derefString(component.CPE),
-					ecosystem:        derefString(component.Ecosystem),
-					lockfilePath:     derefString(component.LockfilePath),
-					dependencyScope:  derefString(component.DependencyScope),
-					dependencyType:   derefString(component.DependencyType),
-					extractionReason: derefString(component.ExtractionReason),
-				})
+			if isQuarantine {
+				quarantined = append(quarantined, q)
 			}
 		case chain.OCIImageReferrerFactKind:
 			referrer := sbomReferrerFromEnvelope(envelope)
@@ -240,6 +234,8 @@ func buildSBOMAttachmentIndex(envelopes []facts.Envelope) (sbomAttachmentIndex, 
 			if image.digest != "" {
 				index.images[image.digest] = append(index.images[image.digest], image)
 			}
+		case cloud.SSMHostPlatformFactKind:
+			indexSBOMHostPlatformAnchor(index, envelope)
 		case chain.AttestationSignatureVerificationFactKind:
 			verification, err := schemadecode.DecodeAttestationSignatureVerification(envelope)
 			if err != nil {
@@ -379,6 +375,7 @@ func sbomDocumentFromEnvelope(envelope facts.Envelope) (sbomAttachmentDocument, 
 		documentID:         documentID,
 		documentDigest:     derefString(document.DocumentDigest),
 		subjectDigest:      derefString(document.SubjectDigest),
+		subjectKind:        normalizeSBOMSubjectKind(payloadcore.PayloadString(envelope.Payload, "subject_kind")),
 		parseStatus:        defaultStatus(derefString(document.ParseStatus), "parsed"),
 		verificationStatus: NormalizedVerificationStatus(derefString(document.VerificationStatus)),
 		verificationPolicy: derefString(document.VerificationPolicy),
@@ -412,6 +409,7 @@ func attestationDocumentFromEnvelope(envelope facts.Envelope) (sbomAttachmentDoc
 		documentID:         statementID,
 		documentDigest:     payloadcore.FirstNonBlank(derefString(statement.StatementDigest), derefString(statement.PayloadDigest)),
 		subjectDigest:      subjectDigest,
+		subjectKind:        normalizeSBOMSubjectKind(payloadcore.PayloadString(envelope.Payload, "subject_kind")),
 		parseStatus:        defaultStatus(derefString(statement.ParseStatus), "parsed"),
 		verificationStatus: NormalizedVerificationStatus(derefString(statement.VerificationStatus)),
 		verificationPolicy: derefString(statement.VerificationPolicy),

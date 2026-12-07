@@ -137,15 +137,10 @@ func supplyChainReachabilityForFinding(finding SupplyChainImpactFinding) SupplyC
 			Reason:           "parser evidence proves code imports the PyPI package API",
 			LanguageMaturity: maturity,
 		}
-	case "image_sbom", "image_os_package", "deployed_image":
-		return SupplyChainReachability{
-			State:            SupplyChainReachabilityReachable,
-			Confidence:       "partial",
-			Source:           "runtime_or_sbom",
-			Evidence:         detail,
-			Reason:           "runtime, image, or SBOM evidence places the vulnerable component on an owned target",
-			LanguageMaturity: maturity,
-		}
+	case "image_sbom", "image_os_package", "deployed_image", "host_sbom":
+		return ownedSBOMTargetSupplyChainReachability(detail, maturity)
+	case "host_inventory":
+		return hostInventorySupplyChainReachability(detail, maturity)
 	case jsTSPackageAPICallEvidence, jsTSPackageAPIImportEvidence, jsTSPackageAPIReExportEvidence:
 		return SupplyChainReachability{
 			State:            SupplyChainReachabilityReachable,
@@ -210,6 +205,36 @@ func supplyChainReachabilityForFinding(finding SupplyChainImpactFinding) SupplyC
 		return fallbackSupplyChainReachability(finding, ecosystem, maturity, detail)
 	default:
 		return fallbackSupplyChainReachability(finding, ecosystem, maturity, detail)
+	}
+}
+
+// ownedSBOMTargetSupplyChainReachability reports runtime, image, host, or
+// SBOM evidence placing the vulnerable component on an owned target: an
+// AMI-baked SBOM anchored to a proven host (host_sbom) carries the same
+// weight as a registry-anchored one.
+func ownedSBOMTargetSupplyChainReachability(detail, maturity string) SupplyChainReachability {
+	return SupplyChainReachability{
+		State:            SupplyChainReachabilityReachable,
+		Confidence:       "partial",
+		Source:           "runtime_or_sbom",
+		Evidence:         detail,
+		Reason:           "runtime, image, host, or SBOM evidence places the vulnerable component on an owned target",
+		LanguageMaturity: maturity,
+	}
+}
+
+// hostInventorySupplyChainReachability reports installed-software evidence:
+// the SSM host inventory proves the vulnerable package runs on an owned
+// EC2 host, so the reachability is decided even though no SBOM, image, or
+// manifest names it.
+func hostInventorySupplyChainReachability(detail, maturity string) SupplyChainReachability {
+	return SupplyChainReachability{
+		State:            SupplyChainReachabilityReachable,
+		Confidence:       "partial",
+		Source:           "host_inventory",
+		Evidence:         detail,
+		Reason:           "SSM host inventory proves the vulnerable software is installed on an owned EC2 host",
+		LanguageMaturity: maturity,
 	}
 }
 

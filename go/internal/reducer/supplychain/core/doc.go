@@ -8,10 +8,11 @@
 //
 // The family reads vulnerability-intelligence facts (CVE, affected package /
 // product, OS package, EPSS, KEV, suppression), package-registry and
-// manifest/lockfile dependency evidence, SBOM and container-image identity
-// evidence, repository facts, CI run correlation output, and provider
-// security alerts, and writes reducer-derived supply-chain impact findings
-// plus suppression decisions. Its handler is driven by the reducer runtime
+// manifest/lockfile dependency evidence, SBOM, container-image identity,
+// and SSM host platform evidence, repository facts, CI run correlation
+// output, and provider security alerts, and writes reducer-derived
+// supply-chain impact findings plus suppression decisions. Its handler is
+// driven by the reducer runtime
 // through the default domain catalog like every other family; see the parent
 // package's registry for construction.
 //
@@ -136,4 +137,11 @@
 // committed watermark time; the existing path-dimensioned resweep metrics
 // plus the watermark gauge already distinguish "straight to keyed" from
 // "startup full" with no new counter needed.
+//
+// CPE-consumption bridge (#12310): an NVD CPE-only affected_product with no
+// SBOM path joins Maven consumption (pom.xml GAV evidence) and SSM host
+// application observations instead of dropping as an unanchored weak_product
+// row, with explicit confidence tiers (cpe_exact, cpe_mapped); the pass
+// result carries the cpe_consumption_matches sub-signal so operators see how
+// many advisories the bridge anchored.
 package core

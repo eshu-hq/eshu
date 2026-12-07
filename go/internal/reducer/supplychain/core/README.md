@@ -8,8 +8,8 @@ suppression (issue #6061).
 This package owns the join from vulnerability-intelligence facts to impacted
 repositories and workloads: it reads CVE, affected package/product, OS
 package, EPSS, KEV, and suppression facts, package-registry and
-manifest/lockfile dependency evidence, SBOM and container-image identity
-evidence, repository facts, CI run correlation output, and provider security
+manifest/lockfile dependency evidence, SBOM, container-image identity, and
+SSM host platform evidence, repository facts, CI run correlation output, and provider security
 alerts, and writes reducer-derived supply-chain impact findings plus
 suppression decisions. The reducer runtime drives `SupplyChainImpactHandler`
 through the default domain catalog; `go/cmd/reducer` wires the Postgres

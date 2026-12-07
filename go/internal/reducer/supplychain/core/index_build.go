@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -44,6 +45,7 @@ func buildSupplyChainImpactIndexWithQuarantine(envelopes []facts.Envelope, confi
 		affectedProducts:        map[string][]supplychainmodel.AffectedProduct{},
 		consumption:             map[string][]supplychainmodel.PackageConsumption{},
 		osPackages:              map[string][]supplychainmodel.OSPackage{},
+		hosts:                   map[string][]supplychainmodel.HostInstance{},
 		attachments:             map[string]supplychainmodel.Attachment{},
 		images:                  map[string]supplyChainImageIdentity{},
 		riskSignals:             map[string]supplychainmodel.RiskSignals{},
@@ -103,6 +105,7 @@ func buildSupplyChainImpactIndexWithQuarantine(envelopes []facts.Envelope, confi
 	}
 	index.pythonReachability = extractPythonReachabilityEvidence(envelopes)
 	addManifestDependencySupplyChainConsumption(&index, envelopes)
+	index.cpeIndex = buildCPEConsumptionRowIndex(index.consumption, index.hostApps)
 	groupOSAdvisoriesByUpstream(&index)
 	// Alias grouping runs after the upstream pass over native observations
 	// only, so UpstreamCopy facts never contribute alias edges (#10407).
@@ -193,6 +196,22 @@ func addSupplyChainImpactIndexEntry(
 			return factdecode.PartitionDecodeFailures(envelope, err)
 		}
 		recordSupplyChainScannerAnalysis(index, analysis)
+	case cloud.SSMHostApplicationFactKind:
+		app, err := supplyChainHostAppFromEnvelope(envelope)
+		if err != nil {
+			return factdecode.PartitionDecodeFailures(envelope, err)
+		}
+		if app.InstanceID != "" {
+			index.hostApps = append(index.hostApps, app)
+		}
+	case cloud.SSMHostPlatformFactKind:
+		host, err := supplyChainHostInstanceFromEnvelope(envelope)
+		if err != nil {
+			return factdecode.PartitionDecodeFailures(envelope, err)
+		}
+		if host.InstanceID != "" {
+			index.hosts[host.InstanceID] = append(index.hosts[host.InstanceID], host)
+		}
 	case chain.SBOMComponentFactKind:
 		component := supplyChainSBOMComponentFromEnvelope(envelope)
 		if component.PURL != "" || component.PackageID != "" || component.CPE != "" {

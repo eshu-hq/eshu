@@ -239,6 +239,27 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactPeerIdentityFacts(
 	return loaded, suppressionTail, nil
 }
 
+// emitHandlePostWriteCounters emits the per-pass counters after the writer
+// commit: findings, severity decisions, retractions, truncation, and
+// headroom. Split out of Handle to keep that function under the package's
+// function-length limit.
+func (h SupplyChainImpactHandler) emitHandlePostWriteCounters(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	findings []SupplyChainImpactFinding,
+	counts map[SupplyChainImpactStatus]int,
+	suppressionCounts map[SupplyChainSuppressionState]int,
+	remediationCounts map[supplyChainRemediationKey]int,
+	loaded supplyChainImpactLoadedEvidence,
+	retracted int,
+) {
+	h.emitCounters(ctx, findings, counts, suppressionCounts, remediationCounts)
+	h.emitSeverityDecisions(ctx, findings)
+	h.emitRetraction(ctx, intent, retracted)
+	h.emitEvidenceTruncation(ctx, intent, loaded, len(findings))
+	h.recordEvidenceHeadroom(intent, loaded)
+}
+
 func (h SupplyChainImpactHandler) emitCounters(
 	ctx context.Context,
 	findings []SupplyChainImpactFinding,

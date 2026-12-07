@@ -67,6 +67,10 @@ func hasResolvedSupplyChainServiceCatalogAnchor(finding SupplyChainImpactFinding
 func supplyChainReachabilityHasPackageAnchor(runtimeReachability string) bool {
 	switch runtimeReachability {
 	case "package_manifest",
+		// An SSM host inventory match anchors on a real installed row the
+		// way a manifest row does: no image or SBOM attachment is required
+		// to prove the package.
+		"host_inventory",
 		jsTSPackageAPICallEvidence,
 		jsTSPackageAPIImportEvidence,
 		jsTSPackageAPIReExportEvidence,

@@ -46,11 +46,19 @@ import (
 // dragging them into supplychainmodel; see
 // supplychainmodel/README.md#ownership-boundary.
 type supplyChainImpactIndex struct {
-	cves                     []supplychainmodel.ImpactCVE
-	affectedPackages         map[string][]supplychainmodel.AffectedPackage
-	affectedProducts         map[string][]supplychainmodel.AffectedProduct
-	consumption              map[string][]supplychainmodel.PackageConsumption
-	osPackages               map[string][]supplychainmodel.OSPackage
+	cves             []supplychainmodel.ImpactCVE
+	affectedPackages map[string][]supplychainmodel.AffectedPackage
+	affectedProducts map[string][]supplychainmodel.AffectedProduct
+	consumption      map[string][]supplychainmodel.PackageConsumption
+	osPackages       map[string][]supplychainmodel.OSPackage
+	// hostApps holds the admitted aws_ssm_host_application observations
+	// the CPE product path joins against (#12310).
+	hostApps []supplychainmodel.HostApplication
+	// hosts holds the admitted aws_ssm_host_platform observations by instance ID (#12310).
+	hosts map[string][]supplychainmodel.HostInstance
+	// cpeIndex materializes the CPE bridge rows once per pass
+	// (cpe_consumption_index.go).
+	cpeIndex                 cpeConsumptionRowIndex
 	components               []supplychainmodel.SBOMComponent
 	attachments              map[string]supplychainmodel.Attachment
 	attachmentConflicts      map[string]bool

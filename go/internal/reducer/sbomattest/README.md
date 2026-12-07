@@ -1,7 +1,7 @@
 # sbomattest
 
-Decides which SBOM and attestation documents attach to a container image, and
-publishes those decisions as durable reducer facts.
+Decides which SBOM and attestation documents attach to a container image or
+an AMI/EC2 host, and publishes those decisions as durable reducer facts.
 
 This package moved out of the flat `internal/reducer` root under issue #6061. It
 is a domain family: it owns one handler and the pipeline behind it, and nothing
@@ -15,6 +15,7 @@ else in the reducer depends on its internals.
 | `BuildSBOMAttestationAttachmentDecisions` | `sbom_attestation_attachment.go` | turns a batch of fact envelopes into per-document decisions |
 | `NormalizedVerificationStatus` | `sbom_attestation_attachment_classify.go` | collapses the raw verification strings producers emit into one vocabulary |
 | attachment index | `sbom_attestation_attachment_index.go` | resolves which components a document covers |
+| host anchors | `sbom_attestation_attachment_hosts.go` | AMI/EC2 host subjects against SSM host platform observations |
 | SLSA index | `sbom_attestation_attachment_slsa_index.go` | the same for SLSA provenance statements |
 | evidence bounds | `sbom_attestation_attachment_evidence_bounds.go` | caps and orders the evidence a decision carries |
 | `PostgresSBOMAttestationAttachmentWriter` | `sbom_attestation_attachment_writer.go` | persists admitted decisions |

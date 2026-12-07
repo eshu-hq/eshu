@@ -348,11 +348,7 @@ func (h SupplyChainImpactHandler) Handle(ctx context.Context, intent reducercont
 	}
 
 	phaseStarted = time.Now()
-	h.emitCounters(ctx, findings, counts, suppressionCounts, remediationCounts)
-	h.emitSeverityDecisions(ctx, findings)
-	h.emitRetraction(ctx, intent, writeResult.FactsRetracted)
-	h.emitEvidenceTruncation(ctx, intent, loaded, len(findings))
-	h.recordEvidenceHeadroom(intent, loaded)
+	h.emitHandlePostWriteCounters(ctx, intent, findings, counts, suppressionCounts, remediationCounts, loaded, writeResult.FactsRetracted)
 	timing.emitCountersDuration = time.Since(phaseStarted)
 	timing.totalDuration = time.Since(totalStarted)
 
@@ -372,6 +368,8 @@ func (h SupplyChainImpactHandler) Handle(ctx context.Context, intent reducercont
 		loaded.osPackageAdvisoryTargetsSkipped,
 		loaded.scannerAnalysisScopeFacts,
 		loaded.resolvedDigestEvidenceFacts,
+		loaded.ssmHostFacts,
+		loaded.ssmHostTargetsSkipped,
 		loaded.pythonReachabilityFacts,
 		loaded.jvmReachabilityFactCount,
 		loaded.goReachabilityFacts,

@@ -156,7 +156,7 @@ func TestSupplyChainImpactHandlerTimesSecurityAlertScoping(t *testing.T) {
 
 func TestSupplyChainImpactDiagnosticSignalsSkippedKey(t *testing.T) {
 	signals := supplyChainImpactDiagnosticSignals(
-		1, 1, 0, 0, 1, 3, 1, 1, 0, 0, 0, 1, false, 0, 1, false, 1,
+		1, 1, 0, 0, 1, 3, 1, 1, 0, 0, 0, 0, 0, 1, false, 0, 1, false, 1,
 	)
 	value, ok := signals["os_package_advisory_targets_skipped"]
 	if !ok {
@@ -164,5 +164,16 @@ func TestSupplyChainImpactDiagnosticSignalsSkippedKey(t *testing.T) {
 	}
 	if value != 3 {
 		t.Errorf("os_package_advisory_targets_skipped = %v, want 3", value)
+	}
+	for key := range map[string]struct{}{
+		"ssm_host_facts": {}, "ssm_host_targets_skipped": {},
+	} {
+		value, ok := signals[key]
+		if !ok {
+			t.Errorf("%s key missing from diagnostic signals", key)
+		}
+		if value != 0 {
+			t.Errorf("%s = %v, want 0", key, value)
+		}
 	}
 }

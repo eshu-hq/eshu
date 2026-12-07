@@ -55,6 +55,8 @@ alongside the DTOs — see "Exported surface" below.
 | `ScannerAnalysis` | one sibling scanner_worker.analysis envelope |
 | `ScopeGenerationKey` | the ScopeID+GenerationID join key `OSPackage`/`ScannerAnalysis` share |
 | `Attachment` | one SBOM-attestation attachment record |
+| `HostApplication` | one SSM host inventory application observation |
+| `HostInstance` | one SSM host platform observation (EC2 instance identity) |
 | `DeploymentContext` | one deploy-event/deployment-declaration record |
 | `DeploymentLaneContext` | one repository's deployment-lane membership |
 | `WorkloadContext` | one repository-to-workload correlation |
