@@ -201,3 +201,15 @@ func TestAWSRelationshipTargetNotReadyIsToleratedPreMaintenance(t *testing.T) {
 		t.Fatalf("%q must be tolerated pre-maintenance", class)
 	}
 }
+
+func TestDNSRecordNodesNotReadyIsToleratedPreMaintenance(t *testing.T) {
+	t.Parallel()
+
+	const class = "dns_record_nodes_not_ready"
+	if !storagepostgres.IsNonCountingReducerRetryFailureClass(class) {
+		t.Fatalf("%q must be registered as non-counting", class)
+	}
+	if _, ok := preMaintenanceToleratedFailureClasses[class]; !ok {
+		t.Fatalf("%q must be tolerated pre-maintenance", class)
+	}
+}

@@ -52,3 +52,24 @@ func TestDispositionAndAuthorityWireValues(t *testing.T) {
 		t.Fatal("authority mode wire values changed")
 	}
 }
+
+func TestKindMaterializationRoutingFieldsPreservedByDeclare(t *testing.T) {
+	family := Declare(Family{
+		ID:              "aws",
+		FactDir:         "go/internal/facts/cloud",
+		OwnerRepository: "eshu-hq/eshu",
+		Kinds: []Kind{
+			{
+				Kind:           "aws_dns_record",
+				ReducerDomain:  "dns_record_materialization",
+				ProjectionHook: "dns_record_materialization",
+				ReadSurface:    "GET /api/v0/cloud/dns-records",
+				PayloadSchema:  "sdk/go/factschema/schema/aws_dns_record.v1.schema.json",
+			},
+		},
+	})
+	got := family.Kinds[0]
+	if got.ReducerDomain != "dns_record_materialization" || got.ProjectionHook != "dns_record_materialization" || got.ReadSurface != "GET /api/v0/cloud/dns-records" {
+		t.Fatalf("Declare mutated Kind routing fields: %+v", got)
+	}
+}

@@ -124,3 +124,30 @@ func TestCloudAndIaCResourceAnnotationsAndIntents(t *testing.T) {
 		}
 	}
 }
+
+func TestRouteAndToolAnnotationsCoverDNSRecords(t *testing.T) {
+	t.Parallel()
+
+	routeOverlay := askRouteAnnotations()
+	routeGot, ok := routeOverlay["GET /api/v0/cloud/dns-records"]
+	if !ok {
+		t.Fatal("askRouteAnnotations missing GET /api/v0/cloud/dns-records")
+	}
+	if routeGot.Backend != BackendPostgres || routeGot.Cost != CostModerate {
+		t.Fatalf("GET /api/v0/cloud/dns-records annotation = %+v, want BackendPostgres/CostModerate", routeGot)
+	}
+
+	toolOverlay := annotations()
+	toolGot, ok := toolOverlay["list_dns_records"]
+	if !ok {
+		t.Fatal("annotations missing list_dns_records")
+	}
+	if toolGot.Backend != BackendPostgres || toolGot.Cost != CostModerate {
+		t.Fatalf("list_dns_records annotation = %+v, want BackendPostgres/CostModerate", toolGot)
+	}
+
+	intent, ok := iacDriftToolIntents()["list_dns_records"]
+	if !ok || len(intent.phrases) == 0 {
+		t.Fatal("iacDriftToolIntents missing list_dns_records phrases")
+	}
+}

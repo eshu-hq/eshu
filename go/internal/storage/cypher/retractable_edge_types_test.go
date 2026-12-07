@@ -5,6 +5,7 @@ package cypher
 
 import (
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
 
@@ -67,9 +68,21 @@ func TestRetractableEdgeTypesCoverStaticRetractFamilies(t *testing.T) {
 		edgetype.AllowsIngress,
 		edgetype.TaintFlowsTo,
 		edgetype.SecretsIamUsesServiceAccount,
+		edgetype.InZone,
+		edgetype.RoutesTo,
 	} {
 		if _, exists := got[string(edgeType)]; !exists {
 			t.Fatalf("RetractableEdgeTypes missing %s", edgeType)
 		}
+	}
+}
+
+func TestRetractableNodeEntityLabelsIncludesDNSRecord(t *testing.T) {
+	got := RetractableNodeEntityLabels()
+	if !slices.Contains(got, "DNSRecord") {
+		t.Fatal("RetractableNodeEntityLabels missing DNSRecord")
+	}
+	if !sort.StringsAreSorted(got) {
+		t.Fatalf("RetractableNodeEntityLabels not sorted: %v", got)
 	}
 }

@@ -352,3 +352,20 @@ func testFactKindRegistryByKind(entries []FactKindRegistryEntry) map[string]Fact
 	}
 	return byKind
 }
+
+func TestCloudDNSRecordKindsMaterializedInRegistry(t *testing.T) {
+	t.Parallel()
+
+	for _, kind := range []string{cloud.AWSDNSRecordFactKind, cloud.GCPDNSRecordFactKind, cloud.AzureDNSRecordFactKind} {
+		entry, ok := FactKindRegistryEntryFor(kind)
+		if !ok {
+			t.Fatalf("FactKindRegistryEntryFor(%q) ok = false, want true", kind)
+		}
+		if entry.ReducerDomain != "dns_record_materialization" || entry.ProjectionHook != "dns_record_materialization" || entry.ReadSurface != "GET /api/v0/cloud/dns-records" {
+			t.Fatalf("FactKindRegistryEntryFor(%q) = %+v, want dns_record_materialization / GET /api/v0/cloud/dns-records", kind, entry)
+		}
+		if entry.PayloadSchema == "" {
+			t.Fatalf("FactKindRegistryEntryFor(%q).PayloadSchema is blank", kind)
+		}
+	}
+}
