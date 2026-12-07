@@ -15,4 +15,8 @@
 # Re-pinned for #11943 Stage 1: the digest covers whole support and winner rows (to_jsonb(s) / to_jsonb(w)),
 # so the new derived owner_scope_id column (migrations 408 and 409) moves it. Fault-free local run on scratch
 # PG18 (1/2/4 workers agree at 157c4cd0828ce6e5744984e97f05387a1c1aaa0b86be3c58f605c5cc9011ab2c): 157c4cd0.
-157c4cd0828ce6e5744984e97f05387a1c1aaa0b86be3c58f605c5cc9011ab2c
+# Re-pinned for #12348: the CPE-to-consumption bridge and host SBOM path add new
+# supports/winners rows on the fixed cassettes, so the digest moves on purpose.
+# Fault-free local run on scratch PG18 at 08441f1263 (1/2/4 workers agree at
+# 470b57c0d18bfcb0528adc514529f57d70b5a635bb693db50f67d59143e79e7f): 470b57c0.
+470b57c0d18bfcb0528adc514529f57d70b5a635bb693db50f67d59143e79e7f
