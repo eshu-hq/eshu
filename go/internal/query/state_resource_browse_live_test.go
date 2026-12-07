@@ -5,6 +5,7 @@ package query
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -14,10 +15,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/iac"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 type recordingIaCInventoryStore struct {
@@ -348,4 +352,33 @@ VALUES ($1, now())`, inventory.BackfillMarker); err != nil {
 	if tableBackend.Summary.ByKind["backend"] != 1 || tableBackend.Summary.ByKind["state-resource"] != 81 || tableBackend.Summary.ByKind["resource"] != 1 || tableBackend.Summary.Total != 83 {
 		t.Fatalf("read-model table backend summary = %+v, want backend=1 state-resource=81 resource=1 total=83", tableBackend.Summary)
 	}
+}
+
+func openCloudResourceDisposableQueryLiveDB(t *testing.T) (*sql.DB, context.Context) {
+	t.Helper()
+	dsn := strings.TrimSpace(os.Getenv("ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN"))
+	optIn := strings.TrimSpace(os.Getenv("ESHU_TEST_CONTENT_INDEX_POSTGRES_DISPOSABLE"))
+	if dsn == "" {
+		dsn = strings.TrimSpace(os.Getenv("ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DSN"))
+		optIn = strings.TrimSpace(os.Getenv("ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DISPOSABLE"))
+	}
+	if dsn == "" {
+		dsn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
+		optIn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DISPOSABLE"))
+	}
+	adminDSN := dsn
+	if adminDSN != "" {
+		var err error
+		adminDSN, err = postgresproof.WithDatabase(adminDSN, "postgres")
+		if err != nil {
+			t.Fatalf("derive admin DSN: %v", err)
+		}
+	}
+	_, database := postgresproof.OpenDisposableBootstrapDatabase(t, adminDSN, optIn, 5*time.Minute, func(ctx context.Context, database *sql.DB) error {
+		return storagepostgres.ApplyBootstrap(ctx, storagepostgres.SQLDB{DB: database})
+	})
+	database.SetMaxOpenConns(8)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	t.Cleanup(cancel)
+	return database, ctx
 }

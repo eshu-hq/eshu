@@ -7,44 +7,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"os"
 	"slices"
-	"strings"
 	"testing"
-	"time"
-
-	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
-
-func openCloudResourceDisposableQueryLiveDB(t *testing.T) (*sql.DB, context.Context) {
-	t.Helper()
-	dsn := strings.TrimSpace(os.Getenv("ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN"))
-	optIn := strings.TrimSpace(os.Getenv("ESHU_TEST_CONTENT_INDEX_POSTGRES_DISPOSABLE"))
-	if dsn == "" {
-		dsn = strings.TrimSpace(os.Getenv("ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DSN"))
-		optIn = strings.TrimSpace(os.Getenv("ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DISPOSABLE"))
-	}
-	if dsn == "" {
-		dsn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
-		optIn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DISPOSABLE"))
-	}
-	adminDSN := dsn
-	if adminDSN != "" {
-		var err error
-		adminDSN, err = postgresproof.WithDatabase(adminDSN, "postgres")
-		if err != nil {
-			t.Fatalf("derive admin DSN: %v", err)
-		}
-	}
-	_, database := postgresproof.OpenDisposableBootstrapDatabase(t, adminDSN, optIn, 5*time.Minute, func(ctx context.Context, database *sql.DB) error {
-		return storagepostgres.ApplyBootstrap(ctx, storagepostgres.SQLDB{DB: database})
-	})
-	database.SetMaxOpenConns(8)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	t.Cleanup(cancel)
-	return database, ctx
-}
 
 type explainPlanNode struct {
 	NodeType     string            `json:"Node Type"`
