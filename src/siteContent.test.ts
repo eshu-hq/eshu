@@ -62,6 +62,23 @@ describe("siteContent", () => {
 
     const indexHtml = readFileSync(resolve(__dirname, "..", "index.html"), "utf8");
     expect(indexHtml).toContain(`${siteContent.collectors.length} read-only collector lanes`);
+
+    const surfaceInventory = JSON.parse(
+      readFileSync(
+        resolve(
+          __dirname,
+          "..",
+          "go/internal/capabilitycatalog/data/surface-inventory.generated.json",
+        ),
+        "utf8",
+      ),
+    ) as { surfaces: Array<{ category: string; name: string }> };
+    const inventoryCollectorLanes = surfaceInventory.surfaces
+      .filter((s) => s.category === "collector")
+      .map((s) => s.name)
+      .sort();
+    expect(siteContent.collectors.map((c) => c.lane).sort()).toEqual(inventoryCollectorLanes);
+    expect(metricsByLabel["Read-only collectors"]).toBe(String(inventoryCollectorLanes.length));
   });
 
   it("includes organizational roles, rollout phases, Day-2 ops facts, and valid hero traces", () => {
