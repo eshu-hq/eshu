@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 )
 
 const (
@@ -16,11 +18,6 @@ const (
 	// workload_cloud_relationship_materialization (distinct from repository
 	// workload materialization's "reducer/workloads").
 	ProvenanceEvidenceSource = "reducer/workload-cloud-relationship"
-
-	// appliedAsEdgeType mirrors #12219's APPLIED_AS relationship type without
-	// embedding an unregistered edge literal inside Cypher before #12219 merges;
-	// replace with string(edgetype.AppliedAs) on rebase.
-	appliedAsEdgeType = "APPLIED_AS"
 
 	provenanceMaterializationConfidence = 0.9
 	defaultProvenanceBatchSize          = 500
@@ -163,7 +160,7 @@ func (l GraphProvenanceWorkloadLookup) LookupProvenanceWorkloads(
 	if len(appliedParams) > 0 {
 		rows, err := l.Graph.Run(ctx, provenanceAppliedStateConfigCypher, map[string]any{
 			"targets":              appliedParams,
-			"applied_as_edge_type": appliedAsEdgeType,
+			"applied_as_edge_type": string(edgetype.AppliedAs),
 		})
 		if err != nil {
 			return nil, fmt.Errorf("query provenance APPLIED_AS<-MATCHES_STATE workloads: %w", err)

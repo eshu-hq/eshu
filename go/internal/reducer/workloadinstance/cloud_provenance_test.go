@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 )
 
 type recordingProvenanceGraph struct {
@@ -154,6 +156,18 @@ func TestGraphProvenanceWorkloadLookupCombinesImageAppliedAndExistingEnvs(t *tes
 	}
 	if len(got["svc-ambig-2"]) != 2 {
 		t.Fatalf("svc-ambig-2 candidates = %d, want 2 (deterministic ambiguity preserved)", len(got["svc-ambig-2"]))
+	}
+	var sawAppliedAsParam bool
+	for _, call := range graph.calls {
+		if strings.Contains(call.cypher, "MATCHES_STATE") {
+			sawAppliedAsParam = true
+			if gotType, _ := call.params["applied_as_edge_type"].(string); gotType != string(edgetype.AppliedAs) {
+				t.Fatalf("applied_as_edge_type = %q, want %q", gotType, string(edgetype.AppliedAs))
+			}
+		}
+	}
+	if !sawAppliedAsParam {
+		t.Fatal("expected MATCHES_STATE query call with applied_as_edge_type parameter")
 	}
 }
 
