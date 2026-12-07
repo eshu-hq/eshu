@@ -272,6 +272,7 @@ require_pr_path "workflow watches authorization replay proof" "specs/authorizati
 require_pr_path "workflow watches cassettes" "testdata/cassettes/**"
 require_pr_path "workflow watches committed report" "replay-coverage-report.json"
 require_pr_path "workflow watches committed dashboard" "docs/public/reference/generated/replay-coverage.md"
+require_pr_path "workflow watches routing stub" "scripts/lib/test-verify-replay-coverage-gate-fake-go.sh"
 
 # Seed one missing path in the same inventory parser used above.
 seeded_inventory="$(mktemp)"
@@ -290,6 +291,17 @@ rg --invert-match --fixed-strings -- '  - replay-coverage-report.json' "${pr_inv
 if (pr_inventory="${seeded_inventory}"; require_pr_path "seeded committed report" "replay-coverage-report.json" >/dev/null 2>&1); then
 	rm -f "${seeded_inventory}"
 	fail "missing committed report path passed its PR inventory guard"
+fi
+rm -f "${seeded_inventory}"
+
+# Same seeded-negative for the routing stub (#12285): dropping it from the
+# inventory must fail the guard, proving stub-only changes still select when
+# the fixture registration is present.
+seeded_inventory="$(mktemp)"
+rg --invert-match --fixed-strings -- '  - scripts/lib/test-verify-replay-coverage-gate-fake-go.sh' "${pr_inventory}" >"${seeded_inventory}"
+if (pr_inventory="${seeded_inventory}"; require_pr_path "seeded routing stub" "scripts/lib/test-verify-replay-coverage-gate-fake-go.sh" >/dev/null 2>&1); then
+	rm -f "${seeded_inventory}"
+	fail "missing routing stub path passed its PR inventory guard"
 fi
 rm -f "${seeded_inventory}"
 
@@ -327,6 +339,7 @@ require "ci registry watches authorization replay proof" "specs/authorization-re
 require "ci registry watches cassettes" "testdata/cassettes/**" "${ci_gates}"
 require "ci registry watches committed report" "replay-coverage-report.json" "${ci_gates}"
 require "ci registry watches committed dashboard" "docs/public/reference/generated/replay-coverage.md" "${ci_gates}"
+require "ci registry watches routing stub" "scripts/lib/test-verify-replay-coverage-gate-fake-go.sh" "${ci_gates}"
 require "ci registry watches depth requirements" "specs/replay-depth-requirements.v1.yaml" "${ci_gates}"
 require "ci registry watches cypher retract labels" "go/internal/storage/cypher/**" "${ci_gates}"
 require_pr_path "workflow watches depth requirements" "specs/replay-depth-requirements.v1.yaml"
