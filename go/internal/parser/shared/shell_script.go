@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 var envAssignPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
@@ -334,11 +335,18 @@ func decodeANSICEscape(s string, i int) (int, string) {
 	if j == start {
 		return i + 2, s[i : i+2]
 	}
-	val, _ := strconv.ParseUint(s[start:j], base, 32)
 	if ch == 'u' || ch == 'U' {
+		val, err := strconv.ParseUint(s[start:j], base, 32)
+		if err != nil || val > unicode.MaxRune {
+			return j, string(unicode.ReplacementChar)
+		}
 		return j, string(rune(val))
 	}
-	return j, string([]byte{byte(val)})
+	val, err := strconv.ParseUint(s[start:j], base, 16)
+	if err != nil {
+		return i + 2, s[i : i+2]
+	}
+	return j, string([]byte{byte(val & 0xff)})
 }
 
 func skipCommandPrefixes(words []ShellWord) int {
