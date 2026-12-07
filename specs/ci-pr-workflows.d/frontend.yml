@@ -12,6 +12,8 @@ workflows:
   - src/**
   - apps/console/**
   - index.html
+  - go/internal/capabilitycatalog/data/surface-inventory.generated.json
+  - specs/surface-inventory.v1.yaml
   - package.json
   - package-lock.json
   - vite.config.ts

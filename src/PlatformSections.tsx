@@ -113,7 +113,9 @@ export function CollectorEcosystemSection(): React.JSX.Element {
     >
       <div className="section-heading section-heading--split">
         <div>
-          <span className="section-kicker">24 collector lanes · 31 org repos</span>
+          <span className="section-kicker">
+            {siteContent.collectors.length} collector lanes · 31 org repos
+          </span>
           <h2 id="collectors-title">Read-only collectors, off by default</h2>
           <p>
             Collectors only observe and emit typed facts into Postgres — only the reducer writes

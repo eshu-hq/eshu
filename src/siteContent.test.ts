@@ -79,6 +79,9 @@ describe("siteContent", () => {
       .sort();
     expect(siteContent.collectors.map((c) => c.lane).sort()).toEqual(inventoryCollectorLanes);
     expect(metricsByLabel["Read-only collectors"]).toBe(String(inventoryCollectorLanes.length));
+    expect(siteContent.pipeline[0]?.label).toBe(
+      `Sources & ${inventoryCollectorLanes.length} collectors`,
+    );
   });
 
   it("includes organizational roles, rollout phases, Day-2 ops facts, and valid hero traces", () => {
