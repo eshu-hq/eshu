@@ -31,11 +31,14 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 	if toolName != ToolName {
 		return routecontract.Request{}, false
 	}
-	repoID, _ := args["repo_id"].(string)
+	var repoID string
+	if rawRepoID, present := args["repo_id"]; present && rawRepoID != nil {
+		repoID = formatArgVerbatim(rawRepoID)
+	}
 	query := make(map[string]string, len(filterQueryKeys))
 	for _, key := range filterQueryKeys {
 		raw, present := args[key]
-		if !present {
+		if !present || raw == nil {
 			continue
 		}
 		query[key] = formatArgVerbatim(raw)
@@ -50,7 +53,7 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 func formatArgVerbatim(raw any) string {
 	switch v := raw.(type) {
 	case nil:
-		return "null"
+		return ""
 	case string:
 		return v
 	case bool:

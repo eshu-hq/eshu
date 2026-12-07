@@ -60,13 +60,16 @@ func TestRouteForwardsFilterArgsVerbatim(t *testing.T) {
 		t.Fatalf("Query = %#v, want %#v", req.Query, wantQuery)
 	}
 
-	// Wrong-typed / non-integral / empty args MUST be forwarded verbatim (never silently dropped).
+	// Wrong-typed / non-integral / empty args MUST be forwarded verbatim (never silently dropped);
+	// explicit JSON nil optional filters match validate.go's null-is-not-set contract and are skipped.
 	badArgs := routecontract.Arguments{
 		"repo_id":     "repo-1",
 		"limit":       12.5,
 		"include_dns": "not-a-bool",
 		"provider":    float64(42),
 		"cursor":      "",
+		"region":      nil,
+		"environment": nil,
 	}
 	badReq, _ := Route(ToolName, badArgs)
 	wantBad := map[string]string{
@@ -77,5 +80,33 @@ func TestRouteForwardsFilterArgsVerbatim(t *testing.T) {
 	}
 	if !reflect.DeepEqual(badReq.Query, wantBad) {
 		t.Fatalf("wrong-typed Query = %#v, want %#v (never drop wrong-typed args)", badReq.Query, wantBad)
+	}
+}
+
+func TestRouteForwardsNonStringRepoIDVerbatim(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name     string
+		raw      any
+		wantPath string
+	}{
+		{name: "int", raw: 123, wantPath: "/api/v0/repositories/123/deployed-infrastructure"},
+		{name: "float64", raw: float64(456), wantPath: "/api/v0/repositories/456/deployed-infrastructure"},
+		{name: "bool", raw: true, wantPath: "/api/v0/repositories/true/deployed-infrastructure"},
+		{name: "nil", raw: nil, wantPath: "/api/v0/repositories//deployed-infrastructure"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			req, handled := Route(ToolName, routecontract.Arguments{"repo_id": tc.raw})
+			if !handled {
+				t.Fatal("handled = false, want true")
+			}
+			if req.Path != tc.wantPath {
+				t.Fatalf("Path = %q, want %q", req.Path, tc.wantPath)
+			}
+		})
 	}
 }

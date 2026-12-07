@@ -571,11 +571,11 @@ entries:
     domain: impact
     backend: nornicdb_neo4j
     query_kind: cypher
-    source: {file: go/internal/query/impact/resource_investigation_selector.go, symbol: ResourceInvestigationSelectorLabelCypher, source_sha256: b9bf19aa49bc6e8fa762f725039f56ed72a85d6087a3dfc020a17dfdbcf968ef}
+    source: {file: go/internal/query/impact/resource_investigation_selector.go, symbol: ResourceInvestigationSelectorLabelCypher, source_sha256: bd02981b6c7bf4cc3c404a884aa9bd6719b2f5128ee0936730e4e5ead6d8b387}
     query_fragment: 'MATCH (n:%s)'
     cypher_sha256: ca67f95483b07ab45e61969dae4deccecdbb3eff07ba21ae1950dc4f0f29d73c
     required_anchors: [{label: CloudResource, property: resource_id}]
-    required_schema: [cloud_resource_resource_id]
+    required_schema: [cloud_resource_resource_id, dns_record_id, dns_record_normalized_record_name, dns_record_record_name]
     required_limits: [$limit]
     requires_order: true
     caveats: [The production resolver runs one direct query per reachable label with at most four read sessions; the safe-variant family PROFILEs every reachable label, type, environment, access, and exact or fuzzy shape.]

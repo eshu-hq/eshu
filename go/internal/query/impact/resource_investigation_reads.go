@@ -199,12 +199,27 @@ func (h *Handler) ResourceInvestigationWorkloads(
 		if resolved.repoID != "" {
 			workload["repo_id"] = resolved.repoID
 		}
-		if resolved.buildRepoID != "" {
-			workload["build_repo_id"] = resolved.buildRepoID
-			workload["build_repo_name"] = resolved.buildRepoName
-			workload["image_uid"] = resolved.imageUID
-			workload["image_digest"] = resolved.imageDigest
-			workload["image_ref"] = resolved.imageRef
+		grantedBuilds, distinctBuildRepos := filterAndOrderWorkloadBuilds(resolved.builds, access)
+		if len(distinctBuildRepos) == 1 && len(grantedBuilds) > 0 {
+			primary := grantedBuilds[0]
+			workload["build_repo_id"] = primary.repoID
+			workload["build_repo_name"] = primary.repoName
+			workload["image_uid"] = primary.imageUID
+			workload["image_digest"] = primary.imageDigest
+			workload["image_ref"] = primary.imageRef
+		} else if len(distinctBuildRepos) > 1 {
+			workload["build_status"] = "ambiguous"
+			candidates := make([]map[string]any, 0, len(grantedBuilds))
+			for _, b := range grantedBuilds {
+				candidates = append(candidates, querycontract.CompactStringMap(map[string]any{
+					"build_repo_id":   b.repoID,
+					"build_repo_name": b.repoName,
+					"image_uid":       b.imageUID,
+					"image_digest":    b.imageDigest,
+					"image_ref":       b.imageRef,
+				}))
+			}
+			workload["build_candidates"] = candidates
 		}
 		workloads = append(workloads, workload)
 	}
@@ -220,16 +235,20 @@ func (h *Handler) ResourceInvestigationWorkloads(
 	return workloads, truncated, nil
 }
 
+type resourceInvestigationBuildRef struct {
+	repoID      string
+	repoName    string
+	imageUID    string
+	imageDigest string
+	imageRef    string
+}
+
 // resourceInvestigationWorkloadRef is a resolved INSTANCE_OF workload identity.
 type resourceInvestigationWorkloadRef struct {
-	id            string
-	name          string
-	repoID        string
-	buildRepoID   string
-	buildRepoName string
-	imageUID      string
-	imageDigest   string
-	imageRef      string
+	id     string
+	name   string
+	repoID string
+	builds []resourceInvestigationBuildRef
 }
 
 // ResourceInvestigationInstanceWorkloads resolves the INSTANCE_OF workload for
@@ -261,19 +280,65 @@ func (h *Handler) ResourceInvestigationInstanceWorkloads(
 	if err != nil {
 		return nil, fmt.Errorf("resolve instance workloads: %w", err)
 	}
+	seenBuild := make(map[string]map[string]struct{}, len(instanceIDs))
 	for _, row := range rows {
-		resolved[querycontract.StringVal(row, "instance_id")] = resourceInvestigationWorkloadRef{
-			id:            querycontract.StringVal(row, "workload_id"),
-			name:          querycontract.StringVal(row, "workload_name"),
-			repoID:        querycontract.StringVal(row, "workload_repo_id"),
-			buildRepoID:   querycontract.StringVal(row, "build_repo_id"),
-			buildRepoName: querycontract.StringVal(row, "build_repo_name"),
-			imageUID:      querycontract.StringVal(row, "image_uid"),
-			imageDigest:   querycontract.StringVal(row, "image_digest"),
-			imageRef:      querycontract.StringVal(row, "image_ref"),
+		instanceID := querycontract.StringVal(row, "instance_id")
+		entry := resolved[instanceID]
+		entry.id = querycontract.FirstNonEmpty(entry.id, querycontract.StringVal(row, "workload_id"))
+		entry.name = querycontract.FirstNonEmpty(entry.name, querycontract.StringVal(row, "workload_name"))
+		entry.repoID = querycontract.FirstNonEmpty(entry.repoID, querycontract.StringVal(row, "workload_repo_id"))
+
+		build := resourceInvestigationBuildRef{
+			repoID:      querycontract.StringVal(row, "build_repo_id"),
+			repoName:    querycontract.StringVal(row, "build_repo_name"),
+			imageUID:    querycontract.StringVal(row, "image_uid"),
+			imageDigest: querycontract.StringVal(row, "image_digest"),
+			imageRef:    querycontract.StringVal(row, "image_ref"),
+		}
+		if build.repoID != "" || build.imageUID != "" {
+			if seenBuild[instanceID] == nil {
+				seenBuild[instanceID] = make(map[string]struct{})
+			}
+			bKey := build.repoID + "\x00" + build.imageUID + "\x00" + build.imageDigest + "\x00" + build.imageRef
+			if _, dup := seenBuild[instanceID][bKey]; !dup {
+				seenBuild[instanceID][bKey] = struct{}{}
+				entry.builds = append(entry.builds, build)
+			}
+		}
+		resolved[instanceID] = entry
+	}
+	for id, entry := range resolved {
+		if len(entry.builds) > 1 {
+			sort.Slice(entry.builds, func(i, j int) bool {
+				return resourceInvestigationBuildSortKey(entry.builds[i]) < resourceInvestigationBuildSortKey(entry.builds[j])
+			})
+			resolved[id] = entry
 		}
 	}
 	return resolved, nil
+}
+
+func resourceInvestigationBuildSortKey(b resourceInvestigationBuildRef) string {
+	return b.repoID + "\x00" + b.imageUID + "\x00" + b.imageDigest + "\x00" + b.imageRef
+}
+
+func filterAndOrderWorkloadBuilds(
+	builds []resourceInvestigationBuildRef,
+	access querycontract.RepositoryAccessFilter,
+) ([]resourceInvestigationBuildRef, map[string]struct{}) {
+	out := make([]resourceInvestigationBuildRef, 0, len(builds))
+	distinctRepos := make(map[string]struct{}, len(builds))
+	for _, b := range builds {
+		if b.repoID == "" || !deployment.ImpactRepoIDAllowed(b.repoID, access) {
+			continue
+		}
+		distinctRepos[b.repoID] = struct{}{}
+		out = append(out, b)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return resourceInvestigationBuildSortKey(out[i]) < resourceInvestigationBuildSortKey(out[j])
+	})
+	return out, distinctRepos
 }
 
 // resourceInvestigationWorkloadSortKey mirrors the prior
@@ -341,13 +406,14 @@ func (h *Handler) loadDNSResourceInvestigation(
 	dnsMeta map[string]any,
 	dnsTargets []map[string]any,
 	prov reverse.ProvenanceResult,
+	truncated bool,
 	err error,
 ) {
-	dnsMeta, dnsTargets, targetCloudUIDs, err := reverse.ResolveDNSMetadataAndTargets(
+	dnsMeta, dnsTargets, targetCloudUIDs, dnsTruncated, err := reverse.ResolveDNSMetadataAndTargets(
 		ctx, h.Neo4j, h.ownershipChecker(ownership.RouteTraceResourceToCode), access, selected.ID, req.Limit,
 	)
 	if err != nil {
-		return nil, nil, nil, nil, nil, reverse.ProvenanceResult{}, err
+		return nil, nil, nil, nil, nil, reverse.ProvenanceResult{}, false, err
 	}
 	ownerRepo := selected.RepoID
 	if metaOwner := querycontract.StringVal(dnsMeta, "owning_repo_id"); metaOwner != "" {
@@ -357,7 +423,7 @@ func (h *Handler) loadDNSResourceInvestigation(
 		ctx, h.Neo4j, access, targetCloudUIDs, nil, ownerRepo, reverse.DNSEdgeHopPrefix(dnsTargets), req.Limit,
 	)
 	if err != nil {
-		return nil, nil, nil, nil, nil, reverse.ProvenanceResult{}, err
+		return nil, nil, nil, nil, nil, reverse.ProvenanceResult{}, false, err
 	}
 	workloads = prov.ConsumingWorkloads
 	for _, p := range prov.DerivedPaths {
@@ -369,7 +435,7 @@ func (h *Handler) loadDNSResourceInvestigation(
 			"hops":      p["hops"],
 		})
 	}
-	return workloads, nil, outgoingPaths, dnsMeta, dnsTargets, prov, nil
+	return workloads, nil, outgoingPaths, dnsMeta, dnsTargets, prov, dnsTruncated || prov.Truncated, nil
 }
 
 func (h *Handler) runTraceToCodePathQuery(

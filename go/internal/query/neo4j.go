@@ -342,7 +342,7 @@ func impactNodeIdentityFromProps(props map[string]any) deployment.ImpactNodeIden
 		ID:           StringVal(props, "id"),
 		Name:         StringVal(props, "name"),
 		UID:          StringVal(props, "uid"),
-		RepoID:       StringVal(props, "repo_id"),
+		RepoID:       querycontract.FirstNonEmptyString(StringVal(props, "repo_id"), StringVal(props, "owning_repo_id")),
 		ResourceType: StringVal(props, "resource_type"),
 		DataType:     StringVal(props, "data_type"),
 	}

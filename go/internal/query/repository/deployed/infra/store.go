@@ -109,9 +109,13 @@ func (b *itemBuilder) addDNSHandle(uid string, handle map[string]any) {
 
 func (b *itemBuilder) build() map[string]any {
 	out := querycontract.CopyMap(b.fields)
-	if env := strings.TrimSpace(querycontract.StringVal(out, "environment")); env == "" && len(b.envs) > 0 {
-		sort.Strings(b.envs)
-		out["environment"] = b.envs[0]
+	if len(b.envs) > 0 {
+		envs := append([]string(nil), b.envs...)
+		sort.Strings(envs)
+		out["environments"] = envs
+		if env := strings.TrimSpace(querycontract.StringVal(out, "environment")); env == "" {
+			out["environment"] = envs[0]
+		}
 	}
 	hops := make([]string, 0, len(b.hops))
 	for h := range b.hops {
@@ -257,6 +261,16 @@ func collectDeployedInfrastructure(
 		for _, row := range dnsRows {
 			if !rowAllowedForAccess(access, row, "dns_owner_repo", "owning_repo_id") {
 				continue
+			}
+			hopType := querycontract.StringVal(row, "hop_type")
+			if access.Scoped() && (hopType == "dns_in_zone" || hopType == "dns_owner") {
+				owner := strings.TrimSpace(querycontract.FirstNonEmptyString(
+					querycontract.StringVal(row, "dns_owner_repo"),
+					querycontract.StringVal(row, "owning_repo_id"),
+				))
+				if owner == "" || !access.AllowsRepositoryID(owner) {
+					continue
+				}
 			}
 			ingestDNSRow(ensureBuilder, cloudBuilders, row)
 		}

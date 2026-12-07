@@ -75,10 +75,9 @@ RETURN coalesce(d.uid, d.id, '') AS uid,
        coalesce(c.id, c.uid, '') AS cloud_id,
        coalesce(c.name, '') AS cloud_name,
        coalesce(c.resource_type, c.data_type, c.kind, '') AS cloud_resource_type,
-       coalesce(c.provider, '') AS cloud_provider,
+       coalesce(c.provider, c.source_system, '') AS cloud_provider,
        coalesce(c.account_id, '') AS cloud_account_id,
        coalesce(c.region, '') AS cloud_region,
-       coalesce(c.environment, '') AS cloud_environment,
        coalesce(c.arn, '') AS cloud_arn,
        coalesce(c.resource_id, '') AS cloud_resource_id,
        coalesce(c.owning_repo_id, '') AS cloud_owning_repo_id
@@ -258,8 +257,10 @@ func FilterDNSCandidatesForAccess(
 	}
 	out := make([]DNSCandidate, 0, len(candidates))
 	for i, c := range candidates {
-		if c.OwningRepoID != "" && access.AllowsRepositoryID(c.OwningRepoID) {
-			out = append(out, c)
+		if c.OwningRepoID != "" {
+			if access.AllowsRepositoryID(c.OwningRepoID) {
+				out = append(out, c)
+			}
 			continue
 		}
 		if verdict.Admits(nodes[i]) {
@@ -278,23 +279,24 @@ func ResolveDNSMetadataAndTargets(
 	access querycontract.RepositoryAccessFilter,
 	dnsID string,
 	limit int,
-) (metadata map[string]any, targets []map[string]any, targetCloudUIDs []string, err error) {
+) (metadata map[string]any, targets []map[string]any, targetCloudUIDs []string, truncated bool, err error) {
 	if graph == nil || strings.TrimSpace(dnsID) == "" {
-		return nil, nil, nil, nil
+		return nil, nil, nil, false, nil
 	}
 	if limit <= 0 || limit > 200 {
 		limit = 200
 	}
 	rows, err := graph.Run(ctx, ResolveDNSMetadataAndTargetsCypher, map[string]any{
 		"dns_id": dnsID,
-		"limit":  limit,
+		"limit":  limit + 1,
 	})
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, false, err
 	}
 	if len(rows) == 0 {
-		return nil, nil, nil, nil
+		return nil, nil, nil, false, nil
 	}
+	truncated = len(rows) > limit
 
 	first := rows[0]
 	ownerRepo := querycontract.StringVal(first, "owning_repo_id")
@@ -363,7 +365,10 @@ func ResolveDNSMetadataAndTargets(
 	if access.Scoped() && len(checkNodes) > 0 {
 		verdict, err = checker.Check(ctx, access, checkNodes)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, false, err
+		}
+		if verdict.Capped() {
+			truncated = true
 		}
 	}
 
@@ -390,6 +395,14 @@ func ResolveDNSMetadataAndTargets(
 			targetCloudUIDs = append(targetCloudUIDs, uid)
 		}
 	}
+	if len(targets) > limit {
+		targets = targets[:limit]
+		truncated = true
+	}
 	sort.Strings(targetCloudUIDs)
-	return meta, targets, targetCloudUIDs, nil
+	if len(targetCloudUIDs) > limit {
+		targetCloudUIDs = targetCloudUIDs[:limit]
+		truncated = true
+	}
+	return meta, targets, targetCloudUIDs, truncated, nil
 }

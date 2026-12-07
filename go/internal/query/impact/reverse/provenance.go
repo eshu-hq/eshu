@@ -19,6 +19,7 @@ type ProvenanceResult struct {
 	BuildRepo          map[string]any
 	ConsumingWorkloads []map[string]any
 	DerivedPaths       []map[string]any
+	Truncated          bool
 }
 
 // LoadReverseProvenance queries structured provisioning_repo, build_repo, and
@@ -37,17 +38,21 @@ func LoadReverseProvenance(
 	if limit <= 0 || limit > 200 {
 		limit = 200
 	}
+	var inputTruncated bool
 	if len(cloudUIDs) > 200 {
 		cloudUIDs = cloudUIDs[:200]
+		inputTruncated = true
 	}
 	if len(stateUIDs) > 200 {
 		stateUIDs = stateUIDs[:200]
+		inputTruncated = true
 	}
+	roleLimit := limit + 1
 	var allRows []map[string]any
 	if len(cloudUIDs) > 0 && graph != nil {
 		rows, err := graph.Run(ctx, ReverseProvenanceByCloudUIDsCypher, map[string]any{
 			"cloud_uids": cloudUIDs,
-			"limit":      limit,
+			"role_limit": roleLimit,
 		})
 		if err != nil {
 			return ProvenanceResult{}, err
@@ -57,7 +62,7 @@ func LoadReverseProvenance(
 	if len(stateUIDs) > 0 && graph != nil {
 		rows, err := graph.Run(ctx, ReverseProvenanceByStateUIDsCypher, map[string]any{
 			"state_uids": stateUIDs,
-			"limit":      limit,
+			"role_limit": roleLimit,
 		})
 		if err != nil {
 			return ProvenanceResult{}, err
@@ -73,7 +78,9 @@ func LoadReverseProvenance(
 			"rel_reason":      "dns_record_owning_repo_id",
 		})
 	}
-	return BuildProvenanceFromRows(allRows, access, dnsEdgePrefix, limit), nil
+	res := BuildProvenanceFromRows(allRows, access, dnsEdgePrefix, limit)
+	res.Truncated = res.Truncated || inputTruncated
+	return res, nil
 }
 
 // BuildProvenanceFromRows filters raw provenance rows by access and constructs
@@ -90,6 +97,7 @@ func BuildProvenanceFromRows(
 	buildSeen := map[string]struct{}{}
 	workloadSeen := map[string]struct{}{}
 	pathByRepo := map[string]map[string]any{}
+	rawCypherRoleCounts := map[string]int{}
 
 	for _, row := range rows {
 		role := querycontract.StringVal(row, "role")
@@ -97,6 +105,9 @@ func BuildProvenanceFromRows(
 		repoName := querycontract.StringVal(row, "repo_name")
 		instanceRepoID := querycontract.StringVal(row, "instance_repo_id")
 		resPath := querycontract.StringVal(row, "resolution_path")
+		if role != "" && resPath != "dns_owning_repo_id" {
+			rawCypherRoleCounts[role]++
+		}
 
 		if access.Scoped() {
 			if instanceRepoID != "" && !access.AllowsRepositoryID(instanceRepoID) {
@@ -187,8 +198,18 @@ func BuildProvenanceFromRows(
 		return querycontract.StringVal(workloads[i], "workload_name")+"\x00"+querycontract.StringVal(workloads[i], "workload_id")+"\x00"+querycontract.StringVal(workloads[i], "instance_id") <
 			querycontract.StringVal(workloads[j], "workload_name")+"\x00"+querycontract.StringVal(workloads[j], "workload_id")+"\x00"+querycontract.StringVal(workloads[j], "instance_id")
 	})
+	var truncated bool
+	if limit > 0 {
+		for _, n := range rawCypherRoleCounts {
+			if n > limit {
+				truncated = true
+				break
+			}
+		}
+	}
 	if limit > 0 && len(workloads) > limit {
 		workloads = workloads[:limit]
+		truncated = true
 	}
 
 	derived := make([]map[string]any, 0, len(pathByRepo))
@@ -205,6 +226,7 @@ func BuildProvenanceFromRows(
 	})
 	if limit > 0 && len(derived) > limit {
 		derived = derived[:limit]
+		truncated = true
 	}
 
 	return ProvenanceResult{
@@ -212,6 +234,7 @@ func BuildProvenanceFromRows(
 		BuildRepo:          summarizeRepoRole(buildCandidates),
 		ConsumingWorkloads: workloads,
 		DerivedPaths:       derived,
+		Truncated:          truncated,
 	}
 }
 
@@ -287,6 +310,22 @@ func BuildProvenanceFromInvestigation(
 				"instance_repo_id": querycontract.StringVal(w, "repo_id"),
 				"workload_id":      querycontract.StringVal(w, "workload_id"),
 			})
+		}
+		for _, bc := range querycontract.MapSliceValue(w, "build_candidates") {
+			if bcRepoID := querycontract.StringVal(bc, "build_repo_id"); bcRepoID != "" {
+				rows = append(rows, map[string]any{
+					"role":             "build",
+					"resolution_path":  "workload_instance_runs_image_built_from",
+					"repo_id":          bcRepoID,
+					"repo_name":        querycontract.StringVal(bc, "build_repo_name"),
+					"image_uid":        querycontract.StringVal(bc, "image_uid"),
+					"image_digest":     querycontract.StringVal(bc, "image_digest"),
+					"image_ref":        querycontract.StringVal(bc, "image_ref"),
+					"instance_id":      querycontract.StringVal(w, "instance_id"),
+					"instance_repo_id": querycontract.StringVal(w, "repo_id"),
+					"workload_id":      querycontract.StringVal(w, "workload_id"),
+				})
+			}
 		}
 	}
 	return BuildProvenanceFromRows(rows, access, nil, len(rows)+10)

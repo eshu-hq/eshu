@@ -215,14 +215,15 @@ func ResourceInvestigationSelectorLabelCypher(
 			accessClause = " AND (" + access.GraphConditionOnProperty("n", "repo_id") + " OR " + access.GraphConditionOnProperty("n", "owning_repo_id") + " OR coalesce(n.owning_repo_id, '') = '')"
 		}
 		if len(predicates) > 0 && strings.Contains(predicates[0], "=") {
-			predList = append(predList,
-				"coalesce(n.normalized_record_name, '') = $normalized_selector",
-				"coalesce(n.record_name, '') = $selector",
-			)
+			predList = []string{
+				"n.id = $selector",
+				"n.normalized_record_name = $normalized_selector",
+				"n.record_name = $selector",
+			}
 		} else {
 			predList = append(predList,
-				"coalesce(n.normalized_record_name, '') CONTAINS $normalized_selector",
-				"coalesce(n.record_name, '') CONTAINS $selector",
+				"n.normalized_record_name CONTAINS $normalized_selector",
+				"n.record_name CONTAINS $selector",
 			)
 		}
 	}
@@ -315,8 +316,10 @@ func (h *Handler) filterResourceCandidatesWithDNS(
 			allowedIDs[d.ID] = struct{}{}
 		}
 		for _, cand := range dnsCands {
-			if deployment.ImpactRepoIDAllowed(cand.RepoID, access) {
-				out = append(out, cand)
+			if cand.RepoID != "" {
+				if deployment.ImpactRepoIDAllowed(cand.RepoID, access) {
+					out = append(out, cand)
+				}
 				continue
 			}
 			if _, ok := allowedIDs[cand.ID]; ok {

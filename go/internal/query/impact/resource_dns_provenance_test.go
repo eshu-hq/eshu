@@ -548,3 +548,267 @@ func TestTraceResourceToCodeResolvesDNSAndReverseProvenance(t *testing.T) {
 		}
 	})
 }
+
+func TestDNSRecordSharedZoneCannotBypassExplicitOrUntaggedTenantOwnership(t *testing.T) {
+	t.Parallel()
+
+	g := sampleDNSAndCloudFixture()
+	// Shared hosted zone owned by repo-iac; foreign explicit DNSRecord AND untagged foreign DNSRecord
+	// both sit in the shared zone (simulated by ownerByUID returning repo-iac if IN_ZONE leaked,
+	// or empty owner when IN_ZONE properly rejects).
+	g.dnsByKey["shared-zone-explicit-b.example.com"] = []map[string]any{
+		{
+			"label":            "DNSRecord",
+			"id":               "dns:zone-explicit-b",
+			"uid":              "dns:zone-explicit-b",
+			"name":             "shared-zone-explicit-b.example.com",
+			"record_name":      "shared-zone-explicit-b.example.com",
+			"record_type":      "A",
+			"hosted_zone_id":   "Z111",
+			"hosted_zone_name": "payments.example.com",
+			"owning_repo_id":   "repo-foreign",
+			"repo_id":          "repo-foreign",
+			"labels":           []any{"DNSRecord"},
+			"resource_type":    "A",
+		},
+	}
+	g.dnsByKey["shared-zone-untagged-b.example.com"] = []map[string]any{
+		{
+			"label":            "DNSRecord",
+			"id":               "dns:zone-untagged-b",
+			"uid":              "dns:zone-untagged-b",
+			"name":             "shared-zone-untagged-b.example.com",
+			"record_name":      "shared-zone-untagged-b.example.com",
+			"record_type":      "A",
+			"hosted_zone_id":   "Z111",
+			"hosted_zone_name": "payments.example.com",
+			"owning_repo_id":   "",
+			"repo_id":          "",
+			"labels":           []any{"DNSRecord"},
+			"resource_type":    "A",
+		},
+	}
+	// Simulate a shared hosted zone admission bug if checker ever returned repo-iac for dns:zone-explicit-b!
+	g.ownerByUID["dns:zone-explicit-b"] = []map[string]any{
+		{"uid": "dns:zone-explicit-b", "repo_id": "repo-iac"},
+		{"uid": "dns:zone-explicit-b", "repo_id": "repo-foreign"},
+	}
+	// Untagged record in shared zone has NO ROUTES_TO owner (IN_ZONE must not admit).
+	g.ownerByUID["dns:zone-untagged-b"] = nil
+
+	handler := &Handler{Neo4j: g, Profile: querycontract.ProfileLocalAuthoritative}
+	scoped := testutil.ScopedTestAuthContext("tenant-a", []string{"repo-iac"})
+
+	for _, sel := range []string{"shared-zone-explicit-b.example.com", "shared-zone-untagged-b.example.com"} {
+		rec := postImpact(t, handler, "/api/v0/impact/resource-investigation", `{"query":"`+sel+`","resource_type":"dns"}`, &scoped)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s investigate status = %d, want 200", sel, rec.Code)
+		}
+		data := testutil.DecodeImpactEnvelopeData(t, rec)
+		res := querycontract.MapValue(data, "target_resolution")
+		if got := querycontract.StringVal(res, "status"); got != "no_match" {
+			t.Fatalf("%s investigate target_resolution.status = %q, want no_match (body=%s)", sel, got, rec.Body.String())
+		}
+
+		trec := postImpact(t, handler, traceRoute, `{"start":"`+sel+`"}`, &scoped)
+		if trec.Code != http.StatusOK {
+			t.Fatalf("%s trace status = %d, want 200", sel, trec.Code)
+		}
+		tdata := testutil.DecodeImpactEnvelopeData(t, trec)
+		if got := querycontract.IntVal(tdata, "count"); got != 0 {
+			t.Fatalf("%s trace count = %d, want 0 (body=%s)", sel, got, trec.Body.String())
+		}
+	}
+}
+
+func TestInvestigateResourceRedactsUngrantedBuildRepoAndHandlesMultiBuiltFrom(t *testing.T) {
+	t.Parallel()
+
+	g := sampleDNSAndCloudFixture()
+	g.cloudByUID["cloud:shared-build"] = map[string]any{
+		"label":         "CloudResource",
+		"id":            "cloud:shared-build",
+		"uid":           "cloud:shared-build",
+		"name":          "shared-build-alb",
+		"labels":        []any{"CloudResource"},
+		"resource_type": "aws_lb",
+		"provider":      "aws",
+		"environment":   "prod",
+		"repo_id":       "repo-iac",
+	}
+	g.workloadsByCloud["cloud:shared-build"] = []map[string]any{
+		{"instance_id": "wi:iac-prod", "environment": "prod", "workload_id_raw": "wl:iac-api", "instance_name": "iac-api-prod", "relationship_type": "USES", "relationship_reason": "alb_ingress"},
+	}
+	// Override Run slightly for multi-BUILT_FROM rows on wi:iac-prod.
+	multiGraph := &multiBuildFixtureGraph{
+		dnsProvenanceFakeGraph: g,
+		instanceRowsByID: map[string][]map[string]any{
+			"wi:iac-prod": {
+				{
+					"instance_id":      "wi:iac-prod",
+					"workload_id":      "wl:iac-api",
+					"workload_name":    "iac-api",
+					"workload_repo_id": "repo-iac",
+					"image_uid":        "img:secret",
+					"image_digest":     "sha256:secret",
+					"image_ref":        "ghcr.io/secret/app:v1",
+					"build_repo_id":    "repo-secret-build",
+					"build_repo_name":  "secret-build-repo",
+				},
+			},
+		},
+	}
+
+	handler := &Handler{Neo4j: multiGraph, Profile: querycontract.ProfileLocalAuthoritative}
+	scoped := testutil.ScopedTestAuthContext("tenant-a", []string{"repo-iac"})
+	rec := postImpact(t, handler, "/api/v0/impact/resource-investigation", `{"query":"cloud:shared-build","resource_type":"cloud"}`, &scoped)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	for _, secret := range []string{"repo-secret-build", "secret-build-repo", "img:secret", "ghcr.io/secret/app:v1"} {
+		if strings.Contains(body, secret) {
+			t.Fatalf("scoped response leaked ungranted build_repo metadata %q: %s", secret, body)
+		}
+	}
+	data := testutil.DecodeImpactEnvelopeData(t, rec)
+	workloads := querycontract.MapSliceValue(data, "workloads")
+	if len(workloads) != 1 {
+		t.Fatalf("workloads = %#v, want 1", workloads)
+	}
+	if _, has := workloads[0]["build_repo_id"]; has {
+		t.Fatalf("ungranted build_repo_id must be withheld from workloads[0]: %#v", workloads[0])
+	}
+	if _, has := workloads[0]["build_repo_name"]; has {
+		t.Fatalf("ungranted build_repo_name must be withheld from workloads[0]: %#v", workloads[0])
+	}
+
+	// Multiple BUILT_FROM repos on one WorkloadInstance (provided out of sorted order plus an ungranted repo)
+	// must filter ungranted repos, sort deterministically, and surface ambiguity rather than last-row-wins.
+	multiGraph.instanceRowsByID["wi:iac-prod"] = []map[string]any{
+		{
+			"instance_id":      "wi:iac-prod",
+			"workload_id":      "wl:iac-api",
+			"workload_name":    "iac-api",
+			"workload_repo_id": "repo-iac",
+			"image_uid":        "img:b",
+			"image_digest":     "sha256:b",
+			"image_ref":        "ghcr.io/acme/b:v2",
+			"build_repo_id":    "repo-build-b",
+			"build_repo_name":  "build-b",
+		},
+		{
+			"instance_id":      "wi:iac-prod",
+			"workload_id":      "wl:iac-api",
+			"workload_name":    "iac-api",
+			"workload_repo_id": "repo-iac",
+			"image_uid":        "img:secret",
+			"image_digest":     "sha256:secret",
+			"image_ref":        "ghcr.io/secret/app:v1",
+			"build_repo_id":    "repo-secret-build",
+			"build_repo_name":  "secret-build-repo",
+		},
+		{
+			"instance_id":      "wi:iac-prod",
+			"workload_id":      "wl:iac-api",
+			"workload_name":    "iac-api",
+			"workload_repo_id": "repo-iac",
+			"image_uid":        "img:a",
+			"image_digest":     "sha256:a",
+			"image_ref":        "ghcr.io/acme/a:v1",
+			"build_repo_id":    "repo-build-a",
+			"build_repo_name":  "build-a",
+		},
+	}
+	multiScope := testutil.ScopedTestAuthContext("tenant-a", []string{"repo-iac", "repo-build-a", "repo-build-b"})
+	mrec := postImpact(t, handler, "/api/v0/impact/resource-investigation", `{"query":"cloud:shared-build","resource_type":"cloud"}`, &multiScope)
+	if mrec.Code != http.StatusOK {
+		t.Fatalf("multi build status = %d, want 200; body=%s", mrec.Code, mrec.Body.String())
+	}
+	if strings.Contains(mrec.Body.String(), "repo-secret-build") {
+		t.Fatalf("multi build leaked ungranted repo-secret-build: %s", mrec.Body.String())
+	}
+	mdata := testutil.DecodeImpactEnvelopeData(t, mrec)
+	mWorkloads := querycontract.MapSliceValue(mdata, "workloads")
+	if len(mWorkloads) != 1 || querycontract.StringVal(mWorkloads[0], "build_status") != "ambiguous" {
+		t.Fatalf("expected ambiguous multi-BUILT_FROM workload status, got %#v", mWorkloads)
+	}
+	if _, has := mWorkloads[0]["build_repo_id"]; has {
+		t.Fatalf("ambiguous multi-BUILT_FROM workload must not project arbitrary build_repo_id: %#v", mWorkloads[0])
+	}
+	cands := querycontract.MapSliceValue(mWorkloads[0], "build_candidates")
+	if len(cands) != 2 || querycontract.StringVal(cands[0], "build_repo_id") != "repo-build-a" || querycontract.StringVal(cands[1], "build_repo_id") != "repo-build-b" {
+		t.Fatalf("build_candidates = %#v, want deterministic [repo-build-a, repo-build-b]", cands)
+	}
+	buildRepo := querycontract.MapValue(mdata, "build_repo")
+	if got := querycontract.StringVal(buildRepo, "status"); got != "ambiguous" {
+		t.Fatalf("build_repo.status = %q, want ambiguous (%#v)", got, buildRepo)
+	}
+}
+
+type multiBuildFixtureGraph struct {
+	*dnsProvenanceFakeGraph
+	instanceRowsByID map[string][]map[string]any
+}
+
+func (g *multiBuildFixtureGraph) Run(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+	if strings.Contains(cypher, "MATCH (instance:WorkloadInstance)-[:INSTANCE_OF]->") {
+		ids, _ := params["instance_ids"].([]string)
+		var out []map[string]any
+		for _, id := range ids {
+			out = append(out, g.instanceRowsByID[id]...)
+		}
+		return out, nil
+	}
+	return g.dnsProvenanceFakeGraph.Run(ctx, cypher, params)
+}
+
+func TestDNSReverseProvenancePropagatesTruncationAndPreventsStarvation(t *testing.T) {
+	t.Parallel()
+
+	g := sampleDNSAndCloudFixture()
+	// Add > limit consuming_workload rows plus 1 provisioning row on cloud:alb-a.
+	manyRows := make([]map[string]any, 0, 12)
+	for i := range 6 {
+		manyRows = append(manyRows, map[string]any{
+			"role":             "consuming_workload",
+			"resolution_path":  "uses_workload_instance",
+			"repo_id":          "repo-app",
+			"repo_name":        "payments-service",
+			"cloud_uid":        "cloud:alb-a",
+			"instance_id":      "wi:w" + string(rune('a'+i)),
+			"instance_name":    "inst",
+			"instance_env":     "prod",
+			"instance_repo_id": "repo-app",
+			"workload_id":      "wl:w" + string(rune('a'+i)),
+			"workload_name":    "wl",
+			"rel_type":         "USES",
+			"rel_reason":       "uses",
+		})
+	}
+	manyRows = append(manyRows, g.reverseRowsByUID["cloud:alb-a"][0]) // provisioning row
+	g.reverseRowsByUID["cloud:alb-a"] = manyRows
+
+	handler := &Handler{Neo4j: g, Profile: querycontract.ProfileLocalAuthoritative}
+	rec := postImpact(t, handler, "/api/v0/impact/resource-investigation", `{"query":"dns:api-a","resource_type":"dns","limit":3}`, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	data := testutil.DecodeImpactEnvelopeData(t, rec)
+	if !querycontract.BoolVal(data, "truncated") {
+		t.Fatalf("expected truncated=true when >limit reverse provenance rows exist: %#v", data)
+	}
+	prov := querycontract.MapValue(data, "provisioning_repo")
+	if querycontract.StringVal(prov, "status") != "exact" || querycontract.StringVal(prov, "repo_id") != "repo-iac" {
+		t.Fatalf("provisioning_repo starved or missing: %#v", prov)
+	}
+
+	trec := postImpact(t, handler, traceRoute, `{"start":"dns:api-a","limit":3}`, nil)
+	if trec.Code != http.StatusOK {
+		t.Fatalf("trace status = %d, want 200; body=%s", trec.Code, trec.Body.String())
+	}
+	tdata := testutil.DecodeImpactEnvelopeData(t, trec)
+	if !querycontract.BoolVal(tdata, "truncated") {
+		t.Fatalf("expected trace truncated=true when >limit reverse provenance rows exist: %#v", tdata)
+	}
+}

@@ -95,12 +95,14 @@ func AttachReverseTraceProvenance(
 	var cloudUIDs, stateUIDs []string
 	var dnsTargets []map[string]any
 	var dnsOwnerRepo string
+	var dnsTruncated bool
 	switch start.Label {
 	case "DNSRecord":
-		meta, targets, targetUIDs, err := ResolveDNSMetadataAndTargets(ctx, graph, checker, access, start.ID, limit)
+		meta, targets, targetUIDs, dTrunc, err := ResolveDNSMetadataAndTargets(ctx, graph, checker, access, start.ID, limit)
 		if err != nil {
 			return err
 		}
+		dnsTruncated = dTrunc
 		if len(meta) > 0 {
 			resp["dns_metadata"] = meta
 		}
@@ -136,10 +138,8 @@ func AttachReverseTraceProvenance(
 			seenRepo[id] = struct{}{}
 		}
 	}
+	pathTruncated := false
 	for _, dp := range prov.DerivedPaths {
-		if limit > 0 && len(*paths) >= limit {
-			break
-		}
 		id := querycontract.StringVal(dp, "repo_id")
 		if id == "" {
 			continue
@@ -147,11 +147,17 @@ func AttachReverseTraceProvenance(
 		if _, exists := seenRepo[id]; exists {
 			continue
 		}
+		if limit > 0 && len(*paths) >= limit {
+			pathTruncated = true
+			break
+		}
 		seenRepo[id] = struct{}{}
 		*paths = append(*paths, dp)
 	}
 	resp["paths"] = *paths
 	resp["count"] = len(*paths)
+	existingTruncated, _ := resp["truncated"].(bool)
+	resp["truncated"] = existingTruncated || dnsTruncated || prov.Truncated || pathTruncated
 	return nil
 }
 

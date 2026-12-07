@@ -6,6 +6,7 @@ package infra
 import (
 	"context"
 	"fmt"
+	"net/url"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
@@ -95,7 +96,7 @@ func BuildStorySummary(
 		out = map[string]any{}
 	}
 	out["repository_id"] = repo.ID
-	out["drilldown_path"] = "/api/v0/repositories/" + repo.ID + "/deployed-infrastructure"
+	out["drilldown_path"] = "/api/v0/repositories/" + url.PathEscape(repo.ID) + "/deployed-infrastructure"
 	out["drilldown_tool"] = "trace_repo_to_infrastructure"
 	if len(cloudHandles) > 0 {
 		out["cloud_resources"] = cloudHandles

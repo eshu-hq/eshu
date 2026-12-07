@@ -4,8 +4,11 @@
 package reverse
 
 import (
+	"context"
+	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -61,5 +64,110 @@ func TestBuildProvenanceFromRowsFailClosedAndScopedRedaction(t *testing.T) {
 	}
 	if len(scoped.ConsumingWorkloads) != 1 || querycontract.StringVal(scoped.ConsumingWorkloads[0], "repo_id") != "repo-iac-1" {
 		t.Fatalf("scoped consuming_workloads = %#v, want only repo-iac-1", scoped.ConsumingWorkloads)
+	}
+}
+
+func TestReverseProvenanceCypherBoundsRolesIndependentlyAndPopulatesRepoNameFallback(t *testing.T) {
+	t.Parallel()
+
+	// P2-6: per-role bounds ($role_limit) prevent consuming_workload/build rows from starving provisioning.
+	for _, stmt := range []string{ReverseProvenanceByCloudUIDsCypher, ReverseProvenanceByStateUIDsCypher} {
+		if !strings.Contains(stmt, "LIMIT $role_limit") {
+			t.Fatalf("expected per-role LIMIT $role_limit in reverse provenance Cypher:\n%s", stmt)
+		}
+		if strings.HasSuffix(strings.TrimSpace(stmt), "LIMIT $limit") {
+			t.Fatalf("shared outer LIMIT $limit risks starving provisioning rows:\n%s", stmt)
+		}
+		// P3-10: populate repo_name fallback via DEFINES when DEPLOYMENT_SOURCE is absent.
+		if !strings.Contains(stmt, "OPTIONAL MATCH (w)<-[:DEFINES]-(wr:Repository)") || !strings.Contains(stmt, "wr.name") {
+			t.Fatalf("expected DEFINES wr.name fallback in consuming_workload arm:\n%s", stmt)
+		}
+	}
+}
+
+func TestReverseProvenanceSetsTruncatedWhenLimitExceededWithoutStarvingProvisioning(t *testing.T) {
+	t.Parallel()
+
+	rows := []map[string]any{
+		{"role": "consuming_workload", "resolution_path": "uses_workload_instance", "repo_id": "repo-app", "repo_name": "app", "workload_id": "wl:1", "instance_id": "wi:1"},
+		{"role": "consuming_workload", "resolution_path": "uses_workload_instance", "repo_id": "repo-app", "repo_name": "app", "workload_id": "wl:2", "instance_id": "wi:2"},
+		{"role": "consuming_workload", "resolution_path": "uses_workload_instance", "repo_id": "repo-app", "repo_name": "app", "workload_id": "wl:3", "instance_id": "wi:3"},
+		{"role": "provisioning", "resolution_path": "applied_as_matches_state", "repo_id": "repo-iac", "repo_name": "iac", "state_uid": "tsr:1"},
+	}
+
+	res := BuildProvenanceFromRows(rows, querycontract.RepositoryAccessFilter{AllScopes: true}, nil, 2)
+	if querycontract.StringVal(res.ProvisioningRepo, "status") != "exact" || querycontract.StringVal(res.ProvisioningRepo, "repo_id") != "repo-iac" {
+		t.Fatalf("provisioning_repo = %#v, want exact repo-iac", res.ProvisioningRepo)
+	}
+	if len(res.ConsumingWorkloads) != 2 {
+		t.Fatalf("len(ConsumingWorkloads) = %d, want 2", len(res.ConsumingWorkloads))
+	}
+	if !res.Truncated {
+		t.Fatalf("res.Truncated = false, want true when >limit consuming_workload rows exist")
+	}
+}
+
+type fakeReverseGraph struct {
+	runFn func(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error)
+}
+
+func (f *fakeReverseGraph) Run(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+	if f.runFn != nil {
+		return f.runFn(ctx, cypher, params)
+	}
+	return nil, nil
+}
+
+func (f *fakeReverseGraph) RunSingle(context.Context, string, map[string]any) (map[string]any, error) {
+	return nil, nil
+}
+
+func TestLoadReverseProvenanceAndResolveDNSPassPlusOneLimits(t *testing.T) {
+	t.Parallel()
+
+	var sawRoleLimit any
+	var sawDNSLimit any
+	g := &fakeReverseGraph{
+		runFn: func(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+			if strings.Contains(cypher, "MATCH (d:DNSRecord {id: $dns_id})") {
+				sawDNSLimit = params["limit"]
+				return []map[string]any{
+					{"uid": "dns:1", "id": "dns:1", "record_name": "api.example.com", "cloud_uid": "cloud:1", "edge_type": "ROUTES_TO"},
+					{"uid": "dns:1", "id": "dns:1", "record_name": "api.example.com", "cloud_uid": "cloud:2", "edge_type": "ROUTES_TO"},
+					{"uid": "dns:1", "id": "dns:1", "record_name": "api.example.com", "cloud_uid": "cloud:3", "edge_type": "ROUTES_TO"},
+				}, nil
+			}
+			sawRoleLimit = params["role_limit"]
+			return []map[string]any{
+				{"role": "consuming_workload", "resolution_path": "uses_workload_instance", "repo_id": "repo-app", "workload_id": "wl:1", "instance_id": "wi:1"},
+				{"role": "consuming_workload", "resolution_path": "uses_workload_instance", "repo_id": "repo-app", "workload_id": "wl:2", "instance_id": "wi:2"},
+				{"role": "consuming_workload", "resolution_path": "uses_workload_instance", "repo_id": "repo-app", "workload_id": "wl:3", "instance_id": "wi:3"},
+				{"role": "provisioning", "resolution_path": "applied_as_matches_state", "repo_id": "repo-iac", "state_uid": "tsr:1"},
+			}, nil
+		},
+	}
+
+	_, targets, cloudUIDs, dnsTrunc, err := ResolveDNSMetadataAndTargets(
+		context.Background(), g, ownership.Checker{}, querycontract.RepositoryAccessFilter{AllScopes: true}, "dns:1", 2,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sawDNSLimit != 3 {
+		t.Fatalf("DNS query params[limit] = %#v, want 3 (limit+1)", sawDNSLimit)
+	}
+	if !dnsTrunc || len(targets) != 2 || len(cloudUIDs) != 2 {
+		t.Fatalf("dnsTrunc=%v len(targets)=%d len(cloudUIDs)=%d, want true, 2, 2", dnsTrunc, len(targets), len(cloudUIDs))
+	}
+
+	prov, err := LoadReverseProvenance(context.Background(), g, querycontract.RepositoryAccessFilter{AllScopes: true}, []string{"cloud:1"}, nil, "", nil, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sawRoleLimit != 3 {
+		t.Fatalf("provenance params[role_limit] = %#v, want 3 (limit+1)", sawRoleLimit)
+	}
+	if !prov.Truncated || querycontract.StringVal(prov.ProvisioningRepo, "repo_id") != "repo-iac" {
+		t.Fatalf("prov = %#v, want Truncated=true and ProvisioningRepo=repo-iac", prov)
 	}
 }

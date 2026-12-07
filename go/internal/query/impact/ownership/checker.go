@@ -62,8 +62,8 @@ func (v Verdict) Admits(node Node) bool {
 	case ClassCloudResource, ClassTerraformStateResource:
 		return v.admittedKey(class, statementKey(class, node))
 	case ClassDNSRecord:
-		if node.RepoID != "" && v.access.AllowsRepositoryID(node.RepoID) {
-			return true
+		if node.RepoID != "" {
+			return v.access.AllowsRepositoryID(node.RepoID)
 		}
 		return v.admittedKey(class, statementKey(class, node))
 	default:
@@ -144,7 +144,7 @@ func (c Checker) Check(ctx context.Context, access querycontract.RepositoryAcces
 			}
 		case ClassCloudResource, ClassTerraformStateResource:
 		case ClassDNSRecord:
-			if node.RepoID != "" && access.AllowsRepositoryID(node.RepoID) {
+			if node.RepoID != "" {
 				continue
 			}
 		default:

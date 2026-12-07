@@ -4,6 +4,7 @@
 package infra
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -25,8 +26,10 @@ func ingestIaCRow(ensure func(kind, uid string) *itemBuilder, row map[string]any
 		sb.setIfNonEmpty("name", querycontract.FirstNonEmptyString(querycontract.StringVal(row, "state_name"), addr))
 		sb.setIfNonEmpty("resource_type", querycontract.StringVal(row, "state_type"))
 		sb.setIfNonEmpty("provider", normalizeProvider(querycontract.StringVal(row, "state_provider"), querycontract.StringVal(row, "state_type")))
-		sb.setIfNonEmpty("region", querycontract.StringVal(row, "state_region"))
-		sb.setIfNonEmpty("environment", querycontract.StringVal(row, "state_env"))
+		sb.setIfNonEmpty("lineage", querycontract.StringVal(row, "state_lineage"))
+		sb.setIfNonEmpty("scope_id", querycontract.StringVal(row, "state_scope_id"))
+		sb.setIfNonEmpty("config_repo_id", querycontract.StringVal(row, "state_config_repo_id"))
+		sb.setIfNonEmpty("backend_kind", backendKind)
 		sb.setIfNonEmpty("backend_uid", backendUID)
 		sb.addHop(hopType)
 		sb.addPath(hopType+":"+tfName+":"+backendUID+":"+stateUID, map[string]any{
@@ -42,7 +45,7 @@ func ingestIaCRow(ensure func(kind, uid string) *itemBuilder, row map[string]any
 
 	if cb := upsertCloudFromRow(ensure, row); cb != nil {
 		cb.addHop(hopType)
-		cb.addEnv(querycontract.StringVal(row, "state_env"))
+		cb.setIfNonEmpty("terraform_state_address", querycontract.StringVal(row, "state_address"))
 		cb.addPath(hopType+":"+stateUID+":"+cb.uid, map[string]any{
 			"hop_type":                hopType,
 			"id":                      stateUID,
@@ -171,12 +174,16 @@ func upsertCloudFromRow(ensure func(kind, uid string) *itemBuilder, row map[stri
 	cb := ensure(KindCloudResource, uid)
 	resType := querycontract.StringVal(row, "cloud_type")
 	provider := normalizeProvider(querycontract.FirstNonEmptyString(querycontract.StringVal(row, "cloud_provider"), querycontract.StringVal(row, "cloud_collector")), resType)
+	if provider == "" {
+		if prefix, _, ok := strings.Cut(uid, ":"); ok {
+			provider = normalizeProvider(prefix, "")
+		}
+	}
 	cb.setIfNonEmpty("name", querycontract.StringVal(row, "cloud_name"))
 	cb.setIfNonEmpty("resource_type", resType)
 	cb.setIfNonEmpty("provider", provider)
 	cb.setIfNonEmpty("account_id", querycontract.StringVal(row, "cloud_account"))
 	cb.setIfNonEmpty("region", querycontract.StringVal(row, "cloud_region"))
-	cb.setIfNonEmpty("environment", querycontract.StringVal(row, "cloud_env"))
 	cb.setIfNonEmpty("arn", querycontract.StringVal(row, "cloud_arn"))
 	cb.setIfNonEmpty("resource_id", querycontract.StringVal(row, "cloud_resource_id"))
 	cb.setIfNonEmpty("state", querycontract.StringVal(row, "cloud_state"))
@@ -184,7 +191,6 @@ func upsertCloudFromRow(ensure func(kind, uid string) *itemBuilder, row map[stri
 	cb.setIfNonEmpty("service_kind", querycontract.StringVal(row, "cloud_service_k"))
 	cb.setIfNonEmpty("workload_id", querycontract.StringVal(row, "cloud_workload"))
 	cb.setIfNonEmpty("owning_repo_id", querycontract.StringVal(row, "cloud_owner_repo"))
-	cb.setIfNonEmpty("terraform_state_address", querycontract.StringVal(row, "cloud_tf_addr"))
 	cb.setIfNonEmpty("running_image_ref", querycontract.StringVal(row, "cloud_image_ref"))
 	cb.setIfNonEmpty("running_image_digest", querycontract.StringVal(row, "cloud_image_dig"))
 	return cb
@@ -239,8 +245,11 @@ func matchesFilter(item map[string]any, filter Filter) bool {
 			return false
 		}
 	}
-	if filter.Environment != "" && querycontract.StringVal(item, "environment") != filter.Environment {
-		return false
+	if filter.Environment != "" {
+		if querycontract.StringVal(item, "environment") != filter.Environment &&
+			!slices.Contains(querycontract.StringSliceVal(item, "environments"), filter.Environment) {
+			return false
+		}
 	}
 	return true
 }

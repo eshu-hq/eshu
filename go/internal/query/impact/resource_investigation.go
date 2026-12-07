@@ -133,7 +133,7 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if resourceInvestigationAnchorLabel(selected) == "DNSRecord" {
-		workloads, incomingPaths, outgoingPaths, dnsMeta, dnsTargets, prov, err := h.loadDNSResourceInvestigation(
+		workloads, incomingPaths, outgoingPaths, dnsMeta, dnsTargets, prov, dnsTruncated, err := h.loadDNSResourceInvestigation(
 			r.Context(), req, selected, access,
 		)
 		if err != nil {
@@ -143,7 +143,7 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceInvestigationSectionsFailedMessage)
 			return
 		}
-		resp := resourceInvestigationResponse(req, resolution, selected, workloads, incomingPaths, outgoingPaths, false)
+		resp := resourceInvestigationResponse(req, resolution, selected, workloads, incomingPaths, outgoingPaths, dnsTruncated)
 		attachInvestigationReverseExtras(resp, dnsMeta, dnsTargets, prov)
 		querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
 			h.profile(),

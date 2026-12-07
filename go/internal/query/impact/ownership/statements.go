@@ -55,14 +55,12 @@ RETURN DISTINCT n.uid AS uid, t.repo_id AS repo_id
 ORDER BY uid, repo_id
 LIMIT $row_limit`
 
-const (
-	dnsRouteToEdgeType = "ROUTES_TO"
-	dnsInZoneEdgeType  = "IN_ZONE"
-	dnsEdgePattern     = dnsRouteToEdgeType + "|" + dnsInZoneEdgeType
-)
+const dnsRouteToEdgeType = "ROUTES_TO"
 
-// DNSRecordOwnerCypher returns owning_repo_id and target CloudResource owner
-// repository IDs for each asked DNSRecord id/uid via indexed NodeIndexSeek.
+// DNSRecordOwnerCypher returns explicit owning_repo_id or, only when
+// owning_repo_id is unset, ROUTES_TO target CloudResource owner repository IDs
+// for each asked DNSRecord id via indexed NodeIndexSeek. IN_ZONE edges never
+// confer ownership across a shared hosted zone.
 const DNSRecordOwnerCypher = `UNWIND $uids AS u
 MATCH (n:DNSRecord {id: u})
 CALL {
@@ -71,17 +69,35 @@ CALL {
   RETURN n.owning_repo_id AS repo_id
   UNION
   WITH n
-  MATCH (n)-[:` + dnsEdgePattern + `]->(c:CloudResource)
+  WITH n WHERE n.owning_repo_id IS NULL OR n.owning_repo_id = ''
+  MATCH (n)-[:` + dnsRouteToEdgeType + `]->(c:CloudResource)
   WHERE coalesce(c.owning_repo_id, '') <> ''
   RETURN c.owning_repo_id AS repo_id
   UNION
   WITH n
-  MATCH (n)-[:` + dnsEdgePattern + `]->(:CloudResource)<-[:USES]-(wi:WorkloadInstance)
+  WITH n WHERE n.owning_repo_id IS NULL OR n.owning_repo_id = ''
+  MATCH (n)-[:` + dnsRouteToEdgeType + `]->(:CloudResource)<-[:USES]-(wi:WorkloadInstance)
   RETURN wi.repo_id AS repo_id
   UNION
   WITH n
-  MATCH (n)-[:` + dnsEdgePattern + `]->(:CloudResource)<-[:APPLIED_AS]-(:TerraformStateResource)<-[:MATCHES_STATE]-(tr:TerraformResource)
+  WITH n WHERE n.owning_repo_id IS NULL OR n.owning_repo_id = ''
+  MATCH (n)-[:` + dnsRouteToEdgeType + `]->(:CloudResource)<-[:USES]-(:WorkloadInstance)-[:DEPLOYMENT_SOURCE]->(dr:Repository)
+  RETURN dr.id AS repo_id
+  UNION
+  WITH n
+  WITH n WHERE n.owning_repo_id IS NULL OR n.owning_repo_id = ''
+  MATCH (n)-[:` + dnsRouteToEdgeType + `]->(:CloudResource)<-[:USES]-(:WorkloadInstance)-[:INSTANCE_OF]->(:Workload)<-[:DEFINES]-(wr:Repository)
+  RETURN wr.id AS repo_id
+  UNION
+  WITH n
+  WITH n WHERE n.owning_repo_id IS NULL OR n.owning_repo_id = ''
+  MATCH (n)-[:` + dnsRouteToEdgeType + `]->(:CloudResource)<-[:APPLIED_AS]-(:TerraformStateResource)<-[:MATCHES_STATE]-(tr:TerraformResource)
   RETURN tr.repo_id AS repo_id
+  UNION
+  WITH n
+  WITH n WHERE n.owning_repo_id IS NULL OR n.owning_repo_id = ''
+  MATCH (n)-[:` + dnsRouteToEdgeType + `]->(:CloudResource)<-[:APPLIED_AS]-(:TerraformStateResource)<-[:TRACKS_STATE]-(:TerraformBackend)<-[:CONTAINS]-(:File)<-[:REPO_CONTAINS|CONTAINS]-(br:Repository)
+  RETURN br.id AS repo_id
 }
 RETURN DISTINCT coalesce(n.uid, n.id) AS uid, repo_id
 ORDER BY uid, repo_id

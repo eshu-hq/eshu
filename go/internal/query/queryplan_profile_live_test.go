@@ -275,6 +275,8 @@ func queryplanProductionVariantAnchorOperators(name string) []string {
 		return []string{"DirectedRelationshipTypeScan"}
 	case strings.HasPrefix(name, "resource/") && strings.Contains(name, "/paths/"):
 		return []string{"NodeByLabelScan", "NodeIndexSeek", "NodeUniqueIndexSeek"}
+	case strings.HasPrefix(name, "resource-selector/") && strings.Contains(name, "/exact/") && strings.Contains(name, "/label-dnsrecord"):
+		return []string{"NodeIndexSeek", "NodeUniqueIndexSeek"}
 	case strings.HasPrefix(name, "resource-selector/"):
 		return []string{"NodeByLabelScan"}
 	default:
