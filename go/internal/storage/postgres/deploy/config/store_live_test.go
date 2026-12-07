@@ -455,7 +455,7 @@ func runBeforeAfterIndexBenefit(t *testing.T) {
 		t.Fatalf("BEFORE unfiltered_all_repos filtered 0 rows; corpus failed to exercise pre-index scan cost")
 	}
 
-	// Recreate via embedded migration 452 SQL and verify AFTER plan, buffer drop, and latency drop.
+	// Recreate via embedded migration 453 SQL and verify AFTER plan, buffer drop, and latency drop.
 	var migSQL string
 	for _, def := range migrations.BootstrapDefinitions() {
 		if def.Name == "content_entities_config_kind_partial_idx" {
@@ -467,7 +467,7 @@ func runBeforeAfterIndexBenefit(t *testing.T) {
 		t.Fatal("missing embedded migration content_entities_config_kind_partial_idx")
 	}
 	if _, err := db.ExecContext(ctx, migSQL); err != nil {
-		t.Fatalf("recreate partial index via migration 452: %v", err)
+		t.Fatalf("recreate partial index via migration 453: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, "ANALYZE content_entities"); err != nil {
 		t.Fatalf("ANALYZE AFTER: %v", err)
