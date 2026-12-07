@@ -7,5 +7,12 @@
       "TestAWSCloudStoreLiveScaledExplainAndLatency",
       "TestECSTfstateStoreLiveRealParseAndSupersededGenerations"
     ]
+  },
+  "go/internal/storage/postgres/ssm_host_fact_envelopes_live_test.go": {
+    "group": "aws_cloud",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestListSSMHostFactEnvelopesReturnsActiveInstanceRowsLive"
+    ]
   }
 }
