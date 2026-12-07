@@ -431,6 +431,7 @@ func readOptionalAPITokenRevokeRequest(r *http.Request, req *localIdentityAPITok
 	}
 	defer func() { _ = r.Body.Close() }()
 	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
 	if err := dec.Decode(req); err != nil {
 		if errors.Is(err, io.EOF) {
 			return nil

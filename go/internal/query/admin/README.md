@@ -5,9 +5,15 @@ dead-lettering and dead-letter reads, replay with idempotency, backfill,
 replay events, projection decisions, input-invalid facts, and sanctioned
 never-claimed workflow retirement for deconfigured instances.
 
-Every admin request body is strictly decoded: an unknown field or trailing
-data after the request object answers 400 naming the field, so a misspelled
-narrowing field can never silently widen a mutation or a query (#11766).
+Every admin request body is strictly decoded (#11766): once a route reaches
+its decoder, an unknown field or trailing data after the request object
+answers 400 naming the field, so a misspelled narrowing field can never
+silently widen a mutation or a query. Routes that gate before decoding
+(unconfigured store 503, auth/scope checks, `RequireSharedPrincipal` mounts)
+still answer those first. The identity and provider-config mutations keep
+their fixed operator message and append only the field name
+(`querycontract.UnknownFieldSuffix`), never a request value, because their
+bodies can carry secrets.
 
 Layout:
 

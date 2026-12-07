@@ -117,21 +117,21 @@ func ReadJSON(r *http.Request, value any) error {
 	return nil
 }
 
-// ReadJSONLenient decodes one request body exactly as ReadJSON did before
-// strict decoding (#11766): unknown fields are ignored and trailing data
-// after the first JSON value is left unread. It exists for the single route
-// whose documented contract needs that tolerance — the dead-IaC request-size
-// bound, whose padding rides an unknown field and whose bound counts trailing
-// bytes (see readDeadIaCRequest). Every other route uses ReadJSON.
-func ReadJSONLenient(r *http.Request, value any) error {
-	if r.Body == nil {
-		return fmt.Errorf("request body is required")
+// UnknownFieldSuffix returns ": json: unknown field \"...\"" when err wraps
+// a strict-decode unknown-field error, and "" otherwise. Handlers whose 400
+// keeps a fixed operator message (identity and provider-config mutations,
+// whose bodies can carry secrets) append it so the answer still names the
+// misspelled field. A Go unknown-field error carries only the field name,
+// never a request value, so the suffix cannot echo a secret; every other
+// decode error (syntax, type mismatch) yields "" and the fixed message
+// stands alone.
+func UnknownFieldSuffix(err error) string {
+	for e := err; e != nil; e = errors.Unwrap(e) {
+		if strings.HasPrefix(e.Error(), "json: unknown field ") {
+			return ": " + e.Error()
+		}
 	}
-	defer func() { _ = r.Body.Close() }()
-	if err := json.NewDecoder(r.Body).Decode(value); err != nil {
-		return fmt.Errorf("invalid JSON: %w", err)
-	}
-	return nil
+	return ""
 }
 
 // QueryParam returns one trimmed query parameter.

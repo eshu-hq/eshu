@@ -105,9 +105,8 @@ type deadIaCRepoPlan struct {
 // http.MaxBytesReader before decoding, so trailing bytes after the first JSON
 // value still count toward deadIaCRequestMaxBytes; json.Decoder alone stops
 // after the first value and would serve such a body. A body within the bound
-// is then decoded by querycontract.ReadJSONLenient: trailing data after the
-// first value and unknown fields are still ignored, which the request-size
-// bound tests rely on (padding rides an unknown field). A read failure,
+// is then strictly decoded by querycontract.ReadJSON (#11766), so an
+// unknown field or trailing data is a 400 naming the field. A read failure,
 // including an over-bound body, returns the same "invalid JSON: ..." error
 // the strict decoder returns for a decode failure.
 func readDeadIaCRequest(w http.ResponseWriter, r *http.Request, req *deadIaCRequest) error {
@@ -120,7 +119,7 @@ func readDeadIaCRequest(w http.ResponseWriter, r *http.Request, req *deadIaCRequ
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 	}
-	return querycontract.ReadJSONLenient(r, req)
+	return querycontract.ReadJSON(r, req)
 }
 
 // markDeadIaCBodyRejection tags the handler span when a request decode failed

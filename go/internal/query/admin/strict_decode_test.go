@@ -67,6 +67,76 @@ func TestAdminStrictDecodeRejectsUnknownField(t *testing.T) {
 			validCodes: []int{http.StatusOK},
 		},
 		{
+			name:    "skip mutation",
+			path:    "/api/v0/admin/skip",
+			valid:   `{"repository_id":"r1"}`,
+			typo:    `{"repository_id":"r1","repository_d":"x"}`,
+			unknown: "repository_d",
+		},
+		{
+			name:    "backfill mutation",
+			path:    "/api/v0/admin/backfill",
+			valid:   `{"scope_id":"s1","generation_id":"g1"}`,
+			typo:    `{"scope_id":"s1","generation_id":"g1","generation_d":"x"}`,
+			unknown: "generation_d",
+		},
+		{
+			name:    "replay mutation",
+			path:    "/api/v0/admin/replay",
+			valid:   `{"scope_id":"s1","reason":"safe","idempotency_key":"k1"}`,
+			typo:    `{"scope_id":"s1","reason":"safe","idempotency_key":"k1","reasn":"x"}`,
+			unknown: "reasn",
+		},
+		{
+			name:    "replay-events query",
+			path:    "/api/v0/admin/replay-events/query",
+			valid:   `{"scope_id":"s1","limit":5}`,
+			typo:    `{"scope_id":"s1","limit":5,"limt":5}`,
+			unknown: "limt",
+		},
+		{
+			name:    "refinalize mutation",
+			path:    "/api/v0/admin/refinalize",
+			valid:   `{"scope_ids":["s1"]}`,
+			typo:    `{"scope_ids":["s1"],"scope_id":"x"}`,
+			unknown: "scope_id",
+		},
+		{
+			name:    "recover-generations mutation",
+			path:    "/api/v0/admin/recover-generations",
+			valid:   `{"scope_ids":["s1"],"reason":"safe","idempotency_key":"k1"}`,
+			typo:    `{"scope_ids":["s1"],"reason":"safe","idempotency_key":"k1","all_scope":true}`,
+			unknown: "all_scope",
+		},
+		{
+			name:    "workflow-retire-unclaimed mutation",
+			path:    "/api/v0/admin/workflow-retire-unclaimed",
+			valid:   `{"collector_kind":"git","collector_instance_id":"i1"}`,
+			typo:    `{"collector_kind":"git","collector_instance_id":"i1","collector_instane_id":"x"}`,
+			unknown: "collector_instane_id",
+		},
+		{
+			name:    "input-invalid-facts query",
+			path:    "/api/v0/admin/input-invalid-facts/query",
+			valid:   `{"scope_id":"s1","generation_id":"g1","limit":5,"timeout_ms":5000}`,
+			typo:    `{"scope_id":"s1","generation_id":"g1","limit":5,"timeout_ms":5000,"fact_knd":"x"}`,
+			unknown: "fact_knd",
+		},
+		{
+			name:    "changed-since poisoned-links query",
+			path:    "/api/v0/admin/changed-since/poisoned-links/query",
+			valid:   `{"limit":5,"timeout_ms":5000}`,
+			typo:    `{"limit":5,"timeout_ms":5000,"statu":"x"}`,
+			unknown: "statu",
+		},
+		{
+			name:    "reindex mutation",
+			path:    "/api/v0/admin/reindex",
+			valid:   `{"scope":"workspace","ingester":"repository"}`,
+			typo:    `{"scope":"workspace","ingester":"repository","path":"x"}`,
+			unknown: "path",
+		},
+		{
 			name:       "dead-letters query",
 			path:       "/api/v0/admin/dead-letters/query",
 			valid:      `{"limit":10,"timeout_ms":5000}`,
@@ -79,7 +149,7 @@ func TestAdminStrictDecodeRejectsUnknownField(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			h := &Handler{Store: &stubAdminStore{}}
+			h := &Handler{Store: &stubAdminStore{backfillRow: &BackfillRequest{}}, Recovery: &stubRecoveryHandler{}}
 			mux := newAdminMux(h)
 
 			w := postRaw(mux, tc.path, tc.typo)
@@ -91,6 +161,14 @@ func TestAdminStrictDecodeRejectsUnknownField(t *testing.T) {
 			}
 
 			w = postRaw(mux, tc.path, tc.valid)
+			if len(tc.validCodes) == 0 {
+				// No pinned downstream status: the valid body must decode,
+				// i.e. never answer the unknown-field 400.
+				if w.Code == http.StatusBadRequest && strings.Contains(w.Body.String(), "unknown field") {
+					t.Fatalf("valid body rejected as unknown field: %s", w.Body.String())
+				}
+				return
+			}
 			ok := false
 			for _, code := range tc.validCodes {
 				if w.Code == code {
