@@ -417,7 +417,9 @@ func TestGroupedInventoryStoreProbeFailureWithEmptyPageIsUnavailable(t *testing.
 // TestGroupedInventoryAWSLegPinsBucketColumnAndGuards, which asserts against
 // the leg and filter-CTE variables themselves (the composed query also
 // satisfies bare substrings like 'account_id' through sibling legs, so it
-// cannot pin them).
+// cannot pin them). The map-leg wiring pin lives here: the environment map
+// rows must contain the AWS leg itself, so deleting the leg from
+// groupedInventoryMapRowsSQL fails this test without a database.
 func TestGroupedInventoryEnvironmentIncludesAWSImageReferenceLeg(t *testing.T) {
 	builders := map[string]func(GroupedInventoryDimension) (string, error){
 		"winners":    groupedInventoryQuery,
@@ -442,6 +444,26 @@ func TestGroupedInventoryEnvironmentIncludesAWSImageReferenceLeg(t *testing.T) {
 			}
 			assertGroupedPlaceholdersBound(t, query, groupedInventoryArgCount)
 		})
+	}
+	// The composed-query markers above are also satisfied by the
+	// runtime-filter CTE, so they stay green when the grouped map leg is
+	// deleted. Pin the map rows themselves: the environment map must carry
+	// the digest-anchored AWS leg (ref_fact alias, account-id bucket, ECS
+	// deployment-evidence guard), so removing the leg from
+	// groupedInventoryMapRowsSQL fails here without a database.
+	mapRows, err := groupedInventoryMapRowsSQL(GroupedInventoryByEnvironment)
+	if err != nil {
+		t.Fatalf("groupedInventoryMapRowsSQL(ByEnvironment) error = %v", err)
+	}
+	for _, want := range []string{
+		"FROM fact_records AS ref_fact",
+		"BTRIM(ref_fact.payload->>'account_id') AS dim_id",
+		"ref_fact.payload->>'service_kind' = 'ecs'",
+		"ref_fact.is_tombstone = FALSE",
+	} {
+		if !strings.Contains(mapRows, want) {
+			t.Fatalf("environment map rows missing AWS leg marker %q", want)
+		}
 	}
 }
 
