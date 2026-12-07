@@ -334,6 +334,48 @@ func TestContentSearchReadAdmissionWireShapesAreSatelliteConsumable(t *testing.T
 			t.Errorf("validation errors differ:\n want %q\n got  %q", wantErr.Error(), gotErr.Error())
 		}
 	})
+
+	t.Run("mirror/search-files-grouped-scoped", func(t *testing.T) {
+		t.Parallel()
+		groupedRow := contentReaderQueryResult{
+			columns: []string{"repo_id", "match_count"},
+			rows:    [][]driver.Value{{"repo-1", int64(4)}},
+		}
+		catalogRow := contentReaderQueryResult{
+			columns: []string{"id", "name", "path", "local_path", "remote_url", "repo_slug", "has_remote", "scope_id"},
+			rows:    [][]driver.Value{{"repo-1", "my-repo", "", "", "", "org/my-repo", false, "repo-1"}},
+		}
+		wantReader, got := contentSearchMirrorStores(t, []contentReaderQueryResult{groupedRow, catalogRow, groupedRow, catalogRow})
+
+		want, wantErr := wantReader.SearchFilesGrouped(ctx, []string{"repo-1"}, "package", 50, 0, 0)
+		gotPage, gotErr := got.SearchFilesGrouped(ctx, []string{"repo-1"}, "package", 50, 0, 0)
+		if wantErr != nil || gotErr != nil {
+			t.Fatalf("errors = (%v, %v), want nil on both sides", wantErr, gotErr)
+		}
+		if len(want.Groups) != 1 || want.Groups[0].RepoName != "my-repo" || want.Groups[0].MatchCount != 4 {
+			t.Fatalf("want grouped = %+v, want repo_name enriched from ingestion_scopes", want)
+		}
+		if wantBytes, gotBytes := marshalContentPointWire(t, want), marshalContentPointWire(t, gotPage); wantBytes != gotBytes {
+			t.Errorf("wire bytes differ:\n want %s\n got  %s", wantBytes, gotBytes)
+		}
+	})
+
+	t.Run("mirror/unordered-and-grouped-budget-validation-parity", func(t *testing.T) {
+		t.Parallel()
+		wantReader, got := contentSearchMirrorStores(t, nil)
+
+		_, wantUnorderedErr := wantReader.SearchFilesUnordered(ctx, "package", 10, 50)
+		_, gotUnorderedErr := got.SearchFilesUnordered(ctx, "package", 10, 50)
+		if wantUnorderedErr == nil || gotUnorderedErr == nil || wantUnorderedErr.Error() != gotUnorderedErr.Error() {
+			t.Fatalf("unordered budget errors = (%v, %v), want matching errors", wantUnorderedErr, gotUnorderedErr)
+		}
+
+		_, wantGroupedErr := wantReader.SearchFilesGrouped(ctx, nil, "package", 50, 0, 50)
+		_, gotGroupedErr := got.SearchFilesGrouped(ctx, nil, "package", 50, 0, 50)
+		if wantGroupedErr == nil || gotGroupedErr == nil || wantGroupedErr.Error() != gotGroupedErr.Error() {
+			t.Fatalf("grouped budget errors = (%v, %v), want matching errors", wantGroupedErr, gotGroupedErr)
+		}
+	})
 }
 
 // TestContentSearchReadAdmissionConstructorReproducesProductionBudget

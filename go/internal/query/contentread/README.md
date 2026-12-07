@@ -176,8 +176,14 @@ A page the budget cut short is HTTP 200 with `truncated=true`, `data.partial`
 `elapsed_ms`, `overrun_ms`, `progressed`, `hint`) and `truth.level=partial`; the `cursor`
 request field resumes it. `searchEntities` does the same through
 `querycontract.UnscopedEntitySearcher`, with a four-key cursor (`repo_id`,
-`relative_path`, `start_line`, `entity_id`). A cursor is a 400 on a scoped
-search, on the file route when it carries `start_line` or `entity_id`, and on
+`relative_path`, `start_line`, `entity_id`). On `/api/v0/content/files/search`,
+`group_by="repo_id"` routes to `querycontract.GroupedFileSearcher` (omits
+`results`, returns `groups` ordered `match_count DESC, repo_id ASC`, requires a
+trigram when unscoped, and answers empty grants with `TruthLevelFallback`), and
+`order="unordered"` routes to `querycontract.UnorderedFileSearcher` (fast
+trigram-first path without cursor resume when unscoped and a trigram exists).
+A cursor is a 400 on a scoped search, on any `group_by` / `order="unordered"`
+call, on the file route when it carries `start_line` or `entity_id`, and on
 the entity route when it is non-zero and has no `entity_id`
 (`search_request.go`). Every other search shape still goes through
 `PagedContentSearcher`.

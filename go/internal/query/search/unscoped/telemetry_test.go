@@ -27,7 +27,7 @@ import (
 func partialCorpus() *fakeCorpus {
 	// Larger than the capped continuation can exhaust, so the tail meets
 	// the dense class and the budget ends the walk.
-	corpus := newCorpus(60000, 50*time.Microsecond, func(i int) bool { return i >= 3000 && i%500 == 0 })
+	corpus := newCorpus(60000, 50*time.Microsecond, func(i int) bool { return i == 100 || (i >= 3000 && i%500 == 0) })
 	corpus.tailCost = func(int) time.Duration { return 3 * time.Second }
 	corpus.tailLag = 120 * ms
 	return corpus
@@ -333,7 +333,7 @@ func TestSearchScalesTailTimeoutWithBudget(t *testing.T) {
 
 	// With cheap rows the scaled cap bounds the continuation instead: 25 ms
 	// steps fit eight times into 220 ms, and the phase-one cap is reported.
-	s := newSignals(t, newCorpus(20000, 50*time.Microsecond, func(i int) bool { return i == 15000 }))
+	s := newSignals(t, newCorpus(20000, 50*time.Microsecond, func(i int) bool { return i == 10 || i == 15000 }))
 	s.searcher.Budget = 400 * ms
 	if _, err := s.searcher.Search(context.Background(), "needle", 50, 0, querycontract.SearchCursor{}); err != nil {
 		t.Fatalf("Search() error = %v", err)

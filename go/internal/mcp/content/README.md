@@ -68,7 +68,9 @@ the shared API request duration and error metrics (`request.go` in
   — this selector's own choice, matching the advertised schema default —
   which differs from the handler's own default of 50
   (`ContentSearchDefaultLimit`); the handler clamps anything above 200
-  (`ContentSearchMaxLimit`) down to 200 rather than rejecting it.
+  (`ContentSearchMaxLimit`) down to 200 rather than rejecting it. For
+  `search_file_content`, `group_by` and `order` are forwarded when set, and
+  `group_by="repo_id"` defaults omitted `limit` to `50` instead of `10`.
 - Numeric coercion follows `routecontract.Arguments.IntOr`: `int`, `int64`,
   and `float64` are honoured, a `float64` truncates toward zero, and every
   other type — including a stringified `"10"` — falls back to the default.

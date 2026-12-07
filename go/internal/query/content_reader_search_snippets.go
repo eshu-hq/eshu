@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/search/unscoped"
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -299,4 +300,192 @@ func isSQLState(code string) bool {
 		}
 	}
 	return true
+}
+
+var (
+	_ querycontract.GroupedFileSearcher   = (*ContentReader)(nil)
+	_ querycontract.UnorderedFileSearcher = (*ContentReader)(nil)
+)
+
+func (cr *ContentReader) resolveUnscopedSearcher(budgetMS int) (*unscoped.Searcher, error) {
+	budget := cr.unscoped.budget
+	if budgetMS != 0 {
+		if budgetMS < int(unscoped.MinBudget.Milliseconds()) || budgetMS > int(unscoped.MaxBudget.Milliseconds()) {
+			return nil, fmt.Errorf("budget_ms must be between 100 and 10000")
+		}
+		budget = time.Duration(budgetMS) * time.Millisecond
+	}
+	return &unscoped.Searcher{
+		Store:       cr.db,
+		Budget:      budget,
+		Tracer:      cr.tracer,
+		Instruments: cr.instruments,
+		Logger:      cr.unscoped.logger,
+	}, nil
+}
+
+// SearchFilesGrouped returns matching file counts aggregated by repo_id ordered
+// by match_count DESC, repo_id ASC. An empty repoIDs slice searches across all
+// repositories under the configured unscoped work budget. Returned buckets are
+// best-effort enriched with repo_name from ingestion_scopes.
+func (cr *ContentReader) SearchFilesGrouped(
+	ctx context.Context,
+	repoIDs []string,
+	pattern string,
+	limit, offset, budgetMS int,
+) (querycontract.FileSearchGroupPage, error) {
+	searcher, err := cr.resolveUnscopedSearcher(budgetMS)
+	if err != nil {
+		return querycontract.FileSearchGroupPage{}, err
+	}
+	var page querycontract.FileSearchGroupPage
+	if len(repoIDs) > 0 {
+		page, err = cr.searchFilesGroupedScoped(ctx, repoIDs, pattern, limit, offset)
+		if err != nil {
+			return querycontract.FileSearchGroupPage{}, err
+		}
+	} else {
+		page, err = searcher.SearchGrouped(ctx, pattern, limit, offset)
+		if err != nil {
+			return querycontract.FileSearchGroupPage{}, contentSubstringIndexReadError(err)
+		}
+	}
+	cr.enrichGroupedRepoNames(ctx, page.Groups)
+	return page, nil
+}
+
+// SearchFilesUnordered executes an unscoped file-content search without key
+// ordering when pattern carries an extractable trigram, falling back safely to
+// the ordered walk otherwise, then enriches snippets on the returned slice.
+func (cr *ContentReader) SearchFilesUnordered(
+	ctx context.Context,
+	pattern string,
+	limit, budgetMS int,
+) (querycontract.FileSearchPage, error) {
+	searcher, err := cr.resolveUnscopedSearcher(budgetMS)
+	if err != nil {
+		return querycontract.FileSearchPage{}, err
+	}
+	page, err := searcher.SearchUnordered(ctx, pattern, limit)
+	if err != nil {
+		return querycontract.FileSearchPage{}, contentSubstringIndexReadError(err)
+	}
+	cr.enrichFileSnippets(ctx, pattern, page.Files)
+	return page, nil
+}
+
+func (cr *ContentReader) searchFilesGroupedScoped(
+	ctx context.Context,
+	repoIDs []string,
+	pattern string,
+	limit, offset int,
+) (page querycontract.FileSearchGroupPage, err error) {
+	if limit < 1 {
+		return querycontract.FileSearchGroupPage{}, fmt.Errorf("scoped grouped search: limit %d must be at least 1", limit)
+	}
+	if offset < 0 {
+		return querycontract.FileSearchGroupPage{}, fmt.Errorf("scoped grouped search: offset %d must not be negative", offset)
+	}
+	start := time.Now()
+	const operation = "search_file_content_grouped_in_repos"
+	scopeClass := "multi"
+	if len(repoIDs) == 1 {
+		scopeClass = "single"
+	}
+	patternClass := scopedSearchPatternClass(pattern)
+	ctx, span := cr.tracer.Start(
+		ctx, "postgres.query",
+		trace.WithAttributes(
+			attribute.String("db.system", "postgresql"),
+			attribute.String("db.operation", operation),
+			attribute.String("db.sql.table", "content_files"),
+		),
+	)
+	defer span.End()
+	var groups []querycontract.RepoContentMatchGroup
+	defer func() {
+		recordScopedSearch(ctx, cr.instruments, cr.unscoped.logger, span, operation, scopeClass, patternClass, start, len(groups), err, limit, offset)
+	}()
+
+	const groupedScopedSQL = `
+		SELECT repo_id, count(*)::bigint AS match_count
+		FROM content_files
+		WHERE repo_id = ANY(string_to_array($1, E'\x1f'))
+		  AND content_lower LIKE '%' || lower($2) || '%'
+		GROUP BY repo_id
+		ORDER BY match_count DESC, repo_id ASC
+		LIMIT $3::bigint OFFSET $4::bigint
+	`
+	rows, err := cr.db.QueryContext(ctx, groupedScopedSQL, strings.Join(repoIDs, "\x1f"), querycontract.EscapeLikeLiteral(pattern), int64(limit+1), int64(offset))
+	if err != nil {
+		err = contentSubstringIndexReadError(err)
+		span.RecordError(err)
+		return querycontract.FileSearchGroupPage{}, fmt.Errorf("search grouped file content: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	for rows.Next() {
+		var g querycontract.RepoContentMatchGroup
+		if err := rows.Scan(&g.RepoID, &g.MatchCount); err != nil {
+			span.RecordError(err)
+			return querycontract.FileSearchGroupPage{}, fmt.Errorf("scan grouped file search result: %w", err)
+		}
+		groups = append(groups, g)
+	}
+	if err := rows.Err(); err != nil {
+		span.RecordError(err)
+		return querycontract.FileSearchGroupPage{}, err
+	}
+	more := len(groups) > limit
+	if more {
+		groups = groups[:limit]
+	}
+	if groups == nil {
+		groups = []querycontract.RepoContentMatchGroup{}
+	}
+	return querycontract.FileSearchGroupPage{
+		Groups:               groups,
+		More:                 more,
+		DocumentsNotSearched: 0,
+	}, nil
+}
+
+func (cr *ContentReader) enrichGroupedRepoNames(ctx context.Context, groups []querycontract.RepoContentMatchGroup) {
+	if len(groups) == 0 {
+		return
+	}
+	ids := make([]string, 0, len(groups))
+	seen := make(map[string]struct{}, len(groups))
+	for _, g := range groups {
+		if g.RepoID == "" {
+			continue
+		}
+		if _, ok := seen[g.RepoID]; ok {
+			continue
+		}
+		seen[g.RepoID] = struct{}{}
+		ids = append(ids, g.RepoID)
+	}
+	if len(ids) == 0 {
+		return
+	}
+	entries, err := cr.MatchRepositoriesByIDs(ctx, ids)
+	if err != nil {
+		return
+	}
+	names := make(map[string]string, len(entries)*2)
+	for _, entry := range entries {
+		if entry.Name == "" {
+			continue
+		}
+		if entry.ScopeID != "" {
+			names[entry.ScopeID] = entry.Name
+		}
+		if entry.ID != "" {
+			names[entry.ID] = entry.Name
+		}
+	}
+	for i := range groups {
+		groups[i].RepoName = names[groups[i].RepoID]
+	}
 }

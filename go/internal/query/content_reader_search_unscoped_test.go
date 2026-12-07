@@ -46,6 +46,7 @@ type unscopedSnapshotTx struct {
 	// cancelSteps makes every window statement fail with a server cancel, so
 	// the walk can only end in a partial result.
 	cancelSteps bool
+	groupRows   [][]any
 }
 
 func (tx *unscopedSnapshotTx) Commit() error   { return nil }
@@ -93,8 +94,16 @@ func (tx *unscopedSnapshotTx) QueryContext(_ context.Context, query string, args
 		if tx.cancelSteps {
 			return nil, &pgconn.PgError{Code: "57014", Message: "canceling statement due to statement timeout"}
 		}
+		if strings.Contains(q, "GROUP BY repo_id") {
+			return &scriptedRows{pos: -1, data: tx.groupRows}, nil
+		}
 		rows := &scriptedRows{pos: -1}
+		unordered := !strings.Contains(strings.ToUpper(q), "ORDER BY")
 		for _, key := range tx.hitKeys {
+			if unordered {
+				rows.data = append(rows.data, []any{"repo-1", key, "sha", "", "hash", int64(3), "go", "source"})
+				continue
+			}
 			rows.data = append(rows.data, []any{"hit", "repo-1", key, "sha", "", "hash", int64(3), "go", "source"})
 		}
 		return rows, nil
@@ -117,6 +126,10 @@ func (r *scriptedRows) Scan(dest ...any) error {
 			*ptr = r.data[r.pos][i].(string)
 		case *int:
 			*ptr = int(r.data[r.pos][i].(int64))
+		case *int64:
+			*ptr = r.data[r.pos][i].(int64)
+		case *bool:
+			*ptr = r.data[r.pos][i].(bool)
 		}
 	}
 	return nil
@@ -236,5 +249,64 @@ func TestContentHandlerUnscopedSearchEndToEndPartial(t *testing.T) {
 	}
 	if !env.Data.Truncated || env.Data.Partial == nil || env.Truth.Level != "partial" {
 		t.Fatalf("envelope = %s, want truncated, partial, truth level partial", rec.Body.String())
+	}
+}
+
+type groupedEnrichStore struct {
+	unscopedSnapshotStore
+	scopeQueries []string
+	scopeRows    [][]any
+}
+
+func (s *groupedEnrichStore) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	s.scopeQueries = append(s.scopeQueries, query)
+	return &scriptedRows{pos: -1, data: s.scopeRows}, nil
+}
+
+func TestContentReaderSearchFilesGroupedEnrichesRepoNameFromIngestionScopes(t *testing.T) {
+	t.Parallel()
+
+	tx := &unscopedSnapshotTx{
+		groupRows: [][]any{
+			{"repo-1", int64(9)},
+			{"repo-2", int64(4)},
+		},
+	}
+	store := &groupedEnrichStore{
+		unscopedSnapshotStore: unscopedSnapshotStore{tx: tx},
+		scopeRows: [][]any{
+			{"repo-1", "eshu", "", "", "", "eshu-hq/eshu", false, "repo-1"},
+		},
+	}
+	reader := NewContentReaderWithReadStore(store)
+
+	page, err := reader.SearchFilesGrouped(context.Background(), nil, "terraform", 50, 0, 0)
+	if err != nil {
+		t.Fatalf("SearchFilesGrouped() error = %v", err)
+	}
+	if len(page.Groups) != 2 || page.Groups[0].RepoName != "eshu" || page.Groups[1].RepoName != "" {
+		t.Fatalf("groups = %+v, want repo-1 enriched with repo_name=eshu and uncatalogued repo-2 omitted", page.Groups)
+	}
+	if len(store.scopeQueries) != 1 || !strings.Contains(store.scopeQueries[0], "ingestion_scopes") || strings.Contains(store.scopeQueries[0], "FROM repositories") {
+		t.Fatalf("repo_name lookup queries = %v, must query ingestion_scopes and never repositories", store.scopeQueries)
+	}
+}
+
+func TestContentReaderSearchFilesUnorderedWiresToFastPath(t *testing.T) {
+	t.Parallel()
+
+	tx := &unscopedSnapshotTx{hitKeys: []string{"z.go", "a.go"}}
+	reader := NewContentReaderWithReadStore(&unscopedSnapshotStore{tx: tx})
+	page, err := reader.SearchFilesUnordered(context.Background(), "terraform", 50, 0)
+	if err != nil {
+		t.Fatalf("SearchFilesUnordered() error = %v", err)
+	}
+	if len(page.Files) != 2 || page.DocumentsNotSearched != 0 || page.Partial != nil {
+		t.Fatalf("page = %+v, want 2 rows with 0 not searched", page)
+	}
+	for _, stmt := range tx.log {
+		if strings.Contains(strings.ToUpper(stmt), "ORDER BY") && strings.Contains(stmt, "FROM content_files") {
+			t.Fatalf("unordered fast path issued ORDER BY: %v", tx.log)
+		}
 	}
 }

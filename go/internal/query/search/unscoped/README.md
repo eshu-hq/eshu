@@ -80,7 +80,8 @@ flowchart TD
   B --> C[probe: 200 rows in key order]
   C -->|k+1 matches| X[exact]
   C -->|window shorter than 200| E[exhausted: complete]
-  C --> D[continuation, cap 0.55 x budget]
+  C -->|files: 0 hits + trigram| T
+  C -->|probe hits or no trigram| D[continuation, cap 0.55 x budget]
   D --> T[trigram tail in a savepoint, index scans off, timeout min remaining, 0.5 x budget]
   T -->|finished| E
   T -->|cancelled or skipped below floor| F[continuation with the remainder]
@@ -151,6 +152,16 @@ reading `offset + limit + 1` matches under the same budget.
   resume cursor on a partial page (no completed statement read them), zero on
   a complete one, `-1` when the count statement itself was cancelled. A page
   with a nonzero count is never exact.
+- `Searcher.SearchGrouped` (`files_fastpath.go`, `#12314`) aggregates matching
+  file counts per `repo_id` (`match_count DESC, repo_id ASC`) using
+  `content_lower LIKE '%' || lower($1) || '%'` inside the savepoint with
+  `enable_indexscan = off` and the call work budget, refusing non-trigram
+  patterns.
+- `Searcher.SearchUnordered` (`files_fastpath.go`, `#12314`) issues a single
+  bounded trigram-first file query with no `ORDER BY` when the pattern has a
+  trigram (returning `DocumentsNotSearched = -1` on `limit+1` early stop or
+  timeout, `0` when exhausted under budget) and delegates safely to
+  `Searcher.Search` for non-trigram patterns.
 - `ESHU_CONTENT_SEARCH_BUDGET_MS` (100..10000, default 2000) sets the budget.
   An invalid value fails startup. Every internal timeout scales with it.
 
@@ -184,6 +195,12 @@ only the file route discloses, #7975), with `db.operation=search_entity_content_
 and `db.sql.table=content_entities`, and logs
 `content_search.unscoped_entity_partial`. The counters and histograms are
 shared with the file route and split by their `table` label.
+
+The fast paths (`SearchGrouped` and `SearchUnordered`) emit `postgres.query`
+spans with `db.operation=search_file_content_grouped_any_repo` (`search.group_by=repo_id`)
+or `search_file_content_unordered_any_repo` (`search.order=unordered`) and record
+into the same `eshu_dp_content_search_unscoped_*` metrics and
+`content_search.unscoped_partial` structured log without logging the pattern.
 
 ## Gotchas
 

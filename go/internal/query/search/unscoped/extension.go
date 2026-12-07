@@ -3,7 +3,10 @@
 
 package unscoped
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 // phaseExtension is the density-gated continuation past phase one (#8002):
 // it runs only when the last ordered window predicts the page fills inside
@@ -39,4 +42,15 @@ func (w *walk[R, K]) extensionAllowance() time.Duration {
 		return room
 	}
 	return capTime
+}
+
+// runPhaseOne executes Phase 1 key-ordered continuation unless the shape opts
+// into skipping it on an empty probe for trigram-capable patterns (#12314).
+// Skipping avoids scanning non-matching PK rows when an early probe finds no
+// hits, routing directly to the trigram tail while preserving ordered results.
+func (w *walk[R, K]) runPhaseOne(ctx context.Context) error {
+	if w.shape.skipContinuationOnEmptyProbe && patternHasTrigram(w.pattern) && len(w.matches) == 0 {
+		return nil
+	}
+	return w.continuation(ctx, w.plan.phaseOneCap, phaseContinuation)
 }

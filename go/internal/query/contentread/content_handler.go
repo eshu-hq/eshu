@@ -204,6 +204,10 @@ func (h *ContentHandler) searchFiles(w http.ResponseWriter, r *http.Request) {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if err := req.validateFileSearch(); err != nil {
+		writeInvalidArgument(w, r, err.Error())
+		return
+	}
 	if _, err := req.fileBudgetMS(); err != nil {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -225,9 +229,7 @@ func (h *ContentHandler) searchFiles(w http.ResponseWriter, r *http.Request) {
 		writeContentSelectorError(w, r, err, "code_search.content_search")
 		return
 	}
-
-	if searcher, ok := h.unscopedFileSearcher(req); ok {
-		h.searchFilesUnscoped(w, r, req, searcher)
+	if h.trySearchFilesFastPathOrUnscoped(w, r, req) {
 		return
 	}
 	if req.BudgetMS != nil {
@@ -278,6 +280,10 @@ func (h *ContentHandler) searchEntities(w http.ResponseWriter, r *http.Request) 
 	}
 	if err := req.validate(); err != nil {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := req.validateEntitySearchOptions(); err != nil {
+		writeInvalidArgument(w, r, err.Error())
 		return
 	}
 	if len(req.BudgetMS) != 0 {
@@ -457,7 +463,7 @@ func contentSearchResponse(results any, req contentSearchRequest, truncated bool
 	case []map[string]any:
 		count = len(typed)
 	}
-	return map[string]any{
+	body := map[string]any{
 		"results":        results,
 		"count":          count,
 		"limit":          req.limit(),
@@ -465,6 +471,10 @@ func contentSearchResponse(results any, req contentSearchRequest, truncated bool
 		"truncated":      truncated,
 		"source_backend": "postgres_content_store",
 	}
+	if req.order() == contentSearchOrderUnordered {
+		body["order"] = contentSearchOrderUnordered
+	}
+	return body
 }
 
 func trimFileContentSearchPage(results []querycontract.FileContent, limit int) []querycontract.FileContent {

@@ -143,3 +143,34 @@ func TestEvidenceCitationToolHandlesItemsClosed(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchFileContentAdvertisesGroupByAndOrder(t *testing.T) {
+	t.Parallel()
+
+	var tool *ToolDefinition
+	for _, candidate := range contentTools() {
+		if candidate.Name == "search_file_content" {
+			tool = &candidate
+			break
+		}
+	}
+	if tool == nil {
+		t.Fatal("search_file_content tool is not registered")
+	}
+	schema := tool.InputSchema.(map[string]any)
+	props := schema["properties"].(map[string]any)
+	groupBy, ok := props["group_by"].(map[string]any)
+	if !ok {
+		t.Fatal("search_file_content missing group_by property")
+	}
+	if groupBy["type"] != "string" {
+		t.Errorf("group_by type = %#v, want string", groupBy["type"])
+	}
+	order, ok := props["order"].(map[string]any)
+	if !ok {
+		t.Fatal("search_file_content missing order property")
+	}
+	if order["type"] != "string" || order["default"] != "ordered" {
+		t.Errorf("order schema = %#v, want type=string default=ordered", order)
+	}
+}

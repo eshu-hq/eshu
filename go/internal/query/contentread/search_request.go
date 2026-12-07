@@ -30,7 +30,17 @@ type contentSearchRequest struct {
 	// RankCursor opens ("start") or resumes a relevance walk over the first
 	// rank.WindowSize lexical rows (#7746). Empty means offset paging.
 	RankCursor string `json:"rank_cursor,omitempty"`
+	// GroupBy aggregates matching file counts per bucket (currently "repo_id").
+	GroupBy string `json:"group_by,omitempty"`
+	// Order selects "ordered" (default key-ordered) or "unordered" (trigram fast path).
+	Order string `json:"order,omitempty"`
 }
+
+const (
+	contentSearchGroupByRepoID  = "repo_id"
+	contentSearchOrderOrdered   = "ordered"
+	contentSearchOrderUnordered = "unordered"
+)
 
 func readContentSearchRequest(r *http.Request) (contentSearchRequest, error) {
 	var req contentSearchRequest
@@ -46,6 +56,49 @@ func (req contentSearchRequest) validate() error {
 	}
 	if req.Offset > ContentSearchMaxOffset {
 		return fmt.Errorf("offset exceeds maximum of %d", ContentSearchMaxOffset)
+	}
+	return nil
+}
+
+func (req contentSearchRequest) order() string {
+	if req.Order != "" {
+		return req.Order
+	}
+	return contentSearchOrderOrdered
+}
+
+func (req contentSearchRequest) validateFileSearch() error {
+	if req.GroupBy != "" && req.GroupBy != contentSearchGroupByRepoID {
+		return errors.New(`group_by must be "repo_id"`)
+	}
+	if req.Order != "" && req.Order != contentSearchOrderOrdered && req.Order != contentSearchOrderUnordered {
+		return errors.New(`order must be "ordered" or "unordered"`)
+	}
+	if req.GroupBy == contentSearchGroupByRepoID {
+		if req.Cursor != nil {
+			return errors.New("group_by and cursor cannot be used together")
+		}
+		if req.order() == contentSearchOrderUnordered {
+			return errors.New(`group_by and order="unordered" cannot be used together`)
+		}
+	}
+	if req.order() == contentSearchOrderUnordered {
+		if req.Cursor != nil {
+			return errors.New(`order="unordered" and cursor cannot be used together`)
+		}
+		if req.Offset > 0 {
+			return errors.New(`order="unordered" and offset > 0 cannot be used together`)
+		}
+	}
+	return nil
+}
+
+func (req contentSearchRequest) validateEntitySearchOptions() error {
+	if req.GroupBy != "" {
+		return errors.New("group_by is only supported on file content search")
+	}
+	if req.Order != "" {
+		return errors.New("order is only supported on file content search")
 	}
 	return nil
 }

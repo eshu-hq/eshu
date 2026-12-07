@@ -33,6 +33,8 @@ var frozenContentSearchReadAdmission = []string{
 	"SearchFileContent func(context.Context, string, string, int) ([]querycontract.FileContent, error)",
 	"SearchFileContentAnyRepo func(context.Context, string, int) ([]querycontract.FileContent, error)",
 	"SearchFiles func(context.Context, string, []string, string, int, int) ([]querycontract.FileContent, error)",
+	"SearchFilesGrouped func(context.Context, []string, string, int, int, int) (querycontract.FileSearchGroupPage, error)",
+	"SearchFilesUnordered func(context.Context, string, int, int) (querycontract.FileSearchPage, error)",
 	"SearchFilesUnscoped func(context.Context, string, int, int, string, string, int) (querycontract.FileSearchPage, error)",
 	"SearchPHPConfigEntities func(context.Context, []string, string, *querycontract.PHPConfigCursor, int) ([]querycontract.EntityContent, error)",
 }
@@ -69,8 +71,8 @@ func contentSearchReadAdmissionMethodSet(t *testing.T, iface any) []string {
 func TestContentSearchReadAdmissionContractIsVersioned(t *testing.T) {
 	t.Parallel()
 
-	if ContentSearchReadAdmissionContractVersion != "v0" {
-		t.Errorf("ContentSearchReadAdmissionContractVersion = %q, want %q: bump it deliberately with the shape change", ContentSearchReadAdmissionContractVersion, "v0")
+	if ContentSearchReadAdmissionContractVersion != "v1" {
+		t.Errorf("ContentSearchReadAdmissionContractVersion = %q, want %q: bump it deliberately with the shape change", ContentSearchReadAdmissionContractVersion, "v1")
 	}
 	got := contentSearchReadAdmissionMethodSet(t, (*ContentSearchReadAdmission)(nil))
 	if len(got) != len(frozenContentSearchReadAdmission) {
@@ -92,8 +94,8 @@ func TestContentSearchReadAdmissionWireShapesAreSealed(t *testing.T) {
 	t.Parallel()
 
 	rt := reflect.TypeOf((*ContentSearchReadAdmission)(nil)).Elem()
-	if rt.NumMethod() != 10 {
-		t.Fatalf("ContentSearchReadAdmission has %d methods, want exactly 10: the seal forbids any wider surface", rt.NumMethod())
+	if rt.NumMethod() != 12 {
+		t.Fatalf("ContentSearchReadAdmission has %d methods, want exactly 12: the seal forbids any wider surface", rt.NumMethod())
 	}
 	for i := range rt.NumMethod() {
 		name := rt.Method(i).Name

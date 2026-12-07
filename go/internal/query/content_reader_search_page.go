@@ -93,19 +93,9 @@ func (cr *ContentReader) SearchFilesUnscoped(
 	cursorRepoID, cursorPath string,
 	budgetMS int,
 ) (querycontract.FileSearchPage, error) {
-	budget := cr.unscoped.budget
-	if budgetMS != 0 {
-		if budgetMS < int(unscoped.MinBudget.Milliseconds()) || budgetMS > int(unscoped.MaxBudget.Milliseconds()) {
-			return querycontract.FileSearchPage{}, fmt.Errorf("budget_ms must be between 100 and 10000")
-		}
-		budget = time.Duration(budgetMS) * time.Millisecond
-	}
-	searcher := &unscoped.Searcher{
-		Store:       cr.db,
-		Budget:      budget,
-		Tracer:      cr.tracer,
-		Instruments: cr.instruments,
-		Logger:      cr.unscoped.logger,
+	searcher, err := cr.resolveUnscopedSearcher(budgetMS)
+	if err != nil {
+		return querycontract.FileSearchPage{}, err
 	}
 	page, err := searcher.Search(ctx, pattern, limit, offset, querycontract.SearchCursor{
 		RepoID:       cursorRepoID,

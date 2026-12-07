@@ -183,6 +183,40 @@ type UnscopedFileSearcher interface {
 	SearchFilesUnscoped(ctx context.Context, pattern string, limit, offset int, cursorRepoID, cursorPath string, budgetMS int) (FileSearchPage, error)
 }
 
+// RepoContentMatchGroup is one repository bucket returned by a grouped
+// file-content search (group_by="repo_id").
+type RepoContentMatchGroup struct {
+	RepoID     string `json:"repo_id"`
+	RepoName   string `json:"repo_name,omitempty"`
+	MatchCount int64  `json:"match_count"`
+}
+
+// FileSearchGroupPage is one page of a grouped file-content search ordered by
+// match_count DESC, repo_id ASC. More reports whether another bucket exists
+// beyond the returned slice (via limit + 1 look-ahead). Partial is non-nil
+// when an unscoped grouped query exceeded its work budget before completing.
+type FileSearchGroupPage struct {
+	Groups               []RepoContentMatchGroup
+	More                 bool
+	Partial              *SearchPartial
+	DocumentsNotSearched int64
+}
+
+// GroupedFileSearcher is implemented by content stores that aggregate matching
+// file counts per repository (group_by="repo_id"). When repoIDs is empty the
+// query searches all repositories inside budgetMS (0 uses the default).
+type GroupedFileSearcher interface {
+	SearchFilesGrouped(ctx context.Context, repoIDs []string, pattern string, limit, offset, budgetMS int) (FileSearchGroupPage, error)
+}
+
+// UnorderedFileSearcher is implemented by content stores that run an unscoped
+// file-content search without key ordering (order="unordered"). When pattern
+// extracts a trigram it uses a bounded trigram-first query with no ORDER BY;
+// otherwise it safely falls back to the ordered bounded walk.
+type UnorderedFileSearcher interface {
+	SearchFilesUnordered(ctx context.Context, pattern string, limit, budgetMS int) (FileSearchPage, error)
+}
+
 // EntitySearchHit is one entity row of a budgeted unscoped entity search.
 // Entity carries the key-ordered row with Metadata nil; MetadataRaw is the
 // undecayed metadata JSONB, which the query layer decodes through its one
