@@ -15,19 +15,20 @@ import (
 )
 
 // TestEnqueueRefusesAnIntentWhoseWorkItemIDAnotherIntentHolds is the #11215
-// regression. reducerWorkItemID is not injective (TestReducerWorkItemIDIsNotInjective),
-// and enqueue ends in ON CONFLICT (work_item_id) DO NOTHING, so a second, different
-// intent that maps to a held id was coalesced into the first and never queued, with
-// no error. The enqueue now resolves a shortfall: a held row whose stored scope,
-// generation, domain or entity key differs from the incoming intent is a collision
-// and is refused with a typed, non-retryable error; a plain duplicate (the same
-// intent already queued) is still a benign coalesce.
+// regression for the enqueue shortfall guard. The derivation is injective
+// now (TestReducerWorkItemIDIsInjective), so the two real key shapes below
+// no longer collide; the guard stays at full strength for any row that
+// nevertheless holds the incoming intent's derived id under a different
+// identity (a directly seeded row, version skew, or a hash collision).
+// This test stages that held row directly at the incoming id: the enqueue
+// is refused with a typed, non-retryable error; a plain duplicate (the
+// same intent already queued) is still a benign coalesce.
 func TestEnqueueRefusesAnIntentWhoseWorkItemIDAnotherIntentHolds(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, time.November, 22, 11, 0, 0, 0, time.UTC)
 	// Two real key shapes: entity keys are "<domain literal>:" + scope id, and
-	// scope ids differing only in '/' versus '_' share one work item id.
+	// scope ids differing only in '/' versus '_' shared one legacy work item id.
 	held := runtime.ReducerIntent{
 		ScopeID: "git-repository-scope:grp/sub_proj", GenerationID: "gen-1",
 		Domain: reducer.DomainWorkloadMaterialization, EntityKey: "workload_materialization:git-repository-scope:grp/sub_proj",
@@ -36,8 +37,12 @@ func TestEnqueueRefusesAnIntentWhoseWorkItemIDAnotherIntentHolds(t *testing.T) {
 		ScopeID: "git-repository-scope:grp_sub/proj", GenerationID: "gen-1",
 		Domain: reducer.DomainWorkloadMaterialization, EntityKey: "workload_materialization:git-repository-scope:grp_sub/proj",
 	}
-	if reducerWorkItemID(held) != reducerWorkItemID(incoming) {
-		t.Fatalf("test bug: the two intents must share a work item id: %q vs %q", reducerWorkItemID(held), reducerWorkItemID(incoming))
+	if legacyReducerWorkItemID(held) != legacyReducerWorkItemID(incoming) {
+		t.Fatalf("test bug: the pair must collide under the legacy derivation: %q vs %q",
+			legacyReducerWorkItemID(held), legacyReducerWorkItemID(incoming))
+	}
+	if reducerWorkItemID(held) == reducerWorkItemID(incoming) {
+		t.Fatalf("the pair must no longer collide under the new derivation: %q", reducerWorkItemID(held))
 	}
 
 	for _, tc := range []struct {
@@ -45,7 +50,9 @@ func TestEnqueueRefusesAnIntentWhoseWorkItemIDAnotherIntentHolds(t *testing.T) {
 		stored    []any // the probe's held row, nil for none
 		wantError bool
 	}{
-		{"a different intent holds the id", []any{reducerWorkItemID(held), held.ScopeID, held.GenerationID, string(held.Domain), held.EntityKey}, true},
+		// The held row sits directly at the incoming intent's derived id
+		// but carries the other intent's stored identity.
+		{"a different intent holds the id", []any{reducerWorkItemID(incoming), held.ScopeID, held.GenerationID, string(held.Domain), held.EntityKey}, true},
 		{"nothing differs: a benign duplicate", nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

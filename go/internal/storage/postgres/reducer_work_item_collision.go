@@ -34,11 +34,12 @@ type ReducerWorkItemCollisionSample struct {
 }
 
 // ReducerWorkItemCollisionError reports that enqueue found a work item id held
-// by a different intent: reducerWorkItemID is not injective, so two intents with
-// different scope, generation, domain or entity key can map to one id, and the
-// ON CONFLICT (work_item_id) DO NOTHING coalesce would have dropped the second
-// with no error (#11215). The enqueue is refused. It is not retryable: the id is
-// a pure function of the intent, so a retry collides again.
+// by a different intent, and the ON CONFLICT (work_item_id) DO NOTHING coalesce
+// would have dropped the incoming intent with no error (#11215). The derivation
+// is injective up to its 64-bit hash suffix, so a live collision now means a
+// directly seeded row, writer version skew, or a hash collision — all refused
+// the same way. It is not retryable: the id is a pure function of the intent,
+// so a retry collides again.
 type ReducerWorkItemCollisionError struct {
 	Count   int
 	Samples []ReducerWorkItemCollisionSample
@@ -79,9 +80,14 @@ WHERE w.scope_id IS DISTINCT FROM t.scope_id
 
 // resolveEnqueueShortfall returns the rows an enqueue inserted, after refusing a
 // collision a shortfall hides: fewer rows than attempted is normally a benign
-// duplicate, but reducerWorkItemID is not injective (#11215), so a held id can
-// belong to a different intent, and coalescing that away would drop it silently.
-// A full insert runs no probe.
+// duplicate, but a held id can belong to a different intent (#11215), and
+// coalescing that away would drop it silently. A full insert runs no probe.
+//
+// Characterization (#11215, unchanged): the batch INSERT is one autocommit
+// statement, so when this guard refuses, the rows of the same batch that did
+// insert stay inserted — a partial-insert-then-error the caller retries
+// idempotently through the same ON CONFLICT DO NOTHING enqueue. The live
+// transition proof pins that surviving-row count.
 func resolveEnqueueShortfall(ctx context.Context, database db.Queryer, batch []runtime.ReducerIntent, inserted int64) (int64, error) {
 	if inserted >= int64(len(batch)) {
 		return inserted, nil

@@ -4,25 +4,40 @@
 package postgres
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
-// TestReducerWorkItemIDIsNotInjective is a characterization of the #11203
-// finding, not a statement of intent: reducerWorkItemID rewrites ':' and '/'
-// to '_' and joins the parts with '_' without escaping, so two different
-// (scope, generation, domain, entity key) tuples can map to one work_item_id.
-// enqueueReducerBatch ends in ON CONFLICT (work_item_id) DO NOTHING, so the
-// second intent of a colliding pair is coalesced into the first and never
-// queued, with no error and no counter. Reaching it needs equal scope,
-// generation, and domain plus entity keys that differ only in ':', '/', or '_'
-// placement (for example GitLab group paths "grp/sub_proj" and "grp_sub/proj").
-//
-// Tracked in #11215. When the id is made injective, invert these assertions
-// and delete this comment: the want-equal rows become want-distinct.
-func TestReducerWorkItemIDIsNotInjective(t *testing.T) {
+// legacyReducerWorkItemID reproduces the pre-#11215 derivation for tests that
+// seed a row under the id an older binary wrote. Production code must never
+// call it: it rewrites ':' and '/' to '_' and joins with '_' without
+// escaping, so distinct tuples collide on one work_item_id.
+func legacyReducerWorkItemID(intent runtime.ReducerIntent) string {
+	parts := []string{intent.ScopeID, intent.GenerationID, string(intent.Domain), intent.EntityKey}
+	sanitized := make([]string, 0, len(parts))
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		part = strings.ReplaceAll(part, ":", "_")
+		part = strings.ReplaceAll(part, "/", "_")
+		sanitized = append(sanitized, part)
+	}
+	return "reducer_" + strings.Join(sanitized, "_")
+}
+
+// TestReducerWorkItemIDIsInjective is the #11215 regression: every pair
+// below shared one work_item_id under the legacy sanitized join, so the
+// second intent was coalesced away by ON CONFLICT DO NOTHING. The derived
+// id now appends a length-framed hash of the raw tuple, so distinct
+// (scope, generation, domain, entity key) tuples get distinct ids while
+// the readable sanitized form stays as the prefix.
+func TestReducerWorkItemIDIsInjective(t *testing.T) {
 	t.Parallel()
 
 	intent := func(scope, generation, entityKey string) runtime.ReducerIntent {
@@ -33,24 +48,94 @@ func TestReducerWorkItemIDIsNotInjective(t *testing.T) {
 			EntityKey:    entityKey,
 		}
 	}
+	advisory := func(entityKey string) runtime.ReducerIntent {
+		return runtime.ReducerIntent{
+			ScopeID:      AdvisoryGroupsSyntheticScope,
+			GenerationID: AdvisoryGroupsSyntheticGenesis,
+			Domain:       reducercontract.DomainAdvisoryGroupProjection,
+			EntityKey:    entityKey,
+		}
+	}
 	cases := []struct {
 		name string
 		a, b runtime.ReducerIntent
 	}{
 		{"colon versus slash in the entity key", intent("s", "g", "repo:a/b"), intent("s", "g", "repo:a:b")},
 		{"slash versus underscore in the entity key", intent("s", "g", "grp/sub_proj"), intent("s", "g", "grp_sub/proj")},
+		{"a:b versus a/b versus a_b: colon pair", intent("s", "g", "a:b"), intent("s", "g", "a/b")},
+		{"a:b versus a/b versus a_b: slash pair", intent("s", "g", "a/b"), intent("s", "g", "a_b")},
+		{"a:b versus a/b versus a_b: underscore pair", intent("s", "g", "a:b"), intent("s", "g", "a_b")},
 		{"underscore moves across the scope and generation boundary", intent("s_1", "g", "e"), intent("s", "1_g", "e")},
+		{"advisory synthetic slot, group colon versus slash", advisory("advisory_group:GHSA:a/b"), advisory("advisory_group:GHSA:a:b")},
+		{"advisory synthetic slot, group slash versus underscore", advisory("advisory_group:grp/sub_proj"), advisory("advisory_group:grp_sub/proj")},
+		{"payload-style entity keys", intent("git-repository-scope:grp/sub_proj", "gen-1", "workload_materialization:git-repository-scope:grp/sub_proj"), intent("git-repository-scope:grp_sub/proj", "gen-1", "workload_materialization:git-repository-scope:grp_sub/proj")},
+		{"empty entity key boundary shift", runtime.ReducerIntent{ScopeID: "s_g", GenerationID: "d", Domain: reducercontract.Domain("x")}, runtime.ReducerIntent{ScopeID: "s", GenerationID: "g", Domain: reducercontract.Domain("d"), EntityKey: "x"}},
+		{"empty entity key versus domain-suffix entity key", intent("s", "g", ""), intent("s", "g_"+string(reducer.DomainWorkloadMaterialization), "")},
+		{"surrounding spaces are raw tuple bytes", intent(" s", "g", "e"), intent("s", "g", "e")},
+		{"trailing space in entity key is a raw tuple byte", intent("s", "g", "e "), intent("s", "g", "e")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if tc.a.ScopeID == tc.b.ScopeID && tc.a.GenerationID == tc.b.GenerationID && tc.a.EntityKey == tc.b.EntityKey {
+			if tc.a.ScopeID == tc.b.ScopeID && tc.a.GenerationID == tc.b.GenerationID &&
+				tc.a.Domain == tc.b.Domain && tc.a.EntityKey == tc.b.EntityKey {
 				t.Fatalf("test bug: the two intents are identical")
 			}
 			idA, idB := reducerWorkItemID(tc.a), reducerWorkItemID(tc.b)
-			if idA != idB {
-				t.Fatalf("reducerWorkItemID distinct = %q vs %q; the id became injective, invert this test", idA, idB)
+			if idA == idB {
+				t.Fatalf("reducerWorkItemID collides: both %q for %+v vs %+v", idA, tc.a, tc.b)
 			}
 		})
+	}
+}
+
+// TestReducerWorkItemIDKeepsReadablePrefixWithHashSuffix pins the #11215
+// arbiter-C shape: the legacy sanitized readable form, then "_", then the
+// first 16 lowercase hex chars of SHA-256. Operators keep grep-able ids;
+// identity rides the suffix.
+func TestReducerWorkItemIDKeepsReadablePrefixWithHashSuffix(t *testing.T) {
+	t.Parallel()
+
+	intent := runtime.ReducerIntent{
+		ScopeID:      "git-repository-scope:grp/sub_proj",
+		GenerationID: "gen-1",
+		Domain:       reducer.DomainWorkloadMaterialization,
+		EntityKey:    "workload_materialization:git-repository-scope:grp/sub_proj",
+	}
+	id := reducerWorkItemID(intent)
+	prefix := legacyReducerWorkItemID(intent) + "_"
+	if !strings.HasPrefix(id, prefix) {
+		t.Fatalf("id = %q, want readable prefix %q", id, prefix)
+	}
+	suffix := strings.TrimPrefix(id, prefix)
+	if len(suffix) != 16 {
+		t.Fatalf("hash suffix = %q (len %d), want 16 hex chars", suffix, len(suffix))
+	}
+	for _, r := range suffix {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			t.Fatalf("hash suffix %q contains non-lowercase-hex %q", suffix, r)
+		}
+	}
+	if strings.ContainsAny(id, ":/") {
+		t.Fatalf("id contains unsanitized chars: %q", id)
+	}
+	// Determinism: the same raw tuple always derives the same id.
+	if again := reducerWorkItemID(intent); again != id {
+		t.Fatalf("id not deterministic: %q vs %q", id, again)
+	}
+}
+
+// BenchmarkReducerWorkItemID prices the #11215 suffix: one SHA-256 over a
+// length-framed tuple per derivation, on the enqueue hot path.
+func BenchmarkReducerWorkItemID(b *testing.B) {
+	intent := runtime.ReducerIntent{
+		ScopeID:      "git-repository-scope:grp/sub_proj",
+		GenerationID: "gen-1",
+		Domain:       reducer.DomainWorkloadMaterialization,
+		EntityKey:    "workload_materialization:git-repository-scope:grp/sub_proj",
+	}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = reducerWorkItemID(intent)
 	}
 }

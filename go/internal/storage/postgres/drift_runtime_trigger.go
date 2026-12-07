@@ -454,15 +454,24 @@ func sortAndDedupeRepoReopenIntents(intents []runtime.ReducerIntent) ([]string, 
 	if len(intents) == 0 {
 		return nil, nil
 	}
-	sorted := append([]runtime.ReducerIntent(nil), intents...)
-	sort.Slice(sorted, func(i, j int) bool { return reducerWorkItemID(sorted[i]) < reducerWorkItemID(sorted[j]) })
+	// Precompute each work item id once (#11215): deriving inside the sort
+	// comparator would pay one SHA-256 per comparison (O(n log n) hashes)
+	// instead of one per intent.
+	type intentWithID struct {
+		id     string
+		intent runtime.ReducerIntent
+	}
+	sorted := make([]intentWithID, len(intents))
+	for i, intent := range intents {
+		sorted[i] = intentWithID{id: reducerWorkItemID(intent), intent: intent}
+	}
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].id < sorted[j].id })
 	ids := make([]string, 0, len(sorted))
 	deduped := make([]runtime.ReducerIntent, 0, len(sorted))
-	for _, intent := range sorted {
-		id := reducerWorkItemID(intent)
-		if len(ids) == 0 || ids[len(ids)-1] != id {
-			ids = append(ids, id)
-			deduped = append(deduped, intent)
+	for _, entry := range sorted {
+		if len(ids) == 0 || ids[len(ids)-1] != entry.id {
+			ids = append(ids, entry.id)
+			deduped = append(deduped, entry.intent)
 		}
 	}
 	return ids, deduped

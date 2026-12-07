@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11213 and #11215 disposable PostgreSQL 18 proofs: the reducer single-row, batch and versioned fact statements never rewrite a row another scope holds and report it as a typed non-retryable owner conflict with the stored scope, while an own-scope re-save with a newer generation still lands (no generation leg) and a fenced-out stale write is not a conflict; two writers racing one new fact id from two scopes in both orders leave one owner and one typed conflict with no deadlock; enqueue refuses a reducer intent whose non-injective work item id another intent holds while a plain duplicate stays a benign coalesce; reuses the #7978 bootstrapped proof schema; wall time logged not gated
+//eshu:readiness:reason #11213 and #11215 disposable PostgreSQL 18 proofs: the reducer single-row, batch and versioned fact statements never rewrite a row another scope holds and report it as a typed non-retryable owner conflict with the stored scope, while an own-scope re-save with a newer generation still lands (no generation leg) and a fenced-out stale write is not a conflict; two writers racing one new fact id from two scopes in both orders leave one owner and one typed conflict with no deadlock; enqueue refuses a reducer intent whose derived work item id a different intent holds (directly seeded row) while a plain duplicate stays a benign coalesce; reuses the #7978 bootstrapped proof schema; wall time logged not gated
 //eshu:readiness:env ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN
 
 import (
@@ -184,11 +184,14 @@ func TestReducerFactOwnerRaceTwoScopesLive(t *testing.T) {
 	}
 }
 
-// TestEnqueueRefusesAForeignIntentWorkItemIDLive is the live proof for #11215
-// on the real queue: two intents whose scope ids differ only in '/' versus '_'
-// share one work item id. The second enqueue is refused with the typed error and
-// the first row is untouched; enqueuing the first intent again is a benign
-// coalesce, not an error.
+// TestEnqueueRefusesAForeignIntentWorkItemIDLive is the live proof for the
+// #11215 shortfall guard on the real queue. The two intents below shared
+// one legacy work item id (scope ids differing only in '/' versus '_');
+// under the injective derivation they no longer collide, so this proof
+// seeds the held row directly at the incoming intent's derived id carrying
+// the other intent's identity. The enqueue is refused with the typed error
+// and the seeded row is untouched; a plain duplicate enqueue stays a
+// benign coalesce, not an error.
 func TestEnqueueRefusesAForeignIntentWorkItemIDLive(t *testing.T) {
 	p := openReprojectProof(t)
 	ctx := context.Background()
@@ -200,27 +203,40 @@ func TestEnqueueRefusesAForeignIntentWorkItemIDLive(t *testing.T) {
 	incoming := held
 	incoming.ScopeID = "git-repository-scope:grp_sub/proj"
 	incoming.EntityKey = "workload_materialization:git-repository-scope:grp_sub/proj"
-	if reducerWorkItemID(held) != reducerWorkItemID(incoming) {
-		t.Fatalf("test bug: the intents must share a work item id")
+	if legacyReducerWorkItemID(held) != legacyReducerWorkItemID(incoming) {
+		t.Fatalf("test bug: the intents must share a legacy work item id")
+	}
+	if reducerWorkItemID(held) == reducerWorkItemID(incoming) {
+		t.Fatalf("test bug: the intents must not share a derived work item id")
 	}
 	seedUnchangedSkipScope(t, ctx, p.db, held.ScopeID, held.GenerationID, now)
 	seedUnchangedSkipScope(t, ctx, p.db, incoming.ScopeID, "gen-q2", now)
 	incoming.GenerationID = held.GenerationID
 
-	queue := NewReducerQueue(SQLDB{DB: p.db}, "owner-proof", time.Minute)
-	if result, err := queue.Enqueue(ctx, []runtime.ReducerIntent{held}); err != nil || result.Count != 1 {
-		t.Fatalf("first enqueue = %+v, %v, want one inserted", result, err)
+	heldAtIncomingID := reducerWorkItemID(incoming)
+	conflictDomain, conflictKey := reducerConflictDomainKey(held)
+	if _, err := p.db.ExecContext(ctx, `
+INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, conflict_domain, conflict_key,
+  status, attempt_count, payload, created_at, updated_at)
+VALUES ($1, $2, $3, 'reducer', $4, $5, $6, 'pending', 0,
+  jsonb_build_object('entity_key', $7::text, 'reason', 'proof', 'source_system', 'git'), $8, $8)`,
+		heldAtIncomingID, held.ScopeID, held.GenerationID, string(held.Domain), conflictDomain, conflictKey, held.EntityKey, now); err != nil {
+		t.Fatalf("seed held row at incoming id: %v", err)
 	}
-	before := p.queryString(`SELECT row_to_json(w)::text FROM fact_work_items w WHERE work_item_id = $1`, reducerWorkItemID(held))
+	before := p.queryString(`SELECT row_to_json(w)::text FROM fact_work_items w WHERE work_item_id = $1`, heldAtIncomingID)
 
+	queue := NewReducerQueue(SQLDB{DB: p.db}, "owner-proof", time.Minute)
 	_, err := queue.Enqueue(ctx, []runtime.ReducerIntent{incoming})
 	var collision *ReducerWorkItemCollisionError
 	if !errors.As(err, &collision) || collision.Count != 1 || collision.Samples[0].StoredScopeID != held.ScopeID ||
 		collision.Samples[0].IncomingScopeID != incoming.ScopeID || collision.Retryable() {
 		t.Fatalf("colliding enqueue error = %v, want one non-retryable collision held by %q", err, held.ScopeID)
 	}
-	if got := p.queryString(`SELECT row_to_json(w)::text FROM fact_work_items w WHERE work_item_id = $1`, reducerWorkItemID(held)); got != before {
+	if got := p.queryString(`SELECT row_to_json(w)::text FROM fact_work_items w WHERE work_item_id = $1`, heldAtIncomingID); got != before {
 		t.Fatalf("the queued row changed:\n before %s\n after  %s", before, got)
+	}
+	if result, err := queue.Enqueue(ctx, []runtime.ReducerIntent{held}); err != nil || result.Count != 1 {
+		t.Fatalf("held enqueue at its own derived id = %+v, %v, want one inserted", result, err)
 	}
 	if result, err := queue.Enqueue(ctx, []runtime.ReducerIntent{held}); err != nil || result.Count != 0 {
 		t.Fatalf("duplicate enqueue = %+v, %v, want a benign zero-count coalesce", result, err)

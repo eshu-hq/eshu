@@ -30,6 +30,12 @@ func TestReducerWorkItemIDDeterministic(t *testing.T) {
 	if !strings.HasPrefix(id1, "reducer_") {
 		t.Fatalf("expected prefix 'reducer_', got %q", id1)
 	}
+	// #11215: the readable legacy form stays, terminated by "_" plus the
+	// 16-hex hash suffix over the raw tuple.
+	wantPrefix := legacyReducerWorkItemID(intent) + "_"
+	if !strings.HasPrefix(id1, wantPrefix) || len(id1) != len(wantPrefix)+16 {
+		t.Fatalf("ID = %q, want %q plus 16 hex chars", id1, wantPrefix)
+	}
 }
 
 func TestReducerWorkItemIDSanitizesSpecialChars(t *testing.T) {

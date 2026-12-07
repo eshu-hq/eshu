@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -221,16 +222,18 @@ func TestRequeueReasonWritersStampReasonLive(t *testing.T) {
 	t.Run("cross-scope schedule and ack-trigger conversion", func(t *testing.T) {
 		seedRequeueScope(t, f, "scope-cross", "gen-cross", now)
 		// The stable work-item identity reducerWorkItemID derives from the
-		// scope-generation-domain-entity triple; seeding the succeeded row
-		// under it makes the schedule UPDATE match instead of enqueueing.
-		f.row(t, reopenStampRow{id: "reducer_scope-cross_gen-cross_workload_materialization_entity-cross", scopeID: "scope-cross", generationID: "gen-cross", stage: "reducer", domain: string(reducer.DomainWorkloadMaterialization), status: "succeeded"})
+		// scope-generation-domain-entity tuple (#11215: readable form plus
+		// hash suffix); seeding the succeeded row under it makes the
+		// schedule UPDATE match instead of enqueueing.
+		crossID := reducerWorkItemID(runtime.ReducerIntent{ScopeID: "scope-cross", GenerationID: "gen-cross", Domain: reducer.DomainWorkloadMaterialization, EntityKey: "entity-cross"})
+		f.row(t, reopenStampRow{id: crossID, scopeID: "scope-cross", generationID: "gen-cross", stage: "reducer", domain: string(reducer.DomainWorkloadMaterialization), status: "succeeded"})
 
 		queue := newQueue()
 		outcome, err := queue.ReplayWorkloadMaterializationOutcome(ctx, "scope-cross", "gen-cross", "entity-cross")
 		if err != nil || outcome != reducer.WorkloadMaterializationReplayScheduled {
 			t.Fatalf("ReplayWorkloadMaterializationOutcome() = (%q, %v), want (scheduled, nil)", outcome, err)
 		}
-		assertRequeueReason(t, database, ctx, "reducer_scope-cross_gen-cross_workload_materialization_entity-cross", strptr("cross_scope_replay"))
+		assertRequeueReason(t, database, ctx, crossID, strptr("cross_scope_replay"))
 
 		// Flag a claimed row for replay, then ACK it: the trigger converts
 		// the succeeded ACK back to pending with the same reason, and no
@@ -297,7 +300,7 @@ func TestRequeueReasonWritersStampReasonLive(t *testing.T) {
 
 		seedRequeueScope(t, f, "scope-fence", "gen-fence", now)
 		seedFenced := func(entity, status, storedFence string) string {
-			id := "reducer_scope-fence_gen-fence_workload_materialization_" + entity
+			id := reducerWorkItemID(runtime.ReducerIntent{ScopeID: "scope-fence", GenerationID: "gen-fence", Domain: reducer.DomainWorkloadMaterialization, EntityKey: entity})
 			f.row(t, reopenStampRow{id: id, scopeID: "scope-fence", generationID: "gen-fence", stage: "reducer", domain: string(reducer.DomainWorkloadMaterialization), status: status})
 			f.exec(t, `UPDATE fact_work_items SET payload = jsonb_set(payload, '{repo_dependency_readiness_fence}', to_jsonb($2::text), TRUE) WHERE work_item_id = $1`, id, storedFence)
 			return id
@@ -373,7 +376,7 @@ func TestRequeueReasonWritersStampReasonLive(t *testing.T) {
 
 		seedRequeueScope(t, f, "scope-digest", "gen-digest", now)
 		seedDigested := func(scopeID, genID, entity, status, storedDigest string) string {
-			id := "reducer_" + scopeID + "_" + genID + "_workload_materialization_" + entity
+			id := reducerWorkItemID(runtime.ReducerIntent{ScopeID: scopeID, GenerationID: genID, Domain: reducer.DomainWorkloadMaterialization, EntityKey: entity})
 			f.row(t, reopenStampRow{id: id, scopeID: scopeID, generationID: genID, stage: "reducer", domain: string(reducer.DomainWorkloadMaterialization), status: status})
 			f.exec(t, `UPDATE fact_work_items SET payload = jsonb_set(payload, '{deployment_evidence_digest}', to_jsonb($2::text), TRUE) WHERE work_item_id = $1`, id, storedDigest)
 			return id
