@@ -9,7 +9,10 @@ package gomodules
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -74,9 +77,22 @@ VALUES ($1, $2, $3, 'reducer_supply_chain_impact_finding', $1, 'reducer', $1, no
 	if itemStatus == "" {
 		return ""
 	}
+	// Mirror the queue's minted id (#11215: sanitized readable form plus
+	// "_" and 16 hex of SHA-256 over the length-prefixed raw tuple).
+	parts := []string{holderScopeID, generationID, "supply_chain_impact", "supply_chain_impact:" + holderScopeID}
 	clean := strings.NewReplacer(":", "_", "/", "_")
-	itemID := "reducer_" + clean.Replace(holderScopeID) + "_" + clean.Replace(generationID) +
-		"_supply_chain_impact_" + clean.Replace("supply_chain_impact:"+holderScopeID)
+	readable := make([]string, 0, len(parts))
+	hash := sha256.New()
+	var frame [8]byte
+	for _, part := range parts {
+		if strings.TrimSpace(part) != "" {
+			readable = append(readable, clean.Replace(strings.TrimSpace(part)))
+		}
+		binary.BigEndian.PutUint64(frame[:], uint64(len(part)))
+		_, _ = hash.Write(frame[:])
+		_, _ = hash.Write([]byte(part))
+	}
+	itemID := "reducer_" + strings.Join(readable, "_") + "_" + hex.EncodeToString(hash.Sum(nil))[:16]
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, conflict_domain, conflict_key,
     status, attempt_count, payload, created_at, updated_at)

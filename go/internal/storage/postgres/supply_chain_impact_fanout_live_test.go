@@ -5,7 +5,10 @@ package postgres_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/binary"
+	"encoding/hex"
 	"fmt"
 	"reflect"
 	"sort"
@@ -145,15 +148,28 @@ VALUES ($1, $2, 'synthetic', $3, $3, 'active', $3, '{}'::jsonb)`, fanOutGen(scop
 	}
 }
 
-// fanOutItemID mirrors the queue's stable work-item identity
-// (scope, generation, domain, entity key with ":" and "/" replaced by "_"), so a
-// seeded item and the one the enqueue path would create collide the way a real
-// one does.
+// fanOutItemID mirrors the queue's stable work-item identity (#11215:
+// scope, generation, domain, entity key with ":" and "/" replaced by "_",
+// plus "_" and the first 16 hex chars of SHA-256 over the length-prefixed
+// raw tuple), so a seeded item and the one the enqueue path would create
+// collide the way a real one does.
 func fanOutItemID(scope, generation string) string {
-	clean := func(part string) string { return strings.NewReplacer(":", "_", "/", "_").Replace(part) }
-	return "reducer_" + strings.Join([]string{
-		clean(scope), clean(generation), "supply_chain_impact", clean("supply_chain_impact:" + scope),
-	}, "_")
+	parts := []string{scope, generation, "supply_chain_impact", "supply_chain_impact:" + scope}
+	clean := func(part string) string {
+		return strings.NewReplacer(":", "_", "/", "_").Replace(strings.TrimSpace(part))
+	}
+	readable := make([]string, 0, len(parts))
+	hash := sha256.New()
+	var frame [8]byte
+	for _, part := range parts {
+		if strings.TrimSpace(part) != "" {
+			readable = append(readable, clean(part))
+		}
+		binary.BigEndian.PutUint64(frame[:], uint64(len(part)))
+		_, _ = hash.Write(frame[:])
+		_, _ = hash.Write([]byte(part))
+	}
+	return "reducer_" + strings.Join(readable, "_") + "_" + hex.EncodeToString(hash.Sum(nil))[:16]
 }
 
 // fanOutSeedItem inserts a pending supply_chain_impact item and returns its id.

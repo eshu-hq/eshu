@@ -21,7 +21,7 @@
 // keys, and partial-failure behavior documented on each helper; queue and
 // status writes are retry-safe by design and must stay that way. ReducerQueue
 // lifecycle methods and helper methods are split across sibling files, but
-// share the same lease, retry, and scan contract. ClaimBatch fences its bounded
+// share the same lease, retry, and scan contract. Reducer work item ids end with "_" plus 16 hex of SHA-256 over the length-framed raw (scope, generation, domain, entity key) tuple (#11215), so distinct tuples never coalesce onto one id; legacy unsuffixed rows drain by their stored id. ClaimBatch fences its bounded
 // locked set with a deterministic non-blocking per-conflict-key advisory lock
 // (locked_fenced) before UPDATE so concurrent lanes sharing conflict keys never
 // cycle on fact_work_items_reducer_live_lease_uniq (40P01), while Claim and

@@ -62,7 +62,7 @@ tests:
   - file: go/internal/storage/postgres/reducer_fact_owner_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#11213 and #11215 disposable PostgreSQL 18 proofs: the reducer single-row, batch and versioned fact statements never rewrite a row another scope holds and report it as a typed non-retryable owner conflict with the stored scope, while an own-scope re-save with a newer generation still lands (no generation leg) and a fenced-out stale write is not a conflict; two writers racing one new fact id from two scopes in both orders leave one owner and one typed conflict with no deadlock; enqueue refuses a reducer intent whose non-injective work item id another intent holds while a plain duplicate stays a benign coalesce; reuses the #7978 bootstrapped proof schema; wall time logged not gated"
+    reason: "#11213 and #11215 disposable PostgreSQL 18 proofs: the reducer single-row, batch and versioned fact statements never rewrite a row another scope holds and report it as a typed non-retryable owner conflict with the stored scope, while an own-scope re-save with a newer generation still lands (no generation leg) and a fenced-out stale write is not a conflict; two writers racing one new fact id from two scopes in both orders leave one owner and one typed conflict with no deadlock; enqueue refuses a reducer intent whose derived work item id a different intent holds (directly seeded row) while a plain duplicate stays a benign coalesce; reuses the #7978 bootstrapped proof schema; wall time logged not gated"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_fact_owner_plan_live_test.go
     tag: ~
@@ -323,6 +323,11 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#10876 winners-watermark wake proofs: a keyed winners tick reopens advisory waits parked on the watermark without the audit running, and an audit-reopened wait converges through the next tick with its bound covered instead of stranding at the drain deadline; disposable database per test, about 60 s locally; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_work_item_id_transition_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11215 disposable PostgreSQL proof of the injective reducer work item id transition: a pending row seeded under the legacy sanitized id still claims and acks terminal under the new binary, the same intent enqueued while its legacy twin is pending admits a second row and both drain terminal with none stuck, eight concurrent claimers racing a legacy and new twin pair from one barrier never hold both twins at once (exactly one live lease per burst on the shared conflict key, both twins terminal after the second burst), a workload replay that misses a succeeded legacy row enqueues fresh under the new id and that row drains while the legacy row stays succeeded, and a refused colliding batch leaves its already-inserted sibling row in place (partial-insert-then-error characterized, not worsened); isolated proof schema with exact row counts; wall time logged not gated"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/relationship_activation_wake_live_test.go
     tag: ~

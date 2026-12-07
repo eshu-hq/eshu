@@ -5,6 +5,9 @@ package postgres
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -282,6 +285,24 @@ func (q ReducerQueue) failIntent(
 	return nil
 }
 
+// reducerWorkItemID derives the durable fact_work_items primary key for a
+// reducer intent (#11215, arbiter verdict C). The readable head is the
+// legacy sanitized join (trimmed, ':'/'/' rewritten to '_', empty parts
+// skipped) so operator grep over work_item_id keeps working. That join is
+// not injective, so identity rides the appended suffix: "_" plus the first
+// 16 hex chars of SHA-256 over the length-prefixed raw tuple
+// (ScopeID, GenerationID, Domain, EntityKey) exactly as passed — no trim,
+// no skip, length framing instead of separators, so no boundary shift or
+// separator rewrite can merge two tuples. One SHA-256 per derivation, no
+// extra query; the conflict domain of the row is unchanged.
+//
+// Transition: rows an older binary enqueued keep their legacy id. Claim,
+// heartbeat, ack, and fail address rows by the stored id, so those rows
+// drain untouched. Every lookup that re-derives an id (enqueue coalesce,
+// replay scheduling, digest/fence replay, advisory retouch, drift reopen)
+// misses a legacy twin and falls through to a fresh enqueue under the new
+// id, so a still-pending legacy row and its new twin can both run once
+// (lease fencing on the conflict domain keeps them from overlapping).
 func reducerWorkItemID(intent runtime.ReducerIntent) string {
 	parts := []string{
 		intent.ScopeID,
@@ -299,7 +320,21 @@ func reducerWorkItemID(intent runtime.ReducerIntent) string {
 		part = strings.ReplaceAll(part, "/", "_")
 		sanitized = append(sanitized, part)
 	}
-	return "reducer_" + strings.Join(sanitized, "_")
+	return "reducer_" + strings.Join(sanitized, "_") + "_" + reducerWorkItemIDHashSuffix(parts)
+}
+
+// reducerWorkItemIDHashSuffix returns the first 16 hex chars of SHA-256
+// over the raw tuple parts, each framed as an 8-byte big-endian length
+// followed by its exact bytes.
+func reducerWorkItemIDHashSuffix(parts []string) string {
+	hash := sha256.New()
+	var frame [8]byte
+	for _, part := range parts {
+		binary.BigEndian.PutUint64(frame[:], uint64(len(part)))
+		_, _ = hash.Write(frame[:])
+		_, _ = hash.Write([]byte(part))
+	}
+	return hex.EncodeToString(hash.Sum(nil))[:16]
 }
 
 // reducerAckBatchSplit groups one ack batch by the ack statement each domain

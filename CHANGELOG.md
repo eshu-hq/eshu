@@ -13,6 +13,19 @@ recent shipped work grouped by feature area.
 
 - **Apilib delta-union errors use the core `{status,detail}` envelope**
   ([#11733](https://github.com/eshu-hq/eshu/issues/11733)). Non-verdict bodies, including the nil-store 503 text, now match the core route, and the scope filter trims ids at the shared check layer so padded ids no longer surface as unseen-scope skips.
+### Reducer work-item IDs distinguish punctuation-only name differences
+
+- **Readable work-item IDs gain a short hash suffix of the raw scope, generation, domain, and entity key**
+  ([#11215](https://github.com/eshu-hq/eshu/issues/11215)). Sanitizing mapped
+  `:`, `/`, and `_` to the same `_`, so names differing only in those
+  characters shared one `fact_work_items` row and the second intent was
+  coalesced away. The ID keeps its readable form and appends the first 16 hex
+  characters of the SHA-256 over the raw tuple, so distinct raw tuples
+  enqueue distinct rows up to that 64-bit hash suffix; a hash collision
+  surfaces as the existing typed collision refusal at enqueue, never as
+  silent coalescing. No migration: already-queued items keep draining under
+  their existing IDs, and a re-emitted intent may run once extra during the
+  transition window.
 
 ### Readiness dependency gap ignores central version declarations
 
