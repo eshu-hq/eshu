@@ -341,6 +341,10 @@ manifests, and 0 new third-party modules:
   `447`), adds `GET /api/v0/cloud/resources/summary`, and hydrates
   `GET /api/v0/iac/resources` with module source/version and state-resource
   kinds.
+- **Advisory-evidence detail projection (#12331):** adds
+  `detail=summary|handles|full` projection to `list_advisory_evidence`,
+  so default MCP pages stay within the response byte budget (HTTP defaults
+  to `full`).
 - **Migration ledger (`471 -> 475` rows, +4):** embeds migrations `447`–`450`
   (cloud owner-search trigram index, DNS records read model, widened
   cross-scope completion consumer index with the superseded `v2` index
