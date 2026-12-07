@@ -47,7 +47,7 @@ func openCloudResourceLiveDriver(t *testing.T) (neo4jdriver.DriverWithContext, g
 	}
 	backend, database := liveGraphBackend()
 	if backend != graph.SchemaBackendNeo4j {
-		t.Skip("CloudResource PROFILE and index-order bounds proof targets Neo4j")
+		t.Fatalf("CloudResource PROFILE and index-order bounds proof requires ESHU_LIVE_GRAPH_BACKEND=neo4j, got %q", backend)
 	}
 	driverAuth := neo4jdriver.NoAuth()
 	if user := strings.TrimSpace(os.Getenv("ESHU_NEO4J_USERNAME")); user != "" {
@@ -132,32 +132,37 @@ func TestLiveNeo4jCloudResourcePrefixBoundsAndUID(t *testing.T) {
 	repoUses := "cloud-live-repo-uses-" + nonce
 	repoForeign := "cloud-live-repo-foreign-" + nonce
 	uidPrefix := prefix3 + ":uid:" + nonce + ":"
+	runWrite := func(writeCtx context.Context, cypher string, params map[string]any) error {
+		return retryLiveWrite(writeCtx, func() error {
+			session := driver.NewSession(writeCtx, neo4jdriver.SessionConfig{
+				AccessMode:   neo4jdriver.AccessModeWrite,
+				DatabaseName: database,
+			})
+			defer func() { _ = session.Close(context.Background()) }()
+			res, err := session.Run(writeCtx, cypher, params)
+			if err != nil {
+				return err
+			}
+			_, err = res.Consume(writeCtx)
+			return err
+		})
+	}
 	cleanup := func() {
 		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cleanCancel()
-		session := driver.NewSession(cleanCtx, neo4jdriver.SessionConfig{
-			AccessMode:   neo4jdriver.AccessModeWrite,
-			DatabaseName: database,
-		})
-		defer func() { _ = session.Close(context.Background()) }()
-		_, _ = session.Run(cleanCtx, "MATCH (n:CloudResource) WHERE n.uid STARTS WITH $p DETACH DELETE n", map[string]any{"p": uidPrefix})
-		_, _ = session.Run(cleanCtx, "MATCH (w:WorkloadInstance) WHERE w.id STARTS WITH $p DETACH DELETE w", map[string]any{"p": "wi-cloud-live-" + nonce})
+		if err := runWrite(cleanCtx, "MATCH (n:CloudResource) WHERE n.uid STARTS WITH $p DETACH DELETE n", map[string]any{"p": uidPrefix}); err != nil {
+			t.Errorf("cleanup CloudResource nodes (%s): %v", uidPrefix, err)
+		}
+		if err := runWrite(cleanCtx, "MATCH (w:WorkloadInstance) WHERE w.id STARTS WITH $p DETACH DELETE w", map[string]any{"p": "wi-cloud-live-" + nonce}); err != nil {
+			t.Errorf("cleanup WorkloadInstance nodes (%s): %v", nonce, err)
+		}
 	}
 	cleanup()
 	t.Cleanup(cleanup)
 
 	seedWrite := func(cypher string, params map[string]any) {
-		session := driver.NewSession(ctx, neo4jdriver.SessionConfig{
-			AccessMode:   neo4jdriver.AccessModeWrite,
-			DatabaseName: database,
-		})
-		defer func() { _ = session.Close(context.Background()) }()
-		res, err := session.Run(ctx, cypher, params)
-		if err != nil {
+		if err := runWrite(ctx, cypher, params); err != nil {
 			t.Fatalf("seed write %s: %v", cypher, err)
-		}
-		if _, err := res.Consume(ctx); err != nil {
-			t.Fatalf("consume seed write: %v", err)
 		}
 	}
 
