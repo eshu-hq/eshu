@@ -89,6 +89,7 @@ func backendConfigLocalCandidate(
 		Source:           DiscoveryCandidateSourceGraph,
 		RepoID:           strings.TrimSpace(repoID),
 		LocatorDefaulted: defaulted,
+		BackendUID:       terraformBackendUID(repoID, repoLocalPath, backend),
 	}, true
 }
 

@@ -9,6 +9,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // TestOpenIngesterCanonicalWriterSourceWiresTerraformStateResolvers is the
@@ -51,12 +54,36 @@ func TestOpenIngesterCanonicalWriterSourceWiresTerraformStateResolvers(t *testin
 	source := readOwnPackageSource(t, "wiring_canonical_writer_open.go")
 	for _, call := range []string{
 		".WithTerraformStateOwnershipResolver(",
+		"ingesterTerraformStateOwnershipResolver{",
 		".WithTerraformStateConfigMatchResolver(",
 		".WithKustomizeOverlayResolver(",
 	} {
 		if !strings.Contains(source, call) {
 			t.Errorf("openIngesterCanonicalWriter source missing %s wiring call", call)
 		}
+	}
+}
+
+// TestDecorateIngesterCanonicalWriterWiresTerraformStateResolvers drives the
+// ingester's real canonical-writer decoration path hermetically and proves it
+// attaches both MATCHES_STATE resolvers, backend ownership resolution for
+// TRACKS_STATE, and the Kustomize overlay resolver.
+func TestDecorateIngesterCanonicalWriterWiresTerraformStateResolvers(t *testing.T) {
+	t.Parallel()
+
+	base := sourcecypher.NewCanonicalNodeWriter(&infraSearchKeyRecorder{}, 500, nil)
+	writer := decorateIngesterCanonicalWriter(base, nil, nil, "", nil, postgres.SQLDB{}, nil)
+
+	ownershipWired, configMatchWired := writer.TerraformStateResolversConfigured()
+	if !ownershipWired || !configMatchWired {
+		t.Fatalf("TerraformStateResolversConfigured() = (%v, %v), want (true, true)", ownershipWired, configMatchWired)
+	}
+	if !writer.TerraformStateBackendOwnershipConfigured() {
+		t.Fatal("decorateIngesterCanonicalWriter() wired a TerraformStateOwnershipResolver without ResolveOwningBackend; " +
+			"TRACKS_STATE edges will never be written by the deployed ingester")
+	}
+	if !writer.KustomizeOverlayResolverConfigured() {
+		t.Fatal("decorateIngesterCanonicalWriter() left KustomizeOverlayResolver nil")
 	}
 }
 

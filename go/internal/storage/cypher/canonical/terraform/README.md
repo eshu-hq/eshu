@@ -3,7 +3,10 @@
 ## Purpose
 
 This package builds Terraform state graph rows and statement-free write parts,
-including MATCHES_STATE resolution and Terraform resource attribute promotion.
+including broadened `MATCHES_STATE` resolution (`exact_address` and
+`resolved_module_address`, failing closed when candidate count != 1),
+`TRACKS_STATE` (`(:TerraformBackend)-[:TRACKS_STATE]->(:TerraformStateResource)`)
+projection and scoped retraction, and Terraform resource attribute promotion.
 
 ## Ownership boundary
 
@@ -15,27 +18,45 @@ wrapping, the writer API, and canonical phase dispatch.
 
 - `BuildTerraformStateStatements` — build the ordered parts for one materialization
 - `Part` — statement-free Cypher plus parameters and execution flags
-- `TerraformStateOwnershipResolver` and `TerraformStateConfigMatchResolver` — resolver ports (`ResolveTerraformStateOwnership` resolves `(BackendKind, ScopeLocatorHash)` with fallback to `LocatorHash`)
+- `TerraformStateOwnershipResolver`, `TerraformStateBackendOwnershipResolver`,
+  and `TerraformStateConfigMatchResolver` — resolver ports (`ResolveTerraformStateOwnership`
+  resolves `(BackendKind, ScopeLocatorHash)` with fallback to `LocatorHash` and populates
+  `OwningBackendUID` when the resolver implements `TerraformStateBackendOwnershipResolver`).
+- `ResolveTerraformStateMatchTarget` — normalizes state resource addresses via
+  `tfconfigstate.ResourceAddressKey` and classifies `resolution_method` as
+  `exact_address` or `resolved_module_address`.
+- `TerraformStateTracksStateEdgeParts` / `TerraformStateTracksStateEdgePartsWithSummary` /
+  `TerraformStateTracksStateEdgeRetractParts` — emit and delta-retract `TRACKS_STATE`
+  edges anchored by `TerraformBackend.uid` and `TerraformStateResource.uid`, and classify
+  skipped rows into bounded low-cardinality reasons (`ClassifyTracksStateRowSkip`,
+  `SummarizeTerraformStateTracksStateSkips`, `TracksStateSkipSummary`).
 
 See `doc.go` for the package contract.
 
 ## Dependencies
 
+- `internal/correlation/drift/tfconfigstate` — shared `ResourceAddressKey` address normalizer
 - `internal/projector/canonical` — materialization and resolver data contracts
 - `internal/storage/cypher/infra/search` — backend-neutral search-key query clause
 
 ## Telemetry
 
-None. The parent writer executes parts through its existing instrumentation.
+This leaf defines the closed `TRACKS_STATE` skip-reason vocabulary and pure
+batch summary (`TracksStateSkipSummary`); the parent `CanonicalNodeWriter`
+emits `eshu_dp_canonical_terraform_tracks_state_skipped_total{reason}` and one
+bounded batch summary log (`terraform state TRACKS_STATE edges skipped`) when
+any row is skipped, alongside its existing phase instrumentation.
 
 ## Gotchas / invariants
 
 - Preserve the order of migration, attribute removal, stale-content removal,
   upsert, resource retract, module/output upserts, then relationship retract
   before relationship upsert.
-- MATCHES_STATE relationship retractions set `Drain` so the root executor can
-  run them as standalone autocommit statements.
-- Resolver ambiguity fails closed; transient ownership failures preserve edges.
+- `MATCHES_STATE` and `TRACKS_STATE` relationship retractions set `Drain` so the root
+  executor can run them as standalone autocommit statements.
+- Config-match candidate counts != 1 (both ambiguous > 1 and absent 0/malformed) fail closed.
+- Transient ownership failures preserve existing `MATCHES_STATE` and `TRACKS_STATE` edges;
+  supersession and authoritative ownership loss retract stale edges on delta cycles.
 
 ## Related docs
 

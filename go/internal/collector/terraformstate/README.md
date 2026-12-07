@@ -80,7 +80,10 @@ leaving this package is a redacted fact, warning, identity, or bounded summary.
   matching the repository's checkout root (`BackendConfigContext.RepoLocalPath`,
   the durable `repository` fact's `local_path`); without it, no candidate is
   produced. Backend kinds Eshu does not model here (`gcs`, `azurerm`, `remote`,
-  `http`, ...) yield neither a candidate nor a warning.
+  `http`, ...) yield neither a candidate nor a warning. Candidates carry
+  `BackendUID` (read from annotated `uid` or computed via `content.CanonicalEntityID`
+  when relative path and line number are known) so downstream `TRACKS_STATE`
+  projection links the exact owning `TerraformBackend` node.
 - Git HCL parsing also emits `terragrunt_remote_states` metadata for
   Terragrunt `remote_state` blocks, including blocks resolved through nested
   `include` chains. `TerragruntRemoteStateCandidate` translates each row

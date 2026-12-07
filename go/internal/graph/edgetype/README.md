@@ -29,7 +29,7 @@ pattern), so it is genuinely a fixed, enumerable constant despite carrying the
 ## Exported surface
 
 - `EdgeType` — a string type whose value is the exact Cypher relationship type.
-- One constant per registered edge type (e.g. `DependsOn`, `Calls`, `RunsIn`).
+- One constant per registered edge type (including `MatchesState` and `TracksState`).
 - `All() []EdgeType` — defensive copy of every registered edge type.
 - `IsRegistered(string) bool` — O(1) membership check.
 

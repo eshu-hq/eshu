@@ -59,6 +59,9 @@ type DiscoveryCandidate struct {
 	// can tell an operator "resolved via explicit path" apart from "resolved
 	// via implicit default" instead of looking identical in logs.
 	LocatorDefaulted bool
+	// BackendUID identifies the canonical TerraformBackend graph node whose
+	// parsed configuration produced this state candidate, when known.
+	BackendUID string
 }
 
 // DiscoveryQuery scopes graph-backed Terraform backend fact reads.

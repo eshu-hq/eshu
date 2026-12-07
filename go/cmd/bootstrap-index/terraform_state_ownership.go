@@ -38,3 +38,12 @@ func (r bootstrapTerraformStateOwnershipResolver) ResolveOwningRepoID(
 ) (string, canonical.TerraformStateOwnershipOutcome) {
 	return canonicalwriter.ResolveOwningRepoIDOutcome(ctx, r.resolver, backendKind, locatorHash)
 }
+
+// ResolveOwningBackend implements
+// sourcecypher.TerraformStateBackendOwnershipResolver for TRACKS_STATE
+// projection.
+func (r bootstrapTerraformStateOwnershipResolver) ResolveOwningBackend(
+	ctx context.Context, backendKind, locatorHash string,
+) (string, string, canonical.TerraformStateOwnershipOutcome) {
+	return canonicalwriter.ResolveBackendOwnershipOutcome(ctx, r.resolver, backendKind, locatorHash)
+}

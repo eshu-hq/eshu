@@ -82,6 +82,11 @@ type TerraformStateResourceRow struct {
 	// (preserve any existing MATCHES_STATE edge) or authoritatively found no
 	// unique owner (retract it).
 	OwningRepoID string
+	// OwningBackendUID identifies the uniquely resolved canonical
+	// TerraformBackend node UID whose config produces the state backend, or
+	// "" when ownership is unresolved or duplicate backend blocks within the
+	// same repo share the locator key.
+	OwningBackendUID string
 	// OwnershipOutcome classifies WHY OwningRepoID is (or is not) populated
 	// this cycle -- see TerraformStateOwnershipOutcome's own doc comment for
 	// the full rationale. Populated by the SAME enrichment pass that fills
@@ -109,6 +114,12 @@ type TerraformStateResourceRow struct {
 	// config declaration, and this repository's own precedent is to record
 	// ambiguity honestly rather than force a guess.
 	ConfigMatchAmbiguous bool
+	// ConfigMatchNoCandidate is true when ResolveTerraformStateConfigMatchAmbiguity
+	// verified that 0 TerraformResource nodes match the normalized address (or the
+	// state address could not be normalized cleanly). Kept distinct from
+	// ConfigMatchAmbiguous (count > 1 or resolver failure) so callers still fail
+	// closed and emit zero MATCHES_STATE edges whenever candidate count != 1.
+	ConfigMatchNoCandidate bool
 }
 
 // TerraformStateModuleRow carries one Terraform module observed in state.

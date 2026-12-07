@@ -47,8 +47,6 @@
 package tfstate
 
 import (
-	"strings"
-
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
 )
 
@@ -140,157 +138,16 @@ import (
 // spurious mismatch cannot be attributed to one of several sibling
 // instances) even though every instance shares one key here.
 //
-// Returns ("", false) when the address does not resolve to a well-formed
-// TYPE.NAME shape after stripping module prefixes and the trailing index —
-// a malformed address, an address that is only a module chain with no
-// trailing resource, or an unterminated bracket/quote anywhere in the
-// address. Callers MUST treat this as "refuse to pair," never as "pair
-// anyway."
+// Callers MUST treat ok == false as "refuse to pair," never as "pair
+// anyway." Delegates to the shared normalizer in internal/correlation/drift/tfconfigstate.
 func resourceAddressKey(address string) (string, bool) {
-	remaining := address
-	for {
-		rest, ok := strings.CutPrefix(remaining, "module.")
-		if !ok {
-			break
-		}
-		afterName, ok := skipModuleNameSegment(rest)
-		if !ok {
-			return "", false
-		}
-		remaining = afterName
-	}
-	if !hasResourceTypeNameShape(remaining) {
-		return "", false
-	}
-	stripped, ok := stripTrailingIndexSuffix(remaining)
-	if !ok {
-		return "", false
-	}
-	return stripped, true
-}
-
-// stripTrailingIndexSuffix removes a well-formed trailing "[INDEX]" bracket
-// group from `s` — the collector's own "[index:<N>]"/"[key:<hash>]" shapes,
-// or a Terraform-CLI-display shape such as `["key"]` or `[0]` — using the
-// same bracket/quote-depth tracking used elsewhere in this file rather than
-// a naive first-"[" search, since a for_each key can itself contain a
-// literal "[" character.
-//
-// Returns (s, true) UNCHANGED when `s` carries no trailing index at all (an
-// unindexed resource, or a `count`/`for_each` instance the collector
-// happens to address without a suffix — see identity.go's resourceAddress,
-// which omits the suffix for a count instance at array position 0). Also
-// returns (s, true) unchanged — deliberately not stripping — when a bracket
-// group is present but does not run cleanly to the very end of the string
-// (content after the closing "]"): that is not a shape any address builder
-// in this package emits, and guessing at a strip in that case risks
-// producing a wrong key; leaving the suffix in place instead means the
-// pairing simply will not match, the safe default.
-//
-// Returns ("", false) when the bracket/quote structure is unterminated
-// (more "[" than "]", or a quote that never closes) — refusing to guess
-// through a malformed address, per resourceAddressKey's "refuse to pair"
-// contract.
-func stripTrailingIndexSuffix(s string) (string, bool) {
-	depth := 0
-	inQuotes := false
-	openIdx := -1
-	closeIdx := -1
-	for i := 0; i < len(s); i++ {
-		switch c := s[i]; {
-		case c == '"':
-			inQuotes = !inQuotes
-		case inQuotes:
-			// Inside a quoted index key: "[" and "]" are literal key
-			// content, not bracket structure.
-		case c == '[':
-			if depth == 0 {
-				openIdx = i
-				closeIdx = -1
-			}
-			depth++
-		case c == ']':
-			depth--
-			if depth < 0 {
-				return "", false
-			}
-			if depth == 0 {
-				closeIdx = i
-			}
-		}
-	}
-	if inQuotes || depth != 0 {
-		return "", false
-	}
-	if openIdx == -1 {
-		return s, true
-	}
-	if closeIdx != len(s)-1 {
-		return s, true
-	}
-	return s[:openIdx], true
+	return tfconfigstate.ResourceAddressKey(address)
 }
 
 // StripTrailingIndexSuffix strips a well-formed trailing per-instance "[...]"
 // index suffix while preserving any module "[...]" prefixes.
 func StripTrailingIndexSuffix(address string) (string, bool) {
-	return stripTrailingIndexSuffix(address)
-}
-
-// skipModuleNameSegment consumes one module-call name — and its optional
-// bracketed index, which may itself contain "." or "]" characters inside a
-// quoted key — from the front of `rest` and returns whatever follows the
-// terminating "." found at bracket depth zero outside a quoted index.
-// Returns ("", false) when no such terminator exists: a module name that
-// consumes the rest of the address (no trailing resource), or an
-// unterminated bracket/quote. Both are malformed shapes this function
-// refuses to guess through, per resourceAddressKey's "refuse to pair"
-// contract.
-func skipModuleNameSegment(rest string) (string, bool) {
-	depth := 0
-	inQuotes := false
-	for i := 0; i < len(rest); i++ {
-		switch c := rest[i]; {
-		case c == '"':
-			inQuotes = !inQuotes
-		case inQuotes:
-			// Inside a quoted index key: "." and "]" are literal key
-			// content, not address structure.
-		case c == '[':
-			depth++
-		case c == ']':
-			depth--
-		case c == '.' && depth == 0:
-			return rest[i+1:], true
-		}
-	}
-	return "", false
-}
-
-// hasResourceTypeNameShape reports whether `remaining` looks like a
-// well-formed "TYPE.NAME[INDEX]" (or "data.TYPE.NAME[INDEX]") tail: at
-// least one "." at bracket depth zero outside a quoted index, with
-// non-empty content on both sides. It intentionally does not validate
-// content beyond that — resourceAddressKey returns `remaining` verbatim
-// once this passes, so any prefix before the first depth-zero dot (such as
-// "data.") is preserved intact rather than reinterpreted.
-func hasResourceTypeNameShape(remaining string) bool {
-	depth := 0
-	inQuotes := false
-	for i := 0; i < len(remaining); i++ {
-		switch c := remaining[i]; {
-		case c == '"':
-			inQuotes = !inQuotes
-		case inQuotes:
-		case c == '[':
-			depth++
-		case c == ']':
-			depth--
-		case c == '.' && depth == 0:
-			return i > 0 && i < len(remaining)-1
-		}
-	}
-	return false
+	return tfconfigstate.StripTrailingIndexSuffix(address)
 }
 
 // pairSpuriousModuleMismatches mirrors ModuleResolutionReason from a

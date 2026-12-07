@@ -53,6 +53,10 @@ decode failures via `Logger`. All three are optional; nil disables emission.
 - Parser-shape config fixtures are `fixtures.ConfigParserRow` /
   `fixtures.ConfigResourcesArray` (issue #8552); the remaining
   fixtures in this package's tests are tfstate-only shapes.
+- `resourceAddressKey` and `StripTrailingIndexSuffix` in `drift_evidence_pairing.go`
+  delegate to `tfconfigstate.ResourceAddressKey` and
+  `tfconfigstate.StripTrailingIndexSuffix` so Postgres drift pairing and canonical
+  `MATCHES_STATE` projection share one normalizer.
 - Do not import the parent `postgres` package: that is an import cycle.
 
 ## Related docs

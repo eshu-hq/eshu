@@ -75,6 +75,10 @@ func TestOpenBootstrapCanonicalWriterWiresTerraformStateResolversLive(t *testing
 		t.Error("openBootstrapCanonicalWriter() left the #5443 TerraformStateOwnershipResolver nil; " +
 			"MATCHES_STATE edges will never be written by the initial bootstrap index")
 	}
+	if !canonicalWriter.TerraformStateBackendOwnershipConfigured() {
+		t.Error("openBootstrapCanonicalWriter() wired a TerraformStateOwnershipResolver without ResolveOwningBackend; " +
+			"TRACKS_STATE edges will never be written by the initial bootstrap index")
+	}
 	if !configMatchWired {
 		t.Error("openBootstrapCanonicalWriter() left the #5443 TerraformStateConfigMatchResolver nil; " +
 			"ambiguous MATCHES_STATE candidates will not fail closed on the initial bootstrap index")

@@ -7,7 +7,18 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
+)
+
+const (
+	// ResolutionMethodExactAddress marks MATCHES_STATE edges whose state
+	// resource address matches the config TerraformResource name verbatim.
+	ResolutionMethodExactAddress = "exact_address"
+	// ResolutionMethodResolvedModuleAddress marks MATCHES_STATE edges resolved
+	// by stripping leading module prefixes and/or trailing count/for_each index
+	// suffixes via tfconfigstate.ResourceAddressKey.
+	ResolutionMethodResolvedModuleAddress = "resolved_module_address"
 )
 
 // TerraformStateOwnershipResolver resolves the config repository that owns a
@@ -38,6 +49,15 @@ type TerraformStateOwnershipResolver interface {
 	ResolveOwningRepoID(ctx context.Context, backendKind, locatorHash string) (repoID string, outcome canonical.TerraformStateOwnershipOutcome)
 }
 
+// TerraformStateBackendOwnershipResolver optionally extends
+// TerraformStateOwnershipResolver to return both the owning repository ID and
+// the uniquely resolved canonical TerraformBackend node UID for TRACKS_STATE
+// projection.
+type TerraformStateBackendOwnershipResolver interface {
+	TerraformStateOwnershipResolver
+	ResolveOwningBackend(ctx context.Context, backendKind, locatorHash string) (repoID string, backendUID string, outcome canonical.TerraformStateOwnershipOutcome)
+}
+
 // TerraformStateConfigMatchQuery identifies one #5443 MATCHES_STATE
 // candidate lookup: the (repo_id, name) pair a TerraformStateResource is
 // trying to match against config-declared TerraformResource nodes.
@@ -48,9 +68,9 @@ type TerraformStateConfigMatchQuery struct {
 	// OwningRepoID is the resolved config repo (row.OwningRepoID) to search
 	// within.
 	OwningRepoID string
-	// Address is the config-declared bare address (row.Address) to match by
-	// exact equality, mirroring TerraformStateMatchesConfigEdgeCypher's
-	// own anchor.
+	// Address is the normalized config-side candidate name produced by
+	// ResolveTerraformStateMatchTarget, matched against TerraformResource.name
+	// by equality, mirroring TerraformStateMatchesConfigEdgeCypher's own anchor.
 	Address string
 }
 
@@ -82,14 +102,10 @@ type TerraformStateConfigMatchResolver interface {
 	CountConfigMatchCandidates(ctx context.Context, queries []TerraformStateConfigMatchQuery) (map[string]int, error)
 }
 
-// TerraformStateMatchesConfigEdgeCypher writes the #5443
-// MATCHES_STATE edge from a config-declared TerraformResource to the
-// TerraformStateResource it matches by EXACT address equality, never
-// normalized. An expanded state address from a module/count/for_each
-// instance (e.g. `module.vpc.aws_instance.foo["us-east-1"]`) legitimately
-// does not equal its bare config address (`aws_instance.foo`) and stays
-// applied-only rather than being force-matched -- that is the honest,
-// documented limitation this issue settles on, not a bug. Both anchors are
+// TerraformStateMatchesConfigEdgeCypher writes the MATCHES_STATE edge from a
+// config-declared TerraformResource to the TerraformStateResource it matches
+// (exact address or uniquely resolved normalized module/indexed address) and
+// records the resolution_method provenance on the relationship. Both anchors are
 // indexed: `s` on TerraformStateResource.uid (uid uniqueness constraint) and
 // `c` on TerraformResource.name (tf_resource_name index, graph/schema_tables.go),
 // filtered further by repo_id to stay within the owning repo.
@@ -98,20 +114,36 @@ MATCH (c:TerraformResource {repo_id: row.owning_repo_id, name: row.address})
 MATCH (s:TerraformStateResource {uid: row.uid})
 MERGE (c)-[e:MATCHES_STATE]->(s)
 SET e.evidence_source = 'projector/tfstate',
+    e.resolution_method = row.resolution_method,
     e.generation_id = row.generation_id`
 
-// resolveTerraformStateOwnership enriches rows with OwningRepoID and
-// OwnershipOutcome before the pure Cypher builders run. Memoized per distinct
-// (backend_kind, locator_hash) pair within this batch -- one resolver call
-// per distinct backend, not one per resource -- mirroring the memoization
-// already used for the equivalent drift-correlation lookup
-// (repository_correlation_build.go). A nil resolver (the default;
-// see WithTerraformStateOwnershipResolver) or a row with a blank backend
-// identity leaves OwningRepoID empty and OwnershipOutcome at its zero value
-// (canonical.TerraformStateOwnershipTransientFailure), which downstream
-// (config_repo_id node property, TerraformStateMatchesConfigEdgeParts,
-// TerraformStateMatchesConfigEdgeRetractParts) is the honest "ownership
-// not resolved this cycle, for any reason" state, never a guess.
+// ResolveTerraformStateMatchTarget normalizes a state resource address to its
+// candidate TerraformResource name using tfconfigstate.ResourceAddressKey and
+// reports the corresponding resolution_method ("exact_address" when unchanged,
+// "resolved_module_address" when a module prefix or trailing index suffix was
+// stripped). Malformed or non-resource addresses return ("", "", false) so
+// callers fail closed.
+func ResolveTerraformStateMatchTarget(address string) (targetAddress string, resolutionMethod string, ok bool) {
+	if address == "" {
+		return "", "", false
+	}
+	normalized, ok := tfconfigstate.ResourceAddressKey(address)
+	if !ok {
+		return "", "", false
+	}
+	if normalized == address {
+		return normalized, ResolutionMethodExactAddress, true
+	}
+	return normalized, ResolutionMethodResolvedModuleAddress, true
+}
+
+// ResolveTerraformStateOwnership enriches rows with OwningRepoID,
+// OwningBackendUID (when supported by the resolver), and OwnershipOutcome
+// before the pure Cypher builders run. Memoized per distinct (backend_kind,
+// locator_hash) pair within this batch -- one resolver call per distinct
+// backend, not one per resource. A nil resolver or blank backend identity leaves
+// OwningRepoID and OwningBackendUID empty and OwnershipOutcome at its zero
+// value (canonical.TerraformStateOwnershipTransientFailure).
 func ResolveTerraformStateOwnership(
 	ctx context.Context,
 	rows []canonical.TerraformStateResourceRow,
@@ -123,9 +155,11 @@ func ResolveTerraformStateOwnership(
 
 	type ownerKey struct{ backendKind, locatorHash string }
 	type ownerResult struct {
-		repoID  string
-		outcome canonical.TerraformStateOwnershipOutcome
+		repoID     string
+		backendUID string
+		outcome    canonical.TerraformStateOwnershipOutcome
 	}
+	backendResolver, hasBackendResolver := resolver.(TerraformStateBackendOwnershipResolver)
 	memo := make(map[ownerKey]ownerResult, len(rows))
 	out := make([]canonical.TerraformStateResourceRow, len(rows))
 	for i, row := range rows {
@@ -140,29 +174,28 @@ func ResolveTerraformStateOwnership(
 		key := ownerKey{row.BackendKind, locatorHash}
 		result, cached := memo[key]
 		if !cached {
-			repoID, outcome := resolver.ResolveOwningRepoID(ctx, row.BackendKind, locatorHash)
-			result = ownerResult{repoID: repoID, outcome: outcome}
+			if hasBackendResolver {
+				repoID, backendUID, outcome := backendResolver.ResolveOwningBackend(ctx, row.BackendKind, locatorHash)
+				result = ownerResult{repoID: repoID, backendUID: backendUID, outcome: outcome}
+			} else {
+				repoID, outcome := resolver.ResolveOwningRepoID(ctx, row.BackendKind, locatorHash)
+				result = ownerResult{repoID: repoID, outcome: outcome}
+			}
 			memo[key] = result
 		}
 		out[i].OwningRepoID = result.repoID
+		out[i].OwningBackendUID = result.backendUID
 		out[i].OwnershipOutcome = result.outcome
 	}
 	return out
 }
 
-// resolveTerraformStateConfigMatchAmbiguity flags rows whose (OwningRepoID,
-// Address) MATCHES_STATE candidate lookup matches more than one
-// TerraformResource node, so TerraformStateMatchesConfigEdgeParts can
-// exclude them (#5443 P1 review finding). Runs as ONE batched resolver call
-// per materialization cycle covering every candidate row, not one call per
-// row -- the count is a graph-wide fact independent of any single state
-// resource, so batching avoids an N-query round trip. A nil resolver (the
-// default; see WithTerraformStateConfigMatchResolver) or an empty candidate
-// set (no row has both OwningRepoID and Address) leaves every row unchanged,
-// matching resolveTerraformStateOwnership's own "not wired yet" precedent.
-// A resolver error fails closed: every queried row is flagged ambiguous
-// rather than risk writing an edge this cycle could not actually verify is
-// unambiguous.
+// ResolveTerraformStateConfigMatchAmbiguity validates that each owned state
+// resource's normalized address matches exactly one config TerraformResource
+// node inside OwningRepoID. Rows with count > 1 or query failure are flagged
+// ConfigMatchAmbiguous; rows with count == 0 or malformed addresses are flagged
+// ConfigMatchNoCandidate. Both flags fail closed by excluding the row from
+// MATCHES_STATE edge emission.
 func ResolveTerraformStateConfigMatchAmbiguity(
 	ctx context.Context,
 	rows []canonical.TerraformStateResourceRow,
@@ -172,23 +205,35 @@ func ResolveTerraformStateConfigMatchAmbiguity(
 		return rows
 	}
 
+	out := make([]canonical.TerraformStateResourceRow, len(rows))
+	copy(out, rows)
+
 	queries := make([]TerraformStateConfigMatchQuery, 0, len(rows))
-	for _, row := range rows {
+	queriedIndices := make([]int, 0, len(rows))
+	dirty := false
+	for i, row := range out {
 		if row.OwningRepoID == "" || row.Address == "" {
+			continue
+		}
+		targetAddress, _, ok := ResolveTerraformStateMatchTarget(row.Address)
+		if !ok {
+			out[i].ConfigMatchNoCandidate = true
+			dirty = true
 			continue
 		}
 		queries = append(queries, TerraformStateConfigMatchQuery{
 			UID:          row.UID,
 			OwningRepoID: row.OwningRepoID,
-			Address:      row.Address,
+			Address:      targetAddress,
 		})
+		queriedIndices = append(queriedIndices, i)
 	}
 	if len(queries) == 0 {
+		if dirty {
+			return out
+		}
 		return rows
 	}
-
-	out := make([]canonical.TerraformStateResourceRow, len(rows))
-	copy(out, rows)
 
 	counts, err := resolver.CountConfigMatchCandidates(ctx, queries)
 	if err != nil {
@@ -197,52 +242,45 @@ func ResolveTerraformStateConfigMatchAmbiguity(
 			"error", err.Error(),
 			"candidate_count", len(queries),
 		)
-		for i := range out {
-			if out[i].OwningRepoID != "" && out[i].Address != "" {
-				out[i].ConfigMatchAmbiguous = true
-			}
+		for _, idx := range queriedIndices {
+			out[idx].ConfigMatchAmbiguous = true
 		}
 		return out
 	}
 
-	for i := range out {
-		if out[i].OwningRepoID == "" || out[i].Address == "" {
+	for _, idx := range queriedIndices {
+		count := counts[out[idx].UID]
+		if count > 1 {
+			out[idx].ConfigMatchAmbiguous = true
 			continue
 		}
-		// > 1, not != 1: a count of 0 (no candidate matched) is not
-		// ambiguous, just absent -- the edge write's own MATCH already
-		// no-ops harmlessly for it, exactly as it did before this fix.
-		if counts[out[i].UID] > 1 {
-			out[i].ConfigMatchAmbiguous = true
+		if count != 1 {
+			out[idx].ConfigMatchNoCandidate = true
 		}
 	}
 	return out
 }
 
-// TerraformStateMatchesConfigEdgeParts builds the batched MATCHES_STATE
-// edge write for every row whose ownership resolved (OwningRepoID
-// non-empty), whose address is non-blank, and whose config match is NOT
-// flagged ambiguous (ConfigMatchAmbiguous; see
-// resolveTerraformStateConfigMatchAmbiguity). Rows with no resolved owner
-// are silently excluded from this statement -- not an error, since
-// "ownership unresolved" is a legitimate, expected state (see
-// TerraformStateOwnershipResolver) recorded on the node itself via
-// config_repo_id (TerraformStateResourceUpsertCypher) rather than
-// this edge phase. Ambiguous rows are excluded the same way: this
-// repository's precedent (see TerraformStateConfigMatchResolver) is to
-// record ambiguity honestly and write no edge, never to silently pick one
-// candidate.
+// TerraformStateMatchesConfigEdgeParts builds the batched MATCHES_STATE edge
+// write for every resolved row whose normalized address uniquely matched a
+// single config TerraformResource node. Fails closed on unresolved owners,
+// malformed addresses, ambiguous matches, and absent matches.
 func TerraformStateMatchesConfigEdgeParts(mat canonical.CanonicalMaterialization, batchSize int) []Part {
 	rows := make([]map[string]any, 0, len(mat.TerraformStateResources))
 	for _, row := range mat.TerraformStateResources {
-		if row.OwningRepoID == "" || row.Address == "" || row.ConfigMatchAmbiguous {
+		if row.OwningRepoID == "" || row.Address == "" || row.ConfigMatchAmbiguous || row.ConfigMatchNoCandidate {
+			continue
+		}
+		targetAddress, method, ok := ResolveTerraformStateMatchTarget(row.Address)
+		if !ok {
 			continue
 		}
 		rows = append(rows, map[string]any{
-			"uid":            row.UID,
-			"address":        row.Address,
-			"owning_repo_id": row.OwningRepoID,
-			"generation_id":  mat.GenerationID,
+			"uid":               row.UID,
+			"address":           targetAddress,
+			"owning_repo_id":    row.OwningRepoID,
+			"resolution_method": method,
+			"generation_id":     mat.GenerationID,
 		})
 	}
 	if len(rows) == 0 {

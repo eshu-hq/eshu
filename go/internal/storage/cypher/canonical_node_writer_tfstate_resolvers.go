@@ -21,3 +21,20 @@ func (w *CanonicalNodeWriter) TerraformStateResolversConfigured() (ownership, co
 	}
 	return w.tfStateOwnershipResolver != nil, w.tfStateConfigMatchResolver != nil
 }
+
+// TerraformStateBackendOwnershipConfigured reports whether the wired
+// Terraform state ownership resolver also implements
+// TerraformStateBackendOwnershipResolver for TRACKS_STATE projection.
+// Because WithTerraformStateOwnershipResolver accepts the narrower
+// TerraformStateOwnershipResolver interface, wiring an adapter that omits
+// ResolveOwningBackend silently degrades to zero TRACKS_STATE edges with no
+// compile-time error; cmd/* wiring tests call this accessor alongside
+// TerraformStateResolversConfigured to prove deployed binaries wire backend
+// ownership resolution as well.
+func (w *CanonicalNodeWriter) TerraformStateBackendOwnershipConfigured() bool {
+	if w == nil || w.tfStateOwnershipResolver == nil {
+		return false
+	}
+	_, ok := w.tfStateOwnershipResolver.(TerraformStateBackendOwnershipResolver)
+	return ok
+}

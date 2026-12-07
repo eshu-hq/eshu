@@ -239,3 +239,19 @@ func TestRouteServesDataRegistryBITES_PoisonedRegistryGoesRed(t *testing.T) {
 		}
 	})
 }
+
+func TestConfigStateDriftSignatureMarkersPreserveStateSpecificDiscrimination(t *testing.T) {
+	sig, ok := domainDataSignatures["config_state_drift"]
+	if !ok {
+		t.Fatal("missing domainDataSignatures entry for config_state_drift")
+	}
+	want := []string{":TerraformStateResource", "MATCHES_STATE", "tf_attr_"}
+	if len(sig.Markers) != len(want) {
+		t.Fatalf("config_state_drift markers = %v, want %v", sig.Markers, want)
+	}
+	for i := range want {
+		if sig.Markers[i] != want[i] {
+			t.Fatalf("config_state_drift marker[%d] = %q, want %q", i, sig.Markers[i], want[i])
+		}
+	}
+}

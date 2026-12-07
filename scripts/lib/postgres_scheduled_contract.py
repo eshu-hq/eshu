@@ -195,6 +195,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/search/index/retention/*.go",
     "go/internal/storage/postgres/supply/chain/index/*.go",
     "go/internal/storage/postgres/testdata/**",
+    "go/internal/storage/postgres/tfstate/backend_canonical.go",
     "go/internal/storage/postgres/workload_candidate_precondition.go",
     "go/internal/storage/postgres/workload_candidate_precondition_corpus_test.go",
     "go/internal/testutil/postgresproof/**",

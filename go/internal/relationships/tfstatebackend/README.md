@@ -34,9 +34,12 @@ flowchart LR
 - `TerraformBackendQuery` (`resolver.go:51`) — the narrow port the
   resolver depends on; implementations expose
   `ListTerraformBackendsByLocator`.
-- `TerraformBackendRow` (`resolver.go:33`) — one sealed config-side row.
-- `CommitAnchor` (`resolver.go:14`) — the resolver output: repo id,
-  scope id, commit hash, observed-at timestamp.
+- `TerraformBackendRow` (`resolver.go`) — one sealed config-side row,
+  including `BackendUID` when uniquely resolved within the commit.
+- `CommitAnchor` (`resolver.go`) — the resolver output: repo id, scope id,
+  commit hash, observed-at timestamp, `LocatorDefaulted`, and `BackendUID`
+  (cleared if duplicate backend blocks share the locator within the winning
+  commit).
 - `ErrNoConfigRepoOwnsBackend` (`resolver.go:80`) — operator-owned
   state; classifier must not run.
 - `ErrAmbiguousBackendOwner` (`resolver.go:87`) — more than one repo

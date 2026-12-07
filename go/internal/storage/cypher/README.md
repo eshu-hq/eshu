@@ -173,6 +173,12 @@ adapter seam.
   driver connectivity errors, retryable NornicDB commit conflicts, and the Neo4j parser interval race (`reason=neo4j_parser_interval_race`, #8190)
 - `eshu_dp_canonical_atomic_writes_total` / `eshu_dp_canonical_atomic_fallbacks_total`
   — whether `CanonicalNodeWriter` used the group or sequential path
+- `eshu_dp_canonical_terraform_tracks_state_skipped_total` — `TerraformStateResource`
+  rows skipped by canonical `TRACKS_STATE` edge emission, labeled by closed
+  `reason` (`resolver_not_wired`, `blank_backend_uid`, `no_owner`,
+  `ambiguous_owner`, `blank_backend_identity`, `transient_failure`,
+  `unresolved_ownership`), paired with one bounded batch summary log when
+  nonzero (#12220)
 - `eshu_dp_canonical_phase_duration_seconds` — labeled by phase name
 - `eshu_dp_canonical_projection_duration_seconds` / `eshu_dp_canonical_retract_duration_seconds`
   — canonical write and retract totals

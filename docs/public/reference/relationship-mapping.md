@@ -227,11 +227,13 @@ fleet-wide load.
 ## Terraform State MATCHES_STATE Edge Existence
 
 `MATCHES_STATE` links a config-declared `TerraformResource` to the
-`TerraformStateResource` it matches by exact address equality (#5443). It
-exists only while that config resource's Terraform backend resolves to a
-single, unambiguous owning repository whose declared address matches the
-state resource's address; it does not exist merely because a state resource
-was observed.
+`TerraformStateResource` it matches inside its uniquely resolved owning
+repository (`exact_address` or normalized `resolved_module_address`), failing
+closed whenever candidate count != 1. `TRACKS_STATE` links the uniquely resolved
+`TerraformBackend` node directly to each owned `TerraformStateResource` node
+(including external registry module resources and ambiguous config matches).
+Both edges exist only while ownership resolves uniquely; neither exists merely
+because a state resource was observed.
 
 Backend ownership resolution runs every materialization generation (not only
 full reconciliation) and classifies into one of four outcomes, only one of
@@ -300,17 +302,21 @@ section already documents: the `MATCHES_STATE` edge silently disappears from
 the graph on a **No owner** cycle, and the drift-findings read surface now
 says why, distinguishable from a scope that resolved cleanly with zero drift.
 
-### Version-Agnostic `ScopeLocatorHash` Matching And Batched Repo Reopen (#12217)
+### Version-Agnostic `ScopeLocatorHash`, Broadened `MATCHES_STATE`, And `TRACKS_STATE` (#12217, #12220)
 
-`MATCHES_STATE` ownership lookup (`go/internal/storage/cypher/canonical/terraform/state_match.go`)
-matches canonical `state_snapshot:<backend>:<ScopeLocatorHash>` rows by their
-version-agnostic `ScopeLocatorHash` rather than version-specific object hashes,
-so versioned S3 state snapshots (`VersionID` set) resolve against declared
-`TerraformBackend` rows byte-for-byte. On repository Terraform config changes,
+`MATCHES_STATE` and `TRACKS_STATE` ownership lookup
+(`go/internal/storage/cypher/canonical/terraform/state_match.go`) matches
+canonical `state_snapshot:<backend>:<ScopeLocatorHash>` rows by their
+version-agnostic `ScopeLocatorHash`, normalizes module and indexed addresses via
+`tfconfigstate.ResourceAddressKey`, stamps `resolution_method` (`exact_address`
+or `resolved_module_address`), fails closed whenever matching `TerraformResource`
+count != 1, and projects `(:TerraformBackend)-[:TRACKS_STATE]->(:TerraformStateResource)`
+using the resolved `BackendUID` with scoped delta retraction on supersession or
+ownership loss. On repository Terraform config changes,
 `ResolveConfigCommitsForBackends` (`go/internal/relationships/tfstatebackend/resolver.go`)
 batches ownership checks across a repository's current and prior declared
-backends in one canonical snapshot pass while preserving the same Resolved,
-No-owner, and Ambiguous classification rules.
+backends while preserving the Resolved, No-owner, and Ambiguous classification
+rules.
 
 ## Safe Extension Checklist
 

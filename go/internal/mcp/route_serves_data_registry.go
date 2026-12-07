@@ -155,13 +155,14 @@ var domainDataSignatures = map[string]domainDataSignature{
 
 	// config_state_drift materializes tfstate truth onto its OWN state
 	// labels and properties (storage/cypher/canonical/terraform/writer.go):
-	// TerraformStateResource nodes, MATCHES_STATE config↔state edges, and
-	// tf_attr_* promoted attributes. The signature deliberately names only
-	// those state-specific markers — NOT the TerraformModule label the
-	// writer also MERGEs, because config-side content reads share that
-	// label and a shared marker cannot discriminate (PR #5641 codex P1:
-	// the shared label falsely certified /iac/resources as serving this
-	// domain).
+	// TerraformStateResource nodes, MATCHES_STATE config↔state edges,
+	// (:TerraformBackend)-[:TRACKS_STATE]->(:TerraformStateResource)
+	// backend-to-state edges, and tf_attr_* promoted attributes. The
+	// signature deliberately names only the state-specific read-surface
+	// markers — NOT the TerraformModule label the writer also MERGEs,
+	// because config-side content reads share that label and a shared marker
+	// cannot discriminate (PR #5641 codex P1: the shared label falsely
+	// certified /iac/resources as serving this domain).
 	"config_state_drift": {Markers: []string{":TerraformStateResource", "MATCHES_STATE", "tf_attr_"}},
 }
 

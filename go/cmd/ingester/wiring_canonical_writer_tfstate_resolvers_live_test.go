@@ -80,6 +80,10 @@ func TestOpenIngesterCanonicalWriterWiresTerraformStateResolversLive(t *testing.
 		t.Error("openIngesterCanonicalWriter() left the #5443 TerraformStateOwnershipResolver nil; " +
 			"MATCHES_STATE edges will never be written by the deployed ingester")
 	}
+	if !canonicalWriter.TerraformStateBackendOwnershipConfigured() {
+		t.Error("openIngesterCanonicalWriter() wired a TerraformStateOwnershipResolver without ResolveOwningBackend; " +
+			"TRACKS_STATE edges will never be written by the deployed ingester")
+	}
 	if !configMatchWired {
 		t.Error("openIngesterCanonicalWriter() left the #5443 TerraformStateConfigMatchResolver nil; " +
 			"ambiguous MATCHES_STATE candidates will not fail closed on the deployed ingester")

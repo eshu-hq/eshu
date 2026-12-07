@@ -93,7 +93,7 @@ func TestProjectorTerraformStateConfigMatchResolverLive(t *testing.T) {
 	seed(ambiguousRepoID, "envs/a/main.tf", 1)
 	seed(ambiguousRepoID, "envs/b/main.tf", 1)
 	// One Terraform root in a different repo: the unambiguous control case.
-	seed(uniqueRepoID, "envs/a/main.tf", 1)
+	seed(uniqueRepoID, "envs/unique/main.tf", 1)
 
 	resolver := projectorTerraformStateConfigMatchResolver{driver: driver, databaseName: database}
 	counts, err := resolver.CountConfigMatchCandidates(ctx, []sourcecypher.TerraformStateConfigMatchQuery{

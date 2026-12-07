@@ -55,6 +55,7 @@ workflows:
   - go/internal/storage/postgres/aws_cloud_runtime_drift_findings.go
   - go/internal/storage/postgres/aws_cloud_runtime_drift_regional_scopes_live_test.go
   - go/internal/storage/postgres/aws_cloud_runtime_drift_selectors.go
+  - go/internal/storage/postgres/backend_uid_resolver_live_test.go
   - go/internal/storage/postgres/backfill/argocd_scope_index*.go
   - go/internal/storage/postgres/backfill/targeted/*.go
   - go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_helpers_test.go
@@ -269,6 +270,7 @@ workflows:
   - go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_advisory_defer_live_test.go
   - go/internal/storage/postgres/supply_chain_runtime_filter_index_restart_live_test.go
   - go/internal/storage/postgres/testdata/**
+  - go/internal/storage/postgres/tfstate/backend_canonical.go
   - go/internal/storage/postgres/value_flow_refresh_ack_live_test.go
   - go/internal/storage/postgres/value_flow_refresh_fanout_live_test.go
   - go/internal/storage/postgres/workload_candidate_precondition.go

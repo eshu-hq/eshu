@@ -24,18 +24,21 @@ representative, not exhaustive; the authoritative label set lives in
 
 **Infrastructure:**
 
-- **`TerraformModule`**, **`TerraformResource`** (config-declared, from parsed
-  `.tf` files), **`TerraformStateResource`** (state-observed, from a
-  Terraform state backend; matched to its declaring `TerraformResource` by a
-  `MATCHES_STATE` edge only when all three hold: the state backend resolves
-  to exactly one owning config repository, the state address exactly equals
-  the config-declared address (never normalized, so a
-  module/count/for_each-expanded address such as
-  `module.vpc.aws_instance.foo["us-east-1"]` stays applied-only), and exactly
-  one `TerraformResource` in that repository declares that address --
-  an unresolved owner or an ambiguous address match records no edge rather
-  than guessing), **`TerraformDataSource`**, **`TerraformProvider`**,
-  **`CloudFormationResource`**
+- **`TerraformModule`**, **`TerraformBackend`**, **`TerraformResource`**
+  (config-declared, from parsed `.tf` files), **`TerraformStateResource`**
+  (state-observed, from a Terraform state backend). A `TerraformStateResource`
+  links to its declaring `TerraformResource` via `MATCHES_STATE` (carrying
+  `resolution_method = "exact_address"` or `"resolved_module_address"`) only
+  when both hold: the state backend resolves to exactly one owning config
+  repository, and the exact or normalized address (`ResourceAddressKey`, which
+  strips module prefixes and trailing `count`/`for_each` index suffixes) matches
+  exactly one `TerraformResource` in that repository (failing closed whenever
+  candidate count != 1). When backend
+  ownership resolves uniquely to a known `TerraformBackend` node,
+  `(:TerraformBackend)-[:TRACKS_STATE]->(:TerraformStateResource)` links that
+  backend directly to every state resource it tracks, including external
+  registry module resources and ambiguous config matches. **`TerraformDataSource`**,
+  **`TerraformProvider`**, **`CloudFormationResource`**
 - **`CloudResource`**, **`Platform`**, **`CloudAction`**, **`ExternalPrincipal`**
 
 **Supply chain and security:**

@@ -422,6 +422,7 @@ func appendMatchingBackendRowsByKeysFromCandidates(
 			BackendKind:      gotKind,
 			LocatorHash:      gotHash,
 			LocatorDefaulted: candidate.LocatorDefaulted,
+			BackendUID:       strings.TrimSpace(candidate.BackendUID),
 		})
 	}
 }

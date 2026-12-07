@@ -114,7 +114,7 @@ func TestCanonicalNodeWriterSkipsAmbiguousMatchesStateEdgeLive(t *testing.T) {
 	seedConfig(ambiguousRepoID, "envs/a/main.tf")
 	seedConfig(ambiguousRepoID, "envs/b/main.tf")
 	// One Terraform root in a different repo: the unambiguous control.
-	seedConfig(uniqueRepoID, "envs/a/main.tf")
+	seedConfig(uniqueRepoID, "envs/unique/main.tf")
 
 	writer := NewCanonicalNodeWriter(&boltTestExecutor{runner: runner}, 500, nil).
 		WithTerraformStateConfigMatchResolver(boltConfigMatchResolver{runner: runner})
@@ -157,7 +157,7 @@ func TestCanonicalNodeWriterSkipsAmbiguousMatchesStateEdgeLive(t *testing.T) {
 
 	uniqueEdges, err := runner.runCypher(
 		ctx,
-		`MATCH (c:TerraformResource {repo_id: $repo_id})-[e:MATCHES_STATE]->(s:TerraformStateResource {uid: $uid}) RETURN c.path AS path`,
+		`MATCH (c:TerraformResource {repo_id: $repo_id})-[e:MATCHES_STATE]->(s:TerraformStateResource {uid: $uid}) RETURN c.path AS path, e.resolution_method AS resolution_method`,
 		map[string]any{"repo_id": uniqueRepoID, "uid": uniqueStateID},
 	)
 	if err != nil {
@@ -165,5 +165,8 @@ func TestCanonicalNodeWriterSkipsAmbiguousMatchesStateEdgeLive(t *testing.T) {
 	}
 	if len(uniqueEdges) != 1 {
 		t.Fatalf("unique (repo_id, name) pair MATCHES_STATE edges = %d, want 1 (the unambiguous control case must still resolve)", len(uniqueEdges))
+	}
+	if uniqueEdges[0]["resolution_method"] != "exact_address" {
+		t.Fatalf("unique MATCHES_STATE resolution_method = %#v, want %q", uniqueEdges[0]["resolution_method"], "exact_address")
 	}
 }

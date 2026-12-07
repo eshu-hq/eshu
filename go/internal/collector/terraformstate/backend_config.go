@@ -4,8 +4,10 @@
 package terraformstate
 
 import (
+	"path/filepath"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
@@ -110,7 +112,7 @@ func backendConfigCandidate(
 ) (DiscoveryCandidate, bool) {
 	switch strings.TrimSpace(backendStringValue(backend, "backend_kind", "name")) {
 	case string(BackendS3):
-		return backendConfigS3Candidate(repoID, backend, resolution)
+		return backendConfigS3Candidate(repoID, backend, resolution, repoLocalPath)
 	case string(BackendLocal):
 		return backendConfigLocalCandidate(repoID, backend, resolution, repoLocalPath)
 	default:
@@ -128,6 +130,7 @@ func backendConfigS3Candidate(
 	repoID string,
 	backend map[string]any,
 	resolution backendResolutionContext,
+	repoLocalPath string,
 ) (DiscoveryCandidate, bool) {
 	if strings.TrimSpace(backendStringValue(backend, "workspace_key_prefix")) != "" {
 		return DiscoveryCandidate{}, false
@@ -153,7 +156,47 @@ func backendConfigS3Candidate(
 		RepoID:        strings.TrimSpace(repoID),
 		Region:        resolvedRegion,
 		DynamoDBTable: dynamoDBTable,
+		BackendUID:    terraformBackendUID(repoID, repoLocalPath, backend),
 	}, true
+}
+
+func terraformBackendUID(repoID, repoLocalPath string, backend map[string]any) string {
+	if uid := strings.TrimSpace(backendStringValue(backend, "uid")); uid != "" {
+		return uid
+	}
+	trimmedRepoID := strings.TrimSpace(repoID)
+	if trimmedRepoID == "" {
+		return ""
+	}
+	backendKind := strings.TrimSpace(backendStringValue(backend, "backend_kind", "name"))
+	lineNumber := backendIntValue(backend, "line_number")
+	if backendKind == "" || lineNumber <= 0 {
+		return ""
+	}
+	relPath := backendSourceRelativePath(repoLocalPath, backendStringValue(backend, "path"))
+	if relPath == "" {
+		return ""
+	}
+	return content.CanonicalEntityID(trimmedRepoID, relPath, "TerraformBackend", backendKind, lineNumber)
+}
+
+func backendSourceRelativePath(repoLocalPath, rawPath string) string {
+	rawPath = strings.TrimSpace(rawPath)
+	if rawPath == "" {
+		return ""
+	}
+	if !filepath.IsAbs(rawPath) {
+		return cleanBackendConfigRelativePath(rawPath)
+	}
+	cleanedRoot := strings.TrimSpace(repoLocalPath)
+	if cleanedRoot == "" {
+		return ""
+	}
+	rel, err := filepath.Rel(filepath.Clean(cleanedRoot), filepath.Clean(rawPath))
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return ""
+	}
+	return filepath.ToSlash(filepath.Clean(rel))
 }
 
 func backendExpressionWarnings(
