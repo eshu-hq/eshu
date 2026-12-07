@@ -87,3 +87,83 @@ func TestStrictRequestSchemasClosed(t *testing.T) {
 		}
 	}
 }
+
+// TestStrictRequestNestedCursorsClosed pins the closed cursor objects in
+// this package's content-search request bodies (#11766 review round 2, PR
+// #12278): the file, entity, and dockerfile-install search handlers all
+// strict-decode through querycontract.ReadJSON into structs holding a
+// nested cursor struct (contentread.search_request.go cursor +
+// querycontract.SearchCursor; contentread/dockerfile_install_search.go
+// dockerfileInstallSearchRequest), so an undeclared cursor key answers
+// 400 and the published cursor must declare additionalProperties:false
+// with exactly the decoded fields. The file cursor publishes only
+// repo_id/relative_path: start_line/entity_id are known struct fields the
+// handler refuses with 400 (fileCursorError in
+// contentread/search_request.go), so any third key fails either way.
+func TestStrictRequestNestedCursorsClosed(t *testing.T) {
+	t.Parallel()
+
+	fragment := func(t *testing.T, raw, where string) map[string]any {
+		t.Helper()
+		trimmed := strings.TrimSpace(raw)
+		trimmed = strings.TrimSuffix(trimmed, ",")
+		var doc map[string]any
+		if err := json.Unmarshal([]byte("{"+trimmed+"}"), &doc); err != nil {
+			t.Fatalf("%s: fragment is not valid JSON: %v", where, err)
+		}
+		return doc
+	}
+
+	doc := fragment(t, Content, "Content")
+
+	child := func(t *testing.T, node map[string]any, key, where string) map[string]any {
+		t.Helper()
+		next, ok := node[key].(map[string]any)
+		if !ok {
+			t.Fatalf("%s: missing or non-object property %q", where, key)
+		}
+		return next
+	}
+
+	cursorOf := func(t *testing.T, path string) map[string]any {
+		t.Helper()
+		node, ok := doc[path].(map[string]any)
+		if !ok {
+			t.Fatalf("Content fragment missing path %s", path)
+		}
+		op := child(t, node, "post", path)
+		body := child(t, op, "requestBody", path+" post")
+		content := child(t, body, "content", path+" post")
+		jsonBody := child(t, content, "application/json", path+" post")
+		schema := child(t, jsonBody, "schema", path+" post")
+		props := child(t, schema, "properties", path+" post")
+		return child(t, props, "cursor", path+" post")
+	}
+
+	for _, tc := range []struct {
+		path  string
+		props []string
+	}{
+		{"/api/v0/content/files/search", []string{"repo_id", "relative_path"}},
+		{"/api/v0/content/entities/search", []string{"repo_id", "relative_path", "start_line", "entity_id"}},
+		{"/api/v0/content/dockerfile-installs/search", []string{"basis", "repo_id", "relative_path", "start_line", "entity_id"}},
+	} {
+		cursor := cursorOf(t, tc.path)
+		if cursor["additionalProperties"] != false {
+			t.Errorf("post %s cursor additionalProperties = %#v, want false (handler strict-decodes the nested cursor struct)",
+				tc.path, cursor["additionalProperties"])
+		}
+		props, ok := cursor["properties"].(map[string]any)
+		if !ok {
+			t.Fatalf("post %s cursor has no properties object", tc.path)
+		}
+		for _, want := range tc.props {
+			if _, ok := props[want]; !ok {
+				t.Errorf("post %s cursor missing property %q (decoded cursor struct field)", tc.path, want)
+			}
+		}
+		if got := len(props); got != len(tc.props) {
+			t.Errorf("post %s cursor property count = %d, want %d (exactly the decoded cursor struct fields)", tc.path, got, len(tc.props))
+		}
+	}
+}

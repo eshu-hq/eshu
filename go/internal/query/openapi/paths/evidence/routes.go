@@ -216,6 +216,7 @@ const Routes = `
                     "maxItems": 500,
                     "items": {
                       "type": "object",
+                      "additionalProperties": false,
                       "properties": {
                         "kind": {"type": "string", "enum": ["file", "entity"]},
                         "repo_id": {"type": "string"},

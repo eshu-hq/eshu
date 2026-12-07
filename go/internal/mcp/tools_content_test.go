@@ -152,3 +152,66 @@ func TestGetFileLinesSchemaClosed(t *testing.T) {
 		t.Fatalf("get_file_lines additionalProperties = %#v, want false (closed object)", got)
 	}
 }
+
+// TestContentSearchCursorSchemasClosed pins the closed cursor objects in
+// the content-search tool schemas (#11766 review round 2, PR #12278):
+// the dispatcher forwards args unchanged to the content-search HTTP
+// routes, which strict-decode the nested cursor structs through
+// querycontract.ReadJSON (an undeclared cursor key answers 400), so each
+// published cursor must declare additionalProperties:false with exactly
+// the decoded fields. Adding the marker changes no tool name or position.
+func TestContentSearchCursorSchemasClosed(t *testing.T) {
+	t.Parallel()
+
+	cursorOf := func(t *testing.T, name string) map[string]any {
+		t.Helper()
+		tool := requireToolDefinition(t, name)
+		schema, ok := tool.InputSchema.(map[string]any)
+		if !ok {
+			t.Fatalf("tool %s InputSchema type = %T, want map[string]any", name, tool.InputSchema)
+		}
+		properties, ok := schema["properties"].(map[string]any)
+		if !ok {
+			t.Fatalf("tool %s properties type = %T, want map[string]any", name, schema["properties"])
+		}
+		raw, ok := properties["cursor"]
+		if !ok {
+			t.Fatalf("tool %s schema missing cursor property", name)
+		}
+		cursor, ok := raw.(map[string]any)
+		if !ok {
+			t.Fatalf("tool %s cursor type = %T, want map[string]any", name, raw)
+		}
+		return cursor
+	}
+
+	for _, tc := range []struct {
+		name  string
+		props []string
+	}{
+		{"search_file_content", []string{"repo_id", "relative_path"}},
+		{"search_entity_content", []string{"repo_id", "relative_path", "start_line", "entity_id"}},
+		{"search_dockerfile_installs", []string{"basis", "repo_id", "relative_path", "start_line", "entity_id"}},
+	} {
+		cursor := cursorOf(t, tc.name)
+		if got := cursor["additionalProperties"]; got != false {
+			t.Errorf("tool %s cursor additionalProperties = %#v, want false (forwarded cursor strict-decodes)", tc.name, got)
+		}
+		raw, ok := cursor["properties"]
+		if !ok {
+			t.Fatalf("tool %s cursor has no properties", tc.name)
+		}
+		props, ok := raw.(map[string]any)
+		if !ok {
+			t.Fatalf("tool %s cursor properties type = %T, want map[string]any", tc.name, raw)
+		}
+		for _, want := range tc.props {
+			if _, ok := props[want]; !ok {
+				t.Errorf("tool %s cursor missing property %q (decoded cursor struct field)", tc.name, want)
+			}
+		}
+		if got, want := len(props), len(tc.props); got != want {
+			t.Errorf("tool %s cursor property count = %d, want %d (exactly the decoded cursor struct fields)", tc.name, got, want)
+		}
+	}
+}
