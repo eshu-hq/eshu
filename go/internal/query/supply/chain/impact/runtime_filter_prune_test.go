@@ -69,6 +69,8 @@ func TestSupplyChainImpactRuntimeFilterPrunesLiteralEmptyEnvironmentDimension(t 
 	for _, forbidden := range []string{
 		"payload->>'environment'",
 		"reducer_ci_cd_run_correlation",
+		"aws_image_reference",
+		"runtime_aws_environment_matches",
 	} {
 		if strings.Contains(pruned, forbidden) {
 			t.Fatalf("pruned explain filter CTE still scans the empty environment dimension (%q):\n%s", forbidden, pruned)

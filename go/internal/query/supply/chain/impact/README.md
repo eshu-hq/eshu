@@ -444,6 +444,17 @@ makes.
   scanning or ranking unrelated fleet namespaces), and combine
   correlation/namespace streams via `UNION ALL` + `GROUP BY` to avoid quadratic
   Nested Loops under `force_generic_plan`.
+- Digest-scoped ECS deployment-account environment attribution (#12341) binds
+  active `aws_image_reference` facts with `service_kind = 'ecs'` (ECS
+  running-task observations; ECR scanner `service_kind = 'ecr'` rows are
+  registry inventory, not deployment evidence, and never attribute) on
+  manifest/image digest, bucketing by the deploying boundary `account_id`
+  (never `registry_id`; one digest replicated across regions stays one
+  bucket). The grouped leg (`groupedInventoryAWSImageReferenceEnvLeg`,
+  `repository_id ''` like the Kubernetes leg) and the runtime-filter arm
+  (`runtime_aws_environment_matches` into `runtime_filter_digests`) carry the
+  same account match, tombstone/active-generation guards, and scope-id-only
+  grant, so the account bucket equals the count route for `environment=X`.
 - Scoped cluster+repository authorization fails closed: both the correlation
   cluster scope (`corr_scope_id`) and namespace cluster scope (`ns_scope_id`) must
   be in `$18/$19` grants (`$2/$3` on runtime-context lookup). In

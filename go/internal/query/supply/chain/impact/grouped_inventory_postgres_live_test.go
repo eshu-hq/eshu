@@ -4,7 +4,7 @@
 package impact
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #9873 disposable PostgreSQL 18 proof of the winners-sourced grouped inventory (service_id, workload_id, environment): a two-service finding counts in both buckets, unmapped findings land in the unattributed bucket, each bucket equals the count route for filter=X (including the workload entity_keys leg and a BTRIM-ed environment), a repository grant and a scope-id-only grant each hide an ungranted-only service and mark a partly hidden service partial, a central catalog scope grant keeps count parity, operator suppression expiry is evaluated at read time, ordering and truncation keep the whole-set distinct count, and an absent watermark or an off gate answers the typed unavailable error; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in
+//eshu:readiness:reason #9873 disposable PostgreSQL 18 proof of the winners-sourced grouped inventory (service_id, workload_id, environment): a two-service finding counts in both buckets, unmapped findings land in the unattributed bucket, each bucket equals the count route for filter=X (including the workload entity_keys leg, a BTRIM-ed environment, and the ECS deployment-account leg whose ECR registry-inventory facts attribute nothing), a repository grant and a scope-id-only grant each hide an ungranted-only service and mark a partly hidden service partial, a central catalog scope grant keeps count parity, operator suppression expiry is evaluated at read time, ordering and truncation keep the whole-set distinct count, and an absent watermark or an off gate answers the typed unavailable error; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in
 //eshu:readiness:env ESHU_GROUPED_INVENTORY_PROOF_DISPOSABLE ESHU_GROUPED_INVENTORY_PROOF_DSN
 
 import (
@@ -1343,13 +1343,15 @@ VALUES ($1, $2, $3, 'aws_image_reference', $1, '1.0.0', 'synthetic', 1, 'observe
 
 // runGroupedInventoryAWSImageReferenceEnvLive proves #12341 positive,
 // negative, and unattributed-exact cases for the digest-anchored AWS leg:
-// active aws_image_reference facts bucket findings by deployment account id
-// (multi-region facts for one digest stay one bucket; a cross-account pull
+// active ECS aws_image_reference facts bucket findings by deployment account
+// id (multi-region facts for one digest stay one bucket; a cross-account pull
 // still attributes to the deploying boundary account), while tombstoned,
-// superseded-generation, blank-account, and blank-digest facts attribute
-// nothing. A finding carrying both a CI/CD environment and an AWS digest
-// fans out to both buckets without double-counting, and findings with no AWS
-// evidence stay exactly unattributed.
+// superseded-generation, blank-account, blank-digest, and ECR
+// registry-inventory facts attribute nothing. A finding carrying both a CI/CD
+// environment and an AWS digest fans out to both buckets without
+// double-counting, and findings with no AWS evidence stay exactly
+// unattributed. The account bucket equals the count route for
+// environment=<account> on all three routes (bucket==filter parity).
 func runGroupedInventoryAWSImageReferenceEnvLive(t *testing.T, ctx context.Context, database *sql.DB) {
 	t.Helper()
 	const cve = "CVE-2026-12341"
@@ -1376,6 +1378,7 @@ VALUES ('gen:aws:111122223333:old', $1, 'snapshot', NOW(), NOW(), 'superseded', 
 			"region":          "us-east-1",
 			"repository_name": "app",
 			"registry_id":     account,
+			"service_kind":    "ecs",
 			"image_digest":    digest,
 			"manifest_digest": digest,
 			"tag":             "v1",
@@ -1400,6 +1403,11 @@ VALUES ('gen:aws:111122223333:old', $1, 'snapshot', NOW(), NOW(), 'superseded', 
 	ref("awsref:12341:blankdigest", "gen:aws:111122223333", false, blankDigest)
 	ref("awsref:12341:tomb", "gen:aws:111122223333", true, baseRef("sha256:12341-tomb"))
 	ref("awsref:12341:sup", "gen:aws:111122223333:old", false, baseRef("sha256:12341-sup"))
+	// Negative: ECR registry inventory is not deployment evidence — the
+	// idle finding shares this digest but must stay unattributed.
+	ecrInventory := baseRef("sha256:12341-idle")
+	ecrInventory["service_kind"] = "ecr"
+	ref("awsref:12341:ecr-inventory", "gen:aws:111122223333", false, ecrInventory)
 
 	// CI/CD environment fact on the dual repo: the dual finding must fan out
 	// to both the CI/CD bucket and the AWS account bucket.
@@ -1480,18 +1488,17 @@ SET completed_at = NULL, cursor_scope_id = '', cursor_generation_id = '', cursor
 			if unattributed.Completeness != GroupCompletenessUnattributed {
 				t.Fatalf("%s unattributed completeness = %q, want unattributed (never complete)", name, unattributed.Completeness)
 			}
-			// Filter parity for the AWS bucket belongs to the environment
-			// filter surface (Lane2A): the count route cannot match an
-			// account bucket until that surface lands, so assert the gap
-			// explicitly rather than parity here.
+			// Filter parity: the environment filter surface carries the
+			// matching AWS account arm, so the account bucket equals the
+			// count route for the same environment filter.
 			awsFilter := filter
 			awsFilter.Environment = account
 			awsCount, err := counts.CountSupplyChainImpactFindings(ctx, awsFilter)
 			if err != nil {
 				t.Fatalf("%s count env=account: %v", name, err)
 			}
-			if awsCount.TotalFindings != 0 {
-				t.Fatalf("%s env=account count = %d, want 0 until the filter surface lands (Lane2A)", name, awsCount.TotalFindings)
+			if awsCount.TotalFindings != 4 {
+				t.Fatalf("%s env=account count = %d, want 4 (the account bucket)", name, awsCount.TotalFindings)
 			}
 		})
 	}

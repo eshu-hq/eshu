@@ -409,13 +409,15 @@ func TestGroupedInventoryStoreProbeFailureWithEmptyPageIsUnavailable(t *testing.
 }
 
 // TestGroupedInventoryEnvironmentIncludesAWSImageReferenceLeg pins the #12341
-// SQL contract across all four grouped inventory routes:
-// GroupedInventoryByEnvironment gains a digest-anchored aws_image_reference
-// leg alongside the CI/CD and Kubernetes legs. Active, non-tombstoned image
-// reference facts (the reducer-admitted ECS/ECR deployment evidence) join
-// findings on manifest/image digest and bucket by the deployment account id,
-// with the fact scope admitted under the scope-id grant ($19) exactly like the
-// correlation side of the Kubernetes leg.
+// wiring contract across all four grouped inventory routes:
+// GroupedInventoryByEnvironment carries the digest-anchored
+// aws_image_reference leg alongside the CI/CD and Kubernetes legs, and the
+// runtime-filter digest surface carries the matching account arm so
+// bucket==filter parity holds. The bucket-column and guard pins live in
+// TestGroupedInventoryAWSLegPinsBucketColumnAndGuards, which asserts against
+// the leg and filter-CTE variables themselves (the composed query also
+// satisfies bare substrings like 'account_id' through sibling legs, so it
+// cannot pin them).
 func TestGroupedInventoryEnvironmentIncludesAWSImageReferenceLeg(t *testing.T) {
 	builders := map[string]func(GroupedInventoryDimension) (string, error){
 		"winners":    groupedInventoryQuery,
@@ -431,15 +433,11 @@ func TestGroupedInventoryEnvironmentIncludesAWSImageReferenceLeg(t *testing.T) {
 			}
 			for _, want := range []string{
 				"'aws_image_reference'",
-				"manifest_digest",
-				"image_digest",
-				"account_id",
-				"subject_digest",
-				"active_generation_id",
-				"is_tombstone = FALSE",
+				"runtime_aws_environment_matches",
+				"runtime_filter_digests",
 			} {
 				if !strings.Contains(query, want) {
-					t.Fatalf("%s environment grouped query missing %q", name, want)
+					t.Fatalf("%s environment grouped query missing AWS marker %q", name, want)
 				}
 			}
 			assertGroupedPlaceholdersBound(t, query, groupedInventoryArgCount)
