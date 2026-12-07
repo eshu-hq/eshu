@@ -46,6 +46,17 @@ recent shipped work grouped by feature area.
   `local identity totp verification skipped; totp secret keyring not
   configured` warning per attempt; recovery-code login is unaffected.
 
+### coreserve re-pin carries the degraded nil-keyring startup
+
+- **coreserve re-pins the parent to `fd9c926790` for `go/coreserve/v0.9.7`**
+  ([#12275](https://github.com/eshu-hq/eshu/issues/12275)). An unset DEK now
+  builds nil-keyring wiring with no error instead of failing startup, so
+  coreserve consumers start degraded and secret-backed writes fail closed
+  until the DEK is set; a malformed DEK still fails `BuildAuthWiring` with
+  `configure provider secret keyring`. The pin embeds 466 migration ledger
+  rows (+1: migration `441`), keeps the exact 195 exported names and
+  `go/apilib v0.5.0`, and leaves admin/reader grant manifests unchanged.
+
 ### Readiness dependency gap ignores central version declarations
 
 - **Pip constraints direct-URL lines no longer count as unsupported dependency

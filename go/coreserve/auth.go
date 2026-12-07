@@ -23,7 +23,11 @@ import (
 // routes answer 503, setup routes answer 500, as core-api does). A nil
 // Getenv reads as an empty environment. The provider-config keyring is
 // resolved from Getenv inside the builder, so no secret-bearing type
-// crosses this package; Getenv must supply a valid DEK. ProbeHTTPClient
+// crosses this package. An unset DEK builds nil-keyring wiring that starts
+// degraded: provider-config secret writes, TOTP enrollment and verification,
+// and DB-backed OIDC/GitHub/SAML provider login fail closed at request time
+// until a DEK is configured, while env-file providers keep working.
+// A malformed DEK fails the build. ProbeHTTPClient
 // (v0.4.0) is used only for provider connection-test probes (OIDC
 // discovery/JWKS document fetch, SAML metadata_url fetch, and the GitHub
 // API-root GET); login connectors do not use it. The host client owns
@@ -57,8 +61,10 @@ type ScopedTokenAuth = auth.ScopedTokenChain
 // BuildAuthWiring builds the auth-family handlers (local identity,
 // sessions, setup, sign-in policy, OIDC/SAML/GitHub login, provider list,
 // provider-config admin) over the same implementation core-api runs. An
-// unset or malformed DEK fails with "configure provider secret keyring",
-// the same startup failure core-api has.
+// unset DEK builds nil-keyring wiring with no error: every mode starts
+// degraded and secret-backed writes fail closed at request time, the same
+// degraded startup core-api has. A malformed DEK fails with "configure
+// provider secret keyring" in every mode.
 func BuildAuthWiring(deps AuthWiringDeps) (*CoreAuthWiring, error) {
 	return auth.BuildWiring(deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
 }
