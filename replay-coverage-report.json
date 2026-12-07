@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 464,
-    "covered": 450,
+    "total": 466,
+    "covered": 452,
     "uncovered": 0,
     "unresolved": 0,
     "exempt": 14,

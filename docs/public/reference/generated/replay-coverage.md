@@ -4,7 +4,7 @@
 
 Every non-exempt required surface maps to a committed scenario and the named proof gate that must pass. Exempt rows carry the audited reason that a proof class does not apply. The inventory check itself is credential-free and Docker-free; backend-required scenarios run in their named proof gates. This dashboard is generated from the C-1 coverage manifest and the source-of-truth registries (epic [#4172](https://github.com/eshu-hq/eshu/issues/4172)); it is refreshed by the replay-coverage gate so the gap is reviewable in a PR diff.
 
-**Overall: 464/464 surfaces satisfied (100.00%)** — mode: blocking.
+**Overall: 466/466 surfaces satisfied (100.00%)** — mode: blocking.
 
 ## Coverage by axis
 
@@ -18,10 +18,10 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | Product claims | 12 | 12 | 100.00% | 0 | 0 | 0 |
 | Projections (cost/ordering) | 34 | 34 | 100.00% | 0 | 0 | 2 |
 | Reducer drain (crash) | 1 | 1 | 100.00% | 0 | 0 | 0 |
-| Retractable edge types (delta) | 69 | 69 | 100.00% | 0 | 0 | 0 |
+| Retractable edge types (delta) | 71 | 71 | 100.00% | 0 | 0 | 0 |
 | Retractable node types (delta) | 104 | 104 | 100.00% | 0 | 0 | 1 |
 | Collectors | 16 | 16 | 100.00% | 0 | 0 | 10 |
-| **Total** | **464** | **464** | **100.00%** | **0** | **0** | **14** |
+| **Total** | **466** | **466** | **100.00%** | **0** | **0** | **14** |
 
 ## Coverage by scenario type
 
@@ -30,7 +30,7 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | baseline | 244 | 244 | 100.00% | 0 | 0 | 3 |
 | cost | 33 | 33 | 100.00% | 0 | 0 | 2 |
 | crash | 2 | 2 | 100.00% | 0 | 0 | 0 |
-| delta_tombstone | 174 | 174 | 100.00% | 0 | 0 | 1 |
+| delta_tombstone | 176 | 176 | 100.00% | 0 | 0 | 1 |
 | fault | 8 | 8 | 100.00% | 0 | 0 | 8 |
 | ordering | 3 | 3 | 100.00% | 0 | 0 | 0 |
 
@@ -46,7 +46,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 
 None. Every non-exempt required surface has a replay scenario; exemptions carry audited reasons.
 
-## Covered surfaces (464)
+## Covered surfaces (466)
 
 | Surface | Scenario type | Scenario | Proof gate | Artifact / exemption reason |
 | --- | --- | --- | --- | --- |
@@ -336,6 +336,7 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `retractable_edge:CAN_ASSUME` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go` |
 | `retractable_edge:CAN_ESCALATE_TO` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go` |
 | `retractable_edge:CAN_PERFORM` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go` |
+| `retractable_edge:CAN_PERFORM_BROAD` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/cloud/aws/iam/broad/wildcard_scope_writer_live_test.go` |
 | `retractable_edge:CONTAINS` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_edge:CORRELATES_DEPLOYABLE_UNIT` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go` |
 | `retractable_edge:DEFINES_JOB` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
@@ -348,6 +349,7 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `retractable_edge:EXECUTES` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go` |
 | `retractable_edge:EXECUTES_SHELL` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go` |
 | `retractable_edge:EXPLAINS` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_rationale_edge_retract_live_test.go` |
+| `retractable_edge:EXPOSED_VIA` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/cloud/aws/exposure/indirect_writer_live_test.go` |
 | `retractable_edge:EXTENDS_BASE` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_canonical_kustomize_extends_base_edge_retract_live_test.go` |
 | `retractable_edge:GRANTS_ACCESS_TO` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go` |
 | `retractable_edge:HANDLES_ROUTE` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go` |
