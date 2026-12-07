@@ -36,7 +36,7 @@ gates:
     name: Alpine apk floors match the repository
     category: exactness
     layer: contract
-    purpose: "Fails when a Dockerfile final-stage apk floor is below the lowest version served across built arches; splits print SPLIT but stay green."
+    purpose: "Fails when an audited apk floor (root, named mock, satellite, or seed stage) is below the lowest served across built arches; splits print SPLIT but stay green."
     tier: pre-pr
     blocking: true
     # Path-triggered only: the Dockerfile, the publish workflow, and the

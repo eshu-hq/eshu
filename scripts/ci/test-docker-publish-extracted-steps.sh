@@ -34,6 +34,37 @@ for binding in 'PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}' \
   rg -Fq "${binding}" "${workflow}" || { echo "FAIL: missing ${binding}" >&2; exit 1; }
 done
 
+# #12080: the trivy-image mock legs in security-scan.yml must be exactly the
+# images docker-publish.yml tags. The publish step tags
+# eshu-hq/eshu-<component>:sha-<full SHA> for each matrix component, so each
+# scan leg must carry image eshu-<component>, repository
+# eshu-hq/eshu-<component>, and tag_style sha — no leg missing, none extra,
+# and the root (tag_style auto) leg is the only non-mock leg. Without this
+# tie a typo'd repository or a flipped tag_style scans a ref that was never
+# pushed and skips green on the resolver's 404.
+security_workflow="${root}/.github/workflows/security-scan.yml"
+# GitHub expression bindings are literal YAML bytes in this wiring check.
+# shellcheck disable=SC2016
+mock_tags="$(yq -r '.jobs."build-and-push-mock-images".steps[] | select(.name == "Build and push mock image") | .with.tags' "${workflow}")"
+# shellcheck disable=SC2016
+[[ "${mock_tags}" == '${{ env.REGISTRY }}/eshu-hq/eshu-${{ matrix.component }}:sha-${{ github.sha }}' ]] || {
+  echo "FAIL: mock publish tags are not eshu-hq/eshu-<component>:sha-<SHA>: ${mock_tags}" >&2
+  exit 1
+}
+mock_components="$(yq -r '.jobs."build-and-push-mock-images".strategy.matrix.include[].component' "${workflow}" | LC_ALL=C sort)"
+[[ -n "${mock_components}" ]] || { echo 'FAIL: no mock components in docker-publish.yml' >&2; exit 1; }
+expected_legs=""
+while IFS= read -r component; do
+  expected_legs+="$(printf 'eshu-%s\teshu-hq/eshu-%s\tsha' "${component}" "${component}")"$'\n'
+done <<< "${mock_components}"
+expected_legs="${expected_legs%$'\n'}"
+actual_legs="$(yq -r '.jobs."trivy-image".strategy.matrix.include[] | select(.image != "eshu") | [.image, .repository, .tag_style] | @tsv' "${security_workflow}" | LC_ALL=C sort)"
+[[ "${actual_legs}" == "${expected_legs}" ]] || {
+  echo 'FAIL: trivy-image mock legs do not match the docker-publish mock tags' >&2
+  printf 'expected:\n%s\nactual:\n%s\n' "${expected_legs}" "${actual_legs}" >&2
+  exit 1
+}
+
 repo="${scratch}/repo"
 mkdir -p "${repo}/scripts/ci"
 ln -s "${root}/scripts/ci/select-docker-publish-lanes.sh" "${repo}/scripts/ci/select-docker-publish-lanes.sh"

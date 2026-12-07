@@ -151,7 +151,7 @@ results are derived from the inputs rather than written by hand. See
 - `docker-image-reproducibility` (blocking): Builds the Docker image twice and checks the two outputs are identical, proving the build is reproducible.
 - `scanner-digest-pins` (blocking): Fails when a scanner image digest drifted from its pin, its satellite attestation fails, or the anchor names an unknown satellite publish.
 - `runtime-image-tools` (blocking): Fails when the built runtime image is missing any tool in the verifier's REQUIRED_TOOLS list.
-- `apk-floors` (blocking): Fails when a Dockerfile final-stage apk floor is below the lowest version served across built arches; splits print SPLIT but stay green.
+- `apk-floors` (blocking): Fails when an audited apk floor (root, named mock, satellite, or seed stage) is below the lowest served across built arches; splits print SPLIT but stay green.
 - `satellite-gates` (blocking): Fails when a satellite digest gate does not hold for any satellite x arch (binary, model, version, or library set drifted from its pin file).
 - `product-claim-ledger` (blocking): Runs the capability-inventory tool to verify the product-claims ledger still matches the capability catalog and code.
 - `ci-gate-registry` (blocking): Verifies the CI gate registry itself has no drift against the workflows, scripts, and docs it describes.
