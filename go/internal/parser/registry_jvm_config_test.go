@@ -43,6 +43,11 @@ func TestDeployConfigPathAdmissionAndPrecedence(t *testing.T) {
 		"templates/application.properties.jinja",
 		"deploy/context.xml.jinja2",
 		"ansible/db.properties.jinja2",
+		"WEB-INF/WEB.XML",
+		"APPLICATION.PROPERTIES",
+		"CONF/SERVER.XML.J2",
+		"TEMPLATES/APPLICATION.PROPERTIES.JINJA",
+		"DEPLOY/CONTEXT.XML.JINJA2",
 	}
 
 	for _, path := range positive {

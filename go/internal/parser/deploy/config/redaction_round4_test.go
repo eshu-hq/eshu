@@ -343,3 +343,34 @@ func TestRound4XMLPropertyEnvironmentParameterNoDuplicates(t *testing.T) {
 		}
 	}
 }
+
+func TestRound4PrefilterDetectSpansAndCaseInsensitiveGuards(t *testing.T) {
+	// Synthesize detector tokens via concatenation so static secret scanners do
+	// not flag test fixtures while still exercising detect.Spans + prefilters.
+	cases := []struct {
+		name string
+		val  string
+	}{
+		{name: "aws_access_key", val: "AKIA" + "0000111122223333"},
+		{name: "stripe_live_key", val: "sk_" + "live_" + "0123456789abcdef01234567"},
+		{name: "slack_bot_token", val: "xox" + "b-1234567890-abcdefghij"},
+		{name: "pem_private_key_lower", val: "-----begin rsa " + "private key-----"},
+		{name: "colon_password", val: "password: " + "Hunter2ColonPass"},
+		{name: "jasypt_lowercase", val: "enc(CipherText123456)"},
+		{name: "ansible_vault_lowercase", val: "$ansible_vault;1.1;aes256"},
+		{name: "ansible_vault_tag_lowercase", val: "!vault |"},
+	}
+
+	for _, tc := range cases {
+		if !hasSecretToken(tc.val) {
+			t.Errorf("hasSecretToken(%s) = false, want true", tc.name)
+		}
+	}
+
+	// Non-ASCII bytes must always pass mayMatchDetectSpans fail-open.
+	for _, nonASCII := range []string{"\u017f", "\u212a"} {
+		if !mayMatchDetectSpans(nonASCII) {
+			t.Errorf("mayMatchDetectSpans(%q) = false, want true", nonASCII)
+		}
+	}
+}
