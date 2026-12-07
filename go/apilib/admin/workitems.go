@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -57,14 +58,21 @@ func writeError(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, map[string]any{"error": http.StatusText(status), "detail": message})
 }
 
-// readJSON decodes one request body and closes it.
+// readJSON decodes one request body and closes it. Unknown fields and
+// trailing data fail closed so a misspelled narrowing field can never
+// silently widen a query; the error names the field.
 func readJSON(r *http.Request, value any) error {
 	if r.Body == nil {
 		return errors.New("request body is required")
 	}
 	defer func() { _ = r.Body.Close() }()
-	if err := json.NewDecoder(r.Body).Decode(value); err != nil {
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(value); err != nil {
 		return fmt.Errorf("invalid JSON: %w", err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return errors.New("invalid JSON: unexpected trailing data after the request object")
 	}
 	return nil
 }

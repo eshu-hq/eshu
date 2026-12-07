@@ -81,6 +81,28 @@ func TestReadJSON(t *testing.T) {
 	}
 }
 
+// TestReadJSONRejectsUnknownFieldAndTrailingData proves strict decoding:
+// an undeclared field and a second JSON value both fail closed with the
+// offending input named, mirroring the reindex precedent (#11766).
+func TestReadJSONRejectsUnknownFieldAndTrailingData(t *testing.T) {
+	t.Parallel()
+
+	typo := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(`{"limit":5,"limt":5}`))
+	var value struct {
+		Limit int `json:"limit"`
+	}
+	if err := ReadJSON(typo, &value); err == nil {
+		t.Fatal("unknown field decoded without error, want a failure")
+	} else if !strings.Contains(err.Error(), "limt") {
+		t.Fatalf("unknown-field error = %q, want it to name limt", err.Error())
+	}
+
+	trailing := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(`{"limit":5} {}`))
+	if err := ReadJSON(trailing, &value); err == nil {
+		t.Fatal("trailing data decoded without error, want a failure")
+	}
+}
+
 // TestQueryParamHelpers proves trimming with the int default fallback.
 func TestQueryParamHelpers(t *testing.T) {
 	t.Parallel()

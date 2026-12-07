@@ -35,7 +35,7 @@ func routeHandlerProbes() []handlerProbe {
 	const impactRoot = "/api/v0/impact/"
 	return []handlerProbe{
 		route("code_divergence.findings", "investigate", codeRoot+"divergence/investigate", `{"repo_id":"repository:r","kind":"exact","fingerprint":"f"}`, codeLocal),
-		route("code_divergence.findings", "report", codeRoot+"divergence/report", `{"repo_id":"repository:r","limit":5}`, codeLocal),
+		route("code_divergence.findings", "report", codeRoot+"divergence/report", `{"repo_id":"repository:r","top_per_kind":5}`, codeLocal),
 		route("code_quality.dead_code", "cross repo with consumers", codeRoot+"dead-code/cross-repo", `{"repo_id":"repository:r","consumer_repo_ids":["repository:s"],"limit":5}`, code),
 		route("code_quality.dead_code", "cross repo", codeRoot+"dead-code/cross-repo", `{"repo_id":"repository:r","limit":5}`, code),
 		route("code_quality.dead_code", "investigate", codeRoot+"dead-code/investigate", `{"repo_id":"repository:r","limit":5}`, code),

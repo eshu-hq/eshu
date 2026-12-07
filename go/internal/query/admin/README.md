@@ -5,6 +5,10 @@ dead-lettering and dead-letter reads, replay with idempotency, backfill,
 replay events, projection decisions, input-invalid facts, and sanctioned
 never-claimed workflow retirement for deconfigured instances.
 
+Every admin request body is strictly decoded: an unknown field or trailing
+data after the request object answers 400 naming the field, so a misspelled
+narrowing field can never silently widen a mutation or a query (#11766).
+
 Layout:
 
 - `handler.go`, `facts.go`, `replay.go`, `replay_explicit.go`, `generations.go`,

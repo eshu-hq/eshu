@@ -5,7 +5,9 @@ package querycontract
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -96,8 +98,32 @@ func WriteContractError(
 	WriteError(w, status, message)
 }
 
-// ReadJSON decodes one request body and closes it.
+// ReadJSON decodes one request body and closes it. Unknown fields and
+// trailing data fail closed so a misspelled narrowing field can never
+// silently widen a mutation or a query; the error names the field.
 func ReadJSON(r *http.Request, value any) error {
+	if r.Body == nil {
+		return fmt.Errorf("request body is required")
+	}
+	defer func() { _ = r.Body.Close() }()
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(value); err != nil {
+		return fmt.Errorf("invalid JSON: %w", err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return errors.New("invalid JSON: unexpected trailing data after the request object")
+	}
+	return nil
+}
+
+// ReadJSONLenient decodes one request body exactly as ReadJSON did before
+// strict decoding (#11766): unknown fields are ignored and trailing data
+// after the first JSON value is left unread. It exists for the single route
+// whose documented contract needs that tolerance — the dead-IaC request-size
+// bound, whose padding rides an unknown field and whose bound counts trailing
+// bytes (see readDeadIaCRequest). Every other route uses ReadJSON.
+func ReadJSONLenient(r *http.Request, value any) error {
 	if r.Body == nil {
 		return fmt.Errorf("request body is required")
 	}

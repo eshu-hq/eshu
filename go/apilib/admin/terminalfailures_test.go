@@ -17,6 +17,10 @@ const (
 	failuresRoute = "/api/v0/admin/collector-failures/query"
 	acksRoute     = "/api/v0/admin/collector-failures/acknowledgements/query"
 	failuresBody  = `{"collector_kind":"security_alert","instance_id":"alerts","limit":2,"cursor":"scope-a"}`
+	// acksBody is the documented acknowledgements-query shape. The
+	// acknowledgements read is unpaginated, so unlike failuresBody it
+	// carries no cursor: strict decoding (#11766) rejects it there.
+	acksBody = `{"collector_kind":"security_alert","instance_id":"alerts","limit":2}`
 )
 
 // fakeTerminalFailureStore is a read-only terminal-failure store: it records
@@ -312,8 +316,8 @@ func TestMountTerminalFailureReadsRegisterRoutes(t *testing.T) {
 	store := &fakeTerminalFailureStore{}
 	MountCollectorFailuresQuery(mux, store, nil)
 	MountAcknowledgementsQuery(mux, store, nil)
-	for _, path := range []string{failuresRoute, acksRoute} {
-		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(failuresBody))
+	for path, body := range map[string]string{failuresRoute: failuresBody, acksRoute: acksBody} {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
