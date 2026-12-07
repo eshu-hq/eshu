@@ -4,7 +4,10 @@
 // Package eol joins repository runtime declarations against a vendored
 // endoflife.date snapshot, so a read path can answer whether a declared
 // runtime is still supported without any network access (issue #9163,
-// research in (#8820)).
+// research in (#8820)). Framework and Java vendor-build joins
+// (ResolveFrameworkEOL, ResolveJavaEOL, framework.go) answer the same
+// question for servlet containers, frameworks, and Java builds from a curated
+// catalog (issue #12310).
 //
 // The snapshot directory holds one endoflife.date per-product JSON file for
 // each mapped slug plus a snapshot_date file with the UTC day of the fetch.

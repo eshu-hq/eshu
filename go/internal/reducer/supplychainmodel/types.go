@@ -283,6 +283,19 @@ type Attachment struct {
 	Status        string
 }
 
+// HostApplication is the reducer's internal projection of one SSM host
+// inventory observation: the application name and version an EC2 managed
+// node reported, with the instance that reported it. It anchors a CPE
+// product match to a real installation the way an os_package row does,
+// without claiming SBOM, image, or repository provenance.
+type HostApplication struct {
+	FactID     string
+	InstanceID string
+	Name       string
+	Version    string
+	PackageID  string
+}
+
 // DeploymentContext is the reducer's internal projection of one
 // deploy-event/deployment-declaration record used to anchor a
 // supply-chain-impact finding to a runtime environment.

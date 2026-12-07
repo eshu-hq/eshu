@@ -136,4 +136,11 @@
 // committed watermark time; the existing path-dimensioned resweep metrics
 // plus the watermark gauge already distinguish "straight to keyed" from
 // "startup full" with no new counter needed.
+//
+// CPE-consumption bridge (#12310): an NVD CPE-only affected_product with no
+// SBOM path joins Maven consumption (pom.xml GAV evidence) and SSM host
+// application observations instead of dropping as an unanchored weak_product
+// row, with explicit confidence tiers (cpe_exact, cpe_mapped); the pass
+// result carries the cpe_consumption_matches sub-signal so operators see how
+// many advisories the bridge anchored.
 package core

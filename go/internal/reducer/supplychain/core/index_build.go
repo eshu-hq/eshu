@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -193,6 +194,14 @@ func addSupplyChainImpactIndexEntry(
 			return factdecode.PartitionDecodeFailures(envelope, err)
 		}
 		recordSupplyChainScannerAnalysis(index, analysis)
+	case cloud.SSMHostApplicationFactKind:
+		app, err := supplyChainHostAppFromEnvelope(envelope)
+		if err != nil {
+			return factdecode.PartitionDecodeFailures(envelope, err)
+		}
+		if app.InstanceID != "" {
+			index.hostApps = append(index.hostApps, app)
+		}
 	case chain.SBOMComponentFactKind:
 		component := supplyChainSBOMComponentFromEnvelope(envelope)
 		if component.PURL != "" || component.PackageID != "" || component.CPE != "" {

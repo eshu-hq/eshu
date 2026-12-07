@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 )
@@ -44,6 +45,24 @@ const negatedProductsExcludedSubSignal = "negated_affected_products_excluded"
 // 0 when none, so a clean pass is visible (#10735).
 const productsDroppedByNewestCopySubSignal = "products_dropped_by_newest_copy"
 
+// cpeConsumptionMatchesSubSignal is the Result.SubSignals key counting NVD CPE
+// matches the product path anchored to Maven consumption or SSM host
+// application evidence; 0 when none, so a clean pass is visible (#12310).
+const cpeConsumptionMatchesSubSignal = "cpe_consumption_matches"
+
+// countCPEConsumptionMatches counts findings the CPE-consumption bridge
+// anchored, by confidence tier, so the pass result shows how many NVD
+// CPE-only advisories became owned findings instead of weak_product drops.
+func countCPEConsumptionMatches(findings []SupplyChainImpactFinding) int {
+	matches := 0
+	for _, finding := range findings {
+		if finding.Confidence == cpeConsumptionConfidenceExact || finding.Confidence == cpeConsumptionConfidenceMapped {
+			matches++
+		}
+	}
+	return matches
+}
+
 // buildSupplyChainImpactFindingsWithQuarantine is the quarantine-aware
 // counterpart BuildSupplyChainImpactFindings delegates to. It wraps
 // buildSupplyChainImpactFindingsAndExclusions, which Handle calls so the intent
@@ -78,8 +97,10 @@ func buildSupplyChainImpactFindingsAndExclusions(envelopes []facts.Envelope, con
 	// same factdecode.RecordQuarantinedFacts path, and a poisoned security_alert fact never
 	// aborts the whole supply_chain_impact generation.
 	quarantined = append(quarantined, securityAlertQuarantined...)
+	cpeConsumptionMatches := countCPEConsumptionMatches(findings)
 	findings = coalesceAndSortSupplyChainImpactFindings(findings)
 	return findings, quarantined, supplyChainImpactBuildStats{
+		cpeConsumptionMatches:        cpeConsumptionMatches,
 		negatedProductsExcluded:      index.negatedProductsExcluded,
 		productsDroppedByNewestCopy:  productsDropped,
 		osAdvisoryJoins:              countOSAdvisoryJoins(index),
@@ -130,7 +151,11 @@ func supplyChainImpactFindingHasOwnedAnchor(finding SupplyChainImpactFinding) bo
 	if strings.TrimSpace(finding.RepositoryID) != "" || strings.TrimSpace(finding.SubjectDigest) != "" {
 		return true
 	}
-	return slices.Contains(finding.EvidencePath, chain.VulnerabilityOSPackageFactKind)
+	// An os_package row anchors on a real scanned installation, and an SSM
+	// host application observation anchors on a real reported install: both
+	// are evidence this reducer observed, not a guess (#12310).
+	return slices.Contains(finding.EvidencePath, chain.VulnerabilityOSPackageFactKind) ||
+		slices.Contains(finding.EvidencePath, cloud.SSMHostApplicationFactKind)
 }
 
 // supplyChainImpactFindingHasUnsupportedMatcher reports a finding with no version

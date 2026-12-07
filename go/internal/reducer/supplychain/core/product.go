@@ -48,6 +48,9 @@ func classifySupplyChainImpactProducts(
 		}
 		return out
 	}
+	if cpeFindings, ok := appendConsumptionProductImpactFindings(cve, severityObservation, product, index, imagePathMissing); ok {
+		return cpeFindings
+	}
 	finding := baseSupplyChainImpactProductFinding(cve, severityObservation, product, index)
 	finding.ObservedVersion = versionFromCPE23Criteria(product.Criteria)
 	finding.Status = SupplyChainImpactPossiblyAffected

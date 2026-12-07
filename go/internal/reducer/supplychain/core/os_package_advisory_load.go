@@ -216,6 +216,11 @@ type supplyChainImpactBuildStats struct {
 	aliasGroupSizes []int
 	// aliasGroupCompute is the grouping pass wall time.
 	aliasGroupCompute time.Duration
+	// cpeConsumptionMatches counts the CPE product matches the pass anchored
+	// to Maven consumption or SSM host application evidence instead of
+	// dropping as unanchored weak_product rows (#12310). Counted before the
+	// coalesce so merged same-key rows still report their matches.
+	cpeConsumptionMatches int
 }
 
 // aliasGroupsQuarantined counts the examined records the alias grouping pass
@@ -454,4 +459,5 @@ func (h SupplyChainImpactHandler) recordBuildStats(
 	subSignals[osAdvisoriesVendorLineUnknownSubSignal] = float64(stats.osAdvisoriesWithRelease(osAdvisoryReleaseVendorLineUnknown))
 	subSignals[osReleaseNotInAdvisorySubSignal] = float64(stats.osReleaseNotInAdvisoryTotal())
 	subSignals[multiVersionRepositoryGroupsSubSignal] = float64(stats.multiVersionRepositoryGroups)
+	subSignals[cpeConsumptionMatchesSubSignal] = float64(stats.cpeConsumptionMatches)
 }

@@ -37,6 +37,13 @@ collection, projection, queue work, or graph writes.
   malformed input rather than vendoring data the join would misread.
 - `LoadSnapshot` — the embedded snapshot; the read path calls it once.
 - `RefreshWindowDays` (30) — the freshness window behind `Answer.Stale`.
+- `ResolveFrameworkEOL` — one framework or servlet-container version
+  (tomcat, struts, spring-framework, jboss-seam, jboss-eap, laravel, symfony)
+  to a `FrameworkAnswer` from the curated catalog.
+- `ResolveJavaEOL` — one Java major version for a vendor build (oracle,
+  temurin, corretto) to a `FrameworkAnswer`; majors at 7 and below are EOL
+  on every tracked line, while lines whose support varies by vendor stay
+  `unknown` for unmapped builds instead of guessed.
 
 ## Contract rules
 
@@ -48,6 +55,11 @@ collection, projection, queue work, or graph writes.
 | `java`, `swift`, unmapped token, missing cycle | `unknown` |
 | Bare major that spans cycles (`python` 3) | `unknown` (ambiguous, never guessed) |
 | Range, alias, unresolved specs | `unknown` (callers do not pass version parts for these) |
+| `tomcat` 8.5, `struts` 2.5, `laravel` 10, `jboss-seam` 2.x | `eol` (curated catalog, `framework.go`) |
+| `tomcat` 9.0, `laravel` 12, `symfony` 7.4 | `supported` (curated catalog) |
+| Java 7 any build, Java 8 oracle | `eol` (vendor-build table) |
+| Java 8 temurin/corretto, Java 11 corretto | `supported` (vendor-build table) |
+| Java 8 unmapped build | `unknown` (vendor line varies, never guessed) |
 
 Dates are inclusive last days: a cycle is `eol` the day after its eol date,
 and `support-ending` the day after its support date.

@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -177,6 +178,7 @@ func supplyChainImpactFactKinds() []string {
 		reducercontract.SBOMAttestationAttachmentFactKind,
 		reducercontract.ContainerImageIdentityFactKind,
 		correlation.PackageConsumptionFactKind,
+		cloud.SSMHostApplicationFactKind,
 		cicdrun.CICDRunCorrelationFactKind,
 		reducercontract.PlatformMaterializationFactKind,
 		reducercontract.WorkloadIdentityFactKind,
