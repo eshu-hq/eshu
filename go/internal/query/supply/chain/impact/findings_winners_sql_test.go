@@ -48,7 +48,7 @@ func assertEveryBoundArgReferenced(t *testing.T, sqlText string, argCount int) {
 	t.Helper()
 	used := extractPlaceholderOrdinals(sqlText)
 	if len(used) != argCount {
-		t.Fatalf("placeholder count = %d (%v), want %d sequential placeholders", len(used), used, argCount)
+		t.Fatalf("bind parameter count = %d (%v), want %d sequential parameters", len(used), used, argCount)
 	}
 	for i := 1; i <= argCount; i++ {
 		if !used[i] {
