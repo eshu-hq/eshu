@@ -5,11 +5,14 @@ package postgres
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // totpWarnCapture is a slog.Handler that records every handled record so
@@ -47,15 +50,14 @@ func (h *totpWarnCapture) WithAttrs([]slog.Attr) slog.Handler { return h }
 
 func (h *totpWarnCapture) WithGroup(string) slog.Handler { return h }
 
-// withCapturedSlog swaps in a capturing default logger for the test and
-// restores the previous one afterwards. Tests using it must not call
-// t.Parallel: slog.SetDefault is process-wide.
+// withCapturedSlog installs a capturing default logger for the test via the
+// sanctioned logging.CaptureSlogDefault helper (which restores the previous
+// sink afterwards). Tests using it must not call t.Parallel: the default
+// logger is process-wide.
 func withCapturedSlog(t *testing.T) *totpWarnCapture {
 	t.Helper()
 	h := &totpWarnCapture{}
-	prev := slog.Default()
-	slog.SetDefault(slog.New(h))
-	t.Cleanup(func() { slog.SetDefault(prev) })
+	logging.CaptureSlogDefault(t, func(io.Writer) slog.Handler { return h })
 	return h
 }
 
