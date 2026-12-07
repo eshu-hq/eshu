@@ -162,7 +162,10 @@ type activeSBOMAttestationAttachmentFactLoader interface {
 }
 
 // SBOMAttestationAttachmentHandler attaches SBOM and attestation documents to
-// image digests only when subject evidence is explicit.
+// image digests and AMI/EC2 host subjects only when subject evidence is
+// explicit: container images through OCI referrers and image identity,
+// hosts through SSM host platform anchors loaded cross-scope by instance.
+
 type SBOMAttestationAttachmentHandler struct {
 	FactLoader  factload.FactLoader
 	Writer      SBOMAttestationAttachmentWriter
@@ -195,6 +198,11 @@ func (h SBOMAttestationAttachmentHandler) Handle(ctx context.Context, intent red
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load active sbom attachment evidence facts: %w", err)
 	}
+	hostEnvelopes, hostSkipped, err := h.loadSSMHostPlatformFacts(ctx, envelopes)
+	if err != nil {
+		return reducercontract.Result{}, fmt.Errorf("load cross-scope SSM host facts: %w", err)
+	}
+	envelopes = appendUniqueFactEnvelopes(envelopes, hostEnvelopes...)
 
 	decisions, quarantinedFacts, err := buildSBOMAttestationAttachmentDecisionsWithQuarantine(envelopes)
 	if err != nil {
@@ -229,7 +237,7 @@ func (h SBOMAttestationAttachmentHandler) Handle(ctx context.Context, intent red
 		Status:          reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: sbomAttestationAttachmentSummary(len(decisions), counts, writeResult.CanonicalWrites),
 		CanonicalWrites: writeResult.CanonicalWrites,
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      sbomAttachmentResultSubSignals(inputInvalidCount, hostSkipped),
 	}, nil
 }
 
@@ -360,57 +368,6 @@ func sbomAttestationAttachmentFactKinds() []string {
 		reducercontract.ContainerImageIdentityFactKind,
 		cloud.SSMHostPlatformFactKind,
 	}
-}
-
-func sbomAttachmentStatuses() []SBOMAttachmentStatus {
-	return []SBOMAttachmentStatus{
-		SBOMAttachmentAttachedVerified,
-		SBOMAttachmentAttachedUnverified,
-		SBOMAttachmentAttachedParseOnly,
-		SBOMAttachmentSubjectMismatch,
-		SBOMAttachmentAmbiguousSubject,
-		SBOMAttachmentUnknownSubject,
-		SBOMAttachmentUnparseable,
-	}
-}
-
-func sbomAttestationAttachmentCounts(
-	decisions []SBOMAttestationAttachmentDecision,
-) map[SBOMAttachmentStatus]int {
-	counts := make(map[SBOMAttachmentStatus]int, len(sbomAttachmentStatuses()))
-	for _, decision := range decisions {
-		counts[decision.AttachmentStatus]++
-	}
-	return counts
-}
-
-func sbomAttestationAttachmentSummary(
-	evaluated int,
-	counts map[SBOMAttachmentStatus]int,
-	canonicalWrites int,
-) string {
-	return fmt.Sprintf(
-		"sbom attestation attachments evaluated=%d attached_verified=%d attached_unverified=%d attached_parse_only=%d subject_mismatch=%d ambiguous_subject=%d unknown_subject=%d unparseable=%d canonical_writes=%d",
-		evaluated,
-		counts[SBOMAttachmentAttachedVerified],
-		counts[SBOMAttachmentAttachedUnverified],
-		counts[SBOMAttachmentAttachedParseOnly],
-		counts[SBOMAttachmentSubjectMismatch],
-		counts[SBOMAttachmentAmbiguousSubject],
-		counts[SBOMAttachmentUnknownSubject],
-		counts[SBOMAttachmentUnparseable],
-		canonicalWrites,
-	)
-}
-
-func sbomAttestationAttachmentCanonicalWrites(
-	decisions []SBOMAttestationAttachmentDecision,
-) int {
-	total := 0
-	for _, decision := range decisions {
-		total += decision.CanonicalWrites
-	}
-	return total
 }
 
 func sbomAttachmentActiveKeys(envelopes []facts.Envelope) []string {

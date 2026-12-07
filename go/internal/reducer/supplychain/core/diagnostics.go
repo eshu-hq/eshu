@@ -24,6 +24,7 @@ type supplyChainImpactTiming struct {
 	loadOSPackageAdvisoryDuration      time.Duration
 	loadScannerAnalysisScopeDuration   time.Duration
 	loadResolvedDigestEvidenceDuration time.Duration
+	loadSSMHostDuration                time.Duration
 	loadPythonReachabilityDuration     time.Duration
 	loadJVMReachabilityDuration        time.Duration
 	loadGoReachabilityDuration         time.Duration
@@ -173,6 +174,7 @@ func supplyChainImpactSubDurations(t supplyChainImpactTiming) map[string]float64
 		"load_os_package_advisory":      t.loadOSPackageAdvisoryDuration.Seconds(),
 		"load_scanner_analysis_scope":   t.loadScannerAnalysisScopeDuration.Seconds(),
 		"load_resolved_digest_evidence": t.loadResolvedDigestEvidenceDuration.Seconds(),
+		"load_ssm_host":                 t.loadSSMHostDuration.Seconds(),
 		"load_python_reachability":      t.loadPythonReachabilityDuration.Seconds(),
 		"load_jvm_reachability":         t.loadJVMReachabilityDuration.Seconds(),
 		"load_go_reachability":          t.loadGoReachabilityDuration.Seconds(),
@@ -195,6 +197,8 @@ func supplyChainImpactDiagnosticSignals(
 	osPackageAdvisoryTargetsSkipped int,
 	scannerAnalysisScopeFacts int,
 	resolvedDigestEvidenceFacts int,
+	ssmHostFacts int,
+	ssmHostTargetsSkipped int,
 	pythonReachabilityFacts int,
 	jvmReachabilityFacts int,
 	goReachabilityFacts int,
@@ -212,6 +216,7 @@ func supplyChainImpactDiagnosticSignals(
 		osPackageAdvisoryFacts+
 		scannerAnalysisScopeFacts+
 		resolvedDigestEvidenceFacts+
+		ssmHostFacts+
 		pythonReachabilityFacts+
 		jvmReachabilityFacts+
 		goReachabilityFacts > 0
@@ -224,6 +229,8 @@ func supplyChainImpactDiagnosticSignals(
 	signals["os_package_advisory_targets_skipped"] = float64(osPackageAdvisoryTargetsSkipped)
 	signals["scanner_analysis_scope_facts"] = float64(scannerAnalysisScopeFacts)
 	signals["resolved_digest_evidence_facts"] = float64(resolvedDigestEvidenceFacts)
+	signals["ssm_host_facts"] = float64(ssmHostFacts)
+	signals["ssm_host_targets_skipped"] = float64(ssmHostTargetsSkipped)
 	signals["python_reachability_facts"] = float64(pythonReachabilityFacts)
 	signals["jvm_reachability_facts"] = float64(jvmReachabilityFacts)
 	signals["go_reachability_facts"] = float64(goReachabilityFacts)

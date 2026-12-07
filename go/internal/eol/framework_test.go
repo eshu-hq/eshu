@@ -115,4 +115,20 @@ func TestResolveJavaEOL(t *testing.T) {
 	if ans := ResolveJavaEOL("unknown-build", 8, frameworkNow()); ans.Status != StatusUnknown {
 		t.Errorf("unknown build java 8 = %q, want %q", ans.Status, StatusUnknown)
 	}
+	// A fallback to another vendor's table must cite the table it resolved:
+	// temurin 6 reports oracle's dates, so it names java (oracle), never
+	// java (temurin) alongside oracle's provenance.
+	if ans := ResolveJavaEOL("temurin", 6, frameworkNow()); ans.Framework != "java (oracle)" || ans.Source != "endoflife.date/oracle-jdk" {
+		t.Errorf("temurin java 6 = framework %q source %q, want java (oracle) from endoflife.date/oracle-jdk", ans.Framework, ans.Source)
+	}
+	// An unmapped build at a dead major resolves the oracle table too, so it
+	// carries the oracle framework name rather than the bare "java".
+	if ans := ResolveJavaEOL("unknown-build", 7, frameworkNow()); ans.Status != StatusEOL || ans.Framework != "java (oracle)" || ans.Source != "endoflife.date/oracle-jdk" {
+		t.Errorf("unknown build java 7 = status %q framework %q source %q, want eol java (oracle) from endoflife.date/oracle-jdk", ans.Status, ans.Framework, ans.Source)
+	}
+	// Mapped builds that resolve their own table keep the caller's build in
+	// the framework name with the matching source.
+	if ans := ResolveJavaEOL("corretto", 11, frameworkNow()); ans.Framework != "java (corretto)" || ans.Source != "endoflife.date/amazon-corretto" {
+		t.Errorf("corretto java 11 = framework %q source %q, want java (corretto) from endoflife.date/amazon-corretto", ans.Framework, ans.Source)
+	}
 }

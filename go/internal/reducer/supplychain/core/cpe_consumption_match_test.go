@@ -5,12 +5,11 @@ package core
 
 import (
 	"testing"
-	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/eol"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // mavenConsumptionFact builds a reducer_package_consumption_correlation
@@ -74,6 +73,28 @@ func TestCPEMatchesMavenConsumptionExact(t *testing.T) {
 	}
 	if got.ObservedVersion != "9.0.80" {
 		t.Fatalf("ObservedVersion = %q, want 9.0.80", got.ObservedVersion)
+	}
+	if got.PackageID != "pkg:maven/org.apache.tomcat/tomcat@9.0.80" {
+		t.Fatalf("PackageID = %q, want the matched consumption row identity", got.PackageID)
+	}
+	if got.Ecosystem != "maven" {
+		t.Fatalf("Ecosystem = %q, want maven", got.Ecosystem)
+	}
+	if got.PackageName != "org.apache.tomcat:tomcat" {
+		t.Fatalf("PackageName = %q, want org.apache.tomcat:tomcat", got.PackageName)
+	}
+	if got.RuntimeReachability != "package_manifest" {
+		t.Fatalf("RuntimeReachability = %q, want package_manifest", got.RuntimeReachability)
+	}
+	if got.Reachability == nil || got.Reachability.State != SupplyChainReachabilityUnknown {
+		t.Fatalf("Reachability.State = %#v, want unknown for manifest-only evidence", got.Reachability)
+	}
+	for _, wantAbsent := range []string{"package version evidence missing", "image or SBOM attachment evidence missing"} {
+		for _, missing := range got.MissingEvidence {
+			if missing == wantAbsent {
+				t.Fatalf("MissingEvidence = %#v, must not claim %q for an owned manifest match", got.MissingEvidence, wantAbsent)
+			}
+		}
 	}
 }
 
@@ -205,14 +226,57 @@ func TestCPEMatchesSSMHostApplication(t *testing.T) {
 	if got.ObservedVersion != "8.5.99" {
 		t.Fatalf("ObservedVersion = %q, want 8.5.99", got.ObservedVersion)
 	}
+	if got.PackageName != "Apache Tomcat" {
+		t.Fatalf("PackageName = %q, want the installed display name the token join verified", got.PackageName)
+	}
+	if got.RuntimeReachability != "host_inventory" {
+		t.Fatalf("RuntimeReachability = %q, want host_inventory", got.RuntimeReachability)
+	}
+	if got.Reachability == nil || got.Reachability.State != SupplyChainReachabilityReachable {
+		t.Fatalf("Reachability.State = %#v, want reachable for installed host software", got.Reachability)
+	}
+	// The host row carries no package identity, so only the attachment
+	// entry must be absent: a host-anchored install never needs image or
+	// SBOM evidence.
+	for _, missing := range got.MissingEvidence {
+		if missing == "image or SBOM attachment evidence missing" {
+			t.Fatalf("MissingEvidence = %#v, must not demand image evidence for an owned host install", got.MissingEvidence)
+		}
+	}
 }
 
-func TestCPELegacyMavenDependencyWithEOLFrameworkProducesRankedFinding(t *testing.T) {
+// TestApplyCPEHostApplicationIdentityCarriesPackageIdentity pins the
+// package-ID carry from an SSM host row that reports one: inventory rows
+// without a package_id leave the finding's identity blank rather than
+// inventing one.
+func TestApplyCPEHostApplicationIdentityCarriesPackageIdentity(t *testing.T) {
 	t.Parallel()
 
-	// End-to-end legacy shape: a Maven dependency with only an NVD CPE-only
-	// CVE, on a framework line the EOL catalog reports as EOL, still
-	// produces a ranked owned finding instead of a silent weak_product drop.
+	finding := SupplyChainImpactFinding{}
+	applyCPEHostApplicationIdentity(&finding, cpeConsumptionImpactPath{
+		hostApps: []supplychainmodel.HostApplication{
+			{FactID: "host-app-1", InstanceID: "i-1", Name: "Apache Tomcat", Version: "8.5.99", PackageID: "pkg:maven/org.apache.tomcat/tomcat@8.5.99"},
+		},
+	})
+	if finding.PackageID != "pkg:maven/org.apache.tomcat/tomcat@8.5.99" {
+		t.Fatalf("PackageID = %q, want the SSM row's package identity", finding.PackageID)
+	}
+	if finding.PackageName != "Apache Tomcat" {
+		t.Fatalf("PackageName = %q, want the installed display name", finding.PackageName)
+	}
+	if finding.Ecosystem != "" {
+		t.Fatalf("Ecosystem = %q, want blank: display names never prove the installer", finding.Ecosystem)
+	}
+}
+
+func TestCPEMavenDependencyWithoutGHSAProducesRankedFinding(t *testing.T) {
+	t.Parallel()
+
+	// A Maven dependency with only an NVD CPE-only CVE still produces a
+	// ranked owned finding instead of a silent weak_product drop. This test
+	// proves the consumption join only: the EOL catalog plays no part in
+	// producing the finding (tomcat 8.5 EOL status is pinned separately in
+	// the eol package's TestResolveFrameworkTomcatEOL).
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
 		vulnerabilityCVEFact("cve-legacy", "CVE-2026-9010", 9.8),
 		vulnerabilityAffectedProductWithRangeFact(
@@ -233,11 +297,6 @@ func TestCPELegacyMavenDependencyWithEOLFrameworkProducesRankedFinding(t *testin
 	}
 	if got.RepositoryID == "" {
 		t.Fatal("legacy finding carries no RepositoryID: it is not ranked to an owner")
-	}
-	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
-	framework := eol.ResolveFrameworkEOL("tomcat", 8, 5, true, now)
-	if framework.Status != eol.StatusEOL {
-		t.Fatalf("tomcat 8.5 EOL status = %q, want %q", framework.Status, eol.StatusEOL)
 	}
 }
 

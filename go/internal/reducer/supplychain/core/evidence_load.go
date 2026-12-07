@@ -141,14 +141,9 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 	}
 
 	var expansion supplyChainImpactExpansionCounts
-	if !h.authorizedStaticOnly && !assetOwned {
-		envelopes, expansion, err = h.loadSupplyChainImpactExpansionEvidence(ctx, envelopes, budget, &truncation, &timing)
-		if err != nil {
-			return supplyChainImpactLoadedEvidence{}, timing, err
-		}
-	}
-	if assetOwned {
-		envelopes, err = h.finalizeAssetOwnedPostLoadEvidence(ctx, intent, envelopes, budget, &truncation, scoped)
+	if !h.authorizedStaticOnly {
+		var err error
+		envelopes, expansion, err = h.loadSupplyChainImpactPostActiveEvidence(ctx, intent, envelopes, assetOwned, budget, &truncation, scoped, &timing)
 		if err != nil {
 			return supplyChainImpactLoadedEvidence{}, timing, err
 		}
@@ -157,6 +152,8 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 	osPackageAdvisorySkipped := expansion.osPackageAdvisorySkipped
 	scannerAnalysisScopeFacts := expansion.scannerAnalysisScope
 	resolvedDigestEvidenceFacts := expansion.resolvedDigest
+	ssmHostFacts := expansion.ssmHost
+	ssmHostSkipped := expansion.ssmHostSkipped
 
 	// Every stage that can return producer output has now run: the until-stable
 	// loop, the resolved-digest re-run (#5464), and the peer-identity pass
@@ -196,6 +193,8 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 		osPackageAdvisoryTargetsSkipped: osPackageAdvisorySkipped,
 		scannerAnalysisScopeFacts:       scannerAnalysisScopeFacts,
 		resolvedDigestEvidenceFacts:     resolvedDigestEvidenceFacts,
+		ssmHostFacts:                    ssmHostFacts,
+		ssmHostTargetsSkipped:           ssmHostSkipped,
 		pythonReachabilityFacts:         reach.pythonFiles,
 		pythonReachabilityPayloadBytes:  reach.pythonBytes,
 		jvmReachabilityFactCount:        reach.jvmCount,

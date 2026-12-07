@@ -4,10 +4,12 @@
 package sbomattest
 
 import (
+	"context"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
 const (
@@ -113,6 +115,109 @@ func TestBuildSBOMAttestationAttachmentDecisionsMergesDuplicatePlatformAnchors(t
 	}
 	assertContainsString(t, got.EvidenceFactIDs, "platform-dup-a")
 	assertContainsString(t, got.EvidenceFactIDs, "platform-dup-b")
+}
+
+// ssmHostCrossScopeLoader wraps the scope-blind stub with a cross-scope SSM
+// host reader, mirroring the production postgres.FactStore reader: it serves
+// the fixture platform facts for any requested instance and records the
+// requested keys.
+type ssmHostCrossScopeLoader struct {
+	*stubSBOMAttestationAttachmentFactLoader
+	platformFacts []facts.Envelope
+	instanceCalls [][]string
+}
+
+func (l *ssmHostCrossScopeLoader) ListSSMHostFactEnvelopes(
+	_ context.Context,
+	instanceIDs []string,
+	_ int,
+) ([]facts.Envelope, int, bool, error) {
+	l.instanceCalls = append(l.instanceCalls, append([]string(nil), instanceIDs...))
+	return append([]facts.Envelope(nil), l.platformFacts...), 0, false, nil
+}
+
+// TestSBOMAttestationAttachmentHandlerLoadsSSMHostFactsCrossScope proves the
+// Handle path fetches the SSM host platform fact for an in-scope host-kind
+// document subject from another scope and attaches through it. The scope
+// batch carries no platform fact: without the cross-scope stage the same
+// document fails closed as unknown_subject.
+func TestSBOMAttestationAttachmentHandlerLoadsSSMHostFactsCrossScope(t *testing.T) {
+	t.Parallel()
+
+	loader := &ssmHostCrossScopeLoader{
+		stubSBOMAttestationAttachmentFactLoader: &stubSBOMAttestationAttachmentFactLoader{
+			scopeFacts: []facts.Envelope{
+				sbomHostDocumentFact("doc-host-live", "doc-host-live", "host", testSBOMHostInstanceID, "verified"),
+			},
+		},
+		platformFacts: []facts.Envelope{
+			ssmHostPlatformFact("platform-crossscope", testSBOMHostInstanceID),
+		},
+	}
+	writer := &recordingSBOMAttestationAttachmentWriter{}
+	handler := SBOMAttestationAttachmentHandler{FactLoader: loader, Writer: writer}
+
+	result, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-ssm-crossscope",
+		ScopeID:      "sbom://ami-live",
+		GenerationID: "generation-ami-live",
+		SourceSystem: "sbom_attestation",
+		Domain:       reducercontract.DomainSBOMAttestationAttachment,
+		Cause:        "AMI SBOM observed",
+	})
+	if err != nil {
+		t.Fatalf("Handle() error = %v, want nil", err)
+	}
+	if result.Status != reducercontract.ResultStatusSucceeded {
+		t.Fatalf("Status = %q, want %q", result.Status, reducercontract.ResultStatusSucceeded)
+	}
+	if len(loader.instanceCalls) == 0 {
+		t.Fatal("cross-scope SSM host reader was never called")
+	}
+	if got := loader.instanceCalls[0]; len(got) != 1 || got[0] != testSBOMHostInstanceID {
+		t.Fatalf("SSM host targets = %#v, want [%q]", got, testSBOMHostInstanceID)
+	}
+
+	got := sbomAttachmentDecisionsByDocument(writer.write.Decisions)["doc-host-live"]
+	assertSBOMAttachmentDecision(t, got, SBOMAttachmentAttachedVerified, 1)
+	if got.AttachmentScope != "host_subject" {
+		t.Fatalf("AttachmentScope = %q, want host_subject", got.AttachmentScope)
+	}
+	assertContainsString(t, got.EvidenceFactIDs, "platform-crossscope")
+}
+
+// TestSBOMAttestationAttachmentHandlerSkipsSSMHostStageWithoutReaderInterface
+// proves the stage degrades to the pre-stage behavior when the loader does
+// not implement the cross-scope reader: the host document fails closed as
+// unknown_subject and the pass still succeeds.
+func TestSBOMAttestationAttachmentHandlerSkipsSSMHostStageWithoutReaderInterface(t *testing.T) {
+	t.Parallel()
+
+	loader := &stubSBOMAttestationAttachmentFactLoader{
+		scopeFacts: []facts.Envelope{
+			sbomHostDocumentFact("doc-host-noreader", "doc-host-noreader", "host", testSBOMHostInstanceID, "verified"),
+		},
+	}
+	writer := &recordingSBOMAttestationAttachmentWriter{}
+	handler := SBOMAttestationAttachmentHandler{FactLoader: loader, Writer: writer}
+
+	result, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-ssm-noreader",
+		ScopeID:      "sbom://ami-noreader",
+		GenerationID: "generation-ami-noreader",
+		SourceSystem: "sbom_attestation",
+		Domain:       reducercontract.DomainSBOMAttestationAttachment,
+		Cause:        "AMI SBOM observed",
+	})
+	if err != nil {
+		t.Fatalf("Handle() error = %v, want nil", err)
+	}
+	if result.Status != reducercontract.ResultStatusSucceeded {
+		t.Fatalf("Status = %q, want %q", result.Status, reducercontract.ResultStatusSucceeded)
+	}
+
+	got := sbomAttachmentDecisionsByDocument(writer.write.Decisions)["doc-host-noreader"]
+	assertSBOMAttachmentDecision(t, got, SBOMAttachmentUnknownSubject, 0)
 }
 
 func TestBuildSBOMAttestationAttachmentDecisionsRejectsUnrecognizedSubjectKind(t *testing.T) {

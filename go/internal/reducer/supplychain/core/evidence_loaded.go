@@ -57,6 +57,8 @@ type supplyChainImpactLoadedEvidence struct {
 	osPackageAdvisoryTargetsSkipped int
 	scannerAnalysisScopeFacts       int
 	resolvedDigestEvidenceFacts     int
+	ssmHostFacts                    int
+	ssmHostTargetsSkipped           int
 	pythonReachabilityFacts         int
 	// pythonReachabilityPayloadBytes is the raw JSON bytes the Python stage
 	// read and folded, dropped instead of retained (#9860). Folded bytes are

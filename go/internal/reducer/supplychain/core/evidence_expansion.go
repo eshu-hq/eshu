@@ -18,6 +18,8 @@ type supplyChainImpactExpansionCounts struct {
 	osPackageAdvisorySkipped int
 	scannerAnalysisScope     int
 	resolvedDigest           int
+	ssmHost                  int
+	ssmHostSkipped           int
 }
 
 // loadSupplyChainImpactExpansionEvidence runs the four expansion stages after
@@ -86,6 +88,20 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactExpansionEvidence(
 	}
 	timing.loadResolvedDigestEvidenceDuration = time.Since(phaseStarted)
 	counts.resolvedDigest = len(envelopes) - resolvedStart
+
+	ssmHostStart := len(envelopes)
+	phaseStarted = time.Now()
+	if !budget.exhausted() {
+		ssmEnvelopes, ssmSkipped, err := h.loadSupplyChainImpactSSMHostFacts(ctx, envelopes, budget)
+		if err != nil {
+			timing.loadSSMHostDuration = time.Since(phaseStarted)
+			return nil, counts, fmt.Errorf("load supply chain impact SSM host facts: %w", err)
+		}
+		envelopes = appendUniqueSupplyChainImpactFacts(envelopes, ssmEnvelopes...)
+		counts.ssmHostSkipped = ssmSkipped
+	}
+	timing.loadSSMHostDuration = time.Since(phaseStarted)
+	counts.ssmHost = len(envelopes) - ssmHostStart
 
 	if !budget.exhausted() {
 		peers, tail, err := h.loadSupplyChainImpactPeerIdentityFacts(ctx, resolvedEnvelopes, budget)

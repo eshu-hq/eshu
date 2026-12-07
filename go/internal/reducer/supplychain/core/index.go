@@ -52,13 +52,13 @@ type supplyChainImpactIndex struct {
 	consumption      map[string][]supplychainmodel.PackageConsumption
 	osPackages       map[string][]supplychainmodel.OSPackage
 	// hostApps holds the admitted aws_ssm_host_application observations
-	// the CPE product path joins against when no SBOM or consumption row
-	// anchors the match (#12310).
+	// the CPE product path joins against (#12310).
 	hostApps []supplychainmodel.HostApplication
-	// hosts holds the admitted aws_ssm_host_platform observations keyed by
-	// EC2 instance ID. An AMI-baked SBOM attachment resolves its subject
-	// against this index when no container image identity names it (#12310).
-	hosts                    map[string][]supplychainmodel.HostInstance
+	// hosts holds the admitted aws_ssm_host_platform observations by instance ID (#12310).
+	hosts map[string][]supplychainmodel.HostInstance
+	// cpeIndex materializes the CPE bridge rows once per pass
+	// (cpe_consumption_index.go).
+	cpeIndex                 cpeConsumptionRowIndex
 	components               []supplychainmodel.SBOMComponent
 	attachments              map[string]supplychainmodel.Attachment
 	attachmentConflicts      map[string]bool

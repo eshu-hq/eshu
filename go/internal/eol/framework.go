@@ -261,6 +261,7 @@ func ResolveJavaEOL(build string, major int, now time.Time) FrameworkAnswer {
 	if !ok {
 		if major <= 7 {
 			entry := javaVendorCycles["oracle"]
+			ans.Framework = "java (oracle)"
 			ans.Source = entry.source
 			found, matched := matchCycle(entry.cycles, major, 0, false)
 			if !matched {
@@ -279,11 +280,14 @@ func ResolveJavaEOL(build string, major int, now time.Time) FrameworkAnswer {
 	if !matched {
 		// No vendor ships Java 7 or below anymore and every tracked line
 		// ended them, so a declaration at those majors stays EOL even on
-		// builds whose tables never carried them.
+		// builds whose tables never carried them. The answer then cites
+		// the oracle table it actually resolved — never the caller's
+		// build alongside another vendor's dates.
 		if major > 7 {
 			return ans
 		}
 		entry = javaVendorCycles["oracle"]
+		ans.Framework = "java (oracle)"
 		ans.Source = entry.source
 		found, matched = matchCycle(entry.cycles, major, 0, false)
 		if !matched {

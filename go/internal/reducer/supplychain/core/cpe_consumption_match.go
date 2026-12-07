@@ -50,6 +50,9 @@ type cpeConsumptionImpactPath struct {
 	evidenceFactIDs []string
 	evidenceKinds   []string
 	consumption     supplychainmodel.PackageConsumption
+	// hostApps carries the matched SSM host application rows a host-anchor
+	// finding publishes identity from; empty on consumption anchors.
+	hostApps []supplychainmodel.HostApplication
 }
 
 // appendConsumptionProductImpactFindings builds one finding per owned,
@@ -71,10 +74,17 @@ func appendConsumptionProductImpactFindings(
 	for _, path := range cpePaths {
 		finding := baseSupplyChainImpactProductFinding(cve, severityObservation, product, index)
 		if path.consumption.FactID != "" {
+			applyCPEConsumptionIdentity(&finding, path.consumption)
 			applySupplyChainConsumptionEvidence(&finding, path.consumption)
+			// A manifest anchor is package-manifest evidence, not an
+			// unclaimed token: package_manifest is the handled
+			// reachability the fallback resolves as dependency evidence.
+			finding.RuntimeReachability = cpeConsumptionReachabilityManifest
 		} else {
+			applyCPEHostApplicationIdentity(&finding, path)
 			finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, path.evidenceFactIDs...)
 			finding.EvidencePath = append(finding.EvidencePath, path.evidenceKinds...)
+			finding.RuntimeReachability = path.anchor
 		}
 		// The observed version is the version the CPE join verified, not
 		// whatever the row's ecosystem rule prefers.
@@ -88,7 +98,6 @@ func appendConsumptionProductImpactFindings(
 			finding.Status = SupplyChainImpactPossiblyAffected
 		}
 		finding.Confidence = path.confidence
-		finding.RuntimeReachability = path.anchor
 		finding.CanonicalWrites = 1
 		finalizeSupplyChainImpactFinding(&finding, index, imagePathMissing, aliasGroupMissingEvidence(finding.CVEID, index))
 		out = append(out, finding)
@@ -111,28 +120,54 @@ func matchingConsumptionProductImpactPaths(
 	if !ok {
 		return nil
 	}
-	var raw []cpeConsumptionImpactPath
-	for _, rows := range index.consumption {
-		for _, row := range rows {
-			if strings.TrimSpace(row.RepositoryID) == "" {
-				continue
-			}
-			confidence, observed, ok := matchMavenConsumptionRow(parsed, product, row)
-			if !ok {
-				continue
-			}
-			raw = append(raw, cpeConsumptionImpactPath{
-				confidence:      confidence,
-				observedVersion: observed,
-				repositoryID:    strings.TrimSpace(row.RepositoryID),
-				evidenceFactIDs: []string{row.FactID},
-				evidenceKinds:   []string{row.EvidenceKind},
-				consumption:     row,
-				anchor:          "manifest",
-			})
-		}
+	vendorNorm := normalizeCPENameToken(parsed.vendor)
+	productNorm := normalizeCPENameToken(parsed.product)
+	if vendorNorm == "" || productNorm == "" {
+		return nil
 	}
-	for _, app := range index.hostApps {
+	// Hand-built indexes (unit tests) carry no prebuilt row index; build it
+	// from the same rows so the zero value stays correct. Production passes
+	// always arrive with the builder's index.
+	cpeIndex := index.cpeIndex
+	if cpeIndex.mavenByArtifact == nil {
+		cpeIndex = buildCPEConsumptionRowIndex(index.consumption, index.hostApps)
+	}
+	var raw []cpeConsumptionImpactPath
+	// The index serves the same candidate rows the full scan admitted —
+	// exact artifacts, alias groups, and product-token host rows — and the
+	// per-row matchers below still decide. Rows are tried once each:
+	// exact candidates first so an exact match wins over an alias match
+	// for the same row, exactly as the ordered branches did.
+	seenRows := make(map[string]struct{})
+	tryMavenRow := func(row supplychainmodel.PackageConsumption) {
+		if strings.TrimSpace(row.RepositoryID) == "" {
+			return
+		}
+		if _, dup := seenRows[row.FactID]; dup {
+			return
+		}
+		seenRows[row.FactID] = struct{}{}
+		confidence, observed, ok := matchMavenConsumptionRow(parsed, product, row)
+		if !ok {
+			return
+		}
+		raw = append(raw, cpeConsumptionImpactPath{
+			confidence:      confidence,
+			observedVersion: observed,
+			repositoryID:    strings.TrimSpace(row.RepositoryID),
+			evidenceFactIDs: []string{row.FactID},
+			evidenceKinds:   []string{row.EvidenceKind},
+			consumption:     row,
+			anchor:          "manifest",
+		})
+	}
+	for _, row := range cpeIndex.cpeMavenExactCandidates(productNorm) {
+		tryMavenRow(row)
+	}
+	for _, row := range cpeIndex.cpeMavenAliasCandidates(vendorNorm, productNorm) {
+		tryMavenRow(row)
+	}
+	for _, app := range cpeIndex.cpeHostCandidates(productNorm) {
 		observed, ok := matchHostApplicationRow(parsed, product, app)
 		if !ok {
 			continue
@@ -144,6 +179,7 @@ func matchingConsumptionProductImpactPaths(
 			evidenceFactIDs: []string{app.FactID},
 			evidenceKinds:   []string{cloud.SSMHostApplicationFactKind},
 			anchor:          "host_inventory",
+			hostApps:        []supplychainmodel.HostApplication{app},
 		})
 	}
 	if len(raw) == 0 {
@@ -174,6 +210,7 @@ func matchingConsumptionProductImpactPaths(
 		if idx, dup := byKey[dedupeKey]; dup {
 			paths[idx].evidenceFactIDs = append(paths[idx].evidenceFactIDs, item.evidenceFactIDs...)
 			paths[idx].evidenceKinds = append(paths[idx].evidenceKinds, item.evidenceKinds...)
+			paths[idx].hostApps = append(paths[idx].hostApps, item.hostApps...)
 			continue
 		}
 		byKey[dedupeKey] = len(paths)

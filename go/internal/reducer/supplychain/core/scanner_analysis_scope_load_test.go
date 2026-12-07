@@ -32,6 +32,13 @@ type scanScopedSupplyChainImpactFactLoader struct {
 	activeFacts  []facts.Envelope
 	activeCalled bool
 	kindCalls    map[string][][]string
+	// ssmHostFactEnvelopes, when non-nil, is what ListSSMHostFactEnvelopes
+	// returns, letting a test prove the cross-scope SSM host load stage
+	// (ssm_host_load.go, issue #12310) consumes SSM host envelopes for the
+	// instances the intent's own SBOM evidence names. ssmHostInstanceCalls
+	// records the requested instance key sets, in order.
+	ssmHostFactEnvelopes []facts.Envelope
+	ssmHostInstanceCalls [][]string
 
 	// osPackageAdvisoryFactEnvelopes, when non-nil, is what
 	// ListOSPackageAdvisoryFactEnvelopes returns, letting a test prove the

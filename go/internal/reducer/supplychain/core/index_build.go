@@ -105,6 +105,7 @@ func buildSupplyChainImpactIndexWithQuarantine(envelopes []facts.Envelope, confi
 	}
 	index.pythonReachability = extractPythonReachabilityEvidence(envelopes)
 	addManifestDependencySupplyChainConsumption(&index, envelopes)
+	index.cpeIndex = buildCPEConsumptionRowIndex(index.consumption, index.hostApps)
 	groupOSAdvisoriesByUpstream(&index)
 	// Alias grouping runs after the upstream pass over native observations
 	// only, so UpstreamCopy facts never contribute alias edges (#10407).

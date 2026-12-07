@@ -52,14 +52,14 @@ collection, projection, queue work, or graph writes.
 | `node` 22, `go` 1.24, rolling `eol: false` | `supported` |
 | Past `eol` day | `eol` |
 | Past `support`, before `eol` | `support-ending` (no `support` field: `supported` until `eol`) |
-| `java`, `swift`, unmapped token, missing cycle | `unknown` |
+| `java`, `swift`, unmapped token, missing cycle | `unknown` (runtime `Resolve`; `ResolveJavaEOL` has its own rows below) |
 | Bare major that spans cycles (`python` 3) | `unknown` (ambiguous, never guessed) |
 | Range, alias, unresolved specs | `unknown` (callers do not pass version parts for these) |
 | `tomcat` 8.5, `struts` 2.5, `laravel` 10, `jboss-seam` 2.x | `eol` (curated catalog, `framework.go`) |
 | `tomcat` 9.0, `laravel` 12, `symfony` 7.4 | `supported` (curated catalog) |
-| Java 7 any build, Java 8 oracle | `eol` (vendor-build table) |
-| Java 8 temurin/corretto, Java 11 corretto | `supported` (vendor-build table) |
-| Java 8 unmapped build | `unknown` (vendor line varies, never guessed) |
+| Java 7 any build, Java 8 oracle | `eol` (`ResolveJavaEOL` vendor-build table; fallback answers cite `java (oracle)`) |
+| Java 8 temurin/corretto, Java 11 corretto | `supported` (`ResolveJavaEOL` vendor-build table) |
+| Java 8 unmapped build | `unknown` (`ResolveJavaEOL`: vendor line varies, never guessed) |
 
 Dates are inclusive last days: a cycle is `eol` the day after its eol date,
 and `support-ending` the day after its support date.
