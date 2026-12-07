@@ -442,17 +442,20 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261206184725-828c009e9af9 (main commit 828c009e9af9), supplying
-// all exported mounts, builders, readers, Ask/CLI-support/service-intel
+// v0.0.0-20261207000314-097414b9d2f8 (main commit 097414b9d2f8, v0.9.6),
+// supplying all exported mounts, builders, readers, Ask/CLI-support/service-intel
 // seams, ScopedTokenDeps.HTTPClient (DB and HTTPClient required when
 // ESHU_AUTH_RESOURCE_URI is set; nil fails closed at startup without
-// http.DefaultClient), and 456 migration ledger rows unchanged from v0.9.4 (no parent go/v* tag is
-// ever cut); consumers pin the go/coreserve/vX.Y.Z tag, never a
-// pseudo-versioned fork. The parent module resolves go/apilib through a
-// replace that dependents never see, so this module requires the go/apilib
-// version the pinned parent commit's go.mod requires, as a direct require
-// because NewCollectorFailureReader returns an apilib/admin type; minimal
-// version selection carries that floor to every consumer.
+// http.DefaultClient), the 297-column probe shape table for
+// CodeFlowReadGrants and CodeContentReadGrants (#12261), and 465 migration
+// ledger rows (+9 over v0.9.5: 400, 401, 434-440; a database behind
+// 097414b9d2f8 probes AdminMutationSchemaIncompatible, so core must migrate to
+// 097414b9d2f8 before or alongside booting v0.9.6). No parent go/v* tag is ever
+// cut; consumers pin the go/coreserve/vX.Y.Z tag, never a pseudo-versioned
+// fork. The parent module resolves go/apilib through a replace that dependents
+// never see, so this module requires go/apilib v0.5.0 (verified unchanged in
+// 097414b9d2f8) as a direct require because NewCollectorFailureReader returns
+// an apilib/admin type; MVS carries that floor to every consumer.
 //
 // Observability: pure delegation. This package defines no new metric,
 // span, log, status field, env var, queue, worker, lease, batch, runtime

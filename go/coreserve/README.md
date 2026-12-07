@@ -343,6 +343,24 @@ added), unchanged admin/reader grant manifests, and 0 new third-party modules:
   `in_progress` ledger keys, and `eshu_dp_admin_replay_ledger_outcomes_total`
   across all eight ledger-backed admin operations.
 
+## v0.9.6 (re-pin)
+
+Parent re-pin to main commit `097414b9d2f8`
+(`v0.0.0-20261207000314-097414b9d2f8`), keeping the exact 195 exported names,
+`go/apilib v0.5.0` (verified unchanged in `097414b9d2f8`), unchanged
+admin/reader grant manifests, and 0 new third-party modules:
+
+- **Code-reader schema-probe shapes (#12261):** populates all 44 missing
+  canonical column shapes (`253 -> 297`) in `shapes_generated.go` covering
+  `CodeFlowReadGrants()` and `CodeContentReadGrants()`, unblocking live
+  `ProbeAdminMutationSchema` boot checks for the `code-flow` and `code-content`
+  reader roles.
+- **Migration ledger (`456 -> 465` rows, +9):** embeds migrations `400`, `401`,
+  and `434`–`440`. A database behind `097414b9d2f8` probes
+  `AdminMutationSchemaIncompatible` (`AdminMutationFindingMigrationMissing`), so
+  any host moving to `go/coreserve/v0.9.6` must migrate core's database to
+  `097414b9d2f8` before or alongside booting `v0.9.6`.
+
 ## Versioning
 
 The parent pin follows the migration ledger of the database the consumer
@@ -356,33 +374,25 @@ Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
 1. This module's parent require pins the pseudo-version of main commit
-   `828c009e9af9` (`v0.0.0-20261206184725-828c009e9af9`), which supplies
-   the internal packages that every mount imports — all eleven admin
-   mutations, the collector-failure reader, the
-   `AuthWiringDeps.ProbeHTTPClient`, `LoginHTTPClient`, and
-   `ScopedTokenDeps.HTTPClient` seams, the code-flow mount seams and admission,
-   the code mounts and `CodeGraph` handle, `go/internal/cli/support` (backing
-   `MountServiceReportCompose`, `MountReportBundleCapture`,
-   `MountReportBundleValidate`, and `MountAnswerQualityScore`), `BuildAsk`,
-   `MountInvestigationPacketRender`, the Prometheus metrics builders,
-   `go/internal/serviceintelhttp` (backing `MountServiceIntelligenceReport`),
-   and 456 migration ledger rows (unchanged from `v0.9.4`, replacing pin
-   `31b6dc7a9fb7`), so it builds in a plain checkout with no workspace
-   file. The pinned commit must already be on main; a PR that adds exports
-   over already-pinned internal packages (as `v0.9.2` does) needs no
-   re-pin, whereas a PR that imports newly added internal packages or
-   carries runtime fixes (as `v0.9.3` through `v0.9.5` do) carries the re-pin. The parent
-   module resolves `go/apilib` through a `replace` that dependents never
-   see, so this module also requires `github.com/eshu-hq/eshu/go/apilib v0.5.0`,
-   the version the pinned parent commit's `go.mod` requires, as a direct
-   require because `reader.go` returns an apilib type. Without it, `go build`
-   fails on undefined `apilibadmin` symbols from a stale `go/apilib`.
-   Re-check the apilib version on every parent re-pin.
+   `097414b9d2f8` (`v0.0.0-20261207000314-097414b9d2f8`), supplying all
+   exported mounts, builders, readers, `ScopedTokenDeps.HTTPClient`, the
+   297-column probe shape table for `CodeFlowReadGrants` and
+   `CodeContentReadGrants` (#12261), and 465 migration ledger rows (+9 over
+   `v0.9.5`: `400`, `401`, `434`–`440`, replacing pin `828c009e9af9`), so it
+   builds in a plain checkout with no workspace file. A database behind
+   `097414b9d2f8` probes `AdminMutationSchemaIncompatible`, so core's database
+   must migrate to `097414b9d2f8` before or alongside booting `v0.9.6`. The
+   pinned commit must already be on main; re-pins carry newly added internal
+   packages or runtime fixes (`v0.9.3` through `v0.9.6`). Because the parent
+   resolves `go/apilib` through a `replace` that dependents never see, this
+   module directly requires `github.com/eshu-hq/eshu/go/apilib v0.5.0`
+   (verified unchanged in `097414b9d2f8`). Re-check the apilib version on every
+   parent re-pin.
 2. NO parent `go/v*` tag is cut: it would be irreversible and was never
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.9.5`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.9.6`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    compare the pin's migration ledger with the ledger of the database
    the consumer boots against, and diff the pin against main over the
@@ -390,7 +400,7 @@ nor the PR):
    main migration alone is no reason to re-pin. A ledger mismatch with
    the consumer's database means a re-pin PR first, because a tag never
    moves. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.9.5`. Committed
+   `require github.com/eshu-hq/eshu/go/coreserve v0.9.6`. Committed
    `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification
