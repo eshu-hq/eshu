@@ -2,7 +2,7 @@
 
 PostgreSQL write and read adapters for the Terraform provider and module catalog
 (`terraform_provider_declarations` and `terraform_module_declarations`,
-migration `448_terraform_catalog_declarations.sql`, `#12225`).
+migration `449_terraform_catalog_declarations.sql`, `#12225`).
 
 ## Ownership
 

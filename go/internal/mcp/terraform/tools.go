@@ -58,6 +58,8 @@ func providersTool() toolcontract.ToolDefinition {
 					"type":        "integer",
 					"description": "Maximum items to return (default 50, max 200).",
 					"default":     50,
+					"minimum":     1,
+					"maximum":     200,
 				},
 				"cursor": map[string]any{
 					"type":        "string",
@@ -102,6 +104,8 @@ func modulesTool() toolcontract.ToolDefinition {
 					"type":        "integer",
 					"description": "Maximum items to return (default 50, max 200).",
 					"default":     50,
+					"minimum":     1,
+					"maximum":     200,
 				},
 				"cursor": map[string]any{
 					"type":        "string",
