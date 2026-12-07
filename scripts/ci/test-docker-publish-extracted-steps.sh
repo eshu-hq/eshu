@@ -64,9 +64,21 @@ actual_legs="$(yq -r '.jobs."trivy-image".strategy.matrix.include[] | select(.im
   printf 'expected:\n%s\nactual:\n%s\n' "${expected_legs}" "${actual_legs}" >&2
   exit 1
 }
+# #12080: the root leg must name the repository docker-publish actually
+# pushes (env.IMAGE_NAME), not a hardcoded literal, or a repository rename
+# leaves the root image unscanned while this guard stays green. Pin both
+# sides to the same expression so they cannot diverge on a rename.
+# GitHub expression bindings are literal YAML bytes in this wiring check.
+# shellcheck disable=SC2016
+image_name="$(yq -r '.env.IMAGE_NAME' "${workflow}")"
+[[ "${image_name}" == '${{ github.repository }}' ]] || {
+  echo "FAIL: docker-publish env.IMAGE_NAME is not \${{ github.repository }}: ${image_name}" >&2
+  exit 1
+}
 root_leg="$(yq -r '.jobs."trivy-image".strategy.matrix.include[] | select(.image == "eshu") | [.repository, .tag_style] | @tsv' "${security_workflow}")"
-[[ "${root_leg}" == "$(printf 'eshu-hq/eshu\tauto')" ]] || {
-  echo "FAIL: trivy-image root leg is not repository eshu-hq/eshu with tag_style auto: ${root_leg}" >&2
+# shellcheck disable=SC2016
+[[ "${root_leg}" == "$(printf '${{ github.repository }}\tauto')" ]] || {
+  echo "FAIL: trivy-image root leg repository is not \${{ github.repository }} with tag_style auto: ${root_leg}" >&2
   exit 1
 }
 # The resolve step forwards the leg's matrix values into the resolver:

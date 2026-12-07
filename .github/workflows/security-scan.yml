@@ -213,7 +213,7 @@ jobs:
       matrix:
         include:
           - image: eshu
-            repository: eshu-hq/eshu
+            repository: ${{ github.repository }}
             tag_style: auto
           # Mock images publish only sha-<full SHA> tags
           # (docker-publish.yml), so tag_style=sha keeps a tag-release
