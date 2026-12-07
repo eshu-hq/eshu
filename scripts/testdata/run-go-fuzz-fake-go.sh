@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Fake go for scripts/ci/test-run-go-fuzz.sh. It answers `env` and `list` for the
-# synthetic toolchain in FAKE_GOROOT, records every call in FAKE_GO_DIR/calls, and
-# keeps the -overlay JSON and the replacement file a `test` call carried.
+# synthetic toolchain in FAKE_GOROOT, records every call in FAKE_GO_DIR/calls
+# (each `test` call also records its GOROOT/GOTOOLCHAIN environment, so the
+# test can prove the runner used the relocated toolchain's bin/go), and keeps
+# the -overlay JSON and the replacement file a `test` call carried.
 # FAKE_OVERLAY_BUILDID overrides the BuildID reported for an overlaid list.
 # FAKE_GOMODCACHE is the GOMODCACHE `env` reports (default: a path no synthetic
 # GOROOT sits under, so only a case that sets it looks module-cache hosted).
@@ -27,6 +29,7 @@ case "$1" in
 		fi
 		;;
 	test)
+		printf 'test GOROOT=%s GOTOOLCHAIN=%s\n' "${GOROOT:-}" "${GOTOOLCHAIN:-}" >>"${FAKE_GO_DIR}/calls"
 		ov=""
 		while [[ $# -gt 0 ]]; do
 			[[ "$1" == "-overlay" ]] && ov="$2"

@@ -278,7 +278,16 @@ printf 'run-go-fuzz: %s target(s), -fuzztime %s each\n' "${count}" "${fuzz_time}
 # --- toolchain guard (golang/go#82362); see the header ----------------------
 work_dir="$(mktemp -d)"
 work_dir="$(cd "${work_dir}" && pwd)"
-trap 'rm -rf "${work_dir}"' EXIT
+cleanup() {
+	local status=$?
+	trap - EXIT
+	if ! rm -rf "${work_dir}"; then
+		printf 'run-go-fuzz: warning: could not remove temp dir %s\n' "${work_dir}" >&2
+		exit 1
+	fi
+	exit "${status}"
+}
+trap cleanup EXIT
 : >"${work_dir}/overlays"
 
 unfixed_line='if err == fuzzCtx.Err() || isInterruptError(err) {'
@@ -304,14 +313,12 @@ json_safe() {
 # files: in a hardlinked GOROOT copy the files share inodes with the module
 # cache, whose modes must not change. A module-cache toolchain tree is
 # read-only, so without this the EXIT trap could not remove the copy.
+# Portable (no bash-4 globstar): without -L/-follow, find never descends
+# into symlinked dirs and -type d skips the links themselves, so chmod
+# stays off symlinks and their targets.
 make_dirs_writable() {
 	chmod u+w "$1" || return 1
-	(
-		shopt -s globstar nullglob dotglob
-		for d in "$1"/**/; do
-			[[ -L "${d%/}" ]] || chmod u+w "${d}" || exit 1
-		done
-	)
+	find "$1" -type d -exec chmod u+w {} +
 }
 
 # toolchain_go runs a prepared toolchain's go: the plain `go` for "-", or a

@@ -367,7 +367,7 @@ expect_refusal() { # case-name want-log-pattern
 synthetic_goroot "${fake}/unfixed" "${unfixed_line}"
 run_fake "${fake}/unfixed"
 [[ "${status}" -eq 0 ]] || { cat "${fake}/out/runner.log" >&2; fail "unfixed fuzz.go: runner exited ${status}, want 0"; }
-[[ "$(rg -c '^test ' "${fake}/out/calls")" == "3" ]] || fail "unfixed fuzz.go: want 3 go test calls, got: $(<"${fake}/out/calls")"
+[[ "$(rg -c '^test -run ' "${fake}/out/calls")" == "3" ]] || fail "unfixed fuzz.go: want 3 go test calls, got: $(<"${fake}/out/calls")"
 [[ "$(rg -c '^test .* -overlay ' "${fake}/out/calls")" == "3" ]] || fail "unfixed fuzz.go: a go test call ran without -overlay: $(<"${fake}/out/calls")"
 [[ "$(sed -E 's/^\{"Replace":\{"([^"]*)":.*/\1/' "${fake}/out/overlay.json")" == "${fake}/unfixed/src/internal/fuzz/fuzz.go" ]] ||
 	fail "overlay is not keyed on the GOROOT fuzz.go: $(<"${fake}/out/overlay.json")"
@@ -383,7 +383,7 @@ rg -q '^run-go-fuzz: toolchain .*GOVERSION=go1\.26\.11-fake .*fuzz\.go=unfixed o
 synthetic_goroot "${fake}/fixed" "${fixed_line}"
 run_fake "${fake}/fixed"
 [[ "${status}" -eq 0 ]] || { cat "${fake}/out/runner.log" >&2; fail "fixed fuzz.go: runner exited ${status}, want 0"; }
-[[ "$(rg -c '^test ' "${fake}/out/calls")" == "3" ]] || fail "fixed fuzz.go: want 3 go test calls"
+[[ "$(rg -c '^test -run ' "${fake}/out/calls")" == "3" ]] || fail "fixed fuzz.go: want 3 go test calls"
 ! rg -q -- '-overlay' "${fake}/out/calls" || fail "fixed fuzz.go: the runner passed -overlay"
 rg -q '^run-go-fuzz: toolchain .*fuzz\.go=fixed overlay=none internal/fuzz BuildID base-id \(upstream c51f95634bfc / golang/go#82362\)$' \
 	"${fake}/out/runner.log" || { cat "${fake}/out/runner.log" >&2; fail "fixed fuzz.go: no toolchain line"; }
@@ -399,7 +399,7 @@ mkdir -p "${modcache_goroot}/bin"
 cp "${fake}/bin/go" "${modcache_goroot}/bin/go"
 run_fake "${modcache_goroot}" FAKE_GOMODCACHE="${fake}/modcache"
 [[ "${status}" -eq 0 ]] || { cat "${fake}/out/runner.log" >&2; fail "module-cache GOROOT: runner exited ${status}, want 0"; }
-[[ "$(rg -c '^test ' "${fake}/out/calls")" == "3" ]] || fail "module-cache GOROOT: want 3 go test calls, got: $(<"${fake}/out/calls")"
+[[ "$(rg -c '^test -run ' "${fake}/out/calls")" == "3" ]] || fail "module-cache GOROOT: want 3 go test calls, got: $(<"${fake}/out/calls")"
 [[ "$(rg -c '^test .* -overlay ' "${fake}/out/calls")" == "3" ]] || fail "module-cache GOROOT: a go test call ran without -overlay: $(<"${fake}/out/calls")"
 overlay_key="$(sed -E 's/^\{"Replace":\{"([^"]*)":.*/\1/' "${fake}/out/overlay.json")"
 [[ "${overlay_key}" != "${fake}/modcache/"* ]] || fail "module-cache GOROOT: overlay still keys on a file under GOMODCACHE: ${overlay_key}"
@@ -410,6 +410,13 @@ rg -q '^run-go-fuzz: toolchain .*is under GOMODCACHE .*using a copy at ' "${fake
 	{ cat "${fake}/out/runner.log" >&2; fail "module-cache GOROOT: no relocation line"; }
 rg -q '^run-go-fuzz: toolchain .*fuzz\.go=unfixed overlay=on internal/fuzz BuildID base-id -> overlaid-id \(upstream c51f95634bfc / golang/go#82362\)$' \
 	"${fake}/out/runner.log" || { cat "${fake}/out/runner.log" >&2; fail "module-cache GOROOT: no toolchain line naming both BuildIDs"; }
+# Every `go test` ran through the copy's bin/go pinned to it: the fake
+# records GOROOT/GOTOOLCHAIN per test call, and each must name the copied
+# GOROOT with GOTOOLCHAIN=local. A run loop that calls plain `go test`
+# records an empty GOROOT here and fails this assertion.
+copy_dir="${overlay_key%/src/internal/fuzz/fuzz.go}"
+[[ "$(rg -c -x -F -e "test GOROOT=${copy_dir} GOTOOLCHAIN=local" "${fake}/out/calls")" == "3" ]] ||
+	fail "module-cache GOROOT: want every go test call on the copied toolchain (GOROOT=${copy_dir} GOTOOLCHAIN=local), got: $(<"${fake}/out/calls")"
 
 # A module-cache GOROOT whose copy cannot run (no bin/go): refuse, nothing fuzzed.
 synthetic_goroot "${fake}/modcache/toolchain-nobin" "${unfixed_line}"
