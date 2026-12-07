@@ -31,7 +31,7 @@ var contentSearchPinnedRoutes = []string{
 
 // contentSearchPinDouble is the pin-satisfying double behind the route
 // tests: it embeds the shared content.FakePortContentStore double and
-// implements exactly the ten pinned reads, recording every call. The
+// implements exactly the twelve pinned reads, recording every call. The
 // compile-time assertion below proves it satisfies the pin, so serving
 // every route through it proves the frozen shape — nothing wider — is
 // enough to answer the whole search surface.
@@ -78,6 +78,18 @@ func (d *contentSearchPinDouble) SearchEntityContentAnyRepo(_ context.Context, _
 
 func (d *contentSearchPinDouble) SearchFilesUnscoped(_ context.Context, _ string, _, _ int, _, _ string, _ int) (querycontract.FileSearchPage, error) {
 	d.record("SearchFilesUnscoped")
+	return querycontract.FileSearchPage{Files: d.files}, nil
+}
+
+func (d *contentSearchPinDouble) SearchFilesGrouped(_ context.Context, _ []string, _ string, _, _, _ int) (querycontract.FileSearchGroupPage, error) {
+	d.record("SearchFilesGrouped")
+	return querycontract.FileSearchGroupPage{
+		Groups: []querycontract.RepoContentMatchGroup{{RepoID: "repo-1", RepoName: "Repo One", MatchCount: 3}},
+	}, nil
+}
+
+func (d *contentSearchPinDouble) SearchFilesUnordered(_ context.Context, _ string, _, _ int) (querycontract.FileSearchPage, error) {
+	d.record("SearchFilesUnordered")
 	return querycontract.FileSearchPage{Files: d.files}, nil
 }
 
@@ -245,6 +257,38 @@ func TestContentSearchReadAdmissionRoutesServeSearches(t *testing.T) {
 		}
 		if !slices.Equal(store.calls, []string{"SearchFilesUnscoped"}) {
 			t.Fatalf("calls = %v, want [SearchFilesUnscoped]: the unscoped file route must admit through the bounded walk only", store.calls)
+		}
+	})
+
+	t.Run("files/search grouped admits through SearchFilesGrouped", func(t *testing.T) {
+		t.Parallel()
+		store := &contentSearchPinDouble{files: cloneFileFixture(fileFixture)}
+		rec := contentSearchServe(t, store, http.MethodPost, "/api/v0/content/files/search",
+			`{"query":"package","group_by":"repo_id"}`)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d; body = %s", rec.Code, http.StatusOK, rec.Body.String())
+		}
+		if !slices.Equal(store.calls, []string{"SearchFilesGrouped"}) {
+			t.Fatalf("calls = %v, want [SearchFilesGrouped]", store.calls)
+		}
+		if !strings.Contains(rec.Body.String(), `"group_by":"repo_id"`) {
+			t.Fatalf("body = %s, want group_by response", rec.Body.String())
+		}
+	})
+
+	t.Run("files/search unordered admits through SearchFilesUnordered", func(t *testing.T) {
+		t.Parallel()
+		store := &contentSearchPinDouble{files: cloneFileFixture(fileFixture)}
+		rec := contentSearchServe(t, store, http.MethodPost, "/api/v0/content/files/search",
+			`{"query":"package","order":"unordered","limit":10}`)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d; body = %s", rec.Code, http.StatusOK, rec.Body.String())
+		}
+		if !slices.Equal(store.calls, []string{"SearchFilesUnordered"}) {
+			t.Fatalf("calls = %v, want [SearchFilesUnordered]", store.calls)
+		}
+		if !strings.Contains(rec.Body.String(), `"order":"unordered"`) {
+			t.Fatalf("body = %s, want order=unordered response", rec.Body.String())
 		}
 	})
 

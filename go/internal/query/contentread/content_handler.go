@@ -204,10 +204,15 @@ func (h *ContentHandler) searchFiles(w http.ResponseWriter, r *http.Request) {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if err := req.validateFileSearch(); err != nil {
+		writeInvalidArgument(w, r, err.Error())
+		return
+	}
 	if _, err := req.fileBudgetMS(); err != nil {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	req = req.cleanSelectors()
 	if req.BudgetMS != nil && (req.RepoID != "" || len(req.RepoIDs) != 0 || querycontract.RepositoryAccessFilterFromContext(r.Context()).Scoped()) {
 		querycontract.WriteError(w, http.StatusBadRequest, errBudgetNeedsUnscopedSearch.Error())
 		return
@@ -225,9 +230,7 @@ func (h *ContentHandler) searchFiles(w http.ResponseWriter, r *http.Request) {
 		writeContentSelectorError(w, r, err, "code_search.content_search")
 		return
 	}
-
-	if searcher, ok := h.unscopedFileSearcher(req); ok {
-		h.searchFilesUnscoped(w, r, req, searcher)
+	if h.trySearchFilesFastPathOrUnscoped(w, r, req) {
 		return
 	}
 	if req.BudgetMS != nil {
@@ -247,7 +250,11 @@ func (h *ContentHandler) searchFiles(w http.ResponseWriter, r *http.Request) {
 
 	results = h.rerankFileResults(r.Context(), req, results)
 
-	querycontract.WriteSuccess(w, r, http.StatusOK, contentSearchResponse(results, req, truncated), querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from bounded file content search"))
+	body := contentSearchResponse(results, req, truncated)
+	if req.order() == contentSearchOrderUnordered {
+		body["order"] = contentSearchOrderOrdered
+	}
+	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from bounded file content search"))
 }
 
 // writeEntitySearchError answers a failed entity search in the shared order
@@ -278,6 +285,10 @@ func (h *ContentHandler) searchEntities(w http.ResponseWriter, r *http.Request) 
 	}
 	if err := req.validate(); err != nil {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := req.validateEntitySearchOptions(); err != nil {
+		writeInvalidArgument(w, r, err.Error())
 		return
 	}
 	if len(req.BudgetMS) != 0 {
@@ -328,6 +339,7 @@ func (h *ContentHandler) resolveRepositorySelectorForAccess(
 
 func (h *ContentHandler) normalizeContentSearchRequest(ctx context.Context, req contentSearchRequest) (contentSearchRequest, error) {
 	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	req = req.cleanSelectors()
 	if req.RepoID != "" {
 		repoID, err := h.resolveRepositorySelectorForAccess(ctx, req.RepoID, access)
 		if err != nil {
@@ -350,11 +362,18 @@ func (h *ContentHandler) normalizeContentSearchRequest(ctx context.Context, req 
 		if err != nil {
 			return contentSearchRequest{}, err
 		}
+		if repoID == "" {
+			continue
+		}
 		if _, ok := seen[repoID]; ok {
 			continue
 		}
 		seen[repoID] = struct{}{}
 		resolved = append(resolved, repoID)
+	}
+	if len(resolved) == 0 && access.Scoped() {
+		req.RepoIDs = access.RepositorySearchIDs()
+		return req, nil
 	}
 	req.RepoIDs = resolved
 	return req, nil
@@ -445,38 +464,4 @@ func (h *ContentHandler) searchEntitiesByScope(ctx context.Context, req contentS
 	}
 	results, err := h.Content.SearchEntityContentAnyRepo(ctx, req.pattern(), probeLimit)
 	return trimEntityContentSearchPage(results, req.limit()), len(results) > req.limit(), err
-}
-
-func contentSearchResponse(results any, req contentSearchRequest, truncated bool) map[string]any {
-	count := 0
-	switch typed := results.(type) {
-	case []querycontract.FileContent:
-		count = len(typed)
-	case []querycontract.EntityContent:
-		count = len(typed)
-	case []map[string]any:
-		count = len(typed)
-	}
-	return map[string]any{
-		"results":        results,
-		"count":          count,
-		"limit":          req.limit(),
-		"offset":         req.offset(),
-		"truncated":      truncated,
-		"source_backend": "postgres_content_store",
-	}
-}
-
-func trimFileContentSearchPage(results []querycontract.FileContent, limit int) []querycontract.FileContent {
-	if len(results) <= limit {
-		return results
-	}
-	return results[:limit]
-}
-
-func trimEntityContentSearchPage(results []querycontract.EntityContent, limit int) []querycontract.EntityContent {
-	if len(results) <= limit {
-		return results
-	}
-	return results[:limit]
 }

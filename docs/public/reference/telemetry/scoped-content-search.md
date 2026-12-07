@@ -8,9 +8,9 @@ timing out, on which operation, and in which pattern class — the evidence
 that decides whether a query or timeout change is justified at all.
 
 Every scoped call records one count and one duration sample at the chokepoint
-both scope shapes pass through (`searchFileContentScoped` /
-`searchEntityContentScoped`). No query or timeout behavior changes with these
-signals.
+the scope shapes pass through (`searchFileContentScoped`,
+`searchFilesGroupedScoped`, or `searchEntityContentScoped`). No query or
+timeout behavior changes with these signals.
 
 ## Metrics
 
@@ -21,9 +21,12 @@ signals.
 
 `operation` is the fixed `db.operation` the statement ran under:
 `search_file_content_page`, `search_file_content_in_repos`,
+`search_file_content_grouped_in_repos`,
 `search_entity_content_page`, or `search_entity_content_in_repos`.
-`scope_class` is `single` (one repository) or `multi` (a set), derived from
-the operation. `pattern_class` is `trigram`, `no_trigram`, `short`
+`scope_class` is `single` (one repository) or `multi` (a set): derived from
+the operation for `_page`/`_in_repos`, and set to `single` when
+`search_file_content_grouped_in_repos` receives one repository or `multi` for
+two or more. `pattern_class` is `trigram`, `no_trigram`, `short`
 (<3 runes), or `wildcard` (contains `%`, `_`, or `\` until fix 05b lands, when
 the class empties by construction). `outcome` is `ok`, `error`,
 `context_deadline` (the dispatch deadline fired), or `context_canceled` (the

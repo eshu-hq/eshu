@@ -36,6 +36,9 @@ workflows:
   - go/internal/query/content_reader_entity_search_plan_live_test.go
   - go/internal/query/content_reader_fingerprint_metadata_live_test.go
   - go/internal/query/content_reader_language_inventory_live_test.go
+  - go/internal/query/content_reader_search_fastpath_live_test.go
+  - go/internal/query/content_reader_search_page.go
+  - go/internal/query/content_reader_search_snippets.go
   - go/internal/query/content_reader_security_secrets_live_test.go
   - go/internal/query/documentation_facts_generation_live_test.go
   - go/internal/query/documentation_facts_label_authz_live_test.go
@@ -49,6 +52,11 @@ workflows:
   - go/internal/query/iac/resources.go
   - go/internal/query/iac/resources_scope.go
   - go/internal/query/readiness_subject_digest_shape_a_live_test.go
+  - go/internal/query/search/unscoped/extension.go
+  - go/internal/query/search/unscoped/files.go
+  - go/internal/query/search/unscoped/files_fastpath.go
+  - go/internal/query/search/unscoped/shape.go
+  - go/internal/query/search/unscoped/walk.go
   - go/internal/query/state_resource_browse_live_test.go
   - go/internal/query/supply/chain/impact/findings.go
   - go/internal/query/supply/chain/impact/findings_queries.go

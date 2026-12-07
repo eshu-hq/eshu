@@ -21,6 +21,9 @@
 //     with the remaining budget as its statement timeout;
 //  2. continuation steps of 500 / 5,000 rows, capped at 0.55 / 0.20 x the
 //     budget, each with the room left in that cap as its statement timeout;
+//     content_files skips this phase for patterns that carry an extractable
+//     trigram when the initial 200-row probe finds zero matches (#12314),
+//     consulting the trigram tail directly instead of detoasting PK windows;
 //  3. a trigram tail inside a savepoint with index scans disabled and a
 //     statement timeout of min(remaining budget, 0.50 / 0.80 x budget),
 //     skipped when less than the tail floor (375 ms) is left, and skipped
@@ -29,6 +32,12 @@
 //     unbounded sequential scan; the partial reason states that limit
 //     (pattern_has_no_trigram, #8002);
 //  4. continuation steps with whatever budget remains.
+//
+// For callers that do not need per-file key order, files_fastpath.go also
+// provides Searcher.SearchGrouped (per-repo count prefilter ordered by
+// match_count DESC, repo_id ASC) and Searcher.SearchUnordered (bounded
+// trigram-first file query with no ORDER BY when a trigram exists, or safe
+// delegation to Search otherwise).
 //
 // The file figures come from the #7730 measurements; the entity figures are
 // triple A of the #7009 S1 shim on content_entities.

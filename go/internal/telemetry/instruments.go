@@ -3894,7 +3894,8 @@ type Instruments struct {
 
 	// ContentSearchScoped counts scoped file- and entity-content searches by
 	// operation (search_file_content_page, search_file_content_in_repos,
-	// search_entity_content_page, search_entity_content_in_repos), scope
+	// search_file_content_grouped_in_repos, search_entity_content_page,
+	// search_entity_content_in_repos), scope
 	// class (single, multi), pattern class (trigram, no_trigram, short,
 	// wildcard), and outcome (ok, error, context_deadline,
 	// context_canceled). None of the labels carries the search pattern, a

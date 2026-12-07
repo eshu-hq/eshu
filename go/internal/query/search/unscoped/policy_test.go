@@ -74,13 +74,14 @@ func policyClasses() []policyClass {
 			outcome: "exact", rows: 10, minMS: 0, maxMS: 20,
 		},
 		{
-			// RED at the 0.15 cap: the tail meets the large document and the
-			// answer is partial with 0 rows.
+			// Probe misses -> trigram tail runs directly (#12314); cancels at
+			// large doc / 1000 ms tailCap, then continuation_after_tail fills
+			// the cluster cleanly inside the 2000 ms budget.
 			name: "late-cluster: 5,659-5,675",
 			corpus: func() *fakeCorpus {
 				return withLargeDocument(policyCorpus(never, 5659, 5661, 5662, 5668, 5669, 5670, 5671, 5672, 5673, 5674, 5675), 155*ms, 855*ms)
 			},
-			outcome: "exact", rows: 10, minMS: 250, maxMS: 360,
+			outcome: "exact", rows: 10, tailRan: true, tailCancelled: true, minMS: 1250, maxMS: 1360,
 		},
 		{
 			// RED at the 0.15 cap: partial with 5 rows.
@@ -125,32 +126,32 @@ func policyClasses() []policyClass {
 			outcome: "exhausted", rows: 5, tailRan: true, minMS: 1180, maxMS: 1280,
 		},
 		{
-			// Unchanged: the continuation fills the page before any tail.
+			// 0 probe hits skips Phase 1 (#12314); if tail cancels at tailCap,
+			// continuation_after_tail still fills the page well within budget.
 			name: "redis-like: 11 by row 3,219",
 			corpus: func() *fakeCorpus {
 				return policyCorpus(never, 291, 541, 3106, 3128, 3129, 3211, 3213, 3214, 3215, 3216, 3219)
 			},
-			outcome: "exact", rows: 10, minMS: 100, maxMS: 170,
+			outcome: "exact", rows: 10, tailRan: true, tailCancelled: true, minMS: 1080, maxMS: 1180,
 		},
 		{
-			// 2 matches past the walk; the tail costs 950 ms against ~890 ms
-			// of room left, so it cancels and the call is partial with 0 rows.
+			// 2 matches past the walk; skipping Phase 1 leaves the full 1000 ms
+			// tailCap so the 950 ms tail finishes exhausted instead of partial.
 			name:    "xyzzy-like: 2 matches past the walk, tail 950 ms",
 			corpus:  func() *fakeCorpus { return policyCorpus(950*ms, 60000, 90000) },
-			outcome: "partial", rows: 0, tailRan: true, tailCancelled: true, minMS: 1950, maxMS: 2050,
+			outcome: "exhausted", rows: 2, tailRan: true, minMS: 940, maxMS: 980,
 		},
 		{
-			// Pins the tail reserve after the cap: a 268 ms tail finishes.
+			// Skipping empty Phase 1 lets a 268 ms zero-match tail finish directly.
 			name:    "zero-match, tail 268 ms",
 			corpus:  func() *fakeCorpus { return policyCorpus(268 * ms) },
-			outcome: "exhausted", rows: 0, tailRan: true, minMS: 1300, maxMS: 1400,
+			outcome: "exhausted", rows: 0, tailRan: true, minMS: 268, maxMS: 300,
 		},
 		{
-			// Rule 1 guard. Seeded RED: a 0.65 cap leaves too little for the
-			// 300 ms tail and turns this class partial.
+			// Selective trigram skips Phase 1 and finishes directly in the 300 ms tail (#12314).
 			name:    "selective: 40,000, 80,000, 120,000, tail 300 ms",
 			corpus:  func() *fakeCorpus { return policyCorpus(300*ms, 40000, 80000, 120000) },
-			outcome: "exhausted", rows: 3, tailRan: true, minMS: 1330, maxMS: 1430,
+			outcome: "exhausted", rows: 3, tailRan: true, minMS: 300, maxMS: 330,
 		},
 		{
 			// Rule 1 guard against skipping the tail after a match. Seeded

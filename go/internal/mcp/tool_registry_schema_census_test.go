@@ -230,7 +230,7 @@ var censusToolSchemaSnapshot = []censusToolSchema{
 	{Name: "get_file_lines", Properties: []string{"end_line", "relative_path", "repo_id", "start_line"}, Required: []string{"end_line", "relative_path", "repo_id", "start_line"}},
 	{Name: "get_entity_content", Properties: []string{"entity_id"}, Required: []string{"entity_id"}},
 	{Name: "build_evidence_citation_packet", Properties: []string{"handles", "limit", "question", "subject"}, Required: []string{"handles"}},
-	{Name: "search_file_content", Properties: []string{"budget_ms", "cursor", "limit", "offset", "pattern", "query", "repo_id", "repo_ids"}, Required: []string{"pattern"}},
+	{Name: "search_file_content", Properties: []string{"budget_ms", "cursor", "group_by", "limit", "offset", "order", "pattern", "query", "repo_id", "repo_ids"}, Required: []string{"pattern"}},
 	{Name: "search_entity_content", Properties: []string{"cursor", "limit", "offset", "pattern", "query", "rank_cursor", "repo_id", "repo_ids"}, Required: []string{"pattern"}},
 	{Name: "list_documentation_findings", Properties: []string{"cursor", "document_id", "finding_type", "freshness_state", "generation_id", "limit", "repo", "scope_id", "service_id", "source_id", "status", "target_id", "target_kind", "truth_level", "updated_since"}, Required: []string{}},
 	{Name: "list_documentation_facts", Properties: []string{"cursor", "document_id", "fact_kind", "generation_id", "limit", "q", "repo", "scope_id", "section_id", "service_id", "source_id", "target_id", "target_kind", "updated_since"}, Required: []string{}},

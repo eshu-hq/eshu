@@ -50,6 +50,13 @@
       "TestRepositoryLanguageInventoryTwoStageLive"
     ]
   },
+  "go/internal/query/content_reader_search_fastpath_live_test.go": {
+    "group": "disposable_query",
+    "package": "github.com/eshu-hq/eshu/go/internal/query",
+    "tests": [
+      "TestContentReaderGroupedAndAuthzFastPathLive"
+    ]
+  },
   "go/internal/query/content_reader_security_secrets_live_test.go": {
     "group": "disposable_query",
     "package": "github.com/eshu-hq/eshu/go/internal/query",

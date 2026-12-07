@@ -163,6 +163,7 @@ func (h *ContentHandler) searchEntitiesRanked(w http.ResponseWriter, r *http.Req
 	}
 	// The repository must be named in the request: a walk never widens to,
 	// or silently narrows from, the caller's grant.
+	req = req.cleanSelectors()
 	if req.RepoID == "" && len(req.explicitRepoIDs()) != 1 {
 		writeRankError(w, r, tool, rank.Unsupported(rank.ReasonScopeNotSingleRepo))
 		return
