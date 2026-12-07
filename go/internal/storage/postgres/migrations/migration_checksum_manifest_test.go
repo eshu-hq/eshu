@@ -741,6 +741,9 @@ var migrationShippedChecksums = map[string]string{
 	"448_dns_records_current.sql":                            "02db28185cd998e33b7c4e5b5199fb96411763b4b8faed6de509d04e831e44d7",
 	"449_fact_work_items_cross_scope_source_v3_idx.sql":      "3e086340663cdbd6e74466e584aafe05debd762852adfa72c2c2c825802b28b5",
 	"450_drop_fact_work_items_cross_scope_source_v2_idx.sql": "2606cc102d4fd28ca2b355e25ccad04b8ca84f8448d6e80519a13124b8d96e94",
+	// #12313: concurrent composite B-tree index on supply_chain_impact_canonical_winners
+	// for (repository_id, severity_bucket, priority_score DESC, finding_id).
+	"451_supply_chain_impact_winners_repo_severity_priority_idx.sql": "086539ff64a8d2520c8845a90b7aa5d30551775d49711f9726e4acc206dcf6e7",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition
