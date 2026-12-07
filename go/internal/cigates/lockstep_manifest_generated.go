@@ -91,6 +91,7 @@ var lockstepDocsPaths = []string{
 	"go/internal/storage/postgres/terminal-failure-acknowledgement.md",
 	"go/internal/telemetry/README.md",
 	"go/internal/workflow/parity/contention/README.md",
+	"replay-coverage-report.json",
 	"specs/remote-validation-inventory.generated.json",
 	"testdata/golden/documentation-positive.md",
 }
