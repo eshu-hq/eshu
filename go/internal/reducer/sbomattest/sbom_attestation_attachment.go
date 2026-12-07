@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
@@ -49,9 +50,16 @@ const (
 
 // SBOMAttestationAttachmentDecision records one reducer attachment decision.
 type SBOMAttestationAttachmentDecision struct {
-	DocumentID         string
-	DocumentDigest     string
-	SubjectDigest      string
+	DocumentID     string
+	DocumentDigest string
+	SubjectDigest  string
+	// SubjectKind is the normalized subject_kind the document reported
+	// ("image", "ami", "host", "ec2"); blank on decisions built before the
+	// key existed.
+	SubjectKind string
+	// HostInstanceIDs carries the SSM host platform instance IDs anchoring
+	// an AMI/EC2 host subject; empty for container image subjects.
+	HostInstanceIDs    []string
 	AttachmentStatus   SBOMAttachmentStatus
 	ParseStatus        string
 	VerificationStatus string
@@ -350,6 +358,7 @@ func sbomAttestationAttachmentFactKinds() []string {
 		chain.SBOMWarningFactKind,
 		chain.OCIImageReferrerFactKind,
 		reducercontract.ContainerImageIdentityFactKind,
+		cloud.SSMHostPlatformFactKind,
 	}
 }
 

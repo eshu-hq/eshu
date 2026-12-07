@@ -8,10 +8,11 @@
 //
 // The family reads vulnerability-intelligence facts (CVE, affected package /
 // product, OS package, EPSS, KEV, suppression), package-registry and
-// manifest/lockfile dependency evidence, SBOM and container-image identity
-// evidence, repository facts, CI run correlation output, and provider
-// security alerts, and writes reducer-derived supply-chain impact findings
-// plus suppression decisions. Its handler is driven by the reducer runtime
+// manifest/lockfile dependency evidence, SBOM, container-image identity,
+// and SSM host platform evidence, repository facts, CI run correlation
+// output, and provider security alerts, and writes reducer-derived
+// supply-chain impact findings plus suppression decisions. Its handler is
+// driven by the reducer runtime
 // through the default domain catalog like every other family; see the parent
 // package's registry for construction.
 //

@@ -45,6 +45,7 @@ func buildSupplyChainImpactIndexWithQuarantine(envelopes []facts.Envelope, confi
 		affectedProducts:        map[string][]supplychainmodel.AffectedProduct{},
 		consumption:             map[string][]supplychainmodel.PackageConsumption{},
 		osPackages:              map[string][]supplychainmodel.OSPackage{},
+		hosts:                   map[string][]supplychainmodel.HostInstance{},
 		attachments:             map[string]supplychainmodel.Attachment{},
 		images:                  map[string]supplyChainImageIdentity{},
 		riskSignals:             map[string]supplychainmodel.RiskSignals{},
@@ -201,6 +202,14 @@ func addSupplyChainImpactIndexEntry(
 		}
 		if app.InstanceID != "" {
 			index.hostApps = append(index.hostApps, app)
+		}
+	case cloud.SSMHostPlatformFactKind:
+		host, err := supplyChainHostInstanceFromEnvelope(envelope)
+		if err != nil {
+			return factdecode.PartitionDecodeFailures(envelope, err)
+		}
+		if host.InstanceID != "" {
+			index.hosts[host.InstanceID] = append(index.hosts[host.InstanceID], host)
 		}
 	case chain.SBOMComponentFactKind:
 		component := supplyChainSBOMComponentFromEnvelope(envelope)

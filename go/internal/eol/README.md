@@ -64,6 +64,15 @@ collection, projection, queue work, or graph writes.
 Dates are inclusive last days: a cycle is `eol` the day after its eol date,
 and `support-ending` the day after its support date.
 
+## Curated entries
+
+The framework and Java vendor-build tables in `framework.go` are curated from
+an endoflife.date fetch on 2026-12-07, and every answer carries the source
+product in `FrameworkAnswer.Source`. One entry has no endoflife.date product:
+JBoss Seam was archived upstream with no maintained successor (last release
+2.3.1.Final, 2012), so its entry is curated from the archive note, marked
+`unmaintained`, and every cataloged cycle resolves `eol`.
+
 ## Snapshot refresh
 
 `scripts/refresh-eol-snapshot.sh` re-fetches the eight product files, writes

@@ -42,6 +42,12 @@ func classifySBOMAttachmentDocument(
 	if doc.ambiguousSubject {
 		return sbomAttachmentDecision(doc, SBOMAttachmentAmbiguousSubject, verification, policy, false, "document reports multiple distinct subject digests", evidence, index)
 	}
+	// Non-image subject kinds never resolve against container image digests:
+	// they anchor against SSM host platform observations, and an
+	// unrecognized kind fails closed instead of attaching as an image.
+	if doc.subjectKind != "image" {
+		return classifySBOMHostAttachmentDocument(doc, index, verification, policy, evidence)
+	}
 	if doc.subjectDigest == "" {
 		return sbomAttachmentDecision(doc, SBOMAttachmentUnknownSubject, verification, policy, false, "document parsed but has no artifact subject digest", evidence, index)
 	}
@@ -52,6 +58,38 @@ func classifySBOMAttachmentDocument(
 		return sbomAttachmentDecision(doc, SBOMAttachmentAttachedUnverified, verification, policy, hasImageReferrer, sbomAttachmentReason("subject digest matched but verification did not pass", hasImageReferrer), evidence, index)
 	default:
 		return sbomAttachmentDecision(doc, SBOMAttachmentAttachedParseOnly, defaultStatus(verification, "not_configured"), policy, hasImageReferrer, sbomAttachmentReason("subject digest matched with parse-only evidence", hasImageReferrer), evidence, index)
+	}
+}
+
+// classifySBOMHostAttachmentDocument attaches an AMI/EC2 host subject
+// document against SSM host platform anchors. A host-kind subject with no
+// platform anchor fails closed as unknown_subject: unlike a content digest,
+// a host ID names nothing verifiable without the inventory observation. An
+// unrecognized subject kind fails closed the same way instead of attaching
+// as a container image.
+func classifySBOMHostAttachmentDocument(
+	doc sbomAttachmentDocument,
+	index sbomAttachmentIndex,
+	verification string,
+	policy string,
+	evidence []string,
+) SBOMAttestationAttachmentDecision {
+	if !isHostSBOMSubjectKind(doc.subjectKind) {
+		return sbomAttachmentDecision(doc, SBOMAttachmentUnknownSubject, verification, policy, false, "document reports an unrecognized subject_kind "+doc.subjectKind, evidence, index)
+	}
+	if doc.subjectDigest == "" {
+		return sbomAttachmentDecision(doc, SBOMAttachmentUnknownSubject, verification, policy, false, "document names an AMI/EC2 host subject with no subject identity", evidence, index)
+	}
+	if len(index.hosts[doc.subjectDigest]) == 0 {
+		return sbomAttachmentDecision(doc, SBOMAttachmentUnknownSubject, verification, policy, false, "document names an AMI/EC2 host subject with no SSM host platform anchor", evidence, index)
+	}
+	switch verification {
+	case "passed", "verified":
+		return sbomAttachmentDecision(doc, SBOMAttachmentAttachedVerified, "passed", policy, false, "subject host matched through SSM host platform anchor and verification passed", evidence, index)
+	case "failed", "unverified":
+		return sbomAttachmentDecision(doc, SBOMAttachmentAttachedUnverified, verification, policy, false, "subject host matched through SSM host platform anchor but verification did not pass", evidence, index)
+	default:
+		return sbomAttachmentDecision(doc, SBOMAttachmentAttachedParseOnly, defaultStatus(verification, "not_configured"), policy, false, "subject host matched through SSM host platform anchor with parse-only evidence", evidence, index)
 	}
 }
 
@@ -70,8 +108,9 @@ func sbomAttachmentDecision(
 	externalReferenceRows, externalReferenceCount := externalReferenceEvidenceRows(index.externalReferences[doc.documentID])
 	warnings := warningSummaryRollup(index.warnings[doc.documentID])
 	anchors := sbomAttachmentAnchorsForDocument(doc, index)
-	scope, missing := sbomAttachmentScope(status, hasImageReferrer, anchors.hasUsableAnchor())
-	reason = sbomAttachmentAnchoredReason(status, reason, hasImageReferrer, anchors.hasUsableAnchor())
+	hostAnchored := isHostSBOMSubjectKind(doc.subjectKind) && len(anchors.hosts) > 0
+	scope, missing := sbomAttachmentScope(status, hasImageReferrer, anchors.hasUsableAnchor(), hostAnchored, doc.subjectKind)
+	reason = sbomAttachmentAnchoredReason(status, reason, hasImageReferrer, anchors.hasUsableAnchor(), hostAnchored)
 	slsaProvenance, hasSLSAProvenance := index.slsaProvenance[doc.documentID]
 	if hasSLSAProvenance {
 		evidence = append(evidence, slsaProvenance.factID)
@@ -82,6 +121,8 @@ func sbomAttachmentDecision(
 		DocumentID:                           doc.documentID,
 		DocumentDigest:                       doc.documentDigest,
 		SubjectDigest:                        doc.subjectDigest,
+		SubjectKind:                          doc.subjectKind,
+		HostInstanceIDs:                      anchors.hosts,
 		AttachmentStatus:                     status,
 		ParseStatus:                          doc.parseStatus,
 		VerificationStatus:                   defaultStatus(verificationStatus, "not_configured"),
@@ -91,7 +132,7 @@ func sbomAttachmentDecision(
 		SpecVersion:                          doc.specVersion,
 		Reason:                               reason,
 		AttachmentScope:                      scope,
-		CanonicalWrites:                      sbomAttachmentCanonicalWriteCount(status, hasImageReferrer),
+		CanonicalWrites:                      sbomAttachmentCanonicalWriteCount(status, hasImageReferrer, hostAnchored),
 		ComponentCount:                       componentCount,
 		ComponentEvidence:                    components,
 		DependencyRelationshipCount:          dependencyCount,
@@ -139,7 +180,20 @@ func sbomAttachmentAnchoredReason(
 	reason string,
 	hasImageReferrer bool,
 	hasUsableAnchor bool,
+	hostAnchored bool,
 ) string {
+	if hostAnchored {
+		switch status {
+		case SBOMAttachmentAttachedVerified:
+			return "subject host matched through SSM host platform anchor and verification passed"
+		case SBOMAttachmentAttachedUnverified:
+			return "subject host matched through SSM host platform anchor but verification did not pass"
+		case SBOMAttachmentAttachedParseOnly:
+			return "subject host matched through SSM host platform anchor with parse-only evidence"
+		default:
+			return reason
+		}
+	}
 	if hasImageReferrer || !hasUsableAnchor {
 		return reason
 	}
@@ -155,8 +209,8 @@ func sbomAttachmentAnchoredReason(
 	}
 }
 
-func sbomAttachmentCanonicalWriteCount(status SBOMAttachmentStatus, hasImageReferrer bool) int {
-	if !hasImageReferrer {
+func sbomAttachmentCanonicalWriteCount(status SBOMAttachmentStatus, hasImageReferrer, hostAnchored bool) int {
+	if !hasImageReferrer && !hostAnchored {
 		return 0
 	}
 	switch status {
@@ -171,9 +225,14 @@ func sbomAttachmentScope(
 	status SBOMAttachmentStatus,
 	hasImageReferrer bool,
 	hasUsableAnchor bool,
+	hostAnchored bool,
+	subjectKind string,
 ) (string, []string) {
 	if hasImageReferrer {
 		return "image_subject", nil
+	}
+	if hostAnchored {
+		return "host_subject", nil
 	}
 	if hasUsableAnchor {
 		return "subject_only_unanchored", nil
@@ -188,6 +247,12 @@ func sbomAttachmentScope(
 	case SBOMAttachmentAmbiguousSubject:
 		return "unanchored", []string{"single_subject_digest"}
 	case SBOMAttachmentUnknownSubject:
+		if isHostSBOMSubjectKind(subjectKind) {
+			return "unanchored", []string{"host_platform_evidence"}
+		}
+		if subjectKind != "image" {
+			return "unanchored", []string{"subject_kind_evidence"}
+		}
 		return "unanchored", []string{"subject_digest"}
 	case SBOMAttachmentUnparseable:
 		return "unanchored", []string{"parseable_document"}
@@ -230,11 +295,23 @@ func sbomAttachmentAnchorsForDocument(
 	if len(images) > 0 && usable == 0 {
 		out.missingEvidence = []string{"repository_to_image_evidence_missing"}
 	}
+	// Host anchors join on the raw subject identity, so they only apply to
+	// documents that declare a host surface: an image digest never equals a
+	// host instance ID, and consulting the host index for image subjects
+	// would only risk cross-surface joins.
+	if isHostSBOMSubjectKind(doc.subjectKind) {
+		for _, host := range index.hosts[doc.subjectDigest] {
+			out.evidenceFactIDs = append(out.evidenceFactIDs, host.factID)
+			out.hosts = append(out.hosts, host.instanceID)
+		}
+		out.hosts = payloadcore.UniqueSortedStrings(out.hosts)
+		out.evidenceFactIDs = payloadcore.UniqueSortedStrings(out.evidenceFactIDs)
+	}
 	return out
 }
 
 func (c sbomAttachmentAnchorContext) hasUsableAnchor() bool {
-	return len(c.repositories) > 0 || len(c.workloads) > 0 || len(c.services) > 0
+	return len(c.repositories) > 0 || len(c.workloads) > 0 || len(c.services) > 0 || len(c.hosts) > 0
 }
 
 func sbomAttachmentImageAnchorUsable(image sbomAttachmentImageAnchor) bool {

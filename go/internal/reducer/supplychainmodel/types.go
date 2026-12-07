@@ -296,6 +296,16 @@ type HostApplication struct {
 	PackageID  string
 }
 
+// HostInstance is the reducer's internal projection of one SSM host
+// platform observation: the EC2 managed node identity (instance ID) proved
+// by inventory or DescribeInstanceInformation. It anchors an AMI-baked SBOM
+// attachment the way a container image identity anchors a registry SBOM,
+// without claiming repository provenance.
+type HostInstance struct {
+	FactID     string
+	InstanceID string
+}
+
 // DeploymentContext is the reducer's internal projection of one
 // deploy-event/deployment-declaration record used to anchor a
 // supply-chain-impact finding to a runtime environment.

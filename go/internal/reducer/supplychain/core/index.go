@@ -54,7 +54,11 @@ type supplyChainImpactIndex struct {
 	// hostApps holds the admitted aws_ssm_host_application observations
 	// the CPE product path joins against when no SBOM or consumption row
 	// anchors the match (#12310).
-	hostApps                 []supplychainmodel.HostApplication
+	hostApps []supplychainmodel.HostApplication
+	// hosts holds the admitted aws_ssm_host_platform observations keyed by
+	// EC2 instance ID. An AMI-baked SBOM attachment resolves its subject
+	// against this index when no container image identity names it (#12310).
+	hosts                    map[string][]supplychainmodel.HostInstance
 	components               []supplychainmodel.SBOMComponent
 	attachments              map[string]supplychainmodel.Attachment
 	attachmentConflicts      map[string]bool

@@ -17,4 +17,13 @@
 // whether the snapshot is past its refresh window. Missing data is never
 // read as supported: an unmapped runtime, a missing product file, a missing
 // cycle, or an unresolvable version all yield unknown.
+//
+// Framework, servlet-container, and Java vendor-build answers
+// (ResolveFrameworkEOL, ResolveJavaEOL, framework.go) resolve against a
+// curated table instead of the snapshot directory, because endoflife.date
+// tracks runtimes, not frameworks. Every entry cites its endoflife.date
+// product and fetch day in FrameworkAnswer.Source except JBoss Seam: no
+// endoflife.date product exists for the archived project, so its entry is
+// curated from the upstream archive (last release 2.3.1.Final, 2012) and
+// marked unmaintained. See README.md ("Curated entries").
 package eol

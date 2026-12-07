@@ -179,6 +179,7 @@ func supplyChainImpactFactKinds() []string {
 		reducercontract.ContainerImageIdentityFactKind,
 		correlation.PackageConsumptionFactKind,
 		cloud.SSMHostApplicationFactKind,
+		cloud.SSMHostPlatformFactKind,
 		cicdrun.CICDRunCorrelationFactKind,
 		reducercontract.PlatformMaterializationFactKind,
 		reducercontract.WorkloadIdentityFactKind,

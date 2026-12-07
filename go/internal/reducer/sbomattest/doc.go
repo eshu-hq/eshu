@@ -2,7 +2,16 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package sbomattest decides which SBOM and attestation documents attach to a
-// container image, and publishes those decisions as durable reducer facts.
+// container image or an AMI/EC2 host, and publishes those decisions as
+// durable reducer facts.
+//
+// Container image subjects (the default subject_kind) attach through OCI
+// referrers and reducer image identity anchors. AMI/EC2 host subjects
+// (subject_kind "ami", "host", or "ec2") attach through SSM host platform
+// anchors: the subject names an EC2 instance the platform observation
+// proves. A host subject with no platform anchor fails closed as
+// unknown_subject, and an unrecognized subject_kind never attaches as an
+// image.
 //
 // The family owns one handler, SBOMAttestationAttachmentHandler, and the
 // pipeline behind it: BuildSBOMAttestationAttachmentDecisions turns a batch of
