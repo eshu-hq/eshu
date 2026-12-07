@@ -9,6 +9,11 @@ recent shipped work grouped by feature area.
 
 ## Unreleased
 
+### Delta-union completeness route matches the core error shape
+
+- **Apilib delta-union errors use the core `{status,detail}` envelope**
+  ([#11733](https://github.com/eshu-hq/eshu/issues/11733)). Non-verdict bodies, including the nil-store 503 text, now match the core route, and the scope filter trims ids at the shared check layer so padded ids no longer surface as unseen-scope skips.
+
 ### The Postgres store error log withholds pgx encode failures and data exceptions
 
 - **`postgres.store.error` withholds encode failures and data exception text**
