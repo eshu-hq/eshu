@@ -38,6 +38,10 @@ const (
 	IaCInventorySearchKindModule IaCInventorySearchKind = "module"
 	// IaCInventorySearchKindDataSource selects TerraformDataSource nodes.
 	IaCInventorySearchKindDataSource IaCInventorySearchKind = "data-source"
+	// IaCInventorySearchKindStateResource selects TerraformStateResource nodes.
+	IaCInventorySearchKindStateResource IaCInventorySearchKind = "state-resource"
+	// IaCInventorySearchKindBackend selects TerraformBackend nodes.
+	IaCInventorySearchKindBackend IaCInventorySearchKind = "backend"
 )
 
 // IaCInventorySearch is the exported search shape for the supplemental pin.

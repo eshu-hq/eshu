@@ -49,6 +49,8 @@ func TestDrainedGroupCLedgers(t *testing.T) {
 	t.Run("allowlist decision", func(t *testing.T) {
 		allowlisted := [][2]string{
 			{"GET", "/api/v0/repositories"},
+			{"GET", "/api/v0/cloud/resources"},
+			{"GET", "/api/v0/cloud/resources/summary"},
 			{"POST", "/api/v0/ask"},
 			{"GET", "/sse"},
 			{"POST", "/mcp/message"},
@@ -57,6 +59,9 @@ func TestDrainedGroupCLedgers(t *testing.T) {
 			if !ScopedHTTPRouteSupportsTenantFilter(request(probe[0], probe[1])) {
 				t.Errorf("ScopedHTTPRouteSupportsTenantFilter(%s %s) = false, want true", probe[0], probe[1])
 			}
+		}
+		if ScopedHTTPRouteSupportsTenantFilter(request("POST", "/api/v0/cloud/resources/summary")) {
+			t.Error("ScopedHTTPRouteSupportsTenantFilter(POST /api/v0/cloud/resources/summary) = true, want false")
 		}
 		if ScopedHTTPRouteSupportsTenantFilter(request("POST", "/api/v0/code/cypher")) {
 			t.Error("ScopedHTTPRouteSupportsTenantFilter(POST /api/v0/code/cypher) = true, want false")

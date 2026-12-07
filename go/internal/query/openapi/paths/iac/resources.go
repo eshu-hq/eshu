@@ -12,7 +12,7 @@ const Resources = `
       "get": {
         "tags": ["iac"],
         "summary": "List Terraform/IaC resources",
-        "description": "Bounded, enveloped browse over the current active-generation Terraform/IaC inventory, hydrated from the authoritative graph. Defaults to Terraform resources; set kind to list modules or data sources. Search and filters execute server-side across the full caller-authorized current inventory. The list is keyset-paginated by (name, id); follow next_cursor.after_name and next_cursor.after_id to page. Requires the local-authoritative profile or higher.",
+        "description": "Bounded, enveloped browse over the current active-generation Terraform/IaC inventory, hydrated from the authoritative graph. Defaults to Terraform resources; set kind to list modules (including source and version), data sources, state resources, or backends. Search and filters execute server-side across the full caller-authorized current inventory. The list is keyset-paginated by (name, id); follow next_cursor.after_name and next_cursor.after_id to page. Requires the local-authoritative profile or higher.",
         "operationId": "listIaCResources",
         "x-scoped-token-support": true,
         "parameters": [
@@ -27,8 +27,8 @@ const Resources = `
             "name": "kind",
             "in": "query",
             "required": false,
-            "description": "IaC node kind to list: resource (default), module, or data-source.",
-            "schema": {"type": "string", "enum": ["resource", "module", "data-source"], "default": "resource"}
+            "description": "IaC node kind to list: resource (default), module, data-source, state-resource, or backend.",
+            "schema": {"type": "string", "enum": ["resource", "module", "data-source", "state-resource", "backend"], "default": "resource"}
           },
           {
             "name": "type",
@@ -97,7 +97,7 @@ const Resources = `
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "kind": {"type": "string", "description": "Echo of the caller's node kind, emitted by the iac resources handler from the normalized resourceKind (resource, module, or data-source)."},
+                    "kind": {"type": "string", "description": "Echo of the caller's node kind, emitted by the iac resources handler from the normalized resourceKind (resource, module, data-source, state-resource, or backend)."},
                     "count": {"type": "integer", "description": "Number of resources in this page, emitted by the iac resources handler as len(results)."},
                     "limit": {"type": "integer", "description": "Echo of the caller's page size, emitted by the iac resources handler from the normalized limit."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page, emitted by the iac resources handler from the lookahead row."},
@@ -141,6 +141,8 @@ const Resources = `
                           "resource_service": {"type": "string", "description": "Owning service emitted by iac.resourceRow.Service."},
                           "resource_category": {"type": "string", "description": "Resource category emitted by iac.resourceRow.Category."},
                           "module": {"type": "string", "description": "Module address emitted by iac.resourceRow.Module."},
+                          "source": {"type": "string", "description": "Terraform module source (for kind=module) emitted by iac.resourceRow.Source."},
+                          "version": {"type": "string", "description": "Terraform module version constraint (for kind=module) emitted by iac.resourceRow.Version."},
                           "repo_id": {"type": "string", "description": "Canonical repository id emitted by iac.resourceRow.RepoID."},
                           "relative_path": {"type": "string", "description": "Source-relative path emitted by iac.resourceRow.RelativePath."},
                           "line_number": {"type": "integer", "description": "Source line number emitted by iac.resourceRow.LineNumber."}

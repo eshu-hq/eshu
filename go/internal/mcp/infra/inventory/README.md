@@ -38,6 +38,8 @@ namespace.
 - `Tools` returns the count and inventory aggregate definitions the parent
   splices at its long-standing position between the ecosystem and cloud
   blocks.
+- `IaCResourceTools` returns the `list_iac_resources` definition backed by
+  `GET /api/v0/iac/resources`.
 
 See `doc.go` for the godoc contract.
 

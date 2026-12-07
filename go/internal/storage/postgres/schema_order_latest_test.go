@@ -440,4 +440,8 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// Migration 446 (#12268) adds the concurrent partial index backing
 	// latest_vulnerability_planner_runs in supply-chain readiness queries.
 	"workflow_runs_vuln_intel_latest_idx",
+	// Migration 447 (#12223) adds the concurrent partial trigram GIN index
+	// graph_node_owner_cloud_resource_search_trgm_idx for cloud resource `q`
+	// substring filtering.
+	"cloud_resource_owner_search_trgm_idx",
 }

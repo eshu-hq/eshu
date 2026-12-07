@@ -2,9 +2,10 @@
 
 ## Purpose
 
-This package owns the two MCP tool definitions for provider-neutral cloud
-inventory and runtime-drift reads. It keeps their names, descriptions, and
-input schemas in a leaf package below the MCP root.
+This package owns the MCP tool definitions for provider-neutral cloud
+inventory, cloud resource list/summary, and runtime-drift reads. It keeps
+their names, descriptions, and input schemas in a leaf package below the MCP
+root.
 
 ## Ownership boundary
 
@@ -17,6 +18,8 @@ storage dependencies.
 
 - `InventoryTools` returns the cloud resource inventory definition.
 - `RuntimeDriftTools` returns the multi-cloud runtime-drift definition.
+- `ResourceTools` returns the `list_cloud_resources` and `count_cloud_resources`
+  definitions backed by `/api/v0/cloud/resources` and `/api/v0/cloud/resources/summary`.
 
 See `doc.go` for the godoc contract.
 
@@ -36,8 +39,8 @@ API request duration and error metrics.
 - The import path ends in `cloud`, while the declared package is `cloudtools`.
   The root uses an explicit alias so registration ownership is clear at the
   assembly call sites.
-- Keep `InventoryTools` and `RuntimeDriftTools` separate. The parent registry
-  owns their two positions in the client-visible 162-tool order.
+- Keep `InventoryTools`, `RuntimeDriftTools`, and `ResourceTools` separate.
+  The parent registry owns their positions in the client-visible tool order.
 - Constructors return fresh definitions. Keep both names, descriptions, input
   schemas, and their local order byte-for-byte compatible unless an MCP
   contract change is approved.

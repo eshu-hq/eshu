@@ -227,6 +227,7 @@ var routeServesDataRegistryPart1 = map[string]routeServesDataSource{
 		MethodFile:       "go/internal/query/cloud_resources.go",
 		ScanFiles: []string{
 			"go/internal/query/cloud_resources.go",
+			"go/internal/query/cloud_resources_params.go",
 			"go/internal/query/cloud_resource_list_store.go",
 		},
 		Served: []routeServedDomain{
@@ -249,6 +250,29 @@ var routeServesDataRegistryPart1 = map[string]routeServesDataSource{
 				Evidence: []routeReadEvidence{
 					{File: "go/internal/query/cloud_resources.go", Marker: "MATCH (n:CloudResource)"},
 					{File: "go/internal/storage/cypher/cloud/aws/s3/internet_exposure_node_writer.go", Marker: "MERGE (resource:CloudResource {uid: row.uid})"},
+				},
+			},
+		},
+		Disclosed: []routeDisclosure{
+			{
+				Domain: "aws_cloud_runtime_drift",
+				Reason: "enrichment read: reads management_origin and ownership metadata from active reducer_cloud_resource_identity and drift facts for the already-selected CloudResource page",
+				Evidence: []routeReadEvidence{
+					{File: "go/internal/query/cloud_resources_params.go", Marker: "reducer_cloud_resource_identity"},
+				},
+			},
+			{
+				Domain: "azure_resource_materialization",
+				Reason: "enrichment read: reads management_origin and ownership metadata from active reducer_cloud_resource_identity facts for the already-selected CloudResource page",
+				Evidence: []routeReadEvidence{
+					{File: "go/internal/query/cloud_resources_params.go", Marker: "reducer_cloud_resource_identity"},
+				},
+			},
+			{
+				Domain: "gcp_resource_materialization",
+				Reason: "enrichment read: reads management_origin and ownership metadata from active reducer_cloud_resource_identity facts for the already-selected CloudResource page",
+				Evidence: []routeReadEvidence{
+					{File: "go/internal/query/cloud_resources_params.go", Marker: "reducer_cloud_resource_identity"},
 				},
 			},
 		},

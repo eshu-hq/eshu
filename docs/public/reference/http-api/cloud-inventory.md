@@ -234,17 +234,44 @@ only.
 
 ## Cloud Resource Graph Paging
 
-`GET /api/v0/cloud/resources` returns a bounded browse page from the authoritative CloudResource graph. Optional `provider`, `resource_type`, `region`, and
-`account_id` filters are applied before paging. Continue a truncated page by
-passing both `next_cursor.after_resource_type` and `next_cursor.after_id`;
-sending only one cursor field returns HTTP 400.
+`GET /api/v0/cloud/resources` returns a bounded browse page from the
+authoritative `CloudResource` graph. Optional equality filters `provider`,
+`resource_type`, `region`, `account_id`, `service_kind`, `state`,
+`management_origin` (`declared`, `applied`, or `observed`), and
+`owning_repo_id`, plus case-insensitive substring search `q` (minimum 3
+characters so queries stay backed by the `pg_trgm` GIN index), are applied
+before paging. Invalid `management_origin`, `q` shorter than 3 characters, or
+incomplete cursor values return HTTP 400. Continue a truncated page by passing
+both `next_cursor.after_resource_type` and `next_cursor.after_id`.
 
 The route first selects a current, authorized `limit+1` identity page from the
-Postgres graph-owner ledger, then hydrates only the returned `uid` values from
-the graph. Scoped-token grants are evaluated before the page limit. An empty
-grant returns an empty page without reading either backend, and graph/ledger
-disagreement fails closed rather than serving partial data.
+Postgres graph-owner ledger, hydrates only the returned `uid` values from the
+graph, and enriches rows with IaC ownership metadata (`management_origin`,
+`owning_repo_id`, `terraform_state_address`) plus a closed, non-secret per-type
+`attributes` allowlist (EC2, RDS, S3, ECS, Lambda) from active Postgres facts
+and authorized graph edges. Scoped-token grants are evaluated before the page
+limit; an empty grant returns an empty page without reading either backend, and
+graph/ledger disagreement fails closed rather than serving partial data.
 
-The response remains ordered by `resource_type`, then `id`, and includes
-`resources`, `count`, `limit`, `truncated`, the applied `scope`, and `next_cursor`
-only when another page exists. `local_lightweight` returns `unsupported_capability`.
+Each row projects `id`, `resource_type`, `name`, `provider`, `region`,
+`account_id`, `arn`, `service_name`, `service_kind`, `state`,
+`management_origin`, `owning_repo_id`, `terraform_state_address`, and
+`attributes` (omitting empty optional fields). The response remains ordered by
+`resource_type`, then `id`, and includes `resources`, `count`, `limit`,
+`truncated` (also true if a bounded `management_origin` scan cap or graph
+`owning_repo_id` lookup cap is hit), the applied `scope`, and `next_cursor` when
+another page exists.
+
+### Cloud Resource Summary
+
+`GET /api/v0/cloud/resources/summary` returns tenant-grant-enforced grouped
+counts over the same owner ledger and active facts, accepting `group_by`
+(`resource_type` default, `account_id`, `region`, or `management_origin`), the
+same optional filters as `/api/v0/cloud/resources`, and `limit` (1-500, default
+100). Responses return `group_by`, `total`, `groups` (`[{key, count}]` ordered
+by count descending then key ascending), `count`, `limit`, `truncated`, and
+`scope`. When `owning_repo_id` is supplied, the route resolves canonical owner
+and `management_origin` precedence across at most `50` keyset batches of `500`
+candidate rows (`25,000` candidate rows total); reaching that scan cap before
+exhausting candidates sets `truncated: true` alongside the counted groups. Both
+routes return `unsupported_capability` on `local_lightweight`.

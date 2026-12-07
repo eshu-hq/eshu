@@ -57,15 +57,18 @@ func factHandlerProbes() []handlerProbe {
 // attributes it to both fact_records tokens
 // (TestCloudResourceListPinAttributesEveryKind).
 func cloudResourceListHandlerProbes() []handlerProbe {
-	get := func(variant, query string) handlerProbe {
+	get := func(variant, target string) handlerProbe {
 		return handlerProbe{"platform_impact.cloud_resource_list", variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
-			return serve(ctx, wiredInfraHandler(sql, graph), "/api/v0/cloud/resources?limit=10"+query, "")
+			return serve(ctx, wiredInfraHandler(sql, graph), target, "")
 		}}
 	}
 	return []handlerProbe{
-		get("every resource", ""),
-		get("every filter", "&provider=aws&resource_type=aws_s3_bucket&region=us-east-1&account_id=123"),
-		get("keyset page", "&after_resource_type=aws_s3_bucket&after_id=arn:a"),
+		get("every resource", "/api/v0/cloud/resources?limit=10"),
+		get("every filter", "/api/v0/cloud/resources?limit=10&provider=aws&resource_type=aws_s3_bucket&region=us-east-1&account_id=123"),
+		get("extended filters", "/api/v0/cloud/resources?limit=10&management_origin=declared&owning_repo_id=repository:r"),
+		get("keyset page", "/api/v0/cloud/resources?limit=10&after_resource_type=aws_s3_bucket&after_id=arn:a"),
+		get("summary by resource_type", "/api/v0/cloud/resources/summary?group_by=resource_type&provider=aws"),
+		get("summary by management_origin", "/api/v0/cloud/resources/summary?group_by=management_origin&provider=aws"),
 	}
 }
 

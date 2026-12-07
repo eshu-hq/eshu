@@ -81,12 +81,13 @@ RUN cd go \
 # checkout and starts the binary at its old path with satellite flags
 # (-addr/-core-base-url).
 # COPY the digest-pinned satellite release binary under its old path so the
-# stack keeps serving the same contract. 0.2.14 is digest
-# sha256:f48d3a5f2ab068cc36cee184211ea9cef9a7d801d1e973cf069299f310e0adc7
-# (ghcr.io/eshu-hq/eshu-mcp tags 0.2.14/0.2/0/latest; first release serving
-# list_service_downstream_consumers, #10535). Like the mocks below, this
-# stage MUST stay before "Production stage".
-FROM ghcr.io/eshu-hq/eshu-mcp:0.2.14@sha256:f48d3a5f2ab068cc36cee184211ea9cef9a7d801d1e973cf069299f310e0adc7 AS mcp-satellite
+# stack keeps serving the same contract. 0.2.16 is digest
+# sha256:747f5c5f2e5506f72c880c29b0a417c608c863a83cd9a1b8468b9453df239eb6
+# (ghcr.io/eshu-hq/eshu-mcp tags 0.2.16/0.2/0/latest; first release serving
+# list_cloud_resources, count_cloud_resources, and list_iac_resources,
+# #12223). Like the mocks below, this stage MUST stay before "Production
+# stage".
+FROM ghcr.io/eshu-hq/eshu-mcp:0.2.16@sha256:747f5c5f2e5506f72c880c29b0a417c608c863a83cd9a1b8468b9453df239eb6 AS mcp-satellite
 
 # api-satellite: the extracted API dispatch surface (#11453). The in-tree
 # api tree is gone from the builder above (#11456 removed go/cmd/api);

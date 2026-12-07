@@ -173,6 +173,9 @@
     "visualize_graph_query/default": "shared_key_only",
     "search_dockerfile_installs/default": "allowlisted",
     "search_php_configuration/default": "allowlisted",
-    "list_ssm_host_inventory/default": "allowlisted"
+    "list_ssm_host_inventory/default": "allowlisted",
+    "list_cloud_resources/default": "allowlisted",
+    "count_cloud_resources/default": "allowlisted",
+    "list_iac_resources/default": "allowlisted"
   }
 }

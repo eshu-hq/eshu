@@ -324,3 +324,19 @@ func TestDefaultRegistryCoreAPIHTTPDisabledEnumContract(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultRegistryMCPSatelliteRefPin(t *testing.T) {
+	t.Parallel()
+	const name = "ESHU_MCP_REF"
+	r := Default()
+	entry, ok := r.Lookup(name)
+	if !ok {
+		t.Fatalf("%s missing from default registry", name)
+	}
+	if entry.Type != VarString || entry.Subsystem != "mcp" || entry.Default != "v0.2.16" {
+		t.Fatalf("%s metadata = (%q, %q, %q), want (string, mcp, v0.2.16)", name, entry.Type, entry.Subsystem, entry.Default)
+	}
+	if findings := r.Validate(map[string]string{name: entry.Default}, true); len(findings) != 0 {
+		t.Fatalf("Validate(%s=%q) = %+v, want none", name, entry.Default, findings)
+	}
+}

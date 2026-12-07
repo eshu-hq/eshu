@@ -34,15 +34,26 @@ func NewPostgresIaCInventoryStoreWithReadStore(reader db.Queryer) PostgresIaCInv
 	return PostgresIaCInventoryStore{db: reader}
 }
 
-// iacReadModelLabels is the closed label set the infra read model mirrors
-// for the IaC list route: every resourceKindLabels value. Scoped callers
-// always stay on the active-inventory CTE: the table's scope_id is derive
-// provenance the backfill records as "", so scope-granted callers cannot be
-// bounded from the table the way the CTE bounds them through fact scope_id.
+// iacLegacyReadModelLabels is the three-label set served by the legacy Summary
+// contract (frozen by IaCReadAdmission v0 and the default B-7 golden snapshot).
+var iacLegacyReadModelLabels = []string{
+	resourceKindLabels[resourceKindResource],
+	resourceKindLabels[resourceKindModule],
+	resourceKindLabels[resourceKindDataSource],
+}
+
+// iacReadModelLabels is the full four-label content_entity set the infra read
+// model mirrors for the IaC list and extended-summary routes, including
+// TerraformBackend so SummarizeIaCEntities exercises its backend mapping.
+// Scoped callers always stay on the active-inventory CTE: the table's scope_id
+// is derive provenance the backfill records as "", so scope-granted callers
+// cannot be bounded from the table the way the CTE bounds them through fact
+// scope_id.
 var iacReadModelLabels = []string{
 	resourceKindLabels[resourceKindResource],
 	resourceKindLabels[resourceKindModule],
 	resourceKindLabels[resourceKindDataSource],
+	resourceKindLabels[resourceKindBackend],
 }
 
 // inventoryDBAdapter lets the read-model inventory package query through the
@@ -125,7 +136,8 @@ WITH current_iac AS MATERIALIZED (
     AND fact.payload->>'entity_type' IN (
       'TerraformResource',
       'TerraformModule',
-      'TerraformDataSource'
+      'TerraformDataSource',
+      'TerraformBackend'
     )` + inventoryAuthorizationSQL + `
   ORDER BY
     fact.payload->>'entity_id',
@@ -161,6 +173,11 @@ ORDER BY current_iac.entity_name, current_iac.entity_id
 LIMIT $13`
 
 const inventorySummarySQL = currentInventoryCTE + `,
+summary_iac AS (
+  SELECT *
+  FROM current_iac
+  WHERE entity_type IN ('TerraformResource', 'TerraformModule', 'TerraformDataSource')
+),
 facet_counts AS (
   SELECT 'kind' AS dimension,
          CASE entity_type
@@ -174,14 +191,14 @@ facet_counts AS (
            ELSE 'data-source'
          END AS value,
          count(*)::bigint AS item_count
-  FROM current_iac
+  FROM summary_iac
   GROUP BY entity_type
   UNION ALL
   SELECT 'type',
          CASE entity_type WHEN 'TerraformResource' THEN 'resource' WHEN 'TerraformModule' THEN 'module' ELSE 'data-source' END,
          item_type,
          count(*)::bigint
-  FROM current_iac
+  FROM summary_iac
   WHERE item_type <> ''
   GROUP BY entity_type, item_type
   UNION ALL
@@ -189,17 +206,17 @@ facet_counts AS (
          CASE entity_type WHEN 'TerraformResource' THEN 'resource' WHEN 'TerraformModule' THEN 'module' ELSE 'data-source' END,
          provider,
          count(*)::bigint
-  FROM current_iac
+  FROM summary_iac
   WHERE provider <> ''
   GROUP BY entity_type, provider
   UNION ALL
   SELECT 'module', '', module_name, count(*)::bigint
-  FROM current_iac
+  FROM summary_iac
   WHERE module_name <> ''
   GROUP BY module_name
   UNION ALL
   SELECT 'repository', '', repo_id, count(*)::bigint
-  FROM current_iac
+  FROM summary_iac
   WHERE repo_id <> ''
   GROUP BY repo_id
 ),
@@ -226,6 +243,9 @@ func (s PostgresIaCInventoryStore) SearchActive(
 	label, ok := resourceKindLabels[search.Kind]
 	if !ok {
 		return nil, fmt.Errorf("unknown IaC inventory kind %q", search.Kind)
+	}
+	if search.Kind == resourceKindStateResource {
+		return s.searchStateResources(ctx, search, access)
 	}
 	if useTable, err := s.readModelServes(ctx, access); err != nil {
 		return nil, err
@@ -352,7 +372,7 @@ func (s PostgresIaCInventoryStore) summarizeTable(
 	summary InventorySummary,
 	limit int,
 ) (InventorySummary, error) {
-	tableRows, err := inventory.SummarizeIaCEntities(ctx, s.db, iacReadModelLabels, limit)
+	tableRows, err := inventory.SummarizeIaCEntities(ctx, s.db, iacLegacyReadModelLabels, limit)
 	if err != nil {
 		return summary, err
 	}

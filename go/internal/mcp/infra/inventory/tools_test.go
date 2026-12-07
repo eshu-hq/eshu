@@ -42,3 +42,23 @@ func TestToolsReturnIndependentDefinitions(t *testing.T) {
 		t.Fatal("infra inventory tool constructors share schema storage")
 	}
 }
+
+func TestIaCResourceToolsReturnsListIaCResourcesDefinition(t *testing.T) {
+	t.Parallel()
+
+	first := IaCResourceTools()
+	second := IaCResourceTools()
+	if len(first) != 1 || first[0].Name != "list_iac_resources" {
+		t.Fatalf("IaCResourceTools() = %#v, want single list_iac_resources tool", first)
+	}
+	props := first[0].InputSchema.(map[string]any)["properties"].(map[string]any)
+	kindEnum := props["kind"].(map[string]any)["enum"].([]string)
+	wantKinds := []string{"resource", "module", "data-source", "state-resource", "backend"}
+	if !reflect.DeepEqual(kindEnum, wantKinds) {
+		t.Fatalf("list_iac_resources kind enum = %#v, want %#v", kindEnum, wantKinds)
+	}
+	first[0].InputSchema.(map[string]any)["type"] = "mutated"
+	if second[0].InputSchema.(map[string]any)["type"] == "mutated" {
+		t.Fatal("IaCResourceTools() shares schema storage across calls")
+	}
+}

@@ -228,4 +228,13 @@ for bad_ver in ".." "." "v1.0.0?foo=bar" "v1.0.0/evil" "v1.0.0#frag"; do
   assert_no_installed_binary "${bad_ver_dest}"
 done
 
-printf 'PASS: scripts/test-install-sh.sh (4-target matrix, default HOME, TMPDIR cleanup, tampered/missing/malformed/duplicate SHA256SUMS, invalid ESHU_VERSION, unsupported OS/arch)\n'
+# 8. Local binary installer ESHU_MCP_REF stays in lockstep with the gate host helper.
+local_bin_script="${script_dir}/install-local-binaries.sh"
+host_helpers_script="${script_dir}/lib/golden-corpus-host-helpers.sh"
+bash -n "${local_bin_script}" || fail "scripts/install-local-binaries.sh failed bash -n"
+local_mcp_ref="$(sed -n 's/.*ESHU_MCP_REF:=\([^}]*\)}.*/\1/p' "${local_bin_script}" | head -n 1)"
+gate_mcp_ref="$(sed -n 's/.*ESHU_MCP_REF:=\([^}]*\)}.*/\1/p' "${host_helpers_script}" | head -n 1)"
+[[ -n "${local_mcp_ref}" ]] || fail "missing ESHU_MCP_REF default in scripts/install-local-binaries.sh"
+[[ "${local_mcp_ref}" == "${gate_mcp_ref}" ]] || fail "ESHU_MCP_REF drift: install-local-binaries.sh=${local_mcp_ref} vs golden-corpus-host-helpers.sh=${gate_mcp_ref}"
+
+printf 'PASS: scripts/test-install-sh.sh (4-target matrix, default HOME, TMPDIR cleanup, tampered/missing/malformed/duplicate SHA256SUMS, invalid ESHU_VERSION, unsupported OS/arch, ESHU_MCP_REF lockstep)\n'

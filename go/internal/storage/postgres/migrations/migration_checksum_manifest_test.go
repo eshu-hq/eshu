@@ -733,6 +733,9 @@ var migrationShippedChecksums = map[string]string{
 	"444_fact_records_aws_resource_target_keys_v1_idx.sql":      "1e8357cfa6ab92c0cf8c51bb2520e0db57e2a3d2ee62cc18507069459d6309fe",
 	"445_ingestion_scopes_aws_account_region_idx.sql":           "8e3875b4851a2729379953a21a3f9c59db4e9f106529894e5f84ee5769e99b1e",
 	"446_workflow_runs_vuln_intel_latest_idx.sql":               "a66735621270d60f4b0aaf95c9cc55755c8684d888f56f5ce772cc57b765043d",
+	// #12223: concurrent partial trigram GIN index on graph_node_owner for bounded
+	// cloud resource `q` search.
+	"447_cloud_resource_owner_search_trgm_idx.sql": "a1be8699028dbaf0771222733c39cf5066366aa27e107281d9a8a446f0fe3a82",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

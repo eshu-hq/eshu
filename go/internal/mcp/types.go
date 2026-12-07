@@ -89,7 +89,21 @@ func ReadOnlyTools() []ToolDefinition {
 	tools = append(tools, dockerfileInstallTool())
 	tools = append(tools, phpConfigurationTool())
 	tools = append(tools, ssmHostInventoryTools()...)
+	tools = append(tools, cloudResourceTools()...)
+	tools = append(tools, iacResourceTools()...)
 	return tools
+}
+
+// cloudResourceTools preserves the root package's constructor name while the
+// cloud package owns the fleet resource list and summary definitions.
+func cloudResourceTools() []ToolDefinition {
+	return cloudtools.ResourceTools()
+}
+
+// iacResourceTools preserves the root package's constructor name while the
+// infra/inventory package owns the Terraform/IaC browse definition.
+func iacResourceTools() []ToolDefinition {
+	return infrainventorytools.IaCResourceTools()
 }
 
 // ssmHostInventoryTools preserves the root package's constructor name while

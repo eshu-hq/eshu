@@ -96,3 +96,31 @@ func TestRouteAnnotationsClassifyGraphAndRelationshipReads(t *testing.T) {
 		})
 	}
 }
+
+func TestCloudAndIaCResourceAnnotationsAndIntents(t *testing.T) {
+	t.Parallel()
+
+	routes := askRouteAnnotations()
+	summaryRoute, ok := routes["GET /api/v0/cloud/resources/summary"]
+	if !ok {
+		t.Fatal("route annotation missing for GET /api/v0/cloud/resources/summary")
+	}
+	if summaryRoute.Backend != BackendPostgres || summaryRoute.Cost != CostLow {
+		t.Fatalf("GET /api/v0/cloud/resources/summary = %+v, want postgres/low", summaryRoute)
+	}
+
+	all := annotations()
+	intentMap := iacDriftToolIntents()
+	for _, toolName := range []string{"list_cloud_resources", "count_cloud_resources", "list_iac_resources"} {
+		entry, ok := all[toolName]
+		if !ok {
+			t.Fatalf("tool annotation missing for %q", toolName)
+		}
+		if entry.Backend == BackendUnknown || entry.Backend == "" {
+			t.Fatalf("tool %q has invalid backend %q", toolName, entry.Backend)
+		}
+		if len(intentMap[toolName].phrases) == 0 {
+			t.Fatalf("tool %q missing router intent phrases for find_tool discoverability", toolName)
+		}
+	}
+}

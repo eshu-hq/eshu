@@ -396,8 +396,8 @@ capabilities:
       local_full_stack: {status: supported, max_truth_level: exact, required_runtime: full_stack, p95_latency_ms: 1000, max_scope_size: optional_digest_repository_or_tag_scope, verification: [{go_test: ./internal/query}], notes: bounded container image (OCI) list over the authoritative (:ContainerImage) graph with deterministic ordering by digest then uid, limit+1 truncation, and offset continuation; optional digest, repository_id, and tag filters}
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: optional_digest_repository_or_tag_scope, verification: [{remote_validation: prod-container-image-list}], notes: bounded container image (OCI) list over the authoritative (:ContainerImage) graph with deterministic ordering by digest then uid, limit+1 truncation, and offset continuation; optional digest, repository_id, and tag filters}
   - capability: platform_impact.cloud_resource_list
-    tools: [list_cloud_resources]
-    answering_stores: [read_table:graph_node_owner, fact_records_reducer, fact_records_collector]
+    tools: [list_cloud_resources, count_cloud_resources]
+    answering_stores: [graph, read_table:graph_node_owner, fact_records_reducer, fact_records_collector]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-cloud-resource-list}], notes: requires the authoritative cloud resource graph}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1500, max_scope_size: optional_provider_resource_type_region_or_account_scope, verification: [{go_test: ./internal/query}], notes: bounded, filterable, keyset-paged list of CloudResource nodes ordered by resource_type then id; resource_type and arn are indexed and id is unique so the cursor resume stays selective}

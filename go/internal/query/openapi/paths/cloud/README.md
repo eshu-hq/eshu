@@ -5,7 +5,7 @@ routes.
 
 Layout:
 
-- `routes.go` — `Routes`: `GET /api/v0/cloud/resources`.
+- `routes.go` — `Routes`: `GET /api/v0/cloud/resources` and `GET /api/v0/cloud/resources/summary`.
 - `inventory.go` — `Inventory`: `GET /api/v0/cloud/inventory`.
 - `runtime_drift.go` — `RuntimeDrift`: `GET /api/v0/cloud/runtime-drift/findings`.
 - `aws_runtime_drift.go` — `AWSRuntimeDrift`: `GET /api/v0/aws/runtime-drift/findings`.

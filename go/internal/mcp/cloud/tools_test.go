@@ -58,3 +58,40 @@ func TestToolsReturnIndependentDefinitions(t *testing.T) {
 		t.Fatal("cloud tool constructors share schema storage")
 	}
 }
+
+func TestResourceToolsPreserveCloudResourceAndSummaryContract(t *testing.T) {
+	t.Parallel()
+
+	first := ResourceTools()
+	second := ResourceTools()
+	gotNames := []string{first[0].Name, first[1].Name}
+	wantNames := []string{"list_cloud_resources", "count_cloud_resources"}
+	if !reflect.DeepEqual(gotNames, wantNames) {
+		t.Fatalf("ResourceTools() names = %#v, want %#v", gotNames, wantNames)
+	}
+
+	listProps := first[0].InputSchema.(map[string]any)["properties"].(map[string]any)
+	for _, key := range []string{"provider", "resource_type", "service_kind", "state", "management_origin", "owning_repo_id", "q", "limit", "after_resource_type", "after_id"} {
+		if _, ok := listProps[key]; !ok {
+			t.Errorf("list_cloud_resources schema missing property %q", key)
+		}
+	}
+	if got := listProps["q"].(map[string]any)["minLength"]; got != 3 {
+		t.Fatalf("list_cloud_resources q.minLength = %v, want 3", got)
+	}
+
+	summaryProps := first[1].InputSchema.(map[string]any)["properties"].(map[string]any)
+	if got := summaryProps["q"].(map[string]any)["minLength"]; got != 3 {
+		t.Fatalf("count_cloud_resources q.minLength = %v, want 3", got)
+	}
+	groupBy := summaryProps["group_by"].(map[string]any)["enum"].([]string)
+	wantGroupBy := []string{"resource_type", "account_id", "region", "management_origin"}
+	if !reflect.DeepEqual(groupBy, wantGroupBy) {
+		t.Fatalf("count_cloud_resources group_by enum = %#v, want %#v", groupBy, wantGroupBy)
+	}
+
+	first[0].InputSchema.(map[string]any)["type"] = "mutated"
+	if second[0].InputSchema.(map[string]any)["type"] == "mutated" {
+		t.Fatal("ResourceTools() shares schema storage across calls")
+	}
+}

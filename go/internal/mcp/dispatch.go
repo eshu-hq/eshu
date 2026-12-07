@@ -279,6 +279,9 @@ func selectRoute(toolName string, args map[string]any) (*routecontract.Request, 
 	if route, ok := iacManagementRoute(toolName, args); ok {
 		return route, nil
 	}
+	if route, ok := iacResourceRoute(toolName, args); ok {
+		return route, nil
+	}
 	if route, ok := contentRoute(toolName, args); ok {
 		return route, nil
 	}

@@ -4,8 +4,9 @@
 package query
 
 import (
-	"fmt"
+	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -14,9 +15,10 @@ import (
 )
 
 const (
-	cloudResourceListCapability   = "platform_impact.cloud_resource_list"
-	cloudResourceListMaxLimit     = 200
-	cloudResourceListDefaultLimit = 50
+	cloudResourceListCapability    = "platform_impact.cloud_resource_list"
+	cloudResourceListMaxLimit      = 200
+	cloudResourceListDefaultLimit  = 50
+	cloudResourceGraphOwnershipCap = 1000
 )
 
 // Fixed bodies of the three failure steps on GET /api/v0/cloud/resources
@@ -27,33 +29,42 @@ const (
 	cloudResourcePageSelectionFailedMessage   = "cloud resource page selection failed"
 	cloudResourceGraphHydrationFailedMessage  = "cloud resource graph hydration failed"
 	cloudResourceGraphProjectionFailedMessage = "cloud resource graph projection is inconsistent"
+	cloudResourceSummaryFailedMessage         = "cloud resource summary query failed"
 )
 
 // CloudResourceRow is one bounded cloud-provider resource projected from a
-// CloudResource graph node. Only fields that exist on the node are projected;
-// provider mirrors collector_kind because the raw provider property is not
-// populated by the AWS collector. Empty optional fields are omitted from the
-// wire payload.
+// CloudResource graph node and enriched with allowlisted per-type attributes
+// and IaC ownership metadata from active Postgres facts. Empty optional fields
+// are omitted from the wire payload.
 type CloudResourceRow struct {
-	ID           string `json:"id"`
-	ResourceType string `json:"resource_type,omitempty"`
-	Name         string `json:"name,omitempty"`
-	Provider     string `json:"provider,omitempty"`
-	Region       string `json:"region,omitempty"`
-	AccountID    string `json:"account_id,omitempty"`
-	ARN          string `json:"arn,omitempty"`
-	ServiceName  string `json:"service_name,omitempty"`
-	State        string `json:"state,omitempty"`
+	ID                    string         `json:"id"`
+	ResourceType          string         `json:"resource_type,omitempty"`
+	Name                  string         `json:"name,omitempty"`
+	Provider              string         `json:"provider,omitempty"`
+	Region                string         `json:"region,omitempty"`
+	AccountID             string         `json:"account_id,omitempty"`
+	ARN                   string         `json:"arn,omitempty"`
+	ServiceName           string         `json:"service_name,omitempty"`
+	ServiceKind           string         `json:"service_kind,omitempty"`
+	State                 string         `json:"state,omitempty"`
+	ManagementOrigin      string         `json:"management_origin,omitempty"`
+	OwningRepoID          string         `json:"owning_repo_id,omitempty"`
+	TerraformStateAddress string         `json:"terraform_state_address,omitempty"`
+	Attributes            map[string]any `json:"attributes,omitempty"`
 }
 
 // cloudResourceListFilter holds the optional, bounded filters for the cloud
-// resource list query. Empty values are treated as "no filter" and are not
-// added to the Cypher WHERE clause.
+// resource list and summary queries.
 type cloudResourceListFilter struct {
-	Provider     string
-	ResourceType string
-	Region       string
-	AccountID    string
+	Provider         string
+	ResourceType     string
+	Region           string
+	AccountID        string
+	ServiceKind      string
+	State            string
+	ManagementOrigin string
+	OwningRepoID     string
+	Query            string
 }
 
 // cloudResourceListCursor is the keyset anchor for the next page. It pairs the
@@ -70,6 +81,7 @@ type cloudResourceListCursor struct {
 // GraphQuery port.
 func (h *InfraHandler) mountCloudResourceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v0/cloud/resources", h.listCloudResources)
+	mux.HandleFunc("GET /api/v0/cloud/resources/summary", h.summarizeCloudResources)
 }
 
 // listCloudResources serves a bounded, filterable, keyset-paged list of cloud
@@ -87,27 +99,19 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 
 	if querycontract.CapabilityUnsupported(h.profile(), cloudResourceListCapability) {
 		WriteContractError(
-			w,
-			r,
-			http.StatusNotImplemented,
+			w, r, http.StatusNotImplemented,
 			"cloud resource list requires the authoritative graph",
-			ErrorCodeUnsupportedCapability,
-			cloudResourceListCapability,
-			h.profile(),
-			querycontract.RequiredProfile(cloudResourceListCapability),
+			ErrorCodeUnsupportedCapability, cloudResourceListCapability,
+			h.profile(), querycontract.RequiredProfile(cloudResourceListCapability),
 		)
 		return
 	}
 	if h.Neo4j == nil || h.CloudResources == nil {
 		WriteContractError(
-			w,
-			r,
-			http.StatusServiceUnavailable,
+			w, r, http.StatusServiceUnavailable,
 			"cloud resource list requires the authoritative graph",
-			ErrorCodeBackendUnavailable,
-			cloudResourceListCapability,
-			h.profile(),
-			querycontract.RequiredProfile(cloudResourceListCapability),
+			ErrorCodeBackendUnavailable, cloudResourceListCapability,
+			h.profile(), querycontract.RequiredProfile(cloudResourceListCapability),
 		)
 		return
 	}
@@ -117,30 +121,55 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 		return
 	}
 	filter := cloudResourceListFilterFromRequest(r)
+	if !validateCloudResourceFilter(w, filter) {
+		return
+	}
 	cursor, ok := parseCloudResourceListCursor(w, r)
 	if !ok {
 		return
 	}
 	start := time.Now()
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
-	if access.Empty() {
+	if access.Empty() || (filter.OwningRepoID != "" && access.Scoped() && !access.AllowsRepositoryID(filter.OwningRepoID)) {
 		recordCloudResourceList(r.Context(), start, 0, 0, false, "ok")
-		writeCloudResourceListResponse(w, r, h.profile(), filter, limit, nil, false)
+		writeCloudResourceListResponse(w, r, h.profile(), filter, limit, nil, false, nil)
 		return
 	}
 
-	identities, err := h.CloudResources.ListCloudResourceIdentities(r.Context(), CloudResourceListPageFilter{
+	extraOwningRepoUIDs, graphTruncated, ok := h.resolveOwningRepoGraphUIDs(w, r, start, filter.OwningRepoID, access)
+	if !ok {
+		return
+	}
+
+	pageFilter := CloudResourceListPageFilter{
 		Provider:             filter.Provider,
 		ResourceType:         filter.ResourceType,
 		Region:               filter.Region,
 		AccountID:            filter.AccountID,
+		ServiceKind:          filter.ServiceKind,
+		State:                filter.State,
+		ManagementOrigin:     filter.ManagementOrigin,
+		OwningRepoID:         filter.OwningRepoID,
+		ExtraOwningRepoUIDs:  extraOwningRepoUIDs,
+		Query:                filter.Query,
 		AfterResourceType:    cursor.AfterResourceType,
 		AfterID:              cursor.AfterID,
 		Limit:                limit + 1,
 		AllScopes:            !access.Scoped(),
 		AllowedRepositoryIDs: access.GrantedRepositoryIDs(),
 		AllowedScopeIDs:      access.GrantedScopeIDs(),
-	})
+	}
+	var (
+		identities    []CloudResourceListIdentity
+		scanTruncated bool
+		err           error
+	)
+	if pageStore, ok := h.CloudResources.(CloudResourceListPageStore); ok {
+		page, pageErr := pageStore.ListCloudResourceIdentityPage(r.Context(), pageFilter)
+		identities, scanTruncated, err = page.Identities, page.ScanTruncated, pageErr
+	} else {
+		identities, err = h.CloudResources.ListCloudResourceIdentities(r.Context(), pageFilter)
+	}
 	if err != nil {
 		recordCloudResourceList(r.Context(), start, 0, 0, false, "store_error")
 		writeReadFailure(w, r, err, cloudResourceListCapability, cloudResourcePageSelectionFailedMessage)
@@ -148,13 +177,13 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 	}
 
 	selectedRows := len(identities)
-	truncated := len(identities) > limit
-	if truncated {
+	truncated := len(identities) > limit || scanTruncated || graphTruncated
+	if len(identities) > limit {
 		identities = identities[:limit]
 	}
 	if len(identities) == 0 {
 		recordCloudResourceList(r.Context(), start, selectedRows, 0, truncated, "ok")
-		writeCloudResourceListResponse(w, r, h.profile(), filter, limit, nil, truncated)
+		writeCloudResourceListResponse(w, r, h.profile(), filter, limit, nil, truncated, nil)
 		return
 	}
 
@@ -168,14 +197,157 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 		writeReadFailure(w, r, err, cloudResourceListCapability, cloudResourceGraphHydrationFailedMessage)
 		return
 	}
-	results, err := hydrateCloudResourcePage(identities, rows)
+	var enrichment map[string]CloudResourceEnrichment
+	if enricher, ok := h.CloudResources.(CloudResourceEnrichmentStore); ok {
+		enrichment, err = enricher.EnrichCloudResources(
+			r.Context(),
+			identities,
+			!access.Scoped(),
+			access.GrantedRepositoryIDs(),
+			access.GrantedScopeIDs(),
+		)
+		if err != nil {
+			recordCloudResourceList(r.Context(), start, selectedRows, 0, truncated, "store_error")
+			writeReadFailure(w, r, err, cloudResourceListCapability, cloudResourcePageSelectionFailedMessage)
+			return
+		}
+	}
+	results, err := hydrateCloudResourcePageWithAccess(identities, rows, enrichment, access)
 	if err != nil {
 		recordCloudResourceList(r.Context(), start, selectedRows, 0, truncated, "parity_error")
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, cloudResourceGraphProjectionFailedMessage)
 		return
 	}
+	if err := hydrateCloudResourceGraphOwnership(r.Context(), h.Neo4j, results, access); err != nil {
+		recordCloudResourceList(r.Context(), start, selectedRows, 0, truncated, "graph_error")
+		writeReadFailure(w, r, err, cloudResourceListCapability, cloudResourceGraphHydrationFailedMessage)
+		return
+	}
+	if filter.OwningRepoID != "" {
+		matched := make([]CloudResourceRow, 0, len(results))
+		for _, row := range results {
+			if row.OwningRepoID == filter.OwningRepoID {
+				matched = append(matched, row)
+			}
+		}
+		results = matched
+	}
 	recordCloudResourceList(r.Context(), start, selectedRows, len(results), truncated, "ok")
-	writeCloudResourceListResponse(w, r, h.profile(), filter, limit, results, truncated)
+	writeCloudResourceListResponse(w, r, h.profile(), filter, limit, results, truncated, &identities[len(identities)-1])
+}
+
+// summarizeCloudResources serves grouped cloud resource counts from the same
+// tenant-grant-enforced Postgres owner ledger backing GET /api/v0/cloud/resources.
+func (h *InfraHandler) summarizeCloudResources(w http.ResponseWriter, r *http.Request) {
+	r, span := startQueryHandlerSpan(
+		r,
+		telemetry.SpanQueryCloudResourceList,
+		"GET /api/v0/cloud/resources/summary",
+		cloudResourceListCapability,
+	)
+	defer span.End()
+
+	if querycontract.CapabilityUnsupported(h.profile(), cloudResourceListCapability) {
+		WriteContractError(
+			w, r, http.StatusNotImplemented,
+			"cloud resource summary requires the authoritative graph",
+			ErrorCodeUnsupportedCapability, cloudResourceListCapability,
+			h.profile(), querycontract.RequiredProfile(cloudResourceListCapability),
+		)
+		return
+	}
+	summaryStore, ok := h.CloudResources.(CloudResourceSummaryStore)
+	if !ok || h.CloudResources == nil {
+		WriteContractError(
+			w, r, http.StatusServiceUnavailable,
+			"cloud resource summary requires the cloud resource owner-ledger store",
+			ErrorCodeBackendUnavailable, cloudResourceListCapability,
+			h.profile(), querycontract.RequiredProfile(cloudResourceListCapability),
+		)
+		return
+	}
+	groupBy, ok := parseCloudResourceSummaryGroupBy(w, r)
+	if !ok {
+		return
+	}
+	limit, ok := parseCloudResourceSummaryLimit(w, r)
+	if !ok {
+		return
+	}
+	filter := cloudResourceListFilterFromRequest(r)
+	if !validateCloudResourceFilter(w, filter) {
+		return
+	}
+	start := time.Now()
+	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
+	if access.Empty() || (filter.OwningRepoID != "" && access.Scoped() && !access.AllowsRepositoryID(filter.OwningRepoID)) {
+		recordCloudResourceList(r.Context(), start, 0, 0, false, "ok")
+		writeCloudResourceSummaryResponse(w, r, h.profile(), groupBy, filter, limit, CloudResourceSummary{})
+		return
+	}
+
+	extraOwningRepoUIDs, graphTruncated, ok := h.resolveOwningRepoGraphUIDs(w, r, start, filter.OwningRepoID, access)
+	if !ok {
+		return
+	}
+
+	summary, err := summaryStore.SummarizeCloudResources(r.Context(), CloudResourceSummaryFilter{
+		GroupBy:              groupBy,
+		Provider:             filter.Provider,
+		ResourceType:         filter.ResourceType,
+		Region:               filter.Region,
+		AccountID:            filter.AccountID,
+		ServiceKind:          filter.ServiceKind,
+		State:                filter.State,
+		ManagementOrigin:     filter.ManagementOrigin,
+		OwningRepoID:         filter.OwningRepoID,
+		ExtraOwningRepoUIDs:  extraOwningRepoUIDs,
+		Query:                filter.Query,
+		Limit:                limit,
+		AllScopes:            !access.Scoped(),
+		AllowedRepositoryIDs: access.GrantedRepositoryIDs(),
+		AllowedScopeIDs:      access.GrantedScopeIDs(),
+	})
+	if err != nil {
+		recordCloudResourceList(r.Context(), start, 0, 0, false, "store_error")
+		writeReadFailure(w, r, err, cloudResourceListCapability, cloudResourceSummaryFailedMessage)
+		return
+	}
+	if graphTruncated {
+		summary.Truncated = true
+	}
+	recordCloudResourceList(r.Context(), start, len(summary.Groups), len(summary.Groups), summary.Truncated, "ok")
+	writeCloudResourceSummaryResponse(w, r, h.profile(), groupBy, filter, limit, summary)
+}
+
+func writeCloudResourceSummaryResponse(
+	w http.ResponseWriter,
+	r *http.Request,
+	profile QueryProfile,
+	groupBy string,
+	filter cloudResourceListFilter,
+	limit int,
+	summary CloudResourceSummary,
+) {
+	groups := summary.Groups
+	if groups == nil {
+		groups = []CloudResourceSummaryGroup{}
+	}
+	body := map[string]any{
+		"group_by":  groupBy,
+		"total":     summary.Total,
+		"groups":    groups,
+		"count":     len(groups),
+		"limit":     limit,
+		"truncated": summary.Truncated,
+		"scope":     cloudResourceListScope(filter),
+	}
+	WriteSuccess(w, r, http.StatusOK, body, BuildTruthEnvelope(
+		profile,
+		cloudResourceListCapability,
+		TruthBasisAuthoritativeGraph,
+		"authorized and grouped from the current graph owner ledger and active cloud resource facts",
+	))
 }
 
 func writeCloudResourceListResponse(
@@ -186,6 +358,7 @@ func writeCloudResourceListResponse(
 	limit int,
 	results []CloudResourceRow,
 	truncated bool,
+	lastIdentity *CloudResourceListIdentity,
 ) {
 	if results == nil {
 		results = []CloudResourceRow{}
@@ -197,11 +370,10 @@ func writeCloudResourceListResponse(
 		"truncated": truncated,
 		"scope":     cloudResourceListScope(filter),
 	}
-	if truncated && len(results) > 0 {
-		last := results[len(results)-1]
+	if truncated && lastIdentity != nil {
 		body["next_cursor"] = map[string]string{
-			"after_resource_type": last.ResourceType,
-			"after_id":            last.ID,
+			"after_resource_type": lastIdentity.ResourceType,
+			"after_id":            lastIdentity.UID,
 		}
 	}
 
@@ -232,81 +404,94 @@ func buildCloudResourceHydrationQuery(identities []CloudResourceListIdentity) (s
 		       n.account_id AS account_id,
 		       n.arn AS arn,
 		       n.service_name AS service_name,
-		       n.state AS state
+		       n.service_kind AS service_kind,
+		       n.state AS state,
+		       n.ami_id AS ami_id,
+		       n.rds_engine AS rds_engine,
+		       n.rds_multi_az AS rds_multi_az,
+		       n.running_image_ref AS running_image_ref,
+		       n.management_origin AS management_origin,
+		       n.owning_repo_id AS owning_repo_id,
+		       n.terraform_state_address AS terraform_state_address
 	`
 	return cypher, map[string]any{"uids": uids}
 }
 
-func hydrateCloudResourcePage(
-	identities []CloudResourceListIdentity,
-	rows []map[string]any,
-) ([]CloudResourceRow, error) {
-	want := make(map[string]CloudResourceListIdentity, len(identities))
-	for _, identity := range identities {
-		if identity.UID == "" || identity.ResourceType == "" {
-			return nil, fmt.Errorf("invalid owner-ledger identity")
-		}
-		if _, duplicate := want[identity.UID]; duplicate {
-			return nil, fmt.Errorf("duplicate owner-ledger identity")
-		}
-		want[identity.UID] = identity
+// queryWorkloadOwnedCloudResourceUIDs resolves CloudResource UIDs whose
+// canonical WorkloadInstance USES owner is repoID, matching min(wi.repo_id) in
+// hydrateCloudResourceGraphOwnership. It anchors on the indexed
+// WorkloadInstance.repo_id property (workload_instance_repo_id), excludes any
+// resource with a strictly smaller non-empty (and, when scoped, granted)
+// WorkloadInstance repo_id via OPTIONAL MATCH ... WHERE other IS NULL, and
+// bounds output to cap+1 so truncation is detected without a second count query.
+func queryWorkloadOwnedCloudResourceUIDs(
+	ctx context.Context, graph GraphQuery, repoID string, cap int, access querycontract.RepositoryAccessFilter,
+) ([]string, bool, error) {
+	if graph == nil || strings.TrimSpace(repoID) == "" {
+		return nil, false, nil
 	}
-	byUID := make(map[string]CloudResourceRow, len(rows))
-	for _, graphRow := range rows {
-		uid := StringVal(graphRow, "uid")
-		identity, expected := want[uid]
-		if !expected {
-			return nil, fmt.Errorf("unexpected graph identity")
-		}
-		if _, duplicate := byUID[uid]; duplicate {
-			return nil, fmt.Errorf("duplicate graph identity")
-		}
-		row := cloudResourceRowFromGraph(graphRow)
-		if row.ID != uid || row.ResourceType != identity.ResourceType {
-			return nil, fmt.Errorf("graph identity differs from owner ledger")
-		}
-		byUID[uid] = row
+	if cap <= 0 {
+		cap = cloudResourceGraphOwnershipCap
 	}
-	results := make([]CloudResourceRow, 0, len(identities))
-	for _, identity := range identities {
-		row, ok := byUID[identity.UID]
-		if !ok {
-			return nil, fmt.Errorf("graph identity is missing")
+	params := map[string]any{"repo_id": repoID, "limit": cap + 1}
+	scopedPredicate := ""
+	if access.Scoped() {
+		allowedRepoIDs := access.GrantedRepositoryIDs()
+		if len(allowedRepoIDs) == 0 {
+			return nil, false, nil
 		}
-		results = append(results, row)
+		scopedPredicate = " AND other.repo_id IN $allowed_repo_ids"
+		params["allowed_repo_ids"] = allowedRepoIDs
 	}
-	return results, nil
+	cypher := `
+		MATCH (wi:WorkloadInstance {repo_id: $repo_id})-[:USES]->(n:CloudResource)
+		WHERE n.uid IS NOT NULL AND n.uid <> ''
+		WITH DISTINCT n
+		OPTIONAL MATCH (other:WorkloadInstance)-[:USES]->(n)
+		WHERE other.repo_id IS NOT NULL AND other.repo_id <> '' AND other.repo_id < $repo_id` + scopedPredicate + `
+		WITH DISTINCT n, other
+		WHERE other IS NULL
+		RETURN n.uid AS uid
+		ORDER BY uid
+		LIMIT $limit
+	`
+	rows, err := graph.Run(ctx, cypher, params)
+	if err != nil {
+		return nil, false, err
+	}
+	seen := make(map[string]struct{}, len(rows))
+	uids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		uid := strings.TrimSpace(StringVal(row, "uid"))
+		if uid == "" {
+			continue
+		}
+		if _, dup := seen[uid]; dup {
+			continue
+		}
+		seen[uid] = struct{}{}
+		uids = append(uids, uid)
+	}
+	truncated := len(rows) > cap || len(uids) > cap
+	if len(uids) > cap {
+		uids = uids[:cap]
+	}
+	return uids, truncated, nil
 }
 
-// cloudResourceRowFromGraph converts a graph result row into the wire shape.
-// service_name carries a known collector placeholder ("row.service_name") for
-// some nodes; that placeholder is dropped so the API never surfaces it.
-//
-// Rollout-window mask, not a permanent fixture: issue #5714/#5055 fixed the
-// writer (go/internal/storage/cypher/cloud/resource/node_writer.go) so no
-// FUTURE write can produce this literal, but a node written before that fix
-// deployed only self-heals on its next materialization (see this repo's
-// (#5714), "Data
-// repair"). Removal trigger: safe to delete once every AWS/Azure scope has
-// re-materialized at least once post-deploy (the normal case within one
-// collector sync cycle) — at that point no node can still carry the literal,
-// and this mask silently absorbing it would only hide a real regression
-// instead of surfacing it. Do not remove opportunistically; confirm a full
-// re-sync has actually happened first.
-func cloudResourceRowFromGraph(row map[string]any) CloudResourceRow {
-	serviceName := StringVal(row, "service_name")
-	if serviceName == "row.service_name" {
-		serviceName = ""
+func (h *InfraHandler) resolveOwningRepoGraphUIDs(
+	w http.ResponseWriter, r *http.Request, start time.Time, owningRepoID string, access querycontract.RepositoryAccessFilter,
+) ([]string, bool, bool) {
+	if owningRepoID == "" || h.Neo4j == nil {
+		return nil, false, true
 	}
-	return CloudResourceRow{
-		ID:           StringVal(row, "id"),
-		ResourceType: StringVal(row, "resource_type"),
-		Name:         StringVal(row, "name"),
-		Provider:     StringVal(row, "provider"),
-		Region:       StringVal(row, "region"),
-		AccountID:    StringVal(row, "account_id"),
-		ARN:          StringVal(row, "arn"),
-		ServiceName:  serviceName,
-		State:        StringVal(row, "state"),
+	uids, truncated, err := queryWorkloadOwnedCloudResourceUIDs(
+		r.Context(), h.Neo4j, owningRepoID, cloudResourceGraphOwnershipCap, access,
+	)
+	if err != nil {
+		recordCloudResourceList(r.Context(), start, 0, 0, false, "graph_error")
+		writeReadFailure(w, r, err, cloudResourceListCapability, cloudResourceGraphHydrationFailedMessage)
+		return nil, false, false
 	}
+	return uids, truncated, true
 }

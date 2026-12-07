@@ -6,6 +6,13 @@
       "TestAdvisoryCatalogRollupUnanalyzedPlanAndParityLive"
     ]
   },
+  "go/internal/query/cloud_resource_extended_summary_origin_live_test.go": {
+    "group": "disposable_query",
+    "package": "github.com/eshu-hq/eshu/go/internal/query",
+    "tests": [
+      "TestCloudResourceExtendedEnrichmentSummaryOriginAndEXPLAINLive"
+    ]
+  },
   "go/internal/query/code_topic_path_first_live_test.go": {
     "group": "disposable_query",
     "package": "github.com/eshu-hq/eshu/go/internal/query",
@@ -74,6 +81,13 @@
     "package": "github.com/eshu-hq/eshu/go/internal/query",
     "tests": [
       "TestSupplyChainImpactReadinessSubjectDigestShapeALive"
+    ]
+  },
+  "go/internal/query/state_resource_browse_live_test.go": {
+    "group": "disposable_query",
+    "package": "github.com/eshu-hq/eshu/go/internal/query",
+    "tests": [
+      "TestIaCStateResourceLiveCassetteAndSharedAddressPagination"
     ]
   },
   "go/internal/query/winners_read_default_env_live_test.go": {

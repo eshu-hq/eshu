@@ -86,7 +86,7 @@ surfaces:
     collector_contract:
       fact_kinds: [terraform_state_candidate, terraform_state_module, terraform_state_output, terraform_state_provider_binding, terraform_state_resource, terraform_state_snapshot, terraform_state_tag_observation, terraform_state_warning]
       projection_surfaces: [cloud_asset_resolution, config_state_drift, incident_routing_materialization, terraform_relationship_projection]
-      read_surfaces: [GET /api/v0/iac/resources, "GET /api/v0/incidents/{incident_id}/context", find_unmanaged_resources, get_iac_management_status]
+      read_surfaces: [GET /api/v0/iac/resources, "GET /api/v0/incidents/{incident_id}/context", find_unmanaged_resources, get_iac_management_status, list_iac_resources]
       proof_gates: [cd go && go test ./internal/query ./internal/mcp -count=1, scripts/verify-fact-kind-registry.sh]
       fixture_refs: [testdata/cassettes/terraformstate, docs/public/services/collector-terraform-state.md]
       truth_profile: deterministic
@@ -105,7 +105,7 @@ surfaces:
     collector_contract:
       fact_kinds: [aws_dns_record, aws_iam_access_analyzer_finding, aws_iam_instance_profile, aws_iam_permission, aws_iam_permission_boundary, aws_iam_permission_policy, aws_iam_policy_attachment, aws_iam_principal, aws_iam_trust_policy, aws_image_reference, aws_relationship, aws_resource, aws_resource_policy_permission, aws_security_group_rule, aws_tag_observation, aws_warning, ec2_instance_posture, eks_irsa_annotation, eks_pod_identity_association, rds_instance_posture, s3_bucket_posture, s3_external_principal_grant]
       projection_surfaces: [aws_cloud_runtime_drift, cloud_asset_resolution, secrets_iam_trust_chain, supply_chain_impact]
-      read_surfaces: [GET /api/v0/cloud/inventory, GET /api/v0/cloud/resources, GET /api/v0/replatforming/selectors, GET /api/v0/secrets-iam/posture-summary, list_aws_runtime_drift_findings, list_secrets_iam_identity_trust_chains]
+      read_surfaces: [GET /api/v0/cloud/inventory, GET /api/v0/cloud/resources, GET /api/v0/cloud/resources/summary, GET /api/v0/replatforming/selectors, GET /api/v0/secrets-iam/posture-summary, count_cloud_resources, list_aws_runtime_drift_findings, list_cloud_resources, list_secrets_iam_identity_trust_chains]
       proof_gates: [cd go && go test ./internal/query ./internal/mcp -count=1, scripts/verify-fact-kind-registry.sh]
       fixture_refs: [testdata/cassettes/awscloud, docs/public/services/collector-aws-cloud.md]
       truth_profile: provider_gated
@@ -363,7 +363,7 @@ surfaces:
     collector_contract:
       fact_kinds: [gcp_cloud_relationship, gcp_cloud_resource, gcp_collection_warning, gcp_dns_record, gcp_iam_permission_policy, gcp_iam_policy_observation, gcp_iam_principal, gcp_iam_trust_policy, gcp_image_reference, gcp_tag_observation]
       projection_surfaces: [cloud_asset_resolution, secrets_iam_trust_chain, supply_chain_impact]
-      read_surfaces: [GET /api/v0/cloud/inventory, GET /api/v0/cloud/resources, get_cloud_inventory]
+      read_surfaces: [GET /api/v0/cloud/inventory, GET /api/v0/cloud/resources, GET /api/v0/cloud/resources/summary, count_cloud_resources, get_cloud_inventory, list_cloud_resources]
       proof_gates: [cd go && go test ./internal/collector/gcpcloud ./internal/reducer/... ./internal/query -count=1]
       fixture_refs: [go/internal/collector/gcpcloud/testdata, docs/public/reference/gcp-cloud-collector-contract.md]
       truth_profile: provider_gated
@@ -376,7 +376,7 @@ surfaces:
     collector_contract:
       fact_kinds: [azure_cloud_relationship, azure_cloud_resource, azure_collection_warning, azure_dns_record, azure_identity_observation, azure_image_reference, azure_resource_change, azure_tag_observation]
       projection_surfaces: [cloud_asset_resolution, supply_chain_impact]
-      read_surfaces: [GET /api/v0/cloud/inventory, GET /api/v0/cloud/resources, get_cloud_inventory]
+      read_surfaces: [GET /api/v0/cloud/inventory, GET /api/v0/cloud/resources, GET /api/v0/cloud/resources/summary, count_cloud_resources, get_cloud_inventory, list_cloud_resources]
       proof_gates: [cd go && go test ./internal/reducer ./internal/query -count=1]
       fixture_refs: [testdata/cassettes/azurecloud, docs/public/reference/azure-cloud-collector-contract.md]
       truth_profile: provider_gated

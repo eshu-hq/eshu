@@ -9,11 +9,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/graph/owner"
+	ownerstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/graph/owner"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
 const (
@@ -235,4 +239,202 @@ func clonePresentCloudResourceBackfillFields(row map[string]any) map[string]any 
 		}
 	}
 	return cloned
+}
+
+func (s *PostgresCloudResourceListStore) loadCloudResourceRepoMatches(
+	ctx context.Context,
+	owningRepoID, provider, resourceType, accountID string,
+	allScopes bool,
+	allowedRepositoryIDs, allowedScopeIDs []string,
+) (cloudResourceFactMatches, error) {
+	if owningRepoID == "" || (!allScopes && !slices.Contains(allowedRepositoryIDs, owningRepoID)) {
+		return cloudResourceFactMatches{}, nil
+	}
+	type repoMatchRow struct{ uid, arn string }
+	args := make([]any, 0, 8)
+	bind := func(v any) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
+	repoArg := bind(owningRepoID)
+	gitScopes := []string{owningRepoID}
+	if !strings.HasPrefix(owningRepoID, querycontract.GitRepositoryScopePrefix) {
+		gitScopes = append(gitScopes, querycontract.GitRepositoryScopePrefix+owningRepoID)
+	}
+	gitScopeArg := bind(gitScopes)
+	auth := cloudResourceActiveFactAuth(allScopes, allowedRepositoryIDs, allowedScopeIDs, bind)
+
+	var optPreds []string
+	if provider != "" {
+		pArg := bind(provider)
+		optPreds = append(optPreds, "AND (NULLIF(BTRIM(fact.payload->>'provider'), '') IS NULL OR fact.payload->>'provider' = "+pArg+" OR fact.collector_kind = "+pArg+")")
+	}
+	if resourceType != "" {
+		rtArg := bind(resourceType)
+		optPreds = append(optPreds, "AND (NULLIF(BTRIM(fact.payload->>'resource_type'), '') IS NULL OR fact.payload->>'resource_type' = "+rtArg+")")
+	}
+	if accountID != "" {
+		acctArg := bind(accountID)
+		optPreds = append(optPreds, "AND (NULLIF(BTRIM(fact.payload->>'account_id'), '') IS NULL OR fact.payload->>'account_id' = "+acctArg+")")
+	}
+	optSQL := strings.Join(optPreds, " ")
+
+	q := `SELECT DISTINCT COALESCE(NULLIF(BTRIM(fact.payload->>'cloud_resource_uid'), ''), '') AS uid, ''::text AS arn
+` + cloudResourceActiveFactJoinAs("fact") + `
+WHERE fact.fact_kind = 'reducer_cloud_resource_identity'
+  AND (fact.payload->>'owning_repo_id' = ` + repoArg + ` OR fact.payload->>'config_repo_id' = ` + repoArg + `)
+  ` + cloudResourceActiveFactWhereAs("fact") + auth + ` ` + optSQL + `
+UNION ALL
+SELECT COALESCE(NULLIF(BTRIM(fact.payload->>'cloud_resource_uid'), ''), ''), COALESCE(NULLIF(BTRIM(fact.payload->>'arn'), ''), '')
+FROM ingestion_scopes AS scope
+JOIN scope_generations AS generation ON generation.scope_id = scope.scope_id AND generation.generation_id = scope.active_generation_id AND generation.status = 'active'
+JOIN fact_records AS fact ON fact.scope_id = scope.scope_id AND fact.generation_id = scope.active_generation_id
+WHERE fact.fact_kind IN ('reducer_aws_cloud_runtime_drift_finding', 'reducer_multi_cloud_runtime_drift_finding')
+  AND fact.is_tombstone = FALSE
+  AND (
+    fact.payload->>'owning_repo_id' = ` + repoArg + `
+    OR fact.payload->>'config_repo_id' = ` + repoArg + `
+    OR EXISTS (
+      SELECT 1 FROM jsonb_array_elements(COALESCE(fact.payload->'evidence', '[]'::jsonb)) AS ev
+      WHERE ev->>'evidence_type' = 'terraform_config_resource' AND ev->>'scope_id' = ANY(` + gitScopeArg + `::text[])
+    )
+  )` + auth + `
+UNION ALL
+SELECT ''::text, COALESCE(NULLIF(BTRIM(fact.payload->'attributes'->>'arn'), ''), '')
+` + cloudResourceActiveFactJoinAs("fact") + `
+WHERE fact.fact_kind = 'terraform_state_resource'
+  AND COALESCE(NULLIF(BTRIM(fact.payload->'attributes'->>'arn'), ''), '') <> ''
+  AND COALESCE(NULLIF(BTRIM(fact.payload->>'config_repo_id'), ''), NULLIF(BTRIM(fact.payload->>'repo_id'), ''), '') = ` + repoArg + `
+  ` + cloudResourceActiveFactWhereAs("fact") + auth
+
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return cloudResourceFactMatches{}, fmt.Errorf("select cloud resources by owning repo: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var matched []repoMatchRow
+	for rows.Next() {
+		var r repoMatchRow
+		if err := rows.Scan(&r.uid, &r.arn); err != nil {
+			return cloudResourceFactMatches{}, fmt.Errorf("scan owning repo match row: %w", err)
+		}
+		matched = append(matched, r)
+	}
+	if err := rows.Err(); err != nil {
+		return cloudResourceFactMatches{}, fmt.Errorf("iterate owning repo match rows: %w", err)
+	}
+
+	stateARNs, err := s.loadOwnedStateSnapshotARNs(ctx, owningRepoID, allScopes, allowedRepositoryIDs, allowedScopeIDs)
+	if err != nil {
+		return cloudResourceFactMatches{}, err
+	}
+
+	seenUID := map[string]struct{}{}
+	seenARN := map[string]struct{}{}
+	var matches cloudResourceFactMatches
+	for _, r := range matched {
+		if r.uid != "" {
+			if _, ok := seenUID[r.uid]; !ok {
+				seenUID[r.uid] = struct{}{}
+				matches.repoUIDs = append(matches.repoUIDs, r.uid)
+			}
+		}
+		if r.arn != "" {
+			if _, ok := seenARN[r.arn]; !ok {
+				seenARN[r.arn] = struct{}{}
+				matches.repoARNs = append(matches.repoARNs, r.arn)
+			}
+		}
+	}
+	for _, arn := range stateARNs {
+		if _, ok := seenARN[arn]; !ok {
+			seenARN[arn] = struct{}{}
+			matches.repoARNs = append(matches.repoARNs, arn)
+		}
+	}
+	return matches, nil
+}
+
+func (s *PostgresCloudResourceListStore) loadOwnedStateSnapshotARNs(
+	ctx context.Context,
+	owningRepoID string,
+	allScopes bool,
+	allowedRepoIDs, allowedScopeIDs []string,
+) ([]string, error) {
+	args := make([]any, 0, 2)
+	bind := func(v any) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
+	auth := ""
+	if !allScopes {
+		auth = cloudResourceActiveFactAuth(false, allowedRepoIDs, allowedScopeIDs, bind)
+	}
+	snapSQL := `SELECT DISTINCT ON (fact.scope_id)
+       fact.scope_id,
+       COALESCE(NULLIF(BTRIM(fact.payload->>'backend_kind'), ''), ''),
+       COALESCE(NULLIF(BTRIM(fact.payload->>'scope_locator_hash'), ''), NULLIF(BTRIM(fact.payload->>'locator_hash'), ''), split_part(fact.scope_id, ':', 3))
+FROM ingestion_scopes AS scope
+JOIN scope_generations AS generation ON generation.scope_id = scope.scope_id AND generation.generation_id = scope.active_generation_id AND generation.status = 'active'
+JOIN fact_records AS fact ON fact.scope_id = scope.scope_id AND fact.generation_id = scope.active_generation_id
+WHERE fact.fact_kind = 'terraform_state_snapshot' AND fact.is_tombstone = FALSE` + auth + `
+ORDER BY fact.scope_id, fact.observed_at DESC, fact.fact_id DESC`
+
+	snapRows, err := s.db.QueryContext(ctx, snapSQL, args...)
+	if err != nil {
+		return nil, fmt.Errorf("select active state snapshots for owning repo: %w", err)
+	}
+	defer func() { _ = snapRows.Close() }()
+
+	type snapKey struct{ scopeID, backend, locator string }
+	var snaps []snapKey
+	var keys []tfstatebackend.BackendLocatorKey
+	for snapRows.Next() {
+		var sk snapKey
+		if err := snapRows.Scan(&sk.scopeID, &sk.backend, &sk.locator); err != nil {
+			return nil, fmt.Errorf("scan state snapshot key: %w", err)
+		}
+		if sk.backend != "" && sk.locator != "" {
+			snaps = append(snaps, sk)
+			keys = append(keys, tfstatebackend.BackendLocatorKey{BackendKind: sk.backend, LocatorHash: sk.locator})
+		}
+	}
+	if err := snapRows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate state snapshot keys: %w", err)
+	}
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	resolved, err := tfstatebackend.NewResolver(tfstate.PostgresTerraformBackendQuery{DB: s.db}).ResolveConfigCommitsForBackends(ctx, keys)
+	if err != nil {
+		return nil, fmt.Errorf("resolve state backend owners: %w", err)
+	}
+	var ownedScopes []string
+	for _, sk := range snaps {
+		res := resolved[tfstatebackend.BackendLocatorKey{BackendKind: sk.backend, LocatorHash: sk.locator}]
+		if res.Err == nil && strings.TrimSpace(res.Anchor.RepoID) == owningRepoID {
+			ownedScopes = append(ownedScopes, sk.scopeID)
+		}
+	}
+	if len(ownedScopes) == 0 {
+		return nil, nil
+	}
+	arnRows, err := s.db.QueryContext(ctx, `
+SELECT DISTINCT BTRIM(fact.payload->'attributes'->>'arn')
+FROM ingestion_scopes AS scope
+JOIN scope_generations AS generation ON generation.scope_id = scope.scope_id AND generation.generation_id = scope.active_generation_id AND generation.status = 'active'
+JOIN fact_records AS fact ON fact.scope_id = scope.scope_id AND fact.generation_id = scope.active_generation_id
+WHERE fact.fact_kind = 'terraform_state_resource'
+  AND fact.scope_id = ANY($1::text[])
+  AND fact.is_tombstone = FALSE
+  AND btrim(COALESCE(fact.payload->'attributes'->>'arn', '')) <> ''`, ownedScopes)
+	if err != nil {
+		return nil, fmt.Errorf("select owned state resource arns: %w", err)
+	}
+	defer func() { _ = arnRows.Close() }()
+
+	var arns []string
+	for arnRows.Next() {
+		var arn string
+		if err := arnRows.Scan(&arn); err != nil {
+			return nil, fmt.Errorf("scan owned state resource arn: %w", err)
+		}
+		arns = append(arns, arn)
+	}
+	return arns, arnRows.Err()
 }

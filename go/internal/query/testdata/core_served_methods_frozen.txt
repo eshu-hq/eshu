@@ -52,6 +52,7 @@ GET /api/v0/ci-cd/run-correlations/count
 GET /api/v0/ci-cd/run-correlations/inventory
 GET /api/v0/cloud/inventory
 GET /api/v0/cloud/resources
+GET /api/v0/cloud/resources/summary
 GET /api/v0/cloud/ssm-host-inventory
 GET /api/v0/codeowners/ownership
 GET /api/v0/collector-extraction-readiness

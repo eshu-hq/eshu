@@ -47,18 +47,22 @@ var errIaCResourcesMismatch = errors.New(iacResourcesMismatchMessage)
 type resourceKind string
 
 const (
-	resourceKindResource   resourceKind = "resource"
-	resourceKindModule     resourceKind = "module"
-	resourceKindDataSource resourceKind = "data-source"
+	resourceKindResource      resourceKind = "resource"
+	resourceKindModule        resourceKind = "module"
+	resourceKindDataSource    resourceKind = "data-source"
+	resourceKindStateResource resourceKind = "state-resource"
+	resourceKindBackend       resourceKind = "backend"
 )
 
 // resourceKindLabels maps the public kind selector to the graph label it
 // scans. Only these closed values are accepted, so the label interpolated into
 // Cypher never comes from raw user input.
 var resourceKindLabels = map[resourceKind]string{
-	resourceKindResource:   "TerraformResource",
-	resourceKindModule:     "TerraformModule",
-	resourceKindDataSource: "TerraformDataSource",
+	resourceKindResource:      "TerraformResource",
+	resourceKindModule:        "TerraformModule",
+	resourceKindDataSource:    "TerraformDataSource",
+	resourceKindStateResource: "TerraformStateResource",
+	resourceKindBackend:       "TerraformBackend",
 }
 
 // resourceRow is one row in the bounded IaC resource list. Candidates for
@@ -83,6 +87,8 @@ type resourceRow struct {
 	Service      string `json:"resource_service,omitempty"`
 	Category     string `json:"resource_category,omitempty"`
 	Module       string `json:"module,omitempty"`
+	Source       string `json:"source,omitempty"`
+	Version      string `json:"version,omitempty"`
 	RepoID       string `json:"repo_id,omitempty"`
 	RelativePath string `json:"relative_path,omitempty"`
 	LineNumber   int    `json:"line_number,omitempty"`
@@ -113,7 +119,7 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 	kind, ok := parseIaCResourceKind(querycontract.QueryParam(r, "kind"))
 	if !ok {
 		metrics.recordError(r.Context(), "unknown", "invalid_kind")
-		querycontract.WriteError(w, http.StatusBadRequest, "kind must be one of: resource, module, data-source")
+		querycontract.WriteError(w, http.StatusBadRequest, "kind must be one of: resource, module, data-source, state-resource, backend")
 		return
 	}
 
@@ -176,12 +182,13 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 		Limit: limit + 1,
 	}
 	query := querycontract.QueryParam(r, "q")
-	candidates, err := searchActiveIaCInventory(r.Context(), h.Inventory, kind, query, filter, access)
+	resolved, errReason, errMsg, err := resolveIaCResourceCandidates(r.Context(), h.Inventory, h.Graph, kind, query, filter, access, limit+1)
 	if err != nil {
-		metrics.recordError(r.Context(), string(kind), "inventory_search_error")
-		writeIaCReadFailure(w, r, err, ResourcesCapability, iacResourcesSearchFailedMessage)
+		metrics.recordError(r.Context(), string(kind), errReason)
+		writeIaCReadFailure(w, r, err, ResourcesCapability, errMsg)
 		return
 	}
+	candidates := resolved.candidates
 	filter.CandidateIDs = make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
 		filter.CandidateIDs = append(filter.CandidateIDs, candidate.ID)
@@ -203,13 +210,28 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	truncated := len(rows) > limit
-	if truncated {
+	hasMoreRows := len(rows) > limit
+	truncated := hasMoreRows || resolved.scanTruncated
+	if hasMoreRows {
 		rows = rows[:limit]
 	}
 	results := make([]resourceRow, 0, len(rows))
 	for _, row := range rows {
 		results = append(results, resourceRowFromGraph(kind, row))
+	}
+	if kind == resourceKindStateResource && len(results) > 0 {
+		if err := hydrateMissingStateResourceRepos(r.Context(), h.Graph, results, access); err != nil {
+			metrics.recordError(r.Context(), string(kind), "graph_error")
+			writeIaCReadFailure(w, r, err, ResourcesCapability, iacResourcesGraphFailedMessage)
+			return
+		}
+	}
+	if kind == resourceKindModule && len(results) > 0 {
+		if err := hydrateModuleMetadata(r.Context(), h.Inventory, results, access); err != nil {
+			metrics.recordError(r.Context(), string(kind), "inventory_search_error")
+			writeIaCReadFailure(w, r, err, ResourcesCapability, iacResourcesSearchFailedMessage)
+			return
+		}
 	}
 
 	body := map[string]any{
@@ -220,7 +242,7 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 		"truncated": truncated,
 	}
 	if querycontract.QueryParam(r, "include_facets") == "true" {
-		summary, err := h.Inventory.Summary(r.Context(), access, inventoryFacetLimit)
+		summary, err := summarizeActiveIaCInventory(r.Context(), h.Inventory, kind, access, inventoryFacetLimit)
 		if err != nil {
 			metrics.recordError(r.Context(), string(kind), "inventory_summary_error")
 			writeIaCReadFailure(w, r, err, ResourcesCapability, iacResourcesSummaryFailedMessage)
@@ -228,11 +250,9 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 		}
 		body["summary"] = summary
 	}
-	if truncated && len(results) > 0 {
-		last := results[len(results)-1]
-		body["next_cursor"] = map[string]string{
-			"after_name": last.Name,
-			"after_id":   last.ID,
+	if truncated {
+		if cursor := iacResourceNextCursor(hasMoreRows, results, resolved.lastScanned); cursor != nil {
+			body["next_cursor"] = cursor
 		}
 	}
 
@@ -299,6 +319,10 @@ func parseIaCResourceKind(raw string) (resourceKind, bool) {
 		return resourceKindModule, true
 	case "data-source", "data_source", "datasource", "data-sources":
 		return resourceKindDataSource, true
+	case "state-resource", "state_resource", "state-resources", "state_resources":
+		return resourceKindStateResource, true
+	case "backend", "backends":
+		return resourceKindBackend, true
 	default:
 		return "", false
 	}
@@ -329,12 +353,33 @@ func requiredIaCResourceLimit(w http.ResponseWriter, r *http.Request) (int, bool
 // is checked against candidate identity, name, and generation before any row is
 // returned.
 func buildIaCResourceQuery(filter resourceFilter) (string, map[string]any) {
-	label := resourceKindLabels[filter.Kind]
 	params := map[string]any{
 		"candidate_ids": append([]string(nil), filter.CandidateIDs...),
 		"limit":         filter.Limit,
 	}
 
+	if filter.Kind == resourceKindStateResource {
+		cypher := "MATCH (n:TerraformStateResource) WHERE n.uid IN $candidate_ids" +
+			" RETURN coalesce(n.id, n.uid, '') AS id," +
+			" coalesce(n.name, n.address, '') AS name," +
+			" coalesce(n.resource_name, '') AS resource_name," +
+			" coalesce(n.resource_type, n.data_type, '') AS type," +
+			" coalesce(n.provider, '') AS provider," +
+			" coalesce(n.resource_service, '') AS resource_service," +
+			" coalesce(n.resource_category, '') AS resource_category," +
+			" coalesce(n.repo_id, n.config_repo_id, '') AS repo_id," +
+			" coalesce(n.relative_path, n.path, '') AS relative_path," +
+			" coalesce(n.line_number, 0) AS line_number," +
+			" coalesce(n.module_address, '') AS module_address," +
+			" coalesce(n.source, '') AS source," +
+			" coalesce(n.version, '') AS version," +
+			" coalesce(n.generation_id, '') AS generation_id" +
+			" ORDER BY n.name, n.id" +
+			" LIMIT $limit"
+		return cypher, params
+	}
+
+	label := resourceKindLabels[filter.Kind]
 	cypher := "MATCH (n:" + label + ") WHERE n.uid IN $candidate_ids" +
 		" RETURN coalesce(n.id, '') AS id," +
 		" coalesce(n.name, '') AS name," +
@@ -346,6 +391,8 @@ func buildIaCResourceQuery(filter resourceFilter) (string, map[string]any) {
 		" coalesce(n.repo_id, '') AS repo_id," +
 		" coalesce(n.relative_path, '') AS relative_path," +
 		" coalesce(n.line_number, 0) AS line_number," +
+		" coalesce(n.source, '') AS source," +
+		" coalesce(n.version, '') AS version," +
 		" coalesce(n.generation_id, '') AS generation_id" +
 		" ORDER BY n.name, n.id" +
 		" LIMIT $limit"
@@ -365,6 +412,8 @@ func resourceRowFromGraph(kind resourceKind, row map[string]any) resourceRow {
 		Provider:     querycontract.StringVal(row, "provider"),
 		Service:      querycontract.StringVal(row, "resource_service"),
 		Category:     querycontract.StringVal(row, "resource_category"),
+		Source:       querycontract.StringVal(row, "source"),
+		Version:      querycontract.StringVal(row, "version"),
 		RepoID:       querycontract.StringVal(row, "repo_id"),
 		RelativePath: querycontract.StringVal(row, "relative_path"),
 		LineNumber:   querycontract.IntVal(row, "line_number"),
@@ -373,6 +422,11 @@ func resourceRowFromGraph(kind resourceKind, row map[string]any) resourceRow {
 		out.Module = name
 	} else if module := moduleNameFromResourceName(name); module != "" {
 		out.Module = module
+	} else if kind == resourceKindStateResource {
+		out.Module = moduleNameFromResourceName(querycontract.StringVal(row, "module_address"))
+		if out.Module == "" {
+			out.Module = querycontract.StringVal(row, "module_address")
+		}
 	}
 	return out
 }

@@ -34,8 +34,7 @@
 // this package owns outright: the resource-count summary and the
 // grouped-inventory read. (The family siblings investigate_resource and
 // analyze_infra_relationships keep their definitions in ecosystem/tools.go;
-// only their routes live here.) The parent mcp package
-// splices the aggregate slice at its long-standing registration position,
-// so the definitions and the routes above stay owned together while
-// registration order stays with the parent.
+// only their routes live here.) IaCResourceTools returns the definition for
+// list_iac_resources backed by GET /api/v0/iac/resources. The parent mcp
+// package owns registration order for every tool slice.
 package infrainventorytools

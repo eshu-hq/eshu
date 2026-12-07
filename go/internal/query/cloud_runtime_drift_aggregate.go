@@ -4,9 +4,12 @@
 package query
 
 import (
+	"context"
+	"fmt"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -116,5 +119,315 @@ func cloudRuntimeDriftAggregateFilterToStore(
 		FindingKinds:     filter.FindingKinds,
 		Limit:            filter.Limit,
 		Offset:           filter.Offset,
+	}
+}
+
+func hydrateCloudResourceGraphOwnership(
+	ctx context.Context,
+	graph GraphQuery,
+	results []CloudResourceRow,
+	access querycontract.RepositoryAccessFilter,
+) error {
+	if graph == nil || len(results) == 0 {
+		return nil
+	}
+	var missingUIDs, stateAddresses []string
+	seenUID, seenAddr := map[string]struct{}{}, map[string]struct{}{}
+	for _, r := range results {
+		if r.OwningRepoID != "" {
+			continue
+		}
+		if r.ID != "" {
+			if _, ok := seenUID[r.ID]; !ok {
+				seenUID[r.ID] = struct{}{}
+				missingUIDs = append(missingUIDs, r.ID)
+			}
+		}
+		if r.TerraformStateAddress != "" {
+			if _, ok := seenAddr[r.TerraformStateAddress]; !ok {
+				seenAddr[r.TerraformStateAddress] = struct{}{}
+				stateAddresses = append(stateAddresses, r.TerraformStateAddress)
+			}
+		}
+	}
+	if len(missingUIDs) == 0 {
+		return nil
+	}
+	if access.Scoped() && len(access.GrantedRepositoryIDs()) == 0 {
+		return nil
+	}
+
+	repoByUID, err := queryWorkloadInstanceCloudResourceRepos(ctx, graph, missingUIDs, access)
+	if err != nil {
+		return err
+	}
+	applyAuthorizedRepo := func(repo string) string {
+		trimmed := strings.TrimSpace(repo)
+		if !allowsOwningRepoID(!access.Scoped(), access.GrantedRepositoryIDs(), trimmed) {
+			return ""
+		}
+		return trimmed
+	}
+	for i := range results {
+		if results[i].OwningRepoID == "" {
+			if repo := applyAuthorizedRepo(repoByUID[results[i].ID]); repo != "" {
+				results[i].OwningRepoID = repo
+			}
+		}
+	}
+
+	var remainingAddrs []string
+	for _, addr := range stateAddresses {
+		for _, r := range results {
+			if r.OwningRepoID == "" && r.TerraformStateAddress == addr {
+				remainingAddrs = append(remainingAddrs, addr)
+				break
+			}
+		}
+	}
+	if len(remainingAddrs) == 0 {
+		return nil
+	}
+
+	repoByAddr, err := queryStateResourceConfigRepos(ctx, graph, remainingAddrs, access)
+	if err != nil {
+		return err
+	}
+	var matchAddrs []string
+	for _, addr := range remainingAddrs {
+		if strings.TrimSpace(repoByAddr[addr]) == "" {
+			matchAddrs = append(matchAddrs, addr)
+		}
+	}
+	if len(matchAddrs) > 0 {
+		matchedRepos, err := queryStateMatchCloudResourceRepos(ctx, graph, matchAddrs, access)
+		if err != nil {
+			return err
+		}
+		for addr, repo := range matchedRepos {
+			if repoByAddr[addr] == "" {
+				repoByAddr[addr] = repo
+			}
+		}
+	}
+	for i := range results {
+		if results[i].OwningRepoID == "" && results[i].TerraformStateAddress != "" {
+			if repo := applyAuthorizedRepo(repoByAddr[results[i].TerraformStateAddress]); repo != "" {
+				results[i].OwningRepoID = repo
+			}
+		}
+	}
+	return nil
+}
+
+func queryWorkloadInstanceCloudResourceRepos(
+	ctx context.Context,
+	graph GraphQuery,
+	uids []string,
+	access querycontract.RepositoryAccessFilter,
+) (map[string]string, error) {
+	params := map[string]any{"uids": uids, "limit": len(uids)}
+	scopedPredicate := ""
+	if access.Scoped() {
+		allowedRepoIDs := access.GrantedRepositoryIDs()
+		if len(allowedRepoIDs) == 0 {
+			return nil, nil
+		}
+		scopedPredicate = " AND wi.repo_id IN $allowed_repo_ids"
+		params["allowed_repo_ids"] = allowedRepoIDs
+	}
+	cypher := "MATCH (wi:WorkloadInstance)-[:USES]->(n:CloudResource)" +
+		" WHERE n.uid IN $uids AND wi.repo_id IS NOT NULL AND wi.repo_id <> ''" +
+		scopedPredicate +
+		" WITH n.uid AS uid, min(wi.repo_id) AS repo_id" +
+		" WHERE repo_id IS NOT NULL AND repo_id <> ''" +
+		" RETURN uid, repo_id" +
+		" ORDER BY uid" +
+		" LIMIT $limit"
+	rows, err := graph.Run(ctx, cypher, params)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(rows))
+	for _, row := range rows {
+		uid := strings.TrimSpace(StringVal(row, "uid"))
+		repo := strings.TrimSpace(StringVal(row, "repo_id"))
+		if uid == "" || repo == "" || !allowsOwningRepoID(!access.Scoped(), access.GrantedRepositoryIDs(), repo) {
+			continue
+		}
+		if existing, exists := out[uid]; !exists || repo < existing {
+			out[uid] = repo
+		}
+	}
+	return out, nil
+}
+
+func queryStateResourceConfigRepos(
+	ctx context.Context,
+	graph GraphQuery,
+	addresses []string,
+	access querycontract.RepositoryAccessFilter,
+) (map[string]string, error) {
+	params := map[string]any{"addresses": addresses, "limit": len(addresses)}
+	scopedPredicate := ""
+	if access.Scoped() {
+		allowedRepoIDs := access.GrantedRepositoryIDs()
+		if len(allowedRepoIDs) == 0 {
+			return nil, nil
+		}
+		scopedPredicate = " AND s.config_repo_id IN $allowed_repo_ids"
+		params["allowed_repo_ids"] = allowedRepoIDs
+	}
+	cypher := "MATCH (s:TerraformStateResource)" +
+		" WHERE s.address IN $addresses AND s.config_repo_id IS NOT NULL AND s.config_repo_id <> ''" +
+		scopedPredicate +
+		" WITH s.address AS address, min(s.config_repo_id) AS repo_id" +
+		" WHERE repo_id IS NOT NULL AND repo_id <> ''" +
+		" RETURN address, repo_id" +
+		" ORDER BY address" +
+		" LIMIT $limit"
+	rows, err := graph.Run(ctx, cypher, params)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(rows))
+	for _, row := range rows {
+		addr := strings.TrimSpace(StringVal(row, "address"))
+		repo := strings.TrimSpace(StringVal(row, "repo_id"))
+		if addr == "" || repo == "" || !allowsOwningRepoID(!access.Scoped(), access.GrantedRepositoryIDs(), repo) {
+			continue
+		}
+		if existing, exists := out[addr]; !exists || repo < existing {
+			out[addr] = repo
+		}
+	}
+	return out, nil
+}
+
+func queryStateMatchCloudResourceRepos(
+	ctx context.Context,
+	graph GraphQuery,
+	addresses []string,
+	access querycontract.RepositoryAccessFilter,
+) (map[string]string, error) {
+	params := map[string]any{"addresses": addresses, "limit": len(addresses)}
+	scopedPredicate := ""
+	if access.Scoped() {
+		allowedRepoIDs := access.GrantedRepositoryIDs()
+		if len(allowedRepoIDs) == 0 {
+			return nil, nil
+		}
+		scopedPredicate = " AND c.repo_id IN $allowed_repo_ids"
+		params["allowed_repo_ids"] = allowedRepoIDs
+	}
+	cypher := "MATCH (c:TerraformResource)-[:MATCHES_STATE]->(s:TerraformStateResource)" +
+		" WHERE s.address IN $addresses AND c.repo_id IS NOT NULL AND c.repo_id <> ''" +
+		scopedPredicate +
+		" WITH s.address AS address, min(c.repo_id) AS repo_id" +
+		" WHERE repo_id IS NOT NULL AND repo_id <> ''" +
+		" RETURN address, repo_id" +
+		" ORDER BY address" +
+		" LIMIT $limit"
+	rows, err := graph.Run(ctx, cypher, params)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(rows))
+	for _, row := range rows {
+		addr := strings.TrimSpace(StringVal(row, "address"))
+		repo := strings.TrimSpace(StringVal(row, "repo_id"))
+		if addr == "" || repo == "" || !allowsOwningRepoID(!access.Scoped(), access.GrantedRepositoryIDs(), repo) {
+			continue
+		}
+		if existing, exists := out[addr]; !exists || repo < existing {
+			out[addr] = repo
+		}
+	}
+	return out, nil
+}
+
+func hydrateCloudResourcePageWithAccess(
+	identities []CloudResourceListIdentity,
+	rows []map[string]any,
+	enrichment map[string]CloudResourceEnrichment,
+	access querycontract.RepositoryAccessFilter,
+) ([]CloudResourceRow, error) {
+	want := make(map[string]CloudResourceListIdentity, len(identities))
+	for _, identity := range identities {
+		if identity.UID == "" || identity.ResourceType == "" {
+			return nil, fmt.Errorf("invalid owner-ledger identity")
+		}
+		if _, duplicate := want[identity.UID]; duplicate {
+			return nil, fmt.Errorf("duplicate owner-ledger identity")
+		}
+		want[identity.UID] = identity
+	}
+	byUID := make(map[string]CloudResourceRow, len(rows))
+	for _, graphRow := range rows {
+		uid := StringVal(graphRow, "uid")
+		identity, expected := want[uid]
+		if !expected {
+			return nil, fmt.Errorf("unexpected graph identity")
+		}
+		if _, duplicate := byUID[uid]; duplicate {
+			return nil, fmt.Errorf("duplicate graph identity")
+		}
+		row := cloudResourceRowFromGraphWithAccess(graphRow, enrichment[uid], access)
+		if row.ID != uid || row.ResourceType != identity.ResourceType {
+			return nil, fmt.Errorf("graph identity differs from owner ledger")
+		}
+		byUID[uid] = row
+	}
+	results := make([]CloudResourceRow, 0, len(identities))
+	for _, identity := range identities {
+		row, ok := byUID[identity.UID]
+		if !ok {
+			return nil, fmt.Errorf("graph identity is missing")
+		}
+		results = append(results, row)
+	}
+	return results, nil
+}
+
+func cloudResourceRowFromGraphWithAccess(
+	row map[string]any,
+	enrichment CloudResourceEnrichment,
+	access querycontract.RepositoryAccessFilter,
+) CloudResourceRow {
+	serviceName := StringVal(row, "service_name")
+	if serviceName == "row.service_name" {
+		serviceName = ""
+	}
+	resourceType := StringVal(row, "resource_type")
+	managementOrigin := enrichment.ManagementOrigin
+	if managementOrigin == "" {
+		managementOrigin = StringVal(row, "management_origin")
+	}
+	owningRepoID := enrichment.OwningRepoID
+	if owningRepoID == "" {
+		owningRepoID = StringVal(row, "owning_repo_id")
+	}
+	if !allowsOwningRepoID(!access.Scoped(), access.GrantedRepositoryIDs(), owningRepoID) {
+		owningRepoID = ""
+	}
+	stateAddress := enrichment.TerraformStateAddress
+	if stateAddress == "" {
+		stateAddress = StringVal(row, "terraform_state_address")
+	}
+	return CloudResourceRow{
+		ID:                    StringVal(row, "id"),
+		ResourceType:          resourceType,
+		Name:                  StringVal(row, "name"),
+		Provider:              StringVal(row, "provider"),
+		Region:                StringVal(row, "region"),
+		AccountID:             StringVal(row, "account_id"),
+		ARN:                   StringVal(row, "arn"),
+		ServiceName:           serviceName,
+		ServiceKind:           StringVal(row, "service_kind"),
+		State:                 StringVal(row, "state"),
+		ManagementOrigin:      managementOrigin,
+		OwningRepoID:          owningRepoID,
+		TerraformStateAddress: stateAddress,
+		Attributes:            mergeGraphCloudResourceAttributes(resourceType, row, enrichment.Attributes),
 	}
 }
