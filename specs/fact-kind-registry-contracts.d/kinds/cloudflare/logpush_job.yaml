@@ -10,4 +10,4 @@ producers:
 disposition: unconsumed
 no_reducer_reason: 'Contract-only kind for eshu-hq/eshu#12301: Wave 2 reducer materialization lands in eshu-hq/eshu#12303, so no reducer consumes this kind yet.'
 no_reducer_evidence: rg -n CloudflareLogpushJobFactKind go/internal/reducer go/internal/projector go/internal/query go/internal/storage/postgres go/internal/relationships -g *.go --glob !*_test.go -> 0 matches at declaration time; same for the wire string cloudflare_logpush_job
-declaration: go/internal/facts/cloud/cloudflare.go:145
+declaration: go/internal/facts/cloud/cloudflare.go:146

@@ -14,12 +14,14 @@ func TestCloudflareContractOnlyKindsDisclosed(t *testing.T) {
 		"cloudflare_dns_record",
 		"cloudflare_edge_rule",
 		"cloudflare_logpush_job",
-		"cloudflare_waf_ruleset",
 		"cloudflare_zero_trust_tunnel",
 		"cloudflare_zone",
 	} {
 		if !isKindDisclosed(kind) {
 			t.Errorf("isKindDisclosed(%q) = false, want true until #12303 reducer lands", kind)
 		}
+	}
+	if isKindDisclosed("cloudflare_waf_ruleset") {
+		t.Error("isKindDisclosed(cloudflare_waf_ruleset) = true, want false now that internetexposure consumes it")
 	}
 }
