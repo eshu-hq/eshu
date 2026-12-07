@@ -83,16 +83,6 @@ var docsCLIEnvRefsShellShapingKeys = []string{
 	"BASHOPTS",
 }
 
-// decodedEntry is one key/value pair of a decoded YAML mapping. Keys are the
-// parser-decoded scalars, so every spelling that decodes to the same key —
-// quoted, unicode-escaped, folded, or the explicit `? key` form — arrives as
-// the same string. Duplicate keys stay separate entries; a decoded Go map
-// would collapse them last-wins and hide a duplicated `run:` or `if:`.
-type decodedEntry struct {
-	key   string
-	value *yaml.Node
-}
-
 // checkDocsCLIEnvRefsStep is drift check 18: the docs-cli-env-refs gate step
 // must be present and un-neutered in the DECODED static-contract workflow.
 //
@@ -106,7 +96,9 @@ type decodedEntry struct {
 //     docsCLIEnvRefsJobShell. A job pin overrides a workflow default in
 //     GitHub's precedence, but the check fails closed on any non-bash root
 //     value anyway: a root no-op template has no legitimate use here and
-//     becomes live the moment the job pin is edited away.
+//     becomes live the moment the job pin is edited away. Any root
+//     defaults.run.working-directory key is a violation (any value — key
+//     presence retargets the step's cwd).
 //  2. No workflow-level `env` key names a checker knob
 //     (docsCLIEnvRefsEnvKnobs, or the docsCLIEnvRefsEnvPrefix namespace)
 //     or a shell-shaping key (docsCLIEnvRefsShellShapingKeys).
@@ -116,13 +108,18 @@ type decodedEntry struct {
 //  5. jobs.gate defaults.run.shell is PRESENT and decodes to
 //     docsCLIEnvRefsJobShell, so no workflow-level default can take
 //     effect: a shell default replaces the template for every step, so a
-//     missing pin or any other value neuters the gate.
+//     missing pin or any other value neuters the gate. Any jobs.gate
+//     defaults.run.working-directory key is a violation (any value — key
+//     presence retargets the step's cwd).
 //  6. No jobs.gate `env` key names a checker knob or a shell-shaping key.
 //  7. jobs.gate.steps holds exactly one step whose single run value is the
 //     gate command, named docsCLIEnvRefsStepName, with no continue-on-error
 //     key, no `if` key, no `shell` key (any value — key presence is
 //     the violation: a step-level shell template such as 'true {0}'
-//     exits 0 without running the gate command), and no `env` key at all:
+//     exits 0 without running the gate command), no `working-directory` key
+//     (any value — key presence retargets the step's cwd, so the same run
+//     text can execute a stand-in script committed under the new cwd),
+//     and no `env` key at all:
 //     the step needs none today, so any step-level `env` — a checker knob,
 //     a shell-shaping key like BASH_ENV, or anything else — is rejected.
 //
@@ -183,50 +180,8 @@ func checkDocsCLIEnvRefsStep(repoRoot string, reg *Registry) []error {
 		return fail("jobs.%s: %v", docsCLIEnvRefsJobKey, err)
 	}
 
-	var errs []error
-	for _, got := range decodedDefaultsShells(root) {
-		if got != docsCLIEnvRefsJobShell {
-			errs = append(errs, fail("workflow defaults.run.shell is %q, want %q; "+
-				"a workflow shell default replaces the template for every step without its own "+
-				"pin and can no-op the gate while the registry claims a blocking runner",
-				got, docsCLIEnvRefsJobShell)...)
-		}
-	}
-	errs = append(errs, docsCLIEnvRefsEnvErrors(root, "workflow", fail)...)
-	if len(decodedValues(job, "continue-on-error")) > 0 {
-		errs = append(errs, fail("jobs.%s must not set continue-on-error: "+
-			"a failing gate would stay green while the registry claims a blocking runner",
-			docsCLIEnvRefsJobKey)...)
-	}
-	ifs := decodedValues(job, "if")
-	switch {
-	case len(ifs) != 1:
-		errs = append(errs, fail("jobs.%s must carry exactly one if guard (the plan selector), found %d",
-			docsCLIEnvRefsJobKey, len(ifs))...)
-	default:
-		got, ok := decodedScalar(ifs[0])
-		if !ok || strings.TrimSpace(got) != docsCLIEnvRefsJobIf {
-			errs = append(errs, fail("jobs.%s if guard is %q, want the plan selector %q; "+
-				"a changed guard can skip the gate while the registry claims a blocking runner",
-				docsCLIEnvRefsJobKey, got, docsCLIEnvRefsJobIf)...)
-		}
-	}
-	jobShells := decodedDefaultsShells(job)
-	if len(jobShells) == 0 {
-		errs = append(errs, fail("jobs.%s must carry defaults.run.shell pinned to %q; "+
-			"without the job pin a workflow-level shell default governs the gate step "+
-			"and can no-op it while the registry claims a blocking runner",
-			docsCLIEnvRefsJobKey, docsCLIEnvRefsJobShell)...)
-	}
-	for _, got := range jobShells {
-		if got != docsCLIEnvRefsJobShell {
-			errs = append(errs, fail("jobs.%s defaults.run.shell is %q, want %q; "+
-				"a job shell default replaces the template for every step and can no-op "+
-				"the gate while the registry claims a blocking runner",
-				docsCLIEnvRefsJobKey, got, docsCLIEnvRefsJobShell)...)
-		}
-	}
-	errs = append(errs, docsCLIEnvRefsEnvErrors(job, "jobs."+docsCLIEnvRefsJobKey, fail)...)
+	errs := docsCLIEnvRefsRootErrors(root, fail)
+	errs = append(errs, docsCLIEnvRefsJobErrors(job, fail)...)
 
 	stepsNode, err := decodedSingle(job, "steps")
 	if err != nil {
@@ -262,31 +217,123 @@ func checkDocsCLIEnvRefsStep(repoRoot string, reg *Registry) []error {
 			docsCLIEnvRefsJobKey, docsCLIEnvRefsRun, len(candidates))...)
 	}
 	step := candidates[0]
-	if len(step.runs) != 1 {
-		errs = append(errs, fail("the gate step carries %d run keys; a duplicate run can shadow the gate command",
-			len(step.runs))...)
+	errs = append(errs, docsCLIEnvRefsGateStepErrors(step.entries, step.runs, fail)...)
+	return errs
+}
+
+// docsCLIEnvRefsRootErrors rejects workflow-level run defaults that can
+// neuter the gate step: a non-bash defaults.run.shell, any
+// defaults.run.working-directory key (any value — key presence retargets the
+// step's cwd), and workflow env keys naming a checker knob or a
+// shell-shaping key.
+func docsCLIEnvRefsRootErrors(root []decodedEntry, fail func(string, ...any) []error) []error {
+	var errs []error
+	for _, got := range decodedDefaultsShells(root) {
+		if got != docsCLIEnvRefsJobShell {
+			errs = append(errs, fail("workflow defaults.run.shell is %q, want %q; "+
+				"a workflow shell default replaces the template for every step without its own "+
+				"pin and can no-op the gate while the registry claims a blocking runner",
+				got, docsCLIEnvRefsJobShell)...)
+		}
 	}
-	names := decodedValues(step.entries, "name")
+	for _, got := range decodedDefaultsWorkingDirs(root) {
+		errs = append(errs, fail("workflow must not set defaults.run.working-directory (found %q): "+
+			"a workflow working-directory default retargets the gate step's cwd, so the same "+
+			"run text can execute a stand-in script committed under the new cwd while the "+
+			"registry claims a blocking runner",
+			got)...)
+	}
+	return append(errs, docsCLIEnvRefsEnvErrors(root, "workflow", fail)...)
+}
+
+// docsCLIEnvRefsJobErrors rejects jobs.gate-level keys that can neuter the
+// gate step: continue-on-error, a changed or missing plan-selector if, a
+// missing or non-bash defaults.run.shell pin, any
+// defaults.run.working-directory key (any value — key presence retargets the
+// step's cwd), and job env keys naming a checker knob or a shell-shaping
+// key.
+func docsCLIEnvRefsJobErrors(job []decodedEntry, fail func(string, ...any) []error) []error {
+	var errs []error
+	if len(decodedValues(job, "continue-on-error")) > 0 {
+		errs = append(errs, fail("jobs.%s must not set continue-on-error: "+
+			"a failing gate would stay green while the registry claims a blocking runner",
+			docsCLIEnvRefsJobKey)...)
+	}
+	ifs := decodedValues(job, "if")
+	switch {
+	case len(ifs) != 1:
+		errs = append(errs, fail("jobs.%s must carry exactly one if guard (the plan selector), found %d",
+			docsCLIEnvRefsJobKey, len(ifs))...)
+	default:
+		got, ok := decodedScalar(ifs[0])
+		if !ok || strings.TrimSpace(got) != docsCLIEnvRefsJobIf {
+			errs = append(errs, fail("jobs.%s if guard is %q, want the plan selector %q; "+
+				"a changed guard can skip the gate while the registry claims a blocking runner",
+				docsCLIEnvRefsJobKey, got, docsCLIEnvRefsJobIf)...)
+		}
+	}
+	jobShells := decodedDefaultsShells(job)
+	if len(jobShells) == 0 {
+		errs = append(errs, fail("jobs.%s must carry defaults.run.shell pinned to %q; "+
+			"without the job pin a workflow-level shell default governs the gate step "+
+			"and can no-op it while the registry claims a blocking runner",
+			docsCLIEnvRefsJobKey, docsCLIEnvRefsJobShell)...)
+	}
+	for _, got := range jobShells {
+		if got != docsCLIEnvRefsJobShell {
+			errs = append(errs, fail("jobs.%s defaults.run.shell is %q, want %q; "+
+				"a job shell default replaces the template for every step and can no-op "+
+				"the gate while the registry claims a blocking runner",
+				docsCLIEnvRefsJobKey, got, docsCLIEnvRefsJobShell)...)
+		}
+	}
+	for _, got := range decodedDefaultsWorkingDirs(job) {
+		errs = append(errs, fail("jobs.%s must not set defaults.run.working-directory (found %q): "+
+			"a job working-directory default retargets the gate step's cwd, so the same "+
+			"run text can execute a stand-in script committed under the new cwd while the "+
+			"registry claims a blocking runner",
+			docsCLIEnvRefsJobKey, got)...)
+	}
+	return append(errs, docsCLIEnvRefsEnvErrors(job, "jobs."+docsCLIEnvRefsJobKey, fail)...)
+}
+
+// docsCLIEnvRefsGateStepErrors rejects gate-step keys that can neuter the
+// step while the registry claims a blocking runner: a duplicated run key, a
+// missing or renamed name key, continue-on-error, if, shell, any
+// working-directory key (any value — key presence retargets the step's cwd),
+// and any env key at all (the step needs none).
+func docsCLIEnvRefsGateStepErrors(entries []decodedEntry, runs []*yaml.Node, fail func(string, ...any) []error) []error {
+	var errs []error
+	if len(runs) != 1 {
+		errs = append(errs, fail("the gate step carries %d run keys; a duplicate run can shadow the gate command",
+			len(runs))...)
+	}
+	names := decodedValues(entries, "name")
 	if len(names) != 1 {
 		errs = append(errs, fail("the gate step must carry exactly one name key, found %d", len(names))...)
 	} else if got, ok := decodedScalar(names[0]); !ok || got != docsCLIEnvRefsStepName {
 		errs = append(errs, fail("the gate step is named %q, want %q", got, docsCLIEnvRefsStepName)...)
 	}
-	if len(decodedValues(step.entries, "continue-on-error")) > 0 {
+	if len(decodedValues(entries, "continue-on-error")) > 0 {
 		errs = append(errs, fail("the gate step must not set continue-on-error: "+
 			"a failing gate would stay green while the registry claims a blocking runner")...)
 	}
-	if len(decodedValues(step.entries, "if")) > 0 {
+	if len(decodedValues(entries, "if")) > 0 {
 		errs = append(errs, fail("the gate step must not carry an if guard: "+
 			"a skipped gate would stay green while the registry claims a blocking runner")...)
 	}
-	if len(decodedValues(step.entries, "shell")) > 0 {
+	if len(decodedValues(entries, "shell")) > 0 {
 		errs = append(errs, fail("the gate step must not set shell: "+
 			"a step-level shell template replaces the runner for that step and can no-op "+
 			"the gate (e.g. 'true {0}' exits 0) while the registry claims a blocking runner")...)
 	}
-	errs = append(errs, docsCLIEnvRefsStepEnvErrors(step.entries, fail)...)
-	return errs
+	if len(decodedValues(entries, "working-directory")) > 0 {
+		errs = append(errs, fail("the gate step must not set working-directory: "+
+			"retargeting the step's cwd lets the same run text execute a stand-in script "+
+			"committed under the new cwd (e.g. docs/public/scripts/verify-docs-cli-env-refs.sh) "+
+			"while the registry claims a blocking runner")...)
+	}
+	return append(errs, docsCLIEnvRefsStepEnvErrors(entries, fail)...)
 }
 
 // decodedDefaultsShells returns every trimmed defaults.run.shell scalar in a
@@ -312,6 +359,32 @@ func decodedDefaultsShells(entries []decodedEntry) []string {
 		}
 	}
 	return shells
+}
+
+// decodedDefaultsWorkingDirs returns every trimmed
+// defaults.run.working-directory scalar in a decoded mapping (a non-scalar
+// value reports as "", which no caller accepts — any presence is the
+// violation). A non-mapping defaults or run block carries no directory;
+// GitHub rejects it before any step runs.
+func decodedDefaultsWorkingDirs(entries []decodedEntry) []string {
+	var dirs []string
+	for _, defaultsNode := range decodedValues(entries, "defaults") {
+		defEntries, err := decodedMapping(defaultsNode)
+		if err != nil {
+			continue
+		}
+		for _, runNode := range decodedValues(defEntries, "run") {
+			runEntries, err := decodedMapping(runNode)
+			if err != nil {
+				continue
+			}
+			for _, dirNode := range decodedValues(runEntries, "working-directory") {
+				got, _ := decodedScalar(dirNode)
+				dirs = append(dirs, strings.TrimSpace(got))
+			}
+		}
+	}
+	return dirs
 }
 
 // docsCLIEnvRefsEnvErrors rejects every decoded `env` key in entries that
@@ -395,106 +468,4 @@ func docsCLIEnvRefsIsEnvKnob(key string) bool {
 	}
 	return len(key) >= len(docsCLIEnvRefsEnvPrefix) &&
 		strings.EqualFold(key[:len(docsCLIEnvRefsEnvPrefix)], docsCLIEnvRefsEnvPrefix)
-}
-
-// resolveAlias follows YAML alias nodes to the anchored node they name.
-func resolveAlias(node *yaml.Node) *yaml.Node {
-	for node != nil && node.Kind == yaml.AliasNode {
-		node = node.Alias
-	}
-	return node
-}
-
-// decodedMapping returns the entries of a mapping node (document nodes are
-// unwrapped first), expanding merge keys recursively so keys contributed by
-// an anchored mapping are inspected like literal ones.
-func decodedMapping(node *yaml.Node) ([]decodedEntry, error) {
-	node = resolveAlias(node)
-	if node == nil {
-		return nil, fmt.Errorf("missing mapping")
-	}
-	if node.Kind == yaml.DocumentNode {
-		if len(node.Content) != 1 {
-			return nil, fmt.Errorf("document holds %d roots, want 1", len(node.Content))
-		}
-		node = resolveAlias(node.Content[0])
-	}
-	if node.Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("node is not a mapping")
-	}
-	var entries []decodedEntry
-	for i := 0; i+1 < len(node.Content); i += 2 {
-		keyNode, valueNode := node.Content[i], node.Content[i+1]
-		key, ok := decodedScalar(keyNode)
-		if !ok {
-			return nil, fmt.Errorf("mapping key is not a scalar")
-		}
-		key = strings.TrimSpace(key)
-		if key == "<<" {
-			merged, err := decodedMergeEntries(valueNode)
-			if err != nil {
-				return nil, err
-			}
-			entries = append(entries, merged...)
-			continue
-		}
-		entries = append(entries, decodedEntry{key: key, value: valueNode})
-	}
-	return entries, nil
-}
-
-// decodedMergeEntries expands a merge-key value: one mapping, or a sequence
-// of mappings, each possibly behind an alias.
-func decodedMergeEntries(node *yaml.Node) ([]decodedEntry, error) {
-	node = resolveAlias(node)
-	if node != nil && node.Kind == yaml.SequenceNode {
-		var entries []decodedEntry
-		for _, item := range node.Content {
-			merged, err := decodedMapping(item)
-			if err != nil {
-				return nil, fmt.Errorf("merge key: %w", err)
-			}
-			entries = append(entries, merged...)
-		}
-		return entries, nil
-	}
-	entries, err := decodedMapping(node)
-	if err != nil {
-		return nil, fmt.Errorf("merge key: %w", err)
-	}
-	return entries, nil
-}
-
-// decodedValues returns every value stored under key, in document order.
-// Comparison is case-insensitive: GitHub resolves workflow keys without
-// regard to case, so a `Continue-On-Error` key neuters like the lowercase
-// spelling.
-func decodedValues(entries []decodedEntry, key string) []*yaml.Node {
-	var values []*yaml.Node
-	for _, entry := range entries {
-		if strings.EqualFold(entry.key, key) {
-			values = append(values, entry.value)
-		}
-	}
-	return values
-}
-
-// decodedSingle returns the one value stored under key, or an error naming
-// the key when it is missing or duplicated.
-func decodedSingle(entries []decodedEntry, key string) (*yaml.Node, error) {
-	values := decodedValues(entries, key)
-	if len(values) != 1 {
-		return nil, fmt.Errorf("mapping must hold exactly one %q key, found %d", key, len(values))
-	}
-	return values[0], nil
-}
-
-// decodedScalar returns a scalar node's decoded string. Aliases are resolved
-// first; non-scalar values report ok=false.
-func decodedScalar(node *yaml.Node) (string, bool) {
-	node = resolveAlias(node)
-	if node == nil || node.Kind != yaml.ScalarNode {
-		return "", false
-	}
-	return node.Value, true
 }

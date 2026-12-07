@@ -122,11 +122,14 @@
 // DriftCheck also pins the docs-cli-env-refs CI step in the decoded
 // static-contract workflow (docsclienvrefs.go, #12118): exactly one
 // jobs.gate step runs the gate script, that step carries no
-// continue-on-error, no `if`, no `shell`, and no `env` key at all (it needs
-// none), the job carries no continue-on-error key with its one `if` equal
-// to the plan selector, the workflow-level defaults.run.shell (when
+// continue-on-error, no `if`, no `shell`, no `working-directory` (any value
+// — key presence retargets the step's cwd), and no `env` key at all (it
+// needs none), the job carries no continue-on-error key with its one `if`
+// equal to the plan selector, the workflow-level defaults.run.shell (when
 // present) and the REQUIRED jobs.gate defaults.run.shell both decode to
-// bash so no workflow default can govern the step, and no workflow- or
+// bash so no workflow default can govern the step, no
+// defaults.run.working-directory key appears on the job or at the workflow
+// level (any value — key presence is the violation), and no workflow- or
 // job-level `env` key names a checker knob (the ESHU_DOCS_CLI_ENV_*
 // variables the gate script reads) or a shell-shaping key (BASH_ENV, ENV,
 // PATH, LD_PRELOAD, LD_LIBRARY_PATH, SHELLOPTS, BASHOPTS). The assertion
