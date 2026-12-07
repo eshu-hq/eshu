@@ -296,6 +296,10 @@ func (t *lateralTopology) evaluateGatewayVPCE(
 	hasEC2 *bool,
 ) {
 	for srcSG := range src.sgIDs {
+		sgSrcInfo := t.sgsByID[srcSG]
+		if sgSrcInfo != nil && sgSrcInfo.vpcID != "" && sgSrcInfo.vpcID != src.vpcID {
+			continue
+		}
 		for _, eg := range t.egressBySG[srcSG] {
 			key := src.uid + "->" + dst.uid
 			entry, exists := acc[key]
@@ -303,7 +307,11 @@ func (t *lateralTopology) evaluateGatewayVPCE(
 				entry = newLateralEdgeAccumulator(src.uid, dst.uid, dst.authPosture)
 				acc[key] = entry
 			}
-			facts := append([]string{eg.factID}, src.factIDs...)
+			facts := []string{eg.factID}
+			if sgSrcInfo != nil && sgSrcInfo.factID != "" {
+				facts = append(facts, sgSrcInfo.factID)
+			}
+			facts = append(facts, src.factIDs...)
 			facts = append(facts, dst.factIDs...)
 			entry.add(path, eg.protocol, formatPortRange(eg.fromPort, eg.toPort), []string{eg.sgUID}, []string{eg.ruleUID}, facts)
 			if src.resourceType == awsv1.ResourceTypeEC2Instance {

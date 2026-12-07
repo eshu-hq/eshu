@@ -63,13 +63,32 @@ func buildLateralBenchmarkEnvelopes(vpcCount, hostsPerVPC int) []facts.Envelope 
 var lateralBenchRowSink int
 
 func BenchmarkEvaluateVPCLateralReachability(b *testing.B) {
+	// 4 VPCs * (5 EC2 + 5 RDS + 1 Gateway VPCE) = 44 lateral nodes.
+	// Top-level benchmark enrolled in testdata/benchmarks/reducer-handler-budgets.txt
+	// for scripts/verify-reducer-perf-gate.sh.
+	envelopes := buildLateralBenchmarkEnvelopes(4, 5)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		res, err := ExtractVPCLateralReachabilityRows(envelopes)
+		if err != nil {
+			b.Fatalf("ExtractVPCLateralReachabilityRows() error = %v", err)
+		}
+		if len(res.Rows) == 0 {
+			b.Fatal("ExtractVPCLateralReachabilityRows() emitted 0 rows")
+		}
+		lateralBenchRowSink = len(res.Rows)
+	}
+}
+
+func BenchmarkEvaluateVPCLateralReachabilityScale(b *testing.B) {
 	for _, tc := range []struct {
 		name        string
 		vpcCount    int
 		hostsPerVPC int
 	}{
-		{name: "4vpcs_10hosts_40nodes", vpcCount: 4, hostsPerVPC: 5},
-		{name: "8vpcs_15hosts_120nodes", vpcCount: 8, hostsPerVPC: 15},
+		{name: "4vpcs_5hosts_44nodes", vpcCount: 4, hostsPerVPC: 5},
+		{name: "8vpcs_15hosts_248nodes", vpcCount: 8, hostsPerVPC: 15},
 	} {
 		envelopes := buildLateralBenchmarkEnvelopes(tc.vpcCount, tc.hostsPerVPC)
 		b.Run(tc.name, func(b *testing.B) {

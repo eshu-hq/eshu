@@ -1,9 +1,9 @@
 # Cloud AWS Forensic Logs-To Writer
 
 Writes metadata-only `(:CloudResource)-[:LOGS_TO]->(:CloudResource)` edges for
-ELBv2 access logs, WAFv2 logs, VPC Flow Logs, CloudTrail trails, and Cloudflare
-Logpush destinations without storing log contents or fabricating target nodes
-(`unified_writer.go`).
+ELBv2 access logs, WAFv2 logs, VPC Flow Logs, and CloudTrail trails without
+storing log contents or fabricating target nodes (`unified_writer.go`;
+Cloudflare Logpush is deferred to `#12303`).
 
 ## Consumers
 

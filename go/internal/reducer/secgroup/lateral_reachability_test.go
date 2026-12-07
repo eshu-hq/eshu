@@ -636,3 +636,107 @@ func TestVPCLateralReachabilityNegativeBlockedAndAmbiguousAndEC2Hold(t *testing.
 		}
 	})
 }
+
+func TestVPCLateralReachabilityGatewayVPCEMultiENIGuard(t *testing.T) {
+	t.Parallel()
+
+	const acct, region = "111122223333", "us-east-1"
+
+	baseEnvelopes := func() []facts.Envelope {
+		return []facts.Envelope{
+			lateralResourceEnv("f-vpc-a", acct, region, "aws_ec2_vpc", "vpc-a", "", map[string]any{"cidr_block": "10.1.0.0/16"}, "available"),
+			lateralResourceEnv("f-vpc-b", acct, region, "aws_ec2_vpc", "vpc-b", "", map[string]any{"cidr_block": "10.2.0.0/16"}, "available"),
+			lateralResourceEnv("f-sg-a", acct, region, "aws_ec2_security_group", "sg-a", "", map[string]any{"vpc_id": "vpc-a"}, "active"),
+			lateralResourceEnv("f-sg-b", acct, region, "aws_ec2_security_group", "sg-b", "", map[string]any{"vpc_id": "vpc-b"}, "active"),
+			lateralEC2PostureEnv("f-ec2", acct, region, "i-multi"),
+			lateralRelationshipEnv("f-ea-h", acct, region, "ec2_network_interface_attached_to_resource", "eni-a", "i-multi", "aws_ec2_instance", nil),
+			lateralRelationshipEnv("f-ea-v", acct, region, "ec2_network_interface_in_vpc", "eni-a", "vpc-a", "aws_ec2_vpc", nil),
+			lateralRelationshipEnv("f-ea-s", acct, region, "ec2_network_interface_uses_security_group", "eni-a", "sg-a", "aws_ec2_security_group", nil),
+			lateralRelationshipEnv("f-eb-h", acct, region, "ec2_network_interface_attached_to_resource", "eni-z", "i-multi", "aws_ec2_instance", nil),
+			lateralRelationshipEnv("f-eb-v", acct, region, "ec2_network_interface_in_vpc", "eni-z", "vpc-b", "aws_ec2_vpc", nil),
+			lateralRelationshipEnv("f-eb-s", acct, region, "ec2_network_interface_uses_security_group", "eni-z", "sg-b", "aws_ec2_security_group", nil),
+			lateralResourceEnv("f-vpce-gw", acct, region, "aws_vpc_endpoint", "vpce-gw-a", "", map[string]any{
+				"vpc_id":            "vpc-a",
+				"vpc_endpoint_type": "Gateway",
+			}, "available"),
+			// Egress rule belongs to sg-b in vpc-b, NOT sg-a in vpc-a.
+			lateralRuleEnv("f-reg-b", "sg-b", "egress", "tcp", 443, 443, "cidr_ipv4", "0.0.0.0/0"),
+		}
+	}
+
+	t.Run("cross-VPC SG egress does not falsely project Gateway VPCE edge in vpc-a", func(t *testing.T) {
+		res, err := ExtractVPCLateralReachabilityRows(baseEnvelopes())
+		if err != nil {
+			t.Fatalf("ExtractVPCLateralReachabilityRows() error = %v", err)
+		}
+		if len(res.Rows) != 0 {
+			t.Fatalf("rows = %#v, want 0 when only cross-VPC sg-b has egress", res.Rows)
+		}
+	})
+
+	t.Run("same-VPC sg-a egress projects Gateway VPCE edge with sg-a factID in source_fact_ids", func(t *testing.T) {
+		envelopes := append(baseEnvelopes(),
+			lateralRuleEnv("f-reg-a", "sg-a", "egress", "tcp", 443, 443, "cidr_ipv4", "0.0.0.0/0"),
+		)
+		res, err := ExtractVPCLateralReachabilityRows(envelopes)
+		if err != nil {
+			t.Fatalf("ExtractVPCLateralReachabilityRows() error = %v", err)
+		}
+		wantSrc := cloudResourceUID(acct, region, "aws_ec2_instance", "i-multi")
+		wantDst := cloudResourceUID(acct, region, "aws_vpc_endpoint", "vpce-gw-a")
+		edge, ok := findLateralEdge(res.Rows, wantSrc, wantDst)
+		if !ok || len(res.Rows) != 1 {
+			t.Fatalf("rows = %#v, want single Gateway VPCE edge %s -> %s", res.Rows, wantSrc, wantDst)
+		}
+		factIDs, _ := edge["source_fact_ids"].([]string)
+		hasFact := func(want string) bool {
+			for _, id := range factIDs {
+				if id == want {
+					return true
+				}
+			}
+			return false
+		}
+		if !hasFact("f-sg-a") || !hasFact("f-reg-a") {
+			t.Fatalf("source_fact_ids = %#v, want both f-sg-a and f-reg-a", factIDs)
+		}
+		if hasFact("f-sg-b") || hasFact("f-reg-b") {
+			t.Fatalf("source_fact_ids = %#v, must not include cross-VPC f-sg-b or f-reg-b", factIDs)
+		}
+	})
+}
+
+func TestVPCLateralReachabilitySkippedCountsEachInvalidNodeOnce(t *testing.T) {
+	t.Parallel()
+
+	const acct, region = "111122223333", "us-east-1"
+	envelopes := []facts.Envelope{
+		lateralResourceEnv("f-vpc", acct, region, "aws_ec2_vpc", "vpc-1", "", map[string]any{"cidr_block": "10.0.0.0/16"}, "available"),
+		lateralResourceEnv("f-sg", acct, region, "aws_ec2_security_group", "sg-1", "", map[string]any{"vpc_id": "vpc-1"}, "active"),
+		lateralRuleEnv("f-reg", "sg-1", "egress", "tcp", 5432, 5432, "cidr_ipv4", "10.0.0.0/16"),
+		// 3 valid EC2 hosts in vpc-1.
+		lateralEC2PostureEnv("f-ec2-1", acct, region, "i-1"),
+		lateralRelationshipEnv("f-e1-h", acct, region, "ec2_network_interface_attached_to_resource", "eni-1", "i-1", "aws_ec2_instance", nil),
+		lateralRelationshipEnv("f-e1-v", acct, region, "ec2_network_interface_in_vpc", "eni-1", "vpc-1", "aws_ec2_vpc", nil),
+		lateralRelationshipEnv("f-e1-s", acct, region, "ec2_network_interface_uses_security_group", "eni-1", "sg-1", "aws_ec2_security_group", nil),
+		lateralEC2PostureEnv("f-ec2-2", acct, region, "i-2"),
+		lateralRelationshipEnv("f-e2-h", acct, region, "ec2_network_interface_attached_to_resource", "eni-2", "i-2", "aws_ec2_instance", nil),
+		lateralRelationshipEnv("f-e2-v", acct, region, "ec2_network_interface_in_vpc", "eni-2", "vpc-1", "aws_ec2_vpc", nil),
+		lateralRelationshipEnv("f-e2-s", acct, region, "ec2_network_interface_uses_security_group", "eni-2", "sg-1", "aws_ec2_security_group", nil),
+		lateralEC2PostureEnv("f-ec2-3", acct, region, "i-3"),
+		lateralRelationshipEnv("f-e3-h", acct, region, "ec2_network_interface_attached_to_resource", "eni-3", "i-3", "aws_ec2_instance", nil),
+		lateralRelationshipEnv("f-e3-v", acct, region, "ec2_network_interface_in_vpc", "eni-3", "vpc-1", "aws_ec2_vpc", nil),
+		lateralRelationshipEnv("f-e3-s", acct, region, "ec2_network_interface_uses_security_group", "eni-3", "sg-1", "aws_ec2_security_group", nil),
+		// 1 unattached RDS node (no VPC) + 1 RDS node with VPC but no SGs.
+		lateralResourceEnv("f-rds-novpc", acct, region, "aws_rds_db_instance", "db-novpc", "arn:aws:rds:us-east-1:111122223333:db:db-novpc", map[string]any{}, "available"),
+		lateralResourceEnv("f-rds-nosg", acct, region, "aws_rds_db_instance", "db-nosg", "arn:aws:rds:us-east-1:111122223333:db:db-nosg", map[string]any{"vpc_id": "vpc-1"}, "available"),
+	}
+
+	res, err := ExtractVPCLateralReachabilityRows(envelopes)
+	if err != nil {
+		t.Fatalf("ExtractVPCLateralReachabilityRows() error = %v", err)
+	}
+	if res.Skipped != 2 {
+		t.Fatalf("Skipped = %d, want 2 (1 unattached node + 1 missing-SG node counted once each)", res.Skipped)
+	}
+}

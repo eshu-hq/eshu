@@ -89,6 +89,13 @@ reducer; their authoritative definitions live alongside the node labels in
 - **Internet exposure** — `EXPOSED_VIA` connects backend `:CloudResource`
   nodes to internet-facing entry points (load balancers, CloudFront
   distributions, and API gateways) along indirect public exposure paths.
+- **VPC lateral reachability** — `(:CloudResource)-[:CAN_REACH_LATERALLY]->(:CloudResource)`
+  projects evaluated lateral reachability across ENIs, security groups, VPC
+  peering connections, Transit Gateways, and VPC endpoints.
+- **Forensic logging** — `(:CloudResource)-[:LOGS_TO]->(:CloudResource)` maps
+  metadata-only log delivery from S3 buckets, ELBv2 load balancers (ALB/NLB),
+  WAFv2 web ACLs, VPC Flow Logs, and CloudTrail trails to their destination S3
+  buckets or CloudWatch log groups.
 - **Supply chain** — package and dependency edges connect repositories and
   images to the packages they declare and depend on.
 - **Data flow** — `REFERENCES` and `TAINT_FLOWS_TO` capture value flow used by

@@ -42,7 +42,8 @@ Cypher edge writer lives under `internal/storage/cypher`.
   projection across ELBv2 access logs, WAFv2 logs, VPC Flow Logs, and
   CloudTrail under `"reducer/unified-logs-to"`
   (`S3LogsToMaterializationHandler.UnifiedWriter`), emitting canonical
-  `aws_s3_bucket` and `aws_cloudwatch_logs_log_group` target service types.
+  `aws_s3_bucket` and `aws_cloudwatch_logs_log_group` target service types
+  (Cloudflare Logpush is deferred to `#12303`).
 
 See `doc.go` for the godoc-rendered contract.
 
@@ -56,8 +57,10 @@ never a sibling family package.
 
 ## Telemetry
 
-`eshu_dp_s3_logs_to_edges_total` (label `resolution_mode`, today only
-`name`) counts materialized edges; `eshu_dp_s3_logs_to_skipped_total` (label
+`eshu_dp_s3_logs_to_edges_total` (label `resolution_mode`: `name` for Phase 1
+S3 bucket-name resolution; Phase 2 unified `LOGS_TO` rows also emit
+`resolution_mode` values `name`, `arn_exact`, and `log_group_name`) counts
+materialized edges; `eshu_dp_s3_logs_to_skipped_total` (label
 `skip_reason`: `source_unresolved` / `target_unresolved`) counts posture facts
 that named a log target but produced no edge. Both counters are map-driven:
 they emit only observed modes and nonzero reasons, so a generation with no

@@ -375,8 +375,8 @@ type DefaultHandlers struct {
 	S3LogsToEdgeWriter s3logsto.S3LogsToEdgeWriter
 
 	// UnifiedLogsToWriter persists Phase 2 metadata-only LOGS_TO edges across
-	// ELBv2, WAFv2, VPC Flow Logs, CloudTrail, and Cloudflare Logpush. Optional;
-	// nil keeps Phase 1-only behavior.
+	// ELBv2, WAFv2, VPC Flow Logs, and CloudTrail (Cloudflare Logpush is
+	// deferred to #12303). Optional; nil keeps Phase 1-only behavior.
 	UnifiedLogsToWriter s3logsto.UnifiedLogsToWriter
 
 	// S3ExternalPrincipalGrantWriter projects metadata-only

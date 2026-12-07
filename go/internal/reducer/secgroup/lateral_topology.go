@@ -379,26 +379,35 @@ func (t *lateralTopology) evaluate() VPCLateralReachabilityResult {
 	acc := map[string]*lateralEdgeAccumulator{}
 	hasEC2 := false
 
-	for _, srcUID := range nodeUIDs {
-		src := t.nodesByUID[srcUID]
-		if src.isVPCE || src.vpcID == "" || len(src.sgIDs) == 0 {
-			if !src.isVPCE && (src.vpcID == "" || len(src.sgIDs) == 0) {
-				t.skipped++
-			}
+	srcUIDs := make([]string, 0, len(nodeUIDs))
+	dstUIDs := make([]string, 0, len(nodeUIDs))
+	for _, uid := range nodeUIDs {
+		node := t.nodesByUID[uid]
+		if node.vpcID == "" {
+			t.skipped++
 			continue
 		}
+		isGatewayVPCE := node.isVPCE && len(node.sgIDs) == 0 && strings.EqualFold(node.vpceType, "Gateway")
+		if len(node.sgIDs) == 0 && !isGatewayVPCE {
+			t.skipped++
+			continue
+		}
+		dstUIDs = append(dstUIDs, uid)
+		if !node.isVPCE {
+			srcUIDs = append(srcUIDs, uid)
+		}
+	}
+
+	for _, srcUID := range srcUIDs {
+		src := t.nodesByUID[srcUID]
 		srcVPCUID := t.vpcUIDOrSynthetic(src.vpcID, src.accountID, src.region)
 		srcCIDRs := t.vpcCIDRs(src.vpcID)
 
-		for _, dstUID := range nodeUIDs {
+		for _, dstUID := range dstUIDs {
 			if dstUID == srcUID {
 				continue
 			}
 			dst := t.nodesByUID[dstUID]
-			if dst.vpcID == "" {
-				t.skipped++
-				continue
-			}
 
 			var candidatePaths []networkPathMatch
 			if dst.isVPCE {
@@ -428,10 +437,6 @@ func (t *lateralTopology) evaluate() VPCLateralReachabilityResult {
 
 			if dst.isVPCE && len(dst.sgIDs) == 0 && strings.EqualFold(dst.vpceType, "Gateway") {
 				t.evaluateGatewayVPCE(src, dst, candidatePaths[0], acc, &hasEC2)
-				continue
-			}
-			if len(dst.sgIDs) == 0 {
-				t.skipped++
 				continue
 			}
 

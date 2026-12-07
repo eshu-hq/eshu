@@ -64,7 +64,8 @@ WHERE rel.scope_id IN $scope_ids
 DELETE rel`
 
 // UnifiedLogsToWriter materializes metadata-only Phase 2 LOGS_TO edges across
-// ELBv2, WAFv2, VPC Flow Logs, CloudTrail, and Cloudflare Logpush.
+// ELBv2, WAFv2, VPC Flow Logs, and CloudTrail (Cloudflare Logpush is deferred
+// to #12303).
 type UnifiedLogsToWriter struct {
 	executor  sourcecypher.Executor
 	batchSize int

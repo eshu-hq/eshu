@@ -280,6 +280,20 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertIn(pattern, CONTRACT.PR_PATHS)
         self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
+    def test_aws_warning_readback_paths_enrolled_in_pr_paths(self) -> None:
+        for target in (
+            "go/internal/storage/postgres/generation_lifecycle.go",
+            "go/internal/storage/postgres/generation_lifecycle_sql.go",
+            "go/internal/storage/postgres/status_aws_cloud.go",
+        ):
+            self.assertIn(target, CONTRACT.PR_PATHS)
+            self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
+        readiness = json.loads(
+            (ROOT / "scripts" / "lib" / "postgres_scheduled_inventory.d" / "readiness.json").read_text(encoding="utf-8")
+        )
+        self.assertIn("go/internal/storage/postgres/generation_warning_readback_live_test.go", readiness)
+        self.assertTrue((ROOT / "go/internal/storage/postgres/generation_warning_readback_live_test.go").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

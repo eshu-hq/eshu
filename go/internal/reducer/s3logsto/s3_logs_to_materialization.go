@@ -83,8 +83,8 @@ type S3LogsToMaterializationHandler struct {
 	FactLoader factload.FactLoader
 	EdgeWriter S3LogsToEdgeWriter
 	// UnifiedWriter persists Phase 2 metadata-only LOGS_TO edges across
-	// ELBv2, WAFv2, VPC Flow Logs, CloudTrail, and Cloudflare Logpush. Nil
-	// preserves Phase 1-only behavior.
+	// ELBv2, WAFv2, VPC Flow Logs, and CloudTrail (Cloudflare Logpush is
+	// deferred to #12303). Nil preserves Phase 1-only behavior.
 	UnifiedWriter UnifiedLogsToWriter
 	// ReadinessLookup reports whether the canonical-nodes-committed phase has
 	// been published for the intent's scope generation. A nil lookup keeps the
