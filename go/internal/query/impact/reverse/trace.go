@@ -7,6 +7,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -168,7 +169,7 @@ func DNSEdgeHopPrefix(dnsTargets []map[string]any) []map[string]any {
 	}
 	edgeType := querycontract.StringVal(dnsTargets[0], "edge_type")
 	if edgeType == "" {
-		edgeType = "ROUTES_TO"
+		edgeType = string(edgetype.RoutesTo)
 	}
 	return []map[string]any{{"type": edgeType, "reason": "dns_target"}}
 }

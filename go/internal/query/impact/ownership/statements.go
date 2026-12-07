@@ -3,6 +3,8 @@
 
 package ownership
 
+import "github.com/eshu-hq/eshu/go/internal/graph/edgetype"
+
 // The three ownership statements are grant-free owner projections: each
 // anchors on the page's own keys (the keyed node first, `WHERE n.<key> IN
 // $uids`), walks the one owning edge, and returns the owner's repository id.
@@ -55,7 +57,7 @@ RETURN DISTINCT n.uid AS uid, t.repo_id AS repo_id
 ORDER BY uid, repo_id
 LIMIT $row_limit`
 
-const dnsRouteToEdgeType = "ROUTES_TO"
+const dnsRouteToEdgeType = string(edgetype.RoutesTo)
 
 // DNSRecordOwnerCypher returns explicit owning_repo_id or, only when
 // owning_repo_id is unset, ROUTES_TO target CloudResource owner repository IDs

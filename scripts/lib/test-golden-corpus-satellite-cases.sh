@@ -10,7 +10,7 @@
 # (corpus-gate x2, differential x5, latency-gate).
 require_in "satellite mcp-server build route" "${host_helpers_lib}" "build_satellite_bin() {"
 require_in "satellite mcp-server clone pin" "${host_helpers_lib}" "eshu-hq/eshu-mcp.git"
-require_in "satellite mcp-server release pin" "${host_helpers_lib}" ': "${ESHU_MCP_REF:=v0.2.17}"'
+require_in "satellite mcp-server release pin" "${host_helpers_lib}" ': "${ESHU_MCP_REF:=v0.2.18}"'
 # The satellite honors the same ESHU_MCP_* env except the listen address and
 # core origin, which moved to flags (#9670): the old ESHU_MCP_ADDR-only start
 # would bind :8080 and die without --core-base-url, and an unmapped profile

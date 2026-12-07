@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -40,13 +41,7 @@ ORDER BY id, record_type, hosted_zone_id
 LIMIT $limit
 `
 
-const (
-	// DNSRouteToEdgeType matches the canonical #12224 DNSRecord -> CloudResource routing edge.
-	DNSRouteToEdgeType = "ROUTES_TO"
-	// DNSInZoneEdgeType matches the canonical #12224 DNSRecord -> CloudResource zone edge.
-	DNSInZoneEdgeType = "IN_ZONE"
-	dnsEdgePattern    = DNSRouteToEdgeType + "|" + DNSInZoneEdgeType
-)
+const dnsEdgePattern = string(edgetype.RoutesTo) + "|" + string(edgetype.InZone)
 
 // ResolveDNSMetadataAndTargetsCypher fetches exact DNSRecord metadata plus linked
 // CloudResource targets reachable via ROUTES_TO or IN_ZONE.

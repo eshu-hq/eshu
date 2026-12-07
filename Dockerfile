@@ -81,13 +81,13 @@ RUN cd go \
 # checkout and starts the binary at its old path with satellite flags
 # (-addr/-core-base-url).
 # COPY the digest-pinned satellite release binary under its old path so the
-# stack keeps serving the same contract. 0.2.17 is digest
-# sha256:e304c2b7266b48e17d85f95e5b81df08f394190cc0a897d5b3b41b94ee6c79b9
-# (ghcr.io/eshu-hq/eshu-mcp tags 0.2.17/0.2/0/latest; first release serving
-# list_dns_records, list_terraform_providers, and list_terraform_modules,
-# #12224/#12225). Like the mocks below, this stage MUST stay before
-# "Production stage".
-FROM ghcr.io/eshu-hq/eshu-mcp:0.2.17@sha256:e304c2b7266b48e17d85f95e5b81df08f394190cc0a897d5b3b41b94ee6c79b9 AS mcp-satellite
+# stack keeps serving the same contract. 0.2.18 is digest
+# sha256:d673543b9bf4fef7b28f9ac1174111e4907381adb5222d58a64fd18d928e8382
+# (ghcr.io/eshu-hq/eshu-mcp tags 0.2.18/0.2/0/latest; first release serving
+# trace_repo_to_infrastructure alongside list_dns_records,
+# list_terraform_providers, and list_terraform_modules, #12222/#12224/#12225).
+# Like the mocks below, this stage MUST stay before "Production stage".
+FROM ghcr.io/eshu-hq/eshu-mcp:0.2.18@sha256:d673543b9bf4fef7b28f9ac1174111e4907381adb5222d58a64fd18d928e8382 AS mcp-satellite
 
 # api-satellite: the extracted API dispatch surface (#11453). The in-tree
 # api tree is gone from the builder above (#11456 removed go/cmd/api);

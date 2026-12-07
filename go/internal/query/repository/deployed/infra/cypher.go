@@ -3,12 +3,10 @@
 
 package infra
 
+import "github.com/eshu-hq/eshu/go/internal/graph/edgetype"
+
 const (
-	// DNSRouteToEdgeType matches the canonical #12224 DNSRecord -> CloudResource routing edge.
-	DNSRouteToEdgeType = "ROUTES_TO"
-	// DNSInZoneEdgeType matches the canonical #12224 DNSRecord -> CloudResource zone edge.
-	DNSInZoneEdgeType = "IN_ZONE"
-	dnsEdgePattern    = DNSRouteToEdgeType + "|" + DNSInZoneEdgeType
+	dnsEdgePattern = string(edgetype.RoutesTo) + "|" + string(edgetype.InZone)
 
 	// MaxCandidateRowsPerLeg bounds per-leg graph reads to prevent unbounded scans
 	// while detecting partial truncation cleanly via limit+1.
@@ -290,13 +288,13 @@ CALL {
   UNWIND $cloud_uids AS cloud_uid
   MATCH (c:CloudResource {uid: cloud_uid})<-[rel:` + dnsEdgePattern + `]-(d:DNSRecord)
   WHERE $scoped = false OR (
-    (type(rel) = 'IN_ZONE' AND d.owning_repo_id IN $granted_repo_ids)
+    (type(rel) = '` + string(edgetype.InZone) + `' AND d.owning_repo_id IN $granted_repo_ids)
     OR (
-      type(rel) = 'ROUTES_TO'
+      type(rel) = '` + string(edgetype.RoutesTo) + `'
       AND (d.owning_repo_id IS NULL OR d.owning_repo_id = '' OR d.owning_repo_id IN $granted_repo_ids)
     )
   )
-  RETURN CASE WHEN type(rel) = 'IN_ZONE' THEN 'dns_in_zone' ELSE 'dns_routes_to' END AS hop_type,
+  RETURN CASE WHEN type(rel) = '` + string(edgetype.InZone) + `' THEN 'dns_in_zone' ELSE 'dns_routes_to' END AS hop_type,
          c.uid AS linked_cloud_uid,
          coalesce(d.uid, d.id, '') AS dns_uid,
          coalesce(d.record_name, d.name, '') AS dns_name,
