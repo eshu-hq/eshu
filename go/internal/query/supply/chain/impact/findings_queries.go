@@ -149,7 +149,7 @@ func supplyChainImpactPayloadWithSuppressionOverlaySQL(
 // matching keys (#10880 (retired evidence record) names the
 // measured envelope: 80,001 keys, not above it).
 //
-// It takes the SAME 30-parameter slice as ListFindingsQuery so
+// It takes the SAME 32-parameter slice as ListFindingsQuery so
 // the store can swap queries without rebuilding args; $1 (fact_kind) is not a
 // filter here because the winners table is impact-only, but it is referenced in a
 // trivially-true guard so every bound parameter is used.
@@ -305,9 +305,10 @@ func winnersOrderByClause(alias, sortMode string) string {
 	// No KEV key here by design: the composite winners index serves
 	// (priority_score, finding_id) order without a Sort step
 	// (TestRouteWinnersCompositeIndexAndGenericPlanLive), and finding_id is
-	// unique, so the page order stays deterministic. KEV-first applies one
-	// level down, in the DISTINCT ON and probe picks that decide which row
-	// survives per key.
+	// unique, so the page order stays deterministic. The DISTINCT ON and
+	// probe picks that decide which row survives per key likewise keep the
+	// pre-existing order; KEV and reachability filter the picked row instead
+	// of re-ranking it.
 	case "priority_score_desc":
 		return alias + ".priority_score DESC, " + alias + ".finding_id ASC"
 	case "priority_score_asc":

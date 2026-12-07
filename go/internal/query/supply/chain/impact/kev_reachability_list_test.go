@@ -18,8 +18,9 @@ func testKEVReachabilityReadAt() time.Time {
 
 // Lane 2A sibling surface (#12259): kev and reachability filters on the
 // impact-findings list reads (legacy, supports, image, static winners and the
-// dynamic winners builder), with a deterministic KEV-first tie-break in every
-// list pick at the priority_score saturation.
+// dynamic winners builder) as rank filters on the picked row. Per the arbiter
+// ruling on #12350 (RULING1) the picks keep the pre-existing order (no
+// KEV-first tie-break).
 
 func TestListQueriesFilterPickedRowByKEVAndReachability(t *testing.T) {
 	t.Parallel()
@@ -48,16 +49,32 @@ func TestListQueriesFilterPickedRowByKEVAndReachability(t *testing.T) {
 	}
 }
 
-func TestListWinnerPickBreaksScoreTiesByKEVFirst(t *testing.T) {
+func TestListWinnerPickKeepsLegacyOrder(t *testing.T) {
 	t.Parallel()
-	// The legacy source_winners DISTINCT ON pick breaks priority-score ties
-	// KEV-first, deterministically, at the 100 saturation. The supports and
-	// image reads derive the pick from this text, so one assertion covers
-	// all three; the operator-overrides pick has no KEV signal (operator
-	// suppression facts carry no known_exploited) and stays unchanged.
-	folded := strings.Join(strings.Fields(ListFindingsQuery), " ")
-	if got := strings.Count(folded, "priority_score DESC, known_exploited DESC, has_payload_finding_id DESC, fact_id ASC"); got != 1 {
-		t.Fatalf("winner picks with a KEV-first tie-break = %d, want 1 (source winners only)", got)
+	// Arbiter ruling on #12350 (RULING1): the KEV-first tie-break is dropped
+	// from every read-time pick. Both DISTINCT ON picks keep the
+	// pre-existing order; the supports and image reads derive the picks from
+	// this text, so asserting all three covers every list pick. The
+	// operator-overrides pick has no KEV signal (operator suppression facts
+	// carry no known_exploited) and never ranked by it. Re-adding
+	// known_exploited DESC to any pick must fail this test.
+	for name, tc := range map[string]struct {
+		query string
+		want  int
+	}{
+		// Legacy keeps both DISTINCT ON picks; supports and image replace
+		// the operator-overrides CTE with a lateral probe, so one pick.
+		"legacy list":   {ListFindingsQuery, 2},
+		"supports list": {ListFindingsFromSupportsQuery, 1},
+		"image list":    {ListFindingsFromSupportsImageQuery, 1},
+	} {
+		folded := strings.Join(strings.Fields(tc.query), " ")
+		if got := strings.Count(folded, "priority_score DESC, has_payload_finding_id DESC, fact_id ASC"); got != tc.want {
+			t.Fatalf("%s winner picks with the legacy order = %d, want %d", name, got, tc.want)
+		}
+		if strings.Contains(folded, "known_exploited DESC") {
+			t.Fatalf("%s winner pick reintroduces a KEV-first tie-break", name)
+		}
 	}
 }
 
@@ -84,8 +101,8 @@ func TestDynamicWinnersListFiltersByKEVAndReachabilityOnlyWhenSet(t *testing.T) 
 	query, args := BuildListFindingsFromWinnersQuery(plain, testKEVReachabilityReadAt())
 	// The page ORDER BY carries no KEV key by design: the composite winners
 	// index serves (priority_score, finding_id) without a Sort step and
-	// finding_id is unique, so the page stays deterministic; KEV-first lives
-	// in the picks. Only the WHERE predicates are conditional.
+	// finding_id is unique, so the page stays deterministic; the picks keep
+	// the legacy order too. Only the WHERE predicates are conditional.
 	if strings.Contains(query, "known_exploited") {
 		t.Fatalf("dynamic winners page ORDER BY must not key on KEV (composite-index Sort gate):\n%s", query)
 	}
@@ -104,6 +121,32 @@ func TestDynamicWinnersListFiltersByKEVAndReachabilityOnlyWhenSet(t *testing.T) 
 		t.Fatalf("dynamic winners list binds %d args with filters set, want %d (two more than unset)", len(fargs), len(args)+2)
 	}
 	assertEveryBoundArgReferenced(t, fquery, len(fargs))
+}
+
+func TestDynamicWinnersReachabilityPredicateIsOneOperand(t *testing.T) {
+	t.Parallel()
+	// The dynamic winners WHERE joins every predicate with AND, so the
+	// reachability OR group must be one parenthesized operand. Without the
+	// outer parentheses Postgres reduces `A AND B AND (X) OR (Y) OR (Z) AND
+	// C` to a single OR arm, discarding the repository, grant, suppression
+	// and profile predicates on the default winners list route.
+	for name, filter := range map[string]FindingFilter{
+		"repository id": {Limit: 10, Sort: "priority_score_desc", RepositoryID: "repo-a", Reachability: "unreachable"},
+		"grant":         {Limit: 10, Sort: "priority_score_desc", AllowedRepositoryIDs: []string{"repo-a"}, Reachability: "unknown"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			query, args := BuildListFindingsFromWinnersQuery(filter, testKEVReachabilityReadAt())
+			normal := normalizeSQL(query)
+			if !strings.Contains(normal, "AND (($") {
+				t.Fatalf("reachability OR group is not one parenthesized AND operand:\n%s", query)
+			}
+			if !strings.Contains(normal, "NOT IN ('reachable', 'not_called'))) AND") {
+				t.Fatalf("reachability OR group does not close before the next AND operand:\n%s", query)
+			}
+			assertEveryBoundArgReferenced(t, query, len(args))
+		})
+	}
 }
 
 func TestListSupplementBranchBFiltersPickByKEVAndReachability(t *testing.T) {

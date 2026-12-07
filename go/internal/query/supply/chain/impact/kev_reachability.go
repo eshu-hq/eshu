@@ -17,14 +17,12 @@ import (
 // per-support table carry no denormalized columns for either signal. Both
 // filters are rank filters in the arbiter Q2 sense (#10880 PR-B1): they apply
 // to the picked row, so a count equals the number of rows the list returns
-// for the same filters on the same route (every read-time pick breaks
-// priority-score ties KEV-first, identically). The baked winners table is
-// picked by the reducer maintainer, which still ranks without the KEV
-// tie-break: on a key whose top-tied copies mix KEV and non-KEV rows, a
-// winners-served route can keep or drop the key while a read-time route does
-// the opposite. Moving the maintainer pick is a follow-up outside this lane;
-// the parity corpus carries no such ties, so the byte-identical claims there
-// still hold. The grouped inventory SQL (grouped_inventory_sql.go, Lane 1D's
+// for the same filters on the same route. Every read-time pick keeps the
+// pre-existing order (priority_score, has_payload_finding_id, fact_id),
+// which is the same order the reducer maintainer uses for the baked winners
+// table, so no route disagrees with another on which copy wins a key; KEV
+// and reachability only filter the picked row. The grouped inventory SQL
+// (grouped_inventory_sql.go, Lane 1D's
 // file) cannot bind new parameters in this lane, so the grouped handler
 // rejects both with 400 instead of serving buckets that silently ignore an
 // explicit filter; the derivation below keeps $27/$28 out of the grouped
@@ -40,8 +38,8 @@ import (
 // The list reads (legacy, supports, image, static and dynamic winners, route V
 // supplement) and the MCP routes mirror this partition for the same filters,
 // so a list page carries exactly the rows the count reports on the same
-// route. Cross-route (read-time pick versus baked winners pick) agreement on
-// KEV-mixed ties is bounded above: the maintainer pick is the follow-up.
+// route, and the baked winners routes agree because every pick ranks copies
+// the same way.
 
 // ValidReachabilityState reports whether state is one of the closed
 // reachability filter values (reachable, unreachable, unknown).
@@ -108,7 +106,7 @@ func appendWinnersKEVReachabilityPredicates(b *winnersQueryBuilder, predicates [
 		// matches nothing (the handler rejects it first).
 		p := b.bind(filter.Reachability)
 		state := "COALESCE(w.payload->'reachability'->>'state', '')"
-		predicates = append(predicates, "("+p+" = 'reachable' AND "+state+" = 'reachable') OR ("+p+" = 'unreachable' AND "+state+" = 'not_called') OR ("+p+" = 'unknown' AND "+state+" NOT IN ('reachable', 'not_called'))")
+		predicates = append(predicates, "(("+p+" = 'reachable' AND "+state+" = 'reachable') OR ("+p+" = 'unreachable' AND "+state+" = 'not_called') OR ("+p+" = 'unknown' AND "+state+" NOT IN ('reachable', 'not_called')))")
 	}
 	return predicates
 }

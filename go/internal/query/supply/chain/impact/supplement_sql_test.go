@@ -147,7 +147,7 @@ func TestSupplementProbeShape(t *testing.T) {
 	} {
 		normal := normalizeSQL(query)
 		for _, want := range []string{
-			"ORDER BY s.priority_score DESC, (COALESCE(s.payload->>'known_exploited', 'false') = 'true') DESC, s.has_payload_finding_id DESC, s.fact_id ASC LIMIT 1",
+			"ORDER BY s.priority_score DESC, s.has_payload_finding_id DESC, s.fact_id ASC LIMIT 1",
 			"COALESCE((SELECT TRUE FROM ingestion_scopes AS sc JOIN scope_generations AS gen",
 			"COALESCE((SELECT class.source_class = 'static' AND class.lifecycle = 'active'",
 			"b_candidates AS (",

@@ -31,10 +31,9 @@ var aggregateSupportsSourceCTE = supportsSourceCTE(aggregateSupportsBinds)
 // priority score $14, KEV $27, reachability $28) apply to the picked row, ahead
 // of the suppression filters, exactly as the list read does (arbiter ruling
 // for #10880 PR-B1, Q2), so a count equals the number of rows the list returns
-// for the same filter on the same route. Read-time picks all break
-// priority-score ties KEV-first; the baked winners table does not yet (its
-// maintainer pick is a follow-up), so cross-route agreement on KEV-mixed ties
-// is bounded the same way kev_reachability.go documents.
+// for the same filter on the same route. Every pick (read-time and the baked
+// winners maintainer) ranks copies the pre-existing way, so no route
+// disagrees on which copy wins a key.
 const aggregateSupportsRankFilter = `  WHERE ($11 = '' OR fact.severity_bucket = $11)
     AND ($13 = '' OR fact.priority_bucket = $13)
     AND ($14 = 0 OR fact.priority_score >= $14)
@@ -45,8 +44,9 @@ const aggregateSupportsRankFilter = `  WHERE ($11 = '' OR fact.severity_bucket =
 // baseSupportsRankFilter is the canonical_facts replacement for supports reads
 // that cannot bind the KEV ($27) and reachability ($28) filters: the grouped
 // inventory SQL (grouped_inventory_sql.go, Lane 1D's file) binds 22 arguments
-// and grows no new predicates in this lane, so grouped calls keep the shipped
-// rank filters and ignore both new filters until that surface lands.
+// and grows no new predicates in this lane, so the grouped handler rejects
+// both filters with 400 before reading. Grouped calls keep the shipped rank
+// filters; a kev/reachability value never reaches this derivation.
 const baseSupportsRankFilter = `  WHERE ($11 = '' OR fact.severity_bucket = $11)
     AND ($13 = '' OR fact.priority_bucket = $13)
     AND ($14 = 0 OR fact.priority_score >= $14)

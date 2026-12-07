@@ -85,7 +85,7 @@ var supplementProbe = `CROSS JOIN LATERAL (
     WHERE s.canonical_key = c.canonical_key
       AND ` + supplyChainImpactPrecisePredicateSQL("s") + `
 ` + supportsEligibleCopySQL("s") + `
-    ORDER BY s.priority_score DESC, (COALESCE(s.payload->>'known_exploited', 'false') = 'true') DESC, s.has_payload_finding_id DESC, s.fact_id ASC
+    ORDER BY s.priority_score DESC, s.has_payload_finding_id DESC, s.fact_id ASC
     LIMIT 1
   ) AS source`
 

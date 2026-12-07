@@ -33,7 +33,7 @@ func imageSourceCTE(b supportsSourceBinds) string {
 }
 
 // ListFindingsFromSupportsImageQuery is the unscoped image_ref list read. It takes
-// the same 30 parameters as ListFindingsQuery.
+// the same 32 parameters as ListFindingsQuery.
 var ListFindingsFromSupportsImageQuery = mustDeriveImageList(ListFindingsQuery)
 
 func mustDeriveImageList(legacy string) string {

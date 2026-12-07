@@ -192,7 +192,7 @@ const supportsListRankFilter = `  WHERE ($12 = '' OR severity_bucket = $12)
 // legacy ListFindingsQuery with its fact_records reads swapped for reads of
 // supply_chain_impact_finding_supports. PR-B1 built it test-only and proved it
 // against the legacy read and the PR-B1 theory proof's plan shape; PR-B2a
-// serves it. It takes the SAME 30-parameter slice as ListFindingsQuery, so the
+// serves it. It takes the SAME 32-parameter slice as ListFindingsQuery, so the
 // store swaps queries without rebuilding args.
 //
 // It implements the ruled rank-filter order (arbiter ruling for #10880 PR-B1,

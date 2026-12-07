@@ -27,7 +27,7 @@ var listSupplementBinds = supplementBinds{
 // ListFindingsFromWinnersSupplementQuery is the unscoped profile=precise list read
 // of route V: the shipped winners list read (branch A, the precise filter on the
 // winner row) plus the supplement (branch B, supplement_sql.go) in one statement.
-// It takes the same 30 parameters as ListFindingsFromWinnersQuery; the profile
+// It takes the same 32 parameters as ListFindingsFromWinnersQuery; the profile
 // parameter ($13) is unused because the route fixes the profile to precise, and
 // $16 (image_ref) is unused because an image_ref call takes the supports image
 // read. It is derived from the shipped text, so the winners read cannot drift

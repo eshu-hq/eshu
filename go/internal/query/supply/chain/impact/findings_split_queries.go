@@ -100,7 +100,7 @@ operator_candidates AS (
 source_winners AS (
   SELECT DISTINCT ON (canonical_key) *
   FROM source_candidates
-  ORDER BY canonical_key, priority_score DESC, known_exploited DESC, has_payload_finding_id DESC, fact_id ASC
+  ORDER BY canonical_key, priority_score DESC, has_payload_finding_id DESC, fact_id ASC
 ),
 operator_overrides AS (
   SELECT DISTINCT ON (canonical_key) *

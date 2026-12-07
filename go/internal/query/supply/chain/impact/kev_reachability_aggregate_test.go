@@ -13,8 +13,9 @@ import (
 )
 
 // Lane 2A (#12259) failing-first: kev and reachability filters across the
-// count/inventory aggregate reads, with a deterministic KEV-first tie-break
-// at priority_score=100 saturation.
+// count/inventory aggregate reads as rank filters on the picked row. Per the
+// arbiter ruling on #12350 (RULING1) the picks keep the pre-existing order
+// (no KEV-first tie-break).
 
 func TestParseKEVFilter(t *testing.T) {
 	t.Parallel()
@@ -173,13 +174,24 @@ func TestAggregateInventoryBindsLimitOffsetAfterFilters(t *testing.T) {
 	}
 }
 
-func TestAggregateWinnerPickBreaksScoreTiesByKEVFirst(t *testing.T) {
+func TestAggregateWinnerPickKeepsLegacyOrder(t *testing.T) {
 	t.Parallel()
-	// Both DISTINCT ON picks (source winners and operator overrides) break
-	// priority-score ties KEV-first, deterministically, at the 100 saturation.
+	// Arbiter ruling on #12350 (RULING1): the KEV-first tie-break is dropped
+	// from every read-time pick. Both DISTINCT ON picks (source winners and
+	// operator overrides) keep the pre-existing order; KEV and reachability
+	// apply as rank filters on the picked row only. Re-adding
+	// known_exploited DESC to any pick must fail this test.
 	folded := strings.Join(strings.Fields(AggregateCanonicalFactsCTE), " ")
-	if got := strings.Count(folded, "priority_score DESC, known_exploited DESC, has_payload_finding_id DESC, fact_id ASC"); got != 2 {
-		t.Fatalf("winner picks with a KEV-first tie-break = %d, want 2 (source and operator)", got)
+	if got := strings.Count(folded, "priority_score DESC, has_payload_finding_id DESC, fact_id ASC"); got != 2 {
+		t.Fatalf("winner picks with the legacy order = %d, want 2 (source and operator)", got)
+	}
+	for name, text := range map[string]string{
+		"legacy":   AggregateCanonicalFactsCTE,
+		"supports": AggregateSupportsCanonicalFactsCTE,
+	} {
+		if strings.Contains(strings.Join(strings.Fields(text), " "), "known_exploited DESC") {
+			t.Fatalf("%s winner pick reintroduces a KEV-first tie-break", name)
+		}
 	}
 }
 
