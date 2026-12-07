@@ -33,12 +33,11 @@ import (
 // the declaration goes inert, and the pin behaves as before. Any other PR
 // leaves the zero value alone.
 var methodologyCommittedSchemaDeclaration = methodologyRewriteDeclaration{
-	Issue:  12305,
-	Reason: "Adds the additive IAMWildcardScope uid constraint and iam_wildcard_scope_scope_id secondary index for Phase 2 broad/wildcard IAM grants; the base tree cannot apply that label/index, so the paired Base/Candidate sides in this run both measure candidate schema.",
+	Issue:  12222,
+	Reason: "Adds the cloud_resource_owning_repo_id and DNSRecord lookup secondary indexes so repository deployed-infrastructure trace and DNS reverse-lookup queries execute as indexed seeks instead of label scans; the base tree cannot apply those indexes, so the paired Base/Candidate sides in this run both measure candidate schema.",
 	Paths: []string{
 		"go/internal/graph/schema_application.go",
 		"go/internal/graph/schema_predecessors.go",
-		"go/internal/graph/schema_tables.go",
 		"go/internal/graph/schema_tables_indexes.go",
 	},
 }

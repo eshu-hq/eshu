@@ -55,6 +55,38 @@ RETURN DISTINCT n.uid AS uid, t.repo_id AS repo_id
 ORDER BY uid, repo_id
 LIMIT $row_limit`
 
+const (
+	dnsRouteToEdgeType = "ROUTES_TO"
+	dnsInZoneEdgeType  = "IN_ZONE"
+	dnsEdgePattern     = dnsRouteToEdgeType + "|" + dnsInZoneEdgeType
+)
+
+// DNSRecordOwnerCypher returns owning_repo_id and target CloudResource owner
+// repository IDs for each asked DNSRecord id/uid via indexed NodeIndexSeek.
+const DNSRecordOwnerCypher = `UNWIND $uids AS u
+MATCH (n:DNSRecord {id: u})
+CALL {
+  WITH n
+  WITH n WHERE n.owning_repo_id IS NOT NULL AND n.owning_repo_id <> ''
+  RETURN n.owning_repo_id AS repo_id
+  UNION
+  WITH n
+  MATCH (n)-[:` + dnsEdgePattern + `]->(c:CloudResource)
+  WHERE coalesce(c.owning_repo_id, '') <> ''
+  RETURN c.owning_repo_id AS repo_id
+  UNION
+  WITH n
+  MATCH (n)-[:` + dnsEdgePattern + `]->(:CloudResource)<-[:USES]-(wi:WorkloadInstance)
+  RETURN wi.repo_id AS repo_id
+  UNION
+  WITH n
+  MATCH (n)-[:` + dnsEdgePattern + `]->(:CloudResource)<-[:APPLIED_AS]-(:TerraformStateResource)<-[:MATCHES_STATE]-(tr:TerraformResource)
+  RETURN tr.repo_id AS repo_id
+}
+RETURN DISTINCT coalesce(n.uid, n.id) AS uid, repo_id
+ORDER BY uid, repo_id
+LIMIT $row_limit`
+
 // statementFor returns the owner statement for a statement-checked class.
 func statementFor(class Class) string {
 	switch class {
@@ -64,6 +96,8 @@ func statementFor(class Class) string {
 		return CloudResourceOwnerCypher
 	case ClassTerraformStateResource:
 		return TerraformStateResourceOwnerCypher
+	case ClassDNSRecord:
+		return DNSRecordOwnerCypher
 	default:
 		return ""
 	}

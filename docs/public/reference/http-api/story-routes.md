@@ -54,6 +54,16 @@ family is named with its total in `truth.omissions`; repeat the call with
 `full` for every field of every row. Any other value returns 400
 `invalid_argument` before any read runs.
 
+Both repository story and service story also include a bounded
+`deployed_infrastructure` summary (`total_items`, counts by kind, up to 10 sample
+handles per kind across live `CloudResource`, `TerraformStateResource`, and
+`DNSRecord` hops, `drilldown_path`, and `drilldown_tool`) plus a
+`deployed_infrastructure` narrative section pointing callers to
+`GET /api/v0/repositories/{repo_id}/deployed-infrastructure` /
+`trace_repo_to_infrastructure`. Under `evidence_detail=handles`, the bounded
+`deployed_infrastructure` handles remain preserved without firing a redundant
+truncation error.
+
 The dossiers keep only a 50-row `api_surface` preview; page the full ordered set through the endpoint route above (`limit` default 50 max 100, `offset` default 0, `next_offset` absent when complete) and the MCP `list_service_api_endpoints` tool. Downstream lists render to the read bound; page the keyset-ordered set past the dossier read bound through the downstream-consumers route (`limit` default 50 max 100, `after_repository`+`after_repo_id` cursor, absent `next_cursor` ends the walk; the walk itself is a bounded scan and the list reports `lower_bound` true only when a bound fired) and the MCP `list_service_downstream_consumers` tool. See [Context Evidence Budget](context-evidence-budget.md).
 
 The story's `result_limits` carries three downstream numbers and a bound flag.

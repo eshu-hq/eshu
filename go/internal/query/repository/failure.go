@@ -53,6 +53,7 @@ const (
 	repositoryStoryCICDEvidenceFailedMessage        = "repository story ci/cd evidence read failed"
 	repositoryStoryTargetDocumentationFailedMessage = "repository story target documentation read failed"
 	repositoryStoryTargetSupportFailedMessage       = "repository story target support read failed"
+	repositoryStoryDeployedInfraFailedMessage       = "repository story deployed infrastructure read failed"
 
 	repositoryStatsCoverageFailedMessage = "repository stats content coverage read failed"
 

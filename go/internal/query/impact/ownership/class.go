@@ -47,6 +47,9 @@ const (
 	// ClassTerraformStateResource is admitted when a TerraformResource whose
 	// repo_id is granted MATCHES_STATE it.
 	ClassTerraformStateResource
+	// ClassDNSRecord is admitted when its owning_repo_id is granted or when its
+	// ROUTES_TO/IN_ZONE CloudResource target has a granted owner.
+	ClassDNSRecord
 )
 
 // repoOwnedLabels are the labels whose writers set a durable repo_id. A
@@ -90,6 +93,8 @@ func ClassOf(labels []string) Class {
 		return ClassCloudResource
 	case has("TerraformStateResource"):
 		return ClassTerraformStateResource
+	case has("DNSRecord"):
+		return ClassDNSRecord
 	}
 	return ClassUngranted
 }
@@ -104,6 +109,8 @@ func classMetricLabel(class Class) string {
 		return "CloudResource"
 	case ClassTerraformStateResource:
 		return "TerraformStateResource"
+	case ClassDNSRecord:
+		return "DNSRecord"
 	default:
 		return "other"
 	}

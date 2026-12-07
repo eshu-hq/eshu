@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/eshu-hq/eshu/go/internal/query/impact/reverse"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -130,8 +131,31 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
+	if resourceInvestigationAnchorLabel(selected) == "DNSRecord" {
+		workloads, incomingPaths, outgoingPaths, dnsMeta, dnsTargets, prov, err := h.loadDNSResourceInvestigation(
+			r.Context(), req, selected, access,
+		)
+		if err != nil {
+			if tracing.WriteGraphReadError(w, r, err, resourceInvestigationCapability) {
+				return
+			}
+			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceInvestigationSectionsFailedMessage)
+			return
+		}
+		resp := resourceInvestigationResponse(req, resolution, selected, workloads, incomingPaths, outgoingPaths, false)
+		attachInvestigationReverseExtras(resp, dnsMeta, dnsTargets, prov)
+		querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
+			h.profile(),
+			resourceInvestigationCapability,
+			querycontract.TruthBasisHybrid,
+			"resolved from bounded DNS record and reverse infrastructure provenance traversal",
+		))
+		return
+	}
+
 	workloads, workloadsTruncated, incomingPaths, incomingTruncated, outgoingPaths, outgoingTruncated, err := h.loadResourceInvestigationSections(
-		r.Context(), req, selected, querycontract.RepositoryAccessFilterFromContext(r.Context()),
+		r.Context(), req, selected, access,
 	)
 	if err != nil {
 		if tracing.WriteGraphReadError(w, r, err, resourceInvestigationCapability) {
@@ -143,6 +167,8 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 
 	truncated := workloadsTruncated || incomingTruncated || outgoingTruncated
 	resp := resourceInvestigationResponse(req, resolution, selected, workloads, incomingPaths, outgoingPaths, truncated)
+	prov := reverse.BuildProvenanceFromInvestigation(selected.RepoID, workloads, incomingPaths, outgoingPaths, access)
+	attachInvestigationReverseExtras(resp, nil, nil, prov)
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		resourceInvestigationCapability,
@@ -251,7 +277,7 @@ func (r ResourceInvestigationRequest) selector() string {
 
 func normalizeResourceInvestigationType(value string) string {
 	switch strings.ToLower(strings.TrimSpace(value)) {
-	case "queue", "database", "db", "cloud_resource", "cloud", "k8s", "k8s_resource", "kubernetes", "terraform", "terraform_resource", "module", "terraform_module":
+	case "queue", "database", "db", "cloud_resource", "cloud", "dns", "dns_record", "k8s", "k8s_resource", "kubernetes", "terraform", "terraform_resource", "module", "terraform_module":
 		return strings.ToLower(strings.TrimSpace(value))
 	default:
 		return ""

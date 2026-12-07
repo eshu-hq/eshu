@@ -63,9 +63,9 @@ are listed in `nonCountingReducerRetryFailureClasses`
 
 | Correlation | Starts when | Starts again when another source changes | Code |
 |---|---|---|---|
-| `aws_cloud_image_materialization` | A new snapshot holding aws_resource | None found | `projector/cloud/aws/image/materialization_intents.go` |
+| `aws_cloud_image_materialization` | A new snapshot holding aws_resource (including `aws_ecs_task` container digests and `lambda_function_uses_image` `aws_relationship` facts) | None found across scopes. Same-scope node-readiness defer (`aws_resource_materialization:<scope>` `GraphProjectionPhaseCanonicalNodesCommitted`) and target `:ContainerImage` existence check | `projector/cloud/aws/image/materialization_intents.go`<br>`reducer/awscloud/aws_cloud_image_materialization.go` |
 | `aws_cloud_runtime_drift` | A new snapshot holding aws_resource | Maintenance re-open after ingest, when the fingerprint row is missing, the logic version moved, the `aws_resource` fingerprint differs, or the run was never audited or last audited more than 24 hours ago. With the producer-activation consumer enabled (off by default), a new Terraform state snapshot also re-opens runs whose resource ARNs match (event E5) | `projector/cloud/aws/runtime/drift/reducer_intent.go`<br>`storage/postgres/backfill/aws_drift_reopen_sql.go`<br>`go/cmd/reducer/producer_activation_wiring.go` |
-| `aws_relationship_materialization` | A new snapshot holding aws_relationship | None found. Same-scope node-readiness defer | `projector/cloud/aws/relationship/materialization_intents.go`<br>`reducer/aws_relationship_instance_node_readiness.go` |
+| `aws_relationship_materialization` | A new snapshot holding aws_relationship | None found for re-opening completed runs. Resolves cross-scope sibling targets sharing `(account_id, region)` via `CrossScopeTargets` (`awscloud.RelationshipTargetStore`) and defers without spending a retry attempt (`aws_relationship_target_not_ready`) while a sibling scope generation is pending or waiting to commit canonical `CloudResource` nodes, alongside same-scope node-readiness defers (`aws_relationship_nodes_not_ready`, `aws_relationship_ec2_instance_nodes_not_ready`) | `projector/cloud/aws/relationship/materialization_intents.go`<br>`reducer/aws_relationship_materialization.go`<br>`reducer/aws_relationship_instance_node_readiness.go`<br>`reducer/crossscope/readiness_wait.go`<br>`go/cmd/reducer/cross_scope_readiness_wiring.go` |
 | `aws_resource_materialization` | A new snapshot holding aws_resource | None found. Its finish re-opens `code_value_flow_refresh`. Retried by the queue while cloud admission retracts | `projector/cloud/aws/resource/materialization_intents.go`<br>`storage/postgres/value_flow_refresh_ack.go` |
 | `azure_relationship_materialization` | A new snapshot holding azure_cloud_relationship | None found | `projector/cloud/azure/relationship_materialization_intents.go` |
 | `azure_resource_materialization` | A new snapshot holding azure_cloud_resource | None found. Retried by the queue while cloud admission retracts | `projector/cloud/azure/resource_materialization_intents.go` |
@@ -103,5 +103,12 @@ are listed in `nonCountingReducerRetryFailureClasses`
   (`reducer/cloudasset/cloud_asset_resolution.go`), and nothing queues it. No
   cloud collector repository sets the payload field that would route a record
   to it.
-- Whether cross-service AWS relationships span scopes in production. The join
-  index is per snapshot and cross-scope endpoints are refused.
+- Bounded cross-scope AWS relationship target resolution across active sibling
+  scopes sharing `(account_id, region)` shipped in `#12221` via
+  `CrossScopeTargets` (`awscloud.RelationshipTargetStore` wired in
+  `go/cmd/reducer/cross_scope_readiness_wiring.go`) and commit-first wait
+  (`reducer/aws_relationship_instance_node_readiness.go`,
+  `reducer/crossscope/readiness_wait.go`); no automatic producer-completion
+  re-open path exists yet if a sibling updates later without waiting, and
+  cross-account or cross-region AWS relationship targets remain outside the
+  join key.

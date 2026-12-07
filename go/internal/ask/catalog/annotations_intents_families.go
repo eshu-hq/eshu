@@ -65,8 +65,8 @@ var toolFamilyTable = []toolFamily{
 	},
 	{
 		"repository-overview",
-		[]string{"get_repo_story", "get_repo_summary", "get_repo_context", "get_repository_stats", "get_repository_coverage"},
-		"answers \"what does this repo do\" in one call; summary, context, stats, and coverage are narrower slices",
+		[]string{"get_repo_story", "get_repo_summary", "get_repo_context", "get_repository_stats", "get_repository_coverage", "trace_repo_to_infrastructure"},
+		"answers \"what does this repo do\" in one call; summary, context, stats, coverage, and deployed-infrastructure trace are narrower slices",
 	},
 	{
 		"ecosystem-overview",

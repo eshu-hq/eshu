@@ -62,6 +62,7 @@ func TestClassOfPrecedenceAndDenyByDefault(t *testing.T) {
 		"SqlTable":                     ClassRepoOwned,
 		"CloudResource":                ClassCloudResource,
 		"TerraformStateResource":       ClassTerraformStateResource,
+		"DNSRecord":                    ClassDNSRecord,
 		"Platform":                     ClassUngranted,
 		"CidrBlock":                    ClassUngranted,
 		"SecretsIAMSecretMetadataPath": ClassUngranted,

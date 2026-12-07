@@ -88,7 +88,7 @@ func TestHandleHTTPMessage_ToolsList(t *testing.T) {
 	if !ok {
 		t.Fatal("missing tools array")
 	}
-	assertMCPToolCount(t, tools, 180)
+	assertMCPToolCount(t, tools, 181)
 }
 
 func TestHandleHTTPMessage_Ping(t *testing.T) {

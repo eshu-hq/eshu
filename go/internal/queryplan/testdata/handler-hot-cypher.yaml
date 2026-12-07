@@ -571,9 +571,9 @@ entries:
     domain: impact
     backend: nornicdb_neo4j
     query_kind: cypher
-    source: {file: go/internal/query/impact/resource_investigation_selector.go, symbol: ResourceInvestigationSelectorLabelCypher, source_sha256: a2609463e1b9b166ef1b9a5daa22379ddfa3085627b5f9dfca0ed3d8f8631738}
+    source: {file: go/internal/query/impact/resource_investigation_selector.go, symbol: ResourceInvestigationSelectorLabelCypher, source_sha256: b9bf19aa49bc6e8fa762f725039f56ed72a85d6087a3dfc020a17dfdbcf968ef}
     query_fragment: 'MATCH (n:%s)'
-    cypher_sha256: e1571599b061dd20f0da95321eab1807b19b07a7e29ffe62ee3c271ab460f5d5
+    cypher_sha256: ca67f95483b07ab45e61969dae4deccecdbb3eff07ba21ae1950dc4f0f29d73c
     required_anchors: [{label: CloudResource, property: resource_id}]
     required_schema: [cloud_resource_resource_id]
     required_limits: [$limit]
@@ -603,9 +603,9 @@ entries:
     domain: impact
     backend: nornicdb_neo4j
     query_kind: cypher
-    source: {file: go/internal/query/impact/resource_investigation_reads.go, symbol: ResourceInvestigationInstanceWorkloadsCypher, source_sha256: f897ac780c13f7bff7d730c2885bc52b870c291e10dc3ec67ed72ab00d621070}
+    source: {file: go/internal/query/impact/resource_investigation_reads.go, symbol: ResourceInvestigationInstanceWorkloadsCypher, source_sha256: a16a8dc2e1bbee4f3b4f4b5833234e6081a92c3e0f1764617a93846a1bb564b7}
     query_fragment: 'MATCH (instance:WorkloadInstance)-[:INSTANCE_OF]->(workload:Workload)'
-    cypher_sha256: 2463d998139bb2f60b10bdac64b62cc655d1e67d5ad9862c450ef317f6ae557e
+    cypher_sha256: a9fc243681fa94ab35722fb301d3613418001d839a496e42e02aef3e89ce98be
     required_anchors: [{label: WorkloadInstance, property: id}]
     required_schema: [workload_instance_id]
     plan: *indexed_plan

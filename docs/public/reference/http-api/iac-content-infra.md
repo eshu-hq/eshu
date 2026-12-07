@@ -763,15 +763,15 @@ depth and limit caps, with coverage and truncation fields in the response.
 For `depth>1`, the handler runs at most one direct and one deeper traversal per
 direction instead of one graph query per relationship family.
 
-Supported first-slice handles include workload and service IDs/names, workload
-instances, repositories, cloud resources, Terraform resources/data
-sources/modules, Kubernetes resources, and graph file paths.
+Supported first-slice handles include workload/service IDs, workload
+instances, repositories, cloud resources, DNS records (`:DNSRecord`, see
+[Deployment trace and influence](deployment-trace-and-influence.md#dns-records-and-reverse-provenance)),
+Terraform resources/data sources/modules, Kubernetes resources, and file paths.
 
 `/impact/resource-investigation` accepts `query` or `resource_id`, optional
-`resource_type`, `environment`, `max_depth`, and `limit`. `resource_id` may be
-the canonical graph resource id, provider resource id, or cloud ARN returned by
-`/infra/resources/search`. `max_depth` defaults to 4 and caps at 8; `limit`
-defaults to 25 and caps at 100.
+`resource_type` (including `dns` / `dns_record`), `environment`, `max_depth`, and
+`limit`. `resource_id` may be the graph id, DNS UID/FQDN, provider resource id,
+or cloud ARN. `max_depth` defaults to 4 and caps at 8; `limit` defaults to 25 and caps at 100.
 
 Resolution checks exact resource properties first. A `query` uses bounded
 substring matching only when the exact phase returns no candidates;

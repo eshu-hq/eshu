@@ -140,6 +140,9 @@ func TestTraceResourceToCodeAnchorsResolvedLabel(t *testing.T) {
 				return map[string]any{"label": "CloudResource", "id": "resource:queue", "name": "queue", "labels": []any{"CloudResource"}}, nil
 			},
 			RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+				if !strings.Contains(cypher, "MATCH path =") {
+					return nil, nil
+				}
 				traversalCypher = cypher
 				return []map[string]any{
 					{"repo_id": "repo-a", "repo_name": "api", "depth": int64(1), "rels": []any{

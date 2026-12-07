@@ -348,7 +348,7 @@ func TestDirectCallRefusesEmptyPathSegmentRows(t *testing.T) {
 			t.Errorf("%s: error = %q, want it to contain %q", row.tool, err, want)
 		}
 	}
-	if checked != 5 {
-		t.Errorf("checked %d direct-dispatch rows, want the 5 path-id tools", checked)
+	if checked != 6 {
+		t.Errorf("checked %d direct-dispatch rows, want the 6 path-id tools", checked)
 	}
 }

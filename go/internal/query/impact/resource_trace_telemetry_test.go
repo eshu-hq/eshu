@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -55,6 +56,9 @@ func TestTraceResourceToCodeTraversalSpanCarriesStageAttributes(t *testing.T) {
 				return map[string]any{"label": "CloudResource", "id": "resource:queue", "name": "queue", "labels": []any{"CloudResource"}}, nil
 			},
 			RunFn: func(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+				if !strings.Contains(cypher, "MATCH path =") {
+					return nil, nil
+				}
 				traversalCalls++
 				gotCypher = cypher
 				if got, want := params["limit"], 11; got != want {

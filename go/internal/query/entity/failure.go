@@ -29,6 +29,7 @@ const (
 	serviceStoryEnrichmentFailedMessage          = "service story enrichment failed"
 	serviceStoryCICDEvidenceFailedMessage        = "service story ci/cd evidence load failed"
 	serviceStorySupplyChainFailedMessage         = "service story supply chain evidence enrichment failed"
+	serviceStoryDeployedInfraFailedMessage       = "service story deployed infrastructure read failed"
 	serviceAPISurfaceEndpointsQueryFailedMessage = "service API surface endpoints query failed"
 	serviceDownstreamConsumersQueryFailedMessage = "service downstream consumers query failed"
 )

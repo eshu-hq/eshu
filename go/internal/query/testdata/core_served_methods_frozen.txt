@@ -114,6 +114,7 @@ GET /api/v0/repositories/{repo_id}/branches
 GET /api/v0/repositories/{repo_id}/content
 GET /api/v0/repositories/{repo_id}/context
 GET /api/v0/repositories/{repo_id}/coverage
+GET /api/v0/repositories/{repo_id}/deployed-infrastructure
 GET /api/v0/repositories/{repo_id}/freshness
 GET /api/v0/repositories/{repo_id}/stats
 GET /api/v0/repositories/{repo_id}/story

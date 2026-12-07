@@ -8649,6 +8649,10 @@
         {
           "tool": "list_service_downstream_consumers",
           "kind": "mcp"
+        },
+        {
+          "tool": "trace_repo_to_infrastructure",
+          "kind": "mcp"
         }
       ],
       "profiles": {

@@ -8,9 +8,17 @@ source_coverage:
       - {symbol: "runResourceInvestigationSelectorFanout", count: 1, source_sha256: 92bc66b6d5f47253a604cb592ae4747273716c0e8272363354a7804c9f20b024, entry_ids: [QP-RESOURCE-INVESTIGATION-SELECTOR]}
   - file: impact/resource_investigation_reads.go
     calls:
-      - {symbol: "(*Handler).ResourceInvestigationInstanceWorkloads", count: 1, source_sha256: 7939e3c2d92d21ea6ebdd792fab084628d3157a00c0138f776431b25cb7e8ffc, entry_ids: [QP-RESOURCE-INVESTIGATION-INSTANCE-WORKLOADS]}
+      - {symbol: "(*Handler).ResourceInvestigationInstanceWorkloads", count: 1, source_sha256: 4acdff31d913b0c8998d7dfea950cca492618e431918a4f15f40d01fa1f89d67, entry_ids: [QP-RESOURCE-INVESTIGATION-INSTANCE-WORKLOADS]}
       - {symbol: "(*Handler).ResourceInvestigationRepoPaths", count: 1, source_sha256: 64187a07f37da9e4ec8bad8dd3512612e5218a42fac83f68c551c14250d8c751, entry_ids: [QP-RESOURCE-INVESTIGATION-REPO-PATHS]}
-      - {symbol: "(*Handler).ResourceInvestigationWorkloads", count: 1, source_sha256: 2056d9235925f50018befedd82fbf5e1d9a0ca15a996a8f40e298897c643327e, entry_ids: [QP-RESOURCE-INVESTIGATION-WORKLOADS]}
+      - {symbol: "(*Handler).ResourceInvestigationWorkloads", count: 1, source_sha256: 07339e05eb06dfec5cdcca7432d591d159ee246a9521bfde394934ea0eff26ef, entry_ids: [QP-RESOURCE-INVESTIGATION-WORKLOADS]}
+      - {symbol: "(*Handler).runTraceToCodePathQuery", count: 1, non_hot: {class: keyed_support, source_sha256: b39ed2bff93bbd5122e5d24c7e05e7c279a31861c38ed62c01f89a885569f2e4, key_bound: single_key, max_results: 201}}
+  - file: impact/reverse/dns.go
+    calls:
+      - {symbol: "LookupDNSCandidates", count: 1, non_hot: {class: keyed_support, source_sha256: b544f97b9d413c1b401ce9a515296bc2dbfd81a55562b434b108c85ca605148c, key_bound: single_key, max_results: 32}}
+      - {symbol: "ResolveDNSMetadataAndTargets", count: 1, non_hot: {class: keyed_support, source_sha256: 01c9ae08b4fb87a383f6e25e24907ac5d4e9079aa041d516fc6eacd72e8bf4f2, key_bound: single_key, max_results: 200}}
+  - file: impact/reverse/provenance.go
+    calls:
+      - {symbol: "LoadReverseProvenance", count: 2, non_hot: {class: keyed_support, source_sha256: 23a0661e521b7ced26bc13936b9fe71893b688d3f7f28af1fa0811e669255b1a, key_bound: bounded_key_batch, max_keys: 200, max_results: 400}}
   - file: impact/trace_deployment_controllers.go
     calls:
       - symbol: "countWorkloadsDefinedByRepo"
@@ -265,7 +273,7 @@ source_coverage:
       - {symbol: "(*InfraHandler).relationshipVerbTiles", count: 1, source_sha256: 594369a3bf0dfd685853cec025547e41cf1b7929f913b208021bba627a3e3376, entry_ids: [QP-RELATIONSHIPS-CATALOG-COUNT]}
   - file: repository/handler.go
     calls:
-      - {symbol: "(*Handler).getRepositoryStory", count: 1, non_hot: {class: keyed_support, source_sha256: d7ee5be6186d124981c9eb6e900ad820bf2a3b40f35185fb09a42d6fde399334, key_bound: single_key, max_results: 1}}
+      - {symbol: "(*Handler).getRepositoryStory", count: 1, non_hot: {class: keyed_support, source_sha256: 13063329fa126171184d693ad666069c49738fcbd7545c96950a3a2c63256988, key_bound: single_key, max_results: 1}}
       - symbol: "(*Handler).listRepositories"
         count: 1
         non_hot:
@@ -415,6 +423,12 @@ source_coverage:
   - file: supply/chain/kubernetes_runtime_probe_fair.go
     calls:
       - {symbol: "queryKubernetesRuntimeCandidates", count: 1, source_sha256: 6f3266e915bce3687c6862beffedce5e9b23fc69876d5aeb5b34d42177ac009d, entry_ids: [QP-SUPPLY-CHAIN-KUBERNETES-RUNTIME]}
+  - file: repository/deployed/infra/handler.go
+    calls:
+      - {symbol: "(*Handler).GetRepositoryDeployedInfrastructure", count: 1, non_hot: {class: keyed_support, source_sha256: b7d16d1923e38ff9d685e4e3bf146a9a0607a4a11bce2c004e089a44f4c5817a, key_bound: single_key, max_results: 1}}
+  - file: repository/deployed/infra/store.go
+    calls:
+      - {symbol: "collectDeployedInfrastructure", count: 2, non_hot: {class: keyed_support, source_sha256: 19491367d9729bc135e74066672830a87487cf9df190e68cb20e835418281b7c, key_bound: single_key, max_results: 2001}}
   # NOTE (eshu-hq/eshu#11697): the delta-union graph call moved with the
   # checker extraction into go/apilib (DeltaUnionCompletenessChecker),
   # outside ../query discovery scope; no core callsite remains here.

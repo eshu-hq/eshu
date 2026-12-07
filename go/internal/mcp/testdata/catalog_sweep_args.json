@@ -937,6 +937,15 @@
         }
       }
     ],
+    "trace_repo_to_infrastructure": [
+      {
+        "label": "default",
+        "arguments": {
+          "repo_id": "$REPO",
+          "limit": 10
+        }
+      }
+    ],
     "list_cloud_runtime_drift_findings": [
       {
         "label": "default",

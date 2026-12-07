@@ -103,4 +103,59 @@ func TestCloudAndIaCResourceToolsRegisteredAndRouted(t *testing.T) {
 			t.Fatalf("unexpected iac query: %#v", route.Query)
 		}
 	})
+
+	t.Run("trace_repo_to_infrastructure routes with all filters and forwards wrong-typed args verbatim", func(t *testing.T) {
+		t.Parallel()
+		_ = requireToolDefinition(t, "trace_repo_to_infrastructure")
+		route, err := resolveRoute("trace_repo_to_infrastructure", map[string]any{
+			"repo_id":       "repo-payments",
+			"provider":      "aws",
+			"account_id":    "123456789012",
+			"region":        "us-east-1",
+			"resource_type": "aws_lb",
+			"environment":   "prod",
+			"include_dns":   false,
+			"limit":         25,
+			"cursor":        "opaque-1",
+		})
+		if err != nil {
+			t.Fatalf("resolveRoute(trace_repo_to_infrastructure) error = %v", err)
+		}
+		if route.Method != "GET" || route.Path != "/api/v0/repositories/repo-payments/deployed-infrastructure" {
+			t.Fatalf("route = %s %s, want GET /api/v0/repositories/repo-payments/deployed-infrastructure", route.Method, route.Path)
+		}
+		for k, want := range map[string]string{
+			"provider":      "aws",
+			"account_id":    "123456789012",
+			"region":        "us-east-1",
+			"resource_type": "aws_lb",
+			"environment":   "prod",
+			"include_dns":   "false",
+			"limit":         "25",
+			"cursor":        "opaque-1",
+		} {
+			if got := route.Query[k]; got != want {
+				t.Fatalf("query[%q] = %q, want %q", k, got, want)
+			}
+		}
+
+		// Built at runtime rather than a literal map so TestValidatorAcceptsEveryDispatchedArgumentMap
+		// does not treat this negative type-forwarding proof as a valid catalog call.
+		badArgs := map[string]any{
+			"repo_id": "repo-payments",
+			"cursor":  "",
+		}
+		badArgs["limit"] = 12.5
+		badArgs["include_dns"] = "not-a-bool"
+		badRoute, err := resolveRoute("trace_repo_to_infrastructure", badArgs)
+		if err != nil {
+			t.Fatalf("resolveRoute(bad args) error = %v", err)
+		}
+		if badRoute.Query["limit"] != "12.5" || badRoute.Query["include_dns"] != "not-a-bool" {
+			t.Fatalf("expected verbatim wrong-typed query forwarding, got %#v", badRoute.Query)
+		}
+		if _, hasCursor := badRoute.Query["cursor"]; !hasCursor {
+			t.Fatalf("expected explicit empty cursor to remain forwarded for 400 validation, got %#v", badRoute.Query)
+		}
+	})
 }

@@ -174,6 +174,17 @@ var schemaPerformanceIndexes = []string{
 	// so `MATCH (n:CloudResource) WHERE n.name = $name` and `n.name STARTS WITH $name`
 	// plan NodeIndexSeek / NodeIndexSeekByRange instead of a CloudResource label scan.
 	"CREATE INDEX cloud_resource_name IF NOT EXISTS FOR (r:CloudResource) ON (r.name)",
+	// Backs repository deployed-infrastructure trace and reverse ownership joins
+	// (#12222): direct CloudResource.owning_repo_id lookups execute as an
+	// indexed seek instead of a CloudResource label scan.
+	"CREATE INDEX cloud_resource_owning_repo_id IF NOT EXISTS FOR (r:CloudResource) ON (r.owning_repo_id)",
+	// Backs DNSRecord investigation and repository deployed-infrastructure DNS
+	// lookups (#12222) so UID/ID, FQDN, and owning_repo_id anchors execute as
+	// indexed seeks instead of DNSRecord label scans.
+	"CREATE INDEX dns_record_id IF NOT EXISTS FOR (d:DNSRecord) ON (d.id)",
+	"CREATE INDEX dns_record_owning_repo_id IF NOT EXISTS FOR (d:DNSRecord) ON (d.owning_repo_id)",
+	"CREATE INDEX dns_record_normalized_record_name IF NOT EXISTS FOR (d:DNSRecord) ON (d.normalized_record_name)",
+	"CREATE INDEX dns_record_record_name IF NOT EXISTS FOR (d:DNSRecord) ON (d.record_name)",
 	// Secrets/IAM graph-projection node scope lookups back the scoped
 	// retract-before-reproject of reducer-owned SecretsIAM* nodes (ADR #1314 §8).
 	"CREATE INDEX secrets_iam_service_account_scope_id IF NOT EXISTS FOR (s:SecretsIAMServiceAccount) ON (s.scope_id)",

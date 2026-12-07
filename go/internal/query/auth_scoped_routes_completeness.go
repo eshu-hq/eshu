@@ -177,6 +177,7 @@ var scopedTokenAdvertisedRoutes = map[string]scopedRouteClass{
 	"GET /api/v0/repositories/language-inventory":                                   scopedRouteGrantBound,
 	"GET /api/v0/repositories/{repo_id}/context":                                    scopedRouteGrantBound,
 	"GET /api/v0/repositories/{repo_id}/coverage":                                   scopedRouteGrantBound,
+	"GET /api/v0/repositories/{repo_id}/deployed-infrastructure":                    scopedRouteGrantBound,
 	"GET /api/v0/repositories/{repo_id}/freshness":                                  scopedRouteGrantBound,
 	"GET /api/v0/repositories/{repo_id}/stats":                                      scopedRouteGrantBound,
 	"GET /api/v0/repositories/{repo_id}/story":                                      scopedRouteGrantBound,

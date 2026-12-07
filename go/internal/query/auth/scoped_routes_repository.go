@@ -86,3 +86,9 @@ func scopedRepositoryCoverageRoute(path string) bool {
 func scopedRepositoryTreeRoute(path string) bool {
 	return scopedRepositorySingleResourceRoute(path, "/tree")
 }
+
+// scopedRepositoryDeployedInfrastructureRoute reports whether the request targets
+// GET /api/v0/repositories/{repo_id}/deployed-infrastructure (#12222).
+func scopedRepositoryDeployedInfrastructureRoute(path string) bool {
+	return scopedRepositorySingleResourceRoute(path, "/deployed-infrastructure")
+}

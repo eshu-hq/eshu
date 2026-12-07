@@ -24,7 +24,7 @@ const (
 	// additions to allInfraLabels and the resource-investigation selector
 	// labels, and the CrossplaneClaim/#5478 removal from both, once this file
 	// lands on main.
-	handlerQueryplanSafeVariantFamilySHA256       = "d32126cfd6a92e880774042a6d6ebecbcc46d94f019f7075cb7af93caca4d1c6"
+	handlerQueryplanSafeVariantFamilySHA256       = "b9e21d8a6b1350bac0d2249a8b7b51dc59715e2454e523f31e1a8893375e39f1"
 	cloudResourcePageQueryplanFamilySHA256        = "b889ab41aab08cd5aea478ae22f6b5c5b558043ff8f49e98fad21c51a97c8236"
 	entityNameSearchQueryplanVariantFamilySHA256  = "4d4f47c1555b8a42caa91d20a5971902fc19b6ef65d3c77440f9be5df4333ef5"
 	entityNameSearchQueryplanBuilderSourceSHA256  = "2f4738bd6dd5067e7a97d8ac0968941c99412da5f75d4060f59ca9ca9af0fc03"
@@ -34,7 +34,11 @@ const (
 	// drops one label from the default/queue/database shapes, each spanning
 	// access(2) x environment(2) x phase(2) = 8 combinations, for 3 x 8 = 24
 	// fewer variants.
-	resourceSelectorQueryplanExpectedVariantCount = 312
+	// resourceSelectorQueryplanExpectedVariantCount increased by 32 (#12222):
+	// adding DNSRecord to resourceInvestigationDefaultLabels adds 24 variants
+	// across default/queue/database (3 x 8 combinations) plus 8 variants for the
+	// dedicated dns_record resource_type selector shape (total = 344).
+	resourceSelectorQueryplanExpectedVariantCount = 344
 )
 
 func TestHandlerQueryplanProductionVariantFamiliesStayExplicit(t *testing.T) {
@@ -377,6 +381,7 @@ func resourceSelectorQueryplanVariants() map[string]string {
 		{name: "k8s", resourceType: "k8s"},
 		{name: "terraform", resourceType: "terraform"},
 		{name: "module", resourceType: "module"},
+		{name: "dns_record", resourceType: "dns_record"},
 	}
 	phases := []struct {
 		phase      string

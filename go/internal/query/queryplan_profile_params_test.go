@@ -242,6 +242,7 @@ func queryplanProfileParams() map[string]any {
 		"languages":                    []string{"go", "Go"},
 		"limit":                        10,
 		"name":                         "proof",
+		"normalized_selector":          "proof",
 		"offset":                       0,
 		"package":                      "proof-package",
 		"package_id":                   "proof-package",

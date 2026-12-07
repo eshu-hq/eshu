@@ -277,7 +277,7 @@ const Rest = `
       "post": {
         "tags": ["impact"],
         "summary": "Investigate resource",
-        "description": "Resolves a queue, database, cloud resource, Terraform resource, or Kubernetes object into a bounded investigation packet with ambiguity metadata, workload users, repository provenance paths, source handles, limitations, and recommended next calls. Scoped tokens receive the same shape; resolved candidates, dependent workloads, and repository-provenance paths outside the caller's grant are withheld. Unknown body fields are rejected.",
+        "description": "Resolves a queue, database, cloud resource, DNS record (by UID or normalized record_name/FQDN traversing ROUTES_TO/IN_ZONE to underlying CloudResource targets), Terraform resource, or Kubernetes object into a bounded investigation packet with ambiguity metadata, DNS metadata/targets, structured provisioning_repo, build_repo, and consuming_workloads provenance, workload users, repository provenance paths, source handles, limitations, and recommended next calls. Scoped tokens receive the same shape; resolved candidates, dependent workloads, and repository-provenance paths outside the caller's grant are withheld. Unknown body fields are rejected.",
         "operationId": "investigateResource",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -293,9 +293,9 @@ const Rest = `
                   {"required": ["resource_id"]}
                 ],
                 "properties": {
-                  "query": {"type": "string", "description": "Resource name, kind, queue, database, or cloud identifier to resolve"},
-                  "resource_id": {"type": "string", "description": "Canonical graph resource id, provider resource id, or cloud ARN when already known"},
-                  "resource_type": {"type": "string", "enum": ["queue", "database", "cloud_resource", "k8s_resource", "terraform_resource", "terraform_module"]},
+                  "query": {"type": "string", "description": "Resource name, kind, queue, database, DNS record name/FQDN, or cloud identifier to resolve"},
+                  "resource_id": {"type": "string", "description": "Canonical graph resource id, DNS record uid, provider resource id, or cloud ARN when already known"},
+                  "resource_type": {"type": "string", "enum": ["queue", "database", "cloud_resource", "dns_record", "k8s_resource", "terraform_resource", "terraform_module"]},
                   "environment": {"type": "string"},
                   "max_depth": {"type": "integer", "default": 4, "minimum": 1, "maximum": 8},
                   "limit": {"type": "integer", "default": 25, "minimum": 1, "maximum": 100}
@@ -331,6 +331,11 @@ const Rest = `
                     "max_depth": {"type": "integer", "description": "Applied traversal depth bound echoed by resourceInvestigationResponse."},
                     "truncated": {"type": "boolean", "description": "True when any contributing read was truncated."},
                     "environment": {"type": "string", "description": "Environment filter echoed from the request; present only when the caller supplied one."},
+                    "dns_metadata": {"type": "object", "additionalProperties": true, "description": "Exact DNSRecord metadata when the resolved target is a DNSRecord (uid, record_name, normalized_record_name, record_type, hosted_zone_id, hosted_zone_name, targets, alias_target_dns_name, and granted owning_repo_id)."},
+                    "dns_targets": {"type": "array", "description": "Granted CloudResource targets linked from a resolved DNSRecord via ROUTES_TO or IN_ZONE.", "items": {"type": "object", "description": "One linked CloudResource target with edge_type.", "additionalProperties": true}},
+                    "provisioning_repo": {"type": "object", "additionalProperties": true, "description": "Structured IaC provisioning repository attribution (exact via APPLIED_AS <- MATCHES_STATE/TRACKS_STATE/owning_repo_id, ambiguous when >1 distinct granted repos match, or unresolved)."},
+                    "build_repo": {"type": "object", "additionalProperties": true, "description": "Structured container image build repository attribution (exact via RUNS_IMAGE -> BUILT_FROM, ambiguous when >1 distinct granted repos match, or unresolved)."},
+                    "consuming_workloads": {"type": "array", "description": "Granted consuming workloads linked via WorkloadInstance USES CloudResource.", "items": {"type": "object", "description": "One granted consuming workload handle.", "additionalProperties": true}},
                     "source_backend": {"type": "string", "description": "Source backend behind the response; always graph.", "enum": ["graph"]}
                   }
                 }
@@ -347,7 +352,7 @@ const Rest = `
       "post": {
         "tags": ["impact"],
         "summary": "Trace resource to code",
-        "description": "Traces a resource back to its source code repositories. The walk is bounded: max_depth defaults to 8 and is clamped to 1-20, and at most 200 rows are returned. Scoped tokens receive the same shape filtered to their grant (#5167): the terminal repository must be granted; every interior node must be owned (a Repository by id; a Workload, WorkloadInstance, TerraformResource, TerraformModule, KubernetesWorkload, Function, SqlTable, or ShellCommand by repo_id; a WorkloadInstance also through DEPLOYMENT_SOURCE to a granted repository; a CloudResource through USES from a granted WorkloadInstance; a TerraformStateResource through MATCHES_STATE from a granted TerraformResource); any other node class is ungranted, and a path crossing an ungranted node is dropped whole. A start given by name resolves to the first node carrying that id or name that the grant owns (in id order among up to 32 matches), so another tenant's same-named node cannot hide the caller's own. An ungranted start renders exactly like an unknown one, and an empty grant returns no paths without a graph read. truncated is computed from the raw row count before the filter, so a scoped page can hold fewer than limit paths with truncated true; it is also true when the page held more checked nodes than the per-request ownership budget (4500 distinct statement-checked keys per request, whatever the grant size), because unchecked nodes are treated as ungranted. The 403 remains for browser sessions refused by policy. Unknown body fields are rejected.",
+        "description": "Traces a resource (including :DNSRecord targets resolved by UID or normalized record_name/FQDN across ROUTES_TO/IN_ZONE to underlying CloudResources, returning 409 ambiguous if multiple granted DNS records match) back to its provisioning, build, and consuming repositories. The walk is bounded: max_depth defaults to 8 and is clamped to 1-20, and at most 200 rows are returned. Scoped tokens receive the same shape filtered to their grant (#5167): the terminal repository must be granted; every interior node must be owned (a Repository by id; a Workload, WorkloadInstance, TerraformResource, TerraformModule, KubernetesWorkload, Function, SqlTable, or ShellCommand by repo_id; a WorkloadInstance also through DEPLOYMENT_SOURCE to a granted repository; a CloudResource through USES from a granted WorkloadInstance; a TerraformStateResource through MATCHES_STATE from a granted TerraformResource; a DNSRecord through owning_repo_id or its ROUTES_TO/IN_ZONE target CloudResource); any other node class is ungranted, and a path crossing an ungranted node is dropped whole. A start given by name resolves to the first node carrying that id or name that the grant owns (in id order among up to 32 matches), so another tenant's same-named node cannot hide the caller's own. An ungranted start renders exactly like an unknown one, and an empty grant returns no paths without a graph read. truncated is computed from the raw row count before the filter, so a scoped page can hold fewer than limit paths with truncated true; it is also true when the page held more checked nodes than the per-request ownership budget (4500 distinct statement-checked keys per request, whatever the grant size), because unchecked nodes are treated as ungranted. The 403 remains for browser sessions refused by policy. Unknown body fields are rejected.",
         "operationId": "traceResourceToCode",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -359,7 +364,7 @@ const Rest = `
                 "additionalProperties": false,
                 "required": ["start"],
                 "properties": {
-                  "start": {"type": "string", "description": "Starting entity ID"},
+                  "start": {"type": "string", "description": "Starting entity ID or DNS record name"},
                   "environment": {"type": "string"},
                   "max_depth": {"type": "integer", "default": 8, "minimum": 1, "maximum": 20},
                   "limit": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200}
@@ -385,7 +390,12 @@ const Rest = `
                     "count": {"type": "integer", "description": "Number of terminal repository paths emitted by traceResourceToCode."},
                     "limit": {"type": "integer", "description": "Applied row bound echoed by traceResourceToCode."},
                     "truncated": {"type": "boolean", "description": "True when the raw row count exceeded the limit (computed before the grant filter) or the ownership budget was exceeded."},
-                    "environment": {"type": "string", "description": "Environment filter echoed from the request; present only when the caller supplied one."}
+                    "environment": {"type": "string", "description": "Environment filter echoed from the request; present only when the caller supplied one."},
+                    "dns_metadata": {"type": "object", "additionalProperties": true, "description": "Exact DNSRecord metadata when start resolved to a DNSRecord."},
+                    "dns_targets": {"type": "array", "description": "Granted CloudResource targets linked from a resolved DNSRecord via ROUTES_TO or IN_ZONE.", "items": {"type": "object", "description": "One linked CloudResource target with edge_type.", "additionalProperties": true}},
+                    "provisioning_repo": {"type": "object", "additionalProperties": true, "description": "Structured IaC provisioning repository attribution (exact via APPLIED_AS <- MATCHES_STATE/TRACKS_STATE/owning_repo_id, ambiguous when >1 distinct granted repos match, or unresolved)."},
+                    "build_repo": {"type": "object", "additionalProperties": true, "description": "Structured container image build repository attribution (exact via RUNS_IMAGE -> BUILT_FROM, ambiguous when >1 distinct granted repos match, or unresolved)."},
+                    "consuming_workloads": {"type": "array", "description": "Granted consuming workloads linked via WorkloadInstance USES CloudResource.", "items": {"type": "object", "description": "One granted consuming workload handle.", "additionalProperties": true}}
                   }
                 }
               }
@@ -393,6 +403,7 @@ const Rest = `
           },
           "400": {"$ref": "#/components/responses/BadRequest"},
           "403": {"$ref": "#/components/responses/Forbidden"},
+          "409": {"$ref": "#/components/responses/Conflict"},
           "500": {"$ref": "#/components/responses/InternalError"},
           "501": {"$ref": "#/components/responses/NotImplemented"}
         }
