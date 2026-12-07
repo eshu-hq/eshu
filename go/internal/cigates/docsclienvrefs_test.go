@@ -156,9 +156,14 @@ func TestCheckDocsCLIEnvRefsStepDecoded(t *testing.T) {
 		{name: "step env checker knobs", workflow: afterRun(docsCLIStepEnvKnobs), wantErr: true},
 		{name: "step env checker knob lowercase key", workflow: afterRun("        env: {eshu_docs_cli_env_docs_root: /tmp/empty}\n"), wantErr: true},
 		{name: "step env checker knob unicode-escaped key", workflow: afterRun("        env: {\"ESHU_DOCS_CLI_ENV_\\u0044OCS_ROOT\": /tmp/empty}\n"), wantErr: true},
+		{name: "step env BASH_ENV", workflow: afterRun("        env: {BASH_ENV: /tmp/prelude.sh}\n"), wantErr: true},
+		{name: "step env bash_env lowercase", workflow: afterRun("        env: {bash_env: /tmp/prelude.sh}\n"), wantErr: true},
+		{name: "job env BASH_ENV", workflow: afterJobName("    env: {BASH_ENV: /tmp/prelude.sh}\n"), wantErr: true},
+		{name: "workflow env BASH_ENV", workflow: atRoot(docsCLIWorkflowClean, "env: {BASH_ENV: /tmp/prelude.sh}\n"), wantErr: true},
+		{name: "step env PATH", workflow: afterRun("        env: {PATH: /tmp/bin:/usr/bin:/bin}\n"), wantErr: true},
 		{name: "job env checker knobs", workflow: afterJobName("    env:\n      ESHU_DOCS_CLI_ENV_DOCS_ROOT: /tmp/empty\n      ESHU_DOCS_CLI_ENV_MIN_ATTRIBUTED_SEGMENTS: '0'\n      ESHU_DOCS_CLI_ENV_PINNED_SKIPPED_LINES: '0'\n"), wantErr: true},
 		{name: "workflow env checker knobs", workflow: atRoot(docsCLIWorkflowClean, "env:\n  ESHU_DOCS_CLI_ENV_DOCS_ROOT: /tmp/empty\n  ESHU_DOCS_CLI_ENV_MIN_ATTRIBUTED_SEGMENTS: '0'\n  ESHU_DOCS_CLI_ENV_PINNED_SKIPPED_LINES: '0'\n"), wantErr: true},
-		{name: "unrelated env keys pass", workflow: afterRun("        env: {SOME_OTHER_FLAG: '1'}\n")},
+		{name: "step env unrelated key still banned", workflow: afterRun("        env: {SOME_OTHER_FLAG: '1'}\n"), wantErr: true},
 		{name: "unrelated workflow and job env pass", workflow: func() string {
 			wf := atRoot(docsCLIWorkflowClean, "env: {CGO_CFLAGS: '-O2 -g -std=gnu17'}\n")
 			return strings.Replace(wf, docsCLIJobName, docsCLIJobName+"    env: {GOTOOLCHAIN: local, GOCACHE: /tmp/eshu-ci/go-build, GOMODCACHE: /tmp/eshu-ci/go-mod}\n", 1)

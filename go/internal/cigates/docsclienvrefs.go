@@ -64,6 +64,25 @@ var docsCLIEnvRefsEnvKnobs = []string{
 	"ESHU_DOCS_CLI_ENV_MIN_ATTRIBUTED_SEGMENTS",
 }
 
+// docsCLIEnvRefsShellShapingKeys is every environment key that shapes the
+// shell GitHub runs the gate step under, rather than the gate script's own
+// inputs. A step-, job-, or workflow-level `env:` naming any of them no-ops
+// the gate while the registry claims a blocking runner: BASH_ENV (and ENV,
+// its sh counterpart) names a file the shell sources before the run command,
+// PATH can resolve `bash` or a tool the script calls to a stand-in, and
+// LD_PRELOAD/LD_LIBRARY_PATH/SHELLOPTS/BASHOPTS alter the process the
+// script runs in. Comparison is case-insensitive on the decoded key, matching
+// how every other key in this check is compared.
+var docsCLIEnvRefsShellShapingKeys = []string{
+	"BASH_ENV",
+	"ENV",
+	"PATH",
+	"LD_PRELOAD",
+	"LD_LIBRARY_PATH",
+	"SHELLOPTS",
+	"BASHOPTS",
+}
+
 // decodedEntry is one key/value pair of a decoded YAML mapping. Keys are the
 // parser-decoded scalars, so every spelling that decodes to the same key —
 // quoted, unicode-escaped, folded, or the explicit `? key` form — arrives as
@@ -89,7 +108,8 @@ type decodedEntry struct {
 //     value anyway: a root no-op template has no legitimate use here and
 //     becomes live the moment the job pin is edited away.
 //  2. No workflow-level `env` key names a checker knob
-//     (docsCLIEnvRefsEnvKnobs, or the docsCLIEnvRefsEnvPrefix namespace).
+//     (docsCLIEnvRefsEnvKnobs, or the docsCLIEnvRefsEnvPrefix namespace)
+//     or a shell-shaping key (docsCLIEnvRefsShellShapingKeys).
 //  3. jobs.gate has no continue-on-error key (any value — key presence is
 //     the violation, matching the "no such key" registry claim).
 //  4. jobs.gate has exactly one `if` key, decoding to the plan selector.
@@ -97,13 +117,14 @@ type decodedEntry struct {
 //     docsCLIEnvRefsJobShell, so no workflow-level default can take
 //     effect: a shell default replaces the template for every step, so a
 //     missing pin or any other value neuters the gate.
-//  6. No jobs.gate `env` key names a checker knob.
+//  6. No jobs.gate `env` key names a checker knob or a shell-shaping key.
 //  7. jobs.gate.steps holds exactly one step whose single run value is the
 //     gate command, named docsCLIEnvRefsStepName, with no continue-on-error
 //     key, no `if` key, no `shell` key (any value — key presence is
 //     the violation: a step-level shell template such as 'true {0}'
-//     exits 0 without running the gate command), and no `env` key naming
-//     a checker knob.
+//     exits 0 without running the gate command), and no `env` key at all:
+//     the step needs none today, so any step-level `env` — a checker knob,
+//     a shell-shaping key like BASH_ENV, or anything else — is rejected.
 //
 // Key comparison is case-insensitive because GitHub treats workflow keys
 // case-insensitively. Merge keys (<<) are expanded before inspection so an
@@ -264,7 +285,7 @@ func checkDocsCLIEnvRefsStep(repoRoot string, reg *Registry) []error {
 			"a step-level shell template replaces the runner for that step and can no-op "+
 			"the gate (e.g. 'true {0}' exits 0) while the registry claims a blocking runner")...)
 	}
-	errs = append(errs, docsCLIEnvRefsEnvErrors(step.entries, "the gate step", fail)...)
+	errs = append(errs, docsCLIEnvRefsStepEnvErrors(step.entries, fail)...)
 	return errs
 }
 
@@ -295,7 +316,8 @@ func decodedDefaultsShells(entries []decodedEntry) []string {
 
 // docsCLIEnvRefsEnvErrors rejects every decoded `env` key in entries that
 // names a checker knob (docsCLIEnvRefsEnvKnobs or the
-// docsCLIEnvRefsEnvPrefix namespace), compared case-insensitively on the
+// docsCLIEnvRefsEnvPrefix namespace) or a shell-shaping key
+// (docsCLIEnvRefsShellShapingKeys), compared case-insensitively on the
 // decoded key so quoted and unicode-escaped spellings cannot slip past.
 // Scope names the workflow level in the error. Unrelated env keys pass: the
 // committed workflow legitimately sets CGO_CFLAGS at the root and
@@ -308,16 +330,57 @@ func docsCLIEnvRefsEnvErrors(entries []decodedEntry, scope string, fail func(str
 			continue
 		}
 		for _, entry := range envEntries {
-			if !docsCLIEnvRefsIsEnvKnob(entry.key) {
-				continue
+			switch {
+			case docsCLIEnvRefsIsEnvKnob(entry.key):
+				errs = append(errs, fail("%s env must not set %s: "+
+					"the gate script reads it to choose what the checker scans or runs, so it can "+
+					"make the gate check nothing and exit 0 while the registry claims a blocking runner",
+					scope, entry.key)...)
+			case docsCLIEnvRefsIsShellShapingKey(entry.key):
+				errs = append(errs, fail("%s env must not set %s: "+
+					"it shapes the shell the gate step runs under (sourced prelude, hijacked "+
+					"PATH, preloaded library, or option set), so it can "+
+					"make the gate check nothing and exit 0 while the registry claims a blocking runner",
+					scope, entry.key)...)
 			}
-			errs = append(errs, fail("%s env must not set %s: "+
-				"the gate script reads it to choose what the checker scans or runs, so it can "+
-				"make the gate check nothing and exit 0 while the registry claims a blocking runner",
-				scope, entry.key)...)
 		}
 	}
 	return errs
+}
+
+// docsCLIEnvRefsStepEnvErrors rejects ANY decoded `env` key on the gate
+// step. The step needs no environment of its own today — the committed
+// workflow carries none on it — so there is no legitimate key to allowlist,
+// and any step-level `env` (a checker knob, a shell-shaping key like
+// BASH_ENV, or anything else) is a neutering until proven otherwise.
+func docsCLIEnvRefsStepEnvErrors(entries []decodedEntry, fail func(string, ...any) []error) []error {
+	var errs []error
+	for _, envNode := range decodedValues(entries, "env") {
+		envEntries, err := decodedMapping(envNode)
+		if err != nil {
+			continue
+		}
+		for _, entry := range envEntries {
+			errs = append(errs, fail("the gate step must not set env %s: "+
+				"the step needs no environment, so any step-level env key can "+
+				"no-op the gate (a BASH_ENV prelude, a checker knob, or a stand-in "+
+				"binary on PATH) while the registry claims a blocking runner",
+				entry.key)...)
+		}
+	}
+	return errs
+}
+
+// docsCLIEnvRefsIsShellShapingKey reports whether a decoded env key shapes
+// the shell the gate step runs under, by exact case-insensitive match.
+func docsCLIEnvRefsIsShellShapingKey(key string) bool {
+	key = strings.TrimSpace(key)
+	for _, shaping := range docsCLIEnvRefsShellShapingKeys {
+		if strings.EqualFold(key, shaping) {
+			return true
+		}
+	}
+	return false
 }
 
 // docsCLIEnvRefsIsEnvKnob reports whether a decoded env key names the gate
