@@ -89,8 +89,10 @@ constraint never declares a dependency:
 - Limit: the file body (`content` fact) keeps the whole file, credentials
   included, until the content-store policy (#8812) covers this parser. The
   `requirements*.txt` path has the same limit.
-- Limit: a non-registry constraint row still reaches the readiness
-  unsupported-source gap check, which does not read the flag.
+- URL/VCS/path rows count as unsupported evidence EXCEPT rows flagged
+  `central_version_declaration` (pip constraints files, NuGet central pins),
+  which declare versions centrally and never count toward the gap: the
+  readiness unsupported-source gap check excludes flagged rows.
 
 ## Requirements rows and userinfo
 

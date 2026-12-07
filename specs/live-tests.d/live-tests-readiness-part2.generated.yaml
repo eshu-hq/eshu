@@ -94,6 +94,11 @@ tests:
     class: postgres_ci
     reason: "#8824 disposable PostgreSQL proof that central version pins (NuGet PackageVersion rows flagged central_version_declaration) add no package.consumption evidence on either readiness arm, so a pin-only repository reads evidence_incomplete and not ready_zero_findings, while a real reference next to a pin still counts; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
     runner: live-postgres-readiness
+  - file: go/internal/query/supply/chain/impact/readiness_constraints_pin_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9073 disposable PostgreSQL proof that pip constraints rows flagged central_version_declaration (url/vcs/path rows, #8821) never surface as dependency_source unsupported targets, so a constraints-only repository reads no gap, while an unflagged url row still does; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/readiness_container_identity_live_test.go
     tag: ~
     class: postgres_ci
