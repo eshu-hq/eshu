@@ -15,6 +15,14 @@
       "TestAdvisoryCatalogRollupUnanalyzedPlanAndParityLive"
     ]
   },
+  "go/internal/query/advisory_evidence_package_kind_live_test.go": {
+    "group": "disposable_query",
+    "package": "github.com/eshu-hq/eshu/go/internal/query",
+    "tests": [
+      "TestAdvisoryEvidencePackageLegsCoverNonAffectedPackageKindsLive",
+      "TestAdvisoryEvidencePackageLegsProbeFiveKindIndexesLive"
+    ]
+  },
   "go/internal/query/cloud_resource_extended_summary_origin_live_test.go": {
     "group": "disposable_query",
     "package": "github.com/eshu-hq/eshu/go/internal/query",

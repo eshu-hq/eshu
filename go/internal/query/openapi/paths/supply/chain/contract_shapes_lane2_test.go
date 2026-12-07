@@ -4,6 +4,7 @@
 package chain
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -428,4 +429,61 @@ func TestContractShapesLane2Supply(t *testing.T) {
 
 		lane2RequireNoBareObjects(t, schema, "reconciliations")
 	})
+}
+
+// TestSupplyChainFragmentsOmitGLADSource pins the #10737 GLAD source removal
+// on the three supply-chain fragments changed by this branch: no description
+// in AdvisoryEvidence, ImpactAggregate, or impactFindings may name the
+// removed GLAD source, while the remaining advisory sources stay advertised.
+func TestSupplyChainFragmentsOmitGLADSource(t *testing.T) {
+	t.Parallel()
+
+	fragments := []struct {
+		raw   string
+		where string
+	}{
+		{AdvisoryEvidence, "AdvisoryEvidence"},
+		{ImpactAggregate, "ImpactAggregate"},
+		{impactFindings, "impactFindings"},
+	}
+	for _, tc := range fragments {
+		t.Run(tc.where, func(t *testing.T) {
+			t.Parallel()
+
+			doc := lane2Fragment(t, tc.raw, tc.where)
+			var descs []string
+			var walk func(node any)
+			walk = func(node any) {
+				switch v := node.(type) {
+				case map[string]any:
+					for key, val := range v {
+						if key == "description" {
+							if s, ok := val.(string); ok {
+								descs = append(descs, s)
+							}
+						} else {
+							walk(val)
+						}
+					}
+				case []any:
+					for _, item := range v {
+						walk(item)
+					}
+				}
+			}
+			walk(doc)
+			if len(descs) == 0 {
+				t.Fatalf("%s: no descriptions found", tc.where)
+			}
+			joined := strings.Join(descs, "\n")
+			if strings.Contains(strings.ToLower(joined), "glad") {
+				t.Errorf("%s still names the removed GLAD source:\n%s", tc.where, joined)
+			}
+			for _, want := range []string{"GHSA", "OSV"} {
+				if !strings.Contains(joined, want) {
+					t.Errorf("%s lost remaining advisory source %q", tc.where, want)
+				}
+			}
+		})
+	}
 }

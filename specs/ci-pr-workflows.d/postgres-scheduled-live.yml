@@ -24,6 +24,7 @@ workflows:
   - go/internal/query/admin/replay_retry_fence_live_test.go
   - go/internal/query/admin/replay_superseded_live_test.go
   - go/internal/query/advisory_catalog_rollup_unanalyzed_plan_live_test.go
+  - go/internal/query/advisory_evidence_package_kind_live_test.go
   - go/internal/query/cloud_inventory_appsync_attributes.go
   - go/internal/query/cloud_resource_explain_helpers_test.go
   - go/internal/query/cloud_resource_extended_summary_origin_live_test.go
