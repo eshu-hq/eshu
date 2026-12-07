@@ -79,13 +79,13 @@ func TestRouteCarriesEveryContentBodyKey(t *testing.T) {
 			args: routecontract.Arguments{
 				"subject":  map[string]any{"kind": "repo"},
 				"question": "what is the auth flow?",
-				"handles":  []any{map[string]any{"kind": "file", "repo_id": "repo-1"}},
+				"handles":  []any{map[string]any{"kind": "file", "repo_id": "repo-1", "confidence": float64(0.75)}},
 				"limit":    float64(5),
 			},
 			want: map[string]any{
 				"subject":  map[string]any{"kind": "repo"},
 				"question": "what is the auth flow?",
-				"handles":  []any{map[string]any{"kind": "file", "repo_id": "repo-1"}},
+				"handles":  []any{map[string]any{"kind": "file", "repo_id": "repo-1", "confidence": float64(0.75)}},
 				"limit":    5,
 			},
 		},

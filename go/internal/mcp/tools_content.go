@@ -83,7 +83,8 @@ func contentTools() []ToolDefinition {
 						"description": "Evidence handles returned by story, investigation, search, or drilldown tools.",
 						"maxItems":    500,
 						"items": map[string]any{
-							"type": "object",
+							"type":                 "object",
+							"additionalProperties": false,
 							"properties": map[string]any{
 								"kind": map[string]any{
 									"type":        "string",
@@ -117,6 +118,12 @@ func contentTools() []ToolDefinition {
 								"end_line": map[string]any{
 									"type":        "integer",
 									"description": "Optional ending line for file citations.",
+								},
+								"confidence": map[string]any{
+									"type":        "number",
+									"minimum":     0,
+									"maximum":     1,
+									"description": "Optional caller-supplied confidence carried through onto the hydrated citation.",
 								},
 							},
 						},

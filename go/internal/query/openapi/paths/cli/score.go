@@ -27,7 +27,7 @@ const Score = `
                   "run_id": {"type": "string"},
                   "eshu_commit": {"type": "string"},
                   "prompts": {"type": "array", "description": "Captured prompt evidence rows scored by answerquality.Score. Owner: answerquality.PromptResult via the scoreEvidence handler. The key is optional: absent prompts score as an empty set with 200.",
-                    "items": {"type": "object", "description": "One captured prompt result: identity plus per-surface answers, decoded by the scoreEvidence handler into answerquality.PromptResult.",
+                    "items": {"type": "object", "additionalProperties": false, "description": "One captured prompt result: identity plus per-surface answers, decoded by the scoreEvidence handler into answerquality.PromptResult.",
                       "properties": {
                         "id": {"type": "string", "description": "Prompt id scored by answerquality.Score. Owner: answerquality.PromptResult."},
                         "family": {"type": "string", "description": "Prompt family scored by answerquality.Score. Owner: answerquality.PromptResult."},
@@ -37,7 +37,7 @@ const Score = `
                         "required_next_calls": {"type": "array", "description": "Follow-up calls the prompt requires, per answerquality.PromptResult, when known.", "items": {"type": "string"}},
                         "acceptable_limitations": {"type": "array", "description": "Limitations the prompt tolerates, per answerquality.PromptResult, when known.", "items": {"type": "string"}},
                         "results": {"type": "array", "description": "One captured answer per surface, scored by answerquality.Score. Owner: answerquality.SurfaceResult.",
-                          "items": {"type": "object", "description": "One captured answer from a surface, scored by answerquality.Score. Owner: answerquality.SurfaceResult.",
+                          "items": {"type": "object", "additionalProperties": false, "description": "One captured answer from a surface, scored by answerquality.Score. Owner: answerquality.SurfaceResult.",
                             "properties": {
                               "surface": {"type": "string", "description": "Surface the answer was captured from, scored by answerquality.Score. Owner: answerquality.SurfaceResult."},
                               "useful": {"type": "boolean", "description": "Whether the captured answer was useful, per answerquality.Score. Owner: answerquality.SurfaceResult."},

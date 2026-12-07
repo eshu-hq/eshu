@@ -29,23 +29,23 @@ const Capture = `
                   "params": {"type": "object", "additionalProperties": true, "description": "Query/body parameters as issued (including any parsed out of the target query string); every sensitive-named key is removed by the reportbundle redaction walk, so keys are the caller-issued parameter names. Owner: reportbundle.CaptureInput.Params."},
                   "profile": {"type": "string", "description": "Query profile in effect at capture time, when known. Owner: reportbundle.CaptureInput.Profile."},
                   "reporter_note": {"type": "string", "description": "Reporter-supplied note describing what they expected (commonly a pasted curl); scanned by Capture, never pre-redacted by callers. Owner: reportbundle.CaptureInput.ReporterNote."},
-                  "envelope": {"type": "object", "description": "Query response envelope the capture reads the answer from: data carries the rows, truth the envelope, error the failure. Owner: querycontract.ResponseEnvelope via reportbundle.CaptureInput.Envelope.",
+                  "envelope": {"type": "object", "additionalProperties": false, "description": "Query response envelope the capture reads the answer from: data carries the rows, truth the envelope, error the failure. Owner: querycontract.ResponseEnvelope via reportbundle.CaptureInput.Envelope.",
                     "properties": {
                       "data": {"type": "object", "additionalProperties": true, "description": "Response data the capture redacts and digests; keys are the captured route's data keys. Owner: querycontract.ResponseEnvelope.Data."},
-                      "truth": {"type": "object", "description": "Truth envelope returned by the captured query, stored verbatim by reportbundle.Capture. Owner: querycontract.TruthEnvelope.",
+                      "truth": {"type": "object", "additionalProperties": false, "description": "Truth envelope returned by the captured query, stored verbatim by reportbundle.Capture. Owner: querycontract.TruthEnvelope.",
                         "properties": {
                           "level": {"type": "string", "description": "Truth level stored by reportbundle.Capture. Owner: querycontract.TruthEnvelope."},
                           "capability": {"type": "string", "description": "Capability the truth was resolved under, per reportbundle.Capture. Owner: querycontract.TruthEnvelope."},
                           "profile": {"type": "string", "description": "Query profile the truth was resolved under, per reportbundle.Capture. Owner: querycontract.TruthEnvelope."},
                           "basis": {"type": "string", "description": "Truth basis stored by reportbundle.Capture. Owner: querycontract.TruthEnvelope."},
                           "backend": {"type": "string", "description": "Graph backend stored by reportbundle.Capture, when set. Owner: querycontract.TruthEnvelope."},
-                          "freshness": {"type": "object", "description": "Freshness state stored by reportbundle.Capture. Owner: querycontract.TruthFreshness.",
+                          "freshness": {"type": "object", "additionalProperties": false, "description": "Freshness state stored by reportbundle.Capture. Owner: querycontract.TruthFreshness.",
                             "properties": {
                               "state": {"type": "string", "description": "Freshness state stored by reportbundle.Capture. Owner: querycontract.TruthFreshness."},
                               "observed_at": {"type": "string", "description": "Freshness observation instant stored by reportbundle.Capture, when known. Owner: querycontract.TruthFreshness."},
                               "detail": {"type": "string", "description": "Freshness detail stored by reportbundle.Capture, when known. Owner: querycontract.TruthFreshness."},
                               "cause": {"type": "string", "description": "Closed freshness cause stored by reportbundle.Capture, when known. Owner: querycontract.TruthFreshness."},
-                              "next_check": {"type": "object", "description": "Bounded follow-up call that drills into the cause, stored by reportbundle.Capture. Owner: querycontract.FreshnessNextCheck.",
+                              "next_check": {"type": "object", "additionalProperties": false, "description": "Bounded follow-up call that drills into the cause, stored by reportbundle.Capture. Owner: querycontract.FreshnessNextCheck.",
                                 "properties": {
                                   "tool": {"type": "string", "description": "MCP tool to call for the next check, per reportbundle.Capture. Owner: querycontract.FreshnessNextCheck."},
                                   "route": {"type": "string", "description": "HTTP route to call for the next check, per reportbundle.Capture. Owner: querycontract.FreshnessNextCheck."},
@@ -56,7 +56,7 @@ const Capture = `
                           "reason": {"type": "string", "description": "Human-readable truth reason stored by reportbundle.Capture, when set. Owner: querycontract.TruthEnvelope."},
                           "truncated": {"type": "boolean", "description": "Envelope-level truncation marker stored by reportbundle.Capture, when set. Owner: querycontract.TruthEnvelope."},
                           "omissions": {"type": "array", "description": "Sections withheld or reduced under the selection, per reportbundle.Capture. Owner: querycontract.TruthOmission.",
-                            "items": {"type": "object", "description": "One withheld or reduced section, per reportbundle.Capture. Owner: querycontract.TruthOmission.",
+                            "items": {"type": "object", "additionalProperties": false, "description": "One withheld or reduced section, per reportbundle.Capture. Owner: querycontract.TruthOmission.",
                               "properties": {
                                 "section": {"type": "string", "description": "Section withheld or reduced, per reportbundle.Capture. Owner: querycontract.TruthOmission."},
                                 "detail": {"type": "string", "description": "How the section was reduced, per reportbundle.Capture. Owner: querycontract.TruthOmission."},
@@ -64,13 +64,13 @@ const Capture = `
                               }}}
                         },
                         "required": ["level", "freshness"]},
-                      "error": {"type": "object", "description": "Error envelope returned by the captured query when the call failed, stored verbatim by reportbundle.Capture. Owner: querycontract.ErrorEnvelope.",
+                      "error": {"type": "object", "additionalProperties": false, "description": "Error envelope returned by the captured query when the call failed, stored verbatim by reportbundle.Capture. Owner: querycontract.ErrorEnvelope.",
                         "properties": {
                           "code": {"type": "string", "description": "Stable machine-readable error code stored by reportbundle.Capture. Owner: querycontract.ErrorEnvelope."},
                           "message": {"type": "string", "description": "Error message stored by reportbundle.Capture. Owner: querycontract.ErrorEnvelope."},
                           "capability": {"type": "string", "description": "Capability the error was raised under, per reportbundle.Capture, when set. Owner: querycontract.ErrorEnvelope."},
                           "correlation_id": {"type": "string", "description": "Correlation id stored by reportbundle.Capture, when set. Owner: querycontract.ErrorEnvelope."},
-                          "profiles": {"type": "object", "description": "Active and required query profiles stored by reportbundle.Capture, when set. Owner: querycontract.ErrorProfiles.",
+                          "profiles": {"type": "object", "additionalProperties": false, "description": "Active and required query profiles stored by reportbundle.Capture, when set. Owner: querycontract.ErrorProfiles.",
                             "properties": {
                               "current": {"type": "string", "description": "Query profile active when the error was raised. Owner: querycontract.ErrorProfiles."},
                               "required": {"type": "string", "description": "Minimum query profile the capability requires. Owner: querycontract.ErrorProfiles."}
@@ -82,7 +82,7 @@ const Capture = `
                     "required": ["data", "truth", "error"]},
                   "truncated": {"type": "boolean", "description": "Observed read-model truncation flag found in the response data (for example AnswerPacket.Truncated), supplied by the caller since truncation is not part of the envelope contract itself. Owner: reportbundle.CaptureInput.Truncated."},
                   "citations": {"type": "array", "description": "Share-safe citation references resolved for the captured response. Owner: reportbundle.CitationRef via reportbundle.CaptureInput.Citations.",
-                    "items": {"type": "object", "description": "One share-safe citation reference: the evidence handle fields plus resolved citation_id, content_hash, and commit_sha; excerpt bytes never ride here. Owner: reportbundle.CitationRef.",
+                    "items": {"type": "object", "additionalProperties": false, "description": "One share-safe citation reference: the evidence handle fields plus resolved citation_id, content_hash, and commit_sha; excerpt bytes never ride here. Owner: reportbundle.CitationRef.",
                       "properties": {
                         "kind": {"type": "string", "description": "Evidence handle kind stored by reportbundle.Capture. Owner: reportbundle.CitationRef."},
                         "repo_id": {"type": "string", "description": "Handle repository id stored by reportbundle.Capture, when known. Owner: reportbundle.CitationRef."},
@@ -98,7 +98,7 @@ const Capture = `
                         "commit_sha": {"type": "string", "description": "Commit sha stored by reportbundle.Capture, when known. Owner: reportbundle.CitationRef."}
                       }}},
                   "fact_refs": {"type": "array", "description": "Durable fact envelope references the caller hydrated, when known; never carry payload bytes. Owner: reportbundle.FactRef via reportbundle.CaptureInput.FactRefs.",
-                    "items": {"type": "object", "description": "One durable fact envelope reference, mirroring the field names ifa.renderFact uses. Owner: reportbundle.FactRef.",
+                    "items": {"type": "object", "additionalProperties": false, "description": "One durable fact envelope reference, mirroring the field names ifa.renderFact uses. Owner: reportbundle.FactRef.",
                       "properties": {
                         "fact_id": {"type": "string", "description": "Fact id supplied by the caller. Owner: reportbundle.FactRef."},
                         "stable_fact_key": {"type": "string", "description": "Stable fact key supplied by the caller. Owner: reportbundle.FactRef."},
@@ -110,7 +110,7 @@ const Capture = `
                   "fact_refs_reason": {"type": "string", "description": "Why fact refs are unavailable, supplied by the caller when known; otherwise Capture records the default reason. Owner: reportbundle.CaptureInput.FactRefsReason."},
                   "include_payloads": {"type": "boolean", "description": "Flips the bundle redaction profile to private triage and attaches payload excerpts and facts verbatim; every other section stays redacted and re-validated. Owner: reportbundle.CaptureInput.IncludePayloads."},
                   "payload_excerpts": {"type": "array", "description": "Raw citation excerpts carried only under --include-payloads. Owner: reportbundle.CitationExcerpt via reportbundle.CaptureInput.PayloadExcerpts.",
-                    "items": {"type": "object", "description": "One citation reference paired with its raw excerpt bytes; only ever inside the private-triage payload attachment. Owner: reportbundle.CitationExcerpt.",
+                    "items": {"type": "object", "additionalProperties": false, "description": "One citation reference paired with its raw excerpt bytes; only ever inside the private-triage payload attachment. Owner: reportbundle.CitationExcerpt.",
                       "properties": {
                         "kind": {"type": "string", "description": "Evidence handle kind stored by reportbundle.Capture. Owner: reportbundle.CitationRef."},
                         "repo_id": {"type": "string", "description": "Handle repository id stored by reportbundle.Capture, when known. Owner: reportbundle.CitationRef."},
@@ -128,7 +128,7 @@ const Capture = `
                       },
                       "required": ["excerpt"]}},
                   "payload_facts": {"type": "array", "description": "Raw fact envelopes carried only under --include-payloads. Owner: facts.Envelope via reportbundle.CaptureInput.PayloadFacts.",
-                    "items": {"type": "object", "description": "One durable fact envelope; the struct carries no json tags so the wire keys are the Go field names. Owner: facts.Envelope.",
+                    "items": {"type": "object", "additionalProperties": false, "description": "One durable fact envelope; the struct carries no json tags so the wire keys are the Go field names. Owner: facts.Envelope.",
                       "properties": {
                         "FactID": {"type": "string", "description": "Fact id supplied by the caller. Owner: facts.Envelope."},
                         "ScopeID": {"type": "string", "description": "Scope id supplied by the caller. Owner: facts.Envelope."},
@@ -142,7 +142,7 @@ const Capture = `
                         "ObservedAt": {"type": "string", "format": "date-time", "description": "Observation instant supplied by the caller. Owner: facts.Envelope."},
                         "Payload": {"type": "object", "additionalProperties": true, "description": "Fact payload keyed by payload field name, supplied by the caller. Owner: facts.Envelope."},
                         "IsTombstone": {"type": "boolean", "description": "Whether the envelope tombstones the fact, supplied by the caller. Owner: facts.Envelope."},
-                        "SourceRef": {"type": "object", "description": "Source reference supplied by the caller; the struct carries no json tags so the wire keys are the Go field names. Owner: facts.Ref.",
+                        "SourceRef": {"type": "object", "additionalProperties": false, "description": "Source reference supplied by the caller; the struct carries no json tags so the wire keys are the Go field names. Owner: facts.Ref.",
                           "properties": {
                             "SourceSystem": {"type": "string", "description": "Source system supplied by the caller. Owner: facts.Ref."},
                             "ScopeID": {"type": "string", "description": "Scope id supplied by the caller. Owner: facts.Ref."},

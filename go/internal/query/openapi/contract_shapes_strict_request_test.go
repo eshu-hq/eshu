@@ -11,172 +11,123 @@ import (
 	"testing"
 )
 
-// TestStrictRequestSchemasClosed pins the closed field set for request
-// bodies whose handlers strict-decode through querycontract.ReadJSON (or
-// the identical apilib/local optional decoders) (#11766 review): an unknown
-// field answers 400 naming the field and trailing data answers 400, so the
-// request schema must declare additionalProperties:false or the spec
-// advertises bodies the handler rejects. Coverage is every strict family:
-// admin, auth-admin and local totp/api-token mutations, impact (including
-// pre-change), compare, iac dead, and the remainder probed in review round
-// 2 (ask, local-identity/setup/browser-session, aws+cloud runtime-drift,
-// code/*, content/*, ecosystem/entities/evidence, iac
-// management/import-plan/unmanaged, infra, investigation-workflows,
-// query-playbooks, relationships, replatforming, search/semantic,
-// terraform config-state-drift, visualizations) — each handler traced to
-// querycontract.ReadJSON into a struct (or an identical local
-// DisallowUnknownFields decoder). TestStrictRequestSchemaCompleteness
-// below sweeps the whole spec so no open request schema can remain
-// silently: every object request schema is closed here or allowlisted
-// there with its non-strict decoder cited.
-// strictRequestRoutes lists every route whose handler strict-decodes its
-// request body through querycontract.ReadJSON (or an identical local
-// DisallowUnknownFields decoder). TestStrictRequestSchemasClosed pins the
-// closed top-level field set and TestStrictRequestNestedObjectsClosed walks
-// the nested objects below; keep both in lockstep with the handlers.
-var strictRequestRoutes = []struct{ method, path string }{
-	// Owner: query/admin (handler.go, facts.go, replay.go, reopen.go,
-	// generations.go, deadletters.go, inputinvalid.go,
-	// changedsincepoisonedlinks.go, retire_unclaimed.go, reindex.go),
-	// admin/acknowledgement, admin/retirement, and the apilib admin
-	// proof reads behind the collector-failure queries.
-	{"post", "/api/v0/admin/backfill"},
-	{"post", "/api/v0/admin/changed-since/poisoned-links/query"},
-	{"post", "/api/v0/admin/collector-failures/acknowledge"},
-	{"post", "/api/v0/admin/collector-failures/acknowledgements/query"},
-	{"post", "/api/v0/admin/collector-failures/query"},
-	{"post", "/api/v0/admin/dead-letter"},
-	{"post", "/api/v0/admin/dead-letters/query"},
-	{"post", "/api/v0/admin/decisions/query"},
-	{"post", "/api/v0/admin/input-invalid-facts/query"},
-	{"post", "/api/v0/admin/recover-generations"},
-	{"post", "/api/v0/admin/refinalize"},
-	{"post", "/api/v0/admin/reindex"},
-	{"post", "/api/v0/admin/reopen"},
-	{"post", "/api/v0/admin/replay"},
-	{"post", "/api/v0/admin/replay-events/query"},
-	{"post", "/api/v0/admin/repository-retirements"},
-	{"post", "/api/v0/admin/skip"},
-	{"post", "/api/v0/admin/work-items/query"},
-	{"post", "/api/v0/admin/workflow-retire-unclaimed"},
-	// Owner: query/admin/identity, query/admin/provider/config, and
-	// query sign-in-policy mutations.
-	{"post", "/api/v0/auth/admin/idp-group-mappings"},
-	{"post", "/api/v0/auth/admin/provider-configs"},
-	{"post", "/api/v0/auth/admin/provider-configs/{provider_config_id}"},
-	{"post", "/api/v0/auth/admin/provider-configs/{provider_config_id}/revert"},
-	{"post", "/api/v0/auth/admin/role-assignments"},
-	{"post", "/api/v0/auth/admin/role-assignments/revoke"},
-	{"patch", "/api/v0/auth/admin/sign-in-policy"},
-	// Owner: query/local (api_tokens.go, totp.go).
-	{"post", "/api/v0/auth/local/api-tokens"},
-	{"post", "/api/v0/auth/local/api-tokens/{token_id}/revoke"},
-	{"post", "/api/v0/auth/local/api-tokens/{token_id}/rotate"},
-	{"post", "/api/v0/auth/local/mfa/totp/begin"},
-	{"post", "/api/v0/auth/local/mfa/totp/confirm"},
-	// Owner: query/impact.
-	{"post", "/api/v0/impact/blast-radius"},
-	{"post", "/api/v0/impact/change-surface"},
-	{"post", "/api/v0/impact/change-surface/investigate"},
-	{"post", "/api/v0/impact/contracts"},
-	{"post", "/api/v0/impact/deployment-config-influence"},
-	{"post", "/api/v0/impact/developer-change-plan"},
-	{"post", "/api/v0/impact/entity-map"},
-	{"post", "/api/v0/impact/explain-dependency-path"},
-	{"post", "/api/v0/impact/pre-change"},
-	{"post", "/api/v0/impact/resource-investigation"},
-	{"post", "/api/v0/impact/trace-deployment-chain"},
-	{"post", "/api/v0/impact/trace-exposure-path"},
-	{"post", "/api/v0/impact/trace-resource-to-code"},
-	// Owner: query/compare and query/iac (dead_bounds.go).
-	{"post", "/api/v0/compare/environments"},
-	{"post", "/api/v0/iac/dead"},
-	// Remainder (review round 2): every handler below strict-decodes
-	// through querycontract.ReadJSON into a struct (ask/handler.go,
-	// local/handler.go+helpers.go, setup_handler.go,
-	// setup_mfa_handler.go, browser_session_handler.go,
-	// iac/aws_runtime_drift.go, cloud_runtime_drift.go,
-	// codequery/*, language/handler.go, contentread/*, infra.go,
-	// infra_graph_summary_packet.go, relationships_catalog.go,
-	// entity/handler.go, evidence/citation.go,
-	// investigation_workflow_handler.go, playbook/handler.go,
-	// iac/management.go+import_plan.go+replatforming*.go,
-	// semanticsearch/semantic_search.go, terraform/drift/handler.go,
-	// visualization/handler.go — top level strict; its nested
-	// source_response stays an opaque RawMessage by design).
-	{"post", "/api/v0/ask"},
-	{"patch", "/api/v0/auth/browser-session/context"},
-	{"post", "/api/v0/auth/local/bootstrap"},
-	{"post", "/api/v0/auth/local/break-glass"},
-	{"post", "/api/v0/auth/local/break-glass/session"},
-	{"post", "/api/v0/auth/local/invitations"},
-	{"post", "/api/v0/auth/local/invitations/accept"},
-	{"post", "/api/v0/auth/local/login"},
-	{"post", "/api/v0/auth/local/password/rotate"},
-	{"post", "/api/v0/auth/local/users/{user_id}/mfa-reset"},
-	{"post", "/api/v0/auth/local/users/{user_id}/password"},
-	{"post", "/api/v0/auth/setup/admin"},
-	{"post", "/api/v0/auth/setup/claim"},
-	{"post", "/api/v0/auth/setup/mfa"},
-	{"post", "/api/v0/aws/runtime-drift/findings"},
-	{"post", "/api/v0/cloud/runtime-drift/findings"},
-	{"post", "/api/v0/code/bundles"},
-	{"post", "/api/v0/code/call-chain"},
-	{"post", "/api/v0/code/call-chain/compare"},
-	{"post", "/api/v0/code/call-graph/metrics"},
-	{"post", "/api/v0/code/complexity"},
-	{"post", "/api/v0/code/cypher"},
-	{"post", "/api/v0/code/dead-code"},
-	{"post", "/api/v0/code/dead-code/cross-repo"},
-	{"post", "/api/v0/code/dead-code/investigate"},
-	{"post", "/api/v0/code/divergence/findings"},
-	{"post", "/api/v0/code/divergence/investigate"},
-	{"post", "/api/v0/code/divergence/report"},
-	{"post", "/api/v0/code/flow/cfg-summary"},
-	{"post", "/api/v0/code/flow/pdg-summary"},
-	{"post", "/api/v0/code/flow/reaching-def"},
-	{"post", "/api/v0/code/flow/taint-path"},
-	{"post", "/api/v0/code/imports/investigate"},
-	{"post", "/api/v0/code/language-query"},
-	{"post", "/api/v0/code/quality/inspect"},
-	{"post", "/api/v0/code/relationships"},
-	{"post", "/api/v0/code/relationships/story"},
-	{"post", "/api/v0/code/routes/callers"},
-	{"post", "/api/v0/code/search"},
-	{"post", "/api/v0/code/security/secrets/investigate"},
-	{"post", "/api/v0/code/structure/inventory"},
-	{"post", "/api/v0/code/symbols/search"},
-	{"post", "/api/v0/code/topics/investigate"},
-	{"post", "/api/v0/code/visualize"},
-	{"post", "/api/v0/content/dockerfile-installs/search"},
-	{"post", "/api/v0/content/entities/read"},
-	{"post", "/api/v0/content/entities/search"},
-	{"post", "/api/v0/content/files/lines"},
-	{"post", "/api/v0/content/files/read"},
-	{"post", "/api/v0/content/files/search"},
-	{"post", "/api/v0/content/php-config/search"},
-	{"post", "/api/v0/ecosystem/graph-summary"},
-	{"post", "/api/v0/entities/resolve"},
-	{"post", "/api/v0/evidence/citations"},
-	{"post", "/api/v0/iac/management-status"},
-	{"post", "/api/v0/iac/management-status/explain"},
-	{"post", "/api/v0/iac/terraform-import-plan/candidates"},
-	{"post", "/api/v0/iac/unmanaged-resources"},
-	{"post", "/api/v0/infra/relationships"},
-	{"post", "/api/v0/infra/resources/search"},
-	{"post", "/api/v0/investigation-workflows/resolve"},
-	{"post", "/api/v0/query-playbooks/resolve"},
-	{"post", "/api/v0/relationships/edges"},
-	{"post", "/api/v0/replatforming/ownership-packets"},
-	{"post", "/api/v0/replatforming/plans"},
-	{"post", "/api/v0/replatforming/rollups"},
-	{"post", "/api/v0/search/semantic"},
-	{"post", "/api/v0/terraform/config-state-drift/findings"},
-	{"post", "/api/v0/visualizations/derive"},
+// TestStrictRequestSchemasClosed pins the closed field set for every
+// derived strict request body (#11766 review): the schema must
+// declare additionalProperties:false or the spec advertises bodies
+// the handler rejects. TestStrictRequestSchemaCompleteness below
+// sweeps the whole spec so no open request schema can remain
+// silently, and TestStrictRequestNestedObjectsClosed walks the
+// nested objects of the same derived strict set.
+//
+// The strict-request tests derive their route set from Spec() (#11766
+// review, PR #12278): every post/put/patch application/json request
+// schema in the published document is classified strict by default —
+// its handler strict-decodes through querycontract.ReadJSON or an
+// identical local DisallowUnknownFields decoder, so an unknown field
+// answers 400 naming the field and trailing data answers 400 — and
+// only a route whose traced handler does NOT strict-decode may appear
+// in nonStrictRequestRouteAllowlist, citing that decoder (or the
+// absence of one) by file:line. The earlier hand-list missed eight
+// strict-decoded routes the spec publishes; deriving the set makes a
+// silent omission impossible. The eight, with their decoders:
+//   - POST /api/v0/investigation/packet/render —
+//     cli/support/packet/render/handler.go:84 decodeBody
+//   - POST /api/v0/service/report/compose, /api/v0/report/bundle/capture,
+//     /api/v0/report/bundle/validate — cli/support/handler.go:53 decodeBody
+//   - POST /api/v0/answer-quality/score — cli/support/handler.go:234
+//     strict DisallowUnknownFields shape check over answerquality.Evidence
+//   - POST /api/v0/runtime-declarations/query —
+//     query/runtime/declaration/request.go:83 DisallowUnknownFields
+//   - POST /api/v0/supply-chain/impact/suppressions —
+//     query/supply/chain/suppression_mutation.go:153
+//     DisallowUnknownFields
+//   - POST /api/v0/relationships/catalog — allowlisted below: the
+//     handler decodes no body at all.
+
+// nonStrictRequestRouteAllowlist names every derived write route whose
+// handler does NOT strict-decode its request body, with the traced
+// proof (file:line). It is the ONLY explicit route list in the strict
+// tests: a route absent from it is strict. An entry must cite a
+// decoder without DisallowUnknownFields, a map/RawMessage decoder, or
+// a handler that never reads the body; the tests below fail on a
+// blank reason and on a stale entry matching no derived route.
+var nonStrictRequestRouteAllowlist = map[string]string{
+	"post /api/v0/relationships/catalog": "getRelationshipsCatalog (go/internal/query/relationships_catalog.go:91) never reads r.Body and mounts no decoder; the ReadJSON at relationships_catalog.go:305 belongs to the sibling /relationships/edges handler, so no field ever answers 400 on this route",
 }
 
-func TestStrictRequestSchemasClosed(t *testing.T) {
-	t.Parallel()
+// derivedWriteRoute is one post/put/patch application/json request
+// schema derived from Spec(), with its top-level $ref resolved.
+type derivedWriteRoute struct {
+	method, path string
+	schema       map[string]any
+}
+
+// key returns the allowlist key for the route.
+func (r derivedWriteRoute) key() string { return r.method + " " + r.path }
+
+// derivedWriteRoutes enumerates every write-route request schema in
+// the spec, sorted by path then method so failures read in a stable
+// order. TestStrictRequestRouteCensus pins the derived count so a
+// route cannot leave (or silently enter) the published write surface
+// without a conscious reclassification here.
+func derivedWriteRoutes(paths, schemas map[string]any) []derivedWriteRoute {
+	var routes []derivedWriteRoute
+	for path, rawRoute := range paths {
+		route, ok := rawRoute.(map[string]any)
+		if !ok {
+			continue
+		}
+		for _, method := range []string{"post", "put", "patch"} {
+			op, ok := route[method].(map[string]any)
+			if !ok {
+				continue
+			}
+			schema, found := requestSchemaIfPresent(op, schemas)
+			if !found {
+				continue
+			}
+			routes = append(routes, derivedWriteRoute{method: method, path: path, schema: schema})
+		}
+	}
+	sort.Slice(routes, func(i, j int) bool {
+		if routes[i].path != routes[j].path {
+			return routes[i].path < routes[j].path
+		}
+		return routes[i].method < routes[j].method
+	})
+	return routes
+}
+
+// strictDerivedRoutes partitions the derived write routes into the
+// strict set and the allowlisted non-strict set, failing on a blank
+// allowlist reason or a stale allowlist key.
+func strictDerivedRoutes(t *testing.T, paths, schemas map[string]any) (strict, allowlisted []derivedWriteRoute) {
+	t.Helper()
+
+	seenAllowlisted := map[string]bool{}
+	for _, route := range derivedWriteRoutes(paths, schemas) {
+		if reason, allowed := nonStrictRequestRouteAllowlist[route.key()]; allowed {
+			if strings.TrimSpace(reason) == "" {
+				t.Errorf("%s non-strict allowlist entry cites no decoder", route.key())
+			}
+			seenAllowlisted[route.key()] = true
+			allowlisted = append(allowlisted, route)
+			continue
+		}
+		strict = append(strict, route)
+	}
+	for key := range nonStrictRequestRouteAllowlist {
+		if !seenAllowlisted[key] {
+			t.Errorf("non-strict allowlist entry %q matches no derived write route; drop it or fix the key", key)
+		}
+	}
+	return strict, allowlisted
+}
+
+// loadSpecPaths unmarshals Spec() and returns its paths and
+// component schemas.
+func loadSpecPaths(t *testing.T) (paths, schemas map[string]any) {
+	t.Helper()
 
 	var spec map[string]any
 	if err := json.Unmarshal([]byte(Spec()), &spec); err != nil {
@@ -190,17 +141,45 @@ func TestStrictRequestSchemasClosed(t *testing.T) {
 	if !ok {
 		t.Fatal("spec has no components object")
 	}
-	schemas, ok := components["schemas"].(map[string]any)
+	schemas, ok = components["schemas"].(map[string]any)
 	if !ok {
 		t.Fatal("spec components has no schemas object")
 	}
+	return paths, schemas
+}
 
-	routes := strictRequestRoutes
-	for _, route := range routes {
-		schema := strictRequestSchema(t, paths, schemas, route.method, route.path)
-		if schema["additionalProperties"] != false {
-			t.Errorf("%s %s request schema additionalProperties = %#v, want false (handler strict-decodes)",
-				route.method, route.path, schema["additionalProperties"])
+// TestStrictRequestRouteCensus pins the derived write-route census:
+// 123 post/put/patch application/json request schemas at #11766
+// close-out, 122 strict-decoded and 1 allowlisted non-strict
+// (relationships/catalog). A new or removed write route must update
+// this pin and, when its handler does not strict-decode, the
+// allowlist with its decoder cited.
+func TestStrictRequestRouteCensus(t *testing.T) {
+	t.Parallel()
+
+	paths, schemas := loadSpecPaths(t)
+	strict, allowlisted := strictDerivedRoutes(t, paths, schemas)
+	if got, want := len(strict)+len(allowlisted), 123; got != want {
+		t.Errorf("derived write routes = %d, want %d (update the census consciously)", got, want)
+	}
+	if got, want := len(allowlisted), 1; got != want {
+		t.Errorf("allowlisted non-strict write routes = %d, want %d", got, want)
+	}
+	t.Logf("derived write routes: %d strict, %d allowlisted non-strict", len(strict), len(allowlisted))
+}
+
+func TestStrictRequestSchemasClosed(t *testing.T) {
+	t.Parallel()
+
+	paths, schemas := loadSpecPaths(t)
+	strict, _ := strictDerivedRoutes(t, paths, schemas)
+	for _, route := range strict {
+		if route.schema["type"] != "object" && route.schema["properties"] == nil {
+			continue
+		}
+		if route.schema["additionalProperties"] != false {
+			t.Errorf("%s request schema additionalProperties = %#v, want false (handler strict-decodes)",
+				route.key(), route.schema["additionalProperties"])
 		}
 	}
 }
@@ -350,16 +329,19 @@ func TestStrictRequestNestedChangesItemsClosed(t *testing.T) {
 // the handler decodes that subtree into a map[string]any or an opaque
 // json.RawMessage rather than a struct, so unknown keys survive decode.
 // It is empty today: every nested object with a properties map in a
-// strict route's request schema decodes into a struct (3 content-search
-// cursors, evidence citation handles[], impact pre-change/developer-plan
-// changes[]), and DisallowUnknownFields rejects undeclared keys at every
-// depth. An entry must cite the map/opaque decoder (file:line) in its
-// reason; the walker fails on a blank reason and on a stale entry whose
-// object closed.
+// derived strict route's request schema decodes into a struct at that
+// level, and DisallowUnknownFields rejects undeclared keys at every
+// depth. Genuinely open interiors declare no properties map of their
+// own (capture envelope.data and facts Payload maps, bundle
+// query.params and response.data, compose dossier/supply_chain maps,
+// packet identity.subject and missing-hop next_check maps), so the
+// walker never reaches them as struct-shaped objects. An entry must
+// cite the map/opaque decoder (file:line) in its reason; the walker
+// fails on a blank reason and on a stale entry whose object closed.
 var openNestedObjectAllowlist = map[string]string{}
 
-// TestStrictRequestNestedObjectsClosed walks every strict route's request
-// schema and requires each nested type:object schema with a properties
+// TestStrictRequestNestedObjectsClosed walks every derived strict
+// route's request schema and requires each nested type:object schema with a properties
 // map — a direct child or an array items object, at any depth, following
 // inline schemas and nested $refs — to declare additionalProperties:false
 // or appear in openNestedObjectAllowlist with its map/RawMessage decoder
@@ -374,35 +356,20 @@ var openNestedObjectAllowlist = map[string]string{}
 func TestStrictRequestNestedObjectsClosed(t *testing.T) {
 	t.Parallel()
 
-	var spec map[string]any
-	if err := json.Unmarshal([]byte(Spec()), &spec); err != nil {
-		t.Fatalf("unmarshal spec: %v", err)
-	}
-	paths, ok := spec["paths"].(map[string]any)
-	if !ok {
-		t.Fatal("spec has no paths object")
-	}
-	components, ok := spec["components"].(map[string]any)
-	if !ok {
-		t.Fatal("spec has no components object")
-	}
-	schemas, ok := components["schemas"].(map[string]any)
-	if !ok {
-		t.Fatal("spec components has no schemas object")
-	}
+	paths, schemas := loadSpecPaths(t)
+	strict, _ := strictDerivedRoutes(t, paths, schemas)
 
 	var closed, allowlisted int
 	seenAllowlisted := map[string]bool{}
-	for _, route := range strictRequestRoutes {
-		schema := strictRequestSchema(t, paths, schemas, route.method, route.path)
-		walkStrictNested(t, schemas, route.method+" "+route.path, "$", schema, true, &closed, &allowlisted, seenAllowlisted)
+	for _, route := range strict {
+		walkStrictNested(t, schemas, route.key(), "$", route.schema, true, &closed, &allowlisted, seenAllowlisted)
 	}
 	for key := range openNestedObjectAllowlist {
 		if !seenAllowlisted[key] {
 			t.Errorf("allowlist entry %q matches no open nested request object; drop it or fix the key", key)
 		}
 	}
-	t.Logf("nested request objects over %d strict routes: %d closed, %d allowlisted open", len(strictRequestRoutes), closed, allowlisted)
+	t.Logf("nested request objects over %d derived strict routes: %d closed, %d allowlisted open", len(strict), closed, allowlisted)
 }
 
 // walkStrictNested enforces the closed-or-allowlisted disposition on every

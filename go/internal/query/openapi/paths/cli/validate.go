@@ -22,12 +22,12 @@ const Validate = `
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                  "bundle": {"type": "object", "description": "Supplied report bundle bytes validated by the validateBundle handler against the share-safe gate (reportbundle.Bundle, the same wire shape the capture route issues). The key is optional: an absent bundle answers 200 valid:false with the reason, and only a malformed body or an unknown field answers 400.", "properties": {
+                  "bundle": {"type": "object", "additionalProperties": false, "description": "Supplied report bundle bytes validated by the validateBundle handler against the share-safe gate (reportbundle.Bundle, the same wire shape the capture route issues). The key is optional: an absent bundle answers 200 valid:false with the reason, and only a malformed body or an unknown field answers 400.", "properties": {
                     "schema_version": {"type": "string", "description": "Bundle wire schema version the validateBundle handler checks against reportbundle.SchemaVersion."},
                     "bundle_id": {"type": "string", "description": "Bundle identity digest the validateBundle handler requires to be present."},
                     "created_at": {"type": "string", "format": "date-time", "description": "Capture instant carried by the supplied bundle."},
                     "reporter_note": {"type": "string", "description": "Caller-supplied note carried by the supplied bundle."},
-                    "query": {"type": "object", "description": "What was asked (reportbundle.CapturedQuery): surface, target, and redacted parameters.",
+                    "query": {"type": "object", "additionalProperties": false, "description": "What was asked (reportbundle.CapturedQuery): surface, target, and redacted parameters.",
                       "properties": {
                         "surface": {"type": "string", "description": "Query surface (api or mcp) carried by the supplied bundle."},
                         "target": {"type": "string", "description": "Endpoint path or MCP tool name carried by the supplied bundle."},
@@ -36,9 +36,9 @@ const Validate = `
                         "profile": {"type": "string", "description": "Query profile in effect at capture time carried by the supplied bundle, when known."}
                       },
                       "required": ["surface", "target", "params"]},
-                    "response": {"type": "object", "description": "What came back (reportbundle.CapturedResponse): verbatim truth envelope, redacted data, and the replay digest.",
+                    "response": {"type": "object", "additionalProperties": false, "description": "What came back (reportbundle.CapturedResponse): verbatim truth envelope, redacted data, and the replay digest.",
                       "properties": {
-                        "truth": {"type": "object", "description": "Verbatim querycontract.TruthEnvelope carried by the supplied bundle, never re-derived.",
+                        "truth": {"type": "object", "additionalProperties": false, "description": "Verbatim querycontract.TruthEnvelope carried by the supplied bundle, never re-derived.",
                           "properties": {
                             "level": {"type": "string", "description": "Truth level carried by the supplied bundle."},
                             "capability": {"type": "string", "description": "Capability the truth was resolved under, per the supplied bundle."},
@@ -51,12 +51,17 @@ const Validate = `
                             "omissions": {"type": "array", "description": "Sections withheld or reduced under the caller's selection, per the supplied bundle.", "items": {"type": "object", "additionalProperties": true}}
                           },
                           "required": ["level", "freshness"]},
-                        "error": {"type": "object", "description": "Verbatim querycontract.ErrorEnvelope carried by the supplied bundle when the captured call failed.",
+                        "error": {"type": "object", "additionalProperties": false, "description": "Verbatim querycontract.ErrorEnvelope carried by the supplied bundle when the captured call failed.",
                           "properties": {
                             "code": {"type": "string", "description": "Stable machine-readable error code carried by the supplied bundle."},
                             "message": {"type": "string", "description": "Error message carried by the supplied bundle."},
                             "capability": {"type": "string", "description": "Capability the error was raised under, per the supplied bundle, when set."},
                             "correlation_id": {"type": "string", "description": "Correlation id carried by the supplied bundle, when set."},
+                            "profiles": {"type": "object", "additionalProperties": false, "description": "Active and required query profiles carried by the supplied bundle, when set. Owner: querycontract.ErrorProfiles.",
+                              "properties": {
+                                "current": {"type": "string", "description": "Query profile active when the error was raised, per the supplied bundle."},
+                                "required": {"type": "string", "description": "Minimum query profile the capability requires, per the supplied bundle."}
+                              }},
                             "details": {"type": "object", "description": "Error details keyed by detail name, per the supplied bundle.", "additionalProperties": true}
                           },
                           "required": ["code", "message"]},
@@ -65,7 +70,7 @@ const Validate = `
                         "data_digest": {"type": "string", "description": "Replay-equality anchor over the redacted data carried by the supplied bundle."}
                       },
                       "required": ["truth", "truncated", "data", "data_digest"]},
-                    "evidence": {"type": "object", "description": "Citation and fact-reference trail (reportbundle.EvidenceContext); references only, never inline payload bytes.",
+                    "evidence": {"type": "object", "additionalProperties": false, "description": "Citation and fact-reference trail (reportbundle.EvidenceContext); references only, never inline payload bytes.",
                       "properties": {
                         "citations": {"type": "array", "description": "Share-safe citation references (reportbundle.CitationRef) carried by the supplied bundle.", "items": {"type": "object", "additionalProperties": true}},
                         "fact_refs": {"type": "array", "description": "Durable fact envelope references (reportbundle.FactRef) carried by the supplied bundle; never carry payload bytes.", "items": {"type": "object", "additionalProperties": true}},
@@ -73,20 +78,20 @@ const Validate = `
                         "fact_refs_reason": {"type": "string", "description": "Why fact refs are unavailable, per the supplied bundle."}
                       },
                       "required": ["fact_refs_state"]},
-                    "redaction": {"type": "object", "description": "Share-safe policy applied before serialization (reportbundle.RedactionProfile).",
+                    "redaction": {"type": "object", "additionalProperties": false, "description": "Share-safe policy applied before serialization (reportbundle.RedactionProfile).",
                       "properties": {
                         "profile": {"type": "string", "description": "Redaction profile carried by the supplied bundle."},
                         "rules": {"type": "array", "description": "Sensitive key names the reportbundle redaction walk removed.", "items": {"type": "string"}}
                       },
                       "required": ["profile", "rules"]},
-                    "payloads": {"type": "object", "description": "Private-triage-only raw bytes (reportbundle.PayloadAttachment); present only when the capture used --include-payloads.",
+                    "payloads": {"type": "object", "additionalProperties": false, "description": "Private-triage-only raw bytes (reportbundle.PayloadAttachment); present only when the capture used --include-payloads.",
                       "properties": {
                         "warning": {"type": "string", "description": "Self-describing private-triage warning, always the first field."},
                         "excerpts": {"type": "array", "description": "Raw citation excerpts carried only under --include-payloads.", "items": {"type": "object", "additionalProperties": true}},
                         "facts": {"type": "array", "description": "Raw fact envelopes carried only under --include-payloads.", "items": {"type": "object", "additionalProperties": true}}
                       },
                       "required": ["warning"]},
-                    "validation": {"type": "object", "description": "Deterministic checks reportbundle.Validate ran against the finished bundle (reportbundle.Validation).",
+                    "validation": {"type": "object", "additionalProperties": false, "description": "Deterministic checks reportbundle.Validate ran against the finished bundle (reportbundle.Validation).",
                       "properties": {
                         "status": {"type": "string", "description": "Validation outcome recorded by reportbundle.Validate."},
                         "checks": {"type": "array", "description": "Check names reportbundle.Validate ran.", "items": {"type": "string"}}
