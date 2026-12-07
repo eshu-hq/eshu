@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
@@ -164,6 +165,21 @@ func (req contentSearchRequest) offset() int {
 	return req.Offset
 }
 
+func (req contentSearchRequest) cleanSelectors() contentSearchRequest {
+	req.RepoID = strings.TrimSpace(req.RepoID)
+	if len(req.RepoIDs) == 0 {
+		return req
+	}
+	cleaned := make([]string, 0, len(req.RepoIDs))
+	for _, selector := range req.RepoIDs {
+		if selector = strings.TrimSpace(selector); selector != "" {
+			cleaned = append(cleaned, selector)
+		}
+	}
+	req.RepoIDs = cleaned
+	return req
+}
+
 func (req contentSearchRequest) explicitRepoIDs() []string {
 	if req.RepoID != "" {
 		return nil
@@ -182,4 +198,38 @@ func (req contentSearchRequest) explicitRepoIDs() []string {
 		repoIDs = append(repoIDs, repoID)
 	}
 	return repoIDs
+}
+
+func contentSearchResponse(results any, req contentSearchRequest, truncated bool) map[string]any {
+	count := 0
+	switch typed := results.(type) {
+	case []querycontract.FileContent:
+		count = len(typed)
+	case []querycontract.EntityContent:
+		count = len(typed)
+	case []map[string]any:
+		count = len(typed)
+	}
+	return map[string]any{
+		"results":        results,
+		"count":          count,
+		"limit":          req.limit(),
+		"offset":         req.offset(),
+		"truncated":      truncated,
+		"source_backend": "postgres_content_store",
+	}
+}
+
+func trimFileContentSearchPage(results []querycontract.FileContent, limit int) []querycontract.FileContent {
+	if len(results) <= limit {
+		return results
+	}
+	return results[:limit]
+}
+
+func trimEntityContentSearchPage(results []querycontract.EntityContent, limit int) []querycontract.EntityContent {
+	if len(results) <= limit {
+		return results
+	}
+	return results[:limit]
 }

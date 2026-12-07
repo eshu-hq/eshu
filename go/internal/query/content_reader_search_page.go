@@ -38,6 +38,9 @@ func (cr *ContentReader) SearchFiles(ctx context.Context, repoID string, repoIDs
 	if len(repoIDs) > 1 {
 		return cr.searchFileContentInRepos(ctx, repoIDs, pattern, limit, offset)
 	}
+	if repoID == "" && len(repoIDs) == 1 {
+		repoID = repoIDs[0]
+	}
 	if repoID != "" {
 		return cr.searchFileContentPage(ctx, repoID, pattern, limit, offset)
 	}
@@ -118,6 +121,9 @@ func (cr *ContentReader) SearchFilesUnscoped(
 func (cr *ContentReader) SearchEntities(ctx context.Context, repoID string, repoIDs []string, pattern string, limit, offset int) ([]EntityContent, error) {
 	if len(repoIDs) > 1 {
 		return cr.searchEntityContentInRepos(ctx, repoIDs, pattern, limit, offset)
+	}
+	if repoID == "" && len(repoIDs) == 1 {
+		repoID = repoIDs[0]
 	}
 	if repoID != "" {
 		return cr.searchEntityContentPage(ctx, repoID, pattern, limit, offset)
@@ -299,14 +305,16 @@ func scopedSearchOutcome(ctx context.Context, err error) string {
 }
 
 // scopedSearchScopeClass maps the scoped operation to its closed scope class.
-// Both _page operations read one repository, both _in_repos operations read
-// a set; the operation strings are the fixed literals the four wrappers
-// pass, so the suffix rule cannot drift onto another route.
+// Both _page operations read one repository, and _in_repos operations default
+// to multi (searchFilesGroupedScoped supplies "single" directly when given a
+// single repository).
 func scopedSearchScopeClass(operation string) string {
-	if strings.HasSuffix(operation, "_in_repos") {
+	switch operation {
+	case "search_file_content_in_repos", "search_entity_content_in_repos", "search_file_content_grouped_in_repos":
 		return "multi"
+	default:
+		return "single"
 	}
-	return "single"
 }
 
 // scopedSearchPatternClass maps the raw pattern to its closed class for the

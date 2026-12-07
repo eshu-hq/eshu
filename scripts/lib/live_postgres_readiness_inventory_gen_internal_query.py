@@ -70,6 +70,9 @@ TABLE = {
             "TestMatchRepositoriesByIDsLive",
             "TestMatchRepositoriesByIDsPlanLive",
         ),
+        "go/internal/query/content_reader_search_fastpath_live_test.go": (
+            "TestContentReaderGroupedAndAuthzFastPathLive",
+        ),
         "go/internal/query/content_reader_search_like_escape_live_test.go": (
             "TestLikeEscapeDifferentialLive",
         ),

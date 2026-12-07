@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/search/unscoped"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -416,7 +417,7 @@ func (cr *ContentReader) searchFilesGroupedScoped(
 		ORDER BY match_count DESC, repo_id ASC
 		LIMIT $3::bigint OFFSET $4::bigint
 	`
-	rows, err := cr.db.QueryContext(ctx, groupedScopedSQL, strings.Join(repoIDs, "\x1f"), querycontract.EscapeLikeLiteral(pattern), int64(limit+1), int64(offset))
+	rows, err := cr.db.QueryContext(ctx, groupedScopedSQL, pgx.QueryExecModeExec, strings.Join(repoIDs, "\x1f"), querycontract.EscapeLikeLiteral(pattern), int64(limit+1), int64(offset))
 	if err != nil {
 		err = contentSubstringIndexReadError(err)
 		span.RecordError(err)

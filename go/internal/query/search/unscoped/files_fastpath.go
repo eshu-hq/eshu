@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -144,9 +145,11 @@ func (s *Searcher) SearchUnordered(
 		}
 		if page.Partial != nil {
 			page.Partial.Cursor = querycontract.SearchCursor{}
-			page.Partial.Progressed = false
-			page.Partial.Hint = querycontract.SearchPartialNoProgressHint
-			page.DocumentsNotSearched = countUnknown
+			if page.Partial.Progressed {
+				page.Partial.Hint = `order="unordered" is not cursor-resumable; add repo_id (repo_ids in the MCP tool) to scope the search, or use order="ordered" with cursor to resume`
+			} else {
+				page.Partial.Hint = `this call scanned no rows inside the budget and order="unordered" is not cursor-resumable: add repo_id (repo_ids in the MCP tool) to scope the search, raise budget_ms (100..10000), or ask the operator to raise ESHU_CONTENT_SEARCH_BUDGET_MS`
+			}
 		}
 		return page, nil
 	}
@@ -218,6 +221,7 @@ func (s *Searcher) runFastPath(
 	if budget <= 0 {
 		budget = DefaultBudget
 	}
+	budget = max(budget, time.Millisecond)
 	now := s.Now
 	if now == nil {
 		now = time.Now
@@ -290,7 +294,7 @@ func (s *Searcher) runFastPath(
 			OverrunMS: overrun.Milliseconds(),
 			Hint:      querycontract.SearchPartialNoProgressHint,
 		}
-		s.recordFastPath(ctx, span, modeAttr, want, budget, elapsed, overrun, outcomePartial, countUnknown, partial)
+		s.recordFastPath(ctx, span, operation, modeAttr, want, budget, elapsed, overrun, outcomePartial, countUnknown, partial)
 		return partial, nil
 	}
 
@@ -313,7 +317,7 @@ func (s *Searcher) runFastPath(
 	if notSearched == 0 {
 		outcome = outcomeExhausted
 	}
-	s.recordFastPath(ctx, span, modeAttr, want, budget, elapsed, 0, outcome, notSearched, nil)
+	s.recordFastPath(ctx, span, operation, modeAttr, want, budget, elapsed, 0, outcome, notSearched, nil)
 	return nil, nil
 }
 
@@ -334,6 +338,7 @@ func execTx(ctx context.Context, tx db.ReadTransaction, query string, args ...an
 func (s *Searcher) recordFastPath(
 	ctx context.Context,
 	span interface{ SetAttributes(...attribute.KeyValue) },
+	operation string,
 	modeAttr attribute.KeyValue,
 	want int,
 	budget, elapsed, overrun time.Duration,
@@ -370,8 +375,11 @@ func (s *Searcher) recordFastPath(
 	if logger == nil {
 		logger = slog.Default()
 	}
+	modeKey := strings.TrimPrefix(string(modeAttr.Key), "search.")
 	logger.LogAttrs(ctx, slog.LevelInfo, fileShape.partialMessage,
 		slog.String("event_name", fileShape.partialEvent),
+		slog.String("operation", operation),
+		slog.String(modeKey, modeAttr.Value.AsString()),
 		slog.String("reason", partial.Reason),
 		slog.Int64("budget_ms", partial.BudgetMS),
 		slog.Int64("elapsed_ms", partial.ElapsedMS),

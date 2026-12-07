@@ -7,6 +7,10 @@ Do not edit by hand; regenerate with
 
 TABLE = {
     "./internal/query/search/unscoped": {
+        "go/internal/query/search/unscoped/files_fastpath_live_test.go": (
+            "TestFastPathPlansOrderingAndLiteralEscapeLive",
+            "TestFastPathSavepointTimeoutRecoveryLive",
+        ),
         "go/internal/query/search/unscoped/large_document_live_test.go": (
             "TestResumeChainCrossesLargeDocumentLive",
             "TestLargeDocumentLowercaseRecheckMatchesILIKEOracleLive",

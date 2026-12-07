@@ -26,15 +26,45 @@ One call is one read-only snapshot transaction:
 2. A **probe** of 200 rows in `repo_id, relative_path` order. Its timeout is
    the remaining budget.
 3. **Continuation** steps of 500 rows, capped at 0.55 x the budget (1100 ms at
-   the default). Common tokens whose matches sit a few thousand rows deep in
-   key order are answered here, without the tail. Each step's timeout is the
-   room left in the cap, so a window that holds one large file completes when
-   the cap can pay for it.
+   the default). When the probe found zero matches and the pattern carries a
+   three-character alphanumeric trigram, `content_files` skips Phase 1
+   continuation and jumps straight to the trigram tail instead of
+   detoasting ordered windows. Otherwise common tokens whose matches sit a few
+   thousand rows deep in key order are answered here, without the tail. Each
+   step's timeout is the room left in the cap, so a window that holds one
+   large file completes when the cap can pay for it.
 4. A **trigram tail** with a timeout of `min(remaining, 0.5 x budget)`. If less
    than the floor (375 ms at the default) remains, the tail is skipped.
 5. **Continuation** with the rest of the budget. At the default ratios
    (continuation cap 0.55, tail cap 0.5) a cancelled tail leaves too little
    budget for another step, so this phase issues no statement.
+
+## Optional modes: `group_by="repo_id"` and `order="unordered"`
+
+When deterministic file-row order and cursor resume are not needed, callers on
+`POST /api/v0/content/files/search` (and `search_file_content`) can select two
+bounded modes:
+
+- **`group_by="repo_id"`** aggregates matching file counts per repository
+  (`groups` with `repo_id`, best-effort `repo_name` from `ingestion_scopes`,
+  and `match_count`) ordered by `match_count DESC, repo_id ASC`, omitting
+  `results`. Unscoped queries run inside the work budget with
+  `enable_indexscan = off` on `content_files_content_lower_trgm_idx` and require
+  at least one 3-character alphanumeric trigram (400 `invalid_argument`
+  otherwise); scoped queries run one SQL statement (`groupedScopedSQL`) without
+  a trigram requirement. Unscoped replies always carry `documents_not_searched`
+  (`0` / `"exact"` on completion, `-1` / `"unknown"` on budget timeout); scoped
+  replies omit both fields. Refused with `cursor`, `order="unordered"`, or
+  `rank_cursor`.
+- **`order="unordered"`** runs one bounded trigram-first `content_files` scan
+  with no `ORDER BY` when the search is unscoped and the pattern has a trigram
+  (returning `order="unordered"`, `documents_not_searched = 0` / `"exact"`
+  when exhausted, `-1` / `"unknown"` with `truth.level = "partial"` when
+  stopped at `limit+1` without counting remaining rows, or `partial` on
+  timeout). Non-trigram patterns delegate safely to the ordered walk with
+  `partial.cursor` cleared. Scoped requests execute the ordered scoped path
+  and emit `order="ordered"` instead of `"unordered"`. Refused with `cursor`
+  or `offset > 0`.
 
 A window shorter than its size means the key space ended, so the answer is
 complete. The page is the first `limit` matches in key order after `offset`
@@ -79,10 +109,13 @@ If the budget ends first, the answer is **HTTP 200**, never an error:
 - `results` is an ordered prefix of the exact answer. `truncated` is always
   true with `partial`.
 - `documents_not_searched` rides on every unscoped file answer: the documents
-  no completed statement read. On a partial page it is the rows strictly after
-  the resume cursor, so an unread document is named by count instead of skipped
-  silently; on an exact page it is zero. `-1` means the count statement itself
-  was cancelled and the number is unknown, never zero.
+  no completed statement read. On a partial ordered page it is the rows
+  strictly after the resume cursor, so an unread document is named by count
+  instead of skipped silently; on an exact page (including exact unscoped
+  `group_by="repo_id"` and exhausted `order="unordered"`) it is zero. `-1`
+  means the remaining count is unknown, never zero (count statement cancelled,
+  grouped/unordered budget timeout, or `order="unordered"` stopped early at
+  `limit+1` without counting remaining matches).
 - `documents_not_searched_state` labels that integer in-band: `exact` when it
   is `0`, `partial` when it is positive, `unknown` when it is `-1`. It rides
   alongside the integer on a counted answer (the walk only emits 0, positive

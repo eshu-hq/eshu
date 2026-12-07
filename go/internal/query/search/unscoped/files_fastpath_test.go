@@ -243,6 +243,11 @@ func TestSearchGroupedTimeoutReturnsPartialWithUnknownNotSearched(t *testing.T) 
 	if strings.Contains(logs.String(), "secret-trgm-pattern") {
 		t.Fatalf("partial log leaked pattern: %s", logs.String())
 	}
+	for _, wantAttr := range []string{`"operation":"search_file_content_grouped_any_repo"`, `"group_by":"repo_id"`} {
+		if !strings.Contains(logs.String(), wantAttr) {
+			t.Fatalf("partial log missing %s: %s", wantAttr, logs.String())
+		}
+	}
 	counts, histograms, outcomes := collectMetrics(t, reader)
 	if counts["eshu_dp_content_search_unscoped_total"] != 1 || outcomes["eshu_dp_content_search_unscoped_total"] != "partial" {
 		t.Fatalf("metrics counts=%v outcomes=%v", counts, outcomes)
@@ -333,7 +338,8 @@ func TestSearchUnorderedTrigramFastPathExactAndTruncated(t *testing.T) {
 		fdb := newFastPathFakeDB(nil)
 		fdb.queryCost = 2100 * ms
 		fdb.queryErr = &pgconn.PgError{Code: "57014", Message: "canceling statement due to statement timeout"}
-		s := &unscoped.Searcher{Store: fdb, Budget: 2000 * ms, Now: fdb.clock.Now, Logger: quietLogger}
+		logs := &bytes.Buffer{}
+		s := &unscoped.Searcher{Store: fdb, Budget: 2000 * ms, Now: fdb.clock.Now, Logger: slog.New(slog.NewJSONHandler(logs, nil))}
 
 		page, err := s.SearchUnordered(context.Background(), "terraform", 50)
 		if err != nil {
@@ -345,7 +351,56 @@ func TestSearchUnorderedTrigramFastPathExactAndTruncated(t *testing.T) {
 		if page.Partial == nil || page.Partial.Progressed || !page.Partial.Cursor.IsZero() || page.Partial.Reason != querycontract.SearchPartialCandidateBudgetExceeded {
 			t.Fatalf("Partial = %+v, want non-resumable candidate_budget_exceeded", page.Partial)
 		}
+		for _, wantAttr := range []string{`"operation":"search_file_content_unordered_any_repo"`, `"order":"unordered"`} {
+			if !strings.Contains(logs.String(), wantAttr) {
+				t.Fatalf("unordered partial log missing %s: %s", wantAttr, logs.String())
+			}
+		}
 	})
+}
+
+func TestSearchUnorderedNonTrigramPartialPreservesScannedProgressAndCount(t *testing.T) {
+	t.Parallel()
+
+	corpus := newCorpus(1500, 500*time.Microsecond, func(i int) bool { return i == 10 })
+	corpus.tailCost = func(int) time.Duration { return 3 * time.Second }
+	clock := newFakeClock()
+	fdb := newFakeDB(corpus, clock)
+	searcher := &unscoped.Searcher{Store: fdb, Budget: 600 * ms, Now: clock.Now, Logger: quietLogger}
+
+	page, err := searcher.SearchUnordered(context.Background(), "ab", 50)
+	if err != nil {
+		t.Fatalf("SearchUnordered(ab) error = %v", err)
+	}
+	if page.Partial == nil {
+		t.Fatal("Partial = nil, want partial when non-trigram fallback exhausts budget")
+	}
+	if !page.Partial.Cursor.IsZero() {
+		t.Fatalf("Partial.Cursor = %+v, want zero cursor for unordered", page.Partial.Cursor)
+	}
+	if !page.Partial.Progressed || page.Partial.RowsScannedInOrder == 0 || page.Partial.RowsMatched == 0 {
+		t.Fatalf("Partial = %+v, must preserve Progressed=true and scanned/matched counts", page.Partial)
+	}
+	if page.DocumentsNotSearched <= 0 {
+		t.Fatalf("DocumentsNotSearched = %d, want positive measured count preserved from ordered fallback", page.DocumentsNotSearched)
+	}
+	if strings.Contains(page.Partial.Hint, "scanned no rows") {
+		t.Fatalf("Partial.Hint = %q, must not falsely claim scanned no rows when rows were scanned", page.Partial.Hint)
+	}
+}
+
+func TestRunFastPathClampsSubMillisecondBudgetToOneMillisecond(t *testing.T) {
+	t.Parallel()
+
+	fdb := newFastPathFakeDB(nil)
+	s := &unscoped.Searcher{Store: fdb, Budget: 100 * time.Microsecond, Now: fdb.clock.Now, Logger: quietLogger}
+
+	if _, err := s.SearchGrouped(context.Background(), "terraform", 50, 0); err != nil {
+		t.Fatalf("SearchGrouped() error = %v", err)
+	}
+	if fdb.timeoutSet != "1ms" {
+		t.Fatalf("statement_timeout = %q, want 1ms (never 0ms)", fdb.timeoutSet)
+	}
 }
 
 func TestSearchUnorderedNonTrigramFallsBackSafelyToOrderedWalk(t *testing.T) {

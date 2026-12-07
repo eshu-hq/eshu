@@ -86,7 +86,7 @@ func TestContentSearchReadAdmissionContractIsVersioned(t *testing.T) {
 }
 
 // TestContentSearchReadAdmissionWireShapesAreSealed proves the W4 seal on
-// the pin: exactly the ten re-declared search reads, with no point,
+// the pin: exactly the twelve re-declared search reads, with no point,
 // list, ledger, stored-summary, or snapshot surface riding along. The
 // frozen method-set contract test pins the exact names; this test pins
 // the exclusions the arbiter ruling demands.
@@ -112,7 +112,7 @@ func TestContentSearchReadAdmissionWireShapesAreSealed(t *testing.T) {
 }
 
 // seededContentSearchDrift is a deliberately widened copy of the pin: the
-// ten frozen reads plus the exact-case AnyRepo twin that the census keeps
+// twelve frozen reads plus the exact-case AnyRepo twin that the census keeps
 // OUT. It never ships; it proves the frozen-set comparison below can see
 // a one-method widening.
 type seededContentSearchDrift interface {

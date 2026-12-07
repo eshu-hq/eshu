@@ -31,7 +31,7 @@ var contentSearchPinnedRoutes = []string{
 
 // contentSearchPinDouble is the pin-satisfying double behind the route
 // tests: it embeds the shared content.FakePortContentStore double and
-// implements exactly the ten pinned reads, recording every call. The
+// implements exactly the twelve pinned reads, recording every call. The
 // compile-time assertion below proves it satisfies the pin, so serving
 // every route through it proves the frozen shape — nothing wider — is
 // enough to answer the whole search surface.

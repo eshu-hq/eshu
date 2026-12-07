@@ -31,6 +31,21 @@ func (s stageTimingContentStore) SearchEntitiesUnscoped(_ context.Context, _ str
 	return querycontract.EntitySearchPage{}, nil
 }
 
+func (s stageTimingContentStore) SearchFilesUnscoped(_ context.Context, _ string, _, _ int, _, _ string, _ int) (querycontract.FileSearchPage, error) {
+	time.Sleep(s.delay)
+	return querycontract.FileSearchPage{}, nil
+}
+
+func (s stageTimingContentStore) SearchFilesGrouped(_ context.Context, _ []string, _ string, _, _, _ int) (querycontract.FileSearchGroupPage, error) {
+	time.Sleep(s.delay)
+	return querycontract.FileSearchGroupPage{}, nil
+}
+
+func (s stageTimingContentStore) SearchFilesUnordered(_ context.Context, _ string, _, _ int) (querycontract.FileSearchPage, error) {
+	time.Sleep(s.delay)
+	return querycontract.FileSearchPage{}, nil
+}
+
 // TestSearchEntitiesByScopeAttributesPGStage proves the scoped
 // POST /api/v0/content/entities/search seam records its content read on
 // the pg stage (issue #7733 item 2).
@@ -72,4 +87,54 @@ func TestSearchEntitiesUnscopedAttributesPGStage(t *testing.T) {
 	if got := stages.PG(); got < 50*time.Millisecond {
 		t.Fatalf("pg stage = %v, want >= 50ms (100ms injected unscoped-search delay)", got)
 	}
+}
+
+func TestSearchFilesFastPathAttributesPGStage(t *testing.T) {
+	t.Parallel()
+	store := stageTimingContentStore{delay: 100 * time.Millisecond}
+	h := &ContentHandler{Content: store}
+
+	t.Run("grouped", func(t *testing.T) {
+		t.Parallel()
+		stageCtx, stages := querycontract.WithRequestStages(context.Background())
+		r := httptest.NewRequest(http.MethodPost, "/api/v0/content/files/search", nil).WithContext(stageCtx)
+		w := httptest.NewRecorder()
+		h.searchFilesGrouped(w, r, contentSearchRequest{Query: "terraform", GroupBy: contentSearchGroupByRepoID, Limit: 50})
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body %q)", w.Code, w.Body.String())
+		}
+		if got := stages.PG(); got < 50*time.Millisecond {
+			t.Fatalf("grouped pg stage = %v, want >= 50ms", got)
+		}
+	})
+
+	t.Run("unordered", func(t *testing.T) {
+		t.Parallel()
+		stageCtx, stages := querycontract.WithRequestStages(context.Background())
+		searcher := querycontract.ContentStore(store).(querycontract.UnorderedFileSearcher)
+		r := httptest.NewRequest(http.MethodPost, "/api/v0/content/files/search", nil).WithContext(stageCtx)
+		w := httptest.NewRecorder()
+		h.searchFilesUnordered(w, r, contentSearchRequest{Query: "terraform", Order: contentSearchOrderUnordered, Limit: 50}, searcher)
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body %q)", w.Code, w.Body.String())
+		}
+		if got := stages.PG(); got < 50*time.Millisecond {
+			t.Fatalf("unordered pg stage = %v, want >= 50ms", got)
+		}
+	})
+
+	t.Run("unscoped", func(t *testing.T) {
+		t.Parallel()
+		stageCtx, stages := querycontract.WithRequestStages(context.Background())
+		searcher := querycontract.ContentStore(store).(querycontract.UnscopedFileSearcher)
+		r := httptest.NewRequest(http.MethodPost, "/api/v0/content/files/search", nil).WithContext(stageCtx)
+		w := httptest.NewRecorder()
+		h.searchFilesUnscoped(w, r, contentSearchRequest{Query: "terraform", Limit: 50}, searcher)
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body %q)", w.Code, w.Body.String())
+		}
+		if got := stages.PG(); got < 50*time.Millisecond {
+			t.Fatalf("unscoped pg stage = %v, want >= 50ms", got)
+		}
+	})
 }

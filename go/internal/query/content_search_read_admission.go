@@ -67,7 +67,7 @@ const ContentSearchReadAdmissionContractVersion = "v1"
 //   - POST /api/v0/content/php-config/search admits its PHP evidence
 //     page through SearchPHPConfigEntities.
 //
-// Narrow by construction, recorded not silently assumed: the ten
+// Narrow by construction, recorded not silently assumed: the twelve
 // methods re-declare the ContentReader signatures in this
 // Content-scoped shape instead of embedding the ContentStore port or
 // aliasing the store, so no other family can cite this pin — a blanket
@@ -119,7 +119,7 @@ type ContentSearchReadAdmission interface {
 }
 
 // The mirror assertion keeps the Content-scoped re-declaration honest:
-// any one-sided signature drift on the ten ContentReader search methods
+// any one-sided signature drift on the twelve ContentReader search methods
 // fails compilation here. It pins no wider store surface — the
 // assertion names *ContentReader only as the shape this pin mirrors,
 // and no other family may cite this pin as coverage.
@@ -131,7 +131,7 @@ var _ ContentSearchReadAdmission = (*ContentReader)(nil)
 // pass the request-scoped db.ReadStore the same way the API wiring
 // does, plus the unscoped-search work budget, logger, and instruments
 // the wiring resolves once at startup (unscoped.BudgetFromEnv for the
-// budget). It serves exactly the ten pinned search reads over nothing
+// budget). It serves exactly the twelve pinned search reads over nothing
 // wider than the guarded ReadStore the satellite holds.
 //
 // The constructor delegates to the existing

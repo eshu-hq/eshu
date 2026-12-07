@@ -479,6 +479,9 @@ func TestSearchFilesGroupByRepoIDContracts(t *testing.T) {
 		if data["group_by"] != "repo_id" || data["count"] != float64(2) || data["limit"] != float64(50) || data["truncated"] != true || data["source_backend"] != "postgres_content_store" {
 			t.Fatalf("unexpected data = %+v", data)
 		}
+		if data["documents_not_searched"] != float64(0) || data["documents_not_searched_state"] != "exact" {
+			t.Fatalf("unscoped grouped happy path must carry exact documents_not_searched=0/state=exact, got %+v", data)
+		}
 		truth := raw["truth"].(map[string]any)
 		if truth["basis"] != "content_index" || truth["level"] != "derived" {
 			t.Fatalf("truth = %+v, want content_index + derived", truth)
@@ -522,12 +525,16 @@ func TestSearchFilesGroupByRepoIDContracts(t *testing.T) {
 			},
 		}
 		h := &ContentHandler{Content: store, Profile: querycontract.ProfileLocalAuthoritative}
-		rec, _ := postContentEnvelope(t, h, context.Background(), "/api/v0/content/files/search", `{"repo_id":"repo-1","query":"go","group_by":"repo_id"}`)
+		rec, raw := postContentEnvelope(t, h, context.Background(), "/api/v0/content/files/search", `{"repo_id":"repo-1","query":"go","group_by":"repo_id"}`)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
 		}
 		if len(store.gotArg.repoIDs) != 1 || store.gotArg.repoIDs[0] != "repo-1" {
 			t.Fatalf("repoIDs = %v, want [repo-1]", store.gotArg.repoIDs)
+		}
+		data := raw["data"].(map[string]any)
+		if _, hasCount := data["documents_not_searched"]; hasCount {
+			t.Fatalf("scoped grouped exact response must omit documents_not_searched: %+v", data)
 		}
 	})
 
@@ -610,8 +617,11 @@ func TestSearchFilesOrderUnorderedContracts(t *testing.T) {
 			t.Fatalf("data = %+v", data)
 		}
 		truth := raw["truth"].(map[string]any)
-		if truth["level"] != "partial" || truth["truncated"] != true || truth["reason"] != "candidate_budget_exceeded" {
-			t.Fatalf("truth = %+v", truth)
+		if truth["level"] != "partial" || truth["truncated"] != true || truth["reason"] != "resolved from bounded unordered trigram file content search; stopped at limit before exhausting matching documents; row order is unspecified and not cursor-resumable" {
+			t.Fatalf("truth = %+v, want partial truncated non-timeout unordered stop reason", truth)
+		}
+		if truth["reason"] == "candidate_budget_exceeded" {
+			t.Fatalf("completed limit+1 unordered page must not emit candidate_budget_exceeded: %+v", truth)
 		}
 	})
 

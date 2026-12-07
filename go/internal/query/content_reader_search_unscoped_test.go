@@ -310,3 +310,53 @@ func TestContentReaderSearchFilesUnorderedWiresToFastPath(t *testing.T) {
 		}
 	}
 }
+
+type singleScopedDispatchRecordingDB struct {
+	unscopedSnapshotStore
+	queries []string
+}
+
+func (s *singleScopedDispatchRecordingDB) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	s.queries = append(s.queries, query)
+	return &scriptedRows{pos: -1}, nil
+}
+
+func TestContentReaderSearchFilesAndEntitiesSingleElementRepoIDsStayScoped(t *testing.T) {
+	t.Parallel()
+
+	t.Run("SearchFiles routes repoID==empty len(repoIDs)==1 to scoped query", func(t *testing.T) {
+		t.Parallel()
+		tx := &unscopedSnapshotTx{hitKeys: []string{"leak.go"}}
+		store := &singleScopedDispatchRecordingDB{unscopedSnapshotStore: unscopedSnapshotStore{tx: tx}}
+		reader := NewContentReaderWithReadStore(store)
+
+		_, err := reader.SearchFiles(context.Background(), "", []string{"repo-a"}, "render", 10, 0)
+		if err != nil {
+			t.Fatalf("SearchFiles() error = %v", err)
+		}
+		if len(tx.log) != 0 {
+			t.Fatalf("single-element repoIDs fell through to unscoped snapshot walk: %v", tx.log)
+		}
+		if len(store.queries) != 1 || !strings.Contains(store.queries[0], "repo_id = $1") {
+			t.Fatalf("queries = %v, want single-repo scoped query", store.queries)
+		}
+	})
+
+	t.Run("SearchEntities routes repoID==empty len(repoIDs)==1 to scoped query", func(t *testing.T) {
+		t.Parallel()
+		tx := &unscopedSnapshotTx{hitKeys: []string{"leak.go"}}
+		store := &singleScopedDispatchRecordingDB{unscopedSnapshotStore: unscopedSnapshotStore{tx: tx}}
+		reader := NewContentReaderWithReadStore(store)
+
+		_, err := reader.SearchEntities(context.Background(), "", []string{"repo-a"}, "render", 10, 0)
+		if err != nil {
+			t.Fatalf("SearchEntities() error = %v", err)
+		}
+		if len(tx.log) != 0 {
+			t.Fatalf("single-element repoIDs fell through to unscoped snapshot walk: %v", tx.log)
+		}
+		if len(store.queries) != 1 || !strings.Contains(store.queries[0], "repo_id = $1") {
+			t.Fatalf("queries = %v, want single-repo scoped query", store.queries)
+		}
+	})
+}

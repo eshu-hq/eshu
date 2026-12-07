@@ -75,6 +75,8 @@ func (h *ContentHandler) unscopedFileSearcher(req contentSearchRequest) (queryco
 	return searcher, ok
 }
 
+const unorderedEarlyStopReason = "resolved from bounded unordered trigram file content search; stopped at limit before exhausting matching documents; row order is unspecified and not cursor-resumable"
+
 // searchFilesUnscoped answers a file search that has no repository filter from
 // the bounded walk (#7730). A page the budget cut short is HTTP 200 with
 // truncated=true, data.partial, and truth level partial: it is never an error
@@ -86,18 +88,22 @@ func (h *ContentHandler) searchFilesUnscoped(
 	searcher querycontract.UnscopedFileSearcher,
 ) {
 	ctx := r.Context()
-	if querycontract.RepositoryAccessFilterFromContext(ctx).Empty() {
-		querycontract.WriteSuccess(w, r, http.StatusOK, contentSearchResponse([]querycontract.FileContent{}, req, false), h.fileSearchTruth())
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	if access.Empty() || access.Scoped() {
+		truth := querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisNoBackendRead, querycontract.ReasonEmptyGrantNoBackendRead)
+		querycontract.WriteSuccess(w, r, http.StatusOK, contentSearchResponse([]querycontract.FileContent{}, req, false), truth)
 		return
 	}
 	cursor := req.cursor()
 	budgetMS, _ := req.fileBudgetMS() // searchFiles validated the value before routing.
+	pgStart := time.Now()
 	page, err := searcher.SearchFilesUnscoped(ctx, req.pattern(), req.limit(), req.offset(), cursor.RepoID, cursor.RelativePath, budgetMS)
+	querycontract.ObservePG(ctx, time.Since(pgStart))
 	if err != nil {
 		h.writeFileSearchError(w, r, err)
 		return
 	}
-	h.writeUnscopedFileSearchPage(w, r, req, page, h.fileSearchTruth())
+	h.writeUnscopedFileSearchPage(w, r, req, page, h.fileSearchTruth(), false)
 }
 
 func (h *ContentHandler) searchFilesUnordered(
@@ -107,17 +113,21 @@ func (h *ContentHandler) searchFilesUnordered(
 	searcher querycontract.UnorderedFileSearcher,
 ) {
 	ctx := r.Context()
-	if querycontract.RepositoryAccessFilterFromContext(ctx).Empty() {
-		querycontract.WriteSuccess(w, r, http.StatusOK, contentSearchResponse([]querycontract.FileContent{}, req, false), h.unorderedFileSearchTruth())
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	if access.Empty() || access.Scoped() {
+		truth := querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisNoBackendRead, querycontract.ReasonEmptyGrantNoBackendRead)
+		querycontract.WriteSuccess(w, r, http.StatusOK, contentSearchResponse([]querycontract.FileContent{}, req, false), truth)
 		return
 	}
 	budgetMS, _ := req.fileBudgetMS()
+	pgStart := time.Now()
 	page, err := searcher.SearchFilesUnordered(ctx, req.pattern(), req.limit(), budgetMS)
+	querycontract.ObservePG(ctx, time.Since(pgStart))
 	if err != nil {
 		h.writeFileSearchError(w, r, err)
 		return
 	}
-	h.writeUnscopedFileSearchPage(w, r, req, page, h.unorderedFileSearchTruth())
+	h.writeUnscopedFileSearchPage(w, r, req, page, h.unorderedFileSearchTruth(), true)
 }
 
 func (h *ContentHandler) writeUnscopedFileSearchPage(
@@ -126,9 +136,15 @@ func (h *ContentHandler) writeUnscopedFileSearchPage(
 	req contentSearchRequest,
 	page querycontract.FileSearchPage,
 	truth *querycontract.TruthEnvelope,
+	unordered bool,
 ) {
 	results := h.rerankFileResults(r.Context(), req, page.Files)
 	body := contentSearchResponse(results, req, page.More || page.Partial != nil)
+	if unordered {
+		body["order"] = contentSearchOrderUnordered
+	} else if req.order() == contentSearchOrderUnordered {
+		body["order"] = contentSearchOrderOrdered
+	}
 	// documents_not_searched rides on every answer: the rows no completed
 	// statement read on a partial page, zero on an exact one (#7975). A page
 	// that left any document unsearched is never exact, even without a
@@ -150,7 +166,11 @@ func (h *ContentHandler) writeUnscopedFileSearchPage(
 		truth.Level = querycontract.MinTruthLevel(truth.Level, querycontract.TruthLevelPartial)
 		truth.Truncated = true
 		if page.Partial == nil {
-			truth.Reason = querycontract.SearchPartialCandidateBudgetExceeded
+			if unordered {
+				truth.Reason = unorderedEarlyStopReason
+			} else {
+				truth.Reason = querycontract.SearchPartialCandidateBudgetExceeded
+			}
 		}
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, truth)
@@ -180,17 +200,27 @@ func (h *ContentHandler) searchFilesGrouped(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	budgetMS, _ := req.fileBudgetMS()
+	pgStart := time.Now()
 	page, err := searcher.SearchFilesGrouped(ctx, repoIDs, req.pattern(), req.limit(), req.offset(), budgetMS)
+	querycontract.ObservePG(ctx, time.Since(pgStart))
 	if err != nil {
 		h.writeFileSearchError(w, r, err)
 		return
 	}
 	truth := h.fileSearchTruth()
 	body := groupedContentSearchResponse(page.Groups, req, page.More || page.Partial != nil)
-	if page.Partial != nil || page.DocumentsNotSearched != 0 {
+	if len(repoIDs) == 0 {
 		body["documents_not_searched"] = page.DocumentsNotSearched
 		if state, ok := querycontract.DocumentsNotSearchedState(page.DocumentsNotSearched); ok {
 			body["documents_not_searched_state"] = state
+		}
+	}
+	if page.Partial != nil || page.DocumentsNotSearched != 0 {
+		if len(repoIDs) > 0 {
+			body["documents_not_searched"] = page.DocumentsNotSearched
+			if state, ok := querycontract.DocumentsNotSearchedState(page.DocumentsNotSearched); ok {
+				body["documents_not_searched_state"] = state
+			}
 		}
 		truth.Level = querycontract.MinTruthLevel(truth.Level, querycontract.TruthLevelPartial)
 		truth.Truncated = true
@@ -255,8 +285,10 @@ func (h *ContentHandler) searchEntitiesUnscoped(
 	searcher querycontract.UnscopedEntitySearcher,
 ) {
 	ctx := r.Context()
-	if querycontract.RepositoryAccessFilterFromContext(ctx).Empty() {
-		querycontract.WriteSuccess(w, r, http.StatusOK, entityContentSearchResponse([]querycontract.EntityContent{}, req, false), h.entitySearchTruth())
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	if access.Empty() || access.Scoped() {
+		truth := querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisNoBackendRead, querycontract.ReasonEmptyGrantNoBackendRead)
+		querycontract.WriteSuccess(w, r, http.StatusOK, entityContentSearchResponse([]querycontract.EntityContent{}, req, false), truth)
 		return
 	}
 	cursor := req.cursor()

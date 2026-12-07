@@ -179,9 +179,14 @@ request field resumes it. `searchEntities` does the same through
 `relative_path`, `start_line`, `entity_id`). On `/api/v0/content/files/search`,
 `group_by="repo_id"` routes to `querycontract.GroupedFileSearcher` (omits
 `results`, returns `groups` ordered `match_count DESC, repo_id ASC`, requires a
-trigram when unscoped, and answers empty grants with `TruthLevelFallback`), and
-`order="unordered"` routes to `querycontract.UnorderedFileSearcher` (fast
-trigram-first path without cursor resume when unscoped and a trigram exists).
+trigram when unscoped, always emits `documents_not_searched` when unscoped, and
+answers empty grants with `TruthLevelFallback`), and `order="unordered"` routes
+to `querycontract.UnorderedFileSearcher` (fast trigram-first path without
+cursor resume when unscoped and a trigram exists; scoped requests run ordered
+`searchFilesByScope` and emit `order="ordered"` instead of `"unordered"`).
+All three unscoped entrypoints (`searchFilesUnscoped`, `searchFilesUnordered`,
+`searchEntitiesUnscoped`) also fail closed on `access.Scoped()` and record
+`querycontract.ObservePG` alongside `searchFilesGrouped`.
 A cursor is a 400 on a scoped search, on any `group_by` / `order="unordered"`
 call, on the file route when it carries `start_line` or `entity_id`, and on
 the entity route when it is non-zero and has no `entity_id`

@@ -210,12 +210,12 @@ const Content = `
                         }
                       }
                     },
-                    "order": {"type": "string", "enum": ["ordered", "unordered"], "description": "Ordering mode echoed when non-default (\"unordered\"). Owner: contentread.contentSearchResponse."},
+                    "order": {"type": "string", "enum": ["ordered", "unordered"], "description": "Ordering mode echoed when non-default (\"unordered\") on the unscoped unordered fast path, or \"ordered\" when unordered was requested on a scoped/ordered path. Owner: contentread.contentSearchResponse."},
                     "count": {"type": "integer", "description": "Matching rows found for the request before offset is applied. Owner: contentread.contentSearchResponse."},
                     "limit": {"type": "integer", "description": "Page size the search ran under. Owner: contentread.contentSearchResponse."},
                     "offset": {"type": "integer", "description": "Rows skipped, from the request offset. Owner: contentread.contentSearchResponse."},
                     "truncated": {"type": "boolean", "description": "True when another matching row follows the page, and always true when partial is present."},
-                    "documents_not_searched": {"type": "integer", "description": "Documents no completed statement read on a search with no repository filter: the rows strictly after the resume cursor on a partial page, 0 on an exact page. -1 means the count statement itself was cancelled and the number is unknown, never zero."},
+                    "documents_not_searched": {"type": "integer", "description": "Documents no completed statement read on a search with no repository filter: the rows strictly after the resume cursor on a partial page, 0 on an exact page (including exact unscoped group_by=\"repo_id\" and exhausted order=\"unordered\"). -1 means the remaining document count is unknown, never zero (cancelled count statement, timeout on grouped/unordered, or early stop at limit+1 on order=\"unordered\" without counting remaining matches)."},
                     "documents_not_searched_state": {"type": "string", "enum": ["exact", "partial", "unknown"], "description": "In-band label for documents_not_searched on a counted answer: exact when it is 0, partial when it is positive, unknown when it is -1. The empty-access response carries neither field; absent on scoped searches and on the entity route, which carry no count."},
                     "partial": {
                       "type": "object",
