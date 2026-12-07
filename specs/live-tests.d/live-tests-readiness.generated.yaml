@@ -134,11 +134,6 @@ tests:
     class: postgres_ci
     reason: "#11666 disposable PostgreSQL least-privilege proof of the admin skip manifest: the manifest is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto with a separate audit role, keyless and keyed, and a keyless skip reads no generation; every column unit is necessary under force_generic_plan through the production store; statements outside it, including a table lock on fact_work_items, are denied; every write trigger on the tables it writes is accounted for against pg_trigger; ledger rows serve only the keyed path; a missing operation grant or a missing finalize grant answers 500 and strands the key in_progress; eight concurrent posts of one key apply it once; disposable bootstrapped database per test"
     runner: live-postgres-readiness
-  - file: go/internal/query/active_generation_dependency_count_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10824 disposable PostgreSQL proof that the repository dependency count joins the active relationship generation: rows in a superseded, pending, or deleted generation do not count, a non-dependency relationship type does not count, the count is the distinct union of active generations across scopes and a per-scope mutant is caught, and EXPLAIN (ANALYZE, BUFFERS) over 210,000 populated resolved rows must stay index-led on resolved_relationships; disposable bootstrapped database per test"
-    runner: live-postgres-readiness
   - file: go/internal/query/admin/activation_wake_interleave_live_test.go
     tag: ~
     class: postgres_ci

@@ -3,10 +3,6 @@
 
 package query
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10826 disposable PostgreSQL proof that the repository dependency count joins the active relationship generation over all eight dependency types: rows in a superseded, pending, or deleted generation do not count, a non-dependency relationship type outside the eight does not count while CORRELATES_DEPLOYABLE_UNIT does, the count is the distinct union of active generations across scopes and a per-scope mutant is caught, and EXPLAIN (ANALYZE, BUFFERS) over 210,000 populated resolved rows must stay index-led on resolved_relationships; disposable bootstrapped database per test
-//eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
-
 import (
 	"context"
 	"database/sql"
@@ -19,7 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
-const dependencyCountLiveSkip = "set ESHU_POSTGRES_DSN to run the #10824 repository dependency count live proofs"
+const dependencyCountLiveSkip = "set ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN to run the #10826 repository dependency count live proofs"
 
 // dependencyCountLiveFixture seeds relationship tables in a disposable
 // bootstrapped database.
@@ -31,11 +27,20 @@ type dependencyCountLiveFixture struct {
 
 func newDependencyCountLiveFixture(t *testing.T) *dependencyCountLiveFixture {
 	t.Helper()
-	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
+	dsn := strings.TrimSpace(os.Getenv("ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN"))
+	optIn := strings.TrimSpace(os.Getenv("ESHU_TEST_CONTENT_INDEX_POSTGRES_DISPOSABLE"))
+	if dsn == "" {
+		dsn = strings.TrimSpace(os.Getenv("ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DSN"))
+		optIn = strings.TrimSpace(os.Getenv("ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DISPOSABLE"))
+	}
+	if dsn == "" {
+		dsn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
+		optIn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DISPOSABLE"))
+	}
 	if dsn == "" {
 		t.Skip(dependencyCountLiveSkip)
 	}
-	ctx, database := postgresproof.OpenDisposableBootstrapDatabase(t, dsn, os.Getenv("ESHU_POSTGRES_DISPOSABLE"), 5*time.Minute, func(ctx context.Context, db *sql.DB) error {
+	ctx, database := postgresproof.OpenDisposableBootstrapDatabase(t, dsn, optIn, 5*time.Minute, func(ctx context.Context, db *sql.DB) error {
 		return storagepostgres.ApplyBootstrap(ctx, storagepostgres.SQLDB{DB: db})
 	})
 	return &dependencyCountLiveFixture{t: t, ctx: ctx, database: database}
