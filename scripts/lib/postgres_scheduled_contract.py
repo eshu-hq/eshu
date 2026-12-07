@@ -200,6 +200,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/cloud_inventory_evidence_sql.go",
     "go/internal/storage/postgres/cloud_inventory_identity_decode.go",
     "go/internal/storage/postgres/crossplane/testdata/**",
+    "go/internal/storage/postgres/drift_repo_reopen_trigger_perf_live_helpers_test.go",
     "go/internal/storage/postgres/infra/inventory/testdata/**",
     "go/internal/storage/postgres/ingestion_backfill_partition_memo_proof_helpers_test.go",
     "go/internal/storage/postgres/inventory_tfstate_origins_live_helpers_test.go",
