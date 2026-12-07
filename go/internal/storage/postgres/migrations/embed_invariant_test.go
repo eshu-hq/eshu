@@ -531,7 +531,7 @@ import (
 // 451 (#12313) adds supply_chain_impact_winners_repo_severity_priority_idx (476 = 475 + 1).
 // 451 (#12225) adds terraform_provider_declarations and terraform_module_declarations (476 = 475 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "289e859c9d212af4831e77ccf414314c1e24e285d9f79a22d11ce2f94bd807cd"
+	goldenBootstrapDefinitionsDigest = "90a16cc2bb9d07cdf0f0e39dcd4c002d93dd4f4f9105f473ddd879071186f23d"
 	goldenBootstrapDefinitionsCount  = 476
 )
 

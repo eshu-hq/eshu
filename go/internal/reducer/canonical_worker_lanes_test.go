@@ -61,8 +61,8 @@ func TestCanonicalWorkerLanesPartitionKnownDomains(t *testing.T) {
 	if !slices.Equal(union, known) {
 		t.Fatalf("union(CanonicalWorkerLanes()) (%d domains) != reducercontract.KnownDomains() (%d domains)", len(union), len(known))
 	}
-	if len(known) != 76 {
-		t.Fatalf("expected 76 known reducer domains, got %d; update CanonicalWorkerLanes when domains change", len(known))
+	if len(known) != 77 {
+		t.Fatalf("expected 77 known reducer domains, got %d; update CanonicalWorkerLanes when domains change", len(known))
 	}
 }
 

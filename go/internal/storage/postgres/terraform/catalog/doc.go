@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package catalog owns the PostgreSQL write and read stores for
-// Terraform provider and module catalog declarations (migration 449, #12225).
+// Terraform provider and module catalog declarations (migration 451, #12225).
 //
 // Writer replaces one (scope_id, generation_id) slice of
 // terraform_provider_declarations and terraform_module_declarations atomically

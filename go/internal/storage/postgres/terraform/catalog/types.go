@@ -5,7 +5,7 @@ package catalog
 
 import "time"
 
-// Closed provider source_kind values matching migration 449 CHECK constraints.
+// Closed provider source_kind values matching migration 451 CHECK constraints.
 const (
 	ProviderSourceKindLockfile          = "lockfile"
 	ProviderSourceKindRequiredProviders = "required_providers"
@@ -13,14 +13,14 @@ const (
 	ProviderSourceKindAppliedState      = "applied_state"
 )
 
-// Closed module source_kind values matching migration 449 CHECK constraints.
+// Closed module source_kind values matching migration 451 CHECK constraints.
 const (
 	ModuleSourceKindRegistry = "registry"
 	ModuleSourceKindGit      = "git"
 	ModuleSourceKindLocal    = "local"
 )
 
-// Closed semver spec_kind values matching migration 449 CHECK constraints.
+// Closed semver spec_kind values matching migration 451 CHECK constraints.
 const (
 	SpecKindExact      = "exact"
 	SpecKindPartial    = "partial"

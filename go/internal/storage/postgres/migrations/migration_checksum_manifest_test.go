@@ -744,9 +744,9 @@ var migrationShippedChecksums = map[string]string{
 	// #12313: concurrent composite B-tree index on supply_chain_impact_canonical_winners
 	// for (repository_id, severity_bucket, priority_score DESC, finding_id).
 	"451_supply_chain_impact_winners_repo_severity_priority_idx.sql": "086539ff64a8d2520c8845a90b7aa5d30551775d49711f9726e4acc206dcf6e7",
-	// Migration 449 (#12225; 448 reserved for #12224) adds
-	// terraform_provider_declarations and terraform_module_declarations.
-	"449_terraform_catalog_declarations.sql": "04d28d02cc3300764c73a32037053cd978764ab742f828e19825141a1ba370ff",
+	// Migration 451 (#12225) adds terraform_provider_declarations and
+	// terraform_module_declarations.
+	"451_terraform_catalog_declarations.sql": "04d28d02cc3300764c73a32037053cd978764ab742f828e19825141a1ba370ff",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition
