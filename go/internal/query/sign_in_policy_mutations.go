@@ -169,7 +169,7 @@ func (h *SignInPolicyMutationHandler) handleUpdate(w http.ResponseWriter, r *htt
 	var body signInPolicyUpdateRequestBody
 	if err := ReadJSON(r, &body); err != nil {
 		h.audit(r, governanceaudit.DecisionDenied, "sign_in_policy_invalid_request", "")
-		WriteError(w, http.StatusBadRequest, "invalid sign-in policy request")
+		WriteError(w, http.StatusBadRequest, "invalid sign-in policy request"+UnknownFieldSuffix(err))
 		return
 	}
 	if err := validateSignInPolicyTimeouts(body); err != nil {

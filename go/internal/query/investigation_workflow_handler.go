@@ -117,7 +117,7 @@ func pageInvestigationWorkflows(catalog []InvestigationWorkflow, offset, limit i
 func (h *InvestigationWorkflowHandler) resolve(w http.ResponseWriter, r *http.Request) {
 	var req investigationWorkflowResolveRequest
 	if err := ReadJSON(r, &req); err != nil {
-		h.writeError(w, r, http.StatusBadRequest, ErrorCodeInvalidArgument, "invalid investigation workflow resolve request")
+		h.writeError(w, r, http.StatusBadRequest, ErrorCodeInvalidArgument, "invalid investigation workflow resolve request"+UnknownFieldSuffix(err))
 		return
 	}
 	workflowID := strings.TrimSpace(req.WorkflowID)
