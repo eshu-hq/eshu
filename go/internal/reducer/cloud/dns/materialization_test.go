@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 type stubFactLoader struct {
@@ -118,10 +119,11 @@ func (l *stubWaitLedger) ClearReadinessWait(_ context.Context, row crossscope.Re
 }
 
 type stubGraphWriter struct {
-	nodes        []map[string]any
-	edges        []map[string]any
-	retractEdges int
-	retractNodes int
+	nodes             []map[string]any
+	edges             []map[string]any
+	retractScopeEdges int
+	retractEdges      int
+	retractNodes      int
 }
 
 func (s *stubGraphWriter) WriteDNSRecordNodes(_ context.Context, nodes []map[string]any, _, _, _ string) error {
@@ -129,13 +131,49 @@ func (s *stubGraphWriter) WriteDNSRecordNodes(_ context.Context, nodes []map[str
 	return nil
 }
 
-func (s *stubGraphWriter) WriteDNSRecordEdges(_ context.Context, edges []map[string]any, _, _, _ string) error {
-	s.edges = append(s.edges, edges...)
+func (s *stubGraphWriter) WriteDNSRecordEdges(_ context.Context, edges []map[string]any, scopeID, generationID, _ string) error {
+	for _, edge := range edges {
+		copied := make(map[string]any, len(edge)+2)
+		for k, v := range edge {
+			copied[k] = v
+		}
+		copied["scope_id"] = scopeID
+		copied["generation_id"] = generationID
+		s.edges = append(s.edges, copied)
+	}
 	return nil
 }
 
-func (s *stubGraphWriter) RetractStaleDNSRecordEdges(context.Context, string, string, string) error {
+func (s *stubGraphWriter) RetractDNSRecordEdges(_ context.Context, scopeIDs []string, _, _ string) error {
+	s.retractScopeEdges++
+	drop := make(map[string]struct{}, len(scopeIDs))
+	for _, id := range scopeIDs {
+		drop[id] = struct{}{}
+	}
+	kept := s.edges[:0]
+	for _, edge := range s.edges {
+		scopeID, _ := edge["scope_id"].(string)
+		if _, ok := drop[scopeID]; ok {
+			continue
+		}
+		kept = append(kept, edge)
+	}
+	s.edges = kept
+	return nil
+}
+
+func (s *stubGraphWriter) RetractStaleDNSRecordEdges(_ context.Context, scopeID, generationID, _ string) error {
 	s.retractEdges++
+	kept := s.edges[:0]
+	for _, edge := range s.edges {
+		edgeScope, _ := edge["scope_id"].(string)
+		edgeGen, _ := edge["generation_id"].(string)
+		if edgeScope == scopeID && edgeGen != generationID {
+			continue
+		}
+		kept = append(kept, edge)
+	}
+	s.edges = kept
 	return nil
 }
 
@@ -972,9 +1010,9 @@ func TestHandlerTwoScopeAWSSiblingReadinessPreventsSplitBrainAndConvergesOnCommi
 		if res.Status != reducercontract.ResultStatusSucceeded || store.replaceCalls != 2 {
 			t.Fatalf("converged status=%s replaceCalls=%d, want succeeded/2", res.Status, store.replaceCalls)
 		}
-		if convergeGraph.retractEdges != 1 || convergeGraph.retractNodes != 1 {
-			t.Fatalf("expected forced retract on recommit, got retractEdges=%d retractNodes=%d",
-				convergeGraph.retractEdges, convergeGraph.retractNodes)
+		if convergeGraph.retractScopeEdges != 1 || convergeGraph.retractNodes != 1 {
+			t.Fatalf("expected scope-wide edge refresh + stale node retract on recommit, got retractScopeEdges=%d retractNodes=%d",
+				convergeGraph.retractScopeEdges, convergeGraph.retractNodes)
 		}
 		var apiUID string
 		for _, r := range store.replacedRecords {
@@ -987,6 +1025,153 @@ func TestHandlerTwoScopeAWSSiblingReadinessPreventsSplitBrainAndConvergesOnCommi
 		}
 		if !ledger.rows[route53Scope+"|"+string(reducercontract.DomainDNSRecordMaterialization)].Cleared() {
 			t.Fatal("expected ReadinessWait row cleared after sibling commit convergence")
+		}
+	})
+}
+
+func TestHandlerSameGenerationRecommitAndCompletionWakeRetractStaleRoutesToEdges(t *testing.T) {
+	t.Parallel()
+
+	const (
+		accountID    = "222233334444"
+		route53Scope = "aws:" + accountID + ":aws-global:route53"
+		elbv2Scope   = "aws:" + accountID + ":us-east-1:elbv2"
+		genR53       = "gen-r53-same"
+		zoneID       = "ZSAMEGEN"
+		albDNS       = "shared-api-alb.us-east-1.elb.amazonaws.com"
+	)
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	albUID1 := payloadcore.CloudResourceUID(accountID, "us-east-1", "aws_elbv2_load_balancer", "alb-1")
+	albUID2 := payloadcore.CloudResourceUID(accountID, "us-east-1", "aws_elbv2_load_balancer", "alb-2")
+
+	route53Envelopes := []facts.Envelope{
+		{
+			FactID: "f-dns-same", ScopeID: route53Scope, GenerationID: genR53,
+			FactKind: cloud.AWSDNSRecordFactKind, SchemaVersion: cloud.AWSDNSRecordSchemaVersion,
+			ObservedAt: now,
+			Payload: map[string]any{
+				"account_id":             accountID,
+				"region":                 "aws-global",
+				"hosted_zone_id":         zoneID,
+				"record_name":            "api.same.example.com.",
+				"normalized_record_name": "api.same.example.com",
+				"record_type":            "A",
+				"alias_target": map[string]any{
+					"dns_name":       albDNS + ".",
+					"hosted_zone_id": "Z35SXDOTRQ7X7K",
+				},
+			},
+		},
+	}
+
+	makeALB := func(factID, resourceID, dnsName string) clouddns.AccountResourceFact {
+		return clouddns.AccountResourceFact{
+			FactID: factID, ScopeID: elbv2Scope, GenerationID: "gen-elb-1",
+			FactKind: cloud.AWSResourceFactKind, ObservedAt: now,
+			Payload: mustJSON(t, map[string]any{
+				"account_id":    accountID,
+				"region":        "us-east-1",
+				"resource_id":   resourceID,
+				"resource_type": "aws_elbv2_load_balancer",
+				"attributes":    map[string]any{"dns_name": dnsName},
+			}),
+		}
+	}
+
+	t.Run("completion_wake_same_generation_retracts_ambiguous_routes_to_even_when_no_prior_gen", func(t *testing.T) {
+		t.Parallel()
+		store := &stubDNSStore{
+			accountResources: map[string][]clouddns.AccountResourceFact{
+				"aws:" + accountID: {makeALB("f-alb-1", "alb-1", albDNS)},
+			},
+		}
+		graph := &stubGraphWriter{}
+		handler := Handler{
+			FactLoader:           stubFactLoader{envelopes: route53Envelopes},
+			Store:                store,
+			GraphWriter:          graph,
+			ReadinessLookup:      readyAllCloudResources(route53Scope, genR53),
+			PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return false, nil },
+		}
+
+		// Pass 1: initial run in genR53 commits ROUTES_TO -> albUID1.
+		if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+			IntentID: "i-pass-1", Domain: reducercontract.DomainDNSRecordMaterialization,
+			ScopeID: route53Scope, GenerationID: genR53, AttemptCount: 1,
+		}); err != nil {
+			t.Fatalf("pass 1 Handle() error = %v", err)
+		}
+		if len(graph.edges) != 1 || graph.edges[0]["target_uid"] != albUID1 {
+			t.Fatalf("pass 1 edges = %+v, want single ROUTES_TO -> %s", graph.edges, albUID1)
+		}
+
+		// Pass 2: same generation woken by completion_wake (AttemptCount=1, no prior gen)
+		// after a second ALB starts claiming the exact same DNS name (ambiguous -> fail closed, 0 ROUTES_TO).
+		store.accountResources["aws:"+accountID] = []clouddns.AccountResourceFact{
+			makeALB("f-alb-1", "alb-1", albDNS),
+			makeALB("f-alb-2", "alb-2", albDNS),
+		}
+		if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+			IntentID: "i-pass-2-wake", Domain: reducercontract.DomainDNSRecordMaterialization,
+			ScopeID: route53Scope, GenerationID: genR53, AttemptCount: 1,
+			RequeueReason: string(telemetry.RequeueReasonCompletionWake),
+		}); err != nil {
+			t.Fatalf("pass 2 completion_wake Handle() error = %v", err)
+		}
+		if graph.retractScopeEdges != 1 {
+			t.Fatalf("completion_wake retractScopeEdges = %d, want 1", graph.retractScopeEdges)
+		}
+		if len(graph.edges) != 0 {
+			t.Fatalf("stale same-generation ROUTES_TO edge survived completion_wake: %+v", graph.edges)
+		}
+	})
+
+	t.Run("recommit_same_generation_replaces_stale_routes_to_target", func(t *testing.T) {
+		t.Parallel()
+		ledger := &stubWaitLedger{
+			rows: map[string]crossscope.ReadinessWait{
+				route53Scope + "|" + string(reducercontract.DomainDNSRecordMaterialization): {
+					ScopeID:               route53Scope,
+					Domain:                reducercontract.DomainDNSRecordMaterialization,
+					FirstDeferredAt:       now,
+					CommittedGenerationID: genR53,
+				},
+			},
+		}
+		store := &stubDNSStore{
+			accountResources: map[string][]clouddns.AccountResourceFact{
+				"aws:" + accountID: {makeALB("f-alb-2", "alb-2", albDNS)},
+			},
+			siblingScopes: map[string][]clouddns.AccountSiblingScope{
+				"aws:" + accountID: {{ScopeID: elbv2Scope, ActiveGenerationID: "gen-elb-1", GenerationActive: true, NodesCommitted: true}},
+			},
+		}
+		graph := &stubGraphWriter{}
+		// Seed prior same-generation ROUTES_TO -> albUID1 edge in Neo4j stub.
+		_ = graph.WriteDNSRecordEdges(context.Background(), []map[string]any{
+			{"source_uid": "dns:prior", "target_uid": albUID1, "relationship_type": string(edgetype.RoutesTo)},
+		}, route53Scope, genR53, dnsEvidenceSource)
+
+		handler := Handler{
+			FactLoader:           stubFactLoader{envelopes: route53Envelopes},
+			Store:                store,
+			GraphWriter:          graph,
+			ReadinessLookup:      readyAllCloudResources(route53Scope, genR53),
+			PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return false, nil },
+			ReadinessWaits:       ledger,
+			Now:                  func() time.Time { return now.Add(time.Minute) },
+		}
+		if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+			IntentID: "i-recommit", Domain: reducercontract.DomainDNSRecordMaterialization,
+			ScopeID: route53Scope, GenerationID: genR53, AttemptCount: 2,
+		}); err != nil {
+			t.Fatalf("recommit Handle() error = %v", err)
+		}
+		if graph.retractScopeEdges != 1 {
+			t.Fatalf("recommit retractScopeEdges = %d, want 1", graph.retractScopeEdges)
+		}
+		if len(graph.edges) != 1 || graph.edges[0]["target_uid"] != albUID2 {
+			t.Fatalf("recommit edges = %+v, want ONLY ROUTES_TO -> %s (stale %s must be retracted)", graph.edges, albUID2, albUID1)
 		}
 	})
 }

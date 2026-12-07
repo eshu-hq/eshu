@@ -55,6 +55,7 @@ type SiblingScopeLister interface {
 type DNSRecordGraphWriter interface {
 	WriteDNSRecordNodes(ctx context.Context, nodes []map[string]any, scopeID, generationID, evidenceSource string) error
 	WriteDNSRecordEdges(ctx context.Context, edges []map[string]any, scopeID, generationID, evidenceSource string) error
+	RetractDNSRecordEdges(ctx context.Context, scopeIDs []string, generationID, evidenceSource string) error
 	RetractStaleDNSRecordEdges(ctx context.Context, scopeID, generationID, evidenceSource string) error
 	RetractStaleDNSRecordNodes(ctx context.Context, scopeID, generationID, evidenceSource string) error
 }
@@ -260,16 +261,24 @@ func (h Handler) syncGraph(
 	if h.GraphWriter == nil {
 		return 0, 0, true, nil
 	}
+	sameGenRefresh := forceRetract || intent.RequeueReason == string(telemetry.RequeueReasonCompletionWake)
 	writeStart := time.Now()
 	if err := h.GraphWriter.WriteDNSRecordNodes(ctx, nodeRows, intent.ScopeID, intent.GenerationID, dnsEvidenceSource); err != nil {
 		return 0, 0, false, fmt.Errorf("write canonical dns record nodes: %w", err)
 	}
-	if err := h.GraphWriter.WriteDNSRecordEdges(ctx, edgeRows, intent.ScopeID, intent.GenerationID, dnsEvidenceSource); err != nil {
-		return 0, 0, false, fmt.Errorf("write canonical dns record edges: %w", err)
+	if sameGenRefresh {
+		retractStart := time.Now()
+		if err := h.GraphWriter.RetractDNSRecordEdges(ctx, []string{intent.ScopeID}, intent.GenerationID, dnsEvidenceSource); err != nil {
+			return 0, 0, false, fmt.Errorf("retract dns record edges before refresh: %w", err)
+		}
+		retractDuration += time.Since(retractStart)
 	}
-	writeDuration = time.Since(writeStart)
+	if err := h.GraphWriter.WriteDNSRecordEdges(ctx, edgeRows, intent.ScopeID, intent.GenerationID, dnsEvidenceSource); err != nil {
+		return 0, retractDuration, false, fmt.Errorf("write canonical dns record edges: %w", err)
+	}
+	writeDuration = time.Since(writeStart) - retractDuration
 
-	if !forceRetract {
+	if !sameGenRefresh {
 		skipRetract, err = h.shouldSkipRetract(ctx, intent)
 		if err != nil {
 			return writeDuration, 0, false, err
@@ -279,13 +288,15 @@ func (h Handler) syncGraph(
 		}
 	}
 	retractStart := time.Now()
-	if err := h.GraphWriter.RetractStaleDNSRecordEdges(ctx, intent.ScopeID, intent.GenerationID, dnsEvidenceSource); err != nil {
-		return writeDuration, 0, false, fmt.Errorf("retract stale dns record edges: %w", err)
+	if !sameGenRefresh {
+		if err := h.GraphWriter.RetractStaleDNSRecordEdges(ctx, intent.ScopeID, intent.GenerationID, dnsEvidenceSource); err != nil {
+			return writeDuration, retractDuration, false, fmt.Errorf("retract stale dns record edges: %w", err)
+		}
 	}
 	if err := h.GraphWriter.RetractStaleDNSRecordNodes(ctx, intent.ScopeID, intent.GenerationID, dnsEvidenceSource); err != nil {
-		return writeDuration, 0, false, fmt.Errorf("retract stale dns record nodes: %w", err)
+		return writeDuration, retractDuration, false, fmt.Errorf("retract stale dns record nodes: %w", err)
 	}
-	retractDuration = time.Since(retractStart)
+	retractDuration += time.Since(retractStart)
 	return writeDuration, retractDuration, false, nil
 }
 
