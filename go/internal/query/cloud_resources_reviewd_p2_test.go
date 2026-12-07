@@ -1399,8 +1399,10 @@ func TestCloudResourcesRejectsShortQueryAndAllowsThreeRuneQuery(t *testing.T) {
 		"/api/v0/cloud/resources?q=fn",
 		"/api/v0/cloud/resources?q=a",
 		"/api/v0/cloud/resources?q=%20ab%20",
+		"/api/v0/cloud/resources?q=%E6%97%A5%E6%9C%AC",
 		"/api/v0/cloud/resources/summary?q=a",
 		"/api/v0/cloud/resources/summary?q=fn",
+		"/api/v0/cloud/resources/summary?q=%E6%97%A5%E6%9C%AC",
 	} {
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
@@ -1417,7 +1419,9 @@ func TestCloudResourcesRejectsShortQueryAndAllowsThreeRuneQuery(t *testing.T) {
 
 	for _, path := range []string{
 		"/api/v0/cloud/resources?q=fn-&limit=10",
+		"/api/v0/cloud/resources?q=%E6%97%A5%E6%9C%AC%E8%AA%9E&limit=10",
 		"/api/v0/cloud/resources/summary?q=fn-&limit=10",
+		"/api/v0/cloud/resources/summary?q=%E6%97%A5%E6%9C%AC%E8%AA%9E&limit=10",
 	} {
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
