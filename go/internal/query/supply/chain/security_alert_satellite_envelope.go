@@ -81,7 +81,12 @@ func parseSecurityAlertComponentEnvelope(raw string) (securityAlertComponentEnve
 // under any other scope (validateClaimedGeneration), so a block target
 // decodes only when its scope id equals the host scope id: any other block
 // scope can never be collected and would pin a healthy satellite at still
-// collecting. Registry-planned satellite activations store no
+// collecting. The host-scope check runs after org-shard expansion, because
+// an org target over shard.MaxRepositories repositories fans out to leaf
+// scopes (host scope id plus a shard marker) the planner never claims a
+// work item under: keeping any leaf would pin the same healthy satellite
+// at still collecting on every anchored read its allowlist covers.
+// Registry-planned satellite activations store no
 // component_config block, so the host scope id alone contributes a bare
 // host-scope target: it names no repository (an anchored read reports the
 // membership unknown), but it marks the scope as configured, so an
@@ -97,10 +102,15 @@ func (e securityAlertComponentEnvelope) targets() []securityAlertTargetConfig {
 		if err := json.Unmarshal(e.ComponentConfig, &block); err == nil {
 			for _, target := range block.Targets {
 				normalized, ok := normalizeSecurityAlertTarget(target)
-				if !ok || normalized.ScopeID != hostScope {
+				if !ok {
 					continue
 				}
-				out = append(out, expandSecurityAlertOrgTarget(normalized)...)
+				for _, expanded := range expandSecurityAlertOrgTarget(normalized) {
+					if expanded.ScopeID != hostScope {
+						continue
+					}
+					out = append(out, expanded)
+				}
 			}
 		}
 	}

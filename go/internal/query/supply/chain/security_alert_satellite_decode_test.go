@@ -5,9 +5,13 @@ package chain
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/scope/org/shard"
 )
 
 // Satellite envelopes. A component-hosted security_alert instance stores its
@@ -73,8 +77,7 @@ func TestSecurityAlertDecoderSynthesizesHostScopeTarget(t *testing.T) {
 		t.Fatalf("unanchored scope ids = %v, want [sa-sat-host]", got)
 	}
 	// The bare host scope names no repository, so an anchored read reports
-	// the repository outside the target set, never an unconfigured
-	// collector.
+	// host_scope_membership_unknown, never an unconfigured collector.
 	if got := securityAlertTargetScopeIDs(targets, []string{"example-org/example-repo"}, true); len(got) != 0 {
 		t.Fatalf("anchored scope ids = %v, want none for a repository the bare host scope cannot prove it covers", got)
 	}
@@ -268,6 +271,47 @@ func TestSecurityAlertHostOnlyEnvelopeGrantReportsUnknownMembership(t *testing.T
 				assertCoverageInvariant(t, resp)
 			})
 		}
+	}
+}
+
+// TestSecurityAlertDecoderDropsShardedOrgLeavesOutsideHostClaim is the
+// claim-mismatch regression: an org block target over shard.MaxRepositories
+// repositories fans out to leaf scopes the planner never claims a work item
+// under, so every leaf decodes away and only the bare host-claim target
+// remains. An anchored read for an allowlisted repository then reports
+// host_scope_membership_unknown instead of pinning a healthy satellite at
+// still collecting (no_committed_generation on a shard leaf).
+func TestSecurityAlertDecoderDropsShardedOrgLeavesOutsideHostClaim(t *testing.T) {
+	t.Parallel()
+
+	allowed := make([]string, 0, shard.MaxRepositories+1)
+	for i := range shard.MaxRepositories + 1 {
+		allowed = append(allowed, fmt.Sprintf("example-org/repo-%03d", i))
+	}
+	raw := `{"schema_version":"eshu.component.instance.v1",` +
+		`"component_id":"dev.eshu.collector.security_alerts",` +
+		`"host":{"source_system":"security_alert","scope":{"id":"sa-sat-host","kind":"security_alert"}},` +
+		`"component_config":{"targets":[{"provider":"github_dependabot","scope":"org",` +
+		`"scope_id":"sa-sat-host","organization":"example-org",` +
+		`"allowed_repositories":["` + strings.Join(allowed, `","`) + `"]}]}}`
+
+	targets := decodeSecurityAlertTargets([]string{raw})
+	if len(targets) != 1 {
+		t.Fatalf("sharded org block decoded to %d targets, want exactly the bare host-claim target", len(targets))
+	}
+	if got := targets[0]; got.ScopeID != "sa-sat-host" || !got.HostClaim {
+		t.Fatalf("decoded target = %+v, want bare host-claim target for sa-sat-host", got)
+	}
+	for _, target := range targets {
+		if shard.HasMarker(target.ScopeID) {
+			t.Fatalf("decoded target scope %q carries a shard marker no work item can carry", target.ScopeID)
+		}
+	}
+	if got := securityAlertTargetScopeIDs(targets, []string{"example-org/repo-000"}, true); len(got) != 0 {
+		t.Fatalf("anchored scope ids = %v, want none: the shard leaves are unclaimable", got)
+	}
+	if verdict := securityAlertUncoveredVerdict(targets); !slices.Equal(verdict.reasons, []string{securityAlertReasonHostScopeMembershipUnknown}) {
+		t.Fatalf("uncovered reasons = %v, want [host_scope_membership_unknown]", verdict.reasons)
 	}
 }
 

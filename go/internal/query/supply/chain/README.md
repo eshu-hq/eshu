@@ -250,8 +250,9 @@ A component-hosted security_alert instance stores its configuration as an
 block and marks the host-claim scope configured. A block target decodes only
 when its scope id equals the envelope's host scope id — the single scope the
 planner claims a work item under, and the only scope the collector accepts a
-generation for — so a foreign block scope never pins the answer at still
-collecting. A registry-planned activation carries no block, so its host scope
+generation for — checked after org-shard expansion, so neither a foreign
+block scope nor a sharded org block's unclaimable leaves pin the answer at
+still collecting. A registry-planned activation carries no block, so its host scope
 alone contributes a bare host-claim target: it names no repository, and an
 anchored or scoped-grant read it cannot provably cover reports
 `host_scope_membership_unknown` (fallback truth, unavailable freshness,
