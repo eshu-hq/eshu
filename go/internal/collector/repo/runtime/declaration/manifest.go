@@ -8,7 +8,9 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/ghactionsref"
+	"github.com/eshu-hq/eshu/go/internal/parser/packer"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+	"github.com/eshu-hq/eshu/go/internal/parser/yaml/ansible"
 )
 
 // Source kinds for the manifest files. Unlike a pin file, one manifest holds
@@ -61,6 +63,9 @@ const (
 	sourceKindDartPubspecSDK            = "dart_pubspec_environment_sdk"
 	sourceKindDartFvmrcFlutter          = "dart_fvmrc_flutter"
 	sourceKindCabalTestedWith           = "cabal_tested_with"
+	sourceKindAnsibleTaskRuntime        = "ansible_task_runtime"
+	sourceKindAnsibleVarRuntime         = "ansible_var_runtime"
+	sourceKindPackerRuntime             = "packer_runtime"
 )
 
 // section identifies the manifest section a declaration was read from.
@@ -111,6 +116,9 @@ const (
 	sectionDartPubspecSDK
 	sectionDartFvmrcFlutter
 	sectionCabalTestedWith
+	sectionAnsibleTaskRuntime
+	sectionAnsibleVarRuntime
+	sectionPackerRuntime
 )
 
 // sectionSourceKinds maps a section to its source kind.
@@ -159,6 +167,9 @@ var sectionSourceKinds = [...]string{
 	sectionDartPubspecSDK:            sourceKindDartPubspecSDK,
 	sectionDartFvmrcFlutter:          sourceKindDartFvmrcFlutter,
 	sectionCabalTestedWith:           sourceKindCabalTestedWith,
+	sectionAnsibleTaskRuntime:        sourceKindAnsibleTaskRuntime,
+	sectionAnsibleVarRuntime:         sourceKindAnsibleVarRuntime,
+	sectionPackerRuntime:             sourceKindPackerRuntime,
 }
 
 // MaxManifestBytesPerFile bounds one package.json, Composer, or go.mod body. A manifest
@@ -201,6 +212,8 @@ const (
 	manifestDartPubspec
 	manifestDartFvmrc
 	manifestHaskellCabal
+	manifestAnsible
+	manifestPacker
 )
 
 // dependencyDirs are directory names whose manifests belong to a dependency,
@@ -278,12 +291,16 @@ func manifestKindForBase(base, relativePath string) manifestKind {
 		kind = manifestTerragrunt
 	case strings.EqualFold(base, "Chart.yaml") || strings.EqualFold(base, "Chart.yml"):
 		kind = manifestHelmChart
+	case isDockerfileName(base):
+		kind = manifestDockerfile
+	case isPackerManifestPath(relativePath):
+		kind = manifestPacker
+	case ansible.IsAnsiblePath(relativePath):
+		kind = manifestAnsible
 	case base == "pubspec.yaml" || base == "pubspec.yml":
 		kind = manifestDartPubspec
 	case base == ".fvmrc":
 		kind = manifestDartFvmrc
-	case isDockerfileName(base):
-		kind = manifestDockerfile
 	case ghactionsref.IsWorkflowPath(relativePath):
 		// The workflow-path shape is exactly .github/workflows/<name>.yml,
 		// so it can never sit under a dependency directory.
@@ -301,6 +318,31 @@ func manifestKindForBase(base, relativePath string) manifestKind {
 	return kind
 }
 
+// IsInDependencyDir reports whether relativePath sits inside a vendored or
+// package-manager dependency directory (node_modules, vendor,
+// bower_components, jspm_packages).
+func IsInDependencyDir(relativePath string) bool {
+	dir := path.Dir(path.Clean(relativePath))
+	for dir != "." && dir != "/" && dir != "" {
+		if _, skip := dependencyDirs[path.Base(dir)]; skip {
+			return true
+		}
+		dir = path.Dir(dir)
+	}
+	return false
+}
+
+// IsIACManifestPath reports whether relativePath is an unconditionally admitted
+// IaC manifest path outside dependency directories.
+func IsIACManifestPath(relativePath string) bool {
+	switch manifestKindForPath(relativePath) {
+	case manifestTerraform, manifestTerragrunt, manifestHelmChart, manifestAnsible, manifestPacker:
+		return true
+	default:
+		return false
+	}
+}
+
 // isDockerfileName reports whether a base name is a Dockerfile: the exact
 // name or a suffixed variant, case-insensitively. It mirrors the parser
 // registry's Dockerfile exact and prefix names, which the registry itself
@@ -308,6 +350,10 @@ func manifestKindForBase(base, relativePath string) manifestKind {
 func isDockerfileName(base string) bool {
 	lower := strings.ToLower(base)
 	return lower == "dockerfile" || strings.HasPrefix(lower, "dockerfile.")
+}
+
+func isPackerManifestPath(relativePath string) bool {
+	return packer.IsHCLPath(relativePath) || packer.IsRuntimeJSONPath(relativePath)
 }
 
 // FileClass says how this package reads a repository file.

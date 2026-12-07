@@ -308,6 +308,9 @@ func isTerraformArtifact(artifactType, filePath string) bool {
 		return true
 	}
 	lower := strings.ToLower(filePath)
+	if strings.HasSuffix(lower, ".pkr.hcl") || strings.HasSuffix(lower, ".pkrvars.hcl") {
+		return false
+	}
 	return strings.HasSuffix(lower, ".tf") ||
 		strings.HasSuffix(lower, ".tf.json") ||
 		strings.HasSuffix(lower, ".tfvars") ||

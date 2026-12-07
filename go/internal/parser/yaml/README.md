@@ -117,6 +117,20 @@ CloudFormation/SAM classification and row extraction belong to the sibling
 internal/parser/cloudformation package. YAML owns file decoding and intrinsic
 tag normalization before passing a decoded document to that package.
 
+Ansible YAML classification and extraction belong to the child
+`internal/parser/yaml/ansible` package (`runtime_evidence.go`). Whole-file
+`$ANSIBLE_VAULT;` files short-circuit before YAML decoding. Standard YAML files
+(including files containing literal tabs inside scalars or quoted template
+strings) decode once via `decodeDocumentsWithNodes` and pass their
+already-decoded `*yaml.Node` roots to `ansible.ExtractFromNodes`; only files
+that fail standard YAML decoding (such as illegal tab indentation or unquoted
+Jinja directives) or non-Ansible files with unquoted templating expressions
+retry via `ansible.ExtractFromJinjaSource` or template sanitization. Playbooks,
+`roles/`, `group_vars/`, `host_vars/`, and YAML inventories capture top-level
+task/play sequences, inline `!vault |` tags, and Jinja `lookup(...)` secret
+references without double-decoding standard non-Ansible YAML or leaking literal
+secret values or ciphertext hex.
+
 `flux.go` owns Flux CD Kustomization custom resource detection and capture
 (`kustomize.toolkit.fluxcd.io/*` apiVersion group, kind `Kustomization`),
 kept a dedicated path rather than reusing `parseKustomization` because a Flux

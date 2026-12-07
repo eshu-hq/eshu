@@ -104,8 +104,9 @@ Identity:
   `CanonicalEntityID` unchanged. The gate excludes lockfile-sourced rows on
   purpose — see `CanonicalDependencyEntityID` below. As of #5507 the in-scope
   package managers are `npm`, `composer` (#5357), `cargo`, `gradle`, `maven`,
-  `nuget`, `pypi`, `go` (gomod), `rubygems`, `pub`, and `hex`, plus `sbt`
-  (#8962); `swift` is
+  `nuget`, `pypi`, `go` (gomod), `rubygems`, `pub`, `hex`, `sbt` (#8962), and
+  the Ansible/Packer OS/archive managers `rpm`, `deb`, `apk`, `os`, `generic`;
+  `swift` is
   deliberately excluded (see `dependency_identity.go`'s doc comment — its only
   producer is a lockfile).
 - `CanonicalDependencyEntityID(repoID, relativePath, section, name string) string`
@@ -123,8 +124,10 @@ Identity:
   alias), gradle (version), maven (classifier/type), nuget (item-level MSBuild
   `Condition`, falling back to group-level), pypi (extras/marker/value),
   go/gomod (raw declared version, since `modfile.Parse` does not de-duplicate
-  `require` directives), and sbt (declared revision plus cross-version label,
-  since `name` stays unsuffixed for `%`/`%%`/`%%%` alike).
+  `require` directives), sbt (declared revision plus cross-version label,
+  since `name` stays unsuffixed for `%`/`%%`/`%%%` alike), and OS/archive
+  managers (`rpm`, `deb`, `apk`, `os`, `generic` keyed by `package_manager` and
+  raw `value`).
   `CanonicalDependencyEntityID` itself is unaware of the
   discriminator concept; its hash shape never changes, so the #5357
   npm/composer ids already minted in production stay byte-identical.

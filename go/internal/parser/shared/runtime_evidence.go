@@ -11,10 +11,11 @@ import (
 
 // RuntimeValue is one source-positioned, parser-private version declaration.
 type RuntimeValue struct {
-	SourceKind string
-	Runtime    string
-	Value      string
-	Line       int
+	SourceKind   string
+	Runtime      string
+	Value        string
+	Distribution string `json:",omitempty"`
+	Line         int
 }
 
 // RuntimeEvidence is bounded parser output tied to the exact file revision.
@@ -43,8 +44,26 @@ func NewRuntimeEvidence(source []byte) RuntimeEvidence {
 	return RuntimeEvidence{State: state, ByteSize: len(source), Digest: RuntimeDigest(source)}
 }
 
+// BindOriginal binds digest and size cap to the raw on-disk bytes when
+// parsing ran on a line-ending-normalized or sanitized view.
+func (e *RuntimeEvidence) BindOriginal(original []byte) {
+	e.ByteSize = len(original)
+	e.Digest = RuntimeDigest(original)
+	if len(original) > 1<<20 {
+		e.Values = nil
+		e.State = "over_cap"
+	}
+}
+
 // Add keeps a short, safe version source value under the token cap.
 func (e *RuntimeEvidence) Add(kind, runtime, raw string, line int) {
+	e.AddWithDistribution(kind, runtime, raw, "", line)
+}
+
+// AddWithDistribution keeps a short, safe version source value and optional
+// runtime distribution token (for example "corretto", "openjdk", "temurin")
+// under the token cap.
+func (e *RuntimeEvidence) AddWithDistribution(kind, runtime, raw, distribution string, line int) {
 	e.TokenCount++
 	if e.State == "over_cap" || e.State == "over_tokens" || e.State == "unavailable" {
 		return
@@ -59,6 +78,31 @@ func (e *RuntimeEvidence) Add(kind, runtime, raw string, line int) {
 		e.Rejected++
 		return
 	}
-	e.Values = append(e.Values, RuntimeValue{SourceKind: kind, Runtime: runtime, Value: strings.Clone(value), Line: line})
+	dist := strings.TrimSpace(distribution)
+	if dist != "" && !safeDistributionToken(dist) {
+		dist = ""
+	}
+	e.Values = append(e.Values, RuntimeValue{
+		SourceKind:   kind,
+		Runtime:      runtime,
+		Value:        strings.Clone(value),
+		Distribution: strings.Clone(dist),
+		Line:         line,
+	})
 	e.State = "parsed_values"
+}
+
+func safeDistributionToken(raw string) bool {
+	if len(raw) == 0 || len(raw) > 32 {
+		return false
+	}
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '-', c == '_':
+		default:
+			return false
+		}
+	}
+	return true
 }

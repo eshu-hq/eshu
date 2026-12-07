@@ -162,9 +162,9 @@ func discoverFromEnvelopeWithIndex(
 	}
 
 	switch {
-	case isAnsibleArtifact(artifactType, filePath):
-		evidence = append(evidence, discoverAnsibleEvidence(
-			sourceRepoID, filePath, content, matcher, seen,
+	case isPackerArtifact(artifactType, filePath, parsedFileData, content):
+		evidence = append(evidence, discoverPackerEvidence(
+			sourceRepoID, filePath, content, parsedFileData, matcher, seen,
 		)...)
 	case isTerraformArtifact(artifactType, filePath):
 		evidence = append(evidence, discoverTerraformEvidence(
@@ -233,6 +233,10 @@ func discoverFromEnvelopeWithIndex(
 		)...)
 	case artifactType == "github_actions_workflow":
 		evidence = append(evidence, discoverGitHubActionsEvidence(
+			sourceRepoID, filePath, content, matcher, seen,
+		)...)
+	case isAnsibleArtifact(artifactType, filePath):
+		evidence = append(evidence, discoverAnsibleEvidence(
 			sourceRepoID, filePath, content, matcher, seen,
 		)...)
 	case isSaltGitfsArtifact(content):
@@ -389,8 +393,13 @@ func isHelmArtifact(artifactType, filePath string) bool {
 	if _, ok := helmChartFilenames[lowerName]; ok {
 		return true
 	}
-	return strings.HasPrefix(lowerName, "values") &&
-		(strings.HasSuffix(lowerName, ".yaml") || strings.HasSuffix(lowerName, ".yml"))
+	if !strings.HasSuffix(lowerName, ".yaml") && !strings.HasSuffix(lowerName, ".yml") {
+		return false
+	}
+	return lowerName == "values.yaml" ||
+		lowerName == "values.yml" ||
+		strings.HasPrefix(lowerName, "values.") ||
+		strings.HasPrefix(lowerName, "values-")
 }
 
 // isKustomizeArtifact checks if a file is a Kustomize file.

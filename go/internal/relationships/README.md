@@ -6,7 +6,9 @@
 envelopes and resolves that evidence into typed cross-repository relationships
 before reducer admission. It covers Terraform, Terraform provider schemas,
 Terragrunt, Helm, Kustomize, Argo CD, Flux (cross-repo GitRepository url
-resolution), GitHub Actions, Jenkins, Ansible, Dockerfile, Docker Compose, and
+resolution), GitHub Actions, Jenkins, Ansible (playbooks, roles, vars, and
+inventories), Packer (`.pkr.hcl` and `.pkr.json` base AMI and Ansible playbook
+links), Dockerfile, Docker Compose, and
 supported GCP cloud relationship signals.
 
 The package describes evidence rather than inventing deployment truth.

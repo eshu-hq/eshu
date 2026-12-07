@@ -53,6 +53,7 @@ func Parse(
 	payload := jsonBasePayload(path, isDependency)
 	normalized, translate := normalizeJSONSource(source, filepath.Base(path))
 	if strings.TrimSpace(normalized) == "" {
+		attachEmptyPackerRuntimeEvidenceIfNeeded(payload, path, original)
 		if options.IndexSource {
 			payload["source"] = string(source)
 		}
@@ -67,6 +68,7 @@ func Parse(
 
 	object, ok := document.(map[string]any)
 	if !ok {
+		attachEmptyPackerRuntimeEvidenceIfNeeded(payload, path, original)
 		if options.IndexSource {
 			payload["source"] = string(source)
 		}
@@ -144,6 +146,7 @@ func Parse(
 		payload["cloudformation_conditions"] = result.Conditions
 		payload["cloudformation_cross_stack_imports"] = result.Imports
 		payload["cloudformation_cross_stack_exports"] = result.Exports
+		attachEmptyPackerRuntimeEvidenceIfNeeded(payload, path, original)
 		if options.IndexSource {
 			payload["source"] = string(source)
 		}
@@ -151,11 +154,19 @@ func Parse(
 	}
 
 	if applyJSONReplayDocument(payload, object, filename, config.LineageExtractor) {
+		attachEmptyPackerRuntimeEvidenceIfNeeded(payload, path, original)
 		if options.IndexSource {
 			payload["source"] = string(source)
 		}
 		return payload, nil
 	}
+	if applyPackerJSONDocument(payload, path, object, source, original) {
+		if options.IndexSource {
+			payload["source"] = string(source)
+		}
+		return payload, nil
+	}
+	attachEmptyPackerRuntimeEvidenceIfNeeded(payload, path, original)
 
 	// Lockfile branches below build their own newlineIndex lazily (a cheap
 	// O(n) byte scan) rather than reusing sourceIndex: sourceIndex is only

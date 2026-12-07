@@ -82,7 +82,11 @@ entry lands.
 
 `terragrunt.hcl` is treated as Terragrunt. `.terraform.lock.hcl` is treated as
 a provider lockfile, so its `provider` blocks produce `terraform_lock_providers`
-instead of `terraform_providers`. Other HCL files use the Terraform block path.
+instead of `terraform_providers`. Packer HCL2 files (`*.pkr.hcl` and
+`*.pkrvars.hcl`) dispatch to `internal/parser/packer` before
+`parseTerraformBlocks` runs so Packer variables and locals never emit
+`terraform_variables` or `terraform_locals` rows. Other HCL files use the
+Terraform block path.
 
 Terragrunt local config asset extraction is intentionally bounded to static
 string, join, lookup, file, templatefile, and local interpolation shapes already

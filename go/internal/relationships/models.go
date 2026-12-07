@@ -87,6 +87,12 @@ const (
 	EvidenceKindKustomizeImage EvidenceKind = "KUSTOMIZE_IMAGE_REFERENCE"
 	// EvidenceKindAnsibleRoleReference is an Ansible playbook role reference.
 	EvidenceKindAnsibleRoleReference EvidenceKind = "ANSIBLE_ROLE_REFERENCE"
+	// EvidenceKindPackerAnsiblePlaybook is a Packer ansible provisioner
+	// playbook_file or role_paths reference pointing at an Ansible repository.
+	EvidenceKindPackerAnsiblePlaybook EvidenceKind = "PACKER_ANSIBLE_PLAYBOOK"
+	// EvidenceKindPackerBaseAMI is a Packer source_ami or source_ami_filter
+	// reference linking an AMI build repository to a base AMI repository.
+	EvidenceKindPackerBaseAMI EvidenceKind = "PACKER_BASE_AMI"
 	// EvidenceKindPuppetModuleReference is a Puppetfile module git-source
 	// reference; the named module is owned by the target repository.
 	EvidenceKindPuppetModuleReference EvidenceKind = "PUPPET_MODULE_REFERENCE"

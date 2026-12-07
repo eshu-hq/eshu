@@ -34,9 +34,11 @@ land.
 
 - `Classify` — one version string to a `Spec` (`exact`, `partial`, `range`,
   `alias`, `unresolved`) with parsed parts and range bounds.
-- `SourceKindForPath`, `ClassifyPath`, `ScopeDir` — the admitted pin file
-  names, how a path is read (`FilePin`, `FileManifest`, `FileNotAdmitted`) and
-  the declaring directory in the contract's form (`.` at the repository root).
+- `SourceKindForPath`, `ClassifyPath`, `ScopeDir`, `IsInDependencyDir`,
+  `IsIACManifestPath`, `IsAdmittedParsedIACPath` — the admitted pin file names,
+  how a path is read (`FilePin`, `FileManifest`, `FileNotAdmitted`), dependency-dir
+  exclusion, IaC manifest admission, and the declaring directory in the
+  contract's form (`.` at the repository root).
 - `Emit` — one admitted file body to fact envelopes, built from the typed
   `runtimedeclarationv1.Version` through `factschema.EncodeRuntimeDeclarationVersion`.
 - `Extract`, `Extraction`, `EmitExtraction` — `EmitFile` split in two, so the
@@ -182,6 +184,9 @@ a constraint from a pin.
 | `terraform_required_version` | top-level `terraform.required_version` in `.tf` | `terraform` |
 | `terragrunt_version_constraint` | top-level `terraform_version_constraint` in `terragrunt.hcl` | `terraform` |
 | `helm_chart_kube_version` | root `kubeVersion` in `Chart.yaml` | `kubernetes` |
+| `ansible_task_runtime` | Ansible task package/archive installs (`get_url`, `unarchive`, `yum`, `dnf`, `apt`, `package`, `shell`) | normalized runtime (`java`, `tomcat`, `node`, `python`, `go`, `ruby`, `php`, etc.) with optional `distribution` |
+| `ansible_var_runtime` | Ansible allowlisted runtime version vars (`playbooks/`, `roles/`, `group_vars/`, `host_vars/`, `inventories/`) | normalized runtime with optional `distribution` |
+| `packer_runtime` | Packer `.pkr.hcl` / `.pkr.json` `required_version`, allowlisted version vars, and shell provisioner installs | normalized runtime with optional `distribution` |
 | `terragrunt_version` | `.terragrunt-version` pin | `terragrunt` |
 | `runtime_txt` | `runtime.txt` `python-<spec>` line | `python` |
 | `go_mod_go` | the `go` directive | `go` |

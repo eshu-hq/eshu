@@ -89,7 +89,8 @@ Current extraction families:
 | Flux (cross-repo) | a `FluxGitRepository`'s `spec.url`, resolved by STRICT `repositoryidentity.NormalizeRemoteURL` equality against the target repository's catalog `RemoteURL` -- never the fuzzy alias/token matcher (issue #5483 C2) | `DEPLOYS_FROM` |
 | GitHub Actions | reusable workflows, checkout repositories, repo-bearing workflow inputs, action repositories, local reusable workflows | `DEPLOYS_FROM`, `DEPENDS_ON` |
 | Jenkins / Groovy | shared-library refs and explicit GitHub repository URLs in controller automation | `DEPENDS_ON` and read-side controller context |
-| Ansible | playbook role references and automation entrypoints | `DEPENDS_ON` and read-side controller context |
+| Ansible | playbook role references, role `include_role`/`import_role` and `meta/main.yml` dependencies, explicit git-sourced role refs in vars/inventories, and automation entrypoints | `DEPENDS_ON` and read-side controller context |
+| Packer | `.pkr.hcl` and legacy `.pkr.json`/builder templates: Ansible provisioner `playbook_file`/`role_paths` (`PACKER_ANSIBLE_PLAYBOOK`) and `source_ami`/`source_ami_filter` base AMI refs (`PACKER_BASE_AMI`) | `DEPENDS_ON` |
 | Dockerfile | source labels | `DEPLOYS_FROM` |
 | Docker Compose | build contexts, image refs, explicit `depends_on` services | `DEPLOYS_FROM`, `DEPENDS_ON` |
 | GCP cloud relationships | supported `gcp_cloud_relationship` facts whose source and target full resource names each match one distinct catalog repository | `DEPENDS_ON` |

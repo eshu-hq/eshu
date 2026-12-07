@@ -113,3 +113,33 @@ func TestDiscoverAnsibleImportPlaybookEvidenceStaysOnPlaybooks(t *testing.T) {
 		t.Fatalf("first_party_ref_name = %#v, want %#v", got, want)
 	}
 }
+
+func TestIsNonAnsibleYAMLDocumentRecognizesKustomizeWithoutKind(t *testing.T) {
+	t.Parallel()
+
+	doc := map[string]any{
+		"apiVersion": "kustomize.config.k8s.io/v1beta1",
+		"resources":  []any{"base"},
+	}
+	if !isNonAnsibleYAMLDocument(doc) {
+		t.Fatal("isNonAnsibleYAMLDocument() = false, want true for kustomize.config.k8s.io/* without kind")
+	}
+
+	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-ops",
+			Payload: map[string]any{
+				"relative_path": "roles/infra/files/overlay.yaml",
+				"content":       "apiVersion: kustomize.config.k8s.io/v1beta1\nresources:\n  - payments-service\n",
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+	}
+	for _, ev := range DiscoverEvidence(envelopes, catalog) {
+		if ev.EvidenceKind == EvidenceKindAnsibleRoleReference {
+			t.Fatalf("Kustomize overlay without kind leaked Ansible evidence: %+v", ev)
+		}
+	}
+}

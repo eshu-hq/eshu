@@ -110,7 +110,7 @@ func Extract(relativePath, body string) (Extraction, bool) {
 		return ExtractPerlEvidence(perlparser.ExtractCpanfileRuntimeEvidence(path.Base(relativePath), []byte(body))), true
 	case manifestSwiftPackage:
 		return extractSwiftPackageManifest(body), true
-	case manifestTerraform, manifestTerragrunt, manifestHelmChart:
+	case manifestTerraform, manifestTerragrunt, manifestHelmChart, manifestAnsible, manifestPacker:
 		// IaC declarations arrive only through the native-parser snapshot,
 		// which binds the extraction to the exact source bytes; the content
 		// walk never reads these bodies synchronously.

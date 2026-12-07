@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/parser/packer"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	"github.com/eshu-hq/eshu/go/internal/terraformschema"
 
@@ -22,7 +23,7 @@ func Parse(
 	isDependency bool,
 	options shared.Options,
 ) (map[string]any, error) {
-	source, err := shared.ReadSource(path)
+	source, original, err := shared.ReadSourceWithOriginal(path)
 	if err != nil {
 		return nil, err
 	}
@@ -49,8 +50,26 @@ func Parse(
 	}
 
 	payload := hclBasePayload(path, isDependency)
+	if packer.IsHCLPath(path) {
+		result := packer.ParseHCL(path, body, source)
+		result.RuntimeEvidence.BindOriginal(original)
+		if len(result.Variables) > 0 {
+			payload["variables"] = result.Variables
+			shared.SortNamedBucket(payload, "variables")
+		}
+		payload["iac_runtime_evidence"] = result.RuntimeEvidence
+		if len(result.Metadata) > 0 {
+			payload["packer_metadata"] = result.Metadata
+		}
+		if options.IndexSource {
+			payload["source"] = string(source)
+		}
+		return payload, nil
+	}
 	if strings.HasSuffix(strings.ToLower(path), ".tf") || strings.EqualFold(filepath.Base(path), "terragrunt.hcl") {
-		payload["iac_runtime_evidence"] = runtimeEvidence(body, source, strings.EqualFold(filepath.Base(path), "terragrunt.hcl"))
+		ev := runtimeEvidence(body, source, strings.EqualFold(filepath.Base(path), "terragrunt.hcl"))
+		ev.BindOriginal(original)
+		payload["iac_runtime_evidence"] = ev
 	}
 	if isTerraformLockFile(path) {
 		for _, row := range parseTerraformLockProviders(body, source, path) {

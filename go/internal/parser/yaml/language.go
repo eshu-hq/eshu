@@ -24,14 +24,14 @@ func Parse(
 	isDependency bool,
 	options Options,
 ) (map[string]any, error) {
-	source, err := shared.ReadSource(path)
+	source, original, err := shared.ReadSourceWithOriginal(path)
 	if err != nil {
 		return nil, err
 	}
 
 	payload := yamlBasePayload(path, isDependency)
 	filename := filepath.Base(path)
-	if out, handled := parseChartFile(payload, path, filename, source, options); handled {
+	if out, handled := parseChartFile(payload, path, filename, source, original, options); handled {
 		return out, nil
 	}
 	if isHelmValuesFile(filename) {
@@ -121,23 +121,25 @@ func Parse(
 		}
 		return payload, nil
 	}
+	if out, handled := parseAnsibleVaultPayload(payload, path, source, original, options); handled {
+		return out, nil
+	}
 
-	sanitizedSource := SanitizeTemplating(string(source))
-	// decodeDocumentsWithNodes performs exactly one decode pass over
-	// sanitizedSource and returns each document's raw *yamlv3.Node root
-	// alongside the flattened value DecodeDocuments has always produced.
-	// CloudFormation/SAM documents (the overwhelming minority) reuse that
-	// same root for real per-entity line positions instead of a second
-	// decode pass over the same source (issue #5328 performance recovery);
-	// every other YAML file pays only the O(1) cost of appending an already
-	// -produced pointer to documentNodes, never a second parse.
-	documents, documentNodes, err := decodeDocumentsWithNodes(sanitizedSource)
+	// Decode standard YAML once (including files containing literal tabs or
+	// quoted template strings) and share the resulting *yamlv3.Node roots across
+	// Ansible classification, Stack resolution, and CloudFormation position
+	// attribution. Only files that fail standard YAML decoding or contain
+	// unquoted templating directives/expressions retry with template sanitization.
+	documents, documentNodes, ansibleOut, handled, err := decodeYAMLDocuments(payload, path, source, original, options)
 	if err != nil {
 		return nil, fmt.Errorf("parse yaml file %q: %w", path, err)
 	}
+	if handled {
+		return ansibleOut, nil
+	}
 
 	// The Stack resolver reuses this same decode, never a second parse.
-	if out, handled := parseStackPayload(payload, filename, source, options, documents, documentNodes); handled {
+	if out, handled := parseStackPayload(payload, filename, source, original, options, documents, documentNodes); handled {
 		return out, nil
 	}
 
@@ -153,6 +155,16 @@ func Parse(
 		appendYAMLDocument(payload, path, filename, object, rootNode, source)
 	}
 
+	sortYAMLNamedBuckets(payload)
+	sortObservabilityBuckets(payload)
+	attachEmptyAnsibleRuntimeEvidenceIfNeeded(payload, path, original)
+	if options.IndexSource {
+		payload["source"] = string(source)
+	}
+	return payload, nil
+}
+
+func sortYAMLNamedBuckets(payload map[string]any) {
 	for _, bucket := range []string{
 		"k8s_resources",
 		"argocd_applications",
@@ -185,20 +197,17 @@ func Parse(
 	} {
 		shared.SortNamedBucket(payload, bucket)
 	}
-	sortObservabilityBuckets(payload)
-	if options.IndexSource {
-		payload["source"] = string(source)
-	}
-	return payload, nil
 }
 
 // parseChartFile attaches the Helm chart evidence and rows for a chart file.
 // It reports whether it handled the file.
-func parseChartFile(payload map[string]any, path, filename string, source []byte, options Options) (map[string]any, bool) {
+func parseChartFile(payload map[string]any, path, filename string, source, original []byte, options Options) (map[string]any, bool) {
 	if !isHelmChartFile(filename) {
 		return nil, false
 	}
-	payload["iac_runtime_evidence"] = helmRuntimeEvidence(source)
+	ev := helmRuntimeEvidence(source)
+	ev.BindOriginal(original)
+	payload["iac_runtime_evidence"] = ev
 	if item := parseHelmChart(path, source); item != nil {
 		shared.AppendBucket(payload, "helm_charts", item)
 	}
@@ -213,7 +222,7 @@ func parseChartFile(payload map[string]any, path, filename string, source []byte
 // other name, or a CloudFormation template carrying the name, falls through
 // to the generic handling. The resolver is the only version declaration this
 // reader owns; every other stack.yaml key stays out of runtime truth.
-func parseStackPayload(payload map[string]any, filename string, source []byte, options Options, documents []any, documentNodes []*yamlv3.Node) (map[string]any, bool) {
+func parseStackPayload(payload map[string]any, filename string, source, original []byte, options Options, documents []any, documentNodes []*yamlv3.Node) (map[string]any, bool) {
 	if !isStackFile(filename) {
 		return nil, false
 	}
@@ -221,6 +230,7 @@ func parseStackPayload(payload map[string]any, filename string, source []byte, o
 	if !ok {
 		return nil, false
 	}
+	evidence.BindOriginal(original)
 	payload["haskell_runtime_evidence"] = evidence
 	if options.IndexSource {
 		payload["source"] = string(source)
@@ -431,23 +441,39 @@ func decodeDocumentsWithNodes(source string) ([]any, []*yamlv3.Node, error) {
 // SanitizeTemplating removes or quotes common templating forms that would
 // otherwise prevent YAML decoding without evaluating those templates.
 func SanitizeTemplating(source string) string {
+	sanitized, _ := sanitizeTemplating(source, true)
+	return sanitized
+}
+
+func sanitizeTemplating(source string, expandTabs bool) (string, bool) {
 	lines := strings.Split(source, "\n")
 	sanitized := make([]string, 0, len(lines))
+	changed := false
 	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "{%") || strings.HasPrefix(trimmed, "{#") {
+			changed = true
 			continue
 		}
 		replaced := line
 		if prefix, expr, suffix, ok := splitTemplatedMapping(line); ok {
 			replaced = prefix + `"` + expr + `"` + suffix
+			changed = true
 		}
 		if prefix, expr, suffix, ok := splitTemplatedSequence(replaced); ok {
 			replaced = prefix + `"` + expr + `"` + suffix
+			changed = true
 		}
-		sanitized = append(sanitized, strings.ReplaceAll(replaced, "\t", "  "))
+		if expandTabs && strings.ContainsRune(replaced, '\t') {
+			replaced = strings.ReplaceAll(replaced, "\t", "  ")
+			changed = true
+		}
+		sanitized = append(sanitized, replaced)
 	}
-	return strings.Join(sanitized, "\n")
+	if !changed {
+		return source, false
+	}
+	return strings.Join(sanitized, "\n"), true
 }
 
 func splitTemplatedMapping(line string) (string, string, string, bool) {

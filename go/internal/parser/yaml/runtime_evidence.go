@@ -4,8 +4,11 @@
 package yaml
 
 import (
+	"bytes"
+
 	"github.com/eshu-hq/eshu/go/internal/parser/cloudformation"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+	"github.com/eshu-hq/eshu/go/internal/parser/yaml/ansible"
 	yamlv3 "gopkg.in/yaml.v3"
 )
 
@@ -128,4 +131,93 @@ func helmRuntimeEvidence(source []byte) shared.RuntimeEvidence {
 		evidence.Add("helm_chart_kube_version", "kubernetes", value.Value, value.Line)
 	}
 	return evidence
+}
+
+func parseAnsibleVaultPayload(payload map[string]any, path string, source, original []byte, options Options) (map[string]any, bool) {
+	if !ansible.IsVaultFile(source) {
+		return nil, false
+	}
+	return applyAnsibleResult(payload, source, original, options, ansible.ExtractVault(path, original)), true
+}
+
+func decodeYAMLDocuments(
+	payload map[string]any,
+	path string,
+	source, original []byte,
+	options Options,
+) ([]any, []*yamlv3.Node, map[string]any, bool, error) {
+	excluded := ansible.IsExcludedYAMLPath(path)
+	hasTemplating := hasYAMLTemplating(source)
+	hasTab := bytes.IndexByte(source, '\t') >= 0
+	sanitizedOnFirstPass := excluded && hasTemplating
+
+	var (
+		documents     []any
+		documentNodes []*yamlv3.Node
+		err           error
+	)
+	if sanitizedOnFirstPass {
+		documents, documentNodes, err = decodeDocumentsWithNodes(SanitizeTemplating(string(source)))
+	} else {
+		documents, documentNodes, err = decodeDocumentsWithNodes(string(source))
+	}
+
+	if err != nil {
+		if !excluded {
+			if result := ansible.ExtractFromJinjaSource(path, source, original); result.Handled {
+				return nil, nil, applyAnsibleResult(payload, source, original, options, result), true, nil
+			}
+		}
+		if !sanitizedOnFirstPass && (hasTemplating || hasTab) {
+			if sanitized, changed := sanitizeTemplating(string(source), true); changed {
+				documents, documentNodes, err = decodeDocumentsWithNodes(sanitized)
+			}
+		}
+		if err != nil {
+			return nil, nil, nil, false, err
+		}
+		return documents, documentNodes, nil, false, nil
+	}
+
+	if !excluded {
+		if result := ansible.ExtractFromNodes(path, original, documentNodes); result.Handled {
+			return nil, nil, applyAnsibleResult(payload, source, original, options, result), true, nil
+		}
+		if hasTemplating {
+			if sanitized, changed := sanitizeTemplating(string(source), false); changed {
+				if sanitizedDocs, sanitizedNodes, sanitizedErr := decodeDocumentsWithNodes(sanitized); sanitizedErr == nil {
+					documents, documentNodes = sanitizedDocs, sanitizedNodes
+				}
+			}
+		}
+	}
+	return documents, documentNodes, nil, false, nil
+}
+
+func hasYAMLTemplating(source []byte) bool {
+	return bytes.Contains(source, []byte("{{")) ||
+		bytes.Contains(source, []byte("{%")) ||
+		bytes.Contains(source, []byte("{#"))
+}
+
+func applyAnsibleResult(payload map[string]any, source, original []byte, options Options, result ansible.Result) map[string]any {
+	result.RuntimeEvidence.BindOriginal(original)
+	for _, row := range result.Variables {
+		shared.AppendBucket(payload, "variables", row)
+	}
+	shared.SortNamedBucket(payload, "variables")
+	payload["iac_runtime_evidence"] = result.RuntimeEvidence
+	if options.IndexSource {
+		payload["source"] = string(source)
+	}
+	return payload
+}
+
+func attachEmptyAnsibleRuntimeEvidenceIfNeeded(payload map[string]any, path string, original []byte) {
+	if _, present := payload["iac_runtime_evidence"]; present {
+		return
+	}
+	if ansible.IsAnsiblePath(path) {
+		payload["iac_runtime_evidence"] = shared.NewRuntimeEvidence(original)
+	}
 }
