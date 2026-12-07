@@ -448,16 +448,17 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261207114903-db6deb4e5fa1 (main commit db6deb4e5fa1, v0.9.7),
+// v0.0.0-20261207181353-887822079957 (main commit 887822079957, v0.9.8),
 // supplying all exported mounts, builders, readers, Ask/CLI-support/service-intel
 // seams, ScopedTokenDeps.HTTPClient (DB and HTTPClient required when
 // ESHU_AUTH_RESOURCE_URI is set; nil fails closed at startup without
 // http.DefaultClient), the degraded nil-keyring startup when the DEK is
-// unset (#12273), strict JSON body decoding (#12278), the 297-column probe
-// shape table for CodeFlowReadGrants and CodeContentReadGrants (#12261), and
-// 471 migration ledger rows (+6 over v0.9.6: 441-446; a database behind
-// db6deb4e5fa1 probes AdminMutationSchemaIncompatible, so core must migrate to
-// db6deb4e5fa1 before or alongside booting v0.9.7). No parent go/v* tag is ever
+// unset (#12273), strict JSON body decoding (#12278), multi-cloud DNS record
+// serving (#12224), enriched cloud/IaC resource listing (#12269), the 297-column
+// probe shape table for CodeFlowReadGrants and CodeContentReadGrants (#12261),
+// and 475 migration ledger rows (+4 over v0.9.7: 447-450; a database behind
+// 887822079957 probes AdminMutationSchemaIncompatible, so core must migrate to
+// 887822079957 before or alongside booting v0.9.8). No parent go/v* tag is ever
 // cut; consumers pin the go/coreserve/vX.Y.Z tag, never a pseudo-versioned
 // fork. The parent module resolves go/apilib through a replace that dependents
 // never see, so this module requires go/apilib v0.5.0 as a direct require
