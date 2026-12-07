@@ -143,3 +143,24 @@ func TestScopedCloudDNSRecordsRoute(t *testing.T) {
 		t.Fatal("scopedCloudDNSRecordsRoute(POST /api/v0/cloud/dns-records) = true, want false")
 	}
 }
+
+func TestScopedDeploymentConfigQueryRoute(t *testing.T) {
+	t.Parallel()
+
+	postReq := request(http.MethodPost, "/api/v0/deployment-config/query")
+	if !ScopedHTTPRouteSupportsTenantFilter(postReq) {
+		t.Fatal("ScopedHTTPRouteSupportsTenantFilter(POST /api/v0/deployment-config/query) = false, want true")
+	}
+	if IsSharedKeyOnlyRoute(postReq) {
+		t.Fatal("IsSharedKeyOnlyRoute(POST /api/v0/deployment-config/query) = true, want false")
+	}
+	restricted := AuthContext{Mode: AuthModeBrowserSession, TenantID: "tenant_a", WorkspaceID: "workspace_a"}
+	if got := BrowserSessionRouteDenialReason(postReq, restricted, BrowserSessionRoutePolicy{}); got != "" {
+		t.Fatalf("BrowserSessionRouteDenialReason(POST /api/v0/deployment-config/query) = %q, want empty", got)
+	}
+
+	getReq := request(http.MethodGet, "/api/v0/deployment-config/query")
+	if ScopedHTTPRouteSupportsTenantFilter(getReq) {
+		t.Fatal("ScopedHTTPRouteSupportsTenantFilter(GET /api/v0/deployment-config/query) = true, want false")
+	}
+}

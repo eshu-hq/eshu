@@ -4,8 +4,8 @@
 package git
 
 import (
-	"bytes"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/content/shape"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/parser"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func assertNoDeployConfigSecretLeak(t *testing.T, snap RepositorySnapshot, envelopes []facts.Envelope, relativePath string, secrets ...string) {
@@ -355,10 +356,9 @@ func TestDeployConfigNegativeSecretMatrixAcrossFormats(t *testing.T) {
 }
 
 func TestDeployConfigLogsEmitZeroRawSecret(t *testing.T) {
-	var buf bytes.Buffer
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	t.Cleanup(func() { slog.SetDefault(prev) })
+	buf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug})
+	})
 
 	for _, tc := range deployConfigMatrixCases() {
 		_, _ = snapshotWithPolicy(t, parser.DefaultRegistry(), tc.path, tc.body)

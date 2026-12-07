@@ -241,6 +241,21 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertIn(pattern, CONTRACT.PR_PATHS)
         self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
+    def test_deploy_config_group_and_contract_entries(self) -> None:
+        self.assertEqual(
+            CONTRACT.PACKAGES["deploy_config"],
+            "github.com/eshu-hq/eshu/go/internal/storage/postgres/deploy/config",
+        )
+        self.assertEqual(CONTRACT.DSNS["deploy_config"], "ESHU_POSTGRES_TEST_DSN")
+        self.assertEqual(
+            CONTRACT.DATABASES["deploy_config"],
+            "eshu_deploy_config_scheduled",
+        )
+        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["deploy_config"], (1, 2))
+        pattern = "go/internal/storage/postgres/deploy/config/*.go"
+        self.assertIn(pattern, CONTRACT.PR_PATHS)
+        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+
 
 if __name__ == "__main__":
     unittest.main()
