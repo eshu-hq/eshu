@@ -153,6 +153,8 @@ func ModulePrefixMapFromEntries(
 	return buildModulePrefixMapFromEntries(ctx, entries, recorder)
 }
 
+// ModulePrefixMapFromPayloads decodes raw terraform_module_call fact payloads
+// and builds module-prefix and resolution-confidence lookup maps.
 func ModulePrefixMapFromPayloads(
 	ctx context.Context,
 	payloads [][]byte,
