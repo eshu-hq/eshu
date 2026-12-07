@@ -115,72 +115,10 @@ cp "${committed_report}" "${routing_backup}"
 cp "${dashboard}" "${dashboard_backup}"
 routing_bin="${routing_scratch}/bin"
 mkdir -p "${routing_bin}"
-cat >"${routing_bin}/go" <<'GO_STUB_EOF'
-#!/usr/bin/env bash
-# Stub for the verifier's two go invocations. `go test` (unit proof and the
-# go_test_run_guard -list pre-check + -run) exits 0 with a full 6-test
-# listing; `go run ./cmd/replay-coverage-gate` writes a blocking-flagged
-# marker to whatever -report-out and -dashboard-out paths the verifier's
-# routing selected, and appends the routing triple to ROUTING_CAPTURE, so
-# the test below observes the routing decision as file effects.
-set -euo pipefail
-if [[ "${1:-}" == "test" ]]; then
-	shift
-	for arg in "$@"; do
-		if [[ "${arg}" == "-list" ]]; then
-			printf 'TestAuthorizationReplayCoverageContract\n'
-			printf 'TestSecretsIAMPostureSummaryScopedGrant\n'
-			printf 'TestAuthMiddlewareWithScopedTokensAllowsSecretsIAMRoutes\n'
-			printf 'TestRoutingProofExtraOne\n'
-			printf 'TestRoutingProofExtraTwo\n'
-			printf 'TestRoutingProofExtraThree\n'
-			printf 'ok  \tquery\t0.1s\n'
-			exit 0
-		fi
-	done
-	exit 0
-fi
-if [[ "${1:-}" == "run" ]]; then
-	shift
-	report_out=""
-	dashboard_out=""
-	saw_blocking=0
-	prev=""
-	for arg in "$@"; do
-		if [[ "${prev}" == "-report-out" ]]; then
-			report_out="${arg}"
-		fi
-		if [[ "${prev}" == "-dashboard-out" ]]; then
-			dashboard_out="${arg}"
-		fi
-		if [[ "${arg}" == "-blocking" ]]; then
-			saw_blocking=1
-		fi
-		prev="${arg}"
-	done
-	if [[ -n "${report_out}" ]]; then
-		if [[ "${saw_blocking}" == "1" ]]; then
-			printf '{"blocking": true, "stub": true}\n' >"${report_out}"
-		else
-			printf '{"blocking": false, "stub": true}\n' >"${report_out}"
-		fi
-	fi
-	if [[ -n "${dashboard_out}" ]]; then
-		if [[ "${saw_blocking}" == "1" ]]; then
-			printf '<!-- stub dashboard blocking=true -->\n' >"${dashboard_out}"
-		else
-			printf '<!-- stub dashboard blocking=false -->\n' >"${dashboard_out}"
-		fi
-	fi
-	if [[ -n "${ROUTING_CAPTURE:-}" ]]; then
-		printf 'saw_blocking=%s\nreport_out=%s\ndashboard_out=%s\n' \
-			"${saw_blocking}" "${report_out}" "${dashboard_out}" >>"${ROUTING_CAPTURE}"
-	fi
-	exit 0
-fi
-printf 'routing-proof go stub: unexpected invocation: %s\n' "$*" >&2
-exit 1
-GO_STUB_EOF
+# The routing-proof `go` stub lives in scripts/lib (same PATH-stub seam as
+# scripts/test-ci-image-compose.sh): inlining it here as a heredoc would
+# exceed the 512-byte heredoc budget (#12285).
+cp "${repo_root}/scripts/lib/test-verify-replay-coverage-gate-fake-go.sh" "${routing_bin}/go"
 chmod +x "${routing_bin}/go"
 
 # Advisory run: both committed artifacts must stay byte-identical, the gate
