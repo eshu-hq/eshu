@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
@@ -312,24 +313,46 @@ func openProjectorCanonicalWriter(
 		_ = projectorNeo4jDriverCloser{Driver: driver, captureSession: captureSession}.Close()
 		return nil, nil, err
 	}
-	writer = writer.WithTracer(tracer).WithTerraformStateOwnershipResolver(
-		// driftOverlay routes the backend-anchor read through the shared
-		// delta-overlay helper (#10006).
-		projectorTerraformStateOwnershipResolver{resolver: tfstatebackend.NewResolver(postgres.TerraformDriftOverlay{
-			Store: postgres.NewFactStore(database).WithInstruments(instruments),
-		})},
-	).WithTerraformStateConfigMatchResolver(
-		projectorTerraformStateConfigMatchResolver{driver: driver, databaseName: cfg.DatabaseName},
-	).WithKustomizeOverlayResolver(
-		projectorKustomizeOverlayResolver{driver: driver, databaseName: cfg.DatabaseName},
-	).WithSchemaWriteFence(schemaFence.Check).WithRetiredRepositoryObserver(
-		projectorRetiredRepositoryObserver(database),
+	writer = decorateProjectorCanonicalWriter(
+		writer,
+		tracer,
+		driver,
+		cfg.DatabaseName,
+		schemaFence.Check,
+		database,
+		instruments,
 	)
 	writer = configureProjectorCanonicalWriter(writer, graphBackend, nornicDBConfig)
 
 	return writer,
 		projectorNeo4jDriverCloser{Driver: driver, captureSession: captureSession},
 		nil
+}
+
+// decorateProjectorCanonicalWriter attaches the projector's resolvers, schema
+// fence, and #8316 retired-repository observer to a fresh canonical writer.
+func decorateProjectorCanonicalWriter(
+	writer *sourcecypher.CanonicalNodeWriter,
+	tracer trace.Tracer,
+	driver neo4jdriver.DriverWithContext,
+	databaseName string,
+	schemaCheck func(context.Context) error,
+	database postgres.SQLDB,
+	instruments *telemetry.Instruments,
+) *sourcecypher.CanonicalNodeWriter {
+	return writer.WithTracer(tracer).WithTerraformStateOwnershipResolver(
+		// driftOverlay routes the backend-anchor read through the shared
+		// delta-overlay helper (#10006).
+		projectorTerraformStateOwnershipResolver{resolver: tfstatebackend.NewResolver(postgres.TerraformDriftOverlay{
+			Store: postgres.NewFactStore(database).WithInstruments(instruments),
+		})},
+	).WithTerraformStateConfigMatchResolver(
+		projectorTerraformStateConfigMatchResolver{driver: driver, databaseName: databaseName},
+	).WithKustomizeOverlayResolver(
+		projectorKustomizeOverlayResolver{driver: driver, databaseName: databaseName},
+	).WithSchemaWriteFence(schemaCheck).WithRetiredRepositoryObserver(
+		projectorRetiredRepositoryObserver(database),
+	)
 }
 
 // newProjectorCanonicalNodeWriter builds the canonical writer with the #7245

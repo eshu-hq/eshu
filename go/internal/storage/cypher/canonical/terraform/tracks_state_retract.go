@@ -11,6 +11,9 @@ import "github.com/eshu-hq/eshu/go/internal/projector/canonical"
 // was lost, moved to a different TerraformBackend node, or became ambiguous.
 // Anchored on TerraformStateResource.uid ($uids excludes transient resolver
 // failures so existing edges survive temporary Postgres outages).
+// Inside CALL {}, importing WITH s followed by WITH s WHERE ... creates the
+// Neo4j 2026.08.1 planner boundary that forces NodeUniqueIndexSeek(Locking)
+// (180 dbhits vs 3,161 NodeIndexScan at 3,000 nodes).
 const TerraformStateTracksStateEdgeRetractCypher = `MATCH (s:TerraformStateResource)
 WHERE s.uid IN $uids
 CALL {

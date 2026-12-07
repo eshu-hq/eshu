@@ -68,9 +68,9 @@ type TerraformStateConfigMatchQuery struct {
 	// OwningRepoID is the resolved config repo (row.OwningRepoID) to search
 	// within.
 	OwningRepoID string
-	// Address is the config-declared bare address (row.Address) to match by
-	// exact equality, mirroring TerraformStateMatchesConfigEdgeCypher's
-	// own anchor.
+	// Address is the normalized config-side candidate name produced by
+	// ResolveTerraformStateMatchTarget, matched against TerraformResource.name
+	// by equality, mirroring TerraformStateMatchesConfigEdgeCypher's own anchor.
 	Address string
 }
 

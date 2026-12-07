@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
 // TestOpenBootstrapCanonicalWriterSourceWiresTerraformStateResolvers is the
@@ -46,12 +48,28 @@ func TestOpenBootstrapCanonicalWriterSourceWiresTerraformStateResolvers(t *testi
 	source := readOwnPackageSource(t, "wiring.go")
 	for _, call := range []string{
 		".WithTerraformStateOwnershipResolver(",
+		"bootstrapTerraformStateOwnershipResolver{",
 		".WithTerraformStateConfigMatchResolver(",
 		".WithKustomizeOverlayResolver(",
 	} {
 		if !strings.Contains(source, call) {
 			t.Errorf("openBootstrapCanonicalWriter source missing %s wiring call", call)
 		}
+	}
+}
+
+// TestBootstrapTerraformStateOwnershipResolverConfiguresBackendOwnership proves
+// that the concrete ownership adapter wired by openBootstrapCanonicalWriter
+// satisfies CanonicalNodeWriter.TerraformStateBackendOwnershipConfigured for
+// TRACKS_STATE projection.
+func TestBootstrapTerraformStateOwnershipResolverConfiguresBackendOwnership(t *testing.T) {
+	t.Parallel()
+
+	writer := sourcecypher.NewCanonicalNodeWriter(&infraSearchKeyRecorder{}, 500, nil).
+		WithTerraformStateOwnershipResolver(bootstrapTerraformStateOwnershipResolver{})
+	if !writer.TerraformStateBackendOwnershipConfigured() {
+		t.Fatal("bootstrapTerraformStateOwnershipResolver does not satisfy TerraformStateBackendOwnershipConfigured; " +
+			"TRACKS_STATE edges will never be written by the initial bootstrap index")
 	}
 }
 

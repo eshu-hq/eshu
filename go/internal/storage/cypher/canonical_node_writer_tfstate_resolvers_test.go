@@ -25,9 +25,12 @@ func TestCanonicalNodeWriterTerraformStateResolversConfigured(t *testing.T) {
 		if ownership || configMatch {
 			t.Fatalf("TerraformStateResolversConfigured() = (%v, %v), want (false, false)", ownership, configMatch)
 		}
+		if writer.TerraformStateBackendOwnershipConfigured() {
+			t.Fatal("TerraformStateBackendOwnershipConfigured() = true, want false when unwired")
+		}
 	})
 
-	t.Run("both wired", func(t *testing.T) {
+	t.Run("bare ownership resolver without backend resolution", func(t *testing.T) {
 		t.Parallel()
 		writer := NewCanonicalNodeWriter(&recordingExecutor{}, 500, nil).
 			WithTerraformStateOwnershipResolver(newFakeTerraformStateOwnershipResolver()).
@@ -35,6 +38,23 @@ func TestCanonicalNodeWriterTerraformStateResolversConfigured(t *testing.T) {
 		ownership, configMatch := writer.TerraformStateResolversConfigured()
 		if !ownership || !configMatch {
 			t.Fatalf("TerraformStateResolversConfigured() = (%v, %v), want (true, true)", ownership, configMatch)
+		}
+		if writer.TerraformStateBackendOwnershipConfigured() {
+			t.Fatal("TerraformStateBackendOwnershipConfigured() = true, want false when ownership resolver omits ResolveOwningBackend")
+		}
+	})
+
+	t.Run("backend ownership resolver wired", func(t *testing.T) {
+		t.Parallel()
+		writer := NewCanonicalNodeWriter(&recordingExecutor{}, 500, nil).
+			WithTerraformStateOwnershipResolver(&stubBackendOwnershipResolver{}).
+			WithTerraformStateConfigMatchResolver(&fakeTerraformStateConfigMatchResolver{})
+		ownership, configMatch := writer.TerraformStateResolversConfigured()
+		if !ownership || !configMatch {
+			t.Fatalf("TerraformStateResolversConfigured() = (%v, %v), want (true, true)", ownership, configMatch)
+		}
+		if !writer.TerraformStateBackendOwnershipConfigured() {
+			t.Fatal("TerraformStateBackendOwnershipConfigured() = false, want true when ownership resolver implements TerraformStateBackendOwnershipResolver")
 		}
 	})
 
@@ -44,6 +64,9 @@ func TestCanonicalNodeWriterTerraformStateResolversConfigured(t *testing.T) {
 		ownership, configMatch := writer.TerraformStateResolversConfigured()
 		if ownership || configMatch {
 			t.Fatalf("TerraformStateResolversConfigured() on nil = (%v, %v), want (false, false)", ownership, configMatch)
+		}
+		if writer.TerraformStateBackendOwnershipConfigured() {
+			t.Fatal("TerraformStateBackendOwnershipConfigured() on nil = true, want false")
 		}
 	})
 }

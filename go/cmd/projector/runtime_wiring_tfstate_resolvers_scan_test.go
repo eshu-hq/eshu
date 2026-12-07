@@ -9,6 +9,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // TestOpenProjectorCanonicalWriterSourceWiresTerraformStateResolvers is the
@@ -42,13 +45,41 @@ func TestOpenProjectorCanonicalWriterSourceWiresTerraformStateResolvers(t *testi
 
 	source := readOwnPackageSource(t, "runtime_wiring.go")
 	for _, call := range []string{
+		"decorateProjectorCanonicalWriter(",
 		".WithTerraformStateOwnershipResolver(",
+		"projectorTerraformStateOwnershipResolver{",
 		".WithTerraformStateConfigMatchResolver(",
 		".WithKustomizeOverlayResolver(",
 	} {
 		if !strings.Contains(source, call) {
 			t.Errorf("openProjectorCanonicalWriter source missing %s wiring call", call)
 		}
+	}
+}
+
+// TestDecorateProjectorCanonicalWriterWiresTerraformStateResolvers drives the
+// projector's real canonical-writer decoration path hermetically and proves it
+// attaches the MATCHES_STATE ownership and config-match resolvers, backend
+// ownership resolution for TRACKS_STATE, and the Kustomize overlay resolver.
+func TestDecorateProjectorCanonicalWriterWiresTerraformStateResolvers(t *testing.T) {
+	t.Parallel()
+
+	base, err := newProjectorCanonicalNodeWriter(&infraSearchKeyRecorder{}, runtimecfg.GraphBackendNeo4j, 500, nil)
+	if err != nil {
+		t.Fatalf("newProjectorCanonicalNodeWriter() error = %v", err)
+	}
+	writer := decorateProjectorCanonicalWriter(base, nil, nil, "", nil, postgres.SQLDB{}, nil)
+
+	ownershipWired, configMatchWired := writer.TerraformStateResolversConfigured()
+	if !ownershipWired || !configMatchWired {
+		t.Fatalf("TerraformStateResolversConfigured() = (%v, %v), want (true, true)", ownershipWired, configMatchWired)
+	}
+	if !writer.TerraformStateBackendOwnershipConfigured() {
+		t.Fatal("decorateProjectorCanonicalWriter() wired a TerraformStateOwnershipResolver without ResolveOwningBackend; " +
+			"TRACKS_STATE edges will never be written by cmd/projector")
+	}
+	if !writer.KustomizeOverlayResolverConfigured() {
+		t.Fatal("decorateProjectorCanonicalWriter() left KustomizeOverlayResolver nil")
 	}
 }
 
