@@ -196,6 +196,7 @@ var uidConstraintLabels = []string{
 	"CrossplaneComposition",
 	"CrossplaneXRD",
 	"DashboardAsset",
+	"DNSRecord",
 	"DockerfileInstall",
 	"DataAsset",
 	"DataColumn",

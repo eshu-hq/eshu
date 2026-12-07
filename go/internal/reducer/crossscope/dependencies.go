@@ -58,6 +58,15 @@ func dependencyCatalog() map[reducercontract.Domain]reducercontract.CrossScopeDe
 				reducercontract.DomainCodeFunctionSummary,
 			},
 		},
+		// DomainDNSRecordMaterialization joins AWS DNS records (often in
+		// aws:<acct>:aws-global:route53) against target CloudResource nodes
+		// materialized by DomainAWSResourceMaterialization in regional/service
+		// sibling scopes (elbv2, s3, apigateway, cloudfront). Enrolling this
+		// edge ensures early-arriving DNS materialization wakes when a late
+		// sibling AWS resource scope commits its canonical CloudResource nodes.
+		reducercontract.DomainDNSRecordMaterialization: {
+			ProducerDomains: []reducercontract.Domain{reducercontract.DomainAWSResourceMaterialization},
+		},
 	}
 }
 

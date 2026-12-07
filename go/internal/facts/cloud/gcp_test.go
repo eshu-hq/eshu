@@ -137,9 +137,9 @@ func gcpFactConsumptionDecisions() []gcpFactConsumptionDecision {
 		},
 		{
 			FactKind:  cloud.GCPDNSRecordFactKind,
-			Decision:  gcpFactDecisionProvenanceOnly,
-			Consumer:  "fact-store audit evidence",
-			Rationale: "DNS records remain redaction-safe provenance until a DNS read model or resolver contract admits them",
+			Decision:  gcpFactDecisionConsumed,
+			Consumer:  "dns_record_materialization reducer",
+			Rationale: "fingerprinted GCP DNS records materialize into dns_records_current and DNSRecord/IN_ZONE graph nodes and edges",
 		},
 		{
 			FactKind:  cloud.GCPImageReferenceFactKind,
@@ -184,11 +184,27 @@ func TestGCPFactKindsHaveConsumptionDecisions(t *testing.T) {
 		}
 	}
 
-	for _, kind := range []string{cloud.GCPIAMPolicyObservationFactKind, cloud.GCPDNSRecordFactKind} {
+	for _, kind := range []string{cloud.GCPIAMPolicyObservationFactKind} {
 		if got := seen[kind].Decision; got != gcpFactDecisionProvenanceOnly {
 			t.Fatalf("%s decision = %q, want %q", kind, got, gcpFactDecisionProvenanceOnly)
 		}
 	}
+	if got := seen[cloud.GCPDNSRecordFactKind].Decision; got != gcpFactDecisionConsumed {
+		t.Fatalf("%s decision = %q, want %q", cloud.GCPDNSRecordFactKind, got, gcpFactDecisionConsumed)
+	}
+}
+
+func TestGCPDNSRecordFamilyDeclaration(t *testing.T) {
+	for _, kind := range cloud.GCPFamilyDeclaration.Kinds {
+		if kind.Kind != cloud.GCPDNSRecordFactKind {
+			continue
+		}
+		if kind.ReducerDomain != "dns_record_materialization" || kind.ProjectionHook != "dns_record_materialization" || kind.ReadSurface != "GET /api/v0/cloud/dns-records" || kind.Disposition != "" {
+			t.Fatalf("GCPFamilyDeclaration gcp_dns_record = %+v", kind)
+		}
+		return
+	}
+	t.Fatalf("GCPFamilyDeclaration missing %q", cloud.GCPDNSRecordFactKind)
 }
 
 func gcpFactKindsRequiringConsumptionDecision() []string {

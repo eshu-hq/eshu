@@ -18,9 +18,9 @@
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
 | `gcp_cloud_relationship` | `collector-gcp-cloud` | `reducer/reducer_handle_gcp` | `GET /api/v0/cloud/inventory` | `sdk/go/factschema/schema/gcp_cloud_relationship.v1.schema.json` |
-| `gcp_cloud_resource` | `collector-gcp-cloud` | `reducer/reducer_handle_gcp` | `GET /api/v0/cloud/inventory` | `sdk/go/factschema/schema/gcp_cloud_resource.v1.schema.json` |
+| `gcp_cloud_resource` | `collector-gcp-cloud` | `dns/dns_handle_gcp, reducer/reducer_handle_gcp` | `GET /api/v0/cloud/inventory` | `sdk/go/factschema/schema/gcp_cloud_resource.v1.schema.json` |
 | `gcp_collection_warning` | `collector-gcp-cloud` | `none (unconsumed)` | `GET /api/v0/cloud/inventory` | `sdk/go/factschema/schema/gcp_collection_warning.v1.schema.json` |
-| `gcp_dns_record` | `collector-gcp-cloud` | `none (unconsumed)` | `GET /api/v0/cloud/inventory` | `sdk/go/factschema/schema/gcp_dns_record.v1.schema.json` |
+| `gcp_dns_record` | `collector-gcp-cloud` | `dns/dns_handle_gcp` | `GET /api/v0/cloud/dns-records` | `sdk/go/factschema/schema/gcp_dns_record.v1.schema.json` |
 | `gcp_iam_policy_observation` | `collector-gcp-cloud` | `none (unconsumed)` | `GET /api/v0/cloud/inventory` | `sdk/go/factschema/schema/gcp_iam_policy_observation.v1.schema.json` |
 | `gcp_image_reference` | `collector-gcp-cloud` | `containerimage/containerimage_handle_gcp` | `GET /api/v0/cloud/inventory` | `sdk/go/factschema/schema/gcp_image_reference.v1.schema.json` |
 | `gcp_tag_observation` | `collector-gcp-cloud` | `none (read_only)` | `GET /api/v0/cloud/inventory` | `sdk/go/factschema/schema/gcp_tag_observation.v1.schema.json` |

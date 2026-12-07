@@ -91,6 +91,7 @@ func ReadOnlyTools() []ToolDefinition {
 	tools = append(tools, ssmHostInventoryTools()...)
 	tools = append(tools, cloudResourceTools()...)
 	tools = append(tools, iacResourceTools()...)
+	tools = append(tools, dnsRecordTools()...)
 	return tools
 }
 
@@ -104,6 +105,12 @@ func cloudResourceTools() []ToolDefinition {
 // infra/inventory package owns the Terraform/IaC browse definition.
 func iacResourceTools() []ToolDefinition {
 	return infrainventorytools.IaCResourceTools()
+}
+
+// dnsRecordTools preserves the root package's constructor name while the cloud
+// package owns the DNS record readback registration definition.
+func dnsRecordTools() []ToolDefinition {
+	return cloudtools.DNSRecordTools()
 }
 
 // ssmHostInventoryTools preserves the root package's constructor name while

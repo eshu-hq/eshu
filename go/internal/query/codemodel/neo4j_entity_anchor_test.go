@@ -181,3 +181,15 @@ func TestNeo4jEntityIDAnchorShape(t *testing.T) {
 		t.Errorf("Neo4jEntityIDAnchor() must anchor inline, not filter:\n%s", got)
 	}
 }
+
+func TestNeo4jEntityUIDAnchorLabelsIncludeDNSRecord(t *testing.T) {
+	t.Parallel()
+
+	if !slices.Contains(neo4jEntityUIDAnchorLabels, "DNSRecord") {
+		t.Fatal("neo4jEntityUIDAnchorLabels missing DNSRecord")
+	}
+	got := Neo4jEntityIDAnchor("e", "$entity_id")
+	if !strings.Contains(got, "|DNSRecord|") && !strings.Contains(got, ":DNSRecord|") {
+		t.Fatalf("Neo4jEntityIDAnchor missing DNSRecord label:\n%s", got)
+	}
+}

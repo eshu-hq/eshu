@@ -176,6 +176,7 @@
     "list_ssm_host_inventory/default": "allowlisted",
     "list_cloud_resources/default": "allowlisted",
     "count_cloud_resources/default": "allowlisted",
-    "list_iac_resources/default": "allowlisted"
+    "list_iac_resources/default": "allowlisted",
+    "list_dns_records/default": "allowlisted"
   }
 }

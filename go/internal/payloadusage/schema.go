@@ -31,6 +31,7 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	"FactKindAWSIAMPermission":            "aws_iam_permission.v1.schema.json",
 	"FactKindAWSResourcePolicyPermission": "aws_resource_policy_permission.v1.schema.json",
 	"FactKindAWSIAMPrincipal":             "aws_iam_principal.v1.schema.json",
+	"FactKindAWSDNSRecord":                "aws_dns_record.v1.schema.json",
 	// Cross-provider image_reference family (#4685): the three cloud image
 	// reference kinds the shared container-image-identity reducer decodes
 	// through the typed seam (factschema_decode_imagereference.go). The OCI and
@@ -66,6 +67,7 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	"FactKindGCPCloudResource":     "gcp_cloud_resource.v1.schema.json",
 	"FactKindGCPCloudRelationship": "gcp_cloud_relationship.v1.schema.json",
 	"FactKindGCPTagObservation":    "gcp_tag_observation.v1.schema.json",
+	"FactKindGCPDNSRecord":         "gcp_dns_record.v1.schema.json",
 	// Azure family: the two cloud kinds the reducer decodes, plus
 	// azure_tag_observation, decoded the same way as gcp_tag_observation above
 	// (#4686). azure_image_reference is already mapped above under the
@@ -76,6 +78,7 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	"FactKindAzureCloudResource":     "azure_cloud_resource.v1.schema.json",
 	"FactKindAzureCloudRelationship": "azure_cloud_relationship.v1.schema.json",
 	"FactKindAzureTagObservation":    "azure_tag_observation.v1.schema.json",
+	"FactKindAzureDNSRecord":         "azure_dns_record.v1.schema.json",
 	// Kubernetes live family: all three kinds are wired through the reducer's
 	// typed decode seam (factschema_decode_kuberneteslive.go).
 	"FactKindKubernetesLivePodTemplate":  "kubernetes_live.pod_template.v1.schema.json",

@@ -335,3 +335,20 @@ func findMaterializedEdgeCoverage(t *testing.T, cov replaycoverage.Coverage, sur
 	t.Fatalf("no coverage row for surface %q scenario_type %q", surface, scenarioType)
 	return replaycoverage.SurfaceCoverage{}
 }
+
+func TestCloudDNSMaterializedEdgeDomainTypes(t *testing.T) {
+	t.Parallel()
+
+	got, err := MaterializedEdgeDomainEdgeTypes("cloud_dns")
+	if err != nil {
+		t.Fatalf("MaterializedEdgeDomainEdgeTypes(cloud_dns) error = %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("cloud_dns edge types len = %d, want 2: %v", len(got), got)
+	}
+	for _, edgeType := range []string{"IN_ZONE", "ROUTES_TO"} {
+		if _, ok := got[edgeType]; !ok {
+			t.Fatalf("cloud_dns edge types missing %q: %v", edgeType, got)
+		}
+	}
+}

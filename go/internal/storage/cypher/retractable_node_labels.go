@@ -29,6 +29,11 @@ var fileAndDirectoryRetractLabels = []string{"Directory", "File"}
 // by scope_id, not the repo_id-scoped generic entity-label scan.
 var terraformStateRetractLabels = []string{"TerraformStateResource"}
 
+// dnsRecordRetractLabels are the cloud DNS writer's dedicated-statement retract
+// labels (#12224), retracted scoped to scope_id and evidence_source rather than
+// the repo_id-scoped generic entity-label scan.
+var dnsRecordRetractLabels = []string{"DNSRecord"}
+
 // RetractableNodeEntityLabels returns the sorted, de-duplicated set of graph node
 // labels the canonical retract phase can tombstone: the per-domain entity-label
 // sets the retract phase scans, plus the structural File and Directory labels the
@@ -45,6 +50,7 @@ func RetractableNodeEntityLabels() []string {
 	labels := node.RetractEntityLabels()
 	labels = append(labels, fileAndDirectoryRetractLabels...)
 	labels = append(labels, terraformStateRetractLabels...)
+	labels = append(labels, dnsRecordRetractLabels...)
 	sort.Strings(labels)
 	return labels
 }

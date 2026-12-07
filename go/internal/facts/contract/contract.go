@@ -116,6 +116,10 @@ type Kind struct {
 	// SchemaVersion overrides the family default schema version when
 	// non-blank.
 	SchemaVersion string
+	// ReducerDomain overrides the family default reducer domain when non-blank.
+	ReducerDomain string
+	// ProjectionHook overrides the family default projection hook when non-blank.
+	ProjectionHook string
 	// ReadSurface overrides the family default read surface when
 	// non-blank.
 	ReadSurface string

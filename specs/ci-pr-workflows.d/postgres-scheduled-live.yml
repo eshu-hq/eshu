@@ -82,6 +82,8 @@ workflows:
   - go/internal/storage/postgres/backfill/targeted/*.go
   - go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_helpers_test.go
   - go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_test.go
+  - go/internal/storage/postgres/cloud/dns/*.go
+  - go/internal/storage/postgres/cloud/dns/store_live_test.go
   - go/internal/storage/postgres/cloud_inventory_evidence_sql.go
   - go/internal/storage/postgres/cloud_inventory_identity_decode.go
   - go/internal/storage/postgres/code/reachability/store_route_liveness_live_test.go

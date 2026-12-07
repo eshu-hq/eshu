@@ -20,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/s3"
 	projectorssm "github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/ssm"
 	projectorazure "github.com/eshu-hq/eshu/go/internal/projector/cloud/azure"
+	projectordns "github.com/eshu-hq/eshu/go/internal/projector/cloud/dns"
 	projectorgcp "github.com/eshu-hq/eshu/go/internal/projector/cloud/gcp"
 	inventory "github.com/eshu-hq/eshu/go/internal/projector/cloud/inventory"
 	multidrift "github.com/eshu-hq/eshu/go/internal/projector/cloud/runtime/drift/multi"
@@ -104,6 +105,7 @@ func appendScopeGenerationReducerIntents(
 	}
 	add(awsimage.BuildMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(projectortfstate.BuildTerraformStateCloudMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
+	add(projectordns.BuildDNSRecordMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	if intent, ok := materialization.BuildObservabilityCoverageMaterializationReducerIntent(scopeValue, generation, index.lookup); ok {
 		intents = append(intents, intent)
 	}

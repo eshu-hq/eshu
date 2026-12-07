@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query"
+	queryclouddns "github.com/eshu-hq/eshu/go/internal/query/cloud/dns"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
@@ -120,6 +121,7 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	reflect.TypeFor[query.DocumentationHandler]():        factLaneDocumentationPorts,
 	reflect.TypeFor[query.SemanticEvidenceHandler]():     factLaneSemanticEvidencePorts,
 	reflect.TypeFor[query.CloudInventoryHandler]():       factLaneCloudInventoryPorts,
+	reflect.TypeFor[queryclouddns.Handler]():             factLaneCloudDNSPorts,
 	reflect.TypeFor[query.FreshnessHandler]():            factLaneFreshnessPorts,
 	reflect.TypeFor[query.GraphEntityInventoryHandler](): {literal: "GraphEntityInventoryHandler", omitted: map[string]string{"Profile": profileNotAStore}},
 	reflect.TypeFor[query.IncidentHandler]():             {literal: "IncidentHandler", omitted: map[string]string{"Profile": profileNotAStore}},

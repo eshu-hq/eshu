@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/searchembedruntime"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgclouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -55,5 +56,12 @@ func TestRouterUsesReadStoreForSemanticScope(t *testing.T) {
 	_, err = router.Status.GovernanceAudit.Summary(t.Context())
 	if !errors.Is(err, errRouterReaderRefused) {
 		t.Fatalf("audit summary error = %v, want guarded reader refusal", err)
+	}
+	if router.CloudDNS == nil || router.CloudDNS.Store == nil {
+		t.Fatal("router.CloudDNS.Store is nil, want wired Postgres DNS reader")
+	}
+	_, err = router.CloudDNS.Store.ReadDNSRecords(t.Context(), pgclouddns.Filter{AllScopes: true, Limit: 1})
+	if !errors.Is(err, errRouterReaderRefused) {
+		t.Fatalf("cloud dns read error = %v, want guarded reader refusal", err)
 	}
 }

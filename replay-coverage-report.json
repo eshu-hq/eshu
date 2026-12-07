@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 455,
-    "covered": 442,
+    "total": 461,
+    "covered": 448,
     "uncovered": 0,
     "unresolved": 0,
     "exempt": 13,
@@ -23,8 +23,8 @@
     },
     {
       "registry": "capability_matrix",
-      "total": 161,
-      "covered": 161,
+      "total": 162,
+      "covered": 162,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -43,8 +43,8 @@
     },
     {
       "registry": "fact_kind_registry",
-      "total": 28,
-      "covered": 27,
+      "total": 29,
+      "covered": 28,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
@@ -73,8 +73,8 @@
     },
     {
       "registry": "projection",
-      "total": 32,
-      "covered": 31,
+      "total": 33,
+      "covered": 32,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
@@ -93,8 +93,8 @@
     },
     {
       "registry": "retractable_edge_type",
-      "total": 67,
-      "covered": 67,
+      "total": 69,
+      "covered": 69,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -103,8 +103,8 @@
     },
     {
       "registry": "retractable_type",
-      "total": 103,
-      "covered": 102,
+      "total": 104,
+      "covered": 103,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
@@ -125,8 +125,8 @@
   "scenario_type_summaries": [
     {
       "scenario_type": "baseline",
-      "total": 240,
-      "covered": 237,
+      "total": 242,
+      "covered": 239,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 3,
@@ -135,8 +135,8 @@
     },
     {
       "scenario_type": "cost",
-      "total": 31,
-      "covered": 30,
+      "total": 32,
+      "covered": 31,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
@@ -155,8 +155,8 @@
     },
     {
       "scenario_type": "delta_tombstone",
-      "total": 171,
-      "covered": 170,
+      "total": 174,
+      "covered": 173,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
@@ -604,6 +604,16 @@
       "ref": "ci_cd.run_correlations.list",
       "proof_gate": "capability-inventory",
       "detail": "capability \"ci_cd.run_correlations.list\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:cloud_dns.records.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "cloud_dns.records.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"cloud_dns.records.list\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",
@@ -2117,6 +2127,16 @@
     },
     {
       "registry": "fact_kind_registry",
+      "key": "read_surface:GET /api/v0/cloud/dns-records",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "api_mcp_golden",
+      "ref": "list_dns_records",
+      "proof_gate": "golden-corpus-gate-neo4j",
+      "detail": "snapshot MCP query shape \"list_dns_records\""
+    },
+    {
+      "registry": "fact_kind_registry",
       "key": "read_surface:GET /api/v0/cloud/inventory",
       "scenario_type": "baseline",
       "status": "covered",
@@ -2621,6 +2641,16 @@
       "ref": "go/internal/replay/costcounting/container_image_identity_cost_test.go",
       "proof_gate": "go-test-race",
       "detail": "artifact present: go/internal/replay/costcounting/container_image_identity_cost_test.go"
+    },
+    {
+      "registry": "projection",
+      "key": "projection:dns_record_materialization",
+      "scenario_type": "cost",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/replay/costcounting/dns_record_materialization_cost_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/replay/costcounting/dns_record_materialization_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3231,6 +3261,16 @@
     },
     {
       "registry": "retractable_edge_type",
+      "key": "retractable_edge:IN_ZONE",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/cloud/dns/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/cloud/dns/writer_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
       "key": "retractable_edge:LOGS_TO",
       "scenario_type": "delta_tombstone",
       "status": "covered",
@@ -3378,6 +3418,16 @@
       "ref": "go/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go",
       "proof_gate": "replay-tier",
       "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
+      "key": "retractable_edge:ROUTES_TO",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/cloud/dns/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/cloud/dns/writer_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3748,6 +3798,16 @@
       "ref": "testdata/cassettes/replaydelta/multi-generation-tombstone.json",
       "proof_gate": "replay-tier",
       "detail": "artifact present: testdata/cassettes/replaydelta/multi-generation-tombstone.json"
+    },
+    {
+      "registry": "retractable_type",
+      "key": "retractable_node:DNSRecord",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/cloud/dns/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/cloud/dns/writer_live_test.go"
     },
     {
       "registry": "retractable_type",

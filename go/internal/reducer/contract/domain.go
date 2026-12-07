@@ -68,6 +68,8 @@ const (
 	DomainDeployableUnitCorrelation Domain = "deployable_unit_correlation"
 	// DomainDeploymentMapping owns deployment mapping.
 	DomainDeploymentMapping Domain = "deployment_mapping"
+	// DomainDNSRecordMaterialization owns multi-cloud DNS record Postgres + graph materialization (#12224).
+	DomainDNSRecordMaterialization Domain = "dns_record_materialization"
 	// DomainDocumentationMaterialization owns documentation edge materialization.
 	DomainDocumentationMaterialization Domain = "documentation_materialization"
 	// DomainEC2BlockDeviceKMSPostureMaterialization owns EC2 block-device posture.
@@ -248,6 +250,7 @@ var knownDomains = map[Domain]struct{}{
 	DomainDeployableUnitCorrelation:                {},
 	DomainCloudAssetResolution:                     {},
 	DomainDeploymentMapping:                        {},
+	DomainDNSRecordMaterialization:                 {},
 	DomainDataLineage:                              {},
 	DomainCodeInterprocEvidence:                    {},
 	DomainCodeTaintEvidence:                        {},

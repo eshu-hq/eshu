@@ -1,0 +1,33 @@
+# Multi-cloud DNS record materialization (`reducer/cloud/dns`)
+
+`cloud/dns` implements `DomainDNSRecordMaterialization`, resolving `aws_dns_record` (raw), `gcp_dns_record` (fingerprinted), and `azure_dns_record` (fingerprinted) against same-generation and active sibling cloud resources into the `dns_records_current` Postgres read model and canonical `:DNSRecord`, `IN_ZONE`, and exact-only `ROUTES_TO` Neo4j graph truth.
+
+## Purpose and ownership boundary
+
+Owns per-provider DNS decode via `schemadecode`, bounded account-scoped zone and target join indexing (`aws_route53_hosted_zone`, `dns.googleapis.com/ManagedZone`, Azure DNS zones, ELB/ELBv2, CloudFront, API Gateway, S3 including bare `<bucket>.s3.amazonaws.com` virtual-hosted endpoints), fail-closed ambiguity rejection (`>= 2` distinct targets yield `""` and zero `ROUTES_TO` edges), same-scope and cross-scope sibling canonical-node readiness deferral (`dns_record_nodes_not_ready` + bounded `crossscope.ReadinessWaitLedger`), cross-scope wake enrollment (`DomainAWSResourceMaterialization -> DomainDNSRecordMaterialization`), and generation-scoped retract/write orchestration. Postgres persistence lives in `internal/storage/postgres/cloud/dns` and Cypher writers live in `internal/storage/cypher/cloud/dns`.
+
+## Exported surface
+
+- `MaterializationDomainDefinition` returns the additive domain contract for `DomainDNSRecordMaterialization` with `DomainAWSResourceMaterialization` declared in `CrossScopeDependencies`.
+- `DNSRecordStore`, `SiblingScopeLister`, and `DNSRecordGraphWriter` declare the storage, sibling-readiness, and Neo4j graph writer ports.
+- `Handler` reduces scope-generation intents into Postgres read-model rows and `:DNSRecord` / `IN_ZONE` / `ROUTES_TO` graph truth.
+- `DNSRecordNodesNotReadyFailureClass` names the non-counting retryable readiness deferral class.
+
+## Dependencies
+
+Depends on `internal/facts`, `internal/facts/cloud`, `internal/facts/contract`, `internal/graph/edgetype`, `internal/reducer/contract`, `internal/reducer/crossscope`, `internal/reducer/factdecode`, `internal/reducer/factload`, `internal/reducer/gpphase`, `internal/reducer/payloadcore`, `internal/reducer/schemadecode`, `internal/storage/postgres/cloud/dns`, `internal/telemetry`, and `internal/truth`.
+
+## Telemetry
+
+Emits `eshu_dp_dns_record_materialization_records_total{provider,outcome}` (`materialized`, `fingerprinted`, `skipped_invalid`), `eshu_dp_dns_record_materialization_edges_total{provider,outcome}` (`in_zone`, `routes_to`, `zone_unresolved`, `target_unresolved`, `target_ambiguous`), `eshu_dp_reducer_readiness_waits_total{domain,outcome}` when `ReadinessWaits` is wired, and wraps runs in span `reducer.dns_record_materialization`.
+
+## Gotchas and invariants
+
+- **Exact-only promotion**: zero `ROUTES_TO` edges are emitted when multiple AWS targets share the normalized hostname or multiple record values resolve to distinct resources. GCP and Azure fingerprinted records materialize `:DNSRecord` + `IN_ZONE` without fabricating `ROUTES_TO`.
+- **Cross-scope sibling readiness (no Postgres/Neo4j split-brain)**: `LoadActiveAccountResources` reads only sibling scopes whose active generation has published `canonical_nodes_committed` for `<provider>_resource_materialization:<scope_id>`, and `ListAccountSiblingScopes` defers via `dns_record_nodes_not_ready` (`ReadinessWaits`) while active/pending sibling DNS-join scopes remain uncommitted.
+- **Same-scope stale exclusion**: when joining `LoadActiveAccountResources` across scopes, rows whose `scope_id` matches the current intent are skipped so a prior active generation in the same scope never creates false ambiguity against the new generation.
+- **No fabricated endpoints**: edge projection delegates to `DNSRecordGraphWriter` (`storage/cypher/cloud/dns.Writer` using `MATCH-MATCH-MERGE`), gating first on same-scope `<provider>_resource_materialization:<scope>` canonical-nodes phases when resource facts co-occur in the current generation.
+
+## Verification
+
+Run `GOTOOLCHAIN=go1.26.11 go -C go test -race -count=1 ./internal/reducer/cloud/dns/...`.

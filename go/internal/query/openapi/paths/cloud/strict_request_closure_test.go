@@ -77,3 +77,49 @@ func TestStrictRequestSchemasClosed(t *testing.T) {
 		}
 	}
 }
+
+func TestDNSRecordsOpenAPIFragment(t *testing.T) {
+	t.Parallel()
+
+	trimmed := strings.TrimSpace(DNSRecords)
+	trimmed = strings.TrimSuffix(trimmed, ",")
+	var doc map[string]any
+	if err := json.Unmarshal([]byte("{"+trimmed+"}"), &doc); err != nil {
+		t.Fatalf("DNSRecords: fragment is not valid JSON: %v", err)
+	}
+	routeNode, ok := doc["/api/v0/cloud/dns-records"].(map[string]any)
+	if !ok {
+		t.Fatal("DNSRecords missing /api/v0/cloud/dns-records path")
+	}
+	op, ok := routeNode["get"].(map[string]any)
+	if !ok {
+		t.Fatal("DNSRecords /api/v0/cloud/dns-records missing get operation")
+	}
+	if op["operationId"] != "listCloudDNSRecords" {
+		t.Fatalf("operationId = %#v, want listCloudDNSRecords", op["operationId"])
+	}
+	if op["x-scoped-token-support"] != true {
+		t.Fatalf("x-scoped-token-support = %#v, want true", op["x-scoped-token-support"])
+	}
+	params, ok := op["parameters"].([]any)
+	if !ok {
+		t.Fatal("DNSRecords get operation missing parameters slice")
+	}
+	seen := make(map[string]bool, len(params))
+	for _, rawParam := range params {
+		if paramMap, ok := rawParam.(map[string]any); ok {
+			if name, ok := paramMap["name"].(string); ok {
+				seen[name] = true
+			}
+		}
+	}
+	for _, want := range []string{
+		"provider", "account_id", "hosted_zone_id", "hosted_zone_name",
+		"record_name", "record_type", "target", "owning_repo_id",
+		"limit", "cursor",
+	} {
+		if !seen[want] {
+			t.Fatalf("DNSRecords OpenAPI parameters missing %q", want)
+		}
+	}
+}

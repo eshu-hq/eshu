@@ -475,8 +475,13 @@ func (q ReducerQueue) Ack(ctx context.Context, intent reducercontract.Intent, re
 	args = append(args, claimedAtValue(intent))
 	args = append(args, completionEmitArgs(intent, result)...)
 	if isValueFlowRefreshProducer(intent.Domain) {
-		query = ackValueFlowRefreshProducerReducerWorkQuery
-		args = append(args, string(intent.Domain), shouldEmitValueFlowRefresh(result))
+		if intent.Domain == reducer.DomainAWSResourceMaterialization {
+			query = ackAWSResourceMaterializationReducerWorkQuery
+			args = append(args, string(intent.Domain), shouldEmitAWSResourceCompletion(result), shouldEmitValueFlowRefresh(result))
+		} else {
+			query = ackValueFlowRefreshProducerReducerWorkQuery
+			args = append(args, string(intent.Domain), shouldEmitValueFlowRefresh(result))
+		}
 	}
 	if intent.Domain == reducer.DomainWorkloadMaterialization {
 		// #8169: the workload ACK also re-triggers the service catalog

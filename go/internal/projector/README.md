@@ -252,7 +252,7 @@ full generation for its own trigger fact kind(s); the shared index groups fact
 positions by `FactKind` once, so a probe that only cares about one or a
 handful of kinds looks them up directly instead of walking every fact in the
 generation. `inputFacts` is immutable once a scope generation is claimed for
-projection, so sharing one read-only index across all 48 probes is
+projection, so sharing one read-only index across all 49 probes is
 concurrency-safe. Probes that pick their anchor fact from more than one
 candidate kind (e.g. `impact.BuildSupplyChainImpactReducerIntent`,
 `identity.BuildContainerImageIdentityReducerIntent`) use the index's
@@ -263,12 +263,12 @@ old full scan made — not "earliest fact of the first-checked kind" — so anch
 Root assembly constructs one concrete `intent.FactLookup` per generation and
 retains a compatibility wrapper for unmoved family builders. The extracted
 `internal/projector/cloud/azure`, `internal/projector/cloud/aws/ec2`, `internal/projector/cloud/gcp`,
-`internal/projector/kubernetes`, `internal/projector/cloud/aws/rds`, `internal/projector/cloud/aws/s3`, `internal/projector/security`, `internal/projector/workload/cloud`, `internal/projector/incident/routing`, `internal/projector/cloud/aws/relationship`, `internal/projector/cloud/aws/image`, `internal/projector/cloud/tfstate`, `internal/projector/cloud/aws/iam/trust`, `internal/projector/cloud/aws/iam/perform`, `internal/projector/cloud/aws/iam/escalation`, `internal/projector/package/source`, `internal/projector/cloud/inventory`, `internal/projector/code/taint/evidence`, `internal/projector/code/interproc/evidence`, `internal/projector/code/function/summary`, `internal/projector/sbom/attestation`, `internal/projector/service/catalog`, `internal/projector/access/posture`, `internal/projector/observability/coverage`, `internal/projector/cloud/aws/iam/instance/profile`, `internal/projector/cicd/run/correlation`, `internal/projector/container/image/identity`, `internal/projector/supply/chain/impact`, `internal/projector/crossplane/satisfaction`, `internal/projector/cloud/runtime/drift/multi`, `internal/projector/cloud/aws/runtime/drift`, `internal/projector/cloud/aws/resource`, and `internal/projector/cloud/aws/ssm`
+`internal/projector/kubernetes`, `internal/projector/cloud/aws/rds`, `internal/projector/cloud/aws/s3`, `internal/projector/security`, `internal/projector/workload/cloud`, `internal/projector/incident/routing`, `internal/projector/cloud/aws/relationship`, `internal/projector/cloud/aws/image`, `internal/projector/cloud/tfstate`, `internal/projector/cloud/aws/iam/trust`, `internal/projector/cloud/aws/iam/perform`, `internal/projector/cloud/aws/iam/escalation`, `internal/projector/package/source`, `internal/projector/cloud/inventory`, `internal/projector/code/taint/evidence`, `internal/projector/code/interproc/evidence`, `internal/projector/code/function/summary`, `internal/projector/sbom/attestation`, `internal/projector/service/catalog`, `internal/projector/access/posture`, `internal/projector/observability/coverage`, `internal/projector/cloud/aws/iam/instance/profile`, `internal/projector/cicd/run/correlation`, `internal/projector/container/image/identity`, `internal/projector/supply/chain/impact`, `internal/projector/crossplane/satisfaction`, `internal/projector/cloud/runtime/drift/multi`, `internal/projector/cloud/aws/runtime/drift`, `internal/projector/cloud/aws/resource`, `internal/projector/cloud/dns`, and `internal/projector/cloud/aws/ssm`
 families import that neutral lookup (semantic/entity does not: it is per-fact);
 remaining root builders keep using the private forwarders until they move.
 `ReducerIntent` in the root package is a type alias, so existing writer and
 command wiring remains source-compatible.
-The "48 probes" count above is not a bare claim: `documentedReducerIntentProbeCount`
+The "49 probes" count above is not a bare claim: `documentedReducerIntentProbeCount`
 in `runtime/reducer_intent_fact_index.go` pins it, and
 `TestReducerIntentProbeCountMatchesDocumentedCount` parses
 `runtime/scope_generation_intents.go` with `go/ast` to count the real distinct

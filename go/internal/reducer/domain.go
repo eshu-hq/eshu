@@ -117,6 +117,7 @@ var canonicalWorkerLanes = []WorkerLane{
 			reducercontract.DomainCloudInventoryAdmission,
 			reducercontract.DomainConfigStateDrift,
 			reducercontract.DomainCrossplaneSatisfiedByMaterialization,
+			reducercontract.DomainDNSRecordMaterialization,
 			reducercontract.DomainEC2BlockDeviceKMSPostureMaterialization,
 			reducercontract.DomainEC2InstanceIdentityMaterialization,
 			reducercontract.DomainEC2InstanceNodeMaterialization,

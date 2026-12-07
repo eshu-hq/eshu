@@ -14,6 +14,7 @@ import (
 	"slices"
 	"testing"
 
+	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -83,5 +84,22 @@ func TestSupplyChainImpactDefinitionCarriesCatalogDependency(t *testing.T) {
 	want := []reducercontract.Domain{DomainContainerImageIdentity, DomainCICDRunCorrelation}
 	if !slices.Equal(producers, want) {
 		t.Fatalf("supply_chain_impact cross-scope producers = %v, want %v", producers, want)
+	}
+}
+
+func TestDNSRecordMaterializationDefinitionCarriesCatalogDependency(t *testing.T) {
+	t.Parallel()
+
+	def := dnscloud.MaterializationDomainDefinition()
+	if err := def.Validate(); err != nil {
+		t.Fatalf("dns_record_materialization definition is invalid: %v", err)
+	}
+	if len(def.CrossScopeDependencies) != 1 {
+		t.Fatalf("dns_record_materialization must declare exactly one cross-scope dependency, got %d", len(def.CrossScopeDependencies))
+	}
+	producers := def.CrossScopeDependencies[0].ProducerDomains
+	want := []reducercontract.Domain{DomainAWSResourceMaterialization}
+	if !slices.Equal(producers, want) {
+		t.Fatalf("dns_record_materialization cross-scope producers = %v, want %v", producers, want)
 	}
 }

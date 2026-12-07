@@ -499,6 +499,11 @@ const (
 	// active-state migration-180 ARN lookup, exact-only arbitration, retract,
 	// and MATCH-MATCH-MERGE edge write.
 	SpanReducerTerraformStateCloudMaterialization = "reducer.terraform_state_cloud_materialization"
+	// SpanReducerDNSRecordMaterialization wraps the multi-cloud DNS record
+	// materialization (#12224): typed AWS/GCP/Azure DNS fact decode, active
+	// sibling CloudResource join, Postgres read-model write, and :DNSRecord /
+	// IN_ZONE / exact ROUTES_TO graph projection with generation-scoped retract.
+	SpanReducerDNSRecordMaterialization = "reducer.dns_record_materialization"
 	// SpanReducerGCPRelationshipMaterialization wraps the GCP relationship edge
 	// projection (issue #2348): fact load, in-memory join-index build keyed by
 	// full resource name, support_state-aware target resolution, and the batched
@@ -752,6 +757,10 @@ const (
 	// identities, capture times, and application row contents stay out of span
 	// and metric labels.
 	SpanQuerySSMHostInventoryReadback = "query.ssm_host_inventory_readback"
+	// SpanQueryCloudDNSRecords wraps the bounded, keyset-paged active-generation
+	// multi-cloud DNS record readback served by GET /api/v0/cloud/dns-records
+	// and list_dns_records (#12224).
+	SpanQueryCloudDNSRecords = "query.cloud_dns_records"
 	// SpanQueryCloudInventoryReadback wraps the bounded, paginated readback of
 	// canonical multi-cloud resource identities (reducer_cloud_resource_identity
 	// rows) served by GET /api/v0/cloud/inventory. It is distinct from the

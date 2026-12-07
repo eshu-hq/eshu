@@ -188,6 +188,11 @@ func TestContractShapesAccInfra(t *testing.T) {
 		requireCode(t, "/api/v0/cloud/ssm-host-inventory", "get", "500")
 	})
 
+	t.Run("cloud dns 500", func(t *testing.T) {
+		t.Parallel()
+		requireCode(t, "/api/v0/cloud/dns-records", "get", "500")
+	})
+
 	t.Run("aws findings conditional keys", func(t *testing.T) {
 		t.Parallel()
 		where := "POST /api/v0/aws/runtime-drift/findings"

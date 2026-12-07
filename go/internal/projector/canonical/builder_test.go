@@ -1236,6 +1236,7 @@ func TestEntityTypeLabelMapCoversAllSchemaLabels(t *testing.T) {
 	sourceLocalNonEntityLabels := map[string]struct{}{
 		"File":                           {},
 		"CloudResource":                  {},
+		"DNSRecord":                      {},
 		"KubernetesWorkload":             {},
 		"KubernetesNamespace":            {},
 		"CidrBlock":                      {},

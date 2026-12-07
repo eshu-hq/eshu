@@ -117,6 +117,7 @@ func TestManifestForDeclaresTrustedReducerPhases(t *testing.T) {
 	}
 	want := []string{
 		"aws_cloud_runtime_drift",
+		"dns_record_materialization",
 		"ec2_instance_node_materialization",
 		"rds_posture_materialization",
 		"s3_external_principal_grant_materialization",

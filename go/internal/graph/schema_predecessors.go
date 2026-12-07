@@ -123,14 +123,21 @@ const (
 const (
 	graphSchemaNeo4jPreWorkloadInstanceEvidenceSourceIndexFingerprint    = "dbdb3f94defd391d7a4f313c3e43d30305a4a72de89c6e9434cc13391da14237"
 	graphSchemaNornicDBPreWorkloadInstanceEvidenceSourceIndexFingerprint = "7bcdb6018406641e7b423acf483d6750a8df00839ed56da5b9cf2d5758dc06bc"
+
+	// #12224: immediate pre-DNSRecord tips (with the #12221
+	// workload_instance_evidence_source index). Adding DNSRecord uid
+	// constraint and dns_record_scope_id index is additive: older writers emit
+	// no DNSRecord nodes.
+	graphSchemaNeo4jPreDNSRecordFingerprint    = "e7bae1d1b9faef92c51af7002c6826703e3637c46fdbae92d6d485830f15afdd"
+	graphSchemaNornicDBPreDNSRecordFingerprint = "c598cac5a35ac3aefcb2b0bdf179fc57f2fd24a530497191052f2e973e85b178"
 )
 
 var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	SchemaBackendNeo4j: {
-		// #12221: additive index-only bump; the pre-index tip stays the
-		// current fingerprint's single compatible predecessor, preserving the
-		// #10411 advisory-group entry beneath it.
-		graphSchemaNeo4jFingerprint:                                       {graphSchemaNeo4jPreWorkloadInstanceEvidenceSourceIndexFingerprint},
+		// #12224: additive DNSRecord label + dns_record_scope_id index; keeps
+		// the #12221 tip as its single compatible predecessor.
+		graphSchemaNeo4jFingerprint:                                       {graphSchemaNeo4jPreDNSRecordFingerprint},
+		graphSchemaNeo4jPreDNSRecordFingerprint:                           {graphSchemaNeo4jPreWorkloadInstanceEvidenceSourceIndexFingerprint},
 		graphSchemaNeo4jPreWorkloadInstanceEvidenceSourceIndexFingerprint: {graphSchemaNeo4jPreAdvisoryGroupFingerprint},
 		graphSchemaNeo4jPreAdvisoryGroupFingerprint:                       {graphSchemaNeo4jPreSSMHostFingerprint},
 		graphSchemaNeo4jPreModuleImportKeyFingerprint: {
@@ -162,10 +169,10 @@ var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 		},
 	},
 	SchemaBackendNornicDB: {
-		// #12221: additive index-only bump; the pre-index tip (#11535) stays
-		// the current fingerprint's single compatible predecessor, preserving
-		// the #11535 and #10411 entries beneath it.
-		graphSchemaNornicDBFingerprint:                                       {graphSchemaNornicDBPreWorkloadInstanceEvidenceSourceIndexFingerprint},
+		// #12224: additive DNSRecord label + dns_record_scope_id index; keeps
+		// the #12221 tip as its single compatible predecessor.
+		graphSchemaNornicDBFingerprint:                                       {graphSchemaNornicDBPreDNSRecordFingerprint},
+		graphSchemaNornicDBPreDNSRecordFingerprint:                           {graphSchemaNornicDBPreWorkloadInstanceEvidenceSourceIndexFingerprint},
 		graphSchemaNornicDBPreWorkloadInstanceEvidenceSourceIndexFingerprint: {graphSchemaNornicDBPre11535Fingerprint},
 		graphSchemaNornicDBPre11535Fingerprint:                               {graphSchemaNornicDBPreAdvisoryGroupFingerprint},
 		graphSchemaNornicDBPreAdvisoryGroupFingerprint:                       {graphSchemaNornicDBPreSSMHostFingerprint},

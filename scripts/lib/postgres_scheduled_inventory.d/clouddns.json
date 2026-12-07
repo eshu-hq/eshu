@@ -1,0 +1,11 @@
+{
+  "go/internal/storage/postgres/cloud/dns/store_live_test.go": {
+    "group": "clouddns",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns",
+    "tests": [
+      "TestCloudDNSStoreLiveActiveGenRetryCascadeAndScoping",
+      "TestCloudDNSStoreLiveConcurrentSameGenerationReplay",
+      "TestCloudDNSStoreLiveScaledExplainAndLatency"
+    ]
+  }
+}

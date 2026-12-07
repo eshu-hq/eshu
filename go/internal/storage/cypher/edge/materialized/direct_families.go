@@ -6,6 +6,7 @@ package materialized
 import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/image"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/group"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/dns"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 )
 
@@ -81,6 +82,16 @@ var multiTypeDirectMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 		RetractKind:    retractKindRelAlternation,
 		RetractCypher:  image.RetractCloudResourceContainerImageEdgesCypher,
 		IdentityCypher: image.CanonicalCloudResourceContainerImageEdgeUpsertCypherFormat,
+	},
+	"cloud_dns": {
+		EdgeTypes:     dns.DNSRelationshipTypes(),
+		RetractKind:   retractKindRelAlternation,
+		RetractCypher: dns.RetractDNSRecordEdgesCypher,
+		RetractVariants: []string{
+			dns.RetractStaleDNSRecordEdgesCypher,
+			dns.RetractDNSRecordEdgesByUIDsCypher,
+		},
+		IdentityCypher: dns.CanonicalDNSRecordEdgeUpsertCypherFormat,
 	},
 }
 

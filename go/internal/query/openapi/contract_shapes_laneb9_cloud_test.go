@@ -345,6 +345,28 @@ func TestContractShapesLaneB9Cloud(t *testing.T) {
 		requireDescribed(t, top, where, "scope")
 	})
 
+	t.Run("cloud dns records", func(t *testing.T) {
+		t.Parallel()
+		where := "GET /api/v0/cloud/dns-records"
+		top := propsOf(t, schema200(t, "/api/v0/cloud/dns-records", "get"), where)
+		requireExactKeys(t, top, where, "records", "count", "limit", "truncated", "next_cursor")
+		requireDescribed(t, top, where, "records", "count", "limit", "truncated", "next_cursor")
+		items := itemsOf(t, top["records"].(map[string]any), where+" records")
+		rprops := propsOf(t, items, where+" records[]")
+		requireExactKeys(t, rprops, where+" records[]",
+			"record_uid", "provider", "scope_id", "generation_id", "account_id", "region",
+			"hosted_zone_id", "hosted_zone_name", "record_name", "normalized_record_name",
+			"record_type", "ttl", "targets", "alias_target_dns_name", "alias_target_hosted_zone_id",
+			"target_cloud_resource_uid", "zone_cloud_resource_uid", "is_fingerprinted",
+			"owning_repo_id", "updated_at")
+		requireDescribed(t, rprops, where+" records[]",
+			"record_uid", "provider", "scope_id", "generation_id", "account_id", "region",
+			"hosted_zone_id", "hosted_zone_name", "record_name", "normalized_record_name",
+			"record_type", "ttl", "targets", "alias_target_dns_name", "alias_target_hosted_zone_id",
+			"target_cloud_resource_uid", "zone_cloud_resource_uid", "is_fingerprinted",
+			"owning_repo_id", "updated_at")
+	})
+
 	t.Run("ssm host inventory", func(t *testing.T) {
 		t.Parallel()
 		where := "GET /api/v0/cloud/ssm-host-inventory"

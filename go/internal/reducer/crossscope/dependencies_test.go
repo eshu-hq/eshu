@@ -96,6 +96,7 @@ func TestCompletionEdgesExposeCatalogExactly(t *testing.T) {
 	t.Parallel()
 	want := []CompletionEdge{
 		{Producer: reducercontract.DomainAWSResourceMaterialization, Consumer: reducercontract.DomainCodeValueFlowRefresh},
+		{Producer: reducercontract.DomainAWSResourceMaterialization, Consumer: reducercontract.DomainDNSRecordMaterialization},
 		{Producer: reducercontract.DomainCICDRunCorrelation, Consumer: reducercontract.DomainSupplyChainImpact},
 		{Producer: reducercontract.DomainCodeFunctionSummary, Consumer: reducercontract.DomainCodeValueFlowRefresh},
 		{Producer: reducercontract.DomainContainerImageIdentity, Consumer: reducercontract.DomainCICDRunCorrelation},

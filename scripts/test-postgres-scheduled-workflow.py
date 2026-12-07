@@ -74,6 +74,19 @@ class PostgresScheduledWorkflowTests(unittest.TestCase):
             bulk_steps.index("Upload bulk proof streams"),
         )
 
+    def test_scheduled_bulk_enrolls_clouddns_steps(self) -> None:
+        bulk_steps = WORKFLOW.JOB_STEPS["scheduled-bulk"]
+        self.assertIn("Create fresh clouddns database", bulk_steps)
+        self.assertIn("Run clouddns proofs", bulk_steps)
+        self.assertLess(
+            bulk_steps.index("Create fresh clouddns database"),
+            bulk_steps.index("Run clouddns proofs"),
+        )
+        self.assertLess(
+            bulk_steps.index("Run clouddns proofs"),
+            bulk_steps.index("Upload bulk proof streams"),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

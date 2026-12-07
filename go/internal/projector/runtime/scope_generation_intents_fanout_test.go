@@ -384,6 +384,16 @@ func fanOutParityFixture(scopeValue scope.IngestionScope, generation scope.Scope
 		},
 
 		{FactID: "decoy-5", FactKind: "code_symbol_reference"},
+		{
+			FactID: "aws-dns-record-1", ScopeID: scopeID, GenerationID: generationID,
+			FactKind: cloud.AWSDNSRecordFactKind, SchemaVersion: cloud.AWSDNSRecordSchemaVersion,
+			CollectorKind: "aws_cloud", SourceRef: facts.Ref{SourceSystem: "aws"},
+			Payload: map[string]any{
+				"account_id": "123456789012", "region": "us-east-1",
+				"hosted_zone_id": "Z111", "record_name": "api.example.com.",
+				"normalized_record_name": "api.example.com", "record_type": "A",
+			},
+		},
 	}
 }
 

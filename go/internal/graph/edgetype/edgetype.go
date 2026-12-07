@@ -164,6 +164,9 @@ const (
 	Implements EdgeType = "IMPLEMENTS"
 	// Imports is the "IMPORTS" graph relationship type.
 	Imports EdgeType = "IMPORTS"
+	// InZone is the "IN_ZONE" graph relationship type (a DNSRecord node in the
+	// CloudResource DNS hosted zone / managed zone it belongs to, #12224).
+	InZone EdgeType = "IN_ZONE"
 	// Indexes is the "INDEXES" graph relationship type.
 	Indexes EdgeType = "INDEXES"
 	// Inherits is the "INHERITS" graph relationship type.
@@ -229,6 +232,9 @@ const (
 	ReferencesTable EdgeType = "REFERENCES_TABLE"
 	// RepoContains is the "REPO_CONTAINS" graph relationship type.
 	RepoContains EdgeType = "REPO_CONTAINS"
+	// RoutesTo is the "ROUTES_TO" graph relationship type (a DNSRecord node to
+	// the exact CloudResource target endpoint it resolves to, #12224).
+	RoutesTo EdgeType = "ROUTES_TO"
 	// RunsImage is the "RUNS_IMAGE" graph relationship type.
 	RunsImage EdgeType = "RUNS_IMAGE"
 	// RunsIn is the "RUNS_IN" graph relationship type.
@@ -293,13 +299,13 @@ var registered = []EdgeType{
 	Explains, ExposesEndpoint, ExtendsBase, GrantsAccessTo, HandlesRoute,
 	HasAppliedRouting, HasArtifact, HasColumn, HasDeploymentEvidence, HasIntendedRouting,
 	HasLiveRouting, HasParameter, HasRegistryEvent, HasRole, HasTaintEvidence,
-	HasVersion, HelmValueReference, Implements, Imports, Indexes,
+	HasVersion, HelmValueReference, Implements, Imports, InZone, Indexes,
 	Inherits, InstanceOf, Instantiates, InvokesCloudAction,
 	LogsTo, Manages, MapsToTable, MatchesState, Migrates, Needs, Overrides,
 	PinsSubmodule,
 	ProvisionsDependencyFor, ProvisionsPlatform, Publishes, QueriesTable, ReadsConfigFrom,
 	ReadsFrom, ReconcilesFrom, References, ReferencesTable, RepoContains, ReportedWith,
-	RunsImage, RunsIn, RunsOn, SameName, SatisfiedBy,
+	RoutesTo, RunsImage, RunsIn, RunsOn, SameName, SatisfiedBy,
 	SecretsIamAssumesIamRole, SecretsIamAuthenticatesToVaultRole, SecretsIamGrantsSecretRead, SecretsIamUsesServiceAccount,
 	SecretsIamUsesVaultPolicy, TaintFlowsTo, TargetsEnvironment, To, TracksState,
 	Triggers, TriggersOn, WritesTo, Uses, UsesMetaclass,

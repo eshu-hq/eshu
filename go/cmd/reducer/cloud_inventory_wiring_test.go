@@ -9,9 +9,11 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/graphowner"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
 )
 
 func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *testing.T) {
@@ -37,12 +39,17 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 	if writers.appliedAsEdge == nil {
 		t.Fatal("newCanonicalGraphWriters().appliedAsEdge = nil, want non-nil")
 	}
+	if writers.dnsRecord == nil {
+		t.Fatal("newCanonicalGraphWriters().dnsRecord = nil, want non-nil")
+	}
 
 	reg, err := reducer.NewDefaultRegistry(reducer.DefaultHandlers{
 		FactLoader:                   postgres.NewFactStore(nil),
 		AppliedAsEdgeWriter:          writers.appliedAsEdge,
 		TerraformStateCloudARNLookup: stateLookup,
 		TerraformStateNodeExistence:  tfstatecloud.GraphStateNodeExistenceLookup{Graph: stubCypherReader{}},
+		DNSRecordStore:               clouddns.NewStore(nil),
+		DNSRecordGraphWriter:         writers.dnsRecord,
 	})
 	if err != nil {
 		t.Fatalf("NewDefaultRegistry: %v", err)
@@ -60,5 +67,12 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 	}
 	if _, err := h.StateNodeExistence.ExistingTerraformStateResourceUIDs(context.Background(), []string{"tsr-1"}); err != nil {
 		t.Fatalf("ExistingTerraformStateResourceUIDs() error = %v", err)
+	}
+	dnsDef, ok := reg.Definition(reducer.DomainDNSRecordMaterialization)
+	if !ok {
+		t.Fatalf("missing domain %s from NewDefaultRegistry", reducer.DomainDNSRecordMaterialization)
+	}
+	if _, ok := dnsDef.Handler.(dnscloud.Handler); !ok {
+		t.Fatalf("handler type = %T, want dnscloud.Handler", dnsDef.Handler)
 	}
 }

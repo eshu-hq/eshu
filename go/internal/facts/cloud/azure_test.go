@@ -43,6 +43,19 @@ func TestAzureFactKindRegistry(t *testing.T) {
 	}
 }
 
+func TestAzureDNSRecordFamilyDeclaration(t *testing.T) {
+	for _, kind := range AzureFamilyDeclaration.Kinds {
+		if kind.Kind != AzureDNSRecordFactKind {
+			continue
+		}
+		if kind.ReducerDomain != "dns_record_materialization" || kind.ProjectionHook != "dns_record_materialization" || kind.ReadSurface != "GET /api/v0/cloud/dns-records" || kind.Disposition != "" {
+			t.Fatalf("AzureFamilyDeclaration azure_dns_record = %+v", kind)
+		}
+		return
+	}
+	t.Fatalf("AzureFamilyDeclaration missing %q", AzureDNSRecordFactKind)
+}
+
 func TestAzureFactKindValues(t *testing.T) {
 	cases := map[string]string{
 		AzureCloudResourceFactKind:       "azure_cloud_resource",

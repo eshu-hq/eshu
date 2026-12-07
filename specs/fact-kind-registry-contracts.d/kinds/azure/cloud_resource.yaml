@@ -8,5 +8,6 @@ payload_schema_registered: true
 producers:
     - collector-azure-cloud
 reducer_bindings:
+    - dns/dns_handle_azure
     - reducer/reducer_handle_azure
 declaration: go/internal/facts/cloud/azure.go:112

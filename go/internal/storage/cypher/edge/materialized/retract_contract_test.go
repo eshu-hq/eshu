@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/image"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/group"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/dns"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 )
 
@@ -366,6 +367,7 @@ func TestMultiTypeDirectTableDerivationsMatchWriterVocabularies(t *testing.T) {
 		"security_group_sg_rule":         {},
 		"incident_routing_evidence":      {},
 		"cloud_resource_container_image": {},
+		"cloud_dns":                      {},
 	}
 	for relType := range edgewriter.ObservabilityCoverageRelationshipTypes() {
 		derived["observability_coverage"][relType] = struct{}{}
@@ -378,6 +380,9 @@ func TestMultiTypeDirectTableDerivationsMatchWriterVocabularies(t *testing.T) {
 	}
 	for relType := range image.CloudResourceContainerImageRelationshipTypes() {
 		derived["cloud_resource_container_image"][relType] = struct{}{}
+	}
+	for relType := range dns.DNSRelationshipTypes() {
+		derived["cloud_dns"][relType] = struct{}{}
 	}
 	for family, want := range derived {
 		t.Run(family, func(t *testing.T) {

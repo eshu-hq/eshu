@@ -6,6 +6,7 @@ package contract
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -351,5 +352,23 @@ func TestCov8TerraformStateCloudMaterializationIsKnownDomain(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("KnownDomains() missing %q", DomainTerraformStateCloudMaterialization)
+	}
+}
+
+func TestCov8DNSRecordMaterializationIsKnownDomain(t *testing.T) {
+	t.Parallel()
+
+	if DomainDNSRecordMaterialization != "dns_record_materialization" {
+		t.Fatalf("DomainDNSRecordMaterialization = %q, want dns_record_materialization", DomainDNSRecordMaterialization)
+	}
+	if err := DomainDNSRecordMaterialization.Validate(); err != nil {
+		t.Fatalf("DomainDNSRecordMaterialization.Validate() = %v, want nil", err)
+	}
+	parsed, err := ParseDomain("dns_record_materialization")
+	if err != nil || parsed != DomainDNSRecordMaterialization {
+		t.Fatalf("ParseDomain(dns_record_materialization) = (%q, %v)", parsed, err)
+	}
+	if !slices.Contains(KnownDomains(), DomainDNSRecordMaterialization) {
+		t.Fatalf("KnownDomains() missing %q", DomainDNSRecordMaterialization)
 	}
 }

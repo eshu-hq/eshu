@@ -66,10 +66,14 @@ import (
 // aws_relationship_target_not_ready in nonCountingReducerRetryFailureClasses
 // adds its predicate to reducerClaimAttemptCountCaseSQL in both claim
 // statements while the funnel keeps its base digest.
+// The batch and single digests move again for #12224: enrolling
+// dns_record_nodes_not_ready in nonCountingReducerRetryFailureClasses adds its
+// predicate to reducerClaimAttemptCountCaseSQL in both claim statements while
+// the funnel keeps its base digest.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "b69693b97479662362529b0480333b0714c7ac45d54fb2e60377d1fe9bbb39c5"
-	staleGate11234BaseSingleSHA = "6eff4faa47e0e4035e356b252a739064f7ce0dcad9f65d81969190031e4d3801"
+	staleGate11234BaseBatchSHA  = "fcbd85960a549a667be052cb03c9b6480a5018e2bd636cf99b58a43d8d22ff78"
+	staleGate11234BaseSingleSHA = "e9b8e908d2fcf8bbbd72ea5b043bcc7b19ed1fdecb5ccf6c0b6c25f7f418e775"
 	staleGate11234BaseFunnelSHA = "2721005ca426fc313eb3e9f1312873b2f0cea528cafbe4dab607a33ca434b78f"
 )
 
@@ -135,38 +139,46 @@ func TestStaleGate11234LeavesEveryOtherByteUnchanged(t *testing.T) {
 			t.Fatalf("%s statement outside the stale gate differs from base: digest %s, want %s", name, got, c.want)
 		}
 	}
-	// Prove #12221 moved batch/single digests solely for enrolling
+	// Prove #12224 moved batch/single digests solely for enrolling
+	// dns_record_nodes_not_ready, #12221 moved them solely for enrolling
 	// aws_relationship_target_not_ready, and #11943 Stage 2B-1 + #12219 moved
 	// them solely for their enrolled failure classes and readiness CTE rows.
 	const (
+		dnsRecordClassTerm = "work.failure_class = 'dns_record_nodes_not_ready' OR "
 		awsTargetClassTerm = "work.failure_class = 'aws_relationship_target_not_ready' OR "
 		catalogClassTerm   = "work.failure_class = 'supply_chain_impact_catalog_asset_index_not_ready' OR "
 		tfstateClassTerm   = "work.failure_class = 'terraform_state_cloud_nodes_not_ready' OR "
 		tfstateReqRow      = ",\n        ('terraform_state_cloud_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', '')"
 		tfstateDomainRow   = ",\n        ('terraform_state_cloud_materialization', 'cloud_resource_uid', 'payload_entity_key')"
 	)
-	for name, c := range map[string]struct{ query, pre12221Want, pre11943Want string }{
+	for name, c := range map[string]struct{ query, pre12224Want, pre12221Want, pre11943Want string }{
 		"batch": {
 			claimReducerWorkBatchQuery,
+			"b69693b97479662362529b0480333b0714c7ac45d54fb2e60377d1fe9bbb39c5",
 			"a6ceb7a8fd03b2038f33aa0fb777530267303303cba2731e558f912d7ab2ac49",
 			"e8326917c242766382c191b8f565b9e9de6f2577bb8578968e38e70b545bbe46",
 		},
 		"single": {
 			claimReducerWorkQuery,
+			"6eff4faa47e0e4035e356b252a739064f7ce0dcad9f65d81969190031e4d3801",
 			"a65ff85ecc024e5ec1191d8d69e52bf0dc09273a5ce6ebd629568edf95f54493",
 			"749e5709653537c11378318a304f3c629c522ab40ed65438a1e5474251fff522",
 		},
 	} {
-		stripped12221 := strings.Replace(c.query, awsTargetClassTerm, "", 1)
+		stripped12224 := strings.Replace(c.query, dnsRecordClassTerm, "", 1)
+		if got := staleGate11234OutsideGateDigest(t, stripped12224, pre); got != c.pre12224Want {
+			t.Fatalf("%s without #12224 class = %s, want pre-#12224 %s", name, got, c.pre12224Want)
+		}
+		stripped12221 := strings.Replace(stripped12224, awsTargetClassTerm, "", 1)
 		if got := staleGate11234OutsideGateDigest(t, stripped12221, pre); got != c.pre12221Want {
-			t.Fatalf("%s without #12221 class = %s, want pre-#12221 %s", name, got, c.pre12221Want)
+			t.Fatalf("%s without #12224/#12221 class = %s, want pre-#12221 %s", name, got, c.pre12221Want)
 		}
 		strippedAll := strings.Replace(stripped12221, catalogClassTerm, "", 1)
 		strippedAll = strings.Replace(strippedAll, tfstateClassTerm, "", 1)
 		strippedAll = strings.Replace(strippedAll, tfstateReqRow, "", 1)
 		strippedAll = strings.Replace(strippedAll, tfstateDomainRow, "", 1)
 		if got := staleGate11234OutsideGateDigest(t, strippedAll, pre); got != c.pre11943Want {
-			t.Fatalf("%s without #12221/#11943/#12219 rows = %s, want pre-#11943 %s", name, got, c.pre11943Want)
+			t.Fatalf("%s without #12224/#12221/#11943/#12219 rows = %s, want pre-#11943 %s", name, got, c.pre11943Want)
 		}
 	}
 	// Seeded violation: a lock-text edit is caught.

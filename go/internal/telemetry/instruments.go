@@ -2386,6 +2386,15 @@ type Instruments struct {
 	// outcomes (#12219) by closed outcome (materialized, unmanaged, ambiguous,
 	// skipped).
 	TerraformStateCloudEdges metric.Int64Counter
+	// DNSRecordMaterializationRecords counts multi-cloud DNS record materialization
+	// record outcomes (#12224) by bounded provider (aws, gcp, azure) and outcome
+	// (materialized, fingerprinted, skipped_invalid).
+	DNSRecordMaterializationRecords metric.Int64Counter
+	// DNSRecordMaterializationEdges counts multi-cloud DNS record IN_ZONE and
+	// ROUTES_TO edge resolution outcomes (#12224) by bounded provider (aws, gcp,
+	// azure) and outcome (in_zone, routes_to, zone_unresolved, target_unresolved,
+	// target_ambiguous).
+	DNSRecordMaterializationEdges metric.Int64Counter
 	// S3LogsToEdges counts S3 LOGS_TO server-access-log edge projection outcomes
 	// (issue #1144 PR2). Label: resolution_mode (name — the only resolution path,
 	// bucket-name equality against the in-memory join index). It counts only
@@ -6846,6 +6855,22 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, fmt.Errorf("register TerraformStateCloudEdges counter: %w", err)
 	}
 
+	inst.DNSRecordMaterializationRecords, err = meter.Int64Counter(
+		"eshu_dp_dns_record_materialization_records_total",
+		metric.WithDescription("Total multi-cloud DNS record materialization record outcomes by provider (aws, gcp, azure) and outcome (materialized, fingerprinted, skipped_invalid)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register DNSRecordMaterializationRecords counter: %w", err)
+	}
+
+	inst.DNSRecordMaterializationEdges, err = meter.Int64Counter(
+		"eshu_dp_dns_record_materialization_edges_total",
+		metric.WithDescription("Total multi-cloud DNS record IN_ZONE and ROUTES_TO resolution outcomes by provider (aws, gcp, azure) and outcome (in_zone, routes_to, zone_unresolved, target_unresolved, target_ambiguous)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register DNSRecordMaterializationEdges counter: %w", err)
+	}
+
 	inst.S3LogsToEdges, err = meter.Int64Counter(
 		"eshu_dp_s3_logs_to_edges_total",
 		metric.WithDescription("Total S3 LOGS_TO server-access-log edge projection outcomes by resolution_mode (name)"),
@@ -11158,4 +11183,23 @@ func (i *Instruments) RecordTerraformStateCloudEdgeOutcome(ctx context.Context, 
 		return
 	}
 	i.TerraformStateCloudEdges.Add(ctx, count, metric.WithAttributes(AttrOutcome(outcome)))
+}
+
+// RecordDNSRecordMaterializationRecordOutcome adds count to DNSRecordMaterializationRecords
+// for a bounded provider (aws, gcp, azure) and outcome (materialized, fingerprinted, skipped_invalid).
+func (i *Instruments) RecordDNSRecordMaterializationRecordOutcome(ctx context.Context, provider, outcome string, count int64) {
+	if i == nil || i.DNSRecordMaterializationRecords == nil || count <= 0 {
+		return
+	}
+	i.DNSRecordMaterializationRecords.Add(ctx, count, metric.WithAttributes(AttrProvider(provider), AttrOutcome(outcome)))
+}
+
+// RecordDNSRecordMaterializationEdgeOutcome adds count to DNSRecordMaterializationEdges
+// for a bounded provider (aws, gcp, azure) and outcome (in_zone, routes_to,
+// zone_unresolved, target_unresolved, target_ambiguous).
+func (i *Instruments) RecordDNSRecordMaterializationEdgeOutcome(ctx context.Context, provider, outcome string, count int64) {
+	if i == nil || i.DNSRecordMaterializationEdges == nil || count <= 0 {
+		return
+	}
+	i.DNSRecordMaterializationEdges.Add(ctx, count, metric.WithAttributes(AttrProvider(provider), AttrOutcome(outcome)))
 }

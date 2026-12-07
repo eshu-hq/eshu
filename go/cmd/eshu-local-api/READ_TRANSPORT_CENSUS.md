@@ -69,6 +69,7 @@ reorders; the drift test pins only coverage, not the mapping.
 | CICD | 3 | read | Native next in order | Count/inventory parity follows base list route |
 | CLISupport | 5 | read | Native now | Pure function of request body; no store reads or writes |
 | Capabilities | 1 | read | Native now | Capability-matrix probe surface |
+| CloudDNS | 1 | read | Native anytime | Reader ports only |
 | CloudInventory | 1 | read | Native anytime | Reader ports only |
 | CloudRuntimeDrift | 2 | read | Native anytime | Reader ports only |
 | Code | 27 | read | Native anytime | Reader ports only |

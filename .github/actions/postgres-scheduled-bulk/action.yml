@@ -305,6 +305,30 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Create fresh clouddns database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_clouddns_scheduled'
+    - name: Run clouddns proofs
+      working-directory: go
+      env:
+        ESHU_CLOUD_DNS_STORE_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_clouddns_scheduled?sslmode=disable
+        ESHU_CLOUD_DNS_STORE_PROOF_DISPOSABLE: '1'
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group clouddns)"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/cloud/dns -run "${selector}" | tee "${RUNNER_TEMP}/clouddns.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/clouddns.jsonl" --group clouddns
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Upload bulk proof streams
       if: always()
       uses: actions/upload-artifact@v4
@@ -324,5 +348,6 @@ runs:
           ${{ runner.temp }}/supply_chain_index.jsonl
           ${{ runner.temp }}/search_index_retention.jsonl
           ${{ runner.temp }}/aws_cloud.jsonl
+          ${{ runner.temp }}/clouddns.jsonl
         if-no-files-found: error
         retention-days: 14

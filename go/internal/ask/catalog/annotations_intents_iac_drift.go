@@ -28,6 +28,7 @@ func iacDriftToolIntents() map[string]toolIntent {
 		"list_cloud_resources":          intents("list cloud resources", "list ec2 instances rds databases s3 buckets", "cloud fleet resources by type and region", "aws resources with attributes and iac ownership"),
 		"count_cloud_resources":         intents("count cloud resources", "cloud resource summary by type account region", "how many ec2 rds s3 resources", "cloud resources grouped by management origin"),
 		"list_iac_resources":            intents("list terraform resources and modules", "browse iac modules source and version", "list terraform state resources and backends", "iac resources by type provider module"),
+		"list_dns_records":              intents("dns records", "route53 hosted zone records", "multi cloud dns routing", "dns record target cloud resource"),
 		"list_ssm_host_inventory":       intents("ssm host inventory", "instances by ssm inventory", "ssm managed instances with platform", "application inventory per host"),
 		// correlations and ownership (not in a family)
 		"list_service_catalog_correlations":        intents("service catalog ownership", "service owner from catalog", "catalog drift for service", "backstage descriptor correlation"),

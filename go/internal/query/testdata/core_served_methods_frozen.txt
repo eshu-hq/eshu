@@ -50,6 +50,7 @@ GET /api/v0/catalog
 GET /api/v0/ci-cd/run-correlations
 GET /api/v0/ci-cd/run-correlations/count
 GET /api/v0/ci-cd/run-correlations/inventory
+GET /api/v0/cloud/dns-records
 GET /api/v0/cloud/inventory
 GET /api/v0/cloud/resources
 GET /api/v0/cloud/resources/summary

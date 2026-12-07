@@ -1,0 +1,19 @@
+version: v1
+updated_at: 2026-12-07
+owners:
+  - platform-engineering
+# Materialized multi-cloud DNS record readback (eshu-hq/eshu#12224).
+# Reads active-generation rows from dns_records_current materialized by
+# DomainDNSRecordMaterialization for aws_dns_record (raw), gcp_dns_record
+# (fingerprinted), and azure_dns_record (fingerprinted). Lightweight local
+# runtime does not run DomainDNSRecordMaterialization and returns
+# unsupported_capability.
+capabilities:
+  - capability: cloud_dns.records.list
+    tools: [list_dns_records]
+    answering_stores: [read_table:dns_records_current]
+    profiles:
+      local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: account_project_or_subscription, verification: [{go_test: ./internal/query/cloud/dns}], notes: requires reducer-materialized dns_records_current Postgres read model; lightweight local returns unsupported_capability}
+      local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 5000, max_scope_size: account_project_or_subscription, verification: [{go_test: ./internal/query/cloud/dns}], notes: bounded keyset-paginated active-generation readback of materialized multi-cloud DNS records from dns_records_current}
+      local_full_stack: {status: supported, max_truth_level: derived, required_runtime: full_stack, p95_latency_ms: 5000, max_scope_size: account_project_or_subscription, verification: [{go_test: ./internal/query/cloud/dns}], notes: bounded keyset-paginated active-generation readback of materialized multi-cloud DNS records from dns_records_current}
+      production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 5000, max_scope_size: account_project_or_subscription, verification: [{go_test: ./internal/query/cloud/dns}], notes: bounded keyset-paginated active-generation readback of materialized multi-cloud DNS records from dns_records_current}

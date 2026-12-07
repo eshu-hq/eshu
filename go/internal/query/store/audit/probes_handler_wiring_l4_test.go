@@ -5,6 +5,7 @@ package audit_test
 
 import (
 	"github.com/eshu-hq/eshu/go/internal/query"
+	queryclouddns "github.com/eshu-hq/eshu/go/internal/query/cloud/dns"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -28,6 +29,9 @@ var (
 	factLaneCloudInventoryPorts = handlerPorts{literal: "CloudInventoryHandler", omitted: map[string]string{
 		"Profile": profileNotAStore,
 	}}
+	factLaneCloudDNSPorts = handlerPorts{literal: "queryclouddns.Handler", omitted: map[string]string{
+		"Profile": profileNotAStore,
+	}}
 	factLaneFreshnessPorts = handlerPorts{literal: "FreshnessHandler", omitted: map[string]string{
 		"Profile": profileNotAStore,
 	}}
@@ -46,6 +50,10 @@ func wiredSemanticEvidenceHandler(store db.ReadStore) *query.SemanticEvidenceHan
 
 func wiredCloudInventoryHandler(store db.ReadStore) *query.CloudInventoryHandler {
 	return &query.CloudInventoryHandler{Content: query.NewContentReaderWithReadStore(store)}
+}
+
+func wiredCloudDNSHandler(store db.ReadStore) *queryclouddns.Handler {
+	return &queryclouddns.Handler{Store: queryclouddns.NewPostgresReader(store)}
 }
 
 // wiredFreshnessHandler builds the handler as newCoreFreshnessHandler does:

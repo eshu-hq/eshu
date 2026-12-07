@@ -1,0 +1,10 @@
+{
+  "scenario": "dns-record-materialization",
+  "cassette": "none: storage/cypher/cloud/dns.Writer operates over flat map[string]any node and edge rows; the deterministic fixture rows live inline in go/internal/replay/costcounting/dns_record_materialization_cost_test.go",
+  "description": "Two deterministic DNSRecord nodes (one resolving to zone + ALB CloudResource target via IN_ZONE + ROUTES_TO, one resolving to zone CloudResource via IN_ZONE) driven through the production Writer.WriteDNSRecordNodes and WriteDNSRecordEdges over an InstrumentedExecutor in a single batch each. Both node rows fit in one UNWIND batch (1), IN_ZONE edges group into one UNWIND batch (1), and ROUTES_TO edges group into one UNWIND batch (1), emitting exactly 3 UNWIND write statements (eshu_dp_neo4j_batches_executed_total=3, statements_executed=3). An N+1 per-record write loop exceeds this budget.",
+  "refresh_path": "manual: edit the inline fixture rows in dns_record_materialization_cost_test.go and this file together in the same diff",
+  "budgets": {
+    "eshu_dp_neo4j_batches_executed_total": 3,
+    "statements_executed": 3
+  }
+}

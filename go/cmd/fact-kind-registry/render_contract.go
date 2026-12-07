@@ -51,26 +51,28 @@ func (s quotedString) MarshalYAML() (any, error) {
 
 // yamlFamily is one legacy registry family in generated YAML form.
 type yamlFamily struct {
-	LifecycleOwner         string                  `yaml:"lifecycle_owner"`
-	SchemaVersion          string                  `yaml:"schema_version,omitempty"`
-	SchemaVersionOverrides map[string]string       `yaml:"schema_version_overrides,omitempty,flow"`
-	AdmissionExempt        bool                    `yaml:"admission_exempt,omitempty"`
-	ReducerDomain          string                  `yaml:"reducer_domain"`
-	ReducerDir             string                  `yaml:"reducer_dir,omitempty"`
-	ProjectionHook         string                  `yaml:"projection_hook"`
-	AdmissionHook          string                  `yaml:"admission_hook"`
-	ReadSurface            quotedString            `yaml:"read_surface"`
-	ReadSurfaceOverrides   map[string]quotedString `yaml:"read_surface_overrides,omitempty,flow"`
-	TruthProfile           string                  `yaml:"truth_profile"`
-	PolicyGate             string                  `yaml:"policy_gate,omitempty"`
-	ProviderKeyIndependent bool                    `yaml:"provider_key_independent"`
-	PayloadSchema          string                  `yaml:"payload_schema,omitempty"`
-	PayloadSchemaOverrides map[string]string       `yaml:"payload_schema_overrides,omitempty,flow"`
-	DeprecatedIn           string                  `yaml:"deprecated_in,omitempty"`
-	DeprecatedInOverrides  map[string]string       `yaml:"deprecated_in_overrides,omitempty,flow"`
-	RemovedIn              string                  `yaml:"removed_in,omitempty"`
-	RemovedInOverrides     map[string]string       `yaml:"removed_in_overrides,omitempty,flow"`
-	Kinds                  []string                `yaml:"kinds,flow"`
+	LifecycleOwner          string                  `yaml:"lifecycle_owner"`
+	SchemaVersion           string                  `yaml:"schema_version,omitempty"`
+	SchemaVersionOverrides  map[string]string       `yaml:"schema_version_overrides,omitempty,flow"`
+	AdmissionExempt         bool                    `yaml:"admission_exempt,omitempty"`
+	ReducerDomain           string                  `yaml:"reducer_domain"`
+	ReducerDomainOverrides  map[string]string       `yaml:"reducer_domain_overrides,omitempty,flow"`
+	ReducerDir              string                  `yaml:"reducer_dir,omitempty"`
+	ProjectionHook          string                  `yaml:"projection_hook"`
+	ProjectionHookOverrides map[string]string       `yaml:"projection_hook_overrides,omitempty,flow"`
+	AdmissionHook           string                  `yaml:"admission_hook"`
+	ReadSurface             quotedString            `yaml:"read_surface"`
+	ReadSurfaceOverrides    map[string]quotedString `yaml:"read_surface_overrides,omitempty,flow"`
+	TruthProfile            string                  `yaml:"truth_profile"`
+	PolicyGate              string                  `yaml:"policy_gate,omitempty"`
+	ProviderKeyIndependent  bool                    `yaml:"provider_key_independent"`
+	PayloadSchema           string                  `yaml:"payload_schema,omitempty"`
+	PayloadSchemaOverrides  map[string]string       `yaml:"payload_schema_overrides,omitempty,flow"`
+	DeprecatedIn            string                  `yaml:"deprecated_in,omitempty"`
+	DeprecatedInOverrides   map[string]string       `yaml:"deprecated_in_overrides,omitempty,flow"`
+	RemovedIn               string                  `yaml:"removed_in,omitempty"`
+	RemovedInOverrides      map[string]string       `yaml:"removed_in_overrides,omitempty,flow"`
+	Kinds                   []string                `yaml:"kinds,flow"`
 }
 
 const registryYAMLHeader = `# Generated fact-kind registry contract v1. DO NOT EDIT.
@@ -97,26 +99,28 @@ func renderRegistryYAML(spec specFile) ([]byte, error) {
 			overrides = nil
 		}
 		out.Families[id] = yamlFamily{
-			LifecycleOwner:         fam.LifecycleOwner,
-			SchemaVersion:          fam.SchemaVersion,
-			SchemaVersionOverrides: fam.SchemaVersionOverride,
-			AdmissionExempt:        fam.AdmissionExempt,
-			ReducerDomain:          fam.ReducerDomain,
-			ReducerDir:             fam.ReducerDir,
-			ProjectionHook:         fam.ProjectionHook,
-			AdmissionHook:          fam.AdmissionHook,
-			ReadSurface:            quotedString(fam.ReadSurface),
-			ReadSurfaceOverrides:   overrides,
-			TruthProfile:           fam.TruthProfile,
-			PolicyGate:             fam.PolicyGate,
-			ProviderKeyIndependent: fam.ProviderKeyIndependent,
-			PayloadSchema:          fam.PayloadSchema,
-			PayloadSchemaOverrides: fam.PayloadSchemaOverrides,
-			DeprecatedIn:           fam.DeprecatedIn,
-			DeprecatedInOverrides:  fam.DeprecatedInOverrides,
-			RemovedIn:              fam.RemovedIn,
-			RemovedInOverrides:     fam.RemovedInOverrides,
-			Kinds:                  sortedUnique(fam.Kinds),
+			LifecycleOwner:          fam.LifecycleOwner,
+			SchemaVersion:           fam.SchemaVersion,
+			SchemaVersionOverrides:  fam.SchemaVersionOverride,
+			AdmissionExempt:         fam.AdmissionExempt,
+			ReducerDomain:           fam.ReducerDomain,
+			ReducerDomainOverrides:  fam.ReducerDomainOverrides,
+			ReducerDir:              fam.ReducerDir,
+			ProjectionHook:          fam.ProjectionHook,
+			ProjectionHookOverrides: fam.ProjectionHookOverrides,
+			AdmissionHook:           fam.AdmissionHook,
+			ReadSurface:             quotedString(fam.ReadSurface),
+			ReadSurfaceOverrides:    overrides,
+			TruthProfile:            fam.TruthProfile,
+			PolicyGate:              fam.PolicyGate,
+			ProviderKeyIndependent:  fam.ProviderKeyIndependent,
+			PayloadSchema:           fam.PayloadSchema,
+			PayloadSchemaOverrides:  fam.PayloadSchemaOverrides,
+			DeprecatedIn:            fam.DeprecatedIn,
+			DeprecatedInOverrides:   fam.DeprecatedInOverrides,
+			RemovedIn:               fam.RemovedIn,
+			RemovedInOverrides:      fam.RemovedInOverrides,
+			Kinds:                   sortedUnique(fam.Kinds),
 		}
 	}
 	data, err := yaml.Marshal(out)

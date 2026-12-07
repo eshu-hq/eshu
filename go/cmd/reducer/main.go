@@ -40,6 +40,7 @@ import (
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
 	postgreswake "github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -413,6 +414,8 @@ func buildReducerServiceWithLSNReader(
 		AppliedAsEdgeWriter:                                graphWriters.appliedAsEdge,
 		TerraformStateCloudARNLookup:                       tfstateCloudARNLookup,
 		TerraformStateNodeExistence:                        tfstatecloud.GraphStateNodeExistenceLookup{Graph: graphReader},
+		DNSRecordStore:                                     clouddns.NewStore(database),
+		DNSRecordGraphWriter:                               graphWriters.dnsRecord,
 		ContainerImageExistence:                            containerimage.GraphContainerImageExistenceLookup{Graph: graphReader},
 		GCPCloudResourceEdgeWriter:                         graphWriters.gcpCloudResourceEdge,
 		AzureCloudResourceEdgeWriter:                       graphWriters.azureCloudResourceEdge,

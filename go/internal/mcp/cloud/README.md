@@ -20,6 +20,8 @@ storage dependencies.
 - `RuntimeDriftTools` returns the multi-cloud runtime-drift definition.
 - `ResourceTools` returns the `list_cloud_resources` and `count_cloud_resources`
   definitions backed by `/api/v0/cloud/resources` and `/api/v0/cloud/resources/summary`.
+- `SSMHostInventoryTools` returns the SSM host inventory definition.
+- `DNSRecordTools` returns the multi-cloud DNS record readback definition (`list_dns_records`).
 
 See `doc.go` for the godoc contract.
 
@@ -39,8 +41,10 @@ API request duration and error metrics.
 - The import path ends in `cloud`, while the declared package is `cloudtools`.
   The root uses an explicit alias so registration ownership is clear at the
   assembly call sites.
-- Keep `InventoryTools`, `RuntimeDriftTools`, and `ResourceTools` separate.
-  The parent registry owns their positions in the client-visible tool order.
+- Keep `InventoryTools`, `RuntimeDriftTools`, `SSMHostInventoryTools`,
+  `ResourceTools`, and `DNSRecordTools` separate. The parent registry appends
+  newly added constructors at the end of `ReadOnlyTools()` to preserve existing
+  tool positions.
 - Constructors return fresh definitions. Keep both names, descriptions, input
   schemas, and their local order byte-for-byte compatible unless an MCP
   contract change is approved.

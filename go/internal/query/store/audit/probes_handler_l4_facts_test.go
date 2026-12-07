@@ -47,6 +47,8 @@ func factHandlerProbes() []handlerProbe {
 		get("cloud_inventory.readback.list", "by scope", "/api/v0/cloud/inventory?scope_id=scope:a&limit=10", cloudInventoryMount),
 		get("cloud_inventory.readback.list", "every scope, later page", "/api/v0/cloud/inventory?limit=10&cursor=25", cloudInventoryMount),
 		get("cloud_inventory.readback.list", "account alias, provider and origin", "/api/v0/cloud/inventory?provider=aws&account_id=123&management_origin=observed&limit=10", cloudInventoryMount),
+		get("cloud_dns.records.list", "unfiltered page", "/api/v0/cloud/dns-records?limit=10", cloudDNSMount),
+		get("cloud_dns.records.list", "every filter", "/api/v0/cloud/dns-records?provider=aws&account_id=111122223333&hosted_zone_id=Z1&hosted_zone_name=example.com&record_name=app.example.com&record_type=A&target=alb&owning_repo_id=repo-1&limit=10", cloudDNSMount),
 	}, slices.Concat(cloudResourceListHandlerProbes(), freshnessHandlerProbes(), changedSinceHandlerProbes())...)
 }
 
@@ -82,4 +84,8 @@ func semanticEvidenceMount(sql *audit.Recorder, _ *audit.GraphRecorder) mounter 
 
 func cloudInventoryMount(sql *audit.Recorder, _ *audit.GraphRecorder) mounter {
 	return wiredCloudInventoryHandler(sql)
+}
+
+func cloudDNSMount(sql *audit.Recorder, _ *audit.GraphRecorder) mounter {
+	return wiredCloudDNSHandler(sql)
 }

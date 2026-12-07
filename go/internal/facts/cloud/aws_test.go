@@ -39,3 +39,16 @@ func TestAWSFactKindRegistry(t *testing.T) {
 		t.Fatalf("AWSFactKinds returned mutable backing slice, got first kind %q", got)
 	}
 }
+
+func TestAWSDNSRecordFamilyDeclaration(t *testing.T) {
+	for _, kind := range AWSFamilyDeclaration.Kinds {
+		if kind.Kind != AWSDNSRecordFactKind {
+			continue
+		}
+		if kind.ReducerDomain != "dns_record_materialization" || kind.ProjectionHook != "dns_record_materialization" || kind.ReadSurface != "GET /api/v0/cloud/dns-records" || kind.Disposition != "" {
+			t.Fatalf("AWSFamilyDeclaration aws_dns_record = %+v", kind)
+		}
+		return
+	}
+	t.Fatalf("AWSFamilyDeclaration missing %q", AWSDNSRecordFactKind)
+}

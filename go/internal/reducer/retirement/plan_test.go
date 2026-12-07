@@ -390,3 +390,18 @@ func TestRetirementDomainPlanForTerraformStateCloudMaterialization(t *testing.T)
 		t.Fatal("Reason must be non-empty")
 	}
 }
+
+func TestRetirementDomainPlanForDNSRecordMaterialization(t *testing.T) {
+	t.Parallel()
+
+	plan, ok := RetirementDomainPlanFor(reducercontract.DomainDNSRecordMaterialization)
+	if !ok {
+		t.Fatalf("RetirementDomainPlanFor(%q) missing", reducercontract.DomainDNSRecordMaterialization)
+	}
+	if plan.Class != RetireDomainNotRepositoryScoped {
+		t.Fatalf("Class = %q, want %q", plan.Class, RetireDomainNotRepositoryScoped)
+	}
+	if plan.Reason == "" {
+		t.Fatal("Reason must be non-empty")
+	}
+}

@@ -275,3 +275,21 @@ and `management_origin` precedence across at most `50` keyset batches of `500`
 candidate rows (`25,000` candidate rows total); reaching that scan cap before
 exhausting candidates sets `truncated: true` alongside the counted groups. Both
 routes return `unsupported_capability` on `local_lightweight`.
+
+## Multi-Cloud DNS Records Readback
+
+`GET /api/v0/cloud/dns-records` returns a bounded, keyset-paginated readback
+of active-generation DNS records materialized into `dns_records_current` by
+`DomainDNSRecordMaterialization` (`aws_dns_record` raw records plus
+fingerprinted `gcp_dns_record` and `azure_dns_record` records) with resolved
+`zone_cloud_resource_uid` and exact uniquely resolved `target_cloud_resource_uid`.
+
+Optional filters: `provider` (`aws`, `gcp`, `azure`), `account_id`,
+`hosted_zone_id`, `hosted_zone_name`, `record_name`, `record_type`, `target`,
+`owning_repo_id`, `limit` (`1..200`, default `50`), and opaque keyset `cursor`
+(`next_cursor` from a prior truncated page).
+
+Scoped tokens intersect rows with granted ingestion scopes and owning
+repositories (`owning_repo_id`); an empty grant returns an empty page with
+`truth.basis = "no_backend_read"` without querying Postgres. `local_lightweight`
+returns `unsupported_capability`. The MCP companion tool is `list_dns_records`.

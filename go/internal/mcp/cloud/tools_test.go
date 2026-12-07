@@ -95,3 +95,41 @@ func TestResourceToolsPreserveCloudResourceAndSummaryContract(t *testing.T) {
 		t.Fatal("ResourceTools() shares schema storage across calls")
 	}
 }
+
+func TestDNSRecordToolsContract(t *testing.T) {
+	t.Parallel()
+
+	first := DNSRecordTools()
+	second := DNSRecordTools()
+	if len(first) != 1 || len(second) != 1 {
+		t.Fatalf("len(DNSRecordTools()) = (%d, %d), want 1", len(first), len(second))
+	}
+	if first[0].Name != "list_dns_records" {
+		t.Fatalf("tool name = %q, want list_dns_records", first[0].Name)
+	}
+	schema := first[0].InputSchema.(map[string]any)
+	props := schema["properties"].(map[string]any)
+	wantProps := []string{
+		"provider", "account_id", "hosted_zone_id", "hosted_zone_name",
+		"record_name", "record_type", "target", "owning_repo_id",
+		"limit", "cursor",
+	}
+	if len(props) != len(wantProps) {
+		t.Fatalf("len(properties) = %d, want %d", len(props), len(wantProps))
+	}
+	for _, key := range wantProps {
+		if _, ok := props[key]; !ok {
+			t.Fatalf("list_dns_records schema missing property %q", key)
+		}
+	}
+
+	first[0].Name = "mutated"
+	if second[0].Name == "mutated" {
+		t.Fatal("DNSRecordTools shares slice storage")
+	}
+	schema["type"] = "mutated"
+	secondSchema := second[0].InputSchema.(map[string]any)
+	if secondSchema["type"] == "mutated" {
+		t.Fatal("DNSRecordTools shares schema storage")
+	}
+}

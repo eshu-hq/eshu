@@ -63,6 +63,11 @@ var censusOwners = map[string]struct {
 			"observability.coverage.correlations.list",
 		},
 	},
+	"cloud/dns": {
+		capabilities: []string{
+			"cloud_dns.records.list",
+		},
+	},
 	"codetopicparallel": {
 		capabilities: []string{
 			"code_search.topic_investigation",

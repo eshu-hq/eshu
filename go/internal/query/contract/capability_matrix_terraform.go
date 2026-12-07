@@ -129,6 +129,7 @@ var canonicalCapabilityOrder = []string{
 	"ask.natural_language_answer",
 	"audit.events.list",
 	"audit.summary.read",
+	"cloud_dns.records.list",
 	"cloud_inventory.readback.list",
 	"cloud_runtime_drift.readback.list",
 	"codeowners.ownership.list",

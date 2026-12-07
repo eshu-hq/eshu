@@ -16,6 +16,7 @@ func askRouteAnnotations() map[string]Annotation {
 		"GET /api/v0/ci-cd/run-correlations":                                 {Backend: BackendPostgres, Cost: CostModerate},
 		"GET /api/v0/ci-cd/run-correlations/count":                           {Backend: BackendPostgres, Cost: CostLow},
 		"GET /api/v0/ci-cd/run-correlations/inventory":                       {Backend: BackendPostgres, Cost: CostModerate},
+		"GET /api/v0/cloud/dns-records":                                      {Backend: BackendPostgres, Cost: CostModerate},
 		"GET /api/v0/cloud/inventory":                                        {Backend: BackendPostgres, Cost: CostModerate},
 		"GET /api/v0/cloud/ssm-host-inventory":                               {Backend: BackendBoth, Cost: CostModerate},
 		"GET /api/v0/cloud/resources":                                        {Backend: BackendBoth, Cost: CostModerate},

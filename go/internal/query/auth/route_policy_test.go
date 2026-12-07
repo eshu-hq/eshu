@@ -124,3 +124,22 @@ func pathOf(surface string) string {
 	}
 	return surface
 }
+
+func TestScopedCloudDNSRecordsRoute(t *testing.T) {
+	t.Parallel()
+
+	getReq := request(http.MethodGet, "/api/v0/cloud/dns-records")
+	if !scopedCloudDNSRecordsRoute(getReq) {
+		t.Fatal("scopedCloudDNSRecordsRoute(GET /api/v0/cloud/dns-records) = false, want true")
+	}
+	if !scopedCloudFamilyRoute(getReq) {
+		t.Fatal("scopedCloudFamilyRoute(GET /api/v0/cloud/dns-records) = false, want true")
+	}
+	if !scopedHTTPRouteSupportsTenantFilter(getReq) {
+		t.Fatal("scopedHTTPRouteSupportsTenantFilter(GET /api/v0/cloud/dns-records) = false, want true")
+	}
+	postReq := request(http.MethodPost, "/api/v0/cloud/dns-records")
+	if scopedCloudDNSRecordsRoute(postReq) {
+		t.Fatal("scopedCloudDNSRecordsRoute(POST /api/v0/cloud/dns-records) = true, want false")
+	}
+}

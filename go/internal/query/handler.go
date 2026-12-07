@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/eshu-hq/eshu/go/internal/query/capability"
+	queryclouddns "github.com/eshu-hq/eshu/go/internal/query/cloud/dns"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	"github.com/eshu-hq/eshu/go/internal/query/openapi"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -90,6 +91,7 @@ type APIRouter struct {
 	Infra                          *InfraHandler
 	GraphEntityInventory           *GraphEntityInventoryHandler
 	CloudInventory                 *CloudInventoryHandler
+	CloudDNS                       *queryclouddns.Handler
 	SSMHostInventory               *SSMHostInventoryHandler
 	CloudRuntimeDrift              *CloudRuntimeDriftHandler
 	TerraformConfigStateDrift      *TerraformConfigStateDriftHandler
@@ -261,6 +263,9 @@ func (a *APIRouter) Mount(mux *http.ServeMux) {
 	}
 	if a.CloudInventory != nil {
 		a.CloudInventory.Mount(mux)
+	}
+	if a.CloudDNS != nil {
+		a.CloudDNS.Mount(mux)
 	}
 	if a.SSMHostInventory != nil {
 		a.SSMHostInventory.Mount(mux)

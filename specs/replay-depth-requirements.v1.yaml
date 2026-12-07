@@ -154,6 +154,8 @@ retractable_node_types:
   # ssm host inventory observations (eshu-hq/eshu#9558)
   - SSMHostApplication
   - SSMHostPlatform
+  # multi-cloud dns records (eshu-hq/eshu#12224)
+  - DNSRecord
 
 # Retractable graph relationship types. Order is irrelevant (the lockstep test
 # compares as sets); grouping is for review only.
@@ -211,8 +213,10 @@ retractable_edge_types:
   - CAN_PERFORM
   - GRANTS_ACCESS_TO
   - HAS_ROLE
+  - IN_ZONE
   - LOGS_TO
   - REPORTED_WITH
+  - ROUTES_TO
   - SECRETS_IAM_USES_SERVICE_ACCOUNT
   - TAINT_FLOWS_TO
   - TO
