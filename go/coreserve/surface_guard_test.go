@@ -379,7 +379,12 @@ func TestGoModNoReplaceDirectives(t *testing.T) {
 }
 
 func checkStandaloneGoMod(raw string) error {
-	foundParent := false
+	_, err := standaloneParentPseudoVersion(raw)
+	return err
+}
+
+func standaloneParentPseudoVersion(raw string) (string, error) {
+	var parentVersion string
 	for _, line := range strings.Split(raw, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "//") {
@@ -390,16 +395,94 @@ func checkStandaloneGoMod(raw string) error {
 			continue
 		}
 		if fields[0] == "replace" || strings.HasPrefix(trimmed, "replace(") {
-			return fmt.Errorf("go.mod must not contain replace directives: %q", trimmed)
+			return "", fmt.Errorf("go.mod must not contain replace directives: %q", trimmed)
 		}
 		if fields[0] == "require" && len(fields) >= 3 && fields[1] == "github.com/eshu-hq/eshu/go" && strings.HasPrefix(fields[2], "v0.0.0-") {
-			foundParent = true
+			parentVersion = fields[2]
 		} else if fields[0] == "github.com/eshu-hq/eshu/go" && len(fields) >= 2 && strings.HasPrefix(fields[1], "v0.0.0-") {
-			foundParent = true
+			parentVersion = fields[1]
 		}
 	}
-	if !foundParent {
-		return fmt.Errorf("go.mod must pin github.com/eshu-hq/eshu/go to an explicit v0.0.0-... pseudo-version")
+	if parentVersion == "" {
+		return "", fmt.Errorf("go.mod must pin github.com/eshu-hq/eshu/go to an explicit v0.0.0-... pseudo-version")
+	}
+	return parentVersion, nil
+}
+
+// pinnedCoreserveRelease names the release version documented alongside the
+// pinned parent pseudo-version in doc.go's Module discipline paragraph.
+const pinnedCoreserveRelease = "v0.9.9"
+
+// TestDocGoMatchesGoModParentPin ensures doc.go documents the exact parent
+// pseudo-version, main commit, and pinnedCoreserveRelease label.
+func TestDocGoMatchesGoModParentPin(t *testing.T) {
+	goModRaw, err := os.ReadFile("go.mod")
+	if err != nil {
+		t.Fatalf("read go.mod: %v", err)
+	}
+	wantPin, err := standaloneParentPseudoVersion(string(goModRaw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	docRaw, err := os.ReadFile("doc.go")
+	if err != nil {
+		t.Fatalf("read doc.go: %v", err)
+	}
+	if err := checkDocGoParentPin(string(docRaw), wantPin, pinnedCoreserveRelease); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name, docText, pin, ver string
+		wantErr                 bool
+	}{
+		{"matching parent pin", "// Module discipline: parent require pins the pseudo-version\n// v0.0.0-20261207193737-b0ace498de8c (main commit b0ace498de8c, v0.9.9),\npackage coreserve\n", "v0.0.0-20261207193737-b0ace498de8c", "v0.9.9", false},
+		{"stale parent pin rejected", "// Module discipline: parent require pins the pseudo-version\n// v0.0.0-20261207181353-887822079957 (main commit 887822079957, v0.9.8),\npackage coreserve\n", "v0.0.0-20261207193737-b0ace498de8c", "v0.9.9", true},
+		{"stale main-commit label rejected", "// Module discipline: parent require pins the pseudo-version\n// v0.0.0-20261207193737-b0ace498de8c (main commit 887822079957, v0.9.9),\npackage coreserve\n", "v0.0.0-20261207193737-b0ace498de8c", "v0.9.9", true},
+		{"stale release version label rejected", "// Module discipline: parent require pins the pseudo-version\n// v0.0.0-20261207193737-b0ace498de8c (main commit b0ace498de8c, v0.9.8),\npackage coreserve\n", "v0.0.0-20261207193737-b0ace498de8c", "v0.9.9", true},
+		{"stale pin with new pin elsewhere", "// v0.0.0-20261207193737-b0ace498de8c\n// Module discipline: parent require pins the pseudo-version\n// v0.0.0-20261207181353-887822079957 (main commit 887822079957, v0.9.8),\npackage coreserve\n", "v0.0.0-20261207193737-b0ace498de8c", "v0.9.9", true},
+		{"duplicated anchor phrase rejected", "// parent require pins the pseudo-version\n// v0.0.0-20261207193737-b0ace498de8c (main commit b0ace498de8c, v0.9.9)\n// Module discipline: parent require pins the pseudo-version\n// v0.0.0-20261207181353-887822079957 (main commit 887822079957, v0.9.8),\npackage coreserve\n", "v0.0.0-20261207193737-b0ace498de8c", "v0.9.9", true},
+		{"missing section or anchor rejected", "// package docs without pin\npackage coreserve\n", "v0.0.0-20261207193737-b0ace498de8c", "v0.9.9", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := checkDocGoParentPin(tc.docText, tc.pin, tc.ver); (err != nil) != tc.wantErr {
+				t.Fatalf("%q: err=%v wantErr=%v", tc.name, err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func checkDocGoParentPin(docText, wantPin, wantVer string) error {
+	const section = "Module discipline:"
+	const anchor = "parent require pins the pseudo-version"
+	if n := strings.Count(docText, section); n != 1 {
+		return fmt.Errorf("doc.go has %d %q sections, want 1", n, section)
+	}
+	if n := strings.Count(docText, anchor); n != 1 {
+		return fmt.Errorf("doc.go has %d %q anchors, want 1", n, anchor)
+	}
+	_, sec, _ := strings.Cut(docText, section)
+	_, after, ok := strings.Cut(sec, anchor)
+	if !ok {
+		return fmt.Errorf("doc.go %q anchor must appear inside %q", anchor, section)
+	}
+	var toks []string
+	for _, tok := range strings.Fields(after) {
+		if tok != "//" {
+			toks = append(toks, tok)
+		}
+	}
+	if len(toks) == 0 {
+		return fmt.Errorf("doc.go missing version token after %q", anchor)
+	}
+	if got := strings.TrimRight(toks[0], ",.;)"); got != wantPin {
+		return fmt.Errorf("doc.go Module discipline parent pin = %q, want %q", got, wantPin)
+	}
+	wantSHA := wantPin[strings.LastIndex(wantPin, "-")+1:]
+	wantLabel := fmt.Sprintf("(main commit %s, %s)", wantSHA, wantVer)
+	if rest := strings.Join(toks[1:], " "); !strings.HasPrefix(rest, wantLabel) {
+		return fmt.Errorf("doc.go Module discipline label after %q does not start with %q", wantPin, wantLabel)
 	}
 	return nil
 }

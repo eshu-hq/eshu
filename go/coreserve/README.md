@@ -204,7 +204,7 @@ committed `go.mod`/`go.sum` carry no `replace` directives.
 - Module closure holds at 1146 packages (`GOWORK=off go list -deps .`, or
   1148 with `go list -deps ./...`), with 0 new third-party modules.
 
-## v0.9.4 (tag pending)
+## v0.9.4 (tagged)
 
 v0.9.4 adds 2 names over `v0.9.3` (193 in `v0.9.3`, 195 here; `#12215`) and
 changes no earlier name or signature, and moves the parent pin from main commit
@@ -325,11 +325,12 @@ manifests, and 0 new third-party modules:
 - **`go/apilib` stays `v0.5.0`:** main carries untagged apilib changes since
   `v0.5.0` (#12272, #12278), so the require stays at the newest published tag.
 
-## v0.9.8 (re-pin)
+## v0.9.8 (tagged)
 
-Parent re-pin to main commit `887822079957` (`v0.0.0-20261207181353-887822079957`),
-keeping the exact 195 exported names, `go/apilib v0.5.0`, unchanged grant
-manifests, and 0 new third-party modules:
+`go/coreserve/v0.9.8` is the annotated tag on merge commit `32db02a827`
+(eshu-hq/eshu#12352). Parent re-pin to main commit `887822079957`
+(`v0.0.0-20261207181353-887822079957`), keeping the exact 195 exported names,
+`go/apilib v0.5.0`, unchanged grant manifests, and 0 new third-party modules:
 
 - **Multi-cloud DNS record serving (#12224):** materializes AWS, GCP, and
   Azure DNS records into the bounded `dns_records_current` read model
@@ -355,6 +356,32 @@ manifests, and 0 new third-party modules:
   `v0.5.0` (#12272, #12278) with no further `go/apilib` change in this pin
   range, so the require stays at the newest published tag.
 
+## v0.9.9 (tag pending)
+
+Parent re-pin from `887822079957` to main commit `b0ace498de8c`
+(`v0.0.0-20261207193737-b0ace498de8c`), keeping the exact 195 exported names
+(zero new exported names or signature changes), `go/apilib v0.5.0`, unchanged
+admin/reader grant manifests, and 0 new third-party modules:
+
+- **Dynamic winners SQL & composite index (#12313, #12338):** switches
+  `RouteWinners` to dynamic active-predicate SQL backed by composite winners
+  index migration `451` (`451_supply_chain_impact_winners_repo_severity_priority_idx.sql`).
+- **Content search fast path (#12314, #12337):** adds repo-level trigram
+  prefilter (`group_by="repo_id"`) and unordered fast path (`order="unordered"`)
+  to `search_file_content`, bumping internal `ContentSearchReadAdmission` from
+  `v0` to `v1` (`10 -> 12` methods).
+- **`CloudResource` parity in `resolve_entity` (#12315, #12334):** extends
+  `resolve_entity` with `CloudResource` resolution parity alongside satellite
+  config decode in security-alert target decode (#12343).
+- **Migration ledger (`475 -> 476` rows, +1):** embeds migration `451`
+  (`451_supply_chain_impact_winners_repo_severity_priority_idx.sql`). A
+  database behind `b0ace498de8c` probes `AdminMutationSchemaIncompatible`, so
+  core's database must migrate to `b0ace498de8c` before or alongside booting
+  `v0.9.9`.
+- **`go/apilib` stays `v0.5.0`:** newest published tag is still `v0.5.0` (main
+  carries untagged apilib changes since `v0.5.0`, including #12272, #12278,
+  and #12328).
+
 ## Versioning
 
 The parent pin follows the migration ledger of the database the consumer
@@ -367,29 +394,30 @@ applied would fail the consumer's boot probe.
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
-1. This module's parent require pins main commit `887822079957`
-   (`v0.0.0-20261207181353-887822079957`), supplying all exported mounts,
+1. This module's parent require pins main commit `b0ace498de8c`
+   (`v0.0.0-20261207193737-b0ace498de8c`), supplying all exported mounts,
    builders, readers, `ScopedTokenDeps.HTTPClient`, degraded nil-keyring
    startup (#12273), strict JSON decoding (#12278), multi-cloud DNS record
    serving (#12224), enriched cloud/IaC resource listing (#12269),
-   advisory-evidence detail projection (#12331), the
-   297-column probe shape table for `CodeFlowReadGrants` and
-   `CodeContentReadGrants` (#12261), and 475 migration ledger rows (+4 over
-   `v0.9.7`: `447`–`450`, replacing `db6deb4e5fa1`), so it builds in a plain
-   checkout with no workspace file. A database behind `887822079957` probes
+   advisory-evidence detail projection (#12331), the 297-column probe shape
+   table (#12261), #12313–#12315 (dynamic winners SQL #12338, content search
+   fast path #12337 with `ContentSearchReadAdmission` `v0 -> v1`,
+   `CloudResource` parity #12334), and 476 migration ledger rows (+1 over
+   `v0.9.8`: `451`, replacing `887822079957`), so it builds in a plain
+   checkout with no workspace file. A database behind `b0ace498de8c` probes
    `AdminMutationSchemaIncompatible`, so core's database must migrate to
-   `887822079957` before or alongside booting `v0.9.8`. The pinned commit must
+   `b0ace498de8c` before or alongside booting `v0.9.9`. The pinned commit must
    already be on main; re-pins carry newly added internal packages or runtime
-   fixes (`v0.9.3` through `v0.9.8`). Because the parent
-   resolves `go/apilib` through a `replace` that dependents never see, this
-   module directly requires `github.com/eshu-hq/eshu/go/apilib v0.5.0` (main
-   carries untagged apilib changes since `v0.5.0`, so the require stays at the
-   newest published tag). Re-check the apilib version on every parent re-pin.
+   fixes (`v0.9.3` through `v0.9.9`). Because the parent resolves `go/apilib`
+   through a `replace` that dependents never see, this module directly
+   requires `github.com/eshu-hq/eshu/go/apilib v0.5.0` (main carries untagged
+   apilib changes since `v0.5.0`, so the require stays at the newest published
+   tag). Re-check the apilib version on every parent re-pin.
 2. NO parent `go/v*` tag is cut: it would be irreversible and was never
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.9.8`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.9.9`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    compare the pin's migration ledger with the ledger of the database
    the consumer boots against, and diff the pin against main over the
@@ -397,7 +425,7 @@ nor the PR):
    main migration alone is no reason to re-pin. A ledger mismatch with
    the consumer's database means a re-pin PR first, because a tag never
    moves. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.9.8`. Committed
+   `require github.com/eshu-hq/eshu/go/coreserve v0.9.9`. Committed
    `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification
@@ -444,7 +472,7 @@ CI runs the live tests in the ruleset-required `go-core` job. The
    `*_test.go`. Each must pass exactly once, no test or subtest may skip
    or fail, and the package must pass.
 6. Prints one summary line, for example
-   `coreserve-live-consumer: 6/6 live tests passed, 0 skipped, parent=<version>, migrations=<rows>, postgres=18.7, elapsed=<s>s`,
+   `coreserve-live-consumer: N/N live tests passed, 0 skipped, parent=<version>, migrations=<rows>, postgres=18.7, elapsed=<s>s`,
    and always removes its own container (never one it does not own).
 7. Only after that line, runs core's whole admin mutation package from the
    parent module on the same fixture with the `/postgres` admin DSN,
