@@ -31,9 +31,15 @@ suppression_seq_cases_lib="${lib_dir}/golden-corpus-suppression-sequencing-cases
 bash -n "${suppression_lib}" || fail "golden-corpus-vulnerability-suppression.sh has a syntax error"
 bash -n "${suppression_window_leg_lib}" || fail "golden-corpus-suppression-window-leg.sh has a syntax error"
 bash -n "${suppression_seq_cases_lib}" || fail "golden-corpus-suppression-sequencing-cases.sh has a syntax error"
+# The cases resolve their input snapshot relatively
+# (testdata/golden/e2e-20repo-snapshot.json), so run from the repo root
+# wherever the caller invoked us from.
+cd "${repo_root}" || fail "cannot cd to repo root: ${repo_root}"
 # shellcheck source=scripts/lib/golden-corpus-suppression-sequencing-cases.sh
 . "${suppression_seq_cases_lib}"
 [[ "${suppression_sequencing_cases_completed:-0}" -eq 1 ]] ||
 	fail "golden-corpus-suppression-sequencing-cases.sh did not run to completion (gutted, or returned early)"
+[[ "${suppression_sequencing_cases_run:-0}" -eq 6 ]] ||
+	fail "golden-corpus-suppression-sequencing-cases.sh ran ${suppression_sequencing_cases_run:-0}/6 cases (a case was deleted or added without updating the count)"
 
-printf 'PASS: golden suppression sequencing cases (6/6 simulated drains)\n'
+printf 'PASS: golden suppression sequencing cases (%s/6 simulated drains)\n' "${suppression_sequencing_cases_run}"
