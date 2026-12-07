@@ -69,7 +69,9 @@ LIMIT $6
 // Alert and consumption facts come from fact_records on their own cursor; the
 // supply-chain impact findings come from the per-support table (#11198) as
 // impact-kind envelopes carrying the verbatim payload, drained on their own raw
-// cursor (supplyChainImpactSupportsDrain). The result is the fact rows in fact_id
+// cursor (supplyChainImpactSupportsDrain) with the non-repository arms
+// intersected to the alert repositories when the filter names them (NEW-1: no
+// unscoped UNION ALL past the repository set). The result is the fact rows in fact_id
 // order followed by the supports rows in fact_id order: the handler reads each
 // kind in its own order and never the interleave between kinds. The supports
 // readiness check comes first and refuses with the retryable non-counting
@@ -122,7 +124,7 @@ func (s FactStore) ListActiveSecurityAlertReconciliationFacts(
 	}
 	impactsBase := tracker.delivered
 	var impacts []facts.Envelope
-	impactStats, err := newSupplyChainImpactSupportsDrain(s.instruments, reader, securityAlertReconciliationSupportsArms,
+	impactStats, err := newSupplyChainImpactSupportsDrain(s.instruments, reader, securityAlertReconciliationSupportsArmsForFilter(filter),
 		filter.RepositoryIDs, filter.PackageIDs, filter.CVEIDs, filter.GHSAIDs).drainPages(ctx, s.database,
 		func(page []facts.Envelope) error {
 			serve := tracker.head(page)
@@ -177,6 +179,33 @@ var securityAlertReconciliationSupportsArms = []supplyChainImpactSupportsArm{
 	{column: "package_id", guard: supplyChainImpactSupportsPackageIndexPredicate, param: 2},
 	{column: "cve_id", guard: "cve_id <> ''", param: 3},
 	{column: "advisory_id", guard: "advisory_id <> ''", param: 4},
+}
+
+// securityAlertReconciliationSupportsArmsForFilter returns the supports arms
+// for one reconciliation read. When the filter names repositories alongside at
+// least one package, CVE or advisory key, the non-repository arms are copies
+// that additionally intersect s.repository_id with the repository key array
+// ($1): the admission predicate downstream only ever matches impacts of the
+// alert repository (securityAlertImpactMatches), so unscoped arms spend the
+// shared per-call budget on rows the handler must drop — a hot shared package
+// across many repositories truncated the whole call instead of serving the
+// alert repository's rows. When the filter names no repositories, or no
+// non-repository keys, the static arms are returned unchanged: scoping an
+// empty key set is a no-op, and the rendered statement stays byte-identical to
+// the pinned contract.
+func securityAlertReconciliationSupportsArmsForFilter(filter securityalert.SecurityAlertReconciliationFactFilter) []supplyChainImpactSupportsArm {
+	if len(filter.RepositoryIDs) == 0 || (len(filter.PackageIDs) == 0 && len(filter.CVEIDs) == 0 && len(filter.GHSAIDs) == 0) {
+		return securityAlertReconciliationSupportsArms
+	}
+	arms := make([]supplyChainImpactSupportsArm, len(securityAlertReconciliationSupportsArms))
+	copy(arms, securityAlertReconciliationSupportsArms)
+	for i := range arms {
+		if arms[i].column == "repository_id" {
+			continue
+		}
+		arms[i].scopeParam = securityAlertReconciliationSupportsArms[0].param
+	}
+	return arms
 }
 
 // drainActiveSecurityAlertReconciliationFacts pages the alert and consumption

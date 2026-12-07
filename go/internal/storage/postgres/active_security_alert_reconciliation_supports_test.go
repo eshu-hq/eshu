@@ -166,6 +166,94 @@ func fixedFactObservedAtForTest() time.Time {
 	return time.Date(2026, time.November, 1, 12, 0, 0, 0, time.UTC)
 }
 
+// TestSecurityAlertReconciliationSupportsDrainScopesSharedKeysToAlertRepos pins
+// NEW-1: when the reconciliation filter names repositories alongside package,
+// CVE or advisory keys, the supports drain intersects the non-repository arms
+// with the repository set, so a hot shared package recorded by many
+// repositories drains only the alert repository instead of spending the shared
+// call budget on rows the handler must drop (and truncating with
+// supply_chain_impact_supports_drain_truncated). A filter with no repositories,
+// or with repositories but no other keys, keeps the pinned static statement:
+// scoping an empty key set is a no-op.
+func TestSecurityAlertReconciliationSupportsDrainScopesSharedKeysToAlertRepos(t *testing.T) {
+	t.Parallel()
+
+	reposOnly := securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}}
+	if got := securityAlertReconciliationSupportsArmsForFilter(reposOnly); !reflect.DeepEqual(got, securityAlertReconciliationSupportsArms) {
+		t.Fatalf("repos-only arms differ from the static arms: scoping an empty key set must be a no-op")
+	}
+	packageOnly := securityalert.SecurityAlertReconciliationFactFilter{PackageIDs: []string{"pkg:npm/hot"}}
+	if got := securityAlertReconciliationSupportsArmsForFilter(packageOnly); !reflect.DeepEqual(got, securityAlertReconciliationSupportsArms) {
+		t.Fatalf("package-only arms differ from the static arms: with no repository set there is nothing to intersect")
+	}
+	hot := securityalert.SecurityAlertReconciliationFactFilter{
+		RepositoryIDs: []string{"acme/app"},
+		PackageIDs:    []string{"pkg:npm/hot"},
+		CVEIDs:        []string{"CVE-1"},
+		GHSAIDs:       []string{"GHSA-1"},
+	}
+	arms := securityAlertReconciliationSupportsArmsForFilter(hot)
+	if reflect.DeepEqual(arms, securityAlertReconciliationSupportsArms) {
+		t.Fatal("scoped arms equal the static unscoped arms: the hot shared key would drain every repository")
+	}
+	statement := supplyChainImpactSupportsPageQuery(arms, 0)
+	for _, want := range []string{
+		"WHERE s.repository_id = k.v AND s.repository_id <> ''",
+		"WHERE s.package_id = k.v AND s.package_id <> '' AND s.repository_id = ANY($1)",
+		"WHERE s.cve_id = k.v AND s.cve_id <> '' AND s.repository_id = ANY($1)",
+		"WHERE s.advisory_id = k.v AND s.advisory_id <> '' AND s.repository_id = ANY($1)",
+	} {
+		if !strings.Contains(statement, want) {
+			t.Errorf("scoped statement missing %q:\n%s", want, statement)
+		}
+	}
+}
+
+// TestListActiveSecurityAlertReconciliationFactsScopesSupportsDrainToAlertRepos
+// pins the NEW-1 wiring: a hot shared package alongside an alert repository
+// sends the scoped supports page (repository intersection on $1, the alert
+// repositories) and serves the alert repository's row with no truncation.
+func TestListActiveSecurityAlertReconciliationFactsScopesSupportsDrainToAlertRepos(t *testing.T) {
+	t.Parallel()
+
+	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
+		{rows: [][]any{{true}}},  // supports readiness
+		{rows: [][]any{{false}}}, // keyed sidecar not ready: the legacy fact statement
+		{rows: nil},              // the fact stream: empty
+		{rows: [][]any{
+			supportsPageRowForTest("fact-hot", true, `{"repository_id":"acme/app","package_id":"pkg:npm/hot","impact_status":"affected_exact"}`),
+		}}, // supports first page, short: the drain ends
+	}}
+	store := NewFactStore(database)
+
+	got, err := store.ListActiveSecurityAlertReconciliationFacts(context.Background(),
+		securityalert.SecurityAlertReconciliationFactFilter{
+			RepositoryIDs: []string{"acme/app"},
+			PackageIDs:    []string{"pkg:npm/hot"},
+		})
+	if err != nil {
+		t.Fatalf("ListActiveSecurityAlertReconciliationFacts() error = %v, want nil (the scoped drain serves the alert row, not a truncation)", err)
+	}
+	if len(got) != 1 || got[0].FactID != "fact-hot" {
+		t.Fatalf("loaded = %+v, want the alert repository's row only", got)
+	}
+	var supports []fakeQueryCall
+	for _, q := range database.queries {
+		if strings.Contains(q.query, "supply_chain_impact_finding_supports AS s") {
+			supports = append(supports, q)
+		}
+	}
+	if len(supports) != 1 {
+		t.Fatalf("supports pages = %d, want 1", len(supports))
+	}
+	if !strings.Contains(supports[0].query, "AND s.repository_id = ANY($1)") {
+		t.Fatalf("supports page lacks the repository intersection:\n%s", supports[0].query)
+	}
+	if len(supports[0].args) < 1 || !reflect.DeepEqual(supports[0].args[0], []string{"acme/app"}) {
+		t.Fatalf("supports page $1 = %+v, want the alert repositories", supports[0].args)
+	}
+}
+
 // TestSupplyChainImpactFindingPayloadCarriesNoIDArrays pins why the supports
 // loader drops the two legacy payload array arms (payload->'cve_ids' and
 // 'ghsa_ids'): the typed finding payload the writer encodes has no such field,

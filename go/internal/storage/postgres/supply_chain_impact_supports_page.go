@@ -69,6 +69,15 @@ type supplyChainImpactSupportsArm struct {
 	guard string
 	// param is the $n position of the arm's key array.
 	param int
+	// scopeParam, when positive, is the $n position of the repository key array
+	// the arm additionally intersects (s.repository_id = ANY($n)). The
+	// reconciliation read sets it on the non-repository arms when the filter
+	// names repositories, so a hot shared package, CVE or advisory drains only
+	// the alert repositories instead of every repository that ever recorded the
+	// key. Zero leaves the arm unscoped. It names a bind parameter and a
+	// supports column only: no scope table enters the fence, so the per-key
+	// ordered LIMIT stays the fence the planner cannot flip.
+	scopeParam int
 }
 
 // supplyChainImpactSupportsDrainLogRows is the raw-row count at which a drain
@@ -148,9 +157,13 @@ func supplyChainImpactSupportsPageQuery(arms []supplyChainImpactSupportsArm, cur
 		if arm.guard != "" {
 			guard = " AND s." + arm.guard
 		}
+		scope := ""
+		if arm.scopeParam > 0 {
+			scope = " AND s.repository_id = ANY($" + strconv.Itoa(arm.scopeParam) + ")"
+		}
 		rendered = append(rendered, "SELECT x.fact_id FROM unnest($"+strconv.Itoa(arm.param)+"::text[]) AS k(v) CROSS JOIN LATERAL (\n"+
 			"        SELECT s.fact_id FROM supply_chain_impact_finding_supports AS s\n"+
-			"        WHERE s."+arm.column+" = k.v"+guard+cursor+"\n"+
+			"        WHERE s."+arm.column+" = k.v"+guard+scope+cursor+"\n"+
 			"        ORDER BY s.fact_id LIMIT "+pageSize+") x")
 	}
 	return `WITH raw AS (
