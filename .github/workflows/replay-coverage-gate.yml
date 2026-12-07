@@ -125,6 +125,7 @@ jobs:
       # hermetically before that rewrite; this step makes the same drift
       # visible as a named CI failure even if that ordering ever changes.
       - name: Fail on committed replay artifact drift
+        if: ${{ !cancelled() }}
         run: git diff --exit-code -- replay-coverage-report.json docs/public/reference/generated/replay-coverage.md
       # D2: retry wrapper hardens the upload against the transient
       # artifact-service HTML-response flake; see retry-upload-artifact.
