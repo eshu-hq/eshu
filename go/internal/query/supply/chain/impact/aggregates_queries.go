@@ -26,7 +26,7 @@ source_candidates AS (
          ` + severityBucketFactSQL + ` AS severity_bucket,
          COALESCE(fact.payload->>'repository_id', '') AS repository_id,
          COALESCE(LOWER((fact.payload->>'ecosystem') COLLATE "C") COLLATE "default", '') AS ecosystem,
-         (fact.payload->>'known_exploited' = 'true') AS known_exploited,
+         (COALESCE(fact.payload->>'known_exploited', 'false') = 'true') AS known_exploited,
          COALESCE(fact.payload->'reachability'->>'state', '') AS reachability_state
   FROM fact_records AS fact
   JOIN ingestion_scopes AS scope
@@ -103,7 +103,7 @@ operator_candidates AS (
          fact.payload #>> '{suppression,expires_at}' AS expires_at,
          COALESCE(NULLIF(fact.payload->>'priority_score', '')::int, 0) AS priority_score,
          ` + supplyChainImpactPayloadFindingIDPresentSQL + ` AS has_payload_finding_id,
-         (fact.payload->>'known_exploited' = 'true') AS known_exploited,
+         (COALESCE(fact.payload->>'known_exploited', 'false') = 'true') AS known_exploited,
          ` + CanonicalFindingKeySQL + ` AS canonical_key
   FROM fact_records AS fact
   JOIN ingestion_scopes AS scope

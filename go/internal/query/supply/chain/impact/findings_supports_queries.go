@@ -150,7 +150,7 @@ var supportsListBinds = supportsSourceBinds{
          fact.suppression_state, fact.priority_score,
          fact.has_payload_finding_id, fact.canonical_key,
          fact.severity_bucket, fact.priority_bucket,
-         (fact.payload->>'known_exploited' = 'true') AS known_exploited,
+         (COALESCE(fact.payload->>'known_exploited', 'false') = 'true') AS known_exploited,
          COALESCE(fact.payload->'reachability'->>'state', '') AS reachability_state`,
 	guard: "$1::text IS NOT NULL",
 	cve:   "$2", pkg: "$3", repo: "$4", digest: "$5", status: "$6", advisory: "$7", ecosystem: "$8",

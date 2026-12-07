@@ -17,7 +17,7 @@ var aggregateSupportsBinds = supportsSourceBinds{
 	columns: `fact.fact_id, fact.scope_id, fact.suppression_state, fact.priority_score,
          fact.has_payload_finding_id, fact.canonical_key, fact.subject_digest, fact.impact_status,
          fact.priority_bucket, fact.severity_bucket, fact.repository_id, fact.ecosystem,
-         (fact.payload->>'known_exploited' = 'true') AS known_exploited,
+         (COALESCE(fact.payload->>'known_exploited', 'false') = 'true') AS known_exploited,
          COALESCE(fact.payload->'reachability'->>'state', '') AS reachability_state`,
 	cve: "$1", pkg: "$2", repo: "$3", digest: "$4", status: "$5", advisory: "$6", ecosystem: "$7",
 	service: "$8", workload: "$9", environment: "$10", profile: "$12", image: "$17",
@@ -31,7 +31,10 @@ var aggregateSupportsSourceCTE = supportsSourceCTE(aggregateSupportsBinds)
 // priority score $14, KEV $27, reachability $28) apply to the picked row, ahead
 // of the suppression filters, exactly as the list read does (arbiter ruling
 // for #10880 PR-B1, Q2), so a count equals the number of rows the list returns
-// for the same filter.
+// for the same filter on the same route. Read-time picks all break
+// priority-score ties KEV-first; the baked winners table does not yet (its
+// maintainer pick is a follow-up), so cross-route agreement on KEV-mixed ties
+// is bounded the same way kev_reachability.go documents.
 const aggregateSupportsRankFilter = `  WHERE ($11 = '' OR fact.severity_bucket = $11)
     AND ($13 = '' OR fact.priority_bucket = $13)
     AND ($14 = 0 OR fact.priority_score >= $14)

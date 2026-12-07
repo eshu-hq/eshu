@@ -80,9 +80,10 @@ type AggregateFilter struct {
 	// Reachability narrows the read to one coarse reachability bucket
 	// (reachable, unreachable, unknown); see ValidReachabilityState and the
 	// partition documented in kev_reachability.go. Empty disables the filter.
-	// Like KEV it is a rank filter on the picked row. Grouped inventory calls
-	// ignore both fields until the grouped SQL binds them
-	// (grouped_inventory_sql.go, Lane 1D's file).
+	// Like KEV it is a rank filter on the picked row. The grouped handler
+	// rejects both with 400: the grouped SQL binds 22 arguments and cannot
+	// filter on either (grouped_inventory_sql.go, Lane 1D's file), so serving
+	// grouped buckets would silently ignore an explicit filter.
 	Reachability string
 	// AllowedRepositoryIDs and AllowedScopeIDs carry scoped-token grants.
 	// When both are empty the aggregate is unrestricted. When either is

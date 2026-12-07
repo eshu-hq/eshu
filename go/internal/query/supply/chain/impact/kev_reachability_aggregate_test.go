@@ -135,6 +135,30 @@ func TestAggregateWinnersQueriesFilterByKEVAndReachability(t *testing.T) {
 			if !strings.Contains(query, "$28 = ''") {
 				t.Fatalf("winners query never admits the empty reachability filter on $28")
 			}
+			// Branch B rule 4 (ruling decision 2): the supplement's KEV and
+			// reachability rank filters apply to the picked support, so the
+			// predicates must sit on the branch_b slice. Asserting on the
+			// whole statement cannot distinguish the branches: the winners
+			// CTE (branch A) already carries $27/$28, so a deleted branch_b
+			// insertion would sail through a whole-text assertion.
+			if name == "supplement count" {
+				normal := normalizeSQL(query)
+				head, tail, found := strings.Cut(normal, "branch_b AS (")
+				if !found {
+					t.Fatalf("supplement count has no branch_b CTE")
+				}
+				for _, want := range []string{
+					"($27 = '' OR source.known_exploited = ($27 = 'true'))",
+					"($28 = 'reachable' AND source.reachability_state = 'reachable')",
+				} {
+					if !strings.Contains(tail, want) {
+						t.Fatalf("supplement branch_b lost %q", want)
+					}
+					if strings.Contains(head, want) {
+						t.Fatalf("supplement branch_b predicate %q leaks into the pre-branch_b text; the assertion no longer isolates the pick", want)
+					}
+				}
+			}
 		})
 	}
 }

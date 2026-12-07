@@ -108,7 +108,7 @@ aggregate_winners AS NOT MATERIALIZED (
         )
     AND ($13 = '' OR w.priority_bucket = $13)
     AND ($14 = 0 OR w.priority_score >= $14)
-    AND ($27 = '' OR (w.payload->>'known_exploited' = 'true') = ($27 = 'true'))
+    AND ($27 = '' OR (COALESCE(w.payload->>'known_exploited', 'false') = 'true') = ($27 = 'true'))
     AND ($28 = '' OR ($28 = 'reachable' AND COALESCE(w.payload->'reachability'->>'state', '') = 'reachable') OR ($28 = 'unreachable' AND COALESCE(w.payload->'reachability'->>'state', '') = 'not_called') OR ($28 = 'unknown' AND COALESCE(w.payload->'reachability'->>'state', '') NOT IN ('reachable', 'not_called')))
     AND ($15 = '' OR ` + aggregateWinnersEffectiveStateSQL + ` = $15)
     AND (

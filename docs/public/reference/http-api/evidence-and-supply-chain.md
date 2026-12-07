@@ -696,8 +696,14 @@ The count and inventory aggregate routes use the same repository selector
 resolution before reading reducer-owned aggregate facts. Aggregates also accept
 the list route's `advisory_id`, `ecosystem`, `workload_id`, `service_id`,
 `environment`, `severity`, `profile`, `priority_bucket`, `image_ref`,
-`min_priority_score`, `suppression_state`, and `include_suppressed` filters and
-default to the same low-noise precise, unsuppressed semantics. `sort`,
+`min_priority_score`, `kev`, `reachability`, `suppression_state`, and
+`include_suppressed` filters and default to the same low-noise precise,
+unsuppressed semantics. `kev` (`true` narrows to known-exploited findings,
+`false` excludes them) and `reachability` (`reachable`, `unreachable`,
+`unknown`) are rank filters on the picked row, so a filtered count equals the
+rows the list returns for the same filters on the same route. The grouped
+`service_id`, `workload_id`, and `environment` inventory dimensions reject
+both with `400` because the grouped SQL cannot bind them. `sort`,
 `after_finding_id`, and list pagination remain list-only controls.
 
 `image_ref` is an exact reducer-owned image reference filter on impact finding
@@ -758,6 +764,16 @@ aggregates apply the same detection profile before counting rows and echo the
 requested profile as `detection_profile`; `profile=comprehensive` is required
 for aggregate buckets such as `possibly_affected` when those rows only meet the
 comprehensive evidence bar.
+
+### KEV and Reachability Rank Filters
+
+`kev` (`true` narrows to known-exploited findings, `false` excludes them) and
+`reachability` (`reachable`, `unreachable`, or `unknown`) are rank filters on
+the picked finding row: a missing `known_exploited` key reads as
+non-exploited (never dropped), and a missing reachability envelope reads as
+`unknown`. Neither satisfies the list scope anchor on its own. The grouped
+`service_id`, `workload_id`, and `environment` inventory dimensions reject
+both with `400` because the grouped SQL cannot bind them.
 
 ### Suppression Filtering
 

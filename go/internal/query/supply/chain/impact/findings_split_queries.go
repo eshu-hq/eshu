@@ -17,7 +17,7 @@ source_candidates AS (
          COALESCE(NULLIF(fact.payload->>'suppression_state', ''), 'active') AS suppression_state,
          COALESCE(NULLIF(fact.payload->>'priority_score', '')::int, 0) AS priority_score,
          ` + supplyChainImpactPayloadFindingIDPresentSQL + ` AS has_payload_finding_id,
-         (fact.payload->>'known_exploited' = 'true') AS known_exploited,
+         (COALESCE(fact.payload->>'known_exploited', 'false') = 'true') AS known_exploited,
          COALESCE(fact.payload->'reachability'->>'state', '') AS reachability_state,
          ` + supplyChainImpactProtectedSourceCanonicalKeySQL + ` AS canonical_key
   FROM fact_records AS fact

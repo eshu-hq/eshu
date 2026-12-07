@@ -79,13 +79,13 @@ func supportsEligibleCopySQL(alias string) string {
 var supplementProbe = `CROSS JOIN LATERAL (
     SELECT s.fact_id, s.finding_id, s.canonical_key, s.subject_digest, s.priority_score, s.impact_status,
            s.priority_bucket, s.severity_bucket, s.repository_id, s.ecosystem, s.suppression_state,
-           (s.payload->>'known_exploited' = 'true') AS known_exploited,
+           (COALESCE(s.payload->>'known_exploited', 'false') = 'true') AS known_exploited,
            COALESCE(s.payload->'reachability'->>'state', '') AS reachability_state
     FROM supply_chain_impact_finding_supports AS s
     WHERE s.canonical_key = c.canonical_key
       AND ` + supplyChainImpactPrecisePredicateSQL("s") + `
 ` + supportsEligibleCopySQL("s") + `
-    ORDER BY s.priority_score DESC, (s.payload->>'known_exploited' = 'true') DESC, s.has_payload_finding_id DESC, s.fact_id ASC
+    ORDER BY s.priority_score DESC, (COALESCE(s.payload->>'known_exploited', 'false') = 'true') DESC, s.has_payload_finding_id DESC, s.fact_id ASC
     LIMIT 1
   ) AS source`
 

@@ -216,7 +216,7 @@ filtered AS NOT MATERIALIZED (
           )
       AND ($14 = '' OR w.priority_bucket = $14)
       AND ($15 = 0 OR w.priority_score >= $15)
-      AND ($31 = '' OR (w.payload->>'known_exploited' = 'true') = ($31 = 'true'))
+      AND ($31 = '' OR (COALESCE(w.payload->>'known_exploited', 'false') = 'true') = ($31 = 'true'))
       AND ($32 = '' OR ($32 = 'reachable' AND COALESCE(w.payload->'reachability'->>'state', '') = 'reachable') OR ($32 = 'unreachable' AND COALESCE(w.payload->'reachability'->>'state', '') = 'not_called') OR ($32 = 'unknown' AND COALESCE(w.payload->'reachability'->>'state', '') NOT IN ('reachable', 'not_called')))
       AND ($16 = '' OR w.image_ref = $16)
       AND (
