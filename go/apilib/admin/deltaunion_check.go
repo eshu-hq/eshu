@@ -35,7 +35,7 @@ import (
 //     its changed/deleted relative paths, keyed by scope, with the baseline
 //     commit from step 1.
 //  5. Bound the total fact rows one call returns in memory (#11734): the
-//     step-3 read applies a SQLLIMIT at the implementation's row cap plus
+//     step-3 read applies a SQL LIMIT at the implementation's row cap plus
 //     one, counts every returned row (including rows dropped for an empty
 //     repo_id), and past the cap returns *DeltaUnionCapError (unit "fact
 //     rows") with no snapshot — never a silently truncated snapshot.
