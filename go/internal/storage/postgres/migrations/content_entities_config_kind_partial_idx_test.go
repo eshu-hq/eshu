@@ -29,7 +29,7 @@ func TestContentEntitiesConfigKindPartialIdxMigrationShape(t *testing.T) {
 
 	for _, needle := range []string{
 		"CREATE INDEX CONCURRENTLY IF NOT EXISTS content_entities_config_kind_partial_idx ON content_entities",
-		"(metadata->>'config_kind'), repo_id, relative_path, start_line, entity_id",
+		"repo_id, relative_path, start_line, entity_id, (metadata->>'config_kind')",
 		"entity_type = 'Variable'",
 		"'datasource'",
 		"'jndi_resource'",

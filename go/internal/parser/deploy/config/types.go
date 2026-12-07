@@ -142,34 +142,34 @@ func buildVariableRow(rec *variableRecord, line int) map[string]any {
 
 	switch rec.configKind {
 	case ConfigKindDatasource:
-		dsName := sanitizeField(rec.datasourceName)
-		jndi := sanitizeField(rec.jndiName)
-		host := sanitizeField(rec.host)
+		dsName := sanitizeStructuralField(rec.datasourceName)
+		jndi := sanitizeStructuralField(rec.jndiName)
+		host := sanitizeStructuralField(rec.host)
 		id := firstNonEmpty(dsName, jndi, host, "default")
 		row["name"] = ConfigKindDatasource + ":" + id
 		row["datasource_name"] = dsName
 		row["jndi_name"] = jndi
-		row["driver"] = sanitizeField(rec.driver)
+		row["driver"] = sanitizeStructuralField(rec.driver)
 		row["host"] = host
-		row["port"] = sanitizeField(rec.port)
-		row["schema"] = sanitizeField(rec.schema)
-		row["username"] = sanitizeField(rec.username)
+		row["port"] = sanitizeStructuralField(rec.port)
+		row["schema"] = sanitizeStructuralField(rec.schema)
+		row["username"] = sanitizeStructuralField(rec.username)
 	case ConfigKindJNDIResource:
-		jndi := sanitizeField(rec.jndiName)
-		id := firstNonEmpty(jndi, sanitizeField(rec.host), "default")
+		jndi := sanitizeStructuralField(rec.jndiName)
+		id := firstNonEmpty(jndi, sanitizeStructuralField(rec.host), "default")
 		row["name"] = ConfigKindJNDIResource + ":" + id
 		row["jndi_name"] = jndi
-		row["resource_type"] = sanitizeField(rec.resourceType)
-		row["factory"] = sanitizeField(rec.factory)
-		row["host"] = sanitizeField(rec.host)
-		row["port"] = sanitizeField(rec.port)
-		row["schema"] = sanitizeField(rec.schema)
-		row["username"] = sanitizeField(rec.username)
+		row["resource_type"] = sanitizeStructuralField(rec.resourceType)
+		row["factory"] = sanitizeStructuralField(rec.factory)
+		row["host"] = sanitizeStructuralField(rec.host)
+		row["port"] = sanitizeStructuralField(rec.port)
+		row["schema"] = sanitizeStructuralField(rec.schema)
+		row["username"] = sanitizeStructuralField(rec.username)
 	case ConfigKindServletDeclaration:
-		sName := sanitizeField(rec.servletName)
-		cls := sanitizeField(rec.className)
+		sName := sanitizeStructuralField(rec.servletName)
+		cls := sanitizeStructuralField(rec.className)
 		patterns := sanitizeStringSlice(rec.urlPatterns)
-		pattern := sanitizeField(rec.urlPattern)
+		pattern := sanitizeStructuralField(rec.urlPattern)
 		if pattern == "" && len(patterns) > 0 {
 			pattern = patterns[0]
 		}
@@ -184,7 +184,7 @@ func buildVariableRow(rec *variableRecord, line int) map[string]any {
 		if len(patterns) > 0 {
 			row["url_patterns"] = patterns
 		}
-		row["framework"] = sanitizeField(rec.framework)
+		row["framework"] = sanitizeStructuralField(rec.framework)
 		row["declaration_kind"] = rec.declarationKind
 	case ConfigKindSecretReference:
 		provider := rec.provider

@@ -254,6 +254,77 @@ spring.datasource.password={{ billing_secret | default('SEED_J2_PROP_DEF_023') }
 			seeds:        []string{"SEED_OVERSIZED_025", "jdbc/Big"},
 			wantEntities: false,
 		},
+		{
+			name: "xml_jndi_property_secret_and_colon_rejected",
+			path: "WEB-INF/components.xml",
+			body: `<components>
+  <component name="authMgr" class="com.acme.AuthMgr">
+    <property name="jndiPassword">SEED_JNDI_PASS_026</property>
+    <property name="jndiUser">svc:SEED_JNDI_USER_027</property>
+  </component>
+</components>`,
+			seeds:        []string{"SEED_JNDI_PASS_026", "SEED_JNDI_USER_027"},
+			wantEntities: true,
+		},
+		{
+			name: "resource_jndi_property_secret_does_not_leak",
+			path: "META-INF/context.xml",
+			body: `<Context>
+  <Resource name="jdbc/app" type="javax.sql.DataSource" url="jdbc:postgresql://db.internal:5432/app">
+    <property name="jndiPassword" value="SEED_RES_JNDI_PASS_028"/>
+  </Resource>
+</Context>`,
+			seeds:        []string{"SEED_RES_JNDI_PASS_028"},
+			wantEntities: true,
+		},
+		{
+			name: "vault_and_jdbc_at_slash_semi_query_leaks_blocked",
+			path: "src/main/resources/application.properties",
+			body: `vault.ref=vault://role:p@SEED_VAULT_AT_029@vault.internal/secret/data/app#key
+spring.datasource.ora.url=jdbc:oracle:thin:scott/p@SEED_ORA_AT_030@//db.internal:1521/orcl?pass=SEED_ORA_QP_031
+spring.datasource.pg1.url=jdbc:postgresql://pguser:443/SEED_PG_SLASH_032@pg.internal:5432/mydb
+spring.datasource.pg2.url=jdbc:postgresql://pguser:998877;SEED_PG_SEMI_033@pg.internal:5432/mydb
+spring.datasource.h2.url=jdbc:h2:mem:testdb?pass=SEED_H2_QP_034
+`,
+			seeds:        []string{"SEED_VAULT_AT_029", "SEED_ORA_AT_030", "SEED_ORA_QP_031", "pguser", "SEED_PG_SLASH_032", "SEED_PG_SEMI_033", "SEED_H2_QP_034"},
+			wantEntities: true,
+		},
+		{
+			name: "spring_and_posix_default_fallbacks_blocked",
+			path: "config/application.properties",
+			body: `p1.password=${DB_PASS-SEED_FALLBACK_035}
+p2.password=${DB_PASS=SEED_FALLBACK_036}
+p3.password=${DB_PASS:SEED_FALLBACK_037}
+p4.password=${DB_PASS:-SEED_FALLBACK_038}
+spring.datasource.url=jdbc:postgresql://${DB_HOST:SEED_HOST_039}:5432/${DB_NAME:SEED_DB_040}
+spring.datasource.username=${DB_PASS:SEED_USER_PASS_041}
+spring.datasource.jndi-name=java:comp/env/jdbc/${JNDI_ENV:SEED_JNDI_DEF_042}
+spring.datasource.name=${DS_NAME:SEED_DS_DEF_043}
+`,
+			seeds:        []string{"SEED_FALLBACK_035", "SEED_FALLBACK_036", "SEED_FALLBACK_037", "SEED_FALLBACK_038", "SEED_HOST_039", "SEED_DB_040", "SEED_USER_PASS_041", "SEED_JNDI_DEF_042", "SEED_DS_DEF_043"},
+			wantEntities: true,
+		},
+		{
+			name: "jinja_lookup_args_apostrophe_and_jinja_extension",
+			path: "templates/application.properties.jinja",
+			body: `{# Don't expose anything here #}
+spring.datasource.url=jdbc:postgresql://pg.internal:5432/appdb
+spring.datasource.password={{ lookup('hashi_vault', 'secret/data/app/db secret_id=SEED_J2_SID_044 token = SEED_J2_TOK_045 TOKEN=SEED_J2_UP_046') }}
+aws.ssm.secret={{ lookup('aws_ssm', '/prod/app/key aws_secret_key=SEED_J2_AWS_047') }}
+`,
+			seeds:        []string{"SEED_J2_SID_044", "SEED_J2_TOK_045", "SEED_J2_UP_046", "SEED_J2_AWS_047"},
+			wantEntities: true,
+		},
+		{
+			name: "context_xml_jinja_apostrophe_comment",
+			path: "conf/context.xml.jinja",
+			body: `{# Don't truncate template #}
+<Context>
+  <Resource name="jdbc/AppDS" type="javax.sql.DataSource" url="jdbc:postgresql://pg.internal:5432/appdb" password="{{ lookup('hashi_vault', 'secret=secret/data/app:pw token = SEED_XML_J2_TOK_048') }}" />
+</Context>`,
+			seeds:        []string{"SEED_XML_J2_TOK_048"},
+			wantEntities: true,
+		},
 	}
 }
 

@@ -73,9 +73,9 @@ func ParseBytes(filePath string, src []byte, isDependency bool) (map[string]any,
 
 func detectSourceFormat(base string) (format string, isXML bool) {
 	switch {
-	case strings.HasSuffix(base, ".xml.j2") || strings.HasSuffix(base, ".xml.jinja2"):
+	case strings.HasSuffix(base, ".xml.j2") || strings.HasSuffix(base, ".xml.jinja") || strings.HasSuffix(base, ".xml.jinja2"):
 		return SourceFormatJinja2XML, true
-	case strings.HasSuffix(base, ".properties.j2") || strings.HasSuffix(base, ".properties.jinja2"):
+	case strings.HasSuffix(base, ".properties.j2") || strings.HasSuffix(base, ".properties.jinja") || strings.HasSuffix(base, ".properties.jinja2"):
 		return SourceFormatJinja2Properties, false
 	case strings.HasSuffix(base, ".xml"):
 		return SourceFormatXML, true

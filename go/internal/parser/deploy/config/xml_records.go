@@ -9,14 +9,15 @@ import (
 )
 
 func appendXMLResourceOrDatasource(records []variableRecord, top *xmlFrame, sourceFormat string) []variableRecord {
-	jndi := firstNonEmpty(top.jndiName, top.resName)
+	jndi := firstNonEmpty(safeJNDIName(top.jndiName), safeJNDIName(top.resName))
+	dsName := sanitizeStructuralField(top.dsName)
 	parts := parseConnectionURL(top.url)
-	driver := firstNonEmpty(top.driver, parts.driver)
+	driver := firstNonEmpty(sanitizeStructuralField(top.driver), parts.driver)
 	username := safeUsername(top.username)
 
 	if top.hasPass && (top.localName == "datasource" || top.localName == "local-tx-datasource" || top.localName == "xa-datasource") {
 		configKey := firstNonEmpty(jndi, top.localName) + ".password"
-		records = appendAttributeSecretRefs(records, top.passLine, configKey, top.passVal, sourceFormat)
+		records, _ = appendAttributeSecretRefs(records, top.passLine, configKey, top.passVal, sourceFormat)
 	}
 
 	if isDatasourceResource(top.localName, top.resType, top.url, jndi) {
@@ -24,7 +25,7 @@ func appendXMLResourceOrDatasource(records []variableRecord, top *xmlFrame, sour
 			line:           top.startLine,
 			configKind:     ConfigKindDatasource,
 			sourceFormat:   sourceFormat,
-			datasourceName: firstNonEmpty(top.dsName, jndi),
+			datasourceName: firstNonEmpty(dsName, jndi),
 			jndiName:       jndi,
 			driver:         driver,
 			host:           parts.host,
@@ -68,14 +69,50 @@ func isDatasourceResource(tag, resType, urlStr, jndi string) bool {
 }
 
 func safeUsername(raw string) string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" || strings.Contains(trimmed, "__ESHU_REDACTED__") || strings.Contains(trimmed, "__ESHU_REF_") {
+	cleaned := sanitizeStructuralField(raw)
+	if cleaned == "" {
 		return ""
 	}
-	if strings.Contains(trimmed, ":") && !strings.HasPrefix(trimmed, "{{") && !strings.HasPrefix(trimmed, "${") {
+	if strings.Contains(stripTemplateBlocks(cleaned), ":") {
 		return ""
 	}
-	return sanitizeField(trimmed)
+	return cleaned
+}
+
+func safeJNDIName(raw string) string {
+	cleaned := sanitizeStructuralField(raw)
+	if cleaned == "" {
+		return ""
+	}
+	if isColonCredentialPattern(cleaned) {
+		return ""
+	}
+	return cleaned
+}
+
+func isColonCredentialPattern(val string) bool {
+	if !strings.Contains(val, ":") {
+		return false
+	}
+	lower := strings.ToLower(val)
+	if strings.HasPrefix(lower, "java:") && strings.Contains(val, "/") {
+		return false
+	}
+	return strings.Contains(stripTemplateBlocks(val), ":")
+}
+
+func isJNDINamePropertyKey(key string) bool {
+	lk := strings.ToLower(key)
+	if !strings.Contains(lk, "jndi") {
+		return false
+	}
+	for _, tok := range splitIdentifierTokens(key) {
+		switch tok {
+		case "user", "username", "principal", "driver", "factory", "url":
+			return false
+		}
+	}
+	return true
 }
 
 func frameworkFromXMLName(baseName string) string {

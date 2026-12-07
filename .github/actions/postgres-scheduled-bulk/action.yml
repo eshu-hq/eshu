@@ -376,6 +376,29 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Create fresh deploy_config database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_deploy_config_scheduled'
+    - name: Run deploy_config proofs
+      working-directory: go
+      env:
+        ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu_deploy_config_scheduled?sslmode=disable
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group deploy_config)"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/deploy/config -run "${selector}" | tee "${RUNNER_TEMP}/deploy_config.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/deploy_config.jsonl" --group deploy_config
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Upload bulk proof streams
       if: always()
       uses: actions/upload-artifact@v4
@@ -398,5 +421,6 @@ runs:
           ${{ runner.temp }}/clouddns.jsonl
           ${{ runner.temp }}/tfstate.jsonl
           ${{ runner.temp }}/terraform_catalog.jsonl
+          ${{ runner.temp }}/deploy_config.jsonl
         if-no-files-found: error
         retention-days: 14

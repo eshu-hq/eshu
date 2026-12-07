@@ -137,6 +137,8 @@ workflows:
   - go/internal/storage/postgres/crossplane/satisfied_by_redrive_live_test.go
   - go/internal/storage/postgres/crossplane/testdata/**
   - go/internal/storage/postgres/delta_union_overcap_live_test.go
+  - go/internal/storage/postgres/deploy/config/*.go
+  - go/internal/storage/postgres/deploy/config/store_live_test.go
   - go/internal/storage/postgres/domain_readiness_gates_contention_live_test.go
   - go/internal/storage/postgres/domain_readiness_gates_live_test.go
   - go/internal/storage/postgres/drift_overlay_backend_canonical_live_test.go

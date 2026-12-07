@@ -75,7 +75,7 @@ func parseXMLDocument(filePath string, src []byte, sourceFormat string) ([]varia
 			for _, attr := range node.Attr {
 				attrs[attr.Name.Local] = attr.Value
 				configKey := node.Name.Local + "." + attr.Name.Local
-				records = appendAttributeSecretRefs(records, line, configKey, attr.Value, sourceFormat)
+				records, _ = appendAttributeSecretRefs(records, line, configKey, attr.Value, sourceFormat)
 			}
 			frame := &xmlFrame{
 				localName: node.Name.Local,
@@ -148,8 +148,8 @@ func parseXMLDocument(filePath string, src []byte, sourceFormat string) ([]varia
 	return records, true
 }
 
-func appendAttributeSecretRefs(records []variableRecord, line int, configKey, value, sourceFormat string) []variableRecord {
-	refs, _ := inspectValue(configKey, value, sourceFormat)
+func appendAttributeSecretRefs(records []variableRecord, line int, configKey, value, sourceFormat string) ([]variableRecord, bool) {
+	refs, isSec := inspectValue(configKey, value, sourceFormat)
 	for _, ref := range refs {
 		records = append(records, variableRecord{
 			line:         line,
@@ -161,7 +161,7 @@ func appendAttributeSecretRefs(records []variableRecord, line int, configKey, va
 			configKey:    configKey,
 		})
 	}
-	return records
+	return records, isSec
 }
 
 func initFrameFromAttrs(f *xmlFrame, attrs map[string]string) {
@@ -190,7 +190,7 @@ func initFrameFromAttrs(f *xmlFrame, attrs map[string]string) {
 			f.passVal = v
 			f.passLine = f.startLine
 		case "jndi-name", "jndiname":
-			f.jndiName = v
+			f.jndiName = safeJNDIName(v)
 		case "class", "classname":
 			f.sClass = v
 		case "view-id":
@@ -225,7 +225,7 @@ func handleEndXMLFrame(
 	if top.hasPass && tag != "resource" && tag != "resourcelink" && tag != "datasource" &&
 		tag != "local-tx-datasource" && tag != "xa-datasource" {
 		configKey := tag + ".password"
-		records = appendAttributeSecretRefs(records, top.passLine, configKey, top.passVal, sourceFormat)
+		records, _ = appendAttributeSecretRefs(records, top.passLine, configKey, top.passVal, sourceFormat)
 	}
 	return records
 }
@@ -256,7 +256,9 @@ func applyXMLChildTextToParent(
 			parent.patterns = append(parent.patterns, text)
 		}
 	case "res-ref-name", "resource-env-ref-name", "jndi-name":
-		parent.jndiName = text
+		if clean := safeJNDIName(text); clean != "" {
+			parent.jndiName = clean
+		}
 	case "res-type", "resource-env-ref-type":
 		parent.resType = text
 	case "connection-url":
@@ -277,9 +279,12 @@ func applyXMLChildTextToParent(
 	case "property":
 		if top.kvName != "" {
 			v := firstNonEmpty(top.kvValue, text)
-			records = appendAttributeSecretRefs(records, top.startLine, top.kvName, v, sourceFormat)
-			if strings.Contains(strings.ToLower(top.kvName), "jndi") && parent.jndiName == "" {
-				parent.jndiName = sanitizeField(v)
+			var isSec bool
+			records, isSec = appendAttributeSecretRefs(records, top.startLine, top.kvName, v, sourceFormat)
+			if isJNDINamePropertyKey(top.kvName) && !isSecretKeyName(top.kvName) && !isSec && parent.jndiName == "" {
+				if clean := safeJNDIName(v); clean != "" {
+					parent.jndiName = clean
+				}
 			}
 		}
 	}
@@ -301,11 +306,11 @@ func emitXMLElementRecords(
 			if ln < 1 {
 				ln = top.startLine
 			}
-			records = appendAttributeSecretRefs(records, ln, top.kvName, top.kvValue, sourceFormat)
+			records, _ = appendAttributeSecretRefs(records, ln, top.kvName, top.kvValue, sourceFormat)
 		}
 	case "environment", "parameter":
 		if top.kvName != "" && top.kvValue != "" {
-			records = appendAttributeSecretRefs(records, top.startLine, top.kvName, top.kvValue, sourceFormat)
+			records, _ = appendAttributeSecretRefs(records, top.startLine, top.kvName, top.kvValue, sourceFormat)
 		}
 	case "servlet":
 		upsertXMLHandlerDeclaration(servlets, servletOrder, top, DeclarationKindServlet, sourceFormat)

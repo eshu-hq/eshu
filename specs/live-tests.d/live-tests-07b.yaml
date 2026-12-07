@@ -200,3 +200,8 @@ tests:
     class: verified_scheduled
     reason: "#12225: postgres-scheduled terraform_catalog group; proves active vs superseded generation filtering, version-skew exclusion counts, group_by rollups, keyset cursor pagination, scoped-grant isolation and internal USES_MODULE resolved_repo_id redaction, ON DELETE CASCADE, indexed EXPLAIN (ANALYZE, BUFFERS) plans under 50ms budget, and concurrent replace/read safety on live PostgreSQL 18"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/deploy/config/store_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12308: postgres-scheduled deploy_config group; proves migration 453 content_entities_config_kind_partial_idx valid/idempotent bootstrap, unconditional source_cache='' and forbidden metadata key stripping, deterministic keyset pagination, multi-repo/config_kind/provider/jndi_name/host filtering, and PG18 EXPLAIN (ANALYZE, BUFFERS) index-scan without Sort or Seq Scan"
+    runner: postgres-scheduled

@@ -139,12 +139,16 @@ func TestStoreListClearsSourceCacheAndHonorsTolerantProviders(t *testing.T) {
 		"'' AS source_cache",
 		"entity_type = 'Variable'",
 		"metadata->>'config_kind' IN ('datasource', 'jndi_resource', 'servlet_declaration', 'secret_reference')",
-		"repo_id = ANY(",
+		"repo_id = $1",
 		"ORDER BY repo_id ASC, relative_path ASC, start_line ASC, entity_id ASC",
 	} {
 		if !strings.Contains(q, wantSQL) {
 			t.Errorf("SQL missing %q:\n%s", wantSQL, q)
 		}
+	}
+	multiQ, _ := buildListQuery(Filter{RepoIDs: []string{"repository:orders", "repository:payments"}, Limit: 50}, 50)
+	if !strings.Contains(multiQ, "repo_id = ANY(") {
+		t.Errorf("multi-repo SQL missing repo_id = ANY(:\n%s", multiQ)
 	}
 }
 
@@ -211,5 +215,19 @@ func TestStoreListPaginationBoundsAndFilters(t *testing.T) {
 		if !strings.Contains(q, wantSQL) {
 			t.Errorf("filtered SQL missing %q:\n%s", wantSQL, q)
 		}
+	}
+}
+
+func TestStoreListReturnsErrorOnMalformedMetadataJSON(t *testing.T) {
+	cols := []string{
+		"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
+		"start_line", "end_line", "language", "source_cache", "metadata",
+	}
+	rows := [][]driver.Value{
+		{"e-bad", "repository:a", "WEB-INF/web.xml", "Variable", "datasource:bad", int64(1), int64(1), "deploy_config", "", []byte("{not-json")},
+	}
+	store, _ := openScriptedStore(t, cols, rows, nil)
+	if _, err := store.List(context.Background(), Filter{RepoIDs: []string{"repository:a"}, Limit: 10}); err == nil {
+		t.Fatal("expected error for malformed metadata JSON, got nil")
 	}
 }

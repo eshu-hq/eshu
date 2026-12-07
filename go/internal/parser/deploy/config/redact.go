@@ -21,7 +21,7 @@ var (
 	upperEnvVarRE = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,127}$`)
 	jinjaTokenRE  = regexp.MustCompile(`\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}`)
 	eshuRefRE     = regexp.MustCompile(`__ESHU_REF_(vault|ssm|env)__([A-Za-z0-9_./:#-]+)__`)
-	inlineCredRE  = regexp.MustCompile(`(?i)(?:^|[?;&\s])(?:password|passwd|pwd|secret|token|apikey|api_key|credential|private_key)=`)
+	inlineCredRE  = regexp.MustCompile(`(?i)(?:^|[?;&\s])(?:password|passwd|pwd|pass|secret|token|apikey|api_key|credential|private_key)=`)
 )
 
 type secretRefSpec struct {
@@ -32,6 +32,7 @@ type secretRefSpec struct {
 
 func sanitizeField(val string) string {
 	trimmed := strings.TrimSpace(val)
+	trimmed = stripPlaceholderDefaults(trimmed)
 	if trimmed == "" || len(trimmed) > maxSanitizedFieldBytes {
 		return ""
 	}
@@ -87,7 +88,7 @@ func isSecretKeyName(key string) bool {
 	tokens := splitIdentifierTokens(key)
 	for _, tok := range tokens {
 		switch tok {
-		case "password", "passwd", "pwd", "passphrase", "secret", "secrets",
+		case "password", "passwd", "pwd", "pass", "passphrase", "secret", "secrets",
 			"token", "tokens", "apikey", "credential", "credentials", "creds",
 			"privatekey", "clientsecret", "signingkey", "accesskey", "secretkey",
 			"authtoken", "bearer", "keystore", "truststore", "encryption", "shutdown":
@@ -222,18 +223,26 @@ func inspectValue(configKey, rawValue string, sourceFormat string) (refs []secre
 
 func parseVaultURI(val, configKey string) (secretRefSpec, bool) {
 	lower := strings.ToLower(val)
-	if !strings.HasPrefix(lower, "vault://") && !strings.HasPrefix(lower, "vault:") {
+	var afterScheme string
+	switch {
+	case strings.HasPrefix(lower, "vault://"):
+		afterScheme = val[len("vault://"):]
+	case strings.HasPrefix(lower, "vault:"):
+		afterScheme = val[len("vault:"):]
+	default:
 		return secretRefSpec{}, false
 	}
-	stripped := val
-	if idx := strings.IndexByte(stripped, '?'); idx >= 0 {
-		stripped = stripped[:idx]
+	if idx := strings.IndexByte(afterScheme, '?'); idx >= 0 {
+		afterScheme = afterScheme[:idx]
 	}
-	clean := strings.TrimPrefix(strings.TrimPrefix(stripped, "vault://"), "vault:")
-	if atIdx := strings.IndexByte(clean, '@'); atIdx >= 0 {
-		clean = clean[atIdx+1:]
+	if atIdx := strings.LastIndexByte(afterScheme, '@'); atIdx >= 0 {
+		afterScheme = afterScheme[atIdx+1:]
 	}
-	clean = strings.TrimSpace(clean)
+	clean := strings.TrimSpace(afterScheme)
+	if strings.Contains(clean, "@") {
+		return secretRefSpec{}, false
+	}
+	clean = stripPlaceholderDefaults(clean)
 	return secretRefSpec{
 		provider: ProviderVault,
 		keyName:  extractLeafKey(clean, configKey),
@@ -249,6 +258,7 @@ func parseSSMURI(val, configKey string) (secretRefSpec, bool) {
 		if idx := strings.IndexAny(clean, "?, \t"); idx >= 0 {
 			clean = clean[:idx]
 		}
+		clean = stripPlaceholderDefaults(clean)
 		return secretRefSpec{
 			provider: ProviderSSM,
 			keyName:  extractLeafKey(clean, configKey),
@@ -259,78 +269,22 @@ func parseSSMURI(val, configKey string) (secretRefSpec, bool) {
 		if idx := strings.IndexAny(clean, "?, \t"); idx >= 0 {
 			clean = clean[:idx]
 		}
+		clean = stripPlaceholderDefaults(clean)
 		return secretRefSpec{
 			provider: ProviderSSM,
 			keyName:  extractLeafKey(clean, configKey),
 			refPath:  sanitizeField(clean),
 		}, true
 	case strings.HasPrefix(lower, "arn:aws:ssm:"):
+		clean := stripPlaceholderDefaults(val)
 		return secretRefSpec{
 			provider: ProviderSSM,
-			keyName:  extractLeafKey(val, configKey),
-			refPath:  sanitizeField(val),
+			keyName:  extractLeafKey(clean, configKey),
+			refPath:  sanitizeField(clean),
 		}, true
 	default:
 		return secretRefSpec{}, false
 	}
-}
-
-func classifyPlaceholder(inside, configKey string, secretKey bool) (secretRefSpec, bool) {
-	expr := inside
-	if strings.HasPrefix(strings.ToLower(expr), "env:") {
-		name := beforeDefault(expr[len("env:"):])
-		name = strings.TrimSpace(name)
-		if name == "" {
-			return secretRefSpec{}, false
-		}
-		if !secretKey && !isSecretKeyName(name) {
-			return secretRefSpec{}, false
-		}
-		return secretRefSpec{
-			provider: ProviderEnv,
-			keyName:  name,
-			refPath:  "env:" + name,
-		}, true
-	}
-	if strings.HasPrefix(strings.ToLower(expr), "ssm:") {
-		ref := strings.TrimSpace(beforeDefault(expr[len("ssm:"):]))
-		return secretRefSpec{
-			provider: ProviderSSM,
-			keyName:  extractLeafKey(ref, configKey),
-			refPath:  sanitizeField(ref),
-		}, true
-	}
-	if strings.HasPrefix(strings.ToLower(expr), "vault:") {
-		ref := strings.TrimSpace(beforeDefault(expr[len("vault:"):]))
-		return secretRefSpec{
-			provider: ProviderVault,
-			keyName:  extractLeafKey(ref, configKey),
-			refPath:  sanitizeField(ref),
-		}, true
-	}
-
-	expr = strings.TrimSpace(beforeDefault(expr))
-	if expr == "" {
-		return secretRefSpec{}, false
-	}
-	if upperEnvVarRE.MatchString(expr) {
-		if secretKey || isSecretKeyName(expr) {
-			return secretRefSpec{
-				provider: ProviderEnv,
-				keyName:  expr,
-				refPath:  "env:" + expr,
-			}, true
-		}
-		return secretRefSpec{}, false
-	}
-	if secretKey || isSecretKeyName(expr) {
-		return secretRefSpec{
-			provider: ProviderPropertiesPlaceholder,
-			keyName:  expr,
-			refPath:  "${" + expr + "}",
-		}, true
-	}
-	return secretRefSpec{}, false
 }
 
 func classifyJinjaIdent(ident, configKey string, secretKey bool, _ string) (secretRefSpec, bool) {
@@ -345,16 +299,6 @@ func classifyJinjaIdent(ident, configKey string, secretKey bool, _ string) (secr
 		keyName:  ident,
 		refPath:  ident,
 	}, true
-}
-
-func beforeDefault(expr string) string {
-	if idx := strings.Index(expr, ":-"); idx >= 0 {
-		return expr[:idx]
-	}
-	if idx := strings.IndexByte(expr, ':'); idx >= 0 {
-		return expr[:idx]
-	}
-	return expr
 }
 
 func fallbackKeyName(configKey, fallback string) string {

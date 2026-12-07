@@ -94,18 +94,20 @@ func applyPropertyEntry(
 	}
 
 	if (strings.HasSuffix(lk, ".jndi-name") || strings.HasSuffix(lk, ".jndiname")) && !isSecret {
-		records = append(records, variableRecord{
-			line:         entry.line,
-			configKind:   ConfigKindJNDIResource,
-			sourceFormat: sourceFormat,
-			jndiName:     sanitizeField(val),
-			resourceType: "javax.naming.Reference",
-		})
+		if cleanJNDI := safeJNDIName(val); cleanJNDI != "" {
+			records = append(records, variableRecord{
+				line:         entry.line,
+				configKind:   ConfigKindJNDIResource,
+				sourceFormat: sourceFormat,
+				jndiName:     cleanJNDI,
+				resourceType: "javax.naming.Reference",
+			})
+		}
 		return records, jndi
 	}
 
 	if (lk == "server.servlet.context-path" || lk == "spring.mvc.servlet.path" || lk == "spring.jersey.application-path") && !isSecret {
-		if cleanPath := sanitizeField(val); cleanPath != "" {
+		if cleanPath := sanitizeStructuralField(val); cleanPath != "" {
 			records = append(records, variableRecord{
 				line:            entry.line,
 				configKind:      ConfigKindServletDeclaration,
@@ -138,19 +140,19 @@ func applyDatasourceField(dsGroups map[string]*dsGroup, group, field, val string
 		ds.url = val
 	case "driver":
 		if !isSecret {
-			ds.driver = sanitizeField(val)
+			ds.driver = sanitizeStructuralField(val)
 		}
 	case "username":
-		if !isSecret || containsOnlyNonSecretTemplate(val) {
+		if !isSecret {
 			ds.username = safeUsername(val)
 		}
 	case "jndi_name":
 		if !isSecret {
-			ds.jndiName = sanitizeField(val)
+			ds.jndiName = safeJNDIName(val)
 		}
 	case "name":
 		if !isSecret {
-			ds.datasourceName = sanitizeField(val)
+			ds.datasourceName = sanitizeStructuralField(val)
 		}
 	}
 }
@@ -162,7 +164,7 @@ func applyJavaNamingProperty(jndi *jndiGroup, lk, val string, line int, isSecret
 	switch lk {
 	case "java.naming.factory.initial":
 		if !isSecret {
-			jndi.factory = sanitizeField(val)
+			jndi.factory = sanitizeStructuralField(val)
 		}
 	case "java.naming.provider.url":
 		if !isSecret {
@@ -214,7 +216,7 @@ func appendPropertyJNDIRecord(records []variableRecord, jndi *jndiGroup, sourceF
 		line:         jndi.firstLine,
 		configKind:   ConfigKindJNDIResource,
 		sourceFormat: sourceFormat,
-		jndiName:     firstNonEmpty(jndi.jndiName, parts.host, "default"),
+		jndiName:     firstNonEmpty(safeJNDIName(jndi.jndiName), parts.host, "default"),
 		resourceType: jndi.resourceType,
 		factory:      jndi.factory,
 		host:         parts.host,
@@ -222,13 +224,6 @@ func appendPropertyJNDIRecord(records []variableRecord, jndi *jndiGroup, sourceF
 		schema:       parts.schema,
 		username:     jndi.username,
 	})
-}
-
-func containsOnlyNonSecretTemplate(val string) bool {
-	if strings.Contains(val, "__ESHU_REF_") || strings.Contains(val, "__ESHU_REDACTED__") {
-		return false
-	}
-	return !hasSecretToken(val)
 }
 
 func classifyDatasourceProperty(key string) (group, field string, ok bool) {

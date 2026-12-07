@@ -398,6 +398,6 @@ database.url=jdbc:sqlserver://mssql.prod:1433;databaseName=ledger;password=MSSQL
 		}
 	}
 	if !sawOracle || !sawMSSQL || !sawPlaceholder {
-		t.Fatalf("missing expected rows (oracle=%v mssql=%v placeholder=%v): %v", sawOracle, sawMSSQL, sawPlaceholder, pjRows)
+		t.Fatalf("missing expected rows (oracle=%v mssql=%v tmpl=%v): %v", sawOracle, sawMSSQL, sawPlaceholder, pjRows)
 	}
 }

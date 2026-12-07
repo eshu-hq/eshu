@@ -14,4 +14,4 @@
   `secret_reference` rows are returned unfiltered unless the caller passes an
   explicit `provider` filter.
 - Deterministic keyset order `(repo_id, relative_path, start_line, entity_id)`
-  with `LIMIT limit + 1` pagination (`DefaultLimit = 50`, `MaxLimit = 200`).
+  fetching `limit + 1` rows (`DefaultLimit` = 50, `MaxLimit` = 200).

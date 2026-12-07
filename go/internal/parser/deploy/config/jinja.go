@@ -9,8 +9,9 @@ import (
 )
 
 var (
-	jinjaLookupRE = regexp.MustCompile(`(?s)\blookup\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]`)
-	cleanIdentRE  = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+	jinjaLookupRE  = regexp.MustCompile(`(?s)\blookup\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]`)
+	cleanIdentRE   = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+	jinjaEqSpaceRE = regexp.MustCompile(`\s*=\s*`)
 )
 
 type j2InlineRef struct {
@@ -35,7 +36,12 @@ func preprocessJinja(src []byte) ([]byte, []j2InlineRef) {
 		if i+1 < len(text) && text[i] == '{' {
 			switch text[i+1] {
 			case '#':
-				end := findClosingTag(text, i+2, "#}")
+				var end int
+				if rel := strings.Index(text[i+2:], "#}"); rel >= 0 {
+					end = i + 2 + rel + 2
+				} else {
+					end = len(text)
+				}
 				segment := text[i:end]
 				out.WriteString(preserveNewlinesSpaces(segment))
 				line += strings.Count(segment, "\n")
@@ -180,7 +186,7 @@ func extractLookupRefs(line int, expr string) []j2InlineRef {
 		arg := strings.TrimSpace(m[2])
 		switch {
 		case strings.Contains(plugin, "hashi_vault") || strings.Contains(plugin, "vault"):
-			target := extractVaultLookupPath(arg)
+			target := extractLookupTarget(arg, "secret")
 			if target != "" {
 				out = append(out, j2InlineRef{
 					line:     line,
@@ -190,8 +196,7 @@ func extractLookupRefs(line int, expr string) []j2InlineRef {
 				})
 			}
 		case strings.Contains(plugin, "ssm"):
-			target, _, _ := strings.Cut(arg, ",")
-			target = strings.TrimSpace(target)
+			target := extractLookupTarget(arg, "name")
 			if target != "" {
 				out = append(out, j2InlineRef{
 					line:     line,
@@ -201,7 +206,7 @@ func extractLookupRefs(line int, expr string) []j2InlineRef {
 				})
 			}
 		case plugin == "env" || plugin == "ansible.builtin.env":
-			name := strings.TrimSpace(arg)
+			name := extractLookupTarget(arg)
 			if name != "" {
 				out = append(out, j2InlineRef{
 					line:     line,
@@ -215,18 +220,47 @@ func extractLookupRefs(line int, expr string) []j2InlineRef {
 	return out
 }
 
-func extractVaultLookupPath(arg string) string {
-	// Strip token= or password= arguments if passed inside lookup string
-	for _, field := range strings.Fields(arg) {
+func extractLookupTarget(arg string, keyAliases ...string) string {
+	normalized := jinjaEqSpaceRE.ReplaceAllString(strings.TrimSpace(arg), "=")
+	if normalized == "" {
+		return ""
+	}
+	fields := strings.FieldsFunc(normalized, func(r rune) bool {
+		return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == ','
+	})
+	for _, field := range fields {
 		k, v, hasEq := strings.Cut(field, "=")
-		if hasEq && strings.EqualFold(k, "secret") {
-			return strings.ReplaceAll(v, ":", "#")
+		if !hasEq {
+			continue
+		}
+		k = strings.Trim(k, "\"'")
+		for _, alias := range keyAliases {
+			if strings.EqualFold(k, alias) {
+				val := strings.Trim(v, "\"'")
+				if alias == "secret" {
+					val = strings.ReplaceAll(val, ":", "#")
+				}
+				return sanitizeLookupPath(val)
+			}
 		}
 	}
-	if !strings.Contains(arg, "token=") && !strings.Contains(arg, "password=") {
-		return sanitizeField(arg)
+	for _, field := range fields {
+		if strings.Contains(field, "=") {
+			continue
+		}
+		val := strings.Trim(field, "\"'")
+		if val != "" {
+			return sanitizeLookupPath(val)
+		}
 	}
 	return ""
+}
+
+func sanitizeLookupPath(val string) string {
+	if val == "" || strings.Contains(val, "=") || strings.Contains(val, "@") {
+		return ""
+	}
+	return sanitizeField(val)
 }
 
 func sanitizeMarkerToken(val string) string {

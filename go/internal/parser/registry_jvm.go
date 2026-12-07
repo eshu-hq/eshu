@@ -129,8 +129,10 @@ func deployConfigPathDispatch() PathDispatch {
 			"WEB-INF/**/*.properties",
 			"META-INF/**/*.properties",
 			"*.xml.j2",
+			"*.xml.jinja",
 			"*.xml.jinja2",
 			"*.properties.j2",
+			"*.properties.jinja",
 			"*.properties.jinja2",
 		},
 		ParserKey: "deploy_config",
@@ -159,6 +161,7 @@ func isDeployConfigPath(rawPath string) bool {
 		return false
 	}
 	if strings.HasSuffix(base, ".xml.j2") || strings.HasSuffix(base, ".properties.j2") ||
+		strings.HasSuffix(base, ".xml.jinja") || strings.HasSuffix(base, ".properties.jinja") ||
 		strings.HasSuffix(base, ".xml.jinja2") || strings.HasSuffix(base, ".properties.jinja2") {
 		return true
 	}

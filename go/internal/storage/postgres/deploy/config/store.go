@@ -141,7 +141,11 @@ func (s *Store) List(ctx context.Context, filter Filter) (Page, error) {
 		_ = rawSourceCache
 		// Always clear SourceCache in Go in addition to selecting '' AS source_cache.
 		item.SourceCache = ""
-		item.Metadata = decodeSafeMetadata(rawMeta)
+		meta, err := decodeSafeMetadata(rawMeta)
+		if err != nil {
+			return Page{}, fmt.Errorf("decode deployment config metadata for %s: %w", item.EntityID, err)
+		}
+		item.Metadata = meta
 		if ck, ok := item.Metadata["config_kind"].(string); ok {
 			item.ConfigKind = ck
 		}
@@ -206,9 +210,14 @@ WHERE entity_type = 'Variable'
   AND metadata->>'config_kind' IN ('datasource', 'jndi_resource', 'servlet_declaration', 'secret_reference')`)
 
 	if !filter.AllowAllRepos {
-		b.WriteString("\n  AND repo_id = ANY(")
-		b.WriteString(nextArg(filter.RepoIDs))
-		b.WriteString("::text[])")
+		if len(filter.RepoIDs) == 1 {
+			b.WriteString("\n  AND repo_id = ")
+			b.WriteString(nextArg(filter.RepoIDs[0]))
+		} else {
+			b.WriteString("\n  AND repo_id = ANY(")
+			b.WriteString(nextArg(filter.RepoIDs))
+			b.WriteString("::text[])")
+		}
 	}
 	if filter.ConfigKind != "" {
 		b.WriteString("\n  AND metadata->>'config_kind' = ")
@@ -244,10 +253,12 @@ WHERE entity_type = 'Variable'
 	return b.String(), args
 }
 
-func decodeSafeMetadata(raw []byte) map[string]any {
+func decodeSafeMetadata(raw []byte) (map[string]any, error) {
 	out := make(map[string]any)
 	if len(raw) > 0 {
-		_ = json.Unmarshal(raw, &out)
+		if err := json.Unmarshal(raw, &out); err != nil {
+			return nil, fmt.Errorf("unmarshal metadata json: %w", err)
+		}
 	}
 	for k := range out {
 		if _, blocked := forbiddenMetadataKeys[strings.ToLower(k)]; blocked {
@@ -255,5 +266,5 @@ func decodeSafeMetadata(raw []byte) map[string]any {
 		}
 	}
 	out["source_cache_withheld"] = true
-	return out
+	return out, nil
 }

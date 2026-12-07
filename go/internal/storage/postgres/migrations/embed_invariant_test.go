@@ -533,7 +533,7 @@ import (
 // with ingestion_scopes(scope_id) ON DELETE CASCADE and generation-leading indexes for explicit PruneSupersededGenerations pruning (477 = 476 + 1).
 // 453 (#12308) adds content_entities_config_kind_partial_idx (478 = 477 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "2a646893e544e170a09002f846a3d8f788911170c31c6629ac2226866e2759f3"
+	goldenBootstrapDefinitionsDigest = "cc6ffb979b8c741bf2fc2dc619272fe06cf347630512afc3ee956493910f2967"
 	goldenBootstrapDefinitionsCount  = 478
 )
 

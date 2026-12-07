@@ -6,6 +6,7 @@ package config
 import (
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -52,7 +53,12 @@ func parseConnectionURL(raw string) urlParts {
 	}
 
 	masked, tokens := maskPlaceholders(rest)
-	// Strip semicolon query parameters used by SQL Server / Derby before url.Parse
+	var authOK bool
+	masked, authOK = stripAuthorityUserinfo(masked)
+	if !authOK {
+		return out
+	}
+	// Strip semicolon query parameters used by SQL Server / Derby after authority userinfo removal.
 	var semiParams string
 	if semiIdx := strings.IndexByte(masked, ';'); semiIdx >= 0 {
 		semiParams = masked[semiIdx+1:]
@@ -60,7 +66,7 @@ func parseConnectionURL(raw string) urlParts {
 	}
 
 	parsed, err := url.Parse(masked)
-	if err != nil {
+	if err != nil || parsed.User != nil {
 		return out
 	}
 	// Never read parsed.User (userinfo may contain user:pass); read host & port only.
@@ -97,9 +103,12 @@ func parseConnectionURL(raw string) urlParts {
 
 func parseOracleRest(out urlParts, rest string) urlParts {
 	masked, tokens := maskPlaceholders(rest)
-	// thin:@... or oci:@...
-	if idx := strings.IndexByte(masked, '@'); idx >= 0 {
+	// thin:@... or oci:@... — split on last '@' so '@' inside passwords cannot leak.
+	if idx := strings.LastIndexByte(masked, '@'); idx >= 0 {
 		target := masked[idx+1:]
+		if cutIdx := strings.IndexAny(target, "?#;"); cutIdx >= 0 {
+			target = target[:cutIdx]
+		}
 		if m := oracleAtSlashRE.FindStringSubmatch(target); len(m) == 4 {
 			out.host = cleanURLComponent(unmaskPlaceholders(m[1], tokens))
 			out.port = cleanURLComponent(unmaskPlaceholders(m[2], tokens))
@@ -118,11 +127,12 @@ func parseOracleRest(out urlParts, rest string) urlParts {
 
 func parseH2Rest(out urlParts, rest string) urlParts {
 	if strings.HasPrefix(strings.ToLower(rest), "mem:") || strings.HasPrefix(strings.ToLower(rest), "file:") {
-		name := rest[strings.IndexByte(rest, ':')+1:]
-		if semi, _, hasSemi := strings.Cut(name, ";"); hasSemi {
-			name = semi
+		masked, tokens := maskPlaceholders(rest)
+		name := masked[strings.IndexByte(masked, ':')+1:]
+		if cutIdx := strings.IndexAny(name, ";?#"); cutIdx >= 0 {
+			name = name[:cutIdx]
 		}
-		out.schema = cleanURLComponent(name)
+		out.schema = cleanURLComponent(unmaskPlaceholders(name, tokens))
 		return out
 	}
 	if idx := strings.Index(rest, "://"); idx >= 0 {
@@ -133,6 +143,69 @@ func parseH2Rest(out urlParts, rest string) urlParts {
 		return sub
 	}
 	return out
+}
+
+func stripAuthorityUserinfo(raw string) (string, bool) {
+	authStart := -1
+	if idx := strings.Index(raw, "://"); idx >= 0 {
+		authStart = idx + 3
+	} else if strings.HasPrefix(raw, "//") {
+		authStart = 2
+	}
+	if authStart < 0 || authStart >= len(raw) {
+		return raw, true
+	}
+
+	afterAuth := raw[authStart:]
+	scope := afterAuth
+	if qIdx := strings.IndexAny(afterAuth, "?#"); qIdx >= 0 {
+		beforeQ := afterAuth[:qIdx]
+		if strings.Contains(beforeQ, "@") || strings.ContainsAny(beforeQ, "/;") {
+			scope = beforeQ
+		} else if lastAt := strings.LastIndexByte(afterAuth, '@'); lastAt > qIdx {
+			// Check whether '?' was inside a password before '@host' (e.g. //u:p?1@host/db).
+			if strings.Contains(afterAuth[qIdx:lastAt], "=") {
+				scope = beforeQ
+			}
+		} else {
+			scope = beforeQ
+		}
+	}
+
+	if atIdx := strings.LastIndexByte(scope, '@'); atIdx >= 0 {
+		keepParamAt := false
+		if semiIdx := strings.IndexByte(scope[:atIdx], ';'); semiIdx >= 0 {
+			beforeSemi := scope[:semiIdx]
+			afterAt := afterAuth[atIdx+1:]
+			if isHostValidPort(beforeSemi) && strings.Contains(scope[semiIdx:atIdx], "=") && !strings.ContainsAny(afterAt, "/:") {
+				keepParamAt = true
+			}
+		}
+		if !keepParamAt {
+			raw = raw[:authStart] + afterAuth[atIdx+1:]
+		}
+	}
+
+	rem := raw[authStart:]
+	if endIdx := strings.IndexAny(rem, "/?#;"); endIdx >= 0 {
+		rem = rem[:endIdx]
+	}
+	if strings.Contains(rem, "@") {
+		return "", false
+	}
+	return raw, true
+}
+
+func isHostValidPort(hostPort string) bool {
+	if strings.Contains(hostPort, "/") {
+		return false
+	}
+	colon := strings.LastIndexByte(hostPort, ':')
+	if colon <= 0 || colon+1 >= len(hostPort) {
+		return false
+	}
+	p, err := strconv.Atoi(hostPort[colon+1:])
+	return err == nil && p >= 1 && p <= 65535
 }
 
 func maskPlaceholders(input string) (string, map[string]string) {
@@ -163,11 +236,13 @@ func placeholderKey(idx int) string {
 
 func cleanURLComponent(val string) string {
 	trimmed := strings.TrimSpace(val)
-	if trimmed == "" || strings.Contains(trimmed, "__ESHU_REF_") || strings.Contains(trimmed, "__ESHU_REDACTED__") {
+	if trimmed == "" || strings.Contains(trimmed, "@") ||
+		strings.Contains(trimmed, "__ESHU_REF_") || strings.Contains(trimmed, "__ESHU_REDACTED__") {
 		return ""
 	}
-	if isSecretKeyName(trimmed) {
+	clean := sanitizeStructuralField(trimmed)
+	if clean == "" || isSecretKeyName(clean) {
 		return ""
 	}
-	return sanitizeField(trimmed)
+	return clean
 }

@@ -91,7 +91,7 @@ Paths are matched case-insensitively:
 - `.mvn/extensions.xml` bind to `raw_text`.
 - `*.tfvars.json`, `*.tfvars` bind to `tfvars`.
 - `conf.d/*.ini`, `php-fpm.d/*.conf`, `apache/**/*.conf`, `apache2/**/*.conf`, `httpd/**/*.conf` bind to `php_config`.
-- `**/WEB-INF/web.xml`, `**/WEB-INF/web-*.xml`, `components.xml`, `pages.xml`, `context.xml`, `server.xml`, `application*.properties`, `hibernate.properties`, `jdbc.properties`, `database.properties`, `datasource.properties`, `seam.properties`, `catalina.properties`, `log4j*.properties`, `config/**/*.properties`, `conf/**/*.properties`, `src/main/resources/**/*.properties`, `WEB-INF/**/*.properties`, `META-INF/**/*.properties`, `*.xml.j2`, `*.xml.jinja2`, `*.properties.j2`, `*.properties.jinja2` bind to `deploy_config`.
+- `**/WEB-INF/web.xml`, `**/WEB-INF/web-*.xml`, `components.xml`, `pages.xml`, `context.xml`, `server.xml`, `application*.properties`, `hibernate.properties`, `jdbc.properties`, `database.properties`, `datasource.properties`, `seam.properties`, `catalina.properties`, `log4j*.properties`, `config/**/*.properties`, `conf/**/*.properties`, `src/main/resources/**/*.properties`, `WEB-INF/**/*.properties`, `META-INF/**/*.properties`, `*.xml.j2`, `*.xml.jinja`, `*.xml.jinja2`, `*.properties.j2`, `*.properties.jinja`, `*.properties.jinja2` bind to `deploy_config`.
 - `constraints.txt`, `constraints-*.txt`, `constraints_*.txt` bind to `python_requirements`.
 <!-- parser-admission-table:end -->
 

@@ -37,7 +37,9 @@ func TestDeployConfigPathAdmissionAndPrecedence(t *testing.T) {
 		"WEB-INF/local.properties",
 		"META-INF/persistence.properties",
 		"conf/server.xml.j2",
+		"conf/context.xml.jinja",
 		"templates/application.properties.j2",
+		"templates/application.properties.jinja",
 		"deploy/context.xml.jinja2",
 		"ansible/db.properties.jinja2",
 	}
@@ -67,10 +69,13 @@ func TestDeployConfigPathAdmissionAndPrecedence(t *testing.T) {
 		{"project/build.properties", "sbt_properties"},
 		{".mvn/extensions.xml", "raw_text"},
 		{"templates/config.cfg.j2", "raw_text"},
+		{"templates/config.cfg.jinja", "raw_text"},
 		{"nginx.j2", "raw_text"},
 		{"settings.xml.j2", "raw_text"},
+		{"settings.xml.jinja", "raw_text"},
 		{"settings.xml.jinja2", "raw_text"},
 		{"phpunit.xml.j2", "raw_text"},
+		{"phpunit.xml.jinja", "raw_text"},
 		{"phpunit.xml.jinja2", "raw_text"},
 	}
 

@@ -749,7 +749,7 @@ var migrationShippedChecksums = map[string]string{
 	"452_terraform_catalog_declarations.sql": "c74701f053c6a9c459e68da3149f9d8a9db72d25a78cf9fa0d74b9d171ce5fa1",
 	// #12308: concurrent partial B-tree index on content_entities for deployment
 	// configuration entities (renumbered 451 -> 452 -> 453 at rebase: #12313 owns 451, #12225 owns 452).
-	"453_content_entities_config_kind_partial_idx.sql": "fe3e17052d7c6c72b667c1bb5a56430cc36fe6a9af237cbe619bf829e4cd5f72",
+	"453_content_entities_config_kind_partial_idx.sql": "d38002c41230732f41d74e8de8b4627da5e31b06ad011f2fb35628755667d753",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition
