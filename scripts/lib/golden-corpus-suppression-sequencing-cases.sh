@@ -446,16 +446,23 @@ suppression_seq_run_case "worst-observation-276s" "2 92 92 92" "any" "pass" ||
 # 64.2s + ignored_expiry 126.5s + ignored 128.4s = 319.1s post-arm against
 # the 300s window, so the hidden assert lands past expiry and must die
 # there: red at 300s, green once the window widens past 319.1s with
-# headroom. All three post-arm drains stall, so any stall line satisfies
-# the diagnostic check.
+# headroom. The case models 320s (observed drains rounded up to whole
+# seconds: 65+127+128), i.e. +0.9s conservative vs the observed 319.1s.
+# All three post-arm drains stall, so any stall line satisfies the
+# diagnostic check.
 suppression_seq_run_case "worst-observation-319s" "2 65 127 128" "any" "pass" ||
 	fail "#10834 sequencing: 319s stall must pass under a 400s window"
 
-# Case 6: beyond the ceiling. A 400s ignored drain consumes the 400s window
-# (404s elapsed from arm; the 300s ceiling per #10473 becomes 400s per
-# #10834), so the proof must die exactly at the hidden assert with the
-# ignored-drain stall diagnostic — an honest red, not a silent wrong answer.
-suppression_seq_run_case "beyond-ceiling-400s" "2 2 2 400" "ignored" "red-hidden" ||
-	fail "#10834 sequencing: 400s stall must red honestly at hidden"
+# Case 6: beyond the ceiling. True elapsed from A's arm to the hidden
+# assert is E = malformed + max(ignored_expiry, 20) + ignored: the B leg
+# waits out any remainder of B's live 20s window
+# (golden-corpus-vulnerability-suppression.sh:464), so a fast 2s expiry
+# drain still costs 20s. "2 2 2 379" gives E = 2 + max(2, 20) + 379 =
+# 401, one second past the 400s window (the 300s ceiling per #10473
+# becomes 400s per #10834), so the proof must die exactly at the hidden
+# assert with the ignored-drain stall diagnostic — an honest red, not a
+# silent wrong answer.
+suppression_seq_run_case "beyond-ceiling-400s" "2 2 2 379" "ignored" "red-hidden" ||
+	fail "#10834 sequencing: 401s elapsed must red honestly at hidden"
 
 suppression_sequencing_cases_completed=1
