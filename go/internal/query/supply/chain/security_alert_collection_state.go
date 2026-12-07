@@ -144,37 +144,62 @@ type securityAlertCollectorConfig struct {
 // instances' configurations. A configuration the collector itself would reject
 // (bad JSON, missing scope_id) contributes no target, because that collector
 // cannot collect it either.
+//
+// A component-hosted security_alert instance stores an
+// eshu.component.instance.v1 activation document, not raw {"targets":[...]}
+// (coordinator/component/activation/config.go): the targets block unwraps
+// from component_config, and a registry-planned activation with no block is
+// recognized by its host claim. Both shapes decode here, so a configured
+// satellite never reads as collector_not_configured.
 func decodeSecurityAlertTargets(configs []string) []securityAlertTargetConfig {
 	out := make([]securityAlertTargetConfig, 0, len(configs))
 	for _, raw := range configs {
-		var decoded securityAlertCollectorConfig
-		if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
-			continue
-		}
-		for _, target := range decoded.Targets {
-			target.ScopeID = strings.TrimSpace(target.ScopeID)
-			if target.ScopeID == "" || shard.HasMarker(target.ScopeID) {
-				// The collector refuses a scope_id with the reserved shard
-				// marker (#9019), so it collects nothing for it.
-				continue
-			}
-			target.Scope = strings.TrimSpace(target.Scope)
-			if target.Scope == "" {
-				target.Scope = "repository"
-			}
-			target.Repository = normalizeSecurityAlertRepository(target.Repository)
-			target.Organization = shard.NormalizeOrganization(target.Organization)
-			allowed := make([]string, 0, len(target.AllowedRepositories))
-			for _, repo := range target.AllowedRepositories {
-				if normalized := normalizeSecurityAlertRepository(repo); normalized != "" {
-					allowed = append(allowed, normalized)
-				}
-			}
-			target.AllowedRepositories = allowed
-			out = append(out, expandSecurityAlertOrgTarget(target)...)
-		}
+		out = append(out, decodeSecurityAlertConfigTargets(raw)...)
 	}
 	return out
+}
+
+// decodeSecurityAlertConfigTargets decodes one stored configuration: the
+// legacy raw {"targets":[...]} document, or a component-instance envelope
+// (targets from component_config, scope from the host claim).
+func decodeSecurityAlertConfigTargets(raw string) []securityAlertTargetConfig {
+	var out []securityAlertTargetConfig
+	var legacy securityAlertCollectorConfig
+	if err := json.Unmarshal([]byte(raw), &legacy); err == nil {
+		for _, target := range legacy.Targets {
+			if normalized, ok := normalizeSecurityAlertTarget(target); ok {
+				out = append(out, expandSecurityAlertOrgTarget(normalized)...)
+			}
+		}
+	}
+	if envelope, ok := parseSecurityAlertComponentEnvelope(raw); ok {
+		out = append(out, envelope.targets()...)
+	}
+	return out
+}
+
+// normalizeSecurityAlertTarget trims and normalizes one target. It reports
+// false for a target the collector itself would refuse (missing scope_id or
+// the reserved shard marker (#9019)), which collects nothing.
+func normalizeSecurityAlertTarget(target securityAlertTargetConfig) (securityAlertTargetConfig, bool) {
+	target.ScopeID = strings.TrimSpace(target.ScopeID)
+	if target.ScopeID == "" || shard.HasMarker(target.ScopeID) {
+		return securityAlertTargetConfig{}, false
+	}
+	target.Scope = strings.TrimSpace(target.Scope)
+	if target.Scope == "" {
+		target.Scope = "repository"
+	}
+	target.Repository = normalizeSecurityAlertRepository(target.Repository)
+	target.Organization = shard.NormalizeOrganization(target.Organization)
+	allowed := make([]string, 0, len(target.AllowedRepositories))
+	for _, repo := range target.AllowedRepositories {
+		if normalized := normalizeSecurityAlertRepository(repo); normalized != "" {
+			allowed = append(allowed, normalized)
+		}
+	}
+	target.AllowedRepositories = allowed
+	return target, true
 }
 
 // expandSecurityAlertOrgTarget returns the scopes an org target is collected
