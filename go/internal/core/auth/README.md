@@ -54,8 +54,12 @@ It lives outside `internal/query` because
   `/api/v0/auth/setup/*`) answer 500, the same as `cmd/core-api` on main.
 - Unset DEK: `BuildWiring` succeeds with a nil keyring (eshu#11713) and
   logs `auth.provider_config.keyring_unconfigured`, so every mode starts.
-  Provider-config secret writes, TOTP enrollment, and setup-credential
-  verification fail closed at request time until a DEK is configured.
+  Provider-config secret writes, TOTP enrollment, TOTP login verification,
+  and setup-credential verification fail closed at request time until a DEK
+  is configured. A TOTP login attempt without a DEK fails closed as a wrong
+  code (counting toward lockout) and logs one
+  `local identity totp verification skipped; totp secret keyring not
+  configured` warning per attempt; recovery-code login is unaffected.
   DB-backed OIDC/GitHub/SAML provider login cannot resolve sealed provider
   secrets without the DEK and is disabled (one
   `auth.<family>.db_providers.keyring_unconfigured` warning per wired login

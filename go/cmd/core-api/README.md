@@ -55,9 +55,10 @@ listen address):
   config files, and the SAML providers JSON, all read inside
   `go/internal/core/auth` through the injected getenv
 - `ESHU_AUTH_SECRET_ENC_KEY(_FILE)` (DEK; unset starts every mode with a
-  nil keyring — provider-config secret writes, TOTP enrollment,
-  setup-credential verification, and DB-backed OIDC/GitHub/SAML provider
-  login (env-file providers are unaffected) fail closed at request time —
+  nil keyring — provider-config secret writes, TOTP enrollment, TOTP login
+  verification, setup-credential verification, and DB-backed
+  OIDC/GitHub/SAML provider login (env-file providers are unaffected) fail
+  closed at request time —
   while a malformed DEK fails startup with `configure provider secret
   keyring` in every mode, never silently unencrypted; `generated` mode with
   no existing identity still requires a DEK at seed time so the generated

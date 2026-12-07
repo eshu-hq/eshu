@@ -409,7 +409,7 @@ func (a *corePostgresLocalIdentityAdapter) ConfirmLocalIdentityTOTPEnrollment(
 }
 
 // setCoreTOTPSecretKeyring wires the DEK the store uses to seal and open
-// TOTP secrets. A nil keyring leaves TOTP enrollment failing closed.
+// TOTP secrets. A nil keyring leaves TOTP enrollment and login-time verification failing closed.
 func (a *corePostgresLocalIdentityAdapter) setCoreTOTPSecretKeyring(k *secretcrypto.Keyring) {
 	if a == nil || a.store == nil {
 		return
