@@ -185,7 +185,9 @@ func TestBuildAuthWiringNoDatabaseFailsClosed(t *testing.T) {
 
 // TestBuildAuthWiringUnsetDEKBuildsDegradedWiring pins the degraded startup
 // contract core-api has (#12273): an unset DEK builds nil-keyring wiring
-// with no error, and secret-backed writes fail closed at request time.
+// with no error. It asserts build tolerance, not the request-time
+// fail-closed path: nil-keyring request-time fail-closed paths are pinned
+// core-side by go/internal/core/auth nil_keyring_test.go, not here.
 // A malformed DEK is still a startup error, never silently unencrypted
 // wiring.
 func TestBuildAuthWiringUnsetDEKBuildsDegradedWiring(t *testing.T) {
