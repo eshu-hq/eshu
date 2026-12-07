@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Eliminates repeated 51-arm multi-table scans in `GenerationRetentionStore.countRows`
+Eliminates repeated 48-arm multi-table scans in `GenerationRetentionStore.countRows`
 (#11937) by caching per-generation counts of closed-mutator generation-owned
 tables in `generation_retention_row_count_cache` (migration 402), while querying
 volatile externally-mutated tables live in a compact `VolatileQuery` so every
@@ -16,7 +16,7 @@ call preserves exact `EXCEPT ALL = 0/0` parity with the full oracle
   `generationRetentionRowCountsQuery` string at initialization:
   1. `OwnedQuery` (25 closed-mutator cacheable tables) + `SchemaVersion`
      (deterministic positive `int64 >= 2` fingerprint of `OwnedQuery`),
-  2. `VolatileQuery` (21 externally-mutated live-queried tables, never cached),
+  2. `VolatileQuery` (18 externally-mutated live-queried tables, never cached),
   3. `DoomedFilesQuery` (3 file-content tables),
   4. `DoomedEntitiesQuery` (2 entity-content tables).
   Derivation fails closed on merged/malformed `UNION ALL` arms, duplicate table

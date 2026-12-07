@@ -102,12 +102,6 @@ func TestGenerationRetentionRowCountsAreGenerationAware(t *testing.T) {
 		"LEFT JOIN workload_materialization_reopen_fingerprints AS fp\n  ON fp.work_item_id = work.work_item_id",
 		"SELECT candidate.generation_id, 'service_catalog_correlation_reopen_fingerprints'",
 		"LEFT JOIN service_catalog_correlation_reopen_fingerprints AS fp\n  ON fp.work_item_id = work.work_item_id",
-		// #12225: Terraform provider and module declaration catalog arms
-		// (migration 452), generation-keyed on their *_generation_idx indexes.
-		"SELECT candidate.generation_id, 'terraform_provider_declarations'",
-		"LEFT JOIN terraform_provider_declarations AS row\n  ON row.generation_id = candidate.generation_id",
-		"SELECT candidate.generation_id, 'terraform_module_declarations'",
-		"LEFT JOIN terraform_module_declarations AS row\n  ON row.generation_id = candidate.generation_id",
 	} {
 		if !strings.Contains(generationRetentionRowCountsQuery, want) {
 			t.Fatalf("row-count query missing %q:\n%s", want, generationRetentionRowCountsQuery)
@@ -141,11 +135,14 @@ func TestGenerationRetentionStorePrunesEligibleGenerationBatch(t *testing.T) {
 			fakeResult{},           // retention event insert
 			fakeRowsAffected{n: 2}, // shared_projection_intents delete
 			fakeRowsAffected{n: 0}, // shared_projection_unroutable_intents delete
+			fakeRowsAffected{n: 7}, // terraform_provider_declarations delete
+			fakeRowsAffected{n: 5}, // terraform_module_declarations delete
 			fakeRowsAffected{n: 0}, // content_file_references prune
 			fakeResult{},           // infra inventory repository locks
 			fakeRowsAffected{n: 0}, // content_entities prune
 			fakeRowsAffected{n: 0}, // infra_resource_entities orphan delete
 			fakeRowsAffected{n: 0}, // content_files prune
+			fakeResult{},           // fact_work_items pre-delete lock
 			fakeRowsAffected{n: 1}, // scope_generations delete cascades owned rows
 		},
 	}
@@ -181,8 +178,47 @@ func TestGenerationRetentionStorePrunesEligibleGenerationBatch(t *testing.T) {
 	// its orphaned rows right after it, in the same transaction.
 	// 10 since #8261: the pruned generations' work rows are locked in
 	// work_item_id COLLATE "C" order before the scope_generations delete.
-	if len(database.execs) != 10 {
-		t.Fatalf("exec count = %d, want 10", len(database.execs))
+	// 12 since #12225: explicit indexed deletes for
+	// terraform_provider_declarations and terraform_module_declarations.
+	if len(database.execs) != 12 {
+		t.Fatalf("exec count = %d, want 12", len(database.execs))
+	}
+	if got, want := result.RowsPruned["terraform_provider_declarations"], int64(7); got != want {
+		t.Fatalf("terraform_provider_declarations pruned = %d, want %d", got, want)
+	}
+	if got, want := result.RowsPruned["terraform_module_declarations"], int64(5); got != want {
+		t.Fatalf("terraform_module_declarations pruned = %d, want %d", got, want)
+	}
+	providerDeleteAt, moduleDeleteAt, workLockAt, generationsDeleteAt := -1, -1, -1, -1
+	for i, call := range database.execs {
+		switch {
+		case strings.Contains(call.query, "DELETE FROM terraform_provider_declarations"):
+			providerDeleteAt = i
+			if !strings.Contains(call.query, "WHERE generation_id = ANY($1::text[])") {
+				t.Fatalf("provider delete missing generation_id ANY predicate:\n%s", call.query)
+			}
+		case strings.Contains(call.query, "DELETE FROM terraform_module_declarations"):
+			moduleDeleteAt = i
+			if !strings.Contains(call.query, "WHERE generation_id = ANY($1::text[])") {
+				t.Fatalf("module delete missing generation_id ANY predicate:\n%s", call.query)
+			}
+		case call.query == lockPrunedGenerationWorkItemsQuery:
+			workLockAt = i
+		case strings.Contains(call.query, "DELETE FROM scope_generations"):
+			generationsDeleteAt = i
+		}
+	}
+	if providerDeleteAt < 0 || moduleDeleteAt < 0 || workLockAt < 0 || generationsDeleteAt < 0 {
+		t.Fatalf("missing expected deletes/locks: provider=%d module=%d workLock=%d generations=%d",
+			providerDeleteAt, moduleDeleteAt, workLockAt, generationsDeleteAt)
+	}
+	if providerDeleteAt >= workLockAt || providerDeleteAt >= generationsDeleteAt {
+		t.Fatalf("terraform_provider_declarations delete at %d, want before work lock (%d) and scope_generations (%d)",
+			providerDeleteAt, workLockAt, generationsDeleteAt)
+	}
+	if moduleDeleteAt >= workLockAt || moduleDeleteAt >= generationsDeleteAt {
+		t.Fatalf("terraform_module_declarations delete at %d, want before work lock (%d) and scope_generations (%d)",
+			moduleDeleteAt, workLockAt, generationsDeleteAt)
 	}
 	pruneAt := -1
 	for i, call := range database.execs {
@@ -304,11 +340,14 @@ func TestGenerationRetentionStoreRowLimitSkipDoesNotBlockLaterCandidate(t *testi
 			fakeResult{},           // retention event insert for generation-small
 			fakeRowsAffected{n: 0}, // shared_projection_intents delete
 			fakeRowsAffected{n: 0}, // shared_projection_unroutable_intents delete
+			fakeRowsAffected{n: 0}, // terraform_provider_declarations delete
+			fakeRowsAffected{n: 0}, // terraform_module_declarations delete
 			fakeRowsAffected{n: 0}, // content_file_references prune
 			fakeResult{},           // infra inventory repository locks
 			fakeRowsAffected{n: 0}, // content_entities prune
 			fakeRowsAffected{n: 0}, // infra_resource_entities orphan delete
 			fakeRowsAffected{n: 0}, // content_files prune
+			fakeResult{},           // fact_work_items pre-delete lock
 			fakeRowsAffected{n: 1}, // scope_generations delete
 		},
 	}
@@ -346,8 +385,10 @@ func TestGenerationRetentionStoreRowLimitSkipDoesNotBlockLaterCandidate(t *testi
 	// its orphaned rows right after it, in the same transaction.
 	// 10 since #8261: the pruned generations' work rows are locked in
 	// work_item_id COLLATE "C" order before the scope_generations delete.
-	if len(database.execs) != 10 {
-		t.Fatalf("exec count = %d, want 10", len(database.execs))
+	// 12 since #12225: explicit indexed deletes for
+	// terraform_provider_declarations and terraform_module_declarations.
+	if len(database.execs) != 12 {
+		t.Fatalf("exec count = %d, want 12", len(database.execs))
 	}
 	pruneAt := -1
 	for i, call := range database.execs {

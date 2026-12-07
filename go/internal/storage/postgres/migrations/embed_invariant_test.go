@@ -530,9 +530,9 @@ import (
 // dns_record_materialization and drop v2 concurrently (475 = 473 + 2).
 // 451 (#12313) adds supply_chain_impact_winners_repo_severity_priority_idx (476 = 475 + 1).
 // 452 (#12225) adds terraform_provider_declarations and terraform_module_declarations
-// with scope_generations(generation_id) ON DELETE CASCADE and generation indexes (477 = 476 + 1).
+// with ingestion_scopes(scope_id) ON DELETE CASCADE and generation-leading indexes for explicit PruneSupersededGenerations pruning (477 = 476 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "40d5eabc76f9fa75927bed9919addbca404d2fb5ce6975ca76a2fe52dffc889d"
+	goldenBootstrapDefinitionsDigest = "495606f5db85631417f9203381295f0af4f8887d89c963cd0c5cc4dcd95cb395"
 	goldenBootstrapDefinitionsCount  = 477
 )
 

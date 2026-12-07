@@ -45,7 +45,7 @@ func TestGenerationRetentionLocksWorkRowsInWorkItemOrderBeforeDelete(t *testing.
 			{"generation-a", "fact_records", int64(3)},
 			{"generation-b", "fact_records", int64(4)},
 		},
-		execResults: generationRetentionExecResults(2, 0, 0, 0, 0, 0, 0, 2),
+		execResults: generationRetentionExecResults(2, 0, 0, 0, 0, 0, 0, 0, 0, 2),
 		factKeyRows: factKeyTestRows,
 	}
 	store := NewGenerationRetentionStore(database)

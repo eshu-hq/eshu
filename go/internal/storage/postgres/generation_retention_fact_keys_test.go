@@ -72,7 +72,7 @@ func TestGenerationRetentionDeletesFactKeysBeforeGenerations(t *testing.T) {
 			{"generation-b", "fact_records", int64(4)},
 			{"generation-a", "package_manifest_consumption_keys", int64(4)},
 		},
-		execResults: generationRetentionExecResults(2, 0, 0, 0, 0, 0, 0, 2),
+		execResults: generationRetentionExecResults(2, 0, 0, 0, 0, 0, 0, 0, 0, 2),
 		factKeyRows: factKeyTestRows,
 	}
 	store := NewGenerationRetentionStore(database)
@@ -172,7 +172,7 @@ func TestGenerationRetentionChunkDeletesPageFactKeysFirst(t *testing.T) {
 		chunkPageScripts: [][][]any{page, {}},
 		execResults: append(
 			[]sql.Result{fakeRowsAffected{n: 100}},
-			generationRetentionExecResults(1, 0, 0, 0, 0, 0, 0, 1)...,
+			generationRetentionExecResults(1, 0, 0, 0, 0, 0, 0, 0, 0, 1)...,
 		),
 		factKeyRows: factKeyTestRows,
 	}

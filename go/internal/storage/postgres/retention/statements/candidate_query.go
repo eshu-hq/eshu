@@ -337,3 +337,27 @@ WHERE ctid = ANY(ARRAY(
     LIMIT $2
 ))
 `
+
+// DeleteTerraformProviderDeclarationsForGenerations explicitly deletes
+// terraform_provider_declarations rows for pruned generations using
+// terraform_provider_declarations_generation_idx (#12225). The table omits a
+// scope_generations FK to avoid cascade lock amplification during retention
+// while keeping ingestion_scopes CASCADE for repository retirement.
+//
+// $1 array of generation ids.
+const DeleteTerraformProviderDeclarationsForGenerations = `
+DELETE FROM terraform_provider_declarations
+WHERE generation_id = ANY($1::text[])
+`
+
+// DeleteTerraformModuleDeclarationsForGenerations explicitly deletes
+// terraform_module_declarations rows for pruned generations using
+// terraform_module_declarations_generation_idx (#12225). The table omits a
+// scope_generations FK to avoid cascade lock amplification during retention
+// while keeping ingestion_scopes CASCADE for repository retirement.
+//
+// $1 array of generation ids.
+const DeleteTerraformModuleDeclarationsForGenerations = `
+DELETE FROM terraform_module_declarations
+WHERE generation_id = ANY($1::text[])
+`

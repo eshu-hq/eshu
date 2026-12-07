@@ -7,9 +7,9 @@
 // Writer replaces one (scope_id, generation_id) slice of
 // terraform_provider_declarations and terraform_module_declarations atomically
 // inside a single transaction so reducer replays are idempotent. Both tables
-// reference ingestion_scopes(scope_id) and scope_generations(generation_id)
-// ON DELETE CASCADE with generation-leading indexes so callers must target an
-// existing scope generation and generation pruning cascades without seq scans.
+// reference ingestion_scopes(scope_id) ON DELETE CASCADE (for scope retirement)
+// and carry generation-leading indexes so PruneSupersededGenerations explicitly
+// deletes superseded-generation rows without sequential scans.
 //
 // Reader serves bounded, deterministically ordered, keyset-paginated active
 // generation reads (joining ingestion_scopes and scope_generations with

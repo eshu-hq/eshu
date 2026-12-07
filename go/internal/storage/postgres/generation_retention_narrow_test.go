@@ -221,7 +221,7 @@ func TestGenerationRetentionEventsStampAtInsertTime(t *testing.T) {
 		countRows: [][]any{
 			{"generation-old", "fact_records", int64(3)},
 		},
-		execResults: generationRetentionExecResults(1, 0, 0, 0, 0, 0, 0, 1),
+		execResults: generationRetentionExecResults(1, 0, 0, 0, 0, 0, 0, 0, 0, 1),
 	}
 	store := NewGenerationRetentionStore(database)
 	calls := 0

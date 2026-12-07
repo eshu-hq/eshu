@@ -31,29 +31,3 @@ LEFT JOIN argocd_manifest_scope_index AS row
   ON row.generation_id = candidate.generation_id
 GROUP BY candidate.generation_id
 `
-
-// generationRetentionRowCountsTerraformProvidersArm counts
-// terraform_provider_declarations (#12225, migration 452). Its generation_id
-// foreign key cascades from scope_generations on generation_id alone, so the
-// arm probes terraform_provider_declarations_generation_idx directly.
-const generationRetentionRowCountsTerraformProvidersArm = `
-UNION ALL
-SELECT candidate.generation_id, 'terraform_provider_declarations' AS table_name, COUNT(row.generation_id) AS row_count
-FROM generation_retention_row_counts AS candidate
-LEFT JOIN terraform_provider_declarations AS row
-  ON row.generation_id = candidate.generation_id
-GROUP BY candidate.generation_id
-`
-
-// generationRetentionRowCountsTerraformModulesArm counts
-// terraform_module_declarations (#12225, migration 452). Its generation_id
-// foreign key cascades from scope_generations on generation_id alone, so the
-// arm probes terraform_module_declarations_generation_idx directly.
-const generationRetentionRowCountsTerraformModulesArm = `
-UNION ALL
-SELECT candidate.generation_id, 'terraform_module_declarations' AS table_name, COUNT(row.generation_id) AS row_count
-FROM generation_retention_row_counts AS candidate
-LEFT JOIN terraform_module_declarations AS row
-  ON row.generation_id = candidate.generation_id
-GROUP BY candidate.generation_id
-`

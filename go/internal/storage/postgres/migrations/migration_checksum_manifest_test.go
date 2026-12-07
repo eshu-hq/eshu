@@ -746,7 +746,7 @@ var migrationShippedChecksums = map[string]string{
 	"451_supply_chain_impact_winners_repo_severity_priority_idx.sql": "086539ff64a8d2520c8845a90b7aa5d30551775d49711f9726e4acc206dcf6e7",
 	// Migration 452 (#12225) adds terraform_provider_declarations and
 	// terraform_module_declarations.
-	"452_terraform_catalog_declarations.sql": "6e075d576b38780f3579282b45905f393014678ee1d11989c94682ffce52f11c",
+	"452_terraform_catalog_declarations.sql": "c74701f053c6a9c459e68da3149f9d8a9db72d25a78cf9fa0d74b9d171ce5fa1",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

@@ -70,10 +70,6 @@ SELECT candidate.generation_id, 'deferred_maintenance_reopen_owed' AS table_name
 UNION ALL
 SELECT candidate.generation_id, 'argocd_manifest_scope_index' AS table_name, 0::bigint AS row_count FROM generation_retention_row_counts AS candidate
 UNION ALL
-SELECT candidate.generation_id, 'terraform_provider_declarations' AS table_name, 0::bigint AS row_count FROM generation_retention_row_counts AS candidate
-UNION ALL
-SELECT candidate.generation_id, 'terraform_module_declarations' AS table_name, 0::bigint AS row_count FROM generation_retention_row_counts AS candidate
-UNION ALL
 SELECT candidate.generation_id, 'content_file_references' AS table_name, 0::bigint AS row_count FROM generation_retention_row_counts AS candidate
 UNION ALL
 SELECT candidate.generation_id, 'content_entities' AS table_name, 0::bigint AS row_count FROM generation_retention_row_counts AS candidate
@@ -121,8 +117,6 @@ func TestNewQueriesSplitsOwnedVolatileAndDoomedArms(t *testing.T) {
 		"'activation_obligations'",
 		"'producer_activation_obligations'",
 		"'deferred_maintenance_reopen_owed'",
-		"'terraform_provider_declarations'",
-		"'terraform_module_declarations'",
 	} {
 		if !strings.Contains(q.VolatileQuery, want) {
 			t.Fatalf("VolatileQuery missing %q:\n%s", want, q.VolatileQuery)

@@ -16,14 +16,14 @@ migration `452_terraform_catalog_declarations.sql`, `#12225`).
 - **Active-generation join:** every read joins `ingestion_scopes`
   (`s.active_generation_id = d.generation_id`) and `scope_generations`
   (`sg.status = 'active'`) so superseded or pending generations never leak.
-- **Generation and scope cascade contract:** both `terraform_provider_declarations`
+- **Generation and scope cleanup contract:** both `terraform_provider_declarations`
   and `terraform_module_declarations` declare `ON DELETE CASCADE` foreign keys to
-  both `ingestion_scopes(scope_id)` and `scope_generations(generation_id)` plus
-  dedicated generation-leading indexes (`terraform_provider_declarations_generation_idx`
-  and `terraform_module_declarations_generation_idx`). `Writer.ReplaceScopeGeneration`
-  requires an existing `scope_generations` row (matching `ingestion_scopes`), and
-  `PruneSupersededGenerations` removes superseded catalog rows via index-backed FK
-  cascade without sequential scans.
+  `ingestion_scopes(scope_id)` (for scope retirement) and carry dedicated
+  generation-leading indexes (`terraform_provider_declarations_generation_idx` and
+  `terraform_module_declarations_generation_idx`). `Writer.ReplaceScopeGeneration`
+  requires an existing `ingestion_scopes` row and records rows against the target
+  `generation_id`, and `PruneSupersededGenerations` explicitly deletes superseded
+  catalog rows via those generation indexes without sequential scans.
 - **Strict scoped-grant enforcement:** when `Scoped` is true and both
   `AllowedRepoIDs` and `AllowedScopeIDs` are empty, `Reader` returns an empty
   result without querying PostgreSQL. Otherwise rows are restricted to

@@ -13,6 +13,8 @@ each statement.
 | `LockAndRecheckCandidateWork` | `generation_retention_relock.go`, `generation_retention_chunk_predrain_batch.go` | Locks every `fact_work_items` row of the relocked candidates in `work_item_id COLLATE "C"` order (#8261) with `FOR UPDATE NOWAIT` (weakened to `FOR NO KEY UPDATE NOWAIT` in predrain) and rechecks protected work status and the write-start marker in a fresh post-lock snapshot before row counting or deletion (#12049). |
 | `PrescreenOwnRows` | `generation_retention_events.go` (as `generationRetentionPrescreenQuery`) | Counts own `fact_records` plus `supply_chain_impact_finding_supports` rows per candidate generation unlocked before row-limit planning and pre-Begin predrain. |
 | `SupportsPredrainDelete` | `generation_retention_chunk_predrain_batch.go` | Deletes one bounded committed batch of `supply_chain_impact_finding_supports` rows for a generation via `supply_chain_impact_finding_supports_generation_idx` and a `ctid` Tid Scan before the prune transaction opens. |
+| `DeleteTerraformProviderDeclarationsForGenerations` | `generation_retention_sql.go` (`deleteTerraformProviderDeclarationsForGenerationsQuery`) | Deletes `terraform_provider_declarations` rows for pruned generations via `terraform_provider_declarations_generation_idx` (#12225). |
+| `DeleteTerraformModuleDeclarationsForGenerations` | `generation_retention_sql.go` (`deleteTerraformModuleDeclarationsForGenerationsQuery`) | Deletes `terraform_module_declarations` rows for pruned generations via `terraform_module_declarations_generation_idx` (#12225). |
 
 ## Why it is a separate package
 

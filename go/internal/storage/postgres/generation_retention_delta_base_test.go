@@ -80,11 +80,14 @@ func TestGenerationRetentionStoreSkipsDeltaProtectedCandidates(t *testing.T) {
 			fakeResult{},           // retention event insert
 			fakeRowsAffected{n: 0}, // shared_projection_intents delete
 			fakeRowsAffected{n: 0}, // shared_projection_unroutable_intents delete
+			fakeRowsAffected{n: 0}, // terraform_provider_declarations delete
+			fakeRowsAffected{n: 0}, // terraform_module_declarations delete
 			fakeRowsAffected{n: 0}, // content_file_references prune
 			fakeResult{},           // infra inventory repository locks
 			fakeRowsAffected{n: 0}, // content_entities prune
 			fakeRowsAffected{n: 0}, // infra_resource_entities orphan delete
 			fakeRowsAffected{n: 0}, // content_files prune
+			fakeResult{},           // fact_work_items pre-delete lock
 			fakeRowsAffected{n: 1}, // scope_generations delete cascades owned rows
 		},
 	}
@@ -144,11 +147,14 @@ func TestGenerationRetentionStoreAcceptsLegacySixColumnCandidateRows(t *testing.
 			fakeResult{},           // retention event insert
 			fakeRowsAffected{n: 0}, // shared_projection_intents delete
 			fakeRowsAffected{n: 0}, // shared_projection_unroutable_intents delete
+			fakeRowsAffected{n: 0}, // terraform_provider_declarations delete
+			fakeRowsAffected{n: 0}, // terraform_module_declarations delete
 			fakeRowsAffected{n: 0}, // content_file_references prune
 			fakeResult{},           // infra inventory repository locks
 			fakeRowsAffected{n: 0}, // content_entities prune
 			fakeRowsAffected{n: 0}, // infra_resource_entities orphan delete
 			fakeRowsAffected{n: 0}, // content_files prune
+			fakeResult{},           // fact_work_items pre-delete lock
 			fakeRowsAffected{n: 1}, // scope_generations delete cascades owned rows
 		},
 	}
@@ -268,7 +274,7 @@ func TestGenerationRetentionDeltaBaseNeverCountedAsWitnessRetained(t *testing.T)
 			deltaBaseIdentityRow("scope-delta", "generation-copy-b", "sha-x", old.Add(time.Hour), old.Add(-2*time.Hour), false),
 			deltaBaseIdentityRow("scope-delta", "generation-base", "sha-x", old.Add(2*time.Hour), old.Add(-time.Hour), true),
 		},
-		execResults: generationRetentionExecResults(1, 0, 0, 0, 0, 0, 0, 1),
+		execResults: generationRetentionExecResults(1, 0, 0, 0, 0, 0, 0, 0, 0, 1),
 	}
 	store := NewGenerationRetentionStore(database)
 	store.Now = func() time.Time { return now }
@@ -332,7 +338,7 @@ func TestGenerationRetentionChunkTargetFlippedDeltaProtectedCountsOnce(t *testin
 			{"generation-small", int64(2)},
 		},
 		countRows:   [][]any{{"generation-small", "fact_records", int64(2)}},
-		execResults: generationRetentionExecResults(1, 0, 0, 0, 0, 0, 0, 1),
+		execResults: generationRetentionExecResults(1, 0, 0, 0, 0, 0, 0, 0, 0, 1),
 	}
 	store := NewGenerationRetentionStore(database)
 	store.Now = func() time.Time { return now }

@@ -70,7 +70,7 @@ func TestGenerationRetentionChunkPredrainDrainsToFitAndPrunesWhole(t *testing.T)
 		},
 		execResults: append(
 			[]sql.Result{fakeRowsAffected{n: 100}, fakeRowsAffected{n: 100}, fakeRowsAffected{n: 50}, fakeRowsAffected{n: 2}},
-			generationRetentionExecResults(2, 0, 0, 0, 0, 0, 0, 2)...,
+			generationRetentionExecResults(2, 0, 0, 0, 0, 0, 0, 0, 0, 2)...,
 		),
 	}
 	store := NewGenerationRetentionStore(database)
@@ -220,7 +220,7 @@ func TestGenerationRetentionBatchPredrainStarvedTailDefersWithSkip(t *testing.T)
 		},
 		execResults: append(
 			[]sql.Result{fakeRowsAffected{n: 100}, fakeRowsAffected{n: 100}, fakeRowsAffected{n: 50}},
-			generationRetentionExecResults(1, 0, 0, 0, 0, 0, 0, 1)...,
+			generationRetentionExecResults(1, 0, 0, 0, 0, 0, 0, 0, 0, 1)...,
 		),
 	}
 	store := NewGenerationRetentionStore(database)
@@ -289,7 +289,7 @@ func TestGenerationRetentionBatchPredrainPartialDefersWhileDrainedPrunes(t *test
 		},
 		execResults: append(
 			[]sql.Result{fakeRowsAffected{n: 100}, fakeRowsAffected{n: 100}, fakeRowsAffected{n: 50}, fakeRowsAffected{n: 100}},
-			generationRetentionExecResults(1, 0, 0, 0, 0, 0, 0, 1)...,
+			generationRetentionExecResults(1, 0, 0, 0, 0, 0, 0, 0, 0, 1)...,
 		),
 	}
 	store := NewGenerationRetentionStore(database)

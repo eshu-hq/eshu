@@ -21,6 +21,10 @@
 // SupportsPredrainDelete deletes bounded batches of
 // supply_chain_impact_finding_supports rows via the generation index and ctid
 // Tid Scan before the prune transaction opens.
+// DeleteTerraformProviderDeclarationsForGenerations and
+// DeleteTerraformModuleDeclarationsForGenerations explicitly delete superseded
+// generation rows from the Terraform declaration catalog tables via their
+// generation indexes inside PruneSupersededGenerations (#12225).
 //
 // The statements live here because the parent directory is over the dirgate
 // cap (go/cmd/dirgate) and its retention files sit at the 500-line cap.

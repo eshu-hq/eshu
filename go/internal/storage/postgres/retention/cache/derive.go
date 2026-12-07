@@ -85,8 +85,6 @@ var (
 		"shared_projection_acceptance",
 		"shared_projection_intents",
 		"shared_projection_unroutable_intents",
-		"terraform_module_declarations",
-		"terraform_provider_declarations",
 		"workload_materialization_reopen_fingerprints",
 	}
 )

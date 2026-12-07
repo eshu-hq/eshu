@@ -2,12 +2,13 @@
 -- Copyright (c) 2025-2026 eshu-hq
 
 -- #12225: generation-scoped Terraform provider and module declaration catalog
--- tables. Both cascade from ingestion_scopes(scope_id) and
--- scope_generations(generation_id) and carry generation-leading indexes so
--- PruneSupersededGenerations deletes superseded generations via index scan.
+-- tables. Both cascade from ingestion_scopes(scope_id) on scope retirement
+-- and carry generation-leading indexes so PruneSupersededGenerations explicitly
+-- deletes superseded-generation rows via index scan without a scope_generations FK.
 CREATE TABLE IF NOT EXISTS terraform_provider_declarations (
     scope_id TEXT NOT NULL REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE,
-    generation_id TEXT NOT NULL REFERENCES scope_generations(generation_id) ON DELETE CASCADE,
+    -- PruneSupersededGenerations explicitly deletes superseded-generation rows using terraform_provider_declarations_generation_idx.
+    generation_id TEXT NOT NULL,
     repo_id TEXT NOT NULL,
     relative_path TEXT NOT NULL,
     line_number INTEGER NOT NULL CHECK (line_number >= 0),
@@ -37,7 +38,8 @@ CREATE INDEX IF NOT EXISTS terraform_provider_declarations_generation_idx
 
 CREATE TABLE IF NOT EXISTS terraform_module_declarations (
     scope_id TEXT NOT NULL REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE,
-    generation_id TEXT NOT NULL REFERENCES scope_generations(generation_id) ON DELETE CASCADE,
+    -- PruneSupersededGenerations explicitly deletes superseded-generation rows using terraform_module_declarations_generation_idx.
+    generation_id TEXT NOT NULL,
     repo_id TEXT NOT NULL,
     relative_path TEXT NOT NULL,
     line_number INTEGER NOT NULL CHECK (line_number >= 0),
