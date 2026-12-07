@@ -49,6 +49,9 @@ func normalizeResolvedEntities(entities []map[string]any, limit int) []map[strin
 	if limit > 0 && len(deduped) > limit {
 		deduped = deduped[:limit]
 	}
+	for _, entity := range deduped {
+		delete(entity, internalMatchTierKey)
+	}
 	return deduped
 }
 
@@ -80,6 +83,9 @@ func resolveRank(entity map[string]any) int {
 	}
 	if stringField(entity, "file_path") != "" {
 		score += 10
+	}
+	if tier, ok := entity[internalMatchTierKey].(int); ok && tier > 0 {
+		score -= tier * 30
 	}
 	return score
 }

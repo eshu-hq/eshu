@@ -123,16 +123,13 @@ func TestSearchServesOffsetByReadingPastIt(t *testing.T) {
 	}
 }
 
-// A rare token runs the probe, the continuation capped at 0.55 x budget, then
-// the trigram tail with index scans off inside a savepoint; the tail finishes,
-// so the answer is complete without any partial marker. With 25 ms steps the
-// cap pays for 44 steps (1100 ms), and the tail's timeout is what is left of
-// the budget (2000 - 1110 = 890 ms), under the 1000 ms tail cap.
+// #12314 AC #3: A selective/rare trigram token with zero hits in the 200-row
+// probe skips Phase 1 continuation and jumps directly to the trigram tail,
+// finishing in [probe tail] under the 1000 ms tail cap instead of scanning
+// 44 wasted PK windows beforehand.
 func TestSearchRareTokenFinishesInTheTail(t *testing.T) {
 	t.Parallel()
 
-	// The corpus is larger than the capped continuation can exhaust (44 steps
-	// of 500 rows cover 22,200 rows), so the lone match waits for the tail.
 	corpus := newCorpus(60000, 50*time.Microsecond, func(i int) bool { return i == 45000 })
 	corpus.tailCost = func(int) time.Duration { return 334 * ms }
 	page, fdb, clock, err := run(t, corpus, 50, 0, querycontract.SearchCursor{})
@@ -146,13 +143,13 @@ func TestSearchRareTokenFinishesInTheTail(t *testing.T) {
 		t.Fatalf("More=%v Partial=%+v, want a complete exact page", page.More, page.Partial)
 	}
 	steps := fdb.tx.labels(t, "step", "tail")
-	if len(steps) != 46 || steps[45] != "tail" {
-		t.Fatalf("phase order = %v, want probe, 44 capped steps, then the tail", steps)
+	if len(steps) != 2 || steps[0] != "step" || steps[1] != "tail" {
+		t.Fatalf("phase order = %v, want probe then tail directly", steps)
 	}
-	if elapsed := clock.Now().Sub(time.Unix(1_700_000_000, 0)); elapsed > unscoped.DefaultBudget {
-		t.Fatalf("elapsed = %v, want within the %v budget", elapsed, unscoped.DefaultBudget)
+	if elapsed := clock.Now().Sub(time.Unix(1_700_000_000, 0)); elapsed > 500*ms {
+		t.Fatalf("elapsed = %v, want < 500 ms without Phase 1 waste", elapsed)
 	}
-	assertTailShape(t, fdb.tx, "890ms")
+	assertTailShape(t, fdb.tx, "1000ms")
 }
 
 // assertTailShape checks the tail ran inside a savepoint with index scans off,
@@ -210,7 +207,10 @@ func TestSearchExactWindowBoundaryExhaustsOnNextStep(t *testing.T) {
 	t.Parallel()
 
 	corpus := newCorpus(200, 50*time.Microsecond, func(int) bool { return false })
-	page, fdb, _, err := run(t, corpus, 50, 0, querycontract.SearchCursor{})
+	clock := newFakeClock()
+	fdb := newFakeDB(corpus, clock)
+	searcher := &unscoped.Searcher{Store: fdb, Budget: unscoped.DefaultBudget, Now: clock.Now, Logger: quietLogger}
+	page, err := searcher.Search(context.Background(), "ab", 50, 0, querycontract.SearchCursor{})
 	if err != nil {
 		t.Fatalf("Search() error = %v", err)
 	}
@@ -538,5 +538,33 @@ func TestSearcherChecksLowerTrgmIndexReadiness(t *testing.T) {
 	}
 	if readiness != 2 {
 		t.Fatalf("readiness statements = %d, want the substring-index check and the lowercase-index check", readiness)
+	}
+}
+
+// #12314 AC #3: when a trigram query finds zero matches in the initial probe
+// window on content_files, Phase 1 continuation is skipped so the walk does
+// not spend 55% of budget detoasting non-matching PK rows before consulting
+// the content_files_content_lower_trgm_idx trigram index.
+func TestSearchSelectiveTrigramSkipsPhaseOneContinuation(t *testing.T) {
+	t.Parallel()
+
+	corpus := newCorpus(60000, 50*time.Microsecond, func(i int) bool { return i == 50000 })
+	corpus.tailCost = func(int) time.Duration { return 160 * ms }
+	page, fdb, clock, err := run(t, corpus, 50, 0, querycontract.SearchCursor{})
+	if err != nil {
+		t.Fatalf("Search() error = %v", err)
+	}
+	if page.Partial != nil || len(page.Files) != 1 {
+		t.Fatalf("page = %+v, want exact 1-match page", page)
+	}
+	want := matchKeys(corpus)
+	if got := keys(page.Files); !equalKeys(got, want) {
+		t.Fatalf("files = %v, want %v", got, want)
+	}
+	if got := fdb.tx.labels(t, "step", "tail"); len(got) != 2 || got[0] != "step" || got[1] != "tail" {
+		t.Fatalf("statements = %v, want only [step tail] (no Phase 1 continuation before tail)", got)
+	}
+	if elapsed := clock.Now().Sub(time.Unix(1_700_000_000, 0)); elapsed >= 300*ms {
+		t.Fatalf("elapsed = %v, want < 300ms without Phase 1 waste", elapsed)
 	}
 }

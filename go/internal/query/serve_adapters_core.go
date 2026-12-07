@@ -137,17 +137,19 @@ func strictCorePositiveDuration(raw string) time.Duration {
 }
 
 // startCoreInfraSearchKeyRead wires the infra search full-text read onto the
-// handler and starts its readiness refresher for the life of the process.
+// infra and entity handlers and starts its readiness refresher for the life
+// of the process.
 func startCoreInfraSearchKeyRead(
 	getenv func(string) string,
 	infra *InfraHandler,
+	entities *EntityHandler,
 	backend GraphBackend,
 	graphDriven bool,
 	graphReader GraphQuery,
 	logger *slog.Logger,
 	instruments *telemetry.Instruments,
 ) error {
-	if infra == nil {
+	if infra == nil && entities == nil {
 		return nil
 	}
 	reader, err := fulltext.Start(context.Background(), coreEnvOrEmpty(getenv, fulltext.ReadEnv),
@@ -155,6 +157,11 @@ func startCoreInfraSearchKeyRead(
 	if err != nil {
 		return fmt.Errorf("configure infra search key read: %w", err)
 	}
-	infra.SearchKey = reader
+	if infra != nil {
+		infra.SearchKey = reader
+	}
+	if entities != nil {
+		entities.InfraSearchKey = reader
+	}
 	return nil
 }

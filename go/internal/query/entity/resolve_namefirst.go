@@ -13,10 +13,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	entitycontract "github.com/eshu-hq/eshu/go/internal/query/querycontract/entity"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
+	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
 
 // resolveNameFirstMinNameLength bounds the omit-type name-first fan-out: a
-// shorter exact name is refused with 400 instead of probing four indexes.
+// shorter exact name is refused with 400 instead of probing five indexes.
 // The typed resolve paths keep their existing contracts; only the new
 // omit-type path enforces this floor (#10659).
 const resolveNameFirstMinNameLength = 3
@@ -24,10 +25,11 @@ const resolveNameFirstMinNameLength = 3
 // Name-first branch kinds carried on every row so a caller can tell what a
 // match is and which selector to pass next without guessing the kind first.
 const (
-	nameFirstKindRepository = "repository"
-	nameFirstKindWorkload   = "workload"
-	nameFirstKindPackage    = "package"
-	nameFirstKindEntity     = "entity"
+	nameFirstKindRepository    = "repository"
+	nameFirstKindWorkload      = "workload"
+	nameFirstKindPackage       = "package"
+	nameFirstKindCloudResource = "cloud_resource"
+	nameFirstKindEntity        = "entity"
 )
 
 // BuildResolveNameFirstRepositoryQuery renders the exact-name repository
@@ -80,25 +82,25 @@ func BuildResolveNameFirstPackageQuery(normalized string, publicOnly bool, limit
 }
 
 // nameFirstEntityResolveTruthEnvelope answers the hybrid basis: one name
-// resolved by exact match across the repository, workload, package, and
+// resolved across the repository, workload, package, cloud_resource, and
 // content entity indexes, so no single-index basis describes the answer.
 func nameFirstEntityResolveTruthEnvelope(profile querycontract.QueryProfile) *querycontract.TruthEnvelope {
 	return querycontract.BuildTruthEnvelope(
 		profile,
 		"code_search.exact_symbol",
 		querycontract.TruthBasisHybrid,
-		"resolved by exact name across repository, workload, package, and content entity indexes",
+		"resolved by name across repository, workload, package, cloud_resource, and content entity indexes",
 	)
 }
 
 // writeNameFirstEntityResolution answers an omit-type, repo-unscoped resolve
-// by fanning out to the four exact-name branches and returning one ranked
+// by fanning out to the five exact-name branches and returning one ranked
 // list. Every row carries its kind, its canonical id, and the next selector
 // to pass on a follow-up call; a name matching several kinds lists every
 // kind instead of picking one. Grant scoping rides each branch: the
 // repository predicate, the workload resolver, the package visibility gate,
-// and the content search scope all read the request's access filter, and a
-// grantless caller never reaches this writer (ResolveEntity answers the
+// the cloud_resource resolver, and the content search scope all read the
+// request's access filter, and a grantless caller never reaches this writer (ResolveEntity answers the
 // empty list first). Each branch is bounded by limit+1 rows under the request
 // context, the same bound every other resolve call carries.
 func (h *Handler) writeNameFirstEntityResolution(
@@ -132,6 +134,13 @@ func (h *Handler) writeNameFirstEntityResolution(
 			return
 		}
 		merged = append(merged, packages...)
+
+		cloudResources, err := h.resolveNameFirstCloudResources(ctx, req.Name, limit)
+		if err != nil {
+			h.writeNameFirstCloudResourceFailure(w, r, ctx, err)
+			return
+		}
+		merged = append(merged, cloudResources...)
 	}
 	entities, err := h.resolveNameFirstEntities(ctx, req.Name, limit)
 	if err != nil {
@@ -160,6 +169,33 @@ func (h *Handler) writeNameFirstWorkloadFailure(w http.ResponseWriter, r *http.R
 		return
 	}
 	writeReadFailure(w, r, err, "code_search.exact_symbol", resolveWorkloadEntitiesFailedMessage)
+}
+
+// writeNameFirstCloudResourceFailure maps the cloud-resource branch failure the
+// way the typed cloud_resource path does: reader fence first, then the
+// unavailable-graph sentinel, then the fixed 500.
+func (h *Handler) writeNameFirstCloudResourceFailure(w http.ResponseWriter, r *http.Request, ctx context.Context, err error) {
+	if tracing.WriteGraphReadError(w, r, err, "code_search.exact_symbol") {
+		return
+	}
+	if unavailableSentinel(ctx, err, errCloudResourceGraphUnavailable) {
+		querycontract.WriteError(w, http.StatusServiceUnavailable, errCloudResourceGraphUnavailable.Error())
+		return
+	}
+	writeReadFailure(w, r, err, "code_search.exact_symbol", resolveCloudResourceEntitiesFailedMessage)
+}
+
+// resolveNameFirstCloudResources runs the cloud_resource branch: indexed exact
+// seeks followed by bounded prefix fallback under the caller's grant filter.
+func (h *Handler) resolveNameFirstCloudResources(ctx context.Context, name string, limit int) ([]map[string]any, error) {
+	timer := service.StartServiceQueryStage(ctx, h.Logger, "resolve_entity", name, "", "name_first_cloud_resource_lookup")
+	resources, err := h.resolveCloudResourceCandidates(ctx, name, "", limit+1, true)
+	if err != nil {
+		timer.Done(ctx, slog.Int("row_count", 0))
+		return nil, err
+	}
+	timer.Done(ctx, slog.Int("row_count", len(resources)))
+	return resources, nil
 }
 
 // writeNameFirstContentFailure maps the all-types content branch failure the

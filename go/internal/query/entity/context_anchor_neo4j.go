@@ -91,7 +91,7 @@ func neo4jEntityContextAnchor() string { return neo4jContextAnchor }
 // precedence order: first the EntityContextAnchorLabels entries that carry a
 // uid or id uniqueness constraint, in the loop's own order (Function, Class,
 // Struct, Interface, TypeAlias, File, Repository, Module, Enum, Union, Macro,
-// TypeAnnotation, Workload, WorkloadInstance), then every other constrained
+// TypeAnnotation, Workload, WorkloadInstance, CloudResource), then every other constrained
 // label alphabetically. Directory has neither constraint and is excluded by
 // construction. The order is fixed by the schema tables alone, so the anchor
 // text, and with it the Neo4j plan-cache key, is the same in every process.

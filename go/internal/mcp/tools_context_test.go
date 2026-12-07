@@ -33,10 +33,25 @@ func TestResolveEntitySchemaDocumentsExactTypedGlobalContract(t *testing.T) {
 		}
 	}
 	description := strings.ToLower(tool.Description)
-	for _, fragment := range []string{"exact", "case-sensitive", "global", "content-entity"} {
+	for _, fragment := range []string{"exact", "case-sensitive", "global", "content-entity", "cloud_resource", "find_infra_resources"} {
 		if !strings.Contains(description, fragment) {
 			t.Fatalf("resolve_entity description missing %q: %s", fragment, tool.Description)
 		}
+	}
+	typeProp, _ := properties["type"].(map[string]any)
+	if typeDesc, _ := typeProp["description"].(string); !strings.Contains(typeDesc, "cloud_resource") {
+		t.Fatalf("resolve_entity type description = %q, want cloud_resource documented", typeDesc)
+	}
+	crRoute, err := resolveRoute("resolve_entity", map[string]any{
+		"query": "orders-db",
+		"type":  "cloud_resource",
+		"limit": float64(5),
+	})
+	if err != nil {
+		t.Fatalf("resolveRoute(cloud_resource) error = %v, want nil", err)
+	}
+	if body, _ := crRoute.Body.(map[string]any); body["name"] != "orders-db" || body["type"] != "cloud_resource" {
+		t.Fatalf("resolveRoute(cloud_resource) body = %#v, want name+type cloud_resource", body)
 	}
 }
 

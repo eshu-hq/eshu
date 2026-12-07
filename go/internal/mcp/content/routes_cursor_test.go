@@ -82,3 +82,42 @@ func TestSearchEntityContentForwardsRankCursor(t *testing.T) {
 		t.Fatalf("search_file_content body rank_cursor = %#v, want start so the route refuses it", got)
 	}
 }
+
+func TestSearchFileContentForwardsGroupByAndOrderWithGroupByDefaultLimit50(t *testing.T) {
+	t.Parallel()
+
+	grouped, ok := Route("search_file_content", routecontract.Arguments{"pattern": "terraform", "group_by": "repo_id"})
+	if !ok {
+		t.Fatal("Route(search_file_content) returned false")
+	}
+	groupedBody := body(t, grouped)
+	if groupedBody["group_by"] != "repo_id" {
+		t.Fatalf("group_by = %#v, want repo_id", groupedBody["group_by"])
+	}
+	if groupedBody["limit"] != 50 {
+		t.Fatalf("grouped default limit = %#v, want 50", groupedBody["limit"])
+	}
+
+	groupedExplicitLimit, _ := Route("search_file_content", routecontract.Arguments{"pattern": "terraform", "group_by": "repo_id", "limit": 25})
+	if got := body(t, groupedExplicitLimit)["limit"]; got != 25 {
+		t.Fatalf("grouped explicit limit = %#v, want 25", got)
+	}
+
+	unordered, _ := Route("search_file_content", routecontract.Arguments{"pattern": "terraform", "order": "unordered"})
+	unorderedBody := body(t, unordered)
+	if unorderedBody["order"] != "unordered" || unorderedBody["limit"] != 10 {
+		t.Fatalf("unordered body = %#v, want order=unordered and default limit=10", unorderedBody)
+	}
+
+	plain, _ := Route("search_file_content", routecontract.Arguments{"pattern": "terraform"})
+	plainBody := body(t, plain)
+	if _, present := plainBody["group_by"]; present {
+		t.Fatalf("omitted group_by was forwarded: %#v", plainBody)
+	}
+	if _, present := plainBody["order"]; present {
+		t.Fatalf("omitted order was forwarded: %#v", plainBody)
+	}
+	if plainBody["limit"] != 10 {
+		t.Fatalf("plain default limit = %#v, want 10", plainBody["limit"])
+	}
+}

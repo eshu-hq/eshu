@@ -10,9 +10,11 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -70,6 +72,7 @@ func TestScopedSearchScopeClass(t *testing.T) {
 		{"search_file_content_page", "single"},
 		{"search_entity_content_page", "single"},
 		{"search_file_content_in_repos", "multi"},
+		{"search_file_content_grouped_in_repos", "multi"},
 		{"search_entity_content_in_repos", "multi"},
 	}
 	for _, tc := range cases {
@@ -301,6 +304,8 @@ func (r *scopedSearchFakeRows) Scan(dest ...any) error {
 			*d = row[i].(string)
 		case *int:
 			*d = row[i].(int)
+		case *int64:
+			*d = row[i].(int64)
 		case *[]byte:
 			*d = row[i].([]byte)
 		case *sql.NullString:
@@ -461,5 +466,93 @@ func TestSearchEntityContentScopedRecordsErrorThroughChokepoint(t *testing.T) {
 	}
 	if foundOutcome != "error" {
 		t.Errorf("outcome label = %q, want error", foundOutcome)
+	}
+}
+
+type recordingScopedGroupedStore struct {
+	scopedSearchFakeStore
+	queries []string
+	args    [][]any
+}
+
+func (s *recordingScopedGroupedStore) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
+	s.queries = append(s.queries, query)
+	s.args = append(s.args, args)
+	return &scopedSearchFakeRows{rows: s.rows}, s.err
+}
+
+func TestSearchFilesGroupedScopedRecordsTelemetryAndExecMode(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name      string
+		repoIDs   []string
+		wantScope string
+	}{
+		{"single", []string{"repo-1"}, "single"},
+		{"multi", []string{"repo-1", "repo-2"}, "multi"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reader := sdkmetric.NewManualReader()
+			meterProvider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+			inst, err := telemetry.NewInstruments(meterProvider.Meter("test"))
+			if err != nil {
+				t.Fatalf("NewInstruments() error = %v", err)
+			}
+			store := &recordingScopedGroupedStore{
+				scopedSearchFakeStore: scopedSearchFakeStore{
+					rows: [][]any{{"repo-1", int64(3)}},
+				},
+			}
+			cr := NewContentReaderWithReadStore(store).WithInstruments(inst)
+			page, err := cr.searchFilesGroupedScoped(context.Background(), tc.repoIDs, "100%_val\\", 50, 0)
+			if err != nil {
+				t.Fatalf("searchFilesGroupedScoped() error = %v", err)
+			}
+			if len(page.Groups) != 1 || page.Groups[0].MatchCount != 3 {
+				t.Fatalf("groups = %+v", page.Groups)
+			}
+			if len(store.queries) != 1 {
+				t.Fatalf("queries count = %d, want 1", len(store.queries))
+			}
+			q := store.queries[0]
+			if !strings.Contains(q, "content_lower LIKE '%' || lower($2) || '%'") || !strings.Contains(q, "repo_id = ANY(") {
+				t.Fatalf("groupedScopedSQL missing expected shape: %s", q)
+			}
+			args := store.args[0]
+			if len(args) < 5 {
+				t.Fatalf("args = %#v, want leading pgx.QueryExecModeExec plus 4 binds", args)
+			}
+			if mode, ok := args[0].(pgx.QueryExecMode); !ok || mode != pgx.QueryExecModeExec {
+				t.Fatalf("first arg = %T(%v), want pgx.QueryExecModeExec", args[0], args[0])
+			}
+			if got := args[2].(string); got != `100\%\_val\\` {
+				t.Fatalf("escaped LIKE bind = %q, want 100\\%%\\_val\\\\", got)
+			}
+			var collected metricdata.ResourceMetrics
+			if err := reader.Collect(context.Background(), &collected); err != nil {
+				t.Fatalf("Collect() error = %v", err)
+			}
+			var gotOp, gotScope string
+			for _, scope := range collected.ScopeMetrics {
+				for _, m := range scope.Metrics {
+					if m.Name != "eshu_dp_content_search_scoped_total" {
+						continue
+					}
+					for _, dp := range m.Data.(metricdata.Sum[int64]).DataPoints {
+						if v, ok := dp.Attributes.Value("operation"); ok {
+							gotOp = v.AsString()
+						}
+						if v, ok := dp.Attributes.Value("scope_class"); ok {
+							gotScope = v.AsString()
+						}
+					}
+				}
+			}
+			if gotOp != "search_file_content_grouped_in_repos" || gotScope != tc.wantScope {
+				t.Fatalf("telemetry labels operation=%q scope_class=%q, want search_file_content_grouped_in_repos/%q", gotOp, gotScope, tc.wantScope)
+			}
+		})
 	}
 }

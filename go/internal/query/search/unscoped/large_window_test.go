@@ -56,7 +56,11 @@ func TestResumeCrossesWindowWithLargeRow(t *testing.T) {
 		firstCancels  int
 		wantFirstDone bool
 	}{
-		{name: "370 ms row", cost: 370 * ms, maxCalls: 1, firstCancels: 0, wantFirstDone: true},
+		// Selective 0-probe-hit queries skip Phase 1 and consult the trigram tail
+		// first (#12314): the tail meets the 370 ms doc ahead of the cursor and
+		// cancels once, then continuation_after_tail crosses the 370 ms row in
+		// the same call (maxCalls = 1).
+		{name: "370 ms row", cost: 370 * ms, maxCalls: 1, firstCancels: 1, wantFirstDone: true},
 		// Over the 1100 ms phase room: call 1 cancels the step and then
 		// the tail (the row is still ahead of it); call 2's probe pays for it.
 		{name: "1175 ms row", cost: 1175 * ms, maxCalls: 2, firstCancels: 2},

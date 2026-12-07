@@ -170,6 +170,10 @@ var schemaPerformanceIndexes = []string{
 	"CREATE INDEX cloud_resource_arn IF NOT EXISTS FOR (r:CloudResource) ON (r.arn)",
 	"CREATE INDEX cloud_resource_resource_id IF NOT EXISTS FOR (r:CloudResource) ON (r.resource_id)",
 	"CREATE INDEX cloud_resource_type IF NOT EXISTS FOR (r:CloudResource) ON (r.resource_type)",
+	// Backs resolve_entity CloudResource exact and prefix name lookups (#12315)
+	// so `MATCH (n:CloudResource) WHERE n.name = $name` and `n.name STARTS WITH $name`
+	// plan NodeIndexSeek / NodeIndexSeekByRange instead of a CloudResource label scan.
+	"CREATE INDEX cloud_resource_name IF NOT EXISTS FOR (r:CloudResource) ON (r.name)",
 	// Secrets/IAM graph-projection node scope lookups back the scoped
 	// retract-before-reproject of reducer-owned SecretsIAM* nodes (ADR #1314 §8).
 	"CREATE INDEX secrets_iam_service_account_scope_id IF NOT EXISTS FOR (s:SecretsIAMServiceAccount) ON (s.scope_id)",

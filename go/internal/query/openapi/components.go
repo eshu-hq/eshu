@@ -150,6 +150,22 @@ const components = `  "components": {
           "id": {"type": "string", "description": "Canonical entity id. Owner: entity.resolvedEntityResponse."},
           "name": {"type": "string", "description": "Entity display name. Owner: entity.resolvedEntityResponse."},
           "labels": {"type": "array", "description": "Graph labels of the resolved entity. Owner: entity.resolvedEntityResponse.", "items": {"type": "string"}},
+          "kind": {"type": "string", "description": "Resolved entity kind discriminator (for example repository, workload, package, cloud_resource, or entity). Owner: entity.resolvedEntityResponse."},
+          "next_selector": {
+            "type": "object",
+            "description": "Follow-up selector hint pairing the downstream argument name and canonical value (for example resource_id for cloud_resource). Owner: entity.resolvedEntityResponse.",
+            "properties": {
+              "argument": {"type": "string", "description": "Downstream selector argument name."},
+              "value": {"type": "string", "description": "Canonical selector value."}
+            }
+          },
+          "resource_id": {"type": "string", "description": "Cloud provider resource identifier, present on resolved CloudResource rows when non-empty. Owner: entity.ResolveCloudResourceEntities."},
+          "arn": {"type": "string", "description": "Cloud resource ARN, present on resolved CloudResource rows when non-empty. Owner: entity.ResolveCloudResourceEntities."},
+          "resource_type": {"type": "string", "description": "Cloud resource type (for example aws_ecs_service, aws_rds_instance), present on resolved CloudResource rows when non-empty. Owner: entity.ResolveCloudResourceEntities."},
+          "provider": {"type": "string", "description": "Cloud provider or source system, present on resolved CloudResource rows when non-empty. Owner: entity.ResolveCloudResourceEntities."},
+          "account_id": {"type": "string", "description": "Cloud account identifier, present on resolved CloudResource rows when non-empty. Owner: entity.ResolveCloudResourceEntities."},
+          "region": {"type": "string", "description": "Cloud region, present on resolved CloudResource rows when non-empty. Owner: entity.ResolveCloudResourceEntities."},
+          "environment": {"type": "string", "description": "Deployment environment, present on resolved CloudResource rows when non-empty. Owner: entity.ResolveCloudResourceEntities."},
           "file_path": {"type": "string", "description": "Repository-relative file path of the entity. Owner: entity.resolvedEntityResponse."},
           "language": {"type": "string", "description": "Entity language. Owner: entity.resolvedEntityResponse."},
           "start_line": {"type": "integer", "description": "First entity line. Owner: entity.resolvedEntityResponse."},

@@ -207,6 +207,20 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertIn("go/internal/query/findings_winners_route_live_test.go", disposable_query)
         self.assertTrue((ROOT / "go/internal/query/findings_winners_route_live_test.go").is_file())
 
+    def test_content_search_fastpath_paths_enrolled_in_pr_paths(self) -> None:
+        for target in (
+            "go/internal/query/content_reader_search_fastpath_live_test.go",
+            "go/internal/query/content_reader_search_page.go",
+            "go/internal/query/content_reader_search_snippets.go",
+            "go/internal/query/search/unscoped/extension.go",
+            "go/internal/query/search/unscoped/files.go",
+            "go/internal/query/search/unscoped/files_fastpath.go",
+            "go/internal/query/search/unscoped/shape.go",
+            "go/internal/query/search/unscoped/walk.go",
+        ):
+            self.assertIn(target, CONTRACT.PR_PATHS)
+            self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
+
 
 if __name__ == "__main__":
     unittest.main()

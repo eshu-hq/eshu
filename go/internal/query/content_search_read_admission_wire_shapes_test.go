@@ -8,6 +8,7 @@ import (
 	"database/sql/driver"
 	"io"
 	"log/slog"
+	"slices"
 	"testing"
 	"time"
 
@@ -101,7 +102,7 @@ func contentSearchDockerRow() contentReaderQueryResult {
 // TestContentSearchReadAdmissionWireShapesAreSatelliteConsumable proves
 // the wire shapes behind the #9669 W4 pin: the production Postgres
 // content reader satisfies the admission, and the WithReadStore
-// constructor serves all ten re-declared search reads over nothing
+// constructor serves all twelve re-declared search reads over nothing
 // wider than the guarded ReadStore the satellite holds. Every read
 // fails closed (never panics, never returns confident emptiness) when
 // the guarded reader is unavailable, and every canned-row read answers
@@ -151,6 +152,14 @@ func TestContentSearchReadAdmissionWireShapesAreSatelliteConsumable(t *testing.T
 		}},
 		{"SearchFilesUnscoped", func(a ContentSearchReadAdmission) error {
 			_, err := a.SearchFilesUnscoped(ctx, "app", 10, 0, "", "", 0)
+			return err
+		}},
+		{"SearchFilesGrouped", func(a ContentSearchReadAdmission) error {
+			_, err := a.SearchFilesGrouped(ctx, nil, "app", 10, 0, 0)
+			return err
+		}},
+		{"SearchFilesUnordered", func(a ContentSearchReadAdmission) error {
+			_, err := a.SearchFilesUnordered(ctx, "app", 10, 0)
 			return err
 		}},
 		{"SearchEntitiesUnscoped", func(a ContentSearchReadAdmission) error {
@@ -332,6 +341,103 @@ func TestContentSearchReadAdmissionWireShapesAreSatelliteConsumable(t *testing.T
 		}
 		if wantErr.Error() != gotErr.Error() {
 			t.Errorf("validation errors differ:\n want %q\n got  %q", wantErr.Error(), gotErr.Error())
+		}
+	})
+
+	t.Run("mirror/search-files-grouped-scoped", func(t *testing.T) {
+		t.Parallel()
+		groupedRow := contentReaderQueryResult{
+			columns: []string{"repo_id", "match_count"},
+			rows:    [][]driver.Value{{"repo-1", int64(4)}},
+		}
+		catalogRow := contentReaderQueryResult{
+			columns: []string{"id", "name", "path", "local_path", "remote_url", "repo_slug", "has_remote", "scope_id"},
+			rows:    [][]driver.Value{{"repo-1", "my-repo", "", "", "", "org/my-repo", false, "repo-1"}},
+		}
+		wantReader, got := contentSearchMirrorStores(t, []contentReaderQueryResult{groupedRow, catalogRow, groupedRow, catalogRow})
+
+		want, wantErr := wantReader.SearchFilesGrouped(ctx, []string{"repo-1"}, "package", 50, 0, 0)
+		gotPage, gotErr := got.SearchFilesGrouped(ctx, []string{"repo-1"}, "package", 50, 0, 0)
+		if wantErr != nil || gotErr != nil {
+			t.Fatalf("errors = (%v, %v), want nil on both sides", wantErr, gotErr)
+		}
+		if len(want.Groups) != 1 || want.Groups[0].RepoName != "my-repo" || want.Groups[0].MatchCount != 4 {
+			t.Fatalf("want grouped = %+v, want repo_name enriched from ingestion_scopes", want)
+		}
+		if wantBytes, gotBytes := marshalContentPointWire(t, want), marshalContentPointWire(t, gotPage); wantBytes != gotBytes {
+			t.Errorf("wire bytes differ:\n want %s\n got  %s", wantBytes, gotBytes)
+		}
+	})
+
+	t.Run("mirror/unordered-and-grouped-budget-validation-parity", func(t *testing.T) {
+		t.Parallel()
+		wantReader, got := contentSearchMirrorStores(t, nil)
+
+		_, wantUnorderedErr := wantReader.SearchFilesUnordered(ctx, "package", 10, 50)
+		_, gotUnorderedErr := got.SearchFilesUnordered(ctx, "package", 10, 50)
+		if wantUnorderedErr == nil || gotUnorderedErr == nil || wantUnorderedErr.Error() != gotUnorderedErr.Error() {
+			t.Fatalf("unordered budget errors = (%v, %v), want matching errors", wantUnorderedErr, gotUnorderedErr)
+		}
+
+		_, wantGroupedErr := wantReader.SearchFilesGrouped(ctx, nil, "package", 50, 0, 50)
+		_, gotGroupedErr := got.SearchFilesGrouped(ctx, nil, "package", 50, 0, 50)
+		if wantGroupedErr == nil || gotGroupedErr == nil || wantGroupedErr.Error() != gotGroupedErr.Error() {
+			t.Fatalf("grouped budget errors = (%v, %v), want matching errors", wantGroupedErr, gotGroupedErr)
+		}
+	})
+
+	t.Run("mirror/search-files-grouped-unscoped", func(t *testing.T) {
+		t.Parallel()
+		okRow := contentReaderQueryResult{columns: []string{"ok"}}
+		timeoutRow := contentReaderQueryResult{columns: []string{"set_config"}}
+		groupedRow := contentReaderQueryResult{
+			columns: []string{"repo_id", "match_count"},
+			rows:    [][]driver.Value{{"repo-1", int64(7)}},
+		}
+		catalogRow := contentReaderQueryResult{
+			columns: []string{"id", "name", "path", "local_path", "remote_url", "repo_slug", "has_remote", "scope_id"},
+			rows:    [][]driver.Value{{"repo-1", "my-repo", "", "", "", "org/my-repo", false, "repo-1"}},
+		}
+		perCall := []contentReaderQueryResult{okRow, okRow, timeoutRow, okRow, okRow, groupedRow, okRow, okRow, catalogRow}
+		queued := append(slices.Clone(perCall), perCall...)
+		wantReader, got := contentSearchMirrorStores(t, queued)
+
+		want, wantErr := wantReader.SearchFilesGrouped(ctx, nil, "package", 50, 0, 0)
+		gotPage, gotErr := got.SearchFilesGrouped(ctx, nil, "package", 50, 0, 0)
+		if wantErr != nil || gotErr != nil {
+			t.Fatalf("errors = (%v, %v), want nil on both sides", wantErr, gotErr)
+		}
+		if len(want.Groups) != 1 || want.Groups[0].RepoName != "my-repo" || want.Groups[0].MatchCount != 7 {
+			t.Fatalf("want unscoped grouped = %+v", want)
+		}
+		if wantBytes, gotBytes := marshalContentPointWire(t, want), marshalContentPointWire(t, gotPage); wantBytes != gotBytes {
+			t.Errorf("wire bytes differ:\n want %s\n got  %s", wantBytes, gotBytes)
+		}
+	})
+
+	t.Run("mirror/search-files-unordered", func(t *testing.T) {
+		t.Parallel()
+		okRow := contentReaderQueryResult{columns: []string{"ok"}}
+		timeoutRow := contentReaderQueryResult{columns: []string{"set_config"}, rows: [][]driver.Value{{"1000ms"}}}
+		fileRow := contentSearchLegacyFileRow("")
+		snippetRow := contentReaderQueryResult{
+			columns: []string{"repo_id", "relative_path", "match_snippet", "match_line"},
+			rows:    [][]driver.Value{{"repo-1", "src/app.go", "package app", int64(1)}},
+		}
+		perCall := []contentReaderQueryResult{okRow, okRow, timeoutRow, okRow, okRow, fileRow, okRow, okRow, timeoutRow, snippetRow}
+		queued := append(slices.Clone(perCall), perCall...)
+		wantReader, got := contentSearchMirrorStores(t, queued)
+
+		want, wantErr := wantReader.SearchFilesUnordered(ctx, "package", 10, 0)
+		gotPage, gotErr := got.SearchFilesUnordered(ctx, "package", 10, 0)
+		if wantErr != nil || gotErr != nil {
+			t.Fatalf("errors = (%v, %v), want nil on both sides", wantErr, gotErr)
+		}
+		if len(want.Files) != 1 || want.Files[0].MatchSnippet != "package app" || want.Files[0].MatchLine != 1 {
+			t.Fatalf("want unordered = %+v", want)
+		}
+		if wantBytes, gotBytes := marshalContentPointWire(t, want), marshalContentPointWire(t, gotPage); wantBytes != gotBytes {
+			t.Errorf("wire bytes differ:\n want %s\n got  %s", wantBytes, gotBytes)
 		}
 	})
 }

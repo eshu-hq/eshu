@@ -130,7 +130,7 @@ func (w *walk[R, K]) run(ctx context.Context) error {
 	// The first continuation step is predicted from the probe's measured cost,
 	// scaled to the step size, because no step has run yet.
 	w.expected = w.now().Sub(probeStart) * time.Duration(w.plan.stepRows) / time.Duration(w.plan.probeRows)
-	if err := w.continuation(ctx, w.plan.phaseOneCap, phaseContinuation); err != nil || w.finished {
+	if err := w.runPhaseOne(ctx); err != nil || w.finished {
 		return err
 	}
 	if !patternHasTrigram(w.pattern) {

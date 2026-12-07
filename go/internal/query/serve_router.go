@@ -59,7 +59,7 @@ func BuildCoreRouter(deps CoreServeDeps) (*APIRouter, error) {
 	if err := wireCoreAdminRecovery(router, stores); err != nil {
 		return nil, err
 	}
-	if err := startCoreInfraSearchKeyRead(deps.Getenv, router.Infra, deps.GraphBackend, deps.GraphDriven, stores.graph, stores.logger, stores.instruments); err != nil {
+	if err := startCoreInfraSearchKeyRead(deps.Getenv, router.Infra, router.Entities, deps.GraphBackend, deps.GraphDriven, stores.graph, stores.logger, stores.instruments); err != nil {
 		return nil, err
 	}
 	if deps.NarrationPosture != nil && router.Status != nil {

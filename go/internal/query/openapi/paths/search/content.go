@@ -132,7 +132,7 @@ const Content = `
       "post": {
         "tags": ["content"],
         "summary": "Search file content",
-        "description": "Searches file content by pattern. A search with no repository filter runs inside a work budget (ESHU_CONTENT_SEARCH_BUDGET_MS, default 2000 ms): when the budget ends before the page is proven complete the answer is still HTTP 200, with truncated true, a partial object (reason, rows_scanned_in_order, rows_matched, cursor, budget_ms, elapsed_ms, overrun_ms, progressed, hint) and truth level partial. The returned rows are an ordered prefix of the exact answer; resume with the cursor request field and offset max(0, offset - rows_matched) while progressed is true, or add repo_id to scope the search. A partial with progressed false scanned nothing inside the budget: resuming repeats the same request, so scope with repo_id, raise budget_ms for the next unscoped request (100..10000), or stop, and bound any resume loop. Search rows carry match_snippet (a bounded excerpt around the first match) and match_line (the 1-based line, exact or absent) when derivation or enrichment succeeds; either field is absent when its derivation does not apply; use get_file_lines for wider context.",
+        "description": "Searches file content by pattern. Supports group_by=\"repo_id\" (prefiltering matching repositories ordered by match_count DESC, repo_id ASC and omitting results; requires a trigram when unscoped) and order=\"unordered\" (bounded trigram-first fast path with unspecified order and no cursor resume). A search with no repository filter runs inside a work budget (ESHU_CONTENT_SEARCH_BUDGET_MS, default 2000 ms): when the budget ends before the page is proven complete the answer is still HTTP 200, with truncated true, a partial object (reason, rows_scanned_in_order, rows_matched, cursor, budget_ms, elapsed_ms, overrun_ms, progressed, hint) and truth level partial. The returned rows are an ordered prefix of the exact answer; resume with the cursor request field and offset max(0, offset - rows_matched) while progressed is true, or add repo_id to scope the search. A partial with progressed false scanned nothing inside the budget: resuming repeats the same request, so scope with repo_id, raise budget_ms for the next unscoped request (100..10000), or stop, and bound any resume loop. Search rows carry match_snippet (a bounded excerpt around the first match) and match_line (the 1-based line, exact or absent) when derivation or enrichment succeeds; either field is absent when its derivation does not apply; use get_file_lines for wider context.",
         "operationId": "searchFiles",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -170,7 +170,18 @@ const Content = `
                       "relative_path": {"type": "string"}
                     }
                   },
-                  "rank_cursor": {"type": "string", "description": "Not supported on file search: any value answers 400 rank_cursor_unsupported (reason file_search). The relevance walk (#7746) is on POST /api/v0/content/entities/search and POST /api/v0/code/search."}
+                  "rank_cursor": {"type": "string", "description": "Not supported on file search: any value answers 400 rank_cursor_unsupported (reason file_search). The relevance walk (#7746) is on POST /api/v0/content/entities/search and POST /api/v0/code/search."},
+                  "group_by": {
+                    "type": "string",
+                    "enum": ["repo_id"],
+                    "description": "Optional aggregation mode. \"repo_id\" returns matching file counts aggregated per repository ordered by match_count DESC, repo_id ASC and omits results. Refused (400) with cursor, order=\"unordered\", or rank_cursor, and refused (400) on unscoped queries without a 3-character alphanumeric trigram."
+                  },
+                  "order": {
+                    "type": "string",
+                    "enum": ["ordered", "unordered"],
+                    "default": "ordered",
+                    "description": "Result ordering mode. \"ordered\" (default) returns deterministic key-ordered results with cursor resume. \"unordered\" uses a bounded trigram-first fast path with unspecified order and no cursor resume; refused (400) with cursor, offset > 0, or group_by=\"repo_id\"."
+                  }
                 }
               }
             }
@@ -184,12 +195,27 @@ const Content = `
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "results": {"type": "array", "items": {"$ref": "#/components/schemas/FileContent"}, "description": "File rows in the page, an ordered prefix of the exact answer on a partial page. Owner: contentread.contentSearchResponse."},
+                    "results": {"type": "array", "items": {"$ref": "#/components/schemas/FileContent"}, "description": "File rows in the page, an ordered prefix of the exact answer on a partial page. Omitted when group_by=\"repo_id\". Owner: contentread.contentSearchResponse."},
+                    "group_by": {"type": "string", "enum": ["repo_id"], "description": "Aggregation mode echoed when group_by was set on the request. Owner: contentread.groupedContentSearchResponse."},
+                    "groups": {
+                      "type": "array",
+                      "description": "Matching repository buckets ordered by match_count descending then repo_id ascending when group_by=\"repo_id\". Owner: contentread.groupedContentSearchResponse.",
+                      "items": {
+                        "type": "object",
+                        "description": "Repository match-count bucket returned when group_by=\"repo_id\". Owner: querycontract.RepoContentMatchGroup.",
+                        "properties": {
+                          "repo_id": {"type": "string", "description": "Canonical repository ID for this matching bucket. Owner: querycontract.RepoContentMatchGroup."},
+                          "repo_name": {"type": "string", "description": "Human-readable repository name enriched best-effort from ingestion_scopes. Owner: querycontract.RepoContentMatchGroup."},
+                          "match_count": {"type": "integer", "description": "Number of matching files inside the repository. Owner: querycontract.RepoContentMatchGroup."}
+                        }
+                      }
+                    },
+                    "order": {"type": "string", "enum": ["ordered", "unordered"], "description": "Ordering mode echoed when non-default (\"unordered\") on the unscoped unordered fast path, or \"ordered\" when unordered was requested on a scoped/ordered path. Owner: contentread.contentSearchResponse."},
                     "count": {"type": "integer", "description": "Matching rows found for the request before offset is applied. Owner: contentread.contentSearchResponse."},
                     "limit": {"type": "integer", "description": "Page size the search ran under. Owner: contentread.contentSearchResponse."},
                     "offset": {"type": "integer", "description": "Rows skipped, from the request offset. Owner: contentread.contentSearchResponse."},
                     "truncated": {"type": "boolean", "description": "True when another matching row follows the page, and always true when partial is present."},
-                    "documents_not_searched": {"type": "integer", "description": "Documents no completed statement read on a search with no repository filter: the rows strictly after the resume cursor on a partial page, 0 on an exact page. -1 means the count statement itself was cancelled and the number is unknown, never zero."},
+                    "documents_not_searched": {"type": "integer", "description": "Documents no completed statement read on a search with no repository filter: the rows strictly after the resume cursor on a partial page, 0 on an exact page (including exact unscoped group_by=\"repo_id\" and exhausted order=\"unordered\"). -1 means the remaining document count is unknown, never zero (cancelled count statement, timeout on grouped/unordered, or early stop at limit+1 on order=\"unordered\" without counting remaining matches)."},
                     "documents_not_searched_state": {"type": "string", "enum": ["exact", "partial", "unknown"], "description": "In-band label for documents_not_searched on a counted answer: exact when it is 0, partial when it is positive, unknown when it is -1. The empty-access response carries neither field; absent on scoped searches and on the entity route, which carry no count."},
                     "partial": {
                       "type": "object",

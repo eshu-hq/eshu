@@ -63,7 +63,8 @@ limits.
   `probes_handler_ports_test.go`) guards against it. It parses the
   `serve_*.go` files and `cmd/core-api/main_wiring.go` (the intelligence
   report's composition root) for the fields each handler literal sets,
-  the fields set later through a handler parameter (`InfraHandler.SearchKey`),
+  the fields set later through a handler parameter (`InfraHandler.SearchKey`,
+  `EntityHandler.InfraSearchKey`),
   and those set on an `APIRouter` handler field (`routerFieldLiteral`).
   It fails when a served handler leaves one of them zero without a reason in
   `probedHandlerPorts`. It also fails when a handler struct gains an exported

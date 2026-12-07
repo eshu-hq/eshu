@@ -124,12 +124,13 @@ var fileShape = shape[querycontract.FileContent, querycontract.SearchCursor]{
 		// file walk byte-identical.
 		extensionRows: 0,
 	},
-	stepFirst:      stepFirstSQL,
-	stepAfter:      stepAfterSQL,
-	tailFirst:      tailFirstSQL,
-	tailAfter:      tailAfterSQL,
-	countAfter:     countAfterSQL,
-	readinessExtra: lowerReadinessSQL,
+	stepFirst:                    stepFirstSQL,
+	stepAfter:                    stepAfterSQL,
+	tailFirst:                    tailFirstSQL,
+	tailAfter:                    tailAfterSQL,
+	countAfter:                   countAfterSQL,
+	readinessExtra:               lowerReadinessSQL,
+	skipContinuationOnEmptyProbe: true,
 	keyArgs: func(c querycontract.SearchCursor) []any {
 		return []any{c.RepoID, c.RelativePath}
 	},

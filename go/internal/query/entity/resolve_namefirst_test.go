@@ -44,10 +44,11 @@ func (s *nameFirstContentStore) SearchEntityNames(_ context.Context, search enti
 // nameFirstGraph answers each fan-out branch from fixtures. Marker matching
 // follows the branch query builders in resolve_namefirst.go.
 type nameFirstGraph struct {
-	repoRows     []map[string]any
-	workloadRows []map[string]any
-	packageRows  []map[string]any
-	seen         []string
+	repoRows          []map[string]any
+	workloadRows      []map[string]any
+	packageRows       []map[string]any
+	cloudResourceRows []map[string]any
+	seen              []string
 }
 
 func (f *nameFirstGraph) Run(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
@@ -61,6 +62,8 @@ func (f *nameFirstGraph) Run(_ context.Context, cypher string, _ map[string]any)
 		return append([]map[string]any(nil), f.repoRows...), nil
 	case strings.Contains(cypher, "MATCH (w:Workload)"):
 		return append([]map[string]any(nil), f.workloadRows...), nil
+	case strings.Contains(cypher, "MATCH (n:CloudResource)"):
+		return append([]map[string]any(nil), f.cloudResourceRows...), nil
 	default:
 		return nil, errNameFirstUnexpectedQuery
 	}

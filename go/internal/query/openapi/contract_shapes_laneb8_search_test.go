@@ -217,17 +217,26 @@ func TestContractShapesLaneB8Search(t *testing.T) {
 	t.Run("content file search", func(t *testing.T) {
 		t.Parallel()
 		props := propsOf(t, schemaAt(t, "/api/v0/content/files/search", "post"), "content files search")
-		// contentSearchResponse plus the unscoped partial keys.
+		// contentSearchResponse plus the unscoped partial, grouped, and unordered keys.
 		requireKeys(t, props, "content files search",
 			"results", "count", "limit", "offset", "truncated",
+			"group_by", "groups", "order",
 			"documents_not_searched", "documents_not_searched_state", "partial")
 		requireDescribed(t, props, "content files search",
 			"results", "count", "limit", "offset", "truncated",
+			"group_by", "groups", "order",
 			"documents_not_searched", "documents_not_searched_state", "partial")
 		requireScalarTypes(t, props, "content files search", map[string]string{
 			"count": "integer", "limit": "integer", "offset": "integer",
-			"truncated": "boolean", "documents_not_searched": "integer",
+			"truncated": "boolean", "group_by": "string", "order": "string",
+			"documents_not_searched":       "integer",
 			"documents_not_searched_state": "string",
+		})
+		groupProps := propsOf(t, itemsOf(t, child(t, props, "groups", "content files search"), "content files search.groups"), "content files search.groups[]")
+		requireExactKeys(t, groupProps, "content files search.groups[]", "repo_id", "repo_name", "match_count")
+		requireDescribed(t, groupProps, "content files search.groups[]", "repo_id", "repo_name", "match_count")
+		requireScalarTypes(t, groupProps, "content files search.groups[]", map[string]string{
+			"repo_id": "string", "repo_name": "string", "match_count": "integer",
 		})
 		partialProps := propsOf(t, child(t, props, "partial", "content files search"), "content files search.partial")
 		requireExactKeys(t, partialProps, "content files search.partial",

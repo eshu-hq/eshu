@@ -58,6 +58,11 @@ type shape[R any, K key] struct {
 	// readinessExtra is a second readiness statement the search runs after
 	// the substring-index check; empty means no second check (#7975).
 	readinessExtra string
+	// skipContinuationOnEmptyProbe skips Phase 1 ordered continuation when the
+	// initial probe finds zero matches and the pattern extracts a trigram
+	// (#12314), consulting the trigram index directly instead of burning budget
+	// detoasting PK-ordered non-matching rows.
+	skipContinuationOnEmptyProbe bool
 
 	// keyArgs returns the "after" statements' key arguments for a cursor.
 	keyArgs func(K) []any

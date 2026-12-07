@@ -7,7 +7,7 @@ func entityWorkloadContextTools() []ToolDefinition {
 	return []ToolDefinition{
 		{
 			Name:        "resolve_entity",
-			Description: "Resolve an exact case-sensitive entity name. Omitting type (and repo_id) runs a global search across every kind by exact name (repository, workload, package, and content entity) and returns one ranked list where each match carries its kind, canonical id, and next selector; names under 3 characters are refused. A supplied type narrows the global lookup to that index. Repository, directory, and file types require repo_id. Canonical content-entity IDs keep their dedicated exact path.",
+			Description: "Resolve an exact case-sensitive entity name (or exact/prefix cloud_resource identifier such as name, resource_id, ARN, or UID). Omitting type (and repo_id) runs a global search across every kind (repository, workload, package, cloud_resource, and content entity) and returns one ranked list where each match carries its kind, canonical id, and next selector; names under 3 characters are refused. A supplied type narrows the global lookup to that index (workload and cloud_resource use their authoritative graph paths). Use resolve_entity to turn a known name, ARN, or ID into a canonical handle; use find_infra_resources for broader free-text or filtered cloud/IaC inventory searches. Repository, directory, and file types require repo_id. Canonical content-entity IDs keep their dedicated exact path.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -21,7 +21,7 @@ func entityWorkloadContextTools() []ToolDefinition {
 					},
 					"type": map[string]any{
 						"type":        "string",
-						"description": "Single entity type. Optional: omit it (with no repo_id) to search every kind by exact name; workload keeps its authoritative graph path.",
+						"description": "Single entity type (for example function, class, workload, or cloud_resource). Optional: omit it (with no repo_id) to search every kind; workload and cloud_resource use their authoritative graph paths.",
 					},
 					"types": map[string]any{
 						"type":        "array",

@@ -15,6 +15,7 @@ func TestSchemaStatementsContainsCloudResourceSchema(t *testing.T) {
 		"CREATE INDEX cloud_resource_arn IF NOT EXISTS FOR (r:CloudResource) ON (r.arn)",
 		"CREATE INDEX cloud_resource_resource_id IF NOT EXISTS FOR (r:CloudResource) ON (r.resource_id)",
 		"CREATE INDEX cloud_resource_type IF NOT EXISTS FOR (r:CloudResource) ON (r.resource_type)",
+		"CREATE INDEX cloud_resource_name IF NOT EXISTS FOR (r:CloudResource) ON (r.name)",
 	}
 	for _, want := range expected {
 		assertContainsStatement(t, stmts, want)

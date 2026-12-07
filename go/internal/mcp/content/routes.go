@@ -53,6 +53,15 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 		}}, true
 	case "search_file_content":
 		body := contentSearchBody(args)
+		if groupBy := args.String("group_by"); groupBy != "" {
+			body["group_by"] = groupBy
+			if groupBy == "repo_id" {
+				body["limit"] = args.IntOr("limit", 50)
+			}
+		}
+		if order := args.String("order"); order != "" {
+			body["order"] = order
+		}
 		if budget, ok := args["budget_ms"]; ok {
 			body["budget_ms"] = budget
 		}

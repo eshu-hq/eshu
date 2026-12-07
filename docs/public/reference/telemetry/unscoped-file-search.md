@@ -25,21 +25,22 @@ share or a rate: the two routes have different figures and different classes.
 ## Span
 
 `postgres.query` with `db.operation=search_file_content_any_repo_page` (file
-route, `db.sql.table=content_files`) or
+route, `db.sql.table=content_files`),
+`db.operation=search_file_content_grouped_any_repo` (`group_by="repo_id"`,
+`search.group_by=repo_id`),
+`db.operation=search_file_content_unordered_any_repo` (`order="unordered"`,
+`search.order=unordered`), or
 `db.operation=search_entity_content_any_repo_page` (entity route,
 `db.sql.table=content_entities`, `search.content_kind=entity`) carries
 `search.scope=unscoped`, `search.budget_ms`, `search.elapsed_ms`,
-`search.overrun_ms`, `search.probe_rows_visited`, `search.continuation_steps`,
-`search.continuation_rows`, `search.tail_ran`, `search.tail_cancelled`,
-`search.outcome` (`exact`, `partial`, `exhausted`), `search.cursor_present`,
-`search.phase_one_cap_ms` (the continuation cap at the call's budget: 1100 on
-the file route and 400 on the entity route at the default budget),
-`search.ended_in`, `search.steps_cancelled`, `search.progressed`,
-`search.want` (offset + limit + 1, the matches the walk had to find; a high
-value on a partial says the caller asked for a large page) and
-`search.documents_not_searched` (the rows no completed statement read; `-1`
-when the count statement itself was cancelled; file route only — the entity
-route omits it and keeps its span byte-identical).
+`search.overrun_ms`, `search.outcome` (`exact`, `partial`, `exhausted`),
+`search.cursor_present`, `search.progressed`, `search.want` (offset + limit +
+1), and (on file routes) `search.documents_not_searched` (`-1` when unknown).
+The ordered walk also carries `search.probe_rows_visited`,
+`search.continuation_steps`, `search.continuation_rows`, `search.tail_ran`,
+`search.tail_cancelled`, `search.phase_one_cap_ms` (1100 on file route, 400 on
+entity route at the default budget), `search.ended_in`, and
+`search.steps_cancelled`.
 
 `search.ended_in` names the decision that shaped the walk: `probe`,
 `continuation`, `extension` for the density-gated continuation past phase
@@ -56,10 +57,13 @@ only for a partial that advanced nothing.
 One `content_search.unscoped_partial` (file route) or
 `content_search.unscoped_entity_partial` (entity route) line (INFO) per partial
 result, with
-`reason`, `budget_ms`, `elapsed_ms`, `overrun_ms`, `rows_scanned_in_order`,
-`rows_matched`, `tail_ran`, `tail_cancelled`,
-`progressed`, `steps_cancelled` and `ended_in`. The file-route line also
-carries `documents_not_searched`; the entity-route line omits it.
+`reason`, `budget_ms`, `elapsed_ms`, `overrun_ms`, and `progressed`. The
+ordered walk includes `rows_scanned_in_order`, `rows_matched`, `tail_ran`,
+`tail_cancelled`, `steps_cancelled`, and `ended_in`; the fast-path queries
+(`search_file_content_grouped_any_repo` and
+`search_file_content_unordered_any_repo`) include `operation` and `group_by` or
+`order`. The file-route line also carries `documents_not_searched`; the
+entity-route line omits it.
 
 At 3 AM: the `partial` share of `eshu_dp_content_search_unscoped_total` by
 `table` says how often the budget ends searches on each route; `eshu_dp_content_search_no_progress_total`

@@ -25,17 +25,18 @@ import (
 // deliberately updated; bump this version alongside (manually — the bump
 // is convention, the frozen list is the enforcement) so dest consumers
 // can pin the shape.
-const ContentSearchReadAdmissionContractVersion = "v0"
+const ContentSearchReadAdmissionContractVersion = "v1"
 
 // ContentSearchReadAdmission is the versioned admission-contract port
 // the API handler will depend on instead of a direct ContentStore
-// handle. It re-declares exactly the ten ContentReader search reads the
+// handle. It re-declares exactly the twelve ContentReader search reads the
 // four content search routes admit through — the paged file/entity
 // seams, the scoped and corpus-wide substring reads, the bounded
-// unscoped walks, and the Dockerfile-install and PHP-config entity
-// pages — so the boundary is held honest by the compile-time mirror
-// assertion below plus the frozen method-set contract test; it will back
-// the eshu-api extraction handoff for this family. The seam is read-only
+// unscoped walks (including grouped repo prefilter and unordered fast
+// path), and the Dockerfile-install and PHP-config entity pages — so
+// the boundary is held honest by the compile-time mirror assertion
+// below plus the frozen method-set contract test; it will back the
+// eshu-api extraction handoff for this family. The seam is read-only
 // on purpose: every declared method is a bounded read and the port
 // carries no mutation surface, so a dest consumer implementing only
 // this contract can serve content search reads but cannot acquire a
@@ -52,8 +53,10 @@ const ContentSearchReadAdmissionContractVersion = "v0"
 //   - POST /api/v0/content/files/search admits its scoped file reads
 //     through SearchFiles (the paged seam), SearchFileContent (the
 //     single-repository fallback), and SearchFileContentAnyRepo (the
-//     corpus-wide fallback), and its unscoped bounded walk through
-//     SearchFilesUnscoped.
+//     corpus-wide fallback), its bounded unscoped walk through
+//     SearchFilesUnscoped, its repo prefilter through
+//     SearchFilesGrouped, and its unordered fast path through
+//     SearchFilesUnordered.
 //   - POST /api/v0/content/entities/search admits its scoped entity
 //     reads through SearchEntities (the paged seam),
 //     SearchEntityContent (the single-repository fallback), and
@@ -64,7 +67,7 @@ const ContentSearchReadAdmissionContractVersion = "v0"
 //   - POST /api/v0/content/php-config/search admits its PHP evidence
 //     page through SearchPHPConfigEntities.
 //
-// Narrow by construction, recorded not silently assumed: the ten
+// Narrow by construction, recorded not silently assumed: the twelve
 // methods re-declare the ContentReader signatures in this
 // Content-scoped shape instead of embedding the ContentStore port or
 // aliasing the store, so no other family can cite this pin — a blanket
@@ -108,13 +111,15 @@ type ContentSearchReadAdmission interface {
 	SearchEntityContent(ctx context.Context, repoID, pattern string, limit int) ([]EntityContent, error)
 	SearchEntityContentAnyRepo(ctx context.Context, pattern string, limit int) ([]EntityContent, error)
 	SearchFilesUnscoped(ctx context.Context, pattern string, limit, offset int, cursorRepoID, cursorPath string, budgetMS int) (querycontract.FileSearchPage, error)
+	SearchFilesGrouped(ctx context.Context, repoIDs []string, pattern string, limit, offset, budgetMS int) (querycontract.FileSearchGroupPage, error)
+	SearchFilesUnordered(ctx context.Context, pattern string, limit, budgetMS int) (querycontract.FileSearchPage, error)
 	SearchEntitiesUnscoped(ctx context.Context, pattern string, limit, offset int, cursor querycontract.SearchCursor) (querycontract.EntitySearchPage, error)
 	SearchDockerfileInstallEntities(ctx context.Context, name string, repoIDs []string, afterRepoID, afterPath string, afterLine int, afterID string, limit int) ([]querycontract.EntityContent, error)
 	SearchPHPConfigEntities(ctx context.Context, repoIDs []string, name string, after *querycontract.PHPConfigCursor, limit int) ([]querycontract.EntityContent, error)
 }
 
 // The mirror assertion keeps the Content-scoped re-declaration honest:
-// any one-sided signature drift on the ten ContentReader search methods
+// any one-sided signature drift on the twelve ContentReader search methods
 // fails compilation here. It pins no wider store surface — the
 // assertion names *ContentReader only as the shape this pin mirrors,
 // and no other family may cite this pin as coverage.
@@ -126,7 +131,7 @@ var _ ContentSearchReadAdmission = (*ContentReader)(nil)
 // pass the request-scoped db.ReadStore the same way the API wiring
 // does, plus the unscoped-search work budget, logger, and instruments
 // the wiring resolves once at startup (unscoped.BudgetFromEnv for the
-// budget). It serves exactly the ten pinned search reads over nothing
+// budget). It serves exactly the twelve pinned search reads over nothing
 // wider than the guarded ReadStore the satellite holds.
 //
 // The constructor delegates to the existing

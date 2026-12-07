@@ -63,6 +63,15 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 		"go/internal/query/supply/chain/impact/findings_queries.go",
 		"go/internal/query/supply/chain/impact/findings_winners_parity_live_test.go",
 		"go/internal/query/supply/chain/impact/jit_off.go",
+		// #12314: unscoped/grouped content search fast paths and live PG18 proof select postgres-scheduled-live.
+		"go/internal/query/content_reader_search_fastpath_live_test.go",
+		"go/internal/query/content_reader_search_page.go",
+		"go/internal/query/content_reader_search_snippets.go",
+		"go/internal/query/search/unscoped/extension.go",
+		"go/internal/query/search/unscoped/files.go",
+		"go/internal/query/search/unscoped/files_fastpath.go",
+		"go/internal/query/search/unscoped/shape.go",
+		"go/internal/query/search/unscoped/walk.go",
 	} {
 		t.Run(path, func(t *testing.T) {
 			jobs, err := PlanPRWorkflows([]PRWorkflowDefinition{def}, []string{path}, false, "main", "full", nil)
