@@ -333,6 +333,9 @@ func wakeNarrowedCorpusWaitsForScope(
 		outcome = telemetry.WaitingWakeOutcomeReopened
 	}
 	recordWaitingWake(ctx, instruments, WaitingWakeSiteInTx, outcome)
+	// #11624: the activation's deferWakeRequeues context holds this count
+	// until its post-commit flush, so a rolled-back activation never counts.
+	recordWaitingWakeRequeue(ctx, instruments, reopenedCount)
 	if reopenedCount > 0 {
 		if err := wake.NotifyReducerDomains(ctx, database); err != nil {
 			return fmt.Errorf("notify narrowed corpus waiting items: %w", err)

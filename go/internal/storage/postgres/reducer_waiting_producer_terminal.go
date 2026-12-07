@@ -210,6 +210,9 @@ func wakeProducerTerminalCrossScope(
 		outcome = telemetry.WaitingWakeOutcomeReopened
 	}
 	recordWaitingWake(ctx, instruments, WaitingWakeSiteInTx, outcome)
+	// #11624: this leg runs after the Ack committed with no deferral on
+	// ctx, so the count emits at once for already-committed rows.
+	recordWaitingWakeRequeue(ctx, instruments, reopenedCount)
 	if reopenedCount > 0 {
 		if err := wake.NotifyReducerDomains(ctx, database); err != nil {
 			return fmt.Errorf("notify cross-scope producer-terminal waits: %w", err)
