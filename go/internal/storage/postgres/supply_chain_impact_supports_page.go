@@ -61,6 +61,16 @@ const supplyChainImpactSupportsPackageIndexPredicate = `package_id <> ''`
 const supplyChainImpactSupportsRepositoryIndexPredicate = `repository_id <> ''`
 
 // supplyChainImpactSupportsArm names one filter arm of a supports page read.
+// Every arm is a per-key ordered LIMIT scan on the arm's own partial btree:
+// unnest($n) AS k(v) CROSS JOIN LATERAL (SELECT ... WHERE s.column = k.v
+// [guard] [cursor] ORDER BY s.fact_id LIMIT N). The arm carries no other
+// predicate: nothing but the column equality, the partial-index guard literal
+// and the cursor appears inside the fence, so the planner cannot flip to one
+// probe per active scope and every page stops after N index entries per key.
+// A caller that must serve only a subset of an arm's rows (for example the
+// reconciliation read's key intersection) drains the arm whole and filters in
+// Go: a filter inside the lateral would bound returned rows but not examined
+// rows, and a hot shared key would walk its whole index range for one page.
 type supplyChainImpactSupportsArm struct {
 	// column is the supports column the arm matches a key against.
 	column string
@@ -69,15 +79,6 @@ type supplyChainImpactSupportsArm struct {
 	guard string
 	// param is the $n position of the arm's key array.
 	param int
-	// scopeParam, when positive, is the $n position of the repository key array
-	// the arm additionally intersects (s.repository_id = ANY($n)). The
-	// reconciliation read sets it on the non-repository arms when the filter
-	// names repositories, so a hot shared package, CVE or advisory drains only
-	// the alert repositories instead of every repository that ever recorded the
-	// key. Zero leaves the arm unscoped. It names a bind parameter and a
-	// supports column only: no scope table enters the fence, so the per-key
-	// ordered LIMIT stays the fence the planner cannot flip.
-	scopeParam int
 }
 
 // supplyChainImpactSupportsDrainLogRows is the raw-row count at which a drain
@@ -157,13 +158,9 @@ func supplyChainImpactSupportsPageQuery(arms []supplyChainImpactSupportsArm, cur
 		if arm.guard != "" {
 			guard = " AND s." + arm.guard
 		}
-		scope := ""
-		if arm.scopeParam > 0 {
-			scope = " AND s.repository_id = ANY($" + strconv.Itoa(arm.scopeParam) + ")"
-		}
 		rendered = append(rendered, "SELECT x.fact_id FROM unnest($"+strconv.Itoa(arm.param)+"::text[]) AS k(v) CROSS JOIN LATERAL (\n"+
 			"        SELECT s.fact_id FROM supply_chain_impact_finding_supports AS s\n"+
-			"        WHERE s."+arm.column+" = k.v"+guard+scope+cursor+"\n"+
+			"        WHERE s."+arm.column+" = k.v"+guard+cursor+"\n"+
 			"        ORDER BY s.fact_id LIMIT "+pageSize+") x")
 	}
 	return `WITH raw AS (

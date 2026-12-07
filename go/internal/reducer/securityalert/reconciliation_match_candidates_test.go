@@ -41,3 +41,44 @@ func TestExactSecurityAlertConsumptionsAgreesWithMatch(t *testing.T) {
 		}
 	}
 }
+
+// TestSecurityAlertSupportsKeyMatches pins the scoped drain's key rule: a
+// support payload passes on the filter's packages (when the filter names any)
+// and one of its CVE or advisory identifiers. The repository is not checked:
+// the repository arm implies it, so both spellings of a name-divergent
+// repository pass here and only the arm's scope excludes the divergent one.
+func TestSecurityAlertSupportsKeyMatches(t *testing.T) {
+	t.Parallel()
+
+	filter := SecurityAlertReconciliationFactFilter{
+		RepositoryIDs: []string{"acme/app"},
+		PackageIDs:    []string{"pkg:npm/hot"},
+		CVEIDs:        []string{"CVE-1"},
+		GHSAIDs:       []string{"GHSA-1"},
+	}
+	for _, tc := range []struct {
+		name    string
+		payload map[string]any
+		want    bool
+	}{
+		{"package and cve", map[string]any{"repository_id": "acme/app", "package_id": "pkg:npm/hot", "cve_id": "CVE-1"}, true},
+		{"package and advisory", map[string]any{"repository_id": "acme/app", "package_id": "pkg:npm/hot", "advisory_id": "GHSA-1"}, true},
+		{"wrong package", map[string]any{"repository_id": "acme/app", "package_id": "pkg:npm/other", "cve_id": "CVE-1"}, false},
+		{"wrong identifiers", map[string]any{"repository_id": "acme/app", "package_id": "pkg:npm/hot", "cve_id": "CVE-2"}, false},
+		{"blank package never equals a cleaned key", map[string]any{"repository_id": "acme/app", "package_id": "", "cve_id": "CVE-1"}, false},
+		{"other repository still passes: the arm implies it", map[string]any{"repository_id": "other/app", "package_id": "pkg:npm/hot", "cve_id": "CVE-1"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := SecurityAlertSupportsKeyMatches(filter, tc.payload); got != tc.want {
+				t.Fatalf("SecurityAlertSupportsKeyMatches(%v) = %v, want %v", tc.payload, got, tc.want)
+			}
+		})
+	}
+	if got := SecurityAlertSupportsKeyMatches(
+		SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}},
+		map[string]any{"repository_id": "acme/app", "package_id": "pkg:npm/hot", "cve_id": "CVE-1"},
+	); got {
+		t.Fatal("package-only payload passes a repos-only filter: with no keys the predicate must keep nothing")
+	}
+}

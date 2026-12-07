@@ -5,9 +5,11 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -168,22 +170,27 @@ func fixedFactObservedAtForTest() time.Time {
 
 // TestSecurityAlertReconciliationSupportsDrainScopesSharedKeysToAlertRepos pins
 // NEW-1: when the reconciliation filter names repositories alongside package,
-// CVE or advisory keys, the supports drain intersects the non-repository arms
-// with the repository set, so a hot shared package recorded by many
-// repositories drains only the alert repository instead of spending the shared
-// call budget on rows the handler must drop (and truncating with
-// supply_chain_impact_supports_drain_truncated). A filter with no repositories,
-// or with repositories but no other keys, keeps the pinned static statement:
-// scoping an empty key set is a no-op.
+// CVE or advisory keys, the supports drain runs the repository arm alone over
+// the alert repositories, so a hot shared package recorded by many
+// repositories cannot spend the shared call budget on rows the handler must
+// drop (and truncate with supply_chain_impact_supports_drain_truncated). The
+// lateral fence carries no filter — the page still stops after N index
+// entries per repository key — and the key predicate filters in Go. A filter
+// with no repositories, or with repositories but no other keys, keeps the
+// pinned static statement: scoping an empty key set is a no-op.
 func TestSecurityAlertReconciliationSupportsDrainScopesSharedKeysToAlertRepos(t *testing.T) {
 	t.Parallel()
 
 	reposOnly := securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}}
-	if got := securityAlertReconciliationSupportsArmsForFilter(reposOnly); !reflect.DeepEqual(got, securityAlertReconciliationSupportsArms) {
+	if got, match := securityAlertReconciliationSupportsDrainForFilter(nil, "test", reposOnly); match != nil {
+		t.Fatalf("repos-only read is scoped: scoping an empty key set must be a no-op")
+	} else if !reflect.DeepEqual(got.arms, securityAlertReconciliationSupportsArms) {
 		t.Fatalf("repos-only arms differ from the static arms: scoping an empty key set must be a no-op")
 	}
 	packageOnly := securityalert.SecurityAlertReconciliationFactFilter{PackageIDs: []string{"pkg:npm/hot"}}
-	if got := securityAlertReconciliationSupportsArmsForFilter(packageOnly); !reflect.DeepEqual(got, securityAlertReconciliationSupportsArms) {
+	if got, match := securityAlertReconciliationSupportsDrainForFilter(nil, "test", packageOnly); match != nil {
+		t.Fatalf("package-only read is scoped: with no repository set there is nothing to intersect")
+	} else if !reflect.DeepEqual(got.arms, securityAlertReconciliationSupportsArms) {
 		t.Fatalf("package-only arms differ from the static arms: with no repository set there is nothing to intersect")
 	}
 	hot := securityalert.SecurityAlertReconciliationFactFilter{
@@ -192,27 +199,55 @@ func TestSecurityAlertReconciliationSupportsDrainScopesSharedKeysToAlertRepos(t 
 		CVEIDs:        []string{"CVE-1"},
 		GHSAIDs:       []string{"GHSA-1"},
 	}
-	arms := securityAlertReconciliationSupportsArmsForFilter(hot)
-	if reflect.DeepEqual(arms, securityAlertReconciliationSupportsArms) {
-		t.Fatal("scoped arms equal the static unscoped arms: the hot shared key would drain every repository")
+	drain, match := securityAlertReconciliationSupportsDrainForFilter(nil, "test", hot)
+	if match == nil {
+		t.Fatal("hot read is unscoped: the hot shared key would drain every repository")
 	}
-	statement := supplyChainImpactSupportsPageQuery(arms, 0)
-	for _, want := range []string{
-		"WHERE s.repository_id = k.v AND s.repository_id <> ''",
-		"WHERE s.package_id = k.v AND s.package_id <> '' AND s.repository_id = ANY($1)",
-		"WHERE s.cve_id = k.v AND s.cve_id <> '' AND s.repository_id = ANY($1)",
-		"WHERE s.advisory_id = k.v AND s.advisory_id <> '' AND s.repository_id = ANY($1)",
+	if len(drain.arms) != 1 || drain.arms[0].column != "repository_id" {
+		t.Fatalf("scoped arms = %+v, want the repository arm alone: only the (repository_id, fact_id) composite bounds the page", drain.arms)
+	}
+	if len(drain.keyArgs) != 1 || !reflect.DeepEqual(drain.keyArgs[0], []string{"acme/app"}) {
+		t.Fatalf("scoped key args = %+v, want the alert repositories alone", drain.keyArgs)
+	}
+	statement := drain.firstQuery
+	if strings.Contains(statement, "ANY($") {
+		t.Fatalf("scoped statement filters inside the lateral fence: a hot shared key would walk its whole index range for one page:\n%s", statement)
+	}
+	// The scoped statement is byte-identical to the service-catalog one-arm
+	// page: the repository-arm plan guard and buffer bounds cover this exact
+	// text, so the scoped read inherits them without a second hot corpus.
+	if statement != supplyChainImpactSupportsPageQuery(supplyChainAdvisoriesForReposArms, 0) {
+		t.Fatalf("scoped statement differs from the guarded service-catalog one-arm page:\nscoped:\n%s\nservice catalog:\n%s",
+			statement, supplyChainImpactSupportsPageQuery(supplyChainAdvisoriesForReposArms, 0))
+	}
+	if want := "WHERE s.repository_id = k.v AND s.repository_id <> ''"; !strings.Contains(statement, want) {
+		t.Fatalf("scoped statement missing the repository fence %q:\n%s", want, statement)
+	}
+	// The key predicate keeps what the downstream admission predicate can
+	// accept and drops what the handler must drop: the repository is implied
+	// by the arm, so it is not rechecked.
+	for _, tc := range []struct {
+		name    string
+		payload map[string]any
+		want    bool
+	}{
+		{"package and cve", map[string]any{"repository_id": "acme/app", "package_id": "pkg:npm/hot", "cve_id": "CVE-1"}, true},
+		{"package and advisory", map[string]any{"repository_id": "acme/app", "package_id": "pkg:npm/hot", "advisory_id": "GHSA-1"}, true},
+		{"wrong package", map[string]any{"repository_id": "acme/app", "package_id": "pkg:npm/other", "cve_id": "CVE-1"}, false},
+		{"wrong identifiers", map[string]any{"repository_id": "acme/app", "package_id": "pkg:npm/hot", "cve_id": "CVE-2"}, false},
+		{"other repository still matches: the arm implies it", map[string]any{"repository_id": "other/app", "package_id": "pkg:npm/hot", "cve_id": "CVE-1"}, true},
 	} {
-		if !strings.Contains(statement, want) {
-			t.Errorf("scoped statement missing %q:\n%s", want, statement)
+		if got := match(tc.payload); got != tc.want {
+			t.Errorf("match(%s) = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }
 
 // TestListActiveSecurityAlertReconciliationFactsScopesSupportsDrainToAlertRepos
-// pins the NEW-1 wiring: a hot shared package alongside an alert repository
-// sends the scoped supports page (repository intersection on $1, the alert
-// repositories) and serves the alert repository's row with no truncation.
+// pins the NEW-1 wiring: a hot shared package recorded by other repositories
+// alongside the alert repository serves only the alert repository's
+// key-matching rows with no truncation, and the other repositories' rows never
+// reach the shared call budget.
 func TestListActiveSecurityAlertReconciliationFactsScopesSupportsDrainToAlertRepos(t *testing.T) {
 	t.Parallel()
 
@@ -221,7 +256,14 @@ func TestListActiveSecurityAlertReconciliationFactsScopesSupportsDrainToAlertRep
 		{rows: [][]any{{false}}}, // keyed sidecar not ready: the legacy fact statement
 		{rows: nil},              // the fact stream: empty
 		{rows: [][]any{
-			supportsPageRowForTest("fact-hot", true, `{"repository_id":"acme/app","package_id":"pkg:npm/hot","impact_status":"affected_exact"}`),
+			// One page of the alert repository as the repository arm reads
+			// it: the arm already excluded every other repository's rows
+			// (pinned by the statement and args assertions below), so the
+			// page holds the alert row and a row of the alert repository
+			// that matches no key. Only the alert row is served, and the
+			// dropped row never reaches the shared call budget.
+			supportsPageRowForTest("fact-hot", true, `{"repository_id":"acme/app","package_id":"pkg:npm/hot","cve_id":"CVE-1","impact_status":"affected_exact"}`),
+			supportsPageRowForTest("fact-nokey", true, `{"repository_id":"acme/app","package_id":"pkg:npm/cold","cve_id":"CVE-9","impact_status":"affected_exact"}`),
 		}}, // supports first page, short: the drain ends
 	}}
 	store := NewFactStore(database)
@@ -230,12 +272,13 @@ func TestListActiveSecurityAlertReconciliationFactsScopesSupportsDrainToAlertRep
 		securityalert.SecurityAlertReconciliationFactFilter{
 			RepositoryIDs: []string{"acme/app"},
 			PackageIDs:    []string{"pkg:npm/hot"},
+			CVEIDs:        []string{"CVE-1"},
 		})
 	if err != nil {
 		t.Fatalf("ListActiveSecurityAlertReconciliationFacts() error = %v, want nil (the scoped drain serves the alert row, not a truncation)", err)
 	}
 	if len(got) != 1 || got[0].FactID != "fact-hot" {
-		t.Fatalf("loaded = %+v, want the alert repository's row only", got)
+		t.Fatalf("loaded = %+v, want the alert repository's key-matching row only", got)
 	}
 	var supports []fakeQueryCall
 	for _, q := range database.queries {
@@ -246,12 +289,85 @@ func TestListActiveSecurityAlertReconciliationFactsScopesSupportsDrainToAlertRep
 	if len(supports) != 1 {
 		t.Fatalf("supports pages = %d, want 1", len(supports))
 	}
-	if !strings.Contains(supports[0].query, "AND s.repository_id = ANY($1)") {
-		t.Fatalf("supports page lacks the repository intersection:\n%s", supports[0].query)
+	if strings.Contains(supports[0].query, "ANY($") {
+		t.Fatalf("supports page filters inside the lateral fence:\n%s", supports[0].query)
 	}
-	if len(supports[0].args) < 1 || !reflect.DeepEqual(supports[0].args[0], []string{"acme/app"}) {
-		t.Fatalf("supports page $1 = %+v, want the alert repositories", supports[0].args)
+	if len(supports[0].args) != 1 || !reflect.DeepEqual(supports[0].args[0], []string{"acme/app"}) {
+		t.Fatalf("supports page args = %+v, want the alert repositories alone", supports[0].args)
 	}
+}
+
+// TestSecurityAlertReconciliationSupportsScopeIsExactRepositoryID pins the
+// exact-id scope contract for both repository spellings. The scoped drain
+// binds the alert repository id alone — the consumption-resolved spelling is
+// unknowable when the filter is built — and the key predicate passes both
+// spellings, so the only thing excluding a differently spelled consumption
+// id's impact is the arm's scope: the drain never reads it, and the decision
+// degrades to unmatched with missing impact evidence, never to a fabricated
+// matched verdict. End-to-end serving of the exact-id impact is pinned by
+// TestListActiveSecurityAlertReconciliationFactsScopesSupportsDrainToAlertRepos.
+func TestSecurityAlertReconciliationSupportsScopeIsExactRepositoryID(t *testing.T) {
+	t.Parallel()
+
+	filter := securityalert.SecurityAlertReconciliationFactFilter{
+		RepositoryIDs: []string{"acme/app"},
+		PackageIDs:    []string{"pkg:npm/hot"},
+		CVEIDs:        []string{"CVE-1"},
+	}
+	drain, match := securityAlertReconciliationSupportsDrainForFilter(nil, "test", filter)
+	if match == nil {
+		t.Fatal("read is unscoped, want the scoped drain for the both-ids filter")
+	}
+	if len(drain.keyArgs) != 1 || !reflect.DeepEqual(drain.keyArgs[0], []string{"acme/app"}) {
+		t.Fatalf("scoped key args = %+v, want the alert repository id alone: the consumption-resolved spelling is unknowable at load", drain.keyArgs)
+	}
+	// The predicate passes both spellings: it does not recheck the repository
+	// (the arm implies it), so the exact-id impact is served however the
+	// consumption spelled the repository, and the only thing excluding a
+	// differently spelled consumption id's impact is the arm's scope — the
+	// drain never reads it, and the decision degrades to unmatched with
+	// missing impact evidence downstream.
+	for _, tc := range []struct {
+		name    string
+		payload map[string]any
+	}{
+		{"exact alert id", map[string]any{"repository_id": "acme/app", "package_id": "pkg:npm/hot", "cve_id": "CVE-1"}},
+		{"divergent consumption id", map[string]any{"repository_id": "other/app", "package_id": "pkg:npm/hot", "cve_id": "CVE-1"}},
+	} {
+		if !match(tc.payload) {
+			t.Errorf("match(%s) = false, want true: the arm scopes the repository, the predicate must not recheck it", tc.name)
+		}
+	}
+}
+
+// scopedReconciliationWant narrows the frozen unscoped oracle to the scoped
+// supports contract: fact-stream rows pass through; an impact row passes only
+// for the filter's repositories AND the Go key predicate.
+func scopedReconciliationWant(
+	t *testing.T,
+	filter securityalert.SecurityAlertReconciliationFactFilter,
+	want []b2cRow,
+) []b2cRow {
+	t.Helper()
+	if !securityAlertReconciliationSupportsScoped(filter) {
+		return want
+	}
+	var out []b2cRow
+	for _, row := range want {
+		if row.Kind != facts.ReducerSupplyChainImpactFindingFactKind {
+			out = append(out, row)
+			continue
+		}
+		var payload map[string]any
+		if err := json.Unmarshal([]byte(row.Payload), &payload); err != nil {
+			t.Fatalf("decode oracle impact payload: %v", err)
+		}
+		if slices.Contains(filter.RepositoryIDs, payloadString(payload, "repository_id")) &&
+			securityalert.SecurityAlertSupportsKeyMatches(filter, payload) {
+			out = append(out, row)
+		}
+	}
+	return out
 }
 
 // TestSupplyChainImpactFindingPayloadCarriesNoIDArrays pins why the supports
