@@ -54,7 +54,6 @@ var (
 	phpArchivePattern    = regexp.MustCompile(`(?i)\bphp-(\d+(?:\.\d+){1,2})\.tar`)
 	pkgPinEqualsPattern  = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._+-]*?)(?:==|=)(\d[A-Za-z0-9._~+-]*)$`)
 	pkgPinDashPattern    = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9._+-]*?)-(\d+(?:\.\d+){1,3}(?:-[A-Za-z0-9._]+)?)$`)
-	shellInstallPattern  = regexp.MustCompile(`(?i)\b(yum|dnf|apt-get|apt|apk)\s+(?:-[A-Za-z]+\s+)*(?:install|add)\s+([^\n;&|<>]+)`)
 	urlTokenPattern      = regexp.MustCompile(`https?://[^\s"'` + "`" + `<>]+`)
 )
 
@@ -169,27 +168,17 @@ func resolveSafePackerVars(raw string, vars map[string]string) string {
 
 func extractShellCommandLine(raw string, line int, section string, vars map[string]string, emitter *runtimeDepEmitter) {
 	resolved := resolveSafePackerVars(raw, vars)
-	for idx, chunk := range strings.Split(resolved, "\n") {
-		lineNum := line + idx
-		cleaned := shared.StripTemplateExpressions(shared.StripShellComment(chunk))
-		trimmed := strings.TrimSpace(cleaned)
-		if trimmed == "" {
+	for _, cmd := range shared.SanitizeShellScript(resolved, line) {
+		for _, urlTok := range urlTokenPattern.FindAllString(cmd.Text, -1) {
+			extractArtifactString(urlTok, cmd.Line, section, emitter)
+		}
+		tool, args, ok := shared.ParseShellInstallCommand(cmd.Text)
+		if !ok {
 			continue
 		}
-		for _, urlTok := range urlTokenPattern.FindAllString(trimmed, -1) {
-			extractArtifactString(urlTok, lineNum, section, emitter)
-		}
-		for _, m := range shellInstallPattern.FindAllStringSubmatch(trimmed, -1) {
-			if len(m) < 3 {
-				continue
-			}
-			manager := shellToolManager(strings.ToLower(m[1]))
-			for _, tok := range strings.Fields(m[2]) {
-				if tok == `\` || strings.HasPrefix(tok, "-") {
-					continue
-				}
-				extractOSPackageSpec(strings.Trim(tok, `"'`), lineNum, manager, section, emitter)
-			}
+		manager := shellToolManager(tool)
+		for _, arg := range args {
+			extractOSPackageSpec(arg, cmd.Line, manager, section, emitter)
 		}
 	}
 }

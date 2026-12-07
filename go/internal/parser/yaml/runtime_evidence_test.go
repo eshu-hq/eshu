@@ -140,3 +140,32 @@ func TestSAMInsideRolesDirParsesAsCloudFormationNotAnsible(t *testing.T) {
 		t.Fatalf("SAM template leaked into Ansible variables: %#v", vars)
 	}
 }
+
+func TestKustomizeOverlayWithoutKindInsideRolesDirPreservesOverlay(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	filesDir := filepath.Join(dir, "roles", "infra", "files")
+	if err := os.MkdirAll(filesDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(filesDir, "overlay.yaml")
+	body := "apiVersion: kustomize.config.k8s.io/v1beta1\nresources:\n  - ../../base\n"
+	if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := Parse(file, false, shared.Options{})
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	overlays, _ := payload["kustomize_overlays"].([]map[string]any)
+	if len(overlays) != 1 {
+		t.Fatalf("kustomize_overlays = %#v, want 1 overlay row", payload["kustomize_overlays"])
+	}
+	if _, ok := payload["iac_runtime_evidence"].(shared.RuntimeEvidence); !ok {
+		t.Fatalf("iac_runtime_evidence = %T, want shared.RuntimeEvidence", payload["iac_runtime_evidence"])
+	}
+	if vars, _ := payload["variables"].([]map[string]any); len(vars) != 0 {
+		t.Fatalf("Kustomize overlay leaked into Ansible variables: %#v", vars)
+	}
+}

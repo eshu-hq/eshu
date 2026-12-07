@@ -361,6 +361,9 @@ func isPackerManifestPath(base, relativePath string) bool {
 		return true
 	}
 	if strings.HasSuffix(lowerBase, ".json") {
+		if strings.HasSuffix(lowerBase, ".tfvars.json") {
+			return false
+		}
 		slashed := strings.ToLower(relativePath)
 		if strings.HasPrefix(slashed, "packer/") || strings.Contains(slashed, "/packer/") {
 			switch lowerBase {

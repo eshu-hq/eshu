@@ -43,7 +43,7 @@ func isPackerRuntimeJSONPath(path string) bool {
 	if strings.HasSuffix(base, ".pkr.json") {
 		return true
 	}
-	if !strings.HasSuffix(base, ".json") {
+	if !strings.HasSuffix(base, ".json") || strings.HasSuffix(base, ".tfvars.json") {
 		return false
 	}
 	if !strings.HasPrefix(slashed, "packer/") && !strings.Contains(slashed, "/packer/") {

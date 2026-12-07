@@ -146,6 +146,7 @@ func Parse(
 		payload["cloudformation_conditions"] = result.Conditions
 		payload["cloudformation_cross_stack_imports"] = result.Imports
 		payload["cloudformation_cross_stack_exports"] = result.Exports
+		attachEmptyPackerRuntimeEvidenceIfNeeded(payload, path, original)
 		if options.IndexSource {
 			payload["source"] = string(source)
 		}
@@ -153,6 +154,7 @@ func Parse(
 	}
 
 	if applyJSONReplayDocument(payload, object, filename, config.LineageExtractor) {
+		attachEmptyPackerRuntimeEvidenceIfNeeded(payload, path, original)
 		if options.IndexSource {
 			payload["source"] = string(source)
 		}

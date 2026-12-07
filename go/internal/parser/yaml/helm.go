@@ -18,8 +18,13 @@ func isHelmChartFile(filename string) bool {
 
 func isHelmValuesFile(filename string) bool {
 	lower := strings.ToLower(filename)
-	return strings.HasPrefix(lower, "values") &&
-		(strings.HasSuffix(lower, ".yaml") || strings.HasSuffix(lower, ".yml"))
+	if !strings.HasSuffix(lower, ".yaml") && !strings.HasSuffix(lower, ".yml") {
+		return false
+	}
+	return lower == "values.yaml" ||
+		lower == "values.yml" ||
+		strings.HasPrefix(lower, "values.") ||
+		strings.HasPrefix(lower, "values-")
 }
 
 // isHelmBaseValuesFile reports whether the filename is a chart's base values

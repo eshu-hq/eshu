@@ -308,3 +308,120 @@ func TestPackerIsJSONDocumentRejectsNonPackerPipelineJSON(t *testing.T) {
 		t.Fatal("IsJSONDocument(ami/web-image.json) = false, want true for legacy Packer JSON")
 	}
 }
+
+func TestPackerShellSanitizationBypasses(t *testing.T) {
+	t.Parallel()
+
+	shellCommands := []string{
+		`yum install -y jq {# comment token=SEED_PKR_JINJA_COMMENT #}`,
+		`{% if install_extra %}apt-get install -y ca-certificates{% endif %}`,
+		`echo $'it\'s ok' # secret=SEED_PKR_ANSIC_COMMENT && yum install -y evil_ansic`,
+		`$(printf '%s' '\') && yum install -y wget`,
+		"yum install -y \\\n  unzip=6.0 \\\n  tar=1.34",
+		"cat <<EOF\nyum install -y fake_heredoc_plain SEED_PKR_HEREDOC_PLAIN\nEOF\ncat <<'EOF'\napt-get install -y fake_heredoc_quoted SEED_PKR_HEREDOC_QUOTED\nEOF\ncat <<-EOF\n\tapk add fake_heredoc_tab SEED_PKR_HEREDOC_TAB\n\tEOF",
+		`(cd /tmp && yum install -y curl=7.88.1)`,
+		`yum install -y git 2>&1`,
+		`apt-get install -y gnupg 1>&2`,
+		`apk add tzdata 2>/dev/null`,
+		`bash -c "yum install -y nano # needed for AKIAIOSFODNN7EXAMPLE my_key=12345"`,
+		`sh -c 'apt-get install -y less # token=AKIAIOSFODNN7EXAMPLE secret_val=67890'`,
+	}
+
+	assertShellResults := func(t *testing.T, label string, vars []map[string]any, full any) {
+		t.Helper()
+		gotDeps := map[string]string{}
+		for _, row := range vars {
+			if row["config_kind"] == "dependency" {
+				gotDeps[row["name"].(string)] = row["value"].(string)
+			}
+		}
+		wantDeps := map[string]string{
+			"jq":              "",
+			"ca-certificates": "",
+			"wget":            "",
+			"unzip":           "6.0",
+			"tar":             "1.34",
+			"curl":            "7.88.1",
+			"git":             "",
+			"gnupg":           "",
+			"tzdata":          "",
+			"nano":            "",
+			"less":            "",
+		}
+		if len(gotDeps) != len(wantDeps) {
+			t.Fatalf("%s dependencies = %#v, want %#v", label, gotDeps, wantDeps)
+		}
+		for name, wantVer := range wantDeps {
+			if gotVer, ok := gotDeps[name]; !ok || gotVer != wantVer {
+				t.Errorf("%s dependency %q = %q (ok=%v), want %q", label, name, gotVer, ok, wantVer)
+			}
+		}
+		raw, _ := json.Marshal(full)
+		out := string(raw)
+		for _, forbidden := range []string{
+			"SEED_PKR_JINJA_COMMENT",
+			"SEED_PKR_ANSIC_COMMENT",
+			"evil_ansic",
+			"fake_heredoc_plain",
+			"SEED_PKR_HEREDOC_PLAIN",
+			"fake_heredoc_quoted",
+			"SEED_PKR_HEREDOC_QUOTED",
+			"fake_heredoc_tab",
+			"SEED_PKR_HEREDOC_TAB",
+			"needed",
+			"AKIAIOSFODNN7EXAMPLE",
+			"my_key",
+			"12345",
+			"secret_val",
+			"67890",
+		} {
+			if strings.Contains(out, forbidden) {
+				t.Fatalf("%s leaked forbidden token %q: %s", label, forbidden, out)
+			}
+		}
+	}
+
+	// Packer JSON
+	doc := map[string]any{
+		"builders": []any{map[string]any{"type": "amazon-ebs"}},
+		"provisioners": []any{
+			map[string]any{
+				"type":   "shell",
+				"inline": toAnySlice(shellCommands),
+			},
+		},
+	}
+	jsonSrcBytes, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jsonRes := ParseJSON("packer/bypass.pkr.json", doc, jsonSrcBytes)
+	assertShellResults(t, "Packer JSON", jsonRes.Variables, jsonRes)
+
+	// Packer HCL
+	var hclInline strings.Builder
+	for i, cmd := range shellCommands {
+		if i > 0 {
+			hclInline.WriteString(",\n")
+		}
+		b, _ := json.Marshal(cmd)
+		hclInline.WriteString("      ")
+		hclInline.Write(b)
+	}
+	hclSrc := "build {\n  provisioner \"shell\" {\n    inline = [\n" + hclInline.String() + "\n    ]\n  }\n}\n"
+	p := hclparse.NewParser()
+	hclFile, diags := p.ParseHCL([]byte(hclSrc), "packer/bypass.pkr.hcl")
+	if diags.HasErrors() {
+		t.Fatalf("ParseHCL() diags = %s", diags.Error())
+	}
+	hclRes := ParseHCL("packer/bypass.pkr.hcl", hclFile.Body.(*hclsyntax.Body), []byte(hclSrc))
+	assertShellResults(t, "Packer HCL", hclRes.Variables, hclRes)
+}
+
+func toAnySlice(items []string) []any {
+	out := make([]any, len(items))
+	for i, item := range items {
+		out[i] = item
+	}
+	return out
+}

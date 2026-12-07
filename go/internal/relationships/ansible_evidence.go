@@ -329,7 +329,10 @@ func isNonAnsibleYAMLDocument(document any) bool {
 			return true
 		}
 	}
-	if _, hasAPI := doc["apiVersion"]; hasAPI {
+	if apiVersion, hasAPI := doc["apiVersion"]; hasAPI {
+		if apiStr, ok := apiVersion.(string); ok && strings.HasPrefix(strings.TrimSpace(apiStr), "kustomize.config.k8s.io/") {
+			return true
+		}
 		if _, hasKind := doc["kind"]; hasKind {
 			return true
 		}

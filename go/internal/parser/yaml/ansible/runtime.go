@@ -271,7 +271,7 @@ func extractTaskNode(task *yamlv3.Node, vars map[string]string, emitter *runtime
 		case "package":
 			extractPackageTask("os", "package", modVal, task.Content[i].Line, vars, loopItems, emitter)
 		case "shell", "command":
-			extractShellTask(normalizeAnsibleModule(modKey), modVal, task.Content[i].Line, vars, emitter)
+			extractShellTask(normalizeAnsibleModule(modKey), modVal, keys["args"], task.Content[i].Line, vars, emitter)
 		}
 	}
 }
@@ -328,24 +328,10 @@ func extractPackageTask(manager, module string, node *yamlv3.Node, fallbackLine 
 	}
 }
 
-func extractShellTask(module string, node *yamlv3.Node, fallbackLine int, vars map[string]string, emitter *runtimeDepEmitter) {
-	var raw string
-	line := fallbackLine
-	switch node.Kind {
-	case yamlv3.ScalarNode:
-		raw = node.Value
-		if node.Line > 0 {
-			line = node.Line
-		}
-	case yamlv3.MappingNode:
-		keys := mappingKeys(node)
-		if cmd := keys["cmd"]; cmd != nil && cmd.Kind == yamlv3.ScalarNode {
-			raw = cmd.Value
-			if cmd.Line > 0 {
-				line = cmd.Line
-			}
-		}
-	default:
+func extractShellTask(module string, node, taskArgs *yamlv3.Node, fallbackLine int, vars map[string]string, emitter *runtimeDepEmitter) {
+	raw, line := shellCommandFromNode(node, fallbackLine)
+	if strings.TrimSpace(raw) == "" {
+		raw, line = shellCommandFromMapping(taskArgs, fallbackLine)
 	}
 	if strings.TrimSpace(raw) == "" {
 		return
@@ -353,6 +339,47 @@ func extractShellTask(module string, node *yamlv3.Node, fallbackLine int, vars m
 	resolved := resolveSimpleJinjaVars(raw, vars)
 	section := "ansible_task:" + module
 	extractShellCommands(resolved, line, section, emitter)
+}
+
+func shellCommandFromNode(node *yamlv3.Node, fallbackLine int) (string, int) {
+	if node == nil || isInlineVaultNode(node) {
+		return "", fallbackLine
+	}
+	switch node.Kind {
+	case yamlv3.ScalarNode:
+		if node.Tag == "!!null" || strings.TrimSpace(node.Value) == "" {
+			return "", fallbackLine
+		}
+		line := fallbackLine
+		if node.Line > 0 {
+			line = node.Line
+		}
+		return node.Value, line
+	case yamlv3.MappingNode:
+		return shellCommandFromMapping(node, fallbackLine)
+	default:
+		return "", fallbackLine
+	}
+}
+
+func shellCommandFromMapping(node *yamlv3.Node, fallbackLine int) (string, int) {
+	if node == nil || node.Kind != yamlv3.MappingNode {
+		return "", fallbackLine
+	}
+	keys := mappingKeys(node)
+	for _, key := range []string{"cmd", "free_form"} {
+		if cmd := keys[key]; cmd != nil && cmd.Kind == yamlv3.ScalarNode && !isInlineVaultNode(cmd) && cmd.Tag != "!!null" && strings.TrimSpace(cmd.Value) != "" {
+			line := fallbackLine
+			if cmd.Line > 0 {
+				line = cmd.Line
+			}
+			return cmd.Value, line
+		}
+	}
+	if nestedArgs := keys["args"]; nestedArgs != nil && nestedArgs.Kind == yamlv3.MappingNode {
+		return shellCommandFromMapping(nestedArgs, fallbackLine)
+	}
+	return "", fallbackLine
 }
 
 func extractModuleValues(node *yamlv3.Node, fallbackLine int, paramKeys []string, vars map[string]string, loopItems []positionedString) []positionedString {

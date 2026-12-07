@@ -347,6 +347,15 @@ func hclExprTemplateText(expr hclsyntax.Expression, source []byte) string {
 	if len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"' {
 		return raw[1 : len(raw)-1]
 	}
+	if strings.HasPrefix(raw, "<<") {
+		if nl := strings.IndexByte(raw, '\n'); nl >= 0 {
+			rest := raw[nl+1:]
+			if lastNL := strings.LastIndexByte(rest, '\n'); lastNL >= 0 {
+				return rest[:lastNL]
+			}
+			return rest
+		}
+	}
 	return raw
 }
 

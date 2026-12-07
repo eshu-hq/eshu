@@ -93,3 +93,50 @@ func TestParseEmptyPackerJSONAttachesEmptyRuntimeEvidence(t *testing.T) {
 		})
 	}
 }
+
+func TestParsePackerDirSpecialJSONAttachesRuntimeEvidenceAndExcludesTFVars(t *testing.T) {
+	t.Parallel()
+
+	if isPackerRuntimeJSONPath("packer/prod.tfvars.json") {
+		t.Fatal("isPackerRuntimeJSONPath(packer/prod.tfvars.json) = true, want false")
+	}
+
+	dir := t.TempDir()
+	packerDir := filepath.Join(dir, "packer")
+	if err := os.MkdirAll(packerDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{
+			name: "cfn.json",
+			body: `{"AWSTemplateFormatVersion":"2010-09-09","Resources":{"B":{"Type":"AWS::S3::Bucket"}}}`,
+		},
+		{
+			name: "warehouse_replay.json",
+			body: `{"metadata":{"warehouse":"snowflake"},"assets":[],"query_history":[]}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(packerDir, tc.name)
+			if err := os.WriteFile(path, []byte(tc.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := Parse(path, false, shared.Options{}, Config{})
+			if err != nil {
+				t.Fatalf("Parse() error = %v", err)
+			}
+			ev, ok := got["iac_runtime_evidence"].(shared.RuntimeEvidence)
+			if !ok {
+				t.Fatalf("iac_runtime_evidence = %T, want shared.RuntimeEvidence", got["iac_runtime_evidence"])
+			}
+			if ev.Digest != shared.RuntimeDigest([]byte(tc.body)) || ev.ByteSize != len(tc.body) {
+				t.Fatalf("RuntimeEvidence digest/size mismatch: %+v", ev)
+			}
+		})
+	}
+}

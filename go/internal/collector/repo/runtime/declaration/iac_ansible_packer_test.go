@@ -79,9 +79,13 @@ func TestClassifyPathAdmitsAnsibleAndPackerRejectsVendor(t *testing.T) {
 		"bower_components/playbooks/deploy.yml",
 		"jspm_packages/packer/web.pkr.json",
 		"packer/package-lock.json",
+		"packer/prod.tfvars.json",
 	} {
 		if got := ClassifyPath(rejected); got != FileNotAdmitted {
 			t.Errorf("ClassifyPath(%q) = %v, want FileNotAdmitted", rejected, got)
+		}
+		if IsIACManifestPath(rejected) {
+			t.Errorf("IsIACManifestPath(%q) = true, want false", rejected)
 		}
 	}
 	if got := manifestKindForPath("packer/package.json"); got != manifestPackageJSON {

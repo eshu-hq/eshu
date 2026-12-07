@@ -120,9 +120,12 @@ func hasNonAnsibleDocument(nodes []*yamlv3.Node) bool {
 			continue
 		}
 		keys := mappingKeys(root)
-		_, hasAPIVersion := keys["apiVersion"]
+		apiVersionNode, hasAPIVersion := keys["apiVersion"]
 		kindNode, hasKind := keys["kind"]
 		if hasAPIVersion && hasKind {
+			return true
+		}
+		if hasAPIVersion && strings.HasPrefix(strings.TrimSpace(apiVersionNode.Value), "kustomize.config.k8s.io/") {
 			return true
 		}
 		if hasKind && strings.EqualFold(strings.TrimSpace(kindNode.Value), "Kustomization") {

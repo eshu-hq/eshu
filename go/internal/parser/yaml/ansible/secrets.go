@@ -16,10 +16,7 @@ import (
 
 const ansibleSourceFormat = "ansible_yaml"
 
-var (
-	lookupStartPattern = regexp.MustCompile(`(?i)\b(?:lookup|query)\s*\(`)
-	kvPrefixPattern    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
-)
+var lookupStartPattern = regexp.MustCompile(`(?i)\b(?:lookup|query)\s*\(`)
 
 type secretRefEmitter struct {
 	rows        []map[string]any
@@ -327,33 +324,43 @@ func parseLookupPluginArgs(plugin, argsRaw string) (provider, keyName, refPath s
 		}
 		return "vault", keyName, refPath, true
 	case "amazon.aws.aws_ssm", "aws_ssm", "amazon.aws.ssm_parameter", "ssm_parameter":
-		if kvPrefixPattern.MatchString(firstArg) {
+		target, ok := leadingSecretTarget(firstArg)
+		if !ok {
 			return "", "", "", false
 		}
-		refPath = firstArg
+		refPath = target
 		keyName = lastSegment(refPath, "/")
 		if keyName == "" {
 			keyName = refPath
 		}
 		return "ssm", keyName, refPath, true
 	case "amazon.aws.aws_secret", "aws_secret", "amazon.aws.secretsmanager_secret", "secretsmanager_secret":
-		if kvPrefixPattern.MatchString(firstArg) {
+		target, ok := leadingSecretTarget(firstArg)
+		if !ok {
 			return "", "", "", false
 		}
-		refPath, keyName = parseAWSSecretRef(firstArg)
+		refPath, keyName = parseAWSSecretRef(target)
 		if refPath == "" {
 			return "", "", "", false
 		}
 		return "aws_secretsmanager", keyName, refPath, true
 	case "env":
-		if kvPrefixPattern.MatchString(firstArg) {
+		target, ok := leadingSecretTarget(firstArg)
+		if !ok {
 			return "", "", "", false
 		}
-		keyName = firstArg
-		return "env", keyName, "env:" + keyName, true
+		return "env", target, "env:" + target, true
 	default:
 		return "", "", "", false
 	}
+}
+
+func leadingSecretTarget(arg string) (string, bool) {
+	fields := strings.Fields(arg)
+	if len(fields) == 0 || strings.Contains(fields[0], "=") {
+		return "", false
+	}
+	return fields[0], true
 }
 
 func parseHashiVaultRef(arg string) (refPath, keyName string) {

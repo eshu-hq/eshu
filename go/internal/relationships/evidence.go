@@ -393,8 +393,13 @@ func isHelmArtifact(artifactType, filePath string) bool {
 	if _, ok := helmChartFilenames[lowerName]; ok {
 		return true
 	}
-	return strings.HasPrefix(lowerName, "values") &&
-		(strings.HasSuffix(lowerName, ".yaml") || strings.HasSuffix(lowerName, ".yml"))
+	if !strings.HasSuffix(lowerName, ".yaml") && !strings.HasSuffix(lowerName, ".yml") {
+		return false
+	}
+	return lowerName == "values.yaml" ||
+		lowerName == "values.yml" ||
+		strings.HasPrefix(lowerName, "values.") ||
+		strings.HasPrefix(lowerName, "values-")
 }
 
 // isKustomizeArtifact checks if a file is a Kustomize file.
