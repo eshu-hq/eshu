@@ -4,9 +4,9 @@
 package git
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"path/filepath"
 	"strings"
@@ -18,6 +18,7 @@ import (
 	gitruntime "github.com/eshu-hq/eshu/go/internal/collector/repo/git/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // TestAnsibleAndPackerEndToEndRuntimeConsumptionAndSecretMatrix proves:
@@ -33,10 +34,9 @@ import (
 //     structured parsed_file_data buckets (excluding raw source under
 //     ContentStoreStore), or logs.
 func TestAnsibleAndPackerEndToEndRuntimeConsumptionAndSecretMatrix(t *testing.T) {
-	var logBuf bytes.Buffer
-	prevLogger := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	defer slog.SetDefault(prevLogger)
+	logBuf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug})
+	})
 
 	root := t.TempDir()
 	files := map[string]string{
