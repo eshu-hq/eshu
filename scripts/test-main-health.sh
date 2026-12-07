@@ -278,7 +278,7 @@ set_runs "$(run 1 'Build Test' completed success)" \
 	"$(run 36204217502 'Security Scan' completed skipped 9949 1 workflow_run)" \
 	"$(run 36204225922 'Security Scan' completed skipped 9950 1 workflow_run)" \
 	"$(run 36200006134 'Security Scan' completed success 9927 1 merge_group | jq -c '.head_branch="gh-readonly-queue/main/pr-7180-850b2f0666"')"
-failing_job 36203450563 108294812538 'Trivy image scan (ghcr.io/eshu-hq/eshu)' \
+failing_job 36203450563 108294812538 'Trivy image scan (eshu-mock-oidc-idp)' \
 	$'2026-09-26T00:05:08.3729932Z \e[33mWARN\e[0m\tUsing severities from other vendors\n2026-09-26T00:05:08.3764772Z To suppress version checks, run Trivy scans with the --skip-version-check flag\n2026-09-26T00:05:08.3829032Z ##[error]Process completed with exit code 1.' \
 	'Run Trivy image scan'
 run_watcher

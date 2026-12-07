@@ -103,7 +103,7 @@ gates:
       - "Dockerfile"
     ci:
       workflow: security-scan.yml
-      job: "Trivy image scan (ghcr.io/eshu-hq/eshu)"
+      job: "Trivy image scan"
     requirements:
       - credentials
     ci_only_reason: "requires published container image and GHCR credentials"

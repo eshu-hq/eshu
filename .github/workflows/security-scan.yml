@@ -153,12 +153,17 @@ jobs:
           sarif_file: trivy-fs.sarif
           category: trivy-fs
   # #10074 scope decision, extended by #12080: this job scans every image
-  # this repo publishes — the root image (ghcr.io/eshu-hq/eshu) and the
-  # three published mock images (ghcr.io/eshu-hq/eshu-mock-*), one matrix
-  # leg each. The OCR/transcription satellite and seed images are never
-  # published to a registry from this repo, so there is no registry ref
-  # to scan; their runtime stages carry the same Alpine floors, checked
-  # by scripts/verify-apk-floors.sh (the docker-publish.yml
+  # this repo builds from a Dockerfile here — the root image
+  # (ghcr.io/eshu-hq/eshu) and the three published mock images
+  # (ghcr.io/eshu-hq/eshu-mock-*), one matrix leg each. The six
+  # ghcr.io/eshu-hq/ci-mirror-* copies (neo4j, xx, golang, alpine,
+  # buildkit, ubuntu) are byte-identical upstream copies published by the
+  # publish-ci-service-mirrors job in docker-publish.yml and verified by
+  # digest in verify-public-ci-service-mirrors — not built here, so not
+  # scanned here. The OCR/transcription satellite and seed images are
+  # never published to a registry from this repo, so there is no registry
+  # ref to scan; their runtime stages carry the same Alpine floors,
+  # checked by scripts/verify-apk-floors.sh (the docker-publish.yml
   # verify-apk-floors job on PRs and the daily apk-floors-drift.yml run)
   # and their build-time digest gates,
   # and the trivy-fs job above already scans the repo tree (including
@@ -168,7 +173,12 @@ jobs:
   # Images published from sibling repos are outside this job's scope.
   trivy-image:
     if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'trivy-image')) && (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')) }}
-    name: Trivy image scan (ghcr.io/eshu-hq/eshu)
+    # Literal display name (not a ${{ matrix.* }} expression): the
+    # gate-registry validator only accepts literal or key names, and
+    # GitHub appends one matrix suffix per leg (e.g. " (eshu-mock-oidc-idp)").
+    # main-health and ci-gates await match those cells by prefix, so this
+    # umbrella name must stay a literal prefix of every cell check name.
+    name: Trivy image scan
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

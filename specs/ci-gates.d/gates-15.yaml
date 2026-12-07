@@ -59,7 +59,10 @@ gates:
       - "go/cmd/collector-media-import/Dockerfile.seed"
       - "specs/satellite-pins/**"
     local:
-      command: "bash scripts/verify-apk-floors.sh"
+      # Same stage sets CI audits in docker-publish.yml verify-apk-floors:
+      # the root final stage (bare invocation) plus the two satellite, two
+      # seed, and three mock stage sets. Keep in sync with that job.
+      command: "bash scripts/verify-apk-floors.sh && bash scripts/verify-apk-floors.sh --dockerfile docker/satellites/ocr/Dockerfile && bash scripts/verify-apk-floors.sh --dockerfile docker/satellites/transcription/Dockerfile && bash scripts/verify-apk-floors.sh --dockerfile go/cmd/collector-document-import/Dockerfile.seed && bash scripts/verify-apk-floors.sh --dockerfile go/cmd/collector-media-import/Dockerfile.seed && bash scripts/verify-apk-floors.sh --stage mock-oidc-idp && bash scripts/verify-apk-floors.sh --stage mock-github && bash scripts/verify-apk-floors.sh --stage mock-saml-idp"
       test_command: "bash scripts/test-verify-apk-floors.sh"
     ci:
       workflow: docker-publish.yml
