@@ -227,7 +227,7 @@ fi
 # package line streams out (redelivering once more after $2 when given),
 # then reaps it into probe_log/probe_status/probe_elapsed.
 run_term_probe() {
-	local id="$1" redeliver_after="${2:-}" pid i
+	local id="$1" redeliver_after="${2:-}" needle="${3:-example.com/go/internal/parser/shared}" pid i
 	probe_log="${tmp_root}/${id}-generator.log"
 	SECONDS=0
 	PATH="${tmp_root}/${id}-bin:${PATH}" \
@@ -237,7 +237,7 @@ run_term_probe() {
 		ESHU_CODE_COVERAGE_SHIELD_OUT="${tmp_root}/${id}.json" \
 		"${generator}" >"${probe_log}" 2>&1 & pid=$!
 	for i in $(seq 1 100); do
-		if rg --fixed-strings --quiet -- "example.com/go/internal/parser/shared" "${probe_log}" 2>/dev/null; then
+		if rg --fixed-strings --quiet -- "${needle}" "${probe_log}" 2>/dev/null; then
 			break
 		fi
 		sleep 0.1
@@ -292,6 +292,14 @@ if [[ "${probe_elapsed}" -lt 40 ]]; then
 else
 	record_fail "generator teardown took ${probe_elapsed}s, want under 40s"
 fi
+# #9939 round 1: an EXIT-path report interrupted by TERM still dies 143 with one block, and a missing timeout skips the lookup with the same bound note.
+mkdir -p "${tmp_root}/exitterm-repo/go" "${tmp_root}/exitterm-bin" "${tmp_root}/notimeout-repo/go" "${tmp_root}/notimeout-bin"
+printf '%s\n' '#!/usr/bin/env bash' '[[ "${1:-}" == list ]] && sleep 60' "printf 'ok  \\texample.com/go/internal/parser/shared\\t0.149s\\n'" 'exit "${STUB_TEST_EXIT:-1}"' >"${tmp_root}/exitterm-bin/go"; chmod +x "${tmp_root}/exitterm-bin/go"; ln -s "${tmp_root}/exitterm-bin/go" "${tmp_root}/notimeout-bin/go"; for t in bash mktemp awk tee rm sleep; do ln -sf "$(command -v "$t")" "${tmp_root}/notimeout-bin/$t"; done  # packed for the 500-line cap
+run_term_probe exitterm "" "last completed package:"
+if [[ "${probe_status}" -eq 143 && "$(rg --count --fixed-strings -- "last completed package:" "${probe_log}" 2>/dev/null | head -n 1)" -eq 1 ]]; then record_pass "TERM during EXIT-path lookup dies 143 with exactly one block"; else record_fail "TERM during EXIT-path lookup: status ${probe_status}"; fi
+notimeout_status=0; SECONDS=0; PATH="${tmp_root}/notimeout-bin" STUB_TEST_EXIT=143 ESHU_CODE_COVERAGE_REPO_ROOT="${tmp_root}/notimeout-repo" ESHU_CODE_COVERAGE_PROFILE_OUT="${tmp_root}/notimeout.out" ESHU_CODE_COVERAGE_REPORT_OUT="${tmp_root}/notimeout.md" ESHU_CODE_COVERAGE_SHIELD_OUT="${tmp_root}/notimeout.json" "${generator}" >"${tmp_root}/notimeout-generator.log" 2>&1 || notimeout_status=$?; notimeout_elapsed=$SECONDS  # packed for the 500-line cap
+if [[ "${notimeout_status}" -eq 143 && "${notimeout_elapsed}" -lt 40 ]]; then record_pass "timeout-missing lookup dies 143 within the bound"; else record_fail "timeout-missing lookup: status ${notimeout_status} after ${notimeout_elapsed}s"; fi
+if rg --fixed-strings --quiet -- "last completed package: example.com/go/internal/parser/shared" "${tmp_root}/notimeout-generator.log" && rg --fixed-strings --quiet -- "suspect lookup timed out" "${tmp_root}/notimeout-generator.log"; then record_pass "timeout-missing lookup keeps the package line and the skipped note"; else record_fail "timeout-missing lookup must print the package line and the skipped note"; fi
 
 canonical_profile_a="${tmp_root}/canonical-a.out"
 canonical_profile_b="${tmp_root}/canonical-b.out"
