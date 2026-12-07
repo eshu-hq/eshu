@@ -65,6 +65,7 @@ func TestRetractableEdgeTypesCoverStaticRetractFamilies(t *testing.T) {
 		edgetype.EvidencesRepositoryRelationship,
 		edgetype.TargetsEnvironment,
 		edgetype.CanPerform,
+		edgetype.CanReachLaterally,
 		edgetype.AllowsIngress,
 		edgetype.TaintFlowsTo,
 		edgetype.SecretsIamUsesServiceAccount,

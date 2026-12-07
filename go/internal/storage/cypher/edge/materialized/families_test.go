@@ -437,3 +437,31 @@ func TestSingleTypeMaterializedEdgeTypesIncludesTerraformStateCloud(t *testing.T
 		t.Fatalf("SingleTypeMaterializedEdgeTypes(tfstate_cloud) = %v, want %v", got, want)
 	}
 }
+
+func TestSingleTypeMaterializedEdgeTypesIncludesLateralAndUnifiedLogs(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		family   string
+		edgeType string
+	}{
+		{family: "vpc_lateral_reachability", edgeType: "CAN_REACH_LATERALLY"},
+		{family: "unified_logs_to", edgeType: "LOGS_TO"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.family, func(t *testing.T) {
+			t.Parallel()
+			got, ok := SingleTypeMaterializedEdgeTypes(tc.family)
+			if !ok {
+				t.Fatalf("SingleTypeMaterializedEdgeTypes(%q) reported ok=false", tc.family)
+			}
+			if _, exists := got[tc.edgeType]; !exists {
+				t.Fatalf("SingleTypeMaterializedEdgeTypes(%q) = %v, missing %q", tc.family, got, tc.edgeType)
+			}
+			entry := singleTypeMaterializedEdgeFamilies[tc.family]
+			if entry.RetractCypher == "" || entry.IdentityCypher == "" {
+				t.Fatalf("family %q missing RetractCypher or IdentityCypher", tc.family)
+			}
+		})
+	}
+}

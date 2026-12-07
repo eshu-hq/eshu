@@ -4,6 +4,7 @@
 package reducer
 
 import (
+	"slices"
 	"sort"
 	"testing"
 
@@ -83,5 +84,22 @@ func TestMaterializedEdgeFamiliesNoDuplicates(t *testing.T) {
 			t.Errorf("MaterializedEdgeFamilies() contains duplicate family %q", f)
 		}
 		seen[f] = true
+	}
+}
+
+func TestDirectMaterializedEdgeFamiliesIncludesLateralAndUnifiedLogs(t *testing.T) {
+	t.Parallel()
+
+	families := DirectMaterializedEdgeFamilies()
+	for _, want := range []string{"vpc_lateral_reachability", "unified_logs_to"} {
+		if !slices.Contains(families, want) {
+			t.Errorf("DirectMaterializedEdgeFamilies() missing %q", want)
+		}
+	}
+	if got := directMaterializedEdgeFamilyByPort["WriteVPCLateralReachabilityEdges"]; got != "vpc_lateral_reachability" {
+		t.Errorf("directMaterializedEdgeFamilyByPort[WriteVPCLateralReachabilityEdges] = %q, want vpc_lateral_reachability", got)
+	}
+	if got := directMaterializedEdgeFamilyByPort["WriteUnifiedLogsToEdges"]; got != "unified_logs_to" {
+		t.Errorf("directMaterializedEdgeFamilyByPort[WriteUnifiedLogsToEdges] = %q, want unified_logs_to", got)
 	}
 }
