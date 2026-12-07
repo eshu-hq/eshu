@@ -86,68 +86,7 @@ The v0.8.0 through v0.8.2 surface (the full code-read mounts, `CodeGraph` handle
 
 ## v0.9.0 (tagged)
 
-`go/coreserve/v0.9.0` is the annotated tag on merge commit `9caf0fef07`
-(eshu-hq/eshu#12176). v0.9.0 adds 12 names (177 in the v0.8.2 tag, 189 here) and changes no
-earlier name or signature. The parent pin moves from main commit
-`96d23482bb2d` to main commit `2a7f38a1b7d7`
-(`v0.0.0-20261205165236-2a7f38a1b7d7`). `go/apilib` stays `v0.5.0`, and
-committed `go.mod`/`go.sum` carry no `replace` directives.
-
-- `cli_support.go`: `MountServiceReportCompose(mux *http.ServeMux) error`
-  is a one-line identity forwarder to
-  `go/internal/cli/support.MountServiceReportCompose(mux)`, registering
-  ONLY `POST /api/v0/service/report/compose` on `mux` (`GET` answers
-  405; the other CLI-support routes plus `/readyz` and
-  `/api/v0/surface-inventory` stay 404). A nil `mux` returns core's
-  non-nil error and registers nothing; mounting twice on one `mux`
-  panics. Request contract is a pure function of the request body (no
-  SQL, graph, collector, or queue reads, and no auth guard of its own):
-  strictly decodes one JSON object (`dossier` required; optional `truth`,
-  `supply_chain`, `supply_chain_truth`), answers 400 on missing `dossier`,
-  unknown fields, or trailing JSON values, answers 413 past 1 MiB, and
-  negotiates plain JSON or `application/eshu.envelope+json` via `Accept`.
-- `ask.go`: exports `AskDeps`, `AskResult`, and `BuildAsk` for
-  `POST /api/v0/ask` (eshu-hq/eshu-api#338). `BuildAsk` delegates to
-  `go/internal/askwiring`, installs the derived narration posture via
-  `SetPosture` internally, and mounts `ask.Handler` on a dedicated
-  `*http.ServeMux` (405 on non-POST, 404 on trailing slash or foreign
-  paths). `AskResult.NarrationPosture()` assigns directly to
-  `CoreServeDeps.NarrationPosture`.
-- `packet_render.go`: `MountInvestigationPacketRender(mux *http.ServeMux) error`
-  is a one-line identity forwarder to
-  `go/internal/cli/support/packet/render.Mount(mux)`, registering ONLY
-  `POST /api/v0/investigation/packet/render` on `mux` (`GET` answers
-  405; sibling CLI-support and query routes stay 404). Pure function of
-  the request body: strict single-object JSON decode requiring
-  `packet.packet_id`, `> 1 MiB` -> `413`, unknown fields / trailing
-  values / invalid format -> `400`, raw JSON/Markdown/HTML output.
-- `metrics.go`: adds `MetricPoint`, `MetricsRangeQuery`,
-  `PrometheusMetricsTimeSeriesConfig`,
-  `NewPrometheusMetricsTimeSeriesSource`,
-  `ResolvePrometheusMetricsTimeSeriesConfigFromEnv`,
-  `NewPrometheusMetricsTimeSeriesSourceFromEnv`, and
-  `NewPrometheusMetricsTimeSeriesSourceFromEnvWithClient` over
-  `go/internal/query/metrics` and `go/internal/metrics/env` so a host
-  can wire `CoreServeDeps.Metrics` for `GET /api/v0/metrics/timeseries`
-  using its own HTTP client/TLS/redirect/SSRF policy.
-- Probe follows the pin: the new pin embeds 447 migration ledger rows
-  (446 at `v0.8.2`, plus adds-only migration 424,
-  `424_container_image_identity_current_support_facts_index_anchored.sql`,
-  with no modifications). A database behind `2a7f38a1b7d7` probes
-  incompatible for every operation, and one bootstrapped by a newer core
-  probes unknown.
-- Observability: pure delegation; no new metric, span, log, status
-  field, or env var is defined.
-- Module closure grows from 1092 at `v0.8.2` to 1145 packages
-  (`GOWORK=off go list -deps .`, or 1147 with `go list -deps ./...`), adding
-  `go/internal/askwiring`,
-  `go/internal/ask/{catalog,engine,governance,provider}`, the
-  `go/internal/mcp*` tree, `go/internal/payloadusage`,
-  `go/internal/cli/support`, `go/internal/cli/support/packet/render`,
-  `go/internal/metrics/env`, `go/internal/serviceintel`,
-  `go/internal/reportbundle`, `go/internal/answerquality`,
-  `go/internal/answernarration`, and `go/internal/replay` (0 new
-  third-party modules; excludes `go/internal/ask/sandbox`).
+The v0.9.0 surface (the service-report compose mount, ask wiring, investigation packet render, and Prometheus metrics source, and the re-pin to `2a7f38a1b7d7`) is in [release-v0.9.0.md](release-v0.9.0.md).
 
 ## v0.9.1 (tagged)
 
@@ -386,6 +325,32 @@ manifests, and 0 new third-party modules:
 - **`go/apilib` stays `v0.5.0`:** main carries untagged apilib changes since
   `v0.5.0` (#12272, #12278), so the require stays at the newest published tag.
 
+## v0.9.8 (re-pin)
+
+Parent re-pin to main commit `887822079957` (`v0.0.0-20261207181353-887822079957`),
+keeping the exact 195 exported names, `go/apilib v0.5.0`, unchanged grant
+manifests, and 0 new third-party modules:
+
+- **Multi-cloud DNS record serving (#12224):** materializes AWS, GCP, and
+  Azure DNS records into the bounded `dns_records_current` read model
+  (migration `448`) and serves `GET /api/v0/cloud/dns-records` with keyset
+  pagination, active-generation filtering, and scoped-grant enforcement.
+- **Enriched cloud/IaC resource listing (#12269, #12223):** extends
+  `GET /api/v0/cloud/resources` with service-kind, state, management-origin,
+  owning-repo, and `q` filters over the trigram owner-search index (migration
+  `447`), adds `GET /api/v0/cloud/resources/summary`, and hydrates
+  `GET /api/v0/iac/resources` with module source/version and state-resource
+  kinds.
+- **Migration ledger (`471 -> 475` rows, +4):** embeds migrations `447`–`450`
+  (cloud owner-search trigram index, DNS records read model, widened
+  cross-scope completion consumer index with the superseded `v2` index
+  dropped; #12223, #12224). A database behind `887822079957` probes
+  `AdminMutationSchemaIncompatible`, so core's database must migrate to
+  `887822079957` before or alongside booting `v0.9.8`.
+- **`go/apilib` stays `v0.5.0`:** main carries untagged apilib changes since
+  `v0.5.0` (#12272, #12278) with no further `go/apilib` change in this pin
+  range, so the require stays at the newest published tag.
+
 ## Versioning
 
 The parent pin follows the migration ledger of the database the consumer
@@ -398,17 +363,19 @@ applied would fail the consumer's boot probe.
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
-1. This module's parent require pins main commit `db6deb4e5fa1`
-   (`v0.0.0-20261207114903-db6deb4e5fa1`), supplying all exported mounts,
+1. This module's parent require pins main commit `887822079957`
+   (`v0.0.0-20261207181353-887822079957`), supplying all exported mounts,
    builders, readers, `ScopedTokenDeps.HTTPClient`, degraded nil-keyring
-   startup (#12273), strict JSON decoding (#12278), the 297-column probe shape
-   table for `CodeFlowReadGrants` and `CodeContentReadGrants` (#12261), and 471
-   migration ledger rows (+6 over `v0.9.6`: `441`–`446`, replacing `097414b9d2f8`),
-   so it builds in a plain checkout with no workspace file. A database behind
-   `db6deb4e5fa1` probes `AdminMutationSchemaIncompatible`, so core's database
-   must migrate to `db6deb4e5fa1` before or alongside booting `v0.9.7`. The
-   pinned commit must already be on main; re-pins carry newly added internal
-   packages or runtime fixes (`v0.9.3` through `v0.9.7`). Because the parent
+   startup (#12273), strict JSON decoding (#12278), multi-cloud DNS record
+   serving (#12224), enriched cloud/IaC resource listing (#12269), the
+   297-column probe shape table for `CodeFlowReadGrants` and
+   `CodeContentReadGrants` (#12261), and 475 migration ledger rows (+4 over
+   `v0.9.7`: `447`–`450`, replacing `db6deb4e5fa1`), so it builds in a plain
+   checkout with no workspace file. A database behind `887822079957` probes
+   `AdminMutationSchemaIncompatible`, so core's database must migrate to
+   `887822079957` before or alongside booting `v0.9.8`. The pinned commit must
+   already be on main; re-pins carry newly added internal packages or runtime
+   fixes (`v0.9.3` through `v0.9.8`). Because the parent
    resolves `go/apilib` through a `replace` that dependents never see, this
    module directly requires `github.com/eshu-hq/eshu/go/apilib v0.5.0` (main
    carries untagged apilib changes since `v0.5.0`, so the require stays at the
@@ -417,7 +384,7 @@ nor the PR):
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.9.7`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.9.8`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    compare the pin's migration ledger with the ledger of the database
    the consumer boots against, and diff the pin against main over the
@@ -425,7 +392,7 @@ nor the PR):
    main migration alone is no reason to re-pin. A ledger mismatch with
    the consumer's database means a re-pin PR first, because a tag never
    moves. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.9.7`. Committed
+   `require github.com/eshu-hq/eshu/go/coreserve v0.9.8`. Committed
    `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification

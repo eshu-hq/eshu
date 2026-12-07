@@ -60,6 +60,19 @@ recent shipped work grouped by feature area.
   before or alongside booting `v0.9.7`), keeps the exact 195 exported names and
   `go/apilib v0.5.0`, and leaves admin/reader grant manifests unchanged.
 
+### coreserve re-pin carries multi-cloud DNS serving and enriched cloud listing
+
+- **coreserve re-pins the parent to `887822079957` (`v0.0.0-20261207181353-887822079957`) for `go/coreserve/v0.9.8`**.
+  The pin carries multi-cloud DNS record serving (#12224) and enriched
+  cloud/IaC resource listing (#12269, #12223) alongside the earlier degraded
+  nil-keyring startup (#12273) and strict JSON request body decoding (#12278).
+  It embeds 475 migration ledger rows (+4 over `v0.9.7`: migrations `447`–`450`;
+  a database behind `887822079957` probes `AdminMutationSchemaIncompatible`,
+  so core must migrate to `887822079957` before or alongside booting `v0.9.8`),
+  keeps the exact 195 exported names and `go/apilib v0.5.0` (no further
+  `go/apilib` change in this pin range), and leaves admin/reader grant
+  manifests unchanged.
+
 ### Readiness dependency gap ignores central version declarations
 
 - **Pip constraints direct-URL lines no longer count as unsupported dependency
