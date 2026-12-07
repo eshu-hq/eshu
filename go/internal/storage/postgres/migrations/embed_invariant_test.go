@@ -529,9 +529,10 @@ import (
 // 449-450 (#12224) widen fact_work_items_cross_scope_source_v3_idx to include
 // dns_record_materialization and drop v2 concurrently (475 = 473 + 2).
 // 451 (#12313) adds supply_chain_impact_winners_repo_severity_priority_idx (476 = 475 + 1).
-// 452 (#12225) adds terraform_provider_declarations and terraform_module_declarations (477 = 476 + 1).
+// 452 (#12225) adds terraform_provider_declarations and terraform_module_declarations
+// with scope_generations(generation_id) ON DELETE CASCADE and generation indexes (477 = 476 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "1002fc7c83ff5974278ab4de85f17cf43a866c62fbd5c545bb3b99d6a36dea9b"
+	goldenBootstrapDefinitionsDigest = "40d5eabc76f9fa75927bed9919addbca404d2fb5ce6975ca76a2fe52dffc889d"
 	goldenBootstrapDefinitionsCount  = 477
 )
 

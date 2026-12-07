@@ -85,13 +85,19 @@ func TestTerraformCatalogLiveEndToEndVersionSkewAndGrants(t *testing.T) {
 
 	writer := terraformcatalog.NewWriter(postgres.SQLDB{DB: sqlDB})
 
-	// Superseded gen-a1 row MUST never leak into reads.
+	// Superseded gen-a1 rows (both provider and module) MUST never leak into reads.
 	if err := writer.ReplaceScopeGeneration(ctx, "git:repo-a", "gen-a1", []terraformcatalog.ProviderDeclarationRow{{
 		RepoID: "repo-a", RelativePath: ".terraform.lock.hcl", LineNumber: 1,
 		ProviderName: "aws", ProviderSource: "registry.terraform.io/hashicorp/aws",
 		SourceKind: terraformcatalog.ProviderSourceKindLockfile, RawVersion: "3.0.0",
 		SpecKind: terraformcatalog.SpecKindExact, VersionMajor: liveIntPtr(3), VersionMinor: liveIntPtr(0), VersionPatch: liveIntPtr(0),
-	}}, nil); err != nil {
+	}}, []terraformcatalog.ModuleDeclarationRow{{
+		RepoID: "repo-a", RelativePath: "main.tf", LineNumber: 1,
+		ModuleName: "legacy_vpc", Source: "terraform-aws-modules/vpc/aws",
+		NormalizedSource: "terraform-aws-modules/vpc/aws", SourceKind: terraformcatalog.ModuleSourceKindRegistry,
+		RawVersion: "3.0.0", SpecKind: terraformcatalog.SpecKindExact,
+		VersionMajor: liveIntPtr(3), VersionMinor: liveIntPtr(0), VersionPatch: liveIntPtr(0),
+	}}); err != nil {
 		t.Fatalf("write superseded gen-a1: %v", err)
 	}
 
@@ -325,7 +331,48 @@ VALUES ('rr-1', 'rel-gen-active', 'repo-a', 'repo-internal-net', 'USES_MODULE', 
 		t.Fatalf("count remaining repo-b providers: %v", err)
 	}
 	if remaining != 0 {
-		t.Fatalf("ON DELETE CASCADE left %d rows for git:repo-b", remaining)
+		t.Fatalf("ON DELETE CASCADE left %d provider rows for git:repo-b", remaining)
+	}
+	if err := sqlDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM terraform_module_declarations WHERE scope_id = 'git:repo-b'`).Scan(&remaining); err != nil {
+		t.Fatalf("count remaining repo-b modules: %v", err)
+	}
+	if remaining != 0 {
+		t.Fatalf("ON DELETE CASCADE left %d module rows for git:repo-b", remaining)
+	}
+
+	// 5. Simulate PruneSupersededGenerations by deleting superseded gen-a1 from
+	// scope_generations: ON DELETE CASCADE must remove gen-a1 rows from BOTH
+	// catalog tables while leaving active gen-a2 rows intact.
+	var preGenA1Providers, preGenA1Modules int
+	if err := sqlDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM terraform_provider_declarations WHERE generation_id = 'gen-a1'`).Scan(&preGenA1Providers); err != nil {
+		t.Fatalf("count pre-prune gen-a1 providers: %v", err)
+	}
+	if err := sqlDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM terraform_module_declarations WHERE generation_id = 'gen-a1'`).Scan(&preGenA1Modules); err != nil {
+		t.Fatalf("count pre-prune gen-a1 modules: %v", err)
+	}
+	if preGenA1Providers != 1 || preGenA1Modules != 1 {
+		t.Fatalf("pre-prune gen-a1 counts = (%d, %d), want (1, 1)", preGenA1Providers, preGenA1Modules)
+	}
+	mustExecLive(ctx, t, sqlDB, "prune superseded gen-a1", `DELETE FROM scope_generations WHERE generation_id = 'gen-a1'`)
+	var postGenA1Providers, postGenA1Modules int
+	if err := sqlDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM terraform_provider_declarations WHERE generation_id = 'gen-a1'`).Scan(&postGenA1Providers); err != nil {
+		t.Fatalf("count post-prune gen-a1 providers: %v", err)
+	}
+	if err := sqlDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM terraform_module_declarations WHERE generation_id = 'gen-a1'`).Scan(&postGenA1Modules); err != nil {
+		t.Fatalf("count post-prune gen-a1 modules: %v", err)
+	}
+	if postGenA1Providers != 0 || postGenA1Modules != 0 {
+		t.Fatalf("ON DELETE CASCADE left gen-a1 rows: providers=%d modules=%d, want (0, 0)", postGenA1Providers, postGenA1Modules)
+	}
+	var postGenA2Providers, postGenA2Modules int
+	if err := sqlDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM terraform_provider_declarations WHERE generation_id = 'gen-a2'`).Scan(&postGenA2Providers); err != nil {
+		t.Fatalf("count retained gen-a2 providers: %v", err)
+	}
+	if err := sqlDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM terraform_module_declarations WHERE generation_id = 'gen-a2'`).Scan(&postGenA2Modules); err != nil {
+		t.Fatalf("count retained gen-a2 modules: %v", err)
+	}
+	if postGenA2Providers != 3 || postGenA2Modules != 2 {
+		t.Fatalf("retained gen-a2 counts = (%d, %d), want (3, 2)", postGenA2Providers, postGenA2Modules)
 	}
 }
 
@@ -585,6 +632,60 @@ func TestTerraformCatalogLiveExplainPlansAndBudgets(t *testing.T) {
 	if p5.ExecutionTime > 50.0 {
 		t.Fatalf("modules_grouped_source_version_selective execution time %.3fms exceeds 50ms budget", p5.ExecutionTime)
 	}
+
+	// Plan 6 & 7: generation-leading FK cascade index scans for PruneSupersededGenerations.
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin tx for cascade explain: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var cascadeProvRaw, cascadeModRaw string
+	if err := tx.QueryRowContext(ctx,
+		`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) DELETE FROM terraform_provider_declarations WHERE generation_id = $1`,
+		"gen-repo-0042").Scan(&cascadeProvRaw); err != nil {
+		t.Fatalf("EXPLAIN cascade providers: %v", err)
+	}
+	var cascadeProvRoots []explainRoot
+	if err := json.Unmarshal([]byte(cascadeProvRaw), &cascadeProvRoots); err != nil || len(cascadeProvRoots) == 0 {
+		t.Fatalf("parse EXPLAIN cascade providers: %v", err)
+	}
+	t.Logf("EXPLAIN cascade_delete_providers: exec_ms=%.3f hit=%d read=%d idx=%v seq=%v\n%s",
+		cascadeProvRoots[0].ExecutionTime, cascadeProvRoots[0].Plan.SharedHit, cascadeProvRoots[0].Plan.SharedRead,
+		planUsesIndex(cascadeProvRoots[0].Plan, "terraform_provider_declarations_generation_idx"),
+		planHasSeqScanOn(cascadeProvRoots[0].Plan, "terraform_provider_declarations"), cascadeProvRaw)
+	if !planUsesIndex(cascadeProvRoots[0].Plan, "terraform_provider_declarations_generation_idx") {
+		t.Fatalf("cascade provider delete did not use terraform_provider_declarations_generation_idx: %+v", cascadeProvRoots[0].Plan)
+	}
+	if planHasSeqScanOn(cascadeProvRoots[0].Plan, "terraform_provider_declarations") {
+		t.Fatalf("cascade provider delete used Seq Scan on terraform_provider_declarations: %+v", cascadeProvRoots[0].Plan)
+	}
+	if err := tx.QueryRowContext(ctx,
+		`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) DELETE FROM terraform_module_declarations WHERE generation_id = $1`,
+		"gen-repo-0042").Scan(&cascadeModRaw); err != nil {
+		t.Fatalf("EXPLAIN cascade modules: %v", err)
+	}
+	var cascadeModRoots []explainRoot
+	if err := json.Unmarshal([]byte(cascadeModRaw), &cascadeModRoots); err != nil || len(cascadeModRoots) == 0 {
+		t.Fatalf("parse EXPLAIN cascade modules: %v", err)
+	}
+	t.Logf("EXPLAIN cascade_delete_modules: exec_ms=%.3f hit=%d read=%d idx=%v seq=%v\n%s",
+		cascadeModRoots[0].ExecutionTime, cascadeModRoots[0].Plan.SharedHit, cascadeModRoots[0].Plan.SharedRead,
+		planUsesIndex(cascadeModRoots[0].Plan, "terraform_module_declarations_generation_idx"),
+		planHasSeqScanOn(cascadeModRoots[0].Plan, "terraform_module_declarations"), cascadeModRaw)
+	if !planUsesIndex(cascadeModRoots[0].Plan, "terraform_module_declarations_generation_idx") {
+		t.Fatalf("cascade module delete did not use terraform_module_declarations_generation_idx: %+v", cascadeModRoots[0].Plan)
+	}
+	if planHasSeqScanOn(cascadeModRoots[0].Plan, "terraform_module_declarations") {
+		t.Fatalf("cascade module delete used Seq Scan on terraform_module_declarations: %+v", cascadeModRoots[0].Plan)
+	}
+	var cascadeScopeGenRaw string
+	if err := tx.QueryRowContext(ctx,
+		`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) DELETE FROM scope_generations WHERE generation_id = $1`,
+		"gen-repo-0042").Scan(&cascadeScopeGenRaw); err != nil {
+		t.Fatalf("EXPLAIN scope_generations delete: %v", err)
+	}
+	t.Logf("EXPLAIN delete_scope_generations_cascade:\n%s", cascadeScopeGenRaw)
+	_ = tx.Rollback()
 
 	// Also prove keyset pagination walks ALL matching pages cleanly without duplicates or early exit.
 	expectedMatching := 0

@@ -253,7 +253,10 @@ func (h *Handler) enrichModulesPage(
 	var degraded []string
 	if len(page.Rows) > 0 {
 		sources := distinctModuleSources(page.Rows)
-		if counts, err := h.Store.ListModuleConsumerCounts(ctx, sources, filter); err == nil {
+		countStarted := time.Now()
+		counts, err := h.Store.ListModuleConsumerCounts(ctx, sources, filter)
+		h.recordQueryDuration(ctx, "module_consumer_counts", countStarted, err)
+		if err == nil {
 			for i := range page.Rows {
 				page.Rows[i].ConsumerCount = counts[page.Rows[i].NormalizedSource]
 			}

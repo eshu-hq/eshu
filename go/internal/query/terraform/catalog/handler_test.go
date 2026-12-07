@@ -9,25 +9,31 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
+
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	terraformcatalog "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 type fakeStore struct {
-	providerPage     terraformcatalog.ProviderPage
-	providerExcluded terraformcatalog.ExcludedSummary
-	modulePage       terraformcatalog.ModulePage
-	moduleExcluded   terraformcatalog.ExcludedSummary
-	consumerCounts   map[string]int
-	edges            []terraformcatalog.ModuleRelationshipEdge
-	err              error
-	providerCalls    int
-	moduleCalls      int
-	lastProvFilter   terraformcatalog.ProviderFilter
-	lastModFilter    terraformcatalog.ModuleFilter
+	providerPage      terraformcatalog.ProviderPage
+	providerExcluded  terraformcatalog.ExcludedSummary
+	modulePage        terraformcatalog.ModulePage
+	moduleExcluded    terraformcatalog.ExcludedSummary
+	consumerCounts    map[string]int
+	consumerCountsErr error
+	edges             []terraformcatalog.ModuleRelationshipEdge
+	err               error
+	providerCalls     int
+	moduleCalls       int
+	lastProvFilter    terraformcatalog.ProviderFilter
+	lastModFilter     terraformcatalog.ModuleFilter
 }
 
 func (f *fakeStore) ListProviders(_ context.Context, filter terraformcatalog.ProviderFilter) (terraformcatalog.ProviderPage, error) {
@@ -51,6 +57,9 @@ func (f *fakeStore) CountExcludedModules(_ context.Context, _ terraformcatalog.M
 }
 
 func (f *fakeStore) ListModuleConsumerCounts(_ context.Context, _ []string, _ terraformcatalog.ModuleFilter) (map[string]int, error) {
+	if f.consumerCountsErr != nil {
+		return nil, f.consumerCountsErr
+	}
 	return f.consumerCounts, f.err
 }
 
@@ -459,5 +468,118 @@ func TestValidationProfileAndBackendErrors(t *testing.T) {
 	muxErr.ServeHTTP(recErr, httptest.NewRequest(http.MethodGet, "/api/v0/terraform/providers", nil))
 	if recErr.Code != http.StatusInternalServerError {
 		t.Fatalf("store error status = %d, want 500", recErr.Code)
+	}
+}
+
+func collectQueryDurationMetrics(t *testing.T, reader *sdkmetric.ManualReader) map[string]string {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("collect metrics: %v", err)
+	}
+	outcomesByOp := map[string]string{}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "eshu_dp_terraform_catalog_query_duration_seconds" {
+				continue
+			}
+			hist := m.Data.(metricdata.Histogram[float64])
+			for _, pt := range hist.DataPoints {
+				op, _ := pt.Attributes.Value("operation")
+				outcome, _ := pt.Attributes.Value("outcome")
+				outcomesByOp[op.AsString()] = outcome.AsString()
+			}
+		}
+	}
+	return outcomesByOp
+}
+
+func TestListModulesConsumerCountRecordsTelemetryAndDegradedReason(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name              string
+		consumerCounts    map[string]int
+		consumerCountsErr error
+		wantOutcome       string
+		wantDegraded      bool
+	}{
+		{
+			name:              "error sets degraded reason and records error telemetry",
+			consumerCountsErr: errors.New("consumer count query timed out"),
+			wantOutcome:       "error",
+			wantDegraded:      true,
+		},
+		{
+			name:           "success records ok telemetry without degraded reason",
+			consumerCounts: map[string]int{"github.com/acme/tf-net": 2},
+			wantOutcome:    "ok",
+			wantDegraded:   false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			reader := sdkmetric.NewManualReader()
+			provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+			t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+			inst, err := telemetry.NewInstruments(provider.Meter("test"))
+			if err != nil {
+				t.Fatalf("NewInstruments: %v", err)
+			}
+
+			store := &fakeStore{
+				modulePage: terraformcatalog.ModulePage{
+					Rows: []terraformcatalog.ModuleDeclarationRow{{
+						ScopeID:          "git:repo-consumer",
+						GenerationID:     "gen-1",
+						RepoID:           "repo-consumer",
+						RelativePath:     "main.tf",
+						LineNumber:       10,
+						ModuleName:       "net",
+						Source:           "git::https://github.com/acme/tf-net.git?ref=v1.2.0",
+						NormalizedSource: "github.com/acme/tf-net",
+						SourceKind:       terraformcatalog.ModuleSourceKindGit,
+						RawVersion:       "v1.2.0",
+						SpecKind:         terraformcatalog.SpecKindExact,
+					}},
+				},
+				consumerCounts:    tc.consumerCounts,
+				consumerCountsErr: tc.consumerCountsErr,
+			}
+			mux := http.NewServeMux()
+			(&Handler{Store: store, Profile: querycontract.ProfileProduction, Instruments: inst}).Mount(mux)
+
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, "/api/v0/terraform/modules", nil)
+			req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+			mux.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+			}
+
+			var env struct {
+				Data struct {
+					Reasons []string `json:"partial_reasons"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+				t.Fatalf("unmarshal response: %v", err)
+			}
+			hasDegraded := slices.Contains(env.Data.Reasons, "terraform_module_consumer_counts_unavailable")
+			if hasDegraded != tc.wantDegraded {
+				t.Fatalf("partial_reasons = %v, has consumer_counts_unavailable=%v, want %v", env.Data.Reasons, hasDegraded, tc.wantDegraded)
+			}
+
+			outcomesByOp := collectQueryDurationMetrics(t, reader)
+			if got := outcomesByOp["module_consumer_counts"]; got != tc.wantOutcome {
+				t.Fatalf("operation module_consumer_counts outcome = %q, want %q (all=%v)", got, tc.wantOutcome, outcomesByOp)
+			}
+			if got := outcomesByOp["module_relationships"]; got != "ok" {
+				t.Fatalf("operation module_relationships outcome = %q, want ok (all=%v)", got, outcomesByOp)
+			}
+		})
 	}
 }

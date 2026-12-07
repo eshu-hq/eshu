@@ -2403,7 +2403,7 @@ type Instruments struct {
 	// TerraformCatalogQueryDuration measures Postgres reads behind
 	// GET /api/v0/terraform/providers and GET /api/v0/terraform/modules (#12225)
 	// by closed operation (list_providers, list_modules, excluded_providers,
-	// excluded_modules, module_relationships) and outcome (ok, error).
+	// excluded_modules, module_consumer_counts, module_relationships) and outcome (ok, error).
 	TerraformCatalogQueryDuration metric.Float64Histogram
 	// S3LogsToEdges counts S3 LOGS_TO server-access-log edge projection outcomes
 	// (issue #1144 PR2). Label: resolution_mode (name — the only resolution path,

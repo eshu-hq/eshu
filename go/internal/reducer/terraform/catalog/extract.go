@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	terraformcatalog "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog"
 )
 
@@ -37,7 +38,9 @@ func ExtractFromEnvelopes(
 		case fileFactKind:
 			extractFileEnvelope(scopeID, generationID, env, providersByKey, modulesByKey)
 		case cloud.TerraformStateProviderBindingFactKind:
-			extractStateBindingEnvelope(scopeID, generationID, resolvedStateRepoID, env, providersByKey)
+			if err := extractStateBindingEnvelope(scopeID, generationID, resolvedStateRepoID, env, providersByKey); err != nil {
+				return nil, nil, err
+			}
 		}
 	}
 
@@ -246,10 +249,10 @@ func extractStateBindingEnvelope(
 	scopeID, generationID, resolvedStateRepoID string,
 	env facts.Envelope,
 	out map[string]terraformcatalog.ProviderDeclarationRow,
-) {
+) error {
 	binding, err := factschema.DecodeTerraformStateProviderBinding(factenvelope.FactSchemaFromInternal(env))
 	if err != nil {
-		return
+		return factdecode.NewFactDecodeError(factschema.FactKindTerraformStateProviderBinding, err)
 	}
 
 	rawSource := strings.TrimSpace(derefString(binding.ProviderSourceAddress))
@@ -270,7 +273,7 @@ func extractStateBindingEnvelope(
 	}
 	providerSource := NormalizeProviderSource(rawSource, derefString(binding.ProviderType))
 	if providerSource == "" {
-		return
+		return nil
 	}
 	providerName := ProviderLocalName(derefString(binding.ProviderType), providerSource)
 	alias := strings.TrimSpace(derefString(binding.ProviderAlias))
@@ -290,6 +293,7 @@ func extractStateBindingEnvelope(
 		ProviderAlias:  alias,
 	}
 	out[providerRowKey(row)] = row
+	return nil
 }
 
 func providerRowKey(row terraformcatalog.ProviderDeclarationRow) string {

@@ -456,6 +456,6 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	"supply_chain_impact_winners_repo_severity_priority_idx",
 	// Migration 452 (#12225) adds terraform_provider_declarations and
 	// terraform_module_declarations referencing ingestion_scopes(scope_id)
-	// ON DELETE CASCADE.
+	// and scope_generations(generation_id) ON DELETE CASCADE.
 	"terraform_catalog_declarations",
 }

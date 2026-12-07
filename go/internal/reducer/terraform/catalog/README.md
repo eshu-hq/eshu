@@ -29,6 +29,11 @@ Implements `DomainTerraformCatalogProjection` (`terraform_catalog_projection`,
   `ErrAmbiguousBackendOwner` while transient DB errors bubble up for retry.
 - Every execution writes atomically via `Store.ReplaceScopeGeneration`, making
   retries and retractions idempotent.
+- Malformed `terraform_state_provider_binding` facts (missing required
+  `resource_address` / `provider_address` or unsupported schema major) return a
+  wrapped `*factdecode.FactDecodeError` (`input_invalid`, non-retryable) before
+  any store write so the reducer queue dead-letters the intent rather than
+  silently dropping applied providers.
 
 ## Verification
 

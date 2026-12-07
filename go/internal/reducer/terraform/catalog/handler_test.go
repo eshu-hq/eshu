@@ -9,9 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	terraformcatalog "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog"
 )
@@ -344,5 +346,102 @@ func TestHandlerExtractsTerragruntTFRQueryVersion(t *testing.T) {
 	if eks.NormalizedSource != "terraform-aws-modules/eks/aws" || eks.RawVersion != "~> 20.0" ||
 		eks.SpecKind != terraformcatalog.SpecKindRange || eks.VersionMajor != nil {
 		t.Fatalf("terragrunt_eks = %+v, want range ~> 20.0", eks)
+	}
+}
+
+func TestHandlerMalformedStateProviderBindingReturnsFactDecodeError(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name         string
+		schemaVer    string
+		payload      map[string]any
+		wantField    string
+		wantMajorErr bool
+	}{
+		{
+			name:      "missing provider_address",
+			schemaVer: "1.0.0",
+			payload: map[string]any{
+				"resource_address":        "aws_instance.web",
+				"provider_source_address": "registry.terraform.io/hashicorp/aws",
+				"provider_type":           "aws",
+			},
+			wantField: "provider_address",
+		},
+		{
+			name:      "missing resource_address",
+			schemaVer: "1.0.0",
+			payload: map[string]any{
+				"provider_address":        `provider["registry.terraform.io/hashicorp/aws"]`,
+				"provider_source_address": "registry.terraform.io/hashicorp/aws",
+				"provider_type":           "aws",
+			},
+			wantField: "resource_address",
+		},
+		{
+			name:      "unsupported schema major",
+			schemaVer: "99.0.0",
+			payload: map[string]any{
+				"resource_address": "aws_instance.web",
+				"provider_address": `provider["registry.terraform.io/hashicorp/aws"]`,
+			},
+			wantMajorErr: true,
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			store := &recordingStore{}
+			handler := Handler{
+				Facts: fakeFactLoader{envelopes: []facts.Envelope{{
+					FactID:        "b-bad",
+					ScopeID:       "state_snapshot:s3:abc123",
+					GenerationID:  "gen-s1",
+					FactKind:      cloud.TerraformStateProviderBindingFactKind,
+					SchemaVersion: tc.schemaVer,
+					Payload:       tc.payload,
+				}}},
+				Store: store,
+			}
+
+			_, err := handler.Handle(context.Background(), reducercontract.Intent{
+				IntentID:     "i-bad-binding",
+				ScopeID:      "state_snapshot:s3:abc123",
+				GenerationID: "gen-s1",
+				Domain:       reducercontract.DomainTerraformCatalogProjection,
+			})
+			if err == nil {
+				t.Fatalf("Handle() error = nil, want classified *factdecode.FactDecodeError (never silently succeed)")
+			}
+			if store.calls != 0 {
+				t.Fatalf("ReplaceScopeGeneration calls = %d, want 0 when decode fails", store.calls)
+			}
+
+			var decodeErr *factdecode.FactDecodeError
+			if !errors.As(err, &decodeErr) {
+				t.Fatalf("Handle() error = %v (%T), want wrapped *factdecode.FactDecodeError", err, err)
+			}
+			if decodeErr.Retryable() {
+				t.Fatal("FactDecodeError.Retryable() = true, want false")
+			}
+			if got := decodeErr.FailureClass(); got != factschema.ClassificationInputInvalid {
+				t.Fatalf("FactDecodeError.FailureClass() = %q, want %q", got, factschema.ClassificationInputInvalid)
+			}
+
+			var schemaErr *factschema.DecodeError
+			if !errors.As(err, &schemaErr) {
+				t.Fatalf("Handle() error = %v, want wrapped *factschema.DecodeError", err)
+			}
+			if tc.wantField != "" && schemaErr.Field != tc.wantField {
+				t.Fatalf("DecodeError.Field = %q, want %q", schemaErr.Field, tc.wantField)
+			}
+			if tc.wantMajorErr && !errors.Is(err, factschema.ErrUnsupportedSchemaMajor) {
+				t.Fatalf("Handle() error = %v, want ErrUnsupportedSchemaMajor", err)
+			}
+		})
 	}
 }
