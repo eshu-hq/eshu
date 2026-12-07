@@ -142,6 +142,24 @@ func TestCollectorContractForAzureHasNoOperationalGraphReadinessUntilProjectionL
 	}
 }
 
+func TestCollectorContractForCloudflareHasNoOperationalGraphReadinessUntilProjectionLands(t *testing.T) {
+	t.Parallel()
+
+	contract, ok := CollectorContractFor(scope.CollectorCloudflare)
+	if !ok {
+		t.Fatalf("CollectorContractFor(%q) found = false, want true", scope.CollectorCloudflare)
+	}
+	if contract.CollectorKind != scope.CollectorCloudflare {
+		t.Fatalf("CollectorKind = %q, want %q", contract.CollectorKind, scope.CollectorCloudflare)
+	}
+	if got := len(contract.CanonicalKeyspaces); got != 0 {
+		t.Fatalf("Cloudflare CanonicalKeyspaces = %#v, want empty until Cloudflare graph projection is implemented", contract.CanonicalKeyspaces)
+	}
+	if got := len(contract.RequiredPhases); got != 0 {
+		t.Fatalf("Cloudflare RequiredPhases = %#v, want empty until Cloudflare graph projection is implemented", contract.RequiredPhases)
+	}
+}
+
 func TestCollectorContractForCICDRunHasNoOperationalGraphReadinessUntilProjectionLands(t *testing.T) {
 	t.Parallel()
 

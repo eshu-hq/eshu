@@ -115,6 +115,16 @@ var collectorContracts = map[scope.CollectorKind]CollectorContract{
 		CanonicalKeyspaces: nil,
 		RequiredPhases:     nil,
 	},
+	scope.CollectorCloudflare: {
+		// Cloudflare is a known collector contract for provider-gated
+		// control-plane edge, DNS, WAF, and Zero Trust facts emitted under
+		// core_issued_grant authority. It has no graph-readiness phase
+		// requirements until Cloudflare reducer materialization (#12303) lands,
+		// matching the GCP and Azure cloud contracts.
+		CollectorKind:      scope.CollectorCloudflare,
+		CanonicalKeyspaces: nil,
+		RequiredPhases:     nil,
+	},
 	scope.CollectorWebhook: {
 		CollectorKind: scope.CollectorWebhook,
 		CanonicalKeyspaces: []gpphase.Keyspace{

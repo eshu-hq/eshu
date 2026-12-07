@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { siteContent } from "./siteContent";
@@ -37,19 +40,28 @@ describe("siteContent", () => {
     }
   });
 
-  it("matches verified platform surface counts, readiness legend, and all 23 collector lanes", () => {
+  it("matches verified platform surface counts, readiness legend, and all 24 collector lanes", () => {
     const metricsByLabel = Object.fromEntries(siteContent.metrics.map((m) => [m.label, m.value]));
     expect(metricsByLabel["Read-only MCP tools"]).toBe("173");
     expect(metricsByLabel["HTTP API routes"]).toBe("281");
     expect(metricsByLabel["Correlation pipelines"]).toBe("88");
     expect(metricsByLabel["Console UI pages"]).toBe("42");
     expect(metricsByLabel["Source languages"]).toBe("22");
-    expect(metricsByLabel["Read-only collectors"]).toBe("23");
+    expect(metricsByLabel["Read-only collectors"]).toBe("24");
 
     expect(siteContent.readinessLegend).toHaveLength(4);
-    expect(siteContent.collectors).toHaveLength(23);
+    expect(siteContent.collectors).toHaveLength(24);
     const lanes = new Set(siteContent.collectors.map((c) => c.lane));
-    expect(lanes.size).toBe(23);
+    expect(lanes.size).toBe(24);
+    const cloudflare = siteContent.collectors.find((c) => c.lane === "cloudflare");
+    expect(cloudflare).toMatchObject({
+      category: "Cloud & IaC",
+      lane: "cloudflare",
+      readiness: "gated",
+    });
+
+    const indexHtml = readFileSync(resolve(__dirname, "..", "index.html"), "utf8");
+    expect(indexHtml).toContain(`${siteContent.collectors.length} read-only collector lanes`);
   });
 
   it("includes organizational roles, rollout phases, Day-2 ops facts, and valid hero traces", () => {

@@ -58,3 +58,26 @@ func TestCoreFactKindRegistryIsStableAndImmutable(t *testing.T) {
 		t.Fatal("CoreFactKinds() returned mutable backing storage")
 	}
 }
+
+func TestCoreFactKindRegistryIncludesCloudflareAndSchemaVersion(t *testing.T) {
+	t.Parallel()
+
+	core := CoreFactKinds()
+	for _, kind := range []string{
+		"cloudflare_zone",
+		"cloudflare_dns_record",
+		"cloudflare_waf_ruleset",
+		"cloudflare_edge_rule",
+		"cloudflare_zero_trust_tunnel",
+		"cloudflare_access_app",
+		"cloudflare_logpush_job",
+		"cloudflare_collection_warning",
+	} {
+		if !slices.Contains(core, kind) {
+			t.Errorf("CoreFactKinds() missing %q", kind)
+		}
+		if err := ValidateSchemaVersion(kind, "1.0.0"); err != nil {
+			t.Errorf("ValidateSchemaVersion(%q, 1.0.0) error = %v", kind, err)
+		}
+	}
+}

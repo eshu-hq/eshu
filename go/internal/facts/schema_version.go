@@ -82,6 +82,7 @@ var schemaVersionFamilies = []schemaVersionFamily{
 	{cloud.AWSFactKinds, cloud.AWSSchemaVersion},
 	{cloud.AzureFactKinds, cloud.AzureSchemaVersion},
 	{CICDRunFactKinds, CICDRunSchemaVersion},
+	{cloud.CloudflareFactKinds, cloud.CloudflareSchemaVersion},
 	{CodeownersFactKinds, CodeownersSchemaVersion},
 	{cloud.EC2InstancePostureFactKinds, cloud.EC2InstancePostureSchemaVersion},
 	{cloud.GCPFactKinds, cloud.GCPSchemaVersion},

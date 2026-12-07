@@ -24,7 +24,7 @@ func TestAllCollectorKindsIsStableAndUnique(t *testing.T) {
 		seen[kind] = true
 	}
 
-	for _, required := range []CollectorKind{CollectorGit, CollectorAWS, CollectorTerraformState, CollectorLoki} {
+	for _, required := range []CollectorKind{CollectorGit, CollectorAWS, CollectorTerraformState, CollectorLoki, CollectorCloudflare} {
 		if !seen[required] {
 			t.Errorf("AllCollectorKinds missing required kind %q", required)
 		}

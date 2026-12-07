@@ -252,7 +252,8 @@ func collectorFactKinds() map[string][]string {
 			cloud.S3ExternalPrincipalGrantFactKinds(),
 			filterFactKinds(factsidentity.SecretsIAMFactKinds(), "aws_", "eks_"),
 		),
-		string(scope.CollectorAzure): cloud.AzureFactKinds(),
+		string(scope.CollectorAzure):      cloud.AzureFactKinds(),
+		string(scope.CollectorCloudflare): cloud.CloudflareFactKinds(),
 		string(scope.CollectorGCP): appendFactKinds(
 			cloud.GCPFactKinds(),
 			filterFactKinds(factsidentity.SecretsIAMFactKinds(), "gcp_"),

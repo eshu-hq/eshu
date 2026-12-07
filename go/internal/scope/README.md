@@ -52,7 +52,7 @@ this. `TransitionTo` enforces the table; forbidden transitions return an error.
   `CollectorPagerDuty`, `CollectorJira`, `CollectorScannerWorker`,
   `CollectorSemanticExtraction`, `CollectorKubernetesLive`,
   `CollectorVaultLive`, `CollectorPrometheusMimir`, `CollectorTempo`,
-  `CollectorGrafana`, `CollectorLoki`
+  `CollectorGrafana`, `CollectorLoki`, `CollectorCloudflare`
 - `AllCollectorKinds()` — every `CollectorKind` in a stable, deterministic order;
   the single source of truth for tooling that enumerates the full collector
   fleet (readiness reports, promotion proofs, fleet hygiene)

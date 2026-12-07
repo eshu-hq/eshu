@@ -146,6 +146,9 @@ func TestGenerationCollectorKindsMatchScope(t *testing.T) {
 	if _, ok := generationCollectorKinds[GenerationCollectorKindOther]; ok {
 		t.Fatalf("generationCollectorKinds must not include fallback bucket %q", GenerationCollectorKindOther)
 	}
+	if _, ok := generationCollectorKinds["cloudflare"]; !ok {
+		t.Fatal("generationCollectorKinds missing cloudflare")
+	}
 }
 
 func BenchmarkRecordGenerationOutcome(b *testing.B) {

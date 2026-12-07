@@ -78,6 +78,11 @@ func TestIngestionScopeValidateAllowsAdditionalCollectorKinds(t *testing.T) {
 			sourceSystem:  "semantic_extraction",
 			collectorKind: CollectorSemanticExtraction,
 		},
+		{
+			name:          "cloudflare",
+			sourceSystem:  "cloudflare",
+			collectorKind: CollectorCloudflare,
+		},
 	}
 
 	for _, tt := range tests {

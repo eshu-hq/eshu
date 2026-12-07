@@ -81,5 +81,12 @@ func emitBenchExemptions() []emitBenchExemption {
 				"(see go/internal/webhook) and emits no facts.Envelope generation " +
 				"through collector.Service, so there is no emit cycle to benchmark.",
 		},
+		{
+			Kind: scope.CollectorCloudflare,
+			Reason: "cloudflare is an out-of-tree satellite collector " +
+				"(eshu-hq/eshu-collector-cloudflare, core_issued_grant, #12301) " +
+				"with no in-tree collector.Service emit path or shipped cassette " +
+				"yet; move to emitBenchCases once its cassette lands under #12316.",
+		},
 	}
 }

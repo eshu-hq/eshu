@@ -34,7 +34,7 @@ export const metrics: readonly MetricStat[] = [
     detail: "Plus 9+ IaC & GitOps formats",
   },
   {
-    value: "23",
+    value: "24",
     label: "Read-only collectors",
     detail: "Off by default; enable only what you use",
   },
@@ -246,7 +246,7 @@ export const capabilityTabs: readonly CapabilityTab[] = [
 export const pipeline: readonly PipelineStep[] = [
   {
     step: "01",
-    label: "Sources & 23 collectors",
+    label: "Sources & 24 collectors",
     detail:
       "Read-only intake across repos, registries, cloud APIs, CI/CD, incidents, and observability metadata.",
   },

@@ -364,6 +364,7 @@ var generationCollectorKinds = map[string]struct{}{
 	"tempo":                      {},
 	"grafana":                    {},
 	"loki":                       {},
+	"cloudflare":                 {},
 }
 
 // GenerationOutcomes returns the closed, ordered outcome set.

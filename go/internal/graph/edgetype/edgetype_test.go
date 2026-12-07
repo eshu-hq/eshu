@@ -43,6 +43,7 @@ func TestEdgeTypeStringParity(t *testing.T) {
 		Explains:                           "EXPLAINS",
 		ExposesEndpoint:                    "EXPOSES_ENDPOINT",
 		ExtendsBase:                        "EXTENDS_BASE",
+		FrontedBy:                          "FRONTED_BY",
 		GrantsAccessTo:                     "GRANTS_ACCESS_TO",
 		HandlesRoute:                       "HANDLES_ROUTE",
 		HasAppliedRouting:                  "HAS_APPLIED_ROUTING",
@@ -141,6 +142,12 @@ func TestRegistryNoDuplicates(t *testing.T) {
 func TestIsRegistered(t *testing.T) {
 	if !IsRegistered("DEPENDS_ON") {
 		t.Error("IsRegistered(DEPENDS_ON) = false, want true")
+	}
+	if !IsRegistered("FRONTED_BY") {
+		t.Error("IsRegistered(FRONTED_BY) = false, want true")
+	}
+	if !IsRegistered("ROUTES_TO") {
+		t.Error("IsRegistered(ROUTES_TO) = false, want true")
 	}
 	if IsRegistered("NOT_A_REAL_EDGE_TYPE") {
 		t.Error("IsRegistered(NOT_A_REAL_EDGE_TYPE) = true, want false")
