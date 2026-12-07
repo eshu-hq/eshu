@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	entitycontract "github.com/eshu-hq/eshu/go/internal/query/querycontract/entity"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
+	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
 
 // resolveNameFirstMinNameLength bounds the omit-type name-first fan-out: a
@@ -174,7 +175,7 @@ func (h *Handler) writeNameFirstWorkloadFailure(w http.ResponseWriter, r *http.R
 // way the typed cloud_resource path does: reader fence first, then the
 // unavailable-graph sentinel, then the fixed 500.
 func (h *Handler) writeNameFirstCloudResourceFailure(w http.ResponseWriter, r *http.Request, ctx context.Context, err error) {
-	if querycontract.WriteGraphReadError(w, r, err, "code_search.exact_symbol") {
+	if tracing.WriteGraphReadError(w, r, err, "code_search.exact_symbol") {
 		return
 	}
 	if unavailableSentinel(ctx, err, errCloudResourceGraphUnavailable) {

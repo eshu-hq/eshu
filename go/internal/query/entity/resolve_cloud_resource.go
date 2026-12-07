@@ -64,7 +64,7 @@ func (h *Handler) writeCloudResourceEntityResolution(
 
 	entities, err := h.ResolveCloudResourceEntities(r.Context(), req.Name, req.RepoID, limit+1)
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, "code_search.exact_symbol") {
+		if tracing.WriteGraphReadError(w, r, err, "code_search.exact_symbol") {
 			return true
 		}
 		if unavailableSentinel(r.Context(), err, errCloudResourceGraphUnavailable) {
