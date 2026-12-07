@@ -53,14 +53,12 @@ IFA_FAMILY_ASSERT_FN[cloud_resource_container_image]="ifa_cloud_resource_contain
 IFA_FAMILY_CASSETTE_VAR[cloud_resource_container_image]="cloud_resource_container_image_cassette"
 IFA_FAMILY_EXPECTED_VAR[cloud_resource_container_image]="cloud_resource_container_image_expected_edges"
 
-# go/internal/storage/cypher/cloud/aws/image/container_edge_writer.go:63-66
+# go/internal/storage/cypher/cloud/aws/image/container_edge_writer.go:72-75
 # reads `MERGE (source)-[rel:%s]->(target)`. The anchor is matched against
 # EXECUTED statement text, so it carries the INTERPOLATED type: the %s is
-# filled per row from the writer's closed two-member vocabulary
-# (lambda_function_uses_image -> AWS_lambda_function_uses_image, and
-# RUNS_IMAGE -> RUNS_IMAGE), so the anchor pins the Lambda relationship type
-# this family's writer emits (AWS_lambda_function_uses_image) alongside
-# RUNS_IMAGE for digest-resolved ECS task containers.
+# filled per row from the writer's closed single-member vocabulary, whose
+# only member is lambda_function_uses_image, so the anchor pins the one
+# type this family's writer can emit (AWS_lambda_function_uses_image).
 # Pinning the literal `%s` would match no executed statement and the
 # scripted graph-write fault would never fire. It is NOT
 # AWS_LAMBDA_FUNCTION_USES_IMAGE, the writer's statement-metadata label.

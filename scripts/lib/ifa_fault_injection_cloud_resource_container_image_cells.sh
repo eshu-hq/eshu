@@ -232,7 +232,7 @@ cell_baseline_cloud_resource_container_image() {
 	run_drain_gate baseline_crcimage
 	assert_no_dead_letters baseline_crcimage
 	ifa_cloud_resource_container_image_assert "baseline_crcimage" "${bin_dir}" "${cloud_resource_container_image_expected_edges}" \
-		|| die "baseline-cloud-resource-container-image: fault-free graph does not match the four-edge exact set"
+		|| die "baseline-cloud-resource-container-image: fault-free graph does not match the two-edge exact set"
 	baseline_cloud_resource_container_image_retried="$(ifa_fault_count_retry_attempts "${FAULT_COMPOSE_PROJECT}" "${use_compose}" "${ESHU_POSTGRES_DSN}" "${compose_file}" "aws_cloud_image_materialization")" \
 		|| die "baseline-cloud-resource-container-image: could not count the fault-free aws_cloud_image_materialization retry-attempt baseline"
 	printf 'baseline-cloud-resource-container-image: fault-free aws_cloud_image_materialization retry-attempt baseline: %s\n' "${baseline_cloud_resource_container_image_retried}"
@@ -305,7 +305,7 @@ cell_killworker_cloud_resource_container_image() {
 	run_drain_gate killworkercrcimage
 	assert_no_dead_letters killworkercrcimage
 	ifa_cloud_resource_container_image_assert "killworkercrcimage" "${bin_dir}" "${cloud_resource_container_image_expected_edges}" \
-		|| die "kill-worker-after-claim-cloud-resource-container-image: recovered graph does not match the four-edge exact set"
+		|| die "kill-worker-after-claim-cloud-resource-container-image: recovered graph does not match the two-edge exact set"
 	ifa_fault_assert_retry_attempts_above "${FAULT_COMPOSE_PROJECT}" "${use_compose}" "${ESHU_POSTGRES_DSN}" "${compose_file}" \
 		"${baseline_cloud_resource_container_image_retried}" 15 "aws_cloud_image_materialization" \
 		|| die "kill-worker-after-claim-cloud-resource-container-image: aws_cloud_image_materialization did not re-execute above its fault-free retry-attempt baseline"
@@ -319,13 +319,12 @@ cell_killworker_cloud_resource_container_image() {
 # cell_failgraphwrite_cloud_resource_container_image fails the live
 # AWS_lambda_function_uses_image MERGE exactly once, proves the fault
 # decorator's durable marker names that write, and requires the full
-# four-edge set to converge without dead letters. Anchor read off EXECUTED
+# two-edge set to converge without dead letters. Anchor read off EXECUTED
 # statement text, not source text: the writer's template reads
 # MERGE (source)-[rel:%s]->(target)
-# (go/internal/storage/cypher/cloud/aws/image/container_edge_writer.go:63-66),
-# with the %s filled per row from the closed two-member vocabulary
-# (`lambda_function_uses_image` -> `AWS_lambda_function_uses_image`, and
-# `RUNS_IMAGE` -> `RUNS_IMAGE`), so the anchor carries the interpolated
+# (go/internal/storage/cypher/cloud/aws/image/container_edge_writer.go:72-75),
+# with the %s filled per row from the closed single-member vocabulary, so
+# the anchor carries the interpolated
 # MERGE (source)-[rel:AWS_lambda_function_uses_image]->(target) form. A
 # literal `%s` spelling would match no executed statement and the fault
 # would never fire, giving a green cell that tested nothing.
@@ -346,7 +345,7 @@ cell_failgraphwrite_cloud_resource_container_image() {
 	run_drain_gate failgraphwritecrcimage
 	assert_no_dead_letters failgraphwritecrcimage
 	ifa_cloud_resource_container_image_assert "failgraphwritecrcimage" "${bin_dir}" "${cloud_resource_container_image_expected_edges}" \
-		|| die "fail-graph-write-once-then-succeed-cloud-resource-container-image: recovered graph does not match the four-edge exact set"
+		|| die "fail-graph-write-once-then-succeed-cloud-resource-container-image: recovered graph does not match the two-edge exact set"
 	ifa_det_pg "${FAULT_COMPOSE_PROJECT}" "${use_compose}" "${ESHU_POSTGRES_DSN}" \
 		"SELECT count(*) AS total, count(*) FILTER (WHERE status = 'succeeded') AS succeeded FROM fact_work_items WHERE stage = 'reducer' AND domain = 'aws_cloud_image_materialization';" \
 		"${compose_file}" | sed 's/^/  aws_cloud_image_materialization work-item window: /'
