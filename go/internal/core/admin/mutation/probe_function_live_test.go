@@ -63,4 +63,15 @@ func TestSchemaProbeFunctionRowLive(t *testing.T) {
 			requireFindings(t, db.probeAs(t, probedGrants(manifest), manifest), mutation.SchemaCompatible)
 		}
 	})
+	t.Run("coreserve code reader manifests", func(t *testing.T) {
+		db.exec(`REVOKE EXECUTE ON FUNCTION public.eshu_content_substring_indexes_valid() FROM PUBLIC`)
+		manifests := coreserveGrantManifests(t)
+		for _, name := range []string{"CodeFlowReadGrants", "CodeContentReadGrants"} {
+			manifest := manifests[name]
+			if len(manifest) == 0 {
+				t.Fatalf("coreserve manifest %s not extracted", name)
+			}
+			requireFindings(t, db.probeAs(t, probedGrants(manifest), manifest), mutation.SchemaCompatible)
+		}
+	})
 }

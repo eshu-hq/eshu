@@ -5,10 +5,19 @@ package mutation_test
 
 import (
 	"bytes"
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
 	"fmt"
+	"go/ast"
 	"go/format"
+	"go/parser"
+	"go/token"
 	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -139,4 +148,348 @@ func TestCanonicalType(t *testing.T) {
 			t.Errorf("CanonicalType(%q, %d) = %q, want %q", tc.qualified, tc.typmod, got, tc.want)
 		}
 	}
+}
+
+type failingDialConnector struct {
+	err error
+}
+
+func (c failingDialConnector) Connect(context.Context) (driver.Conn, error) {
+	return nil, c.err
+}
+
+func (c failingDialConnector) Driver() driver.Driver { return nil }
+
+// TestProbeSchemaAcceptsAllManifests proves ProbeSchema accepts every manifest
+// exported by this package and every literal []AdminMutationGrant manifest in
+// go/coreserve (including CodeFlowReadGrants and CodeContentReadGrants) past
+// input validation without returning ErrSchemaProbeInput. A failing connector
+// proves the probe reached the database dial instead of refusing the input.
+func TestProbeSchemaAcceptsAllManifests(t *testing.T) {
+	t.Parallel()
+
+	sentinelDialErr := errors.New("sentinel dial failure after probeInput")
+	db := sql.OpenDB(failingDialConnector{err: sentinelDialErr})
+	t.Cleanup(func() { _ = db.Close() })
+
+	coreserveManifests := coreserveGrantManifests(t)
+	for _, required := range []string{"CodeFlowReadGrants", "CodeContentReadGrants"} {
+		if len(coreserveManifests[required]) == 0 {
+			t.Fatalf("coreserve manifest %s was not extracted from go/coreserve", required)
+		}
+	}
+
+	manifests := map[string][]mutation.Grant{
+		"CollectorFailureReadGrants": mutation.CollectorFailureReadGrants(),
+		"AuditAppendGrants":          mutation.AuditAppendGrants(),
+		"SchemaProbeGrants":          mutation.SchemaProbeGrants(),
+	}
+	for _, op := range mutation.Operations() {
+		manifests["Operation/"+string(op.ID)] = op.Grants
+	}
+	for name, grants := range coreserveManifests {
+		manifests["coreserve/"+name] = grants
+	}
+
+	names := make([]string, 0, len(manifests))
+	for name := range manifests {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+
+	for _, name := range names {
+		grants := manifests[name]
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, err := mutation.ProbeSchema(t.Context(), db, grants)
+			if errors.Is(err, mutation.ErrSchemaProbeInput) {
+				t.Fatalf("ProbeSchema(%s) refused input: %v", name, err)
+			}
+			if !errors.Is(err, sentinelDialErr) {
+				t.Fatalf("ProbeSchema(%s) error = %v; want sentinel dial error after probeInput", name, err)
+			}
+		})
+	}
+
+	// Positive refusal check: mutating one column on a coreserve manifest to an
+	// unshaped name must fail with ErrSchemaProbeInput before reaching the dial.
+	t.Run("unshaped column refused before dial", func(t *testing.T) {
+		t.Parallel()
+		broken := slices.Clone(coreserveManifests["CodeFlowReadGrants"])
+		mutated := false
+		for i := range broken {
+			if broken[i].Kind == mutation.ObjectTable {
+				broken[i].Columns = append(slices.Clone(broken[i].Columns), "not_a_shaped_column")
+				mutated = true
+				break
+			}
+		}
+		if !mutated {
+			t.Fatal("CodeFlowReadGrants contained no ObjectTable row to mutate")
+		}
+		_, err := mutation.ProbeSchema(t.Context(), db, broken)
+		if !errors.Is(err, mutation.ErrSchemaProbeInput) {
+			t.Fatalf("ProbeSchema(mutated) error = %v; want ErrSchemaProbeInput", err)
+		}
+		if errors.Is(err, sentinelDialErr) {
+			t.Fatalf("ProbeSchema(mutated) reached the dial instead of refusing input")
+		}
+	})
+
+	// Hold contentProbeShapeGrants to the exact union of go/coreserve literal
+	// manifests so neither missing nor stale extra columns accumulate.
+	t.Run("contentProbeShapeGrants matches coreserve union", func(t *testing.T) {
+		t.Parallel()
+		var want []shapeColumn
+		for _, grants := range coreserveManifests {
+			for _, g := range grants {
+				if g.Kind != mutation.ObjectTable {
+					continue
+				}
+				for _, c := range g.Columns {
+					want = append(want, shapeColumn{g.Schema, g.Table, c})
+				}
+			}
+		}
+		slices.SortFunc(want, compareShapeColumn)
+		want = slices.Compact(want)
+
+		var have []shapeColumn
+		for _, g := range mutation.ContentProbeShapeGrants() {
+			if g.Kind != mutation.ObjectTable {
+				t.Errorf("contentProbeShapeGrants row %+v is not ObjectTable", g)
+				continue
+			}
+			for _, c := range g.Columns {
+				have = append(have, shapeColumn{g.Schema, g.Table, c})
+			}
+		}
+		slices.SortFunc(have, compareShapeColumn)
+		if dup := len(have) - len(slices.Compact(slices.Clone(have))); dup != 0 {
+			t.Errorf("contentProbeShapeGrants has %d duplicate column entries", dup)
+		}
+		if !slices.Equal(have, want) {
+			for _, c := range want {
+				if _, ok := slices.BinarySearchFunc(have, c, compareShapeColumn); !ok {
+					t.Errorf("coreserve manifest column %s.%s(%s) missing from contentProbeShapeGrants", c.schema, c.relation, c.column)
+				}
+			}
+			for _, c := range have {
+				if _, ok := slices.BinarySearchFunc(want, c, compareShapeColumn); !ok {
+					t.Errorf("contentProbeShapeGrants column %s.%s(%s) is not in any coreserve literal manifest", c.schema, c.relation, c.column)
+				}
+			}
+		}
+	})
+}
+
+// coreserveGrantManifests extracts every exported literal grant manifest from
+// non-test go/coreserve/*.go files and fails closed on unsupported forms.
+func coreserveGrantManifests(t *testing.T) map[string][]mutation.Grant {
+	t.Helper()
+	out, err := parseCoreserveGrantManifestsDir(t, filepath.Join("..", "..", "..", "..", "coreserve"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func parseCoreserveGrantManifestsDir(t *testing.T, coreserveDir string) (map[string][]mutation.Grant, error) {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(coreserveDir, "*.go"))
+	if err != nil || len(files) == 0 {
+		return nil, fmt.Errorf("glob %s: %d files, err=%v", coreserveDir, len(files), err)
+	}
+	fset := token.NewFileSet()
+	out := map[string][]mutation.Grant{}
+	for _, path := range files {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return nil, fmt.Errorf("parse %s: %w", path, err)
+		}
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Recv != nil || !fn.Name.IsExported() || !returnsAdminMutationGrantSlice(fn) {
+				continue
+			}
+			if fn.Type.Params != nil && len(fn.Type.Params.List) != 0 {
+				return nil, fmt.Errorf("%s: exported manifest %s takes parameters; extend coreserveGrantManifests so it cannot be skipped", path, fn.Name.Name)
+			}
+			switch expr := singleReturnExpr(fn).(type) {
+			case *ast.CompositeLit:
+				out[fn.Name.Name] = parseGrantSliceLiteral(t, path, fn.Name.Name, expr)
+			case *ast.CallExpr:
+				if !isMutationForwarder(expr) {
+					return nil, fmt.Errorf("%s: exported manifest %s has unsupported body (call is not a zero-arg mutation.* forwarder)", path, fn.Name.Name)
+				}
+			default:
+				return nil, fmt.Errorf("%s: exported manifest %s has unsupported body (neither literal return nor single mutation.* forwarder)", path, fn.Name.Name)
+			}
+		}
+	}
+	return out, nil
+}
+
+func returnsAdminMutationGrantSlice(fn *ast.FuncDecl) bool {
+	if fn.Type.Results == nil {
+		return false
+	}
+	for _, field := range fn.Type.Results.List {
+		arr, ok := field.Type.(*ast.ArrayType)
+		if !ok || arr.Len != nil {
+			continue
+		}
+		if id, ok := arr.Elt.(*ast.Ident); ok && id.Name == "AdminMutationGrant" {
+			return true
+		}
+		if sel, ok := arr.Elt.(*ast.SelectorExpr); ok && isIdent(sel.X, "mutation") && sel.Sel.Name == "Grant" {
+			return true
+		}
+	}
+	return false
+}
+
+func isIdent(expr ast.Expr, name string) bool {
+	id, ok := expr.(*ast.Ident)
+	return ok && id.Name == name
+}
+
+func singleReturnExpr(fn *ast.FuncDecl) ast.Expr {
+	if fn.Body == nil || len(fn.Body.List) != 1 {
+		return nil
+	}
+	if ret, ok := fn.Body.List[0].(*ast.ReturnStmt); ok && len(ret.Results) == 1 {
+		return ret.Results[0]
+	}
+	return nil
+}
+
+func parseGrantSliceLiteral(t *testing.T, path, fnName string, lit *ast.CompositeLit) []mutation.Grant {
+	t.Helper()
+	grants := make([]mutation.Grant, 0, len(lit.Elts))
+	for i, elt := range lit.Elts {
+		row, ok := elt.(*ast.CompositeLit)
+		if !ok {
+			t.Fatalf("%s %s row %d: expected struct literal, got %T", path, fnName, i, elt)
+		}
+		var g mutation.Grant
+		for _, field := range row.Elts {
+			kv, ok := field.(*ast.KeyValueExpr)
+			if !ok {
+				t.Fatalf("%s %s row %d: expected keyed field, got %T", path, fnName, i, field)
+			}
+			key, ok := kv.Key.(*ast.Ident)
+			if !ok {
+				t.Fatalf("%s %s row %d: expected field ident, got %T", path, fnName, i, kv.Key)
+			}
+			switch key.Name {
+			case "Kind":
+				g.Kind = parseMappedIdent(t, path, fnName, i, "ObjectKind", coreserveObjectKinds, kv.Value)
+			case "Schema":
+				g.Schema = parseStringLit(t, path, fnName, i, "Schema", kv.Value)
+			case "Table":
+				g.Table = parseStringLit(t, path, fnName, i, "Table", kv.Value)
+			case "Privilege":
+				g.Privilege = parseMappedIdent(t, path, fnName, i, "Privilege", coreservePrivileges, kv.Value)
+			case "Columns":
+				g.Columns = parseStringSliceLit(t, path, fnName, i, kv.Value)
+			case "Trigger":
+				g.Trigger = parseStringLit(t, path, fnName, i, "Trigger", kv.Value)
+			case "RetiredBy":
+				g.RetiredBy = parseStringLit(t, path, fnName, i, "RetiredBy", kv.Value)
+			default:
+				t.Fatalf("%s %s row %d: unrecognized Grant field %q", path, fnName, i, key.Name)
+			}
+		}
+		grants = append(grants, g)
+	}
+	return grants
+}
+
+var (
+	coreserveObjectKinds = map[string]mutation.ObjectKind{
+		"AdminMutationObjectSchema":   mutation.ObjectSchema,
+		"AdminMutationObjectTable":    mutation.ObjectTable,
+		"AdminMutationObjectSequence": mutation.ObjectSequence,
+		"AdminMutationObjectFunction": mutation.ObjectFunction,
+	}
+	coreservePrivileges = map[string]mutation.Privilege{
+		"AdminMutationPrivilegeUsage":   mutation.PrivilegeUsage,
+		"AdminMutationPrivilegeSelect":  mutation.PrivilegeSelect,
+		"AdminMutationPrivilegeInsert":  mutation.PrivilegeInsert,
+		"AdminMutationPrivilegeUpdate":  mutation.PrivilegeUpdate,
+		"AdminMutationPrivilegeDelete":  mutation.PrivilegeDelete,
+		"AdminMutationPrivilegeExecute": mutation.PrivilegeExecute,
+	}
+)
+
+func parseMappedIdent[T any](t *testing.T, path, fnName string, row int, label string, table map[string]T, expr ast.Expr) T {
+	t.Helper()
+	id, ok := expr.(*ast.Ident)
+	if !ok {
+		t.Fatalf("%s %s row %d: %s expected ident, got %T", path, fnName, row, label, expr)
+	}
+	v, ok := table[id.Name]
+	if !ok {
+		t.Fatalf("%s %s row %d: unrecognized %s %q", path, fnName, row, label, id.Name)
+	}
+	return v
+}
+
+func isMutationForwarder(call *ast.CallExpr) bool {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	return ok && len(call.Args) == 0 && isIdent(sel.X, "mutation") && sel.Sel.IsExported()
+}
+
+func TestParseCoreserveGrantManifestsDirFailClosed(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, src, wantErr string
+	}{
+		{"local slice", "package coreserve\nfunc LocalGrants() []AdminMutationGrant { g := []AdminMutationGrant{}; return g }\n", "unsupported body"},
+		{"helper call", "package coreserve\nfunc HelperGrants() []AdminMutationGrant { return buildGrants() }\n", "unsupported body"},
+		{"mutation.Grant slice", "package coreserve\nfunc DirectGrants() []mutation.Grant { return buildGrants() }\n", "unsupported body"},
+		{"parameterized", "package coreserve\nfunc ParamGrants(x string) []AdminMutationGrant { return nil }\n", "takes parameters"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "m.go"), []byte(tc.src), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := parseCoreserveGrantManifestsDir(t, dir)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("err = %v, want substring %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func parseStringLit(t *testing.T, path, fnName string, row int, field string, expr ast.Expr) string {
+	t.Helper()
+	lit, ok := expr.(*ast.BasicLit)
+	if !ok || lit.Kind != token.STRING {
+		t.Fatalf("%s %s row %d: %s expected string literal, got %T", path, fnName, row, field, expr)
+	}
+	val, err := strconv.Unquote(lit.Value)
+	if err != nil {
+		t.Fatalf("%s %s row %d: unquote %s: %v", path, fnName, row, field, err)
+	}
+	return val
+}
+
+func parseStringSliceLit(t *testing.T, path, fnName string, row int, expr ast.Expr) []string {
+	t.Helper()
+	lit, ok := expr.(*ast.CompositeLit)
+	if !ok {
+		t.Fatalf("%s %s row %d: Columns expected []string literal, got %T", path, fnName, row, expr)
+	}
+	out := make([]string, 0, len(lit.Elts))
+	for _, elt := range lit.Elts {
+		out = append(out, parseStringLit(t, path, fnName, row, "Columns", elt))
+	}
+	return out
 }

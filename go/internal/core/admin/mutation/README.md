@@ -308,7 +308,7 @@ It checks the manifest plus those rows:
   superuser or a table-level grant passes: the probe proves sufficiency, not
   minimality.
 - Each sequence a sequence row names exists, and the role holds USAGE on it.
-- Each function signature a function row names exists and the role holds EXECUTE on it (misses carry the signature text in `Relation`). The shape table also covers the content-table columns the host library's code reader manifests name.
+- Each function signature a function row names exists and the role holds EXECUTE on it (misses carry the signature text in `Relation`). The shape table also covers the table columns the host library's code reader manifests name.
 - For an INSERT row, no other column of the table is NOT NULL without a
   default, identity or generation.
 - The ledger holds a row for every migration `migrations.BootstrapDefinitions`
