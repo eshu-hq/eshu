@@ -58,18 +58,29 @@ type unifiedEdgeAccumulator struct {
 	factIDs           map[string]struct{}
 }
 
+type unifiedLogsToStats struct {
+	edges       int
+	skipped     int
+	quarantined int
+}
+
 func (h S3LogsToMaterializationHandler) handleUnifiedLogsTo(
 	ctx context.Context,
 	intent reducercontract.Intent,
 	envelopes []facts.Envelope,
 	skipRetract bool,
-) (int, error) {
+) (unifiedLogsToStats, error) {
 	if h.UnifiedWriter == nil {
-		return 0, nil
+		return unifiedLogsToStats{}, nil
 	}
 	res, err := ExtractUnifiedLogsToEdgeRows(envelopes)
 	if err != nil {
-		return 0, err
+		return unifiedLogsToStats{}, err
+	}
+	stats := unifiedLogsToStats{
+		edges:       len(res.Rows),
+		skipped:     res.Skipped,
+		quarantined: len(res.Quarantined),
 	}
 	if len(res.Quarantined) > 0 {
 		factdecode.RecordQuarantinedFacts(
@@ -82,14 +93,14 @@ func (h S3LogsToMaterializationHandler) handleUnifiedLogsTo(
 		if err := h.UnifiedWriter.RetractUnifiedLogsToEdges(
 			ctx, []string{intent.ScopeID}, intent.GenerationID, unifiedLogsToEvidenceSource,
 		); err != nil {
-			return 0, fmt.Errorf("retract unified logs-to edges: %w", err)
+			return unifiedLogsToStats{}, fmt.Errorf("retract unified logs-to edges: %w", err)
 		}
 	}
 	if len(res.Rows) > 0 {
 		if err := h.UnifiedWriter.WriteUnifiedLogsToEdges(
 			ctx, res.Rows, intent.ScopeID, intent.GenerationID, unifiedLogsToEvidenceSource,
 		); err != nil {
-			return 0, fmt.Errorf("write unified logs-to edges: %w", err)
+			return unifiedLogsToStats{}, fmt.Errorf("write unified logs-to edges: %w", err)
 		}
 		h.recordEdgeCounter(ctx, res.Rows)
 	}
@@ -98,15 +109,20 @@ func (h S3LogsToMaterializationHandler) handleUnifiedLogsTo(
 			telemetry.AttrSkipReason("target_unresolved"),
 		))
 	}
-	return len(res.Rows), nil
+	return stats, nil
 }
 
 // ExtractUnifiedLogsToEdgeRows derives bounded metadata-only LOGS_TO edge
 // rows from ELBv2, WAFv2, VPC Flow Logs, CloudTrail, and Cloudflare Logpush
 // without fabricating missing S3 bucket or CloudWatch log group nodes.
+// Note: Cloudflare Logpush projector triggering is deferred until Cloudflare
+// canonical node materialization exists; pure extraction remains covered here.
 func ExtractUnifiedLogsToEdgeRows(envelopes []facts.Envelope) (unifiedLogsToResult, error) {
 	ctx := newUnifiedExtractionContext()
 	for _, env := range envelopes {
+		if env.IsTombstone {
+			continue
+		}
 		switch env.FactKind {
 		case cloud.AWSResourceFactKind:
 			res, err := schemadecode.DecodeAWSResource(env)
@@ -329,7 +345,7 @@ func (c *unifiedExtractionContext) processCloudTrail(item parsedUnifiedResource,
 	}
 	if strings.TrimSpace(attr.CloudWatchLogsLogGroupARN) != "" {
 		if dstUID, mode, ok := c.idx.resolveCWTarget(attr.CloudWatchLogsLogGroupARN, res.AccountID, res.Region); ok {
-			c.record(srcUID, dstUID, "cloudtrail", "aws_cloudwatch_log_group", mode, item.env.FactID)
+			c.record(srcUID, dstUID, "cloudtrail", "aws_cloudwatch_logs_log_group", mode, item.env.FactID)
 		} else {
 			c.skipped++
 		}
@@ -370,7 +386,7 @@ func (c *unifiedExtractionContext) processCloudTrailRelationships() error {
 			}
 		} else {
 			if dstUID, mode, resolved := c.idx.resolveCWTarget(targetRef, rel.AccountID, rel.Region); resolved {
-				c.record(srcUID, dstUID, "cloudtrail", "aws_cloudwatch_log_group", mode, env.FactID)
+				c.record(srcUID, dstUID, "cloudtrail", "aws_cloudwatch_logs_log_group", mode, env.FactID)
 			} else {
 				c.skipped++
 			}

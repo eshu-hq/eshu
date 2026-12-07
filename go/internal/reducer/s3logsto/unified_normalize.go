@@ -71,21 +71,42 @@ func buildSortedUnifiedRows(acc map[unifiedEdgeKey]*unifiedEdgeAccumulator) []ma
 	return rows
 }
 
+func isAWSPartition(partition string) bool {
+	switch partition {
+	case "aws", "aws-us-gov", "aws-cn", "aws-iso", "aws-iso-b":
+		return true
+	default:
+		return false
+	}
+}
+
+func splitS3ARN(raw string) (partition, bucket, normARN string, ok bool) {
+	trimmed := strings.TrimSpace(raw)
+	if !strings.HasPrefix(trimmed, "arn:") {
+		return "", "", "", false
+	}
+	parts := strings.SplitN(trimmed, ":", 6)
+	if len(parts) != 6 || parts[0] != "arn" || !isAWSPartition(parts[1]) || parts[2] != "s3" || parts[3] != "" || parts[4] != "" {
+		return "", "", "", false
+	}
+	bucket = parts[5]
+	if slash := strings.IndexByte(bucket, '/'); slash >= 0 {
+		bucket = bucket[:slash]
+	}
+	if bucket == "" {
+		return "", "", "", false
+	}
+	return parts[1], bucket, "arn:" + parts[1] + ":s3:::" + bucket, true
+}
+
 func extractS3BucketName(name, arn, resID string) string {
 	for _, raw := range []string{name, arn, resID} {
 		trimmed := strings.TrimSpace(raw)
 		if trimmed == "" {
 			continue
 		}
-		if strings.HasPrefix(trimmed, "arn:aws:s3:::") {
-			tail := strings.TrimPrefix(trimmed, "arn:aws:s3:::")
-			if slash := strings.IndexByte(tail, '/'); slash >= 0 {
-				tail = tail[:slash]
-			}
-			if tail != "" {
-				return tail
-			}
-			continue
+		if _, bucket, _, ok := splitS3ARN(trimmed); ok {
+			return bucket
 		}
 		if strings.HasPrefix(trimmed, "s3://") {
 			tail := strings.TrimPrefix(trimmed, "s3://")
@@ -109,14 +130,10 @@ func extractS3BucketName(name, arn, resID string) string {
 
 func normalizeS3ARN(raw string) string {
 	trimmed := strings.TrimSpace(raw)
-	if !strings.HasPrefix(trimmed, "arn:aws:s3:::") {
-		return trimmed
+	if _, _, normARN, ok := splitS3ARN(trimmed); ok {
+		return normARN
 	}
-	tail := strings.TrimPrefix(trimmed, "arn:aws:s3:::")
-	if slash := strings.IndexByte(tail, '/'); slash >= 0 {
-		tail = tail[:slash]
-	}
-	return "arn:aws:s3:::" + tail
+	return trimmed
 }
 
 func normalizeCWLogGroupARN(raw string) string {
@@ -129,24 +146,24 @@ func extractCWLogGroupName(name, normARN, resID string) string {
 	if trimmed := strings.TrimSpace(name); trimmed != "" {
 		return trimmed
 	}
-	if _, _, lgName := parseCWLogGroupARN(normARN); lgName != "" {
+	if _, _, lgName, ok := parseCWLogGroupARN(normARN); ok && lgName != "" {
 		return lgName
 	}
-	if _, _, lgName := parseCWLogGroupARN(normalizeCWLogGroupARN(resID)); lgName != "" {
+	if _, _, lgName, ok := parseCWLogGroupARN(normalizeCWLogGroupARN(resID)); ok && lgName != "" {
 		return lgName
 	}
 	return strings.TrimSpace(resID)
 }
 
-func parseCWLogGroupARN(normARN string) (acct, region, name string) {
-	if !strings.HasPrefix(normARN, "arn:aws:logs:") {
-		return "", "", ""
+func parseCWLogGroupARN(normARN string) (acct, region, name string, ok bool) {
+	if !strings.HasPrefix(normARN, "arn:") {
+		return "", "", "", false
 	}
 	parts := strings.SplitN(normARN, ":", 7)
-	if len(parts) < 7 || parts[5] != "log-group" {
-		return "", "", ""
+	if len(parts) < 7 || parts[0] != "arn" || !isAWSPartition(parts[1]) || parts[2] != "logs" || parts[5] != "log-group" {
+		return "", "", "", false
 	}
-	return strings.TrimSpace(parts[4]), strings.TrimSpace(parts[3]), strings.TrimSuffix(strings.TrimSpace(parts[6]), ":*")
+	return strings.TrimSpace(parts[4]), strings.TrimSpace(parts[3]), strings.TrimSuffix(strings.TrimSpace(parts[6]), ":*"), true
 }
 
 type unifiedLogIndex struct {
@@ -209,10 +226,11 @@ func (i *unifiedLogIndex) addResource(_ string, res awsv1.Resource) {
 		bucketName := extractS3BucketName(name, arn, resID)
 		if bucketName != "" {
 			addSetEntry(i.s3ByName, bucketName, uid)
-			addSetEntry(i.s3ByARN, "arn:aws:s3:::"+bucketName, uid)
 		}
 		if arn != "" {
 			addSetEntry(i.s3ByARN, normalizeS3ARN(arn), uid)
+		} else if bucketName != "" {
+			addSetEntry(i.s3ByARN, "arn:aws:s3:::"+bucketName, uid)
 		}
 	case "aws_cloudwatch_logs_log_group", "aws_cloudwatch_log_group":
 		normARN := normalizeCWLogGroupARN(arn)
@@ -238,16 +256,14 @@ func (i *unifiedLogIndex) resolveS3Target(raw string) (string, string, bool) {
 	if trimmed == "" {
 		return "", "", false
 	}
-	if strings.HasPrefix(trimmed, "arn:aws:s3:::") {
-		arn := normalizeS3ARN(trimmed)
-		if uid, ok := singleUID(i.s3ByARN[arn]); ok {
+	if _, bucket, normARN, ok := splitS3ARN(trimmed); ok {
+		if uid, found := singleUID(i.s3ByARN[normARN]); found {
 			return uid, "arn_exact", true
 		}
-		if len(i.s3ByARN[arn]) > 1 {
+		if len(i.s3ByARN[normARN]) > 1 {
 			return "", "", false
 		}
-		bucket := strings.TrimPrefix(arn, "arn:aws:s3:::")
-		if uid, ok := singleUID(i.s3ByName[bucket]); ok {
+		if uid, found := singleUID(i.s3ByName[bucket]); found {
 			return uid, "name", true
 		}
 		return "", "", false
@@ -265,14 +281,13 @@ func (i *unifiedLogIndex) resolveCWTarget(raw, accountID, region string) (string
 		return "", "", false
 	}
 	norm := normalizeCWLogGroupARN(trimmed)
-	if strings.HasPrefix(norm, "arn:aws:logs:") {
+	if arnAcct, arnRegion, lgName, isARN := parseCWLogGroupARN(norm); isARN {
 		if uid, ok := singleUID(i.cwByARN[norm]); ok {
 			return uid, "arn_exact", true
 		}
 		if len(i.cwByARN[norm]) > 1 {
 			return "", "", false
 		}
-		arnAcct, arnRegion, lgName := parseCWLogGroupARN(norm)
 		if lgName != "" {
 			if arnAcct != "" && arnRegion != "" {
 				if uid, ok := singleUID(i.cwByScopedKey[arnAcct+"|"+arnRegion+"|"+lgName]); ok {
@@ -304,22 +319,22 @@ func (i *unifiedLogIndex) resolveAnyDestination(raw, accountID, region string) (
 	if trimmed == "" {
 		return "", "", "", false
 	}
-	if strings.HasPrefix(trimmed, "arn:aws:s3:::") || strings.HasPrefix(trimmed, "s3://") {
+	if _, _, _, isS3ARN := splitS3ARN(trimmed); isS3ARN || strings.HasPrefix(trimmed, "s3://") {
 		uid, mode, ok := i.resolveS3Target(trimmed)
 		if !ok {
 			return "", "", "", false
 		}
 		return uid, "aws_s3_bucket", mode, true
 	}
-	if strings.HasPrefix(trimmed, "arn:aws:logs:") || strings.HasPrefix(trimmed, "/") {
+	if _, _, _, isCWARN := parseCWLogGroupARN(normalizeCWLogGroupARN(trimmed)); isCWARN || strings.HasPrefix(trimmed, "/") {
 		uid, mode, ok := i.resolveCWTarget(trimmed, accountID, region)
 		if !ok {
 			return "", "", "", false
 		}
-		return uid, "aws_cloudwatch_log_group", mode, true
+		return uid, "aws_cloudwatch_logs_log_group", mode, true
 	}
 	if uid, mode, ok := i.resolveCWTarget(trimmed, accountID, region); ok {
-		return uid, "aws_cloudwatch_log_group", mode, true
+		return uid, "aws_cloudwatch_logs_log_group", mode, true
 	}
 	if uid, mode, ok := i.resolveS3Target(trimmed); ok {
 		return uid, "aws_s3_bucket", mode, true

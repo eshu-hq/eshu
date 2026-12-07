@@ -106,6 +106,39 @@ func TestUnifiedLogsToWriterRejectsInvalidResolutionMode(t *testing.T) {
 	}
 }
 
+func TestUnifiedLogsToWriterAcceptsCanonicalCloudWatchLogGroupType(t *testing.T) {
+	t.Parallel()
+
+	executor := &recordingExecutor{}
+	writer := NewUnifiedLogsToWriter(executor, 0)
+	rows := []map[string]any{{
+		"source_uid":          "aws_wafv2_web_acl:111122223333:us-east-1:acl-1",
+		"target_uid":          "aws_cloudwatch_logs_log_group:111122223333:us-east-1:/aws/waf/1",
+		"relationship_type":   "LOGS_TO",
+		"log_source_type":     "waf_logs",
+		"log_source_types":    []string{"waf_logs"},
+		"target_service_type": "aws_cloudwatch_logs_log_group",
+		"resolution_mode":     "arn_exact",
+		"source_fact_ids":     []string{"fact-waf-1"},
+	}}
+	if err := writer.WriteUnifiedLogsToEdges(context.Background(), rows, "scope-1", "gen-1", "reducer/unified-logs-to"); err != nil {
+		t.Fatalf("WriteUnifiedLogsToEdges(canonical aws_cloudwatch_logs_log_group) error = %v", err)
+	}
+	legacy := []map[string]any{{
+		"source_uid":          "aws_wafv2_web_acl:111122223333:us-east-1:acl-1",
+		"target_uid":          "aws_cloudwatch_logs_log_group:111122223333:us-east-1:/aws/waf/1",
+		"relationship_type":   "LOGS_TO",
+		"log_source_type":     "waf_logs",
+		"log_source_types":    []string{"waf_logs"},
+		"target_service_type": "aws_cloudwatch_log_group",
+		"resolution_mode":     "arn_exact",
+		"source_fact_ids":     []string{"fact-waf-1"},
+	}}
+	if err := writer.WriteUnifiedLogsToEdges(context.Background(), legacy, "scope-1", "gen-1", "reducer/unified-logs-to"); err == nil {
+		t.Fatal("expected error for non-canonical aws_cloudwatch_log_group")
+	}
+}
+
 func TestUnifiedLogsToWriterRetractExecutesSequentiallyPerScope(t *testing.T) {
 	t.Parallel()
 

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
@@ -252,6 +253,28 @@ func TestBuildLogsToMaterializationReducerIntent(t *testing.T) {
 		}
 		if got.FactID != "fact-posture-logging" || got.Reason != "s3 bucket access logging observed" {
 			t.Fatalf("expected primary S3BucketPosture trigger priority, got %#v", got)
+		}
+	})
+
+	t.Run("skips Cloudflare-only scopes until Cloudflare canonical node materialization exists", func(t *testing.T) {
+		t.Parallel()
+		cfEnv := facts.Envelope{
+			FactID:        "fact-cf-only",
+			FactKind:      factschema.FactKindCloudflareLogpushJob,
+			SchemaVersion: "1.0.0",
+			SourceRef:     facts.Ref{SourceSystem: "cloudflare"},
+			Payload: map[string]any{
+				"account_id":         "acct-cf",
+				"job_id":             "lp-1",
+				"dataset":            "http_requests",
+				"enabled":            true,
+				"destination_scheme": "s3",
+				"destination_bucket": "central-logs",
+			},
+		}
+		lookup := projectorintent.NewFactLookup([]facts.Envelope{cfEnv})
+		if got, ok := BuildLogsToMaterializationReducerIntent(testScopeID, testGenerationID, lookup); ok {
+			t.Fatalf("BuildLogsToMaterializationReducerIntent() = %#v, ok=true; want ok=false to avoid deadlocking Cloudflare-only scopes on aws_resource_materialization", got)
 		}
 	})
 }

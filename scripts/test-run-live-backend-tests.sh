@@ -244,6 +244,8 @@ EOF
 # the APPLIED_FROM_MODULE + READS_REMOTE_STATE + READS_CLOUD_RESOURCE + TAG_CORRELATED_WITH retract proof; Neo4j-only matching canonical graph backend support)
 # (#12305: +1 neo4j ledger row for storage/cypher/cloud/aws/security/lateral/writer_live_test.go,
 # the CAN_REACH_LATERALLY projection/non-fabrication/retract proof; Neo4j-only matching canonical graph backend support)
+# (#12305-1D: +1 neo4j ledger row for storage/cypher/cloud/aws/logs/unified_writer_live_test.go,
+# the UnifiedLogsToWriter Phase 2 LOGS_TO retry/non-fabrication/retract proof preserving Phase 1 edges; Neo4j-only)
 mapfile -t plan < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend both)
 [[ "${#plan[@]}" == "100" ]] || fail "planned runs ${#plan[@]}, want 100 (34 nornicdb + 66 neo4j)"
 mapfile -t plan_nornicdb < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend nornicdb)

@@ -6,9 +6,7 @@ package s3
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu-sdk/factschema"
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
-	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
@@ -102,10 +100,10 @@ func firstUnifiedLogSourceEnvelope(lookup projectorintent.FactLookup) (facts.Env
 	}); ok {
 		return env, true
 	}
-	return lookup.FirstOfKindMatching(factschema.FactKindCloudflareLogpushJob, func(envelope facts.Envelope) bool {
-		job, err := factschema.DecodeCloudflareLogpushJob(factenvelope.FactSchemaFromInternal(envelope))
-		return err == nil && job.Enabled && strings.EqualFold(strings.TrimSpace(job.DestinationScheme), "s3") && strings.TrimSpace(derefString(job.DestinationBucket)) != ""
-	})
+	// Do not trigger DomainS3LogsToMaterialization for Cloudflare-only scopes:
+	// EntityKey ("aws_resource_materialization:<scope>") gates on AWS canonical
+	// node readiness, which never commits in a Cloudflare-only generation.
+	return facts.Envelope{}, false
 }
 
 // derefString returns the value a *string points at, or "" when it is nil.

@@ -58,7 +58,10 @@ const collectorsListSchema = `{
                               "failed_at": {"type": "string", "format": "date-time", "description": "When the failure became terminal. Owner: query.status listCollectors."},
                               "acknowledged_at": {"type": "string", "format": "date-time", "description": "When the operator acknowledged the failure. Owner: query.status listCollectors."}
                             }
-                          }
+                          },
+                          "denied_services": {"type": "array", "items": {"type": "string"}, "description": "Sorted deduplicated AWS services rejected by permission_denied or access_denied aws_warning facts; omitted when empty. Owner: query.status listCollectors."},
+                          "skipped_services": {"type": "array", "items": {"type": "string"}, "description": "Sorted deduplicated AWS services reported in service_skipped or non-permission loader_failed (throttled, not_found, network_timeout, loader_error) aws_warning facts; omitted when empty. Owner: query.status listCollectors."},
+                          "warning_count": {"type": "integer", "description": "Count of active aws_warning facts surfaced for this collector runtime; omitted when zero. Owner: query.status listCollectors."}
                         }
                       }
                     },

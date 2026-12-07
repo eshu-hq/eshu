@@ -317,3 +317,39 @@ func TestListGenerationLifecycleAggregatesAWSWarnings(t *testing.T) {
 		t.Fatalf("SkippedServices = %v, want [eks]", rec.SkippedServices)
 	}
 }
+
+func TestListGenerationLifecycleMapsLoaderFailedAndRejectsMalformedWarningsJSON(t *testing.T) {
+	t.Parallel()
+
+	observed := time.Date(2026, 6, 9, 12, 0, 0, 0, time.UTC)
+	row := lifecycleRow(
+		"aws:123456789012:us-east-1:aws", "gen-partial", "account", "aws", "aws", "gen-partial",
+		true, "scheduled", "", "completed",
+		observed, observed, observed, nil,
+		2, 0, 0, 0, 2, 0, 0,
+		"", "", "", nil,
+	)
+	row[len(row)-2] = `[{"warning_kind":"loader_failed","error_class":"throttled","service_kind":"eks"},{"warning_kind":"loader_failed","error_class":"access_denied","service_kind":"iam"}]`
+
+	queryer := &fakeQueryer{responses: []fakeRows{{rows: [][]any{row}}}}
+	page, err := NewStatusStore(queryer).ListGenerationLifecycle(context.Background(), generation.LifecycleFilter{
+		ScopeID: "aws:123456789012:us-east-1:aws",
+		Limit:   50,
+	})
+	if err != nil {
+		t.Fatalf("ListGenerationLifecycle() error = %v", err)
+	}
+	rec := page.Records[0]
+	if rec.WarningCount != 2 || strings.Join(rec.DeniedServices, ",") != "iam" || strings.Join(rec.SkippedServices, ",") != "eks" {
+		t.Fatalf("unexpected loader_failed rollup: %+v", rec)
+	}
+
+	badRow := append([]any(nil), row...)
+	badRow[len(badRow)-2] = "{invalid-json"
+	if _, err := NewStatusStore(&fakeQueryer{responses: []fakeRows{{rows: [][]any{badRow}}}}).ListGenerationLifecycle(
+		context.Background(),
+		generation.LifecycleFilter{ScopeID: "aws:123456789012:us-east-1:aws", Limit: 50},
+	); err == nil {
+		t.Fatal("ListGenerationLifecycle() error = nil for malformed aws_warnings_json, want error")
+	}
+}

@@ -40,7 +40,9 @@ Cypher edge writer lives under `internal/storage/cypher`.
 - `UnifiedLogsToWriter`, `ExtractUnifiedLogsToEdgeRows`,
   `UnifiedLogsToEvidenceSource` — Phase 2 metadata-only forensic `LOGS_TO`
   projection across ELBv2 access logs, WAFv2 logs, VPC Flow Logs, CloudTrail,
-  and Cloudflare Logpush under `"reducer/unified-logs-to"` (`S3LogsToMaterializationHandler.UnifiedWriter`)
+  and Cloudflare Logpush under `"reducer/unified-logs-to"`
+  (`S3LogsToMaterializationHandler.UnifiedWriter`), emitting canonical
+  `aws_s3_bucket` and `aws_cloudwatch_logs_log_group` target service types.
 
 See `doc.go` for the godoc-rendered contract.
 
@@ -63,6 +65,7 @@ edges emits no series — the completion log is the always-present record. Each
 handler run's completion log carries `resource_fact_count`,
 `posture_fact_count`, `edge_count`, `resolved_by_mode`, `skipped_by_reason`,
 `skip_retract`, and per-stage `load_facts` / `resolve` / `retract` /
-`graph_write` / `total_duration_seconds` fields — the same fields the pre-move
-root file logged. The run is also covered by the shared
-`reducer.s3_logs_to_materialization` span.
+`graph_write` / `total_duration_seconds` fields plus Phase 2
+`unified_edge_count`, `unified_skipped`, and `unified_quarantined` fields —
+the same fields the pre-move root file logged. The run is also covered by the
+shared `reducer.s3_logs_to_materialization` span.

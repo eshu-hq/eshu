@@ -106,7 +106,6 @@ LEFT JOIN LATERAL (
         COALESCE(
             json_agg(
                 json_build_object(
-                    'fact_kind', fr.fact_kind,
                     'warning_kind', COALESCE(fr.payload->>'warning_kind', ''),
                     'error_class', COALESCE(fr.payload->>'error_class', ''),
                     'service_kind', COALESCE(fr.payload->>'service_kind', '')

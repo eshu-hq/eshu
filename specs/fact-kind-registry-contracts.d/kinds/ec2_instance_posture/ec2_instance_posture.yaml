@@ -12,5 +12,6 @@ reducer_bindings:
     - ec2instance/ec2instance_handle_ec2_instance_posture
     - ec2usesprofile/ec2usesprofile_handle_ec2_instance_posture
     - internetexposure/internetexposure_handle_ec2_instance_posture
+    - secgroup/secgroup_handle_ec2_instance_posture
     - tfstate/tfstate_handle_ec2_instance_posture
 declaration: go/internal/facts/cloud/ec2_instance_posture.go:72

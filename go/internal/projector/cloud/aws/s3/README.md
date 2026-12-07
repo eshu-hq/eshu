@@ -67,9 +67,13 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   they gate on the same generic AWS `CloudResource` canonical-nodes phase the
   S3 bucket nodes commit under, unlike EC2's family-distinct entity keys.
 - `BuildLogsToMaterializationReducerIntent` only enqueues when at least one
-  posture fact has a non-blank, trimmed `logging_target_bucket`; a
-  logging-disabled-only generation enqueues nothing, and an undecodable
-  posture fact is treated as no match, not an error.
+  posture fact has a non-blank, trimmed `logging_target_bucket` or when an AWS
+  unified forensic logging source (`aws_elbv2_load_balancer`,
+  `aws_wafv2_web_acl`, `aws_vpc_flow_log`, `aws_cloudtrail_trail`, or
+  CloudTrail logging relationships) is present; a logging-disabled-only
+  generation enqueues nothing, an undecodable fact is treated as no match, and
+  Cloudflare-only generations stay unqueued until Cloudflare canonical node
+  materialization exists.
 - `BuildExternalPrincipalGrantMaterializationReducerIntent` and
   `BuildInternetExposureMaterializationReducerIntent` trigger on the mere
   presence of their respective fact kind and anchor to the earliest matching

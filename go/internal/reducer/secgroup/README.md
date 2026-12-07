@@ -66,7 +66,9 @@ Every `skip_reason` and `endpoint_kind` is recorded even at zero so the series
 exists and a rising skip rate charts from zero. Span
 `reducer.security_group_reachability_materialization`; each handler's
 completion log carries per-stage `load` / `extract` / `retract` /
-`graph_write` / `phase_publish` / `total_duration_seconds`.
+`graph_write` / `phase_publish` / `total_duration_seconds` plus Phase 2
+`lateral_edge_count`, `lateral_skipped`, and `lateral_quarantined` fields
+(`EC2InstancePostureHandleBinding` declares the `ec2_instance_posture` input).
 
 ## Gotchas / invariants
 

@@ -17,6 +17,7 @@ export type StatusCollectorReadinessWire = {
     readonly claim_driven: boolean;
     readonly claim_state?: string;
     readonly collector_kind: string;
+    readonly denied_services?: ReadonlyArray<string>;
     readonly display_name?: string;
     readonly evidence_sources?: ReadonlyArray<string>;
     readonly fixture_only?: boolean;
@@ -38,10 +39,12 @@ export type StatusCollectorReadinessWire = {
       readonly updated_at?: string;
     }>;
     readonly runtime_category?: string;
+    readonly skipped_services?: ReadonlyArray<string>;
     readonly source_scope?: string;
     readonly source_systems?: ReadonlyArray<string>;
     readonly telemetry_handles?: ReadonlyArray<string>;
     readonly updated_at?: string | null;
+    readonly warning_count?: number;
   }>;
   readonly version?: string;
 };

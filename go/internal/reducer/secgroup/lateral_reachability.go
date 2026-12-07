@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
-	"strings"
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -97,18 +96,29 @@ type VPCLateralReachabilityResult struct {
 	Skipped         int
 }
 
+type lateralReachabilityStats struct {
+	edges       int
+	skipped     int
+	quarantined int
+}
+
 func (h SecurityGroupReachabilityMaterializationHandler) handleLateralReachability(
 	ctx context.Context,
 	intent reducercontract.Intent,
 	envelopes []facts.Envelope,
 	skipRetract bool,
-) (int, error) {
+) (lateralReachabilityStats, error) {
 	if h.LateralWriter == nil {
-		return 0, nil
+		return lateralReachabilityStats{}, nil
 	}
 	lateral, err := ExtractVPCLateralReachabilityRows(envelopes)
 	if err != nil {
-		return 0, err
+		return lateralReachabilityStats{}, err
+	}
+	stats := lateralReachabilityStats{
+		edges:       len(lateral.Rows),
+		skipped:     lateral.Skipped,
+		quarantined: len(lateral.Quarantined),
 	}
 	if len(lateral.Quarantined) > 0 {
 		factdecode.RecordQuarantinedFacts(
@@ -118,7 +128,7 @@ func (h SecurityGroupReachabilityMaterializationHandler) handleLateralReachabili
 		)
 	}
 	if lateral.HasEC2Posture && lateral.HasEC2Endpoints && !h.ec2InstanceNodesReady(intent) {
-		return 0, securityGroupReachabilityNotReadyError{
+		return lateralReachabilityStats{}, securityGroupReachabilityNotReadyError{
 			scopeID:      intent.ScopeID,
 			generationID: intent.GenerationID,
 			keyspace:     gpphase.KeyspaceCloudResourceUID,
@@ -128,14 +138,14 @@ func (h SecurityGroupReachabilityMaterializationHandler) handleLateralReachabili
 		if err := h.LateralWriter.RetractVPCLateralReachabilityEdges(
 			ctx, []string{intent.ScopeID}, intent.GenerationID, vpcLateralReachabilityEvidenceSource,
 		); err != nil {
-			return 0, fmt.Errorf("retract canonical vpc lateral reachability edges: %w", err)
+			return lateralReachabilityStats{}, fmt.Errorf("retract canonical vpc lateral reachability edges: %w", err)
 		}
 	}
 	if len(lateral.Rows) > 0 {
 		if err := h.LateralWriter.WriteVPCLateralReachabilityEdges(
 			ctx, lateral.Rows, intent.ScopeID, intent.GenerationID, vpcLateralReachabilityEvidenceSource,
 		); err != nil {
-			return 0, fmt.Errorf("write canonical vpc lateral reachability edges: %w", err)
+			return lateralReachabilityStats{}, fmt.Errorf("write canonical vpc lateral reachability edges: %w", err)
 		}
 		if h.Instruments != nil && h.Instruments.SecurityGroupReachabilityEdges != nil {
 			h.Instruments.SecurityGroupReachabilityEdges.Add(ctx, int64(len(lateral.Rows)), metric.WithAttributes(
@@ -143,7 +153,7 @@ func (h SecurityGroupReachabilityMaterializationHandler) handleLateralReachabili
 			))
 		}
 	}
-	return len(lateral.Rows), nil
+	return stats, nil
 }
 
 func (h SecurityGroupReachabilityMaterializationHandler) ec2InstanceNodesReady(intent reducercontract.Intent) bool {
@@ -167,9 +177,16 @@ func (h SecurityGroupReachabilityMaterializationHandler) ec2InstanceNodesReady(i
 // rows from resource, relationship, security-group-rule, and EC2 posture facts.
 func ExtractVPCLateralReachabilityRows(envelopes []facts.Envelope) (VPCLateralReachabilityResult, error) {
 	topology := newLateralTopology()
+	var relEnvs []facts.Envelope
 	var ruleEnvs []facts.Envelope
 
+	// Ingest nodes/resources before relationships so relationship targets (RDS,
+	// OpenSearch, VPCE, SGs, peerings, TGW attachments) never miss or get reset
+	// regardless of envelope slice order.
 	for _, env := range envelopes {
+		if env.IsTombstone {
+			continue
+		}
 		switch env.FactKind {
 		case cloud.AWSResourceFactKind:
 			if err := topology.ingestResource(env); err != nil {
@@ -181,11 +198,15 @@ func ExtractVPCLateralReachabilityRows(envelopes []facts.Envelope) (VPCLateralRe
 				return VPCLateralReachabilityResult{}, err
 			}
 		case cloud.AWSRelationshipFactKind:
-			if err := topology.ingestRelationship(env); err != nil {
-				return VPCLateralReachabilityResult{}, err
-			}
+			relEnvs = append(relEnvs, env)
 		case cloud.AWSSecurityGroupRuleFactKind:
 			ruleEnvs = append(ruleEnvs, env)
+		}
+	}
+
+	for _, env := range relEnvs {
+		if err := topology.ingestRelationship(env); err != nil {
+			return VPCLateralReachabilityResult{}, err
 		}
 	}
 
@@ -334,15 +355,7 @@ func (t *lateralTopology) ingestResource(env facts.Envelope) error {
 			vpc.cidrs = append(vpc.cidrs, p)
 		}
 	case awsv1.ResourceTypeEC2SecurityGroup:
-		vpcID := payloadcore.PayloadString(nested, "vpc_id")
-		t.sgsByID[resID] = &lateralSGInfo{
-			uid:       uid,
-			accountID: res.AccountID,
-			region:    res.Region,
-			groupID:   resID,
-			vpcID:     vpcID,
-			factID:    env.FactID,
-		}
+		t.ingestSecurityGroup(env, res, uid, resID, nested)
 	case awsv1.ResourceTypeEC2NetworkInterface:
 		if vpcID := payloadcore.PayloadString(nested, "vpc_id"); vpcID != "" {
 			t.eniToVPC[resID] = vpcID
@@ -378,79 +391,15 @@ func (t *lateralTopology) ingestResource(env facts.Envelope) error {
 			t.rdsByIDOrARN[arn] = uid
 		}
 	case awsv1.ResourceTypeOpenSearchDomain:
-		osAttr, attrErr := awsv1.DecodeResourceOpenSearchDomainAttributes(res)
-		if attrErr != nil {
-			if q, f := t.recordQuarantine(env, attrErr); q || f != nil {
-				return f
-			}
-		}
-		authPosture := "unknown"
-		if osAttr.FineGrainedAccessControlEnabled != nil {
-			if *osAttr.FineGrainedAccessControlEnabled {
-				authPosture = "fgac_enabled"
-			} else {
-				authPosture = "unauthenticated"
-			}
-		}
-		node := t.upsertNode(uid, res.AccountID, res.Region, res.ResourceType, resID, authPosture, osAttr.VPCID, env.FactID)
-		for _, sgRaw := range osAttr.SecurityGroupIDs {
-			if sgID := extractSGID(sgRaw); sgID != "" {
-				node.sgIDs[sgID] = struct{}{}
-			}
-		}
-		t.osByIDOrARN[resID] = uid
-		if arn := payloadcore.DerefStringTrimmed(res.ARN); arn != "" {
-			t.osByIDOrARN[arn] = uid
-		}
+		return t.ingestOpenSearchDomain(env, res, uid, resID)
 	case awsv1.ResourceTypeVPCPeeringConnection:
-		info := &lateralPeeringInfo{
-			uid:       uid,
-			peeringID: resID,
-			state:     strings.ToLower(strings.TrimSpace(payloadcore.DerefString(res.State))),
-			vpcs:      map[string]struct{}{},
-			factIDs:   []string{env.FactID},
-		}
-		for _, side := range []string{"requester", "accepter"} {
-			if sideMap := payloadcore.PayloadMap(nested, side); sideMap != nil {
-				if v := payloadcore.PayloadString(sideMap, "vpc_id"); v != "" {
-					info.vpcs[v] = struct{}{}
-				}
-			}
-		}
-		t.peeringsByID[resID] = info
+		t.ingestVPCPeeringConnection(env, res, uid, resID, nested)
 	case awsv1.ResourceTypeEC2TransitGateway:
 		t.tgwUIDsByID[resID] = uid
 	case awsv1.ResourceTypeEC2TransitGatewayAttachment:
-		t.tgwAttachByID[resID] = &lateralTGWAttachmentInfo{
-			uid:          uid,
-			attachmentID: resID,
-			tgwID:        payloadcore.PayloadString(nested, "transit_gateway_id"),
-			vpcID:        tgwAttachedVPC(nested),
-			state:        strings.ToLower(strings.TrimSpace(payloadcore.DerefString(res.State))),
-			factIDs:      []string{env.FactID},
-		}
+		t.ingestTGWAttachment(env, res, resID, nested)
 	case awsv1.ResourceTypeVPCEndpoint:
-		state := strings.ToLower(strings.TrimSpace(payloadcore.DerefString(res.State)))
-		if state == "deleted" || state == "failed" || state == "rejected" {
-			return nil
-		}
-		vpcID := payloadcore.PayloadString(nested, "vpc_id")
-		node := t.upsertNode(uid, res.AccountID, res.Region, res.ResourceType, resID, "unknown", vpcID, env.FactID)
-		node.isVPCE = true
-		node.vpceType = strings.TrimSpace(payloadcore.PayloadString(nested, "endpoint_type"))
-		for _, sgRaw := range payloadcore.PayloadOrderedStrings(nested, "security_group_ids") {
-			if sgID := extractSGID(sgRaw); sgID != "" {
-				node.sgIDs[sgID] = struct{}{}
-			}
-		}
-		t.vpceByID[resID] = uid
+		t.ingestVPCEndpoint(env, res, uid, resID, nested)
 	}
 	return nil
-}
-
-func tgwAttachedVPC(nested map[string]any) string {
-	if !strings.EqualFold(payloadcore.PayloadString(nested, "resource_type"), "vpc") {
-		return ""
-	}
-	return payloadcore.PayloadString(nested, "resource_id")
 }

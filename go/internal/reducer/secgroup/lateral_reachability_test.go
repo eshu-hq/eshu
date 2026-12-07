@@ -465,4 +465,174 @@ func TestVPCLateralReachabilityNegativeBlockedAndAmbiguousAndEC2Hold(t *testing.
 			t.Fatalf("expected identical deterministic rows across reruns: first=%#v second=%#v", first.writtenRows, second.writtenRows)
 		}
 	})
+
+	t.Run("tombstoned envelopes across resource relationship rule and ec2_instance_posture emit zero edges and do not arm hasEC2Posture", func(t *testing.T) {
+		envelopes := []facts.Envelope{
+			{
+				FactID:        "f-vpc",
+				FactKind:      cloud.AWSResourceFactKind,
+				SchemaVersion: cloud.AWSResourceSchemaVersion,
+				IsTombstone:   true,
+				Payload: map[string]any{
+					"account_id": acct, "region": region, "resource_type": "aws_ec2_vpc", "resource_id": "vpc-1",
+					"attributes": map[string]any{"cidr_block": "10.0.0.0/16"},
+				},
+			},
+			{
+				FactID:        "f-ec2-tomb",
+				FactKind:      cloud.EC2InstancePostureFactKind,
+				SchemaVersion: cloud.EC2InstancePostureSchemaVersionV1,
+				IsTombstone:   true,
+				Payload: map[string]any{
+					"account_id": acct, "region": region, "resource_type": "aws_ec2_instance", "instance_id": "i-tomb",
+				},
+			},
+			{
+				FactID:        "f-rel-tomb",
+				FactKind:      cloud.AWSRelationshipFactKind,
+				SchemaVersion: cloud.AWSRelationshipSchemaVersion,
+				IsTombstone:   true,
+				Payload: map[string]any{
+					"account_id": acct, "region": region, "relationship_type": "ec2_network_interface_attached_to_resource",
+					"source_resource_id": "eni-1", "target_resource_id": "i-tomb", "target_type": "aws_ec2_instance",
+				},
+			},
+			{
+				FactID:        "f-rule-tomb",
+				FactKind:      cloud.AWSSecurityGroupRuleFactKind,
+				SchemaVersion: cloud.AWSSecurityGroupRuleSchemaVersion,
+				IsTombstone:   true,
+				Payload: map[string]any{
+					"group_id": "sg-1", "direction": "egress", "protocol": "tcp",
+					"from_port": 5432, "to_port": 5432, "source_type": "cidr_ipv4", "source_value": "0.0.0.0/0",
+				},
+			},
+		}
+		res, err := ExtractVPCLateralReachabilityRows(envelopes)
+		if err != nil {
+			t.Fatalf("ExtractVPCLateralReachabilityRows() error = %v", err)
+		}
+		if res.HasEC2Posture {
+			t.Fatal("HasEC2Posture = true, want false when ec2_instance_posture is tombstoned")
+		}
+		if len(res.Rows) != 0 {
+			t.Fatalf("rows = %#v, want 0 for tombstoned inputs", res.Rows)
+		}
+	})
+
+	t.Run("aws_relationship preceding aws_resource yields same lateral edges plus flat peering keys", func(t *testing.T) {
+		rdsARN := "arn:aws:rds:us-east-1:111122223333:db:rds-order"
+		envelopes := []facts.Envelope{
+			lateralRuleEnv("f-reg1", "sg-ec2", "egress", "tcp", 5432, 5432, "cidr_ipv4", "10.2.0.0/16"),
+			lateralRuleEnv("f-rin2", "sg-rds", "ingress", "tcp", 5432, 5432, "cidr_ipv4", "10.1.0.0/16"),
+			lateralRelationshipEnv("f-r-eni-host", acct, region, "ec2_network_interface_attached_to_resource", "eni-ec2", "i-ec2", "aws_ec2_instance", nil),
+			lateralRelationshipEnv("f-r-eni-sg", acct, region, "ec2_network_interface_uses_security_group", "eni-ec2", "sg-ec2", "aws_ec2_security_group", nil),
+			lateralRelationshipEnv("f-r-eni-vpc", acct, region, "ec2_network_interface_in_vpc", "eni-ec2", "vpc-a", "aws_ec2_vpc", nil),
+			lateralRelationshipEnv("f-r-sg1-vpc", acct, region, "ec2_security_group_in_vpc", "sg-ec2", "vpc-a", "aws_ec2_vpc", nil),
+			lateralRelationshipEnv("f-r-sg2-vpc", acct, region, "ec2_security_group_in_vpc", "sg-rds", "vpc-b", "aws_ec2_vpc", nil),
+			lateralRelationshipEnv("f-r-rds-sg", acct, region, "rds_db_instance_uses_security_group", rdsARN, "sg-rds", "aws_ec2_security_group", map[string]any{"security_group_id": "sg-rds"}),
+			lateralRelationshipEnv("f-r-pcx-a", acct, region, "vpc_peering_connects_vpc", "pcx-flat", "vpc-a", "aws_ec2_vpc", nil),
+			lateralRelationshipEnv("f-r-pcx-b", acct, region, "vpc_peering_connects_vpc", "pcx-flat", "vpc-b", "aws_ec2_vpc", nil),
+			lateralResourceEnv("f-vpca", acct, region, "aws_ec2_vpc", "vpc-a", "", map[string]any{"cidr_block": "10.1.0.0/16"}, "available"),
+			lateralResourceEnv("f-vpcb", acct, region, "aws_ec2_vpc", "vpc-b", "", map[string]any{"cidr_block": "10.2.0.0/16"}, "available"),
+			lateralResourceEnv("f-sga", acct, region, "aws_ec2_security_group", "sg-ec2", "", nil, "active"),
+			lateralResourceEnv("f-sgb", acct, region, "aws_ec2_security_group", "sg-rds", "", nil, "active"),
+			lateralEC2PostureEnv("f-ec2", acct, region, "i-ec2"),
+			lateralResourceEnv("f-rds", acct, region, "aws_rds_db_instance", rdsARN, rdsARN, map[string]any{"vpc_id": "vpc-b"}, "available"),
+			lateralResourceEnv("f-pcx", acct, region, "aws_vpc_peering_connection", "pcx-flat", "", map[string]any{
+				"requester_vpc_id": "vpc-a",
+				"accepter_vpc_id":  "vpc-b",
+			}, "active"),
+		}
+		res, err := ExtractVPCLateralReachabilityRows(envelopes)
+		if err != nil {
+			t.Fatalf("ExtractVPCLateralReachabilityRows() error = %v", err)
+		}
+		if len(res.Rows) != 1 {
+			t.Fatalf("rows = %d (%#v), want 1 cross-VPC edge despite relationships preceding resources", len(res.Rows), res.Rows)
+		}
+
+		flatOnly := []facts.Envelope{
+			lateralResourceEnv("f-vpca", acct, region, "aws_ec2_vpc", "vpc-a", "", map[string]any{"cidr_block": "10.1.0.0/16"}, "available"),
+			lateralResourceEnv("f-vpcb", acct, region, "aws_ec2_vpc", "vpc-b", "", map[string]any{"cidr_block": "10.2.0.0/16"}, "available"),
+			lateralResourceEnv("f-sga", acct, region, "aws_ec2_security_group", "sg-ec2", "", map[string]any{"vpc_id": "vpc-a"}, "active"),
+			lateralResourceEnv("f-sgb", acct, region, "aws_ec2_security_group", "sg-rds", "", map[string]any{"vpc_id": "vpc-b"}, "active"),
+			lateralEC2PostureEnv("f-ec2", acct, region, "i-ec2"),
+			lateralRelationshipEnv("f-e1", acct, region, "ec2_network_interface_attached_to_resource", "eni-ec2", "i-ec2", "aws_ec2_instance", nil),
+			lateralRelationshipEnv("f-e2", acct, region, "ec2_network_interface_uses_security_group", "eni-ec2", "sg-ec2", "aws_ec2_security_group", nil),
+			lateralResourceEnv("f-rds", acct, region, "aws_rds_db_instance", rdsARN, rdsARN, map[string]any{"vpc_id": "vpc-b", "vpc_security_group_ids": []any{"sg-rds"}}, "available"),
+			lateralResourceEnv("f-pcx", acct, region, "aws_vpc_peering_connection", "pcx-flat-only", "", map[string]any{
+				"requester_vpc_id": "vpc-a",
+				"accepter_vpc_id":  "vpc-b",
+			}, "active"),
+			lateralRuleEnv("f-reg1", "sg-ec2", "egress", "tcp", 5432, 5432, "cidr_ipv4", "10.2.0.0/16"),
+			lateralRuleEnv("f-rin2", "sg-rds", "ingress", "tcp", 5432, 5432, "cidr_ipv4", "10.1.0.0/16"),
+		}
+		flatRes, err := ExtractVPCLateralReachabilityRows(flatOnly)
+		if err != nil {
+			t.Fatalf("ExtractVPCLateralReachabilityRows(flatOnly) error = %v", err)
+		}
+		if len(flatRes.Rows) != 1 {
+			t.Fatalf("flat peering rows = %d (%#v), want 1", len(flatRes.Rows), flatRes.Rows)
+		}
+	})
+
+	t.Run("vpc_endpoint_type Gateway emits edge without security groups", func(t *testing.T) {
+		envelopes := []facts.Envelope{
+			lateralResourceEnv("f-vpc", acct, region, "aws_ec2_vpc", "vpc-1", "", map[string]any{"cidr_block": "10.0.0.0/16"}, "available"),
+			lateralResourceEnv("f-sg1", acct, region, "aws_ec2_security_group", "sg-1", "", map[string]any{"vpc_id": "vpc-1"}, "active"),
+			lateralEC2PostureEnv("f-ec2", acct, region, "i-1"),
+			lateralResourceEnv("f-eni", acct, region, "aws_ec2_network_interface", "eni-1", "", map[string]any{"vpc_id": "vpc-1"}, "in-use"),
+			lateralRelationshipEnv("f-e1", acct, region, "ec2_network_interface_attached_to_resource", "eni-1", "i-1", "aws_ec2_instance", nil),
+			lateralRelationshipEnv("f-e2", acct, region, "ec2_network_interface_uses_security_group", "eni-1", "sg-1", "aws_ec2_security_group", nil),
+			lateralResourceEnv("f-vpce-gw", acct, region, "aws_vpc_endpoint", "vpce-gw", "", map[string]any{
+				"vpc_id": "vpc-1", "vpc_endpoint_type": "Gateway",
+			}, "available"),
+			lateralRuleEnv("f-reg", "sg-1", "egress", "tcp", 443, 443, "cidr_ipv4", "0.0.0.0/0"),
+		}
+		res, err := ExtractVPCLateralReachabilityRows(envelopes)
+		if err != nil {
+			t.Fatalf("ExtractVPCLateralReachabilityRows() error = %v", err)
+		}
+		wantSrc := cloudResourceUID(acct, region, "aws_ec2_instance", "i-1")
+		wantDst := cloudResourceUID(acct, region, "aws_vpc_endpoint", "vpce-gw")
+		if len(res.Rows) != 1 || res.Rows[0]["source_uid"] != wantSrc || res.Rows[0]["target_uid"] != wantDst {
+			t.Fatalf("rows = %#v, want single Gateway VPCE edge %s -> %s", res.Rows, wantSrc, wantDst)
+		}
+	})
+
+	t.Run("multi-ENI host VPC attribution is deterministic across repeated evaluations", func(t *testing.T) {
+		envelopes := []facts.Envelope{
+			lateralEC2PostureEnv("f-ec2", acct, region, "i-multi"),
+			lateralResourceEnv("f-sg1", acct, region, "aws_ec2_security_group", "sg-a", "", map[string]any{"vpc_id": "vpc-a"}, "active"),
+			lateralResourceEnv("f-sg2", acct, region, "aws_ec2_security_group", "sg-b", "", map[string]any{"vpc_id": "vpc-b"}, "active"),
+			lateralRelationshipEnv("f-ea-h", acct, region, "ec2_network_interface_attached_to_resource", "eni-a", "i-multi", "aws_ec2_instance", nil),
+			lateralRelationshipEnv("f-ea-v", acct, region, "ec2_network_interface_in_vpc", "eni-a", "vpc-a", "aws_ec2_vpc", nil),
+			lateralRelationshipEnv("f-ea-s", acct, region, "ec2_network_interface_uses_security_group", "eni-a", "sg-a", "aws_ec2_security_group", nil),
+			lateralRelationshipEnv("f-eb-h", acct, region, "ec2_network_interface_attached_to_resource", "eni-z", "i-multi", "aws_ec2_instance", nil),
+			lateralRelationshipEnv("f-eb-v", acct, region, "ec2_network_interface_in_vpc", "eni-z", "vpc-b", "aws_ec2_vpc", nil),
+			lateralRelationshipEnv("f-eb-s", acct, region, "ec2_network_interface_uses_security_group", "eni-z", "sg-b", "aws_ec2_security_group", nil),
+			lateralResourceEnv("f-vpc-a", acct, region, "aws_ec2_vpc", "vpc-a", "", map[string]any{"cidr_block": "10.1.0.0/16"}, "available"),
+			lateralResourceEnv("f-vpc-b", acct, region, "aws_ec2_vpc", "vpc-b", "", map[string]any{"cidr_block": "10.2.0.0/16"}, "available"),
+			lateralResourceEnv("f-rds-a", acct, region, "aws_rds_db_instance", "db-a", "arn:aws:rds:us-east-1:111122223333:db:db-a", map[string]any{"vpc_id": "vpc-a", "vpc_security_group_ids": []any{"sg-a"}}, "available"),
+			lateralResourceEnv("f-rds-b", acct, region, "aws_rds_db_instance", "db-b", "arn:aws:rds:us-east-1:111122223333:db:db-b", map[string]any{"vpc_id": "vpc-b", "vpc_security_group_ids": []any{"sg-b"}}, "available"),
+			lateralRuleEnv("f-ra-out", "sg-a", "egress", "tcp", 5432, 5432, "cidr_ipv4", "10.1.0.0/16"),
+			lateralRuleEnv("f-ra-in", "sg-a", "ingress", "tcp", 5432, 5432, "cidr_ipv4", "10.1.0.0/16"),
+			lateralRuleEnv("f-rb-out", "sg-b", "egress", "tcp", 5432, 5432, "cidr_ipv4", "10.2.0.0/16"),
+			lateralRuleEnv("f-rb-in", "sg-b", "ingress", "tcp", 5432, 5432, "cidr_ipv4", "10.2.0.0/16"),
+		}
+		first, err := ExtractVPCLateralReachabilityRows(envelopes)
+		if err != nil {
+			t.Fatalf("first ExtractVPCLateralReachabilityRows() error = %v", err)
+		}
+		for i := range 20 {
+			next, err := ExtractVPCLateralReachabilityRows(envelopes)
+			if err != nil {
+				t.Fatalf("iteration %d error = %v", i, err)
+			}
+			if !reflect.DeepEqual(first.Rows, next.Rows) {
+				t.Fatalf("iteration %d nondeterminism: first=%#v next=%#v", i, first.Rows, next.Rows)
+			}
+		}
+	})
 }

@@ -124,3 +124,66 @@ func TestReadAWSCloudScanStatusesAggregatesAWSWarningsFromFactRecords(t *testing
 		t.Fatalf("SkippedServices = %v, want [eks]", got.SkippedServices)
 	}
 }
+
+func TestReadAWSCloudScanStatusesMapsSatelliteLoaderFailedWarnings(t *testing.T) {
+	t.Parallel()
+
+	observedAt := time.Date(2026, 5, 13, 9, 30, 0, 0, time.UTC)
+	warningsJSON := `[` +
+		`{"fact_kind":"aws_warning","warning_kind":"loader_failed","error_class":"throttled","service_kind":"eks"},` +
+		`{"fact_kind":"aws_warning","warning_kind":"loader_failed","error_class":"not_found","service_kind":"rds"},` +
+		`{"fact_kind":"aws_warning","warning_kind":"loader_failed","error_class":"network_timeout","service_kind":"lambda"},` +
+		`{"fact_kind":"aws_warning","warning_kind":"loader_failed","error_class":"loader_error","service_kind":"kms"},` +
+		`{"fact_kind":"aws_warning","warning_kind":"loader_failed","error_class":"access_denied","service_kind":"iam"},` +
+		`{"fact_kind":"aws_warning","warning_kind":"loader_failed","error_class":"permission_denied","service_kind":"ec2"}` +
+		`]`
+	fullRow := []any{
+		"aws-prod", "123456789012", "us-east-1", "eks",
+		"aws:123456789012:us-east-1:aws", "gen-1",
+		"succeeded", "committed", "", "",
+		int64(51), int64(0), int64(0), int64(10), int64(4), int64(2),
+		false, false, nil, observedAt, observedAt, observedAt, observedAt,
+		warningsJSON,
+	}
+	queryer := &fakeQueryer{responses: []fakeRows{{rows: [][]any{fullRow}}}}
+	statuses, _, err := readAWSCloudScanStatuses(context.Background(), queryer)
+	if err != nil {
+		t.Fatalf("readAWSCloudScanStatuses() error = %v", err)
+	}
+	got := statuses[0]
+	if got.WarningCount != 6 || got.FactWarningCount != 6 {
+		t.Fatalf("WarningCount=%d FactWarningCount=%d, want 6/6", got.WarningCount, got.FactWarningCount)
+	}
+	if strings.Join(got.DeniedServices, ",") != "ec2,iam" {
+		t.Fatalf("DeniedServices = %v, want [ec2 iam]", got.DeniedServices)
+	}
+	if strings.Join(got.SkippedServices, ",") != "eks,kms,lambda,rds" {
+		t.Fatalf("SkippedServices = %v, want [eks kms lambda rds]", got.SkippedServices)
+	}
+}
+
+func TestReadAWSCloudScanStatusesSurfacesMalformedWarningsJSONError(t *testing.T) {
+	t.Parallel()
+
+	observedAt := time.Date(2026, 5, 13, 9, 30, 0, 0, time.UTC)
+	fullRow := []any{
+		"aws-prod", "123456789012", "us-east-1", "eks",
+		"aws:123456789012:us-east-1:aws", "gen-1",
+		"succeeded", "committed", "", "",
+		int64(51), int64(0), int64(0), int64(10), int64(4), int64(2),
+		false, false, nil, observedAt, observedAt, observedAt, observedAt,
+		"{not valid json",
+	}
+	queryer := &fakeQueryer{responses: []fakeRows{{rows: [][]any{fullRow}}}}
+	if _, _, err := readAWSCloudScanStatuses(context.Background(), queryer); err == nil {
+		t.Fatal("readAWSCloudScanStatuses() error = nil for malformed aws_warnings_json, want non-nil wrapped error")
+	}
+}
+
+func TestAWSCloudScanStatusQueryScopesWarningsByServiceKind(t *testing.T) {
+	t.Parallel()
+
+	if !strings.Contains(awsCloudScanStatusQuery, "fr.payload->>'service_kind' = aws_scan_status.service_kind") {
+		t.Fatalf("awsCloudScanStatusQuery must scope aws_warning aggregation by service_kind:\n%s", awsCloudScanStatusQuery)
+	}
+}

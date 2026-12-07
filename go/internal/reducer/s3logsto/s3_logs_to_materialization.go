@@ -215,26 +215,30 @@ func (h S3LogsToMaterializationHandler) Handle(
 		writeDuration = time.Since(writeStart)
 	}
 
-	unifiedWrites, err := h.handleUnifiedLogsTo(ctx, intent, envelopes, skipRetract)
+	unifiedStats, err := h.handleUnifiedLogsTo(ctx, intent, envelopes, skipRetract)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
+	inputInvalidCount += unifiedStats.quarantined
 
 	h.recordEdgeCounter(ctx, rows)
 	h.recordSkipCounter(ctx, tally)
 	logS3LogsToMaterializationCompleted(ctx, s3LogsToMaterializationTiming{
-		intent:          intent,
-		resourceCount:   len(resourceEnvelopes),
-		postureCount:    len(postureEnvelopes),
-		edgeCount:       len(rows),
-		resolvedByMode:  tally.resolved,
-		skippedByReason: tally.skipped,
-		skipRetract:     skipRetract,
-		loadDuration:    loadDuration,
-		extractDuration: extractDuration,
-		retractDuration: retractDuration,
-		writeDuration:   writeDuration,
-		totalDuration:   time.Since(totalStart),
+		intent:             intent,
+		resourceCount:      len(resourceEnvelopes),
+		postureCount:       len(postureEnvelopes),
+		edgeCount:          len(rows),
+		unifiedEdgeCount:   unifiedStats.edges,
+		unifiedSkipped:     unifiedStats.skipped,
+		unifiedQuarantined: unifiedStats.quarantined,
+		resolvedByMode:     tally.resolved,
+		skippedByReason:    tally.skipped,
+		skipRetract:        skipRetract,
+		loadDuration:       loadDuration,
+		extractDuration:    extractDuration,
+		retractDuration:    retractDuration,
+		writeDuration:      writeDuration,
+		totalDuration:      time.Since(totalStart),
 	})
 
 	return reducercontract.Result{
@@ -242,13 +246,15 @@ func (h S3LogsToMaterializationHandler) Handle(
 		Domain:   reducercontract.DomainS3LogsToMaterialization,
 		Status:   reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf(
-			"materialized %d LOGS_TO edge(s) from %d posture fact(s); %d log target(s) skipped (source/target unscanned); %d input_invalid fact(s) quarantined",
+			"materialized %d LOGS_TO edge(s) + %d unified edge(s) from %d posture fact(s); %d log target(s) skipped (%d unified); %d input_invalid fact(s) quarantined",
 			len(rows),
+			unifiedStats.edges,
 			len(postureEnvelopes),
 			tally.totalSkipped(),
+			unifiedStats.skipped,
 			inputInvalidCount,
 		),
-		CanonicalWrites: len(rows) + unifiedWrites,
+		CanonicalWrites: len(rows) + unifiedStats.edges,
 		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
@@ -391,18 +397,21 @@ func (s3LogsToNodesNotReadyError) FailureClass() string {
 // completion log identifies fact-load, resolve, retract, and graph-write time,
 // plus how many LOGS_TO edges materialized and which log targets were skipped.
 type s3LogsToMaterializationTiming struct {
-	intent          reducercontract.Intent
-	resourceCount   int
-	postureCount    int
-	edgeCount       int
-	resolvedByMode  map[string]int
-	skippedByReason map[string]int
-	skipRetract     bool
-	loadDuration    time.Duration
-	extractDuration time.Duration
-	retractDuration time.Duration
-	writeDuration   time.Duration
-	totalDuration   time.Duration
+	intent             reducercontract.Intent
+	resourceCount      int
+	postureCount       int
+	edgeCount          int
+	unifiedEdgeCount   int
+	unifiedSkipped     int
+	unifiedQuarantined int
+	resolvedByMode     map[string]int
+	skippedByReason    map[string]int
+	skipRetract        bool
+	loadDuration       time.Duration
+	extractDuration    time.Duration
+	retractDuration    time.Duration
+	writeDuration      time.Duration
+	totalDuration      time.Duration
 }
 
 func logS3LogsToMaterializationCompleted(
@@ -417,6 +426,9 @@ func logS3LogsToMaterializationCompleted(
 		slog.Int("resource_fact_count", timing.resourceCount),
 		slog.Int("posture_fact_count", timing.postureCount),
 		slog.Int("edge_count", timing.edgeCount),
+		slog.Int("unified_edge_count", timing.unifiedEdgeCount),
+		slog.Int("unified_skipped", timing.unifiedSkipped),
+		slog.Int("unified_quarantined", timing.unifiedQuarantined),
 		slog.String("resolved_by_mode", payloadcore.FormatTally(timing.resolvedByMode)),
 		slog.String("skipped_by_reason", payloadcore.FormatTally(timing.skippedByReason)),
 		slog.Bool("skip_retract", timing.skipRetract),

@@ -12,7 +12,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	statuscloud "github.com/eshu-hq/eshu/go/internal/status/cloud"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scalars"
@@ -50,7 +49,6 @@ LEFT JOIN LATERAL (
         COALESCE(
             json_agg(
                 json_build_object(
-                    'fact_kind', fr.fact_kind,
                     'warning_kind', COALESCE(fr.payload->>'warning_kind', ''),
                     'error_class', COALESCE(fr.payload->>'error_class', ''),
                     'service_kind', COALESCE(fr.payload->>'service_kind', '')
@@ -65,6 +63,11 @@ LEFT JOIN LATERAL (
       AND fr.generation_id = aws_scan_status.generation_id
       AND fr.fact_kind = 'aws_warning'
       AND fr.is_tombstone = FALSE
+      AND (
+          NULLIF(BTRIM(aws_scan_status.service_kind), '') IS NULL
+          OR LOWER(BTRIM(aws_scan_status.service_kind)) IN ('all', 'aws')
+          OR fr.payload->>'service_kind' = aws_scan_status.service_kind
+      )
 ) AS warnings ON TRUE
 ORDER BY aws_scan_status.collector_instance_id ASC, aws_scan_status.account_id ASC, aws_scan_status.region ASC, aws_scan_status.service_kind ASC
 LIMIT $1
@@ -115,7 +118,11 @@ func readAWSCloudScanStatuses(ctx context.Context, queryer db.Queryer) ([]status
 		); err != nil {
 			return nil, false, fmt.Errorf("list AWS cloud scan statuses: %w", err)
 		}
-		if warnings := parseAWSWarningsJSON(awsWarningsJSON); warnings.warningCount > 0 {
+		warnings, err := parseAWSWarningsJSON(awsWarningsJSON)
+		if err != nil {
+			return nil, false, fmt.Errorf("list AWS cloud scan statuses: %w", err)
+		}
+		if warnings.warningCount > 0 {
 			row.FactWarningCount = warnings.warningCount
 			row.DeniedServices = warnings.deniedServices
 			row.SkippedServices = warnings.skippedServices
@@ -140,7 +147,6 @@ func readAWSCloudScanStatuses(ctx context.Context, queryer db.Queryer) ([]status
 }
 
 type awsWarningSummaryItem struct {
-	FactKind    string `json:"fact_kind"`
 	WarningKind string `json:"warning_kind"`
 	ErrorClass  string `json:"error_class"`
 	ServiceKind string `json:"service_kind"`
@@ -152,22 +158,19 @@ type awsWarningRollup struct {
 	skippedServices []string
 }
 
-func parseAWSWarningsJSON(raw string) awsWarningRollup {
+func parseAWSWarningsJSON(raw string) (awsWarningRollup, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" || trimmed == "[]" {
-		return awsWarningRollup{}
+		return awsWarningRollup{}, nil
 	}
 	var items []awsWarningSummaryItem
 	if err := json.Unmarshal([]byte(trimmed), &items); err != nil {
-		return awsWarningRollup{}
+		return awsWarningRollup{}, fmt.Errorf("decode aws warnings JSON: %w", err)
 	}
 	deniedSet := make(map[string]struct{}, len(items))
 	skippedSet := make(map[string]struct{}, len(items))
 	count := 0
 	for _, item := range items {
-		if strings.TrimSpace(item.FactKind) != cloud.AWSWarningFactKind {
-			continue
-		}
 		count++
 		service := strings.TrimSpace(item.ServiceKind)
 		if service == "" {
@@ -175,17 +178,23 @@ func parseAWSWarningsJSON(raw string) awsWarningRollup {
 		}
 		warningKind := strings.ToLower(strings.TrimSpace(item.WarningKind))
 		errorClass := strings.ToLower(strings.TrimSpace(item.ErrorClass))
-		if warningKind == "permission_denied" || errorClass == "access_denied" || errorClass == "permission_denied" {
+		switch {
+		case warningKind == "permission_denied" || errorClass == "access_denied" || errorClass == "permission_denied":
 			deniedSet[service] = struct{}{}
-		} else if warningKind == "service_skipped" {
+		case warningKind == "service_skipped":
 			skippedSet[service] = struct{}{}
+		case warningKind == "loader_failed":
+			switch errorClass {
+			case "throttled", "not_found", "network_timeout", "loader_error":
+				skippedSet[service] = struct{}{}
+			}
 		}
 	}
 	return awsWarningRollup{
 		warningCount:    count,
 		deniedServices:  sortedAWSWarningServices(deniedSet),
 		skippedServices: sortedAWSWarningServices(skippedSet),
-	}
+	}, nil
 }
 
 func sortedAWSWarningServices(set map[string]struct{}) []string {

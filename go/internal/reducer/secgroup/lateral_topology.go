@@ -221,7 +221,13 @@ func (t *lateralTopology) ingestRules(ruleEnvs []facts.Envelope) error {
 }
 
 func (t *lateralTopology) finalizeNodes() {
-	for eniID, hostRef := range t.eniToHost {
+	eniIDs := make([]string, 0, len(t.eniToHost))
+	for eniID := range t.eniToHost {
+		eniIDs = append(eniIDs, eniID)
+	}
+	sort.Strings(eniIDs)
+	for _, eniID := range eniIDs {
+		hostRef := t.eniToHost[eniID]
 		node := t.findNodeByAny(t.ec2ByIDOrARN, hostRef)
 		if node == nil {
 			node = t.findNodeByAny(t.vpceByID, hostRef)

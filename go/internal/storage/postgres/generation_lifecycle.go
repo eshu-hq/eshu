@@ -159,7 +159,11 @@ func scanGenerationLifecycleRow(rows db.Rows) (generation.LifecycleRecord, error
 			PriorFailure:   parsePriorFailure(failureDetails),
 		}
 	}
-	if warnings := parseAWSWarningsJSON(awsWarningsJSON); warnings.warningCount > 0 {
+	warnings, err := parseAWSWarningsJSON(awsWarningsJSON)
+	if err != nil {
+		return generation.LifecycleRecord{}, err
+	}
+	if warnings.warningCount > 0 {
 		record.WarningCount = warnings.warningCount
 		record.DeniedServices = warnings.deniedServices
 		record.SkippedServices = warnings.skippedServices

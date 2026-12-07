@@ -154,11 +154,11 @@ func TestUnifiedLogsToMaterializationCoversAllLogSources(t *testing.T) {
 	}{
 		{"alb", cloudjoin.CloudResourceUID(acct, region, "aws_elbv2_load_balancer", albARN), s3UID, "alb_access_logs", "aws_s3_bucket"},
 		{"nlb", cloudjoin.CloudResourceUID(acct, region, "aws_elbv2_load_balancer", nlbARN), s3UID, "nlb_access_logs", "aws_s3_bucket"},
-		{"waf", cloudjoin.CloudResourceUID(acct, region, "aws_wafv2_web_acl", wafARN), cwUID, "waf_logs", "aws_cloudwatch_log_group"},
+		{"waf", cloudjoin.CloudResourceUID(acct, region, "aws_wafv2_web_acl", wafARN), cwUID, "waf_logs", "aws_cloudwatch_logs_log_group"},
 		{"vpc_flow_s3", cloudjoin.CloudResourceUID(acct, region, "aws_ec2_vpc", "vpc-1"), s3UID, "vpc_flow_logs", "aws_s3_bucket"},
-		{"vpc_flow_cw", cloudjoin.CloudResourceUID(acct, region, "aws_ec2_vpc", "vpc-1"), cwUID, "vpc_flow_logs", "aws_cloudwatch_log_group"},
+		{"vpc_flow_cw", cloudjoin.CloudResourceUID(acct, region, "aws_ec2_vpc", "vpc-1"), cwUID, "vpc_flow_logs", "aws_cloudwatch_logs_log_group"},
 		{"cloudtrail_s3", cloudjoin.CloudResourceUID(acct, region, "aws_cloudtrail_trail", trailARN), s3UID, "cloudtrail", "aws_s3_bucket"},
-		{"cloudtrail_cw", cloudjoin.CloudResourceUID(acct, region, "aws_cloudtrail_trail", trailARN), cwUID, "cloudtrail", "aws_cloudwatch_log_group"},
+		{"cloudtrail_cw", cloudjoin.CloudResourceUID(acct, region, "aws_cloudtrail_trail", trailARN), cwUID, "cloudtrail", "aws_cloudwatch_logs_log_group"},
 		{"cloudflare", cloudjoin.CloudResourceUID(acct, "global", "cloudflare_logpush_job", "lp-1"), s3UID, "cloudflare_logpush", "aws_s3_bucket"},
 	}
 
@@ -277,6 +277,120 @@ func TestUnifiedLogsToMaterializationNegativeAmbiguousAndRetract(t *testing.T) {
 		}
 		if len(first.writtenRows) != 1 || !reflect.DeepEqual(first.writtenRows, second.writtenRows) {
 			t.Fatalf("expected deterministic rows across reruns: first=%#v second=%#v", first.writtenRows, second.writtenRows)
+		}
+	})
+
+	t.Run("tombstoned envelopes across aws_resource aws_relationship and cloudflare_logpush_job emit zero edges", func(t *testing.T) {
+		albARN := "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/tomb/111"
+		trailARN := "arn:aws:cloudtrail:us-east-1:111122223333:trail/tomb-trail"
+		s3ARN := "arn:aws:s3:::tomb-logs"
+
+		// Active S3 target with tombstoned producers & relationships, plus active trail with tombstoned relationship.
+		s3Active := unifiedAWSResourceEnv("f-s3", acct1, region, "aws_s3_bucket", s3ARN, s3ARN, "tomb-logs", "active", nil)
+		albTomb := unifiedAWSResourceEnv("f-alb-tomb", acct1, region, "aws_elbv2_load_balancer", albARN, albARN, "tomb", "active", map[string]any{
+			"type": "application", "access_logs_s3_enabled": true, "access_logs_s3_bucket": "tomb-logs",
+		})
+		albTomb.IsTombstone = true
+		trailActive := unifiedAWSResourceEnv("f-trail-active", acct1, region, "aws_cloudtrail_trail", trailARN, trailARN, "tomb-trail", "active", map[string]any{
+			"logging_enabled": true,
+		})
+		relTomb := facts.Envelope{
+			FactID:        "f-rel-tomb",
+			FactKind:      cloud.AWSRelationshipFactKind,
+			SchemaVersion: cloud.AWSRelationshipSchemaVersion,
+			IsTombstone:   true,
+			Payload: map[string]any{
+				"account_id": acct1, "region": region, "relationship_type": "cloudtrail_trail_logs_to_s3_bucket",
+				"source_resource_id": trailARN, "target_resource_id": s3ARN,
+			},
+		}
+		cfTomb := facts.Envelope{
+			FactID:        "f-cf-tomb",
+			FactKind:      factschema.FactKindCloudflareLogpushJob,
+			SchemaVersion: "1.0.0",
+			IsTombstone:   true,
+			Payload: map[string]any{
+				"account_id": acct1, "job_id": "lp-tomb", "dataset": "http_requests",
+				"enabled": true, "destination_scheme": "s3", "destination_bucket": "tomb-logs",
+			},
+		}
+
+		res, err := ExtractUnifiedLogsToEdgeRows([]facts.Envelope{s3Active, albTomb, trailActive, relTomb, cfTomb})
+		if err != nil {
+			t.Fatalf("ExtractUnifiedLogsToEdgeRows() error = %v", err)
+		}
+		if len(res.Rows) != 0 {
+			t.Fatalf("expected 0 edges from tombstoned inputs, got %#v", res.Rows)
+		}
+
+		// Tombstoned target S3 bucket must also fail closed even when producer is active.
+		s3Tomb := s3Active
+		s3Tomb.IsTombstone = true
+		albActive := albTomb
+		albActive.IsTombstone = false
+		res2, err := ExtractUnifiedLogsToEdgeRows([]facts.Envelope{s3Tomb, albActive})
+		if err != nil {
+			t.Fatalf("ExtractUnifiedLogsToEdgeRows(s3Tomb) error = %v", err)
+		}
+		if len(res2.Rows) != 0 {
+			t.Fatalf("expected 0 edges when target bucket is tombstoned, got %#v", res2.Rows)
+		}
+	})
+
+	t.Run("GovCloud and China partitions resolve S3 and CloudWatch LogGroup ARNs", func(t *testing.T) {
+		for _, tc := range []struct {
+			name      string
+			partition string
+			region    string
+		}{
+			{"govcloud", "aws-us-gov", "us-gov-west-1"},
+			{"china", "aws-cn", "cn-north-1"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				s3ARN := "arn:" + tc.partition + ":s3:::partition-forensic-logs"
+				cwARN := "arn:" + tc.partition + ":logs:" + tc.region + ":" + acct1 + ":log-group:/aws/forensic/partition"
+				albARN := "arn:" + tc.partition + ":elasticloadbalancing:" + tc.region + ":" + acct1 + ":loadbalancer/app/part/111"
+				wafARN := "arn:" + tc.partition + ":wafv2:" + tc.region + ":" + acct1 + ":regional/webacl/part/123"
+				envelopes := []facts.Envelope{
+					unifiedAWSResourceEnv("f-s3", acct1, tc.region, "aws_s3_bucket", s3ARN, s3ARN, "partition-forensic-logs", "active", nil),
+					unifiedAWSResourceEnv("f-cw", acct1, tc.region, "aws_cloudwatch_logs_log_group", cwARN, cwARN, "/aws/forensic/partition", "active", nil),
+					unifiedAWSResourceEnv("f-alb", acct1, tc.region, "aws_elbv2_load_balancer", albARN, albARN, "part", "active", map[string]any{
+						"type": "application", "access_logs_s3_enabled": true, "access_logs_s3_bucket": s3ARN + "/prefix",
+					}),
+					unifiedAWSResourceEnv("f-waf", acct1, tc.region, "aws_wafv2_web_acl", wafARN, wafARN, "part", "active", map[string]any{
+						"logging_enabled": true, "log_destination_arns": []any{cwARN + ":*"},
+					}),
+					unifiedAWSResourceEnv("f-vpc", acct1, tc.region, "aws_ec2_vpc", "vpc-p", "", "vpc-p", "available", nil),
+					unifiedAWSResourceEnv("f-fl-s3", acct1, tc.region, "aws_vpc_flow_log", "fl-p1", "", "fl-p1", "ACTIVE", map[string]any{
+						"resource_id": "vpc-p", "log_destination_type": "s3", "log_destination": s3ARN, "flow_log_status": "ACTIVE",
+					}),
+					unifiedAWSResourceEnv("f-fl-cw", acct1, tc.region, "aws_vpc_flow_log", "fl-p2", "", "fl-p2", "ACTIVE", map[string]any{
+						"resource_id": "vpc-p", "log_destination_type": "cloud-watch-logs", "log_destination": cwARN + ":*", "flow_log_status": "ACTIVE",
+					}),
+				}
+				res, err := ExtractUnifiedLogsToEdgeRows(envelopes)
+				if err != nil {
+					t.Fatalf("ExtractUnifiedLogsToEdgeRows() error = %v", err)
+				}
+				s3UID := cloudjoin.CloudResourceUID(acct1, tc.region, "aws_s3_bucket", s3ARN)
+				cwUID := cloudjoin.CloudResourceUID(acct1, tc.region, "aws_cloudwatch_logs_log_group", cwARN)
+				albEdge, ok := findUnifiedEdge(res.Rows, cloudjoin.CloudResourceUID(acct1, tc.region, "aws_elbv2_load_balancer", albARN), s3UID)
+				if !ok || albEdge["resolution_mode"] != "arn_exact" {
+					t.Fatalf("%s alb->s3 missing arn_exact edge: %#v (all=%#v)", tc.name, albEdge, res.Rows)
+				}
+				wafEdge, ok := findUnifiedEdge(res.Rows, cloudjoin.CloudResourceUID(acct1, tc.region, "aws_wafv2_web_acl", wafARN), cwUID)
+				if !ok || wafEdge["resolution_mode"] != "arn_exact" || wafEdge["target_service_type"] != "aws_cloudwatch_logs_log_group" {
+					t.Fatalf("%s waf->cw unexpected: %#v (all=%#v)", tc.name, wafEdge, res.Rows)
+				}
+				flS3, ok := findUnifiedEdge(res.Rows, cloudjoin.CloudResourceUID(acct1, tc.region, "aws_ec2_vpc", "vpc-p"), s3UID)
+				if !ok || flS3["resolution_mode"] != "arn_exact" {
+					t.Fatalf("%s vpc_flow->s3 missing arn_exact edge: %#v", tc.name, flS3)
+				}
+				flCW, ok := findUnifiedEdge(res.Rows, cloudjoin.CloudResourceUID(acct1, tc.region, "aws_ec2_vpc", "vpc-p"), cwUID)
+				if !ok || flCW["resolution_mode"] != "arn_exact" || flCW["target_service_type"] != "aws_cloudwatch_logs_log_group" {
+					t.Fatalf("%s vpc_flow->cw unexpected: %#v", tc.name, flCW)
+				}
+			})
 		}
 	})
 }

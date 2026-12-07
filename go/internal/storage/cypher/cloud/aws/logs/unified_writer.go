@@ -31,8 +31,8 @@ var unifiedLogSourceTypeVocabulary = map[string]struct{}{
 }
 
 var unifiedTargetServiceTypeVocabulary = map[string]struct{}{
-	"aws_s3_bucket":            {},
-	"aws_cloudwatch_log_group": {},
+	"aws_s3_bucket":                 {},
+	"aws_cloudwatch_logs_log_group": {},
 }
 
 var unifiedResolutionModeVocabulary = map[string]struct{}{

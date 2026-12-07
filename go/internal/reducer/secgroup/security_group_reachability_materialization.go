@@ -236,40 +236,46 @@ func (h SecurityGroupReachabilityMaterializationHandler) Handle(
 	}
 	writeDuration := time.Since(writeStart)
 
-	lateralWrites, err := h.handleLateralReachability(ctx, intent, envelopes, skipRetract)
+	lateralStats, err := h.handleLateralReachability(ctx, intent, envelopes, skipRetract)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
+	inputInvalidCount += lateralStats.quarantined
 
 	h.recordTally(ctx, reach)
 	logSecurityGroupReachabilityCompleted(ctx, securityGroupReachabilityTiming{
-		intent:          intent,
-		resourceCount:   len(resourceEnvelopes),
-		ruleCount:       len(ruleEnvelopes),
-		ruleNodeCount:   len(reach.RuleNodes),
-		sgEdgeCount:     len(reach.SGRuleEdges),
-		toEdgeCount:     len(reach.RuleEndpointEdges),
-		tally:           reach.Tally,
-		skipRetract:     skipRetract,
-		loadDuration:    loadDuration,
-		extractDuration: extractDuration,
-		retractDuration: retractDuration,
-		writeDuration:   writeDuration,
-		totalDuration:   time.Since(totalStart),
+		intent:             intent,
+		resourceCount:      len(resourceEnvelopes),
+		ruleCount:          len(ruleEnvelopes),
+		ruleNodeCount:      len(reach.RuleNodes),
+		sgEdgeCount:        len(reach.SGRuleEdges),
+		toEdgeCount:        len(reach.RuleEndpointEdges),
+		lateralEdgeCount:   lateralStats.edges,
+		lateralSkipped:     lateralStats.skipped,
+		lateralQuarantined: lateralStats.quarantined,
+		tally:              reach.Tally,
+		skipRetract:        skipRetract,
+		loadDuration:       loadDuration,
+		extractDuration:    extractDuration,
+		retractDuration:    retractDuration,
+		writeDuration:      writeDuration,
+		totalDuration:      time.Since(totalStart),
 	})
 
-	canonicalWrites := len(reach.RuleNodes) + len(reach.SGRuleEdges) + len(reach.RuleEndpointEdges) + lateralWrites
+	canonicalWrites := len(reach.RuleNodes) + len(reach.SGRuleEdges) + len(reach.RuleEndpointEdges) + lateralStats.edges
 	return reducercontract.Result{
 		IntentID: intent.IntentID,
 		Domain:   reducercontract.DomainSecurityGroupReachabilityMaterialization,
 		Status:   reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf(
-			"materialized %d security group rule node(s) + %d sg-rule edge(s) + %d rule-endpoint edge(s) from %d rule fact(s); %d skipped, %d input_invalid fact(s) quarantined",
+			"materialized %d security group rule node(s) + %d sg-rule edge(s) + %d rule-endpoint edge(s) + %d lateral edge(s) from %d rule fact(s); %d skipped (%d lateral), %d input_invalid fact(s) quarantined",
 			len(reach.RuleNodes),
 			len(reach.SGRuleEdges),
 			len(reach.RuleEndpointEdges),
+			lateralStats.edges,
 			len(ruleEnvelopes),
 			reach.Tally.total(),
+			lateralStats.skipped,
 			inputInvalidCount,
 		),
 		CanonicalWrites: canonicalWrites,
@@ -446,19 +452,22 @@ func splitSecurityGroupReachabilityEnvelopes(envelopes []facts.Envelope) (resour
 // so the completion log identifies fact-load, extraction, retract, and graph-write
 // time, plus why rules lost edges.
 type securityGroupReachabilityTiming struct {
-	intent          reducercontract.Intent
-	resourceCount   int
-	ruleCount       int
-	ruleNodeCount   int
-	sgEdgeCount     int
-	toEdgeCount     int
-	tally           securityGroupReachabilityTally
-	skipRetract     bool
-	loadDuration    time.Duration
-	extractDuration time.Duration
-	retractDuration time.Duration
-	writeDuration   time.Duration
-	totalDuration   time.Duration
+	intent             reducercontract.Intent
+	resourceCount      int
+	ruleCount          int
+	ruleNodeCount      int
+	sgEdgeCount        int
+	toEdgeCount        int
+	lateralEdgeCount   int
+	lateralSkipped     int
+	lateralQuarantined int
+	tally              securityGroupReachabilityTally
+	skipRetract        bool
+	loadDuration       time.Duration
+	extractDuration    time.Duration
+	retractDuration    time.Duration
+	writeDuration      time.Duration
+	totalDuration      time.Duration
 }
 
 func logSecurityGroupReachabilityCompleted(ctx context.Context, timing securityGroupReachabilityTiming) {
@@ -472,6 +481,9 @@ func logSecurityGroupReachabilityCompleted(ctx context.Context, timing securityG
 		slog.Int("rule_node_count", timing.ruleNodeCount),
 		slog.Int("sg_rule_edge_count", timing.sgEdgeCount),
 		slog.Int("rule_endpoint_edge_count", timing.toEdgeCount),
+		slog.Int("lateral_edge_count", timing.lateralEdgeCount),
+		slog.Int("lateral_skipped", timing.lateralSkipped),
+		slog.Int("lateral_quarantined", timing.lateralQuarantined),
 		slog.Int("skipped_unresolved_anchor", timing.tally.skippedUnresolvedAnchor),
 		slog.Int("skipped_unresolved_endpoint", timing.tally.skippedUnresolvedEndpoint),
 		slog.Int("skipped_unknown_source", timing.tally.skippedUnknownSource),

@@ -178,7 +178,7 @@ func (b *runtimeStatusBuilder) addAWSScans(rows []cloud.AWSScanStatus) {
 			w := max(row.WarningCount, row.FactWarningCount)
 			scopeKey := fmt.Sprintf("row:%d", idx)
 			if sID := strings.TrimSpace(row.ScopeID); sID != "" {
-				scopeKey = sID + "\x00" + strings.TrimSpace(row.GenerationID)
+				scopeKey = sID + "\x00" + strings.TrimSpace(row.GenerationID) + "\x00" + strings.TrimSpace(row.ServiceKind)
 			}
 			if w > current.warningsByScope[scopeKey] {
 				current.warningsByScope[scopeKey] = w

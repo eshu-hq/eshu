@@ -215,6 +215,27 @@ func TestOpenAPISpecStatusPathsMatchCurrentContract(t *testing.T) {
 	if _, ok := collectorItemProperties["source_systems"]; !ok {
 		t.Fatal("/api/v0/status/collectors collector item schema missing source_systems")
 	}
+	for _, want := range []string{"denied_services", "skipped_services", "warning_count"} {
+		if _, ok := collectorItemProperties[want]; !ok {
+			t.Fatalf("/api/v0/status/collectors collector item schema missing %q", want)
+		}
+	}
+	operationsPath := testutil.MustMapField(t, paths, "/api/v0/status/operations")
+	operationsGet := testutil.MustMapField(t, operationsPath, "get")
+	operationsResponses := testutil.MustMapField(t, operationsGet, "responses")
+	operationsOK := testutil.MustMapField(t, operationsResponses, "200")
+	operationsContent := testutil.MustMapField(t, operationsOK, "content")
+	operationsJSON := testutil.MustMapField(t, operationsContent, "application/json")
+	operationsSchema := testutil.MustMapField(t, operationsJSON, "schema")
+	operationsProperties := testutil.MustMapField(t, operationsSchema, "properties")
+	operationsCollectors := testutil.MustMapField(t, operationsProperties, "collectors")
+	operationsItems := testutil.MustMapField(t, operationsCollectors, "items")
+	operationsItemProps := testutil.MustMapField(t, operationsItems, "properties")
+	for _, want := range []string{"denied_services", "skipped_services", "warning_count"} {
+		if _, ok := operationsItemProps[want]; !ok {
+			t.Fatalf("/api/v0/status/operations collector item schema missing %q", want)
+		}
+	}
 	if _, ok := paths["/api/v0/index-runs/{run_id}"]; ok {
 		t.Fatal("OpenAPI paths unexpectedly advertise /api/v0/index-runs/{run_id}")
 	}
