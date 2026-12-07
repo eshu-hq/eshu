@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	awsv1 "github.com/eshu-hq/eshu/sdk/go/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/sdk/go/factschema/fixturepack"
 )
 
@@ -109,7 +110,7 @@ func TestNumberPreservingIntegerGrammarAndRange(t *testing.T) {
 		{"-2147483649", 0, false},
 	} {
 		got, err := jsonNumberToInt32(json.Number(tc.input))
-		if (err == nil) != tc.ok || (tc.ok && got != tc.want) {
+		if (err == nil) != tc.ok || got != tc.want {
 			t.Fatalf("int32 %s = %d, %v", tc.input, got, err)
 		}
 	}
@@ -136,6 +137,26 @@ func TestNumberPreservingPlainInt32KeepsLegacyFallback(t *testing.T) {
 	var got holder
 	if err := decodeMapInto(map[string]any{"count": float32(7)}, &got); err != nil || got.Count != 7 {
 		t.Fatalf("legacy float32 to plain int32 = %d, %v", got.Count, err)
+	}
+}
+
+func TestJSONNumberInt64ParityWithAWSV1Decoder(t *testing.T) {
+	for _, token := range []json.Number{
+		"0", "-0", "1.0", "1e2", "9007199254740993", "-9223372036854775808",
+		"", "+1", "01", "1.5", "9223372036854775808",
+	} {
+		want, wantErr := jsonNumberToInt64(token)
+		decoded, gotErr := awsv1.DecodeResourceEC2LaunchTemplateAttributes(awsv1.Resource{
+			Attributes: map[string]any{
+				"attributes": map[string]any{"default_version_number": token},
+			},
+		})
+		if (wantErr != nil) != (gotErr != nil) {
+			t.Fatalf("token %q error mismatch: root=%v aws/v1=%v", token, wantErr, gotErr)
+		}
+		if wantErr == nil && (decoded.DefaultVersionNumber == nil || *decoded.DefaultVersionNumber != want) {
+			t.Fatalf("token %q value mismatch: root=%d aws/v1=%v", token, want, decoded.DefaultVersionNumber)
+		}
 	}
 }
 

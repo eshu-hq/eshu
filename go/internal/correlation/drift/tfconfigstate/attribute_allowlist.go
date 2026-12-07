@@ -3,73 +3,49 @@
 
 package tfconfigstate
 
-import "sort"
+import (
+	"strings"
 
-// attributeAllowlist maps Terraform resource type to the deterministic,
-// ordered list of attribute paths the attribute_drift classifier compares.
-// Keep this list small and high-signal — every entry expands the false-positive
-// surface. The Phase 1 seed is operator-meaningful drift only:
-//
-//   - bucket-level configuration (versioning, ACL, encryption)
-//   - compute identity (instance_type, runtime, handler, memory_size)
-//   - database engine identity (engine, engine_version)
-//   - IAM policy identity (assume_role_policy, policy_arn)
-//
-// Promotion to a versioned data file lives in a follow-up ADR (design doc §9
-// open question Q5).
-var attributeAllowlist = map[string][]string{
-	"aws_s3_bucket": {
-		"versioning.enabled",
-		"acl",
-		"server_side_encryption_configuration.rule.apply_server_side_encryption_by_default.sse_algorithm",
-	},
-	"aws_instance": {
-		"instance_type",
-		"ami",
-	},
-	"aws_db_instance": {
-		"engine",
-		"engine_version",
-		"instance_class",
-	},
-	"aws_lambda_function": {
-		"runtime",
-		"handler",
-		"memory_size",
-		"timeout",
-	},
-	"aws_iam_role": {
-		"assume_role_policy",
-	},
-	"aws_iam_policy": {
-		"policy",
-	},
-	"aws_iam_role_policy_attachment": {
-		"policy_arn",
-	},
-}
+	tfstatev1 "github.com/eshu-hq/eshu-sdk/factschema/terraformstate/v1"
+)
 
-// AllowlistFor returns the ordered allowlist for one resource type. Returns
-// nil when the type has no allowlist entry — attribute_drift cannot fire for
-// such resources in v1. Use AllowlistResourceTypes to enumerate covered types.
+const dataSourceTypePrefix = "data."
+
+// AllowlistFor returns the ordered allowlist for one managed Terraform
+// resource type by delegating to the contracts-owned drift allowlist
+// (terraformstate/v1.DriftAllowlistFor).
+//
+// terraformstate/v1.DriftAllowlistFor carries 14 managed resource types
+// (consumed by both eshu-collector-terraform-state and tfconfigstate.Classify,
+// which compares managed terraform_resources config rows against state rows)
+// plus 1 data-source entry ("data.aws_lb_target_group") consumed exclusively
+// by eshu-collector-terraform-state (mode == "data") for cross-stack state
+// correlation (#12307). Because tfconfigstate.Classify does not load
+// terraform_data_sources, AllowlistFor returns nil for any "data."-prefixed
+// key and attribute_drift fires only on the 14 managed resource types. Returns
+// nil when the type has no allowlist entry. Use AllowlistResourceTypes to
+// enumerate covered managed resource types.
 func AllowlistFor(resourceType string) []string {
-	attrs, ok := attributeAllowlist[resourceType]
-	if !ok {
+	if strings.HasPrefix(resourceType, dataSourceTypePrefix) {
 		return nil
 	}
-	out := make([]string, len(attrs))
-	copy(out, attrs)
-	return out
+	return tfstatev1.DriftAllowlistFor(resourceType)
 }
 
-// AllowlistResourceTypes returns the sorted list of resource types covered by
-// the attribute allowlist. Useful for telemetry cardinality assertions and
-// documentation pages that enumerate supported drift surfaces.
+// AllowlistResourceTypes returns the sorted list of managed Terraform resource
+// types covered by this classifier's attribute_drift surface by filtering
+// "data."-prefixed entries out of the contracts-owned attribute allowlist
+// (terraformstate/v1.DriftAllowlistResourceTypes). Useful for telemetry
+// cardinality assertions and documentation pages that enumerate supported
+// config-vs-state drift surfaces.
 func AllowlistResourceTypes() []string {
-	out := make([]string, 0, len(attributeAllowlist))
-	for k := range attributeAllowlist {
-		out = append(out, k)
+	all := tfstatev1.DriftAllowlistResourceTypes()
+	managed := make([]string, 0, len(all))
+	for _, rt := range all {
+		if strings.HasPrefix(rt, dataSourceTypePrefix) {
+			continue
+		}
+		managed = append(managed, rt)
 	}
-	sort.Strings(out)
-	return out
+	return managed
 }

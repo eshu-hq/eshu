@@ -1,0 +1,22 @@
+{
+  "account_id": "acct-1001",
+  "zone_id": "zone-2001",
+  "record_id": "rec-3001",
+  "record_name": "API.example.com.",
+  "normalized_record_name": "api.example.com",
+  "record_type": "CNAME",
+  "proxied": true,
+  "zone_name": "example.com",
+  "proxiable": true,
+  "target": "api-origin.example.net",
+  "normalized_target": "api-origin.example.net",
+  "target_fingerprint": "sha256:0123456789abcdef",
+  "target_redacted": false,
+  "ttl_seconds": 300,
+  "tags": [
+    "env:prod"
+  ],
+  "correlation_anchors": [
+    "hostname:api.example.com"
+  ]
+}

@@ -331,6 +331,18 @@ func run() error {
 		// version a repository declares in one file. The git collector emits it
 		// from the version-pin files; no reducer or query consumer exists yet.
 		{name: "runtime_declaration.version.v1.schema.json", generate: schemagen.RuntimeDeclarationVersionSchema},
+		// The cloudflare family (eshu-hq/eshu#12301): eight underscore-separated
+		// fact kinds covering Cloudflare zones, DNS records, WAF rulesets, edge
+		// rules, Zero Trust tunnels, Access apps, Logpush jobs, and collection
+		// warnings (metadata and fingerprints only—never secrets or raw payloads).
+		{name: "cloudflare_zone.v1.schema.json", generate: schemagen.CloudflareZoneSchema},
+		{name: "cloudflare_dns_record.v1.schema.json", generate: schemagen.CloudflareDNSRecordSchema},
+		{name: "cloudflare_waf_ruleset.v1.schema.json", generate: schemagen.CloudflareWAFRulesetSchema},
+		{name: "cloudflare_edge_rule.v1.schema.json", generate: schemagen.CloudflareEdgeRuleSchema},
+		{name: "cloudflare_zero_trust_tunnel.v1.schema.json", generate: schemagen.CloudflareZeroTrustTunnelSchema},
+		{name: "cloudflare_access_app.v1.schema.json", generate: schemagen.CloudflareAccessAppSchema},
+		{name: "cloudflare_logpush_job.v1.schema.json", generate: schemagen.CloudflareLogpushJobSchema},
+		{name: "cloudflare_collection_warning.v1.schema.json", generate: schemagen.CloudflareCollectionWarningSchema},
 	}
 
 	for _, target := range targets {

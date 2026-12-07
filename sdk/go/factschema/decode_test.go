@@ -17,6 +17,7 @@ import (
 	awsv1 "github.com/eshu-hq/eshu/sdk/go/factschema/aws/v1"
 	azurev1 "github.com/eshu-hq/eshu/sdk/go/factschema/azure/v1"
 	cicdrunv1 "github.com/eshu-hq/eshu/sdk/go/factschema/cicdrun/v1"
+	cloudflarev1 "github.com/eshu-hq/eshu/sdk/go/factschema/cloudflare/v1"
 	codedataflowv1 "github.com/eshu-hq/eshu/sdk/go/factschema/codedataflow/v1"
 	codegraphv1 "github.com/eshu-hq/eshu/sdk/go/factschema/codegraph/v1"
 	codeownersv1 "github.com/eshu-hq/eshu/sdk/go/factschema/codeowners/v1"
@@ -477,6 +478,14 @@ var payloadContracts = []struct {
 	{FactKindRefOverlayBranchObservation, "ref_overlay.branch_observation.v1.schema.json", reflect.TypeOf(refOverlayV1.BranchObservation{})},
 	{FactKindConfigKeyDivergence, "config_key_divergence.v1.schema.json", reflect.TypeOf(refOverlayV1.ConfigKeyDivergence{})},
 	{FactKindRuntimeDeclarationVersion, "runtime_declaration.version.v1.schema.json", reflect.TypeOf(runtimedeclarationv1.Version{})},
+	{FactKindCloudflareZone, "cloudflare_zone.v1.schema.json", reflect.TypeOf(cloudflarev1.Zone{})},
+	{FactKindCloudflareDNSRecord, "cloudflare_dns_record.v1.schema.json", reflect.TypeOf(cloudflarev1.DNSRecord{})},
+	{FactKindCloudflareWAFRuleset, "cloudflare_waf_ruleset.v1.schema.json", reflect.TypeOf(cloudflarev1.WAFRuleset{})},
+	{FactKindCloudflareEdgeRule, "cloudflare_edge_rule.v1.schema.json", reflect.TypeOf(cloudflarev1.EdgeRule{})},
+	{FactKindCloudflareZeroTrustTunnel, "cloudflare_zero_trust_tunnel.v1.schema.json", reflect.TypeOf(cloudflarev1.ZeroTrustTunnel{})},
+	{FactKindCloudflareAccessApp, "cloudflare_access_app.v1.schema.json", reflect.TypeOf(cloudflarev1.AccessApp{})},
+	{FactKindCloudflareLogpushJob, "cloudflare_logpush_job.v1.schema.json", reflect.TypeOf(cloudflarev1.LogpushJob{})},
+	{FactKindCloudflareCollectionWarning, "cloudflare_collection_warning.v1.schema.json", reflect.TypeOf(cloudflarev1.CollectionWarning{})},
 }
 
 // TestPayloadContractsCoverAllSchemas fails if the payloadContracts registry

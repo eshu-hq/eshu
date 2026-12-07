@@ -1,0 +1,106 @@
+{
+  "$id": "https://eshu.dev/schemas/factschema/cloudflare/v1/logpush_job.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "account_id": {
+      "type": "string"
+    },
+    "correlation_anchors": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "dataset": {
+      "type": "string"
+    },
+    "destination_bucket": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "destination_fingerprint": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "destination_host": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "destination_path_prefix": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "destination_scheme": {
+      "type": "string"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "frequency": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "job_id": {
+      "type": "string"
+    },
+    "kind": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "last_complete_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "last_error_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "zone_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "zone_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "account_id",
+    "job_id",
+    "dataset",
+    "enabled",
+    "destination_scheme"
+  ],
+  "title": "Eshu cloudflare_logpush_job Payload (schema version 1)",
+  "type": "object"
+}

@@ -1,0 +1,111 @@
+{
+  "$id": "https://eshu.dev/schemas/factschema/cloudflare/v1/dns_record.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "account_id": {
+      "type": "string"
+    },
+    "comment": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "correlation_anchors": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "normalized_record_name": {
+      "type": "string"
+    },
+    "normalized_target": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "priority": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "proxiable": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "proxied": {
+      "type": "boolean"
+    },
+    "record_id": {
+      "type": "string"
+    },
+    "record_name": {
+      "type": "string"
+    },
+    "record_type": {
+      "type": "string"
+    },
+    "tags": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "target": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "target_fingerprint": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "target_redacted": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "ttl_seconds": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "zone_id": {
+      "type": "string"
+    },
+    "zone_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "account_id",
+    "zone_id",
+    "record_id",
+    "record_name",
+    "normalized_record_name",
+    "record_type",
+    "proxied"
+  ],
+  "title": "Eshu cloudflare_dns_record Payload (schema version 1)",
+  "type": "object"
+}

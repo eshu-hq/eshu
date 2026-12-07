@@ -1,0 +1,21 @@
+{
+  "account_id": "acct-1001",
+  "zone_id": "zone-2001",
+  "zone_name": "example.com",
+  "status": "active",
+  "account_name": "Acme Edge",
+  "paused": false,
+  "type": "full",
+  "plan_name": "Enterprise",
+  "development_mode": false,
+  "name_servers": [
+    "ada.ns.cloudflare.com",
+    "bob.ns.cloudflare.com"
+  ],
+  "tls_mode": "strict",
+  "min_tls_version": "1.2",
+  "always_use_https": true,
+  "correlation_anchors": [
+    "dns:example.com"
+  ]
+}

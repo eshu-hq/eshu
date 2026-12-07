@@ -1,0 +1,22 @@
+{
+  "account_id": "acct-1001",
+  "tunnel_id": "tun-6001",
+  "name": "prod-edge-tunnel",
+  "status": "healthy",
+  "tunnel_type": "cfd_tunnel",
+  "remote_config": true,
+  "connection_count": 4,
+  "ingress_hostnames": [
+    "admin.example.com"
+  ],
+  "origin_services": [
+    "http://admin.internal:8080"
+  ],
+  "connector_versions": [
+    "2026.2.0"
+  ],
+  "created_at": "2026-01-15T12:00:00Z",
+  "correlation_anchors": [
+    "hostname:admin.example.com"
+  ]
+}

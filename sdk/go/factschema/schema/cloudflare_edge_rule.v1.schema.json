@@ -1,0 +1,112 @@
+{
+  "$id": "https://eshu.dev/schemas/factschema/cloudflare/v1/edge_rule.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "account_id": {
+      "type": "string"
+    },
+    "action": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "correlation_anchors": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "expression_fingerprint": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "modified_header_names": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "origin_host_override": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "origin_port_override": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "phase": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "priority": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "rule_family": {
+      "type": "string"
+    },
+    "rule_id": {
+      "type": "string"
+    },
+    "ruleset_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "target_hostnames": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "zone_id": {
+      "type": "string"
+    },
+    "zone_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "account_id",
+    "zone_id",
+    "rule_id",
+    "rule_family",
+    "enabled"
+  ],
+  "title": "Eshu cloudflare_edge_rule Payload (schema version 1)",
+  "type": "object"
+}

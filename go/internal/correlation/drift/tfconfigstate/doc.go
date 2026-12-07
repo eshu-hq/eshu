@@ -32,7 +32,9 @@
 //   - BuildCandidates — emits one correlation Candidate per drifted address;
 //     carries cross-scope EvidenceAtoms tying the config and state ScopeIDs.
 //   - AllowlistFor, AllowlistResourceTypes — the per-resource-type ordered
-//     attribute allowlist consulted by classifyAttributeDrift.
+//     attribute allowlist consulted by classifyAttributeDrift for the 14
+//     managed Terraform resource types. Data-source keys ("data.*") return nil
+//     and are excluded from AllowlistResourceTypes.
 //   - ResourceAddressKey, StripTrailingIndexSuffix — deterministic Terraform
 //     resource address normalizers shared between config-vs-state drift pairing
 //     and canonical MATCHES_STATE projection (preserving "data." prefixes and
@@ -51,9 +53,20 @@
 //   - BuildCandidates emits candidates in address-sorted order so explain
 //     traces are deterministic across reducer reruns.
 //
-// Attribute allowlist ownership note: the v1 allowlist is compile-time
-// (attribute_allowlist.go). Promotion to a versioned data file requires a new
-// current design note before implementation.
+// Attribute allowlist ownership note: the v1 allowlist is owned by the
+// contracts module (github.com/eshu-hq/eshu-sdk/factschema/terraformstate/v1
+// DriftAllowlistFor / DriftAllowlistResourceTypes). That contracts table
+// carries 14 managed resource types (consumed by both
+// eshu-collector-terraform-state and tfconfigstate.Classify, which compares
+// managed terraform_resources config rows against state rows) plus 1
+// data-source entry (data.aws_lb_target_group) consumed exclusively by
+// eshu-collector-terraform-state (mode == "data") for cross-stack state
+// correlation (#12307). tfconfigstate.Classify does not load
+// terraform_data_sources and therefore fires config-vs-state attribute drift
+// only on the 14 managed resource types; attribute_allowlist.go delegates to
+// tfstatev1.DriftAllowlistFor while returning nil for "data."-prefixed keys
+// and filtering them out of AllowlistResourceTypes. Promotion to a versioned
+// data file requires a new current design note before implementation.
 //
 // # Outcome model (issue #5442)
 //

@@ -316,7 +316,7 @@ compare against Terraform's declared `engine_version`. Extending
 the state side populated -- every comparison would be silently skipped as
 "missing observed value", never real coverage. This is why
 `valueAttributeAllowlist` has no `aws_db_instance` entry despite
-`tfconfigstate.attributeAllowlist` carrying one for the config-vs-state
+`tfconfigstate.AllowlistFor` (`terraformstate/v1.DriftAllowlistFor`) carrying one for the config-vs-state
 slice. Closing this gap needs a collector-side change (emit observed
 `engine_version`) tracked as a follow-up under epic #5447, not a
 correlation-package change.

@@ -1,0 +1,18 @@
+{
+  "account_id": "acct-1001",
+  "app_id": "app-7001",
+  "name": "Admin Portal",
+  "app_type": "self_hosted",
+  "domain": "admin.example.com",
+  "self_hosted_domains": [
+    "admin.example.com"
+  ],
+  "session_duration": "12h",
+  "allowed_idp_count": 2,
+  "policy_count": 3,
+  "service_auth_enabled": true,
+  "auto_redirect_to_identity": false,
+  "correlation_anchors": [
+    "hostname:admin.example.com"
+  ]
+}

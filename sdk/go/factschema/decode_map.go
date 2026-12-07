@@ -158,9 +158,10 @@ func isAttributesRemainderField(field reflect.StructField) bool {
 // assignField coerces one JSONB-native value onto one struct field, mirroring
 // encoding/json's default map decoding for the shapes the fact-payload structs
 // use. It handles string, *string, []string, *bool, *int, *int32, *float64,
-// map[string]string, and map[string]any directly, and json-round-trips a
-// single value for any other type (the rare *map[string]string / []struct
-// fields) so correctness is never sacrificed for the fast path.
+// map[string]string, map[string]int32, and map[string]any directly, and
+// json-round-trips a single value for any other type (the rare
+// *map[string]string / []struct fields) so correctness is never sacrificed for
+// the fast path.
 func assignField(field reflect.Value, raw any) error {
 	switch field.Kind() {
 	case reflect.String:
@@ -376,6 +377,19 @@ func assignField(field reflect.Value, raw any) error {
 				field.Set(reflect.ValueOf(m))
 				return nil
 			}
+		}
+		// A map[string]int32 field (for example cloudflarev1.WAFRuleset.ActionCounts)
+		// coerces every entry through jsonNumberToInt32 directly so explicit
+		// null map values never decode silently to 0, integral json.Number
+		// forms ("1e1", "1.0") decode cleanly, and oversized tokens fail with
+		// bounded errors.
+		if field.Type() == reflect.TypeOf(map[string]int32{}) {
+			m, err := anyToInt32Map(raw)
+			if err != nil {
+				return err
+			}
+			field.Set(reflect.ValueOf(m))
+			return nil
 		}
 		return jsonRoundTripValue(field, raw)
 
