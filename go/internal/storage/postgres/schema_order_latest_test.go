@@ -459,4 +459,7 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// ON DELETE CASCADE with generation-leading indexes for explicit
 	// PruneSupersededGenerations pruning.
 	"terraform_catalog_declarations",
+	// Migration 453 (#12308) adds the concurrent partial B-tree index
+	// content_entities_config_kind_partial_idx for deployment config queries.
+	"content_entities_config_kind_partial_idx",
 }

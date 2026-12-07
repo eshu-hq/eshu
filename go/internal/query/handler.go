@@ -8,6 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/capability"
 	queryclouddns "github.com/eshu-hq/eshu/go/internal/query/cloud/dns"
+	deployconfig "github.com/eshu-hq/eshu/go/internal/query/deploy/config"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	"github.com/eshu-hq/eshu/go/internal/query/openapi"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -108,6 +109,7 @@ type APIRouter struct {
 	ManifestDependencies           *manifest.Handler
 	CodeownersOwnership            *CodeownersOwnershipHandler
 	RuntimeDeclarations            *runtimedeclaration.Handler
+	DeployConfig                   *deployconfig.Handler
 	CICD                           *CICDHandler
 	ServiceCatalog                 *ServiceCatalogHandler
 	Kubernetes                     *KubernetesHandler
@@ -329,6 +331,11 @@ func (a *APIRouter) Mount(mux *http.ServeMux) {
 	// Declared runtime versions (#8817)
 	if a.RuntimeDeclarations != nil {
 		a.RuntimeDeclarations.Mount(mux)
+	}
+
+	// Deployment configuration structural inventory (#12308)
+	if a.DeployConfig != nil {
+		a.DeployConfig.Mount(mux)
 	}
 
 	// CI/CD

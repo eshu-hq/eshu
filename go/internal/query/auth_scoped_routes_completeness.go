@@ -287,6 +287,7 @@ var scopedTokenAdvertisedRoutes = map[string]scopedRouteClass{
 	"POST /api/v0/content/files/lines":                                              scopedRouteGrantBound,
 	"POST /api/v0/content/files/read":                                               scopedRouteGrantBound,
 	"POST /api/v0/content/files/search":                                             scopedRouteGrantBound,
+	"POST /api/v0/deployment-config/query":                                          scopedRouteGrantBound,
 	"POST /api/v0/ecosystem/graph-summary":                                          scopedRouteGrantBound,
 	"POST /api/v0/entities/resolve":                                                 scopedRouteGrantBound,
 	"POST /api/v0/evidence/citations":                                               scopedRouteGrantBound,

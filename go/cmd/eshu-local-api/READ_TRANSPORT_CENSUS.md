@@ -78,6 +78,7 @@ reorders; the drift test pins only coverage, not the mapping.
 | ComponentExtensions | 2 | read | Native anytime | Reader ports only |
 | Content | 7 | read | Native anytime | Reader ports only |
 | Dependencies | 1 | read | Native anytime | Reader ports only |
+| DeployConfig | 1 | read | Native anytime | Reader ports only |
 | Documentation | 6 | read | Native next in order | Count/inventory parity follows base list route |
 | Entities | 7 | read | Native anytime | Reader ports only |
 | Evidence | 5 | read | Native next in order | Bundle/citations parity follows source families |

@@ -180,7 +180,7 @@ func replayBuilders(sql *audit.Recorder, graph *audit.GraphRecorder, profile que
 		wiredCodeHandler(sql, graph, profile), wiredRegistryHandler(sql, graph), wiredInfraHandler(sql, graph),
 		wiredImpactHandler(sql, graph), wiredCompareHandler(sql, graph), wiredRepositoryHandler(sql, graph),
 		wiredImageHandler(graph), wiredDependencyHandler(graph), wiredCodeownersHandler(sql, graph),
-		wiredEvidenceHandler(sql, graph), wiredContentHandler(sql), wiredLanguageHandler(sql, graph),
+		wiredEvidenceHandler(sql, graph), wiredContentHandler(sql), wiredDeployConfigHandler(sql, graph), wiredLanguageHandler(sql, graph),
 		wiredIaCHandler(sql, graph), wiredServiceCatalogHandler(sql), wiredSemanticSearchHandler(sql),
 		wiredSupplyChainHandler(sql, graph, profile != ""), wiredCICDHandler(sql), wiredSecretsIAMHandler(sql, graph),
 		wiredStatusHandlerState(sql, graph, profile != ""),

@@ -747,6 +747,9 @@ var migrationShippedChecksums = map[string]string{
 	// Migration 452 (#12225) adds terraform_provider_declarations and
 	// terraform_module_declarations.
 	"452_terraform_catalog_declarations.sql": "c74701f053c6a9c459e68da3149f9d8a9db72d25a78cf9fa0d74b9d171ce5fa1",
+	// #12308: concurrent partial B-tree index on content_entities for deployment
+	// configuration entities (renumbered 451 -> 452 -> 453 at rebase: #12313 owns 451, #12225 owns 452).
+	"453_content_entities_config_kind_partial_idx.sql": "fe3e17052d7c6c72b667c1bb5a56430cc36fe6a9af237cbe619bf829e4cd5f72",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

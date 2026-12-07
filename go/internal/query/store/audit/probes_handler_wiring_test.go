@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/compare"
 	"github.com/eshu-hq/eshu/go/internal/query/contentread"
 	"github.com/eshu-hq/eshu/go/internal/query/dependency"
+	querydeployconfig "github.com/eshu-hq/eshu/go/internal/query/deploy/config"
 	"github.com/eshu-hq/eshu/go/internal/query/entity/content/fallback"
 	"github.com/eshu-hq/eshu/go/internal/query/evidence"
 	"github.com/eshu-hq/eshu/go/internal/query/iac"
@@ -35,6 +36,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/status"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgdeployconfig "github.com/eshu-hq/eshu/go/internal/storage/postgres/deploy/config"
 )
 
 // The builders below mirror the handler literals in
@@ -229,5 +231,13 @@ func wiredSemanticSearchHandler(store db.ReadStore) *semanticsearch.SemanticSear
 				EmbeddingModelID:   config.EmbeddingModelID,
 				VectorIndexVersion: config.VectorIndexVersion,
 			}),
+	}
+}
+
+func wiredDeployConfigHandler(store db.ReadStore, graph *audit.GraphRecorder) *querydeployconfig.Handler {
+	return &querydeployconfig.Handler{
+		Store:   pgdeployconfig.NewStore(store),
+		Neo4j:   graph,
+		Content: query.NewContentReaderWithReadStore(store),
 	}
 }

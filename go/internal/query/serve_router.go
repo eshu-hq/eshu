@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/cicd"
 	queryclouddns "github.com/eshu-hq/eshu/go/internal/query/cloud/dns"
 	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
+	deployconfig "github.com/eshu-hq/eshu/go/internal/query/deploy/config"
 	"github.com/eshu-hq/eshu/go/internal/query/entity/content/fallback"
 	"github.com/eshu-hq/eshu/go/internal/query/iac"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
@@ -35,6 +36,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/status"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgdeployconfig "github.com/eshu-hq/eshu/go/internal/storage/postgres/deploy/config"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -363,6 +365,17 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 	}
 	router.RuntimeDeclarations = &runtimedeclaration.Handler{
 		Neo4j:       graphReader,
+		Profile:     profile,
+		Instruments: instruments,
+	}
+	var deployConfigStore *pgdeployconfig.Store
+	if reader != nil {
+		deployConfigStore = pgdeployconfig.NewStore(reader)
+	}
+	router.DeployConfig = &deployconfig.Handler{
+		Store:       deployConfigStore,
+		Neo4j:       graphReader,
+		Content:     contentReader,
 		Profile:     profile,
 		Instruments: instruments,
 	}

@@ -38,6 +38,7 @@ The mounted Go runtime admin OpenAPI contract lives in
 | Secrets/IAM trust chains, posture evidence, access paths, gaps, and posture summary | [Secrets/IAM routes](http-api/secrets-iam.md) |
 | Entity resolution, context, incident/work-item evidence, and catalog | [Context routes and shared response contracts](http-api/context-and-stories.md) |
 | Declared runtime versions across repositories (`POST /api/v0/runtime-declarations/query`), such as every Node major below 20 | [Runtime declaration routes](http-api/runtime-declarations.md) |
+| Deployment configuration structural inventory across XML, Java `.properties`, and Jinja2 templates (`POST /api/v0/deployment-config/query`) | — |
 | Repository, workload, and service stories, intelligence reports, and investigations; packet rendering, offline report composition, bundle capture and validation, and answer scoring for the thin CLI | [Story routes](http-api/story-routes.md); [Story read cost](http-api/story-read-cost.md); [CLI support endpoints](http-api/cli-support-endpoints.md) |
 | Deployment-chain trace, Kubernetes and ECS runtime counts, and deployment-configuration influence | [Deployment trace and influence](http-api/deployment-trace-and-influence.md) |
 | Code search, symbols, relationships, call chains, dead-code, complexity, quality, language queries | [Code routes](http-api/code.md) |
@@ -51,8 +52,7 @@ The mounted Go runtime admin OpenAPI contract lives in
 | Ingester status, bundle search | [Container image, ingester, and bundle routes](http-api/images-ingesters-bundles.md) |
 
 Repository context marks unavailable content coverage and bounded or failed
-file-derived overviews in `partial_reasons`; see
-[Repository routes](http-api/repositories-ingesters-bundles.md).
+file-derived overviews in `partial_reasons`; see [Repository routes](http-api/repositories-ingesters-bundles.md).
 
 Saved IdP group mapping refs from before the FIPS-safe SHA-256 transition must
 be refreshed through the admin mapping list before deletion; a legacy ref

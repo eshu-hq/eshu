@@ -199,6 +199,7 @@ var spanNames = []string{
 	SpanQueryRuntimeDeclarations,
 	SpanQueryTerraformProviders,
 	SpanQueryTerraformModules,
+	SpanQueryDeploymentConfig,
 	SpanQueryContainerImageTagHistory,
 	SpanTerraformStateClaimProcess,
 	SpanTerraformStateDiscoveryResolve,

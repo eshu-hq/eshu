@@ -302,6 +302,7 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 			Profile:     queryProfile,
 			Instruments: instruments,
 		},
+		DeployConfig:          newDeployConfigHandler(reader, neo4jReader, contentReader, queryProfile, instruments),
 		CICD:                  newCICDHandler(reader, contentReader, queryProfile),
 		ServiceCatalog:        newServiceCatalogHandler(reader, contentReader, queryProfile),
 		Kubernetes:            newKubernetesHandler(reader, queryProfile),

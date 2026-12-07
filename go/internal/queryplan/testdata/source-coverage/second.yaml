@@ -1,5 +1,8 @@
 version: 1
 source_coverage:
+  - file: deploy/config/service_scope.go
+    calls:
+      - {symbol: "(*Handler).resolveServiceRepositories", count: 1, non_hot: {class: keyed_support, source_sha256: 429a07705d94887f1bcca8b83cae94b49ee63507dbd8afa4b1973e3ff6321459, key_bound: single_key, max_results: 51}}
   - file: impact/resource_investigation_selector.go
     calls:
       - {symbol: "runResourceInvestigationSelectorFanout", count: 1, source_sha256: 92bc66b6d5f47253a604cb592ae4747273716c0e8272363354a7804c9f20b024, entry_ids: [QP-RESOURCE-INVESTIGATION-SELECTOR]}

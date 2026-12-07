@@ -266,6 +266,8 @@ func TestNewInstrumentsNoError(t *testing.T) {
 	assert.NotNil(t, inst.AdminReplayLedgerOutcomes, "AdminReplayLedgerOutcomes counter should be registered")
 	assert.NotNil(t, inst.RuntimeDeclarationQueryDuration, "RuntimeDeclarationQueryDuration histogram should be registered")
 	assert.NotNil(t, inst.RuntimeDeclarationQueryExcluded, "RuntimeDeclarationQueryExcluded counter should be registered")
+	assert.NotNil(t, inst.DeploymentConfigQueryErrors, "DeploymentConfigQueryErrors counter should be registered")
+	assert.NotNil(t, inst.DeploymentConfigQueryDuration, "DeploymentConfigQueryDuration histogram should be registered")
 	assert.NotNil(t, inst.RelationshipIncrementalTriggerDuration, "RelationshipIncrementalTriggerDuration histogram should be registered")
 	assert.NotNil(t, inst.RelationshipBackstopDrift, "RelationshipBackstopDrift counter should be registered")
 	assert.NotNil(t, inst.RelationshipBackstopShardDuration, "RelationshipBackstopShardDuration histogram should be registered")

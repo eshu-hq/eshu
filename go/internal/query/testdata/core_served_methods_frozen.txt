@@ -261,6 +261,7 @@ POST /api/v0/content/files/lines
 POST /api/v0/content/files/read
 POST /api/v0/content/files/search
 POST /api/v0/content/php-config/search
+POST /api/v0/deployment-config/query
 POST /api/v0/ecosystem/graph-summary
 POST /api/v0/entities/resolve
 POST /api/v0/evidence/citations

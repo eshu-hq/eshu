@@ -305,6 +305,7 @@ func TestSpanNames(t *testing.T) {
 		"query.runtime_declarations",
 		"query.terraform.providers",
 		"query.terraform.modules",
+		"query.deployment_config",
 		"query.container_image_tag_history",
 		"scanner_worker.claim.process",
 		"scanner_worker.analyze",

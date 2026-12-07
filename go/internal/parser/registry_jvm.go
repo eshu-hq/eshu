@@ -3,6 +3,12 @@
 
 package parser
 
+import (
+	posixpath "path"
+	"slices"
+	"strings"
+)
+
 // jvmDefinitions returns the JVM-ecosystem parser definitions: the Java,
 // Kotlin, and Scala languages and their Maven, Gradle, and sbt build-file
 // bindings. They live here, appended to defaultDefinitions in
@@ -86,5 +92,124 @@ func jvmDefinitions() []Definition {
 			// registry_definitions.go. The base name alone is too generic for
 			// a repository-wide admission.
 		},
+		{
+			ParserKey:    "deploy_config",
+			Language:     "deploy_config",
+			Ecosystem:    "java",
+			Admission:    AdmissionStructuredFact,
+			ContentStore: ContentStore{Policy: ContentStoreMetadata},
+			// Deployment XML, Java .properties under recognized directories/names,
+			// and Jinja2 XML/.properties templates are path-dispatched by
+			// isDeployConfigPath so generic .xml, .properties, and .j2 rules
+			// keep their existing admission boundaries.
+		},
 	}
+}
+
+func deployConfigPathDispatch() PathDispatch {
+	return PathDispatch{
+		Patterns: []string{
+			"**/WEB-INF/web.xml",
+			"**/WEB-INF/web-*.xml",
+			"components.xml",
+			"pages.xml",
+			"context.xml",
+			"server.xml",
+			"application*.properties",
+			"hibernate.properties",
+			"jdbc.properties",
+			"database.properties",
+			"datasource.properties",
+			"seam.properties",
+			"catalina.properties",
+			"log4j*.properties",
+			"config/**/*.properties",
+			"conf/**/*.properties",
+			"src/main/resources/**/*.properties",
+			"WEB-INF/**/*.properties",
+			"META-INF/**/*.properties",
+			"*.xml.j2",
+			"*.xml.jinja2",
+			"*.properties.j2",
+			"*.properties.jinja2",
+		},
+		ParserKey: "deploy_config",
+		Examples: []string{
+			"WEB-INF/web.xml",
+			"src/main/webapp/WEB-INF/web-prod.xml",
+			"context.xml",
+			"conf/server.xml",
+			"application.properties",
+			"src/main/resources/application-prod.properties",
+			"config/db.properties",
+			"conf/server.xml.j2",
+			"templates/application.properties.jinja2",
+		},
+	}
+}
+
+func isDeployConfigPath(rawPath string) bool {
+	cleaned := strings.ToLower(posixpath.Clean(strings.ReplaceAll(rawPath, "\\", "/")))
+	base := posixpath.Base(cleaned)
+	if base == "" || base == "." || base == "/" {
+		return false
+	}
+
+	if strings.HasPrefix(base, "phpunit.xml.") || strings.HasPrefix(base, "settings.xml.") {
+		return false
+	}
+	if strings.HasSuffix(base, ".xml.j2") || strings.HasSuffix(base, ".properties.j2") ||
+		strings.HasSuffix(base, ".xml.jinja2") || strings.HasSuffix(base, ".properties.jinja2") {
+		return true
+	}
+
+	dir := posixpath.Dir(cleaned)
+	segments := splitSlashSegments(dir)
+
+	if strings.HasSuffix(base, ".xml") {
+		if (base == "web.xml" || strings.HasPrefix(base, "web-")) && slices.Contains(segments, "web-inf") {
+			return true
+		}
+		switch base {
+		case "components.xml", "pages.xml", "context.xml", "server.xml":
+			return true
+		}
+		return false
+	}
+
+	if strings.HasSuffix(base, ".properties") {
+		if strings.HasPrefix(base, "application") || strings.HasPrefix(base, "log4j") {
+			return true
+		}
+		switch base {
+		case "hibernate.properties", "jdbc.properties", "database.properties",
+			"datasource.properties", "seam.properties", "catalina.properties":
+			return true
+		}
+		if hasAnySegment(segments, "config", "conf", "web-inf", "meta-inf") {
+			return true
+		}
+		return dir == "src/main/resources" ||
+			strings.HasPrefix(dir, "src/main/resources/") ||
+			strings.HasSuffix(dir, "/src/main/resources") ||
+			strings.Contains(dir, "/src/main/resources/")
+	}
+
+	return false
+}
+
+func splitSlashSegments(dir string) []string {
+	if dir == "" || dir == "." || dir == "/" {
+		return nil
+	}
+	return strings.Split(strings.Trim(dir, "/"), "/")
+}
+
+func hasAnySegment(segments []string, targets ...string) bool {
+	for _, seg := range segments {
+		if slices.Contains(targets, seg) {
+			return true
+		}
+	}
+	return false
 }

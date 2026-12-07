@@ -30,6 +30,9 @@ func routeHandlerProbes() []handlerProbe {
 	codeLocal := func(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
 		return wiredCodeHandler(sql, graph, querycontract.ProfileLocalAuthoritative)
 	}
+	deployConfigMount := func(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+		return wiredDeployConfigHandler(sql, graph)
+	}
 	const codeRoot = "/api/v0/code/"
 	const contentRoot = "/api/v0/content/"
 	const impactRoot = "/api/v0/impact/"
@@ -56,6 +59,8 @@ func routeHandlerProbes() []handlerProbe {
 		route("code_search.content_search", "file search, unscoped", contentRoot+"files/search", `{"pattern":"needle"}`, contentMount),
 		route("code_search.content_search", "php directive", contentRoot+"php-config/search", `{"directive":"memory_limit","repo_id":"repository:r"}`, contentMount),
 		route("code_search.content_search", "php server mode", contentRoot+"php-config/search", `{"mode":"php-fpm"}`, contentMount),
+		route("code_search.content_search", "deployment config, service filter", "/api/v0/deployment-config/query", `{"service_name":"svc","limit":10}`, deployConfigMount),
+		route("code_search.content_search", "deployment config, unscoped", "/api/v0/deployment-config/query", `{"config_kind":"datasource","limit":10}`, deployConfigMount),
 		route("platform_impact.catalog", "repositories by language", "/api/v0/repositories/by-language?language=go&limit=10", "", repositoryMount),
 		route("platform_impact.catalog", "language inventory", "/api/v0/repositories/language-inventory?limit=10", "", repositoryMount),
 		route("platform_impact.relationships_catalog", "edges for one verb", "/api/v0/relationships/edges", `{"verb":"CALLS","limit":5}`, infraMount),

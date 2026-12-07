@@ -423,6 +423,13 @@ The declared-runtime read surface (`POST /api/v0/runtime-declarations/query`, `l
 - `eshu_dp_runtime_declaration_query_duration_seconds`: graph read duration by closed `operation` (`list`, `excluded_count`, `repository_names`, `context_section`) and `outcome` (`ok`, `error`); capability budget p95 1,000 ms locally, 1,500 ms in production.
 - `eshu_dp_runtime_declaration_query_excluded_total`: declarations a version comparison could not place, by closed `reason` (`range`, `alias`, `unresolved`, `partial`, `other`), once per response (data-quality signal for `partial_reasons`, not an error).
 
+## Deployment Configuration Query
+
+The metadata-only deployment configuration read surface (`POST /api/v0/deployment-config/query`, `list_deployment_config_inventory` MCP tool) emits two instruments without repository ids, service names, or secret identifiers (request details stay on the `query.deployment_config` span):
+
+- `eshu_dp_deployment_config_query_duration_seconds`: Postgres entity query latency in seconds by closed `outcome` (`ok`, `error`).
+- `eshu_dp_deployment_config_query_errors_total`: failed `POST /api/v0/deployment-config/query` Postgres reads.
+
 ## Focused Catalogs
 
 - Terraform state to cloud ARN edges (#12219): `eshu_dp_tfstate_cloud_edges_total` (`outcome` = `materialized` \| `unmanaged` \| `ambiguous` \| `skipped`).

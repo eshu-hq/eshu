@@ -2784,6 +2784,11 @@ type Instruments struct {
 	// lightweight profile).
 	ManifestDependencyListErrors metric.Int64Counter
 
+	// DeploymentConfigQueryErrors counts failed POST
+	// /api/v0/deployment-config/query reads (#12308). Owned by
+	// query/deploy/config.Handler; nil-tolerant.
+	DeploymentConfigQueryErrors metric.Int64Counter
+
 	// LiveActivityQueryErrors counts failed executions of the bounded
 	// live-activity Postgres query backing GET /api/v0/status/operations
 	// (#5137: the live operations board's in-flight work-item read model).
@@ -2826,6 +2831,10 @@ type Instruments struct {
 	// /api/v0/repository/manifest-dependencies store read latency in
 	// seconds. Owned by query/manifest.Handler; nil-tolerant.
 	ManifestDependencyListDuration metric.Float64Histogram
+	// DeploymentConfigQueryDuration measures POST /api/v0/deployment-config/query
+	// read latency in seconds (#12308). Owned by query/deploy/config.Handler;
+	// nil-tolerant.
+	DeploymentConfigQueryDuration metric.Float64Histogram
 	// LiveActivityQueryDuration measures the bounded live-activity Postgres
 	// query duration in seconds for GET /api/v0/status/operations (#5137).
 	// Owned by postgres.LiveActivityStore; nil-tolerant.
@@ -7337,6 +7346,24 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register ManifestDependencyListDuration histogram: %w", err)
+	}
+
+	inst.DeploymentConfigQueryErrors, err = meter.Int64Counter(
+		"eshu_dp_deployment_config_query_errors_total",
+		metric.WithDescription("Failed POST /api/v0/deployment-config/query reads"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register DeploymentConfigQueryErrors counter: %w", err)
+	}
+
+	inst.DeploymentConfigQueryDuration, err = meter.Float64Histogram(
+		"eshu_dp_deployment_config_query_duration_seconds",
+		metric.WithDescription("POST /api/v0/deployment-config/query store read duration"),
+		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(dependencyListBuckets...),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register DeploymentConfigQueryDuration histogram: %w", err)
 	}
 
 	// liveActivityQueryBuckets matches the documented file-parse-and-live-query-seconds

@@ -16,6 +16,7 @@ import (
 	codequalitytools "github.com/eshu-hq/eshu/go/internal/mcp/code/quality"
 	containerimagetools "github.com/eshu-hq/eshu/go/internal/mcp/container/image"
 	"github.com/eshu-hq/eshu/go/internal/mcp/contract/tool"
+	deployconfigtools "github.com/eshu-hq/eshu/go/internal/mcp/deploy/config"
 	doctools "github.com/eshu-hq/eshu/go/internal/mcp/documentation"
 	ecosystemtools "github.com/eshu-hq/eshu/go/internal/mcp/ecosystem"
 	freshnesstools "github.com/eshu-hq/eshu/go/internal/mcp/freshness"
@@ -94,6 +95,7 @@ func ReadOnlyTools() []ToolDefinition {
 	tools = append(tools, iacResourceTools()...)
 	tools = append(tools, dnsRecordTools()...)
 	tools = append(tools, terraformtools.Tools()...)
+	tools = append(tools, deployConfigTools()...)
 	return tools
 }
 
@@ -237,6 +239,10 @@ func codeownersTools() []ToolDefinition {
 // while the runtime/declaration package owns the registration definition.
 func runtimeDeclarationTools() []ToolDefinition {
 	return runtimedeclarationtools.Tools()
+}
+
+func deployConfigTools() []ToolDefinition {
+	return deployconfigtools.Tools()
 }
 
 // kubernetesTools preserves the root package's constructor name while the

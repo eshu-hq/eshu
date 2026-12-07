@@ -53,6 +53,7 @@ var configBenchCases = []configBenchCase{
 	{language: "node_lockfile", parserKey: "node_lockfile", fileName: "yarn.lock", build: buildYarnLock},
 	{language: "npmrc", parserKey: "npmrc", fileName: ".npmrc", build: buildNpmrc},
 	{language: "php_config", parserKey: "php_config", fileName: "php.ini", build: buildPHPConfig},
+	{language: "deploy_config", parserKey: "deploy_config", fileName: "application.properties", build: buildDeployConfig},
 	{language: "nuget_project", parserKey: "nuget_project", fileName: "project.csproj", build: buildCsproj},
 	{language: "nuget_directory_packages_props", parserKey: "nuget_project", fileName: "Directory.Packages.props", build: buildDirectoryPackagesProps},
 	{language: "nuget_directory_build_props", parserKey: "nuget_project", fileName: "Directory.Build.props", build: buildDirectoryBuildProps},
@@ -441,6 +442,17 @@ func buildPHPConfig(minLOC int) []byte {
 	var b bytes.Buffer
 	for i := 0; i < minLOC; i++ {
 		fmt.Fprintf(&b, "memory_limit = %dM\n", 128+i%1024)
+	}
+	return b.Bytes()
+}
+
+// buildDeployConfig returns a valid, bounded Java deployment properties file.
+func buildDeployConfig(minLOC int) []byte {
+	var b bytes.Buffer
+	b.WriteString("spring.datasource.url=jdbc:postgresql://db.internal:5432/app\n")
+	b.WriteString("spring.datasource.username=app_ro\n")
+	for i := 2; i < minLOC; i++ {
+		fmt.Fprintf(&b, "app.feature.flag_%05d=true\n", i)
 	}
 	return b.Bytes()
 }

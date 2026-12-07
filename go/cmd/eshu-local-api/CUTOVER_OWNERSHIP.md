@@ -330,6 +330,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `POST /api/v0/content/files/lines` | Content | paths/search/content.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `POST /api/v0/content/files/read` | Content | paths/search/content.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `POST /api/v0/content/files/search` | Content | paths/search/content.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `POST /api/v0/deployment-config/query` | DeployConfig | paths/deploy/config/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `POST /api/v0/ecosystem/graph-summary` | Infra | paths/infrastructure/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `POST /api/v0/entities/resolve` | Entities | paths/search/entities.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `POST /api/v0/evidence/citations` | Evidence | paths/evidence/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
