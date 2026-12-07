@@ -108,7 +108,7 @@ gates:
     name: OCR sandbox proof
     category: exactness
     layer: secondary
-    purpose: "Rebuilds the OCR proof image and runs prove-ocr-sandbox.sh on proof-surface changes so a pin edit or base-image bump is proven at upgrade time."
+    purpose: "Rebuilds the OCR proof image weekly and on proof-surface changes, so a superseded exact pin surfaces without a repo change."
     tier: ci-heavy
     blocking: false
     triggers:
@@ -121,7 +121,7 @@ gates:
       job: "OCR sandbox proof"
     requirements:
       - network
-    ci_only_reason: "push-triggered docker build plus proof run against the live Alpine repository; the lane proves it locally before merge"
+    ci_only_reason: "push-triggered docker build plus weekly scheduled proof run against the live Alpine repository; the lane proves it locally before merge"
 
   - id: docker-publish
     name: Docker image publication

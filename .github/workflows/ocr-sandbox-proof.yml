@@ -11,8 +11,8 @@ name: OCR Sandbox Proof
 # is trigger surface too: its sandbox tests Skip without the proof env,
 # and a test-only desync would otherwise ship green. The paths filter
 # means it never holds an unrelated change; upstream-side rot with no
-# repo activity is discovered at the next base bump, when the fix is the
-# same pin edit anyway.
+# repo activity is caught by the weekly scheduled run (#12072), when the
+# fix is the same pin edit anyway.
 on:
   push:
     paths:
@@ -20,6 +20,13 @@ on:
       - "scripts/ocr-sandbox/Dockerfile"
       - "scripts/prove-ocr-sandbox.sh"
       - "go/internal/collector/document/ocr/tesseract/**"
+  schedule:
+    # Mondays 08:00 UTC, after the Monday 07:00 scanner-freshness lane.
+    # Weekly exact-pin drift watch (#12072): exact `=` pins leave the
+    # Alpine 3.21 index silently, so this run fails visibly within a week.
+    # Advisory only — this workflow has no pull_request trigger, so it
+    # never holds an unrelated change.
+    - cron: "0 8 * * 1"
   workflow_dispatch:
 
 permissions:
