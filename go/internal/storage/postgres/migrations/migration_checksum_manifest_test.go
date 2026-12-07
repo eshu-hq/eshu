@@ -735,7 +735,7 @@ var migrationShippedChecksums = map[string]string{
 	"446_workflow_runs_vuln_intel_latest_idx.sql":               "a66735621270d60f4b0aaf95c9cc55755c8684d888f56f5ce772cc57b765043d",
 	// #12223: concurrent partial trigram GIN index on graph_node_owner for bounded
 	// cloud resource `q` search.
-	"447_cloud_resource_owner_search_trgm_idx.sql":              "a1be8699028dbaf0771222733c39cf5066366aa27e107281d9a8a446f0fe3a82",
+	"447_cloud_resource_owner_search_trgm_idx.sql": "a1be8699028dbaf0771222733c39cf5066366aa27e107281d9a8a446f0fe3a82",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

@@ -4,14 +4,14 @@
 package migrations
 
 // CloudResourceOwnerSearchPartialWhere is the unaliased partial-index WHERE
-// predicate for migration 446 (graph_node_owner_cloud_resource_search_trgm_idx).
+// predicate for migration 447 (graph_node_owner_cloud_resource_search_trgm_idx).
 // Queries must emit the matching aliased predicate so PostgreSQL can prove the
 // partial trigram GIN index applies.
 const CloudResourceOwnerSearchPartialWhere = "winning_row->>'resource_type' IS NOT NULL"
 
 // CloudResourceOwnerSearchTextSQL returns the 9-field lowercased concatenation
-// indexed by migration 446 (graph_node_owner_cloud_resource_search_trgm_idx).
-// Pass "" for unaliased DDL (matching migration 446) or a table prefix such as
+// indexed by migration 447 (graph_node_owner_cloud_resource_search_trgm_idx).
+// Pass "" for unaliased DDL (matching migration 447) or a table prefix such as
 // "owner." for aliased queries.
 func CloudResourceOwnerSearchTextSQL(tablePrefix string) string {
 	return "lower(" +
@@ -28,7 +28,7 @@ func CloudResourceOwnerSearchTextSQL(tablePrefix string) string {
 }
 
 // CloudResourceOwnerSearchPartialWhereSQL returns the partial-index WHERE
-// predicate for migration 446 with an optional table prefix such as "owner.".
+// predicate for migration 447 with an optional table prefix such as "owner.".
 func CloudResourceOwnerSearchPartialWhereSQL(tablePrefix string) string {
 	return tablePrefix + CloudResourceOwnerSearchPartialWhere
 }

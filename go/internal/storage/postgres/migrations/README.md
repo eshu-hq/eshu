@@ -24,7 +24,7 @@ the directory is the single source of truth root already documented it as.
 - `Checksum(statement)` -- sha256 hex digest of a migration statement, the
   value recorded in the `eshu_schema_migrations` ledger's `checksum_sha256`
   column.
-- `CloudResourceOwnerSearch*` -- single-source migration 446 expression helpers.
+- `CloudResourceOwnerSearch*` -- single-source migration 447 expression helpers.
 
 ## Invariants
 

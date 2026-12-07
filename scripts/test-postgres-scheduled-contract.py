@@ -133,9 +133,12 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "go/internal/query/cloud_resources.go",
             "go/internal/query/cloud_resources_params.go",
             "go/internal/query/cloud_runtime_drift_store.go",
+            "go/internal/query/iac/inventory.go",
             "go/internal/query/iac/inventory_extended.go",
             "go/internal/query/iac/inventory_postgres.go",
             "go/internal/query/iac/inventory_summary_extended.go",
+            "go/internal/query/iac/resources.go",
+            "go/internal/query/iac/resources_scope.go",
         ):
             self.assertIn(target, CONTRACT.PR_PATHS)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
