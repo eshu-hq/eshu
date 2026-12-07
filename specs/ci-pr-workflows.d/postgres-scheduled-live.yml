@@ -40,6 +40,10 @@ workflows:
   - go/internal/query/content_reader_search_page.go
   - go/internal/query/content_reader_search_snippets.go
   - go/internal/query/content_reader_security_secrets_live_test.go
+  - go/internal/query/contentread/content_handler.go
+  - go/internal/query/contentread/rank_walk.go
+  - go/internal/query/contentread/search_request.go
+  - go/internal/query/contentread/unscoped_search.go
   - go/internal/query/documentation_facts_generation_live_test.go
   - go/internal/query/documentation_facts_label_authz_live_test.go
   - go/internal/query/documentation_related_generation_live_test.go
@@ -51,6 +55,7 @@ workflows:
   - go/internal/query/iac/inventory_summary_extended.go
   - go/internal/query/iac/resources.go
   - go/internal/query/iac/resources_scope.go
+  - go/internal/query/querycontract/paged_content_searcher.go
   - go/internal/query/readiness_subject_digest_shape_a_live_test.go
   - go/internal/query/search/unscoped/extension.go
   - go/internal/query/search/unscoped/files.go
