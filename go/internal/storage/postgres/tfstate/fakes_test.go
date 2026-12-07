@@ -163,11 +163,16 @@ func (r *queueFakeRows) Scan(dest ...any) error {
 			}
 			*target = append((*target)[:0], value...)
 		case *sql.NullString:
-			value, ok := row[i].(sql.NullString)
-			if !ok {
-				return fmt.Errorf("row[%d] type = %T, want sql.NullString", i, row[i])
+			switch value := row[i].(type) {
+			case sql.NullString:
+				*target = value
+			case string:
+				*target = sql.NullString{String: value, Valid: true}
+			case nil:
+				*target = sql.NullString{}
+			default:
+				return fmt.Errorf("row[%d] type = %T, want sql.NullString, string, or nil", i, row[i])
 			}
-			*target = value
 		case *sql.NullBool:
 			value, ok := row[i].(sql.NullBool)
 			if !ok {
@@ -175,11 +180,16 @@ func (r *queueFakeRows) Scan(dest ...any) error {
 			}
 			*target = value
 		case *sql.NullInt64:
-			value, ok := row[i].(sql.NullInt64)
-			if !ok {
-				return fmt.Errorf("row[%d] type = %T, want sql.NullInt64", i, row[i])
+			switch value := row[i].(type) {
+			case sql.NullInt64:
+				*target = value
+			case int64:
+				*target = sql.NullInt64{Int64: value, Valid: true}
+			case nil:
+				*target = sql.NullInt64{}
+			default:
+				return fmt.Errorf("row[%d] type = %T, want sql.NullInt64, int64, or nil", i, row[i])
 			}
-			*target = value
 		case *sql.NullTime:
 			value, ok := row[i].(sql.NullTime)
 			if !ok {

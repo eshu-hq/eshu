@@ -24,7 +24,8 @@ PACKAGES = {
     "supply_chain_index": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index",
     "search_index_retention": "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention",
     "aws_cloud": "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/cloud",
-    "clouddns": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
+    "clouddns": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns",
+    "tfstate": "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate",
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
@@ -54,7 +55,8 @@ DSNS = {
     "supply_chain_index": "ESHU_POSTGRES_DSN",
     "search_index_retention": "ESHU_POSTGRES_DSN",
     "aws_cloud": "ESHU_AWS_CLOUD_STORE_PROOF_DSN",
-    "clouddns": "ESHU_CLOUD_DNS_STORE_PROOF_DSN"
+    "clouddns": "ESHU_CLOUD_DNS_STORE_PROOF_DSN",
+    "tfstate": "ESHU_POSTGRES_DSN",
 }
 
 DATABASES = {
@@ -77,7 +79,8 @@ DATABASES = {
     "supply_chain_index": "eshu_supply_chain_index_scheduled",
     "search_index_retention": "eshu_search_index_retention_scheduled",
     "aws_cloud": "eshu_aws_cloud_scheduled",
-    "clouddns": "eshu_clouddns_scheduled"
+    "clouddns": "eshu_clouddns_scheduled",
+    "tfstate": "eshu_tfstate_scheduled",
 }
 
 ADMIN_ENVS = {
@@ -130,6 +133,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "search_index_retention": (1, 4),
     "aws_cloud": (1, 3),
     "clouddns": (1, 2),
+    "tfstate": (1, 1),
 }
 
 EXPECTED_POSTGRES_SERVICE = [
@@ -224,6 +228,8 @@ PR_PATHS = {
     "go/internal/storage/postgres/supply/chain/index/*.go",
     "go/internal/storage/postgres/testdata/**",
     "go/internal/storage/postgres/tfstate/backend_canonical.go",
+    "go/internal/storage/postgres/tfstate/drift_evidence.go",
+    "go/internal/storage/postgres/tfstate/drift_evidence_sql.go",
     "go/internal/storage/postgres/workflow_control_schema_sql.go",
     "go/internal/storage/postgres/workload_candidate_precondition.go",
     "go/internal/storage/postgres/workload_candidate_precondition_corpus_test.go",
