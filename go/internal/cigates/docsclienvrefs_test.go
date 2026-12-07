@@ -126,6 +126,13 @@ func TestCheckDocsCLIEnvRefsStepDecoded(t *testing.T) {
 		{name: "job if neutered", workflow: strings.Replace(docsCLIWorkflowClean, docsCLIJobIf, "    if: ${{ false }}\n", 1), wantErr: true},
 		{name: "job if removed", workflow: strings.Replace(docsCLIWorkflowClean, docsCLIJobIf, "", 1), wantErr: true},
 		{name: "job if block scalar false", workflow: strings.Replace(docsCLIWorkflowClean, docsCLIJobIf, "    if: >-\n      ${{ false }}\n", 1), wantErr: true},
+		{name: "step shell true template", workflow: afterRun("        shell: 'true {0}'\n"), wantErr: true},
+		{name: "step shell unicode-escaped key", workflow: afterRun("        \"\\u0073hell\": bash\n"), wantErr: true},
+		{name: "step shell bash still banned", workflow: afterRun("        shell: bash\n"), wantErr: true},
+		{name: "job defaults shell true template", workflow: afterJobName("    defaults:\n      run:\n        shell: 'true {0}'\n"), wantErr: true},
+		{name: "job defaults shell flow true template", workflow: afterJobName("    defaults: {run: {shell: 'true {0}'}}\n"), wantErr: true},
+		{name: "job defaults shell sh not pinned", workflow: afterJobName("    defaults: {run: {shell: sh}}\n"), wantErr: true},
+		{name: "job defaults shell bash pinned", workflow: afterJobName("    defaults: {run: {shell: bash}}\n")},
 	}
 
 	for _, tt := range tests {

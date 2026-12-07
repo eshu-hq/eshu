@@ -122,8 +122,9 @@
 // DriftCheck also pins the docs-cli-env-refs CI step in the decoded
 // static-contract workflow (docsclienvrefs.go, #12118): exactly one
 // jobs.gate step runs the gate script, that step carries no
-// continue-on-error and no `if` key, and the job carries no
-// continue-on-error key with its one `if` equal to the plan selector. The
+// continue-on-error, no `if`, and no `shell` key, and the job carries no
+// continue-on-error key with its one `if` equal to the plan selector and
+// its defaults.run.shell, when present, pinned to bash. The
 // assertion reads the parsed structure, never line spellings, because two
 // rounds of spelling guards were bypassed by YAML forms that decode to the
 // same neutering keys.

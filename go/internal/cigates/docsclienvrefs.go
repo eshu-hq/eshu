@@ -27,6 +27,13 @@ const (
 	// plan-based selector that runs the serial gate job only when the PR
 	// plan selected it. Any other value can skip the job silently.
 	docsCLIEnvRefsJobIf = "${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'gate') }}"
+	// docsCLIEnvRefsJobShell is the one legitimate job shell default: the
+	// committed workflow sets defaults.run.shell to bash on jobs.gate, so
+	// the check pins that exact decoded value instead of banning the key.
+	// Any other value replaces the template for every step and can no-op
+	// the gate (e.g. 'true {0}' exits 0) while the registry claims a
+	// blocking runner.
+	docsCLIEnvRefsJobShell = "bash"
 )
 
 // decodedEntry is one key/value pair of a decoded YAML mapping. Keys are the
@@ -51,9 +58,14 @@ type decodedEntry struct {
 //  1. jobs.gate has no continue-on-error key (any value — key presence is
 //     the violation, matching the "no such key" registry claim).
 //  2. jobs.gate has exactly one `if` key, decoding to the plan selector.
-//  3. jobs.gate.steps holds exactly one step whose single run value is the
+//  3. jobs.gate defaults.run.shell, when present, decodes to
+//     docsCLIEnvRefsJobShell: a job shell default replaces the template
+//     for every step, so any other value neuters the gate.
+//  4. jobs.gate.steps holds exactly one step whose single run value is the
 //     gate command, named docsCLIEnvRefsStepName, with no continue-on-error
-//     key and no `if` key.
+//     key, no `if` key, and no `shell` key (any value — key presence is
+//     the violation: a step-level shell template such as 'true {0}'
+//     exits 0 without running the gate command).
 //
 // Key comparison is case-insensitive because GitHub treats workflow keys
 // case-insensitively. Merge keys (<<) are expanded before inspection so an
@@ -131,6 +143,29 @@ func checkDocsCLIEnvRefsStep(repoRoot string, reg *Registry) []error {
 				docsCLIEnvRefsJobKey, got, docsCLIEnvRefsJobIf)...)
 		}
 	}
+	for _, defaultsNode := range decodedValues(job, "defaults") {
+		defEntries, err := decodedMapping(defaultsNode)
+		if err != nil {
+			// A non-mapping defaults block cannot carry a shell
+			// default; GitHub rejects it before any step runs.
+			continue
+		}
+		for _, runNode := range decodedValues(defEntries, "run") {
+			runEntries, err := decodedMapping(runNode)
+			if err != nil {
+				continue
+			}
+			for _, shellNode := range decodedValues(runEntries, "shell") {
+				got, ok := decodedScalar(shellNode)
+				if !ok || strings.TrimSpace(got) != docsCLIEnvRefsJobShell {
+					errs = append(errs, fail("jobs.%s defaults.run.shell is %q, want %q; "+
+						"a job shell default replaces the template for every step and can no-op "+
+						"the gate while the registry claims a blocking runner",
+						docsCLIEnvRefsJobKey, got, docsCLIEnvRefsJobShell)...)
+				}
+			}
+		}
+	}
 
 	stepsNode, err := decodedSingle(job, "steps")
 	if err != nil {
@@ -183,6 +218,11 @@ func checkDocsCLIEnvRefsStep(repoRoot string, reg *Registry) []error {
 	if len(decodedValues(step.entries, "if")) > 0 {
 		errs = append(errs, fail("the gate step must not carry an if guard: "+
 			"a skipped gate would stay green while the registry claims a blocking runner")...)
+	}
+	if len(decodedValues(step.entries, "shell")) > 0 {
+		errs = append(errs, fail("the gate step must not set shell: "+
+			"a step-level shell template replaces the runner for that step and can no-op "+
+			"the gate (e.g. 'true {0}' exits 0) while the registry claims a blocking runner")...)
 	}
 	return errs
 }
