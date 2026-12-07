@@ -232,7 +232,7 @@ attributes; loader diagnostics log only the fact kind and a redacted identity,
 never attribute values; admission telemetry labels are provider and outcome
 only.
 
-## Cloud Resource Graph Paging And Summary
+## Cloud Resource Graph Paging
 
 `GET /api/v0/cloud/resources` returns a bounded browse page from the
 authoritative `CloudResource` graph. Optional equality filters `provider`,
@@ -259,6 +259,8 @@ Each row projects `id`, `resource_type`, `name`, `provider`, `region`,
 `resource_type`, then `id`, and includes `resources`, `count`, `limit`,
 `truncated` (also true if a bounded `management_origin` scan cap is hit), the
 applied `scope`, and `next_cursor` when another page exists.
+
+### Cloud Resource Summary
 
 `GET /api/v0/cloud/resources/summary` returns tenant-grant-enforced grouped
 counts over the same owner ledger and active facts, accepting `group_by`
