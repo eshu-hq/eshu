@@ -15,6 +15,7 @@ workflows:
   - go/go.mod
   - go/go.sum
   - go/internal/query/*fixture*test.go
+  - go/internal/query/active_generation_dependency_count_live_test.go
   - go/internal/query/admin/changedsincepoisonedlinks_live_test.go
   - go/internal/query/admin/operator_note_live_test.go
   - go/internal/query/admin/prior_failure_listing_live_test.go
