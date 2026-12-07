@@ -258,7 +258,7 @@ s_wiring() { # mirror step resolves by name; pins if/shell + anchored run:.
 	local blk; blk="$(step_block "$1/${CONTRACTS_REL}" 'Verify retry-upload-artifact mirror')" || return 1
 	printf '%s\n' "${blk}" | rg -q -- '^    (- |  )if:\s*\$\{\{\s*inputs\.mode\s*!=\s*.smoke.\s*\}\}\s*(#.*)?$' &&
 		printf '%s\n' "${blk}" | rg -q -- '^    (- |  )shell:\s*bash\s*(#.*)?$' &&
-		printf '%s\n' "${blk}" | rg -q -- "^      ${mirror_run}\s*(#.*)?\$"
+		printf '%s\n' "${blk}" | rg -q -- "^      ${mirror_run}\s*(#.*)?\$" && no_coe "${blk}"
 }
 
 # --- behavioral predicates: run the real `run:` bodies under env control ---
@@ -421,6 +421,7 @@ mut_verify_coe_w() { coe_into "$1/${WRAPPER_REL}" 'Verify artifact upload (fail-
 mut_verify_coe_c() { coe_into "$1/${CONTRACTS_REL}" 'Verify query methodology evidence archived (fail-closed)'; }
 mut_wiring_off() { local f="$1/${CONTRACTS_REL}" top ifln; top="$(awk -v s="$(marker_line "${f}" 'Verify retry-upload-artifact mirror')" 'NR<=s && /^    - /{t=NR} END{print t+0}' "${f}")"; ifln="$(awk -v s="${top}" 'NR>s && /^[[:space:]]+if:/{print NR; exit}' "${f}")"; [ -n "${ifln}" ] || return 1; sed -i "${ifln}s/.*/      if: \${{ false }}/" "${f}"; }
 mut_wiring_echo() { local f="$1/${CONTRACTS_REL}" top runln; top="$(awk -v s="$(marker_line "${f}" 'Verify retry-upload-artifact mirror')" 'NR<=s && /^    - /{t=NR} END{print t+0}' "${f}")"; runln="$(awk -v s="${top}" 'NR>s && /^[[:space:]]+run:/{print NR; exit}' "${f}")"; [ -n "${runln}" ] || return 1; sed -i "${runln}s|.*|      run: echo noop # run: scripts/test-retry-upload-artifact.sh|" "${f}"; }
+mut_wiring_coe() { coe_into "$1/${CONTRACTS_REL}" 'Verify retry-upload-artifact mirror'; }
 
 run_seed() { # <name> <mutator|''> <want>: mutated copy must FAIL naming want.
 	local name="$1" mut="$2" want="$3"
@@ -488,6 +489,7 @@ run_seed verify-coe-wrapper mut_verify_coe_w 'FAIL: wrapper: fail-closed verify 
 run_seed verify-coe-contracts mut_verify_coe_c 'FAIL: contracts: inlined verify binds each attempt'
 run_seed wiring-off mut_wiring_off 'FAIL: contracts: verify-contracts runs this mirror'
 run_seed wiring-echo mut_wiring_echo 'FAIL: contracts: verify-contracts runs this mirror'
+run_seed wiring-coe mut_wiring_coe 'FAIL: contracts: verify-contracts runs this mirror'
 
 echo
 echo "test-retry-upload-artifact: ${fail} failed"
