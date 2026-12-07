@@ -257,8 +257,9 @@ Each row projects `id`, `resource_type`, `name`, `provider`, `region`,
 `management_origin`, `owning_repo_id`, `terraform_state_address`, and
 `attributes` (omitting empty optional fields). The response remains ordered by
 `resource_type`, then `id`, and includes `resources`, `count`, `limit`,
-`truncated` (also true if a bounded `management_origin` scan cap is hit), the
-applied `scope`, and `next_cursor` when another page exists.
+`truncated` (also true if a bounded `management_origin` scan cap or graph
+`owning_repo_id` lookup cap is hit), the applied `scope`, and `next_cursor` when
+another page exists.
 
 ### Cloud Resource Summary
 

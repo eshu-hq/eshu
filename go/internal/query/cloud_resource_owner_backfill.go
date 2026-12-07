@@ -246,6 +246,7 @@ func (s *PostgresCloudResourceListStore) loadCloudResourceRepoMatches(
 	owningRepoID, provider, resourceType, accountID string,
 	allScopes bool,
 	allowedRepositoryIDs, allowedScopeIDs []string,
+	extraUIDs ...string,
 ) (cloudResourceFactMatches, error) {
 	if owningRepoID == "" || (!allScopes && !slices.Contains(allowedRepositoryIDs, owningRepoID)) {
 		return cloudResourceFactMatches{}, nil
@@ -330,6 +331,14 @@ WHERE fact.fact_kind = 'terraform_state_resource'
 	seenUID := map[string]struct{}{}
 	seenARN := map[string]struct{}{}
 	var matches cloudResourceFactMatches
+	for _, uid := range extraUIDs {
+		if trimmed := strings.TrimSpace(uid); trimmed != "" {
+			if _, ok := seenUID[trimmed]; !ok {
+				seenUID[trimmed] = struct{}{}
+				matches.repoUIDs = append(matches.repoUIDs, trimmed)
+			}
+		}
+	}
 	for _, r := range matched {
 		if r.uid != "" {
 			if _, ok := seenUID[r.uid]; !ok {

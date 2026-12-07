@@ -4,7 +4,9 @@
 package query
 
 import (
+	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -13,9 +15,10 @@ import (
 )
 
 const (
-	cloudResourceListCapability   = "platform_impact.cloud_resource_list"
-	cloudResourceListMaxLimit     = 200
-	cloudResourceListDefaultLimit = 50
+	cloudResourceListCapability    = "platform_impact.cloud_resource_list"
+	cloudResourceListMaxLimit      = 200
+	cloudResourceListDefaultLimit  = 50
+	cloudResourceGraphOwnershipCap = 1000
 )
 
 // Fixed bodies of the three failure steps on GET /api/v0/cloud/resources
@@ -135,9 +138,14 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 	}
 	start := time.Now()
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
-	if access.Empty() {
+	if access.Empty() || (filter.OwningRepoID != "" && access.Scoped() && !access.AllowsRepositoryID(filter.OwningRepoID)) {
 		recordCloudResourceList(r.Context(), start, 0, 0, false, "ok")
 		writeCloudResourceListResponse(w, r, h.profile(), filter, limit, nil, false)
+		return
+	}
+
+	extraOwningRepoUIDs, graphTruncated, ok := h.resolveOwningRepoGraphUIDs(w, r, start, filter.OwningRepoID)
+	if !ok {
 		return
 	}
 
@@ -150,6 +158,7 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 		State:                filter.State,
 		ManagementOrigin:     filter.ManagementOrigin,
 		OwningRepoID:         filter.OwningRepoID,
+		ExtraOwningRepoUIDs:  extraOwningRepoUIDs,
 		Query:                filter.Query,
 		AfterResourceType:    cursor.AfterResourceType,
 		AfterID:              cursor.AfterID,
@@ -176,7 +185,7 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 	}
 
 	selectedRows := len(identities)
-	truncated := len(identities) > limit || scanTruncated
+	truncated := len(identities) > limit || scanTruncated || graphTruncated
 	if len(identities) > limit {
 		identities = identities[:limit]
 	}
@@ -270,9 +279,14 @@ func (h *InfraHandler) summarizeCloudResources(w http.ResponseWriter, r *http.Re
 	}
 	start := time.Now()
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
-	if access.Empty() {
+	if access.Empty() || (filter.OwningRepoID != "" && access.Scoped() && !access.AllowsRepositoryID(filter.OwningRepoID)) {
 		recordCloudResourceList(r.Context(), start, 0, 0, false, "ok")
 		writeCloudResourceSummaryResponse(w, r, h.profile(), groupBy, filter, limit, CloudResourceSummary{})
+		return
+	}
+
+	extraOwningRepoUIDs, graphTruncated, ok := h.resolveOwningRepoGraphUIDs(w, r, start, filter.OwningRepoID)
+	if !ok {
 		return
 	}
 
@@ -286,6 +300,7 @@ func (h *InfraHandler) summarizeCloudResources(w http.ResponseWriter, r *http.Re
 		State:                filter.State,
 		ManagementOrigin:     filter.ManagementOrigin,
 		OwningRepoID:         filter.OwningRepoID,
+		ExtraOwningRepoUIDs:  extraOwningRepoUIDs,
 		Query:                filter.Query,
 		Limit:                limit,
 		AllScopes:            !access.Scoped(),
@@ -296,6 +311,9 @@ func (h *InfraHandler) summarizeCloudResources(w http.ResponseWriter, r *http.Re
 		recordCloudResourceList(r.Context(), start, 0, 0, false, "store_error")
 		writeReadFailure(w, r, err, cloudResourceListCapability, cloudResourceSummaryFailedMessage)
 		return
+	}
+	if graphTruncated {
+		summary.Truncated = true
 	}
 	recordCloudResourceList(r.Context(), start, len(summary.Groups), len(summary.Groups), summary.Truncated, "ok")
 	writeCloudResourceSummaryResponse(w, r, h.profile(), groupBy, filter, limit, summary)
@@ -396,4 +414,75 @@ func buildCloudResourceHydrationQuery(identities []CloudResourceListIdentity) (s
 		       n.terraform_state_address AS terraform_state_address
 	`
 	return cypher, map[string]any{"uids": uids}
+}
+
+// queryWorkloadOwnedCloudResourceUIDs resolves CloudResource UIDs connected to
+// repoID via (WorkloadInstance {repo_id: $repo_id})-[:USES]->(CloudResource),
+// matching hydrateCloudResourceGraphOwnership. It anchors on the indexed
+// WorkloadInstance.repo_id property (workload_instance_repo_id) with a cap+1
+// bound so truncation is detected without a second count query.
+func queryWorkloadOwnedCloudResourceUIDs(
+	ctx context.Context,
+	graph GraphQuery,
+	repoID string,
+	cap int,
+) ([]string, bool, error) {
+	if graph == nil || strings.TrimSpace(repoID) == "" {
+		return nil, false, nil
+	}
+	if cap <= 0 {
+		cap = cloudResourceGraphOwnershipCap
+	}
+	cypher := `
+		MATCH (wi:WorkloadInstance {repo_id: $repo_id})-[:USES]->(n:CloudResource)
+		WHERE n.uid IS NOT NULL AND n.uid <> ''
+		RETURN DISTINCT n.uid AS uid
+		ORDER BY uid
+		LIMIT $limit
+	`
+	rows, err := graph.Run(ctx, cypher, map[string]any{
+		"repo_id": repoID,
+		"limit":   cap + 1,
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	seen := make(map[string]struct{}, len(rows))
+	uids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		uid := strings.TrimSpace(StringVal(row, "uid"))
+		if uid == "" {
+			continue
+		}
+		if _, dup := seen[uid]; dup {
+			continue
+		}
+		seen[uid] = struct{}{}
+		uids = append(uids, uid)
+	}
+	truncated := len(rows) > cap || len(uids) > cap
+	if len(uids) > cap {
+		uids = uids[:cap]
+	}
+	return uids, truncated, nil
+}
+
+func (h *InfraHandler) resolveOwningRepoGraphUIDs(
+	w http.ResponseWriter,
+	r *http.Request,
+	start time.Time,
+	owningRepoID string,
+) ([]string, bool, bool) {
+	if owningRepoID == "" || h.Neo4j == nil {
+		return nil, false, true
+	}
+	uids, truncated, err := queryWorkloadOwnedCloudResourceUIDs(
+		r.Context(), h.Neo4j, owningRepoID, cloudResourceGraphOwnershipCap,
+	)
+	if err != nil {
+		recordCloudResourceList(r.Context(), start, 0, 0, false, "graph_error")
+		writeReadFailure(w, r, err, cloudResourceListCapability, cloudResourceGraphHydrationFailedMessage)
+		return nil, false, false
+	}
+	return uids, truncated, true
 }

@@ -477,17 +477,14 @@ Rollback: run 260's trigger statement and delete the 372 ledger row.
 `TestPublicAdvisoryCompletionGuardWhenComplementsTheGuardColumnTests` derives
 the clause from 260; the `TestPublicAdvisoryCompletionGuard*Live` proofs pin it.
 
-## AWS cross-scope target and ECS Terraform state indexes
+## AWS cross-scope, ECS state, and cloud owner search indexes
 
-Migrations `442_fact_records_terraform_state_ecs_service_name_idx.sql`,
-`443_eshu_aws_resource_target_keys_v1.sql`,
-`444_fact_records_aws_resource_target_keys_v1_idx.sql`, and
-`445_ingestion_scopes_aws_account_region_idx.sql` add partial/expression
-indexes for `ECSTfstateStore` and `RelationshipTargetStore` (`aws/cloud`). Each
-`CREATE INDEX CONCURRENTLY` statement occupies its own file (`ApplyBootstrap`
-sole-statement rule), and `eshu_aws_resource_target_keys_v1` is
-`IMMUTABLE STRICT PARALLEL SAFE` with a 2048-byte token cap under the GIN
-index-row limit.
+Migrations `442`–`445` add partial/expression indexes (`ECSTfstateStore`,
+`RelationshipTargetStore`; `eshu_aws_resource_target_keys_v1` `IMMUTABLE`).
+Migration `447_cloud_resource_owner_search_trgm_idx.sql` adds
+`graph_node_owner_cloud_resource_search_trgm_idx` (`CONCURRENTLY`, 9-field
+lowercased trigram GIN where `winning_row->>'resource_type' IS NOT NULL`,
+pinned by `TestCloudResourceOwnerSearchTrgmIdxMigrationShape`).
 
 ## Verification
 

@@ -8274,6 +8274,7 @@
     {
       "capability": "platform_impact.cloud_resource_list",
       "answering_stores": [
+        "graph",
         "read_table:graph_node_owner",
         "fact_records_reducer",
         "fact_records_collector"

@@ -34,7 +34,14 @@ source_coverage:
           max_results: 500
   - file: cloud_resources.go
     calls:
-      - {symbol: "(*InfraHandler).listCloudResources", count: 1, source_sha256: 7700e54ae397d0bccf4df6ff5c9cc52e8a7eff6f74480fd8955a779ad0772620, entry_ids: [QP-CLOUD-RESOURCE-LIST-HYDRATION]}
+      - {symbol: "(*InfraHandler).listCloudResources", count: 1, source_sha256: 9bacf025638bdefccc898f3fd6275f5af4d6e59ef5cad61e56bf329e7d61ef15, entry_ids: [QP-CLOUD-RESOURCE-LIST-HYDRATION]}
+      - symbol: queryWorkloadOwnedCloudResourceUIDs
+        count: 1
+        non_hot:
+          class: keyed_support
+          source_sha256: 4f42360427809e26583ce2baac2545ef172eff0e1316606134f1b095b911a4bd
+          key_bound: single_key
+          max_results: 1001
   - file: cloud_runtime_drift_aggregate.go
     calls:
       - symbol: queryWorkloadInstanceCloudResourceRepos

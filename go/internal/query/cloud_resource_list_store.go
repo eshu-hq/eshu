@@ -31,6 +31,7 @@ type CloudResourceListPageFilter struct {
 	State                string
 	ManagementOrigin     string
 	OwningRepoID         string
+	ExtraOwningRepoUIDs  []string
 	Query                string
 	AfterResourceType    string
 	AfterID              string
@@ -296,7 +297,7 @@ func (s *PostgresCloudResourceListStore) ListCloudResourceIdentities(
 	var matches cloudResourceFactMatches
 	if filter.OwningRepoID != "" {
 		var err error
-		matches, err = s.loadCloudResourceRepoMatches(ctx, filter.OwningRepoID, filter.Provider, filter.ResourceType, filter.AccountID, filter.AllScopes, filter.AllowedRepositoryIDs, filter.AllowedScopeIDs)
+		matches, err = s.loadCloudResourceRepoMatches(ctx, filter.OwningRepoID, filter.Provider, filter.ResourceType, filter.AccountID, filter.AllScopes, filter.AllowedRepositoryIDs, filter.AllowedScopeIDs, filter.ExtraOwningRepoUIDs...)
 		if err != nil {
 			return nil, err
 		}
@@ -444,7 +445,7 @@ func (s *PostgresCloudResourceListStore) SummarizeCloudResources(ctx context.Con
 	var matches cloudResourceFactMatches
 	if filter.OwningRepoID != "" {
 		var err error
-		matches, err = s.loadCloudResourceRepoMatches(ctx, filter.OwningRepoID, filter.Provider, filter.ResourceType, filter.AccountID, filter.AllScopes, filter.AllowedRepositoryIDs, filter.AllowedScopeIDs)
+		matches, err = s.loadCloudResourceRepoMatches(ctx, filter.OwningRepoID, filter.Provider, filter.ResourceType, filter.AccountID, filter.AllScopes, filter.AllowedRepositoryIDs, filter.AllowedScopeIDs, filter.ExtraOwningRepoUIDs...)
 		if err != nil {
 			return CloudResourceSummary{}, err
 		}

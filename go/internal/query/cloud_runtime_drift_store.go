@@ -147,7 +147,8 @@ func (s *PostgresCloudResourceListStore) summarizeOwnerOriginBatch(
 		conditions = append(conditions, "owner.winning_row->>'account_id' = "+bind(filter.AccountID))
 	}
 	conditions = appendExtendedCloudResourceFilterConditions(conditions, CloudResourceListPageFilter{
-		ServiceKind: filter.ServiceKind, State: filter.State, OwningRepoID: filter.OwningRepoID, Query: filter.Query,
+		ServiceKind: filter.ServiceKind, State: filter.State, OwningRepoID: filter.OwningRepoID,
+		ExtraOwningRepoUIDs: filter.ExtraOwningRepoUIDs, Query: filter.Query,
 		AllScopes: filter.AllScopes, AllowedRepositoryIDs: filter.AllowedRepositoryIDs, AllowedScopeIDs: filter.AllowedScopeIDs,
 	}, matches, bind)
 

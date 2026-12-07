@@ -11,10 +11,23 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
+
+const cloudResourceSearchTextExpr = "lower(" +
+	"COALESCE(owner.winning_row->>'name', '') || ' ' || " +
+	"owner.uid || ' ' || " +
+	"COALESCE(owner.winning_row->>'arn', '') || ' ' || " +
+	"COALESCE(owner.winning_row->>'resource_type', '') || ' ' || " +
+	"COALESCE(owner.winning_row->>'service_name', '') || ' ' || " +
+	"COALESCE(owner.winning_row->>'service_kind', '') || ' ' || " +
+	"COALESCE(owner.winning_row->>'region', '') || ' ' || " +
+	"COALESCE(owner.winning_row->>'account_id', '') || ' ' || " +
+	"COALESCE(owner.winning_row->>'state', '')" +
+	")"
 
 const (
 	cloudResourceSummaryDefaultLimit = 100
@@ -62,6 +75,7 @@ type CloudResourceSummaryFilter struct {
 	State                string
 	ManagementOrigin     string
 	OwningRepoID         string
+	ExtraOwningRepoUIDs  []string
 	Query                string
 	Limit                int
 	AllScopes            bool
@@ -286,16 +300,20 @@ func appendExtendedCloudResourceFilterConditions(
 		conditions = append(conditions, "owner.winning_row->>'state' = "+bind(filter.State))
 	}
 	if filter.Query != "" {
+		likePattern := bind("%" + querycontract.EscapeLikeLiteral(strings.ToLower(filter.Query)) + "%")
 		q := bind(filter.Query)
-		conditions = append(conditions, "(strpos(lower(COALESCE(owner.winning_row->>'name', '')), lower("+q+")) > 0"+
-			" OR strpos(lower(owner.uid), lower("+q+")) > 0"+
-			" OR strpos(lower(COALESCE(owner.winning_row->>'arn', '')), lower("+q+")) > 0"+
-			" OR strpos(lower(COALESCE(owner.winning_row->>'resource_type', '')), lower("+q+")) > 0"+
-			" OR strpos(lower(COALESCE(owner.winning_row->>'service_name', '')), lower("+q+")) > 0"+
-			" OR strpos(lower(COALESCE(owner.winning_row->>'service_kind', '')), lower("+q+")) > 0"+
-			" OR strpos(lower(COALESCE(owner.winning_row->>'region', '')), lower("+q+")) > 0"+
-			" OR strpos(lower(COALESCE(owner.winning_row->>'account_id', '')), lower("+q+")) > 0"+
-			" OR strpos(lower(COALESCE(owner.winning_row->>'state', '')), lower("+q+")) > 0)")
+		conditions = append(conditions,
+			cloudResourceSearchTextExpr+" LIKE "+likePattern+` ESCAPE '\'`,
+			"(strpos(lower(COALESCE(owner.winning_row->>'name', '')), lower("+q+")) > 0"+
+				" OR strpos(lower(owner.uid), lower("+q+")) > 0"+
+				" OR strpos(lower(COALESCE(owner.winning_row->>'arn', '')), lower("+q+")) > 0"+
+				" OR strpos(lower(COALESCE(owner.winning_row->>'resource_type', '')), lower("+q+")) > 0"+
+				" OR strpos(lower(COALESCE(owner.winning_row->>'service_name', '')), lower("+q+")) > 0"+
+				" OR strpos(lower(COALESCE(owner.winning_row->>'service_kind', '')), lower("+q+")) > 0"+
+				" OR strpos(lower(COALESCE(owner.winning_row->>'region', '')), lower("+q+")) > 0"+
+				" OR strpos(lower(COALESCE(owner.winning_row->>'account_id', '')), lower("+q+")) > 0"+
+				" OR strpos(lower(COALESCE(owner.winning_row->>'state', '')), lower("+q+")) > 0)",
+		)
 	}
 	if filter.ManagementOrigin != "" {
 		conditions = append(conditions, "owner.winning_row->>'management_origin' = "+bind(filter.ManagementOrigin))
@@ -303,8 +321,9 @@ func appendExtendedCloudResourceFilterConditions(
 	if filter.OwningRepoID != "" {
 		repoArg := bind(filter.OwningRepoID)
 		clauses := []string{"owner.winning_row->>'owning_repo_id' = " + repoArg}
-		if len(matches.repoUIDs) > 0 {
-			clauses = append(clauses, "owner.uid = ANY("+bind(matches.repoUIDs)+"::text[])")
+		repoUIDs := mergeUniqueNonEmptyStrings(matches.repoUIDs, filter.ExtraOwningRepoUIDs)
+		if len(repoUIDs) > 0 {
+			clauses = append(clauses, "owner.uid = ANY("+bind(repoUIDs)+"::text[])")
 		}
 		if len(matches.repoARNs) > 0 {
 			clauses = append(clauses, "owner.winning_row->>'arn' = ANY("+bind(matches.repoARNs)+"::text[])")
@@ -316,6 +335,25 @@ func appendExtendedCloudResourceFilterConditions(
 		conditions = append(conditions, cond)
 	}
 	return conditions
+}
+
+func mergeUniqueNonEmptyStrings(a, b []string) []string {
+	if len(a) == 0 && len(b) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(a)+len(b))
+	out := make([]string, 0, len(a)+len(b))
+	for _, list := range [][]string{a, b} {
+		for _, item := range list {
+			if trimmed := strings.TrimSpace(item); trimmed != "" {
+				if _, dup := seen[trimmed]; !dup {
+					seen[trimmed] = struct{}{}
+					out = append(out, trimmed)
+				}
+			}
+		}
+	}
+	return out
 }
 
 func buildCloudResourceSummaryQueryWithMatches(filter CloudResourceSummaryFilter, matches cloudResourceFactMatches) (string, []any) {
@@ -343,7 +381,7 @@ func buildCloudResourceSummaryQueryWithMatches(filter CloudResourceSummaryFilter
 	}
 	conditions = appendExtendedCloudResourceFilterConditions(conditions, CloudResourceListPageFilter{
 		ServiceKind: filter.ServiceKind, State: filter.State, ManagementOrigin: filter.ManagementOrigin,
-		OwningRepoID: filter.OwningRepoID, Query: filter.Query,
+		OwningRepoID: filter.OwningRepoID, ExtraOwningRepoUIDs: filter.ExtraOwningRepoUIDs, Query: filter.Query,
 		AllScopes: filter.AllScopes, AllowedRepositoryIDs: filter.AllowedRepositoryIDs, AllowedScopeIDs: filter.AllowedScopeIDs,
 	}, matches, bind)
 

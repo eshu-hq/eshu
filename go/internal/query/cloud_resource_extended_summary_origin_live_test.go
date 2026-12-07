@@ -4,118 +4,12 @@
 package query
 
 import (
-	"context"
-	"database/sql"
 	"encoding/json"
-	"os"
-	"slices"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
-
-func openCloudResourceDisposableQueryLiveDB(t *testing.T) (*sql.DB, context.Context) {
-	t.Helper()
-	dsn := strings.TrimSpace(os.Getenv("ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN"))
-	optIn := strings.TrimSpace(os.Getenv("ESHU_TEST_CONTENT_INDEX_POSTGRES_DISPOSABLE"))
-	if dsn == "" {
-		dsn = strings.TrimSpace(os.Getenv("ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DSN"))
-		optIn = strings.TrimSpace(os.Getenv("ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DISPOSABLE"))
-	}
-	if dsn == "" {
-		dsn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
-		optIn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DISPOSABLE"))
-	}
-	adminDSN := dsn
-	if adminDSN != "" {
-		var err error
-		adminDSN, err = postgresproof.WithDatabase(adminDSN, "postgres")
-		if err != nil {
-			t.Fatalf("derive admin DSN: %v", err)
-		}
-	}
-	_, database := postgresproof.OpenDisposableBootstrapDatabase(t, adminDSN, optIn, 5*time.Minute, func(ctx context.Context, database *sql.DB) error {
-		return storagepostgres.ApplyBootstrap(ctx, storagepostgres.SQLDB{DB: database})
-	})
-	database.SetMaxOpenConns(8)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	t.Cleanup(cancel)
-	return database, ctx
-}
-
-type explainPlanNode struct {
-	NodeType     string            `json:"Node Type"`
-	RelationName string            `json:"Relation Name"`
-	IndexName    string            `json:"Index Name"`
-	SharedHit    int64             `json:"Shared Hit Blocks"`
-	SharedRead   int64             `json:"Shared Read Blocks"`
-	Plans        []explainPlanNode `json:"Plans"`
-}
-
-func assertLiveExplainBudget(
-	t *testing.T,
-	ctx context.Context,
-	db *sql.DB,
-	label, query string,
-	args []any,
-	wantIndexes []string,
-	forbidSeqScan []string,
-	maxSharedBuffers int64,
-	maxExecMillis float64,
-) {
-	t.Helper()
-	var raw string
-	if err := db.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+query, args...).Scan(&raw); err != nil {
-		t.Fatalf("EXPLAIN %s: %v", label, err)
-	}
-	var docs []struct {
-		Plan          explainPlanNode `json:"Plan"`
-		ExecutionTime float64         `json:"Execution Time"`
-	}
-	if err := json.Unmarshal([]byte(raw), &docs); err != nil || len(docs) == 0 {
-		t.Fatalf("decode EXPLAIN JSON for %s: %v\n%s", label, err, raw)
-	}
-	usedIndexes := map[string]bool{}
-	var seqScans []string
-	var walk func(n explainPlanNode)
-	walk = func(n explainPlanNode) {
-		if n.IndexName != "" {
-			usedIndexes[n.IndexName] = true
-		}
-		if n.NodeType == "Seq Scan" && n.RelationName != "" {
-			seqScans = append(seqScans, n.RelationName)
-		}
-		for _, child := range n.Plans {
-			walk(child)
-		}
-	}
-	walk(docs[0].Plan)
-	totalBuffers := docs[0].Plan.SharedHit + docs[0].Plan.SharedRead
-	t.Logf("%s EXPLAIN: exec=%.3fms shared_hit=%d shared_read=%d total_buffers=%d indexes=%v seq_scans=%v",
-		label, docs[0].ExecutionTime, docs[0].Plan.SharedHit, docs[0].Plan.SharedRead, totalBuffers, usedIndexes, seqScans)
-
-	for _, idx := range wantIndexes {
-		if !usedIndexes[idx] {
-			t.Fatalf("%s did not use required index %s (used=%v):\n%s", label, idx, usedIndexes, raw)
-		}
-	}
-	for _, rel := range forbidSeqScan {
-		if slices.Contains(seqScans, rel) {
-			t.Fatalf("%s performed forbidden Seq Scan on %s (seq_scans=%v):\n%s", label, rel, seqScans, raw)
-		}
-	}
-	if totalBuffers > maxSharedBuffers {
-		t.Fatalf("%s shared buffers = %d, exceeds budget %d", label, totalBuffers, maxSharedBuffers)
-	}
-	if docs[0].ExecutionTime > maxExecMillis {
-		t.Fatalf("%s execution time = %.3fms, exceeds budget %.1fms", label, docs[0].ExecutionTime, maxExecMillis)
-	}
-}
 
 func TestCloudResourceExtendedEnrichmentSummaryOriginAndEXPLAINLive(t *testing.T) {
 	db, ctx := openCloudResourceDisposableQueryLiveDB(t)
@@ -488,4 +382,74 @@ FROM generate_series(1, 2000) AS g`); err != nil {
 		nil, []string{"fact_records"},
 		2000, 1000,
 	)
+
+	// 7. Rare-q (>= 3 chars) trigram GIN EXPLAIN + cross-field boundary + LIKE wildcard escaping + <3 char exactness.
+	insertNamedOwner := func(uid, name, arn, srcFact string) {
+		t.Helper()
+		rowJSON, _ := json.Marshal(map[string]any{
+			"uid": uid, "name": name, "resource_type": "aws_s3_bucket",
+			"collector_kind": "aws", "region": "us-east-1", "account_id": "123456789012",
+			"arn": arn, "management_origin": "observed", "source_fact_id": srcFact,
+		})
+		if _, err := db.ExecContext(ctx, `INSERT INTO graph_node_owner (uid, source_order_key, winning_row, updated_at) VALUES ($1, 'order:' || $1, $2::jsonb, now())`, uid, string(rowJSON)); err != nil {
+			t.Fatalf("insert named owner %s: %v", uid, err)
+		}
+		insertFact(srcFact, s3Scope, "gen-s3", "aws_resource", "aws", map[string]any{"resource_type": "aws_s3_bucket", "arn": arn})
+	}
+	insertNamedOwner("beta-boundary-uid", "alpha", "arn:aws:s3:::boundary-live", "src-boundary")
+	insertNamedOwner("uid-live-07-escaped", `100%_lit\val`, "arn:aws:s3:::escaped-live", "src-escaped")
+	if _, err := db.ExecContext(ctx, `ANALYZE fact_records; ANALYZE graph_node_owner;`); err != nil {
+		t.Fatalf("re-analyze live tables: %v", err)
+	}
+
+	// Cross-field "alpha beta" matches concatenation "alpha beta-boundary-uid" under LIKE,
+	// so retained strpos must eliminate the false positive.
+	boundaryRows, err := store.ListCloudResourceIdentities(ctx, CloudResourceListPageFilter{Query: "alpha beta", Limit: 50, AllScopes: true})
+	if err != nil {
+		t.Fatalf("ListCloudResourceIdentities(alpha beta): %v", err)
+	}
+	if len(boundaryRows) != 0 {
+		t.Fatalf("cross-field boundary query returned %+v, want empty", boundaryRows)
+	}
+	// Wildcard escaping: "%" matches only the literal-% row; "100x" matches nothing.
+	pctRows, err := store.ListCloudResourceIdentities(ctx, CloudResourceListPageFilter{Query: "%", Limit: 50, AllScopes: true})
+	if err != nil || len(pctRows) != 1 || pctRows[0].UID != "uid-live-07-escaped" {
+		t.Fatalf("literal %% query = %+v, err=%v, want [uid-live-07-escaped]", pctRows, err)
+	}
+	literalRows, err := store.ListCloudResourceIdentities(ctx, CloudResourceListPageFilter{Query: `100%_lit\val`, Limit: 50, AllScopes: true})
+	if err != nil || len(literalRows) != 1 || literalRows[0].UID != "uid-live-07-escaped" {
+		t.Fatalf("literal escaped query = %+v, err=%v, want [uid-live-07-escaped]", literalRows, err)
+	}
+	shortRows, err := store.ListCloudResourceIdentities(ctx, CloudResourceListPageFilter{Query: "fn", Limit: 50, AllScopes: true})
+	if err != nil || len(shortRows) != 1 || shortRows[0].UID != uidLambdaShort {
+		t.Fatalf("<3 char query 'fn' = %+v, err=%v, want [%s]", shortRows, err, uidLambdaShort)
+	}
+
+	rareListSQL, rareListArgs := buildCloudResourceIdentityListQueryWithMatches(CloudResourceListPageFilter{
+		Query:     "fn-short",
+		Limit:     50,
+		AllScopes: true,
+	}, cloudResourceFactMatches{})
+	t.Run("rare-q list EXPLAIN", func(t *testing.T) {
+		assertLiveExplainBudget(
+			t, ctx, db, "ListCloudResourceIdentities(rare-q)", rareListSQL, rareListArgs,
+			[]string{"graph_node_owner_cloud_resource_search_trgm_idx"},
+			[]string{"graph_node_owner", "fact_records"},
+			500, 500,
+		)
+	})
+	rareSummarySQL, rareSummaryArgs := buildCloudResourceSummaryQueryWithMatches(CloudResourceSummaryFilter{
+		GroupBy:   "resource_type",
+		Query:     "fn-short",
+		Limit:     10,
+		AllScopes: true,
+	}, cloudResourceFactMatches{})
+	t.Run("rare-q summary EXPLAIN", func(t *testing.T) {
+		assertLiveExplainBudget(
+			t, ctx, db, "SummarizeCloudResources(rare-q)", rareSummarySQL, rareSummaryArgs,
+			[]string{"graph_node_owner_cloud_resource_search_trgm_idx"},
+			[]string{"graph_node_owner", "fact_records"},
+			500, 500,
+		)
+	})
 }

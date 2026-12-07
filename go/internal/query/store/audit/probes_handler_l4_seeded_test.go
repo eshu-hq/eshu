@@ -135,22 +135,39 @@ func TestChangedSinceCanaryPinIsExercisedAndGoesStale(t *testing.T) {
 // TestCloudResourceListPinAttributesEveryKind is the seeded set for the
 // cloud resource list kindFreeReads pin. RED: unpinned, every list statement
 // is unresolved. GREEN: pinned, each attributes the owner ledger and both
-// fact_records tokens, which the declaration names, and a declaration
-// without either token fails. The pin applies to the list read alone: the
-// store's runtime-digest and candidate-inventory statements, whose liveness
-// check carries no AppSync exclusion, stay unresolved.
+// fact_records tokens (plus graph when owning_repo_id resolves WorkloadInstance
+// USES edges), which the declaration names, and a declaration without any of
+// those tokens fails. A scope-ids-only grant without repository access on
+// owning_repo_id fails closed with zero reads. The pin applies to the list read
+// alone: the store's runtime-digest and candidate-inventory statements, whose
+// liveness check carries no AppSync exclusion, stay unresolved.
 func TestCloudResourceListPinAttributesEveryKind(t *testing.T) {
 	t.Parallel()
 	const cloudResourceList = "platform_impact.cloud_resource_list"
 	declared := declaredStores(t)[cloudResourceList]
-	if slices.Contains(declared, audit.StoreGraph) {
-		t.Errorf("the declaration %v names graph, but the route records no graph read", declared)
+	if !slices.Contains(declared, audit.StoreGraph) {
+		t.Errorf("the declaration %v must name graph for hydration and WorkloadInstance ownership", declared)
 	}
-	want := []string{audit.StoreFactRecordsCollector, audit.StoreFactRecordsReducer, audit.ReadTablePrefix + "graph_node_owner"}
+	wantSQL := []string{audit.StoreFactRecordsCollector, audit.StoreFactRecordsReducer, audit.ReadTablePrefix + "graph_node_owner"}
 	for _, r := range registeredRunsFor(t, withScopedGrants(cloudResourceListHandlerProbes())) {
 		p := r.probe
-		if len(r.graphReads) != 0 {
-			t.Errorf("%s: recorded %d graph reads", p.variant, len(r.graphReads))
+		hasOwningRepo := strings.Contains(p.variant, "extended filters")
+		scopeIDsOnly := strings.HasSuffix(p.variant, ", scoped grant, scope ids only")
+		if hasOwningRepo && scopeIDsOnly {
+			if len(r.graphReads) != 0 || len(r.statements) != 0 {
+				t.Errorf("%s: scope-ids-only grant on owning_repo_id must fail closed with zero reads, got graph=%d sql=%d", p.variant, len(r.graphReads), len(r.statements))
+			}
+			continue
+		}
+		wantGraphReads := 0
+		want := wantSQL
+		if hasOwningRepo {
+			wantGraphReads = 1
+			want = slices.Concat([]string{audit.StoreGraph}, wantSQL)
+			slices.Sort(want)
+		}
+		if len(r.graphReads) != wantGraphReads {
+			t.Errorf("%s: recorded %d graph reads, want %d", p.variant, len(r.graphReads), wantGraphReads)
 		}
 		if len(r.statements) == 0 {
 			t.Fatalf("%s issued no read", p.variant)
@@ -159,14 +176,18 @@ func TestCloudResourceListPinAttributesEveryKind(t *testing.T) {
 		if !hasNoKindReason(unpinned) {
 			t.Errorf("RED %s: the unpinned list read resolved: stores %v", p.variant, storeSet(unpinned))
 		}
-		used := classifyStatements(r.statements...)
+		used := audit.Union(classifyStatements(r.statements...), audit.ClassifyGraph(r.graphReads...))
 		if got := storeSet(used); !slices.Equal(got, want) || len(used.Unresolved) != 0 {
 			t.Errorf("GREEN %s: stores = %v unresolved = %v, want %v", p.variant, got, used.Unresolved, want)
 		}
 		if got := audit.UndeclaredFor(cloudResourceList, declared, used); len(got) != 0 {
 			t.Errorf("GREEN %s: reads %v beyond %v", p.variant, got, declared)
 		}
-		for _, drop := range []string{audit.StoreFactRecordsCollector, audit.StoreFactRecordsReducer} {
+		requiredDrops := []string{audit.StoreFactRecordsCollector, audit.StoreFactRecordsReducer}
+		if hasOwningRepo {
+			requiredDrops = append(requiredDrops, audit.StoreGraph)
+		}
+		for _, drop := range requiredDrops {
 			narrowed := slices.DeleteFunc(slices.Clone(declared), func(s string) bool { return s == drop })
 			if len(audit.UndeclaredFor(cloudResourceList, narrowed, used)) == 0 {
 				t.Errorf("RED %s: a declaration without %s passed", p.variant, drop)
