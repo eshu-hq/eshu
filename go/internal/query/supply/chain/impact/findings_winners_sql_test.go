@@ -386,6 +386,7 @@ func TestBuildListFindingsFromWinnersQueryAllFiltersAndGrantedColumns(t *testing
 			wantSub: []string{
 				"runtime_environment_matches AS MATERIALIZED",
 				"runtime_kubernetes_environment_matches AS MATERIALIZED",
+				"runtime_aws_environment_matches AS MATERIALIZED",
 				"runtime_filter_digests AS MATERIALIZED",
 				"runtime_service_matches AS MATERIALIZED (\n  SELECT CAST(NULL AS text)",
 				"runtime_workload_identity_matches AS MATERIALIZED (\n  SELECT CAST(NULL AS text)",

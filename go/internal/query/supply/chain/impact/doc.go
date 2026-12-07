@@ -10,7 +10,9 @@
 // (PostgresReadinessStore, per-family counts and freshness),
 // the read-time runtime-context and runtime-environment evidence joins
 // (including #12160 digest-scoped Kubernetes live namespace environment
-// attribution, #5434 token-gated, fail-closed on cluster+repo grants), the
+// attribution, #5434 token-gated, fail-closed on cluster+repo grants, and
+// #12341 digest-scoped ECS deployment-account environment attribution,
+// ECS service_kind only, fail-closed on the scope-id grant), the
 // scanner-filter and suppression-mutation Postgres adapters, and the
 // remediation, path, priority, version-resolution, and source-state read
 // models the findings handlers assemble into responses.

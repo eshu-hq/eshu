@@ -238,7 +238,8 @@ func groupedInventoryMapRowsSQL(dimension GroupedInventoryDimension) (string, er
 			"\n  UNION ALL\n" + groupedInventoryStringFieldLeg(serviceCatalogCorrelationFactKind, "workload_id", true), nil
 	case GroupedInventoryByEnvironment:
 		return groupedInventoryStringFieldLeg(cicdRunCorrelationFactKind, "environment", true) +
-			"\n  UNION ALL\n" + groupedInventoryKubernetesNamespaceEnvLeg, nil
+			"\n  UNION ALL\n" + groupedInventoryKubernetesNamespaceEnvLeg +
+			"\n  UNION ALL\n" + groupedInventoryAWSImageReferenceEnvLeg, nil
 	default:
 		return "", fmt.Errorf("unsupported supply chain impact grouped inventory dimension: %q", dimension)
 	}

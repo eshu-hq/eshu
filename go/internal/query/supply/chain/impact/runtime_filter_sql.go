@@ -166,7 +166,7 @@ runtime_environment_matches AS MATERIALIZED (
     AND payload->>'environment' IS DISTINCT FROM %[3]s
     AND payload->>'environment' IS DISTINCT FROM BTRIM(payload->>'environment')
     AND BTRIM(payload->>'environment') = %[3]s
-),` + supplyChainKubernetesFilterEnvironmentMatchesCTESQL + `
+),` + supplyChainKubernetesFilterEnvironmentMatchesCTESQL + supplyChainAWSFilterEnvironmentMatchesCTESQL + `
 runtime_filter_candidates AS NOT MATERIALIZED (
   SELECT 'workload'::text AS filter_kind, runtime_fact.scope_id, runtime_fact.payload
   FROM runtime_workload_identity_matches AS runtime_fact
@@ -238,6 +238,12 @@ runtime_filter_digests AS MATERIALIZED (
   SELECT DISTINCT 'environment'::text AS filter_kind,
                   subject_digest
   FROM runtime_kubernetes_environment_matches
+  WHERE %[3]s <> ''
+    AND COALESCE(subject_digest, '') <> ''
+  UNION
+  SELECT DISTINCT 'environment'::text AS filter_kind,
+                  subject_digest
+  FROM runtime_aws_environment_matches
   WHERE %[3]s <> ''
     AND COALESCE(subject_digest, '') <> ''
 )`
@@ -313,9 +319,10 @@ var runtimeFilterDimensionSuccessor = map[string]runtimeFilterDimensionSpec{
 // pruneLiteralEmptyRuntimeFilterDimensions replaces every whole-dimension
 // CTE whose parameter expression is the literal empty string with an empty
 // stub. When environmentParam is the literal empty string (the explain
-// queries, which bind no environment filter), the digest-scoped Kubernetes
-// namespace environment CTEs (runtime_kubernetes_environment_matches and
-// runtime_filter_digests) are pruned completely so explain queries remain
+// queries, which bind no environment filter), the digest-scoped environment
+// CTEs (runtime_kubernetes_environment_matches,
+// runtime_aws_environment_matches, and runtime_filter_digests) are pruned
+// completely so explain queries remain
 // zero-scan and byte-identical to their pinned replica query plans. On a lost
 // marker it returns the shipped text unchanged: answers never change silently,
 // and the shape test fails loudly on the lost pruning.
@@ -415,8 +422,8 @@ func stubRuntimeFilterDimensionCTE(full, name, next, stubSelect string) (string,
 // supplyChainImpactRuntimeFilterPredicate accepts only findings whose current
 // active runtime facts match: repository-scoped service/workload/CI-CD
 // environment matches in runtime_filter_repositories, plus digest-scoped live
-// KubernetesNamespace (#5434/#12160) environment matches in
-// runtime_filter_digests. Reducer-baked arrays are deliberately excluded: they
+// KubernetesNamespace (#5434/#12160) and ECS deployment-account (#12341)
+// environment matches in runtime_filter_digests. Reducer-baked arrays are deliberately excluded: they
 // become stale after redeploy, retraction, or promotion and would let filter
 // truth disagree with the read-time runtime_context response. Each dimension
 // checks its own candidate set so combined filters retain AND semantics.

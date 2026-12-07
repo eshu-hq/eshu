@@ -4,7 +4,7 @@
 package impact
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #9873 disposable PostgreSQL 18 proof of the winners-sourced grouped inventory (service_id, workload_id, environment): a two-service finding counts in both buckets, unmapped findings land in the unattributed bucket, each bucket equals the count route for filter=X (including the workload entity_keys leg and a BTRIM-ed environment), a repository grant and a scope-id-only grant each hide an ungranted-only service and mark a partly hidden service partial, a central catalog scope grant keeps count parity, operator suppression expiry is evaluated at read time, ordering and truncation keep the whole-set distinct count, and an absent watermark or an off gate answers the typed unavailable error; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in
+//eshu:readiness:reason #9873 disposable PostgreSQL 18 proof of the winners-sourced grouped inventory (service_id, workload_id, environment): a two-service finding counts in both buckets, unmapped findings land in the unattributed bucket, each bucket equals the count route for filter=X (including the workload entity_keys leg, a BTRIM-ed environment, and the ECS deployment-account leg whose ECR registry-inventory facts attribute nothing), a repository grant and a scope-id-only grant each hide an ungranted-only service and mark a partly hidden service partial, a central catalog scope grant keeps count parity, operator suppression expiry is evaluated at read time, ordering and truncation keep the whole-set distinct count, and an absent watermark or an off gate answers the typed unavailable error; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in
 //eshu:readiness:env ESHU_GROUPED_INVENTORY_PROOF_DISPOSABLE ESHU_GROUPED_INVENTORY_PROOF_DSN
 
 import (
@@ -187,6 +187,10 @@ func TestGroupedInventoryStoreWinnersLive(t *testing.T) {
 
 	t.Run("kubernetes namespace environment corpus-scale EXPLAIN custom and generic", func(t *testing.T) {
 		runK8sNamespaceEnvCorpusScaleExplainLive(t, ctx, database)
+	})
+
+	t.Run("aws image reference environment attribution positive negative unattributed exact", func(t *testing.T) {
+		runGroupedInventoryAWSImageReferenceEnvLive(t, ctx, database)
 	})
 
 	t.Run("gate off and absent watermark answer the typed error", func(t *testing.T) {
@@ -1288,6 +1292,213 @@ FROM generate_series(1, 200) AS i`); err != nil {
 			assertNoQuadraticNestedLoop(t, "runtime_context_k8s_ns_env", planMode, rcPlan)
 			if strings.Contains(rcPlan, "(never executed)") {
 				t.Errorf("runtime_context_k8s_ns_env [%s] had (never executed) node — non-empty proof failed:\n%s", planMode, rcPlan)
+			}
+		})
+	}
+}
+
+// groupedLiveAWSFindingPayload mirrors groupedLiveK8sFindingPayload for the
+// #12341 corpus: digest-anchored findings carrying the AWS ECR image ref so
+// the winners, supplement, and image_ref routes cover the same corpus.
+func groupedLiveAWSFindingPayload(id, repo, digest string, score int) map[string]any {
+	payload := groupedLiveFindingPayload(id, repo, score, 8.0)
+	payload["cve_id"] = "CVE-2026-12341"
+	if repo == "" {
+		payload["repository_id"] = ""
+	} else {
+		payload["repository_id"] = "repository:" + repo
+	}
+	payload["subject_digest"] = digest
+	payload["image_ref"] = "111122223333.dkr.ecr.us-east-1.amazonaws.com/app:v1"
+	return payload
+}
+
+// groupedLiveAWSImageReferenceFact inserts one aws_image_reference fact with an
+// explicit tombstone flag, mirroring groupedLiveFactAt for the synthetic
+// collector kind the AWS fixtures use.
+func groupedLiveAWSImageReferenceFact(
+	t *testing.T,
+	ctx context.Context,
+	database *sql.DB,
+	factID, scopeID, generationID string,
+	tombstone bool,
+	payload map[string]any,
+) {
+	t.Helper()
+	body, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatalf("marshal %s: %v", factID, err)
+	}
+	postgresproof.SeedFindingFacts(t, database, func() {
+		if _, err := database.ExecContext(ctx, `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  schema_version, collector_kind, fencing_token, source_confidence, source_system,
+  source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+VALUES ($1, $2, $3, 'aws_image_reference', $1, '1.0.0', 'synthetic', 1, 'observed', 'synthetic', $1, NOW(), NOW(), $4, $5::jsonb)`,
+			factID, scopeID, generationID, tombstone, string(body)); err != nil {
+			t.Fatalf("insert fact %s: %v", factID, err)
+		}
+	})
+}
+
+// runGroupedInventoryAWSImageReferenceEnvLive proves #12341 positive,
+// negative, and unattributed-exact cases for the digest-anchored AWS leg:
+// active ECS aws_image_reference facts bucket findings by deployment account
+// id (multi-region facts for one digest stay one bucket; a cross-account pull
+// still attributes to the deploying boundary account), while tombstoned,
+// superseded-generation, blank-account, blank-digest, and ECR
+// registry-inventory facts attribute nothing. A finding carrying both a CI/CD
+// environment and an AWS digest fans out to both buckets without
+// double-counting, and findings with no AWS evidence stay exactly
+// unattributed. The account bucket equals the count route for
+// environment=<account> on all three routes (bucket==filter parity).
+func runGroupedInventoryAWSImageReferenceEnvLive(t *testing.T, ctx context.Context, database *sql.DB) {
+	t.Helper()
+	const cve = "CVE-2026-12341"
+	const account = "111122223333"
+	const sharedImage = "111122223333.dkr.ecr.us-east-1.amazonaws.com/app:v1"
+	const awsScope = "aws:111122223333:us-east-1:ecr"
+
+	groupedLiveScope(t, ctx, database, awsScope, "gen:aws:111122223333")
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, superseded_at, payload)
+VALUES ('gen:aws:111122223333:old', $1, 'snapshot', NOW(), NOW(), 'superseded', NOW(), '{}'::jsonb)`, awsScope); err != nil {
+		t.Fatalf("insert superseded aws gen: %v", err)
+	}
+	for _, repo := range []string{"aws12341pos", "aws12341pos2", "aws12341xacct", "aws12341neg", "aws12341dual"} {
+		groupedLiveScope(t, ctx, database, "git-repository-scope:repository:"+repo, "gen:"+repo)
+	}
+
+	ref := func(id, genID string, tombstone bool, payload map[string]any) {
+		groupedLiveAWSImageReferenceFact(t, ctx, database, id, awsScope, genID, tombstone, payload)
+	}
+	baseRef := func(digest string) map[string]any {
+		return map[string]any{
+			"account_id":      account,
+			"region":          "us-east-1",
+			"repository_name": "app",
+			"registry_id":     account,
+			"service_kind":    "ecs",
+			"image_digest":    digest,
+			"manifest_digest": digest,
+			"tag":             "v1",
+		}
+	}
+	// Positive: two regions, one account, one digest stay one bucket.
+	ref("awsref:12341:pos-a", "gen:aws:111122223333", false, baseRef("sha256:12341-pos"))
+	posB := baseRef("sha256:12341-pos")
+	posB["region"] = "eu-west-1"
+	ref("awsref:12341:pos-b", "gen:aws:111122223333", false, posB)
+	// Positive: cross-account pull still attributes to the deploying account.
+	xacct := baseRef("sha256:12341-xacct")
+	xacct["registry_id"] = "999988887777"
+	ref("awsref:12341:xacct", "gen:aws:111122223333", false, xacct)
+	// Negative: blank account, blank digests, tombstone, superseded gen.
+	noacct := baseRef("sha256:12341-noacct")
+	noacct["account_id"] = ""
+	ref("awsref:12341:noacct", "gen:aws:111122223333", false, noacct)
+	blankDigest := baseRef("")
+	blankDigest["image_digest"] = ""
+	blankDigest["manifest_digest"] = "   "
+	ref("awsref:12341:blankdigest", "gen:aws:111122223333", false, blankDigest)
+	ref("awsref:12341:tomb", "gen:aws:111122223333", true, baseRef("sha256:12341-tomb"))
+	ref("awsref:12341:sup", "gen:aws:111122223333:old", false, baseRef("sha256:12341-sup"))
+	// Negative: ECR registry inventory is not deployment evidence — the
+	// idle finding shares this digest but must stay unattributed.
+	ecrInventory := baseRef("sha256:12341-idle")
+	ecrInventory["service_kind"] = "ecr"
+	ref("awsref:12341:ecr-inventory", "gen:aws:111122223333", false, ecrInventory)
+
+	// CI/CD environment fact on the dual repo: the dual finding must fan out
+	// to both the CI/CD bucket and the AWS account bucket.
+	groupedLiveFact(t, ctx, database, "cicd:12341:dual", "git-repository-scope:repository:aws12341dual", "gen:aws12341dual",
+		cicdRunCorrelationFactKind, map[string]any{"repository_id": "repository:aws12341dual", "environment": "prod", "outcome": "exact"})
+
+	addFinding := func(id, repo, digest string, score int) {
+		groupedLiveFact(t, ctx, database, "finding:12341:"+id, "git-repository-scope:repository:"+repo, "gen:"+repo,
+			FindingFactKind, groupedLiveAWSFindingPayload("12341-"+id, repo, digest, score))
+	}
+	addFinding("pos", "aws12341pos", "sha256:12341-pos", 95)
+	addFinding("pos2", "aws12341pos2", "sha256:12341-pos", 90)
+	addFinding("xacct", "aws12341xacct", "sha256:12341-xacct", 85)
+	addFinding("dual", "aws12341dual", "sha256:12341-pos", 88)
+	addFinding("tomb", "aws12341neg", "sha256:12341-tomb", 60)
+	addFinding("sup", "aws12341neg", "sha256:12341-sup", 59)
+	addFinding("noacct", "aws12341neg", "sha256:12341-noacct", 58)
+	addFinding("idle", "aws12341neg", "sha256:12341-idle", 57)
+	addFinding("empty", "aws12341neg", "", 56)
+
+	// Re-run supports backfill & winners rebuild so all read models contain the new findings.
+	if _, err := database.ExecContext(ctx, `
+UPDATE supply_chain_impact_finding_supports_backfill
+SET completed_at = NULL, cursor_scope_id = '', cursor_generation_id = '', cursor_fact_id = ''`); err != nil {
+		t.Fatalf("reset supports backfill marker: %v", err)
+	}
+	runSupportsBackfillToCompletion(t, ctx, database)
+	if err := storagepostgres.NewSupplyChainImpactWinnersStore(storagepostgres.SQLDB{DB: database}).
+		RebuildAllWinners(ctx); err != nil {
+		t.Fatalf("RebuildAllWinners: %v", err)
+	}
+
+	grouped := PostgresGroupedInventoryStore{DB: database, ReadFromWinners: true}
+	counts := PostgresAggregateStore{DB: database}
+	wantBuckets := map[string]int{account: 4, "prod": 1, "": 5}
+
+	// All three unscoped grouped routes see the same corpus: the dual finding
+	// fans out to both buckets without double-counting the whole-set total.
+	for name, filter := range map[string]AggregateFilter{
+		"winners":    {CVEID: cve},
+		"supplement": {CVEID: cve, DetectionProfile: ProfilePrecise},
+		"image_ref":  {CVEID: cve, ImageRef: sharedImage},
+	} {
+		t.Run(name, func(t *testing.T) {
+			page, err := grouped.SupplyChainImpactGroupedInventory(ctx, filter, GroupedInventoryByEnvironment, 50, 0)
+			if err != nil {
+				t.Fatalf("grouped(%s): %v", name, err)
+			}
+			assertGroupedLiveCounts(t, groupedLiveCounts(page), wantBuckets)
+			if page.DistinctFindings != 9 {
+				t.Fatalf("%s DistinctFindings = %d, want 9", name, page.DistinctFindings)
+			}
+			awsRow := groupedLiveRow(t, page, account)
+			if awsRow.ByImpactStatus["affected_exact"] != 4 || awsRow.BySeverity["high"] != 4 {
+				t.Fatalf("%s account breakdown = status:%v sev:%v, want 4/4 (no double-count across the two regional facts)",
+					name, awsRow.ByImpactStatus, awsRow.BySeverity)
+			}
+			if awsRow.Unattributed || awsRow.Completeness != GroupCompletenessComplete {
+				t.Fatalf("%s account row = %#v, want a named complete bucket unscoped", name, awsRow)
+			}
+			// The shared CI/CD leg is undisturbed: its bucket still equals
+			// the count route for the same filter.
+			prodFilter := filter
+			prodFilter.Environment = "prod"
+			prodCount, err := counts.CountSupplyChainImpactFindings(ctx, prodFilter)
+			if err != nil {
+				t.Fatalf("%s count env=prod: %v", name, err)
+			}
+			if prodCount.TotalFindings != 1 {
+				t.Fatalf("%s env=prod count = %d, want 1 (the dual finding only)", name, prodCount.TotalFindings)
+			}
+			// Unattributed stays exact: five findings with no AWS evidence,
+			// and the bucket is never complete.
+			unattributed := groupedLiveRow(t, page, "")
+			if !unattributed.Unattributed || unattributed.Count != 5 {
+				t.Fatalf("%s unattributed row = %#v, want 5 unattributed findings", name, unattributed)
+			}
+			if unattributed.Completeness != GroupCompletenessUnattributed {
+				t.Fatalf("%s unattributed completeness = %q, want unattributed (never complete)", name, unattributed.Completeness)
+			}
+			// Filter parity: the environment filter surface carries the
+			// matching AWS account arm, so the account bucket equals the
+			// count route for the same environment filter.
+			awsFilter := filter
+			awsFilter.Environment = account
+			awsCount, err := counts.CountSupplyChainImpactFindings(ctx, awsFilter)
+			if err != nil {
+				t.Fatalf("%s count env=account: %v", name, err)
+			}
+			if awsCount.TotalFindings != 4 {
+				t.Fatalf("%s env=account count = %d, want 4 (the account bucket)", name, awsCount.TotalFindings)
 			}
 		})
 	}
