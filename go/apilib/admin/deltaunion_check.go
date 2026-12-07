@@ -98,12 +98,15 @@ func (c *DeltaUnionCompletenessChecker) Check(
 	if c == nil || c.Active == nil || c.Graph == nil {
 		return DeltaUnionCompletenessReport{}, fmt.Errorf("delta union completeness check is not configured")
 	}
+	// Trim at this shared layer so both routes normalize identically: the
+	// core route passes the raw query through, and padded ids must not
+	// surface as unseen-scope skips. Idempotent for already-trimmed
+	// inputs, so callers that pre-trim see no behavior change.
 	scopes := make([]string, 0, len(scopeIDs))
 	for _, id := range scopeIDs {
-		if strings.TrimSpace(id) == "" {
-			continue
+		if trimmed := strings.TrimSpace(id); trimmed != "" {
+			scopes = append(scopes, trimmed)
 		}
-		scopes = append(scopes, id)
 	}
 	if len(scopes) == 0 {
 		return DeltaUnionCompletenessReport{}, fmt.Errorf("%w: pass at least one ?scope= query value", ErrDeltaUnionScopeRequired)

@@ -26,6 +26,18 @@ const defaultDeltaUnionMaxScopes = 500
 // anchored graph query per repository. It mirrors the core text.
 const deltaUnionScopeRequiredMessage = "delta union completeness requires at least one explicit scope filter: pass at least one ?scope= query value"
 
+// deltaUnionNotConfiguredDetail answers a nil store: it mirrors the core
+// unconfigured body verbatim so consumers see one shape on both routes.
+const deltaUnionNotConfiguredDetail = "The delta-union completeness check is not configured on this API instance."
+
+// writeDeltaUnionStatusDetail writes a core-shaped {"status","detail"}
+// error body: bodyStatus is "error", or "unavailable" for the nil store.
+// It lives here, not on writeError, so the work-items envelope it shares
+// keeps its own contract (#11766 owns workitems.go).
+func writeDeltaUnionStatusDetail(w http.ResponseWriter, status int, bodyStatus, detail string) {
+	writeJSON(w, status, map[string]any{"status": bodyStatus, "detail": detail})
+}
+
 // DeltaUnionRepoOutcome is one repository's completeness verdict.
 type DeltaUnionRepoOutcome string
 
@@ -107,7 +119,7 @@ type DeltaUnionStore interface {
 // partial report.
 func ServeDeltaUnionCompleteness(w http.ResponseWriter, r *http.Request, store DeltaUnionStore, onStoreError StoreErrorHandler) {
 	if store == nil {
-		writeError(w, http.StatusServiceUnavailable, "admin store not configured")
+		writeDeltaUnionStatusDetail(w, http.StatusServiceUnavailable, "unavailable", deltaUnionNotConfiguredDetail)
 		return
 	}
 
@@ -119,11 +131,11 @@ func ServeDeltaUnionCompleteness(w http.ResponseWriter, r *http.Request, store D
 		scopes = append(scopes, strings.TrimSpace(scopeID))
 	}
 	if len(scopes) == 0 {
-		writeError(w, http.StatusBadRequest, deltaUnionScopeRequiredMessage)
+		writeDeltaUnionStatusDetail(w, http.StatusBadRequest, "error", deltaUnionScopeRequiredMessage)
 		return
 	}
 	if len(scopes) > defaultDeltaUnionMaxScopes {
-		writeError(w, http.StatusInternalServerError, (&DeltaUnionCapError{Count: len(scopes), Limit: defaultDeltaUnionMaxScopes, Unit: "scopes"}).Error())
+		writeDeltaUnionStatusDetail(w, http.StatusInternalServerError, "error", (&DeltaUnionCapError{Count: len(scopes), Limit: defaultDeltaUnionMaxScopes, Unit: "scopes"}).Error())
 		return
 	}
 
@@ -133,15 +145,15 @@ func ServeDeltaUnionCompleteness(w http.ResponseWriter, r *http.Request, store D
 			return
 		}
 		if clientCanceled(r.Context(), err) {
-			writeError(w, clientClosedStatus, deltaUnionCompletenessFailedMessage)
+			writeDeltaUnionStatusDetail(w, clientClosedStatus, "error", deltaUnionCompletenessFailedMessage)
 			return
 		}
 		var overCap *DeltaUnionCapError
 		if errors.As(err, &overCap) {
-			writeError(w, http.StatusInternalServerError, overCap.Error())
+			writeDeltaUnionStatusDetail(w, http.StatusInternalServerError, "error", overCap.Error())
 			return
 		}
-		writeError(w, http.StatusInternalServerError, deltaUnionCompletenessFailedMessage)
+		writeDeltaUnionStatusDetail(w, http.StatusInternalServerError, "error", deltaUnionCompletenessFailedMessage)
 		return
 	}
 
