@@ -54,8 +54,9 @@ It lives outside `internal/query` because
   `/api/v0/auth/setup/*`) answer 500, the same as `cmd/core-api` on main.
 - Unset DEK: `BuildWiring` succeeds in every mode with a nil keyring (eshu#11713) and
   logs `auth.provider_config.keyring_unconfigured`, while `cmd/core-api`'s
-  generated-mode seed with no existing identity still requires a DEK at seed
-  time so the generated credential stays retrievable.
+  generated-mode seed with no existing identity and no
+  ESHU_ADMIN_USERNAME/PASSWORD still requires a DEK at seed time so the
+  generated credential stays retrievable.
   Provider-config secret writes, TOTP enrollment, TOTP login verification,
   and setup-credential verification fail closed at request time until a DEK
   is configured. A TOTP login attempt without a DEK fails closed as a wrong

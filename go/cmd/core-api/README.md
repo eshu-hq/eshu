@@ -61,8 +61,8 @@ listen address):
   closed at request time —
   while a malformed DEK fails startup with `configure provider secret
   keyring` in every mode, never silently unencrypted; `generated` mode with
-  no existing identity still requires a DEK at seed time so the generated
-  credential
+  no existing identity and no ESHU_ADMIN_USERNAME/PASSWORD still requires
+  a DEK at seed time so the generated credential
   stays retrievable)
 - Setup: `ESHU_AUTH_BOOTSTRAP_MODE`, `ESHU_ADMIN_USERNAME`,
   `ESHU_ADMIN_PASSWORD(_FILE)`
