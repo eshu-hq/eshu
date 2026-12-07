@@ -152,13 +152,18 @@ jobs:
         with:
           sarif_file: trivy-fs.sarif
           category: trivy-fs
-  # #10074 scope decision: this job scans only the root image this repo
-  # publishes (ghcr.io/eshu-hq/eshu). The OCR/transcription satellite
-  # proof images are never published, so there is no registry ref to
-  # scan; their pins are verified by the proof scripts at build time,
+  # #10074 scope decision, extended by #12080: this job scans every image
+  # this repo publishes — the root image (ghcr.io/eshu-hq/eshu) and the
+  # three published mock images (ghcr.io/eshu-hq/eshu-mock-*), one matrix
+  # leg each. The OCR/transcription satellite and seed images are never
+  # published to a registry from this repo, so there is no registry ref
+  # to scan; their runtime stages carry the same Alpine floors, checked
+  # by scripts/verify-apk-floors.sh and their build-time digest gates,
   # and the trivy-fs job above already scans the repo tree (including
-  # those Dockerfiles) at the filesystem/misconfig level. Images
-  # published from sibling repos are outside this job's scope.
+  # those Dockerfiles) at the filesystem/misconfig level. The
+  # media-transcript sandbox proof image is likewise unpublished and
+  # carries an explicit #12080 exception in its Dockerfile header.
+  # Images published from sibling repos are outside this job's scope.
   trivy-image:
     if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'trivy-image')) && (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')) }}
     name: Trivy image scan (ghcr.io/eshu-hq/eshu)
@@ -168,6 +173,27 @@ jobs:
       contents: read
       packages: read
       security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: eshu
+            repository: eshu-hq/eshu
+            tag_style: auto
+          # Mock images publish only sha-<full SHA> tags
+          # (docker-publish.yml), so tag_style=sha keeps a tag-release
+          # trigger from resolving a version ref that never exists. A
+          # leg whose image the triggering run did not push skips green
+          # on the resolver's 404, like the chart-only root case.
+          - image: eshu-mock-oidc-idp
+            repository: eshu-hq/eshu-mock-oidc-idp
+            tag_style: sha
+          - image: eshu-mock-github
+            repository: eshu-hq/eshu-mock-github
+            tag_style: sha
+          - image: eshu-mock-saml-idp
+            repository: eshu-hq/eshu-mock-saml-idp
+            tag_style: sha
     steps:
       - name: Log in to GHCR
         uses: docker/login-action@v3
@@ -184,7 +210,8 @@ jobs:
         env:
           TRIGGER_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           TRIGGER_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          REPOSITORY: ${{ github.repository }}
+          REPOSITORY: ${{ matrix.repository }}
+          TAG_STYLE: ${{ matrix.tag_style }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash scripts/ci/resolve-image-scan-ref.sh
       - name: Run Trivy image scan
@@ -198,13 +225,13 @@ jobs:
           exit-code: "1"
           ignore-unfixed: true
           format: sarif
-          output: trivy-image.sarif
+          output: trivy-image-${{ matrix.image }}.sarif
       - name: Upload Trivy image SARIF to GitHub Security tab
         if: ${{ always() && steps.image.outputs.skip != 'true' && steps.image.outcome == 'success' }}
         uses: github/codeql-action/upload-sarif@v3
         with:
-          sarif_file: trivy-image.sarif
-          category: trivy-image
+          sarif_file: trivy-image-${{ matrix.image }}.sarif
+          category: trivy-image-${{ matrix.image }}
   govulncheck:
     if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'govulncheck')) && (github.event_name != 'workflow_run' && (github.event_name != 'pull_request' || ((needs.changes.outputs.code == 'true' || needs.changes.outputs.lockstep == 'true') && needs.changes.outputs.go_security == 'true'))) }}
     name: govulncheck (Go vulnerability database)

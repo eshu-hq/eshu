@@ -4,6 +4,13 @@
 # (#9729). scripts/verify-media-transcript-sandbox.sh builds and runs it. It
 # is not a runtime image and is not published.
 #
+# #12080 exception: unlike the published images, the proof stage does not
+# carry the root runtime's Alpine base-package floors (busybox/musl/zlib/
+# libssl3). This image is never pushed to a registry and runs only as a
+# one-shot local proof under the sandbox script, so the risk is accepted
+# here instead of re-pinning it on every Alpine security update; its exact
+# apk pins still fail the build when Alpine supersedes them.
+#
 # Stages:
 #   whisper  - builds whisper-cli from the pinned v1.9.5 tag commit, static
 #              ggml/whisper libraries, CPU only, no ffmpeg/SDL/curl.

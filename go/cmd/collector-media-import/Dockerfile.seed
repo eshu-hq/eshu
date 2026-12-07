@@ -104,9 +104,12 @@ ARG WHISPER_CPP_TAG
 LABEL eshu.satellite="media-import-seed" eshu.satellite.engine="whisper.cpp" eshu.satellite.engine-version="${WHISPER_CPP_TAG}"
 # musl is named explicitly, not left transitive: the base layer ships its
 # own musl and apk keeps it unless asked, so an unnamed musl floats with
-# the base image instead of the floor set.
+# the base image instead of the floor set. The base-package floors
+# (musl-utils, busybox set, zlib) match the root runtime image (#12080).
 RUN apk add --no-cache "libstdc++>=14.2.0-r4" "libgcc>=14.2.0-r4" "musl>=1.2.5-r12" \
-        "libssl3>=3.3.7-r2" "libcrypto3>=3.3.7-r2" "zlib>=1.3.2-r1" \
+        "musl-utils>=1.2.5-r12" \
+        "libssl3>=3.3.7-r2" "libcrypto3>=3.3.7-r2" "zlib>=1.4-r0" \
+        "busybox>=1.37.0-r15" "busybox-binsh>=1.37.0-r15" "ssl_client>=1.37.0-r15" \
     && mkdir -p /opt/whisper/bin /opt/whisper/models /data
 ARG EXPECT_ENGINE_VERSION
 COPY --from=whisper /out/whisper-cli /opt/whisper/bin/whisper-cli
