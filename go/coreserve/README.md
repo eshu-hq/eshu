@@ -371,7 +371,8 @@ nor the PR):
    (`v0.0.0-20261207181353-887822079957`), supplying all exported mounts,
    builders, readers, `ScopedTokenDeps.HTTPClient`, degraded nil-keyring
    startup (#12273), strict JSON decoding (#12278), multi-cloud DNS record
-   serving (#12224), enriched cloud/IaC resource listing (#12269), the
+   serving (#12224), enriched cloud/IaC resource listing (#12269),
+   advisory-evidence detail projection (#12331), the
    297-column probe shape table for `CodeFlowReadGrants` and
    `CodeContentReadGrants` (#12261), and 475 migration ledger rows (+4 over
    `v0.9.7`: `447`–`450`, replacing `db6deb4e5fa1`), so it builds in a plain
