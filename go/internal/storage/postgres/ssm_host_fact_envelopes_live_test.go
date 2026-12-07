@@ -4,11 +4,16 @@
 package postgres_test
 
 import (
+	"context"
+	"database/sql"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 const (
@@ -19,13 +24,44 @@ const (
 	ssmHostLiveInstanceB  = "i-0fedcba9876543210"
 )
 
+// ssmHostProofAdminEnv resolves the disposable-database admin DSN the same
+// way the other disposable_storage group proofs do: ESHU_POSTGRES_DSN first,
+// then the supply-chain runtime-index pair the scheduled disposable_storage
+// step provides.
+func ssmHostProofAdminEnv() (adminDSN, optIn string) {
+	if dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN")); dsn != "" {
+		return dsn, os.Getenv("ESHU_POSTGRES_DISPOSABLE")
+	}
+	return strings.TrimSpace(os.Getenv("ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DSN")),
+		os.Getenv("ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DISPOSABLE")
+}
+
+// openSSMHostProofDB builds a fresh disposable database through the
+// production bootstrap and seeds the SSM host scope shape the reader proves.
+func openSSMHostProofDB(t *testing.T) (context.Context, *sql.DB) {
+	t.Helper()
+
+	adminDSN, optIn := ssmHostProofAdminEnv()
+	if adminDSN == "" {
+		t.Skip("needs ESHU_POSTGRES_DSN or ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DSN")
+	}
+	// Clones the process template instead of bootstrapping again.
+	template := postgresproof.OpenBootstrapTemplate(t, adminDSN, optIn, 5*time.Minute,
+		postgresproof.FlavourPublicBootstrap,
+		func(ctx context.Context, database *sql.DB) error {
+			return postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: database})
+		})
+	ctx, db := postgresproof.OpenBootstrapTemplateClone(t, adminDSN, optIn, 5*time.Minute, template)
+	return ctx, db
+}
+
 // TestListSSMHostFactEnvelopesReturnsActiveInstanceRowsLive proves the
 // cross-scope SSM host reader against real Postgres: platform and
 // application facts for the requested instances come back as envelopes, rows
 // for other instances, superseded generations, and tombstones do not, and a
 // limit that cuts the set reports truncated.
 func TestListSSMHostFactEnvelopesReturnsActiveInstanceRowsLive(t *testing.T) {
-	ctx, db := openReplaceSetLiveDB(t)
+	ctx, db := openSSMHostProofDB(t)
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO ingestion_scopes (

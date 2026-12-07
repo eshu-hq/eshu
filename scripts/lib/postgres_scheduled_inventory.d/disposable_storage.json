@@ -62,5 +62,12 @@
       "TestScopeMayHoldWorkloadCandidatesDifferentialLive",
       "TestScopeMayHoldWorkloadCandidatesLive"
     ]
+  },
+  "go/internal/storage/postgres/ssm_host_fact_envelopes_live_test.go": {
+    "group": "disposable_storage",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestListSSMHostFactEnvelopesReturnsActiveInstanceRowsLive"
+    ]
   }
 }

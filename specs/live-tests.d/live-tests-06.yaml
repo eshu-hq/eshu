@@ -340,11 +340,6 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/ssm_host_fact_envelopes_live_test.go
-    tag: ~
-    class: dedicated_ci
-    reason: "reducer-contention 1/1 named Go test pass with -race (8.37s elapsed) on disposable PostgreSQL 18, verified during the lane"
-    runner: reducer-contention
   - file: go/internal/storage/postgres/reducer_queue_batch_claim_deadlock_12143_live_test.go
     tag: ~
     class: verified_scheduled

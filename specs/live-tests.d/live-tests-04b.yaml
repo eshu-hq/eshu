@@ -22,6 +22,11 @@ tests:
     class: verified_scheduled
     reason: "#8833 ruling-3 migration proof in the postgres-scheduled runner's disposable_storage group; disposable template0 database"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/ssm_host_fact_envelopes_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12310 SSM host reader proof in the postgres-scheduled runner's disposable_storage group; instance-keyed envelope read returns only active-generation rows with exact truncation; disposable template0 database, 6.6s process wall"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/content_file_secret_lines_writebench_live_test.go
     tag: ~
     class: scheduled
