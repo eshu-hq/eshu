@@ -109,8 +109,10 @@ func queryRepositoryDependencyCount(
 	if readModelSummary != nil && readModelSummary.Available {
 		return readModelSummary.DependencyCount, nil
 	}
+	// The type alternation is the #10826 single source, so the fallback agrees
+	// with the read-model count byte-for-byte.
 	return queryRepositoryContextCount(ctx, reader, params, "dependency_count", `
-			MATCH (r:Repository {id: $repo_id})-[rel:DEPENDS_ON|USES_MODULE|DEPLOYS_FROM|DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR|READS_CONFIG_FROM|RUNS_ON|CORRELATES_DEPLOYABLE_UNIT]->(dep:Repository)
+			MATCH (r:Repository {id: $repo_id})-[rel:`+repository.RepositoryDependencyRelationshipCypherAlternation()+`]->(dep:Repository)
 			RETURN count(DISTINCT dep) AS count
 		`, fallback)
 }

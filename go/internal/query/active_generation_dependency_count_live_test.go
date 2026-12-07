@@ -4,7 +4,7 @@
 package query
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10824 disposable PostgreSQL proof that the repository dependency count joins the active relationship generation: rows in a superseded, pending, or deleted generation do not count, a non-dependency relationship type does not count, the count is the distinct union of active generations across scopes and a per-scope mutant is caught, and EXPLAIN (ANALYZE, BUFFERS) over 210,000 populated resolved rows must stay index-led on resolved_relationships; disposable bootstrapped database per test
+//eshu:readiness:reason #10826 disposable PostgreSQL proof that the repository dependency count joins the active relationship generation over all eight dependency types: rows in a superseded, pending, or deleted generation do not count, a non-dependency relationship type outside the eight does not count while CORRELATES_DEPLOYABLE_UNIT does, the count is the distinct union of active generations across scopes and a per-scope mutant is caught, and EXPLAIN (ANALYZE, BUFFERS) over 210,000 populated resolved rows must stay index-led on resolved_relationships; disposable bootstrapped database per test
 //eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
 
 import (
@@ -89,9 +89,12 @@ func TestRepositoryDependencyCountActiveGenerationLive(t *testing.T) {
 	for i, target := range []string{"dep-1", "dep-2", "dep-6"} {
 		f.resolved("a-new-"+string(rune('0'+i)), "gen-a-new", "repo-a", target, "DEPENDS_ON")
 	}
-	// A non-dependency type in the active generation stays out of the count.
+	// CORRELATES_DEPLOYABLE_UNIT in the active generation counts (#10826: it
+	// is the eighth dependency type, agreeing with the graph fallback).
 	f.resolved("a-new-ctx", "gen-a-new", "repo-a", "dep-7", "CORRELATES_DEPLOYABLE_UNIT")
-	if got, want := f.count("repo-a"), 3; got != want {
+	// A relationship type outside the eight stays out of the count.
+	f.resolved("a-new-other", "gen-a-new", "repo-a", "dep-8", "CALLS")
+	if got, want := f.count("repo-a"), 4; got != want {
 		t.Fatalf("repo-a dependency count = %d, want %d (only the active generation, dependency types)", got, want)
 	}
 

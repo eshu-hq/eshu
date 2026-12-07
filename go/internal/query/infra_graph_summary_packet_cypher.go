@@ -3,6 +3,10 @@
 
 package query
 
+import (
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract/repository"
+)
+
 // graphSummaryRelationshipCounts is the fixed, bounded set of code relationship
 // types counted for a repo. Each is counted with its own single-type query
 // rather than chained aggregation, mirroring the per-label portability rule in
@@ -40,7 +44,9 @@ RETURN count(DISTINCT w) AS count`},
 MATCH (w)<-[:INSTANCE_OF]-(i:WorkloadInstance)
 MATCH (i)-[:RUNS_ON]->(p:Platform)
 RETURN count(DISTINCT p) AS count`},
-	{"dependency_count", `MATCH (r:Repository {id: $repo_id})-[rel:DEPENDS_ON|USES_MODULE|DEPLOYS_FROM|DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR|READS_CONFIG_FROM|RUNS_ON|CORRELATES_DEPLOYABLE_UNIT]->(dep:Repository)
+	// The type alternation is the #10826 single source, so this summary agrees
+	// with the read-model count byte-for-byte.
+	{"dependency_count", `MATCH (r:Repository {id: $repo_id})-[rel:` + repository.RepositoryDependencyRelationshipCypherAlternation() + `]->(dep:Repository)
 RETURN count(DISTINCT dep) AS count`},
 }
 
