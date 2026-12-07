@@ -212,6 +212,15 @@ builders:
             - template: MATCH (:CloudResource)-[rel:AWS_lambda_function_uses_image|RUNS_IMAGE]->(:ContainerImage) WHERE rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source DELETE rel
           source_sha256: 6fd590d79b71d9b28ad4c012f9c945a5ae1e68df24d772d86c3c150b2b7d7cd7
           exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit tests, not the corpus replay
+    - file: internal/storage/cypher/cloud/aws/logs/unified_writer.go
+      builders:
+        - symbol: (*UnifiedLogsToWriter).RetractUnifiedLogsToEdges
+          count: 1
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - template: MATCH (:CloudResource)-[rel:LOGS_TO]->(:CloudResource) WHERE rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source DELETE rel
+          source_sha256: 02a831e14e071c7829283e54b28e8eb942231cfa8b791446cf3af567cb039cfd
+          exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit tests, not the corpus replay
     - file: internal/storage/cypher/cloud/aws/rds/posture_node_writer.go
       builders:
         - symbol: (*RDSPostureNodeWriter).RetractRDSPostureNodes
@@ -273,6 +282,15 @@ builders:
           variants:
             - {}
           source_sha256: 97b6ee5c33bfa327382b4f973c5a32912b2ad044e3f8e7514e54c284b198997b
+          exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit tests, not the corpus replay
+    - file: internal/storage/cypher/cloud/aws/security/lateral/reachability_writer.go
+      builders:
+        - symbol: (*VPCLateralReachabilityWriter).RetractVPCLateralReachabilityEdges
+          count: 1
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - template: MATCH (:CloudResource)-[rel:CAN_REACH_LATERALLY]->(:CloudResource) WHERE rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source DELETE rel
+          source_sha256: e372eb48dd9a9d33b9f8d4159d36448c8c789c059ab7d5c31be9792358937ece
           exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit tests, not the corpus replay
     - file: internal/storage/cypher/cloud/aws/ssm/host_retract.go
       builders:

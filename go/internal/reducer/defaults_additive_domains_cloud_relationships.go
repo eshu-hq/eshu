@@ -109,6 +109,7 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 		s3LogsTo.Handler = s3logsto.S3LogsToMaterializationHandler{
 			FactLoader:           handlers.FactLoader,
 			EdgeWriter:           handlers.S3LogsToEdgeWriter,
+			UnifiedWriter:        handlers.UnifiedLogsToWriter,
 			ReadinessLookup:      handlers.ReadinessLookup,
 			PriorGenerationCheck: handlers.PriorGenerationCheck,
 			Tracer:               handlers.Tracer,

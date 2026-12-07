@@ -58,6 +58,15 @@ func collectorRuntimeStatusToMap(row collector.RuntimeStatus) map[string]any {
 			"acknowledged_at":   nullableRFC3339(row.AcknowledgedFailure.AcknowledgedAt),
 		}
 	}
+	if len(row.DeniedServices) > 0 {
+		result["denied_services"] = row.DeniedServices
+	}
+	if len(row.SkippedServices) > 0 {
+		result["skipped_services"] = row.SkippedServices
+	}
+	if row.WarningCount > 0 {
+		result["warning_count"] = row.WarningCount
+	}
 	return result
 }
 

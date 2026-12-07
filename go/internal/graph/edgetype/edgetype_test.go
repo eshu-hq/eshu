@@ -25,6 +25,7 @@ func TestEdgeTypeStringParity(t *testing.T) {
 		CanEscalateTo:                      "CAN_ESCALATE_TO",
 		CanPerform:                         "CAN_PERFORM",
 		CanPerformBroad:                    "CAN_PERFORM_BROAD",
+		CanReachLaterally:                  "CAN_REACH_LATERALLY",
 		Contains:                           "CONTAINS",
 		CorrelatesDeployableUnit:           "CORRELATES_DEPLOYABLE_UNIT",
 		DeclaresCodeowner:                  "DECLARES_CODEOWNER",

@@ -37,6 +37,10 @@ Cypher edge writer lives under `internal/storage/cypher`.
 - `S3LogsToNodesNotReadyFailureClass` — `internal/storage/postgres`'s
   readiness claim gate -- a storage contract literal, not just a Go
   identifier -- called directly, no root compat alias
+- `UnifiedLogsToWriter`, `ExtractUnifiedLogsToEdgeRows`,
+  `UnifiedLogsToEvidenceSource` — Phase 2 metadata-only forensic `LOGS_TO`
+  projection across ELBv2 access logs, WAFv2 logs, VPC Flow Logs, CloudTrail,
+  and Cloudflare Logpush under `"reducer/unified-logs-to"` (`S3LogsToMaterializationHandler.UnifiedWriter`)
 
 See `doc.go` for the godoc-rendered contract.
 

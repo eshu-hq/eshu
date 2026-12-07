@@ -21,6 +21,7 @@
 //
 // The exported surface is [MaterializationDomainDefinition],
 // [S3LogsToEdgeWriter], [S3LogsToMaterializationHandler],
-// [ExtractS3LogsToEdgeRows], and [S3LogsToNodesNotReadyFailureClass]. This
-// package never imports internal/reducer.
+// [ExtractS3LogsToEdgeRows], [S3LogsToNodesNotReadyFailureClass],
+// [UnifiedLogsToWriter], [ExtractUnifiedLogsToEdgeRows], and
+// [UnifiedLogsToEvidenceSource]. This package never imports internal/reducer.
 package s3logsto

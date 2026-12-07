@@ -974,6 +974,7 @@
       "capability": "answer_narration.status",
       "answering_stores": [
         "status_fixed",
+        "fact_records_collector",
         "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
         "read_table:collector_evidence_summary",
@@ -4948,7 +4949,8 @@
       "answering_stores": [
         "read_table:scope_generations",
         "read_table:fact_work_items",
-        "read_table:ingestion_scopes"
+        "read_table:ingestion_scopes",
+        "fact_records_collector"
       ],
       "display_name": "Freshness Generation Lifecycle",
       "maturity": "general_availability",
@@ -5172,6 +5174,7 @@
     {
       "capability": "hosted_governance.status",
       "answering_stores": [
+        "fact_records_collector",
         "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
         "read_table:collector_evidence_summary",
@@ -6071,6 +6074,7 @@
     {
       "capability": "operations.collector_readiness_status",
       "answering_stores": [
+        "fact_records_collector",
         "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
         "read_table:collector_evidence_summary",
@@ -6158,6 +6162,7 @@
     {
       "capability": "operations.collector_status",
       "answering_stores": [
+        "fact_records_collector",
         "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
         "read_table:collector_evidence_summary",
@@ -6245,6 +6250,7 @@
     {
       "capability": "operations.evidence_bundle_live",
       "answering_stores": [
+        "fact_records_collector",
         "graph",
         "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
@@ -6333,6 +6339,7 @@
     {
       "capability": "operations.freshness_causality_status",
       "answering_stores": [
+        "fact_records_collector",
         "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
         "read_table:collector_generation_dead_letters",
@@ -6419,6 +6426,7 @@
     {
       "capability": "operations.hosted_readiness_status",
       "answering_stores": [
+        "fact_records_collector",
         "graph",
         "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
@@ -6595,6 +6603,7 @@
     {
       "capability": "operations.ingester_status",
       "answering_stores": [
+        "fact_records_collector",
         "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
         "read_table:collector_generation_dead_letters",
@@ -6681,6 +6690,7 @@
     {
       "capability": "operations.operator_control_plane_status",
       "answering_stores": [
+        "fact_records_collector",
         "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
         "read_table:collector_evidence_summary",
@@ -6856,6 +6866,7 @@
     {
       "capability": "operations.status",
       "answering_stores": [
+        "fact_records_collector",
         "read_table:aws_freshness_triggers",
         "read_table:aws_scan_status",
         "read_table:collector_evidence_summary",

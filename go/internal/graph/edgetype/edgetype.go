@@ -73,6 +73,10 @@ const (
 	// :IAMWildcardScope node representing a wildcard, admin, service-full,
 	// resource-wildcard, or negated-selector permission (#12305).
 	CanPerformBroad EdgeType = "CAN_PERFORM_BROAD"
+	// CanReachLaterally is the "CAN_REACH_LATERALLY" graph relationship type
+	// projected from evaluated VPC/peering/Transit Gateway/endpoint security
+	// group reachability.
+	CanReachLaterally EdgeType = "CAN_REACH_LATERALLY"
 	// Contains is the "CONTAINS" graph relationship type.
 	Contains EdgeType = "CONTAINS"
 	// CorrelatesDeployableUnit is the "CORRELATES_DEPLOYABLE_UNIT" graph relationship type.
@@ -324,7 +328,7 @@ const (
 var registered = []EdgeType{
 	AffectedBy, AWSLambdaFunctionUsesImage,
 	Aliases, AllowsEgress, AllowsIngress, AppliedAs, AppliedFromModule, AtlantisDependsOn, BuiltFrom, Calls,
-	CanAssume, CanEscalateTo, CanPerform, CanPerformBroad, Contains,
+	CanAssume, CanEscalateTo, CanPerform, CanPerformBroad, CanReachLaterally, Contains,
 	CorrelatesDeployableUnit, DeclaresCodeowner, DeclaresDependency, DeclaresRuntime, Defines, DefinesJob, DependsOn,
 	DependsOnPackage, DeploymentSource, DeploysFrom, DerivedFrom, DiscoversConfigIn,
 	Documents, EvidencesRepositoryRelationship, Executes, ExecutesShell,

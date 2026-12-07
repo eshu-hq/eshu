@@ -23,6 +23,7 @@ var retractableGraphEdgeTypes = []edgetype.EdgeType{
 	edgetype.CanEscalateTo,
 	edgetype.CanPerform,
 	edgetype.CanPerformBroad,
+	edgetype.CanReachLaterally,
 	edgetype.Contains,
 	edgetype.CorrelatesDeployableUnit,
 	edgetype.DefinesJob,

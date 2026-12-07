@@ -668,6 +668,7 @@ coverage:
   - {surface: retractable_edge:ALLOWS_INGRESS, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go, proof_gate: replay-tier}
   - {surface: retractable_edge:ALLOWS_EGRESS, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go, proof_gate: replay-tier}
   - {surface: retractable_edge:TO, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:CAN_REACH_LATERALLY, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/aws/security/lateral/writer_live_test.go, proof_gate: live-backend-tests}
   # IAM privilege edges (C-14 #4367 retract-depth backfill, issue #5152 class):
   # IAMCanAssumeEdgeWriter, IAMEscalationEdgeWriter, and IAMCanPerformEdgeWriter
   # each dispatched their single retract DELETE through the shared dispatch()

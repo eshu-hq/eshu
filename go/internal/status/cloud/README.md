@@ -26,7 +26,9 @@ itself has no knowledge of `collector`.
 ## Exported surface
 
 - `AWSScanStatus` — one AWS collector tuple status row
-  `(collector_instance_id, account_id, region, service_kind)`
+  `(collector_instance_id, account_id, region, service_kind)` with optional
+  generation scope metadata (`ScopeID`, `GenerationID`) and aggregated
+  `aws_warning` rollups (`DeniedServices`, `SkippedServices`, `FactWarningCount`)
 - `CloneAWSScanStatuses` — defensive copy of a scan-status slice
 - `RenderAWSScanLines` — plain-text operator lines for scan rows
 - `AWSScanJSON`, `AWSScansJSON` — the scan-row wire shape and its projection

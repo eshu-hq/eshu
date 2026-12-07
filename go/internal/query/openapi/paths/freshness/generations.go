@@ -88,7 +88,10 @@ const Generations = `
                               }
                             },
                             "required": ["failure_class"]
-                          }
+                          },
+                          "denied_services": {"type": "array", "items": {"type": "string"}, "description": "Sorted deduplicated AWS services that emitted permission_denied or access_denied aws_warning facts for this generation."},
+                          "skipped_services": {"type": "array", "items": {"type": "string"}, "description": "Sorted deduplicated AWS services that emitted service_skipped aws_warning facts for this generation."},
+                          "warning_count": {"type": "integer", "description": "Count of active aws_warning facts observed for this generation."}
                         },
                         "required": ["scope_id", "generation_id", "scope_kind", "source_system", "collector_kind", "is_active", "trigger_kind", "status", "queue_status"]
                       }

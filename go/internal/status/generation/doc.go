@@ -23,8 +23,8 @@
 // broad scan.
 //
 // LifecycleRecord is one scope-generation lifecycle row joined with its
-// scope identity, current-active-generation pointer, and the per-generation
-// QueueStatus and LatestFailure. LifecyclePage is one bounded, ordered
+// scope identity, current-active-generation pointer, per-generation
+// QueueStatus, LatestFailure, and aggregated aws_warning counts/services. LifecyclePage is one bounded, ordered
 // drilldown page; Truncated is true when more rows matched the filter than
 // the requested Limit. LifecycleTimestamp formats a database timestamp as
 // RFC3339 UTC, or empty for a zero value, and is the shared timestamp shape

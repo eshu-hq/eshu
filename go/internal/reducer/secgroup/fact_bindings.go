@@ -10,5 +10,5 @@ import "github.com/eshu-hq/eshu/go/internal/facts/contract"
 var AWSHandleBinding = contract.Bind(contract.Binding{
 	ID: "secgroup/secgroup_handle", FamilyID: "aws",
 	ReducerDir: "go/internal/reducer/secgroup", Symbol: "Handle",
-	Kinds: []string{"aws_resource", "aws_security_group_rule"},
+	Kinds: []string{"aws_relationship", "aws_resource", "aws_security_group_rule"},
 })

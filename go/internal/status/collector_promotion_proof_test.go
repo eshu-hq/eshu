@@ -372,3 +372,54 @@ func TestDefaultCollectorCatalogCoversEveryCollectorKind(t *testing.T) {
 		}
 	}
 }
+
+func TestCollectorPromotionProofsMarksDeniedAWSServicesAsPartialNeverImplemented(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 16, 12, 0, 0, 0, time.UTC)
+	report := status.BuildReport(status.RawSnapshot{
+		AsOf: now,
+		Coordinator: &status.CoordinatorSnapshot{
+			CollectorInstances: []collector.InstanceSummary{
+				{InstanceID: "collector-aws", CollectorKind: "aws", Mode: "claim", Enabled: true, ClaimsEnabled: true, LastObservedAt: now.Add(-2 * time.Minute), UpdatedAt: now.Add(-2 * time.Minute)},
+			},
+		},
+		AWSCloudScans: []cloud.AWSScanStatus{{
+			CollectorInstanceID: "collector-aws",
+			AccountID:           "123456789012",
+			Region:              "us-east-1",
+			ServiceKind:         "ecr",
+			ScopeID:             "aws:123456789012:us-east-1:aws",
+			GenerationID:        "gen-1",
+			Status:              "succeeded",
+			CommitStatus:        "committed",
+			WarningCount:        3,
+			DeniedServices:      []string{"ec2", "iam"},
+			SkippedServices:     []string{"eks"},
+			LastObservedAt:      now.Add(-2 * time.Minute),
+			UpdatedAt:           now.Add(-2 * time.Minute),
+		}},
+		CollectorFactEvidence: []collector.FactEvidence{
+			{InstanceID: "collector-aws", CollectorKind: "aws", EvidenceSource: "reducer_facts", ObservationCount: 10, LastObservedAt: now.Add(-2 * time.Minute), UpdatedAt: now.Add(-2 * time.Minute)},
+		},
+	}, status.Options{})
+
+	proofs := collector.PromotionProofs(report.CollectorEvidence(), collector.PromotionOptions{
+		Catalog:    []collector.CatalogEntry{{CollectorKind: "aws", DisplayName: "AWS Cloud", ClaimDriven: true, SourceScope: "account"}},
+		AsOf:       now,
+		StaleAfter: 24 * time.Hour,
+	})
+	aws := findPromotionProof(t, proofs, "aws")
+	if aws.PromotionState != collector.PromotionPartial {
+		t.Fatalf("PromotionState = %q, want partial", aws.PromotionState)
+	}
+	if aws.Health != "partial" {
+		t.Fatalf("Health = %q, want partial", aws.Health)
+	}
+	if aws.WarningCount != 3 || !reflect.DeepEqual(aws.DeniedServices, []string{"ec2", "iam"}) || !reflect.DeepEqual(aws.SkippedServices, []string{"eks"}) {
+		t.Fatalf("warnings mismatch: %+v", aws)
+	}
+	if len(aws.Blockers) == 0 || !strings.Contains(aws.Blockers[0], "ec2") || !strings.Contains(aws.Blockers[0], "iam") {
+		t.Fatalf("Blockers = %v, want denied services named", aws.Blockers)
+	}
+}

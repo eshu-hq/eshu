@@ -28,6 +28,7 @@ func lifecycleRow(
 		total, outstanding, inflight, retrying, succeeded, failed, deadLetter,
 		failureClass, failureMessage, failureWorkItemStatus, failureObserved,
 		"",
+		"",
 	}
 }
 
@@ -277,5 +278,42 @@ func TestListGenerationLifecycleRequiresQueryer(t *testing.T) {
 	var store StatusStore
 	if _, err := store.ListGenerationLifecycle(context.Background(), generation.LifecycleFilter{}); err == nil {
 		t.Fatal("expected error for nil queryer")
+	}
+}
+
+func TestListGenerationLifecycleAggregatesAWSWarnings(t *testing.T) {
+	t.Parallel()
+
+	observed := time.Date(2026, 6, 9, 12, 0, 0, 0, time.UTC)
+	row := lifecycleRow(
+		"aws:123456789012:us-east-1:aws", "gen-partial", "account", "aws", "aws", "gen-partial",
+		true, "scheduled", "", "completed",
+		observed, observed, observed, nil,
+		2, 0, 0, 0, 2, 0, 0,
+		"", "", "", nil,
+	)
+	warningsJSON := `[{"fact_kind":"aws_warning","warning_kind":"permission_denied","error_class":"access_denied","service_kind":"iam"},{"fact_kind":"aws_warning","warning_kind":"permission_denied","error_class":"permission_denied","service_kind":"ec2"},{"fact_kind":"aws_warning","warning_kind":"service_skipped","error_class":"unsupported","service_kind":"eks"},{"fact_kind":"aws_warning","warning_kind":"permission_denied","error_class":"access_denied","service_kind":"ec2"}]`
+	row[len(row)-2] = warningsJSON
+
+	queryer := &fakeQueryer{responses: []fakeRows{{rows: [][]any{row}}}}
+	page, err := NewStatusStore(queryer).ListGenerationLifecycle(context.Background(), generation.LifecycleFilter{
+		ScopeID: "aws:123456789012:us-east-1:aws",
+		Limit:   50,
+	})
+	if err != nil {
+		t.Fatalf("ListGenerationLifecycle() error = %v", err)
+	}
+	if len(page.Records) != 1 {
+		t.Fatalf("records = %d, want 1", len(page.Records))
+	}
+	rec := page.Records[0]
+	if rec.WarningCount != 4 {
+		t.Fatalf("WarningCount = %d, want 4", rec.WarningCount)
+	}
+	if got, want := strings.Join(rec.DeniedServices, ","), "ec2,iam"; got != want {
+		t.Fatalf("DeniedServices = %v, want [ec2 iam]", rec.DeniedServices)
+	}
+	if got, want := strings.Join(rec.SkippedServices, ","), "eks"; got != want {
+		t.Fatalf("SkippedServices = %v, want [eks]", rec.SkippedServices)
 	}
 }

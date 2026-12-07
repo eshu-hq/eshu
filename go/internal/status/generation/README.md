@@ -31,7 +31,8 @@ nor a sibling leaf.
 - `LifecycleFilter` — bounds a drilldown to scope/repository/collector/
   source-system/generation/status, with `Normalize` and `HasScopeSelector`
 - `LifecycleRecord`, `QueueStatus`, `LatestFailure` — one drilldown row, its
-  per-generation queue rollup, and its most recent failure
+  per-generation queue rollup, its most recent failure, and any active
+  `aws_warning` summary (`DeniedServices`, `SkippedServices`, `WarningCount`)
 - `LifecyclePage` — one bounded, ordered drilldown page
 - `LifecycleTimestamp` — RFC3339 UTC formatting shared with the drilldown
   contract

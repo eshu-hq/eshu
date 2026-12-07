@@ -15,4 +15,6 @@ reducer_bindings:
     - internetexposure/internetexposure_handle_aws
     - obscoverage/obscoverage_coverage_materialization_handler
     - reducer/reducer_handle_aws
+    - s3logsto/s3logsto_handle_aws
+    - secgroup/secgroup_handle
 declaration: go/internal/facts/cloud/aws.go:130

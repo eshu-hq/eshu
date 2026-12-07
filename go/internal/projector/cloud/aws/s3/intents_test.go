@@ -190,6 +190,70 @@ func TestBuildLogsToMaterializationReducerIntent(t *testing.T) {
 			t.Fatalf("returned (%#v, %t), want zero intent and false", got, ok)
 		}
 	})
+
+	t.Run("falls back to unified forensic log sources when s3_bucket_posture has no logging target", func(t *testing.T) {
+		t.Parallel()
+		alb := facts.Envelope{
+			FactID:        "fact-alb-logs",
+			FactKind:      cloud.AWSResourceFactKind,
+			SchemaVersion: cloud.AWSResourceSchemaVersion,
+			SourceRef:     facts.Ref{SourceSystem: "aws"},
+			Payload: map[string]any{
+				"account_id":    "111111111111",
+				"region":        "us-east-1",
+				"resource_type": "aws_elbv2_load_balancer",
+				"resource_id":   "arn:aws:elasticloadbalancing:us-east-1:111111111111:loadbalancer/app/prod/111",
+				"attributes": map[string]any{
+					"type":                   "application",
+					"access_logs_s3_enabled": true,
+					"access_logs_s3_bucket":  "central-logs",
+				},
+			},
+		}
+		lookup := projectorintent.NewFactLookup([]facts.Envelope{
+			postureEnvelope("fact-disabled", ""),
+			alb,
+		})
+		got, ok := BuildLogsToMaterializationReducerIntent(testScopeID, testGenerationID, lookup)
+		if !ok {
+			t.Fatal("ok = false, want true when unified ALB access logs exist")
+		}
+		if got.Domain != reducer.DomainS3LogsToMaterialization || got.EntityKey != "aws_resource_materialization:"+testScopeID || got.FactID != "fact-alb-logs" {
+			t.Fatalf("unexpected fallback intent: %#v", got)
+		}
+	})
+
+	t.Run("keeps primary trigger priority on s3_bucket_posture", func(t *testing.T) {
+		t.Parallel()
+		alb := facts.Envelope{
+			FactID:        "fact-alb-logs",
+			FactKind:      cloud.AWSResourceFactKind,
+			SchemaVersion: cloud.AWSResourceSchemaVersion,
+			SourceRef:     facts.Ref{SourceSystem: "aws"},
+			Payload: map[string]any{
+				"account_id":    "111111111111",
+				"region":        "us-east-1",
+				"resource_type": "aws_elbv2_load_balancer",
+				"resource_id":   "arn:aws:elasticloadbalancing:us-east-1:111111111111:loadbalancer/app/prod/111",
+				"attributes": map[string]any{
+					"type":                   "application",
+					"access_logs_s3_enabled": true,
+					"access_logs_s3_bucket":  "central-logs",
+				},
+			},
+		}
+		lookup := projectorintent.NewFactLookup([]facts.Envelope{
+			alb,
+			postureEnvelope("fact-posture-logging", "central-logs"),
+		})
+		got, ok := BuildLogsToMaterializationReducerIntent(testScopeID, testGenerationID, lookup)
+		if !ok {
+			t.Fatal("ok = false, want true")
+		}
+		if got.FactID != "fact-posture-logging" || got.Reason != "s3 bucket access logging observed" {
+			t.Fatalf("expected primary S3BucketPosture trigger priority, got %#v", got)
+		}
+	})
 }
 
 // TestDecodeS3BucketPosture proves the local decode helper both round-trips a

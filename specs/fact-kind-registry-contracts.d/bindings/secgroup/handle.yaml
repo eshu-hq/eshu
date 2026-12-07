@@ -4,6 +4,7 @@ family_id: aws
 reducer_dir: go/internal/reducer/secgroup
 symbol: Handle
 kinds:
+    - aws_relationship
     - aws_resource
     - aws_security_group_rule
 declaration: go/internal/reducer/secgroup/fact_bindings.go:10

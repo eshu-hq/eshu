@@ -121,6 +121,9 @@ type PromotionProof struct {
 	// instance (#12218). They are non-blocking historical metadata and never
 	// override an active family's PromotionState.
 	RetiredDisabledInstances []RetiredInstance
+	DeniedServices           []string
+	SkippedServices          []string
+	WarningCount             int
 	// LastObservedAt is the newest observation timestamp across evidence.
 	LastObservedAt time.Time
 	// UpdatedAt is the newest update timestamp across evidence.
@@ -302,6 +305,9 @@ func promotionProofForInstance(
 		LastFailureAt:        row.LastFailureAt,
 		AcknowledgedFailure:  row.AcknowledgedFailure,
 		TelemetryHandles:     telemetryHandles(entry),
+		DeniedServices:       slices.Clone(row.DeniedServices),
+		SkippedServices:      slices.Clone(row.SkippedServices),
+		WarningCount:         row.WarningCount,
 		LastObservedAt:       row.LastObservedAt,
 		UpdatedAt:            row.UpdatedAt,
 	}
@@ -338,7 +344,7 @@ func derivePromotionState(
 		// like old evidence, so the operator is told to re-run the collector.
 		return PromotionStale, []string{staleSourceBlocker}
 	case row.Health == "partial":
-		return PromotionPartial, []string{"runtime health partial: some work did not complete"}
+		return PromotionPartial, []string{partialHealthBlocker(row)}
 	case isGated(entry, row, claimState):
 		return PromotionGated, []string{gatedBlocker(row)}
 	}

@@ -41,6 +41,7 @@ CloudResource join index or node uid (`cloudjoin`), quarantine
 | `ExtractSecurityGroupReachability` | no cross-package caller today; also the shared extractor `SecurityGroupRuleMaterializationHandler` calls for rule-node projection |
 | `SecurityGroupReachabilityEvidenceSource` | `cmd/reducer` (wires `ProjectedSourceEdgeBackfiller`) and `internal/reducer`'s own backfill-reader test call it directly -- no root compat forwarder |
 | `SecurityGroupReachabilityNodesNotReadyFailureClass` | `internal/storage/postgres`' readiness claim gate -- a storage contract literal, not just a Go identifier -- called directly, no root compat alias |
+| `VPCLateralReachabilityWriter` / `VPCLateralReachabilityResult` / `ExtractVPCLateralReachabilityRows` / `VPCLateralReachabilityEvidenceSource` | Phase 2 lateral VPC reachability (`CAN_REACH_LATERALLY` under `"reducer/vpc-lateral-reachability"`); wired on `SecurityGroupReachabilityMaterializationHandler.LateralWriter` |
 
 See `doc.go` for the godoc-rendered contract.
 

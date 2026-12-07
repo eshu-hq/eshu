@@ -62,6 +62,8 @@ func awsCloudScanStatusRow(observedAt time.Time) []any {
 		"123456789012",
 		"us-east-1",
 		"ecr",
+		"",
+		"",
 		"partial",
 		"committed",
 		"budget_exhausted",
@@ -79,5 +81,46 @@ func awsCloudScanStatusRow(observedAt time.Time) []any {
 		nil,
 		nil,
 		observedAt,
+		"[]",
+	}
+}
+
+func TestReadAWSCloudScanStatusesAggregatesAWSWarningsFromFactRecords(t *testing.T) {
+	t.Parallel()
+
+	observedAt := time.Date(2026, 5, 13, 9, 30, 0, 0, time.UTC)
+	row := awsCloudScanStatusRow(observedAt)
+	row[4] = "succeeded"
+	row[6] = ""
+	row[7] = ""
+	row[10] = int64(0)
+	warningsJSON := `[{"fact_kind":"aws_warning","warning_kind":"permission_denied","error_class":"access_denied","service_kind":"iam"},{"fact_kind":"aws_warning","warning_kind":"permission_denied","error_class":"permission_denied","service_kind":"ec2"},{"fact_kind":"aws_warning","warning_kind":"service_skipped","error_class":"unsupported","service_kind":"eks"}]`
+	row = append([]any{row[0], row[1], row[2], row[3]}, "aws:123456789012:us-east-1:aws", "gen-1")
+	_ = row
+	fullRow := []any{
+		"aws-prod", "123456789012", "us-east-1", "ecr",
+		"aws:123456789012:us-east-1:aws", "gen-1",
+		"succeeded", "committed", "", "",
+		int64(51), int64(0), int64(0), int64(10), int64(4), int64(2),
+		false, false, nil, observedAt, observedAt, observedAt, observedAt,
+		warningsJSON,
+	}
+	queryer := &fakeQueryer{responses: []fakeRows{{rows: [][]any{fullRow}}}}
+	statuses, truncated, err := readAWSCloudScanStatuses(context.Background(), queryer)
+	if err != nil {
+		t.Fatalf("readAWSCloudScanStatuses() error = %v", err)
+	}
+	if truncated || len(statuses) != 1 {
+		t.Fatalf("len=%d truncated=%t, want len=1 truncated=false", len(statuses), truncated)
+	}
+	got := statuses[0]
+	if got.WarningCount != 3 {
+		t.Fatalf("WarningCount = %d, want 3", got.WarningCount)
+	}
+	if strings.Join(got.DeniedServices, ",") != "ec2,iam" {
+		t.Fatalf("DeniedServices = %v, want [ec2 iam]", got.DeniedServices)
+	}
+	if strings.Join(got.SkippedServices, ",") != "eks" {
+		t.Fatalf("SkippedServices = %v, want [eks]", got.SkippedServices)
 	}
 }

@@ -6,63 +6,94 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"slices"
+	"sort"
+	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	statuscloud "github.com/eshu-hq/eshu/go/internal/status/cloud"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scalars"
-
-	"github.com/eshu-hq/eshu/go/internal/status/cloud"
 )
 
 const awsCloudScanStatusQuery = `
 SELECT
-    collector_instance_id,
-    account_id,
-    region,
-    service_kind,
-    status,
-    commit_status,
-    failure_class,
-    failure_message,
-    api_call_count,
-    throttle_count,
-    warning_count,
-    resource_count,
-    relationship_count,
-    tag_observation_count,
-    budget_exhausted,
-    credential_failed,
-    last_started_at,
-    last_observed_at,
-    last_completed_at,
-    last_successful_at,
-    updated_at
+    aws_scan_status.collector_instance_id,
+    aws_scan_status.account_id,
+    aws_scan_status.region,
+    aws_scan_status.service_kind,
+    aws_scan_status.scope_id,
+    aws_scan_status.generation_id,
+    aws_scan_status.status,
+    aws_scan_status.commit_status,
+    aws_scan_status.failure_class,
+    aws_scan_status.failure_message,
+    aws_scan_status.api_call_count,
+    aws_scan_status.throttle_count,
+    aws_scan_status.warning_count,
+    aws_scan_status.resource_count,
+    aws_scan_status.relationship_count,
+    aws_scan_status.tag_observation_count,
+    aws_scan_status.budget_exhausted,
+    aws_scan_status.credential_failed,
+    aws_scan_status.last_started_at,
+    aws_scan_status.last_observed_at,
+    aws_scan_status.last_completed_at,
+    aws_scan_status.last_successful_at,
+    aws_scan_status.updated_at,
+    COALESCE(warnings.aws_warnings_json, '[]') AS aws_warnings_json
 FROM aws_scan_status
-ORDER BY collector_instance_id ASC, account_id ASC, region ASC, service_kind ASC
+LEFT JOIN LATERAL (
+    SELECT
+        COALESCE(
+            json_agg(
+                json_build_object(
+                    'fact_kind', fr.fact_kind,
+                    'warning_kind', COALESCE(fr.payload->>'warning_kind', ''),
+                    'error_class', COALESCE(fr.payload->>'error_class', ''),
+                    'service_kind', COALESCE(fr.payload->>'service_kind', '')
+                )
+            ),
+            '[]'::json
+        )::text AS aws_warnings_json
+    FROM fact_records AS fr
+    WHERE aws_scan_status.scope_id <> ''
+      AND aws_scan_status.generation_id <> ''
+      AND fr.scope_id = aws_scan_status.scope_id
+      AND fr.generation_id = aws_scan_status.generation_id
+      AND fr.fact_kind = 'aws_warning'
+      AND fr.is_tombstone = FALSE
+) AS warnings ON TRUE
+ORDER BY aws_scan_status.collector_instance_id ASC, aws_scan_status.account_id ASC, aws_scan_status.region ASC, aws_scan_status.service_kind ASC
 LIMIT $1
 `
 
 const awsCloudScanStatusLimit = 1000
 
-func readAWSCloudScanStatuses(ctx context.Context, queryer db.Queryer) ([]cloud.AWSScanStatus, bool, error) {
+func readAWSCloudScanStatuses(ctx context.Context, queryer db.Queryer) ([]statuscloud.AWSScanStatus, bool, error) {
 	rows, err := queryer.QueryContext(ctx, awsCloudScanStatusQuery, awsCloudScanStatusLimit+1)
 	if err != nil {
 		return nil, false, fmt.Errorf("list AWS cloud scan statuses: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	output := []cloud.AWSScanStatus{}
+	output := []statuscloud.AWSScanStatus{}
 	for rows.Next() {
-		var row cloud.AWSScanStatus
+		var row statuscloud.AWSScanStatus
 		var lastStartedAt sql.NullTime
 		var lastObservedAt sql.NullTime
 		var lastCompletedAt sql.NullTime
 		var lastSuccessfulAt sql.NullTime
+		var awsWarningsJSON string
 		if err := rows.Scan(
 			&row.CollectorInstanceID,
 			&row.AccountID,
 			&row.Region,
 			&row.ServiceKind,
+			&row.ScopeID,
+			&row.GenerationID,
 			&row.Status,
 			&row.CommitStatus,
 			&row.FailureClass,
@@ -80,8 +111,17 @@ func readAWSCloudScanStatuses(ctx context.Context, queryer db.Queryer) ([]cloud.
 			&lastCompletedAt,
 			&lastSuccessfulAt,
 			&row.UpdatedAt,
+			&awsWarningsJSON,
 		); err != nil {
 			return nil, false, fmt.Errorf("list AWS cloud scan statuses: %w", err)
+		}
+		if warnings := parseAWSWarningsJSON(awsWarningsJSON); warnings.warningCount > 0 {
+			row.FactWarningCount = warnings.warningCount
+			row.DeniedServices = warnings.deniedServices
+			row.SkippedServices = warnings.skippedServices
+			if warnings.warningCount > row.WarningCount {
+				row.WarningCount = warnings.warningCount
+			}
 		}
 		row.LastStartedAt = scalars.NullableTimeUTC(lastStartedAt)
 		row.LastObservedAt = scalars.NullableTimeUTC(lastObservedAt)
@@ -97,4 +137,65 @@ func readAWSCloudScanStatuses(ctx context.Context, queryer db.Queryer) ([]cloud.
 		return output[:awsCloudScanStatusLimit], true, nil
 	}
 	return output, false, nil
+}
+
+type awsWarningSummaryItem struct {
+	FactKind    string `json:"fact_kind"`
+	WarningKind string `json:"warning_kind"`
+	ErrorClass  string `json:"error_class"`
+	ServiceKind string `json:"service_kind"`
+}
+
+type awsWarningRollup struct {
+	warningCount    int
+	deniedServices  []string
+	skippedServices []string
+}
+
+func parseAWSWarningsJSON(raw string) awsWarningRollup {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || trimmed == "[]" {
+		return awsWarningRollup{}
+	}
+	var items []awsWarningSummaryItem
+	if err := json.Unmarshal([]byte(trimmed), &items); err != nil {
+		return awsWarningRollup{}
+	}
+	deniedSet := make(map[string]struct{}, len(items))
+	skippedSet := make(map[string]struct{}, len(items))
+	count := 0
+	for _, item := range items {
+		if strings.TrimSpace(item.FactKind) != cloud.AWSWarningFactKind {
+			continue
+		}
+		count++
+		service := strings.TrimSpace(item.ServiceKind)
+		if service == "" {
+			continue
+		}
+		warningKind := strings.ToLower(strings.TrimSpace(item.WarningKind))
+		errorClass := strings.ToLower(strings.TrimSpace(item.ErrorClass))
+		if warningKind == "permission_denied" || errorClass == "access_denied" || errorClass == "permission_denied" {
+			deniedSet[service] = struct{}{}
+		} else if warningKind == "service_skipped" {
+			skippedSet[service] = struct{}{}
+		}
+	}
+	return awsWarningRollup{
+		warningCount:    count,
+		deniedServices:  sortedAWSWarningServices(deniedSet),
+		skippedServices: sortedAWSWarningServices(skippedSet),
+	}
+}
+
+func sortedAWSWarningServices(set map[string]struct{}) []string {
+	if len(set) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(set))
+	for k := range set {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return slices.Clip(out)
 }

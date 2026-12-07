@@ -37,7 +37,9 @@
 // [SecurityGroupReachabilityWriter],
 // [SecurityGroupReachabilityMaterializationHandler],
 // [SecurityGroupReachabilityResult], [ExtractSecurityGroupReachability],
-// [SecurityGroupReachabilityEvidenceSource], and
-// [SecurityGroupReachabilityNodesNotReadyFailureClass]. This package never
-// imports internal/reducer.
+// [SecurityGroupReachabilityEvidenceSource],
+// [SecurityGroupReachabilityNodesNotReadyFailureClass],
+// [VPCLateralReachabilityWriter], [VPCLateralReachabilityResult],
+// [ExtractVPCLateralReachabilityRows], and [VPCLateralReachabilityEvidenceSource].
+// This package never imports internal/reducer.
 package secgroup

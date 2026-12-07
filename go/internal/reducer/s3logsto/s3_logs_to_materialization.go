@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -82,6 +83,10 @@ type S3LogsToEdgeWriter interface {
 type S3LogsToMaterializationHandler struct {
 	FactLoader factload.FactLoader
 	EdgeWriter S3LogsToEdgeWriter
+	// UnifiedWriter persists Phase 2 metadata-only LOGS_TO edges across
+	// ELBv2, WAFv2, VPC Flow Logs, CloudTrail, and Cloudflare Logpush. Nil
+	// preserves Phase 1-only behavior.
+	UnifiedWriter UnifiedLogsToWriter
 	// ReadinessLookup reports whether the canonical-nodes-committed phase has
 	// been published for the intent's scope generation. A nil lookup keeps the
 	// gate open (test wiring); production wires the durable Postgres lookup.
@@ -97,7 +102,12 @@ type S3LogsToMaterializationHandler struct {
 // aws_resource S3 bucket node substrate for the join index and the
 // s3_bucket_posture facts that drive the edges.
 func s3LogsToFactKinds() []string {
-	return []string{cloud.AWSResourceFactKind, cloud.S3BucketPostureFactKind}
+	return []string{
+		cloud.AWSResourceFactKind,
+		cloud.S3BucketPostureFactKind,
+		cloud.AWSRelationshipFactKind,
+		factschema.FactKindCloudflareLogpushJob,
+	}
 }
 
 // Handle executes one S3 LOGS_TO materialization intent.
@@ -205,6 +215,11 @@ func (h S3LogsToMaterializationHandler) Handle(
 		writeDuration = time.Since(writeStart)
 	}
 
+	unifiedWrites, err := h.handleUnifiedLogsTo(ctx, intent, envelopes, skipRetract)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
+
 	h.recordEdgeCounter(ctx, rows)
 	h.recordSkipCounter(ctx, tally)
 	logS3LogsToMaterializationCompleted(ctx, s3LogsToMaterializationTiming{
@@ -233,7 +248,7 @@ func (h S3LogsToMaterializationHandler) Handle(
 			tally.totalSkipped(),
 			inputInvalidCount,
 		),
-		CanonicalWrites: len(rows),
+		CanonicalWrites: len(rows) + unifiedWrites,
 		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }

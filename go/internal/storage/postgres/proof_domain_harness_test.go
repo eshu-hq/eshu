@@ -335,6 +335,11 @@ func (database *proofDomainDB) QueryContext(_ context.Context, query string, arg
 		// branch because the per-scope LATERAL aggregate (issue #3375) selects
 		// FROM fact_records inside its subquery.
 		return newProofRows(nil), nil
+	case query == awsCloudScanStatusQuery:
+		// awsCloudScanStatusQuery joins a LATERAL aggregate over fact_records for
+		// aws_warning summaries, so it must precede the generic "FROM fact_records"
+		// branch just like collectorFactEvidenceQuery above.
+		return newProofRows(nil), nil
 	case strings.Contains(query, "FROM fact_records") && strings.Contains(query, "fact_kind = 'repository'"):
 		// The repository catalog now loads through the store's base connection
 		// (issue #3481 shared cache) instead of the per-commit transaction, so

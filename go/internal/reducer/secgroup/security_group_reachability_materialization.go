@@ -120,6 +120,9 @@ var securityGroupReachabilityGateKeyspaces = []gpphase.Keyspace{
 type SecurityGroupReachabilityMaterializationHandler struct {
 	FactLoader factload.FactLoader
 	Writer     SecurityGroupReachabilityWriter
+	// LateralWriter persists Phase 2 evaluated CAN_REACH_LATERALLY edges. Nil
+	// keeps Phase 1-only behavior intact.
+	LateralWriter VPCLateralReachabilityWriter
 	// ReadinessLookup reports whether a canonical-nodes-committed phase has been
 	// published for the intent's scope generation on a given keyspace. A nil lookup
 	// keeps the gate open (test wiring); production wires the durable Postgres
@@ -189,7 +192,12 @@ func (h SecurityGroupReachabilityMaterializationHandler) Handle(
 		h.FactLoader,
 		intent.ScopeID,
 		intent.GenerationID,
-		[]string{cloud.AWSResourceFactKind, cloud.AWSSecurityGroupRuleFactKind},
+		[]string{
+			cloud.AWSResourceFactKind,
+			cloud.AWSSecurityGroupRuleFactKind,
+			cloud.AWSRelationshipFactKind,
+			cloud.EC2InstancePostureFactKind,
+		},
 	)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for security group reachability materialization: %w", err)
@@ -228,6 +236,11 @@ func (h SecurityGroupReachabilityMaterializationHandler) Handle(
 	}
 	writeDuration := time.Since(writeStart)
 
+	lateralWrites, err := h.handleLateralReachability(ctx, intent, envelopes, skipRetract)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
+
 	h.recordTally(ctx, reach)
 	logSecurityGroupReachabilityCompleted(ctx, securityGroupReachabilityTiming{
 		intent:          intent,
@@ -245,7 +258,7 @@ func (h SecurityGroupReachabilityMaterializationHandler) Handle(
 		totalDuration:   time.Since(totalStart),
 	})
 
-	canonicalWrites := len(reach.RuleNodes) + len(reach.SGRuleEdges) + len(reach.RuleEndpointEdges)
+	canonicalWrites := len(reach.RuleNodes) + len(reach.SGRuleEdges) + len(reach.RuleEndpointEdges) + lateralWrites
 	return reducercontract.Result{
 		IntentID: intent.IntentID,
 		Domain:   reducercontract.DomainSecurityGroupReachabilityMaterialization,

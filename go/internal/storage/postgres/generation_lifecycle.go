@@ -99,6 +99,7 @@ func scanGenerationLifecycleRow(rows db.Rows) (generation.LifecycleRecord, error
 	var failureMessage string
 	var failureWorkItemStatus string
 	var failureObservedAt sql.NullTime
+	var awsWarningsJSON string
 	var failureDetails string
 
 	if err := rows.Scan(
@@ -127,6 +128,7 @@ func scanGenerationLifecycleRow(rows db.Rows) (generation.LifecycleRecord, error
 		&failureMessage,
 		&failureWorkItemStatus,
 		&failureObservedAt,
+		&awsWarningsJSON,
 		&failureDetails,
 	); err != nil {
 		return generation.LifecycleRecord{}, err
@@ -156,6 +158,11 @@ func scanGenerationLifecycleRow(rows db.Rows) (generation.LifecycleRecord, error
 			ObservedAt:     nullableLifecycleTimestamp(failureObservedAt),
 			PriorFailure:   parsePriorFailure(failureDetails),
 		}
+	}
+	if warnings := parseAWSWarningsJSON(awsWarningsJSON); warnings.warningCount > 0 {
+		record.WarningCount = warnings.warningCount
+		record.DeniedServices = warnings.deniedServices
+		record.SkippedServices = warnings.skippedServices
 	}
 
 	return record, nil

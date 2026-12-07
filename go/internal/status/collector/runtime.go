@@ -69,6 +69,9 @@ type RuntimeStatus struct {
 	// failure is still happening, so health reads at least partial, never healthy
 	// (a stale or degraded row on the instance keeps the higher rank).
 	AcknowledgedFailure *AcknowledgedFailure
+	DeniedServices      []string
+	SkippedServices     []string
+	WarningCount        int
 }
 
 // RuntimeStatuses derives the shared collector runtime readback from
@@ -129,6 +132,11 @@ func (b *runtimeStatusBuilder) merge(index int, status RuntimeStatus) {
 		existing.Detail = status.Detail
 	}
 	existing.Health = combineRuntimeHealth(existing.Health, status.Health)
+	existing.DeniedServices = uniqueNonEmptyStrings(append(existing.DeniedServices, status.DeniedServices...))
+	existing.SkippedServices = uniqueNonEmptyStrings(append(existing.SkippedServices, status.SkippedServices...))
+	if status.WarningCount > 0 {
+		existing.WarningCount += status.WarningCount
+	}
 	if status.LastObservedAt.After(existing.LastObservedAt) {
 		existing.LastObservedAt = status.LastObservedAt
 	}
@@ -139,25 +147,43 @@ func (b *runtimeStatusBuilder) merge(index int, status RuntimeStatus) {
 
 func (b *runtimeStatusBuilder) addAWSScans(rows []cloud.AWSScanStatus) {
 	type aggregate struct {
-		count          int
-		health         string
-		detail         string
-		lastObservedAt time.Time
-		updatedAt      time.Time
+		count           int
+		health          string
+		detail          string
+		lastObservedAt  time.Time
+		updatedAt       time.Time
+		denied          []string
+		skipped         []string
+		warningsByScope map[string]int
 	}
 	aggregates := map[string]aggregate{}
-	for _, row := range rows {
+	for idx, row := range rows {
 		instanceID := strings.TrimSpace(row.CollectorInstanceID)
 		if instanceID == "" {
 			continue
 		}
 		current := aggregates[instanceID]
+		if current.warningsByScope == nil {
+			current.warningsByScope = map[string]int{}
+		}
 		current.count++
 		health := awsCloudScanHealth(row)
-		if health != "observed" && health != "unknown" && runtimeHealthRank(health) > runtimeHealthRank(current.health) {
+		if health != "observed" && health != "unknown" && runtimeHealthRank(health) >= runtimeHealthRank(current.health) {
 			current.detail = awsCloudScanDetail(row)
 		}
 		current.health = combineRuntimeHealth(current.health, health)
+		current.denied = append(current.denied, row.DeniedServices...)
+		current.skipped = append(current.skipped, row.SkippedServices...)
+		if len(row.DeniedServices) > 0 || len(row.SkippedServices) > 0 || row.FactWarningCount > 0 {
+			w := max(row.WarningCount, row.FactWarningCount)
+			scopeKey := fmt.Sprintf("row:%d", idx)
+			if sID := strings.TrimSpace(row.ScopeID); sID != "" {
+				scopeKey = sID + "\x00" + strings.TrimSpace(row.GenerationID)
+			}
+			if w > current.warningsByScope[scopeKey] {
+				current.warningsByScope[scopeKey] = w
+			}
+		}
 		if row.LastObservedAt.After(current.lastObservedAt) {
 			current.lastObservedAt = row.LastObservedAt
 		}
@@ -168,15 +194,14 @@ func (b *runtimeStatusBuilder) addAWSScans(rows []cloud.AWSScanStatus) {
 	}
 	for instanceID, aggregate := range aggregates {
 		status := directEvidenceRuntimeStatus(
-			instanceID,
-			"aws",
-			"aws_cloud_scan_status",
-			nil,
-			aggregate.count,
-			aggregate.health,
-			aggregate.lastObservedAt,
-			aggregate.updatedAt,
+			instanceID, "aws", "aws_cloud_scan_status", nil,
+			aggregate.count, aggregate.health, aggregate.lastObservedAt, aggregate.updatedAt,
 		)
+		status.DeniedServices = uniqueNonEmptyStrings(aggregate.denied)
+		status.SkippedServices = uniqueNonEmptyStrings(aggregate.skipped)
+		for _, c := range aggregate.warningsByScope {
+			status.WarningCount += c
+		}
 		if aggregate.detail != "" {
 			status.Detail = aggregate.detail
 		}
@@ -311,7 +336,11 @@ func directEvidenceRuntimeStatus(
 
 func awsCloudScanHealth(row cloud.AWSScanStatus) string {
 	status := strings.TrimSpace(row.Status)
+	hasWarnings := len(row.DeniedServices) > 0 || len(row.SkippedServices) > 0 || row.FactWarningCount > 0
 	if awsCloudScanSucceeded(status) && strings.TrimSpace(row.CommitStatus) == "committed" {
+		if hasWarnings {
+			return "partial"
+		}
 		return "observed"
 	}
 	if row.CredentialFailed || row.BudgetExhausted || strings.TrimSpace(row.FailureClass) != "" {
@@ -323,6 +352,9 @@ func awsCloudScanHealth(row cloud.AWSScanStatus) string {
 	case "partial":
 		return "partial"
 	case "succeeded", "success", "completed":
+		if hasWarnings {
+			return "partial"
+		}
 		return "observed"
 	default:
 		return "unknown"
@@ -360,6 +392,12 @@ func awsCloudScanDetail(row cloud.AWSScanStatus) string {
 	}
 	if region := strings.TrimSpace(row.Region); region != "" {
 		parts = append(parts, "region="+region)
+	}
+	if denied := uniqueNonEmptyStrings(row.DeniedServices); len(denied) > 0 {
+		parts = append(parts, "denied_services="+strings.Join(denied, ","))
+	}
+	if skipped := uniqueNonEmptyStrings(row.SkippedServices); len(skipped) > 0 {
+		parts = append(parts, "skipped_services="+strings.Join(skipped, ","))
 	}
 	return strings.Join(parts, " ")
 }

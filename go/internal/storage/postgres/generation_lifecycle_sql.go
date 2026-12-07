@@ -68,6 +68,7 @@ SELECT
     COALESCE(failure.failure_message, '') AS failure_message,
     COALESCE(failure.status, '') AS failure_work_item_status,
     failure.updated_at AS failure_observed_at,
+    COALESCE(warnings.aws_warnings_json, '[]') AS aws_warnings_json,
     COALESCE(failure.failure_details, '') AS failure_details
 FROM scope_generations AS generation
 JOIN ingestion_scopes AS scope
@@ -100,6 +101,25 @@ LEFT JOIN LATERAL (
     ORDER BY work.updated_at DESC, work.work_item_id DESC
     LIMIT 1
 ) AS failure ON TRUE
+LEFT JOIN LATERAL (
+    SELECT
+        COALESCE(
+            json_agg(
+                json_build_object(
+                    'fact_kind', fr.fact_kind,
+                    'warning_kind', COALESCE(fr.payload->>'warning_kind', ''),
+                    'error_class', COALESCE(fr.payload->>'error_class', ''),
+                    'service_kind', COALESCE(fr.payload->>'service_kind', '')
+                )
+            ),
+            '[]'::json
+        )::text AS aws_warnings_json
+    FROM fact_records AS fr
+    WHERE fr.scope_id = generation.scope_id
+      AND fr.generation_id = generation.generation_id
+      AND fr.fact_kind = 'aws_warning'
+      AND fr.is_tombstone = FALSE
+) AS warnings ON TRUE
 WHERE ($1 = '' OR generation.scope_id = $1)
   AND ($2 = '' OR (scope.scope_kind = 'repository' AND scope.source_key = $2))
   AND ($3 = '' OR scope.collector_kind = $3)

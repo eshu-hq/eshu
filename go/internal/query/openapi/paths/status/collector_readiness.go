@@ -69,7 +69,10 @@ const collectorReadinessResponseSchema = `{
                                 "updated_at": {"type": "string", "format": "date-time", "description": "Last update time of the retired registration; omitted when unset."}
                               }
                             }
-                          }
+                          },
+                          "denied_services": {"type": "array", "items": {"type": "string"}, "description": "Sorted deduplicated AWS services rejected by permission_denied or access_denied aws_warning facts; omitted when empty."},
+                          "skipped_services": {"type": "array", "items": {"type": "string"}, "description": "Sorted deduplicated AWS services reported in service_skipped aws_warning facts; omitted when empty."},
+                          "warning_count": {"type": "integer", "description": "Count of active aws_warning facts surfaced for this collector runtime; omitted when zero."}
                         }
                       }
                     }

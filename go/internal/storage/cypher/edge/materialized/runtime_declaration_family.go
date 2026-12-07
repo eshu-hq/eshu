@@ -4,6 +4,8 @@
 package materialized
 
 import (
+	awslogs "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/logs"
+	awslateral "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/lateral"
 	tfstateedge "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/tfstate"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 )
@@ -98,5 +100,21 @@ func init() {
 		},
 		RetractCypher:  tfstateedge.RetractTagCorrelatedWithEdgesCypher,
 		IdentityCypher: tfstateedge.UpsertTagCorrelatedWithEdgesCypher,
+	}
+
+	singleTypeMaterializedEdgeFamilies["vpc_lateral_reachability"] = materializedEdgeFamily{
+		EdgeTypes: map[string]string{
+			"CAN_REACH_LATERALLY": "VPC lateral reachability edge (VPCLateralReachabilityWriter in storage/cypher/cloud/aws/security/lateral)",
+		},
+		RetractCypher:  awslateral.RetractVPCLateralReachabilityEdgesCypher,
+		IdentityCypher: awslateral.CanonicalVPCLateralReachabilityEdgeUpsertCypher,
+	}
+
+	singleTypeMaterializedEdgeFamilies["unified_logs_to"] = materializedEdgeFamily{
+		EdgeTypes: map[string]string{
+			"LOGS_TO": "Unified forensic logging edge (UnifiedLogsToWriter in storage/cypher/cloud/aws/logs)",
+		},
+		RetractCypher:  awslogs.RetractUnifiedLogsToEdgesCypher,
+		IdentityCypher: awslogs.CanonicalUnifiedLogsToEdgeUpsertCypher,
 	}
 }
