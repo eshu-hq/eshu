@@ -14,8 +14,10 @@
 # leg second) — but left A's window active at phase end, and #7862 proved
 # that leaks downstream: B-7c query truth runs ~1min later and pins
 # (A, expired), so an active A fails it findings-empty. The end-clean fix
-# arms A late on a 300s window (#10473: widened from 200s after a ~276s
-# worst drain observation overran it), then waits A out and asserts the expired
+# arms A late on a 400s window (#10473: 200s->300s after a ~276s worst
+# overran it; #10834: 300s->400s after a ~319.1s worst (64.2+126.5+128.4,
+# run 43984153334) overran that: 319.1 + one #10474 resweep interval
+# (60s) ~= 380s, rounded to 400s), then waits A out and asserts the expired
 # readback under A, so the phase always ends at the exact B-7c pins.
 # These cases simulate drain regimes against the CURRENT libs with a fake
 # clock and a findings API that mirrors the real semantics: the reducer
@@ -25,8 +27,9 @@
 # Covered: the 2s normal regime (matching the 12/12 ~2.1s CI drains), the
 # observed single-62s stall, a triple-62s extreme (still inside the window),
 # the #10473 worst observation (~276s across the three post-arm drains —
-# red under the old 200s window, green under 300s), and a beyond-ceiling
-# stall that must red honestly at the hidden assert
+# red under the old 200s window, green under 300s), the #10834 worst
+# (~319.1s across the three post-arm drains — red under 300s, green under
+# 400s), and a beyond-ceiling stall that must red honestly at the hidden assert
 # with the stall diagnostic. Every stalled drain also asserts its persisted
 # worker-log tails plus the bounded job-log copy (#10474); every fast drain
 # asserts no tail file. Every pass case ends with a B-7c mirror (+60s,
@@ -364,7 +367,7 @@ fi
 			return 1
 		}
 	fi
-	# B is a live 20s window, A a 300s window; the final expired readback
+	# B is a live 20s window, A a 400s window; the final expired readback
 	# pins (A, expired) — the persisted winner with state flipped.
 	local b_window a_window expired_id expired_state b_expires b_authored a_expires a_authored
 	b_expires="$(suppression_seq_epoch_from_rfc3339 "$(jq -r '.expires_at' "${log_dir}/suppression-expiry-request.json")")"
@@ -379,8 +382,8 @@ fi
 		printf 'case %s: B window %s, want 20\n' "${case_name}" "${b_window}" >&2
 		return 1
 	}
-	((a_window == 300)) || {
-		printf 'case %s: A window %s, want 300\n' "${case_name}" "${a_window}" >&2
+	((a_window == 400)) || {
+		printf 'case %s: A window %s, want 400\n' "${case_name}" "${a_window}" >&2
 		return 1
 	}
 	[[ "${expired_id}" == "golden-CVE-2026-00010" && "${expired_state}" == "expired" ]] || {
@@ -427,23 +430,40 @@ suppression_seq_run_case "single-stall-62s" "2 2 2 62" "ignored" "pass" ||
 	fail "#7740 sequencing: single 62s stall must pass with its stall line"
 
 # Case 3: the extreme. Every drain stalls 62s at once; the hidden asserts
-# land at ~186s, still inside the 300s window.
+# land at ~186s, still inside the 400s window.
 suppression_seq_run_case "triple-stall-62s" "62 62 62 62" "any" "pass" ||
 	fail "#7740 sequencing: triple 62s stall must still pass"
 
 # Case 4: the #10473 worst observation. The three post-arm drains total
 # ~276s (92s each): honest-red under the old 200s window (proven by the
 # pre-widening run, which died exactly at the hidden assert), green under
-# the widened 300s window. All three post-arm drains stall, so any stall
-# line satisfies the diagnostic check.
+# the widened window (300s per #10473, 400s per #10834). All three post-arm
+# drains stall, so any stall line satisfies the diagnostic check.
 suppression_seq_run_case "worst-observation-276s" "2 92 92 92" "any" "pass" ||
-	fail "#10473 sequencing: 276s stall must pass under a 300s window"
+	fail "#10473 sequencing: 276s stall must pass under a 400s window"
 
-# Case 5: beyond the ceiling. A 300s ignored drain consumes the 300s window
-# (304s elapsed from arm), so the proof must die exactly at the hidden
+# Case 5: the #10834 worst observation. Run 43984153334 drained malformed
+# 64.2s + ignored_expiry 126.5s + ignored 128.4s = 319.1s post-arm against
+# the 300s window, so the hidden assert lands past expiry and must die
+# there: red at 300s, green once the window widens past 319.1s with
+# headroom. The case models 320s: the observed 319.1s total rounded up
+# to a whole second, split per drain as 65+127+128, i.e. +0.9s
+# conservative vs the observed 319.1s.
+# All three post-arm drains stall, so any stall line satisfies the
+# diagnostic check.
+suppression_seq_run_case "worst-observation-319s" "2 65 127 128" "any" "pass" ||
+	fail "#10834 sequencing: 319s stall must pass under a 400s window"
+
+# Case 6: beyond the ceiling. True elapsed from A's arm to the hidden
+# assert is E = malformed + max(ignored_expiry, 20) + ignored: the B leg
+# waits out any remainder of B's live 20s window
+# (golden-corpus-vulnerability-suppression.sh:464), so a fast 2s expiry
+# drain still costs 20s. "2 2 2 379" gives E = 2 + max(2, 20) + 379 =
+# 401, one second past the 400s window (the 300s ceiling per #10473
+# becomes 400s per #10834), so the proof must die exactly at the hidden
 # assert with the ignored-drain stall diagnostic — an honest red, not a
 # silent wrong answer.
-suppression_seq_run_case "beyond-ceiling-300s" "2 2 2 300" "ignored" "red-hidden" ||
-	fail "#10473 sequencing: 300s stall must red honestly at hidden"
+suppression_seq_run_case "beyond-ceiling-400s" "2 2 2 379" "ignored" "red-hidden" ||
+	fail "#10834 sequencing: 401s elapsed must red honestly at hidden"
 
 suppression_sequencing_cases_completed=1
