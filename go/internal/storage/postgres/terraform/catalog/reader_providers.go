@@ -206,6 +206,7 @@ LIMIT ` + limitArg
 		page.Rows = out[:limit]
 		last := page.Rows[len(page.Rows)-1]
 		page.NextCursor = &ProviderCursor{
+			GroupBy:        GroupByNone,
 			ProviderSource: last.ProviderSource,
 			RepoID:         last.RepoID,
 			SourceKind:     last.SourceKind,
@@ -268,7 +269,10 @@ LIMIT ` + limitArg
 		page.Truncated = true
 		page.Groups = groups[:limit]
 		last := page.Groups[len(page.Groups)-1]
-		page.NextCursor = &ProviderCursor{ProviderSource: last.ProviderSource}
+		page.NextCursor = &ProviderCursor{
+			GroupBy:        GroupByProviderSource,
+			ProviderSource: last.ProviderSource,
+		}
 	}
 	return page, nil
 }
@@ -345,6 +349,7 @@ LIMIT ` + limitArg
 		page.Groups = groups[:limit]
 		last := page.Groups[len(page.Groups)-1]
 		page.NextCursor = &ProviderCursor{
+			GroupBy:        GroupByVersion,
 			ProviderSource: last.ProviderSource,
 			VersionMajor:   coalesceInt(last.VersionMajor, -1),
 			VersionMinor:   coalesceInt(last.VersionMinor, -1),
@@ -410,6 +415,7 @@ LIMIT ` + limitArg
 		page.Groups = groups[:limit]
 		last := page.Groups[len(page.Groups)-1]
 		page.NextCursor = &ProviderCursor{
+			GroupBy:        GroupByRepo,
 			RepoID:         last.RepoID,
 			ProviderSource: last.ProviderSource,
 		}

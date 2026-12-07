@@ -4,6 +4,7 @@
 package catalog
 
 import (
+	"math"
 	"net/url"
 	"path"
 	"regexp"
@@ -13,7 +14,10 @@ import (
 	terraformcatalog "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog"
 )
 
-const defaultProviderRegistryHost = "registry.terraform.io"
+const (
+	defaultProviderRegistryHost = "registry.terraform.io"
+	maxVersionComponentDigits   = 9
+)
 
 var (
 	placeholderPattern     = regexp.MustCompile(`\$\{|\$[A-Za-z_]|\{\{`)
@@ -97,7 +101,10 @@ func singleEqualsPin(s string) (string, bool) {
 }
 
 func parseNumericVersion(s string) (parsedVersion, bool) {
-	s = strings.TrimLeft(strings.TrimSpace(s), "vV")
+	s = strings.TrimSpace(s)
+	if len(s) > 0 && (s[0] == 'v' || s[0] == 'V') {
+		s = s[1:]
+	}
 	if s == "" {
 		return parsedVersion{}, false
 	}
@@ -133,8 +140,11 @@ func parseNumericVersion(s string) (parsedVersion, bool) {
 			rest = "." + rest
 			break
 		}
+		if end > maxVersionComponentDigits {
+			return parsedVersion{}, false
+		}
 		n, err := strconv.Atoi(rest[:end])
-		if err != nil || n < 0 {
+		if err != nil || n < 0 || n > math.MaxInt32 {
 			return parsedVersion{}, false
 		}
 		if i < len(slots) {
@@ -147,16 +157,30 @@ func parseNumericVersion(s string) (parsedVersion, bool) {
 	if v.major == nil {
 		return parsedVersion{}, false
 	}
-	if rest != "" && !validVersionTail(rest) {
+	if rest != "" && !validVersionTail(rest, v.components, v.wildcard) {
 		return parsedVersion{}, false
 	}
 	return v, true
 }
 
-func validVersionTail(tail string) bool {
-	c := tail[0]
-	return c == '-' || c == '+' || c == '_' || c == '.' ||
-		(c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+func validVersionTail(tail string, components int, wildcard bool) bool {
+	if wildcard || components < 2 || len(tail) < 2 {
+		return false
+	}
+	if tail[0] != '-' && tail[0] != '+' {
+		return false
+	}
+	for i := 1; i < len(tail); i++ {
+		c := tail[i]
+		isValid := (c >= '0' && c <= '9') ||
+			(c >= 'a' && c <= 'z') ||
+			(c >= 'A' && c <= 'Z') ||
+			c == '.' || c == '-' || c == '+' || c == '_'
+		if !isValid {
+			return false
+		}
+	}
+	return true
 }
 
 func isRangeConstraint(s string) bool {
@@ -274,8 +298,9 @@ func ProviderLocalName(rawName, normalizedSource string) string {
 
 // ClassifyModuleSource classifies a Terraform/Terragrunt module source into
 // registry, git, or local, returns its canonical normalized_source, and
-// extracts any ?ref=<value> pin present on git URLs.
-func ClassifyModuleSource(raw string) (normalized string, sourceKind string, gitRef string) {
+// extracts any ?ref=<value> pin on git URLs or ?version=<value> pin on
+// registry / Terragrunt tfr:/// sources.
+func ClassifyModuleSource(raw string) (normalized string, sourceKind string, versionRef string) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return "", "", ""
@@ -288,7 +313,8 @@ func ClassifyModuleSource(raw string) (normalized string, sourceKind string, git
 		return norm, terraformcatalog.ModuleSourceKindGit, ref
 	}
 	if isRegistryModuleSource(trimmed) {
-		return normalizeRegistryModuleSource(trimmed), terraformcatalog.ModuleSourceKindRegistry, ""
+		norm, ver := normalizeRegistryModuleSource(trimmed)
+		return norm, terraformcatalog.ModuleSourceKindRegistry, ver
 	}
 	return trimmed, terraformcatalog.ModuleSourceKindLocal, ""
 }
@@ -350,8 +376,13 @@ func isGitModuleSource(s string) bool {
 
 func normalizeGitModuleSource(raw string) (string, string) {
 	s := strings.TrimSpace(raw)
-	s = strings.TrimPrefix(s, "git::")
-	s = strings.TrimPrefix(s, "hg::")
+	lowerPrefix := strings.ToLower(s)
+	switch {
+	case strings.HasPrefix(lowerPrefix, "git::"):
+		s = s[len("git::"):]
+	case strings.HasPrefix(lowerPrefix, "hg::"):
+		s = s[len("hg::"):]
+	}
 
 	var ref string
 	if beforeQ, query, hasQ := strings.Cut(s, "?"); hasQ {
@@ -420,13 +451,17 @@ func isRegistryModuleSource(s string) bool {
 	return registryModulePattern.MatchString(base) || privateRegistryPattern.MatchString(base)
 }
 
-func normalizeRegistryModuleSource(raw string) string {
+func normalizeRegistryModuleSource(raw string) (string, string) {
 	s := strings.TrimSpace(raw)
-	if beforeQ, _, hasQ := strings.Cut(s, "?"); hasQ {
+	var version string
+	if beforeQ, query, hasQ := strings.Cut(s, "?"); hasQ {
 		s = beforeQ
+		if vals, err := url.ParseQuery(query); err == nil {
+			version = strings.TrimSpace(vals.Get("version"))
+		}
 	}
 	lower := strings.ToLower(s)
 	lower = strings.TrimPrefix(lower, "tfr:///")
 	lower = strings.TrimPrefix(lower, defaultProviderRegistryHost+"/")
-	return strings.TrimRight(lower, "/")
+	return strings.TrimRight(lower, "/"), version
 }

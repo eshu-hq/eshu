@@ -57,7 +57,8 @@ const TerraformCatalog = `
                           "version_minor": {"type": ["integer", "null"], "description": "Parsed minor version when present on exact or partial specs; null otherwise."},
                           "version_patch": {"type": ["integer", "null"], "description": "Parsed patch version when present on exact specs; null otherwise."},
                           "hash_count": {"type": "integer", "description": "Number of lockfile provider hashes recorded (0 for non-lockfile rows)."},
-                          "provider_alias": {"type": "string", "description": "Optional provider block or state alias."}
+                          "provider_alias": {"type": "string", "description": "Optional provider block or state alias."},
+                          "updated_at": {"type": "string", "format": "date-time", "description": "Timestamp when the provider declaration row was last updated."}
                         },
                         "required": ["scope_id", "generation_id", "repo_id", "relative_path", "line_number", "provider_name", "provider_source", "source_kind", "raw_version", "constraints", "spec_kind", "hash_count"]
                       }
@@ -162,7 +163,8 @@ const TerraformCatalog = `
                           "version_minor": {"type": ["integer", "null"], "description": "Parsed minor version when present on exact or partial specs; null otherwise."},
                           "version_patch": {"type": ["integer", "null"], "description": "Parsed patch version when present on exact specs; null otherwise."},
                           "resolved_repo_id": {"type": "string", "description": "Grant-filtered internal repository ID resolved from active USES_MODULE relationships."},
-                          "consumer_count": {"type": "integer", "description": "Distinct active granted repositories consuming normalized_source."}
+                          "consumer_count": {"type": "integer", "description": "Distinct active granted repositories consuming normalized_source."},
+                          "updated_at": {"type": "string", "format": "date-time", "description": "Timestamp when the module declaration row was last updated."}
                         },
                         "required": ["scope_id", "generation_id", "repo_id", "relative_path", "line_number", "module_name", "source", "normalized_source", "source_kind", "raw_version", "spec_kind", "consumer_count"]
                       }

@@ -43,6 +43,16 @@ func TestClassifyVersion(t *testing.T) {
 		{name: "unresolved interpolation", raw: "${var.aws_version}", wantKind: terraformcatalog.SpecKindUnresolved},
 		{name: "unresolved branch ref", raw: "main", wantKind: terraformcatalog.SpecKindUnresolved},
 		{name: "unresolved latest", raw: "latest", wantKind: terraformcatalog.SpecKindUnresolved},
+		{name: "unresolved hex git sha 12-char", raw: "4b825dc642cb", wantKind: terraformcatalog.SpecKindUnresolved},
+		{name: "unresolved hex git sha leading zero", raw: "09f3a2c1", wantKind: terraformcatalog.SpecKindUnresolved},
+		{name: "unresolved hex git sha digits prefix", raw: "1234abcd", wantKind: terraformcatalog.SpecKindUnresolved},
+		{name: "unresolved hex git sha 16-char overflow", raw: "9876543210abcdef", wantKind: terraformcatalog.SpecKindUnresolved},
+		{name: "unresolved timestamp tag 12-digit", raw: "202604101234", wantKind: terraformcatalog.SpecKindUnresolved},
+		{name: "unresolved timestamp tag 14-digit", raw: "20250101120000", wantKind: terraformcatalog.SpecKindUnresolved},
+		{name: "unresolved int32 overflow minor", raw: "1.2147483648.0", wantKind: terraformcatalog.SpecKindUnresolved},
+		{name: "unresolved int32 overflow patch", raw: "1.2.9999999999", wantKind: terraformcatalog.SpecKindUnresolved},
+		{name: "unresolved trailing dot", raw: "5.42.", wantKind: terraformcatalog.SpecKindUnresolved},
+		{name: "unresolved bare letter suffix on semver", raw: "5.10a", wantKind: terraformcatalog.SpecKindUnresolved},
 	}
 
 	for _, tc := range cases {
@@ -93,9 +103,13 @@ func TestClassifyModuleSource(t *testing.T) {
 	}{
 		{"terraform-aws-modules/vpc/aws", "terraform-aws-modules/vpc/aws", terraformcatalog.ModuleSourceKindRegistry, ""},
 		{"tfr:///terraform-aws-modules/vpc/aws//modules/vpc", "terraform-aws-modules/vpc/aws//modules/vpc", terraformcatalog.ModuleSourceKindRegistry, ""},
+		{"tfr:///terraform-aws-modules/vpc/aws?version=5.5.0", "terraform-aws-modules/vpc/aws", terraformcatalog.ModuleSourceKindRegistry, "5.5.0"},
+		{"tfr:///terraform-aws-modules/vpc/aws//modules/vpc?version=~>+5.0", "terraform-aws-modules/vpc/aws//modules/vpc", terraformcatalog.ModuleSourceKindRegistry, "~> 5.0"},
 		{"registry.terraform.io/terraform-aws-modules/eks/aws", "terraform-aws-modules/eks/aws", terraformcatalog.ModuleSourceKindRegistry, ""},
 		{"app.terraform.io/acme/vpc/aws", "app.terraform.io/acme/vpc/aws", terraformcatalog.ModuleSourceKindRegistry, ""},
 		{"git::https://github.com/Acme/terraform-aws-vpc.git//modules/net?ref=v2.4.1", "github.com/acme/terraform-aws-vpc//modules/net", terraformcatalog.ModuleSourceKindGit, "v2.4.1"},
+		{"GIT::https://github.com/Acme/terraform-aws-vpc.git?ref=v2.4.1", "github.com/acme/terraform-aws-vpc", terraformcatalog.ModuleSourceKindGit, "v2.4.1"},
+		{"HG::https://hg.example.com/Acme/infra-mod?ref=v1.0.0", "hg.example.com/acme/infra-mod", terraformcatalog.ModuleSourceKindGit, "v1.0.0"},
 		{"git@github.com:Acme/infra-modules.git?ref=main", "github.com/acme/infra-modules", terraformcatalog.ModuleSourceKindGit, "main"},
 		{"./modules/network/", "./modules/network", terraformcatalog.ModuleSourceKindLocal, ""},
 		{"../shared/vpc", "../shared/vpc", terraformcatalog.ModuleSourceKindLocal, ""},

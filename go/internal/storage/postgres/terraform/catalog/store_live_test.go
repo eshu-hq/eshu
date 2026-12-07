@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -268,6 +269,55 @@ VALUES ('rr-1', 'rel-gen-active', 'repo-a', 'repo-internal-net', 'USES_MODULE', 
 		t.Fatalf("granted modules = %+v, want resolved_repo_id=repo-internal-net", modBothResp.Data.Modules)
 	}
 
+	// 3b. Grouped group_by=source and group_by=source_version populate resolved_repo_id when granted and redact when ungranted.
+	for _, gb := range []string{terraformcatalog.GroupBySource, terraformcatalog.GroupBySourceVersion} {
+		reqGranted := httptest.NewRequest(http.MethodGet, "/api/v0/terraform/modules?source=github.com/acme/tf-net&group_by="+gb, nil)
+		reqGranted.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		reqGranted = reqGranted.WithContext(auth.ContextWithAuthContext(reqGranted.Context(), auth.AuthContext{
+			Mode:                 auth.AuthModeScoped,
+			AllowedRepositoryIDs: []string{"repo-a", "repo-internal-net"},
+		}))
+		recGranted := httptest.NewRecorder()
+		mux.ServeHTTP(recGranted, reqGranted)
+		if recGranted.Code != http.StatusOK {
+			t.Fatalf("grouped(%s) granted status=%d body=%s", gb, recGranted.Code, recGranted.Body.String())
+		}
+		var groupedGranted struct {
+			Data struct {
+				Groups []terraformcatalog.ModuleGroupRow `json:"groups"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(recGranted.Body.Bytes(), &groupedGranted); err != nil {
+			t.Fatalf("unmarshal grouped(%s) granted: %v", gb, err)
+		}
+		if len(groupedGranted.Data.Groups) != 1 || groupedGranted.Data.Groups[0].ResolvedRepoID != "repo-internal-net" {
+			t.Fatalf("grouped(%s) granted = %+v, want resolved_repo_id=repo-internal-net", gb, groupedGranted.Data.Groups)
+		}
+
+		reqRedacted := httptest.NewRequest(http.MethodGet, "/api/v0/terraform/modules?source=github.com/acme/tf-net&group_by="+gb, nil)
+		reqRedacted.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		reqRedacted = reqRedacted.WithContext(auth.ContextWithAuthContext(reqRedacted.Context(), auth.AuthContext{
+			Mode:                 auth.AuthModeScoped,
+			AllowedRepositoryIDs: []string{"repo-a"},
+		}))
+		recRedacted := httptest.NewRecorder()
+		mux.ServeHTTP(recRedacted, reqRedacted)
+		if recRedacted.Code != http.StatusOK {
+			t.Fatalf("grouped(%s) redacted status=%d body=%s", gb, recRedacted.Code, recRedacted.Body.String())
+		}
+		var groupedRedacted struct {
+			Data struct {
+				Groups []terraformcatalog.ModuleGroupRow `json:"groups"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(recRedacted.Body.Bytes(), &groupedRedacted); err != nil {
+			t.Fatalf("unmarshal grouped(%s) redacted: %v", gb, err)
+		}
+		if len(groupedRedacted.Data.Groups) != 1 || groupedRedacted.Data.Groups[0].ResolvedRepoID != "" {
+			t.Fatalf("grouped(%s) redacted = %+v, want empty resolved_repo_id", gb, groupedRedacted.Data.Groups)
+		}
+	}
+
 	// 4. Verify ON DELETE CASCADE removes declarations when ingestion_scopes row is deleted.
 	mustExecLive(ctx, t, sqlDB, "delete repo-b scope", `DELETE FROM ingestion_scopes WHERE scope_id = 'git:repo-b'`)
 	var remaining int
@@ -293,7 +343,7 @@ type explainRoot struct {
 	ExecutionTime float64         `json:"Execution Time"`
 }
 
-func runExplainJSON(ctx context.Context, t *testing.T, db *sql.DB, label, query string, args ...any) explainRoot {
+func runExplainJSON(ctx context.Context, t *testing.T, db *sql.DB, label, query string, args ...any) (explainRoot, string) {
 	t.Helper()
 	var raw string
 	if err := db.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+query, args...).Scan(&raw); err != nil {
@@ -303,7 +353,7 @@ func runExplainJSON(ctx context.Context, t *testing.T, db *sql.DB, label, query 
 	if err := json.Unmarshal([]byte(raw), &roots); err != nil || len(roots) == 0 {
 		t.Fatalf("parse EXPLAIN %s: %v", label, err)
 	}
-	return roots[0]
+	return roots[0], raw
 }
 
 func planUsesIndex(node explainPlanNode, indexName string) bool {
@@ -330,15 +380,30 @@ func planHasSeqScanOn(node explainPlanNode, table string) bool {
 	return false
 }
 
+type capturedSQL struct {
+	query string
+	args  []any
+}
+
 type captureQueryer struct {
 	inner     db.Queryer
 	lastQuery string
 	lastArgs  []any
+	bySummary map[string]capturedSQL
 }
 
 func (c *captureQueryer) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
 	c.lastQuery = query
 	c.lastArgs = append([]any(nil), args...)
+	if summary := db.QuerySummaryFromContext(ctx); summary != "" {
+		if c.bySummary == nil {
+			c.bySummary = make(map[string]capturedSQL)
+		}
+		c.bySummary[summary] = capturedSQL{
+			query: query,
+			args:  append([]any(nil), args...),
+		}
+	}
 	return c.inner.QueryContext(ctx, query, args...)
 }
 
@@ -383,10 +448,16 @@ func TestTerraformCatalogLiveExplainPlansAndBudgets(t *testing.T) {
 		mods := make([]terraformcatalog.ModuleDeclarationRow, 0, len(modulesCatalog))
 		for mIdx, src := range modulesCatalog {
 			maj := 3 + (i % 4)
+			rawSrc := src
+			kind := terraformcatalog.ModuleSourceKindRegistry
+			if src == "github.com/acme/tf-net" {
+				rawSrc = fmt.Sprintf("git::https://github.com/acme/tf-net.git?ref=v%d.1.0", maj)
+				kind = terraformcatalog.ModuleSourceKindGit
+			}
 			mods = append(mods, terraformcatalog.ModuleDeclarationRow{
 				RepoID: repoID, RelativePath: "main.tf", LineNumber: (mIdx + 1) * 10,
-				ModuleName: fmt.Sprintf("m%d", mIdx), Source: src, NormalizedSource: src,
-				SourceKind: terraformcatalog.ModuleSourceKindRegistry,
+				ModuleName: fmt.Sprintf("m%d", mIdx), Source: rawSrc, NormalizedSource: src,
+				SourceKind: kind,
 				RawVersion: fmt.Sprintf("%d.1.0", maj), SpecKind: terraformcatalog.SpecKindExact,
 				VersionMajor: liveIntPtr(maj), VersionMinor: liveIntPtr(1), VersionPatch: liveIntPtr(0),
 			})
@@ -410,11 +481,11 @@ func TestTerraformCatalogLiveExplainPlansAndBudgets(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ListProviders(source_ver): %v", err)
 	}
-	p1 := runExplainJSON(ctx, t, sqlDB, "providers_source_ver", capQ.lastQuery, capQ.lastArgs...)
-	t.Logf("EXPLAIN providers_source_ver: exec_ms=%.3f hit=%d read=%d idx=%v seq=%v",
+	p1, p1Raw := runExplainJSON(ctx, t, sqlDB, "providers_source_ver", capQ.lastQuery, capQ.lastArgs...)
+	t.Logf("EXPLAIN providers_source_ver: exec_ms=%.3f hit=%d read=%d idx=%v seq=%v\n%s",
 		p1.ExecutionTime, p1.Plan.SharedHit, p1.Plan.SharedRead,
 		planUsesIndex(p1.Plan, "terraform_provider_declarations_source_ver_idx"),
-		planHasSeqScanOn(p1.Plan, "terraform_provider_declarations"))
+		planHasSeqScanOn(p1.Plan, "terraform_provider_declarations"), p1Raw)
 	if !planUsesIndex(p1.Plan, "terraform_provider_declarations_source_ver_idx") {
 		t.Fatalf("providers_source_ver did not use terraform_provider_declarations_source_ver_idx: %+v", p1.Plan)
 	}
@@ -433,11 +504,11 @@ func TestTerraformCatalogLiveExplainPlansAndBudgets(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ListProviders(repo_kind): %v", err)
 	}
-	p2 := runExplainJSON(ctx, t, sqlDB, "providers_repo_kind", capQ.lastQuery, capQ.lastArgs...)
-	t.Logf("EXPLAIN providers_repo_kind: exec_ms=%.3f hit=%d read=%d idx=%v seq=%v",
+	p2, p2Raw := runExplainJSON(ctx, t, sqlDB, "providers_repo_kind", capQ.lastQuery, capQ.lastArgs...)
+	t.Logf("EXPLAIN providers_repo_kind: exec_ms=%.3f hit=%d read=%d idx=%v seq=%v\n%s",
 		p2.ExecutionTime, p2.Plan.SharedHit, p2.Plan.SharedRead,
 		planUsesIndex(p2.Plan, "terraform_provider_declarations_repo_kind_idx"),
-		planHasSeqScanOn(p2.Plan, "terraform_provider_declarations"))
+		planHasSeqScanOn(p2.Plan, "terraform_provider_declarations"), p2Raw)
 	if !planUsesIndex(p2.Plan, "terraform_provider_declarations_repo_kind_idx") {
 		t.Fatalf("providers_repo_kind did not use terraform_provider_declarations_repo_kind_idx: %+v", p2.Plan)
 	}
@@ -445,32 +516,86 @@ func TestTerraformCatalogLiveExplainPlansAndBudgets(t *testing.T) {
 		t.Fatalf("providers_repo_kind execution time %.3fms exceeds 50ms budget", p2.ExecutionTime)
 	}
 
-	// Plan 3: production ListModules(source + version_below) anchored on terraform_module_declarations_source_ver_idx.
-	if _, err := reader.ListModules(ctx, terraformcatalog.ModuleFilter{
-		Source:        "terraform-aws-modules/vpc/aws",
-		VersionBounds: []int{4},
-		Limit:         50,
-	}); err != nil {
-		t.Fatalf("ListModules(source_ver): %v", err)
+	// Plan 3: production HTTP handler ListModules with raw git URL normalized
+	// through request parsing -> anchored on terraform_module_declarations_source_ver_idx (0 Seq Scans).
+	querycontract.RegisterCapabilities(
+		querycontract.CapabilityRegistration{Capability: tfcatalogquery.ProvidersCapability, Support: tfcatalogquery.ProvidersSupport()},
+		querycontract.CapabilityRegistration{Capability: tfcatalogquery.ModulesCapability, Support: tfcatalogquery.ModulesSupport()},
+	)
+	mux := http.NewServeMux()
+	(&tfcatalogquery.Handler{Store: reader, Profile: querycontract.ProfileProduction}).Mount(mux)
+	rawGitURL := "git::https://github.com/acme/tf-net.git?ref=v1.4.0"
+	modHTTPReq := httptest.NewRequest(
+		http.MethodGet,
+		"/api/v0/terraform/modules?source="+url.QueryEscape(rawGitURL)+"&version_below=4&limit=50",
+		nil,
+	)
+	modHTTPReq.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	modHTTPRec := httptest.NewRecorder()
+	mux.ServeHTTP(modHTTPRec, modHTTPReq)
+	if modHTTPRec.Code != http.StatusOK {
+		t.Fatalf("HTTP ListModules(raw git url) status=%d body=%s", modHTTPRec.Code, modHTTPRec.Body.String())
 	}
-	p3 := runExplainJSON(ctx, t, sqlDB, "modules_source_ver", capQ.lastQuery, capQ.lastArgs...)
-	t.Logf("EXPLAIN modules_source_ver: exec_ms=%.3f hit=%d read=%d idx=%v seq=%v",
+	modCap, ok := capQ.bySummary["terraform_catalog.list_modules"]
+	if !ok {
+		t.Fatal("missing captured terraform_catalog.list_modules SQL from production HTTP handler")
+	}
+	p3, p3Raw := runExplainJSON(ctx, t, sqlDB, "modules_source_ver_raw_git_url", modCap.query, modCap.args...)
+	t.Logf("EXPLAIN modules_source_ver_raw_git_url: exec_ms=%.3f hit=%d read=%d idx=%v seq=%v\n%s",
 		p3.ExecutionTime, p3.Plan.SharedHit, p3.Plan.SharedRead,
 		planUsesIndex(p3.Plan, "terraform_module_declarations_source_ver_idx"),
-		planHasSeqScanOn(p3.Plan, "terraform_module_declarations"))
+		planHasSeqScanOn(p3.Plan, "terraform_module_declarations"), p3Raw)
 	if !planUsesIndex(p3.Plan, "terraform_module_declarations_source_ver_idx") {
-		t.Fatalf("modules_source_ver did not use terraform_module_declarations_source_ver_idx: %+v", p3.Plan)
+		t.Fatalf("modules_source_ver_raw_git_url did not use terraform_module_declarations_source_ver_idx: %+v", p3.Plan)
 	}
 	if planHasSeqScanOn(p3.Plan, "terraform_module_declarations") {
-		t.Fatalf("modules_source_ver used Seq Scan on terraform_module_declarations: %+v", p3.Plan)
+		t.Fatalf("modules_source_ver_raw_git_url used Seq Scan on terraform_module_declarations: %+v", p3.Plan)
 	}
 	if p3.ExecutionTime > 50.0 {
-		t.Fatalf("modules_source_ver execution time %.3fms exceeds 50ms budget", p3.ExecutionTime)
+		t.Fatalf("modules_source_ver_raw_git_url execution time %.3fms exceeds 50ms budget", p3.ExecutionTime)
 	}
 
-	// Also prove keyset pagination walks all matching pages cleanly without duplicates.
-	seen := make(map[string]struct{})
+	// Plan 4: excluded count query for the same raw git URL request.
+	exclCap, ok := capQ.bySummary["terraform_catalog.count_excluded_modules"]
+	if !ok {
+		t.Fatal("missing captured terraform_catalog.count_excluded_modules SQL from production HTTP handler")
+	}
+	p4, p4Raw := runExplainJSON(ctx, t, sqlDB, "modules_excluded_raw_git_url", exclCap.query, exclCap.args...)
+	t.Logf("EXPLAIN modules_excluded_raw_git_url: exec_ms=%.3f hit=%d read=%d idx=%v seq=%v\n%s",
+		p4.ExecutionTime, p4.Plan.SharedHit, p4.Plan.SharedRead,
+		planUsesIndex(p4.Plan, "terraform_module_declarations_source_ver_idx"),
+		planHasSeqScanOn(p4.Plan, "terraform_module_declarations"), p4Raw)
+	if p4.ExecutionTime > 50.0 {
+		t.Fatalf("modules_excluded_raw_git_url execution time %.3fms exceeds 50ms budget", p4.ExecutionTime)
+	}
+
+	// Plan 5: selective grouped query (modules group_by=source_version for github.com/acme/tf-net).
+	if _, err := reader.ListModules(ctx, terraformcatalog.ModuleFilter{
+		Source:  "github.com/acme/tf-net",
+		GroupBy: terraformcatalog.GroupBySourceVersion,
+		Limit:   25,
+	}); err != nil {
+		t.Fatalf("ListModules(group_by=source_version selective): %v", err)
+	}
+	p5, p5Raw := runExplainJSON(ctx, t, sqlDB, "modules_grouped_source_version_selective", capQ.lastQuery, capQ.lastArgs...)
+	t.Logf("EXPLAIN modules_grouped_source_version_selective: exec_ms=%.3f hit=%d read=%d idx=%v seq=%v\n%s",
+		p5.ExecutionTime, p5.Plan.SharedHit, p5.Plan.SharedRead,
+		planUsesIndex(p5.Plan, "terraform_module_declarations_source_ver_idx"),
+		planHasSeqScanOn(p5.Plan, "terraform_module_declarations"), p5Raw)
+	if p5.ExecutionTime > 50.0 {
+		t.Fatalf("modules_grouped_source_version_selective execution time %.3fms exceeds 50ms budget", p5.ExecutionTime)
+	}
+
+	// Also prove keyset pagination walks ALL matching pages cleanly without duplicates or early exit.
+	expectedMatching := 0
+	for i := 0; i < 512; i++ {
+		if 4+(i%3) < 5 {
+			expectedMatching++
+		}
+	}
+	seen := make(map[string]struct{}, expectedMatching)
 	var cursor *terraformcatalog.ProviderCursor
+	completed := false
 	for pages := 0; pages < 20; pages++ {
 		page, err := reader.ListProviders(ctx, terraformcatalog.ProviderFilter{
 			ProviderSource: "registry.terraform.io/hashicorp/aws",
@@ -489,25 +614,100 @@ func TestTerraformCatalogLiveExplainPlansAndBudgets(t *testing.T) {
 			seen[key] = struct{}{}
 		}
 		if !page.Truncated {
+			completed = true
 			break
+		}
+		if page.NextCursor == nil || page.NextCursor.GroupBy != terraformcatalog.GroupByNone {
+			t.Fatalf("page %d NextCursor = %+v, want GroupBy=%q", pages, page.NextCursor, terraformcatalog.GroupByNone)
 		}
 		cursor = page.NextCursor
 	}
-	if len(seen) == 0 {
-		t.Fatal("expected matching rows from keyset walk, got 0")
+	if !completed {
+		t.Fatalf("keyset walk did not terminate within 20 pages; seen=%d", len(seen))
+	}
+	if len(seen) != expectedMatching {
+		t.Fatalf("keyset walk row count = %d, want exact %d", len(seen), expectedMatching)
 	}
 
-	// Verify group_by rollups execute cleanly on live PG 18.7.
-	for _, groupBy := range []string{terraformcatalog.GroupByProviderSource, terraformcatalog.GroupByVersion, terraformcatalog.GroupByRepo} {
+	// Verify multi-page grouped cursor walks (providers group_by=repo and modules group_by=repo).
+	seenProvGroups := make(map[string]struct{}, 512*len(providersCatalog))
+	var provGrpCur *terraformcatalog.ProviderCursor
+	provGrpDone := false
+	for pages := 0; pages < 40; pages++ {
+		gPage, err := reader.ListProviders(ctx, terraformcatalog.ProviderFilter{
+			GroupBy: terraformcatalog.GroupByRepo,
+			Limit:   100,
+			Cursor:  provGrpCur,
+		})
+		if err != nil {
+			t.Fatalf("ListProviders(group_by=repo, page=%d): %v", pages, err)
+		}
+		for _, g := range gPage.Groups {
+			key := g.RepoID + ":" + g.ProviderSource
+			if _, dup := seenProvGroups[key]; dup {
+				t.Fatalf("duplicate grouped provider key across cursor pages: %s", key)
+			}
+			seenProvGroups[key] = struct{}{}
+		}
+		if !gPage.Truncated {
+			provGrpDone = true
+			break
+		}
+		if gPage.NextCursor == nil || gPage.NextCursor.GroupBy != terraformcatalog.GroupByRepo {
+			t.Fatalf("grouped provider cursor = %+v, want GroupBy=%q", gPage.NextCursor, terraformcatalog.GroupByRepo)
+		}
+		provGrpCur = gPage.NextCursor
+	}
+	if !provGrpDone || len(seenProvGroups) != 512*len(providersCatalog) {
+		t.Fatalf("grouped provider walk done=%v count=%d, want true and %d", provGrpDone, len(seenProvGroups), 512*len(providersCatalog))
+	}
+
+	seenModGroups := make(map[string]struct{}, 512*len(modulesCatalog))
+	var modGrpCur *terraformcatalog.ModuleCursor
+	modGrpDone := false
+	for pages := 0; pages < 40; pages++ {
+		gPage, err := reader.ListModules(ctx, terraformcatalog.ModuleFilter{
+			GroupBy: terraformcatalog.GroupByRepo,
+			Limit:   100,
+			Cursor:  modGrpCur,
+		})
+		if err != nil {
+			t.Fatalf("ListModules(group_by=repo, page=%d): %v", pages, err)
+		}
+		for _, g := range gPage.Groups {
+			key := g.RepoID + ":" + g.NormalizedSource + ":" + g.SourceKind
+			if _, dup := seenModGroups[key]; dup {
+				t.Fatalf("duplicate grouped module key across cursor pages: %s", key)
+			}
+			seenModGroups[key] = struct{}{}
+		}
+		if !gPage.Truncated {
+			modGrpDone = true
+			break
+		}
+		if gPage.NextCursor == nil || gPage.NextCursor.GroupBy != terraformcatalog.GroupByRepo {
+			t.Fatalf("grouped module cursor = %+v, want GroupBy=%q", gPage.NextCursor, terraformcatalog.GroupByRepo)
+		}
+		modGrpCur = gPage.NextCursor
+	}
+	if !modGrpDone || len(seenModGroups) != 512*len(modulesCatalog) {
+		t.Fatalf("grouped module walk done=%v count=%d, want true and %d", modGrpDone, len(seenModGroups), 512*len(modulesCatalog))
+	}
+
+	// Verify all remaining group_by rollups execute cleanly on live PG 18.7.
+	for _, groupBy := range []string{terraformcatalog.GroupByProviderSource, terraformcatalog.GroupByVersion} {
 		gPage, err := reader.ListProviders(ctx, terraformcatalog.ProviderFilter{GroupBy: groupBy, Limit: 25})
 		if err != nil || len(gPage.Groups) == 0 {
 			t.Fatalf("ListProviders(group_by=%s) = %d groups, err=%v", groupBy, len(gPage.Groups), err)
 		}
 	}
-	for _, groupBy := range []string{terraformcatalog.GroupBySource, terraformcatalog.GroupBySourceVersion, terraformcatalog.GroupByRepo} {
+	for _, groupBy := range []string{terraformcatalog.GroupBySource, terraformcatalog.GroupBySourceVersion} {
 		gPage, err := reader.ListModules(ctx, terraformcatalog.ModuleFilter{GroupBy: groupBy, Limit: 25})
 		if err != nil || len(gPage.Groups) == 0 {
 			t.Fatalf("ListModules(group_by=%s) = %d groups, err=%v", groupBy, len(gPage.Groups), err)
+		}
+		if len(gPage.Groups[0].ConsumerRepoIDs) == 0 {
+			t.Fatalf("ListModules(group_by=%s) returned empty ConsumerRepoIDs on group %+v", groupBy, gPage.Groups[0])
 		}
 	}
 	_ = array.StringArray{}
@@ -570,5 +770,109 @@ func TestTerraformCatalogLiveConcurrentReplaceAndRead(t *testing.T) {
 	}
 	if len(page.Rows) != 8 {
 		t.Fatalf("final concurrent row count = %d, want 8", len(page.Rows))
+	}
+}
+
+func TestTerraformCatalogLiveSameGenerationConcurrentReplay(t *testing.T) {
+	ctx, sqlDB := openTerraformCatalogProofDB(t)
+	now := time.Now().UTC()
+
+	const (
+		scopeID = "git:same-gen-replay"
+		genID   = "gen-replay-1"
+		repoID  = "same-gen-replay"
+	)
+	seedScopeGen(ctx, t, sqlDB, scopeID, "repository", "git", genID, map[string]string{genID: "active"}, now)
+
+	providers := make([]terraformcatalog.ProviderDeclarationRow, 0, 5)
+	for i := 0; i < 5; i++ {
+		providers = append(providers, terraformcatalog.ProviderDeclarationRow{
+			RepoID:         repoID,
+			RelativePath:   ".terraform.lock.hcl",
+			LineNumber:     i + 1,
+			ProviderName:   fmt.Sprintf("p%d", i),
+			ProviderSource: fmt.Sprintf("registry.terraform.io/hashicorp/p%d", i),
+			SourceKind:     terraformcatalog.ProviderSourceKindLockfile,
+			RawVersion:     "5.10.0",
+			SpecKind:       terraformcatalog.SpecKindExact,
+			VersionMajor:   liveIntPtr(5),
+			VersionMinor:   liveIntPtr(10),
+			VersionPatch:   liveIntPtr(0),
+		})
+	}
+	modules := make([]terraformcatalog.ModuleDeclarationRow, 0, 3)
+	for i := 0; i < 3; i++ {
+		modules = append(modules, terraformcatalog.ModuleDeclarationRow{
+			RepoID:           repoID,
+			RelativePath:     "main.tf",
+			LineNumber:       (i + 1) * 10,
+			ModuleName:       fmt.Sprintf("mod_%d", i),
+			Source:           fmt.Sprintf("terraform-aws-modules/mod-%d/aws", i),
+			NormalizedSource: fmt.Sprintf("terraform-aws-modules/mod-%d/aws", i),
+			SourceKind:       terraformcatalog.ModuleSourceKindRegistry,
+			RawVersion:       "4.2.0",
+			SpecKind:         terraformcatalog.SpecKindExact,
+			VersionMajor:     liveIntPtr(4),
+			VersionMinor:     liveIntPtr(2),
+			VersionPatch:     liveIntPtr(0),
+		})
+	}
+
+	writer := terraformcatalog.NewWriter(postgres.SQLDB{DB: sqlDB})
+	reader := terraformcatalog.NewReader(postgres.NewSQLReadStore(sqlDB))
+
+	const writerWorkers = 8
+	const readerWorkers = 4
+	var wg sync.WaitGroup
+	errCh := make(chan error, writerWorkers+readerWorkers)
+
+	for w := 0; w < writerWorkers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for iter := 0; iter < 10; iter++ {
+				if err := writer.ReplaceScopeGeneration(ctx, scopeID, genID, providers, modules); err != nil {
+					errCh <- err
+					return
+				}
+			}
+		}()
+	}
+	for r := 0; r < readerWorkers; r++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for iter := 0; iter < 20; iter++ {
+				if _, err := reader.ListProviders(ctx, terraformcatalog.ProviderFilter{RepoID: repoID, Limit: 20}); err != nil {
+					errCh <- err
+					return
+				}
+				if _, err := reader.ListModules(ctx, terraformcatalog.ModuleFilter{RepoID: repoID, Limit: 20}); err != nil {
+					errCh <- err
+					return
+				}
+			}
+		}()
+	}
+
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatalf("same-generation concurrent replay error: %v", err)
+	}
+
+	provPage, err := reader.ListProviders(ctx, terraformcatalog.ProviderFilter{RepoID: repoID, Limit: 50})
+	if err != nil {
+		t.Fatalf("final ListProviders: %v", err)
+	}
+	if len(provPage.Rows) != len(providers) {
+		t.Fatalf("final provider count = %d, want exact %d", len(provPage.Rows), len(providers))
+	}
+	modPage, err := reader.ListModules(ctx, terraformcatalog.ModuleFilter{RepoID: repoID, Limit: 50})
+	if err != nil {
+		t.Fatalf("final ListModules: %v", err)
+	}
+	if len(modPage.Rows) != len(modules) {
+		t.Fatalf("final module count = %d, want exact %d", len(modPage.Rows), len(modules))
 	}
 }

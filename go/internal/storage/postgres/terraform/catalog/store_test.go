@@ -99,8 +99,11 @@ func TestWriterReplaceScopeGenerationCommitsDeleteAndInserts(t *testing.T) {
 	if !tx.committed || tx.rolledBack {
 		t.Fatalf("tx committed=%v rolledBack=%v, want committed=true rolledBack=false", tx.committed, tx.rolledBack)
 	}
-	if len(tx.execs) != 4 {
-		t.Fatalf("exec count = %d, want 4 (2 deletes + 2 inserts)", len(tx.execs))
+	if len(tx.execs) != 5 {
+		t.Fatalf("exec count = %d, want 5 (1 advisory lock + 2 deletes + 2 inserts)", len(tx.execs))
+	}
+	if !strings.Contains(tx.execs[0], "pg_advisory_xact_lock(hashtextextended($1, 0))") {
+		t.Fatalf("exec[0] = %q, want pg_advisory_xact_lock(hashtextextended($1, 0))", tx.execs[0])
 	}
 	for i, summary := range tx.summaries {
 		if !strings.HasPrefix(summary, "terraform_catalog.") {

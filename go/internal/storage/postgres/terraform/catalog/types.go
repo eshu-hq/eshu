@@ -82,6 +82,7 @@ type ModuleDeclarationRow struct {
 
 // ProviderCursor encodes the keyset position for deterministic provider paging.
 type ProviderCursor struct {
+	GroupBy        string `json:"gb,omitempty"`
 	ProviderSource string `json:"ps,omitempty"`
 	RepoID         string `json:"r,omitempty"`
 	SourceKind     string `json:"sk,omitempty"`
@@ -138,6 +139,7 @@ type ProviderPage struct {
 
 // ModuleCursor encodes the keyset position for deterministic module paging.
 type ModuleCursor struct {
+	GroupBy          string `json:"gb,omitempty"`
 	NormalizedSource string `json:"ns,omitempty"`
 	SourceKind       string `json:"sk,omitempty"`
 	RepoID           string `json:"r,omitempty"`
@@ -155,7 +157,6 @@ type ModuleCursor struct {
 // ModuleFilter carries validated query filters and tenant grants for modules.
 type ModuleFilter struct {
 	Source          string
-	RawSource       string
 	SourceKind      string
 	VersionBounds   []int
 	RepoID          string
@@ -169,17 +170,18 @@ type ModuleFilter struct {
 
 // ModuleGroupRow is one aggregated rollup row for grouped module queries.
 type ModuleGroupRow struct {
-	NormalizedSource string `json:"normalized_source,omitempty"`
-	SourceKind       string `json:"source_kind,omitempty"`
-	RepoID           string `json:"repo_id,omitempty"`
-	RawVersion       string `json:"raw_version,omitempty"`
-	SpecKind         string `json:"spec_kind,omitempty"`
-	VersionMajor     *int   `json:"version_major,omitempty"`
-	VersionMinor     *int   `json:"version_minor,omitempty"`
-	VersionPatch     *int   `json:"version_patch,omitempty"`
-	DeclarationCount int    `json:"declaration_count"`
-	ConsumerCount    int    `json:"consumer_count"`
-	ResolvedRepoID   string `json:"resolved_repo_id,omitempty"`
+	NormalizedSource string   `json:"normalized_source,omitempty"`
+	SourceKind       string   `json:"source_kind,omitempty"`
+	RepoID           string   `json:"repo_id,omitempty"`
+	RawVersion       string   `json:"raw_version,omitempty"`
+	SpecKind         string   `json:"spec_kind,omitempty"`
+	VersionMajor     *int     `json:"version_major,omitempty"`
+	VersionMinor     *int     `json:"version_minor,omitempty"`
+	VersionPatch     *int     `json:"version_patch,omitempty"`
+	DeclarationCount int      `json:"declaration_count"`
+	ConsumerCount    int      `json:"consumer_count"`
+	ResolvedRepoID   string   `json:"resolved_repo_id,omitempty"`
+	ConsumerRepoIDs  []string `json:"-"`
 }
 
 // ModulePage holds one bounded page of raw or grouped module declarations.

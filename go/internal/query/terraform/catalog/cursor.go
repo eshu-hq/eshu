@@ -13,18 +13,22 @@ import (
 
 const maxCursorBytes = 2048
 
-func encodeProviderCursor(c *terraformcatalog.ProviderCursor) (string, error) {
+func encodeProviderCursor(c *terraformcatalog.ProviderCursor, groupBy string) (string, error) {
 	if c == nil {
 		return "", nil
 	}
-	raw, err := json.Marshal(c)
+	copied := *c
+	if copied.GroupBy == "" {
+		copied.GroupBy = groupBy
+	}
+	raw, err := json.Marshal(&copied)
 	if err != nil {
 		return "", fmt.Errorf("encode provider cursor: %w", err)
 	}
 	return base64.RawURLEncoding.EncodeToString(raw), nil
 }
 
-func decodeProviderCursor(token string) (*terraformcatalog.ProviderCursor, error) {
+func decodeProviderCursor(token, expectedGroupBy string) (*terraformcatalog.ProviderCursor, error) {
 	if len(token) > maxCursorBytes {
 		return nil, requestError("cursor is invalid")
 	}
@@ -36,21 +40,28 @@ func decodeProviderCursor(token string) (*terraformcatalog.ProviderCursor, error
 	if err := json.Unmarshal(raw, &c); err != nil {
 		return nil, requestError("cursor is invalid")
 	}
+	if c.GroupBy == "" || c.GroupBy != expectedGroupBy {
+		return nil, requestError("cursor is invalid or does not match group_by")
+	}
 	return &c, nil
 }
 
-func encodeModuleCursor(c *terraformcatalog.ModuleCursor) (string, error) {
+func encodeModuleCursor(c *terraformcatalog.ModuleCursor, groupBy string) (string, error) {
 	if c == nil {
 		return "", nil
 	}
-	raw, err := json.Marshal(c)
+	copied := *c
+	if copied.GroupBy == "" {
+		copied.GroupBy = groupBy
+	}
+	raw, err := json.Marshal(&copied)
 	if err != nil {
 		return "", fmt.Errorf("encode module cursor: %w", err)
 	}
 	return base64.RawURLEncoding.EncodeToString(raw), nil
 }
 
-func decodeModuleCursor(token string) (*terraformcatalog.ModuleCursor, error) {
+func decodeModuleCursor(token, expectedGroupBy string) (*terraformcatalog.ModuleCursor, error) {
 	if len(token) > maxCursorBytes {
 		return nil, requestError("cursor is invalid")
 	}
@@ -61,6 +72,9 @@ func decodeModuleCursor(token string) (*terraformcatalog.ModuleCursor, error) {
 	var c terraformcatalog.ModuleCursor
 	if err := json.Unmarshal(raw, &c); err != nil {
 		return nil, requestError("cursor is invalid")
+	}
+	if c.GroupBy == "" || c.GroupBy != expectedGroupBy {
+		return nil, requestError("cursor is invalid or does not match group_by")
 	}
 	return &c, nil
 }

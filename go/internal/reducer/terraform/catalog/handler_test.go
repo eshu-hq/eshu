@@ -287,3 +287,62 @@ func TestHandlerAppliedStateTransientBackendResolverErrorBubblesUp(t *testing.T)
 		t.Fatalf("Handle() error = %v, want wrapped %v", err, wantErr)
 	}
 }
+
+func TestHandlerExtractsTerragruntTFRQueryVersion(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{{
+		FactID:   "f-tg",
+		FactKind: "file",
+		Payload: map[string]any{
+			"repo_id":       "repo-infra",
+			"relative_path": "env/prod/terragrunt.hcl",
+			"parsed_file_data": map[string]any{
+				"terraform_modules": []any{
+					map[string]any{
+						"name":        "terragrunt_vpc",
+						"source":      "tfr:///terraform-aws-modules/vpc/aws?version=5.5.0",
+						"line_number": 3,
+					},
+					map[string]any{
+						"name":        "terragrunt_eks",
+						"source":      "tfr:///terraform-aws-modules/eks/aws?version=~>%2020.0",
+						"line_number": 10,
+					},
+				},
+			},
+		},
+	}}
+
+	store := &recordingStore{}
+	handler := Handler{
+		Facts: fakeFactLoader{envelopes: envelopes},
+		Store: store,
+	}
+	if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "i-tg",
+		ScopeID:      "git:repo-infra",
+		GenerationID: "gen-tg",
+		Domain:       reducercontract.DomainTerraformCatalogProjection,
+	}); err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if len(store.modules) != 2 {
+		t.Fatalf("module count = %d, want 2", len(store.modules))
+	}
+	byName := make(map[string]terraformcatalog.ModuleDeclarationRow, 2)
+	for _, m := range store.modules {
+		byName[m.ModuleName] = m
+	}
+	vpc := byName["terragrunt_vpc"]
+	if vpc.NormalizedSource != "terraform-aws-modules/vpc/aws" || vpc.RawVersion != "5.5.0" ||
+		vpc.SpecKind != terraformcatalog.SpecKindExact || vpc.VersionMajor == nil || *vpc.VersionMajor != 5 ||
+		vpc.VersionMinor == nil || *vpc.VersionMinor != 5 || vpc.VersionPatch == nil || *vpc.VersionPatch != 0 {
+		t.Fatalf("terragrunt_vpc = %+v, want exact 5.5.0", vpc)
+	}
+	eks := byName["terragrunt_eks"]
+	if eks.NormalizedSource != "terraform-aws-modules/eks/aws" || eks.RawVersion != "~> 20.0" ||
+		eks.SpecKind != terraformcatalog.SpecKindRange || eks.VersionMajor != nil {
+		t.Fatalf("terragrunt_eks = %+v, want range ~> 20.0", eks)
+	}
+}

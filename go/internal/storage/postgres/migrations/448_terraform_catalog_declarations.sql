@@ -25,9 +25,6 @@ CREATE INDEX IF NOT EXISTS terraform_provider_declarations_source_ver_idx
 CREATE INDEX IF NOT EXISTS terraform_provider_declarations_repo_kind_idx
     ON terraform_provider_declarations (repo_id, source_kind);
 
-CREATE INDEX IF NOT EXISTS terraform_provider_declarations_scope_gen_idx
-    ON terraform_provider_declarations (scope_id, generation_id);
-
 CREATE TABLE IF NOT EXISTS terraform_module_declarations (
     scope_id TEXT NOT NULL REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE,
     generation_id TEXT NOT NULL,
@@ -52,6 +49,3 @@ CREATE INDEX IF NOT EXISTS terraform_module_declarations_source_ver_idx
 
 CREATE INDEX IF NOT EXISTS terraform_module_declarations_repo_kind_idx
     ON terraform_module_declarations (repo_id, source_kind);
-
-CREATE INDEX IF NOT EXISTS terraform_module_declarations_scope_gen_idx
-    ON terraform_module_declarations (scope_id, generation_id);

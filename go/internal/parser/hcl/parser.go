@@ -273,7 +273,8 @@ func parseTerraformBlocks(payload map[string]any, body *hclsyntax.Body, source [
 				})
 			}
 		case "terraform":
-			shared.AppendBucket(payload, "terraform_blocks", parseTerraformBlockRow(block, providerMetadata, path))
+			blockProviders := collectBlockRequiredProviders(block, source)
+			shared.AppendBucket(payload, "terraform_blocks", parseTerraformBlockRow(block, blockProviders, path))
 		case "import":
 			shared.AppendBucket(payload, "terraform_imports", parseTerraformImportBlock(block, source, path))
 		case "moved":
@@ -360,13 +361,21 @@ func collectRequiredProviders(body *hclsyntax.Body, source []byte) map[string]ma
 		if block.Type != "terraform" {
 			continue
 		}
-		for _, child := range block.Body.Blocks {
-			if child.Type != "required_providers" {
-				continue
-			}
-			for _, item := range sortedAttributes(child.Body.Attributes) {
-				result[item.name] = objectAttributeMap(item.attribute, source)
-			}
+		for name, attrs := range collectBlockRequiredProviders(block, source) {
+			result[name] = attrs
+		}
+	}
+	return result
+}
+
+func collectBlockRequiredProviders(block *hclsyntax.Block, source []byte) map[string]map[string]string {
+	result := make(map[string]map[string]string)
+	for _, child := range block.Body.Blocks {
+		if child.Type != "required_providers" {
+			continue
+		}
+		for _, item := range sortedAttributes(child.Body.Attributes) {
+			result[item.name] = objectAttributeMap(item.attribute, source)
 		}
 	}
 	return result

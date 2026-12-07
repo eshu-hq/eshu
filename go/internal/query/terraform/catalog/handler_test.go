@@ -247,6 +247,164 @@ func TestListModulesResolvesAndRedactsInternalRepoIDUnderScopedGrant(t *testing.
 	}
 }
 
+func TestListModulesGroupBySourceAndSourceVersionPopulatesAndRedactsResolvedRepoID(t *testing.T) {
+	t.Parallel()
+
+	details, _ := json.Marshal(map[string]any{
+		"evidence_preview": []map[string]any{
+			{
+				"kind": "terraform_module_source",
+				"details": map[string]any{
+					"module_name": "net",
+					"source_ref":  "git::https://github.com/acme/tf-net.git?ref=v1.2.0",
+					"file_path":   "main.tf",
+				},
+			},
+		},
+	})
+	maj, minV, pat := 1, 2, 0
+	for _, groupBy := range []string{terraformcatalog.GroupBySource, terraformcatalog.GroupBySourceVersion} {
+		t.Run("group_by="+groupBy, func(t *testing.T) {
+			t.Parallel()
+
+			store := &fakeStore{
+				modulePage: terraformcatalog.ModulePage{
+					Groups: []terraformcatalog.ModuleGroupRow{{
+						NormalizedSource: "github.com/acme/tf-net",
+						SourceKind:       terraformcatalog.ModuleSourceKindGit,
+						RawVersion:       "v1.2.0",
+						SpecKind:         terraformcatalog.SpecKindExact,
+						VersionMajor:     &maj,
+						VersionMinor:     &minV,
+						VersionPatch:     &pat,
+						DeclarationCount: 2,
+						ConsumerCount:    1,
+						ConsumerRepoIDs:  []string{"repo-consumer"},
+					}},
+				},
+				edges: []terraformcatalog.ModuleRelationshipEdge{{
+					SourceRepoID: "repo-consumer",
+					TargetRepoID: "repo-internal-net",
+					DetailsJSON:  details,
+				}},
+			}
+			mux := newTestMux(store, querycontract.ProfileProduction)
+
+			// Granted both consumer and target: resolved_repo_id populates and wire shape stays clean.
+			recGranted := httptest.NewRecorder()
+			mux.ServeHTTP(recGranted, scopedRequest(
+				http.MethodGet,
+				"/api/v0/terraform/modules?group_by="+groupBy,
+				[]string{"repo-consumer", "repo-internal-net"},
+				nil,
+			))
+			if recGranted.Code != http.StatusOK {
+				t.Fatalf("granted status = %d, want 200; body=%s", recGranted.Code, recGranted.Body.String())
+			}
+			var grantedResp struct {
+				Data struct {
+					Groups []map[string]any `json:"groups"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(recGranted.Body.Bytes(), &grantedResp); err != nil {
+				t.Fatalf("unmarshal granted: %v", err)
+			}
+			if len(grantedResp.Data.Groups) != 1 {
+				t.Fatalf("granted groups count = %d, want 1", len(grantedResp.Data.Groups))
+			}
+			if got := grantedResp.Data.Groups[0]["resolved_repo_id"]; got != "repo-internal-net" {
+				t.Fatalf("granted group_by=%s resolved_repo_id = %v, want repo-internal-net", groupBy, got)
+			}
+			if _, leaked := grantedResp.Data.Groups[0]["ConsumerRepoIDs"]; leaked {
+				t.Fatalf("internal ConsumerRepoIDs leaked into JSON response: %+v", grantedResp.Data.Groups[0])
+			}
+			if _, leaked := grantedResp.Data.Groups[0]["consumer_repo_ids"]; leaked {
+				t.Fatalf("internal consumer_repo_ids leaked into JSON response: %+v", grantedResp.Data.Groups[0])
+			}
+
+			// Scoped to ONLY repo-consumer (NOT repo-internal-net): resolved_repo_id MUST be redacted!
+			recRedacted := httptest.NewRecorder()
+			mux.ServeHTTP(recRedacted, scopedRequest(
+				http.MethodGet,
+				"/api/v0/terraform/modules?group_by="+groupBy,
+				[]string{"repo-consumer"},
+				nil,
+			))
+			if recRedacted.Code != http.StatusOK {
+				t.Fatalf("redacted status = %d, want 200; body=%s", recRedacted.Code, recRedacted.Body.String())
+			}
+			var redactedResp struct {
+				Data struct {
+					Groups []terraformcatalog.ModuleGroupRow `json:"groups"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(recRedacted.Body.Bytes(), &redactedResp); err != nil {
+				t.Fatalf("unmarshal redacted: %v", err)
+			}
+			if len(redactedResp.Data.Groups) != 1 {
+				t.Fatalf("redacted groups count = %d, want 1", len(redactedResp.Data.Groups))
+			}
+			if got := redactedResp.Data.Groups[0].ResolvedRepoID; got != "" {
+				t.Fatalf("redacted group_by=%s resolved_repo_id = %q, want empty string for ungranted target repo", groupBy, got)
+			}
+		})
+	}
+}
+
+func TestCursorBindsAndValidatesGroupBy(t *testing.T) {
+	t.Parallel()
+
+	provCur, err := encodeProviderCursor(&terraformcatalog.ProviderCursor{
+		ProviderSource: "registry.terraform.io/hashicorp/aws",
+	}, terraformcatalog.GroupByProviderSource)
+	if err != nil {
+		t.Fatalf("encodeProviderCursor: %v", err)
+	}
+	modCur, err := encodeModuleCursor(&terraformcatalog.ModuleCursor{
+		NormalizedSource: "github.com/acme/tf-net",
+		SourceKind:       terraformcatalog.ModuleSourceKindGit,
+	}, terraformcatalog.GroupBySource)
+	if err != nil {
+		t.Fatalf("encodeModuleCursor: %v", err)
+	}
+
+	store := &fakeStore{}
+	mux := newTestMux(store, querycontract.ProfileProduction)
+
+	// Mismatched group_by must be rejected with 400.
+	for _, path := range []string{
+		"/api/v0/terraform/providers?group_by=none&cursor=" + provCur,
+		"/api/v0/terraform/providers?group_by=repo&cursor=" + provCur,
+		"/api/v0/terraform/modules?group_by=none&cursor=" + modCur,
+		"/api/v0/terraform/modules?group_by=repo&cursor=" + modCur,
+	} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("mismatched cursor %s status = %d, want 400; body=%s", path, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Matching group_by succeeds and forwards decoded cursor to store.
+	recProv := httptest.NewRecorder()
+	mux.ServeHTTP(recProv, httptest.NewRequest(http.MethodGet, "/api/v0/terraform/providers?group_by=provider_source&cursor="+provCur, nil))
+	if recProv.Code != http.StatusOK {
+		t.Fatalf("matching provider cursor status = %d, want 200; body=%s", recProv.Code, recProv.Body.String())
+	}
+	if store.lastProvFilter.Cursor == nil || store.lastProvFilter.Cursor.GroupBy != terraformcatalog.GroupByProviderSource {
+		t.Fatalf("decoded provider cursor = %+v, want GroupBy=%q", store.lastProvFilter.Cursor, terraformcatalog.GroupByProviderSource)
+	}
+
+	recMod := httptest.NewRecorder()
+	mux.ServeHTTP(recMod, httptest.NewRequest(http.MethodGet, "/api/v0/terraform/modules?group_by=source&cursor="+modCur, nil))
+	if recMod.Code != http.StatusOK {
+		t.Fatalf("matching module cursor status = %d, want 200; body=%s", recMod.Code, recMod.Body.String())
+	}
+	if store.lastModFilter.Cursor == nil || store.lastModFilter.Cursor.GroupBy != terraformcatalog.GroupBySource {
+		t.Fatalf("decoded module cursor = %+v, want GroupBy=%q", store.lastModFilter.Cursor, terraformcatalog.GroupBySource)
+	}
+}
+
 func TestValidationProfileAndBackendErrors(t *testing.T) {
 	t.Parallel()
 
@@ -256,6 +414,27 @@ func TestValidationProfileAndBackendErrors(t *testing.T) {
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/terraform/providers?version_below=5.0&major_below=5", nil))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("mutually exclusive status = %d, want 400", rec.Code)
+	}
+
+	// 400: major_below overflow beyond int32 / maxVersionDigits
+	for _, bad := range []string{"999999999999", "2147483648", "-1", "5.5", "abc"} {
+		recBad := httptest.NewRecorder()
+		mux.ServeHTTP(recBad, httptest.NewRequest(http.MethodGet, "/api/v0/terraform/providers?major_below="+bad, nil))
+		if recBad.Code != http.StatusBadRequest {
+			t.Fatalf("major_below=%q status = %d, want 400", bad, recBad.Code)
+		}
+	}
+
+	// 400: empty cursor ({} -> e30) rejected on both endpoints
+	for _, path := range []string{
+		"/api/v0/terraform/providers?cursor=e30",
+		"/api/v0/terraform/modules?cursor=e30",
+	} {
+		recCur := httptest.NewRecorder()
+		mux.ServeHTTP(recCur, httptest.NewRequest(http.MethodGet, path, nil))
+		if recCur.Code != http.StatusBadRequest {
+			t.Fatalf("empty cursor %s status = %d, want 400", path, recCur.Code)
+		}
 	}
 
 	// 501: local_lightweight unsupported

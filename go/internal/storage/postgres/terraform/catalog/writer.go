@@ -52,6 +52,15 @@ func (w *Writer) ReplaceScopeGeneration(
 		}
 	}()
 
+	lockKey := "terraform_catalog:" + scopeID + ":" + generationID
+	if _, err := tx.ExecContext(
+		db.WithQuerySummary(ctx, "terraform_catalog.advisory_lock_scope_generation"),
+		`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+		lockKey,
+	); err != nil {
+		return fmt.Errorf("acquire terraform catalog scope generation lock: %w", err)
+	}
+
 	if _, err := tx.ExecContext(
 		db.WithQuerySummary(ctx, "terraform_catalog.delete_provider_declarations"),
 		`DELETE FROM terraform_provider_declarations WHERE scope_id = $1 AND generation_id = $2`,

@@ -5,6 +5,7 @@ package catalog
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -58,7 +59,6 @@ func (r providerRequest) echo() map[string]any {
 
 type moduleRequest struct {
 	source     string
-	rawSource  string
 	sourceKind string
 	bounds     []int
 	repoID     string
@@ -140,7 +140,7 @@ func parseProviderRequest(r *http.Request) (providerRequest, error) {
 	req.limit = limit
 
 	if token := strings.TrimSpace(q.Get("cursor")); token != "" {
-		c, err := decodeProviderCursor(token)
+		c, err := decodeProviderCursor(token, req.groupBy)
 		if err != nil {
 			return providerRequest{}, err
 		}
@@ -151,18 +151,18 @@ func parseProviderRequest(r *http.Request) (providerRequest, error) {
 
 func parseModuleRequest(r *http.Request) (moduleRequest, error) {
 	q := r.URL.Query()
+	rawSource := strings.TrimSpace(q.Get("source"))
 	req := moduleRequest{
-		rawSource:  strings.TrimSpace(q.Get("source")),
 		sourceKind: strings.TrimSpace(q.Get("source_kind")),
 		repoID:     strings.TrimSpace(q.Get("repo_id")),
 		groupBy:    strings.TrimSpace(q.Get("group_by")),
 		limit:      defaultLimit,
 	}
-	if len(req.rawSource) > maxFilterLength || len(req.repoID) > maxFilterLength {
+	if len(rawSource) > maxFilterLength || len(req.repoID) > maxFilterLength {
 		return moduleRequest{}, requestError("source and repo_id must be at most 512 characters")
 	}
-	if req.rawSource != "" {
-		norm, _, _ := tfcatalogreducer.ClassifyModuleSource(req.rawSource)
+	if rawSource != "" {
+		norm, _, _ := tfcatalogreducer.ClassifyModuleSource(rawSource)
 		req.source = norm
 	}
 	if req.sourceKind != "" {
@@ -199,7 +199,7 @@ func parseModuleRequest(r *http.Request) (moduleRequest, error) {
 	req.limit = limit
 
 	if token := strings.TrimSpace(q.Get("cursor")); token != "" {
-		c, err := decodeModuleCursor(token)
+		c, err := decodeModuleCursor(token, req.groupBy)
 		if err != nil {
 			return moduleRequest{}, err
 		}
@@ -227,8 +227,11 @@ func parseVersionBoundsParams(versionBelowRaw, majorBelowRaw string) ([]int, err
 	case versionBelow != "" && majorBelow != "":
 		return nil, requestError("send major_below or version_below, not both")
 	case majorBelow != "":
+		if len(majorBelow) > maxVersionDigits || strings.TrimLeft(majorBelow, "0123456789") != "" {
+			return nil, requestError("major_below must be a non-negative integer")
+		}
 		val, err := strconv.Atoi(majorBelow)
-		if err != nil || val < 0 {
+		if err != nil || val < 0 || val > math.MaxInt32 {
 			return nil, requestError("major_below must be a non-negative integer")
 		}
 		return []int{val}, nil

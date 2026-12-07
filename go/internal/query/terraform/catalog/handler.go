@@ -146,7 +146,7 @@ func (h *Handler) listProviders(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	nextCursor, err := encodeProviderCursor(page.NextCursor)
+	nextCursor, err := encodeProviderCursor(page.NextCursor, req.groupBy)
 	if err != nil {
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, providersReadFailedMessage)
 		return
@@ -199,7 +199,6 @@ func (h *Handler) listModules(w http.ResponseWriter, r *http.Request) {
 
 	filter := terraformcatalog.ModuleFilter{
 		Source:        req.source,
-		RawSource:     req.rawSource,
 		SourceKind:    req.sourceKind,
 		VersionBounds: req.bounds,
 		RepoID:        req.repoID,
@@ -234,7 +233,7 @@ func (h *Handler) listModules(w http.ResponseWriter, r *http.Request) {
 
 	degraded := h.enrichModulesPage(ctx, &page, filter, access)
 
-	nextCursor, err := encodeModuleCursor(page.NextCursor)
+	nextCursor, err := encodeModuleCursor(page.NextCursor, req.groupBy)
 	if err != nil {
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, modulesReadFailedMessage)
 		return
@@ -317,6 +316,9 @@ func distinctModuleRepos(page *terraformcatalog.ModulePage) []string {
 	}
 	for _, g := range page.Groups {
 		add(g.RepoID)
+		for _, consumerRepo := range g.ConsumerRepoIDs {
+			add(consumerRepo)
+		}
 	}
 	return out
 }

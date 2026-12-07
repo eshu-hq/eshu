@@ -193,17 +193,8 @@ ORDER BY rr.source_repo_id ASC, rr.target_repo_id ASC, rr.resolved_id ASC`
 }
 
 func appendModuleBasePredicates(b *sqlBuilder, filter ModuleFilter) {
-	norm := strings.TrimSpace(filter.Source)
-	raw := strings.TrimSpace(filter.RawSource)
-	switch {
-	case norm != "" && raw != "" && norm != raw:
-		pNorm := b.addArg(norm)
-		pRaw := b.addArg(raw)
-		b.addCond(fmt.Sprintf("(d.normalized_source = %s OR d.source = %s)", pNorm, pRaw))
-	case norm != "":
+	if norm := strings.TrimSpace(filter.Source); norm != "" {
 		b.addCond("d.normalized_source = " + b.addArg(norm))
-	case raw != "":
-		b.addCond("d.source = " + b.addArg(raw))
 	}
 	if kind := strings.TrimSpace(filter.SourceKind); kind != "" {
 		b.addCond("d.source_kind = " + b.addArg(kind))
@@ -233,7 +224,7 @@ func (r *Reader) listModulesUngrouped(ctx context.Context, filter ModuleFilter) 
 	limitArg := b.addArg(limit + 1)
 
 	var query string
-	if strings.TrimSpace(filter.Source) != "" || strings.TrimSpace(filter.RawSource) != "" || strings.TrimSpace(filter.RepoID) != "" {
+	if strings.TrimSpace(filter.Source) != "" || strings.TrimSpace(filter.RepoID) != "" {
 		// Materializing the selective catalog predicate anchors PostgreSQL on
 		// terraform_module_declarations_source_ver_idx or
 		// terraform_module_declarations_repo_kind_idx before joining
@@ -300,6 +291,7 @@ LIMIT ` + limitArg
 		page.Rows = out[:limit]
 		last := page.Rows[len(page.Rows)-1]
 		page.NextCursor = &ModuleCursor{
+			GroupBy:          GroupByNone,
 			NormalizedSource: last.NormalizedSource,
 			RepoID:           last.RepoID,
 			RelativePath:     last.RelativePath,
