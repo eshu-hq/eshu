@@ -29,6 +29,7 @@ import (
 	azurerelationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/azure/relationship"
 	gcprelationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/gcp/relationship"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/resource"
+	tfstatecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/tfstate"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	k8snodewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes"
@@ -52,6 +53,7 @@ type canonicalGraphWriters struct {
 	ec2InstanceRetracter            *graphowner.EC2InstanceRetracter
 	cloudResourceEdge               *resource.CloudResourceEdgeWriter
 	cloudResourceContainerImageEdge *image.CloudResourceContainerImageEdgeWriter
+	appliedAsEdge                   *tfstatecypher.AppliedAsEdgeWriter
 	gcpCloudResourceEdge            *gcprelationship.GCPCloudResourceEdgeWriter
 	azureCloudResourceEdge          *azurerelationship.AzureCloudResourceEdgeWriter
 	workloadCloudRelationshipEdge   *awsrelationship.WorkloadCloudRelationshipWriter
@@ -146,6 +148,7 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 		ec2InstanceRetracter:            graphowner.NewEC2InstanceRetracter(ownerGate, rawEC2InstanceNode.RetractEC2InstanceNodes),
 		cloudResourceEdge:               resource.NewCloudResourceEdgeWriter(exec, batchSize),
 		cloudResourceContainerImageEdge: image.NewCloudResourceContainerImageEdgeWriter(exec, batchSize),
+		appliedAsEdge:                   tfstatecypher.NewAppliedAsEdgeWriter(exec, batchSize),
 		gcpCloudResourceEdge:            gcprelationship.NewGCPCloudResourceEdgeWriter(exec, batchSize),
 		azureCloudResourceEdge:          azurerelationship.NewAzureCloudResourceEdgeWriter(exec, batchSize),
 		workloadCloudRelationshipEdge:   awsrelationship.NewWorkloadCloudRelationshipWriter(exec, batchSize),

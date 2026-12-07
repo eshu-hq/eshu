@@ -14,6 +14,7 @@ var retractableGraphEdgeTypes = []edgetype.EdgeType{
 	edgetype.Aliases,
 	edgetype.AllowsEgress,
 	edgetype.AllowsIngress,
+	edgetype.AppliedAs,
 	edgetype.AtlantisDependsOn,
 	edgetype.BuiltFrom,
 	edgetype.Calls,

@@ -724,6 +724,7 @@ var migrationShippedChecksums = map[string]string{
 	"438_drop_fact_records_container_image_identity_source_repository_anchor_idx.sql": "f908ad03d913ee32ba61b49fa6b74ce92b1bcee0f2ac12e4bb39b01cc26658de",
 	"439_drop_fact_records_container_image_identity_workload_anchor_idx.sql":          "dd80e135c7dca0cd6fc2235291b63435fd42e65425067a934abf184c38adf16c",
 	"440_drop_fact_records_container_image_identity_repository_idx.sql":               "b6335428d778efc71046293d3f92b1c13f1433c70d9a00e6082431d8d4252101",
+	"441_fact_records_terraform_state_resource_multicloud_identity_idx.sql":           "14dc495940771fe82d17660f9004137bc5cde3d34e5aef9279eb33d4226b5502",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

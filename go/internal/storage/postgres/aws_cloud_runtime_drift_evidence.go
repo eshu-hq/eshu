@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
+	reducertfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -426,4 +427,45 @@ func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) logDecodeFailure(
 	}
 	attrs = append(attrs, telemetry.SafeResourceLogAttrs(identity)...)
 	l.Logger.LogAttrs(ctx, slog.LevelWarn, "aws runtime drift evidence loader skipped resource", attrs...)
+}
+
+func (l PostgresCloudInventoryEvidenceLoader) loadTerraformConfigByStateScope(
+	ctx context.Context,
+	matches map[string]reducertfstatecloud.ActiveStateARNMatch,
+) (map[string]map[string]*cloudruntime.ResourceRow, error) {
+	if l.ConfigResolver == nil {
+		return nil, nil
+	}
+	driftLoader := PostgresAWSCloudRuntimeDriftEvidenceLoader{
+		DB:             l.DB,
+		ConfigResolver: l.ConfigResolver,
+		OverlaidConfig: l.OverlaidConfig,
+		Logger:         l.Logger,
+	}
+	out := make(map[string]map[string]*cloudruntime.ResourceRow, len(matches))
+	seenScopes := make(map[string]struct{}, len(matches))
+	for _, match := range matches {
+		if _, seen := seenScopes[match.StateScopeID]; seen {
+			continue
+		}
+		seenScopes[match.StateScopeID] = struct{}{}
+		backendKind, locatorHash, ok := parseStateSnapshotScope(match.StateScopeID)
+		if !ok {
+			continue
+		}
+		anchor, err := l.ConfigResolver.ResolveConfigCommitForBackend(ctx, backendKind, locatorHash)
+		switch {
+		case errors.Is(err, tfstatebackend.ErrAmbiguousBackendOwner),
+			errors.Is(err, tfstatebackend.ErrNoConfigRepoOwnsBackend):
+			continue
+		case err != nil:
+			return nil, fmt.Errorf("resolve terraform config owner for cloud inventory: %w", err)
+		}
+		configRows, err := driftLoader.loadConfigRowsForAnchor(ctx, anchor)
+		if err != nil {
+			return nil, err
+		}
+		out[match.StateScopeID] = configRows
+	}
+	return out, nil
 }

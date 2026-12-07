@@ -61,8 +61,16 @@ func TestBuildProjectionQueuesSingleAWSCloudRuntimeDriftIntent(t *testing.T) {
 	// augments), not on any aws_resource fact. Enqueuing it here previously left
 	// its work item stuck 'pending' because its readiness gate — which waits on
 	// an EC2 instance node this scope never materializes — could never open.
-	if got, want := len(projection.reducerIntents), 5; got != want {
+	//
+	// Terraform state cloud materialization (#12219) triggers on persistent
+	// aws_resource presence for retract safety and shares the
+	// aws_resource_materialization:<scope> acceptance unit.
+	if got, want := len(projection.reducerIntents), 6; got != want {
 		t.Fatalf("len(reducerIntents) = %d, want %d", got, want)
+	}
+	tfstateCloud := intentForDomain(t, projection.reducerIntents, reducer.DomainTerraformStateCloudMaterialization)
+	if got, want := tfstateCloud.EntityKey, "aws_resource_materialization:aws:123456789012:us-east-1:lambda"; got != want {
+		t.Fatalf("tfstateCloud.EntityKey = %q, want %q", got, want)
 	}
 	cloudImage := intentForDomain(t, projection.reducerIntents, reducer.DomainAWSCloudImageMaterialization)
 	if got, want := cloudImage.EntityKey, "aws_resource_materialization:aws:123456789012:us-east-1:lambda"; got != want {

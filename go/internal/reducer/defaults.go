@@ -17,6 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/admissiondecision"
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudasset"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/affected"
@@ -270,6 +271,14 @@ type DefaultHandlers struct {
 	// DomainAWSCloudImageMaterialization; the handler gates on ReadinessLookup
 	// so edges never resolve against an uncommitted source.
 	CloudResourceContainerImageEdgeWriter awscloud.CloudResourceContainerImageEdgeWriter
+
+	// AppliedAsEdgeWriter, TerraformStateCloudARNLookup, and
+	// TerraformStateNodeExistence wire DomainTerraformStateCloudMaterialization
+	// (#12219). TerraformStateNodeExistence is optional for unit test wiring
+	// (nil keeps passthrough), while production wires the graph-backed lookup.
+	AppliedAsEdgeWriter          tfstatecloud.AppliedAsEdgeWriter
+	TerraformStateCloudARNLookup tfstatecloud.StateARNLookup
+	TerraformStateNodeExistence  tfstatecloud.StateNodeExistenceLookup
 
 	// RefreshAffectedGraph runs the value-flow refresh emit gate (issue #6785)
 	// over each producer's committed keys. The four producer handlers consult

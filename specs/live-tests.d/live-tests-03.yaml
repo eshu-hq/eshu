@@ -236,6 +236,11 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
+  - file: go/internal/replay/offlinetier/delta_tier_reducer_tfstate_cloud_edge_retract_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "deterministic seeded #12219 proof through the real AppliedAsEdgeWriter on Neo4j: writes in-scope and out-of-scope APPLIED_AS edges, retracts only in-scope edges via sequential Execute while preserving out-of-scope edges and TerraformStateResource/CloudResource endpoint nodes; Neo4j-only matching canonical graph backend support"
+    backends: neo4j
   - file: go/internal/replay/offlinetier/nornicdb_function_projection_live_test.go
     tag: ~
     class: scheduled

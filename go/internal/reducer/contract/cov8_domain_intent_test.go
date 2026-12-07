@@ -333,3 +333,23 @@ func TestCov8MaterializationDiagnosticSignals(t *testing.T) {
 		t.Errorf("stalled signals = %v, want zeros", stalled)
 	}
 }
+
+// TestCov8TerraformStateCloudMaterializationIsKnownDomain pins registration of
+// DomainTerraformStateCloudMaterialization in the known-domain registry.
+func TestCov8TerraformStateCloudMaterializationIsKnownDomain(t *testing.T) {
+	t.Parallel()
+
+	if err := DomainTerraformStateCloudMaterialization.Validate(); err != nil {
+		t.Fatalf("DomainTerraformStateCloudMaterialization.Validate() = %v, want nil", err)
+	}
+	found := false
+	for _, domain := range KnownDomains() {
+		if domain == DomainTerraformStateCloudMaterialization {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("KnownDomains() missing %q", DomainTerraformStateCloudMaterialization)
+	}
+}

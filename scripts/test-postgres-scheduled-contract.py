@@ -82,6 +82,17 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertIn(pattern, CONTRACT.PR_PATHS)
             self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
+    def test_inventory_tfstate_origins_paths_enrolled_in_pr_paths(self) -> None:
+        for target in (
+            "go/internal/storage/postgres/aws_cloud_runtime_drift_evidence.go",
+            "go/internal/storage/postgres/cloud_inventory_evidence_sql.go",
+            "go/internal/storage/postgres/cloud_inventory_identity_decode.go",
+            "go/internal/storage/postgres/inventory_tfstate_origins_live_helpers_test.go",
+            "go/internal/storage/postgres/multi_cloud_runtime_drift_evidence_sql.go",
+        ):
+            self.assertIn(target, CONTRACT.PR_PATHS)
+            self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
+
 
 if __name__ == "__main__":
     unittest.main()

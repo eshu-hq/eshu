@@ -4,13 +4,28 @@
 package postgres
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	azurev1 "github.com/eshu-hq/eshu-sdk/factschema/azure/v1"
+	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
+	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	reducertfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
+	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+)
+
+const (
+	cloudInventoryActiveStateByARNRead      = "cloud_inventory_active_state_by_arn"
+	cloudInventoryActiveStateMultiCloudRead = "cloud_inventory_active_state_multicloud"
 )
 
 // This file is deliberately NOT named factschema_decode*.go, even though it
@@ -127,4 +142,347 @@ func cloudInventoryResolveAccountID(
 	default:
 		return strings.TrimSpace(coerceJSONString(decoded[mapping.accountIDKey])), true
 	}
+}
+
+// boundedCloudInventoryAttributes extracts the bounded attributes map from the
+// decoded provider payload. It keeps only non-blank string keys (cap 64 keys)
+// whose values are string, bool, json.Number, float64, or []any of strings.
+// Everything else is dropped. This is defense-in-depth; the collector already
+// bounds attributes before emission.
+func boundedCloudInventoryAttributes(raw any) map[string]any {
+	object, ok := raw.(map[string]any)
+	if !ok || len(object) == 0 {
+		return nil
+	}
+	out := make(map[string]any, len(object))
+	for key, value := range object {
+		if strings.TrimSpace(key) == "" {
+			continue
+		}
+		if len(out) >= maxCloudInventoryAttributeKeys {
+			break
+		}
+		switch v := value.(type) {
+		case string:
+			out[key] = v
+		case bool:
+			out[key] = v
+		case float64:
+			out[key] = v
+		case json.Number:
+			out[key] = v
+		case []any:
+			strs := make([]string, 0, len(v))
+			for _, elem := range v {
+				if s, ok := elem.(string); ok && strings.TrimSpace(s) != "" {
+					strs = append(strs, s)
+				}
+			}
+			if len(strs) > 0 {
+				out[key] = strs
+			}
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// LoadActiveTerraformStateMatchesByARN queries active, non-tombstone
+// terraform_state_resource rows claiming any of the candidate AWS ARNs via the
+// migration-180 partial ARN index and resolves each match's active snapshot
+// lineage.
+func (l PostgresCloudInventoryEvidenceLoader) LoadActiveTerraformStateMatchesByARN(
+	ctx context.Context,
+	_ string,
+	_ string,
+	arns []string,
+) ([]reducertfstatecloud.ActiveStateARNMatch, error) {
+	if l.DB == nil {
+		return nil, fmt.Errorf("terraform state ARN lookup database is required")
+	}
+	cleanARNs := make([]string, 0, len(arns))
+	seenARN := make(map[string]struct{}, len(arns))
+	for _, arn := range arns {
+		trimmed := strings.TrimSpace(arn)
+		if trimmed == "" {
+			continue
+		}
+		if _, exists := seenARN[trimmed]; exists {
+			continue
+		}
+		seenARN[trimmed] = struct{}{}
+		cleanARNs = append(cleanARNs, trimmed)
+	}
+	sort.Strings(cleanARNs)
+	if len(cleanARNs) == 0 {
+		return nil, nil
+	}
+	encoded, err := json.Marshal(cleanARNs)
+	if err != nil {
+		return nil, fmt.Errorf("marshal terraform state aws arn allowlist: %w", err)
+	}
+	rows, err := l.DB.QueryContext(
+		db.WithQuerySummary(ctx, cloudInventoryActiveStateByARNRead),
+		listActiveTerraformStateMatchesForAWSARNsQuery,
+		string(encoded),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("query active terraform state matches by arn: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var matches []reducertfstatecloud.ActiveStateARNMatch
+	for rows.Next() {
+		var m reducertfstatecloud.ActiveStateARNMatch
+		if err := rows.Scan(
+			&m.ARN,
+			&m.StateScopeID,
+			&m.StateGenerationID,
+			&m.Address,
+			&m.ResourceType,
+			&m.Lineage,
+		); err != nil {
+			return nil, fmt.Errorf("scan active terraform state match by arn: %w", err)
+		}
+		matches = append(matches, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate active terraform state matches by arn: %w", err)
+	}
+	return matches, nil
+}
+
+func (l PostgresCloudInventoryEvidenceLoader) appendTerraformOriginEvidence(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	records []reducercloudinventory.CloudInventoryRecord,
+) ([]reducercloudinventory.CloudInventoryRecord, error) {
+	if len(records) == 0 {
+		return records, nil
+	}
+
+	var awsARNs []string
+	var multiCloudIDs []string
+	seenAWS := map[string]struct{}{}
+	seenOther := map[string]struct{}{}
+	for _, record := range records {
+		if record.SourceLayer != reducercloudinventory.SourceLayerObserved {
+			continue
+		}
+		id := strings.TrimSpace(record.RawIdentity)
+		if id == "" {
+			continue
+		}
+		switch record.Provider {
+		case cloudinventory.ProviderAWS:
+			if _, ok := seenAWS[id]; !ok {
+				seenAWS[id] = struct{}{}
+				awsARNs = append(awsARNs, id)
+			}
+		case cloudinventory.ProviderGCP, cloudinventory.ProviderAzure:
+			if _, ok := seenOther[id]; !ok {
+				seenOther[id] = struct{}{}
+				multiCloudIDs = append(multiCloudIDs, id)
+			}
+		}
+	}
+
+	matchesByKey := map[string][]reducertfstatecloud.ActiveStateARNMatch{}
+	if len(awsARNs) > 0 {
+		awsMatches, err := l.LoadActiveTerraformStateMatchesByARN(ctx, scopeID, generationID, awsARNs)
+		if err != nil {
+			return nil, err
+		}
+		for _, match := range awsMatches {
+			arn := strings.TrimSpace(match.ARN)
+			if arn == "" {
+				continue
+			}
+			matchesByKey[arn] = append(matchesByKey[arn], match)
+		}
+	}
+	if len(multiCloudIDs) > 0 {
+		multiMatches, err := l.loadActiveTerraformStateMatchesForMultiCloud(ctx, multiCloudIDs)
+		if err != nil {
+			return nil, err
+		}
+		for _, match := range multiMatches {
+			k := cloudInventoryMatchKey(match.ARN)
+			matchesByKey[k] = append(matchesByKey[k], match)
+		}
+	}
+
+	uniqueMatchesByIdentity := map[string]reducertfstatecloud.ActiveStateARNMatch{}
+	for _, record := range records {
+		if record.SourceLayer != reducercloudinventory.SourceLayerObserved {
+			continue
+		}
+		key := cloudInventoryMatchKeyForProvider(record.Provider, record.RawIdentity)
+		unique := dedupeActiveStateMatches(matchesByKey[key])
+		if len(unique) == 1 {
+			uniqueMatchesByIdentity[key] = unique[0]
+		}
+	}
+	if len(uniqueMatchesByIdentity) == 0 {
+		return records, nil
+	}
+
+	configByStateScope, err := l.loadTerraformConfigByStateScope(ctx, uniqueMatchesByIdentity)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]reducercloudinventory.CloudInventoryRecord, 0, len(records)+len(uniqueMatchesByIdentity)*2)
+	out = append(out, records...)
+	emitted := make(map[string]struct{}, len(uniqueMatchesByIdentity))
+	for _, record := range records {
+		if record.SourceLayer != reducercloudinventory.SourceLayerObserved {
+			continue
+		}
+		matchKey := cloudInventoryMatchKeyForProvider(record.Provider, record.RawIdentity)
+		match, ok := uniqueMatchesByIdentity[matchKey]
+		if !ok {
+			continue
+		}
+		dedupeRecordKey := record.Provider + "\x00" + record.RawIdentity
+		if _, already := emitted[dedupeRecordKey]; already {
+			continue
+		}
+		emitted[dedupeRecordKey] = struct{}{}
+
+		out = append(out, reducercloudinventory.CloudInventoryRecord{
+			Provider:     record.Provider,
+			FactKind:     cloud.TerraformStateResourceFactKind,
+			RawIdentity:  record.RawIdentity,
+			ResourceType: record.ResourceType,
+			AccountID:    record.AccountID,
+			SourceLayer:  reducercloudinventory.SourceLayerApplied,
+		})
+		if lookupConfigResourceRow(configByStateScope[match.StateScopeID], match.Address) != nil {
+			out = append(out, reducercloudinventory.CloudInventoryRecord{
+				Provider:     record.Provider,
+				FactKind:     "terraform_config_resource",
+				RawIdentity:  record.RawIdentity,
+				ResourceType: record.ResourceType,
+				AccountID:    record.AccountID,
+				SourceLayer:  reducercloudinventory.SourceLayerDeclared,
+			})
+		}
+	}
+	return out, nil
+}
+
+func lookupConfigResourceRow(
+	configRows map[string]*cloudruntime.ResourceRow,
+	address string,
+) *cloudruntime.ResourceRow {
+	if len(configRows) == 0 {
+		return nil
+	}
+	if row := configRows[address]; row != nil {
+		return row
+	}
+	stripped, ok := tfstate.StripTrailingIndexSuffix(address)
+	if !ok || stripped == "" || stripped == address {
+		return nil
+	}
+	return configRows[stripped]
+}
+
+func (l PostgresCloudInventoryEvidenceLoader) loadActiveTerraformStateMatchesForMultiCloud(
+	ctx context.Context,
+	identities []string,
+) ([]reducertfstatecloud.ActiveStateARNMatch, error) {
+	if len(identities) == 0 {
+		return nil, nil
+	}
+	sort.Strings(identities)
+	encoded, err := json.Marshal(identities)
+	if err != nil {
+		return nil, fmt.Errorf("marshal multi-cloud identity allowlist: %w", err)
+	}
+	rows, err := l.DB.QueryContext(
+		db.WithQuerySummary(ctx, cloudInventoryActiveStateMultiCloudRead),
+		listActiveStateResourcesForMultiCloudIdentitiesQuery,
+		string(encoded),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("query active multi-cloud terraform state matches: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var matches []reducertfstatecloud.ActiveStateARNMatch
+	for rows.Next() {
+		var scopeID, generationID, address, matchedIdentity string
+		var payload []byte
+		if err := rows.Scan(&scopeID, &generationID, &address, &matchedIdentity, &payload); err != nil {
+			return nil, fmt.Errorf("scan active multi-cloud terraform state match: %w", err)
+		}
+		if len(payload) > 0 {
+			var stateMeta struct {
+				Mode string `json:"mode"`
+			}
+			if err := json.Unmarshal(payload, &stateMeta); err == nil && strings.EqualFold(strings.TrimSpace(stateMeta.Mode), "data") {
+				continue
+			}
+		}
+		matches = append(matches, reducertfstatecloud.ActiveStateARNMatch{
+			ARN:               strings.TrimSpace(matchedIdentity),
+			StateScopeID:      strings.TrimSpace(scopeID),
+			StateGenerationID: strings.TrimSpace(generationID),
+			Address:           strings.TrimSpace(address),
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate active multi-cloud terraform state matches: %w", err)
+	}
+	return matches, nil
+}
+
+func dedupeActiveStateMatches(matches []reducertfstatecloud.ActiveStateARNMatch) []reducertfstatecloud.ActiveStateARNMatch {
+	if len(matches) == 0 {
+		return nil
+	}
+	out := make([]reducertfstatecloud.ActiveStateARNMatch, 0, len(matches))
+	seen := make(map[string]struct{}, len(matches))
+	for _, match := range matches {
+		scopeID := strings.TrimSpace(match.StateScopeID)
+		address := strings.TrimSpace(match.Address)
+		lineage := strings.TrimSpace(match.Lineage)
+		if scopeID == "" || address == "" {
+			continue
+		}
+		key := scopeID + "\x00" + lineage + "\x00" + address
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		match.StateScopeID = scopeID
+		match.Address = address
+		match.Lineage = lineage
+		out = append(out, match)
+	}
+	return out
+}
+
+func cloudInventoryMatchKeyForProvider(provider, rawIdentity string) string {
+	trimmed := strings.TrimSpace(rawIdentity)
+	if provider == cloudinventory.ProviderAzure || strings.HasPrefix(strings.ToLower(trimmed), azureStateIdentityPrefix) {
+		return strings.ToLower(trimmed)
+	}
+	if provider == cloudinventory.ProviderGCP {
+		return normalizeTerraformGCPIdentity(trimmed)
+	}
+	return trimmed
+}
+
+func cloudInventoryMatchKey(identity string) string {
+	trimmed := strings.TrimSpace(identity)
+	if strings.HasPrefix(strings.ToLower(trimmed), azureStateIdentityPrefix) {
+		return strings.ToLower(trimmed)
+	}
+	return normalizeTerraformGCPIdentity(trimmed)
 }

@@ -375,3 +375,18 @@ func TestRetirementRelationshipBackstopLeaseDomainIsMaintenance(t *testing.T) {
 		t.Fatalf("relationship_maintenance_backstop class = %q, want %q", entry.Class, RetirementLeaseMaintenance)
 	}
 }
+
+func TestRetirementDomainPlanForTerraformStateCloudMaterialization(t *testing.T) {
+	t.Parallel()
+
+	plan, ok := RetirementDomainPlanFor(reducercontract.DomainTerraformStateCloudMaterialization)
+	if !ok {
+		t.Fatalf("RetirementDomainPlanFor(%q) missing", reducercontract.DomainTerraformStateCloudMaterialization)
+	}
+	if plan.Class != RetireDomainNotRepositoryScoped {
+		t.Fatalf("Class = %q, want %q", plan.Class, RetireDomainNotRepositoryScoped)
+	}
+	if plan.Reason == "" {
+		t.Fatal("Reason must be non-empty")
+	}
+}

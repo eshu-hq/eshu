@@ -16,7 +16,7 @@ import (
 // match the twin pin in go/internal/runtime/deploy_checkout_test.go: both
 // helpers fail closed on any other commit, so a skew between the twins
 // surfaces as a test failure, not a silent drift.
-const expectedDeployCheckoutCommit = "b19f95483b804647f39cef38540a04c176a45d55"
+const expectedDeployCheckoutCommit = "e80d8fe30b56d4dbffa9ee61ffb52844b0393e3a"
 
 // deployCheckoutForContract resolves the eshu-deploy checkout the boundary
 // test reads deploy assets from. It fails closed: an absent

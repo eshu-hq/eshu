@@ -229,12 +229,14 @@ EOF
 # the writer reconcile proof; Neo4j-only by ledger pin)
 # (#11161: +1 neo4j ledger row for storage/cypher/edge/writer/advisory_group_backend_live_test.go,
 # the FOREACH-free reconcile proof; Neo4j-only by ledger pin)
+# (#12219: +1 neo4j ledger row for offlinetier/delta_tier_reducer_tfstate_cloud_edge_retract_live_test.go,
+# the APPLIED_AS retract proof; Neo4j-only matching canonical graph backend support)
 mapfile -t plan < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend both)
-[[ "${#plan[@]}" == "92" ]] || fail "planned runs ${#plan[@]}, want 92 (34 nornicdb + 58 neo4j)"
+[[ "${#plan[@]}" == "93" ]] || fail "planned runs ${#plan[@]}, want 93 (34 nornicdb + 59 neo4j)"
 mapfile -t plan_nornicdb < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend nornicdb)
 [[ "${#plan_nornicdb[@]}" == "34" ]] || fail "nornicdb planned runs ${#plan_nornicdb[@]}, want 34"
 mapfile -t plan_neo4j < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend neo4j)
-[[ "${#plan_neo4j[@]}" == "58" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 58"
+[[ "${#plan_neo4j[@]}" == "59" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 59"
 printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_context_workload_count_neo4j_live_test' ||
 	fail "materialized workload-count regression missing from neo4j plan"
 assert_workload_count_neo4j_only() {

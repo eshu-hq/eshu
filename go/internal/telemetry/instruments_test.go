@@ -269,6 +269,7 @@ func TestNewInstrumentsNoError(t *testing.T) {
 	assert.NotNil(t, inst.RelationshipIncrementalTriggerDuration, "RelationshipIncrementalTriggerDuration histogram should be registered")
 	assert.NotNil(t, inst.RelationshipBackstopDrift, "RelationshipBackstopDrift counter should be registered")
 	assert.NotNil(t, inst.RelationshipBackstopShardDuration, "RelationshipBackstopShardDuration histogram should be registered")
+	assert.NotNil(t, inst.TerraformStateCloudEdges, "TerraformStateCloudEdges counter should be registered")
 }
 
 func TestNewInstrumentsNilMeterError(t *testing.T) {

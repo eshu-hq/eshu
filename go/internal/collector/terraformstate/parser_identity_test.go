@@ -59,6 +59,28 @@ func TestParserSensitiveCompositeOutputEmitsShapeNotNilMarker(t *testing.T) {
 	assertNoRawSecret(t, result.Facts, "secret")
 }
 
+func TestParserRetainsGoogleSelfLinkAlongsideShortID(t *testing.T) {
+	t.Parallel()
+
+	const wantSelfLink = "https://www.googleapis.com/compute/v1/projects/proj-1/zones/us-central1-a/instances/vm-1"
+	state := `{"serial":17,"lineage":"lineage-123","resources":[
+		{"mode":"managed","type":"google_compute_instance","name":"vm","provider":"provider[\"registry.terraform.io/hashicorp/google\"]","instances":[{"attributes":{"id":"projects/proj-1/zones/us-central1-a/instances/vm-1","self_link":"` + wantSelfLink + `"}}]}
+	]}`
+
+	result := parseFixtureFacts(t, state)
+	resource := factByKind(t, result, cloud.TerraformStateResourceFactKind)
+	attrs, ok := resource.Payload["attributes"].(map[string]any)
+	if !ok {
+		t.Fatalf("attributes = %#v, want map[string]any", resource.Payload["attributes"])
+	}
+	if got := attrs["self_link"]; got != wantSelfLink {
+		t.Fatalf("attributes[self_link] = %#v, want %q", got, wantSelfLink)
+	}
+	if got, want := attrs["id"], "projects/proj-1/zones/us-central1-a/instances/vm-1"; got != want {
+		t.Fatalf("attributes[id] = %#v, want %q", got, want)
+	}
+}
+
 func containsStableKey(keys []string, want string) bool {
 	for _, key := range keys {
 		if key == want {

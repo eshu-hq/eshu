@@ -23,4 +23,5 @@ reducer_bindings:
     - s3grant/s3grant_handle_aws
     - s3logsto/s3logsto_handle_aws
     - secgroup/secgroup_handle
+    - tfstate/tfstate_handle_aws
 declaration: go/internal/facts/cloud/aws.go:131

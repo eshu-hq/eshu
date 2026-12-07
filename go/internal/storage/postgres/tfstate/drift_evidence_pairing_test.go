@@ -219,3 +219,64 @@ func TestResourceAddressKeyStripsModulePrefixes(t *testing.T) {
 		}
 	})
 }
+
+func TestStripTrailingIndexSuffixPreservesModulePrefixes(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		address string
+		want    string
+		wantOK  bool
+	}{
+		{
+			name:    "plain root resource unchanged",
+			address: "aws_s3_bucket.logs",
+			want:    "aws_s3_bucket.logs",
+			wantOK:  true,
+		},
+		{
+			name:    "numeric count suffix stripped while module index preserved",
+			address: "module.net[0].aws_s3_bucket.logs[1]",
+			want:    "module.net[0].aws_s3_bucket.logs",
+			wantOK:  true,
+		},
+		{
+			name:    "for_each quoted key stripped while module map key preserved",
+			address: `module.net["primary"].aws_route53_record.this["api.example.com"]`,
+			want:    `module.net["primary"].aws_route53_record.this`,
+			wantOK:  true,
+		},
+		{
+			name:    "collector key hash suffix stripped",
+			address: "aws_s3_bucket.logs[key:deadbeef]",
+			want:    "aws_s3_bucket.logs",
+			wantOK:  true,
+		},
+		{
+			name:    "module-only index not stripped as trailing resource suffix",
+			address: "module.net[0].aws_s3_bucket.logs",
+			want:    "module.net[0].aws_s3_bucket.logs",
+			wantOK:  true,
+		},
+		{
+			name:    "unterminated trailing bracket fails closed",
+			address: "aws_s3_bucket.logs[0",
+			want:    "",
+			wantOK:  false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := StripTrailingIndexSuffix(tc.address)
+			if ok != tc.wantOK {
+				t.Fatalf("StripTrailingIndexSuffix(%q) ok = %v, want %v (got=%q)", tc.address, ok, tc.wantOK, got)
+			}
+			if got != tc.want {
+				t.Fatalf("StripTrailingIndexSuffix(%q) = %q, want %q", tc.address, got, tc.want)
+			}
+		})
+	}
+}

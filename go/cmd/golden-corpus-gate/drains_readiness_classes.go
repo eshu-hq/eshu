@@ -149,6 +149,7 @@ var preMaintenanceToleratedFailureClasses = map[string]string{
 	"iam_can_perform_target_not_ready":                toleratedCloudRelationshipEndpoint,
 	// #5046 / #7284: graph-node readiness classes.
 	"aws_cloud_image_nodes_not_ready":              toleratedOwnScopeNodes,
+	"terraform_state_cloud_nodes_not_ready":        toleratedOwnScopeNodes,
 	"aws_relationship_nodes_not_ready":             toleratedOwnScopeNodes,
 	"azure_relationship_nodes_not_ready":           toleratedOwnScopeNodes,
 	"ec2_block_device_kms_posture_nodes_not_ready": toleratedOwnScopeNodes,

@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -37,6 +38,18 @@ const maxCloudInventoryAttributeKeys = 64
 type PostgresCloudInventoryEvidenceLoader struct {
 	// DB executes the bounded source-fact read.
 	DB db.Queryer
+	// IncludeTerraformStateEvidence, when true (or when ConfigResolver is set),
+	// enriches admitted inventory records with exact active
+	// terraform_state_resource (SourceLayerApplied) and resolved Terraform config
+	// (SourceLayerDeclared) layers so management_origin folds
+	// declared > applied > observed.
+	IncludeTerraformStateEvidence bool
+	// ConfigResolver anchors a state_snapshot:* scope to the owning Terraform
+	// config repository commit so matched state resources backed by config
+	// receive SourceLayerDeclared evidence.
+	ConfigResolver AWSCloudRuntimeDriftConfigResolver
+	// OverlaidConfig overrides the config commit read when set.
+	OverlaidConfig func(ctx context.Context, scopeID, generationID string) (tfstate.OverlaidConfig, error)
 	// Logger, when set, records bounded skip diagnostics for rows the loader
 	// could not decode. Nil disables loader logging.
 	Logger *slog.Logger
@@ -179,6 +192,13 @@ func (l PostgresCloudInventoryEvidenceLoader) LoadCloudInventoryEvidence(
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate cloud inventory source facts: %w", err)
+	}
+	if l.IncludeTerraformStateEvidence || l.ConfigResolver != nil {
+		var originErr error
+		records, originErr = l.appendTerraformOriginEvidence(ctx, scopeID, generationID, records)
+		if originErr != nil {
+			return nil, originErr
+		}
 	}
 	return records, nil
 }
@@ -420,52 +440,6 @@ func filterCloudInventoryNestedArray(raw any, subKeys map[string]struct{}) []map
 		}
 		if len(kept) > 0 {
 			out = append(out, kept)
-		}
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
-}
-
-// boundedCloudInventoryAttributes extracts the bounded attributes map from the
-// decoded provider payload. It keeps only non-blank string keys (cap 64 keys)
-// whose values are string, bool, json.Number, float64, or []any of strings.
-// Everything else is dropped. This is defense-in-depth; the collector already
-// bounds attributes before emission.
-func boundedCloudInventoryAttributes(raw any) map[string]any {
-	object, ok := raw.(map[string]any)
-	if !ok || len(object) == 0 {
-		return nil
-	}
-	out := make(map[string]any, len(object))
-	for key, value := range object {
-		if strings.TrimSpace(key) == "" {
-			continue
-		}
-		if len(out) >= maxCloudInventoryAttributeKeys {
-			break
-		}
-		switch v := value.(type) {
-		case string:
-			out[key] = v
-		case bool:
-			out[key] = v
-		case float64:
-			out[key] = v
-		case json.Number:
-			out[key] = v
-		case []any:
-			// Keep only string-typed elements; drop blank strings.
-			strs := make([]string, 0, len(v))
-			for _, elem := range v {
-				if s, ok := elem.(string); ok && strings.TrimSpace(s) != "" {
-					strs = append(strs, s)
-				}
-			}
-			if len(strs) > 0 {
-				out[key] = strs
-			}
 		}
 	}
 	if len(out) == 0 {

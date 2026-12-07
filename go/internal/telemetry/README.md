@@ -322,6 +322,7 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `CorrelationUnmanagedDetected` | `eshu_dp_correlation_unmanaged_detected_total` |
 | `AWSRelationshipEdges` | `eshu_dp_aws_relationship_edges_total` |
 | `AWSCloudImageEdges` | `eshu_dp_aws_cloud_image_edges_total` (labels: `resolution_mode`; counts AWS `CloudResource`->`ContainerImage` edges materialized per generation, issue #5450) |
+| `TerraformStateCloudEdges` | `eshu_dp_tfstate_cloud_edges_total` (labels: `outcome` = `materialized` \| `unmanaged` \| `ambiguous` \| `skipped`; counts Terraform state to CloudResource `APPLIED_AS` edge outcomes per generation, #12219) |
 | `CrossScopeOwnershipContendedRows` | `eshu_dp_cross_scope_ownership_contended_rows_total` |
 | `LockOnlyGateLockedRows` | `eshu_dp_lock_only_gate_locked_rows_total` (labels: `family`; #5101 graphowner LockOnlyGate rows written per chunk under the advisory-lock critical section) |
 | `LockOnlyGateLockWaitDuration` | `eshu_dp_lock_only_gate_lock_wait_seconds` (labels: `family`; #5101 full lock-wait distribution, not only the slow-wait log's >=100ms tail) |

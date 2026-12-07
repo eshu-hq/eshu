@@ -17,4 +17,4 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `ec2_instance_posture` | `collector-aws-cloud` | `ec2blockkms/ec2blockkms_handle_ec2_instance_posture, ec2instance/ec2instance_handle_ec2_instance_posture, ec2usesprofile/ec2usesprofile_handle_ec2_instance_posture, internetexposure/internetexposure_handle_ec2_instance_posture` | `GET /api/v0/cloud/resources` | `none (disclosed: no schema registration)` |
+| `ec2_instance_posture` | `collector-aws-cloud` | `ec2blockkms/ec2blockkms_handle_ec2_instance_posture, ec2instance/ec2instance_handle_ec2_instance_posture, ec2usesprofile/ec2usesprofile_handle_ec2_instance_posture, internetexposure/internetexposure_handle_ec2_instance_posture, tfstate/tfstate_handle_ec2_instance_posture` | `GET /api/v0/cloud/resources` | `none (disclosed: no schema registration)` |

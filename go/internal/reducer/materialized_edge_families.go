@@ -151,6 +151,7 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 	// Kubernetes and Crossplane correlation.
 	"WriteKubernetesCorrelationEdges": "kubernetes_correlation",
 	"WriteCrossplaneSatisfiedByEdges": "crossplane_satisfied_by",
+	"WriteAppliedAsEdges":             "tfstate_cloud",
 
 	// Observability coverage.
 	"WriteObservabilityCoverageEdges": "observability_coverage",

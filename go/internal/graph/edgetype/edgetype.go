@@ -24,6 +24,10 @@ const (
 	AllowsEgress EdgeType = "ALLOWS_EGRESS"
 	// AllowsIngress is the "ALLOWS_INGRESS" graph relationship type.
 	AllowsIngress EdgeType = "ALLOWS_INGRESS"
+	// AppliedAs is the "APPLIED_AS" graph relationship type associating a
+	// TerraformStateResource node with the CloudResource node it applied via
+	// exact ARN match.
+	AppliedAs EdgeType = "APPLIED_AS"
 	// AWSLambdaFunctionUsesImage is the "AWS_lambda_function_uses_image" graph
 	// relationship type (issue #5450): a Lambda function CloudResource node to
 	// the digest-addressed ContainerImage it runs, resolved from the
@@ -277,7 +281,7 @@ const (
 // significant; All returns a defensive copy.
 var registered = []EdgeType{
 	AffectedBy, AWSLambdaFunctionUsesImage,
-	Aliases, AllowsEgress, AllowsIngress, AtlantisDependsOn, BuiltFrom, Calls,
+	Aliases, AllowsEgress, AllowsIngress, AppliedAs, AtlantisDependsOn, BuiltFrom, Calls,
 	CanAssume, CanEscalateTo, CanPerform, Contains,
 	CorrelatesDeployableUnit, DeclaresCodeowner, DeclaresDependency, DeclaresRuntime, Defines, DefinesJob, DependsOn,
 	DependsOnPackage, DeploymentSource, DeploysFrom, DerivedFrom, DiscoversConfigIn,

@@ -3,7 +3,10 @@
 
 package materialized
 
-import edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+import (
+	tfstateedge "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/tfstate"
+	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+)
 
 // init registers the runtime_declaration family (#8816) in
 // singleTypeMaterializedEdgeFamilies from its own file, because
@@ -52,5 +55,16 @@ func init() {
 		RetractCypher:   edgewriter.RetractRuntimeDeclarationsCypher,
 		RetractVariants: []string{edgewriter.RetractRuntimeDeclarationsByPathCypher},
 		IdentityCypher:  edgewriter.RuntimeDeclarationUpsertCypher,
+	}
+
+	// tfstate_cloud (#12219) shares this init so no duplicate init symbol is
+	// introduced in the package. It writes static endpoint-keyed APPLIED_AS edges
+	// from TerraformStateResource to CloudResource.
+	singleTypeMaterializedEdgeFamilies["tfstate_cloud"] = materializedEdgeFamily{
+		EdgeTypes: map[string]string{
+			"APPLIED_AS": "terraform-state-to-cloud-resource exact ARN edge (AppliedAsEdgeWriter in storage/cypher/cloud/tfstate)",
+		},
+		RetractCypher:  tfstateedge.RetractAppliedAsEdgesCypher,
+		IdentityCypher: tfstateedge.UpsertAppliedAsEdgesCypher,
 	}
 }

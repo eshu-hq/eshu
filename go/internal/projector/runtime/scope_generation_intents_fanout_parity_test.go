@@ -256,6 +256,10 @@ var fanOutParityExpectations = map[reducercontract.Domain]fanOutParityExpectatio
 		factID: "package-identity-1", entityKey: "supply_chain_impact:mixed:fanout:demo",
 		reason: "package registry identity observed", sourceSystem: "package_registry",
 	},
+	reducer.DomainTerraformStateCloudMaterialization: {
+		factID: "aws-resource-generic-1", entityKey: "aws_resource_materialization:mixed:fanout:demo",
+		reason: "aws runtime resource facts observed for terraform state cloud join", sourceSystem: "aws",
+	},
 	reducer.DomainWorkloadCloudRelationshipMaterialization: {
 		factID: "aws-resource-generic-1", entityKey: "aws_resource_materialization:mixed:fanout:demo",
 		reason: "aws resource workload anchors observed", sourceSystem: "aws",
@@ -281,6 +285,7 @@ var fanOutParityExpectedOrder = []reducercontract.Domain{
 	reducer.DomainEC2InstanceNodeMaterialization,
 	reducer.DomainAWSRelationshipMaterialization,
 	reducer.DomainAWSCloudImageMaterialization,
+	reducer.DomainTerraformStateCloudMaterialization,
 	reducer.DomainObservabilityCoverageMaterialization,
 	reducer.DomainObservabilityCoverageCorrelation,
 	reducer.DomainIncidentRoutingMaterialization,

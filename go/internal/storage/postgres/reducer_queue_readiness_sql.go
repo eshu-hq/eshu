@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
@@ -156,6 +157,7 @@ var nonCountingReducerRetryFailureClasses = []string{
 	// the seventeen on its first run, after a hand sweep had already missed
 	// them.
 	awscloud.AWSCloudImageNodesNotReadyFailureClass,
+	tfstatecloud.TerraformStateCloudNodesNotReadyFailureClass,
 	reducer.AWSRelationshipNodesNotReadyFailureClass,
 	reducer.AzureRelationshipNodesNotReadyFailureClass,
 	iamcan.IAMCanAssumeNodesNotReadyFailureClass,
@@ -327,6 +329,7 @@ func reducerClaimReadinessDomainsSQL() string {
 	return `    VALUES
         ('aws_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
         ('aws_cloud_image_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('terraform_state_cloud_materialization', 'cloud_resource_uid', 'payload_entity_key'),
         ('azure_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
         ('gcp_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
         ('workload_cloud_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
@@ -351,6 +354,7 @@ func reducerClaimReadinessRequirementsSQL() string {
 	return `    VALUES
         ('aws_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('aws_cloud_image_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
+        ('terraform_state_cloud_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('azure_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('gcp_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('workload_cloud_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),

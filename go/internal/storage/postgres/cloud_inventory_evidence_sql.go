@@ -45,3 +45,64 @@ WHERE fact.scope_id = $1
       ), '') IS NOT NULL
 ORDER BY fact.fact_kind ASC, raw_identity ASC, fact.fact_id ASC
 `
+
+// listActiveTerraformStateMatchesForAWSARNsQuery joins caller-supplied AWS
+// ARNs against active, non-tombstone terraform_state_resource rows via migration
+// 180's partial ARN index (fact_records_terraform_state_resource_arn_idx) and
+// resolves each matching state scope generation's lineage from its active
+// terraform_state_snapshot fact. Keeping OFFSET 0 inside CROSS JOIN LATERAL and
+// the MATERIALIZED fence before ingestion_scopes / is_tombstone filtering
+// preserves the exact #7666 index-first plan across fresh or stale statistics.
+const listActiveTerraformStateMatchesForAWSARNsQuery = `
+WITH requested_arns AS (
+    SELECT DISTINCT value AS arn
+    FROM jsonb_array_elements_text($1::jsonb) AS value
+    WHERE btrim(value) <> ''
+),
+state_arn_matches AS MATERIALIZED (
+    SELECT
+        aws_arn.arn         AS arn,
+        state.fact_id       AS fact_id,
+        state.scope_id      AS scope_id,
+        state.generation_id AS generation_id,
+        state.is_tombstone  AS is_tombstone,
+        state.payload       AS payload
+    FROM requested_arns AS aws_arn
+    CROSS JOIN LATERAL (
+        SELECT fact.fact_id, fact.scope_id, fact.generation_id, fact.is_tombstone, fact.payload
+        FROM fact_records AS fact
+        WHERE fact.fact_kind = 'terraform_state_resource'
+          AND btrim(COALESCE(fact.payload->'attributes'->>'arn', '')) <> ''
+          AND fact.payload->'attributes'->>'arn' = aws_arn.arn
+        OFFSET 0
+    ) AS state
+)
+SELECT
+    state.arn                                     AS arn,
+    state.scope_id                                AS state_scope_id,
+    state.generation_id                           AS state_generation_id,
+    COALESCE(state.payload->>'address', '')       AS address,
+    COALESCE(
+        NULLIF(btrim(state.payload->>'type'), ''),
+        NULLIF(btrim(state.payload->>'resource_type'), ''),
+        ''
+    )                                             AS resource_type,
+    COALESCE(snap.lineage, '')                    AS lineage
+FROM state_arn_matches AS state
+JOIN ingestion_scopes AS scope
+  ON scope.scope_id = state.scope_id
+ AND scope.active_generation_id = state.generation_id
+LEFT JOIN LATERAL (
+    SELECT btrim(COALESCE(s.payload->>'lineage', '')) AS lineage
+    FROM fact_records AS s
+    WHERE s.scope_id = state.scope_id
+      AND s.generation_id = state.generation_id
+      AND s.fact_kind = 'terraform_state_snapshot'
+      AND s.is_tombstone = FALSE
+    ORDER BY s.observed_at DESC, s.fact_id DESC
+    LIMIT 1
+) AS snap ON TRUE
+WHERE state.is_tombstone = FALSE
+  AND COALESCE(NULLIF(btrim(state.payload->>'mode'), ''), 'managed') = 'managed'
+ORDER BY state.arn ASC, state.scope_id ASC, COALESCE(state.payload->>'address', '') ASC, state.fact_id ASC
+`

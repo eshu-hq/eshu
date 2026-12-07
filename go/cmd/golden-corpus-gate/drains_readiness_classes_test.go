@@ -177,3 +177,15 @@ func TestStage2B1CatalogIndexNotReadyIsToleratedPreMaintenance(t *testing.T) {
 		t.Fatalf("%q must be tolerated pre-maintenance", class)
 	}
 }
+
+func TestTerraformStateCloudNodesNotReadyIsToleratedPreMaintenance(t *testing.T) {
+	t.Parallel()
+
+	const class = "terraform_state_cloud_nodes_not_ready"
+	if !storagepostgres.IsNonCountingReducerRetryFailureClass(class) {
+		t.Fatalf("%q must be registered as non-counting", class)
+	}
+	if _, ok := preMaintenanceToleratedFailureClasses[class]; !ok {
+		t.Fatalf("%q must be tolerated pre-maintenance", class)
+	}
+}

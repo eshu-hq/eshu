@@ -10,15 +10,21 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // cloudInventoryAdmissionWiring builds the production adapters for the shared
-// multi-cloud inventory admission domain (issues #1997, #1998).
+// multi-cloud inventory admission domain (issues #1997, #1998, #12219).
 //
 // The evidence loader reads the three provider inventory source fact kinds
 // (aws_resource, gcp_cloud_resource, azure_cloud_resource) for one scope
-// generation and maps each into the shared admission record shape. The writer
+// generation, enriches observed records with active terraform_state_resource
+// matches (IncludeTerraformStateEvidence) and owning config-repo declarations
+// (ConfigResolver / OverlaidConfig via driftOverlay) so management_origin
+// folds declared > applied > observed, and maps each into the shared admission
+// record shape. The writer
 // upserts one canonical reducer_cloud_resource_identity row per resolved
 // cloud_resource_uid, idempotent by a deterministic fact id so retries and
 // concurrent workers converge instead of duplicating canonical truth. The
@@ -34,18 +40,25 @@ import (
 // reducer command entrypoint under the package size budget.
 func cloudInventoryAdmissionWiring(
 	database db.ExecQueryer,
+	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) (
-	cloudinventory.CloudInventoryEvidenceLoader,
+	postgres.PostgresCloudInventoryEvidenceLoader,
 	cloudinventory.CloudInventoryAdmissionWriter,
 	reducer.GenerationFreshnessCheck,
 	cloudinventory.CloudTagEvidenceLoader,
 	cloudinventory.CloudIdentityPolicyEvidenceLoader,
 	cloudinventory.CloudResourceChangeEvidenceLoader,
 ) {
+	driftOverlay := postgres.TerraformDriftOverlay{
+		Store: postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
+	}
 	loader := postgres.PostgresCloudInventoryEvidenceLoader{
-		DB:     database,
-		Logger: logger,
+		DB:                            database,
+		IncludeTerraformStateEvidence: true,
+		ConfigResolver:                tfstatebackend.NewResolver(driftOverlay),
+		OverlaidConfig:                driftOverlay.LoadDriftConfig,
+		Logger:                        logger,
 	}
 	writer := cloudinventory.PostgresCloudInventoryAdmissionWriter{DB: database}
 	generationCheck := postgres.NewGenerationFreshnessCheck(database)

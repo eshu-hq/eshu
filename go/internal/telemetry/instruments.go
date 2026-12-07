@@ -2382,6 +2382,10 @@ type Instruments struct {
 	// LambdaFunctionUsesImage edges landing, and did a generation produce
 	// zero?" at 3 AM.
 	AWSCloudImageEdges metric.Int64Counter
+	// TerraformStateCloudEdges counts Terraform-state-to-cloud APPLIED_AS edge
+	// outcomes (#12219) by closed outcome (materialized, unmanaged, ambiguous,
+	// skipped).
+	TerraformStateCloudEdges metric.Int64Counter
 	// S3LogsToEdges counts S3 LOGS_TO server-access-log edge projection outcomes
 	// (issue #1144 PR2). Label: resolution_mode (name — the only resolution path,
 	// bucket-name equality against the in-memory join index). It counts only
@@ -6827,6 +6831,14 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, fmt.Errorf("register AWSCloudImageEdges counter: %w", err)
 	}
 
+	inst.TerraformStateCloudEdges, err = meter.Int64Counter(
+		"eshu_dp_tfstate_cloud_edges_total",
+		metric.WithDescription("Total Terraform state to CloudResource APPLIED_AS edge outcomes by outcome (materialized, unmanaged, ambiguous, skipped)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register TerraformStateCloudEdges counter: %w", err)
+	}
+
 	inst.S3LogsToEdges, err = meter.Int64Counter(
 		"eshu_dp_s3_logs_to_edges_total",
 		metric.WithDescription("Total S3 LOGS_TO server-access-log edge projection outcomes by resolution_mode (name)"),
@@ -11123,4 +11135,13 @@ func (i *Instruments) RecordAdminReplayLedgerOutcome(ctx context.Context, operat
 		1,
 		metric.WithAttributes(AttrOperation(operation), AttrOutcome(outcome)),
 	)
+}
+
+// RecordTerraformStateCloudEdgeOutcome adds count to the TerraformStateCloudEdges
+// counter for a closed outcome (materialized, unmanaged, ambiguous, skipped).
+func (i *Instruments) RecordTerraformStateCloudEdgeOutcome(ctx context.Context, outcome string, count int64) {
+	if i == nil || i.TerraformStateCloudEdges == nil || count <= 0 {
+		return
+	}
+	i.TerraformStateCloudEdges.Add(ctx, count, metric.WithAttributes(AttrOutcome(outcome)))
 }

@@ -33,12 +33,16 @@
 -- domain_readiness_gates PK lookup (reducer_claim_readiness_domains +
 -- domain_readiness_gates) so oldUpstream stays byte-identical to newUpstream
 -- while the candidate CTE keeps the frozen pre-#10916 rejoin intact.
+-- #12219 re-derivation: readiness CTEs carry the newly enrolled
+-- terraform_state_cloud_materialization row so oldUpstream stays byte-identical
+-- to newUpstream.
 
 
 WITH reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_unit_source, acceptance_unit_prefix) AS (
     VALUES
         ('aws_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('aws_cloud_image_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
+        ('terraform_state_cloud_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('azure_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('gcp_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('workload_cloud_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
@@ -66,6 +70,7 @@ reducer_claim_readiness_domains(domain, gate_class, acceptance_unit_source) AS (
     VALUES
         ('aws_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
         ('aws_cloud_image_materialization', 'cloud_resource_uid', 'payload_entity_key'),
+        ('terraform_state_cloud_materialization', 'cloud_resource_uid', 'payload_entity_key'),
         ('azure_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
         ('gcp_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
         ('workload_cloud_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
