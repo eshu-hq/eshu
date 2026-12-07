@@ -5,6 +5,7 @@ package tfstate
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -21,78 +22,35 @@ import (
 )
 
 // PostgresDriftEvidenceLoader builds the per-address join the drift handler
-// classifier consumes. It pulls four logical inputs from durable facts:
+// classifier consumes from four durable fact inputs:
 //
-//  1. Config-side parsed-HCL terraform_resources from the resolved
-//     anchor.ScopeID + anchor.CommitID.
+//  1. Config-side parsed-HCL terraform_resources for anchor.ScopeID + CommitID.
 //  2. Active terraform_state_resource rows for the state-snapshot scope.
-//  3. Prior-generation terraform_state_resource rows when the current
-//     snapshot has serial > 0; the prior generation enables
-//     removed_from_state classification.
-//  4. Prior-config-snapshot addresses (the union of resource addresses
-//     declared in the most recent PriorConfigDepth prior repo-snapshot
-//     generations) that activates removed_from_config classification.
+//  3. Prior-generation terraform_state_resource rows when active serial > 0
+//     and both snapshots carry lineage (enables removed_from_state).
+//  4. Prior-config-snapshot addresses from the most recent PriorConfigDepth
+//     repo-snapshot generations (activates removed_from_config).
 //
-// The loader emits one AddressedRow per address present in any of the four
-// inputs. Per the AddressedRow contract the loader MAY omit aligned
-// addresses, but for now it emits the union; the classifier already filters
-// non-drifted candidates. Trading the union for a pre-filter would duplicate
-// classify.go's dispatch order — not worth the bug surface.
-//
-// Attribute drift is active end-to-end as of PR #167. The HCL parser
-// recursively walks resource blocks and emits a flat dot-path attributes
-// map plus an unknown_attributes list (parser/hcl/terraform_resource_attributes.go).
-// configRowFromParserEntry (drift_evidence_config_row.go) decodes
-// both into ResourceRow.Attributes and ResourceRow.UnknownAttributes.
-// flattenStateAttributes (drift_evidence_state_row.go) produces the
-// matching dot-path keys from Terraform-state's nested-array-wrapped repeated
-// blocks via singleton-array unwrap. The two sides must stay byte-identical
-// in their leaf-value encoding — see the CoerceJSONString doc comment for the
-// per-type contract and the float64 scientific-notation hazard.
-//
-// removed_from_config is active as of issue #168. loadPriorConfigAddresses
-// (drift_evidence_prior_config.go) walks the most recent
-// PriorConfigDepth (default 10, configurable via
-// ESHU_DRIFT_PRIOR_CONFIG_DEPTH) repo-snapshot generations and unions every
-// declared address. mergeDriftRows promotes state-only addresses present in
-// that set to PreviouslyDeclaredInConfig=true; the classifier emits
-// removed_from_config for them. Operator-imported addresses (never declared
-// in any prior generation within the depth window) stay outside the set and
-// surface as added_in_state — the conservative outside-window fallback.
+// Emits one AddressedRow per address present in any input; classify.go filters
+// aligned rows downstream. Leaf-value encoding must stay byte-identical between
+// configRowFromParserEntry (drift_evidence_config_row.go) and
+// flattenStateAttributes (drift_evidence_state_row.go) — see CoerceJSONString.
 type PostgresDriftEvidenceLoader struct {
 	DB db.Queryer
-	// Tracer wraps LoadDriftEvidence in a single span so operators can
-	// answer "is the loader slow because of the config query, the state
-	// query, or the prior-state query?" — the InstrumentedDB child spans
-	// appear under it. Optional; nil disables span emission.
+	// Tracer wraps LoadDriftEvidence in one span; optional (nil disables).
 	Tracer trace.Tracer
-	// Logger receives WARN logs when a payload row fails to decode. A
-	// decode failure indicates real corruption or a payload schema break
-	// upstream; the loader skips the row to keep the join bounded, but the
-	// log line is the operator-visible signal. Optional; nil drops logs.
+	// Logger receives WARN logs on state-resource decode failures and missing
+	// snapshot lineage/serial metadata, plus prior-config walk INFO logs.
+	// Optional; nil drops logs.
 	Logger *slog.Logger
-	// PriorConfigDepth bounds the prior-generation walk that activates
-	// removed_from_config (see drift_evidence_prior_config.go).
-	// Non-positive values (zero or negative) mean "use the package default"
-	// (defaultPriorConfigDepth = 10). Set from ESHU_DRIFT_PRIOR_CONFIG_DEPTH
-	// at construction time (cmd/reducer/main.go); parsePriorConfigDepth maps
-	// invalid env input to 0, which the loader then resolves to the default.
-	// Tests set this field directly.
+	// PriorConfigDepth bounds the prior-generation walk (default 10 when <= 0;
+	// set from ESHU_DRIFT_PRIOR_CONFIG_DEPTH in cmd/reducer).
 	PriorConfigDepth int
-	// Instruments threads the data-plane telemetry contract through the
-	// loader so module-aware joining (issue #169) can report unresolved
-	// module calls on eshu_dp_drift_unresolved_module_calls_total. Optional;
-	// nil routes recording through a no-op recorder so tests and early
-	// bootstrap paths (no telemetry wired) remain operable.
+	// Instruments reports unresolved module calls on
+	// eshu_dp_drift_unresolved_module_calls_total. Optional; nil is a no-op.
 	Instruments *telemetry.Instruments
 	// OverlaidConfig, when non-nil, replaces the active-only current-config
-	// load (module-prefix map plus config rows) with a delta-aware one
-	// (issue #10006): the parent postgres package routes both through the
-	// shared delta-overlay helper and merges base-full rows back in, so a
-	// delta-active scope keeps its base config and prefixes. Production
-	// wiring injects the overlay; nil keeps today's single-generation
-	// behavior for fakes and untouched paths. The state, prior-state, and
-	// prior-config steps below always run unchanged.
+	// load with the delta-overlay reader (issue #10006); nil keeps single-gen.
 	OverlaidConfig func(ctx context.Context, scopeID, generationID string) (OverlaidConfig, error)
 }
 
@@ -105,13 +63,13 @@ type PostgresDriftEvidenceLoader struct {
 //
 //   - Missing terraform_state_snapshot fact (e.g. partial bootstrap) returns
 //     ([], nil); the reducer handler logs the operator-actionable rejection.
-//   - Active snapshot with serial == 0 short-circuits prior-generation
-//     lookups. removed_from_state cannot fire on the first apply by
-//     definition; saving the round-trip is correct, not an optimization.
+//   - Active or prior snapshot missing lineage (NULL or empty) or serial (NULL)
+//     logs a WARN (failure_class=state_snapshot_metadata_missing) and skips
+//     prior-state comparison while still joining current state against config.
+//   - Active snapshot with serial == 0 short-circuits prior-generation lookups.
 //   - A prior snapshot whose lineage differs from the current generation's
 //     marks every prior ResourceRow with LineageRotation = true so the
-//     classifier suppresses removed_from_state (rotated state file, not a
-//     real removal).
+//     classifier suppresses removed_from_state (rotated state file).
 func (l PostgresDriftEvidenceLoader) LoadDriftEvidence(
 	ctx context.Context,
 	stateScopeID string,
@@ -170,6 +128,9 @@ func (l PostgresDriftEvidenceLoader) LoadDriftEvidence(
 		// No active state-snapshot fact yet; the join cannot run.
 		return nil, nil
 	}
+	if !currentSnapshot.hasLineage() || !currentSnapshot.serialPresent {
+		l.logIncompleteStateSnapshot(ctx, stateScopeID, "active", currentSnapshot)
+	}
 
 	stateByAddress, err := l.loadStateResources(ctx, stateScopeID, currentSnapshot.generationID, false)
 	if err != nil {
@@ -177,16 +138,20 @@ func (l PostgresDriftEvidenceLoader) LoadDriftEvidence(
 	}
 
 	var priorByAddress map[string]*tfconfigstate.ResourceRow
-	if currentSnapshot.serial > 0 {
+	if currentSnapshot.serialPresent && currentSnapshot.serial > 0 && currentSnapshot.hasLineage() {
 		priorSnapshot, priorOK, err := l.loadPriorStateSnapshot(ctx, stateScopeID, currentSnapshot.serial-1)
 		if err != nil {
 			return nil, err
 		}
 		if priorOK {
-			lineageRotation := priorSnapshot.lineage != currentSnapshot.lineage
-			priorByAddress, err = l.loadStateResources(ctx, stateScopeID, priorSnapshot.generationID, lineageRotation)
-			if err != nil {
-				return nil, err
+			if !priorSnapshot.hasLineage() || !priorSnapshot.serialPresent {
+				l.logIncompleteStateSnapshot(ctx, stateScopeID, "prior", priorSnapshot)
+			} else {
+				lineageRotation := priorSnapshot.lineage != currentSnapshot.lineage
+				priorByAddress, err = l.loadStateResources(ctx, stateScopeID, priorSnapshot.generationID, lineageRotation)
+				if err != nil {
+					return nil, err
+				}
 			}
 		}
 	}
@@ -205,12 +170,28 @@ func (l PostgresDriftEvidenceLoader) LoadDriftEvidence(
 }
 
 // snapshotMetadata captures the lineage/serial/generation_id of one
-// terraform_state_snapshot fact. The loader uses two: one for the active
-// generation, optionally one for the prior generation.
+// terraform_state_snapshot fact, preserving SQL NULL presence separately
+// from empty-string lineage or serial == 0.
 type snapshotMetadata struct {
-	lineage      string
-	serial       int64
-	generationID string
+	lineage        string
+	lineagePresent bool
+	serial         int64
+	serialPresent  bool
+	generationID   string
+}
+
+func (m snapshotMetadata) hasLineage() bool {
+	return m.lineagePresent && strings.TrimSpace(m.lineage) != ""
+}
+
+func (m snapshotMetadata) lineageState() string {
+	if !m.lineagePresent {
+		return "null"
+	}
+	if strings.TrimSpace(m.lineage) == "" {
+		return "empty"
+	}
+	return "present"
 }
 
 // LoadConfigByAddress returns the config resource rows for one scope
@@ -251,32 +232,12 @@ func (l PostgresDriftEvidenceLoader) LoadConfigByAddress(
 }
 
 // emitConfigRowsForEntry projects one parser-emitted terraform_resources entry
-// into one or more ResourceRow values keyed by canonical address. The entry's
-// `path` field is matched against the module-prefix map (longest-prefix
-// wins). Outcomes:
-//
-//   - Zero matching prefixes: emit one row with the root-module address
-//     `<type>.<name>` exactly as v0 behavior.
-//   - One matching prefix: emit one row with the prefixed address
-//     `module.<name>...<type>.<name>`.
-//   - N matching prefixes (1→N projection — same callee directory referenced
-//     by N distinct `module {}` blocks): emit N rows, one per prefix. This is
-//     the load-bearing fan-out the ADR commits to and that
-//     TestLoadConfigByAddressExpandsSameCalleeForMultipleCallers proves.
-//
-// Every row's ModuleResolutionReason (issue #5572) is set from
-// moduleResolutionReasonForEntry, which compares confidenceMap and
-// prefixMap's MATCH DEPTHS rather than trusting "zero prefixes" alone — see
-// drift_evidence_module_confidence.go's package doc comment for why
-// a resolved-but-wrong ancestor prefix can mask a genuinely unresolved,
-// closer directory.
-//
-// The fan-out lives here, in the loader emission loop, deliberately NOT in
-// configRowFromParserEntry — that helper stays strictly 1:1 so future
-// readers cannot mistake it for the projection seam (binding constraint D).
-//
-// First-write-wins on address conflicts mirrors v0 behavior — a duplicate
-// address in the same generation is a parser bug, not a join-shape signal.
+// into one or more ResourceRow values keyed by canonical address using
+// longest-prefix module matching (0 prefixes -> root `<type>.<name>`,
+// N prefixes -> 1->N fan-out, first-write-wins on duplicate address).
+// ModuleResolutionReason is derived from moduleResolutionReasonForEntry by
+// comparing match depths (drift_evidence_module_confidence.go); fan-out stays
+// here so configRowFromParserEntry remains strictly 1:1.
 func emitConfigRowsForEntry(
 	entry map[string]any,
 	prefixMap modulePrefixMap,
@@ -287,14 +248,7 @@ func emitConfigRowsForEntry(
 	prefixes, prefixDepth := prefixMap.modulePrefixForPathWithDepth(entryPath)
 	moduleResolutionReason := moduleResolutionReasonForEntry(confidenceMap, entryPath, prefixDepth)
 	if len(prefixes) == 0 {
-		row, ok := configRowFromParserEntry(entry, "", moduleResolutionReason)
-		if !ok {
-			return
-		}
-		if _, exists := out[row.Address]; !exists {
-			out[row.Address] = row
-		}
-		return
+		prefixes = []string{""}
 	}
 	for _, prefix := range prefixes {
 		row, ok := configRowFromParserEntry(entry, prefix, moduleResolutionReason)
@@ -351,6 +305,28 @@ func (r loggingUnresolvedRecorder) record(ctx context.Context, reason string) {
 	}
 }
 
+func scanStateSnapshotMetadata(rows db.Rows, role string) (snapshotMetadata, bool, error) {
+	if !rows.Next() {
+		return snapshotMetadata{}, false, nil
+	}
+	var lineage sql.NullString
+	var serial sql.NullInt64
+	var generationID string
+	if err := rows.Scan(&lineage, &serial, &generationID); err != nil {
+		return snapshotMetadata{}, false, fmt.Errorf("scan %s state snapshot: %w", role, err)
+	}
+	if err := rows.Err(); err != nil {
+		return snapshotMetadata{}, false, fmt.Errorf("iterate %s state snapshot: %w", role, err)
+	}
+	return snapshotMetadata{
+		lineage:        lineage.String,
+		lineagePresent: lineage.Valid,
+		serial:         serial.Int64,
+		serialPresent:  serial.Valid,
+		generationID:   generationID,
+	}, true, nil
+}
+
 func (l PostgresDriftEvidenceLoader) loadActiveStateSnapshot(
 	ctx context.Context,
 	scopeID string,
@@ -360,17 +336,7 @@ func (l PostgresDriftEvidenceLoader) loadActiveStateSnapshot(
 		return snapshotMetadata{}, false, fmt.Errorf("read active state snapshot: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	if !rows.Next() {
-		return snapshotMetadata{}, false, nil
-	}
-	var meta snapshotMetadata
-	if err := rows.Scan(&meta.lineage, &meta.serial, &meta.generationID); err != nil {
-		return snapshotMetadata{}, false, fmt.Errorf("scan active state snapshot: %w", err)
-	}
-	if err := rows.Err(); err != nil {
-		return snapshotMetadata{}, false, fmt.Errorf("iterate active state snapshot: %w", err)
-	}
-	return meta, true, nil
+	return scanStateSnapshotMetadata(rows, "active")
 }
 
 func (l PostgresDriftEvidenceLoader) loadPriorStateSnapshot(
@@ -383,17 +349,7 @@ func (l PostgresDriftEvidenceLoader) loadPriorStateSnapshot(
 		return snapshotMetadata{}, false, fmt.Errorf("read prior state snapshot: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	if !rows.Next() {
-		return snapshotMetadata{}, false, nil
-	}
-	var meta snapshotMetadata
-	if err := rows.Scan(&meta.lineage, &meta.serial, &meta.generationID); err != nil {
-		return snapshotMetadata{}, false, fmt.Errorf("scan prior state snapshot: %w", err)
-	}
-	if err := rows.Err(); err != nil {
-		return snapshotMetadata{}, false, fmt.Errorf("iterate prior state snapshot: %w", err)
-	}
-	return meta, true, nil
+	return scanStateSnapshotMetadata(rows, "prior")
 }
 
 func (l PostgresDriftEvidenceLoader) loadStateResources(
@@ -428,20 +384,29 @@ func (l PostgresDriftEvidenceLoader) loadStateResources(
 	return out, nil
 }
 
+// logIncompleteStateSnapshot surfaces a terraform_state_snapshot missing
+// lineage (NULL or empty) or serial (NULL) so operators can spot stale
+// pre-PR-#15 satellite generations. Optional; nil drops logs.
+func (l PostgresDriftEvidenceLoader) logIncompleteStateSnapshot(
+	ctx context.Context, scopeID, role string, meta snapshotMetadata,
+) {
+	if l.Logger == nil {
+		return
+	}
+	l.Logger.LogAttrs(
+		ctx, slog.LevelWarn, "drift evidence loader encountered state snapshot with missing metadata",
+		slog.String(telemetry.LogKeyScopeID, scopeID),
+		slog.String(telemetry.LogKeyGenerationID, meta.generationID),
+		slog.String("snapshot.role", role),
+		slog.String("snapshot.lineage_state", meta.lineageState()),
+		slog.Bool("snapshot.serial_present", meta.serialPresent),
+		slog.String(telemetry.LogKeyFailureClass, "state_snapshot_metadata_missing"),
+	)
+}
+
 // logDecodeFailure surfaces a corrupt state-resource payload as an
-// operator-actionable WARN log. A decode failure indicates real corruption
-// or a payload schema break in the collector pipeline upstream; the loader
-// skips the row to keep the join bounded, but the row is real drift evidence
-// that has gone dark. Without the log, the corruption is invisible.
-//
-// The loader deliberately continues past a decode failure rather than
-// propagating it: drift detection is best-effort observability over
-// committed facts, not a transactional invariant. One corrupt payload in a
-// scope of thousands must not disable drift classification for every other
-// address; the structured log gives operators the signal to remediate the
-// corrupt fact while the rest of the join still runs. Reducer handlers that
-// own transactional truth (e.g. canonical materialization) propagate
-// upstream errors instead — drift does not, by design.
+// operator-actionable WARN log and skips the row so drift detection remains
+// bounded over committed facts. Optional; nil drops logs.
 func (l PostgresDriftEvidenceLoader) logDecodeFailure(ctx context.Context, scopeID, generationID, address string) {
 	if l.Logger == nil {
 		return

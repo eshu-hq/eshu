@@ -88,7 +88,10 @@ ORDER BY fact.fact_id ASC
 
 // activeStateSnapshotMetadataQuery returns the lineage and serial of the
 // active terraform_state_snapshot fact for one state-snapshot scope, plus the
-// generation_id (used to fetch the matching state-resource rows). The scope
+// generation_id (used to fetch the matching state-resource rows). Both lineage
+// and serial are nullable per terraform_state_snapshot.v1.schema.json (omitted
+// or JSON null yields SQL NULL); callers must scan them with sql.NullString
+// and sql.NullInt64 to preserve NULL vs empty-string / serial == 0. The scope
 // must have at most one active snapshot at any time; the LIMIT 1 protects
 // against stray duplicates without hiding a real bug.
 //
@@ -134,7 +137,9 @@ ORDER BY fact.payload->>'address' ASC, fact.fact_id ASC
 // state-snapshot scope by matching serial = currentSerial - 1. The lineage
 // is returned in addition to the generation_id so the loader can flag
 // lineage rotations (different lineage than the current snapshot) and
-// suppress removed_from_state per classify.go:73.
+// suppress removed_from_state per classify.go:73. Both lineage and serial are
+// nullable per terraform_state_snapshot.v1.schema.json; callers must scan them
+// with sql.NullString and sql.NullInt64.
 const priorStateSnapshotMetadataQuery = `
 SELECT
     fact.payload->>'lineage'                AS lineage,

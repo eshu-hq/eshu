@@ -39,7 +39,9 @@ See `doc.go` for the godoc contract.
 The loader wraps `LoadDriftEvidence` in a tracer span when `Tracer` is set,
 increments `DriftUnresolvedModuleCalls` plus a structured log per
 unresolved module call when `Instruments` is wired, and logs WARN on payload
-decode failures via `Logger`. All three are optional; nil disables emission.
+decode failures and snapshots missing `lineage` or `serial` metadata
+(`failure_class="state_snapshot_metadata_missing"`) via `Logger`. All three
+are optional; nil disables emission.
 
 ## Gotchas / invariants
 
