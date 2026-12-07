@@ -408,10 +408,10 @@ func legalLockfileV1(n int) []byte {
 
 // TestCheckBoundsPinsRepeatedHeaderCalibration is the numerical pin from
 // #9937 (arbiter verdict B): the "array header after root siblings" layout at
-// the ratified scale (distinct=4900, testWorkLimit=25_000_000, both frozen)
-// costs exactly 24,034,504 steps with repeats=0 — below the limit but close
-// enough that any calibration drift trips either this test or the rejection
-// tests — and already exceeds the limit at repeats=200.
+// the ratified scale costs exactly 24,034,504 steps with repeats=0 — below
+// the limit but close enough to catch calibration drift — and already exceeds
+// the limit at repeats=200. The tuple assertion below is what freezes the
+// scale: repeatScale() must stay (4900, 12_000, 0).
 //
 // Derivation (keywork.go header/plainKey charges; testBounds sets no known
 // tables, so no scope is skipped):
@@ -433,13 +433,17 @@ func legalLockfileV1(n int) []byte {
 //
 // Mutation check: dropping distinct to 4800 removes the top 100 headers
 // (2*(4802+...+4901+100) = 970,500) for a total of 23,064,004, breaking the
-// exact pin and the 24M floor; even 4899 leaves 24,024,700, which only the
+// exact pin; even 4899 leaves 24,024,700, which only the
 // exact pin catches. Lowering testWorkLimit to 24M rejects the repeats=0
 // document, breaking the nil-error assertion; raising it to 30M accepts the
 // repeats=200 document (26,975,704 uncapped), breaking the rejection.
 func TestCheckBoundsPinsRepeatedHeaderCalibration(t *testing.T) {
 	t.Parallel()
-	layouts := repeatedHeaderDocs(4900, 0, 0)
+	distinct, repeats, elemKeys := repeatScale()
+	if distinct != 4900 || repeats != 12_000 || elemKeys != 0 {
+		t.Fatalf("repeatScale() = (%d, %d, %d), want arbiter-ratified (4900, 12000, 0) per #9937 verdict B: any change needs re-derivation + fresh arbiter review", distinct, repeats, elemKeys)
+	}
+	layouts := repeatedHeaderDocs(distinct, 0, 0)
 	got, err := scanBounds([]byte(layouts["array header after root siblings"]), testBounds)
 	if err != nil {
 		t.Fatalf("scanBounds(repeats=0) = %v, want nil (work %d)", err, got.work)
@@ -448,10 +452,7 @@ func TestCheckBoundsPinsRepeatedHeaderCalibration(t *testing.T) {
 	if got.work != wantWork {
 		t.Fatalf("work = %d, want %d", got.work, wantWork)
 	}
-	if got.work <= 24_000_000 || got.work >= testWorkLimit {
-		t.Fatalf("work = %d, want inside (24_000_000, %d)", got.work, testWorkLimit)
-	}
-	repeated := repeatedHeaderDocs(4900, 200, 0)
+	repeated := repeatedHeaderDocs(distinct, 200, 0)
 	if _, err := scanBounds([]byte(repeated["array header after root siblings"]), testBounds); !errors.Is(err, ErrTooManyKeys) {
 		t.Fatalf("scanBounds(repeats=200) = %v, want ErrTooManyKeys", err)
 	}
