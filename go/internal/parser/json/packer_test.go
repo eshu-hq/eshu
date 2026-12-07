@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/parser/packer"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 )
 
@@ -97,8 +98,8 @@ func TestParseEmptyPackerJSONAttachesEmptyRuntimeEvidence(t *testing.T) {
 func TestParsePackerDirSpecialJSONAttachesRuntimeEvidenceAndExcludesTFVars(t *testing.T) {
 	t.Parallel()
 
-	if isPackerRuntimeJSONPath("packer/prod.tfvars.json") {
-		t.Fatal("isPackerRuntimeJSONPath(packer/prod.tfvars.json) = true, want false")
+	if packer.IsRuntimeJSONPath("packer/prod.tfvars.json") {
+		t.Fatal("packer.IsRuntimeJSONPath(packer/prod.tfvars.json) = true, want false")
 	}
 
 	dir := t.TempDir()

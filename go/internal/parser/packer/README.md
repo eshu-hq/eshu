@@ -19,6 +19,7 @@ handling runs.
 
 - `Result` — extracted variables, private digest-bound runtime evidence, and safe `packer_metadata` summary.
 - `IsHCLPath` — reports whether a path is a Packer HCL2 file (`.pkr.hcl` or `.pkrvars.hcl`).
+- `IsRuntimeJSONPath` — reports whether a path is a Packer JSON template path eligible for IaC runtime evidence.
 - `IsJSONDocument` — reports whether a decoded JSON object is a Packer template.
 - `ParseHCL` — extracts Packer metadata, runtime versions, dependencies, and secret references from a parsed HCL2 body.
 - `ParseJSON` — extracts Packer metadata, runtime versions, dependencies, and secret references from a decoded JSON object.

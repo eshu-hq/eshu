@@ -291,7 +291,9 @@ func manifestKindForBase(base, relativePath string) manifestKind {
 		kind = manifestTerragrunt
 	case strings.EqualFold(base, "Chart.yaml") || strings.EqualFold(base, "Chart.yml"):
 		kind = manifestHelmChart
-	case isPackerManifestPath(base, relativePath):
+	case isDockerfileName(base):
+		kind = manifestDockerfile
+	case isPackerManifestPath(relativePath):
 		kind = manifestPacker
 	case ansible.IsAnsiblePath(relativePath):
 		kind = manifestAnsible
@@ -299,8 +301,6 @@ func manifestKindForBase(base, relativePath string) manifestKind {
 		kind = manifestDartPubspec
 	case base == ".fvmrc":
 		kind = manifestDartFvmrc
-	case isDockerfileName(base):
-		kind = manifestDockerfile
 	case ghactionsref.IsWorkflowPath(relativePath):
 		// The workflow-path shape is exactly .github/workflows/<name>.yml,
 		// so it can never sit under a dependency directory.
@@ -352,29 +352,8 @@ func isDockerfileName(base string) bool {
 	return lower == "dockerfile" || strings.HasPrefix(lower, "dockerfile.")
 }
 
-func isPackerManifestPath(base, relativePath string) bool {
-	if packer.IsHCLPath(base) {
-		return true
-	}
-	lowerBase := strings.ToLower(base)
-	if strings.HasSuffix(lowerBase, ".pkr.json") {
-		return true
-	}
-	if strings.HasSuffix(lowerBase, ".json") {
-		if strings.HasSuffix(lowerBase, ".tfvars.json") {
-			return false
-		}
-		slashed := strings.ToLower(relativePath)
-		if strings.HasPrefix(slashed, "packer/") || strings.Contains(slashed, "/packer/") {
-			switch lowerBase {
-			case "package.json", "package-lock.json", "composer.json", "composer.lock",
-				"packages.lock.json", "pipfile.lock", "package.resolved", "global.json", ".fvmrc":
-				return false
-			}
-			return !strings.HasPrefix(lowerBase, "tsconfig")
-		}
-	}
-	return false
+func isPackerManifestPath(relativePath string) bool {
+	return packer.IsHCLPath(relativePath) || packer.IsRuntimeJSONPath(relativePath)
 }
 
 // FileClass says how this package reads a repository file.

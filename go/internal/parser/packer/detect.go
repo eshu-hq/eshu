@@ -75,6 +75,24 @@ func IsHCLPath(path string) bool {
 	return strings.HasSuffix(lower, ".pkr.hcl") || strings.HasSuffix(lower, ".pkrvars.hcl")
 }
 
+// IsRuntimeJSONPath reports whether path is a Packer JSON template path
+// eligible for IaC runtime evidence without colliding with package manifests,
+// lockfiles, TypeScript configs, or Terraform variable JSON files.
+func IsRuntimeJSONPath(path string) bool {
+	slashed := strings.ToLower(filepath.ToSlash(strings.TrimSpace(path)))
+	base := filepath.Base(slashed)
+	if strings.HasSuffix(base, ".pkr.json") {
+		return true
+	}
+	if !strings.HasSuffix(base, ".json") || strings.HasSuffix(base, ".tfvars.json") {
+		return false
+	}
+	if !strings.HasPrefix(slashed, "packer/") && !strings.Contains(slashed, "/packer/") {
+		return false
+	}
+	return !isExcludedJSONFilename(base)
+}
+
 // IsJSONDocument reports whether a decoded JSON object represents a Packer
 // template without colliding with package manifests, lockfiles, TypeScript
 // configs, or CloudFormation templates.

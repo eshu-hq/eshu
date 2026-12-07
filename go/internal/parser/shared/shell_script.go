@@ -6,6 +6,7 @@ package shared
 import (
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -42,7 +43,7 @@ func sanitizeShellScript(script string, startLine, depth int) []ShellLine {
 	if startLine < 1 {
 		startLine = 1
 	}
-	normalized := strings.ReplaceAll(script, "\r\n", "\n")
+	normalized := stripJinjaSpans(strings.ReplaceAll(script, "\r\n", "\n"))
 	lines := strings.Split(normalized, "\n")
 
 	var (
@@ -63,13 +64,21 @@ func sanitizeShellScript(script string, startLine, depth int) []ShellLine {
 
 		lineNum := startLine + idx
 		logicalLine := lines[idx]
-		for hasLineContinuation(logicalLine) && idx+1 < len(lines) {
-			idx++
-			logicalLine = strings.TrimSuffix(logicalLine, "\\") + lines[idx]
-		}
-		if endIdx, joined, ok := joinMultilineShellDashC(lines, idx, logicalLine); ok {
-			logicalLine = joined
-			idx = endIdx
+		for {
+			progressed := false
+			for hasLineContinuation(logicalLine) && idx+1 < len(lines) {
+				idx++
+				logicalLine = strings.TrimSuffix(logicalLine, "\\") + lines[idx]
+				progressed = true
+			}
+			if endIdx, joined, ok := joinMultilineQuotedOrSubshell(lines, idx, logicalLine); ok {
+				logicalLine = joined
+				idx = endIdx
+				progressed = true
+			}
+			if !progressed {
+				break
+			}
 		}
 
 		pendingHeredocs = append(pendingHeredocs, scanHeredocs(logicalLine)...)
@@ -79,8 +88,8 @@ func sanitizeShellScript(script string, startLine, depth int) []ShellLine {
 			if len(words) == 0 {
 				continue
 			}
-			if inner, ok := extractShellDashCCommand(words); ok {
-				out = append(out, sanitizeShellScript(inner, lineNum, depth+1)...)
+			if idx, ok := findShellDashCIndex(words); ok && idx+1 < len(words) && words[idx+1].Quoted {
+				out = append(out, sanitizeShellScript(words[idx+1].Text, lineNum, depth+1)...)
 				continue
 			}
 			out = append(out, ShellLine{Text: cmd, Line: lineNum})
@@ -90,66 +99,49 @@ func sanitizeShellScript(script string, startLine, depth int) []ShellLine {
 }
 
 func hasLineContinuation(line string) bool {
-	stripped := StripShellComment(line)
-	if len(stripped) != len(line) || len(stripped) == 0 {
+	if len(line) == 0 || line[len(line)-1] != '\\' {
 		return false
 	}
-	count := 0
-	for i := len(stripped) - 1; i >= 0 && stripped[i] == '\\'; i-- {
-		count++
+	var sc shellScanner
+	for i := 0; i < len(line); {
+		i = sc.step(line, i)
 	}
-	return count%2 == 1
+	return sc.escaped && sc.mode() != modeANSICQuote
 }
 
-func joinMultilineShellDashC(lines []string, idx int, first string) (int, string, bool) {
-	var q shellQuoteScanner
-	for i := 0; i < len(first); {
-		if q.quote == 0 && !q.escaped && first[i] == '#' && (i == 0 || isCommentBoundary(first[i-1])) {
-			return 0, "", false
-		}
-		_, i = q.step(first, i)
+func joinMultilineQuotedOrSubshell(lines []string, idx int, first string) (int, string, bool) {
+	if idx+1 >= len(lines) {
+		return 0, "", false
 	}
-	if q.quote == 0 || idx+1 >= len(lines) || !hasShellDashCPrefix(first) {
+	var sc shellScanner
+	for i := 0; i < len(first); {
+		i = sc.step(first, i)
+	}
+	if sc.mode() == modeNormal {
 		return 0, "", false
 	}
 	var b strings.Builder
 	b.WriteString(first)
 	for j := idx + 1; j < len(lines); j++ {
+		_ = sc.step("\n", 0)
 		b.WriteByte('\n')
 		b.WriteString(lines[j])
 		for i := 0; i < len(lines[j]); {
-			_, i = q.step(lines[j], i)
+			i = sc.step(lines[j], i)
 		}
-		if q.quote == 0 {
+		if sc.mode() == modeNormal {
 			return j, b.String(), true
 		}
 	}
 	return 0, "", false
 }
 
-func hasShellDashCPrefix(line string) bool {
-	cmds := splitShellCommands(line)
-	if len(cmds) == 0 {
-		return false
-	}
-	words := SplitShellCommandWords(cmds[len(cmds)-1])
-	_, ok := findShellDashCIndex(words)
-	return ok
-}
-
 func scanHeredocs(line string) []shellHeredoc {
 	var out []shellHeredoc
-	var q shellQuoteScanner
+	var sc shellScanner
 	for i := 0; i < len(line); {
-		if q.quote == 0 && !q.escaped {
-			if strings.HasPrefix(line[i:], "{#") {
-				if end := strings.Index(line[i+2:], "#}"); end >= 0 {
-					i += 2 + end + 2
-					continue
-				}
-				break
-			}
-			if line[i] == '#' && (i == 0 || isCommentBoundary(line[i-1])) {
+		if sc.inTopLevel() {
+			if line[i] == '#' && (i == 0 || isShellSepOrSpace(line[i-1])) {
 				break
 			}
 			if strings.HasPrefix(line[i:], "<<") {
@@ -160,9 +152,8 @@ func scanHeredocs(line string) []shellHeredoc {
 					continue
 				}
 				j := i + 2
-				stripTabs := false
-				if j < len(line) && line[j] == '-' {
-					stripTabs = true
+				stripTabs := j < len(line) && line[j] == '-'
+				if stripTabs {
 					j++
 				}
 				for j < len(line) && (line[j] == ' ' || line[j] == '\t') {
@@ -176,27 +167,22 @@ func scanHeredocs(line string) []shellHeredoc {
 				continue
 			}
 		}
-		_, i = q.step(line, i)
+		i = sc.step(line, i)
 	}
 	return out
 }
 
 func readHeredocDelim(line string, start int) (string, int) {
 	var b strings.Builder
-	var q shellQuoteScanner
+	var sc shellScanner
 	i := start
 	for i < len(line) {
-		prevQuote, prevEsc := q.quote, q.escaped
-		if prevQuote == 0 && !prevEsc && (isShellSepOrSpace(line[i]) || line[i] == '#') {
+		prevMode, prevEsc := sc.mode(), sc.escaped
+		if prevMode == modeNormal && !prevEsc && (isShellSepOrSpace(line[i]) || line[i] == '#') {
 			break
 		}
-		_, next := q.step(line, i)
-		switch {
-		case prevEsc:
-			b.WriteByte(line[i])
-		case q.quote != prevQuote || q.escaped:
-			// Quote delimiter or backslash escape marker: do not copy into delimiter name.
-		default:
+		next := sc.step(line, i)
+		if prevEsc || (sc.mode() == prevMode && !sc.escaped) {
 			b.WriteByte(line[i])
 		}
 		i = next
@@ -206,10 +192,10 @@ func readHeredocDelim(line string, start int) (string, int) {
 
 func splitShellCommands(line string) []string {
 	var out []string
-	var q shellQuoteScanner
+	var sc shellScanner
 	start := 0
 	for i := 0; i < len(line); {
-		if q.quote == 0 && !q.escaped {
+		if sc.inTopLevel() {
 			sepLen := 0
 			switch line[i] {
 			case ';', '\n', '(', ')':
@@ -229,7 +215,7 @@ func splitShellCommands(line string) []string {
 				continue
 			}
 		}
-		_, i = q.step(line, i)
+		i = sc.step(line, i)
 	}
 	if part := strings.TrimSpace(line[start:]); part != "" {
 		out = append(out, part)
@@ -256,57 +242,43 @@ func SplitShellCommandWords(cmd string) []ShellWord {
 				break
 			}
 			switch {
-			case ch == '\'':
+			case ch == '\'', ch == '$' && i+1 < len(cmd) && cmd[i+1] == '\'':
+				ansi := ch == '$'
+				if ansi {
+					i++
+				}
 				quoted = true
-				i++
-				for i < len(cmd) && cmd[i] != '\'' {
+				for i++; i < len(cmd) && cmd[i] != '\''; {
+					if ansi && cmd[i] == '\\' {
+						next, decoded := decodeANSICEscape(cmd, i)
+						b.WriteString(decoded)
+						i = next
+						continue
+					}
 					b.WriteByte(cmd[i])
 					i++
 				}
 				if i < len(cmd) {
 					i++
 				}
-			case ch == '$' && i+1 < len(cmd) && cmd[i+1] == '\'':
-				quoted = true
-				i += 2
-				for i < len(cmd) {
-					if cmd[i] == '\\' && i+1 < len(cmd) {
-						b.WriteByte(cmd[i+1])
-						i += 2
-						continue
-					}
-					if cmd[i] == '\'' {
-						i++
-						break
-					}
-					b.WriteByte(cmd[i])
-					i++
-				}
 			case ch == '"':
 				quoted = true
-				i++
-				for i < len(cmd) {
+				for i++; i < len(cmd) && cmd[i] != '"'; {
 					if cmd[i] == '\\' && i+1 < len(cmd) {
 						next := cmd[i+1]
 						if next == '"' || next == '\\' || next == '$' || next == '`' {
 							b.WriteByte(next)
-							i += 2
-							continue
+						} else if next != '\n' {
+							b.WriteByte('\\')
+							b.WriteByte(next)
 						}
-						if next == '\n' {
-							i += 2
-							continue
-						}
-						b.WriteByte('\\')
-						b.WriteByte(next)
 						i += 2
 						continue
 					}
-					if cmd[i] == '"' {
-						i++
-						break
-					}
 					b.WriteByte(cmd[i])
+					i++
+				}
+				if i < len(cmd) {
 					i++
 				}
 			case ch == '\\' && i+1 < len(cmd):
@@ -322,13 +294,57 @@ func SplitShellCommandWords(cmd string) []ShellWord {
 	return words
 }
 
+var ansiCEscapeTable = [256]byte{
+	'a': '\a', 'b': '\b', 'e': 0x1b, 'E': 0x1b, 'f': '\f',
+	'n': '\n', 'r': '\r', 't': '\t', 'v': '\v', '\\': '\\', '\'': '\'', '"': '"', '?': '?',
+}
+
+func isRadixDigit(c byte, base int) bool {
+	if c >= '0' && c <= '7' {
+		return true
+	}
+	return base == 16 && ((c >= '8' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))
+}
+
+func decodeANSICEscape(s string, i int) (int, string) {
+	if i+1 >= len(s) {
+		return i + 1, `\`
+	}
+	ch := s[i+1]
+	if b := ansiCEscapeTable[ch]; b != 0 {
+		return i + 2, string([]byte{b})
+	}
+	base, start, maxD := 16, i+2, 0
+	switch ch {
+	case '0', '1', '2', '3', '4', '5', '6', '7':
+		base, start, maxD = 8, i+1, 3
+	case 'x':
+		maxD = 2
+	case 'u':
+		maxD = 4
+	case 'U':
+		maxD = 8
+	default:
+		return i + 2, s[i : i+2]
+	}
+	j := start
+	for j < len(s) && j-start < maxD && isRadixDigit(s[j], base) {
+		j++
+	}
+	if j == start {
+		return i + 2, s[i : i+2]
+	}
+	val, _ := strconv.ParseUint(s[start:j], base, 32)
+	if ch == 'u' || ch == 'U' {
+		return j, string(rune(val))
+	}
+	return j, string([]byte{byte(val)})
+}
+
 func skipCommandPrefixes(words []ShellWord) int {
 	i := 0
-	for i < len(words) {
+	for i < len(words) && !words[i].Quoted {
 		w := words[i]
-		if w.Quoted {
-			break
-		}
 		if envAssignPattern.MatchString(w.Text) || w.Text == "{{}}" {
 			i++
 			continue
@@ -338,31 +354,19 @@ func skipCommandPrefixes(words []ShellWord) int {
 		case "if", "then", "elif", "else", "do", "while", "until", "time", "!", "command", "exec", "nohup":
 			i++
 		case "env":
-			i++
-			for i < len(words) && !words[i].Quoted {
-				if envAssignPattern.MatchString(words[i].Text) || strings.HasPrefix(words[i].Text, "-") {
-					flag := words[i].Text
+			for i++; i < len(words) && !words[i].Quoted && (envAssignPattern.MatchString(words[i].Text) || strings.HasPrefix(words[i].Text, "-")); i++ {
+				if (words[i].Text == "-u" || words[i].Text == "-C") && i+1 < len(words) {
 					i++
-					if (flag == "-u" || flag == "-C") && i < len(words) {
-						i++
-					}
-					continue
 				}
-				break
 			}
 		case "sudo":
-			i++
-			for i < len(words) && !words[i].Quoted && strings.HasPrefix(words[i].Text, "-") {
-				flag := words[i].Text
-				i++
-				if (flag == "-u" || flag == "-g" || flag == "-C" || flag == "-h" || flag == "-p" || flag == "-r" || flag == "-t" || flag == "-U") && i < len(words) {
+			for i++; i < len(words) && !words[i].Quoted && strings.HasPrefix(words[i].Text, "-"); i++ {
+				if len(words[i].Text) == 2 && strings.ContainsRune("ugChprtU", rune(words[i].Text[1])) && i+1 < len(words) {
 					i++
 				}
 			}
 		case "nice", "timeout", "chroot":
-			i++
-			for i < len(words) && !words[i].Quoted && strings.HasPrefix(words[i].Text, "-") {
-				i++
+			for i++; i < len(words) && !words[i].Quoted && strings.HasPrefix(words[i].Text, "-"); i++ {
 			}
 			if (base == "timeout" || base == "chroot") && i < len(words) {
 				i++
@@ -388,10 +392,7 @@ func findShellDashCIndex(words []ShellWord) (int, bool) {
 	}
 	for j := i + 1; j < len(words); j++ {
 		w := words[j]
-		if w.Quoted {
-			return 0, false
-		}
-		if w.Text == "--" {
+		if w.Quoted || w.Text == "--" {
 			return 0, false
 		}
 		if !strings.HasPrefix(w.Text, "-") {
@@ -411,16 +412,21 @@ func findShellDashCIndex(words []ShellWord) (int, bool) {
 	return 0, false
 }
 
-func extractShellDashCCommand(words []ShellWord) (string, bool) {
-	idx, ok := findShellDashCIndex(words)
-	if !ok || idx+1 >= len(words) {
-		return "", false
+func isValueInstallOption(tool, flag string) bool {
+	name, _, _ := strings.Cut(flag, "=")
+	switch tool {
+	case "apt", "apt-get":
+		return name == "-o" || name == "--option" || name == "-t" || name == "--target-release" ||
+			name == "-c" || name == "--config-file" || name == "-a" || name == "--host-architecture"
+	case "apk":
+		return name == "--virtual" || name == "-t" || name == "--repository" || name == "-X" ||
+			name == "--keys-dir" || name == "--root" || name == "--arch" || name == "--wait"
+	case "yum", "dnf":
+		return name == "--setopt" || name == "--enablerepo" || name == "--disablerepo" || name == "--installroot" ||
+			name == "--releasever" || name == "-c" || name == "--config" || name == "--repo" ||
+			name == "--repofrompath" || name == "-x" || name == "--exclude" || name == "-R" || name == "--randomwait"
 	}
-	arg := words[idx+1]
-	if !arg.Quoted {
-		return "", false
-	}
-	return arg.Text, true
+	return false
 }
 
 // ParseShellInstallCommand extracts the package manager verb and package args
@@ -432,9 +438,7 @@ func ParseShellInstallCommand(cmd string) (tool string, args []string, ok bool) 
 		return "", nil, false
 	}
 	lowerTool := strings.ToLower(words[i].Text)
-	switch lowerTool {
-	case "yum", "dnf", "apt-get", "apt", "apk":
-	default:
+	if lowerTool != "yum" && lowerTool != "dnf" && lowerTool != "apt-get" && lowerTool != "apt" && lowerTool != "apk" {
 		return "", nil, false
 	}
 	actionIdx := -1
@@ -448,7 +452,7 @@ func ParseShellInstallCommand(cmd string) (tool string, args []string, ok bool) 
 			}
 		}
 		if strings.HasPrefix(w.Text, "-") {
-			if w.Text == "-o" || w.Text == "-t" || w.Text == "-c" {
+			if isValueInstallOption(lowerTool, w.Text) && !strings.Contains(w.Text, "=") {
 				j++
 			}
 			continue
@@ -458,8 +462,15 @@ func ParseShellInstallCommand(cmd string) (tool string, args []string, ok bool) 
 	if actionIdx < 0 {
 		return "", nil, false
 	}
-	for _, w := range words[actionIdx+1:] {
-		if w.Text == "" || w.Text == `\` || strings.HasPrefix(w.Text, "-") {
+	for j := actionIdx + 1; j < len(words); j++ {
+		w := words[j]
+		if w.Text == "" || w.Text == `\` {
+			continue
+		}
+		if strings.HasPrefix(w.Text, "-") {
+			if isValueInstallOption(lowerTool, w.Text) && !strings.Contains(w.Text, "=") {
+				j++
+			}
 			continue
 		}
 		args = append(args, w.Text)

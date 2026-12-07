@@ -4,9 +4,6 @@
 package json
 
 import (
-	"path/filepath"
-	"strings"
-
 	"github.com/eshu-hq/eshu/go/internal/parser/packer"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 )
@@ -32,27 +29,7 @@ func attachEmptyPackerRuntimeEvidenceIfNeeded(payload map[string]any, path strin
 	if _, present := payload["iac_runtime_evidence"]; present {
 		return
 	}
-	if isPackerRuntimeJSONPath(path) {
+	if packer.IsRuntimeJSONPath(path) {
 		payload["iac_runtime_evidence"] = shared.NewRuntimeEvidence(original)
 	}
-}
-
-func isPackerRuntimeJSONPath(path string) bool {
-	slashed := strings.ToLower(filepath.ToSlash(path))
-	base := filepath.Base(slashed)
-	if strings.HasSuffix(base, ".pkr.json") {
-		return true
-	}
-	if !strings.HasSuffix(base, ".json") || strings.HasSuffix(base, ".tfvars.json") {
-		return false
-	}
-	if !strings.HasPrefix(slashed, "packer/") && !strings.Contains(slashed, "/packer/") {
-		return false
-	}
-	switch base {
-	case "package.json", "package-lock.json", "composer.json", "composer.lock",
-		"packages.lock.json", "pipfile.lock", "package.resolved", "global.json", ".fvmrc":
-		return false
-	}
-	return !strings.HasPrefix(base, "tsconfig")
 }

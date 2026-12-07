@@ -13,6 +13,7 @@ import (
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/collector/repo/git/runtime/declaration"
 	runtimepaths "github.com/eshu-hq/eshu/go/internal/collector/repo/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/parser"
 	parserjson "github.com/eshu-hq/eshu/go/internal/parser/json"
 	pythonparser "github.com/eshu-hq/eshu/go/internal/parser/python"
 	"github.com/eshu-hq/eshu/go/internal/parser/pythondep"
@@ -189,7 +190,7 @@ func noteComposerOrRuntimeCandidate(snapshot *RepositorySnapshot, candidates map
 		runtimedeclaration.NoteParsedIACCandidate(candidates, relativePath, parsed.Extraction)
 		return
 	}
-	if isIACRuntimePath(relativePath) {
+	if isIACRuntimePathForSnapshot(snapshot, relativePath) {
 		if snapshot.IACRuntimeExpected {
 			if len(body) > runtimepaths.MaxManifestBytesPerFile {
 				runtimedeclaration.NoteCappedIACCandidate(candidates, relativePath, len(body))
@@ -421,6 +422,19 @@ func isJVMRuntimePath(relativePath string) bool {
 	}
 }
 
-func isIACRuntimePath(relativePath string) bool {
-	return runtimepaths.IsIACManifestPath(relativePath)
+var defaultIACAdmissionRegistry = parser.DefaultRegistry()
+
+func snapshotParserRegistry(snapshot *RepositorySnapshot) parser.Registry {
+	if snapshot != nil && len(snapshot.ContentStoreFallbackRegistry.ParserKeys()) > 0 {
+		return snapshot.ContentStoreFallbackRegistry
+	}
+	return defaultIACAdmissionRegistry
+}
+
+func isIACRuntimePathForSnapshot(snapshot *RepositorySnapshot, relativePath string) bool {
+	if !runtimepaths.IsIACManifestPath(relativePath) {
+		return false
+	}
+	def, ok := snapshotParserRegistry(snapshot).LookupByPath(relativePath)
+	return ok && (def.ParserKey == "hcl" || def.ParserKey == "yaml" || def.ParserKey == "json")
 }

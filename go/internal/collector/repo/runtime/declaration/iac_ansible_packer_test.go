@@ -80,6 +80,9 @@ func TestClassifyPathAdmitsAnsibleAndPackerRejectsVendor(t *testing.T) {
 		"jspm_packages/packer/web.pkr.json",
 		"packer/package-lock.json",
 		"packer/prod.tfvars.json",
+		"playbooks/pnpm-lock.yaml",
+		"playbooks/pnpm-lock.yml",
+		"playbooks/.yarnrc.yml",
 	} {
 		if got := ClassifyPath(rejected); got != FileNotAdmitted {
 			t.Errorf("ClassifyPath(%q) = %v, want FileNotAdmitted", rejected, got)
@@ -90,5 +93,17 @@ func TestClassifyPathAdmitsAnsibleAndPackerRejectsVendor(t *testing.T) {
 	}
 	if got := manifestKindForPath("packer/package.json"); got != manifestPackageJSON {
 		t.Errorf("manifestKindForPath(packer/package.json) = %v, want manifestPackageJSON", got)
+	}
+	for _, df := range []string{"packer/Dockerfile.json", "playbooks/Dockerfile.yml"} {
+		if got := manifestKindForPath(df); got != manifestDockerfile {
+			t.Errorf("manifestKindForPath(%q) = %v, want manifestDockerfile", df, got)
+		}
+		if IsIACManifestPath(df) {
+			t.Errorf("IsIACManifestPath(%q) = true, want false", df)
+		}
+		ext, ok := Extract(df, "FROM python:3.11.7-slim\n")
+		if !ok || ext.Len() != 1 {
+			t.Fatalf("Extract(%q) = (%+v, %v), want 1 dockerfile_from declaration", df, ext, ok)
+		}
 	}
 }

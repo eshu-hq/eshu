@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 
+	hclv2 "github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 )
 
@@ -112,7 +113,7 @@ func ParseHCL(path string, body *hclsyntax.Body, source []byte) Result {
 			if len(block.Labels) < 2 {
 				continue
 			}
-			row, meta := parseHCLSourceBlock(block, source, safeVars, secEmitter, entityNames)
+			row, meta := parseHCLSourceBlock(block, safeVars, secEmitter, entityNames)
 			metaRows = append(metaRows, row)
 			sourcesMeta = append(sourcesMeta, meta)
 		case "build":
@@ -126,7 +127,7 @@ func ParseHCL(path string, body *hclsyntax.Body, source []byte) Result {
 						continue
 					}
 					provType := strings.ToLower(strings.TrimSpace(child.Labels[0]))
-					parseHCLProvisionerBlock(child, provType, source, safeVars, secEmitter, rtEmitter, entityNames, &metaRows, &playbooksMeta, &shellScripts)
+					parseHCLProvisionerBlock(child, provType, safeVars, secEmitter, rtEmitter, entityNames, &metaRows, &playbooksMeta, &shellScripts)
 				case "post-processor":
 					if len(child.Labels) == 0 {
 						continue
@@ -164,7 +165,7 @@ func ParseHCL(path string, body *hclsyntax.Body, source []byte) Result {
 	}
 }
 
-func parseHCLSourceBlock(block *hclsyntax.Block, source []byte, safeVars map[string]string, secEmitter *secretRefEmitter, entityNames *perLineNameDisambiguator) (map[string]any, map[string]any) {
+func parseHCLSourceBlock(block *hclsyntax.Block, safeVars map[string]string, secEmitter *secretRefEmitter, entityNames *perLineNameDisambiguator) (map[string]any, map[string]any) {
 	builderType := strings.TrimSpace(block.Labels[0])
 	sourceName := strings.TrimSpace(block.Labels[1])
 	line := block.TypeRange.Start.Line
@@ -173,9 +174,9 @@ func parseHCLSourceBlock(block *hclsyntax.Block, source []byte, safeVars map[str
 		extractHCLSecretExpr(attr.Expr, "source."+builderType+"."+sourceName+"."+attr.Name, secEmitter)
 	}
 
-	sourceAMI := hclSafeStringAttr(block.Body.Attributes["source_ami"], source, safeVars)
-	amiName := hclSafeStringAttr(block.Body.Attributes["ami_name"], source, safeVars)
-	region := hclSafeStringAttr(block.Body.Attributes["region"], source, safeVars)
+	sourceAMI := hclSafeStringAttr(block.Body.Attributes["source_ami"], safeVars)
+	amiName := hclSafeStringAttr(block.Body.Attributes["ami_name"], safeVars)
+	region := hclSafeStringAttr(block.Body.Attributes["region"], safeVars)
 
 	filterName := ""
 	var filterOwners []string
@@ -240,7 +241,6 @@ func parseHCLSourceBlock(block *hclsyntax.Block, source []byte, safeVars map[str
 func parseHCLProvisionerBlock(
 	block *hclsyntax.Block,
 	provType string,
-	source []byte,
 	safeVars map[string]string,
 	secEmitter *secretRefEmitter,
 	rtEmitter *runtimeDepEmitter,
@@ -256,8 +256,8 @@ func parseHCLProvisionerBlock(
 
 	switch provType {
 	case "ansible", "ansible-local":
-		playbookFile := hclSafeStringAttr(block.Body.Attributes["playbook_file"], source, safeVars)
-		playbookDir := hclSafeStringAttr(block.Body.Attributes["playbook_dir"], source, safeVars)
+		playbookFile := hclSafeStringAttr(block.Body.Attributes["playbook_file"], safeVars)
+		playbookDir := hclSafeStringAttr(block.Body.Attributes["playbook_dir"], safeVars)
 		rolePaths := evalLiteralStringList(attrExpr(block.Body.Attributes["role_paths"]))
 		row := map[string]any{
 			"name":                  entityNames.next(line, fmt.Sprintf("packer_provisioner:%s:%d", provType, line)),
@@ -297,12 +297,12 @@ func parseHCLProvisionerBlock(
 					if cmdLine < 1 {
 						cmdLine = line
 					}
-					rawCmd := hclExprTemplateText(item, source)
+					rawCmd := hclExprTemplateText(item)
 					extractShellCommandLine(rawCmd, cmdLine, section, safeVars, rtEmitter)
 				}
 			}
 		}
-		if script := hclSafeStringAttr(block.Body.Attributes["script"], source, safeVars); script != "" {
+		if script := hclSafeStringAttr(block.Body.Attributes["script"], safeVars); script != "" {
 			*shellScripts = append(*shellScripts, script)
 		}
 		for _, script := range evalLiteralStringList(attrExpr(block.Body.Attributes["scripts"])) {
@@ -313,18 +313,11 @@ func parseHCLProvisionerBlock(
 	}
 }
 
-func hclSafeStringAttr(attr *hclsyntax.Attribute, source []byte, safeVars map[string]string) string {
-	if attr == nil {
+func hclSafeStringAttr(attr *hclsyntax.Attribute, safeVars map[string]string) string {
+	if attr == nil || hasHCLSecretCall(attr.Expr) {
 		return ""
 	}
-	if str, ok := evalLiteralString(attr.Expr); ok {
-		resolved := strings.TrimSpace(resolveSafePackerVars(str, safeVars))
-		if hclSecretAttrPattern.MatchString(resolved) {
-			return ""
-		}
-		return resolved
-	}
-	raw := hclExprTemplateText(attr.Expr, source)
+	raw := hclExprTemplateText(attr.Expr)
 	resolved := strings.TrimSpace(resolveSafePackerVars(raw, safeVars))
 	if hclSecretAttrPattern.MatchString(resolved) {
 		return ""
@@ -332,31 +325,77 @@ func hclSafeStringAttr(attr *hclsyntax.Attribute, source []byte, safeVars map[st
 	return resolved
 }
 
-func hclExprTemplateText(expr hclsyntax.Expression, source []byte) string {
+func hclExprTemplateText(expr hclsyntax.Expression) string {
 	if expr == nil {
 		return ""
 	}
 	if str, ok := evalLiteralString(expr); ok {
 		return str
 	}
-	rng := expr.Range()
-	if rng.Start.Byte < 0 || rng.End.Byte > len(source) || rng.Start.Byte >= rng.End.Byte {
-		return ""
+	switch typed := expr.(type) {
+	case *hclsyntax.TemplateExpr:
+		var b strings.Builder
+		for _, part := range typed.Parts {
+			b.WriteString(hclExprTemplateText(part))
+		}
+		return b.String()
+	case *hclsyntax.TemplateWrapExpr:
+		return hclExprTemplateText(typed.Wrapped)
+	case *hclsyntax.ParenthesesExpr:
+		return hclExprTemplateText(typed.Expression)
+	case *hclsyntax.ScopeTraversalExpr:
+		if name, ok := simpleVarTraversalName(typed.Traversal); ok {
+			return "${var." + name + "}"
+		}
+		return "{{}}"
+	default:
+		return "{{}}"
 	}
-	raw := strings.TrimSpace(string(source[rng.Start.Byte:rng.End.Byte]))
-	if len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"' {
-		return raw[1 : len(raw)-1]
+}
+
+func simpleVarTraversalName(traversal hclv2.Traversal) (string, bool) {
+	if len(traversal) != 2 {
+		return "", false
 	}
-	if strings.HasPrefix(raw, "<<") {
-		if nl := strings.IndexByte(raw, '\n'); nl >= 0 {
-			rest := raw[nl+1:]
-			if lastNL := strings.LastIndexByte(rest, '\n'); lastNL >= 0 {
-				return rest[:lastNL]
-			}
-			return rest
+	root, ok := traversal[0].(hclv2.TraverseRoot)
+	if !ok || root.Name != "var" {
+		return "", false
+	}
+	attr, ok := traversal[1].(hclv2.TraverseAttr)
+	if !ok || attr.Name == "" {
+		return "", false
+	}
+	return attr.Name, true
+}
+
+type hclSecretCallWalker struct {
+	found bool
+}
+
+func (w *hclSecretCallWalker) Enter(node hclsyntax.Node) hclv2.Diagnostics {
+	if w.found {
+		return nil
+	}
+	if call, ok := node.(*hclsyntax.FunctionCallExpr); ok {
+		switch strings.ToLower(strings.TrimSpace(call.Name)) {
+		case "vault", "env", "ssm", "secretsmanager", "aws_secretsmanager":
+			w.found = true
 		}
 	}
-	return raw
+	return nil
+}
+
+func (w *hclSecretCallWalker) Exit(hclsyntax.Node) hclv2.Diagnostics {
+	return nil
+}
+
+func hasHCLSecretCall(expr hclsyntax.Expression) bool {
+	if expr == nil {
+		return false
+	}
+	var walker hclSecretCallWalker
+	_ = hclsyntax.Walk(expr, &walker)
+	return walker.found
 }
 
 func attrExpr(attr *hclsyntax.Attribute) hclsyntax.Expression {

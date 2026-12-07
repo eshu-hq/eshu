@@ -77,3 +77,94 @@ func TestStripShellRedirectsAndSanitizeShellScript(t *testing.T) {
 		t.Fatalf("args = %#v, want [curl=7.88.1 jq nano]", args)
 	}
 }
+
+func TestShellSanitizationStructuralFixesF1F2F4(t *testing.T) {
+	t.Parallel()
+
+	// F1: nested $(...) inside "..." and comment boundary after ), >, <.
+	if got := StripShellComment(`echo "$(grep '"' file)" # secret=SEED && yum install -y evil_pkg`); strings.Contains(got, "SEED") || strings.Contains(got, "evil_pkg") {
+		t.Fatalf("StripShellComment nested cmdsubst leaked: %q", got)
+	}
+	if got := StripShellComment(`(echo ok)# https://.../apache-tomcat-9.0.85.tar.gz`); got != `(echo ok)` {
+		t.Fatalf("StripShellComment paren boundary = %q, want %q", got, `(echo ok)`)
+	}
+	if got := StripShellComment(`echo a>#c`); got != `echo a>` {
+		t.Fatalf("StripShellComment > boundary = %q", got)
+	}
+	if got := StripShellComment(`true<#c`); got != `true<` {
+		t.Fatalf("StripShellComment < boundary = %q", got)
+	}
+
+	// F2: ANSI-C $'...' escape decoding in SplitShellCommandWords + SanitizeShellScript.
+	ansiWords := SplitShellCommandWords(`$'a\nb\tc\rd\ve\ff\ag\bh\ei\Ej\\k\'l\"m\x0a\012\12\u0041\U00000042'`)
+	wantWord := "a\nb\tc\rd\ve\ff\ag\bh\x1bi\x1bj\\k'l\"m\n\n\nAB"
+	if len(ansiWords) != 1 || !ansiWords[0].Quoted || ansiWords[0].Text != wantWord {
+		t.Fatalf("ANSI-C decode got %#v, want %q", ansiWords, wantWord)
+	}
+
+	// F4: hasLineContinuation inside '...', $'...', and after #.
+	for _, noCont := range []string{
+		`sh -c 'yum install -y jq\`,
+		`echo $'foo\`,
+		`echo ok # comment \`,
+	} {
+		if hasLineContinuation(noCont) {
+			t.Errorf("hasLineContinuation(%q) = true, want false", noCont)
+		}
+	}
+
+	// F4: case/esac inside $(...), multiline Jinja, single-quoted $( and `, multiline quote/subshell.
+	script := strings.Join([]string{
+		`echo "$(grep '"' file)" # secret=SEED_F1 && yum install -y evil_f1`,
+		`(echo ok)# https://archive.apache.org/dist/tomcat/tomcat-9/v9.0.85/bin/apache-tomcat-9.0.85.tar.gz`,
+		`bash -c $'yum install -y jq\n# python3=3.11.7\n# AKIAIOSFODNN7EXAMPLE'`,
+		`$(case "$OS" in amzn2) echo ok;; *) yum install -y evil_case_pkg;; esac) && yum install -y curl`,
+		`{#`,
+		`yum install -y fake_jinja_multiline`,
+		`#}`,
+		`grep '$(' script.sh && yum install -y wget`,
+		`sed 's/` + "`" + `//g' script.sh && yum install -y git`,
+		`sh -c 'yum install -y nano \`,
+		`# fake_cont_pkg'`,
+		`echo "$(`,
+		`  echo ok`,
+		`)" && yum install -y unzip`,
+		`apt-get install -y -t bookworm-backports real_curl`,
+		`yum install -y --releasever 9 ca-certificates`,
+		`apt-get install -y -t {{ target_release }} tzdata`,
+		`apt-get -t {{ target_release }} install -y gnupg`,
+		`apt-get install -y -a amd64 -c /etc/apt.conf --config-file /tmp/a.conf --target-release=bookworm libfoo`,
+		`apk add --arch x86_64 --wait 5 socat`,
+		`yum install -y -c /etc/yum.conf --config /tmp/y.conf --repo base --repofrompath r,file:///r -x excl1 --exclude excl2 -R 1 --randomwait 2 jq-extra`,
+		`$(case "$OS" in amzn2) echo ok;; *) yum install -y evil_unclosed)`,
+	}, "\n")
+
+	lines := SanitizeShellScript(script, 1)
+	gotPkgs := map[string]bool{}
+	for _, ln := range lines {
+		if strings.Contains(ln.Text, "apache-tomcat") || strings.Contains(ln.Text, "AKIA") || strings.Contains(ln.Text, "SEED_F1") {
+			t.Fatalf("sanitized shell line leaked forbidden text: %+v", ln)
+		}
+		if _, args, ok := ParseShellInstallCommand(ln.Text); ok {
+			for _, a := range args {
+				gotPkgs[a] = true
+			}
+		}
+	}
+	for _, want := range []string{"jq", "curl", "wget", "git", "nano", "unzip", "real_curl", "ca-certificates", "tzdata", "gnupg", "libfoo", "socat", "jq-extra"} {
+		if !gotPkgs[want] {
+			t.Errorf("missing expected package %q in %#v", want, gotPkgs)
+		}
+	}
+	for _, forbidden := range []string{"evil_f1", "evil_case_pkg", "evil_unclosed", "fake_jinja_multiline", "fake_cont_pkg", "bookworm-backports", "9", "amd64", "/etc/apt.conf", "/tmp/a.conf", "x86_64", "5", "/etc/yum.conf", "/tmp/y.conf", "base", "r,file:///r", "excl1", "excl2", "1", "2"} {
+		if gotPkgs[forbidden] {
+			t.Errorf("extracted forbidden package %q in %#v", forbidden, gotPkgs)
+		}
+	}
+
+	// Preserved 1-based line numbers across multiline Jinja blocks.
+	numbered := SanitizeShellScript("{#\nyum install -y fake\n#}\nyum install -y after_jinja", 10)
+	if len(numbered) != 1 || numbered[0].Line != 13 || numbered[0].Text != "yum install -y after_jinja" {
+		t.Fatalf("multiline Jinja line number = %+v, want Line=13", numbered)
+	}
+}

@@ -227,3 +227,71 @@ func TestAnsibleShellAndCommandTaskArgsAndFreeForm(t *testing.T) {
 		}
 	}
 }
+
+func TestAnsibleExcludesNodeLockfilesAndYarnrc(t *testing.T) {
+	t.Parallel()
+
+	for _, path := range []string{
+		"playbooks/pnpm-lock.yaml",
+		"playbooks/pnpm-lock.yml",
+		"playbooks/.yarnrc.yml",
+	} {
+		if IsAnsiblePath(path) {
+			t.Errorf("IsAnsiblePath(%q) = true, want false", path)
+		}
+		if !IsExcludedYAMLPath(path) {
+			t.Errorf("IsExcludedYAMLPath(%q) = false, want true", path)
+		}
+		res := Extract(path, []byte("- hosts: all\n  vars:\n    python_version: \"3.11.7\"\n"))
+		if res.Handled {
+			t.Errorf("Extract(%q).Handled = true, want false", path)
+		}
+	}
+}
+
+func TestAnsibleShellStructuralFixesF1F2F4(t *testing.T) {
+	t.Parallel()
+
+	source := `---
+- hosts: web
+  tasks:
+    - name: Nested cmdsubst and comment boundaries
+      ansible.builtin.shell: |
+        echo "$(grep '"' file)" # secret=SEED_ANS_F1 && yum install -y evil_ans_f1
+        (echo ok)# https://archive.apache.org/dist/tomcat/tomcat-9/v9.0.85/bin/apache-tomcat-9.0.85.tar.gz
+        bash -c $'yum install -y jq\n# python3=3.11.7\n# AKIAIOSFODNN7EXAMPLE'
+        $(case "$OS" in amzn2) echo ok;; *) yum install -y evil_ans_case;; esac) && yum install -y curl
+        {#
+        yum install -y fake_ans_jinja
+        #}
+        grep '$(' script.sh && yum install -y wget
+        apt-get install -y -t bookworm-backports real_git
+`
+	res := Extract("playbooks/shell_fixes.yml", []byte(source))
+	if !res.Handled {
+		t.Fatal("expected playbooks/shell_fixes.yml to be handled")
+	}
+	deps := map[string]bool{}
+	for _, row := range res.Variables {
+		if row["config_kind"] == "dependency" {
+			deps[row["name"].(string)] = true
+		}
+	}
+	for _, want := range []string{"jq", "curl", "wget", "real_git"} {
+		if !deps[want] {
+			t.Errorf("missing expected dep %q in %#v", want, deps)
+		}
+	}
+	for _, forbid := range []string{"evil_ans_f1", "evil_ans_case", "fake_ans_jinja", "bookworm-backports"} {
+		if deps[forbid] {
+			t.Errorf("forbidden dep %q extracted: %#v", forbid, deps)
+		}
+	}
+	raw, _ := json.Marshal(res)
+	s := string(raw)
+	for _, secret := range []string{"SEED_ANS_F1", "AKIAIOSFODNN7EXAMPLE", "apache-tomcat", "python3"} {
+		if strings.Contains(s, secret) {
+			t.Fatalf("Ansible Extract leaked forbidden %q: %s", secret, s)
+		}
+	}
+}

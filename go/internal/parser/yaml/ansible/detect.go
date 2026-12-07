@@ -64,6 +64,8 @@ func isExcludedYAMLPath(slashed string) bool {
 		return true
 	case base == "pubspec.yaml", base == "pubspec.yml", base == "pubspec.lock":
 		return true
+	case base == "pnpm-lock.yaml", base == "pnpm-lock.yml", base == ".yarnrc.yml":
+		return true
 	case base == "stack.yaml":
 		return true
 	case strings.HasPrefix(base, "values.") && (strings.HasSuffix(base, ".yaml") || strings.HasSuffix(base, ".yml")):
