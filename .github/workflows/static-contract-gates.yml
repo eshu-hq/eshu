@@ -120,6 +120,9 @@ jobs:
       - name: Verify environment registry reference
         run: scripts/verify-env-registry-doc.sh
 
+      - name: Verify docs CLI/env refs gate
+        run: bash scripts/verify-docs-cli-env-refs.sh
+
       # #11744: dependents of the parent module resolve the real go/apilib
       # require, not the in-repo replace, so a stale require only breaks
       # downstream modules. The checkout is shallow and tagless, so fetch the
