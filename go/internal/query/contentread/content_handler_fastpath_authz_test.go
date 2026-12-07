@@ -237,3 +237,98 @@ func TestUnscopedMethodsFailClosedForScopedCaller(t *testing.T) {
 		})
 	}
 }
+
+func TestSearchFilesBudgetMSWhitespaceSelectors(t *testing.T) {
+	t.Parallel()
+
+	scopedCtx := auth.ContextWithAuthContext(context.Background(), auth.AuthContext{
+		Mode:                 auth.AuthModeScoped,
+		TenantID:             "tenant-a",
+		WorkspaceID:          "workspace-a",
+		AllowedRepositoryIDs: []string{"repo-a"},
+	})
+
+	cases := []struct {
+		name       string
+		ctx        context.Context
+		body       string
+		wantStatus int
+		wantBudget int
+	}{
+		{
+			name:       "unscoped whitespace repo_ids element succeeds",
+			ctx:        context.Background(),
+			body:       `{"query":"x","repo_ids":[" "],"budget_ms":500}`,
+			wantStatus: http.StatusOK,
+			wantBudget: 500,
+		},
+		{
+			name:       "unscoped whitespace repo_id succeeds",
+			ctx:        context.Background(),
+			body:       `{"query":"x","repo_id":" ","budget_ms":500}`,
+			wantStatus: http.StatusOK,
+			wantBudget: 500,
+		},
+		{
+			name:       "unscoped mixed empty and whitespace repo_ids succeeds",
+			ctx:        context.Background(),
+			body:       `{"query":"x","repo_ids":[" ",""],"budget_ms":500}`,
+			wantStatus: http.StatusOK,
+			wantBudget: 500,
+		},
+		{
+			name:       "unscoped non-blank repo_ids rejected",
+			ctx:        context.Background(),
+			body:       `{"query":"x","repo_ids":["repo-a"],"budget_ms":500}`,
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "unscoped whitespace plus non-blank repo_ids rejected",
+			ctx:        context.Background(),
+			body:       `{"query":"x","repo_ids":[" ","repo-a"],"budget_ms":500}`,
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "unscoped non-blank repo_id rejected",
+			ctx:        context.Background(),
+			body:       `{"query":"x","repo_id":"repo-a","budget_ms":500}`,
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "scoped caller with whitespace repo_ids still rejected",
+			ctx:        scopedCtx,
+			body:       `{"query":"x","repo_ids":[" "],"budget_ms":500}`,
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "scoped caller with whitespace repo_id still rejected",
+			ctx:        scopedCtx,
+			body:       `{"query":"x","repo_id":" ","budget_ms":500}`,
+			wantStatus: http.StatusBadRequest,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			store := &unscopedSearchStore{}
+			h := &ContentHandler{Content: store, Profile: querycontract.ProfileLocalAuthoritative}
+			rec, _ := postFileSearch(t, h, tc.ctx, tc.body)
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d; body = %s", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			if tc.wantStatus == http.StatusOK {
+				if store.calls != 1 || store.gotArg.budgetMS != tc.wantBudget {
+					t.Fatalf("calls = %d, budgetMS = %d; want calls=1, budgetMS=%d", store.calls, store.gotArg.budgetMS, tc.wantBudget)
+				}
+			} else {
+				if store.calls != 0 {
+					t.Fatalf("unscoped store called %d times on 400", store.calls)
+				}
+				if !strings.Contains(rec.Body.String(), "budget_ms") {
+					t.Fatalf("400 body = %s, want budget_ms rejection message", rec.Body.String())
+				}
+			}
+		})
+	}
+}

@@ -455,3 +455,44 @@ func recordCodeTopicFallbackReason(span trace.Span, termCount int, supportsSnaps
 		span.SetAttributes(attribute.String("code_topic.parallel_fallback_reason", "pool_capacity"))
 	}
 }
+
+func classifyRepoNameEnrichError(err error) string {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "deadline"
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	default:
+		return "catalog_read_error"
+	}
+}
+
+// recordGroupedRepoNameEnrichDegraded emits redacted operator signals when
+// best-effort repo_name enrichment for grouped file search fails, keeping raw
+// driver/SQL error text out of spans and logs.
+func recordGroupedRepoNameEnrichDegraded(
+	ctx context.Context,
+	logger *slog.Logger,
+	groupCount, repoIDCount int,
+	err error,
+) {
+	errClass := classifyRepoNameEnrichError(err)
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(
+		attribute.Bool("eshu.content_search.repo_name_enrich_degraded", true),
+		attribute.String("eshu.content_search.repo_name_enrich_error_class", errClass),
+	)
+	span.AddEvent("query.content_search.repo_name_enrich_degraded", trace.WithAttributes(
+		attribute.String("error_class", errClass),
+		attribute.Int("group_count", groupCount),
+		attribute.Int("repo_id_count", repoIDCount),
+	))
+	if logger == nil {
+		logger = slog.Default()
+	}
+	logger.WarnContext(ctx, "grouped content search repo_name enrichment degraded",
+		slog.String("error_class", errClass),
+		slog.Int("group_count", groupCount),
+		slog.Int("repo_id_count", repoIDCount),
+	)
+}

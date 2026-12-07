@@ -472,6 +472,7 @@ func (cr *ContentReader) enrichGroupedRepoNames(ctx context.Context, groups []qu
 	}
 	entries, err := cr.MatchRepositoriesByIDs(ctx, ids)
 	if err != nil {
+		recordGroupedRepoNameEnrichDegraded(ctx, cr.unscoped.logger, len(groups), len(ids), err)
 		return
 	}
 	names := make(map[string]string, len(entries)*2)
