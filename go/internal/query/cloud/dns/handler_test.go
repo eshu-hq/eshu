@@ -38,7 +38,7 @@ func (s *stubDNSReader) ReadDNSRecords(ctx context.Context, filter pgclouddns.Fi
 	return s.page, nil
 }
 
-func TestHandlerForwardsFiltersAndReturnsPagedEnvelope(t *testing.T) {
+func TestListDNSRecordsForwardsFiltersAndReturnsPagedEnvelope(t *testing.T) {
 	t.Parallel()
 
 	cursor, err := (pgclouddns.Cursor{
