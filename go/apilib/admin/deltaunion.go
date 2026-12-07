@@ -94,7 +94,12 @@ type DeltaUnionCapError struct {
 }
 
 // Error renders the narrow-the-filter text for count units past limit.
+// The fact-rows refusal carries the cap+1 sentinel, so it renders as a
+// lower bound; scope/repository refusals carry exact counts.
 func (e *DeltaUnionCapError) Error() string {
+	if e.Unit == "fact rows" {
+		return fmt.Sprintf("delta union completeness covers at least %d fact rows, past the %d cap: narrow the scope filter", e.Count, e.Limit)
+	}
 	return fmt.Sprintf("delta union completeness covers %d %s, past the %d cap: narrow the scope filter", e.Count, e.Unit, e.Limit)
 }
 
