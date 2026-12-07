@@ -37,7 +37,11 @@ func legacyReducerWorkItemID(intent runtime.ReducerIntent) string {
 // domain-suffix pair is a distinctness guard that never collided. The
 // derived id now appends a length-framed hash of the raw tuple, so
 // distinct (scope, generation, domain, entity key) tuples get distinct
-// ids while the readable sanitized form stays as the prefix.
+// ids while the readable sanitized form stays as the prefix. The three
+// framing pairs after the table additionally pin the 8-byte length
+// framing itself: each shares the readable prefix yet its unframed
+// concatenation collides, so dropping the framing (hash.Write(part)
+// only) merges them.
 func TestReducerWorkItemIDIsInjective(t *testing.T) {
 	t.Parallel()
 
@@ -95,6 +99,43 @@ func TestReducerWorkItemIDIsInjective(t *testing.T) {
 			idA, idB := reducerWorkItemID(tc.a), reducerWorkItemID(tc.b)
 			if idA == idB {
 				t.Fatalf("reducerWorkItemID collides: both %q for %+v vs %+v", idA, tc.a, tc.b)
+			}
+		})
+	}
+
+	// Length-framing pins: each pair shares the legacy readable prefix
+	// (so it exercises the framing, not the sanitizer) while the raw
+	// parts concatenate identically without framing — ("a "+"b") vs
+	// ("a"+" b") — so only the 8-byte big-endian length prefix keeps the
+	// derived ids distinct. Removing the framing must turn these red.
+	domIntent := func(scope, generation string, domain reducercontract.Domain, entityKey string) runtime.ReducerIntent {
+		return runtime.ReducerIntent{
+			ScopeID:      scope,
+			GenerationID: generation,
+			Domain:       domain,
+			EntityKey:    entityKey,
+		}
+	}
+	framing := []struct {
+		name string
+		a, b runtime.ReducerIntent
+	}{
+		{"space shifts across the scope and generation boundary", intent("a ", "b", "e"), intent("a", " b", "e")},
+		{"space shifts across the domain and entity key boundary", domIntent("s", "g", "d ", "e"), domIntent("s", "g", "d", " e")},
+		{"empty versus space with compensating shift keeps the readable prefix", intent("a ", "", "e"), intent("a", " ", "e")},
+	}
+	for _, tc := range framing {
+		if legacyReducerWorkItemID(tc.a) != legacyReducerWorkItemID(tc.b) {
+			t.Fatalf("test bug: framing pair %q shares no readable prefix: %q vs %q",
+				tc.name, legacyReducerWorkItemID(tc.a), legacyReducerWorkItemID(tc.b))
+		}
+	}
+	for _, tc := range framing {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			idA, idB := reducerWorkItemID(tc.a), reducerWorkItemID(tc.b)
+			if idA == idB {
+				t.Fatalf("reducerWorkItemID collides on length-framing pin: both %q for %+v vs %+v", idA, tc.a, tc.b)
 			}
 		})
 	}
