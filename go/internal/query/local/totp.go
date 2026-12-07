@@ -79,7 +79,7 @@ func (h *IdentityHandler) handleBeginTOTPEnrollment(w http.ResponseWriter, r *ht
 	}
 	var req localIdentityTOTPBeginRequest
 	if err := readOptionalTOTPBeginRequest(r, &req); err != nil {
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid totp enrollment request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid totp enrollment request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	userID, found, err := h.Store.ResolveLocalIdentityUserID(r.Context(), authCtx.SubjectIDHash)
@@ -146,7 +146,7 @@ func (h *IdentityHandler) handleConfirmTOTPEnrollment(w http.ResponseWriter, r *
 	}
 	var req localIdentityTOTPConfirmRequest
 	if err := querycontract.ReadJSON(r, &req); err != nil {
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid totp confirm request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid totp confirm request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	userID, found, err := h.Store.ResolveLocalIdentityUserID(r.Context(), authCtx.SubjectIDHash)

@@ -24,6 +24,7 @@ const Entities = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["name"],
                 "properties": {
                   "name": {"type": "string", "description": "Entity name to search for"},

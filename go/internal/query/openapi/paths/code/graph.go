@@ -20,6 +20,7 @@ const Graph = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["cypher_query"],
                 "properties": {
                   "cypher_query": {"type": "string"},
@@ -68,6 +69,7 @@ const Graph = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["cypher_query"],
                 "properties": {
                   "cypher_query": {"type": "string"},
@@ -175,6 +177,7 @@ const Graph = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "anyOf": [
                   {"required": ["query"]},
                   {"required": ["ecosystem"]}

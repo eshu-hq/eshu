@@ -206,6 +206,7 @@ const Routes = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "subject": {"type": "object"},
                   "question": {"type": "string"},

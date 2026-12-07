@@ -26,7 +26,7 @@ func (h *IdentityHandler) handleEnableBreakGlass(w http.ResponseWriter, r *http.
 	}
 	var req localIdentityBreakGlassRequest
 	if err := querycontract.ReadJSON(r, &req); err != nil {
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity break-glass request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity break-glass request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	now := h.now()
@@ -68,7 +68,7 @@ func (h *IdentityHandler) handleBreakGlassSession(w http.ResponseWriter, r *http
 	}
 	var req localIdentityBreakGlassSessionRequest
 	if err := querycontract.ReadJSON(r, &req); err != nil {
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity break-glass session request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity break-glass session request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	authCtx, err := h.Store.ResolveLocalIdentityBreakGlass(r.Context(), IdentityBreakGlassAttempt{

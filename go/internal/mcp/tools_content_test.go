@@ -135,3 +135,20 @@ func TestResolveRouteMapsBuildEvidenceCitationPacket(t *testing.T) {
 		t.Fatalf("route.Path = %q, want %q", got, want)
 	}
 }
+
+// TestGetFileLinesSchemaClosed proves get_file_lines no longer advertises
+// additionalProperties:true: its dispatcher forwards args unchanged to
+// POST /api/v0/content/files/lines, which strict-decodes through
+// querycontract.ReadJSON, so an undeclared key answers 400 (#11766).
+func TestGetFileLinesSchemaClosed(t *testing.T) {
+	t.Parallel()
+
+	tool := requireToolDefinition(t, "get_file_lines")
+	schema, ok := tool.InputSchema.(map[string]any)
+	if !ok {
+		t.Fatalf("get_file_lines schema type = %T, want map[string]any", tool.InputSchema)
+	}
+	if got := schema["additionalProperties"]; got != false {
+		t.Fatalf("get_file_lines additionalProperties = %#v, want false (closed object)", got)
+	}
+}

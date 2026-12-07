@@ -21,6 +21,7 @@ const Quality = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "check": {"type": "string", "enum": ["complexity", "function_length", "argument_count", "refactoring_candidates"], "default": "refactoring_candidates"},
                   "repo_id": {"type": "string", "description": "Optional repository selector"},

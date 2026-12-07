@@ -62,3 +62,17 @@ func TestToolDescriptionTellsTheModelToReadPartialReasons(t *testing.T) {
 		}
 	}
 }
+
+// TestToolSchemaClosed proves the schema declares the object closed: the
+// route forwards args to POST /api/v0/runtime-declarations/query, whose
+// parser strict-decodes with DisallowUnknownFields (request.go), so an
+// undeclared key answers 400 and additionalProperties:true advertised
+// bodies the handler rejects (#11766).
+func TestToolSchemaClosed(t *testing.T) {
+	t.Parallel()
+
+	schema := Tools()[0].InputSchema.(map[string]any)
+	if got := schema["additionalProperties"]; got != false {
+		t.Fatalf("additionalProperties = %#v, want false (closed object)", got)
+	}
+}

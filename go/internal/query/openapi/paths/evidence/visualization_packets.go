@@ -21,6 +21,7 @@ const VisualizationPackets = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "view": {
                     "type": "string",

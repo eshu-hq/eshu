@@ -50,6 +50,7 @@ const Setup = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["username", "password"],
                 "properties": {
                   "username": {"type": "string"},
@@ -85,6 +86,7 @@ const Setup = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["username", "password", "new_password"],
                 "properties": {
                   "username": {"type": "string"},
@@ -134,6 +136,7 @@ const Setup = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["username", "password"],
                 "properties": {
                   "username": {"type": "string"},

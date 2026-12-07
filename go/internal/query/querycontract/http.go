@@ -121,8 +121,9 @@ func ReadJSON(r *http.Request, value any) error {
 // UnknownFieldSuffix returns ": json: unknown field \"...\"" when err wraps
 // a strict-decode unknown-field error, and "" otherwise. Handlers whose 400
 // keeps a fixed operator message (identity and provider-config mutations,
-// whose bodies can carry secrets) append it so the answer still names the
-// misspelled field. A Go unknown-field error carries only the field name,
+// local-identity, setup, TOTP and api-token handlers, and the
+// browser-session context switch, whose bodies can carry secrets) append
+// it so the answer still names the misspelled field. A Go unknown-field error carries only the field name,
 // never a request value, so the suffix cannot echo a secret; every other
 // decode error (syntax, type mismatch) yields "" and the fixed message
 // stands alone.

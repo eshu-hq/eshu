@@ -21,6 +21,7 @@ const CrossRepo = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["repo_id"],
                 "properties": {
                   "repo_id": {"type": "string", "description": "Producer repository selector (canonical ID, name, slug, or path)."},

@@ -20,6 +20,7 @@ const Content = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["repo_id", "relative_path"],
                 "properties": {
                   "repo_id": {"type": "string"},
@@ -59,6 +60,7 @@ const Content = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["repo_id", "relative_path", "start_line", "end_line"],
                 "properties": {
                   "repo_id": {"type": "string"},
@@ -100,6 +102,7 @@ const Content = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["entity_id"],
                 "properties": {
                   "entity_id": {"type": "string"}
@@ -138,6 +141,7 @@ const Content = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "anyOf": [
                   {"required": ["query"]},
                   {"required": ["pattern"]}
@@ -234,6 +238,7 @@ const Content = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "anyOf": [
                   {"required": ["query"]},
                   {"required": ["pattern"]}
@@ -297,6 +302,7 @@ const Content = `
           "required": true,
           "content": {"application/json": {"schema": {
             "type": "object",
+            "additionalProperties": false,
             "required": ["package"],
             "properties": {
               "package": {"type": "string", "description": "Exact declared install name"},
@@ -371,7 +377,7 @@ const Content = `
         "operationId": "searchPHPConfiguration",
         "x-scoped-token-support": true,
         "requestBody": {"required": true, "content": {"application/json": {"schema": {
-          "type": "object", "oneOf": [{"required": ["directive"]}, {"required": ["mode"]}],
+          "type": "object", "additionalProperties": false, "oneOf": [{"required": ["directive"]}, {"required": ["mode"]}],
           "properties": {
             "directive": {"type": "string", "maxLength": 128},
             "mode": {"type": "string", "enum": ["mod_php", "php-fpm"]},

@@ -124,6 +124,7 @@ const Playbooks = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["playbook_id"],
                 "properties": {
                   "playbook_id": {"type": "string", "description": "Playbook id to resolve, read by playbook.Handler.resolve (resolveRequest.PlaybookID)."},

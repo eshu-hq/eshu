@@ -266,7 +266,7 @@ func (h *BrowserSessionHandler) handleSwitch(w http.ResponseWriter, r *http.Requ
 		WorkspaceID string `json:"workspace_id"`
 	}
 	if err := ReadJSON(r, &req); err != nil {
-		WriteError(w, http.StatusBadRequest, "invalid browser session context request")
+		WriteError(w, http.StatusBadRequest, "invalid browser session context request"+UnknownFieldSuffix(err))
 		return
 	}
 	req.TenantID = strings.TrimSpace(req.TenantID)

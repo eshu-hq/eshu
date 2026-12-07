@@ -21,6 +21,7 @@ const Replatforming = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "scope_kind": {"type": "string", "description": "Primary plan scope dimension: account, region, service, workload, repository, environment, or resource.", "enum": ["account", "region", "service", "workload", "repository", "environment", "resource"]},
                   "scope_id": {"type": "string", "description": "Exact AWS collector scope, for example aws:123456789012:us-east-1:lambda."},

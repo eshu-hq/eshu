@@ -191,7 +191,7 @@ func (h *IdentityHandler) handleCreateAPIToken(w http.ResponseWriter, r *http.Re
 	}
 	var req localIdentityAPITokenCreateRequest
 	if err := querycontract.ReadJSON(r, &req); err != nil {
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity api token request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity api token request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	if authCtx.AllScopes {
@@ -252,7 +252,7 @@ func (h *IdentityHandler) handleRevokeAPIToken(w http.ResponseWriter, r *http.Re
 	}
 	var req localIdentityAPITokenRevokeRequest
 	if err := readOptionalAPITokenRevokeRequest(r, &req); err != nil {
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity api token revoke request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity api token revoke request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	tenantID, workspaceID := localIdentityAPITokenScope(req.TenantID, req.WorkspaceID, authCtx)
@@ -300,7 +300,7 @@ func (h *IdentityHandler) handleRotateAPIToken(w http.ResponseWriter, r *http.Re
 	}
 	var req localIdentityAPITokenRotateRequest
 	if err := querycontract.ReadJSON(r, &req); err != nil {
-		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity api token rotation request")
+		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity api token rotation request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
 	now := h.now()

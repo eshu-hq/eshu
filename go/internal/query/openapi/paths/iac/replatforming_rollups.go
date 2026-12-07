@@ -21,6 +21,7 @@ const ReplatformingRollups = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "scope_id": {"type": "string", "description": "Exact AWS collector scope, for example aws:123456789012:us-east-1:lambda."},
                   "account_id": {"type": "string", "description": "AWS account ID used to bound the active finding read."},

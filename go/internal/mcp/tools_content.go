@@ -47,7 +47,7 @@ func contentTools() []ToolDefinition {
 					},
 				},
 				"required":             []string{"repo_id", "relative_path", "start_line", "end_line"},
-				"additionalProperties": true,
+				"additionalProperties": false,
 			},
 		},
 		{

@@ -155,6 +155,7 @@ const InvestigationWorkflows = `
             "application/json": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["workflow_id"],
                 "properties": {
                   "workflow_id": {"type": "string"},

@@ -39,6 +39,8 @@ func TestStrictRequestSchemasClosed(t *testing.T) {
 		raw   string
 		where string
 	}{
+		{Routes, "Routes"},
+		{Setup, "Setup"},
 		{AdminMutations, "AdminMutations"},
 		{AdminReads, "AdminReads"},
 		{AdminProviderConfigs, "AdminProviderConfigs"},
@@ -91,6 +93,16 @@ func TestStrictRequestSchemasClosed(t *testing.T) {
 		{"post", "/api/v0/auth/local/api-tokens/{token_id}/rotate"},
 		{"post", "/api/v0/auth/local/mfa/totp/begin"},
 		{"post", "/api/v0/auth/local/mfa/totp/confirm"},
+		// Owner: query/local identity handlers, query setup handlers, and
+		// the browser-session context switch (all ReadJSON). The $ref
+		// local-identity bodies close in the parent components package.
+		{"patch", "/api/v0/auth/browser-session/context"},
+		{"post", "/api/v0/auth/local/break-glass/session"},
+		{"post", "/api/v0/auth/local/users/{user_id}/mfa-reset"},
+		{"post", "/api/v0/auth/local/users/{user_id}/password"},
+		{"post", "/api/v0/auth/setup/admin"},
+		{"post", "/api/v0/auth/setup/claim"},
+		{"post", "/api/v0/auth/setup/mfa"},
 	}
 	for _, route := range routes {
 		schema := requestSchema(t, route.method, route.path)

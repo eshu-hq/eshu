@@ -174,6 +174,7 @@ const components = `  "components": {
       },
 ` + componentsSemanticEvidence + `      "CodeFlowRequest": {
         "type": "object",
+        "additionalProperties": false,
         "required": ["repo_id"],
         "properties": {
           "repo_id": {"type": "string", "description": "Required repository selector (canonical ID, name, slug, or path)."},
