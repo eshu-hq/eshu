@@ -58,8 +58,8 @@ func TestServeDeltaUnionCompletenessNilStoreIs503(t *testing.T) {
 		t.Fatalf("nil store: want 503, got %d", rec.Code)
 	}
 	body := decodeJSONBody(t, rec)
-	if body["error"] != "Service Unavailable" || body["detail"] != "admin store not configured" {
-		t.Fatalf("nil store: want {error,detail} envelope, got %v", body)
+	if body["status"] != "unavailable" || body["detail"] != "The delta-union completeness check is not configured on this API instance." {
+		t.Fatalf("nil store: want core {status,detail} envelope, got %v", body)
 	}
 }
 
