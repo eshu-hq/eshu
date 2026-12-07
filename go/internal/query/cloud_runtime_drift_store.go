@@ -192,8 +192,14 @@ func (s *PostgresCloudResourceListStore) applyCloudResourceSummaryOriginOverride
 	fetchLimit int,
 ) (CloudResourceSummary, error) {
 	counts := make(map[string]int64, len(base.Groups)+4)
+	var baseGroupSum int64
 	for _, g := range base.Groups {
 		counts[g.Key] = g.Count
+		baseGroupSum += g.Count
+	}
+	total := base.Total
+	if total == 0 && baseGroupSum > 0 {
+		total = baseGroupSum
 	}
 	lastUID := ""
 	overrideExhausted := false
@@ -235,8 +241,10 @@ func (s *PostgresCloudResourceListStore) applyCloudResourceSummaryOriginOverride
 			}
 			if r.ownerOrigin == filter.ManagementOrigin && effOrigin != filter.ManagementOrigin {
 				counts[bucket]--
+				total--
 			} else if r.ownerOrigin != filter.ManagementOrigin && effOrigin == filter.ManagementOrigin {
 				counts[bucket]++
+				total++
 			}
 		}
 		if len(batch) < cloudOriginOverrideBatchSize {
@@ -246,13 +254,14 @@ func (s *PostgresCloudResourceListStore) applyCloudResourceSummaryOriginOverride
 		lastUID = nextLast
 	}
 
-	var total int64
+	if total < 0 {
+		total = 0
+	}
 	groups := make([]CloudResourceSummaryGroup, 0, len(counts))
 	for key, count := range counts {
 		if count <= 0 {
 			continue
 		}
-		total += count
 		groups = append(groups, CloudResourceSummaryGroup{Key: key, Count: count})
 	}
 	sort.Slice(groups, func(i, j int) bool {
@@ -261,7 +270,7 @@ func (s *PostgresCloudResourceListStore) applyCloudResourceSummaryOriginOverride
 		}
 		return groups[i].Key < groups[j].Key
 	})
-	truncated := len(groups) > fetchLimit || !overrideExhausted
+	truncated := len(base.Groups) > cloudResourceSummaryMaxLimit || len(groups) > fetchLimit || !overrideExhausted
 	if len(groups) > fetchLimit {
 		groups = groups[:fetchLimit]
 	}
