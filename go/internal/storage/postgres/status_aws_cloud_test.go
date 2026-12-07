@@ -187,3 +187,15 @@ func TestAWSCloudScanStatusQueryScopesWarningsByServiceKind(t *testing.T) {
 		t.Fatalf("awsCloudScanStatusQuery must scope aws_warning aggregation by service_kind:\n%s", awsCloudScanStatusQuery)
 	}
 }
+
+func TestReadAWSCloudScanStatusesSkipsFactRecordsWhenFactWarningsDisabled(t *testing.T) {
+	t.Parallel()
+
+	queryer := &fakeQueryer{responses: []fakeRows{{rows: [][]any{awsCloudScanStatusRow(time.Now().UTC())}}}}
+	if _, _, err := readAWSCloudScanStatusesWithWarnings(context.Background(), queryer, false); err != nil {
+		t.Fatalf("readAWSCloudScanStatusesWithWarnings(false) error = %v", err)
+	}
+	if len(queryer.queries) != 1 || strings.Contains(queryer.queries[0], "fact_records") {
+		t.Fatalf("metrics summary AWS scan status query must not query fact_records, got: %v", queryer.queries)
+	}
+}

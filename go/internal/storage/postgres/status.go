@@ -217,7 +217,7 @@ func (s StatusStore) ReadStatusSnapshotFiltered(
 		}
 	}
 	q, done = s.read(ctx, statusReadAWSCloudScans)
-	awsCloudScans, awsCloudScansTruncated, err := readAWSCloudScanStatuses(ctx, q)
+	awsCloudScans, awsCloudScansTruncated, err := readAWSCloudScanStatusesWithWarnings(ctx, q, selection.IncludeCollectorFactEvidence)
 	if err = done(err); err != nil {
 		return statuspkg.RawSnapshot{}, err
 	}

@@ -127,6 +127,9 @@ func TestWritePathRowKeysMatchSource(t *testing.T) {
 	if len(missing) > 0 || len(stale) > 0 {
 		t.Fatalf("writePathRowKeys drifted from the write-path Cypher literals:\n  add:    %q\n  remove: %q", missing, stale)
 	}
+	if _, ok := writePathRowKeys["protocols"]; !ok {
+		t.Fatal("writePathRowKeys must include lateral reachability key \"protocols\"")
+	}
 }
 
 // readOnlyMapBindings are the UNWIND bindings other than row whose map fields
