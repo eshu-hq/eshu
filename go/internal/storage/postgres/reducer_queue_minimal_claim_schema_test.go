@@ -109,6 +109,13 @@ var reducerClaimSQLIdentifierRE = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
 // reducerClaimSQLIdentifiers returns the lowercased set of identifier tokens
 // appearing as code (not comments, string literals, or quoted-literal
 // content) across the given SQL statements.
+//
+// The set is a token superset, not a resolved column list: CTE aliases,
+// other-table columns, and subquery output names that collide with a
+// fact_work_items column name are included (bounded harm — the caller
+// intersects with the migration-derived universe), and double-quoted
+// identifiers are lowercased, so a quoted camelCase name conflates with
+// its lowercase spelling.
 func reducerClaimSQLIdentifiers(queries []string) map[string]bool {
 	identifiers := make(map[string]bool)
 	for _, query := range queries {
@@ -120,10 +127,17 @@ func reducerClaimSQLIdentifiers(queries []string) map[string]bool {
 }
 
 // stripReducerClaimSQLNoise removes line comments, block comments, and
-// single-quoted string literals (with ” escapes) from SQL, and unwraps
+// single-quoted string literals (doubled-quote escapes) from SQL, and unwraps
 // double-quoted identifiers to their content so a quoted column reference
-// still scans as its column name. The production claim/ack statements use no
-// dollar-quoted bodies; one appearing there must extend this scanner.
+// still scans as its column name. Each removed span is replaced with a
+// single space so the tokens on either side cannot merge: ADD/**/COLUMN
+// and ALTER/**/TABLE must still scan as separate keywords.
+//
+// Known limitations (accepted; see reducerClaimSQLIdentifiers): nested
+// block comments terminate at the first */, and E'...' escapes and
+// dollar-quoted ($$...) bodies are not unwrapped. The production
+// claim/ack statements use none of these; one appearing there must extend
+// this scanner.
 func stripReducerClaimSQLNoise(sql string) string {
 	var cleaned strings.Builder
 	cleaned.Grow(len(sql))
@@ -137,6 +151,7 @@ func stripReducerClaimSQLNoise(sql string) string {
 			} else {
 				i += end
 			}
+			cleaned.WriteByte(' ')
 		case strings.HasPrefix(sql[i:], "/*"):
 			end := strings.Index(sql[i+2:], "*/")
 			if end < 0 {
@@ -144,6 +159,7 @@ func stripReducerClaimSQLNoise(sql string) string {
 			} else {
 				i += end + 4
 			}
+			cleaned.WriteByte(' ')
 		case sql[i] == '\'':
 			i++
 			for i < len(sql) {
@@ -157,6 +173,7 @@ func stripReducerClaimSQLNoise(sql string) string {
 				}
 				i++
 			}
+			cleaned.WriteByte(' ')
 		case sql[i] == '"':
 			i++
 			for i < len(sql) {
@@ -182,12 +199,32 @@ func stripReducerClaimSQLNoise(sql string) string {
 
 // factWorkItemsAlterTableRE finds one ALTER TABLE fact_work_items
 // statement head; the ADD COLUMN clause names are collected from the
-// statement remainder that follows it.
-var factWorkItemsAlterTableRE = regexp.MustCompile(`(?i)ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:[A-Za-z_][A-Za-z0-9_]*\.)?fact_work_items\b`)
+// statement remainder that follows it. The ONLY marker is tolerated.
+var factWorkItemsAlterTableRE = regexp.MustCompile(`(?i)ALTER\s+TABLE\s+(?:ONLY\s+)?(?:IF\s+EXISTS\s+)?(?:[A-Za-z_][A-Za-z0-9_]*\.)?fact_work_items\b`)
 
 // factWorkItemsAddColumnRE matches one ADD COLUMN name, tolerating the
 // IF NOT EXISTS guard, wrapping quotes, and newlines between keywords.
-var factWorkItemsAddColumnRE = regexp.MustCompile(`(?i)ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?"?([A-Za-z_][A-Za-z0-9_]*)"?`)
+// The COLUMN keyword itself is optional (Postgres permits bare
+// ADD <name>); match[1] reports whether COLUMN was present, so callers
+// can reject a bare ADD CONSTRAINT / ADD PRIMARY KEY clause that would
+// otherwise capture a keyword as a column name.
+var factWorkItemsAddColumnRE = regexp.MustCompile(`(?i)ADD\s+(COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?"?([A-Za-z_][A-Za-z0-9_]*)"?`)
+
+// factWorkItemsAddedColumnNames returns the lowercased column names from
+// the ADD clauses in fragment. A bare ADD (no COLUMN keyword) naming a
+// constraint-leading keyword (CONSTRAINT, PRIMARY KEY, ...) contributes
+// nothing.
+func factWorkItemsAddedColumnNames(fragment string) []string {
+	var names []string
+	for _, match := range factWorkItemsAddColumnRE.FindAllStringSubmatch(fragment, -1) {
+		name := strings.ToLower(match[2])
+		if match[1] == "" && factWorkItemsNonColumnLeads[name] {
+			continue
+		}
+		names = append(names, name)
+	}
+	return names
+}
 
 // factWorkItemsCreateTableRE finds the CREATE TABLE fact_work_items head;
 // the column list that follows it is parsed with balanced parens.
@@ -242,8 +279,8 @@ func parseFactWorkItemsDefinedColumns(payload string) map[string]bool {
 		if !factWorkItemsAlterTableRE.MatchString(fragment) {
 			continue
 		}
-		for _, match := range factWorkItemsAddColumnRE.FindAllStringSubmatch(fragment, -1) {
-			columns[strings.ToLower(match[1])] = true
+		for _, column := range factWorkItemsAddedColumnNames(fragment) {
+			columns[column] = true
 		}
 	}
 	if loc := factWorkItemsCreateTableRE.FindStringIndex(cleaned); loc != nil {
@@ -295,10 +332,12 @@ func parseCreateTableBodyColumns(body string) map[string]bool {
 // reducerClaimCapabilityDefinedColumns returns the lowercased column names
 // the minimal-schema statement defines, parsed from its own ADD COLUMN
 // clauses rather than asserted against a second hand-maintained list.
+// Comment and literal noise is stripped first so a commented-out clause
+// does not count as defined.
 func reducerClaimCapabilityDefinedColumns() map[string]bool {
 	defined := make(map[string]bool)
-	for _, match := range factWorkItemsAddColumnRE.FindAllStringSubmatch(reducerClaimCapabilityColumnsSchemaSQL, -1) {
-		defined[strings.ToLower(match[1])] = true
+	for _, column := range factWorkItemsAddedColumnNames(stripReducerClaimSQLNoise(reducerClaimCapabilityColumnsSchemaSQL)) {
+		defined[column] = true
 	}
 	return defined
 }
