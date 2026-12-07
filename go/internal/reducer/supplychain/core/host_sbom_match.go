@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	sdkfactschema "github.com/eshu-hq/eshu-sdk/factschema"
+	"github.com/eshu-hq/eshu-sdk/factschema"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
@@ -149,9 +149,9 @@ func supplyChainHostInstanceFromEnvelope(envelope facts.Envelope) (supplychainmo
 	required := func(key string) (string, error) {
 		value := payloadcore.PayloadStr(payload, key)
 		if strings.TrimSpace(value) == "" {
-			return "", factdecode.NewFactDecodeError(kind, &sdkfactschema.DecodeError{
+			return "", factdecode.NewFactDecodeError(kind, &factschema.DecodeError{
 				FactKind:       kind,
-				Classification: sdkfactschema.ClassificationInputInvalid,
+				Classification: factschema.ClassificationInputInvalid,
 				Field:          key,
 				Err:            fmt.Errorf("ssm host platform is missing required field %q", key),
 			})
@@ -166,9 +166,9 @@ func supplyChainHostInstanceFromEnvelope(envelope facts.Envelope) (supplychainmo
 		}
 	}
 	if resourceType := payloadcore.PayloadStr(payload, "resource_type"); resourceType != "AWS::EC2::Instance" {
-		return supplychainmodel.HostInstance{}, factdecode.NewFactDecodeError(kind, &sdkfactschema.DecodeError{
+		return supplychainmodel.HostInstance{}, factdecode.NewFactDecodeError(kind, &factschema.DecodeError{
 			FactKind:       kind,
-			Classification: sdkfactschema.ClassificationInputInvalid,
+			Classification: factschema.ClassificationInputInvalid,
 			Field:          "resource_type",
 			Err:            fmt.Errorf("ssm host platform resource type %q is not EC2", resourceType),
 		})
