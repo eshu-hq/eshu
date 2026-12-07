@@ -32,8 +32,9 @@ ON CONFLICT (repo_id, relative_path) DO UPDATE
 SET content = EXCLUDED.content, content_hash = EXCLUDED.content_hash, indexed_at = EXCLUDED.indexed_at`
 
 type readinessSample struct {
-	at    time.Time
-	ready bool
+	startedAt  time.Time
+	finishedAt time.Time
+	ready      bool
 }
 
 func TestSecretLinesPolicyMigrationUnderWritersLive(t *testing.T) {
@@ -81,10 +82,12 @@ func TestSecretLinesPolicyMigrationUnderWritersLive(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for runCtx.Err() == nil {
+			startedAt := time.Now()
 			ready, err := lines.Ready(runCtx, db)
+			finishedAt := time.Now()
 			if err == nil {
 				mu.Lock()
-				samples = append(samples, readinessSample{at: time.Now(), ready: ready})
+				samples = append(samples, readinessSample{startedAt: startedAt, finishedAt: finishedAt, ready: ready})
 				mu.Unlock()
 			}
 			time.Sleep(2 * time.Millisecond)
@@ -116,12 +119,12 @@ func TestSecretLinesPolicyMigrationUnderWritersLive(t *testing.T) {
 	readyBefore, inWindow := 0, 0
 	for _, sample := range samples {
 		switch {
-		case sample.at.Before(applyStart) && sample.ready:
+		case sample.finishedAt.Before(applyStart) && sample.ready:
 			readyBefore++
-		case sample.at.After(committed) && sample.at.Before(repairStart):
+		case sample.startedAt.After(committed) && sample.finishedAt.Before(repairStart):
 			inWindow++
 			if sample.ready {
-				t.Fatalf("readiness read ready at %v, between 235's commit and the repair: a read could use stale 138 rows", sample.at.Sub(committed))
+				t.Fatalf("readiness read ready at %v, between 235's commit and the repair: a read could use stale 138 rows", sample.finishedAt.Sub(committed))
 			}
 		}
 	}
