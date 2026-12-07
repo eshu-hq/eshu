@@ -52,13 +52,13 @@ It lives outside `internal/query` because
   DB-backed routes fail closed at request time: the session and local-login
   routes answer 503, and the setup routes (`/api/v0/auth/setup-state`,
   `/api/v0/auth/setup/*`) answer 500, the same as `cmd/core-api` on main.
-- Unset DEK: `BuildWiring` fails with `configure provider secret keyring`,
-  wrapping `secretcrypto.ErrKeyNotConfigured`. This matches `cmd/core-api`
-  on main, where `isKeyNotConfigured` keeps a string check that never
-  matches the sentinel. A follow-up issue owns changing that.
-- Malformed DEK: `BuildWiring` fails with
-  `configure provider secret keyring`. The DEK variables are documented in
-  `internal/secretcrypto`.
+- Unset DEK: `BuildWiring` succeeds with a nil keyring (eshu#11713) and
+  logs `auth.provider_config.keyring_unconfigured`, so every mode starts.
+  Provider-config secret writes, TOTP enrollment, and setup-credential
+  verification fail closed at request time until a DEK is configured.
+- Malformed DEK (bad base64, short key, unreadable or set-but-empty file):
+  `BuildWiring` fails with `configure provider secret keyring` in every
+  mode. The DEK variables are documented in `internal/secretcrypto`.
 - Nil `ProbeHTTPClient`: provider-config test-connection and enable fail
   closed with the existing audited 503
   (`provider_config_connection_tester_unavailable`); every other route is

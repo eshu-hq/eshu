@@ -6,19 +6,16 @@ package auth
 import (
 	"bytes"
 	"encoding/base64"
-	"errors"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query"
-	"github.com/eshu-hq/eshu/go/internal/secretcrypto"
 )
 
 // validDEKEnv is a Getenv carrying a well-formed provider-config DEK, so a
-// test can build the wiring without tripping the unset-DEK startup failure
-// core-api has on main.
+// test can build the wiring with a live keyring.
 func validDEKEnv(key string) string {
 	if key == "ESHU_AUTH_SECRET_ENC_KEY" {
 		return base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32))
@@ -76,11 +73,11 @@ func TestBuildWiringNilGetenvAndLoggerAreSafe(t *testing.T) {
 	if _, err := BuildWiring(Deps{Getenv: validDEKEnv, Logger: nil}); err != nil {
 		t.Fatalf("BuildWiring(nil logger) err = %v, want nil", err)
 	}
-	// A nil Getenv reads as an empty environment, so it fails exactly like
-	// an unset DEK: an error, never a panic.
-	_, err := BuildWiring(Deps{Getenv: nil, Logger: nil})
-	if !errors.Is(err, secretcrypto.ErrKeyNotConfigured) {
-		t.Fatalf("BuildWiring(nil getenv) err = %v, want wrapped ErrKeyNotConfigured", err)
+	// A nil Getenv reads as an empty environment, so it builds exactly like
+	// an unset DEK: a nil-keyring wiring whose secret writes fail closed at
+	// request time, never a panic and never a startup error (eshu#11713).
+	if _, err := BuildWiring(Deps{Getenv: nil, Logger: nil}); err != nil {
+		t.Fatalf("BuildWiring(nil getenv) err = %v, want nil", err)
 	}
 }
 
@@ -96,12 +93,10 @@ func TestBuildWiringKeyringFromGetenv(t *testing.T) {
 		t.Fatalf("BuildWiring misconfigured DEK err = %v, want configure provider secret keyring", err)
 	}
 
-	// Unset DEK fails startup, matching core-api on main: isKeyNotConfigured
-	// keeps main's string check, which never matches the sentinel.
-	_, err = BuildWiring(Deps{Getenv: func(string) string { return "" }})
-	if !errors.Is(err, secretcrypto.ErrKeyNotConfigured) ||
-		!strings.Contains(err.Error(), "configure provider secret keyring") {
-		t.Fatalf("BuildWiring unset DEK err = %v, want configure provider secret keyring wrapping ErrKeyNotConfigured", err)
+	// Unset DEK builds a nil-keyring wiring (eshu#11713): every mode starts
+	// and provider-config secret writes fail closed at request time.
+	if _, err = BuildWiring(Deps{Getenv: func(string) string { return "" }}); err != nil {
+		t.Fatalf("BuildWiring unset DEK err = %v, want nil", err)
 	}
 
 	if _, err := BuildWiring(Deps{Getenv: validDEKEnv}); err != nil {

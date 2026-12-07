@@ -20,8 +20,9 @@
 // BootstrapMode constants, EnvOrEmpty, InstrumentedDB, and
 // NewOIDCSessionRefreshWorker. No secretcrypto type appears in any
 // signature: BuildWiring resolves the provider-config keyring from
-// Deps.Getenv itself and, matching core-api on main, fails when the DEK is
-// unset or malformed. Deps.ProbeHTTPClient is the host-supplied HTTP client
+// Deps.Getenv itself, building a nil keyring when the DEK is unset (every
+// mode starts; secret writes fail closed at request time) and failing when
+// the DEK is malformed. Deps.ProbeHTTPClient is the host-supplied HTTP client
 // used only for provider connection-test probes (OIDC discovery/JWKS, SAML
 // metadata_url, GitHub API root); login connectors never use it.
 // Deps.LoginHTTPClient is the separate host-supplied client used only for

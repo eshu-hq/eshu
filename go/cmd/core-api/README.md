@@ -54,8 +54,13 @@ listen address):
 - Auth: `ESHU_SCOPED_TOKENS_FILE`, the OIDC resource URI, OIDC/GitHub
   config files, and the SAML providers JSON, all read inside
   `go/internal/core/auth` through the injected getenv
-- `ESHU_AUTH_SECRET_ENC_KEY(_FILE)` (DEK; unset or malformed fails startup
-  with `configure provider secret keyring`, never silently unencrypted)
+- `ESHU_AUTH_SECRET_ENC_KEY(_FILE)` (DEK; unset starts every mode with a
+  nil keyring — provider-config secret writes, TOTP enrollment, and
+  setup-credential verification fail closed at request time — while a
+  malformed DEK fails startup with `configure provider secret keyring` in
+  every mode, never silently unencrypted; `generated` mode with no existing
+  identity still requires a DEK at seed time so the generated credential
+  stays retrievable)
 - Setup: `ESHU_AUTH_BOOTSTRAP_MODE`, `ESHU_ADMIN_USERNAME`,
   `ESHU_ADMIN_PASSWORD(_FILE)`
 - Commit listener (dark unless `ESHU_COMMIT_LISTEN` is set to an empty-host

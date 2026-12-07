@@ -7,17 +7,27 @@ import (
 	"bytes"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/secretcrypto"
 )
 
-func TestIsKeyNotConfiguredMatchesMissingKey(t *testing.T) {
+func TestIsKeyNotConfiguredMatchesSentinel(t *testing.T) {
 	t.Parallel()
-	if !isKeyNotConfigured(errors.New("provider secret encryption key is not configured")) {
-		t.Fatal("expected missing-key error to match")
+	if !isKeyNotConfigured(secretcrypto.ErrKeyNotConfigured) {
+		t.Fatal("sentinel must match")
+	}
+	wrapped := fmt.Errorf("configure provider secret keyring: %w", secretcrypto.ErrKeyNotConfigured)
+	if !isKeyNotConfigured(wrapped) {
+		t.Fatal("wrapped sentinel must match")
+	}
+	if !isKeyNotConfigured(fmt.Errorf("outer: %w", wrapped)) {
+		t.Fatal("double-wrapped sentinel must match")
 	}
 	if isKeyNotConfigured(nil) {
 		t.Fatal("nil error must not match")
@@ -25,11 +35,10 @@ func TestIsKeyNotConfiguredMatchesMissingKey(t *testing.T) {
 	if isKeyNotConfigured(errors.New("boom")) {
 		t.Fatal("unrelated error must not match")
 	}
-	// Legacy behavior pinned on purpose: main's string check does not match
-	// the typed sentinel ("secretcrypto: no DEK configured"). Flip this with
-	// the follow-up that fixes isKeyNotConfigured.
-	if isKeyNotConfigured(secretcrypto.ErrKeyNotConfigured) {
-		t.Fatal("ErrKeyNotConfigured matched; core-api on main does not match it")
+	// eshu#11713: the string lookalike never carried the typed sentinel and
+	// must not match; only errors.Is counts.
+	if isKeyNotConfigured(errors.New("provider secret encryption key is not configured")) {
+		t.Fatal("string lookalike without the sentinel must not match")
 	}
 }
 
@@ -119,22 +128,54 @@ func TestResolveProviderKeyring(t *testing.T) {
 	t.Parallel()
 	logger := slog.New(slog.DiscardHandler)
 
-	// Unset DEK: a startup error, matching core-api on main.
+	// Unset DEK: no keyring and no error, so every mode starts (eshu#11713).
+	// Secret writes fail closed downstream on the nil keyring.
 	keyring, err := resolveProviderKeyring(func(string) string { return "" }, logger)
-	if keyring != nil || !errors.Is(err, secretcrypto.ErrKeyNotConfigured) ||
-		!strings.Contains(err.Error(), "configure provider secret keyring") {
-		t.Fatalf("unset DEK = (%v, %v), want configure provider secret keyring wrapping ErrKeyNotConfigured", keyring, err)
+	if keyring != nil || err != nil {
+		t.Fatalf("unset DEK = (%v, %v), want (nil, nil)", keyring, err)
 	}
 
-	// Misconfigured DEK: startup error, never a silent downgrade.
-	_, err = resolveProviderKeyring(func(key string) string {
-		if key == "ESHU_AUTH_SECRET_ENC_KEY" {
-			return "not-base64-!!"
+	// Malformed DEK classes: startup error, never a silent downgrade and
+	// never confused with the unset sentinel.
+	short := base64.StdEncoding.EncodeToString([]byte("short"))
+	emptyFile := filepath.Join(t.TempDir(), "empty.key")
+	if err := os.WriteFile(emptyFile, []byte{}, 0o600); err != nil {
+		t.Fatalf("write empty key file: %v", err)
+	}
+	malformed := map[string]func(string) string{
+		"bad base64": func(key string) string {
+			if key == "ESHU_AUTH_SECRET_ENC_KEY" {
+				return "not-base64-!!"
+			}
+			return ""
+		},
+		"short key": func(key string) string {
+			if key == "ESHU_AUTH_SECRET_ENC_KEY" {
+				return short
+			}
+			return ""
+		},
+		"unreadable file": func(key string) string {
+			if key == "ESHU_AUTH_SECRET_ENC_KEY_FILE" {
+				return filepath.Join(t.TempDir(), "does-not-exist.key")
+			}
+			return ""
+		},
+		"set-but-empty file": func(key string) string {
+			if key == "ESHU_AUTH_SECRET_ENC_KEY_FILE" {
+				return emptyFile
+			}
+			return ""
+		},
+	}
+	for name, getenv := range malformed {
+		_, err := resolveProviderKeyring(getenv, logger)
+		if err == nil || !strings.Contains(err.Error(), "configure provider secret keyring") {
+			t.Errorf("%s: err = %v, want configure provider secret keyring", name, err)
 		}
-		return ""
-	}, logger)
-	if err == nil || !strings.Contains(err.Error(), "configure provider secret keyring") {
-		t.Fatalf("misconfigured DEK err = %v, want configure provider secret keyring", err)
+		if errors.Is(err, secretcrypto.ErrKeyNotConfigured) {
+			t.Errorf("%s: malformed DEK matched ErrKeyNotConfigured, want a distinct error", name)
+		}
 	}
 
 	// Valid DEK: keyring resolved.
