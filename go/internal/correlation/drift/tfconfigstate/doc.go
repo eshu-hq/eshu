@@ -51,9 +51,12 @@
 //   - BuildCandidates emits candidates in address-sorted order so explain
 //     traces are deterministic across reducer reruns.
 //
-// Attribute allowlist ownership note: the v1 allowlist is compile-time
-// (attribute_allowlist.go). Promotion to a versioned data file requires a new
-// current design note before implementation.
+// Attribute allowlist ownership note: the v1 allowlist is owned by the
+// contracts module (github.com/eshu-hq/eshu-sdk/factschema/terraformstate/v1
+// DriftAllowlistFor / DriftAllowlistResourceTypes); attribute_allowlist.go
+// delegates directly to it so the classifier and extracted satellites stay in
+// lockstep. Promotion to a versioned data file requires a new current design
+// note before implementation.
 //
 // # Outcome model (issue #5442)
 //

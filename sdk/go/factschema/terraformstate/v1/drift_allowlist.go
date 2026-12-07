@@ -7,17 +7,30 @@ import "sort"
 
 // driftAttributeAllowlist is the single source of truth for the Terraform
 // state attribute paths that config-vs-state drift detection compares. It
-// maps a Terraform resource type to the deterministic, ordered list of
-// dot-path attribute keys the attribute_drift classifier evaluates.
+// maps a Terraform resource type (or "data.<resource_type>" for data sources)
+// to the deterministic, ordered list of explicit leaf dot-path attribute keys
+// the attribute_drift classifier evaluates.
 //
-// Keep this list small and high-signal — every entry expands both the
-// false-positive surface and the satellite emission surface. The Phase 1
-// seed is operator-meaningful drift only:
+// Keep this list small, high-signal, and leaf-only — every entry expands both
+// the false-positive surface and the satellite emission surface, and entries
+// MUST name explicit non-secret scalar or primitive-slice leaf dot-paths
+// (never whole composite blocks that may contain secret nested fields such as
+// user_data, master_user_options, authenticate_oidc, saml_options, or
+// jwt_options). Covered categories:
 //
-//   - bucket-level configuration (versioning, ACL, encryption)
-//   - compute identity (instance_type, runtime, handler, memory_size)
-//   - database engine identity (engine, engine_version)
-//   - IAM policy identity (assume_role_policy, policy_arn)
+//   - storage & bucket configuration (S3 versioning, ACL, encryption)
+//   - compute, launch templates & autoscaling (EC2 instance_type/ami, Lambda
+//     runtime/handler/memory_size/timeout, ASG capacity/targets/launch_template
+//     refs, Launch Template image/IMDS/instance-profile/SG metadata)
+//   - load balancing & edge security (ALB/NLB access_logs/scheme/subnets/SGs,
+//     target groups including data.aws_lb_target_group, listener rule action
+//     routing and host/path conditions, WAFv2 web ACL identity/capacity/visibility)
+//   - database & search engines (RDS engine/version/class, OpenSearch domain
+//     endpoint/encryption/VPC/FGAC flags)
+//   - IAM policy identity (assume_role_policy, policy, policy_arn)
+//
+// Tags are intentionally omitted here because Terraform state tags and
+// tags_all flow through the dedicated terraform_state_tag_observation path.
 //
 // Consumers (once the host/satellite follow-ups land):
 //   - Host classifier: go/internal/correlation/drift/tfconfigstate AllowlistFor
@@ -63,11 +76,115 @@ var driftAttributeAllowlist = map[string][]string{
 	"aws_iam_role_policy_attachment": {
 		"policy_arn",
 	},
+	"aws_autoscaling_group": {
+		"arn",
+		"desired_capacity",
+		"health_check_type",
+		"launch_template.id",
+		"launch_template.version",
+		"max_size",
+		"min_size",
+		"name",
+		"name_prefix",
+		"target_group_arns",
+		"vpc_zone_identifier",
+	},
+	"aws_launch_template": {
+		"arn",
+		"default_version",
+		"iam_instance_profile.arn",
+		"iam_instance_profile.name",
+		"id",
+		"image_id",
+		"instance_type",
+		"latest_version",
+		"metadata_options.http_endpoint",
+		"metadata_options.http_put_response_hop_limit",
+		"metadata_options.http_tokens",
+		"name",
+		"name_prefix",
+		"vpc_security_group_ids",
+	},
+	"aws_lb": {
+		"access_logs.bucket",
+		"access_logs.enabled",
+		"access_logs.prefix",
+		"arn",
+		"dns_name",
+		"drop_invalid_header_fields",
+		"id",
+		"internal",
+		"load_balancer_type",
+		"name",
+		"name_prefix",
+		"security_groups",
+		"subnets",
+	},
+	"aws_lb_target_group": {
+		"arn",
+		"id",
+		"name",
+		"name_prefix",
+		"port",
+		"protocol",
+		"target_type",
+		"vpc_id",
+	},
+	"aws_lb_listener_rule": {
+		"action.order",
+		"action.target_group_arn",
+		"action.type",
+		"arn",
+		"condition.host_header.values",
+		"condition.path_pattern.values",
+		"id",
+		"listener_arn",
+		"priority",
+	},
+	"aws_wafv2_web_acl": {
+		"arn",
+		"capacity",
+		"description",
+		"id",
+		"name",
+		"scope",
+		"visibility_config.cloudwatch_metrics_enabled",
+		"visibility_config.metric_name",
+		"visibility_config.sampled_requests_enabled",
+	},
+	"aws_opensearch_domain": {
+		"advanced_security_options.anonymous_auth_enabled",
+		"advanced_security_options.enabled",
+		"advanced_security_options.internal_user_database_enabled",
+		"arn",
+		"domain_endpoint_options.enforce_https",
+		"domain_endpoint_options.tls_security_policy",
+		"domain_id",
+		"domain_name",
+		"encrypt_at_rest.enabled",
+		"engine_version",
+		"node_to_node_encryption.enabled",
+		"vpc_options.security_group_ids",
+		"vpc_options.subnet_ids",
+		"vpc_options.vpc_id",
+	},
+	"data.aws_lb_target_group": {
+		"arn",
+		"id",
+		"name",
+		"port",
+		"protocol",
+		"target_type",
+		"vpc_id",
+	},
 }
 
-// DriftAllowlistFor returns the ordered drift allowlist for one resource
-// type. Returns nil when the type has no entry — attribute_drift cannot fire
-// for such resources, and satellites must emit no attributes for them.
+// DriftAllowlistFor returns the ordered leaf dot-path drift allowlist for one
+// Terraform resource type. For Terraform data sources (mode == "data"), callers
+// MUST pass "data." + resourceType (for example, "data.aws_lb_target_group");
+// bare resourceType names match managed resources (mode == "managed") only.
+// Returns nil when the type has no entry — attribute_drift cannot fire for
+// such resources, and satellites must emit no attributes for them.
 func DriftAllowlistFor(resourceType string) []string {
 	attrs, ok := driftAttributeAllowlist[resourceType]
 	if !ok {

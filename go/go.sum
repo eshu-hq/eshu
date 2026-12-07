@@ -467,8 +467,8 @@ github.com/eshu-hq/eshu-sdk/apicontract v0.1.0-rc.1 h1:mVPXG+zCRiB7yqAPFVVMOIvWq
 github.com/eshu-hq/eshu-sdk/apicontract v0.1.0-rc.1/go.mod h1:1uHw30kINVONAUNQvvk1cJI/6XPYpqqgn85K/JjEnpI=
 github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4 h1:sEINyRomi8ME7WdrhrW4fSWX2vn6GmIw1oEOmNT2PYY=
 github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4/go.mod h1:PPYMfpF8xIytKCLpAP/1T7bGJzUTc5tboKH1+j8ZK20=
-github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.19.0.20261203170647-732342ee5fe1 h1:NNct1jMjbkXgccyw6OCZgoTx8VRTcit8j0sF3js4VZk=
-github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.19.0.20261203170647-732342ee5fe1/go.mod h1:RMbJDCt4i9vvXxjUISohFwxUXWqVOmKkPTAg/EudUno=
+github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.19.0.20261207170415-6c53f48a6308 h1:rMVYFzd69Pz2uSVSZsmNMiW26ZvBulJ4Y67vXtWED0M=
+github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.19.0.20261207170415-6c53f48a6308/go.mod h1:RMbJDCt4i9vvXxjUISohFwxUXWqVOmKkPTAg/EudUno=
 github.com/eshu-hq/eshu-workflow v0.2.0 h1:ZBzeMONwvGc5gns2sa13J9Z0I7GuH1BDsMSGj8/hvZU=
 github.com/eshu-hq/eshu-workflow v0.2.0/go.mod h1:75giclkExwlfslZf9p1nLK/5TnC+WHkN5jMoxJBohg0=
 github.com/eshu-hq/tree-sitter-elixir v0.3.5-eshu.1 h1:zAupu1Xw37qOoIGN42D9kPT7bwJkZKzS3j4vwWYD+Ew=

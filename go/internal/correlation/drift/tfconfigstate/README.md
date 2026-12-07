@@ -57,9 +57,10 @@ flowchart TB
 - `AddressedRow` (`candidate.go:51`) — joined per-address input.
 - `BuildCandidates` (`candidate.go:73`) — emits one
   `model.Candidate` per drifted address with cross-scope `EvidenceAtom`s.
-- `AllowlistFor` (`attribute_allowlist.go:43`),
-  `AllowlistResourceTypes` (`attribute_allowlist.go:55`) — attribute allowlist
-  surface.
+- `AllowlistFor` (`attribute_allowlist.go:13`),
+  `AllowlistResourceTypes` (`attribute_allowlist.go:22`) — attribute allowlist
+  surface delegating to `terraformstate/v1.DriftAllowlistFor` /
+  `DriftAllowlistResourceTypes`.
 - `EvidenceTypeDriftAddress`, `EvidenceTypeDriftKind`,
   `EvidenceTypeConfigResource`, `EvidenceTypeStateResource`,
   `EvidenceTypePriorStateResource`, `EvidenceKeyAddress`,
@@ -68,6 +69,9 @@ flowchart TB
 
 ## Dependencies
 
+- `github.com/eshu-hq/eshu-sdk/factschema/terraformstate/v1` —
+  `DriftAllowlistFor`, `DriftAllowlistResourceTypes` (contracts-owned drift
+  attribute allowlist).
 - `github.com/eshu-hq/eshu/go/internal/correlation/model` — `EvidenceAtom`,
   `Candidate`.
 - `github.com/eshu-hq/eshu/go/internal/correlation/rules` — rule-pack name
@@ -113,9 +117,11 @@ paths) out of label space — those live in `slog` log keys instead.
 
 ## Extension points
 
-- Add a new resource type: extend the `attributeAllowlist` map in
-  `attribute_allowlist.go`. The fixture corpus does not need to grow
-  unless the new type exposes a new attribute-comparison shape.
+- Add a new resource type: extend `driftAttributeAllowlist` in the contracts
+  module (`terraformstate/v1/drift_allowlist.go`) and mirror it to
+  `sdk/go/factschema/terraformstate/v1/drift_allowlist.go`; `attribute_allowlist.go`
+  delegates directly to `tfstatev1.DriftAllowlistFor`. The fixture corpus does
+  not need to grow unless the new type exposes a new attribute-comparison shape.
 - Add a new drift kind: extend the `DriftKind` enum, add a classifier
   function, slot it into `Classify`, and add positive/negative/ambiguous
   fixtures under `testdata/<new_kind>/`.
@@ -135,8 +141,10 @@ paths) out of label space — those live in `slog` log keys instead.
 
 ## Known limitations (v1)
 
-- Only the seven seed resource types in `attribute_allowlist.go` are
-  covered for attribute_drift. Other types fall through silently.
+- Only the resource types in the contracts-owned drift allowlist
+  (`terraformstate/v1.DriftAllowlistResourceTypes`, delegated via
+  `attribute_allowlist.go`) are covered for attribute_drift. Other types fall
+  through silently.
 - No graph projection of drift nodes until a current relationship-mapping
   contract and query surface exist.
 - No state-to-cloud ARN joins (blocked by issue #48).
