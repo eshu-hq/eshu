@@ -199,8 +199,8 @@ func TestResolveCloudResourceEntitiesExecutesBuilderBytes(t *testing.T) {
 	}{
 		{
 			name:           "all scopes",
-			wantExactName:  "1ab964915be9461cfce555ce8e645a6151bfd1542eafc107644f9da5c55beb8c",
-			wantPrefixName: "4961081a634484e97da6227ae1120edfc774ea83fadb3d7bafe8792ae229e4eb",
+			wantExactName:  "0b4ce4a49cf9f73eef186b4487196fd39aa65cc21ec1484e75188d96791ef656",
+			wantPrefixName: "31794e9fbac75b33a436a49cd12fe9a3a08a2c7a0b5533106a0904ec1c378cca",
 		},
 		{
 			name: "scoped",
@@ -209,8 +209,8 @@ func TestResolveCloudResourceEntitiesExecutesBuilderBytes(t *testing.T) {
 				AllowedRepositoryIDs: []string{"proof-repository"},
 				AllowedScopeIDs:      []string{"proof-scope"},
 			},
-			wantExactName:  "67213f54998d7fc6b34a1f7123f86f97a01295e3d4b358ca7ade0c54ddb9d2e8",
-			wantPrefixName: "438dfa8b3722505828d3f45462dcd633ab2e5ef10bb97fff3939aaf3b98def05",
+			wantExactName:  "ae105a3e832652f876f4f68f313780d7e17e1f2183032ac37de9ab8a068eb2e0",
+			wantPrefixName: "7bb4ba3c3aeb61ffae99b0331b1146223c190e69beb8fb9e5a220d1facd0e0ed",
 		},
 	}
 
@@ -236,15 +236,16 @@ func TestResolveCloudResourceEntitiesExecutesBuilderBytes(t *testing.T) {
 			if _, err := handler.ResolveCloudResourceEntities(ctx, "proof", "", 10); err != nil {
 				t.Fatalf("ResolveCloudResourceEntities() error = %v", err)
 			}
-			if len(captured) != 7 {
-				t.Fatalf("graph calls = %d, want 7 (4 exact + 3 prefix)", len(captured))
+			if len(captured) != 8 {
+				t.Fatalf("graph calls = %d, want 8 (4 exact + 4 prefix)", len(captured))
 			}
 			access := querycontract.RepositoryAccessFilterFromContext(ctx)
 			scopeClause, wantParams := entity.BuildCloudResourceScopePredicate("", access, querycontract.GraphBackendNeo4j)
 			wantParams["name"] = "proof"
 			wantParams["limit"] = 10
-			assertQueryplanCapturedRun(t, captured[3], entity.BuildCloudResourceSeekQuery("n.name = $name", scopeClause), wantParams)
-			assertQueryplanCapturedRun(t, captured[4], entity.BuildCloudResourceSeekQuery("n.name STARTS WITH $name", scopeClause), wantParams)
+			assertQueryplanCapturedRun(t, captured[3], entity.BuildCloudResourceSeekQuery("name", "=", scopeClause), wantParams)
+			assertQueryplanCapturedRun(t, captured[4], entity.BuildCloudResourceSeekQuery("name", "STARTS WITH", scopeClause), wantParams)
+			assertQueryplanCapturedRun(t, captured[7], entity.BuildCloudResourceSeekQuery("uid", "STARTS WITH", scopeClause), wantParams)
 			assertQueryplanBaselineSHA256(t, captured[3].cypher, tt.wantExactName)
 			assertQueryplanBaselineSHA256(t, captured[4].cypher, tt.wantPrefixName)
 		})

@@ -38,17 +38,18 @@ const (
 var (
 	errCloudResourceGraphUnavailable = errors.New("authoritative graph cloud resource resolution is unavailable")
 
-	cloudResourceExactPredicates = []string{
-		"n.uid = $name",
-		"n.arn = $name",
-		"n.resource_id = $name",
-		"n.name = $name",
+	cloudResourceExactProperties = []string{
+		"uid",
+		"arn",
+		"resource_id",
+		"name",
 	}
 
-	cloudResourcePrefixPredicates = []string{
-		"n.name STARTS WITH $name",
-		"n.resource_id STARTS WITH $name",
-		"n.arn STARTS WITH $name",
+	cloudResourcePrefixProperties = []string{
+		"name",
+		"resource_id",
+		"arn",
+		"uid",
 	}
 )
 
@@ -107,7 +108,7 @@ func cloudResourceEntityResolveTruthEnvelope(profile querycontract.QueryProfile)
 
 // ResolveCloudResourceEntities resolves CloudResource nodes from the graph
 // using indexed single-label seeks (exact uid/arn/resource_id/name first, then
-// bounded prefix name/resource_id/arn fallback and optional fulltext fallback
+// bounded prefix name/resource_id/arn/uid fallback and optional fulltext fallback
 // when the trimmed query has at least 3 runes and fewer than limit rows were
 // found), ordered deterministically by match tier, name, and canonical id.
 func (h *Handler) ResolveCloudResourceEntities(
@@ -173,8 +174,8 @@ func (h *Handler) resolveCloudResourceCandidates(
 		}
 	}
 
-	for _, predicate := range cloudResourceExactPredicates {
-		cypher := BuildCloudResourceSeekQuery(predicate, scopeClause)
+	for _, prop := range cloudResourceExactProperties {
+		cypher := BuildCloudResourceSeekQuery(prop, "=", scopeClause)
 		rows, err := h.Neo4j.Run(ctx, cypher, params)
 		if err != nil {
 			return nil, fmt.Errorf("query cloud resources (exact): %w", err)
@@ -186,8 +187,8 @@ func (h *Handler) resolveCloudResourceCandidates(
 	allowPrefixAndFulltext := len([]rune(trimmed)) >= resolveNameFirstMinNameLength
 
 	if allowPrefixAndFulltext && (limit <= 0 || len(candidates) < limit) {
-		for _, predicate := range cloudResourcePrefixPredicates {
-			cypher := BuildCloudResourceSeekQuery(predicate, scopeClause)
+		for _, prop := range cloudResourcePrefixProperties {
+			cypher := BuildCloudResourceSeekQuery(prop, "STARTS WITH", scopeClause)
 			rows, err := h.Neo4j.Run(ctx, cypher, params)
 			if err != nil {
 				return nil, fmt.Errorf("query cloud resources (prefix): %w", err)
@@ -315,7 +316,7 @@ func BuildCloudResourceScopePredicate(
 	}
 }
 
-const cloudResourceReturnClause = `RETURN coalesce(n.uid, n.id) AS id,
+const cloudResourceReturnProjection = `RETURN coalesce(n.uid, n.id) AS id,
        coalesce(n.name, '') AS name,
        coalesce(n.resource_id, '') AS resource_id,
        coalesce(n.arn, '') AS arn,
@@ -326,19 +327,33 @@ const cloudResourceReturnClause = `RETURN coalesce(n.uid, n.id) AS id,
        coalesce(n.account_id, '') AS account_id,
        coalesce(n.region, '') AS region,
        coalesce(n.environment, '') AS environment,
-       coalesce(n.repo_id, '') AS repo_id
-ORDER BY CASE WHEN coalesce(n.name, '') <> '' THEN n.name WHEN coalesce(n.resource_id, '') <> '' THEN n.resource_id WHEN coalesce(n.arn, '') <> '' THEN n.arn ELSE coalesce(n.uid, n.id) END ASC, coalesce(n.uid, n.id) ASC
-LIMIT $limit`
+       coalesce(n.repo_id, '') AS repo_id`
+
+func cloudResourceReturnClause(orderBy string) string {
+	return cloudResourceReturnProjection + "\nORDER BY " + orderBy + "\nLIMIT $limit"
+}
 
 // BuildCloudResourceSeekQuery renders an indexed single-label CloudResource
-// exact or prefix lookup Cypher statement for predicate and optional scopeClause.
+// exact or prefix lookup Cypher statement for property, operator ("=" or
+// "STARTS WITH"), and optional scopeClause, ordered by n.<property> ASC so
+// Neo4j satisfies LIMIT from the backing RANGE index without Sort/Top.
 // Exported for queryplan production-binding tests that pin builder bytes.
-func BuildCloudResourceSeekQuery(predicate, scopeClause string) string {
-	where := []string{predicate, cloudResourceLegacyAppSyncExclusion}
+func BuildCloudResourceSeekQuery(property, operator, scopeClause string) string {
+	switch property {
+	case "name", "resource_id", "arn", "uid":
+	default:
+		panic(fmt.Sprintf("unsupported CloudResource seek property %q", property))
+	}
+	switch operator {
+	case "=", "STARTS WITH":
+	default:
+		panic(fmt.Sprintf("unsupported CloudResource seek operator %q", operator))
+	}
+	where := []string{"n." + property + " " + operator + " $name", cloudResourceLegacyAppSyncExclusion}
 	if scopeClause != "" {
 		where = append(where, scopeClause)
 	}
-	return "MATCH (n:CloudResource)\nWHERE " + strings.Join(where, " AND ") + "\n" + cloudResourceReturnClause
+	return "MATCH (n:CloudResource)\nWHERE " + strings.Join(where, " AND ") + "\n" + cloudResourceReturnClause("n."+property+" ASC")
 }
 
 func buildCloudResourceFulltextQuery(name, scopeClause string, baseParams map[string]any) (string, map[string]any) {
@@ -346,8 +361,9 @@ func buildCloudResourceFulltextQuery(name, scopeClause string, baseParams map[st
 	if scopeClause != "" {
 		where = append(where, scopeClause)
 	}
-	cypher := "CALL db.index.fulltext.queryNodes('" + graph.InfraSearchKeyIndexName + "', $" + fulltext.LuceneParam + ") YIELD node AS n\n" +
-		"WITH n\nWHERE " + strings.Join(where, " AND ") + "\n" + cloudResourceReturnClause
+	cypher := "CALL db.index.fulltext.queryNodes('" + graph.InfraSearchKeyIndexName + "', $" + fulltext.LuceneParam + ") YIELD node AS n, score\n" +
+		"WITH n, score\nWHERE " + strings.Join(where, " AND ") + "\n" +
+		cloudResourceReturnClause("score DESC, coalesce(n.uid, n.id) ASC")
 	params := make(map[string]any, len(baseParams)+1)
 	for k, v := range baseParams {
 		params[k] = v

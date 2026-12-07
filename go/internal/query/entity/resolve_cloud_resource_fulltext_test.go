@@ -223,10 +223,20 @@ func TestResolveEntityCloudResourceFulltextRejectsNonMatchingOverflowPredicate(t
 
 	// Verify that buildCloudResourceFulltextQuery enforces the case-sensitive
 	// identifier CONTAINS predicate so an overflowed node (infra_search_ovf='T')
-	// whose name/resource_id/arn/uid/id do not contain $name cannot pass WHERE.
+	// whose name/resource_id/arn/uid/id do not contain $name cannot pass WHERE,
+	// and ranks fulltext hits by score DESC with deterministic UID tie-break.
 	ftCypher, ftParams := buildCloudResourceFulltextQuery("orders", "", map[string]any{"name": "orders", "limit": 5})
+	if !strings.Contains(ftCypher, "YIELD node AS n, score\nWITH n, score\n") {
+		t.Fatalf("buildCloudResourceFulltextQuery missing score projection:\n%s", ftCypher)
+	}
 	if !strings.Contains(ftCypher, "(coalesce(n.name, '') CONTAINS $name OR coalesce(n.resource_id, '') CONTAINS $name OR coalesce(n.arn, '') CONTAINS $name OR coalesce(n.uid, '') CONTAINS $name OR coalesce(n.id, '') CONTAINS $name)") {
 		t.Fatalf("buildCloudResourceFulltextQuery missing grouped identifier predicate:\n%s", ftCypher)
+	}
+	if strings.Contains(ftCypher, "ORDER BY CASE") {
+		t.Fatalf("buildCloudResourceFulltextQuery must not use ORDER BY CASE:\n%s", ftCypher)
+	}
+	if !strings.Contains(ftCypher, "ORDER BY score DESC, coalesce(n.uid, n.id) ASC\nLIMIT $limit") {
+		t.Fatalf("buildCloudResourceFulltextQuery missing score-ordered LIMIT clause:\n%s", ftCypher)
 	}
 	if got, want := ftParams[fulltext.LuceneParam], "infra_search_key:*orders* OR infra_search_ovf:T"; got != want {
 		t.Fatalf("lucene param = %q, want %q", got, want)
