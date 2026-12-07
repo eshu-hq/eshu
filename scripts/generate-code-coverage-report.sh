@@ -85,13 +85,15 @@ report_stalled_package() {
 	# with a skipped note. `timeout` exits 124 on expiry; any other
 	# failure keeps the old silent behavior (no suspects section). Without
 	# `timeout` on PATH there is no bound to enforce, so skip the lookup
-	# with the same note instead of running `go list` unbounded.
+	# with its own not-on-PATH note instead of running `go list`
+	# unbounded. The wording stays distinct from the real-timeout note
+	# below so a test for one branch cannot pass on the other's text.
 	local suspect_timeout_secs=10
 	local list_out="${tmp_root}/go-list.out"
 	local list_status=0
 	: >"${list_out}"
 	if ! command -v timeout >/dev/null 2>&1; then
-		printf 'generate-code-coverage-report: suspect lookup timed out after %ds; skipped\n' "${suspect_timeout_secs}" >&2
+		printf 'generate-code-coverage-report: suspect lookup skipped: timeout not on PATH\n' >&2
 		return 0
 	fi
 	(cd "${repo_root}/go" && timeout "${suspect_timeout_secs}s" go list ./...) 2>/dev/null >"${list_out}" || list_status=$?
