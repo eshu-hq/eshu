@@ -14,9 +14,8 @@
 #     continue-on-error, with every passthrough input threaded through;
 #   - a fail-closed verify step binding ATTEMPT_1/2/3 + ARTIFACT_NAME that
 #     exits nonzero unless some attempt succeeded;
-#   - the ci-verify-contracts inlined copy keeps the same shape (guard +
-#     3 attempts + fail-closed verify, error mode) with the documented
-#     validator constraint;
+#   - the ci-verify-contracts inlined copy keeps the same shape (guard + 3
+#     attempts + fail-closed verify, error mode) with the validator constraint;
 #   - ci-verify-contracts runs this mirror in CI.
 #
 # Pure bash + rg over the checked-in YAML, plus executing the guard/verify
@@ -58,24 +57,26 @@ t() { # t <desc> <command...>: record PASS/FAIL, never abort the suite.
 
 # --- structural predicates over a tree root (real repo or scratch copy) ---
 
-# DERIVED (round 3): comments are not configuration. Step keys pin to
-# `^    (- |  )key[[:space:]]*:`; with:/env: subkeys to `^        key[[:space:]]*:`
-# (8-space subkeys never satisfy a step pin). uses: count == 3 per file, comment-free.
+# DERIVED (rounds 3/6): comments are not configuration. Every structural read
+# canonicalizes keys first (canon_keys: quoted/spaced spellings -> `key:`), so
+# step pins (`^    (- |  )key:`) and subkey pins see one spelling; uses: count == 3.
 
 marker_line() { # <file> <marker>: first code-line number holding marker.
 	rg -n -F -- "$2" "$1" | rg -v -- '^[0-9]+:\s*#' | head -n 1 | cut -d: -f1
 }
+canon_keys() { # '"k":'/"'k':"/'k :' -> 'k:' on the structural copy; values untouched.
+	sed -E -e "s/^([[:space:]]*(-[[:space:]]+)?)[\"']([A-Za-z0-9_-]+)[\"'][[:space:]]*:/\1\3:/" -e 's/^([[:space:]]*(-[[:space:]]+)?[A-Za-z0-9_-]+)[[:space:]]+:/\1:/'; }
 
 step_block() { # <file> <marker>: owning step's code lines (comments dropped).
 	local file="$1" marker="$2" start top next
 	start="$(marker_line "${file}" "${marker}")"; [ -n "${start}" ] || return 1
 	top="$(awk -v s="${start}" 'NR<=s && /^    - /{t=NR} END{print t+0}' "${file}")"; [ "${top}" -gt 0 ] || return 1
 	next="$(awk -v s="${top}" 'NR>s && /^    - /{print NR; exit}' "${file}")"
-	if [ -n "${next}" ]; then sed -n "${top},$((next - 1))p" "${file}"; else sed -n "${top},\$p" "${file}"; fi | rg -v -- '^[[:space:]]*#'
+	if [ -n "${next}" ]; then sed -n "${top},$((next - 1))p" "${file}"; else sed -n "${top},\$p" "${file}"; fi | rg -v -- '^[[:space:]]*#' | canon_keys
 }
 
-input_block() { # <file>: owning if-no-files-found input block, comments dropped.
-	awk '/^  if-no-files-found[ \t]*:/{f=1; print; next} f{ if ($0 ~ /^  [A-Za-z_-]+[ \t]*:/ || $0 ~ /^[^[:space:]]/) exit; print }' "$1" | rg -v -- '^[[:space:]]*#'
+input_block() { # <file>: owning input block; file is canonicalized first so quoted keys locate.
+	canon_keys < "$1" | awk '/^  if-no-files-found[ \t]*:/{f=1; print; next} f{ if ($0 ~ /^  [A-Za-z_-]+[ \t]*:/ || $0 ~ /^[^[:space:]]/) exit; print }' | rg -v -- '^[[:space:]]*#'
 }
 env_block() { awk '/^      env:[[:space:]]*(#.*)?$/{f=1;next} f&&/^      [A-Za-z-]+[[:space:]]*:/{exit} f' <<<"$1"; }
 
@@ -116,7 +117,7 @@ each_attempt() { # <file> <pattern>: pattern must hit a code line in EACH attemp
 
 ids_scoped() { # <file> <id-prefix>: each attempt id occurs exactly once, bound to its own block.
 	local file="$1" pfx="$2" code n blk
-	code="$(rg -v -- '^[[:space:]]*#' "${file}")"
+	code="$(rg -v -- '^[[:space:]]*#' "${file}" | canon_keys)"
 	for n in 1 2 3; do
 		[ "$(printf '%s\n' "${code}" | rg -c -- "^    (- |  )id[[:space:]]*:\s*${pfx}-${n}\s*(#.*)?\$")" -eq 1 ] || return 1
 		blk="$(step_block "${file}" "attempt ${n} of 3")" || return 1
@@ -125,7 +126,7 @@ ids_scoped() { # <file> <id-prefix>: each attempt id occurs exactly once, bound 
 }
 
 w_three_attempts() {
-	[ "$(rg -v -- '^[[:space:]]*#' "$1/${WRAPPER_REL}" | rg -c -- '^\s*uses[[:space:]]*:\s*actions/upload-artifact')" -eq 3 ] &&
+	[ "$(rg -v -- '^[[:space:]]*#' "$1/${WRAPPER_REL}" | canon_keys | rg -c -- '^\s*uses[[:space:]]*:\s*actions/upload-artifact')" -eq 3 ] &&
 		each_attempt "$1/${WRAPPER_REL}" '^    (- |  )uses[[:space:]]*:\s*actions/upload-artifact@v4\s*(#.*)?$'
 }
 
@@ -212,7 +213,7 @@ c_attempts() {
 	printf '%s\n' "${b1}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*&&\s*inputs\.mode\s*!=\s*.smoke.\s*&&\s*inputs\.query_plan\s*==\s*.true.\s*&&\s*steps\.qm-evidence-guard\.outcome\s*==\s*.success.\s*\}\}\s*(#.*)?$' || return 1
 	printf '%s\n' "${b2}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*&&\s*inputs\.mode\s*!=\s*.smoke.\s*&&\s*inputs\.query_plan\s*==\s*.true.\s*&&\s*steps\.qm-evidence-upload-1\.outcome\s*==\s*.failure.\s*\}\}\s*(#.*)?$' || return 1
 	printf '%s\n' "${b3}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*&&\s*inputs\.mode\s*!=\s*.smoke.\s*&&\s*inputs\.query_plan\s*==\s*.true.\s*&&\s*steps\.qm-evidence-upload-2\.outcome\s*==\s*.failure.\s*\}\}\s*(#.*)?$' || return 1
-	[ "$(rg -v -- '^[[:space:]]*#' "${c}" | rg -c -- '^\s*uses[[:space:]]*:\s*actions/upload-artifact')" -eq 3 ] &&
+	[ "$(rg -v -- '^[[:space:]]*#' "${c}" | canon_keys | rg -c -- '^\s*uses[[:space:]]*:\s*actions/upload-artifact')" -eq 3 ] &&
 		each_attempt "${root}/${CONTRACTS_REL}" '^    (- |  )uses[[:space:]]*:\s*actions/upload-artifact@v4\s*(#.*)?$'
 }
 
@@ -224,7 +225,7 @@ c_verify() {
 	local c="$1/${CONTRACTS_REL}"
 	rg -qF 'Verify query methodology evidence archived (fail-closed)' "${c}" &&
 		rg -qF 'failing closed' "${c}" &&
-		[ "$(rg -v -- '^[[:space:]]*#' "${c}" | rg -c -- 'if-no-files-found[[:space:]]*:[[:space:]]*error')" -eq 3 ]
+		[ "$(rg -v -- '^[[:space:]]*#' "${c}" | canon_keys | rg -c -- 'if-no-files-found[[:space:]]*:[[:space:]]*error')" -eq 3 ]
 }
 
 c_verify_env() {
@@ -383,11 +384,9 @@ check_tree() { # check_tree <root>: every invariant; echoes PASS/FAIL, rc = fail
 
 # --- seeded mutations: scratch copies only, the real tree is never touched ---
 
-copy_actions() {
-	local dest="$1"
-	mkdir -p "${dest}/.github/actions"
-	cp -R "${repo_root}/.github/actions/retry-upload-artifact" "${dest}/.github/actions/"
-	cp -R "${repo_root}/.github/actions/ci-verify-contracts" "${dest}/.github/actions/"
+copy_actions() { # <dest>: scratch copy of both actions.
+	local dest="$1"; mkdir -p "${dest}/.github/actions"
+	cp -R "${repo_root}/.github/actions/retry-upload-artifact" "${repo_root}/.github/actions/ci-verify-contracts" "${dest}/.github/actions/"
 }
 
 drop_step_block() { # <file> <marker>: delete the step block holding marker.
@@ -409,21 +408,21 @@ mut_guard() { # delete attempt 1's live if: line; comment decoys never satisfy t
 	local f="$1/${WRAPPER_REL}" start top ifln
 	start="$(marker_line "${f}" 'Upload artifact (attempt 1 of 3)')" || return 1
 	top="$(awk -v s="${start}" 'NR<=s && /^    - /{t=NR} END{print t+0}' "${f}")"
-	ifln="$(awk -v s="${top}" 'NR>s && /^[[:space:]]+if:/{print NR; exit}' "${f}")"
-	[ -n "${ifln}" ] || return 1
+	ifln="$(awk -v s="${top}" 'NR>s && /^[[:space:]]+if:/{print NR; exit}' "${f}")"; [ -n "${ifln}" ] || return 1
 	sed -i "${ifln}d" "${f}"
 }
 mut_passthrough() { sed -i '0,/if-no-files-found: \${{ *inputs\.if-no-files-found *}}/s//if-no-files-found: warn/' "$1/${WRAPPER_REL}"; }
 mut_default_comment() { # flip live default warn->error; keep a `default: warn` comment decoy.
 	local f="$1/${WRAPPER_REL}"
-	sed -i '/^  if-no-files-found:/,/^  overwrite:/s/^    default: warn$/    default: error/' "${f}"
-	sed -i 's/^  if-no-files-found:$/  if-no-files-found:\n    # legacy note: default: warn/' "${f}"
+	sed -i -e '/^  if-no-files-found:/,/^  overwrite:/s/^    default: warn$/    default: error/' -e 's/^  if-no-files-found:$/  if-no-files-found:\n    # legacy note: default: warn/' "${f}"
 }
 mut_inline_drop() { drop_step_block "$1/${CONTRACTS_REL}" 'Verify query methodology evidence archived (fail-closed)'; }
 mut_unwire() { sed -i "/${mirror_run//\//\\/}/d" "$1/${CONTRACTS_REL}"; }
 mut_verify_coe_w() { coe_into "$1/${WRAPPER_REL}" 'Verify artifact upload (fail-closed)'; }
 mut_verify_coe_c() { coe_into "$1/${CONTRACTS_REL}" 'Verify query methodology evidence archived (fail-closed)'; }
 mut_verify_coe_sp_w() { local f="$1/${WRAPPER_REL}" top; top="$(awk -v s="$(marker_line "${f}" 'Verify artifact upload (fail-closed)')" 'NR<=s && /^    - /{t=NR} END{print t+0}' "${f}")"; sed -i "${top}a\\      continue-on-error : true" "${f}"; }
+mut_verify_coe_q_w() { local f="$1/${WRAPPER_REL}" top; top="$(awk -v s="$(marker_line "${f}" 'Verify artifact upload (fail-closed)')" 'NR<=s && /^    - /{t=NR} END{print t+0}' "${f}")"; sed -i "${top}a\\      \"continue-on-error\": true" "${f}"; }
+mut_quoted_id() { sed -i 's/^\( *\)id: upload-attempt-1/\1"id": upload-attempt-1/' "$1/${WRAPPER_REL}"; }
 mut_wiring_off() { local f="$1/${CONTRACTS_REL}" top ifln; top="$(awk -v s="$(marker_line "${f}" 'Verify retry-upload-artifact mirror')" 'NR<=s && /^    - /{t=NR} END{print t+0}' "${f}")"; ifln="$(awk -v s="${top}" 'NR>s && /^[[:space:]]+if:/{print NR; exit}' "${f}")"; [ -n "${ifln}" ] || return 1; sed -i "${ifln}s/.*/      if: \${{ false }}/" "${f}"; }
 mut_wiring_echo() { local f="$1/${CONTRACTS_REL}" top runln; top="$(awk -v s="$(marker_line "${f}" 'Verify retry-upload-artifact mirror')" 'NR<=s && /^    - /{t=NR} END{print t+0}' "${f}")"; runln="$(awk -v s="${top}" 'NR>s && /^[[:space:]]+run:/{print NR; exit}' "${f}")"; [ -n "${runln}" ] || return 1; sed -i "${runln}s|.*|      run: echo noop # run: scripts/test-retry-upload-artifact.sh|" "${f}"; }
 mut_wiring_coe() { coe_into "$1/${CONTRACTS_REL}" 'Verify retry-upload-artifact mirror'; }
@@ -434,8 +433,7 @@ run_seed() { # <name> <mutator|''> <want>: mutated copy must FAIL naming want.
 	local name="$1" mut="$2" want="$3" dir log outer_fail="${fail}"
 	dir="$(mktemp -d "${tmp_root}/seed-${name}.XXXXXX")"
 	copy_actions "${dir}"
-	if [ -n "${mut}" ]; then
-		cp -R "${dir}/.github" "${dir}/pristine"
+	if [ -n "${mut}" ]; then cp -R "${dir}/.github" "${dir}/pristine"
 		if ! "${mut}" "${dir}"; then printf 'FAIL: seed %s mutator errored (marker drift?)\n' "${name}"; fail=$((fail + 1)); return; fi
 		if diff -r -q "${dir}/pristine" "${dir}/.github" >/dev/null; then printf 'FAIL: seed %s left tree unchanged (deflated seed)\n' "${name}"; fail=$((fail + 1)); return; fi
 	fi
@@ -459,24 +457,26 @@ run_seed() { # <name> <mutator|''> <want>: mutated copy must FAIL naming want.
 fail=0
 check_tree "${repo_root}" || true
 
-seed_green() { # unedited copy must pass the whole mirror.
-	local dir log rc outer_fail="${fail}"
+seed_green_like() { # <name> [mut]: copy (+ optional harmless mutation) must pass.
+	local name="$1" mut="${2:-}" dir log rc outer_fail="${fail}"
 	dir="$(mktemp -d "${tmp_root}/seed-green.XXXXXX")"
 	copy_actions "${dir}"
+	[ -n "${mut}" ] && "${mut}" "${dir}"
 	log="${dir}/check.log"
 	rc=0
 	check_tree "${dir}" >"${log}" 2>&1 || rc=$?
 	fail="${outer_fail}"
 	if [ "${rc}" -ne 0 ]; then
-		printf 'FAIL: seeded GREEN: unedited copy fails the mirror\n'
+		printf 'FAIL: seeded GREEN %s: copy fails the mirror\n' "${name}"
 		sed -n '1,40p' "${log}" >&2
 		fail=$((fail + 1))
 	else
-		printf 'PASS: seeded GREEN: unedited copy passes the mirror\n'
+		printf 'PASS: seeded GREEN %s: copy passes the mirror\n' "${name}"
 	fi
 }
 
-seed_green
+seed_green_like green
+seed_green_like quoted-id mut_quoted_id
 run_seed drop-verify mut_drop_verify 'FAIL: wrapper: fail-closed verify binds'
 run_seed attempt-count mut_attempt_count 'FAIL: wrapper: exactly 3 upload-artifact attempts'
 run_seed remove-guard mut_guard 'FAIL: wrapper: attempt 1 runs only on guard success'
@@ -486,6 +486,7 @@ run_seed inline-drop mut_inline_drop 'FAIL: contracts: inlined copy fails closed
 run_seed unwire-mirror mut_unwire 'FAIL: contracts: verify-contracts runs this mirror'
 run_seed verify-coe-wrapper mut_verify_coe_w 'FAIL: wrapper: fail-closed verify binds'
 run_seed verify-coe-spaced mut_verify_coe_sp_w 'FAIL: wrapper: fail-closed verify binds'
+run_seed verify-coe-quoted mut_verify_coe_q_w 'FAIL: wrapper: fail-closed verify binds'
 run_seed verify-coe-contracts mut_verify_coe_c 'FAIL: contracts: inlined verify binds each attempt'
 run_seed wiring-off mut_wiring_off 'FAIL: contracts: verify-contracts runs this mirror'
 run_seed wiring-echo mut_wiring_echo 'FAIL: contracts: verify-contracts runs this mirror'
