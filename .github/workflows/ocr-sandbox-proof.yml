@@ -1,6 +1,6 @@
 name: OCR Sandbox Proof
 
-# Event-driven, non-blocking (#10071). Rebuilds the proof image from
+# Event-driven and weekly-scheduled, non-blocking (#10071, #12072). Rebuilds the proof image from
 # scripts/ocr-sandbox/Dockerfile and runs scripts/prove-ocr-sandbox.sh
 # whenever the proof surface changes, so a pin edit or base-image bump is
 # proven at upgrade time instead of rotting silently until a manual proof
