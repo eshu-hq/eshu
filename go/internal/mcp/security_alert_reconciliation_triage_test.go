@@ -65,4 +65,10 @@ func TestSecurityAlertToolsAdvertiseEmptyAnswerCoverage(t *testing.T) {
 			}
 		}
 	}
+	// Host-claim satellites: the list tool names the satellite-membership
+	// reason, so an agent meeting host_scope_membership_unknown on an
+	// empty page finds it in the tool vocabulary.
+	if got := descriptions["list_security_alert_reconciliations"]; !strings.Contains(got, "host_scope_membership_unknown") {
+		t.Fatalf("list_security_alert_reconciliations description missing satellite-membership reason: %s", got)
+	}
 }

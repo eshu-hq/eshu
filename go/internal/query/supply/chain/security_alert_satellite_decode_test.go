@@ -252,16 +252,25 @@ func TestSecurityAlertHostOnlyEnvelopeGrantReportsUnknownMembership(t *testing.T
 	cases := []struct {
 		name    string
 		configs []string
+		repoIDs []string
+		states  map[string]SecurityAlertTargetState
 	}{
-		{"host-only satellite", []string{satelliteEnvelopeHostOnly}},
-		{"host-only satellite beside a legacy target", []string{coverageTestRepoTarget, satelliteEnvelopeHostOnly}},
+		{"host-only satellite", []string{satelliteEnvelopeHostOnly}, []string{"repository:r_lonely"}, nil},
+		{"host-only satellite beside a legacy target", []string{coverageTestRepoTarget, satelliteEnvelopeHostOnly}, []string{"repository:r_lonely"}, nil},
+		// Unmapped-grant regression: a mapped grant beside a grant the
+		// catalog never mapped still reports host_scope_membership_unknown
+		// while a host-claim satellite is configured, pinning the
+		// unmapped-grant branch of the classifier. The mapped grant reads
+		// complete off its healthy stored generation, so only the
+		// unmapped branch contributes the reason.
+		{"mapped grant beside an unknown grant with host-claim satellite", []string{coverageTestRepoTarget, satelliteEnvelopeHostOnly}, []string{"repository:r_example", "repository:r_unknown"}, map[string]SecurityAlertTargetState{"sa-target-repo": {LatestWorkItemStatus: "completed", CommittedGeneration: true}}},
 	}
 	for _, tc := range cases {
 		for route, target := range grantScopeUnanchoredRoutes() {
 			t.Run(tc.name+"/"+route, func(t *testing.T) {
 				t.Parallel()
-				store := &fakeSecurityAlertCollectionState{configs: tc.configs}
-				ctx := grantScopedContext([]string{"repository:r_lonely"}, nil)
+				store := &fakeSecurityAlertCollectionState{configs: tc.configs, states: tc.states}
+				ctx := grantScopedContext(tc.repoIDs, nil)
 				code, body, resp := serveCoverage(ctx, t, grantScopeHandler(store), target)
 				if code != http.StatusOK {
 					t.Fatalf("status = %d, want 200; body = %s", code, body)
