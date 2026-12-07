@@ -132,10 +132,13 @@ const BootstrapIndexProjectorLeaseOwner = "bootstrap-index"
 // non-transient failure escapes, ConfigStateDriftCatchUpSweeper lists only
 // state_snapshot scopes and both it and bootstrap's
 // EnqueueConfigStateDriftIntents re-enqueue with ON CONFLICT DO NOTHING,
-// which skips rows that already exist -- so absent items still converge
-// within one sweep interval, while an already-succeeded or in-flight row an
-// idle repository's reopen failed to flag stays stale until its next commit
-// or a state serial bump on an owned backend.
+// which skips rows that already exist -- so absent items in scopes inside
+// the sweeper's 500-scope listing window still converge within one sweep
+// interval (scopes past that ORDER BY scope_id ASC LIMIT 500 window are
+// never listed; a bootstrap re-run is unbounded and still covers them),
+// while an already-succeeded or in-flight row an idle repository's reopen
+// failed to flag stays stale until its next commit or a state serial bump
+// on an owned backend.
 //
 // MUST NOT be wired on the ProjectorQueue bootstrap-index constructs
 // (cmd/bootstrap-index/wiring.go): bootstrap's Phase 3.5 deliberately runs
