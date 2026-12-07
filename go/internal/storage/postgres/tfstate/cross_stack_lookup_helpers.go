@@ -124,7 +124,7 @@ func (s CrossStackStore) loadTagStateCandidates(
 	resourceTypes []string,
 	limit int,
 	maxRows int,
-) ([]tfstatecloud.TagStateCandidateEvidence, error) {
+) ([]tfstatecloud.TagStateCandidateEvidence, bool, error) {
 	resourceRows, resTruncated, err := s.queryPaginatedStateRowsWithTruncated(
 		ctx,
 		"tfstate_cross_stack_tag_resources",
@@ -136,10 +136,10 @@ func (s CrossStackStore) loadTagStateCandidates(
 		},
 	)
 	if err != nil {
-		return nil, fmt.Errorf("load cross-stack tag resource candidates: %w", err)
+		return nil, false, fmt.Errorf("load cross-stack tag resource candidates: %w", err)
 	}
 	if len(resourceRows) == 0 {
-		return nil, nil
+		return nil, resTruncated, nil
 	}
 
 	type tagObsTarget struct {
@@ -197,7 +197,7 @@ func (s CrossStackStore) loadTagStateCandidates(
 			maxRows,
 		)
 		if err != nil {
-			return nil, fmt.Errorf("load cross-stack tag observations: %w", err)
+			return nil, false, fmt.Errorf("load cross-stack tag observations: %w", err)
 		}
 		for _, obs := range obsRows {
 			addr := strings.TrimSpace(obs.Decoded.ResourceAddress)
@@ -247,7 +247,7 @@ func (s CrossStackStore) loadTagStateCandidates(
 			RawTags:          mergedTags,
 		})
 	}
-	return out, nil
+	return out, resTruncated || obsTruncated, nil
 }
 
 func (s CrossStackStore) resolveBackendsAndModules(

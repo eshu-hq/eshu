@@ -112,7 +112,7 @@ func (s CrossStackStore) LoadCrossStackEvidence(
 	seenResourceKey := make(map[string]struct{})
 
 	if len(query.CloudARNs) > 0 {
-		arnRows, err := s.queryPaginatedStateRows(
+		arnRows, arnTruncated, err := s.queryPaginatedStateRowsWithTruncated(
 			ctx,
 			"tfstate_cross_stack_arn_probe",
 			crossStackARNProbeSQL,
@@ -125,11 +125,14 @@ func (s CrossStackStore) LoadCrossStackEvidence(
 		if err != nil {
 			return tfstatecloud.CrossStackEvidence{}, fmt.Errorf("load cross-stack ARN matches: %w", err)
 		}
+		if arnTruncated {
+			evidence.Truncated = true
+		}
 		appendCrossStackStateRows(arnRows, seenResourceKey, touchedScopes, &evidence)
 	}
 
 	if len(query.CloudResourceIDs) > 0 || len(query.PhysicalAnchorHashes) > 0 {
-		anchorRows, err := s.queryPaginatedStateRows(
+		anchorRows, anchorTruncated, err := s.queryPaginatedStateRowsWithTruncated(
 			ctx,
 			"tfstate_cross_stack_anchor_probe",
 			crossStackIDAndAnchorSQL,
@@ -148,13 +151,19 @@ func (s CrossStackStore) LoadCrossStackEvidence(
 		if err != nil {
 			return tfstatecloud.CrossStackEvidence{}, fmt.Errorf("load cross-stack ID/anchor matches: %w", err)
 		}
+		if anchorTruncated {
+			evidence.Truncated = true
+		}
 		appendCrossStackStateRows(anchorRows, seenResourceKey, touchedScopes, &evidence)
 	}
 
 	if query.TagSearchEnabled && len(query.CandidateResourceTypes) > 0 {
-		tagCandidates, err := s.loadTagStateCandidates(ctx, query.CandidateResourceTypes, limit, maxRows)
+		tagCandidates, tagTruncated, err := s.loadTagStateCandidates(ctx, query.CandidateResourceTypes, limit, maxRows)
 		if err != nil {
 			return tfstatecloud.CrossStackEvidence{}, err
+		}
+		if tagTruncated {
+			evidence.Truncated = true
 		}
 		evidence.TagStateCandidates = tagCandidates
 		for _, tc := range tagCandidates {
@@ -166,7 +175,7 @@ func (s CrossStackStore) LoadCrossStackEvidence(
 
 	scopeList := sortedMapKeys(touchedScopes)
 	if len(scopeList) > 0 {
-		remoteRows, err := s.queryPaginatedStateRows(
+		remoteRows, remoteTruncated, err := s.queryPaginatedStateRowsWithTruncated(
 			ctx,
 			"tfstate_cross_stack_remote_state",
 			crossStackRemoteStateSQL,
@@ -178,6 +187,9 @@ func (s CrossStackStore) LoadCrossStackEvidence(
 		)
 		if err != nil {
 			return tfstatecloud.CrossStackEvidence{}, fmt.Errorf("load cross-stack terraform_remote_state rows: %w", err)
+		}
+		if remoteTruncated {
+			evidence.Truncated = true
 		}
 		evidence.RemoteStateReads = parseRemoteStateReads(remoteRows)
 	}
@@ -299,16 +311,39 @@ func queryKeysetPages[T any](
 		if remaining <= 0 {
 			break
 		}
-		pageLimit := limit
-		if pageLimit > remaining {
-			pageLimit = remaining
+		// Request remaining+1 on the final boundary page so an exact-maxRows
+		// result reports truncated=false and truncation only fires when at
+		// least one extra row beyond maxRows actually exists.
+		isFinalBoundary := limit >= remaining
+		requestLimit := limit
+		if isFinalBoundary {
+			requestLimit = remaining + 1
 		}
-		page, err := fetchPage(db.WithQuerySummary(ctx, querySummary), pageLimit, cursorScope, cursorFact)
+		page, err := fetchPage(db.WithQuerySummary(ctx, querySummary), requestLimit, cursorScope, cursorFact)
 		if err != nil {
 			return nil, false, err
 		}
+		if isFinalBoundary {
+			if len(page) > remaining {
+				page = page[:remaining]
+				all = append(all, page...)
+				lastScope, lastFact := cursorFor(all[len(all)-1])
+				logger.WarnContext(ctx, "tfstate cross-stack lookup reached max_rows safety ceiling",
+					slog.String("query_summary", querySummary),
+					slog.Int("max_rows", maxRows),
+					slog.String("last_scope_id", lastScope),
+					slog.String("last_fact_id", lastFact),
+				)
+				if span := trace.SpanFromContext(ctx); span.IsRecording() {
+					span.SetAttributes(attribute.Bool("tfstate_cross_stack_truncated", true))
+				}
+				return all, true, nil
+			}
+			all = append(all, page...)
+			return all, false, nil
+		}
 		all = append(all, page...)
-		if len(page) < pageLimit {
+		if len(page) < requestLimit {
 			return all, false, nil
 		}
 		nextScope, nextFact := cursorFor(page[len(page)-1])
@@ -317,32 +352,8 @@ func queryKeysetPages[T any](
 		}
 		cursorScope = nextScope
 		cursorFact = nextFact
-		if len(all) >= maxRows {
-			logger.WarnContext(ctx, "tfstate cross-stack lookup reached max_rows safety ceiling",
-				slog.String("query_summary", querySummary),
-				slog.Int("max_rows", maxRows),
-				slog.String("last_scope_id", cursorScope),
-				slog.String("last_fact_id", cursorFact),
-			)
-			if span := trace.SpanFromContext(ctx); span.IsRecording() {
-				span.SetAttributes(attribute.Bool("tfstate_cross_stack_truncated", true))
-			}
-			return all, true, nil
-		}
 	}
 	return all, false, nil
-}
-
-func (s CrossStackStore) queryPaginatedStateRows(
-	ctx context.Context,
-	querySummary string,
-	sqlText string,
-	limit int,
-	maxRows int,
-	buildArgs func(pageLimit int, cursorScope, cursorFact string) []any,
-) ([]rawStateFactRow, error) {
-	rows, _, err := s.queryPaginatedStateRowsWithTruncated(ctx, querySummary, sqlText, limit, maxRows, buildArgs)
-	return rows, err
 }
 
 func (s CrossStackStore) queryPaginatedStateRowsWithTruncated(

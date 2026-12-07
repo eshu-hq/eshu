@@ -6,6 +6,7 @@ package tfstate
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"slices"
 	"strings"
@@ -485,36 +486,73 @@ func TestPostgresCrossStackLookupKeysetPaginationAcrossScopes(t *testing.T) {
 		t.Fatalf("3rd match scope = %q, want state_snapshot:s3:scope-b", evidence.DataCloudMatches[2].StateScopeID)
 	}
 
-	// Verify MaxRows caps bounded pagination cleanly across pages without error.
-	dbCapped := &fakeExecQueryer{
+	// Verify MaxRows lookahead: exact MaxRows=3 requests limit=2 (remaining+1),
+	// receives 1 row, and returns Truncated=false; MaxRows+1 (4 rows) returns 2 rows
+	// on page 2, trims to 3, and returns Truncated=true.
+	dbExact := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{
 			// Page 1 returns 2 rows (limit=2)
 			{rows: [][]any{
 				{"f-1", "state_snapshot:s3:scope-a", "gen-a", "lin-a", fixtureCrossStackStatePayloadMap(map[string]any{"mode": "data", "type": "aws_lb_target_group", "address": "data.aws_lb_target_group.a", "attributes": map[string]any{"arn": arn}})},
 				{"f-2", "state_snapshot:s3:scope-a", "gen-a", "lin-a", fixtureCrossStackStatePayloadMap(map[string]any{"mode": "data", "type": "aws_lb_target_group", "address": "data.aws_lb_target_group.b", "attributes": map[string]any{"arn": arn}})},
 			}},
-			// Page 2 requested with pageLimit=1 (remaining=3-2=1) -> stops at MaxRows=3!
+			// Page 2 requested with pageLimit=2 (remaining+1 = 1+1 = 2); returns 1 row -> exact MaxRows=3, NOT truncated!
 			{rows: [][]any{
 				{"f-3", "state_snapshot:s3:scope-b", "gen-b", "lin-b", fixtureCrossStackStatePayloadMap(map[string]any{"mode": "data", "type": "aws_lb_target_group", "address": "data.aws_lb_target_group.c", "attributes": map[string]any{"arn": arn}})},
 			}},
 			{rows: nil}, // remote state rows
 		},
 	}
-	cappedStore := NewCrossStackStore(dbCapped)
-	cappedStore.Limit = 2
-	cappedStore.MaxRows = 3
-	cappedStore.BackendResolver = nil
-	cappedEv, err := cappedStore.LoadCrossStackEvidence(context.Background(), tfstatecloud.CrossStackQuery{
+	exactStore := NewCrossStackStore(dbExact)
+	exactStore.Limit = 2
+	exactStore.MaxRows = 3
+	exactStore.BackendResolver = nil
+	exactEv, err := exactStore.LoadCrossStackEvidence(context.Background(), tfstatecloud.CrossStackQuery{
 		CloudARNs: []string{arn},
 	})
 	if err != nil {
-		t.Fatalf("LoadCrossStackEvidence(MaxRows=3) error = %v", err)
+		t.Fatalf("LoadCrossStackEvidence(exact MaxRows=3) error = %v", err)
 	}
-	if len(cappedEv.DataCloudMatches) != 3 {
-		t.Fatalf("capped len(DataCloudMatches) = %d, want 3", len(cappedEv.DataCloudMatches))
+	if len(exactEv.DataCloudMatches) != 3 {
+		t.Fatalf("exact len(DataCloudMatches) = %d, want 3", len(exactEv.DataCloudMatches))
 	}
-	if got := dbCapped.queries[1].args[1]; got != 1 {
-		t.Fatalf("second pageLimit = %v, want 1 (MaxRows=3 minus 2 loaded)", got)
+	if exactEv.Truncated {
+		t.Fatalf("exactEv.Truncated = true at exact MaxRows=3, want false")
+	}
+	if got := dbExact.queries[1].args[1]; got != 2 {
+		t.Fatalf("second pageLimit = %v, want 2 (remaining=1 plus 1 lookahead)", got)
+	}
+
+	// Over-limit (MaxRows+1 = 4 rows): page 2 returns 2 rows for lookahead 2 -> trims to 3 and sets Truncated=true.
+	dbOver := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{
+				{"f-1", "state_snapshot:s3:scope-a", "gen-a", "lin-a", fixtureCrossStackStatePayloadMap(map[string]any{"mode": "data", "type": "aws_lb_target_group", "address": "data.aws_lb_target_group.a", "attributes": map[string]any{"arn": arn}})},
+				{"f-2", "state_snapshot:s3:scope-a", "gen-a", "lin-a", fixtureCrossStackStatePayloadMap(map[string]any{"mode": "data", "type": "aws_lb_target_group", "address": "data.aws_lb_target_group.b", "attributes": map[string]any{"arn": arn}})},
+			}},
+			{rows: [][]any{
+				{"f-3", "state_snapshot:s3:scope-b", "gen-b", "lin-b", fixtureCrossStackStatePayloadMap(map[string]any{"mode": "data", "type": "aws_lb_target_group", "address": "data.aws_lb_target_group.c", "attributes": map[string]any{"arn": arn}})},
+				{"f-4", "state_snapshot:s3:scope-b", "gen-b", "lin-b", fixtureCrossStackStatePayloadMap(map[string]any{"mode": "data", "type": "aws_lb_target_group", "address": "data.aws_lb_target_group.d", "attributes": map[string]any{"arn": arn}})},
+			}},
+			{rows: nil}, // remote state rows
+		},
+	}
+	overStore := NewCrossStackStore(dbOver)
+	overStore.Limit = 2
+	overStore.MaxRows = 3
+	overStore.BackendResolver = nil
+	overStore.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	overEv, err := overStore.LoadCrossStackEvidence(context.Background(), tfstatecloud.CrossStackQuery{
+		CloudARNs: []string{arn},
+	})
+	if err != nil {
+		t.Fatalf("LoadCrossStackEvidence(over MaxRows=3) error = %v", err)
+	}
+	if len(overEv.DataCloudMatches) != 3 {
+		t.Fatalf("over len(DataCloudMatches) = %d, want 3 (trimmed from 4)", len(overEv.DataCloudMatches))
+	}
+	if !overEv.Truncated {
+		t.Fatalf("overEv.Truncated = false when MaxRows+1 rows exist, want true")
 	}
 }
 
@@ -688,8 +726,40 @@ func TestPostgresCrossStackLookupTagObservationsFilteredPaginatedAndTruncated(t 
 		t.Fatalf("obs query 2 limit/cursor args = %v, want [2 %s f-obs-2]", obsQ2.args[3:], scopeA)
 	}
 
-	// Case 2: MaxRows truncation sets span attribute, logs WARN, and increments
+	// Case 2: Exact MaxRows=3 tag observations does NOT truncate; MaxRows+1 (4 rows)
+	// sets Truncated=true, span attribute, logs WARN, trims to MaxRows=3, and increments
 	// eshu_dp_tfstate_tag_correlations_total{outcome="truncated"}.
+	exactObsDB := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{{"f-res-1", scopeA, genA, "lin-a", resA}}},
+			{rows: [][]any{
+				{"f-obs-1", scopeA, genA, fixtureCrossStackStatePayloadMap(map[string]any{"resource_address": "aws_s3_bucket.alpha", "tag_key": "TerraformStack", "tag_value": "payments"})},
+				{"f-obs-2", scopeA, genA, fixtureCrossStackStatePayloadMap(map[string]any{"resource_address": "aws_s3_bucket.alpha", "tag_key": "Service", "tag_value": "api"})},
+			}},
+			{rows: [][]any{
+				{"f-obs-3", scopeA, genA, fixtureCrossStackStatePayloadMap(map[string]any{"resource_address": "aws_s3_bucket.alpha", "tag_key": "Environment", "tag_value": "prod"})},
+			}},
+			{rows: nil},
+		},
+	}
+	exactObsStore := NewCrossStackStore(exactObsDB)
+	exactObsStore.Limit = 2
+	exactObsStore.MaxRows = 3
+	exactObsStore.BackendResolver = nil
+	exactObsEv, err := exactObsStore.LoadCrossStackEvidence(context.Background(), tfstatecloud.CrossStackQuery{
+		TagSearchEnabled:       true,
+		CandidateResourceTypes: []string{"aws_s3_bucket"},
+	})
+	if err != nil {
+		t.Fatalf("LoadCrossStackEvidence(exact obs) error = %v", err)
+	}
+	if exactObsEv.Truncated {
+		t.Fatalf("exactObsEv.Truncated = true at exact MaxRows=3, want false")
+	}
+	if len(exactObsEv.TagStateCandidates) != 1 || len(exactObsEv.TagStateCandidates[0].RawTags) != 3 {
+		t.Fatalf("exact obs tags = %+v, want 3 tags loaded without truncation", exactObsEv.TagStateCandidates)
+	}
+
 	metricReader := sdkmetric.NewManualReader()
 	instruments := sensorInstruments(t, metricReader)
 	spanRecorder := tracetest.NewSpanRecorder()
@@ -706,9 +776,10 @@ func TestPostgresCrossStackLookupTagObservationsFilteredPaginatedAndTruncated(t 
 				{"f-obs-1", scopeA, genA, fixtureCrossStackStatePayloadMap(map[string]any{"resource_address": "aws_s3_bucket.alpha", "tag_key": "TerraformStack", "tag_value": "payments"})},
 				{"f-obs-2", scopeA, genA, fixtureCrossStackStatePayloadMap(map[string]any{"resource_address": "aws_s3_bucket.alpha", "tag_key": "Service", "tag_value": "api"})},
 			}},
-			// Obs page 2 requested with pageLimit=1 (MaxRows=3 - 2) -> triggers truncation!
+			// Obs page 2 requested with pageLimit=2 (remaining+1 = 1+1) returns 2 rows (MaxRows+1) -> trims to 1 & truncates!
 			{rows: [][]any{
 				{"f-obs-3", scopeA, genA, fixtureCrossStackStatePayloadMap(map[string]any{"resource_address": "aws_s3_bucket.alpha", "tag_key": "Environment", "tag_value": "prod"})},
+				{"f-obs-4", scopeA, genA, fixtureCrossStackStatePayloadMap(map[string]any{"resource_address": "aws_s3_bucket.alpha", "tag_key": "Owner", "tag_value": "platform"})},
 			}},
 			{rows: nil}, // remote state rows
 		},
@@ -730,11 +801,14 @@ func TestPostgresCrossStackLookupTagObservationsFilteredPaginatedAndTruncated(t 
 	if err != nil {
 		t.Fatalf("LoadCrossStackEvidence(truncated obs) error = %v", err)
 	}
+	if !truncEv.Truncated {
+		t.Fatalf("truncEv.Truncated = false when MaxRows+1 obs exist, want true")
+	}
 	if len(truncEv.TagStateCandidates) != 1 || len(truncEv.TagStateCandidates[0].RawTags) != 3 {
 		t.Fatalf("truncated candidate tags = %+v, want 3 tags loaded up to MaxRows=3", truncEv.TagStateCandidates)
 	}
-	if got := truncDB.queries[2].args[3]; got != 1 {
-		t.Fatalf("truncated page 2 limit = %v, want 1 (MaxRows=3 minus 2 loaded)", got)
+	if got := truncDB.queries[2].args[3]; got != 2 {
+		t.Fatalf("truncated page 2 limit = %v, want 2 (remaining=1 plus 1 lookahead)", got)
 	}
 
 	// Assert span attribute tfstate_cross_stack_truncated=true.
@@ -795,5 +869,97 @@ func TestPostgresCrossStackLookupTagObservationsFilteredPaginatedAndTruncated(t 
 	}
 	if truncatedCount != 1 {
 		t.Fatalf("eshu_dp_tfstate_tag_correlations_total{outcome=truncated} = %d, want 1", truncatedCount)
+	}
+}
+
+func TestPostgresCrossStackLookupPropagatesTruncationAcrossAllPaths(t *testing.T) {
+	t.Parallel()
+
+	anchorRow := func(id string) []any {
+		return []any{id, "state_snapshot:s3:a", "gen-a", "lin-a", fixtureCrossStackStatePayloadMap(map[string]any{
+			"mode":    "managed",
+			"type":    "aws_autoscaling_group",
+			"name":    id,
+			"module":  "module.app",
+			"address": "module.app.aws_autoscaling_group." + id,
+			"attributes": map[string]any{
+				"id": id,
+			},
+		})}
+	}
+	tagResRow := func(id string) []any {
+		return []any{id, "state_snapshot:s3:a", "gen-a", "lin-a", fixtureCrossStackStatePayloadMap(map[string]any{
+			"mode":    "managed",
+			"type":    "aws_s3_bucket",
+			"name":    id,
+			"address": "aws_s3_bucket." + id,
+			"attributes": map[string]any{
+				"tags": map[string]any{"TerraformStack": "payments"},
+			},
+		})}
+	}
+	remoteRow := func(id string) []any {
+		return []any{id, "state_snapshot:s3:a", "gen-a", "lin-a", fixtureCrossStackStatePayloadMap(map[string]any{
+			"mode":    "data",
+			"type":    "terraform_remote_state",
+			"name":    id,
+			"address": "data.terraform_remote_state." + id,
+			"attributes": map[string]any{
+				"backend": "s3",
+				"config":  map[string]any{"bucket": "b", "key": "k/" + id},
+			},
+		})}
+	}
+
+	cases := []struct {
+		name      string
+		query     tfstatecloud.CrossStackQuery
+		responses []queueFakeRows
+	}{
+		{
+			name:  "id_and_anchor_probe",
+			query: tfstatecloud.CrossStackQuery{CloudResourceIDs: []string{"id-1"}},
+			responses: []queueFakeRows{
+				{rows: [][]any{anchorRow("f-1"), anchorRow("f-2")}},
+				{rows: nil}, // remote state
+			},
+		},
+		{
+			name:  "tag_resources",
+			query: tfstatecloud.CrossStackQuery{TagSearchEnabled: true, CandidateResourceTypes: []string{"aws_s3_bucket"}},
+			responses: []queueFakeRows{
+				{rows: [][]any{tagResRow("f-1"), tagResRow("f-2")}},
+				{rows: nil}, // tag obs
+				{rows: nil}, // remote state
+			},
+		},
+		{
+			name:  "remote_state",
+			query: tfstatecloud.CrossStackQuery{TouchedStateScopeIDs: []string{"state_snapshot:s3:a"}},
+			responses: []queueFakeRows{
+				{rows: [][]any{remoteRow("f-1"), remoteRow("f-2")}},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			db := &fakeExecQueryer{queryResponses: tc.responses}
+			store := NewCrossStackStore(db)
+			store.Limit = 2
+			store.MaxRows = 1
+			store.BackendResolver = nil
+			store.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+
+			ev, err := store.LoadCrossStackEvidence(context.Background(), tc.query)
+			if err != nil {
+				t.Fatalf("LoadCrossStackEvidence(%s) error = %v", tc.name, err)
+			}
+			if !ev.Truncated {
+				t.Fatalf("%s: ev.Truncated = false, want true when MaxRows=1 and 2 rows exist", tc.name)
+			}
+		})
 	}
 }

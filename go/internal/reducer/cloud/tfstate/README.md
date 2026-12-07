@@ -26,6 +26,7 @@ Emits `eshu_dp_tfstate_cloud_edges_total{outcome}` (`materialized`, `unmanaged`,
 - **Exact-only & scoped 1:1 promotion**: zero `APPLIED_AS` edges are emitted when more than one active state scope or address claims the same ARN. Phase 2 ARN module touches enforce the same unique-ARN guard, managed physical-anchor module touches require 1:1 uniqueness on both state and cloud sides, and canonical tag correlation (`TAG_CORRELATED_WITH`) enforces per-cloud-intent-scope (`intent.ScopeID`) 1:1 bipartite uniqueness against active Terraform state scopes (state collisions within a cloud batch fail closed).
 - **No fabricated endpoints**: Cypher uses `MATCH (source:TerraformStateResource {uid}) MATCH (target:CloudResource {uid}) MERGE (source)-[rel:APPLIED_AS]->(target)`.
 - **Existence-checked writes and counts**: before retracting/writing or emitting metrics, `Handler` queries `StateNodeExistence` for every distinct `source_uid` and reclassifies absent cross-scope `:TerraformStateResource` nodes as `skipped` (`source_not_materialized`), excluding them from `WriteAppliedAsEdges`, `CanonicalWrites`, and `outcome="materialized"`.
+- **Truncation-safe Phase 2 retraction**: when `CrossStackEvidence.Truncated` is true (any paginated lookup hit `MaxRows`), Phase 2 logs WARN and skips retracting previously materialized Phase 2 edges while still merging the bounded prefix.
 
 ## Verification
 

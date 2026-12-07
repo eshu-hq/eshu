@@ -5,7 +5,9 @@ package tfstate
 
 import (
 	"context"
+	"log/slog"
 	"slices"
+	"sync"
 	"testing"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -674,6 +676,119 @@ func TestPhase2EvidenceSummaryAndUnresolvedModuleMetric(t *testing.T) {
 	}
 	if got := crossStackCounterSum(t, reader, "eshu_dp_tfstate_cross_stack_edges_total", map[string]string{"edge_type": "APPLIED_FROM_MODULE", "outcome": "unresolved"}); got != 1 {
 		t.Fatalf("APPLIED_FROM_MODULE unresolved counter = %d, want 1", got)
+	}
+}
+
+type recordingCrossStackLogHandler struct {
+	mu      sync.Mutex
+	records []slog.Record
+}
+
+func (h *recordingCrossStackLogHandler) Enabled(_ context.Context, _ slog.Level) bool {
+	return true
+}
+
+func (h *recordingCrossStackLogHandler) Handle(_ context.Context, r slog.Record) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.records = append(h.records, r.Clone())
+	return nil
+}
+
+func (h *recordingCrossStackLogHandler) WithAttrs(_ []slog.Attr) slog.Handler { return h }
+func (h *recordingCrossStackLogHandler) WithGroup(_ string) slog.Handler      { return h }
+
+func TestCrossStackTruncatedEvidenceSkipsPhase2RetractWhileWritingBoundedPrefix(t *testing.T) {
+	// Mutates global slog default briefly; do not run t.Parallel().
+	const (
+		accountID  = "111122223333"
+		region     = "us-east-1"
+		awsScope   = "aws:111122223333:us-east-1"
+		genID      = "gen-aws-trunc"
+		stateScope = "state_snapshot:s3:trunc-hash"
+		lineage    = "lin-trunc"
+		tgARN      = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/trunc/1"
+	)
+
+	intent := contract.Intent{
+		Domain:       contract.DomainTerraformStateCloudMaterialization,
+		ScopeID:      awsScope,
+		GenerationID: genID,
+		EntityKeys:   []string{"aws_resource_materialization:" + awsScope},
+	}
+	tgFact := awsResourceFactWithTags("f-tg", accountID, region, "aws_lb_target_group", "tg-1", tgARN, "tg-1", nil, []string{tgARN})
+
+	baseEvidence := CrossStackEvidence{
+		DataCloudMatches: []DataCloudStateMatch{{
+			StateScopeID:     stateScope,
+			Lineage:          lineage,
+			Address:          "data.aws_lb_target_group.shared",
+			DataSourceType:   "aws_lb_target_group",
+			StateResourceUID: "tsr-data-trunc",
+			ARN:              tgARN,
+		}},
+	}
+
+	// 1. Truncated evidence skips Phase 2 retract while still writing bounded prefix and logging WARN.
+	truncLog := &recordingCrossStackLogHandler{}
+	prevLogger := slog.Default()
+	slog.SetDefault(slog.New(truncLog))
+	defer slog.SetDefault(prevLogger)
+
+	truncEv := baseEvidence
+	truncEv.Truncated = true
+	phase1Trunc := &recordingEdgeWriter{}
+	phase2Trunc := &recordingCrossStackWriter{}
+
+	hTrunc := Handler{
+		FactLoader:           &stubFactLoader{envelopes: []facts.Envelope{tgFact}},
+		StateARNLookup:       &stubARNMatchLookup{},
+		EdgeWriter:           phase1Trunc,
+		CrossStackEdgeWriter: phase2Trunc,
+		CrossStackLookup:     &stubCrossStackLookup{evidence: truncEv},
+		ReadinessLookup:      readyLookupFor(intent),
+		PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return true, nil },
+	}
+	resTrunc, err := hTrunc.Handle(context.Background(), intent)
+	if err != nil {
+		t.Fatalf("Handle(truncated) error = %v", err)
+	}
+	if len(phase2Trunc.retractCalls) != 0 {
+		t.Fatalf("truncated Phase 2 retractCalls = %+v, want 0 (must skip retract when evidence is truncated)", phase2Trunc.retractCalls)
+	}
+	if len(phase2Trunc.cloudWrites) != 1 || resTrunc.CanonicalWrites != 1 {
+		t.Fatalf("truncated Phase 2 writes = %d, CanonicalWrites = %d; want 1 bounded prefix write", len(phase2Trunc.cloudWrites), resTrunc.CanonicalWrites)
+	}
+	if len(phase1Trunc.retracts) != 1 {
+		t.Fatalf("Phase 1 retracts = %d, want 1 (Phase 1 APPLIED_AS still retracts normally)", len(phase1Trunc.retracts))
+	}
+	foundTruncWarn := false
+	for _, rec := range truncLog.records {
+		if rec.Level == slog.LevelWarn && containsSubstring(rec.Message, "truncated") {
+			foundTruncWarn = true
+			break
+		}
+	}
+	if !foundTruncWarn {
+		t.Fatalf("expected WARN log mentioning truncated Phase 2 retract skip, got %d records", len(truncLog.records))
+	}
+
+	// 2. Non-truncated evidence retracts all 4 Phase 2 edge families normally.
+	phase2Full := &recordingCrossStackWriter{}
+	hFull := Handler{
+		FactLoader:           &stubFactLoader{envelopes: []facts.Envelope{tgFact}},
+		StateARNLookup:       &stubARNMatchLookup{},
+		EdgeWriter:           &recordingEdgeWriter{},
+		CrossStackEdgeWriter: phase2Full,
+		CrossStackLookup:     &stubCrossStackLookup{evidence: baseEvidence},
+		ReadinessLookup:      readyLookupFor(intent),
+		PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return true, nil },
+	}
+	if _, err := hFull.Handle(context.Background(), intent); err != nil {
+		t.Fatalf("Handle(non-truncated) error = %v", err)
+	}
+	if len(phase2Full.retractCalls) != 4 {
+		t.Fatalf("non-truncated Phase 2 retractCalls = %d, want 4", len(phase2Full.retractCalls))
 	}
 }
 

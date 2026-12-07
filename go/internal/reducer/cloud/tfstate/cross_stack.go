@@ -6,6 +6,7 @@ package tfstate
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 
@@ -18,6 +19,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/tags"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
 const (
@@ -118,6 +120,9 @@ type CrossStackEvidence struct {
 	ExternalModulesByStateScope map[string]map[string]ExternalModuleCallMeta
 	RemoteStateReads            []RemoteStateReadEvidence
 	TagStateCandidates          []TagStateCandidateEvidence
+	// Truncated is true whenever any paginated lookup inside
+	// LoadCrossStackEvidence exceeded its MaxRows safety ceiling.
+	Truncated bool
 }
 
 // CrossStackLookup reads Phase 2 cross-stack and tag evidence from Postgres.
@@ -233,6 +238,17 @@ func (h Handler) runCrossStackPhase2(
 		remoteRows, skippedRemotes = filterRowsByEndpointKey(remoteRows, "target_uid", existingBackends, skippedRemotes)
 	}
 
+	if evidence.Truncated {
+		if !skipRetract {
+			slog.WarnContext(ctx, "skipping tfstate phase2 retract because cross-stack evidence lookup truncated",
+				log.ScopeID(intent.ScopeID),
+				log.GenerationID(intent.GenerationID),
+				log.Domain(string(intent.Domain)),
+			)
+		}
+		skipRetract = true
+	}
+
 	if !skipRetract {
 		scopeIDs := []string{intent.ScopeID}
 		if err := h.CrossStackEdgeWriter.RetractAppliedFromModuleEdges(ctx, scopeIDs, intent.GenerationID, EvidenceSourceCrossStack); err != nil {
@@ -294,6 +310,7 @@ func (h Handler) runCrossStackPhase2(
 			attribute.Int("tfstate_cross_stack_data_read_edges", len(readsCloudRows)),
 			attribute.Int("tfstate_tag_correlated_edges", len(tagRows)),
 			attribute.Int64("tfstate_tag_ambiguous_refused", tagAmbigRefused),
+			attribute.Bool("tfstate_cross_stack_truncated", evidence.Truncated),
 		)
 	}
 

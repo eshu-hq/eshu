@@ -937,18 +937,45 @@ FROM generate_series(1, 4000) AS i
 	}
 
 	store.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	store.Limit = defaultCrossStackLookupLimit
+	store.MaxRows = defaultCrossStackMaxRows
+	walkSamples := make([]float64, 0, 16)
+	var lastEvidence tfstatecloud.CrossStackEvidence
 	b.ResetTimer()
 	for b.Loop() {
-		store.Limit = pageLimit
-		store.MaxRows = pageLimit
-		if _, err := store.LoadCrossStackEvidence(ctx, tfstatecloud.CrossStackQuery{
+		iterStart := time.Now()
+		ev, err := store.LoadCrossStackEvidence(ctx, tfstatecloud.CrossStackQuery{
 			CloudARNs:              []string{hotARN},
 			CloudResourceIDs:       []string{"asg-hot-bench"},
 			PhysicalAnchorHashes:   []string{hotAnchor},
 			TagSearchEnabled:       true,
 			CandidateResourceTypes: []string{"aws_s3_bucket"},
-		}); err != nil {
+		})
+		if err != nil {
 			b.Fatalf("LoadCrossStackEvidence() scaled bench error = %v", err)
 		}
+		walkSamples = append(walkSamples, float64(time.Since(iterStart).Nanoseconds())/1e6)
+		lastEvidence = ev
+	}
+	b.StopTimer()
+	if len(walkSamples) > 0 {
+		sort.Float64s(walkSamples)
+		p50 := walkSamples[len(walkSamples)/2]
+		p95Idx := (len(walkSamples)*95 + 99) / 100
+		if p95Idx >= len(walkSamples) {
+			p95Idx = len(walkSamples) - 1
+		}
+		b.Logf(
+			"FULL_WALK_PROD_CEILING limit=%d max_rows=%d samples=%d p50_ms=%.3f p95_ms=%.3f data_matches=%d anchor_matches=%d tag_candidates=%d truncated=%t",
+			store.Limit,
+			store.MaxRows,
+			len(walkSamples),
+			p50,
+			walkSamples[p95Idx],
+			len(lastEvidence.DataCloudMatches),
+			len(lastEvidence.ManagedAnchorMatches),
+			len(lastEvidence.TagStateCandidates),
+			lastEvidence.Truncated,
+		)
 	}
 }
