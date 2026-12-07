@@ -111,3 +111,39 @@ func cloudInventoryQuery(args map[string]any) map[string]string {
 	}
 	return query
 }
+
+// cloudDNSRecordsRoute maps the multi-cloud DNS record readback tool to
+// GET /api/v0/cloud/dns-records.
+func cloudDNSRecordsRoute(toolName string, args map[string]any) (*routecontract.Request, bool) {
+	if toolName != "list_dns_records" {
+		return nil, false
+	}
+	return &routecontract.Request{
+		Method: "GET",
+		Path:   "/api/v0/cloud/dns-records",
+		Query:  cloudDNSRecordsQuery(args),
+	}, true
+}
+
+func cloudDNSRecordsQuery(args map[string]any) map[string]string {
+	query := map[string]string{}
+	for _, key := range []string{
+		"provider",
+		"account_id",
+		"hosted_zone_id",
+		"hosted_zone_name",
+		"record_name",
+		"record_type",
+		"target",
+		"owning_repo_id",
+		"cursor",
+	} {
+		if value := str(args, key); value != "" {
+			query[key] = value
+		}
+	}
+	if limit := intOr(args, "limit", 50); limit > 0 {
+		query["limit"] = strconv.Itoa(limit)
+	}
+	return query
+}

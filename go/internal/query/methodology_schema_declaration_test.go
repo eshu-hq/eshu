@@ -33,11 +33,12 @@ import (
 // the declaration goes inert, and the pin behaves as before. Any other PR
 // leaves the zero value alone.
 var methodologyCommittedSchemaDeclaration = methodologyRewriteDeclaration{
-	Issue:  12221,
-	Reason: "Adds the workload_instance_evidence_source secondary index so provenance retract-candidate lookup executes as an indexed seek instead of a WorkloadInstance label scan; the base tree cannot apply that index, so the paired Base/Candidate sides in this run both measure candidate schema.",
+	Issue:  12224,
+	Reason: "Adds the DNSRecord uid uniqueness constraint and dns_record_scope_id secondary index for DomainDNSRecordMaterialization so DNSRecord upserts and scoped delta retracts execute as indexed seeks; the base tree cannot apply those schema statements, so the paired Base/Candidate sides in this run both measure candidate schema.",
 	Paths: []string{
 		"go/internal/graph/schema_application.go",
 		"go/internal/graph/schema_predecessors.go",
+		"go/internal/graph/schema_tables.go",
 		"go/internal/graph/schema_tables_indexes.go",
 	},
 }

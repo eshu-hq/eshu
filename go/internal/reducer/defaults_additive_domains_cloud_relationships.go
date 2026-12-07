@@ -5,6 +5,7 @@ package reducer
 
 import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/ec2instance"
 	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
@@ -67,6 +68,7 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 		}
 		definitions = append(definitions, tfstateCloud)
 	}
+	definitions = appendCloudDNSMaterializationDomain(definitions, handlers)
 	if handlers.FactLoader != nil && handlers.WorkloadCloudRelationshipEdgeWriter != nil {
 		workloadCloud := workloadCloudRelationshipMaterializationDomainDefinition()
 		workloadCloud.Handler = WorkloadCloudRelationshipMaterializationHandler{
@@ -163,4 +165,21 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 		definitions = append(definitions, ec2Identity)
 	}
 	return definitions
+}
+
+func appendCloudDNSMaterializationDomain(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
+	if handlers.FactLoader == nil || handlers.DNSRecordStore == nil {
+		return definitions
+	}
+	dnsDef := dnscloud.MaterializationDomainDefinition()
+	dnsDef.Handler = dnscloud.Handler{
+		FactLoader:           handlers.FactLoader,
+		Store:                handlers.DNSRecordStore,
+		GraphWriter:          handlers.DNSRecordGraphWriter,
+		ReadinessLookup:      handlers.ReadinessLookup,
+		PriorGenerationCheck: handlers.PriorGenerationCheck,
+		Tracer:               handlers.Tracer,
+		Instruments:          handlers.Instruments,
+	}
+	return append(definitions, dnsDef)
 }

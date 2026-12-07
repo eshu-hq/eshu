@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
@@ -157,6 +158,7 @@ var nonCountingReducerRetryFailureClasses = []string{
 	// the seventeen on its first run, after a hand sweep had already missed
 	// them.
 	awscloud.AWSCloudImageNodesNotReadyFailureClass,
+	dnscloud.DNSRecordNodesNotReadyFailureClass,
 	tfstatecloud.TerraformStateCloudNodesNotReadyFailureClass,
 	reducer.AWSRelationshipNodesNotReadyFailureClass,
 	reducer.AzureRelationshipNodesNotReadyFailureClass,

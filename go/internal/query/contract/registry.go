@@ -5,6 +5,7 @@ package contract
 
 import (
 	"github.com/eshu-hq/eshu/go/internal/query/ask"
+	queryclouddns "github.com/eshu-hq/eshu/go/internal/query/cloud/dns"
 	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/metrics"
 	"github.com/eshu-hq/eshu/go/internal/query/observability/coverage"
@@ -78,6 +79,7 @@ const (
 	cicdRunCorrelationAggregateCapability        = "ci_cd.run_correlations.aggregate"
 	cicdRunCorrelationsCapability                = "ci_cd.run_correlations.list"
 	cloudInventoryReadbackCapability             = "cloud_inventory.readback.list"
+	cloudDNSRecordsCapability                    = queryclouddns.Capability
 	cloudRuntimeDriftReadbackCapability          = "cloud_runtime_drift.readback.list"
 	ssmHostInventoryReadbackCapability           = "ssm_host_inventory.readback.list"
 	collectorExtractionReadinessFamilyCapability = "collector_extraction_readiness.family"

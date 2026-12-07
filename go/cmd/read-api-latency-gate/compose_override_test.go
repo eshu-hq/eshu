@@ -20,7 +20,7 @@ import (
 // go/internal/runtime/deploy_checkout_test.go: every helper fails closed on
 // any other commit, so a skew between the pins surfaces as a test failure,
 // not a silent drift.
-const expectedDeployCheckoutCommit = "e80d8fe30b56d4dbffa9ee61ffb52844b0393e3a"
+const expectedDeployCheckoutCommit = "2eac18c4a48576252d808af139090e06859d27de"
 
 // deployCheckoutForContract resolves the eshu-deploy checkout the override
 // test reads compose files from. It fails closed: an absent

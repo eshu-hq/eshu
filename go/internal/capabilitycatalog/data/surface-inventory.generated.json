@@ -178,6 +178,11 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/cloud/dns-records",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/cloud/inventory",
       "readiness": "implemented"
     },
@@ -3459,6 +3464,11 @@
     },
     {
       "category": "mcp_tool",
+      "name": "list_dns_records",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
       "name": "list_documentation_facts",
       "readiness": "implemented"
     },
@@ -3845,6 +3855,11 @@
     {
       "category": "reducer_domain",
       "name": "deployment_mapping",
+      "readiness": "implemented"
+    },
+    {
+      "category": "reducer_domain",
+      "name": "dns_record_materialization",
       "readiness": "implemented"
     },
     {

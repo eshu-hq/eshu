@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/admin"
 	"github.com/eshu-hq/eshu/go/internal/query/capability"
 	"github.com/eshu-hq/eshu/go/internal/query/cicd"
+	queryclouddns "github.com/eshu-hq/eshu/go/internal/query/cloud/dns"
 	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
 	"github.com/eshu-hq/eshu/go/internal/query/entity/content/fallback"
 	"github.com/eshu-hq/eshu/go/internal/query/iac"
@@ -316,6 +317,10 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 	}
 	router.CloudInventory = &CloudInventoryHandler{
 		Content: contentReader,
+		Profile: profile,
+	}
+	router.CloudDNS = &queryclouddns.Handler{
+		Store:   queryclouddns.NewPostgresReader(reader),
 		Profile: profile,
 	}
 	router.SSMHostInventory = &SSMHostInventoryHandler{

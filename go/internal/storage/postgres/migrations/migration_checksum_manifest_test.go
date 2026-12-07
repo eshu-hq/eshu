@@ -736,6 +736,8 @@ var migrationShippedChecksums = map[string]string{
 	// #12223: concurrent partial trigram GIN index on graph_node_owner for bounded
 	// cloud resource `q` search.
 	"447_cloud_resource_owner_search_trgm_idx.sql": "a1be8699028dbaf0771222733c39cf5066366aa27e107281d9a8a446f0fe3a82",
+	// #12224: multi-cloud DNS records current-generation read model.
+	"448_dns_records_current.sql": "2bc56d7f9038409e507d9faa5caa1a8cee406b161b74f7e65629f66591b72179",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

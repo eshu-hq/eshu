@@ -13,9 +13,12 @@ families:
         lifecycle_owner: go/internal/facts
         schema_version: 1.0.0
         reducer_domain: aws_cloud_runtime_drift
+        reducer_domain_overrides: {aws_dns_record: dns_record_materialization}
         projection_hook: cloud_asset_resolution
+        projection_hook_overrides: {aws_dns_record: dns_record_materialization}
         admission_hook: facts.ValidateSchemaVersion
         read_surface: "GET /api/v0/cloud/inventory"
+        read_surface_overrides: {aws_dns_record: "GET /api/v0/cloud/dns-records"}
         truth_profile: provider_gated
         provider_key_independent: false
         payload_schema_overrides: {aws_dns_record: sdk/go/factschema/schema/aws_dns_record.v1.schema.json, aws_iam_permission: sdk/go/factschema/schema/aws_iam_permission.v1.schema.json, aws_image_reference: sdk/go/factschema/schema/aws_image_reference.v1.schema.json, aws_relationship: sdk/go/factschema/schema/aws_relationship.v1.schema.json, aws_resource: sdk/go/factschema/schema/aws_resource.v1.schema.json, aws_resource_policy_permission: sdk/go/factschema/schema/aws_resource_policy_permission.v1.schema.json, aws_security_group_rule: sdk/go/factschema/schema/aws_security_group_rule.v1.schema.json, aws_warning: sdk/go/factschema/schema/aws_warning.v1.schema.json}
@@ -37,9 +40,12 @@ families:
         lifecycle_owner: go/internal/facts
         schema_version: 1.0.0
         reducer_domain: azure_resource_materialization
+        reducer_domain_overrides: {azure_dns_record: dns_record_materialization}
         projection_hook: multi_cloud_runtime_drift
+        projection_hook_overrides: {azure_dns_record: dns_record_materialization}
         admission_hook: facts.ValidateSchemaVersion
         read_surface: "GET /api/v0/cloud/inventory"
+        read_surface_overrides: {azure_dns_record: "GET /api/v0/cloud/dns-records"}
         truth_profile: provider_gated
         provider_key_independent: false
         payload_schema_overrides: {azure_cloud_relationship: sdk/go/factschema/schema/azure_cloud_relationship.v1.schema.json, azure_cloud_resource: sdk/go/factschema/schema/azure_cloud_resource.v1.schema.json, azure_collection_warning: sdk/go/factschema/schema/azure_collection_warning.v1.schema.json, azure_dns_record: sdk/go/factschema/schema/azure_dns_record.v1.schema.json, azure_identity_observation: sdk/go/factschema/schema/azure_identity_observation.v1.schema.json, azure_image_reference: sdk/go/factschema/schema/azure_image_reference.v1.schema.json, azure_resource_change: sdk/go/factschema/schema/azure_resource_change.v1.schema.json, azure_tag_observation: sdk/go/factschema/schema/azure_tag_observation.v1.schema.json}
@@ -105,9 +111,12 @@ families:
         schema_version: 1.0.0
         schema_version_overrides: {gcp_cloud_resource: 1.1.0}
         reducer_domain: gcp_resource_materialization
+        reducer_domain_overrides: {gcp_dns_record: dns_record_materialization}
         projection_hook: multi_cloud_runtime_drift
+        projection_hook_overrides: {gcp_dns_record: dns_record_materialization}
         admission_hook: facts.ValidateSchemaVersion
         read_surface: "GET /api/v0/cloud/inventory"
+        read_surface_overrides: {gcp_dns_record: "GET /api/v0/cloud/dns-records"}
         truth_profile: provider_gated
         provider_key_independent: false
         payload_schema_overrides: {gcp_cloud_relationship: sdk/go/factschema/schema/gcp_cloud_relationship.v1.schema.json, gcp_cloud_resource: sdk/go/factschema/schema/gcp_cloud_resource.v1.schema.json, gcp_collection_warning: sdk/go/factschema/schema/gcp_collection_warning.v1.schema.json, gcp_dns_record: sdk/go/factschema/schema/gcp_dns_record.v1.schema.json, gcp_iam_policy_observation: sdk/go/factschema/schema/gcp_iam_policy_observation.v1.schema.json, gcp_image_reference: sdk/go/factschema/schema/gcp_image_reference.v1.schema.json, gcp_tag_observation: sdk/go/factschema/schema/gcp_tag_observation.v1.schema.json}

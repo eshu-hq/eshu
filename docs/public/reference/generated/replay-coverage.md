@@ -4,33 +4,33 @@
 
 Every non-exempt required surface maps to a committed scenario and the named proof gate that must pass. Exempt rows carry the audited reason that a proof class does not apply. The inventory check itself is credential-free and Docker-free; backend-required scenarios run in their named proof gates. This dashboard is generated from the C-1 coverage manifest and the source-of-truth registries (epic [#4172](https://github.com/eshu-hq/eshu/issues/4172)); it is refreshed by the replay-coverage gate so the gap is reviewable in a PR diff.
 
-**Overall: 455/455 surfaces satisfied (100.00%)** — mode: blocking.
+**Overall: 461/461 surfaces satisfied (100.00%)** — mode: blocking.
 
 ## Coverage by axis
 
 | Axis | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | authorization_catalog | 24 | 24 | 100.00% | 0 | 0 | 0 |
-| Capability claims | 161 | 161 | 100.00% | 0 | 0 | 0 |
+| Capability claims | 162 | 162 | 100.00% | 0 | 0 | 0 |
 | Read surfaces (CLI) | 7 | 7 | 100.00% | 0 | 0 | 0 |
-| Read surfaces (API/MCP) | 28 | 28 | 100.00% | 0 | 0 | 1 |
+| Read surfaces (API/MCP) | 29 | 29 | 100.00% | 0 | 0 | 1 |
 | Parsers | 4 | 4 | 100.00% | 0 | 0 | 0 |
 | Product claims | 12 | 12 | 100.00% | 0 | 0 | 0 |
-| Projections (cost/ordering) | 32 | 32 | 100.00% | 0 | 0 | 1 |
+| Projections (cost/ordering) | 33 | 33 | 100.00% | 0 | 0 | 1 |
 | Reducer drain (crash) | 1 | 1 | 100.00% | 0 | 0 | 0 |
-| Retractable edge types (delta) | 67 | 67 | 100.00% | 0 | 0 | 0 |
-| Retractable node types (delta) | 103 | 103 | 100.00% | 0 | 0 | 1 |
+| Retractable edge types (delta) | 69 | 69 | 100.00% | 0 | 0 | 0 |
+| Retractable node types (delta) | 104 | 104 | 100.00% | 0 | 0 | 1 |
 | Collectors | 16 | 16 | 100.00% | 0 | 0 | 10 |
-| **Total** | **455** | **455** | **100.00%** | **0** | **0** | **13** |
+| **Total** | **461** | **461** | **100.00%** | **0** | **0** | **13** |
 
 ## Coverage by scenario type
 
 | Scenario type | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| baseline | 240 | 240 | 100.00% | 0 | 0 | 3 |
-| cost | 31 | 31 | 100.00% | 0 | 0 | 1 |
+| baseline | 242 | 242 | 100.00% | 0 | 0 | 3 |
+| cost | 32 | 32 | 100.00% | 0 | 0 | 1 |
 | crash | 2 | 2 | 100.00% | 0 | 0 | 0 |
-| delta_tombstone | 171 | 171 | 100.00% | 0 | 0 | 1 |
+| delta_tombstone | 174 | 174 | 100.00% | 0 | 0 | 1 |
 | fault | 8 | 8 | 100.00% | 0 | 0 | 8 |
 | ordering | 3 | 3 | 100.00% | 0 | 0 | 0 |
 
@@ -46,7 +46,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 
 None. Every non-exempt required surface has a replay scenario; exemptions carry audited reasons.
 
-## Covered surfaces (455)
+## Covered surfaces (461)
 
 | Surface | Scenario type | Scenario | Proof gate | Artifact / exemption reason |
 | --- | --- | --- | --- | --- |
@@ -92,6 +92,7 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `capability:capability_catalog.list` | baseline | capability_claim | capability-inventory | `capability_catalog.list` |
 | `capability:ci_cd.run_correlations.aggregate` | baseline | capability_claim | capability-inventory | `ci_cd.run_correlations.aggregate` |
 | `capability:ci_cd.run_correlations.list` | baseline | capability_claim | capability-inventory | `ci_cd.run_correlations.list` |
+| `capability:cloud_dns.records.list` | baseline | capability_claim | capability-inventory | `cloud_dns.records.list` |
 | `capability:cloud_inventory.readback.list` | baseline | capability_claim | capability-inventory | `cloud_inventory.readback.list` |
 | `capability:cloud_runtime_drift.readback.list` | baseline | capability_claim | capability-inventory | `cloud_runtime_drift.readback.list` |
 | `capability:code_divergence.findings` | baseline | capability_claim | capability-inventory | `code_divergence.findings` |
@@ -243,6 +244,7 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `cli_surface:eshu trace service --json` | baseline | cli_golden | golden-corpus-gate-neo4j | `eshu trace service --json` |
 | `cli_surface:eshu vuln-scan repo --json` | baseline | cli_golden | golden-corpus-gate-neo4j | `eshu vuln-scan repo --json` |
 | `read_surface:GET /api/v0/ci-cd/run-correlations` | baseline | api_mcp_golden | golden-corpus-gate-neo4j | `GET /api/v0/ci-cd/run-correlations?limit=50&scope_id=supply-chain-demo` |
+| `read_surface:GET /api/v0/cloud/dns-records` | baseline | api_mcp_golden | golden-corpus-gate-neo4j | `list_dns_records` |
 | `read_surface:GET /api/v0/cloud/inventory` | baseline | api_mcp_golden | golden-corpus-gate-neo4j | `GET /api/v0/cloud/inventory` |
 | `read_surface:GET /api/v0/cloud/resources` | baseline | api_mcp_golden | golden-corpus-gate-neo4j | `GET /api/v0/cloud/resources` |
 | `read_surface:GET /api/v0/cloud/ssm-host-inventory` | baseline | api_mcp_golden | golden-corpus-gate-neo4j | `list_ssm_host_inventory` |
@@ -294,6 +296,7 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `projection:codeowners_ownership` | cost | go_test | go-test-race | `go/internal/replay/costcounting/codeowners_ownership_cost_test.go` |
 | `projection:config_state_drift` | cost | go_test | go-test-race | `go/internal/replay/costcounting/terraform_config_state_drift_cost_test.go` |
 | `projection:container_image_identity` | cost | go_test | go-test-race | `go/internal/replay/costcounting/container_image_identity_cost_test.go` |
+| `projection:dns_record_materialization` | cost | go_test | go-test-race | `go/internal/replay/costcounting/dns_record_materialization_cost_test.go` |
 | `projection:documentation_materialization` | cost | go_test | go-test-race | `go/internal/replay/costcounting/documentation_edges_cost_test.go` |
 | `projection:ec2_instance_node_materialization` | cost | go_test | go-test-race | `go/internal/replay/costcounting/ec2_instance_node_cost_test.go` |
 | `projection:gcp_resource_materialization` | cost | go_test | go-test-race | `go/internal/replay/costcounting/gcp_resource_materialization_cost_test.go` |
@@ -355,6 +358,7 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `retractable_edge:INHERITS` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go` |
 | `retractable_edge:INSTANTIATES` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go` |
 | `retractable_edge:INVOKES_CLOUD_ACTION` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go` |
+| `retractable_edge:IN_ZONE` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/cloud/dns/writer_live_test.go` |
 | `retractable_edge:LOGS_TO` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go` |
 | `retractable_edge:MANAGES` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go` |
 | `retractable_edge:MATCHES_STATE` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/tfstate_state_match_edge_retract_delta_live_test.go` |
@@ -370,6 +374,7 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `retractable_edge:REFERENCES` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go` |
 | `retractable_edge:REFERENCES_TABLE` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go` |
 | `retractable_edge:REPORTED_WITH` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go` |
+| `retractable_edge:ROUTES_TO` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/cloud/dns/writer_live_test.go` |
 | `retractable_edge:RUNS_IMAGE` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go` |
 | `retractable_edge:RUNS_IN` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go` |
 | `retractable_edge:RUNS_ON` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go` |
@@ -407,6 +412,7 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `retractable_node:CrossplaneClaim` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:CrossplaneComposition` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:CrossplaneXRD` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
+| `retractable_node:DNSRecord` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/cloud/dns/writer_live_test.go` |
 | `retractable_node:DashboardAsset` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:DataAsset` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:DataColumn` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |

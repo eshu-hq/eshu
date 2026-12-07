@@ -23,7 +23,8 @@ import (
 // dispatcher under the repository's 500-line file cap.
 func scopedCloudFamilyRoute(r *http.Request) bool {
 	switch {
-	case scopedCloudInventoryRoute(r),
+	case scopedCloudDNSRecordsRoute(r),
+		scopedCloudInventoryRoute(r),
 		scopedSSMHostInventoryRoute(r),
 		scopedCloudResourceListRoute(r),
 		scopedCloudResourceSummaryRoute(r),
@@ -56,6 +57,15 @@ func scopedCloudResourceListRoute(r *http.Request) bool {
 // tenant-grant-enforced grouped cloud resource summary endpoint.
 func scopedCloudResourceSummaryRoute(r *http.Request) bool {
 	return r.Method == http.MethodGet && r.URL.Path == "/api/v0/cloud/resources/summary"
+}
+
+// scopedCloudDNSRecordsRoute reports whether the request targets the
+// materialized multi-cloud DNS records readback. listDNSRecords
+// (query/cloud/dns/handler.go) propagates AllowedScopeIDs and
+// AllowedRepositoryIDs into pgclouddns.Reader and returns an empty page with
+// TruthBasisNoBackendRead and zero SQL queries for empty grants.
+func scopedCloudDNSRecordsRoute(r *http.Request) bool {
+	return r.Method == http.MethodGet && r.URL.Path == "/api/v0/cloud/dns-records"
 }
 
 // scopedCloudInventoryRoute reports whether the request targets the canonical

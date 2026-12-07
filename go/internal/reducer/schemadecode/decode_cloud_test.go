@@ -110,16 +110,34 @@ func cloudDecodeCases() []decodeCase {
 			spotFields:    map[string]any{"repository_name": "app/backend", "image_digest": "sha256:abc123"},
 		},
 		{
+			name: "AWSDNSRecord", kind: "aws_dns_record", target: &awsv1.DNSRecord{},
+			decode:        func(env facts.Envelope) (any, error) { return DecodeAWSDNSRecord(env) },
+			requiredField: "record_name",
+			spotFields:    map[string]any{"account_id": "123456789012", "region": "us-east-1", "hosted_zone_id": "Z1234567890", "record_name": "api.example.com."},
+		},
+		{
 			name: "AzureImageReference", kind: "azure_image_reference", target: &azurev1.ImageReference{},
 			decode:        func(env facts.Envelope) (any, error) { return DecodeAzureImageReference(env) },
 			requiredField: "owning_arm_resource_id",
 			spotFields:    map[string]any{"owning_arm_resource_id": "/subscriptions/s/resourceGroups/rg/providers/Microsoft.ContainerService/managedClusters/aks", "owning_resource_type": "Microsoft.ContainerService/managedClusters"},
 		},
 		{
+			name: "AzureDNSRecord", kind: "azure_dns_record", target: &azurev1.DNSRecord{},
+			decode:        func(env facts.Envelope) (any, error) { return DecodeAzureDNSRecord(env) },
+			requiredField: "zone_arm_resource_id",
+			spotFields:    map[string]any{"zone_arm_resource_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-demo/providers/Microsoft.Network/dnsZones/demo.example.com", "record_type": "A"},
+		},
+		{
 			name: "GCPImageReference", kind: "gcp_image_reference", target: &gcpv1.ImageReference{},
 			decode:        func(env facts.Envelope) (any, error) { return DecodeGCPImageReference(env) },
 			requiredField: "owning_full_resource_name",
 			spotFields:    map[string]any{"owning_full_resource_name": "//container.googleapis.com/projects/p/locations/z/clusters/c"},
+		},
+		{
+			name: "GCPDNSRecord", kind: "gcp_dns_record", target: &gcpv1.DNSRecord{},
+			decode:        func(env facts.Envelope) (any, error) { return DecodeGCPDNSRecord(env) },
+			requiredField: "managed_zone_full_resource_name",
+			spotFields:    map[string]any{"managed_zone_full_resource_name": "//dns.googleapis.com/projects/demo-proj/managedZones/demo-zone", "record_type": "A"},
 		},
 	}
 }

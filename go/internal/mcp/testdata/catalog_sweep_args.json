@@ -1781,6 +1781,14 @@
           "limit": 5
         }
       }
+    ],
+    "list_dns_records": [
+      {
+        "label": "default",
+        "arguments": {
+          "limit": 5
+        }
+      }
     ]
   }
 }

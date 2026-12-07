@@ -281,4 +281,5 @@ var censusToolSchemaSnapshot = []censusToolSchema{
 	{Name: "list_cloud_resources", Properties: []string{"account_id", "after_id", "after_resource_type", "limit", "management_origin", "owning_repo_id", "provider", "q", "region", "resource_type", "service_kind", "state"}, Required: []string{}},
 	{Name: "count_cloud_resources", Properties: []string{"account_id", "group_by", "limit", "management_origin", "owning_repo_id", "provider", "q", "region", "resource_type", "service_kind", "state"}, Required: []string{}},
 	{Name: "list_iac_resources", Properties: []string{"after_id", "after_name", "include_facets", "kind", "limit", "module", "provider", "q", "repository", "type"}, Required: []string{}},
+	{Name: "list_dns_records", Properties: []string{"account_id", "cursor", "hosted_zone_id", "hosted_zone_name", "limit", "owning_repo_id", "provider", "record_name", "record_type", "target"}, Required: []string{}},
 }

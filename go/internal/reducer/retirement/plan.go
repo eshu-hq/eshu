@@ -108,6 +108,7 @@ var retirementDomainPlans = map[reducercontract.Domain]RetireDomainPlan{
 	reducercontract.DomainDataLineage:                              {Class: RetireDomainNotRepositoryScoped, Reason: "reserved identifier; no writer reduces it (no handler outside the registry)"},
 	reducercontract.DomainDeployableUnitCorrelation:                {Class: RetireDomainNotRepositoryScoped, Reason: "graph edges are written and retracted under deployable_unit_edges; the correlation domain itself writes Postgres rows and repo-keyed intents (2b)"},
 	reducercontract.DomainDeploymentMapping:                        {Class: RetireDomainNotRepositoryScoped, Reason: "Postgres platform rows only (PostgresPlatformMaterializationWriter); no graph writes"},
+	reducercontract.DomainDNSRecordMaterialization:                 {Class: RetireDomainNotRepositoryScoped, Reason: "multi-cloud DNS records keyed by cloud identity in dns_records_current and :DNSRecord / IN_ZONE / ROUTES_TO edges (MERGE on uid); cross-scope, no repo key"},
 	reducercontract.DomainEC2BlockDeviceKMSPostureMaterialization:  {Class: RetireDomainNotRepositoryScoped, Reason: "ARN-keyed CloudResource posture; cross-scope, no repo key"},
 	reducercontract.DomainEC2InstanceIdentityMaterialization:       {Class: RetireDomainNotRepositoryScoped, Reason: "ARN-keyed CloudResource nodes (MERGE on uid); cross-scope"},
 	reducercontract.DomainEC2InstanceNodeMaterialization:           {Class: RetireDomainNotRepositoryScoped, Reason: "ARN-keyed CloudResource nodes (MERGE on uid); cross-scope"},

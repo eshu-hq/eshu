@@ -219,4 +219,8 @@ const (
 	// nodes as (:TerraformStateResource)-[:APPLIED_AS]->(:CloudResource) edges
 	// (#12219).
 	DomainTerraformStateCloudMaterialization = reducercontract.DomainTerraformStateCloudMaterialization
+	// DomainDNSRecordMaterialization projects multi-cloud DNS records into
+	// Postgres dns_records_current and canonical :DNSRecord / IN_ZONE / exact
+	// ROUTES_TO graph truth (#12224).
+	DomainDNSRecordMaterialization = reducercontract.DomainDNSRecordMaterialization
 )

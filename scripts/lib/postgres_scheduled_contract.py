@@ -23,7 +23,8 @@ PACKAGES = {
     "freshness_links_b": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links",
     "supply_chain_index": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index",
     "search_index_retention": "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention",
-    "aws_cloud": "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/cloud"
+    "aws_cloud": "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/cloud",
+    "clouddns": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
@@ -52,7 +53,8 @@ DSNS = {
     "freshness_links_b": "ESHU_POSTGRES_TEST_DSN",
     "supply_chain_index": "ESHU_POSTGRES_DSN",
     "search_index_retention": "ESHU_POSTGRES_DSN",
-    "aws_cloud": "ESHU_AWS_CLOUD_STORE_PROOF_DSN"
+    "aws_cloud": "ESHU_AWS_CLOUD_STORE_PROOF_DSN",
+    "clouddns": "ESHU_CLOUD_DNS_STORE_PROOF_DSN"
 }
 
 DATABASES = {
@@ -74,7 +76,8 @@ DATABASES = {
     "freshness_links_b": "eshu_freshness_b",
     "supply_chain_index": "eshu_supply_chain_index_scheduled",
     "search_index_retention": "eshu_search_index_retention_scheduled",
-    "aws_cloud": "eshu_aws_cloud_scheduled"
+    "aws_cloud": "eshu_aws_cloud_scheduled",
+    "clouddns": "eshu_clouddns_scheduled"
 }
 
 ADMIN_ENVS = {
@@ -126,6 +129,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "supply_chain_index": (3, 11),
     "search_index_retention": (1, 4),
     "aws_cloud": (1, 3),
+    "clouddns": (1, 2),
 }
 
 EXPECTED_POSTGRES_SERVICE = [
@@ -199,6 +203,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_helpers_test.go",
     "go/internal/storage/postgres/cloud_inventory_evidence_sql.go",
     "go/internal/storage/postgres/cloud_inventory_identity_decode.go",
+    "go/internal/storage/postgres/cloud/dns/*.go",
     "go/internal/storage/postgres/crossplane/testdata/**",
     "go/internal/storage/postgres/infra/inventory/testdata/**",
     "go/internal/storage/postgres/ingestion_backfill_partition_memo_proof_helpers_test.go",

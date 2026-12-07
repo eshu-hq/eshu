@@ -3,6 +3,8 @@
 
 package contract
 
+import queryclouddns "github.com/eshu-hq/eshu/go/internal/query/cloud/dns"
+
 // This init registers the capability support row for the canonical multi-cloud
 // resource inventory readback surface. It MUST stay in sync with the matrix
 // fragment specs/capability-matrix/cloud-inventory-readback.v1.yaml; the
@@ -19,4 +21,5 @@ func init() {
 		ProductionMax:         &truthDerived,
 		RequiredProfile:       ProfileLocalAuthoritative,
 	})
+	register(queryclouddns.Capability, queryclouddns.Support())
 }

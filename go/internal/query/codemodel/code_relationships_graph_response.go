@@ -412,7 +412,7 @@ var neo4jEntityUIDAnchorLabels = []string{
 	"CloudFormationResource", "CloudResource", "CodeTaintEvidence",
 	"Component", "ContainerImage", "ContainerImageDescriptor",
 	"ContainerImageIndex", "ContainerImageTagObservation", "CrossplaneClaim",
-	"CrossplaneComposition", "CrossplaneXRD", "DashboardAsset", "DataAsset",
+	"CrossplaneComposition", "CrossplaneXRD", "DNSRecord", "DashboardAsset", "DataAsset",
 	"DataColumn", "DataContract", "DataOwner", "DataQualityCheck",
 	"DockerfileInstall", "Enum",
 	"ExternalPrincipal", "File", "FluxBucket", "FluxGitRepository",

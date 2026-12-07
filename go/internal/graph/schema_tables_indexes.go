@@ -275,6 +275,9 @@ var schemaPerformanceIndexes = []string{
 	// plans NodeIndexSeek on this index instead of scanning every WorkloadInstance
 	// or CloudResource node.
 	"CREATE INDEX workload_instance_evidence_source IF NOT EXISTS FOR (i:WorkloadInstance) ON (i.evidence_source)",
+	// Backs DNSRecord scoped delta retraction and lookup (#12224) so retract and
+	// scope-keyed queries anchor on NodeIndexSeek instead of label scans.
+	"CREATE INDEX dns_record_scope_id IF NOT EXISTS FOR (d:DNSRecord) ON (d.scope_id)",
 	// endpoint_repo_id backs the #5385 retirement cascade's Endpoint leg
 	// (`MATCH (n:Endpoint {repo_id: r.id}) DETACH DELETE n`): without it the
 	// leg falls back to an Endpoint label scan on every path-conflict

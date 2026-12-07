@@ -107,6 +107,7 @@ JOB_STEPS = {
         "Create fresh supply_chain_index database", "Run supply_chain_index proofs",
         "Create fresh search_index_retention database", "Run search_index_retention proofs",
         "Create fresh aws_cloud database", "Run aws_cloud proofs",
+        "Create fresh clouddns database", "Run clouddns proofs",
         "Upload bulk proof streams",
     ),
     "scheduled-storage": (
@@ -415,6 +416,7 @@ FRESHNESS_SCALE_PREAMBLE = (
 GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
     "admin": (("ESHU_ADMIN_REPLAY_FENCE_LIVE", '"1"'),),
     "aws_cloud": (("ESHU_AWS_CLOUD_STORE_PROOF_DISPOSABLE", "'1'"),),
+    "clouddns": (("ESHU_CLOUD_DNS_STORE_PROOF_DISPOSABLE", "'1'"),),
     "crossplane": (("ESHU_CROSSPLANE_REDRIVE_PROOF_DISPOSABLE", "'1'"),),
     "claim": (
         ("ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DISPOSABLE", "'1'"),

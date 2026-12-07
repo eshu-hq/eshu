@@ -152,6 +152,7 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 	"WriteKubernetesCorrelationEdges": "kubernetes_correlation",
 	"WriteCrossplaneSatisfiedByEdges": "crossplane_satisfied_by",
 	"WriteAppliedAsEdges":             "tfstate_cloud",
+	"WriteDNSRecordEdges":             "cloud_dns",
 
 	// Observability coverage.
 	"WriteObservabilityCoverageEdges": "observability_coverage",
@@ -229,6 +230,7 @@ var directMaterializedEdgeNodeOnlyPorts = map[string]string{
 	"WriteRDSPostureNodes":               "RDSPosture",
 	"WriteS3InternetExposureNodes":       "S3InternetExposure",
 	"WriteKubernetesWorkloadNodes":       "KubernetesWorkload",
+	"WriteDNSRecordNodes":                "DNSRecord",
 }
 
 // sharedProjectionEdgeWritePort is the one graph-write port that belongs to

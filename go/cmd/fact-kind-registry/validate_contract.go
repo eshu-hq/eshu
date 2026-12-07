@@ -410,6 +410,8 @@ func deriveSpec(families []discoveredFamily) specFile {
 				(*m)[kind.Kind] = value
 			}
 			setOverride(&derived.SchemaVersionOverride, kind.SchemaVersion)
+			setOverride(&derived.ReducerDomainOverrides, kind.ReducerDomain)
+			setOverride(&derived.ProjectionHookOverrides, kind.ProjectionHook)
 			setOverride(&derived.ReadSurfaceOverrides, kind.ReadSurface)
 			setOverride(&derived.PayloadSchemaOverrides, kind.PayloadSchema)
 			setOverride(&derived.DeprecatedInOverrides, kind.DeprecatedIn)

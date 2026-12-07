@@ -7,6 +7,8 @@ Layout:
 
 - `routes.go` — `Routes`: `GET /api/v0/cloud/resources` and `GET /api/v0/cloud/resources/summary`.
 - `inventory.go` — `Inventory`: `GET /api/v0/cloud/inventory`.
+- `dns_records.go` — `DNSRecords`: `GET /api/v0/cloud/dns-records`.
+- `ssm_host_inventory.go` — `SSMHostInventory`: `GET /api/v0/cloud/ssm-host-inventory`.
 - `runtime_drift.go` — `RuntimeDrift`: `GET /api/v0/cloud/runtime-drift/findings`.
 - `aws_runtime_drift.go` — `AWSRuntimeDrift`: `GET /api/v0/aws/runtime-drift/findings`.
 

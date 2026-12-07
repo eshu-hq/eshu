@@ -27,6 +27,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/group"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ssm"
 	azurerelationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/azure/relationship"
+	dnscypher "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/dns"
 	gcprelationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/gcp/relationship"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/resource"
 	tfstatecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/tfstate"
@@ -54,6 +55,7 @@ type canonicalGraphWriters struct {
 	cloudResourceEdge               *resource.CloudResourceEdgeWriter
 	cloudResourceContainerImageEdge *image.CloudResourceContainerImageEdgeWriter
 	appliedAsEdge                   *tfstatecypher.AppliedAsEdgeWriter
+	dnsRecord                       *dnscypher.Writer
 	gcpCloudResourceEdge            *gcprelationship.GCPCloudResourceEdgeWriter
 	azureCloudResourceEdge          *azurerelationship.AzureCloudResourceEdgeWriter
 	workloadCloudRelationshipEdge   *awsrelationship.WorkloadCloudRelationshipWriter
@@ -149,6 +151,7 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 		cloudResourceEdge:               resource.NewCloudResourceEdgeWriter(exec, batchSize),
 		cloudResourceContainerImageEdge: image.NewCloudResourceContainerImageEdgeWriter(exec, batchSize),
 		appliedAsEdge:                   tfstatecypher.NewAppliedAsEdgeWriter(exec, batchSize),
+		dnsRecord:                       dnscypher.NewWriter(exec, batchSize),
 		gcpCloudResourceEdge:            gcprelationship.NewGCPCloudResourceEdgeWriter(exec, batchSize),
 		azureCloudResourceEdge:          azurerelationship.NewAzureCloudResourceEdgeWriter(exec, batchSize),
 		workloadCloudRelationshipEdge:   awsrelationship.NewWorkloadCloudRelationshipWriter(exec, batchSize),

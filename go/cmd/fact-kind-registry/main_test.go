@@ -51,6 +51,44 @@ func TestBuildFamilyEntriesAppliesReadSurfaceOverrides(t *testing.T) {
 	}
 }
 
+func TestBuildFamilyEntriesAppliesReducerDomainAndProjectionHookOverrides(t *testing.T) {
+	live := liveFamily{
+		name:    "cloud",
+		kinds:   func() []string { return []string{"aws_resource", "aws_dns_record"} },
+		version: func(string) (string, bool) { return "1.0.0", true },
+	}
+	spec := familySpec{
+		LifecycleOwner:          "go/internal/facts",
+		SchemaVersion:           "1.0.0",
+		ReducerDomain:           "aws_cloud_runtime_drift",
+		ReducerDomainOverrides:  map[string]string{"aws_dns_record": "dns_record_materialization"},
+		ProjectionHook:          "cloud_asset_resolution",
+		ProjectionHookOverrides: map[string]string{"aws_dns_record": "dns_record_materialization"},
+		AdmissionHook:           "facts.ValidateSchemaVersion",
+		ReadSurface:             "GET /api/v0/cloud/inventory",
+		ReadSurfaceOverrides:    map[string]string{"aws_dns_record": "GET /api/v0/cloud/dns-records"},
+		TruthProfile:            "provider_gated",
+		Kinds:                   []string{"aws_resource", "aws_dns_record"},
+	}
+
+	entries, err := buildFamilyEntries(t.TempDir(), "cloud", live, spec)
+	if err != nil {
+		t.Fatalf("buildFamilyEntries() error = %v, want nil", err)
+	}
+	byKind := map[string]struct{ domain, hook, surface string }{}
+	for _, entry := range entries {
+		byKind[entry.Kind] = struct{ domain, hook, surface string }{
+			domain: entry.ReducerDomain, hook: entry.ProjectionHook, surface: entry.ReadSurface,
+		}
+	}
+	if got := byKind["aws_dns_record"]; got.domain != "dns_record_materialization" || got.hook != "dns_record_materialization" || got.surface != "GET /api/v0/cloud/dns-records" {
+		t.Fatalf("aws_dns_record overrides = %+v", got)
+	}
+	if got := byKind["aws_resource"]; got.domain != "aws_cloud_runtime_drift" || got.hook != "cloud_asset_resolution" || got.surface != "GET /api/v0/cloud/inventory" {
+		t.Fatalf("aws_resource defaults = %+v", got)
+	}
+}
+
 func TestBuildFamilyEntriesRejectsStaleReadSurfaceOverride(t *testing.T) {
 	live := liveFamily{
 		name: "semantic",

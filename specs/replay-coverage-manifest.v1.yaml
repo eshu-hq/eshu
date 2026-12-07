@@ -84,6 +84,7 @@ coverage:
   # fields and route resolution (minimum_results 0), mirroring the committed
   # snapshot entry.
   - {surface: "read_surface:GET /api/v0/cloud/ssm-host-inventory", scenario: api_mcp_golden, scenario_type: baseline, ref: "list_ssm_host_inventory", proof_gate: golden-corpus-gate-neo4j}
+  - {surface: "read_surface:GET /api/v0/cloud/dns-records", scenario: api_mcp_golden, scenario_type: baseline, ref: "list_dns_records", proof_gate: golden-corpus-gate-neo4j}
   - {surface: "read_surface:GET /api/v0/cloud/resources", scenario: api_mcp_golden, scenario_type: baseline, ref: "GET /api/v0/cloud/resources", proof_gate: golden-corpus-gate-neo4j}
   # kubernetes_live (#5398): the fact-kind registry read_surface was corrected
   # from the AWS/GCP cloud-posture endpoint (GET /api/v0/cloud/resources, zero
@@ -262,6 +263,7 @@ coverage:
   - {surface: capability:capability_catalog.list, scenario: capability_claim, scenario_type: baseline, ref: capability_catalog.list, proof_gate: capability-inventory}
   - {surface: capability:ci_cd.run_correlations.aggregate, scenario: capability_claim, scenario_type: baseline, ref: ci_cd.run_correlations.aggregate, proof_gate: capability-inventory}
   - {surface: capability:ci_cd.run_correlations.list, scenario: capability_claim, scenario_type: baseline, ref: ci_cd.run_correlations.list, proof_gate: capability-inventory}
+  - {surface: capability:cloud_dns.records.list, scenario: capability_claim, scenario_type: baseline, ref: cloud_dns.records.list, proof_gate: capability-inventory}
   - {surface: capability:cloud_inventory.readback.list, scenario: capability_claim, scenario_type: baseline, ref: cloud_inventory.readback.list, proof_gate: capability-inventory}
   - {surface: capability:cloud_runtime_drift.readback.list, scenario: capability_claim, scenario_type: baseline, ref: cloud_runtime_drift.readback.list, proof_gate: capability-inventory}
   - {surface: capability:ssm_host_inventory.readback.list, scenario: capability_claim, scenario_type: baseline, ref: ssm_host_inventory.readback.list, proof_gate: capability-inventory}
@@ -775,6 +777,13 @@ coverage:
   # retracts stale edges on delta-cycle supersession or ownership loss while
   # preserving edges on transient resolver failure.
   - {surface: retractable_edge:TRACKS_STATE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/tfstate_tracks_state_edge_retract_delta_live_test.go, proof_gate: live-backend-tests}
+  # Cloud DNSRecord nodes + IN_ZONE / ROUTES_TO edges (#12224): proves node
+  # creation, zone + exact-only target MATCH-MATCH-MERGE without fabricating
+  # absent CloudResource endpoints, and generation-scoped delta retraction on
+  # live Neo4j with PROFILE index-seek anchoring.
+  - {surface: retractable_node:DNSRecord, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/dns/writer_live_test.go, proof_gate: live-backend-tests}
+  - {surface: retractable_edge:IN_ZONE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/dns/writer_live_test.go, proof_gate: live-backend-tests}
+  - {surface: retractable_edge:ROUTES_TO, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/dns/writer_live_test.go, proof_gate: live-backend-tests}
   - {surface: reducer_drain:reducer-projection-drain, scenario: go_test, scenario_type: crash, ref: go/internal/replay/crashreplay/scenario_test.go, proof_gate: go-test-race}
   # C-14 (#4367) projection-COST pilot slice: R-16 deterministic cost-counting
   # scenarios (go/internal/replay/costcounting) for three of the C-13-derived
@@ -841,6 +850,7 @@ coverage:
   - {surface: projection:s3_external_principal_grant_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/s3_external_principal_grant_cost_test.go, proof_gate: go-test-race}
   - {surface: projection:s3_internet_exposure_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/s3_internet_exposure_cost_test.go, proof_gate: go-test-race}
   - {surface: projection:ssm_host_inventory_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/ssm_host_inventory_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:dns_record_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/dns_record_materialization_cost_test.go, proof_gate: go-test-race}
   - {surface: projection:secrets_iam_trust_chain, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/secrets_iam_graph_cost_test.go, proof_gate: go-test-race}
   - {surface: projection:azure_resource_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/azure_resource_materialization_cost_test.go, proof_gate: go-test-race}
   - {surface: projection:gcp_resource_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/gcp_resource_materialization_cost_test.go, proof_gate: go-test-race}

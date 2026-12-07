@@ -444,4 +444,7 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// graph_node_owner_cloud_resource_search_trgm_idx for cloud resource `q`
 	// substring filtering.
 	"cloud_resource_owner_search_trgm_idx",
+	// Migration 448 (#12224) adds dns_records_current and its read/retract
+	// indexes.
+	"dns_records_current",
 }

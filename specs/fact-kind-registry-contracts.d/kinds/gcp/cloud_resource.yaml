@@ -8,5 +8,6 @@ payload_schema_registered: true
 producers:
     - collector-gcp-cloud
 reducer_bindings:
+    - dns/dns_handle_gcp
     - reducer/reducer_handle_gcp
 declaration: go/internal/facts/cloud/gcp.go:112

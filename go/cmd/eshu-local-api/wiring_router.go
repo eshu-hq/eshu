@@ -22,6 +22,7 @@ import (
 	adminstore "github.com/eshu-hq/eshu/go/internal/query/admin/store"
 	"github.com/eshu-hq/eshu/go/internal/query/capability"
 	"github.com/eshu-hq/eshu/go/internal/query/cicd"
+	queryclouddns "github.com/eshu-hq/eshu/go/internal/query/cloud/dns"
 	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
 	"github.com/eshu-hq/eshu/go/internal/query/entity/content/fallback"
 	"github.com/eshu-hq/eshu/go/internal/query/iac"
@@ -204,6 +205,10 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 		},
 		CloudInventory: &query.CloudInventoryHandler{
 			Content: contentReader,
+			Profile: queryProfile,
+		},
+		CloudDNS: &queryclouddns.Handler{
+			Store:   queryclouddns.NewPostgresReader(reader),
 			Profile: queryProfile,
 		},
 		SSMHostInventory: &query.SSMHostInventoryHandler{

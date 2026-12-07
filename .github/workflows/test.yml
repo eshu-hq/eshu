@@ -390,7 +390,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: eshu-hq/eshu-deploy
-          ref: e80d8fe30b56d4dbffa9ee61ffb52844b0393e3a
+          ref: 2eac18c4a48576252d808af139090e06859d27de
           path: eshu-deploy
       - name: Set up Helm for race tests
         uses: azure/setup-helm@v5.0.0

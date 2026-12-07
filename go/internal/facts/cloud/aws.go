@@ -124,7 +124,7 @@ var AWSFamilyDeclaration = contract.Declare(contract.Family{
 	TruthProfile:           "provider_gated",
 	ProviderKeyIndependent: false,
 	Kinds: []contract.Kind{
-		{Kind: "aws_dns_record", PayloadSchema: "sdk/go/factschema/schema/aws_dns_record.v1.schema.json", Disposition: "unconsumed", NoReducerReason: "Round-2 verified no real consumer: searches for the kind constant and wire literal across reducer, projector, query, storage, and relationships trees returned no consumption.", NoReducerEvidence: "go/internal/mcp/kind_disclosure_ledger.go (kindDisclosureEntries, #5474 backfill)"},
+		{Kind: "aws_dns_record", ReducerDomain: "dns_record_materialization", ProjectionHook: "dns_record_materialization", ReadSurface: "GET /api/v0/cloud/dns-records", PayloadSchema: "sdk/go/factschema/schema/aws_dns_record.v1.schema.json"},
 		{Kind: "aws_iam_permission", PayloadSchema: "sdk/go/factschema/schema/aws_iam_permission.v1.schema.json"},
 		{Kind: "aws_image_reference", PayloadSchema: "sdk/go/factschema/schema/aws_image_reference.v1.schema.json"},
 		{Kind: "aws_relationship", PayloadSchema: "sdk/go/factschema/schema/aws_relationship.v1.schema.json"},

@@ -26,7 +26,7 @@ import (
 // refreshed for schema-driven label growth (#9303, #9558, #10411): the plan
 // shape is unchanged at one NodeUniqueIndexSeek per label, so a miss costs
 // one seek per added label (128 db hits at this pin).
-const neo4jEntityContextStatementSHA256 = "5b8041df82145a180eebaa7a61cdc13db5fa632575e06d9353c164e8889ec9ce"
+const neo4jEntityContextStatementSHA256 = "97f0f06edb6decd717af2e58ccddb2e99856c821e113d88b0743aca48ad883a5"
 
 var (
 	wideUIDBranch  = regexp.MustCompile(`MATCH \(e:([\w|]+) \{uid: \$entity_id\}\) WHERE e\.id = \$entity_id`)

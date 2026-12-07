@@ -116,6 +116,7 @@ func Spec() string {
 			infrastructure.ResourceAggregate+
 			cloud.Routes+
 			cloud.Inventory+
+			cloud.DNSRecords+
 			cloud.SSMHostInventory+
 			cloud.RuntimeDrift+
 			cli.Render+

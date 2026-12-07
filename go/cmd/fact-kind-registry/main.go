@@ -44,22 +44,24 @@ type specFile struct {
 }
 
 type familySpec struct {
-	LifecycleOwner        string            `yaml:"lifecycle_owner"`
-	SchemaVersion         string            `yaml:"schema_version"`
-	SchemaVersionOverride map[string]string `yaml:"schema_version_overrides"`
-	ReducerDomain         string            `yaml:"reducer_domain"`
+	LifecycleOwner         string            `yaml:"lifecycle_owner"`
+	SchemaVersion          string            `yaml:"schema_version"`
+	SchemaVersionOverride  map[string]string `yaml:"schema_version_overrides"`
+	ReducerDomain          string            `yaml:"reducer_domain"`
+	ReducerDomainOverrides map[string]string `yaml:"reducer_domain_overrides"`
 	// ReducerDir is the legacy registry reducer_dir hint. It is carried
 	// through generation for YAML compatibility and, as before, is not
 	// consumed when building registry entries; verified reducer
 	// ownership lives in contract.Binding declarations.
-	ReducerDir             string            `yaml:"reducer_dir"`
-	ProjectionHook         string            `yaml:"projection_hook"`
-	AdmissionHook          string            `yaml:"admission_hook"`
-	ReadSurface            string            `yaml:"read_surface"`
-	ReadSurfaceOverrides   map[string]string `yaml:"read_surface_overrides"`
-	TruthProfile           string            `yaml:"truth_profile"`
-	PolicyGate             string            `yaml:"policy_gate"`
-	ProviderKeyIndependent bool              `yaml:"provider_key_independent"`
+	ReducerDir              string            `yaml:"reducer_dir"`
+	ProjectionHook          string            `yaml:"projection_hook"`
+	ProjectionHookOverrides map[string]string `yaml:"projection_hook_overrides"`
+	AdmissionHook           string            `yaml:"admission_hook"`
+	ReadSurface             string            `yaml:"read_surface"`
+	ReadSurfaceOverrides    map[string]string `yaml:"read_surface_overrides"`
+	TruthProfile            string            `yaml:"truth_profile"`
+	PolicyGate              string            `yaml:"policy_gate"`
+	ProviderKeyIndependent  bool              `yaml:"provider_key_independent"`
 	// PayloadSchema is the family-level default repo-relative path to a
 	// checked-in JSON Schema artifact under sdk/go/factschema/schema/.
 	// Optional; most families leave this and the per-kind override unset
@@ -257,6 +259,12 @@ func buildFamilyEntries(repoRoot, name string, live liveFamily, spec familySpec)
 			return nil, fmt.Errorf("family %q kinds drifted: spec=%v live=%v", name, specKinds, liveKinds)
 		}
 	}
+	if err := validateKindOverrides(name, "reducer_domain_overrides", spec.ReducerDomainOverrides, specKinds); err != nil {
+		return nil, err
+	}
+	if err := validateKindOverrides(name, "projection_hook_overrides", spec.ProjectionHookOverrides, specKinds); err != nil {
+		return nil, err
+	}
 	if err := validateKindOverrides(name, "read_surface_overrides", spec.ReadSurfaceOverrides, specKinds); err != nil {
 		return nil, err
 	}
@@ -288,6 +296,14 @@ func buildFamilyEntries(repoRoot, name string, live liveFamily, spec familySpec)
 			if specVersion != wantVersion {
 				return nil, fmt.Errorf("family %q kind %q schema_version = %q, live helper returns %q", name, kind, specVersion, wantVersion)
 			}
+		}
+		reducerDomain := spec.ReducerDomain
+		if override := strings.TrimSpace(spec.ReducerDomainOverrides[kind]); override != "" {
+			reducerDomain = override
+		}
+		projectionHook := spec.ProjectionHook
+		if override := strings.TrimSpace(spec.ProjectionHookOverrides[kind]); override != "" {
+			projectionHook = override
 		}
 		readSurface := spec.ReadSurface
 		if override := strings.TrimSpace(spec.ReadSurfaceOverrides[kind]); override != "" {
@@ -321,8 +337,8 @@ func buildFamilyEntries(repoRoot, name string, live liveFamily, spec familySpec)
 			Kind:                   kind,
 			SchemaVersion:          specVersion,
 			LifecycleOwner:         spec.LifecycleOwner,
-			ReducerDomain:          spec.ReducerDomain,
-			ProjectionHook:         spec.ProjectionHook,
+			ReducerDomain:          reducerDomain,
+			ProjectionHook:         projectionHook,
 			AdmissionHook:          spec.AdmissionHook,
 			ReadSurface:            readSurface,
 			TruthProfile:           facts.FactKindTruthProfile(spec.TruthProfile),

@@ -525,9 +525,10 @@ import (
 // and ingestion_scopes_aws_account_region_idx (470 = 466 + 4).
 // 446 (#12268) adds workflow_runs_vuln_intel_latest_idx (471 = 470 + 1).
 // 447 (#12223) adds graph_node_owner_cloud_resource_search_trgm_idx (472 = 471 + 1).
+// 448 (#12224) adds dns_records_current (473 = 472 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "a8c66eba3bb2e25acc12a7cbfd50cb77f84e6ea3b04b3f5c1d1c4e99e27ea4de"
-	goldenBootstrapDefinitionsCount  = 472
+	goldenBootstrapDefinitionsDigest = "016a7081bcec271b94fc5688395ad8211d1803c87e01b5505d42403121904ae9"
+	goldenBootstrapDefinitionsCount  = 473
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

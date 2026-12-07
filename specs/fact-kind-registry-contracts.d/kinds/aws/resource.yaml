@@ -10,6 +10,7 @@ producers:
 reducer_bindings:
     - awscloud/awscloud_handle
     - cloudjoin/cloudjoin_build_cloud_resource_join_index
+    - dns/dns_handle_aws
     - ec2blockkms/ec2blockkms_handle_aws
     - ec2instance/ec2instance_handle_aws
     - ec2usesprofile/ec2usesprofile_handle_aws

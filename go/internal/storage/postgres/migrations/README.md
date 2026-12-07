@@ -463,30 +463,11 @@ public-advisory-owned rows (368, apply before the new coordinator binary):
 
 ## Migration 372: completion guard WHEN clause
 
-`372_scanner_public_advisory_completion_guard_when.sql` replaces only the 260
-trigger, adding `WHEN ((NEW.status <> 'completed' OR OLD.status = 'completed'
-OR OLD.collector_kind <> 'vulnerability_intelligence') IS NOT TRUE)`. Those
-are the guard function's own column tests, so an update it would return NEW
-for never enters the SECURITY INVOKER body. A retire or other non-completion
-status update therefore needs no read on `scanner_advisory_public_registrations`,
-whatever the plan cache does (a generic plan used to check that SELECT for
-every update). The body is unchanged, so a `vulnerability_intelligence`
-completion is guarded as before. It takes SHARE ROW EXCLUSIVE on
-`workflow_work_items` for the catalog write only. On a local re-apply 260 first
-restores the unscoped trigger, which is stricter, then 372 scopes it again.
-Rollback: run 260's trigger statement and delete the 372 ledger row.
-`TestPublicAdvisoryCompletionGuardWhenComplementsTheGuardColumnTests` derives
-the clause from 260; the `TestPublicAdvisoryCompletionGuard*Live` proofs pin it.
+`372_scanner_public_advisory_completion_guard_when.sql` replaces only the 260 trigger, adding `WHEN ((NEW.status <> 'completed' OR OLD.status = 'completed' OR OLD.collector_kind <> 'vulnerability_intelligence') IS NOT TRUE)`. Those are the guard function's own column tests, so non-completion or retire updates never enter the SECURITY INVOKER body or read `scanner_advisory_public_registrations`. The body is unchanged, taking SHARE ROW EXCLUSIVE on `workflow_work_items` only for catalog writes. Re-applying 260 restores the stricter unscoped trigger before 372 scopes it again; rollback runs 260's trigger statement and deletes the 372 ledger row. `TestPublicAdvisoryCompletionGuardWhenComplementsTheGuardColumnTests` derives the clause from 260; the `TestPublicAdvisoryCompletionGuard*Live` proofs pin it.
 
-## AWS cross-scope, ECS state, and cloud owner search indexes
+## AWS cross-scope, ECS state, cloud owner search, and DNS read-model migrations
 
-Migrations `442`–`445` add partial/expression indexes (`ECSTfstateStore`,
-`RelationshipTargetStore`; `eshu_aws_resource_target_keys_v1` `IMMUTABLE`).
-Migration `447_cloud_resource_owner_search_trgm_idx.sql` adds
-`graph_node_owner_cloud_resource_search_trgm_idx` (`CONCURRENTLY`, 9-field
-lowercased trigram GIN where `winning_row->>'resource_type' IS NOT NULL`,
-pinned via `CloudResourceOwnerSearchTextSQL`/`CloudResourceOwnerSearchPartialWhere`,
-shared with `cloud_resources_params.go`).
+Migrations `442`–`445` add partial/expression indexes (`ECSTfstateStore`, `RelationshipTargetStore`; `eshu_aws_resource_target_keys_v1` `IMMUTABLE` with a 2048-byte token cap). Migration `447_cloud_resource_owner_search_trgm_idx.sql` adds `graph_node_owner_cloud_resource_search_trgm_idx` (`CONCURRENTLY`, 9-field lowercased trigram GIN where `winning_row->>'resource_type' IS NOT NULL`, pinned via `CloudResourceOwnerSearchTextSQL`/`CloudResourceOwnerSearchPartialWhere`, shared with `cloud_resources_params.go`). Migration `448_dns_records_current.sql` (#12224) adds `dns_records_current` with `ON DELETE CASCADE` and filter/keyset indexes (`../cloud/dns/README.md`).
 
 ## Verification
 

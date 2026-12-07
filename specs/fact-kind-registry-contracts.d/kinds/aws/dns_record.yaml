@@ -2,12 +2,11 @@
 family_id: aws
 kind: aws_dns_record
 schema_version: 1.0.0
-read_surface: GET /api/v0/cloud/inventory
+read_surface: GET /api/v0/cloud/dns-records
 payload_schema: sdk/go/factschema/schema/aws_dns_record.v1.schema.json
 payload_schema_registered: true
 producers:
     - collector-aws-cloud
-disposition: unconsumed
-no_reducer_reason: 'Round-2 verified no real consumer: searches for the kind constant and wire literal across reducer, projector, query, storage, and relationships trees returned no consumption.'
-no_reducer_evidence: 'go/internal/mcp/kind_disclosure_ledger.go (kindDisclosureEntries, #5474 backfill)'
+reducer_bindings:
+    - dns/dns_handle_aws
 declaration: go/internal/facts/cloud/aws.go:127

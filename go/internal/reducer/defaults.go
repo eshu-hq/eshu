@@ -17,6 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/admissiondecision"
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudasset"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
@@ -284,6 +285,10 @@ type DefaultHandlers struct {
 	AppliedAsEdgeWriter          tfstatecloud.AppliedAsEdgeWriter
 	TerraformStateCloudARNLookup tfstatecloud.StateARNLookup
 	TerraformStateNodeExistence  tfstatecloud.StateNodeExistenceLookup
+
+	// DNSRecordStore and DNSRecordGraphWriter wire DomainDNSRecordMaterialization (#12224).
+	DNSRecordStore       dnscloud.DNSRecordStore
+	DNSRecordGraphWriter dnscloud.DNSRecordGraphWriter
 
 	// RefreshAffectedGraph runs the value-flow refresh emit gate (issue #6785)
 	// over each producer's committed keys. The four producer handlers consult
