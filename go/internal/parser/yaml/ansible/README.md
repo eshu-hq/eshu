@@ -22,6 +22,9 @@ payload bucket assembly.
 - `IsAnsiblePath` — reports whether a file path matches standard Ansible directory conventions.
 - `IsExcludedYAMLPath` — reports whether a file path matches non-Ansible YAML conventions (Helm, Kustomize, Compose, CI, Pubspec, Stack).
 - `Extract` — parses one candidate YAML file and returns Ansible variables and runtime evidence when applicable.
+- `ExtractVault` — returns the whole-file `$ANSIBLE_VAULT;` metadata-only secret reference result without decoding ciphertext.
+- `ExtractFromNodes` — classifies and extracts Ansible artifacts from already-decoded `*yaml.Node` roots without re-decoding YAML.
+- `ExtractFromJinjaSource` — retries YAML decoding with Jinja-preserving quoting after standard YAML decoding fails.
 
 See `doc.go` for the full godoc contract.
 

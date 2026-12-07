@@ -121,22 +121,19 @@ func Parse(
 		}
 		return payload, nil
 	}
-	if out, handled := parseAnsiblePayload(payload, path, source, original, options); handled {
+	if out, handled := parseAnsibleVaultPayload(payload, path, source, original, options); handled {
 		return out, nil
 	}
 
-	sanitizedSource := SanitizeTemplating(string(source))
-	// decodeDocumentsWithNodes performs exactly one decode pass over
-	// sanitizedSource and returns each document's raw *yamlv3.Node root
-	// alongside the flattened value DecodeDocuments has always produced.
-	// CloudFormation/SAM documents (the overwhelming minority) reuse that
-	// same root for real per-entity line positions instead of a second
-	// decode pass over the same source (issue #5328 performance recovery);
-	// every other YAML file pays only the O(1) cost of appending an already
-	// -produced pointer to documentNodes, never a second parse.
-	documents, documentNodes, err := decodeDocumentsWithNodes(sanitizedSource)
+	// Decode YAML once and share the resulting *yamlv3.Node roots across
+	// Ansible classification, Stack resolution, and CloudFormation position
+	// attribution without paying for a second decode pass on non-Ansible YAML.
+	documents, documentNodes, ansibleOut, handled, err := decodeYAMLDocuments(payload, path, source, original, options)
 	if err != nil {
 		return nil, fmt.Errorf("parse yaml file %q: %w", path, err)
+	}
+	if handled {
+		return ansibleOut, nil
 	}
 
 	// The Stack resolver reuses this same decode, never a second parse.

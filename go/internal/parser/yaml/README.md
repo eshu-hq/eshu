@@ -119,11 +119,15 @@ tag normalization before passing a decoded document to that package.
 
 Ansible YAML classification and extraction belong to the child
 `internal/parser/yaml/ansible` package (`runtime_evidence.go`). Whole-file
-`$ANSIBLE_VAULT;` files, playbooks, `roles/`, `group_vars/`, `host_vars/`, and
-YAML inventories dispatch before generic template sanitization and map-only
-filtering so top-level task/play sequences, inline `!vault |` tags, and Jinja
-`lookup(...)` secret references are captured without leaking literal secret
-values or ciphertext hex.
+`$ANSIBLE_VAULT;` files short-circuit before YAML decoding. Every other
+non-excluded YAML file is decoded once via `decodeDocumentsWithNodes` and its
+already-decoded `*yaml.Node` roots are passed to `ansible.ExtractFromNodes`
+(falling back to `ansible.ExtractFromJinjaSource` only when standard YAML
+decoding fails on unquoted Jinja expressions), so playbooks, `roles/`,
+`group_vars/`, `host_vars/`, and YAML inventories capture top-level task/play
+sequences, inline `!vault |` tags, and Jinja `lookup(...)` secret references
+without double-decoding non-Ansible YAML or leaking literal secret values or
+ciphertext hex.
 
 `flux.go` owns Flux CD Kustomization custom resource detection and capture
 (`kustomize.toolkit.fluxcd.io/*` apiVersion group, kind `Kustomization`),

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	yamlv3 "gopkg.in/yaml.v3"
 )
@@ -15,7 +16,7 @@ const ansibleVaultHeader = "$ANSIBLE_VAULT;"
 
 // IsVaultFile reports whether source starts with an Ansible Vault file header.
 func IsVaultFile(source []byte) bool {
-	trimmed := bytes.TrimSpace(bytes.TrimPrefix(source, []byte("\xef\xbb\xbf")))
+	trimmed := bytes.TrimLeftFunc(bytes.TrimPrefix(source, []byte("\xef\xbb\xbf")), unicode.IsSpace)
 	return bytes.HasPrefix(trimmed, []byte(ansibleVaultHeader))
 }
 

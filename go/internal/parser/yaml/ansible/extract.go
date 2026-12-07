@@ -26,33 +26,72 @@ type Result struct {
 // Ansible playbook, role, vars, inventory, or vault file.
 func Extract(path string, source []byte) Result {
 	original := source
-	normalized := bytes.ReplaceAll(shared.NormalizeLineEndings(source), []byte("\r\n"), []byte("\n"))
+	normalized := shared.NormalizeLineEndings(source)
 	if IsVaultFile(normalized) {
-		return Result{
-			Handled:         true,
-			Variables:       []map[string]any{wholeFileVaultSecretRow(path)},
-			RuntimeEvidence: shared.NewRuntimeEvidence(original),
-		}
+		return ExtractVault(path, original)
 	}
-
-	slashed := strings.ToLower(strings.ReplaceAll(path, "\\", "/"))
-	if isExcludedYAMLPath(slashed) {
+	if IsExcludedYAMLPath(path) {
 		return Result{}
 	}
 
 	nodes, ok := decodeYAMLNodesPreservingJinja(string(normalized))
 	if !ok {
-		if !IsAnsiblePath(path) {
-			return Result{}
-		}
-		ev := shared.NewRuntimeEvidence(original)
-		ev.State = "unavailable"
-		return Result{Handled: true, RuntimeEvidence: ev}
+		return unavailableAnsibleResult(path, original)
 	}
+	return ExtractFromNodes(path, original, nodes)
+}
+
+// ExtractVault returns the whole-file Ansible Vault metadata-only secret
+// reference result without decoding ciphertext.
+func ExtractVault(path string, original []byte) Result {
+	return Result{
+		Handled:         true,
+		Variables:       []map[string]any{wholeFileVaultSecretRow(path)},
+		RuntimeEvidence: shared.NewRuntimeEvidence(original),
+	}
+}
+
+// ExtractFromNodes inspects already-decoded YAML document root nodes and
+// extracts Ansible runtime versions, dependency rows, and metadata-only secret
+// references without re-decoding YAML.
+func ExtractFromNodes(path string, original []byte, nodes []*yamlv3.Node) Result {
 	if !isAnsibleCandidate(path, nodes) {
 		return Result{}
 	}
+	return extractAnsibleFromCandidateNodes(original, nodes)
+}
 
+// ExtractFromJinjaSource retries YAML decoding with Jinja-preserving quoting
+// after standard YAML decoding fails. Non-Ansible paths without Jinja markers
+// return an unhandled Result immediately without decoding.
+func ExtractFromJinjaSource(path string, normalized, original []byte) Result {
+	if IsExcludedYAMLPath(path) {
+		return Result{}
+	}
+	hasJinja := bytes.Contains(normalized, []byte("{{")) ||
+		bytes.Contains(normalized, []byte("{%")) ||
+		bytes.Contains(normalized, []byte("{#"))
+	if !hasJinja {
+		return unavailableAnsibleResult(path, original)
+	}
+	quoted := quoteUnquotedJinjaLines(string(normalized))
+	nodes, ok := decodeRawYAMLNodes(quoted)
+	if !ok {
+		return unavailableAnsibleResult(path, original)
+	}
+	return ExtractFromNodes(path, original, nodes)
+}
+
+func unavailableAnsibleResult(path string, original []byte) Result {
+	if !IsAnsiblePath(path) {
+		return Result{}
+	}
+	ev := shared.NewRuntimeEvidence(original)
+	ev.State = "unavailable"
+	return Result{Handled: true, RuntimeEvidence: ev}
+}
+
+func extractAnsibleFromCandidateNodes(original []byte, nodes []*yamlv3.Node) Result {
 	ev := shared.NewRuntimeEvidence(original)
 	secretEmitter := newSecretRefEmitter()
 	for _, root := range nodes {

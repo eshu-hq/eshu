@@ -295,3 +295,114 @@ func TestAnsibleShellStructuralFixesF1F2F4(t *testing.T) {
 		}
 	}
 }
+
+func TestExtractFromNodesMatchesExtract(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name        string
+		path        string
+		source      string
+		wantHandled bool
+	}{
+		{
+			name: "ansible playbook parity",
+			path: "playbooks/deploy.yml",
+			source: `---
+- hosts: app_servers
+  vars:
+    tomcat_version: "9.0.85"
+    env_token: "{{ lookup('env', 'APP_SIGNING_TOKEN') }}"
+  tasks:
+    - name: Install runtime
+      apt:
+        name: openjdk-17-jdk
+        state: present
+`,
+			wantHandled: true,
+		},
+		{
+			name:        "kubernetes deployment rejected",
+			path:        "k8s/deploy.yaml",
+			source:      "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n",
+			wantHandled: false,
+		},
+		{
+			name:        "excluded compose path rejected",
+			path:        "compose.yaml",
+			source:      "- hosts: web\n  tasks:\n    - apt:\n        name: curl\n",
+			wantHandled: false,
+		},
+		{
+			name:        "empty ansible vars file handled",
+			path:        "roles/app/vars/main.yml",
+			source:      "",
+			wantHandled: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			want := Extract(tc.path, []byte(tc.source))
+			nodes, ok := decodeRawYAMLNodes(tc.source)
+			if !ok {
+				t.Fatalf("decodeRawYAMLNodes(%q) failed", tc.name)
+			}
+			got := ExtractFromNodes(tc.path, []byte(tc.source), nodes)
+			if got.Handled != tc.wantHandled || want.Handled != tc.wantHandled {
+				t.Fatalf("Handled got=%v want=%v expected=%v", got.Handled, want.Handled, tc.wantHandled)
+			}
+			gotJSON, _ := json.Marshal(got)
+			wantJSON, _ := json.Marshal(want)
+			if string(gotJSON) != string(wantJSON) {
+				t.Fatalf("ExtractFromNodes mismatch:\n got: %s\nwant: %s", gotJSON, wantJSON)
+			}
+		})
+	}
+}
+
+func TestExtractFromJinjaSourceHandlesUnquotedJinjaAndMalformedPaths(t *testing.T) {
+	t.Parallel()
+
+	unquoted := `---
+{% if deploy_enabled %}
+- hosts: web
+  vars:
+    db_pass: {{ lookup('env', 'DB_PASS') }}
+    tomcat_version: "10.1.19"
+{% endif %}
+`
+	res := ExtractFromJinjaSource("playbooks/unquoted.yml", []byte(unquoted), []byte(unquoted))
+	if !res.Handled {
+		t.Fatal("ExtractFromJinjaSource(unquoted) Handled = false, want true")
+	}
+	foundSecret := false
+	for _, row := range res.Variables {
+		if row["name"] == "secret_reference:env:DB_PASS" && row["config_kind"] == "secret_reference" {
+			foundSecret = true
+		}
+	}
+	if !foundSecret {
+		t.Fatalf("missing secret_reference:env:DB_PASS in %#v", res.Variables)
+	}
+	if len(res.RuntimeEvidence.Values) != 1 || res.RuntimeEvidence.Values[0].Runtime != "tomcat" || res.RuntimeEvidence.Values[0].Value != "10.1.19" {
+		t.Fatalf("RuntimeEvidence.Values = %+v, want tomcat 10.1.19", res.RuntimeEvidence.Values)
+	}
+
+	malformed := []byte("foo: [unclosed\n")
+	unavailable := ExtractFromJinjaSource("roles/app/tasks/broken.yml", malformed, malformed)
+	if !unavailable.Handled || unavailable.RuntimeEvidence.State != "unavailable" {
+		t.Fatalf("malformed Ansible path = %+v, want Handled=true State=unavailable", unavailable)
+	}
+
+	nonAnsible := ExtractFromJinjaSource("k8s/broken.yaml", malformed, malformed)
+	if nonAnsible.Handled {
+		t.Fatalf("malformed non-Ansible path Handled = true, want false")
+	}
+
+	excluded := ExtractFromJinjaSource("compose.yaml", []byte(unquoted), []byte(unquoted))
+	if excluded.Handled {
+		t.Fatalf("excluded YAML path Handled = true, want false")
+	}
+}

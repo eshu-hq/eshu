@@ -4,6 +4,8 @@
 package yaml
 
 import (
+	"bytes"
+
 	"github.com/eshu-hq/eshu/go/internal/parser/cloudformation"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	"github.com/eshu-hq/eshu/go/internal/parser/yaml/ansible"
@@ -131,11 +133,75 @@ func helmRuntimeEvidence(source []byte) shared.RuntimeEvidence {
 	return evidence
 }
 
-func parseAnsiblePayload(payload map[string]any, path string, source, original []byte, options Options) (map[string]any, bool) {
-	result := ansible.Extract(path, source)
-	if !result.Handled {
+func parseAnsibleVaultPayload(payload map[string]any, path string, source, original []byte, options Options) (map[string]any, bool) {
+	if !ansible.IsVaultFile(source) {
 		return nil, false
 	}
+	return applyAnsibleResult(payload, source, original, options, ansible.ExtractVault(path, original)), true
+}
+
+func decodeYAMLDocuments(
+	payload map[string]any,
+	path string,
+	source, original []byte,
+	options Options,
+) ([]any, []*yamlv3.Node, map[string]any, bool, error) {
+	excluded := ansible.IsExcludedYAMLPath(path)
+	hasTemplating := hasYAMLTemplatingOrTab(source)
+
+	var (
+		documents     []any
+		documentNodes []*yamlv3.Node
+		err           error
+	)
+	if excluded && hasTemplating {
+		documents, documentNodes, err = decodeDocumentsWithNodes(SanitizeTemplating(string(source)))
+	} else {
+		documents, documentNodes, err = decodeDocumentsWithNodes(string(source))
+	}
+
+	if err != nil {
+		if !excluded {
+			if result := ansible.ExtractFromJinjaSource(path, source, original); result.Handled {
+				return nil, nil, applyAnsibleResult(payload, source, original, options, result), true, nil
+			}
+			if hasTemplating {
+				raw := string(source)
+				if sanitized := SanitizeTemplating(raw); sanitized != raw {
+					documents, documentNodes, err = decodeDocumentsWithNodes(sanitized)
+				}
+			}
+		}
+		if err != nil {
+			return nil, nil, nil, false, err
+		}
+		return documents, documentNodes, nil, false, nil
+	}
+
+	if !excluded {
+		if result := ansible.ExtractFromNodes(path, original, documentNodes); result.Handled {
+			return nil, nil, applyAnsibleResult(payload, source, original, options, result), true, nil
+		}
+		if hasTemplating {
+			raw := string(source)
+			if sanitized := SanitizeTemplating(raw); sanitized != raw {
+				if sanitizedDocs, sanitizedNodes, sanitizedErr := decodeDocumentsWithNodes(sanitized); sanitizedErr == nil {
+					documents, documentNodes = sanitizedDocs, sanitizedNodes
+				}
+			}
+		}
+	}
+	return documents, documentNodes, nil, false, nil
+}
+
+func hasYAMLTemplatingOrTab(source []byte) bool {
+	return bytes.IndexByte(source, '\t') >= 0 ||
+		bytes.Contains(source, []byte("{{")) ||
+		bytes.Contains(source, []byte("{%")) ||
+		bytes.Contains(source, []byte("{#"))
+}
+
+func applyAnsibleResult(payload map[string]any, source, original []byte, options Options, result ansible.Result) map[string]any {
 	result.RuntimeEvidence.BindOriginal(original)
 	for _, row := range result.Variables {
 		shared.AppendBucket(payload, "variables", row)
@@ -145,7 +211,7 @@ func parseAnsiblePayload(payload map[string]any, path string, source, original [
 	if options.IndexSource {
 		payload["source"] = string(source)
 	}
-	return payload, true
+	return payload
 }
 
 func attachEmptyAnsibleRuntimeEvidenceIfNeeded(payload map[string]any, path string, original []byte) {
