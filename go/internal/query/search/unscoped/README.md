@@ -111,9 +111,12 @@ environment's corpus of 2026-10-11 the two costliest windows measured
 0.47-0.52 s (33.2 MB document) and 0.72-0.78 s (54.9 MB document), both under
 the 2000 ms default.
 
-At the default ratios (cap 0.55, tail cap 0.5) a cancelled tail leaves less
-budget than the after-tail continuation's next predicted step, so that phase
-issues no statement; it stays in the order for other ratios.
+At the default ratios (cap 0.55, tail cap 0.5), when phase 1 continuation ran
+and spent its cap, a cancelled tail leaves less budget than the after-tail
+continuation's next predicted step, so that phase issues no statement; when phase
+1 was skipped on an empty probe with a trigram pattern, the remaining budget
+after a cancelled tail (~0.5 x budget) drives `continuation_after_tail` steps in
+key order until the budget expires.
 
 Cursor rules: the cursor is the last visited key; only a completed window
 advances it; every statement reads strictly after it; `offset` is served by

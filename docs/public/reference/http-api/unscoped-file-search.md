@@ -35,9 +35,12 @@ One call is one read-only snapshot transaction:
    large file completes when the cap can pay for it.
 4. A **trigram tail** with a timeout of `min(remaining, 0.5 x budget)`. If less
    than the floor (375 ms at the default) remains, the tail is skipped.
-5. **Continuation** with the rest of the budget. At the default ratios
-   (continuation cap 0.55, tail cap 0.5) a cancelled tail leaves too little
-   budget for another step, so this phase issues no statement.
+5. **Continuation** with the rest of the budget (`continuation_after_tail`).
+   When step 3 ran and spent the 0.55 x continuation cap, a cancelled 0.5 x tail
+   leaves too little budget at the default ratios for another step, so this
+   phase issues no statement; when step 3 was skipped on an empty probe with a
+   trigram pattern, the remaining budget after a cancelled tail (~0.5 x budget)
+   continues walking in key order until the budget expires.
 
 ## Optional modes: `group_by="repo_id"` and `order="unordered"`
 

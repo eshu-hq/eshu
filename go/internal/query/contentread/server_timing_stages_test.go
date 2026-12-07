@@ -21,28 +21,34 @@ type stageTimingContentStore struct {
 	delay time.Duration
 }
 
+func (s stageTimingContentStore) waitDelay() {
+	timer := time.NewTimer(s.delay)
+	defer timer.Stop()
+	<-timer.C
+}
+
 func (s stageTimingContentStore) SearchEntityContent(_ context.Context, _, _ string, _ int) ([]querycontract.EntityContent, error) {
-	time.Sleep(s.delay)
+	s.waitDelay()
 	return nil, nil
 }
 
 func (s stageTimingContentStore) SearchEntitiesUnscoped(_ context.Context, _ string, _, _ int, _ querycontract.SearchCursor) (querycontract.EntitySearchPage, error) {
-	time.Sleep(s.delay)
+	s.waitDelay()
 	return querycontract.EntitySearchPage{}, nil
 }
 
 func (s stageTimingContentStore) SearchFilesUnscoped(_ context.Context, _ string, _, _ int, _, _ string, _ int) (querycontract.FileSearchPage, error) {
-	time.Sleep(s.delay)
+	s.waitDelay()
 	return querycontract.FileSearchPage{}, nil
 }
 
 func (s stageTimingContentStore) SearchFilesGrouped(_ context.Context, _ []string, _ string, _, _, _ int) (querycontract.FileSearchGroupPage, error) {
-	time.Sleep(s.delay)
+	s.waitDelay()
 	return querycontract.FileSearchGroupPage{}, nil
 }
 
 func (s stageTimingContentStore) SearchFilesUnordered(_ context.Context, _ string, _, _ int) (querycontract.FileSearchPage, error) {
-	time.Sleep(s.delay)
+	s.waitDelay()
 	return querycontract.FileSearchPage{}, nil
 }
 

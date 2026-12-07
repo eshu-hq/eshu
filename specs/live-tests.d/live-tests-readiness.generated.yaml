@@ -294,11 +294,6 @@ tests:
     class: postgres_ci
     reason: "#8837 disposable PostgreSQL proof of the grant-to-slug catalog read: repository and scope id grants map to their catalog entries, other scope kinds are excluded, and EXPLAIN (ANALYZE, BUFFERS) over a 10,000-repository catalog at grant sizes 1, 100 and 5,000 is logged, not gated; disposable bootstrapped database per test"
     runner: live-postgres-readiness
-  - file: go/internal/query/content_reader_search_fastpath_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#12314 disposable PostgreSQL 18 proof of ContentReader.SearchFilesGrouped, ingestion_scopes repo_name enrichment, QueryExecModeExec on groupedScopedSQL, and live HTTP ContentHandler scoped authz enforcement across normal, whitespace, and partial-empty selectors"
-    runner: live-postgres-readiness
   - file: go/internal/query/content_reader_search_like_escape_live_test.go
     tag: ~
     class: postgres_ci
@@ -428,11 +423,6 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#9227 disposable PostgreSQL API proof that selector and committed snapshot are read in one repeatable-read transaction during reconfiguration"
-    runner: live-postgres-readiness
-  - file: go/internal/query/search/unscoped/files_fastpath_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#12314 disposable PostgreSQL 18 proof of SearchGrouped and SearchUnordered fast paths: EXPLAIN (FORMAT JSON) uses content_files_content_lower_trgm_idx with no Sort for SearchUnordered, exact match_count DESC/repo_id ASC ordering, literal wildcard escaping, limit+1 early stop, and 57014 savepoint rollback leaving enable_indexscan=on and statement_timeout=0"
     runner: live-postgres-readiness
   - file: go/internal/query/search/unscoped/large_document_live_test.go
     tag: ~

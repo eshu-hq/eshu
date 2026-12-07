@@ -167,3 +167,101 @@ func TestStrictRequestNestedCursorsClosed(t *testing.T) {
 		}
 	}
 }
+
+// TestContentFilesSearchFastPathRequestAndResponseSchemas pins the closed
+// request and 200-response schema definitions for group_by and order on
+// POST /api/v0/content/files/search (#12314).
+func TestContentFilesSearchFastPathRequestAndResponseSchemas(t *testing.T) {
+	t.Parallel()
+
+	trimmed := strings.TrimSuffix(strings.TrimSpace(Content), ",")
+	var doc map[string]any
+	if err := json.Unmarshal([]byte("{"+trimmed+"}"), &doc); err != nil {
+		t.Fatalf("Content fragment is not valid JSON: %v", err)
+	}
+
+	child := func(node map[string]any, key, where string) map[string]any {
+		t.Helper()
+		next, ok := node[key].(map[string]any)
+		if !ok {
+			t.Fatalf("%s: missing or non-object property %q", where, key)
+		}
+		return next
+	}
+	enumValues := func(node map[string]any, where string) []string {
+		t.Helper()
+		raw, ok := node["enum"].([]any)
+		if !ok {
+			t.Fatalf("%s: missing enum slice", where)
+		}
+		out := make([]string, 0, len(raw))
+		for _, v := range raw {
+			s, ok := v.(string)
+			if !ok {
+				t.Fatalf("%s: non-string enum member %#v", where, v)
+			}
+			out = append(out, s)
+		}
+		return out
+	}
+
+	route := child(doc, "/api/v0/content/files/search", "Content")
+	op := child(route, "post", "/api/v0/content/files/search")
+	reqBody := child(op, "requestBody", "files/search requestBody")
+	reqContent := child(reqBody, "content", "files/search request content")
+	reqJSON := child(reqContent, "application/json", "files/search request application/json")
+	reqSchema := child(reqJSON, "schema", "files/search request schema")
+	if reqSchema["additionalProperties"] != false {
+		t.Fatalf("request additionalProperties = %#v, want false", reqSchema["additionalProperties"])
+	}
+	reqProps := child(reqSchema, "properties", "files/search request properties")
+
+	groupByReq := child(reqProps, "group_by", "request.properties.group_by")
+	if groupByReq["type"] != "string" {
+		t.Errorf("request group_by type = %#v, want string", groupByReq["type"])
+	}
+	if got := enumValues(groupByReq, "request.properties.group_by"); len(got) != 1 || got[0] != "repo_id" {
+		t.Errorf("request group_by enum = %v, want [repo_id]", got)
+	}
+
+	orderReq := child(reqProps, "order", "request.properties.order")
+	if orderReq["type"] != "string" || orderReq["default"] != "ordered" {
+		t.Errorf("request order type/default = (%#v, %#v), want (string, ordered)", orderReq["type"], orderReq["default"])
+	}
+	if got := enumValues(orderReq, "request.properties.order"); len(got) != 2 || got[0] != "ordered" || got[1] != "unordered" {
+		t.Errorf("request order enum = %v, want [ordered unordered]", got)
+	}
+
+	responses := child(op, "responses", "files/search responses")
+	resp200 := child(responses, "200", "files/search 200")
+	respContent := child(resp200, "content", "files/search 200 content")
+	respJSON := child(respContent, "application/json", "files/search 200 application/json")
+	respSchema := child(respJSON, "schema", "files/search 200 schema")
+	respProps := child(respSchema, "properties", "files/search 200 properties")
+
+	groupByResp := child(respProps, "group_by", "200.properties.group_by")
+	if got := enumValues(groupByResp, "200.properties.group_by"); len(got) != 1 || got[0] != "repo_id" {
+		t.Errorf("200 group_by enum = %v, want [repo_id]", got)
+	}
+	orderResp := child(respProps, "order", "200.properties.order")
+	if got := enumValues(orderResp, "200.properties.order"); len(got) != 2 || got[0] != "ordered" || got[1] != "unordered" {
+		t.Errorf("200 order enum = %v, want [ordered unordered]", got)
+	}
+	groups := child(respProps, "groups", "200.properties.groups")
+	if groups["type"] != "array" {
+		t.Errorf("200 groups type = %#v, want array", groups["type"])
+	}
+	items := child(groups, "items", "200.properties.groups.items")
+	itemProps := child(items, "properties", "200.properties.groups.items.properties")
+	for _, field := range []string{"repo_id", "repo_name", "match_count"} {
+		prop := child(itemProps, field, "200.groups.items."+field)
+		if desc, _ := prop["description"].(string); !strings.Contains(desc, "querycontract.RepoContentMatchGroup") {
+			t.Errorf("200 groups.items.%s description = %q, want owner querycontract.RepoContentMatchGroup", field, desc)
+		}
+	}
+	child(respProps, "documents_not_searched", "200.properties.documents_not_searched")
+	dnsState := child(respProps, "documents_not_searched_state", "200.properties.documents_not_searched_state")
+	if got := enumValues(dnsState, "200.properties.documents_not_searched_state"); len(got) != 3 || got[0] != "exact" || got[1] != "partial" || got[2] != "unknown" {
+		t.Errorf("200 documents_not_searched_state enum = %v, want [exact partial unknown]", got)
+	}
+}
