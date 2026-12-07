@@ -195,7 +195,8 @@ jobs:
     if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'trivy-image')) && (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')) }}
     # Literal display name (not a ${{ matrix.* }} expression): the
     # gate-registry validator only accepts literal or key names, and
-    # GitHub appends one matrix suffix per leg (e.g. " (eshu-mock-oidc-idp)").
+    # GitHub appends every matrix value per leg (e.g. "Trivy image scan
+    # (eshu-mock-oidc-idp, eshu-hq/eshu-mock-oidc-idp, sha)").
     # Only main-health prefix-matches those cells (ci-gates await
     # resolves only blocking gates and matches check names exactly, so
     # this advisory gate is never awaited), so this umbrella name must

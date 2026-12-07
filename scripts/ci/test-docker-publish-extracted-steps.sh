@@ -64,6 +64,21 @@ actual_legs="$(yq -r '.jobs."trivy-image".strategy.matrix.include[] | select(.im
   printf 'expected:\n%s\nactual:\n%s\n' "${expected_legs}" "${actual_legs}" >&2
   exit 1
 }
+# The resolve step forwards the leg's matrix values into the resolver:
+# REPOSITORY selects which eshu-hq repo to resolve and TAG_STYLE selects
+# the tag scheme, mirroring the matrix legs pinned above. Without this tie
+# a leg whose env still names a renamed repository, or a flipped tag_style,
+# scans a ref that was never pushed and skips green on the resolver's 404.
+# Scoped to the resolve step so a same-named binding elsewhere cannot
+# satisfy the pin.
+# GitHub expression bindings are literal YAML bytes in this wiring check.
+# shellcheck disable=SC2016
+resolve_env="$(STEP_NAME='Resolve image reference from triggering workflow_run' yq -r '.jobs."trivy-image".steps[] | select(.name == strenv(STEP_NAME)) | .env' "${security_workflow}")"
+# shellcheck disable=SC2016
+for binding in 'REPOSITORY: ${{ matrix.repository }}' \
+  'TAG_STYLE: ${{ matrix.tag_style }}'; do
+  printf '%s\n' "${resolve_env}" | rg -Fq "${binding}" || { echo "FAIL: resolve step env missing ${binding}" >&2; exit 1; }
+done
 
 repo="${scratch}/repo"
 mkdir -p "${repo}/scripts/ci"
