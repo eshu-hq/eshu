@@ -26,6 +26,7 @@ import (
 const (
 	ssmHostAppNameLookupIndex  = "fact_records_aws_ssm_host_app_name_lookup_idx"
 	ssmHostInstanceLookupIndex = "fact_records_aws_ssm_host_instance_lookup_idx"
+	ssmHostInstanceIndex       = "fact_records_ssm_host_instance_idx"
 	ssmHostNoiseScopesCount    = 40
 	ssmHostNoiseRowsPerScope   = 250
 )
@@ -266,12 +267,15 @@ func TestSSMHostLoaderMigrations458And459PartialIndexesLive(t *testing.T) {
 	}()
 
 	type planCase struct {
-		name           string
-		build          func() (string, []any, error)
-		wantIndex      string
-		customWantSub  []string
-		genericWantSub []string
+		name                string
+		build               func() (string, []any, error)
+		customWantAnyIndex  []string
+		genericWantAnyIndex []string
+		customWantSub       []string
+		genericWantSub      []string
+		forbidSub           []string
 	}
+	ssmInstanceIndexes := []string{ssmHostInstanceLookupIndex, ssmHostInstanceIndex}
 	cases := []planCase{
 		{
 			name: "458_app_exact_name",
@@ -282,9 +286,8 @@ func TestSSMHostLoaderMigrations458And459PartialIndexesLive(t *testing.T) {
 					Limit:                50,
 				}, "", 51)
 			},
-			wantIndex:      ssmHostAppNameLookupIndex,
-			customWantSub:  []string{ssmHostAppNameLookupIndex},
-			genericWantSub: []string{ssmHostAppNameLookupIndex},
+			customWantAnyIndex:  []string{ssmHostAppNameLookupIndex},
+			genericWantAnyIndex: []string{ssmHostAppNameLookupIndex},
 		},
 		{
 			name: "458_app_prefix_like",
@@ -294,8 +297,8 @@ func TestSSMHostLoaderMigrations458And459PartialIndexesLive(t *testing.T) {
 					Limit:        50,
 				}, "", 51)
 			},
-			wantIndex:     ssmHostAppNameLookupIndex,
-			customWantSub: []string{ssmHostAppNameLookupIndex, "~>=~", "~<~"},
+			customWantAnyIndex: []string{ssmHostAppNameLookupIndex},
+			customWantSub:      []string{"~>=~", "~<~"},
 			// Under force_generic_plan, LIKE $k cannot derive constant text_pattern_ops
 			// ~>=~/~<~ bounds (which is why loader.queryPage pins pgx.QueryExecModeCacheDescribe);
 			// verify generic mode still avoids Seq Scan on fact_records.
@@ -309,9 +312,12 @@ func TestSSMHostLoaderMigrations458And459PartialIndexesLive(t *testing.T) {
 					Limit:       50,
 				}, "", 51)
 			},
-			wantIndex:      ssmHostInstanceLookupIndex,
-			customWantSub:  []string{ssmHostInstanceLookupIndex},
-			genericWantSub: []string{ssmHostInstanceLookupIndex},
+			// Migration 461 (fact_records_ssm_host_instance_idx) shares the same
+			// partial predicate on (aws_ssm_host_application, aws_ssm_host_platform)
+			// with instance_id leading, so PG18 legitimately selects either 459 or 461.
+			customWantAnyIndex:  ssmInstanceIndexes,
+			genericWantAnyIndex: ssmInstanceIndexes,
+			forbidSub:           []string{"fact_records_scope_generation_idx"},
 		},
 		{
 			name: "459_host_single_kind_instance_ids",
@@ -322,9 +328,9 @@ func TestSSMHostLoaderMigrations458And459PartialIndexesLive(t *testing.T) {
 					Limit:       50,
 				}, "", 51)
 			},
-			wantIndex:      ssmHostInstanceLookupIndex,
-			customWantSub:  []string{ssmHostInstanceLookupIndex},
-			genericWantSub: []string{ssmHostInstanceLookupIndex},
+			customWantAnyIndex:  ssmInstanceIndexes,
+			genericWantAnyIndex: ssmInstanceIndexes,
+			forbidSub:           []string{"fact_records_scope_generation_idx"},
 		},
 		{
 			name: "459_host_tuples",
@@ -336,9 +342,9 @@ func TestSSMHostLoaderMigrations458And459PartialIndexesLive(t *testing.T) {
 					Limit: 50,
 				}, "", 51)
 			},
-			wantIndex:      ssmHostInstanceLookupIndex,
-			customWantSub:  []string{ssmHostInstanceLookupIndex},
-			genericWantSub: []string{ssmHostInstanceLookupIndex},
+			customWantAnyIndex:  ssmInstanceIndexes,
+			genericWantAnyIndex: ssmInstanceIndexes,
+			forbidSub:           []string{"fact_records_scope_generation_idx"},
 		},
 	}
 
@@ -354,9 +360,19 @@ func TestSSMHostLoaderMigrations458And459PartialIndexesLive(t *testing.T) {
 				if strings.Contains(plan, "Seq Scan on fact_records") {
 					t.Fatalf("%s (%s) fell back to Seq Scan on fact_records:\n%s", tc.name, mode, plan)
 				}
+				for _, bad := range tc.forbidSub {
+					if strings.Contains(plan, bad) {
+						t.Fatalf("%s (%s) fell back to forbidden index/operator %q:\n%s", tc.name, mode, bad, plan)
+					}
+				}
+				wantIndexes := tc.customWantAnyIndex
 				wants := tc.customWantSub
 				if mode == "force_generic_plan" {
+					wantIndexes = tc.genericWantAnyIndex
 					wants = tc.genericWantSub
+				}
+				if len(wantIndexes) > 0 && !planUsesAnyIndexScan(plan, wantIndexes) {
+					t.Fatalf("%s (%s) EXPLAIN did not use an index scan on any of %v:\n%s", tc.name, mode, wantIndexes, plan)
 				}
 				for _, sub := range wants {
 					if !strings.Contains(plan, sub) {
@@ -366,4 +382,15 @@ func TestSSMHostLoaderMigrations458And459PartialIndexesLive(t *testing.T) {
 			}
 		})
 	}
+}
+
+func planUsesAnyIndexScan(plan string, indexNames []string) bool {
+	for _, idx := range indexNames {
+		if strings.Contains(plan, "Index Scan using "+idx) ||
+			strings.Contains(plan, "Index Only Scan using "+idx) ||
+			strings.Contains(plan, "Bitmap Index Scan on "+idx) {
+			return true
+		}
+	}
+	return false
 }
