@@ -38,6 +38,7 @@ func TestCollectorReadinessSurfacesPartialAWSDeniedServices(t *testing.T) {
 			Status:              "succeeded",
 			CommitStatus:        "committed",
 			WarningCount:        3,
+			WarningsTruncated:   true,
 			DeniedServices:      []string{"ec2", "iam"},
 			SkippedServices:     []string{"eks"},
 			LastObservedAt:      now,
@@ -59,6 +60,9 @@ func TestCollectorReadinessSurfacesPartialAWSDeniedServices(t *testing.T) {
 	}
 	if aws["warning_count"] != float64(3) {
 		t.Fatalf("warning_count = %#v, want 3", aws["warning_count"])
+	}
+	if got, ok := aws["warnings_truncated"].(bool); !ok || !got {
+		t.Fatalf("warnings_truncated = %#v, want true", aws["warnings_truncated"])
 	}
 	denied, ok := aws["denied_services"].([]any)
 	if !ok || len(denied) != 2 || denied[0] != "ec2" || denied[1] != "iam" {

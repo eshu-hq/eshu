@@ -215,7 +215,7 @@ func TestOpenAPISpecStatusPathsMatchCurrentContract(t *testing.T) {
 	if _, ok := collectorItemProperties["source_systems"]; !ok {
 		t.Fatal("/api/v0/status/collectors collector item schema missing source_systems")
 	}
-	for _, want := range []string{"denied_services", "skipped_services", "warning_count"} {
+	for _, want := range []string{"denied_services", "skipped_services", "warning_count", "warnings_truncated"} {
 		if _, ok := collectorItemProperties[want]; !ok {
 			t.Fatalf("/api/v0/status/collectors collector item schema missing %q", want)
 		}
@@ -231,7 +231,7 @@ func TestOpenAPISpecStatusPathsMatchCurrentContract(t *testing.T) {
 	operationsCollectors := testutil.MustMapField(t, operationsProperties, "collectors")
 	operationsItems := testutil.MustMapField(t, operationsCollectors, "items")
 	operationsItemProps := testutil.MustMapField(t, operationsItems, "properties")
-	for _, want := range []string{"denied_services", "skipped_services", "warning_count"} {
+	for _, want := range []string{"denied_services", "skipped_services", "warning_count", "warnings_truncated"} {
 		if _, ok := operationsItemProps[want]; !ok {
 			t.Fatalf("/api/v0/status/operations collector item schema missing %q", want)
 		}

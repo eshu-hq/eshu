@@ -337,12 +337,13 @@ func TestFreshnessGenerationLifecycleSurfacesAWSWarningFields(t *testing.T) {
 
 	reader := &recordingGenerationLifecycleReader{page: generation.LifecyclePage{
 		Records: []generation.LifecycleRecord{{
-			ScopeID:         "aws:123456789012:us-east-1:aws",
-			GenerationID:    "gen-partial",
-			Status:          "completed",
-			DeniedServices:  []string{"ec2", "iam"},
-			SkippedServices: []string{"eks"},
-			WarningCount:    3,
+			ScopeID:           "aws:123456789012:us-east-1:aws",
+			GenerationID:      "gen-partial",
+			Status:            "completed",
+			DeniedServices:    []string{"ec2", "iam"},
+			SkippedServices:   []string{"eks"},
+			WarningCount:      3,
+			WarningsTruncated: true,
 		}},
 		Limit: 50,
 	}}
@@ -364,5 +365,8 @@ func TestFreshnessGenerationLifecycleSurfacesAWSWarningFields(t *testing.T) {
 	skipped := rec["skipped_services"].([]any)
 	if len(skipped) != 1 || skipped[0] != "eks" {
 		t.Fatalf("skipped_services = %#v, want [eks]", skipped)
+	}
+	if got, ok := rec["warnings_truncated"].(bool); !ok || !got {
+		t.Fatalf("warnings_truncated = %#v, want true", rec["warnings_truncated"])
 	}
 }

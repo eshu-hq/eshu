@@ -72,6 +72,7 @@ type RuntimeStatus struct {
 	DeniedServices      []string
 	SkippedServices     []string
 	WarningCount        int
+	WarningsTruncated   bool
 }
 
 // RuntimeStatuses derives the shared collector runtime readback from
@@ -137,6 +138,7 @@ func (b *runtimeStatusBuilder) merge(index int, status RuntimeStatus) {
 	if status.WarningCount > 0 {
 		existing.WarningCount += status.WarningCount
 	}
+	existing.WarningsTruncated = existing.WarningsTruncated || status.WarningsTruncated
 	if status.LastObservedAt.After(existing.LastObservedAt) {
 		existing.LastObservedAt = status.LastObservedAt
 	}
@@ -147,14 +149,15 @@ func (b *runtimeStatusBuilder) merge(index int, status RuntimeStatus) {
 
 func (b *runtimeStatusBuilder) addAWSScans(rows []cloud.AWSScanStatus) {
 	type aggregate struct {
-		count           int
-		health          string
-		detail          string
-		lastObservedAt  time.Time
-		updatedAt       time.Time
-		denied          []string
-		skipped         []string
-		warningsByScope map[string]int
+		count             int
+		health            string
+		detail            string
+		lastObservedAt    time.Time
+		updatedAt         time.Time
+		denied            []string
+		skipped           []string
+		warningsByScope   map[string]int
+		warningsTruncated bool
 	}
 	aggregates := map[string]aggregate{}
 	for idx, row := range rows {
@@ -174,7 +177,8 @@ func (b *runtimeStatusBuilder) addAWSScans(rows []cloud.AWSScanStatus) {
 		current.health = combineRuntimeHealth(current.health, health)
 		current.denied = append(current.denied, row.DeniedServices...)
 		current.skipped = append(current.skipped, row.SkippedServices...)
-		if len(row.DeniedServices) > 0 || len(row.SkippedServices) > 0 || row.FactWarningCount > 0 {
+		current.warningsTruncated = current.warningsTruncated || row.WarningsTruncated
+		if len(row.DeniedServices) > 0 || len(row.SkippedServices) > 0 || row.FactWarningCount > 0 || row.WarningsTruncated {
 			w := max(row.WarningCount, row.FactWarningCount)
 			scopeKey := fmt.Sprintf("row:%d", idx)
 			if sID := strings.TrimSpace(row.ScopeID); sID != "" {
@@ -202,6 +206,7 @@ func (b *runtimeStatusBuilder) addAWSScans(rows []cloud.AWSScanStatus) {
 		for _, c := range aggregate.warningsByScope {
 			status.WarningCount += c
 		}
+		status.WarningsTruncated = aggregate.warningsTruncated
 		if aggregate.detail != "" {
 			status.Detail = aggregate.detail
 		}

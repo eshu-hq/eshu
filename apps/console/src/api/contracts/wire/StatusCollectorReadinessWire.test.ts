@@ -35,7 +35,7 @@ describe("StatusCollectorReadinessWire", () => {
     expect(validateShape(sample, schema)).toEqual([]);
   });
 
-  it("accepts denied_services, skipped_services, and warning_count against the contract snapshot", () => {
+  it("accepts denied_services, skipped_services, warning_count, and warnings_truncated against the contract snapshot", () => {
     const sample: StatusCollectorReadinessWire = {
       count: 1,
       readiness: [
@@ -49,6 +49,7 @@ describe("StatusCollectorReadinessWire", () => {
           reducer_readback: "available",
           skipped_services: ["eks"],
           warning_count: 3,
+          warnings_truncated: true,
         },
       ],
     };

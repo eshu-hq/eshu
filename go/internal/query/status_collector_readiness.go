@@ -95,6 +95,7 @@ type collectorReadinessEntry struct {
 	DeniedServices           []string                   `json:"denied_services,omitempty"`
 	SkippedServices          []string                   `json:"skipped_services,omitempty"`
 	WarningCount             int                        `json:"warning_count,omitempty"`
+	WarningsTruncated        bool                       `json:"warnings_truncated,omitempty"`
 }
 
 // collectorReadinessStatusReadFailedMessage is the fixed body of a failed
@@ -235,6 +236,7 @@ func collectorReadinessEntries(proofs []collector.PromotionProof, redactInstance
 			DeniedServices:        proof.DeniedServices,
 			SkippedServices:       proof.SkippedServices,
 			WarningCount:          proof.WarningCount,
+			WarningsTruncated:     proof.WarningsTruncated,
 		}
 		if !proof.LastFailureAt.IsZero() {
 			entry.LastFailureAt = nullableRFC3339(proof.LastFailureAt)

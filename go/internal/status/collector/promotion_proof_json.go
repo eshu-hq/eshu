@@ -50,6 +50,7 @@ type PromotionProofJSON struct {
 	DeniedServices           []string              `json:"denied_services,omitempty"`
 	SkippedServices          []string              `json:"skipped_services,omitempty"`
 	WarningCount             int                   `json:"warning_count,omitempty"`
+	WarningsTruncated        bool                  `json:"warnings_truncated,omitempty"`
 }
 
 // RetiredInstanceJSON is the wire shape of one retired disabled sibling
@@ -92,6 +93,7 @@ func PromotionProofsJSON(rows []PromotionProof) []PromotionProofJSON {
 			DeniedServices:           row.DeniedServices,
 			SkippedServices:          row.SkippedServices,
 			WarningCount:             row.WarningCount,
+			WarningsTruncated:        row.WarningsTruncated,
 		})
 	}
 	return projected

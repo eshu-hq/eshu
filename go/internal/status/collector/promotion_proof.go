@@ -124,6 +124,7 @@ type PromotionProof struct {
 	DeniedServices           []string
 	SkippedServices          []string
 	WarningCount             int
+	WarningsTruncated        bool
 	// LastObservedAt is the newest observation timestamp across evidence.
 	LastObservedAt time.Time
 	// UpdatedAt is the newest update timestamp across evidence.
@@ -308,6 +309,7 @@ func promotionProofForInstance(
 		DeniedServices:       slices.Clone(row.DeniedServices),
 		SkippedServices:      slices.Clone(row.SkippedServices),
 		WarningCount:         row.WarningCount,
+		WarningsTruncated:    row.WarningsTruncated,
 		LastObservedAt:       row.LastObservedAt,
 		UpdatedAt:            row.UpdatedAt,
 	}

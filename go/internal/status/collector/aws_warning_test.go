@@ -39,6 +39,7 @@ func TestRuntimeAndPromotionProofJSONCarryAWSWarningFields(t *testing.T) {
 			CommitStatus:        "committed",
 			WarningCount:        3,
 			FactWarningCount:    3,
+			WarningsTruncated:   true,
 			DeniedServices:      []string{"ec2", "iam"},
 			SkippedServices:     []string{"eks"},
 			LastObservedAt:      now.Add(-2 * time.Minute),
@@ -55,7 +56,8 @@ func TestRuntimeAndPromotionProofJSONCarryAWSWarningFields(t *testing.T) {
 	}
 	if !slices.Equal(runtimeRows[0].DeniedServices, []string{"ec2", "iam"}) ||
 		!slices.Equal(runtimeRows[0].SkippedServices, []string{"eks"}) ||
-		runtimeRows[0].WarningCount != 3 {
+		runtimeRows[0].WarningCount != 3 ||
+		!runtimeRows[0].WarningsTruncated {
 		t.Fatalf("runtime warning fields = %+v", runtimeRows[0])
 	}
 	rawRuntime, err := json.Marshal(runtimeRows[0])
@@ -66,7 +68,7 @@ func TestRuntimeAndPromotionProofJSONCarryAWSWarningFields(t *testing.T) {
 	if err := json.Unmarshal(rawRuntime, &decodedRuntime); err != nil {
 		t.Fatalf("unmarshal RuntimeStatusJSON: %v", err)
 	}
-	for _, key := range []string{"denied_services", "skipped_services", "warning_count"} {
+	for _, key := range []string{"denied_services", "skipped_services", "warning_count", "warnings_truncated"} {
 		if _, ok := decodedRuntime[key]; !ok {
 			t.Fatalf("RuntimeStatusJSON missing %q: %s", key, rawRuntime)
 		}
@@ -90,7 +92,8 @@ func TestRuntimeAndPromotionProofJSONCarryAWSWarningFields(t *testing.T) {
 	}
 	if !slices.Equal(proofs[0].DeniedServices, []string{"ec2", "iam"}) ||
 		!slices.Equal(proofs[0].SkippedServices, []string{"eks"}) ||
-		proofs[0].WarningCount != 3 {
+		proofs[0].WarningCount != 3 ||
+		!proofs[0].WarningsTruncated {
 		t.Fatalf("promotion proof warning fields = %+v", proofs[0])
 	}
 	if len(proofs[0].Blockers) == 0 || !strings.Contains(proofs[0].Blockers[0], "aws_warning") {
@@ -104,7 +107,7 @@ func TestRuntimeAndPromotionProofJSONCarryAWSWarningFields(t *testing.T) {
 	if err := json.Unmarshal(rawProof, &decodedProof); err != nil {
 		t.Fatalf("unmarshal PromotionProofJSON: %v", err)
 	}
-	for _, key := range []string{"denied_services", "skipped_services", "warning_count"} {
+	for _, key := range []string{"denied_services", "skipped_services", "warning_count", "warnings_truncated"} {
 		if _, ok := decodedProof[key]; !ok {
 			t.Fatalf("PromotionProofJSON missing %q: %s", key, rawProof)
 		}
@@ -126,7 +129,7 @@ func TestRuntimeAndPromotionProofJSONOmitEmptyAWSWarningFields(t *testing.T) {
 	if err := json.Unmarshal(rawRuntime, &decodedRuntime); err != nil {
 		t.Fatalf("unmarshal clean RuntimeStatusJSON: %v", err)
 	}
-	for _, key := range []string{"denied_services", "skipped_services", "warning_count"} {
+	for _, key := range []string{"denied_services", "skipped_services", "warning_count", "warnings_truncated"} {
 		if _, ok := decodedRuntime[key]; ok {
 			t.Fatalf("expected %q omitted from clean RuntimeStatusJSON: %s", key, rawRuntime)
 		}
@@ -143,7 +146,7 @@ func TestRuntimeAndPromotionProofJSONOmitEmptyAWSWarningFields(t *testing.T) {
 	if err := json.Unmarshal(rawProof, &decodedProof); err != nil {
 		t.Fatalf("unmarshal clean PromotionProofJSON: %v", err)
 	}
-	for _, key := range []string{"denied_services", "skipped_services", "warning_count"} {
+	for _, key := range []string{"denied_services", "skipped_services", "warning_count", "warnings_truncated"} {
 		if _, ok := decodedProof[key]; ok {
 			t.Fatalf("expected %q omitted from clean PromotionProofJSON: %s", key, rawProof)
 		}

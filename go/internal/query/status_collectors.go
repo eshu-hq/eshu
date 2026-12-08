@@ -67,6 +67,9 @@ func collectorRuntimeStatusToMap(row collector.RuntimeStatus) map[string]any {
 	if row.WarningCount > 0 {
 		result["warning_count"] = row.WarningCount
 	}
+	if row.WarningsTruncated {
+		result["warnings_truncated"] = true
+	}
 	return result
 }
 
@@ -83,6 +86,7 @@ func scopedCollectorRuntimeStatusesToSlice(rows []collector.RuntimeStatus) []map
 		claimsEnabledCount         int
 		observationCount           int
 		warningCount               int
+		warningsTruncated          bool
 		lastObservedAt             time.Time
 		updatedAt                  time.Time
 		evidenceSources            map[string]struct{}
@@ -121,6 +125,7 @@ func scopedCollectorRuntimeStatusesToSlice(rows []collector.RuntimeStatus) []map
 		}
 		current.observationCount += row.ObservationCount
 		current.warningCount += row.WarningCount
+		current.warningsTruncated = current.warningsTruncated || row.WarningsTruncated
 		if row.LastObservedAt.After(current.lastObservedAt) {
 			current.lastObservedAt = row.LastObservedAt
 		}
@@ -176,6 +181,9 @@ func scopedCollectorRuntimeStatusesToSlice(rows []collector.RuntimeStatus) []map
 		}
 		if row.warningCount > 0 {
 			entry["warning_count"] = row.warningCount
+		}
+		if row.warningsTruncated {
+			entry["warnings_truncated"] = true
 		}
 		collectors = append(collectors, entry)
 	}

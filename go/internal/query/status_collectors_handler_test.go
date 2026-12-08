@@ -467,6 +467,7 @@ func TestScopedCollectorRuntimeStatusesExposeAWSWarnings(t *testing.T) {
 		CoordinatorRegistered: true,
 		Enabled:               true,
 		WarningCount:          3,
+		WarningsTruncated:     true,
 		DeniedServices:        []string{"ec2", "iam"},
 		SkippedServices:       []string{"eks"},
 		LastObservedAt:        now,
@@ -480,6 +481,9 @@ func TestScopedCollectorRuntimeStatusesExposeAWSWarnings(t *testing.T) {
 	got := scoped[0]
 	if got["warning_count"] != 3 {
 		t.Fatalf("scoped warning_count = %#v, want 3", got["warning_count"])
+	}
+	if truncated, ok := got["warnings_truncated"].(bool); !ok || !truncated {
+		t.Fatalf("scoped warnings_truncated = %#v, want true", got["warnings_truncated"])
 	}
 	if denied, ok := got["denied_services"].([]string); !ok || strings.Join(denied, ",") != "ec2,iam" {
 		t.Fatalf("scoped denied_services = %#v, want [ec2 iam]", got["denied_services"])

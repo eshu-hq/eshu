@@ -21,6 +21,7 @@ func TestAWSScansJSONSerializesAndOmitsWarningServiceLists(t *testing.T) {
 			Status:              "succeeded",
 			CommitStatus:        "committed",
 			WarningCount:        2,
+			WarningsTruncated:   true,
 			DeniedServices:      []string{"ec2", "iam"},
 			SkippedServices:     []string{"eks"},
 		},
@@ -57,6 +58,9 @@ func TestAWSScansJSONSerializesAndOmitsWarningServiceLists(t *testing.T) {
 	if _, ok := decodedWith["skipped_services"]; !ok {
 		t.Fatalf("marshaled JSON missing skipped_services: %s", rawWithWarnings)
 	}
+	if got, ok := decodedWith["warnings_truncated"].(bool); !ok || !got {
+		t.Fatalf("marshaled JSON warnings_truncated = %#v, want true: %s", decodedWith["warnings_truncated"], rawWithWarnings)
+	}
 
 	rawClean, err := json.Marshal(projected[1])
 	if err != nil {
@@ -71,6 +75,9 @@ func TestAWSScansJSONSerializesAndOmitsWarningServiceLists(t *testing.T) {
 	}
 	if _, ok := decodedClean["skipped_services"]; ok {
 		t.Fatalf("expected skipped_services omitted when empty, got: %s", rawClean)
+	}
+	if _, ok := decodedClean["warnings_truncated"]; ok {
+		t.Fatalf("expected warnings_truncated omitted when false, got: %s", rawClean)
 	}
 }
 

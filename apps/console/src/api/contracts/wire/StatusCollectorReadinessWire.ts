@@ -45,6 +45,7 @@ export type StatusCollectorReadinessWire = {
     readonly telemetry_handles?: ReadonlyArray<string>;
     readonly updated_at?: string | null;
     readonly warning_count?: number;
+    readonly warnings_truncated?: boolean;
   }>;
   readonly version?: string;
 };

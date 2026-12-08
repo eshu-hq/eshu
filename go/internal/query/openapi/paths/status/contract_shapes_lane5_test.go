@@ -181,7 +181,7 @@ func TestContractShapesLane5Status(t *testing.T) {
 			"recommended_next_action", "last_proof_at", "updated_at",
 			"last_failure_class", "last_failure_operation", "last_failure_at",
 			"acknowledged_failure", "retired_disabled_count", "retired_disabled_instances",
-			"denied_services", "skipped_services", "warning_count")
+			"denied_services", "skipped_services", "warning_count", "warnings_truncated")
 		ack := propsOf(t, child(t, entry, "acknowledged_failure", "readiness[]"), "acknowledged_failure")
 		requireExactKeys(t, ack, "acknowledged_failure",
 			"failure_class", "failure_operation", "failed_at", "acknowledged_at")

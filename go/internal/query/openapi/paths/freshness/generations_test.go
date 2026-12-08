@@ -62,4 +62,11 @@ func TestGenerationsSchemaIncludesAWSWarningFields(t *testing.T) {
 	if warningCount.Type != "integer" {
 		t.Fatalf(`generations item schema "warning_count" type = %q, want integer`, warningCount.Type)
 	}
+	warningsTruncated, exists := props["warnings_truncated"]
+	if !exists {
+		t.Fatal(`generations item schema missing "warnings_truncated"`)
+	}
+	if warningsTruncated.Type != "boolean" {
+		t.Fatalf(`generations item schema "warnings_truncated" type = %q, want boolean`, warningsTruncated.Type)
+	}
 }

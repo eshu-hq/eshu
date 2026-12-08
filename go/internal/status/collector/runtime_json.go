@@ -39,6 +39,7 @@ type RuntimeStatusJSON struct {
 	DeniedServices      []string                 `json:"denied_services,omitempty"`
 	SkippedServices     []string                 `json:"skipped_services,omitempty"`
 	WarningCount        int                      `json:"warning_count,omitempty"`
+	WarningsTruncated   bool                     `json:"warnings_truncated,omitempty"`
 }
 
 func RuntimeStatusesJSON(rows []RuntimeStatus) []RuntimeStatusJSON {
@@ -71,6 +72,7 @@ func RuntimeStatusesJSON(rows []RuntimeStatus) []RuntimeStatusJSON {
 			DeniedServices:        row.DeniedServices,
 			SkippedServices:       row.SkippedServices,
 			WarningCount:          row.WarningCount,
+			WarningsTruncated:     row.WarningsTruncated,
 		})
 	}
 	return projected

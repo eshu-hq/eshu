@@ -227,30 +227,53 @@ func TestAWSCloudScanStatusQueryPagesBeforeLateralWarningProbe(t *testing.T) {
 
 func TestReadAWSCloudScanStatusesTruncatesOverLimitAWSWarnings(t *testing.T) {
 	observedAt := time.Date(2026, 4, 15, 22, 15, 0, 0, time.UTC)
-	items := make([]string, 0, awsWarningPerRowLimit+1)
-	for i := 0; i < awsWarningPerRowLimit+1; i++ {
-		items = append(items, `{"warning_kind":"loader_failed","error_class":"throttled","service_kind":"ec2"}`)
+	buildWarningsJSON := func(n int) string {
+		items := make([]string, 0, n)
+		for i := 0; i < n; i++ {
+			items = append(items, `{"warning_kind":"loader_failed","error_class":"throttled","service_kind":"ec2"}`)
+		}
+		return "[" + strings.Join(items, ",") + "]"
 	}
-	overJSON := "[" + strings.Join(items, ",") + "]"
-	overRow := []any{
-		"aws-prod", "123456789012", "us-east-1", "ec2",
-		"aws:123456789012:us-east-1:aws", "gen-1",
-		"succeeded", "committed", "", "",
-		int64(51), int64(0), int64(0), int64(10), int64(4), int64(2),
-		false, false, nil, observedAt, observedAt, observedAt, observedAt,
-		overJSON,
+	makeRow := func(persistedWarnings int64, warningsJSON string) []any {
+		return []any{
+			"aws-prod", "123456789012", "us-east-1", "ec2",
+			"aws:123456789012:us-east-1:aws", "gen-1",
+			"succeeded", "committed", "", "",
+			int64(51), int64(0), persistedWarnings, int64(10), int64(4), int64(2),
+			false, false, nil, observedAt, observedAt, observedAt, observedAt,
+			warningsJSON,
+		}
 	}
 
 	logBuf := testlogging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
 		return slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelWarn})
 	})
 
-	rows, _, err := readAWSCloudScanStatuses(context.Background(), &fakeQueryer{responses: []fakeRows{{rows: [][]any{overRow}}}})
+	exactRows, _, err := readAWSCloudScanStatuses(context.Background(), &fakeQueryer{responses: []fakeRows{{rows: [][]any{
+		makeRow(0, buildWarningsJSON(awsWarningPerRowLimit)),
+	}}}})
+	if err != nil {
+		t.Fatalf("readAWSCloudScanStatuses(exact) error = %v", err)
+	}
+	if len(exactRows) != 1 || exactRows[0].FactWarningCount != awsWarningPerRowLimit || exactRows[0].WarningCount != awsWarningPerRowLimit || exactRows[0].WarningsTruncated {
+		t.Fatalf("exact boundary scan status = %+v, want count=%d WarningsTruncated=false", exactRows, awsWarningPerRowLimit)
+	}
+	if logBuf.String() != "" {
+		t.Fatalf("exact boundary unexpectedly emitted warning log: %s", logBuf.String())
+	}
+
+	overRows, _, err := readAWSCloudScanStatuses(context.Background(), &fakeQueryer{responses: []fakeRows{{rows: [][]any{
+		makeRow(0, buildWarningsJSON(awsWarningPerRowLimit+1)),
+		makeRow(300, buildWarningsJSON(awsWarningPerRowLimit+1)),
+	}}}})
 	if err != nil {
 		t.Fatalf("readAWSCloudScanStatuses(over) error = %v", err)
 	}
-	if len(rows) != 1 || rows[0].FactWarningCount != awsWarningPerRowLimit || rows[0].WarningCount != awsWarningPerRowLimit || !rows[0].WarningsTruncated {
-		t.Fatalf("over-limit scan status = %+v, want count=%d WarningsTruncated=true", rows, awsWarningPerRowLimit)
+	if len(overRows) != 2 || overRows[0].FactWarningCount != awsWarningPerRowLimit || overRows[0].WarningCount != awsWarningPerRowLimit || !overRows[0].WarningsTruncated {
+		t.Fatalf("over-limit scan status[0] = %+v, want count=%d WarningsTruncated=true", overRows, awsWarningPerRowLimit)
+	}
+	if overRows[1].FactWarningCount != awsWarningPerRowLimit || overRows[1].WarningCount != 300 || !overRows[1].WarningsTruncated {
+		t.Fatalf("over-limit scan status[1] = %+v, want FactWarningCount=%d persisted WarningCount=300 WarningsTruncated=true", overRows[1], awsWarningPerRowLimit)
 	}
 	if !strings.Contains(logBuf.String(), "aws scan status aws_warning rollup truncated at per-row limit") {
 		t.Fatalf("expected truncation WARN log, got %q", logBuf.String())
