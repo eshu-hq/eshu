@@ -192,7 +192,7 @@ tests:
   - file: go/internal/storage/postgres/tla_trace_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#12387 disposable PostgreSQL proof that the reducer and projector queues emit canonical TLA+ trace records for claim, heartbeat, expire, takeover, stale-refusal, ack, fail, and ingest transitions whose observed post-states match the TraceReducerLease and TraceProjectorGeneration models; isolated disposable databases; both tests passed in about 5 s locally; enrolled in the live-postgres-readiness runner"
+    reason: "#12387 disposable PostgreSQL proof that the reducer and projector queues emit canonical TLA+ trace records for the transitions the two tests actually drive (reducer: claim, heartbeat, expire, takeover claim, stale-heartbeat refusal, ack, reopen, reclaim, ack, a second-row claim, and a non-retryable fail to dead_letter; projector: claim, heartbeat, ingest, heartbeat supersede of the older generation, claim, and ack) whose observed post-states match the TraceReducerLease and TraceProjectorGeneration models; isolated disposable databases; both tests passed in about 5 s locally; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/trigger_bootstrap_parity_live_test.go
     tag: ~

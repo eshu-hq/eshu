@@ -32,8 +32,8 @@
 (* sequential execution, so this validates statement-level guards and      *)
 (* effects, not interleavings inside a statement (model checking the      *)
 (* base spec covers those). Only the target row's post-state is recorded.  *)
-(* Trace cfgs check safety invariants only, never liveness: a recorded     *)
-(* trace may legitimately end mid-flight.                                  *)
+(* Trace cfgs check the base safety invariants plus TokenMonotonic, but    *)
+(* no liveness property: a recorded trace may legitimately end mid-flight. *)
 (***************************************************************************)
 EXTENDS ReducerLease, Sequences
 
@@ -98,8 +98,10 @@ THolder ==
     /\ UNCHANGED <<tsub, tflip>>
 
 \* Lease lapse on the two clocks: one or two base clock steps per record.
+\* Environment steps carry no holder: worker is "none" and the lapse is
+\* not a fenced write, so accepted is TRUE.
 TExpire ==
-    /\ Rec.action = "expire"
+    /\ Rec.action = "expire" /\ Rec.worker = "none" /\ Rec.accepted
     /\ LET r == Rec.row IN
         /\ \/ AbandonedExpire(r) \/ StallAppClock(r) \/ StallDbClock(r)
         /\ IF appExp'[r] /\ dbExp'[r]
@@ -112,7 +114,7 @@ TExpire ==
     /\ UNCHANGED tflip
 
 TReopen ==
-    /\ Rec.action = "reopen" /\ ~tsub
+    /\ Rec.action = "reopen" /\ Rec.worker = "none" /\ Rec.accepted /\ ~tsub
     /\ LET r == Rec.row IN
         /\ ScheduleReplay(r) \/ RecoveryReplay(r)
         /\ status'[r] = Rec.status

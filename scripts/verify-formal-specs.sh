@@ -99,12 +99,14 @@ SCHEMAS = {
   "TraceReducerLease": {
     "fields": ["spec","seq","action","worker","row","status","tok","accepted"],
     "actions": {"claim","heartbeat","ack","retry","fail","expire","reopen"},
+    "env": {"expire","reopen"},
     "enums": {"worker": {"w1","w2","none"}, "row": {"r1","r2"},
               "status": {"pending","retrying","claimed","succeeded","dead_letter"}},
     "ints": ["tok"], "tla": ["action","worker","row","status","tok","accepted"]},
   "TraceProjectorGeneration": {
     "fields": ["spec","seq","action","worker","gen","status","gstatus","attempt","fence","accepted"],
     "actions": {"ingest","claim","heartbeat","ack","retry","fail","expire","reproject","recovery_replay","retention","supersede"},
+    "env": {"ingest","expire","reproject","recovery_replay","retention"},
     "enums": {"worker": {"w1","w2","none"}, "gen": {"g1","g2"},
               "status": {"absent","pending","retrying","claimed","succeeded","dead_letter","superseded","deleted"},
               "gstatus": {"absent","pending","active","superseded","failed","deleted"}},
@@ -121,6 +123,8 @@ for lineno, line in enumerate(open(trace_path, encoding="utf-8"), 1):
     if not isinstance(rec, dict) or sorted(rec) != sorted(schema["fields"]):
         fail(f"{trace_path}:{lineno}: fields must be exactly {schema['fields']}")
     if rec["spec"] != module: fail(f"{trace_path}:{lineno}: spec {rec['spec']!r} != {module!r}")
+    if not isinstance(rec["seq"], int) or isinstance(rec["seq"], bool):
+        fail(f"{trace_path}:{lineno}: seq must be an integer, got {rec['seq']!r}")
     if rec["seq"] != len(recs) + 1: fail(f"{trace_path}:{lineno}: seq {rec['seq']!r} != {len(recs)+1}")
     if rec["action"] not in schema["actions"]: fail(f"{trace_path}:{lineno}: unknown action {rec['action']!r}")
     for k, allowed in schema["enums"].items():
@@ -129,6 +133,8 @@ for lineno, line in enumerate(open(trace_path, encoding="utf-8"), 1):
         if not isinstance(rec[k], int) or isinstance(rec[k], bool) or rec[k] < 0:
             fail(f"{trace_path}:{lineno}: {k} must be a non-negative integer")
     if not isinstance(rec["accepted"], bool): fail(f"{trace_path}:{lineno}: accepted must be boolean")
+    if rec["action"] in schema["env"] and (rec["worker"] != "none" or not rec["accepted"]):
+        fail(f"{trace_path}:{lineno}: environment action {rec['action']!r} must carry worker 'none' and accepted true")
     parts = []
     for k in schema["tla"]:
         v = rec[k]

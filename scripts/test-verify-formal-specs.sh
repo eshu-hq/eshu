@@ -212,6 +212,23 @@ if ! { [[ "${status}" -eq 1 ]] && rg -q 'trace conversion failed' "${work}/trace
 	cat "${work}/trace-badseq.log" >&2
 	fail "a trace with non-contiguous seq was not refused by the converter (exit ${status})"
 fi
+# Python equality treats true and 1.0 as 1, so bool/float seq must be refused
+# by an explicit integer check, and an environment action must carry worker
+# "none" with accepted true (the TLA TExpire/TReopen/TEnvironment pins).
+printf '%s\n' '{"spec":"TraceReducerLease","seq":true,"action":"claim","worker":"w1","row":"r1","status":"claimed","tok":1,"accepted":true}' >"${trace_dir}/bool-seq.ndjson"
+printf '%s\n' '{"spec":"TraceReducerLease","seq":1.0,"action":"claim","worker":"w1","row":"r1","status":"claimed","tok":1,"accepted":true}' >"${trace_dir}/float-seq.ndjson"
+printf '%s\n' \
+	'{"spec":"TraceReducerLease","seq":1,"action":"claim","worker":"w1","row":"r1","status":"claimed","tok":1,"accepted":true}' \
+	'{"spec":"TraceReducerLease","seq":2,"action":"expire","worker":"w1","row":"r1","status":"claimed","tok":1,"accepted":false}' \
+	>"${trace_dir}/env-worker.ndjson"
+for bad_trace in bool-seq float-seq env-worker; do
+	status=0
+	bash "${gate}" --trace-validate TraceReducerLease "${trace_dir}/${bad_trace}.ndjson" >"${work}/trace-${bad_trace}.log" 2>&1 || status=$?
+	if ! { [[ "${status}" -eq 1 ]] && rg -q 'trace conversion failed' "${work}/trace-${bad_trace}.log"; }; then
+		cat "${work}/trace-${bad_trace}.log" >&2
+		fail "the ${bad_trace} trace was not refused by the converter (exit ${status})"
+	fi
+done
 
 # --- RED: seeded mutants -----------------------------------------------------
 mutants=0

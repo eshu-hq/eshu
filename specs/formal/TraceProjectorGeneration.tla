@@ -6,7 +6,8 @@
 (* under ESHU_TLA_TRACE_OUT, must be a behavior of the committed           *)
 (* ProjectorGeneration next-state relation. The trace discipline (enabled  *)
 (* step or deadlock at tpos, base invariants by name, CHECK_DEADLOCK TRUE, *)
-(* safety only) is TraceReducerLease's; see its header.                    *)
+(* safety invariants plus ScopeFenceMonotonic and SupersededIsTerminal,    *)
+(* no liveness) is TraceReducerLease's; see its header.                    *)
 (*                                                                         *)
 (* TraceLog records, one per observed SQL statement:                       *)
 (*   [action |-> "ingest"|"claim"|"heartbeat"|"ack"|"retry"|"fail"|        *)
@@ -100,9 +101,12 @@ TSupersede ==
     /\ tpos' = tpos + 1
     /\ UNCHANGED <<tsub, tflip>>
 
+\* Environment steps carry no holder: worker is "none" and none of them is
+\* a fenced holder write, so accepted is TRUE.
 TEnvironment ==
     /\ Rec.action \in {"ingest", "expire", "reproject", "recovery_replay",
                         "retention"}
+    /\ Rec.worker = "none" /\ Rec.accepted
     /\ ~tsub
     /\ LET g == Rec.gen IN
         /\ \/ Rec.action = "ingest" /\ Ingest /\ g = "g2"

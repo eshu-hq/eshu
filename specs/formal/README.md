@@ -44,11 +44,18 @@ bash scripts/verify-formal-specs.sh --trace-validate TraceReducerLease trace.ndj
 
 Model checking holds the spec to its properties, not to the SQL. Trace
 validation closes that gap for two modules: the live Postgres tests in
-`go/internal/storage/postgres/tla_trace_*_test.go` can record every queue
-statement they drive (claim, heartbeat, ack, retry, fail, expire, reopen,
-and for the projector also ingest, reproject, recovery replay, retention,
-and supersede) as canonical NDJSON when `ESHU_TLA_TRACE_OUT` names an
-output file:
+`go/internal/storage/postgres/tla_trace_*_test.go` record the queue
+statements they drive as canonical NDJSON when `ESHU_TLA_TRACE_OUT` names
+an output file. The reducer test drives claim, heartbeat, expire, a
+takeover claim, a refused stale heartbeat, ack, reopen, a reclaim and ack
+of the reopened row, and a claim and non-retryable fail (to `dead_letter`)
+on a second row. The projector test drives claim, heartbeat, ingest of a
+newer generation, a heartbeat on the older held claim that ends
+superseded, and a claim and ack of the newer generation. The trace format
+and models also admit the remaining actions (reducer `retry`; projector
+`retry`, `fail`, `expire`, `reproject`, `recovery_replay`, and
+`retention`); the committed example executions and the mirror's NDJSON
+fixtures exercise some of those, but no live SQL drives them yet:
 
 ```sh
 ESHU_POSTGRES_DSN=... ESHU_POSTGRES_DISPOSABLE=1 ESHU_TLA_TRACE_OUT=/tmp/trace \
@@ -70,14 +77,18 @@ fence), and whether the SQL fence accepted the write. Emission is
 test-only code gated by the env var; production paths never see it.
 
 `--trace-validate` converts the NDJSON (fail-closed: exact fields,
-allowlisted actions and statuses, contiguous `seq`) into the `TraceLog`
-definition of a temp copy of the trace spec and runs TLC on it. Every
-record must run the named base action with a matching post-state and fence
-verdict. A record the model cannot take fails with its 1-based index
+allowlisted actions and statuses, integer contiguous `seq`, and
+environment steps carrying worker `none` with `accepted` true) into the
+`TraceLog` definition of a temp copy of the trace spec and runs TLC on it.
+Every record must run the named base action with a matching post-state and
+fence verdict. A record the model cannot take fails with its 1-based index
 (`trace rejected at record N`); a step that breaks a base invariant fails
 with that invariant's name. Trace models keep `CHECK_DEADLOCK TRUE` and
-check safety invariants only, never liveness, because a recorded trace may
-end mid-flight. The committed `TraceLog` in each trace spec is a small
+check the base safety invariants plus the trace cfg's listed properties
+(`TokenMonotonic` for the reducer; `ScopeFenceMonotonic` and
+`SupersededIsTerminal` for the projector), but no liveness property,
+because a recorded trace may end mid-flight. The committed `TraceLog` in
+each trace spec is a small
 example execution, so the plain gate also exercises the trace specs. The
 mirror proves GREEN on valid traces and RED on the seeded
 `mutants/MutantTraceSQLDrift*.ndjson` stale-Ack traces, and the seeded

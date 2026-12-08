@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12387 disposable PostgreSQL proof that the reducer and projector queues emit canonical TLA+ trace records for claim, heartbeat, expire, takeover, stale-refusal, ack, fail, and ingest transitions whose observed post-states match the TraceReducerLease and TraceProjectorGeneration models; isolated disposable databases; both tests passed in about 5 s locally; enrolled in the live-postgres-readiness runner
+//eshu:readiness:reason #12387 disposable PostgreSQL proof that the reducer and projector queues emit canonical TLA+ trace records for the transitions the two tests actually drive (reducer: claim, heartbeat, expire, takeover claim, stale-heartbeat refusal, ack, reopen, reclaim, ack, a second-row claim, and a non-retryable fail to dead_letter; projector: claim, heartbeat, ingest, heartbeat supersede of the older generation, claim, and ack) whose observed post-states match the TraceReducerLease and TraceProjectorGeneration models; isolated disposable databases; both tests passed in about 5 s locally; enrolled in the live-postgres-readiness runner
 //eshu:readiness:env ESHU_POSTGRES_DSN ESHU_POSTGRES_DISPOSABLE
 
 import (
@@ -15,19 +15,24 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // TestReducerLeaseTLATraceLive drives the reducer queue through claim,
-// heartbeat, lease expiry, takeover, a refused stale heartbeat, ack, and a
-// fail on a second row, recording each observed statement outcome for
-// TraceReducerLease validation (#12387). The in-memory records are asserted
-// exactly here; scripts/verify-formal-specs.sh --trace-validate checks the
-// same emission against the TLA+ model when ESHU_TLA_TRACE_OUT is set.
+// heartbeat, lease expiry, takeover, a refused stale heartbeat, ack, a
+// reopen of the succeeded row, its reclaim and ack, and a non-retryable
+// fail to dead_letter on a second row, recording each observed statement
+// outcome for TraceReducerLease validation (#12387). The in-memory records
+// are asserted exactly here; scripts/verify-formal-specs.sh
+// --trace-validate checks the same emission against the TLA+ model when
+// ESHU_TLA_TRACE_OUT is set.
 func TestReducerLeaseTLATraceLive(t *testing.T) {
-	database, ctx := refinalizeRebuildResetLiveDB(t)
+	database, ctx := openIsolatedLiveDB(t, "tla_trace_reducer",
+		"set ESHU_POSTGRES_DSN to run the reducer TLA trace proof")
 	suffix := testSuffix(t)
 	scopeID, generationID, _ := refinalizeResetScope(t, ctx, database, suffix)
 	fixedNow := time.Now().UTC().Truncate(time.Microsecond).Add(5 * time.Second)
@@ -73,21 +78,42 @@ func TestReducerLeaseTLATraceLive(t *testing.T) {
 	}
 	emit("ack", "w2", workItemID, true)
 
+	reopened, err := queue.ReopenSucceeded(ctx, workItemID, telemetry.RequeueReasonMaintenanceReopen)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	if !reopened {
+		t.Fatal("reopen transitioned = false, want true for the succeeded row")
+	}
+	emit("reopen", "none", workItemID, true)
+
+	reclaimed := claimTokenClaimOne(t, ctx, queue)
+	if reclaimed.IntentID != workItemID {
+		t.Fatalf("reclaim after reopen intent = %q, want %q", reclaimed.IntentID, workItemID)
+	}
+	emit("claim", "w1", workItemID, true)
+
+	if err := queue.Ack(ctx, reclaimed, reducercontract.Result{}); err != nil {
+		t.Fatalf("ack after reopen: %v", err)
+	}
+	emit("ack", "w1", workItemID, true)
+
 	secondID := seedClaimTokenDeploymentWork(t, ctx, database, scopeID, generationID, "tla-trace-fail", fixedNow)
 	second := claimTokenClaimOne(t, ctx, queue)
 	if second.IntentID != secondID {
 		t.Fatalf("second claim intent = %q, want %q", second.IntentID, secondID)
 	}
 	emit("claim", "w1", secondID, true)
+	// A plain errors.New cause carries no Retryable() verdict, so Fail
+	// dead-letters on the first attempt; the want below pins that literally
+	// instead of deriving the expected record from the observed outcome.
 	if err := queue.Fail(ctx, second, errors.New("permanent reducer failure")); err != nil {
 		t.Fatalf("fail: %v", err)
 	}
-	failState := readClaimTokenWorkState(t, ctx, database, secondID)
-	failAction := map[string]string{"retrying": "retry", "dead_letter": "fail"}[failState.status]
-	if failAction == "" {
-		t.Fatalf("fail outcome status = %q, want retrying or dead_letter", failState.status)
+	if failState := readClaimTokenWorkState(t, ctx, database, secondID); failState.status != "dead_letter" {
+		t.Fatalf("fail outcome status = %q, want dead_letter for a non-retryable cause", failState.status)
 	}
-	emit(failAction, "w1", secondID, true)
+	emit("fail", "w1", secondID, true)
 
 	want := []tlaReducerTraceRecord{
 		{Spec: "TraceReducerLease", Seq: 1, Action: "claim", Worker: "w1", Row: "r1", Status: "claimed", Tok: 1, Accepted: true},
@@ -96,8 +122,11 @@ func TestReducerLeaseTLATraceLive(t *testing.T) {
 		{Spec: "TraceReducerLease", Seq: 4, Action: "claim", Worker: "w2", Row: "r1", Status: "claimed", Tok: 2, Accepted: true},
 		{Spec: "TraceReducerLease", Seq: 5, Action: "heartbeat", Worker: "w1", Row: "r1", Status: "claimed", Tok: 2, Accepted: false},
 		{Spec: "TraceReducerLease", Seq: 6, Action: "ack", Worker: "w2", Row: "r1", Status: "succeeded", Tok: 2, Accepted: true},
-		{Spec: "TraceReducerLease", Seq: 7, Action: "claim", Worker: "w1", Row: "r2", Status: "claimed", Tok: 1, Accepted: true},
-		{Spec: "TraceReducerLease", Seq: 8, Action: failAction, Worker: "w1", Row: "r2", Status: failState.status, Tok: 1, Accepted: true},
+		{Spec: "TraceReducerLease", Seq: 7, Action: "reopen", Worker: "none", Row: "r1", Status: "pending", Tok: 2, Accepted: true},
+		{Spec: "TraceReducerLease", Seq: 8, Action: "claim", Worker: "w1", Row: "r1", Status: "claimed", Tok: 3, Accepted: true},
+		{Spec: "TraceReducerLease", Seq: 9, Action: "ack", Worker: "w1", Row: "r1", Status: "succeeded", Tok: 3, Accepted: true},
+		{Spec: "TraceReducerLease", Seq: 10, Action: "claim", Worker: "w1", Row: "r2", Status: "claimed", Tok: 1, Accepted: true},
+		{Spec: "TraceReducerLease", Seq: 11, Action: "fail", Worker: "w1", Row: "r2", Status: "dead_letter", Tok: 1, Accepted: true},
 	}
 	if got := rec.reducerRecords(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("reducer trace records:\n got: %+v\nwant: %+v", got, want)
@@ -107,10 +136,16 @@ func TestReducerLeaseTLATraceLive(t *testing.T) {
 	}
 }
 
-// TestProjectorGenerationTLATraceLive drives claim, heartbeat, and ack on
-// one generation, then ingests, claims, and acks a newer generation (whose
-// ack supersedes the first), recording each observed statement outcome for
-// TraceProjectorGeneration validation (#12387).
+// TestProjectorGenerationTLATraceLive drives claim and heartbeat on one
+// generation, ingests a newer generation, drives a fenced heartbeat on the
+// older held claim that ends superseded, then claims and acks the newer
+// generation, recording each observed statement outcome for
+// TraceProjectorGeneration validation (#12387). The supersede heartbeat
+// runs while the older claim is still held (the only point where the SQL
+// fence and the model both admit it: once the newer generation acks, the
+// older row is no longer claimed), and its record pins the older
+// generation's terminal post-state in the trace instead of leaving the
+// sibling generation invisible to trace validation.
 func TestProjectorGenerationTLATraceLive(t *testing.T) {
 	database, ctx := openIsolatedLiveDB(t, "tla_trace_projector",
 		"set ESHU_POSTGRES_DSN to run the projector TLA trace proof")
@@ -141,13 +176,13 @@ func TestProjectorGenerationTLATraceLive(t *testing.T) {
 	}
 	emit("heartbeat", "w1", gen1, true)
 
-	if err := queue.Ack(ctx, work, runtime.Result{}); err != nil {
-		t.Fatalf("ack gen1: %v", err)
-	}
-	emit("ack", "w1", gen1, true)
-
 	seedTLATraceProjectorWork(t, ctx, database, scopeID, gen2, time.Minute)
 	emit("ingest", "none", gen2, true)
+
+	if err := queue.Heartbeat(ctx, work); !errors.Is(err, failure.ErrWorkSuperseded) {
+		t.Fatalf("heartbeat gen1 behind gen2 error = %v, want ErrWorkSuperseded", err)
+	}
+	emit("supersede", "w1", gen1, true)
 
 	work2, ok, err := queue.Claim(ctx)
 	if err != nil || !ok {
@@ -163,15 +198,15 @@ func TestProjectorGenerationTLATraceLive(t *testing.T) {
 	}
 	emit("ack", "w1", gen2, true)
 
-	if _, g1Status, _, _ := readTLATraceProjectorState(t, ctx, database, scopeID, gen1); g1Status != "superseded" {
-		t.Fatalf("gen1 generation status after gen2 ack = %q, want superseded", g1Status)
+	if g1Status, g1GStatus, _, _ := readTLATraceProjectorState(t, ctx, database, scopeID, gen1); g1Status != "superseded" || g1GStatus != "superseded" {
+		t.Fatalf("gen1 state after gen2 ack = (%q, %q), want (superseded, superseded)", g1Status, g1GStatus)
 	}
 
 	want := []tlaProjectorTraceRecord{
 		{Spec: "TraceProjectorGeneration", Seq: 1, Action: "claim", Worker: "w1", Gen: "g1", Status: "claimed", GStatus: "pending", Attempt: 1, Fence: 1, Accepted: true},
 		{Spec: "TraceProjectorGeneration", Seq: 2, Action: "heartbeat", Worker: "w1", Gen: "g1", Status: "claimed", GStatus: "pending", Attempt: 1, Fence: 1, Accepted: true},
-		{Spec: "TraceProjectorGeneration", Seq: 3, Action: "ack", Worker: "w1", Gen: "g1", Status: "succeeded", GStatus: "active", Attempt: 1, Fence: 1, Accepted: true},
-		{Spec: "TraceProjectorGeneration", Seq: 4, Action: "ingest", Worker: "none", Gen: "g2", Status: "pending", GStatus: "pending", Attempt: 0, Fence: 1, Accepted: true},
+		{Spec: "TraceProjectorGeneration", Seq: 3, Action: "ingest", Worker: "none", Gen: "g2", Status: "pending", GStatus: "pending", Attempt: 0, Fence: 1, Accepted: true},
+		{Spec: "TraceProjectorGeneration", Seq: 4, Action: "supersede", Worker: "w1", Gen: "g1", Status: "superseded", GStatus: "superseded", Attempt: 1, Fence: 1, Accepted: true},
 		{Spec: "TraceProjectorGeneration", Seq: 5, Action: "claim", Worker: "w1", Gen: "g2", Status: "claimed", GStatus: "pending", Attempt: 1, Fence: 2, Accepted: true},
 		{Spec: "TraceProjectorGeneration", Seq: 6, Action: "ack", Worker: "w1", Gen: "g2", Status: "succeeded", GStatus: "active", Attempt: 1, Fence: 2, Accepted: true},
 	}
