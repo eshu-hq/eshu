@@ -17,7 +17,7 @@ proxied DNS targets against active-generation AWS/GCP origin candidates into
   `CloudResourceNodeRetracter` node retraction and same-generation refresh/wake
   edge retraction.
 - `EvaluateOriginBypassPosture` & `ResolveOriginCandidates` — pure origin
-  correlation and origin-bypass evaluation entry points (`BypassReason*`).
+  correlation and origin-bypass evaluation entry points (`OriginPostureReason*`).
 
 ## Invariants
 

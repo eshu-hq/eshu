@@ -32,8 +32,8 @@ func TestEvaluateOriginBypassPostureAllCases(t *testing.T) {
 			awsSGRuleFact("sg-web-1", "ingress", "referenced_security_group", "sg-internal", false),
 		})
 		res := EvaluateOriginBypassPosture(origin, "api.example.com", nil, idx)
-		if res.State != BypassStateProtected || res.Risk || res.Reason != BypassReasonRestrictedCIDRs {
-			t.Fatalf("got %+v, want protected / false / %q", res, BypassReasonRestrictedCIDRs)
+		if res.State != BypassStateProtected || res.Risk || res.Reason != OriginPostureReasonRestrictedCIDRs {
+			t.Fatalf("got %+v, want protected / false / %q", res, OriginPostureReasonRestrictedCIDRs)
 		}
 	})
 
@@ -43,8 +43,8 @@ func TestEvaluateOriginBypassPostureAllCases(t *testing.T) {
 			awsSGRuleFact("sg-web-1", "ingress", "prefix_list", "pl-customer-arbitrary-public-cidrs", false),
 		})
 		res := EvaluateOriginBypassPosture(origin, "api.example.com", nil, idx)
-		if res.State != BypassStateUnknown || res.Risk || res.Reason != BypassReasonUnresolvedPrefixList {
-			t.Fatalf("prefix_list got %+v, want unknown / false / %q", res, BypassReasonUnresolvedPrefixList)
+		if res.State != BypassStateUnknown || res.Risk || res.Reason != OriginPostureReasonUnresolvedPrefixList {
+			t.Fatalf("prefix_list got %+v, want unknown / false / %q", res, OriginPostureReasonUnresolvedPrefixList)
 		}
 		elb := originCandidate{
 			UID:              "123456789012:us-east-1:aws_elb_load_balancer:classic-elb",
@@ -56,8 +56,8 @@ func TestEvaluateOriginBypassPostureAllCases(t *testing.T) {
 			SecurityGroupIDs: []string{"sg-web-1"},
 		}
 		elbRes := EvaluateOriginBypassPosture(elb, "elb.example.com", nil, idx)
-		if elbRes.State != BypassStateUnknown || elbRes.Risk || elbRes.Reason != BypassReasonUnresolvedPrefixList {
-			t.Fatalf("classic ELB prefix_list got %+v, want unknown / false / %q", elbRes, BypassReasonUnresolvedPrefixList)
+		if elbRes.State != BypassStateUnknown || elbRes.Risk || elbRes.Reason != OriginPostureReasonUnresolvedPrefixList {
+			t.Fatalf("classic ELB prefix_list got %+v, want unknown / false / %q", elbRes, OriginPostureReasonUnresolvedPrefixList)
 		}
 	})
 
@@ -97,9 +97,9 @@ func TestEvaluateOriginBypassPostureAllCases(t *testing.T) {
 				})
 				edgeHeaders := map[string]struct{}{"x-origin-verify": {}}
 				res := EvaluateOriginBypassPosture(origin, "api.example.com", edgeHeaders, idx)
-				if res.State != BypassStateUnknown || res.Risk || res.Reason != BypassReasonEdgeHeaderNameEnforcedValueUnverified {
+				if res.State != BypassStateUnknown || res.Risk || res.Reason != OriginPostureReasonEdgeHeaderNameEnforcedValueUnverified {
 					t.Fatalf("%s: got %+v, want unknown / false / %q (never protected without Cloudflare header value proof)",
-						tc.name, res, BypassReasonEdgeHeaderNameEnforcedValueUnverified)
+						tc.name, res, OriginPostureReasonEdgeHeaderNameEnforcedValueUnverified)
 				}
 			})
 		}
@@ -112,8 +112,8 @@ func TestEvaluateOriginBypassPostureAllCases(t *testing.T) {
 			awsListenerFact(albARN, listener443ARN, 443, []map[string]any{{"type": "forward", "target_group_arn": "tg-default"}}),
 		})
 		res := EvaluateOriginBypassPosture(origin, "api.example.com", nil, idx)
-		if res.State != BypassStateBypassRisk || !res.Risk || res.Reason != BypassReasonInternetSGWithoutEdgeHeader {
-			t.Fatalf("got %+v, want bypass_risk / true / %q", res, BypassReasonInternetSGWithoutEdgeHeader)
+		if res.State != BypassStateBypassRisk || !res.Risk || res.Reason != OriginPostureReasonInternetSGWithoutEdgeHeader {
+			t.Fatalf("got %+v, want bypass_risk / true / %q", res, OriginPostureReasonInternetSGWithoutEdgeHeader)
 		}
 	})
 
@@ -131,8 +131,8 @@ func TestEvaluateOriginBypassPostureAllCases(t *testing.T) {
 			}),
 		})
 		res := EvaluateOriginBypassPosture(origin, "api.example.com", map[string]struct{}{"x-origin-verify": {}}, idx)
-		if res.State != BypassStateBypassRisk || !res.Risk || res.Reason != BypassReasonInconsistentEdgeHeaderEnforcement {
-			t.Fatalf("got %+v, want bypass_risk / true / %q", res, BypassReasonInconsistentEdgeHeaderEnforcement)
+		if res.State != BypassStateBypassRisk || !res.Risk || res.Reason != OriginPostureReasonInconsistentEdgeHeaderEnforcement {
+			t.Fatalf("got %+v, want bypass_risk / true / %q", res, OriginPostureReasonInconsistentEdgeHeaderEnforcement)
 		}
 	})
 
@@ -146,8 +146,8 @@ func TestEvaluateOriginBypassPostureAllCases(t *testing.T) {
 			}),
 		})
 		res := EvaluateOriginBypassPosture(origin, "api.example.com", map[string]struct{}{"x-origin-verify": {}}, idx)
-		if res.State != BypassStateBypassRisk || !res.Risk || res.Reason != BypassReasonInconsistentEdgeHeaderEnforcement {
-			t.Fatalf("got %+v, want bypass_risk / true / %q", res, BypassReasonInconsistentEdgeHeaderEnforcement)
+		if res.State != BypassStateBypassRisk || !res.Risk || res.Reason != OriginPostureReasonInconsistentEdgeHeaderEnforcement {
+			t.Fatalf("got %+v, want bypass_risk / true / %q", res, OriginPostureReasonInconsistentEdgeHeaderEnforcement)
 		}
 	})
 
@@ -155,8 +155,8 @@ func TestEvaluateOriginBypassPostureAllCases(t *testing.T) {
 		t.Parallel()
 		idx := buildTestOriginIndex(t, nil)
 		res := EvaluateOriginBypassPosture(origin, "api.example.com", nil, idx)
-		if res.State != BypassStateUnknown || res.Risk || res.Reason != BypassReasonSGMissing {
-			t.Fatalf("got %+v, want unknown / false / %q", res, BypassReasonSGMissing)
+		if res.State != BypassStateUnknown || res.Risk || res.Reason != OriginPostureReasonSGMissing {
+			t.Fatalf("got %+v, want unknown / false / %q", res, OriginPostureReasonSGMissing)
 		}
 	})
 
@@ -166,8 +166,8 @@ func TestEvaluateOriginBypassPostureAllCases(t *testing.T) {
 			awsSGRuleFact("sg-web-1", "ingress", "cidr_ipv4", "0.0.0.0/0", true),
 		})
 		res := EvaluateOriginBypassPosture(origin, "api.example.com", nil, idx)
-		if res.State != BypassStateUnknown || res.Risk || res.Reason != BypassReasonListenerMissing {
-			t.Fatalf("got %+v, want unknown / false / %q", res, BypassReasonListenerMissing)
+		if res.State != BypassStateUnknown || res.Risk || res.Reason != OriginPostureReasonListenerMissing {
+			t.Fatalf("got %+v, want unknown / false / %q", res, OriginPostureReasonListenerMissing)
 		}
 	})
 
@@ -238,8 +238,8 @@ func TestEvaluateOriginBypassPostureAllCases(t *testing.T) {
 					awsListenerRuleFact(listener443ARN, "1", false, []map[string]any{{"type": "forward", "target_group_arn": "tg-1"}}, tc.conditions),
 				})
 				res := EvaluateOriginBypassPosture(origin, "api.example.com", tc.edgeHeaders, idx)
-				if res.State != BypassStateBypassRisk || !res.Risk || res.Reason != BypassReasonInternetSGWithoutEdgeHeader {
-					t.Fatalf("%s: got %+v, want bypass_risk / true / %q", tc.name, res, BypassReasonInternetSGWithoutEdgeHeader)
+				if res.State != BypassStateBypassRisk || !res.Risk || res.Reason != OriginPostureReasonInternetSGWithoutEdgeHeader {
+					t.Fatalf("%s: got %+v, want bypass_risk / true / %q", tc.name, res, OriginPostureReasonInternetSGWithoutEdgeHeader)
 				}
 			})
 		}
@@ -287,8 +287,8 @@ func TestEvaluateOriginBypassPostureAllCases(t *testing.T) {
 				awsSGRuleFact("sg-web-1", "ingress", kind, cidr, false),
 			})
 			res := EvaluateOriginBypassPosture(origin, "api.example.com", nil, idx)
-			if res.State != BypassStateProtected || res.Risk || res.Reason != BypassReasonRestrictedCIDRs {
-				t.Fatalf("private subnet %s got %+v, want protected / false / %q", cidr, res, BypassReasonRestrictedCIDRs)
+			if res.State != BypassStateProtected || res.Risk || res.Reason != OriginPostureReasonRestrictedCIDRs {
+				t.Fatalf("private subnet %s got %+v, want protected / false / %q", cidr, res, OriginPostureReasonRestrictedCIDRs)
 			}
 		}
 	})
@@ -301,8 +301,8 @@ func TestEvaluateOriginBypassPostureAllCases(t *testing.T) {
 			{UID: "gcp-uid", Provider: "gcp", ResourceType: "compute.googleapis.com/ForwardingRule"},
 		} {
 			res := EvaluateOriginBypassPosture(cand, "cdn.example.com", nil, idx)
-			if res.State != BypassStateUnknown || res.Risk || res.Reason != "origin_bypass_check_not_applicable_to_origin_type" {
-				t.Fatalf("%s got %+v, want unknown / false / origin_bypass_check_not_applicable_to_origin_type", cand.ResourceType, res)
+			if res.State != BypassStateUnknown || res.Risk || res.Reason != OriginPostureReasonNotApplicableToOriginType {
+				t.Fatalf("%s got %+v, want unknown / false / %s", cand.ResourceType, res, OriginPostureReasonNotApplicableToOriginType)
 			}
 		}
 	})
@@ -321,7 +321,7 @@ func TestEvaluateOriginBypassPostureAllCases(t *testing.T) {
 		protIdx := buildTestOriginIndex(t, []cloudflare.OriginCandidateFact{
 			awsSGRuleFact("sg-elb", "ingress", "cidr_ipv4", "173.245.48.0/20", false),
 		})
-		if res := EvaluateOriginBypassPosture(elb, "elb.example.com", nil, protIdx); res.State != BypassStateProtected || res.Reason != BypassReasonRestrictedCIDRs {
+		if res := EvaluateOriginBypassPosture(elb, "elb.example.com", nil, protIdx); res.State != BypassStateProtected || res.Reason != OriginPostureReasonRestrictedCIDRs {
 			t.Fatalf("restricted classic ELB got %+v, want protected", res)
 		}
 		openIdx := buildTestOriginIndex(t, []cloudflare.OriginCandidateFact{
@@ -339,8 +339,8 @@ func TestEvaluateOriginBypassPostureAllCases(t *testing.T) {
 		})
 		idx.truncated = true
 		res := EvaluateOriginBypassPosture(origin, "api.example.com", nil, idx)
-		if res.State != BypassStateUnknown || res.Risk || res.Reason != BypassReasonOriginEvidenceTruncated {
-			t.Fatalf("truncated index got %+v, want unknown / false / %q", res, BypassReasonOriginEvidenceTruncated)
+		if res.State != BypassStateUnknown || res.Risk || res.Reason != OriginPostureReasonOriginEvidenceTruncated {
+			t.Fatalf("truncated index got %+v, want unknown / false / %q", res, OriginPostureReasonOriginEvidenceTruncated)
 		}
 	})
 }

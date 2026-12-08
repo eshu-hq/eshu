@@ -396,7 +396,7 @@ func TestHandlerAllEightKindsCorrelationAmbiguityAndConcurrency(t *testing.T) {
 	if albProps["provider"] != "cloudflare" || albProps["proxied"] != true ||
 		albProps["origin_bypass_state"] != BypassStateBypassRisk ||
 		albProps["origin_bypass_risk"] != true ||
-		albProps["origin_bypass_reason"] != BypassReasonInternetSGWithoutEdgeHeader ||
+		albProps["origin_bypass_reason"] != OriginPostureReasonInternetSGWithoutEdgeHeader ||
 		albProps["matched_origin_uid"] != albUID {
 		t.Fatalf("unexpected ALB DNS node props: %#v", albProps)
 	}

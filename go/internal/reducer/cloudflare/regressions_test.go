@@ -241,7 +241,7 @@ func TestHandlerEdgeRuleActionsAndHostScoping(t *testing.T) {
 			},
 			wantState:  BypassStateBypassRisk,
 			wantRisk:   true,
-			wantReason: BypassReasonInternetSGWithoutEdgeHeader,
+			wantReason: OriginPostureReasonInternetSGWithoutEdgeHeader,
 		},
 		{
 			name: "action delete must not inject edge secret",
@@ -252,7 +252,7 @@ func TestHandlerEdgeRuleActionsAndHostScoping(t *testing.T) {
 			},
 			wantState:  BypassStateBypassRisk,
 			wantRisk:   true,
-			wantReason: BypassReasonInternetSGWithoutEdgeHeader,
+			wantReason: OriginPostureReasonInternetSGWithoutEdgeHeader,
 		},
 		{
 			name: "empty action must not inject edge secret",
@@ -263,7 +263,7 @@ func TestHandlerEdgeRuleActionsAndHostScoping(t *testing.T) {
 			},
 			wantState:  BypassStateBypassRisk,
 			wantRisk:   true,
-			wantReason: BypassReasonInternetSGWithoutEdgeHeader,
+			wantReason: OriginPostureReasonInternetSGWithoutEdgeHeader,
 		},
 		{
 			name: "target_hostnames mismatch does not protect unmatched host",
@@ -275,7 +275,7 @@ func TestHandlerEdgeRuleActionsAndHostScoping(t *testing.T) {
 			},
 			wantState:  BypassStateBypassRisk,
 			wantRisk:   true,
-			wantReason: BypassReasonInternetSGWithoutEdgeHeader,
+			wantReason: OriginPostureReasonInternetSGWithoutEdgeHeader,
 		},
 		{
 			name: "target_hostnames exact match with rewrite fails closed to unknown under zero-secret ModifiedHeaderNames",
@@ -287,7 +287,7 @@ func TestHandlerEdgeRuleActionsAndHostScoping(t *testing.T) {
 			},
 			wantState:  BypassStateUnknown,
 			wantRisk:   false,
-			wantReason: BypassReasonEdgeHeaderNameEnforcedValueUnverified,
+			wantReason: OriginPostureReasonEdgeHeaderNameEnforcedValueUnverified,
 		},
 		{
 			name: "action set fails closed to unknown under zero-secret ModifiedHeaderNames",
@@ -298,7 +298,7 @@ func TestHandlerEdgeRuleActionsAndHostScoping(t *testing.T) {
 			},
 			wantState:  BypassStateUnknown,
 			wantRisk:   false,
-			wantReason: BypassReasonEdgeHeaderNameEnforcedValueUnverified,
+			wantReason: OriginPostureReasonEdgeHeaderNameEnforcedValueUnverified,
 		},
 		{
 			name: "guessable concrete ALB header value 1 fails closed to unknown rather than protected",
@@ -310,7 +310,7 @@ func TestHandlerEdgeRuleActionsAndHostScoping(t *testing.T) {
 			headerValues: []string{"1"},
 			wantState:    BypassStateUnknown,
 			wantRisk:     false,
-			wantReason:   BypassReasonEdgeHeaderNameEnforcedValueUnverified,
+			wantReason:   OriginPostureReasonEdgeHeaderNameEnforcedValueUnverified,
 		},
 		{
 			name: "guessable concrete ALB header value cloudflare fails closed to unknown rather than protected",
@@ -322,7 +322,7 @@ func TestHandlerEdgeRuleActionsAndHostScoping(t *testing.T) {
 			headerValues: []string{"cloudflare"},
 			wantState:    BypassStateUnknown,
 			wantRisk:     false,
-			wantReason:   BypassReasonEdgeHeaderNameEnforcedValueUnverified,
+			wantReason:   OriginPostureReasonEdgeHeaderNameEnforcedValueUnverified,
 		},
 	}
 
@@ -552,8 +552,8 @@ func TestHandlerEC2FallbackNestedReferencedGroupAndIPv6AndProxiedTransition(t *t
 
 	if got := graphWriter.nodeProps[dnsELBID]; got["matched_origin_uid"] != elbUID ||
 		got["origin_bypass_state"] != BypassStateProtected ||
-		got["origin_bypass_reason"] != BypassReasonRestrictedCIDRs {
-		t.Fatalf("classic ELB with nested referenced_group got %#v, want matched=%s protected/%s", got, elbUID, BypassReasonRestrictedCIDRs)
+		got["origin_bypass_reason"] != OriginPostureReasonRestrictedCIDRs {
+		t.Fatalf("classic ELB with nested referenced_group got %#v, want matched=%s protected/%s", got, elbUID, OriginPostureReasonRestrictedCIDRs)
 	}
 	if _, ok := graphWriter.edges[edgeTriple{gcpV6UID, "FRONTED_BY", dnsV6ID}]; !ok {
 		t.Fatalf("missing IPv6 unique match edge to %s: %#v", gcpV6UID, graphWriter.edges)
@@ -783,8 +783,8 @@ func TestHandlerTruncatedOriginEvidenceFailsClosedToUnknown(t *testing.T) {
 			t.Fatalf("Handle() error = %v", err)
 		}
 		props := graphWriter.nodeProps[dnsUID]
-		if props["origin_bypass_state"] != BypassStateUnknown || props["origin_bypass_risk"] != false || props["origin_bypass_reason"] != BypassReasonOriginEvidenceTruncated {
-			t.Fatalf("candidates truncated props = %#v, want unknown / false / %q", props, BypassReasonOriginEvidenceTruncated)
+		if props["origin_bypass_state"] != BypassStateUnknown || props["origin_bypass_risk"] != false || props["origin_bypass_reason"] != OriginPostureReasonOriginEvidenceTruncated {
+			t.Fatalf("candidates truncated props = %#v, want unknown / false / %q", props, OriginPostureReasonOriginEvidenceTruncated)
 		}
 		if len(graphWriter.edges) != 0 || props["matched_origin_uid"] != "" {
 			t.Fatalf("candidates truncated query must emit 0 edges and empty matched_origin_uid; got edges=%#v props=%#v", graphWriter.edges, props)
@@ -816,8 +816,8 @@ func TestHandlerTruncatedOriginEvidenceFailsClosedToUnknown(t *testing.T) {
 		if len(graphWriter.edges) != 2 {
 			t.Fatalf("security truncated edges = %d, want 2 (origin uniqueness was proven)", len(graphWriter.edges))
 		}
-		if props["origin_bypass_state"] != BypassStateUnknown || props["origin_bypass_risk"] != false || props["origin_bypass_reason"] != BypassReasonOriginEvidenceTruncated {
-			t.Fatalf("security truncated props = %#v, want unknown / false / %q", props, BypassReasonOriginEvidenceTruncated)
+		if props["origin_bypass_state"] != BypassStateUnknown || props["origin_bypass_risk"] != false || props["origin_bypass_reason"] != OriginPostureReasonOriginEvidenceTruncated {
+			t.Fatalf("security truncated props = %#v, want unknown / false / %q", props, OriginPostureReasonOriginEvidenceTruncated)
 		}
 	})
 }

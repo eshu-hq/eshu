@@ -449,7 +449,7 @@ func resolveOrigin(rec dnsRecordInput, idx *originIndex) originMatchResult {
 		return originMatchResult{UnresolvedReason: ReasonTargetRedacted}
 	}
 	if idx != nil && idx.candidatesTruncated {
-		return originMatchResult{UnresolvedReason: BypassReasonOriginEvidenceTruncated}
+		return originMatchResult{UnresolvedReason: OriginPostureReasonOriginEvidenceTruncated}
 	}
 	target := normalizeHostname(rec.NormalizedTarget)
 	if target == "" {

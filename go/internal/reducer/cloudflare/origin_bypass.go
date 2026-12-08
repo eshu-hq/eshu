@@ -16,27 +16,24 @@ const (
 	// BypassStateUnknown marks matched origins lacking SG or listener evidence without guessing.
 	BypassStateUnknown = "unknown"
 
-	// BypassReasonRestrictedCIDRs indicates ingress is strictly restricted to Cloudflare CIDRs or internal SG refs.
-	BypassReasonRestrictedCIDRs = "restricted_to_cloudflare_cidrs"
-	// BypassReasonEdgeHeaderNameEnforcedValueUnverified indicates every forwarding rule enforces one concrete edge-header name, but header values are not compared against the stored ALB rule condition value.
-	// #nosec G101 -- non-secret bypass reason identifier, not a credential
-	BypassReasonEdgeHeaderNameEnforcedValueUnverified = "edge_header_name_enforced_value_unverified"
-	// BypassReasonInternetSGWithoutEdgeHeader indicates open internet ingress without an edge-secret header rule.
-	BypassReasonInternetSGWithoutEdgeHeader = "internet_sg_without_edge_header"
-	// BypassReasonInconsistentEdgeHeaderEnforcement indicates a subset of rules enforces an edge-secret header while another forwarding rule or default forward omits it.
-	BypassReasonInconsistentEdgeHeaderEnforcement = "inconsistent_edge_header_enforcement"
-	// BypassReasonSGMissing indicates security-group ingress evidence is absent.
-	BypassReasonSGMissing = "origin_security_group_evidence_missing"
-	// BypassReasonUnresolvedPrefixList indicates an AWS security-group rule references a managed prefix list whose CIDRs are not expanded in the fact payload.
-	// #nosec G101 -- non-secret bypass reason identifier, not a credential
-	BypassReasonUnresolvedPrefixList = "origin_security_group_unresolved_prefix_list"
-	// BypassReasonListenerMissing indicates ALB listener/rule evidence is absent.
-	BypassReasonListenerMissing = "origin_listener_evidence_missing"
-	// BypassReasonOriginEvidenceTruncated indicates origin candidate or SG/listener query results were truncated, so bypass posture fails closed to unknown.
-	BypassReasonOriginEvidenceTruncated = "origin_evidence_truncated"
-	// BypassReasonNotApplicableToOriginType indicates the matched origin type does not expose AWS ALB/ELB SG/listener evidence for bypass inspection.
-	// #nosec G101 -- non-secret bypass reason identifier, not a credential
-	BypassReasonNotApplicableToOriginType = "origin_bypass_check_not_applicable_to_origin_type"
+	// OriginPostureReasonRestrictedCIDRs indicates ingress is strictly restricted to Cloudflare CIDRs or internal SG refs.
+	OriginPostureReasonRestrictedCIDRs = "restricted_to_cloudflare_cidrs"
+	// OriginPostureReasonEdgeHeaderNameEnforcedValueUnverified indicates every forwarding rule enforces one concrete edge-header name, but header values are not compared against the stored ALB rule condition value.
+	OriginPostureReasonEdgeHeaderNameEnforcedValueUnverified = "edge_header_name_enforced_value_unverified"
+	// OriginPostureReasonInternetSGWithoutEdgeHeader indicates open internet ingress without an edge-secret header rule.
+	OriginPostureReasonInternetSGWithoutEdgeHeader = "internet_sg_without_edge_header"
+	// OriginPostureReasonInconsistentEdgeHeaderEnforcement indicates a subset of rules enforces an edge-secret header while another forwarding rule or default forward omits it.
+	OriginPostureReasonInconsistentEdgeHeaderEnforcement = "inconsistent_edge_header_enforcement"
+	// OriginPostureReasonSGMissing indicates security-group ingress evidence is absent.
+	OriginPostureReasonSGMissing = "origin_security_group_evidence_missing"
+	// OriginPostureReasonUnresolvedPrefixList indicates an AWS security-group rule references a managed prefix list whose CIDRs are not expanded in the fact payload.
+	OriginPostureReasonUnresolvedPrefixList = "origin_security_group_unresolved_prefix_list"
+	// OriginPostureReasonListenerMissing indicates ALB listener/rule evidence is absent.
+	OriginPostureReasonListenerMissing = "origin_listener_evidence_missing"
+	// OriginPostureReasonOriginEvidenceTruncated indicates origin candidate or SG/listener query results were truncated, so bypass posture fails closed to unknown.
+	OriginPostureReasonOriginEvidenceTruncated = "origin_evidence_truncated"
+	// OriginPostureReasonNotApplicableToOriginType indicates the matched origin type does not expose AWS ALB/ELB SG/listener evidence for bypass inspection.
+	OriginPostureReasonNotApplicableToOriginType = "origin_bypass_check_not_applicable_to_origin_type"
 )
 
 // OriginBypassAssessment holds the origin-bypass posture decision for one matched origin.
@@ -108,10 +105,10 @@ func EvaluateOriginBypassPosture(
 	idx *originIndex,
 ) OriginBypassAssessment {
 	if idx == nil {
-		return OriginBypassAssessment{State: BypassStateUnknown, Reason: BypassReasonSGMissing}
+		return OriginBypassAssessment{State: BypassStateUnknown, Reason: OriginPostureReasonSGMissing}
 	}
 	if idx.candidatesTruncated || idx.securityEvidenceTruncated || idx.truncated {
-		return OriginBypassAssessment{State: BypassStateUnknown, Reason: BypassReasonOriginEvidenceTruncated}
+		return OriginBypassAssessment{State: BypassStateUnknown, Reason: OriginPostureReasonOriginEvidenceTruncated}
 	}
 	switch origin.ResourceType {
 	case "aws_elbv2_load_balancer":
@@ -119,21 +116,21 @@ func EvaluateOriginBypassPosture(
 	case "aws_elb_load_balancer":
 		sgState := evaluateSGPosture(origin.SecurityGroupIDs, idx)
 		if sgState == sgPostureMissing {
-			return OriginBypassAssessment{State: BypassStateUnknown, Reason: BypassReasonSGMissing}
+			return OriginBypassAssessment{State: BypassStateUnknown, Reason: OriginPostureReasonSGMissing}
 		}
 		if sgState == sgPostureUnresolvedPrefixList {
-			return OriginBypassAssessment{State: BypassStateUnknown, Reason: BypassReasonUnresolvedPrefixList}
+			return OriginBypassAssessment{State: BypassStateUnknown, Reason: OriginPostureReasonUnresolvedPrefixList}
 		}
 		if sgState == sgPostureRestricted {
-			return OriginBypassAssessment{State: BypassStateProtected, Reason: BypassReasonRestrictedCIDRs}
+			return OriginBypassAssessment{State: BypassStateProtected, Reason: OriginPostureReasonRestrictedCIDRs}
 		}
 		return OriginBypassAssessment{
 			State:  BypassStateBypassRisk,
 			Risk:   true,
-			Reason: BypassReasonInternetSGWithoutEdgeHeader,
+			Reason: OriginPostureReasonInternetSGWithoutEdgeHeader,
 		}
 	default:
-		return OriginBypassAssessment{State: BypassStateUnknown, Reason: BypassReasonNotApplicableToOriginType}
+		return OriginBypassAssessment{State: BypassStateUnknown, Reason: OriginPostureReasonNotApplicableToOriginType}
 	}
 }
 
@@ -153,13 +150,13 @@ func evaluateALBBypassPosture(
 ) OriginBypassAssessment {
 	sgState := evaluateSGPosture(origin.SecurityGroupIDs, idx)
 	if sgState == sgPostureMissing {
-		return OriginBypassAssessment{State: BypassStateUnknown, Reason: BypassReasonSGMissing}
+		return OriginBypassAssessment{State: BypassStateUnknown, Reason: OriginPostureReasonSGMissing}
 	}
 	if sgState == sgPostureUnresolvedPrefixList {
-		return OriginBypassAssessment{State: BypassStateUnknown, Reason: BypassReasonUnresolvedPrefixList}
+		return OriginBypassAssessment{State: BypassStateUnknown, Reason: OriginPostureReasonUnresolvedPrefixList}
 	}
 	if sgState == sgPostureRestricted {
-		return OriginBypassAssessment{State: BypassStateProtected, Reason: BypassReasonRestrictedCIDRs}
+		return OriginBypassAssessment{State: BypassStateProtected, Reason: OriginPostureReasonRestrictedCIDRs}
 	}
 
 	listeners := idx.listenersByALB[origin.ARN]
@@ -167,7 +164,7 @@ func evaluateALBBypassPosture(
 		listeners = idx.listenersByALB[origin.ResourceID]
 	}
 	if len(listeners) == 0 {
-		return OriginBypassAssessment{State: BypassStateUnknown, Reason: BypassReasonListenerMissing}
+		return OriginBypassAssessment{State: BypassStateUnknown, Reason: OriginPostureReasonListenerMissing}
 	}
 
 	var (
@@ -208,26 +205,26 @@ func evaluateALBBypassPosture(
 	}
 
 	if forwardingRules == 0 {
-		return OriginBypassAssessment{State: BypassStateUnknown, Reason: BypassReasonListenerMissing}
+		return OriginBypassAssessment{State: BypassStateUnknown, Reason: OriginPostureReasonListenerMissing}
 	}
 	if enforcedForwardingRules == 0 {
 		return OriginBypassAssessment{
 			State:  BypassStateBypassRisk,
 			Risk:   true,
-			Reason: BypassReasonInternetSGWithoutEdgeHeader,
+			Reason: OriginPostureReasonInternetSGWithoutEdgeHeader,
 		}
 	}
 	if unguardedDefaultForwards > 0 || enforcedForwardingRules < forwardingRules || len(observedHeaderNames) > 1 {
 		return OriginBypassAssessment{
 			State:  BypassStateBypassRisk,
 			Risk:   true,
-			Reason: BypassReasonInconsistentEdgeHeaderEnforcement,
+			Reason: OriginPostureReasonInconsistentEdgeHeaderEnforcement,
 		}
 	}
 	return OriginBypassAssessment{
 		State:  BypassStateUnknown,
 		Risk:   false,
-		Reason: BypassReasonEdgeHeaderNameEnforcedValueUnverified,
+		Reason: OriginPostureReasonEdgeHeaderNameEnforcedValueUnverified,
 	}
 }
 
