@@ -112,3 +112,24 @@ func TestBuildSupplyChainImpactFindingsSkipsHostSBOMWithoutPlatformAnchor(t *tes
 		t.Fatalf("len(findings) = %d, want 0 without a host platform anchor: %#v", got, findings)
 	}
 }
+
+func TestSupplyChainReachabilityTrimmedHostSBOMReason(t *testing.T) {
+	t.Parallel()
+
+	const (
+		wantHostReason    = "runtime, image, host, or SBOM evidence places the vulnerable component on an owned target"
+		wantNonHostReason = "runtime, image, or SBOM evidence places the vulnerable component on an owned target"
+	)
+	for _, token := range []string{"host_sbom", " host_sbom ", "\thost_sbom\n"} {
+		got := supplyChainReachabilityForFinding(SupplyChainImpactFinding{RuntimeReachability: token})
+		if got.Reason != wantHostReason {
+			t.Fatalf("token %q: Reason = %q, want %q", token, got.Reason, wantHostReason)
+		}
+	}
+	for _, token := range []string{"image_sbom", " image_os_package ", "deployed_image"} {
+		got := supplyChainReachabilityForFinding(SupplyChainImpactFinding{RuntimeReachability: token})
+		if got.Reason != wantNonHostReason {
+			t.Fatalf("token %q: Reason = %q, want %q", token, got.Reason, wantNonHostReason)
+		}
+	}
+}

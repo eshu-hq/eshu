@@ -138,7 +138,7 @@ func supplyChainReachabilityForFinding(finding SupplyChainImpactFinding) SupplyC
 			LanguageMaturity: maturity,
 		}
 	case "image_sbom", "image_os_package", "deployed_image", "host_sbom":
-		return ownedSBOMTargetSupplyChainReachability(finding.RuntimeReachability, detail, maturity)
+		return ownedSBOMTargetSupplyChainReachability(detail, maturity)
 	case "host_inventory":
 		return hostInventorySupplyChainReachability(detail, maturity)
 	case jsTSPackageAPICallEvidence, jsTSPackageAPIImportEvidence, jsTSPackageAPIReExportEvidence:
@@ -209,9 +209,9 @@ func supplyChainReachabilityForFinding(finding SupplyChainImpactFinding) SupplyC
 }
 
 // ownedSBOMTargetSupplyChainReachability reports owned-target SBOM/image/host reachability.
-func ownedSBOMTargetSupplyChainReachability(runtimeReachability, detail, maturity string) SupplyChainReachability {
+func ownedSBOMTargetSupplyChainReachability(detail, maturity string) SupplyChainReachability {
 	reason := "runtime, image, or SBOM evidence places the vulnerable component on an owned target"
-	if runtimeReachability == hostSBOMRuntimeReachability {
+	if detail == hostSBOMRuntimeReachability {
 		reason = "runtime, image, host, or SBOM evidence places the vulnerable component on an owned target"
 	}
 	return SupplyChainReachability{
