@@ -37,6 +37,7 @@ var canonicalCapabilityOrder = []string{
 	"code_quality.refactoring",
 	"security.hardcoded_secrets",
 	"security.toxic_combinations.list",
+	"security.findings.list",
 	"call_graph.direct_callers",
 	"call_graph.direct_callees",
 	"call_graph.relationship_story",

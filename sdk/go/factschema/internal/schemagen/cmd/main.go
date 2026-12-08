@@ -250,6 +250,7 @@ func run() error {
 		// seeder, so the typed struct mirrors the existing payload exactly
 		// (Contract System v1 Wave 4e, #4566/#4582).
 		{name: "security_alert.repository_alert.v1.schema.json", generate: schemagen.SecurityAlertRepositoryAlertSchema},
+		{name: "cloud_security_finding.v1.schema.json", generate: schemagen.CloudSecurityFindingSchema},
 		// The reducer_derived family contains reducer-owned durable findings.
 		// These kinds are written by reducer domains after source evidence has
 		// been admitted, so their schemas describe read-model payloads rather

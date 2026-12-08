@@ -272,6 +272,10 @@ var fanOutParityExpectations = map[reducercontract.Domain]fanOutParityExpectatio
 		factID: "aws-resource-generic-1", entityKey: "aws_resource_materialization:mixed:fanout:demo",
 		reason: "aws resource workload anchors observed", sourceSystem: "aws",
 	},
+	reducer.DomainCloudSecurityFindingMaterialization: {
+		factID: "cloud-security-finding-1", entityKey: "cloud_security_finding_materialization:mixed:fanout:demo",
+		reason: "cloud security finding facts observed", sourceSystem: "guardduty",
+	},
 }
 
 // fanOutParityExpectedOrder pins root family assembly order separately from the
@@ -327,6 +331,7 @@ var fanOutParityExpectedOrder = []reducercontract.Domain{
 	reducer.DomainSecurityGroupCidrMaterialization,
 	reducer.DomainSecurityGroupRuleMaterialization,
 	reducer.DomainSecurityGroupReachabilityMaterialization,
+	reducer.DomainCloudSecurityFindingMaterialization,
 }
 
 // TestAppendScopeGenerationReducerIntentsFanOutParity is the #4875 accuracy

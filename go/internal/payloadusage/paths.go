@@ -107,6 +107,10 @@ type Paths struct {
 	// the Cloudflare control-plane, DNS record, WAF, edge rule, tunnel, access app,
 	// logpush, and warning facts the reducer decodes).
 	CloudflareStructDir string
+	// SecurityFindingStructDir is sdk/go/factschema/securityfinding/v1
+	// (eshu-hq/eshu#12405: the provider-neutral cloud_security_finding contract
+	// decoded by the reducer).
+	SecurityFindingStructDir string
 	// ProjectorDir is go/internal/projector — the source of the projector's
 	// decode-seam files (ProjectorDecodeFiles) and the canonical-extractor files
 	// ScanDecodeUsage walks for the projector-side decode sites. The projector is
@@ -235,6 +239,7 @@ func ResolvePaths(p Paths) Paths {
 		{&resolved.RuntimeDeclarationStructDir, "runtimedeclaration"},
 		{&resolved.ScannerWorkerStructDir, "scannerworker"},
 		{&resolved.CloudflareStructDir, "cloudflare"},
+		{&resolved.SecurityFindingStructDir, "securityfinding"},
 	} {
 		if strings.TrimSpace(*family.dir) == "" {
 			*family.dir = filepath.Join(resolved.RepoRoot, "sdk", "go", "factschema", family.name, "v1")

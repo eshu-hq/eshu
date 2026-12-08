@@ -158,6 +158,8 @@ retractable_node_types:
   - DNSRecord
   # phase 3 host toxic-combination findings (eshu-hq/eshu#12306)
   - ToxicCombinationFinding
+  # normalized cloud security findings (eshu-hq/eshu#12405)
+  - CloudSecurityFinding
 
 # Retractable graph relationship types. Order is irrelevant (the lockstep test
 # compares as sets); grouping is for review only.
@@ -206,6 +208,7 @@ retractable_edge_types:
   - USES
   - USES_MODULE
   # cloud, security, and IAM relationships with finite static edge types
+  - AFFECTS
   - ALLOWS_EGRESS
   - ALLOWS_INGRESS
   - APPLIED_AS

@@ -421,6 +421,8 @@ func buildReducerServiceWithLSNReader(
 		DNSRecordGraphWriter:                               graphWriters.dnsRecord,
 		CloudflareOriginLookup:                             pgcloudflare.NewOriginCandidateStore(database),
 		CloudflareGraphWriter:                              graphWriters.cloudflare,
+		CloudSecurityFindingResourceLookup:                 securityFindingResourceLookup(graphReader),
+		CloudSecurityFindingGraphWriter:                    graphWriters.cloudSecurityFinding,
 		ContainerImageExistence:                            containerimage.GraphContainerImageExistenceLookup{Graph: graphReader},
 		GCPCloudResourceEdgeWriter:                         graphWriters.gcpCloudResourceEdge,
 		AzureCloudResourceEdgeWriter:                       graphWriters.azureCloudResourceEdge,

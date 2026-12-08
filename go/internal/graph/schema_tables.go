@@ -175,6 +175,9 @@ var uidConstraintLabels = []string{
 	"CidrBlock",
 	"Class",
 	"CloudResource",
+	// CloudSecurityFinding backs the uid uniqueness constraint on normalized
+	// cloud security, posture, vulnerability, and health finding nodes (#12405).
+	"CloudSecurityFinding",
 	// CloudFormation extended entities (#5954). Registered here rather than as
 	// composite (name, path, line_number) constraints in schemaConstraints: the
 	// projector MERGEs these by uid, and schemaConstraints entries pass through

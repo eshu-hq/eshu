@@ -1,0 +1,52 @@
+{
+  "provider": "aws",
+  "source_service": "guardduty",
+  "account_id": "123456789012",
+  "region": "us-east-1",
+  "finding_id": "gd-finding-1001",
+  "dedup_key": "arn:aws:guardduty:us-east-1:123456789012:detector/det-example-01/finding/gd-finding-1001",
+  "finding_type": "UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS",
+  "severity_label": "HIGH",
+  "record_state": "ACTIVE",
+  "collector_instance_id": "aws-cloud-prod-1",
+  "product_name": "GuardDuty",
+  "finding_arn": "arn:aws:guardduty:us-east-1:123456789012:detector/det-example-01/finding/gd-finding-1001",
+  "detector_id": "det-example-01",
+  "category": "threat",
+  "title": "Instance credentials used from an external IP address",
+  "severity_score": 80.0,
+  "workflow_status": "NEW",
+  "first_seen_at": "2026-12-08T17:00:00Z",
+  "last_seen_at": "2026-12-08T17:30:00Z",
+  "event_count": 3,
+  "action_type": "AWS_API_CALL",
+  "action_summary": {
+    "service_name": "s3",
+    "operation": "ListBuckets",
+    "direction": "OUTBOUND",
+    "protocol": "TCP",
+    "remote_port": 443,
+    "domain": "s3.us-east-1.amazonaws.com",
+    "blocked": false
+  },
+  "actor_summary": {
+    "principal_arn": "arn:aws:iam::123456789012:role/example-app-role",
+    "principal_type": "AssumedRole",
+    "access_key_id": "ASIAEXAMPLEKEYID1234",
+    "remote_ip": "198.51.100.42",
+    "remote_asn": "AS64512",
+    "remote_country": "US",
+    "user_agent": "aws-cli/2.15.0"
+  },
+  "affected_resources": [
+    {
+      "resource_type": "aws_ec2_instance",
+      "resource_id": "i-0123456789abcdef0",
+      "resource_arn": "arn:aws:ec2:us-east-1:123456789012:instance/i-0123456789abcdef0",
+      "correlation_anchors": [
+        "i-0123456789abcdef0"
+      ]
+    }
+  ],
+  "console_url": "https://console.aws.amazon.com/guardduty/home?region=us-east-1#/findings"
+}

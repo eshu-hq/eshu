@@ -282,6 +282,19 @@ func TestHostBlastRadiusToxicSafeMissingDomainsAndIsolation(t *testing.T) {
 				return []map[string]any{{"repo_id": "repo-a", "advisory_group_id": "ag-1", "cve_ids": []any{"CVE-2026-0001"}, "ecosystem": "pypi"}}, nil
 			case strings.Contains(cypher, "DECLARES_RUNTIME"):
 				return []map[string]any{{"repo_id": "repo-a", "runtime": "python", "raw_spec": "3.8", "spec_kind": "exact"}}, nil
+			case strings.Contains(cypher, "<-[:AFFECTS]-(f:CloudSecurityFinding)"):
+				targets, _ := params["target_uids"].([]string)
+				if slices.Contains(targets, "host-safe") {
+					return nil, nil
+				}
+				return []map[string]any{{
+					"uid": "cloud_security_finding:f-host-1", "source_service": "guardduty",
+					"source_services": []any{"guardduty"}, "finding_id": "gd-1",
+					"finding_type": "UnauthorizedAccess:EC2/TorIPCaller", "severity_label": "CRITICAL",
+					"severity_rank": int64(5), "record_state": "ACTIVE", "category": "threat",
+					"title": "EC2 instance communicated with Tor IP", "scope_id": "scope-a", "scope_ids": []any{"scope-a"},
+					"matched_resource_uid": "host-toxic",
+				}}, nil
 			case strings.Contains(cypher, "LOGS_TO"):
 				srcs, _ := params["source_uids"].([]string)
 				if slices.Contains(srcs, "host-safe") {
@@ -340,8 +353,11 @@ func TestHostBlastRadiusToxicSafeMissingDomainsAndIsolation(t *testing.T) {
 	if d.ForensicLogLocations.Status != "observed" || len(d.ForensicLogLocations.Sinks) != 1 {
 		t.Fatalf("forensic_log_locations unexpected: %+v", d.ForensicLogLocations)
 	}
+	if d.ActiveSecurityFindings.Status != "observed" || len(d.ActiveSecurityFindings.Findings) != 1 {
+		t.Fatalf("active_security_findings unexpected: %+v", d.ActiveSecurityFindings)
+	}
 	if len(env.Truth.Omissions) != 0 {
-		t.Fatalf("expected 0 truth.omissions when all 6 sections observed, got %+v", env.Truth.Omissions)
+		t.Fatalf("expected 0 truth.omissions when all sections observed, got %+v", env.Truth.Omissions)
 	}
 
 	// 2) Safe host -> missing sections report NOT_OBSERVED and emit truth.omissions

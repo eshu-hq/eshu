@@ -125,6 +125,7 @@ GET /api/v0/secrets-iam/posture-gaps
 GET /api/v0/secrets-iam/posture-summary
 GET /api/v0/secrets-iam/privilege-posture-observations
 GET /api/v0/secrets-iam/secret-access-paths
+GET /api/v0/security/findings
 GET /api/v0/security/toxic-combinations
 GET /api/v0/semantic/code-hints
 GET /api/v0/semantic/documentation-observations

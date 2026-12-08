@@ -28,6 +28,7 @@ type Handler struct {
 // Mount registers security posture routes on mux.
 func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v0/security/toxic-combinations", h.listToxicCombinations)
+	mux.HandleFunc("GET /api/v0/security/findings", h.listCloudSecurityFindings)
 }
 
 func (h *Handler) profile() querycontract.QueryProfile {

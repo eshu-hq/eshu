@@ -6,6 +6,7 @@ package factschema //nolint:filelength // per-family decode-dispatch test regist
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -99,6 +100,9 @@ func requiredFieldValue(t *testing.T, typ reflect.Type, jsonName string, nonEmpt
 			return 0.0
 		default:
 			if nonEmpty {
+				if enumVal, ok := firstJSONSchemaEnum(field.Tag.Get("jsonschema")); ok {
+					return enumVal
+				}
 				return "x"
 			}
 			return "" // present-but-empty scalar (a valid observed value)
@@ -106,6 +110,15 @@ func requiredFieldValue(t *testing.T, typ reflect.Type, jsonName string, nonEmpt
 	}
 	t.Fatalf("requiredFieldValue: fact struct %s has no required field with json name %q", typ.Name(), jsonName)
 	return nil
+}
+
+func firstJSONSchemaEnum(tag string) (string, bool) {
+	for part := range strings.SplitSeq(tag, ",") {
+		if strings.HasPrefix(part, "enum=") {
+			return strings.TrimPrefix(part, "enum="), true
+		}
+	}
+	return "", false
 }
 
 func requiredPayloadForType(t *testing.T, typ reflect.Type, nonEmpty bool) map[string]any {
@@ -553,6 +566,9 @@ func decodeEnvelopeByKind(t *testing.T, env Envelope) error {
 	case FactKindSecurityAlertRepositoryAlert:
 		_, err := DecodeSecurityAlertRepositoryAlert(env)
 		return err
+	case FactKindCloudSecurityFinding:
+		_, err := DecodeCloudSecurityFinding(env)
+		return err
 	case FactKindReducerSupplyChainImpactFinding:
 		_, err := DecodeReducerSupplyChainImpactFinding(env)
 		return err
@@ -860,6 +876,7 @@ var allDecodedKinds = []string{
 	FactKindWorkItemFieldMetadata,
 	FactKindWorkItemMetadataWarning,
 	FactKindSecurityAlertRepositoryAlert,
+	FactKindCloudSecurityFinding,
 	FactKindReducerSupplyChainImpactFinding,
 	FactKindReducerAWSCloudRuntimeDriftFinding,
 	FactKindReducerMultiCloudRuntimeDriftFinding,
@@ -990,7 +1007,18 @@ func TestDecodeEachKind_PresentButEmptyRequiredFieldDecodes(t *testing.T) {
 			for _, field := range requiredFieldsForKind(t, factKind) {
 				payload[field] = requiredFieldValue(t, typ, field, false)
 			}
-			if err := decodeByKind(t, factKind, payload); err != nil {
+			err := decodeByKind(t, factKind, payload)
+			if factKind == FactKindCloudSecurityFinding {
+				// cloud_security_finding is a net-new strict v1 contract (no
+				// pre-typing raw-map consumers) that rejects blank required
+				// fields and invalid closed enums as input_invalid.
+				var decodeErr *DecodeError
+				if !errors.As(err, &decodeErr) || decodeErr.Classification != ClassificationInputInvalid {
+					t.Fatalf("decode %s all-empty required payload: error = %v, want *DecodeError with ClassificationInputInvalid", factKind, err)
+				}
+				return
+			}
+			if err != nil {
 				t.Fatalf("decode %s all-empty required payload: error = %v, want nil (present-but-empty is valid)", factKind, err)
 			}
 		})
@@ -1286,6 +1314,8 @@ func TestDecodeEachKind_UnsupportedMajorDeadLetters(t *testing.T) {
 				_, err = DecodeWorkItemMetadataWarning(env)
 			case FactKindSecurityAlertRepositoryAlert:
 				_, err = DecodeSecurityAlertRepositoryAlert(env)
+			case FactKindCloudSecurityFinding:
+				_, err = DecodeCloudSecurityFinding(env)
 			case FactKindReducerSupplyChainImpactFinding:
 				_, err = DecodeReducerSupplyChainImpactFinding(env)
 			case FactKindReducerAWSCloudRuntimeDriftFinding:

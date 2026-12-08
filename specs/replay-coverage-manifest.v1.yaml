@@ -354,6 +354,7 @@ coverage:
   - {surface: capability:secrets_iam.privilege_posture_observations.list, scenario: capability_claim, scenario_type: baseline, ref: secrets_iam.privilege_posture_observations.list, proof_gate: capability-inventory}
   - {surface: capability:secrets_iam.secret_access_paths.list, scenario: capability_claim, scenario_type: baseline, ref: secrets_iam.secret_access_paths.list, proof_gate: capability-inventory}
   - {surface: capability:security.hardcoded_secrets, scenario: capability_claim, scenario_type: baseline, ref: security.hardcoded_secrets, proof_gate: capability-inventory}
+  - {surface: capability:security.findings.list, scenario: capability_claim, scenario_type: baseline, ref: security.findings.list, proof_gate: capability-inventory}
   - {surface: capability:security.toxic_combinations.list, scenario: capability_claim, scenario_type: baseline, ref: security.toxic_combinations.list, proof_gate: capability-inventory}
   - {surface: capability:semantic_evidence.code_hints.list, scenario: capability_claim, scenario_type: baseline, ref: semantic_evidence.code_hints.list, proof_gate: capability-inventory}
   - {surface: capability:semantic_evidence.documentation_observations.list, scenario: capability_claim, scenario_type: baseline, ref: semantic_evidence.documentation_observations.list, proof_gate: capability-inventory}

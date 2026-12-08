@@ -311,7 +311,7 @@ func scopedHTTPRouteSupportsTenantFilter(r *http.Request) bool {
 	if scopedCloudFamilyRoute(r) {
 		return true
 	}
-	if r.Method == http.MethodGet && r.URL.Path == "/api/v0/security/toxic-combinations" {
+	if r.Method == http.MethodGet && (r.URL.Path == "/api/v0/security/toxic-combinations" || r.URL.Path == "/api/v0/security/findings") {
 		return true
 	}
 	if r.Method != http.MethodPost {

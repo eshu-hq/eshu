@@ -27,4 +27,15 @@ func TestToxicCombinationsOpenAPIFragmentIsValidAndScoped(t *testing.T) {
 	if scoped, ok := op["x-scoped-token-support"].(bool); !ok || !scoped {
 		t.Fatalf("x-scoped-token-support = %v, want true", op["x-scoped-token-support"])
 	}
+
+	findingsOp, ok := parsed["/api/v0/security/findings"]["get"]
+	if !ok {
+		t.Fatal("missing GET /api/v0/security/findings operation")
+	}
+	if findingsOp["operationId"] != "listCloudSecurityFindings" {
+		t.Fatalf("operationId = %v, want listCloudSecurityFindings", findingsOp["operationId"])
+	}
+	if scoped, ok := findingsOp["x-scoped-token-support"].(bool); !ok || !scoped {
+		t.Fatalf("findings x-scoped-token-support = %v, want true", findingsOp["x-scoped-token-support"])
+	}
 }

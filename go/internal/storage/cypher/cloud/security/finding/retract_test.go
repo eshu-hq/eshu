@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package finding
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestRetractSourceRecordsNoOpAndNilGuards(t *testing.T) {
+	t.Parallel()
+
+	exec := &recordingExecutor{}
+	writer := NewGraphWriter(exec, nil, 0)
+	if err := writer.WriteCloudSecurityFindings(context.Background(), nil, "s", "g"); err != nil {
+		t.Fatalf("WriteCloudSecurityFindings(nil) error = %v", err)
+	}
+	if err := writer.RetractSourceRecords(context.Background(), nil, nil, "guardduty", "g", nil); err != nil {
+		t.Fatalf("RetractSourceRecords(nil) error = %v", err)
+	}
+
+	nilWriter := NewGraphWriter(nil, nil, 0)
+	if err := nilWriter.WriteCloudSecurityFindings(context.Background(), []Row{{UID: "u1", DedupKey: "d1"}}, "s", "g"); err == nil {
+		t.Fatal("expected error writing with nil executor")
+	}
+	if err := nilWriter.RetractSourceRecords(context.Background(), []string{"s"}, nil, "guardduty", "g", nil); err == nil {
+		t.Fatal("expected error retracting with nil executor")
+	}
+
+	// Verify reader==nil retract emits scoped fallback DETACH DELETE naming source_service.
+	if err := writer.RetractSourceRecords(context.Background(), []string{"scope-a"}, nil, "guardduty", "gen-2", nil); err != nil {
+		t.Fatalf("RetractSourceRecords(no reader) error = %v", err)
+	}
+	if len(exec.execCalls) != 2 {
+		t.Fatalf("fallback retract execCalls = %d, want 2 (edge + node)", len(exec.execCalls))
+	}
+	nodeRetract := exec.execCalls[1]
+	for _, want := range []string{
+		"MATCH (f:CloudSecurityFinding)",
+		"f.scope_id IN $scope_ids",
+		"f.source_service = $source_service",
+		"f.evidence_source = $evidence_source",
+		"coalesce(f.generation_id, '') <> $generation_id",
+		"DETACH DELETE f",
+	} {
+		if !strings.Contains(nodeRetract.Cypher, want) {
+			t.Fatalf("node retract missing %q:\n%s", want, nodeRetract.Cypher)
+		}
+	}
+}
+
+func TestRetractSourceRecordsCleansStaleEdgesOnSurvivingFindings(t *testing.T) {
+	t.Parallel()
+
+	gdScope := "aws:123456789012:us-east-1:guardduty"
+	shScope := "aws:123456789012:us-east-1:securityhub"
+	survivingUID := "cloud_security_finding:surviving"
+	otherSourceUID := "cloud_security_finding:sh-only"
+
+	gdContrib, _ := json.Marshal(map[string]Contribution{
+		ContributionKey(gdScope, "guardduty"): {
+			ScopeID:       gdScope,
+			SourceService: "guardduty",
+			GenerationID:  "gen-2",
+			Provider:      "aws",
+			AccountID:     "123456789012",
+			Region:        "us-east-1",
+			FindingID:     "gd-surviving",
+			DedupKey:      "d-surv",
+			FindingType:   "Recon:EC2/Portscan",
+			SeverityLabel: "MEDIUM",
+			RecordState:   "ACTIVE",
+		},
+	})
+	shContrib, _ := json.Marshal(map[string]Contribution{
+		ContributionKey(shScope, "securityhub"): {
+			ScopeID:       shScope,
+			SourceService: "securityhub",
+			GenerationID:  "gen-1",
+			Provider:      "aws",
+			AccountID:     "123456789012",
+			Region:        "us-east-1",
+			FindingID:     "sh-other",
+			DedupKey:      "d-sh",
+			FindingType:   "SoftwareChecks",
+			SeverityLabel: "LOW",
+			RecordState:   "ACTIVE",
+		},
+	})
+
+	reader := &stubReader{
+		results: map[string][]map[string]any{
+			"f.scope_id IN $scope_ids": {
+				{
+					"uid":                       survivingUID,
+					"scope_id":                  gdScope,
+					"source_service":            "guardduty",
+					"generation_id":             "gen-2",
+					"source_contributions_json": string(gdContrib),
+				},
+				{
+					"uid":                       otherSourceUID,
+					"scope_id":                  shScope,
+					"source_service":            "securityhub",
+					"generation_id":             "gen-1",
+					"source_contributions_json": string(shContrib),
+				},
+			},
+		},
+	}
+
+	exec := &recordingExecutor{}
+	writer := NewGraphWriter(exec, reader, 10)
+	if err := writer.RetractSourceRecords(
+		context.Background(),
+		[]string{gdScope},
+		[]string{"123456789012"},
+		"guardduty",
+		"gen-2",
+		[]string{survivingUID},
+	); err != nil {
+		t.Fatalf("RetractSourceRecords() error = %v", err)
+	}
+	if len(exec.execCalls) != 1 {
+		t.Fatalf("execCalls = %d, want 1 edge cleanup call for surviving finding; got %+v", len(exec.execCalls), exec.execCalls)
+	}
+	edgeCall := exec.execCalls[0]
+	if !strings.Contains(edgeCall.Cypher, "DELETE rel") {
+		t.Fatalf("expected DELETE rel statement, got:\n%s", edgeCall.Cypher)
+	}
+	uids := edgeCall.Parameters["uids"].([]string)
+	if !slices.Equal(uids, []string{survivingUID}) {
+		t.Fatalf("edge cleanup uids = %v, want [%s]", uids, survivingUID)
+	}
+}

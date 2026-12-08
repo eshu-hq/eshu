@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package graph
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
+)
+
+func TestCloudSecurityFindingSchemaConstraintIndexesAndEdgeType(t *testing.T) {
+	t.Parallel()
+
+	if edgetype.Affects != "AFFECTS" {
+		t.Fatalf("edgetype.Affects = %q, want AFFECTS", edgetype.Affects)
+	}
+	if !HasUIDUniquenessConstraint("CloudSecurityFinding") {
+		t.Fatal("HasUIDUniquenessConstraint(CloudSecurityFinding) = false, want true")
+	}
+
+	want := []string{
+		"CREATE CONSTRAINT cloud_security_finding_uid_unique IF NOT EXISTS FOR (n:CloudSecurityFinding) REQUIRE n.uid IS UNIQUE",
+		"CREATE INDEX cloud_security_finding_scope_id IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.scope_id)",
+		"CREATE INDEX cloud_security_finding_account_id IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.account_id)",
+		"CREATE INDEX cloud_security_finding_severity_label IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.severity_label)",
+		"CREATE INDEX cloud_security_finding_source_service IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.source_service)",
+		"CREATE INDEX cloud_security_finding_category IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.category)",
+		"CREATE INDEX cloud_security_finding_record_state IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.record_state)",
+		"CREATE INDEX cloud_security_finding_dedup_key IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.dedup_key)",
+	}
+	for _, backend := range []SchemaBackend{SchemaBackendNeo4j, SchemaBackendNornicDB} {
+		statements, err := SchemaStatementsForBackend(backend)
+		if err != nil {
+			t.Fatalf("SchemaStatementsForBackend(%q) error = %v", backend, err)
+		}
+		for _, stmt := range want {
+			if !slices.Contains(statements, stmt) {
+				t.Fatalf("%s schema missing %q", backend, stmt)
+			}
+		}
+	}
+}

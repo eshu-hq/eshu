@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package security
+
+const securityFindingsRoutes = `
+    "/api/v0/security/findings": {
+      "get": {
+        "tags": ["security"],
+        "summary": "List materialized cloud security findings",
+        "description": "Lists normalized CloudSecurityFinding nodes coalesced across cloud security feeds (GuardDuty, Security Hub, Inspector2, Config) along with AFFECTS-linked CloudResource references via strictly indexed entry anchors (scope_id for scoped tokens, then account_id, source_service, severity_label, category, or record_state). Empty scoped grants short-circuit with TruthBasisNoBackendRead and zero graph reads; absent or truncated findings surface in truth.omissions.",
+        "operationId": "listCloudSecurityFindings",
+        "x-scoped-token-support": true,
+        "parameters": [
+          {"name": "account_id", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}, "description": "Optional cloud account ID filter matching f.account_id."},
+          {"name": "region", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 64}, "description": "Optional cloud region filter matching f.region."},
+          {"name": "source_service", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 64}, "description": "Optional security feed filter matching source_service or coalesced source_services."},
+          {"name": "category", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 64}, "description": "Optional finding category filter matching f.category."},
+          {"name": "severity", "in": "query", "required": false, "schema": {"type": "string", "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFORMATIONAL"]}, "description": "Optional severity label filter."},
+          {"name": "status", "in": "query", "required": false, "schema": {"type": "string", "enum": ["ACTIVE", "ARCHIVED", "ALL"], "default": "ACTIVE"}, "description": "Optional lifecycle record state filter (default ACTIVE)."},
+          {"name": "resource", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 512}, "description": "Optional affected resource ARN, resource_id, or UID filter."},
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200}, "description": "Maximum findings returned per page (1-200, default 50)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0}, "description": "Zero-based pagination offset."}
+        ],
+        "responses": {
+          "200": {
+            "description": "Cloud security findings page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["findings", "count", "limit", "offset", "truncated", "filters"],
+                  "properties": {
+                    "findings": {
+                      "type": "array",
+                      "description": "Coalesced CloudSecurityFinding items sorted deterministically by severity_rank DESC, last_seen_at DESC, uid ASC.",
+                      "items": {
+                        "type": "object",
+                        "description": "One normalized CloudSecurityFinding node with coalesced feed metadata and linked resources.",
+                        "required": ["uid", "provider", "source_service", "account_id", "region", "finding_id", "dedup_key", "finding_type", "severity_label", "severity_rank", "record_state", "affected_resources"],
+                        "properties": {
+                          "uid": {"type": "string", "description": "Canonical CloudSecurityFinding node UID."},
+                          "provider": {"type": "string", "description": "Cloud provider identifier."},
+                          "source_service": {"type": "string", "description": "Primary security feed owning the highest-fidelity representation."},
+                          "source_services": {"type": "array", "description": "All coalesced source_service feeds contributing to this finding.", "items": {"type": "string"}},
+                          "account_id": {"type": "string", "description": "Cloud account identifier."},
+                          "region": {"type": "string", "description": "Cloud region where the finding occurred."},
+                          "finding_id": {"type": "string", "description": "Provider-native finding identifier."},
+                          "dedup_key": {"type": "string", "description": "Deterministic cross-source deduplication key."},
+                          "finding_type": {"type": "string", "description": "Provider taxonomy or finding type identifier."},
+                          "severity_label": {"type": "string", "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFORMATIONAL"], "description": "Normalized closed-vocabulary severity label."},
+                          "severity_rank": {"type": "integer", "description": "Numeric severity rank used for deterministic sorting (5=CRITICAL down to 1=INFORMATIONAL)."},
+                          "record_state": {"type": "string", "enum": ["ACTIVE", "ARCHIVED"], "description": "Current lifecycle record state."},
+                          "product_name": {"type": "string", "description": "Cloud security product display name."},
+                          "finding_arn": {"type": "string", "description": "Provider ARN for the finding record."},
+                          "detector_id": {"type": "string", "description": "Detector or subscription identifier that emitted the finding."},
+                          "category": {"type": "string", "description": "Normalized finding category."},
+                          "title": {"type": "string", "description": "Bounded finding summary title."},
+                          "severity_score": {"type": "number", "description": "Provider-supplied numeric severity score."},
+                          "workflow_status": {"type": "string", "description": "Provider workflow status (e.g. NEW, NOTIFIED, RESOLVED)."},
+                          "first_seen_at": {"type": "string", "description": "RFC 3339 timestamp when the finding was first observed."},
+                          "last_seen_at": {"type": "string", "description": "RFC 3339 timestamp when the finding was most recently observed."},
+                          "event_count": {"type": "integer", "description": "Observed occurrence count for repeated findings."},
+                          "action_type": {"type": "string", "description": "Normalized threat or activity action type."},
+                          "action_summary": {"type": "object", "description": "Sanitized action context summary (service, operation, network flow).", "additionalProperties": true},
+                          "actor_summary": {"type": "object", "description": "Sanitized actor context summary (principal ARN, IP, ASN).", "additionalProperties": true},
+                          "affected_resources": {
+                            "type": "array",
+                            "description": "Resolved CloudResource references linked by AFFECTS edges.",
+                            "items": {
+                              "type": "object",
+                              "description": "Reference to one affected CloudResource.",
+                              "properties": {
+                                "resource_uid": {"type": "string", "description": "Canonical CloudResource UID."},
+                                "resource_type": {"type": "string", "description": "Normalized cloud resource type."},
+                                "resource_arn": {"type": "string", "description": "Cloud resource ARN."},
+                                "resource_id": {"type": "string", "description": "Provider native resource identifier."}
+                              }
+                            }
+                          },
+                          "console_url": {"type": "string", "description": "Provider console deep link when sanitized cleanly."}
+                        }
+                      }
+                    },
+                    "count": {"type": "integer", "description": "Number of findings returned on this page."},
+                    "limit": {"type": "integer", "description": "Applied page size limit."},
+                    "offset": {"type": "integer", "description": "Applied pagination offset."},
+                    "truncated": {"type": "boolean", "description": "True when additional results exist or the 256 KiB budget trimmed trailing findings."},
+                    "filters": {"type": "object", "description": "Echoed query filters applied by the handler.", "additionalProperties": true},
+                    "scoped": {"type": "boolean", "description": "True for scoped-token responses filtered by caller grants."}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "501": {"$ref": "#/components/responses/NotImplemented"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"},
+          "504": {"$ref": "#/components/responses/GatewayTimeout"}
+        }
+      }
+    },
+`

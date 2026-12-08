@@ -1,0 +1,293 @@
+{
+  "$id": "https://eshu.dev/schemas/factschema/securityfinding/v1/cloud_security_finding.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "account_id": {
+      "type": "string"
+    },
+    "action_summary": {
+      "additionalProperties": true,
+      "properties": {
+        "blocked": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "direction": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "domain": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "operation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "protocol": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "remote_port": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "service_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "action_type": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "actor_summary": {
+      "additionalProperties": true,
+      "properties": {
+        "access_key_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "principal_arn": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "principal_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "remote_asn": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "remote_country": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "remote_ip": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "user_agent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "affected_resources": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "correlation_anchors": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "resource_arn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resource_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "category": {
+      "enum": [
+        "threat",
+        "posture",
+        "vulnerability",
+        "health",
+        null
+      ],
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "collector_instance_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "console_url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "dedup_key": {
+      "type": "string"
+    },
+    "detector_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "event_count": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "finding_arn": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "finding_id": {
+      "type": "string"
+    },
+    "finding_type": {
+      "type": "string"
+    },
+    "first_seen_at": {
+      "format": "date-time",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "last_seen_at": {
+      "format": "date-time",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "product_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "provider": {
+      "type": "string"
+    },
+    "record_state": {
+      "enum": [
+        "ACTIVE",
+        "ARCHIVED"
+      ],
+      "type": "string"
+    },
+    "region": {
+      "type": "string"
+    },
+    "severity_label": {
+      "enum": [
+        "CRITICAL",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "INFORMATIONAL"
+      ],
+      "type": "string"
+    },
+    "severity_score": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "source_service": {
+      "type": "string"
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "workflow_status": {
+      "enum": [
+        "NEW",
+        "NOTIFIED",
+        "SUPPRESSED",
+        "RESOLVED",
+        null
+      ],
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "provider",
+    "source_service",
+    "account_id",
+    "region",
+    "finding_id",
+    "dedup_key",
+    "finding_type",
+    "severity_label",
+    "record_state"
+  ],
+  "title": "Eshu cloud_security_finding Payload (schema version 1)",
+  "type": "object"
+}

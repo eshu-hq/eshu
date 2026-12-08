@@ -112,13 +112,14 @@ func TestContractFamilyDerivedTypesAreCanonicalEdgeTypes(t *testing.T) {
 // AST-based, not a raw-text scan: only *ast.BasicLit STRING nodes are
 // inspected, so a doc comment or a test-helper regex that quotes example
 // Cypher can never be mistaken for a production template.
-var evidenceNodeCreatorPattern = regexp.MustCompile(`(?:MERGE|CREATE)\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s*:\s*(CodeTaintEvidence|IAMWildcardScope|IncidentRoutingEvidence|SecretsIAMServiceAccount|SecretsIAMVaultAuthRole|SecretsIAMVaultPolicy|SecretsIAMSecretMetadataPath|ToxicCombinationFinding)\b`)
+var evidenceNodeCreatorPattern = regexp.MustCompile(`(?:MERGE|CREATE)\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s*:\s*(CloudSecurityFinding|CodeTaintEvidence|IAMWildcardScope|IncidentRoutingEvidence|SecretsIAMServiceAccount|SecretsIAMVaultAuthRole|SecretsIAMVaultPolicy|SecretsIAMSecretMetadataPath|ToxicCombinationFinding)\b`)
 
 // evidenceNodeSoleCreators allowlists the single production file that may
 // create nodes of each private evidence label. A second creator must turn the
 // build red here: DETACH DELETE retracts are only safe while no other
 // writer's edges can hang off these nodes.
 var evidenceNodeSoleCreators = map[string]string{
+	"CloudSecurityFinding":         "graph_writer.go",
 	"CodeTaintEvidence":            "code_taint_evidence.go",
 	"IAMWildcardScope":             "wildcard_scope_writer.go",
 	"IncidentRoutingEvidence":      "incident_routing_evidence.go",
@@ -200,7 +201,7 @@ var evidenceEdgeAttachPattern = regexp.MustCompile(`(?:MERGE|CREATE)\s*\([^)]*\)
 // either private evidence label. The colon keeps prose mentions such as
 // "CodeTaintEvidenceWriter" in a description string from anchoring the scan;
 // only a real node-pattern reference counts.
-var evidenceLabelAnchorPattern = regexp.MustCompile(`:\s*(CodeTaintEvidence|IAMWildcardScope|IncidentRoutingEvidence|SecretsIAMSecretMetadataPath|SecretsIAMServiceAccount|SecretsIAMVaultAuthRole|SecretsIAMVaultPolicy|ToxicCombinationFinding)\b`)
+var evidenceLabelAnchorPattern = regexp.MustCompile(`:\s*(CloudSecurityFinding|CodeTaintEvidence|IAMWildcardScope|IncidentRoutingEvidence|SecretsIAMSecretMetadataPath|SecretsIAMServiceAccount|SecretsIAMVaultAuthRole|SecretsIAMVaultPolicy|ToxicCombinationFinding)\b`)
 
 // scanEvidenceEdgeAttachers walks root for non-test .go files and returns the
 // files attaching edges to each evidence label, keyed by label with sorted,
@@ -352,6 +353,7 @@ func TestEvidenceNodeSoleCreatorsCensusSeededPair(t *testing.T) {
 	const secretsWriterBody = "package seeded\nconst seededSecretsWriteCypher = `UNWIND $rows AS row\nMERGE (sa:SecretsIAMServiceAccount {uid: row.uid})\nMERGE (vr:SecretsIAMVaultAuthRole {uid: row.uid})\nMERGE (pol:SecretsIAMVaultPolicy {uid: row.uid})\nMERGE (path:SecretsIAMSecretMetadataPath {uid: row.uid})`\n"
 	const broadWriterBody = "package seeded\nconst seededBroadWriteCypher = `UNWIND $rows AS row\nMATCH (p:CloudResource {uid: row.principal_uid})\nMERGE (scope:IAMWildcardScope {uid: row.uid})`\n"
 	const toxicWriterBody = "package seeded\nconst seededToxicWriteCypher = `UNWIND $rows AS row\nMERGE (f:ToxicCombinationFinding {uid: row.uid})`\n"
+	const findingWriterBody = "package seeded\nconst seededFindingWriteCypher = `UNWIND $rows AS row\nMERGE (f:CloudSecurityFinding {uid: row.uid})`\n"
 	const secondCreatorBody = "package seeded\nconst sneakyWriteCypher = `UNWIND $rows AS row\nMERGE (ev:CodeTaintEvidence {uid: row.uid})`\n"
 
 	clean := t.TempDir()
@@ -360,6 +362,7 @@ func TestEvidenceNodeSoleCreatorsCensusSeededPair(t *testing.T) {
 	writeSeededGoFile(t, clean, "secrets_graph_writer.go", secretsWriterBody)
 	writeSeededGoFile(t, clean, "wildcard_scope_writer.go", broadWriterBody)
 	writeSeededGoFile(t, clean, "writer.go", toxicWriterBody)
+	writeSeededGoFile(t, clean, "graph_writer.go", findingWriterBody)
 	if violations := checkEvidenceNodeSoleCreators(scanEvidenceNodeCreators(t, clean)); len(violations) != 0 {
 		t.Fatalf("clean tree reported violations, want none: %v", violations)
 	}
@@ -370,6 +373,7 @@ func TestEvidenceNodeSoleCreatorsCensusSeededPair(t *testing.T) {
 	writeSeededGoFile(t, planted, "secrets_graph_writer.go", secretsWriterBody)
 	writeSeededGoFile(t, planted, "wildcard_scope_writer.go", broadWriterBody)
 	writeSeededGoFile(t, planted, "writer.go", toxicWriterBody)
+	writeSeededGoFile(t, planted, "graph_writer.go", findingWriterBody)
 	writeSeededGoFile(t, planted, "second_creator.go", secondCreatorBody)
 	violations := checkEvidenceNodeSoleCreators(scanEvidenceNodeCreators(t, planted))
 	if len(violations) == 0 {
@@ -403,6 +407,7 @@ func TestEvidenceEdgeAttachersCensusSeededPair(t *testing.T) {
 	const secretsWriterBody = "package seeded\nconst seededSecretsWriteCypher = `UNWIND $rows AS row\nMERGE (sa:SecretsIAMServiceAccount {uid: row.uid})\nMERGE (vr:SecretsIAMVaultAuthRole {uid: row.uid})\nMERGE (pol:SecretsIAMVaultPolicy {uid: row.uid})\nMERGE (path:SecretsIAMSecretMetadataPath {uid: row.uid})\nMERGE (sa)-[rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->(vr)`\n"
 	const broadWriterBody = "package seeded\nconst seededBroadWriteCypher = `UNWIND $rows AS row\nMATCH (p:CloudResource {uid: row.principal_uid})\nMERGE (scope:IAMWildcardScope {uid: row.uid})\nMERGE (p)-[rel:CAN_PERFORM_BROAD]->(scope)`\n"
 	const toxicWriterBody = "package seeded\nconst seededToxicWriteCypher = `UNWIND $rows AS row\nMERGE (f:ToxicCombinationFinding {uid: row.uid})\nMATCH (r:CloudResource {uid: row.resource_uid})\nMERGE (f)-[rel:INVOLVES_RESOURCE]->(r)`\n"
+	const findingWriterBody = "package seeded\nconst seededFindingWriteCypher = `UNWIND $rows AS row\nMERGE (f:CloudSecurityFinding {uid: row.uid})\nMATCH (r:CloudResource {uid: row.resource_uid})\nMERGE (f)-[rel:AFFECTS]->(r)`\n"
 
 	clean := t.TempDir()
 	writeSeededGoFile(t, clean, "code_taint_evidence.go", taintWriterBody)
@@ -410,6 +415,7 @@ func TestEvidenceEdgeAttachersCensusSeededPair(t *testing.T) {
 	writeSeededGoFile(t, clean, "secrets_graph_writer.go", secretsWriterBody)
 	writeSeededGoFile(t, clean, "wildcard_scope_writer.go", broadWriterBody)
 	writeSeededGoFile(t, clean, "writer.go", toxicWriterBody)
+	writeSeededGoFile(t, clean, "graph_writer.go", findingWriterBody)
 	if violations := checkEvidenceEdgeAttachers(scanEvidenceEdgeAttachers(t, clean)); len(violations) != 0 {
 		t.Fatalf("clean tree reported violations, want none: %v", violations)
 	}

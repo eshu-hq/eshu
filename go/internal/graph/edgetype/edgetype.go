@@ -18,6 +18,10 @@ const (
 	// its identity property; the reducer advisory_group_projection domain
 	// owns every write and retract.
 	AffectedBy EdgeType = "AFFECTED_BY"
+	// Affects is the "AFFECTS" graph relationship type (a normalized
+	// :CloudSecurityFinding node to each correlated :CloudResource node
+	// within the same account/scope, #12405).
+	Affects EdgeType = "AFFECTS"
 	// Aliases is the "ALIASES" graph relationship type.
 	Aliases EdgeType = "ALIASES"
 	// AllowsEgress is the "ALLOWS_EGRESS" graph relationship type.
@@ -330,7 +334,7 @@ const (
 // registered lists every edge type known to the registry. Order is not
 // significant; All returns a defensive copy.
 var registered = []EdgeType{
-	AffectedBy, AWSLambdaFunctionUsesImage,
+	AffectedBy, Affects, AWSLambdaFunctionUsesImage,
 	Aliases, AllowsEgress, AllowsIngress, AppliedAs, AppliedFromModule, AtlantisDependsOn, BuiltFrom, Calls,
 	CanAssume, CanEscalateTo, CanPerform, CanPerformBroad, CanReachLaterally, Contains,
 	CorrelatesDeployableUnit, DeclaresCodeowner, DeclaresDependency, DeclaresRuntime, Defines, DefinesJob, DependsOn,

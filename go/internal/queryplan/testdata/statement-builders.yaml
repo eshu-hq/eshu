@@ -325,6 +325,32 @@ builders:
             - template: MATCH (n:SSMHostApplication) WHERE n.scope_id = $scope_id AND n.evidence_source = $evidence_source AND n.partition = $partition AND n.account_id = $account_id AND n.region = $region AND n.instance_id = $instance_id AND n.capture_time_unix < $cutoff_unix DETACH DELETE n
           source_sha256: 7981261894fc450881b70ca1a42fd1240184e004e75f387f3b5fd773e437f7b5
           exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); the corpus carries no SSM host fixtures, so retract path is pinned by leaf unit tests and the live NornicDB retract tier, not the corpus replay
+    - file: internal/storage/cypher/cloud/security/finding/graph_writer.go
+      builders:
+        - symbol: (*GraphWriter).RetractSourceRecords
+          count: 2
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - template: MATCH (f:CloudSecurityFinding) WHERE f.scope_id IN $scope_ids AND f.source_service = $source_service AND f.evidence_source = $evidence_source AND coalesce(f.generation_id, '') <> $generation_id DETACH DELETE f
+            - template: MATCH (f:CloudSecurityFinding) WHERE f.uid IN $uids AND f.evidence_source = $evidence_source DETACH DELETE f
+          source_sha256: f4c4d41b74b44cd0bde4e8f83f5caf4bf1a3d5d998603f781c5ecf50b6316e0f
+          exempt: B-7 differential captures contain zero executions of this cloud_security_finding retract builder on either backend; retract and downgrade paths are pinned by leaf unit tests in retract_test.go and graph_writer_test.go
+    - file: internal/storage/cypher/cloud/security/finding/params.go
+      builders:
+        - symbol: buildBatchStatements
+          count: 1
+          operation: sourcecypher.OperationCanonicalUpsert
+          variants:
+            - {}
+          source_sha256: 8772de0616cb47ececa40f8e29350df5d89cd72407479a3823605cf605af15b9
+          exempt: B-7 differential captures contain zero executions of this cloud_security_finding batch builder on either backend; upsert and cross-source coalescing paths are pinned by leaf unit tests in graph_writer_test.go
+        - symbol: buildRetractEdgesStmt
+          count: 1
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - {}
+          source_sha256: 184e5bd3fed30baf211966825dd998370433037bf2c13bbf7aa7e386e59211b4
+          exempt: B-7 differential captures contain zero executions of this cloud_security_finding edge retract builder on either backend; edge retract paths are pinned by leaf unit tests in retract_test.go and graph_writer_test.go
     - file: internal/storage/cypher/cloud/azure/relationship/azure_cloud_resource_edge_writer.go
       builders:
         - symbol: (*AzureCloudResourceEdgeWriter).RetractCloudResourceEdges

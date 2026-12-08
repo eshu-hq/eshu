@@ -446,6 +446,7 @@ func liveFamilies() []liveFamily {
 		{"aws_ssm_host", cloud.SSMHostFactKinds, cloud.SSMHostSchemaVersion},
 		{"azure", cloud.AzureFactKinds, cloud.AzureSchemaVersion},
 		{"ci_cd_run", facts.CICDRunFactKinds, facts.CICDRunSchemaVersion},
+		{"cloud_security_finding", cloud.SecurityFindingFactKinds, cloud.SecurityFindingSchemaVersion},
 		{"cloudflare", cloud.CloudflareFactKinds, cloud.CloudflareSchemaVersion},
 		{"codeowners", facts.CodeownersFactKinds, facts.CodeownersSchemaVersion},
 		{"documentation", docs.FactKinds, docs.SchemaVersion},

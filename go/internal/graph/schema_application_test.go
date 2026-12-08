@@ -55,11 +55,12 @@ func TestSchemaApplicationsDeclareCompatibilityDecision(t *testing.T) {
 			// The #12221 workload_instance_evidence_source index, #12224 DNSRecord,
 			// #12315 cloud_resource_name index, #12305 IAMWildcardScope uid
 			// constraint + iam_wildcard_scope_scope_id index, #12222 cloud/DNS
-			// lookup indexes, and #12306 ToxicCombinationFinding + SSMHost
-			// instance_id indexes are additive: no existing write identity
-			// changes, so the pre-ToxicCombination Neo4j tip (#12222) is the
-			// single compatible predecessor.
-			compatible: []string{graphSchemaNeo4jPreToxicCombinationFingerprint},
+			// lookup indexes, #12306 ToxicCombinationFinding + SSMHost
+			// instance_id indexes, and #12405 CloudSecurityFinding constraint +
+			// indexes are additive: no existing write identity changes, so the
+			// pre-CloudSecurityFinding Neo4j tip (#12306) is the single compatible
+			// predecessor.
+			compatible: []string{graphSchemaNeo4jPreCloudSecurityFindingFingerprint},
 		},
 		{
 			name:        "nornicdb",
@@ -74,11 +75,12 @@ func TestSchemaApplicationsDeclareCompatibilityDecision(t *testing.T) {
 			// The #12221 workload_instance_evidence_source index, #12224 DNSRecord,
 			// #12315 cloud_resource_name index, #12305 IAMWildcardScope uid
 			// constraint + iam_wildcard_scope_scope_id index, #12222 cloud/DNS
-			// lookup indexes, and #12306 ToxicCombinationFinding + SSMHost
-			// instance_id indexes are additive: no existing write identity
-			// changes, so the pre-ToxicCombination NornicDB tip (#12222) is the
-			// single compatible predecessor.
-			compatible: []string{graphSchemaNornicDBPreToxicCombinationFingerprint},
+			// lookup indexes, #12306 ToxicCombinationFinding + SSMHost
+			// instance_id indexes, and #12405 CloudSecurityFinding constraint +
+			// indexes are additive: no existing write identity changes, so the
+			// pre-CloudSecurityFinding NornicDB tip (#12306) is the single
+			// compatible predecessor.
+			compatible: []string{graphSchemaNornicDBPreCloudSecurityFindingFingerprint},
 		},
 	}
 

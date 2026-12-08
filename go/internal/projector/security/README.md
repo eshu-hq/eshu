@@ -19,6 +19,8 @@ and relationship endpoint resolution.
 
 - `BuildSecurityAlertReconciliationReducerIntent` recognizes provider-alert and
   package-registry-package facts.
+- `BuildCloudSecurityFindingMaterializationReducerIntent` schedules normalized
+  `cloud_security_finding` node, dedup, and `AFFECTS` correlation materialization.
 - `BuildSecurityGroupEndpointMaterializationReducerIntent` schedules CIDR and
   prefix-list endpoint nodes.
 - `BuildSecurityGroupRuleMaterializationReducerIntent` schedules security-group

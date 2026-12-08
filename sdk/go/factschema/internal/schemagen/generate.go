@@ -65,6 +65,7 @@ func openAndNullableOptionals(node any) {
 			}
 			if _, isRequired := required[name]; !isRequired {
 				makeTypeNullable(prop)
+				makeEnumNullable(prop)
 			}
 			// Recurse so nested object schemas (and array item schemas) are
 			// opened and their optionals made nullable too.
@@ -99,6 +100,22 @@ func makeTypeNullable(prop map[string]any) {
 		}
 		prop["type"] = append(t, nullType)
 	}
+}
+
+// makeEnumNullable appends JSON null to an optional property's "enum" slice so
+// an explicit JSON null (which collectors emit for an absent optional) stays
+// permitted by the JSON Schema enum constraint (matching collector/conformance).
+func makeEnumNullable(prop map[string]any) {
+	enum, ok := prop["enum"].([]any)
+	if !ok {
+		return
+	}
+	for _, existing := range enum {
+		if existing == nil {
+			return
+		}
+	}
+	prop["enum"] = append(enum, nil)
 }
 
 // reflectSchema returns the canonical, deterministically ordered JSON Schema

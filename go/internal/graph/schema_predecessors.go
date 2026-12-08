@@ -162,13 +162,21 @@ const (
 	// ToxicCombinationFinding nodes.
 	graphSchemaNeo4jPreToxicCombinationFingerprint    = "a48e30e9e8669ca5dcaff26c7dd46f4ce46f53e274ca971e96c06606b5756a5d"
 	graphSchemaNornicDBPreToxicCombinationFingerprint = "cd773a57ef1163b8a9aedcb140c5b919a433f1669ca8ccf9366939143e2201c0"
+
+	// #12405: immediate pre-CloudSecurityFinding tips (with #12306
+	// ToxicCombinationFinding + SSMHost instance_id indexes). Adding
+	// CloudSecurityFinding uid constraint and lookup/retract indexes is additive:
+	// older writers emit no CloudSecurityFinding nodes.
+	graphSchemaNeo4jPreCloudSecurityFindingFingerprint    = "fc2ca837eb336b5d821fd6f99f20816ad6143282faf9d3e6ac62398ed7084b65"
+	graphSchemaNornicDBPreCloudSecurityFindingFingerprint = "0fba85594e3ac468a1a92e26137471b5bc17a5d6a96fb03c9917fa6c79a4e42b"
 )
 
 var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	SchemaBackendNeo4j: {
-		// #12306: additive ToxicCombinationFinding label + indexes + SSMHost
-		// instance_id indexes on top of #12222; preserves full additive chain.
-		graphSchemaNeo4jFingerprint:                                       {graphSchemaNeo4jPreToxicCombinationFingerprint},
+		// #12405: additive CloudSecurityFinding label + indexes on top of #12306;
+		// preserves full additive chain.
+		graphSchemaNeo4jFingerprint:                                       {graphSchemaNeo4jPreCloudSecurityFindingFingerprint},
+		graphSchemaNeo4jPreCloudSecurityFindingFingerprint:                {graphSchemaNeo4jPreToxicCombinationFingerprint},
 		graphSchemaNeo4jPreToxicCombinationFingerprint:                    {graphSchemaNeo4jPreCloudAndDNSLookupIndexesFingerprint},
 		graphSchemaNeo4jPreCloudAndDNSLookupIndexesFingerprint:            {graphSchemaNeo4jPreIAMWildcardScopeFingerprint},
 		graphSchemaNeo4jPreIAMWildcardScopeFingerprint:                    {graphSchemaNeo4jPreCloudResourceNameIndexFingerprint},
@@ -205,9 +213,10 @@ var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 		},
 	},
 	SchemaBackendNornicDB: {
-		// #12306: additive ToxicCombinationFinding label + indexes + SSMHost
-		// instance_id indexes on top of #12222; preserves full additive chain.
-		graphSchemaNornicDBFingerprint:                                       {graphSchemaNornicDBPreToxicCombinationFingerprint},
+		// #12405: additive CloudSecurityFinding label + indexes on top of #12306;
+		// preserves full additive chain.
+		graphSchemaNornicDBFingerprint:                                       {graphSchemaNornicDBPreCloudSecurityFindingFingerprint},
+		graphSchemaNornicDBPreCloudSecurityFindingFingerprint:                {graphSchemaNornicDBPreToxicCombinationFingerprint},
 		graphSchemaNornicDBPreToxicCombinationFingerprint:                    {graphSchemaNornicDBPreCloudAndDNSLookupIndexesFingerprint},
 		graphSchemaNornicDBPreCloudAndDNSLookupIndexesFingerprint:            {graphSchemaNornicDBPreIAMWildcardScopeFingerprint},
 		graphSchemaNornicDBPreIAMWildcardScopeFingerprint:                    {graphSchemaNornicDBPreCloudResourceNameIndexFingerprint},

@@ -409,7 +409,7 @@ var neo4jEntityUIDAnchorLabels = []string{
 	"ArgoCDApplicationSet", "AtlantisProject", "AtlantisWorkflow",
 	"CidrBlock", "Class", "CloudFormationCondition", "CloudFormationExport",
 	"CloudFormationImport", "CloudFormationOutput", "CloudFormationParameter",
-	"CloudFormationResource", "CloudResource", "CodeTaintEvidence",
+	"CloudFormationResource", "CloudResource", "CloudSecurityFinding", "CodeTaintEvidence",
 	"Component", "ContainerImage", "ContainerImageDescriptor",
 	"ContainerImageIndex", "ContainerImageTagObservation", "CrossplaneClaim",
 	"CrossplaneComposition", "CrossplaneXRD", "DNSRecord", "DashboardAsset", "DataAsset",

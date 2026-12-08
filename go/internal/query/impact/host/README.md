@@ -20,12 +20,14 @@ Graph-only triage implementation backing `POST /api/v0/impact/host-blast-radius`
   code Cypher queries before `LIMIT`, over-fetching filtered sections, withholding
   ungranted `:ToxicCombinationFinding` rows (`"toxic_combinations"` in
   `withheld_sections`), and populating `truth.truncated` when bounded caps trip.
-- **Six Bounded Triage Sections**: Separate indexed Cypher queries populate
+- **Bounded Triage Sections**: Separate indexed Cypher queries populate
   `ingress_edge` (boolean `origin_bypass_risk`), `host_posture_and_cves`
   (including `go/internal/eol` and `f.host_uid`-anchored `:ToxicCombinationFinding`),
   `iam_blast_radius`, `vpc_lateral_reachability` (`rule.ip_protocol`),
   `code_and_iac_ownership` (`authoritative` separated from `heuristic_tag_candidates`),
-  and `forensic_log_locations` (`LOGS_TO`).
+  `forensic_log_locations` (`LOGS_TO`), and `active_security_findings` (active
+  `:CloudSecurityFinding` nodes linked via `:AFFECTS` to the host or its
+  attached IAM profile/roles).
 - **Truth Omissions & Size Budget**: Every `NOT_OBSERVED` section emits a
   `TruthOmission` entry, nested string slices are capped deterministically, and
-  all 17 section slices trim until the serialized envelope stays strictly below `256 KiB`.
+  all 18 section slices trim until the serialized envelope stays strictly below `256 KiB`.

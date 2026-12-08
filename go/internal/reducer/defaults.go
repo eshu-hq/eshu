@@ -42,6 +42,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/s3grant"
 	"github.com/eshu-hq/eshu/go/internal/reducer/s3logsto"
 	"github.com/eshu-hq/eshu/go/internal/reducer/secgroup"
+	cloudsecurityfinding "github.com/eshu-hq/eshu/go/internal/reducer/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sqlrelationship"
 	"github.com/eshu-hq/eshu/go/internal/reducer/ssmhost"
@@ -301,6 +302,11 @@ type DefaultHandlers struct {
 	// DomainCloudflareResourceMaterialization (#12303).
 	CloudflareOriginLookup cloudflarecloud.OriginCandidateLookup
 	CloudflareGraphWriter  cloudflarecloud.CloudflareGraphWriter
+
+	// CloudSecurityFindingResourceLookup and CloudSecurityFindingGraphWriter wire
+	// DomainCloudSecurityFindingMaterialization (#12405).
+	CloudSecurityFindingResourceLookup cloudsecurityfinding.ResourceLookup
+	CloudSecurityFindingGraphWriter    cloudsecurityfinding.GraphWriter
 
 	// RefreshAffectedGraph runs the value-flow refresh emit gate (issue #6785)
 	// over each producer's committed keys. The four producer handlers consult

@@ -75,6 +75,14 @@ func TestBuildSecurityIntentsPreserveContracts(t *testing.T) {
 			wantReason:    "aws security group rule facts observed (rule nodes)",
 		},
 		{
+			name:          "cloud security finding materialization",
+			fact:          facts.Envelope{FactID: "finding-1", FactKind: cloud.SecurityFindingFactKind},
+			build:         BuildCloudSecurityFindingMaterializationReducerIntent,
+			wantDomain:    reducer.DomainCloudSecurityFindingMaterialization,
+			wantEntityKey: "cloud_security_finding_materialization:" + scopeID,
+			wantReason:    "cloud security finding facts observed",
+		},
+		{
 			name:          "security group reachability",
 			fact:          facts.Envelope{FactID: "rule-1", FactKind: cloud.AWSSecurityGroupRuleFactKind},
 			build:         BuildSecurityGroupReachabilityMaterializationReducerIntent,

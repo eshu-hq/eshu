@@ -35,6 +35,10 @@ const (
 	DomainCloudAssetResolution Domain = "cloud_asset_resolution"
 	// DomainCloudInventoryAdmission owns cloud inventory admission.
 	DomainCloudInventoryAdmission Domain = "cloud_inventory_admission"
+	// DomainCloudSecurityFindingMaterialization owns normalized cloud security
+	// finding node materialization, cross-source deduplication, resource AFFECTS
+	// correlation, and per-source-service lifecycle retraction (#12405).
+	DomainCloudSecurityFindingMaterialization Domain = "cloud_security_finding_materialization"
 	// DomainCloudflareResourceMaterialization owns Cloudflare resource node
 	// materialization, cross-cloud origin correlation, and origin-bypass detection.
 	DomainCloudflareResourceMaterialization Domain = "cloudflare_resource_materialization"
@@ -328,6 +332,7 @@ var knownDomains = map[Domain]struct{}{
 	DomainIncidentRepositoryCorrelation:            {},
 	DomainSecretsIAMGraphProjection:                {},
 	DomainCloudInventoryAdmission:                  {},
+	DomainCloudSecurityFindingMaterialization:      {},
 	DomainCloudflareResourceMaterialization:        {},
 	DomainEshuSearchDocument:                       {},
 }

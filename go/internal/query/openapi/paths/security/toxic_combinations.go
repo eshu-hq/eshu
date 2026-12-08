@@ -103,4 +103,4 @@ const Routes = `
         }
       }
     },
-`
+` + securityFindingsRoutes

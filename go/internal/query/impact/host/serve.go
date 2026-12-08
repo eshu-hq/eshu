@@ -232,6 +232,10 @@ func readHostDossierSections(
 	if err != nil {
 		return failRead(err, "host blast radius log read failed")
 	}
+	findingsSec, withheldFindings, tFindings, err := readHostActiveSecurityFindingsSection(r.Context(), deps, cand, iamSec, echo.Limit, access, grantIDs)
+	if err != nil {
+		return failRead(err, "host blast radius active security findings read failed")
+	}
 
 	hostIdentity := cand.Identity
 	resp := Response{
@@ -244,6 +248,7 @@ func readHostDossierSections(
 		VPCLateralReachability: lateralSec,
 		CodeAndIaCOwnership:    codeSec,
 		ForensicLogLocations:   logSec,
+		ActiveSecurityFindings: findingsSec,
 	}
 	if access.Scoped() {
 		resp.Scoped = true
@@ -251,7 +256,10 @@ func readHostDossierSections(
 		if withheldToxic {
 			resp.WithheldSections = append(resp.WithheldSections, withheldToxicCombinations)
 		}
+		if withheldFindings {
+			resp.WithheldSections = append(resp.WithheldSections, withheldActiveSecurityFindings)
+		}
 	}
-	truncated := tIngress || tCode || tPosture || tIAM || tLateral || tLogs
+	truncated := tIngress || tCode || tPosture || tIAM || tLateral || tLogs || tFindings
 	return resp, truncated, true
 }

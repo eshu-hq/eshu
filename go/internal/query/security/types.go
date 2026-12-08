@@ -8,6 +8,10 @@ const (
 	DefaultLimit = 25
 	// MaxLimit is the maximum allowed page size for toxic-combinations reads.
 	MaxLimit = 100
+	// DefaultFindingsLimit is the default page size for GET /api/v0/security/findings.
+	DefaultFindingsLimit = 50
+	// MaxFindingsLimit is the maximum allowed page size for cloud security findings reads.
+	MaxFindingsLimit = 200
 	// MinFactorsMin is the inclusive lower bound for min_factors.
 	MinFactorsMin = 1
 	// MinFactorsMax is the inclusive upper bound for min_factors.
@@ -15,12 +19,14 @@ const (
 	// MaxResponseBytes is the strict serialized envelope ceiling (256 KiB).
 	MaxResponseBytes = 256 * 1024
 
-	routeToxicCombinations = "/api/v0/security/toxic-combinations"
-	maxFilterValueLength   = 128
-	maxOffset              = 100000
-	maxFactorsPerFinding   = 16
-	maxEvidenceIDsShown    = 24
-	maxSummaryBytes        = 240
+	routeToxicCombinations  = "/api/v0/security/toxic-combinations"
+	routeSecurityFindings   = "/api/v0/security/findings"
+	maxFilterValueLength    = 128
+	maxResourceFilterLength = 512
+	maxOffset               = 100000
+	maxFactorsPerFinding    = 16
+	maxEvidenceIDsShown     = 24
+	maxSummaryBytes         = 240
 )
 
 // Filters holds the validated query filters and pagination bounds.
@@ -76,4 +82,88 @@ type ListResponse struct {
 	Truncated bool      `json:"truncated"`
 	Filters   Filters   `json:"filters"`
 	Scoped    bool      `json:"scoped,omitempty"`
+}
+
+// SecurityFindingsFilters echoes validated query parameters for GET /api/v0/security/findings.
+type SecurityFindingsFilters struct {
+	AccountID     string `json:"account_id,omitempty"`
+	Region        string `json:"region,omitempty"`
+	SourceService string `json:"source_service,omitempty"`
+	Category      string `json:"category,omitempty"`
+	Severity      string `json:"severity,omitempty"`
+	Status        string `json:"status,omitempty"`
+	Resource      string `json:"resource,omitempty"`
+}
+
+// AffectedResourceRef describes one cloud resource linked to a :CloudSecurityFinding.
+type AffectedResourceRef struct {
+	ResourceUID  string `json:"resource_uid,omitempty"`
+	ResourceType string `json:"resource_type,omitempty"`
+	ResourceARN  string `json:"resource_arn,omitempty"`
+	ResourceID   string `json:"resource_id,omitempty"`
+}
+
+// ActionSummary mirrors the sanitized action context on a cloud security finding.
+type ActionSummary struct {
+	ServiceName string `json:"service_name,omitempty"`
+	Operation   string `json:"operation,omitempty"`
+	Direction   string `json:"direction,omitempty"`
+	Protocol    string `json:"protocol,omitempty"`
+	RemotePort  *int64 `json:"remote_port,omitempty"`
+	Domain      string `json:"domain,omitempty"`
+	Blocked     *bool  `json:"blocked,omitempty"`
+}
+
+// ActorSummary mirrors the sanitized actor context on a cloud security finding.
+type ActorSummary struct {
+	PrincipalARN  string `json:"principal_arn,omitempty"`
+	PrincipalType string `json:"principal_type,omitempty"`
+	AccessKeyID   string `json:"access_key_id,omitempty"`
+	RemoteIP      string `json:"remote_ip,omitempty"`
+	RemoteASN     string `json:"remote_asn,omitempty"`
+	RemoteCountry string `json:"remote_country,omitempty"`
+	UserAgent     string `json:"user_agent,omitempty"`
+}
+
+// CloudSecurityFindingItem represents one materialized :CloudSecurityFinding graph node.
+type CloudSecurityFindingItem struct {
+	UID               string                `json:"uid"`
+	Provider          string                `json:"provider"`
+	SourceService     string                `json:"source_service"`
+	SourceServices    []string              `json:"source_services,omitempty"`
+	AccountID         string                `json:"account_id"`
+	Region            string                `json:"region"`
+	FindingID         string                `json:"finding_id"`
+	DedupKey          string                `json:"dedup_key"`
+	FindingType       string                `json:"finding_type"`
+	SeverityLabel     string                `json:"severity_label"`
+	SeverityRank      int                   `json:"severity_rank"`
+	RecordState       string                `json:"record_state"`
+	ProductName       string                `json:"product_name,omitempty"`
+	FindingARN        string                `json:"finding_arn,omitempty"`
+	DetectorID        string                `json:"detector_id,omitempty"`
+	Category          string                `json:"category,omitempty"`
+	Title             string                `json:"title,omitempty"`
+	SeverityScore     *float64              `json:"severity_score,omitempty"`
+	WorkflowStatus    string                `json:"workflow_status,omitempty"`
+	FirstSeenAt       string                `json:"first_seen_at,omitempty"`
+	LastSeenAt        string                `json:"last_seen_at,omitempty"`
+	EventCount        *int64                `json:"event_count,omitempty"`
+	ActionType        string                `json:"action_type,omitempty"`
+	ActionSummary     *ActionSummary        `json:"action_summary,omitempty"`
+	ActorSummary      *ActorSummary         `json:"actor_summary,omitempty"`
+	AffectedResources []AffectedResourceRef `json:"affected_resources"`
+	ConsoleURL        string                `json:"console_url,omitempty"`
+}
+
+// SecurityFindingsResponse is the response payload returned under data for
+// GET /api/v0/security/findings.
+type SecurityFindingsResponse struct {
+	Findings  []CloudSecurityFindingItem `json:"findings"`
+	Count     int                        `json:"count"`
+	Limit     int                        `json:"limit"`
+	Offset    int                        `json:"offset"`
+	Truncated bool                       `json:"truncated"`
+	Filters   SecurityFindingsFilters    `json:"filters"`
+	Scoped    bool                       `json:"scoped,omitempty"`
 }

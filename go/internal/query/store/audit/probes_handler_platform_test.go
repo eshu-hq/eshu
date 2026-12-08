@@ -38,6 +38,7 @@ func platformHandlerProbes() []handlerProbe {
 		route("platform_impact.dependency_path", "source and target", impactRoot+"explain-dependency-path", `{"source":"a","target":"b"}`, impactMount),
 		route("platform_impact.host_blast_radius", "by instance id", impactRoot+"host-blast-radius", `{"instance_id":"i-1234"}`, impactLocalAuthMount),
 		route("security.toxic_combinations.list", "list findings", "/api/v0/security/toxic-combinations?limit=10", "", securityMount),
+		route("security.findings.list", "list cloud security findings", "/api/v0/security/findings?limit=10", "", securityMount),
 		route("code_to_cloud.trace_exposure_path", "by source", impactRoot+"trace-exposure-path", `{"source":"a","repo_id":"repository:r"}`, impactMount),
 		route("platform_impact.environment_compare", "two environments", "/api/v0/compare/environments", `{"workload_id":"w","left":"a","right":"b"}`, compareMount),
 		route("platform_impact.context_overview", "ecosystem overview", "/api/v0/ecosystem/overview", "", infraMount),
