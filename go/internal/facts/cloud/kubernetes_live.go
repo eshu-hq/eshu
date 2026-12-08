@@ -49,7 +49,7 @@ const (
 	// KubernetesConfigMapMetadataFactKind identifies one live Kubernetes ConfigMap's metadata only: data and binary-data key names, never values (issue #12230).
 	KubernetesConfigMapMetadataFactKind = "kubernetes_live.config_map_metadata"
 	// KubernetesSecretMetadataFactKind identifies one Kubernetes Secret's metadata only (type, data key names, referencing objects), observed live or inferred from a reference; it never carries Secret values (issue #12230).
-	KubernetesSecretMetadataFactKind = "kubernetes_live.secret_metadata"
+	KubernetesSecretMetadataFactKind = "kubernetes_live.secret_metadata" // #nosec G101 -- fact-kind identifier string, not a credential
 	// KubernetesNetworkPolicyFactKind identifies one live Kubernetes NetworkPolicy's metadata-only evidence: pod selector, policy types, and rule counts (issue #12230).
 	KubernetesNetworkPolicyFactKind = "kubernetes_live.network_policy"
 	// KubernetesHPAFactKind identifies one live HorizontalPodAutoscaler's metadata-only evidence: scale target and replica bounds (issue #12230).
@@ -57,7 +57,7 @@ const (
 	// KubernetesPDBFactKind identifies one live PodDisruptionBudget's metadata-only evidence: selector, availability bounds, and health counts (issue #12230).
 	KubernetesPDBFactKind = "kubernetes_live.pdb"
 	// KubernetesExternalSecretFactKind identifies one live ExternalSecret or SecretProviderClass object's metadata-only evidence: store, provider, target Secret name, and remote reference keys (never values) (issue #12230).
-	KubernetesExternalSecretFactKind = "kubernetes_live.external_secret"
+	KubernetesExternalSecretFactKind = "kubernetes_live.external_secret" // #nosec G101 -- fact-kind identifier string, not a credential
 	// KubernetesGatewayRouteFactKind identifies one live Gateway API route's metadata-only evidence: route kind, hostnames, parent and backend references (issue #12230).
 	KubernetesGatewayRouteFactKind = "kubernetes_live.gateway_route"
 	// KubernetesGitOpsApplicationFactKind identifies one live GitOps application object's (ArgoCD Application or Flux Kustomization/HelmRelease) metadata-only evidence: source repository, revision, sync and health status (issue #12230).
