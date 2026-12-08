@@ -448,18 +448,18 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261208100949-b6c9244e4a0b (main commit b6c9244e4a0b, v0.9.12),
+// v0.0.0-20261208233242-9759df51a618 (main commit 9759df51a618, v0.9.13),
 // supplying all exported mounts, builders, readers, Ask/CLI-support/service-intel
 // seams, ScopedTokenDeps.HTTPClient (DB and HTTPClient required when
 // ESHU_AUTH_RESOURCE_URI is set; nil fails closed without http.DefaultClient),
 // nil-keyring startup (#12273), strict JSON decoding (#12278), multi-cloud DNS
 // (#12224), cloud/IaC listing (#12269), advisory detail projection (#12331),
 // 297-column probe shapes (#12261), #12313-#12315 (#12338, #12337, #12334),
-// #12363 (index-ordered CloudResource prefix seeks), Terraform catalog
-// declarations (#12225, #12342), Phase 2 exposure/IAM/tfstate/lateral/EOL work
+// #12363, Terraform catalog (#12225, #12342), Phase 2 exposure/IAM/tfstate/EOL
 // (#12354-#12377), deployed infra trace (#12222, #12368), Cloudflare (#12303,
-// #12372), toxic-combo/host-blast-radius (#12306, #12396), and 490 migration rows
-// (+4: 462-465; DBs behind b6c9244e4a0b probe AdminMutationSchemaIncompatible).
+// #12372), toxic-combo/host-blast-radius (#12306, #12396), cloud security
+// findings & 7-domain host-blast-radius (#12405, #12406), and 490 migration rows
+// (0 new over v0.9.12; DBs behind 9759df51a618 probe AdminMutationSchemaIncompatible).
 // No parent go/v* tag is ever cut; consumers pin go/coreserve/vX.Y.Z,
 // never a pseudo-versioned fork. Because the parent resolves go/apilib via a
 // replace dependents never see, this module requires go/apilib v0.5.0 directly
