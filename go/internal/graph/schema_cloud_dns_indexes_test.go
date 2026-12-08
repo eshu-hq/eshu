@@ -26,11 +26,6 @@ func TestSchemaIndexesIncludeCloudAndDNSLookupIndexes(t *testing.T) {
 			props: []string{"owning_repo_id"},
 		},
 		{
-			stmt:  "CREATE INDEX dns_record_id IF NOT EXISTS FOR (d:DNSRecord) ON (d.id)",
-			label: "DNSRecord",
-			props: []string{"id"},
-		},
-		{
 			stmt:  "CREATE INDEX dns_record_owning_repo_id IF NOT EXISTS FOR (d:DNSRecord) ON (d.owning_repo_id)",
 			label: "DNSRecord",
 			props: []string{"owning_repo_id"},
@@ -71,6 +66,25 @@ func TestSchemaIndexesIncludeCloudAndDNSLookupIndexes(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("SchemaIndexKeysByLabel()[%q] = %v, want %v entry", want.label, byLabel[want.label], want.props)
+		}
+	}
+
+	const redundantDNSIDIndex = "CREATE INDEX dns_record_id IF NOT EXISTS FOR (d:DNSRecord) ON (d.id)"
+	if slices.Contains(allStmts, redundantDNSIDIndex) {
+		t.Errorf("SchemaStatements() must not contain redundant %q (shadows d_n_s_record_uid_unique on Neo4j)", redundantDNSIDIndex)
+	}
+	for _, backend := range []SchemaBackend{SchemaBackendNeo4j, SchemaBackendNornicDB} {
+		stmts, err := SchemaStatementsForBackend(backend)
+		if err != nil {
+			t.Fatalf("SchemaStatementsForBackend(%q) error = %v, want nil", backend, err)
+		}
+		if slices.Contains(stmts, redundantDNSIDIndex) {
+			t.Errorf("SchemaStatementsForBackend(%q) must not contain redundant %q", backend, redundantDNSIDIndex)
+		}
+	}
+	for _, props := range byLabel["DNSRecord"] {
+		if reflect.DeepEqual(props, []string{"id"}) {
+			t.Errorf("SchemaIndexKeysByLabel()[%q] = %v, must not index non-canonical id beside uid constraint", "DNSRecord", byLabel["DNSRecord"])
 		}
 	}
 }

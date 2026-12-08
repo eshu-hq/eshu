@@ -348,11 +348,11 @@ func TestResourceInvestigationDNSExactSelectorAvoidsCoalesceOnIndexedColumns(t *
 		ResourceInvestigationExactSelectorPredicates,
 	)
 	whereClause, _, _ := strings.Cut(cypher, "\nRETURN ")
-	if strings.Contains(whereClause, "coalesce(n.normalized_record_name") || strings.Contains(whereClause, "coalesce(n.record_name") || strings.Contains(whereClause, "coalesce(n.id") {
-		t.Fatalf("exact DNSRecord selector must not wrap indexed predicates in coalesce():\n%s", cypher)
+	if strings.Contains(whereClause, "coalesce(n.normalized_record_name") || strings.Contains(whereClause, "coalesce(n.record_name") || strings.Contains(whereClause, "coalesce(n.uid") || strings.Contains(whereClause, "n.id = $selector") {
+		t.Fatalf("exact DNSRecord selector must not wrap indexed predicates in coalesce() or seek unindexed n.id:\n%s", cypher)
 	}
 	for _, want := range []string{
-		"n.id = $selector",
+		"n.uid = $selector",
 		"n.normalized_record_name = $normalized_selector",
 		"n.record_name = $selector",
 	} {

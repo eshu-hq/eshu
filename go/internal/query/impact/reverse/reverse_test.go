@@ -129,7 +129,7 @@ func TestLoadReverseProvenanceAndResolveDNSPassPlusOneLimits(t *testing.T) {
 	var sawDNSLimit any
 	g := &fakeReverseGraph{
 		runFn: func(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
-			if strings.Contains(cypher, "MATCH (d:DNSRecord {id: $dns_id})") {
+			if strings.Contains(cypher, "MATCH (d:DNSRecord {uid: $dns_id})") {
 				sawDNSLimit = params["limit"]
 				return []map[string]any{
 					{"uid": "dns:1", "id": "dns:1", "record_name": "api.example.com", "cloud_uid": "cloud:1", "edge_type": "ROUTES_TO"},
@@ -169,5 +169,24 @@ func TestLoadReverseProvenanceAndResolveDNSPassPlusOneLimits(t *testing.T) {
 	}
 	if !prov.Truncated || querycontract.StringVal(prov.ProvisioningRepo, "repo_id") != "repo-iac" {
 		t.Fatalf("prov = %#v, want Truncated=true and ProvisioningRepo=repo-iac", prov)
+	}
+}
+
+func TestDNSLookupAndMetadataCypherSeekCanonicalUID(t *testing.T) {
+	t.Parallel()
+
+	for name, cypher := range map[string]string{
+		"LookupDNSCandidatesCypher":          LookupDNSCandidatesCypher,
+		"ResolveDNSMetadataAndTargetsCypher": ResolveDNSMetadataAndTargetsCypher,
+	} {
+		if strings.Contains(cypher, "DNSRecord {id:") {
+			t.Errorf("%s must seek :DNSRecord(uid), not unindexed {id: ...}:\n%s", name, cypher)
+		}
+	}
+	if !strings.Contains(LookupDNSCandidatesCypher, "MATCH (d:DNSRecord {uid: $selector})") {
+		t.Errorf("LookupDNSCandidatesCypher missing uid seek:\n%s", LookupDNSCandidatesCypher)
+	}
+	if !strings.Contains(ResolveDNSMetadataAndTargetsCypher, "MATCH (d:DNSRecord {uid: $dns_id})") {
+		t.Errorf("ResolveDNSMetadataAndTargetsCypher missing uid seek:\n%s", ResolveDNSMetadataAndTargetsCypher)
 	}
 }

@@ -44,6 +44,9 @@ type ResolvedImpactAnchor struct {
 // the id parameter name are caller-supplied so the pattern can fold into a
 // single-clause traversal.
 func (a ResolvedImpactAnchor) Pattern(variable, idParam string) string {
+	if a.Label == "DNSRecord" {
+		return fmt.Sprintf("(%s:%s {uid: $%s})", variable, a.Label, idParam)
+	}
 	return fmt.Sprintf("(%s:%s {id: $%s})", variable, a.Label, idParam)
 }
 
@@ -116,23 +119,25 @@ func impactAnchorResolveCypher(idParam string) string {
 func impactAnchorResolveUnion(idParam string) string {
 	branches := make([]string, 0, len(impactAnchorLabels)*2+1)
 	for _, label := range impactAnchorLabels {
+		if label == "DNSRecord" {
+			for _, prop := range []string{"uid", "record_name"} {
+				branches = append(branches, fmt.Sprintf(
+					"MATCH (n:DNSRecord {%s: $%s}) RETURN 'DNSRecord' AS label, coalesce(n.uid, n.id, '') AS id, coalesce(n.record_name, n.name, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, n.owning_repo_id, '') AS repo_id",
+					prop, idParam))
+			}
+			branches = append(branches, fmt.Sprintf(
+				"MATCH (n:DNSRecord {normalized_record_name: $%s_normalized}) RETURN 'DNSRecord' AS label, coalesce(n.uid, n.id, '') AS id, coalesce(n.record_name, n.name, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, n.owning_repo_id, '') AS repo_id",
+				idParam))
+			continue
+		}
 		for _, prop := range []string{"id", "name"} {
 			where := ""
 			if label == "CloudResource" {
 				where = " WHERE coalesce(n.resource_type, '') <> 'aws_appsync_api_key' AND coalesce(n.data_type, '') <> 'aws_appsync_api_key'"
 			}
-			repoExpr := "n.repo_id"
-			if label == "DNSRecord" {
-				repoExpr = "coalesce(n.repo_id, n.owning_repo_id, '')"
-			}
 			branches = append(branches, fmt.Sprintf(
-				"MATCH (n:%s {%s: $%s})%s RETURN '%s' AS label, n.id AS id, n.name AS name, labels(n) AS labels, n.uid AS uid, %s AS repo_id",
-				label, prop, idParam, where, label, repoExpr))
-		}
-		if label == "DNSRecord" {
-			branches = append(branches, fmt.Sprintf(
-				"MATCH (n:DNSRecord {normalized_record_name: $%s_normalized}) RETURN 'DNSRecord' AS label, coalesce(n.id, n.uid, '') AS id, coalesce(n.record_name, n.name, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, n.owning_repo_id, '') AS repo_id",
-				idParam))
+				"MATCH (n:%s {%s: $%s})%s RETURN '%s' AS label, n.id AS id, n.name AS name, labels(n) AS labels, n.uid AS uid, n.repo_id AS repo_id",
+				label, prop, idParam, where, label))
 		}
 	}
 	return "CALL {\n" + strings.Join(branches, "\nUNION\n") + "\n}"

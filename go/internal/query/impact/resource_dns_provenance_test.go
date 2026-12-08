@@ -44,7 +44,7 @@ func (g *dnsProvenanceFakeGraph) Run(_ context.Context, cypher string, params ma
 	g.runCalls = append(g.runCalls, cypher)
 	g.mu.Unlock()
 	switch {
-	case strings.Contains(cypher, "MATCH (d:DNSRecord {id: $dns_id})"):
+	case strings.Contains(cypher, "MATCH (d:DNSRecord {uid: $dns_id})"):
 		id := querycontract.StringVal(params, "dns_id")
 		return g.dnsTargetsByUID[id], nil
 	case strings.Contains(cypher, "MATCH (d:DNSRecord"):

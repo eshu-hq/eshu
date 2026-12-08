@@ -83,13 +83,32 @@ func TestResolveImpactAnchorIncludesDNSRecordAndNormalizedMatch(t *testing.T) {
 	if g.params["start_id_normalized"] != "api.example.com" {
 		t.Fatalf("start_id_normalized = %#v, want %q", g.params["start_id_normalized"], "api.example.com")
 	}
+	if !strings.Contains(g.cypher, "MATCH (n:DNSRecord {uid: $start_id})") {
+		t.Fatalf("candidate cypher missing uid DNSRecord match:\n%s", g.cypher)
+	}
+	if !strings.Contains(g.cypher, "MATCH (n:DNSRecord {record_name: $start_id})") {
+		t.Fatalf("candidate cypher missing record_name DNSRecord match:\n%s", g.cypher)
+	}
 	if !strings.Contains(g.cypher, "MATCH (n:DNSRecord {normalized_record_name: $start_id_normalized})") {
 		t.Fatalf("candidate cypher missing normalized DNSRecord match:\n%s", g.cypher)
+	}
+	if strings.Contains(g.cypher, "MATCH (n:DNSRecord {id:") || strings.Contains(g.cypher, "MATCH (n:DNSRecord {name:") {
+		t.Fatalf("candidate cypher must not seek unindexed DNSRecord id/name:\n%s", g.cypher)
 	}
 	if !strings.Contains(g.cypher, "coalesce(n.repo_id, n.owning_repo_id, '') AS repo_id") {
 		t.Fatalf("candidate cypher missing owning_repo_id fallback:\n%s", g.cypher)
 	}
-	if single := impactAnchorResolveCypher("start_id"); !strings.Contains(single, "MATCH (n:DNSRecord {normalized_record_name: $start_id_normalized})") {
-		t.Fatalf("single-row anchor resolve cypher missing DNSRecord normalized branch:\n%s", single)
+	single := impactAnchorResolveCypher("start_id")
+	if !strings.Contains(single, "MATCH (n:DNSRecord {uid: $start_id})") ||
+		!strings.Contains(single, "MATCH (n:DNSRecord {record_name: $start_id})") ||
+		!strings.Contains(single, "MATCH (n:DNSRecord {normalized_record_name: $start_id_normalized})") {
+		t.Fatalf("single-row anchor resolve cypher missing indexed DNSRecord branches:\n%s", single)
+	}
+	if strings.Contains(single, "MATCH (n:DNSRecord {id:") || strings.Contains(single, "MATCH (n:DNSRecord {name:") {
+		t.Fatalf("single-row anchor resolve cypher must not seek unindexed DNSRecord id/name:\n%s", single)
+	}
+	dnsAnchor := ResolvedImpactAnchor{ID: "dns-1", UID: "dns-1", Label: "DNSRecord"}
+	if gotPattern := dnsAnchor.Pattern("start", "start_id"); gotPattern != "(start:DNSRecord {uid: $start_id})" {
+		t.Fatalf("DNSRecord Pattern() = %q, want (start:DNSRecord {uid: $start_id})", gotPattern)
 	}
 }

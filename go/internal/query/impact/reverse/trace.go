@@ -14,7 +14,7 @@ import (
 )
 
 // ResolveTraceStartAnchor resolves trace_resource_to_code's start token via
-// legacyResolve (which indexes DNSRecord by id/name/normalized_record_name as
+// legacyResolve (which indexes DNSRecord by uid/record_name/normalized_record_name as
 // well as all other resource labels) and fails closed on ambiguous DNSRecord
 // matches before any path traversal executes.
 func ResolveTraceStartAnchor(
@@ -99,7 +99,7 @@ func AttachReverseTraceProvenance(
 	var dnsTruncated bool
 	switch start.Label {
 	case "DNSRecord":
-		meta, targets, targetUIDs, dTrunc, err := ResolveDNSMetadataAndTargets(ctx, graph, checker, access, start.ID, limit)
+		meta, targets, targetUIDs, dTrunc, err := ResolveDNSMetadataAndTargets(ctx, graph, checker, access, querycontract.FirstNonEmptyString(start.UID, start.ID), limit)
 		if err != nil {
 			return err
 		}

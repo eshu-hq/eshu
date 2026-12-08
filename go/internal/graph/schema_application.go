@@ -116,8 +116,8 @@ const (
 	// schema updates on both dialects: none changes existing MERGE/MATCH
 	// identity, so each immediate pre-bump tip remains a compatible
 	// predecessor (see schema_predecessors.go).
-	graphSchemaNeo4jFingerprint    = "059290f0135706026e3d2b8dc62d058d21cae137ffb241e344e6f2e2d11ec03d"
-	graphSchemaNornicDBFingerprint = "d5a94bfc468cf4b8cd82f62e6083e7cbb6642db212e56e8aad667bd47867ea4f"
+	graphSchemaNeo4jFingerprint    = "a48e30e9e8669ca5dcaff26c7dd46f4ce46f53e274ca971e96c06606b5756a5d"
+	graphSchemaNornicDBFingerprint = "cd773a57ef1163b8a9aedcb140c5b919a433f1669ca8ccf9366939143e2201c0"
 
 	// graphSchemaNeo4jPreAdvisoryGroupFingerprint and its NornicDB peer are
 	// the schema fingerprints immediately before the #10411 advisory_group_id

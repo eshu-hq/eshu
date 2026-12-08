@@ -14,11 +14,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
-// LookupDNSCandidatesCypher seeks DNSRecord nodes by uid/id, normalized_record_name,
+// LookupDNSCandidatesCypher seeks DNSRecord nodes by uid, normalized_record_name,
 // or exact record_name using dedicated indexes without NodeByLabelScan.
 const LookupDNSCandidatesCypher = `
 CALL {
-  MATCH (d:DNSRecord {id: $selector})
+  MATCH (d:DNSRecord {uid: $selector})
   RETURN d
   UNION
   MATCH (d:DNSRecord {normalized_record_name: $normalized_selector})
@@ -46,7 +46,7 @@ const dnsEdgePattern = string(edgetype.RoutesTo) + "|" + string(edgetype.InZone)
 // ResolveDNSMetadataAndTargetsCypher fetches exact DNSRecord metadata plus linked
 // CloudResource targets reachable via ROUTES_TO or IN_ZONE.
 const ResolveDNSMetadataAndTargetsCypher = `
-MATCH (d:DNSRecord {id: $dns_id})
+MATCH (d:DNSRecord {uid: $dns_id})
 OPTIONAL MATCH (d)-[rel:` + dnsEdgePattern + `]->(c:CloudResource)
 RETURN coalesce(d.uid, d.id, '') AS uid,
        coalesce(d.id, d.uid, '') AS id,
@@ -117,7 +117,7 @@ func NormalizeDNSName(raw string) string {
 	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(raw), "."))
 }
 
-// LookupDNSCandidates finds :DNSRecord candidates matching selector by id,
+// LookupDNSCandidates finds :DNSRecord candidates matching selector by uid,
 // normalized_record_name, or record_name.
 func LookupDNSCandidates(
 	ctx context.Context,

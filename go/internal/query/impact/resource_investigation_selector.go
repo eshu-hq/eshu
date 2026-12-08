@@ -216,7 +216,7 @@ func ResourceInvestigationSelectorLabelCypher(
 		}
 		if len(predicates) > 0 && strings.Contains(predicates[0], "=") {
 			predList = []string{
-				"n.id = $selector",
+				"n.uid = $selector",
 				"n.normalized_record_name = $normalized_selector",
 				"n.record_name = $selector",
 			}

@@ -61,10 +61,10 @@ const dnsRouteToEdgeType = string(edgetype.RoutesTo)
 
 // DNSRecordOwnerCypher returns explicit owning_repo_id or, only when
 // owning_repo_id is unset, ROUTES_TO target CloudResource owner repository IDs
-// for each asked DNSRecord id via indexed NodeIndexSeek. IN_ZONE edges never
-// confer ownership across a shared hosted zone.
+// for each asked DNSRecord uid via indexed NodeUniqueIndexSeek. IN_ZONE edges
+// never confer ownership across a shared hosted zone.
 const DNSRecordOwnerCypher = `UNWIND $uids AS u
-MATCH (n:DNSRecord {id: u})
+MATCH (n:DNSRecord {uid: u})
 CALL {
   WITH n
   WITH n WHERE n.owning_repo_id IS NOT NULL AND n.owning_repo_id <> ''

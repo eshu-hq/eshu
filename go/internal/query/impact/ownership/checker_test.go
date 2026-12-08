@@ -334,4 +334,10 @@ func TestDNSRecordOwnershipFailsClosedAcrossSharedHostedZoneAndExplicitOwner(t *
 	if !strings.Contains(DNSRecordOwnerCypher, "n.owning_repo_id IS NULL OR n.owning_repo_id = ''") {
 		t.Fatalf("DNSRecordOwnerCypher must restrict target-inferred arms to empty owning_repo_id:\n%s", DNSRecordOwnerCypher)
 	}
+	if strings.Contains(DNSRecordOwnerCypher, "MATCH (n:DNSRecord {id:") {
+		t.Fatalf("DNSRecordOwnerCypher must seek :DNSRecord(uid), not unindexed {id: ...}:\n%s", DNSRecordOwnerCypher)
+	}
+	if !strings.Contains(DNSRecordOwnerCypher, "MATCH (n:DNSRecord {uid: u})") {
+		t.Fatalf("DNSRecordOwnerCypher missing MATCH (n:DNSRecord {uid: u}):\n%s", DNSRecordOwnerCypher)
+	}
 }
