@@ -1257,6 +1257,7 @@ func TestEntityTypeLabelMapCoversAllSchemaLabels(t *testing.T) {
 		"SSMHostPlatform":                {},
 		"RegistryEvent":                  {},
 		"PackageRegistryRegistryEvent":   {},
+		"IAMWildcardScope":               {},
 	}
 	var missing []string
 	for _, label := range schemaLabels {

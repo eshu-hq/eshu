@@ -19,7 +19,9 @@ import (
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ec2"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/exposure"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam"
+	iambroad "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam/broad"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/image"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/rds"
 	awsrelationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/relationship"
@@ -105,6 +107,13 @@ type canonicalGraphWriters struct {
 	// uids are content-stable and host-scoped, so no cross-scope ownership
 	// or same-uid property contention applies.
 	ssmHostInventory *ssm.HostNodeWriter
+	// indirectExposure wraps Phase 2 indirect_exposure_* CloudResource node
+	// property writes in LockOnlyGate while passing EXPOSED_VIA edge writes
+	// through to the underlying Cypher writer.
+	indirectExposure *graphowner.IndirectExposureLockedWriter
+	// iamBroadGrant writes Phase 2 :IAMWildcardScope nodes and
+	// :CAN_PERFORM_BROAD edges.
+	iamBroadGrant *iambroad.WildcardScopeWriter
 }
 
 // newGraphOwnerGates builds the two Postgres-backed gates the canonical node
@@ -143,6 +152,7 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 	rawEC2BlockDeviceKMSPostureNode := ec2.NewEC2BlockDeviceKMSPostureNodeWriter(exec, reader, batchSize)
 	rawS3InternetExposureNode := s3.NewS3InternetExposureNodeWriter(exec, reader, batchSize)
 	rawEC2InstanceIdentityNode := ec2.NewEC2InstanceIdentityNodeWriter(exec, reader, batchSize)
+	rawIndirectExposure := exposure.NewIndirectExposureWriter(exec, reader, batchSize)
 	return canonicalGraphWriters{
 		cloudResourceNode:               graphowner.NewCloudResourceGatedWriter(ownerGate, rawCloudResourceNode.WriteCloudResourceNodes),
 		ec2InstanceNode:                 graphowner.NewEC2InstanceGatedWriter(ownerGate, rawEC2InstanceNode.WriteEC2InstanceNodes),
@@ -191,6 +201,16 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 			lockGate, rawEC2InstanceIdentityNode.WriteEC2InstanceIdentityNodes, rawEC2InstanceIdentityNode.RetractEC2InstanceIdentityNodes,
 		),
 		ssmHostInventory: ssm.NewHostNodeWriter(exec, reader, batchSize),
+		indirectExposure: graphowner.NewIndirectExposureLockedWriter(
+			lockGate,
+			rawIndirectExposure.WriteIndirectExposureEdges,
+			rawIndirectExposure.RetractIndirectExposureEdges,
+			rawIndirectExposure.RetractScopeIndirectExposureEdges,
+			rawIndirectExposure.WriteIndirectExposureNodes,
+			rawIndirectExposure.RetractIndirectExposureNodes,
+			rawIndirectExposure.RetractScopeIndirectExposureNodes,
+		),
+		iamBroadGrant: iambroad.NewWildcardScopeWriter(exec, batchSize),
 	}
 }
 

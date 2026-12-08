@@ -4,9 +4,13 @@
 package reducer
 
 import (
+	"log/slog"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
 	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/ec2instance"
 	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
 	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
@@ -14,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/s3grant"
 	"github.com/eshu-hq/eshu/go/internal/reducer/s3logsto"
 	terraformcataloghandler "github.com/eshu-hq/eshu/go/internal/reducer/terraform/catalog"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
 )
 
 // appendCloudRelationshipAdditiveDomains registers the cloud-relationship edge
@@ -26,22 +31,7 @@ import (
 // the original monolithic appendAdditiveDomainDefinitions; registration is keyed
 // by Domain so order is not runtime-observable.
 func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
-	if handlers.FactLoader != nil && handlers.CloudResourceEdgeWriter != nil {
-		awsRelationships := awsRelationshipMaterializationDomainDefinition()
-		awsRelationships.Handler = AWSRelationshipMaterializationHandler{
-			FactLoader:           handlers.FactLoader,
-			EdgeWriter:           handlers.CloudResourceEdgeWriter,
-			ReadinessLookup:      handlers.ReadinessLookup,
-			PriorGenerationCheck: handlers.PriorGenerationCheck,
-			Ledger:               handlers.ProjectedSourceLedger,
-			Tracer:               handlers.Tracer,
-			Instruments:          handlers.Instruments,
-			CrossScopeTargets:    handlers.AWSRelationshipCrossScopeTargets,
-			ReadinessWaits:       handlers.ReadinessWaits,
-			Logger:               handlers.CrossScopeReadinessLogger,
-		}
-		definitions = append(definitions, awsRelationships)
-	}
+	definitions = appendAWSRelationshipMaterializationDomain(definitions, handlers)
 	if handlers.FactLoader != nil && handlers.CloudResourceContainerImageEdgeWriter != nil {
 		awsCloudImage := awscloud.ImageMaterializationDomainDefinition()
 		awsCloudImage.Handler = awscloud.AWSCloudImageMaterializationHandler{
@@ -178,6 +168,29 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 	return definitions
 }
 
+func appendAWSRelationshipMaterializationDomain(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
+	if handlers.FactLoader == nil || handlers.CloudResourceEdgeWriter == nil {
+		return definitions
+	}
+	awsRelationships := awsRelationshipMaterializationDomainDefinition()
+	awsRelationships.Handler = AWSRelationshipMaterializationHandler{
+		FactLoader:             handlers.FactLoader,
+		EdgeWriter:             handlers.CloudResourceEdgeWriter,
+		ReadinessLookup:        handlers.ReadinessLookup,
+		PriorGenerationCheck:   handlers.PriorGenerationCheck,
+		Ledger:                 handlers.ProjectedSourceLedger,
+		Tracer:                 handlers.Tracer,
+		Instruments:            handlers.Instruments,
+		CrossScopeTargets:      handlers.AWSRelationshipCrossScopeTargets,
+		GlobalExposureTargets:  handlers.GlobalExposureTargets,
+		CloudflareWAF:          handlers.CloudflareWAF,
+		ReadinessWaits:         handlers.ReadinessWaits,
+		Logger:                 handlers.CrossScopeReadinessLogger,
+		IndirectExposureWriter: handlers.IndirectExposureWriter,
+	}
+	return append(definitions, awsRelationships)
+}
+
 func appendCloudDNSMaterializationDomain(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
 	if handlers.FactLoader == nil || handlers.DNSRecordStore == nil {
 		return definitions
@@ -195,4 +208,36 @@ func appendCloudDNSMaterializationDomain(definitions []DomainDefinition, handler
 		Instruments:          handlers.Instruments,
 	}
 	return append(definitions, dnsDef)
+}
+
+// CrossScopeHandlers groups the adapters for reducer domains whose inputs span
+// scopes: the #5709 producer-readiness floor and the #6785 commit-first
+// readiness wait of the CAN_PERFORM and USES edge handlers. Every member is
+// optional; nil keeps the pre-wiring behavior documented on each field.
+type CrossScopeHandlers struct {
+	// crossscope.ProducerReadiness gates the #5709 cross-scope readiness floor.
+	// Optional: nil means "no floor", not "not ready". A deployment that has
+	// not wired it keeps the pre-#5709 behaviour of committing whatever the
+	// cross-scope load resolved, rather than stranding every consumer.
+	CrossScopeProducerReadiness crossscope.ProducerReadiness
+
+	// IAMCanPerformCrossScopeTargets resolves exact CAN_PERFORM targets from
+	// sibling AWS scopes of the account (#6785). Nil keeps resolution same-scope.
+	IAMCanPerformCrossScopeTargets iamcan.CrossScopeTargetLoader
+	// AWSRelationshipCrossScopeTargets resolves sibling same-(account_id, region) CloudResource targets (#12221).
+	AWSRelationshipCrossScopeTargets cloudjoin.SiblingTargetLoader
+	// GlobalExposureTargets resolves committed aws-global CloudFront/WAFv2 targets for Phase 2 indirect exposure (#12305).
+	GlobalExposureTargets cloudjoin.GlobalExposureTargetLoader
+	// CloudflareWAF resolves active cloudflare_waf_ruleset facts for CloudFront edge WAF evaluation (#12305).
+	CloudflareWAF cloudjoin.CloudflareWAFLoader
+	// WorkloadInstanceExistence lets the USES handler wait for WorkloadInstance endpoints (#6785).
+	WorkloadInstanceExistence workloadinstance.ExistenceLookup
+	// ProvenanceWorkloads resolves corroborated ECS services and Lambda functions (#12221).
+	ProvenanceWorkloads workloadinstance.ProvenanceWorkloadLookup
+	// ProvenanceInstanceWriter persists and retracts provenance WorkloadInstance nodes (#12221).
+	ProvenanceInstanceWriter workloadinstance.ProvenanceInstanceWriter
+	// ReadinessWaits is the (scope, domain) ledger both #6785 handlers anchor on.
+	ReadinessWaits crossscope.ReadinessWaitLedger
+	// CrossScopeReadinessLogger logs cross-scope readiness deferrals; nil disables.
+	CrossScopeReadinessLogger *slog.Logger
 }

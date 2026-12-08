@@ -419,7 +419,7 @@ var neo4jEntityUIDAnchorLabels = []string{
 	"FluxHelmRelease", "FluxHelmRepository", "FluxKustomization",
 	"FluxOCIRepository", "Function", "GitlabJob", "GitlabPipeline",
 	"HelmChart", "HelmTemplateValueUsage", "HelmValueDefinition",
-	"HelmValues", "ImplBlock", "IncidentRoutingEvidence", "Interface",
+	"HelmValues", "IAMWildcardScope", "ImplBlock", "IncidentRoutingEvidence", "Interface",
 	"K8sResource", "KubernetesNamespace", "KubernetesWorkload",
 	"KustomizeOverlay", "Macro", "Module", "OciImageDescriptor",
 	"OciImageIndex", "OciImageManifest", "OciImageReferrer",

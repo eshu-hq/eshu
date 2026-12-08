@@ -7,6 +7,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
 	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
 )
 
@@ -81,5 +83,124 @@ func TestImplementedDefaultDomainDefinitionsIncludesEC2InternetExposureWhenWired
 	}
 	if !found {
 		t.Fatal("ec2_internet_exposure_materialization not registered after wiring loader+node writer")
+	}
+}
+
+type stubIndirectExposureWriter struct{ id int }
+
+func (stubIndirectExposureWriter) WriteIndirectExposureEdges(context.Context, []map[string]any, string, string, string) error {
+	return nil
+}
+
+func (stubIndirectExposureWriter) RetractIndirectExposureEdges(context.Context, []string, string, string) error {
+	return nil
+}
+
+func (stubIndirectExposureWriter) RetractScopeIndirectExposureEdges(context.Context, []string, string, string) error {
+	return nil
+}
+
+func (stubIndirectExposureWriter) WriteIndirectExposureNodes(context.Context, []map[string]any, string, string, string) error {
+	return nil
+}
+
+func (stubIndirectExposureWriter) RetractIndirectExposureNodes(context.Context, []string, string, string) error {
+	return nil
+}
+
+func (stubIndirectExposureWriter) RetractScopeIndirectExposureNodes(context.Context, []string, string, string) error {
+	return nil
+}
+
+type stubIAMBroadGrantWriter struct{ id int }
+
+func (stubIAMBroadGrantWriter) WriteIAMBroadGrants(context.Context, []map[string]any, string, string, string) error {
+	return nil
+}
+
+func (stubIAMBroadGrantWriter) RetractIAMBroadGrants(context.Context, []string, string, string) error {
+	return nil
+}
+
+func (stubIAMBroadGrantWriter) RetractScopeIAMBroadGrants(context.Context, []string, string, string) error {
+	return nil
+}
+
+type stubCloudResourceEdgeWriter struct{}
+
+func (stubCloudResourceEdgeWriter) WriteCloudResourceEdges(context.Context, []map[string]any, string, string, string) error {
+	return nil
+}
+
+func (stubCloudResourceEdgeWriter) RetractCloudResourceEdges(context.Context, []string, string, string) error {
+	return nil
+}
+
+func (stubCloudResourceEdgeWriter) RetractCloudResourceEdgesByUIDs(context.Context, []string, []string, string) error {
+	return nil
+}
+
+type stubIAMCanPerformWriter struct{}
+
+func (stubIAMCanPerformWriter) WriteIAMCanPerformEdges(context.Context, []map[string]any, string, string, string) error {
+	return nil
+}
+
+func (stubIAMCanPerformWriter) RetractIAMCanPerformEdges(context.Context, []string, string, string) error {
+	return nil
+}
+
+type stubGlobalExposureTargetLoader struct{ id int }
+
+func (stubGlobalExposureTargetLoader) LoadGlobalExposureTargets(context.Context, string, string) (cloudjoin.GlobalExposureTargetResult, error) {
+	return cloudjoin.GlobalExposureTargetResult{}, nil
+}
+
+type stubCloudflareWAFLoader struct{ id int }
+
+func (stubCloudflareWAFLoader) LoadCloudflareWAFRulesets(context.Context) (cloudjoin.CloudflareWAFRulesetResult, error) {
+	return cloudjoin.CloudflareWAFRulesetResult{}, nil
+}
+
+func TestImplementedDefaultDomainDefinitionsWiresIndirectExposureAndIAMBroadGrantWriters(t *testing.T) {
+	t.Parallel()
+
+	indirectWriter := &stubIndirectExposureWriter{id: 1}
+	broadWriter := &stubIAMBroadGrantWriter{id: 2}
+	globalLoader := &stubGlobalExposureTargetLoader{id: 3}
+	cfLoader := &stubCloudflareWAFLoader{id: 4}
+	defs := implementedDefaultDomainDefinitions(DefaultHandlers{
+		FactLoader:              &stubFactLoader{},
+		CloudResourceEdgeWriter: stubCloudResourceEdgeWriter{},
+		IndirectExposureWriter:  indirectWriter,
+		IAMCanPerformEdgeWriter: stubIAMCanPerformWriter{},
+		IAMBroadGrantWriter:     broadWriter,
+		CrossScopeHandlers: CrossScopeHandlers{
+			GlobalExposureTargets: globalLoader,
+			CloudflareWAF:         cfLoader,
+		},
+	})
+	byDomain := unwiredByDomain(defs)
+
+	awsRel, ok := byDomain[DomainAWSRelationshipMaterialization].Handler.(AWSRelationshipMaterializationHandler)
+	if !ok {
+		t.Fatalf("DomainAWSRelationshipMaterialization handler type = %T, want AWSRelationshipMaterializationHandler", byDomain[DomainAWSRelationshipMaterialization].Handler)
+	}
+	if awsRel.IndirectExposureWriter != indirectWriter {
+		t.Fatal("AWSRelationshipMaterializationHandler IndirectExposureWriter was not wired")
+	}
+	if awsRel.GlobalExposureTargets != globalLoader {
+		t.Fatal("AWSRelationshipMaterializationHandler GlobalExposureTargets was not wired")
+	}
+	if awsRel.CloudflareWAF != cfLoader {
+		t.Fatal("AWSRelationshipMaterializationHandler CloudflareWAF was not wired")
+	}
+
+	iamPerform, ok := byDomain[DomainIAMCanPerformMaterialization].Handler.(iamcan.IAMCanPerformMaterializationHandler)
+	if !ok {
+		t.Fatalf("DomainIAMCanPerformMaterialization handler type = %T, want iamcan.IAMCanPerformMaterializationHandler", byDomain[DomainIAMCanPerformMaterialization].Handler)
+	}
+	if iamPerform.BroadGrantWriter != broadWriter {
+		t.Fatal("IAMCanPerformMaterializationHandler BroadGrantWriter was not wired")
 	}
 }

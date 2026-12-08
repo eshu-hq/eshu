@@ -4,13 +4,19 @@
 package reducer
 
 import (
+	"context"
+	"fmt"
 	"sort"
+	"strings"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 )
@@ -256,4 +262,107 @@ func extractAWSRelationshipEdgeRowsWithSiblings(
 // derefString forwards to [payloadcore.DerefString].
 func derefString(value *string) string {
 	return payloadcore.DerefString(value)
+}
+
+type awsRelationshipPhase2Input struct {
+	envelopes             []facts.Envelope
+	resourceEnvelopes     []facts.Envelope
+	siblingResources      []facts.Envelope
+	relationshipEnvelopes []facts.Envelope
+}
+
+type awsRelationshipCommitOutcome struct {
+	retractDuration      time.Duration
+	writeDuration        time.Duration
+	indirectExtractDur   time.Duration
+	indirectInputInvalid int
+	canonicalWrites      int
+	skipRetract          bool
+	deferredErr          error
+}
+
+func (h AWSRelationshipMaterializationHandler) extractIndirectExposurePhase2(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	envelopes, resourceEnvelopes, siblingResources, relationshipEnvelopes []facts.Envelope,
+) (internetexposure.IndirectExposureResult, []factdecode.QuarantinedFact, error) {
+	if h.IndirectExposureWriter == nil {
+		return internetexposure.IndirectExposureResult{}, nil, nil
+	}
+	indirectRes, err := internetexposure.ExtractIndirectExposureWithCrossScope(
+		ctx,
+		internetexposure.CrossScopeIndirectExposureInput{
+			ScopeID:               intent.ScopeID,
+			GenerationID:          intent.GenerationID,
+			ResourceEnvelopes:     resourceEnvelopes,
+			SiblingResources:      siblingResources,
+			RelationshipEnvelopes: relationshipEnvelopes,
+			AllEnvelopes:          envelopes,
+			GlobalExposureTargets: h.GlobalExposureTargets,
+			CloudflareWAF:         h.CloudflareWAF,
+		},
+	)
+	if err != nil {
+		return internetexposure.IndirectExposureResult{}, nil, err
+	}
+	hasLocalEC2 := scopeHasLiveEC2InstanceResource(resourceEnvelopes) || internetexposure.HasLiveEC2InstancePosture(envelopes)
+	if indirectRes.TargetsEC2Instances && hasLocalEC2 && !h.ec2InstanceNodesReady(intent) {
+		return internetexposure.IndirectExposureResult{}, nil, awsRelationshipEC2InstanceNodesNotReadyError{
+			scopeID: intent.ScopeID, generationID: intent.GenerationID,
+		}
+	}
+	return indirectRes, indirectRes.Quarantined, nil
+}
+
+func (h AWSRelationshipMaterializationHandler) commitAndWaitAWSRelationships(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	existingWait crossscope.ReadinessWait,
+	waitFound bool,
+	rows []map[string]any,
+	tally awsRelationshipEdgeTally,
+	pendingSiblings []string,
+	phase2 awsRelationshipPhase2Input,
+) (awsRelationshipCommitOutcome, error) {
+	var out awsRelationshipCommitOutcome
+	waitDecision, hasWait := h.evaluateAWSRelationshipWaitDecision(intent, existingWait, waitFound, tally, pendingSiblings)
+	if waitDecision.Commit {
+		indirectStart := time.Now()
+		indirectRes, indirectQuarantined, err := h.extractIndirectExposurePhase2(
+			ctx, intent, phase2.envelopes, phase2.resourceEnvelopes, phase2.siblingResources, phase2.relationshipEnvelopes,
+		)
+		if err != nil {
+			return out, err
+		}
+		out.indirectExtractDur = time.Since(indirectStart)
+		out.indirectInputInvalid = factdecode.RecordQuarantinedFacts(
+			ctx, h.Instruments, DomainAWSRelationshipMaterialization, intent.ScopeID, intent.GenerationID, indirectQuarantined,
+		)
+		sameGenRefresh := crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID) ||
+			intent.AttemptCount > 1 ||
+			strings.TrimSpace(intent.RequeueReason) != ""
+		if !sameGenRefresh {
+			if out.skipRetract, err = h.shouldSkipRetract(ctx, intent); err != nil {
+				return out, err
+			}
+		}
+		out.retractDuration, out.writeDuration, err = h.retractAndWriteAWSRelationshipEdges(ctx, intent, rows, out.skipRetract)
+		if err != nil {
+			return out, err
+		}
+		if err = internetexposure.CommitIndirectExposure(ctx, h.IndirectExposureWriter, intent.ScopeID, intent.GenerationID, out.skipRetract, sameGenRefresh, indirectRes); err != nil {
+			return out, fmt.Errorf("commit indirect exposure: %w", err)
+		}
+		out.canonicalWrites = len(rows)
+	}
+	if hasWait {
+		if err := h.applyTargetWaitDecision(ctx, intent, waitDecision); err != nil {
+			return out, err
+		}
+		if waitDecision.Defer {
+			out.deferredErr = awsRelationshipTargetNotReadyError{scopeID: intent.ScopeID, generationID: intent.GenerationID, pendingCount: len(pendingSiblings)}
+		}
+	}
+	out.skipRetract = out.skipRetract || !waitDecision.Commit
+	return out, nil
 }

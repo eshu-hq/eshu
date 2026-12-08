@@ -2,9 +2,9 @@
 
 ## Purpose
 
-Derives conservative internet-exposure state for EC2 instances and S3 buckets
-and writes it as properties onto existing `:CloudResource` graph nodes. Two
-domains, one family:
+Derives conservative internet-exposure state for EC2 instances, S3 buckets, and
+indirect AWS/edge ingress paths, projecting properties and edges onto
+`:CloudResource` graph nodes. Three execution paths live in one family:
 
 - `DomainEC2InternetExposureMaterialization` (#1301): projects
   `ec2_instance_posture` facts joined against ENI `aws_relationship` facts
@@ -21,17 +21,38 @@ domains, one family:
   `canonical_nodes_committed` phase. Posture whose source bucket did not scan
   as an S3 node produces no row (`source_unresolved`); unknown or partial
   posture stays `state=unknown` with a nil boolean.
+- Phase 2 indirect public exposure inside `DomainAWSRelationshipMaterialization`
+  (#12305): projects `:CloudResource-[:EXPOSED_VIA]->:CloudResource` edges and
+  disjoint `indirect_exposure_*` properties on `:CloudResource` nodes via
+  `IndirectExposureWriter` (`LockOnlyGate` family `"indirect_exposure"`).
+  Resolves ALB/NLB (`alb_target`, `nlb_target`), `aws-global` CloudFront origins
+  (`cloudfront_origin`), and API Gateway REST/HTTP routes (`apigw_lambda`,
+  `apigw_vpc_link`), filters out unhealthy/draining/unused/unavailable target
+  group targets, supplements ASG membership via `aws_autoscaling_group`
+  `InstanceIDs`, and joins WAFv2/Cloudflare WAF posture (requiring active
+  enabled rules with non-empty `managed_ruleset_refs` or managed phase/kind for
+  Cloudflare `protected_l7`, keeping custom/rate-limit/zero-enabled rulesets at
+  `waf_no_l7_rules`, and merging posture across all CloudFront aliases and
+  attached AWS WAFv2 ACLs) while marking unprotected ALB/origin chains with
+  `origin_bypass_risk`. Non-internet `not_exposed`/`unknown` node rows are
+  emitted only for local-scope backends so cross-slice internal load balancers
+  never clobber sibling exposure.
 
 This package moved out of the flat `internal/reducer` root under issue #6061.
 
 ## Ownership boundary
 
-This package owns both additive domain definitions and their handlers, both
-row extractors (with their tallies, skip vocabularies, and the single-family
-`addToSet` / `boolPtrValue` helpers), the conservative-exposure contract
-(unknown-not-false, no raw IP / policy / ACL / object persistence,
-retract-before-write, never create a node), and both
-`...NodesNotReadyFailureClass` storage literals.
+This package owns both standalone additive domain definitions and their
+handlers, all three row extractors (`ExtractEC2InternetExposureRows`,
+`ExtractS3InternetExposureRows`, `ExtractIndirectExposureRows` /
+`ExtractIndirectExposureFromMixed` / `ExtractIndirectExposureWithCrossScope`)
+and Phase 2 `CommitIndirectExposure`, tallies and skip vocabularies, the
+conservative-exposure contract (unknown-not-false, no raw IP / policy / ACL /
+object persistence, retract-before-write for standalone EC2/S3 handlers, generation-scoped
+write-then-retract for cross-generation Phase 2 `CommitIndirectExposure`, and
+scope-wide retract-before-write for retries, reopens/replays, and
+same-generation refresh (`sameGenRefresh`) in Phase 2 `CommitIndirectExposure`,
+never create a node), and both `...NodesNotReadyFailureClass` storage literals.
 
 It does **not** own the `aws_resource` / `ec2_instance_posture` /
 `s3_bucket_posture` / `aws_relationship` / `aws_security_group_rule`
@@ -49,15 +70,23 @@ Cypher node writers live under `internal/storage/cypher`.
   registry (`defaults_additive_domains_cloud_posture.go`)
 - `EC2InternetExposureMaterializationHandler`,
   `S3InternetExposureMaterializationHandler` — the root registry above
-- `EC2InternetExposureNodeWriter`, `S3InternetExposureNodeWriter` —
-  `cmd/reducer`; `defaults.go` declares
-  `DefaultHandlers.EC2InternetExposureNodeWriter` /
-  `S3InternetExposureNodeWriter` with these types directly — no root compat
-  file
-- `ExtractEC2InternetExposureRows`, `ExtractS3InternetExposureRows` — no
-  cross-package caller today; kept exported for symmetry with the sibling
-  extraction seams (`rdsposture.ExtractRDSPostureRows`,
-  `ec2usesprofile.ExtractEC2UsesProfileEdgeRows`)
+- `EC2InternetExposureNodeWriter`, `S3InternetExposureNodeWriter`,
+  `IndirectExposureWriter` — `cmd/reducer`; `defaults.go` declares
+  `DefaultHandlers.EC2InternetExposureNodeWriter`,
+  `DefaultHandlers.S3InternetExposureNodeWriter`, and
+  `DefaultHandlers.IndirectExposureWriter` with these types directly — no root
+  compat file
+- `CrossScopeIndirectExposureInput`, `ExtractEC2InternetExposureRows`,
+  `ExtractS3InternetExposureRows`, `ExtractIndirectExposureRows`,
+  `ExtractIndirectExposureFromMixed`, `ExtractIndirectExposureWithCrossScope`,
+  `HasLiveEC2InstancePosture`, `CommitIndirectExposure` — extraction,
+  explicitly typed cross-region CloudFront / Cloudflare WAF augmentation (backed
+  by Postgres defaults of `2000` `aws-global` targets and `100` active
+  Cloudflare scopes / `2000` `cloudflare_waf_ruleset` rows with a 30s per-store
+  TTL cache, failing closed to `waf_posture=unknown` when rulesets or global
+  targets truncate), EC2 posture gating, and graph-commit helpers for EC2 direct
+  exposure, S3 exposure, and Phase 2 indirect public exposure
+  (`DomainAWSRelationshipMaterialization`)
 - `EC2InternetExposureNodesNotReadyFailureClass`,
   `S3InternetExposureNodesNotReadyFailureClass` —
   `internal/storage/postgres`'s readiness claim gate — storage contract
@@ -70,12 +99,12 @@ See `doc.go` for the godoc-rendered contract.
 `reducer/contract`, `reducer/cloudjoin`, `reducer/factdecode`,
 `reducer/factload`, `reducer/gpphase`, `reducer/payloadcore`,
 `reducer/schemadecode`, `internal/facts`, `internal/telemetry`,
-`internal/truth`, `pkg/log`, `sdk/go/factschema/aws/v1`. Never
-`internal/reducer`, never a sibling family package.
+`internal/truth`, `pkg/log`, `sdk/go/factschema`, `sdk/go/factschema/aws/v1`.
+Never `internal/reducer`, never a sibling family package.
 
 ## Telemetry
 
-Four package instruments, two per domain:
+Four standalone package instruments cover EC2/S3 direct exposure:
 `eshu_dp_ec2_internet_exposure_decisions_total` (dimensioned by `outcome` /
 `reason`), `eshu_dp_ec2_internet_exposure_skipped_total` (dimensioned by
 `skip_reason`), `eshu_dp_s3_internet_exposure_decisions_total`, and
@@ -84,9 +113,19 @@ Four package instruments, two per domain:
 only observed keys (`missing_identity` / `tombstone` for EC2,
 `source_unresolved` for S3), so a quiet generation emits no per-reason
 series; neither handler records a zero count — the completion log is the
-always-present record. Each run's completion log carries the fact counts,
+always-present record. Each EC2/S3 run's completion log carries the fact counts,
 `row_count`, `decisions`, `reasons`, `skipped_by_reason`, and per-stage
 `load_facts` / `derive` / `retract` / `graph_write` /
 `total_duration_seconds` fields — the same fields the pre-move root files
-logged. Malformed facts are quarantined via
-`eshu_dp_reducer_input_invalid_facts_total`.
+logged. Phase 2 indirect exposure runs inside
+`DomainAWSRelationshipMaterialization` (covered by
+`eshu_dp_aws_relationship_edges_total`, `eshu_dp_reducer_executions_total`,
+`eshu_dp_reducer_run_duration_seconds`, and `LockOnlyGate` metrics under
+`family="indirect_exposure"`) and logs `"indirect exposure phase 2 completed"`
+with `edge_count`, `node_count`, `bypass_risk_count`, `unresolved_target_count`,
+`skipped_unhealthy_target_count`, `global_exposure_truncated`,
+`cloudflare_waf_truncated`, `same_gen_refresh`, and `skip_retract`, alongside structured WARN logs
+on truncated cross-scope reads or missing cross-scope loaders when relevant
+resources exist, and span attributes `indirect_exposure.global_targets_truncated`
+and `indirect_exposure.cloudflare_waf_truncated`. Malformed facts are
+quarantined via `eshu_dp_reducer_input_invalid_facts_total`.

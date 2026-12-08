@@ -95,10 +95,11 @@ func CloudflareSchemaVersion(factKind string) (string, bool) {
 // fact-kind-registry generator discovers it statically and derives the
 // registry, shards, and catalog from it.
 //
-// All eight kinds are disclosed DispositionUnconsumed until Wave 2 reducer
-// materialization (#12303) lands; ReadSurface stays "none" until the query read
-// surfaces ship. Canonical payload schemas are mirrored under
-// sdk/go/factschema/schema/ from the pinned
+// Seven kinds are disclosed DispositionUnconsumed until Wave 2 reducer
+// materialization (#12303) lands; cloudflare_waf_ruleset is consumed by Phase 2
+// indirect public exposure (#12305) in go/internal/reducer/internetexposure.
+// ReadSurface stays "none" until the query read surfaces ship. Canonical payload
+// schemas are mirrored under sdk/go/factschema/schema/ from the pinned
 // github.com/eshu-hq/eshu-sdk/factschema module (eshu-hq/eshu-sdk#114) and are
 // verified via factschema.SchemaBytes in cloudflare_test.go.
 var CloudflareFamilyDeclaration = contract.Declare(contract.Family{
@@ -150,11 +151,8 @@ var CloudflareFamilyDeclaration = contract.Declare(contract.Family{
 			NoReducerEvidence: "rg -n CloudflareLogpushJobFactKind go/internal/reducer go/internal/projector go/internal/query go/internal/storage/postgres go/internal/relationships -g *.go --glob !*_test.go -> 0 matches at declaration time; same for the wire string cloudflare_logpush_job",
 		},
 		{
-			Kind:              "cloudflare_waf_ruleset",
-			PayloadSchema:     "sdk/go/factschema/schema/cloudflare_waf_ruleset.v1.schema.json",
-			Disposition:       contract.DispositionUnconsumed,
-			NoReducerReason:   "Contract-only kind for eshu-hq/eshu#12301: Wave 2 reducer materialization lands in eshu-hq/eshu#12303, so no reducer consumes this kind yet.",
-			NoReducerEvidence: "rg -n CloudflareWAFRulesetFactKind go/internal/reducer go/internal/projector go/internal/query go/internal/storage/postgres go/internal/relationships -g *.go --glob !*_test.go -> 0 matches at declaration time; same for the wire string cloudflare_waf_ruleset",
+			Kind:          "cloudflare_waf_ruleset",
+			PayloadSchema: "sdk/go/factschema/schema/cloudflare_waf_ruleset.v1.schema.json",
 		},
 		{
 			Kind:              "cloudflare_zero_trust_tunnel",

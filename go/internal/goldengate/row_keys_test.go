@@ -223,3 +223,13 @@ func TestWritePathRowKeysIncludesCloudDNSTargetsAndTTL(t *testing.T) {
 		}
 	}
 }
+
+func TestWritePathRowKeysIncludesIndirectExposureAndBroadIAMKeys(t *testing.T) {
+	t.Parallel()
+
+	for _, key := range []string{"conditioned", "port", "service"} {
+		if _, ok := writePathRowKeys[key]; !ok {
+			t.Fatalf("writePathRowKeys missing Phase 2 attack-surface write-path key %q", key)
+		}
+	}
+}

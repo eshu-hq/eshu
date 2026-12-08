@@ -33,6 +33,10 @@ func openAWSCloudProofDB(t *testing.T) (context.Context, *sql.DB) {
 	t.Helper()
 	dsn := strings.TrimSpace(os.Getenv("ESHU_AWS_CLOUD_STORE_PROOF_DSN"))
 	optIn := strings.TrimSpace(os.Getenv("ESHU_AWS_CLOUD_STORE_PROOF_DISPOSABLE"))
+	if dsn == "" {
+		dsn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
+		optIn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DISPOSABLE"))
+	}
 	if dsn != "" {
 		var err error
 		dsn, err = postgresproof.WithDatabase(dsn, "postgres")
@@ -867,6 +871,444 @@ WHERE fact_kind = 'terraform_state_resource'
 	}
 	if sharedCapP95 >= maxWarmP95 {
 		t.Errorf("shared-name capped16 p95=%s exceeded %s budget", sharedCapP95, maxWarmP95)
+	}
+
+	runScaledGlobalExposureAndCloudflareProofs(ctx, t, db, conn, maxWarmP95)
+}
+
+func seedScaledGlobalExposureAndCloudflareCorpus(ctx context.Context, t *testing.T, db *sql.DB) ([]string, []string) {
+	t.Helper()
+	now := time.Now().UTC()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("BeginTx global/cloudflare corpus: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// Seed target account 123456789012 aws-global slices (cloudfront, wafv2, iam, pending)
+	// plus 16 sibling decoy accounts' aws-global scopes so account isolation is non-vacuous.
+	mustExecLiveSQL(ctx, t, tx, "seed aws-global scopes", `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+SELECT 'aws:123456789012:aws-global:' || slice, 'aws_account_region', 'aws', '123456789012:aws-global', 'aws', 'aws:123456789012:aws-global', $1::timestamptz, $1::timestamptz, 'active', 'gen-aws-global-act-' || slice, '{}'::jsonb
+FROM unnest(ARRAY['cloudfront', 'wafv2', 'iam', 'pending']) AS slice
+UNION ALL
+SELECT 'aws:' || ('12345679' || lpad(a::text, 4, '0')) || ':aws-global:cloudfront', 'aws_account_region', 'aws', ('12345679' || lpad(a::text, 4, '0')) || ':aws-global', 'aws', 'aws:' || ('12345679' || lpad(a::text, 4, '0')) || ':aws-global', $1::timestamptz, $1::timestamptz, 'active', 'gen-aws-global-decoy-' || a, '{}'::jsonb
+FROM generate_series(1, 16) AS a`, now)
+	mustExecLiveSQL(ctx, t, tx, "seed aws-global active gens", `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, activated_at, status, payload)
+SELECT active_generation_id, scope_id, 'sync', $1, $1, $1, 'active', '{}'::jsonb
+FROM ingestion_scopes
+WHERE source_system = 'aws' AND split_part(scope_id, ':', 3) = 'aws-global' AND active_generation_id IS NOT NULL`, now)
+	mustExecLiveSQL(ctx, t, tx, "seed aws-global superseded gens", `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, activated_at, status, payload)
+SELECT replace(active_generation_id, 'gen-aws-global-act-', 'gen-aws-global-sup-'), scope_id, 'sync', $1, $1, $1, 'superseded', '{}'::jsonb
+FROM ingestion_scopes
+WHERE source_system = 'aws' AND starts_with(scope_id, 'aws:123456789012:aws-global:')`, now)
+	mustExecLiveSQL(ctx, t, tx, "seed aws-global committed phases", `
+INSERT INTO graph_projection_phase_state (scope_id, acceptance_unit_id, source_run_id, generation_id, keyspace, phase, committed_at, updated_at)
+SELECT scope_id, 'aws_resource_materialization:' || scope_id, active_generation_id, active_generation_id, 'cloud_resource_uid', 'canonical_nodes_committed', $1, $1
+FROM ingestion_scopes
+WHERE source_system = 'aws'
+  AND split_part(scope_id, ':', 3) = 'aws-global'
+  AND active_generation_id IS NOT NULL
+  AND scope_id <> 'aws:123456789012:aws-global:pending'
+ON CONFLICT DO NOTHING`, now)
+
+	// 100% of DefaultGlobalExposureTargetLimit (2,000 exact target facts):
+	// 800 active aws_cloudfront_distribution + 400 active cloudfront_distribution_uses_waf_web_acl
+	// + 400 active aws_wafv2_web_acl + 400 active wafv2_web_acl_protects_resource = 2,000.
+	mustExecLiveSQL(ctx, t, tx, "seed target aws-global CloudFront and WAFv2 facts (2,000)", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT 'fact-global-cf-' || i, 'aws:123456789012:aws-global:cloudfront', 'gen-aws-global-act-cloudfront', 'aws_resource', 'cf:' || i, 'aws', 'cf:' || i, $1::timestamptz, $1::timestamptz, FALSE,
+    jsonb_build_object('account_id', '123456789012', 'region', 'aws-global', 'resource_type', 'aws_cloudfront_distribution', 'resource_id', 'arn:aws:cloudfront::123456789012:distribution/E' || i, 'arn', 'arn:aws:cloudfront::123456789012:distribution/E' || i)
+FROM generate_series(1, 800) AS i
+UNION ALL
+SELECT 'fact-global-cfrel-' || i, 'aws:123456789012:aws-global:cloudfront', 'gen-aws-global-act-cloudfront', 'aws_relationship', 'cfrel:' || i, 'aws', 'cfrel:' || i, $1::timestamptz, $1::timestamptz, FALSE,
+    jsonb_build_object('account_id', '123456789012', 'region', 'aws-global', 'relationship_type', 'cloudfront_distribution_uses_waf_web_acl', 'source_resource_id', 'E' || i, 'target_resource_id', 'waf-' || i)
+FROM generate_series(1, 400) AS i
+UNION ALL
+SELECT 'fact-global-waf-' || i, 'aws:123456789012:aws-global:wafv2', 'gen-aws-global-act-wafv2', 'aws_resource', 'gwaf:' || i, 'aws', 'gwaf:' || i, $1::timestamptz, $1::timestamptz, FALSE,
+    jsonb_build_object('account_id', '123456789012', 'region', 'aws-global', 'resource_type', 'aws_wafv2_web_acl', 'resource_id', 'arn:aws:wafv2:us-east-1:123456789012:global/webacl/g-' || i, 'arn', 'arn:aws:wafv2:us-east-1:123456789012:global/webacl/g-' || i)
+FROM generate_series(1, 400) AS i
+UNION ALL
+SELECT 'fact-global-wafrel-' || i, 'aws:123456789012:aws-global:wafv2', 'gen-aws-global-act-wafv2', 'aws_relationship', 'gwafrel:' || i, 'aws', 'gwafrel:' || i, $1::timestamptz, $1::timestamptz, FALSE,
+    jsonb_build_object('account_id', '123456789012', 'region', 'aws-global', 'relationship_type', 'wafv2_web_acl_protects_resource', 'source_resource_id', 'gwaf-' || i, 'target_resource_id', 'E' || i)
+FROM generate_series(1, 400) AS i`, now)
+
+	// Decoys that MUST NOT return: 2,000 non-target aws-global resources/relationships,
+	// 10 tombstoned CloudFront rows, 20 superseded CloudFront rows, 10 uncommitted-scope rows,
+	// and 80 other-account CloudFront rows (4,120 total aws-global facts).
+	mustExecLiveSQL(ctx, t, tx, "seed aws-global decoy facts", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT 'fact-global-iam-decoy-' || i, 'aws:123456789012:aws-global:iam', 'gen-aws-global-act-iam', 'aws_resource', 'iam-decoy:' || i, 'aws', 'iam-decoy:' || i, $1::timestamptz, $1::timestamptz, FALSE,
+    jsonb_build_object('account_id', '123456789012', 'region', 'aws-global', 'resource_type', 'aws_iam_role', 'resource_id', 'role-' || i, 'arn', 'arn:aws:iam::123456789012:role/r-' || i)
+FROM generate_series(1, 1000) AS i
+UNION ALL
+SELECT 'fact-global-r53-decoy-' || i, 'aws:123456789012:aws-global:cloudfront', 'gen-aws-global-act-cloudfront', 'aws_resource', 'r53-decoy:' || i, 'aws', 'r53-decoy:' || i, $1::timestamptz, $1::timestamptz, FALSE,
+    jsonb_build_object('account_id', '123456789012', 'region', 'aws-global', 'resource_type', 'aws_route53_record', 'resource_id', 'rec-' || i)
+FROM generate_series(1, 500) AS i
+UNION ALL
+SELECT 'fact-global-rel-decoy-' || i, 'aws:123456789012:aws-global:cloudfront', 'gen-aws-global-act-cloudfront', 'aws_relationship', 'rel-decoy:' || i, 'aws', 'rel-decoy:' || i, $1::timestamptz, $1::timestamptz, FALSE,
+    jsonb_build_object('account_id', '123456789012', 'region', 'aws-global', 'relationship_type', 'USES_ROLE', 'source_resource_id', 's-' || i, 'target_resource_id', 't-' || i)
+FROM generate_series(1, 500) AS i
+UNION ALL
+SELECT 'fact-global-tomb-' || i, 'aws:123456789012:aws-global:cloudfront', 'gen-aws-global-act-cloudfront', 'aws_resource', 'cftomb:' || i, 'aws', 'cftomb:' || i, $1::timestamptz, $1::timestamptz, TRUE,
+    jsonb_build_object('account_id', '123456789012', 'region', 'aws-global', 'resource_type', 'aws_cloudfront_distribution', 'resource_id', 'ETOMB' || i)
+FROM generate_series(1, 10) AS i
+UNION ALL
+SELECT 'fact-global-sup-' || i, 'aws:123456789012:aws-global:cloudfront', 'gen-aws-global-sup-cloudfront', 'aws_resource', 'cfsup:' || i, 'aws', 'cfsup:' || i, $1::timestamptz, $1::timestamptz, FALSE,
+    jsonb_build_object('account_id', '123456789012', 'region', 'aws-global', 'resource_type', 'aws_cloudfront_distribution', 'resource_id', 'ESUP' || i)
+FROM generate_series(1, 20) AS i
+UNION ALL
+SELECT 'fact-global-pending-' || i, 'aws:123456789012:aws-global:pending', 'gen-aws-global-act-pending', 'aws_resource', 'cfpend:' || i, 'aws', 'cfpend:' || i, $1::timestamptz, $1::timestamptz, FALSE,
+    jsonb_build_object('account_id', '123456789012', 'region', 'aws-global', 'resource_type', 'aws_cloudfront_distribution', 'resource_id', 'EPEND' || i)
+FROM generate_series(1, 10) AS i
+UNION ALL
+SELECT 'fact-global-otheracct-' || a || '-' || i, 'aws:' || ('12345679' || lpad(a::text, 4, '0')) || ':aws-global:cloudfront', 'gen-aws-global-decoy-' || a, 'aws_resource', 'cfother:' || a || ':' || i, 'aws', 'cfother:' || a || ':' || i, $1::timestamptz, $1::timestamptz, FALSE,
+    jsonb_build_object('account_id', '12345679' || lpad(a::text, 4, '0'), 'region', 'aws-global', 'resource_type', 'aws_cloudfront_distribution', 'resource_id', 'EOTHER' || a || '-' || i)
+FROM generate_series(1, 16) AS a, generate_series(1, 5) AS i`, now)
+
+	// 100% of DefaultCloudflareScopeLimit (100) x DefaultCloudflareWAFRulesetLimit (2,000):
+	// 100 active Cloudflare scopes x 20 active cloudflare_waf_ruleset = 2,000 exact rows,
+	// plus 4,000 cloudflare_dns_record rows, 200 tombstones, 400 superseded rows,
+	// and 4 inactive/superseded decoy scopes (6,640 total Cloudflare facts across 104 scopes).
+	mustExecLiveSQL(ctx, t, tx, "seed cloudflare scopes (100 active + 4 decoy)", `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+SELECT 'cloudflare:cf-acct-' || lpad(s::text, 3, '0'), 'cloudflare_account', 'cloudflare', 'cf-acct-' || s, 'cloudflare', 'cloudflare:cf-acct-' || s, $1::timestamptz, $1::timestamptz, 'active', 'gen-cf-act-' || s, '{}'::jsonb
+FROM generate_series(1, 100) AS s
+UNION ALL
+SELECT 'cloudflare:cf-null-' || s, 'cloudflare_account', 'cloudflare', 'cf-null-' || s, 'cloudflare', 'cloudflare:cf-null-' || s, $1::timestamptz, $1::timestamptz, 'active', NULL, '{}'::jsonb
+FROM generate_series(1, 2) AS s
+UNION ALL
+SELECT 'cloudflare:cf-inact-' || s, 'cloudflare_account', 'cloudflare', 'cf-inact-' || s, 'cloudflare', 'cloudflare:cf-inact-' || s, $1::timestamptz, $1::timestamptz, 'active', 'gen-cf-inact-' || s, '{}'::jsonb
+FROM generate_series(1, 2) AS s`, now)
+	mustExecLiveSQL(ctx, t, tx, "seed cloudflare generations", `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, activated_at, status, payload)
+SELECT 'gen-cf-act-' || s, 'cloudflare:cf-acct-' || lpad(s::text, 3, '0'), 'sync', $1::timestamptz, $1::timestamptz, $1::timestamptz, 'active', '{}'::jsonb
+FROM generate_series(1, 100) AS s
+UNION ALL
+SELECT 'gen-cf-sup-' || s, 'cloudflare:cf-acct-' || lpad(s::text, 3, '0'), 'sync', $1::timestamptz, $1::timestamptz, $1::timestamptz, 'superseded', '{}'::jsonb
+FROM generate_series(1, 100) AS s
+UNION ALL
+SELECT 'gen-cf-inact-' || s, 'cloudflare:cf-inact-' || s, 'sync', $1::timestamptz, $1::timestamptz, $1::timestamptz, 'superseded', '{}'::jsonb
+FROM generate_series(1, 2) AS s`, now)
+	mustExecLiveSQL(ctx, t, tx, "seed cloudflare active and decoy facts (2,000 WAF + 4,640 decoy)", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT 'fact-cf-waf-' || s || '-' || r, 'cloudflare:cf-acct-' || lpad(s::text, 3, '0'), 'gen-cf-act-' || s, 'cloudflare_waf_ruleset', 'cfwaf:' || s || ':' || r, 'cloudflare', 'cfwaf:' || s || ':' || r, $1::timestamptz, $1::timestamptz, FALSE,
+    jsonb_build_object('account_id', 'cf-acct-' || s, 'ruleset_id', 'rs-' || s || '-' || r, 'name', 'Managed WAF ' || r, 'kind', 'zone', 'phase', 'http_request_firewall_managed', 'zone_name', 'z-' || s || '-' || r || '.example.com', 'enabled', TRUE, 'managed_ruleset_refs', jsonb_build_array('cf_managed'))
+FROM generate_series(1, 100) AS s, generate_series(1, 20) AS r
+UNION ALL
+SELECT 'fact-cf-dns-' || s || '-' || r, 'cloudflare:cf-acct-' || lpad(s::text, 3, '0'), 'gen-cf-act-' || s, 'cloudflare_dns_record', 'cfdns:' || s || ':' || r, 'cloudflare', 'cfdns:' || s || ':' || r, $1::timestamptz, $1::timestamptz, FALSE,
+    jsonb_build_object('account_id', 'cf-acct-' || s, 'zone_id', 'z-' || s, 'record_id', 'rec-' || r, 'name', 'app-' || r || '.example.com', 'type', 'A')
+FROM generate_series(1, 100) AS s, generate_series(1, 40) AS r
+UNION ALL
+SELECT 'fact-cf-tomb-' || s || '-' || r, 'cloudflare:cf-acct-' || lpad(s::text, 3, '0'), 'gen-cf-act-' || s, 'cloudflare_waf_ruleset', 'cftomb:' || s || ':' || r, 'cloudflare', 'cftomb:' || s || ':' || r, $1::timestamptz, $1::timestamptz, TRUE,
+    jsonb_build_object('account_id', 'cf-acct-' || s, 'ruleset_id', 'rs-tomb-' || r, 'zone_name', 'tomb.example.com')
+FROM generate_series(1, 100) AS s, generate_series(1, 2) AS r
+UNION ALL
+SELECT 'fact-cf-sup-' || s || '-' || r, 'cloudflare:cf-acct-' || lpad(s::text, 3, '0'), 'gen-cf-sup-' || s, 'cloudflare_waf_ruleset', 'cfsup:' || s || ':' || r, 'cloudflare', 'cfsup:' || s || ':' || r, $1::timestamptz, $1::timestamptz, FALSE,
+    jsonb_build_object('account_id', 'cf-acct-' || s, 'ruleset_id', 'rs-sup-' || r, 'zone_name', 'sup.example.com')
+FROM generate_series(1, 100) AS s, generate_series(1, 4) AS r
+UNION ALL
+SELECT 'fact-cf-inact-' || s || '-' || r, 'cloudflare:cf-inact-' || s, 'gen-cf-inact-' || s, 'cloudflare_waf_ruleset', 'cfinact:' || s || ':' || r, 'cloudflare', 'cfinact:' || s || ':' || r, $1::timestamptz, $1::timestamptz, FALSE,
+    jsonb_build_object('account_id', 'cf-inact-' || s, 'ruleset_id', 'rs-inact-' || r, 'zone_name', 'inact.example.com')
+FROM generate_series(1, 2) AS s, generate_series(1, 20) AS r`, now)
+
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("Commit global/cloudflare corpus: %v", err)
+	}
+	mustExecLiveSQL(ctx, t, db, "ANALYZE global/cloudflare corpus", `ANALYZE`)
+
+	globalScopes := []string{
+		"aws:123456789012:aws-global:cloudfront",
+		"aws:123456789012:aws-global:wafv2",
+		"aws:123456789012:aws-global:iam",
+	}
+	globalGens := []string{
+		"gen-aws-global-act-cloudfront",
+		"gen-aws-global-act-wafv2",
+		"gen-aws-global-act-iam",
+	}
+	return globalScopes, globalGens
+}
+
+func runExplainJSON(
+	ctx context.Context,
+	t *testing.T,
+	q explainQueryer,
+	label, query string,
+	requiredIndex string,
+	forbiddenRelationsForSeqScan []string,
+	maxSharedBuffers int,
+	args ...any,
+) {
+	t.Helper()
+	var raw []byte
+	rows, err := q.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+query, args...)
+	if err != nil {
+		t.Fatalf("%s explain json: %v", label, err)
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		t.Fatalf("%s explain json returned 0 rows", label)
+	}
+	if err := rows.Scan(&raw); err != nil {
+		t.Fatalf("%s scan explain json: %v", label, err)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("%s explain json rows.Err: %v", label, err)
+	}
+	t.Logf("=== %s EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ===\n%s", label, string(raw))
+
+	var docs []struct {
+		Plan            map[string]any `json:"Plan"`
+		PlanningTimeMS  float64        `json:"Planning Time"`
+		ExecutionTimeMS float64        `json:"Execution Time"`
+	}
+	if err := json.Unmarshal(raw, &docs); err != nil || len(docs) != 1 {
+		t.Fatalf("%s unmarshal explain json: %v (%d docs)", label, err, len(docs))
+	}
+
+	usedIndexes := make(map[string]struct{})
+	seqScanRelations := make(map[string]int)
+	var walk func(node map[string]any)
+	walk = func(node map[string]any) {
+		nodeType, _ := node["Node Type"].(string)
+		rel, _ := node["Relation Name"].(string)
+		idx, _ := node["Index Name"].(string)
+		if idx != "" {
+			usedIndexes[idx] = struct{}{}
+		}
+		if nodeType == "Seq Scan" && rel != "" {
+			seqScanRelations[rel]++
+		}
+		if children, ok := node["Plans"].([]any); ok {
+			for _, child := range children {
+				if m, ok := child.(map[string]any); ok {
+					walk(m)
+				}
+			}
+		}
+	}
+	walk(docs[0].Plan)
+
+	if requiredIndex != "" {
+		if _, ok := usedIndexes[requiredIndex]; !ok {
+			t.Errorf("%s did not use required index %q; used=%v", label, requiredIndex, usedIndexes)
+		}
+	}
+	for _, rel := range forbiddenRelationsForSeqScan {
+		if count := seqScanRelations[rel]; count > 0 {
+			t.Errorf("%s unexpectedly performed %d Seq Scan(s) on %s", label, count, rel)
+		}
+	}
+	tempRead, _ := docs[0].Plan["Temp Read Blocks"].(float64)
+	tempWritten, _ := docs[0].Plan["Temp Written Blocks"].(float64)
+	if tempRead > 0 || tempWritten > 0 {
+		t.Errorf("%s spilled to temp storage: read=%.0f written=%.0f", label, tempRead, tempWritten)
+	}
+	hit, _ := docs[0].Plan["Shared Hit Blocks"].(float64)
+	read, _ := docs[0].Plan["Shared Read Blocks"].(float64)
+	totalBuffers := int(hit + read)
+	if totalBuffers == 0 || totalBuffers > maxSharedBuffers {
+		t.Errorf("%s shared buffers=%d, want in [1, %d]", label, totalBuffers, maxSharedBuffers)
+	}
+	t.Logf("%s summary: indexes=%v seq_scans=%v shared_buffers=%d planning_ms=%.3f execution_ms=%.3f",
+		label, usedIndexes, seqScanRelations, totalBuffers, docs[0].PlanningTimeMS, docs[0].ExecutionTimeMS)
+}
+
+func runScaledGlobalExposureAndCloudflareProofs(
+	ctx context.Context,
+	t *testing.T,
+	db *sql.DB,
+	conn *sql.Conn,
+	maxWarmP95 time.Duration,
+) {
+	t.Helper()
+	defer func() { _, _ = conn.ExecContext(context.Background(), `RESET plan_cache_mode`) }()
+	globalScopes, globalGens := seedScaledGlobalExposureAndCloudflareCorpus(ctx, t, db)
+
+	const (
+		wantGlobalRows  = awscloud.DefaultGlobalExposureTargetLimit // 2,000
+		wantCFScopes    = awscloud.DefaultCloudflareScopeLimit      // 100
+		wantCFRulesets  = awscloud.DefaultCloudflareWAFRulesetLimit // 2,000
+		cfRulesetsScope = 20
+	)
+	if wantCFScopes*cfRulesetsScope != wantCFRulesets {
+		t.Fatalf("corpus math mismatch: %d * %d != %d", wantCFScopes, cfRulesetsScope, wantCFRulesets)
+	}
+
+	cfScopeIDs := make([]string, wantCFScopes)
+	cfGenIDs := make([]string, wantCFScopes)
+	for i := 0; i < wantCFScopes; i++ {
+		cfScopeIDs[i] = fmt.Sprintf("cloudflare:cf-acct-%03d", i+1)
+		cfGenIDs[i] = fmt.Sprintf("gen-cf-act-%d", i+1)
+	}
+
+	// Custom EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) plans at 100% of configured ceilings.
+	runExplainJSON(ctx, t, db, "custom globalExposureTargetFactsQuery (2,000 rows)",
+		awscloud.GlobalExposureTargetFactsQuerySQL,
+		"fact_records_scope_generation_idx",
+		[]string{"fact_records"},
+		1500,
+		array.StringArray(globalScopes),
+		array.StringArray(globalGens),
+		"aws_resource",
+		"aws_relationship",
+		wantGlobalRows+1,
+	)
+	runExplainJSON(ctx, t, db, "custom activeCloudflareScopesQuery (100 scopes)",
+		awscloud.ActiveCloudflareScopesQuerySQL,
+		"ingestion_scopes_source_idx",
+		[]string{"ingestion_scopes", "scope_generations"},
+		250,
+		wantCFScopes+1,
+	)
+	runExplainJSON(ctx, t, db, "custom cloudflareWAFRulesetsQuery (100 scopes x 20 = 2,000 rows)",
+		awscloud.CloudflareWAFRulesetsQuerySQL,
+		"fact_records_scope_generation_idx",
+		[]string{"fact_records"},
+		3500,
+		array.StringArray(cfScopeIDs),
+		array.StringArray(cfGenIDs),
+		"cloudflare_waf_ruleset",
+		wantCFRulesets+1,
+	)
+
+	// Force generic plans for all three SQL statements to verify generic-plan index stability at 100% scale.
+	mustExecLiveSQL(ctx, t, conn, "prepare global_exp generic",
+		`PREPARE p_global_exp (text[], text[], text, text, integer) AS `+awscloud.GlobalExposureTargetFactsQuerySQL)
+	globalScopeLiteral := "ARRAY['" + strings.Join(globalScopes, "','") + "']::text[]"
+	globalGenLiteral := "ARRAY['" + strings.Join(globalGens, "','") + "']::text[]"
+	runExplainJSON(ctx, t, conn, "generic globalExposureTargetFactsQuery (2,000 rows)",
+		fmt.Sprintf("EXECUTE p_global_exp(%s, %s, 'aws_resource', 'aws_relationship', %d)", globalScopeLiteral, globalGenLiteral, wantGlobalRows+1),
+		"fact_records_scope_generation_idx",
+		[]string{"fact_records"},
+		1500,
+	)
+
+	mustExecLiveSQL(ctx, t, conn, "prepare cf_scopes generic",
+		`PREPARE p_cf_scopes (integer) AS `+awscloud.ActiveCloudflareScopesQuerySQL)
+	runExplainJSON(ctx, t, conn, "generic activeCloudflareScopesQuery (100 scopes)",
+		fmt.Sprintf("EXECUTE p_cf_scopes(%d)", wantCFScopes+1),
+		"ingestion_scopes_source_idx",
+		[]string{"ingestion_scopes", "scope_generations"},
+		250,
+	)
+
+	mustExecLiveSQL(ctx, t, conn, "prepare cf_waf generic",
+		`PREPARE p_cf_waf (text[], text[], text, integer) AS `+awscloud.CloudflareWAFRulesetsQuerySQL)
+	cfScopeLiteral := "ARRAY['" + strings.Join(cfScopeIDs, "','") + "']::text[]"
+	cfGenLiteral := "ARRAY['" + strings.Join(cfGenIDs, "','") + "']::text[]"
+	runExplainJSON(ctx, t, conn, "generic cloudflareWAFRulesetsQuery (2,000 rows)",
+		fmt.Sprintf("EXECUTE p_cf_waf(%s, %s, 'cloudflare_waf_ruleset', %d)", cfScopeLiteral, cfGenLiteral, wantCFRulesets+1),
+		"fact_records_scope_generation_idx",
+		[]string{"fact_records"},
+		3500,
+	)
+
+	// Verify 100%-bound exact row counts (2,000 and 2,000) and zero leakage through production RelationshipTargetStore.
+	uncachedStore := &awscloud.RelationshipTargetStore{DB: postgres.SQLDB{DB: db}, CloudflareWAFCacheTTL: -1}
+	globalRes, err := uncachedStore.LoadGlobalExposureTargets(ctx, "123456789012", "aws:123456789012:us-east-1:elbv2")
+	if err != nil {
+		t.Fatalf("LoadGlobalExposureTargets: %v", err)
+	}
+	if globalRes.Truncated || len(globalRes.Envelopes) != wantGlobalRows {
+		t.Fatalf("LoadGlobalExposureTargets got len=%d truncated=%v, want len=%d truncated=false", len(globalRes.Envelopes), globalRes.Truncated, wantGlobalRows)
+	}
+	for _, env := range globalRes.Envelopes {
+		if env.IsTombstone || !strings.HasPrefix(env.ScopeID, "aws:123456789012:aws-global:") || strings.HasSuffix(env.ScopeID, ":pending") {
+			t.Fatalf("unexpected global exposure envelope leaked: %+v", env)
+		}
+	}
+
+	cfRes, err := uncachedStore.LoadCloudflareWAFRulesets(ctx)
+	if err != nil {
+		t.Fatalf("LoadCloudflareWAFRulesets: %v", err)
+	}
+	if cfRes.Truncated || len(cfRes.Envelopes) != wantCFRulesets {
+		t.Fatalf("LoadCloudflareWAFRulesets got len=%d truncated=%v, want len=%d truncated=false", len(cfRes.Envelopes), cfRes.Truncated, wantCFRulesets)
+	}
+	for _, env := range cfRes.Envelopes {
+		if env.IsTombstone || env.FactKind != "cloudflare_waf_ruleset" || !strings.HasPrefix(env.ScopeID, "cloudflare:cf-acct-") {
+			t.Fatalf("unexpected cloudflare WAF envelope leaked: %+v", env)
+		}
+	}
+
+	// Verify live truncation detection across all three bounds right below the 100% ceiling.
+	cappedGlobal := &awscloud.RelationshipTargetStore{DB: postgres.SQLDB{DB: db}, GlobalExposureTargetLimit: 1999}
+	cappedGlobalRes, err := cappedGlobal.LoadGlobalExposureTargets(ctx, "123456789012", "")
+	if err != nil || !cappedGlobalRes.Truncated || len(cappedGlobalRes.Envelopes) != 1999 {
+		t.Fatalf("capped LoadGlobalExposureTargets(limit=1999) err=%v truncated=%v len=%d, want truncated=true len=1999",
+			err, cappedGlobalRes.Truncated, len(cappedGlobalRes.Envelopes))
+	}
+
+	cappedCFRuleset := &awscloud.RelationshipTargetStore{DB: postgres.SQLDB{DB: db}, CloudflareWAFRulesetLimit: 1999}
+	cappedCFRulesetRes, err := cappedCFRuleset.LoadCloudflareWAFRulesets(ctx)
+	if err != nil || !cappedCFRulesetRes.Truncated || len(cappedCFRulesetRes.Envelopes) != 1999 {
+		t.Fatalf("capped LoadCloudflareWAFRulesets(ruleset=1999) err=%v truncated=%v len=%d, want truncated=true len=1999",
+			err, cappedCFRulesetRes.Truncated, len(cappedCFRulesetRes.Envelopes))
+	}
+
+	cappedCFScope := &awscloud.RelationshipTargetStore{DB: postgres.SQLDB{DB: db}, CloudflareScopeLimit: 99}
+	cappedCFScopeRes, err := cappedCFScope.LoadCloudflareWAFRulesets(ctx)
+	if err != nil || !cappedCFScopeRes.Truncated || len(cappedCFScopeRes.Envelopes) != 99*cfRulesetsScope {
+		t.Fatalf("capped LoadCloudflareWAFRulesets(scope=99) err=%v truncated=%v len=%d, want truncated=true len=%d",
+			err, cappedCFScopeRes.Truncated, len(cappedCFScopeRes.Envelopes), 99*cfRulesetsScope)
+	}
+
+	// Measure uncached SQL p50/p95 across 25 runs at 100% of worst-case bounds (CloudflareWAFCacheTTL = -1).
+	globalTimes := make([]time.Duration, 0, 25)
+	cfUncachedTimes := make([]time.Duration, 0, 25)
+	for i := 0; i < 25; i++ {
+		gStart := time.Now()
+		gRes, gErr := uncachedStore.LoadGlobalExposureTargets(ctx, "123456789012", "aws:123456789012:us-east-1:elbv2")
+		if gErr != nil || gRes.Truncated || len(gRes.Envelopes) != wantGlobalRows {
+			t.Fatalf("LoadGlobalExposureTargets iter %d: err=%v truncated=%v len=%d", i, gErr, gRes.Truncated, len(gRes.Envelopes))
+		}
+		globalTimes = append(globalTimes, time.Since(gStart))
+
+		cStart := time.Now()
+		cRes, cErr := uncachedStore.LoadCloudflareWAFRulesets(ctx)
+		if cErr != nil || cRes.Truncated || len(cRes.Envelopes) != wantCFRulesets {
+			t.Fatalf("LoadCloudflareWAFRulesets uncached iter %d: err=%v truncated=%v len=%d", i, cErr, cRes.Truncated, len(cRes.Envelopes))
+		}
+		cfUncachedTimes = append(cfUncachedTimes, time.Since(cStart))
+	}
+	globalP50 := percentileDuration(globalTimes, 50)
+	globalP95 := percentileDuration(globalTimes, 95)
+	cfUncachedP50 := percentileDuration(cfUncachedTimes, 50)
+	cfUncachedP95 := percentileDuration(cfUncachedTimes, 95)
+
+	// Measure cached-hit p50/p95 across 25 runs on default RelationshipTargetStore (30s TTL).
+	cachedStore := &awscloud.RelationshipTargetStore{DB: postgres.SQLDB{DB: db}}
+	warmRes, err := cachedStore.LoadCloudflareWAFRulesets(ctx)
+	if err != nil || warmRes.Truncated || len(warmRes.Envelopes) != wantCFRulesets {
+		t.Fatalf("LoadCloudflareWAFRulesets cache prime: err=%v truncated=%v len=%d", err, warmRes.Truncated, len(warmRes.Envelopes))
+	}
+	cfCachedTimes := make([]time.Duration, 0, 25)
+	for i := 0; i < 25; i++ {
+		cStart := time.Now()
+		cRes, cErr := cachedStore.LoadCloudflareWAFRulesets(ctx)
+		if cErr != nil || cRes.Truncated || len(cRes.Envelopes) != wantCFRulesets {
+			t.Fatalf("LoadCloudflareWAFRulesets cached iter %d: err=%v truncated=%v len=%d", i, cErr, cRes.Truncated, len(cRes.Envelopes))
+		}
+		cfCachedTimes = append(cfCachedTimes, time.Since(cStart))
+	}
+	cfCachedP50 := percentileDuration(cfCachedTimes, 50)
+	cfCachedP95 := percentileDuration(cfCachedTimes, 95)
+
+	t.Logf("100%%-BOUND GLOBAL/CLOUDFLARE LATENCY (25 runs, 2,000/4,120 aws-global facts + 100x20=2,000/6,640 cloudflare facts across 104 scopes): LoadGlobalExposureTargets p50=%s p95=%s; LoadCloudflareWAFRulesets(uncached) p50=%s p95=%s; LoadCloudflareWAFRulesets(cached 30s TTL) p50=%s p95=%s (uncached budget <%s)",
+		globalP50, globalP95, cfUncachedP50, cfUncachedP95, cfCachedP50, cfCachedP95, maxWarmP95)
+	if globalP95 >= maxWarmP95 {
+		t.Errorf("LoadGlobalExposureTargets p95=%s exceeded %s budget", globalP95, maxWarmP95)
+	}
+	if cfUncachedP95 >= maxWarmP95 {
+		t.Errorf("LoadCloudflareWAFRulesets uncached p95=%s exceeded %s budget", cfUncachedP95, maxWarmP95)
+	}
+	const maxCachedP95 = 10 * time.Millisecond
+	if cfCachedP95 >= maxCachedP95 {
+		t.Errorf("LoadCloudflareWAFRulesets cached p95=%s exceeded %s budget", cfCachedP95, maxCachedP95)
 	}
 }
 

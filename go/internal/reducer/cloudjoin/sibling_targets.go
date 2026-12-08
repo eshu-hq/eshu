@@ -82,3 +82,31 @@ type SiblingTargetLoader interface {
 type SiblingScopeLister interface {
 	ListSiblingScopes(ctx context.Context, accountID, region, excludeScopeID string) ([]SiblingTargetScope, error)
 }
+
+// GlobalExposureTargetResult returns committed aws-global CloudFront and
+// WAFv2 envelopes along with whether the bounded store read truncated at its
+// row limit.
+type GlobalExposureTargetResult struct {
+	Envelopes []facts.Envelope
+	Truncated bool
+}
+
+// CloudflareWAFRulesetResult returns active cloudflare_waf_ruleset envelopes
+// along with whether the bounded scope or ruleset read truncated at its limit.
+type CloudflareWAFRulesetResult struct {
+	Envelopes []facts.Envelope
+	Truncated bool
+}
+
+// GlobalExposureTargetLoader loads committed aws-global CloudFront and WAFv2
+// facts for the requested AWS account so regional ALBs/APIGWs join cross-region
+// distributions during Phase 2 indirect exposure evaluation.
+type GlobalExposureTargetLoader interface {
+	LoadGlobalExposureTargets(ctx context.Context, accountID, excludeScopeID string) (GlobalExposureTargetResult, error)
+}
+
+// CloudflareWAFLoader loads active cloudflare_waf_ruleset facts so aliased
+// CloudFront distributions evaluate edge Cloudflare WAF posture at runtime.
+type CloudflareWAFLoader interface {
+	LoadCloudflareWAFRulesets(ctx context.Context) (CloudflareWAFRulesetResult, error)
+}

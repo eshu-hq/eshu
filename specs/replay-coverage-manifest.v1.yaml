@@ -680,6 +680,12 @@ coverage:
   - {surface: retractable_edge:CAN_ASSUME, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go, proof_gate: replay-tier}
   - {surface: retractable_edge:CAN_ESCALATE_TO, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go, proof_gate: replay-tier}
   - {surface: retractable_edge:CAN_PERFORM, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go, proof_gate: replay-tier}
+  # Indirect public exposure (EXPOSED_VIA) and broad/wildcard IAM
+  # (CAN_PERFORM_BROAD) retract proofs (#12305): sequential dispatchRetract
+  # over scoped EXPOSED_VIA edges and DETACH DELETE over scoped
+  # IAMWildcardScope nodes live-proven against Neo4j.
+  - {surface: retractable_edge:EXPOSED_VIA, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/aws/exposure/indirect_writer_live_test.go, proof_gate: live-backend-tests}
+  - {surface: retractable_edge:CAN_PERFORM_BROAD, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/aws/iam/broad/wildcard_scope_writer_live_test.go, proof_gate: live-backend-tests}
   # Secrets/IAM workload edge (C-14 #4367 retract-depth backfill). Unlike the
   # writers above, SecretsIAMGraphWriter.RetractScope already dispatched every
   # retract statement through dispatchSequential (never ExecuteGroup) from its
@@ -940,19 +946,26 @@ exemptions:
       could bound. Remove when the #5393 overlay-projection leaf lands,
       with its cost-counting test.
 
-  # eshu-hq/eshu#12301: the cloudflare contract-only kinds declare the
-  # cloudflare_resource_materialization reducer domain, but no projection
-  # writer exists for it yet — Wave 2 reducer materialization lands in
-  # eshu-hq/eshu#12303. A cost scenario bounds a real production write path;
-  # with no writer there is no path to drive, so no credential-free
-  # scenario of any kind can exist for this surface today. The #12303 leaf
-  # removes this exemption and authors the cost scenario.
+  # eshu-hq/eshu#12301 / #12305: cloudflare_waf_ruleset is bound to
+  # internetexposure (Phase 2 indirect public exposure, #12305), while the
+  # seven remaining Cloudflare kinds still declare the
+  # cloudflare_resource_materialization reducer domain with no projection
+  # writer yet — Wave 2 reducer materialization lands in eshu-hq/eshu#12303. A
+  # cost scenario bounds a real production write path; with no writer for the
+  # seven unconsumed kinds there is no path to drive, so no credential-free
+  # scenario can exist for this surface today. The #12303 leaf removes this
+  # exemption and authors the cost scenario.
   - surface: projection:cloudflare_resource_materialization
     reason: >-
-      Contract-only domain: the eight cloudflare_* v1.0.0 kinds are admitted
-      facts with no reducer binding and no materialization path yet
-      (DispositionUnconsumed, read_surface none). A cost scenario must drive
-      the domain's real production writer; no writer exists, so there is
+      Partially bound contract-only domain: cloudflare_waf_ruleset is bound to
+      internetexposure (Phase 2 indirect public exposure, #12305), while the
+      seven remaining cloudflare_* v1.0.0 kinds (cloudflare_zone,
+      cloudflare_dns_record, cloudflare_edge_rule, cloudflare_zero_trust_tunnel,
+      cloudflare_access_app, cloudflare_logpush_job,
+      cloudflare_collection_warning) remain unconsumed admitted facts with no
+      reducer binding and no materialization path yet (DispositionUnconsumed,
+      read_surface none). A cost scenario must drive the domain's real
+      production writer; no writer exists for those seven kinds, so there is
       nothing whose cost a scenario could bound. Remove when the #12303
       Cloudflare reducer materialization leaf lands, with its cost-counting
       test.

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
@@ -145,15 +146,28 @@ const (
 
 // RelationshipTargetStore implements cloudjoin.SiblingTargetLoader over Postgres.
 type RelationshipTargetStore struct {
-	DB db.Queryer
+	DB                        db.Queryer
+	GlobalExposureTargetLimit int
+	CloudflareScopeLimit      int
+	CloudflareWAFRulesetLimit int
+	// CloudflareWAFCacheTTL configures the short-TTL LoadCloudflareWAFRulesets
+	// cache (0 uses default 30s; < 0 disables caching; custom Cloudflare limits
+	// also bypass the cache).
+	CloudflareWAFCacheTTL time.Duration
+
+	now     func() time.Time
+	cfCache cloudflareWAFRulesetCache
 }
 
 // LoadSiblingTargets loads matching aws_resource facts from active, node-committed
 // sibling scopes sharing the exact (account_id, region) of the request.
-func (s RelationshipTargetStore) LoadSiblingTargets(
+func (s *RelationshipTargetStore) LoadSiblingTargets(
 	ctx context.Context,
 	request cloudjoin.SiblingTargetRequest,
 ) (cloudjoin.SiblingTargetSnapshot, error) {
+	if s == nil {
+		return cloudjoin.SiblingTargetSnapshot{}, fmt.Errorf("aws relationship cross-scope target store requires a database")
+	}
 	keys := normalizeNonEmptyKeys(request.TargetKeys)
 	if len(keys) == 0 {
 		return cloudjoin.SiblingTargetSnapshot{}, nil
@@ -190,11 +204,11 @@ func (s RelationshipTargetStore) LoadSiblingTargets(
 
 // ListSiblingScopes implements cloudjoin.SiblingScopeLister for cheap readiness
 // polling without querying target facts.
-func (s RelationshipTargetStore) ListSiblingScopes(
+func (s *RelationshipTargetStore) ListSiblingScopes(
 	ctx context.Context,
 	accountID, region, excludeScopeID string,
 ) ([]cloudjoin.SiblingTargetScope, error) {
-	if s.DB == nil {
+	if s == nil || s.DB == nil {
 		return nil, fmt.Errorf("aws relationship cross-scope target store requires a database")
 	}
 	account := strings.TrimSpace(accountID)
@@ -205,7 +219,7 @@ func (s RelationshipTargetStore) ListSiblingScopes(
 	return s.listCandidateScopes(ctx, account, trimmedRegion, excludeScopeID)
 }
 
-func (s RelationshipTargetStore) listCandidateScopes(
+func (s *RelationshipTargetStore) listCandidateScopes(
 	ctx context.Context,
 	accountID, region, excludeScopeID string,
 ) ([]cloudjoin.SiblingTargetScope, error) {
@@ -236,7 +250,7 @@ func (s RelationshipTargetStore) listCandidateScopes(
 	return scopes, nil
 }
 
-func (s RelationshipTargetStore) loadTargetFactsBatch(
+func (s *RelationshipTargetStore) loadTargetFactsBatch(
 	ctx context.Context,
 	scopeIDs, generationIDs, targetKeys []string,
 ) (map[string][]facts.Envelope, error) {

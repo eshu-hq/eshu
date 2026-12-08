@@ -130,6 +130,13 @@ const (
 	// no DNSRecord nodes.
 	graphSchemaNeo4jPreDNSRecordFingerprint    = "e7bae1d1b9faef92c51af7002c6826703e3637c46fdbae92d6d485830f15afdd"
 	graphSchemaNornicDBPreDNSRecordFingerprint = "c598cac5a35ac3aefcb2b0bdf179fc57f2fd24a530497191052f2e973e85b178"
+
+	// #12305: immediate pre-IAMWildcardScope tips (with the #12224 DNSRecord
+	// schema). Adding IAMWildcardScope uid constraint and
+	// iam_wildcard_scope_scope_id index is additive on top of #12315: older
+	// writers emit no IAMWildcardScope nodes.
+	graphSchemaNeo4jPreIAMWildcardScopeFingerprint    = "7495134d8dd7e89aac883b7098342fa81a95d83e644ea19a30f4887a88bede07"
+	graphSchemaNornicDBPreIAMWildcardScopeFingerprint = "0750fd4de57dc0f98ff1b7050681590ac16740958faff1026ba6c8db3c4c5e31"
 )
 
 // graphSchemaNeo4jPreCloudResourceNameIndexFingerprint and its NornicDB peer
@@ -145,10 +152,10 @@ const (
 
 var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	SchemaBackendNeo4j: {
-		// #12315: additive index-only bump; the pre-index tip (#12224) stays
-		// the current fingerprint's single compatible predecessor, preserving
-		// the #12224, #12221, and #10411 entries beneath it.
-		graphSchemaNeo4jFingerprint:                                       {graphSchemaNeo4jPreCloudResourceNameIndexFingerprint},
+		// #12305: additive IAMWildcardScope label + iam_wildcard_scope_scope_id
+		// index on top of #12315 (cloud_resource_name); preserves the full chain.
+		graphSchemaNeo4jFingerprint:                                       {graphSchemaNeo4jPreIAMWildcardScopeFingerprint},
+		graphSchemaNeo4jPreIAMWildcardScopeFingerprint:                    {graphSchemaNeo4jPreCloudResourceNameIndexFingerprint},
 		graphSchemaNeo4jPreCloudResourceNameIndexFingerprint:              {graphSchemaNeo4jPreDNSRecordFingerprint},
 		graphSchemaNeo4jPreDNSRecordFingerprint:                           {graphSchemaNeo4jPreWorkloadInstanceEvidenceSourceIndexFingerprint},
 		graphSchemaNeo4jPreWorkloadInstanceEvidenceSourceIndexFingerprint: {graphSchemaNeo4jPreAdvisoryGroupFingerprint},
@@ -182,10 +189,10 @@ var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 		},
 	},
 	SchemaBackendNornicDB: {
-		// #12315: additive index-only bump; the pre-index tip (#12224) stays
-		// the current fingerprint's single compatible predecessor, preserving
-		// the #12224, #12221, #11535, and #10411 entries beneath it.
-		graphSchemaNornicDBFingerprint:                                       {graphSchemaNornicDBPreCloudResourceNameIndexFingerprint},
+		// #12305: additive IAMWildcardScope label + iam_wildcard_scope_scope_id
+		// index on top of #12315 (cloud_resource_name); preserves the full chain.
+		graphSchemaNornicDBFingerprint:                                       {graphSchemaNornicDBPreIAMWildcardScopeFingerprint},
+		graphSchemaNornicDBPreIAMWildcardScopeFingerprint:                    {graphSchemaNornicDBPreCloudResourceNameIndexFingerprint},
 		graphSchemaNornicDBPreCloudResourceNameIndexFingerprint:              {graphSchemaNornicDBPreDNSRecordFingerprint},
 		graphSchemaNornicDBPreDNSRecordFingerprint:                           {graphSchemaNornicDBPreWorkloadInstanceEvidenceSourceIndexFingerprint},
 		graphSchemaNornicDBPreWorkloadInstanceEvidenceSourceIndexFingerprint: {graphSchemaNornicDBPre11535Fingerprint},

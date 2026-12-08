@@ -126,6 +126,7 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 	// IAM materialization. iam_can_perform / iam_can_assume are two of the
 	// five families #6181 named by inspection.
 	"WriteIAMCanPerformEdges":          "iam_can_perform",
+	"WriteIAMBroadGrants":              "iam_broad_grant",
 	"WriteIAMCanAssumeEdges":           "iam_can_assume",
 	"WriteIAMEscalationEdges":          "iam_escalation",
 	"WriteIAMInstanceProfileRoleEdges": "iam_instance_profile_role",
@@ -153,6 +154,7 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 	"WriteCrossplaneSatisfiedByEdges": "crossplane_satisfied_by",
 	"WriteAppliedAsEdges":             "tfstate_cloud",
 	"WriteDNSRecordEdges":             "cloud_dns",
+	"WriteIndirectExposureEdges":      "indirect_exposure",
 
 	// Observability coverage.
 	"WriteObservabilityCoverageEdges": "observability_coverage",
@@ -229,6 +231,7 @@ var directMaterializedEdgeNodeOnlyPorts = map[string]string{
 	"WriteEC2BlockDeviceKMSPostureNodes": "EC2BlockDeviceKMSPosture",
 	"WriteRDSPostureNodes":               "RDSPosture",
 	"WriteS3InternetExposureNodes":       "S3InternetExposure",
+	"WriteIndirectExposureNodes":         "IndirectExposure",
 	"WriteKubernetesWorkloadNodes":       "KubernetesWorkload",
 	"WriteDNSRecordNodes":                "DNSRecord",
 }

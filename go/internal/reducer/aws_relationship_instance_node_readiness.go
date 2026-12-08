@@ -112,7 +112,8 @@ func batchNeedsEC2InstanceNodes(resourceEnvelopes, relationshipEnvelopes []facts
 			// fact into a stalled scope.
 			continue
 		}
-		if strings.EqualFold(strings.TrimSpace(resource.RelationshipType), relationshipTypeEC2InstanceUsesAMI) {
+		relType := strings.TrimSpace(resource.RelationshipType)
+		if strings.EqualFold(relType, relationshipTypeEC2InstanceUsesAMI) {
 			return true
 		}
 	}

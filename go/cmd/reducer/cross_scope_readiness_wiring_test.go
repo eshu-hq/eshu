@@ -25,6 +25,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -430,6 +431,18 @@ func TestBuildReducerCrossScopeHandlersWiresAWSAndProvenance(t *testing.T) {
 	if got := awsRelationshipCrossScopeTargetsFor(database); got == nil {
 		t.Fatal("awsRelationshipCrossScopeTargetsFor(database) = nil, want non-nil store")
 	}
+	if got := globalExposureTargetsFor(nil); got != nil {
+		t.Fatalf("globalExposureTargetsFor(nil) = %v, want nil", got)
+	}
+	if got := globalExposureTargetsFor(database); got == nil {
+		t.Fatal("globalExposureTargetsFor(database) = nil, want non-nil GlobalExposureTargetLoader")
+	}
+	if got := cloudflareWAFFor(nil); got != nil {
+		t.Fatalf("cloudflareWAFFor(nil) = %v, want nil", got)
+	}
+	if got := cloudflareWAFFor(database); got == nil {
+		t.Fatal("cloudflareWAFFor(database) = nil, want non-nil CloudflareWAFLoader")
+	}
 	if got := ecsBindingTfstateLookupFor(nil); got != nil {
 		t.Fatalf("ecsBindingTfstateLookupFor(nil) = %v, want nil", got)
 	}
@@ -453,6 +466,12 @@ func TestBuildReducerCrossScopeHandlersWiresAWSAndProvenance(t *testing.T) {
 	if nilGraphHandlers.AWSRelationshipCrossScopeTargets == nil {
 		t.Fatal("AWSRelationshipCrossScopeTargets = nil even when database is present")
 	}
+	if nilGraphHandlers.GlobalExposureTargets == nil {
+		t.Fatal("GlobalExposureTargets = nil even when database is present")
+	}
+	if nilGraphHandlers.CloudflareWAF == nil {
+		t.Fatal("CloudflareWAF = nil even when database is present")
+	}
 	if nilGraphHandlers.ProvenanceWorkloads != nil {
 		t.Fatalf("ProvenanceWorkloads = %v with nil graphReader, want nil", nilGraphHandlers.ProvenanceWorkloads)
 	}
@@ -463,6 +482,12 @@ func TestBuildReducerCrossScopeHandlersWiresAWSAndProvenance(t *testing.T) {
 	wired := buildReducerCrossScopeHandlers(database, stubCypherReader{}, stubCypherExecutor{}, slog.Default())
 	if wired.AWSRelationshipCrossScopeTargets == nil {
 		t.Fatal("AWSRelationshipCrossScopeTargets = nil, want wired store")
+	}
+	if wired.GlobalExposureTargets == nil {
+		t.Fatal("GlobalExposureTargets = nil, want wired GlobalExposureTargetLoader")
+	}
+	if wired.CloudflareWAF == nil {
+		t.Fatal("CloudflareWAF = nil, want wired CloudflareWAFLoader")
 	}
 	if wired.ProvenanceWorkloads == nil {
 		t.Fatal("ProvenanceWorkloads = nil, want wired lookup")
@@ -530,6 +555,191 @@ func TestBuildReducerServiceWiresAWSRelationshipSiblingAndECSTfstate(t *testing.
 	if !exec.sawQuerySubstring("MERGE (i:WorkloadInstance") {
 		t.Fatal("workload cloud handler did not write provenance WorkloadInstance: ProvenanceInstanceWriter not wired in buildReducerService")
 	}
+}
+
+// TestBuildReducerServiceWiresGlobalExposureTargetsAndCloudflareWAF proves
+// buildReducerService populates the explicit GlobalExposureTargets and
+// CloudflareWAF typed loaders onto DomainAWSRelationshipMaterialization so
+// regional ELBv2 scopes join aws-global CloudFront distributions and active
+// Cloudflare WAF rulesets without runtime `any` type assertions.
+func TestBuildReducerServiceWiresGlobalExposureTargetsAndCloudflareWAF(t *testing.T) {
+	t.Parallel()
+
+	database := &globalExposureWiringDB{}
+	reader := &recordingCypherReader{}
+	graphExec := &recordingGraphExecutor{}
+	logger := slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
+	service, err := buildReducerService(
+		context.Background(), database, graphExec, stubCypherExecutor{},
+		postgres.NewSharedIntentStore(database), reader, reader,
+		obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, logger, nil,
+	)
+	if err != nil {
+		t.Fatalf("buildReducerService() error = %v, want nil", err)
+	}
+
+	if _, err := service.Executor.Execute(context.Background(), reducercontract.Intent{
+		IntentID:       "aws-global-exposure-wiring-check",
+		Domain:         reducer.DomainAWSRelationshipMaterialization,
+		ScopeID:        "aws:123456789012:us-east-1:elbv2",
+		GenerationID:   "generation-456",
+		EntityKeys:     []string{"aws_resource_materialization:aws:123456789012:us-east-1:elbv2"},
+		SourceSystem:   "aws",
+		CycleStartedAt: time.Now().UTC(),
+		EnqueuedAt:     time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("AWSRelationship Execute() error = %v", err)
+	}
+	if !database.queriedGlobalExposure {
+		t.Fatal("AWS relationship handler did not query aws-global exposure targets: GlobalExposureTargets not wired in buildReducerService")
+	}
+	if !database.queriedCloudflareScopes || !database.queriedCloudflareRulesets {
+		t.Fatalf("AWS relationship handler did not query Cloudflare WAF (scopes=%v rulesets=%v): CloudflareWAF not wired in buildReducerService",
+			database.queriedCloudflareScopes, database.queriedCloudflareRulesets)
+	}
+	if !graphExec.sawQuerySubstring("EXPOSED_VIA") {
+		t.Fatal("AWS relationship handler did not write EXPOSED_VIA edge from aws-global CloudFront + Cloudflare WAF join")
+	}
+
+	// Execute a second AWS relationship intent through the same wired service to
+	// prove Phase 2 runs again (re-querying aws-global targets) while the 30s
+	// per-store TTL cache prevents repeating the Cloudflare DB scan.
+	if _, err := service.Executor.Execute(context.Background(), reducercontract.Intent{
+		IntentID:       "aws-global-exposure-wiring-check-2",
+		Domain:         reducer.DomainAWSRelationshipMaterialization,
+		ScopeID:        "aws:123456789012:us-east-1:elbv2-b",
+		GenerationID:   "generation-456",
+		EntityKeys:     []string{"aws_resource_materialization:aws:123456789012:us-east-1:elbv2-b"},
+		SourceSystem:   "aws",
+		CycleStartedAt: time.Now().UTC(),
+		EnqueuedAt:     time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("second AWSRelationship Execute() error = %v", err)
+	}
+	if database.globalExposureQueries != 2 {
+		t.Fatalf("expected second AWS intent to re-query aws-global targets (count=%d), want 2", database.globalExposureQueries)
+	}
+	if database.cloudflareScopeQueries != 1 || database.cloudflareRulesetQueries != 1 {
+		t.Fatalf("expected second AWS intent to hit Cloudflare WAF cache (scopeQueries=%d rulesetQueries=%d), want 1/1",
+			database.cloudflareScopeQueries, database.cloudflareRulesetQueries)
+	}
+}
+
+type globalExposureWiringDB struct {
+	fakeReducerDB
+	queriedGlobalExposure     bool
+	queriedCloudflareScopes   bool
+	queriedCloudflareRulesets bool
+	globalExposureQueries     int
+	cloudflareScopeQueries    int
+	cloudflareRulesetQueries  int
+}
+
+func (f *globalExposureWiringDB) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	if strings.Contains(query, "split_part(scope.scope_id, ':', 3) = $2") {
+		if len(args) > 1 && args[1] == "aws-global" {
+			return &crossScopeReadinessRows{rows: [][]any{
+				{"aws:123456789012:aws-global:cloudfront", "gen-cf-1", true, true, false},
+			}}, nil
+		}
+		return &crossScopeReadinessRows{}, nil
+	}
+	if strings.Contains(query, "aws_cloudfront_distribution") {
+		f.queriedGlobalExposure = true
+		f.globalExposureQueries++
+		return &crossScopeReadinessRows{rows: [][]any{globalCloudFrontWiringRow()}}, nil
+	}
+	if strings.Contains(query, "scope.source_system = 'cloudflare'") {
+		f.queriedCloudflareScopes = true
+		f.cloudflareScopeQueries++
+		return &crossScopeReadinessRows{rows: [][]any{{"cloudflare:cf-acct-1", "gen-cf-waf-1"}}}, nil
+	}
+	if strings.Contains(query, "FROM active_cloudflare_scopes") {
+		f.queriedCloudflareRulesets = true
+		f.cloudflareRulesetQueries++
+		return &crossScopeReadinessRows{rows: [][]any{cloudflareWAFWiringRow()}}, nil
+	}
+	if strings.Contains(query, "FROM graph_projection_phase_state") {
+		return &crossScopeReadinessRows{rows: [][]any{{true}}}, nil
+	}
+	if strings.Contains(query, "FROM projected_source_edges") {
+		return &crossScopeReadinessRows{}, nil
+	}
+	if strings.Contains(query, "FROM reducer_readiness_waits") {
+		return &crossScopeReadinessRows{}, nil
+	}
+	if strings.Contains(query, "FROM fact_records") {
+		scopeID := "aws:123456789012:us-east-1:elbv2"
+		if len(args) > 0 {
+			if s, ok := args[0].(string); ok && s != "" {
+				scopeID = s
+			}
+		}
+		return &crossScopeReadinessRows{rows: elbv2WiringFactRows(scopeID, "generation-456")}, nil
+	}
+	return f.fakeReducerDB.QueryContext(ctx, query, args...)
+}
+
+func elbv2WiringFactRows(scopeID, generationID string) [][]any {
+	const (
+		acct   = "123456789012"
+		region = "us-east-1"
+		albARN = "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/wire-alb/1"
+		lisARN = "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/wire-alb/1/l1"
+		tgARN  = "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/wire-tg/1"
+		instID = "i-0123456789abcdef0"
+		ec2ARN = "arn:aws:ec2:us-east-1:123456789012:instance/i-0123456789abcdef0"
+	)
+	now := time.Now().UTC()
+	resRow := func(id, rType, rID, arn string, attrs map[string]any) []any {
+		p := map[string]any{"account_id": acct, "region": region, "resource_type": rType, "resource_id": rID, "arn": arn}
+		if attrs != nil {
+			p["attributes"] = attrs
+		}
+		raw, _ := json.Marshal(p)
+		return []any{id, scopeID, generationID, string(cloud.AWSResourceFactKind), id, "1.0.0", "aws", int64(1), facts.SourceConfidenceObserved, "aws", id, "", "", now, false, raw}
+	}
+	relRow := func(id, relType, src, dst, dstType string) []any {
+		raw, _ := json.Marshal(map[string]any{
+			"account_id": acct, "region": region, "relationship_type": relType,
+			"source_resource_id": src, "source_arn": src, "target_resource_id": dst, "target_arn": dst, "target_type": dstType,
+		})
+		return []any{id, scopeID, generationID, string(cloud.AWSRelationshipFactKind), id, "1.0.0", "aws", int64(1), facts.SourceConfidenceObserved, "aws", id, "", "", now, false, raw}
+	}
+	return [][]any{
+		resRow("f-alb", "aws_elbv2_load_balancer", albARN, albARN, map[string]any{"scheme": "internet-facing", "type": "application", "dns_name": "wire-alb.us-east-1.elb.amazonaws.com"}),
+		resRow("f-lis", "aws_elbv2_listener", lisARN, lisARN, map[string]any{"port": 443, "protocol": "HTTPS"}),
+		resRow("f-tg", "aws_elbv2_target_group", tgARN, tgARN, nil),
+		resRow("f-ec2", "aws_ec2_instance", instID, ec2ARN, nil),
+		relRow("r-1", "elbv2_load_balancer_has_listener", albARN, lisARN, "aws_elbv2_listener"),
+		relRow("r-2", "elbv2_listener_routes_to_target_group", lisARN, tgARN, "aws_elbv2_target_group"),
+		relRow("r-3", "elbv2_target_group_targets_instance", tgARN, ec2ARN, "aws_ec2_instance"),
+	}
+}
+
+func globalCloudFrontWiringRow() []any {
+	const cfARN = "arn:aws:cloudfront::123456789012:distribution/EWIRE1"
+	raw, _ := json.Marshal(map[string]any{
+		"account_id": "123456789012", "region": "aws-global", "resource_type": "aws_cloudfront_distribution",
+		"resource_id": cfARN, "arn": cfARN,
+		"attributes": map[string]any{
+			"enabled": true,
+			"aliases": []any{"wire.example.com"},
+			"origins": []any{map[string]any{"id": "alb", "domain_name": "wire-alb.us-east-1.elb.amazonaws.com", "custom_header_names": []any{"X-Origin"}}},
+		},
+	})
+	now := time.Now().UTC()
+	return []any{"f-cf-wire", "aws:123456789012:aws-global:cloudfront", "gen-cf-1", string(cloud.AWSResourceFactKind), "f-cf-wire", "1.0.0", "aws", int64(1), facts.SourceConfidenceObserved, "aws", cfARN, "", "", now, false, raw}
+}
+
+func cloudflareWAFWiringRow() []any {
+	raw, _ := json.Marshal(map[string]any{
+		"account_id": "cf-acct-1", "ruleset_id": "rs-wire", "name": "Wire WAF", "kind": "zone",
+		"phase": "http_request_firewall_managed", "zone_name": "wire.example.com", "enabled": true,
+		"managed_ruleset_refs": []any{"cf_managed"},
+	})
+	now := time.Now().UTC()
+	return []any{"f-cf-waf-wire", "cloudflare:cf-acct-1", "gen-cf-waf-1", "cloudflare_waf_ruleset", "f-cf-waf-wire", "1.0.0", "cloudflare", int64(1), facts.SourceConfidenceObserved, "cloudflare", "rs-wire", "", "", now, false, raw}
 }
 
 type awsECSWiringDB struct {
@@ -719,6 +929,29 @@ func (e *recordingCypherExecutor) ExecuteCypher(_ context.Context, cypher string
 }
 
 func (e *recordingCypherExecutor) sawQuerySubstring(sub string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, q := range e.queries {
+		if strings.Contains(q, sub) {
+			return true
+		}
+	}
+	return false
+}
+
+type recordingGraphExecutor struct {
+	mu      sync.Mutex
+	queries []string
+}
+
+func (e *recordingGraphExecutor) Execute(_ context.Context, stmt sourcecypher.Statement) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.queries = append(e.queries, stmt.Cypher)
+	return nil
+}
+
+func (e *recordingGraphExecutor) sawQuerySubstring(sub string) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for _, q := range e.queries {

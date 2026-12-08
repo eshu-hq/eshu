@@ -28,3 +28,12 @@ var S3BucketPostureHandleBinding = contract.Bind(contract.Binding{
 	ReducerDir: "go/internal/reducer/internetexposure", Symbol: "Handle",
 	Kinds: []string{"s3_bucket_posture"},
 })
+
+// CloudflareWAFRulesetHandleBinding declares this package's verified reducer
+// consumption of cloudflare_waf_ruleset facts for Phase 2 indirect exposure
+// WAF posture composition (#12305). Build-time metadata only.
+var CloudflareWAFRulesetHandleBinding = contract.Bind(contract.Binding{
+	ID: "internetexposure/indirect_exposure_cloudflare_waf", FamilyID: "cloudflare",
+	ReducerDir: "go/internal/reducer/internetexposure", Symbol: "ExtractIndirectExposureFromMixed",
+	Kinds: []string{"cloudflare_waf_ruleset"},
+})

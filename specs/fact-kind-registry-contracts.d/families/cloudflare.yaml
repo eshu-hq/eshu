@@ -10,7 +10,7 @@ admission_hook: facts.ValidateSchemaVersion
 read_surface: none
 truth_profile: provider_gated
 provider_key_independent: false
-declaration: go/internal/facts/cloud/cloudflare.go:104
+declaration: go/internal/facts/cloud/cloudflare.go:105
 kinds:
     - cloudflare_access_app
     - cloudflare_collection_warning

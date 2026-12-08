@@ -118,6 +118,7 @@ func appendCloudPostureEdgeAdditiveDomains(definitions []DomainDefinition, handl
 			CrossScopeTargets:    handlers.IAMCanPerformCrossScopeTargets,
 			AffectedGraph:        handlers.RefreshAffectedGraph,
 			ReadinessWaits:       handlers.ReadinessWaits,
+			BroadGrantWriter:     handlers.IAMBroadGrantWriter,
 			Tracer:               handlers.Tracer,
 			Instruments:          handlers.Instruments,
 		}

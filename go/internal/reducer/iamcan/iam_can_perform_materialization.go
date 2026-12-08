@@ -6,6 +6,7 @@ package iamcan
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -107,7 +108,8 @@ type IAMCanPerformMaterializationHandler struct {
 	// partial commit so an unchanged poll writes nothing (#6785). Nil treats
 	// every evaluation as the first of its queue cycle, anchored at the claim's
 	// cycle start (test wiring); production wires the Postgres ledger.
-	ReadinessWaits crossscope.ReadinessWaitLedger
+	ReadinessWaits   crossscope.ReadinessWaitLedger
+	BroadGrantWriter IAMBroadGrantWriter
 	// ReadinessMaxWait bounds the wait since the first defer. Zero means
 	// crossscope.ProducerReadinessMaxWait.
 	ReadinessMaxWait time.Duration
@@ -222,8 +224,13 @@ func (h IAMCanPerformMaterializationHandler) Handle(
 		Skip: true, Reason: reducercontract.RetractReasonAlreadyCommitted,
 	}}
 	if decision.Commit {
-		recommit := crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID)
+		recommit := crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID) ||
+			strings.TrimSpace(intent.RequeueReason) != ""
 		if commit, err = h.commitEdges(ctx, intent, result.Edges, recommit); err != nil {
+			return reducercontract.Result{}, err
+		}
+		broadGrantSameGenRefresh := recommit || intent.AttemptCount > 1
+		if err = commitIAMBroadGrants(ctx, h.BroadGrantWriter, h.PriorGenerationCheck, intent, resourceEnvelopes, permissionEnvelopes, broadGrantSameGenRefresh); err != nil {
 			return reducercontract.Result{}, err
 		}
 		h.recordTally(ctx, result)

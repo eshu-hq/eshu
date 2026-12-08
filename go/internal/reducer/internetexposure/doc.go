@@ -2,10 +2,12 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package internetexposure derives conservative internet-exposure state for
-// EC2 instances and S3 buckets and writes it as properties onto existing
-// CloudResource graph nodes (issues #1301 and #1232).
+// EC2 instances, S3 buckets, and Phase 2 indirect public exposure paths
+// (ALB, NLB, CloudFront, API Gateway, WAFv2/Cloudflare WAF, target group,
+// ASG, and EC2 backend chains) projecting onto CloudResource graph nodes
+// (issues #1301, #1232, and #12305).
 //
-// Two domains, one family:
+// Two standalone domain handlers and one Phase 2 slice form the family:
 //
 //   - [EC2InternetExposureMaterializationHandler] (DomainEC2InternetExposure-
 //     Materialization) projects ec2_instance_posture facts joined against ENI
@@ -21,22 +23,52 @@
 //     not scan as an S3 CloudResource produces no row. Unknown or partial
 //     posture stays state=unknown with a nil boolean, never a fabricated
 //     false.
+//   - Phase 2 indirect public exposure ([ExtractIndirectExposureRows],
+//     [ExtractIndirectExposureFromMixed], [ExtractIndirectExposureWithCrossScope],
+//     [CommitIndirectExposure]) runs inside DomainAWSRelationshipMaterialization
+//     to emit (:CloudResource)-[:EXPOSED_VIA]->(:CloudResource) edges and disjoint
+//     indirect_exposure_* CloudResource properties via [IndirectExposureWriter],
+//     filtering unhealthy/draining/unused/unavailable ELB target-group targets,
+//     supplementing ASG membership from InstanceIDs attributes, and joining
+//     explicitly typed cross-scope loaders ([CrossScopeIndirectExposureInput])
+//     for committed aws-global CloudFront/WAFv2 targets (default bound 2000) and
+//     active Cloudflare WAF rulesets (default bounds 100 scopes / 2000 rulesets,
+//     30s store TTL cache; classifying protected_l7 only on active enabled
+//     rules with non-empty ManagedRulesetRefs or managed phase/kind rather than
+//     custom/rate-limit or zero-enabled rulesets, and merging posture across
+//     all CloudFront aliases and attached AWS WAFv2 ACLs; emitting
+//     waf_posture=unknown rather than no_waf when truncated, and warning when
+//     relevant resources are present without a configured loader), EC2 posture
+//     gating, and graph-commit helpers for EC2 direct exposure, S3 exposure, and
+//     Phase 2 indirect public exposure.
 //
-// Both handlers gate on the cloud_resource_uid / canonical_nodes_committed
+// Standalone handlers gate on the cloud_resource_uid / canonical_nodes_committed
 // readiness phase before loading facts, retract prior-generation properties
 // before writing, and never create CloudResource nodes: a missing uid is
-// always a no-op. A malformed fact is quarantined per-fact (input_invalid)
-// while every valid fact in the same batch still projects. Rows are
-// deduplicated by uid and sorted, so a batched write is byte-stable and
+// always a no-op. Phase 2 indirect exposure gates EC2 instance readiness only
+// when live local EC2 resource or posture facts exist in the executing scope,
+// emits not_exposed node rows only for local-scope backends so cross-slice
+// internal load balancers never clobber sibling exposure, and
+// CommitIndirectExposure runs generation-scoped write-then-retract on
+// cross-generation commits (writing current edges/nodes before sweeping
+// non-current generations) and scope-wide retract-before-write on retries,
+// reopens/replays, or same-generation recommits (sameGenRefresh=true).
+// Malformed facts are quarantined per-fact (input_invalid) while every valid
+// fact in the same batch still projects. Rows are deduplicated by uid and
+// sorted, so batched writes are deterministic across input permutations and
 // idempotent across retries and reprojections.
 //
-// The exported surface is
+// The exported surface includes
 // [EC2InternetExposureMaterializationDomainDefinition],
 // [S3InternetExposureMaterializationDomainDefinition],
 // [EC2InternetExposureMaterializationHandler],
 // [S3InternetExposureMaterializationHandler], [EC2InternetExposureNodeWriter],
-// [S3InternetExposureNodeWriter], [ExtractEC2InternetExposureRows],
-// [ExtractS3InternetExposureRows],
+// [S3InternetExposureNodeWriter], [IndirectExposureWriter],
+// [IndirectExposureInput], [CrossScopeIndirectExposureInput], [IndirectExposureResult],
+// [ExtractEC2InternetExposureRows], [ExtractS3InternetExposureRows],
+// [ExtractIndirectExposureRows], [ExtractIndirectExposureFromMixed],
+// [ExtractIndirectExposureWithCrossScope], [HasLiveEC2InstancePosture],
+// [CommitIndirectExposure],
 // [EC2InternetExposureNodesNotReadyFailureClass], and
 // [S3InternetExposureNodesNotReadyFailureClass]. This package never imports
 // internal/reducer.

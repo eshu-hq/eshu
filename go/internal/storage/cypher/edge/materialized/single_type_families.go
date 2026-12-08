@@ -11,7 +11,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ec2"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/exposure"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam"
+	iambroad "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam/broad"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/relationship"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/s3"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/group"
@@ -499,5 +501,23 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 		},
 		IdentityCypher:     edgewriter.CodeInterprocEvidenceUpsertCypher,
 		IdentityProperties: []string{"evidence_uid"},
+	},
+	"indirect_exposure": {
+		EdgeTypes:     map[string]string{"EXPOSED_VIA": "indirect public exposure edge (IndirectExposureEdgeUpsertCypher)"},
+		RetractKind:   retractKindRelAlternation,
+		RetractCypher: exposure.RetractIndirectExposureEdgesCypher,
+		RetractVariants: []string{
+			exposure.RetractScopeIndirectExposureEdgesCypher,
+		},
+		IdentityCypher: exposure.IndirectExposureEdgeUpsertCypher,
+	},
+	"iam_broad_grant": {
+		EdgeTypes:     map[string]string{"CAN_PERFORM_BROAD": "broad/wildcard IAM grant edge (WildcardScopeUpsertCypher)"},
+		RetractKind:   retractKindEvidenceNodeDetach,
+		RetractCypher: iambroad.RetractIAMBroadGrantsCypher,
+		RetractVariants: []string{
+			iambroad.RetractScopeIAMBroadGrantsCypher,
+		},
+		IdentityCypher: iambroad.WildcardScopeUpsertCypher,
 	},
 }

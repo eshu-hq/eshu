@@ -363,7 +363,7 @@ const (
 	// (eshu_dp_lock_only_gate_locked_rows_total,
 	// eshu_dp_lock_only_gate_lock_wait_seconds) use rds_posture,
 	// ec2_internet_exposure, ec2_block_device_kms_posture,
-	// s3_internet_exposure, ec2_instance_identity. It lets an operator answer
+	// s3_internet_exposure, ec2_instance_identity, indirect_exposure. It lets an operator answer
 	// "which node family is losing cross-scope contention, or generating
 	// lock-only gating volume/wait, and how often?" at 3 AM.
 	MetricDimensionOwnershipFamily = "family"

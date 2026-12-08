@@ -82,8 +82,13 @@ reducer; their authoritative definitions live alongside the node labels in
   route-handler function runs in the workload it is deployed in), and
   `(:Function)-[:INVOKES_CLOUD_ACTION]->(:CloudAction)` (code invokes a cloud
   action).
-- **IAM reachability** — `CAN_ASSUME`, `CAN_ESCALATE_TO`, and `CAN_PERFORM`
-  capture how identities reach roles, escalate privilege, and perform actions.
+- **IAM reachability** — `CAN_ASSUME`, `CAN_ESCALATE_TO`, `CAN_PERFORM`, and
+  `CAN_PERFORM_BROAD` (targeting `:IAMWildcardScope`) capture how identities
+  reach roles, escalate privilege, perform actions, and hold broad or wildcard
+  grants.
+- **Internet exposure** — `EXPOSED_VIA` connects backend `:CloudResource`
+  nodes to internet-facing entry points (load balancers, CloudFront
+  distributions, and API gateways) along indirect public exposure paths.
 - **Supply chain** — package and dependency edges connect repositories and
   images to the packages they declare and depend on.
 - **Data flow** — `REFERENCES` and `TAINT_FLOWS_TO` capture value flow used by

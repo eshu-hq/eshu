@@ -434,6 +434,8 @@ func buildReducerCrossScopeHandlers(
 		CrossScopeProducerReadiness:      completionstore.CrossScopeProducerReadinessStore{DB: database},
 		IAMCanPerformCrossScopeTargets:   iamCanPerformCrossScopeTargetsFor(database),
 		AWSRelationshipCrossScopeTargets: awsRelationshipCrossScopeTargetsFor(database),
+		GlobalExposureTargets:            globalExposureTargetsFor(database),
+		CloudflareWAF:                    cloudflareWAFFor(database),
 		WorkloadInstanceExistence:        workloadInstanceExistenceFor(graphReader),
 		ProvenanceWorkloads:              provenanceWorkloadsFor(graphReader),
 		ProvenanceInstanceWriter:         provenanceInstanceWriterFor(cypherExec, graphReader),

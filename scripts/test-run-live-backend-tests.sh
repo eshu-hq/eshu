@@ -237,12 +237,15 @@ EOF
 # the DNSRecord + IN_ZONE + ROUTES_TO + PROFILE retract proof; Neo4j-only matching canonical graph backend support)
 # (#12315: +1 neo4j ledger row for query/entity/resolve_cloud_resource_live_test.go,
 # the CloudResource prefix bounds PROFILE and UID prefix resolution proof; Neo4j-only matching canonical graph backend support)
+# (#12305: +2 neo4j ledger rows for storage/cypher/cloud/aws/exposure/indirect_writer_live_test.go
+# and storage/cypher/cloud/aws/iam/broad/wildcard_scope_writer_live_test.go,
+# the EXPOSED_VIA + CAN_PERFORM_BROAD retract proofs; Neo4j-only matching canonical graph backend support)
 mapfile -t plan < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend both)
-[[ "${#plan[@]}" == "96" ]] || fail "planned runs ${#plan[@]}, want 96 (34 nornicdb + 62 neo4j)"
+[[ "${#plan[@]}" == "98" ]] || fail "planned runs ${#plan[@]}, want 98 (34 nornicdb + 64 neo4j)"
 mapfile -t plan_nornicdb < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend nornicdb)
 [[ "${#plan_nornicdb[@]}" == "34" ]] || fail "nornicdb planned runs ${#plan_nornicdb[@]}, want 34"
 mapfile -t plan_neo4j < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend neo4j)
-[[ "${#plan_neo4j[@]}" == "62" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 62"
+[[ "${#plan_neo4j[@]}" == "64" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 64"
 printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_context_workload_count_neo4j_live_test' ||
 	fail "materialized workload-count regression missing from neo4j plan"
 assert_workload_count_neo4j_only() {

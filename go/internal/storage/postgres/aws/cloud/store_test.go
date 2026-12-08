@@ -146,7 +146,7 @@ func TestRelationshipTargetStoreLoadSiblingTargets(t *testing.T) {
 	t.Run("empty target keys is a no-op", func(t *testing.T) {
 		t.Parallel()
 		stub := &queryerStub{}
-		got, err := RelationshipTargetStore{DB: stub}.LoadSiblingTargets(context.Background(), cloudjoin.SiblingTargetRequest{
+		got, err := (&RelationshipTargetStore{DB: stub}).LoadSiblingTargets(context.Background(), cloudjoin.SiblingTargetRequest{
 			AccountID: "123456789012", Region: "us-east-1", ExcludeScopeID: "aws:123456789012:us-east-1:lambda",
 		})
 		if err != nil {
@@ -160,10 +160,10 @@ func TestRelationshipTargetStoreLoadSiblingTargets(t *testing.T) {
 	t.Run("fails closed on nil DB or invalid account/region", func(t *testing.T) {
 		t.Parallel()
 		req := cloudjoin.SiblingTargetRequest{AccountID: "123456789012", Region: "us-east-1", TargetKeys: []string{"subnet-1"}}
-		if _, err := (RelationshipTargetStore{}).LoadSiblingTargets(context.Background(), req); err == nil {
+		if _, err := (&RelationshipTargetStore{}).LoadSiblingTargets(context.Background(), req); err == nil {
 			t.Fatal("expected error when DB is nil")
 		}
-		if _, err := (RelationshipTargetStore{DB: &queryerStub{}}).LoadSiblingTargets(context.Background(), cloudjoin.SiblingTargetRequest{
+		if _, err := (&RelationshipTargetStore{DB: &queryerStub{}}).LoadSiblingTargets(context.Background(), cloudjoin.SiblingTargetRequest{
 			AccountID: "123456789012:evil", Region: "us-east-1", TargetKeys: []string{"subnet-1"},
 		}); err == nil {
 			t.Fatal("expected error when account contains colon")
@@ -181,7 +181,7 @@ func TestRelationshipTargetStoreLoadSiblingTargets(t *testing.T) {
 				fakeAWSFactRow(t, "aws:123456789012:us-east-1:kms", "gen-kms-1", "key-1", "arn:aws:kms:us-east-1:123456789012:key/k1"),
 			},
 		}
-		snapshot, err := RelationshipTargetStore{DB: stub}.LoadSiblingTargets(context.Background(), cloudjoin.SiblingTargetRequest{
+		snapshot, err := (&RelationshipTargetStore{DB: stub}).LoadSiblingTargets(context.Background(), cloudjoin.SiblingTargetRequest{
 			AccountID:      "123456789012",
 			Region:         "us-east-1",
 			ExcludeScopeID: "aws:123456789012:us-east-1:lambda",
@@ -210,7 +210,7 @@ func TestRelationshipTargetStoreLoadSiblingTargets(t *testing.T) {
 	t.Run("propagates storage errors", func(t *testing.T) {
 		t.Parallel()
 		stub := &queryerStub{scopeErr: errors.New("connection lost")}
-		if _, err := (RelationshipTargetStore{DB: stub}).LoadSiblingTargets(context.Background(), cloudjoin.SiblingTargetRequest{
+		if _, err := (&RelationshipTargetStore{DB: stub}).LoadSiblingTargets(context.Background(), cloudjoin.SiblingTargetRequest{
 			AccountID: "123456789012", Region: "us-east-1", TargetKeys: []string{"k1"},
 		}); err == nil {
 			t.Fatal("expected propagated query error")
@@ -368,7 +368,7 @@ func TestAWSCloudStoreQuerySummaries(t *testing.T) {
 				{"aws:123456789012:us-east-1:kms", "gen-kms-1", true, true, false},
 			},
 		}
-		if _, err := (RelationshipTargetStore{DB: stub}).ListSiblingScopes(
+		if _, err := (&RelationshipTargetStore{DB: stub}).ListSiblingScopes(
 			context.Background(),
 			"123456789012",
 			"us-east-1",
@@ -391,7 +391,7 @@ func TestAWSCloudStoreQuerySummaries(t *testing.T) {
 				fakeAWSFactRow(t, "aws:123456789012:us-east-1:kms", "gen-kms-1", "key-1", "arn:aws:kms:us-east-1:123456789012:key/k1"),
 			},
 		}
-		if _, err := (RelationshipTargetStore{DB: stub}).LoadSiblingTargets(context.Background(), cloudjoin.SiblingTargetRequest{
+		if _, err := (&RelationshipTargetStore{DB: stub}).LoadSiblingTargets(context.Background(), cloudjoin.SiblingTargetRequest{
 			AccountID:      "123456789012",
 			Region:         "us-east-1",
 			ExcludeScopeID: "aws:123456789012:us-east-1:lambda",

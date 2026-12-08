@@ -109,12 +109,13 @@ const (
 	// the #7095/#7097 constraint retirements, #7675, and the Neo4j-only #7245
 	// infra_search_key_ft index.
 	// On top of that stack rides #12221 (workload_instance_evidence_source),
-	// #12224 (DNSRecord uid constraint and dns_record_scope_id index), and
-	// #12315 (cloud_resource_name) additive schema updates on both dialects:
-	// none changes existing MERGE/MATCH identity, so each immediate pre-bump
-	// tip remains a compatible predecessor (see schema_predecessors.go).
-	graphSchemaNeo4jFingerprint    = "7495134d8dd7e89aac883b7098342fa81a95d83e644ea19a30f4887a88bede07"
-	graphSchemaNornicDBFingerprint = "0750fd4de57dc0f98ff1b7050681590ac16740958faff1026ba6c8db3c4c5e31"
+	// #12224 (DNSRecord uid constraint and dns_record_scope_id index), #12315
+	// (cloud_resource_name), and #12305 (IAMWildcardScope uid constraint and
+	// iam_wildcard_scope_scope_id index) additive schema updates on both
+	// dialects: none changes existing MERGE/MATCH identity, so each immediate
+	// pre-bump tip remains a compatible predecessor (see schema_predecessors.go).
+	graphSchemaNeo4jFingerprint    = "62abfa0d5e0cf901267c0a9a6d22ff7edb48547052f8457cabd9e4944d5a7f76"
+	graphSchemaNornicDBFingerprint = "ce60a5c740afcd5a1872cd9f0fdb34e5e54d70af96516724b2e19c07e2b424c1"
 
 	// graphSchemaNeo4jPreAdvisoryGroupFingerprint and its NornicDB peer are
 	// the schema fingerprints immediately before the #10411 advisory_group_id

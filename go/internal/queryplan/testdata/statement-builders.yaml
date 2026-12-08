@@ -111,6 +111,54 @@ builders:
             - template: MATCH (:CloudResource)-[rel:USES_PROFILE]->(:CloudResource) WHERE rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source DELETE rel
           source_sha256: 6b165f0f0f539d780117d7fa27a4a60bf58b9523630cef589d4a90c8fdaab41e
           exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit tests, not the corpus replay
+    - file: internal/storage/cypher/cloud/aws/exposure/indirect_writer.go
+      builders:
+        - symbol: (*IndirectExposureWriter).RetractIndirectExposureEdges
+          count: 1
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - template: MATCH (backend:CloudResource)-[rel:EXPOSED_VIA]->(entry:CloudResource) WHERE rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source AND coalesce(rel.generation_id, '') <> $generation_id DELETE rel
+          source_sha256: b68a5745cad47600d53eaf6d0690121f8bdc2c2f3b1d647ad0151b4eb7fa60bf
+          exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit tests, not the corpus replay
+        - symbol: (*IndirectExposureWriter).RetractIndirectExposureNodes
+          count: 1
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - template: MATCH (resource:CloudResource) WHERE resource.indirect_exposure_scope_id IN $scope_ids AND resource.indirect_exposure_evidence_source = $evidence_source AND coalesce(resource.indirect_exposure_generation_id, '') <> $generation_id REMOVE resource.indirectly_exposed, resource.indirect_exposure_state, resource.indirect_exposure_reason, resource.indirect_exposure_entry_point_uid, resource.indirect_exposure_hop_count, resource.indirect_exposure_via_uids, resource.indirect_exposure_waf_posture, resource.indirect_exposure_origin_bypass_risk, resource.indirect_exposure_scope_id, resource.indirect_exposure_generation_id, resource.indirect_exposure_evidence_source, resource.indirect_exposure_source_fact_id
+          source_sha256: 1087a0ad0077ea48a4c88c79c2c2000f44789b535be756f716edff36e18e3ae8
+          exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit tests, not the corpus replay
+        - symbol: (*IndirectExposureWriter).RetractScopeIndirectExposureEdges
+          count: 1
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - template: MATCH (backend:CloudResource)-[rel:EXPOSED_VIA]->(entry:CloudResource) WHERE rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source DELETE rel
+          source_sha256: 3856de81473aa4fa8b1974cbb8a2df43b9cfea0811973dbd918751e9ac8747d5
+          exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); same-gen refresh retract path is pinned by leaf unit and live Neo4j tests, not the corpus replay
+        - symbol: (*IndirectExposureWriter).RetractScopeIndirectExposureNodes
+          count: 1
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - template: MATCH (resource:CloudResource) WHERE resource.indirect_exposure_scope_id IN $scope_ids AND resource.indirect_exposure_evidence_source = $evidence_source REMOVE resource.indirectly_exposed, resource.indirect_exposure_state, resource.indirect_exposure_reason, resource.indirect_exposure_entry_point_uid, resource.indirect_exposure_hop_count, resource.indirect_exposure_via_uids, resource.indirect_exposure_waf_posture, resource.indirect_exposure_origin_bypass_risk, resource.indirect_exposure_scope_id, resource.indirect_exposure_generation_id, resource.indirect_exposure_evidence_source, resource.indirect_exposure_source_fact_id
+          source_sha256: 2a4ed492e19392b48a00d5aee07b55116a6eac2bec497b7309e9bc5e09460153
+          exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); same-gen refresh retract path is pinned by leaf unit and live Neo4j tests, not the corpus replay
+    - file: internal/storage/cypher/cloud/aws/iam/broad/wildcard_scope_writer.go
+      builders:
+        - symbol: (*WildcardScopeWriter).RetractIAMBroadGrants
+          count: 2
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - template: MATCH (:CloudResource)-[rel:CAN_PERFORM_BROAD]->(:IAMWildcardScope) WHERE rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source AND coalesce(rel.generation_id, '') <> $generation_id DELETE rel
+            - template: MATCH (n:IAMWildcardScope) WHERE n.scope_id IN $scope_ids AND n.evidence_source = $evidence_source AND coalesce(n.generation_id, '') <> $generation_id DETACH DELETE n
+          source_sha256: e7b8e3fa7156996dc5f691dd5f1e7f8310976f460691ef038791491e0b4cc8f3
+          exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit and live Neo4j tests, not the corpus replay
+        - symbol: (*WildcardScopeWriter).RetractScopeIAMBroadGrants
+          count: 2
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - template: MATCH (:CloudResource)-[rel:CAN_PERFORM_BROAD]->(:IAMWildcardScope) WHERE rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source DELETE rel
+            - template: MATCH (n:IAMWildcardScope) WHERE n.scope_id IN $scope_ids AND n.evidence_source = $evidence_source DETACH DELETE n
+          source_sha256: bd50f35ce5a7162e405ac98181235c5e7875a633d677e2904458979a0877f223
+          exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); same-gen refresh retract path is pinned by leaf unit and live Neo4j tests, not the corpus replay
     - file: internal/storage/cypher/cloud/aws/iam/can_assume_edge_writer.go
       builders:
         - symbol: (*IAMCanAssumeEdgeWriter).RetractIAMCanAssumeEdges

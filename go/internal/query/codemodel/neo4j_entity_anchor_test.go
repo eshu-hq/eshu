@@ -193,3 +193,15 @@ func TestNeo4jEntityUIDAnchorLabelsIncludeDNSRecord(t *testing.T) {
 		t.Fatalf("Neo4jEntityIDAnchor missing DNSRecord label:\n%s", got)
 	}
 }
+
+func TestNeo4jEntityUIDAnchorLabelsIncludeIAMWildcardScope(t *testing.T) {
+	t.Parallel()
+
+	if !slices.Contains(neo4jEntityUIDAnchorLabels, "IAMWildcardScope") {
+		t.Fatal("neo4jEntityUIDAnchorLabels missing IAMWildcardScope")
+	}
+	got := Neo4jEntityIDAnchor("e", "$entity_id")
+	if !strings.Contains(got, "|IAMWildcardScope|") && !strings.Contains(got, ":IAMWildcardScope|") {
+		t.Fatalf("Neo4jEntityIDAnchor missing IAMWildcardScope label:\n%s", got)
+	}
+}

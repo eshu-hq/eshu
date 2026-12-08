@@ -3,7 +3,7 @@
 # Fact family: cloudflare
 
 - Canonical fact owner: `eshu-hq/eshu`
-- Fact definitions: `go/internal/facts/cloud` (declared at go/internal/facts/cloud/cloudflare.go:104)
+- Fact definitions: `go/internal/facts/cloud` (declared at go/internal/facts/cloud/cloudflare.go:105)
 - Reducer domain: `cloudflare_resource_materialization`
 - Read surface: `none`
 
@@ -22,6 +22,6 @@
 | `cloudflare_dns_record` | `collector-cloudflare` | `none (unconsumed)` | `none` | `sdk/go/factschema/schema/cloudflare_dns_record.v1.schema.json` |
 | `cloudflare_edge_rule` | `collector-cloudflare` | `none (unconsumed)` | `none` | `sdk/go/factschema/schema/cloudflare_edge_rule.v1.schema.json` |
 | `cloudflare_logpush_job` | `collector-cloudflare` | `none (unconsumed)` | `none` | `sdk/go/factschema/schema/cloudflare_logpush_job.v1.schema.json` |
-| `cloudflare_waf_ruleset` | `collector-cloudflare` | `none (unconsumed)` | `none` | `sdk/go/factschema/schema/cloudflare_waf_ruleset.v1.schema.json` |
+| `cloudflare_waf_ruleset` | `collector-cloudflare` | `internetexposure/indirect_exposure_cloudflare_waf` | `none` | `sdk/go/factschema/schema/cloudflare_waf_ruleset.v1.schema.json` |
 | `cloudflare_zero_trust_tunnel` | `collector-cloudflare` | `none (unconsumed)` | `none` | `sdk/go/factschema/schema/cloudflare_zero_trust_tunnel.v1.schema.json` |
 | `cloudflare_zone` | `collector-cloudflare` | `none (unconsumed)` | `none` | `sdk/go/factschema/schema/cloudflare_zone.v1.schema.json` |

@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 464,
-    "covered": 450,
+    "total": 466,
+    "covered": 452,
     "uncovered": 0,
     "unresolved": 0,
     "exempt": 14,
@@ -93,8 +93,8 @@
     },
     {
       "registry": "retractable_edge_type",
-      "total": 69,
-      "covered": 69,
+      "total": 71,
+      "covered": 71,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -155,8 +155,8 @@
     },
     {
       "scenario_type": "delta_tombstone",
-      "total": 174,
-      "covered": 173,
+      "total": 176,
+      "covered": 175,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
@@ -2627,7 +2627,7 @@
       "key": "projection:cloudflare_resource_materialization",
       "scenario_type": "cost",
       "status": "exempt",
-      "detail": "Contract-only domain: the eight cloudflare_* v1.0.0 kinds are admitted facts with no reducer binding and no materialization path yet (DispositionUnconsumed, read_surface none). A cost scenario must drive the domain's real production writer; no writer exists, so there is nothing whose cost a scenario could bound. Remove when the #12303 Cloudflare reducer materialization leaf lands, with its cost-counting test."
+      "detail": "Partially bound contract-only domain: cloudflare_waf_ruleset is bound to internetexposure (Phase 2 indirect public exposure, #12305), while the seven remaining cloudflare_* v1.0.0 kinds (cloudflare_zone, cloudflare_dns_record, cloudflare_edge_rule, cloudflare_zero_trust_tunnel, cloudflare_access_app, cloudflare_logpush_job, cloudflare_collection_warning) remain unconsumed admitted facts with no reducer binding and no materialization path yet (DispositionUnconsumed, read_surface none). A cost scenario must drive the domain's real production writer; no writer exists for those seven kinds, so there is nothing whose cost a scenario could bound. Remove when the #12303 Cloudflare reducer materialization leaf lands, with its cost-counting test."
     },
     {
       "registry": "projection",
@@ -3038,6 +3038,16 @@
     },
     {
       "registry": "retractable_edge_type",
+      "key": "retractable_edge:CAN_PERFORM_BROAD",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/cloud/aws/iam/broad/wildcard_scope_writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/cloud/aws/iam/broad/wildcard_scope_writer_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
       "key": "retractable_edge:CONTAINS",
       "scenario_type": "delta_tombstone",
       "status": "covered",
@@ -3155,6 +3165,16 @@
       "ref": "go/internal/replay/offlinetier/delta_tier_reducer_rationale_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
       "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_rationale_edge_retract_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
+      "key": "retractable_edge:EXPOSED_VIA",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/cloud/aws/exposure/indirect_writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/cloud/aws/exposure/indirect_writer_live_test.go"
     },
     {
       "registry": "retractable_edge_type",

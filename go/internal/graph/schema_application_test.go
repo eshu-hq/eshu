@@ -52,12 +52,12 @@ func TestSchemaApplicationsDeclareCompatibilityDecision(t *testing.T) {
 			// The #10411 advisory_group_id constraint backs a new reducer
 			// domain and touches no existing label, so the pre-AdvisoryGroup
 			// tip is the current tip's single compatible predecessor.
-			// The #12221 workload_instance_evidence_source index, the #12224
-			// DNSRecord uid constraint + dns_record_scope_id index, and the
-			// #12315 cloud_resource_name index are additive: no existing write
-			// identity changes, so the pre-index Neo4j tip is the single
-			// compatible predecessor.
-			compatible: []string{graphSchemaNeo4jPreCloudResourceNameIndexFingerprint},
+			// The #12221 workload_instance_evidence_source index, #12224 DNSRecord,
+			// #12315 cloud_resource_name index, and #12305 IAMWildcardScope uid
+			// constraint + iam_wildcard_scope_scope_id index are additive: no
+			// existing write identity changes, so the pre-IAMWildcardScope Neo4j
+			// tip is the single compatible predecessor.
+			compatible: []string{graphSchemaNeo4jPreIAMWildcardScopeFingerprint},
 		},
 		{
 			name:        "nornicdb",
@@ -69,12 +69,12 @@ func TestSchemaApplicationsDeclareCompatibilityDecision(t *testing.T) {
 			// The #11535 uid lookup index retirement is DDL-only here too:
 			// writers MERGE on uid and never emit indexes, so the
 			// pre-#11535 tip stays the single compatible predecessor.
-			// The #12221 workload_instance_evidence_source index, the #12224
-			// DNSRecord uid constraint + dns_record_scope_id index, and the
-			// #12315 cloud_resource_name index are additive: no existing write
-			// identity changes, so the pre-index NornicDB tip is the single
-			// compatible predecessor.
-			compatible: []string{graphSchemaNornicDBPreCloudResourceNameIndexFingerprint},
+			// The #12221 workload_instance_evidence_source index, #12224 DNSRecord,
+			// #12315 cloud_resource_name index, and #12305 IAMWildcardScope uid
+			// constraint + iam_wildcard_scope_scope_id index are additive: no
+			// existing write identity changes, so the pre-IAMWildcardScope NornicDB
+			// tip is the single compatible predecessor.
+			compatible: []string{graphSchemaNornicDBPreIAMWildcardScopeFingerprint},
 		},
 	}
 

@@ -13,7 +13,6 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -21,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/truth"
@@ -107,13 +107,20 @@ type AWSRelationshipMaterializationHandler struct {
 	// sibling AWS scopes sharing the same (account_id, region). Nil keeps
 	// resolution within intent.ScopeID.
 	CrossScopeTargets cloudjoin.SiblingTargetLoader
+	// GlobalExposureTargets loads committed aws-global CloudFront and WAFv2
+	// targets for Phase 2 indirect exposure evaluation (#12305).
+	GlobalExposureTargets cloudjoin.GlobalExposureTargetLoader
+	// CloudflareWAF loads active cloudflare_waf_ruleset facts for Phase 2
+	// CloudFront edge WAF evaluation (#12305).
+	CloudflareWAF cloudjoin.CloudflareWAFLoader
 	// ReadinessWaits persists the bounded commit-first deferral state when a
 	// registered sibling scope in the same (account_id, region) has a pending
 	// generation or has not yet committed canonical CloudResource nodes.
-	ReadinessWaits   crossscope.ReadinessWaitLedger
-	ReadinessMaxWait time.Duration
-	Now              func() time.Time
-	Logger           *slog.Logger
+	ReadinessWaits         crossscope.ReadinessWaitLedger
+	ReadinessMaxWait       time.Duration
+	Now                    func() time.Time
+	Logger                 *slog.Logger
+	IndirectExposureWriter internetexposure.IndirectExposureWriter
 }
 
 // Handle executes one AWS relationship materialization intent.
@@ -172,19 +179,23 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 	}
 
 	loadStart := time.Now()
+	factKinds := []string{cloud.AWSResourceFactKind, cloud.AWSRelationshipFactKind}
+	if h.IndirectExposureWriter != nil {
+		factKinds = append(factKinds, cloud.EC2InstancePostureFactKind)
+	}
 	envelopes, err := factload.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
 		intent.GenerationID,
-		[]string{cloud.AWSResourceFactKind, cloud.AWSRelationshipFactKind},
+		factKinds,
 	)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for aws relationship materialization: %w", err)
 	}
 	loadDuration := time.Since(loadStart)
 
-	resourceEnvelopes, relationshipEnvelopes := splitAWSFactEnvelopes(envelopes)
+	resourceEnvelopes, relationshipEnvelopes := cloudjoin.SplitAWSFactEnvelopes(envelopes)
 
 	// Second readiness gate, conditional on the batch. canonicalNodesReady above
 	// covers this domain's own acceptance unit, which materializes ordinary
@@ -212,66 +223,45 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 	rows, tally, quarantined, err := extractAWSRelationshipEdgeRowsWithSiblings(
 		resourceEnvelopes, siblingResources, relationshipEnvelopes, intent.ScopeID)
 	if err != nil {
-		// A non-decode error (transient fact-load, unsupported major, or other
-		// fatal condition factdecode.PartitionDecodeFailures did NOT quarantine) fails the
-		// whole intent so the durable queue triages it correctly.
 		return reducercontract.Result{}, err
 	}
-	// Per-fact isolation: a malformed aws_resource/aws_relationship fact (a
-	// missing required identity field) is quarantined as a visible input_invalid
-	// dead-letter — counter + structured error log — while the batch's valid
-	// facts still materialize below and the readiness phase still publishes, so
-	// one bad fact never stalls the scope generation's graph.
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, DomainAWSRelationshipMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	extractDuration := time.Since(extractStart)
 
-	waitDecision, hasWait := h.evaluateAWSRelationshipWaitDecision(intent, existingWait, waitFound, tally, pendingSiblings)
-	skipRetract := false
-	var retractDuration, writeDuration time.Duration
-	canonicalWrites := 0
-	if waitDecision.Commit {
-		recommit := crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID)
-		if !recommit {
-			skipRetract, err = h.shouldSkipRetract(ctx, intent)
-			if err != nil {
-				return reducercontract.Result{}, err
-			}
-		}
-		retractDuration, writeDuration, err = h.retractAndWriteAWSRelationshipEdges(ctx, intent, rows, skipRetract)
-		if err != nil {
-			return reducercontract.Result{}, err
-		}
-		canonicalWrites = len(rows)
+	commitOut, err := h.commitAndWaitAWSRelationships(
+		ctx, intent, existingWait, waitFound, rows, tally, pendingSiblings,
+		awsRelationshipPhase2Input{
+			envelopes:             envelopes,
+			resourceEnvelopes:     resourceEnvelopes,
+			siblingResources:      siblingResources,
+			relationshipEnvelopes: relationshipEnvelopes,
+		},
+	)
+	if commitOut.deferredErr != nil {
+		return reducercontract.Result{}, commitOut.deferredErr
 	}
-	if hasWait {
-		if err := h.applyTargetWaitDecision(ctx, intent, waitDecision); err != nil {
-			return reducercontract.Result{}, err
-		}
-		if waitDecision.Defer {
-			return reducercontract.Result{}, awsRelationshipTargetNotReadyError{
-				scopeID:      intent.ScopeID,
-				generationID: intent.GenerationID,
-				pendingCount: len(pendingSiblings),
-			}
-		}
+	if err != nil {
+		return reducercontract.Result{}, err
 	}
+	extractDuration += commitOut.indirectExtractDur
+	inputInvalidCount += commitOut.indirectInputInvalid
 
 	h.recordTally(ctx, tally)
 	logAWSRelationshipMaterializationCompleted(ctx, awsRelationshipMaterializationTiming{
 		intent:             intent,
 		resourceFactCount:  len(resourceEnvelopes),
 		relationshipCount:  len(relationshipEnvelopes),
-		edgeCount:          canonicalWrites,
+		edgeCount:          commitOut.canonicalWrites,
 		resolvedTally:      tally.resolved,
 		unresolvedTally:    tally.unresolved,
 		ambiguousTally:     tally.ambiguous,
 		unresolvedSrcTally: tally.unresolvedSource,
 		crossScopeTally:    tally.crossScopeEndpoint,
-		skipRetract:        skipRetract || !waitDecision.Commit,
+		skipRetract:        commitOut.skipRetract,
 		loadDuration:       loadDuration,
 		extractDuration:    extractDuration,
-		retractDuration:    retractDuration,
-		writeDuration:      writeDuration,
+		retractDuration:    commitOut.retractDuration,
+		writeDuration:      commitOut.writeDuration,
 		totalDuration:      time.Since(totalStart),
 	})
 
@@ -281,12 +271,12 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 		Status:   ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf(
 			"materialized %d aws relationship edge(s) from %d relationship fact(s); %d target(s) unresolved; %d input_invalid fact(s) quarantined",
-			canonicalWrites,
+			commitOut.canonicalWrites,
 			len(relationshipEnvelopes),
 			tally.totalUnresolved(),
 			inputInvalidCount,
 		),
-		CanonicalWrites: canonicalWrites,
+		CanonicalWrites: commitOut.canonicalWrites,
 		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
@@ -348,8 +338,6 @@ func (h AWSRelationshipMaterializationHandler) recordTally(ctx context.Context, 
 	}
 }
 
-// totalUnresolved returns the count of relationship facts that did not
-// materialize an edge because an endpoint was unresolved.
 func (t awsRelationshipEdgeTally) totalUnresolved() int {
 	total := 0
 	for _, count := range t.unresolved {
@@ -359,15 +347,6 @@ func (t awsRelationshipEdgeTally) totalUnresolved() int {
 		total += count
 	}
 	return total
-}
-
-// splitAWSFactEnvelopes forwards to [cloudjoin.SplitAWSFactEnvelopes]. That
-// logic moved to [cloudjoin] (issue #6061) because both this root call site
-// and the [awscloud] cloud-image materialization split the same envelope
-// shape before building a CloudResourceJoinIndex from it, and a family
-// package may never import the reducer root.
-func splitAWSFactEnvelopes(envelopes []facts.Envelope) (resources, relationships []facts.Envelope) {
-	return cloudjoin.SplitAWSFactEnvelopes(envelopes)
 }
 
 // awsRelationshipNodesNotReadyError marks the readiness-gate miss as retryable
