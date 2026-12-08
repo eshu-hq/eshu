@@ -100,6 +100,22 @@ recent shipped work grouped by feature area.
   exact 195 exported names (zero new exported names or signature changes) and
   `go/apilib v0.5.0`, and leaves admin/reader grant manifests unchanged.
 
+### coreserve re-pin to 697f9b70c5c4 for v0.9.12
+
+- **coreserve re-pins the parent from `fe7412f880ed` to `697f9b70c5c4` (`v0.0.0-20261208091439-697f9b70c5c4`) for `go/coreserve/v0.9.12`**
+  ([#12303](https://github.com/eshu-hq/eshu/issues/12303), [#12316](https://github.com/eshu-hq/eshu/issues/12316), [#12372](https://github.com/eshu-hq/eshu/pull/12372)).
+  The pin brings exact 490-migration lockstep with `main` (+4 over `v0.9.11`:
+  migrations `462`–`465`, widening `dns_records_current.provider` for Cloudflare
+  and updating cross-scope completion indexes/producers, so
+  `ProbeAdminMutationSchema` on downstream consumers never returns
+  `AdminMutationSchemaUnknown` against a `697f9b70c5c4`-migrated database; a
+  database behind `697f9b70c5c4` probes `AdminMutationSchemaIncompatible`, so
+  core must migrate before or alongside booting `v0.9.12`) and enables
+  `provider="cloudflare"` on `GET /api/v0/cloud/inventory` and
+  `GET /api/v0/cloud/dns-records` (alongside `#12393`). It keeps the exact 195
+  exported names (zero new exported names or signature changes), `go/apilib v0.5.0`,
+  unchanged admin/reader grant manifests, and 0 new third-party modules.
+
 ### coreserve re-pin to fe7412f880ed for v0.9.11
 
 - **coreserve re-pins the parent from `9f4dc03f254b` to `fe7412f880ed` (`v0.0.0-20261208055543-fe7412f880ed`) for `go/coreserve/v0.9.11`**
