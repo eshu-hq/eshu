@@ -221,3 +221,27 @@ func TestRouteAndToolAnnotationsCoverDeployedInfrastructure(t *testing.T) {
 		t.Fatal("repository-overview family missing trace_repo_to_infrastructure")
 	}
 }
+
+func TestRouteAndToolAnnotationsCoverHostSecurityAndBlastRadius(t *testing.T) {
+	t.Parallel()
+
+	routeOverlay := askRouteAnnotations()
+	for _, route := range []string{
+		"GET /api/v0/security/toxic-combinations",
+		"POST /api/v0/impact/host-blast-radius",
+	} {
+		if _, ok := routeOverlay[route]; !ok {
+			t.Fatalf("askRouteAnnotations missing %s", route)
+		}
+	}
+
+	toolOverlay := annotations()
+	for _, tool := range []string{"list_toxic_exposure_combinations", "investigate_host_blast_radius"} {
+		if _, ok := toolOverlay[tool]; !ok {
+			t.Fatalf("annotations missing %s", tool)
+		}
+		if _, ok := iacDriftToolIntents()[tool]; !ok {
+			t.Fatalf("iacDriftToolIntents missing %s phrases", tool)
+		}
+	}
+}

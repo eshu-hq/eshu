@@ -597,6 +597,7 @@
           "cloud_inventory.",
           "cloud_runtime_drift.",
           "ssm_host_inventory.",
+          "security.toxic_combinations.",
           "replatforming.",
           "platform_impact.cloud_resource_list",
           "platform_impact.infra_resource_aggregate"
@@ -9406,6 +9407,81 @@
       }
     },
     {
+      "capability": "platform_impact.host_blast_radius",
+      "answering_stores": [
+        "graph"
+      ],
+      "display_name": "Platform Impact Host Blast Radius",
+      "maturity": "general_availability",
+      "derived_maturity": "general_availability",
+      "surfaces": [
+        {
+          "tool": "investigate_host_blast_radius",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 3000,
+          "max_scope_size": "bounded_host_dossier"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 3000,
+          "max_scope_size": "indexed_workspace"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host_plus_graph",
+          "max_scope_size": "none"
+        },
+        "production": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 4000,
+          "max_scope_size": "multi_repo_platform"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/impact"
+        },
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/impact/host"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "service_runtime",
+        "action": "service.runtime.read",
+        "data_classes": [
+          "repository_metadata",
+          "service_runtime"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "developer",
+          "operator",
+          "owner"
+        ],
+        "sensitive_data": false
+      }
+    },
+    {
       "capability": "platform_impact.infra_resource_aggregate",
       "answering_stores": [
         "graph",
@@ -11736,6 +11812,75 @@
         ],
         "default_roles": [
           "developer",
+          "owner"
+        ],
+        "sensitive_data": true
+      }
+    },
+    {
+      "capability": "security.toxic_combinations.list",
+      "answering_stores": [
+        "graph"
+      ],
+      "display_name": "Security Toxic Combinations List",
+      "maturity": "general_availability",
+      "derived_maturity": "general_availability",
+      "surfaces": [
+        {
+          "tool": "list_toxic_exposure_combinations",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "bounded_finding_page"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "indexed_workspace"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host_plus_graph",
+          "max_scope_size": "none"
+        },
+        "production": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 2000,
+          "max_scope_size": "multi_repo_platform"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/security"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "cloud_iac",
+        "action": "cloud.iac.read",
+        "data_classes": [
+          "cloud_iac"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "security_analyst",
           "owner"
         ],
         "sensitive_data": true

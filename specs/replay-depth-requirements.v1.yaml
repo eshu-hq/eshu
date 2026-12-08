@@ -156,6 +156,8 @@ retractable_node_types:
   - SSMHostPlatform
   # multi-cloud dns records (eshu-hq/eshu#12224)
   - DNSRecord
+  # phase 3 host toxic-combination findings (eshu-hq/eshu#12306)
+  - ToxicCombinationFinding
 
 # Retractable graph relationship types. Order is irrelevant (the lockstep test
 # compares as sets); grouping is for review only.
@@ -219,6 +221,7 @@ retractable_edge_types:
   - GRANTS_ACCESS_TO
   - HAS_ROLE
   - IN_ZONE
+  - INVOLVES_RESOURCE
   - LOGS_TO
   - READS_CLOUD_RESOURCE
   - READS_REMOTE_STATE

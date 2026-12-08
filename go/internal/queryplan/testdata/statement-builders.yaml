@@ -292,6 +292,23 @@ builders:
             - template: MATCH (:CloudResource)-[rel:CAN_REACH_LATERALLY]->(:CloudResource) WHERE rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source DELETE rel
           source_sha256: e372eb48dd9a9d33b9f8d4159d36448c8c789c059ab7d5c31be9792358937ece
           exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit tests, not the corpus replay
+    - file: internal/storage/cypher/cloud/aws/security/toxic/writer.go
+      builders:
+        - symbol: (*ToxicCombinationWriter).RetractScopeToxicCombinationFindings
+          count: 1
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - template: MATCH (f:ToxicCombinationFinding) WHERE f.scope_id IN $scope_ids AND f.evidence_source = $evidence_source DETACH DELETE f
+          source_sha256: ef2caccd8359398e00ed5addc6602f00a92c49dd26f8a49d56101a94dc627bab
+          exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); same-gen refresh retract path is pinned by leaf unit and live Neo4j tests, not the corpus replay
+        - symbol: (*ToxicCombinationWriter).RetractToxicCombinationFindings
+          count: 2
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - template: MATCH (f:ToxicCombinationFinding)-[rel:INVOLVES_RESOURCE]->(:CloudResource) WHERE f.scope_id IN $scope_ids AND rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source AND coalesce(rel.generation_id, '') <> $generation_id DELETE rel
+            - template: MATCH (f:ToxicCombinationFinding) WHERE f.scope_id IN $scope_ids AND f.evidence_source = $evidence_source AND coalesce(f.generation_id, '') <> $generation_id DETACH DELETE f
+          source_sha256: cdf196c99da31e162b5f5e96401b672bedfd57e8759388f5b9f7230eaf252f42
+          exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit and live Neo4j tests, not the corpus replay
     - file: internal/storage/cypher/cloud/aws/ssm/host_retract.go
       builders:
         - symbol: (*HostNodeWriter).RetractPlatformNodes

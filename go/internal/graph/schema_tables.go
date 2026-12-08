@@ -308,6 +308,9 @@ var uidConstraintLabels = []string{
 	"TerragruntDependency",
 	"TerragruntInput",
 	"TerragruntLocal",
+	// ToxicCombinationFinding backs the uid uniqueness constraint on Phase 3
+	// compound host risk finding nodes (#12306).
+	"ToxicCombinationFinding",
 	"TypeAlias",
 	"TypeAnnotation",
 	"Typedef",

@@ -28,6 +28,7 @@ import (
 	packageregistry "github.com/eshu-hq/eshu/go/internal/query/package/registry"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/repository"
+	querysecurity "github.com/eshu-hq/eshu/go/internal/query/security"
 	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
@@ -100,15 +101,24 @@ func wiredInfraHandler(store db.ReadStore, graph *audit.GraphRecorder) *query.In
 }
 
 func wiredImpactHandler(store db.ReadStore, graph *audit.GraphRecorder) *impact.Handler {
+	return wiredImpactHandlerProfile(store, graph, "")
+}
+
+func wiredImpactHandlerProfile(store db.ReadStore, graph *audit.GraphRecorder, profile querycontract.QueryProfile) *impact.Handler {
 	return &impact.Handler{
 		Neo4j:                  graph,
 		Content:                query.NewContentReaderWithReadStore(store),
+		Profile:                profile,
 		KubernetesPodTemplates: deployment.NewPostgresKubernetesPodTemplateStoreWithReadStore(store),
 		ECSTasks:               deployment.NewPostgresECSTaskStore(store),
 		CodeSurface:            query.NewChangeSurfaceCodeBackend(),
 		TraceContext:           query.NewDeploymentTraceContext(),
 		PathProbe:              query.NewImpactPathProbeBackend(),
 	}
+}
+
+func wiredSecurityHandler(graph *audit.GraphRecorder, profile querycontract.QueryProfile) *querysecurity.Handler {
+	return &querysecurity.Handler{Neo4j: graph, Profile: profile}
 }
 
 func wiredCompareHandler(store db.ReadStore, graph *audit.GraphRecorder) *compare.Handler {

@@ -325,3 +325,19 @@ func TestEmbeddedSnapshotResolvesWithoutNetwork(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeSSMProduct(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"python3":   "python",
+		"python3.8": "python",
+		"nodejs18":  "nodejs",
+		"golang":    "go",
+		"ubuntu":    "ubuntu",
+	}
+	for in, want := range cases {
+		if got := NormalizeSSMProduct(in); got != want {
+			t.Fatalf("NormalizeSSMProduct(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

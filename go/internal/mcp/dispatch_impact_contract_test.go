@@ -22,6 +22,7 @@ var impactRouteTools = []string{
 	"trace_resource_to_code",
 	"explain_dependency_path",
 	"trace_exposure_path",
+	"investigate_host_blast_radius",
 }
 
 func TestResolveRouteUsesExactImpactChildRequests(t *testing.T) {
@@ -113,6 +114,10 @@ func TestImpactDispatchKeepsEveryBodyKey(t *testing.T) {
 		"start":                        "arn:aws:s3:::checkout-bucket",
 		"source":                       "ingress-gateway",
 		"source_entity_id":             "entity-9",
+		"uid":                          "host-uid-1",
+		"arn":                          "arn:aws:ec2:us-east-1:111:instance/i-1",
+		"instance_id":                  "i-1",
+		"hostname":                     "edge-1",
 		"limit":                        float64(7),
 		"offset":                       float64(5),
 	}
@@ -157,6 +162,10 @@ func TestImpactDispatchKeepsEveryBodyKey(t *testing.T) {
 			"source": "ingress-gateway", "source_entity_id": "entity-9",
 			"repo_id": "repo-any", "max_depth": 3,
 		},
+		"investigate_host_blast_radius": {
+			"uid": "host-uid-1", "arn": "arn:aws:ec2:us-east-1:111:instance/i-1",
+			"instance_id": "i-1", "hostname": "edge-1", "limit": 7,
+		},
 	}
 	wantPaths := map[string]string{
 		"trace_deployment_chain":        "/api/v0/impact/trace-deployment-chain",
@@ -168,6 +177,7 @@ func TestImpactDispatchKeepsEveryBodyKey(t *testing.T) {
 		"trace_resource_to_code":        "/api/v0/impact/trace-resource-to-code",
 		"explain_dependency_path":       "/api/v0/impact/explain-dependency-path",
 		"trace_exposure_path":           "/api/v0/impact/trace-exposure-path",
+		"investigate_host_blast_radius": "/api/v0/impact/host-blast-radius",
 	}
 
 	for tool, wantBody := range wantBodies {

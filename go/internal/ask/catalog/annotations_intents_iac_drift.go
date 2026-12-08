@@ -12,6 +12,9 @@ func iacDriftToolIntents() map[string]toolIntent {
 		"list_cloud_runtime_drift_findings": canonicalIntents("cloud runtime drift", "drift between cloud and terraform", "aws gcp azure drift findings", "resources that drifted from code", "multi cloud drift list"),
 		"list_aws_runtime_drift_findings":   intents("aws runtime drift", "aws drift reducer findings", "aws drift rejected promotions", "aws account drift"),
 		"export_cloud_runtime_drift_packet": intents("export drift evidence packet", "runtime drift investigation packet", "shareable drift report", "drift packet artifact"),
+		// host-exposure-triage
+		"list_toxic_exposure_combinations": canonicalIntents("toxic exposure combinations", "ec2 internet exposed imds wildcard findings", "host security risk findings", "toxic combination attack paths"),
+		"investigate_host_blast_radius":    intents("host blast radius dossier", "ec2 host security triage", "iam escalation and lateral reachability for instance", "forensic log locations for ec2 host"),
 		// terraform config vs state drift (not in a family)
 		"list_terraform_config_state_drift_findings": intents("terraform config vs state drift", "state snapshot drift", "terraform address drift", "config state mismatch"),
 		"list_terraform_providers":                   intents("terraform providers versions", "which repos use aws provider below 5", "terraform provider lockfile skew", "applied state terraform providers"),

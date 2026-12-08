@@ -553,6 +553,11 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/security/toxic-combinations",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/semantic/code-hints",
       "readiness": "implemented"
     },
@@ -1319,6 +1324,11 @@
     {
       "category": "api_route",
       "name": "POST /api/v0/impact/explain-dependency-path",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "POST /api/v0/impact/host-blast-radius",
       "readiness": "implemented"
     },
     {
@@ -3441,6 +3451,11 @@
     },
     {
       "category": "mcp_tool",
+      "name": "investigate_host_blast_radius",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
       "name": "investigate_import_dependencies",
       "readiness": "implemented"
     },
@@ -3712,6 +3727,11 @@
     {
       "category": "mcp_tool",
       "name": "list_terraform_providers",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "list_toxic_exposure_combinations",
       "readiness": "implemented"
     },
     {

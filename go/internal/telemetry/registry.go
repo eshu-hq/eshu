@@ -203,6 +203,8 @@ var spanNames = []string{
 	SpanQueryDeploymentConfig,
 	SpanQueryContainerImageTagHistory,
 	SpanQueryRepositoryDeployedInfrastructure,
+	SpanQueryToxicCombinations,
+	SpanQueryHostBlastRadius,
 	SpanTerraformStateClaimProcess,
 	SpanTerraformStateDiscoveryResolve,
 	SpanTerraformStateSourceOpen,

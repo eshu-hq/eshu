@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
@@ -22,6 +23,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/observability/coverage"
 	"github.com/eshu-hq/eshu/go/internal/query/package/registry"
 	"github.com/eshu-hq/eshu/go/internal/query/secrets"
+	querysecurity "github.com/eshu-hq/eshu/go/internal/query/security"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/alerts"
@@ -333,4 +335,38 @@ func newFreshnessHandler(reader db.ReadStore, profile query.QueryProfile) *query
 // on it back.
 func mountCLISupportEndpoints(apiMux *http.ServeMux) {
 	(&support.Handlers{}).Mount(apiMux)
+}
+
+// newSecurityHandler builds the security posture read handler over the graph
+// query port.
+func newSecurityHandler(
+	neo4jReader query.GraphQuery,
+	profile query.QueryProfile,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) *querysecurity.Handler {
+	return &querysecurity.Handler{
+		Neo4j:       neo4jReader,
+		Profile:     profile,
+		Instruments: instruments,
+		Logger:      logger,
+	}
+}
+
+// readSunsetDate returns the date for the Sunset response header, read from
+// ESHU_API_V0_SUNSET_DATE. If set, the value is validated against RFC 1123
+// (http.TimeFormat); a parse failure falls back to the default with a warning.
+func readSunsetDate(getenv func(string) string) string {
+	const defaultDate = "Thu, 01 Jul 2027 00:00:00 GMT"
+	if v := getenv("ESHU_API_V0_SUNSET_DATE"); v != "" {
+		if _, err := time.Parse(time.RFC1123, v); err == nil {
+			return v
+		}
+		slog.Warn(
+			"ESHU_API_V0_SUNSET_DATE parse failed, using default",
+			"value", v,
+			"default", defaultDate,
+		)
+	}
+	return defaultDate
 }

@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package security
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+func TestToxicCombinationsOpenAPIFragmentIsValidAndScoped(t *testing.T) {
+	t.Parallel()
+
+	raw := "{" + strings.TrimRight(strings.TrimSpace(Routes), ",") + "}"
+	var parsed map[string]map[string]map[string]any
+	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
+		t.Fatalf("unmarshal security Routes fragment: %v", err)
+	}
+	op, ok := parsed["/api/v0/security/toxic-combinations"]["get"]
+	if !ok {
+		t.Fatal("missing GET /api/v0/security/toxic-combinations operation")
+	}
+	if op["operationId"] != "listToxicCombinations" {
+		t.Fatalf("operationId = %v, want listToxicCombinations", op["operationId"])
+	}
+	if scoped, ok := op["x-scoped-token-support"].(bool); !ok || !scoped {
+		t.Fatalf("x-scoped-token-support = %v, want true", op["x-scoped-token-support"])
+	}
+}

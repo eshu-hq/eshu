@@ -185,6 +185,25 @@ var populatedRouteCases = []struct {
 			"max_depth":        4,
 		},
 	},
+	{
+		tool: "investigate_host_blast_radius",
+		path: "/api/v0/impact/host-blast-radius",
+		args: routecontract.Arguments{
+			"uid":          "host-uid-1",
+			"arn":          "arn:aws:ec2:us-east-1:111:instance/i-1",
+			"instance_id":  "i-1",
+			"hostname":     "edge-1",
+			"limit":        float64(7),
+			"unused_decoy": "ignored",
+		},
+		wantBody: map[string]any{
+			"uid":         "host-uid-1",
+			"arn":         "arn:aws:ec2:us-east-1:111:instance/i-1",
+			"instance_id": "i-1",
+			"hostname":    "edge-1",
+			"limit":       7,
+		},
+	},
 }
 
 // defaultBodies is the exact body each selecting tool sends when the caller
@@ -226,6 +245,7 @@ var defaultBodies = map[string]map[string]any{
 	"trace_exposure_path": {
 		"source": "", "source_entity_id": "", "repo_id": "", "max_depth": 5,
 	},
+	"investigate_host_blast_radius": {},
 }
 
 func TestRouteOwnsExactlyTheImpactAnalysisFamily(t *testing.T) {

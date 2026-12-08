@@ -1,0 +1,343 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package host
+
+import (
+	"log/slog"
+
+	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+)
+
+const (
+	// Capability is the registered query capability for POST /api/v0/impact/host-blast-radius.
+	Capability = "platform_impact.host_blast_radius"
+	// Route is the closed HTTP route pattern used in spans and ownership metrics.
+	Route = "POST /api/v0/impact/host-blast-radius"
+	// RoutePath is the URL path mounted on the HTTP mux.
+	RoutePath = "/api/v0/impact/host-blast-radius"
+
+	// DefaultLimit bounds each section's list size when limit is omitted.
+	DefaultLimit = 25
+	// MaxLimit is the inclusive upper bound on per-section list size.
+	MaxLimit = 50
+	// MaxResponseBytes enforces a strict < 256 KiB serialized envelope budget.
+	MaxResponseBytes = 256 * 1024
+
+	statusObserved    = "observed"
+	statusNotObserved = "NOT_OBSERVED"
+
+	withheldLateralAndCodePeers = ownership.WithheldPathsThroughUngrantedNodes
+	withheldUnownedHostSignals  = "ungranted_lateral_and_code_ownership"
+	withheldToxicCombinations   = "toxic_combinations"
+
+	maxSelectorLen        = 512
+	candidateLimit        = 25
+	scopedCandidateLimit  = 250
+	scopedSectionFetchCap = 250
+	maxSummaryLength      = 240
+)
+
+// Dependencies provides graph-only runtime collaborators for host blast radius.
+type Dependencies struct {
+	Neo4j       querycontract.GraphQuery
+	Profile     querycontract.QueryProfile
+	Instruments *telemetry.Instruments
+	Logger      *slog.Logger
+}
+
+// Request is the strict-decoded JSON body for POST /api/v0/impact/host-blast-radius.
+type Request struct {
+	InstanceID string `json:"instance_id,omitempty"`
+	ARN        string `json:"arn,omitempty"`
+	Hostname   string `json:"hostname,omitempty"`
+	UID        string `json:"uid,omitempty"`
+	Limit      *int   `json:"limit,omitempty"`
+}
+
+// QueryEcho echoes the validated lookup selectors and resolved limit.
+type QueryEcho struct {
+	InstanceID string `json:"instance_id,omitempty"`
+	ARN        string `json:"arn,omitempty"`
+	Hostname   string `json:"hostname,omitempty"`
+	UID        string `json:"uid,omitempty"`
+	Limit      int    `json:"limit"`
+}
+
+// HostIdentity describes the resolved target CloudResource host.
+type HostIdentity struct {
+	UID                string `json:"uid"`
+	ARN                string `json:"arn,omitempty"`
+	ResourceID         string `json:"resource_id,omitempty"`
+	Name               string `json:"name,omitempty"`
+	ResourceType       string `json:"resource_type,omitempty"`
+	State              string `json:"state,omitempty"`
+	AccountID          string `json:"account_id,omitempty"`
+	Region             string `json:"region,omitempty"`
+	Environment        string `json:"environment,omitempty"`
+	InstanceProfileARN string `json:"instance_profile_arn,omitempty"`
+}
+
+// IngressEdgeSection summarizes public and indirect exposure for the host.
+type IngressEdgeSection struct {
+	Status                string       `json:"status"`
+	PublicIPAssociated    bool         `json:"public_ip_associated"`
+	IndirectlyExposed     bool         `json:"indirectly_exposed"`
+	IndirectExposureState string       `json:"indirect_exposure_state,omitempty"`
+	WAFPosture            string       `json:"waf_posture,omitempty"`
+	OriginBypassRisk      bool         `json:"origin_bypass_risk"`
+	EntryPoints           []EntryPoint `json:"entry_points"`
+}
+
+// EntryPoint represents one EXPOSED_VIA target CloudResource.
+type EntryPoint struct {
+	UID              string   `json:"uid"`
+	ARN              string   `json:"arn,omitempty"`
+	ResourceID       string   `json:"resource_id,omitempty"`
+	Name             string   `json:"name,omitempty"`
+	ResourceType     string   `json:"resource_type,omitempty"`
+	ExposureMode     string   `json:"exposure_mode,omitempty"`
+	WAFPosture       string   `json:"waf_posture,omitempty"`
+	OriginBypassRisk bool     `json:"origin_bypass_risk"`
+	ViaUIDs          []string `json:"via_uids"`
+	HopCount         int      `json:"hop_count"`
+	Port             *int     `json:"port,omitempty"`
+	Protocol         string   `json:"protocol,omitempty"`
+	ResolutionMode   string   `json:"resolution_mode,omitempty"`
+	SourceFactIDs    []string `json:"source_fact_ids"`
+}
+
+// HostPostureSection captures IMDS configuration, SSM platform/apps, EOL
+// evaluations, advisories, and pre-computed toxic combinations.
+type HostPostureSection struct {
+	Status             string            `json:"status"`
+	IMDSv2Required     *bool             `json:"imds_v2_required,omitempty"`
+	IMDSHTTPEndpoint   string            `json:"imds_http_endpoint,omitempty"`
+	IMDSPutHopLimit    *int              `json:"imds_http_put_hop_limit,omitempty"`
+	InstanceProfileARN string            `json:"instance_profile_arn,omitempty"`
+	Platform           *SSMPlatform      `json:"platform,omitempty"`
+	Applications       []SSMApplication  `json:"applications"`
+	EOLFindings        []EOLFinding      `json:"eol_findings"`
+	Advisories         []AdvisoryFinding `json:"advisories"`
+	ToxicCombinations  []ToxicFindingRef `json:"toxic_combinations"`
+}
+
+// SSMPlatform describes the host OS from SSMHostPlatform.
+type SSMPlatform struct {
+	PlatformType    string `json:"platform_type,omitempty"`
+	PlatformName    string `json:"platform_name,omitempty"`
+	PlatformVersion string `json:"platform_version,omitempty"`
+	SourceFactID    string `json:"source_fact_id,omitempty"`
+}
+
+// SSMApplication describes an installed host package from SSMHostApplication.
+type SSMApplication struct {
+	Name         string `json:"name"`
+	Version      string `json:"version,omitempty"`
+	Release      string `json:"release,omitempty"`
+	Architecture string `json:"architecture,omitempty"`
+	SourceFactID string `json:"source_fact_id,omitempty"`
+}
+
+// EOLFinding captures one deterministic end-of-life evaluation from go/internal/eol.
+type EOLFinding struct {
+	Subject           string `json:"subject"`
+	Source            string `json:"source"`
+	Product           string `json:"product,omitempty"`
+	Cycle             string `json:"cycle,omitempty"`
+	Status            string `json:"status"`
+	EOLDate           string `json:"eol_date,omitempty"`
+	SupportDate       string `json:"support_date,omitempty"`
+	MaintenanceStatus string `json:"maintenance_status,omitempty"`
+	RepoID            string `json:"repo_id,omitempty"`
+}
+
+// AdvisoryFinding captures a linked repository CVE/GHSA AdvisoryGroup.
+type AdvisoryFinding struct {
+	RepoID          string   `json:"repo_id"`
+	AdvisoryGroupID string   `json:"advisory_group_id"`
+	CVEIDs          []string `json:"cve_ids"`
+	AdvisoryIDs     []string `json:"advisory_ids"`
+	Ecosystem       string   `json:"ecosystem,omitempty"`
+	PURL            string   `json:"purl,omitempty"`
+}
+
+// ToxicFindingRef summarizes a pre-materialized ToxicCombinationFinding linked to the host.
+type ToxicFindingRef struct {
+	UID               string   `json:"uid"`
+	RuleID            string   `json:"rule_id"`
+	Title             string   `json:"title"`
+	Severity          string   `json:"severity"`
+	RiskScore         int      `json:"risk_score"`
+	FactorCount       int      `json:"factor_count"`
+	OmittedCollectors []string `json:"omitted_collectors"`
+}
+
+// IAMBlastRadiusSection summarizes IAM profile, roles, trust assumptions,
+// escalation primitives, wildcard grants, and concrete permissions.
+type IAMBlastRadiusSection struct {
+	Status               string                `json:"status"`
+	InstanceProfile      *ResourceRef          `json:"instance_profile,omitempty"`
+	Roles                []ResourceRef         `json:"roles"`
+	AssumableRoles       []ResourceRef         `json:"assumable_roles"`
+	EscalationTargets    []EscalationTarget    `json:"escalation_targets"`
+	BroadWildcardGrants  []WildcardGrant       `json:"broad_wildcard_grants"`
+	EffectivePermissions []EffectivePermission `json:"effective_permissions"`
+}
+
+// ResourceRef identifies a linked CloudResource node.
+type ResourceRef struct {
+	UID          string `json:"uid"`
+	ARN          string `json:"arn,omitempty"`
+	Name         string `json:"name,omitempty"`
+	ResourceType string `json:"resource_type,omitempty"`
+}
+
+// EscalationTarget represents one CAN_ESCALATE_TO privilege escalation edge.
+type EscalationTarget struct {
+	Target         ResourceRef `json:"target"`
+	Primitives     []string    `json:"primitives"`
+	PrimitiveCount int         `json:"primitive_count"`
+}
+
+// WildcardGrant represents one CAN_PERFORM_BROAD -> :IAMWildcardScope edge.
+type WildcardGrant struct {
+	RoleUID         string   `json:"role_uid"`
+	WildcardTier    string   `json:"wildcard_tier,omitempty"`
+	ScopeKind       string   `json:"scope_kind,omitempty"`
+	Service         string   `json:"service,omitempty"`
+	Actions         []string `json:"actions"`
+	Conditioned     bool     `json:"conditioned"`
+	ResourcePattern string   `json:"resource_pattern,omitempty"`
+}
+
+// EffectivePermission represents one CAN_PERFORM edge on a target resource.
+type EffectivePermission struct {
+	RoleUID         string      `json:"role_uid"`
+	Target          ResourceRef `json:"target"`
+	Actions         []string    `json:"actions"`
+	ActionCount     int         `json:"action_count"`
+	EvaluationScope string      `json:"evaluation_scope,omitempty"`
+	GrantSources    []string    `json:"grant_sources"`
+}
+
+// VPCLateralReachabilitySection captures lateral peer paths and internet egress rules.
+type VPCLateralReachabilitySection struct {
+	Status                  string                   `json:"status"`
+	LateralPeers            []LateralPeer            `json:"lateral_peers"`
+	UnrestrictedEgressRules []UnrestrictedEgressRule `json:"unrestricted_egress_rules"`
+}
+
+// LateralPeer represents one CAN_REACH_LATERALLY target CloudResource.
+type LateralPeer struct {
+	Peer              ResourceRef `json:"peer"`
+	Protocols         []string    `json:"protocols"`
+	PortRanges        []string    `json:"port_ranges"`
+	ReachabilityScope string      `json:"reachability_scope,omitempty"`
+	ConfidenceTier    string      `json:"confidence_tier,omitempty"`
+	TargetAuthPosture string      `json:"target_auth_posture,omitempty"`
+}
+
+// UnrestrictedEgressRule captures an ALLOWS_EGRESS rule targeting internet CIDR blocks.
+type UnrestrictedEgressRule struct {
+	ENIUID   string `json:"eni_uid"`
+	SGUID    string `json:"sg_uid"`
+	SGName   string `json:"sg_name,omitempty"`
+	RuleUID  string `json:"rule_uid"`
+	Protocol string `json:"protocol,omitempty"`
+	FromPort *int   `json:"from_port,omitempty"`
+	ToPort   *int   `json:"to_port,omitempty"`
+	CIDR     string `json:"cidr,omitempty"`
+}
+
+// CodeAndIaCOwnershipSection keeps authoritative ownership strictly separated
+// from low-confidence heuristic tag candidates.
+type CodeAndIaCOwnershipSection struct {
+	Status                 string                   `json:"status"`
+	Authoritative          AuthoritativeOwnership   `json:"authoritative"`
+	HeuristicTagCandidates []TagCorrelatedCandidate `json:"heuristic_tag_candidates"`
+}
+
+// AuthoritativeOwnership contains high-confidence graph-linked workloads,
+// Terraform state resources, and repositories.
+type AuthoritativeOwnership struct {
+	Workloads      []WorkloadOwnership       `json:"workloads"`
+	TerraformState []TerraformStateOwnership `json:"terraform_state"`
+	Repositories   []RepositoryOwnership     `json:"repositories"`
+}
+
+// WorkloadOwnership describes a WorkloadInstance -> USES -> host link.
+type WorkloadOwnership struct {
+	InstanceID   string `json:"instance_id"`
+	InstanceUID  string `json:"instance_uid,omitempty"`
+	WorkloadID   string `json:"workload_id,omitempty"`
+	WorkloadName string `json:"workload_name,omitempty"`
+	Environment  string `json:"environment,omitempty"`
+	RepoID       string `json:"repo_id,omitempty"`
+}
+
+// TerraformStateOwnership describes a TerraformStateResource -> APPLIED_AS -> host link.
+type TerraformStateOwnership struct {
+	UID          string `json:"uid"`
+	Address      string `json:"address,omitempty"`
+	ResourceType string `json:"resource_type,omitempty"`
+	ModuleUID    string `json:"module_uid,omitempty"`
+	ModuleSource string `json:"module_source,omitempty"`
+	RepoID       string `json:"repo_id,omitempty"`
+	FilePath     string `json:"file_path,omitempty"`
+}
+
+// RepositoryOwnership summarizes a repository owning the host through workloads or IaC.
+type RepositoryOwnership struct {
+	RepoID     string `json:"repo_id"`
+	Name       string `json:"name,omitempty"`
+	LinkSource string `json:"link_source"`
+}
+
+// TagCorrelatedCandidate represents a heuristic TAG_CORRELATED_WITH match.
+type TagCorrelatedCandidate struct {
+	TerraformStateUID      string   `json:"terraform_state_uid"`
+	Address                string   `json:"address,omitempty"`
+	ResourceType           string   `json:"resource_type,omitempty"`
+	ProvenanceTier         string   `json:"provenance_tier"`
+	Confidence             float64  `json:"confidence"`
+	MatchedTagKeys         []string `json:"matched_tag_keys"`
+	NormalizedTagSignature string   `json:"normalized_tag_signature,omitempty"`
+	ResolutionMode         string   `json:"resolution_mode,omitempty"`
+}
+
+// ForensicLogLocationsSection lists LOGS_TO targets for the host, its network
+// attachments, and its exposure entry points.
+type ForensicLogLocationsSection struct {
+	Status string    `json:"status"`
+	Sinks  []LogSink `json:"sinks"`
+}
+
+// LogSink describes one resolved logging destination.
+type LogSink struct {
+	SourceUID         string   `json:"source_uid,omitempty"`
+	LogSourceType     string   `json:"log_source_type,omitempty"`
+	LogSourceTypes    []string `json:"log_source_types,omitempty"`
+	TargetServiceType string   `json:"target_service_type,omitempty"`
+	TargetUID         string   `json:"target_uid"`
+	TargetARN         string   `json:"target_arn,omitempty"`
+	TargetName        string   `json:"target_name,omitempty"`
+	ResolutionMode    string   `json:"resolution_mode,omitempty"`
+}
+
+// Response is the data payload returned by POST /api/v0/impact/host-blast-radius.
+type Response struct {
+	Found                  bool                          `json:"found"`
+	Query                  QueryEcho                     `json:"query"`
+	Host                   *HostIdentity                 `json:"host,omitempty"`
+	Scoped                 bool                          `json:"scoped,omitempty"`
+	WithheldSections       []string                      `json:"withheld_sections,omitempty"`
+	IngressEdge            IngressEdgeSection            `json:"ingress_edge"`
+	HostPostureAndCVEs     HostPostureSection            `json:"host_posture_and_cves"`
+	IAMBlastRadius         IAMBlastRadiusSection         `json:"iam_blast_radius"`
+	VPCLateralReachability VPCLateralReachabilitySection `json:"vpc_lateral_reachability"`
+	CodeAndIaCOwnership    CodeAndIaCOwnershipSection    `json:"code_and_iac_ownership"`
+	ForensicLogLocations   ForensicLogLocationsSection   `json:"forensic_log_locations"`
+}

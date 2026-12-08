@@ -89,7 +89,7 @@ reorders; the drift test pins only coverage, not the mapping.
 | GraphEntityInventory | 1 | read | Native anytime | Reader ports only |
 | IaC | 11 | read | Native anytime | Reader ports only |
 | Images | 1 | read | Native anytime | Reader ports only |
-| Impact | 13 | read | Native anytime | Reader ports only |
+| Impact | 14 | read | Native anytime | Reader ports only |
 | Incident | 1 | read | Native anytime | Reader ports only |
 | Infra | 9 | read | Native next in order | Count/inventory parity follows base list route |
 | InvestigationWorkflows | 2 | read | Native next in order | Resolve route follows Playbooks family |
@@ -107,6 +107,7 @@ reorders; the drift test pins only coverage, not the mapping.
 | RuntimeDeclarations | 1 | read | Native anytime | Reader ports only |
 | SAML | 3 | read+mutation | Never satellite | Login-state/session stores; via SAMLLoginAdmission |
 | SecretsIAM | 5 | read | Native anytime | Reader ports only |
+| Security | 1 | read | Native anytime | Reader ports only |
 | SemanticEvidence | 2 | read | Native anytime | Reader ports only |
 | SemanticSearch | 1 | read | Native anytime | Reader ports only |
 | ServiceCatalog | 1 | read | Native anytime | Reader ports only |

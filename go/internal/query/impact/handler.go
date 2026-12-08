@@ -10,6 +10,7 @@ import (
 	"net/http"
 
 	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
+	"github.com/eshu-hq/eshu/go/internal/query/impact/host"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/reverse"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -200,6 +201,16 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v0/impact/trace-resource-to-code", h.traceResourceToCode)
 	mux.HandleFunc("POST /api/v0/impact/explain-dependency-path", h.explainDependencyPath)
 	mux.HandleFunc("POST /api/v0/impact/trace-exposure-path", h.traceExposurePath)
+	mux.HandleFunc("POST /api/v0/impact/host-blast-radius", h.investigateHostBlastRadius)
+}
+
+func (h *Handler) investigateHostBlastRadius(w http.ResponseWriter, r *http.Request) {
+	host.Serve(w, r, host.Dependencies{
+		Neo4j:       h.Neo4j,
+		Profile:     h.profile(),
+		Instruments: h.Instruments,
+		Logger:      h.Logger,
+	})
 }
 
 func (h *Handler) profile() querycontract.QueryProfile {

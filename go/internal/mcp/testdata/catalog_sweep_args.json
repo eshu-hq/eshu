@@ -1824,6 +1824,23 @@
           "limit": 5
         }
       }
+    ],
+    "list_toxic_exposure_combinations": [
+      {
+        "label": "default",
+        "arguments": {
+          "limit": 5
+        }
+      }
+    ],
+    "investigate_host_blast_radius": [
+      {
+        "label": "default",
+        "arguments": {
+          "instance_id": "$RESOURCE",
+          "limit": 5
+        }
+      }
     ]
   }
 }

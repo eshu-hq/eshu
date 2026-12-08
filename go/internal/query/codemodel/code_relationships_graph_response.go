@@ -440,7 +440,7 @@ var neo4jEntityUIDAnchorLabels = []string{
 	"TerraformMovedBlock", "TerraformOutput", "TerraformProvider",
 	"TerraformRemovedBlock", "TerraformResource", "TerraformStateResource",
 	"TerraformVariable", "TerragruntConfig", "TerragruntDependency",
-	"TerragruntInput", "TerragruntLocal", "Trait", "TypeAlias",
+	"TerragruntInput", "TerragruntLocal", "ToxicCombinationFinding", "Trait", "TypeAlias",
 	"TypeAnnotation", "Typedef", "Union", "Variable",
 }
 

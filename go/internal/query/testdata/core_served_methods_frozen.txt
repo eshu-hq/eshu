@@ -125,6 +125,7 @@ GET /api/v0/secrets-iam/posture-gaps
 GET /api/v0/secrets-iam/posture-summary
 GET /api/v0/secrets-iam/privilege-posture-observations
 GET /api/v0/secrets-iam/secret-access-paths
+GET /api/v0/security/toxic-combinations
 GET /api/v0/semantic/code-hints
 GET /api/v0/semantic/documentation-observations
 GET /api/v0/service-catalog/correlations
@@ -279,6 +280,7 @@ POST /api/v0/impact/deployment-config-influence
 POST /api/v0/impact/developer-change-plan
 POST /api/v0/impact/entity-map
 POST /api/v0/impact/explain-dependency-path
+POST /api/v0/impact/host-blast-radius
 POST /api/v0/impact/pre-change
 POST /api/v0/impact/resource-investigation
 POST /api/v0/impact/trace-deployment-chain

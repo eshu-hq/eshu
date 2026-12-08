@@ -20,6 +20,7 @@ import (
 	doctools "github.com/eshu-hq/eshu/go/internal/mcp/documentation"
 	ecosystemtools "github.com/eshu-hq/eshu/go/internal/mcp/ecosystem"
 	freshnesstools "github.com/eshu-hq/eshu/go/internal/mcp/freshness"
+	impacttools "github.com/eshu-hq/eshu/go/internal/mcp/impact"
 	infrainventorytools "github.com/eshu-hq/eshu/go/internal/mcp/infra/inventory"
 	investigationtools "github.com/eshu-hq/eshu/go/internal/mcp/investigation"
 	kubernetestools "github.com/eshu-hq/eshu/go/internal/mcp/kubernetes"
@@ -28,6 +29,7 @@ import (
 	relationshiptools "github.com/eshu-hq/eshu/go/internal/mcp/relationships"
 	repodeployedinfratools "github.com/eshu-hq/eshu/go/internal/mcp/repository/deployed/infra"
 	runtimedeclarationtools "github.com/eshu-hq/eshu/go/internal/mcp/runtime/declaration"
+	securitytools "github.com/eshu-hq/eshu/go/internal/mcp/security"
 	semantictools "github.com/eshu-hq/eshu/go/internal/mcp/semantic"
 	servicetools "github.com/eshu-hq/eshu/go/internal/mcp/service"
 	terraformtools "github.com/eshu-hq/eshu/go/internal/mcp/terraform"
@@ -98,6 +100,8 @@ func ReadOnlyTools() []ToolDefinition {
 	tools = append(tools, terraformtools.Tools()...)
 	tools = append(tools, deployConfigTools()...)
 	tools = append(tools, repoDeployedInfraTools()...)
+	tools = append(tools, securitytools.Tools()...)
+	tools = append(tools, impacttools.HostTools()...)
 	return tools
 }
 

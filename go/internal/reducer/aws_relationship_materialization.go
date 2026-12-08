@@ -22,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	toxiccombo "github.com/eshu-hq/eshu/go/internal/reducer/toxic/combo"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/truth"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -121,6 +122,7 @@ type AWSRelationshipMaterializationHandler struct {
 	Now                    func() time.Time
 	Logger                 *slog.Logger
 	IndirectExposureWriter internetexposure.IndirectExposureWriter
+	ToxicCombinationWriter toxiccombo.Writer
 }
 
 // Handle executes one AWS relationship materialization intent.
@@ -180,7 +182,7 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 
 	loadStart := time.Now()
 	factKinds := []string{cloud.AWSResourceFactKind, cloud.AWSRelationshipFactKind}
-	if h.IndirectExposureWriter != nil {
+	if h.IndirectExposureWriter != nil || h.ToxicCombinationWriter != nil {
 		factKinds = append(factKinds, cloud.EC2InstancePostureFactKind)
 	}
 	envelopes, err := factload.LoadFactsForKinds(

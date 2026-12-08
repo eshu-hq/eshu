@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/image"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/group"
+	awstoxic "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/toxic"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/dns"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloudflare"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
@@ -196,6 +197,8 @@ func deriveEvidenceNodeDetachTypes(t *testing.T, family string, entry materializ
 		return out
 	case "iam_broad_grant":
 		return map[string]struct{}{mergeRelTypeFromWriteCypher(t, family, entry.IdentityCypher): {}}
+	case "toxic_combination_finding":
+		return map[string]struct{}{mergeRelTypeFromWriteCypher(t, family, awstoxic.ToxicCombinationEdgeUpsertCypher): {}}
 	default:
 		t.Fatalf("family %q: no EdgeTypes derivation for an evidenceNodeDetach family; add one reading the held write const and vocabulary map, never a copied literal", family)
 		return nil

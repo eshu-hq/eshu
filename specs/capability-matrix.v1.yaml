@@ -181,6 +181,14 @@ capabilities:
       local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 1200, max_scope_size: active_repo, verification: [{go_test: ./internal/query}], notes: bounded content-index secret candidate investigation; graph read only to resolve a repository name selector}
       local_full_stack: {status: supported, max_truth_level: derived, required_runtime: full_stack, p95_latency_ms: 1800, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query}], notes: bounded content-index secret candidate investigation with deterministic ordering and truncation}
       production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 2500, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-hardcoded-secrets}], notes: bounded redacted secret candidate investigation; use citations only for exact redacted context}
+  - capability: security.toxic_combinations.list
+    tools: [list_toxic_exposure_combinations]
+    answering_stores: [graph]
+    profiles:
+      local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host_plus_graph, p95_latency_ms: null, max_scope_size: none, verification: [{go_test: ./internal/query/security}], notes: requires authoritative graph projection of pre-computed ToxicCombinationFinding nodes}
+      local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 1500, max_scope_size: bounded_finding_page, verification: [{go_test: ./internal/query/security}], notes: bounded indexed Cypher read over pre-computed ToxicCombinationFinding nodes ordered by risk_score desc, factor_count desc, uid asc with omitted-collector truth disclosures}
+      local_full_stack: {status: supported, max_truth_level: derived, required_runtime: full_stack, p95_latency_ms: 1500, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query/security}], notes: bounded indexed Cypher read over pre-computed ToxicCombinationFinding nodes ordered by risk_score desc, factor_count desc, uid asc with omitted-collector truth disclosures}
+      production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 2000, max_scope_size: multi_repo_platform, verification: [{go_test: ./internal/query/security}], notes: bounded indexed Cypher read over pre-computed ToxicCombinationFinding nodes with strict scoped_id isolation and omitted-collector truth disclosures; proven by focused Go handler and authz tests rather than adding an unbacked remote-validation ref}
   - capability: call_graph.direct_callers
     tools: [analyze_code_relationships]
     answering_stores: [graph, content_search]
@@ -803,6 +811,14 @@ capabilities:
       local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 5000, max_scope_size: active_repo, verification: [{integration_test: local-authoritative-blast-radius}], notes: code-only blast radius from graph sidecar; hybrid code+infra truth still requires full-stack}
       local_full_stack: {status: supported, max_truth_level: exact, required_runtime: full_stack, p95_latency_ms: 5000, max_scope_size: indexed_workspace, verification: [{compose_e2e: blast-radius}], notes: hybrid graph plus infra truth}
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 7000, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-impact-surface}], notes: hybrid graph plus infra truth}
+  - capability: platform_impact.host_blast_radius
+    tools: [investigate_host_blast_radius]
+    answering_stores: [graph]
+    profiles:
+      local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host_plus_graph, p95_latency_ms: null, max_scope_size: none, verification: [{go_test: ./internal/query/impact/host}], notes: requires authoritative graph projection for EC2 host blast-radius triage}
+      local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 3000, max_scope_size: bounded_host_dossier, verification: [{go_test: ./internal/query/impact/host}, {go_test: ./internal/query/impact}], notes: bounded graph-only 6-domain EC2 host triage dossier (ingress edge, posture/CVE/EOL/toxic findings, IAM blast radius, VPC lateral reachability, separated authoritative vs tag-heuristic code/IaC ownership, forensic log sinks) under strict 256 KiB budget}
+      local_full_stack: {status: supported, max_truth_level: derived, required_runtime: full_stack, p95_latency_ms: 3000, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query/impact/host}, {go_test: ./internal/query/impact}], notes: bounded graph-only 6-domain EC2 host triage dossier with omitted section truth disclosures and strict 256 KiB budget}
+      production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 4000, max_scope_size: multi_repo_platform, verification: [{go_test: ./internal/query/impact/host}, {go_test: ./internal/query/impact}], notes: bounded graph-only 6-domain EC2 host triage dossier enforcing caller scope grants on host resolution and cross-resource sections; proven by focused Go handler and authz tests rather than adding an unbacked remote-validation ref}
   - capability: incident.context.read
     tools: [get_incident_context]
     answering_stores: [fact_records_collector, fact_records_reducer, content_search, read_table:webhook_refresh_triggers, read_table:container_image_identity_supports]

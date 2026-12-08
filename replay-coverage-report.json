@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 472,
-    "covered": 459,
+    "total": 476,
+    "covered": 463,
     "uncovered": 0,
     "unresolved": 0,
     "exempt": 13,
@@ -23,8 +23,8 @@
     },
     {
       "registry": "capability_matrix",
-      "total": 164,
-      "covered": 164,
+      "total": 166,
+      "covered": 166,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -93,8 +93,8 @@
     },
     {
       "registry": "retractable_edge_type",
-      "total": 77,
-      "covered": 77,
+      "total": 78,
+      "covered": 78,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -103,8 +103,8 @@
     },
     {
       "registry": "retractable_type",
-      "total": 104,
-      "covered": 103,
+      "total": 105,
+      "covered": 104,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
@@ -125,8 +125,8 @@
   "scenario_type_summaries": [
     {
       "scenario_type": "baseline",
-      "total": 244,
-      "covered": 241,
+      "total": 246,
+      "covered": 243,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 3,
@@ -155,8 +155,8 @@
     },
     {
       "scenario_type": "delta_tombstone",
-      "total": 182,
-      "covered": 181,
+      "total": 184,
+      "covered": 183,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
@@ -1507,6 +1507,16 @@
     },
     {
       "registry": "capability_matrix",
+      "key": "capability:platform_impact.host_blast_radius",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "platform_impact.host_blast_radius",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"platform_impact.host_blast_radius\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
       "key": "capability:platform_impact.infra_resource_aggregate",
       "scenario_type": "baseline",
       "status": "covered",
@@ -1744,6 +1754,16 @@
       "ref": "security.hardcoded_secrets",
       "proof_gate": "capability-inventory",
       "detail": "capability \"security.hardcoded_secrets\" matrix profile proofs present (supported=4 refusal=0)"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:security.toxic_combinations.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "security.toxic_combinations.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"security.toxic_combinations.list\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",
@@ -3341,6 +3361,16 @@
     },
     {
       "registry": "retractable_edge_type",
+      "key": "retractable_edge:INVOLVES_RESOURCE",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/cloud/aws/security/toxic/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/cloud/aws/security/toxic/writer_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
       "key": "retractable_edge:IN_ZONE",
       "scenario_type": "delta_tombstone",
       "status": "covered",
@@ -4675,6 +4705,16 @@
       "ref": "testdata/cassettes/replaydelta/multi-generation-tombstone.json",
       "proof_gate": "replay-tier",
       "detail": "artifact present: testdata/cassettes/replaydelta/multi-generation-tombstone.json"
+    },
+    {
+      "registry": "retractable_type",
+      "key": "retractable_node:ToxicCombinationFinding",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/cloud/aws/security/toxic/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/cloud/aws/security/toxic/writer_live_test.go"
     },
     {
       "registry": "retractable_type",

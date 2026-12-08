@@ -10,6 +10,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
 	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
+	toxiccombo "github.com/eshu-hq/eshu/go/internal/reducer/toxic/combo"
 )
 
 // stubEC2InternetExposureNodeWriter is a minimal root-side fake satisfying
@@ -162,6 +163,24 @@ func (stubCloudflareWAFLoader) LoadCloudflareWAFRulesets(context.Context) (cloud
 	return cloudjoin.CloudflareWAFRulesetResult{}, nil
 }
 
+type stubToxicCombinationWriter struct{ id int }
+
+func (stubToxicCombinationWriter) ReadHostRiskSignals(context.Context, []string) ([]toxiccombo.HostRiskInput, error) {
+	return nil, nil
+}
+
+func (stubToxicCombinationWriter) WriteToxicCombinationFindings(context.Context, []map[string]any, string, string, string) error {
+	return nil
+}
+
+func (stubToxicCombinationWriter) RetractToxicCombinationFindings(context.Context, []string, string, string) error {
+	return nil
+}
+
+func (stubToxicCombinationWriter) RetractScopeToxicCombinationFindings(context.Context, []string, string) error {
+	return nil
+}
+
 func TestImplementedDefaultDomainDefinitionsWiresIndirectExposureAndIAMBroadGrantWriters(t *testing.T) {
 	t.Parallel()
 
@@ -169,10 +188,12 @@ func TestImplementedDefaultDomainDefinitionsWiresIndirectExposureAndIAMBroadGran
 	broadWriter := &stubIAMBroadGrantWriter{id: 2}
 	globalLoader := &stubGlobalExposureTargetLoader{id: 3}
 	cfLoader := &stubCloudflareWAFLoader{id: 4}
+	toxicWriter := &stubToxicCombinationWriter{id: 5}
 	defs := implementedDefaultDomainDefinitions(DefaultHandlers{
 		FactLoader:              &stubFactLoader{},
 		CloudResourceEdgeWriter: stubCloudResourceEdgeWriter{},
 		IndirectExposureWriter:  indirectWriter,
+		ToxicCombinationWriter:  toxicWriter,
 		IAMCanPerformEdgeWriter: stubIAMCanPerformWriter{},
 		IAMBroadGrantWriter:     broadWriter,
 		CrossScopeHandlers: CrossScopeHandlers{
@@ -188,6 +209,9 @@ func TestImplementedDefaultDomainDefinitionsWiresIndirectExposureAndIAMBroadGran
 	}
 	if awsRel.IndirectExposureWriter != indirectWriter {
 		t.Fatal("AWSRelationshipMaterializationHandler IndirectExposureWriter was not wired")
+	}
+	if awsRel.ToxicCombinationWriter != toxicWriter {
+		t.Fatal("AWSRelationshipMaterializationHandler ToxicCombinationWriter was not wired")
 	}
 	if awsRel.GlobalExposureTargets != globalLoader {
 		t.Fatal("AWSRelationshipMaterializationHandler GlobalExposureTargets was not wired")

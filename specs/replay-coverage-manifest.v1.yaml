@@ -334,6 +334,7 @@ coverage:
   - {surface: capability:platform_impact.entity_map, scenario: capability_claim, scenario_type: baseline, ref: platform_impact.entity_map, proof_gate: capability-inventory}
   - {surface: capability:platform_impact.environment_compare, scenario: capability_claim, scenario_type: baseline, ref: platform_impact.environment_compare, proof_gate: capability-inventory}
   - {surface: capability:platform_impact.graph_summary_packet, scenario: capability_claim, scenario_type: baseline, ref: platform_impact.graph_summary_packet, proof_gate: capability-inventory}
+  - {surface: capability:platform_impact.host_blast_radius, scenario: capability_claim, scenario_type: baseline, ref: platform_impact.host_blast_radius, proof_gate: capability-inventory}
   - {surface: capability:platform_impact.infra_resource_aggregate, scenario: capability_claim, scenario_type: baseline, ref: platform_impact.infra_resource_aggregate, proof_gate: capability-inventory}
   - {surface: capability:platform_impact.pre_change, scenario: capability_claim, scenario_type: baseline, ref: platform_impact.pre_change, proof_gate: capability-inventory}
   - {surface: capability:platform_impact.resource_investigation, scenario: capability_claim, scenario_type: baseline, ref: platform_impact.resource_investigation, proof_gate: capability-inventory}
@@ -353,6 +354,7 @@ coverage:
   - {surface: capability:secrets_iam.privilege_posture_observations.list, scenario: capability_claim, scenario_type: baseline, ref: secrets_iam.privilege_posture_observations.list, proof_gate: capability-inventory}
   - {surface: capability:secrets_iam.secret_access_paths.list, scenario: capability_claim, scenario_type: baseline, ref: secrets_iam.secret_access_paths.list, proof_gate: capability-inventory}
   - {surface: capability:security.hardcoded_secrets, scenario: capability_claim, scenario_type: baseline, ref: security.hardcoded_secrets, proof_gate: capability-inventory}
+  - {surface: capability:security.toxic_combinations.list, scenario: capability_claim, scenario_type: baseline, ref: security.toxic_combinations.list, proof_gate: capability-inventory}
   - {surface: capability:semantic_evidence.code_hints.list, scenario: capability_claim, scenario_type: baseline, ref: semantic_evidence.code_hints.list, proof_gate: capability-inventory}
   - {surface: capability:semantic_evidence.documentation_observations.list, scenario: capability_claim, scenario_type: baseline, ref: semantic_evidence.documentation_observations.list, proof_gate: capability-inventory}
   - {surface: capability:semantic_extraction.status, scenario: capability_claim, scenario_type: baseline, ref: semantic_extraction.status, proof_gate: capability-inventory}
@@ -804,6 +806,9 @@ coverage:
   # without fabricating absent origins, and same-gen / prior-gen edge retraction
   # on live Neo4j with PROFILE index-seek anchoring.
   - {surface: retractable_edge:FRONTED_BY, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloudflare/writer_live_test.go, proof_gate: live-backend-tests}
+  # Phase 3 host toxic-combination findings + INVOLVES_RESOURCE edges (#12306).
+  - {surface: retractable_node:ToxicCombinationFinding, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/aws/security/toxic/writer_live_test.go, proof_gate: live-backend-tests}
+  - {surface: retractable_edge:INVOLVES_RESOURCE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/aws/security/toxic/writer_live_test.go, proof_gate: live-backend-tests}
   - {surface: reducer_drain:reducer-projection-drain, scenario: go_test, scenario_type: crash, ref: go/internal/replay/crashreplay/scenario_test.go, proof_gate: go-test-race}
   # C-14 (#4367) projection-COST pilot slice: R-16 deterministic cost-counting
   # scenarios (go/internal/replay/costcounting) for three of the C-13-derived

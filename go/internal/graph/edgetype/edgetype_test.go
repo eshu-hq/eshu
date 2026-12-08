@@ -70,6 +70,7 @@ func TestEdgeTypeStringParity(t *testing.T) {
 		InstanceOf:                         "INSTANCE_OF",
 		Instantiates:                       "INSTANTIATES",
 		InvokesCloudAction:                 "INVOKES_CLOUD_ACTION",
+		InvolvesResource:                   "INVOLVES_RESOURCE",
 		LogsTo:                             "LOGS_TO",
 		Manages:                            "MANAGES",
 		MapsToTable:                        "MAPS_TO_TABLE",

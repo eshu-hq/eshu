@@ -24,10 +24,10 @@ import (
 // neo4jEntityContextStatementSHA256 is the SHA-256 of the unscoped Neo4j anchor
 // statement the #7212 T1 shim measured on QA and in the local cost bench,
 // refreshed for schema-driven label growth (#9303, #9558, #10411, #12224,
-// #12305) and #12315 anchor-rank promotion of CloudResource (130 labels and
-// 130 db hits): the plan shape is unchanged at one NodeUniqueIndexSeek per
-// label.
-const neo4jEntityContextStatementSHA256 = "f31fea8cdd15279aa8d69c15be3bf9f343d7bfb557a9b79c44a5961c9b4943ba"
+// #12305, #12306) and #12315 anchor-rank promotion of CloudResource (131
+// labels and 131 db hits): the plan shape is unchanged at one
+// NodeUniqueIndexSeek per label.
+const neo4jEntityContextStatementSHA256 = "562c05f53c2a756f4f879d28f926a89c9251f6c9752f32e9f0a7b8d08773f288"
 
 var (
 	wideUIDBranch  = regexp.MustCompile(`MATCH \(e:([\w|]+) \{uid: \$entity_id\}\) WHERE e\.id = \$entity_id`)

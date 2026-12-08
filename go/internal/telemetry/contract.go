@@ -805,6 +805,8 @@ const (
 	SpanQueryTerraformModules                 = "query.terraform.modules"
 	SpanQueryDeploymentConfig                 = "query.deployment_config"
 	SpanQueryRepositoryDeployedInfrastructure = "query.repository_deployed_infrastructure"
+	SpanQueryToxicCombinations                = "query.toxic_combinations"
+	SpanQueryHostBlastRadius                  = "query.host_blast_radius"
 	SpanTerraformStateClaimProcess            = "tfstate.collector.claim.process"
 	SpanTerraformStateDiscoveryResolve        = "tfstate.discovery.resolve"
 	SpanTerraformStateSourceOpen              = "tfstate.source.open"

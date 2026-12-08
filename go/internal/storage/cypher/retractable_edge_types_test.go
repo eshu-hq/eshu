@@ -78,6 +78,7 @@ func TestRetractableEdgeTypesCoverStaticRetractFamilies(t *testing.T) {
 		edgetype.ReadsCloudResource,
 		edgetype.TagCorrelatedWith,
 		edgetype.FrontedBy,
+		edgetype.InvolvesResource,
 	} {
 		if _, exists := got[string(edgeType)]; !exists {
 			t.Fatalf("RetractableEdgeTypes missing %s", edgeType)
@@ -87,8 +88,10 @@ func TestRetractableEdgeTypesCoverStaticRetractFamilies(t *testing.T) {
 
 func TestRetractableNodeEntityLabelsIncludesDNSRecord(t *testing.T) {
 	got := RetractableNodeEntityLabels()
-	if !slices.Contains(got, "DNSRecord") {
-		t.Fatal("RetractableNodeEntityLabels missing DNSRecord")
+	for _, label := range []string{"DNSRecord", "ToxicCombinationFinding"} {
+		if !slices.Contains(got, label) {
+			t.Fatalf("RetractableNodeEntityLabels missing %s", label)
+		}
 	}
 	if !sort.StringsAreSorted(got) {
 		t.Fatalf("RetractableNodeEntityLabels not sorted: %v", got)

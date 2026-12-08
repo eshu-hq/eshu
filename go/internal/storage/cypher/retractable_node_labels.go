@@ -34,6 +34,11 @@ var terraformStateRetractLabels = []string{"TerraformStateResource"}
 // the repo_id-scoped generic entity-label scan.
 var dnsRecordRetractLabels = []string{"DNSRecord"}
 
+// toxicCombinationRetractLabels are the Phase 3 toxic-combination detector's
+// dedicated-statement retract labels (#12306), retracted scoped to scope_id and
+// evidence_source via DETACH DELETE.
+var toxicCombinationRetractLabels = []string{"ToxicCombinationFinding"}
+
 // RetractableNodeEntityLabels returns the sorted, de-duplicated set of graph node
 // labels the canonical retract phase can tombstone: the per-domain entity-label
 // sets the retract phase scans, plus the structural File and Directory labels the
@@ -51,6 +56,7 @@ func RetractableNodeEntityLabels() []string {
 	labels = append(labels, fileAndDirectoryRetractLabels...)
 	labels = append(labels, terraformStateRetractLabels...)
 	labels = append(labels, dnsRecordRetractLabels...)
+	labels = append(labels, toxicCombinationRetractLabels...)
 	sort.Strings(labels)
 	return labels
 }

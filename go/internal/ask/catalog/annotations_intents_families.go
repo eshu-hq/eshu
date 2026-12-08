@@ -154,6 +154,11 @@ var toolFamilyTable = []toolFamily{
 		"aggregates AWS, GCP, and Azure drift in one query; the AWS list is its single-provider subset",
 	},
 	{
+		"host-exposure-triage",
+		[]string{"list_toxic_exposure_combinations", "investigate_host_blast_radius"},
+		"ranks pre-computed multi-factor host findings fleet-wide; host blast radius drills into six triage domains for one host",
+	},
+	{
 		"iac-management",
 		[]string{"find_unmanaged_resources", "find_unmanaged_resource_owners", "get_iac_management_status", "explain_iac_management_status"},
 		"scope-level entry point; the other three drill into owners or one resource",

@@ -75,6 +75,7 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 		DNSRecordStore:                     clouddns.NewStore(nil),
 		DNSRecordGraphWriter:               writers.dnsRecord,
 		IndirectExposureWriter:             writers.indirectExposure,
+		ToxicCombinationWriter:             toxicCombinationReducerAdapter{writer: writers.toxicCombination},
 		IAMBroadGrantWriter:                writers.iamBroadGrant,
 		CloudResourceNodeWriter:            writers.cloudResourceNode,
 		CloudflareOriginLookup:             pgcloudflare.NewOriginCandidateStore(nil),
@@ -85,6 +86,9 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 	}
 	if writers.indirectExposure == nil {
 		t.Fatal("writers.indirectExposure = nil, want non-nil IndirectExposureLockedWriter")
+	}
+	if writers.toxicCombination == nil {
+		t.Fatal("writers.toxicCombination = nil, want non-nil ToxicCombinationWriter")
 	}
 	if writers.iamBroadGrant == nil {
 		t.Fatal("writers.iamBroadGrant = nil, want non-nil WildcardScopeWriter")

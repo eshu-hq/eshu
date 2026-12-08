@@ -54,11 +54,12 @@ func TestSchemaApplicationsDeclareCompatibilityDecision(t *testing.T) {
 			// tip is the current tip's single compatible predecessor.
 			// The #12221 workload_instance_evidence_source index, #12224 DNSRecord,
 			// #12315 cloud_resource_name index, #12305 IAMWildcardScope uid
-			// constraint + iam_wildcard_scope_scope_id index, and #12222
-			// cloud_resource_owning_repo_id + DNSRecord lookup indexes are
-			// additive without changing write identity, so the pre-index Neo4j
-			// tip (#12305) is the single compatible predecessor.
-			compatible: []string{graphSchemaNeo4jPreCloudAndDNSLookupIndexesFingerprint},
+			// constraint + iam_wildcard_scope_scope_id index, #12222 cloud/DNS
+			// lookup indexes, and #12306 ToxicCombinationFinding + SSMHost
+			// instance_id indexes are additive: no existing write identity
+			// changes, so the pre-ToxicCombination Neo4j tip (#12222) is the
+			// single compatible predecessor.
+			compatible: []string{graphSchemaNeo4jPreToxicCombinationFingerprint},
 		},
 		{
 			name:        "nornicdb",
@@ -72,11 +73,12 @@ func TestSchemaApplicationsDeclareCompatibilityDecision(t *testing.T) {
 			// pre-#11535 tip stays the single compatible predecessor.
 			// The #12221 workload_instance_evidence_source index, #12224 DNSRecord,
 			// #12315 cloud_resource_name index, #12305 IAMWildcardScope uid
-			// constraint + iam_wildcard_scope_scope_id index, and #12222
-			// cloud_resource_owning_repo_id + DNSRecord lookup indexes are
-			// additive without changing write identity, so the pre-index
-			// NornicDB tip (#12305) is the single compatible predecessor.
-			compatible: []string{graphSchemaNornicDBPreCloudAndDNSLookupIndexesFingerprint},
+			// constraint + iam_wildcard_scope_scope_id index, #12222 cloud/DNS
+			// lookup indexes, and #12306 ToxicCombinationFinding + SSMHost
+			// instance_id indexes are additive: no existing write identity
+			// changes, so the pre-ToxicCombination NornicDB tip (#12222) is the
+			// single compatible predecessor.
+			compatible: []string{graphSchemaNornicDBPreToxicCombinationFingerprint},
 		},
 	}
 

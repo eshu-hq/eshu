@@ -24,6 +24,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/openapi/paths/infrastructure"
 	"github.com/eshu-hq/eshu/go/internal/query/openapi/paths/repository"
 	"github.com/eshu-hq/eshu/go/internal/query/openapi/paths/search"
+	openapisecurity "github.com/eshu-hq/eshu/go/internal/query/openapi/paths/security"
 	"github.com/eshu-hq/eshu/go/internal/query/openapi/paths/service"
 	"github.com/eshu-hq/eshu/go/internal/query/openapi/paths/status"
 	"github.com/eshu-hq/eshu/go/internal/query/openapi/paths/supply/chain"
@@ -132,6 +133,8 @@ func Spec() string {
 			impact.Contract+
 			impact.Rest+
 			impact.Exposure+
+			impact.HostBlastRadius+
+			openapisecurity.Routes+
 			evidence.Routes+
 			evidence.Documentation+
 			evidence.Bundle+
