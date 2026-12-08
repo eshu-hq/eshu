@@ -83,20 +83,21 @@ func (t *indirectTopology) resolveCloudFrontWebACLAttr(cfUID string) {
 }
 
 func (t *indirectTopology) wafPostureFor(uid string) string {
-	if p := t.resourceWAF[uid]; p != "" {
-		return p
-	}
+	posture := t.resourceWAF[uid]
 	if cf, ok := t.cfDistributions[uid]; ok {
 		for _, alias := range cf.aliases {
 			if p := t.cloudflareWAF[alias]; p != "" {
-				return p
+				posture = mergeWAFPosture(posture, p)
 			}
 		}
-		if t.cloudflareWAFTruncated || t.globalExposureTruncated {
+		if posture == "" && (t.cloudflareWAFTruncated || t.globalExposureTruncated) {
 			return WAFPostureUnknown
 		}
 	}
-	return WAFPostureNoWAF
+	if posture == "" {
+		return WAFPostureNoWAF
+	}
+	return posture
 }
 
 func mergeWAFPosture(existing, incoming string) string {
@@ -143,10 +144,14 @@ func (t *indirectTopology) indexCloudflareEnvelopes(envelopes []facts.Envelope) 
 }
 
 func cloudflareWAFRulesetHasManagedL7Rules(ruleset cloudflarev1.WAFRuleset) bool {
-	for _, ref := range ruleset.ManagedRulesetRefs {
-		if strings.TrimSpace(ref) != "" {
-			return true
-		}
+	if ruleset.EnabledRuleCount != nil && *ruleset.EnabledRuleCount <= 0 {
+		return false
+	}
+	if ruleset.EnabledRuleCount == nil && len(ruleset.RuleSummaries) > 0 && !hasEnabledRuleSummary(ruleset.RuleSummaries) {
+		return false
+	}
+	if hasNonEmptyString(ruleset.ManagedRulesetRefs) {
+		return true
 	}
 	isManaged := strings.EqualFold(strings.TrimSpace(ruleset.Phase), "http_request_firewall_managed") ||
 		strings.EqualFold(strings.TrimSpace(ruleset.Kind), "managed")
@@ -156,7 +161,20 @@ func cloudflareWAFRulesetHasManagedL7Rules(ruleset cloudflarev1.WAFRuleset) bool
 	if ruleset.EnabledRuleCount != nil && *ruleset.EnabledRuleCount > 0 {
 		return true
 	}
-	for _, summary := range ruleset.RuleSummaries {
+	return hasEnabledRuleSummary(ruleset.RuleSummaries)
+}
+
+func hasNonEmptyString(items []string) bool {
+	for _, item := range items {
+		if strings.TrimSpace(item) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func hasEnabledRuleSummary(summaries []cloudflarev1.WAFRuleSummary) bool {
+	for _, summary := range summaries {
 		if summary.Enabled {
 			return true
 		}

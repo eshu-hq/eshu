@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -18,7 +19,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // Join modes for the AWS relationship edge projection (issue #805). These are
@@ -339,7 +339,8 @@ func (h AWSRelationshipMaterializationHandler) commitAndWaitAWSRelationships(
 			ctx, h.Instruments, DomainAWSRelationshipMaterialization, intent.ScopeID, intent.GenerationID, indirectQuarantined,
 		)
 		sameGenRefresh := crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID) ||
-			intent.RequeueReason == string(telemetry.RequeueReasonCompletionWake)
+			intent.AttemptCount > 1 ||
+			strings.TrimSpace(intent.RequeueReason) != ""
 		if !sameGenRefresh {
 			if out.skipRetract, err = h.shouldSkipRetract(ctx, intent); err != nil {
 				return out, err

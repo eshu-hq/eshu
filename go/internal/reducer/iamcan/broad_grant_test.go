@@ -6,7 +6,10 @@ package iamcan
 import (
 	"context"
 	"errors"
+	"io"
+	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +17,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 type recordingIAMBroadGrantWriter struct {
@@ -413,5 +418,199 @@ func TestExtractIAMBroadGrantEmptyResourcesAndDenyNotResources(t *testing.T) {
 	}
 	if !slices.Equal(kept, []string{"arn:aws:s3:::protected/sub/*"}) {
 		t.Fatalf("Deny.NotResources kept resource patterns = %v, want ONLY [arn:aws:s3:::protected/sub/*] (public/* must be denied)", kept)
+	}
+}
+
+func TestCommitIAMBroadGrantsRetryAndReopenRunSameGenRefresh(t *testing.T) {
+	logBuf := testlogging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelInfo})
+	})
+
+	broadPerm := broadPermEnvelope("p-broad", crossScopeAccount, crossScopeRoleARN, "Allow", "inline", []string{"s3:*"}, []string{"*"})
+	roleRes := broadPrincipalResource("r-1", crossScopeAccount, crossScopeRoleARN, "aws_iam_role", "role")
+	firstGen := func(context.Context, string, string) (bool, error) { return false, nil }
+
+	cases := []struct {
+		name               string
+		attempt            int
+		requeueReason      string
+		perms              []facts.Envelope
+		wantCanRetracts    int
+		wantBroadEvents    []string
+		wantSkipRetractLog string
+		wantSameGenLog     string
+	}{
+		{
+			name:               "first attempt first gen skips retract",
+			attempt:            1,
+			requeueReason:      "",
+			perms:              []facts.Envelope{broadPerm},
+			wantCanRetracts:    0,
+			wantBroadEvents:    []string{"write"},
+			wantSkipRetractLog: "skip_retract=true",
+			wantSameGenLog:     "same_gen_refresh=false",
+		},
+		{
+			name:               "attempt 2 without requeue reason runs scope-wide retract before write",
+			attempt:            2,
+			requeueReason:      "",
+			perms:              []facts.Envelope{broadPerm},
+			wantCanRetracts:    1,
+			wantBroadEvents:    []string{"retract_scope", "write"},
+			wantSkipRetractLog: "skip_retract=false",
+			wantSameGenLog:     "same_gen_refresh=true",
+		},
+		{
+			name:               "attempt 2 retry_backoff runs scope-wide retract before write",
+			attempt:            2,
+			requeueReason:      string(telemetry.RequeueReasonRetryBackoff),
+			perms:              []facts.Envelope{broadPerm},
+			wantCanRetracts:    1,
+			wantBroadEvents:    []string{"retract_scope", "write"},
+			wantSkipRetractLog: "skip_retract=false",
+			wantSameGenLog:     "same_gen_refresh=true",
+		},
+		{
+			name:               "first-gen cross_scope_replay runs scope-wide retract before write",
+			attempt:            1,
+			requeueReason:      string(telemetry.RequeueReasonCrossScopeReplay),
+			perms:              []facts.Envelope{broadPerm},
+			wantCanRetracts:    1,
+			wantBroadEvents:    []string{"retract_scope", "write"},
+			wantSkipRetractLog: "skip_retract=false",
+			wantSameGenLog:     "same_gen_refresh=true",
+		},
+		{
+			name:               "first-gen admin_reopen runs scope-wide retract before write on empty shrink",
+			attempt:            1,
+			requeueReason:      string(telemetry.RequeueReasonAdminReopen),
+			perms:              nil,
+			wantCanRetracts:    1,
+			wantBroadEvents:    []string{"retract_scope"},
+			wantSkipRetractLog: "skip_retract=false",
+			wantSameGenLog:     "same_gen_refresh=true",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			logBuf.Reset()
+			canWriter := &recordingIAMCanPerformWriter{}
+			broadWriter := &recordingIAMBroadGrantWriter{}
+			envs := append([]facts.Envelope{crossScopeRoleFact()}, tc.perms...)
+			handler := IAMCanPerformMaterializationHandler{
+				FactLoader:           &stubFactLoader{envelopes: envs},
+				Writer:               canWriter,
+				BroadGrantWriter:     broadWriter,
+				ReadinessLookup:      allKeyspacesReady(),
+				PriorGenerationCheck: firstGen,
+			}
+			intent := iamCanPerformIntent()
+			intent.AttemptCount = tc.attempt
+			intent.RequeueReason = tc.requeueReason
+			if _, err := handler.Handle(context.Background(), intent); err != nil {
+				t.Fatalf("Handle() error = %v", err)
+			}
+			if canWriter.retractCalls != tc.wantCanRetracts {
+				t.Fatalf("CAN_PERFORM retractCalls = %d, want %d", canWriter.retractCalls, tc.wantCanRetracts)
+			}
+			if !slices.Equal(broadWriter.events, tc.wantBroadEvents) {
+				t.Fatalf("handler broadWriter events = %v, want %v", broadWriter.events, tc.wantBroadEvents)
+			}
+			logged := logBuf.String()
+			if !strings.Contains(logged, tc.wantSkipRetractLog) || !strings.Contains(logged, tc.wantSameGenLog) {
+				t.Fatalf("handler logs missing (%s, %s):\n%s", tc.wantSkipRetractLog, tc.wantSameGenLog, logged)
+			}
+
+			logBuf.Reset()
+			directWriter := &recordingIAMBroadGrantWriter{}
+			if err := commitIAMBroadGrants(
+				context.Background(),
+				directWriter,
+				firstGen,
+				intent,
+				[]facts.Envelope{roleRes},
+				tc.perms,
+				false,
+			); err != nil {
+				t.Fatalf("commitIAMBroadGrants() error = %v", err)
+			}
+			if !slices.Equal(directWriter.events, tc.wantBroadEvents) {
+				t.Fatalf("direct broadWriter events = %v, want %v", directWriter.events, tc.wantBroadEvents)
+			}
+			directLogged := logBuf.String()
+			if !strings.Contains(directLogged, tc.wantSkipRetractLog) || !strings.Contains(directLogged, tc.wantSameGenLog) {
+				t.Fatalf("direct logs missing (%s, %s):\n%s", tc.wantSkipRetractLog, tc.wantSameGenLog, directLogged)
+			}
+		})
+	}
+}
+
+func TestExtractIAMBroadGrantDenyNotResourcesAndNotActionsOverlap(t *testing.T) {
+	t.Parallel()
+
+	const (
+		acct            = "111122223333"
+		roleProdOverlap = "arn:aws:iam::111122223333:role/prod-overlap-role"
+		roleActOverlap  = "arn:aws:iam::111122223333:role/action-overlap-role"
+		roleSecretDeny  = "arn:aws:iam::111122223333:role/secret-suppressed-role"
+		roleNotActDeny  = "arn:aws:iam::111122223333:role/notact-suppressed-role"
+	)
+
+	resources := []facts.Envelope{
+		broadPrincipalResource("r-1", acct, roleProdOverlap, "aws_iam_role", "prod-overlap-role"),
+		broadPrincipalResource("r-2", acct, roleActOverlap, "aws_iam_role", "action-overlap-role"),
+		broadPrincipalResource("r-3", acct, roleSecretDeny, "aws_iam_role", "secret-suppressed-role"),
+		broadPrincipalResource("r-4", acct, roleNotActDeny, "aws_iam_role", "notact-suppressed-role"),
+	}
+	perms := []facts.Envelope{
+		// Allow prod-* with Deny.NotResources prod-public/* -> prod-public/* stays allowed -> NOT suppressed.
+		broadPermEnvelope("p-prod-allow", acct, roleProdOverlap, "Allow", "inline", []string{"s3:GetObject"}, []string{"arn:aws:s3:::prod-*"}),
+		broadPermEnvelope("p-prod-deny", acct, roleProdOverlap, "Deny", "inline", []string{"*"}, nil, func(p map[string]any) {
+			p["not_resources"] = []string{"arn:aws:s3:::prod-public/*"}
+		}),
+		// Allow s3:Get* with Deny.NotActions s3:GetObject -> s3:GetObject stays allowed -> NOT suppressed.
+		broadPermEnvelope("p-act-allow", acct, roleActOverlap, "Allow", "inline", []string{"s3:Get*"}, []string{"*"}),
+		broadPermEnvelope("p-act-deny", acct, roleActOverlap, "Deny", "inline", nil, []string{"*"}, func(p map[string]any) {
+			p["not_actions"] = []string{"s3:GetObject"}
+		}),
+		// Positive suppression: Allow secret-* with Deny.NotResources public/* -> suppressed.
+		broadPermEnvelope("p-sec-allow", acct, roleSecretDeny, "Allow", "inline", []string{"s3:*"}, []string{"arn:aws:s3:::secret-*"}),
+		broadPermEnvelope("p-sec-deny", acct, roleSecretDeny, "Deny", "inline", []string{"*"}, nil, func(p map[string]any) {
+			p["not_resources"] = []string{"arn:aws:s3:::public/*"}
+		}),
+		// Positive suppression: Allow s3:Put* on secret-* with Deny.NotActions s3:GetObject -> suppressed.
+		broadPermEnvelope("p-na-allow", acct, roleNotActDeny, "Allow", "inline", []string{"s3:Put*"}, []string{"arn:aws:s3:::secret-*"}),
+		broadPermEnvelope("p-na-deny", acct, roleNotActDeny, "Deny", "inline", nil, []string{"*"}, func(p map[string]any) {
+			p["not_actions"] = []string{"s3:GetObject"}
+		}),
+	}
+
+	rows, _, err := ExtractIAMBroadGrantRows("scope-1", resources, perms)
+	if err != nil {
+		t.Fatalf("ExtractIAMBroadGrantRows() error = %v", err)
+	}
+
+	byPrincipal := map[string][]map[string]any{}
+	for _, r := range rows {
+		uid := r["principal_uid"].(string)
+		byPrincipal[uid] = append(byPrincipal[uid], r)
+	}
+
+	prodUID := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleProdOverlap)
+	if len(byPrincipal[prodUID]) != 1 {
+		t.Fatalf("Allow prod-* + Deny.NotResources prod-public/* rows = %d, want 1 (%+v)", len(byPrincipal[prodUID]), byPrincipal[prodUID])
+	}
+	actUID := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleActOverlap)
+	if len(byPrincipal[actUID]) != 1 {
+		t.Fatalf("Allow s3:Get* + Deny.NotActions s3:GetObject rows = %d, want 1 (%+v)", len(byPrincipal[actUID]), byPrincipal[actUID])
+	}
+	secUID := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleSecretDeny)
+	if len(byPrincipal[secUID]) != 0 {
+		t.Fatalf("Allow secret-* + Deny.NotResources public/* must remain suppressed, got %+v", byPrincipal[secUID])
+	}
+	naUID := cloudjoin.CloudResourceUID(acct, "global", "aws_iam_role", roleNotActDeny)
+	if len(byPrincipal[naUID]) != 0 {
+		t.Fatalf("Allow s3:Put* + Deny.NotActions s3:GetObject must remain suppressed, got %+v", byPrincipal[naUID])
 	}
 }

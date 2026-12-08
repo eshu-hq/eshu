@@ -6,6 +6,7 @@ package iamcan
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -224,11 +225,12 @@ func (h IAMCanPerformMaterializationHandler) Handle(
 	}}
 	if decision.Commit {
 		recommit := crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID) ||
-			intent.RequeueReason == string(telemetry.RequeueReasonCompletionWake)
+			strings.TrimSpace(intent.RequeueReason) != ""
 		if commit, err = h.commitEdges(ctx, intent, result.Edges, recommit); err != nil {
 			return reducercontract.Result{}, err
 		}
-		if err = commitIAMBroadGrants(ctx, h.BroadGrantWriter, h.PriorGenerationCheck, intent, resourceEnvelopes, permissionEnvelopes, recommit); err != nil {
+		broadGrantSameGenRefresh := recommit || intent.AttemptCount > 1
+		if err = commitIAMBroadGrants(ctx, h.BroadGrantWriter, h.PriorGenerationCheck, intent, resourceEnvelopes, permissionEnvelopes, broadGrantSameGenRefresh); err != nil {
 			return reducercontract.Result{}, err
 		}
 		h.recordTally(ctx, result)

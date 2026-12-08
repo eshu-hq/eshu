@@ -29,10 +29,14 @@ indirect AWS/edge ingress paths, projecting properties and edges onto
   (`cloudfront_origin`), and API Gateway REST/HTTP routes (`apigw_lambda`,
   `apigw_vpc_link`), filters out unhealthy/draining/unused/unavailable target
   group targets, supplements ASG membership via `aws_autoscaling_group`
-  `InstanceIDs`, and joins WAFv2/Cloudflare WAF posture (requiring non-empty
-  `managed_ruleset_refs` or managed phase/kind with active rules for Cloudflare
-  `protected_l7`, keeping custom/rate-limit rulesets at `waf_no_l7_rules`)
-  while marking unprotected ALB/origin chains with `origin_bypass_risk`.
+  `InstanceIDs`, and joins WAFv2/Cloudflare WAF posture (requiring active
+  enabled rules with non-empty `managed_ruleset_refs` or managed phase/kind for
+  Cloudflare `protected_l7`, keeping custom/rate-limit/zero-enabled rulesets at
+  `waf_no_l7_rules`, and merging posture across all CloudFront aliases and
+  attached AWS WAFv2 ACLs) while marking unprotected ALB/origin chains with
+  `origin_bypass_risk`. Non-internet `not_exposed`/`unknown` node rows are
+  emitted only for local-scope backends so cross-slice internal load balancers
+  never clobber sibling exposure.
 
 This package moved out of the flat `internal/reducer` root under issue #6061.
 
@@ -46,8 +50,9 @@ and Phase 2 `CommitIndirectExposure`, tallies and skip vocabularies, the
 conservative-exposure contract (unknown-not-false, no raw IP / policy / ACL /
 object persistence, retract-before-write for standalone EC2/S3 handlers, generation-scoped
 write-then-retract for cross-generation Phase 2 `CommitIndirectExposure`, and
-scope-wide retract-before-write for same-generation refresh (`sameGenRefresh`) in
-Phase 2 `CommitIndirectExposure`, never create a node), and both `...NodesNotReadyFailureClass` storage literals.
+scope-wide retract-before-write for retries, reopens/replays, and
+same-generation refresh (`sameGenRefresh`) in Phase 2 `CommitIndirectExposure`,
+never create a node), and both `...NodesNotReadyFailureClass` storage literals.
 
 It does **not** own the `aws_resource` / `ec2_instance_posture` /
 `s3_bucket_posture` / `aws_relationship` / `aws_security_group_rule`

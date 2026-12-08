@@ -33,21 +33,26 @@
 //     explicitly typed cross-scope loaders ([CrossScopeIndirectExposureInput])
 //     for committed aws-global CloudFront/WAFv2 targets (default bound 2000) and
 //     active Cloudflare WAF rulesets (default bounds 100 scopes / 2000 rulesets,
-//     30s store TTL cache; classifying protected_l7 only on non-empty
-//     ManagedRulesetRefs or managed phase/kind with active rules rather than
-//     custom/rate-limit rulesets; emitting waf_posture=unknown rather than no_waf
-//     when truncated, and warning when relevant resources are present without a
-//     configured loader).
+//     30s store TTL cache; classifying protected_l7 only on active enabled
+//     rules with non-empty ManagedRulesetRefs or managed phase/kind rather than
+//     custom/rate-limit or zero-enabled rulesets, and merging posture across
+//     all CloudFront aliases and attached AWS WAFv2 ACLs; emitting
+//     waf_posture=unknown rather than no_waf when truncated, and warning when
+//     relevant resources are present without a configured loader), EC2 posture
+//     gating, and graph-commit helpers for EC2 direct exposure, S3 exposure, and
+//     Phase 2 indirect public exposure.
 //
 // Standalone handlers gate on the cloud_resource_uid / canonical_nodes_committed
 // readiness phase before loading facts, retract prior-generation properties
 // before writing, and never create CloudResource nodes: a missing uid is
 // always a no-op. Phase 2 indirect exposure gates EC2 instance readiness only
 // when live local EC2 resource or posture facts exist in the executing scope,
-// and CommitIndirectExposure runs generation-scoped write-then-retract on
+// emits not_exposed node rows only for local-scope backends so cross-slice
+// internal load balancers never clobber sibling exposure, and
+// CommitIndirectExposure runs generation-scoped write-then-retract on
 // cross-generation commits (writing current edges/nodes before sweeping
-// non-current generations) and scope-wide retract-before-write on same-generation
-// recommits or completion wakes (sameGenRefresh=true).
+// non-current generations) and scope-wide retract-before-write on retries,
+// reopens/replays, or same-generation recommits (sameGenRefresh=true).
 // Malformed facts are quarantined per-fact (input_invalid) while every valid
 // fact in the same batch still projects. Rows are deduplicated by uid and
 // sorted, so batched writes are deterministic across input permutations and

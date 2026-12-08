@@ -6,7 +6,10 @@ package reducer
 import (
 	"context"
 	"errors"
+	"io"
+	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,6 +23,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // recordingCloudResourceEdgeWriter captures edge writes and retracts so tests
@@ -1553,5 +1557,160 @@ func TestAWSRelationshipMaterializationSameGenRecommitShrinkRetractsBeforeWrite(
 	wantWake := []string{"retract_scope_edges", "retract_scope_nodes"}
 	if !slices.Equal(wakeWriter.events, wantWake) {
 		t.Fatalf("completion_wake empty shrink Phase 2 order = %v, want %v", wakeWriter.events, wantWake)
+	}
+}
+
+func TestAWSRelationshipMaterializationRetryAndReopenRunSameGenRefresh(t *testing.T) {
+	const (
+		acct   = "111122223333"
+		region = "us-east-1"
+		albARN = "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/retry-alb/1"
+		lisARN = "arn:aws:elasticloadbalancing:us-east-1:111122223333:listener/app/retry-alb/1/l1"
+		tgARN  = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/retry-tg/1"
+	)
+
+	alb := facts.Envelope{
+		FactID: "f-alb", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "aws_resource", SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"account_id": acct, "region": region, "resource_type": "aws_elbv2_load_balancer",
+			"resource_id": albARN, "arn": albARN,
+			"attributes": map[string]any{"scheme": "internet-facing", "type": "application"},
+		},
+	}
+	lis := facts.Envelope{
+		FactID: "f-lis", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "aws_resource", SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"account_id": acct, "region": region, "resource_type": "aws_elbv2_listener",
+			"resource_id": lisARN, "arn": lisARN,
+			"attributes": map[string]any{"port": 443, "protocol": "HTTPS"},
+		},
+	}
+	tg := facts.Envelope{
+		FactID: "f-tg", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "aws_resource", SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"account_id": acct, "region": region, "resource_type": "aws_elbv2_target_group",
+			"resource_id": tgARN, "arn": tgARN,
+		},
+	}
+	ec2Posture := facts.Envelope{
+		FactID: "f-ec2p", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "ec2_instance_posture", SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"account_id": acct, "region": region, "instance_id": "i-retry-1",
+			"arn": "arn:aws:ec2:us-east-1:111122223333:instance/i-retry-1", "resource_type": "aws_ec2_instance",
+			"public_ip_associated": false,
+		},
+	}
+	rels := []facts.Envelope{
+		awsRelationshipEnvelope(map[string]any{
+			"account_id": acct, "region": region, "relationship_type": "elbv2_load_balancer_has_listener",
+			"source_resource_id": albARN, "source_arn": albARN, "target_resource_id": lisARN, "target_arn": lisARN, "target_type": "aws_elbv2_listener",
+		}),
+		awsRelationshipEnvelope(map[string]any{
+			"account_id": acct, "region": region, "relationship_type": "elbv2_listener_routes_to_target_group",
+			"source_resource_id": lisARN, "source_arn": lisARN, "target_resource_id": tgARN, "target_arn": tgARN, "target_type": "aws_elbv2_target_group",
+		}),
+		awsRelationshipEnvelope(map[string]any{
+			"account_id": acct, "region": region, "relationship_type": "elbv2_target_group_targets_instance",
+			"source_resource_id": tgARN, "source_arn": tgARN, "target_resource_id": "i-retry-1",
+			"target_arn": "arn:aws:ec2:us-east-1:111122223333:instance/i-retry-1", "target_type": "aws_ec2_instance",
+		}),
+	}
+	allEnvs := append([]facts.Envelope{alb, lis, tg, ec2Posture}, rels...)
+
+	logBuf := testlogging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelInfo})
+	})
+
+	cases := []struct {
+		name               string
+		attempt            int
+		requeueReason      string
+		envs               []facts.Envelope
+		wantPhase1Retract  int
+		wantPhase2Events   []string
+		wantSkipRetractLog string
+		wantSameGenLog     string
+	}{
+		{
+			name:               "first attempt first generation skips retract",
+			attempt:            1,
+			requeueReason:      "",
+			envs:               allEnvs,
+			wantPhase1Retract:  0,
+			wantPhase2Events:   []string{"write_edges", "write_nodes"},
+			wantSkipRetractLog: "skip_retract=true",
+			wantSameGenLog:     "same_gen_refresh=false",
+		},
+		{
+			name:               "attempt 2 without requeue reason runs scope-wide retract before write",
+			attempt:            2,
+			requeueReason:      "",
+			envs:               allEnvs,
+			wantPhase1Retract:  1,
+			wantPhase2Events:   []string{"retract_scope_edges", "retract_scope_nodes", "write_edges", "write_nodes"},
+			wantSkipRetractLog: "skip_retract=false",
+			wantSameGenLog:     "same_gen_refresh=true",
+		},
+		{
+			name:               "attempt 2 retry_backoff runs scope-wide retract before write",
+			attempt:            2,
+			requeueReason:      string(telemetry.RequeueReasonRetryBackoff),
+			envs:               allEnvs,
+			wantPhase1Retract:  1,
+			wantPhase2Events:   []string{"retract_scope_edges", "retract_scope_nodes", "write_edges", "write_nodes"},
+			wantSkipRetractLog: "skip_retract=false",
+			wantSameGenLog:     "same_gen_refresh=true",
+		},
+		{
+			name:               "first-gen cross_scope_replay runs scope-wide retract before write",
+			attempt:            1,
+			requeueReason:      string(telemetry.RequeueReasonCrossScopeReplay),
+			envs:               allEnvs,
+			wantPhase1Retract:  1,
+			wantPhase2Events:   []string{"retract_scope_edges", "retract_scope_nodes", "write_edges", "write_nodes"},
+			wantSkipRetractLog: "skip_retract=false",
+			wantSameGenLog:     "same_gen_refresh=true",
+		},
+		{
+			name:               "first-gen admin_reopen runs scope-wide retract before write even on empty shrink",
+			attempt:            1,
+			requeueReason:      string(telemetry.RequeueReasonAdminReopen),
+			envs:               nil,
+			wantPhase1Retract:  1,
+			wantPhase2Events:   []string{"retract_scope_edges", "retract_scope_nodes"},
+			wantSkipRetractLog: "skip_retract=false",
+			wantSameGenLog:     "same_gen_refresh=true",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			logBuf.Reset()
+			edgeWriter := &recordingCloudResourceEdgeWriter{}
+			indirectWriter := &recordingIndirectExposureWriter{}
+			handler := AWSRelationshipMaterializationHandler{
+				FactLoader:             &stubFactLoader{envelopes: tc.envs},
+				EdgeWriter:             edgeWriter,
+				IndirectExposureWriter: indirectWriter,
+				ReadinessLookup:        readyLookup(true, true),
+				PriorGenerationCheck:   func(context.Context, string, string) (bool, error) { return false, nil },
+			}
+			intent := awsRelationshipIntent()
+			intent.AttemptCount = tc.attempt
+			intent.RequeueReason = tc.requeueReason
+			if _, err := handler.Handle(context.Background(), intent); err != nil {
+				t.Fatalf("Handle() error = %v", err)
+			}
+			if edgeWriter.retractCalls != tc.wantPhase1Retract {
+				t.Fatalf("Phase 1 retractCalls = %d, want %d", edgeWriter.retractCalls, tc.wantPhase1Retract)
+			}
+			if !slices.Equal(indirectWriter.events, tc.wantPhase2Events) {
+				t.Fatalf("Phase 2 events = %v, want %v", indirectWriter.events, tc.wantPhase2Events)
+			}
+			logged := logBuf.String()
+			if !strings.Contains(logged, tc.wantSkipRetractLog) || !strings.Contains(logged, tc.wantSameGenLog) {
+				t.Fatalf("logs missing (%s, %s):\n%s", tc.wantSkipRetractLog, tc.wantSameGenLog, logged)
+			}
+		})
 	}
 }

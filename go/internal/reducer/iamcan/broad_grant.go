@@ -309,7 +309,7 @@ func denyMatchesAction(deny broadDenyRule, action string) bool {
 	if len(deny.notActions) > 0 && action != "*" && action != "*:*" {
 		excluded := false
 		for _, na := range deny.notActions {
-			if iampolicy.GlobMatch(na, action) || na == action {
+			if na == action || iampolicy.GlobMatch(na, action) || iampolicy.GlobMatch(action, na) {
 				excluded = true
 				break
 			}
@@ -330,7 +330,7 @@ func denyMatchesResource(deny broadDenyRule, resourcePattern string) bool {
 	if len(deny.notResources) > 0 && resourcePattern != "*" {
 		excluded := false
 		for _, nr := range deny.notResources {
-			if nr == "*" || nr == resourcePattern || iampolicy.GlobMatch(nr, resourcePattern) {
+			if nr == "*" || nr == resourcePattern || iampolicy.GlobMatch(nr, resourcePattern) || iampolicy.GlobMatch(resourcePattern, nr) {
 				excluded = true
 				break
 			}

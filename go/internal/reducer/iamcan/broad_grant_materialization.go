@@ -12,7 +12,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -110,7 +109,7 @@ func commitIAMBroadGrants(
 	if err != nil {
 		return err
 	}
-	sameGenRefresh := recommit || intent.RequeueReason == string(telemetry.RequeueReasonCompletionWake)
+	sameGenRefresh := recommit || intent.AttemptCount > 1 || strings.TrimSpace(intent.RequeueReason) != ""
 	retract := reducercontract.RetractDecision{Reason: reducercontract.RetractReasonRecommit}
 	if !sameGenRefresh {
 		if retract, err = reducercontract.DecideFirstGenerationRetract(ctx, priorCheck, intent); err != nil {

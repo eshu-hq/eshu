@@ -35,6 +35,8 @@ const (
 type indirectResource struct {
 	uid          string
 	factID       string
+	scopeID      string
+	local        bool
 	accountID    string
 	region       string
 	resourceType string
@@ -97,6 +99,7 @@ type indirectEdgeCandidate struct {
 }
 
 type indirectTopology struct {
+	scopeID                 string
 	resourcesByUID          map[string]indirectResource
 	uidsByARN               map[string][]string
 	uidsByID                map[string][]string
@@ -220,6 +223,7 @@ func ExtractIndirectExposureRows(input IndirectExposureInput) (IndirectExposureR
 
 func buildIndirectTopology(input IndirectExposureInput) (*indirectTopology, []factdecode.QuarantinedFact, error) {
 	topo := &indirectTopology{
+		scopeID:                 input.ScopeID,
 		resourcesByUID:          make(map[string]indirectResource),
 		uidsByARN:               make(map[string][]string),
 		uidsByID:                make(map[string][]string),
@@ -255,18 +259,23 @@ func buildIndirectTopology(input IndirectExposureInput) (*indirectTopology, []fa
 		return nil, nil, err
 	}
 
-	allResources := make([]facts.Envelope, 0, len(input.ResourceEnvelopes)+len(input.SiblingResources))
-	allResources = append(allResources, input.ResourceEnvelopes...)
-	allResources = append(allResources, input.SiblingResources...)
-	for _, env := range allResources {
-		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
-			continue
+	for _, batch := range []struct {
+		envelopes []facts.Envelope
+		local     bool
+	}{
+		{input.ResourceEnvelopes, true},
+		{input.SiblingResources, false},
+	} {
+		for _, env := range batch.envelopes {
+			if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
+				continue
+			}
+			res, err := schemadecode.DecodeAWSResource(env)
+			if err != nil {
+				continue
+			}
+			topo.addResource(env.FactID, env.ScopeID, batch.local, res)
 		}
-		res, err := schemadecode.DecodeAWSResource(env)
-		if err != nil {
-			continue
-		}
-		topo.addResource(env.FactID, res)
 	}
 
 	quarantined, err := topo.indexEC2Postures(input.EC2PostureEnvelopes)
@@ -306,7 +315,7 @@ func (t *indirectTopology) indexEC2Postures(envelopes []facts.Envelope) ([]factd
 		}
 		arn := payloadcore.DerefStringTrimmed(posture.ARN)
 		if _, exists := t.resourcesByUID[uid]; !exists {
-			t.addResource(env.FactID, awsv1.Resource{
+			t.addResource(env.FactID, env.ScopeID, true, awsv1.Resource{
 				AccountID:    posture.AccountID,
 				Region:       posture.Region,
 				ResourceType: awsv1.ResourceTypeEC2Instance,
@@ -318,8 +327,19 @@ func (t *indirectTopology) indexEC2Postures(envelopes []facts.Envelope) ([]factd
 	return quarantined, nil
 }
 
-func (t *indirectTopology) addResource(factID string, res awsv1.Resource) {
+func (t *indirectTopology) isLocalResource(uid string) bool {
+	res, ok := t.resourcesByUID[uid]
+	if !ok || !res.local {
+		return false
+	}
+	return t.scopeID == "" || res.scopeID == "" || res.scopeID == t.scopeID
+}
+
+func (t *indirectTopology) addResource(factID, scopeID string, local bool, res awsv1.Resource) {
 	uid := cloudjoin.CloudResourceUID(res.AccountID, res.Region, res.ResourceType, res.ResourceID)
+	if existing, exists := t.resourcesByUID[uid]; exists && existing.local && !local {
+		return
+	}
 	arn := payloadcore.DerefStringTrimmed(res.ARN)
 	attrs := payloadcore.PayloadMap(res.Attributes, "attributes")
 	if len(attrs) == 0 {
@@ -328,6 +348,8 @@ func (t *indirectTopology) addResource(factID string, res awsv1.Resource) {
 	rec := indirectResource{
 		uid:          uid,
 		factID:       factID,
+		scopeID:      scopeID,
+		local:        local,
 		accountID:    res.AccountID,
 		region:       res.Region,
 		resourceType: res.ResourceType,

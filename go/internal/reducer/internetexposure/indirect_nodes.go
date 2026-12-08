@@ -27,6 +27,9 @@ func (t *indirectTopology) collectNonInternetBackends() (internal map[string]str
 			}
 			for _, route := range routes {
 				for _, bh := range t.tgBackends(route.tgUID) {
+					if !t.isLocalResource(bh.backendUID) {
+						continue
+					}
 					if lb.unknown {
 						if existing, ok := unknownLB[bh.backendUID]; !ok || lbUID < existing {
 							unknownLB[bh.backendUID] = lbUID
