@@ -55,6 +55,7 @@ var lockstepDocsPaths = []string{
 	"go/cmd/eshu/cli_extraction_inventory.md",
 	"go/cmd/eshu/testdata/8874-eshu-cli-contract.md",
 	"go/cmd/ifa/README.md",
+	"go/coreserve/README.md",
 	"go/internal/ask/catalog/README.md",
 	"go/internal/cli/demo/README.md",
 	"go/internal/cli/hookpreflight/README.md",
