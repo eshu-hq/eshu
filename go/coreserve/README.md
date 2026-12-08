@@ -84,50 +84,9 @@ The v0.7.0 surface (the code-flow pdg-summary, reaching-def, and taint-path moun
 
 The v0.8.0 through v0.8.2 surface (the full code-read mounts, `CodeGraph` handle, content-reader grants, and re-pins through `96d23482bb2d`) is in [release-v0.8.0.md](release-v0.8.0.md).
 
-## v0.9.0 (tagged)
+## v0.9.0 – v0.9.1 (tagged)
 
-The v0.9.0 surface (the service-report compose mount, ask wiring, investigation packet render, and Prometheus metrics source, and the re-pin to `2a7f38a1b7d7`) is in [release-v0.9.0.md](release-v0.9.0.md).
-
-## v0.9.1 (tagged)
-
-`go/coreserve/v0.9.1` is the annotated tag on merge commit `acee2affaf`
-(eshu-hq/eshu#12191). v0.9.1 adds no names (189 here, same as `v0.9.0`)
-and changes no `v0.9.0` name or signature: parent re-pin only, carrying
-the runtime behavior changes below. The parent pin moves from main commit
-`2a7f38a1b7d7` to main commit `4670f146b535`
-(`v0.0.0-20261205232949-4670f146b535`). `go/apilib` stays `v0.5.0`;
-committed `go.mod`/`go.sum` carry no `replace` directives.
-
-- Probe follows the pin: the new pin embeds 449 migration ledger rows
-  (447 at `v0.9.0`, plus adds-only migrations 425,
-  `425_container_image_identity_scope_state_last_set_idx.sql`, and 426,
-  `426_advisory_catalog_rollup_fact_kind_capture.sql`, with no
-  modifications). Admin mutation and reader grant manifests are unchanged.
-  A database behind `4670f146b535` probes incompatible for every
-  operation, and one bootstrapped by a newer core probes unknown.
-- Content search wiring (`#12171`, `#12043`, `#12069`): `NewCoreServeMux`
-  parses `ESHU_CONTENT_SEARCH_BUDGET_MS` via `CoreServeDeps.Getenv`
-  (defaulting when unset or when `Getenv` is nil, and failing closed with
-  an error on invalid values), threads `CoreServeDeps.Logger` into
-  unscoped search and `scoped_search_context_deadline` warning logs, and
-  redacts snippet re-read errors on spans into a closed `error_class`
-  plus validated SQLSTATE.
-- IaC dead-code bounds & budget (`#12175`, `#12182`, `#12052`–`#12054`,
-  `#12145`): `POST /api/v0/iac/dead` batches fallback content reads,
-  honors request context cancellation in reachability analysis, and fails
-  closed with HTTP 422 when fallback content exceeds 10,000 files per
-  repository instead of silently truncating.
-- Regional AWS scopes (`#12180`, `#12045`): IaC management access,
-  replatforming selectors, and runtime drift reads accept 3-part
-  `aws:<account>:<region>` scopes alongside existing 4-part scopes.
-- Background/storage fixes carried by the pin (`#12169`, `#12172`,
-  `#12183`, `#12186`, `#12189`): bounded `cmd/core-api` primary Postgres
-  pool via `runtime.OpenBoundedPostgres` (external consumers already wrap
-  their own pools via `NewBoundedConnector`), container-image support
-  dedup/GC, advisory rollup fact-kind dirty capture, repository freshness
-  JIT avoidance, and generation retention predrain fencing.
-- Module closure holds at 1145 packages (`GOWORK=off go list -deps .`, or
-  1147 with `go list -deps ./...`), with 0 new third-party modules.
+The v0.9.0 and v0.9.1 surface (the service-report compose mount, ask wiring, investigation packet render, Prometheus metrics source, and the re-pins through `4670f146b535`) is in [release-v0.9.0.md](release-v0.9.0.md).
 
 ## v0.9.2 (tagged)
 
@@ -356,12 +315,13 @@ manifests, and 0 new third-party modules:
   `v0.5.0` (#12272, #12278) with no further `go/apilib` change in this pin
   range, so the require stays at the newest published tag.
 
-## v0.9.9 (tag pending)
+## v0.9.9 (tagged)
 
-Parent re-pin from `887822079957` to main commit `b0ace498de8c`
-(`v0.0.0-20261207193737-b0ace498de8c`), keeping the exact 195 exported names
-(zero new exported names or signature changes), `go/apilib v0.5.0`, unchanged
-admin/reader grant manifests, and 0 new third-party modules:
+`go/coreserve/v0.9.9` is the annotated tag on merge commit `9f4dc03f25`
+(eshu-hq/eshu#12353). Parent re-pin from `887822079957` to main commit
+`b0ace498de8c` (`v0.0.0-20261207193737-b0ace498de8c`), keeping the exact 195
+exported names (zero new exported names or signature changes), `go/apilib v0.5.0`,
+unchanged admin/reader grant manifests, and 0 new third-party modules:
 
 - **Dynamic winners SQL & composite index (#12313, #12338):** switches
   `RouteWinners` to dynamic active-predicate SQL backed by composite winners
@@ -382,6 +342,44 @@ admin/reader grant manifests, and 0 new third-party modules:
   carries untagged apilib changes since `v0.5.0`, including #12272, #12278,
   and #12328).
 
+## v0.9.10 (tag pending)
+
+Parent re-pin from `b0ace498de8c` to main commit `9f4dc03f254b`
+(`v0.0.0-20261207234405-9f4dc03f254b`), keeping the exact 195 exported names
+(zero new exported names or signature changes), `go/apilib v0.5.0`, unchanged
+admin/reader grant manifests, and 0 new third-party modules:
+
+- **Index-ordered `CloudResource` prefix seeks & UID lookup (#12363, #12315,
+  #12334):** replaces `ORDER BY CASE` in `BuildCloudResourceSeekQuery` with
+  index-backed `ORDER BY n.<property> ASC LIMIT $limit` (zero `Sort`/`Top`)
+  and adds `n.uid STARTS WITH` prefix lookup via `cloud_resource_uid_unique`.
+- **Terraform provider & module catalog declarations (#12225, #12342):**
+  embeds migration `452` (`452_terraform_catalog_declarations.sql`), serving
+  `GET /api/v0/terraform/providers` and `GET /api/v0/terraform/modules` plus
+  `list_terraform_providers` and `list_terraform_modules` MCP tools.
+- **Supply-chain impact & query additions (#12350, #12347, #12348, #12346):**
+  adds KEV and reachability rank filters to impact list/count/flat-inventory
+  reads (#12350, #12259; grouped inventory fails closed with 400), joins AWS
+  image-reference deployment evidence into `GroupedInventoryByEnvironment`
+  (#12347, #12341), bridges NVD CPE products to Maven/SSM evidence with a
+  framework Java EOL catalog (#12348), and scopes security-alert supports
+  drain to alert repositories (#12346).
+- **Parser, registry, and schema additions (#12345, #12336, #12349):**
+  extracts runtime binary versions and Vault/SSM refs from Ansible and Packer
+  (#12345, #12309), registers `CollectorCloudflare`, `cloudflare/v1` facts,
+  and the `FRONTED_BY` edge (#12336, #12301), and aligns delta-union
+  fact-rows cap refusal wording (#12349).
+- **Migration ledger (`476 -> 477` rows, +1):** embeds migration `452`
+  (`452_terraform_catalog_declarations.sql`) in exact lockstep with `main`
+  (`9f4dc03f254b`) so `ProbeAdminMutationSchema` never returns
+  `AdminMutationSchemaUnknown` against a `9f4dc03f254b`-migrated database. A
+  database behind `9f4dc03f254b` probes `AdminMutationSchemaIncompatible`, so
+  core's database must migrate to `9f4dc03f254b` before or alongside booting
+  `v0.9.10`.
+- **`go/apilib` stays `v0.5.0`:** newest published tag is still `v0.5.0` (main
+  carries untagged apilib changes since `v0.5.0`: #12272, #12278, #12328, and
+  #12349).
+
 ## Versioning
 
 The parent pin follows the migration ledger of the database the consumer
@@ -394,21 +392,21 @@ applied would fail the consumer's boot probe.
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
-1. This module's parent require pins main commit `b0ace498de8c`
-   (`v0.0.0-20261207193737-b0ace498de8c`), supplying all exported mounts,
+1. This module's parent require pins main commit `9f4dc03f254b`
+   (`v0.0.0-20261207234405-9f4dc03f254b`), supplying all exported mounts,
    builders, readers, `ScopedTokenDeps.HTTPClient`, degraded nil-keyring
    startup (#12273), strict JSON decoding (#12278), multi-cloud DNS record
    serving (#12224), enriched cloud/IaC resource listing (#12269),
-   advisory-evidence detail projection (#12331), the 297-column probe shape
-   table (#12261), #12313–#12315 (dynamic winners SQL #12338, content search
-   fast path #12337 with `ContentSearchReadAdmission` `v0 -> v1`,
-   `CloudResource` parity #12334), and 476 migration ledger rows (+1 over
-   `v0.9.8`: `451`, replacing `887822079957`), so it builds in a plain
-   checkout with no workspace file. A database behind `b0ace498de8c` probes
+   advisory-evidence detail projection (#12331), 297-column probe shapes
+   (#12261), #12313–#12315 (#12338, #12337, #12334), #12363 (index-ordered
+   `CloudResource` prefix seeks & `n.uid STARTS WITH`), Terraform catalog
+   declarations (#12225, #12342), and 477 migration ledger rows (+1 over
+   `v0.9.9`: `452`, replacing `b0ace498de8c`), so it builds in a plain
+   checkout with no workspace file. A database behind `9f4dc03f254b` probes
    `AdminMutationSchemaIncompatible`, so core's database must migrate to
-   `b0ace498de8c` before or alongside booting `v0.9.9`. The pinned commit must
+   `9f4dc03f254b` before or alongside booting `v0.9.10`. The pinned commit must
    already be on main; re-pins carry newly added internal packages or runtime
-   fixes (`v0.9.3` through `v0.9.9`). Because the parent resolves `go/apilib`
+   fixes (`v0.9.3` through `v0.9.10`). Because the parent resolves `go/apilib`
    through a `replace` that dependents never see, this module directly
    requires `github.com/eshu-hq/eshu/go/apilib v0.5.0` (main carries untagged
    apilib changes since `v0.5.0`, so the require stays at the newest published
@@ -417,7 +415,7 @@ nor the PR):
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.9.9`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.9.10`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    compare the pin's migration ledger with the ledger of the database
    the consumer boots against, and diff the pin against main over the
@@ -425,7 +423,7 @@ nor the PR):
    main migration alone is no reason to re-pin. A ledger mismatch with
    the consumer's database means a re-pin PR first, because a tag never
    moves. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.9.9`. Committed
+   `require github.com/eshu-hq/eshu/go/coreserve v0.9.10`. Committed
    `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification

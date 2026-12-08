@@ -1,6 +1,8 @@
-# go/coreserve v0.9.0 (tagged)
+# go/coreserve v0.9.0 and v0.9.1 (tagged)
 
 Moved out of [README.md](README.md) to keep that file under 500 lines.
+
+## v0.9.0 (tagged)
 
 `go/coreserve/v0.9.0` is the annotated tag on merge commit `9caf0fef07`
 (eshu-hq/eshu#12176). v0.9.0 adds 12 names (177 in the v0.8.2 tag, 189 here) and changes no
@@ -64,3 +66,44 @@ committed `go.mod`/`go.sum` carry no `replace` directives.
   `go/internal/reportbundle`, `go/internal/answerquality`,
   `go/internal/answernarration`, and `go/internal/replay` (0 new
   third-party modules; excludes `go/internal/ask/sandbox`).
+
+## v0.9.1 (tagged)
+
+`go/coreserve/v0.9.1` is the annotated tag on merge commit `acee2affaf`
+(eshu-hq/eshu#12191). v0.9.1 adds no names (189 here, same as `v0.9.0`)
+and changes no `v0.9.0` name or signature: parent re-pin only, carrying
+the runtime behavior changes below. The parent pin moves from main commit
+`2a7f38a1b7d7` to main commit `4670f146b535`
+(`v0.0.0-20261205232949-4670f146b535`). `go/apilib` stays `v0.5.0`;
+committed `go.mod`/`go.sum` carry no `replace` directives.
+
+- Probe follows the pin: the new pin embeds 449 migration ledger rows
+  (447 at `v0.9.0`, plus adds-only migrations 425,
+  `425_container_image_identity_scope_state_last_set_idx.sql`, and 426,
+  `426_advisory_catalog_rollup_fact_kind_capture.sql`, with no
+  modifications). Admin mutation and reader grant manifests are unchanged.
+  A database behind `4670f146b535` probes incompatible for every
+  operation, and one bootstrapped by a newer core probes unknown.
+- Content search wiring (`#12171`, `#12043`, `#12069`): `NewCoreServeMux`
+  parses `ESHU_CONTENT_SEARCH_BUDGET_MS` via `CoreServeDeps.Getenv`
+  (defaulting when unset or when `Getenv` is nil, and failing closed with
+  an error on invalid values), threads `CoreServeDeps.Logger` into
+  unscoped search and `scoped_search_context_deadline` warning logs, and
+  redacts snippet re-read errors on spans into a closed `error_class`
+  plus validated SQLSTATE.
+- IaC dead-code bounds & budget (`#12175`, `#12182`, `#12052`–`#12054`,
+  `#12145`): `POST /api/v0/iac/dead` batches fallback content reads,
+  honors request context cancellation in reachability analysis, and fails
+  closed with HTTP 422 when fallback content exceeds 10,000 files per
+  repository instead of silently truncating.
+- Regional AWS scopes (`#12180`, `#12045`): IaC management access,
+  replatforming selectors, and runtime drift reads accept 3-part
+  `aws:<account>:<region>` scopes alongside existing 4-part scopes.
+- Background/storage fixes carried by the pin (`#12169`, `#12172`,
+  `#12183`, `#12186`, `#12189`): bounded `cmd/core-api` primary Postgres
+  pool via `runtime.OpenBoundedPostgres` (external consumers already wrap
+  their own pools via `NewBoundedConnector`), container-image support
+  dedup/GC, advisory rollup fact-kind dirty capture, repository freshness
+  JIT avoidance, and generation retention predrain fencing.
+- Module closure holds at 1145 packages (`GOWORK=off go list -deps .`, or
+  1147 with `go list -deps ./...`), with 0 new third-party modules.
