@@ -3,6 +3,10 @@
 
 package postgres
 
+//eshu:readiness live-postgres-readiness
+//eshu:readiness:reason #12387 disposable PostgreSQL proof that the reducer and projector queues emit canonical TLA+ trace records for claim, heartbeat, expire, takeover, stale-refusal, ack, fail, and ingest transitions whose observed post-states match the TraceReducerLease and TraceProjectorGeneration models; isolated disposable databases; both tests passed in about 5 s locally; enrolled in the live-postgres-readiness runner
+//eshu:readiness:env ESHU_POSTGRES_DSN ESHU_POSTGRES_DISPOSABLE
+
 import (
 	"context"
 	"database/sql"
