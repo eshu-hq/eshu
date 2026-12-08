@@ -244,6 +244,7 @@ func parseTerraformBlocks(payload map[string]any, body *hclsyntax.Body, source [
 				"lang":        "hcl",
 			}
 			addTerraformTypeClassification(row, block.Labels[0])
+			enrichTerraformRemoteStateDataRow(row, block, source)
 			shared.AppendBucket(payload, "terraform_data_sources", row)
 		case "provider":
 			if len(block.Labels) == 0 {

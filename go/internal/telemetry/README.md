@@ -323,6 +323,8 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `AWSRelationshipEdges` | `eshu_dp_aws_relationship_edges_total` |
 | `AWSCloudImageEdges` | `eshu_dp_aws_cloud_image_edges_total` (labels: `resolution_mode`; counts AWS `CloudResource`->`ContainerImage` edges materialized per generation, issue #5450) |
 | `TerraformStateCloudEdges` | `eshu_dp_tfstate_cloud_edges_total` (labels: `outcome` = `materialized` \| `unmanaged` \| `ambiguous` \| `skipped`; counts Terraform state to CloudResource `APPLIED_AS` edge outcomes per generation, #12219) |
+| `TerraformStateCrossStackEdges` | `eshu_dp_tfstate_cross_stack_edges_total` (labels: `edge_type`, `outcome` = `materialized` \| `ambiguous` \| `unresolved` \| `skipped`; counts Phase 2 cross-stack edges per generation, #12307) |
+| `TerraformStateTagCorrelations` | `eshu_dp_tfstate_tag_correlations_total` (labels: `outcome` = `matched_unambiguous` \| `ambiguous_refused` \| `skipped` \| `truncated`; counts Phase 2 per-cloud-intent-scope 1:1 normalized tag-join decisions and `CrossStackStore` candidate/observation `MaxRows` truncations, #12307) |
 | `DNSRecordMaterializationRecords` | `eshu_dp_dns_record_materialization_records_total` (labels: `provider`, `outcome` = `materialized` \| `fingerprinted` \| `skipped_invalid`; #12224) |
 | `DNSRecordMaterializationEdges` | `eshu_dp_dns_record_materialization_edges_total` (labels: `provider`, `outcome` = `in_zone` \| `routes_to` \| `zone_unresolved` \| `target_unresolved` \| `target_ambiguous`; #12224) |
 | `CrossScopeOwnershipContendedRows` | `eshu_dp_cross_scope_ownership_contended_rows_total` |
@@ -478,22 +480,8 @@ Semantic-extraction log keys (`LogKeySemanticExtractionStatus`,
 `contract/semantic_extraction.go` and appended by `registerSemanticExtraction`
 in `registration_steps.go`. `LogKeys()` returns all three groups.
 
-Drift-specific log keys (also frozen in `contract.go`):
-`LogKeyDriftPriorConfigDepth`, `LogKeyDriftPriorConfigAddresses`,
-`LogKeyDriftStateOnlyAddresses`, `LogKeyDriftAddressesPromoted` carry the
-prior-config walk summary emitted by `PostgresDriftEvidenceLoader`.
-`LogKeyDriftMultiElementPrefix`, `LogKeyDriftMultiElementCount`, and
-`LogKeyDriftMultiElementSource` flag the first-wins truncation policy applied
-to multi-element repeated nested blocks — emitted at debug level from both
-`flattenStateAttributes` (`internal/storage/postgres/tfstate/drift_evidence_state_row.go:90`)
-and `walkBlockAttributes` (`internal/parser/hcl/terraform_resource_attributes.go:132`).
+Drift-specific log keys (`contract.go`): `LogKeyDriftPriorConfigDepth`, `LogKeyDriftPriorConfigAddresses`, `LogKeyDriftStateOnlyAddresses`, and `LogKeyDriftAddressesPromoted` carry the prior-config walk summary emitted by `PostgresDriftEvidenceLoader`. `LogKeyDriftMultiElementPrefix`, `LogKeyDriftMultiElementCount`, and `LogKeyDriftMultiElementSource` flag the first-wins truncation policy applied to multi-element repeated nested blocks — emitted at debug level from `flattenStateAttributes` (`internal/storage/postgres/tfstate/drift_evidence_state_row.go:90`) and `walkBlockAttributes` (`internal/parser/hcl/terraform_resource_attributes.go:132`).
 
-Pipeline phase constants (defined in `logging.go`): `PhaseDiscovery`,
-`PhaseParsing`, `PhaseEmission`, `PhaseProjection`, `PhaseReduction`,
-`PhaseShared`, `PhaseQuery`, `PhaseServe`. Terraform catalog signals (`#12225`):
-`eshu_dp_terraform_catalog_declarations_projected_total`,
-`eshu_dp_terraform_catalog_query_duration_seconds`, and spans
-`query.terraform.providers` / `query.terraform.modules`.
+Pipeline phase constants (`logging.go`): `PhaseDiscovery`, `PhaseParsing`, `PhaseEmission`, `PhaseProjection`, `PhaseReduction`, `PhaseShared`, `PhaseQuery`, `PhaseServe`. Terraform catalog signals (`#12225`): `eshu_dp_terraform_catalog_declarations_projected_total`, `eshu_dp_terraform_catalog_query_duration_seconds`, and spans `query.terraform.providers` / `query.terraform.modules`.
 
-See [operational helpers and invariants](operations.md) for logger setup,
-attribute helpers, and runtime gotchas.
+See [operational helpers and invariants](operations.md) for logger setup, attribute helpers, and runtime gotchas.

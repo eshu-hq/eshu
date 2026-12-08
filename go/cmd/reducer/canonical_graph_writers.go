@@ -57,6 +57,7 @@ type canonicalGraphWriters struct {
 	cloudResourceEdge               *resource.CloudResourceEdgeWriter
 	cloudResourceContainerImageEdge *image.CloudResourceContainerImageEdgeWriter
 	appliedAsEdge                   *tfstatecypher.AppliedAsEdgeWriter
+	appliedCrossStackEdge           *tfstatecypher.CrossStackEdgeWriter
 	dnsRecord                       *dnscypher.Writer
 	gcpCloudResourceEdge            *gcprelationship.GCPCloudResourceEdgeWriter
 	azureCloudResourceEdge          *azurerelationship.AzureCloudResourceEdgeWriter
@@ -161,6 +162,7 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 		cloudResourceEdge:               resource.NewCloudResourceEdgeWriter(exec, batchSize),
 		cloudResourceContainerImageEdge: image.NewCloudResourceContainerImageEdgeWriter(exec, batchSize),
 		appliedAsEdge:                   tfstatecypher.NewAppliedAsEdgeWriter(exec, batchSize),
+		appliedCrossStackEdge:           tfstatecypher.NewCrossStackEdgeWriter(exec, batchSize),
 		dnsRecord:                       dnscypher.NewWriter(exec, batchSize),
 		gcpCloudResourceEdge:            gcprelationship.NewGCPCloudResourceEdgeWriter(exec, batchSize),
 		azureCloudResourceEdge:          azurerelationship.NewAzureCloudResourceEdgeWriter(exec, batchSize),

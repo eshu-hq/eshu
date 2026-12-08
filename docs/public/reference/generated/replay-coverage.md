@@ -4,7 +4,7 @@
 
 Every non-exempt required surface maps to a committed scenario and the named proof gate that must pass. Exempt rows carry the audited reason that a proof class does not apply. The inventory check itself is credential-free and Docker-free; backend-required scenarios run in their named proof gates. This dashboard is generated from the C-1 coverage manifest and the source-of-truth registries (epic [#4172](https://github.com/eshu-hq/eshu/issues/4172)); it is refreshed by the replay-coverage gate so the gap is reviewable in a PR diff.
 
-**Overall: 466/466 surfaces satisfied (100.00%)** — mode: blocking.
+**Overall: 470/470 surfaces satisfied (100.00%)** — mode: blocking.
 
 ## Coverage by axis
 
@@ -18,10 +18,10 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | Product claims | 12 | 12 | 100.00% | 0 | 0 | 0 |
 | Projections (cost/ordering) | 34 | 34 | 100.00% | 0 | 0 | 2 |
 | Reducer drain (crash) | 1 | 1 | 100.00% | 0 | 0 | 0 |
-| Retractable edge types (delta) | 71 | 71 | 100.00% | 0 | 0 | 0 |
+| Retractable edge types (delta) | 75 | 75 | 100.00% | 0 | 0 | 0 |
 | Retractable node types (delta) | 104 | 104 | 100.00% | 0 | 0 | 1 |
 | Collectors | 16 | 16 | 100.00% | 0 | 0 | 10 |
-| **Total** | **466** | **466** | **100.00%** | **0** | **0** | **14** |
+| **Total** | **470** | **470** | **100.00%** | **0** | **0** | **14** |
 
 ## Coverage by scenario type
 
@@ -30,7 +30,7 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | baseline | 244 | 244 | 100.00% | 0 | 0 | 3 |
 | cost | 33 | 33 | 100.00% | 0 | 0 | 2 |
 | crash | 2 | 2 | 100.00% | 0 | 0 | 0 |
-| delta_tombstone | 176 | 176 | 100.00% | 0 | 0 | 1 |
+| delta_tombstone | 180 | 180 | 100.00% | 0 | 0 | 1 |
 | fault | 8 | 8 | 100.00% | 0 | 0 | 8 |
 | ordering | 3 | 3 | 100.00% | 0 | 0 | 0 |
 
@@ -46,7 +46,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 
 None. Every non-exempt required surface has a replay scenario; exemptions carry audited reasons.
 
-## Covered surfaces (466)
+## Covered surfaces (470)
 
 | Surface | Scenario type | Scenario | Proof gate | Artifact / exemption reason |
 | --- | --- | --- | --- | --- |
@@ -329,6 +329,7 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `retractable_edge:ALLOWS_EGRESS` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go` |
 | `retractable_edge:ALLOWS_INGRESS` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go` |
 | `retractable_edge:APPLIED_AS` | delta_tombstone | go_test | live-backend-tests | `go/internal/replay/offlinetier/delta_tier_reducer_tfstate_cloud_edge_retract_live_test.go` |
+| `retractable_edge:APPLIED_FROM_MODULE` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_live_test.go` |
 | `retractable_edge:ATLANTIS_DEPENDS_ON` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go` |
 | `retractable_edge:AWS_lambda_function_uses_image` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_cloud_image_edge_retract_live_test.go` |
 | `retractable_edge:BUILT_FROM` | delta_tombstone | go_test | replay-tier | `go/internal/reducer/provenance_replay_tombstone_live_test.go` |
@@ -373,8 +374,10 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `retractable_edge:PROVISIONS_DEPENDENCY_FOR` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go` |
 | `retractable_edge:PUBLISHES` | delta_tombstone | go_test | replay-tier | `go/internal/reducer/provenance_replay_tombstone_live_test.go` |
 | `retractable_edge:QUERIES_TABLE` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go` |
+| `retractable_edge:READS_CLOUD_RESOURCE` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_live_test.go` |
 | `retractable_edge:READS_CONFIG_FROM` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go` |
 | `retractable_edge:READS_FROM` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go` |
+| `retractable_edge:READS_REMOTE_STATE` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_live_test.go` |
 | `retractable_edge:RECONCILES_FROM` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_canonical_flux_edge_retract_live_test.go` |
 | `retractable_edge:REFERENCES` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go` |
 | `retractable_edge:REFERENCES_TABLE` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go` |
@@ -385,6 +388,7 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `retractable_edge:RUNS_ON` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go` |
 | `retractable_edge:SATISFIED_BY` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_crossplane_edge_retract_live_test.go` |
 | `retractable_edge:SECRETS_IAM_USES_SERVICE_ACCOUNT` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_secrets_iam_edge_retract_live_test.go` |
+| `retractable_edge:TAG_CORRELATED_WITH` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_live_test.go` |
 | `retractable_edge:TAINT_FLOWS_TO` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go` |
 | `retractable_edge:TARGETS_ENVIRONMENT` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go` |
 | `retractable_edge:TO` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go` |

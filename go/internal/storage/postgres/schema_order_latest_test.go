@@ -462,4 +462,12 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// Migration 453 (#12308) adds the concurrent partial B-tree index
 	// content_entities_config_kind_partial_idx for deployment config queries.
 	"content_entities_config_kind_partial_idx",
+	// Migrations 454-457 (#12307) add the immutable tfstate anchor-key extractor
+	// function, its concurrent partial GIN index, the concurrent partial
+	// managed-resource type B-tree index, and the concurrent partial
+	// tag-observation keyset B-tree index backing CrossStackStore lookups.
+	"eshu_tfstate_resource_anchor_keys_v1",
+	"fact_records_tfstate_resource_anchor_keys_v1_idx",
+	"fact_records_terraform_state_managed_type_idx",
+	"fact_records_tfstate_tag_observation_keyset_idx",
 }

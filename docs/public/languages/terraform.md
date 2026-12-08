@@ -48,6 +48,14 @@ Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint a
   `var.*`/`local.*` reference, interpolation, or function call) that does not
   resolve to an exact literal is reported as a warning rather than defaulted
   or guessed.
+- A `data "terraform_remote_state"` block (`go/internal/parser/hcl/terraform_backend.go`)
+  captures literal-only `backend` and a curated non-secret `remote_state_config`
+  locator subset (`bucket`, `container_name`, `dynamodb_table`, `key`, `path`,
+  `prefix`, `region`, `storage_account_name`, `workspace_key_prefix`) on its
+  `terraform_data_sources` row so cross-stack remote-state resolution can match
+  target `:TerraformBackend` nodes when state attributes are redacted.
+  Interpolations, dynamic expressions, and sensitive keys (`role_arn`,
+  `access_key`, `token`, etc.) are never captured.
 
 ## Dead-code Support
 

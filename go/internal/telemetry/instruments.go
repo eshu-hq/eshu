@@ -2386,6 +2386,14 @@ type Instruments struct {
 	// outcomes (#12219) by closed outcome (materialized, unmanaged, ambiguous,
 	// skipped).
 	TerraformStateCloudEdges metric.Int64Counter
+	// TerraformStateCrossStackEdges counts Phase 2 cross-stack Terraform edges
+	// (APPLIED_FROM_MODULE, READS_REMOTE_STATE, READS_CLOUD_RESOURCE) by closed
+	// edge_type and outcome (materialized, ambiguous, unresolved, skipped).
+	TerraformStateCrossStackEdges metric.Int64Counter
+	// TerraformStateTagCorrelations counts Phase 2 normalized tag-join
+	// decisions (TAG_CORRELATED_WITH) and bounded lookup truncations by closed
+	// outcome (matched_unambiguous, ambiguous_refused, skipped, truncated).
+	TerraformStateTagCorrelations metric.Int64Counter
 	// DNSRecordMaterializationRecords counts multi-cloud DNS record materialization
 	// record outcomes (#12224) by bounded provider (aws, gcp, azure) and outcome
 	// (materialized, fingerprinted, skipped_invalid).
@@ -6873,6 +6881,22 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register TerraformStateCloudEdges counter: %w", err)
+	}
+
+	inst.TerraformStateCrossStackEdges, err = meter.Int64Counter(
+		"eshu_dp_tfstate_cross_stack_edges_total",
+		metric.WithDescription("Total Phase 2 cross-stack Terraform edges by edge_type (APPLIED_FROM_MODULE, READS_REMOTE_STATE, READS_CLOUD_RESOURCE) and outcome (materialized, ambiguous, unresolved, skipped)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register TerraformStateCrossStackEdges counter: %w", err)
+	}
+
+	inst.TerraformStateTagCorrelations, err = meter.Int64Counter(
+		"eshu_dp_tfstate_tag_correlations_total",
+		metric.WithDescription("Total Phase 2 normalized tag-correlation decisions and bounded lookup truncations by outcome (matched_unambiguous, ambiguous_refused, skipped, truncated)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register TerraformStateTagCorrelations counter: %w", err)
 	}
 
 	inst.DNSRecordMaterializationRecords, err = meter.Int64Counter(

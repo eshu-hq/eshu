@@ -114,6 +114,9 @@ type Handler struct {
 	StateARNLookup       StateARNLookup
 	StateNodeExistence   StateNodeExistenceLookup
 	EdgeWriter           AppliedAsEdgeWriter
+	CrossStackLookup     CrossStackLookup
+	TargetNodeExistence  TargetNodeExistenceLookup
+	CrossStackEdgeWriter CrossStackEdgeWriter
 	ReadinessLookup      gpphase.ReadinessLookup
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
 	Tracer               trace.Tracer
@@ -121,10 +124,14 @@ type Handler struct {
 }
 
 type cloudCandidate struct {
-	TargetUID      string
-	ARN            string
-	ResourceType   string
-	SourceOrderKey string
+	TargetUID            string
+	ARN                  string
+	ResourceID           string
+	Name                 string
+	ResourceType         string
+	Tags                 map[string]string
+	PhysicalAnchorHashes []string
+	SourceOrderKey       string
 }
 
 type tfstateCloudTally struct {
@@ -259,23 +266,32 @@ func (h Handler) Handle(
 		writeDuration = time.Since(writeStart)
 	}
 
+	phase2Writes, phase2Summary, err := h.runCrossStackPhase2(ctx, intent, skipRetract, candidates, rows, matchesByARN)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
+
 	h.recordOutcomeMetrics(ctx, tally)
-	h.logCompletion(ctx, intent, tally, inputInvalidCount, skipRetract, loadDuration, extractDuration, retractDuration, writeDuration, time.Since(totalStart))
+	h.logCompletion(ctx, intent, tally, phase2Summary, inputInvalidCount, skipRetract, loadDuration, extractDuration, retractDuration, writeDuration, time.Since(totalStart))
 
 	return reducercontract.Result{
 		IntentID: intent.IntentID,
 		Domain:   reducercontract.DomainTerraformStateCloudMaterialization,
 		Status:   reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf(
-			"materialized %d APPLIED_AS edge(s); %d unmanaged; %d ambiguous; %d skipped (%d source_not_materialized); %d input_invalid fact(s) quarantined",
+			"materialized %d APPLIED_AS edge(s); %d unmanaged; %d ambiguous; %d skipped (%d source_not_materialized); %d input_invalid fact(s) quarantined; phase2: APPLIED_FROM_MODULE=%d READS_REMOTE_STATE=%d READS_CLOUD_RESOURCE=%d TAG_CORRELATED_WITH=%d",
 			tally.materialized,
 			tally.unmanaged,
 			tally.ambiguous,
 			tally.skipped,
 			tally.sourceNotMaterialized,
 			inputInvalidCount,
+			phase2Summary.moduleMaterialized,
+			phase2Summary.remoteMaterialized,
+			phase2Summary.dataReadMaterialized,
+			phase2Summary.tagMatchedUnambiguous,
 		),
-		CanonicalWrites: len(rows),
+		CanonicalWrites: len(rows) + phase2Writes,
 		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
@@ -390,6 +406,7 @@ func (h Handler) logCompletion(
 	ctx context.Context,
 	intent reducercontract.Intent,
 	tally tfstateCloudTally,
+	phase2 phase2MetricsSummary,
 	inputInvalidCount int,
 	skipRetract bool,
 	loadDuration time.Duration,
@@ -407,6 +424,13 @@ func (h Handler) logCompletion(
 		slog.Int("ambiguous_count", tally.ambiguous),
 		slog.Int("skipped_count", tally.skipped),
 		slog.Int("source_not_materialized_count", tally.sourceNotMaterialized),
+		slog.Int("applied_from_module_count", phase2.moduleMaterialized),
+		slog.Int("applied_from_module_ambiguous_count", phase2.moduleAmbiguous),
+		slog.Int("applied_from_module_unresolved_count", phase2.moduleUnresolved),
+		slog.Int("reads_remote_state_count", phase2.remoteMaterialized),
+		slog.Int("reads_cloud_resource_count", phase2.dataReadMaterialized),
+		slog.Int("tag_correlated_with_count", phase2.tagMatchedUnambiguous),
+		slog.Int64("tag_correlated_with_ambiguous_refused_count", phase2.tagAmbiguousRefused),
 		slog.Int("input_invalid_count", inputInvalidCount),
 		slog.Bool("skip_retract", skipRetract),
 		slog.Int64("load_ms", loadDuration.Milliseconds()),

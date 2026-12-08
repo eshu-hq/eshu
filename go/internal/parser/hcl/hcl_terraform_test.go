@@ -473,3 +473,72 @@ resource "aws_iam_user" "writer" {
 		t.Fatalf("terraform_resources[aws_iam_user.writer].resource_category = %#v, want %#v", got, want)
 	}
 }
+
+func TestDefaultEngineParsePathHCLRemoteStateDataSourceSafeLiteralsOnly(t *testing.T) {
+	t.Parallel()
+
+	repoRoot := t.TempDir()
+	filePath := filepath.Join(repoRoot, "main.tf")
+	writeTestFile(
+		t,
+		filePath,
+		`data "terraform_remote_state" "network" {
+  backend = "s3"
+  config = {
+    bucket     = "tfstate-prod"
+    key        = "network/terraform.tfstate"
+    region     = "us-east-1"
+    role_arn   = "arn:aws:iam::123456789012:role/secret"
+    access_key = var.aws_access_key
+    token      = "secret-token-should-not-leak"
+  }
+}
+
+data "terraform_remote_state" "dynamic" {
+  backend = var.backend_kind
+  config = {
+    bucket = "${var.prefix}-state"
+    key    = "app/terraform.tfstate"
+  }
+}
+`,
+	)
+
+	engine, err := parser.DefaultEngine()
+	if err != nil {
+		t.Fatalf("parser.DefaultEngine() error = %v, want nil", err)
+	}
+	got, err := engine.ParsePath(repoRoot, filePath, false, parser.Options{})
+	if err != nil {
+		t.Fatalf("ParsePath() error = %v, want nil", err)
+	}
+
+	net := parsertest.AssertBucketItemByName(t, got, "terraform_data_sources", "terraform_remote_state.network")
+	if net["backend"] != "s3" {
+		t.Fatalf("network.backend = %#v, want s3", net["backend"])
+	}
+	cfg, ok := net["remote_state_config"].(map[string]any)
+	if !ok {
+		t.Fatalf("network.remote_state_config = %T, want map[string]any", net["remote_state_config"])
+	}
+	if cfg["bucket"] != "tfstate-prod" || cfg["key"] != "network/terraform.tfstate" || cfg["region"] != "us-east-1" {
+		t.Fatalf("network.remote_state_config = %#v, want literal s3 locator keys", cfg)
+	}
+	for _, secretKey := range []string{"role_arn", "access_key", "token"} {
+		if _, leaked := cfg[secretKey]; leaked {
+			t.Fatalf("network.remote_state_config leaked unsafe key %q", secretKey)
+		}
+	}
+
+	dyn := parsertest.AssertBucketItemByName(t, got, "terraform_data_sources", "terraform_remote_state.dynamic")
+	if _, hasDynamicBackend := dyn["backend"]; hasDynamicBackend {
+		t.Fatalf("dynamic.backend = %#v, want omitted for non-literal var.backend_kind", dyn["backend"])
+	}
+	dynCfg, _ := dyn["remote_state_config"].(map[string]any)
+	if _, hasDynamicBucket := dynCfg["bucket"]; hasDynamicBucket {
+		t.Fatalf("dynamic.remote_state_config[bucket] = %#v, want omitted for interpolated value", dynCfg["bucket"])
+	}
+	if dynCfg["key"] != "app/terraform.tfstate" {
+		t.Fatalf("dynamic.remote_state_config[key] = %#v, want literal key retained", dynCfg["key"])
+	}
+}

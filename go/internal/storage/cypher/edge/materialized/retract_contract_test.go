@@ -436,3 +436,22 @@ func TestMaterializedEdgeIdentityPropertiesResolvesMultiTypeDirect(t *testing.T)
 		})
 	}
 }
+
+func TestSingleTypeMaterializedEdgeFamiliesIncludeTFStateCrossStack(t *testing.T) {
+	t.Parallel()
+
+	for family, wantEdge := range map[string]string{
+		"tfstate_applied_from_module":  "APPLIED_FROM_MODULE",
+		"tfstate_reads_remote_state":   "READS_REMOTE_STATE",
+		"tfstate_reads_cloud_resource": "READS_CLOUD_RESOURCE",
+		"tfstate_tag_correlation":      "TAG_CORRELATED_WITH",
+	} {
+		entry, ok := singleTypeMaterializedEdgeFamilies[family]
+		if !ok {
+			t.Fatalf("singleTypeMaterializedEdgeFamilies missing %q", family)
+		}
+		if _, exists := entry.EdgeTypes[wantEdge]; !exists {
+			t.Fatalf("family %q missing edge type %q", family, wantEdge)
+		}
+	}
+}

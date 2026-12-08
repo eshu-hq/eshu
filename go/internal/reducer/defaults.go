@@ -282,9 +282,14 @@ type DefaultHandlers struct {
 	// TerraformStateNodeExistence wire DomainTerraformStateCloudMaterialization
 	// (#12219). TerraformStateNodeExistence is optional for unit test wiring
 	// (nil keeps passthrough), while production wires the graph-backed lookup.
-	AppliedAsEdgeWriter          tfstatecloud.AppliedAsEdgeWriter
-	TerraformStateCloudARNLookup tfstatecloud.StateARNLookup
-	TerraformStateNodeExistence  tfstatecloud.StateNodeExistenceLookup
+	// TerraformStateCrossStackLookup and TerraformStateCrossStackEdgeWriter are
+	// optional Phase 2 ports (#12307) projecting external-module, remote-state,
+	// data-source, and tag-correlation provenance without touching APPLIED_AS.
+	AppliedAsEdgeWriter                tfstatecloud.AppliedAsEdgeWriter
+	TerraformStateCloudARNLookup       tfstatecloud.StateARNLookup
+	TerraformStateNodeExistence        tfstatecloud.StateNodeExistenceLookup
+	TerraformStateCrossStackLookup     tfstatecloud.CrossStackLookup
+	TerraformStateCrossStackEdgeWriter tfstatecloud.CrossStackEdgeWriter
 
 	// DNSRecordStore and DNSRecordGraphWriter wire DomainDNSRecordMaterialization (#12224).
 	DNSRecordStore       dnscloud.DNSRecordStore

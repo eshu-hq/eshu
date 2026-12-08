@@ -207,6 +207,7 @@ retractable_edge_types:
   - ALLOWS_EGRESS
   - ALLOWS_INGRESS
   - APPLIED_AS
+  - APPLIED_FROM_MODULE
   - AWS_lambda_function_uses_image
   - CAN_ASSUME
   - CAN_ESCALATE_TO
@@ -217,9 +218,12 @@ retractable_edge_types:
   - HAS_ROLE
   - IN_ZONE
   - LOGS_TO
+  - READS_CLOUD_RESOURCE
+  - READS_REMOTE_STATE
   - REPORTED_WITH
   - ROUTES_TO
   - SECRETS_IAM_USES_SERVICE_ACCOUNT
+  - TAG_CORRELATED_WITH
   - TAINT_FLOWS_TO
   - TO
   - USES_PROFILE

@@ -55,20 +55,7 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 		}
 		definitions = append(definitions, tfCatalog.Definition())
 	}
-	if handlers.FactLoader != nil && handlers.AppliedAsEdgeWriter != nil && handlers.TerraformStateCloudARNLookup != nil {
-		tfstateCloud := tfstatecloud.MaterializationDomainDefinition()
-		tfstateCloud.Handler = tfstatecloud.Handler{
-			FactLoader:           handlers.FactLoader,
-			StateARNLookup:       handlers.TerraformStateCloudARNLookup,
-			StateNodeExistence:   handlers.TerraformStateNodeExistence,
-			EdgeWriter:           handlers.AppliedAsEdgeWriter,
-			ReadinessLookup:      handlers.ReadinessLookup,
-			PriorGenerationCheck: handlers.PriorGenerationCheck,
-			Tracer:               handlers.Tracer,
-			Instruments:          handlers.Instruments,
-		}
-		definitions = append(definitions, tfstateCloud)
-	}
+	definitions = appendTerraformStateCloudDomain(definitions, handlers)
 	definitions = appendCloudDNSMaterializationDomain(definitions, handlers)
 	if handlers.FactLoader != nil && handlers.WorkloadCloudRelationshipEdgeWriter != nil {
 		workloadCloud := workloadCloudRelationshipMaterializationDomainDefinition()
@@ -208,6 +195,31 @@ func appendCloudDNSMaterializationDomain(definitions []DomainDefinition, handler
 		Instruments:          handlers.Instruments,
 	}
 	return append(definitions, dnsDef)
+}
+
+func appendTerraformStateCloudDomain(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
+	if handlers.FactLoader == nil || handlers.AppliedAsEdgeWriter == nil || handlers.TerraformStateCloudARNLookup == nil {
+		return definitions
+	}
+	tfstateCloud := tfstatecloud.MaterializationDomainDefinition()
+	var targetExistence tfstatecloud.TargetNodeExistenceLookup
+	if lookup, ok := handlers.TerraformStateNodeExistence.(tfstatecloud.TargetNodeExistenceLookup); ok {
+		targetExistence = lookup
+	}
+	tfstateCloud.Handler = tfstatecloud.Handler{
+		FactLoader:           handlers.FactLoader,
+		StateARNLookup:       handlers.TerraformStateCloudARNLookup,
+		StateNodeExistence:   handlers.TerraformStateNodeExistence,
+		EdgeWriter:           handlers.AppliedAsEdgeWriter,
+		CrossStackLookup:     handlers.TerraformStateCrossStackLookup,
+		TargetNodeExistence:  targetExistence,
+		CrossStackEdgeWriter: handlers.TerraformStateCrossStackEdgeWriter,
+		ReadinessLookup:      handlers.ReadinessLookup,
+		PriorGenerationCheck: handlers.PriorGenerationCheck,
+		Tracer:               handlers.Tracer,
+		Instruments:          handlers.Instruments,
+	}
+	return append(definitions, tfstateCloud)
 }
 
 // CrossScopeHandlers groups the adapters for reducer domains whose inputs span

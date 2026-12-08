@@ -5,6 +5,8 @@ package main
 
 import (
 	"context"
+	"io"
+	"log/slog"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/graphowner"
@@ -14,6 +16,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *testing.T) {
@@ -36,22 +40,37 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 	}
 
 	writers := newCanonicalGraphWriters(nil, nil, 0, (*graphowner.Gate)(nil), (*graphowner.LockOnlyGate)(nil), search.On)
-	if writers.appliedAsEdge == nil {
-		t.Fatal("newCanonicalGraphWriters().appliedAsEdge = nil, want non-nil")
+	if writers.appliedAsEdge == nil || writers.appliedCrossStackEdge == nil {
+		t.Fatal("newCanonicalGraphWriters().appliedAsEdge / appliedCrossStackEdge = nil, want non-nil")
 	}
 	if writers.dnsRecord == nil {
 		t.Fatal("newCanonicalGraphWriters().dnsRecord = nil, want non-nil")
 	}
 
+	wiredInst := &telemetry.Instruments{}
+	wiredLogger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	crossStackLookup, ok := terraformStateCrossStackLookupFor(nil, wiredInst, wiredLogger).(pgtfstate.CrossStackStore)
+	if !ok {
+		t.Fatal("terraformStateCrossStackLookupFor() did not return pgtfstate.CrossStackStore")
+	}
+	if crossStackLookup.DriftLoader.OverlaidConfig == nil {
+		t.Fatal("terraformStateCrossStackLookupFor().DriftLoader.OverlaidConfig = nil, want wired delta overlay")
+	}
+	if crossStackLookup.Instruments != wiredInst || crossStackLookup.Logger != wiredLogger {
+		t.Fatal("terraformStateCrossStackLookupFor() did not wire Instruments and Logger onto CrossStackStore")
+	}
+
 	reg, err := reducer.NewDefaultRegistry(reducer.DefaultHandlers{
-		FactLoader:                   postgres.NewFactStore(nil),
-		AppliedAsEdgeWriter:          writers.appliedAsEdge,
-		TerraformStateCloudARNLookup: stateLookup,
-		TerraformStateNodeExistence:  tfstatecloud.GraphStateNodeExistenceLookup{Graph: stubCypherReader{}},
-		DNSRecordStore:               clouddns.NewStore(nil),
-		DNSRecordGraphWriter:         writers.dnsRecord,
-		IndirectExposureWriter:       writers.indirectExposure,
-		IAMBroadGrantWriter:          writers.iamBroadGrant,
+		FactLoader:                         postgres.NewFactStore(nil),
+		AppliedAsEdgeWriter:                writers.appliedAsEdge,
+		TerraformStateCloudARNLookup:       stateLookup,
+		TerraformStateNodeExistence:        tfstatecloud.GraphStateNodeExistenceLookup{Graph: stubCypherReader{}},
+		TerraformStateCrossStackLookup:     pgtfstate.NewCrossStackStore(nil),
+		TerraformStateCrossStackEdgeWriter: writers.appliedCrossStackEdge,
+		DNSRecordStore:                     clouddns.NewStore(nil),
+		DNSRecordGraphWriter:               writers.dnsRecord,
+		IndirectExposureWriter:             writers.indirectExposure,
+		IAMBroadGrantWriter:                writers.iamBroadGrant,
 	})
 	if err != nil {
 		t.Fatalf("NewDefaultRegistry: %v", err)
@@ -69,6 +88,9 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 	h, ok := def.Handler.(tfstatecloud.Handler)
 	if !ok {
 		t.Fatalf("handler type = %T, want tfstatecloud.Handler", def.Handler)
+	}
+	if h.CrossStackLookup == nil || h.CrossStackEdgeWriter == nil || h.TargetNodeExistence == nil {
+		t.Fatal("expected Phase 2 CrossStackLookup, CrossStackEdgeWriter, and TargetNodeExistence wired")
 	}
 	if h.StateNodeExistence == nil {
 		t.Fatal("tfstatecloud.Handler.StateNodeExistence = nil, want non-nil GraphStateNodeExistenceLookup")

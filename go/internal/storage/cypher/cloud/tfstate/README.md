@@ -7,6 +7,7 @@
 | Symbol | File | Purpose |
 | --- | --- | --- |
 | `AppliedAsEdgeWriter` | `applied_as_edge_writer.go` | Batched `MATCH-MATCH-MERGE` writer and sequential autocommit retract writer for `APPLIED_AS` edges. |
+| `CrossStackEdgeWriter` | `cross_stack_edge_writer.go` | Batched `MATCH-MATCH-MERGE` and sequential retract writers for `APPLIED_FROM_MODULE`, `READS_REMOTE_STATE`, `READS_CLOUD_RESOURCE`, and `TAG_CORRELATED_WITH` edges. |
 | `UpsertAppliedAsEdgesCypher` | `applied_as_edge_writer.go` | Static `UNWIND`-batched `MATCH (source:TerraformStateResource {uid: row.source_uid}) MATCH (target:CloudResource {uid: row.target_uid}) MERGE (source)-[rel:APPLIED_AS]->(target)` template. |
 | `RetractAppliedAsEdgesCypher` | `applied_as_edge_writer.go` | Scoped `DELETE rel` template filtered by `rel.scope_id IN $scope_ids` and `rel.evidence_source = $evidence_source`. |
 

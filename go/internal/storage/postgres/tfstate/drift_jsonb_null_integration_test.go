@@ -31,23 +31,23 @@ import (
 
 const driftJSONBNullDSNEnv = "ESHU_POSTGRES_DSN"
 
-func openDriftJSONBNullDB(t *testing.T) *sql.DB {
-	t.Helper()
+func openDriftJSONBNullDB(tb testing.TB) *sql.DB {
+	tb.Helper()
 	dsn := os.Getenv(driftJSONBNullDSNEnv)
 	if dsn == "" {
-		t.Skipf("%s is not set; skipping jsonb null regression test", driftJSONBNullDSNEnv)
+		tb.Skipf("%s is not set; skipping live postgres test", driftJSONBNullDSNEnv)
 	}
 	db, err := sql.Open("pgx", dsn)
 	if err != nil {
-		t.Fatalf("sql.Open() error = %v, want nil", err)
+		tb.Fatalf("sql.Open() error = %v, want nil", err)
 	}
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	if err := db.PingContext(context.Background()); err != nil {
 		_ = db.Close()
-		t.Fatalf("PingContext() error = %v, want nil", err)
+		tb.Fatalf("PingContext() error = %v, want nil", err)
 	}
-	t.Cleanup(func() { _ = db.Close() })
+	tb.Cleanup(func() { _ = db.Close() })
 	return db
 }
 

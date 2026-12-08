@@ -696,6 +696,48 @@ waivers:
     issue: "#6228"
     waived: "2026-12-06"
     reason: "No live fault-injection matrix cell drives the tfstate_cloud APPLIED_AS family yet; tracked under #6228 alongside determinism."
+  # Phase 2 cross-stack Terraform & normalized tag-correlation families (#12307):
+  # registered with honest waivers until live Odù and matrix wiring lands under #6228.
+  - surface: "materialized_edges:tfstate_applied_from_module"
+    proof_gate: ifa-determinism
+    issue: "#6228"
+    waived: "2026-12-07"
+    reason: "No cataloged Odù, vacuity guard, or determinism matrix wiring yet for tfstate_applied_from_module APPLIED_FROM_MODULE; tracked under #6228."
+  - surface: "materialized_edges:tfstate_applied_from_module"
+    proof_gate: ifa-fault-injection
+    issue: "#6228"
+    waived: "2026-12-07"
+    reason: "No live fault-injection matrix cell drives tfstate_applied_from_module APPLIED_FROM_MODULE yet; tracked under #6228 alongside determinism."
+  - surface: "materialized_edges:tfstate_reads_remote_state"
+    proof_gate: ifa-determinism
+    issue: "#6228"
+    waived: "2026-12-07"
+    reason: "No cataloged Odù, vacuity guard, or determinism matrix wiring yet for tfstate_reads_remote_state READS_REMOTE_STATE; tracked under #6228."
+  - surface: "materialized_edges:tfstate_reads_remote_state"
+    proof_gate: ifa-fault-injection
+    issue: "#6228"
+    waived: "2026-12-07"
+    reason: "No live fault-injection matrix cell drives tfstate_reads_remote_state READS_REMOTE_STATE yet; tracked under #6228 alongside determinism."
+  - surface: "materialized_edges:tfstate_reads_cloud_resource"
+    proof_gate: ifa-determinism
+    issue: "#6228"
+    waived: "2026-12-07"
+    reason: "No cataloged Odù, vacuity guard, or determinism matrix wiring yet for tfstate_reads_cloud_resource READS_CLOUD_RESOURCE; tracked under #6228."
+  - surface: "materialized_edges:tfstate_reads_cloud_resource"
+    proof_gate: ifa-fault-injection
+    issue: "#6228"
+    waived: "2026-12-07"
+    reason: "No live fault-injection matrix cell drives tfstate_reads_cloud_resource READS_CLOUD_RESOURCE yet; tracked under #6228 alongside determinism."
+  - surface: "materialized_edges:tfstate_tag_correlation"
+    proof_gate: ifa-determinism
+    issue: "#6228"
+    waived: "2026-12-07"
+    reason: "No cataloged Odù, vacuity guard, or determinism matrix wiring yet for tfstate_tag_correlation TAG_CORRELATED_WITH; tracked under #6228."
+  - surface: "materialized_edges:tfstate_tag_correlation"
+    proof_gate: ifa-fault-injection
+    issue: "#6228"
+    waived: "2026-12-07"
+    reason: "No live fault-injection matrix cell drives tfstate_tag_correlation TAG_CORRELATED_WITH yet; tracked under #6228 alongside determinism."
   # cloud_dns (#12224): registered with honest waivers until live Odù and
   # determinism/fault-injection shard wiring lands under #6228. Unit and
   # CI live Neo4j proofs cover IN_ZONE, exact ROUTES_TO, ambiguity fail-closed,

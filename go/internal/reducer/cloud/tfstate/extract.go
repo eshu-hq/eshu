@@ -68,11 +68,23 @@ func collectCloudCandidates(envelopes []facts.Envelope) ([]cloudCandidate, bool,
 			}
 			if payloadcore.PreferMaxSourceOrderKey(bestOrderRow[uid], orderRow) {
 				bestOrderRow[uid] = orderRow
+				name := strings.TrimSpace(payloadcore.DerefString(resource.Name))
+				var copiedTags map[string]string
+				if resource.Tags != nil && len(*resource.Tags) > 0 {
+					copiedTags = make(map[string]string, len(*resource.Tags))
+					for k, v := range *resource.Tags {
+						copiedTags[k] = v
+					}
+				}
 				byUID[uid] = cloudCandidate{
-					TargetUID:      uid,
-					ARN:            arn,
-					ResourceType:   resource.ResourceType,
-					SourceOrderKey: payloadcore.AnyToString(orderRow[payloadcore.SourceOrderKeyField]),
+					TargetUID:            uid,
+					ARN:                  arn,
+					ResourceID:           resourceID,
+					Name:                 name,
+					ResourceType:         resource.ResourceType,
+					Tags:                 copiedTags,
+					PhysicalAnchorHashes: collectPhysicalAnchorHashes(arn, resourceID, name, resource.CorrelationAnchors),
+					SourceOrderKey:       payloadcore.AnyToString(orderRow[payloadcore.SourceOrderKeyField]),
 				}
 			}
 		}

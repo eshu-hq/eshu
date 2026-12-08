@@ -2,12 +2,14 @@
 
 ## Purpose
 
-This package owns the Terraform-state backend-fact and drift-evidence reads
-that back graph discovery (`internal/collector/terraformstate`), the reducer
-drift wirings, the repository Terraform config fingerprint gate and target
+This package owns the Terraform-state backend-fact, drift-evidence, and
+Phase 2 cross-stack correlation reads that back graph discovery
+(`internal/collector/terraformstate`), the reducer drift and `cloud/tfstate`
+wirings, the repository Terraform config fingerprint gate and target
 helpers (`repo_config_fingerprint.go`, `repo_config_targets.go`, #12217), and the root AWS runtime-drift consumer:
 backend candidates (S3, local, Terragrunt), the canonical-backend locator
-query, prior-snapshot metadata, git readiness, and the config/state/prior join
+query, prior-snapshot metadata, git readiness, external module call preservation
+(`LoadExternalModuleCalls`), `CrossStackStore`, and the config/state/prior join
 that produces per-address drift rows.
 
 ## Ownership boundary
@@ -41,7 +43,8 @@ increments `DriftUnresolvedModuleCalls` plus a structured log per
 unresolved module call when `Instruments` is wired, and logs WARN on payload
 decode failures and snapshots missing `lineage` or `serial` metadata
 (`failure_class="state_snapshot_metadata_missing"`) via `Logger`. All three
-are optional; nil disables emission.
+are optional; nil disables emission. `CrossStackStore` optionally accepts
+`Instruments` and `Logger`, logging WARN (`tfstate cross-stack lookup reached max_rows safety ceiling`), setting span attribute `tfstate_cross_stack_truncated=true`, and incrementing `eshu_dp_tfstate_tag_correlations_total{outcome="truncated"}` when tag-candidate or tag-observation pagination reaches `MaxRows`.
 
 ## Gotchas / invariants
 
@@ -59,6 +62,8 @@ are optional; nil disables emission.
   delegate to `tfconfigstate.ResourceAddressKey` and
   `tfconfigstate.StripTrailingIndexSuffix` so Postgres drift pairing and canonical
   `MATCHES_STATE` projection share one normalizer.
+- `CrossStackStore` recovers snapshot `lineage` from active `terraform_state_snapshot` facts via bounded `page_matches AS MATERIALIZED (... LIMIT $pageLimit)` lateral joins across state queries, pushes keyset cursors `(scope_id, fact_id)` inside the indexed probes (avoiding full-set per-page re-materialization), filters `crossStackTagObservationsSQL` to loaded candidate `(scope_id, generation_id, resource_address)` triples with keyset pagination, `remaining+1` boundary lookahead (firing `CrossStackEvidence.Truncated`, `tfstate_cross_stack_truncated` span attribute, WARN log, and `eshu_dp_tfstate_tag_correlations_total{outcome="truncated"}` only when `MaxRows+1` exists), handles redacted `tag_key`/`tag_value` and `data.terraform_remote_state` attributes fail-safely (with literal-only HCL `terraform_data_sources` locator fallback), and excludes `is_tombstone = TRUE` rows.
+- `LoadExternalModuleCalls` honors `OverlaidConfig` when wired (delta-active repository generations).
 - Do not import the parent `postgres` package: that is an import cycle.
 
 ## Related docs

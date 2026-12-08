@@ -272,6 +272,8 @@ func TestNewInstrumentsNoError(t *testing.T) {
 	assert.NotNil(t, inst.RelationshipBackstopDrift, "RelationshipBackstopDrift counter should be registered")
 	assert.NotNil(t, inst.RelationshipBackstopShardDuration, "RelationshipBackstopShardDuration histogram should be registered")
 	assert.NotNil(t, inst.TerraformStateCloudEdges, "TerraformStateCloudEdges counter should be registered")
+	assert.NotNil(t, inst.TerraformStateCrossStackEdges, "TerraformStateCrossStackEdges counter should be registered")
+	assert.NotNil(t, inst.TerraformStateTagCorrelations, "TerraformStateTagCorrelations counter should be registered")
 	assert.NotNil(t, inst.DNSRecordMaterializationRecords, "DNSRecordMaterializationRecords counter should be registered")
 	assert.NotNil(t, inst.DNSRecordMaterializationEdges, "DNSRecordMaterializationEdges counter should be registered")
 	assert.NotNil(t, inst.TerraformCatalogDeclarationsProjected, "TerraformCatalogDeclarationsProjected counter should be registered")
