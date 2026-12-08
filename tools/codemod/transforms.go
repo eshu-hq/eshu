@@ -6,6 +6,7 @@ package codemod
 import (
 	"fmt"
 	"go/ast"
+	"path"
 	"strconv"
 )
 
@@ -55,10 +56,21 @@ func (t ImportPath) Apply(file *ast.File) (bool, error) {
 // RenameCall rewrites selector calls Pkg.Old(...) to Pkg.New(...), the
 // shape an API rename or signature migration leaves behind. It matches
 // only selector expressions whose qualifier is the identifier Pkg, so
-// other packages' methods of the same name are left alone. It matches by
-// qualifier name only and does not resolve imports, so a local variable
-// shadowing Pkg is rewritten too. Callers
-// migrating an import at the same time should pair this with ImportPath.
+// other packages' methods of the same name are left alone.
+//
+// The qualifier is resolved before anything is rewritten. A file that
+// imports no package under the local name Pkg (an explicit alias, or the
+// import path's final element with any /vN suffix stripped) is left
+// untouched, and inside a file that does, a selector is skipped wherever
+// a local declaration shadows Pkg: variables, parameters, results,
+// receivers, short-variable declarations, and range, type-switch, and
+// select bindings all count, with Go's declaration scoping (an
+// initializer is still package scope; the binding starts after it).
+// Resolution is syntactic (go/ast scope walk), not type-based: an
+// unaliased import whose package clause name differs from its path's
+// final element is not recognized and its calls are skipped, never
+// misrewritten. Callers migrating an import at the same time should pair
+// this with ImportPath.
 type RenameCall struct {
 	Pkg string
 	Old string
@@ -73,19 +85,56 @@ func (t RenameCall) Apply(file *ast.File) (bool, error) {
 	if t.Pkg == "" || t.Old == "" || t.New == "" {
 		return false, fmt.Errorf("codemod: rename-call needs pkg, old and new selectors")
 	}
-	changed := false
-	ast.Inspect(file, func(n ast.Node) bool {
-		sel, ok := n.(*ast.SelectorExpr)
-		if !ok || sel.Sel.Name != t.Old {
+	if !fileImportsPkg(file, t.Pkg) {
+		return false, nil
+	}
+	w := &renameScope{pkg: t.Pkg, old: t.Old, new: t.New}
+	w.push()
+	w.bindFileScopeNames(file)
+	for _, decl := range file.Decls {
+		w.decl(decl)
+	}
+	w.pop()
+	return w.changed, nil
+}
+
+// fileImportsPkg reports whether file imports a package whose local name
+// is pkg: the explicit alias when one is written, otherwise the import
+// path's final element, stepping over a /vN module-version suffix.
+// Blank and dot imports bind no qualifier and never match.
+func fileImportsPkg(file *ast.File, pkg string) bool {
+	for _, imp := range file.Imports {
+		if imp.Name != nil {
+			if imp.Name.Name == pkg {
+				return true
+			}
+			continue
+		}
+		p, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			continue
+		}
+		base := path.Base(p)
+		if isVersionSuffix(base) {
+			base = path.Base(path.Dir(p))
+		}
+		if base == pkg {
 			return true
 		}
-		qual, ok := sel.X.(*ast.Ident)
-		if !ok || qual.Name != t.Pkg {
-			return true
+	}
+	return false
+}
+
+// isVersionSuffix reports whether s is a module major-version element
+// such as v2 or v10.
+func isVersionSuffix(s string) bool {
+	if len(s) < 2 || s[0] != 'v' {
+		return false
+	}
+	for _, c := range s[1:] {
+		if c < '0' || c > '9' {
+			return false
 		}
-		sel.Sel.Name = t.New
-		changed = true
-		return true
-	})
-	return changed, nil
+	}
+	return true
 }

@@ -10,7 +10,9 @@
 # (ESHU_DEADCODE_REPO_ROOT, ESHU_DEADCODE_MODULE_DIR,
 # ESHU_DEADCODE_BASELINE, ESHU_DEADCODE_PKGS); the real deadcode binary
 # loads the scratch packages, so the RED cases prove the production path,
-# not a stand-in. Needs go and deadcode.
+# not a stand-in. A fourth case points the baseline seam at a nonexistent
+# file and proves the verifier fails closed (exit 2). Needs go and
+# deadcode.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -56,11 +58,12 @@ out="${tmp_root}/out.txt"
 
 # run_case <want-exit> <name> [pattern]: run the verifier against the
 # scratch module with the scratch baseline and check exit + output.
+# BASELINE_OVERRIDE, when set, replaces the scratch baseline path.
 run_case() {
   local want="$1" name="$2" pattern="${3:-}" rc=0 ok=1
   ESHU_DEADCODE_REPO_ROOT="${scratch}" \
     ESHU_DEADCODE_MODULE_DIR="${scratch}" \
-    ESHU_DEADCODE_BASELINE="${scratch}/baseline.txt" \
+    ESHU_DEADCODE_BASELINE="${BASELINE_OVERRIDE:-${scratch}/baseline.txt}" \
     ESHU_DEADCODE_PKGS="./..." \
     bash "${verifier}" >"${out}" 2>&1 || rc=$?
   [ "${rc}" -eq "${want}" ] || ok=0
@@ -95,6 +98,15 @@ if [ -z "${dead_line}" ]; then
 else
   printf '%s\n' "${dead_line}" >"${scratch}/baseline.txt"
   run_case 0 "GREEN: baselined unreachable func passes" "PASS"
+fi
+
+# --- RED: a missing baseline fails closed (exit 2 + named FIX) ----------------
+BASELINE_OVERRIDE="${scratch}/no-such-baseline.txt" \
+  run_case 2 "RED: missing baseline fails closed" "baseline not found"
+if ! rg -q -e "FIX: restore" "${out}"; then
+  printf 'not ok - missing-baseline output lacks the FIX: restore line\n' >&2
+  sed 's/^/    | /' "${out}" >&2
+  fail=$((fail + 1))
 fi
 
 printf 'pass=%d fail=%d\n' "${pass}" "${fail}"

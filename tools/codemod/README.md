@@ -29,7 +29,7 @@ See [doc.go](doc.go) for the godoc contract. In short:
 Pair them for a package move plus API rename; pass several transforms to
 one `Runner` to apply them in a single parse/format round-trip.
 
-`RenameCall` matches by qualifier name only and does not resolve imports, so a local variable shadowing `Pkg` is rewritten too.
+`RenameCall` resolves its qualifier before rewriting: a file that imports no package under the local name `Pkg` (explicit alias, or the import path's final element with any `/vN` suffix stripped) is left untouched, and selectors are skipped wherever a local declaration — variable, parameter, receiver, short-variable, range, type-switch, or select binding — shadows `Pkg`, with Go's declaration scoping (an initializer still sees the package). Resolution is a syntactic `go/ast` scope walk, not type-based, so an unaliased import whose package name differs from its path's final element is skipped rather than misrewritten.
 
 ## Build and test
 

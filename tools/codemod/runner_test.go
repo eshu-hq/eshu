@@ -4,11 +4,96 @@
 package codemod
 
 import (
+	"go/ast"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+// stubTransform is a no-op Transform with a caller-chosen name, used to
+// exercise NewRunner validation without depending on a real transform's
+// name derivation.
+type stubTransform struct{ name string }
+
+// Name implements Transform.
+func (s stubTransform) Name() string { return s.name }
+
+// Apply implements Transform.
+func (s stubTransform) Apply(*ast.File) (bool, error) { return false, nil }
+
+func TestNewRunnerValidation(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name       string
+		transforms []Transform
+		wantErr    string
+		wantNames  []string
+	}{
+		{
+			name:       "nil transform",
+			transforms: []Transform{nil},
+			wantErr:    "codemod: nil transform in runner list",
+		},
+		{
+			name:       "empty name",
+			transforms: []Transform{stubTransform{name: ""}},
+			wantErr:    "codemod: transform with empty name",
+		},
+		{
+			name: "duplicate name",
+			transforms: []Transform{
+				stubTransform{name: "dup"},
+				stubTransform{name: "dup"},
+			},
+			wantErr: `codemod: duplicate transform name "dup"`,
+		},
+		{
+			name: "empty list",
+		},
+		{
+			name: "success preserves order",
+			transforms: []Transform{
+				stubTransform{name: "first"},
+				ImportPath{Old: "a", New: "b"},
+				stubTransform{name: "last"},
+			},
+			wantNames: []string{"first", "import-path:a>b", "last"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r, err := NewRunner(tc.transforms...)
+			if tc.wantErr != "" {
+				if err == nil {
+					t.Fatalf("NewRunner(%s) succeeded, want error %q", tc.name, tc.wantErr)
+				}
+				if err.Error() != tc.wantErr {
+					t.Fatalf("NewRunner error = %q, want %q", err.Error(), tc.wantErr)
+				}
+				if r != nil {
+					t.Fatalf("NewRunner returned a runner alongside the error: %+v", r)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("NewRunner(%s): %v", tc.name, err)
+			}
+			if r == nil {
+				t.Fatalf("NewRunner(%s) returned a nil runner", tc.name)
+			}
+			if len(r.Transforms) != len(tc.wantNames) {
+				t.Fatalf("runner holds %d transforms, want %d", len(r.Transforms), len(tc.wantNames))
+			}
+			for i, want := range tc.wantNames {
+				if got := r.Transforms[i].Name(); got != want {
+					t.Fatalf("transform %d name = %q, want %q (order must survive)", i, got, want)
+				}
+			}
+		})
+	}
+}
 
 func writeTempGoFile(t *testing.T, body string) string {
 	t.Helper()

@@ -9,10 +9,11 @@
 # cannot soundly narrow.
 #
 # The runner self-test is blocking: it proves RED on a newly added
-# unreachable exported function and GREEN on clean and baselined scratch
-# modules, exercising the real deadcode binary through the verifier's
-# documented seams. The deadcode run itself is advisory (registry row
-# go-deadcode), because the baseline holds audited debt that predates the
+# unreachable exported function, GREEN on clean and baselined scratch
+# modules, and fail-closed (exit 2) without a baseline, exercising the
+# real deadcode binary through the verifier's documented seams. The
+# deadcode run itself is advisory (registry row go-deadcode), because
+# the baseline holds audited debt that predates the
 # gate; a new finding is still a real ratchet violation.
 name: Go Deadcode
 
@@ -36,6 +37,9 @@ on:
       - "scripts/verify-go-deadcode.sh"
       - "scripts/test-verify-go-deadcode.sh"
       - "specs/go-deadcode-baseline.v1.txt"
+      - "scripts/ci/go-mod-download-retry.sh"
+      - "scripts/ci/go-install-retry.sh"
+      - "scripts/ci/install-apt-packages.sh"
       - ".github/workflows/go-deadcode.yml"
       - "specs/ci-pr-workflows.d/go-deadcode.yml"
   schedule:
@@ -75,6 +79,14 @@ jobs:
           # cache: false: setup-go would store the build cache a second time
           # in the 10 GB store (#9462, #9648). The fixtures need no modules.
           cache: false
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Install pinned deadcode
+        run: scripts/ci/go-install-retry.sh golang.org/x/tools/cmd/deadcode@v0.51.0
 
       - name: Run the deadcode verifier self-test
         run: bash scripts/test-verify-go-deadcode.sh
