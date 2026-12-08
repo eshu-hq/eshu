@@ -6,7 +6,6 @@ package query
 import (
 	"context"
 	"database/sql"
-	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -18,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
 	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 // TestAdvisoryEvidencePackageLegsCoverNonAffectedPackageKindsLive is the
@@ -196,54 +196,32 @@ func TestAdvisoryEvidencePackageLegsProbeFiveKindIndexesLive(t *testing.T) {
 func openAdvisoryPackageKindLiveDB(t *testing.T) *sql.DB {
 	t.Helper()
 
-	const schema = "eshu_9474_advisory_evidence_package_kind_live"
 	// Bridge onto the disposable_query scheduled admin DSNs (the step sets
 	// the content/documentation index pair), falling back to the standalone
-	// proof DSN for local runs; the schema below is self-isolating.
-	dsn := strings.TrimSpace(os.Getenv("ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN"))
-	if dsn == "" {
-		dsn = strings.TrimSpace(os.Getenv("ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DSN"))
+	// proof DSN for local runs. Each DSN is a shared admin target, so it is
+	// only used with its matching disposable opt-in: without "1" the pair
+	// is skipped, never opened for the destructive seeding below. The
+	// helper further refuses any admin DSN not targeting "postgres" and
+	// isolates the proof in a generated database it force-drops.
+	candidates := []struct{ dsn, optIn string }{
+		{os.Getenv("ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN"), os.Getenv("ESHU_TEST_CONTENT_INDEX_POSTGRES_DISPOSABLE")},
+		{os.Getenv("ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DSN"), os.Getenv("ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DISPOSABLE")},
+		{os.Getenv("ESHU_POSTGRES_TEST_DSN"), os.Getenv("ESHU_POSTGRES_DISPOSABLE")},
 	}
-	if dsn == "" {
-		dsn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
-	}
-	if dsn == "" {
-		t.Skip("set ESHU_POSTGRES_TEST_DSN to run the #9474 package-kind live proof")
-	}
-	adminDB, err := sql.Open("pgx", dsn)
-	if err != nil {
-		t.Fatalf("open Postgres: %v", err)
-	}
-	adminDB.SetMaxOpenConns(1)
-	t.Cleanup(func() { _ = adminDB.Close() })
-
-	ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
-	defer cancel()
-	if _, err := adminDB.ExecContext(ctx, "DROP SCHEMA IF EXISTS "+schema+" CASCADE; CREATE SCHEMA "+schema); err != nil {
-		t.Fatalf("create isolated proof schema: %v", err)
-	}
-	t.Cleanup(func() {
-		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cleanupCancel()
-		if _, err := adminDB.ExecContext(cleanupCtx, "DROP SCHEMA IF EXISTS "+schema+" CASCADE"); err != nil {
-			t.Errorf("drop isolated proof schema: %v", err)
+	for _, candidate := range candidates {
+		dsn := strings.TrimSpace(candidate.dsn)
+		optIn := strings.TrimSpace(candidate.optIn)
+		if dsn == "" || optIn != "1" {
+			continue
 		}
-	})
-
-	parsedDSN, err := url.Parse(dsn)
-	if err != nil {
-		t.Fatalf("parse Postgres DSN: %v", err)
+		_, db := postgresproof.OpenDisposableDatabase(t, dsn, optIn, 2*time.Minute)
+		db.SetMaxOpenConns(1)
+		return db
 	}
-	params := parsedDSN.Query()
-	params.Set("search_path", schema)
-	parsedDSN.RawQuery = params.Encode()
-	db, err := sql.Open("pgx", parsedDSN.String())
-	if err != nil {
-		t.Fatalf("open isolated Postgres schema: %v", err)
-	}
-	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { _ = db.Close() })
-	return db
+	t.Skip("set ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN with ESHU_TEST_CONTENT_INDEX_POSTGRES_DISPOSABLE=1, " +
+		"ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DSN with ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DISPOSABLE=1, " +
+		"or ESHU_POSTGRES_TEST_DSN with ESHU_POSTGRES_DISPOSABLE=1 to run the #9474 package-kind live proof")
+	return nil
 }
 
 func seedAdvisoryPackageKindFixtures(t *testing.T, ctx context.Context, db *sql.DB) {
