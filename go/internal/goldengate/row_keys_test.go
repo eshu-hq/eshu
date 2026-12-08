@@ -236,3 +236,13 @@ func TestWritePathRowKeysIncludesIndirectExposureAndBroadIAMKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestWritePathRowKeysIncludesCloudSecurityFindingKeys(t *testing.T) {
+	t.Parallel()
+
+	for _, key := range []string{"category", "title"} {
+		if _, ok := writePathRowKeys[key]; !ok {
+			t.Fatalf("writePathRowKeys missing cloud security finding write-path key %q", key)
+		}
+	}
+}

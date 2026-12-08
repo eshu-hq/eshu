@@ -164,3 +164,35 @@ func TestStrictRequestNestedChangesItemsClosed(t *testing.T) {
 		}
 	}
 }
+
+func TestHostBlastRadiusOpenAPIIncludesActiveSecurityFindings(t *testing.T) {
+	t.Parallel()
+
+	trimmed := strings.TrimSuffix(strings.TrimSpace(HostBlastRadius), ",")
+	var doc map[string]any
+	if err := json.Unmarshal([]byte("{"+trimmed+"}"), &doc); err != nil {
+		t.Fatalf("HostBlastRadius fragment invalid JSON: %v", err)
+	}
+	route := doc["/api/v0/impact/host-blast-radius"].(map[string]any)
+	post := route["post"].(map[string]any)
+	responses := post["responses"].(map[string]any)
+	okResp := responses["200"].(map[string]any)
+	content := okResp["content"].(map[string]any)
+	appJSON := content["application/json"].(map[string]any)
+	schema := appJSON["schema"].(map[string]any)
+	props := schema["properties"].(map[string]any)
+	if _, ok := props["active_security_findings"]; !ok {
+		t.Fatal("host-blast-radius 200 response missing active_security_findings property")
+	}
+	reqList, _ := schema["required"].([]any)
+	found := false
+	for _, r := range reqList {
+		if r == "active_security_findings" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("host-blast-radius 200 required = %v, want active_security_findings", reqList)
+	}
+}

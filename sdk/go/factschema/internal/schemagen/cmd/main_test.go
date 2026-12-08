@@ -26,6 +26,7 @@ func TestModuleRootContainsCloudflareSchemas(t *testing.T) {
 		"cloudflare_access_app.v1.schema.json",
 		"cloudflare_logpush_job.v1.schema.json",
 		"cloudflare_collection_warning.v1.schema.json",
+		"cloud_security_finding.v1.schema.json",
 	}
 
 	for _, name := range want {

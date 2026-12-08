@@ -5,6 +5,7 @@ package codemodel
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -230,5 +231,13 @@ func TestRelationshipGraphRowCypherFromAnchorScoped(t *testing.T) {
 		if !strings.Contains(cypher, access.GraphConditionOnProperty(alias, "repo_id")) {
 			t.Errorf("scoped cypher missing the %s grant:\n%s", alias, cypher)
 		}
+	}
+}
+
+func TestNeo4jEntityUIDAnchorLabelsIncludesCloudSecurityFinding(t *testing.T) {
+	t.Parallel()
+
+	if !slices.Contains(neo4jEntityUIDAnchorLabels, "CloudSecurityFinding") {
+		t.Fatalf("neo4jEntityUIDAnchorLabels missing CloudSecurityFinding")
 	}
 }

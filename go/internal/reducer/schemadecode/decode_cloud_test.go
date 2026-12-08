@@ -10,6 +10,7 @@ import (
 	azurev1 "github.com/eshu-hq/eshu-sdk/factschema/azure/v1"
 	gcpv1 "github.com/eshu-hq/eshu-sdk/factschema/gcp/v1"
 	iamv1 "github.com/eshu-hq/eshu-sdk/factschema/iam/v1"
+	securityfindingv1 "github.com/eshu-hq/eshu-sdk/factschema/securityfinding/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
@@ -138,6 +139,12 @@ func cloudDecodeCases() []decodeCase {
 			decode:        func(env facts.Envelope) (any, error) { return DecodeGCPDNSRecord(env) },
 			requiredField: "managed_zone_full_resource_name",
 			spotFields:    map[string]any{"managed_zone_full_resource_name": "//dns.googleapis.com/projects/demo-proj/managedZones/demo-zone", "record_type": "A"},
+		},
+		{
+			name: "CloudSecurityFinding", kind: "cloud_security_finding", target: &securityfindingv1.CloudSecurityFinding{},
+			decode:        func(env facts.Envelope) (any, error) { return DecodeCloudSecurityFinding(env) },
+			requiredField: "finding_id",
+			spotFields:    map[string]any{"provider": "aws", "source_service": "guardduty", "account_id": "123456789012", "region": "us-east-1", "finding_id": "f-1", "dedup_key": "gd:f-1", "finding_type": "UnauthorizedAccess:EC2/SSHBruteForce", "severity_label": "HIGH", "record_state": "ACTIVE"},
 		},
 	}
 }

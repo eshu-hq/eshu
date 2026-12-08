@@ -15,3 +15,14 @@ func TestDomainTerraformCatalogProjectionIsValid(t *testing.T) {
 		t.Fatalf("DomainTerraformCatalogProjection = %q, want terraform_catalog_projection", got)
 	}
 }
+
+func TestDomainCloudSecurityFindingMaterializationIsValid(t *testing.T) {
+	t.Parallel()
+
+	if err := DomainCloudSecurityFindingMaterialization.Validate(); err != nil {
+		t.Fatalf("DomainCloudSecurityFindingMaterialization.Validate() error = %v", err)
+	}
+	if got := string(DomainCloudSecurityFindingMaterialization); got != "cloud_security_finding_materialization" {
+		t.Fatalf("DomainCloudSecurityFindingMaterialization = %q, want cloud_security_finding_materialization", got)
+	}
+}
