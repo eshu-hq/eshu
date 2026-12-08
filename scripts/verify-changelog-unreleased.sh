@@ -26,6 +26,9 @@
 # 1 when any rule fails (one line per failure on stderr), 2 on a usage error.
 set -euo pipefail
 
+# shellcheck source=scripts/lib/gate-fix-hint.sh
+. "$(cd "$(dirname "$0")" && pwd)/lib/gate-fix-hint.sh"
+
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 file="${1:-${repo_root}/CHANGELOG.md}"
 
@@ -101,4 +104,6 @@ END {
   if (failed) exit 1
   printf "verify-changelog-unreleased: OK: %s (%d entry titles, %d ### headings)\n", file, entries, headings
 }
-' "${file}"
+' "${file}" || gate_fail_with_fix \
+  "CHANGELOG.md Unreleased section is broken (see FAIL: lines above)" \
+  "fix the listed conflict marker, duplicate entry, or unterminated fence in ${file}, then re-run bash scripts/verify-changelog-unreleased.sh"

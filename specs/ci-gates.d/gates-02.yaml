@@ -384,6 +384,7 @@ gates:
       - "scripts/test-verify-license-header.sh"
       - "scripts/verify-license-header.sh"
       - "scripts/add-license-header.sh"
+      - "scripts/lib/gate-fix-hint.sh"
     self_test_triggers:
       - "scripts/test-verify-license-header.sh"
       - "scripts/verify-license-header.sh"

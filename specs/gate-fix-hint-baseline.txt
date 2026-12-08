@@ -1,0 +1,110 @@
+# specs/gate-fix-hint-baseline.txt
+#
+# Grandfathered legacy scripts/verify-*.sh gates that predate the shared
+# FIX: hint helper (scripts/lib/gate-fix-hint.sh, eshu-hq/eshu#12390).
+#
+# A gate listed here may fail without naming its remediation. A gate NOT
+# listed here must carry a FIX: hint: a literal `FIX:` line, or a
+# `gate_fail_with_fix` / `gate_print_fix` call. scripts/verify-gate-fix-hints.sh
+# enforces this: adding a new scripts/verify-*.sh without a hint fails,
+# and this list may only shrink (delete a row when its gate gains a hint).
+#
+# NOTE: scripts/verify-formal-specs.sh is E5-owned and stays listed until
+# E5 adds its FIX: line; do not edit it from this unit.
+#
+# One basename per line, LC_ALL=C sorted. `#` comments and blanks ignored.
+verify-agent-canon.sh
+verify-agent-text-regrowth.sh
+verify-answer-demo-fixtures-sanitized.sh
+verify-apilib-require.sh
+verify-apk-floors.sh
+verify-ask-eshu-local-proof.sh
+verify-auth-mcp-e2e-manifest.sh
+verify-auth-mcp-e2e-sensitivity.sh
+verify-bench-regression.sh
+verify-capability-budget-proof.sh
+verify-cassette-author.sh
+verify-cgo-cflags-guard.sh
+verify-codeql-setup.sh
+verify-collector-authoring-gate.sh
+verify-collector-entrypoints-generated.sh
+verify-demo-compose-answers.sh
+verify-dirgate.sh
+verify-doc-citations.sh
+verify-doc-claims.sh
+verify-dockerhub-login.sh
+verify-docs-build-changed.sh
+verify-docs-catalog.sh
+verify-docs-cli-env-refs.sh
+verify-docs-contradiction.sh
+verify-docs-only-ci-skip.sh
+verify-edge-source-tool-coverage.sh
+verify-eslint-config.sh
+verify-evidence-continuity.sh
+verify-factschema-diff.sh
+verify-filename-stutter.sh
+verify-formal-specs.sh
+verify-frontend-format-changed.sh
+verify-gitignore-rg-parity.sh
+verify-golden-corpus-gate.sh
+verify-graph-rebuild-from-facts.sh
+verify-hosted-auth-audit-proof.sh
+verify-hosted-backup-restore-proof.sh
+verify-hosted-governance-negative-leakage-proof.sh
+verify-hosted-governance-proof-artifact.sh
+verify-hosted-governance-proof.sh
+verify-hosted-governance-remote-compose-proof.sh
+verify-hosted-governance-retention-proof.sh
+verify-hosted-growth-postgres-proof.sh
+verify-ifa-dead-letter-determinism.sh
+verify-ifa-dead-letter-matrix.sh
+verify-ifa-determinism.sh
+verify-ifa-fault-injection.sh
+verify-ifa-replay-drive.sh
+verify-k8s-two-team-governance-proof.sh
+verify-live-postgres-readiness-drift.sh
+verify-live-required-status-checks.sh
+verify-live-tests-ledger.sh
+verify-maturity-drift-guard.sh
+verify-mcp-client-auth-doc.sh
+verify-media-transcript-sandbox.sh
+verify-migration-immutability.sh
+verify-naming-glue-gate.sh
+verify-no-diff-fragments.sh
+verify-no-ephemeral-docs.sh
+verify-oci-scorecard-adapter.sh
+verify-okta-oidc-live-proof.sh
+verify-okta-saml-live-proof.sh
+verify-pagerduty-marketplace-readiness.sh
+verify-parser-relationship-kit.sh
+verify-payload-usage-manifest.sh
+verify-performance-evidence.sh
+verify-query-doc-commit-refs.sh
+verify-query-methodology.sh
+verify-query-plan-profile.sh
+verify-query-plan-regression.sh
+verify-queue-contract-coverage.sh
+verify-read-api-latency-gate.sh
+verify-reducer-perf-gate.sh
+verify-remote-e2e-component-extension-oci.sh
+verify-remote-e2e-component-extension.sh
+verify-remote-e2e-go-reachability.sh
+verify-remote-e2e-pagerduty-component-extension.sh
+verify-remote-e2e-remediation-benchmark.sh
+verify-remote-validation-artifacts.sh
+verify-replay-coverage-gate.sh
+verify-replay-tier.sh
+verify-required-doc-sections.sh
+verify-route-coverage.sh
+verify-runtime-image-tools.sh
+verify-scale-benchmark-artifact.sh
+verify-scale-corpus-suite.sh
+verify-scanner-digest-pins.sh
+verify-scope-prefix-single-source.sh
+verify-scoped-route-catalog-sweep.sh
+verify-skill-roundtrip.sh
+verify-skill-workflow-refs.sh
+verify-tagged-builds.sh
+verify-tooling-line-cap.sh
+verify-two-team-governance-proof.sh
+verify-workflow-script-checkout.sh

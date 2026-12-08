@@ -4,6 +4,9 @@ set -euo pipefail
 # shellcheck source=scripts/lib/gate-diff-base.sh
 . "$(cd "$(dirname "$0")" && pwd)/lib/gate-diff-base.sh"
 
+# shellcheck source=scripts/lib/gate-fix-hint.sh
+. "$(cd "$(dirname "$0")" && pwd)/lib/gate-fix-hint.sh"
+
 repo_root="${ESHU_PACKAGE_DOCS_REPO_ROOT:-}"
 if [ -z "$repo_root" ]; then
   # Derive the repo root from the script's own location, NOT
@@ -232,6 +235,8 @@ if [ "$missing" -ne 0 ]; then
     printf '\nThis keeps new collectors and runtime packages from bypassing the concrete\n'
     printf 'package guidance that reviewers and AI agents rely on.\n'
   } >&2
+  gate_fail_with_fix "changed Go package(s) missing doc.go and/or README.md" \
+    "add doc.go and README.md to each listed package, then re-run bash scripts/verify-package-docs.sh"
   exit 1
 fi
 

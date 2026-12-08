@@ -42,6 +42,9 @@ repo_root="${MARKDOWN_LINE_CAP_REPO_ROOT:-$(cd "${script_root}/.." && pwd)}"
 # shellcheck source=lib/markdown-line-cap-core.sh
 source "${script_root}/lib/markdown-line-cap-core.sh"
 
+# shellcheck source=scripts/lib/gate-fix-hint.sh
+source "${script_root}/lib/gate-fix-hint.sh"
+
 usage() {
 	printf 'usage: verify-markdown-line-cap.sh --all|--files <files...>|--pin <repo-relative-path>\n' >&2
 }
@@ -79,6 +82,9 @@ case "${mode}" in
 		if ! mdcap_verify_ledger_growth "${repo_root}"; then
 			exit_status=1
 		fi
+		if [ "${exit_status}" -ne 0 ]; then
+			gate_print_fix "split the over-long Markdown file(s) or raise their ledger pins with scripts/verify-markdown-line-cap.sh --pin <path>, then re-run with the same mode"
+		fi
 		exit "${exit_status}"
 		;;
 	--files)
@@ -106,6 +112,9 @@ case "${mode}" in
 		# every working-tree check above.
 		if ! mdcap_verify_ledger_growth "${repo_root}"; then
 			exit_status=1
+		fi
+		if [ "${exit_status}" -ne 0 ]; then
+			gate_print_fix "split the over-long Markdown file(s) or raise their ledger pins with scripts/verify-markdown-line-cap.sh --pin <path>, then re-run with the same mode"
 		fi
 		exit "${exit_status}"
 		;;

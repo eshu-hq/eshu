@@ -85,12 +85,14 @@ gates:
       - "scripts/verify-exported-doc-comments.sh"
       - "scripts/test-exported-doc-comments.sh"
       - "scripts/lib/gate-diff-base.sh"
+      - "scripts/lib/gate-fix-hint.sh"
     self_test_triggers:
       - "go/.golangci-exported.yml"
       - "go/cmd/doc-comment-lint/**"
       - "scripts/verify-exported-doc-comments.sh"
       - "scripts/test-exported-doc-comments.sh"
       - "scripts/lib/gate-diff-base.sh"
+      - "scripts/lib/gate-fix-hint.sh"
     local:
       # revive's exported rule through golangci-lint --new-from-rev, plus
       # go/cmd/doc-comment-lint for placeholder comments. New-code scope
@@ -105,6 +107,39 @@ gates:
       job: "go-core"
     requirements:
       - go
+    ci_only_reason: ""
+
+  - id: gate-fix-hints
+    name: Verify gates name their fix
+    category: hygiene
+    layer: hygiene
+    purpose: "Fails when a scripts/verify-*.sh gate outside the committed baseline lacks a FIX: hint (a literal FIX: line or a gate_fail_with_fix / gate_print_fix call)."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      # Scan scope first: any new or edited verify gate must re-run the
+      # ratchet, or a hint-less gate would land without ever selecting it.
+      - "scripts/verify-*.sh"
+      - "scripts/verify-gate-fix-hints.sh"
+      - "scripts/test-verify-gate-fix-hints.sh"
+      - "scripts/lib/gate-fix-hint.sh"
+      - "specs/gate-fix-hint-baseline.txt"
+      - "specs/ci-gates.v1.yaml"
+      - "specs/ci-gates.d/**"
+    self_test_triggers:
+      - "scripts/verify-gate-fix-hints.sh"
+      - "scripts/test-verify-gate-fix-hints.sh"
+      - "scripts/lib/gate-fix-hint.sh"
+    local:
+      command: "bash scripts/verify-gate-fix-hints.sh"
+      pre_push: floor
+      test_command: "bash scripts/test-verify-gate-fix-hints.sh"
+    ci:
+      workflow: test.yml
+      job: "go-core"
+    # Pure bash plus rg, like the telemetry-coverage ratchet: no Go toolchain
+    # invocation anywhere in the chain.
+    requirements: []
     ci_only_reason: ""
 
   - id: go-build
@@ -279,6 +314,7 @@ gates:
       # glob cannot drift as files are added.
       - "scripts/lib/*markdown-line-cap*"
       - "scripts/lib/test-merge-ref-fixture.sh"
+      - "scripts/lib/gate-fix-hint.sh"
     self_test_triggers:
       - ".github/workflows/test.yml"
       - "scripts/verify-markdown-line-cap.sh"
@@ -350,6 +386,7 @@ gates:
       - "go/**"
       - "scripts/test-verify-package-docs.sh"
       - "scripts/verify-package-docs.sh"
+      - "scripts/lib/gate-fix-hint.sh"
     self_test_triggers:
       - "scripts/test-verify-package-docs.sh"
       - "scripts/verify-package-docs.sh"

@@ -26,6 +26,9 @@ script_dir="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=scripts/lib/gate-diff-base.sh
 . "${script_dir}/lib/gate-diff-base.sh"
 
+# shellcheck source=scripts/lib/gate-fix-hint.sh
+. "${script_dir}/lib/gate-fix-hint.sh"
+
 repo_root="${ESHU_TELEMETRY_COVERAGE_REPO_ROOT:-}"
 if [ -z "$repo_root" ]; then
   # Derive the repo root from the script's own location, NOT
@@ -468,6 +471,7 @@ if [ "$drift" -ne 0 ]; then
     printf '  - Fix or remove a doc row that names a file or glob with no matching target\n'
     printf '  - Fix a malformed row missing its file/glob, metric, or category column\n'
   } >&2
+  gate_print_fix "apply one of the fixes above to docs/public/observability/telemetry-coverage*.md or go/internal/telemetry/instruments.go, then re-run ESHU_TELEMETRY_COVERAGE_BASE=<base> bash scripts/verify-telemetry-coverage.sh"
   exit 1
 fi
 

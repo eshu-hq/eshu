@@ -38,6 +38,10 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# shellcheck source=scripts/lib/gate-fix-hint.sh
+. "${repo_root}/scripts/lib/gate-fix-hint.sh"
+
 registry="${repo_root}/specs/ci-gates.v1.yaml"
 
 case "${1:-}" in
@@ -49,5 +53,9 @@ case "${1:-}" in
 esac
 
 (cd "${repo_root}/go" && go run ./cmd/ci-gates validate \
-	--registry "${registry}" --repo-root "${repo_root}" --drift)
-python3 "${repo_root}/scripts/ci/test-query-plan-filter-superset.py"
+	--registry "${registry}" --repo-root "${repo_root}" --drift) || gate_fail_with_fix \
+  "ci gate registry is inconsistent with the repository" \
+  "fix specs/ci-gates.v1.yaml (script/workflow paths, triggers, path-filter coverage), then re-run bash scripts/verify-ci-gates-registry.sh"
+python3 "${repo_root}/scripts/ci/test-query-plan-filter-superset.py" || gate_fail_with_fix \
+  "query-plan filter superset check failed" \
+  "fix the dorny paths-filter coverage in the gate workflow, then re-run bash scripts/verify-ci-gates-registry.sh"

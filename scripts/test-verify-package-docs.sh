@@ -121,6 +121,8 @@ cp "${verifier}" "${gitdir_repo}/scripts/verify-package-docs.sh"
 # The verifier sources its base-fetch helper relative to its own location
 # (#8078), so the fixture needs that sibling file too.
 cp "${repo_root}/scripts/lib/gate-diff-base.sh" "${gitdir_repo}/scripts/lib/gate-diff-base.sh"
+# The verifier sources its FIX: hint helper the same way (eshu-hq/eshu#12390).
+cp "${repo_root}/scripts/lib/gate-fix-hint.sh" "${gitdir_repo}/scripts/lib/gate-fix-hint.sh"
 printf 'package gitdircase\n' >"${gitdir_repo}/go/internal/collector/gitdircase/source.go"
 printf 'package gitdircase\n' >"${gitdir_repo}/go/internal/collector/gitdircase/doc.go"
 printf '# Gitdir Case\n' >"${gitdir_repo}/go/internal/collector/gitdircase/README.md"

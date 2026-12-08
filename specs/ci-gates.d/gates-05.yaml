@@ -20,6 +20,7 @@ gates:
       - "scripts/lib/test-verify-telemetry-coverage-*"
       - "scripts/lib/test-merge-ref-fixture.sh"
       - "scripts/lib/gate-diff-base.sh"
+      - "scripts/lib/gate-fix-hint.sh"
       - ".github/workflows/static-contract-gates.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci-gates.d/**"
@@ -100,6 +101,7 @@ gates:
       - "scripts/generate-env-registry-doc.sh"
       - "scripts/verify-env-registry-doc.sh"
       - "scripts/test-generate-env-registry-doc.sh"
+      - "scripts/lib/gate-fix-hint.sh"
     # #9621: the machine-readable file classes whose changes can alter the
     # regenerated env-registry reference. The drift check fails when no
     # trigger matches one.

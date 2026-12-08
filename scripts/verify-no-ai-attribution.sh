@@ -115,7 +115,7 @@ case "$mode" in
 esac
 
 if [ "$fail" -ne 0 ]; then
-  printf '\nFix: remove the AI-attribution line(s). No Co-authored-by, no\n' >&2
+  printf '\nFIX: remove the AI-attribution line(s). No Co-authored-by, no\n' >&2
   printf '"Generated with/by <tool>", no tool fingerprints — in commits, PRs, or docs.\n' >&2
   exit 1
 fi

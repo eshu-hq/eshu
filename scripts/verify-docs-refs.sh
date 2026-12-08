@@ -68,6 +68,9 @@
 # (#4718) cannot occur.
 set -euo pipefail
 
+# shellcheck source=scripts/lib/gate-fix-hint.sh
+. "$(cd "$(dirname "$0")" && pwd)/lib/gate-fix-hint.sh"
+
 repo_root="${ESHU_DOCS_REFS_REPO_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 docs_root="${repo_root}/docs/public"
 baseline_path="${ESHU_DOCS_REFS_BASELINE_PATH:-${repo_root}/scripts/docs-refs-baseline.txt}"
@@ -285,7 +288,9 @@ cmd_check() {
 
 main() {
   case "${1:-}" in
-    "") cmd_check ;;
+    "") cmd_check || gate_fail_with_fix \
+      "docs page(s) cite script path(s) that do not exist" \
+      "fix the cited path in the listed doc page (or record deliberate debt via bash scripts/verify-docs-refs.sh -update), then re-run bash scripts/verify-docs-refs.sh" ;;
     -update) cmd_update ;;
     -h | --help) usage ;;
     *)

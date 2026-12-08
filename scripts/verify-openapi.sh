@@ -23,6 +23,9 @@ fi
 # shellcheck source=lib/verify-openapi-scan-dirs.sh
 source "$(dirname "$0")/lib/verify-openapi-scan-dirs.sh"
 
+# shellcheck source=scripts/lib/gate-fix-hint.sh
+source "$(dirname "$0")/lib/gate-fix-hint.sh"
+
 tmpdir="${ESHU_OPENAPI_VERIFY_TMPDIR:-}"
 cleanup_tmp=0
 if [ -z "$tmpdir" ]; then
@@ -518,6 +521,8 @@ if [ "$missing_openapi_count" -gt 0 ] || [ "$missing_handler_count" -gt 0 ]; the
       echo "ORPHAN_OPENAPI: $route"
     done < "$missing_in_handler"
   fi
+  gate_fail_with_fix "OpenAPI surface drifted from mux registrations" \
+    "add the missing route fragments under go/internal/query/openapi/paths/<family>/ (or remove the orphaned fragment), then re-run bash scripts/verify-openapi.sh"
   exit 1
 fi
 
