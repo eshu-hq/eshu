@@ -247,11 +247,11 @@ EOF
 # (#12305-1D: +1 neo4j ledger row for storage/cypher/cloud/aws/logs/unified_writer_live_test.go,
 # the UnifiedLogsToWriter Phase 2 LOGS_TO retry/non-fabrication/retract proof preserving Phase 1 edges; Neo4j-only)
 mapfile -t plan < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend both)
-[[ "${#plan[@]}" == "100" ]] || fail "planned runs ${#plan[@]}, want 100 (34 nornicdb + 66 neo4j)"
+[[ "${#plan[@]}" == "101" ]] || fail "planned runs ${#plan[@]}, want 101 (34 nornicdb + 67 neo4j)"
 mapfile -t plan_nornicdb < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend nornicdb)
 [[ "${#plan_nornicdb[@]}" == "34" ]] || fail "nornicdb planned runs ${#plan_nornicdb[@]}, want 34"
 mapfile -t plan_neo4j < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend neo4j)
-[[ "${#plan_neo4j[@]}" == "66" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 66"
+[[ "${#plan_neo4j[@]}" == "67" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 67"
 printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_context_workload_count_neo4j_live_test' ||
 	fail "materialized workload-count regression missing from neo4j plan"
 assert_workload_count_neo4j_only() {
