@@ -84,49 +84,9 @@ The v0.7.0 surface (the code-flow pdg-summary, reaching-def, and taint-path moun
 
 The v0.8.0 through v0.8.2 surface (the full code-read mounts, `CodeGraph` handle, content-reader grants, and re-pins through `96d23482bb2d`) is in [release-v0.8.0.md](release-v0.8.0.md).
 
-## v0.9.0 – v0.9.1 (tagged)
+## v0.9.0 – v0.9.2 (tagged)
 
-The v0.9.0 and v0.9.1 surface (the service-report compose mount, ask wiring, investigation packet render, Prometheus metrics source, and the re-pins through `4670f146b535`) is in [release-v0.9.0.md](release-v0.9.0.md).
-
-## v0.9.2 (tagged)
-
-`go/coreserve/v0.9.2` is the annotated tag on merge commit `8be9c8f69c`
-(eshu-hq/eshu#12193). v0.9.2 adds 4 names over `v0.9.1` (189 in `v0.9.1`,
-193 here) and changes no earlier name or signature, keeping the
-`4670f146b535` parent pin and `go/apilib v0.5.0` without re-pinning core.
-
-- `service_intelligence.go`: exports `ServiceIntelligenceReportDeps` and
-  `MountServiceIntelligenceReport(mux, deps) error` (`eshu-hq/eshu-api#280`),
-  registering only `GET /api/v0/services/{service_name}/intelligence-report`
-  over `serviceintelhttp.ReportHandler` and `entity.Handler` 1:1 with
-  `core-api` (`DB` backs entity + incidents; optional `SupplyChainDB` backs
-  impact aggregates with explicit `ReadImpactFromWinners`, defaulting to `DB`
-  when nil; nil pools keep DB-backed sources nil; `GraphBackend` is preserved;
-  `Profile` defaults to production; `Logger` defaults to `slog.Default()`).
-  Nil `mux`, nil `deps.Graph`, or invalid `ESHU_CONTENT_SEARCH_BUDGET_MS`
-  fails closed registering nothing; duplicate mount panics. Adds no auth
-  middleware: callers MUST authenticate first and attach an `AuthContext`
-  (`ContextWithSharedAuthContext` or resolved principal), because absent
-  `AuthContext` runs unscoped (`AllScopes`).
-- `report_bundle.go`: exports `MountReportBundleCapture(mux) error`
-  (`eshu-hq/eshu-api#438`) and `MountReportBundleValidate(mux) error`
-  (`eshu-hq/eshu-api#439`). Each delegates to core's
-  `(&support.Handlers{}).Mount` on a private inner `*http.ServeMux` and
-  registers ONLY its exact POST route (`POST /api/v0/report/bundle/capture`
-  or `POST /api/v0/report/bundle/validate`; `GET` answers 405 with
-  `Allow: POST`; sibling CLI-support and query routes stay 404). Pure
-  functions of the request body (no SQL, graph, auth middleware, or
-  telemetry): strict single-object JSON decode (400 on empty/malformed/
-  unknown fields/trailing values/missing required fields), 413 past 8 MiB
-  (capture) or 1 MiB (validate), 422 on capture credential/gate refusal
-  without echoing secrets, 200 `{valid, message}` verdict on validate, and
-  `Accept` negotiation between plain JSON and
-  `application/eshu.envelope+json`. Nil `mux` fails closed registering
-  nothing; duplicate mount panics.
-- Module closure grows from 1145 at `v0.9.1` to 1146 packages
-  (`GOWORK=off go list -deps .`, or 1148 with `go list -deps ./...`),
-  adding `go/internal/serviceintelhttp` with 0 new third-party modules
-  (`report_bundle.go` adds 0 packages).
+The v0.9.0 through v0.9.2 surface (the service-report compose mount, ask wiring, investigation packet render, Prometheus metrics source, service-intelligence report and report-bundle mounts, and the re-pins through `4670f146b535`) is in [release-v0.9.0.md](release-v0.9.0.md).
 
 ## v0.9.3 (tagged)
 
@@ -342,12 +302,13 @@ unchanged admin/reader grant manifests, and 0 new third-party modules:
   carries untagged apilib changes since `v0.5.0`, including #12272, #12278,
   and #12328).
 
-## v0.9.10 (tag pending)
+## v0.9.10 (tagged)
 
-Parent re-pin from `b0ace498de8c` to main commit `9f4dc03f254b`
-(`v0.0.0-20261207234405-9f4dc03f254b`), keeping the exact 195 exported names
-(zero new exported names or signature changes), `go/apilib v0.5.0`, unchanged
-admin/reader grant manifests, and 0 new third-party modules:
+`go/coreserve/v0.9.10` is the annotated tag on merge commit `78eccdffaf`
+(eshu-hq/eshu#12369). Parent re-pin from `b0ace498de8c` to main commit
+`9f4dc03f254b` (`v0.0.0-20261207234405-9f4dc03f254b`), keeping the exact 195
+exported names (zero new exported names or signature changes), `go/apilib v0.5.0`,
+unchanged admin/reader grant manifests, and 0 new third-party modules:
 
 - **Index-ordered `CloudResource` prefix seeks & UID lookup (#12363, #12315,
   #12334):** replaces `ORDER BY CASE` in `BuildCloudResourceSeekQuery` with
@@ -380,6 +341,35 @@ admin/reader grant manifests, and 0 new third-party modules:
   carries untagged apilib changes since `v0.5.0`: #12272, #12278, #12328, and
   #12349).
 
+## v0.9.11 (tag pending)
+
+Parent re-pin from `9f4dc03f254b` to main commit `55a0369e5073`
+(`v0.0.0-20261208042022-55a0369e5073`), keeping the exact 195 exported names
+(zero new exported names or signature changes), `go/apilib v0.5.0`, unchanged
+admin/reader grant manifests, and 0 new third-party modules:
+
+- **Bidirectional deployed-infrastructure trace & DNS keyset index (#12222,
+  #12368):** serves `GET /api/v0/repositories/{repo_id}/deployed-infrastructure`
+  and wires live cloud/state/DNS provenance into story and reverse-trace
+  surfaces, with migration `460` (`460_dns_records_current_scope_keyset_idx.sql`)
+  and single-scope scalar keyset scans.
+- **Deployment-config inventory & Phase 2 correlation/EOL (#12354, #12355,
+  #12357, #12358, #12367):** embeds migrations `453` (`content_entities`
+  deployment-config partial index, `#12308`/`#12357`), `454`–`457` (cross-stack
+  Terraform & tag correlation, `#12307`/`#12355`), and `458`–`459` (SSM host
+  app/instance lookup indexes, `#12310`/`#12358`), plus Phase 2 indirect
+  exposure/broad IAM (`#12354`), VPC lateral reachability & unified `LOGS_TO`
+  (`#12367`), and query/reducer fixes (`#12365`, `#12359`, `#12374`).
+- **Migration ledger (`477 -> 485` rows, +8):** embeds migrations `453`–`460`
+  in exact lockstep with `main` (`55a0369e5073`) so `ProbeAdminMutationSchema`
+  never returns `AdminMutationSchemaUnknown` against a `55a0369e5073`-migrated
+  database. A database behind `55a0369e5073` probes
+  `AdminMutationSchemaIncompatible`, so core's database must migrate to
+  `55a0369e5073` before or alongside booting `v0.9.11`.
+- **`go/apilib` stays `v0.5.0`:** newest published tag is still `v0.5.0` (main
+  carries untagged apilib changes since `v0.5.0`: #12272, #12278, #12328, and
+  #12349).
+
 ## Versioning
 
 The parent pin follows the migration ledger of the database the consumer
@@ -392,22 +382,24 @@ applied would fail the consumer's boot probe.
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
-1. This module's parent require pins main commit `9f4dc03f254b`
-   (`v0.0.0-20261207234405-9f4dc03f254b`), supplying all exported mounts,
+1. This module's parent require pins main commit `55a0369e5073`
+   (`v0.0.0-20261208042022-55a0369e5073`), supplying all exported mounts,
    builders, readers, `ScopedTokenDeps.HTTPClient`, degraded nil-keyring
    startup (#12273), strict JSON decoding (#12278), multi-cloud DNS record
    serving (#12224), enriched cloud/IaC resource listing (#12269),
    advisory-evidence detail projection (#12331), 297-column probe shapes
    (#12261), #12313–#12315 (#12338, #12337, #12334), #12363 (index-ordered
    `CloudResource` prefix seeks & `n.uid STARTS WITH`), Terraform catalog
-   declarations (#12225, #12342), impact/deployment/parser/registry work
-   (#12350, #12347, #12348, #12346, #12345, #12336), and 477 migration ledger
-   rows (+1 over `v0.9.9`: `452`, replacing `b0ace498de8c`), so it builds in a
-   plain checkout with no workspace file. A database behind `9f4dc03f254b` probes
+   declarations (#12225, #12342), Phase 2 exposure/IAM/tfstate/lateral/EOL and
+   deployment-config inventory (#12354, #12355, #12357, #12358, #12367, #12365,
+   #12359, #12374), bidirectional deployed-infrastructure trace (#12222,
+   #12368), and 485 migration ledger rows (+8 over `v0.9.10`: `453`–`460`,
+   replacing `9f4dc03f254b`), so it builds in a plain checkout with no
+   workspace file. A database behind `55a0369e5073` probes
    `AdminMutationSchemaIncompatible`, so core's database must migrate to
-   `9f4dc03f254b` before or alongside booting `v0.9.10`. The pinned commit must
+   `55a0369e5073` before or alongside booting `v0.9.11`. The pinned commit must
    already be on main; re-pins carry newly added internal packages or runtime
-   fixes (`v0.9.3` through `v0.9.10`). Because the parent resolves `go/apilib`
+   fixes (`v0.9.3` through `v0.9.11`). Because the parent resolves `go/apilib`
    through a `replace` that dependents never see, this module directly
    requires `github.com/eshu-hq/eshu/go/apilib v0.5.0` (main carries untagged
    apilib changes since `v0.5.0`, so the require stays at the newest published
@@ -416,7 +408,7 @@ nor the PR):
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.9.10`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.9.11`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    compare the pin's migration ledger with the ledger of the database
    the consumer boots against, and diff the pin against main over the
@@ -424,7 +416,7 @@ nor the PR):
    main migration alone is no reason to re-pin. A ledger mismatch with
    the consumer's database means a re-pin PR first, because a tag never
    moves. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.9.10`. Committed
+   `require github.com/eshu-hq/eshu/go/coreserve v0.9.11`. Committed
    `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification

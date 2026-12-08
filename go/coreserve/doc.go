@@ -448,20 +448,20 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261207234405-9f4dc03f254b (main commit 9f4dc03f254b, v0.9.10),
+// v0.0.0-20261208042022-55a0369e5073 (main commit 55a0369e5073, v0.9.11),
 // supplying all exported mounts, builders, readers, Ask/CLI-support/service-intel
 // seams, ScopedTokenDeps.HTTPClient (DB and HTTPClient required when
 // ESHU_AUTH_RESOURCE_URI is set; nil fails closed without http.DefaultClient),
 // nil-keyring startup (#12273), strict JSON decoding (#12278), multi-cloud DNS
 // (#12224), cloud/IaC listing (#12269), advisory detail projection (#12331),
 // 297-column probe shapes (#12261), #12313-#12315 (#12338, #12337, #12334),
-// #12363 (index-ordered CloudResource prefix seeks in BuildCloudResourceSeekQuery,
-// zero Sort/Top, and n.uid STARTS WITH via cloud_resource_uid_unique), Terraform
-// catalog declarations (#12225, #12342), impact/deployment/parser/registry work
-// (#12350, #12347, #12348, #12346, #12345, #12336), and 477 migration rows (+1
-// over v0.9.9: 452_terraform_catalog_declarations.sql; a DB behind 9f4dc03f254b
-// probes AdminMutationSchemaIncompatible, so core must migrate before booting
-// v0.9.10). No parent go/v* tag is ever cut; consumers pin go/coreserve/vX.Y.Z,
+// #12363 (index-ordered CloudResource prefix seeks), Terraform catalog
+// declarations (#12225, #12342), Phase 2 exposure/IAM/tfstate/lateral/EOL work
+// (#12354, #12355, #12357, #12358, #12367, #12365, #12359, #12374), deployed
+// infra trace (#12222, #12368), and 485 migration rows (+8 over v0.9.10:
+// migrations 453-460; a DB behind 55a0369e5073 probes
+// AdminMutationSchemaIncompatible, so core must migrate before booting v0.9.11).
+// No parent go/v* tag is ever cut; consumers pin go/coreserve/vX.Y.Z,
 // never a pseudo-versioned fork. Because the parent resolves go/apilib via a
 // replace dependents never see, this module requires go/apilib v0.5.0 directly
 // (MVS carries that floor); main has untagged apilib changes (#12272, #12278,
