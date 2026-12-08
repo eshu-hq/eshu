@@ -864,7 +864,7 @@ internal/facts/fact_kind_registry.go:82:6: unreachable func: ValidateFactKindReg
 internal/facts/ref_overlay.go:64:6: unreachable func: RefOverlayScopeID
 internal/facts/repository_catalog.go:26:6: unreachable func: RepositoryCatalogOmittedPayloadKeys
 internal/facts/repository_catalog.go:35:6: unreachable func: ProjectRepositoryCatalogPayload
-internal/facts/schema_version.go:124:6: unreachable func: liveSchemaVersionRegistry
+internal/facts/schema_version.go:125:6: unreachable func: liveSchemaVersionRegistry
 internal/facts/semantic/encode.go:107:6: unreachable func: encodeSemanticCodeEntityRefs
 internal/facts/semantic/encode.go:118:6: unreachable func: encodeSemanticCodeEntityRef
 internal/facts/semantic/encode.go:133:6: unreachable func: jsonShapePayload
@@ -899,8 +899,8 @@ internal/graph/batch.go:383:6: unreachable func: sortStringSet
 internal/graph/batch.go:78:6: unreachable func: BatchMergeEntities
 internal/graph/capture/allowlist.go:441:21: unreachable func: Allowlist.Validate
 internal/graph/edgetype/edgetype.go:12:19: unreachable func: EdgeType.String
-internal/graph/edgetype/edgetype.go:365:6: unreachable func: All
-internal/graph/edgetype/edgetype.go:372:6: unreachable func: IsRegistered
+internal/graph/edgetype/edgetype.go:369:6: unreachable func: All
+internal/graph/edgetype/edgetype.go:376:6: unreachable func: IsRegistered
 internal/graph/entity.go:117:6: unreachable func: MergeEntity
 internal/graph/entity.go:135:6: unreachable func: sortedExtraKeys
 internal/graph/entity.go:41:6: unreachable func: ValidateCypherLabel
@@ -908,7 +908,7 @@ internal/graph/entity.go:50:6: unreachable func: ValidateCypherPropertyKeys
 internal/graph/entity.go:63:6: unreachable func: BuildEntityMergeStatement
 internal/graph/index_key_guard_report.go:60:6: unreachable func: ResetUnanalyzedWarningForTest
 internal/graph/schema.go:62:6: unreachable func: EnsureSchema
-internal/graph/schema_application.go:465:6: unreachable func: PreModuleIdentitySchemaApplication
+internal/graph/schema_application.go:466:6: unreachable func: PreModuleIdentitySchemaApplication
 internal/graph/schema_statements.go:17:6: unreachable func: SchemaStatements
 internal/graph/writer.go:20:17: unreachable func: Record.Clone
 internal/graph/writer.go:38:26: unreachable func: Materialization.ScopeGenerationKey
@@ -1350,7 +1350,7 @@ internal/mcp/read_surface_query_proof.go:102:6: unreachable func: partialFeature
 internal/mcp/read_surface_query_proof.go:193:6: unreachable func: queryProofFor
 internal/mcp/read_surface_query_proof.go:320:6: unreachable func: exemptionFor
 internal/mcp/read_surface_query_proof.go:331:6: unreachable func: sortedLanguages
-internal/mcp/read_surface_route_serves_data.go:103:6: unreachable func: resolveRouteServesData
+internal/mcp/read_surface_route_serves_data.go:104:6: unreachable func: resolveRouteServesData
 internal/mcp/route_serves_data_registry_check.go:173:6: unreachable func: servedEvidenceOnReadPath
 internal/mcp/route_serves_data_registry_check.go:189:6: unreachable func: verifyEvidence
 internal/mcp/route_serves_data_registry_check.go:212:6: unreachable func: verifyRouteServesDataScan
@@ -1496,7 +1496,7 @@ internal/parser/summary/store.go:43:17: unreachable func: Store.Summary
 internal/parser/yaml/ansible/extract.go:119:6: unreachable func: decodeYAMLNodesPreservingJinja
 internal/parser/yaml/ansible/extract.go:27:6: unreachable func: Extract
 internal/payloadusage/decodeseam.go:107:6: unreachable func: ParseDecodeSeamsGlob
-internal/payloadusage/schema.go:398:6: unreachable func: MergeRegistryPayloadSchemaFields
+internal/payloadusage/schema.go:400:6: unreachable func: MergeRegistryPayloadSchemaFields
 internal/payloadusage/structshape.go:48:22: unreachable func: StructShape.FieldByGoName
 internal/perfcontract/claim_latency.go:24:6: unreachable func: ReducerClaimLatency
 internal/perfcontract/claim_latency.go:38:31: unreachable func: ClaimLatencyContract.WithinBudget
@@ -2322,11 +2322,11 @@ internal/reducer/kubernetescorrelation/kubernetes_correlation.go:246:6: unreacha
 internal/reducer/kubernetescorrelation/kubernetes_workload_source_image_join.go:113:37: unreachable func: SourceImageDigestJoinIndex.ResolveDigest
 internal/reducer/kubernetescorrelation/kubernetes_workload_source_image_join.go:131:37: unreachable func: SourceImageDigestJoinIndex.Len
 internal/reducer/maintenance/backstop/runner.go:386:18: unreachable func: Runner.CursorSnapshot
-internal/reducer/materialized_edge_families.go:260:6: unreachable func: SharedProjectionEdgeWritePort
-internal/reducer/materialized_edge_families.go:279:6: unreachable func: DirectMaterializedEdgeFamilies
-internal/reducer/materialized_edge_families.go:297:6: unreachable func: DirectMaterializedEdgeWritePorts
-internal/reducer/materialized_edge_families.go:310:6: unreachable func: DirectMaterializedEdgeNodeOnlyWritePorts
-internal/reducer/materialized_edge_families.go:325:6: unreachable func: DirectMaterializedEdgeFamilyForPort
+internal/reducer/materialized_edge_families.go:262:6: unreachable func: SharedProjectionEdgeWritePort
+internal/reducer/materialized_edge_families.go:281:6: unreachable func: DirectMaterializedEdgeFamilies
+internal/reducer/materialized_edge_families.go:299:6: unreachable func: DirectMaterializedEdgeWritePorts
+internal/reducer/materialized_edge_families.go:312:6: unreachable func: DirectMaterializedEdgeNodeOnlyWritePorts
+internal/reducer/materialized_edge_families.go:327:6: unreachable func: DirectMaterializedEdgeFamilyForPort
 internal/reducer/materialized_edge_families.go:54:6: unreachable func: MaterializedEdgeFamilies
 internal/reducer/observability.go:16:6: unreachable func: ObservabilityContract
 internal/reducer/packages/correlation/provenance_root_compat_exports.go:22:6: unreachable func: PackageOwnershipPublishesRows
@@ -2344,9 +2344,9 @@ internal/reducer/rationale_delta_scope.go:161:6: unreachable func: buildRational
 internal/reducer/repo_dependency_projection_acceptance_cycle.go:20:42: unreachable func: RepoDependencyProjectionRunner.processAcceptanceUnit
 internal/reducer/repo_dependency_projection_quarantine.go:233:42: unreachable func: RepoDependencyProjectionRunner.selectAcceptanceUnitWork
 internal/reducer/retirement/census.go:264:6: unreachable func: RetireTableDispositionFor
-internal/reducer/retirement/plan.go:158:6: unreachable func: RetirementDomainPlanFor
-internal/reducer/retirement/plan.go:214:6: unreachable func: RetirementLeaseDomainFor
-internal/reducer/retirement/plan.go:226:6: unreachable func: RetirementSharedWorkerLeaseDomains
+internal/reducer/retirement/plan.go:159:6: unreachable func: RetirementDomainPlanFor
+internal/reducer/retirement/plan.go:215:6: unreachable func: RetirementLeaseDomainFor
+internal/reducer/retirement/plan.go:227:6: unreachable func: RetirementSharedWorkerLeaseDomains
 internal/reducer/sbomattest/sbom_attestation_attachment.go:319:6: unreachable func: BuildSBOMAttestationAttachmentDecisions
 internal/reducer/schemadecode/factschema_decode_codedataflow.go:18:6: unreachable func: DecodeCodeDataflowScanned
 internal/reducer/schemadecode/factschema_decode_codedataflow.go:33:6: unreachable func: DecodeCodeDataflowFunction
@@ -2642,8 +2642,8 @@ internal/storage/cypher/retirement_retract.go:264:6: unreachable func: Retiremen
 internal/storage/cypher/retirement_retract.go:297:6: unreachable func: BuildRetirementResidueCensus
 internal/storage/cypher/retirement_retract.go:77:6: unreachable func: RetirementSentinelGenerationID
 internal/storage/cypher/retirement_retract.go:83:6: unreachable func: BuildRetirementFileRetractStatement
-internal/storage/cypher/retractable_edge_types.go:101:6: unreachable func: RetractableEdgeTypes
-internal/storage/cypher/retractable_node_labels.go:54:6: unreachable func: RetractableNodeEntityLabels
+internal/storage/cypher/retractable_edge_types.go:102:6: unreachable func: RetractableEdgeTypes
+internal/storage/cypher/retractable_node_labels.go:59:6: unreachable func: RetractableNodeEntityLabels
 internal/storage/cypher/retrying_executor.go:254:6: unreachable func: isTransientNeo4jError
 internal/storage/cypher/retrying_executor.go:313:6: unreachable func: isRetryableGraphWriteError
 internal/storage/cypher/retrying_executor.go:355:6: unreachable func: ClassifyRetryableGraphWriteGroupError

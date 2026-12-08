@@ -389,5 +389,5 @@ func TestCloudSecurityFindingWriterLiveConcurrentCoalesceNoLostContribution(t *t
 		}
 	}
 
-	assertLiveFindingState(t, ctx, runner, findingUID, "guardduty", []string{"guardduty", "securityhub"}, nil)
+	assertFindingState(ctx, t, runner, findingUID, "guardduty", []string{"guardduty", "securityhub"}, nil)
 }

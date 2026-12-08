@@ -213,6 +213,17 @@ func TestGraphWriterConcurrentCoalesceAndRetractNoLostContribution(t *testing.T)
 		}
 		t.Fatalf("expected 0 nodes after both sources retracted, left %s", strings.Join(leftover, ","))
 	}
+
+	// Nil-reader writer falls back to the closed known service set so vanished
+	// feeds still retract when operating without a read probe.
+	nilReaderWriter := NewGraphWriter(store, nil, 10)
+	fallbackSvcs, err := nilReaderWriter.ListScopeSourceServices(ctx, []string{gdScope}, []string{accountID})
+	if err != nil {
+		t.Fatalf("ListScopeSourceServices(nil reader) error = %v", err)
+	}
+	if !slices.Equal(fallbackSvcs, knownFindingSourceServices) {
+		t.Fatalf("ListScopeSourceServices(nil reader) = %v, want %v", fallbackSvcs, knownFindingSourceServices)
+	}
 }
 
 func BenchmarkGraphWriterWriteAndCoalesceScaled(b *testing.B) {

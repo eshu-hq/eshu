@@ -215,12 +215,14 @@ func buildCloudSecurityFindingsQuery(
 	return cypher.String(), params
 }
 
+const maxResourceFetchLimit = 4 * (MaxFindingsLimit + 1)
+
 func buildCloudSecurityFindingsResourceQueries(
 	access querycontract.RepositoryAccessFilter,
 	pq parsedFindingsQuery,
 ) (string, string, map[string]any, int) {
 	predicates, params := buildFindingPredicates(access, pq)
-	fetchLimit := max((pq.Offset+pq.Limit+1)*4, pq.Limit+1)
+	fetchLimit := min(max((pq.Offset+pq.Limit+1)*4, pq.Limit+1), maxResourceFetchLimit)
 	params["resource"] = pq.Filters.Resource
 	params["resource_fetch_limit"] = fetchLimit
 

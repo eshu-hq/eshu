@@ -284,18 +284,32 @@ func (w *GraphWriter) loadCandidateFindings(
 	return out, nil
 }
 
+// knownFindingSourceServices is the closed set of AWS cloud security finding
+// source feeds retracted when GraphWriter operates without a read probe so a
+// vanished feed still retracts stale nodes on zero-finding generations.
+var knownFindingSourceServices = []string{
+	"config",
+	"guardduty",
+	"health",
+	"inspector2",
+	"securityhub",
+}
+
 // ListScopeSourceServices returns the sorted, deduplicated set of source_service
 // names currently contributing to :CloudSecurityFinding nodes owned by any of
 // scopeIDs (including coalesced cross-scope nodes matched via accountIDs).
-// Returning existing scope services enables lifecycle retraction when a feed
-// stops emitting findings entirely in a subsequent generation.
+// When the writer has no reader, it falls back to the closed known service set
+// so vanished feeds still undergo lifecycle retraction on zero-finding generations.
 func (w *GraphWriter) ListScopeSourceServices(
 	ctx context.Context,
 	scopeIDs []string,
 	accountIDs []string,
 ) ([]string, error) {
-	if len(scopeIDs) == 0 || w.reader == nil {
+	if len(scopeIDs) == 0 {
 		return nil, nil
+	}
+	if w.reader == nil {
+		return append([]string(nil), knownFindingSourceServices...), nil
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()

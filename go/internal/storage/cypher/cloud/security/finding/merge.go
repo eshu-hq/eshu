@@ -25,11 +25,6 @@ func ContributionKey(scopeID, sourceService string) string {
 	return secfinding.ContributionKey(scopeID, sourceService)
 }
 
-// SeverityRank maps closed severity_label values to descending sort priority.
-func SeverityRank(label string) int {
-	return secfinding.SeverityRank(label)
-}
-
 // RowToContribution builds the canonical Contribution entry represented by row.
 func RowToContribution(row Row) Contribution {
 	return secfinding.RowToContribution(row)

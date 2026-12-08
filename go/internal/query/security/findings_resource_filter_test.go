@@ -102,4 +102,28 @@ func TestListCloudSecurityFindingsResourceFilterRejectsUnrelatedJSONSubstrings(t
 	if len(env.Data.Findings) != 1 || env.Data.Findings[0].UID != "cloud_security_finding:matching" {
 		t.Fatalf("resource=i-target99 findings = %+v, want only matching", env.Data.Findings)
 	}
+
+	// Worst-case offset=100000 + limit=200 + resource filter must cap resource_fetch_limit.
+	var capturedFetchLimit int
+	boundedGraph := &scriptedSecurityGraph{
+		run: func(_ string, params map[string]any) ([]map[string]any, error) {
+			if fl, ok := params["resource_fetch_limit"].(int); ok && fl > capturedFetchLimit {
+				capturedFetchLimit = fl
+			}
+			return nil, nil
+		},
+	}
+	bh := &Handler{Neo4j: boundedGraph, Profile: querycontract.ProfileLocalAuthoritative}
+	bmux := http.NewServeMux()
+	bh.Mount(bmux)
+	reqBounded := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings?resource=i-target99&offset=100000&limit=200", nil)
+	reqBounded.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	recBounded := httptest.NewRecorder()
+	bmux.ServeHTTP(recBounded, reqBounded)
+	if recBounded.Code != http.StatusOK {
+		t.Fatalf("worst-case offset status = %d, want 200", recBounded.Code)
+	}
+	if capturedFetchLimit <= 0 || capturedFetchLimit > maxResourceFetchLimit {
+		t.Fatalf("resource_fetch_limit = %d, want 1..%d", capturedFetchLimit, maxResourceFetchLimit)
+	}
 }
