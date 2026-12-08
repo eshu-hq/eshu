@@ -5,6 +5,7 @@ package tfstate
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"slices"
 	"sync"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 type stubCrossStackLookup struct {
@@ -731,9 +733,7 @@ func TestCrossStackTruncatedEvidenceSkipsPhase2RetractWhileWritingBoundedPrefix(
 
 	// 1. Truncated evidence skips Phase 2 retract while still writing bounded prefix and logging WARN.
 	truncLog := &recordingCrossStackLogHandler{}
-	prevLogger := slog.Default()
-	slog.SetDefault(slog.New(truncLog))
-	defer slog.SetDefault(prevLogger)
+	testlogging.CaptureSlogDefault(t, func(io.Writer) slog.Handler { return truncLog })
 
 	truncEv := baseEvidence
 	truncEv.Truncated = true
