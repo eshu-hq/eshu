@@ -255,6 +255,7 @@ cp "${repo_root}/scripts/lib/telemetry-coverage-doc-files.sh" \
 # The verifier sources its base-fetch helper the same way (#8078).
 cp "${repo_root}/scripts/lib/gate-diff-base.sh" \
   "${case_gitdir}/scripts/lib/gate-diff-base.sh"
+cp "${repo_root}/scripts/lib/gate-fix-hint.sh" "${case_gitdir}/scripts/lib/gate-fix-hint.sh" # FIX: hint helper, same as above (#12390)
 git -C "${case_gitdir}" add .
 git -C "${case_gitdir}" commit -q -m "copy verifier into fixture scripts"
 if env -u ESHU_TELEMETRY_COVERAGE_REPO_ROOT -u GITHUB_BASE_REF \
