@@ -372,7 +372,7 @@ capabilities:
     # repository, service, and workload story/summary/dossier/report/investigation
     # narrative tools are bounded readbacks of the same authoritative context, so
     # they are declared surfaces of this capability rather than separate rows.
-    tools: [get_repo_context, get_service_context, get_ecosystem_overview, get_repo_story, get_repo_summary, get_service_story, list_service_api_endpoints, list_service_downstream_consumers, get_service_intelligence_report, get_workload_context, get_workload_story, investigate_service]
+    tools: [get_repo_context, get_service_context, get_ecosystem_overview, get_repo_story, get_repo_summary, get_service_story, list_service_api_endpoints, list_service_downstream_consumers, get_service_intelligence_report, get_workload_context, get_workload_story, investigate_service, trace_repo_to_infrastructure]
     answering_stores: [graph, fact_records_reducer, fact_records_collector, content_search, read_table:resolved_relationships, read_table:relationship_generations, read_table:repository_refs, read_table:repository_retirements, read_table:supply_chain_impact_finding_supports, read_table:supply_chain_impact_canonical_winners, read_table:generation_retention_events, read_table:workflow_work_items]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-context-overview}], notes: requires full platform context truth}

@@ -9,11 +9,12 @@ package catalog
 func repoServiceToolIntents() map[string]toolIntent {
 	return map[string]toolIntent{
 		// repository-overview
-		"get_repo_story":          canonicalIntents("what does this repo do", "repository story", "explain this repository", "repo overview narrative", "summarize repository purpose"),
-		"get_repo_summary":        intents("quick repo summary", "repo file count and languages", "repository identity and coverage", "lightweight repo overview"),
-		"get_repo_context":        intents("full repository context", "repo entry points and infrastructure", "repo api surface", "repository relationships and deployment", "everything about this repo"),
-		"get_repository_stats":    intents("repository statistics", "entity counts for repository", "repo size stats", "how big is this repository"),
-		"get_repository_coverage": intents("repository index coverage", "is repo fully indexed", "coverage completeness for repo", "indexing coverage state"),
+		"get_repo_story":               canonicalIntents("what does this repo do", "repository story", "explain this repository", "repo overview narrative", "summarize repository purpose"),
+		"get_repo_summary":             intents("quick repo summary", "repo file count and languages", "repository identity and coverage", "lightweight repo overview"),
+		"get_repo_context":             intents("full repository context", "repo entry points and infrastructure", "repo api surface", "repository relationships and deployment", "everything about this repo"),
+		"get_repository_stats":         intents("repository statistics", "entity counts for repository", "repo size stats", "how big is this repository"),
+		"get_repository_coverage":      intents("repository index coverage", "is repo fully indexed", "coverage completeness for repo", "indexing coverage state"),
+		"trace_repo_to_infrastructure": intents("deployed infrastructure for repo", "what cloud resources does this repo deploy", "trace repo to cloud resources and dns", "terraform state cloud resources for repo"),
 		// ecosystem-overview
 		"get_ecosystem_overview":   canonicalIntents("ecosystem overview", "high level view of all repos", "repos tiers and infrastructure counts", "cross repo relationship summary", "what is indexed"),
 		"get_graph_summary_packet": intents("bounded graph overview packet", "hot entities by call degree", "relationship type counts", "summary of repo graph shape", "summary first graph packet"),

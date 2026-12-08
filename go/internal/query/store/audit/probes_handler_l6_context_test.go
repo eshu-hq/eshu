@@ -73,6 +73,7 @@ func contextOverviewHandlerProbes() []handlerProbe {
 		route("repository coverage", repo+"/coverage", "", repositories),
 		route("repository tree", repo+"/tree", "", repositories),
 		route("repository branches", repo+"/branches", "", repositories),
+		route("repository deployed infrastructure", repo+"/deployed-infrastructure?limit=10", "", repositories),
 		route("service context", foundService+"/context", "", entities),
 		route("service context, environment", foundService+"/context?environment=prod&evidence_detail=full", "", entities),
 		route("service story", svc+"/story?repo="+canonicalProbeRepo, "", entities),

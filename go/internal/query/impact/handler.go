@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
+	"github.com/eshu-hq/eshu/go/internal/query/impact/reverse"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -261,7 +262,12 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 	// A scoped caller's anchor must be owned by its grant, or it renders
 	// exactly like an unknown anchor with no traversal (#5167); an empty grant
 	// resolves nothing and makes no graph call.
-	start, err := h.resolveAnchor(r.Context(), checker, access, "start_id", req.Start)
+	start, ambiguousDNS, err := reverse.ResolveTraceStartAnchor(
+		r.Context(), h.Neo4j, checker, access, req.Start,
+		func() (*deployment.ResolvedImpactAnchor, error) {
+			return h.resolveAnchor(r.Context(), checker, access, "start_id", req.Start)
+		},
+	)
 	if err != nil {
 		if tracing.WriteGraphReadError(w, r, err, "platform_impact.resource_to_code") {
 			return
@@ -269,69 +275,31 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceToCodeStartFailedMessage)
 		return
 	}
+	if len(ambiguousDNS) > 1 {
+		reverse.WriteTraceAmbiguousDNSError(w, r, ambiguousDNS)
+		return
+	}
 	startInfo := map[string]any{"id": req.Start}
 	paths := make([]map[string]any, 0)
 	truncated := false
 	if start != nil {
 		startInfo = map[string]any{"id": start.ID, "name": start.Name, "labels": start.Labels}
-		// #7931 option C: traversal observability only; the statements below
-		// are byte-identical to the uninstrumented shape.
-		r, traversal := startResourceToCodeTraversal(r, start.Label, req.MaxDepth, limit, access.Scoped())
-		defer traversal.End()
-		// Anchor the resolved label inline on the canonical id (indexed) and
-		// project the raw relationships(path) list, unwound into per-hop
-		// provenance in Go — the map-valued `[rel IN relationships(path) | {…}]`
-		// comprehension is mangled on the pinned build.
-		cypher := fmt.Sprintf(deployment.ImpactRepoPathCypher, start.Pattern("start", "start_id"), req.MaxDepth)
-		params := map[string]any{"start_id": start.ID, "limit": limit + 1}
-		if access.Scoped() {
-			// The terminal Repository binds to the grant before LIMIT; the
-			// interior is checked in Go over the bounded page below.
-			cypher = fmt.Sprintf(deployment.ImpactScopedRepoPathCypher, start.Pattern("start", "start_id"), req.MaxDepth)
-			params["allowed_repository_ids"], params["allowed_scope_ids"] = ownership.TerminalGrantParams(access)
-		}
-		rows, rerr := h.Neo4j.Run(traversal.Context(), cypher, params)
-		if rerr != nil {
-			traversal.ObserveRun(r.Context(), h.Instruments, nil, rerr)
-			if tracing.WriteGraphReadError(w, r, rerr, "platform_impact.resource_to_code") {
-				return
-			}
-			tracing.WriteServerFailure(w, r, rerr, http.StatusInternalServerError, resourceToCodePathsFailedMessage)
+		var handled bool
+		paths, truncated, handled = h.runTraceToCodePathQuery(w, r, checker, access, start, req.MaxDepth, limit)
+		if handled {
 			return
 		}
-		traversal.ObserveRun(r.Context(), h.Instruments, rows, nil)
-		// truncated comes from the raw row count, before the grant filter.
-		var trimmed []map[string]any
-		trimmed, truncated = trimImpactRows(rows, limit)
-		if access.Scoped() {
-			var capped bool
-			trimmed, capped, err = checker.FilterRows(r.Context(), access, trimmed, func(row map[string]any) []ownership.Node {
-				return ownership.FromIdentities(h.pathProbe().PathNodes(row["ns"]))
-			})
-			if err != nil {
-				if tracing.WriteGraphReadError(w, r, err, "platform_impact.resource_to_code") {
-					return
-				}
-				tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceToCodeOwnershipFailedMessage)
-				return
-			}
-			truncated = truncated || capped
-		}
-		for _, row := range trimmed {
-			repoID := querycontract.StringVal(row, "repo_id")
-			if repoID == "" {
-				continue
-			}
-			paths = append(paths, map[string]any{
-				"repo_id":   repoID,
-				"repo_name": querycontract.StringVal(row, "repo_name"),
-				"depth":     querycontract.IntVal(row, "depth"),
-				"hops":      h.pathProbe().TraceHops(row["rels"]),
-			})
-		}
-		traversal.SetReturned(len(paths))
 	}
 	resp := map[string]any{"start": startInfo, "paths": paths, "count": len(paths), "limit": limit, "truncated": truncated}
+	if start != nil {
+		if revErr := reverse.AttachReverseTraceProvenance(r.Context(), h.Neo4j, checker, access, start, limit, resp, &paths); revErr != nil {
+			if tracing.WriteGraphReadError(w, r, revErr, "platform_impact.resource_to_code") {
+				return
+			}
+			tracing.WriteServerFailure(w, r, revErr, http.StatusInternalServerError, resourceToCodePathsFailedMessage)
+			return
+		}
+	}
 	if req.Environment != "" {
 		resp["environment"] = req.Environment
 	}

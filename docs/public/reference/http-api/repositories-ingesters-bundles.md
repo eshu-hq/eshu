@@ -25,6 +25,7 @@ this page's title already read "Repositories".
 - `GET /api/v0/repositories/{repo_id}/content`
 - `GET /api/v0/repositories/{repo_id}/branches`
 - `GET /api/v0/repositories/{repo_id}/coverage`
+- `GET /api/v0/repositories/{repo_id}/deployed-infrastructure`
 - `GET /api/v0/repositories/{repo_id}/freshness`
 
 Repository routes accept a repository selector in `{repo_id}`. The selector may
@@ -32,8 +33,9 @@ be the canonical repository ID, repository name, repository slug, or indexed
 path. The server resolves it to the canonical repository ID before querying.
 
 Scoped tokens are supported on the single-repository `{repo_id}` reads --
-`context`, `story`, `stats`, `tree`, `coverage`, and `freshness` (#5167 Group
-A; freshness already worked from #5143). Each resolves the selector through
+`context`, `story`, `stats`, `tree`, `coverage`, `deployed-infrastructure`, and
+`freshness` (#5167 Group A; freshness already worked from #5143;
+deployed-infrastructure added in #12222). Each resolves the selector through
 the same grant-filtering path (`resolveRepositorySelectorExactForAccess`), so
 a repository outside the caller's grant renders `404` rather than leaking
 existence, matching every other repository route. The bare list route

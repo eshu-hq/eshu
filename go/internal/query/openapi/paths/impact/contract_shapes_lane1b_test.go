@@ -247,6 +247,8 @@ func TestContractShapesLane1ImpactB(t *testing.T) {
 		requireDescribed(t, props, "resource",
 			"scope", "target_resolution", "resource", "story", "workloads",
 			"workload_count", "provisioning_paths", "source_handles",
+			"dns_metadata", "dns_targets", "provisioning_repo",
+			"build_repo", "consuming_workloads",
 			"recommended_next_calls", "missing_evidence", "limitations",
 			"coverage", "limit", "max_depth", "truncated", "source_backend")
 		scopeProps := propsOf(t, child(t, props, "scope", "resource"), "resource.scope")
@@ -273,7 +275,9 @@ func TestContractShapesLane1ImpactB(t *testing.T) {
 		doc := fragment(t, Rest, "Rest")
 		props := propsOf(t, schemaAt(t, doc, "/api/v0/impact/trace-resource-to-code", "post"), "trace-code")
 		requireDescribed(t, props, "trace-code",
-			"start", "paths", "count", "limit", "truncated", "environment")
+			"start", "paths", "count", "limit", "truncated", "environment",
+			"dns_metadata", "dns_targets", "provisioning_repo",
+			"build_repo", "consuming_workloads")
 		paths := child(t, props, "paths", "trace-code")
 		pathProps := propsOf(t, itemsOf(t, paths, "trace-code paths"), "trace-code paths[]")
 		requireExactKeys(t, pathProps, "trace-code paths[]",

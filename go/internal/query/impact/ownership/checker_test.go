@@ -62,6 +62,7 @@ func TestClassOfPrecedenceAndDenyByDefault(t *testing.T) {
 		"SqlTable":                     ClassRepoOwned,
 		"CloudResource":                ClassCloudResource,
 		"TerraformStateResource":       ClassTerraformStateResource,
+		"DNSRecord":                    ClassDNSRecord,
 		"Platform":                     ClassUngranted,
 		"CidrBlock":                    ClassUngranted,
 		"SecretsIAMSecretMetadataPath": ClassUngranted,
@@ -302,5 +303,41 @@ func TestWithholdReasonNamesWithheldSinkClassOnExposureRoute(t *testing.T) {
 	owned := []Node{foreign, {ID: "fn-a", RepoID: "repo-a", Labels: []string{"Function"}}}
 	if got := (Checker{Route: RouteTraceExposurePath}).withholdReason(verdict, owned); got != ReasonUngrantedNode {
 		t.Errorf("owned sink, foreign interior: reason = %q, want %q", got, ReasonUngrantedNode)
+	}
+}
+
+func TestDNSRecordOwnershipFailsClosedAcrossSharedHostedZoneAndExplicitOwner(t *testing.T) {
+	t.Parallel()
+
+	// P0-2: Explicit owning_repo_id = "repo-b" MUST NOT be overridden by any
+	// target/zone owner returned by the graph.
+	g := &recordingGraph{admit: map[string]bool{"dns-explicit-b": true}}
+	explicitForeign := Node{ID: "dns-explicit-b", UID: "dns-explicit-b", RepoID: "repo-b", Labels: []string{"DNSRecord"}}
+	untaggedAllowed := Node{ID: "dns-untagged-a", UID: "dns-untagged-a", Labels: []string{"DNSRecord"}}
+	g.admit["dns-untagged-a"] = true
+
+	verdict, err := Checker{Graph: g}.Check(context.Background(), grantA(), []Node{explicitForeign, untaggedAllowed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if verdict.Admits(explicitForeign) {
+		t.Fatal("DNSRecord with explicit ungranted RepoID=repo-b must never be admitted via graph inference")
+	}
+	if !verdict.Admits(untaggedAllowed) {
+		t.Fatal("untagged DNSRecord owned via ROUTES_TO target should still be admitted")
+	}
+
+	// Verify DNSRecordOwnerCypher never uses IN_ZONE and guards target arms on empty owning_repo_id.
+	if strings.Contains(DNSRecordOwnerCypher, "IN_ZONE") {
+		t.Fatalf("DNSRecordOwnerCypher must not infer ownership via IN_ZONE:\n%s", DNSRecordOwnerCypher)
+	}
+	if !strings.Contains(DNSRecordOwnerCypher, "n.owning_repo_id IS NULL OR n.owning_repo_id = ''") {
+		t.Fatalf("DNSRecordOwnerCypher must restrict target-inferred arms to empty owning_repo_id:\n%s", DNSRecordOwnerCypher)
+	}
+	if strings.Contains(DNSRecordOwnerCypher, "MATCH (n:DNSRecord {id:") {
+		t.Fatalf("DNSRecordOwnerCypher must seek :DNSRecord(uid), not unindexed {id: ...}:\n%s", DNSRecordOwnerCypher)
+	}
+	if !strings.Contains(DNSRecordOwnerCypher, "MATCH (n:DNSRecord {uid: u})") {
+		t.Fatalf("DNSRecordOwnerCypher missing MATCH (n:DNSRecord {uid: u}):\n%s", DNSRecordOwnerCypher)
 	}
 }

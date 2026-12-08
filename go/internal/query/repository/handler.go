@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/repository"
+	deployedinfra "github.com/eshu-hq/eshu/go/internal/query/repository/deployed/infra"
 	"github.com/eshu-hq/eshu/go/internal/query/repository/readmodel"
 	artifacts "github.com/eshu-hq/eshu/go/internal/query/repositoryartifacts"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -73,6 +74,7 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v0/repositories/{repo_id}/content", h.getRepositoryContent)
 	mux.HandleFunc("GET /api/v0/repositories/{repo_id}/branches", h.getRepositoryBranches)
 	mux.HandleFunc("GET /api/v0/repositories/{repo_id}/freshness", h.getRepositoryFreshness)
+	(&deployedinfra.Handler{Neo4j: h.Neo4j, Content: h.Content, Profile: h.profile()}).Mount(mux)
 }
 
 func (h *Handler) profile() querycontract.QueryProfile {
@@ -433,6 +435,29 @@ func (h *Handler) getRepositoryStory(w http.ResponseWriter, r *http.Request) {
 		}
 		supportOverview["target_support"] = targetSupport
 		response["support_overview"] = supportOverview
+	}
+	timer = startRepositoryQueryStage(r.Context(), h.Logger, "repository_story", repoID, "deployed_infrastructure")
+	deployedInfra, err := deployedinfra.BuildStorySummary(
+		r.Context(),
+		h.Neo4j,
+		deployedinfra.RepoRef{ID: repo.ID, Name: repo.Name},
+		querycontract.RepositoryAccessFilterFromContext(r.Context()),
+	)
+	timer.Done(
+		r.Context(),
+		slog.Bool("has_result", deployedinfra.HasSummaryItems(deployedInfra)),
+		slog.Int("total_items", querycontract.IntVal(deployedInfra, "total_items")),
+		slog.Bool("error", err != nil),
+	)
+	if err != nil {
+		writeReadFailure(w, r, err, "platform_impact.context_overview", repositoryStoryDeployedInfraFailedMessage)
+		return
+	}
+	if section := deployedinfra.StorySection(deployedInfra); section != nil {
+		response["deployed_infrastructure"] = deployedInfra
+		if existing, ok := response["story_sections"].([]map[string]any); ok {
+			response["story_sections"] = append(existing, section)
+		}
 	}
 	enrichRepositoryStoryResponseWithEvidence(response, semanticOverview, narrativeFiles)
 	h.writeRepositoryStoryResponse(w, r, repoID, response, evidenceDetail)

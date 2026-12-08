@@ -3,6 +3,8 @@
 
 package ownership
 
+import "github.com/eshu-hq/eshu/go/internal/graph/edgetype"
+
 // The three ownership statements are grant-free owner projections: each
 // anchors on the page's own keys (the keyed node first, `WHERE n.<key> IN
 // $uids`), walks the one owning edge, and returns the owner's repository id.
@@ -55,6 +57,54 @@ RETURN DISTINCT n.uid AS uid, t.repo_id AS repo_id
 ORDER BY uid, repo_id
 LIMIT $row_limit`
 
+const dnsRouteToEdgeType = string(edgetype.RoutesTo)
+
+// DNSRecordOwnerCypher returns explicit owning_repo_id or, only when
+// owning_repo_id is unset, ROUTES_TO target CloudResource owner repository IDs
+// for each asked DNSRecord uid via indexed NodeUniqueIndexSeek. IN_ZONE edges
+// never confer ownership across a shared hosted zone.
+const DNSRecordOwnerCypher = `UNWIND $uids AS u
+MATCH (n:DNSRecord {uid: u})
+CALL {
+  WITH n
+  WITH n WHERE n.owning_repo_id IS NOT NULL AND n.owning_repo_id <> ''
+  RETURN n.owning_repo_id AS repo_id
+  UNION
+  WITH n
+  WITH n WHERE n.owning_repo_id IS NULL OR n.owning_repo_id = ''
+  MATCH (n)-[:` + dnsRouteToEdgeType + `]->(c:CloudResource)
+  WHERE coalesce(c.owning_repo_id, '') <> ''
+  RETURN c.owning_repo_id AS repo_id
+  UNION
+  WITH n
+  WITH n WHERE n.owning_repo_id IS NULL OR n.owning_repo_id = ''
+  MATCH (n)-[:` + dnsRouteToEdgeType + `]->(:CloudResource)<-[:USES]-(wi:WorkloadInstance)
+  RETURN wi.repo_id AS repo_id
+  UNION
+  WITH n
+  WITH n WHERE n.owning_repo_id IS NULL OR n.owning_repo_id = ''
+  MATCH (n)-[:` + dnsRouteToEdgeType + `]->(:CloudResource)<-[:USES]-(:WorkloadInstance)-[:DEPLOYMENT_SOURCE]->(dr:Repository)
+  RETURN dr.id AS repo_id
+  UNION
+  WITH n
+  WITH n WHERE n.owning_repo_id IS NULL OR n.owning_repo_id = ''
+  MATCH (n)-[:` + dnsRouteToEdgeType + `]->(:CloudResource)<-[:USES]-(:WorkloadInstance)-[:INSTANCE_OF]->(:Workload)<-[:DEFINES]-(wr:Repository)
+  RETURN wr.id AS repo_id
+  UNION
+  WITH n
+  WITH n WHERE n.owning_repo_id IS NULL OR n.owning_repo_id = ''
+  MATCH (n)-[:` + dnsRouteToEdgeType + `]->(:CloudResource)<-[:APPLIED_AS]-(:TerraformStateResource)<-[:MATCHES_STATE]-(tr:TerraformResource)
+  RETURN tr.repo_id AS repo_id
+  UNION
+  WITH n
+  WITH n WHERE n.owning_repo_id IS NULL OR n.owning_repo_id = ''
+  MATCH (n)-[:` + dnsRouteToEdgeType + `]->(:CloudResource)<-[:APPLIED_AS]-(:TerraformStateResource)<-[:TRACKS_STATE]-(:TerraformBackend)<-[:CONTAINS]-(:File)<-[:REPO_CONTAINS|CONTAINS]-(br:Repository)
+  RETURN br.id AS repo_id
+}
+RETURN DISTINCT coalesce(n.uid, n.id) AS uid, repo_id
+ORDER BY uid, repo_id
+LIMIT $row_limit`
+
 // statementFor returns the owner statement for a statement-checked class.
 func statementFor(class Class) string {
 	switch class {
@@ -64,6 +114,8 @@ func statementFor(class Class) string {
 		return CloudResourceOwnerCypher
 	case ClassTerraformStateResource:
 		return TerraformStateResourceOwnerCypher
+	case ClassDNSRecord:
+		return DNSRecordOwnerCypher
 	default:
 		return ""
 	}

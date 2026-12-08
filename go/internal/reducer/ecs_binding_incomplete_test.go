@@ -71,3 +71,20 @@ func TestExtractWorkloadECSBindingRowsIncompleteCensusTalliesBlocked(t *testing.
 		t.Errorf("ecs_census_incomplete skips = %d, want 1 (tally=%#v)", got, tally.skipped)
 	}
 }
+
+// TestECSBindingHandleBindingAndTfstateBasisContract pins the applied-state
+// ECS binding contract metadata and basis constant documented in
+// ecs_binding.go and fact_bindings.go.
+func TestECSBindingHandleBindingAndTfstateBasisContract(t *testing.T) {
+	t.Parallel()
+
+	if got, want := ecsBindingBasisTfstate, "ecs_tfstate_applied"; got != want {
+		t.Errorf("ecsBindingBasisTfstate = %q, want %q", got, want)
+	}
+	if got, want := ECSBindingHandleBinding.ID, "reducer/reducer_handle_ecs_binding"; got != want {
+		t.Errorf("ECSBindingHandleBinding.ID = %q, want %q", got, want)
+	}
+	if got, want := ECSBindingHandleBinding.FamilyID, "terraform_state"; got != want {
+		t.Errorf("ECSBindingHandleBinding.FamilyID = %q, want %q", got, want)
+	}
+}

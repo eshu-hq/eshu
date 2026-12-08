@@ -6,6 +6,7 @@ package impact
 import (
 	"fmt"
 
+	"github.com/eshu-hq/eshu/go/internal/query/impact/reverse"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -232,4 +233,27 @@ func resourceInvestigationShape(selected *ResourceInvestigationCandidate) string
 		return "resource_resolution_only"
 	}
 	return "resolved_resource_investigation"
+}
+
+func attachInvestigationReverseExtras(
+	resp map[string]any,
+	dnsMeta map[string]any,
+	dnsTargets []map[string]any,
+	prov reverse.ProvenanceResult,
+) {
+	if len(dnsMeta) > 0 {
+		resp["dns_metadata"] = dnsMeta
+	}
+	if len(dnsTargets) > 0 {
+		resp["dns_targets"] = dnsTargets
+	}
+	if len(prov.ProvisioningRepo) > 0 {
+		resp["provisioning_repo"] = prov.ProvisioningRepo
+	}
+	if len(prov.BuildRepo) > 0 {
+		resp["build_repo"] = prov.BuildRepo
+	}
+	if len(prov.ConsumingWorkloads) > 0 {
+		resp["consuming_workloads"] = prov.ConsumingWorkloads
+	}
 }

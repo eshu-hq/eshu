@@ -388,6 +388,7 @@ const ServiceStory = `
                       "partial_reasons": {"type": "array", "description": "Why the story answer is partial, per answer.BuildAnswerMetadata.", "items": {"type": "string"}},
                       "recommended_next_calls": {"type": "array", "description": "Follow-up calls for the story answer, per answer.BuildAnswerMetadata.", "items": {"type": "object", "additionalProperties": true, "description": "One recommended follow-up call (tool, reason, arguments). Owner: answer.BuildAnswerMetadata."}}
                     }, "required": ["schema_version", "evidence_handles", "missing_evidence", "limitations", "truncated", "coverage", "partial_reasons", "recommended_next_calls"]},
+                    "deployed_infrastructure": {"type": "object", "additionalProperties": true, "description": "Bounded live deployed-infrastructure summary handles (CloudResource, TerraformStateResource, and DNSRecord counts, up to 10 sample handles per kind, and drilldown path/tool) for the service's owning repository across IaC, image provenance, workload usage, and DNS edges; strictly scope-redacted and omitted when empty. Owner: repository/deployed/infra.BuildStorySummary."},
                     "evidence_boundaries": ` + schema.EvidenceBoundaries + `
                   }
                 }

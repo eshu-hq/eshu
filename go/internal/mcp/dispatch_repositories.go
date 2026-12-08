@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
 	deployconfigtools "github.com/eshu-hq/eshu/go/internal/mcp/deploy/config"
+	repodeployedinfratools "github.com/eshu-hq/eshu/go/internal/mcp/repository/deployed/infra"
 	runtimedeclarationtools "github.com/eshu-hq/eshu/go/internal/mcp/runtime/declaration"
 	terraformtools "github.com/eshu-hq/eshu/go/internal/mcp/terraform"
 )
@@ -49,6 +50,12 @@ func deployConfigRoute(toolName string, args map[string]any) (*routecontract.Req
 	return adaptChildRoute(deployconfigtools.Route(toolName, routecontract.Arguments(args)))
 }
 
+// repoDeployedInfraRoute adapts repository/deployed/infra's trace_repo_to_infrastructure
+// selector into the root dispatcher.
+func repoDeployedInfraRoute(toolName string, args map[string]any) (*routecontract.Request, bool) {
+	return adaptChildRoute(repodeployedinfratools.Route(toolName, routecontract.Arguments(args)))
+}
+
 func repositoryRoute(toolName string, args map[string]any) (*routecontract.Request, bool, error) {
 	// Families extracted under #6058 answer first. Their tool names are
 	// disjoint from the arms below, so this keeps repositoryRoute's own
@@ -69,6 +76,9 @@ func repositoryRoute(toolName string, args map[string]any) (*routecontract.Reque
 		return route, true, nil
 	}
 	if route, ok := deployConfigRoute(toolName, args); ok {
+		return route, true, nil
+	}
+	if route, ok := repoDeployedInfraRoute(toolName, args); ok {
 		return route, true, nil
 	}
 	if route, ok := secretsIAMRoute(toolName, args); ok {

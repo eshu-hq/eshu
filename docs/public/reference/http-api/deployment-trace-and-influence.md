@@ -310,3 +310,30 @@ never names a workload id, and an ungranted name answers exactly like an
 unknown one: an empty grant probes nothing, every hint is bound to the
 caller's grant, and a reader failure fails closed to the empty list. Without
 the envelope header the body is the historical bare 404, byte for byte.
+
+## DNS records and reverse provenance
+
+Both `POST /api/v0/impact/resource-investigation` (`investigate_resource`) and
+`POST /api/v0/impact/trace-resource-to-code` (`trace_resource_to_code`) resolve
+`:DNSRecord` targets by UID, `record_name`, or lowercase dot-trimmed
+`normalized_record_name`, traverse `ROUTES_TO` and `IN_ZONE` edges to the
+underlying `:CloudResource` nodes, and attach `dns_metadata` and `dns_targets`.
+When multiple granted `:DNSRecord` nodes match an ambiguous selector,
+`investigate_resource` stops at `target_resolution.status = "ambiguous"` and
+`trace_resource_to_code` fails closed with HTTP `409`.
+
+Both routes also surface structured reverse-provenance objects alongside
+existing paths and workloads:
+
+- `provisioning_repo`: resolved from `APPLIED_AS` <- `MATCHES_STATE` /
+  `TRACKS_STATE` or direct `owning_repo_id` (`status` is `exact`, `ambiguous`,
+  or `unresolved`; `ambiguous` omits top-level `repo_id` and preserves sorted
+  `candidates`).
+- `build_repo`: resolved from `RUNS_IMAGE` / `AWS_lambda_function_uses_image` ->
+  `BUILT_FROM` on the cloud resource or its `WorkloadInstance` (`status` is
+  `exact`, `ambiguous`, or `unresolved`, failing closed without top-level
+  `repo_id` on multiple build repos).
+- `consuming_workloads`: bounded slice of `WorkloadInstance` nodes connected by
+  `USES`, joined with `INSTANCE_OF -> Workload` and filtered strictly by the
+  caller's repository grant so ungranted repositories and foreign workloads never
+  leak.

@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package infra
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/selector"
+	"github.com/eshu-hq/eshu/go/internal/query/tracing"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+)
+
+const deployedInfrastructureRoute = "/api/v0/repositories/{repo_id}/deployed-infrastructure"
+
+// Handler serves GET /api/v0/repositories/{repo_id}/deployed-infrastructure.
+type Handler struct {
+	Neo4j   querycontract.GraphQuery
+	Content querycontract.ContentStore
+	Profile querycontract.QueryProfile
+}
+
+// Mount registers GET /api/v0/repositories/{repo_id}/deployed-infrastructure on mux.
+func (h *Handler) Mount(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v0/repositories/{repo_id}/deployed-infrastructure", h.GetRepositoryDeployedInfrastructure)
+}
+
+func (h *Handler) profile() querycontract.QueryProfile {
+	if h == nil {
+		return querycontract.ProfileProduction
+	}
+	return querycontract.NormalizeQueryProfile(string(h.Profile))
+}
+
+// GetRepositoryDeployedInfrastructure handles GET /api/v0/repositories/{repo_id}/deployed-infrastructure.
+func (h *Handler) GetRepositoryDeployedInfrastructure(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	r, span := tracing.StartHandlerSpanWith(
+		tracing.HandlerTracer(),
+		r,
+		telemetry.SpanQueryRepositoryDeployedInfrastructure,
+		deployedInfrastructureRoute,
+		Capability,
+	)
+	defer span.End()
+
+	finishErr := func(outcome string) {
+		recordQueryDuration(r.Context(), start, outcome)
+		recordQueryError(r.Context(), outcome)
+		span.SetAttributes(attribute.String("eshu.outcome", outcome))
+	}
+
+	if !querycontract.RequireContextOverview(w, r, h.profile(), "repository deployed infrastructure trace requires authoritative graph truth") {
+		finishErr("unsupported_capability")
+		return
+	}
+
+	repoSelector := querycontract.PathParam(r, "repo_id")
+	if repoSelector == "" {
+		finishErr("invalid_request")
+		querycontract.WriteError(w, http.StatusBadRequest, "repo_id is required")
+		return
+	}
+
+	filter, ok := parseFilter(w, r)
+	if !ok {
+		finishErr("invalid_request")
+		return
+	}
+
+	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
+	if access.Empty() {
+		finishErr("not_found")
+		querycontract.WriteError(w, http.StatusNotFound, selector.NotFoundError{Selector: repoSelector}.Error())
+		return
+	}
+
+	if h == nil || h.Neo4j == nil {
+		finishErr("backend_unavailable")
+		querycontract.WriteError(w, http.StatusServiceUnavailable, "graph backend is unavailable")
+		return
+	}
+
+	repoID, ok := selector.ResolveForRequestWithAccess(
+		w, r, h.Neo4j, h.Content, repoSelector, access, Capability,
+	)
+	if !ok {
+		finishErr("not_found")
+		return
+	}
+
+	if filter.HasCursor && filter.Cursor != nil {
+		if filter.Cursor.RepoID != repoID || filter.Cursor.FilterDigest != filter.digest(repoID) {
+			finishErr("invalid_request")
+			querycontract.WriteError(w, http.StatusBadRequest, errBadCursor.Error())
+			return
+		}
+	}
+
+	repoRow, err := h.Neo4j.RunSingle(r.Context(), RepoLookupCypher, map[string]any{"repo_id": repoID})
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "repository lookup failed")
+		if tracing.WriteGraphReadError(w, r, err, Capability) {
+			finishErr("backend_unavailable")
+			return
+		}
+		finishErr("query_error")
+		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, "repository deployed infrastructure lookup failed")
+		return
+	}
+	if repoRow == nil {
+		finishErr("not_found")
+		querycontract.WriteError(w, http.StatusNotFound, "repository not found")
+		return
+	}
+	repoRef := RepoRef{
+		ID:   querycontract.FirstNonEmptyString(querycontract.StringVal(repoRow, "id"), repoID),
+		Name: querycontract.StringVal(repoRow, "name"),
+	}
+
+	result, err := collectDeployedInfrastructure(r.Context(), h.Neo4j, repoRef, filter, access)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "deployed infrastructure query failed")
+		if tracing.WriteGraphReadError(w, r, err, Capability) {
+			finishErr("backend_unavailable")
+			return
+		}
+		finishErr("query_error")
+		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, "repository deployed infrastructure query failed")
+		return
+	}
+
+	payload := map[string]any{
+		"repository_id":   result.Repo.ID,
+		"repository_name": result.Repo.Name,
+		"items":           result.Items,
+		"summary":         result.Summary,
+		"filters": map[string]any{
+			"provider":      filter.Provider,
+			"account_id":    filter.AccountID,
+			"region":        filter.Region,
+			"resource_type": filter.ResourceType,
+			"environment":   filter.Environment,
+			"include_dns":   filter.IncludeDNS,
+		},
+		"limit":     filter.Limit,
+		"truncated": result.Truncated,
+	}
+	if result.NextCursor != "" {
+		payload["next_cursor"] = result.NextCursor
+	}
+	if len(result.PartialReasons) > 0 {
+		payload["partial_reasons"] = result.PartialReasons
+	}
+
+	span.SetAttributes(
+		attribute.Bool("eshu.scoped", access.Scoped()),
+		attribute.Bool("eshu.include_dns", filter.IncludeDNS),
+		attribute.Int("eshu.items_returned", len(result.Items)),
+	)
+	recordQueryDuration(r.Context(), start, "ok")
+	if span.SpanContext().IsValid() {
+		span.AddEvent("deployed_infrastructure.served", trace.WithAttributes(attribute.Int("items", len(result.Items))))
+	}
+
+	truth := querycontract.BuildTruthEnvelope(h.profile(), Capability, querycontract.TruthBasisAuthoritativeGraph, "traced repository deployed infrastructure from live graph provenance")
+	querycontract.WriteSuccess(w, r, http.StatusOK, payload, truth)
+}

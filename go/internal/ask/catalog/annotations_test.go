@@ -178,3 +178,46 @@ func TestRouteAndToolAnnotationsCoverDeploymentConfigInventory(t *testing.T) {
 		t.Fatal("codeToolIntents missing list_deployment_config_inventory phrases")
 	}
 }
+
+func TestRouteAndToolAnnotationsCoverDeployedInfrastructure(t *testing.T) {
+	t.Parallel()
+
+	routeOverlay := askRouteAnnotations()
+	routeGot, ok := routeOverlay["GET /api/v0/repositories/{repo_id}/deployed-infrastructure"]
+	if !ok {
+		t.Fatal("askRouteAnnotations missing GET /api/v0/repositories/{repo_id}/deployed-infrastructure")
+	}
+	if routeGot.Backend != BackendNornicDB || routeGot.Cost != CostModerate {
+		t.Fatalf("GET /api/v0/repositories/{repo_id}/deployed-infrastructure annotation = %+v, want BackendNornicDB/CostModerate", routeGot)
+	}
+
+	toolOverlay := annotations()
+	toolGot, ok := toolOverlay["trace_repo_to_infrastructure"]
+	if !ok {
+		t.Fatal("annotations missing trace_repo_to_infrastructure")
+	}
+	if toolGot.Backend != BackendNornicDB || toolGot.Cost != CostModerate {
+		t.Fatalf("trace_repo_to_infrastructure annotation = %+v, want BackendNornicDB/CostModerate", toolGot)
+	}
+
+	intent, ok := repoServiceToolIntents()["trace_repo_to_infrastructure"]
+	if !ok || len(intent.phrases) == 0 {
+		t.Fatal("repoServiceToolIntents missing trace_repo_to_infrastructure phrases")
+	}
+
+	var foundInFamily bool
+	for _, fam := range toolFamilies() {
+		if fam.Name != "repository-overview" {
+			continue
+		}
+		for _, member := range fam.Members {
+			if member == "trace_repo_to_infrastructure" {
+				foundInFamily = true
+				break
+			}
+		}
+	}
+	if !foundInFamily {
+		t.Fatal("repository-overview family missing trace_repo_to_infrastructure")
+	}
+}

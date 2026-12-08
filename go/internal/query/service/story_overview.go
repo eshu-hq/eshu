@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/answer"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/evidence"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/repository"
+	deployedinfra "github.com/eshu-hq/eshu/go/internal/query/repository/deployed/infra"
 	"github.com/eshu-hq/eshu/go/internal/truth"
 )
 
@@ -26,7 +27,7 @@ func BuildServiceStoryResponse(serviceName string, workloadContext map[string]an
 	response["story_sections"] = buildServiceStorySectionsWithContext(buildCtx)
 	response["deployment_overview"] = dropStoryOverviewEndpoints(buildServiceDeploymentOverviewWithContext(buildCtx))
 	response["code_to_runtime_trace"] = buildServiceCodeToRuntimeTrace(workloadContext)
-	for _, key := range []string{"documentation_overview", "support_overview"} {
+	for _, key := range []string{"documentation_overview", "support_overview", "deployed_infrastructure"} {
 		if value, ok := workloadContext[key]; ok && value != nil {
 			response[key] = value
 		}
@@ -315,6 +316,9 @@ func buildServiceStorySectionsWithContext(buildCtx serviceStoryBuildContext) []m
 			"title":   "ci_cd",
 			"summary": querycontract.CicdEvidenceStorySummary(ciCDEvidence),
 		})
+	}
+	if section := deployedinfra.StorySection(querycontract.MapValue(workloadContext, "deployed_infrastructure")); section != nil {
+		sections = append(sections, section)
 	}
 	return sections
 }

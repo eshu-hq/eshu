@@ -232,14 +232,14 @@ func TestContractShapesLaneB9RepoNarrative(t *testing.T) {
 			"gitops_overview", "documentation_overview", "support_overview",
 			"coverage_summary", "limitations", "truncated", "drilldowns",
 			"answer_metadata", "evidence_boundaries",
-			"relationship_overview", "infrastructure_overview")
+			"relationship_overview", "infrastructure_overview", "deployed_infrastructure")
 		requireDescribed(t, top, where,
 			"repository", "subject", "story", "story_sections",
 			"semantic_overview", "ci_cd_evidence", "deployment_overview",
 			"gitops_overview", "documentation_overview", "support_overview",
 			"coverage_summary", "limitations", "truncated", "drilldowns",
 			"answer_metadata", "evidence_boundaries",
-			"relationship_overview", "infrastructure_overview")
+			"relationship_overview", "infrastructure_overview", "deployed_infrastructure")
 		// Owner: repository.BuildRepositoryRelationshipOverview (conditional).
 		sov := propsOf(t, top["relationship_overview"].(map[string]any), where+" relationship_overview")
 		requireExactKeys(t, sov, where+" relationship_overview",

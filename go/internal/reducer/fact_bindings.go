@@ -74,10 +74,10 @@ var SubmoduleHandleBinding = contract.Bind(contract.Binding{
 
 // ECSBindingHandleBinding declares this package's verified reducer
 // consumption of the applied-state kind for workload↔ECS-service binding
-// (issue #9661, mechanism 1b phase-2 scaffold). The workload-cloud
-// handler reads terraform_state_resource facts naming managed type
-// aws_ecs_service; producer coverage is zero, so the path is proven by a
-// synthetic envelope until the producer ships. Build-time metadata only.
+// (issue #9661, mechanism 1b; wired via awscloud.ECSTfstateStore in
+// go/cmd/reducer/cross_scope_readiness_wiring.go for #12221). The ecs_binding
+// and workload_cloud paths read active aws_ecs_service terraform_state_resource
+// facts produced by terraformstate snapshots. Build-time metadata only.
 var ECSBindingHandleBinding = contract.Bind(contract.Binding{
 	ID: "reducer/reducer_handle_ecs_binding", FamilyID: "terraform_state",
 	ReducerDir: "go/internal/reducer", Symbol: "Handle",

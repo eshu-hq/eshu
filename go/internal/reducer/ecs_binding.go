@@ -24,7 +24,9 @@ const (
 	// Terraform/Terragrunt declaration (mechanism 1c).
 	ecsBindingBasisDeclaration = "ecs_declaration_resolved"
 	// ecsBindingBasisTfstate marks a link minted from applied Terraform
-	// state (mechanism 1b, phase-2 scaffold: producer coverage is zero).
+	// state (mechanism 1b, resolved via cloudjoin.ECSTfstateLookup /
+	// awscloud.ECSTfstateStore over active terraform_state_resource facts;
+	// wired in #12221).
 	ecsBindingBasisTfstate = "ecs_tfstate_applied"
 )
 
@@ -120,7 +122,8 @@ type ecsBindingClaim struct {
 //  1. Facts carrying an explicit workload anchor stay owned by the anchor
 //     path (skipped here); rows the sibling extractor emitted for the
 //     same service are deduplicated by the caller.
-//  2. Applied Terraform state (phase-2 scaffold) outranks config.
+//  2. Applied Terraform state (cloudjoin.ECSTfstateLookup / ECSBindingTfstate
+//     over active aws_ecs_service terraform_state_resource facts) outranks config.
 //  3. Bounded static resolution (literals, variable defaults, locals,
 //     terragrunt inputs; module-call arguments when a future parser
 //     emits them) mints declaration candidates. Non-literal stays

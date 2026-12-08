@@ -57,6 +57,7 @@ var boundedGraphReadRoutes = []boundedGraphReadRoute{
 	{method: "get", path: "/api/v0/repositories/{repo_id}/content"},
 	{method: "get", path: "/api/v0/repositories/{repo_id}/context"},
 	{method: "get", path: "/api/v0/repositories/{repo_id}/coverage"},
+	{method: "get", path: "/api/v0/repositories/{repo_id}/deployed-infrastructure"},
 	{method: "get", path: "/api/v0/repositories/{repo_id}/freshness"},
 	{method: "get", path: "/api/v0/repositories/{repo_id}/stats"},
 	{method: "get", path: "/api/v0/repositories/{repo_id}/story"},

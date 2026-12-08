@@ -182,4 +182,24 @@ func TestContractShapesLaneC12Search(t *testing.T) {
 			t.Error("downstream consumers.consumers[]: missing description naming the row key semantics")
 		}
 	})
+
+	t.Run("service story deployed_infrastructure handle block", func(t *testing.T) {
+		t.Parallel()
+		doc := fragment(t, ServiceStory, "ServiceStory")
+		schema := schemaAt(t, doc, "/api/v0/services/{service_name}/story", "get")
+		props, ok := schema["properties"].(map[string]any)
+		if !ok {
+			t.Fatal("service story 200 response missing properties")
+		}
+		block, ok := props["deployed_infrastructure"].(map[string]any)
+		if !ok {
+			t.Fatal("service story 200 response missing deployed_infrastructure")
+		}
+		if block["additionalProperties"] != true {
+			t.Errorf("service story deployed_infrastructure.additionalProperties = %#v, want true", block["additionalProperties"])
+		}
+		if desc, _ := block["description"].(string); !strings.Contains(desc, "BuildStorySummary") {
+			t.Errorf("service story deployed_infrastructure description = %q, want emitting owner BuildStorySummary", desc)
+		}
+	})
 }

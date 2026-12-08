@@ -4546,6 +4546,26 @@
           "repo_id": "orders-api"
         }
       },
+      "trace_repo_to_infrastructure": {
+        "description": "MCP tool coverage shape for trace_repo_to_infrastructure backed by GET /api/v0/repositories/{repo_id}/deployed-infrastructure; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "repository_id",
+          "items",
+          "summary",
+          "filters",
+          "limit",
+          "truncated"
+        ],
+        "minimum_results": 0,
+        "results_field": "items",
+        "required_json_values": {
+          "repository_id": "repository:r_ea78e8bb"
+        },
+        "arguments": {
+          "repo_id": "orders-api",
+          "limit": 20
+        }
+      },
       "get_repository_coverage": {
         "description": "MCP tool coverage shape for get_repository_coverage; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
         "required_response_fields": [

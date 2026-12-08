@@ -155,8 +155,8 @@ func normalizeFilter(filter Filter) (Filter, *Cursor, error) {
 		parsedCursor = &c
 	}
 
-	out.AllowedScopeIDs = trimNonEmptySlice(filter.AllowedScopeIDs)
-	out.AllowedRepoIDs = trimNonEmptySlice(filter.AllowedRepoIDs)
+	out.AllowedScopeIDs = uniqueNonEmpty(trimNonEmptySlice(filter.AllowedScopeIDs)...)
+	out.AllowedRepoIDs = uniqueNonEmpty(trimNonEmptySlice(filter.AllowedRepoIDs)...)
 	return out, parsedCursor, nil
 }
 
@@ -242,7 +242,13 @@ WHERE EXISTS (
 			sp := addArg(array.StringArray(filter.AllowedScopeIDs))
 			rp := addArg(array.StringArray(filter.AllowedRepoIDs))
 			fmt.Fprintf(&b, "\n  AND (r.scope_id = ANY(%s::text[]) OR (r.owning_repo_id <> '' AND r.owning_repo_id = ANY(%s::text[])))", sp, rp)
-		case len(filter.AllowedScopeIDs) > 0:
+		case len(filter.AllowedScopeIDs) == 1:
+			// Emit scalar equality so PostgreSQL matches the leading scope_id
+			// prefix of dns_records_current_scope_keyset_idx for keyset order
+			// without an in-memory Sort or BitmapAnd scan.
+			sp := addArg(filter.AllowedScopeIDs[0])
+			fmt.Fprintf(&b, "\n  AND r.scope_id = %s", sp)
+		case len(filter.AllowedScopeIDs) > 1:
 			sp := addArg(array.StringArray(filter.AllowedScopeIDs))
 			fmt.Fprintf(&b, "\n  AND r.scope_id = ANY(%s::text[])", sp)
 		case len(filter.AllowedRepoIDs) > 0:

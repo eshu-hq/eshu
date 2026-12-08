@@ -337,3 +337,27 @@ func TestResourceInvestigationScopedSelectorAuthorizesBeforeEveryLimit(t *testin
 		}
 	}
 }
+
+func TestResourceInvestigationDNSExactSelectorAvoidsCoalesceOnIndexedColumns(t *testing.T) {
+	t.Parallel()
+
+	cypher := ResourceInvestigationSelectorLabelCypher(
+		ResourceInvestigationRequest{Query: "api.payments.example.com", ResourceType: "dns"},
+		querycontract.RepositoryAccessFilter{AllScopes: true},
+		"DNSRecord",
+		ResourceInvestigationExactSelectorPredicates,
+	)
+	whereClause, _, _ := strings.Cut(cypher, "\nRETURN ")
+	if strings.Contains(whereClause, "coalesce(n.normalized_record_name") || strings.Contains(whereClause, "coalesce(n.record_name") || strings.Contains(whereClause, "coalesce(n.uid") || strings.Contains(whereClause, "n.id = $selector") {
+		t.Fatalf("exact DNSRecord selector must not wrap indexed predicates in coalesce() or seek unindexed n.id:\n%s", cypher)
+	}
+	for _, want := range []string{
+		"n.uid = $selector",
+		"n.normalized_record_name = $normalized_selector",
+		"n.record_name = $selector",
+	} {
+		if !strings.Contains(cypher, want) {
+			t.Fatalf("exact DNSRecord selector missing direct indexed predicate %q:\n%s", want, cypher)
+		}
+	}
+}

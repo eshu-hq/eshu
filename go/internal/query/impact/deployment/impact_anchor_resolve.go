@@ -17,7 +17,10 @@ import (
 // derived from impactAnchorLabelDisjunction. A `MATCH (n:A|B|C) WHERE n.id = $id`
 // disjunction anchor matches zero rows on the pinned NornicDB build, so callers
 // resolve a by-id node with a per-label inline-property anchor instead (#5286).
-var impactAnchorLabels = strings.Split(impactAnchorLabelDisjunction, "|")
+// impactAnchorLabels appends DNSRecord for trace_resource_to_code / entity-map
+// anchor resolution while leaving ImpactAnchorLabelDisjunction unchanged so
+// NornicDB infra/relationships statements stay byte-identical (#12222).
+var impactAnchorLabels = append(strings.Split(impactAnchorLabelDisjunction, "|"), "DNSRecord")
 
 // ResolvedImpactAnchor is a by-id node resolved to its canonical label.
 //
@@ -41,6 +44,9 @@ type ResolvedImpactAnchor struct {
 // the id parameter name are caller-supplied so the pattern can fold into a
 // single-clause traversal.
 func (a ResolvedImpactAnchor) Pattern(variable, idParam string) string {
+	if a.Label == "DNSRecord" {
+		return fmt.Sprintf("(%s:%s {uid: $%s})", variable, a.Label, idParam)
+	}
 	return fmt.Sprintf("(%s:%s {id: $%s})", variable, a.Label, idParam)
 }
 
@@ -111,8 +117,19 @@ func impactAnchorResolveCypher(idParam string) string {
 // impactAnchorResolveUnion is the per-label id-or-name CALL{UNION} both
 // anchor resolvers wrap.
 func impactAnchorResolveUnion(idParam string) string {
-	branches := make([]string, 0, len(impactAnchorLabels)*2)
+	branches := make([]string, 0, len(impactAnchorLabels)*2+1)
 	for _, label := range impactAnchorLabels {
+		if label == "DNSRecord" {
+			for _, prop := range []string{"uid", "record_name"} {
+				branches = append(branches, fmt.Sprintf(
+					"MATCH (n:DNSRecord {%s: $%s}) RETURN 'DNSRecord' AS label, coalesce(n.uid, n.id, '') AS id, coalesce(n.record_name, n.name, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, n.owning_repo_id, '') AS repo_id",
+					prop, idParam))
+			}
+			branches = append(branches, fmt.Sprintf(
+				"MATCH (n:DNSRecord {normalized_record_name: $%s_normalized}) RETURN 'DNSRecord' AS label, coalesce(n.uid, n.id, '') AS id, coalesce(n.record_name, n.name, '') AS name, labels(n) AS labels, coalesce(n.uid, n.id, '') AS uid, coalesce(n.repo_id, n.owning_repo_id, '') AS repo_id",
+				idParam))
+			continue
+		}
 		for _, prop := range []string{"id", "name"} {
 			where := ""
 			if label == "CloudResource" {
@@ -175,7 +192,10 @@ LIMIT $limit`
 // backend (#6060 lane B2). It names only the GraphQuery port and row decoders,
 // never driver types.
 func ResolveImpactAnchorNode(ctx context.Context, reader querycontract.GraphQuery, idParam, id string) (*ResolvedImpactAnchor, error) {
-	row, err := reader.RunSingle(ctx, impactAnchorResolveCypher(idParam), map[string]any{idParam: id})
+	row, err := reader.RunSingle(ctx, impactAnchorResolveCypher(idParam), map[string]any{
+		idParam:                 id,
+		idParam + "_normalized": strings.ToLower(strings.TrimSuffix(strings.TrimSpace(id), ".")),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +225,9 @@ func ResolveImpactAnchorNode(ctx context.Context, reader querycontract.GraphQuer
 // own node (#5167). It returns nil when nothing carries the identifier.
 func ResolveImpactAnchorCandidates(ctx context.Context, reader querycontract.GraphQuery, idParam, id string) ([]ResolvedImpactAnchor, error) {
 	rows, err := reader.Run(ctx, impactAnchorCandidatesCypher(idParam), map[string]any{
-		idParam: id, "candidate_limit": ImpactAnchorCandidateLimit,
+		idParam:                 id,
+		idParam + "_normalized": strings.ToLower(strings.TrimSuffix(strings.TrimSpace(id), ".")),
+		"candidate_limit":       ImpactAnchorCandidateLimit,
 	})
 	if err != nil {
 		return nil, err

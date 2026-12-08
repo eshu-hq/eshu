@@ -66,3 +66,81 @@ func TestStrictRequestSchemasClosed(t *testing.T) {
 		}
 	}
 }
+
+func TestDeployedInfrastructureAndStorySchemas(t *testing.T) {
+	t.Parallel()
+
+	parseFragment := func(raw, where string) map[string]any {
+		t.Helper()
+		trimmed := strings.TrimSpace(raw)
+		trimmed = strings.TrimSuffix(trimmed, ",")
+		var doc map[string]any
+		if err := json.Unmarshal([]byte("{"+trimmed+"}"), &doc); err != nil {
+			t.Fatalf("%s: fragment is not valid JSON: %v", where, err)
+		}
+		return doc
+	}
+
+	child := func(node map[string]any, key, where string) map[string]any {
+		t.Helper()
+		next, ok := node[key].(map[string]any)
+		if !ok {
+			t.Fatalf("%s: missing or non-object %q", where, key)
+		}
+		return next
+	}
+
+	infraDoc := parseFragment(DeployedInfrastructure, "DeployedInfrastructure")
+	const infraPath = "/api/v0/repositories/{repo_id}/deployed-infrastructure"
+	infraRoute := child(infraDoc, infraPath, "DeployedInfrastructure")
+	infraGet := child(infraRoute, "get", infraPath)
+	if infraGet["x-scoped-token-support"] != true {
+		t.Errorf("%s get x-scoped-token-support = %#v, want true", infraPath, infraGet["x-scoped-token-support"])
+	}
+	params, ok := infraGet["parameters"].([]any)
+	if !ok {
+		t.Fatalf("%s get parameters missing", infraPath)
+	}
+	paramNames := map[string]bool{}
+	for _, rawParam := range params {
+		if m, ok := rawParam.(map[string]any); ok {
+			if name, _ := m["name"].(string); name != "" {
+				paramNames[name] = true
+			}
+		}
+	}
+	for _, wantParam := range []string{"provider", "account_id", "region", "resource_type", "environment", "include_dns", "limit", "cursor"} {
+		if !paramNames[wantParam] {
+			t.Errorf("%s get missing parameter %q", infraPath, wantParam)
+		}
+	}
+	infra200 := child(child(child(child(infraGet, "responses", infraPath), "200", infraPath), "content", infraPath), "application/json", infraPath)
+	infraProps := child(child(infra200, "schema", infraPath), "properties", infraPath)
+	for _, field := range []string{"repository_id", "repository_name", "items", "summary", "filters", "limit", "next_cursor", "truncated", "partial_reasons"} {
+		if _, ok := infraProps[field]; !ok {
+			t.Errorf("%s 200 schema missing field %q", infraPath, field)
+		}
+	}
+	itemProps := child(child(child(infraProps, "items", infraPath), "items", infraPath), "properties", infraPath)
+	for _, itemField := range []string{"kind", "uid", "id", "provenance_hops", "paths", "dns_records", "record_name", "normalized_record_name"} {
+		if _, ok := itemProps[itemField]; !ok {
+			t.Errorf("%s item schema missing field %q", infraPath, itemField)
+		}
+	}
+
+	storyDoc := parseFragment(Story, "Story")
+	const storyPath = "/api/v0/repositories/{repo_id}/story"
+	storyGet := child(child(storyDoc, storyPath, "Story"), "get", storyPath)
+	story200 := child(child(child(child(storyGet, "responses", storyPath), "200", storyPath), "content", storyPath), "application/json", storyPath)
+	storyProps := child(child(story200, "schema", storyPath), "properties", storyPath)
+	deployedBlock, ok := storyProps["deployed_infrastructure"].(map[string]any)
+	if !ok {
+		t.Fatalf("%s 200 schema missing deployed_infrastructure block", storyPath)
+	}
+	if deployedBlock["additionalProperties"] != true {
+		t.Errorf("%s deployed_infrastructure.additionalProperties = %#v, want true", storyPath, deployedBlock["additionalProperties"])
+	}
+	if desc, _ := deployedBlock["description"].(string); desc == "" {
+		t.Errorf("%s deployed_infrastructure missing description", storyPath)
+	}
+}

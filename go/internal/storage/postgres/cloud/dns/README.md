@@ -1,7 +1,7 @@
 # internal/storage/postgres/cloud/dns
 
 Postgres persistence and active-generation read model for materialized
-multi-cloud DNS records (`dns_records_current`, migration `448_dns_records_current.sql`).
+multi-cloud DNS records (`dns_records_current`, migrations `448_dns_records_current.sql` and `460_dns_records_current_scope_keyset_idx.sql`).
 
 ## Exported Surface
 
@@ -16,7 +16,7 @@ multi-cloud DNS records (`dns_records_current`, migration `448_dns_records_curre
 - Reads filter via active `ingestion_scopes` (`status = 'active'` and `active_generation_id = r.generation_id`) and `scope_generations` (`status = 'active'`) semi-join so superseded or pending generations never leak onto read surfaces and selective `dns_records_current` indexes anchor reads directly.
 - `LoadActiveAccountResources` requires `graph_projection_phase_state` `canonical_nodes_committed` for `<provider>_resource_materialization:<scope_id>` so Postgres never persists a `target_cloud_resource_uid` for an uncommitted Neo4j node.
 - Un-fingerprinted hostname targets normalize case and trailing dots consistently while fingerprinted GCP/Azure HMAC payloads remain untouched.
-- Only non-empty caller filter predicates are appended to the SQL `WHERE` clause so planner index selection remains sharp.
+- Only non-empty caller filter predicates are appended to the SQL `WHERE` clause so planner index selection remains sharp; single-scope grants emit scalar `r.scope_id = $1` equality so PostgreSQL scans `dns_records_current_scope_keyset_idx` in keyset order without sorting.
 
 ## Verification
 

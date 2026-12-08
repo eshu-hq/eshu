@@ -58,3 +58,57 @@ func TestResolveImpactAnchorCandidatesShapeAndOrder(t *testing.T) {
 		t.Fatalf("no rows = %+v, %v; want nil", got, err)
 	}
 }
+
+func TestResolveImpactAnchorIncludesDNSRecordAndNormalizedMatch(t *testing.T) {
+	t.Parallel()
+	if strings.Contains(impactAnchorLabelDisjunction, "DNSRecord") {
+		t.Fatalf("impactAnchorLabelDisjunction unexpectedly contains DNSRecord: %q", impactAnchorLabelDisjunction)
+	}
+	g := &candidateRowsGraph{rows: []map[string]any{
+		{
+			"label":   "DNSRecord",
+			"id":      "dns-1",
+			"name":    "api.example.com",
+			"uid":     "dns-1",
+			"repo_id": "repo-infra",
+		},
+	}}
+	got, err := ResolveImpactAnchorCandidates(context.Background(), g, "start_id", " API.Example.COM. ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Label != "DNSRecord" || got[0].RepoID != "repo-infra" || got[0].ID != "dns-1" {
+		t.Fatalf("candidates = %+v, want single DNSRecord with repo_id repo-infra", got)
+	}
+	if g.params["start_id_normalized"] != "api.example.com" {
+		t.Fatalf("start_id_normalized = %#v, want %q", g.params["start_id_normalized"], "api.example.com")
+	}
+	if !strings.Contains(g.cypher, "MATCH (n:DNSRecord {uid: $start_id})") {
+		t.Fatalf("candidate cypher missing uid DNSRecord match:\n%s", g.cypher)
+	}
+	if !strings.Contains(g.cypher, "MATCH (n:DNSRecord {record_name: $start_id})") {
+		t.Fatalf("candidate cypher missing record_name DNSRecord match:\n%s", g.cypher)
+	}
+	if !strings.Contains(g.cypher, "MATCH (n:DNSRecord {normalized_record_name: $start_id_normalized})") {
+		t.Fatalf("candidate cypher missing normalized DNSRecord match:\n%s", g.cypher)
+	}
+	if strings.Contains(g.cypher, "MATCH (n:DNSRecord {id:") || strings.Contains(g.cypher, "MATCH (n:DNSRecord {name:") {
+		t.Fatalf("candidate cypher must not seek unindexed DNSRecord id/name:\n%s", g.cypher)
+	}
+	if !strings.Contains(g.cypher, "coalesce(n.repo_id, n.owning_repo_id, '') AS repo_id") {
+		t.Fatalf("candidate cypher missing owning_repo_id fallback:\n%s", g.cypher)
+	}
+	single := impactAnchorResolveCypher("start_id")
+	if !strings.Contains(single, "MATCH (n:DNSRecord {uid: $start_id})") ||
+		!strings.Contains(single, "MATCH (n:DNSRecord {record_name: $start_id})") ||
+		!strings.Contains(single, "MATCH (n:DNSRecord {normalized_record_name: $start_id_normalized})") {
+		t.Fatalf("single-row anchor resolve cypher missing indexed DNSRecord branches:\n%s", single)
+	}
+	if strings.Contains(single, "MATCH (n:DNSRecord {id:") || strings.Contains(single, "MATCH (n:DNSRecord {name:") {
+		t.Fatalf("single-row anchor resolve cypher must not seek unindexed DNSRecord id/name:\n%s", single)
+	}
+	dnsAnchor := ResolvedImpactAnchor{ID: "dns-1", UID: "dns-1", Label: "DNSRecord"}
+	if gotPattern := dnsAnchor.Pattern("start", "start_id"); gotPattern != "(start:DNSRecord {uid: $start_id})" {
+		t.Fatalf("DNSRecord Pattern() = %q, want (start:DNSRecord {uid: $start_id})", gotPattern)
+	}
+}

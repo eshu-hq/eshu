@@ -498,6 +498,11 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/repositories/{repo_id}/deployed-infrastructure",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/repositories/{repo_id}/freshness",
       "readiness": "implemented"
     },
@@ -3771,6 +3776,11 @@
     {
       "category": "mcp_tool",
       "name": "trace_exposure_path",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "trace_repo_to_infrastructure",
       "readiness": "implemented"
     },
     {

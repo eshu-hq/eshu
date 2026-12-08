@@ -298,9 +298,11 @@ func TestResourceInvestigationExecutesBuilderBytes(t *testing.T) {
 		// #5167 W3: impact.ResourceInvestigationInstanceWorkloadsCypher gained
 		// `workload.repo_id AS workload_repo_id` so resourceInvestigationWorkloads
 		// can bind each dependent workload to the caller's grant
-		// (impact/resource_investigation_reads.go); this baseline is the
-		// post-change production digest.
-		"2463d998139bb2f60b10bdac64b62cc655d1e67d5ad9862c450ef317f6ae557e",
+		// (impact/resource_investigation_reads.go); #12222 added optional
+		// RUNS_IMAGE -> ContainerImage -> BUILT_FROM build_repo projection so
+		// investigate_resource surfaces build_repo cleanly; this baseline is
+		// the post-change production digest.
+		"a9fc243681fa94ab35722fb301d3613418001d839a496e42e02aef3e89ce98be",
 		"4868f98cf10731ff8781ed9ba394da16d97c623c5cdd7d74217257bb5b641565",
 		"ecabb2254490134516441574ffd8a3e8edac0bcf227a37d5ec25495be610c4fc",
 	} {

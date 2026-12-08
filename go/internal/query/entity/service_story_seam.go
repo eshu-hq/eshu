@@ -10,6 +10,7 @@ import (
 	"net/http"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	deployedinfra "github.com/eshu-hq/eshu/go/internal/query/repository/deployed/infra"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 
@@ -109,6 +110,25 @@ func (h *Handler) BuildServiceStoryEnvelope(
 			slog.Int("evidence_count", len(querycontract.MapSliceValue(imagePackage, "evidence"))),
 			slog.Int("missing_count", len(querycontract.StringSliceVal(imagePackage, "missing_evidence"))),
 		)
+	}
+
+	if repoID := safeStr(workloadCtx, "repo_id"); repoID != "" && h.Neo4j != nil {
+		deployedInfra, err := deployedinfra.BuildStorySummary(
+			ctx,
+			h.Neo4j,
+			deployedinfra.RepoRef{ID: repoID, Name: safeStr(workloadCtx, "repo_name")},
+			querycontract.RepositoryAccessFilterFromContext(ctx),
+		)
+		if err != nil {
+			if status, errEnv, ok := querycontract.GraphReadErrorEnvelope(err, "platform_impact.context_overview"); ok {
+				return nil, nil, status, errEnv
+			}
+			status, errEnv := tracing.ServerFailureEnvelope(ctx, err, serviceStoryDeployedInfraFailedMessage, "platform_impact.context_overview")
+			return nil, nil, status, errEnv
+		}
+		if deployedinfra.HasSummaryItems(deployedInfra) {
+			workloadCtx["deployed_infrastructure"] = deployedInfra
+		}
 	}
 
 	data = service.BuildServiceStoryResponse(selector.ServiceName, workloadCtx)

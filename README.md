@@ -74,7 +74,7 @@ These map to the capability families in the `get_capability_catalog` MCP tool an
 | Security and IAM posture | Surface hardcoded secrets, secret-access paths, and IAM trust and privilege chains with the evidence behind each finding. <!-- capability-state: id=security.hardcoded_secrets state=general_availability --> <!-- capability-state: id=secrets_iam.secret_access_paths.list state=general_availability --> <!-- product-claim: id=readme.security-iam.evidence-backed-findings --> |
 | Change-risk analysis | Ask for blast radius, shared dependencies, change surface, and direct versus transitive relationships before a change lands. <!-- capability-state: id=platform_impact.blast_radius state=general_availability --> <!-- product-claim: id=readme.change-risk.blast-radius --> |
 | IaC and re-platforming | Find unmanaged resources, propose Terraform import plans, and compose multi-cloud re-platforming plans. <!-- capability-state: id=replatforming.plan.readiness state=general_availability --> <!-- product-claim: id=readme.replatforming.plan-readiness --> |
-| AI assistant context | Serve indexed truth through 180 read-only MCP tools so Codex, Claude, Cursor, VS Code, and other clients answer with evidence instead of guessing. <!-- capability-state: id=capability_catalog.list state=general_availability --> <!-- product-claim: id=readme.mcp-tool-count.indexed-truth --> |
+| AI assistant context | Serve indexed truth through 181 read-only MCP tools so Codex, Claude, Cursor, VS Code, and other clients answer with evidence instead of guessing. <!-- capability-state: id=capability_catalog.list state=general_availability --> <!-- product-claim: id=readme.mcp-tool-count.indexed-truth --> |
 | Operations visibility | Track ingestion, reducer queues, graph writes, runtime drift, freshness, health, metrics, traces, and logs. <!-- capability-state: id=freshness.changed_since state=general_availability --> <!-- product-claim: id=readme.operations-visibility.freshness --> |
 | Extensibility | Add parsers, collectors, package-registry sources, Terraform providers, and language support with fixture-backed tests. |
 
@@ -97,7 +97,7 @@ eshu mcp setup --platform claude   # or cursor, vscode, codex
 Paste the printed snippet into your client config, open your repository as the
 workspace, restart your client, and ask it to list the indexed repositories.
 To keep your assistant's tool list compact, set `ESHU_MCP_TOOL_SURFACE=router`
-in the MCP server's `env` block to collapse the 180 tools into `find_tool` and
+in the MCP server's `env` block to collapse the 181 tools into `find_tool` and
 `call_tool` (see [Tool Surface](docs/public/reference/mcp-reference.md#tool-surface)).
 
 ### Option 2: Try the full stack with zero credentials (seeded synthetic org)

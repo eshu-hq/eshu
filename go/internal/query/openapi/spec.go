@@ -78,6 +78,7 @@ func Spec() string {
 			repository.StatsAndCoverage+
 			repository.Branches+
 			repository.Freshness+
+			repository.DeployedInfrastructure+
 			search.Entities+
 			search.ServiceStory+
 			deployconfig.Routes+

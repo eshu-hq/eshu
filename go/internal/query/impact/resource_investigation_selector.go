@@ -12,6 +12,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
+	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
+	"github.com/eshu-hq/eshu/go/internal/query/impact/reverse"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -58,6 +61,7 @@ var resourceInvestigationDefaultLabels = []string{
 	// (issue #5478).
 	"CrossplaneXRD",
 	"FluxHelmRelease",
+	"DNSRecord",
 }
 
 func (h *Handler) resolveResourceInvestigationTarget(
@@ -105,8 +109,9 @@ func (h *Handler) resourceInvestigationSelectorCandidates(
 ) ([]ResourceInvestigationCandidate, error) {
 	queries := resourceInvestigationSelectorCyphers(req, access, predicates)
 	params := access.GraphParams(map[string]any{
-		"selector": req.selector(),
-		"limit":    req.Limit + 1,
+		"selector":            req.selector(),
+		"normalized_selector": reverse.NormalizeDNSName(req.selector()),
+		"limit":               req.Limit + 1,
 	})
 	if req.Environment != "" {
 		params["environment"] = req.Environment
@@ -116,7 +121,7 @@ func (h *Handler) resourceInvestigationSelectorCandidates(
 		return nil, fmt.Errorf("resolve resource investigation target: %w", err)
 	}
 	candidates := mergeResourceInvestigationCandidates(rowGroups)
-	return filterResourceInvestigationCandidatesForAccess(candidates, access), nil
+	return h.filterResourceCandidatesWithDNS(ctx, access, candidates)
 }
 
 // runResourceInvestigationSelectorFanout runs each direct-label query with at
@@ -201,16 +206,37 @@ func ResourceInvestigationSelectorLabelCypher(
 	if req.Environment != "" {
 		environmentClause = "\n  AND (coalesce(n.environment, '') = '' OR n.environment = $environment)"
 	}
+	predList := append([]string(nil), predicates...)
+	repoExpr := "coalesce(n.repo_id, '')"
+	accessClause := access.GraphPredicateOnProperty("n", "repo_id")
+	if label == "DNSRecord" {
+		repoExpr = "coalesce(n.owning_repo_id, n.repo_id, '')"
+		if access.Scoped() {
+			accessClause = " AND (" + access.GraphConditionOnProperty("n", "repo_id") + " OR " + access.GraphConditionOnProperty("n", "owning_repo_id") + " OR coalesce(n.owning_repo_id, '') = '')"
+		}
+		if len(predicates) > 0 && strings.Contains(predicates[0], "=") {
+			predList = []string{
+				"n.uid = $selector",
+				"n.normalized_record_name = $normalized_selector",
+				"n.record_name = $selector",
+			}
+		} else {
+			predList = append(predList,
+				"n.normalized_record_name CONTAINS $normalized_selector",
+				"n.record_name CONTAINS $selector",
+			)
+		}
+	}
 	return fmt.Sprintf(`MATCH (n:%s)
 WHERE true%s
   AND (%s)%s%s
 RETURN coalesce(n.id, n.uid, n.resource_id, n.name) AS id,
        n.name AS name,
        labels(n) AS labels,
-       coalesce(n.resource_type, n.data_type, n.kind, '') AS resource_type,
+       coalesce(n.resource_type, n.data_type, n.record_type, n.kind, '') AS resource_type,
        coalesce(n.provider, '') AS provider,
        coalesce(n.environment, '') AS environment,
-       coalesce(n.repo_id, '') AS repo_id,
+       %s AS repo_id,
        coalesce(n.config_path, '') AS config_path,
        coalesce(n.source, '') AS source,
        coalesce(n.resource_id, '') AS resource_id,
@@ -221,9 +247,10 @@ ORDER BY name, id
 LIMIT $limit`,
 		label,
 		typeClause,
-		strings.Join(predicates, " OR "),
+		strings.Join(predList, " OR "),
 		environmentClause,
-		access.GraphPredicateOnProperty("n", "repo_id"),
+		accessClause,
+		repoExpr,
 	)
 }
 
@@ -231,6 +258,8 @@ func ResourceInvestigationSelectorLabels(resourceType string) []string {
 	switch resourceType {
 	case "cloud", "cloud_resource":
 		return []string{"CloudResource"}
+	case "dns", "dns_record":
+		return []string{"DNSRecord"}
 	case "k8s", "k8s_resource", "kubernetes":
 		return []string{"K8sResource"}
 	case "terraform", "terraform_resource":
@@ -243,6 +272,63 @@ func ResourceInvestigationSelectorLabels(resourceType string) []string {
 	default:
 		return resourceInvestigationDefaultLabels
 	}
+}
+
+func (h *Handler) filterResourceCandidatesWithDNS(
+	ctx context.Context,
+	access querycontract.RepositoryAccessFilter,
+	candidates []ResourceInvestigationCandidate,
+) ([]ResourceInvestigationCandidate, error) {
+	if !access.Scoped() {
+		return candidates, nil
+	}
+	var nonDNS, dnsCands []ResourceInvestigationCandidate
+	var dnsInputs []reverse.DNSCandidate
+	for _, cand := range candidates {
+		isDNS := false
+		for _, lbl := range cand.Labels {
+			if lbl == "DNSRecord" {
+				isDNS = true
+				break
+			}
+		}
+		if !isDNS {
+			nonDNS = append(nonDNS, cand)
+			continue
+		}
+		dnsCands = append(dnsCands, cand)
+		dnsInputs = append(dnsInputs, reverse.DNSCandidate{
+			ID:           cand.ID,
+			UID:          cand.ID,
+			Name:         cand.Name,
+			RecordType:   cand.ResourceType,
+			OwningRepoID: cand.RepoID,
+		})
+	}
+	out := filterResourceInvestigationCandidatesForAccess(nonDNS, access)
+	if len(dnsCands) > 0 {
+		grantedDNS, err := reverse.FilterDNSCandidatesForAccess(ctx, h.ownershipChecker(ownership.RouteTraceResourceToCode), access, dnsInputs)
+		if err != nil {
+			return nil, err
+		}
+		allowedIDs := make(map[string]struct{}, len(grantedDNS))
+		for _, d := range grantedDNS {
+			allowedIDs[d.ID] = struct{}{}
+		}
+		for _, cand := range dnsCands {
+			if cand.RepoID != "" {
+				if deployment.ImpactRepoIDAllowed(cand.RepoID, access) {
+					out = append(out, cand)
+				}
+				continue
+			}
+			if _, ok := allowedIDs[cand.ID]; ok {
+				cand.RepoID = ""
+				out = append(out, cand)
+			}
+		}
+	}
+	return out, nil
 }
 
 func resourceInvestigationLabelPredicate(resourceType string) string {

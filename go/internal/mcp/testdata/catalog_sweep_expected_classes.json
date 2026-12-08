@@ -180,6 +180,7 @@
     "count_cloud_resources/default": "allowlisted",
     "list_iac_resources/default": "allowlisted",
     "list_dns_records/default": "allowlisted",
-    "list_deployment_config_inventory/default": "allowlisted"
+    "list_deployment_config_inventory/default": "allowlisted",
+    "trace_repo_to_infrastructure/default": "allowlisted"
   }
 }

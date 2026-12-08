@@ -75,6 +75,7 @@ var handlerRejectedRequired = []requiredFieldRow{
 	{"search_file_content", []string{"pattern"}, "POST /api/v0/content/files/search: 400 query is required"},
 	{"search_semantic_context", []string{"limit", "mode", "query", "repo_id", "timeout_ms"}, "POST /api/v0/search/semantic: 400 repo_id is required"},
 	{"trace_deployment_chain", []string{"service_name"}, "POST /api/v0/impact/trace-deployment-chain: 400 service_name is required"},
+	{"trace_repo_to_infrastructure", []string{"repo_id"}, "direct dispatch: repo_id is required, no handler runs (GET /api/v0/repositories//deployed-infrastructure)"},
 	{"trace_resource_to_code", []string{"start"}, "POST /api/v0/impact/trace-resource-to-code: 400 start is required"},
 	{"trace_route_callers", []string{"path"}, "POST /api/v0/code/routes/callers: 400 path is required"},
 	{"visualize_graph_query", []string{"cypher_query"}, "POST /api/v0/code/visualize: 400 cypher_query is required"},

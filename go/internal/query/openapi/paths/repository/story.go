@@ -101,6 +101,11 @@ const Story = `
                       },
                       "required": ["families", "entity_family_counts", "entity_type_counts", "artifact_family_counts"]
                     },
+                    "deployed_infrastructure": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "Bounded live deployed-infrastructure summary handles (CloudResource, TerraformStateResource, and DNSRecord counts, up to 10 sample handles per kind, and drilldown path/tool) across IaC, container image provenance, workload usage, and DNS edges; strictly scope-redacted and omitted when empty. Owner: repository/deployed/infra.BuildStorySummary."
+                    },
                     "deployment_overview": {
                       "type": "object",
                       "description": "Deployment topology overview, emitted by the repository story handler from buildRepositoryDeploymentOverview.",

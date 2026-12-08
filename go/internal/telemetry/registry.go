@@ -201,6 +201,7 @@ var spanNames = []string{
 	SpanQueryTerraformModules,
 	SpanQueryDeploymentConfig,
 	SpanQueryContainerImageTagHistory,
+	SpanQueryRepositoryDeployedInfrastructure,
 	SpanTerraformStateClaimProcess,
 	SpanTerraformStateDiscoveryResolve,
 	SpanTerraformStateSourceOpen,

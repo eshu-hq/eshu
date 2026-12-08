@@ -61,6 +61,11 @@ func (v Verdict) Admits(node Node) bool {
 		return v.admittedKey(class, statementKey(class, node))
 	case ClassCloudResource, ClassTerraformStateResource:
 		return v.admittedKey(class, statementKey(class, node))
+	case ClassDNSRecord:
+		if node.RepoID != "" {
+			return v.access.AllowsRepositoryID(node.RepoID)
+		}
+		return v.admittedKey(class, statementKey(class, node))
 	default:
 		return false
 	}
@@ -138,6 +143,10 @@ func (c Checker) Check(ctx context.Context, access querycontract.RepositoryAcces
 				continue
 			}
 		case ClassCloudResource, ClassTerraformStateResource:
+		case ClassDNSRecord:
+			if node.RepoID != "" {
+				continue
+			}
 		default:
 			continue
 		}
@@ -170,7 +179,7 @@ func (c Checker) Check(ctx context.Context, access querycontract.RepositoryAcces
 		c.logCapped(ctx, len(grantIDs), limit)
 	}
 
-	for _, class := range []Class{ClassWorkloadInstance, ClassCloudResource, ClassTerraformStateResource} {
+	for _, class := range []Class{ClassWorkloadInstance, ClassCloudResource, ClassTerraformStateResource, ClassDNSRecord} {
 		keys := pending[class]
 		if len(keys) == 0 {
 			continue

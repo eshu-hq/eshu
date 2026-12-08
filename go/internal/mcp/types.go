@@ -26,6 +26,7 @@ import (
 	observabilitycoveragetools "github.com/eshu-hq/eshu/go/internal/mcp/observability/coverage"
 	playbooktools "github.com/eshu-hq/eshu/go/internal/mcp/playbooks"
 	relationshiptools "github.com/eshu-hq/eshu/go/internal/mcp/relationships"
+	repodeployedinfratools "github.com/eshu-hq/eshu/go/internal/mcp/repository/deployed/infra"
 	runtimedeclarationtools "github.com/eshu-hq/eshu/go/internal/mcp/runtime/declaration"
 	semantictools "github.com/eshu-hq/eshu/go/internal/mcp/semantic"
 	servicetools "github.com/eshu-hq/eshu/go/internal/mcp/service"
@@ -96,7 +97,14 @@ func ReadOnlyTools() []ToolDefinition {
 	tools = append(tools, dnsRecordTools()...)
 	tools = append(tools, terraformtools.Tools()...)
 	tools = append(tools, deployConfigTools()...)
+	tools = append(tools, repoDeployedInfraTools()...)
 	return tools
+}
+
+// repoDeployedInfraTools preserves the root constructor seam while
+// repository/deployed/infra owns trace_repo_to_infrastructure.
+func repoDeployedInfraTools() []ToolDefinition {
+	return repodeployedinfratools.Tools()
 }
 
 // cloudResourceTools preserves the root package's constructor name while the

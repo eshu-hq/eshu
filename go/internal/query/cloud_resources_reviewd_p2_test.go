@@ -1430,3 +1430,84 @@ func TestCloudResourcesRejectsShortQueryAndAllowsThreeRuneQuery(t *testing.T) {
 		}
 	}
 }
+
+func TestSummarizeCloudResourcesOriginOverridesPreservesUncappedTotalOver501Groups(t *testing.T) {
+	t.Parallel()
+
+	// Simulate 600 distinct account buckets (1 resource each => SQL window total=600)
+	// where the capped base summary query returns 501 rows (501 < 600).
+	const (
+		cappedRows   = cloudResourceSummaryMaxLimit + 1
+		uncappedBase = int64(600)
+	)
+	baseRows := make([][]driver.Value, 0, cappedRows)
+	for i := 0; i < cappedRows; i++ {
+		baseRows = append(baseRows, []driver.Value{
+			fmt.Sprintf("acct-%04d", i),
+			int64(1),
+			uncappedBase,
+		})
+	}
+
+	db := sql.OpenDB(&recordingSQLConnector{
+		calls: new([]recordedSQLCall),
+		respond: func(query string, _ []any) queuedSQLResult {
+			switch {
+			case strings.Contains(query, "WITH grouped AS"):
+				return queuedSQLResult{
+					cols: []string{"group_key", "group_count", "total_count"},
+					rows: baseRows,
+				}
+			case strings.Contains(query, "WITH batch_uids AS"):
+				// 3 overrides:
+				// - uid-out-1 (acct-0001): applied -> observed (-1)
+				// - uid-in-1  (acct-0002): declared -> applied (+1)
+				// - uid-in-2  (acct-0550, outside top 501): declared -> applied (+1)
+				return queuedSQLResult{
+					cols: []string{"uid", "origin"},
+					rows: [][]driver.Value{
+						{"uid-in-1", "applied"},
+						{"uid-in-2", "applied"},
+						{"uid-out-1", "observed"},
+					},
+				}
+			case strings.Contains(query, "ANY($1::text[])"):
+				return queuedSQLResult{
+					cols: []string{"uid", "owner_origin", "group_key"},
+					rows: [][]driver.Value{
+						{"uid-out-1", "applied", "acct-0001"},
+						{"uid-in-1", "declared", "acct-0002"},
+						{"uid-in-2", "declared", "acct-0550"},
+					},
+				}
+			default:
+				return queuedSQLResult{}
+			}
+		},
+	})
+	t.Cleanup(func() { _ = db.Close() })
+
+	store := NewPostgresCloudResourceListStore(db)
+	got, err := store.SummarizeCloudResources(context.Background(), CloudResourceSummaryFilter{
+		GroupBy:          "account_id",
+		ManagementOrigin: "applied",
+		Limit:            10,
+		AllScopes:        true,
+	})
+	if err != nil {
+		t.Fatalf("SummarizeCloudResources() error = %v", err)
+	}
+	wantTotal := uncappedBase - 1 + 2 // 601
+	if got.Total != wantTotal {
+		t.Fatalf("Total = %d, want %d (must preserve uncapped SQL window total + override deltas across >501 groups)", got.Total, wantTotal)
+	}
+	if !got.Truncated {
+		t.Fatalf("Truncated = false, want true when >501 groups exceed fetchLimit")
+	}
+	if len(got.Groups) != 10 {
+		t.Fatalf("len(Groups) = %d, want 10", len(got.Groups))
+	}
+	if got.Groups[0].Key != "acct-0002" || got.Groups[0].Count != 2 {
+		t.Fatalf("top group = %+v, want {Key:acct-0002 Count:2}", got.Groups[0])
+	}
+}

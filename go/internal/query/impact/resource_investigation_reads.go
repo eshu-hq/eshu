@@ -6,10 +6,14 @@ package impact
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"sort"
 
 	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
+	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
+	"github.com/eshu-hq/eshu/go/internal/query/impact/reverse"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
 
 // ResourceInvestigationResourceAnchor renders the resource identity predicate
@@ -60,7 +64,7 @@ func ResourceInvestigationAnchorParams(selected *ResourceInvestigationCandidate,
 // empty label before any graph read rather than issuing an unlabeled scan.
 func resourceInvestigationAnchorLabel(selected *ResourceInvestigationCandidate) string {
 	for _, label := range selected.Labels {
-		if querycontract.InfraLabelAllowed(label) {
+		if querycontract.InfraLabelAllowed(label) || label == "DNSRecord" {
 			return label
 		}
 	}
@@ -99,7 +103,16 @@ LIMIT $limit`, ResourceInvestigationResourceRef(selected), anchor)
 func ResourceInvestigationInstanceWorkloadsCypher() string {
 	return `MATCH (instance:WorkloadInstance)-[:INSTANCE_OF]->(workload:Workload)
 WHERE instance.id IN $instance_ids
-RETURN instance.id AS instance_id, workload.id AS workload_id, workload.name AS workload_name, workload.repo_id AS workload_repo_id`
+OPTIONAL MATCH (instance:WorkloadInstance)-[:RUNS_IMAGE]->(img:ContainerImage)-[:BUILT_FROM]->(br:Repository)
+RETURN instance.id AS instance_id,
+       workload.id AS workload_id,
+       workload.name AS workload_name,
+       workload.repo_id AS workload_repo_id,
+       coalesce(img.uid, img.id, '') AS image_uid,
+       coalesce(img.digest, '') AS image_digest,
+       coalesce(img.image_ref, img.name, img.digest, '') AS image_ref,
+       coalesce(br.id, '') AS build_repo_id,
+       coalesce(br.name, '') AS build_repo_name`
 }
 
 func ResourceInvestigationRepoPathsCypher(
@@ -183,6 +196,31 @@ func (h *Handler) ResourceInvestigationWorkloads(
 		if confidence := row["confidence"]; confidence != nil {
 			workload["confidence"] = confidence
 		}
+		if resolved.repoID != "" {
+			workload["repo_id"] = resolved.repoID
+		}
+		grantedBuilds, distinctBuildRepos := filterAndOrderWorkloadBuilds(resolved.builds, access)
+		if len(distinctBuildRepos) == 1 && len(grantedBuilds) > 0 {
+			primary := grantedBuilds[0]
+			workload["build_repo_id"] = primary.repoID
+			workload["build_repo_name"] = primary.repoName
+			workload["image_uid"] = primary.imageUID
+			workload["image_digest"] = primary.imageDigest
+			workload["image_ref"] = primary.imageRef
+		} else if len(distinctBuildRepos) > 1 {
+			workload["build_status"] = "ambiguous"
+			candidates := make([]map[string]any, 0, len(grantedBuilds))
+			for _, b := range grantedBuilds {
+				candidates = append(candidates, querycontract.CompactStringMap(map[string]any{
+					"build_repo_id":   b.repoID,
+					"build_repo_name": b.repoName,
+					"image_uid":       b.imageUID,
+					"image_digest":    b.imageDigest,
+					"image_ref":       b.imageRef,
+				}))
+			}
+			workload["build_candidates"] = candidates
+		}
 		workloads = append(workloads, workload)
 	}
 	// Preserve the prior display order (workload_name, workload_id, instance_id);
@@ -197,11 +235,20 @@ func (h *Handler) ResourceInvestigationWorkloads(
 	return workloads, truncated, nil
 }
 
+type resourceInvestigationBuildRef struct {
+	repoID      string
+	repoName    string
+	imageUID    string
+	imageDigest string
+	imageRef    string
+}
+
 // resourceInvestigationWorkloadRef is a resolved INSTANCE_OF workload identity.
 type resourceInvestigationWorkloadRef struct {
 	id     string
 	name   string
 	repoID string
+	builds []resourceInvestigationBuildRef
 }
 
 // ResourceInvestigationInstanceWorkloads resolves the INSTANCE_OF workload for
@@ -233,14 +280,65 @@ func (h *Handler) ResourceInvestigationInstanceWorkloads(
 	if err != nil {
 		return nil, fmt.Errorf("resolve instance workloads: %w", err)
 	}
+	seenBuild := make(map[string]map[string]struct{}, len(instanceIDs))
 	for _, row := range rows {
-		resolved[querycontract.StringVal(row, "instance_id")] = resourceInvestigationWorkloadRef{
-			id:     querycontract.StringVal(row, "workload_id"),
-			name:   querycontract.StringVal(row, "workload_name"),
-			repoID: querycontract.StringVal(row, "workload_repo_id"),
+		instanceID := querycontract.StringVal(row, "instance_id")
+		entry := resolved[instanceID]
+		entry.id = querycontract.FirstNonEmpty(entry.id, querycontract.StringVal(row, "workload_id"))
+		entry.name = querycontract.FirstNonEmpty(entry.name, querycontract.StringVal(row, "workload_name"))
+		entry.repoID = querycontract.FirstNonEmpty(entry.repoID, querycontract.StringVal(row, "workload_repo_id"))
+
+		build := resourceInvestigationBuildRef{
+			repoID:      querycontract.StringVal(row, "build_repo_id"),
+			repoName:    querycontract.StringVal(row, "build_repo_name"),
+			imageUID:    querycontract.StringVal(row, "image_uid"),
+			imageDigest: querycontract.StringVal(row, "image_digest"),
+			imageRef:    querycontract.StringVal(row, "image_ref"),
+		}
+		if build.repoID != "" || build.imageUID != "" {
+			if seenBuild[instanceID] == nil {
+				seenBuild[instanceID] = make(map[string]struct{})
+			}
+			bKey := build.repoID + "\x00" + build.imageUID + "\x00" + build.imageDigest + "\x00" + build.imageRef
+			if _, dup := seenBuild[instanceID][bKey]; !dup {
+				seenBuild[instanceID][bKey] = struct{}{}
+				entry.builds = append(entry.builds, build)
+			}
+		}
+		resolved[instanceID] = entry
+	}
+	for id, entry := range resolved {
+		if len(entry.builds) > 1 {
+			sort.Slice(entry.builds, func(i, j int) bool {
+				return resourceInvestigationBuildSortKey(entry.builds[i]) < resourceInvestigationBuildSortKey(entry.builds[j])
+			})
+			resolved[id] = entry
 		}
 	}
 	return resolved, nil
+}
+
+func resourceInvestigationBuildSortKey(b resourceInvestigationBuildRef) string {
+	return b.repoID + "\x00" + b.imageUID + "\x00" + b.imageDigest + "\x00" + b.imageRef
+}
+
+func filterAndOrderWorkloadBuilds(
+	builds []resourceInvestigationBuildRef,
+	access querycontract.RepositoryAccessFilter,
+) ([]resourceInvestigationBuildRef, map[string]struct{}) {
+	out := make([]resourceInvestigationBuildRef, 0, len(builds))
+	distinctRepos := make(map[string]struct{}, len(builds))
+	for _, b := range builds {
+		if b.repoID == "" || !deployment.ImpactRepoIDAllowed(b.repoID, access) {
+			continue
+		}
+		distinctRepos[b.repoID] = struct{}{}
+		out = append(out, b)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return resourceInvestigationBuildSortKey(out[i]) < resourceInvestigationBuildSortKey(out[j])
+	})
+	return out, distinctRepos
 }
 
 // resourceInvestigationWorkloadSortKey mirrors the prior
@@ -294,4 +392,108 @@ func (h *Handler) ResourceInvestigationRepoPaths(
 	// truncated then reflects the granted set the caller may actually see.
 	paths, truncated := trimImpactRows(deployment.FilterRowsByRepoIDForAccess(paths, access), req.Limit)
 	return paths, truncated, nil
+}
+
+func (h *Handler) loadDNSResourceInvestigation(
+	ctx context.Context,
+	req ResourceInvestigationRequest,
+	selected *ResourceInvestigationCandidate,
+	access querycontract.RepositoryAccessFilter,
+) (
+	workloads []map[string]any,
+	incomingPaths []map[string]any,
+	outgoingPaths []map[string]any,
+	dnsMeta map[string]any,
+	dnsTargets []map[string]any,
+	prov reverse.ProvenanceResult,
+	truncated bool,
+	err error,
+) {
+	dnsMeta, dnsTargets, targetCloudUIDs, dnsTruncated, err := reverse.ResolveDNSMetadataAndTargets(
+		ctx, h.Neo4j, h.ownershipChecker(ownership.RouteTraceResourceToCode), access, selected.ID, req.Limit,
+	)
+	if err != nil {
+		return nil, nil, nil, nil, nil, reverse.ProvenanceResult{}, false, err
+	}
+	ownerRepo := selected.RepoID
+	if metaOwner := querycontract.StringVal(dnsMeta, "owning_repo_id"); metaOwner != "" {
+		ownerRepo = metaOwner
+	}
+	prov, err = reverse.LoadReverseProvenance(
+		ctx, h.Neo4j, access, targetCloudUIDs, nil, ownerRepo, reverse.DNSEdgeHopPrefix(dnsTargets), req.Limit,
+	)
+	if err != nil {
+		return nil, nil, nil, nil, nil, reverse.ProvenanceResult{}, false, err
+	}
+	workloads = prov.ConsumingWorkloads
+	for _, p := range prov.DerivedPaths {
+		outgoingPaths = append(outgoingPaths, map[string]any{
+			"repo_id":   querycontract.StringVal(p, "repo_id"),
+			"repo_name": querycontract.StringVal(p, "repo_name"),
+			"direction": "outgoing",
+			"depth":     querycontract.IntVal(p, "depth"),
+			"hops":      p["hops"],
+		})
+	}
+	return workloads, nil, outgoingPaths, dnsMeta, dnsTargets, prov, dnsTruncated || prov.Truncated, nil
+}
+
+func (h *Handler) runTraceToCodePathQuery(
+	w http.ResponseWriter,
+	r *http.Request,
+	checker ownership.Checker,
+	access querycontract.RepositoryAccessFilter,
+	start *deployment.ResolvedImpactAnchor,
+	maxDepth int,
+	limit int,
+) ([]map[string]any, bool, bool) {
+	r, traversal := startResourceToCodeTraversal(r, start.Label, maxDepth, limit, access.Scoped())
+	defer traversal.End()
+	cypher := fmt.Sprintf(deployment.ImpactRepoPathCypher, start.Pattern("start", "start_id"), maxDepth)
+	params := map[string]any{"start_id": start.ID, "limit": limit + 1}
+	if access.Scoped() {
+		cypher = fmt.Sprintf(deployment.ImpactScopedRepoPathCypher, start.Pattern("start", "start_id"), maxDepth)
+		params["allowed_repository_ids"], params["allowed_scope_ids"] = ownership.TerminalGrantParams(access)
+	}
+	rows, rerr := h.Neo4j.Run(traversal.Context(), cypher, params)
+	if rerr != nil {
+		traversal.ObserveRun(r.Context(), h.Instruments, nil, rerr)
+		if tracing.WriteGraphReadError(w, r, rerr, "platform_impact.resource_to_code") {
+			return nil, false, true
+		}
+		tracing.WriteServerFailure(w, r, rerr, http.StatusInternalServerError, resourceToCodePathsFailedMessage)
+		return nil, false, true
+	}
+	traversal.ObserveRun(r.Context(), h.Instruments, rows, nil)
+	trimmed, truncated := trimImpactRows(rows, limit)
+	if access.Scoped() {
+		var capped bool
+		var err error
+		trimmed, capped, err = checker.FilterRows(r.Context(), access, trimmed, func(row map[string]any) []ownership.Node {
+			return ownership.FromIdentities(h.pathProbe().PathNodes(row["ns"]))
+		})
+		if err != nil {
+			if tracing.WriteGraphReadError(w, r, err, "platform_impact.resource_to_code") {
+				return nil, false, true
+			}
+			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceToCodeOwnershipFailedMessage)
+			return nil, false, true
+		}
+		truncated = truncated || capped
+	}
+	paths := make([]map[string]any, 0, len(trimmed))
+	for _, row := range trimmed {
+		repoID := querycontract.StringVal(row, "repo_id")
+		if repoID == "" {
+			continue
+		}
+		paths = append(paths, map[string]any{
+			"repo_id":   repoID,
+			"repo_name": querycontract.StringVal(row, "repo_name"),
+			"depth":     querycontract.IntVal(row, "depth"),
+			"hops":      h.pathProbe().TraceHops(row["rels"]),
+		})
+	}
+	traversal.SetReturned(len(paths))
+	return paths, truncated, false
 }
