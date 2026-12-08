@@ -352,22 +352,21 @@ exact 195 exported names, `go/apilib v0.5.0`, unchanged grants, and 0 new module
 
 ## v0.9.12 (tag pending)
 
-Parent re-pin from `fe7412f880ed` to main commit `697f9b70c5c4`
-(`v0.0.0-20261208091439-697f9b70c5c4`), keeping the exact 195 exported names
+Parent re-pin from `fe7412f880ed` to main commit `b6c9244e4a0b`
+(`v0.0.0-20261208100949-b6c9244e4a0b`), keeping the exact 195 exported names
 (zero new exported names or signature changes), `go/apilib v0.5.0`, unchanged
 admin/reader grant manifests, and 0 new third-party modules:
 
-- **Cloudflare inventory & multi-cloud DNS readback (#12303, #12372):** enables
-  `provider="cloudflare"` on `GET /api/v0/cloud/inventory` and
-  `GET /api/v0/cloud/dns-records` (alongside Cloudflare edge materialization,
-  origin correlation, and bypass posture) and includes the `#12393` SSM host
-  index live EXPLAIN fix.
+- **Cloudflare & Toxic Combinations / Host Blast Radius (#12303, #12372, #12306, #12396):**
+  enables `provider="cloudflare"` on `GET /api/v0/cloud/{inventory,dns-records}`
+  (plus `#12393`) and mounts graph-only `GET /api/v0/security/toxic-combinations`
+  and `POST /api/v0/impact/host-blast-radius` inside `NewCoreServeMux`.
 - **Migration ledger (`486 -> 490` rows, +4):** embeds migrations `462`–`465`
   (`462_dns_records_current_cloudflare_provider.sql`,
   `463_fact_work_items_cross_scope_source_v4_idx.sql`,
   `464_drop_fact_work_items_cross_scope_source_v3_idx.sql`,
   `465_cloudflare_cross_scope_completion_producers.sql`) in exact lockstep with
-  `main` (`697f9b70c5c4`). A database behind `697f9b70c5c4` probes
+  `main` (`b6c9244e4a0b`). A database behind `b6c9244e4a0b` probes
   `AdminMutationSchemaIncompatible`, so core must migrate before booting `v0.9.12`.
 - **`go/apilib` stays `v0.5.0`:** newest published tag is still `v0.5.0` (main
   carries untagged apilib changes since `v0.5.0`: #12272, #12278, #12328, #12349).
@@ -384,8 +383,8 @@ applied would fail the consumer's boot probe.
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
-1. This module's parent require pins main commit `697f9b70c5c4`
-   (`v0.0.0-20261208091439-697f9b70c5c4`), supplying all exported mounts,
+1. This module's parent require pins main commit `b6c9244e4a0b`
+   (`v0.0.0-20261208100949-b6c9244e4a0b`), supplying all exported mounts,
    builders, readers, `ScopedTokenDeps.HTTPClient`, degraded nil-keyring
    startup (#12273), strict JSON decoding (#12278), multi-cloud DNS record
    serving (#12224), enriched cloud/IaC resource listing (#12269),
@@ -394,12 +393,12 @@ nor the PR):
    `CloudResource` prefix seeks & `n.uid STARTS WITH`), Terraform catalog
    declarations (#12225, #12342), Phase 2 exposure/IAM/tfstate/lateral/EOL and
    deployment-config inventory (#12354–#12391), bidirectional deployed-infra
-   trace (#12222, #12368), Cloudflare inventory & DNS readback (#12303, #12372),
-   and 490 migration ledger rows (+4 over `v0.9.11`: `462`–`465`, replacing
-   `fe7412f880ed`), so it builds in a plain checkout with no workspace file. A
-   database behind `697f9b70c5c4` probes `AdminMutationSchemaIncompatible`, so
-   core's database must migrate to `697f9b70c5c4` before or alongside booting
-   `v0.9.12`. The pinned commit must already be on main; re-pins carry newly
+   trace (#12222, #12368), Cloudflare (#12303, #12372), toxic-combination and
+   host-blast-radius read surfaces (#12306, #12396), and 490 migration ledger
+   rows (+4 over `v0.9.11`: `462`–`465`, replacing `fe7412f880ed`), so it builds
+   in a plain checkout with no workspace file. A database behind `b6c9244e4a0b`
+   probes `AdminMutationSchemaIncompatible`, so core's database must migrate to
+   `b6c9244e4a0b` before or alongside booting `v0.9.12`. The pinned commit must already be on main; re-pins carry newly
    added internal packages or runtime fixes (`v0.9.3` through `v0.9.12`). Because
    the parent resolves `go/apilib` through a `replace` that dependents never see,
    this module directly requires `github.com/eshu-hq/eshu/go/apilib v0.5.0` (main

@@ -448,7 +448,7 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261208091439-697f9b70c5c4 (main commit 697f9b70c5c4, v0.9.12),
+// v0.0.0-20261208100949-b6c9244e4a0b (main commit b6c9244e4a0b, v0.9.12),
 // supplying all exported mounts, builders, readers, Ask/CLI-support/service-intel
 // seams, ScopedTokenDeps.HTTPClient (DB and HTTPClient required when
 // ESHU_AUTH_RESOURCE_URI is set; nil fails closed without http.DefaultClient),
@@ -457,10 +457,9 @@
 // 297-column probe shapes (#12261), #12313-#12315 (#12338, #12337, #12334),
 // #12363 (index-ordered CloudResource prefix seeks), Terraform catalog
 // declarations (#12225, #12342), Phase 2 exposure/IAM/tfstate/lateral/EOL work
-// (#12354-#12377), deployed infra trace (#12222, #12368), Cloudflare inventory
-// & DNS readback (#12303, #12372), and 490 migration rows (+4 over v0.9.11:
-// migrations 462-465; a DB behind 697f9b70c5c4 probes
-// AdminMutationSchemaIncompatible, so core must migrate before booting v0.9.12).
+// (#12354-#12377), deployed infra trace (#12222, #12368), Cloudflare (#12303,
+// #12372), toxic-combo/host-blast-radius (#12306, #12396), and 490 migration rows
+// (+4: 462-465; DBs behind b6c9244e4a0b probe AdminMutationSchemaIncompatible).
 // No parent go/v* tag is ever cut; consumers pin go/coreserve/vX.Y.Z,
 // never a pseudo-versioned fork. Because the parent resolves go/apilib via a
 // replace dependents never see, this module requires go/apilib v0.5.0 directly
