@@ -63,6 +63,14 @@ runs:
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'exported-doc-comments')) }}
       shell: bash
       run: bash scripts/test-exported-doc-comments.sh
+    - name: Verify gate fix hints
+      if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'gate-fix-hints')) }}
+      shell: bash
+      run: bash scripts/verify-gate-fix-hints.sh
+    - name: Test gate fix hints gate
+      if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'gate-fix-hints')) }}
+      shell: bash
+      run: bash scripts/test-verify-gate-fix-hints.sh
     - name: Check gofumpt formatting
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-fmt')) }}
       working-directory: go
