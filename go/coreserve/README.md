@@ -400,9 +400,10 @@ nor the PR):
    advisory-evidence detail projection (#12331), 297-column probe shapes
    (#12261), #12313–#12315 (#12338, #12337, #12334), #12363 (index-ordered
    `CloudResource` prefix seeks & `n.uid STARTS WITH`), Terraform catalog
-   declarations (#12225, #12342), and 477 migration ledger rows (+1 over
-   `v0.9.9`: `452`, replacing `b0ace498de8c`), so it builds in a plain
-   checkout with no workspace file. A database behind `9f4dc03f254b` probes
+   declarations (#12225, #12342), impact/deployment/parser/registry work
+   (#12350, #12347, #12348, #12346, #12345, #12336), and 477 migration ledger
+   rows (+1 over `v0.9.9`: `452`, replacing `b0ace498de8c`), so it builds in a
+   plain checkout with no workspace file. A database behind `9f4dc03f254b` probes
    `AdminMutationSchemaIncompatible`, so core's database must migrate to
    `9f4dc03f254b` before or alongside booting `v0.9.10`. The pinned commit must
    already be on main; re-pins carry newly added internal packages or runtime

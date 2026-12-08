@@ -109,7 +109,8 @@ recent shipped work grouped by feature area.
   deployment evidence in `GroupedInventoryByEnvironment` (#12347, #12341),
   NVD CPE-to-Maven/SSM bridging and Java EOL catalog (#12348), Ansible/Packer
   runtime extraction (#12345, #12309), scoped security-alert supports drain
-  (#12346), and Cloudflare collector/fact/edge registration (#12336, #12301).
+  (#12346), Cloudflare collector/fact/edge registration (#12336, #12301), and
+  delta-union fact-rows cap OpenAPI wording alignment (#12349).
   It keeps the exact 195 exported names (zero new exported names or signature
   changes), `go/apilib v0.5.0`, unchanged admin/reader grant manifests, and 0
   new third-party modules.
