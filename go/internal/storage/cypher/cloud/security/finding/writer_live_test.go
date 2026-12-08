@@ -12,6 +12,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -327,4 +328,66 @@ RETURN r.uid AS uid ORDER BY r.uid`, map[string]any{"uid": findingUID})
 	if !slices.Equal(gotTargets, wantTargetUIDs) {
 		t.Fatalf("finding %s AFFECTS targets = %v, want %v", findingUID, gotTargets, wantTargetUIDs)
 	}
+}
+
+// TestCloudSecurityFindingWriterLiveConcurrentCoalesceNoLostContribution runs
+// two concurrent scope writers targeting the same dedup_key UID against live
+// Neo4j/NornicDB and verifies both contributions survive with zero deadlocks.
+func TestCloudSecurityFindingWriterLiveConcurrentCoalesceNoLostContribution(t *testing.T) {
+	runner := openFindingBoltRunner(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	if err := graph.EnsureSchema(ctx, runner, slog.Default()); err != nil {
+		t.Fatalf("EnsureSchema: %v", err)
+	}
+
+	suffix := fmt.Sprintf("live-conc-%d", time.Now().UnixNano())
+	acct := "222233334444"
+	gdScope := "aws:" + acct + ":us-east-1:guardduty:" + suffix
+	shScope := "aws:" + acct + ":us-east-1:securityhub:" + suffix
+	findingUID := "cloud_security_finding:aws:" + acct + ":us-east-1:dk-" + suffix
+
+	t.Cleanup(func() {
+		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cleanCancel()
+		_ = runner.Execute(cleanCtx, sourcecypher.Statement{
+			Cypher:     `MATCH (f:CloudSecurityFinding {uid: $uid}) DETACH DELETE f`,
+			Parameters: map[string]any{"uid": findingUID},
+		})
+	})
+
+	writer := NewGraphWriter(runner, runner, 10)
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		errs <- writer.WriteCloudSecurityFindings(ctx, []Row{{
+			UID: findingUID, Provider: "aws", SourceService: "guardduty",
+			AccountID: acct, Region: "us-east-1", FindingID: "gd-" + suffix,
+			DedupKey: "dk-" + suffix, FindingType: "Recon:EC2/Portscan",
+			SeverityLabel: "HIGH", RecordState: "ACTIVE",
+			ScopeID: gdScope, GenerationID: "gen-gd-1",
+		}}, gdScope, "gen-gd-1")
+	}()
+	go func() {
+		defer wg.Done()
+		errs <- writer.WriteCloudSecurityFindings(ctx, []Row{{
+			UID: findingUID, Provider: "aws", SourceService: "securityhub",
+			AccountID: acct, Region: "us-east-1", FindingID: "sh-" + suffix,
+			DedupKey: "dk-" + suffix, FindingType: "Recon:EC2/Portscan",
+			SeverityLabel: "HIGH", RecordState: "ACTIVE",
+			ScopeID: shScope, GenerationID: "gen-sh-1",
+		}}, shScope, "gen-sh-1")
+	}()
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent live WriteCloudSecurityFindings: %v", err)
+		}
+	}
+
+	assertLiveFindingState(t, ctx, runner, findingUID, "guardduty", []string{"guardduty", "securityhub"}, nil)
 }

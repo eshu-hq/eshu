@@ -45,6 +45,9 @@ func TestPortClassificationResidueIsIntentional(t *testing.T) {
 
 	want := []string{
 		"HasCanonicalCodeTargets",
+		// Read-only: probes existing scope contributions so vanished finding feeds
+		// still undergo lifecycle retraction; writes nothing (#12405).
+		"ListScopeSourceServices",
 		reducer.SharedProjectionEdgeWritePort(),
 		// Read-only: the #8283 post-write probe reads CORRELATES_DEPLOYABLE_UNIT
 		// edges back and writes nothing; the family is written through the

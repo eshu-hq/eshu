@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
@@ -74,7 +75,11 @@ SET rel.resource_type = row.resource_type,
 
 // GraphWriter upserts and retracts :CloudSecurityFinding nodes and :AFFECTS
 // relationships with cross-source coalescing and per-source retraction.
+// A single non-reentrant mutex serializes read-modify-write coalescing and
+// retraction calls on one writer instance so concurrent scope generations
+// sharing a dedup_key cannot lose contributions or deadlock.
 type GraphWriter struct {
+	mu        sync.Mutex
 	executor  sourcecypher.Executor
 	reader    sourcecypher.PostureExistenceReader
 	batchSize int
@@ -110,6 +115,9 @@ func (w *GraphWriter) WriteCloudSecurityFindings(
 	if w.executor == nil {
 		return fmt.Errorf("cloud security finding writer executor is required")
 	}
+
+	w.mu.Lock()
+	defer w.mu.Unlock()
 
 	mergedRows, staleEdgePairs, err := w.coalesceWithExisting(ctx, rows, scopeID, generationID)
 	if err != nil {
@@ -177,6 +185,9 @@ func (w *GraphWriter) RetractSourceRecords(
 		return fmt.Errorf("cloud security finding writer executor is required")
 	}
 	sourceNorm := strings.ToLower(strings.TrimSpace(sourceService))
+
+	w.mu.Lock()
+	defer w.mu.Unlock()
 
 	if w.reader == nil {
 		return w.dispatchRetract(ctx, []sourcecypher.Statement{

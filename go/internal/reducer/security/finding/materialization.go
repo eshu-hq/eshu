@@ -31,6 +31,13 @@ type GraphWriter interface {
 	RetractSourceRecords(ctx context.Context, scopeIDs, accountIDs []string, sourceService, generationID string, activeUIDs []string) error
 }
 
+// ScopeSourceServiceLister is an optional GraphWriter capability that discovers
+// previously materialized source services for a scope so sources that emit zero
+// envelopes in a newer generation still undergo lifecycle retraction.
+type ScopeSourceServiceLister interface {
+	ListScopeSourceServices(ctx context.Context, scopeIDs, accountIDs []string) ([]string, error)
+}
+
 // MaterializationDomainDefinition returns the additive domain contract for
 // DomainCloudSecurityFindingMaterialization.
 func MaterializationDomainDefinition() reducercontract.DomainDefinition {
@@ -141,7 +148,11 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		accountIDs = []string{acct}
 	}
 	if !skipRetract {
-		for _, sourceService := range collectSourceServices(decoded) {
+		servicesToRetract, err := collectServicesToRetract(ctx, h.GraphWriter, intent.ScopeID, accountIDs, decoded)
+		if err != nil {
+			return reducercontract.Result{}, fmt.Errorf("list prior cloud security finding sources: %w", err)
+		}
+		for _, sourceService := range servicesToRetract {
 			if err := h.GraphWriter.RetractSourceRecords(
 				ctx,
 				[]string{intent.ScopeID},
@@ -178,4 +189,30 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		),
 		SubSignals: factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
+}
+
+func collectServicesToRetract(
+	ctx context.Context,
+	writer GraphWriter,
+	scopeID string,
+	accountIDs []string,
+	decoded []decodedFinding,
+) ([]string, error) {
+	seen := make(map[string]struct{})
+	for _, svc := range collectSourceServices(decoded) {
+		seen[svc] = struct{}{}
+	}
+	if lister, ok := writer.(ScopeSourceServiceLister); ok {
+		existing, err := lister.ListScopeSourceServices(ctx, []string{scopeID}, accountIDs)
+		if err != nil {
+			return nil, err
+		}
+		for _, svc := range existing {
+			svcNorm := strings.ToLower(strings.TrimSpace(svc))
+			if svcNorm != "" {
+				seen[svcNorm] = struct{}{}
+			}
+		}
+	}
+	return sortedStringKeys(seen), nil
 }

@@ -72,4 +72,26 @@ func TestBuildCloudSecurityFindingMaterializationReducerIntent(t *testing.T) {
 			t.Fatal("expected ok = false when no cloud_security_finding facts exist")
 		}
 	})
+
+	t.Run("fires on security collector control-plane metadata with zero findings", func(t *testing.T) {
+		t.Parallel()
+
+		for _, rt := range []string{"aws_guardduty_detector", "aws_securityhub_hub", "aws_inspector2_account"} {
+			lookup := projectorintent.NewFactLookup([]facts.Envelope{
+				{
+					FactID:        "meta-" + rt,
+					FactKind:      cloud.AWSResourceFactKind,
+					CollectorKind: "collector-aws-cloud",
+					Payload:       map[string]any{"resource_type": rt},
+				},
+			})
+			intent, ok := BuildCloudSecurityFindingMaterializationReducerIntent(scopeID, generationID, lookup)
+			if !ok {
+				t.Fatalf("resource_type=%q: expected intent for zero-finding retraction check, got ok=false", rt)
+			}
+			if intent.FactID != "meta-"+rt {
+				t.Fatalf("resource_type=%q: FactID = %q, want meta-%s", rt, intent.FactID, rt)
+			}
+		}
+	})
 }

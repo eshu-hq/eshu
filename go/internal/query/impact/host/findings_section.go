@@ -61,6 +61,76 @@ RETURN f.uid AS uid,
 ORDER BY coalesce(f.severity_rank, 0) DESC, coalesce(f.last_seen_at, '') DESC, f.uid ASC, r.uid ASC
 LIMIT $limit`
 
+const hostActiveSecurityFindingsByUIDsScopedCypher = `UNWIND $target_uids AS target_uid
+MATCH (r:CloudResource {uid: target_uid})<-[:AFFECTS]-(f:CloudSecurityFinding)
+WHERE f.record_state = 'ACTIVE'
+  AND (f.scope_id IN $allowed_scope_ids
+    OR any(sid IN coalesce(f.scope_ids, []) WHERE sid IN $allowed_scope_ids))
+RETURN f.uid AS uid,
+       coalesce(f.source_service, '') AS source_service,
+       coalesce(f.source_services, []) AS source_services,
+       coalesce(f.finding_id, '') AS finding_id,
+       coalesce(f.finding_type, '') AS finding_type,
+       coalesce(f.severity_label, '') AS severity_label,
+       coalesce(f.severity_rank, 0) AS severity_rank,
+       coalesce(f.record_state, '') AS record_state,
+       coalesce(f.category, '') AS category,
+       coalesce(f.title, '') AS title,
+       f.severity_score AS severity_score,
+       coalesce(f.last_seen_at, '') AS last_seen_at,
+       coalesce(f.console_url, '') AS console_url,
+       coalesce(f.scope_id, '') AS scope_id,
+       coalesce(f.scope_ids, []) AS scope_ids,
+       r.uid AS matched_resource_uid,
+       coalesce(r.arn, '') AS matched_resource_arn,
+       coalesce(r.resource_id, '') AS matched_resource_id,
+       coalesce(r.resource_type, '') AS matched_resource_type
+ORDER BY coalesce(f.severity_rank, 0) DESC, coalesce(f.last_seen_at, '') DESC, f.uid ASC, r.uid ASC
+LIMIT $limit`
+
+const hostActiveSecurityFindingsByARNsScopedCypher = `UNWIND $target_arns AS target_arn
+MATCH (r:CloudResource {arn: target_arn})<-[:AFFECTS]-(f:CloudSecurityFinding)
+WHERE f.record_state = 'ACTIVE'
+  AND (f.scope_id IN $allowed_scope_ids
+    OR any(sid IN coalesce(f.scope_ids, []) WHERE sid IN $allowed_scope_ids))
+RETURN f.uid AS uid,
+       coalesce(f.source_service, '') AS source_service,
+       coalesce(f.source_services, []) AS source_services,
+       coalesce(f.finding_id, '') AS finding_id,
+       coalesce(f.finding_type, '') AS finding_type,
+       coalesce(f.severity_label, '') AS severity_label,
+       coalesce(f.severity_rank, 0) AS severity_rank,
+       coalesce(f.record_state, '') AS record_state,
+       coalesce(f.category, '') AS category,
+       coalesce(f.title, '') AS title,
+       f.severity_score AS severity_score,
+       coalesce(f.last_seen_at, '') AS last_seen_at,
+       coalesce(f.console_url, '') AS console_url,
+       coalesce(f.scope_id, '') AS scope_id,
+       coalesce(f.scope_ids, []) AS scope_ids,
+       r.uid AS matched_resource_uid,
+       coalesce(r.arn, '') AS matched_resource_arn,
+       coalesce(r.resource_id, '') AS matched_resource_id,
+       coalesce(r.resource_type, '') AS matched_resource_type
+ORDER BY coalesce(f.severity_rank, 0) DESC, coalesce(f.last_seen_at, '') DESC, f.uid ASC, r.uid ASC
+LIMIT $limit`
+
+const hostActiveSecurityFindingsUngrantedByUIDsCypher = `UNWIND $target_uids AS target_uid
+MATCH (r:CloudResource {uid: target_uid})<-[:AFFECTS]-(f:CloudSecurityFinding)
+WHERE f.record_state = 'ACTIVE'
+  AND NOT (f.scope_id IN $allowed_scope_ids
+    OR any(sid IN coalesce(f.scope_ids, []) WHERE sid IN $allowed_scope_ids))
+RETURN f.uid AS uid
+LIMIT 1`
+
+const hostActiveSecurityFindingsUngrantedByARNsCypher = `UNWIND $target_arns AS target_arn
+MATCH (r:CloudResource {arn: target_arn})<-[:AFFECTS]-(f:CloudSecurityFinding)
+WHERE f.record_state = 'ACTIVE'
+  AND NOT (f.scope_id IN $allowed_scope_ids
+    OR any(sid IN coalesce(f.scope_ids, []) WHERE sid IN $allowed_scope_ids))
+RETURN f.uid AS uid
+LIMIT 1`
+
 const securityFindingScopedPresenceCypher = `MATCH (f:CloudSecurityFinding)
 WHERE f.scope_id IN $allowed_scope_ids
    OR any(sid IN coalesce(f.scope_ids, []) WHERE sid IN $allowed_scope_ids)
@@ -89,15 +159,22 @@ func readHostActiveSecurityFindingsSection(
 	}
 
 	targetUIDs := collectFindingTargetUIDs(cand, iamSec)
+	extraARNs := collectFallbackTargetARNs(cand, iamSec)
 	fetchLimit := sectionFetchLimit(access.Scoped(), limit)
 	var rawRows []map[string]any
 	truncated := false
 
 	if len(targetUIDs) > 0 {
-		rows, err := deps.Neo4j.Run(ctx, hostActiveSecurityFindingsByUIDsCypher, map[string]any{
+		cypher := hostActiveSecurityFindingsByUIDsCypher
+		params := map[string]any{
 			"target_uids": targetUIDs,
 			"limit":       fetchLimit,
-		})
+		}
+		if access.Scoped() {
+			cypher = hostActiveSecurityFindingsByUIDsScopedCypher
+			params["allowed_scope_ids"] = grantIDs
+		}
+		rows, err := deps.Neo4j.Run(ctx, cypher, params)
 		if err != nil {
 			return sec, false, false, err
 		}
@@ -107,11 +184,17 @@ func readHostActiveSecurityFindingsSection(
 		rawRows = append(rawRows, rows...)
 	}
 
-	if extraARNs := collectFallbackTargetARNs(cand, iamSec); len(extraARNs) > 0 {
-		rows, err := deps.Neo4j.Run(ctx, hostActiveSecurityFindingsByARNsCypher, map[string]any{
+	if len(extraARNs) > 0 {
+		cypher := hostActiveSecurityFindingsByARNsCypher
+		params := map[string]any{
 			"target_arns": extraARNs,
 			"limit":       fetchLimit,
-		})
+		}
+		if access.Scoped() {
+			cypher = hostActiveSecurityFindingsByARNsScopedCypher
+			params["allowed_scope_ids"] = grantIDs
+		}
+		rows, err := deps.Neo4j.Run(ctx, cypher, params)
 		if err != nil {
 			return sec, false, false, err
 		}
@@ -185,6 +268,14 @@ func readHostActiveSecurityFindingsSection(
 		return sec, withheld, truncated, nil
 	}
 
+	if access.Scoped() && !withheld {
+		hasUngranted, err := probeUngrantedHostSecurityFindings(ctx, deps, targetUIDs, extraARNs, grantIDs)
+		if err != nil {
+			return sec, withheld, truncated, err
+		}
+		withheld = hasUngranted
+	}
+
 	if !withheld {
 		observed, err := probeSecurityFindingCollectorPresence(ctx, deps, cand, access, grantIDs)
 		if err != nil {
@@ -195,6 +286,40 @@ func readHostActiveSecurityFindingsSection(
 		}
 	}
 	return sec, withheld, truncated, nil
+}
+
+func probeUngrantedHostSecurityFindings(
+	ctx context.Context,
+	deps Dependencies,
+	targetUIDs []string,
+	extraARNs []string,
+	grantIDs []string,
+) (bool, error) {
+	if len(targetUIDs) > 0 {
+		rows, err := deps.Neo4j.Run(ctx, hostActiveSecurityFindingsUngrantedByUIDsCypher, map[string]any{
+			"target_uids":       targetUIDs,
+			"allowed_scope_ids": grantIDs,
+		})
+		if err != nil {
+			return false, err
+		}
+		if len(rows) > 0 {
+			return true, nil
+		}
+	}
+	if len(extraARNs) > 0 {
+		rows, err := deps.Neo4j.Run(ctx, hostActiveSecurityFindingsUngrantedByARNsCypher, map[string]any{
+			"target_arns":       extraARNs,
+			"allowed_scope_ids": grantIDs,
+		})
+		if err != nil {
+			return false, err
+		}
+		if len(rows) > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func collectFindingTargetUIDs(cand *hostCandidate, iamSec IAMBlastRadiusSection) []string {

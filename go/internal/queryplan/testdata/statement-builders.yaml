@@ -332,7 +332,7 @@ builders:
           operation: sourcecypher.OperationCanonicalRetract
           variants:
             - template: "UNWIND $rows AS row MATCH (f:CloudSecurityFinding {uid: row.finding_uid})-[rel:AFFECTS]->(r:CloudResource {uid: row.resource_uid}) WHERE rel.evidence_source = $evidence_source DELETE rel"
-          source_sha256: ee711aaa81ee4c922e4b5ea06428205697757341d814bfa6f20aa283303ab52b
+          source_sha256: eb9b8ff7fba4406af4d6af52001b269d2738398af9bc39c3b15ec919ea456702
           exempt: B-7 differential captures contain zero executions of this cloud_security_finding stale-edge retract builder on either backend; coalesce and stale-edge deletion paths are pinned by leaf unit tests in graph_writer_test.go and writer_live_test.go
         - symbol: (*GraphWriter).RetractSourceRecords
           count: 2
@@ -340,7 +340,7 @@ builders:
           variants:
             - template: MATCH (f:CloudSecurityFinding) WHERE f.scope_id IN $scope_ids AND f.source_service = $source_service AND f.evidence_source = $evidence_source AND coalesce(f.generation_id, '') <> $generation_id DETACH DELETE f
             - template: MATCH (f:CloudSecurityFinding) WHERE f.uid IN $uids AND f.evidence_source = $evidence_source DETACH DELETE f
-          source_sha256: b8bd8f046f7825065d3b09d8bbb8fde22eb5f5fece02d4564c0a579ea3b24c3c
+          source_sha256: f6f92be023ab643c628b0392bcaf889085bc7209e4b3aef6a056fc6ef6782f85
           exempt: B-7 differential captures contain zero executions of this cloud_security_finding retract builder on either backend; retract and downgrade paths are pinned by leaf unit tests in retract_test.go, graph_writer_test.go, and writer_live_test.go
     - file: internal/storage/cypher/cloud/security/finding/params.go
       builders:

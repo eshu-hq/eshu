@@ -6,6 +6,7 @@ package security
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -98,8 +99,9 @@ func (h *Handler) listCloudSecurityFindings(w http.ResponseWriter, r *http.Reque
 			handleFindingsQueryError(w, r, finishErr, err, "cloud security findings resource filter query failed")
 			return
 		}
-		combined := append(append(make([]map[string]any, 0, len(jsonRows)+len(edgeMatchRows)), jsonRows...), edgeMatchRows...)
 		hitFetchCap := len(jsonRows) >= fetchLimit || len(edgeMatchRows) >= fetchLimit
+		matchedJSONRows := filterResourceJSONRows(jsonRows, pq.Filters.Resource)
+		combined := append(append(make([]map[string]any, 0, len(matchedJSONRows)+len(edgeMatchRows)), matchedJSONRows...), edgeMatchRows...)
 		rows, truncated = mergeAndPaginateFindingRows(combined, pq.Offset, pq.Limit, hitFetchCap)
 	} else {
 		cypher, params := buildCloudSecurityFindingsQuery(access, pq)
@@ -257,4 +259,35 @@ func estimatedFindingsEnvelopeBytes(resp SecurityFindingsResponse, truth *queryc
 		return MaxResponseBytes
 	}
 	return len(b)
+}
+
+// filterResourceJSONRows narrows jsonQuery pre-filter candidates to structured
+// resource identifiers (resource_uid exact match or resource_arn/resource_id
+// substring match) so arbitrary JSON keys or unrelated resource_type strings
+// cannot produce false-positive resource filter matches.
+func filterResourceJSONRows(rows []map[string]any, needle string) []map[string]any {
+	needle = strings.TrimSpace(needle)
+	if len(rows) == 0 || needle == "" {
+		return nil
+	}
+	out := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		raw := strings.TrimSpace(stringValue(row["affected_resources_json"]))
+		if raw == "" {
+			continue
+		}
+		var refs []AffectedResourceRef
+		if err := json.Unmarshal([]byte(raw), &refs); err != nil {
+			continue
+		}
+		for _, ref := range refs {
+			if ref.ResourceUID == needle ||
+				(ref.ResourceARN != "" && strings.Contains(ref.ResourceARN, needle)) ||
+				(ref.ResourceID != "" && strings.Contains(ref.ResourceID, needle)) {
+				out = append(out, row)
+				break
+			}
+		}
+	}
+	return out
 }

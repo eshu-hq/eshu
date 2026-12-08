@@ -283,3 +283,55 @@ func (w *GraphWriter) loadCandidateFindings(
 	}
 	return out, nil
 }
+
+// ListScopeSourceServices returns the sorted, deduplicated set of source_service
+// names currently contributing to :CloudSecurityFinding nodes owned by any of
+// scopeIDs (including coalesced cross-scope nodes matched via accountIDs).
+// Returning existing scope services enables lifecycle retraction when a feed
+// stops emitting findings entirely in a subsequent generation.
+func (w *GraphWriter) ListScopeSourceServices(
+	ctx context.Context,
+	scopeIDs []string,
+	accountIDs []string,
+) ([]string, error) {
+	if len(scopeIDs) == 0 || w.reader == nil {
+		return nil, nil
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	candidates, err := w.loadCandidateFindings(ctx, scopeIDs, accountIDs)
+	if err != nil {
+		return nil, err
+	}
+	if len(candidates) == 0 {
+		return nil, nil
+	}
+
+	scopeSet := make(map[string]struct{}, len(scopeIDs))
+	for _, id := range scopeIDs {
+		scopeSet[id] = struct{}{}
+	}
+	seen := make(map[string]struct{})
+	for _, c := range candidates {
+		contribs := parseExistingContributions(c)
+		for _, item := range contribs {
+			if _, ok := scopeSet[item.ScopeID]; !ok {
+				continue
+			}
+			svc := strings.ToLower(strings.TrimSpace(item.SourceService))
+			if svc != "" {
+				seen[svc] = struct{}{}
+			}
+		}
+	}
+	if len(seen) == 0 {
+		return nil, nil
+	}
+	out := make([]string, 0, len(seen))
+	for svc := range seen {
+		out = append(out, svc)
+	}
+	sort.Strings(out)
+	return out, nil
+}
