@@ -15,7 +15,12 @@ func (s *sim) checkInvariants() error {
 		gen int
 	}
 	rowsByKeyGen := map[keyGen]int{}
+	seenIDs := map[int]bool{}
 	for _, it := range s.items {
+		if seenIDs[it.id] {
+			return fmt.Errorf("duplicate item id %d: %w", it.id, ErrInvariant)
+		}
+		seenIDs[it.id] = true
 		rowsByKeyGen[keyGen{it.key, it.generation}]++
 		if rowsByKeyGen[keyGen{it.key, it.generation}] > 1 {
 			return fmt.Errorf("duplicate row for (key=%s generation=%d): %w", it.key, it.generation, ErrInvariant)
@@ -48,11 +53,18 @@ func (s *sim) checkInvariants() error {
 		}
 	}
 	for _, w := range s.workers {
-		if w.held >= 0 && w.wEpoch == s.items[w.held].rowEpoch &&
-			s.items[w.held].status == StatusClaimed && s.clk.Now().Before(s.items[w.held].claimUntil) {
-			liveHolders[w.held]++
-			if liveHolders[w.held] > 1 {
-				return fmt.Errorf("item%d has two live holders: %w", w.held, ErrInvariant)
+		if w.heldID < 0 {
+			continue
+		}
+		it := s.byID(w.heldID)
+		if it == nil {
+			continue // held row removed: holder carries no lease
+		}
+		if w.wEpoch == it.rowEpoch &&
+			it.status == StatusClaimed && s.clk.Now().Before(it.claimUntil) {
+			liveHolders[w.heldID]++
+			if liveHolders[w.heldID] > 1 {
+				return fmt.Errorf("item%d has two live holders: %w", w.heldID, ErrInvariant)
 			}
 		}
 	}

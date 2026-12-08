@@ -77,7 +77,9 @@ type item struct {
 type worker struct {
 	id     int
 	alive  bool
-	held   int // item index or -1
+	heldID int // held item id, or -1 when empty-handed (never a slice
+	// index: resolve via byID so row removal, reorder, or
+	// non-contiguous ids can never redirect a holder)
 	wTok   int64
 	wEpoch int64
 }
@@ -120,9 +122,22 @@ func newSim(seed int64, cfg Config) *sim {
 		s.items = append(s.items, &item{id: i, key: sp.key, generation: sp.gen, status: StatusPending})
 	}
 	for i := 0; i < cfg.Workers; i++ {
-		s.workers = append(s.workers, &worker{id: i, alive: true, held: -1})
+		s.workers = append(s.workers, &worker{id: i, alive: true, heldID: -1})
 	}
 	return s
+}
+
+// byID resolves a held item id to its row. Rows are never removed today,
+// so this is the identity mapping; the lookup (not an index) is what keeps
+// a future removal/reorder from silently redirecting a holder. A nil
+// result means the row is gone: callers treat it as a lost lease.
+func (s *sim) byID(id int) *item {
+	for _, it := range s.items {
+		if it.id == id {
+			return it
+		}
+	}
+	return nil
 }
 
 func (s *sim) logf(step int, format string, args ...any) {
@@ -179,7 +194,7 @@ func (s *sim) keyFree(it *item) bool {
 }
 
 func (s *sim) doClaim(step int, w *worker) {
-	if !w.alive || w.held >= 0 {
+	if !w.alive || w.heldID >= 0 {
 		return
 	}
 	order := s.rng.Perm(len(s.items))
@@ -203,34 +218,44 @@ func (s *sim) doClaim(step int, w *worker) {
 		it.status = StatusClaimed
 		it.claimUntil = s.clk.Now().Add(s.cfg.Lease)
 		it.owed = false // a claim after the reopen pays the debt
-		w.held, w.wTok, w.wEpoch = it.id, it.token, it.rowEpoch
+		w.heldID, w.wTok, w.wEpoch = it.id, it.token, it.rowEpoch
 		s.logf(step, "w%d claim item%d tok=%d attempt=%d epoch=%d", w.id, it.id, it.token, it.attempt, it.rowEpoch)
 		return
 	}
 }
 
 func (s *sim) doHeartbeat(step int, w *worker) {
-	if !w.alive || w.held < 0 {
+	if !w.alive || w.heldID < 0 {
 		return
 	}
-	it := s.items[w.held]
+	it := s.byID(w.heldID)
+	if it == nil {
+		s.logf(step, "w%d heartbeat item%d refused (row gone)", w.id, w.heldID)
+		w.heldID = -1 // the worker learns its lease is gone
+		return
+	}
 	if s.holderWrite(w, it) {
 		it.claimUntil = s.clk.Now().Add(s.cfg.Lease)
 		s.logf(step, "w%d heartbeat item%d ok", w.id, it.id)
 	} else {
 		s.logf(step, "w%d heartbeat item%d refused (stale/expired)", w.id, it.id)
-		w.held = -1 // the worker learns its lease is gone
+		w.heldID = -1 // the worker learns its lease is gone
 	}
 }
 
 func (s *sim) doAck(step int, w *worker) {
-	if !w.alive || w.held < 0 {
+	if !w.alive || w.heldID < 0 {
 		return
 	}
-	it := s.items[w.held]
+	it := s.byID(w.heldID)
+	if it == nil {
+		s.logf(step, "w%d ack item%d refused (row gone)", w.id, w.heldID)
+		w.heldID = -1
+		return
+	}
 	if !s.holderWrite(w, it) {
 		s.logf(step, "w%d ack item%d refused (stale/expired)", w.id, it.id)
-		w.held = -1
+		w.heldID = -1
 		return
 	}
 	// Flagged-ACK trigger (NoLostReopen): a replay flagged this row while it
@@ -239,7 +264,7 @@ func (s *sim) doAck(step int, w *worker) {
 	if it.owed {
 		it.status = StatusPending
 		s.logf(step, "w%d ack item%d -> pending (reopen owed)", w.id, it.id)
-		w.held = -1
+		w.heldID = -1
 		return
 	}
 	// ProjectorGeneration Ack: activate unless a newer generation is active,
@@ -251,17 +276,22 @@ func (s *sim) doAck(step int, w *worker) {
 		s.activeGen[it.key] = it.generation
 	}
 	s.logf(step, "w%d ack item%d -> %s", w.id, it.id, it.status)
-	w.held = -1
+	w.heldID = -1
 }
 
 func (s *sim) doFail(step int, w *worker) {
-	if !w.alive || w.held < 0 {
+	if !w.alive || w.heldID < 0 {
 		return
 	}
-	it := s.items[w.held]
+	it := s.byID(w.heldID)
+	if it == nil {
+		s.logf(step, "w%d fail item%d refused (row gone)", w.id, w.heldID)
+		w.heldID = -1
+		return
+	}
 	if !s.holderWrite(w, it) {
 		s.logf(step, "w%d fail item%d refused (stale/expired)", w.id, it.id)
-		w.held = -1
+		w.heldID = -1
 		return
 	}
 	if it.attempt >= 8 {
@@ -273,7 +303,7 @@ func (s *sim) doFail(step int, w *worker) {
 		it.status = StatusRetrying
 	}
 	s.logf(step, "w%d fail item%d -> %s", w.id, it.id, it.status)
-	w.held = -1
+	w.heldID = -1
 }
 
 func (s *sim) step(step int) {
@@ -288,7 +318,7 @@ func (s *sim) step(step int) {
 	case r < 75:
 		s.doFail(step, w)
 	case r < 80: // crash: worker forgets its hold; lease lingers until expiry
-		w.alive, w.held = false, -1
+		w.alive, w.heldID = false, -1
 		s.logf(step, "w%d crash", w.id)
 	case r < 85: // respawn
 		w.alive = true
@@ -325,7 +355,7 @@ func (s *sim) drain() error {
 		// Ack held rows BEFORE advancing the clock, while their leases may
 		// still be live (a flagged row goes back to pending here).
 		for _, w := range s.workers {
-			if w.held >= 0 {
+			if w.heldID >= 0 {
 				s.doAck(step, w)
 				if err := s.checkInvariants(); err != nil {
 					return err
@@ -339,7 +369,7 @@ func (s *sim) drain() error {
 			if err := s.checkInvariants(); err != nil {
 				return err
 			}
-			if w.held >= 0 {
+			if w.heldID >= 0 {
 				s.doAck(step, w)
 				if err := s.checkInvariants(); err != nil {
 					return err

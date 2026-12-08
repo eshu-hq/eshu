@@ -80,10 +80,10 @@ func TestDSTNoLostReopenFlaggedAckReturnsPending(t *testing.T) {
 	s := newSim(1, DefaultConfig())
 	w := s.workers[0]
 	s.doClaim(0, w)
-	if w.held < 0 {
+	if w.heldID < 0 {
 		t.Fatal("claim did not hold an item")
 	}
-	it := s.items[w.held]
+	it := s.byID(w.heldID)
 	s.doReopen(1, it)
 	if !it.owed || it.status != StatusClaimed {
 		t.Fatalf("reopen of claimed row: owed=%v status=%s, want owed claimed", it.owed, it.status)
@@ -100,8 +100,8 @@ func TestDSTNoLostReopenFlaggedAckReturnsPending(t *testing.T) {
 		}
 	}
 	s.doClaim(3, w)
-	if w.held != it.id || it.owed {
-		t.Fatalf("post-reopen claim: held=%d owed=%v, want item%d paid", w.held, it.owed, it.id)
+	if w.heldID != it.id || it.owed {
+		t.Fatalf("post-reopen claim: held=%d owed=%v, want item%d paid", w.heldID, it.owed, it.id)
 	}
 	s.doAck(4, w)
 	if it.status != StatusSucceeded && it.status != StatusSuperseded {
@@ -145,10 +145,10 @@ func TestDSTFlaggedDeadLetterClearsOwed(t *testing.T) {
 	s := newSim(1, DefaultConfig())
 	w := s.workers[0]
 	s.doClaim(0, w)
-	if w.held < 0 {
+	if w.heldID < 0 {
 		t.Fatal("claim did not hold an item")
 	}
-	it := s.items[w.held]
+	it := s.byID(w.heldID)
 	s.doReopen(1, it)
 	if !it.owed {
 		t.Fatal("reopen of claimed row did not set owed")
