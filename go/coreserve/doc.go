@@ -448,25 +448,24 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261207193737-b0ace498de8c (main commit b0ace498de8c, v0.9.9),
+// v0.0.0-20261207234405-9f4dc03f254b (main commit 9f4dc03f254b, v0.9.10),
 // supplying all exported mounts, builders, readers, Ask/CLI-support/service-intel
 // seams, ScopedTokenDeps.HTTPClient (DB and HTTPClient required when
 // ESHU_AUTH_RESOURCE_URI is set; nil fails closed without http.DefaultClient),
-// degraded nil-keyring startup (#12273), strict JSON decoding (#12278),
-// multi-cloud DNS serving (#12224), enriched cloud/IaC listing (#12269),
-// advisory-evidence detail projection (#12331), the 297-column probe shape
-// table (#12261), #12313-#12315 (dynamic winners SQL & index #12338,
-// search_file_content trigram prefilter & unordered fast path #12337 bumping
-// ContentSearchReadAdmission v0 -> v1, CloudResource resolve_entity parity
-// #12334), and 476 migration rows (+1 over v0.9.8: 451; a DB behind
-// b0ace498de8c probes AdminMutationSchemaIncompatible, so core must migrate
-// before or alongside booting v0.9.9). No parent go/v* tag is ever cut;
-// consumers pin go/coreserve/vX.Y.Z, never a pseudo-versioned fork. Because
-// the parent resolves go/apilib via a replace dependents never see, this module
-// directly requires go/apilib v0.5.0 (NewCollectorFailureReader returns an
-// apilib/admin type; MVS carries that floor). Main has untagged apilib changes
-// since v0.5.0 (#12272, #12278, #12328), so the require stays at the newest
-// published tag until a newer one is cut; re-check on every re-pin.
+// nil-keyring startup (#12273), strict JSON decoding (#12278), multi-cloud DNS
+// (#12224), cloud/IaC listing (#12269), advisory detail projection (#12331),
+// 297-column probe shapes (#12261), #12313-#12315 (#12338, #12337, #12334),
+// #12363 (index-ordered CloudResource prefix seeks in BuildCloudResourceSeekQuery,
+// zero Sort/Top, and n.uid STARTS WITH via cloud_resource_uid_unique), Terraform
+// catalog declarations (#12225, #12342), impact/deployment/parser/registry work
+// (#12350, #12347, #12348, #12346, #12345, #12336), and 477 migration rows (+1
+// over v0.9.9: 452_terraform_catalog_declarations.sql; a DB behind 9f4dc03f254b
+// probes AdminMutationSchemaIncompatible, so core must migrate before booting
+// v0.9.10). No parent go/v* tag is ever cut; consumers pin go/coreserve/vX.Y.Z,
+// never a pseudo-versioned fork. Because the parent resolves go/apilib via a
+// replace dependents never see, this module requires go/apilib v0.5.0 directly
+// (MVS carries that floor); main has untagged apilib changes (#12272, #12278,
+// #12328, #12349) — re-check on every re-pin.
 //
 // Observability: pure delegation. This package defines no new metric,
 // span, log, status field, env var, queue, worker, lease, batch, runtime

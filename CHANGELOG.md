@@ -91,6 +91,30 @@ recent shipped work grouped by feature area.
   exact 195 exported names (zero new exported names or signature changes) and
   `go/apilib v0.5.0`, and leaves admin/reader grant manifests unchanged.
 
+### coreserve re-pin to 9f4dc03f254b for v0.9.10
+
+- **coreserve re-pins the parent from `b0ace498de8c` to `9f4dc03f254b` (`v0.0.0-20261207234405-9f4dc03f254b`) for `go/coreserve/v0.9.10`**
+  ([#12319](https://github.com/eshu-hq/eshu/issues/12319)). The pin brings
+  exact 477-migration lockstep with `main` (+1 over `v0.9.9`: migration `452`,
+  `452_terraform_catalog_declarations.sql` from `#12225`/`#12342`, projecting
+  Terraform provider and module catalog declarations so
+  `ProbeAdminMutationSchema` on downstream consumers never returns
+  `AdminMutationSchemaUnknown` against a `9f4dc03f254b`-migrated database; a
+  database behind `9f4dc03f254b` probes `AdminMutationSchemaIncompatible`, so
+  core must migrate before or alongside booting `v0.9.10`) and carries
+  index-ordered `CloudResource` prefix seeks (`BuildCloudResourceSeekQuery`,
+  zero `Sort`/`Top`) plus `n.uid STARTS WITH` prefix lookup via
+  `cloud_resource_uid_unique` (#12363, #12315, #12334), KEV and reachability
+  rank filters in impact queries (#12350, #12259), AWS image-reference
+  deployment evidence in `GroupedInventoryByEnvironment` (#12347, #12341),
+  NVD CPE-to-Maven/SSM bridging and Java EOL catalog (#12348), Ansible/Packer
+  runtime extraction (#12345, #12309), scoped security-alert supports drain
+  (#12346), Cloudflare collector/fact/edge registration (#12336, #12301), and
+  delta-union fact-rows cap OpenAPI wording alignment (#12349).
+  It keeps the exact 195 exported names (zero new exported names or signature
+  changes), `go/apilib v0.5.0`, unchanged admin/reader grant manifests, and 0
+  new third-party modules.
+
 ### Readiness dependency gap ignores central version declarations
 
 - **Pip constraints direct-URL lines no longer count as unsupported dependency
