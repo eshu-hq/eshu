@@ -117,7 +117,7 @@
             "service_account": "",
             "uid": "uid-orphan"
           },
-          "schema_version": "1.3.0",
+          "schema_version": "1.4.0",
           "source_confidence": "reported",
           "source_uri": "https://api.parity-hostile.example.test/cluster?region=us-east-1",
           "stable_fact_key": "f061f5abd8643c137261fb35cae2c1060801fb51ad4a876e0d30621479b7b0d6"
@@ -171,7 +171,7 @@
             "service_account": "checkout-sa",
             "uid": "uid-pod-full"
           },
-          "schema_version": "1.3.0",
+          "schema_version": "1.4.0",
           "source_confidence": "reported",
           "source_uri": "https://api.parity-full.example.test:6443",
           "stable_fact_key": "099831fab1c2bc0e5edc344f3dbaf50810b64ac4e07588f4f4658866de1b5b2a"
@@ -312,7 +312,7 @@
             "service_account": "checkout-sa",
             "uid": "uid-deploy-full"
           },
-          "schema_version": "1.3.0",
+          "schema_version": "1.4.0",
           "source_confidence": "reported",
           "source_uri": "https://api.parity-full.example.test:6443",
           "stable_fact_key": "7dd32cb29d797f3382e4818e549970c7e5ca53d023e35d3f0ac24707978f3677"
@@ -391,7 +391,7 @@
             "service_account": "",
             "uid": "uid-ss-full"
           },
-          "schema_version": "1.3.0",
+          "schema_version": "1.4.0",
           "source_confidence": "reported",
           "source_uri": "https://api.parity-full.example.test:6443",
           "stable_fact_key": "b641cc60dd1127df152c2fc7a233bbe4b380fa837f5553af561cbcf5575238d4"
@@ -426,7 +426,7 @@
             "service_account": "",
             "uid": "uid-rs-full"
           },
-          "schema_version": "1.3.0",
+          "schema_version": "1.4.0",
           "source_confidence": "reported",
           "source_uri": "https://api.parity-full.example.test:6443",
           "stable_fact_key": "b87072d43645d60b06f428448f881eb3bc18b575337cd4c5938eaee4f1916f87"

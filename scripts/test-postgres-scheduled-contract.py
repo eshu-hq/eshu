@@ -283,6 +283,24 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertIn(pattern, CONTRACT.PR_PATHS)
         self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
+    def test_kubernetes_objects_group_and_contract_entries(self) -> None:
+        self.assertEqual(
+            CONTRACT.PACKAGES["kubernetes_objects"],
+            "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes",
+        )
+        self.assertEqual(
+            CONTRACT.DSNS["kubernetes_objects"],
+            "ESHU_KUBERNETES_LIVE_OBJECTS_STORE_PROOF_DSN",
+        )
+        self.assertEqual(
+            CONTRACT.DATABASES["kubernetes_objects"],
+            "eshu_kubernetes_objects_scheduled",
+        )
+        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["kubernetes_objects"], (1, 7))
+        pattern = "go/internal/storage/postgres/kubernetes/*.go"
+        self.assertIn(pattern, CONTRACT.PR_PATHS)
+        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+
     def test_ssmhost_group_and_contract_entries(self) -> None:
         self.assertEqual(
             CONTRACT.PACKAGES["ssmhost"],

@@ -192,6 +192,12 @@ type KubernetesHandlers struct {
 	// every namespace fact before it reaches the graph.
 	KubernetesNamespaceNodeWriter KubernetesNamespaceNodeWriter
 
+	// KubernetesLiveObjectsProjector, when non-nil, makes
+	// DomainKubernetesNamespaceMaterialization also project every
+	// kubernetes_live object fact into kubernetes_live_objects_current
+	// (#12230). Nil leaves the domain namespace-only.
+	KubernetesLiveObjectsProjector KubernetesLiveObjectsProjector
+
 	// KubernetesCorrelationEdgeWriter projects exact live-workload correlation
 	// decisions into canonical RUNS_IMAGE edges between a KubernetesWorkload node
 	// and the digest-addressed OCI source node it runs (issue #388 PR3). It must be

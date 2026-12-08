@@ -79,12 +79,26 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	"FactKindAzureCloudRelationship": "azure_cloud_relationship.v1.schema.json",
 	"FactKindAzureTagObservation":    "azure_tag_observation.v1.schema.json",
 	"FactKindAzureDNSRecord":         "azure_dns_record.v1.schema.json",
-	// Kubernetes live family: all three kinds are wired through the reducer's
-	// typed decode seam (factschema_decode_kuberneteslive.go).
-	"FactKindKubernetesLivePodTemplate":  "kubernetes_live.pod_template.v1.schema.json",
-	"FactKindKubernetesLiveRelationship": "kubernetes_live.relationship.v1.schema.json",
-	"FactKindKubernetesLiveWarning":      "kubernetes_live.warning.v1.schema.json",
-	"FactKindKubernetesLiveNamespace":    "kubernetes_live.namespace.v1.schema.json",
+	// Kubernetes live family: every kind is wired through the reducer's typed
+	// decode seams (factschema_decode_kuberneteslive.go and, for the #12230
+	// object kinds, factschema_decode_kuberneteslive_objects.go).
+	"FactKindKubernetesLivePodTemplate":           "kubernetes_live.pod_template.v1.schema.json",
+	"FactKindKubernetesLiveRelationship":          "kubernetes_live.relationship.v1.schema.json",
+	"FactKindKubernetesLiveWarning":               "kubernetes_live.warning.v1.schema.json",
+	"FactKindKubernetesLiveNamespace":             "kubernetes_live.namespace.v1.schema.json",
+	"FactKindKubernetesLiveConfigMapMetadata":     "kubernetes_live.config_map_metadata.v1.schema.json",
+	"FactKindKubernetesLiveExternalSecret":        "kubernetes_live.external_secret.v1.schema.json",
+	"FactKindKubernetesLiveGatewayRoute":          "kubernetes_live.gateway_route.v1.schema.json",
+	"FactKindKubernetesLiveGitOpsApplication":     "kubernetes_live.gitops_application.v1.schema.json",
+	"FactKindKubernetesLiveHPA":                   "kubernetes_live.hpa.v1.schema.json",
+	"FactKindKubernetesLiveIngress":               "kubernetes_live.ingress.v1.schema.json",
+	"FactKindKubernetesLiveNetworkPolicy":         "kubernetes_live.network_policy.v1.schema.json",
+	"FactKindKubernetesLiveNode":                  "kubernetes_live.node.v1.schema.json",
+	"FactKindKubernetesLivePDB":                   "kubernetes_live.pdb.v1.schema.json",
+	"FactKindKubernetesLivePersistentVolume":      "kubernetes_live.persistent_volume.v1.schema.json",
+	"FactKindKubernetesLivePersistentVolumeClaim": "kubernetes_live.persistent_volume_claim.v1.schema.json",
+	"FactKindKubernetesLiveSecretMetadata":        "kubernetes_live.secret_metadata.v1.schema.json",
+	"FactKindKubernetesLiveService":               "kubernetes_live.service.v1.schema.json",
 	// OCI registry family: the projector canonical extractor decodes the six
 	// graph kinds; the reducer registry index decodes manifest/index/tag and
 	// its retirement planner decodes warning.

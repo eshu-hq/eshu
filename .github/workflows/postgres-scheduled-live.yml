@@ -545,5 +545,6 @@ jobs:
             ${{ runner.temp }}/proof-bundle/terraform_catalog.jsonl
             ${{ runner.temp }}/proof-bundle/deploy_config.jsonl
             ${{ runner.temp }}/proof-bundle/ssmhost.jsonl
+            ${{ runner.temp }}/proof-bundle/kubernetes_objects.jsonl
           if-no-files-found: error
           retention-days: 14

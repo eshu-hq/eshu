@@ -463,14 +463,10 @@ github.com/erikgeiser/coninput v0.0.0-20211004153227-1c3628e74d0f h1:Y/CXytFA4m6
 github.com/erikgeiser/coninput v0.0.0-20211004153227-1c3628e74d0f/go.mod h1:vw97MGsxSvLiUE2X8qFplwetxpGLQrlU1Q9AUEIzCaM=
 github.com/eshu-hq/embedded-postgres v1.34.0-eshu.1 h1:SBFlZaq6+VZ04JxcrJl2DU4F/P1NJAtd+p3LHABxAA0=
 github.com/eshu-hq/embedded-postgres v1.34.0-eshu.1/go.mod h1:1sJQmsa9f9xLU2bfoXpeLb7Px/AUfIJKo+Yiez8nFC0=
-github.com/eshu-hq/eshu-sdk v0.0.0-20261208180834-5779736a5089 h1:C3UY65B1y2JyvG6Er9GHXkXyErOS39kvth2046/B9+U=
-github.com/eshu-hq/eshu-sdk v0.0.0-20261208180834-5779736a5089/go.mod h1:Rjx9bP3+4z73CqiSzdX4HUv4bA7sb8OzfOlyOLCP7eE=
 github.com/eshu-hq/eshu-sdk/apicontract v0.1.0-rc.1 h1:mVPXG+zCRiB7yqAPFVVMOIvWqIYuky20MLDCnAI1Mbw=
 github.com/eshu-hq/eshu-sdk/apicontract v0.1.0-rc.1/go.mod h1:1uHw30kINVONAUNQvvk1cJI/6XPYpqqgn85K/JjEnpI=
-github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4.0.20261207174236-bea7a824514d h1:VUD4S9rEtkMQpr7WS5D+TatEJl/9xpdb+48fd5z0fdg=
-github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4.0.20261207174236-bea7a824514d/go.mod h1:srjCrZthjQ9EzrS0gBCcm+rItQoibWgptSmpQOY7X0Y=
-github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.19.0.20261207170415-6c53f48a6308 h1:rMVYFzd69Pz2uSVSZsmNMiW26ZvBulJ4Y67vXtWED0M=
-github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.19.0.20261207170415-6c53f48a6308/go.mod h1:RMbJDCt4i9vvXxjUISohFwxUXWqVOmKkPTAg/EudUno=
+github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4.0.20261208174727-6d317a841a10 h1:xT4U+6+BMeeQWZ8OGGtLVnkN6yZCvQ0ve2C40Et3KG8=
+github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4.0.20261208174727-6d317a841a10/go.mod h1:srjCrZthjQ9EzrS0gBCcm+rItQoibWgptSmpQOY7X0Y=
 github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.20.0.20261208180834-5779736a5089 h1:8M5sDx++1QBUiaHTmTTQ++ojB6YfPnn0bmFsphg7oDA=
 github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.20.0.20261208180834-5779736a5089/go.mod h1:RMbJDCt4i9vvXxjUISohFwxUXWqVOmKkPTAg/EudUno=
 github.com/eshu-hq/eshu-workflow v0.2.0 h1:ZBzeMONwvGc5gns2sa13J9Z0I7GuH1BDsMSGj8/hvZU=

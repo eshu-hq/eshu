@@ -2401,6 +2401,10 @@ type Instruments struct {
 	// decisions (TAG_CORRELATED_WITH) and bounded lookup truncations by closed
 	// outcome (matched_unambiguous, ambiguous_refused, skipped, truncated).
 	TerraformStateTagCorrelations metric.Int64Counter
+	// KubernetesLiveObjectRows counts kubernetes_live_objects_current row
+	// outcomes (#12230) per cluster generation projection by bounded outcome
+	// (projected, stale_skipped, deleted, pruned, quarantined).
+	KubernetesLiveObjectRows metric.Int64Counter
 	// DNSRecordMaterializationRecords counts multi-cloud DNS record materialization
 	// record outcomes (#12224) by bounded provider (aws, gcp, azure) and outcome
 	// (materialized, fingerprinted, skipped_invalid).
@@ -6919,6 +6923,14 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, fmt.Errorf("register TerraformStateTagCorrelations counter: %w", err)
 	}
 
+	inst.KubernetesLiveObjectRows, err = meter.Int64Counter(
+		"eshu_dp_kubernetes_live_objects_rows_total",
+		metric.WithDescription("Total kubernetes_live_objects_current row outcomes by outcome (projected, stale_skipped, deleted, pruned, quarantined)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register KubernetesLiveObjectRows counter: %w", err)
+	}
+
 	inst.DNSRecordMaterializationRecords, err = meter.Int64Counter(
 		"eshu_dp_dns_record_materialization_records_total",
 		metric.WithDescription("Total multi-cloud DNS record materialization record outcomes by provider (aws, gcp, azure, cloudflare) and outcome (materialized, fingerprinted, skipped_invalid)"),
@@ -11311,6 +11323,15 @@ func (i *Instruments) RecordTerraformStateCloudEdgeOutcome(ctx context.Context, 
 		return
 	}
 	i.TerraformStateCloudEdges.Add(ctx, count, metric.WithAttributes(AttrOutcome(outcome)))
+}
+
+// RecordKubernetesLiveObjectRows adds count to KubernetesLiveObjectRows for a
+// bounded outcome (projected, stale_skipped, deleted, pruned, quarantined).
+func (i *Instruments) RecordKubernetesLiveObjectRows(ctx context.Context, outcome string, count int64) {
+	if i == nil || i.KubernetesLiveObjectRows == nil || count <= 0 {
+		return
+	}
+	i.KubernetesLiveObjectRows.Add(ctx, count, metric.WithAttributes(AttrOutcome(outcome)))
 }
 
 // RecordDNSRecordMaterializationRecordOutcome adds count to DNSRecordMaterializationRecords

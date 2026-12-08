@@ -475,6 +475,8 @@ Migrations `458_fact_records_aws_ssm_host_app_name_lookup_idx.sql` and `459_fact
 
 Migration `462_dns_records_current_cloudflare_provider.sql` (#12303) widens the `dns_records_current.provider` check constraint to permit `'cloudflare'` using `ADD CONSTRAINT ... NOT VALID` followed by `VALIDATE CONSTRAINT`. Migrations `463_fact_work_items_cross_scope_source_v4_idx.sql`, `464_drop_fact_work_items_cross_scope_source_v3_idx.sql`, and `465_cloudflare_cross_scope_completion_producers.sql` (#12303) widen the cross-scope completion consumer lookup index to `cloudflare_resource_materialization`, drop `v3` concurrently, and admit `gcp_resource_materialization` and `cloudflare_resource_materialization` to `cross_scope_completion_events` (`ADD CONSTRAINT ... NOT VALID` + `VALIDATE CONSTRAINT`) and the fallback trigger.
 
+Migration `466_kubernetes_live_objects_current.sql` (#12230) creates `kubernetes_live_objects_current`, the current-state read model for live Kubernetes objects keyed by `(cluster_id, object_id)` with `scope_id` referencing `ingestion_scopes ON DELETE CASCADE` (retirement census disposition phase 3). It adds B-tree browse, scope/prune, and kind/name indexes, partial indexes on `service_account`, `node_name`, `owning_repo_id`, `workload_id`, and `argocd_app`, and GIN indexes on `labels` (`jsonb_path_ops`), `image_refs`, `hostnames`, and `lb_hostnames`. No column holds Secret or ConfigMap values or annotations (`../kubernetes/README.md`).
+
 ## Verification
 
 ```bash

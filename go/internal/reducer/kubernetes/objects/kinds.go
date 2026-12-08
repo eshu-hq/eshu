@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package objects
+
+import (
+	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+)
+
+// objectFactKinds are the kubernetes_live kinds that each describe one live
+// object and project one kubernetes_live_objects_current row.
+var objectFactKinds = []string{
+	cloud.KubernetesConfigMapMetadataFactKind,
+	cloud.KubernetesExternalSecretFactKind,
+	cloud.KubernetesGatewayRouteFactKind,
+	cloud.KubernetesGitOpsApplicationFactKind,
+	cloud.KubernetesHPAFactKind,
+	cloud.KubernetesIngressFactKind,
+	cloud.KubernetesNamespaceFactKind,
+	cloud.KubernetesNetworkPolicyFactKind,
+	cloud.KubernetesNodeFactKind,
+	cloud.KubernetesPDBFactKind,
+	cloud.KubernetesPersistentVolumeClaimFactKind,
+	cloud.KubernetesPersistentVolumeFactKind,
+	cloud.KubernetesPodTemplateFactKind,
+	cloud.KubernetesSecretMetadataFactKind,
+	cloud.KubernetesServiceFactKind,
+}
+
+// FactKinds returns every kind the projector reads: the object kinds plus
+// kubernetes_live.warning, which decides snapshot completeness.
+func FactKinds() []string {
+	kinds := make([]string, 0, len(objectFactKinds)+1)
+	kinds = append(kinds, objectFactKinds...)
+	return append(kinds, cloud.KubernetesWarningFactKind)
+}
+
+// IsObjectFactKind reports whether kind projects one object row.
+func IsObjectFactKind(kind string) bool {
+	for _, k := range objectFactKinds {
+		if k == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// resourceKinds maps a GroupVersionResource resource segment to its
+// Kubernetes Kind for the resources the collector observes.
+var resourceKinds = map[string]string{
+	"applications":           "Application",
+	"cronjobs":               "CronJob",
+	"daemonsets":             "DaemonSet",
+	"deployments":            "Deployment",
+	"externalsecrets":        "ExternalSecret",
+	"grpcroutes":             "GRPCRoute",
+	"helmreleases":           "HelmRelease",
+	"httproutes":             "HTTPRoute",
+	"jobs":                   "Job",
+	"kustomizations":         "Kustomization",
+	"pods":                   "Pod",
+	"replicasets":            "ReplicaSet",
+	"replicationcontrollers": "ReplicationController",
+	"secretproviderclasses":  "SecretProviderClass",
+	"statefulsets":           "StatefulSet",
+	"tcproutes":              "TCPRoute",
+	"tlsroutes":              "TLSRoute",
+	"udproutes":              "UDPRoute",
+}
+
+// splitGVR parses the collector's "group/version/resource" label, where the
+// core API group is spelled "core". It returns the Kubernetes apiVersion
+// ("v1" for core, "apps/v1" otherwise) and the resource segment.
+func splitGVR(gvr string) (apiVersion, resource string) {
+	parts := strings.Split(strings.TrimSpace(gvr), "/")
+	switch len(parts) {
+	case 3:
+		group, version := parts[0], parts[1]
+		if group == "" || group == "core" {
+			return version, parts[2]
+		}
+		return group + "/" + version, parts[2]
+	case 2:
+		return parts[0], parts[1]
+	default:
+		return "", ""
+	}
+}
+
+// kindFromGVR returns the Kind for a GVR resource, or fallback when the
+// resource is not a known one.
+func kindFromGVR(gvr, fallback string) string {
+	_, resource := splitGVR(gvr)
+	if kind, ok := resourceKinds[resource]; ok {
+		return kind
+	}
+	return fallback
+}
+
+// blockingWarning reports whether a warning reason makes the snapshot
+// incomplete. Only the two reasons known not to hide objects are benign;
+// any other reason, including one this build does not know, blocks pruning.
+func blockingWarning(reason string) bool {
+	switch strings.TrimSpace(reason) {
+	case "invalid_owner_reference", "selector_ambiguous":
+		return false
+	default:
+		return true
+	}
+}

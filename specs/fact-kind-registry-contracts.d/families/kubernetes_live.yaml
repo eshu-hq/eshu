@@ -10,11 +10,24 @@ admission_hook: facts.ValidateSchemaVersion
 read_surface: GET /api/v0/kubernetes/correlations
 truth_profile: provider_gated
 provider_key_independent: false
-declaration: go/internal/facts/cloud/kubernetes_live.go:91
+declaration: go/internal/facts/cloud/kubernetes_live.go:186
 kinds:
+    - kubernetes_live.config_map_metadata
+    - kubernetes_live.external_secret
+    - kubernetes_live.gateway_route
+    - kubernetes_live.gitops_application
+    - kubernetes_live.hpa
+    - kubernetes_live.ingress
     - kubernetes_live.namespace
+    - kubernetes_live.network_policy
+    - kubernetes_live.node
+    - kubernetes_live.pdb
+    - kubernetes_live.persistent_volume
+    - kubernetes_live.persistent_volume_claim
     - kubernetes_live.pod_template
     - kubernetes_live.relationship
+    - kubernetes_live.secret_metadata
+    - kubernetes_live.service
     - kubernetes_live.warning
 producers:
     - id: collector-kubernetes-live
@@ -23,7 +36,20 @@ producers:
       planned_repository: eshu-hq/eshu-collector-kubernetes-live
       authority_mode: core_issued_grant
       kinds:
+        - kubernetes_live.config_map_metadata
+        - kubernetes_live.external_secret
+        - kubernetes_live.gateway_route
+        - kubernetes_live.gitops_application
+        - kubernetes_live.hpa
+        - kubernetes_live.ingress
         - kubernetes_live.namespace
+        - kubernetes_live.network_policy
+        - kubernetes_live.node
+        - kubernetes_live.pdb
+        - kubernetes_live.persistent_volume
+        - kubernetes_live.persistent_volume_claim
         - kubernetes_live.pod_template
         - kubernetes_live.relationship
+        - kubernetes_live.secret_metadata
+        - kubernetes_live.service
         - kubernetes_live.warning

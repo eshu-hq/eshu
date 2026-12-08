@@ -373,9 +373,26 @@ func TestKubernetesLive8859ParityLiveAgreesWithCassette(t *testing.T) {
 			union[kind] = true
 		}
 	}
-	for _, kind := range cloud.KubernetesLiveFactKinds() {
+	// The in-tree collector emits these four kubernetes_live kinds. The
+	// registry also carries the #12230 object kinds, which the SDK extension
+	// emits and this source never does, so the pack is pinned to the four.
+	inTreeKinds := []string{
+		cloud.KubernetesNamespaceFactKind,
+		cloud.KubernetesPodTemplateFactKind,
+		cloud.KubernetesRelationshipFactKind,
+		cloud.KubernetesWarningFactKind,
+	}
+	for _, kind := range inTreeKinds {
+		if _, ok := cloud.KubernetesLiveSchemaVersion(kind); !ok {
+			t.Fatalf("in-tree kind %q is not in the kubernetes_live registry", kind)
+		}
 		if !union[kind] {
-			t.Fatalf("cassette covers no %q fact; parity pack must span all 4 kubernetes_live kinds", kind)
+			t.Fatalf("cassette covers no %q fact; parity pack must span all 4 in-tree kubernetes_live kinds", kind)
+		}
+	}
+	for kind := range union {
+		if strings.HasPrefix(kind, "kubernetes_live.") && !slices.Contains(inTreeKinds, kind) {
+			t.Fatalf("cassette carries %q, which the in-tree collector does not emit", kind)
 		}
 	}
 	// The source also emits secrets/IAM posture facts; the pack must pin

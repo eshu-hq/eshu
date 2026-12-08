@@ -63,9 +63,10 @@ func appendCloudResourceNodeAdditiveDomains(definitions []DomainDefinition, hand
 	if handlers.FactLoader != nil && handlers.KubernetesNamespaceNodeWriter != nil {
 		kubernetesNamespaces := kubernetesNamespaceMaterializationDomainDefinition()
 		kubernetesNamespaces.Handler = KubernetesNamespaceMaterializationHandler{
-			FactLoader:  handlers.FactLoader,
-			NodeWriter:  handlers.KubernetesNamespaceNodeWriter,
-			Instruments: handlers.Instruments,
+			FactLoader:       handlers.FactLoader,
+			NodeWriter:       handlers.KubernetesNamespaceNodeWriter,
+			Instruments:      handlers.Instruments,
+			ObjectsProjector: handlers.KubernetesLiveObjectsProjector,
 		}
 		definitions = append(definitions, kubernetesNamespaces)
 	}

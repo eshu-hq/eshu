@@ -170,6 +170,32 @@ func TestNamespaceMaterializationIntentPreservesFactAndReconciliationContract(t 
 			},
 		},
 		{
+			name:       "object fact without namespace fact",
+			scopeValue: scope.IngestionScope{ScopeID: scopeID, ScopeKind: scope.KindCluster},
+			generation: scope.ScopeGeneration{GenerationID: generationID},
+			facts: []facts.Envelope{
+				{FactKind: cloud.KubernetesWarningFactKind, FactID: "warning-first"},
+				{FactKind: cloud.KubernetesServiceFactKind, FactID: "service-first", SourceRef: facts.Ref{SourceSystem: "kubernetes-live-source"}},
+			},
+			wantOK: true,
+			want: projectorintent.ReducerIntent{
+				ScopeID: scopeID, GenerationID: generationID,
+				Domain:    reducer.DomainKubernetesNamespaceMaterialization,
+				EntityKey: "kubernetes_namespace_materialization:" + scopeID,
+				Reason:    "kubernetes live object facts observed",
+				FactID:    "service-first", SourceSystem: "kubernetes-live-source",
+			},
+		},
+		{
+			name:       "relationship and warning facts alone in partial snapshot",
+			scopeValue: scope.IngestionScope{ScopeID: scopeID, ScopeKind: scope.KindCluster},
+			generation: scope.ScopeGeneration{GenerationID: generationID},
+			facts: []facts.Envelope{
+				{FactKind: cloud.KubernetesRelationshipFactKind, FactID: "rel"},
+				{FactKind: cloud.KubernetesWarningFactKind, FactID: "warn"},
+			},
+		},
+		{
 			name: "complete empty snapshot",
 			scopeValue: scope.IngestionScope{
 				ScopeID: scopeID, ScopeKind: scope.KindCluster,

@@ -128,7 +128,7 @@ var retirementDomainPlans = map[reducercontract.Domain]RetireDomainPlan{
 	reducercontract.DomainIncidentRepositoryCorrelation:            {Class: RetireDomainNotRepositoryScoped, Reason: "Postgres correlation fact rows only (PostgresIncidentRepositoryCorrelationWriter); no graph writes"},
 	reducercontract.DomainKubernetesCorrelation:                    {Class: RetireDomainNotRepositoryScoped, Reason: "cluster-keyed Kubernetes nodes; cross-scope, no repo key"},
 	reducercontract.DomainKubernetesCorrelationMaterialization:     {Class: RetireDomainNotRepositoryScoped, Reason: "cluster-keyed Kubernetes nodes and edges; cross-scope, no repo key"},
-	reducercontract.DomainKubernetesNamespaceMaterialization:       {Class: RetireDomainNotRepositoryScoped, Reason: "(cluster_id, namespace)-keyed MERGE nodes; cross-scope, no repo key"},
+	reducercontract.DomainKubernetesNamespaceMaterialization:       {Class: RetireDomainNotRepositoryScoped, Reason: "(cluster_id, namespace)-keyed MERGE nodes plus kubernetes_live_objects_current rows keyed by (cluster_id, object_id) that cascade with the scope at phase 3; cross-scope, no repo key"},
 	reducercontract.DomainKubernetesWorkloadMaterialization:        {Class: RetireDomainNotRepositoryScoped, Reason: "uid-keyed KubernetesWorkload nodes (w.id = row.uid); cross-scope, no repo key"},
 	reducercontract.DomainMultiCloudRuntimeDrift:                   {Class: RetireDomainNotRepositoryScoped, Reason: "Postgres drift finding rows only; no graph writes"},
 	reducercontract.DomainObservabilityCoverageCorrelation:         {Class: RetireDomainNotRepositoryScoped, Reason: "Postgres coverage rows only (PostgresObservabilityCoverageCorrelationWriter); no graph writes"},

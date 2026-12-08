@@ -546,9 +546,10 @@ import (
 // 463-465 (#12303) widen fact_work_items_cross_scope_source_v4_idx, drop v3
 // concurrently, and admit gcp_resource_materialization +
 // cloudflare_resource_materialization completion producers (490 = 487 + 3).
+// 466 (#12230) adds the kubernetes_live_objects_current read model (491 = 490 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "7858ef36c9177b2f94974be2ebc2b29d106cadcb6a9e9439f0ba9954953f44b8"
-	goldenBootstrapDefinitionsCount  = 490
+	goldenBootstrapDefinitionsDigest = "c64da6c8d6518256a2a9904d54d529a745bd1fb4c70c692442c795b41fb6462e"
+	goldenBootstrapDefinitionsCount  = 491
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
