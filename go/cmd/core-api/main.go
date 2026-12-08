@@ -37,6 +37,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/askwiring"
 	"github.com/eshu-hq/eshu/go/internal/core/auth"
+	"github.com/eshu-hq/eshu/go/internal/invariant"
 	"github.com/eshu-hq/eshu/go/internal/query"
 	internalruntime "github.com/eshu-hq/eshu/go/internal/runtime"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -248,7 +249,6 @@ func serveFullAPI(ctx context.Context, getenv func(string) string, logger *slog.
 	rawDB := stores.postgres
 	driver := stores.graphDriver
 	neo4jCfg := stores.graphConfig
-	providers := stores.telemetry
 
 	apiKey, err := internalruntime.ResolveAPIKey(getenv)
 	if err != nil {
@@ -258,6 +258,7 @@ func serveFullAPI(ctx context.Context, getenv func(string) string, logger *slog.
 	if err != nil {
 		return fmt.Errorf("register query instruments: %w", err)
 	}
+	invariant.SetViolationReporter(telemetry.InvariantReporter(instruments))
 	graphReader := newCoreGraphReader(driver, neo4jCfg.DatabaseName, logger, instruments, captureSession)
 
 	auditStore := query.CoreGovernanceAuditStore(rawDB, instruments, logger)
@@ -361,7 +362,7 @@ func serveFullAPI(ctx context.Context, getenv func(string) string, logger *slog.
 			mountCoreCLISupport,
 			mountCoreServiceIntelligence(rawDB, logger, readImpactFromWinners, instruments),
 			mountCoreAsk(askResult.Handler),
-			mountCoreMetrics(providers.PrometheusHandler),
+			mountCoreMetrics(stores.telemetry.PrometheusHandler),
 		},
 	}
 	mux, err := query.NewCoreServeMux(deps)

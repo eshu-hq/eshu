@@ -213,3 +213,69 @@ func TestNormalizeRemoteURL(t *testing.T) {
 		})
 	}
 }
+
+func TestCanonicalRepositoryIDNonEmpty(t *testing.T) {
+	t.Parallel()
+	id, err := CanonicalRepositoryID("https://github.com/eshu-hq/eshu.git", "")
+	if err != nil {
+		t.Fatalf("CanonicalRepositoryID() error = %v, want nil", err)
+	}
+	if id == "" {
+		t.Fatal("CanonicalRepositoryID() = \"\", want repository:r_<8-hex>")
+	}
+	if !strings.HasPrefix(id, "repository:r_") {
+		t.Fatalf("CanonicalRepositoryID() = %q, want repository:r_ prefix", id)
+	}
+	again, err := CanonicalRepositoryID("git@github.com:eshu-hq/eshu.git", "")
+	if err != nil {
+		t.Fatalf("CanonicalRepositoryID() error = %v, want nil", err)
+	}
+	if again != id {
+		t.Fatalf("CanonicalRepositoryID() = %q, want stable %q for the same repository", again, id)
+	}
+}
+
+func TestCanonicalRepositoryIDLocalPathFallback(t *testing.T) {
+	t.Parallel()
+	id, err := CanonicalRepositoryID("", "/data/repos/eshu")
+	if err != nil {
+		t.Fatalf("CanonicalRepositoryID() error = %v, want nil", err)
+	}
+	if id == "" {
+		t.Fatal("CanonicalRepositoryID() = \"\", want repository:r_<8-hex> over the local path")
+	}
+}
+
+// TestCanonicalRepositoryIDMalformedCanonicalRemoteFiresTripwire pins the
+// non-vacuous canonical-ID invariant: a remote that NormalizeRemoteURL
+// leaves in https:// form but that is not a valid host/path remote key
+// (bare host, empty host) passes the empty-identity guard, so only the
+// canonical_remote_key_valid assertion catches it. invariant.Always panics
+// under go test, so these inputs must panic with that name.
+func TestCanonicalRepositoryIDMalformedCanonicalRemoteFiresTripwire(t *testing.T) {
+	t.Parallel()
+	for _, remote := range []string{"https://github.com", "https:///org/repo", "HTTPS://github.com"} {
+		t.Run(remote, func(t *testing.T) {
+			t.Parallel()
+			defer func() {
+				r := recover()
+				if r == nil {
+					t.Errorf("CanonicalRepositoryID(%q) did not panic, want repositoryidentity.canonical_remote_key_valid tripwire", remote)
+					return
+				}
+				msg, ok := r.(string)
+				if !ok || !strings.Contains(msg, "repositoryidentity.canonical_remote_key_valid") {
+					t.Errorf("CanonicalRepositoryID(%q) panic = %v, want repositoryidentity.canonical_remote_key_valid", remote, r)
+				}
+			}()
+			_, _ = CanonicalRepositoryID(remote, "")
+		})
+	}
+}
+
+func TestCanonicalRepositoryIDEmptyInputsError(t *testing.T) {
+	t.Parallel()
+	if _, err := CanonicalRepositoryID("", "  "); err == nil {
+		t.Fatal("CanonicalRepositoryID(\"\", \"  \") error = nil, want local-path-required error")
+	}
+}

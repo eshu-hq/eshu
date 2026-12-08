@@ -118,7 +118,11 @@ func NewGovernanceAuditAppender(reader GovernanceAuditSummaryReader) GovernanceA
 // same meter scope core uses, so every binary emits identical series. A nil
 // provider is an error; callers that want emission off pass a nil
 // *Instruments instead. Traces use the otel global tracer, so the caller's
-// global TracerProvider applies.
+// global TracerProvider applies. This constructor does not install the
+// invariant violation reporter: every runtime main must wire
+// invariant.SetViolationReporter(telemetry.InvariantReporter(inst)) after
+// building instruments, or invariant violations log without counting on
+// eshu_dp_runtime_invariant_violations_total.
 func NewInstruments(provider metric.MeterProvider) (*Instruments, error) {
 	if provider == nil {
 		return nil, errors.New("coreserve: meter provider is required")

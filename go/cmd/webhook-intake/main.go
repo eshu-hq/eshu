@@ -22,6 +22,7 @@ import (
 	// API validates incoming service_kind values against the same scanner
 	// set as the webhook listener's served intake path.
 	_ "github.com/eshu-hq/eshu/go/internal/collector/awscloud/awsruntime/bindings"
+	"github.com/eshu-hq/eshu/go/internal/invariant"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -70,6 +71,8 @@ func run(parent context.Context) error {
 	if err != nil {
 		return fmt.Errorf("telemetry instruments: %w", err)
 	}
+	// Count invariant violations on eshu_dp_runtime_invariant_violations_total.
+	invariant.SetViolationReporter(telemetry.InvariantReporter(instruments))
 	runtimecfg.ConfigureMemoryLimit(logger)
 	cfg, err := loadWebhookIntakeConfig(os.Getenv)
 	if err != nil {

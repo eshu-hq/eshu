@@ -58,7 +58,8 @@ func SweepRouteCoverage(opts RouteCoverageOptions) ([]RouteLatency, []string, er
 	if runs < 1 {
 		runs = 1
 	}
-	client := &http.Client{Timeout: opts.Timeout}
+	client := newSweepHTTPClient(opts.Timeout)
+	defer client.CloseIdleConnections()
 	var problems []string
 	results := make([]RouteLatency, 0, len(rows))
 
@@ -123,10 +124,12 @@ func sweepWithCoverage(ctx context.Context, opts runOptions, meter WorkMeter, ro
 		defer closeKeeper()
 		beforeRoute = keeper.beforeRoute
 	}
+	metricsClient := newSweepHTTPClient(opts.requestTimeout)
+	defer metricsClient.CloseIdleConnections()
 	var start map[string]float64
 	if opts.coverage.metricsURL != "" {
 		var err error
-		if start, err = scrapeRouteCounter(ctx, &http.Client{Timeout: opts.requestTimeout}, opts.coverage.metricsURL); err != nil {
+		if start, err = scrapeRouteCounter(ctx, metricsClient, opts.coverage.metricsURL); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -159,7 +162,7 @@ func sweepWithCoverage(ctx context.Context, opts runOptions, meter WorkMeter, ro
 	if err != nil {
 		return nil, nil, fmt.Errorf("route coverage sweep: %w", err)
 	}
-	end, err := scrapeRouteCounter(ctx, &http.Client{Timeout: opts.requestTimeout}, opts.coverage.metricsURL)
+	end, err := scrapeRouteCounter(ctx, metricsClient, opts.coverage.metricsURL)
 	if err != nil {
 		return nil, nil, err
 	}

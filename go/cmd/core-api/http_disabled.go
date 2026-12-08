@@ -16,6 +16,7 @@ import (
 
 	"go.opentelemetry.io/otel"
 
+	"github.com/eshu-hq/eshu/go/internal/invariant"
 	"github.com/eshu-hq/eshu/go/internal/query"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -110,6 +111,8 @@ func serveHTTPDisabled(ctx context.Context, getenv func(string) string, logger *
 	if err != nil {
 		return fmt.Errorf("register query instruments: %w", err)
 	}
+	// Count invariant violations on eshu_dp_runtime_invariant_violations_total.
+	invariant.SetViolationReporter(telemetry.InvariantReporter(instruments))
 
 	auditStore := query.CoreGovernanceAuditStore(rawDB, instruments, logger)
 	appender := query.CoreGovernanceAuditAppender(auditStore)

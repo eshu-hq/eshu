@@ -18,6 +18,7 @@ import (
 	"go.opentelemetry.io/otel"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/capture"
+	"github.com/eshu-hq/eshu/go/internal/invariant"
 	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/query/search/unscoped"
 	internalruntime "github.com/eshu-hq/eshu/go/internal/runtime"
@@ -163,6 +164,8 @@ func wireAPI(
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("register query instruments: %w", err)
 	}
+	// Count invariant violations on eshu_dp_runtime_invariant_violations_total.
+	invariant.SetViolationReporter(telemetry.InvariantReporter(instruments))
 	// An identity-store outage is reported on the logger and counter, and the
 	// middleware answers it with a retryable 503 instead of a 401 (#7586).
 	identityResolver.WithTelemetry(logger, instruments)

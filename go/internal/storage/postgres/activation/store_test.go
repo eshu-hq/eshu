@@ -86,3 +86,93 @@ func TestInsertWritesOneIdempotentRowForTheExactGeneration(t *testing.T) {
 		t.Fatalf("Insert() error = %v, want wrapped cause", err)
 	}
 }
+
+// claimActivationRows is a one-row db.Rows stub for ClaimProducerActivation:
+// Next yields one row, then exhaustion. Scan fills the six claim columns in
+// the order ClaimProducerActivation scans them.
+type claimActivationRows struct {
+	returned bool
+	token    int64
+}
+
+func (r *claimActivationRows) Next() bool {
+	if r.returned {
+		return false
+	}
+	r.returned = true
+	return true
+}
+
+func (r *claimActivationRows) Scan(dest ...any) error {
+	if len(dest) != 6 {
+		return errors.New("claim rows: want 6 scan destinations")
+	}
+	*dest[0].(*string) = "scope-a"
+	*dest[1].(*string) = "gen-a"
+	*dest[2].(*string) = "owner-a"
+	*dest[3].(*int64) = r.token
+	*dest[4].(*time.Time) = time.Unix(1, 0).UTC()
+	*dest[5].(*time.Time) = time.Unix(2, 0).UTC()
+	return nil
+}
+
+func (r *claimActivationRows) Err() error { return nil }
+
+func (r *claimActivationRows) Close() error { return nil }
+
+// claimActivationDatabase serves one canned claim row and refuses everything
+// else, so the claim path is exercised without a live database.
+type claimActivationDatabase struct {
+	rows db.Rows
+}
+
+func (d claimActivationDatabase) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	return d.rows, nil
+}
+
+func (d claimActivationDatabase) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, errors.New("unexpected exec")
+}
+
+func (d claimActivationDatabase) Begin(context.Context) (db.Transaction, error) {
+	return nil, errors.New("unexpected begin")
+}
+
+// TestClaimProducerActivationKeepsPositiveFencingToken is the #12388 read
+// gate: claim_token starts at 0 and increments on every claim, so a claimed
+// row carries the positive fencing token the settle fence compares against.
+func TestClaimProducerActivationKeepsPositiveFencingToken(t *testing.T) {
+	t.Parallel()
+	store := NewStore(claimActivationDatabase{rows: &claimActivationRows{token: 2}})
+	work, err := store.ClaimProducerActivation(context.Background(), "owner-a", time.Minute)
+	if err != nil {
+		t.Fatalf("ClaimProducerActivation() error = %v, want nil", err)
+	}
+	if work == nil {
+		t.Fatal("ClaimProducerActivation() = nil, want claimed obligation")
+	}
+	if work.LeaseToken != 2 {
+		t.Fatalf("ClaimProducerActivation() LeaseToken = %d, want 2", work.LeaseToken)
+	}
+}
+
+// TestClaimProducerActivationRefusesZeroFencingToken pins the #12388
+// tripwire: a claimed row with a non-positive token means the bump was lost,
+// so the activation.lease_token_positive assertion must fire. invariant.Always
+// panics under go test, so a zero token must panic with that name.
+func TestClaimProducerActivationRefusesZeroFencingToken(t *testing.T) {
+	t.Parallel()
+	store := NewStore(claimActivationDatabase{rows: &claimActivationRows{token: 0}})
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Error("ClaimProducerActivation() with zero token did not panic, want activation.lease_token_positive tripwire")
+			return
+		}
+		msg, ok := r.(string)
+		if !ok || !strings.Contains(msg, "activation.lease_token_positive") {
+			t.Errorf("ClaimProducerActivation() panic = %v, want activation.lease_token_positive", r)
+		}
+	}()
+	_, _ = store.ClaimProducerActivation(context.Background(), "owner-a", time.Minute)
+}

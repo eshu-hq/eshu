@@ -116,6 +116,7 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `WorkWakeNotifications` | `eshu_dp_work_wake_notifications_total` (label: closed `stage` = `projector`, `reducer`; #11941) |
 | `WorkWakeReconnects` | `eshu_dp_work_wake_reconnects_total` (label: closed `stage` = `projector`, `reducer`; #11941) |
 | `WorkWakeFallbackPolls` | `eshu_dp_work_wake_fallback_polls_total` (label: closed `stage` = `projector`, `reducer`; #11941) |
+| `InvariantViolations` | `eshu_dp_runtime_invariant_violations_total` (label `invariant` = closed assertion name from `go/internal/invariant/README.md`; issue #12388) |
 | `SearchIndexMutations` | `eshu_dp_search_index_mutations_total` |
 | `SearchIndexErrors` | `eshu_dp_search_index_errors_total` |
 | `CanonicalWrites` | `eshu_dp_canonical_writes_total` |

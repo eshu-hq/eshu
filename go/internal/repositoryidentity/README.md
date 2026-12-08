@@ -23,8 +23,8 @@ flowchart LR
 `repositoryidentity` owns remote URL normalization, slug extraction, and
 canonical ID hashing for git-style repos. It does not own fact emission,
 graph writes, or collection scheduling. Those belong to `internal/collector`
-and `internal/projector`. This package has no internal-package imports and
-no runtime state.
+and `internal/projector`. This package imports only `internal/invariant`
+(stdlib-only) and has no runtime state.
 
 ## Exported surface
 
@@ -54,8 +54,9 @@ See `doc.go` for the godoc contract.
 
 ## Dependencies
 
-Standard library only (`crypto/sha1`, `encoding/hex`, `fmt`, `net/url`,
-`path/filepath`, `strings`). No internal packages.
+Standard library (`crypto/sha1`, `encoding/hex`, `fmt`, `net/url`,
+`path/filepath`, `strings`) plus `go/internal/invariant` for the
+canonical-remote-key assertion in `CanonicalRepositoryID`.
 
 ## Telemetry
 
@@ -64,9 +65,14 @@ fact payloads.
 
 ## Gotchas / invariants
 
-- `CanonicalRepositoryID` (`identity.go:198`) requires a non-empty `localPath`
+- `CanonicalRepositoryID` requires a non-empty `localPath`
   when `remoteURL` is absent. Passing both empty returns an error rather than
-  an empty or zero-value ID.
+  an empty or zero-value ID. A remote-derived identity in `https://` form
+  (matched case-insensitively, so an uppercase `HTTPS://` scheme counts)
+  must be a valid host/path remote key (`isValidRemoteKey`); bare-host or
+  empty-host remotes that `NormalizeRemoteURL` passes through trip the
+  `repositoryidentity.canonical_remote_key_valid` invariant (panic in tests,
+  log plus `eshu_dp_runtime_invariant_violations_total` in production).
 - `NormalizeRemoteURL` (`identity.go:54`) lowercases the host and path, strips
   `.git` suffix, and drops trailing slashes. SSH `git@github.com:org/repo.git`
   and HTTPS `https://github.com/org/repo.git` produce the same canonical URL.

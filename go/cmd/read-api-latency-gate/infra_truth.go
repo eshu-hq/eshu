@@ -27,7 +27,8 @@ var infraTruthRoutes = []string{
 // direct than inferring the store from latency. The sweep itself keeps plain
 // requests.
 func assertInfraServedFromReadModel(ctx context.Context, baseURL, apiKey string, timeout time.Duration, log io.Writer) error {
-	client := &http.Client{Timeout: timeout}
+	client := newSweepHTTPClient(timeout)
+	defer client.CloseIdleConnections()
 	for _, route := range infraTruthRoutes {
 		basis, err := infraTruthBasisWithRetry(ctx, client, baseURL+route, apiKey, log)
 		if err != nil {

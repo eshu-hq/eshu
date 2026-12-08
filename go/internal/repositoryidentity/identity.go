@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/invariant"
 )
 
 // Metadata describes one canonical repository identity.
@@ -254,6 +256,26 @@ func CanonicalRepositoryID(remoteURL string, localPath string) (string, error) {
 		identity = localPath
 	}
 
+	// Non-emptiness is already guaranteed above (empty identity with no
+	// local path error-returns), so the tripwire is canonical validity: an
+	// identity in https:// form claims to be the canonical remote, so it
+	// must be a valid host/path remote key. NormalizeRemoteURL passes
+	// bare-host and empty-host remotes through in https:// form, and a
+	// future normalize change could leak more invalid keys; hashing one
+	// would mint a canonical ID that collides across distinct remotes.
+	// The form check is case-insensitive on purpose: NormalizeRemoteURL
+	// passes an uppercase-scheme remote ("HTTPS://github.com") through
+	// verbatim, and a case-sensitive prefix would let that non-canonical
+	// identity sail past the wire. Lowercasing only affects the scheme and
+	// host/path validity verdict (isValidRemoteKey is case-invariant), so
+	// legitimate remotes are unaffected.
+	// Non-https identities (local-path fallback, raw passthrough) are out
+	// of scope for this assertion.
+	loweredScheme := strings.ToLower(identity)
+	invariant.Always(!strings.HasPrefix(loweredScheme, "https://") ||
+		isValidRemoteKey(strings.TrimPrefix(loweredScheme, "https://")),
+		invariant.NameRepositoryIdentityCanonicalRemoteKeyValid)
 	sum := sha1.Sum([]byte(identity)) // #nosec G401 -- non-cryptographic repository identity digest, not a security primitive
-	return fmt.Sprintf("repository:r_%s", hex.EncodeToString(sum[:])[:8]), nil
+	repoID := fmt.Sprintf("repository:r_%s", hex.EncodeToString(sum[:])[:8])
+	return repoID, nil
 }

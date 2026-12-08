@@ -63,6 +63,8 @@ func TestGenerateClaimedCollectorEntrypoint(t *testing.T) {
 		`runner, err = buildCassetteService(storeDB, opts.cassetteFile, tracer, instruments, logger)`,
 		`app.NewHostedWithStatusServer(`,
 		`StoreName:   "collector_pagerduty",`,
+		`"github.com/eshu-hq/eshu/go/internal/invariant"`,
+		`invariant.SetViolationReporter(telemetry.InvariantReporter(instruments))`,
 		`// Managed collector entrypoint. Update go/internal/collector/entrypoints/collector_entrypoints.yaml, then rerun scripts/generate-collector-entrypoints.sh.`,
 	} {
 		if !strings.Contains(mainFile, want) {
