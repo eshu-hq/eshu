@@ -9,6 +9,10 @@ gates:
     blocking: true
     triggers:
       - "go/**"
+      # Separate tools/ Go module the go/ tooling cannot resolve from go/
+      # (same reason nested go/ modules need their own root): without this
+      # a codemod-only change selects no hygiene gate (#12402 reviewd P2).
+      - "tools/codemod/**"
       - "scripts/dev/precommit-go.sh"
       - "scripts/lib/go-toolchain.sh"
       - "scripts/lib/precommit-go-filecap.sh"
@@ -36,6 +40,10 @@ gates:
     blocking: true
     triggers:
       - "go/**"
+      # Separate tools/ Go module the go/ tooling cannot resolve from go/
+      # (same reason nested go/ modules need their own root): without this
+      # a codemod-only change selects no hygiene gate (#12402 reviewd P2).
+      - "tools/codemod/**"
       - "scripts/dev/precommit-go.sh"
       - "scripts/lib/go-toolchain.sh"
       - "scripts/lib/precommit-go-filecap.sh"
@@ -80,6 +88,10 @@ gates:
     blocking: true
     triggers:
       - "go/**"
+      # Separate tools/ Go module: the placeholder half of this gate
+      # (doc-comment-lint) already diffs repo-wide *.go, but without this
+      # trigger a codemod-only change never selects it (#12402 reviewd P2).
+      - "tools/codemod/**"
       - "go/.golangci-exported.yml"
       - "go/cmd/doc-comment-lint/**"
       - "scripts/verify-exported-doc-comments.sh"
@@ -207,6 +219,11 @@ gates:
       # ended up rejecting long _test.go files that CI passed (#6104) with
       # nothing catching it.
       - "tools/golangci-lint-filelength/**"
+      # Second separate tools/ Go module, same established shape:
+      # selecting this gate on a codemod-only change (#12402 reviewd P2).
+      # The hook's changed-files `filecap` arm enforces the cap on staged
+      # codemod files; filecap-all stays go/-scoped like the plugin above.
+      - "tools/codemod/**"
     self_test_triggers:
       - "scripts/dev/precommit-go.sh"
       - "scripts/lib/go-toolchain.sh"

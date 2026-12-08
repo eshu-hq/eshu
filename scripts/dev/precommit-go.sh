@@ -59,17 +59,32 @@ gosec_version="${gosec_version:-v2.30.1-0.20261026162949-ff25931a2edd}"
 note() { printf 'precommit-go: %s\n' "$*" >&2; }
 die() { printf 'precommit-go: %s\n' "$*" >&2; exit 1; }
 
-# go_dirs prints the unique go/-relative package dirs (as ./path) for the staged
-# Go files passed as args, so package-level tools run only on what changed.
+# go_dirs prints the unique package dirs (as ./path) for the staged Go files
+# passed as args, so package-level tools run only on what changed. go/ files
+# map to go/-relative dirs served from go/; tools/codemod files map to
+# repo-relative dirs served from that module's own root (a separate Go module
+# the parent go/ tooling cannot resolve). Other tools/ modules stay out:
+# tools/golangci-lint-filelength is covered by the go-file-cap parity test,
+# not linted.
 go_dirs() {
-	local f rel dirs=()
+	local f rel d dirs=()
 	for f in "$@"; do
 		case "${f}" in
-			go/*.go|go/**/*.go) ;;
+			go/*.go|go/**/*.go)
+				rel="${f#go/}"
+				dirs+=("./$(dirname "${rel}")")
+				;;
+			tools/codemod/*.go|tools/codemod/**/*.go)
+				rel="${f#tools/codemod/}"
+				d="$(dirname "${rel}")"
+				if [[ "${d}" == "." ]]; then
+					dirs+=("./tools/codemod")
+				else
+					dirs+=("./tools/codemod/${d}")
+				fi
+				;;
 			*) continue ;;
 		esac
-		rel="${f#go/}"
-		dirs+=("./$(dirname "${rel}")")
 	done
 	printf '%s\n' "${dirs[@]:-}" | awk 'NF' | sort -u
 }
@@ -85,10 +100,14 @@ collect_dirs() {
 }
 
 # nested_module_roots prints the repo-relative roots of nested Go modules under
-# go/ (every directory holding a go.mod except go/ itself). Modules at or under
-# a testdata/ component are intentionally-uncompilable fixtures and keep
-# today's main-module behavior (the parent tool cannot resolve nested packages
-# anyway, so routing fixtures into their own module would newly lint them).
+# go/ (every directory holding a go.mod except go/ itself), plus the managed
+# out-of-go module tools/codemod. Modules at or under a testdata/ component
+# are intentionally-uncompilable fixtures and keep today's main-module
+# behavior (the parent tool cannot resolve nested packages anyway, so routing
+# fixtures into their own module would newly lint them).
+# tools/golangci-lint-filelength is deliberately absent: that plugin module is
+# covered by the go-file-cap skip-parity test, not linted (established
+# pattern); routing it here would newly lint and gosec-scan it.
 nested_module_roots() {
 	local mod d
 	while IFS= read -r mod; do
@@ -100,6 +119,9 @@ nested_module_roots() {
 		esac
 		printf 'go/%s\n' "${d}"
 	done < <(cd "${go_dir}" && find . -path '*/testdata/*' -prune -o -name go.mod -print | sort)
+	if [[ -f "${repo_root}/tools/codemod/go.mod" ]]; then
+		printf 'tools/codemod\n'
+	fi
 }
 
 # ensure_nested_roots fills the global nested_roots array once per process. It

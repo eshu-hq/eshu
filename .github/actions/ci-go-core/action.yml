@@ -40,6 +40,39 @@ runs:
       working-directory: tools/golangci-lint-filelength
       shell: bash
       run: make test
+    # tools/codemod is a separate Go module (own go.mod), so the go/
+    # steps below cannot see it — same shape as the filelength plugin
+    # above, which gets its own build/test steps for the same reason.
+    # The stripped config below is the CI copy of scripts/dev/precommit-go.sh
+    # stripped_config(): it drops the custom filelength plugin (a
+    # toolchain-pinned .so that only lints the go/ module) so the shared
+    # go/.golangci.yml rule set applies to the codemod module.
+    - name: Prepare stripped golangci config for tools/codemod
+      if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-fmt') || contains(fromJSON(inputs.gates), 'go-lint')) }}
+      shell: bash
+      run: |
+        awk '$0 ~ /^[[:space:]]*- filelength[[:space:]]*$/ { next } /^    custom:/ { skip = 1; next } skip == 1 { if ($0 ~ /^    [A-Za-z]/) { skip = 0 } else { next } } { print }' \
+          go/.golangci.yml > /tmp/eshu-ci/golangci-codemod.yml
+    - name: Check gofumpt formatting on tools/codemod
+      if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-fmt')) }}
+      working-directory: tools/codemod
+      shell: bash
+      run: golangci-lint fmt --diff --config /tmp/eshu-ci/golangci-codemod.yml ./...
+    - name: Lint tools/codemod
+      if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-lint')) }}
+      working-directory: tools/codemod
+      shell: bash
+      run: golangci-lint run --allow-parallel-runners --config /tmp/eshu-ci/golangci-codemod.yml ./...
+    - name: Build tools/codemod
+      if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-fmt') || contains(fromJSON(inputs.gates), 'go-lint')) }}
+      working-directory: tools/codemod
+      shell: bash
+      run: go build ./...
+    - name: Test tools/codemod
+      if: ${{ !cancelled() && (inputs.mode != 'smoke') }}
+      working-directory: tools/codemod
+      shell: bash
+      run: go test ./... -count=1
     - name: Lint Go
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-lint')) }}
       working-directory: go
