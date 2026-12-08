@@ -218,7 +218,7 @@ func ownedSBOMTargetSupplyChainReachability(detail, maturity string) SupplyChain
 		Confidence:       "partial",
 		Source:           "runtime_or_sbom",
 		Evidence:         detail,
-		Reason:           "runtime, image, host, or SBOM evidence places the vulnerable component on an owned target",
+		Reason:           "runtime, image, or SBOM evidence places the vulnerable component on an owned target",
 		LanguageMaturity: maturity,
 	}
 }
