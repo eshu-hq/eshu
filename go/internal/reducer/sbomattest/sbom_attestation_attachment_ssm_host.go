@@ -18,9 +18,9 @@ import (
 // cross-scope SSM host read. The targets are already narrowed to the
 // instances this batch's host subjects name, so the page is a memory bound
 // on one host's installed-application rows, not a tuning knob: the stage
-// pages to completion per target instead of sharing one fixed cap across the
-// batch, so a batch with a few hosts and many installed applications can no
-// longer drop the platform row a host subject needs.
+// pages each target to completion instead of sharing one fixed row cap that
+// could cut a host's platform row, while the batch-wide backstops below
+// bound the total work one pass may do.
 const ssmHostCrossScopeEnvelopesPerTargetPage = 256
 
 // ssmHostCrossScopeMaxTargetRows bounds the per-target page loop: 256 rows
@@ -28,6 +28,25 @@ const ssmHostCrossScopeEnvelopesPerTargetPage = 256
 // host, and a host past it reports truncated instead of looping forever on
 // a concurrently growing capture.
 const ssmHostCrossScopeMaxTargetRows = 4096
+
+// ssmHostCrossScopeMaxBatchTargets bounds how many distinct host targets one
+// pass serves. Targets derive from the pass's own envelopes, so the read
+// stays proportional to the pass; this cap is the backstop against a corrupt
+// batch naming thousands of hosts, not a tuning knob. A legitimate batch
+// names a handful of hosts, so 32 leaves ample headroom while bounding the
+// loop to 32 targets of at most 5 re-reads each.
+const ssmHostCrossScopeMaxBatchTargets = 32
+
+// ssmHostCrossScopeMaxBatchRows bounds the admitted cross-scope rows one
+// pass keeps across all targets: four full per-target pages. A batch naming
+// a single host can never trip it (one complete host keeps at most
+// ssmHostCrossScopeMaxTargetRows rows), while a corrupt batch cannot
+// accumulate full hosts without bound. Either bound binding stops the loop
+// with truncated set, so the pass surfaces the existing
+// ssm_host_targets_truncated signal instead of doing unbounded work.
+// Served targets keep their complete pages; unserved targets fail closed as
+// unknown_subject, so partial evidence is never presented as complete.
+const ssmHostCrossScopeMaxBatchRows = 4 * ssmHostCrossScopeMaxTargetRows
 
 // ssmHostAttachmentLoader loads admitted SSM host envelopes cross-scope,
 // keyed by EC2 instance ID. The interface is declared with only leaf types
@@ -68,6 +87,13 @@ type ssmHostAttachmentLoader interface {
 // the max bound keeps its last page and reports truncated, so the pass
 // surfaces the incomplete host evidence instead of failing its subjects
 // closed as unknown_subject with no signal.
+//
+// The loop additionally stops at the batch-wide backstops
+// (ssmHostCrossScopeMaxBatchTargets targets, ssmHostCrossScopeMaxBatchRows
+// admitted rows kept): either bound binding leaves later targets unserved
+// and reports truncated through the same flag, so the pass surfaces the
+// existing ssm_host_targets_truncated signal instead of doing unbounded
+// work.
 func (h SBOMAttestationAttachmentHandler) loadSSMHostPlatformFacts(
 	ctx context.Context,
 	envelopes []facts.Envelope,
@@ -85,7 +111,14 @@ func (h SBOMAttestationAttachmentHandler) loadSSMHostPlatformFacts(
 		skipped   int
 		truncated bool
 	)
-	for _, target := range targets {
+	for i, target := range targets {
+		// Batch-wide backstop: either bound binding leaves later targets
+		// unserved and reports truncated, so a corrupt batch naming
+		// thousands of hosts cannot drive unbounded reads or memory.
+		if i >= ssmHostCrossScopeMaxBatchTargets || len(out) >= ssmHostCrossScopeMaxBatchRows {
+			truncated = true
+			break
+		}
 		loaded, pageSkipped, pageTruncated, err := h.loadSSMHostTargetPlatformFacts(ctx, loader, target)
 		if err != nil {
 			return nil, 0, false, err

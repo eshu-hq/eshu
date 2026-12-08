@@ -109,6 +109,220 @@ func TestSBOMAttestationAttachmentHandlerPagesSSMHostReadsToCompletion(t *testin
 	}
 }
 
+// ssmHostPerTargetLimitLoader serves a per-target row set with the
+// production reader's limit/truncated contract: the first limit rows of the
+// target's fixture in fact_id order, truncated exactly when rows remain.
+// Unlike ssmHostLimitHonoringLoader it keys rows by instance ID, so a test
+// can prove batch-wide bounds across many distinct targets.
+type ssmHostPerTargetLimitLoader struct {
+	*stubSBOMAttestationAttachmentFactLoader
+	rowsByTarget  map[string][]facts.Envelope
+	instanceCalls [][]string
+}
+
+func (l *ssmHostPerTargetLimitLoader) ListSSMHostFactEnvelopes(
+	_ context.Context,
+	instanceIDs []string,
+	limit int,
+) ([]facts.Envelope, int, bool, error) {
+	l.instanceCalls = append(l.instanceCalls, append([]string(nil), instanceIDs...))
+	var rows []facts.Envelope
+	for _, id := range instanceIDs {
+		rows = append(rows, l.rowsByTarget[id]...)
+	}
+	kept := rows
+	if len(kept) > limit {
+		kept = kept[:limit]
+	}
+	return append([]facts.Envelope(nil), kept...), 0, len(rows) > limit, nil
+}
+
+// ssmHostBatchTargetID names distinct host targets that sort in numeric
+// order, so a test can tell which targets the stage served.
+func ssmHostBatchTargetID(i int) string {
+	return fmt.Sprintf("i-batch-%04d-target", i)
+}
+
+// TestSBOMAttestationAttachmentHandlerCapsSSMHostTargetsPerBatch proves the
+// per-target paging loop has a batch-wide bound: a batch naming more hosts
+// than one pass serves stops at the target cap and reports truncated, while
+// the served hosts still attach and the unserved hosts fail closed as
+// unknown_subject instead of attaching on partial evidence.
+func TestSBOMAttestationAttachmentHandlerCapsSSMHostTargetsPerBatch(t *testing.T) {
+	t.Parallel()
+
+	const extraTargets = 8
+	targetCount := ssmHostCrossScopeMaxBatchTargets + extraTargets
+	scopeFacts := make([]facts.Envelope, 0, targetCount)
+	rowsByTarget := make(map[string][]facts.Envelope, targetCount)
+	for i := range targetCount {
+		target := ssmHostBatchTargetID(i)
+		scopeFacts = append(scopeFacts, sbomHostDocumentFact(
+			fmt.Sprintf("doc-host-batch-%04d", i),
+			fmt.Sprintf("doc-host-batch-%04d", i),
+			"host", target, "verified",
+		))
+		rowsByTarget[target] = []facts.Envelope{ssmHostPlatformFact(fmt.Sprintf("platform-batch-%04d", i), target)}
+	}
+	loader := &ssmHostPerTargetLimitLoader{
+		stubSBOMAttestationAttachmentFactLoader: &stubSBOMAttestationAttachmentFactLoader{
+			scopeFacts: scopeFacts,
+		},
+		rowsByTarget: rowsByTarget,
+	}
+	writer := &recordingSBOMAttestationAttachmentWriter{}
+	handler := SBOMAttestationAttachmentHandler{FactLoader: loader, Writer: writer}
+
+	result, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-ssm-batch-cap",
+		ScopeID:      "sbom://ami-batch-cap",
+		GenerationID: "generation-ami-batch-cap",
+		SourceSystem: "sbom_attestation",
+		Domain:       reducercontract.DomainSBOMAttestationAttachment,
+		Cause:        "AMI SBOM observed",
+	})
+	if err != nil {
+		t.Fatalf("Handle() error = %v, want nil", err)
+	}
+	if len(loader.instanceCalls) != ssmHostCrossScopeMaxBatchTargets {
+		t.Fatalf("reader calls = %d, want %d: the batch-wide target cap must stop the per-target loop", len(loader.instanceCalls), ssmHostCrossScopeMaxBatchTargets)
+	}
+	if value := result.SubSignals["ssm_host_targets_truncated"]; value != 1 {
+		t.Fatalf("SubSignals[ssm_host_targets_truncated] = %v, want 1: unserved targets must surface, not stay silent", value)
+	}
+	got := sbomAttachmentDecisionsByDocument(writer.write.Decisions)
+	served := got[fmt.Sprintf("doc-host-batch-%04d", 0)]
+	assertSBOMAttachmentDecision(t, served, SBOMAttachmentAttachedVerified, 1)
+	unserved := got[fmt.Sprintf("doc-host-batch-%04d", targetCount-1)]
+	assertSBOMAttachmentDecision(t, unserved, SBOMAttachmentUnknownSubject, 0)
+}
+
+// TestSBOMAttestationAttachmentHandlerCapsSSMHostRowsPerBatch proves the
+// batch-wide row bound stops the loop once the pass already keeps a full
+// batch of host rows: each target pages to completion on its own, but the
+// pass does not accumulate full hosts without bound, and the cut tail
+// surfaces as truncated while the served hosts keep their complete pages.
+func TestSBOMAttestationAttachmentHandlerCapsSSMHostRowsPerBatch(t *testing.T) {
+	t.Parallel()
+
+	targetCount := ssmHostCrossScopeMaxBatchRows/ssmHostCrossScopeMaxTargetRows + 1
+	scopeFacts := make([]facts.Envelope, 0, targetCount)
+	rowsByTarget := make(map[string][]facts.Envelope, targetCount)
+	for i := range targetCount {
+		target := ssmHostBatchTargetID(i)
+		scopeFacts = append(scopeFacts, sbomHostDocumentFact(
+			fmt.Sprintf("doc-host-rows-%04d", i),
+			fmt.Sprintf("doc-host-rows-%04d", i),
+			"host", target, "verified",
+		))
+		rows := make([]facts.Envelope, 0, ssmHostCrossScopeMaxTargetRows)
+		for r := range ssmHostCrossScopeMaxTargetRows {
+			rows = append(rows, ssmHostPlatformFact(fmt.Sprintf("platform-rows-%04d-%04d", i, r), target))
+		}
+		rowsByTarget[target] = rows
+	}
+	loader := &ssmHostPerTargetLimitLoader{
+		stubSBOMAttestationAttachmentFactLoader: &stubSBOMAttestationAttachmentFactLoader{
+			scopeFacts: scopeFacts,
+		},
+		rowsByTarget: rowsByTarget,
+	}
+	writer := &recordingSBOMAttestationAttachmentWriter{}
+	handler := SBOMAttestationAttachmentHandler{FactLoader: loader, Writer: writer}
+
+	result, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-ssm-rows-cap",
+		ScopeID:      "sbom://ami-rows-cap",
+		GenerationID: "generation-ami-rows-cap",
+		SourceSystem: "sbom_attestation",
+		Domain:       reducercontract.DomainSBOMAttestationAttachment,
+		Cause:        "AMI SBOM observed",
+	})
+	if err != nil {
+		t.Fatalf("Handle() error = %v, want nil", err)
+	}
+	servedTargets := ssmHostCrossScopeMaxBatchRows / ssmHostCrossScopeMaxTargetRows
+	servedSet := map[string]struct{}{}
+	for _, call := range loader.instanceCalls {
+		if len(call) != 1 {
+			t.Fatalf("SSM host targets call = %#v, want one per-target read", call)
+		}
+		servedSet[call[0]] = struct{}{}
+	}
+	if len(servedSet) != servedTargets {
+		t.Fatalf("served targets = %d, want %d: the batch-wide row bound must stop the per-target loop", len(servedSet), servedTargets)
+	}
+	if value := result.SubSignals["ssm_host_targets_truncated"]; value != 1 {
+		t.Fatalf("SubSignals[ssm_host_targets_truncated] = %v, want 1: the unserved target must surface, not stay silent", value)
+	}
+	got := sbomAttachmentDecisionsByDocument(writer.write.Decisions)
+	served := got[fmt.Sprintf("doc-host-rows-%04d", 0)]
+	assertSBOMAttachmentDecision(t, served, SBOMAttachmentAttachedVerified, 1)
+	if len(served.EvidenceFactIDs) != ssmHostCrossScopeMaxTargetRows+1 {
+		t.Fatalf("served evidence rows = %d, want %d: a served target keeps its complete page", len(served.EvidenceFactIDs), ssmHostCrossScopeMaxTargetRows+1)
+	}
+	unserved := got[fmt.Sprintf("doc-host-rows-%04d", targetCount-1)]
+	assertSBOMAttachmentDecision(t, unserved, SBOMAttachmentUnknownSubject, 0)
+}
+
+// TestSBOMAttestationAttachmentHandlerSmallBatchBelowCapsUnchanged proves a
+// normal batch that fits both batch-wide bounds behaves exactly as before:
+// every target pages to completion and the pass reports no truncation.
+func TestSBOMAttestationAttachmentHandlerSmallBatchBelowCapsUnchanged(t *testing.T) {
+	t.Parallel()
+
+	const (
+		targets       = 3
+		rowsPerTarget = 300
+	)
+	scopeFacts := make([]facts.Envelope, 0, targets)
+	rowsByTarget := make(map[string][]facts.Envelope, targets)
+	for i := range targets {
+		target := ssmHostBatchTargetID(i)
+		scopeFacts = append(scopeFacts, sbomHostDocumentFact(
+			fmt.Sprintf("doc-host-small-%04d", i),
+			fmt.Sprintf("doc-host-small-%04d", i),
+			"host", target, "verified",
+		))
+		rows := make([]facts.Envelope, 0, rowsPerTarget)
+		for r := range rowsPerTarget {
+			rows = append(rows, ssmHostPlatformFact(fmt.Sprintf("platform-small-%04d-%04d", i, r), target))
+		}
+		rowsByTarget[target] = rows
+	}
+	loader := &ssmHostPerTargetLimitLoader{
+		stubSBOMAttestationAttachmentFactLoader: &stubSBOMAttestationAttachmentFactLoader{
+			scopeFacts: scopeFacts,
+		},
+		rowsByTarget: rowsByTarget,
+	}
+	writer := &recordingSBOMAttestationAttachmentWriter{}
+	handler := SBOMAttestationAttachmentHandler{FactLoader: loader, Writer: writer}
+
+	result, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-ssm-small",
+		ScopeID:      "sbom://ami-small",
+		GenerationID: "generation-ami-small",
+		SourceSystem: "sbom_attestation",
+		Domain:       reducercontract.DomainSBOMAttestationAttachment,
+		Cause:        "AMI SBOM observed",
+	})
+	if err != nil {
+		t.Fatalf("Handle() error = %v, want nil", err)
+	}
+	if value := result.SubSignals["ssm_host_targets_truncated"]; value != 0 {
+		t.Fatalf("SubSignals[ssm_host_targets_truncated] = %v, want 0 on a batch below both caps", value)
+	}
+	got := sbomAttachmentDecisionsByDocument(writer.write.Decisions)
+	for i := range targets {
+		decision := got[fmt.Sprintf("doc-host-small-%04d", i)]
+		assertSBOMAttachmentDecision(t, decision, SBOMAttachmentAttachedVerified, 1)
+		if len(decision.EvidenceFactIDs) != rowsPerTarget+1 {
+			t.Fatalf("doc-host-small-%04d evidence rows = %d, want %d (complete per-target page plus the document)", i, len(decision.EvidenceFactIDs), rowsPerTarget+1)
+		}
+	}
+}
+
 // TestSBOMAttestationAttachmentHandlerSurfacesSSMHostTruncation proves a
 // truncation the stage cannot page past surfaces on the pass instead of
 // failing silently closed: the documents still decide, but the
