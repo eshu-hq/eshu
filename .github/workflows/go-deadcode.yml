@@ -1,0 +1,112 @@
+# Go deadcode ratchet lane (#12383).
+#
+# scripts/verify-go-deadcode.sh runs golang.org/x/tools/cmd/deadcode -test
+# over go/cmd/... and diffs the normalized findings against the committed
+# baseline specs/go-deadcode-baseline.v1.txt, failing only on newly
+# unreachable functions (ratchet mode). The nightly run covers the whole
+# tree; a pull request or a push to main runs the same whole-tree check,
+# because reachability is a global property that changed-package scoping
+# cannot soundly narrow.
+#
+# The runner self-test is blocking: it proves RED on a newly added
+# unreachable exported function and GREEN on clean and baselined scratch
+# modules, exercising the real deadcode binary through the verifier's
+# documented seams. The deadcode run itself is advisory (registry row
+# go-deadcode), because the baseline holds audited debt that predates the
+# gate; a new finding is still a real ratchet violation.
+name: Go Deadcode
+
+on:
+  workflow_call:
+    inputs:
+      plan_jobs:
+        required: true
+        type: string
+      plan_gates:
+        required: true
+        type: string
+      plan_mode:
+        required: true
+        type: string
+  push:
+    branches:
+      - main
+    paths:
+      - "go/**"
+      - "scripts/verify-go-deadcode.sh"
+      - "scripts/test-verify-go-deadcode.sh"
+      - "specs/go-deadcode-baseline.v1.txt"
+      - ".github/workflows/go-deadcode.yml"
+      - "specs/ci-pr-workflows.d/go-deadcode.yml"
+  schedule:
+    - cron: "15 6 * * *"
+  workflow_dispatch:
+
+# The event is part of the group: push and schedule share refs/heads/main, so
+# without it a push to main would cancel the nightly run.
+concurrency:
+  group: ci-leaf-go-deadcode-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+
+permissions:
+  contents: read
+
+# #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
+# bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+env:
+  CGO_CFLAGS: "-O2 -g -std=gnu17"
+
+jobs:
+  runner-self-test:
+    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'runner-self-test') }}
+    name: Go deadcode runner self-test
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). The fixtures need no modules.
+          cache: false
+
+      - name: Run the deadcode verifier self-test
+        run: bash scripts/test-verify-go-deadcode.sh
+
+  deadcode:
+    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'deadcode') }}
+    name: Go deadcode
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a deadcode failure
+      # that never analyzed an input.
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Install pinned deadcode
+        run: scripts/ci/go-install-retry.sh golang.org/x/tools/cmd/deadcode@v0.51.0
+
+      - name: Run the deadcode ratchet
+        run: bash scripts/verify-go-deadcode.sh

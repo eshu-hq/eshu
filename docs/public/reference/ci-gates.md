@@ -40,7 +40,7 @@ An **Odù** is one of its scenarios: a set of recorded facts whose expected
 results are derived from the inputs rather than written by hand. See
 [the Ifá conformance platform](../concepts/ifa-conformance-platform.md).
 
-### Hygiene: Is the change well-formed? (54 gates)
+### Hygiene: Is the change well-formed? (55 gates)
 
 - `go-fmt` (blocking): Checks Go source is formatted with gofumpt so diffs stay consistent.
 - `go-lint` (blocking): Runs golangci-lint across the Go module to catch style and correctness issues.
@@ -96,6 +96,7 @@ results are derived from the inputs rather than written by hand. See
 - `agents-invariants` (blocking): Fails when code breaks an import or structural rule recorded from the scoped AGENTS.md files removed for #12036.
 - `agents-invariants-ledger` (blocking): Fails when a change to the audit files leaves the ledger stale, hand-edited, or holding an exception without evidence (#12036).
 - `go-fuzz-runner` (blocking): Proves the fuzz runner discovers every Fuzz target dynamically, captures a crasher input, scopes PR runs to changed packages, and fails closed on an empty run.
+- `go-deadcode-runner` (blocking): Proves the deadcode ratchet reports a newly added unreachable exported function, passes clean and baselined modules, and fails closed without a baseline.
 
 ### Unit: Does the code do what its tests say? (7 gates)
 
@@ -185,7 +186,7 @@ results are derived from the inputs rather than written by hand. See
 - `ifa-load-saturation` (blocking): Checks the real backpressure gate holds under saturation load so overflow work waits and drains instead of dead-lettering.
 - `perf-evidence` (blocking): Requires hot-path PRs to record performance and observability markers in the GitHub PR description rather than committed Markdown files.
 
-### Secondary: What do we watch without blocking a merge? (13 gates)
+### Secondary: What do we watch without blocking a merge? (14 gates)
 
 - `docs-contradiction` (advisory): Advisory scan for self-contradicting statements across public docs, run as a burn-down baseline.
 - `release-sbom-attach` (advisory): Attaches the image SBOM to the GitHub Release after a tag publish; runs only on a tag push.
@@ -200,6 +201,7 @@ results are derived from the inputs rather than written by hand. See
 - `ghcr-buildcache-prune-run` (advisory): Deletes untagged eshu-buildcache versions older than 7 days, keeping the 4 newest; that GHCR package holds the docker-publish BuildKit cache (#9632).
 - `gha-codeql-cache-prune-run` (advisory): Deletes stale CodeQL overlay/trap (keep newest 4/family, >24h) and superseded Linux-X64 Go caches (keep newest 1/family, >12h) to protect the 10 GB cache store.
 - `go-fuzz` (advisory): Fuzzes touched go/ targets 10s each, all 2m nightly. Hangs are reported only when one input runs past 10s before the budget ends: never in the 10s PR/push lane.
+- `go-deadcode` (advisory): Runs deadcode -test over go/cmd/... and fails only on unreachable functions missing from the committed baseline, so audited debt cannot grow.
 
 ## All gates
 
@@ -345,6 +347,8 @@ results are derived from the inputs rather than written by hand. See
 | `go-fuzz` | Go fuzz (changed targets on PRs, all targets nightly) | exactness | ci-heavy | false | — (CI-only: fuzzing is time-boxed and not repeatable run to run, so it reports rather than blocks; the blocking go-fuzz-runner row proves the runner itself, and `bash scripts/ci/run-go-fuzz.sh` runs it locally) | go-fuzz.yml / Go fuzz | 5 path(s): go/**, scripts/ci/run-go-fuzz.sh, scripts/ci/go-mod-download-retry.sh, … |
 | `formal-tlc` | TLA+ queue and lease models (TLC) | exactness | pre-pr | true | `bash scripts/verify-formal-specs.sh` | formal-tlc.yml / Formal TLC model check | 106 path(s): specs/formal/**, scripts/verify-formal-specs.sh, scripts/lib/tla_trace_convert.py, … |
 | `formal-tlc-self-test` | TLA+ gate seeded RED/GREEN mirror | exactness | pre-pr | true | `bash scripts/test-verify-formal-specs.sh` | formal-tlc.yml / Formal TLC gate self-test | 8 path(s): specs/formal/**, scripts/verify-formal-specs.sh, scripts/lib/tla_trace_convert.py, … |
+| `go-deadcode-runner` | Go deadcode runner self-test | hygiene | pre-pr | true | `bash scripts/test-verify-go-deadcode.sh` | go-deadcode.yml / Go deadcode runner self-test | 5 path(s): scripts/verify-go-deadcode.sh, scripts/test-verify-go-deadcode.sh, specs/go-deadcode-baseline.v1.txt, … |
+| `go-deadcode` | Go deadcode (whole tree, ratcheted on PRs, full nightly) | exactness | ci-heavy | false | — (CI-only: reachability is a whole-tree property that needs a warm module cache and the pinned deadcode install; the blocking go-deadcode-runner row proves the verifier itself, and `bash scripts/verify-go-deadcode.sh` runs it locally) | go-deadcode.yml / Go deadcode | 8 path(s): go/**, scripts/verify-go-deadcode.sh, scripts/test-verify-go-deadcode.sh, … |
 | `require-named-branch` | *(alias — local-only branch-state check (detached HEAD, main, master); CI checks out a detached merge ref, so there is no CI mirror of the hook itself; its self-test scripts/dev/test-require-named-branch.sh runs in the agent-doc-refs gate test_command and the Agent hygiene test mirror job)* | — | — | — | — | — | — |
 | `codex-spawn-guard` | *(alias — pre-commit mirror of the agent-canon Codex spawn guard test, also run locally and in CI)* | — | — | — | — | — | — |
 | `goal-role-routing` | *(alias — pre-commit mirror of agent-canon goal router behavior, also run in the local test command and CI hygiene workflow)* | — | — | — | — | — | — |
