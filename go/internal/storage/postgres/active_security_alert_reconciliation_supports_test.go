@@ -323,7 +323,7 @@ func TestListActiveSecurityAlertReconciliationFactsServesCaseFoldedIDs(t *testin
 			CVEIDs:        []string{"CVE-2026-0001"},
 		})
 	if err != nil {
-		t.Fatalf("ListActiveSecurityAlertReconciliationFacts() error = %v, want nil (the scoped drain serves the case-divergent row, not a truncation)", err)
+		t.Fatalf("ListActiveSecurityAlertReconciliationFacts() error = %v, want nil (the pre-fix predicate silently drops the case-divergent row: nil error, empty result)", err)
 	}
 	if len(got) != 1 || got[0].FactID != "fact-fold" {
 		t.Fatalf("loaded = %+v, want the case-divergent key-matching row only", got)
