@@ -138,6 +138,36 @@ func TestDSTDuplicateEnqueueInsertsOrDedups(t *testing.T) {
 	}
 }
 
+// TestDSTFlaggedDeadLetterClearsOwed mirrors Fail in
+// specs/formal/ReducerLease.tla (dead_letter with owed'=FALSE): a flagged
+// row that exhausts its attempts must not dead-letter still owing a reopen.
+func TestDSTFlaggedDeadLetterClearsOwed(t *testing.T) {
+	s := newSim(1, DefaultConfig())
+	w := s.workers[0]
+	s.doClaim(0, w)
+	if w.held < 0 {
+		t.Fatal("claim did not hold an item")
+	}
+	it := s.items[w.held]
+	s.doReopen(1, it)
+	if !it.owed {
+		t.Fatal("reopen of claimed row did not set owed")
+	}
+	// Force the next fail to be the attempt-8 (dead-letter) fail, keeping
+	// token/attempt consistent with the ghost claims count and the fence.
+	it.attempt, it.claims, it.token, w.wTok = 8, 8, 8, 8
+	s.doFail(2, w)
+	if it.status != StatusDeadLetter {
+		t.Fatalf("flagged attempt-8 fail: status=%s, want dead_letter", it.status)
+	}
+	if it.owed {
+		t.Fatalf("flagged dead-letter still owed: status=%s owed=%v", it.status, it.owed)
+	}
+	if err := s.checkInvariants(); err != nil {
+		t.Fatalf("invariants after flagged dead-letter: %v", err)
+	}
+}
+
 func TestDSTSeedZeroReplayable(t *testing.T) {
 	if err := Run(0, DefaultConfig()); err != nil {
 		t.Fatalf("seed 0 failed: %v", err)

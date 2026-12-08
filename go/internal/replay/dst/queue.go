@@ -31,8 +31,9 @@ func (s *sim) enqueue(step int, key string, generation int) *item {
 //     than succeeding it and losing the reopen;
 //   - superseded: left alone; a superseded generation never reactivates.
 //
-// attempt_count and token are never lowered, and only a claim made after the
-// flag (doClaim) clears owed.
+// attempt_count and token are never lowered. A claim made after the flag
+// (doClaim) clears owed, as does dead-lettering in doFail (ReducerLease.tla
+// Fail sets owed'=FALSE); the retrying branch keeps owed.
 func (s *sim) doReopen(step int, it *item) {
 	switch it.status {
 	case StatusSucceeded, StatusDeadLetter:

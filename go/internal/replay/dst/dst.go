@@ -263,7 +263,10 @@ func (s *sim) doFail(step int, w *worker) {
 		return
 	}
 	if it.attempt >= 8 {
+		// ReducerLease.tla Fail: dead-letter also clears owed (owed'=FALSE);
+		// the retrying branch (Retry) keeps owed.
 		it.status = StatusDeadLetter
+		it.owed = false
 	} else {
 		it.status = StatusRetrying
 	}

@@ -37,8 +37,8 @@ func (s *sim) checkInvariants() error {
 			return fmt.Errorf("item%d attempt not advanced on claim (attempt=%d claims=%d): %w",
 				it.id, it.attempt, it.claims, ErrInvariant)
 		}
-		if it.owed && it.status == StatusSucceeded {
-			return fmt.Errorf("item%d owing a reopen is succeeded: %w", it.id, ErrInvariant)
+		if it.owed && it.status.terminal() {
+			return fmt.Errorf("item%d owing a reopen is terminal (%s): %w", it.id, it.status, ErrInvariant)
 		}
 		if it.status == StatusClaimed && s.clk.Now().Before(it.claimUntil) {
 			liveByKey[it.key]++
