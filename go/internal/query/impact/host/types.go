@@ -31,10 +31,13 @@ const (
 
 	withheldLateralAndCodePeers = ownership.WithheldPathsThroughUngrantedNodes
 	withheldUnownedHostSignals  = "ungranted_lateral_and_code_ownership"
+	withheldToxicCombinations   = "toxic_combinations"
 
-	maxSelectorLen   = 512
-	candidateLimit   = 25
-	maxSummaryLength = 240
+	maxSelectorLen        = 512
+	candidateLimit        = 25
+	scopedCandidateLimit  = 250
+	scopedSectionFetchCap = 250
+	maxSummaryLength      = 240
 )
 
 // Dependencies provides graph-only runtime collaborators for host blast radius.
@@ -84,7 +87,7 @@ type IngressEdgeSection struct {
 	IndirectlyExposed     bool         `json:"indirectly_exposed"`
 	IndirectExposureState string       `json:"indirect_exposure_state,omitempty"`
 	WAFPosture            string       `json:"waf_posture,omitempty"`
-	OriginBypassRisk      string       `json:"origin_bypass_risk,omitempty"`
+	OriginBypassRisk      bool         `json:"origin_bypass_risk"`
 	EntryPoints           []EntryPoint `json:"entry_points"`
 }
 
@@ -97,7 +100,7 @@ type EntryPoint struct {
 	ResourceType     string   `json:"resource_type,omitempty"`
 	ExposureMode     string   `json:"exposure_mode,omitempty"`
 	WAFPosture       string   `json:"waf_posture,omitempty"`
-	OriginBypassRisk string   `json:"origin_bypass_risk,omitempty"`
+	OriginBypassRisk bool     `json:"origin_bypass_risk"`
 	ViaUIDs          []string `json:"via_uids"`
 	HopCount         int      `json:"hop_count"`
 	Port             *int     `json:"port,omitempty"`

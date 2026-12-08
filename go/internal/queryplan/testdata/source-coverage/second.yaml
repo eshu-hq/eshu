@@ -434,17 +434,17 @@ source_coverage:
       - {symbol: "(*Handler).listToxicCombinations", count: 1, non_hot: {class: keyed_support, source_sha256: e862d3c4470ad0f9f02f8ada247e72928163d1ad561824eee165225f53476cfa, key_bound: single_key, max_results: 101}}
   - file: impact/host/reads.go
     calls:
-      - {symbol: "resolveHostCandidate", count: 1, non_hot: {class: keyed_support, source_sha256: 69400b9df88c4f500b6428c7e0f7e9260642201e54de02f422afc35fbbd9915a, key_bound: single_key, max_results: 25}}
-      - {symbol: "readIngressEdgeSection", count: 1, non_hot: {class: keyed_support, source_sha256: fc7defbdd0811bfcd079b922d6d6bc5707196b117cba412d6709f0728a52731d, key_bound: single_key, max_results: 50}}
-      - {symbol: "readIAMBlastRadiusSection", count: 5, non_hot: {class: keyed_support, source_sha256: ccd6836e4df62f2fcf7e4dcc7986e4d603ae122440cc00872fb023344b4f98a2, key_bound: bounded_key_batch, max_keys: 50, max_results: 50}}
+      - {symbol: "resolveHostCandidate", count: 2, non_hot: {class: keyed_support, source_sha256: f395bc0d866fadd211fd047a4cf9903737640b6d94753a58b32fd3e6dc11d133, key_bound: single_key, max_results: 250}}
+      - {symbol: "readIngressEdgeSection", count: 1, non_hot: {class: keyed_support, source_sha256: 746c0ee27e63e67e4ab590655459f361a5c99f0826ba79949a1856bb0edc821f, key_bound: single_key, max_results: 51}}
+      - {symbol: "readIAMBlastRadiusSection", count: 5, non_hot: {class: keyed_support, source_sha256: 2f0ab92d9289724eb704ecc2e239dff791baabcaf4e196beadf0a9012f090938, key_bound: bounded_key_batch, max_keys: 50, max_results: 51}}
   - file: impact/host/reads_extra.go
     calls:
-      - {symbol: "readVPCLateralSection", count: 2, non_hot: {class: keyed_support, source_sha256: 0b432b80deec6988683d4e5aaf8495483976db26cc83a2f1f24dcd2a24fcf023, key_bound: single_key, max_results: 50}}
-      - {symbol: "readCodeAndIaCSection", count: 4, non_hot: {class: keyed_support, source_sha256: 05a27fb13a908e2e6e80b406f74c99478142dc3ab26f065e251252361fd1da42, key_bound: bounded_key_batch, max_keys: 50, max_results: 50}}
-      - {symbol: "readForensicLogSection", count: 3, non_hot: {class: keyed_support, source_sha256: be56e95efc6d6418b9fcf68a6efaeb84f9ace4937c365726349693f0d7f13998, key_bound: bounded_key_batch, max_keys: 151, max_results: 50}}
+      - {symbol: "readVPCLateralSection", count: 2, non_hot: {class: keyed_support, source_sha256: 1b239516a675d0bed2adfbc2b459d51c78c55bb868a075a27ed14723446aac9a, key_bound: single_key, max_results: 250}}
+      - {symbol: "readCodeAndIaCSection", count: 4, non_hot: {class: keyed_support, source_sha256: a7b8fb74ef7b96411c9db5ec646345ebed30cdbdd189c0cfcb275080abb66169, key_bound: bounded_key_batch, max_keys: 50, max_results: 250}}
+      - {symbol: "readForensicLogSection", count: 3, non_hot: {class: keyed_support, source_sha256: 0ee5925249bc1eaeef7d11c209998bef1830e1c997c37e45691fb3c984bcda5e, key_bound: bounded_key_batch, max_keys: 151, max_results: 51}}
   - file: impact/host/reads_posture.go
     calls:
-      - {symbol: "readHostPostureSection", count: 5, non_hot: {class: keyed_support, source_sha256: 9796847b1926e2b39b1a06fe023d949ec34544efed77b4bd51959ef03641b645, key_bound: bounded_key_batch, max_keys: 100, max_results: 50}}
+      - {symbol: "readHostPostureSection", count: 5, non_hot: {class: keyed_support, source_sha256: 6698172e6267110df0dcb65c1955dfad6f7edc16503aeef0f9ae378c0b0fa60a, key_bound: bounded_key_batch, max_keys: 100, max_results: 250}}
   # NOTE (eshu-hq/eshu#11697): the delta-union graph call moved with the
   # checker extraction into go/apilib (DeltaUnionCompletenessChecker),
   # outside ../query discovery scope; no core callsite remains here.

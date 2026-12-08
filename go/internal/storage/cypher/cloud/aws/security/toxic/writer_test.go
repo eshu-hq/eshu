@@ -36,13 +36,19 @@ func (e *recordingToxicExecutor) ExecuteGroup(_ context.Context, stmts []sourcec
 }
 
 type stubToxicReader struct {
-	results map[string][]map[string]any
-	errOn   string
-	calls   []string
+	results    map[string][]map[string]any
+	errOn      string
+	calls      []string
+	callParams []map[string]any
 }
 
 func (r *stubToxicReader) Run(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
 	r.calls = append(r.calls, cypher)
+	cp := make(map[string]any, len(params))
+	for k, v := range params {
+		cp[k] = v
+	}
+	r.callParams = append(r.callParams, cp)
 	if r.errOn != "" && strings.Contains(cypher, r.errOn) {
 		return nil, errors.New("boom reader")
 	}
@@ -51,7 +57,6 @@ func (r *stubToxicReader) Run(_ context.Context, cypher string, params map[strin
 			return rows, nil
 		}
 	}
-	_ = params
 	return nil, nil
 }
 
@@ -174,10 +179,26 @@ func TestRetractToxicCombinationFindingsAndHasScoped(t *testing.T) {
 	if err := writer.RetractToxicCombinationFindings(context.Background(), []string{"scope-a"}, "gen-2", ToxicCombinationEvidenceSource); err != nil {
 		t.Fatalf("RetractToxicCombinationFindings() error = %v", err)
 	}
-	if len(exec.execCalls) != 1 || len(exec.groupCalls) != 0 {
-		t.Fatalf("cross-gen retract must execute sequentially, got exec=%d group=%d", len(exec.execCalls), len(exec.groupCalls))
+	if len(exec.execCalls) != 2 || len(exec.groupCalls) != 0 {
+		t.Fatalf("cross-gen retract must execute edge retract then node detach sequentially, got exec=%d group=%d", len(exec.execCalls), len(exec.groupCalls))
 	}
-	retract := exec.execCalls[0]
+	edgeRetract := exec.execCalls[0]
+	if edgeRetract.Operation != sourcecypher.OperationCanonicalRetract {
+		t.Fatalf("edge retract operation = %v, want OperationCanonicalRetract", edgeRetract.Operation)
+	}
+	for _, want := range []string{
+		"MATCH (f:ToxicCombinationFinding)-[rel:INVOLVES_RESOURCE]->(:CloudResource)",
+		"f.scope_id IN $scope_ids",
+		"rel.scope_id IN $scope_ids",
+		"rel.evidence_source = $evidence_source",
+		"coalesce(rel.generation_id, '') <> $generation_id",
+		"DELETE rel",
+	} {
+		if !strings.Contains(edgeRetract.Cypher, want) {
+			t.Fatalf("edge retract cypher missing %q:\n%s", want, edgeRetract.Cypher)
+		}
+	}
+	retract := exec.execCalls[1]
 	if retract.Operation != sourcecypher.OperationCanonicalRetract {
 		t.Fatalf("retract operation = %v, want OperationCanonicalRetract", retract.Operation)
 	}
@@ -190,11 +211,11 @@ func TestRetractToxicCombinationFindingsAndHasScoped(t *testing.T) {
 	if err := writer.RetractScopeToxicCombinationFindings(context.Background(), []string{"scope-a"}, ToxicCombinationEvidenceSource); err != nil {
 		t.Fatalf("RetractScopeToxicCombinationFindings() error = %v", err)
 	}
-	if len(exec.execCalls) != 2 {
-		t.Fatalf("expected 2 execCalls after scope retract, got %d", len(exec.execCalls))
+	if len(exec.execCalls) != 3 {
+		t.Fatalf("expected 3 execCalls after scope retract, got %d", len(exec.execCalls))
 	}
-	if strings.Contains(exec.execCalls[1].Cypher, "generation_id") {
-		t.Fatalf("scope retract must not filter by generation_id:\n%s", exec.execCalls[1].Cypher)
+	if strings.Contains(exec.execCalls[2].Cypher, "generation_id") {
+		t.Fatalf("scope retract must not filter by generation_id:\n%s", exec.execCalls[2].Cypher)
 	}
 
 	has, err := writer.HasScopedToxicCombinationFindings(context.Background(), []string{"scope-a"}, ToxicCombinationEvidenceSource)
@@ -372,5 +393,18 @@ func TestReadHostRiskSignalsAggregatesAndSkipsMissingHosts(t *testing.T) {
 	}
 	if len(got.RuntimeDeclarations) != 1 || got.RuntimeDeclarations[0].Runtime != "nodejs" {
 		t.Fatalf("expected RuntimeDeclaration linked via repo, got %+v", got.RuntimeDeclarations)
+	}
+	for i, q := range reader.calls {
+		if strings.Contains(q, "LIMIT $lateral_row_limit") {
+			if reader.callParams[i]["lateral_row_limit"] == nil {
+				t.Fatalf("lateral query missing lateral_row_limit param: %s", q)
+			}
+		} else if strings.Contains(q, "LIMIT $row_limit") {
+			if reader.callParams[i]["row_limit"] == nil {
+				t.Fatalf("fan-out query missing row_limit param: %s", q)
+			}
+		} else if !strings.Contains(q, "UNWIND $host_uids AS host_uid") {
+			t.Fatalf("unbounded read query detected in toxic reader: %s", q)
+		}
 	}
 }

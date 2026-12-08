@@ -34,7 +34,7 @@ RETURN eni.uid AS eni_uid,
        sg.uid AS sg_uid,
        coalesce(sg.name, '') AS sg_name,
        rule.uid AS rule_uid,
-       coalesce(rule.protocol, allow.protocol, '') AS protocol,
+       coalesce(rule.ip_protocol, '') AS ip_protocol,
        rule.from_port AS from_port,
        rule.to_port AS to_port,
        coalesce(cidr.cidr, '') AS cidr
@@ -73,34 +73,42 @@ func readVPCLateralSection(
 	access querycontract.RepositoryAccessFilter,
 	checker ownership.Checker,
 	grantIDs []string,
-) (VPCLateralReachabilitySection, error) {
+) (VPCLateralReachabilitySection, bool, error) {
 	sec := VPCLateralReachabilitySection{
 		Status:                  statusNotObserved,
 		LateralPeers:            []LateralPeer{},
 		UnrestrictedEgressRules: []UnrestrictedEgressRule{},
 	}
-
-	peerRows, err := deps.Neo4j.Run(ctx, lateralPeersCypher, map[string]any{"uid": hostUID, "limit": limit})
+	truncated := false
+	peerLimit := sectionFetchLimit(access.Scoped(), limit)
+	peerRows, err := deps.Neo4j.Run(ctx, lateralPeersCypher, map[string]any{"uid": hostUID, "limit": peerLimit})
 	if err != nil {
-		return sec, err
+		return sec, false, err
 	}
-	peers, err := filterLateralPeers(ctx, peerRows, access, checker, grantIDs)
+	peers, verdictCapped, err := filterLateralPeers(ctx, peerRows, access, checker, grantIDs)
 	if err != nil {
-		return sec, err
+		return sec, false, err
 	}
+	peers, tPeers := trimToLimit(peers, limit)
+	if access.Scoped() && len(peerRows) >= peerLimit {
+		truncated = true
+	}
+	truncated = truncated || tPeers || verdictCapped
 	sec.LateralPeers = peers
 
-	egressRows, err := deps.Neo4j.Run(ctx, unrestrictedEgressCypher, map[string]any{"uid": hostUID, "limit": limit})
+	egressRows, err := deps.Neo4j.Run(ctx, unrestrictedEgressCypher, map[string]any{"uid": hostUID, "limit": limit + 1})
 	if err != nil {
-		return sec, err
+		return sec, false, err
 	}
+	egressRows, tEgress := trimToLimit(egressRows, limit)
+	truncated = truncated || tEgress
 	for _, row := range egressRows {
 		sec.UnrestrictedEgressRules = append(sec.UnrestrictedEgressRules, UnrestrictedEgressRule{
 			ENIUID:   strVal(row["eni_uid"]),
 			SGUID:    strVal(row["sg_uid"]),
 			SGName:   strVal(row["sg_name"]),
 			RuleUID:  strVal(row["rule_uid"]),
-			Protocol: strVal(row["protocol"]),
+			Protocol: strVal(row["ip_protocol"]),
 			FromPort: optIntVal(row["from_port"]),
 			ToPort:   optIntVal(row["to_port"]),
 			CIDR:     strVal(row["cidr"]),
@@ -110,7 +118,7 @@ func readVPCLateralSection(
 	if len(sec.LateralPeers) > 0 || len(sec.UnrestrictedEgressRules) > 0 {
 		sec.Status = statusObserved
 	}
-	return sec, nil
+	return sec, truncated, nil
 }
 
 func filterLateralPeers(
@@ -119,9 +127,9 @@ func filterLateralPeers(
 	access querycontract.RepositoryAccessFilter,
 	checker ownership.Checker,
 	grantIDs []string,
-) ([]LateralPeer, error) {
+) ([]LateralPeer, bool, error) {
 	if len(rows) == 0 {
-		return []LateralPeer{}, nil
+		return []LateralPeer{}, false, nil
 	}
 	type rawPeer struct {
 		peer   LateralPeer
@@ -169,7 +177,7 @@ func filterLateralPeers(
 		var err error
 		verdict, err = checker.Check(ctx, access, needCheck)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
 
@@ -179,12 +187,23 @@ func filterLateralPeers(
 			out = append(out, it.peer)
 		}
 	}
-	return out, nil
+	return out, verdict.Capped(), nil
 }
 
-const ownershipWorkloadsCypher = `MATCH (wi:WorkloadInstance)-[:USES]->(h:CloudResource {uid: $uid})
+func ownershipWorkloadsCypher(scoped bool) string {
+	whereClause := ""
+	if scoped {
+		whereClause = `
+WITH wi, w, repo, dep_repo
+WHERE wi.repo_id IN $grant_ids
+   OR repo.id IN $grant_ids
+   OR dep_repo.id IN $grant_ids
+   OR wi.scope_id IN $grant_ids`
+	}
+	return `MATCH (wi:WorkloadInstance)-[:USES]->(h:CloudResource {uid: $uid})
 OPTIONAL MATCH (wi)-[:INSTANCE_OF]->(w:Workload)
 OPTIONAL MATCH (repo:Repository)-[:DEFINES]->(w)
+OPTIONAL MATCH (wi)-[:DEPLOYMENT_SOURCE]->(dep_repo:Repository)` + whereClause + `
 RETURN coalesce(wi.id, wi.uid, '') AS instance_id,
        coalesce(wi.uid, wi.id, '') AS instance_uid,
        coalesce(wi.repo_id, '') AS repo_id,
@@ -193,10 +212,11 @@ RETURN coalesce(wi.id, wi.uid, '') AS instance_id,
        labels(wi) AS wi_labels,
        coalesce(w.id, '') AS workload_id,
        coalesce(w.name, '') AS workload_name,
-       coalesce(repo.id, '') AS def_repo_id,
-       coalesce(repo.name, '') AS def_repo_name
+       coalesce(repo.id, dep_repo.id, '') AS def_repo_id,
+       coalesce(repo.name, dep_repo.name, '') AS def_repo_name
 ORDER BY instance_id ASC
 LIMIT $limit`
+}
 
 const ownershipTFStateCypher = `MATCH (tsr:TerraformStateResource)-[:APPLIED_AS]->(h:CloudResource {uid: $uid})
 OPTIONAL MATCH (tsr)-[:APPLIED_FROM_MODULE]->(tm:TerraformModule)
@@ -210,16 +230,24 @@ RETURN tsr.uid AS tsr_uid,
 ORDER BY tsr_uid ASC
 LIMIT $limit`
 
-const ownershipTFCodeCypher = `UNWIND $tsr_uids AS tuid
+func ownershipTFCodeCypher(scoped bool) string {
+	whereClause := ""
+	if scoped {
+		whereClause = `
+WITH tsr, tr, f, r
+WHERE tr.repo_id IN $grant_ids OR r.id IN $grant_ids`
+	}
+	return `UNWIND $tsr_uids AS tuid
 MATCH (tsr:TerraformStateResource {uid: tuid})<-[:MATCHES_STATE]-(tr:TerraformResource)
 OPTIONAL MATCH (f:File)-[:CONTAINS]->(tr)
-OPTIONAL MATCH (r:Repository {id: tr.repo_id})
+OPTIONAL MATCH (r:Repository {id: tr.repo_id})` + whereClause + `
 RETURN tsr.uid AS tsr_uid,
        coalesce(tr.repo_id, '') AS repo_id,
        coalesce(r.name, '') AS repo_name,
        coalesce(f.path, f.relative_path, '') AS file_path
 ORDER BY repo_id ASC, tsr_uid ASC
 LIMIT $limit`
+}
 
 const ownershipTagCandidatesCypher = `MATCH (tsr:TerraformStateResource)-[tc:TAG_CORRELATED_WITH]->(h:CloudResource {uid: $uid})
 RETURN tsr.uid AS tsr_uid,
@@ -243,41 +271,62 @@ func readCodeAndIaCSection(
 	access querycontract.RepositoryAccessFilter,
 	checker ownership.Checker,
 	grantIDs []string,
-) (CodeAndIaCOwnershipSection, []string, error) {
+) (CodeAndIaCOwnershipSection, []string, bool, error) {
 	sec := newEmptyCodeAndIaCSection()
+	scoped := access.Scoped()
+	wiFetchLimit := sectionFetchLimit(scoped, limit)
+	wiParams := map[string]any{"uid": hostUID, "limit": wiFetchLimit}
+	if scoped {
+		wiParams["grant_ids"] = grantIDs
+	}
+	wiRows, err := deps.Neo4j.Run(ctx, ownershipWorkloadsCypher(scoped), wiParams)
+	if err != nil {
+		return sec, nil, false, err
+	}
+	stateFetchLimit := sectionFetchLimit(scoped, limit)
+	tfRows, err := deps.Neo4j.Run(ctx, ownershipTFStateCypher, map[string]any{"uid": hostUID, "limit": stateFetchLimit})
+	if err != nil {
+		return sec, nil, false, err
+	}
+	tagRows, err := deps.Neo4j.Run(ctx, ownershipTagCandidatesCypher, map[string]any{"uid": hostUID, "limit": stateFetchLimit})
+	if err != nil {
+		return sec, nil, false, err
+	}
 
-	wiRows, err := deps.Neo4j.Run(ctx, ownershipWorkloadsCypher, map[string]any{"uid": hostUID, "limit": limit})
-	if err != nil {
-		return sec, nil, err
-	}
-	tfRows, err := deps.Neo4j.Run(ctx, ownershipTFStateCypher, map[string]any{"uid": hostUID, "limit": limit})
-	if err != nil {
-		return sec, nil, err
-	}
-	tagRows, err := deps.Neo4j.Run(ctx, ownershipTagCandidatesCypher, map[string]any{"uid": hostUID, "limit": limit})
-	if err != nil {
-		return sec, nil, err
-	}
-
-	tfUIDs, checkNodes := collectOwnershipCheckNodes(wiRows, tfRows, tagRows, access.Scoped())
+	tfUIDs, checkNodes := collectOwnershipCheckNodes(wiRows, tfRows, tagRows, scoped)
 	verdict := ownership.AllowAll()
-	if access.Scoped() && len(checkNodes) > 0 {
+	if scoped && len(checkNodes) > 0 {
 		verdict, err = checker.Check(ctx, access, checkNodes)
 		if err != nil {
-			return sec, nil, err
+			return sec, nil, false, err
 		}
 	}
 
 	var codeRows []map[string]any
+	codeFetchLimit := scopedFetchLimit(limit)
+	if !scoped && limit*4+1 < codeFetchLimit {
+		codeFetchLimit = limit*4 + 1
+	}
 	if len(tfUIDs) > 0 {
-		codeRows, err = deps.Neo4j.Run(ctx, ownershipTFCodeCypher, map[string]any{"tsr_uids": tfUIDs, "limit": limit})
+		codeParams := map[string]any{"tsr_uids": tfUIDs, "limit": codeFetchLimit}
+		if scoped {
+			codeParams["grant_ids"] = grantIDs
+		}
+		codeRows, err = deps.Neo4j.Run(ctx, ownershipTFCodeCypher(scoped), codeParams)
 		if err != nil {
-			return sec, nil, err
+			return sec, nil, false, err
 		}
 	}
 
 	sec, repoIDs := buildCodeAndIaCSection(wiRows, tfRows, tagRows, codeRows, access, verdict, grantIDs)
-	return sec, repoIDs, nil
+	truncated := verdict.Capped() || (scoped && (len(wiRows) >= wiFetchLimit || len(tfRows) >= stateFetchLimit || len(tagRows) >= stateFetchLimit)) || len(codeRows) >= codeFetchLimit
+	var tWorkloads, tTF, tRepos, tTags bool
+	sec.Authoritative.Workloads, tWorkloads = trimToLimit(sec.Authoritative.Workloads, limit)
+	sec.Authoritative.TerraformState, tTF = trimToLimit(sec.Authoritative.TerraformState, limit)
+	sec.Authoritative.Repositories, tRepos = trimToLimit(sec.Authoritative.Repositories, limit)
+	sec.HeuristicTagCandidates, tTags = trimToLimit(sec.HeuristicTagCandidates, limit)
+	truncated = truncated || tWorkloads || tTF || tRepos || tTags || (!scoped && (len(wiRows) > limit || len(tfRows) > limit || len(tagRows) > limit))
+	return sec, repoIDs, truncated, nil
 }
 
 func readForensicLogSection(
@@ -286,17 +335,18 @@ func readForensicLogSection(
 	hostUID string,
 	entryPointUIDs []string,
 	limit int,
-) (ForensicLogLocationsSection, error) {
+) (ForensicLogLocationsSection, bool, error) {
 	sec := ForensicLogLocationsSection{
 		Status: statusNotObserved,
 		Sinks:  []LogSink{},
 	}
 
 	sourceUIDs := append([]string{hostUID}, entryPointUIDs...)
-	eniRows, err := deps.Neo4j.Run(ctx, attachedENIsCypher, map[string]any{"uid": hostUID, "limit": limit})
+	eniRows, err := deps.Neo4j.Run(ctx, attachedENIsCypher, map[string]any{"uid": hostUID, "limit": limit + 1})
 	if err != nil {
-		return sec, err
+		return sec, false, err
 	}
+	eniRows, truncated := trimToLimit(eniRows, limit)
 	var eniUIDs []string
 	for _, row := range eniRows {
 		if uid := strVal(row["eni_uid"]); uid != "" {
@@ -305,10 +355,13 @@ func readForensicLogSection(
 		}
 	}
 	if len(eniUIDs) > 0 {
-		netRows, err := deps.Neo4j.Run(ctx, attachedSGAndVPCCypher, map[string]any{"eni_uids": eniUIDs, "limit": limit})
+		netRows, err := deps.Neo4j.Run(ctx, attachedSGAndVPCCypher, map[string]any{"eni_uids": eniUIDs, "limit": limit + 1})
 		if err != nil {
-			return sec, err
+			return sec, false, err
 		}
+		var tNet bool
+		netRows, tNet = trimToLimit(netRows, limit)
+		truncated = truncated || tNet
 		for _, row := range netRows {
 			if uid := strVal(row["node_uid"]); uid != "" {
 				sourceUIDs = append(sourceUIDs, uid)
@@ -316,10 +369,12 @@ func readForensicLogSection(
 		}
 	}
 
-	logRows, err := deps.Neo4j.Run(ctx, forensicLogsCypher, map[string]any{"source_uids": dedupStrings(sourceUIDs), "limit": limit})
+	logRows, err := deps.Neo4j.Run(ctx, forensicLogsCypher, map[string]any{"source_uids": dedupStrings(sourceUIDs), "limit": limit + 1})
 	if err != nil {
-		return sec, err
+		return sec, false, err
 	}
+	logRows, tLogs := trimToLimit(logRows, limit)
+	truncated = truncated || tLogs
 	for _, row := range logRows {
 		sec.Sinks = append(sec.Sinks, LogSink{
 			SourceUID:         strVal(row["source_uid"]),
@@ -335,5 +390,5 @@ func readForensicLogSection(
 	if len(sec.Sinks) > 0 {
 		sec.Status = statusObserved
 	}
-	return sec, nil
+	return sec, truncated, nil
 }

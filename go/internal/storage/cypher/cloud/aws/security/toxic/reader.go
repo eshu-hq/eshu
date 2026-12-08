@@ -14,6 +14,8 @@ import (
 const (
 	toxicReadHostBatchSize     = 200
 	toxicMaxSampleLateralPeers = 50
+	toxicReadLateralRowLimit   = 4000
+	toxicReadFanOutRowLimit    = 4000
 )
 
 const toxicReadHostsCypher = `UNWIND $host_uids AS host_uid
@@ -43,7 +45,9 @@ RETURN host.uid AS host_uid,
        coalesce(e.exposure_mode, '') AS exposure_mode,
        coalesce(e.waf_posture, '') AS waf_posture,
        coalesce(e.origin_bypass_risk, false) AS origin_bypass_risk,
-       coalesce(e.source_fact_ids, []) AS source_fact_ids`
+       coalesce(e.source_fact_ids, []) AS source_fact_ids
+ORDER BY host_uid ASC, entry_point_uid ASC, exposure_mode ASC
+LIMIT $row_limit`
 
 const toxicReadBroadIAMCypher = `UNWIND $host_uids AS requested_host_uid
 MATCH (host:CloudResource {uid: requested_host_uid})-[:USES_PROFILE]->(:CloudResource)-[:HAS_ROLE]->(role:CloudResource)-[b:CAN_PERFORM_BROAD]->(scope:IAMWildcardScope)
@@ -57,7 +61,9 @@ RETURN host.uid AS host_uid,
        coalesce(b.source_fact_ids, []) AS source_fact_ids,
        coalesce(scope.uid, '') AS scope_uid,
        coalesce(scope.scope_kind, '') AS scope_kind,
-       coalesce(scope.service, '') AS service`
+       coalesce(scope.service, '') AS service
+ORDER BY host_uid ASC, role_uid ASC, scope_uid ASC
+LIMIT $row_limit`
 
 const toxicReadUnrestrictedEgressCypher = `UNWIND $host_uids AS requested_host_uid
 MATCH (host:CloudResource {uid: requested_host_uid})<-[:AWS_ec2_network_interface_attached_to_resource]-(eni:CloudResource)
@@ -71,14 +77,18 @@ RETURN host.uid AS host_uid,
        rule.from_port AS from_port,
        rule.to_port AS to_port,
        coalesce(cidr.cidr, '') AS cidr,
-       coalesce(rule.source_fact_id, '') AS source_fact_id`
+       coalesce(rule.source_fact_id, '') AS source_fact_id
+ORDER BY host_uid ASC, sg_uid ASC, rule_uid ASC
+LIMIT $row_limit`
 
 const toxicReadLateralCypher = `UNWIND $host_uids AS requested_host_uid
 MATCH (host:CloudResource {uid: requested_host_uid})-[rel:CAN_REACH_LATERALLY]->(peer:CloudResource)
 RETURN host.uid AS host_uid,
        coalesce(peer.uid, '') AS peer_uid,
        coalesce(peer.resource_type, '') AS peer_resource_type,
-       coalesce(rel.source_fact_ids, []) AS source_fact_ids`
+       coalesce(rel.source_fact_ids, []) AS source_fact_ids
+ORDER BY host_uid ASC, peer_uid ASC
+LIMIT $lateral_row_limit`
 
 // HostGraphSignals carries bounded, deterministic risk signals read for one
 // existing :CloudResource EC2 host across cloud, IAM, egress, lateral, SSM, and
@@ -273,7 +283,7 @@ func (w *ToxicCombinationWriter) toxicReadHostsAndExposurePhase(
 				InstanceProfileARN:       toxicStringVal(row["instance_profile_arn"]),
 			}
 		}
-		expRows, err := w.toxicRunRead(ctx, toxicReadExposedViaCypher, map[string]any{"host_uids": chunk}, "exposed_via")
+		expRows, err := w.toxicRunRead(ctx, toxicReadExposedViaCypher, map[string]any{"host_uids": chunk, "row_limit": toxicReadFanOutRowLimit}, "exposed_via")
 		if err != nil {
 			return err
 		}
@@ -301,7 +311,7 @@ func (w *ToxicCombinationWriter) toxicReadBroadIAMPhase(
 	byUID map[string]*HostGraphSignals,
 ) error {
 	for _, chunk := range sourcecypher.ChunkStrings(hostUIDs, toxicReadHostBatchSize) {
-		rows, err := w.toxicRunRead(ctx, toxicReadBroadIAMCypher, map[string]any{"host_uids": chunk}, "broad_iam")
+		rows, err := w.toxicRunRead(ctx, toxicReadBroadIAMCypher, map[string]any{"host_uids": chunk, "row_limit": toxicReadFanOutRowLimit}, "broad_iam")
 		if err != nil {
 			return err
 		}
@@ -335,7 +345,7 @@ func (w *ToxicCombinationWriter) toxicReadEgressAndLateralPhase(
 	peersByHost := make(map[string]map[string]struct{}, len(hostUIDs))
 	latEvByHost := make(map[string]map[string]struct{}, len(hostUIDs))
 	for _, chunk := range sourcecypher.ChunkStrings(hostUIDs, toxicReadHostBatchSize) {
-		egressRows, err := w.toxicRunRead(ctx, toxicReadUnrestrictedEgressCypher, map[string]any{"host_uids": chunk}, "egress")
+		egressRows, err := w.toxicRunRead(ctx, toxicReadUnrestrictedEgressCypher, map[string]any{"host_uids": chunk, "row_limit": toxicReadFanOutRowLimit}, "egress")
 		if err != nil {
 			return err
 		}
@@ -355,7 +365,7 @@ func (w *ToxicCombinationWriter) toxicReadEgressAndLateralPhase(
 				SourceFactID: toxicStringVal(row["source_fact_id"]),
 			})
 		}
-		latRows, err := w.toxicRunRead(ctx, toxicReadLateralCypher, map[string]any{"host_uids": chunk}, "lateral")
+		latRows, err := w.toxicRunRead(ctx, toxicReadLateralCypher, map[string]any{"host_uids": chunk, "lateral_row_limit": toxicReadLateralRowLimit}, "lateral")
 		if err != nil {
 			return err
 		}

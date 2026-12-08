@@ -51,6 +51,7 @@ func CommitToxicCombinations(
 		}
 		evaluatedHosts = len(signals)
 		for _, sig := range signals {
+			sig.ScopeID = scopeID
 			findings := EvaluateHostSignals(sig, now)
 			for _, f := range findings {
 				row, err := f.ToRow()

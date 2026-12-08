@@ -6,7 +6,7 @@ package impacttools
 import "github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
 
 // Route selects the internal HTTP request for an impact-analysis tool without
-// executing it. It reports handled only for the nine tools this package owns.
+// executing it. It reports handled only for the ten tools this package owns.
 func Route(toolName string, args routecontract.Arguments) (routecontract.Request, bool) {
 	switch toolName {
 	case "trace_deployment_chain":

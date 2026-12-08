@@ -12,14 +12,20 @@ Graph-only triage implementation backing `POST /api/v0/impact/host-blast-radius`
 - **Indexed Host Resolution**: Resolves `:CloudResource` via unique/range indexes
   in deterministic order (`uid` -> `arn` -> `resource_id` -> `name`).
 - **Scoped Tenant Isolation**: Empty grants short-circuit with zero graph calls
-  (`TruthBasisNoBackendRead`). Scoped callers admit hosts via `host.scope_id`
-  or `ownership.Checker`, returning an indistinguishable `found: false` payload
-  with zero section traversals when denied, and filtering lateral peers plus code/IaC
-  ownership links with `scoped: true` and `withheld_sections`.
+  (`TruthBasisNoBackendRead`). Scoped callers admit candidate hosts via
+  `ownership.Checker`, `h.indirect_exposure_scope_id`, or an indexed
+  `:ToxicCombinationFinding` probe (`WHERE f.host_uid = $uid AND f.scope_id IN $granted_scope_ids`),
+  returning an indistinguishable `found: false` payload with zero section
+  traversals when denied, pushing `$grant_ids` filtering into workload/Terraform
+  code Cypher queries before `LIMIT`, over-fetching filtered sections, withholding
+  ungranted `:ToxicCombinationFinding` rows (`"toxic_combinations"` in
+  `withheld_sections`), and populating `truth.truncated` when bounded caps trip.
 - **Six Bounded Triage Sections**: Separate indexed Cypher queries populate
-  `ingress_edge`, `host_posture_and_cves` (including `go/internal/eol` and
-  `:ToxicCombinationFinding`), `iam_blast_radius`, `vpc_lateral_reachability`,
+  `ingress_edge` (boolean `origin_bypass_risk`), `host_posture_and_cves`
+  (including `go/internal/eol` and `f.host_uid`-anchored `:ToxicCombinationFinding`),
+  `iam_blast_radius`, `vpc_lateral_reachability` (`rule.ip_protocol`),
   `code_and_iac_ownership` (`authoritative` separated from `heuristic_tag_candidates`),
   and `forensic_log_locations` (`LOGS_TO`).
 - **Truth Omissions & Size Budget**: Every `NOT_OBSERVED` section emits a
-  `TruthOmission` entry, and envelopes stay strictly below `256 KiB`.
+  `TruthOmission` entry, nested string slices are capped deterministically, and
+  all 17 section slices trim until the serialized envelope stays strictly below `256 KiB`.

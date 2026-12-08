@@ -1808,4 +1808,98 @@ func TestAWSRelationshipMaterializationHandlerPhase3ToxicCombination(t *testing.
 			t.Fatalf("error = %v, want wrapped %v", err, boom)
 		}
 	})
+
+	t.Run("elbv2 slice does not evaluate or steal sibling ec2 slice host findings", func(t *testing.T) {
+		const (
+			acct       = "111122223333"
+			region     = "us-east-1"
+			elbv2Scope = "aws:111122223333:us-east-1:elbv2"
+			ec2Scope   = "aws:111122223333:us-east-1:ec2"
+			albARN     = "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/elb-only/1"
+			lisARN     = "arn:aws:elasticloadbalancing:us-east-1:111122223333:listener/app/elb-only/1/l1"
+			tgARN      = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/elb-only/1"
+			ec2ARN     = "arn:aws:ec2:us-east-1:111122223333:instance/i-ec2-owned"
+		)
+		res := func(scopeID, factID, resType, resID, arn string, attrs map[string]any) facts.Envelope {
+			p := map[string]any{
+				"account_id": acct, "region": region, "resource_type": resType,
+				"resource_id": resID, "arn": arn,
+			}
+			if attrs != nil {
+				p["attributes"] = attrs
+			}
+			return facts.Envelope{
+				FactID: factID, ScopeID: scopeID, GenerationID: "gen-1", FactKind: "aws_resource", SchemaVersion: "1.0.0", Payload: p,
+			}
+		}
+		rel := func(relType, srcID, srcARN, dstID, dstARN, dstType string) facts.Envelope {
+			env := awsRelationshipEnvelope(map[string]any{
+				"account_id": acct, "region": region, "relationship_type": relType,
+				"source_resource_id": srcID, "source_arn": srcARN,
+				"target_resource_id": dstID, "target_arn": dstARN, "target_type": dstType,
+			})
+			env.ScopeID = elbv2Scope
+			return env
+		}
+		ec2SiblingUID := cloudjoin.CloudResourceUID(acct, region, "aws_ec2_instance", ec2ARN)
+		localEnvs := []facts.Envelope{
+			res(elbv2Scope, "f-alb", "aws_elbv2_load_balancer", albARN, albARN, map[string]any{"scheme": "internet-facing", "type": "application"}),
+			res(elbv2Scope, "f-lis", "aws_elbv2_listener", lisARN, lisARN, map[string]any{"port": 80, "protocol": "HTTP"}),
+			res(elbv2Scope, "f-tg", "aws_elbv2_target_group", tgARN, tgARN, nil),
+			rel("elbv2_load_balancer_has_listener", albARN, albARN, lisARN, lisARN, "aws_elbv2_listener"),
+			rel("elbv2_listener_routes_to_target_group", lisARN, lisARN, tgARN, tgARN, "aws_elbv2_target_group"),
+			rel("elbv2_target_group_targets_instance", tgARN, tgARN, "i-ec2-owned", ec2ARN, "aws_ec2_instance"),
+		}
+		siblingEC2 := res(ec2Scope, "f-ec2-sibling", "aws_ec2_instance", "i-ec2-owned", ec2ARN, nil)
+		siblingLoader := &stubAWSSiblingTargetLoader{
+			snapshot: cloudjoin.SiblingTargetSnapshot{
+				Scopes: []cloudjoin.SiblingTargetScope{{
+					ScopeID: ec2Scope, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: true,
+				}},
+				Resources: map[string][]facts.Envelope{ec2Scope: {siblingEC2}},
+			},
+		}
+		toxicWriter := &recordingHandlerToxicWriter{
+			signals: []toxiccombo.HostRiskInput{
+				{
+					UID:                ec2SiblingUID,
+					ResourceID:         "i-ec2-owned",
+					AccountID:          acct,
+					Region:             region,
+					IMDSv2Required:     &imdsFalse,
+					PublicIPAssociated: &pubTrue,
+					BroadIAMGrants:     []toxiccombo.BroadIAMGrant{{RoleUID: "role-admin", WildcardTier: "full_admin"}},
+				},
+			},
+		}
+		indirectWriter := &recordingIndirectExposureWriter{}
+		h := AWSRelationshipMaterializationHandler{
+			FactLoader:             &stubFactLoader{envelopes: localEnvs},
+			EdgeWriter:             &recordingCloudResourceEdgeWriter{},
+			CrossScopeTargets:      siblingLoader,
+			IndirectExposureWriter: indirectWriter,
+			ToxicCombinationWriter: toxicWriter,
+			ReadinessLookup:        readyLookup(true, true),
+			PriorGenerationCheck:   func(context.Context, string, string) (bool, error) { return true, nil },
+		}
+		intent := awsRelationshipIntent()
+		intent.ScopeID = elbv2Scope
+		intent.EntityKeys = []string{"aws_resource_materialization:" + elbv2Scope}
+		if _, err := h.Handle(context.Background(), intent); err != nil {
+			t.Fatalf("Handle() error = %v", err)
+		}
+		if len(indirectWriter.writtenNodes) == 0 {
+			t.Fatalf("expected indirect exposure fixture to target sibling ec2 host")
+		}
+		if len(toxicWriter.readUIDs) != 0 {
+			t.Fatalf("elbv2 slice illegally evaluated foreign ec2 host UIDs %v", toxicWriter.readUIDs)
+		}
+		if len(toxicWriter.wroteRows) != 0 {
+			t.Fatalf("elbv2 slice illegally wrote findings for foreign ec2 host: %+v", toxicWriter.wroteRows)
+		}
+		gotOwned := collectAWSRelationshipEC2HostUIDs(elbv2Scope, []facts.Envelope{siblingEC2}, []facts.Envelope{siblingEC2})
+		if len(gotOwned) != 0 {
+			t.Fatalf("collectAWSRelationshipEC2HostUIDs(%q) leaked foreign scope hosts: %v", elbv2Scope, gotOwned)
+		}
+	})
 }

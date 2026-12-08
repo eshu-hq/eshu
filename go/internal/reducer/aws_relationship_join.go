@@ -317,10 +317,11 @@ func (h AWSRelationshipMaterializationHandler) extractIndirectExposurePhase2(
 }
 
 func collectAWSRelationshipEC2HostUIDs(
+	scopeID string,
 	resourceEnvelopes []facts.Envelope,
 	allEnvelopes []facts.Envelope,
-	indirectRes internetexposure.IndirectExposureResult,
 ) []string {
+	scopeID = strings.TrimSpace(scopeID)
 	seen := make(map[string]struct{})
 	add := func(uid string) {
 		uid = strings.TrimSpace(uid)
@@ -330,6 +331,9 @@ func collectAWSRelationshipEC2HostUIDs(
 		seen[uid] = struct{}{}
 	}
 	for _, env := range resourceEnvelopes {
+		if envScope := strings.TrimSpace(env.ScopeID); scopeID != "" && envScope != "" && envScope != scopeID {
+			continue
+		}
 		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
 			continue
 		}
@@ -346,6 +350,9 @@ func collectAWSRelationshipEC2HostUIDs(
 		}
 	}
 	for _, env := range allEnvelopes {
+		if envScope := strings.TrimSpace(env.ScopeID); scopeID != "" && envScope != "" && envScope != scopeID {
+			continue
+		}
 		if env.FactKind != cloud.EC2InstancePostureFactKind || env.IsTombstone {
 			continue
 		}
@@ -365,11 +372,6 @@ func collectAWSRelationshipEC2HostUIDs(
 			rt = awsv1.ResourceTypeEC2Instance
 		}
 		add(cloudjoin.CloudResourceUID(posture.AccountID, posture.Region, rt, id))
-	}
-	for _, node := range indirectRes.NodeRows {
-		if uid, ok := node["uid"].(string); ok && strings.Contains(uid, ":"+awsv1.ResourceTypeEC2Instance+":") {
-			add(uid)
-		}
 	}
 	out := make([]string, 0, len(seen))
 	for uid := range seen {
@@ -425,7 +427,7 @@ func (h AWSRelationshipMaterializationHandler) commitAndWaitAWSRelationships(
 					scopeID: intent.ScopeID, generationID: intent.GenerationID,
 				}
 			}
-			hostUIDs := collectAWSRelationshipEC2HostUIDs(phase2.resourceEnvelopes, phase2.envelopes, indirectRes)
+			hostUIDs := collectAWSRelationshipEC2HostUIDs(intent.ScopeID, phase2.resourceEnvelopes, phase2.envelopes)
 			if err = toxiccombo.CommitToxicCombinations(ctx, h.ToxicCombinationWriter, intent.ScopeID, intent.GenerationID, out.skipRetract, sameGenRefresh, hostUIDs, h.nowTime()); err != nil {
 				return out, fmt.Errorf("commit toxic combinations: %w", err)
 			}

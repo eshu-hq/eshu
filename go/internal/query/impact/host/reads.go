@@ -12,21 +12,22 @@ import (
 )
 
 type hostCandidate struct {
-	Identity              HostIdentity
-	Labels                []string
-	ScopeID               string
-	RepoID                string
-	OwningRepoID          string
-	PublicIPAssociated    bool
-	IndirectlyExposed     bool
-	IndirectExposureState string
-	IndirectWAFPosture    string
-	IndirectOriginBypass  string
-	IndirectEntryPointUID string
-	IMDSv2Required        *bool
-	IMDSHTTPEndpoint      string
-	IMDSPutHopLimit       *int
-	InstanceProfileARN    string
+	Identity                HostIdentity
+	Labels                  []string
+	ScopeID                 string
+	IndirectExposureScopeID string
+	RepoID                  string
+	OwningRepoID            string
+	PublicIPAssociated      bool
+	IndirectlyExposed       bool
+	IndirectExposureState   string
+	IndirectWAFPosture      string
+	IndirectOriginBypass    bool
+	IndirectEntryPointUID   string
+	IMDSv2Required          *bool
+	IMDSHTTPEndpoint        string
+	IMDSPutHopLimit         *int
+	InstanceProfileARN      string
 }
 
 const hostCandidateProjection = `
@@ -41,13 +42,14 @@ RETURN h.uid AS uid,
        coalesce(h.environment, '') AS environment,
        coalesce(h.instance_profile_arn, '') AS instance_profile_arn,
        coalesce(h.scope_id, '') AS scope_id,
+       coalesce(h.indirect_exposure_scope_id, '') AS indirect_exposure_scope_id,
        coalesce(h.repo_id, '') AS repo_id,
        coalesce(h.owning_repo_id, '') AS owning_repo_id,
        coalesce(h.public_ip_associated, false) AS public_ip_associated,
        coalesce(h.indirectly_exposed, false) AS indirectly_exposed,
        coalesce(h.indirect_exposure_state, '') AS indirect_exposure_state,
        coalesce(h.indirect_exposure_waf_posture, '') AS indirect_exposure_waf_posture,
-       coalesce(h.indirect_exposure_origin_bypass_risk, '') AS indirect_exposure_origin_bypass_risk,
+       coalesce(h.indirect_exposure_origin_bypass_risk, false) AS indirect_exposure_origin_bypass_risk,
        coalesce(h.indirect_exposure_entry_point_uid, '') AS indirect_exposure_entry_point_uid,
        h.imds_v2_required AS imds_v2_required,
        coalesce(h.imds_http_endpoint, '') AS imds_http_endpoint,
@@ -56,8 +58,13 @@ RETURN h.uid AS uid,
 ORDER BY CASE WHEN h.resource_type = 'aws_ec2_instance' THEN 0 ELSE 1 END, uid ASC
 LIMIT $candidate_limit`
 
-func buildHostResolutionQuery(req Request) (string, map[string]any) {
-	params := map[string]any{"candidate_limit": candidateLimit}
+const hostToxicScopeProbeCypher = `MATCH (f:ToxicCombinationFinding)
+WHERE f.host_uid = $uid AND f.scope_id IN $granted_scope_ids
+RETURN f.uid AS uid
+LIMIT 1`
+
+func buildHostResolutionQuery(req Request, limit int) (string, map[string]any) {
+	params := map[string]any{"candidate_limit": limit}
 	switch {
 	case req.UID != "":
 		params["uid"] = req.UID
@@ -81,14 +88,18 @@ func resolveHostCandidate(
 	access querycontract.RepositoryAccessFilter,
 	checker ownership.Checker,
 	grantIDs []string,
-) (*hostCandidate, error) {
-	cypher, params := buildHostResolutionQuery(req)
+) (*hostCandidate, bool, error) {
+	fetchLimit := candidateLimit
+	if access.Scoped() {
+		fetchLimit = scopedCandidateLimit
+	}
+	cypher, params := buildHostResolutionQuery(req, fetchLimit)
 	rows, err := deps.Neo4j.Run(ctx, cypher, params)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if len(rows) == 0 {
-		return nil, nil
+		return nil, false, nil
 	}
 
 	candidates := make([]hostCandidate, 0, len(rows))
@@ -96,42 +107,63 @@ func resolveHostCandidate(
 		candidates = append(candidates, decodeHostCandidate(row))
 	}
 	if !access.Scoped() {
-		return &candidates[0], nil
+		return &candidates[0], false, nil
 	}
 
+	rawCapped := len(rows) >= fetchLimit
+	nodeForIdx := make(map[int]ownership.Node, len(candidates))
 	var toCheck []ownership.Node
-	toCheckIdx := make([]int, 0, len(candidates))
 	for i, c := range candidates {
 		if admittedDirectly(c.ScopeID, c.RepoID, c.OwningRepoID, access, grantIDs) {
-			return &candidates[i], nil
+			continue
 		}
 		labels := c.Labels
 		if len(labels) == 0 {
 			labels = []string{"CloudResource"}
 		}
-		toCheck = append(toCheck, ownership.Node{
+		node := ownership.Node{
 			ID:     c.Identity.UID,
 			UID:    c.Identity.UID,
 			Name:   c.Identity.Name,
 			RepoID: c.RepoID,
 			Labels: labels,
-		})
-		toCheckIdx = append(toCheckIdx, i)
+		}
+		nodeForIdx[i] = node
+		toCheck = append(toCheck, node)
 	}
-	if len(toCheck) == 0 {
-		return nil, nil
-	}
-	verdict, err := checker.Check(ctx, access, toCheck)
-	if err != nil {
-		return nil, err
-	}
-	for pos, node := range toCheck {
-		if verdict.Admits(node) {
-			chosen := candidates[toCheckIdx[pos]]
-			return &chosen, nil
+	verdict := ownership.AllowAll()
+	if len(toCheck) > 0 {
+		verdict, err = checker.Check(ctx, access, toCheck)
+		if err != nil {
+			return nil, false, err
 		}
 	}
-	return nil, nil
+	grantedScopeIDs := access.GrantedScopeIDs()
+	for i := range candidates {
+		c := candidates[i]
+		if admittedDirectly(c.ScopeID, c.RepoID, c.OwningRepoID, access, grantIDs) {
+			return &candidates[i], verdict.Capped(), nil
+		}
+		if node, ok := nodeForIdx[i]; ok && verdict.Admits(node) {
+			return &candidates[i], verdict.Capped(), nil
+		}
+		if len(grantedScopeIDs) > 0 {
+			if c.IndirectExposureScopeID != "" && slices.Contains(grantedScopeIDs, c.IndirectExposureScopeID) {
+				return &candidates[i], verdict.Capped(), nil
+			}
+			probeRows, probeErr := deps.Neo4j.Run(ctx, hostToxicScopeProbeCypher, map[string]any{
+				"uid":               c.Identity.UID,
+				"granted_scope_ids": grantedScopeIDs,
+			})
+			if probeErr != nil {
+				return nil, false, probeErr
+			}
+			if len(probeRows) > 0 {
+				return &candidates[i], verdict.Capped(), nil
+			}
+		}
+	}
+	return nil, rawCapped || verdict.Capped(), nil
 }
 
 func decodeHostCandidate(row map[string]any) hostCandidate {
@@ -148,20 +180,21 @@ func decodeHostCandidate(row map[string]any) hostCandidate {
 			Environment:        strVal(row["environment"]),
 			InstanceProfileARN: strVal(row["instance_profile_arn"]),
 		},
-		Labels:                strSliceVal(row["labels"]),
-		ScopeID:               strVal(row["scope_id"]),
-		RepoID:                strVal(row["repo_id"]),
-		OwningRepoID:          strVal(row["owning_repo_id"]),
-		PublicIPAssociated:    boolVal(row["public_ip_associated"]),
-		IndirectlyExposed:     boolVal(row["indirectly_exposed"]),
-		IndirectExposureState: strVal(row["indirect_exposure_state"]),
-		IndirectWAFPosture:    strVal(row["indirect_exposure_waf_posture"]),
-		IndirectOriginBypass:  strVal(row["indirect_exposure_origin_bypass_risk"]),
-		IndirectEntryPointUID: strVal(row["indirect_exposure_entry_point_uid"]),
-		IMDSv2Required:        optBoolVal(row["imds_v2_required"]),
-		IMDSHTTPEndpoint:      strVal(row["imds_http_endpoint"]),
-		IMDSPutHopLimit:       optIntVal(row["imds_http_put_hop_limit"]),
-		InstanceProfileARN:    strVal(row["instance_profile_arn"]),
+		Labels:                  strSliceVal(row["labels"]),
+		ScopeID:                 strVal(row["scope_id"]),
+		IndirectExposureScopeID: strVal(row["indirect_exposure_scope_id"]),
+		RepoID:                  strVal(row["repo_id"]),
+		OwningRepoID:            strVal(row["owning_repo_id"]),
+		PublicIPAssociated:      boolVal(row["public_ip_associated"]),
+		IndirectlyExposed:       boolVal(row["indirectly_exposed"]),
+		IndirectExposureState:   strVal(row["indirect_exposure_state"]),
+		IndirectWAFPosture:      strVal(row["indirect_exposure_waf_posture"]),
+		IndirectOriginBypass:    boolVal(row["indirect_exposure_origin_bypass_risk"]),
+		IndirectEntryPointUID:   strVal(row["indirect_exposure_entry_point_uid"]),
+		IMDSv2Required:          optBoolVal(row["imds_v2_required"]),
+		IMDSHTTPEndpoint:        strVal(row["imds_http_endpoint"]),
+		IMDSPutHopLimit:         optIntVal(row["imds_http_put_hop_limit"]),
+		InstanceProfileARN:      strVal(row["instance_profile_arn"]),
 	}
 }
 
@@ -186,7 +219,7 @@ RETURN ep.uid AS uid,
        coalesce(ep.resource_type, '') AS resource_type,
        coalesce(e.exposure_mode, '') AS exposure_mode,
        coalesce(e.waf_posture, '') AS waf_posture,
-       coalesce(e.origin_bypass_risk, '') AS origin_bypass_risk,
+       coalesce(e.origin_bypass_risk, false) AS origin_bypass_risk,
        coalesce(e.via_uids, []) AS via_uids,
        coalesce(e.hop_count, 0) AS hop_count,
        e.port AS port,
@@ -196,7 +229,7 @@ RETURN ep.uid AS uid,
 ORDER BY hop_count ASC, uid ASC
 LIMIT $limit`
 
-func readIngressEdgeSection(ctx context.Context, deps Dependencies, cand *hostCandidate, limit int) (IngressEdgeSection, []string, error) {
+func readIngressEdgeSection(ctx context.Context, deps Dependencies, cand *hostCandidate, limit int) (IngressEdgeSection, []string, bool, error) {
 	sec := IngressEdgeSection{
 		Status:                statusNotObserved,
 		PublicIPAssociated:    cand.PublicIPAssociated,
@@ -207,14 +240,15 @@ func readIngressEdgeSection(ctx context.Context, deps Dependencies, cand *hostCa
 		EntryPoints:           []EntryPoint{},
 	}
 
-	rows, err := deps.Neo4j.Run(ctx, exposedViaCypher, map[string]any{"uid": cand.Identity.UID, "limit": limit})
+	rows, err := deps.Neo4j.Run(ctx, exposedViaCypher, map[string]any{"uid": cand.Identity.UID, "limit": limit + 1})
 	if err != nil {
-		return sec, nil, err
+		return sec, nil, false, err
 	}
 	epUIDs := make([]string, 0, len(rows)+1)
 	if cand.IndirectEntryPointUID != "" {
 		epUIDs = append(epUIDs, cand.IndirectEntryPointUID)
 	}
+	rows, truncated := trimToLimit(rows, limit)
 	for _, row := range rows {
 		ep := EntryPoint{
 			UID:              strVal(row["uid"]),
@@ -224,7 +258,7 @@ func readIngressEdgeSection(ctx context.Context, deps Dependencies, cand *hostCa
 			ResourceType:     strVal(row["resource_type"]),
 			ExposureMode:     strVal(row["exposure_mode"]),
 			WAFPosture:       strVal(row["waf_posture"]),
-			OriginBypassRisk: strVal(row["origin_bypass_risk"]),
+			OriginBypassRisk: boolVal(row["origin_bypass_risk"]),
 			ViaUIDs:          strSliceVal(row["via_uids"]),
 			HopCount:         intVal(row["hop_count"]),
 			Port:             optIntVal(row["port"]),
@@ -239,15 +273,13 @@ func readIngressEdgeSection(ctx context.Context, deps Dependencies, cand *hostCa
 		if sec.WAFPosture == "" && ep.WAFPosture != "" {
 			sec.WAFPosture = ep.WAFPosture
 		}
-		if sec.OriginBypassRisk == "" && ep.OriginBypassRisk != "" {
-			sec.OriginBypassRisk = ep.OriginBypassRisk
-		}
+		sec.OriginBypassRisk = sec.OriginBypassRisk || ep.OriginBypassRisk
 	}
 
-	if len(sec.EntryPoints) > 0 || sec.PublicIPAssociated || sec.IndirectlyExposed || sec.IndirectExposureState != "" || sec.WAFPosture != "" || sec.OriginBypassRisk != "" {
+	if len(sec.EntryPoints) > 0 || sec.PublicIPAssociated || sec.IndirectlyExposed || sec.IndirectExposureState != "" || sec.WAFPosture != "" || sec.OriginBypassRisk {
 		sec.Status = statusObserved
 	}
-	return sec, dedupStrings(epUIDs), nil
+	return sec, dedupStrings(epUIDs), truncated, nil
 }
 
 const ssmPlatformCypher = `MATCH (p:SSMHostPlatform {instance_id: $instance_id})
@@ -270,7 +302,8 @@ RETURN coalesce(app.account_id, '') AS account_id,
 ORDER BY name ASC, version ASC
 LIMIT $limit`
 
-const toxicFindingsForHostCypher = `MATCH (f:ToxicCombinationFinding)-[:INVOLVES_RESOURCE]->(h:CloudResource {uid: $uid})
+const toxicFindingsForHostCypher = `MATCH (f:ToxicCombinationFinding)
+WHERE f.host_uid = $uid
 RETURN f.uid AS uid,
        coalesce(f.rule_id, '') AS rule_id,
        coalesce(f.title, '') AS title,
@@ -341,7 +374,7 @@ RETURN role.uid AS role_uid,
 ORDER BY action_count DESC, target_uid ASC
 LIMIT $limit`
 
-func readIAMBlastRadiusSection(ctx context.Context, deps Dependencies, hostUID string, limit int) (IAMBlastRadiusSection, error) {
+func readIAMBlastRadiusSection(ctx context.Context, deps Dependencies, hostUID string, limit int) (IAMBlastRadiusSection, bool, error) {
 	sec := IAMBlastRadiusSection{
 		Status:               statusNotObserved,
 		Roles:                []ResourceRef{},
@@ -351,20 +384,18 @@ func readIAMBlastRadiusSection(ctx context.Context, deps Dependencies, hostUID s
 		EffectivePermissions: []EffectivePermission{},
 	}
 
-	rows, err := deps.Neo4j.Run(ctx, iamProfileRolesCypher, map[string]any{"uid": hostUID, "limit": limit})
+	rows, err := deps.Neo4j.Run(ctx, iamProfileRolesCypher, map[string]any{"uid": hostUID, "limit": limit + 1})
 	if err != nil {
-		return sec, err
+		return sec, false, err
 	}
+	rows, truncated := trimToLimit(rows, limit)
 	var roleUIDs []string
 	seenRoles := make(map[string]struct{})
 	for _, row := range rows {
 		if sec.InstanceProfile == nil {
 			if puid := strVal(row["profile_uid"]); puid != "" {
 				sec.InstanceProfile = &ResourceRef{
-					UID:          puid,
-					ARN:          strVal(row["profile_arn"]),
-					Name:         strVal(row["profile_name"]),
-					ResourceType: strVal(row["profile_type"]),
+					UID: puid, ARN: strVal(row["profile_arn"]), Name: strVal(row["profile_name"]), ResourceType: strVal(row["profile_type"]),
 				}
 			}
 		}
@@ -373,10 +404,7 @@ func readIAMBlastRadiusSection(ctx context.Context, deps Dependencies, hostUID s
 				seenRoles[ruid] = struct{}{}
 				roleUIDs = append(roleUIDs, ruid)
 				sec.Roles = append(sec.Roles, ResourceRef{
-					UID:          ruid,
-					ARN:          strVal(row["role_arn"]),
-					Name:         strVal(row["role_name"]),
-					ResourceType: strVal(row["role_type"]),
+					UID: ruid, ARN: strVal(row["role_arn"]), Name: strVal(row["role_name"]), ResourceType: strVal(row["role_type"]),
 				})
 			}
 		}
@@ -386,14 +414,16 @@ func readIAMBlastRadiusSection(ctx context.Context, deps Dependencies, hostUID s
 		if sec.InstanceProfile != nil {
 			sec.Status = statusObserved
 		}
-		return sec, nil
+		return sec, truncated, nil
 	}
-	params := map[string]any{"role_uids": roleUIDs, "limit": limit}
+	params := map[string]any{"role_uids": roleUIDs, "limit": limit + 1}
 
 	assumeRows, err := deps.Neo4j.Run(ctx, iamAssumableRolesCypher, params)
 	if err != nil {
-		return sec, err
+		return sec, false, err
 	}
+	assumeRows, tAssume := trimToLimit(assumeRows, limit)
+	truncated = truncated || tAssume
 	for _, row := range assumeRows {
 		sec.AssumableRoles = append(sec.AssumableRoles, ResourceRef{
 			UID: strVal(row["uid"]), ARN: strVal(row["arn"]), Name: strVal(row["name"]), ResourceType: strVal(row["resource_type"]),
@@ -402,8 +432,10 @@ func readIAMBlastRadiusSection(ctx context.Context, deps Dependencies, hostUID s
 
 	escRows, err := deps.Neo4j.Run(ctx, iamEscalationTargetsCypher, params)
 	if err != nil {
-		return sec, err
+		return sec, false, err
 	}
+	escRows, tEsc := trimToLimit(escRows, limit)
+	truncated = truncated || tEsc
 	for _, row := range escRows {
 		prims := strSliceVal(row["primitives"])
 		cnt := intVal(row["primitive_count"])
@@ -419,8 +451,10 @@ func readIAMBlastRadiusSection(ctx context.Context, deps Dependencies, hostUID s
 
 	broadRows, err := deps.Neo4j.Run(ctx, iamBroadGrantsCypher, params)
 	if err != nil {
-		return sec, err
+		return sec, false, err
 	}
+	broadRows, tBroad := trimToLimit(broadRows, limit)
+	truncated = truncated || tBroad
 	for _, row := range broadRows {
 		sec.BroadWildcardGrants = append(sec.BroadWildcardGrants, WildcardGrant{
 			RoleUID:         strVal(row["role_uid"]),
@@ -435,8 +469,10 @@ func readIAMBlastRadiusSection(ctx context.Context, deps Dependencies, hostUID s
 
 	permRows, err := deps.Neo4j.Run(ctx, iamEffectivePermissionsCypher, params)
 	if err != nil {
-		return sec, err
+		return sec, false, err
 	}
+	permRows, tPerm := trimToLimit(permRows, limit)
+	truncated = truncated || tPerm
 	for _, row := range permRows {
 		acts := strSliceVal(row["actions"])
 		cnt := intVal(row["action_count"])
@@ -454,5 +490,5 @@ func readIAMBlastRadiusSection(ctx context.Context, deps Dependencies, hostUID s
 	}
 
 	sec.Status = statusObserved
-	return sec, nil
+	return sec, truncated, nil
 }

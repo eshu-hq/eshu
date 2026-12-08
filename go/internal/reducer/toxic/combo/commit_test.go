@@ -134,6 +134,24 @@ func TestCommitToxicCombinations_CrossGenVsSameGenAndLogging(t *testing.T) {
 		}
 	})
 
+	t.Run("cross-gen writes distinct scoped finding UIDs across scopes for same host", func(t *testing.T) {
+		wA := &recordingToxicComboWriter{signals: []HostRiskInput{riskySignalFixture()}}
+		wB := &recordingToxicComboWriter{signals: []HostRiskInput{riskySignalFixture()}}
+		hostUID := "aws:111122223333:us-east-1:aws_ec2_instance:i-1"
+		if err := CommitToxicCombinations(context.Background(), wA, "scope-a", "gen-1", false, false, []string{hostUID}, now); err != nil {
+			t.Fatalf("CommitToxicCombinations(scope-a) error = %v", err)
+		}
+		if err := CommitToxicCombinations(context.Background(), wB, "scope-b", "gen-1", false, false, []string{hostUID}, now); err != nil {
+			t.Fatalf("CommitToxicCombinations(scope-b) error = %v", err)
+		}
+		if len(wA.writtenRows) != 1 || len(wB.writtenRows) != 1 {
+			t.Fatalf("expected 1 written finding per scope, got %d/%d", len(wA.writtenRows), len(wB.writtenRows))
+		}
+		if wA.writtenRows[0]["uid"] == wB.writtenRows[0]["uid"] {
+			t.Fatalf("expected distinct scoped finding UIDs, both got %v", wA.writtenRows[0]["uid"])
+		}
+	})
+
 	t.Run("propagates wrapped reader error", func(t *testing.T) {
 		boom := errors.New("boom-read")
 		w := &recordingToxicComboWriter{readErr: boom}

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -112,11 +113,11 @@ func buildToxicCombinationsQuery(access querycontract.RepositoryAccessFilter, pq
 	var predicates []string
 	switch {
 	case access.Scoped():
-		scopeIDs := access.GrantedScopeIDs()
-		if scopeIDs == nil {
-			scopeIDs = []string{}
+		grantIDs := ownership.GrantIDs(access)
+		if grantIDs == nil {
+			grantIDs = []string{}
 		}
-		params["allowed_scope_ids"] = scopeIDs
+		params["allowed_scope_ids"] = grantIDs
 		predicates = append(predicates, "f.scope_id IN $allowed_scope_ids")
 		if pq.Filters.Account != "" {
 			params["account"] = pq.Filters.Account

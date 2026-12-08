@@ -20,7 +20,9 @@ RETURN app.instance_id AS instance_id,
        coalesce(app.version, '') AS version,
        coalesce(app.release, '') AS release,
        coalesce(app.architecture, '') AS architecture,
-       coalesce(app.source_fact_id, '') AS source_fact_id`
+       coalesce(app.source_fact_id, '') AS source_fact_id
+ORDER BY instance_id ASC, name ASC, version ASC
+LIMIT $row_limit`
 
 const toxicReadSSMPlatformCypher = `UNWIND $instance_ids AS requested_instance_id
 MATCH (plat:SSMHostPlatform {instance_id: requested_instance_id})
@@ -30,7 +32,9 @@ RETURN plat.instance_id AS instance_id,
        coalesce(plat.platform_type, '') AS platform_type,
        coalesce(plat.platform_name, '') AS platform_name,
        coalesce(plat.platform_version, '') AS platform_version,
-       coalesce(plat.source_fact_id, '') AS source_fact_id`
+       coalesce(plat.source_fact_id, '') AS source_fact_id
+ORDER BY instance_id ASC, platform_name ASC, platform_version ASC
+LIMIT $row_limit`
 
 const toxicReadWorkloadReposCypher = `UNWIND $host_uids AS requested_host_uid
 MATCH (wi:WorkloadInstance)-[:USES]->(host:CloudResource {uid: requested_host_uid})
@@ -40,7 +44,9 @@ RETURN host.uid AS host_uid,
        coalesce(repo.id, '') AS repo_id,
        coalesce(repo.name, '') AS repo_name,
        coalesce(wi.environment, '') AS environment,
-       'workload_uses' AS link_source`
+       'workload_uses' AS link_source
+ORDER BY host_uid ASC, repo_id ASC
+LIMIT $row_limit`
 
 const toxicReadTerraformReposCypher = `UNWIND $host_uids AS requested_host_uid
 MATCH (tsr:TerraformStateResource)-[:APPLIED_AS]->(host:CloudResource {uid: requested_host_uid})
@@ -50,7 +56,9 @@ RETURN host.uid AS host_uid,
        coalesce(repo.id, '') AS repo_id,
        coalesce(repo.name, '') AS repo_name,
        '' AS environment,
-       'terraform_state' AS link_source`
+       'terraform_state' AS link_source
+ORDER BY host_uid ASC, repo_id ASC
+LIMIT $row_limit`
 
 const toxicReadRepoAdvisoryGroupsCypher = `UNWIND $repo_ids AS requested_repo_id
 MATCH (repo:Repository {id: requested_repo_id})-[aff:AFFECTED_BY]->(ag:AdvisoryGroup)
@@ -59,7 +67,9 @@ RETURN repo.id AS repo_id,
        coalesce(ag.cve_ids, []) AS cve_ids,
        coalesce(ag.advisory_ids, []) AS advisory_ids,
        coalesce(aff.ecosystem, '') AS ecosystem,
-       coalesce(aff.purl, '') AS purl`
+       coalesce(aff.purl, '') AS purl
+ORDER BY repo_id ASC, advisory_group_id ASC
+LIMIT $row_limit`
 
 const toxicReadRepoRuntimesCypher = `UNWIND $repo_ids AS requested_repo_id
 MATCH (repo:Repository {id: requested_repo_id})-[:DECLARES_RUNTIME]->(rd:RuntimeDeclaration)
@@ -69,7 +79,9 @@ RETURN repo.id AS repo_id,
        coalesce(rd.spec_kind, '') AS spec_kind,
        rd.version_major AS version_major,
        rd.version_minor AS version_minor,
-       coalesce(rd.distribution, '') AS distribution`
+       coalesce(rd.distribution, '') AS distribution
+ORDER BY repo_id ASC, runtime ASC, raw_spec ASC
+LIMIT $row_limit`
 
 func (w *ToxicCombinationWriter) toxicReadSSMAndRepoPhase(
 	ctx context.Context,
@@ -104,7 +116,7 @@ func (w *ToxicCombinationWriter) toxicReadSSMForInstances(
 	hostsByInstID map[string][]*HostGraphSignals,
 ) error {
 	for _, chunk := range sourcecypher.ChunkStrings(instanceIDs, toxicReadHostBatchSize) {
-		appRows, err := w.toxicRunRead(ctx, toxicReadSSMAppCypher, map[string]any{"instance_ids": chunk}, "ssm_application")
+		appRows, err := w.toxicRunRead(ctx, toxicReadSSMAppCypher, map[string]any{"instance_ids": chunk, "row_limit": toxicReadFanOutRowLimit}, "ssm_application")
 		if err != nil {
 			return err
 		}
@@ -125,7 +137,7 @@ func (w *ToxicCombinationWriter) toxicReadSSMForInstances(
 				}
 			}
 		}
-		platRows, err := w.toxicRunRead(ctx, toxicReadSSMPlatformCypher, map[string]any{"instance_ids": chunk}, "ssm_platform")
+		platRows, err := w.toxicRunRead(ctx, toxicReadSSMPlatformCypher, map[string]any{"instance_ids": chunk, "row_limit": toxicReadFanOutRowLimit}, "ssm_platform")
 		if err != nil {
 			return err
 		}
@@ -192,13 +204,13 @@ func (w *ToxicCombinationWriter) toxicReadReposAndCodeSignals(
 	}
 
 	for _, chunk := range sourcecypher.ChunkStrings(hostUIDs, toxicReadHostBatchSize) {
-		wRows, err := w.toxicRunRead(ctx, toxicReadWorkloadReposCypher, map[string]any{"host_uids": chunk}, "workload_repos")
+		wRows, err := w.toxicRunRead(ctx, toxicReadWorkloadReposCypher, map[string]any{"host_uids": chunk, "row_limit": toxicReadFanOutRowLimit}, "workload_repos")
 		if err != nil {
 			return err
 		}
 		recordRepoRows(wRows)
 
-		tfRows, err := w.toxicRunRead(ctx, toxicReadTerraformReposCypher, map[string]any{"host_uids": chunk}, "terraform_repos")
+		tfRows, err := w.toxicRunRead(ctx, toxicReadTerraformReposCypher, map[string]any{"host_uids": chunk, "row_limit": toxicReadFanOutRowLimit}, "terraform_repos")
 		if err != nil {
 			return err
 		}
@@ -210,7 +222,7 @@ func (w *ToxicCombinationWriter) toxicReadReposAndCodeSignals(
 	repoIDs := toxicMapKeysSorted(repoIDSet)
 
 	for _, chunk := range sourcecypher.ChunkStrings(repoIDs, toxicReadHostBatchSize) {
-		agRows, err := w.toxicRunRead(ctx, toxicReadRepoAdvisoryGroupsCypher, map[string]any{"repo_ids": chunk}, "advisory_groups")
+		agRows, err := w.toxicRunRead(ctx, toxicReadRepoAdvisoryGroupsCypher, map[string]any{"repo_ids": chunk, "row_limit": toxicReadFanOutRowLimit}, "advisory_groups")
 		if err != nil {
 			return err
 		}
@@ -229,7 +241,7 @@ func (w *ToxicCombinationWriter) toxicReadReposAndCodeSignals(
 			}
 		}
 
-		rdRows, err := w.toxicRunRead(ctx, toxicReadRepoRuntimesCypher, map[string]any{"repo_ids": chunk}, "runtime_declarations")
+		rdRows, err := w.toxicRunRead(ctx, toxicReadRepoRuntimesCypher, map[string]any{"repo_ids": chunk, "row_limit": toxicReadFanOutRowLimit}, "runtime_declarations")
 		if err != nil {
 			return err
 		}

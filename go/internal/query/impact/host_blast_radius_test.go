@@ -125,13 +125,12 @@ func TestHostBlastRadiusEmptyGrantAndDeniedIsolation(t *testing.T) {
 			if strings.Contains(cypher, "imds_v2_required") {
 				return []map[string]any{{
 					"uid":        "host-b",
-					"scope_id":   "scope-b",
 					"name":       "shared-host",
 					"labels":     []any{"CloudResource"},
 					"account_id": "222222222222",
 				}}, nil
 			}
-			if strings.Contains(cypher, "n.uid IN $uids") {
+			if strings.Contains(cypher, "n.uid IN $uids") || strings.Contains(cypher, "ToxicCombinationFinding") {
 				return nil, nil
 			}
 			return nil, fmt.Errorf("unexpected section query executed: %s", cypher)
@@ -204,7 +203,6 @@ func TestHostBlastRadiusToxicSafeMissingDomainsAndIsolation(t *testing.T) {
 						"resource_id": "i-safe", "name": "safe-box", "resource_type": "aws_ec2_instance",
 						"imds_v2_required": true, "imds_http_endpoint": "enabled", "imds_http_put_hop_limit": int64(1),
 						"indirect_exposure_waf_posture": "enforced",
-						"scope_id":                      "scope-a",
 					}}, nil
 				}
 				return []map[string]any{{
@@ -212,17 +210,17 @@ func TestHostBlastRadiusToxicSafeMissingDomainsAndIsolation(t *testing.T) {
 					"resource_id": "i-toxic", "name": "edge-toxic", "resource_type": "aws_ec2_instance",
 					"account_id": "111", "region": "us-east-1", "environment": "prod",
 					"public_ip_associated": true, "indirectly_exposed": true, "indirect_exposure_state": "exposed",
-					"indirect_exposure_waf_posture": "none", "indirect_exposure_origin_bypass_risk": "high",
-					"imds_v2_required": false, "imds_http_endpoint": "enabled", "imds_http_put_hop_limit": int64(2),
+					"indirect_exposure_waf_posture": "none", "indirect_exposure_origin_bypass_risk": true,
+					"indirect_exposure_scope_id": "scope-a",
+					"imds_v2_required":           false, "imds_http_endpoint": "enabled", "imds_http_put_hop_limit": int64(2),
 					"instance_profile_arn": "arn:aws:iam::111:instance-profile/edge",
-					"scope_id":             "scope-a",
 				}}, nil
 			case params["uid"] == "host-safe" || params["instance_id"] == "i-safe":
 				return nil, nil
 			case strings.Contains(cypher, "EXPOSED_VIA"):
 				return []map[string]any{{
 					"uid": "alb-1", "name": "public-alb", "resource_type": "aws_elbv2_load_balancer",
-					"exposure_mode": "alb_forward", "waf_posture": "none", "origin_bypass_risk": "high",
+					"exposure_mode": "alb_forward", "waf_posture": "none", "origin_bypass_risk": true,
 					"via_uids": []any{"alb-1"}, "hop_count": int64(1), "port": int64(443), "protocol": "HTTPS",
 					"resolution_mode": "arn_exact", "source_fact_ids": []any{"f-exp-1"},
 				}}, nil
@@ -236,7 +234,9 @@ func TestHostBlastRadiusToxicSafeMissingDomainsAndIsolation(t *testing.T) {
 					"name": "python", "version": "3.8.18", "release": "1", "architecture": "x86_64",
 					"source_fact_id": "f-ssm-app", "account_id": "111", "region": "us-east-1",
 				}}, nil
-			case strings.Contains(cypher, "INVOLVES_RESOURCE"):
+			case strings.Contains(cypher, "WHERE f.host_uid = $uid AND f.scope_id IN $granted_scope_ids"):
+				return []map[string]any{{"uid": "tcf:toxic-1"}}, nil
+			case strings.Contains(cypher, "ToxicCombinationFinding") && strings.Contains(cypher, "WHERE f.host_uid = $uid"):
 				return []map[string]any{{
 					"uid": "tcf:toxic-1", "rule_id": "internet_exposed_imds_v1_admin", "title": "Internet host with IMDSv1 & admin",
 					"severity": "critical", "risk_score": int64(95), "factor_count": int64(3),
@@ -263,7 +263,7 @@ func TestHostBlastRadiusToxicSafeMissingDomainsAndIsolation(t *testing.T) {
 			case strings.Contains(cypher, "CloudResourceOwnerCypher") || strings.Contains(cypher, "n.uid IN $uids"):
 				return []map[string]any{{"uid": "host-toxic", "repo_id": "repo-a"}}, nil
 			case strings.Contains(cypher, "ALLOWS_EGRESS"):
-				return []map[string]any{{"eni_uid": "eni-1", "sg_uid": "sg-1", "sg_name": "edge-sg", "rule_uid": "sgr-1", "protocol": "-1", "cidr": "0.0.0.0/0"}}, nil
+				return []map[string]any{{"eni_uid": "eni-1", "sg_uid": "sg-1", "sg_name": "edge-sg", "rule_uid": "sgr-1", "ip_protocol": "-1", "cidr": "0.0.0.0/0"}}, nil
 			case strings.Contains(cypher, "WorkloadInstance)-[:USES]->"):
 				return []map[string]any{
 					{"instance_id": "wi-a", "instance_uid": "wi-a", "workload_id": "w-a", "workload_name": "orders", "repo_id": "repo-a", "def_repo_id": "repo-a", "def_repo_name": "orders", "environment": "prod"},
@@ -322,7 +322,7 @@ func TestHostBlastRadiusToxicSafeMissingDomainsAndIsolation(t *testing.T) {
 	if !d.Found || !d.Scoped || len(d.WithheldSections) == 0 {
 		t.Fatalf("unexpected header metadata: found=%v scoped=%v withheld=%v", d.Found, d.Scoped, d.WithheldSections)
 	}
-	if d.IngressEdge.Status != "observed" || len(d.IngressEdge.EntryPoints) != 1 {
+	if d.IngressEdge.Status != "observed" || len(d.IngressEdge.EntryPoints) != 1 || !d.IngressEdge.OriginBypassRisk || !d.IngressEdge.EntryPoints[0].OriginBypassRisk {
 		t.Fatalf("ingress_edge unexpected: %+v", d.IngressEdge)
 	}
 	if d.HostPostureAndCVEs.Status != "observed" || len(d.HostPostureAndCVEs.EOLFindings) == 0 || len(d.HostPostureAndCVEs.ToxicCombinations) != 1 || len(d.HostPostureAndCVEs.Advisories) != 1 {
@@ -331,8 +331,8 @@ func TestHostBlastRadiusToxicSafeMissingDomainsAndIsolation(t *testing.T) {
 	if d.IAMBlastRadius.Status != "observed" || len(d.IAMBlastRadius.EscalationTargets) != 1 || len(d.IAMBlastRadius.BroadWildcardGrants) != 1 {
 		t.Fatalf("iam_blast_radius unexpected: %+v", d.IAMBlastRadius)
 	}
-	if d.VPCLateralReachability.Status != "observed" || len(d.VPCLateralReachability.LateralPeers) != 1 || d.VPCLateralReachability.LateralPeers[0].Peer.UID != "db-owned" {
-		t.Fatalf("vpc_lateral_reachability failed scoped peer filtering: %+v", d.VPCLateralReachability)
+	if d.VPCLateralReachability.Status != "observed" || len(d.VPCLateralReachability.LateralPeers) != 1 || d.VPCLateralReachability.LateralPeers[0].Peer.UID != "db-owned" || len(d.VPCLateralReachability.UnrestrictedEgressRules) != 1 || d.VPCLateralReachability.UnrestrictedEgressRules[0].Protocol != "-1" {
+		t.Fatalf("vpc_lateral_reachability failed scoped peer filtering or ip_protocol: %+v", d.VPCLateralReachability)
 	}
 	if d.CodeAndIaCOwnership.Status != "observed" || len(d.CodeAndIaCOwnership.Authoritative.Workloads) != 1 || len(d.CodeAndIaCOwnership.HeuristicTagCandidates) != 1 {
 		t.Fatalf("code_and_iac_ownership unexpected: %+v", d.CodeAndIaCOwnership)
@@ -380,4 +380,210 @@ func TestInvestigateHostBlastRadiusGraphError(t *testing.T) {
 	if rec.Code != http.StatusGatewayTimeout && rec.Code != http.StatusServiceUnavailable && rec.Code != http.StatusInternalServerError {
 		t.Fatalf("unexpected graph error status = %d; body=%s", rec.Code, rec.Body.String())
 	}
+}
+
+func TestHostBlastRadiusScopedAdmissionParityAnchorAndPushdown(t *testing.T) {
+	t.Parallel()
+
+	t.Run("aws-scope token admitted via ToxicCombinationFinding without synthetic CloudResource.scope_id", func(t *testing.T) {
+		t.Parallel()
+		graph := &fakeHostGraph{
+			fn: func(_ int, cypher string, params map[string]any) ([]map[string]any, error) {
+				switch {
+				case strings.Contains(cypher, "imds_v2_required"):
+					return []map[string]any{{
+						"uid": "host-aws-only", "arn": "arn:aws:ec2:us-east-1:111:instance/i-aws",
+						"resource_id": "i-aws", "resource_type": "aws_ec2_instance",
+					}}, nil
+				case strings.Contains(cypher, "n.uid IN $uids"):
+					return nil, nil
+				case strings.Contains(cypher, "WHERE f.host_uid = $uid AND f.scope_id IN $granted_scope_ids"):
+					return []map[string]any{{"uid": "tcf:aws-1"}}, nil
+				case strings.Contains(cypher, "ToxicCombinationFinding") && strings.Contains(cypher, "WHERE f.host_uid = $uid"):
+					return []map[string]any{{
+						"uid": "tcf:aws-1", "rule_id": "internet_exposed_imds_v1_admin", "title": "Public IMDSv1",
+						"severity": "critical", "risk_score": int64(95), "factor_count": int64(3),
+						"scope_id": "scope-aws-1",
+					}}, nil
+				default:
+					return nil, nil
+				}
+			},
+		}
+		h := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		awsCtx := auth.ContextWithAuthContext(context.Background(), auth.AuthContext{
+			Mode:            auth.AuthModeScoped,
+			AllowedScopeIDs: []string{"scope-aws-1"},
+		})
+		rec := postHostBlastRadius(t, mux, `{"uid":"host-aws-only"}`, awsCtx)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var env struct {
+			Data host.Response `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if !env.Data.Found || len(env.Data.HostPostureAndCVEs.ToxicCombinations) != 1 {
+			t.Fatalf("expected AWS-scope token admitted via ToxicCombinationFinding probe, got found=%v findings=%+v", env.Data.Found, env.Data.HostPostureAndCVEs.ToxicCombinations)
+		}
+	})
+
+	t.Run("repo-only token denied foreign ToxicCombinationFinding and marks withheld_sections", func(t *testing.T) {
+		t.Parallel()
+		graph := &fakeHostGraph{
+			fn: func(_ int, cypher string, params map[string]any) ([]map[string]any, error) {
+				switch {
+				case strings.Contains(cypher, "imds_v2_required"):
+					return []map[string]any{{
+						"uid": "host-repo-owned", "resource_id": "i-repo", "resource_type": "aws_ec2_instance",
+					}}, nil
+				case strings.Contains(cypher, "n.uid IN $uids"):
+					return []map[string]any{{"uid": "host-repo-owned", "repo_id": "repo-owned"}}, nil
+				case strings.Contains(cypher, "ToxicCombinationFinding") && strings.Contains(cypher, "WHERE f.host_uid = $uid"):
+					return []map[string]any{{
+						"uid": "tcf:foreign", "rule_id": "rule-x", "title": "Foreign secret",
+						"severity": "critical", "risk_score": int64(99), "factor_count": int64(3),
+						"scope_id": "scope-foreign-2",
+					}}, nil
+				default:
+					return nil, nil
+				}
+			},
+		}
+		h := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		repoCtx := auth.ContextWithAuthContext(context.Background(), auth.AuthContext{
+			Mode:                 auth.AuthModeScoped,
+			AllowedRepositoryIDs: []string{"repo-owned"},
+		})
+		rec := postHostBlastRadius(t, mux, `{"uid":"host-repo-owned"}`, repoCtx)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var env struct {
+			Data host.Response `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if !env.Data.Found {
+			t.Fatalf("expected repo-owned host to be found")
+		}
+		if len(env.Data.HostPostureAndCVEs.ToxicCombinations) != 0 {
+			t.Fatalf("repo-only token leaked foreign ToxicCombinationFinding: %+v", env.Data.HostPostureAndCVEs.ToxicCombinations)
+		}
+		if !slices.Contains(env.Data.WithheldSections, "toxic_combinations") {
+			t.Fatalf("expected toxic_combinations in withheld_sections, got %v", env.Data.WithheldSections)
+		}
+	})
+
+	t.Run("non-EC2 entry point anchors toxic findings strictly on f.host_uid and returns zero", func(t *testing.T) {
+		t.Parallel()
+		graph := &fakeHostGraph{
+			fn: func(_ int, cypher string, params map[string]any) ([]map[string]any, error) {
+				if strings.Contains(cypher, "INVOLVES_RESOURCE") {
+					t.Fatalf("toxic query must anchor on f.host_uid = $uid, never traverse INVOLVES_RESOURCE: %s", cypher)
+				}
+				switch {
+				case strings.Contains(cypher, "imds_v2_required"):
+					return []map[string]any{{
+						"uid": "alb-1", "resource_id": "alb-1", "resource_type": "aws_elbv2_load_balancer",
+					}}, nil
+				default:
+					return nil, nil
+				}
+			},
+		}
+		h := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		rec := postHostBlastRadius(t, mux, `{"uid":"alb-1"}`, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var env struct {
+			Data host.Response `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if len(env.Data.HostPostureAndCVEs.ToxicCombinations) != 0 {
+			t.Fatalf("non-EC2 entry point must return 0 downstream host findings, got %+v", env.Data.HostPostureAndCVEs.ToxicCombinations)
+		}
+	})
+
+	t.Run("scoped Cypher pushdown and pre-auth over-fetch mark truth.Truncated without dropping owned rows", func(t *testing.T) {
+		t.Parallel()
+		graph := &fakeHostGraph{
+			fn: func(_ int, cypher string, params map[string]any) ([]map[string]any, error) {
+				switch {
+				case strings.Contains(cypher, "imds_v2_required"):
+					return []map[string]any{{
+						"uid": "host-b", "name": "shared", "labels": []any{"CloudResource"},
+					}, {
+						"uid": "host-a", "name": "shared", "labels": []any{"CloudResource"}, "indirect_exposure_scope_id": "scope-a",
+					}}, nil
+				case strings.Contains(cypher, "WorkloadInstance)-[:USES]->"):
+					if !strings.Contains(cypher, "$grant_ids") {
+						t.Fatalf("scoped workload ownership query must push $grant_ids filter before LIMIT: %s", cypher)
+					}
+					return []map[string]any{
+						{"instance_id": "wi-a", "repo_id": "repo-a", "def_repo_id": "repo-a"},
+					}, nil
+				case strings.Contains(cypher, "CAN_REACH_LATERALLY"):
+					// Leading unowned peer before owned peer when limit=1: over-fetch must rescue db-owned.
+					return []map[string]any{
+						{"peer_uid": "db-0-foreign", "peer_labels": []any{"CloudResource"}},
+						{"peer_uid": "db-1-owned", "peer_labels": []any{"CloudResource"}},
+						{"peer_uid": "db-2-owned", "peer_labels": []any{"CloudResource"}},
+					}, nil
+				case strings.Contains(cypher, "n.uid IN $uids"):
+					return []map[string]any{
+						{"uid": "host-a", "repo_id": "repo-a"},
+						{"uid": "db-1-owned", "repo_id": "repo-a"},
+						{"uid": "db-2-owned", "repo_id": "repo-a"},
+					}, nil
+				default:
+					return nil, nil
+				}
+			},
+		}
+		h := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		ctx := auth.ContextWithAuthContext(context.Background(), auth.AuthContext{
+			Mode:                 auth.AuthModeScoped,
+			AllowedScopeIDs:      []string{"scope-a"},
+			AllowedRepositoryIDs: []string{"repo-a"},
+		})
+		rec := postHostBlastRadius(t, mux, `{"hostname":"shared","limit":1}`, ctx)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var env struct {
+			Data  host.Response                `json:"data"`
+			Truth *querycontract.TruthEnvelope `json:"truth"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if !env.Data.Found || env.Data.Host == nil || env.Data.Host.UID != "host-a" {
+			t.Fatalf("expected owned candidate host-a over-fetched past unowned host-b, got %+v", env.Data.Host)
+		}
+		if len(env.Data.VPCLateralReachability.LateralPeers) != 1 || env.Data.VPCLateralReachability.LateralPeers[0].Peer.UID != "db-1-owned" {
+			t.Fatalf("expected owned lateral peer db-1-owned at limit=1, got %+v", env.Data.VPCLateralReachability.LateralPeers)
+		}
+		if env.Truth == nil || !env.Truth.Truncated {
+			t.Fatalf("expected truth.Truncated=true when second owned lateral peer was sliced off, got %+v", env.Truth)
+		}
+	})
 }

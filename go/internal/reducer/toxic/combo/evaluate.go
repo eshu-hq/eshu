@@ -61,49 +61,29 @@ func EvaluateHostSignals(in HostRiskInput, now time.Time) []Finding {
 
 	// Rule 1: Internet-exposed + IMDSv1 + Broad IAM
 	if eval.imdsv1Enabled != nil && eval.broadIAM != nil {
-		appendFinding(
-			RuleInternetExposedIMDSv1BroadIAM,
-			"Internet-exposed host allows IMDSv1 credential theft with broad IAM role",
-			allActive(),
-		)
+		appendFinding(RuleInternetExposedIMDSv1BroadIAM, "Internet-exposed host allows IMDSv1 credential theft with broad IAM role", allActive())
 	}
 
 	// Rule 2: Internet-exposed + EOL/CVE software + Broad IAM
 	if eval.eolOrCVESurface != nil && eval.broadIAM != nil {
-		appendFinding(
-			RuleInternetExposedCVEOrEOLBroadIAM,
-			"Internet-exposed host runs EOL runtime or known-vulnerable software with broad IAM privileges",
-			allActive(),
-		)
+		appendFinding(RuleInternetExposedCVEOrEOLBroadIAM, "Internet-exposed host runs EOL runtime or known-vulnerable software with broad IAM privileges", allActive())
 	}
 
 	// Rule 3: Internet-exposed + WAF gap/bypass + Unrestricted egress + Broad IAM
 	if eval.wafGapOrBypass != nil && eval.unrestrictedEgress != nil && eval.broadIAM != nil {
-		appendFinding(
-			RuleInternetExposedWAFGapEgressIAM,
-			"Internet-exposed host without effective L7 WAF allows unrestricted egress and holds broad IAM privileges",
-			allActive(),
-		)
+		appendFinding(RuleInternetExposedWAFGapEgressIAM, "Internet-exposed host without effective L7 WAF allows unrestricted egress and holds broad IAM privileges", allActive())
 	}
 
 	// Rule 4: Internet-exposed + IMDSv1 + Unrestricted egress + (WAF gap or EOL/CVE or lateral reach)
 	if eval.imdsv1Enabled != nil && eval.unrestrictedEgress != nil &&
 		(eval.wafGapOrBypass != nil || eval.eolOrCVESurface != nil || in.LateralReachCount > 0) {
-		appendFinding(
-			RuleInternetExposedIMDSv1EgressPivot,
-			"Internet-exposed host combines IMDSv1 exposure with unrestricted egress and weak boundary controls",
-			allActive(),
-		)
+		appendFinding(RuleInternetExposedIMDSv1EgressPivot, "Internet-exposed host combines IMDSv1 exposure with unrestricted egress and weak boundary controls", allActive())
 	}
 
 	// Rule 5: Internet-exposed + WAF gap/bypass + EOL/CVE + (Unrestricted egress or lateral reach)
 	if eval.wafGapOrBypass != nil && eval.eolOrCVESurface != nil &&
 		(eval.unrestrictedEgress != nil || in.LateralReachCount > 0) {
-		appendFinding(
-			RuleInternetExposedCVEOrEOLNoWAF,
-			"Internet-exposed host lacks L7 WAF protection and exposes EOL or vulnerable workload with outbound or lateral reach",
-			allActive(),
-		)
+		appendFinding(RuleInternetExposedCVEOrEOLNoWAF, "Internet-exposed host lacks L7 WAF protection and exposes EOL or vulnerable workload with outbound or lateral reach", allActive())
 	}
 
 	sort.Slice(out, func(i, j int) bool {
@@ -298,8 +278,29 @@ func evaluateEOLOrCVESurface(in HostRiskInput, now time.Time) *Factor {
 			evidenceIDs = append(evidenceIDs, adv)
 		}
 	}
+	if in.SSMPlatform != nil && in.SSMPlatform.PlatformName != "" && in.SSMPlatform.PlatformVersion != "" {
+		if isVersionEOL(in.SSMPlatform.PlatformName, "", in.SSMPlatform.PlatformVersion, nil, nil, now) {
+			sources = append(sources, "ssm_eol")
+			hits = append(hits, "EOL "+strings.TrimSpace(in.SSMPlatform.PlatformName+" "+in.SSMPlatform.PlatformVersion))
+			if in.SSMPlatform.SourceFactID != "" {
+				evidenceIDs = append(evidenceIDs, in.SSMPlatform.SourceFactID)
+			}
+		}
+	}
+	for _, app := range in.SSMApplications {
+		if strings.TrimSpace(app.Name) == "" || strings.TrimSpace(app.Version) == "" {
+			continue
+		}
+		if isVersionEOL(normalizeSSMProduct(app.Name), "", app.Version, nil, nil, now) {
+			sources = append(sources, "ssm_eol")
+			hits = append(hits, "EOL "+strings.TrimSpace(app.Name+" "+app.Version))
+			if app.SourceFactID != "" {
+				evidenceIDs = append(evidenceIDs, app.SourceFactID)
+			}
+		}
+	}
 	for _, rd := range in.RuntimeDeclarations {
-		if isDeclaredRuntimeEOL(rd, now) {
+		if isVersionEOL(rd.Runtime, rd.Distribution, rd.RawSpec, rd.VersionMajor, rd.VersionMinor, now) {
 			sources = append(sources, "eol")
 			label := strings.TrimSpace(rd.Runtime)
 			if rd.RawSpec != "" {
@@ -325,49 +326,50 @@ func evaluateEOLOrCVESurface(in HostRiskInput, now time.Time) *Factor {
 	}
 }
 
-func isDeclaredRuntimeEOL(rd RuntimeDecl, now time.Time) bool {
-	major := 0
-	minor := 0
-	hasMinor := false
-	hasMajor := false
-	if rd.VersionMajor != nil {
-		major = int(*rd.VersionMajor)
-		hasMajor = major > 0
-		if rd.VersionMinor != nil {
-			minor = int(*rd.VersionMinor)
-			hasMinor = true
-		}
+func normalizeSSMProduct(name string) string {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	switch {
+	case lower == "python3" || strings.HasPrefix(lower, "python3."):
+		return "python"
+	case strings.HasPrefix(lower, "nodejs"):
+		return "nodejs"
+	case lower == "golang":
+		return "go"
+	default:
+		return lower
 	}
+}
 
-	if spec, ok := eol.NormalizeJava(rd.Runtime, rd.Distribution, rd.RawSpec); ok {
-		runtimeName := rd.Runtime
+func isVersionEOL(product, dist, rawSpec string, majPtr, minPtr *int64, now time.Time) bool {
+	if eol.ResolveProduct(product, dist, rawSpec, now).Status == eol.StatusEOL {
+		return true
+	}
+	if spec, ok := eol.NormalizeJava(product, dist, rawSpec); ok {
+		rt := product
 		if spec.Vendor != "" {
-			runtimeName = spec.Vendor
+			rt = spec.Vendor
 		}
-		if ans := eol.ResolveDefault(runtimeName, spec.Major, 0, false, now); ans.Status == eol.StatusEOL {
+		if eol.ResolveDefault(rt, spec.Major, 0, false, now).Status == eol.StatusEOL {
 			return true
 		}
-		if spec.Vendor != "" {
-			if fans := eol.ResolveJavaEOL(spec.Vendor, spec.Major, now); fans.Status == eol.StatusEOL {
-				return true
-			}
+		if spec.Vendor != "" && eol.ResolveJavaEOL(spec.Vendor, spec.Major, now).Status == eol.StatusEOL {
+			return true
 		}
 	}
-
-	if !hasMajor {
-		m, n, hm, ok := parseMajorMinorSpec(rd.RawSpec)
-		if !ok {
+	major, minor, hasMinor := 0, 0, false
+	if majPtr != nil && *majPtr > 0 {
+		major = int(*majPtr)
+		if minPtr != nil && *minPtr >= 0 {
+			minor, hasMinor = int(*minPtr), true
+		}
+	} else {
+		var ok bool
+		if major, minor, hasMinor, ok = parseMajorMinorSpec(rawSpec); !ok {
 			return false
 		}
-		major, minor, hasMinor = m, n, hm
 	}
-	if ans := eol.ResolveDefault(rd.Runtime, major, minor, hasMinor, now); ans.Status == eol.StatusEOL {
-		return true
-	}
-	if fans := eol.ResolveFrameworkEOL(rd.Runtime, major, minor, hasMinor, now); fans.Status == eol.StatusEOL {
-		return true
-	}
-	return false
+	return eol.ResolveDefault(product, major, minor, hasMinor, now).Status == eol.StatusEOL ||
+		eol.ResolveFrameworkEOL(product, major, minor, hasMinor, now).Status == eol.StatusEOL
 }
 
 func parseMajorMinorSpec(raw string) (major, minor int, hasMinor, ok bool) {
@@ -432,14 +434,7 @@ func collectInvolvedResources(in HostRiskInput) []InvolvedResource {
 	return out
 }
 
-func buildCompoundFinding(
-	in HostRiskInput,
-	ruleID string,
-	title string,
-	active []*Factor,
-	involved []InvolvedResource,
-	omitted []string,
-) Finding {
+func buildCompoundFinding(in HostRiskInput, ruleID, title string, active []*Factor, involved []InvolvedResource, omitted []string) Finding {
 	factors := make([]Factor, 0, len(active))
 	var ev []string
 	score := 0
@@ -466,7 +461,7 @@ func buildCompoundFinding(
 		sev = SeverityHigh
 	}
 	return Finding{
-		UID:               FindingUID(ruleID, in.UID),
+		UID:               FindingUID(in.ScopeID, ruleID, in.UID),
 		RuleID:            ruleID,
 		Title:             title,
 		Severity:          sev,

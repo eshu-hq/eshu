@@ -59,6 +59,16 @@ SET rel.role = row.resource_role,
     rel.generation_id = row.generation_id,
     rel.evidence_source = row.evidence_source`
 
+// RetractToxicCombinationEdgesCypher removes prior-generation
+// :INVOLVES_RESOURCE edges (including edges on surviving findings that dropped
+// a resource across generations) before node retraction runs.
+const RetractToxicCombinationEdgesCypher = `MATCH (f:ToxicCombinationFinding)-[rel:INVOLVES_RESOURCE]->(:CloudResource)
+WHERE f.scope_id IN $scope_ids
+  AND rel.scope_id IN $scope_ids
+  AND rel.evidence_source = $evidence_source
+  AND coalesce(rel.generation_id, '') <> $generation_id
+DELETE rel`
+
 // RetractToxicCombinationFindingsCypher removes prior-generation
 // :ToxicCombinationFinding nodes and cascades :INVOLVES_RESOURCE edges for the
 // target scopes using the scope_id index.
@@ -146,7 +156,8 @@ func (w *ToxicCombinationWriter) WriteToxicCombinationFindings(
 }
 
 // RetractToxicCombinationFindings removes prior-generation scoped
-// :ToxicCombinationFinding nodes sequentially via DETACH DELETE.
+// :INVOLVES_RESOURCE edges (so surviving findings do not retain stale resource
+// links) and prior-generation :ToxicCombinationFinding nodes sequentially.
 func (w *ToxicCombinationWriter) RetractToxicCombinationFindings(
 	ctx context.Context,
 	scopeIDs []string,
@@ -159,7 +170,24 @@ func (w *ToxicCombinationWriter) RetractToxicCombinationFindings(
 	if w.executor == nil {
 		return fmt.Errorf("toxic combination writer executor is required")
 	}
-	stmt := sourcecypher.Statement{
+	edgeStmt := sourcecypher.Statement{
+		Operation: sourcecypher.OperationCanonicalRetract,
+		Cypher:    RetractToxicCombinationEdgesCypher,
+		Parameters: map[string]any{
+			"scope_ids":                                  scopeIDs,
+			"generation_id":                              generationID,
+			"evidence_source":                            evidenceSource,
+			sourcecypher.StatementMetadataPhaseKey:       toxicCombinationPhase,
+			sourcecypher.StatementMetadataEntityLabelKey: toxicCombinationEdgeLabel,
+			sourcecypher.StatementMetadataSummaryKey: fmt.Sprintf(
+				"edge=%s delete scopes=%d generation=%s",
+				toxicCombinationEdgeLabel,
+				len(scopeIDs),
+				generationID,
+			),
+		},
+	}
+	nodeStmt := sourcecypher.Statement{
 		Operation: sourcecypher.OperationCanonicalRetract,
 		Cypher:    RetractToxicCombinationFindingsCypher,
 		Parameters: map[string]any{
@@ -176,7 +204,7 @@ func (w *ToxicCombinationWriter) RetractToxicCombinationFindings(
 			),
 		},
 	}
-	return w.toxicDispatchRetract(ctx, []sourcecypher.Statement{stmt})
+	return w.toxicDispatchRetract(ctx, []sourcecypher.Statement{edgeStmt, nodeStmt})
 }
 
 // RetractScopeToxicCombinationFindings removes all scoped

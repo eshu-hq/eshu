@@ -84,29 +84,146 @@ func buildNotObservedOmissions(resp Response) []querycontract.TruthOmission {
 	return omissions
 }
 
+func capStringSlice(items []string, maxLen int, truncated *bool) []string {
+	if len(items) <= maxLen {
+		return items
+	}
+	*truncated = true
+	return items[:maxLen]
+}
+
+func capNestedSlices(resp *Response) bool {
+	truncated := false
+	for i := range resp.IngressEdge.EntryPoints {
+		resp.IngressEdge.EntryPoints[i].ViaUIDs = capStringSlice(resp.IngressEdge.EntryPoints[i].ViaUIDs, 20, &truncated)
+		resp.IngressEdge.EntryPoints[i].SourceFactIDs = capStringSlice(resp.IngressEdge.EntryPoints[i].SourceFactIDs, 15, &truncated)
+	}
+	for i := range resp.HostPostureAndCVEs.Advisories {
+		resp.HostPostureAndCVEs.Advisories[i].CVEIDs = capStringSlice(resp.HostPostureAndCVEs.Advisories[i].CVEIDs, 20, &truncated)
+		resp.HostPostureAndCVEs.Advisories[i].AdvisoryIDs = capStringSlice(resp.HostPostureAndCVEs.Advisories[i].AdvisoryIDs, 20, &truncated)
+	}
+	for i := range resp.HostPostureAndCVEs.ToxicCombinations {
+		resp.HostPostureAndCVEs.ToxicCombinations[i].OmittedCollectors = capStringSlice(resp.HostPostureAndCVEs.ToxicCombinations[i].OmittedCollectors, 15, &truncated)
+	}
+	for i := range resp.IAMBlastRadius.EscalationTargets {
+		resp.IAMBlastRadius.EscalationTargets[i].Primitives = capStringSlice(resp.IAMBlastRadius.EscalationTargets[i].Primitives, 25, &truncated)
+	}
+	for i := range resp.IAMBlastRadius.BroadWildcardGrants {
+		resp.IAMBlastRadius.BroadWildcardGrants[i].Actions = capStringSlice(resp.IAMBlastRadius.BroadWildcardGrants[i].Actions, 25, &truncated)
+	}
+	for i := range resp.IAMBlastRadius.EffectivePermissions {
+		resp.IAMBlastRadius.EffectivePermissions[i].Actions = capStringSlice(resp.IAMBlastRadius.EffectivePermissions[i].Actions, 25, &truncated)
+		resp.IAMBlastRadius.EffectivePermissions[i].GrantSources = capStringSlice(resp.IAMBlastRadius.EffectivePermissions[i].GrantSources, 15, &truncated)
+	}
+	for i := range resp.VPCLateralReachability.LateralPeers {
+		resp.VPCLateralReachability.LateralPeers[i].Protocols = capStringSlice(resp.VPCLateralReachability.LateralPeers[i].Protocols, 15, &truncated)
+		resp.VPCLateralReachability.LateralPeers[i].PortRanges = capStringSlice(resp.VPCLateralReachability.LateralPeers[i].PortRanges, 15, &truncated)
+	}
+	for i := range resp.CodeAndIaCOwnership.HeuristicTagCandidates {
+		resp.CodeAndIaCOwnership.HeuristicTagCandidates[i].MatchedTagKeys = capStringSlice(resp.CodeAndIaCOwnership.HeuristicTagCandidates[i].MatchedTagKeys, 15, &truncated)
+	}
+	for i := range resp.ForensicLogLocations.Sinks {
+		resp.ForensicLogLocations.Sinks[i].LogSourceTypes = capStringSlice(resp.ForensicLogLocations.Sinks[i].LogSourceTypes, 15, &truncated)
+	}
+	return truncated
+}
+
+func trimLongestSectionSlice(resp *Response) bool {
+	type sliceSlot struct {
+		len  func() int
+		trim func()
+	}
+	makeSlot := func() []sliceSlot {
+		return []sliceSlot{
+			{func() int { return len(resp.HostPostureAndCVEs.Applications) }, func() { resp.HostPostureAndCVEs.Applications = halveOrDrop(resp.HostPostureAndCVEs.Applications) }},
+			{func() int { return len(resp.IAMBlastRadius.EffectivePermissions) }, func() {
+				resp.IAMBlastRadius.EffectivePermissions = halveOrDrop(resp.IAMBlastRadius.EffectivePermissions)
+			}},
+			{func() int { return len(resp.VPCLateralReachability.LateralPeers) }, func() {
+				resp.VPCLateralReachability.LateralPeers = halveOrDrop(resp.VPCLateralReachability.LateralPeers)
+			}},
+			{func() int { return len(resp.HostPostureAndCVEs.Advisories) }, func() { resp.HostPostureAndCVEs.Advisories = halveOrDrop(resp.HostPostureAndCVEs.Advisories) }},
+			{func() int { return len(resp.VPCLateralReachability.UnrestrictedEgressRules) }, func() {
+				resp.VPCLateralReachability.UnrestrictedEgressRules = halveOrDrop(resp.VPCLateralReachability.UnrestrictedEgressRules)
+			}},
+			{func() int { return len(resp.IAMBlastRadius.BroadWildcardGrants) }, func() { resp.IAMBlastRadius.BroadWildcardGrants = halveOrDrop(resp.IAMBlastRadius.BroadWildcardGrants) }},
+			{func() int { return len(resp.IAMBlastRadius.EscalationTargets) }, func() { resp.IAMBlastRadius.EscalationTargets = halveOrDrop(resp.IAMBlastRadius.EscalationTargets) }},
+			{func() int { return len(resp.IngressEdge.EntryPoints) }, func() { resp.IngressEdge.EntryPoints = halveOrDrop(resp.IngressEdge.EntryPoints) }},
+			{func() int { return len(resp.HostPostureAndCVEs.ToxicCombinations) }, func() {
+				resp.HostPostureAndCVEs.ToxicCombinations = halveOrDrop(resp.HostPostureAndCVEs.ToxicCombinations)
+			}},
+			{func() int { return len(resp.CodeAndIaCOwnership.Authoritative.Workloads) }, func() {
+				resp.CodeAndIaCOwnership.Authoritative.Workloads = halveOrDrop(resp.CodeAndIaCOwnership.Authoritative.Workloads)
+			}},
+			{func() int { return len(resp.CodeAndIaCOwnership.Authoritative.TerraformState) }, func() {
+				resp.CodeAndIaCOwnership.Authoritative.TerraformState = halveOrDrop(resp.CodeAndIaCOwnership.Authoritative.TerraformState)
+			}},
+			{func() int { return len(resp.CodeAndIaCOwnership.Authoritative.Repositories) }, func() {
+				resp.CodeAndIaCOwnership.Authoritative.Repositories = halveOrDrop(resp.CodeAndIaCOwnership.Authoritative.Repositories)
+			}},
+			{func() int { return len(resp.CodeAndIaCOwnership.HeuristicTagCandidates) }, func() {
+				resp.CodeAndIaCOwnership.HeuristicTagCandidates = halveOrDrop(resp.CodeAndIaCOwnership.HeuristicTagCandidates)
+			}},
+			{func() int { return len(resp.ForensicLogLocations.Sinks) }, func() { resp.ForensicLogLocations.Sinks = halveOrDrop(resp.ForensicLogLocations.Sinks) }},
+			{func() int { return len(resp.HostPostureAndCVEs.EOLFindings) }, func() { resp.HostPostureAndCVEs.EOLFindings = halveOrDrop(resp.HostPostureAndCVEs.EOLFindings) }},
+			{func() int { return len(resp.IAMBlastRadius.Roles) }, func() { resp.IAMBlastRadius.Roles = halveOrDrop(resp.IAMBlastRadius.Roles) }},
+			{func() int { return len(resp.IAMBlastRadius.AssumableRoles) }, func() { resp.IAMBlastRadius.AssumableRoles = halveOrDrop(resp.IAMBlastRadius.AssumableRoles) }},
+		}
+	}
+	slots := makeSlot()
+	bestIdx := -1
+	bestLen := 0
+	for i := range slots {
+		if n := slots[i].len(); n > bestLen {
+			bestLen = n
+			bestIdx = i
+		}
+	}
+	if bestIdx < 0 {
+		return false
+	}
+	slots[bestIdx].trim()
+	return true
+}
+
+func halveOrDrop[T any](items []T) []T {
+	n := len(items)
+	if n > 1 {
+		return items[:n/2]
+	}
+	return items[:0]
+}
+
+func scopedFetchLimit(limit int) int {
+	if limit*5 > scopedSectionFetchCap {
+		return limit * 5
+	}
+	return scopedSectionFetchCap
+}
+
+func sectionFetchLimit(scoped bool, limit int) int {
+	if scoped {
+		return scopedFetchLimit(limit)
+	}
+	return limit + 1
+}
+
+func trimToLimit[T any](items []T, limit int) ([]T, bool) {
+	if limit <= 0 || len(items) <= limit {
+		return items, false
+	}
+	return items[:limit], true
+}
+
 func enforceResponseBudget(resp Response, truth *querycontract.TruthEnvelope) (Response, *querycontract.TruthEnvelope) {
 	if truth != nil {
 		truth.Omissions = buildNotObservedOmissions(resp)
 	}
+	if capNestedSlices(&resp) && truth != nil {
+		truth.Truncated = true
+	}
 	for estimatedEnvelopeSize(resp, truth) >= MaxResponseBytes-2048 {
-		trimmed := false
-		if len(resp.HostPostureAndCVEs.Applications) > 10 {
-			resp.HostPostureAndCVEs.Applications = resp.HostPostureAndCVEs.Applications[:len(resp.HostPostureAndCVEs.Applications)/2]
-			trimmed = true
-		} else if len(resp.IAMBlastRadius.EffectivePermissions) > 10 {
-			resp.IAMBlastRadius.EffectivePermissions = resp.IAMBlastRadius.EffectivePermissions[:len(resp.IAMBlastRadius.EffectivePermissions)/2]
-			trimmed = true
-		} else if len(resp.VPCLateralReachability.LateralPeers) > 10 {
-			resp.VPCLateralReachability.LateralPeers = resp.VPCLateralReachability.LateralPeers[:len(resp.VPCLateralReachability.LateralPeers)/2]
-			trimmed = true
-		} else if len(resp.HostPostureAndCVEs.Advisories) > 10 {
-			resp.HostPostureAndCVEs.Advisories = resp.HostPostureAndCVEs.Advisories[:len(resp.HostPostureAndCVEs.Advisories)/2]
-			trimmed = true
-		} else if len(resp.VPCLateralReachability.UnrestrictedEgressRules) > 10 {
-			resp.VPCLateralReachability.UnrestrictedEgressRules = resp.VPCLateralReachability.UnrestrictedEgressRules[:len(resp.VPCLateralReachability.UnrestrictedEgressRules)/2]
-			trimmed = true
-		}
-		if !trimmed {
+		if !trimLongestSectionSlice(&resp) {
 			break
 		}
 		if truth != nil {

@@ -56,6 +56,7 @@ type Writer interface {
 
 // HostRiskInput carries graph-derived posture and relationship signals for one host.
 type HostRiskInput struct {
+	ScopeID                  string
 	UID                      string
 	ARN                      string
 	ResourceID               string
@@ -202,9 +203,9 @@ type Finding struct {
 	InvolvedResources []InvolvedResource
 }
 
-// FindingUID returns the deterministic finding identifier for (ruleID, hostUID).
-func FindingUID(ruleID, hostUID string) string {
-	sum := sha256.Sum256([]byte("toxic_combination:" + strings.TrimSpace(ruleID) + ":" + strings.TrimSpace(hostUID)))
+// FindingUID returns the deterministic finding identifier for (scopeID, ruleID, hostUID).
+func FindingUID(scopeID, ruleID, hostUID string) string {
+	sum := sha256.Sum256([]byte("toxic_combination:" + strings.TrimSpace(scopeID) + ":" + strings.TrimSpace(ruleID) + ":" + strings.TrimSpace(hostUID)))
 	return "tcf:" + hex.EncodeToString(sum[:16])
 }
 

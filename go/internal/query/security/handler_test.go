@@ -305,6 +305,26 @@ func TestListToxicCombinationsIndexedAnchorsAndEnvelope(t *testing.T) {
 	if sevs, ok := graph.calls[0].params["severities"].([]string); !ok || len(sevs) != 1 || sevs[0] != "critical" {
 		t.Fatalf("severities param = %#v, want [critical]", graph.calls[0].params["severities"])
 	}
+
+	// 4) Repo-only scoped caller uses GrantIDs union instead of empty AllowedScopeIDs
+	graph.calls = nil
+	reqRepoOnly := httptest.NewRequest(http.MethodGet, "/api/v0/security/toxic-combinations", nil)
+	reqRepoOnly = reqRepoOnly.WithContext(auth.ContextWithAuthContext(reqRepoOnly.Context(), auth.AuthContext{
+		Mode:                 auth.AuthModeScoped,
+		AllowedRepositoryIDs: []string{"repo-only-1"},
+	}))
+	recRepoOnly := httptest.NewRecorder()
+	mux.ServeHTTP(recRepoOnly, reqRepoOnly)
+	if recRepoOnly.Code != http.StatusOK {
+		t.Fatalf("repo-only status = %d, want 200; body=%s", recRepoOnly.Code, recRepoOnly.Body.String())
+	}
+	if len(graph.calls) != 1 {
+		t.Fatalf("repo-only graph calls = %d, want 1", len(graph.calls))
+	}
+	gotScopeIDs, _ := graph.calls[0].params["allowed_scope_ids"].([]string)
+	if len(gotScopeIDs) != 1 || gotScopeIDs[0] != "repo-only-1" {
+		t.Fatalf("repo-only allowed_scope_ids = %#v, want [repo-only-1]", graph.calls[0].params["allowed_scope_ids"])
+	}
 }
 
 func TestListToxicCombinationsGraphReadErrorMapsToBoundedStatus(t *testing.T) {

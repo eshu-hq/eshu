@@ -289,3 +289,70 @@ func TestEvaluateHostSignals_JavaAndFrameworkEOLWAFGapAndEgressRules(t *testing.
 		}
 	})
 }
+
+func TestEvaluateHostSignals_SSMEOLInventoryTriggersFinding(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+
+	t.Run("public host with EOL SSM nodejs 20.11.0 triggers finding without RuntimeDeclarations", func(t *testing.T) {
+		t.Parallel()
+		in := HostRiskInput{
+			ScopeID:            "scope-1",
+			UID:                "aws:111122223333:us-east-1:aws_ec2_instance:i-ssm-node",
+			ResourceID:         "i-ssm-node",
+			AccountID:          "111122223333",
+			Region:             "us-east-1",
+			IMDSv2Required:     boolPtr(true),
+			PublicIPAssociated: boolPtr(true),
+			ExposureEdges:      []ExposureEdge{{EntryPointUID: "alb-1", WAFPosture: "no_waf"}},
+			LateralReachCount:  1,
+			SSMApplications:    []SSMPackage{{Name: "nodejs", Version: "20.11.0", SourceFactID: "f-ssm-node20"}},
+		}
+		findings := EvaluateHostSignals(in, now)
+		if len(findings) != 1 || findings[0].RuleID != RuleInternetExposedCVEOrEOLNoWAF {
+			t.Fatalf("findings = %+v, want [%s]", findings, RuleInternetExposedCVEOrEOLNoWAF)
+		}
+		if !slices.Contains(findings[0].EvidenceIDs, "f-ssm-node20") {
+			t.Fatalf("expected SSM evidence ID in finding, got %v", findings[0].EvidenceIDs)
+		}
+	})
+
+	t.Run("public host with EOL SSM python3 3.7.17 triggers finding", func(t *testing.T) {
+		t.Parallel()
+		in := HostRiskInput{
+			ScopeID:            "scope-1",
+			UID:                "aws:111122223333:us-east-1:aws_ec2_instance:i-ssm-py3",
+			ResourceID:         "i-ssm-py3",
+			AccountID:          "111122223333",
+			Region:             "us-east-1",
+			IMDSv2Required:     boolPtr(true),
+			PublicIPAssociated: boolPtr(true),
+			BroadIAMGrants:     []BroadIAMGrant{{RoleUID: "role-1", WildcardTier: "full_admin"}},
+			SSMApplications:    []SSMPackage{{Name: "python3", Version: "3.7.17", SourceFactID: "f-ssm-py37"}},
+		}
+		findings := EvaluateHostSignals(in, now)
+		if len(findings) != 1 || findings[0].RuleID != RuleInternetExposedCVEOrEOLBroadIAM {
+			t.Fatalf("findings = %+v, want [%s]", findings, RuleInternetExposedCVEOrEOLBroadIAM)
+		}
+	})
+
+	t.Run("supported SSM python3 3.13.0 does not trigger false positive EOL", func(t *testing.T) {
+		t.Parallel()
+		in := HostRiskInput{
+			ScopeID:            "scope-1",
+			UID:                "aws:111122223333:us-east-1:aws_ec2_instance:i-ssm-safe",
+			ResourceID:         "i-ssm-safe",
+			AccountID:          "111122223333",
+			Region:             "us-east-1",
+			IMDSv2Required:     boolPtr(true),
+			PublicIPAssociated: boolPtr(true),
+			BroadIAMGrants:     []BroadIAMGrant{{RoleUID: "role-1", WildcardTier: "full_admin"}},
+			SSMApplications:    []SSMPackage{{Name: "python3", Version: "3.13.0", SourceFactID: "f-ssm-py313"}},
+		}
+		findings := EvaluateHostSignals(in, now)
+		if len(findings) != 0 {
+			t.Fatalf("supported python3 3.13.0 should emit 0 findings, got %+v", findings)
+		}
+	})
+}

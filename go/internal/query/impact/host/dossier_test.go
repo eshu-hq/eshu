@@ -134,3 +134,83 @@ func TestMaxLimitPayloadStaysUnder256KiB(t *testing.T) {
 		t.Fatalf("invalid envelope json: %v", err)
 	}
 }
+
+func TestHostBlastRadius_AdversarialBudgetNeverExceeds256KiB(t *testing.T) {
+	t.Parallel()
+
+	makeStrings := func(prefix string, count int) []any {
+		out := make([]any, count)
+		for i := range out {
+			out[i] = fmt.Sprintf("%s-%04d-padding-payload-to-stretch-json-size", prefix, i)
+		}
+		return out
+	}
+	actions200 := makeStrings("ec2:DescribeExtremelyLongActionNameForBudgetStress", 200)
+	viaUIDs50 := makeStrings("aws:111122223333:us-east-1:aws_elbv2_target_group:tg", 50)
+	cves100 := makeStrings("CVE-2026-9999", 100)
+
+	graph := &recordingGraph{
+		fn: func(cypher string, params map[string]any) ([]map[string]any, error) {
+			switch {
+			case strings.Contains(cypher, "imds_v2_required"):
+				return []map[string]any{{"uid": "u-adv", "resource_id": "i-adv", "resource_type": "aws_ec2_instance"}}, nil
+			case strings.Contains(cypher, "EXPOSED_VIA"):
+				rows := make([]map[string]any, 50)
+				for i := range rows {
+					rows[i] = map[string]any{
+						"uid": fmt.Sprintf("alb-%d", i), "name": fmt.Sprintf("alb-%d", i),
+						"via_uids": viaUIDs50, "source_fact_ids": viaUIDs50, "hop_count": int64(1),
+					}
+				}
+				return rows, nil
+			case strings.Contains(cypher, "USES_PROFILE"):
+				return []map[string]any{{"profile_uid": "p1", "role_uid": "r1"}}, nil
+			case strings.Contains(cypher, "CAN_PERFORM_BROAD"):
+				rows := make([]map[string]any, 50)
+				for i := range rows {
+					rows[i] = map[string]any{
+						"role_uid": "r1", "wildcard_tier": "full_admin", "service": fmt.Sprintf("svc-%d", i),
+						"actions": actions200, "resource_pattern": "*",
+					}
+				}
+				return rows, nil
+			case strings.Contains(cypher, "AFFECTED_BY"):
+				rows := make([]map[string]any, 50)
+				for i := range rows {
+					rows[i] = map[string]any{
+						"repo_id": "repo-adv", "advisory_group_id": fmt.Sprintf("ag-%d", i),
+						"cve_ids": cves100, "advisory_ids": cves100,
+					}
+				}
+				return rows, nil
+			case strings.Contains(cypher, "WorkloadInstance)-[:USES]->"):
+				return []map[string]any{{"instance_id": "wi-1", "repo_id": "repo-adv", "def_repo_id": "repo-adv"}}, nil
+			default:
+				return nil, nil
+			}
+		},
+	}
+
+	req := httptest.NewRequest(http.MethodPost, RoutePath, bytes.NewBufferString(`{"uid":"u-adv","limit":50}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	Serve(rec, req, Dependencies{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative})
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec.Body.Len() >= MaxResponseBytes {
+		t.Fatalf("adversarial response size = %d bytes, MUST stay strictly < %d bytes", rec.Body.Len(), MaxResponseBytes)
+	}
+	var env struct {
+		Data  Response                     `json:"data"`
+		Truth *querycontract.TruthEnvelope `json:"truth"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("unmarshal adversarial envelope: %v", err)
+	}
+	if env.Truth == nil || !env.Truth.Truncated {
+		t.Fatalf("expected truth.Truncated=true after budget trimming, got %+v", env.Truth)
+	}
+}

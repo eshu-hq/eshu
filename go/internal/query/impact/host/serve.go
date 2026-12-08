@@ -140,7 +140,7 @@ func Serve(w http.ResponseWriter, r *http.Request, deps Dependencies) {
 	}
 	grantIDs := ownership.GrantIDs(access)
 
-	cand, err := resolveHostCandidate(r.Context(), deps, req, access, checker, grantIDs)
+	cand, candTruncated, err := resolveHostCandidate(r.Context(), deps, req, access, checker, grantIDs)
 	if err != nil {
 		finishErr("query_error")
 		if tracing.WriteGraphReadError(w, r, err, Capability) {
@@ -160,11 +160,12 @@ func Serve(w http.ResponseWriter, r *http.Request, deps Dependencies) {
 			"host not found or outside caller authorization grant",
 		)
 		truth.Omissions = buildNotObservedOmissions(resp)
+		truth.Truncated = candTruncated
 		querycontract.WriteSuccess(w, r, http.StatusOK, resp, truth)
 		return
 	}
 
-	resp, ok := readHostDossierSections(w, r, deps, cand, echo, access, checker, grantIDs, finishErr)
+	resp, sectionsTruncated, ok := readHostDossierSections(w, r, deps, cand, echo, access, checker, grantIDs, finishErr)
 	if !ok {
 		return
 	}
@@ -175,6 +176,7 @@ func Serve(w http.ResponseWriter, r *http.Request, deps Dependencies) {
 		querycontract.TruthBasisAuthoritativeGraph,
 		"evaluated bounded six-domain host blast radius dossier from Neo4j",
 	)
+	truth.Truncated = candTruncated || sectionsTruncated
 	resp, truth = enforceResponseBudget(resp, truth)
 
 	recordQueryDuration(r.Context(), start, "ok")
@@ -196,37 +198,37 @@ func readHostDossierSections(
 	checker ownership.Checker,
 	grantIDs []string,
 	finishErr func(string),
-) (Response, bool) {
-	failRead := func(err error, msg string) (Response, bool) {
+) (Response, bool, bool) {
+	failRead := func(err error, msg string) (Response, bool, bool) {
 		finishErr("query_error")
 		if tracing.WriteGraphReadError(w, r, err, Capability) {
-			return Response{}, false
+			return Response{}, false, false
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, msg)
-		return Response{}, false
+		return Response{}, false, false
 	}
 
-	ingressSec, epUIDs, err := readIngressEdgeSection(r.Context(), deps, cand, echo.Limit)
+	ingressSec, epUIDs, tIngress, err := readIngressEdgeSection(r.Context(), deps, cand, echo.Limit)
 	if err != nil {
 		return failRead(err, "host blast radius ingress read failed")
 	}
-	codeSec, repoIDs, err := readCodeAndIaCSection(r.Context(), deps, cand.Identity.UID, echo.Limit, access, checker, grantIDs)
+	codeSec, repoIDs, tCode, err := readCodeAndIaCSection(r.Context(), deps, cand.Identity.UID, echo.Limit, access, checker, grantIDs)
 	if err != nil {
 		return failRead(err, "host blast radius code and iac read failed")
 	}
-	postureSec, err := readHostPostureSection(r.Context(), deps, cand, repoIDs, echo.Limit, access, grantIDs)
+	postureSec, withheldToxic, tPosture, err := readHostPostureSection(r.Context(), deps, cand, repoIDs, echo.Limit, access, grantIDs)
 	if err != nil {
 		return failRead(err, "host blast radius posture read failed")
 	}
-	iamSec, err := readIAMBlastRadiusSection(r.Context(), deps, cand.Identity.UID, echo.Limit)
+	iamSec, tIAM, err := readIAMBlastRadiusSection(r.Context(), deps, cand.Identity.UID, echo.Limit)
 	if err != nil {
 		return failRead(err, "host blast radius iam read failed")
 	}
-	lateralSec, err := readVPCLateralSection(r.Context(), deps, cand.Identity.UID, echo.Limit, access, checker, grantIDs)
+	lateralSec, tLateral, err := readVPCLateralSection(r.Context(), deps, cand.Identity.UID, echo.Limit, access, checker, grantIDs)
 	if err != nil {
 		return failRead(err, "host blast radius lateral read failed")
 	}
-	logSec, err := readForensicLogSection(r.Context(), deps, cand.Identity.UID, epUIDs, echo.Limit)
+	logSec, tLogs, err := readForensicLogSection(r.Context(), deps, cand.Identity.UID, epUIDs, echo.Limit)
 	if err != nil {
 		return failRead(err, "host blast radius log read failed")
 	}
@@ -246,6 +248,10 @@ func readHostDossierSections(
 	if access.Scoped() {
 		resp.Scoped = true
 		resp.WithheldSections = []string{withheldLateralAndCodePeers, withheldUnownedHostSignals}
+		if withheldToxic {
+			resp.WithheldSections = append(resp.WithheldSections, withheldToxicCombinations)
+		}
 	}
-	return resp, true
+	truncated := tIngress || tCode || tPosture || tIAM || tLateral || tLogs
+	return resp, truncated, true
 }

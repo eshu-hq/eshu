@@ -74,9 +74,15 @@ func buildCodeAndIaCSection(
 	sec := newEmptyCodeAndIaCSection()
 	repoMap := make(map[string]RepositoryOwnership)
 
+	seenWorkloads := make(map[string]struct{}, len(wiRows))
 	for _, row := range wiRows {
 		instID := strVal(row["instance_id"])
 		instUID := strVal(row["instance_uid"])
+		dedupKey := instUID + "\x00" + instID
+		if _, dup := seenWorkloads[dedupKey]; dup {
+			continue
+		}
+		seenWorkloads[dedupKey] = struct{}{}
 		repoID := strVal(row["repo_id"])
 		defRepoID := strVal(row["def_repo_id"])
 		scopeID := strVal(row["wi_scope_id"])
@@ -206,7 +212,7 @@ func readHostPostureSection(
 	limit int,
 	access querycontract.RepositoryAccessFilter,
 	grantIDs []string,
-) (HostPostureSection, error) {
+) (HostPostureSection, bool, bool, error) {
 	sec := HostPostureSection{
 		Status:             statusNotObserved,
 		IMDSv2Required:     cand.IMDSv2Required,
@@ -218,11 +224,13 @@ func readHostPostureSection(
 		Advisories:         []AdvisoryFinding{},
 		ToxicCombinations:  []ToxicFindingRef{},
 	}
+	truncated := false
+	withheldToxic := false
 
 	if cand.Identity.ResourceID != "" {
 		platRows, err := deps.Neo4j.Run(ctx, ssmPlatformCypher, map[string]any{"instance_id": cand.Identity.ResourceID})
 		if err != nil {
-			return sec, err
+			return sec, false, false, err
 		}
 		for _, row := range platRows {
 			if matchesHostScope(cand.Identity.AccountID, cand.Identity.Region, strVal(row["account_id"]), strVal(row["region"])) {
@@ -236,9 +244,9 @@ func readHostPostureSection(
 			}
 		}
 
-		appRows, err := deps.Neo4j.Run(ctx, ssmAppsCypher, map[string]any{"instance_id": cand.Identity.ResourceID, "limit": limit})
+		appRows, err := deps.Neo4j.Run(ctx, ssmAppsCypher, map[string]any{"instance_id": cand.Identity.ResourceID, "limit": limit + 1})
 		if err != nil {
-			return sec, err
+			return sec, false, false, err
 		}
 		for _, row := range appRows {
 			if matchesHostScope(cand.Identity.AccountID, cand.Identity.Region, strVal(row["account_id"]), strVal(row["region"])) {
@@ -251,15 +259,23 @@ func readHostPostureSection(
 				})
 			}
 		}
+		var tApps bool
+		sec.Applications, tApps = trimToLimit(sec.Applications, limit)
+		truncated = truncated || tApps || len(appRows) > limit
 	}
 
-	toxicRows, err := deps.Neo4j.Run(ctx, toxicFindingsForHostCypher, map[string]any{"uid": cand.Identity.UID, "limit": limit})
+	toxicLimit := sectionFetchLimit(access.Scoped(), limit)
+	toxicRows, err := deps.Neo4j.Run(ctx, toxicFindingsForHostCypher, map[string]any{"uid": cand.Identity.UID, "limit": toxicLimit})
 	if err != nil {
-		return sec, err
+		return sec, false, false, err
+	}
+	if access.Scoped() && len(toxicRows) >= toxicLimit {
+		truncated = true
 	}
 	for _, row := range toxicRows {
 		scopeID := strVal(row["scope_id"])
-		if access.Scoped() && len(access.GrantedScopeIDs()) > 0 && scopeID != "" && !slices.Contains(grantIDs, scopeID) {
+		if access.Scoped() && (scopeID == "" || !slices.Contains(grantIDs, scopeID)) {
+			withheldToxic = true
 			continue
 		}
 		sec.ToxicCombinations = append(sec.ToxicCombinations, ToxicFindingRef{
@@ -272,13 +288,18 @@ func readHostPostureSection(
 			OmittedCollectors: strSliceVal(row["omitted_collectors"]),
 		})
 	}
+	var tToxic bool
+	sec.ToxicCombinations, tToxic = trimToLimit(sec.ToxicCombinations, limit)
+	truncated = truncated || tToxic
 
 	var runtimeRows []map[string]any
 	if len(repoIDs) > 0 {
-		advRows, err := deps.Neo4j.Run(ctx, repoAdvisoriesCypher, map[string]any{"repo_ids": repoIDs, "limit": limit})
+		advRows, err := deps.Neo4j.Run(ctx, repoAdvisoriesCypher, map[string]any{"repo_ids": repoIDs, "limit": limit + 1})
 		if err != nil {
-			return sec, err
+			return sec, false, false, err
 		}
+		advRows, tAdv := trimToLimit(advRows, limit)
+		truncated = truncated || tAdv
 		for _, row := range advRows {
 			sec.Advisories = append(sec.Advisories, AdvisoryFinding{
 				RepoID:          strVal(row["repo_id"]),
@@ -289,10 +310,13 @@ func readHostPostureSection(
 				PURL:            strVal(row["purl"]),
 			})
 		}
-		runtimeRows, err = deps.Neo4j.Run(ctx, repoDeclaredRuntimesCypher, map[string]any{"repo_ids": repoIDs, "limit": limit})
+		runtimeRows, err = deps.Neo4j.Run(ctx, repoDeclaredRuntimesCypher, map[string]any{"repo_ids": repoIDs, "limit": limit + 1})
 		if err != nil {
-			return sec, err
+			return sec, false, false, err
 		}
+		var tRT bool
+		runtimeRows, tRT = trimToLimit(runtimeRows, limit)
+		truncated = truncated || tRT
 	}
 
 	sec.EOLFindings = evaluateHostEOL(sec.Platform, sec.Applications, runtimeRows, limit, time.Now().UTC())
@@ -302,7 +326,7 @@ func readHostPostureSection(
 		len(sec.Advisories) > 0 || len(sec.ToxicCombinations) > 0 {
 		sec.Status = statusObserved
 	}
-	return sec, nil
+	return sec, withheldToxic, truncated, nil
 }
 
 func evaluateHostEOL(plat *SSMPlatform, apps []SSMApplication, runtimeRows []map[string]any, limit int, now time.Time) []EOLFinding {
