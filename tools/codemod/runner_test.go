@@ -103,6 +103,36 @@ func F() { store.Open("x") }
 	}
 }
 
+func TestRunnerPreservesFileMode(t *testing.T) {
+	t.Parallel()
+	path := writeTempGoFile(t, `package sample
+
+import "example.test/old/store"
+
+var _ = store.Open
+`)
+	if err := os.Chmod(path, 0o640); err != nil {
+		t.Fatalf("chmod temp file: %v", err)
+	}
+	r := &Runner{Transforms: []Transform{
+		ImportPath{Old: "example.test/old/store", New: "example.test/new/store"},
+	}}
+	changed, err := r.RewriteFile(path)
+	if err != nil {
+		t.Fatalf("RewriteFile: %v", err)
+	}
+	if !changed {
+		t.Fatal("RewriteFile reported no change, want a rewrite")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat rewritten file: %v", err)
+	}
+	if got := info.Mode().Perm(); got != 0o640 {
+		t.Fatalf("rewritten file mode = %04o, want 0640 (source mode must survive the rewrite)", got)
+	}
+}
+
 func TestRunnerRejectsMissingFile(t *testing.T) {
 	t.Parallel()
 	r := &Runner{Transforms: []Transform{

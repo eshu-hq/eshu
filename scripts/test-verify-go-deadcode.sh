@@ -15,6 +15,20 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 verifier="${repo_root}/scripts/verify-go-deadcode.sh"
+
+# --- Pin parity: verifier default == go.mod x/tools == workflow install -----
+verifier_pin="$(rg -o 'ESHU_DEADCODE_VERSION:-v[0-9]+\.[0-9]+\.[0-9]+' "${verifier}" | head -n 1 | rg -o 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"
+gomod_pin="$(rg -o 'golang\.org/x/tools v[0-9]+\.[0-9]+\.[0-9]+' "${repo_root}/go/go.mod" | head -n 1 | rg -o 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"
+workflow_pin="$(rg -o 'cmd/deadcode@v[0-9]+\.[0-9]+\.[0-9]+' "${repo_root}/.github/workflows/go-deadcode.yml" | head -n 1 | rg -o 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"
+if [ -z "${verifier_pin}" ] || [ -z "${gomod_pin}" ] || [ -z "${workflow_pin}" ]; then
+  printf 'test-verify-go-deadcode: pin parity: could not resolve pins (verifier=%q gomod=%q workflow=%q)\n' "${verifier_pin}" "${gomod_pin}" "${workflow_pin}" >&2
+  exit 2
+fi
+if [ "${verifier_pin}" != "${gomod_pin}" ] || [ "${verifier_pin}" != "${workflow_pin}" ]; then
+  printf 'test-verify-go-deadcode: pin parity FAIL: verifier=%s go.mod=%s workflow=%s (all three must match)\n' "${verifier_pin}" "${gomod_pin}" "${workflow_pin}" >&2
+  exit 1
+fi
+printf 'pin parity: deadcode %s (verifier, go.mod, workflow agree)\n' "${verifier_pin}"
 export TMPDIR="${TMPDIR:-$HOME/.cache/eshu-goal-tmp}"
 mkdir -p "${TMPDIR}"
 

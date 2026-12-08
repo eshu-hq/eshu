@@ -55,7 +55,9 @@ func (t ImportPath) Apply(file *ast.File) (bool, error) {
 // RenameCall rewrites selector calls Pkg.Old(...) to Pkg.New(...), the
 // shape an API rename or signature migration leaves behind. It matches
 // only selector expressions whose qualifier is the identifier Pkg, so
-// other packages' methods of the same name are left alone. Callers
+// other packages' methods of the same name are left alone. It matches by
+// qualifier name only and does not resolve imports, so a local variable
+// shadowing Pkg is rewritten too. Callers
 // migrating an import at the same time should pair this with ImportPath.
 type RenameCall struct {
 	Pkg string

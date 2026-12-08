@@ -29,6 +29,8 @@ See [doc.go](doc.go) for the godoc contract. In short:
 Pair them for a package move plus API rename; pass several transforms to
 one `Runner` to apply them in a single parse/format round-trip.
 
+`RenameCall` matches by qualifier name only and does not resolve imports, so a local variable shadowing `Pkg` is rewritten too.
+
 ## Build and test
 
 ```bash

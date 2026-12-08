@@ -84,7 +84,11 @@ func (r *Runner) RewriteFile(path string) (bool, error) {
 	if buf.Len() == len(raw) && buf.String() == string(raw) {
 		return false, nil
 	}
-	if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
+	info, err := os.Stat(path)
+	if err != nil {
+		return false, fmt.Errorf("codemod: stat %s: %w", path, err)
+	}
+	if err := os.WriteFile(path, buf.Bytes(), info.Mode().Perm()); err != nil {
 		return false, fmt.Errorf("codemod: write %s: %w", path, err)
 	}
 	return true, nil
