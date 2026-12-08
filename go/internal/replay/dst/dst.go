@@ -106,6 +106,8 @@ func newSim(seed int64, cfg Config) *sim {
 		cfg.Lease = 10 * time.Second
 	}
 	s := &sim{
+		// #nosec G404 -- deterministic seeded simulation replay: the seed is the
+		// point (reproducible interleavings for the same seed), not cryptographic.
 		cfg: cfg, rng: rand.New(rand.NewSource(seed)),
 		clk:       clock.NewSimulated(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
 		activeGen: map[string]int{}, maxActiveGen: map[string]int{},
