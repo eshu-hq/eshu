@@ -23,6 +23,7 @@ func TestSecurityAlertCoverageReasonsPinned(t *testing.T) {
 		"collector_not_configured",
 		"collector_state_unavailable",
 		"dead_lettered_domain",
+		"host_scope_membership_unknown",
 		"no_authorized_repositories",
 		"no_committed_generation",
 		"org_repository_alerts_disabled",

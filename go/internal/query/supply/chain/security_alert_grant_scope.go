@@ -26,7 +26,9 @@ const securityAlertGrantCatalogMaxIDs = 5000
 // repository grant the catalog does not know (or whose entry carries no slug
 // evidence) is unmapped, and the classifier reports
 // repository_outside_target_set for it rather than silently ignoring a
-// repository the caller may read. Scope grants that name a repository-kind
+// repository the caller may read — host_scope_membership_unknown while a
+// host-claim satellite is configured, whose membership no read can prove.
+// Scope grants that name a repository-kind
 // catalog row or a git repository scope contribute that repository's slugs,
 // except a row with no slug evidence, which leaves its grant unmapped; any
 // other scope grant names no repository and is ignored.
@@ -116,7 +118,8 @@ func securityAlertGrantEntrySlugs(entry querycontract.RepositoryCatalogEntry) []
 // securityAlertGrantCoveringScopeIDs returns the sorted, unique scope ids of
 // the targets that cover any granted slug. A granted slug no target covers
 // contributes no scope id; the classifier reports it as
-// repository_outside_target_set.
+// repository_outside_target_set — or host_scope_membership_unknown while a
+// host-claim satellite is configured, whose membership no read can prove.
 func securityAlertGrantCoveringScopeIDs(targets []securityAlertTargetConfig, slugs []string) []string {
 	out := make([]string, 0, len(targets))
 	for _, target := range targets {
@@ -135,10 +138,11 @@ func securityAlertGrantCoveringScopeIDs(targets []securityAlertTargetConfig, slu
 // takes the best covering target (one healthy target makes that repository
 // complete, the anchored semantic); the answer takes the worst slug, so one
 // uncollected repository keeps the page from reading complete. A slug no
-// target covers ranks below every state as repository_outside_target_set, as
-// does a grant the catalog never mapped. Reasons are the union across slugs,
-// the unanchored convention, so a collecting target beside an outside grant
-// names both.
+// target covers ranks below every state as repository_outside_target_set —
+// or host_scope_membership_unknown while a host-claim satellite is
+// configured — as does a grant the catalog never mapped. Reasons are the
+// union across slugs, the unanchored convention, so a collecting target
+// beside an outside grant names both.
 func classifySecurityAlertGrantCollection(
 	targets []securityAlertTargetConfig,
 	slugs []string,
@@ -156,8 +160,8 @@ func classifySecurityAlertGrantCollection(
 	var worst securityAlertCoverageVerdict
 	var reasons []string
 	if unmapped {
-		worstRank, worst = 0, securityAlertOutsideTargetsVerdict()
-		reasons = append(reasons, securityAlertReasonRepositoryOutsideTargets)
+		worstRank, worst = 0, securityAlertUncoveredVerdict(targets)
+		reasons = append(reasons, worst.reasons...)
 	}
 	for _, slug := range slugs {
 		rank, verdict := bestSecurityAlertGrantTarget(targets, byScope, slug)
@@ -171,7 +175,8 @@ func classifySecurityAlertGrantCollection(
 }
 
 // bestSecurityAlertGrantTarget ranks one granted slug over the targets that
-// cover it, best wins. A slug no target covers is outside the target set. The
+// cover it, best wins. A slug no target covers is outside the target set —
+// or of unknown membership while a host-claim satellite is configured. The
 // per-slug state is narrowed to that slug before ranking, so another
 // repository's uncollected generation or unread row cannot fail this one: a
 // target whose latest committed generation did not collect the slug (#8838)
@@ -183,7 +188,7 @@ func bestSecurityAlertGrantTarget(
 	slug string,
 ) (int, securityAlertCoverageVerdict) {
 	bestRank := 0
-	best := securityAlertOutsideTargetsVerdict()
+	best := securityAlertUncoveredVerdict(targets)
 	for _, target := range targets {
 		if !securityAlertTargetCovers(target, slug) {
 			continue

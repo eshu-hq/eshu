@@ -196,7 +196,7 @@ func (h *Handler) readSecurityAlertCollectionVerdict(
 	slugs := securityAlertRequestedSlugs(repositoryScopeIDs)
 	scopeIDs := securityAlertTargetScopeIDs(targets, slugs, anchored)
 	if len(scopeIDs) == 0 {
-		return securityAlertOutsideTargetsVerdict(), nil
+		return securityAlertUncoveredVerdict(targets), nil
 	}
 	var requestedSlugs []string
 	if anchored {
@@ -238,8 +238,9 @@ func (h *Handler) securityAlertReconciliationQueueVerdict(
 // answer over the caller's granted repositories only (#8837): grants map to
 // slugs with one bounded catalog read, the target-state read covers only the
 // targets that collect those slugs, and a granted repository no target covers
-// reports repository_outside_target_set. Worst wins across the covering
-// targets. A grant-healthy answer still consults the reconciliation queue
+// reports host_scope_membership_unknown while a host-claim satellite is
+// configured, repository_outside_target_set otherwise. Worst wins across the
+// covering targets. A grant-healthy answer still consults the reconciliation queue
 // for the covering scopes (#8839), so a scoped read cannot answer complete
 // while reducer work is pending.
 func (h *Handler) readSecurityAlertGrantVerdict(
@@ -253,7 +254,7 @@ func (h *Handler) readSecurityAlertGrantVerdict(
 	}
 	scopeIDs := securityAlertGrantCoveringScopeIDs(targets, slugs)
 	if len(scopeIDs) == 0 {
-		return securityAlertOutsideTargetsVerdict(), nil
+		return securityAlertUncoveredVerdict(targets), nil
 	}
 	states, err := h.SecurityAlertCollectionState.SecurityAlertTargetStates(ctx, scopeIDs, slugs)
 	if err != nil {
