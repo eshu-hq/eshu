@@ -348,12 +348,14 @@
 // for the EC2 instance CloudResource canonical-nodes phase before graph writes
 // are claimed.
 // StatusStore.ListGenerationLifecycle serves the bounded generation lifecycle
-// drilldown: one ordered page (observed_at DESC, generation_id ASC) of
-// scope_generations joined with ingestion_scopes, a correlated LATERAL queue
-// rollup over fact_work_items per (scope_id, generation_id), and the latest
-// per-generation failure. It fetches the page limit plus one row to set
-// Truncated and clamps the requested limit through the status filter so a broad
-// scan cannot return an unbounded payload.
+// drilldown: a paged_generations CTE selects one ordered page (observed_at DESC,
+// generation_id ASC) of scope_generations joined with ingestion_scopes first,
+// then joins correlated LATERAL rollups over fact_work_items (queue counts and
+// latest failure) and active aws_warning facts in fact_records (seeking
+// fact_records_scope_generation_idx) strictly for the bounded page rows. It
+// fetches the page limit plus one row to set Truncated and clamps the requested
+// limit through the status filter so a broad scan cannot return an unbounded
+// payload.
 // StatusStore.ComputeChangedSinceDelta serves the bounded repository-scope
 // changed-since delta. It resolves the scope and its current active generation,
 // resolves the prior generation named by since_generation_id or observed at or

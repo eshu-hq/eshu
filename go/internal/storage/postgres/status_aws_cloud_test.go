@@ -6,9 +6,14 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
+
+	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func TestReadAWSCloudScanStatusesMapsNullTimesUTCAndTruncation(t *testing.T) {
@@ -62,6 +67,8 @@ func awsCloudScanStatusRow(observedAt time.Time) []any {
 		"123456789012",
 		"us-east-1",
 		"ecr",
+		"",
+		"",
 		"partial",
 		"committed",
 		"budget_exhausted",
@@ -79,5 +86,196 @@ func awsCloudScanStatusRow(observedAt time.Time) []any {
 		nil,
 		nil,
 		observedAt,
+		"[]",
+	}
+}
+
+func TestReadAWSCloudScanStatusesAggregatesAWSWarningsFromFactRecords(t *testing.T) {
+	t.Parallel()
+
+	observedAt := time.Date(2026, 5, 13, 9, 30, 0, 0, time.UTC)
+	row := awsCloudScanStatusRow(observedAt)
+	row[4] = "succeeded"
+	row[6] = ""
+	row[7] = ""
+	row[10] = int64(0)
+	warningsJSON := `[{"fact_kind":"aws_warning","warning_kind":"permission_denied","error_class":"access_denied","service_kind":"iam"},{"fact_kind":"aws_warning","warning_kind":"permission_denied","error_class":"permission_denied","service_kind":"ec2"},{"fact_kind":"aws_warning","warning_kind":"service_skipped","error_class":"unsupported","service_kind":"eks"}]`
+	row = append([]any{row[0], row[1], row[2], row[3]}, "aws:123456789012:us-east-1:aws", "gen-1")
+	_ = row
+	fullRow := []any{
+		"aws-prod", "123456789012", "us-east-1", "ecr",
+		"aws:123456789012:us-east-1:aws", "gen-1",
+		"succeeded", "committed", "", "",
+		int64(51), int64(0), int64(0), int64(10), int64(4), int64(2),
+		false, false, nil, observedAt, observedAt, observedAt, observedAt,
+		warningsJSON,
+	}
+	queryer := &fakeQueryer{responses: []fakeRows{{rows: [][]any{fullRow}}}}
+	statuses, truncated, err := readAWSCloudScanStatuses(context.Background(), queryer)
+	if err != nil {
+		t.Fatalf("readAWSCloudScanStatuses() error = %v", err)
+	}
+	if truncated || len(statuses) != 1 {
+		t.Fatalf("len=%d truncated=%t, want len=1 truncated=false", len(statuses), truncated)
+	}
+	got := statuses[0]
+	if got.WarningCount != 3 {
+		t.Fatalf("WarningCount = %d, want 3", got.WarningCount)
+	}
+	if strings.Join(got.DeniedServices, ",") != "ec2,iam" {
+		t.Fatalf("DeniedServices = %v, want [ec2 iam]", got.DeniedServices)
+	}
+	if strings.Join(got.SkippedServices, ",") != "eks" {
+		t.Fatalf("SkippedServices = %v, want [eks]", got.SkippedServices)
+	}
+}
+
+func TestReadAWSCloudScanStatusesMapsSatelliteLoaderFailedWarnings(t *testing.T) {
+	t.Parallel()
+
+	observedAt := time.Date(2026, 5, 13, 9, 30, 0, 0, time.UTC)
+	warningsJSON := `[` +
+		`{"fact_kind":"aws_warning","warning_kind":"loader_failed","error_class":"throttled","service_kind":"eks"},` +
+		`{"fact_kind":"aws_warning","warning_kind":"loader_failed","error_class":"not_found","service_kind":"rds"},` +
+		`{"fact_kind":"aws_warning","warning_kind":"loader_failed","error_class":"network_timeout","service_kind":"lambda"},` +
+		`{"fact_kind":"aws_warning","warning_kind":"loader_failed","error_class":"loader_error","service_kind":"kms"},` +
+		`{"fact_kind":"aws_warning","warning_kind":"loader_failed","error_class":"access_denied","service_kind":"iam"},` +
+		`{"fact_kind":"aws_warning","warning_kind":"loader_failed","error_class":"permission_denied","service_kind":"ec2"}` +
+		`]`
+	fullRow := []any{
+		"aws-prod", "123456789012", "us-east-1", "eks",
+		"aws:123456789012:us-east-1:aws", "gen-1",
+		"succeeded", "committed", "", "",
+		int64(51), int64(0), int64(0), int64(10), int64(4), int64(2),
+		false, false, nil, observedAt, observedAt, observedAt, observedAt,
+		warningsJSON,
+	}
+	queryer := &fakeQueryer{responses: []fakeRows{{rows: [][]any{fullRow}}}}
+	statuses, _, err := readAWSCloudScanStatuses(context.Background(), queryer)
+	if err != nil {
+		t.Fatalf("readAWSCloudScanStatuses() error = %v", err)
+	}
+	got := statuses[0]
+	if got.WarningCount != 6 || got.FactWarningCount != 6 {
+		t.Fatalf("WarningCount=%d FactWarningCount=%d, want 6/6", got.WarningCount, got.FactWarningCount)
+	}
+	if strings.Join(got.DeniedServices, ",") != "ec2,iam" {
+		t.Fatalf("DeniedServices = %v, want [ec2 iam]", got.DeniedServices)
+	}
+	if strings.Join(got.SkippedServices, ",") != "eks,kms,lambda,rds" {
+		t.Fatalf("SkippedServices = %v, want [eks kms lambda rds]", got.SkippedServices)
+	}
+}
+
+func TestReadAWSCloudScanStatusesSurfacesMalformedWarningsJSONError(t *testing.T) {
+	t.Parallel()
+
+	observedAt := time.Date(2026, 5, 13, 9, 30, 0, 0, time.UTC)
+	fullRow := []any{
+		"aws-prod", "123456789012", "us-east-1", "eks",
+		"aws:123456789012:us-east-1:aws", "gen-1",
+		"succeeded", "committed", "", "",
+		int64(51), int64(0), int64(0), int64(10), int64(4), int64(2),
+		false, false, nil, observedAt, observedAt, observedAt, observedAt,
+		"{not valid json",
+	}
+	queryer := &fakeQueryer{responses: []fakeRows{{rows: [][]any{fullRow}}}}
+	if _, _, err := readAWSCloudScanStatuses(context.Background(), queryer); err == nil {
+		t.Fatal("readAWSCloudScanStatuses() error = nil for malformed aws_warnings_json, want non-nil wrapped error")
+	}
+}
+
+func TestAWSCloudScanStatusQueryScopesWarningsByServiceKind(t *testing.T) {
+	t.Parallel()
+
+	if !strings.Contains(awsCloudScanStatusQuery, "fr.payload->>'service_kind' = aws_scan_status.service_kind") {
+		t.Fatalf("awsCloudScanStatusQuery must scope aws_warning aggregation by service_kind:\n%s", awsCloudScanStatusQuery)
+	}
+}
+
+func TestReadAWSCloudScanStatusesSkipsFactRecordsWhenFactWarningsDisabled(t *testing.T) {
+	t.Parallel()
+
+	queryer := &fakeQueryer{responses: []fakeRows{{rows: [][]any{awsCloudScanStatusRow(time.Now().UTC())}}}}
+	if _, _, err := readAWSCloudScanStatusesWithWarnings(context.Background(), queryer, false); err != nil {
+		t.Fatalf("readAWSCloudScanStatusesWithWarnings(false) error = %v", err)
+	}
+	if len(queryer.queries) != 1 || strings.Contains(queryer.queries[0], "fact_records") {
+		t.Fatalf("metrics summary AWS scan status query must not query fact_records, got: %v", queryer.queries)
+	}
+}
+
+func TestAWSCloudScanStatusQueryPagesBeforeLateralWarningProbe(t *testing.T) {
+	t.Parallel()
+
+	cteIdx := strings.Index(awsCloudScanStatusQuery, "WITH paged_statuses AS (")
+	limitIdx := strings.Index(awsCloudScanStatusQuery, "LIMIT $1")
+	fromPagedIdx := strings.Index(awsCloudScanStatusQuery, "FROM paged_statuses AS aws_scan_status")
+	lateralIdx := strings.Index(awsCloudScanStatusQuery, "LEFT JOIN LATERAL")
+	if cteIdx < 0 || limitIdx < 0 || fromPagedIdx < 0 || lateralIdx < 0 {
+		t.Fatalf("awsCloudScanStatusQuery missing paged_statuses CTE / LIMIT / LATERAL markers:\n%s", awsCloudScanStatusQuery)
+	}
+	if cteIdx >= limitIdx || limitIdx >= fromPagedIdx || fromPagedIdx >= lateralIdx {
+		t.Fatalf("awsCloudScanStatusQuery must bound paged_statuses with LIMIT $1 before LATERAL join (cte=%d limit=%d fromPaged=%d lateral=%d)",
+			cteIdx, limitIdx, fromPagedIdx, lateralIdx)
+	}
+	wantWarnLimit := fmt.Sprintf("LIMIT %d", awsWarningPerRowLimit+1)
+	if !strings.Contains(awsCloudScanStatusQuery, "ORDER BY fr.observed_at DESC, fr.fact_id ASC") || !strings.Contains(awsCloudScanStatusQuery, wantWarnLimit) {
+		t.Fatalf("awsCloudScanStatusQuery must cap per-row aws_warning LATERAL with ORDER BY fr.observed_at DESC, fr.fact_id ASC and %s:\n%s", wantWarnLimit, awsCloudScanStatusQuery)
+	}
+}
+
+func TestReadAWSCloudScanStatusesTruncatesOverLimitAWSWarnings(t *testing.T) {
+	observedAt := time.Date(2026, 4, 15, 22, 15, 0, 0, time.UTC)
+	buildWarningsJSON := func(n int) string {
+		items := make([]string, 0, n)
+		for i := 0; i < n; i++ {
+			items = append(items, `{"warning_kind":"loader_failed","error_class":"throttled","service_kind":"ec2"}`)
+		}
+		return "[" + strings.Join(items, ",") + "]"
+	}
+	makeRow := func(persistedWarnings int64, warningsJSON string) []any {
+		return []any{
+			"aws-prod", "123456789012", "us-east-1", "ec2",
+			"aws:123456789012:us-east-1:aws", "gen-1",
+			"succeeded", "committed", "", "",
+			int64(51), int64(0), persistedWarnings, int64(10), int64(4), int64(2),
+			false, false, nil, observedAt, observedAt, observedAt, observedAt,
+			warningsJSON,
+		}
+	}
+
+	logBuf := testlogging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelWarn})
+	})
+
+	exactRows, _, err := readAWSCloudScanStatuses(context.Background(), &fakeQueryer{responses: []fakeRows{{rows: [][]any{
+		makeRow(0, buildWarningsJSON(awsWarningPerRowLimit)),
+	}}}})
+	if err != nil {
+		t.Fatalf("readAWSCloudScanStatuses(exact) error = %v", err)
+	}
+	if len(exactRows) != 1 || exactRows[0].FactWarningCount != awsWarningPerRowLimit || exactRows[0].WarningCount != awsWarningPerRowLimit || exactRows[0].WarningsTruncated {
+		t.Fatalf("exact boundary scan status = %+v, want count=%d WarningsTruncated=false", exactRows, awsWarningPerRowLimit)
+	}
+	if logBuf.String() != "" {
+		t.Fatalf("exact boundary unexpectedly emitted warning log: %s", logBuf.String())
+	}
+
+	overRows, _, err := readAWSCloudScanStatuses(context.Background(), &fakeQueryer{responses: []fakeRows{{rows: [][]any{
+		makeRow(0, buildWarningsJSON(awsWarningPerRowLimit+1)),
+		makeRow(300, buildWarningsJSON(awsWarningPerRowLimit+1)),
+	}}}})
+	if err != nil {
+		t.Fatalf("readAWSCloudScanStatuses(over) error = %v", err)
+	}
+	if len(overRows) != 2 || overRows[0].FactWarningCount != awsWarningPerRowLimit || overRows[0].WarningCount != awsWarningPerRowLimit || !overRows[0].WarningsTruncated {
+		t.Fatalf("over-limit scan status[0] = %+v, want count=%d WarningsTruncated=true", overRows, awsWarningPerRowLimit)
+	}
+	if overRows[1].FactWarningCount != awsWarningPerRowLimit || overRows[1].WarningCount != 300 || !overRows[1].WarningsTruncated {
+		t.Fatalf("over-limit scan status[1] = %+v, want FactWarningCount=%d persisted WarningCount=300 WarningsTruncated=true", overRows[1], awsWarningPerRowLimit)
+	}
+	if !strings.Contains(logBuf.String(), "aws scan status aws_warning rollup truncated at per-row limit") {
+		t.Fatalf("expected truncation WARN log, got %q", logBuf.String())
 	}
 }

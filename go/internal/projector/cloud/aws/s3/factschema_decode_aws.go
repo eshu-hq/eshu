@@ -39,3 +39,19 @@ func decodeS3BucketPosture(env facts.Envelope) (awsv1.S3BucketPosture, error) {
 	}
 	return posture, nil
 }
+
+func decodeS3LogsToAWSResource(env facts.Envelope) (awsv1.Resource, error) {
+	resource, err := factschema.DecodeAWSResource(factenvelope.FactSchemaFromInternal(env))
+	if err != nil {
+		return awsv1.Resource{}, fmt.Errorf("decode %s payload: %w", factschema.FactKindAWSResource, err)
+	}
+	return resource, nil
+}
+
+func decodeS3LogsToAWSRelationship(env facts.Envelope) (awsv1.Relationship, error) {
+	rel, err := factschema.DecodeAWSRelationship(factenvelope.FactSchemaFromInternal(env))
+	if err != nil {
+		return awsv1.Relationship{}, fmt.Errorf("decode %s payload: %w", factschema.FactKindAWSRelationship, err)
+	}
+	return rel, nil
+}

@@ -23,10 +23,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam"
 	iambroad "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam/broad"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/image"
+	awslogs "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/logs"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/rds"
 	awsrelationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/relationship"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/s3"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/group"
+	awslateral "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/lateral"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ssm"
 	azurerelationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/azure/relationship"
 	dnscypher "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/dns"
@@ -66,6 +68,7 @@ type canonicalGraphWriters struct {
 	kubernetesNamespaceNode         *k8snodewriter.NamespaceNodeWriter
 	securityGroupEndpointNode       *group.SecurityGroupEndpointNodeWriter
 	securityGroupReachability       *group.SecurityGroupReachabilityWriter
+	vpcLateralReachability          *awslateral.VPCLateralReachabilityWriter
 	kubernetesCorrelationEdge       *edgewriter.KubernetesCorrelationEdgeWriter
 	crossplaneSatisfiedByEdge       *sourcecypher.CrossplaneSatisfiedByEdgeWriter
 	iamEscalationEdge               *iam.IAMEscalationEdgeWriter
@@ -78,6 +81,7 @@ type canonicalGraphWriters struct {
 	codeInterprocEvidence           *edgewriter.CodeInterprocEvidenceWriter
 	iamCanAssumeEdge                *iam.IAMCanAssumeEdgeWriter
 	s3LogsToEdge                    *s3.S3LogsToEdgeWriter
+	unifiedLogsTo                   *awslogs.UnifiedLogsToWriter
 	s3ExternalPrincipalGrant        *s3.S3ExternalPrincipalGrantWriter
 	// rdsPostureNode / ec2InternetExposureNode / ec2BlockDeviceKMSPostureNode /
 	// s3InternetExposureNode are wrapped in the #5062 lock-only gate
@@ -171,6 +175,7 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 		kubernetesNamespaceNode:         kubernetesNamespaceNode,
 		securityGroupEndpointNode:       group.NewSecurityGroupEndpointNodeWriter(exec, batchSize),
 		securityGroupReachability:       group.NewSecurityGroupReachabilityWriter(exec, batchSize),
+		vpcLateralReachability:          awslateral.NewVPCLateralReachabilityWriter(exec, batchSize),
 		kubernetesCorrelationEdge:       edgewriter.NewKubernetesCorrelationEdgeWriter(exec, batchSize),
 		crossplaneSatisfiedByEdge:       sourcecypher.NewCrossplaneSatisfiedByEdgeWriter(exec, batchSize),
 		iamEscalationEdge:               iam.NewIAMEscalationEdgeWriter(exec, batchSize),
@@ -183,6 +188,7 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 		codeInterprocEvidence:           edgewriter.NewCodeInterprocEvidenceWriter(exec, batchSize),
 		iamCanAssumeEdge:                iam.NewIAMCanAssumeEdgeWriter(exec, batchSize),
 		s3LogsToEdge:                    s3.NewS3LogsToEdgeWriter(exec, batchSize),
+		unifiedLogsTo:                   awslogs.NewUnifiedLogsToWriter(exec, batchSize),
 		s3ExternalPrincipalGrant:        s3.NewS3ExternalPrincipalGrantWriter(exec, batchSize),
 		rdsPostureNode: graphowner.NewRDSPostureLockedWriter(
 			lockGate, rawRDSPostureNode.WriteRDSPostureNodes, rawRDSPostureNode.RetractRDSPostureNodes,

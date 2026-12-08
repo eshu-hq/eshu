@@ -92,6 +92,10 @@ type collectorReadinessEntry struct {
 	// is withheld alongside InstanceID.
 	RetiredDisabledCount     int                        `json:"retired_disabled_count,omitempty"`
 	RetiredDisabledInstances []collectorRetiredInstance `json:"retired_disabled_instances,omitempty"`
+	DeniedServices           []string                   `json:"denied_services,omitempty"`
+	SkippedServices          []string                   `json:"skipped_services,omitempty"`
+	WarningCount             int                        `json:"warning_count,omitempty"`
+	WarningsTruncated        bool                       `json:"warnings_truncated,omitempty"`
 }
 
 // collectorReadinessStatusReadFailedMessage is the fixed body of a failed
@@ -229,6 +233,10 @@ func collectorReadinessEntries(proofs []collector.PromotionProof, redactInstance
 			UpdatedAt:             nullableRFC3339(proof.UpdatedAt),
 			LastFailureClass:      proof.LastFailureClass,
 			LastFailureOperation:  proof.LastFailureOperation,
+			DeniedServices:        proof.DeniedServices,
+			SkippedServices:       proof.SkippedServices,
+			WarningCount:          proof.WarningCount,
+			WarningsTruncated:     proof.WarningsTruncated,
 		}
 		if !proof.LastFailureAt.IsZero() {
 			entry.LastFailureAt = nullableRFC3339(proof.LastFailureAt)

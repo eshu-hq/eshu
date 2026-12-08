@@ -10,7 +10,7 @@ import "github.com/eshu-hq/eshu/go/internal/facts/contract"
 var AWSHandleBinding = contract.Bind(contract.Binding{
 	ID: "s3logsto/s3logsto_handle_aws", FamilyID: "aws",
 	ReducerDir: "go/internal/reducer/s3logsto", Symbol: "Handle",
-	Kinds: []string{"aws_resource"},
+	Kinds: []string{"aws_relationship", "aws_resource"},
 })
 
 // S3BucketPostureHandleBinding declares this package's verified reducer consumption of

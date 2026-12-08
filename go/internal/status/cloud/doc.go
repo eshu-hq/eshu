@@ -12,7 +12,8 @@
 // AWSScanStatus captures one AWS collector tuple status row for
 // (collector_instance_id, account_id, region, service_kind): API call,
 // throttle, warning, resource, relationship, and tag-observation counts,
-// commit and failure state, and the lifecycle timestamps
+// optional ScopeID/GenerationID and aws_warning aggregates (DeniedServices,
+// SkippedServices, FactWarningCount, WarningsTruncated), commit and failure state, and lifecycle timestamps
 // (LastStartedAt/LastObservedAt/LastCompletedAt/LastSuccessfulAt/UpdatedAt).
 // CloneAWSScanStatuses returns a defensive copy; RenderAWSScanLines renders
 // one compact operator line per row for the plain-text status surface.

@@ -52,3 +52,24 @@ func TestAWSDNSRecordFamilyDeclaration(t *testing.T) {
 	}
 	t.Fatalf("AWSFamilyDeclaration missing %q", AWSDNSRecordFactKind)
 }
+
+func TestAWSWarningFamilyDeclarationReadOnly(t *testing.T) {
+	t.Parallel()
+
+	for _, kind := range AWSFamilyDeclaration.Kinds {
+		if kind.Kind != AWSWarningFactKind {
+			continue
+		}
+		if kind.PayloadSchema != "sdk/go/factschema/schema/aws_warning.v1.schema.json" {
+			t.Fatalf("aws_warning PayloadSchema = %q, want sdk/go/factschema/schema/aws_warning.v1.schema.json", kind.PayloadSchema)
+		}
+		if kind.Disposition != "read_only" {
+			t.Fatalf("aws_warning Disposition = %q, want read_only", kind.Disposition)
+		}
+		if kind.NoReducerReason == "" || kind.NoReducerEvidence == "" {
+			t.Fatalf("aws_warning missing read_only justification metadata: %+v", kind)
+		}
+		return
+	}
+	t.Fatalf("AWSFamilyDeclaration missing %q", AWSWarningFactKind)
+}

@@ -115,7 +115,7 @@ func TestStatusMetricsStatementInventory(t *testing.T) {
 	off := count(metricsSnapshotSelection(), false)
 	on := count(metricsSnapshotSelection(), true)
 
-	if want := (scrapeInventory{total: 27, activeWork: 1, factRecords: 1, coordinator: 8}); before != want {
+	if want := (scrapeInventory{total: 27, activeWork: 1, factRecords: 2, coordinator: 8}); before != want {
 		t.Fatalf("before = %+v, want %+v", before, want)
 	}
 	if want := (scrapeInventory{total: 27, activeWork: 1, factRecords: 0, clock: 2, modelRow: 2, coordinator: 8}); off != want {

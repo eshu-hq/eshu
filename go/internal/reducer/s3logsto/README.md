@@ -37,6 +37,13 @@ Cypher edge writer lives under `internal/storage/cypher`.
 - `S3LogsToNodesNotReadyFailureClass` — `internal/storage/postgres`'s
   readiness claim gate -- a storage contract literal, not just a Go
   identifier -- called directly, no root compat alias
+- `UnifiedLogsToWriter`, `ExtractUnifiedLogsToEdgeRows`,
+  `UnifiedLogsToEvidenceSource` — Phase 2 metadata-only forensic `LOGS_TO`
+  projection across ELBv2 access logs, WAFv2 logs, VPC Flow Logs, and
+  CloudTrail under `"reducer/unified-logs-to"`
+  (`S3LogsToMaterializationHandler.UnifiedWriter`), emitting canonical
+  `aws_s3_bucket` and `aws_cloudwatch_logs_log_group` target service types
+  (Cloudflare Logpush is deferred to `#12303`).
 
 See `doc.go` for the godoc-rendered contract.
 
@@ -50,8 +57,10 @@ never a sibling family package.
 
 ## Telemetry
 
-`eshu_dp_s3_logs_to_edges_total` (label `resolution_mode`, today only
-`name`) counts materialized edges; `eshu_dp_s3_logs_to_skipped_total` (label
+`eshu_dp_s3_logs_to_edges_total` (label `resolution_mode`: `name` for Phase 1
+S3 bucket-name resolution; Phase 2 unified `LOGS_TO` rows also emit
+`resolution_mode` values `name`, `arn_exact`, and `log_group_name`) counts
+materialized edges; `eshu_dp_s3_logs_to_skipped_total` (label
 `skip_reason`: `source_unresolved` / `target_unresolved`) counts posture facts
 that named a log target but produced no edge. Both counters are map-driven:
 they emit only observed modes and nonzero reasons, so a generation with no
@@ -59,6 +68,7 @@ edges emits no series — the completion log is the always-present record. Each
 handler run's completion log carries `resource_fact_count`,
 `posture_fact_count`, `edge_count`, `resolved_by_mode`, `skipped_by_reason`,
 `skip_retract`, and per-stage `load_facts` / `resolve` / `retract` /
-`graph_write` / `total_duration_seconds` fields — the same fields the pre-move
-root file logged. The run is also covered by the shared
-`reducer.s3_logs_to_materialization` span.
+`graph_write` / `total_duration_seconds` fields plus Phase 2
+`unified_edge_count`, `unified_skipped`, and `unified_quarantined` fields —
+the same fields the pre-move root file logged. The run is also covered by the
+shared `reducer.s3_logs_to_materialization` span.

@@ -453,3 +453,42 @@ func TestStatusHandlerCollectorsRouteExposesGitRepositoryEvidence(t *testing.T) 
 		t.Fatalf("source_systems = %#v, want git", collector.SourceSystems)
 	}
 }
+
+func TestScopedCollectorRuntimeStatusesExposeAWSWarnings(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 7, 13, 30, 0, 0, time.UTC)
+	rows := []collector.RuntimeStatus{{
+		InstanceID:            "collector-aws-claims",
+		CollectorKind:         "aws",
+		RuntimeMode:           "claim_driven",
+		StatusCategory:        "coordinator_managed",
+		Health:                "partial",
+		CoordinatorRegistered: true,
+		Enabled:               true,
+		WarningCount:          3,
+		WarningsTruncated:     true,
+		DeniedServices:        []string{"ec2", "iam"},
+		SkippedServices:       []string{"eks"},
+		LastObservedAt:        now,
+		UpdatedAt:             now,
+	}}
+
+	scoped := scopedCollectorRuntimeStatusesToSlice(rows)
+	if len(scoped) != 1 {
+		t.Fatalf("scoped len = %d, want 1", len(scoped))
+	}
+	got := scoped[0]
+	if got["warning_count"] != 3 {
+		t.Fatalf("scoped warning_count = %#v, want 3", got["warning_count"])
+	}
+	if truncated, ok := got["warnings_truncated"].(bool); !ok || !truncated {
+		t.Fatalf("scoped warnings_truncated = %#v, want true", got["warnings_truncated"])
+	}
+	if denied, ok := got["denied_services"].([]string); !ok || strings.Join(denied, ",") != "ec2,iam" {
+		t.Fatalf("scoped denied_services = %#v, want [ec2 iam]", got["denied_services"])
+	}
+	if skipped, ok := got["skipped_services"].([]string); !ok || strings.Join(skipped, ",") != "eks" {
+		t.Fatalf("scoped skipped_services = %#v, want [eks]", got["skipped_services"])
+	}
+}

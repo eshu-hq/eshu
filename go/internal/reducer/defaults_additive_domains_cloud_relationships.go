@@ -104,18 +104,7 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 		}
 		definitions = append(definitions, iamCanAssume)
 	}
-	if handlers.FactLoader != nil && handlers.S3LogsToEdgeWriter != nil {
-		s3LogsTo := s3logsto.MaterializationDomainDefinition()
-		s3LogsTo.Handler = s3logsto.S3LogsToMaterializationHandler{
-			FactLoader:           handlers.FactLoader,
-			EdgeWriter:           handlers.S3LogsToEdgeWriter,
-			ReadinessLookup:      handlers.ReadinessLookup,
-			PriorGenerationCheck: handlers.PriorGenerationCheck,
-			Tracer:               handlers.Tracer,
-			Instruments:          handlers.Instruments,
-		}
-		definitions = append(definitions, s3LogsTo)
-	}
+	definitions = appendS3LogsToMaterializationDomain(definitions, handlers)
 	if handlers.FactLoader != nil && handlers.S3ExternalPrincipalGrantWriter != nil {
 		s3Grant := s3grant.MaterializationDomainDefinition()
 		s3Grant.Handler = s3grant.S3ExternalPrincipalGrantMaterializationHandler{
@@ -220,6 +209,23 @@ func appendTerraformStateCloudDomain(definitions []DomainDefinition, handlers De
 		Instruments:          handlers.Instruments,
 	}
 	return append(definitions, tfstateCloud)
+}
+
+func appendS3LogsToMaterializationDomain(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
+	if handlers.FactLoader == nil || handlers.S3LogsToEdgeWriter == nil {
+		return definitions
+	}
+	s3LogsTo := s3logsto.MaterializationDomainDefinition()
+	s3LogsTo.Handler = s3logsto.S3LogsToMaterializationHandler{
+		FactLoader:           handlers.FactLoader,
+		EdgeWriter:           handlers.S3LogsToEdgeWriter,
+		UnifiedWriter:        handlers.UnifiedLogsToWriter,
+		ReadinessLookup:      handlers.ReadinessLookup,
+		PriorGenerationCheck: handlers.PriorGenerationCheck,
+		Tracer:               handlers.Tracer,
+		Instruments:          handlers.Instruments,
+	}
+	return append(definitions, s3LogsTo)
 }
 
 // CrossScopeHandlers groups the adapters for reducer domains whose inputs span

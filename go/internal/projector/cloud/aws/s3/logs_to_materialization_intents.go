@@ -6,6 +6,7 @@ package s3
 import (
 	"strings"
 
+	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
@@ -37,7 +38,20 @@ func BuildLogsToMaterializationReducerIntent(
 		}
 		return strings.TrimSpace(derefString(posture.LoggingTargetBucket)) != ""
 	})
-	if !ok {
+	if ok {
+		return projectorintent.ReducerIntent{
+			ScopeID:      scopeID,
+			GenerationID: generationID,
+			Domain:       reducer.DomainS3LogsToMaterialization,
+			EntityKey:    "aws_resource_materialization:" + scopeID,
+			Reason:       "s3 bucket access logging observed",
+			FactID:       envelope.FactID,
+			SourceSystem: projectorintent.SourceSystem(envelope),
+		}, true
+	}
+
+	unifiedEnv, unifiedOK := firstUnifiedLogSourceEnvelope(lookup)
+	if !unifiedOK {
 		return projectorintent.ReducerIntent{}, false
 	}
 	return projectorintent.ReducerIntent{
@@ -45,10 +59,51 @@ func BuildLogsToMaterializationReducerIntent(
 		GenerationID: generationID,
 		Domain:       reducer.DomainS3LogsToMaterialization,
 		EntityKey:    "aws_resource_materialization:" + scopeID,
-		Reason:       "s3 bucket access logging observed",
-		FactID:       envelope.FactID,
-		SourceSystem: projectorintent.SourceSystem(envelope),
+		Reason:       "unified forensic logging source observed",
+		FactID:       unifiedEnv.FactID,
+		SourceSystem: projectorintent.SourceSystem(unifiedEnv),
 	}, true
+}
+
+func firstUnifiedLogSourceEnvelope(lookup projectorintent.FactLookup) (facts.Envelope, bool) {
+	if env, ok := lookup.FirstOfKindMatching(cloud.AWSResourceFactKind, func(envelope facts.Envelope) bool {
+		res, err := decodeS3LogsToAWSResource(envelope)
+		if err != nil {
+			return false
+		}
+		switch res.ResourceType {
+		case awsv1.ResourceTypeELBv2LoadBalancer:
+			attr, err := awsv1.DecodeResourceELBv2LoadBalancerAttributes(res)
+			return err == nil && attr.AccessLogsS3Enabled != nil && *attr.AccessLogsS3Enabled && strings.TrimSpace(attr.AccessLogsS3Bucket) != ""
+		case awsv1.ResourceTypeWAFv2WebACL:
+			attr, err := awsv1.DecodeResourceWAFv2WebACLAttributes(res)
+			return err == nil && (attr.LoggingEnabled == nil || *attr.LoggingEnabled) && len(attr.LogDestinationARNs) > 0
+		case awsv1.ResourceTypeVPCFlowLog:
+			attr, err := awsv1.DecodeResourceVPCFlowLogAttributes(res)
+			return err == nil && strings.TrimSpace(attr.ResourceID) != "" && (strings.TrimSpace(attr.LogDestination) != "" || strings.TrimSpace(attr.LogGroupName) != "")
+		case awsv1.ResourceTypeCloudTrailTrail:
+			attr, err := awsv1.DecodeResourceCloudTrailTrailAttributes(res)
+			return err == nil && (attr.IsLogging == nil || *attr.IsLogging) && (strings.TrimSpace(attr.S3BucketName) != "" || strings.TrimSpace(attr.CloudWatchLogsLogGroupARN) != "")
+		default:
+			return false
+		}
+	}); ok {
+		return env, true
+	}
+	if env, ok := lookup.FirstOfKindMatching(cloud.AWSRelationshipFactKind, func(envelope facts.Envelope) bool {
+		rel, err := decodeS3LogsToAWSRelationship(envelope)
+		if err != nil {
+			return false
+		}
+		return rel.RelationshipType == "cloudtrail_trail_logs_to_s3_bucket" ||
+			rel.RelationshipType == "cloudtrail_trail_logs_to_cloudwatch_logs"
+	}); ok {
+		return env, true
+	}
+	// Do not trigger DomainS3LogsToMaterialization for Cloudflare-only scopes:
+	// EntityKey ("aws_resource_materialization:<scope>") gates on AWS canonical
+	// node readiness, which never commits in a Cloudflare-only generation.
+	return facts.Envelope{}, false
 }
 
 // derefString returns the value a *string points at, or "" when it is nil.

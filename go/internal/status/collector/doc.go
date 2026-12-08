@@ -34,7 +34,9 @@
 //
 // RuntimeStatus is the unified operator view of one collector runtime
 // identity, merged from workflow-coordinator registration, AWS cloud-scan
-// evidence, vulnerability-source evidence, and persisted fact evidence.
+// evidence (including aws_warning denied/skipped service rollups that mark
+// health partial instead of observed), vulnerability-source evidence, and
+// persisted fact evidence.
 // RuntimeStatuses derives it without I/O. PromotionProof and PromotionProofs
 // derive the per-collector-family readiness verdict (implemented, partial,
 // failed, stale, gated, disabled, permission_hidden, or unsupported) from a

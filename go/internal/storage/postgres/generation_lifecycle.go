@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -59,7 +60,7 @@ func (s StatusStore) ListGenerationLifecycle(
 
 	records := make([]generation.LifecycleRecord, 0, filter.Limit)
 	for rows.Next() {
-		record, scanErr := scanGenerationLifecycleRow(rows)
+		record, scanErr := scanGenerationLifecycleRow(ctx, rows)
 		if scanErr != nil {
 			return generation.LifecyclePage{}, fmt.Errorf("list generation lifecycle: %w", scanErr)
 		}
@@ -81,7 +82,7 @@ func (s StatusStore) ListGenerationLifecycle(
 	}, nil
 }
 
-func scanGenerationLifecycleRow(rows db.Rows) (generation.LifecycleRecord, error) {
+func scanGenerationLifecycleRow(ctx context.Context, rows db.Rows) (generation.LifecycleRecord, error) {
 	var record generation.LifecycleRecord
 	var freshnessHint string
 	var observedAt sql.NullTime
@@ -99,6 +100,7 @@ func scanGenerationLifecycleRow(rows db.Rows) (generation.LifecycleRecord, error
 	var failureMessage string
 	var failureWorkItemStatus string
 	var failureObservedAt sql.NullTime
+	var awsWarningsJSON string
 	var failureDetails string
 
 	if err := rows.Scan(
@@ -127,6 +129,7 @@ func scanGenerationLifecycleRow(rows db.Rows) (generation.LifecycleRecord, error
 		&failureMessage,
 		&failureWorkItemStatus,
 		&failureObservedAt,
+		&awsWarningsJSON,
 		&failureDetails,
 	); err != nil {
 		return generation.LifecycleRecord{}, err
@@ -156,6 +159,25 @@ func scanGenerationLifecycleRow(rows db.Rows) (generation.LifecycleRecord, error
 			ObservedAt:     nullableLifecycleTimestamp(failureObservedAt),
 			PriorFailure:   parsePriorFailure(failureDetails),
 		}
+	}
+	warnings, err := parseAWSWarningsJSON(awsWarningsJSON)
+	if err != nil {
+		return generation.LifecycleRecord{}, err
+	}
+	if warnings.warningCount > 0 {
+		record.WarningCount = warnings.warningCount
+		record.DeniedServices = warnings.deniedServices
+		record.SkippedServices = warnings.skippedServices
+		record.WarningsTruncated = warnings.truncated
+	}
+	if warnings.truncated {
+		slog.WarnContext(
+			ctx,
+			"generation lifecycle aws_warning rollup truncated at per-row limit",
+			slog.String("scope_id", record.ScopeID),
+			slog.String("generation_id", record.GenerationID),
+			slog.Int("warning_limit", awsWarningPerRowLimit),
+		)
 	}
 
 	return record, nil

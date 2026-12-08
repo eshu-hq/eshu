@@ -331,3 +331,42 @@ func TestFreshnessGenerationLifecycleExposesPriorFailure(t *testing.T) {
 		t.Fatalf("prior_failure carries failure_details on the wire: %+v", prior)
 	}
 }
+
+func TestFreshnessGenerationLifecycleSurfacesAWSWarningFields(t *testing.T) {
+	t.Parallel()
+
+	reader := &recordingGenerationLifecycleReader{page: generation.LifecyclePage{
+		Records: []generation.LifecycleRecord{{
+			ScopeID:           "aws:123456789012:us-east-1:aws",
+			GenerationID:      "gen-partial",
+			Status:            "completed",
+			DeniedServices:    []string{"ec2", "iam"},
+			SkippedServices:   []string{"eks"},
+			WarningCount:      3,
+			WarningsTruncated: true,
+		}},
+		Limit: 50,
+	}}
+	mux := newFreshnessMux(reader)
+
+	w := doFreshnessRequest(t, mux, "/api/v0/freshness/generations?scope_id=aws:123456789012:us-east-1:aws")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", w.Code, w.Body.String())
+	}
+	data := decodeFreshnessEnvelope(t, w).Data.(map[string]any)
+	rec := data["generations"].([]any)[0].(map[string]any)
+	if rec["warning_count"] != float64(3) {
+		t.Fatalf("warning_count = %#v, want 3", rec["warning_count"])
+	}
+	denied := rec["denied_services"].([]any)
+	if len(denied) != 2 || denied[0] != "ec2" || denied[1] != "iam" {
+		t.Fatalf("denied_services = %#v, want [ec2 iam]", denied)
+	}
+	skipped := rec["skipped_services"].([]any)
+	if len(skipped) != 1 || skipped[0] != "eks" {
+		t.Fatalf("skipped_services = %#v, want [eks]", skipped)
+	}
+	if got, ok := rec["warnings_truncated"].(bool); !ok || !got {
+		t.Fatalf("warnings_truncated = %#v, want true", rec["warnings_truncated"])
+	}
+}

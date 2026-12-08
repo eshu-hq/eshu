@@ -716,6 +716,16 @@ components:
           type: integer
         warning_count:
           type: integer
+        warnings_truncated:
+          type: boolean
+        denied_services:
+          type: array
+          items:
+            type: string
+        skipped_services:
+          type: array
+          items:
+            type: string
         resource_count:
           type: integer
         relationship_count:
@@ -1358,6 +1368,18 @@ components:
           format: date-time
         acknowledged_failure:
           $ref: "#/components/schemas/AcknowledgedFailure"
+        denied_services:
+          type: array
+          items:
+            type: string
+        skipped_services:
+          type: array
+          items:
+            type: string
+        warning_count:
+          type: integer
+        warnings_truncated:
+          type: boolean
     QueueFailure:
       type: object
       additionalProperties: false

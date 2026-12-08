@@ -23,6 +23,16 @@ tests:
     class: ci
     reason: "#12305 seeded Neo4j write and scoped DETACH DELETE retract parity proof for WildcardScopeWriter (IAMWildcardScope nodes and CAN_PERFORM_BROAD edges preserving CloudResource principals and sibling scopes); Neo4j-only matching canonical graph backend support"
     backends: neo4j
+  - file: go/internal/storage/cypher/cloud/aws/logs/unified_writer_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12305 seeded Neo4j proof for UnifiedLogsToWriter MATCH-MATCH-MERGE LOGS_TO edges (never fabricating absent targets), idempotent retry, and Phase 2 evidence_source-scoped retraction preserving Phase 1 reducer/s3-logs-to and out-of-scope edges; Neo4j-only matching canonical graph backend support"
+    backends: neo4j
+  - file: go/internal/storage/cypher/cloud/aws/security/lateral/writer_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12305 seeded Neo4j proof for CAN_REACH_LATERALLY MATCH-MATCH-MERGE edges (never fabricating absent CloudResource endpoints) and generation-scoped edge retraction with endpoint and out-of-scope survivor assertions; Neo4j-only matching canonical graph backend support"
+    backends: neo4j
   - file: go/internal/storage/cypher/cloud/dns/writer_live_test.go
     tag: live_nornicdb_answer_truth
     class: ci

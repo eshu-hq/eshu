@@ -34,4 +34,27 @@ describe("StatusCollectorReadinessWire", () => {
     expect(schema).toBeDefined();
     expect(validateShape(sample, schema)).toEqual([]);
   });
+
+  it("accepts denied_services, skipped_services, warning_count, and warnings_truncated against the contract snapshot", () => {
+    const sample: StatusCollectorReadinessWire = {
+      count: 1,
+      readiness: [
+        {
+          claim_driven: true,
+          collector_kind: "aws_cloud",
+          denied_services: ["ec2", "iam"],
+          instance_id: "ext-aws-satellite",
+          promotion_state: "partial",
+          recommended_next_action: "grant_permissions",
+          reducer_readback: "available",
+          skipped_services: ["eks"],
+          warning_count: 3,
+          warnings_truncated: true,
+        },
+      ],
+    };
+    const schema = snapshot["GET /api/v0/status/collector-readiness"];
+    expect(schema).toBeDefined();
+    expect(validateShape(sample, schema)).toEqual([]);
+  });
 });

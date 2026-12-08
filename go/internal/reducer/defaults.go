@@ -374,6 +374,11 @@ type DefaultHandlers struct {
 	// nodes.
 	S3LogsToEdgeWriter s3logsto.S3LogsToEdgeWriter
 
+	// UnifiedLogsToWriter persists Phase 2 metadata-only LOGS_TO edges across
+	// ELBv2, WAFv2, VPC Flow Logs, and CloudTrail (Cloudflare Logpush is
+	// deferred to #12303). Optional; nil keeps Phase 1-only behavior.
+	UnifiedLogsToWriter s3logsto.UnifiedLogsToWriter
+
 	// S3ExternalPrincipalGrantWriter projects metadata-only
 	// s3_external_principal_grant facts into canonical ExternalPrincipal nodes
 	// and GRANTS_ACCESS_TO edges (issue #1231). It must be non-nil alongside
@@ -580,6 +585,11 @@ type DefaultHandlers struct {
 	// DomainSecurityGroupReachabilityMaterialization; the handler gates on the rule,
 	// endpoint, and SG node keyspaces via ReadinessLookup (#1135 PR2b).
 	SecurityGroupReachabilityWriter secgroup.SecurityGroupReachabilityWriter
+
+	// VPCLateralReachabilityWriter persists Phase 2 evaluated CAN_REACH_LATERALLY
+	// edges across same-VPC, VPC peering, Transit Gateway, and VPC endpoint
+	// topologies. Optional; nil keeps Phase 1-only behavior.
+	VPCLateralReachabilityWriter secgroup.VPCLateralReachabilityWriter
 
 	// IAMEscalationEdgeWriter projects merged aws_iam_permission facts into
 	// conservative IAM CAN_ESCALATE_TO privilege-escalation edges between IAM

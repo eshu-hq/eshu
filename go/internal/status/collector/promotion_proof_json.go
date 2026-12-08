@@ -4,6 +4,7 @@
 package collector
 
 import (
+	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/status/shared"
@@ -46,6 +47,10 @@ type PromotionProofJSON struct {
 	// coexisting with an active instance of the same family (#12218). Omitted
 	// when none exist.
 	RetiredDisabledInstances []RetiredInstanceJSON `json:"retired_disabled_instances,omitempty"`
+	DeniedServices           []string              `json:"denied_services,omitempty"`
+	SkippedServices          []string              `json:"skipped_services,omitempty"`
+	WarningCount             int                   `json:"warning_count,omitempty"`
+	WarningsTruncated        bool                  `json:"warnings_truncated,omitempty"`
 }
 
 // RetiredInstanceJSON is the wire shape of one retired disabled sibling
@@ -85,6 +90,10 @@ func PromotionProofsJSON(rows []PromotionProof) []PromotionProofJSON {
 
 			AcknowledgedFailure:      acknowledgedFailureJSON(row.AcknowledgedFailure),
 			RetiredDisabledInstances: retiredInstancesJSON(row.RetiredDisabledInstances),
+			DeniedServices:           row.DeniedServices,
+			SkippedServices:          row.SkippedServices,
+			WarningCount:             row.WarningCount,
+			WarningsTruncated:        row.WarningsTruncated,
 		})
 	}
 	return projected
@@ -104,4 +113,18 @@ func retiredInstancesJSON(rows []RetiredInstance) []RetiredInstanceJSON {
 		})
 	}
 	return projected
+}
+
+func partialHealthBlocker(row RuntimeStatus) string {
+	var details []string
+	if len(row.DeniedServices) > 0 {
+		details = append(details, "denied services: "+strings.Join(row.DeniedServices, ", "))
+	}
+	if len(row.SkippedServices) > 0 {
+		details = append(details, "skipped services: "+strings.Join(row.SkippedServices, ", "))
+	}
+	if len(details) > 0 {
+		return "runtime health partial: aws_warning " + strings.Join(details, "; ")
+	}
+	return "runtime health partial: some work did not complete"
 }

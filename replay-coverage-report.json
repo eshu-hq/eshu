@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 470,
-    "covered": 456,
+    "total": 471,
+    "covered": 457,
     "uncovered": 0,
     "unresolved": 0,
     "exempt": 14,
@@ -93,8 +93,8 @@
     },
     {
       "registry": "retractable_edge_type",
-      "total": 75,
-      "covered": 75,
+      "total": 76,
+      "covered": 76,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -155,8 +155,8 @@
     },
     {
       "scenario_type": "delta_tombstone",
-      "total": 180,
-      "covered": 179,
+      "total": 181,
+      "covered": 180,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
@@ -3055,6 +3055,16 @@
       "ref": "go/internal/storage/cypher/cloud/aws/iam/broad/wildcard_scope_writer_live_test.go",
       "proof_gate": "live-backend-tests",
       "detail": "artifact present: go/internal/storage/cypher/cloud/aws/iam/broad/wildcard_scope_writer_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
+      "key": "retractable_edge:CAN_REACH_LATERALLY",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/cloud/aws/security/lateral/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/cloud/aws/security/lateral/writer_live_test.go"
     },
     {
       "registry": "retractable_edge_type",

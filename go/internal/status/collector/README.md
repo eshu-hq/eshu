@@ -44,7 +44,9 @@ coordinator registration, vulnerability-source evidence, and fact evidence.
   `FamilyProof`, `RollupFamilyProofs` — the deterministic per-family/instance
   promotion verdict (implemented, partial, failed, stale, gated, disabled,
   permission_hidden, unsupported), family rollup, non-blocking retired disabled
-  sibling metadata (#12218), and blockers
+  sibling metadata (#12218), AWS warning rollups (`DeniedServices`,
+  `SkippedServices`, `WarningCount`, `WarningsTruncated`, raising health to
+  `partial` instead of `observed`), and blockers
 - `TerminalFailure` (with the operator acknowledgement flag, #8830),
   `AcknowledgedFailure` (the distinct sub-record an acknowledged failure leaves
   on `RuntimeStatus` and `PromotionProof`), `BoundedFailureClassForKind`,

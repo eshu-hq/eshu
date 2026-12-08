@@ -5,20 +5,28 @@ package postgres
 
 // listGenerationLifecycleQuery returns one bounded, ordered page of scope
 // generation lifecycle rows joined with their owning scope identity, the
-// per-generation fact_work_items queue rollup, and the latest per-generation
-// failure.
+// per-generation fact_work_items queue rollup, the latest per-generation
+// failure, and active aws_warning summaries.
 //
 // Bounding and ordering contract:
 //   - Every optional filter is bypassed when its parameter is the empty string
 //     (or, for status, the empty string). A blank scope_id / repository /
 //     generation_id / collector_kind / source_system / status matches all rows
 //     for that predicate, so the handler enforces scope expectations.
+//   - paged_generations applies all scope/generation filters, grant predicates,
+//     ORDER BY observed_at DESC, generation_id ASC, and LIMIT $7 FIRST so all
+//     correlated LATERAL probes (fact_work_items queue/failure and fact_records
+//     aws_warning) execute only for the <= LIMIT paged rows, never for every
+//     candidate generation in the database.
 //   - The queue rollup is computed by a correlated LATERAL aggregate over
 //     fact_work_items for the exact (scope_id, generation_id) pair, so counts
 //     never leak across generations.
 //   - The latest failure is the most recently updated fact_work_items row for
 //     the generation that carries a failure_class, chosen by a LATERAL
 //     ORDER BY updated_at DESC, work_item_id DESC LIMIT 1.
+//   - The aws_warning rollup is computed by a correlated LATERAL aggregate over
+//     fact_records seeking (scope_id, generation_id, fact_kind = 'aws_warning')
+//     on fact_records_scope_generation_idx with is_tombstone = FALSE.
 //   - Ordering is deterministic: observed_at DESC, generation_id ASC. The
 //     handler fetches limit+1 rows to compute truncation; the storage layer
 //     applies the LIMIT verbatim.
@@ -41,17 +49,55 @@ package postgres
 // asserts the predicate text, so renumbering without updating both fails loudly
 // rather than silently binding the grant to the wrong argument.
 const listGenerationLifecycleQuery = `
+WITH paged_generations AS (
+    SELECT
+        generation.scope_id,
+        generation.generation_id,
+        scope.scope_kind,
+        scope.source_system,
+        scope.collector_kind,
+        COALESCE(scope.active_generation_id, '') AS current_active_generation_id,
+        (scope.active_generation_id IS NOT NULL
+            AND scope.active_generation_id = generation.generation_id) AS is_active,
+        generation.trigger_kind,
+        COALESCE(generation.freshness_hint, '') AS freshness_hint,
+        generation.status,
+        generation.observed_at,
+        generation.ingested_at,
+        generation.activated_at,
+        generation.superseded_at
+    FROM scope_generations AS generation
+    JOIN ingestion_scopes AS scope
+        ON scope.scope_id = generation.scope_id
+    WHERE ($1 = '' OR generation.scope_id = $1)
+      AND ($2 = '' OR (scope.scope_kind = 'repository' AND scope.source_key = $2))
+      AND ($3 = '' OR scope.collector_kind = $3)
+      AND ($4 = '' OR scope.source_system = $4)
+      AND ($5 = '' OR generation.generation_id = $5)
+      AND ($6 = '' OR generation.status = $6)
+      -- Grant binding (#5167). Applied to the ROW, not to a selector, because this
+      -- route also filters on generation_id, collector_kind, source_system and
+      -- status: a caller that supplies only generation_id would otherwise reach any
+      -- tenant's generation. A repository grant authorizes a repository-kind scope
+      -- through source_key, mirroring the dead-letter and invalid-facts readers --
+      -- the raw scope_id normally differs from that key, so comparing scope_id
+      -- alone would also deny a token its own scope.
+      AND ($8::boolean = false
+           OR (scope.scope_kind = 'repository' AND scope.source_key = ANY($9))
+           OR generation.scope_id = ANY($10))
+    ORDER BY generation.observed_at DESC, generation.generation_id ASC
+    LIMIT $7
+)
 SELECT
     generation.scope_id,
     generation.generation_id,
-    scope.scope_kind,
-    scope.source_system,
-    scope.collector_kind,
-    COALESCE(scope.active_generation_id, '') AS current_active_generation_id,
-    (scope.active_generation_id IS NOT NULL
-        AND scope.active_generation_id = generation.generation_id) AS is_active,
+    generation.scope_kind,
+    generation.source_system,
+    generation.collector_kind,
+    generation.current_active_generation_id,
+    generation.is_active,
     generation.trigger_kind,
-    COALESCE(generation.freshness_hint, '') AS freshness_hint,
+    generation.freshness_hint,
     generation.status,
     generation.observed_at,
     generation.ingested_at,
@@ -68,10 +114,9 @@ SELECT
     COALESCE(failure.failure_message, '') AS failure_message,
     COALESCE(failure.status, '') AS failure_work_item_status,
     failure.updated_at AS failure_observed_at,
+    COALESCE(warnings.aws_warnings_json, '[]') AS aws_warnings_json,
     COALESCE(failure.failure_details, '') AS failure_details
-FROM scope_generations AS generation
-JOIN ingestion_scopes AS scope
-    ON scope.scope_id = generation.scope_id
+FROM paged_generations AS generation
 LEFT JOIN LATERAL (
     SELECT
         COUNT(*) AS total_count,
@@ -100,22 +145,31 @@ LEFT JOIN LATERAL (
     ORDER BY work.updated_at DESC, work.work_item_id DESC
     LIMIT 1
 ) AS failure ON TRUE
-WHERE ($1 = '' OR generation.scope_id = $1)
-  AND ($2 = '' OR (scope.scope_kind = 'repository' AND scope.source_key = $2))
-  AND ($3 = '' OR scope.collector_kind = $3)
-  AND ($4 = '' OR scope.source_system = $4)
-  AND ($5 = '' OR generation.generation_id = $5)
-  AND ($6 = '' OR generation.status = $6)
-  -- Grant binding (#5167). Applied to the ROW, not to a selector, because this
-  -- route also filters on generation_id, collector_kind, source_system and
-  -- status: a caller that supplies only generation_id would otherwise reach any
-  -- tenant's generation. A repository grant authorizes a repository-kind scope
-  -- through source_key, mirroring the dead-letter and invalid-facts readers --
-  -- the raw scope_id normally differs from that key, so comparing scope_id
-  -- alone would also deny a token its own scope.
-  AND ($8::boolean = false
-       OR (scope.scope_kind = 'repository' AND scope.source_key = ANY($9))
-       OR generation.scope_id = ANY($10))
+LEFT JOIN LATERAL (
+    SELECT
+        COALESCE(
+            json_agg(
+                json_build_object(
+                    'warning_kind', w.warning_kind,
+                    'error_class', w.error_class,
+                    'service_kind', w.service_kind
+                )
+            ),
+            '[]'::json
+        )::text AS aws_warnings_json
+    FROM (
+        SELECT
+            COALESCE(fr.payload->>'warning_kind', '') AS warning_kind,
+            COALESCE(fr.payload->>'error_class', '') AS error_class,
+            COALESCE(fr.payload->>'service_kind', '') AS service_kind
+        FROM fact_records AS fr
+        WHERE fr.scope_id = generation.scope_id
+          AND fr.generation_id = generation.generation_id
+          AND fr.fact_kind = 'aws_warning'
+          AND fr.is_tombstone = FALSE
+        ORDER BY fr.observed_at DESC, fr.fact_id ASC
+        LIMIT 257
+    ) AS w
+) AS warnings ON TRUE
 ORDER BY generation.observed_at DESC, generation.generation_id ASC
-LIMIT $7
 `

@@ -49,6 +49,7 @@ func appendSecurityGroupReachabilityDomains(definitions []DomainDefinition, hand
 		edges.Handler = secgroup.SecurityGroupReachabilityMaterializationHandler{
 			FactLoader:           handlers.FactLoader,
 			Writer:               handlers.SecurityGroupReachabilityWriter,
+			LateralWriter:        handlers.VPCLateralReachabilityWriter,
 			ReadinessLookup:      handlers.ReadinessLookup,
 			PriorGenerationCheck: handlers.PriorGenerationCheck,
 			// ProjectedSourceLedger (issue #4858, #4881) is shared with the AWS,

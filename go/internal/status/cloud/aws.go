@@ -16,6 +16,8 @@ type AWSScanStatus struct {
 	AccountID           string
 	Region              string
 	ServiceKind         string
+	ScopeID             string
+	GenerationID        string
 	Status              string
 	CommitStatus        string
 	FailureClass        string
@@ -23,6 +25,10 @@ type AWSScanStatus struct {
 	APICallCount        int
 	ThrottleCount       int
 	WarningCount        int
+	FactWarningCount    int
+	WarningsTruncated   bool
+	DeniedServices      []string
+	SkippedServices     []string
 	ResourceCount       int
 	RelationshipCount   int
 	TagObservationCount int
@@ -36,7 +42,12 @@ type AWSScanStatus struct {
 }
 
 func CloneAWSScanStatuses(rows []AWSScanStatus) []AWSScanStatus {
-	return slices.Clone(rows)
+	cloned := slices.Clone(rows)
+	for i := range cloned {
+		cloned[i].DeniedServices = slices.Clone(cloned[i].DeniedServices)
+		cloned[i].SkippedServices = slices.Clone(cloned[i].SkippedServices)
+	}
+	return cloned
 }
 
 func RenderAWSScanLines(rows []AWSScanStatus) []string {

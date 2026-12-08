@@ -5,11 +5,15 @@ package postgres
 
 import (
 	"context"
+	"fmt"
+	"io"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/status/generation"
+	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func lifecycleRow(
@@ -27,6 +31,7 @@ func lifecycleRow(
 		observed, ingested, activated, superseded,
 		total, outstanding, inflight, retrying, succeeded, failed, deadLetter,
 		failureClass, failureMessage, failureWorkItemStatus, failureObserved,
+		"",
 		"",
 	}
 }
@@ -277,5 +282,152 @@ func TestListGenerationLifecycleRequiresQueryer(t *testing.T) {
 	var store StatusStore
 	if _, err := store.ListGenerationLifecycle(context.Background(), generation.LifecycleFilter{}); err == nil {
 		t.Fatal("expected error for nil queryer")
+	}
+}
+
+func TestListGenerationLifecycleAggregatesAWSWarnings(t *testing.T) {
+	t.Parallel()
+
+	observed := time.Date(2026, 6, 9, 12, 0, 0, 0, time.UTC)
+	row := lifecycleRow(
+		"aws:123456789012:us-east-1:aws", "gen-partial", "account", "aws", "aws", "gen-partial",
+		true, "scheduled", "", "completed",
+		observed, observed, observed, nil,
+		2, 0, 0, 0, 2, 0, 0,
+		"", "", "", nil,
+	)
+	warningsJSON := `[{"fact_kind":"aws_warning","warning_kind":"permission_denied","error_class":"access_denied","service_kind":"iam"},{"fact_kind":"aws_warning","warning_kind":"permission_denied","error_class":"permission_denied","service_kind":"ec2"},{"fact_kind":"aws_warning","warning_kind":"service_skipped","error_class":"unsupported","service_kind":"eks"},{"fact_kind":"aws_warning","warning_kind":"permission_denied","error_class":"access_denied","service_kind":"ec2"}]`
+	row[len(row)-2] = warningsJSON
+
+	queryer := &fakeQueryer{responses: []fakeRows{{rows: [][]any{row}}}}
+	page, err := NewStatusStore(queryer).ListGenerationLifecycle(context.Background(), generation.LifecycleFilter{
+		ScopeID: "aws:123456789012:us-east-1:aws",
+		Limit:   50,
+	})
+	if err != nil {
+		t.Fatalf("ListGenerationLifecycle() error = %v", err)
+	}
+	if len(page.Records) != 1 {
+		t.Fatalf("records = %d, want 1", len(page.Records))
+	}
+	rec := page.Records[0]
+	if rec.WarningCount != 4 {
+		t.Fatalf("WarningCount = %d, want 4", rec.WarningCount)
+	}
+	if got, want := strings.Join(rec.DeniedServices, ","), "ec2,iam"; got != want {
+		t.Fatalf("DeniedServices = %v, want [ec2 iam]", rec.DeniedServices)
+	}
+	if got, want := strings.Join(rec.SkippedServices, ","), "eks"; got != want {
+		t.Fatalf("SkippedServices = %v, want [eks]", rec.SkippedServices)
+	}
+}
+
+func TestListGenerationLifecycleMapsLoaderFailedAndRejectsMalformedWarningsJSON(t *testing.T) {
+	t.Parallel()
+
+	observed := time.Date(2026, 6, 9, 12, 0, 0, 0, time.UTC)
+	row := lifecycleRow(
+		"aws:123456789012:us-east-1:aws", "gen-partial", "account", "aws", "aws", "gen-partial",
+		true, "scheduled", "", "completed",
+		observed, observed, observed, nil,
+		2, 0, 0, 0, 2, 0, 0,
+		"", "", "", nil,
+	)
+	row[len(row)-2] = `[{"warning_kind":"loader_failed","error_class":"throttled","service_kind":"eks"},{"warning_kind":"loader_failed","error_class":"access_denied","service_kind":"iam"}]`
+
+	queryer := &fakeQueryer{responses: []fakeRows{{rows: [][]any{row}}}}
+	page, err := NewStatusStore(queryer).ListGenerationLifecycle(context.Background(), generation.LifecycleFilter{
+		ScopeID: "aws:123456789012:us-east-1:aws",
+		Limit:   50,
+	})
+	if err != nil {
+		t.Fatalf("ListGenerationLifecycle() error = %v", err)
+	}
+	rec := page.Records[0]
+	if rec.WarningCount != 2 || strings.Join(rec.DeniedServices, ",") != "iam" || strings.Join(rec.SkippedServices, ",") != "eks" {
+		t.Fatalf("unexpected loader_failed rollup: %+v", rec)
+	}
+
+	badRow := append([]any(nil), row...)
+	badRow[len(badRow)-2] = "{invalid-json"
+	if _, err := NewStatusStore(&fakeQueryer{responses: []fakeRows{{rows: [][]any{badRow}}}}).ListGenerationLifecycle(
+		context.Background(),
+		generation.LifecycleFilter{ScopeID: "aws:123456789012:us-east-1:aws", Limit: 50},
+	); err == nil {
+		t.Fatal("ListGenerationLifecycle() error = nil for malformed aws_warnings_json, want error")
+	}
+}
+
+func TestListGenerationLifecycleQueryPagesBeforeLateralWarningProbe(t *testing.T) {
+	t.Parallel()
+
+	cteIdx := strings.Index(listGenerationLifecycleQuery, "WITH paged_generations AS (")
+	limitIdx := strings.Index(listGenerationLifecycleQuery, "LIMIT $7")
+	fromPagedIdx := strings.Index(listGenerationLifecycleQuery, "FROM paged_generations AS generation")
+	lateralIdx := strings.Index(listGenerationLifecycleQuery, "LEFT JOIN LATERAL")
+	if cteIdx < 0 || limitIdx < 0 || fromPagedIdx < 0 || lateralIdx < 0 {
+		t.Fatalf("listGenerationLifecycleQuery missing paged_generations CTE / LIMIT / LATERAL markers:\n%s", listGenerationLifecycleQuery)
+	}
+	if cteIdx >= limitIdx || limitIdx >= fromPagedIdx || fromPagedIdx >= lateralIdx {
+		t.Fatalf("listGenerationLifecycleQuery must bound paged_generations with LIMIT $7 before LATERAL joins (cte=%d limit=%d fromPaged=%d lateral=%d)",
+			cteIdx, limitIdx, fromPagedIdx, lateralIdx)
+	}
+	wantWarnLimit := fmt.Sprintf("LIMIT %d", awsWarningPerRowLimit+1)
+	if !strings.Contains(listGenerationLifecycleQuery, "ORDER BY fr.observed_at DESC, fr.fact_id ASC") || !strings.Contains(listGenerationLifecycleQuery, wantWarnLimit) {
+		t.Fatalf("listGenerationLifecycleQuery must cap per-generation aws_warning LATERAL with ORDER BY fr.observed_at DESC, fr.fact_id ASC and %s:\n%s", wantWarnLimit, listGenerationLifecycleQuery)
+	}
+}
+
+func TestListGenerationLifecycleTruncatesOverLimitAWSWarnings(t *testing.T) {
+	now := time.Date(2026, 4, 2, 16, 0, 0, 0, time.UTC)
+	buildWarningsJSON := func(n int) string {
+		items := make([]string, 0, n)
+		for i := 0; i < n; i++ {
+			items = append(items, `{"warning_kind":"permission_denied","error_class":"access_denied","service_kind":"iam"}`)
+		}
+		return "[" + strings.Join(items, ",") + "]"
+	}
+	makeRow := func(genID, warningsJSON string) []any {
+		return []any{
+			"aws:123456789012:us-east-1:aws", genID, "account", "aws", "aws",
+			genID, true, "scheduled", "fresh", "completed",
+			now, now, now, nil,
+			int64(1), int64(0), int64(0), int64(0), int64(1), int64(0), int64(0),
+			"", "", "", nil,
+			warningsJSON,
+			"",
+		}
+	}
+
+	logBuf := testlogging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelWarn})
+	})
+
+	exactStore := NewStatusStore(&fakeQueryer{responses: []fakeRows{{rows: [][]any{
+		makeRow("gen-exact", buildWarningsJSON(awsWarningPerRowLimit)),
+	}}}})
+	exactPage, err := exactStore.ListGenerationLifecycle(context.Background(), generation.LifecycleFilter{ScopeID: "aws:123456789012:us-east-1:aws", Limit: 10})
+	if err != nil {
+		t.Fatalf("ListGenerationLifecycle(exact) error = %v", err)
+	}
+	if len(exactPage.Records) != 1 || exactPage.Records[0].WarningCount != awsWarningPerRowLimit || exactPage.Records[0].WarningsTruncated {
+		t.Fatalf("exact boundary record = %+v, want WarningCount=%d WarningsTruncated=false", exactPage.Records, awsWarningPerRowLimit)
+	}
+	if logBuf.String() != "" {
+		t.Fatalf("exact boundary unexpectedly emitted warning log: %s", logBuf.String())
+	}
+
+	overStore := NewStatusStore(&fakeQueryer{responses: []fakeRows{{rows: [][]any{
+		makeRow("gen-over", buildWarningsJSON(awsWarningPerRowLimit+1)),
+	}}}})
+	overPage, err := overStore.ListGenerationLifecycle(context.Background(), generation.LifecycleFilter{ScopeID: "aws:123456789012:us-east-1:aws", Limit: 10})
+	if err != nil {
+		t.Fatalf("ListGenerationLifecycle(over) error = %v", err)
+	}
+	if len(overPage.Records) != 1 || overPage.Records[0].WarningCount != awsWarningPerRowLimit || !overPage.Records[0].WarningsTruncated {
+		t.Fatalf("over-limit record = %+v, want WarningCount=%d WarningsTruncated=true", overPage.Records, awsWarningPerRowLimit)
+	}
+	if !strings.Contains(logBuf.String(), "generation lifecycle aws_warning rollup truncated at per-row limit") {
+		t.Fatalf("expected truncation WARN log, got %q", logBuf.String())
 	}
 }

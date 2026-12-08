@@ -58,6 +58,18 @@ func collectorRuntimeStatusToMap(row collector.RuntimeStatus) map[string]any {
 			"acknowledged_at":   nullableRFC3339(row.AcknowledgedFailure.AcknowledgedAt),
 		}
 	}
+	if len(row.DeniedServices) > 0 {
+		result["denied_services"] = row.DeniedServices
+	}
+	if len(row.SkippedServices) > 0 {
+		result["skipped_services"] = row.SkippedServices
+	}
+	if row.WarningCount > 0 {
+		result["warning_count"] = row.WarningCount
+	}
+	if row.WarningsTruncated {
+		result["warnings_truncated"] = true
+	}
 	return result
 }
 
@@ -73,9 +85,13 @@ func scopedCollectorRuntimeStatusesToSlice(rows []collector.RuntimeStatus) []map
 		bootstrapCount             int
 		claimsEnabledCount         int
 		observationCount           int
+		warningCount               int
+		warningsTruncated          bool
 		lastObservedAt             time.Time
 		updatedAt                  time.Time
 		evidenceSources            map[string]struct{}
+		deniedServices             map[string]struct{}
+		skippedServices            map[string]struct{}
 	}
 
 	aggregates := map[string]*aggregate{}
@@ -89,6 +105,8 @@ func scopedCollectorRuntimeStatusesToSlice(rows []collector.RuntimeStatus) []map
 				statusCategory:  row.StatusCategory,
 				health:          row.Health,
 				evidenceSources: map[string]struct{}{},
+				deniedServices:  map[string]struct{}{},
+				skippedServices: map[string]struct{}{},
 			}
 			aggregates[key] = current
 		}
@@ -106,6 +124,8 @@ func scopedCollectorRuntimeStatusesToSlice(rows []collector.RuntimeStatus) []map
 			current.claimsEnabledCount++
 		}
 		current.observationCount += row.ObservationCount
+		current.warningCount += row.WarningCount
+		current.warningsTruncated = current.warningsTruncated || row.WarningsTruncated
 		if row.LastObservedAt.After(current.lastObservedAt) {
 			current.lastObservedAt = row.LastObservedAt
 		}
@@ -115,6 +135,16 @@ func scopedCollectorRuntimeStatusesToSlice(rows []collector.RuntimeStatus) []map
 		for _, source := range row.EvidenceSources {
 			if source = strings.TrimSpace(source); source != "" {
 				current.evidenceSources[source] = struct{}{}
+			}
+		}
+		for _, svc := range row.DeniedServices {
+			if svc = strings.TrimSpace(svc); svc != "" {
+				current.deniedServices[svc] = struct{}{}
+			}
+		}
+		for _, svc := range row.SkippedServices {
+			if svc = strings.TrimSpace(svc); svc != "" {
+				current.skippedServices[svc] = struct{}{}
 			}
 		}
 	}
@@ -128,7 +158,7 @@ func scopedCollectorRuntimeStatusesToSlice(rows []collector.RuntimeStatus) []map
 	collectors := make([]map[string]any, 0, len(keys))
 	for _, key := range keys {
 		row := aggregates[key]
-		collectors = append(collectors, map[string]any{
+		entry := map[string]any{
 			"collector_kind":               row.collectorKind,
 			"runtime_mode":                 row.runtimeMode,
 			"status_category":              row.statusCategory,
@@ -138,19 +168,32 @@ func scopedCollectorRuntimeStatusesToSlice(rows []collector.RuntimeStatus) []map
 			"enabled_count":                row.enabledCount,
 			"bootstrap_count":              row.bootstrapCount,
 			"claims_enabled_count":         row.claimsEnabledCount,
-			"evidence_sources":             sortedCollectorEvidenceSources(row.evidenceSources),
+			"evidence_sources":             sortedStringSetKeys(row.evidenceSources),
 			"observation_count":            row.observationCount,
 			"last_observed_at":             nullableRFC3339(row.lastObservedAt),
 			"updated_at":                   nullableRFC3339(row.updatedAt),
-		})
+		}
+		if len(row.deniedServices) > 0 {
+			entry["denied_services"] = sortedStringSetKeys(row.deniedServices)
+		}
+		if len(row.skippedServices) > 0 {
+			entry["skipped_services"] = sortedStringSetKeys(row.skippedServices)
+		}
+		if row.warningCount > 0 {
+			entry["warning_count"] = row.warningCount
+		}
+		if row.warningsTruncated {
+			entry["warnings_truncated"] = true
+		}
+		collectors = append(collectors, entry)
 	}
 	return collectors
 }
 
-func sortedCollectorEvidenceSources(sources map[string]struct{}) []string {
-	result := make([]string, 0, len(sources))
-	for source := range sources {
-		result = append(result, source)
+func sortedStringSetKeys(values map[string]struct{}) []string {
+	result := make([]string, 0, len(values))
+	for value := range values {
+		result = append(result, value)
 	}
 	sort.Strings(result)
 	return result

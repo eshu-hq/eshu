@@ -58,3 +58,7 @@ BenchmarkContainerImageDerivedFromRows	780604	520403
 # -benchtime=100ms -count=6, 2026-12-07, median of 6 samples, with ~2.5x headroom.
 BenchmarkExtractIndirectExposure	6100000	2433609
 BenchmarkExtractIAMBroadGrantRows	10300000	4114838
+# #12305 VPC lateral reachability evaluator: baseline captured on linux/arm64,
+# go test ./internal/reducer/secgroup -bench='^BenchmarkEvaluateVPCLateralReachability$'
+# -benchtime=100ms -count=6, 2026-12-07, median of 6 samples.
+BenchmarkEvaluateVPCLateralReachability	1900000	1281176

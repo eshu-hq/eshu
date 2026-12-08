@@ -980,3 +980,24 @@ BenchmarkReducerPlatformGraphConflictKeyAllDomains-12                       	  7
 BenchmarkReducerPlatformGraphConflictKeyAllDomains-12                       	  741693	       164.9 ns/op	     352 B/op	       5 allocs/op
 BenchmarkReducerPlatformGraphConflictKeyAllDomains-12                       	  743570	       162.9 ns/op	     352 B/op	       5 allocs/op
 BenchmarkReducerPlatformGraphConflictKeyAllDomains-12                       	  746055	       163.5 ns/op	     352 B/op	       5 allocs/op
+goos: linux
+goarch: arm64
+pkg: github.com/eshu-hq/eshu/go/internal/reducer/secgroup
+BenchmarkEvaluateVPCLateralReachability-16         	      87	   1302084 ns/op	 1101811 B/op	   12837 allocs/op
+BenchmarkEvaluateVPCLateralReachability-16         	      99	   1279699 ns/op	 1101561 B/op	   12837 allocs/op
+BenchmarkEvaluateVPCLateralReachability-16         	      94	   1285459 ns/op	 1101553 B/op	   12836 allocs/op
+BenchmarkEvaluateVPCLateralReachability-16         	      99	   1282654 ns/op	 1101613 B/op	   12837 allocs/op
+BenchmarkEvaluateVPCLateralReachability-16         	     100	   1279529 ns/op	 1101644 B/op	   12837 allocs/op
+BenchmarkEvaluateVPCLateralReachability-16         	      97	   1276952 ns/op	 1101597 B/op	   12837 allocs/op
+BenchmarkEvaluateVPCLateralReachabilityScale/4vpcs_5hosts_44nodes-16         	      99	   1288424 ns/op	 1101568 B/op	   12836 allocs/op
+BenchmarkEvaluateVPCLateralReachabilityScale/4vpcs_5hosts_44nodes-16         	      93	   1287362 ns/op	 1101619 B/op	   12837 allocs/op
+BenchmarkEvaluateVPCLateralReachabilityScale/4vpcs_5hosts_44nodes-16         	      98	   1263993 ns/op	 1101614 B/op	   12837 allocs/op
+BenchmarkEvaluateVPCLateralReachabilityScale/4vpcs_5hosts_44nodes-16         	     100	   1275461 ns/op	 1101644 B/op	   12837 allocs/op
+BenchmarkEvaluateVPCLateralReachabilityScale/4vpcs_5hosts_44nodes-16         	      98	   1274474 ns/op	 1101586 B/op	   12836 allocs/op
+BenchmarkEvaluateVPCLateralReachabilityScale/4vpcs_5hosts_44nodes-16         	     100	   1279828 ns/op	 1101598 B/op	   12837 allocs/op
+BenchmarkEvaluateVPCLateralReachabilityScale/8vpcs_15hosts_248nodes-16       	       5	  20891490 ns/op	15392648 B/op	  173941 allocs/op
+BenchmarkEvaluateVPCLateralReachabilityScale/8vpcs_15hosts_248nodes-16       	       5	  20593093 ns/op	15410844 B/op	  173932 allocs/op
+BenchmarkEvaluateVPCLateralReachabilityScale/8vpcs_15hosts_248nodes-16       	       5	  20694104 ns/op	15410835 B/op	  173932 allocs/op
+BenchmarkEvaluateVPCLateralReachabilityScale/8vpcs_15hosts_248nodes-16       	       5	  20800293 ns/op	15411428 B/op	  173934 allocs/op
+BenchmarkEvaluateVPCLateralReachabilityScale/8vpcs_15hosts_248nodes-16       	       5	  20938162 ns/op	15446220 B/op	  173945 allocs/op
+BenchmarkEvaluateVPCLateralReachabilityScale/8vpcs_15hosts_248nodes-16       	       5	  20975157 ns/op	15414392 B/op	  173943 allocs/op

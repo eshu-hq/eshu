@@ -100,6 +100,13 @@
       "TestGenerationTransitionsMatchesLegacyAndUsesTopNHeapsortLive"
     ]
   },
+  "go/internal/storage/postgres/generation_warning_readback_live_test.go": {
+    "group": "readiness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive"
+    ]
+  },
   "go/internal/storage/postgres/identity_epoch_scope_gen_index_live_test.go": {
     "group": "readiness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

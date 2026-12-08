@@ -41,6 +41,7 @@ CloudResource join index or node uid (`cloudjoin`), quarantine
 | `ExtractSecurityGroupReachability` | no cross-package caller today; also the shared extractor `SecurityGroupRuleMaterializationHandler` calls for rule-node projection |
 | `SecurityGroupReachabilityEvidenceSource` | `cmd/reducer` (wires `ProjectedSourceEdgeBackfiller`) and `internal/reducer`'s own backfill-reader test call it directly -- no root compat forwarder |
 | `SecurityGroupReachabilityNodesNotReadyFailureClass` | `internal/storage/postgres`' readiness claim gate -- a storage contract literal, not just a Go identifier -- called directly, no root compat alias |
+| `VPCLateralReachabilityWriter` / `VPCLateralReachabilityResult` / `ExtractVPCLateralReachabilityRows` / `VPCLateralReachabilityEvidenceSource` | Phase 2 lateral VPC reachability (`CAN_REACH_LATERALLY` under `"reducer/vpc-lateral-reachability"`); wired on `SecurityGroupReachabilityMaterializationHandler.LateralWriter` |
 
 See `doc.go` for the godoc-rendered contract.
 
@@ -65,7 +66,9 @@ Every `skip_reason` and `endpoint_kind` is recorded even at zero so the series
 exists and a rising skip rate charts from zero. Span
 `reducer.security_group_reachability_materialization`; each handler's
 completion log carries per-stage `load` / `extract` / `retract` /
-`graph_write` / `phase_publish` / `total_duration_seconds`.
+`graph_write` / `phase_publish` / `total_duration_seconds` plus Phase 2
+`lateral_edge_count`, `lateral_skipped`, and `lateral_quarantined` fields
+(`EC2InstancePostureHandleBinding` declares the `ec2_instance_posture` input).
 
 ## Gotchas / invariants
 
@@ -81,6 +84,12 @@ completion log carries per-stage `load` / `extract` / `retract` /
   (rule, endpoint, cloud-resource); a miss on any one is retryable via
   `SecurityGroupReachabilityNodesNotReadyFailureClass`, enrolled in
   `nonCountingReducerRetryFailureClasses` so it never erodes the retry budget.
+- Phase 2 `CAN_REACH_LATERALLY` edges stamp `confidence_tier = "rule_evaluated"`
+  for peer SG-to-SG / CIDR-to-CIDR intersections (same-VPC, VPC peering,
+  Transit Gateway, Interface VPCE) and `confidence_tier = "gateway_egress_inferred"`
+  for same-VPC Gateway VPC endpoints permitted by wildcard CIDR (`0.0.0.0/0` /
+  `::/0`) or managed prefix-list (`prefix_list`) egress rules, since VPC
+  route-table associations are not evaluated.
 - The projected-source ledger (issue #4858, #4881) records the UNION of the
   SG->rule edge source uids (keyed `sg_uid`) and the rule->endpoint edge
   source uids (keyed `rule_uid`) BEFORE the edge writes, so a crash mid-write

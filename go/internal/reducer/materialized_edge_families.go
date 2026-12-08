@@ -136,6 +136,8 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 	"WriteCloudResourceContainerImageEdges": "cloud_resource_container_image",
 	"WriteEC2UsesProfileEdges":              "ec2_uses_profile",
 	"WriteS3LogsToEdges":                    "s3_logs_to",
+	"WriteUnifiedLogsToEdges":               "unified_logs_to",
+	"WriteVPCLateralReachabilityEdges":      "vpc_lateral_reachability",
 	"WriteWorkloadCloudRelationshipEdges":   "workload_cloud_relationship",
 
 	// Security-group reachability. Two ports, two families: the SG->rule edge

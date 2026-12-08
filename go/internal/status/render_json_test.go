@@ -4,6 +4,8 @@
 package status_test
 
 import (
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -247,5 +249,90 @@ func TestRenderStatusIncludesAWSCloudScans(t *testing.T) {
 		!strings.Contains(text, "failure=budget_exhausted") ||
 		!strings.Contains(text, "AWS cloud scans truncated: limit=1000") {
 		t.Fatalf("RenderText() = %s, want AWS cloud scan summary", text)
+	}
+}
+
+func TestAWSScansJSONSerializesDeniedAndSkippedServices(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	rows := []cloud.AWSScanStatus{
+		{
+			CollectorInstanceID: "aws-prod",
+			AccountID:           "123456789012",
+			Region:              "us-east-1",
+			ServiceKind:         "ec2",
+			Status:              "partial",
+			CommitStatus:        "committed",
+			WarningCount:        2,
+			DeniedServices:      []string{"wafv2", "cloudtrail"},
+			SkippedServices:     []string{"opensearch"},
+			LastCompletedAt:     now,
+		},
+		{
+			CollectorInstanceID: "aws-prod",
+			AccountID:           "123456789012",
+			Region:              "us-east-1",
+			ServiceKind:         "s3",
+			Status:              "succeeded",
+			CommitStatus:        "committed",
+			LastCompletedAt:     now,
+		},
+	}
+
+	projected := cloud.AWSScansJSON(rows)
+	if len(projected) != 2 {
+		t.Fatalf("len(AWSScansJSON()) = %d, want 2", len(projected))
+	}
+	if !reflect.DeepEqual(projected[0].DeniedServices, []string{"wafv2", "cloudtrail"}) {
+		t.Fatalf("projected[0].DeniedServices = %#v, want [wafv2 cloudtrail]", projected[0].DeniedServices)
+	}
+	if !reflect.DeepEqual(projected[0].SkippedServices, []string{"opensearch"}) {
+		t.Fatalf("projected[0].SkippedServices = %#v, want [opensearch]", projected[0].SkippedServices)
+	}
+
+	raw, err := json.Marshal(projected)
+	if err != nil {
+		t.Fatalf("json.Marshal(AWSScansJSON()) error = %v", err)
+	}
+	var decoded []map[string]any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v", err)
+	}
+	if got := decoded[0]["denied_services"]; !reflect.DeepEqual(got, []any{"wafv2", "cloudtrail"}) {
+		t.Fatalf("decoded[0].denied_services = %#v, want [wafv2 cloudtrail]", got)
+	}
+	if got := decoded[0]["skipped_services"]; !reflect.DeepEqual(got, []any{"opensearch"}) {
+		t.Fatalf("decoded[0].skipped_services = %#v, want [opensearch]", got)
+	}
+	if _, exists := decoded[1]["denied_services"]; exists {
+		t.Fatalf("decoded[1] unexpectedly serialized empty denied_services: %#v", decoded[1])
+	}
+	if _, exists := decoded[1]["skipped_services"]; exists {
+		t.Fatalf("decoded[1] unexpectedly serialized empty skipped_services: %#v", decoded[1])
+	}
+
+	report := status.BuildReport(
+		status.RawSnapshot{
+			AsOf:          now,
+			AWSCloudScans: rows,
+		},
+		status.DefaultOptions(),
+	)
+	payload, err := status.RenderJSON(report)
+	if err != nil {
+		t.Fatalf("RenderJSON() error = %v, want nil", err)
+	}
+	body := string(payload)
+	for _, want := range []string{
+		`"denied_services"`,
+		`"wafv2"`,
+		`"cloudtrail"`,
+		`"skipped_services"`,
+		`"opensearch"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("RenderJSON() = %s, want %q", payload, want)
+		}
 	}
 }
