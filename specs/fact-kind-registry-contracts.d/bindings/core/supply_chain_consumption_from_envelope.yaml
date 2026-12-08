@@ -5,4 +5,4 @@ reducer_dir: go/internal/reducer/supplychain/core
 symbol: supplyChainConsumptionFromEnvelope
 kinds:
     - reducer_package_consumption_correlation
-declaration: go/internal/reducer/supplychain/core/fact_bindings.go:26
+declaration: go/internal/reducer/supplychain/core/fact_bindings.go:35

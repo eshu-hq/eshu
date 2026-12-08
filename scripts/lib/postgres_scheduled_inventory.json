@@ -25,6 +25,7 @@
     "postgres_scheduled_inventory.d/search.json",
     "postgres_scheduled_inventory.d/search_index_retention.json",
     "postgres_scheduled_inventory.d/secret_lines.json",
+    "postgres_scheduled_inventory.d/ssmhost.json",
     "postgres_scheduled_inventory.d/supply_chain_index.json",
     "postgres_scheduled_inventory.d/terraform_catalog.json",
     "postgres_scheduled_inventory.d/tfstate.json"

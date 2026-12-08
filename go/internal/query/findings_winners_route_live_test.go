@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
+	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -69,56 +71,16 @@ func TestFindingsWinnersRouteParityLive(t *testing.T) {
 		filter  impact.FindingFilter
 		wantIDs []string
 	}{
-		{
-			name:    "pypi_active_priority_desc",
-			filter:  impact.FindingFilter{Ecosystem: "pypi", Sort: "priority_score_desc", Limit: 10},
-			wantIDs: []string{"finding:r2", "finding:r4"},
-		},
-		{
-			name:    "repo_and_severity_critical",
-			filter:  impact.FindingFilter{RepositoryID: "repository:route:alpha", Severity: "critical", Sort: "priority_score_desc", Limit: 10},
-			wantIDs: []string{"finding:r1"},
-		},
-		{
-			name:    "ecosystem_case_fold",
-			filter:  impact.FindingFilter{Ecosystem: "NPM", Sort: "finding_id", Limit: 10},
-			wantIDs: []string{"finding:r1"},
-		},
-		{
-			name:    "ecosystem_miss",
-			filter:  impact.FindingFilter{Ecosystem: "cargo", Limit: 10},
-			wantIDs: nil,
-		},
-		{
-			name:    "advisory_id",
-			filter:  impact.FindingFilter{AdvisoryID: "GHSA-r1-2026", Limit: 10},
-			wantIDs: []string{"finding:r1"},
-		},
-		{
-			name:    "subject_digest",
-			filter:  impact.FindingFilter{SubjectDigest: "sha256:r1route", Limit: 10},
-			wantIDs: []string{"finding:r1"},
-		},
-		{
-			name:    "cursor_priority_score_desc",
-			filter:  impact.FindingFilter{RepositoryID: "repository:route:alpha", Sort: "priority_score_desc", AfterFindingID: "finding:r2", Limit: 10},
-			wantIDs: []string{"finding:r1"},
-		},
-		{
-			name:    "suppressed_include_live_and_expired",
-			filter:  impact.FindingFilter{Ecosystem: "pypi", IncludeSuppressed: true, Sort: "finding_id", Limit: 10},
-			wantIDs: []string{"finding:r2", "finding:r3", "finding:r4"},
-		},
-		{
-			name:    "suppressed_ignored_only",
-			filter:  impact.FindingFilter{RepositoryID: "repository:route:beta", SuppressionState: "ignored", IncludeSuppressed: true, Limit: 10},
-			wantIDs: []string{"finding:r3"},
-		},
-		{
-			name:    "suppressed_expired_only",
-			filter:  impact.FindingFilter{RepositoryID: "repository:route:beta", SuppressionState: "expired", IncludeSuppressed: true, Limit: 10},
-			wantIDs: []string{"finding:r4"},
-		},
+		{"pypi_active_priority_desc", impact.FindingFilter{Ecosystem: "pypi", Sort: "priority_score_desc", Limit: 10}, []string{"finding:r2", "finding:r4"}},
+		{"repo_and_severity_critical", impact.FindingFilter{RepositoryID: "repository:route:alpha", Severity: "critical", Sort: "priority_score_desc", Limit: 10}, []string{"finding:r1"}},
+		{"ecosystem_case_fold", impact.FindingFilter{Ecosystem: "NPM", Sort: "finding_id", Limit: 10}, []string{"finding:r1"}},
+		{"ecosystem_miss", impact.FindingFilter{Ecosystem: "cargo", Limit: 10}, nil},
+		{"advisory_id", impact.FindingFilter{AdvisoryID: "GHSA-r1-2026", Limit: 10}, []string{"finding:r1"}},
+		{"subject_digest", impact.FindingFilter{SubjectDigest: "sha256:r1route", Limit: 10}, []string{"finding:r1"}},
+		{"cursor_priority_score_desc", impact.FindingFilter{RepositoryID: "repository:route:alpha", Sort: "priority_score_desc", AfterFindingID: "finding:r2", Limit: 10}, []string{"finding:r1"}},
+		{"suppressed_include_live_and_expired", impact.FindingFilter{Ecosystem: "pypi", IncludeSuppressed: true, Sort: "finding_id", Limit: 10}, []string{"finding:r2", "finding:r3", "finding:r4"}},
+		{"suppressed_ignored_only", impact.FindingFilter{RepositoryID: "repository:route:beta", SuppressionState: "ignored", IncludeSuppressed: true, Limit: 10}, []string{"finding:r3"}},
+		{"suppressed_expired_only", impact.FindingFilter{RepositoryID: "repository:route:beta", SuppressionState: "expired", IncludeSuppressed: true, Limit: 10}, []string{"finding:r4"}},
 	}
 
 	for _, tc := range cases {
@@ -142,6 +104,89 @@ func TestFindingsWinnersRouteParityLive(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("only_eol_skips_non_eol_prefix", func(t *testing.T) {
+		const (
+			eolScope = "git-repository-scope:repository:route_eol"
+			eolGen   = "gen:route_eol"
+			eolRepo  = "repository:route_eol"
+			eolImage = "ghcr.io/example/route-eol:1"
+		)
+		seedWinnersDefaultActiveScope(t, ctx, database, eolScope, "git_repository", eolGen, readAt)
+		findings := make([]supplychaincore.SupplyChainImpactFinding, 0, 6)
+		for i := range 4 {
+			cve := fmt.Sprintf("CVE-2026-990%d", i+1)
+			findings = append(findings, supplychaincore.SupplyChainImpactFinding{
+				CVEID: cve, AdvisoryID: cve, PackageID: fmt.Sprintf("pkg:npm/prefix-%d@1.0.0", i+1),
+				Ecosystem: "npm", ObservedVersion: "1.0.0", MatchReason: "npm_semver_affected_range",
+				Status: supplychaincore.SupplyChainImpactAffectedExact, CVSSScore: 9.0, PriorityScore: 95 - i,
+				PriorityBucket: "critical", RepositoryID: eolRepo, ImageRef: eolImage, DetectionProfile: supplychaincore.DetectionProfilePrecise,
+			})
+		}
+		findings = append(findings,
+			supplychaincore.SupplyChainImpactFinding{
+				CVEID: "CVE-2017-5638", AdvisoryID: "CVE-2017-5638", PackageID: "pkg:maven/struts@2.3.30",
+				Ecosystem: "maven", ObservedVersion: "2.3.30", MatchReason: "maven_range_match",
+				Status: supplychaincore.SupplyChainImpactAffectedExact, CVSSScore: 8.5, PriorityScore: 85,
+				PriorityBucket: "high", RepositoryID: eolRepo, ImageRef: eolImage, DetectionProfile: supplychaincore.DetectionProfilePrecise,
+				EOLRisk: &supplychainmodel.EOLRisk{Status: "eol", Product: "struts", Cycle: "2.3"},
+			},
+			supplychaincore.SupplyChainImpactFinding{
+				AdvisoryID: "eol:java:8", PackageID: "eol:java:" + eolRepo + ":8",
+				Ecosystem: "java", ObservedVersion: "8", MatchReason: "eol_lifecycle_eol",
+				Status: supplychaincore.SupplyChainImpactPossiblyAffected, PriorityScore: 80,
+				PriorityBucket: "high", RepositoryID: eolRepo, ImageRef: eolImage, DetectionProfile: supplychaincore.DetectionProfilePrecise,
+			},
+		)
+		writer := supplychaincore.PostgresSupplyChainImpactWriter{
+			DB: storagepostgres.SupplyChainImpactBeginner{Beginner: storagepostgres.SQLDB{DB: database}}, Now: func() time.Time { return readAt },
+		}
+		if _, err := writer.WriteSupplyChainImpactFindings(ctx, supplychaincore.SupplyChainImpactWrite{
+			FencingToken: 1, IntentID: "intent:route:only-eol", ScopeID: eolScope, GenerationID: eolGen,
+			SourceSystem: "vulnerability_intelligence", Cause: "#12310 OnlyEOL route live proof", Findings: findings,
+		}); err != nil {
+			t.Fatalf("WriteSupplyChainImpactFindings: %v", err)
+		}
+		backfill := storagepostgres.SupplyChainImpactSupportsBackfill{DB: storagepostgres.SQLDB{DB: database}, ChunkSize: 100}
+		for step, completed := 0, false; step < 20 && !completed; step++ {
+			report, err := backfill.RunStep(ctx)
+			if err != nil {
+				t.Fatalf("supports backfill step %d: %v", step, err)
+			}
+			completed = report.Complete
+			if step == 19 && !completed {
+				t.Fatal("supports backfill did not reach completion")
+			}
+		}
+		if err := storagepostgres.NewSupplyChainImpactWinnersStore(storagepostgres.SQLDB{DB: database}).RebuildAllWinners(ctx); err != nil {
+			t.Fatalf("RebuildAllWinners: %v", err)
+		}
+		if prefix, err := store.ListSupplyChainImpactFindings(ctx, impact.FindingFilter{
+			RepositoryID: eolRepo, Sort: "priority_score_desc", Limit: 2,
+		}); err != nil || len(prefix) != 2 || prefix[0].AdvisoryID != "CVE-2026-9901" || prefix[1].AdvisoryID != "CVE-2026-9902" {
+			t.Fatalf("non-EOL prefix probe = (%+v, %v), want top-2 non-EOL CVEs", prefix, err)
+		}
+		for _, tc := range []struct {
+			name   string
+			filter impact.FindingFilter
+		}{
+			{"winners", impact.FindingFilter{RepositoryID: eolRepo, Sort: "priority_score_desc", Limit: 2, OnlyEOL: true}},
+			{"winners_supplement", impact.FindingFilter{RepositoryID: eolRepo, DetectionProfile: impact.ProfilePrecise, Sort: "priority_score_desc", Limit: 2, OnlyEOL: true}},
+			{"supports_grant", impact.FindingFilter{RepositoryID: eolRepo, AllowedScopeIDs: []string{eolScope}, Sort: "priority_score_desc", Limit: 2, OnlyEOL: true}},
+			{"supports_image", impact.FindingFilter{ImageRef: eolImage, Sort: "priority_score_desc", Limit: 2, OnlyEOL: true}},
+		} {
+			rows, err := store.ListSupplyChainImpactFindings(ctx, tc.filter)
+			if err != nil || len(rows) != 2 || rows[0].AdvisoryID != "CVE-2017-5638" || rows[0].EOLRisk == nil || rows[0].EOLRisk.Status != "eol" || rows[1].AdvisoryID != "eol:java:8" {
+				t.Fatalf("%s OnlyEOL = (%+v, %v), want [CVE-2017-5638(eol) eol:java:8]", tc.name, rows, err)
+			}
+		}
+		legacy := impact.PostgresFindingStore{DB: database, ReadFromWinners: false, Now: func() time.Time { return readAt }}
+		if rows, err := legacy.ListSupplyChainImpactFindings(ctx, impact.FindingFilter{
+			RepositoryID: eolRepo, Sort: "priority_score_desc", Limit: 2, OnlyEOL: true,
+		}); err != nil || len(rows) != 0 {
+			t.Fatalf("legacy armed OnlyEOL = (len=%d, err=%v), want (0, nil)", len(rows), err)
+		}
+	})
 }
 
 func seedFindingsWinnersRouteParityCorpus(t *testing.T, ctx context.Context, database *sql.DB, readAt time.Time) {

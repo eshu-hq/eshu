@@ -4,9 +4,9 @@ Part of the [Correlation Atlas](README.md). Read from code at `7c2948825d`
 unless a line says Observed.
 
 `supply_chain_impact` is the widest join in the system. It reads vulnerability
-records, package and image records, repository manifest rows, and workload rows
-from the runtime group. For the reader-facing explanation of statuses and
-priority, see
+records, package and image records, repository manifest rows, runtime
+declarations, AWS SSM host inventory, and workload rows from the runtime group.
+For the reader-facing explanation of statuses and priority, see
 Advisory Intelligence: How Correlation Works (advisory intelligence correlation flow).
 
 ## Who feeds what
@@ -24,6 +24,8 @@ flowchart LR
   IDN -. "reducer_container_image_identity rows" .-> IMP
   SBOM["SBOM documents"] --> ATT["sbom_attestation_attachment"]
   ATT -. "attached components" .-> IMP
+  RT["Runtime declarations"] --> IMP
+  SSM["AWS SSM host inventory"] --> IMP
   GIT["Repository manifest rows"] -. "read, not a trigger kind" .-> IMP
   WL["Workload and platform rows"] -. "read" .-> IMP
   IMP["supply_chain_impact"] --> FIND["Findings, one copy per scope that built it"]
@@ -40,14 +42,17 @@ hold a copy of the same finding. The winners table
 
 `BuildSupplyChainImpactReducerIntent` in
 `projector/supply/chain/impact/intents.go` queues one run per scope snapshot
-that holds any of twelve record kinds: `vulnerability.cve`,
+that holds any of sixteen record kinds: `vulnerability.cve`,
 `vulnerability.affected_package`, `vulnerability.epss_score`,
 `vulnerability.known_exploited`, `vulnerability.suppression`,
 `security_alert.repository_alert`, `package_registry.package`, `sbom.component`,
-and four `oci_registry.*` image kinds. A `go-reachability://` scope takes its own
-branch. A snapshot that holds none of the twelve, which includes every git
-snapshot, queues a marker run instead
-(`projector/supply/chain/impact/manifest_trigger.go`). The marker run compares
+parseable `sbom.document`, four `oci_registry.*` image kinds,
+`runtime_declaration.version`, `aws_ssm_host_application`, and
+`aws_ssm_host_platform`. A `go-reachability://` scope takes its own branch.
+A snapshot that holds none of the sixteen falls through to non-derived
+scanner-worker (`vulnerability.os_package` / clean `scanner_worker.analysis`),
+git manifest marker (`projector/supply/chain/impact/manifest_trigger.go`), or
+clean SBOM-removal retraction branches. The manifest marker run compares
 the snapshot's dependency rows with the earlier ones. When nothing changed and
 the earlier base is readable, it re-opens nothing.
 
@@ -137,7 +142,7 @@ supply chain are left out of blanket replay.
 | `package_source_correlation` | A new snapshot holding package_registry.source_hint or package_registry.package | None found | `projector/package/source/reducer_intent.go` |
 | `sbom_attestation_attachment` | A new snapshot holding sbom.document, attestation.statement, oci_registry.image_referrer | None found for the attachment run itself. A parked `supply_chain_impact` run in the same scope and snapshot is woken when the attachment run finishes (event E15) | `projector/sbom/attestation/attachment_intents.go`<br>`reducer/supplychain/core/attachment_wait.go` |
 | `security_alert_reconciliation` | A new snapshot holding `security_alert.repository_alert` or `package_registry.package` | None found. It waits, in the same scope, for `supply_chain_impact` to finish | `projector/security/alert_reconciliation_intents.go`<br>`storage/postgres/reducer_queue_readiness_sql.go` |
-| `supply_chain_impact` | A new snapshot holding vulnerability and supply-chain kinds; go-reachability scope; manifest marker fallback | Holder fan-out (cause-labelled); manifest marker; suppression diff; re-opened when these finish: identity and ci_cd; SBOM and impact waits; produces advisory group | `projector/supply/chain/impact/intents.go`<br>`reducer/supplychain/core/fanout.go`<br>`reducer/supplychain/core/manifest_trigger.go` |
+| `supply_chain_impact` | A new snapshot holding any of the sixteen vulnerability, supply-chain, runtime-declaration, or SSM host inventory kinds; go-reachability scope; non-derived scanner-worker, manifest marker, or SBOM-removal fallback | Holder fan-out (cause-labelled); manifest marker; suppression diff; re-opened when these finish: identity and ci_cd; SBOM and impact waits; produces advisory group | `projector/supply/chain/impact/intents.go`<br>`reducer/supplychain/core/fanout.go`<br>`reducer/supplychain/core/manifest_trigger.go` |
 
 ## Not found
 

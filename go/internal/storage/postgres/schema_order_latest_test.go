@@ -470,4 +470,8 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	"fact_records_tfstate_resource_anchor_keys_v1_idx",
 	"fact_records_terraform_state_managed_type_idx",
 	"fact_records_tfstate_tag_observation_keyset_idx",
+	// Migrations 458-459 (#12310) add concurrent partial btrees on fact_records
+	// for active SSM host application name/prefix and instance_id lookups.
+	"fact_records_aws_ssm_host_app_name_lookup_idx",
+	"fact_records_aws_ssm_host_instance_lookup_idx",
 }

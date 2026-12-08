@@ -32,6 +32,9 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactPostActiveEvidence(
 ) ([]facts.Envelope, supplyChainImpactExpansionCounts, error) {
 	var expansion supplyChainImpactExpansionCounts
 	if assetOwned {
+		if h.authorizedStaticOnly {
+			return envelopes, expansion, nil
+		}
 		var err error
 		var ssmAdded, ssmSkipped int
 		envelopes, ssmAdded, ssmSkipped, err = h.loadSupplyChainImpactAssetOwnedEvidence(ctx, intent, envelopes, budget, truncation, scoped, timing)
@@ -39,6 +42,23 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactPostActiveEvidence(
 			return nil, expansion, err
 		}
 		expansion.ssmHost, expansion.ssmHostSkipped = ssmAdded, ssmSkipped
+		return envelopes, expansion, nil
+	}
+	if h.authorizedStaticOnly {
+		if budget.exhausted() {
+			return envelopes, expansion, nil
+		}
+		phaseStarted := time.Now()
+		ssmEnvelopes, ssmSkipped, ssmTruncated, err := h.loadSupplyChainImpactSSMHostFactsWithStats(ctx, envelopes, budget)
+		timing.loadSSMHostDuration = time.Since(phaseStarted)
+		if err != nil {
+			return nil, expansion, fmt.Errorf("load supply chain impact SSM host facts: %w", err)
+		}
+		before := len(envelopes)
+		envelopes = appendUniqueSupplyChainImpactFacts(envelopes, ssmEnvelopes...)
+		expansion.ssmHost = len(envelopes) - before
+		expansion.ssmHostSkipped = ssmSkipped
+		truncation.budget = truncation.budget || ssmTruncated || budget.exhausted()
 		return envelopes, expansion, nil
 	}
 	var err error
@@ -73,12 +93,13 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactAssetOwnedEvidence(
 		return envelopes, 0, 0, nil
 	}
 	phaseStarted := time.Now()
-	loaded, skipped, err := h.loadSupplyChainImpactSSMHostFacts(ctx, envelopes, budget)
+	loaded, skipped, ssmTruncated, err := h.loadSupplyChainImpactSSMHostFactsWithStats(ctx, envelopes, budget)
 	timing.loadSSMHostDuration = time.Since(phaseStarted)
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("load supply chain impact SSM host facts: %w", err)
 	}
 	before := len(envelopes)
 	envelopes = appendUniqueSupplyChainImpactFacts(envelopes, loaded...)
+	truncation.budget = truncation.budget || ssmTruncated
 	return envelopes, len(envelopes) - before, skipped, nil
 }

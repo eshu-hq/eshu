@@ -108,10 +108,16 @@ func sortedSetKeys(set map[string]struct{}) []string {
 
 // coalescedFindingGroupID returns the advisory-group id (#10411) a finding
 // row belongs to: its CVE id when it names one, else its advisory id, each
-// trimmed. An empty result names no group.
+// trimmed. Standalone lifecycle/EOL findings carry no CVE id and a synthetic
+// "eol:*" advisory id; they are not vulnerability advisories and name no
+// AdvisoryGroup. An empty result names no group.
 func coalescedFindingGroupID(cveID string, advisoryID string) string {
 	if id := strings.TrimSpace(cveID); id != "" {
 		return id
 	}
-	return strings.TrimSpace(advisoryID)
+	id := strings.TrimSpace(advisoryID)
+	if len(id) >= len("eol:") && strings.EqualFold(id[:len("eol:")], "eol:") {
+		return ""
+	}
+	return id
 }

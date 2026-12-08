@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	ssmhostfacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -239,4 +240,24 @@ func osPackageAdvisoryFactEnvelopeFromTarget(target workflow.OSPackageAdvisoryTa
 		GenerationID: generationID,
 		Payload:      payload,
 	}, true
+}
+
+// ListActiveSSMHostApplicationFacts loads active-generation aws_ssm_host_application
+// envelopes matching filter through the dedicated ssmhost reader.
+func (s FactStore) ListActiveSSMHostApplicationFacts(
+	ctx context.Context,
+	filter ssmhostfacts.PackageFilter,
+) ([]facts.Envelope, bool, error) {
+	if s.database == nil {
+		return nil, false, fmt.Errorf("fact store database is required")
+	}
+	loader, err := ssmhostfacts.NewLoader(s.database)
+	if err != nil {
+		return nil, false, fmt.Errorf("init ssm host loader: %w", err)
+	}
+	loaded, truncated, err := loader.ListActiveApplicationFactEnvelopes(ctx, filter)
+	if err != nil {
+		return nil, false, fmt.Errorf("list active ssm host application facts: %w", err)
+	}
+	return loaded, truncated, nil
 }

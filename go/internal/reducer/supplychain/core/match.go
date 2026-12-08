@@ -90,6 +90,8 @@ func supplyChainAttachmentFromEnvelope(envelope facts.Envelope) supplychainmodel
 		FactID:        envelope.FactID,
 		DocumentID:    payloadcore.PayloadStr(envelope.Payload, "document_id"),
 		SubjectDigest: payloadcore.PayloadStr(envelope.Payload, "subject_digest"),
+		SubjectKind:   payloadcore.PayloadStr(envelope.Payload, "subject_kind"),
+		SubjectID:     payloadcore.PayloadStr(envelope.Payload, "subject_id"),
 		Status:        payloadcore.PayloadStr(envelope.Payload, "attachment_status"),
 	}
 }
@@ -208,7 +210,10 @@ func firstSBOMImpactPath(
 			continue
 		}
 		attachment := index.attachments[component.DocumentID]
-		if attachment.SubjectDigest == "" || attachment.Status == "subject_mismatch" || attachment.Status == "unknown_subject" {
+		if isHostSBOMAttachment(attachment) {
+			return component, attachment, supplyChainImageIdentity{}, true, nil
+		}
+		if attachment.SubjectDigest == "" || isRejectedSBOMAttachmentStatus(attachment.Status) {
 			continue
 		}
 		image := index.images[attachment.SubjectDigest]

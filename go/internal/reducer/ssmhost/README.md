@@ -8,10 +8,11 @@ Projects admitted `aws_ssm_host_application` / `aws_ssm_host_platform` facts
 
 `MaterializationHandler.Handle` loads one scope generation's SSM facts,
 decodes them through the strict payload seam (`payload.go`), assesses each
-host's streams (`rows.go` over `facts/cloud` verdicts), reads the committed
+host's streams (`assess.go` / `rows.go` over `facts/cloud` verdicts), reads the committed
 captures back from the graph, and writes plus retracts only for superseding
-hosts. Preserved hosts are untouched; the verdict stays visible on the
-result's evidence summary.
+hosts. `AssessHosts` exposes the pure per-host stream assessment (`HostStreamAssessment`)
+for cross-scope read/impact consumers without generating graph write rows. Preserved hosts
+are untouched; the verdict stays visible on the result's evidence summary.
 
 ## Rules that must stay true
 

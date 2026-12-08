@@ -108,14 +108,14 @@ func ParseServiceStoryResponse(raw []byte) (map[string]any, *querycontract.Truth
 // ExpectedTruthClass.
 //
 // Everything else the JSON carries is absent by design. That includes Schema,
-// the report-level Truth envelope, and the report-level aggregated Limitations
-// -- and also Subject.RepoID and Subject.RepoName, each section's Kind, each
-// next call's Arguments, each investigation's ID, Section, and EvidenceBasis,
-// and every other field of a section's AnswerPacket, EvidenceHandles included.
-// So a field visible under --json and missing from the text is a bug only when
-// it is in the printed subset above. TestRenderReportJSONKeyContract pins the
-// whole classification key by key, and fails on a report field nobody has
-// classified yet.
+// the report-level Truth envelope, the report-level aggregated Limitations,
+// and the report-level EOLRisks -- and also Subject.RepoID and
+// Subject.RepoName, each section's Kind, each next call's Arguments, each
+// investigation's ID, Section, and EvidenceBasis, and every other field of a
+// section's AnswerPacket, EvidenceHandles included. So a field visible under
+// --json and missing from the text is a bug only when it is in the printed
+// subset above. TestRenderReportJSONKeyContract pins the whole classification
+// key by key, and fails on a report field nobody has classified yet.
 //
 // The JSON output (serviceintel.Report marshaled directly by the caller) is
 // therefore the machine-readable source of truth, and this function is the

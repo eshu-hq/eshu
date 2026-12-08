@@ -46,9 +46,10 @@
 // label, the report-level supported/partial/truth_class, per-section
 // status/title/summary/unsupported_reasons/limitations, the next-call labels
 // and reasons, and the suggested investigations. Everything else the --json
-// output carries is absent from the text by design, so the two modes are not
-// meant to agree field for field. RenderReport's documentation lists the
-// subset, and TestRenderReportJSONKeyContract pins it key by key.
+// output carries (including schema, truth envelopes, report-level aggregated
+// limitations, and eol_risks) is absent from the text by design, so the two
+// modes are not meant to agree field for field. RenderReport's documentation
+// lists the subset, and TestRenderReportJSONKeyContract pins it key by key.
 //
 // go/cmd/eshu's service.go is the thin cobra wrapper that
 // resolves flags (--from, --supply-chain-from, --json), passes process stdin

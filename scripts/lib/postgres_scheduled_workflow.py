@@ -49,51 +49,40 @@ AGGREGATE_NEEDS = (
     "scheduled-freshness-a, scheduled-freshness-b, scheduled-ack, "
     "scheduled-bulk, scheduled-storage]"
 )
+_JOB_PREAMBLE = ("Check out repository", "Set up Go", "Pre-warm Go modules")
 JOB_STEPS = {
     "scheduled-setup": (
-        "Check out repository",
-        "Set up Go",
-        "Pre-warm Go modules",
+        *_JOB_PREAMBLE,
         "Check exact enrollment and negative cases",
         "Record hosted proof manifest",
         "Upload hosted proof manifest",
     ),
     "scheduled-freshness-scale": (
-        "Check out repository",
-        "Set up Go",
-        "Pre-warm Go modules",
+        *_JOB_PREAMBLE,
         "Create fresh freshness scale database",
         "Run freshness scale proofs",
         "Upload freshness scale proof stream",
     ),
     "scheduled-freshness-a": (
-        "Check out repository",
-        "Set up Go",
-        "Pre-warm Go modules",
+        *_JOB_PREAMBLE,
         "Create fresh freshness chunk A database",
         "Run freshness chunk A proofs",
         "Upload freshness chunk A proof stream",
     ),
     "scheduled-freshness-b": (
-        "Check out repository",
-        "Set up Go",
-        "Pre-warm Go modules",
+        *_JOB_PREAMBLE,
         "Create fresh freshness chunk B database",
         "Run freshness chunk B proofs",
         "Upload freshness chunk B proof stream",
     ),
     "scheduled-ack": (
-        "Check out repository",
-        "Set up Go",
-        "Pre-warm Go modules",
+        *_JOB_PREAMBLE,
         "Create fresh ACK database",
         "Run ACK and completion proofs",
         "Upload ACK proof stream",
     ),
     "scheduled-bulk": (
-        "Check out repository",
-        "Set up Go",
-        "Pre-warm Go modules",
+        *_JOB_PREAMBLE,
         "Create fresh Crossplane database", "Run Crossplane proofs",
         "Create fresh inventory database", "Run infra inventory proofs",
         "Create fresh containerimage database", "Run containerimage proofs",
@@ -111,12 +100,11 @@ JOB_STEPS = {
         "Create fresh tfstate database", "Run tfstate proofs",
         "Create fresh terraform_catalog database", "Run terraform_catalog proofs",
         "Create fresh deploy_config database", "Run deploy_config proofs",
+        "Create fresh ssmhost database", "Run ssmhost proofs",
         "Upload bulk proof streams",
     ),
     "scheduled-storage": (
-        "Check out repository",
-        "Set up Go",
-        "Pre-warm Go modules",
+        *_JOB_PREAMBLE,
         "Create fresh claim database", "Run claim proofs",
         "Create fresh liveness database", "Run liveness proofs",
         "Create fresh fanout database", "Run fanout proofs",
@@ -416,6 +404,7 @@ GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
     "aws_cloud": (("ESHU_AWS_CLOUD_STORE_PROOF_DISPOSABLE", "'1'"),),
     "clouddns": (("ESHU_CLOUD_DNS_STORE_PROOF_DISPOSABLE", "'1'"),),
     "terraform_catalog": (("ESHU_TERRAFORM_CATALOG_PROOF_DISPOSABLE", "'1'"),),
+    "ssmhost": (("ESHU_SSM_HOST_STORE_PROOF_DISPOSABLE", "'1'"),),
     "crossplane": (("ESHU_CROSSPLANE_REDRIVE_PROOF_DISPOSABLE", "'1'"),),
     "claim": (
         ("ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DISPOSABLE", "'1'"),

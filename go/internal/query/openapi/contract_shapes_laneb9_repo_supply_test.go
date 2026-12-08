@@ -370,7 +370,7 @@ func TestContractShapesLaneB9RepoSupply(t *testing.T) {
 			"raw_spec", "spec_kind", "version_major", "version_minor",
 			"version_patch", "distribution", "range_lower", "range_upper",
 			"range_lower_major", "range_upper_major", "range_lower_inclusive",
-			"range_upper_inclusive",
+			"range_upper_inclusive", "eol_risk",
 		}
 		requireExactKeys(t, dprops, where+" declarations[]", declKeys...)
 		requireDescribed(t, dprops, where+" declarations[]", declKeys...)

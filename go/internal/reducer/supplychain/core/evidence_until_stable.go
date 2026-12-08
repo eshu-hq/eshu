@@ -184,6 +184,7 @@ func supplyChainImpactFactKinds() []string {
 		reducercontract.PlatformMaterializationFactKind,
 		reducercontract.WorkloadIdentityFactKind,
 		reducercontract.ServiceCatalogCorrelationFactKind,
+		facts.RuntimeDeclarationVersionFactKind,
 		factload.FactKindFile,
 	}
 }

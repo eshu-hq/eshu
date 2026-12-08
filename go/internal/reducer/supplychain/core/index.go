@@ -12,7 +12,9 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/ssm"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	ssmhostfacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost"
 )
 
 // The 15 DTO types the supply-chain-impact family used to declare — 13 in
@@ -74,6 +76,14 @@ type supplyChainImpactIndex struct {
 	jsTSPackageReachability  jsTSPackageReachabilityIndex
 	pythonReachability       map[string]pythonReachabilityRepositoryEvidence
 	jvmReachability          jvmReachabilityIndex
+	manifestDeps             []correlation.PackageManifestDependency
+	mavenCPE                 map[string][]mavenCPEEntry
+	ssmAssessed              bool
+	freshSSMInstances        map[string]bool
+	ssmIndex                 ssmhostfacts.InventoryIndex
+	ssmApps                  []ssm.HostApplicationRecord
+	ssmCPE                   map[string][]ssm.HostApplicationRecord
+	runtimeDecls             []facts.Envelope
 	// unreadableCVEs holds the cve_id of every vulnerability.cve fact that failed
 	// typed decode and was quarantined. A group with an unreadable member is not
 	// provably retracted: the unreadable record may be the one that still asserts
@@ -164,23 +174,8 @@ func classifySupplyChainImpactPackage(
 	if hasComponentPath {
 		finding.PURL = payloadcore.FirstNonBlank(component.PURL, finding.PURL)
 		finding.ObservedVersion = payloadcore.FirstNonBlank(component.Version, finding.ObservedVersion)
-		finding.SubjectDigest = attachment.SubjectDigest
-		finding.ImageRef = image.imageRef
-		finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, component.FactID, attachment.FactID, image.factID)
-		finding.EvidencePath = append(finding.EvidencePath, chain.SBOMComponentFactKind, reducercontract.SBOMAttestationAttachmentFactKind, reducercontract.ContainerImageIdentityFactKind)
-		// image.repositoryID is the OCI/container registry's OWN repository
-		// identifier ("oci-registry://..."), a namespace disjoint from every git
-		// "repository:..." entity id that matchingSupplyChainWorkloads/Services/
-		// DeploymentLanes join on by exact equality — so it is a dead anchor,
-		// unreachable from runtime context (#5463). Overwrite only a replaceable
-		// anchor (blank, or an OCI path this branch itself set on an earlier
-		// package): a consumption-derived git repository ("github.com/...", set
-		// by the manifest-dependency path above) is the more precise per-package
-		// anchor and MUST survive. Without this guard a finding carrying both a
-		// consumption anchor and SBOM evidence, but no os_package evidence to
-		// reach the repair below, shipped the dead OCI path (#5780) — the same
-		// precedence the os_package branch enforces via #5779.
-		if image.repositoryID != "" && !repoFromConsumption {
+		applySBOMAnchorBase(&finding, attachment, image, component.FactID, attachment.FactID, image.factID)
+		if image.repositoryID != "" && !repoFromConsumption && (!isHostSBOMAttachment(attachment) || attachment.SubjectDigest != "") {
 			finding.RepositoryID = image.repositoryID
 		}
 	}
@@ -351,7 +346,9 @@ func classifySupplyChainImpactPackage(
 		finding.Status = versionDecision.Status
 		finding.Confidence = versionDecision.Confidence
 		finding.MatchReason = versionDecision.Reason
-		finding.RuntimeReachability = "image_sbom"
+		if finding.RuntimeReachability == "" {
+			finding.RuntimeReachability = "image_sbom"
+		}
 		finding.CanonicalWrites = 1
 		finalizeSupplyChainImpactFinding(&finding, index, versionDecision.MissingEvidence, consumptionMissing, reconciliationMissing, aliasGroupMissingEvidence(finding.CVEID, index))
 		return finding

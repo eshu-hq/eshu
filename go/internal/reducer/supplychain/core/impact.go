@@ -266,7 +266,7 @@ func (h SupplyChainImpactHandler) Handle(ctx context.Context, intent reducercont
 	envelopes := loaded.envelopes
 
 	phaseStarted := time.Now()
-	findings, quarantinedVulnerabilityFacts, buildStats, err := buildAuthorizedSupplyChainImpactFindings(loaded)
+	findings, quarantinedVulnerabilityFacts, buildStats, err := buildAuthorizedSupplyChainImpactFindingsAt(loaded, h.evaluationNow())
 	if err != nil {
 		// A non-decode error (transient fact-load or other fatal condition
 		// factdecode.PartitionDecodeFailures did NOT quarantine) fails the whole intent so

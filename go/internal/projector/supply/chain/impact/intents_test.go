@@ -7,9 +7,11 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
 
 func TestBuildSupplyChainImpactReducerIntentNoFactNoIntent(t *testing.T) {
@@ -75,6 +77,9 @@ func TestBuildSupplyChainImpactReducerIntentReasonBySourceKind(t *testing.T) {
 		{"suppression", chain.VulnerabilitySuppressionFactKind, "vulnerability suppression evidence observed"},
 		{"OCI manifest", chain.OCIImageManifestFactKind, "OCI image subject evidence observed"},
 		{"OCI referrer", chain.OCIImageReferrerFactKind, "OCI image subject evidence observed"},
+		{"runtime declaration", facts.RuntimeDeclarationVersionFactKind, "runtime declaration version evidence observed"},
+		{"SSM application", cloud.SSMHostApplicationFactKind, "SSM host inventory evidence observed"},
+		{"SSM platform", cloud.SSMHostPlatformFactKind, "SSM host inventory evidence observed"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -358,6 +363,41 @@ func TestBuildSupplyChainImpactReducerIntentScannerWorkerWarningNonRetraction(t 
 	})
 	if _, ok := BuildSupplyChainImpactReducerIntent("scanner-worker:img-1", "gen-2", warningWithAnalysis); ok {
 		t.Fatal("scanner_worker.warning with analysis-only generation must not emit retracting supply_chain_impact intent")
+	}
+}
+
+func TestBuildSupplyChainImpactReducerIntentAWSSSMAndGitRuntimeDeclarationFullPass(t *testing.T) {
+	t.Parallel()
+
+	ssmLookup := projectorintent.NewFactLookup([]facts.Envelope{
+		{
+			FactKind:      cloud.SSMHostApplicationFactKind,
+			FactID:        "ssm-app-1",
+			CollectorKind: "aws_ssm",
+			SourceRef:     facts.Ref{SourceSystem: "aws_ssm"},
+		},
+	})
+	ssmIntent, ok := BuildSupplyChainImpactReducerIntent("aws-ssm://111111111111/us-east-1", "gen-ssm", ssmLookup)
+	if !ok {
+		t.Fatal("aws-ssm:// generation with aws_ssm_host_application did not emit supply_chain_impact intent")
+	}
+	if ssmIntent.Reason != "SSM host inventory evidence observed" || ssmIntent.Payload != nil {
+		t.Fatalf("unexpected SSM intent: %+v", ssmIntent)
+	}
+
+	gitRuntimeLookup := projectorintent.NewFactLookup([]facts.Envelope{
+		{FactKind: "repository", FactID: "repo-1", SourceRef: facts.Ref{SourceSystem: "git"}},
+		{FactKind: facts.RuntimeDeclarationVersionFactKind, FactID: "rt-java7", SourceRef: facts.Ref{SourceSystem: "git"}},
+	})
+	gitIntent, ok := BuildSupplyChainImpactReducerIntent("git-repository-scope:repo:legacy-java", "gen-git", gitRuntimeLookup)
+	if !ok {
+		t.Fatal("git generation with runtime_declaration.version did not emit supply_chain_impact intent")
+	}
+	if got, _ := gitIntent.Payload[supplychaincore.PayloadKeyTrigger].(string); got == supplychaincore.TriggerManifestDependency {
+		t.Fatalf("git generation carrying runtime_declaration.version emitted marker-only trigger instead of full pass: %+v", gitIntent)
+	}
+	if gitIntent.Reason != "runtime declaration version evidence observed" || gitIntent.FactID != "rt-java7" {
+		t.Fatalf("unexpected git runtime intent: %+v", gitIntent)
 	}
 }
 

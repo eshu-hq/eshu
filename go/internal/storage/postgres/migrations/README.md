@@ -473,6 +473,8 @@ Migration `453_content_entities_config_kind_partial_idx.sql` (#12308) adds concu
 
 Migrations `454_eshu_tfstate_resource_anchor_keys_v1.sql`, `455_fact_records_tfstate_resource_anchor_keys_v1_idx.sql`, `456_fact_records_terraform_state_managed_type_idx.sql`, and `457_fact_records_tfstate_tag_observation_keyset_idx.sql` (`#12307`) add the immutable tfstate anchor/ID extractor `eshu_tfstate_resource_anchor_keys_v1(jsonb)`, its concurrent partial GIN index `fact_records_tfstate_resource_anchor_keys_v1_idx`, the concurrent partial managed-type index `fact_records_terraform_state_managed_type_idx`, and the concurrent partial tag-observation keyset index `fact_records_tfstate_tag_observation_keyset_idx` (`(scope_id, generation_id, fact_id)` where `fact_kind = 'terraform_state_tag_observation' AND is_tombstone = FALSE`) backing `CrossStackStore`.
 
+Migrations `458_fact_records_aws_ssm_host_app_name_lookup_idx.sql` and `459_fact_records_aws_ssm_host_instance_lookup_idx.sql` (`#12310`) add concurrent partial B-tree indexes on `fact_records` for active SSM host application name/prefix (`text_pattern_ops`) and `instance_id` lookups (`../facts/ssmhost/README.md`).
+
 ## Verification
 
 ```bash

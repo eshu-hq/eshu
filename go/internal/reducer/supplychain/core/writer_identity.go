@@ -33,6 +33,13 @@ func supplyChainImpactStableFactKey(_ SupplyChainImpactWrite, finding SupplyChai
 		strings.TrimSpace(fmt.Sprint(identity["repository_id"])),
 		strings.TrimSpace(fmt.Sprint(identity["subject_digest"])),
 	}
+	if strings.TrimSpace(finding.SubjectDigest) == "" {
+		subID := strings.TrimSpace(finding.SubjectID)
+		hostID := strings.TrimSpace(finding.HostInstanceID)
+		if subID != "" || hostID != "" {
+			parts = append(parts, subID+":"+hostID)
+		}
+	}
 	if finding.ScanTargetID != "" {
 		// Stable keys can reach generic fact comparison surfaces. Preserve a
 		// distinct, deterministic target key without exposing the protected
@@ -80,6 +87,14 @@ func supplyChainImpactLogicalIdentity(finding SupplyChainImpactFinding) map[stri
 	}
 	if finding.ScanTargetID != "" {
 		identity["scan_target_id"] = strings.TrimSpace(finding.ScanTargetID)
+	}
+	if strings.TrimSpace(finding.SubjectDigest) == "" {
+		if strings.TrimSpace(finding.SubjectID) != "" {
+			identity["subject_id"] = strings.TrimSpace(finding.SubjectID)
+		}
+		if strings.TrimSpace(finding.HostInstanceID) != "" {
+			identity["host_instance_id"] = strings.TrimSpace(finding.HostInstanceID)
+		}
 	}
 	return identity
 }

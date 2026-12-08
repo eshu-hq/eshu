@@ -149,4 +149,8 @@ type FindingRow struct {
 	// packet.FindingResult(row) conversion stays valid.
 	VersionResolutionTier          string
 	VersionResolutionCorroboration []packet.VersionResolutionCorroboration
+	SubjectKind                    string
+	SubjectID                      string
+	HostInstanceID                 string
+	EOLRisk                        *packet.EOLRisk
 }

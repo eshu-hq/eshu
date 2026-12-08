@@ -118,6 +118,9 @@ func TestFindingsWinnersPayloadParityLive(t *testing.T) {
 			}
 		})
 	}
+	t.Run("only_eol_and_large_workload", func(t *testing.T) {
+		verifyOnlyEOLParityAndLargeWorkload(t, ctx, database)
+	})
 }
 
 // TestFindingsWinnersPayloadBackfillServesWithoutResweepLive is the

@@ -5,13 +5,17 @@
 // container image or an AMI/EC2 host, and publishes those decisions as
 // durable reducer facts.
 //
-// Container image subjects (the default subject_kind) attach through OCI
+// Container image subjects ([SubjectKindContainerImage]) attach through OCI
 // referrers and reducer image identity anchors. AMI/EC2 host subjects
-// (subject_kind "ami", "host", or "ec2") attach through SSM host platform
-// anchors: the subject names an EC2 instance the platform observation
-// proves. A host subject with no platform anchor fails closed as
-// unknown_subject, and an unrecognized subject_kind never attaches as an
-// image.
+// ([IsHostSubjectKind], [SubjectKindAMI], [SubjectKindEC2Instance],
+// [SubjectKindVMHost], [SubjectKindHost], and "ec2") resolve either through
+// subject_kind/subject_id/subject_references/correlation_anchors or through
+// digest-carried host subjects anchored against SSM host platform facts loaded
+// cross-scope by instance; digest-carried host subjects without a platform
+// anchor fail closed as unknown_subject, and an unrecognized subject_kind
+// never attaches as an image. PostgresSBOMAttestationAttachmentWriter
+// persists the admitted decisions including subject_kind, subject_id, and
+// host_instance_ids.
 //
 // The family owns one handler, SBOMAttestationAttachmentHandler, and the
 // pipeline behind it: BuildSBOMAttestationAttachmentDecisions turns a batch of

@@ -360,18 +360,19 @@ func TestContractShapesLane2Service(t *testing.T) {
 		lane2RequireExactKeys(t, props, "report",
 			"schema", "subject", "supported", "partial", "truth_class",
 			"truth", "sections", "limitations", "recommended_next_calls",
-			"suggested_investigations")
+			"suggested_investigations", "eol_risks")
 		lane2RequireScalarTypes(t, props, "report", map[string]string{
 			"schema": "string", "subject": "object", "supported": "boolean",
 			"partial": "boolean", "truth_class": "string", "truth": "object",
 			"sections": "array", "limitations": "array",
 			"recommended_next_calls":   "array",
 			"suggested_investigations": "array",
+			"eol_risks":                "array",
 		})
 		lane2RequireDescribed(t, props, "report",
 			"schema", "subject", "supported", "partial", "truth_class",
 			"truth", "sections", "limitations", "recommended_next_calls",
-			"suggested_investigations")
+			"suggested_investigations", "eol_risks")
 
 		// Owner: serviceintel.ReportSubject.
 		subject := lane2Child(t, props, "subject", "report.subject")

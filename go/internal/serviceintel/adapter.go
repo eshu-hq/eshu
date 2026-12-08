@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/evidence"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
 )
 
 // FromServiceStory maps a get_service_story dossier response into the report
@@ -90,21 +91,69 @@ func FromSupplyChainInventory(inventory map[string]any, subject ReportSubject, t
 	}
 	count := querycontract.IntVal(inventory, "count")
 	truncated := querycontract.BoolVal(inventory, "truncated")
-	hasEvidence := count > 0
+	eolRisks := extractEOLRisksFromInventory(inventory["eol_risks"])
+	hasEvidence := count > 0 || len(eolRisks) > 0
 	handle, hasHandle := serviceEntityHandle(subject)
+	var limitations []string
+	highImpact := false
+	for _, risk := range eolRisks {
+		if risk.Status == "eol" || risk.Status == "support-ending" {
+			highImpact = true
+			limitations = append(limitations, fmt.Sprintf("%s %s reached lifecycle status %s (eol_date=%s): %s", risk.Product, risk.Cycle, risk.Status, risk.EOLDate, risk.Reason))
+		}
+	}
 	return SectionInput{
-		Kind:       SectionSupplyChain,
-		Summary:    supplyChainSummary(subject, count),
-		Truth:      truth,
-		Evidence:   handlesIf(hasHandle && hasEvidence, handle),
-		Truncated:  truncated,
-		NoEvidence: !hasEvidence,
+		Kind:        SectionSupplyChain,
+		Summary:     supplyChainSummary(subject, count, len(eolRisks)),
+		Truth:       truth,
+		Evidence:    handlesIf(hasHandle && hasEvidence, handle),
+		Limitations: limitations,
+		Truncated:   truncated,
+		NoEvidence:  !hasEvidence,
+		HighImpact:  highImpact,
+		EOLRisks:    eolRisks,
 	}
 }
 
-func supplyChainSummary(subject ReportSubject, count int) string {
-	if count == 0 {
+func extractEOLRisksFromInventory(raw any) []packet.EOLRisk {
+	switch v := raw.(type) {
+	case []packet.EOLRisk:
+		return append([]packet.EOLRisk(nil), v...)
+	case []any:
+		out := make([]packet.EOLRisk, 0, len(v))
+		for _, item := range v {
+			if m, ok := item.(map[string]any); ok {
+				status := querycontract.StringVal(m, "status")
+				if status == "" {
+					continue
+				}
+				out = append(out, packet.EOLRisk{
+					Status:            status,
+					Cycle:             querycontract.StringVal(m, "cycle"),
+					EOLDate:           querycontract.StringVal(m, "eol_date"),
+					SupportDate:       querycontract.StringVal(m, "support_date"),
+					MaintenanceStatus: querycontract.StringVal(m, "maintenance_status"),
+					Product:           querycontract.StringVal(m, "product"),
+					Vendor:            querycontract.StringVal(m, "vendor"),
+					Reason:            querycontract.StringVal(m, "reason"),
+					SnapshotDate:      querycontract.StringVal(m, "snapshot_date"),
+					SnapshotAgeDays:   querycontract.IntVal(m, "snapshot_age_days"),
+					Stale:             querycontract.BoolVal(m, "stale"),
+				})
+			}
+		}
+		return out
+	default:
+		return nil
+	}
+}
+
+func supplyChainSummary(subject ReportSubject, count, eolCount int) string {
+	if count == 0 && eolCount == 0 {
 		return ""
+	}
+	if count == 0 {
+		return fmt.Sprintf("Service %s has %d lifecycle EOL risk(s).", subjectName(subject), eolCount)
 	}
 	return fmt.Sprintf("Service %s has %d supply-chain impact finding(s).", subjectName(subject), count)
 }

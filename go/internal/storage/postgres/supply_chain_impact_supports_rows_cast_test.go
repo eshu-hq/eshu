@@ -119,6 +119,7 @@ func TestSupportRowsCastOnceOnlyChangesTheRowSource(t *testing.T) {
 	legacy := strippedOfOwnerScope()
 	legacy[last] = supplyChainImpactUpsertSupportsStatementWith(
 		supportRowsSelectSQLCastPerReference(preOwnerScopeFillColumns()), preOwnerScopeFillColumns())
+	legacy = stripCanonicalKeyHostDiscriminator(legacy)
 	if legacy[last] == statements[last] {
 		t.Fatal("the per-reference render equals the shipped upsert: the differential is vacuous")
 	}

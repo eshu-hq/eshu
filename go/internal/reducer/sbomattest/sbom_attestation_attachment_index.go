@@ -15,24 +15,23 @@ import (
 )
 
 type sbomAttachmentDocument struct {
-	factID         string
-	documentID     string
-	documentDigest string
-	subjectDigest  string
-	// subjectKind names the attachment surface the collector reported in the
-	// additive subject_kind payload key ("image", "ami", "host", "ec2").
-	// Blank (a collector that predates the key) means "image". The typed SDK
-	// struct does not carry the key yet, so this reads raw like the OCI
-	// referrer and image-identity anchors; it follows the SDK field once the
-	// factschema types it.
-	subjectKind        string
-	parseStatus        string
-	verificationStatus string
-	verificationPolicy string
-	artifactKind       string
-	format             string
-	specVersion        string
-	ambiguousSubject   bool
+	factID                  string
+	documentID              string
+	documentDigest          string
+	subjectDigest           string
+	subjectKind             string
+	subjectID               string
+	parseStatus             string
+	verificationStatus      string
+	verificationPolicy      string
+	artifactKind            string
+	format                  string
+	specVersion             string
+	ambiguousSubject        bool
+	conflictingSubject      bool
+	digestHostSubject       bool
+	unrecognizedSubjectKind bool
+	invalidSubjectReason    string
 }
 
 type sbomAttachmentReferrer struct {
@@ -370,18 +369,25 @@ func sbomDocumentFromEnvelope(envelope facts.Envelope) (sbomAttachmentDocument, 
 		return sbomAttachmentDocument{}, err
 	}
 	documentID := payloadcore.FirstNonBlank(document.DocumentID, envelope.FactID)
+	subject := resolveSBOMDocumentSubject(envelope, document)
 	return sbomAttachmentDocument{
-		factID:             envelope.FactID,
-		documentID:         documentID,
-		documentDigest:     derefString(document.DocumentDigest),
-		subjectDigest:      derefString(document.SubjectDigest),
-		subjectKind:        normalizeSBOMSubjectKind(payloadcore.PayloadString(envelope.Payload, "subject_kind")),
-		parseStatus:        defaultStatus(derefString(document.ParseStatus), "parsed"),
-		verificationStatus: NormalizedVerificationStatus(derefString(document.VerificationStatus)),
-		verificationPolicy: derefString(document.VerificationPolicy),
-		artifactKind:       "sbom",
-		format:             derefString(document.Format),
-		specVersion:        derefString(document.SpecVersion),
+		factID:                  envelope.FactID,
+		documentID:              documentID,
+		documentDigest:          derefString(document.DocumentDigest),
+		subjectDigest:           subject.subjectDigest,
+		subjectKind:             subject.subjectKind,
+		subjectID:               subject.subjectID,
+		parseStatus:             defaultStatus(derefString(document.ParseStatus), "parsed"),
+		verificationStatus:      NormalizedVerificationStatus(derefString(document.VerificationStatus)),
+		verificationPolicy:      derefString(document.VerificationPolicy),
+		artifactKind:            "sbom",
+		format:                  derefString(document.Format),
+		specVersion:             derefString(document.SpecVersion),
+		ambiguousSubject:        subject.ambiguousSubject,
+		conflictingSubject:      subject.conflictingSubject,
+		digestHostSubject:       subject.digestHostSubject,
+		unrecognizedSubjectKind: subject.unrecognizedSubjectKind,
+		invalidSubjectReason:    subject.invalidSubjectReason,
 	}, nil
 }
 
@@ -395,28 +401,25 @@ func attestationDocumentFromEnvelope(envelope facts.Envelope) (sbomAttachmentDoc
 		return sbomAttachmentDocument{}, err
 	}
 	statementID := payloadcore.FirstNonBlank(statement.StatementID, envelope.FactID)
-	subjectDigests := payloadcore.UniqueSortedStrings(append(
-		[]string{derefString(statement.SubjectDigest)},
-		statement.SubjectDigests...,
-	))
-	ambiguousSubject := len(subjectDigests) > 1
-	subjectDigest := ""
-	if len(subjectDigests) == 1 {
-		subjectDigest = subjectDigests[0]
-	}
+	subject := resolveAttestationSubject(envelope, statement.SubjectDigest, statement.SubjectDigests)
 	return sbomAttachmentDocument{
-		factID:             envelope.FactID,
-		documentID:         statementID,
-		documentDigest:     payloadcore.FirstNonBlank(derefString(statement.StatementDigest), derefString(statement.PayloadDigest)),
-		subjectDigest:      subjectDigest,
-		subjectKind:        normalizeSBOMSubjectKind(payloadcore.PayloadString(envelope.Payload, "subject_kind")),
-		parseStatus:        defaultStatus(derefString(statement.ParseStatus), "parsed"),
-		verificationStatus: NormalizedVerificationStatus(derefString(statement.VerificationStatus)),
-		verificationPolicy: derefString(statement.VerificationPolicy),
-		artifactKind:       "attestation",
-		format:             payloadcore.FirstNonBlank(derefString(statement.AttestationFormat), "in-toto"),
-		specVersion:        payloadcore.FirstNonBlank(derefString(statement.AttestationVersion), derefString(statement.PredicateType)),
-		ambiguousSubject:   ambiguousSubject,
+		factID:                  envelope.FactID,
+		documentID:              statementID,
+		documentDigest:          payloadcore.FirstNonBlank(derefString(statement.StatementDigest), derefString(statement.PayloadDigest)),
+		subjectDigest:           subject.subjectDigest,
+		subjectKind:             subject.subjectKind,
+		subjectID:               subject.subjectID,
+		parseStatus:             defaultStatus(derefString(statement.ParseStatus), "parsed"),
+		verificationStatus:      NormalizedVerificationStatus(derefString(statement.VerificationStatus)),
+		verificationPolicy:      derefString(statement.VerificationPolicy),
+		artifactKind:            "attestation",
+		format:                  payloadcore.FirstNonBlank(derefString(statement.AttestationFormat), "in-toto"),
+		specVersion:             payloadcore.FirstNonBlank(derefString(statement.AttestationVersion), derefString(statement.PredicateType)),
+		ambiguousSubject:        subject.ambiguousSubject,
+		conflictingSubject:      subject.conflictingSubject,
+		digestHostSubject:       subject.digestHostSubject,
+		unrecognizedSubjectKind: subject.unrecognizedSubjectKind,
+		invalidSubjectReason:    subject.invalidSubjectReason,
 	}, nil
 }
 

@@ -197,32 +197,8 @@ func ProjectHosts(
 	bounds Bounds,
 	now time.Time,
 ) ([]HostProjection, ProjectionTally) {
-	tally := ProjectionTally{Skipped: map[string]int{}}
-	byHost := map[string]*hostWork{}
-	for _, app := range apps {
-		work := workFor(byHost, app.HostTuple())
-		if app.Tombstone {
-			work.skipped[skipTombstone]++
-			tally.Skipped[skipTombstone]++
-			continue
-		}
-		work.apps = append(work.apps, app)
-	}
-	for _, platform := range platforms {
-		work := workFor(byHost, platform.HostTuple())
-		if platform.Tombstone {
-			work.skipped[skipTombstone]++
-			tally.Skipped[skipTombstone]++
-			continue
-		}
-		work.platforms = append(work.platforms, platform)
-	}
-
-	keys := make([]string, 0, len(byHost))
-	for key := range byHost {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
+	byHost, keys, skipped := groupHostWork(apps, platforms)
+	tally := ProjectionTally{Skipped: skipped}
 
 	projections := make([]HostProjection, 0, len(keys))
 	for _, key := range keys {
@@ -257,40 +233,19 @@ func workFor(byHost map[string]*hostWork, host cloud.SSMHostTuple) *hostWork {
 }
 
 func projectOneHost(work *hostWork, prior CommittedHost, bounds Bounds, now time.Time) HostProjection {
+	assessed, platformBySource, sources := assessOneHost(work, bounds, now)
 	projection := HostProjection{
-		Host:             work.host,
-		PlatformVerdicts: map[string]cloud.SSMHostStreamAssessment{},
-		Skipped:          work.skipped,
+		Host:                      assessed.Host,
+		AppVerdict:                assessed.AppVerdict,
+		PlatformVerdicts:          assessed.PlatformVerdicts,
+		ConflictedPlatformSources: assessed.ConflictedPlatformSources,
+		Skipped:                   assessed.Skipped,
 	}
-	appVerdict := cloud.AssessSSMHostApplicationStream(applicationViewRows(work.apps), now, bounds.MaxCaptureAge)
-	projection.AppVerdict = appVerdict
-	platformBySource := groupPlatformsBySource(work.platforms)
-	sources := make([]string, 0, len(platformBySource))
-	for source := range platformBySource {
-		sources = append(sources, source)
-	}
-	sort.Strings(sources)
-	pairedSources := map[string]bool{}
-	for _, source := range sources {
-		if platformContentConflict(platformBySource[source]) {
-			projection.ConflictedPlatformSources = append(projection.ConflictedPlatformSources, source)
-			projection.PlatformVerdicts[source] = cloud.SSMHostStreamAssessment{Reason: "conflicting platform observations stay unresolved"}
-			continue
-		}
-		verdict := assessPlatformSource(platformBySource[source], now, bounds)
-		projection.PlatformVerdicts[source] = verdict
-		if !verdict.Complete || !appVerdict.Complete {
-			continue
-		}
-		if cloud.SSMSkewPairs(appVerdict.CaptureTime, verdict.CaptureTime, bounds.MaxCrossTypeSkew) {
-			pairedSources[source] = true
-		}
-	}
-	if !appVerdict.Complete {
-		projection.Reason = "application stream not superseding: " + appVerdict.Reason
+	if !assessed.AppVerdict.Complete {
+		projection.Reason = "application stream not superseding: " + assessed.AppVerdict.Reason
 		return projection
 	}
-	if prior.HasAppCapture && !appVerdict.CaptureTime.After(prior.AppCapture) {
+	if prior.HasAppCapture && !assessed.AppVerdict.CaptureTime.After(prior.AppCapture) {
 		projection.Reason = "capture not newer than the committed capture: delayed duplicate preserves prior truth"
 		return projection
 	}
@@ -303,7 +258,7 @@ func projectOneHost(work *hostWork, prior CommittedHost, bounds Bounds, now time
 		}
 		projection.PlatformRows = append(projection.PlatformRows, buildPlatformRow(newestPlatform(platformBySource[source])))
 	}
-	projection.EdgeRows = buildPairEdges(projection.AppRows, projection.PlatformRows, pairedSources)
+	projection.EdgeRows = buildPairEdges(projection.AppRows, projection.PlatformRows, assessed.PairedPlatformSources)
 	return projection
 }
 

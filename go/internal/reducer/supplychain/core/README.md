@@ -294,12 +294,15 @@ In `#11943` Stage 2B-1 (default-off behind `AssetIndexBackfillEnabled`, `AssetOw
 
 One-way imports only: this package reads the shared tier (`contract`,
 `factload`, `factdecode`, `factwrite`, `schemadecode`, `crossscope`,
-`payloadcore`, `supplychainmodel`), the already-extracted `cicdrun`,
+`payloadcore`, `supplychainmodel`), the sibling `cpe`, `ssm`, and `lifecycle`
+subpackages for deterministic NVD CPE matching against Maven manifests and
+coherent AWS SSM host inventory, AMI/host SBOM projection without container
+digests, and Java/framework EOL risk signals, the already-extracted `cicdrun`,
 `containerimage`, `servicecatalog`, `correlation`, `source`, and
 `securityalert` subpackages (exported consts, fact kinds, and
-alert/consumption types only), plus `facts`, `packageidentity`,
-`telemetry`, `truth`, `environment`, and the SDK `factschema`. It never
-imports the parent reducer package. The parent references it only through
-`supplychaincore`-qualified names; external callers keep their `reducer.X`
-spelling through the supply_chain_impact stanza in the parent's
-`compat_correlation.go`.
+alert/consumption types only), plus `facts`, `sbomattest`, `ssmhost`,
+`packageidentity`, `telemetry`, `truth`, `environment`, `facts/ssmhost`, and
+the SDK `factschema`. It never imports the parent reducer package. The parent
+references it only through `supplychaincore`-qualified names; external callers
+keep their `reducer.X` spelling through the supply_chain_impact stanza in the
+parent's `compat_correlation.go`.

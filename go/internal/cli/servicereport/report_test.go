@@ -42,7 +42,21 @@ const sampleServiceStoryEnvelope = `{
 }`
 
 const sampleSupplyChainEnvelope = `{
-  "data": {"count": 3, "truncated": false},
+  "data": {
+    "count": 3,
+    "truncated": false,
+    "eol_risks": [
+      {
+        "status": "eol",
+        "cycle": "8",
+        "eol_date": "2026-03-31",
+        "maintenance_status": "eol",
+        "product": "java",
+        "vendor": "oracle",
+        "reason": "Java 8 reached EOL"
+      }
+    ]
+  },
   "truth": {
     "level": "exact",
     "basis": "authoritative_graph",

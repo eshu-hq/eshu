@@ -340,6 +340,26 @@ type FindingResult struct {
 	// is reported not_comparable rather than a misleading "disagrees"
 	// (review finding R6). Omitted when no other tier makes a claim.
 	VersionResolutionCorroboration []VersionResolutionCorroboration `json:"version_resolution_corroboration,omitempty"`
+	SubjectKind                    string                           `json:"subject_kind,omitempty"`
+	SubjectID                      string                           `json:"subject_id,omitempty"`
+	HostInstanceID                 string                           `json:"host_instance_id,omitempty"`
+	EOLRisk                        *EOLRisk                         `json:"eol_risk,omitempty"`
+}
+
+// EOLRisk carries reducer/eol lifecycle risk metadata attached to a finding or
+// declared runtime row.
+type EOLRisk struct {
+	Status            string `json:"status"`
+	Cycle             string `json:"cycle,omitempty"`
+	EOLDate           string `json:"eol_date,omitempty"`
+	SupportDate       string `json:"support_date,omitempty"`
+	MaintenanceStatus string `json:"maintenance_status,omitempty"`
+	Product           string `json:"product,omitempty"`
+	Vendor            string `json:"vendor,omitempty"`
+	Reason            string `json:"reason,omitempty"`
+	SnapshotDate      string `json:"snapshot_date,omitempty"`
+	SnapshotAgeDays   int    `json:"snapshot_age_days,omitempty"`
+	Stale             bool   `json:"stale,omitempty"`
 }
 
 // PriorityContribution explains one reducer priority input.

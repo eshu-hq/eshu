@@ -274,13 +274,32 @@ func ScopeGenerationKey(scopeID, generationID string) string {
 }
 
 // Attachment is the reducer's internal projection of one SBOM-attestation
-// attachment record: the subject digest and verification status an
-// attestation names for a document.
+// attachment record: the subject digest, optional non-digest host/AMI subject
+// identity (subject_kind, subject_id), and verification status an attestation
+// names for a document.
 type Attachment struct {
 	FactID        string
 	DocumentID    string
 	SubjectDigest string
+	SubjectKind   string
+	SubjectID     string
 	Status        string
+}
+
+// EOLRisk captures the lifecycle/end-of-life evaluation for a runtime,
+// framework, servlet container, or coordinate associated with a finding.
+type EOLRisk struct {
+	Status            string `json:"status"`
+	Cycle             string `json:"cycle,omitempty"`
+	EOLDate           string `json:"eol_date,omitempty"`
+	SupportDate       string `json:"support_date,omitempty"`
+	MaintenanceStatus string `json:"maintenance_status,omitempty"`
+	Product           string `json:"product,omitempty"`
+	Vendor            string `json:"vendor,omitempty"`
+	Reason            string `json:"reason,omitempty"`
+	SnapshotDate      string `json:"snapshot_date,omitempty"`
+	SnapshotAgeDays   int    `json:"snapshot_age_days,omitempty"`
+	Stale             bool   `json:"stale,omitempty"`
 }
 
 // HostApplication is the reducer's internal projection of one SSM host

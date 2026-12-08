@@ -370,6 +370,34 @@ VALUES ($1, $2, $3, $4, $1, '1.0.0', 'synthetic', 1, 'observed', 'synthetic', $1
 	})
 }
 
+func groupedLiveNonEOLFindingPadBulk(t *testing.T, ctx context.Context, database *sql.DB, scopeID, generationID, repositoryID string, count int) {
+	t.Helper()
+	postgresproof.SeedFindingFacts(t, database, func() {
+		if _, err := database.ExecContext(ctx, `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  schema_version, collector_kind, fencing_token, source_confidence, source_system,
+  source_fact_key, observed_at, ingested_at, payload)
+SELECT 'fact:eol_pad:' || LPAD(n::text, 4, '0'),
+       $1, $2, $3, 'fact:eol_pad:' || LPAD(n::text, 4, '0'),
+       '1.0.0', 'synthetic', 1, 'observed', 'synthetic',
+       'fact:eol_pad:' || LPAD(n::text, 4, '0'), NOW(), NOW(),
+       jsonb_build_object(
+         'finding_id', 'finding:eol_pad:' || LPAD(n::text, 4, '0'),
+         'cve_id', 'CVE-2026-' || LPAD(n::text, 4, '0'),
+         'advisory_id', 'CVE-2026-' || LPAD(n::text, 4, '0'),
+         'package_id', 'pkg:npm/pad-' || n,
+         'impact_status', 'affected_exact',
+         'repository_id', $4::text,
+         'priority_score', 40,
+         'priority_bucket', 'medium',
+         'cvss_score', 5.0
+       )
+FROM generate_series(1, $5::int) AS n`, scopeID, generationID, FindingFactKind, repositoryID, count); err != nil {
+			t.Fatalf("seed %d non-EOL findings: %v", count, err)
+		}
+	})
+}
+
 // seedGroupedInventoryCentralCatalogLive adds a central catalog scope whose
 // facts map repository:r7 and repository:r8 to service:e, with one finding in
 // each repository's own scope.

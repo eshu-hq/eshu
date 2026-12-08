@@ -184,6 +184,8 @@ func supplyChainImpactFilterForProductRange(
 	// cveIDs after the loop, unless a record's upstream list is why they are here.
 	var upstreamKeys, signalCVEIDs []string
 	var wildcardProducts []facts.Envelope
+	var manifestDeps []correlation.PackageManifestDependency
+	hasContentEntity := false
 	for _, envelope := range envelopes {
 		switch envelope.FactKind {
 		case chain.VulnerabilityCVEFactKind:
@@ -235,14 +237,9 @@ func supplyChainImpactFilterForProductRange(
 			packageIDs = append(packageIDs, payloadcore.PayloadStr(envelope.Payload, "package_id"))
 			repositoryIDs = append(repositoryIDs, payloadcore.PayloadStr(envelope.Payload, "repository_id"))
 		case factload.FactKindContentEntity:
-			dependencies := correlation.ExtractPackageManifestDependencies([]facts.Envelope{envelope})
-			for _, dependency := range dependencies {
-				repositoryIDs = append(repositoryIDs, dependency.RepositoryID)
-				if packageID, purl := canonicalGoManifestPackageIdentity(dependency); packageID != "" {
-					packageIDs = append(packageIDs, packageID)
-					purls = append(purls, purl)
-				}
-			}
+			hasContentEntity = true
+		case "aws_ssm_host_application":
+			productCriteria = append(productCriteria, hostAndManifestWildcardProbes(envelope)...)
 		case chain.SBOMComponentFactKind:
 			packageIDs = append(packageIDs, payloadcore.PayloadStr(envelope.Payload, "package_id"))
 			purls = append(purls, payloadcore.PayloadStr(envelope.Payload, "purl"))
@@ -293,14 +290,15 @@ func supplyChainImpactFilterForProductRange(
 			digests = append(digests, payloadcore.PayloadStr(envelope.Payload, "artifact_digest"))
 			repositoryIDs = append(repositoryIDs, payloadcore.PayloadStr(envelope.Payload, "repository_id"))
 			imageRefs = append(imageRefs, payloadcore.PayloadStr(envelope.Payload, "image_ref"))
-		case reducercontract.PlatformMaterializationFactKind:
-			repositoryIDs = append(repositoryIDs, supplyChainWorkloadRepositoryID(envelope))
-		case reducercontract.WorkloadIdentityFactKind:
+		case reducercontract.PlatformMaterializationFactKind, reducercontract.WorkloadIdentityFactKind:
 			repositoryIDs = append(repositoryIDs, supplyChainWorkloadRepositoryID(envelope))
 		case reducercontract.ServiceCatalogCorrelationFactKind:
 			repositoryIDs = append(repositoryIDs, supplyChainServiceRepositoryID(envelope))
 		}
 	}
+	manifestDeps, repositoryIDs, packageIDs, purls, productCriteria = collectManifestDependencyFilterKeys(
+		envelopes, hasContentEntity, repositoryIDs, packageIDs, purls, productCriteria,
+	)
 	upstreamKeys = payloadcore.UniqueSortedStrings(upstreamKeys)
 	cveIDs = appendSignalCVEIDs(cveIDs, signalCVEIDs, upstreamKeys)
 	if len(wildcardProducts) > 0 || rangeStats != nil {
@@ -320,7 +318,7 @@ func supplyChainImpactFilterForProductRange(
 		DocumentIDs:       payloadcore.UniqueSortedStrings(documentIDs),
 		ProductCriteria:   payloadcore.UniqueSortedStrings(productCriteria),
 		RepositoryIDs:     supplyChainImpactRepositoryFilterIDs(repositoryIDs),
-		FileRepositoryIDs: supplyChainImpactParserFileRepositoryIDs(envelopes),
+		FileRepositoryIDs: supplyChainImpactParserFileRepositoryIDsFromDeps(envelopes, manifestDeps),
 		ImageRefs:         payloadcore.UniqueSortedStrings(imageRefs),
 	}
 }
@@ -393,6 +391,10 @@ func (f SupplyChainImpactFactFilter) empty() bool {
 }
 
 func supplyChainImpactParserFileRepositoryIDs(envelopes []facts.Envelope) []string {
+	return supplyChainImpactParserFileRepositoryIDsFromDeps(envelopes, correlation.ExtractPackageManifestDependencies(envelopes))
+}
+
+func supplyChainImpactParserFileRepositoryIDsFromDeps(envelopes []facts.Envelope, manifestDeps []correlation.PackageManifestDependency) []string {
 	affectedByPackageID, affectedGroups := npmAffectedPackages(envelopes)
 	if len(affectedByPackageID) == 0 {
 		return nil
@@ -422,7 +424,7 @@ func supplyChainImpactParserFileRepositoryIDs(envelopes []facts.Envelope) []stri
 	// and the result is UniqueSortedStrings-sorted, so per-call map order in
 	// the builder cannot change the output.
 	matches := manifestAffectedPackageMatches(affectedGroups)
-	for _, dependency := range correlation.ExtractPackageManifestDependencies(envelopes) {
+	for _, dependency := range manifestDeps {
 		if dependency.RepositoryID == "" {
 			continue
 		}

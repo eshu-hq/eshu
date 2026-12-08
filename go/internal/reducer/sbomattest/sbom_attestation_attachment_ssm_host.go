@@ -116,11 +116,29 @@ func sbomAttachmentSSMHostTargets(envelopes []facts.Envelope) []string {
 		default:
 			continue
 		}
-		if !isHostSBOMSubjectKind(normalizeSBOMSubjectKind(payloadcore.PayloadStr(envelope.Payload, "subject_kind"))) {
-			continue
+		kind := normalizeSubjectKind(payloadcore.PayloadStr(envelope.Payload, "subject_kind"))
+		if isHostSBOMSubjectKind(kind) {
+			if subject := strings.TrimSpace(payloadcore.PayloadStr(envelope.Payload, "subject_digest")); subject != "" && !isDigestToken(subject) {
+				targets = append(targets, subject)
+			}
+			if subjectID := strings.TrimSpace(payloadcore.PayloadStr(envelope.Payload, "subject_id")); subjectID != "" && !isDigestToken(subjectID) {
+				targets = append(targets, canonicalHostSubjectID(kind, subjectID))
+			}
+		} else if kind == "" {
+			if inferredKind, canonicalID, ok := classifyHostSubjectRef(payloadcore.PayloadStr(envelope.Payload, "subject_id")); ok {
+				if isHostSBOMSubjectKind(inferredKind) {
+					targets = append(targets, canonicalID)
+				}
+			}
 		}
-		if subject := payloadcore.PayloadStr(envelope.Payload, "subject_digest"); strings.TrimSpace(subject) != "" {
-			targets = append(targets, subject)
+		refHosts, _ := collectSubjectReferenceCandidates(envelope.Payload)
+		for _, ref := range refHosts {
+			targets = append(targets, canonicalHostSubjectID(ref.kind, ref.id))
+		}
+		for _, anchor := range payloadcore.PayloadStrings(envelope.Payload, "", "correlation_anchors") {
+			if _, canonicalID, ok := classifyHostSubjectRef(anchor); ok {
+				targets = append(targets, canonicalID)
+			}
 		}
 	}
 	return payloadcore.UniqueSortedStrings(targets)

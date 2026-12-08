@@ -7,6 +7,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/ask"
 	"github.com/eshu-hq/eshu/go/internal/query/evidence"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
 )
 
 // ReportSchema is the wire schema identifier for a service intelligence report.
@@ -116,6 +117,9 @@ type SectionInput struct {
 	// itself; the caller, which holds the edge data, sets this flag so a
 	// high_impact_relationship investigation is grounded in real evidence.
 	HighImpact bool
+	// EOLRisks carries resolved runtime/framework end-of-life risks surfaced by
+	// the section source.
+	EOLRisks []packet.EOLRisk
 	// Err, when set, marks the section unavailable because the source route
 	// errored. It takes precedence over Truth.
 	Err *querycontract.ErrorEnvelope
@@ -129,6 +133,9 @@ type ReportInput struct {
 	// Sections carries the per-section evidence. Missing sections are emitted as
 	// unsupported with an explicit limitation and a recommended next call.
 	Sections []SectionInput
+	// EOLRisks carries service-wide end-of-life risk signals to expose on the
+	// composed report alongside section-level EOL risks.
+	EOLRisks []packet.EOLRisk
 }
 
 // ReportSection is one composed section. It embeds a canonical AnswerPacket so
@@ -182,4 +189,7 @@ type Report struct {
 	// ambiguous targets, unsupported lanes, and flagged high-impact
 	// relationships. It is empty when no section carries a supporting basis.
 	Investigations []SuggestedInvestigation `json:"suggested_investigations,omitempty"`
+	// EOLRisks surfaces deduplicated Java/framework lifecycle end-of-life risk
+	// signals observed across the service's supply-chain and runtime evidence.
+	EOLRisks []packet.EOLRisk `json:"eol_risks,omitempty"`
 }

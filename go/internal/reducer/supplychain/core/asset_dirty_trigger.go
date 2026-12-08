@@ -86,7 +86,8 @@ func IsAssetDirtyTriggerScope(scopeID string) bool {
 		strings.HasPrefix(s, securityAlertDashPrefix) ||
 		strings.HasPrefix(s, scannerWorkerDashPrefix) ||
 		strings.HasPrefix(s, scannerWorkerScopePrefix) ||
-		strings.HasPrefix(s, imageScopePrefix)
+		strings.HasPrefix(s, imageScopePrefix) ||
+		strings.HasPrefix(s, "aws-ssm://")
 }
 
 // ResolveAssetOwnerScopeID mirrors the SQL owner_scope_id attribution rule
@@ -372,25 +373,12 @@ func ExtractAssetKeys(envelopes []facts.Envelope) ([]AssetDependencyKey, []Asset
 		depSeen[k] = struct{}{}
 		depKeys = append(depKeys, k)
 	}
-	type cpeKey struct{ productKey, cpe string }
-	cpeSeen := make(map[cpeKey]struct{})
+	cpeSeen := make(map[[2]string]struct{})
 	var cpeKeys []AssetCPEKey
-	for _, dep := range correlation.ExtractPackageManifestDependencies(envelopes) {
-		fallbackEco := string(packageidentity.NormalizeEcosystem(packageidentity.Ecosystem(dep.PackageManager)))
-		for _, key := range dep.ConsumptionKeys(dep.DependencyName) {
-			eco, _, hasSep := strings.Cut(key, "\x00")
-			if !hasSep {
-				eco = fallbackEco
-			}
-			addDep(CatalogAssetKeyKindManifestName, eco, normalizeManifestLookupKey(key))
-		}
-		if pkgID, purl := canonicalGoManifestPackageIdentity(dep); pkgID != "" {
-			addDep(CatalogAssetKeyKindPackageID, "", pkgID)
-			if pk := purlPackageKey(purl); pk != "" {
-				addDep(CatalogAssetKeyKindPURLKey, "", pk)
-			}
-		}
+	addCPE := func(rawCPE, ver string) {
+		appendAssetCPEKeyRaw(&cpeKeys, cpeSeen, rawCPE, ver)
 	}
+	appendManifestAndHostAssetKeys(envelopes, addDep, addCPE)
 	for _, env := range envelopes {
 		if env.IsTombstone {
 			continue
@@ -416,16 +404,8 @@ func ExtractAssetKeys(envelopes []facts.Envelope) ([]AssetDependencyKey, []Asset
 				addDep(CatalogAssetKeyKindPURLKey, "", pk)
 			}
 			if comp.CPE != "" {
-				if parsed, ok := parseCPE23(comp.CPE); ok {
-					pKey := cpe23ProductKey(parsed)
-					rawCPE := strings.TrimSpace(comp.CPE)
-					dk := cpeKey{pKey, rawCPE}
-					if _, dup := cpeSeen[dk]; !dup {
-						cpeSeen[dk] = struct{}{}
-						ver, _ := sbomComponentEffectiveVersion(comp)
-						cpeKeys = append(cpeKeys, AssetCPEKey{CPEProductKey: pKey, CPE: rawCPE, Version: ver})
-					}
-				}
+				ver, _ := sbomComponentEffectiveVersion(comp)
+				addCPE(comp.CPE, ver)
 			}
 		case chain.VulnerabilityOSPackageFactKind:
 			osPkg, err := supplyChainOSPackageFromEnvelope(env)

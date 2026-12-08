@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/ask"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
 )
 
 // Compose arranges per-section answer evidence into a deterministic service
@@ -32,14 +33,44 @@ func Compose(in ReportInput) Report {
 
 	report := Report{Schema: ReportSchema, Subject: in.Subject}
 	report.Sections = make([]ReportSection, 0, len(sectionCatalog))
+	var rawEOL []packet.EOLRisk
+	rawEOL = append(rawEOL, in.EOLRisks...)
 	for _, spec := range sectionCatalog {
 		input := supplied[spec.Kind]
+		rawEOL = append(rawEOL, input.EOLRisks...)
 		section := composeSection(spec, input, in.Subject)
 		report.Sections = append(report.Sections, section)
 		accumulateReport(&report, spec.Kind, section)
 		suggestInvestigations(&report, spec, input, section)
 	}
+	report.EOLRisks = dedupeEOLRisks(rawEOL)
+	for _, risk := range report.EOLRisks {
+		if risk.Status == "eol" || risk.Status == "support-ending" {
+			msg := fmt.Sprintf("lifecycle exposure: %s %s (%s, eol_date=%s)", risk.Product, risk.Cycle, risk.Status, risk.EOLDate)
+			report.Limitations = appendUniqueString(report.Limitations, msg)
+		}
+	}
 	return report
+}
+
+func dedupeEOLRisks(risks []packet.EOLRisk) []packet.EOLRisk {
+	if len(risks) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(risks))
+	out := make([]packet.EOLRisk, 0, len(risks))
+	for _, risk := range risks {
+		if strings.TrimSpace(risk.Status) == "" {
+			continue
+		}
+		key := risk.Product + "|" + risk.Vendor + "|" + risk.Cycle + "|" + risk.Status + "|" + risk.EOLDate
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, risk)
+	}
+	return out
 }
 
 // composeSection builds one report section from its static spec and the

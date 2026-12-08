@@ -5,6 +5,7 @@ package sbomattest
 
 import (
 	"strings"
+	"unicode"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
@@ -79,26 +80,104 @@ func indexSBOMComponent(
 	return factdecode.QuarantinedFact{}, false, nil
 }
 
-// normalizeSBOMSubjectKind canonicalizes the additive subject_kind payload
-// key. Blank (a collector that predates the key) means "image". Any other
-// value is preserved verbatim so the classifier can fail closed on an
-// unrecognized kind instead of attaching it as an image.
-func normalizeSBOMSubjectKind(raw string) string {
-	kind := strings.ToLower(strings.TrimSpace(raw))
-	if kind == "" {
-		return "image"
-	}
-	return kind
-}
-
 // isHostSBOMSubjectKind reports whether a normalized subject kind resolves
 // its subject against SSM host platform anchors rather than container
 // image digests.
 func isHostSBOMSubjectKind(kind string) bool {
-	switch kind {
-	case "ami", "host", "ec2":
-		return true
+	return IsHostSubjectKind(kind)
+}
+
+func isValidHostSubject(kind, id string) bool {
+	if id == "" || hasWhitespaceOrControl(id) {
+		return false
+	}
+	switch normalizeSubjectKind(kind) {
+	case SubjectKindAMI:
+		return isValidAMIID(id)
+	case SubjectKindEC2Instance:
+		return isValidEC2InstanceID(id)
+	case SubjectKindVMHost, SubjectKindHost:
+		return !isDigestToken(id)
 	default:
 		return false
+	}
+}
+
+func isValidAMIID(id string) bool {
+	if isValidPrefixToken(id, "ami-") {
+		return true
+	}
+	if strings.HasPrefix(id, "arn:") {
+		if idx := strings.LastIndex(id, ":image/"); idx >= 0 {
+			return isValidPrefixToken(id[idx+len(":image/"):], "ami-")
+		}
+	}
+	return false
+}
+
+func isValidEC2InstanceID(id string) bool {
+	if isValidPrefixToken(id, "i-") {
+		return true
+	}
+	if strings.HasPrefix(id, "arn:") {
+		if idx := strings.LastIndex(id, ":instance/"); idx >= 0 {
+			return isValidPrefixToken(id[idx+len(":instance/"):], "i-")
+		}
+	}
+	return false
+}
+
+func isValidPrefixToken(value, prefix string) bool {
+	rest, ok := strings.CutPrefix(value, prefix)
+	if !ok || rest == "" {
+		return false
+	}
+	for _, r := range rest {
+		if !isHostIDTokenRune(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func isHostIDTokenRune(r rune) bool {
+	return (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || r == '_' || r == '-'
+}
+
+func isDigestToken(value string) bool {
+	lower := strings.ToLower(strings.TrimSpace(value))
+	return strings.HasPrefix(lower, "sha256:") ||
+		strings.HasPrefix(lower, "sha512:") ||
+		strings.HasPrefix(lower, "sha384:")
+}
+
+func hasWhitespaceOrControl(value string) bool {
+	for _, r := range value {
+		if unicode.IsSpace(r) || unicode.IsControl(r) {
+			return true
+		}
+	}
+	return false
+}
+
+func hostSubjectAttachmentReason(status SBOMAttachmentStatus) string {
+	switch status {
+	case SBOMAttachmentAttachedVerified:
+		return "host subject matched and verification passed"
+	case SBOMAttachmentAttachedUnverified:
+		return "host subject matched but verification did not pass"
+	default:
+		return "host subject matched with parse-only evidence"
+	}
+}
+
+func hostSubjectAttachmentScope(status SBOMAttachmentStatus) (string, []string) {
+	switch status {
+	case SBOMAttachmentAttachedParseOnly:
+		return "parse_only_unanchored", nil
+	case SBOMAttachmentAttachedVerified, SBOMAttachmentAttachedUnverified:
+		return "subject_only_unanchored", nil
+	default:
+		return "unanchored", nil
 	}
 }

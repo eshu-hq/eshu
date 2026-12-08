@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/ssm"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -40,6 +41,10 @@ import (
 // runs enabled with empty operator lists; a truncated evidence load passes
 // the disabled config so a partial alias graph never group-keys a finding.
 func buildSupplyChainImpactIndexWithQuarantine(envelopes []facts.Envelope, configs ...supplyChainAliasGroupConfig) (supplyChainImpactIndex, []factdecode.QuarantinedFact, error) {
+	return buildSupplyChainImpactIndexWithQuarantineAt(envelopes, time.Time{}, configs...)
+}
+
+func buildSupplyChainImpactIndexWithQuarantineAt(envelopes []facts.Envelope, asOf time.Time, configs ...supplyChainAliasGroupConfig) (supplyChainImpactIndex, []factdecode.QuarantinedFact, error) {
 	index := supplyChainImpactIndex{
 		affectedPackages:        map[string][]supplychainmodel.AffectedPackage{},
 		affectedProducts:        map[string][]supplychainmodel.AffectedProduct{},
@@ -104,7 +109,25 @@ func buildSupplyChainImpactIndexWithQuarantine(envelopes []facts.Envelope, confi
 		}
 	}
 	index.pythonReachability = extractPythonReachabilityEvidence(envelopes)
-	addManifestDependencySupplyChainConsumption(&index, envelopes)
+	index.manifestDeps = correlation.ExtractPackageManifestDependencies(envelopes)
+	addManifestDependencySupplyChainConsumptionFromDeps(&index, index.manifestDeps)
+	index.mavenCPE = buildMavenCPEIndex(index.manifestDeps)
+	if len(ssm.FilterEnvelopes(envelopes)) > 0 {
+		index.ssmAssessed = true
+		ssmIdx, ssmErr := ssm.BuildIndex(envelopes, ssm.DefaultBounds(), asOf)
+		if ssmErr != nil {
+			return supplyChainImpactIndex{}, nil, ssmErr
+		}
+		index.ssmIndex = ssmIdx
+		index.freshSSMInstances = make(map[string]bool, len(ssmIdx.Hosts))
+		for _, host := range ssmIdx.Hosts {
+			if host.IsFreshCompleteCapture() && host.Host.InstanceID != "" {
+				index.freshSSMInstances[host.Host.InstanceID] = true
+			}
+		}
+		index.ssmApps = ssm.FreshApplications(index.ssmIndex)
+		index.ssmCPE = buildSSMCPEIndex(index.ssmApps)
+	}
 	index.cpeIndex = buildCPEConsumptionRowIndex(index.consumption, index.hostApps)
 	groupOSAdvisoriesByUpstream(&index)
 	// Alias grouping runs after the upstream pass over native observations
@@ -246,32 +269,7 @@ func addSupplyChainImpactIndexEntry(
 			index.services = append(index.services, service)
 		}
 	case chain.VulnerabilityEPSSScoreFactKind:
-		score, err := schemadecode.DecodeVulnerabilityEPSSScore(envelope)
-		if err != nil {
-			return factdecode.PartitionDecodeFailures(envelope, err)
-		}
-		scoreDate := payloadcore.DerefString(score.ScoreDate)
-		if scoreDate != "" {
-			parsed, parseErr := time.Parse(time.DateOnly, scoreDate)
-			if parseErr != nil || parsed.Format(time.DateOnly) != scoreDate {
-				return factdecode.PartitionDecodeFailures(envelope, factdecode.NewFactDecodeError(envelope.FactKind, fmt.Errorf("invalid score_date: expected YYYY-MM-DD")))
-			}
-		}
-		signals := index.riskSignals[score.CVEID]
-		candidate := supplychainmodel.RiskSignals{
-			EPSSFactID:       envelope.FactID,
-			EPSSProbability:  payloadcore.DerefString(score.Probability),
-			EPSSPercentile:   payloadcore.DerefString(score.Percentile),
-			EPSSScoreDate:    scoreDate,
-			EPSSModelVersion: payloadcore.DerefString(score.ModelVersion),
-			EPSSObservedAt:   envelope.ObservedAt,
-			EPSSSelected:     true,
-		}
-		if preferEPSSObservation(candidate, signals) {
-			candidate.KEVFactID = signals.KEVFactID
-			candidate.KnownExploited = signals.KnownExploited
-			index.riskSignals[score.CVEID] = candidate
-		}
+		return indexVulnerabilityEPSSScore(index, envelope)
 	case chain.VulnerabilityKnownExploitedFactKind:
 		kev, err := schemadecode.DecodeVulnerabilityKnownExploited(envelope)
 		if err != nil {
@@ -281,6 +279,10 @@ func addSupplyChainImpactIndexEntry(
 		signals.KEVFactID = envelope.FactID
 		signals.KnownExploited = true
 		index.riskSignals[kev.CVEID] = signals
+	case facts.RuntimeDeclarationVersionFactKind:
+		if !envelope.IsTombstone {
+			index.runtimeDecls = append(index.runtimeDecls, envelope)
+		}
 	}
 	return factdecode.QuarantinedFact{}, false, nil
 }
@@ -352,7 +354,10 @@ func recordSupplyChainAttachment(index *supplyChainImpactIndex, attachment suppl
 		switch {
 		case !exists:
 			index.attachments[attachment.DocumentID] = attachment
-		case existing.SubjectDigest != attachment.SubjectDigest || existing.Status != attachment.Status:
+		case existing.SubjectDigest != attachment.SubjectDigest ||
+			existing.SubjectKind != attachment.SubjectKind ||
+			existing.SubjectID != attachment.SubjectID ||
+			existing.Status != attachment.Status:
 			delete(index.attachments, attachment.DocumentID)
 			if index.attachmentConflicts == nil {
 				index.attachmentConflicts = map[string]bool{}
@@ -362,4 +367,37 @@ func recordSupplyChainAttachment(index *supplyChainImpactIndex, attachment suppl
 			index.attachments[attachment.DocumentID] = attachment
 		}
 	}
+}
+
+func indexVulnerabilityEPSSScore(
+	index *supplyChainImpactIndex,
+	envelope facts.Envelope,
+) (factdecode.QuarantinedFact, bool, error) {
+	score, err := schemadecode.DecodeVulnerabilityEPSSScore(envelope)
+	if err != nil {
+		return factdecode.PartitionDecodeFailures(envelope, err)
+	}
+	scoreDate := payloadcore.DerefString(score.ScoreDate)
+	if scoreDate != "" {
+		parsed, parseErr := time.Parse(time.DateOnly, scoreDate)
+		if parseErr != nil || parsed.Format(time.DateOnly) != scoreDate {
+			return factdecode.PartitionDecodeFailures(envelope, factdecode.NewFactDecodeError(envelope.FactKind, fmt.Errorf("invalid score_date: expected YYYY-MM-DD")))
+		}
+	}
+	signals := index.riskSignals[score.CVEID]
+	candidate := supplychainmodel.RiskSignals{
+		EPSSFactID:       envelope.FactID,
+		EPSSProbability:  payloadcore.DerefString(score.Probability),
+		EPSSPercentile:   payloadcore.DerefString(score.Percentile),
+		EPSSScoreDate:    scoreDate,
+		EPSSModelVersion: payloadcore.DerefString(score.ModelVersion),
+		EPSSObservedAt:   envelope.ObservedAt,
+		EPSSSelected:     true,
+	}
+	if preferEPSSObservation(candidate, signals) {
+		candidate.KEVFactID = signals.KEVFactID
+		candidate.KnownExploited = signals.KnownExploited
+		index.riskSignals[score.CVEID] = candidate
+	}
+	return factdecode.QuarantinedFact{}, false, nil
 }

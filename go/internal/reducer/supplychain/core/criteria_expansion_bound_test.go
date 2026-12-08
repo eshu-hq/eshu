@@ -466,3 +466,95 @@ func TestCriteriaExpansionBoundScopedPassConverges(t *testing.T) {
 		t.Fatalf("scoped bounded load should count suppressions, outcome = %+v", outcome)
 	}
 }
+
+func TestCriteriaExpansionBoundExcludesRejectedHostSBOMAttachments(t *testing.T) {
+	t.Parallel()
+
+	const ownScope = "sbom://host-gate"
+	hostAtt := func(factID, docID, subjectID, status string) facts.Envelope {
+		return facts.Envelope{
+			FactID:       factID,
+			ScopeID:      ownScope,
+			GenerationID: "gen-host",
+			FactKind:     reducercontract.SBOMAttestationAttachmentFactKind,
+			Payload: map[string]any{
+				"document_id":       docID,
+				"subject_digest":    "",
+				"subject_kind":      "ami",
+				"subject_id":        subjectID,
+				"attachment_status": status,
+			},
+		}
+	}
+	rejectedStatuses := []string{"subject_mismatch", "unknown_subject", "unparseable", "ambiguous_subject"}
+
+	envelopes := []facts.Envelope{
+		hostAtt("att-ok", "doc-host-ok", "ami-ok", "attached_verified"),
+	}
+	for i, status := range rejectedStatuses {
+		envelopes = append(envelopes, hostAtt("att-bad-"+status, "doc-host-bad-"+string(rune('a'+i)), "ami-bad-"+status, status))
+	}
+
+	docs := ownedDocuments(envelopes, ownScope)
+	if _, ok := docs["doc-host-ok"]; !ok {
+		t.Fatalf("ownedDocuments excluded valid host attachment doc-host-ok: %v", docs)
+	}
+	for i, status := range rejectedStatuses {
+		badDoc := "doc-host-bad-" + string(rune('a'+i))
+		if _, ok := docs[badDoc]; ok {
+			t.Fatalf("ownedDocuments admitted rejected host attachment (%s) %q: %v", status, badDoc, docs)
+		}
+	}
+
+	// Verify wildcard probe observation, split, & bounded expansion also exclude rejected host SBOM attachments.
+	badCPE := "cpe:2.3:a:badvendor:badproduct:1.0:*:*:*:*:*:*:*"
+	goodCPE := "cpe:2.3:a:goodvendor:goodproduct:2.0:*:*:*:*:*:*:*"
+	badWildcardProd := vulnerabilityAffectedProductFact("prod-bad-wild", "CVE-2026-9001", "cpe:2.3:a:badvendor:badproduct:*:*:*:*:*:*:*:*", "m-bad", true)
+	badWildcardProd.Payload["version_end_excluding"] = "2.0"
+	goodWildcardProd := vulnerabilityAffectedProductFact("prod-good-wild", "CVE-2026-9002", "cpe:2.3:a:goodvendor:goodproduct:*:*:*:*:*:*:*:*", "m-good", true)
+	goodWildcardProd.Payload["version_end_excluding"] = "3.0"
+	badComp := facts.Envelope{
+		FactID: "comp-bad-host", ScopeID: "sbom://other-scope", GenerationID: "gen-other",
+		FactKind: chain.SBOMComponentFactKind,
+		Payload:  map[string]any{"document_id": "doc-host-bad-a", "cpe": badCPE, "version": "1.0"},
+	}
+	goodComp := facts.Envelope{
+		FactID: "comp-good-host", ScopeID: "sbom://other-scope", GenerationID: "gen-other",
+		FactKind: chain.SBOMComponentFactKind,
+		Payload:  map[string]any{"document_id": "doc-host-ok", "cpe": goodCPE, "version": "2.0"},
+	}
+	allEnvs := []facts.Envelope{
+		hostAtt("att-bad", "doc-host-bad-a", "ami-bad", "subject_mismatch"),
+		hostAtt("att-ok", "doc-host-ok", "ami-ok", "attached_verified"),
+		badComp,
+		goodComp,
+	}
+
+	bound := newCriteriaExpansionBoundState(SupplyChainImpactFactFilter{}, nil, ownScope)
+	splitFilter, _ := bound.split(supplyChainImpactFilter(allEnvs), allEnvs, SupplyChainImpactFactFilter{})
+	if containsID(splitFilter.ProductCriteria, badCPE) || containsID(splitFilter.ProductCriteria, "cpe:2.3:a:badvendor:badproduct:*:*:*:*:*:*:*:*") {
+		t.Fatalf("rejected host SBOM attachment leaked criteria into ProductCriteria: %v", splitFilter.ProductCriteria)
+	}
+	if !containsID(splitFilter.ProductCriteria, goodCPE) {
+		t.Fatalf("valid host SBOM attachment missing exact criteria from ProductCriteria: %v", splitFilter.ProductCriteria)
+	}
+
+	stats := newProductRangeFilterStats()
+	cveIDs, _, _ := applyWildcardAffectedProductFilter(
+		allEnvs,
+		[]facts.Envelope{badWildcardProd, goodWildcardProd},
+		ownScope, nil, nil, nil, nil, nil, nil, stats, true,
+	)
+	if containsID(cveIDs, "CVE-2026-9001") {
+		t.Fatalf("rejected host SBOM attachment expanded wildcard CVE-2026-9001: %v", cveIDs)
+	}
+	if !containsID(cveIDs, "CVE-2026-9002") {
+		t.Fatalf("valid host SBOM attachment failed to expand wildcard CVE-2026-9002: %v", cveIDs)
+	}
+	if _, ok := stats.probes[normalizeCriteriaValue("cpe:2.3:a:badvendor:badproduct:*:*:*:*:*:*:*:*")]; ok {
+		t.Fatalf("rejected host SBOM attachment emitted wildcard probe into stats: %v", stats.probes)
+	}
+	if _, ok := stats.probes[normalizeCriteriaValue("cpe:2.3:a:goodvendor:goodproduct:*:*:*:*:*:*:*:*")]; !ok {
+		t.Fatalf("valid host SBOM attachment missing wildcard probe in stats: %v", stats.probes)
+	}
+}

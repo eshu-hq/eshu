@@ -390,4 +390,25 @@ CREATE INDEX IF NOT EXISTS fact_records_sbom_component_cpe_idx
     )
     WHERE fact_kind = 'sbom.component'
       AND is_tombstone = FALSE;
+
+CREATE INDEX IF NOT EXISTS fact_records_aws_ssm_host_app_name_lookup_idx
+    ON fact_records (
+        (LOWER(COALESCE(payload->>'name', ''))) text_pattern_ops,
+        scope_id,
+        generation_id,
+        fact_id ASC
+    )
+    WHERE fact_kind = 'aws_ssm_host_application'
+      AND is_tombstone = FALSE;
+
+CREATE INDEX IF NOT EXISTS fact_records_aws_ssm_host_instance_lookup_idx
+    ON fact_records (
+        fact_kind,
+        (payload->>'instance_id'),
+        scope_id,
+        generation_id,
+        fact_id ASC
+    )
+    WHERE fact_kind IN ('aws_ssm_host_application', 'aws_ssm_host_platform')
+      AND is_tombstone = FALSE;
 `

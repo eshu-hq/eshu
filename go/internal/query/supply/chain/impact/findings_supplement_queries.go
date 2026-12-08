@@ -101,3 +101,86 @@ paged AS MATERIALIZED (`
 		"LEFT JOIN supply_chain_impact_finding_supports AS pick\n  ON pick.fact_id = page.pick_fact_id\nLEFT JOIN supply_chain_impact_finding_supports AS override\n  ON override.fact_id = page.override_fact_id\n"
 	return replaceOnce(query, finalOld, finalNew, "payload join")
 }
+
+// supplyChainImpactOnlyEOLPredicateSQL returns the SQL predicate matching every
+// finding that carries lifecycle EOL risk: standalone eol:* advisories or any
+// finding carrying a non-empty eol_risk.status (either under provenance or at
+// payload top level, matching decodeSupplyChainEOLRisk).
+func supplyChainImpactOnlyEOLPredicateSQL(advisoryExpr, payloadExpr string) string {
+	return "(" + advisoryExpr + " LIKE 'eol:%'" +
+		" OR COALESCE(" + payloadExpr + "->'provenance'->'eol_risk'->>'status', '') <> ''" +
+		" OR COALESCE(" + payloadExpr + "->'eol_risk'->>'status', '') <> '')"
+}
+
+// ListEOLFindingsQuery, ListEOLFindingsFromSupportsQuery,
+// ListEOLFindingsFromSupportsImageQuery, and
+// ListEOLFindingsFromWinnersSupplementQuery derive from their 32-parameter
+// non-EOL base statements via replaceOnce so the base statements stay untouched
+// for all callers and OnlyEOL inherits every active-generation, suppression,
+// runtime, grant, cursor, and sort invariant.
+var (
+	ListEOLFindingsQuery                      = mustDeriveOnlyEOLQuery(ListFindingsQuery, deriveOnlyEOLLegacy)
+	ListEOLFindingsFromSupportsQuery          = mustDeriveOnlyEOLQuery(ListFindingsFromSupportsQuery, deriveOnlyEOLSupports)
+	ListEOLFindingsFromSupportsImageQuery     = mustDeriveOnlyEOLQuery(ListFindingsFromSupportsImageQuery, deriveOnlyEOLSupports)
+	ListEOLFindingsFromWinnersSupplementQuery = mustDeriveOnlyEOLQuery(
+		ListFindingsFromWinnersSupplementQuery, deriveOnlyEOLWinnersSupplement,
+	)
+)
+
+func mustDeriveOnlyEOLQuery(base string, derive func(string) (string, error)) string {
+	query, err := derive(base)
+	if err != nil {
+		panic(err)
+	}
+	return query
+}
+
+func deriveOnlyEOLLegacy(legacy string) (string, error) {
+	const marker = "    AND ($16 = '' OR fact.payload->>'image_ref' = $16)"
+	return replaceOnce(
+		legacy,
+		marker,
+		marker+"\n    AND "+supplyChainImpactOnlyEOLPredicateSQL("COALESCE(fact.payload->>'advisory_id', '')", "fact.payload"),
+		"only-eol legacy source predicate",
+	)
+}
+
+func deriveOnlyEOLSupports(supports string) (string, error) {
+	const marker = "    AND ($16 = '' OR fact.image_ref = $16)"
+	return replaceOnce(
+		supports,
+		marker,
+		marker+"\n    AND "+supplyChainImpactOnlyEOLPredicateSQL("fact.advisory_id", "fact.payload"),
+		"only-eol supports source predicate",
+	)
+}
+
+func deriveOnlyEOLWinnersSupplement(supplement string) (string, error) {
+	const branchAMarker = "      AND ($16 = '' OR w.image_ref = $16)"
+	query, err := replaceOnce(
+		supplement,
+		branchAMarker,
+		branchAMarker+"\n      AND "+supplyChainImpactOnlyEOLPredicateSQL("w.advisory_id", "w.payload"),
+		"only-eol supplement branch_a predicate",
+	)
+	if err != nil {
+		return "", err
+	}
+	const probeMarker = "COALESCE(s.payload->'reachability'->>'state', '') AS reachability_state"
+	query, err = replaceOnce(
+		query,
+		probeMarker,
+		probeMarker+",\n           "+supplyChainImpactOnlyEOLPredicateSQL("s.advisory_id", "s.payload")+" AS has_eol",
+		"only-eol supplement probe projection",
+	)
+	if err != nil {
+		return "", err
+	}
+	const branchBMarker = "    AND ($15 = 0 OR source.priority_score >= $15)"
+	return replaceOnce(
+		query,
+		branchBMarker,
+		branchBMarker+"\n    AND source.has_eol",
+		"only-eol supplement branch_b filter",
+	)
+}

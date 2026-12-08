@@ -307,7 +307,7 @@ LEFT JOIN `+payloadTable+` AS override_payload ON override_payload.fact_id = ove
 // the legacy `->>` reads: jsonb_to_record errors on scalars, so the CASE keeps
 // one bad row from aborting the tick.
 
-// winnersDetoastFields are the nineteen text fields the winner body extracts
+// winnersDetoastFields are the twenty-two text fields the winner body extracts
 // per candidate: the identifier fields, the canonical-key arguments, the
 // finding-id fallback, the ranking inputs, and the final-projection columns.
 // Every declaration below derives from this list, so a field cannot be
@@ -316,9 +316,18 @@ LEFT JOIN `+payloadTable+` AS override_payload ON override_payload.fact_id = ove
 var winnersDetoastFields = []string{
 	"cve_id", "advisory_id", "package_id", "purl", "product_criteria",
 	"match_criteria_id", "observed_version", "requested_range",
-	"impact_status", "repository_id", "subject_digest", "finding_id",
-	"priority_score", "suppression_state", "ecosystem", "image_ref",
-	"priority_bucket", "detection_profile", "match_reason",
+	"impact_status", "repository_id", "subject_digest", "subject_id",
+	"host_instance_id", "provenance", "finding_id", "priority_score",
+	"suppression_state", "ecosystem", "image_ref", "priority_bucket",
+	"detection_profile", "match_reason",
+}
+
+func supplyChainImpactCanonicalKeyHostExpr(payload string) string {
+	field := func(key string) string {
+		prov := `NULLIF((CASE WHEN pg_input_is_valid(` + payload + `->>'provenance', 'jsonb') AND jsonb_typeof((` + payload + `->>'provenance')::jsonb) = 'object' THEN ((` + payload + `->>'provenance')::jsonb)->>'` + key + `' END), '')`
+		return `COALESCE(NULLIF(` + payload + `->>'` + key + `', ''), ` + prov + `, '')`
+	}
+	return `CASE WHEN COALESCE(` + payload + `->>'subject_digest', '') = '' THEN NULLIF(CONCAT_WS(':', ` + field("subject_id") + `, ` + field("host_instance_id") + `), ':') END`
 }
 
 // winnersDetoastIdentFields are the five identifier fields the scope expansion

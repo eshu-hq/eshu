@@ -456,12 +456,12 @@ done
 		"${bin_dir}" "${log_dir}" "proj-inc" 0 "dsn-inc" "${compose_stub}" "5s" "cassette.json" "expected.json" >/dev/null \
 		|| exit 1
 	[[ -f "${probe_dir}/asserted" ]] || exit 1
-	[[ "$(wc -l <"${pg_calls_log}" | tr -d '[:space:]')" -eq 2 ]] || exit 1
+	[[ "$(wc -l <"${pg_calls_log}" | tr -d '[:space:]')" -eq 4 ]] || exit 1
 	pg_calls_text="$(<"${pg_calls_log}")"
 	[[ "${pg_calls_text}" == *"activation_obligations WHERE state = 'completed'"*"phase = 'backward_evidence_committed'"* ]] || exit 1
 
 	# Case 2: non-zero ifa_det_pg exit fails closed under `||` even with stdout="1".
-	for fail_at in 1 2; do
+	for fail_at in 1 2 3 4; do
 		rm -f "${probe_dir}/asserted"
 		call_count_file="${probe_dir}/call-count-${fail_at}"
 		printf '0\n' >"${call_count_file}"
@@ -478,9 +478,20 @@ done
 		ifa_deployable_unit_live_run_incremental_default_cell \
 			"${bin_dir}" "${log_dir}" "proj-inc" 0 "dsn-inc" "${compose_stub}" "5s" "cassette.json" "expected.json" >/dev/null 2>&1 \
 			|| inc_rc=$?
-		[[ "${inc_rc}" -ne 0 ]] || { printf 'expected failure when ifa_det_pg fails at call %s\n' "${fail_at}" >&2; exit 1; }
-		[[ "$(<"${call_count_file}")" -eq "${fail_at}" ]] || { printf 'expected short-circuit at call %s\n' "${fail_at}" >&2; exit 1; }
-		[[ ! -e "${probe_dir}/asserted" ]] || { printf 'assert ran despite ifa_det_pg failure at call %s\n' "${fail_at}" >&2; exit 1; }
+		[[ "${inc_rc}" -ne 0 && "$(<"${call_count_file}")" -eq "${fail_at}" && ! -e "${probe_dir}/asserted" ]] \
+			|| { printf 'expected short-circuit failure at call %s\n' "${fail_at}" >&2; exit 1; }
 	done
+	# Case 3: poll loop waits while obligations are pending before stopping daemons.
+	rm -f "${probe_dir}/asserted"
+	printf '0\n' >"${probe_dir}/poll-count"
+	ifa_det_pg() {
+		local n=$(( $(<"${probe_dir}/poll-count") + 1 ))
+		printf '%s\n' "${n}" >"${probe_dir}/poll-count"
+		if [[ "${n}" -le 2 ]]; then printf '0\n'; else printf '1\n'; fi
+	}
+	ifa_deployable_unit_live_incremental_poll_interval_secs=0 \
+		ifa_deployable_unit_live_run_incremental_default_cell \
+			"${bin_dir}" "${log_dir}" "proj-inc" 0 "dsn-inc" "${compose_stub}" "5s" "cassette.json" "expected.json" >/dev/null || exit 1
+	[[ -f "${probe_dir}/asserted" && "$(<"${probe_dir}/poll-count")" -eq 6 ]] || exit 1
 ) || fail "incremental-default cell behavioral mock check failed"
 }

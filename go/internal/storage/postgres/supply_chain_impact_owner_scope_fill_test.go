@@ -265,6 +265,7 @@ func TestOwnerScopeFillFillsAttributedRowsKeepsUnanchoredEmptyAndVerifiesCleanly
 			{scope: "vuln-intel://nvd/cve", generation: "g1", fact: "f3", repositoryID: "repository:a"},
 			{scope: "vuln-intel://nvd/cve", generation: "g1", fact: "f4", repositoryID: ""},
 			{scope: "scope:legacy", generation: "g1", fact: "f5"},
+			{scope: "aws-ssm://111111111111/us-east-1", generation: "g1", fact: "f6"},
 		},
 	}
 	ready, err := SupplyChainImpactOwnerScopeReady(context.Background(), f)
@@ -298,6 +299,7 @@ func TestOwnerScopeFillFillsAttributedRowsKeepsUnanchoredEmptyAndVerifiesCleanly
 		"f3": "git-repository-scope:repository:a",
 		"f4": "",
 		"f5": "",
+		"f6": "aws-ssm://111111111111/us-east-1",
 	}
 	for fact, wantOwner := range want {
 		if got[fact] != wantOwner {

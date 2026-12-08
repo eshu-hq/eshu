@@ -203,6 +203,23 @@ const IntelligenceReport = `
                         }},
                         "expected_truth_class": {"type": "string", "description": "Expected truth class emitted by getServiceIntelligenceReport (serviceintel.SuggestedInvestigation.ExpectedTruthClass)."}
                       }
+                    }},
+                    "eol_risks": {"type": "array", "description": "Deduplicated Java and framework end-of-life risks surfaced across the service evidence emitted by getServiceIntelligenceReport (serviceintel.Report.EOLRisks).", "items": {
+                      "type": "object",
+                      "description": "One resolved lifecycle end-of-life signal. Owner: getServiceIntelligenceReport (packet.EOLRisk).",
+                      "properties": {
+                        "status": {"type": "string", "description": "Lifecycle status emitted by getServiceIntelligenceReport (packet.EOLRisk.Status)."},
+                        "cycle": {"type": "string", "description": "Release cycle emitted by getServiceIntelligenceReport (packet.EOLRisk.Cycle)."},
+                        "eol_date": {"type": "string", "description": "End-of-life date YYYY-MM-DD emitted by getServiceIntelligenceReport (packet.EOLRisk.EOLDate)."},
+                        "support_date": {"type": "string", "description": "Active support end date YYYY-MM-DD emitted by getServiceIntelligenceReport (packet.EOLRisk.SupportDate)."},
+                        "maintenance_status": {"type": "string", "description": "Maintenance state emitted by getServiceIntelligenceReport (packet.EOLRisk.MaintenanceStatus)."},
+                        "product": {"type": "string", "description": "Normalized product name emitted by getServiceIntelligenceReport (packet.EOLRisk.Product)."},
+                        "vendor": {"type": "string", "description": "Normalized vendor name emitted by getServiceIntelligenceReport (packet.EOLRisk.Vendor)."},
+                        "reason": {"type": "string", "description": "Explanation of lifecycle status emitted by getServiceIntelligenceReport (packet.EOLRisk.Reason)."},
+                        "snapshot_date": {"type": "string", "description": "Vendored snapshot date emitted by getServiceIntelligenceReport (packet.EOLRisk.SnapshotDate)."},
+                        "snapshot_age_days": {"type": "integer", "description": "Age of the vendored snapshot in days emitted by getServiceIntelligenceReport (packet.EOLRisk.SnapshotAgeDays)."},
+                        "stale": {"type": "boolean", "description": "Whether the snapshot exceeds the refresh window emitted by getServiceIntelligenceReport (packet.EOLRisk.Stale)."}
+                      }
                     }}
                   }
                 }

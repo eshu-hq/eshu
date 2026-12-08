@@ -184,6 +184,13 @@ type SupplyChainImpactFinding struct {
 	// pull requests; this block exists so API and MCP callers can explain
 	// the upgrade path without re-reading raw advisory or lockfile facts.
 	Remediation SupplyChainImpactRemediation
+	// SubjectKind, SubjectID, and HostInstanceID record non-digest host/AMI/SSM
+	// ownership anchors without conflating them with container SubjectDigest.
+	SubjectKind    string `json:",omitempty"`
+	SubjectID      string `json:",omitempty"`
+	HostInstanceID string `json:",omitempty"`
+	// EOLRisk records lifecycle end-of-life status evaluated from go/internal/eol.
+	EOLRisk *supplychainmodel.EOLRisk `json:",omitempty"`
 }
 
 // bakeSupplyChainCIDeclaredArtifactIdentity persists the declared artifact

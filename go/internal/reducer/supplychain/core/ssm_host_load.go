@@ -5,33 +5,29 @@ package core
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strings"
+	"time"
+
+	"github.com/eshu-hq/eshu-sdk/factschema"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/cpe"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/lifecycle"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/ssm"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	ssmhostfacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost"
 )
 
 // ssmHostFactLoader loads admitted SSM host envelopes cross-scope, keyed by
-// EC2 instance ID. The interface is declared with only leaf types
-// (context.Context, []string, int, []facts.Envelope) rather than the
-// postgres store type, because internal/reducer cannot import
-// internal/storage/postgres: the production postgres.FactStore
-// method (ListSSMHostFactEnvelopes) satisfies this signature, and a
-// compile-time assertion in the core_test package pins that (the handler
-// reaches the reader through a runtime type assertion, and a drifted
-// signature would skip the stage silently and leave every host-anchored
-// finding unformed).
-//
-// The read is narrowed to instance IDs because the finding set of one impact
-// intent depends only on hosts its own scope's evidence names (SBOM
-// attachment subjects); an unkeyed fleet-wide host read would be unbounded.
-// An intent with no host-kind subject reads nothing and is not partial: a
-// host-anchored finding always names its instance, so no named instance
-// means no host finding is possible.
+// EC2 instance ID.
 type ssmHostFactLoader interface {
 	ListSSMHostFactEnvelopes(
 		ctx context.Context,
@@ -40,51 +36,96 @@ type ssmHostFactLoader interface {
 	) (envelopes []facts.Envelope, skipped int, truncated bool, err error)
 }
 
-// loadSupplyChainImpactSSMHostFacts loads SSM host inventory evidence for
-// one supply-chain-impact intent through the cross-scope instance reader,
-// narrowed to the EC2 instances the intent's own SBOM evidence names
-// (supplyChainImpactSSMHostTargets). Before this stage existed, the pass
-// indexed aws_ssm_host_* facts only from its own scope load
-// (supplyChainImpactFactKinds), which never carries them in production: SSM
-// facts live in AWS collector scopes, and no supply-chain intent fires
-// there. The index stayed empty and every host-anchored match silently never
-// happened.
-//
-// Quarantine policy: the stage admits only rows naming a usable instance
-// identity (and, for application rows, the supported schema major); anything
-// else is dropped and counted, never triaged as the pass's input_invalid,
-// because the owning ssm-host materialization pass owns that family's
-// validation and a corrupt AWS row must not veto an unrelated supply-chain
-// pass. A read error fails the intent closed like every other expansion
-// stage, so a down reader degrades to no finding rather than a finding the
-// pass cannot defend.
+// ssmHostApplicationFactLoader loads active aws_ssm_host_application facts
+// cross-scope for candidate CPE application names and name prefixes.
+type ssmHostApplicationFactLoader interface {
+	ListActiveSSMHostApplicationFacts(
+		ctx context.Context,
+		filter ssmhostfacts.PackageFilter,
+	) (envelopes []facts.Envelope, truncated bool, err error)
+}
+
 func (h SupplyChainImpactHandler) loadSupplyChainImpactSSMHostFacts(
 	ctx context.Context,
 	envelopes []facts.Envelope,
 	budget *supplyChainImpactEvidenceBudget,
-) ([]facts.Envelope, int, error) {
-	loader, ok := h.FactLoader.(ssmHostFactLoader)
-	if !ok {
-		return nil, 0, nil
+) ([]facts.Envelope, bool, error) {
+	loaded, _, truncated, err := h.loadSupplyChainImpactSSMHostFactsWithStats(ctx, envelopes, budget)
+	return loaded, truncated, err
+}
+
+func (h SupplyChainImpactHandler) loadSupplyChainImpactSSMHostFactsWithStats(
+	ctx context.Context,
+	envelopes []facts.Envelope,
+	budget *supplyChainImpactEvidenceBudget,
+) ([]facts.Envelope, int, bool, error) {
+	appLoader, hasAppLoader := h.FactLoader.(ssmHostApplicationFactLoader)
+	hostLoader, hasHostLoader := h.FactLoader.(ssmHostFactLoader)
+	if !hasAppLoader && !hasHostLoader {
+		return nil, 0, false, nil
 	}
-	targets := supplyChainImpactSSMHostTargets(envelopes)
-	if len(targets) == 0 {
-		return nil, 0, nil
+
+	var (
+		out         []facts.Envelope
+		skipped     int
+		truncated   bool
+		appInstance []string
+	)
+	if hasAppLoader && !budget.exhausted() {
+		var products []supplychainmodel.AffectedProduct
+		for _, env := range envelopes {
+			if env.FactKind != chain.VulnerabilityAffectedProductFactKind || env.IsTombstone {
+				continue
+			}
+			if product, err := supplyChainAffectedProductFromEnvelope(env); err == nil {
+				products = append(products, product)
+			}
+		}
+		names := cpe.CandidateHostApplicationNames(products)
+		prefixes := cpe.CandidateHostApplicationNamePrefixes(products)
+		if len(names) > 0 || len(prefixes) > 0 {
+			appEnvs, appTruncated, err := appLoader.ListActiveSSMHostApplicationFacts(ctx, ssmhostfacts.PackageFilter{
+				Names:                names,
+				NamePrefixes:         prefixes,
+				CaseInsensitiveNames: true,
+				Limit:                budget.remaining(),
+			})
+			if err != nil {
+				return nil, 0, false, factload.ClassifyFactLoadError(err)
+			}
+			if !budget.charge(len(appEnvs)) {
+				appTruncated = true
+			}
+			truncated = truncated || appTruncated
+			appInstance = ssm.InstanceIDsFromEnvelopes(appEnvs)
+			out = appendUniqueSupplyChainImpactFacts(out, appEnvs...)
+		}
 	}
-	loaded, skipped, _, err := loader.ListSSMHostFactEnvelopes(ctx, targets, budget.remaining())
+
+	targets := payloadcore.UniqueSortedStrings(append(supplyChainImpactSSMHostTargets(envelopes), appInstance...))
+	if len(targets) == 0 || !hasHostLoader {
+		return out, skipped, truncated, nil
+	}
+	if budget.exhausted() {
+		return out, skipped, true, nil
+	}
+	loaded, hostSkipped, hostTruncated, err := hostLoader.ListSSMHostFactEnvelopes(ctx, targets, budget.remaining())
 	if err != nil {
-		return nil, 0, factload.ClassifyFactLoadError(err)
+		return nil, 0, false, factload.ClassifyFactLoadError(err)
 	}
-	budget.charge(len(loaded))
-	out := make([]facts.Envelope, 0, len(loaded))
+	skipped += hostSkipped
+	if !budget.charge(len(loaded)) {
+		hostTruncated = true
+	}
+	truncated = truncated || hostTruncated
 	for _, envelope := range loaded {
 		if !admittedSSMHostEnvelope(envelope) {
 			skipped++
 			continue
 		}
-		out = append(out, envelope)
+		out = appendUniqueSupplyChainImpactFacts(out, envelope)
 	}
-	return out, skipped, nil
+	return out, skipped, truncated, nil
 }
 
 // admittedSSMHostEnvelope reports whether a cross-scope SSM host envelope
@@ -106,42 +147,107 @@ func admittedSSMHostEnvelope(envelope facts.Envelope) bool {
 }
 
 // supplyChainImpactSSMHostTargets derives the EC2 instance IDs one impact
-// pass may anchor host findings against: the subjects of in-scope SBOM
-// documents, attestation statements, and attestation attachments that
-// declare a host surface (subject_kind "ami", "host", or "ec2"). Image
-// subjects never qualify, even when shaped like an instance ID: only an
-// explicit host surface keys a cross-scope host read, so a collector that
-// mislabels a subject fails closed instead of joining a stranger's host.
+// pass may anchor host findings against.
 func supplyChainImpactSSMHostTargets(envelopes []facts.Envelope) []string {
 	var targets []string
 	for _, envelope := range envelopes {
-		var subject string
 		switch envelope.FactKind {
 		case chain.SBOMDocumentFactKind, chain.AttestationStatementFactKind,
 			reducercontract.SBOMAttestationAttachmentFactKind:
 			if !isHostSubjectKind(payloadcore.PayloadStr(envelope.Payload, "subject_kind")) {
 				continue
 			}
-			subject = payloadcore.PayloadStr(envelope.Payload, "subject_digest")
+			for _, candidate := range []string{
+				payloadcore.PayloadStr(envelope.Payload, "subject_digest"),
+				payloadcore.PayloadStr(envelope.Payload, "subject_id"),
+			} {
+				if trimmed := strings.TrimSpace(candidate); trimmed != "" {
+					targets = append(targets, trimmed)
+				}
+			}
+			for _, hostID := range payloadcore.PayloadStrings(envelope.Payload, "", "host_instance_ids") {
+				if trimmed := strings.TrimSpace(hostID); trimmed != "" {
+					targets = append(targets, trimmed)
+				}
+			}
 		default:
 			continue
 		}
-		if strings.TrimSpace(subject) == "" {
-			continue
-		}
-		targets = append(targets, subject)
 	}
 	return payloadcore.UniqueSortedStrings(targets)
 }
 
 // isHostSubjectKind reports whether a raw subject_kind value declares a host
-// surface. It mirrors the sbomattest classifier's vocabulary without
-// importing that family: both read the same additive collector key.
+// surface.
 func isHostSubjectKind(raw string) bool {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "ami", "host", "ec2":
+	case "ami", "host", "ec2", "ec2_instance", "vm_host":
 		return true
 	default:
 		return false
 	}
+}
+
+// supplyChainHostAppFromEnvelope decodes one aws_ssm_host_application
+// envelope into a HostApplication while keeping supply_chain_impact's
+// input_invalid quarantine contract without importing ssmhost decode logic.
+func supplyChainHostAppFromEnvelope(envelope facts.Envelope) (supplychainmodel.HostApplication, error) {
+	const kind = cloud.SSMHostApplicationFactKind
+	payload := envelope.Payload
+	inputErr := func(field string, err error) error {
+		return factdecode.NewFactDecodeError(kind, &factschema.DecodeError{
+			FactKind:       kind,
+			Classification: factschema.ClassificationInputInvalid,
+			Field:          field,
+			Err:            err,
+		})
+	}
+	for _, key := range []string{"partition", "account_id", "region", "instance_id", "resource_type", "source_type", "schema_version", "capture_time"} {
+		if strings.TrimSpace(payloadcore.PayloadStr(payload, key)) == "" {
+			return supplychainmodel.HostApplication{}, inputErr(key, fmt.Errorf("ssm host application is missing required field %q", key))
+		}
+	}
+	if resourceType := payloadcore.PayloadStr(payload, "resource_type"); resourceType != "AWS::EC2::Instance" {
+		return supplychainmodel.HostApplication{}, inputErr("resource_type", fmt.Errorf("ssm host application resource type %q is not EC2", resourceType))
+	}
+	if sourceType := payloadcore.PayloadStr(payload, "source_type"); sourceType != "AWS:Application" {
+		return supplychainmodel.HostApplication{}, inputErr("source_type", fmt.Errorf("ssm host application source type %q is not allowlisted", sourceType))
+	}
+	if major := ssmSchemaMajor(payloadcore.PayloadStr(payload, "schema_version")); major != "1" {
+		return supplychainmodel.HostApplication{}, inputErr("schema_version", fmt.Errorf("%w: ssm host application schema %q", factschema.ErrUnsupportedSchemaMajor, payloadcore.PayloadStr(payload, "schema_version")))
+	}
+	return supplychainmodel.HostApplication{
+		FactID:     envelope.FactID,
+		InstanceID: payloadcore.PayloadStr(payload, "instance_id"),
+		Name:       payloadcore.PayloadStr(payload, "name"),
+		Version:    payloadcore.PayloadStr(payload, "version"),
+		PackageID:  payloadcore.PayloadStr(payload, "package_id"),
+	}, nil
+}
+
+// ssmSchemaMajor returns the major component of a dotted schema version.
+func ssmSchemaMajor(version string) string {
+	if cut := strings.Index(version, "."); cut >= 0 {
+		return version[:cut]
+	}
+	return version
+}
+
+func collectSSMEOLSpecs(apps []ssm.HostApplicationRecord, asOf time.Time) []lifecycle.StandaloneSpec {
+	var specs []lifecycle.StandaloneSpec
+	for _, app := range apps {
+		risk, ok := lifecycle.ResolveArtifact("ssm", app.PackageName, "", app.Version, asOf)
+		if !ok || !lifecycle.IsActionableEOL(risk) {
+			continue
+		}
+		spec := newStandaloneEOLSpec(
+			risk, "ssm", app.PackageID, app.PackageName, "", app.Version, ssm.RuntimeReachabilitySSMHost,
+			append(slices.Clone(app.EvidencePath), "eol_catalog"), app.EvidenceFacts,
+		)
+		spec.SubjectKind = app.SubjectKind
+		spec.SubjectID = app.SubjectID
+		spec.HostInstanceID = app.HostInstanceID
+		specs = append(specs, spec)
+	}
+	return specs
 }

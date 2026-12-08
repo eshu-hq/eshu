@@ -21,7 +21,16 @@ func addManifestDependencySupplyChainConsumption(
 	index *supplyChainImpactIndex,
 	envelopes []facts.Envelope,
 ) {
-	dependencies := correlation.ExtractPackageManifestDependencies(envelopes)
+	addManifestDependencySupplyChainConsumptionFromDeps(
+		index,
+		correlation.ExtractPackageManifestDependencies(envelopes),
+	)
+}
+
+func addManifestDependencySupplyChainConsumptionFromDeps(
+	index *supplyChainImpactIndex,
+	dependencies []correlation.PackageManifestDependency,
+) {
 	if len(dependencies) == 0 {
 		return
 	}
@@ -465,4 +474,23 @@ func countMultiVersionRepositoryGroups(findings []SupplyChainImpactFinding) int 
 		}
 	}
 	return len(multi)
+}
+
+func collectManifestDependencyFilterKeys(
+	envelopes []facts.Envelope,
+	hasContentEntity bool,
+	repositoryIDs, packageIDs, purls, productCriteria []string,
+) ([]correlation.PackageManifestDependency, []string, []string, []string, []string) {
+	if !hasContentEntity {
+		return nil, repositoryIDs, packageIDs, purls, productCriteria
+	}
+	deps := correlation.ExtractPackageManifestDependencies(envelopes)
+	for _, dep := range deps {
+		repositoryIDs = append(repositoryIDs, dep.RepositoryID)
+		if packageID, purl := canonicalGoManifestPackageIdentity(dep); packageID != "" {
+			packageIDs = append(packageIDs, packageID)
+			purls = append(purls, purl)
+		}
+	}
+	return deps, repositoryIDs, packageIDs, purls, append(productCriteria, manifestWildcardProbes(deps)...)
 }

@@ -411,3 +411,43 @@ func TestCoalesceKeepsAgreedConfidenceWithoutSBOM(t *testing.T) {
 		t.Fatalf("findings = %#v, want one that keeps the confidence both agree on", got)
 	}
 }
+
+func TestCoalescePreservesHostSBOMReachabilityOnVersionConflict(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name, kind, id, reachA, reachB, wantReach string
+	}{
+		{"ami_sbom", "ami", "ami-0hostconflict", "ami_sbom", "ami_sbom", "ami_sbom"},
+		{"host_sbom", "ec2_instance", "i-0hostconflict", "host_sbom", "host_sbom", "host_sbom"},
+		{"ami_known_fixed_fallback", "ami", "ami-0hostfixed", "known_fixed", "known_fixed", "ami_sbom"},
+		{"host_mixed_order", "ec2_instance", "i-0hostmixed", "image_os_package", "host_sbom", "host_sbom"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			a := SupplyChainImpactFinding{
+				CVEID: "CVE-2099-9947", PackageID: "pkg:npm/lodash", PURL: "pkg:npm/lodash@4.17.5",
+				ObservedVersion: "4.17.5", Status: SupplyChainImpactPossiblyAffected,
+				Confidence: "exact", MatchReason: "reason_a",
+				SubjectKind: tc.kind, SubjectID: tc.id, RuntimeReachability: tc.reachA,
+				EvidencePath: []string{chain.SBOMComponentFactKind},
+			}
+			b := a
+			b.MatchReason = "reason_b"
+			b.RuntimeReachability = tc.reachB
+
+			for _, order := range [][]SupplyChainImpactFinding{{a, b}, {b, a}} {
+				got := coalesceAndSortSupplyChainImpactFindings(order)
+				if len(got) != 1 {
+					t.Fatalf("findings = %d, want 1: %#v", len(got), got)
+				}
+				if got[0].MatchReason != supplyChainVersionReasonSBOMVersionConflict {
+					t.Fatalf("MatchReason = %q, want %q", got[0].MatchReason, supplyChainVersionReasonSBOMVersionConflict)
+				}
+				if got[0].RuntimeReachability != tc.wantReach {
+					t.Fatalf("RuntimeReachability = %q, want %q", got[0].RuntimeReachability, tc.wantReach)
+				}
+			}
+		})
+	}
+}

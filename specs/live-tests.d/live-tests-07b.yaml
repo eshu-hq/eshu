@@ -190,6 +190,11 @@ tests:
     class: verified_scheduled
     reason: "#12224: postgres-scheduled clouddns group; proves migration 448 dns_records_current atomic generation replacement, retry idempotency, active-generation filtering, scoped grant isolation, ON DELETE CASCADE, LoadActiveAccountResources active-gen filtering, and indexed PG18 EXPLAIN (ANALYZE, BUFFERS) plans plus warm p50/p95 read latency on live PostgreSQL 18"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/facts/ssmhost/loader_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12310: postgres-scheduled ssmhost group; disposable PostgreSQL 18 proof verifying migrations 458 and 459 partial index plans for ssmhost queries under custom and force_generic_plan modes"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/tfstate/drift_nullable_snapshot_live_test.go
     tag: ~
     class: verified_scheduled

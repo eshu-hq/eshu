@@ -5,4 +5,4 @@ reducer_dir: go/internal/reducer/supplychain/core
 symbol: Handle
 kinds:
     - sbom.component
-declaration: go/internal/reducer/supplychain/core/fact_bindings.go:34
+declaration: go/internal/reducer/supplychain/core/fact_bindings.go:43
