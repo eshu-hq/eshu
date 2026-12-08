@@ -74,7 +74,8 @@ type GenerationWrite struct {
 	// (fencing_token, observed_at) is strictly lower than (FencingToken,
 	// PruneWatermark), so a late retry of an older complete generation
 	// cannot delete rows a newer generation wrote. FencingToken is honored
-	// only when HasFencingToken is true.
+	// when HasFencingToken is true or the token is positive; a positive
+	// token is never discarded, so it cannot widen the prune.
 	FencingToken int64
 	// HasFencingToken reports that FencingToken came from the generation's
 	// facts. An empty generation has no facts to carry one: the store then

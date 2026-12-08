@@ -41,7 +41,8 @@ fleet object search, summary, and topology surfaces read it.
    `fencing_token < $token OR (fencing_token = $token AND observed_at < $watermark)`.
    A zero watermark falls back to `scope_generations.observed_at`; without
    that row the prune is skipped (`no_watermark`). The token is
-   `GenerationWrite.FencingToken` when `HasFencingToken` is set (`write`).
+   `GenerationWrite.FencingToken` when `HasFencingToken` is set or the token
+   is positive (`write`); a positive token is never discarded.
    An empty generation has no facts to carry one, so the store reads
    `MAX(fencing_token)` from `generation_commit_fences` (`commit_fence`);
    with no fence row it prunes by `observed_at < $watermark` alone

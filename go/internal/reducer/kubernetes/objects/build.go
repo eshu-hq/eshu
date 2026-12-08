@@ -153,32 +153,60 @@ func sortedStrings(values []string) []string {
 
 // stripURLCredentials removes userinfo, the query string, and the fragment
 // from a repository or API server URL, so a credential embedded anywhere in a
-// GitOps source URL (user:pass@, ?token=, #secret) is never stored. A URL
-// that does not parse is dropped when it could carry one of those parts.
+// GitOps source URL (user:pass@, ?token=, #secret, ;token=) is never stored.
+//
+// It fails closed: only two shapes keep anything. A hierarchical URL (scheme
+// and host) loses its parsed userinfo, query, and fragment. A strict SCP-style
+// git remote (user@host:path, see isSCPRemote) is kept as is. Any other value
+// that still carries "@", "?", "#", or ";" after that, or that does not parse,
+// is dropped, because the credential could sit in a part url.Parse did not
+// recognize as userinfo (a schemeless PAT, a single-slash scheme typo, an
+// opaque URL, or a path matrix parameter).
 func stripURLCredentials(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return ""
 	}
+	if isSCPRemote(raw) {
+		return raw
+	}
 	parsed, err := url.Parse(raw)
 	if err != nil {
-		if strings.ContainsAny(raw, "?#") {
-			return ""
-		}
-		if at := strings.LastIndex(raw, "@"); at >= 0 && strings.Contains(raw[:at], "://") {
-			return ""
-		}
-		return raw
+		return ""
 	}
-	if parsed.User == nil && parsed.RawQuery == "" && !parsed.ForceQuery && parsed.Fragment == "" && parsed.RawFragment == "" {
-		return raw
+	out := raw
+	if parsed.Scheme != "" && parsed.Host != "" && parsed.Opaque == "" {
+		parsed.User = nil
+		parsed.RawQuery = ""
+		parsed.ForceQuery = false
+		parsed.Fragment = ""
+		parsed.RawFragment = ""
+		out = parsed.String()
 	}
-	parsed.User = nil
-	parsed.RawQuery = ""
-	parsed.ForceQuery = false
-	parsed.Fragment = ""
-	parsed.RawFragment = ""
-	return parsed.String()
+	if strings.ContainsAny(out, credentialBearingChars) {
+		return ""
+	}
+	return out
+}
+
+// credentialBearingChars are the characters that can introduce userinfo, a
+// query, a fragment, or a path matrix parameter.
+const credentialBearingChars = "@?#;"
+
+// isSCPRemote reports whether raw is a strict SCP-style git remote,
+// user@host:path, whose user has no ":" or "/" (so it cannot hold a
+// password) and whose user, host, and path carry no credential-bearing
+// character.
+func isSCPRemote(raw string) bool {
+	at := strings.Index(raw, "@")
+	if at <= 0 || strings.ContainsAny(raw[:at], ":/"+credentialBearingChars) {
+		return false
+	}
+	host, path, ok := strings.Cut(raw[at+1:], ":")
+	if !ok || host == "" || path == "" || strings.ContainsAny(host, "/"+credentialBearingChars) {
+		return false
+	}
+	return !strings.ContainsAny(path, credentialBearingChars)
 }
 
 // summary is a metadata_summary builder that drops empty values, so the

@@ -220,7 +220,14 @@ func collect(envelopes []facts.Envelope) (collected, error) {
 				})
 				continue
 			}
-			claimed, _ := env.Payload["cluster_id"].(string)
+			// A present, non-string cluster_id is malformed, not unclaimed:
+			// treating it as unclaimed would let it delete in any cluster.
+			rawClaim := env.Payload["cluster_id"]
+			claimed, isString := rawClaim.(string)
+			if rawClaim != nil && !isString {
+				out.quarantined = append(out.quarantined, clusterQuarantine(env.FactID, env.FactKind))
+				continue
+			}
 			out.deletions = append(out.deletions, trackedDeletion{
 				Deletion: pgkubernetes.Deletion{
 					ObjectID: objectID, FencingToken: env.FencingToken, ObservedAt: env.ObservedAt,

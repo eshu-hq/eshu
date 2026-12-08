@@ -20,5 +20,6 @@
 // Rows hold metadata only. Object annotations are never stored; the single
 // annotation read is argocd.argoproj.io/tracking-id, reduced to its app
 // name. metadata_summary is built from an explicit per-kind field list, and
-// userinfo, query strings, and fragments are stripped from GitOps URLs.
+// userinfo, query strings, and fragments are stripped from GitOps URLs;
+// a URL that still carries "@", "?", "#", or ";" afterwards is dropped.
 package objects

@@ -167,3 +167,27 @@ func TestWatermarkOnlyPruneRequiresActiveGeneration(t *testing.T) {
 		t.Fatalf("result = %+v, want prune status %q", result, PruneStatusNotActive)
 	}
 }
+
+// An explicit positive FencingToken is never discarded because the caller
+// left HasFencingToken unset: it bounds the prune, so the store never widens
+// it to the commit fence or the watermark-only shape.
+func TestPositiveFencingTokenWithoutFlagBoundsPrune(t *testing.T) {
+	t.Parallel()
+	fake := &fakeTxDB{
+		affected: map[string]int64{pruneMarker: 1},
+		active:   []sql.NullString{{String: "gen-2", Valid: true}},
+	}
+	write := baseWrite()
+	write.Complete, write.FencingToken, write.HasFencingToken = true, 99, false
+	result, err := NewStore(fake).ReplaceClusterGeneration(context.Background(), write)
+	if err != nil {
+		t.Fatalf("ReplaceClusterGeneration: %v", err)
+	}
+	query, args := lastPrune(t, fake)
+	if !strings.Contains(query, lexicographicPrune) || args[3] != int64(99) {
+		t.Fatalf("prune = %q args=%v, want lexicographic bound at token 99", query, args)
+	}
+	if result.PruneFenceSource != PruneFenceSourceWrite {
+		t.Fatalf("result = %+v, want fence source %q", result, PruneFenceSourceWrite)
+	}
+}

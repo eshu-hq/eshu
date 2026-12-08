@@ -264,8 +264,10 @@ func execPrune(ctx context.Context, tx db.ExecQueryer, write GenerationWrite, ob
 	for i, o := range objects {
 		ids[i] = o.ObjectID
 	}
+	// A positive FencingToken is an explicit bound even when the caller left
+	// HasFencingToken unset; discarding it would widen the prune.
 	token, source := write.FencingToken, PruneFenceSourceWrite
-	if !write.HasFencingToken {
+	if !write.HasFencingToken && write.FencingToken <= 0 {
 		fence, ok, err := generationCommitFence(ctx, tx, write.ScopeID, write.GenerationID)
 		if err != nil {
 			return 0, "", "", err
