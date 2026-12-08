@@ -282,14 +282,7 @@ func downloadInstallSource(ctx context.Context, sourceURL string) (string, error
 	if err != nil {
 		return "", fmt.Errorf("create nornicdb source temp directory: %w", err)
 	}
-	name := filepath.Base(request.URL.Path)
-	// Localize rejects ".." and any separator, so a hostile final URL
-	// segment cannot turn Join(tempDir, name) into the temp dir's parent.
-	if localized, err := filepath.Localize(name); err != nil || strings.TrimSpace(localized) == "" || localized == "." {
-		name = "nornicdb-source"
-	} else {
-		name = localized
-	}
+	name := downloadTargetName(request.URL.Path)
 	targetPath := filepath.Join(tempDir, name)
 	file, err := os.OpenFile(targetPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) // #nosec G304 -- targetPath is filepath.Join of an os.MkdirTemp dir and a filepath.Base-cleaned URL filename; contained within the temp dir
 	if err != nil {
@@ -306,6 +299,19 @@ func downloadInstallSource(ctx context.Context, sourceURL string) (string, error
 		return "", fmt.Errorf("close downloaded nornicdb source file: %w", err)
 	}
 	return targetPath, nil
+}
+
+// downloadTargetName maps a download URL path to the file name used inside
+// the fresh temp directory. Localize rejects ".." and any separator, so a
+// hostile final URL segment cannot turn Join(tempDir, name) into the temp
+// dir's parent; unusable names fall back to a fixed literal.
+func downloadTargetName(urlPath string) string {
+	name := filepath.Base(urlPath)
+	localized, err := filepath.Localize(name)
+	if err != nil || strings.TrimSpace(localized) == "" || localized == "." {
+		return "nornicdb-source"
+	}
+	return localized
 }
 
 func installDownloadTimeout() (time.Duration, error) {

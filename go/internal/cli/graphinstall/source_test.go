@@ -318,6 +318,29 @@ func TestInstallNornicDBRejectsArchiveWithoutNornicDBBinary(t *testing.T) {
 	}
 }
 
+// TestDownloadTargetNameRejectsTraversalSegments is the socket-free unit
+// proof for alert #18: the name joined under the fresh temp dir can never
+// be ".." or carry a separator, whatever the URL path ends with.
+func TestDownloadTargetNameRejectsTraversalSegments(t *testing.T) {
+	for _, tc := range []struct {
+		urlPath string
+		want    string
+	}{
+		{urlPath: "/releases/nornicdb-headless.tar.gz", want: "nornicdb-headless.tar.gz"},
+		{urlPath: "/nornicdb-headless", want: "nornicdb-headless"},
+		{urlPath: "/..", want: "nornicdb-source"},
+		{urlPath: "/a/b/../..", want: "nornicdb-source"},
+		{urlPath: "/../outside", want: "outside"},
+		{urlPath: "/", want: "nornicdb-source"},
+		{urlPath: "", want: "nornicdb-source"},
+		{urlPath: "/.", want: "nornicdb-source"},
+	} {
+		if got := downloadTargetName(tc.urlPath); got != tc.want {
+			t.Fatalf("downloadTargetName(%q) = %q, want %q", tc.urlPath, got, tc.want)
+		}
+	}
+}
+
 // TestDownloadInstallSourceKeepsDotDotURLPathInsideTempDir pins code-scanning
 // alert #18: a download URL whose final path segment is ".." (plain or
 // percent-encoded, both decode to URL.Path "/..") must not turn the download
