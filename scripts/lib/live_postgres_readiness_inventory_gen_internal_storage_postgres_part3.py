@@ -233,7 +233,7 @@ TABLE = {
             "TestPublicAdvisoryCompletionGuardFiresOnlyForGuardedTransitionsLive",
         ),
         "go/internal/storage/postgres/public_advisory_ghsa_reconcile_live_test.go": (
-            "TestPublicAdvisoryReconcileRefusesGHSALive",
+            "TestPublicAdvisoryReconcileRefusesUnsupportedSourcesLive",
             "TestPublicAdvisoryReconcileThroughStoreRefusesGHSAConfigLive",
         ),
         "go/internal/storage/postgres/public_advisory_projection_live_test.go": (
