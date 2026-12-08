@@ -94,6 +94,7 @@ var registrationSteps = []func(){
 	registerCollectorInstanceProjectionSpans,
 	registerAdvisoryCatalogRollupSpans,
 	registerAdvisoryGroupWatermarkSweepHold,
+	registerRuntimeInvariant,
 }
 
 func init() {

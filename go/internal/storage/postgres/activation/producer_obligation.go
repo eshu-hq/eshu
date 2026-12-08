@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/invariant"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -99,6 +100,9 @@ func (s Store) ClaimProducerActivation(ctx context.Context, owner string, lease 
 		&work.LeaseToken, &work.LeaseUntil, &work.CreatedAt); err != nil {
 		return nil, fmt.Errorf("claim producer activation obligation: scan: %w", err)
 	}
+	// claim_token starts at 0 and increments on every claim, so a claimed
+	// row always holds a positive fencing token.
+	invariant.Always(work.LeaseToken > 0, "activation.lease_token_positive")
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("claim producer activation obligation: %w", err)
 	}

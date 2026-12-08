@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/invariant"
 )
 
 // Metadata describes one canonical repository identity.
@@ -255,5 +257,7 @@ func CanonicalRepositoryID(remoteURL string, localPath string) (string, error) {
 	}
 
 	sum := sha1.Sum([]byte(identity)) // #nosec G401 -- non-cryptographic repository identity digest, not a security primitive
-	return fmt.Sprintf("repository:r_%s", hex.EncodeToString(sum[:])[:8]), nil
+	repoID := fmt.Sprintf("repository:r_%s", hex.EncodeToString(sum[:])[:8])
+	invariant.Always(repoID != "", "repositoryidentity.canonical_id_nonempty")
+	return repoID, nil
 }

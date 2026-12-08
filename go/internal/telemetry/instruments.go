@@ -1775,6 +1775,13 @@ type Instruments struct {
 	AdvisoryGroupProjectionWatermarkWaits       metric.Int64Counter
 	AdvisoryGroupProjectionWatermarkMarkerLoss  metric.Int64Counter
 	AdvisoryGroupProjectionWatermarkSweepHolds  metric.Int64Counter
+	// InvariantViolations counts core data-platform invariant violations
+	// caught by go/internal/invariant Always/Never assertions, labeled by
+	// the closed assertion name (MetricDimensionInvariant). Registered by
+	// registerRuntimeInvariantInstruments; recorded by
+	// RecordInvariantViolation, usually through InvariantReporter wired
+	// into invariant.SetViolationReporter.
+	InvariantViolations metric.Int64Counter
 	// SupplyChainRemediationDecisions counts reducer-owned advisory-only
 	// safe-upgrade decisions per supply-chain impact finding (issue #595).
 	// Labels: domain (supply_chain_impact), outcome (confidence label
@@ -8128,6 +8135,9 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, err
 	}
 	if err := registerSupplyChainImpactAttachmentWait(meter, inst); err != nil {
+		return nil, err
+	}
+	if err := registerRuntimeInvariantInstruments(meter, inst); err != nil {
 		return nil, err
 	}
 

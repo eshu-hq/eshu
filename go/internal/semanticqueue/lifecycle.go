@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/invariant"
 )
 
 // Retry returns a semantic queue record to a bounded retry state.
@@ -27,6 +29,7 @@ func Retry(record Record, now time.Time, nextAttempt time.Time, failure Failure)
 	out.ProviderJob = true
 	out.Retryable = true
 	out.AttemptCount++
+	invariant.Always(out.AttemptCount == record.AttemptCount+1, "semanticqueue.attempt_count_monotonic")
 	out.Failure = failure
 	lastAttemptAt := now.UTC()
 	nextAttemptAt := nextAttempt.UTC()
