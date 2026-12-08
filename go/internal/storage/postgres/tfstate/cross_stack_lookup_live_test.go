@@ -49,6 +49,7 @@ func openCrossStackLiveSchema(tb testing.TB, ctx context.Context) *sql.DB {
 		"eshu_tfstate_resource_anchor_keys_v1",
 		"fact_records_tfstate_resource_anchor_keys_v1_idx",
 		"fact_records_terraform_state_managed_type_idx",
+		"fact_records_tfstate_tag_observation_keyset_idx",
 	} {
 		sqlStmt := tfstateMigrationSQL(tb, defName)
 		if _, err := db.ExecContext(ctx, sqlStmt); err != nil {
@@ -428,8 +429,10 @@ VALUES ($1, $2, $3, 'terraform_state_resource', $1, 'terraform-state', $1, $4, $
 
 type scaledExplainPlanNode struct {
 	NodeType     string                  `json:"Node Type"`
+	ParentRel    string                  `json:"Parent Relationship"`
 	RelationName string                  `json:"Relation Name"`
 	IndexName    string                  `json:"Index Name"`
+	IndexCond    string                  `json:"Index Cond"`
 	SharedHit    int64                   `json:"Shared Hit Blocks"`
 	SharedRead   int64                   `json:"Shared Read Blocks"`
 	ActualRows   float64                 `json:"Actual Rows"`
@@ -453,6 +456,45 @@ func walkScaledPlan(node scaledExplainPlanNode, indexes map[string]struct{}, seq
 	for _, child := range node.Plans {
 		walkScaledPlan(child, indexes, seqFactScans, nodeTypes)
 	}
+}
+
+func countSortNodes(node scaledExplainPlanNode) int {
+	n := 0
+	if node.NodeType == "Sort" {
+		n++
+	}
+	for _, child := range node.Plans {
+		n += countSortNodes(child)
+	}
+	return n
+}
+
+func findIndexCondForIndex(node scaledExplainPlanNode, indexName string) (string, bool) {
+	if node.IndexName == indexName {
+		return node.IndexCond, true
+	}
+	for _, child := range node.Plans {
+		if cond, ok := findIndexCondForIndex(child, indexName); ok {
+			return cond, true
+		}
+	}
+	return "", false
+}
+
+func countNestedLoopInnerSorts(node scaledExplainPlanNode) (int, bool) {
+	if node.NodeType == "Nested Loop" {
+		for _, child := range node.Plans {
+			if child.ParentRel == "Inner" {
+				return countSortNodes(child), true
+			}
+		}
+	}
+	for _, child := range node.Plans {
+		if sorts, found := countNestedLoopInnerSorts(child); found {
+			return sorts, true
+		}
+	}
+	return 0, false
 }
 
 func formatPGTextArrayLiteral(vals []string) string {
@@ -554,6 +596,15 @@ func runScaledExplainJSON(
 	}
 	if _, ok := indexes[wantIdx]; !ok {
 		b.Fatalf("%s (%s) did not use %s (indexes=%v nodeTypes=%v)", name, mode, wantIdx, indexes, nodeTypes)
+	}
+	if wantIdx == "fact_records_tfstate_tag_observation_keyset_idx" {
+		if innerSorts, ok := countNestedLoopInnerSorts(root.Plan); !ok || innerSorts != 0 {
+			b.Fatalf("%s (%s) performed %d Sort(s) inside LATERAL (foundNestedLoopInner=%t):\n%s", name, mode, innerSorts, ok, string(raw))
+		}
+		cond, ok := findIndexCondForIndex(root.Plan, wantIdx)
+		if !ok || !strings.Contains(cond, "scope_id") || !strings.Contains(cond, "generation_id") || !strings.Contains(cond, "fact_id") {
+			b.Fatalf("%s (%s) Index Cond on %s missing (scope_id, generation_id, fact_id) seek: %q\n%s", name, mode, wantIdx, cond, string(raw))
+		}
 	}
 	return root.ExecutionTime, root.Plan.SharedHit + root.Plan.SharedRead, root.Plan.ActualRows
 }
@@ -771,6 +822,108 @@ FROM generate_series(1, 4000) AS i
 		b.Fatalf("seed 4,000 tag observations: %v", err)
 	}
 
+	// Seed 1 large single active state generation holding 50,000 tag observations
+	// across 5,000 aws_db_instance resources x 10 tags (plus 5,000 superseded rows)
+	// so keyset seek and page-bounded buffer counts are proven without touching the
+	// multi-scope aws_s3_bucket full-walk cardinality above.
+	const (
+		single50kScope  = "state_snapshot:s3:single-50k"
+		single50kGen    = "gen-single-50k"
+		single50kSupGen = "gen-single-50k-sup"
+	)
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO ingestion_scopes
+    (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+VALUES ($1, 'state_snapshot', 'terraform_state', 's3://tfstate-bench/single-50k/terraform.tfstate', 'terraform_state', 'single-50k', $2, $2, 'active', $3)
+`, single50kScope, now, single50kGen); err != nil {
+		b.Fatalf("seed single-50k scope: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO scope_generations
+    (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
+VALUES
+    ($1, $2, 'sync', $3::timestamptz, $3::timestamptz, 'active', $3::timestamptz),
+    ($4, $2, 'sync', $3::timestamptz, $3::timestamptz, 'superseded', NULL::timestamptz)
+`, single50kGen, single50kScope, now, single50kSupGen); err != nil {
+		b.Fatalf("seed single-50k generations: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_records
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES
+    ('f-snap-single-50k', $1, $2, 'terraform_state_snapshot', 'snapshot:single-50k', 'terraform_state', 'snapshot:single-50k', $3, $3, '{"lineage":"lin-single-50k","serial":1}'::jsonb)
+`, single50kScope, single50kGen, now); err != nil {
+		b.Fatalf("seed single-50k snapshot: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_records
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+SELECT
+    'f-s50k-res-' || lpad(i::text, 5, '0'),
+    $1,
+    $2,
+    'terraform_state_resource',
+    's50k-res-' || lpad(i::text, 5, '0'),
+    'terraform_state',
+    's50k-res-' || lpad(i::text, 5, '0'),
+    $3::timestamptz,
+    $3::timestamptz,
+    jsonb_build_object(
+        'mode', 'managed',
+        'type', 'aws_db_instance',
+        'name', 'db_' || lpad(i::text, 4, '0'),
+        'address', 'aws_db_instance.db_' || lpad(i::text, 4, '0'),
+        'attributes', jsonb_build_object('id', 'db-' || lpad(i::text, 4, '0'))
+    )
+FROM generate_series(1, 5000) AS i
+`, single50kScope, single50kGen, now); err != nil {
+		b.Fatalf("seed 5,000 single-50k resources: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_records
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+SELECT
+    'f-s50k-obs-' || lpad(i::text, 6, '0'),
+    $1,
+    $2,
+    'terraform_state_tag_observation',
+    's50k-obs-' || lpad(i::text, 6, '0'),
+    'terraform_state',
+    's50k-obs-' || lpad(i::text, 6, '0'),
+    $3::timestamptz,
+    $3::timestamptz,
+    jsonb_build_object(
+        'resource_address', 'aws_db_instance.db_' || lpad((((i - 1) / 10) + 1)::text, 4, '0'),
+        'tag_key', 'Tag' || ((i - 1) % 10),
+        'tag_value', 'val-' || lpad(i::text, 6, '0')
+    )
+FROM generate_series(1, 50000) AS i
+`, single50kScope, single50kGen, now); err != nil {
+		b.Fatalf("seed 50,000 single-50k tag observations: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_records
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+SELECT
+    'f-s50k-sup-obs-' || lpad(i::text, 5, '0'),
+    $1,
+    $2,
+    'terraform_state_tag_observation',
+    's50k-sup-obs-' || lpad(i::text, 5, '0'),
+    'terraform_state',
+    's50k-sup-obs-' || lpad(i::text, 5, '0'),
+    $3::timestamptz,
+    $3::timestamptz,
+    jsonb_build_object(
+        'resource_address', 'aws_db_instance.db_' || lpad((((i - 1) / 10) + 1)::text, 4, '0'),
+        'tag_key', 'Superseded',
+        'tag_value', 'old'
+    )
+FROM generate_series(1, 5000) AS i
+`, single50kScope, single50kSupGen, now); err != nil {
+		b.Fatalf("seed 5,000 superseded single-50k tag observations: %v", err)
+	}
+
 	for _, stmt := range []string{
 		"ANALYZE ingestion_scopes",
 		"ANALYZE scope_generations",
@@ -905,7 +1058,7 @@ FROM generate_series(1, 4000) AS i
 			name:      "cs_tag_obs",
 			prepTypes: "(text[], text[], text[], int, text, text)",
 			sqlText:   crossStackTagObservationsSQL,
-			wantIdx:   "fact_records_scope_generation_idx",
+			wantIdx:   "fact_records_tfstate_tag_observation_keyset_idx",
 			isObs:     true,
 			p1Args:    []any{obsScopes, obsGens, obsAddrs, pageLimit, "", ""},
 			p10Args:   []any{obsScopes, obsGens, obsAddrs, pageLimit, obsCS10, obsCF10},
@@ -934,6 +1087,10 @@ FROM generate_series(1, 4000) AS i
 		if p1P95 > sp.budgetP95 || p10P95 > sp.budgetP95 {
 			b.Fatalf("%s p95 latency exceeded budget %.1fms (p1_p95=%.3fms p10_p95=%.3fms)", sp.name, sp.budgetP95, p1P95, p10P95)
 		}
+	}
+
+	if err := runSingleGen50kTagObsProof(b, ctx, db, store, single50kScope, single50kGen); err != nil {
+		b.Fatal(err)
 	}
 
 	store.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -978,4 +1135,145 @@ FROM generate_series(1, 4000) AS i
 			lastEvidence.Truncated,
 		)
 	}
+}
+
+func runSingleGen50kTagObsProof(
+	b *testing.B,
+	ctx context.Context,
+	db *sql.DB,
+	store CrossStackStore,
+	scopeID string,
+	genID string,
+) error {
+	b.Helper()
+
+	const resourceCount = 5000
+	singleScopes := make(array.StringArray, resourceCount)
+	singleGens := make(array.StringArray, resourceCount)
+	singleAddrs := make(array.StringArray, resourceCount)
+	for i := 0; i < resourceCount; i++ {
+		singleScopes[i] = scopeID
+		singleGens[i] = genID
+		singleAddrs[i] = fmt.Sprintf("aws_db_instance.db_%04d", i+1)
+	}
+
+	const prodPageLimit = defaultCrossStackLookupLimit
+	var cs10, cf10 string
+	for page := 1; page <= 9; page++ {
+		rows, err := store.queryTagObservationRows(ctx, crossStackTagObservationsSQL, singleScopes, singleGens, singleAddrs, prodPageLimit, cs10, cf10)
+		if err != nil {
+			return fmt.Errorf("single-50k walk page %d: %w", page, err)
+		}
+		if len(rows) != prodPageLimit {
+			return fmt.Errorf("single-50k walk page %d returned %d rows, want %d", page, len(rows), prodPageLimit)
+		}
+		last := rows[len(rows)-1]
+		cs10, cf10 = last.ScopeID, last.FactID
+	}
+
+	const (
+		prepTypes       = "(text[], text[], text[], int, text, text)"
+		wantIdx         = "fact_records_tfstate_tag_observation_keyset_idx"
+		maxPageBufs     = 256
+		singlePageBudMs = 50.0
+	)
+	p1Args := []any{singleScopes, singleGens, singleAddrs, prodPageLimit, "", ""}
+	p10Args := []any{singleScopes, singleGens, singleAddrs, prodPageLimit, cs10, cf10}
+
+	for _, mode := range []string{"auto", "force_generic_plan"} {
+		p1ExecMs, p1Buf, p1Rows := runScaledExplainJSON(b, ctx, db, mode, "cs_tag_obs_single_50k_p1", prepTypes, crossStackTagObservationsSQL, wantIdx, p1Args...)
+		p10ExecMs, p10Buf, p10Rows := runScaledExplainJSON(b, ctx, db, mode, "cs_tag_obs_single_50k_p10", prepTypes, crossStackTagObservationsSQL, wantIdx, p10Args...)
+		if int(p1Rows) != prodPageLimit || int(p10Rows) != prodPageLimit {
+			return fmt.Errorf("cs_tag_obs_single_50k (%s) rows p1=%.0f p10=%.0f, want %d", mode, p1Rows, p10Rows, prodPageLimit)
+		}
+		if p1Buf > maxPageBufs || p10Buf > maxPageBufs {
+			return fmt.Errorf("cs_tag_obs_single_50k (%s) buffers exceeded O(page) bound %d (p1=%d p10=%d)", mode, maxPageBufs, p1Buf, p10Buf)
+		}
+		b.Logf(
+			"EXPLAIN_SINGLE_GEN_50K query=cs_tag_obs_single_50k mode=%s p1_ms=%.3f p1_buffers=%d p1_rows=%.0f p10_ms=%.3f p10_buffers=%d p10_rows=%.0f index=%s seq_scans=0 lateral_sorts=0",
+			mode, p1ExecMs, p1Buf, p1Rows, p10ExecMs, p10Buf, p10Rows, wantIdx,
+		)
+	}
+
+	p1P50, p1P95, n1 := measureScaledWarmP95(b, ctx, store, crossStackTagObservationsSQL, 20, true, p1Args...)
+	p10P50, p10P95, n10 := measureScaledWarmP95(b, ctx, store, crossStackTagObservationsSQL, 20, true, p10Args...)
+	b.Logf(
+		"WARM_LATENCY_SINGLE_GEN_50K query=cs_tag_obs_single_50k p1_p50_ms=%.3f p1_p95_ms=%.3f p1_rows=%d p10_p50_ms=%.3f p10_p95_ms=%.3f p10_rows=%d budget_p95_ms=%.1f",
+		p1P50, p1P95, n1, p10P50, p10P95, n10, singlePageBudMs,
+	)
+	if p1P95 > singlePageBudMs || p10P95 > singlePageBudMs {
+		return fmt.Errorf("cs_tag_obs_single_50k p95 latency exceeded %.1fms (p1=%.3fms p10=%.3fms)", singlePageBudMs, p1P95, p10P95)
+	}
+
+	walkStore := store
+	walkStore.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	walkStore.Limit = defaultCrossStackLookupLimit
+	walkStore.MaxRows = defaultCrossStackMaxRows
+	const walkSamplesCount = 10
+	walkSamples := make([]float64, 0, walkSamplesCount)
+	for i := 0; i < walkSamplesCount; i++ {
+		start := time.Now()
+		rows, truncated, err := walkStore.queryPaginatedTagObservationRows(ctx, singleScopes, singleGens, singleAddrs, walkStore.Limit, walkStore.MaxRows)
+		if err != nil {
+			return fmt.Errorf("single-50k full walk iter %d: %w", i, err)
+		}
+		elapsedMs := float64(time.Since(start).Nanoseconds()) / 1e6
+		if len(rows) != walkStore.MaxRows || !truncated {
+			return fmt.Errorf("single-50k full walk got %d rows truncated=%t, want %d truncated=true", len(rows), truncated, walkStore.MaxRows)
+		}
+		if i == 0 {
+			for idx, row := range rows {
+				if row.ScopeID != scopeID || row.GenerationID != genID {
+					return fmt.Errorf("single-50k row[%d] scope/gen = (%q, %q), want (%q, %q)", idx, row.ScopeID, row.GenerationID, scopeID, genID)
+				}
+				if idx > 0 && row.FactID <= rows[idx-1].FactID {
+					return fmt.Errorf("single-50k non-monotonic fact_id at [%d]: %q <= %q", idx, row.FactID, rows[idx-1].FactID)
+				}
+			}
+		}
+		walkSamples = append(walkSamples, elapsedMs)
+	}
+	sort.Float64s(walkSamples)
+	p50 := walkSamples[len(walkSamples)/2]
+	p95Idx := (len(walkSamples)*95 + 99) / 100
+	if p95Idx >= len(walkSamples) {
+		p95Idx = len(walkSamples) - 1
+	}
+	b.Logf(
+		"SINGLE_GEN_50K_WALK_PROD_CEILING rows_in_gen=50000 limit=%d max_rows=%d pages=%d samples=%d p50_ms=%.3f p95_ms=%.3f returned=%d truncated=true",
+		walkStore.Limit,
+		walkStore.MaxRows,
+		walkStore.MaxRows/walkStore.Limit,
+		len(walkSamples),
+		p50,
+		walkSamples[p95Idx],
+		walkStore.MaxRows,
+	)
+
+	// Each resource holds 10 tag observations and no inline tags, so MaxRows=10000
+	// populates exactly 1,000 resources (10,000 / 10) with Truncated=true.
+	const wantE2ECandidates = defaultCrossStackMaxRows / 10
+	e2eStart := time.Now()
+	ev, err := walkStore.LoadCrossStackEvidence(ctx, tfstatecloud.CrossStackQuery{
+		TagSearchEnabled:       true,
+		CandidateResourceTypes: []string{"aws_db_instance"},
+	})
+	if err != nil {
+		return fmt.Errorf("single-50k LoadCrossStackEvidence: %w", err)
+	}
+	if len(ev.TagStateCandidates) != wantE2ECandidates || !ev.Truncated {
+		return fmt.Errorf("single-50k LoadCrossStackEvidence got %d candidates truncated=%t, want %d truncated=true", len(ev.TagStateCandidates), ev.Truncated, wantE2ECandidates)
+	}
+	for idx, cand := range ev.TagStateCandidates {
+		if len(cand.RawTags) != 10 {
+			return fmt.Errorf("single-50k candidate[%d] (%s) has %d tags, want 10", idx, cand.Address, len(cand.RawTags))
+		}
+	}
+	b.Logf(
+		"SINGLE_GEN_50K_END_TO_END elapsed_ms=%.3f tag_candidates=%d truncated=%t",
+		float64(time.Since(e2eStart).Nanoseconds())/1e6,
+		len(ev.TagStateCandidates),
+		ev.Truncated,
+	)
+	return nil
 }

@@ -751,10 +751,12 @@ var migrationShippedChecksums = map[string]string{
 	// configuration entities (renumbered 451 -> 452 -> 453 at rebase: #12313 owns 451, #12225 owns 452).
 	"453_content_entities_config_kind_partial_idx.sql": "d38002c41230732f41d74e8de8b4627da5e31b06ad011f2fb35628755667d753",
 	// #12307: immutable tfstate anchor-key extractor function (454), partial GIN
-	// anchor-key index (455), and partial managed-type index (456).
+	// anchor-key index (455), partial managed-type index (456), and partial
+	// tag-observation keyset index (457).
 	"454_eshu_tfstate_resource_anchor_keys_v1.sql":             "149cdaf6a41f6ce4230f819f7ea88884d47e3a75991092b4c3f263d52758b21e",
 	"455_fact_records_tfstate_resource_anchor_keys_v1_idx.sql": "4291a7781153ca660c9a31606830749e492f29faf4af540beca18fd1f65a0107",
 	"456_fact_records_terraform_state_managed_type_idx.sql":    "7da2636aa4b2c645e126588226c09a64eba936ca82c7c9e23132c77625733051",
+	"457_fact_records_tfstate_tag_observation_keyset_idx.sql":  "6b8827dba86b1dc19ece337e08889131a848ce92caa2b7256a40a808e83a786d",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

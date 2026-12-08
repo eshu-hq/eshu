@@ -582,9 +582,6 @@ func TestCrossStackSQLQueriesAvoidFullSetMaterializationAndPushCursor(t *testing
 		if strings.Contains(compact, "= '' OR (fact.scope_id, fact.fact_id) >") {
 			t.Fatalf("%s must push indexable cursor threshold without OR:\n%s", name, sqlText)
 		}
-		if !strings.Contains(compact, "(fact.scope_id, fact.fact_id) > (") || !strings.Contains(compact, "CASE WHEN $") {
-			t.Fatalf("%s must filter by keyset cursor threshold (fact.scope_id, fact.fact_id) > (... CASE WHEN ...):\n%s", name, sqlText)
-		}
 		if !strings.Contains(compact, "LIMIT $") {
 			t.Fatalf("%s must bound output with LIMIT parameter:\n%s", name, sqlText)
 		}
@@ -597,6 +594,9 @@ func TestCrossStackSQLQueriesAvoidFullSetMaterializationAndPushCursor(t *testing
 		"crossStackRemoteStateSQL":       crossStackRemoteStateSQL,
 	} {
 		compact := strings.Join(strings.Fields(sqlText), " ")
+		if !strings.Contains(compact, "(fact.scope_id, fact.fact_id) > (") || !strings.Contains(compact, "CASE WHEN $") {
+			t.Fatalf("%s must filter by keyset cursor threshold (fact.scope_id, fact.fact_id) > (... CASE WHEN ...):\n%s", name, sqlText)
+		}
 		pageIdx := strings.Index(compact, "page_matches AS MATERIALIZED (")
 		snapIdx := strings.Index(compact, "LEFT JOIN LATERAL (")
 		if pageIdx < 0 || snapIdx < 0 || pageIdx > snapIdx {
@@ -611,7 +611,13 @@ func TestCrossStackSQLQueriesAvoidFullSetMaterializationAndPushCursor(t *testing
 	obsCompact := strings.Join(strings.Fields(crossStackTagObservationsSQL), " ")
 	for _, want := range []string{
 		"unnest($1::text[], $2::text[], $3::text[])",
+		"btrim(t.scope_id) >= $5::text",
 		"array_agg(DISTINCT",
+		"fact.scope_id = req.scope_id",
+		"fact.generation_id = req.generation_id",
+		"fact.fact_kind = 'terraform_state_tag_observation'",
+		"fact.is_tombstone = FALSE",
+		"fact.fact_id > CASE WHEN req.scope_id = $5::text AND $5::text <> '' THEN $6::text ELSE '' END",
 		"= ANY(req.resource_addresses)",
 		"LIMIT $4",
 	} {
@@ -619,7 +625,7 @@ func TestCrossStackSQLQueriesAvoidFullSetMaterializationAndPushCursor(t *testing
 			t.Fatalf("crossStackTagObservationsSQL missing %q:\n%s", want, crossStackTagObservationsSQL)
 		}
 	}
-	for _, forbidden := range []string{"requested_targets", "EXISTS ("} {
+	for _, forbidden := range []string{"requested_targets", "EXISTS (", "(fact.scope_id, fact.fact_id) >"} {
 		if strings.Contains(obsCompact, forbidden) {
 			t.Fatalf("crossStackTagObservationsSQL must not regress to unindexed %q scan:\n%s", forbidden, crossStackTagObservationsSQL)
 		}

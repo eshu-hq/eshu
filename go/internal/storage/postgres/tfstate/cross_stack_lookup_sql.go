@@ -88,7 +88,7 @@ ORDER BY fact.scope_id ASC, fact.fact_id ASC
 `
 
 	// crossStackIDAndAnchorSQL probes the partial GIN index
-	// fact_records_tfstate_resource_anchor_keys_v1_idx (migrations 453-454)
+	// fact_records_tfstate_resource_anchor_keys_v1_idx (migrations 454-455)
 	// via LATERAL + OFFSET 0 with the keyset cursor and active-scope checks
 	// pushed before page_matches LIMIT $3, so each page skips prior cursors
 	// without re-materializing all matching rows or scanning snapshots eagerly.
@@ -177,7 +177,7 @@ ORDER BY fact.scope_id ASC, fact.fact_id ASC
 `
 
 	// crossStackTagStateResourcesSQL probes the partial B-tree index
-	// fact_records_terraform_state_managed_type_idx (migration 455) keyed on
+	// fact_records_terraform_state_managed_type_idx (migration 456) keyed on
 	// (type_expr, scope_id, fact_id ASC), pushing the keyset cursor into the
 	// index scan and bounding each per-type LATERAL semi-join to LIMIT $2
 	// before materializing page_matches for snapshot lookup.
@@ -257,10 +257,17 @@ LEFT JOIN LATERAL (
 ORDER BY fact.scope_id ASC, fact.fact_id ASC
 `
 
-	// crossStackTagObservationsSQL restricts tag observation scans strictly to
-	// the loaded candidate (scope_id, generation_id, resource_address) triples
-	// passed via three unnested arrays and paginates deterministically by
-	// (scope_id, fact_id) with LIMIT $4.
+	// crossStackTagObservationsSQL probes the partial keyset B-tree index
+	// fact_records_tfstate_tag_observation_keyset_idx (migration 457) keyed on
+	// (scope_id, generation_id, fact_id) WHERE fact_kind =
+	// 'terraform_state_tag_observation' AND is_tombstone = FALSE.
+	// requested_generations pushes btrim(t.scope_id) >= $5::text and the
+	// LATERAL seeks (scope_id = req.scope_id, generation_id = req.generation_id,
+	// fact_id > CASE WHEN req.scope_id = $5::text AND $5::text <> '' THEN
+	// $6::text ELSE '' END) directly into Index Cond (avoiding a two-column
+	// ROW(scope_id, fact_id) comparison across the intermediate generation_id
+	// key, which causes PG18 to fall back to fact_records_scope_generation_idx
+	// and sort the generation).
 	crossStackTagObservationsSQL = `
 WITH requested_generations AS MATERIALIZED (
     SELECT
@@ -292,10 +299,7 @@ CROSS JOIN LATERAL (
       AND fact.generation_id = req.generation_id
       AND fact.fact_kind = 'terraform_state_tag_observation'
       AND fact.is_tombstone = FALSE
-      AND (fact.scope_id, fact.fact_id) > (
-          $5::text,
-          CASE WHEN $5::text = '' THEN '' ELSE $6::text END
-      )
+      AND fact.fact_id > CASE WHEN req.scope_id = $5::text AND $5::text <> '' THEN $6::text ELSE '' END
       AND btrim(COALESCE(fact.payload->>'resource_address', '')) = ANY(req.resource_addresses)
     ORDER BY fact.scope_id ASC, fact.fact_id ASC
     LIMIT $4
