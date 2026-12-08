@@ -93,6 +93,7 @@ var routeServesDataBackingMap = map[string]routeServesDataBacking{
 	"GET /api/v0/codeowners/ownership":                         {ServedDomains: []string{"codeowners_ownership"}},
 	"GET /api/v0/iac/resources":                                {ServedDomains: []string{"config_state_drift"}},
 	"GET /api/v0/work-items/evidence":                          {ServedDomains: []string{"incident_repository_correlation"}},
+	"GET /api/v0/security/findings":                            {ServedDomains: []string{"cloud_security_finding_materialization"}},
 	"POST /api/v0/runtime-declarations/query":                  {ServedDomains: []string{"runtime_declaration_projection"}},
 }
 

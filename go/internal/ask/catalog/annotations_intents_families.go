@@ -156,7 +156,7 @@ var toolFamilyTable = []toolFamily{
 	{
 		"host-exposure-triage",
 		[]string{"list_toxic_exposure_combinations", "investigate_host_blast_radius"},
-		"ranks pre-computed multi-factor host findings fleet-wide; host blast radius drills into six triage domains for one host",
+		"ranks pre-computed multi-factor host findings fleet-wide; host blast radius drills into seven triage domains for one host",
 	},
 	{
 		"iac-management",

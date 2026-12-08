@@ -164,6 +164,7 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 	"WriteIndirectExposureEdges":      "indirect_exposure",
 	"WriteToxicCombinationFindings":   "toxic_combination_finding",
 	"WriteCloudSecurityFindings":      "cloud_security_finding",
+	"RetractSourceRecords":            "cloud_security_finding",
 
 	// Observability coverage.
 	"WriteObservabilityCoverageEdges": "observability_coverage",

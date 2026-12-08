@@ -118,7 +118,7 @@ Representative tool-to-route mappings from `resolveRoute` (`dispatch.go:207`):
 | `get_repo_story` | GET | `/api/v0/repositories/{repo_id}/story` |
 | `trace_repo_to_infrastructure` | GET | `/api/v0/repositories/{repo_id}/deployed-infrastructure` |
 | `investigate_contract_impact` | POST | `/api/v0/impact/contracts` |
-| `investigate_host_blast_radius` | POST | `/api/v0/impact/host-blast-radius` — bounded six-domain security blast radius dossier (`ingress_edge`, `host_posture_and_cves`, `iam_blast_radius`, `vpc_lateral_reachability`, `code_and_iac_ownership`, `forensic_log_locations`) for a CloudResource EC2 host |
+| `investigate_host_blast_radius` | POST | `/api/v0/impact/host-blast-radius` — bounded seven-domain security blast radius dossier (`ingress_edge`, `host_posture_and_cves`, `iam_blast_radius`, `vpc_lateral_reachability`, `code_and_iac_ownership`, `forensic_log_locations`, `active_security_findings`) for a CloudResource EC2 host |
 | `list_toxic_exposure_combinations` | GET | `/api/v0/security/toxic-combinations` — ranked pre-materialized toxic exposure combination findings (`ToxicCombinationFinding`) with active risk factor breakdowns and omitted collector signals |
 | `investigate_change_surface` | POST | `/api/v0/impact/change-surface/investigate` |
 | `analyze_pre_change_impact` | POST | `/api/v0/impact/pre-change` |
