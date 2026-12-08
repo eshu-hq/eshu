@@ -29,8 +29,10 @@ indirect AWS/edge ingress paths, projecting properties and edges onto
   (`cloudfront_origin`), and API Gateway REST/HTTP routes (`apigw_lambda`,
   `apigw_vpc_link`), filters out unhealthy/draining/unused/unavailable target
   group targets, supplements ASG membership via `aws_autoscaling_group`
-  `InstanceIDs`, and joins WAFv2/Cloudflare WAF posture while marking
-  unprotected ALB/origin chains with `origin_bypass_risk`.
+  `InstanceIDs`, and joins WAFv2/Cloudflare WAF posture (requiring non-empty
+  `managed_ruleset_refs` or managed phase/kind with active rules for Cloudflare
+  `protected_l7`, keeping custom/rate-limit rulesets at `waf_no_l7_rules`)
+  while marking unprotected ALB/origin chains with `origin_bypass_risk`.
 
 This package moved out of the flat `internal/reducer` root under issue #6061.
 
@@ -42,8 +44,9 @@ handlers, all three row extractors (`ExtractEC2InternetExposureRows`,
 `ExtractIndirectExposureFromMixed` / `ExtractIndirectExposureWithCrossScope`)
 and Phase 2 `CommitIndirectExposure`, tallies and skip vocabularies, the
 conservative-exposure contract (unknown-not-false, no raw IP / policy / ACL /
-object persistence, retract-before-write, never create a node), and both
-`...NodesNotReadyFailureClass` storage literals.
+object persistence, retract-before-write for standalone EC2/S3 handlers and
+generation-scoped write-then-retract for Phase 2 `CommitIndirectExposure`, never
+create a node), and both `...NodesNotReadyFailureClass` storage literals.
 
 It does **not** own the `aws_resource` / `ec2_instance_posture` /
 `s3_bucket_posture` / `aws_relationship` / `aws_security_group_rule`

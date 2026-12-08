@@ -129,7 +129,9 @@ func TestIndirectExposureWriterLiveRetractParity(t *testing.T) {
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	scopeA := "aws:12305001:us-east-1:elbv2:" + suffix
 	scopeB := "aws:12305999:us-east-1:elbv2:" + suffix
-	backendA := "aws:12305001:us-east-1:aws_ec2_instance:i-retract-" + suffix
+	backendAStale := "aws:12305001:us-east-1:aws_ec2_instance:i-retract-stale-" + suffix
+	backendAKept := "aws:12305001:us-east-1:aws_ec2_instance:i-retract-kept-" + suffix
+	backendANew := "aws:12305001:us-east-1:aws_ec2_instance:i-retract-new-" + suffix
 	entryA := "aws:12305001:us-east-1:aws_elbv2_load_balancer:alb-retract-" + suffix
 	backendB := "aws:12305999:us-east-1:aws_ec2_instance:i-keep-" + suffix
 	entryB := "aws:12305999:us-east-1:aws_elbv2_load_balancer:alb-keep-" + suffix
@@ -138,7 +140,7 @@ func TestIndirectExposureWriterLiveRetractParity(t *testing.T) {
 	cleanup := func() {
 		_ = runner.runCypher(context.Background(), `
 MATCH (c:CloudResource) WHERE c.uid IN $uids DETACH DELETE c`,
-			map[string]any{"uids": []string{backendA, entryA, backendB, entryB, missingUID}})
+			map[string]any{"uids": []string{backendAStale, backendAKept, backendANew, entryA, backendB, entryB, missingUID}})
 	}
 	t.Cleanup(cleanup)
 	cleanup()
@@ -147,7 +149,7 @@ MATCH (c:CloudResource) WHERE c.uid IN $uids DETACH DELETE c`,
 UNWIND $uids AS uid
 MERGE (c:CloudResource {uid: uid})
 SET c.id = uid, c.provider = 'aws'`,
-		map[string]any{"uids": []string{backendA, entryA, backendB, entryB}},
+		map[string]any{"uids": []string{backendAStale, backendAKept, backendANew, entryA, backendB, entryB}},
 	); err != nil {
 		t.Fatalf("seed CloudResource nodes: %v", err)
 	}
@@ -183,17 +185,25 @@ SET c.id = uid, c.provider = 'aws'`,
 		}
 	}
 
-	if err := writer.WriteIndirectExposureEdges(ctx, []map[string]any{edgeRow(backendA, entryA, "f-ea")}, scopeA, "gen-1", IndirectExposureEvidenceSource); err != nil {
-		t.Fatalf("WriteIndirectExposureEdges(scopeA) error = %v", err)
+	// Gen N-1: write stale + kept items for scopeA (plus missing node check) and sibling scopeB.
+	if err := writer.WriteIndirectExposureEdges(ctx, []map[string]any{
+		edgeRow(backendAStale, entryA, "f-ea-stale"),
+		edgeRow(backendAKept, entryA, "f-ea-kept"),
+	}, scopeA, "gen-1", IndirectExposureEvidenceSource); err != nil {
+		t.Fatalf("WriteIndirectExposureEdges(scopeA gen-1) error = %v", err)
 	}
-	if err := writer.WriteIndirectExposureNodes(ctx, []map[string]any{nodeRow(backendA, entryA, "f-na"), nodeRow(missingUID, entryA, "f-miss")}, scopeA, "gen-1", IndirectExposureEvidenceSource); err != nil {
-		t.Fatalf("WriteIndirectExposureNodes(scopeA) error = %v", err)
+	if err := writer.WriteIndirectExposureNodes(ctx, []map[string]any{
+		nodeRow(backendAStale, entryA, "f-na-stale"),
+		nodeRow(backendAKept, entryA, "f-na-kept"),
+		nodeRow(missingUID, entryA, "f-miss"),
+	}, scopeA, "gen-1", IndirectExposureEvidenceSource); err != nil {
+		t.Fatalf("WriteIndirectExposureNodes(scopeA gen-1) error = %v", err)
 	}
 	if err := writer.WriteIndirectExposureEdges(ctx, []map[string]any{edgeRow(backendB, entryB, "f-eb")}, scopeB, "gen-1", IndirectExposureEvidenceSource); err != nil {
-		t.Fatalf("WriteIndirectExposureEdges(scopeB) error = %v", err)
+		t.Fatalf("WriteIndirectExposureEdges(scopeB gen-1) error = %v", err)
 	}
 	if err := writer.WriteIndirectExposureNodes(ctx, []map[string]any{nodeRow(backendB, entryB, "f-nb")}, scopeB, "gen-1", IndirectExposureEvidenceSource); err != nil {
-		t.Fatalf("WriteIndirectExposureNodes(scopeB) error = %v", err)
+		t.Fatalf("WriteIndirectExposureNodes(scopeB gen-1) error = %v", err)
 	}
 
 	missingRows, err := runner.Run(ctx, `MATCH (c:CloudResource {uid: $uid}) RETURN count(c) AS cnt`, map[string]any{"uid": missingUID})
@@ -204,11 +214,65 @@ SET c.id = uid, c.provider = 'aws'`,
 		t.Fatalf("WriteIndirectExposureNodes fabricated missing CloudResource node: %+v", missingRows)
 	}
 
+	// Gen N (write-then-retract): write kept + new items under gen-2, then retract stale (<> gen-2).
+	if err := writer.WriteIndirectExposureEdges(ctx, []map[string]any{
+		edgeRow(backendAKept, entryA, "f-ea-kept-2"),
+		edgeRow(backendANew, entryA, "f-ea-new-2"),
+	}, scopeA, "gen-2", IndirectExposureEvidenceSource); err != nil {
+		t.Fatalf("WriteIndirectExposureEdges(scopeA gen-2) error = %v", err)
+	}
+	if err := writer.WriteIndirectExposureNodes(ctx, []map[string]any{
+		nodeRow(backendAKept, entryA, "f-na-kept-2"),
+		nodeRow(backendANew, entryA, "f-na-new-2"),
+	}, scopeA, "gen-2", IndirectExposureEvidenceSource); err != nil {
+		t.Fatalf("WriteIndirectExposureNodes(scopeA gen-2) error = %v", err)
+	}
 	if err := writer.RetractIndirectExposureEdges(ctx, []string{scopeA}, "gen-2", IndirectExposureEvidenceSource); err != nil {
-		t.Fatalf("RetractIndirectExposureEdges(scopeA) error = %v", err)
+		t.Fatalf("RetractIndirectExposureEdges(scopeA gen-2) error = %v", err)
 	}
 	if err := writer.RetractIndirectExposureNodes(ctx, []string{scopeA}, "gen-2", IndirectExposureEvidenceSource); err != nil {
-		t.Fatalf("RetractIndirectExposureNodes(scopeA) error = %v", err)
+		t.Fatalf("RetractIndirectExposureNodes(scopeA gen-2) error = %v", err)
+	}
+
+	staleEdgeCheck, err := runner.Run(ctx, `
+MATCH (b:CloudResource {uid: $b})-[r:EXPOSED_VIA]->(e:CloudResource {uid: $e})
+RETURN count(r) AS cnt`, map[string]any{"b": backendAStale, "e": entryA})
+	if err != nil {
+		t.Fatalf("query stale gen-1 EXPOSED_VIA edge: %v", err)
+	}
+	if len(staleEdgeCheck) != 1 || staleEdgeCheck[0]["cnt"].(int64) != 0 {
+		t.Fatalf("gen-1 stale EXPOSED_VIA edge count after gen-2 retract = %+v, want 0", staleEdgeCheck)
+	}
+	staleNodeCheck, err := runner.Run(ctx, `
+MATCH (c:CloudResource {uid: $uid})
+RETURN c.uid AS uid, c.indirectly_exposed AS exposed, c.indirect_exposure_scope_id AS scope_id, c.indirect_exposure_generation_id AS gen_id`, map[string]any{"uid": backendAStale})
+	if err != nil {
+		t.Fatalf("query retracted backendAStale node: %v", err)
+	}
+	if len(staleNodeCheck) != 1 || staleNodeCheck[0]["exposed"] != nil || staleNodeCheck[0]["scope_id"] != nil || staleNodeCheck[0]["gen_id"] != nil {
+		t.Fatalf("expected surviving CloudResource %s with gen-1 indirect_exposure_* properties removed, got %+v", backendAStale, staleNodeCheck)
+	}
+
+	for _, uid := range []string{backendAKept, backendANew} {
+		surviving, err := runner.Run(ctx, `
+MATCH (b:CloudResource {uid: $b})-[r:EXPOSED_VIA]->(e:CloudResource {uid: $e})
+RETURN count(r) AS edges, r.generation_id AS rel_gen, b.indirectly_exposed AS exposed, b.indirect_exposure_generation_id AS node_gen`,
+			map[string]any{"b": uid, "e": entryA})
+		if err != nil {
+			t.Fatalf("query surviving gen-2 indirect exposure for %s: %v", uid, err)
+		}
+		if len(surviving) != 1 || surviving[0]["edges"].(int64) != 1 || surviving[0]["rel_gen"] != "gen-2" ||
+			surviving[0]["exposed"] != true || surviving[0]["node_gen"] != "gen-2" {
+			t.Fatalf("gen-2 indirect exposure for %s did not survive retract intact: %+v", uid, surviving)
+		}
+	}
+
+	// Gen N+1 empty generation: retract with gen-3 sweeps all gen-2 edges and node properties cleanly.
+	if err := writer.RetractIndirectExposureEdges(ctx, []string{scopeA}, "gen-3", IndirectExposureEvidenceSource); err != nil {
+		t.Fatalf("RetractIndirectExposureEdges(scopeA gen-3) error = %v", err)
+	}
+	if err := writer.RetractIndirectExposureNodes(ctx, []string{scopeA}, "gen-3", IndirectExposureEvidenceSource); err != nil {
+		t.Fatalf("RetractIndirectExposureNodes(scopeA gen-3) error = %v", err)
 	}
 
 	retractedEdges, err := runner.Run(ctx, `
@@ -219,17 +283,19 @@ RETURN count(r) AS cnt`, map[string]any{"scope": scopeA, "src": IndirectExposure
 		t.Fatalf("query retracted EXPOSED_VIA edges: %v", err)
 	}
 	if len(retractedEdges) != 1 || retractedEdges[0]["cnt"].(int64) != 0 {
-		t.Fatalf("scopeA EXPOSED_VIA count after retract = %+v, want 0", retractedEdges)
+		t.Fatalf("scopeA EXPOSED_VIA count after empty-gen retract = %+v, want 0", retractedEdges)
 	}
 
-	nodeCheck, err := runner.Run(ctx, `
+	for _, uid := range []string{backendAKept, backendANew} {
+		nodeCheck, err := runner.Run(ctx, `
 MATCH (c:CloudResource {uid: $uid})
-RETURN c.uid AS uid, c.indirectly_exposed AS exposed, c.indirect_exposure_scope_id AS scope_id`, map[string]any{"uid": backendA})
-	if err != nil {
-		t.Fatalf("query retracted backendA node: %v", err)
-	}
-	if len(nodeCheck) != 1 || nodeCheck[0]["exposed"] != nil || nodeCheck[0]["scope_id"] != nil {
-		t.Fatalf("expected surviving CloudResource %s with indirect_exposure_* properties removed, got %+v", backendA, nodeCheck)
+RETURN c.uid AS uid, c.indirectly_exposed AS exposed, c.indirect_exposure_scope_id AS scope_id`, map[string]any{"uid": uid})
+		if err != nil {
+			t.Fatalf("query retracted %s node: %v", uid, err)
+		}
+		if len(nodeCheck) != 1 || nodeCheck[0]["exposed"] != nil || nodeCheck[0]["scope_id"] != nil {
+			t.Fatalf("expected surviving CloudResource %s with indirect_exposure_* properties removed after gen-3, got %+v", uid, nodeCheck)
+		}
 	}
 
 	keptCheck, err := runner.Run(ctx, `

@@ -225,42 +225,43 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
-	indirectRes, indirectQuarantined, err := h.extractIndirectExposurePhase2(
-		ctx, intent, envelopes, resourceEnvelopes, siblingResources, relationshipEnvelopes,
-	)
-	if err != nil {
-		return reducercontract.Result{}, err
-	}
-	quarantined = append(quarantined, indirectQuarantined...)
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, DomainAWSRelationshipMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	extractDuration := time.Since(extractStart)
 
-	retractDuration, writeDuration, canonicalWrites, skipRetract, deferredErr, err := h.commitAndWaitAWSRelationships(
-		ctx, intent, existingWait, waitFound, rows, tally, pendingSiblings, indirectRes,
+	commitOut, err := h.commitAndWaitAWSRelationships(
+		ctx, intent, existingWait, waitFound, rows, tally, pendingSiblings,
+		awsRelationshipPhase2Input{
+			envelopes:             envelopes,
+			resourceEnvelopes:     resourceEnvelopes,
+			siblingResources:      siblingResources,
+			relationshipEnvelopes: relationshipEnvelopes,
+		},
 	)
-	if deferredErr != nil || err != nil {
-		if deferredErr != nil {
-			return reducercontract.Result{}, deferredErr
-		}
+	if commitOut.deferredErr != nil {
+		return reducercontract.Result{}, commitOut.deferredErr
+	}
+	if err != nil {
 		return reducercontract.Result{}, err
 	}
+	extractDuration += commitOut.indirectExtractDur
+	inputInvalidCount += commitOut.indirectInputInvalid
 
 	h.recordTally(ctx, tally)
 	logAWSRelationshipMaterializationCompleted(ctx, awsRelationshipMaterializationTiming{
 		intent:             intent,
 		resourceFactCount:  len(resourceEnvelopes),
 		relationshipCount:  len(relationshipEnvelopes),
-		edgeCount:          canonicalWrites,
+		edgeCount:          commitOut.canonicalWrites,
 		resolvedTally:      tally.resolved,
 		unresolvedTally:    tally.unresolved,
 		ambiguousTally:     tally.ambiguous,
 		unresolvedSrcTally: tally.unresolvedSource,
 		crossScopeTally:    tally.crossScopeEndpoint,
-		skipRetract:        skipRetract,
+		skipRetract:        commitOut.skipRetract,
 		loadDuration:       loadDuration,
 		extractDuration:    extractDuration,
-		retractDuration:    retractDuration,
-		writeDuration:      writeDuration,
+		retractDuration:    commitOut.retractDuration,
+		writeDuration:      commitOut.writeDuration,
 		totalDuration:      time.Since(totalStart),
 	})
 
@@ -270,12 +271,12 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 		Status:   ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf(
 			"materialized %d aws relationship edge(s) from %d relationship fact(s); %d target(s) unresolved; %d input_invalid fact(s) quarantined",
-			canonicalWrites,
+			commitOut.canonicalWrites,
 			len(relationshipEnvelopes),
 			tally.totalUnresolved(),
 			inputInvalidCount,
 		),
-		CanonicalWrites: canonicalWrites,
+		CanonicalWrites: commitOut.canonicalWrites,
 		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
@@ -459,41 +460,4 @@ func logAWSRelationshipMaterializationCompleted(
 // formatTally forwards to [payloadcore.FormatTally].
 func formatTally(counts map[string]int) string {
 	return payloadcore.FormatTally(counts)
-}
-
-func (h AWSRelationshipMaterializationHandler) commitAndWaitAWSRelationships(
-	ctx context.Context,
-	intent reducercontract.Intent,
-	existingWait crossscope.ReadinessWait,
-	waitFound bool,
-	rows []map[string]any,
-	tally awsRelationshipEdgeTally,
-	pendingSiblings []string,
-	indirectRes internetexposure.IndirectExposureResult,
-) (retractDuration, writeDuration time.Duration, canonicalWrites int, skipRetract bool, deferredErr, err error) {
-	waitDecision, hasWait := h.evaluateAWSRelationshipWaitDecision(intent, existingWait, waitFound, tally, pendingSiblings)
-	if waitDecision.Commit {
-		if !crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID) {
-			if skipRetract, err = h.shouldSkipRetract(ctx, intent); err != nil {
-				return 0, 0, 0, false, nil, err
-			}
-		}
-		retractDuration, writeDuration, err = h.retractAndWriteAWSRelationshipEdges(ctx, intent, rows, skipRetract)
-		if err != nil {
-			return retractDuration, writeDuration, 0, skipRetract, nil, err
-		}
-		if err = internetexposure.CommitIndirectExposure(ctx, h.IndirectExposureWriter, intent.ScopeID, intent.GenerationID, skipRetract, indirectRes); err != nil {
-			return retractDuration, writeDuration, 0, skipRetract, nil, err
-		}
-		canonicalWrites = len(rows)
-	}
-	if hasWait {
-		if err = h.applyTargetWaitDecision(ctx, intent, waitDecision); err != nil {
-			return retractDuration, writeDuration, canonicalWrites, skipRetract, nil, err
-		}
-		if waitDecision.Defer {
-			deferredErr = awsRelationshipTargetNotReadyError{scopeID: intent.ScopeID, generationID: intent.GenerationID, pendingCount: len(pendingSiblings)}
-		}
-	}
-	return retractDuration, writeDuration, canonicalWrites, skipRetract || !waitDecision.Commit, deferredErr, nil
 }

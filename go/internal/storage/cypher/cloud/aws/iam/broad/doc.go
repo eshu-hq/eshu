@@ -6,7 +6,8 @@
 // (:CloudResource)-[:CAN_PERFORM_BROAD]->(:IAMWildcardScope) edges under
 // reducer/iam-broad-grant.
 //
-// Principal :CloudResource nodes are MATCHed (never fabricated), and scoped
-// retraction removes :IAMWildcardScope nodes via DETACH DELETE dispatched
-// sequentially through Executor.Execute while preserving :CloudResource nodes.
+// Principal :CloudResource nodes are MATCHed (never fabricated), and
+// generation-scoped retraction removes prior-generation :IAMWildcardScope nodes
+// (generation_id <> $generation_id) via DETACH DELETE dispatched sequentially
+// through Executor.Execute while preserving :CloudResource nodes.
 package broad

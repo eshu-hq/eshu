@@ -14,7 +14,7 @@ nothing else in the reducer depends on its internals.
 | `IAMCanAssumeMaterializationHandler` | `iam_can_assume_materialization.go` | the CAN_ASSUME handler and its readiness gate |
 | CAN_ASSUME edge rows | `iam_can_assume_edge_rows.go` | resolves trust statements to (principal, role) edge rows |
 | `IAMCanPerformMaterializationHandler` | `iam_can_perform_materialization.go` | the CAN_PERFORM handler (Phase 1) + Phase 2 `CAN_PERFORM_BROAD` hook |
-| broad/wildcard grants | `broad_grant.go`, `broad_grant_materialization.go` | `IAMBroadGrantWriter` port and `ExtractIAMBroadGrantRows` Phase 2 extractor |
+| broad/wildcard grants | `broad_grant.go`, `broad_grant_materialization.go` | `IAMBroadGrantWriter` port and `ExtractIAMBroadGrantRows` Phase 2 extractor (`commitIAMBroadGrants` runs generation-scoped write-then-retract) |
 | CAN_PERFORM extraction | `iam_can_perform.go` | folds identity policies into grants and grants into edge rows |
 | `Action` / `CatalogByAction` | `iam_can_perform_catalog.go` | the closed, reviewed catalog of sensitive actions |
 | grant builder | `iam_can_perform_grant.go` | the CAN_PERFORM-specific fold, tallying into the CAN_PERFORM catalog |

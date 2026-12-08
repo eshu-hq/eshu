@@ -341,9 +341,10 @@ func hasCloudFrontDistribution(resourceEnvelopes, siblingResources []facts.Envel
 	return false
 }
 
-// CommitIndirectExposure retracts prior-generation indirect exposure state (when
-// skipRetract is false) and writes newly derived EXPOSED_VIA edges and disjoint
-// indirect_exposure_* CloudResource node properties under reducer/indirect-exposure.
+// CommitIndirectExposure writes newly derived EXPOSED_VIA edges and disjoint
+// indirect_exposure_* CloudResource node properties under reducer/indirect-exposure,
+// then retracts stale prior-generation indirect exposure state (when skipRetract
+// is false).
 func CommitIndirectExposure(
 	ctx context.Context,
 	writer IndirectExposureWriter,
@@ -355,14 +356,6 @@ func CommitIndirectExposure(
 	if writer == nil {
 		return nil
 	}
-	if !skipRetract {
-		if err := writer.RetractIndirectExposureEdges(ctx, []string{scopeID}, generationID, IndirectExposureEvidenceSource); err != nil {
-			return fmt.Errorf("retract indirect exposure edges: %w", err)
-		}
-		if err := writer.RetractIndirectExposureNodes(ctx, []string{scopeID}, generationID, IndirectExposureEvidenceSource); err != nil {
-			return fmt.Errorf("retract indirect exposure nodes: %w", err)
-		}
-	}
 	if len(result.EdgeRows) > 0 {
 		if err := writer.WriteIndirectExposureEdges(ctx, result.EdgeRows, scopeID, generationID, IndirectExposureEvidenceSource); err != nil {
 			return fmt.Errorf("write indirect exposure edges: %w", err)
@@ -371,6 +364,14 @@ func CommitIndirectExposure(
 	if len(result.NodeRows) > 0 {
 		if err := writer.WriteIndirectExposureNodes(ctx, result.NodeRows, scopeID, generationID, IndirectExposureEvidenceSource); err != nil {
 			return fmt.Errorf("write indirect exposure nodes: %w", err)
+		}
+	}
+	if !skipRetract {
+		if err := writer.RetractIndirectExposureEdges(ctx, []string{scopeID}, generationID, IndirectExposureEvidenceSource); err != nil {
+			return fmt.Errorf("retract indirect exposure edges: %w", err)
+		}
+		if err := writer.RetractIndirectExposureNodes(ctx, []string{scopeID}, generationID, IndirectExposureEvidenceSource); err != nil {
+			return fmt.Errorf("retract indirect exposure nodes: %w", err)
 		}
 	}
 	slog.InfoContext(

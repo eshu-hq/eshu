@@ -33,15 +33,19 @@
 //     explicitly typed cross-scope loaders ([CrossScopeIndirectExposureInput])
 //     for committed aws-global CloudFront/WAFv2 targets (default bound 2000) and
 //     active Cloudflare WAF rulesets (default bounds 100 scopes / 2000 rulesets,
-//     30s store TTL cache; emitting waf_posture=unknown rather than no_waf when
-//     truncated, and warning when relevant resources are present without a
+//     30s store TTL cache; classifying protected_l7 only on non-empty
+//     ManagedRulesetRefs or managed phase/kind with active rules rather than
+//     custom/rate-limit rulesets; emitting waf_posture=unknown rather than no_waf
+//     when truncated, and warning when relevant resources are present without a
 //     configured loader).
 //
 // Standalone handlers gate on the cloud_resource_uid / canonical_nodes_committed
 // readiness phase before loading facts, retract prior-generation properties
 // before writing, and never create CloudResource nodes: a missing uid is
 // always a no-op. Phase 2 indirect exposure gates EC2 instance readiness only
-// when live local EC2 resource or posture facts exist in the executing scope.
+// when live local EC2 resource or posture facts exist in the executing scope,
+// and CommitIndirectExposure runs generation-scoped write-then-retract
+// (writing current edges/nodes before sweeping non-current generations).
 // Malformed facts are quarantined per-fact (input_invalid) while every valid
 // fact in the same batch still projects. Rows are deduplicated by uid and
 // sorted, so batched writes are deterministic across input permutations and

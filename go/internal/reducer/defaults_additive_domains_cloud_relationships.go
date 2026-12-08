@@ -26,25 +26,7 @@ import (
 // the original monolithic appendAdditiveDomainDefinitions; registration is keyed
 // by Domain so order is not runtime-observable.
 func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
-	if handlers.FactLoader != nil && handlers.CloudResourceEdgeWriter != nil {
-		awsRelationships := awsRelationshipMaterializationDomainDefinition()
-		awsRelationships.Handler = AWSRelationshipMaterializationHandler{
-			FactLoader:             handlers.FactLoader,
-			EdgeWriter:             handlers.CloudResourceEdgeWriter,
-			ReadinessLookup:        handlers.ReadinessLookup,
-			PriorGenerationCheck:   handlers.PriorGenerationCheck,
-			Ledger:                 handlers.ProjectedSourceLedger,
-			Tracer:                 handlers.Tracer,
-			Instruments:            handlers.Instruments,
-			CrossScopeTargets:      handlers.AWSRelationshipCrossScopeTargets,
-			GlobalExposureTargets:  handlers.GlobalExposureTargets,
-			CloudflareWAF:          handlers.CloudflareWAF,
-			ReadinessWaits:         handlers.ReadinessWaits,
-			Logger:                 handlers.CrossScopeReadinessLogger,
-			IndirectExposureWriter: handlers.IndirectExposureWriter,
-		}
-		definitions = append(definitions, awsRelationships)
-	}
+	definitions = appendAWSRelationshipMaterializationDomain(definitions, handlers)
 	if handlers.FactLoader != nil && handlers.CloudResourceContainerImageEdgeWriter != nil {
 		awsCloudImage := awscloud.ImageMaterializationDomainDefinition()
 		awsCloudImage.Handler = awscloud.AWSCloudImageMaterializationHandler{
@@ -179,6 +161,29 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 		definitions = append(definitions, ec2Identity)
 	}
 	return definitions
+}
+
+func appendAWSRelationshipMaterializationDomain(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
+	if handlers.FactLoader == nil || handlers.CloudResourceEdgeWriter == nil {
+		return definitions
+	}
+	awsRelationships := awsRelationshipMaterializationDomainDefinition()
+	awsRelationships.Handler = AWSRelationshipMaterializationHandler{
+		FactLoader:             handlers.FactLoader,
+		EdgeWriter:             handlers.CloudResourceEdgeWriter,
+		ReadinessLookup:        handlers.ReadinessLookup,
+		PriorGenerationCheck:   handlers.PriorGenerationCheck,
+		Ledger:                 handlers.ProjectedSourceLedger,
+		Tracer:                 handlers.Tracer,
+		Instruments:            handlers.Instruments,
+		CrossScopeTargets:      handlers.AWSRelationshipCrossScopeTargets,
+		GlobalExposureTargets:  handlers.GlobalExposureTargets,
+		CloudflareWAF:          handlers.CloudflareWAF,
+		ReadinessWaits:         handlers.ReadinessWaits,
+		Logger:                 handlers.CrossScopeReadinessLogger,
+		IndirectExposureWriter: handlers.IndirectExposureWriter,
+	}
+	return append(definitions, awsRelationships)
 }
 
 func appendCloudDNSMaterializationDomain(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {

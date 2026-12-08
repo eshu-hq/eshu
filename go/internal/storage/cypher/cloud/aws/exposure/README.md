@@ -22,5 +22,5 @@ Projects indirect public exposure paths (`EXPOSED_VIA` edges and disjoint
 
 - `WriteIndirectExposureNodes` filters rows through `sourcecypher.FilterRowsToExistingCloudResourceUIDs` and requires a non-nil `PostureExistenceReader` so absent `:CloudResource` nodes are never created.
 - Node properties remain strictly inside the `indirect_exposure_*` / `indirectly_exposed` namespace and never touch `ec2_internet_exposure_*`.
-- `RetractIndirectExposureEdges` and `RetractIndirectExposureNodes` dispatch sequentially via `Executor.Execute` (`dispatchRetract`), never `ExecuteGroup`.
+- `RetractIndirectExposureEdges` and `RetractIndirectExposureNodes` filter `coalesce(..., '') <> $generation_id` and dispatch sequentially via `Executor.Execute` (`dispatchRetract`), never `ExecuteGroup`, so write-then-retract sweeps only prior generations.
 - `IndirectExposureEdgeUpsertCypher` keeps `EXPOSED_VIA` `MERGE` keyed solely on endpoint nodes (`MATCH (backend)... MATCH (entry)... MERGE (backend)-[rel:EXPOSED_VIA]->(entry)`).

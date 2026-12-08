@@ -114,14 +114,14 @@ func commitIAMBroadGrants(
 			return fmt.Errorf("iam broad grant retract decision: %w", err)
 		}
 	}
-	if !retract.Skip {
-		if err := writer.RetractIAMBroadGrants(ctx, []string{intent.ScopeID}, intent.GenerationID, IAMBroadGrantEvidenceSource); err != nil {
-			return fmt.Errorf("retract iam broad grants: %w", err)
-		}
-	}
 	if len(rows) > 0 {
 		if err := writer.WriteIAMBroadGrants(ctx, rows, intent.ScopeID, intent.GenerationID, IAMBroadGrantEvidenceSource); err != nil {
 			return fmt.Errorf("write iam broad grants: %w", err)
+		}
+	}
+	if !retract.Skip {
+		if err := writer.RetractIAMBroadGrants(ctx, []string{intent.ScopeID}, intent.GenerationID, IAMBroadGrantEvidenceSource); err != nil {
+			return fmt.Errorf("retract iam broad grants: %w", err)
 		}
 	}
 	slog.InfoContext(

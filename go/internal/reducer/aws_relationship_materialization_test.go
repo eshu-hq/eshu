@@ -6,6 +6,7 @@ package reducer
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -771,6 +772,7 @@ func TestAWSRelationshipMaterializationHandlerCrossScopeTargets(t *testing.T) {
 }
 
 type recordingIndirectExposureWriter struct {
+	events           []string
 	writeEdgeCalls   int
 	writtenEdges     []map[string]any
 	retractEdgeCalls int
@@ -781,6 +783,7 @@ type recordingIndirectExposureWriter struct {
 }
 
 func (w *recordingIndirectExposureWriter) WriteIndirectExposureEdges(_ context.Context, rows []map[string]any, _, _, evidence string) error {
+	w.events = append(w.events, "write_edges")
 	w.writeEdgeCalls++
 	w.writtenEdges = append(w.writtenEdges, rows...)
 	w.lastEvidence = evidence
@@ -788,12 +791,14 @@ func (w *recordingIndirectExposureWriter) WriteIndirectExposureEdges(_ context.C
 }
 
 func (w *recordingIndirectExposureWriter) RetractIndirectExposureEdges(_ context.Context, _ []string, _ string, evidence string) error {
+	w.events = append(w.events, "retract_edges")
 	w.retractEdgeCalls++
 	w.lastEvidence = evidence
 	return nil
 }
 
 func (w *recordingIndirectExposureWriter) WriteIndirectExposureNodes(_ context.Context, rows []map[string]any, _, _, evidence string) error {
+	w.events = append(w.events, "write_nodes")
 	w.writeNodeCalls++
 	w.writtenNodes = append(w.writtenNodes, rows...)
 	w.lastEvidence = evidence
@@ -801,6 +806,7 @@ func (w *recordingIndirectExposureWriter) WriteIndirectExposureNodes(_ context.C
 }
 
 func (w *recordingIndirectExposureWriter) RetractIndirectExposureNodes(_ context.Context, _ []string, _ string, evidence string) error {
+	w.events = append(w.events, "retract_nodes")
 	w.retractNodeCalls++
 	w.lastEvidence = evidence
 	return nil
@@ -914,6 +920,9 @@ func TestAWSRelationshipMaterializationIndirectExposurePhase2AndEC2Readiness(t *
 		if indirectWriter.retractEdgeCalls != 1 || indirectWriter.retractNodeCalls != 1 {
 			t.Fatalf("expected Phase 2 prior-gen retract calls (1, 1), got (%d, %d)", indirectWriter.retractEdgeCalls, indirectWriter.retractNodeCalls)
 		}
+		if want := []string{"write_edges", "write_nodes", "retract_edges", "retract_nodes"}; !slices.Equal(indirectWriter.events, want) {
+			t.Fatalf("Phase 2 indirect exposure call order = %v, want %v", indirectWriter.events, want)
+		}
 		if indirectWriter.writeEdgeCalls != 1 || len(indirectWriter.writtenEdges) != 1 ||
 			indirectWriter.writeNodeCalls != 1 || len(indirectWriter.writtenNodes) != 1 {
 			t.Fatalf("expected 1 indirect edge and 1 indirect node row, got edges=%+v nodes=%+v", indirectWriter.writtenEdges, indirectWriter.writtenNodes)
@@ -948,13 +957,16 @@ func TestAWSRelationshipMaterializationIndirectExposurePhase2AndEC2Readiness(t *
 
 type globalAndCloudflareStubLoader struct {
 	*stubAWSSiblingTargetLoader
-	globalEnvs []facts.Envelope
-	globalErr  error
-	cfWAFEnvs  []facts.Envelope
-	cfWAFErr   error
+	globalEnvs  []facts.Envelope
+	globalErr   error
+	globalCalls int
+	cfWAFEnvs   []facts.Envelope
+	cfWAFErr    error
+	cfWAFCalls  int
 }
 
 func (g *globalAndCloudflareStubLoader) LoadGlobalExposureTargets(_ context.Context, _, _ string) (cloudjoin.GlobalExposureTargetResult, error) {
+	g.globalCalls++
 	if g.globalErr != nil {
 		return cloudjoin.GlobalExposureTargetResult{}, g.globalErr
 	}
@@ -962,6 +974,7 @@ func (g *globalAndCloudflareStubLoader) LoadGlobalExposureTargets(_ context.Cont
 }
 
 func (g *globalAndCloudflareStubLoader) LoadCloudflareWAFRulesets(_ context.Context) (cloudjoin.CloudflareWAFRulesetResult, error) {
+	g.cfWAFCalls++
 	if g.cfWAFErr != nil {
 		return cloudjoin.CloudflareWAFRulesetResult{}, g.cfWAFErr
 	}
@@ -1085,6 +1098,7 @@ func TestAWSRelationshipMaterializationGlobalCloudFrontAndCloudflareWAF(t *testi
 		region     = "us-east-1"
 		elbv2Scope = "aws:111122223333:us-east-1:elbv2"
 		ec2Scope   = "aws:111122223333:us-east-1:ec2"
+		rdsScope   = "aws:111122223333:us-east-1:rds"
 		globalCF   = "aws:111122223333:aws-global:cloudfront"
 		albARN     = "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/cf-alb/1"
 		lisARN     = "arn:aws:elasticloadbalancing:us-east-1:111122223333:listener/app/cf-alb/1/l1"
@@ -1232,5 +1246,188 @@ func TestAWSRelationshipMaterializationGlobalCloudFrontAndCloudflareWAF(t *testi
 	handler.CloudflareWAF = errCFLoader
 	if _, err := handler.Handle(context.Background(), intent); !errors.Is(err, errCF) {
 		t.Fatalf("expected wrapped cloudflare WAF error %v, got %v", errCF, err)
+	}
+}
+
+func TestAWSRelationshipMaterializationDefersSkipPhase2CrossScopePostgresLoads(t *testing.T) {
+	t.Parallel()
+
+	const (
+		acct       = "111122223333"
+		region     = "us-east-1"
+		elbv2Scope = "aws:111122223333:us-east-1:elbv2"
+		ec2Scope   = "aws:111122223333:us-east-1:ec2"
+		rdsScope   = "aws:111122223333:us-east-1:rds"
+		globalCF   = "aws:111122223333:aws-global:cloudfront"
+		albARN     = "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/defer-alb/1"
+		lisARN     = "arn:aws:elasticloadbalancing:us-east-1:111122223333:listener/app/defer-alb/1/l1"
+		tgARN      = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/defer-tg/1"
+		asgARN     = "arn:aws:autoscaling:us-east-1:111122223333:autoScalingGroup:1:autoScalingGroupName/defer-asg"
+		cfARN      = "arn:aws:cloudfront::111122223333:distribution/ECFDEFER1"
+	)
+
+	scopedRes := func(scopeID, factID, rgn, resType, resID, arn string, attrs map[string]any) facts.Envelope {
+		env := facts.Envelope{
+			FactID: factID, ScopeID: scopeID, GenerationID: "gen-1", FactKind: "aws_resource", SchemaVersion: "1.0.0",
+			Payload: map[string]any{
+				"account_id": acct, "region": rgn, "resource_type": resType,
+				"resource_id": resID, "arn": arn,
+			},
+		}
+		if attrs != nil {
+			env.Payload["attributes"] = attrs
+		}
+		return env
+	}
+	scopedRel := func(relType, srcID, srcARN, dstID, dstARN, dstType string) facts.Envelope {
+		env := awsRelationshipEnvelope(map[string]any{
+			"account_id": acct, "region": region, "relationship_type": relType,
+			"source_resource_id": srcID, "source_arn": srcARN,
+			"target_resource_id": dstID, "target_arn": dstARN, "target_type": dstType,
+		})
+		env.ScopeID = elbv2Scope
+		return env
+	}
+
+	// Include a relationship whose target lives in an uncommitted pending ec2 sibling scope
+	// alongside an ASG->EC2 indirect exposure chain and a malformed ec2_instance_posture fact.
+	localEnvs := []facts.Envelope{
+		scopedRes(elbv2Scope, "f-alb", region, "aws_elbv2_load_balancer", albARN, albARN, map[string]any{
+			"scheme": "internet-facing", "type": "application", "dns_name": "defer-alb-1.us-east-1.elb.amazonaws.com",
+		}),
+		scopedRes(elbv2Scope, "f-lis", region, "aws_elbv2_listener", lisARN, lisARN, map[string]any{"port": 443, "protocol": "HTTPS"}),
+		scopedRes(elbv2Scope, "f-tg", region, "aws_elbv2_target_group", tgARN, tgARN, nil),
+		scopedRes(elbv2Scope, "f-asg", region, "aws_autoscaling_group", asgARN, asgARN, map[string]any{
+			"instance_ids": []any{"i-defer-ready"},
+		}),
+		// Malformed ec2_instance_posture missing required account_id -> quarantined in Phase 2.
+		{
+			FactID: "f-bad-posture", ScopeID: elbv2Scope, GenerationID: "gen-1",
+			FactKind: "ec2_instance_posture", SchemaVersion: "1.0.0",
+			Payload: map[string]any{"region": region, "instance_id": "i-bad"},
+		},
+		scopedRel("elbv2_load_balancer_has_listener", albARN, albARN, lisARN, lisARN, "aws_elbv2_listener"),
+		scopedRel("elbv2_listener_routes_to_target_group", lisARN, lisARN, tgARN, tgARN, "aws_elbv2_target_group"),
+		scopedRel("autoscaling_group_attached_to_target_group", asgARN, asgARN, tgARN, tgARN, "aws_elbv2_target_group"),
+		// Unresolved target waiting for uncommitted sibling ec2 scope -> drives Commit=true then Commit=false on retry.
+		scopedRel("elbv2_target_group_targets_instance", tgARN, tgARN, "i-pending", "arn:aws:ec2:us-east-1:111122223333:instance/i-pending", "aws_ec2_instance"),
+	}
+
+	globalCFDist := scopedRes(globalCF, "f-cf", "aws-global", "aws_cloudfront_distribution", cfARN, cfARN, map[string]any{
+		"enabled": true,
+		"aliases": []any{"defer.example.com"},
+		"origins": []any{map[string]any{
+			"id":          "alb-origin",
+			"domain_name": "defer-alb-1.us-east-1.elb.amazonaws.com",
+		}},
+	})
+	cfWAF := facts.Envelope{
+		FactID: "f-cf-waf", ScopeID: "cloudflare:cf-acct-1", GenerationID: "cf-gen-1",
+		FactKind: "cloudflare_waf_ruleset", SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"account_id":           "cf-acct-1",
+			"ruleset_id":           "rs-defer",
+			"name":                 "CF Managed WAF",
+			"kind":                 "zone",
+			"phase":                "http_request_firewall_managed",
+			"zone_name":            "defer.example.com",
+			"enabled":              true,
+			"managed_ruleset_refs": []any{"cf_managed"},
+		},
+	}
+
+	siblingEC2 := scopedRes(ec2Scope, "f-ec2-ready", region, "aws_ec2_instance", "i-defer-ready", "arn:aws:ec2:us-east-1:111122223333:instance/i-defer-ready", nil)
+	clock := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
+	loader := &globalAndCloudflareStubLoader{
+		stubAWSSiblingTargetLoader: &stubAWSSiblingTargetLoader{
+			snapshot: cloudjoin.SiblingTargetSnapshot{
+				Scopes: []cloudjoin.SiblingTargetScope{
+					{ScopeID: ec2Scope, ActiveGenerationID: "gen-ec2-1", GenerationActive: true, NodesCommitted: true},
+					{ScopeID: rdsScope, ActiveGenerationID: "gen-rds-1", GenerationActive: true, NodesCommitted: false, GenerationPending: true},
+				},
+				Resources: map[string][]facts.Envelope{ec2Scope: {siblingEC2}},
+			},
+		},
+		globalEnvs: []facts.Envelope{globalCFDist},
+		cfWAFEnvs:  []facts.Envelope{cfWAF},
+	}
+	ledger := &usesWaitLedger{rows: map[string]crossscope.ReadinessWait{}}
+	edgeWriter := &recordingCloudResourceEdgeWriter{}
+	indirectWriter := &recordingIndirectExposureWriter{}
+
+	handler := AWSRelationshipMaterializationHandler{
+		FactLoader:             &stubFactLoader{envelopes: localEnvs},
+		EdgeWriter:             edgeWriter,
+		CrossScopeTargets:      loader,
+		GlobalExposureTargets:  loader,
+		CloudflareWAF:          loader,
+		IndirectExposureWriter: indirectWriter,
+		ReadinessLookup:        readyLookup(true, true),
+		PriorGenerationCheck:   func(context.Context, string, string) (bool, error) { return true, nil },
+		ReadinessWaits:         ledger,
+		ReadinessMaxWait:       10 * time.Minute,
+		Now:                    func() time.Time { return clock },
+	}
+	intent := awsRelationshipIntent()
+	intent.ScopeID = elbv2Scope
+	intent.EntityKeys = []string{"aws_resource_materialization:" + elbv2Scope}
+	intent.CycleStartedAt = clock
+
+	// 1. Initial evaluation commits (waitDecision.Commit == true) and defers: executes Phase 2 cross-scope loads once.
+	if _, err := handler.Handle(context.Background(), intent); err == nil || !IsRetryable(err) {
+		t.Fatalf("initial Handle() error = %v, want retryable target-not-ready deferral", err)
+	}
+	if loader.globalCalls != 1 || loader.cfWAFCalls != 1 {
+		t.Fatalf("initial Commit=true cross-scope calls = (global=%d, cf=%d), want (1, 1)", loader.globalCalls, loader.cfWAFCalls)
+	}
+	if indirectWriter.writeEdgeCalls != 1 {
+		t.Fatalf("initial Commit=true indirect edge write calls = %d, want 1", indirectWriter.writeEdgeCalls)
+	}
+
+	// 2. Unchanged retry poll (waitDecision.Commit == false, waitDecision.Defer == true):
+	// MUST execute ZERO GlobalExposureTargets and ZERO CloudflareWAF queries.
+	loader.globalCalls = 0
+	loader.cfWAFCalls = 0
+	clock = clock.Add(1 * time.Minute)
+	if _, err := handler.Handle(context.Background(), intent); err == nil || !IsRetryable(err) {
+		t.Fatalf("deferred poll Handle() error = %v, want retryable deferral", err)
+	}
+	if loader.globalCalls != 0 || loader.cfWAFCalls != 0 {
+		t.Fatalf("deferred poll (Commit=false) executed cross-scope loads: global=%d cf=%d, want (0, 0)", loader.globalCalls, loader.cfWAFCalls)
+	}
+	if indirectWriter.writeEdgeCalls != 1 {
+		t.Fatalf("deferred poll must not write Phase 2 edges, got calls=%d", indirectWriter.writeEdgeCalls)
+	}
+
+	// 3. Abandoned poll after MaxWait (waitDecision.Commit == false, waitDecision.Defer == false):
+	// MUST ALSO execute ZERO GlobalExposureTargets and ZERO CloudflareWAF queries.
+	clock = clock.Add(10 * time.Minute)
+	res, err := handler.Handle(context.Background(), intent)
+	if err != nil {
+		t.Fatalf("abandoned poll Handle() error = %v, want nil", err)
+	}
+	if res.Status != ResultStatusSucceeded {
+		t.Fatalf("abandoned poll status = %q, want succeeded", res.Status)
+	}
+	if loader.globalCalls != 0 || loader.cfWAFCalls != 0 {
+		t.Fatalf("abandoned poll (Commit=false) executed cross-scope loads: global=%d cf=%d, want (0, 0)", loader.globalCalls, loader.cfWAFCalls)
+	}
+
+	// 4. Subsequent committing intent (e.g. new generation) executes loads and accounts Phase 2 quarantined facts accurately.
+	intent2 := intent
+	intent2.GenerationID = "gen-2"
+	intent2.CycleStartedAt = clock
+	loader.globalCalls = 0
+	loader.cfWAFCalls = 0
+	loader.snapshot.Scopes = nil
+	res2, err := handler.Handle(context.Background(), intent2)
+	if err != nil {
+		t.Fatalf("committing gen-2 Handle() error = %v", err)
+	}
+	if loader.globalCalls != 1 || loader.cfWAFCalls != 1 {
+		t.Fatalf("committing gen-2 cross-scope calls = (global=%d, cf=%d), want (1, 1)", loader.globalCalls, loader.cfWAFCalls)
+	}
+	if res2.SubSignals["input_invalid_facts"] != 1 {
+		t.Fatalf("committing gen-2 SubSignals[input_invalid_facts] = %v, want 1", res2.SubSignals["input_invalid_facts"])
 	}
 }

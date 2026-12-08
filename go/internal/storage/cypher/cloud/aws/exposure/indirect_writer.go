@@ -38,10 +38,11 @@ SET rel.exposure_mode = row.exposure_mode,
     rel.generation_id = row.generation_id,
     rel.evidence_source = row.evidence_source`
 
-// RetractIndirectExposureEdgesCypher removes indirect-exposure EXPOSED_VIA edges owned by scope_ids and evidence_source.
+// RetractIndirectExposureEdgesCypher removes prior-generation indirect-exposure EXPOSED_VIA edges owned by scope_ids and evidence_source.
 const RetractIndirectExposureEdgesCypher = `MATCH (backend:CloudResource)-[rel:EXPOSED_VIA]->(entry:CloudResource)
 WHERE rel.scope_id IN $scope_ids
   AND rel.evidence_source = $evidence_source
+  AND coalesce(rel.generation_id, '') <> $generation_id
 DELETE rel`
 
 // IndirectExposureNodeUpsertCypher updates indirect_exposure_* properties on pre-existing CloudResource nodes.
@@ -60,10 +61,11 @@ SET resource.indirectly_exposed = row.indirectly_exposed,
     resource.indirect_exposure_evidence_source = row.evidence_source,
     resource.indirect_exposure_source_fact_id = row.source_fact_id`
 
-// RetractIndirectExposureNodesCypher removes indirect_exposure_* properties owned by scope_ids and evidence_source.
+// RetractIndirectExposureNodesCypher removes prior-generation indirect_exposure_* properties owned by scope_ids and evidence_source.
 const RetractIndirectExposureNodesCypher = `MATCH (resource:CloudResource)
 WHERE resource.indirect_exposure_scope_id IN $scope_ids
   AND resource.indirect_exposure_evidence_source = $evidence_source
+  AND coalesce(resource.indirect_exposure_generation_id, '') <> $generation_id
 REMOVE resource.indirectly_exposed,
        resource.indirect_exposure_state,
        resource.indirect_exposure_reason,
@@ -136,6 +138,7 @@ func (w *IndirectExposureWriter) RetractIndirectExposureEdges(
 		Cypher:    RetractIndirectExposureEdgesCypher,
 		Parameters: map[string]any{
 			"scope_ids":                                  scopeIDs,
+			"generation_id":                              generationID,
 			"evidence_source":                            evidenceSource,
 			sourcecypher.StatementMetadataPhaseKey:       canonicalPhaseIndirectExposureEdge,
 			sourcecypher.StatementMetadataEntityLabelKey: indirectExposureEdgeLabel,
@@ -201,6 +204,7 @@ func (w *IndirectExposureWriter) RetractIndirectExposureNodes(
 		Cypher:    RetractIndirectExposureNodesCypher,
 		Parameters: map[string]any{
 			"scope_ids":                                  scopeIDs,
+			"generation_id":                              generationID,
 			"evidence_source":                            evidenceSource,
 			sourcecypher.StatementMetadataPhaseKey:       canonicalPhaseIndirectExposureNode,
 			sourcecypher.StatementMetadataEntityLabelKey: indirectExposureNodeLabel,

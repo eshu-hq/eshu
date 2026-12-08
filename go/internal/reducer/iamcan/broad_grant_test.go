@@ -5,6 +5,7 @@ package iamcan
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -16,22 +17,30 @@ import (
 )
 
 type recordingIAMBroadGrantWriter struct {
+	events        []string
 	writeCalls    int
 	writtenRows   []map[string]any
 	writeEvidence string
+	writeGens     []string
 	retractCalls  int
+	retractGens   []string
+	writeErr      error
 }
 
-func (w *recordingIAMBroadGrantWriter) WriteIAMBroadGrants(_ context.Context, rows []map[string]any, _, _, evidence string) error {
+func (w *recordingIAMBroadGrantWriter) WriteIAMBroadGrants(_ context.Context, rows []map[string]any, _, genID, evidence string) error {
+	w.events = append(w.events, "write")
 	w.writeCalls++
 	w.writtenRows = append(w.writtenRows, rows...)
 	w.writeEvidence = evidence
-	return nil
+	w.writeGens = append(w.writeGens, genID)
+	return w.writeErr
 }
 
-func (w *recordingIAMBroadGrantWriter) RetractIAMBroadGrants(_ context.Context, _ []string, _, evidence string) error {
+func (w *recordingIAMBroadGrantWriter) RetractIAMBroadGrants(_ context.Context, _ []string, genID, evidence string) error {
+	w.events = append(w.events, "retract")
 	w.retractCalls++
 	w.writeEvidence = evidence
+	w.retractGens = append(w.retractGens, genID)
 	return nil
 }
 
@@ -267,6 +276,9 @@ func TestIAMCanPerformHandlerPhase2WaitDeferCommitsBroadGrants(t *testing.T) {
 		t.Fatalf("Phase 1 deferral (WaitDefer) must STILL commit Phase 2 broad grants inside decision.Commit; got retract=%d write=%d rows=%+v",
 			broadWriter.retractCalls, broadWriter.writeCalls, broadWriter.writtenRows)
 	}
+	if !slices.Equal(broadWriter.events, []string{"write", "retract"}) {
+		t.Fatalf("Phase 2 broad grant commit order = %v, want [write retract]", broadWriter.events)
+	}
 	if broadWriter.writeEvidence != IAMBroadGrantEvidenceSource {
 		t.Fatalf("Phase 2 evidence = %q, want %q", broadWriter.writeEvidence, IAMBroadGrantEvidenceSource)
 	}
@@ -281,6 +293,26 @@ func TestIAMCanPerformHandlerPhase2WaitDeferCommitsBroadGrants(t *testing.T) {
 	}
 	if emptyWriter.retractCalls != 1 || emptyWriter.writeCalls != 0 {
 		t.Fatalf("expected retract=1 write=0 on empty gen-2, got (%d, %d)", emptyWriter.retractCalls, emptyWriter.writeCalls)
+	}
+	if !slices.Equal(emptyWriter.events, []string{"retract"}) {
+		t.Fatalf("empty gen events = %v, want [retract]", emptyWriter.events)
+	}
+
+	// Write failure must abort BEFORE calling RetractIAMBroadGrants so prior-gen visibility stays intact.
+	failWriter := &recordingIAMBroadGrantWriter{writeErr: errors.New("neo4j write transient failure")}
+	if err := commitIAMBroadGrants(
+		context.Background(),
+		failWriter,
+		func(context.Context, string, string) (bool, error) { return true, nil },
+		iamCanPerformIntent(),
+		[]facts.Envelope{broadPrincipalResource("r-1", crossScopeAccount, crossScopeRoleARN, "aws_iam_role", "role")},
+		[]facts.Envelope{broadPerm},
+		false,
+	); err == nil {
+		t.Fatal("expected error when WriteIAMBroadGrants fails")
+	}
+	if failWriter.retractCalls != 0 {
+		t.Fatalf("retractCalls = %d after write error, want 0 (zero visibility gap)", failWriter.retractCalls)
 	}
 }
 

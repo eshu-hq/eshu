@@ -99,6 +99,12 @@ func TestWriterEdgeUpsertAndRetractDispatch(t *testing.T) {
 	if !strings.Contains(retract.Cypher, "[rel:EXPOSED_VIA]") || !strings.Contains(retract.Cypher, "DELETE rel") || strings.Contains(retract.Cypher, "DETACH DELETE") {
 		t.Fatalf("retract must DELETE [rel:EXPOSED_VIA] without DETACH DELETE:\n%s", retract.Cypher)
 	}
+	if !strings.Contains(retract.Cypher, "coalesce(rel.generation_id, '') <> $generation_id") {
+		t.Fatalf("edge retract must filter prior generations via coalesce(rel.generation_id, '') <> $generation_id:\n%s", retract.Cypher)
+	}
+	if gotGen, _ := retract.Parameters["generation_id"].(string); gotGen != "gen-1" {
+		t.Fatalf("edge retract generation_id param = %q, want %q", gotGen, "gen-1")
+	}
 }
 
 func TestWriterNodePropertiesRequireExistenceConfirmationAndRemainDisjoint(t *testing.T) {
@@ -164,5 +170,12 @@ func TestWriterNodePropertiesRequireExistenceConfirmationAndRemainDisjoint(t *te
 	}
 	if len(exec.execCalls) != 1 || !strings.Contains(exec.execCalls[0].Cypher, "REMOVE ") || strings.Contains(exec.execCalls[0].Cypher, "DELETE ") {
 		t.Fatalf("node retract must REMOVE indirect_exposure_* sequentially without deleting nodes:\n%v", exec.execCalls)
+	}
+	nodeRetract := exec.execCalls[0]
+	if !strings.Contains(nodeRetract.Cypher, "coalesce(resource.indirect_exposure_generation_id, '') <> $generation_id") {
+		t.Fatalf("node retract must filter prior generations via coalesce(resource.indirect_exposure_generation_id, '') <> $generation_id:\n%s", nodeRetract.Cypher)
+	}
+	if gotGen, _ := nodeRetract.Parameters["generation_id"].(string); gotGen != "gen-1" {
+		t.Fatalf("node retract generation_id param = %q, want %q", gotGen, "gen-1")
 	}
 }

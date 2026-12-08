@@ -98,4 +98,10 @@ func TestWriterUpsertsAndRetractsViaDetachDelete(t *testing.T) {
 	if !strings.Contains(retract.Cypher, "MATCH (n:IAMWildcardScope)") || !strings.Contains(retract.Cypher, "DETACH DELETE n") {
 		t.Fatalf("retract must DETACH DELETE n:IAMWildcardScope:\n%s", retract.Cypher)
 	}
+	if !strings.Contains(retract.Cypher, "coalesce(n.generation_id, '') <> $generation_id") {
+		t.Fatalf("retract must filter prior generations via coalesce(n.generation_id, '') <> $generation_id:\n%s", retract.Cypher)
+	}
+	if gotGen, _ := retract.Parameters["generation_id"].(string); gotGen != "gen-1" {
+		t.Fatalf("retract generation_id param = %q, want %q", gotGen, "gen-1")
+	}
 }

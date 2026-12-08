@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
+	cloudflarev1 "github.com/eshu-hq/eshu-sdk/factschema/cloudflare/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
@@ -125,7 +126,7 @@ func (t *indirectTopology) indexCloudflareEnvelopes(envelopes []facts.Envelope) 
 			continue
 		}
 		posture := WAFPostureWAFNoL7Rules
-		if len(ruleset.ManagedRulesetRefs) > 0 || (ruleset.RuleCount != nil && *ruleset.RuleCount > 0) {
+		if cloudflareWAFRulesetHasManagedL7Rules(ruleset) {
 			posture = WAFPostureProtectedL7
 		}
 		zoneKey := normalizeOriginHost(payloadcore.DerefString(ruleset.ZoneName))
@@ -139,6 +140,28 @@ func (t *indirectTopology) indexCloudflareEnvelopes(envelopes []facts.Envelope) 
 		}
 	}
 	return nil
+}
+
+func cloudflareWAFRulesetHasManagedL7Rules(ruleset cloudflarev1.WAFRuleset) bool {
+	for _, ref := range ruleset.ManagedRulesetRefs {
+		if strings.TrimSpace(ref) != "" {
+			return true
+		}
+	}
+	isManaged := strings.EqualFold(strings.TrimSpace(ruleset.Phase), "http_request_firewall_managed") ||
+		strings.EqualFold(strings.TrimSpace(ruleset.Kind), "managed")
+	if !isManaged {
+		return false
+	}
+	if ruleset.EnabledRuleCount != nil && *ruleset.EnabledRuleCount > 0 {
+		return true
+	}
+	for _, summary := range ruleset.RuleSummaries {
+		if summary.Enabled {
+			return true
+		}
+	}
+	return false
 }
 
 func (t *indirectTopology) addCloudFront(rec indirectResource) {

@@ -132,14 +132,16 @@ func TestWildcardScopeWriterLiveRetractParity(t *testing.T) {
 	principalA := "aws:12305001:global:aws_iam_role:role-a-" + suffix
 	principalB := "aws:12305999:global:aws_iam_role:role-b-" + suffix
 	missingPrincipal := "aws:12305001:global:aws_iam_role:role-missing-" + suffix
-	scopeNodeA := "broad-a-" + suffix
+	scopeNodeAStale := "broad-a-stale-" + suffix
+	scopeNodeAKept := "broad-a-kept-" + suffix
+	scopeNodeANew := "broad-a-new-" + suffix
 	scopeNodeB := "broad-b-" + suffix
 	orphanNode := "broad-orphan-" + suffix
 
 	cleanup := func() {
 		_ = runner.runCypher(context.Background(), `
 MATCH (n:IAMWildcardScope) WHERE n.uid IN $uids DETACH DELETE n`,
-			map[string]any{"uids": []string{scopeNodeA, scopeNodeB, orphanNode}})
+			map[string]any{"uids": []string{scopeNodeAStale, scopeNodeAKept, scopeNodeANew, scopeNodeB, orphanNode}})
 		_ = runner.runCypher(context.Background(), `
 MATCH (c:CloudResource) WHERE c.uid IN $uids DETACH DELETE c`,
 			map[string]any{"uids": []string{principalA, principalB, missingPrincipal}})
@@ -179,16 +181,18 @@ SET c.id = uid, c.provider = 'aws'`,
 		}
 	}
 
+	// Gen N-1: write stale + kept items for scopeA (plus orphan check), and sibling scopeB.
 	if err := writer.WriteIAMBroadGrants(ctx, []map[string]any{
-		row(scopeNodeA, "12305001", principalA),
+		row(scopeNodeAStale, "12305001", principalA),
+		row(scopeNodeAKept, "12305001", principalA),
 		row(orphanNode, "12305001", missingPrincipal),
 	}, scopeA, "gen-1", IAMBroadGrantEvidenceSource); err != nil {
-		t.Fatalf("WriteIAMBroadGrants(scopeA) error = %v", err)
+		t.Fatalf("WriteIAMBroadGrants(scopeA gen-1) error = %v", err)
 	}
 	if err := writer.WriteIAMBroadGrants(ctx, []map[string]any{
 		row(scopeNodeB, "12305999", principalB),
 	}, scopeB, "gen-1", IAMBroadGrantEvidenceSource); err != nil {
-		t.Fatalf("WriteIAMBroadGrants(scopeB) error = %v", err)
+		t.Fatalf("WriteIAMBroadGrants(scopeB gen-1) error = %v", err)
 	}
 
 	orphanCheck, err := runner.Query(ctx, `MATCH (n:IAMWildcardScope {uid: $uid}) RETURN count(n) AS cnt`, map[string]any{"uid": orphanNode})
@@ -199,8 +203,41 @@ SET c.id = uid, c.provider = 'aws'`,
 		t.Fatalf("missing principal left orphan IAMWildcardScope node: %+v", orphanCheck)
 	}
 
+	// Gen N (write-then-retract): write kept + new items under gen-2, then retract stale (<> gen-2).
+	if err := writer.WriteIAMBroadGrants(ctx, []map[string]any{
+		row(scopeNodeAKept, "12305001", principalA),
+		row(scopeNodeANew, "12305001", principalA),
+	}, scopeA, "gen-2", IAMBroadGrantEvidenceSource); err != nil {
+		t.Fatalf("WriteIAMBroadGrants(scopeA gen-2) error = %v", err)
+	}
 	if err := writer.RetractIAMBroadGrants(ctx, []string{scopeA}, "gen-2", IAMBroadGrantEvidenceSource); err != nil {
-		t.Fatalf("RetractIAMBroadGrants(scopeA) error = %v", err)
+		t.Fatalf("RetractIAMBroadGrants(scopeA gen-2) error = %v", err)
+	}
+
+	staleRows, err := runner.Query(ctx, `
+MATCH (n:IAMWildcardScope {uid: $uid}) RETURN count(n) AS cnt`, map[string]any{"uid": scopeNodeAStale})
+	if err != nil {
+		t.Fatalf("query stale gen-1 IAMWildcardScope: %v", err)
+	}
+	if len(staleRows) != 1 || staleRows[0]["cnt"].(int64) != 0 {
+		t.Fatalf("gen-1 stale IAMWildcardScope count after gen-2 retract = %+v, want 0", staleRows)
+	}
+	for _, uid := range []string{scopeNodeAKept, scopeNodeANew} {
+		surviving, err := runner.Query(ctx, `
+MATCH (p:CloudResource {uid: $p})-[rel:CAN_PERFORM_BROAD]->(n:IAMWildcardScope {uid: $uid})
+RETURN count(rel) AS edges, n.generation_id AS node_gen, rel.generation_id AS rel_gen`,
+			map[string]any{"p": principalA, "uid": uid})
+		if err != nil {
+			t.Fatalf("query surviving gen-2 IAMWildcardScope %s: %v", uid, err)
+		}
+		if len(surviving) != 1 || surviving[0]["edges"].(int64) != 1 || surviving[0]["node_gen"] != "gen-2" || surviving[0]["rel_gen"] != "gen-2" {
+			t.Fatalf("gen-2 IAMWildcardScope %s did not survive retract intact: %+v", uid, surviving)
+		}
+	}
+
+	// Gen N+1 empty generation: retract with gen-3 sweeps all gen-2 rows cleanly.
+	if err := writer.RetractIAMBroadGrants(ctx, []string{scopeA}, "gen-3", IAMBroadGrantEvidenceSource); err != nil {
+		t.Fatalf("RetractIAMBroadGrants(scopeA gen-3) error = %v", err)
 	}
 
 	retracted, err := runner.Query(ctx, `
@@ -210,7 +247,7 @@ RETURN count(n) AS cnt`, map[string]any{"scope": scopeA, "src": IAMBroadGrantEvi
 		t.Fatalf("query retracted scopeA IAMWildcardScope: %v", err)
 	}
 	if len(retracted) != 1 || retracted[0]["cnt"].(int64) != 0 {
-		t.Fatalf("scopeA IAMWildcardScope count after retract = %+v, want 0", retracted)
+		t.Fatalf("scopeA IAMWildcardScope count after empty-gen retract = %+v, want 0", retracted)
 	}
 
 	principalCheck, err := runner.Query(ctx, `MATCH (p:CloudResource {uid: $uid}) RETURN count(p) AS cnt`, map[string]any{"uid": principalA})

@@ -5,6 +5,7 @@ package internetexposure
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"reflect"
@@ -936,5 +937,276 @@ func TestExtractIndirectExposureCloudflareWAFTruncatedEmitsUnknown(t *testing.T)
 	if !strings.Contains(loggedNil, "global target loader not wired") ||
 		!strings.Contains(loggedNil, "cloudflare waf loader not wired") {
 		t.Fatalf("expected structured nil-loader warnings, got logs:\n%s", loggedNil)
+	}
+}
+
+type recordingOrderIndirectWriter struct {
+	events       []string
+	writeEdgeGen string
+	writeNodeGen string
+	retractEdgeG string
+	retractNodeG string
+	writeEdgeErr error
+}
+
+func (w *recordingOrderIndirectWriter) WriteIndirectExposureEdges(_ context.Context, _ []map[string]any, _, genID, _ string) error {
+	w.events = append(w.events, "write_edges")
+	w.writeEdgeGen = genID
+	return w.writeEdgeErr
+}
+
+func (w *recordingOrderIndirectWriter) RetractIndirectExposureEdges(_ context.Context, _ []string, genID, _ string) error {
+	w.events = append(w.events, "retract_edges")
+	w.retractEdgeG = genID
+	return nil
+}
+
+func (w *recordingOrderIndirectWriter) WriteIndirectExposureNodes(_ context.Context, _ []map[string]any, _, genID, _ string) error {
+	w.events = append(w.events, "write_nodes")
+	w.writeNodeGen = genID
+	return nil
+}
+
+func (w *recordingOrderIndirectWriter) RetractIndirectExposureNodes(_ context.Context, _ []string, genID, _ string) error {
+	w.events = append(w.events, "retract_nodes")
+	w.retractNodeG = genID
+	return nil
+}
+
+func TestCommitIndirectExposureWriteThenRetractOrderAndEmptySweep(t *testing.T) {
+	t.Parallel()
+
+	sampleRes := IndirectExposureResult{
+		EdgeRows: []map[string]any{{"backend_uid": "b1", "entry_point_uid": "e1"}},
+		NodeRows: []map[string]any{{"uid": "b1"}},
+	}
+
+	w := &recordingOrderIndirectWriter{}
+	if err := CommitIndirectExposure(context.Background(), w, "scope-1", "gen-2", false, sampleRes); err != nil {
+		t.Fatalf("CommitIndirectExposure() error = %v", err)
+	}
+	wantOrder := []string{"write_edges", "write_nodes", "retract_edges", "retract_nodes"}
+	if !slices.Equal(w.events, wantOrder) {
+		t.Fatalf("CommitIndirectExposure order = %v, want %v", w.events, wantOrder)
+	}
+	if w.writeEdgeGen != "gen-2" || w.writeNodeGen != "gen-2" || w.retractEdgeG != "gen-2" || w.retractNodeG != "gen-2" {
+		t.Fatalf("generation IDs = (%q, %q, %q, %q), want all gen-2", w.writeEdgeGen, w.writeNodeGen, w.retractEdgeG, w.retractNodeG)
+	}
+
+	// Write failure must abort BEFORE retracting prior-generation rows.
+	wErr := &recordingOrderIndirectWriter{writeEdgeErr: errors.New("edge write failed")}
+	if err := CommitIndirectExposure(context.Background(), wErr, "scope-1", "gen-2", false, sampleRes); err == nil {
+		t.Fatal("expected error when WriteIndirectExposureEdges fails")
+	}
+	if !slices.Equal(wErr.events, []string{"write_edges"}) {
+		t.Fatalf("events after write error = %v, want [write_edges] (no retract on failed write)", wErr.events)
+	}
+
+	// Empty generation still retracts stale prior-generation rows.
+	wEmpty := &recordingOrderIndirectWriter{}
+	if err := CommitIndirectExposure(context.Background(), wEmpty, "scope-1", "gen-3", false, IndirectExposureResult{}); err != nil {
+		t.Fatalf("CommitIndirectExposure(empty) error = %v", err)
+	}
+	if !slices.Equal(wEmpty.events, []string{"retract_edges", "retract_nodes"}) {
+		t.Fatalf("empty gen events = %v, want [retract_edges retract_nodes]", wEmpty.events)
+	}
+}
+
+func TestIndexCloudflareEnvelopesManagedL7Classification(t *testing.T) {
+	t.Parallel()
+
+	const (
+		acct   = "111122223333"
+		region = "us-east-1"
+		cfARN  = "arn:aws:cloudfront::111122223333:distribution/CFWAFCLASS"
+		albARN = "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/cf-waf-alb/1"
+		lisARN = "arn:aws:elasticloadbalancing:us-east-1:111122223333:listener/app/cf-waf-alb/1/l1"
+		tgARN  = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/cf-waf-tg/1"
+		wafARN = "arn:aws:wafv2:us-east-1:111122223333:regional/webacl/alb-waf/w1"
+	)
+
+	cf := indirectResourceEnvelope("f-cf", acct, "aws-global", "aws_cloudfront_distribution", cfARN, cfARN, map[string]any{
+		"enabled": true,
+		"aliases": []any{"app.example.com"},
+		"origins": []any{map[string]any{
+			"id":                  "alb",
+			"domain_name":         "cf-waf-alb-1.us-east-1.elb.amazonaws.com",
+			"custom_header_names": []any{"X-Origin-Verify"},
+		}},
+	})
+	alb := indirectResourceEnvelope("f-alb", acct, region, "aws_elbv2_load_balancer", albARN, albARN, map[string]any{
+		"scheme": "internet-facing", "type": "application", "dns_name": "cf-waf-alb-1.us-east-1.elb.amazonaws.com",
+	})
+	albWAF := indirectResourceEnvelope("f-waf", acct, region, "aws_wafv2_web_acl", wafARN, wafARN, map[string]any{
+		"scope": "REGIONAL", "has_l7_managed_rules": true,
+	})
+	lis := indirectResourceEnvelope("f-lis", acct, region, "aws_elbv2_listener", lisARN, lisARN, map[string]any{"port": 443, "protocol": "HTTPS"})
+	tg := indirectResourceEnvelope("f-tg", acct, region, "aws_elbv2_target_group", tgARN, tgARN, nil)
+	ec2 := indirectResourceEnvelope("f-ec2", acct, region, "aws_ec2_instance", "i-cfwaf1", ec2ARN(acct, region, "i-cfwaf1"), nil)
+	rels := []facts.Envelope{
+		indirectRelEnvelope("r0", acct, region, "wafv2_web_acl_protects_resource", wafARN, wafARN, albARN, albARN, "aws_elbv2_load_balancer", nil),
+		indirectRelEnvelope("r1", acct, region, "elbv2_load_balancer_has_listener", albARN, albARN, lisARN, lisARN, "aws_elbv2_listener", nil),
+		indirectRelEnvelope("r2", acct, region, "elbv2_listener_routes_to_target_group", lisARN, lisARN, tgARN, tgARN, "aws_elbv2_target_group", nil),
+		indirectRelEnvelope("r3", acct, region, "elbv2_target_group_targets_instance", tgARN, tgARN, "i-cfwaf1", ec2ARN(acct, region, "i-cfwaf1"), "aws_ec2_instance", nil),
+	}
+
+	cfUID := cloudjoin.CloudResourceUID(acct, "aws-global", "aws_cloudfront_distribution", cfARN)
+
+	cases := []struct {
+		name        string
+		payload     map[string]any
+		wantPosture string
+	}{
+		{
+			name: "custom ruleset with rule_count and enabled_rule_count is NOT protected_l7",
+			payload: map[string]any{
+				"account_id":         "cf-acc-1",
+				"ruleset_id":         "rs-custom",
+				"name":               "Custom Rules",
+				"kind":               "zone",
+				"phase":              "http_request_firewall_custom",
+				"zone_name":          "app.example.com",
+				"enabled":            true,
+				"rule_count":         int32(5),
+				"enabled_rule_count": int32(5),
+			},
+			wantPosture: WAFPostureWAFNoL7Rules,
+		},
+		{
+			name: "rate-limit ruleset with active rules is NOT protected_l7",
+			payload: map[string]any{
+				"account_id":         "cf-acc-1",
+				"ruleset_id":         "rs-ratelimit",
+				"name":               "Rate Limit",
+				"kind":               "zone",
+				"phase":              "http_ratelimit",
+				"zone_name":          "app.example.com",
+				"enabled":            true,
+				"rule_count":         int32(3),
+				"enabled_rule_count": int32(3),
+			},
+			wantPosture: WAFPostureWAFNoL7Rules,
+		},
+		{
+			name: "ruleset with managed_ruleset_refs is protected_l7",
+			payload: map[string]any{
+				"account_id":           "cf-acc-1",
+				"ruleset_id":           "rs-exec-managed",
+				"name":                 "Zone Entrypoint",
+				"kind":                 "zone",
+				"phase":                "http_request_firewall_managed",
+				"zone_name":            "app.example.com",
+				"enabled":              true,
+				"managed_ruleset_refs": []any{"efb7b8c949ac4650a09736fc376e9aee"},
+			},
+			wantPosture: WAFPostureProtectedL7,
+		},
+		{
+			name: "whitespace-only managed_ruleset_refs on custom ruleset is NOT protected_l7",
+			payload: map[string]any{
+				"account_id":           "cf-acc-1",
+				"ruleset_id":           "rs-blank-ref",
+				"name":                 "Custom Blank Ref",
+				"kind":                 "zone",
+				"phase":                "http_request_firewall_custom",
+				"zone_name":            "app.example.com",
+				"enabled":              true,
+				"rule_count":           int32(2),
+				"enabled_rule_count":   int32(2),
+				"managed_ruleset_refs": []any{"   ", ""},
+			},
+			wantPosture: WAFPostureWAFNoL7Rules,
+		},
+		{
+			name: "managed-phase ruleset with enabled_rule_count > 0 is protected_l7",
+			payload: map[string]any{
+				"account_id":         "cf-acc-1",
+				"ruleset_id":         "rs-managed-count",
+				"name":               "Managed Phase",
+				"kind":               "zone",
+				"phase":              "http_request_firewall_managed",
+				"zone_name":          "app.example.com",
+				"enabled":            true,
+				"enabled_rule_count": int32(1),
+			},
+			wantPosture: WAFPostureProtectedL7,
+		},
+		{
+			name: "managed-kind ruleset with enabled rule summary is protected_l7",
+			payload: map[string]any{
+				"account_id": "cf-acc-1",
+				"ruleset_id": "rs-managed-kind",
+				"name":       "Managed Kind",
+				"kind":       "managed",
+				"phase":      "http_request_firewall_custom",
+				"zone_name":  "app.example.com",
+				"enabled":    true,
+				"rule_summaries": []any{
+					map[string]any{"rule_id": "r1", "action": "block", "enabled": true},
+				},
+			},
+			wantPosture: WAFPostureProtectedL7,
+		},
+		{
+			name: "managed-phase ruleset with enabled_rule_count == 0 and no managed_ruleset_refs is waf_no_l7_rules",
+			payload: map[string]any{
+				"account_id":         "cf-acc-1",
+				"ruleset_id":         "rs-managed-zero",
+				"name":               "Managed Zero Enabled",
+				"kind":               "zone",
+				"phase":              "http_request_firewall_managed",
+				"zone_name":          "app.example.com",
+				"enabled":            true,
+				"rule_count":         int32(4),
+				"enabled_rule_count": int32(0),
+			},
+			wantPosture: WAFPostureWAFNoL7Rules,
+		},
+		{
+			name: "disabled managed ruleset is ignored leaving no_waf",
+			payload: map[string]any{
+				"account_id":           "cf-acc-1",
+				"ruleset_id":           "rs-disabled",
+				"name":                 "Disabled Managed",
+				"kind":                 "managed",
+				"phase":                "http_request_firewall_managed",
+				"zone_name":            "app.example.com",
+				"enabled":              false,
+				"managed_ruleset_refs": []any{"efb7b8c949ac4650a09736fc376e9aee"},
+			},
+			wantPosture: WAFPostureNoWAF,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			cfWAF := facts.Envelope{
+				FactID: "f-cf-waf", ScopeID: "cloudflare:cf-acc-1", GenerationID: "gen-1",
+				FactKind: "cloudflare_waf_ruleset", SchemaVersion: "1.0.0",
+				Payload: tc.payload,
+			}
+			got, err := ExtractIndirectExposureRows(IndirectExposureInput{
+				ResourceEnvelopes:     []facts.Envelope{cf, alb, albWAF, lis, tg, ec2},
+				RelationshipEnvelopes: rels,
+				CloudflareEnvelopes:   []facts.Envelope{cfWAF},
+			})
+			if err != nil {
+				t.Fatalf("ExtractIndirectExposureRows() error = %v", err)
+			}
+			var cfEdge map[string]any
+			for _, edge := range got.EdgeRows {
+				if edge["entry_point_uid"] == cfUID {
+					cfEdge = edge
+					break
+				}
+			}
+			if cfEdge == nil {
+				t.Fatalf("missing cloudfront edge in %+v", got.EdgeRows)
+			}
+			if cfEdge["waf_posture"] != tc.wantPosture {
+				t.Fatalf("waf_posture = %v, want %s (edge=%+v)", cfEdge["waf_posture"], tc.wantPosture, cfEdge)
+			}
+		})
 	}
 }

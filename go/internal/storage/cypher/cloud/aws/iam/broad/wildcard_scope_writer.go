@@ -45,10 +45,11 @@ SET rel.actions = row.actions,
     rel.generation_id = row.generation_id,
     rel.evidence_source = row.evidence_source`
 
-// RetractIAMBroadGrantsCypher removes scoped IAMWildcardScope nodes and cascades CAN_PERFORM_BROAD edges.
+// RetractIAMBroadGrantsCypher removes prior-generation scoped IAMWildcardScope nodes and cascades CAN_PERFORM_BROAD edges.
 const RetractIAMBroadGrantsCypher = `MATCH (n:IAMWildcardScope)
 WHERE n.scope_id IN $scope_ids
   AND n.evidence_source = $evidence_source
+  AND coalesce(n.generation_id, '') <> $generation_id
 DETACH DELETE n`
 
 // WildcardScopeWriter persists and retracts IAMWildcardScope nodes and CAN_PERFORM_BROAD edges.
@@ -121,6 +122,7 @@ func (w *WildcardScopeWriter) RetractIAMBroadGrants(
 		Cypher:    RetractIAMBroadGrantsCypher,
 		Parameters: map[string]any{
 			"scope_ids":                                  scopeIDs,
+			"generation_id":                              generationID,
 			"evidence_source":                            evidenceSource,
 			sourcecypher.StatementMetadataPhaseKey:       canonicalPhaseIAMBroadGrantEdge,
 			sourcecypher.StatementMetadataEntityLabelKey: iamWildcardScopeNodeLabel,

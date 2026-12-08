@@ -20,6 +20,6 @@ under `reducer/iam-broad-grant`.
 ## Invariants
 
 - `MATCH (p:CloudResource {uid: row.principal_uid})` precedes `MERGE (scope:IAMWildcardScope ...)` so unscanned principals never create orphan `:IAMWildcardScope` nodes.
-- `:IAMWildcardScope` `uid` includes `scope_id` so `DETACH DELETE` scoped by `(scope_id, evidence_source)` never cascades across scopes.
+- `:IAMWildcardScope` `uid` includes `scope_id`, and `RetractIAMBroadGrantsCypher` filters `coalesce(n.generation_id, '') <> $generation_id`, so write-then-retract sweeps only prior generations within `(scope_id, evidence_source)` without dropping current-generation nodes or cascading across scopes.
 - `RetractIAMBroadGrants` dispatches sequentially via `Executor.Execute` (`dispatchRetract`), never `ExecuteGroup`.
 - `WildcardScopeUpsertCypher` keeps `CAN_PERFORM_BROAD` `MERGE` keyed solely on `(p, scope)` and never persists IAM condition values (key names only).

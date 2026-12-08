@@ -8,6 +8,6 @@
 //
 // Node property writes confirm CloudResource uid existence before MERGE via
 // sourcecypher.FilterRowsToExistingCloudResourceUIDs so missing nodes are never
-// fabricated, and retractions dispatch sequentially via Execute (never
-// ExecuteGroup) for NornicDB safety.
+// fabricated, and generation-scoped retractions (generation_id <> $generation_id)
+// dispatch sequentially via Execute (never ExecuteGroup) for NornicDB safety.
 package exposure
