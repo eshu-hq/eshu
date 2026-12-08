@@ -1,0 +1,73 @@
+# parser-fuzz-baseline.txt - grandfathered go/internal/parser packages without a
+# `func Fuzz` target in a *_test.go file (issue #12385).
+#
+# Generated from the tree; do not hand-edit. Regenerate with:
+#   scripts/verify-parser-fuzz-coverage.sh --regenerate-baseline scripts/parser-fuzz-baseline.txt
+# then restore this header (the generator writes entries only).
+# A package listed here may gain a Fuzz target or be deleted without touching
+# this file. Adding a NEW parser package without a Fuzz target fails
+# scripts/verify-parser-fuzz-coverage.sh.
+go/internal/parser
+go/internal/parser/c
+go/internal/parser/cabal
+go/internal/parser/cfg
+go/internal/parser/cloudformation
+go/internal/parser/content
+go/internal/parser/cpp
+go/internal/parser/csharp
+go/internal/parser/dart
+go/internal/parser/dataflowemit
+go/internal/parser/dbtsql
+go/internal/parser/deploy/config
+go/internal/parser/dockerfile
+go/internal/parser/elixir
+go/internal/parser/fingerprint
+go/internal/parser/golang
+go/internal/parser/golang/dataflow
+go/internal/parser/golang/deadcode
+go/internal/parser/golang/deadcode/semantic
+go/internal/parser/golang/prescan
+go/internal/parser/golang/symbols
+go/internal/parser/goldenaudit
+go/internal/parser/gomod
+go/internal/parser/gradle
+go/internal/parser/gradle/catalog
+go/internal/parser/gradle/selector
+go/internal/parser/gradle/wrapper
+go/internal/parser/groovy
+go/internal/parser/haskell
+go/internal/parser/hcl
+go/internal/parser/interproc
+go/internal/parser/java
+go/internal/parser/javascript
+go/internal/parser/javascript/deadcode
+go/internal/parser/javascript/jsdataflow
+go/internal/parser/javascript/project
+go/internal/parser/javascript/syntax
+go/internal/parser/json
+go/internal/parser/kotlin
+go/internal/parser/maven
+go/internal/parser/nodelockfile
+go/internal/parser/nuget
+go/internal/parser/packer
+go/internal/parser/parsertest
+go/internal/parser/perl
+go/internal/parser/php
+go/internal/parser/php/composer
+go/internal/parser/phpconfig
+go/internal/parser/python
+go/internal/parser/python/pydataflow
+go/internal/parser/pythondep
+go/internal/parser/ruby
+go/internal/parser/rust
+go/internal/parser/sbt
+go/internal/parser/scala
+go/internal/parser/scip
+go/internal/parser/shared
+go/internal/parser/sql
+go/internal/parser/summary
+go/internal/parser/swift
+go/internal/parser/taint
+go/internal/parser/valueflow
+go/internal/parser/yaml
+go/internal/parser/yaml/ansible

@@ -11,6 +11,9 @@ workflows:
   - scripts/testdata/run-go-fuzz-ast-census.go
   - scripts/testdata/run-go-fuzz-fake-go.sh
   - scripts/ci/go-mod-download-retry.sh
+  - scripts/verify-parser-fuzz-coverage.sh
+  - scripts/test-verify-parser-fuzz-coverage.sh
+  - scripts/parser-fuzz-baseline.txt
   - .github/workflows/go-fuzz.yml
   - specs/ci-pr-workflows.d/go-fuzz.yml
   jobs:
