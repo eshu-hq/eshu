@@ -112,6 +112,29 @@ func TestApplyRewritesExactlyOneSite(t *testing.T) {
 	}
 }
 
+// TestApplyPreservesComments proves directives survive Apply verbatim:
+// a stripped //go:build line would compile an excluded file (a false
+// kill), and a stripped //go:embed line would break the build.
+func TestApplyPreservesComments(t *testing.T) {
+	src := "//go:build linux\n\npackage fixture\n\nimport _ \"embed\"\n\n//go:embed data.txt\nvar data string\n\n// keep reports whether n is positive.\nfunc keep(n int) bool {\n\treturn n > 0\n}\n"
+	sites, err := mutate.Sites("tagged.go", []byte(src), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sites) != 1 {
+		t.Fatalf("sites = %+v, want the single cond site", sites)
+	}
+	out, err := mutate.Apply("tagged.go", []byte(src), sites[0].ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"//go:build linux", "//go:embed data.txt", "// keep reports whether n is positive.", "n <= 0"} {
+		if !strings.Contains(string(out), want) {
+			t.Fatalf("Apply output missing %q:\n%s", want, out)
+		}
+	}
+}
+
 // TestApplyUnknownSiteFailsClosed proves an unparsable or unknown site ID
 // is an error, never a silent no-op rewrite.
 func TestApplyUnknownSiteFailsClosed(t *testing.T) {

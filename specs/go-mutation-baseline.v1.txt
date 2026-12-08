@@ -15,19 +15,42 @@
 #   ESHU_MUTATION_FILES=<files> ESHU_MUTATION_MAX=<n> \
 #     bash scripts/verify-go-mutation.sh  # collect NEW SURVIVOR lines
 #
-# Floor: ESHU_MUTATION_FLOOR=80 per package (baselined survivors count as
-# debt, not kills). Format: <module-relpath>:<line>:<col>:<OP>.
+# Format: <module-relpath>:<line>:<col>:<OP>. There is no kill-rate
+# floor: the gate is this survivor ratchet (the verifier only reports a
+# per-package kill rate for triage).
 #
-# Seed (2026-12-08, MUTATOR v1, ESHU_MUTATION_FLOOR=80): four area chunks,
-# each the deterministic first-MAX sorted sites over its file set, run via
-# ESHU_MUTATION_FILES=<comma-joined module-rel paths> with the default
-# baseline. Q: internal/query/*auth* (27 files, MAX=50): 42 killed,
-# 8 survived. R: internal/reducer/** (1060 files, MAX=25): 12 killed,
-# 13 survived. P: internal/projector/** (196 files, MAX=25): 23 killed,
-# 2 survived. S: internal/storage/postgres/** (997 files, MAX=25):
-# 10 killed, 15 survived. 38 survivors total, all recorded below.
-# Regenerate a chunk the same way and replace the recorded lines wholesale;
-# never append a bare re-run without diffing it line by line.
+# Scope: internal/reducer/**, internal/projector/**,
+# internal/storage/postgres/**, and internal/query files whose basename
+# carries "auth" (27 files). The gate matches the basename only; an
+# earlier path-wide match also caught 45 nested files under directories
+# merely containing "auth", which the seed never covered.
+#
+# Seed (2026-12-08, MUTATOR v1): four area chunks, each the deterministic
+# first-MAX sorted sites over its file set. Q: internal/query/*auth*
+# (27 files, MAX=50): 42 killed, 8 survived. R: internal/reducer/**
+# (1060 files, MAX=25): 12 killed, 13 survived. P: internal/projector/**
+# (196 files, MAX=25): 23 killed, 2 survived. S:
+# internal/storage/postgres/** (997 files, MAX=25): 10 killed,
+# 15 survived. 38 survivors total, all recorded below. Every entry was
+# re-verified survivor-by-survivor (38/38 still enumerate and survive)
+# after the mutator learned to preserve comments and the verifier moved
+# to `go test -overlay` with INVALID classification.
+#
+# Regenerate a chunk with the exact commands below (run from the repo
+# root; collect the NEW SURVIVOR lines, replace the chunk's recorded
+# lines wholesale, and diff line by line -- never append a bare re-run).
+# Site order is file, then numeric line/col, so a regeneration's
+# first-MAX window can differ from the seed's where the cap binds:
+#
+#   Q: ESHU_MUTATION_FILES="$(cd go && rg --files internal/query -g '*auth*.go' -g '!*_test.go' | LC_ALL=C sort | paste -sd,)" ESHU_MUTATION_MAX=50 bash scripts/verify-go-mutation.sh
+#   R: ESHU_MUTATION_FILES="$(cd go && rg --files internal/reducer -g '*.go' -g '!*_test.go' | LC_ALL=C sort | paste -sd,)" ESHU_MUTATION_MAX=25 bash scripts/verify-go-mutation.sh
+#   P: ESHU_MUTATION_FILES="$(cd go && rg --files internal/projector -g '*.go' -g '!*_test.go' | LC_ALL=C sort | paste -sd,)" ESHU_MUTATION_MAX=25 bash scripts/verify-go-mutation.sh
+#   S: ESHU_MUTATION_FILES="$(cd go && rg --files internal/storage/postgres -g '*.go' -g '!*_test.go' | LC_ALL=C sort | paste -sd,)" ESHU_MUTATION_MAX=25 bash scripts/verify-go-mutation.sh
+#
+# Known limits: entries are exact addresses, so line shifts re-flag a
+# known survivor as new (and could in theory mask a shifted new one);
+# multi-line expressions mutate only when the operator's own line
+# changed. Runtime per chunk is (sites run + 1) package-test runs.
 #
 internal/projector/canonical/builder.go:192:20:cond
 internal/projector/canonical/builder.go:195:23:cond

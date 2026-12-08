@@ -3,19 +3,26 @@
 # scripts/verify-go-mutation.sh applies AST mutants from the in-tree
 # tools/go-mutate over changed non-test lines in the high-criticality
 # trees (internal/reducer, internal/projector,
-# internal/storage/postgres, auth query packages) and reports killed vs
-# survived mutants with a per-package kill-rate floor, ratcheted against
-# the committed baseline specs/go-mutation-baseline.v1.txt. A pull
-# request or a push to main runs the same diff-scoped check; the nightly
-# run covers the union of the in-scope trees.
+# internal/storage/postgres, auth query files) and reports killed vs
+# survived mutants, ratcheted against the committed baseline
+# specs/go-mutation-baseline.v1.txt. Every trigger names its diff base
+# explicitly: a pull request diffs against its base branch, a push to
+# main diffs against HEAD^1 (the previous main commit), and a manual
+# dispatch takes its base from the dispatch input. There is no
+# whole-tree or nightly run: a full in-scope sweep is the baseline
+# regeneration procedure documented in the baseline header, run by
+# hand because its (mutants + 1) package-test runs do not fit a job
+# timeout.
 #
 # The runner self-test is blocking: it proves KILL on a well-tested
 # fixture function, SURVIVAL reporting on a tautologically tested
-# predicate, GREEN on a baselined survivor, and fail-closed (exit 2)
-# without a baseline, exercising the real mutator binary through the
-# verifier's documented seams. The mutation run itself is advisory
-# (registry row go-mutation), because per-mutant go test time varies
-# with the diff; a new survivor is still a real weak-test signal.
+# predicate, GREEN on a baselined survivor, fail-closed (exit 2)
+# without a baseline and on an unparsable file, INVALID (never KILLED)
+# on a build-breaking mutant, and a byte-identical tree after SIGTERM,
+# exercising the real mutator binary through the verifier's documented
+# seams. The mutation run itself is advisory (registry row
+# go-mutation), because per-mutant go test time varies with the diff;
+# a new survivor is still a real weak-test signal.
 name: Go Mutation
 
 on:
@@ -43,12 +50,15 @@ on:
       - "scripts/lib/gate-fix-hint.sh"
       - ".github/workflows/go-mutation.yml"
       - "specs/ci-pr-workflows.d/go-mutation.yml"
-  schedule:
-    - cron: "25 8 * * *"
   workflow_dispatch:
+    inputs:
+      base:
+        description: "diff base ref (for example HEAD^1 or origin/main)"
+        required: false
+        default: "HEAD^1"
 
-# The event is part of the group: push and schedule share refs/heads/main, so
-# without it a push to main would cancel the nightly run.
+# The event is part of the group: two dispatches or a push on the same
+# ref must not cancel each other's mutation run.
 concurrency:
   group: ci-leaf-go-mutation-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
@@ -95,10 +105,37 @@ jobs:
     timeout-minutes: 60
     runs-on: ubuntu-24.04
     steps:
+      # Full history: the verifier merges-bases against the PR's base
+      # branch (origin/<base>), which a shallow checkout has not fetched.
       - name: Checkout repository
         uses: actions/checkout@v5
         with:
-          fetch-depth: 2
+          fetch-depth: 0
+
+      - name: Choose mutation base
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          DISPATCH_BASE: ${{ github.event.inputs.base }}
+        run: |
+          set -euo pipefail
+          # Explicit base per event, never the verifier's origin/main
+          # default: a pull request diffs against its base branch, a
+          # push to main against the previous main commit, and a manual
+          # dispatch against its validated input (following the
+          # go-fuzz scope step: only a plain ref may reach GITHUB_ENV).
+          if [[ "${EVENT_NAME}" == "push" ]]; then
+            echo "ESHU_MUTATION_BASE=HEAD^1" >>"${GITHUB_ENV}"
+          elif [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            dispatch_base="${DISPATCH_BASE:-HEAD^1}"
+            if ! [[ "${dispatch_base}" =~ ^[A-Za-z0-9._/^~-]+$ ]]; then
+              echo "invalid base: want a plain git ref such as HEAD^1 or origin/main" >&2
+              exit 1
+            fi
+            echo "ESHU_MUTATION_BASE=${dispatch_base}" >>"${GITHUB_ENV}"
+          else
+            echo "ESHU_MUTATION_BASE=origin/${BASE_REF:-main}" >>"${GITHUB_ENV}"
+          fi
 
       - name: Set up Go
         uses: actions/setup-go@v6

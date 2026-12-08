@@ -28,10 +28,10 @@ gates:
     ci_only_reason: ""
 
   - id: go-mutation
-    name: Go mutation (diff-scoped, ratcheted on PRs, nightly union)
+    name: Go mutation (diff-scoped, ratcheted)
     category: exactness
     layer: secondary
-    purpose: "Mutates changed lines in reducer, projector, postgres queue, and auth query code; fails on survivors missing from the baseline."
+    purpose: "Mutates changed lines in reducer, projector, postgres queue, and auth query code on PRs and pushes to main; fails on survivors missing from the baseline."
     tier: ci-heavy
     blocking: false
     triggers:

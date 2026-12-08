@@ -2,8 +2,9 @@
 
 A standalone Go AST mutation enumerator and single-site applier. The
 mutation gate (`scripts/verify-go-mutation.sh`) lists syntactic mutation
-sites on diff-changed lines, applies each mutant to a scratch copy, and
-runs the owning package's tests to see whether the mutant is killed.
+sites on diff-changed lines, writes each mutant to a temp file, and runs
+the owning package's tests with `go test -overlay` so the mutant is
+what compiles while the tree itself is never written.
 
 Owner: Eshu platform (issue eshu-hq/eshu#12386). Standalone module
 `github.com/eshu-hq/eshu/tools/go-mutate` (stdlib only, no dependencies).

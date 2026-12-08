@@ -76,7 +76,7 @@ var arithFlip = map[token.Token]token.Token{
 // line filtering and returns every site.
 func Sites(filename string, src []byte, changed map[int]bool) ([]Site, error) {
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, filename, src, 0)
+	f, err := parser.ParseFile(fset, filename, src, parser.ParseComments)
 	if err != nil {
 		return nil, fmt.Errorf("parse %s: %w", filename, err)
 	}
@@ -171,7 +171,9 @@ func flipName(op token.Token, class string) string {
 
 // Apply parses src, rewrites exactly the site addressed by id
 // (line:col:OP as rendered by Site.ID), and returns the gofmt-formatted
-// file. An unknown id or unparseable source is an error, never a no-op.
+// file. Comments are parsed and printed with the file, so //go:build
+// constraints and //go:embed directives survive the rewrite. An unknown
+// id or unparseable source is an error, never a no-op.
 func Apply(filename string, src []byte, id string) ([]byte, error) {
 	parts := strings.Split(id, ":")
 	if len(parts) != 3 {
@@ -187,7 +189,7 @@ func Apply(filename string, src []byte, id string) ([]byte, error) {
 	}
 	op := parts[2]
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, filename, src, 0)
+	f, err := parser.ParseFile(fset, filename, src, parser.ParseComments)
 	if err != nil {
 		return nil, fmt.Errorf("parse %s: %w", filename, err)
 	}
