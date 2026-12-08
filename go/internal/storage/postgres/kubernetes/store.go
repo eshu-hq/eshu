@@ -41,7 +41,9 @@ func NewStore(database db.ExecQueryer) *Store {
 // transaction: it takes the cluster advisory lock, upserts every object under
 // the fencing guard, removes tombstoned objects under the same guard, and,
 // only when write.Complete is true, prunes this scope's rows for the cluster
-// that the generation did not observe. A partial generation never prunes. A
+// that the generation did not observe and that are strictly older under the
+// fencing rule (see GenerationWrite.HasFencingToken for how the bound is
+// resolved). A partial generation never prunes. A
 // write whose generation is no longer the scope's active generation when the
 // lock is held changes nothing and reports Superseded.
 // Retrying the same write converges to the same rows.
@@ -82,11 +84,11 @@ func (s *Store) ReplaceClusterGeneration(ctx context.Context, write GenerationWr
 	if _, err := tx.ExecContext(txCtx, lockClusterSQL, write.ClusterID); err != nil {
 		return WriteResult{}, fmt.Errorf("lock kubernetes_live_objects_current cluster: %w", err)
 	}
-	superseded, err := generationSuperseded(txCtx, tx, write.ScopeID, write.GenerationID)
+	activeID, err := activeGeneration(txCtx, tx, write.ScopeID)
 	if err != nil {
 		return WriteResult{}, err
 	}
-	if superseded {
+	if activeID != "" && activeID != write.GenerationID {
 		return WriteResult{Superseded: true, PruneStatus: PruneStatusSuperseded, StaleSkipped: int64(len(objects))}, nil
 	}
 	result := WriteResult{PruneStatus: PruneStatusNotComplete}
@@ -107,12 +109,13 @@ func (s *Store) ReplaceClusterGeneration(ctx context.Context, write GenerationWr
 		result.Deleted = deleted
 	}
 	if write.Complete {
-		pruned, status, err := execPrune(txCtx, tx, write, objects)
+		pruned, status, source, err := execPrune(txCtx, tx, write, objects, activeID == write.GenerationID)
 		if err != nil {
 			return WriteResult{}, err
 		}
 		result.Pruned = pruned
 		result.PruneStatus = status
+		result.PruneFenceSource = source
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -233,18 +236,27 @@ func execDeletions(ctx context.Context, exec db.Executor, clusterID string, dele
 	if err != nil {
 		return 0, fmt.Errorf("delete tombstoned kubernetes_live_objects_current rows: %w", err)
 	}
-	return res.RowsAffected()
+	deleted, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("read kubernetes_live_objects_current tombstone row count: %w", err)
+	}
+	return deleted, nil
 }
 
-func execPrune(ctx context.Context, tx db.ExecQueryer, write GenerationWrite, objects []Object) (int64, string, error) {
+// execPrune removes the scope's rows the complete generation did not
+// observe. It returns the rows pruned, the prune status, and the source of
+// the fencing bound (see PruneFenceSource*). active reports that the
+// generation is the scope's recorded active generation; the watermark-only
+// prune, which has no token bound, runs only then.
+func execPrune(ctx context.Context, tx db.ExecQueryer, write GenerationWrite, objects []Object, active bool) (int64, string, string, error) {
 	watermark := write.PruneWatermark
 	if watermark.IsZero() {
 		found, ok, err := generationWatermark(ctx, tx, write.ScopeID, write.GenerationID)
 		if err != nil {
-			return 0, "", err
+			return 0, "", "", err
 		}
 		if !ok {
-			return 0, PruneStatusNoWatermark, nil
+			return 0, PruneStatusNoWatermark, "", nil
 		}
 		watermark = found
 	}
@@ -252,38 +264,86 @@ func execPrune(ctx context.Context, tx db.ExecQueryer, write GenerationWrite, ob
 	for i, o := range objects {
 		ids[i] = o.ObjectID
 	}
-	res, err := tx.ExecContext(ctx, pruneAbsentObjectsSQL, write.ScopeID, write.ClusterID, ids, write.FencingToken, watermark.UTC())
+	token, source := write.FencingToken, PruneFenceSourceWrite
+	if !write.HasFencingToken {
+		fence, ok, err := generationCommitFence(ctx, tx, write.ScopeID, write.GenerationID)
+		if err != nil {
+			return 0, "", "", err
+		}
+		token, source = fence, PruneFenceSourceCommitFence
+		if !ok {
+			if !active {
+				return 0, PruneStatusNotActive, "", nil
+			}
+			source = PruneFenceSourceWatermarkOnly
+		}
+	}
+	query, args := pruneAbsentObjectsSQL, []any{write.ScopeID, write.ClusterID, ids, token, watermark.UTC()}
+	if source == PruneFenceSourceWatermarkOnly {
+		query, args = pruneAbsentObjectsByWatermarkSQL, []any{write.ScopeID, write.ClusterID, ids, watermark.UTC()}
+	}
+	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
-		return 0, "", fmt.Errorf("prune absent kubernetes_live_objects_current rows: %w", err)
+		return 0, "", "", fmt.Errorf("prune absent kubernetes_live_objects_current rows (%s): %w", source, err)
 	}
 	pruned, err := res.RowsAffected()
 	if err != nil {
-		return 0, "", fmt.Errorf("read kubernetes_live_objects_current prune row count: %w", err)
+		return 0, "", "", fmt.Errorf("read kubernetes_live_objects_current prune row count: %w", err)
 	}
-	return pruned, PruneStatusApplied, nil
+	return pruned, PruneStatusApplied, source, nil
 }
 
-// generationSuperseded reports whether the scope has an active generation
-// other than generationID. A scope with no active generation (or no scope
-// row) is not superseded; the scope_id foreign key rejects an unknown scope.
-func generationSuperseded(ctx context.Context, q db.Queryer, scopeID, generationID string) (bool, error) {
-	rows, err := q.QueryContext(ctx, activeGenerationSQL, scopeID)
+// generationCommitFence reads the generation's highest commit fence token.
+// ok is false when the generation committed without a claim fence.
+func generationCommitFence(ctx context.Context, q db.Queryer, scopeID, generationID string) (int64, bool, error) {
+	rows, err := q.QueryContext(ctx, generationCommitFenceSQL, generationID, scopeID)
 	if err != nil {
-		return false, fmt.Errorf("read kubernetes live scope active generation: %w", err)
+		return 0, false, fmt.Errorf("read kubernetes live generation commit fence: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
-		return false, rows.Err()
+		if err := rows.Err(); err != nil {
+			return 0, false, fmt.Errorf("iterate kubernetes live generation commit fence: %w", err)
+		}
+		return 0, false, nil
+	}
+	var fence sql.NullInt64
+	if err := rows.Scan(&fence); err != nil {
+		return 0, false, fmt.Errorf("scan kubernetes live generation commit fence: %w", err)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, false, fmt.Errorf("iterate kubernetes live generation commit fence: %w", err)
+	}
+	return fence.Int64, fence.Valid, nil
+}
+
+// activeGeneration returns the scope's recorded active generation, or "" when
+// none is recorded (or no scope row exists; the scope_id foreign key rejects
+// an unknown scope). A write whose generation differs from a non-empty
+// active generation is superseded.
+func activeGeneration(ctx context.Context, q db.Queryer, scopeID string) (string, error) {
+	rows, err := q.QueryContext(ctx, activeGenerationSQL, scopeID)
+	if err != nil {
+		return "", fmt.Errorf("read kubernetes live scope active generation: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return "", fmt.Errorf("iterate kubernetes live scope active generation: %w", err)
+		}
+		return "", nil
 	}
 	var active sql.NullString
 	if err := rows.Scan(&active); err != nil {
-		return false, fmt.Errorf("scan kubernetes live scope active generation: %w", err)
+		return "", fmt.Errorf("scan kubernetes live scope active generation: %w", err)
 	}
 	if err := rows.Err(); err != nil {
-		return false, err
+		return "", fmt.Errorf("iterate kubernetes live scope active generation: %w", err)
 	}
-	activeID := strings.TrimSpace(active.String)
-	return active.Valid && activeID != "" && activeID != generationID, nil
+	if !active.Valid {
+		return "", nil
+	}
+	return strings.TrimSpace(active.String), nil
 }
 
 func generationWatermark(ctx context.Context, q db.Queryer, scopeID, generationID string) (time.Time, bool, error) {
@@ -293,13 +353,19 @@ func generationWatermark(ctx context.Context, q db.Queryer, scopeID, generationI
 	}
 	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
-		return time.Time{}, false, rows.Err()
+		if err := rows.Err(); err != nil {
+			return time.Time{}, false, fmt.Errorf("iterate kubernetes live generation watermark: %w", err)
+		}
+		return time.Time{}, false, nil
 	}
 	var observed time.Time
 	if err := rows.Scan(&observed); err != nil {
 		return time.Time{}, false, fmt.Errorf("scan kubernetes live generation watermark: %w", err)
 	}
-	return observed, !observed.IsZero(), rows.Err()
+	if err := rows.Err(); err != nil {
+		return time.Time{}, false, fmt.Errorf("iterate kubernetes live generation watermark: %w", err)
+	}
+	return observed, !observed.IsZero(), nil
 }
 
 func optionalInt(v *int32) string {

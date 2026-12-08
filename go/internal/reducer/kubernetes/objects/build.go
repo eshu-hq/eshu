@@ -151,8 +151,10 @@ func sortedStrings(values []string) []string {
 	return out
 }
 
-// stripURLCredentials removes any userinfo from a repository URL so a
-// credential embedded in a GitOps source URL is never stored.
+// stripURLCredentials removes userinfo, the query string, and the fragment
+// from a repository or API server URL, so a credential embedded anywhere in a
+// GitOps source URL (user:pass@, ?token=, #secret) is never stored. A URL
+// that does not parse is dropped when it could carry one of those parts.
 func stripURLCredentials(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -160,15 +162,22 @@ func stripURLCredentials(raw string) string {
 	}
 	parsed, err := url.Parse(raw)
 	if err != nil {
+		if strings.ContainsAny(raw, "?#") {
+			return ""
+		}
 		if at := strings.LastIndex(raw, "@"); at >= 0 && strings.Contains(raw[:at], "://") {
 			return ""
 		}
 		return raw
 	}
-	if parsed.User == nil {
+	if parsed.User == nil && parsed.RawQuery == "" && !parsed.ForceQuery && parsed.Fragment == "" && parsed.RawFragment == "" {
 		return raw
 	}
 	parsed.User = nil
+	parsed.RawQuery = ""
+	parsed.ForceQuery = false
+	parsed.Fragment = ""
+	parsed.RawFragment = ""
 	return parsed.String()
 }
 

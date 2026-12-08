@@ -69,13 +69,23 @@ type GenerationWrite struct {
 	// forbidden warning and no quarantined fact. Only a complete generation
 	// prunes rows absent from it.
 	Complete bool
-	// FencingToken bounds the prune: rows with a higher token survive.
+	// FencingToken and PruneWatermark bound the prune under the fencing
+	// rule upserts and tombstones use: a row is pruned only when its
+	// (fencing_token, observed_at) is strictly lower than (FencingToken,
+	// PruneWatermark), so a late retry of an older complete generation
+	// cannot delete rows a newer generation wrote. FencingToken is honored
+	// only when HasFencingToken is true.
 	FencingToken int64
-	// PruneWatermark bounds the prune: only rows observed strictly before it
-	// are pruned, so a late retry of an older complete generation cannot
-	// delete rows a newer generation wrote. When zero, the store uses the
-	// generation's scope_generations.observed_at, and skips the prune when
-	// that row is absent.
+	// HasFencingToken reports that FencingToken came from the generation's
+	// facts. An empty generation has no facts to carry one: the store then
+	// reads the generation's fence from generation_commit_fences, and when
+	// none exists prunes by PruneWatermark alone, only when the generation is
+	// the scope's recorded active generation under the cluster lock
+	// (otherwise PruneStatusNotActive).
+	HasFencingToken bool
+	// PruneWatermark is the prune's observed_at bound. When zero, the store
+	// uses the generation's scope_generations.observed_at, and skips the
+	// prune when that row is absent.
 	PruneWatermark time.Time
 }
 
@@ -91,9 +101,13 @@ type WriteResult struct {
 	// Pruned counts rows removed because a complete generation did not
 	// observe them.
 	Pruned int64
-	// PruneStatus is "applied", "not_complete", "no_watermark", or
-	// "superseded".
+	// PruneStatus is "applied", "not_complete", "no_watermark",
+	// "not_active", or "superseded".
 	PruneStatus string
+	// PruneFenceSource names where an applied prune's fencing bound came
+	// from: "write", "commit_fence", or "watermark_only". Empty when no
+	// prune ran.
+	PruneFenceSource string
 	// Superseded reports that another generation was active for the scope
 	// when the cluster lock was taken, so the write changed nothing.
 	Superseded bool
@@ -105,4 +119,21 @@ const (
 	PruneStatusNotComplete = "not_complete"
 	PruneStatusNoWatermark = "no_watermark"
 	PruneStatusSuperseded  = "superseded"
+	// PruneStatusNotActive reports a complete generation with no fencing
+	// token and no commit fence whose scope records no active generation:
+	// with no token bound, the prune runs only for the verified active
+	// generation, so it is skipped.
+	PruneStatusNotActive = "not_active"
+)
+
+// Prune fence source values reported in WriteResult.PruneFenceSource.
+const (
+	// PruneFenceSourceWrite bounds the prune by GenerationWrite.FencingToken.
+	PruneFenceSourceWrite = "write"
+	// PruneFenceSourceCommitFence bounds the prune by the generation's
+	// highest generation_commit_fences token.
+	PruneFenceSourceCommitFence = "commit_fence"
+	// PruneFenceSourceWatermarkOnly bounds the prune by observed_at alone,
+	// for a generation with neither fact tokens nor a commit fence.
+	PruneFenceSourceWatermarkOnly = "watermark_only"
 )

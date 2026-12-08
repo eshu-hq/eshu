@@ -13,7 +13,11 @@ fleet object search, summary, and topology surfaces read it.
 - `Object`, `Deletion`, `GenerationWrite`, `WriteResult` — typed write model
   and per-write outcome counts.
 - `PruneStatusApplied`, `PruneStatusNotComplete`, `PruneStatusNoWatermark`,
-  `PruneStatusSuperseded` — values of `WriteResult.PruneStatus`.
+  `PruneStatusNotActive`, `PruneStatusSuperseded` — values of
+  `WriteResult.PruneStatus`.
+- `PruneFenceSourceWrite`, `PruneFenceSourceCommitFence`,
+  `PruneFenceSourceWatermarkOnly` — values of `WriteResult.PruneFenceSource`,
+  the origin of an applied prune's fencing bound.
 - `ErrTransactionRequired` — the database cannot open a transaction.
 
 ## Write Order
@@ -32,10 +36,17 @@ fleet object search, summary, and topology surfaces read it.
 4. Tombstone deletes under the same fencing rule, applied for partial and
    complete generations.
 5. Only when `Complete` is true: delete this scope's rows for the cluster
-   that the generation did not observe, bounded by `fencing_token <=` the
-   generation token and `observed_at <` the prune watermark. A zero watermark
-   falls back to `scope_generations.observed_at`; without that row the prune
-   is skipped (`no_watermark`).
+   that the generation did not observe and that are strictly older under the
+   same `(fencing_token, observed_at)` ordering upserts use:
+   `fencing_token < $token OR (fencing_token = $token AND observed_at < $watermark)`.
+   A zero watermark falls back to `scope_generations.observed_at`; without
+   that row the prune is skipped (`no_watermark`). The token is
+   `GenerationWrite.FencingToken` when `HasFencingToken` is set (`write`).
+   An empty generation has no facts to carry one, so the store reads
+   `MAX(fencing_token)` from `generation_commit_fences` (`commit_fence`);
+   with no fence row it prunes by `observed_at < $watermark` alone
+   (`watermark_only`), and only when step 2 read this generation as the
+   scope's active generation; otherwise the prune is skipped (`not_active`).
 
 ## Invariants
 
@@ -44,8 +55,12 @@ fleet object search, summary, and topology surfaces read it.
 - A stale retry never regresses a newer row, and an identical replay
   converges to the same rows.
 - A late retry of an older complete generation cannot delete rows that a
-  newer generation wrote: the superseded check skips it, and the watermark
-  bounds the prune when no active generation is recorded.
+  newer generation wrote: the superseded check skips it, and the fencing
+  order bounds the prune when no active generation is recorded.
+- A newer generation with a higher fencing token prunes lower-token rows even
+  when its `observed_at` is not later than theirs.
+- Driver errors are wrapped with the failing step (`%w`), so retry
+  classification still sees the cause.
 - `scope_id` references `ingestion_scopes ON DELETE CASCADE`, so scope
   retirement removes the rows at phase 3.
 - No column holds Secret or ConfigMap data values or object annotations.

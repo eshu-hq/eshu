@@ -92,7 +92,7 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	clusterID, err := resolveCluster(req.ClusterID, in.objects)
+	clusterID, err := resolveCluster(req.ClusterID, in.objects, in.deletions)
 	if err != nil {
 		return Result{}, err
 	}
@@ -121,16 +121,22 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 	}
 	joinContext(rows, req.NamespaceEnvironments)
 	result.Built = len(rows)
-	result.Complete = req.ReconcileComplete && in.blocking == 0 && len(result.Quarantined) == 0
+	// A tombstone naming another cluster is isolated exactly like a
+	// foreign object: quarantined, never deleted, and it blocks the prune.
 	deletions := make([]pgkubernetes.Deletion, 0, len(in.deletions))
 	for _, d := range in.deletions {
+		if d.claimedClust != "" && d.claimedClust != clusterID {
+			result.Quarantined = append(result.Quarantined, clusterQuarantine(d.factID, d.factKind))
+			continue
+		}
 		deletions = append(deletions, d.Deletion)
 	}
+	result.Complete = req.ReconcileComplete && in.blocking == 0 && len(result.Quarantined) == 0
 
 	write := pgkubernetes.GenerationWrite{
 		ScopeID: req.ScopeID, GenerationID: req.GenerationID, ClusterID: clusterID,
 		Objects: rows, Deletions: deletions, Complete: result.Complete,
-		FencingToken: in.maxToken, PruneWatermark: in.minObserved,
+		FencingToken: in.maxToken, HasFencingToken: in.hasToken, PruneWatermark: in.minObserved,
 	}
 	written, err := p.Writer.ReplaceClusterGeneration(ctx, write)
 	if err != nil {
@@ -155,8 +161,9 @@ type trackedObject struct {
 // trackedDeletion is a tombstone with the fact identity needed to quarantine it.
 type trackedDeletion struct {
 	pgkubernetes.Deletion
-	factID   string
-	factKind string
+	claimedClust string
+	factID       string
+	factKind     string
 }
 
 func clusterQuarantine(factID, factKind string) factdecode.QuarantinedFact {
@@ -169,6 +176,9 @@ type collected struct {
 	quarantined []factdecode.QuarantinedFact
 	blocking    int
 	maxToken    int64
+	// hasToken reports that at least one fenced fact was loaded, so
+	// maxToken (even 0) is the generation's prune fence.
+	hasToken    bool
 	minObserved time.Time
 }
 
@@ -180,6 +190,7 @@ func collect(envelopes []facts.Envelope) (collected, error) {
 			continue
 		}
 		out.maxToken = max(out.maxToken, env.FencingToken)
+		out.hasToken = true
 		if !env.ObservedAt.IsZero() && (out.minObserved.IsZero() || env.ObservedAt.Before(out.minObserved)) {
 			out.minObserved = env.ObservedAt
 		}
@@ -198,17 +209,24 @@ func collect(envelopes []facts.Envelope) (collected, error) {
 		}
 		if env.IsTombstone {
 			objectID, _ := env.Payload["object_id"].(string)
-			if strings.TrimSpace(objectID) == "" || env.ObservedAt.IsZero() {
+			objectID = strings.TrimSpace(objectID)
+			if objectID == "" || env.ObservedAt.IsZero() {
+				field := "object_id"
+				if objectID != "" {
+					field = "observed_at"
+				}
 				out.quarantined = append(out.quarantined, factdecode.QuarantinedFact{
-					FactID: env.FactID, FactKind: env.FactKind, Field: "object_id", Classification: factschema.ClassificationInputInvalid,
+					FactID: env.FactID, FactKind: env.FactKind, Field: field, Classification: factschema.ClassificationInputInvalid,
 				})
 				continue
 			}
+			claimed, _ := env.Payload["cluster_id"].(string)
 			out.deletions = append(out.deletions, trackedDeletion{
 				Deletion: pgkubernetes.Deletion{
-					ObjectID: strings.TrimSpace(objectID), FencingToken: env.FencingToken, ObservedAt: env.ObservedAt,
+					ObjectID: objectID, FencingToken: env.FencingToken, ObservedAt: env.ObservedAt,
 				},
-				factID: env.FactID, factKind: env.FactKind,
+				claimedClust: strings.TrimSpace(claimed),
+				factID:       env.FactID, factKind: env.FactKind,
 			})
 			continue
 		}
@@ -248,8 +266,8 @@ func (c *collected) quarantine(env facts.Envelope, err error) error {
 }
 
 // resolveCluster returns the intent cluster when set, otherwise the single
-// cluster the facts name.
-func resolveCluster(intentCluster string, objects []trackedObject) (string, error) {
+// cluster the objects and tombstones name.
+func resolveCluster(intentCluster string, objects []trackedObject, deletions []trackedDeletion) (string, error) {
 	if cluster := strings.TrimSpace(intentCluster); cluster != "" {
 		return cluster, nil
 	}
@@ -257,6 +275,11 @@ func resolveCluster(intentCluster string, objects []trackedObject) (string, erro
 	for _, o := range objects {
 		if o.claimedClust != "" {
 			seen[o.claimedClust] = struct{}{}
+		}
+	}
+	for _, d := range deletions {
+		if d.claimedClust != "" {
+			seen[d.claimedClust] = struct{}{}
 		}
 	}
 	if len(seen) > 1 {
@@ -320,6 +343,7 @@ func (p *Projector) record(ctx context.Context, req Request, result Result, dura
 		slog.Bool("complete", result.Complete),
 		slog.Bool("superseded", result.Superseded),
 		slog.String("prune_status", result.PruneStatus),
+		slog.String("prune_fence_source", result.PruneFenceSource),
 		slog.Float64("duration_seconds", duration.Seconds()),
 	)
 }

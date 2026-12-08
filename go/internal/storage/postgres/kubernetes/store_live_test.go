@@ -37,9 +37,17 @@ func liveObject(id string, token int64, observed time.Time) pgkubernetes.Object 
 }
 
 func liveWrite(scope, gen string, complete bool, objects ...pgkubernetes.Object) pgkubernetes.GenerationWrite {
+	// A generation that loaded facts carries their fence (the max envelope
+	// token), as the projector sets it; an empty one leaves the store to
+	// resolve it.
+	var token int64
+	for _, o := range objects {
+		token = max(token, o.FencingToken)
+	}
 	return pgkubernetes.GenerationWrite{
 		ScopeID: scope, GenerationID: gen, ClusterID: liveCluster,
 		Objects: objects, Complete: complete,
+		FencingToken: token, HasFencingToken: len(objects) > 0,
 	}
 }
 
@@ -294,10 +302,12 @@ SELECT object_id FROM kubernetes_live_objects_current WHERE image_refs @> ARRAY[
 		t.Fatalf("begin prune explain: %v", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	plan = explainK8sJSON(ctx, t, tx, "prune", `
-DELETE FROM kubernetes_live_objects_current
-WHERE scope_id = $1 AND cluster_id = $2 AND NOT (object_id = ANY($3::text[]))
-  AND fencing_token <= $4 AND observed_at < $5`, "scope-1", "cluster-1", "{obj-00001,obj-00002}", int64(0), t1.Add(time.Second))
+	plan = explainK8sJSON(ctx, t, tx, "prune", pgkubernetes.PruneAbsentObjectsSQL,
+		"scope-1", "cluster-1", "{obj-00001,obj-00002}", int64(0), t1.Add(time.Second))
 	assertNoSeqScan(t, "prune", plan)
 	assertUsesIndex(t, "prune", plan, "kubernetes_live_objects_current_scope_idx", "kubernetes_live_objects_current_pkey")
+	plan = explainK8sJSON(ctx, t, tx, "prune_watermark_only", pgkubernetes.PruneAbsentObjectsByWatermarkSQL,
+		"scope-1", "cluster-1", "{obj-00001,obj-00002}", t1.Add(time.Second))
+	assertNoSeqScan(t, "prune_watermark_only", plan)
+	assertUsesIndex(t, "prune_watermark_only", plan, "kubernetes_live_objects_current_scope_idx", "kubernetes_live_objects_current_pkey")
 }

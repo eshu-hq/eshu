@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package kubernetes
+
+// Exported for the live EXPLAIN proofs in package kubernetes_test, so the
+// plans are taken over the shipped statements, not hand-copied ones.
+const (
+	PruneAbsentObjectsSQL            = pruneAbsentObjectsSQL
+	PruneAbsentObjectsByWatermarkSQL = pruneAbsentObjectsByWatermarkSQL
+)

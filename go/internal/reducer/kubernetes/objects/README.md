@@ -30,11 +30,11 @@ or worker lane is needed. `cmd/reducer` wires
 
 | Rule | Behaviour |
 | --- | --- |
-| Cluster | Intent `cluster_id` wins. When blank, the single cluster the facts name is used. A fact naming another cluster is quarantined on `cluster_id`. |
+| Cluster | Intent `cluster_id` wins. When blank, the single cluster the objects and tombstones name is used. An object or tombstone naming another cluster is quarantined on `cluster_id` and blocks the prune. |
 | Secret source | `observation_source` must be `inferred_ref` or `live_metadata` (exact). Anything else is quarantined by the decode seam. |
 | Completeness | Prune only when the intent is `reconcile_complete`, no warning has a blocking reason, and nothing was quarantined. Benign reasons: `invalid_owner_reference`, `selector_ambiguous`. Unknown reasons block. |
-| Tombstones | An `IsTombstone` fact becomes a deletion under the store fencing rule, partial or complete. |
-| Prune bounds | Watermark = earliest `ObservedAt` among loaded facts; fencing token = highest `FencingToken`. |
+| Tombstones | An `IsTombstone` fact becomes a deletion under the store fencing rule, partial or complete. A tombstone-only generation resolves its cluster from the tombstone `cluster_id`. A missing `object_id` is quarantined on `object_id`, a zero `ObservedAt` on `observed_at`. |
+| Prune bounds | Watermark = earliest `ObservedAt` among loaded facts; fencing token = highest `FencingToken`, with `HasFencingToken` set whenever any fact loaded (token 0 included). An empty generation leaves the store to resolve the fence. |
 | Joins | `environment` comes from the namespace label binding the namespace domain decided. `node_instance_type` comes from the Node with the pod's `node_name`, same generation. |
 | Kind | From the GVR resource (`deployments` → `Deployment`), `route_kind`, or `source_kind`; fixed per fact kind otherwise. |
 
@@ -45,8 +45,9 @@ or worker lane is needed. `cmd/reducer` wires
 No Secret or ConfigMap value is stored (the facts carry none). Annotations
 are never stored; only the Argo CD tracking-id app name is read from them.
 `metadata_summary` is built field by field from a per-kind list, never by
-marshaling a decoded struct. URL credentials in GitOps `repo_url` and
-`destination_server` are removed. `redaction_test.go` fills every decoded
+marshaling a decoded struct. Userinfo, query strings, and fragments in GitOps
+`repo_url` and `destination_server` are removed; an unparseable URL that
+could carry one is dropped. `redaction_test.go` fills every decoded
 field with a canary and fails if a field outside the stored list reaches a
 row.
 
@@ -55,7 +56,8 @@ row.
 - `eshu_dp_kubernetes_live_objects_rows_total{outcome}` — `projected`,
   `stale_skipped`, `deleted`, `pruned`, `quarantined`.
 - Log `kubernetes live objects projection completed` with cluster, counts,
-  `complete`, `superseded`, `prune_status`, and duration.
+  `complete`, `superseded`, `prune_status`, `prune_fence_source`, and
+  duration.
 - Quarantined facts also go through `factdecode.RecordQuarantinedFacts`
   (`eshu_dp_reducer_input_invalid_facts_total`) in the handler.
 

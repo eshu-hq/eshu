@@ -23,6 +23,7 @@ func (r fakeResult) RowsAffected() (int64, error) { return r.affected, nil }
 type fakeRows struct {
 	values []any
 	idx    int
+	err    error
 }
 
 func (r *fakeRows) Next() bool {
@@ -39,12 +40,14 @@ func (r *fakeRows) Scan(dest ...any) error {
 		*ptr = r.values[r.idx-1].(time.Time)
 	case *sql.NullString:
 		*ptr = r.values[r.idx-1].(sql.NullString)
+	case *sql.NullInt64:
+		*ptr = r.values[r.idx-1].(sql.NullInt64)
 	default:
 		return errors.New("unsupported scan destination")
 	}
 	return nil
 }
-func (r *fakeRows) Err() error   { return nil }
+func (r *fakeRows) Err() error   { return r.err }
 func (r *fakeRows) Close() error { return nil }
 
 // fakeTxDB records every statement executed inside the transaction it hands
@@ -56,6 +59,8 @@ type fakeTxDB struct {
 	affected     map[string]int64
 	watermark    []time.Time
 	active       []sql.NullString
+	fence        []sql.NullInt64
+	rowsErr      error
 	committed    bool
 	rolledBack   bool
 	execErrOnSQL string
@@ -86,7 +91,15 @@ func (f *fakeTxDB) QueryContext(_ context.Context, query string, _ ...any) (db.R
 		for _, v := range f.active {
 			values = append(values, v)
 		}
-		return &fakeRows{values: values}, nil
+		return &fakeRows{values: values, err: f.rowsErr}, nil
+	}
+	if strings.Contains(query, "generation_commit_fences") {
+		// MAX() always returns one row; NULL when no fence exists.
+		fence := sql.NullInt64{}
+		if len(f.fence) > 0 {
+			fence = f.fence[0]
+		}
+		return &fakeRows{values: []any{fence}}, nil
 	}
 	values := make([]any, 0, len(f.watermark))
 	for _, v := range f.watermark {
@@ -114,8 +127,9 @@ func baseWrite() GenerationWrite {
 			{ClusterID: "cluster-a", ObjectID: "obj-b", Kind: "Service", ObservedAt: now},
 			{ClusterID: "cluster-a", ObjectID: "obj-a", Kind: "Deployment", ObservedAt: now},
 		},
-		FencingToken:   0,
-		PruneWatermark: now,
+		FencingToken:    0,
+		HasFencingToken: true,
+		PruneWatermark:  now,
 	}
 }
 
@@ -186,7 +200,7 @@ func TestReplaceClusterGenerationLocksClusterThenUpsertsWithoutPruneWhenPartial(
 
 func TestReplaceClusterGenerationPrunesOnlyWhenComplete(t *testing.T) {
 	t.Parallel()
-	fake := &fakeTxDB{affected: map[string]int64{"AND observed_at < $5": 3}}
+	fake := &fakeTxDB{affected: map[string]int64{pruneMarker: 3}}
 	write := baseWrite()
 	write.Complete = true
 	write.FencingToken = 7

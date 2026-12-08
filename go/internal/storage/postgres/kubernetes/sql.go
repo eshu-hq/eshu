@@ -117,15 +117,41 @@ WHERE t.cluster_id = $1
        OR (t.fencing_token = d.fencing_token_raw::bigint
            AND t.observed_at <= d.observed_at_raw::timestamptz))`
 
+// generationCommitFenceSQL reads the highest claim fence recorded for the
+// generation's commits. MAX() returns one row, NULL when the generation was
+// committed without a claim fence. It is the prune's fencing bound for a
+// complete generation that loaded no facts to carry a token. The
+// generation_id primary-key prefix serves the predicate.
+const generationCommitFenceSQL = `
+SELECT MAX(fencing_token)
+FROM generation_commit_fences
+WHERE generation_id = $1
+  AND scope_id = $2`
+
 // pruneAbsentObjectsSQL removes this scope's rows for the cluster that a
-// complete generation did not observe. Rows carrying a higher fencing token,
-// or observed at or after the generation watermark, belong to a newer
-// generation and survive a late retry of an older one. The
-// (scope_id, cluster_id, object_id) index serves the predicate.
+// complete generation did not observe. A row is pruned only when it is
+// strictly older than the generation under the same (fencing_token,
+// observed_at) ordering upserts and tombstones use, so rows a newer
+// generation wrote survive a late retry of an older one, and a newer
+// generation with a higher token prunes lower-token rows even when its
+// observed_at is not later than theirs. The (scope_id, cluster_id,
+// object_id) index serves the predicate.
 const pruneAbsentObjectsSQL = `
 DELETE FROM kubernetes_live_objects_current
 WHERE scope_id = $1
   AND cluster_id = $2
   AND NOT (object_id = ANY($3::text[]))
-  AND fencing_token <= $4
-  AND observed_at < $5`
+  AND (fencing_token < $4 OR (fencing_token = $4 AND observed_at < $5))`
+
+// pruneAbsentObjectsByWatermarkSQL is the prune for a complete generation
+// that has no fencing token at all: it loaded no facts and committed
+// without a claim fence. Bounding it by token 0 would keep every fenced
+// prior row, so it is bounded by observed_at alone. The caller runs it only
+// when, under the cluster lock, the generation is the scope's recorded
+// active generation.
+const pruneAbsentObjectsByWatermarkSQL = `
+DELETE FROM kubernetes_live_objects_current
+WHERE scope_id = $1
+  AND cluster_id = $2
+  AND NOT (object_id = ANY($3::text[]))
+  AND observed_at < $4`
