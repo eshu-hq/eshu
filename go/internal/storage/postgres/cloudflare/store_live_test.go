@@ -119,27 +119,27 @@ func TestCloudflareStoreLiveOriginCandidatesMigrationsAndTruncation(t *testing.T
 	ctx, db := openCloudflareProofDB(t)
 	now := time.Now().UTC().Truncate(time.Microsecond)
 
-	// Verify migrations 461-464 schema invariants are live on PG18.
+	// Verify migrations 462-465 schema invariants are live on PG18.
 	var cfDNSConstraintCount int
 	if err := db.QueryRowContext(ctx, `
 SELECT count(*) FROM pg_constraint
 WHERE conrelid = 'dns_records_current'::regclass
   AND contype = 'c'
   AND pg_get_constraintdef(oid) LIKE '%cloudflare%'`).Scan(&cfDNSConstraintCount); err != nil {
-		t.Fatalf("check migration 461 constraint: %v", err)
+		t.Fatalf("check migration 462 constraint: %v", err)
 	}
 	if cfDNSConstraintCount == 0 {
-		t.Fatal("migration 461 constraint admitting cloudflare provider missing on dns_records_current")
+		t.Fatal("migration 462 constraint admitting cloudflare provider missing on dns_records_current")
 	}
 
 	var v4IdxExists, v3IdxExists int
 	if err := db.QueryRowContext(ctx, `
 SELECT count(*) FROM pg_indexes WHERE tablename = 'fact_work_items' AND indexname = 'fact_work_items_cross_scope_source_v4_idx'`).Scan(&v4IdxExists); err != nil {
-		t.Fatalf("check migration 462 index: %v", err)
+		t.Fatalf("check migration 463 index: %v", err)
 	}
 	if err := db.QueryRowContext(ctx, `
 SELECT count(*) FROM pg_indexes WHERE tablename = 'fact_work_items' AND indexname = 'fact_work_items_cross_scope_source_v3_idx'`).Scan(&v3IdxExists); err != nil {
-		t.Fatalf("check migration 463 dropped index: %v", err)
+		t.Fatalf("check migration 464 dropped index: %v", err)
 	}
 	if v4IdxExists != 1 || v3IdxExists != 0 {
 		t.Fatalf("cross_scope_source index state v4=%d v3=%d, want 1/0", v4IdxExists, v3IdxExists)
@@ -152,10 +152,10 @@ WHERE conrelid = 'cross_scope_completion_events'::regclass
   AND conname = 'cross_scope_completion_events_producer_domain_check'
   AND contype = 'c'
   AND pg_get_constraintdef(oid) LIKE '%cloudflare_resource_materialization%'`).Scan(&cfProducerConstraintCount); err != nil {
-		t.Fatalf("check migration 464 producer constraint: %v", err)
+		t.Fatalf("check migration 465 producer constraint: %v", err)
 	}
 	if cfProducerConstraintCount == 0 {
-		t.Fatal("migration 464 producer constraint missing cloudflare_resource_materialization")
+		t.Fatal("migration 465 producer constraint missing cloudflare_resource_materialization")
 	}
 	var cfTriggerCount int
 	if err := db.QueryRowContext(ctx, `
@@ -164,10 +164,10 @@ WHERE tgrelid = 'fact_work_items'::regclass
   AND tgname = 'fact_work_items_cross_scope_completion'
   AND NOT tgisinternal
   AND pg_get_triggerdef(oid) LIKE '%cloudflare_resource_materialization%'`).Scan(&cfTriggerCount); err != nil {
-		t.Fatalf("check migration 464 trigger: %v", err)
+		t.Fatalf("check migration 465 trigger: %v", err)
 	}
 	if cfTriggerCount == 0 {
-		t.Fatal("migration 464 trigger missing cloudflare_resource_materialization")
+		t.Fatal("migration 465 trigger missing cloudflare_resource_materialization")
 	}
 
 	const (
@@ -331,26 +331,26 @@ WHERE tgrelid = 'fact_work_items'::regclass
 		}
 	})
 
-	t.Run("migration_461_populated_first_and_repeated_apply", func(t *testing.T) {
-		var mig461SQL string
+	t.Run("migration_462_populated_first_and_repeated_apply", func(t *testing.T) {
+		var mig462SQL string
 		for _, def := range migrations.BootstrapDefinitions() {
 			if def.Name == "dns_records_current_cloudflare_provider" {
-				mig461SQL = def.SQL
+				mig462SQL = def.SQL
 				break
 			}
 		}
-		if mig461SQL == "" {
+		if mig462SQL == "" {
 			t.Fatal("missing dns_records_current_cloudflare_provider definition in BootstrapDefinitions()")
 		}
 
-		const migScope = "cloudflare:mig461-pop:global"
-		seedCFScopeGenLive(ctx, t, db, migScope, "cloud_account", "cloudflare", "mig461-pop", "gen-mig-1", "active", "gen-mig-1", now)
+		const migScope = "cloudflare:mig462-pop:global"
+		seedCFScopeGenLive(ctx, t, db, migScope, "cloud_account", "cloudflare", "mig462-pop", "gen-mig-1", "active", "gen-mig-1", now)
 		t.Cleanup(func() {
 			_, _ = db.ExecContext(context.Background(), `DELETE FROM ingestion_scopes WHERE scope_id = $1`, migScope)
 		})
 
 		// Revert dns_records_current.provider CHECK back to 448's three-provider constraint,
-		// populate 99 aws/gcp/azure rows, then verify first and repeated migration 461 execution.
+		// populate 99 aws/gcp/azure rows, then verify first and repeated migration 462 execution.
 		mustExecCFSQL(ctx, t, db, "seed populated aws/gcp/azure rows in dns_records_current", `
 INSERT INTO dns_records_current (record_uid, provider, scope_id, generation_id, account_id, hosted_zone_id, record_name, normalized_record_name, record_type)
 SELECT 'rec-pop-' || i,
@@ -364,20 +364,20 @@ SELECT 'rec-pop-' || i,
        'A'
 FROM generate_series(1, 99) AS i`, migScope)
 
-		mustExecCFSQL(ctx, t, db, "reset constraint to pre-461 3-provider CHECK", `
+		mustExecCFSQL(ctx, t, db, "reset constraint to pre-462 3-provider CHECK", `
 ALTER TABLE dns_records_current DROP CONSTRAINT IF EXISTS dns_records_current_provider_check;
 ALTER TABLE dns_records_current ADD CONSTRAINT dns_records_current_provider_check CHECK (provider IN ('aws', 'gcp', 'azure'));`)
 
 		_, preErr := db.ExecContext(ctx, `
 INSERT INTO dns_records_current (record_uid, provider, scope_id, generation_id)
-VALUES ('rec-cf-pre461', 'cloudflare', $1, 'gen-mig-1')`, migScope)
+VALUES ('rec-cf-pre462', 'cloudflare', $1, 'gen-mig-1')`, migScope)
 		var prePGErr *pgconn.PgError
 		if !errors.As(preErr, &prePGErr) || prePGErr.Code != "23514" {
-			t.Fatalf("pre-461 insert cloudflare err = %v, want SQLSTATE 23514 check_violation", preErr)
+			t.Fatalf("pre-462 insert cloudflare err = %v, want SQLSTATE 23514 check_violation", preErr)
 		}
 
-		// First application of migration 461 on populated dns_records_current.
-		mustExecCFSQL(ctx, t, db, "apply migration 461 first pass on populated table", mig461SQL)
+		// First application of migration 462 on populated dns_records_current.
+		mustExecCFSQL(ctx, t, db, "apply migration 462 first pass on populated table", mig462SQL)
 
 		var conValidated bool
 		var conDef string
@@ -389,12 +389,12 @@ WHERE conrelid = 'dns_records_current'::regclass
 			t.Fatalf("inspect migrated constraint: %v", err)
 		}
 		if !conValidated || !strings.Contains(conDef, "cloudflare") {
-			t.Fatalf("after migration 461 first pass: convalidated=%v def=%q, want validated constraint permitting cloudflare", conValidated, conDef)
+			t.Fatalf("after migration 462 first pass: convalidated=%v def=%q, want validated constraint permitting cloudflare", conValidated, conDef)
 		}
 
-		mustExecCFSQL(ctx, t, db, "insert cloudflare row after migration 461", `
+		mustExecCFSQL(ctx, t, db, "insert cloudflare row after migration 462", `
 INSERT INTO dns_records_current (record_uid, provider, scope_id, generation_id, account_id, hosted_zone_id, record_name, normalized_record_name, record_type)
-VALUES ('rec-cf-post461', 'cloudflare', $1, 'gen-mig-1', 'cf-mig', 'z-cf', 'edge.example.com', 'edge.example.com', 'A')`, migScope)
+VALUES ('rec-cf-post462', 'cloudflare', $1, 'gen-mig-1', 'cf-mig', 'z-cf', 'edge.example.com', 'edge.example.com', 'A')`, migScope)
 
 		_, invalidErr := db.ExecContext(ctx, `
 INSERT INTO dns_records_current (record_uid, provider, scope_id, generation_id)
@@ -404,8 +404,8 @@ VALUES ('rec-bad-provider', 'invalid-provider', $1, 'gen-mig-1')`, migScope)
 			t.Fatalf("invalid provider insert err = %v, want SQLSTATE 23514 check_violation", invalidErr)
 		}
 
-		// Repeated application of migration 461 on the populated table must be idempotent.
-		mustExecCFSQL(ctx, t, db, "apply migration 461 repeated pass on populated table", mig461SQL)
+		// Repeated application of migration 462 on the populated table must be idempotent.
+		mustExecCFSQL(ctx, t, db, "apply migration 462 repeated pass on populated table", mig462SQL)
 		var rowCount int
 		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM dns_records_current WHERE scope_id = $1`, migScope).Scan(&rowCount); err != nil {
 			t.Fatalf("count populated dns_records_current rows: %v", err)
@@ -420,9 +420,9 @@ WHERE conrelid = 'dns_records_current'::regclass
 		if rowCount != 100 || !conValidated || !strings.Contains(conDef, "cloudflare") {
 			t.Fatalf("after repeated apply: rows=%d convalidated=%v def=%q, want rows=100 validated=true", rowCount, conValidated, conDef)
 		}
-		t.Logf("migration 461 populated PG18 check: first+repeated apply passed, populated_rows=%d, convalidated=%v, def=%s", rowCount, conValidated, conDef)
+		t.Logf("migration 462 populated PG18 check: first+repeated apply passed, populated_rows=%d, convalidated=%v, def=%s", rowCount, conValidated, conDef)
 
-		mustExecCFSQL(ctx, t, db, "cleanup migration 461 test scope", `DELETE FROM ingestion_scopes WHERE scope_id = $1`, migScope)
+		mustExecCFSQL(ctx, t, db, "cleanup migration 462 test scope", `DELETE FROM ingestion_scopes WHERE scope_id = $1`, migScope)
 	})
 
 	t.Run("scaled_2k_explain_and_cache_latency", func(t *testing.T) {

@@ -136,9 +136,9 @@ func TestCrossScopeCompletionSchemaCoversCatalogDomainsExactly(t *testing.T) {
 		return strings.Join(values, ", ")
 	}
 	// #7002 restored 093 to its originally shipped two-domain CHECK/trigger;
-	// 112, 120, and 464 are the guarded upgrade deltas that converge both fresh
+	// 112, 120, and 465 are the guarded upgrade deltas that converge both fresh
 	// and existing installs onto the current producer catalog (see
-	// migrations/README.md). 464 is the most recent delta, so it is now the
+	// migrations/README.md). 465 is the most recent delta, so it is now the
 	// migration whose literal CHECK/trigger text must match
 	// crossscope.CompletionEdges() exactly. A future producer addition
 	// lands in a new guarded migration and moves this assertion to that file.
