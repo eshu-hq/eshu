@@ -223,7 +223,8 @@ func (h IAMCanPerformMaterializationHandler) Handle(
 		Skip: true, Reason: reducercontract.RetractReasonAlreadyCommitted,
 	}}
 	if decision.Commit {
-		recommit := crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID)
+		recommit := crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID) ||
+			intent.RequeueReason == string(telemetry.RequeueReasonCompletionWake)
 		if commit, err = h.commitEdges(ctx, intent, result.Edges, recommit); err != nil {
 			return reducercontract.Result{}, err
 		}

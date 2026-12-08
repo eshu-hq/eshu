@@ -205,8 +205,10 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 			lockGate,
 			rawIndirectExposure.WriteIndirectExposureEdges,
 			rawIndirectExposure.RetractIndirectExposureEdges,
+			rawIndirectExposure.RetractScopeIndirectExposureEdges,
 			rawIndirectExposure.WriteIndirectExposureNodes,
 			rawIndirectExposure.RetractIndirectExposureNodes,
+			rawIndirectExposure.RetractScopeIndirectExposureNodes,
 		),
 		iamBroadGrant: iambroad.NewWildcardScopeWriter(exec, batchSize),
 	}

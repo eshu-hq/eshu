@@ -44,9 +44,10 @@ handlers, all three row extractors (`ExtractEC2InternetExposureRows`,
 `ExtractIndirectExposureFromMixed` / `ExtractIndirectExposureWithCrossScope`)
 and Phase 2 `CommitIndirectExposure`, tallies and skip vocabularies, the
 conservative-exposure contract (unknown-not-false, no raw IP / policy / ACL /
-object persistence, retract-before-write for standalone EC2/S3 handlers and
-generation-scoped write-then-retract for Phase 2 `CommitIndirectExposure`, never
-create a node), and both `...NodesNotReadyFailureClass` storage literals.
+object persistence, retract-before-write for standalone EC2/S3 handlers, generation-scoped
+write-then-retract for cross-generation Phase 2 `CommitIndirectExposure`, and
+scope-wide retract-before-write for same-generation refresh (`sameGenRefresh`) in
+Phase 2 `CommitIndirectExposure`, never create a node), and both `...NodesNotReadyFailureClass` storage literals.
 
 It does **not** own the `aws_resource` / `ec2_instance_posture` /
 `s3_bucket_posture` / `aws_relationship` / `aws_security_group_rule`
@@ -118,7 +119,7 @@ logged. Phase 2 indirect exposure runs inside
 `family="indirect_exposure"`) and logs `"indirect exposure phase 2 completed"`
 with `edge_count`, `node_count`, `bypass_risk_count`, `unresolved_target_count`,
 `skipped_unhealthy_target_count`, `global_exposure_truncated`,
-`cloudflare_waf_truncated`, and `skip_retract`, alongside structured WARN logs
+`cloudflare_waf_truncated`, `same_gen_refresh`, and `skip_retract`, alongside structured WARN logs
 on truncated cross-scope reads or missing cross-scope loaders when relevant
 resources exist, and span attributes `indirect_exposure.global_targets_truncated`
 and `indirect_exposure.cloudflare_waf_truncated`. Malformed facts are

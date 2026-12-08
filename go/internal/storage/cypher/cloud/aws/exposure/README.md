@@ -9,7 +9,8 @@ Projects indirect public exposure paths (`EXPOSED_VIA` edges and disjoint
 - `IndirectExposureWriter` (`NewIndirectExposureWriter`) — batched Cypher writer for `EXPOSED_VIA` edges and
   disjoint `indirect_exposure_*` `CloudResource` node properties.
 - `IndirectExposureEdgeUpsertCypher`, `RetractIndirectExposureEdgesCypher`,
-  `IndirectExposureNodeUpsertCypher`, `RetractIndirectExposureNodesCypher` —
+  `RetractScopeIndirectExposureEdgesCypher`, `IndirectExposureNodeUpsertCypher`,
+  `RetractIndirectExposureNodesCypher`, `RetractScopeIndirectExposureNodesCypher` —
   production Cypher templates referenced by the `#6228` retract registry.
 
 ## Consumers
@@ -22,5 +23,5 @@ Projects indirect public exposure paths (`EXPOSED_VIA` edges and disjoint
 
 - `WriteIndirectExposureNodes` filters rows through `sourcecypher.FilterRowsToExistingCloudResourceUIDs` and requires a non-nil `PostureExistenceReader` so absent `:CloudResource` nodes are never created.
 - Node properties remain strictly inside the `indirect_exposure_*` / `indirectly_exposed` namespace and never touch `ec2_internet_exposure_*`.
-- `RetractIndirectExposureEdges` and `RetractIndirectExposureNodes` filter `coalesce(..., '') <> $generation_id` and dispatch sequentially via `Executor.Execute` (`dispatchRetract`), never `ExecuteGroup`, so write-then-retract sweeps only prior generations.
+- `RetractIndirectExposureEdges` and `RetractIndirectExposureNodes` filter `coalesce(..., '') <> $generation_id` for cross-generation write-then-retract; `RetractScopeIndirectExposureEdges` and `RetractScopeIndirectExposureNodes` sweep the entire `(scope_id, evidence_source)` slice before same-generation refresh rewrites. Both dispatch sequentially via `Executor.Execute` (`dispatchRetract`), never `ExecuteGroup`.
 - `IndirectExposureEdgeUpsertCypher` keeps `EXPOSED_VIA` `MERGE` keyed solely on endpoint nodes (`MATCH (backend)... MATCH (entry)... MERGE (backend)-[rel:EXPOSED_VIA]->(entry)`).

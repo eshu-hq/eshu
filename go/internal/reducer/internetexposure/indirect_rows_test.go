@@ -941,12 +941,14 @@ func TestExtractIndirectExposureCloudflareWAFTruncatedEmitsUnknown(t *testing.T)
 }
 
 type recordingOrderIndirectWriter struct {
-	events       []string
-	writeEdgeGen string
-	writeNodeGen string
-	retractEdgeG string
-	retractNodeG string
-	writeEdgeErr error
+	events            []string
+	writeEdgeGen      string
+	writeNodeGen      string
+	retractEdgeG      string
+	retractScopeEdgeG string
+	retractNodeG      string
+	retractScopeNodeG string
+	writeEdgeErr      error
 }
 
 func (w *recordingOrderIndirectWriter) WriteIndirectExposureEdges(_ context.Context, _ []map[string]any, _, genID, _ string) error {
@@ -958,6 +960,12 @@ func (w *recordingOrderIndirectWriter) WriteIndirectExposureEdges(_ context.Cont
 func (w *recordingOrderIndirectWriter) RetractIndirectExposureEdges(_ context.Context, _ []string, genID, _ string) error {
 	w.events = append(w.events, "retract_edges")
 	w.retractEdgeG = genID
+	return nil
+}
+
+func (w *recordingOrderIndirectWriter) RetractScopeIndirectExposureEdges(_ context.Context, _ []string, genID, _ string) error {
+	w.events = append(w.events, "retract_scope_edges")
+	w.retractScopeEdgeG = genID
 	return nil
 }
 
@@ -973,6 +981,12 @@ func (w *recordingOrderIndirectWriter) RetractIndirectExposureNodes(_ context.Co
 	return nil
 }
 
+func (w *recordingOrderIndirectWriter) RetractScopeIndirectExposureNodes(_ context.Context, _ []string, genID, _ string) error {
+	w.events = append(w.events, "retract_scope_nodes")
+	w.retractScopeNodeG = genID
+	return nil
+}
+
 func TestCommitIndirectExposureWriteThenRetractOrderAndEmptySweep(t *testing.T) {
 	t.Parallel()
 
@@ -982,7 +996,7 @@ func TestCommitIndirectExposureWriteThenRetractOrderAndEmptySweep(t *testing.T) 
 	}
 
 	w := &recordingOrderIndirectWriter{}
-	if err := CommitIndirectExposure(context.Background(), w, "scope-1", "gen-2", false, sampleRes); err != nil {
+	if err := CommitIndirectExposure(context.Background(), w, "scope-1", "gen-2", false, false, sampleRes); err != nil {
 		t.Fatalf("CommitIndirectExposure() error = %v", err)
 	}
 	wantOrder := []string{"write_edges", "write_nodes", "retract_edges", "retract_nodes"}
@@ -995,7 +1009,7 @@ func TestCommitIndirectExposureWriteThenRetractOrderAndEmptySweep(t *testing.T) 
 
 	// Write failure must abort BEFORE retracting prior-generation rows.
 	wErr := &recordingOrderIndirectWriter{writeEdgeErr: errors.New("edge write failed")}
-	if err := CommitIndirectExposure(context.Background(), wErr, "scope-1", "gen-2", false, sampleRes); err == nil {
+	if err := CommitIndirectExposure(context.Background(), wErr, "scope-1", "gen-2", false, false, sampleRes); err == nil {
 		t.Fatal("expected error when WriteIndirectExposureEdges fails")
 	}
 	if !slices.Equal(wErr.events, []string{"write_edges"}) {
@@ -1004,11 +1018,41 @@ func TestCommitIndirectExposureWriteThenRetractOrderAndEmptySweep(t *testing.T) 
 
 	// Empty generation still retracts stale prior-generation rows.
 	wEmpty := &recordingOrderIndirectWriter{}
-	if err := CommitIndirectExposure(context.Background(), wEmpty, "scope-1", "gen-3", false, IndirectExposureResult{}); err != nil {
+	if err := CommitIndirectExposure(context.Background(), wEmpty, "scope-1", "gen-3", false, false, IndirectExposureResult{}); err != nil {
 		t.Fatalf("CommitIndirectExposure(empty) error = %v", err)
 	}
 	if !slices.Equal(wEmpty.events, []string{"retract_edges", "retract_nodes"}) {
 		t.Fatalf("empty gen events = %v, want [retract_edges retract_nodes]", wEmpty.events)
+	}
+}
+
+func TestCommitIndirectExposureSameGenRefreshRetractsScopeBeforeWrite(t *testing.T) {
+	t.Parallel()
+
+	sampleRes := IndirectExposureResult{
+		EdgeRows: []map[string]any{{"backend_uid": "b1", "entry_point_uid": "e1"}},
+		NodeRows: []map[string]any{{"uid": "b1"}},
+	}
+
+	w := &recordingOrderIndirectWriter{}
+	if err := CommitIndirectExposure(context.Background(), w, "scope-1", "gen-1", false, true, sampleRes); err != nil {
+		t.Fatalf("CommitIndirectExposure(sameGenRefresh=true) error = %v", err)
+	}
+	wantOrder := []string{"retract_scope_edges", "retract_scope_nodes", "write_edges", "write_nodes"}
+	if !slices.Equal(w.events, wantOrder) {
+		t.Fatalf("sameGenRefresh order = %v, want %v", w.events, wantOrder)
+	}
+	if w.retractScopeEdgeG != "gen-1" || w.retractScopeNodeG != "gen-1" {
+		t.Fatalf("retract scope generation IDs = (%q, %q), want (gen-1, gen-1)", w.retractScopeEdgeG, w.retractScopeNodeG)
+	}
+
+	// Same-generation shrink to zero still runs scope-wide retract cleanly.
+	wEmpty := &recordingOrderIndirectWriter{}
+	if err := CommitIndirectExposure(context.Background(), wEmpty, "scope-1", "gen-1", false, true, IndirectExposureResult{}); err != nil {
+		t.Fatalf("CommitIndirectExposure(sameGenRefresh=true, empty) error = %v", err)
+	}
+	if !slices.Equal(wEmpty.events, []string{"retract_scope_edges", "retract_scope_nodes"}) {
+		t.Fatalf("sameGenRefresh empty events = %v, want [retract_scope_edges retract_scope_nodes]", wEmpty.events)
 	}
 }
 

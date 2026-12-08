@@ -503,15 +503,21 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 		IdentityProperties: []string{"evidence_uid"},
 	},
 	"indirect_exposure": {
-		EdgeTypes:      map[string]string{"EXPOSED_VIA": "indirect public exposure edge (IndirectExposureEdgeUpsertCypher)"},
-		RetractKind:    retractKindRelAlternation,
-		RetractCypher:  exposure.RetractIndirectExposureEdgesCypher,
+		EdgeTypes:     map[string]string{"EXPOSED_VIA": "indirect public exposure edge (IndirectExposureEdgeUpsertCypher)"},
+		RetractKind:   retractKindRelAlternation,
+		RetractCypher: exposure.RetractIndirectExposureEdgesCypher,
+		RetractVariants: []string{
+			exposure.RetractScopeIndirectExposureEdgesCypher,
+		},
 		IdentityCypher: exposure.IndirectExposureEdgeUpsertCypher,
 	},
 	"iam_broad_grant": {
-		EdgeTypes:      map[string]string{"CAN_PERFORM_BROAD": "broad/wildcard IAM grant edge (WildcardScopeUpsertCypher)"},
-		RetractKind:    retractKindEvidenceNodeDetach,
-		RetractCypher:  iambroad.RetractIAMBroadGrantsCypher,
+		EdgeTypes:     map[string]string{"CAN_PERFORM_BROAD": "broad/wildcard IAM grant edge (WildcardScopeUpsertCypher)"},
+		RetractKind:   retractKindEvidenceNodeDetach,
+		RetractCypher: iambroad.RetractIAMBroadGrantsCypher,
+		RetractVariants: []string{
+			iambroad.RetractScopeIAMBroadGrantsCypher,
+		},
 		IdentityCypher: iambroad.WildcardScopeUpsertCypher,
 	},
 }

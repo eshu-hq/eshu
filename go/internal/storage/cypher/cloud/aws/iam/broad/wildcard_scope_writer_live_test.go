@@ -269,3 +269,120 @@ RETURN count(rel) AS edges, s.scope_id AS scope_id`,
 		t.Fatalf("sibling scopeB broad grant did not survive retract intact: %+v", keptCheck)
 	}
 }
+
+// TestWildcardScopeWriterLiveSharedNodePartialRevocation proves that when two
+// principals in one scope share the same :IAMWildcardScope node UID in gen-1
+// and only principal B's broad grant is revoked in gen-2, RetractIAMBroadGrants
+// deletes principal B's stale gen-1 CAN_PERFORM_BROAD edge while preserving
+// principal A's gen-2 edge and the shared :IAMWildcardScope node.
+func TestWildcardScopeWriterLiveSharedNodePartialRevocation(t *testing.T) {
+	ctx := context.Background()
+	runner := openBroadBoltRunner(t)
+	if err := graph.EnsureSchema(ctx, runner, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatalf("graph.EnsureSchema: %v", err)
+	}
+
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	scopeID := "aws:12305002:global:iam:" + suffix
+	principalA := "aws:12305002:global:aws_iam_role:shared-role-a-" + suffix
+	principalB := "aws:12305002:global:aws_iam_role:shared-role-b-" + suffix
+	sharedScopeUID := "broad-shared-s3-" + suffix
+
+	cleanup := func() {
+		_ = runner.runCypher(context.Background(), `
+MATCH (n:IAMWildcardScope) WHERE n.uid = $uid DETACH DELETE n`,
+			map[string]any{"uid": sharedScopeUID})
+		_ = runner.runCypher(context.Background(), `
+MATCH (c:CloudResource) WHERE c.uid IN $uids DETACH DELETE c`,
+			map[string]any{"uids": []string{principalA, principalB}})
+	}
+	t.Cleanup(cleanup)
+	cleanup()
+
+	if err := runner.runCypher(ctx, `
+UNWIND $uids AS uid
+MERGE (c:CloudResource {uid: uid})
+SET c.id = uid, c.provider = 'aws'`,
+		map[string]any{"uids": []string{principalA, principalB}},
+	); err != nil {
+		t.Fatalf("seed principal CloudResource nodes: %v", err)
+	}
+
+	writer := NewWildcardScopeWriter(runner, 10)
+	makeRow := func(principal, factID string) map[string]any {
+		return map[string]any{
+			"uid":              sharedScopeUID,
+			"id":               sharedScopeUID,
+			"account_id":       "12305002",
+			"scope_kind":       "service_wildcard",
+			"service":          "s3",
+			"resource_pattern": "*",
+			"principal_uid":    principal,
+			"actions":          []string{"s3:*"},
+			"action_count":     int64(1),
+			"wildcard_tier":    "service_full",
+			"conditioned":      false,
+			"condition_keys":   []string{},
+			"grant_sources":    []string{"inline"},
+			"evaluation_scope": "identity_policy",
+			"confidence_tier":  "broad_grant",
+			"resolution_mode":  "wildcard_pattern",
+			"source_fact_ids":  []string{factID},
+		}
+	}
+
+	// Gen-1: both principalA and principalB attach CAN_PERFORM_BROAD to the SAME IAMWildcardScope node.
+	if err := writer.WriteIAMBroadGrants(ctx, []map[string]any{
+		makeRow(principalA, "fact-a-1"),
+		makeRow(principalB, "fact-b-1"),
+	}, scopeID, "gen-1", IAMBroadGrantEvidenceSource); err != nil {
+		t.Fatalf("WriteIAMBroadGrants(gen-1) error = %v", err)
+	}
+
+	// Gen-2: principalB's grant is revoked while principalA keeps its grant on the shared node.
+	if err := writer.WriteIAMBroadGrants(ctx, []map[string]any{
+		makeRow(principalA, "fact-a-2"),
+	}, scopeID, "gen-2", IAMBroadGrantEvidenceSource); err != nil {
+		t.Fatalf("WriteIAMBroadGrants(gen-2) error = %v", err)
+	}
+	if err := writer.RetractIAMBroadGrants(ctx, []string{scopeID}, "gen-2", IAMBroadGrantEvidenceSource); err != nil {
+		t.Fatalf("RetractIAMBroadGrants(gen-2) error = %v", err)
+	}
+
+	revokedCheck, err := runner.Query(ctx, `
+MATCH (p:CloudResource {uid: $p})-[rel:CAN_PERFORM_BROAD]->(n:IAMWildcardScope {uid: $s})
+RETURN count(rel) AS edges`,
+		map[string]any{"p": principalB, "s": sharedScopeUID})
+	if err != nil {
+		t.Fatalf("query revoked principalB edge: %v", err)
+	}
+	if len(revokedCheck) != 1 || revokedCheck[0]["edges"].(int64) != 0 {
+		t.Fatalf("revoked principalB gen-1 CAN_PERFORM_BROAD edge leaked across shared node: %+v", revokedCheck)
+	}
+
+	keptCheck, err := runner.Query(ctx, `
+MATCH (p:CloudResource {uid: $p})-[rel:CAN_PERFORM_BROAD]->(n:IAMWildcardScope {uid: $s})
+RETURN count(rel) AS edges, n.generation_id AS node_gen, rel.generation_id AS rel_gen`,
+		map[string]any{"p": principalA, "s": sharedScopeUID})
+	if err != nil {
+		t.Fatalf("query surviving principalA edge: %v", err)
+	}
+	if len(keptCheck) != 1 || keptCheck[0]["edges"].(int64) != 1 || keptCheck[0]["node_gen"] != "gen-2" || keptCheck[0]["rel_gen"] != "gen-2" {
+		t.Fatalf("surviving principalA gen-2 edge + shared node corrupted: %+v", keptCheck)
+	}
+
+	// Same-generation recommit shrink in gen-2: scope-wide retract BEFORE write removes principalA's gen-2 grant when shrunk to empty.
+	if err := writer.RetractScopeIAMBroadGrants(ctx, []string{scopeID}, "gen-2", IAMBroadGrantEvidenceSource); err != nil {
+		t.Fatalf("RetractScopeIAMBroadGrants(gen-2) error = %v", err)
+	}
+	afterScopeSweep, err := runner.Query(ctx, `
+MATCH (p:CloudResource {uid: $p})-[rel:CAN_PERFORM_BROAD]->(n:IAMWildcardScope {uid: $s})
+RETURN count(rel) AS edges`,
+		map[string]any{"p": principalA, "s": sharedScopeUID})
+	if err != nil {
+		t.Fatalf("query after RetractScopeIAMBroadGrants(gen-2): %v", err)
+	}
+	if len(afterScopeSweep) != 1 || afterScopeSweep[0]["edges"].(int64) != 0 {
+		t.Fatalf("same-gen RetractScopeIAMBroadGrants left stale gen-2 edge: %+v", afterScopeSweep)
+	}
+}

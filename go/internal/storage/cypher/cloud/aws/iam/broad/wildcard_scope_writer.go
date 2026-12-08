@@ -45,11 +45,33 @@ SET rel.actions = row.actions,
     rel.generation_id = row.generation_id,
     rel.evidence_source = row.evidence_source`
 
+// RetractIAMBroadGrantEdgesCypher removes prior-generation scoped CAN_PERFORM_BROAD edges
+// even when another principal in the current generation keeps the shared :IAMWildcardScope node alive.
+const RetractIAMBroadGrantEdgesCypher = `MATCH (:CloudResource)-[rel:CAN_PERFORM_BROAD]->(:IAMWildcardScope)
+WHERE rel.scope_id IN $scope_ids
+  AND rel.evidence_source = $evidence_source
+  AND coalesce(rel.generation_id, '') <> $generation_id
+DELETE rel`
+
 // RetractIAMBroadGrantsCypher removes prior-generation scoped IAMWildcardScope nodes and cascades CAN_PERFORM_BROAD edges.
 const RetractIAMBroadGrantsCypher = `MATCH (n:IAMWildcardScope)
 WHERE n.scope_id IN $scope_ids
   AND n.evidence_source = $evidence_source
   AND coalesce(n.generation_id, '') <> $generation_id
+DETACH DELETE n`
+
+// RetractScopeIAMBroadGrantEdgesCypher removes all scoped CAN_PERFORM_BROAD edges regardless of generation_id
+// before rewriting a same-generation recommit or completion wake.
+const RetractScopeIAMBroadGrantEdgesCypher = `MATCH (:CloudResource)-[rel:CAN_PERFORM_BROAD]->(:IAMWildcardScope)
+WHERE rel.scope_id IN $scope_ids
+  AND rel.evidence_source = $evidence_source
+DELETE rel`
+
+// RetractScopeIAMBroadGrantsCypher removes all scoped IAMWildcardScope nodes regardless of generation_id
+// before rewriting a same-generation recommit or completion wake.
+const RetractScopeIAMBroadGrantsCypher = `MATCH (n:IAMWildcardScope)
+WHERE n.scope_id IN $scope_ids
+  AND n.evidence_source = $evidence_source
 DETACH DELETE n`
 
 // WildcardScopeWriter persists and retracts IAMWildcardScope nodes and CAN_PERFORM_BROAD edges.
@@ -104,7 +126,9 @@ func (w *WildcardScopeWriter) WriteIAMBroadGrants(
 	return w.dispatch(ctx, stmts)
 }
 
-// RetractIAMBroadGrants removes scoped IAMWildcardScope nodes sequentially via DETACH DELETE.
+// RetractIAMBroadGrants removes prior-generation CAN_PERFORM_BROAD edges and
+// IAMWildcardScope nodes sequentially via Execute so revoked edges on shared
+// IAMWildcardScope nodes are deleted even when another principal retains the node.
 func (w *WildcardScopeWriter) RetractIAMBroadGrants(
 	ctx context.Context,
 	scopeIDs []string,
@@ -117,7 +141,23 @@ func (w *WildcardScopeWriter) RetractIAMBroadGrants(
 	if w.executor == nil {
 		return fmt.Errorf("iam broad grant writer executor is required")
 	}
-	stmt := sourcecypher.Statement{
+	edgeStmt := sourcecypher.Statement{
+		Operation: sourcecypher.OperationCanonicalRetract,
+		Cypher:    RetractIAMBroadGrantEdgesCypher,
+		Parameters: map[string]any{
+			"scope_ids":                                  scopeIDs,
+			"generation_id":                              generationID,
+			"evidence_source":                            evidenceSource,
+			sourcecypher.StatementMetadataPhaseKey:       canonicalPhaseIAMBroadGrantEdge,
+			sourcecypher.StatementMetadataEntityLabelKey: "CAN_PERFORM_BROAD",
+			sourcecypher.StatementMetadataSummaryKey: fmt.Sprintf(
+				"edge=CAN_PERFORM_BROAD retract scopes=%d generation=%s",
+				len(scopeIDs),
+				generationID,
+			),
+		},
+	}
+	nodeStmt := sourcecypher.Statement{
 		Operation: sourcecypher.OperationCanonicalRetract,
 		Cypher:    RetractIAMBroadGrantsCypher,
 		Parameters: map[string]any{
@@ -134,7 +174,56 @@ func (w *WildcardScopeWriter) RetractIAMBroadGrants(
 			),
 		},
 	}
-	return w.dispatchRetract(ctx, []sourcecypher.Statement{stmt})
+	return w.dispatchRetract(ctx, []sourcecypher.Statement{edgeStmt, nodeStmt})
+}
+
+// RetractScopeIAMBroadGrants removes all scoped CAN_PERFORM_BROAD edges and
+// IAMWildcardScope nodes sequentially regardless of generation_id before a
+// same-generation refresh rewrite.
+func (w *WildcardScopeWriter) RetractScopeIAMBroadGrants(
+	ctx context.Context,
+	scopeIDs []string,
+	generationID string,
+	evidenceSource string,
+) error {
+	if len(scopeIDs) == 0 {
+		return nil
+	}
+	if w.executor == nil {
+		return fmt.Errorf("iam broad grant writer executor is required")
+	}
+	edgeStmt := sourcecypher.Statement{
+		Operation: sourcecypher.OperationCanonicalRetract,
+		Cypher:    RetractScopeIAMBroadGrantEdgesCypher,
+		Parameters: map[string]any{
+			"scope_ids":                                  scopeIDs,
+			"evidence_source":                            evidenceSource,
+			sourcecypher.StatementMetadataPhaseKey:       canonicalPhaseIAMBroadGrantEdge,
+			sourcecypher.StatementMetadataEntityLabelKey: "CAN_PERFORM_BROAD",
+			sourcecypher.StatementMetadataSummaryKey: fmt.Sprintf(
+				"edge=CAN_PERFORM_BROAD retract_scope scopes=%d generation=%s",
+				len(scopeIDs),
+				generationID,
+			),
+		},
+	}
+	nodeStmt := sourcecypher.Statement{
+		Operation: sourcecypher.OperationCanonicalRetract,
+		Cypher:    RetractScopeIAMBroadGrantsCypher,
+		Parameters: map[string]any{
+			"scope_ids":                                  scopeIDs,
+			"evidence_source":                            evidenceSource,
+			sourcecypher.StatementMetadataPhaseKey:       canonicalPhaseIAMBroadGrantEdge,
+			sourcecypher.StatementMetadataEntityLabelKey: iamWildcardScopeNodeLabel,
+			sourcecypher.StatementMetadataSummaryKey: fmt.Sprintf(
+				"node=%s retract_scope detach_delete scopes=%d generation=%s",
+				iamWildcardScopeNodeLabel,
+				len(scopeIDs),
+				generationID,
+			),
+		},
+	}
+	return w.dispatchRetract(ctx, []sourcecypher.Statement{edgeStmt, nodeStmt})
 }
 
 func (w *WildcardScopeWriter) dispatch(ctx context.Context, stmts []sourcecypher.Statement) error {

@@ -61,8 +61,10 @@ const (
 type IndirectExposureWriter interface {
 	WriteIndirectExposureEdges(ctx context.Context, rows []map[string]any, scopeID, generationID, evidenceSource string) error
 	RetractIndirectExposureEdges(ctx context.Context, scopeIDs []string, generationID, evidenceSource string) error
+	RetractScopeIndirectExposureEdges(ctx context.Context, scopeIDs []string, generationID, evidenceSource string) error
 	WriteIndirectExposureNodes(ctx context.Context, rows []map[string]any, scopeID, generationID, evidenceSource string) error
 	RetractIndirectExposureNodes(ctx context.Context, scopeIDs []string, generationID, evidenceSource string) error
+	RetractScopeIndirectExposureNodes(ctx context.Context, scopeIDs []string, generationID, evidenceSource string) error
 }
 
 // IndirectExposureInput supplies same-scope and sibling-scope facts needed to
@@ -341,20 +343,34 @@ func hasCloudFrontDistribution(resourceEnvelopes, siblingResources []facts.Envel
 	return false
 }
 
-// CommitIndirectExposure writes newly derived EXPOSED_VIA edges and disjoint
-// indirect_exposure_* CloudResource node properties under reducer/indirect-exposure,
-// then retracts stale prior-generation indirect exposure state (when skipRetract
-// is false).
+// CommitIndirectExposure persists derived EXPOSED_VIA edges and disjoint
+// indirect_exposure_* CloudResource node properties under reducer/indirect-exposure.
+//
+// For cross-generation commits (sameGenRefresh=false), it writes current rows
+// before running generation-scoped retraction (generation_id <> $generation_id)
+// when skipRetract is false so prior-generation visibility stays gap-free.
+// For same-generation refreshes (sameGenRefresh=true), it runs scope-wide
+// retraction BEFORE writing when skipRetract is false so shrunk same-generation
+// edges and properties are cleared cleanly before rewriting.
 func CommitIndirectExposure(
 	ctx context.Context,
 	writer IndirectExposureWriter,
 	scopeID string,
 	generationID string,
 	skipRetract bool,
+	sameGenRefresh bool,
 	result IndirectExposureResult,
 ) error {
 	if writer == nil {
 		return nil
+	}
+	if sameGenRefresh && !skipRetract {
+		if err := writer.RetractScopeIndirectExposureEdges(ctx, []string{scopeID}, generationID, IndirectExposureEvidenceSource); err != nil {
+			return fmt.Errorf("retract scope indirect exposure edges before refresh: %w", err)
+		}
+		if err := writer.RetractScopeIndirectExposureNodes(ctx, []string{scopeID}, generationID, IndirectExposureEvidenceSource); err != nil {
+			return fmt.Errorf("retract scope indirect exposure nodes before refresh: %w", err)
+		}
 	}
 	if len(result.EdgeRows) > 0 {
 		if err := writer.WriteIndirectExposureEdges(ctx, result.EdgeRows, scopeID, generationID, IndirectExposureEvidenceSource); err != nil {
@@ -366,7 +382,7 @@ func CommitIndirectExposure(
 			return fmt.Errorf("write indirect exposure nodes: %w", err)
 		}
 	}
-	if !skipRetract {
+	if !sameGenRefresh && !skipRetract {
 		if err := writer.RetractIndirectExposureEdges(ctx, []string{scopeID}, generationID, IndirectExposureEvidenceSource); err != nil {
 			return fmt.Errorf("retract indirect exposure edges: %w", err)
 		}
@@ -384,6 +400,7 @@ func CommitIndirectExposure(
 		slog.Int("unresolved_target_count", result.UnresolvedTargets),
 		slog.Int("skipped_unhealthy_target_count", result.SkippedUnhealthyTargets),
 		slog.Bool("skip_retract", skipRetract),
+		slog.Bool("same_gen_refresh", sameGenRefresh),
 		slog.Bool("global_exposure_truncated", result.GlobalExposureTruncated),
 		slog.Bool("cloudflare_waf_truncated", result.CloudflareWAFTruncated),
 	)

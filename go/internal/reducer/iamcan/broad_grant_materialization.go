@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -41,6 +42,7 @@ const (
 type IAMBroadGrantWriter interface {
 	WriteIAMBroadGrants(ctx context.Context, rows []map[string]any, scopeID, generationID, evidenceSource string) error
 	RetractIAMBroadGrants(ctx context.Context, scopeIDs []string, generationID, evidenceSource string) error
+	RetractScopeIAMBroadGrants(ctx context.Context, scopeIDs []string, generationID, evidenceSource string) error
 }
 
 func normalizeBroadStrings(values []string, lower bool) []string {
@@ -108,10 +110,16 @@ func commitIAMBroadGrants(
 	if err != nil {
 		return err
 	}
+	sameGenRefresh := recommit || intent.RequeueReason == string(telemetry.RequeueReasonCompletionWake)
 	retract := reducercontract.RetractDecision{Reason: reducercontract.RetractReasonRecommit}
-	if !recommit {
+	if !sameGenRefresh {
 		if retract, err = reducercontract.DecideFirstGenerationRetract(ctx, priorCheck, intent); err != nil {
 			return fmt.Errorf("iam broad grant retract decision: %w", err)
+		}
+	}
+	if sameGenRefresh {
+		if err := writer.RetractScopeIAMBroadGrants(ctx, []string{intent.ScopeID}, intent.GenerationID, IAMBroadGrantEvidenceSource); err != nil {
+			return fmt.Errorf("retract scope iam broad grants before refresh: %w", err)
 		}
 	}
 	if len(rows) > 0 {
@@ -119,7 +127,7 @@ func commitIAMBroadGrants(
 			return fmt.Errorf("write iam broad grants: %w", err)
 		}
 	}
-	if !retract.Skip {
+	if !sameGenRefresh && !retract.Skip {
 		if err := writer.RetractIAMBroadGrants(ctx, []string{intent.ScopeID}, intent.GenerationID, IAMBroadGrantEvidenceSource); err != nil {
 			return fmt.Errorf("retract iam broad grants: %w", err)
 		}
@@ -130,6 +138,7 @@ func commitIAMBroadGrants(
 		log.GenerationID(intent.GenerationID),
 		slog.Int("broad_grant_count", len(rows)),
 		slog.Bool("skip_retract", retract.Skip),
+		slog.Bool("same_gen_refresh", sameGenRefresh),
 	)
 	return nil
 }

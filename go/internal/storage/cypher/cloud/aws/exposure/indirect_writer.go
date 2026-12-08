@@ -45,6 +45,13 @@ WHERE rel.scope_id IN $scope_ids
   AND coalesce(rel.generation_id, '') <> $generation_id
 DELETE rel`
 
+// RetractScopeIndirectExposureEdgesCypher removes all scoped EXPOSED_VIA edges regardless of generation_id
+// before rewriting a same-generation recommit or completion wake.
+const RetractScopeIndirectExposureEdgesCypher = `MATCH (backend:CloudResource)-[rel:EXPOSED_VIA]->(entry:CloudResource)
+WHERE rel.scope_id IN $scope_ids
+  AND rel.evidence_source = $evidence_source
+DELETE rel`
+
 // IndirectExposureNodeUpsertCypher updates indirect_exposure_* properties on pre-existing CloudResource nodes.
 const IndirectExposureNodeUpsertCypher = `UNWIND $rows AS row
 MERGE (resource:CloudResource {uid: row.uid})
@@ -66,6 +73,24 @@ const RetractIndirectExposureNodesCypher = `MATCH (resource:CloudResource)
 WHERE resource.indirect_exposure_scope_id IN $scope_ids
   AND resource.indirect_exposure_evidence_source = $evidence_source
   AND coalesce(resource.indirect_exposure_generation_id, '') <> $generation_id
+REMOVE resource.indirectly_exposed,
+       resource.indirect_exposure_state,
+       resource.indirect_exposure_reason,
+       resource.indirect_exposure_entry_point_uid,
+       resource.indirect_exposure_hop_count,
+       resource.indirect_exposure_via_uids,
+       resource.indirect_exposure_waf_posture,
+       resource.indirect_exposure_origin_bypass_risk,
+       resource.indirect_exposure_scope_id,
+       resource.indirect_exposure_generation_id,
+       resource.indirect_exposure_evidence_source,
+       resource.indirect_exposure_source_fact_id`
+
+// RetractScopeIndirectExposureNodesCypher removes all scoped indirect_exposure_* properties regardless of generation_id
+// before rewriting a same-generation recommit or completion wake.
+const RetractScopeIndirectExposureNodesCypher = `MATCH (resource:CloudResource)
+WHERE resource.indirect_exposure_scope_id IN $scope_ids
+  AND resource.indirect_exposure_evidence_source = $evidence_source
 REMOVE resource.indirectly_exposed,
        resource.indirect_exposure_state,
        resource.indirect_exposure_reason,
@@ -153,6 +178,39 @@ func (w *IndirectExposureWriter) RetractIndirectExposureEdges(
 	return w.dispatchRetract(ctx, []sourcecypher.Statement{stmt})
 }
 
+// RetractScopeIndirectExposureEdges retracts all scoped EXPOSED_VIA edges sequentially
+// regardless of generation_id before a same-generation refresh rewrite.
+func (w *IndirectExposureWriter) RetractScopeIndirectExposureEdges(
+	ctx context.Context,
+	scopeIDs []string,
+	generationID string,
+	evidenceSource string,
+) error {
+	if len(scopeIDs) == 0 {
+		return nil
+	}
+	if w.executor == nil {
+		return fmt.Errorf("indirect exposure edge writer executor is required")
+	}
+	stmt := sourcecypher.Statement{
+		Operation: sourcecypher.OperationCanonicalRetract,
+		Cypher:    RetractScopeIndirectExposureEdgesCypher,
+		Parameters: map[string]any{
+			"scope_ids":                                  scopeIDs,
+			"evidence_source":                            evidenceSource,
+			sourcecypher.StatementMetadataPhaseKey:       canonicalPhaseIndirectExposureEdge,
+			sourcecypher.StatementMetadataEntityLabelKey: indirectExposureEdgeLabel,
+			sourcecypher.StatementMetadataSummaryKey: fmt.Sprintf(
+				"edge=%s retract_scope scopes=%d generation=%s",
+				indirectExposureEdgeLabel,
+				len(scopeIDs),
+				generationID,
+			),
+		},
+	}
+	return w.dispatchRetract(ctx, []sourcecypher.Statement{stmt})
+}
+
 // WriteIndirectExposureNodes updates disjoint indirect_exposure_* properties on confirmed CloudResource nodes.
 func (w *IndirectExposureWriter) WriteIndirectExposureNodes(
 	ctx context.Context,
@@ -210,6 +268,39 @@ func (w *IndirectExposureWriter) RetractIndirectExposureNodes(
 			sourcecypher.StatementMetadataEntityLabelKey: indirectExposureNodeLabel,
 			sourcecypher.StatementMetadataSummaryKey: fmt.Sprintf(
 				"node=%s(indirect_exposure) retract scopes=%d generation=%s",
+				indirectExposureNodeLabel,
+				len(scopeIDs),
+				generationID,
+			),
+		},
+	}
+	return w.dispatchRetract(ctx, []sourcecypher.Statement{stmt})
+}
+
+// RetractScopeIndirectExposureNodes removes all scoped indirect_exposure_* properties sequentially
+// regardless of generation_id without deleting nodes before a same-generation refresh rewrite.
+func (w *IndirectExposureWriter) RetractScopeIndirectExposureNodes(
+	ctx context.Context,
+	scopeIDs []string,
+	generationID string,
+	evidenceSource string,
+) error {
+	if len(scopeIDs) == 0 {
+		return nil
+	}
+	if w.executor == nil {
+		return fmt.Errorf("indirect exposure node writer executor is required")
+	}
+	stmt := sourcecypher.Statement{
+		Operation: sourcecypher.OperationCanonicalRetract,
+		Cypher:    RetractScopeIndirectExposureNodesCypher,
+		Parameters: map[string]any{
+			"scope_ids":                                  scopeIDs,
+			"evidence_source":                            evidenceSource,
+			sourcecypher.StatementMetadataPhaseKey:       canonicalPhaseIndirectExposureNode,
+			sourcecypher.StatementMetadataEntityLabelKey: indirectExposureNodeLabel,
+			sourcecypher.StatementMetadataSummaryKey: fmt.Sprintf(
+				"node=%s(indirect_exposure) retract_scope scopes=%d generation=%s",
 				indirectExposureNodeLabel,
 				len(scopeIDs),
 				generationID,

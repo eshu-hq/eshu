@@ -309,3 +309,156 @@ RETURN count(r) AS edges, b.indirectly_exposed AS exposed, b.indirect_exposure_s
 		t.Fatalf("sibling scopeB indirect exposure did not survive retract intact: %+v", keptCheck)
 	}
 }
+
+// TestIndirectExposureWriterLiveSameGenRefreshShrink proves that when exposure
+// shrinks within the same generation (sameGenRefresh=true), running
+// RetractScopeIndirectExposureEdges + RetractScopeIndirectExposureNodes BEFORE
+// writing the shrunk gen-1 set removes stale gen-1 EXPOSED_VIA edges and
+// indirect_exposure_* properties cleanly while keeping retained gen-1 exposure
+// and sibling scopes intact.
+func TestIndirectExposureWriterLiveSameGenRefreshShrink(t *testing.T) {
+	ctx := context.Background()
+	runner := openExposureBoltRunner(t)
+	if err := graph.EnsureSchema(ctx, runner, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatalf("graph.EnsureSchema: %v", err)
+	}
+
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	scopeA := "aws:12305003:us-east-1:elbv2:" + suffix
+	scopeB := "aws:12305998:us-east-1:elbv2:" + suffix
+	backendAKept := "aws:12305003:us-east-1:aws_ec2_instance:i-samegen-kept-" + suffix
+	backendAShrunk := "aws:12305003:us-east-1:aws_ec2_instance:i-samegen-shrunk-" + suffix
+	entryA := "aws:12305003:us-east-1:aws_elbv2_load_balancer:alb-samegen-" + suffix
+	backendB := "aws:12305998:us-east-1:aws_ec2_instance:i-samegen-other-" + suffix
+	entryB := "aws:12305998:us-east-1:aws_elbv2_load_balancer:alb-samegen-other-" + suffix
+
+	cleanup := func() {
+		_ = runner.runCypher(context.Background(), `
+MATCH (c:CloudResource) WHERE c.uid IN $uids DETACH DELETE c`,
+			map[string]any{"uids": []string{backendAKept, backendAShrunk, entryA, backendB, entryB}})
+	}
+	t.Cleanup(cleanup)
+	cleanup()
+
+	if err := runner.runCypher(ctx, `
+UNWIND $uids AS uid
+MERGE (c:CloudResource {uid: uid})
+SET c.id = uid, c.provider = 'aws'`,
+		map[string]any{"uids": []string{backendAKept, backendAShrunk, entryA, backendB, entryB}},
+	); err != nil {
+		t.Fatalf("seed CloudResource nodes: %v", err)
+	}
+
+	writer := NewIndirectExposureWriter(runner, runner, 2)
+	edgeRow := func(backend, entry, factID string) map[string]any {
+		return map[string]any{
+			"backend_uid":        backend,
+			"entry_point_uid":    entry,
+			"exposure_mode":      "alb_target",
+			"via_uids":           []string{"lis-1", "tg-1"},
+			"hop_count":          int64(3),
+			"port":               int64(443),
+			"protocol":           "HTTPS",
+			"waf_posture":        "no_waf",
+			"origin_bypass_risk": true,
+			"resolution_mode":    "relationship_chain",
+			"source_fact_ids":    []string{factID},
+		}
+	}
+	nodeRow := func(uid, entry, factID string) map[string]any {
+		return map[string]any{
+			"uid":                uid,
+			"indirectly_exposed": true,
+			"state":              "indirectly_exposed",
+			"reason":             "exposed_behind_alb_target",
+			"entry_point_uid":    entry,
+			"hop_count":          int64(3),
+			"via_uids":           []string{"lis-1", "tg-1"},
+			"waf_posture":        "no_waf",
+			"origin_bypass_risk": true,
+			"source_fact_id":     factID,
+		}
+	}
+
+	// Attempt 1 in gen-1: both backendAKept and backendAShrunk are exposed in scopeA, plus sibling scopeB.
+	if err := writer.WriteIndirectExposureEdges(ctx, []map[string]any{
+		edgeRow(backendAKept, entryA, "f-e-kept-1"),
+		edgeRow(backendAShrunk, entryA, "f-e-shrunk-1"),
+	}, scopeA, "gen-1", IndirectExposureEvidenceSource); err != nil {
+		t.Fatalf("WriteIndirectExposureEdges(gen-1 attempt 1) error = %v", err)
+	}
+	if err := writer.WriteIndirectExposureNodes(ctx, []map[string]any{
+		nodeRow(backendAKept, entryA, "f-n-kept-1"),
+		nodeRow(backendAShrunk, entryA, "f-n-shrunk-1"),
+	}, scopeA, "gen-1", IndirectExposureEvidenceSource); err != nil {
+		t.Fatalf("WriteIndirectExposureNodes(gen-1 attempt 1) error = %v", err)
+	}
+	if err := writer.WriteIndirectExposureEdges(ctx, []map[string]any{edgeRow(backendB, entryB, "f-eb")}, scopeB, "gen-1", IndirectExposureEvidenceSource); err != nil {
+		t.Fatalf("WriteIndirectExposureEdges(scopeB gen-1) error = %v", err)
+	}
+	if err := writer.WriteIndirectExposureNodes(ctx, []map[string]any{nodeRow(backendB, entryB, "f-nb")}, scopeB, "gen-1", IndirectExposureEvidenceSource); err != nil {
+		t.Fatalf("WriteIndirectExposureNodes(scopeB gen-1) error = %v", err)
+	}
+
+	// Attempt 2 in gen-1 (same-gen recommit shrink): scope-wide retract BEFORE writing shrunk gen-1 set (backendAKept only).
+	if err := writer.RetractScopeIndirectExposureEdges(ctx, []string{scopeA}, "gen-1", IndirectExposureEvidenceSource); err != nil {
+		t.Fatalf("RetractScopeIndirectExposureEdges(scopeA gen-1) error = %v", err)
+	}
+	if err := writer.RetractScopeIndirectExposureNodes(ctx, []string{scopeA}, "gen-1", IndirectExposureEvidenceSource); err != nil {
+		t.Fatalf("RetractScopeIndirectExposureNodes(scopeA gen-1) error = %v", err)
+	}
+	if err := writer.WriteIndirectExposureEdges(ctx, []map[string]any{
+		edgeRow(backendAKept, entryA, "f-e-kept-2"),
+	}, scopeA, "gen-1", IndirectExposureEvidenceSource); err != nil {
+		t.Fatalf("WriteIndirectExposureEdges(gen-1 attempt 2) error = %v", err)
+	}
+	if err := writer.WriteIndirectExposureNodes(ctx, []map[string]any{
+		nodeRow(backendAKept, entryA, "f-n-kept-2"),
+	}, scopeA, "gen-1", IndirectExposureEvidenceSource); err != nil {
+		t.Fatalf("WriteIndirectExposureNodes(gen-1 attempt 2) error = %v", err)
+	}
+
+	shrunkEdgeCheck, err := runner.Run(ctx, `
+MATCH (b:CloudResource {uid: $b})-[r:EXPOSED_VIA]->(e:CloudResource {uid: $e})
+RETURN count(r) AS cnt`, map[string]any{"b": backendAShrunk, "e": entryA})
+	if err != nil {
+		t.Fatalf("query shrunk backendAShrunk edge: %v", err)
+	}
+	if len(shrunkEdgeCheck) != 1 || shrunkEdgeCheck[0]["cnt"].(int64) != 0 {
+		t.Fatalf("stale same-gen EXPOSED_VIA edge survived shrink: %+v", shrunkEdgeCheck)
+	}
+
+	shrunkNodeCheck, err := runner.Run(ctx, `
+MATCH (c:CloudResource {uid: $uid})
+RETURN c.indirectly_exposed AS exposed, c.indirect_exposure_scope_id AS scope_id, c.indirect_exposure_generation_id AS gen_id`,
+		map[string]any{"uid": backendAShrunk})
+	if err != nil {
+		t.Fatalf("query shrunk backendAShrunk node: %v", err)
+	}
+	if len(shrunkNodeCheck) != 1 || shrunkNodeCheck[0]["exposed"] != nil || shrunkNodeCheck[0]["scope_id"] != nil || shrunkNodeCheck[0]["gen_id"] != nil {
+		t.Fatalf("stale same-gen indirect_exposure_* properties survived shrink on %s: %+v", backendAShrunk, shrunkNodeCheck)
+	}
+
+	keptCheck, err := runner.Run(ctx, `
+MATCH (b:CloudResource {uid: $b})-[r:EXPOSED_VIA]->(e:CloudResource {uid: $e})
+RETURN count(r) AS edges, r.generation_id AS rel_gen, b.indirectly_exposed AS exposed, b.indirect_exposure_generation_id AS node_gen`,
+		map[string]any{"b": backendAKept, "e": entryA})
+	if err != nil {
+		t.Fatalf("query retained gen-1 indirect exposure for %s: %v", backendAKept, err)
+	}
+	if len(keptCheck) != 1 || keptCheck[0]["edges"].(int64) != 1 || keptCheck[0]["rel_gen"] != "gen-1" ||
+		keptCheck[0]["exposed"] != true || keptCheck[0]["node_gen"] != "gen-1" {
+		t.Fatalf("retained gen-1 indirect exposure corrupted after shrink: %+v", keptCheck)
+	}
+
+	siblingCheck, err := runner.Run(ctx, `
+MATCH (b:CloudResource {uid: $b})-[r:EXPOSED_VIA]->(e:CloudResource {uid: $e})
+RETURN count(r) AS edges, b.indirectly_exposed AS exposed`,
+		map[string]any{"b": backendB, "e": entryB})
+	if err != nil {
+		t.Fatalf("query sibling scopeB indirect exposure: %v", err)
+	}
+	if len(siblingCheck) != 1 || siblingCheck[0]["edges"].(int64) != 1 || siblingCheck[0]["exposed"] != true {
+		t.Fatalf("sibling scopeB corrupted by scopeA same-gen shrink: %+v", siblingCheck)
+	}
+}

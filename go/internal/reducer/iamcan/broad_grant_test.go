@@ -17,14 +17,15 @@ import (
 )
 
 type recordingIAMBroadGrantWriter struct {
-	events        []string
-	writeCalls    int
-	writtenRows   []map[string]any
-	writeEvidence string
-	writeGens     []string
-	retractCalls  int
-	retractGens   []string
-	writeErr      error
+	events            []string
+	writeCalls        int
+	writtenRows       []map[string]any
+	writeEvidence     string
+	writeGens         []string
+	retractCalls      int
+	retractScopeCalls int
+	retractGens       []string
+	writeErr          error
 }
 
 func (w *recordingIAMBroadGrantWriter) WriteIAMBroadGrants(_ context.Context, rows []map[string]any, _, genID, evidence string) error {
@@ -39,6 +40,14 @@ func (w *recordingIAMBroadGrantWriter) WriteIAMBroadGrants(_ context.Context, ro
 func (w *recordingIAMBroadGrantWriter) RetractIAMBroadGrants(_ context.Context, _ []string, genID, evidence string) error {
 	w.events = append(w.events, "retract")
 	w.retractCalls++
+	w.writeEvidence = evidence
+	w.retractGens = append(w.retractGens, genID)
+	return nil
+}
+
+func (w *recordingIAMBroadGrantWriter) RetractScopeIAMBroadGrants(_ context.Context, _ []string, genID, evidence string) error {
+	w.events = append(w.events, "retract_scope")
+	w.retractScopeCalls++
 	w.writeEvidence = evidence
 	w.retractGens = append(w.retractGens, genID)
 	return nil
@@ -313,6 +322,46 @@ func TestIAMCanPerformHandlerPhase2WaitDeferCommitsBroadGrants(t *testing.T) {
 	}
 	if failWriter.retractCalls != 0 {
 		t.Fatalf("retractCalls = %d after write error, want 0 (zero visibility gap)", failWriter.retractCalls)
+	}
+}
+
+func TestCommitIAMBroadGrantsSameGenRecommitRetractsBeforeWrite(t *testing.T) {
+	t.Parallel()
+
+	broadPerm := broadPermEnvelope("p-broad", crossScopeAccount, crossScopeRoleARN, "Allow", "inline", []string{"s3:*"}, []string{"*"})
+	w := &recordingIAMBroadGrantWriter{}
+	if err := commitIAMBroadGrants(
+		context.Background(),
+		w,
+		func(context.Context, string, string) (bool, error) { return false, nil },
+		iamCanPerformIntent(),
+		[]facts.Envelope{broadPrincipalResource("r-1", crossScopeAccount, crossScopeRoleARN, "aws_iam_role", "role")},
+		[]facts.Envelope{broadPerm},
+		true,
+	); err != nil {
+		t.Fatalf("commitIAMBroadGrants(recommit=true) error = %v", err)
+	}
+	if !slices.Equal(w.events, []string{"retract_scope", "write"}) {
+		t.Fatalf("recommit broad grant order = %v, want [retract_scope write] so same-gen stale edges/nodes retract before writing shrunk set", w.events)
+	}
+
+	// Completion wake in same generation also runs scope-wide retract before write even with recommit=false and no prior generation.
+	wakeIntent := iamCanPerformIntent()
+	wakeIntent.RequeueReason = "completion_wake"
+	wWake := &recordingIAMBroadGrantWriter{}
+	if err := commitIAMBroadGrants(
+		context.Background(),
+		wWake,
+		func(context.Context, string, string) (bool, error) { return false, nil },
+		wakeIntent,
+		[]facts.Envelope{broadPrincipalResource("r-1", crossScopeAccount, crossScopeRoleARN, "aws_iam_role", "role")},
+		nil,
+		false,
+	); err != nil {
+		t.Fatalf("commitIAMBroadGrants(completion_wake) error = %v", err)
+	}
+	if !slices.Equal(wWake.events, []string{"retract_scope"}) {
+		t.Fatalf("completion_wake empty shrink order = %v, want [retract_scope]", wWake.events)
 	}
 }
 

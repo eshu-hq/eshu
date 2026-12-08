@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // Join modes for the AWS relationship edge projection (issue #805). These are
@@ -337,7 +338,9 @@ func (h AWSRelationshipMaterializationHandler) commitAndWaitAWSRelationships(
 		out.indirectInputInvalid = factdecode.RecordQuarantinedFacts(
 			ctx, h.Instruments, DomainAWSRelationshipMaterialization, intent.ScopeID, intent.GenerationID, indirectQuarantined,
 		)
-		if !crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID) {
+		sameGenRefresh := crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID) ||
+			intent.RequeueReason == string(telemetry.RequeueReasonCompletionWake)
+		if !sameGenRefresh {
 			if out.skipRetract, err = h.shouldSkipRetract(ctx, intent); err != nil {
 				return out, err
 			}
@@ -346,7 +349,7 @@ func (h AWSRelationshipMaterializationHandler) commitAndWaitAWSRelationships(
 		if err != nil {
 			return out, err
 		}
-		if err = internetexposure.CommitIndirectExposure(ctx, h.IndirectExposureWriter, intent.ScopeID, intent.GenerationID, out.skipRetract, indirectRes); err != nil {
+		if err = internetexposure.CommitIndirectExposure(ctx, h.IndirectExposureWriter, intent.ScopeID, intent.GenerationID, out.skipRetract, sameGenRefresh, indirectRes); err != nil {
 			return out, fmt.Errorf("commit indirect exposure: %w", err)
 		}
 		out.canonicalWrites = len(rows)

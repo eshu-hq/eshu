@@ -96,11 +96,19 @@ func (stubIndirectExposureWriter) RetractIndirectExposureEdges(context.Context, 
 	return nil
 }
 
+func (stubIndirectExposureWriter) RetractScopeIndirectExposureEdges(context.Context, []string, string, string) error {
+	return nil
+}
+
 func (stubIndirectExposureWriter) WriteIndirectExposureNodes(context.Context, []map[string]any, string, string, string) error {
 	return nil
 }
 
 func (stubIndirectExposureWriter) RetractIndirectExposureNodes(context.Context, []string, string, string) error {
+	return nil
+}
+
+func (stubIndirectExposureWriter) RetractScopeIndirectExposureNodes(context.Context, []string, string, string) error {
 	return nil
 }
 
@@ -111,6 +119,10 @@ func (stubIAMBroadGrantWriter) WriteIAMBroadGrants(context.Context, []map[string
 }
 
 func (stubIAMBroadGrantWriter) RetractIAMBroadGrants(context.Context, []string, string, string) error {
+	return nil
+}
+
+func (stubIAMBroadGrantWriter) RetractScopeIAMBroadGrants(context.Context, []string, string, string) error {
 	return nil
 }
 

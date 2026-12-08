@@ -29,18 +29,26 @@ func TestIndirectExposureLockedWriterNilGateWritesThrough(t *testing.T) {
 		gotNodes = rows
 		return nil
 	}
-	var retractEdgeCalls, retractNodeCalls int
+	var retractEdgeCalls, retractScopeEdgeCalls, retractNodeCalls, retractScopeNodeCalls int
 	retractEdges := func(context.Context, []string, string, string) error {
 		retractEdgeCalls++
+		return nil
+	}
+	retractScopeEdges := func(context.Context, []string, string, string) error {
+		retractScopeEdgeCalls++
 		return nil
 	}
 	retractNodes := func(context.Context, []string, string, string) error {
 		retractNodeCalls++
 		return nil
 	}
+	retractScopeNodes := func(context.Context, []string, string, string) error {
+		retractScopeNodeCalls++
+		return nil
+	}
 
 	rows := []map[string]any{{"uid": "a"}, {"uid": "b"}}
-	w := NewIndirectExposureLockedWriter(nil, writeEdges, retractEdges, writeNodes, retractNodes)
+	w := NewIndirectExposureLockedWriter(nil, writeEdges, retractEdges, retractScopeEdges, writeNodes, retractNodes, retractScopeNodes)
 	if err := w.WriteIndirectExposureEdges(context.Background(), rows, "scope-1", "gen-1", "reducer/indirect-exposure"); err != nil {
 		t.Fatalf("WriteIndirectExposureEdges error = %v", err)
 	}
@@ -53,11 +61,17 @@ func TestIndirectExposureLockedWriterNilGateWritesThrough(t *testing.T) {
 	if err := w.RetractIndirectExposureEdges(context.Background(), []string{"scope-1"}, "gen-1", "reducer/indirect-exposure"); err != nil {
 		t.Fatalf("RetractIndirectExposureEdges error = %v", err)
 	}
+	if err := w.RetractScopeIndirectExposureEdges(context.Background(), []string{"scope-1"}, "gen-1", "reducer/indirect-exposure"); err != nil {
+		t.Fatalf("RetractScopeIndirectExposureEdges error = %v", err)
+	}
 	if err := w.RetractIndirectExposureNodes(context.Background(), []string{"scope-1"}, "gen-1", "reducer/indirect-exposure"); err != nil {
 		t.Fatalf("RetractIndirectExposureNodes error = %v", err)
 	}
-	if retractEdgeCalls != 1 || retractNodeCalls != 1 {
-		t.Fatalf("retract calls = (%d, %d), want (1, 1)", retractEdgeCalls, retractNodeCalls)
+	if err := w.RetractScopeIndirectExposureNodes(context.Background(), []string{"scope-1"}, "gen-1", "reducer/indirect-exposure"); err != nil {
+		t.Fatalf("RetractScopeIndirectExposureNodes error = %v", err)
+	}
+	if retractEdgeCalls != 1 || retractScopeEdgeCalls != 1 || retractNodeCalls != 1 || retractScopeNodeCalls != 1 {
+		t.Fatalf("retract calls = (%d, %d, %d, %d), want (1, 1, 1, 1)", retractEdgeCalls, retractScopeEdgeCalls, retractNodeCalls, retractScopeNodeCalls)
 	}
 }
 
@@ -192,7 +206,7 @@ func TestIndirectExposureLockedWriterConcurrentContention(t *testing.T) {
 		return nil
 	}
 
-	w := NewIndirectExposureLockedWriter(gate, nil, nil, writeNodes, nil)
+	w := NewIndirectExposureLockedWriter(gate, nil, nil, nil, writeNodes, nil, nil)
 
 	const workers = 8
 	const iters = 5

@@ -175,14 +175,16 @@ func (w *EC2InstanceIdentityLockedWriter) RetractEC2InstanceIdentityNodes(ctx co
 
 // IndirectExposureLockedWriter wraps indirect public exposure CloudResource
 // node-property writes with LockOnlyGate while forwarding EXPOSED_VIA edge
-// writes and retractions directly to the underlying Cypher writer. It satisfies
-// internetexposure.IndirectExposureWriter.
+// writes and generation-scoped or scope-wide retractions directly to the
+// underlying Cypher writer. It satisfies internetexposure.IndirectExposureWriter.
 type IndirectExposureLockedWriter struct {
-	gate         *LockOnlyGate
-	writeEdges   postureNodeWriteFunc
-	retractEdges postureNodeRetractFunc
-	writeNodes   postureNodeWriteFunc
-	retractNodes postureNodeRetractFunc
+	gate              *LockOnlyGate
+	writeEdges        postureNodeWriteFunc
+	retractEdges      postureNodeRetractFunc
+	retractScopeEdges postureNodeRetractFunc
+	writeNodes        postureNodeWriteFunc
+	retractNodes      postureNodeRetractFunc
+	retractScopeNodes postureNodeRetractFunc
 }
 
 // NewIndirectExposureLockedWriter constructs a lock-gated indirect-exposure writer.
@@ -190,15 +192,19 @@ func NewIndirectExposureLockedWriter(
 	gate *LockOnlyGate,
 	writeEdges postureNodeWriteFunc,
 	retractEdges postureNodeRetractFunc,
+	retractScopeEdges postureNodeRetractFunc,
 	writeNodes postureNodeWriteFunc,
 	retractNodes postureNodeRetractFunc,
+	retractScopeNodes postureNodeRetractFunc,
 ) *IndirectExposureLockedWriter {
 	return &IndirectExposureLockedWriter{
-		gate:         gate,
-		writeEdges:   writeEdges,
-		retractEdges: retractEdges,
-		writeNodes:   writeNodes,
-		retractNodes: retractNodes,
+		gate:              gate,
+		writeEdges:        writeEdges,
+		retractEdges:      retractEdges,
+		retractScopeEdges: retractScopeEdges,
+		writeNodes:        writeNodes,
+		retractNodes:      retractNodes,
+		retractScopeNodes: retractScopeNodes,
 	}
 }
 
@@ -207,9 +213,14 @@ func (w *IndirectExposureLockedWriter) WriteIndirectExposureEdges(ctx context.Co
 	return w.writeEdges(ctx, rows, scopeID, generationID, evidenceSource)
 }
 
-// RetractIndirectExposureEdges forwards edge retractions to the underlying writer.
+// RetractIndirectExposureEdges forwards prior-generation edge retractions to the underlying writer.
 func (w *IndirectExposureLockedWriter) RetractIndirectExposureEdges(ctx context.Context, scopeIDs []string, generationID, evidenceSource string) error {
 	return w.retractEdges(ctx, scopeIDs, generationID, evidenceSource)
+}
+
+// RetractScopeIndirectExposureEdges forwards scope-wide edge retractions to the underlying writer.
+func (w *IndirectExposureLockedWriter) RetractScopeIndirectExposureEdges(ctx context.Context, scopeIDs []string, generationID, evidenceSource string) error {
+	return w.retractScopeEdges(ctx, scopeIDs, generationID, evidenceSource)
 }
 
 // WriteIndirectExposureNodes locks the batch uids and writes disjoint indirect_exposure_* node properties.
@@ -217,7 +228,12 @@ func (w *IndirectExposureLockedWriter) WriteIndirectExposureNodes(ctx context.Co
 	return w.gate.write(ctx, familyIndirectExposure, rows, scopeID, generationID, evidenceSource, w.writeNodes)
 }
 
-// RetractIndirectExposureNodes forwards node property retractions to the underlying writer.
+// RetractIndirectExposureNodes forwards prior-generation node property retractions to the underlying writer.
 func (w *IndirectExposureLockedWriter) RetractIndirectExposureNodes(ctx context.Context, scopeIDs []string, generationID, evidenceSource string) error {
 	return w.retractNodes(ctx, scopeIDs, generationID, evidenceSource)
+}
+
+// RetractScopeIndirectExposureNodes forwards scope-wide node property retractions to the underlying writer.
+func (w *IndirectExposureLockedWriter) RetractScopeIndirectExposureNodes(ctx context.Context, scopeIDs []string, generationID, evidenceSource string) error {
+	return w.retractScopeNodes(ctx, scopeIDs, generationID, evidenceSource)
 }

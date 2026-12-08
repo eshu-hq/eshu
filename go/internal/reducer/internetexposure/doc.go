@@ -44,8 +44,10 @@
 // before writing, and never create CloudResource nodes: a missing uid is
 // always a no-op. Phase 2 indirect exposure gates EC2 instance readiness only
 // when live local EC2 resource or posture facts exist in the executing scope,
-// and CommitIndirectExposure runs generation-scoped write-then-retract
-// (writing current edges/nodes before sweeping non-current generations).
+// and CommitIndirectExposure runs generation-scoped write-then-retract on
+// cross-generation commits (writing current edges/nodes before sweeping
+// non-current generations) and scope-wide retract-before-write on same-generation
+// recommits or completion wakes (sameGenRefresh=true).
 // Malformed facts are quarantined per-fact (input_invalid) while every valid
 // fact in the same batch still projects. Rows are deduplicated by uid and
 // sorted, so batched writes are deterministic across input permutations and

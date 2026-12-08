@@ -7,8 +7,9 @@ under `reducer/iam-broad-grant`.
 ## Exported surface
 
 - `WildcardScopeWriter` (`NewWildcardScopeWriter`) — batched Cypher writer for `:IAMWildcardScope` nodes
-  and `CAN_PERFORM_BROAD` edges with `DETACH DELETE` retraction.
-- `WildcardScopeUpsertCypher`, `RetractIAMBroadGrantsCypher` — production Cypher
+  and `CAN_PERFORM_BROAD` edges with generation-scoped and scope-wide retraction.
+- `WildcardScopeUpsertCypher`, `RetractIAMBroadGrantEdgesCypher`, `RetractIAMBroadGrantsCypher`,
+  `RetractScopeIAMBroadGrantEdgesCypher`, `RetractScopeIAMBroadGrantsCypher` — production Cypher
   templates referenced by the `#6228` retract registry.
 
 ## Consumers
@@ -20,6 +21,7 @@ under `reducer/iam-broad-grant`.
 ## Invariants
 
 - `MATCH (p:CloudResource {uid: row.principal_uid})` precedes `MERGE (scope:IAMWildcardScope ...)` so unscanned principals never create orphan `:IAMWildcardScope` nodes.
-- `:IAMWildcardScope` `uid` includes `scope_id`, and `RetractIAMBroadGrantsCypher` filters `coalesce(n.generation_id, '') <> $generation_id`, so write-then-retract sweeps only prior generations within `(scope_id, evidence_source)` without dropping current-generation nodes or cascading across scopes.
-- `RetractIAMBroadGrants` dispatches sequentially via `Executor.Execute` (`dispatchRetract`), never `ExecuteGroup`.
+- `:IAMWildcardScope` `uid` includes `scope_id`, and `RetractIAMBroadGrants` dispatches both `RetractIAMBroadGrantEdgesCypher` (`coalesce(rel.generation_id, '') <> $generation_id`) and `RetractIAMBroadGrantsCypher` (`coalesce(n.generation_id, '') <> $generation_id`) sequentially so partial revocations on shared `:IAMWildcardScope` nodes never orphan stale `:CAN_PERFORM_BROAD` edges, while cross-generation write-then-retract keeps current-generation rows intact and never cascades across scopes.
+- `RetractScopeIAMBroadGrants` dispatches `RetractScopeIAMBroadGrantEdgesCypher` and `RetractScopeIAMBroadGrantsCypher` without a `generation_id` filter before same-generation refresh rewrites.
+- `RetractIAMBroadGrants` and `RetractScopeIAMBroadGrants` dispatch sequentially via `Executor.Execute` (`dispatchRetract`), never `ExecuteGroup`.
 - `WildcardScopeUpsertCypher` keeps `CAN_PERFORM_BROAD` `MERGE` keyed solely on `(p, scope)` and never persists IAM condition values (key names only).

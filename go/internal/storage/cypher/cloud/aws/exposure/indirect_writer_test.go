@@ -105,6 +105,17 @@ func TestWriterEdgeUpsertAndRetractDispatch(t *testing.T) {
 	if gotGen, _ := retract.Parameters["generation_id"].(string); gotGen != "gen-1" {
 		t.Fatalf("edge retract generation_id param = %q, want %q", gotGen, "gen-1")
 	}
+
+	if err := writer.RetractScopeIndirectExposureEdges(context.Background(), []string{"scope-1"}, "gen-1", IndirectExposureEvidenceSource); err != nil {
+		t.Fatalf("RetractScopeIndirectExposureEdges error = %v", err)
+	}
+	if len(exec.execCalls) != 2 {
+		t.Fatalf("expected 2 sequential Execute calls after scope retract, got %d", len(exec.execCalls))
+	}
+	scopeRetract := exec.execCalls[1]
+	if strings.Contains(scopeRetract.Cypher, "generation_id") || !strings.Contains(scopeRetract.Cypher, "DELETE rel") {
+		t.Fatalf("scope edge retract must sweep all EXPOSED_VIA edges in scope without generation filter:\n%s", scopeRetract.Cypher)
+	}
 }
 
 func TestWriterNodePropertiesRequireExistenceConfirmationAndRemainDisjoint(t *testing.T) {
@@ -177,5 +188,16 @@ func TestWriterNodePropertiesRequireExistenceConfirmationAndRemainDisjoint(t *te
 	}
 	if gotGen, _ := nodeRetract.Parameters["generation_id"].(string); gotGen != "gen-1" {
 		t.Fatalf("node retract generation_id param = %q, want %q", gotGen, "gen-1")
+	}
+
+	if err := writer.RetractScopeIndirectExposureNodes(context.Background(), []string{"scope-1"}, "gen-1", IndirectExposureEvidenceSource); err != nil {
+		t.Fatalf("RetractScopeIndirectExposureNodes error = %v", err)
+	}
+	if len(exec.execCalls) != 2 {
+		t.Fatalf("expected 2 sequential Execute calls after scope node retract, got %d", len(exec.execCalls))
+	}
+	scopeNodeRetract := exec.execCalls[1]
+	if strings.Contains(scopeNodeRetract.Cypher, "indirect_exposure_generation_id, '') <>") || !strings.Contains(scopeNodeRetract.Cypher, "REMOVE ") {
+		t.Fatalf("scope node retract must REMOVE indirect_exposure_* properties without generation filter:\n%s", scopeNodeRetract.Cypher)
 	}
 }

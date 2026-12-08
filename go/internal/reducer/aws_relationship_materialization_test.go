@@ -772,14 +772,16 @@ func TestAWSRelationshipMaterializationHandlerCrossScopeTargets(t *testing.T) {
 }
 
 type recordingIndirectExposureWriter struct {
-	events           []string
-	writeEdgeCalls   int
-	writtenEdges     []map[string]any
-	retractEdgeCalls int
-	writeNodeCalls   int
-	writtenNodes     []map[string]any
-	retractNodeCalls int
-	lastEvidence     string
+	events                []string
+	writeEdgeCalls        int
+	writtenEdges          []map[string]any
+	retractEdgeCalls      int
+	retractScopeEdgeCalls int
+	writeNodeCalls        int
+	writtenNodes          []map[string]any
+	retractNodeCalls      int
+	retractScopeNodeCalls int
+	lastEvidence          string
 }
 
 func (w *recordingIndirectExposureWriter) WriteIndirectExposureEdges(_ context.Context, rows []map[string]any, _, _, evidence string) error {
@@ -797,6 +799,13 @@ func (w *recordingIndirectExposureWriter) RetractIndirectExposureEdges(_ context
 	return nil
 }
 
+func (w *recordingIndirectExposureWriter) RetractScopeIndirectExposureEdges(_ context.Context, _ []string, _ string, evidence string) error {
+	w.events = append(w.events, "retract_scope_edges")
+	w.retractScopeEdgeCalls++
+	w.lastEvidence = evidence
+	return nil
+}
+
 func (w *recordingIndirectExposureWriter) WriteIndirectExposureNodes(_ context.Context, rows []map[string]any, _, _, evidence string) error {
 	w.events = append(w.events, "write_nodes")
 	w.writeNodeCalls++
@@ -808,6 +817,13 @@ func (w *recordingIndirectExposureWriter) WriteIndirectExposureNodes(_ context.C
 func (w *recordingIndirectExposureWriter) RetractIndirectExposureNodes(_ context.Context, _ []string, _ string, evidence string) error {
 	w.events = append(w.events, "retract_nodes")
 	w.retractNodeCalls++
+	w.lastEvidence = evidence
+	return nil
+}
+
+func (w *recordingIndirectExposureWriter) RetractScopeIndirectExposureNodes(_ context.Context, _ []string, _ string, evidence string) error {
+	w.events = append(w.events, "retract_scope_nodes")
+	w.retractScopeNodeCalls++
 	w.lastEvidence = evidence
 	return nil
 }
@@ -1429,5 +1445,113 @@ func TestAWSRelationshipMaterializationDefersSkipPhase2CrossScopePostgresLoads(t
 	}
 	if res2.SubSignals["input_invalid_facts"] != 1 {
 		t.Fatalf("committing gen-2 SubSignals[input_invalid_facts] = %v, want 1", res2.SubSignals["input_invalid_facts"])
+	}
+}
+
+func TestAWSRelationshipMaterializationSameGenRecommitShrinkRetractsBeforeWrite(t *testing.T) {
+	t.Parallel()
+
+	const (
+		acct   = "111122223333"
+		region = "us-east-1"
+		albARN = "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/shrink-alb/1"
+		lisARN = "arn:aws:elasticloadbalancing:us-east-1:111122223333:listener/app/shrink-alb/1/l1"
+		tgARN  = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/shrink-tg/1"
+	)
+
+	alb := facts.Envelope{
+		FactID: "f-alb", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "aws_resource", SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"account_id": acct, "region": region, "resource_type": "aws_elbv2_load_balancer",
+			"resource_id": albARN, "arn": albARN,
+			"attributes": map[string]any{"scheme": "internet-facing", "type": "application"},
+		},
+	}
+	lis := facts.Envelope{
+		FactID: "f-lis", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "aws_resource", SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"account_id": acct, "region": region, "resource_type": "aws_elbv2_listener",
+			"resource_id": lisARN, "arn": lisARN,
+			"attributes": map[string]any{"port": 443, "protocol": "HTTPS"},
+		},
+	}
+	tg := facts.Envelope{
+		FactID: "f-tg", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "aws_resource", SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"account_id": acct, "region": region, "resource_type": "aws_elbv2_target_group",
+			"resource_id": tgARN, "arn": tgARN,
+		},
+	}
+	ec2Posture := facts.Envelope{
+		FactID: "f-ec2p", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "ec2_instance_posture", SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"account_id": acct, "region": region, "instance_id": "i-shrink-1",
+			"arn": "arn:aws:ec2:us-east-1:111122223333:instance/i-shrink-1", "resource_type": "aws_ec2_instance",
+			"public_ip_associated": false,
+		},
+	}
+	rels := []facts.Envelope{
+		awsRelationshipEnvelope(map[string]any{
+			"account_id": acct, "region": region, "relationship_type": "elbv2_load_balancer_has_listener",
+			"source_resource_id": albARN, "source_arn": albARN, "target_resource_id": lisARN, "target_arn": lisARN, "target_type": "aws_elbv2_listener",
+		}),
+		awsRelationshipEnvelope(map[string]any{
+			"account_id": acct, "region": region, "relationship_type": "elbv2_listener_routes_to_target_group",
+			"source_resource_id": lisARN, "source_arn": lisARN, "target_resource_id": tgARN, "target_arn": tgARN, "target_type": "aws_elbv2_target_group",
+		}),
+		awsRelationshipEnvelope(map[string]any{
+			"account_id": acct, "region": region, "relationship_type": "elbv2_target_group_targets_instance",
+			"source_resource_id": tgARN, "source_arn": tgARN, "target_resource_id": "i-shrink-1",
+			"target_arn": "arn:aws:ec2:us-east-1:111122223333:instance/i-shrink-1", "target_type": "aws_ec2_instance",
+		}),
+	}
+	allEnvs := append([]facts.Envelope{alb, lis, tg, ec2Posture}, rels...)
+
+	now := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
+	ledger := &usesWaitLedger{rows: map[string]crossscope.ReadinessWait{
+		"scope-1|" + string(DomainAWSRelationshipMaterialization): {
+			ScopeID:               "scope-1",
+			Domain:                DomainAWSRelationshipMaterialization,
+			FirstDeferredAt:       now,
+			CommittedGenerationID: "gen-1",
+		},
+	}}
+	indirectWriter := &recordingIndirectExposureWriter{}
+	handler := AWSRelationshipMaterializationHandler{
+		FactLoader:             &stubFactLoader{envelopes: allEnvs},
+		EdgeWriter:             &recordingCloudResourceEdgeWriter{},
+		IndirectExposureWriter: indirectWriter,
+		ReadinessLookup:        readyLookup(true, true),
+		PriorGenerationCheck:   func(context.Context, string, string) (bool, error) { return false, nil },
+		ReadinessWaits:         ledger,
+		Now:                    func() time.Time { return now.Add(time.Minute) },
+	}
+	intent := awsRelationshipIntent()
+	intent.CycleStartedAt = now.Add(time.Minute)
+	if _, err := handler.Handle(context.Background(), intent); err != nil {
+		t.Fatalf("same-gen recommit Handle() error = %v", err)
+	}
+	want := []string{"retract_scope_edges", "retract_scope_nodes", "write_edges", "write_nodes"}
+	if !slices.Equal(indirectWriter.events, want) {
+		t.Fatalf("same-gen recommit Phase 2 call order = %v, want %v", indirectWriter.events, want)
+	}
+
+	// Same-generation completion_wake shrink (even with no wait row and no prior generation) must also retract scope-wide before writing.
+	wakeWriter := &recordingIndirectExposureWriter{}
+	wakeHandler := AWSRelationshipMaterializationHandler{
+		FactLoader:             &stubFactLoader{envelopes: nil},
+		EdgeWriter:             &recordingCloudResourceEdgeWriter{},
+		IndirectExposureWriter: wakeWriter,
+		ReadinessLookup:        readyLookup(true, true),
+		PriorGenerationCheck:   func(context.Context, string, string) (bool, error) { return false, nil },
+	}
+	wakeIntent := awsRelationshipIntent()
+	wakeIntent.RequeueReason = "completion_wake"
+	if _, err := wakeHandler.Handle(context.Background(), wakeIntent); err != nil {
+		t.Fatalf("completion_wake Handle() error = %v", err)
+	}
+	wantWake := []string{"retract_scope_edges", "retract_scope_nodes"}
+	if !slices.Equal(wakeWriter.events, wantWake) {
+		t.Fatalf("completion_wake empty shrink Phase 2 order = %v, want %v", wakeWriter.events, wantWake)
 	}
 }
