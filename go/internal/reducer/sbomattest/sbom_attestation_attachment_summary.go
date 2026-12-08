@@ -62,15 +62,20 @@ func sbomAttestationAttachmentCanonicalWrites(
 
 // sbomAttachmentResultSubSignals assembles the Handle result's sub-signals:
 // the shared input_invalid counter plus the cross-scope SSM host skip count
-// when the stage dropped malformed rows. A zero skip count stays absent so
-// a clean pass reads the same as before the stage existed.
-func sbomAttachmentResultSubSignals(inputInvalidCount, hostSkipped int) map[string]float64 {
+// and truncation flag. Both host keys ride every pass the stage ran,
+// including their zero values, so a clean pass reads ssm_host_targets_skipped=0
+// and ssm_host_targets_truncated=0 while a cut read surfaces as 1 instead of
+// failing its subjects closed as unknown_subject with no signal.
+func sbomAttachmentResultSubSignals(inputInvalidCount, hostSkipped int, hostTruncated bool) map[string]float64 {
 	subSignals := factdecode.InputInvalidSubSignals(inputInvalidCount)
-	if hostSkipped > 0 {
-		if subSignals == nil {
-			subSignals = map[string]float64{}
-		}
-		subSignals["ssm_host_targets_skipped"] = float64(hostSkipped)
+	if subSignals == nil {
+		subSignals = map[string]float64{}
+	}
+	subSignals["ssm_host_targets_skipped"] = float64(hostSkipped)
+	if hostTruncated {
+		subSignals["ssm_host_targets_truncated"] = 1
+	} else {
+		subSignals["ssm_host_targets_truncated"] = 0
 	}
 	return subSignals
 }

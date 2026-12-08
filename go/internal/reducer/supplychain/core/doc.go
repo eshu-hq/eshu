@@ -143,5 +143,6 @@
 // application observations instead of dropping as an unanchored weak_product
 // row, with explicit confidence tiers (cpe_exact, cpe_mapped); the pass
 // result carries the cpe_consumption_matches sub-signal so operators see how
-// many advisories the bridge anchored.
+// many findings the bridge anchored (one per anchored repository/host, counted
+// before coalesce).
 package core

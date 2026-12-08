@@ -36,9 +36,14 @@ type scanScopedSupplyChainImpactFactLoader struct {
 	// returns, letting a test prove the cross-scope SSM host load stage
 	// (ssm_host_load.go, issue #12310) consumes SSM host envelopes for the
 	// instances the intent's own SBOM evidence names. ssmHostInstanceCalls
-	// records the requested instance key sets, in order.
+	// records the requested instance key sets, in order. ssmHostTruncated
+	// and ssmHostSkipped let a test prove the stage propagates a cut read
+	// into the pass truncation; both default to the complete-read zero
+	// values.
 	ssmHostFactEnvelopes []facts.Envelope
 	ssmHostInstanceCalls [][]string
+	ssmHostTruncated     bool
+	ssmHostSkipped       int
 
 	// osPackageAdvisoryFactEnvelopes, when non-nil, is what
 	// ListOSPackageAdvisoryFactEnvelopes returns, letting a test prove the

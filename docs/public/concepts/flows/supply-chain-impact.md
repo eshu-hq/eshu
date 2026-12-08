@@ -17,7 +17,8 @@ three times.
 ```mermaid
 flowchart TB
   Intent["Reducer intent claimed\nsupply_chain_impact handler"] --> Gates["Pre-load gates\nmanifest marker, SBOM wait,\nproducer floor"]
-  Gates --> Load["Evidence load\nown scope, repo, manifest,\nstabilize, expand, reachability"]
+  Gates --> Load["Evidence load\nown scope, repo, manifest,\nstabilize, expand, SSM host\ncross-scope, reachability"]
+  Load -.->|"ListSSMHostFactEnvelopes\nby instance"| AWS["AWS collector scope\nSSM host platform +\napplication rows"]
   Load --> Scope["Per-item scope recompute\nstamped fast path,\nfull fallback"]
   Scope --> Build["Build + suppress\nfindings, one suppression index"]
   Build --> Tx["Write transaction\nlock, diff, fence, upsert\nsupports-only copy"]
@@ -44,12 +45,14 @@ flowchart TB
    producer floor for image identity and CI correlation.
 3. **Evidence load.** Load own-scope facts, repository facts, and manifest
    dependencies; loop until stable; expand OS-package advisories,
-   scanner scopes, and resolved digests; add language reachability and
-   alert scoping.
+   scanner scopes, and resolved digests; load SSM host inventory
+   cross-scope by instance for host-subject SBOM evidence; add language
+   reachability and alert scoping.
 4. **Scope recompute.** Re-derive only inside the claim stamp when
    possible; fall back to the full pass when rows fall outside it.
-5. **Build and suppress.** Build the authorized findings and apply
-   suppressions through one per-pass index.
+5. **Build and suppress.** Build the authorized findings — including
+   host_sbom and host_inventory findings anchored on the cross-scope SSM
+   host rows — and apply suppressions through one per-pass index.
 6. **Write transaction.** Under the conflict-domain lock: diff
    suppressions, check fencing admission, upsert into the supports table —
    the only copy of a finding (stray fact writes are refused by a database

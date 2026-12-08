@@ -200,7 +200,7 @@ func (h SBOMAttestationAttachmentHandler) Handle(ctx context.Context, intent red
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load active sbom attachment evidence facts: %w", err)
 	}
-	hostEnvelopes, hostSkipped, err := h.loadSSMHostPlatformFacts(ctx, envelopes)
+	hostEnvelopes, hostSkipped, hostTruncated, err := h.loadSSMHostPlatformFacts(ctx, envelopes)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load cross-scope SSM host facts: %w", err)
 	}
@@ -239,7 +239,7 @@ func (h SBOMAttestationAttachmentHandler) Handle(ctx context.Context, intent red
 		Status:          reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: sbomAttestationAttachmentSummary(len(decisions), counts, writeResult.CanonicalWrites),
 		CanonicalWrites: writeResult.CanonicalWrites,
-		SubSignals:      sbomAttachmentResultSubSignals(inputInvalidCount, hostSkipped),
+		SubSignals:      sbomAttachmentResultSubSignals(inputInvalidCount, hostSkipped, hostTruncated),
 	}, nil
 }
 

@@ -540,9 +540,10 @@ import (
 // fact_records_aws_ssm_host_instance_lookup_idx (484 = 482 + 2).
 // 460 (#12222, PRRT_kwDOSU-uHM7AximS) adds dns_records_current_scope_keyset_idx
 // concurrently on dns_records_current (scope_id, normalized_record_name, record_type, hosted_zone_id, record_uid) (485 = 484 + 1).
+// 461 (#12310 round 2) adds fact_records_ssm_host_instance_idx (486 = 485 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "2a1ba59b56864bde490e032850381762c4647c258c8d6e8ce738b50f6521f1bc"
-	goldenBootstrapDefinitionsCount  = 485
+	goldenBootstrapDefinitionsDigest = "a68b1b88c1b0b8130515e10420948645bda8d4b1bbfdfbc7ffc9d199381f1e58"
+	goldenBootstrapDefinitionsCount  = 486
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
