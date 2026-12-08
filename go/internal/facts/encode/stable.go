@@ -16,6 +16,13 @@ import (
 // same identity yields the same id on every collector run, host, and replay.
 // Callers reach it as facts.StableID; it lives here so a nested fact family
 // can derive its own stable ids without importing the facts root.
+//
+// This is a content/dedupe identifier, never credential storage: the SHA-256
+// must stay unsalted and deterministic or every stable fact key changes. The
+// identity map must therefore contain only references and fingerprints (ids,
+// ARNs, scope/kind names), never a raw password, token, or other secret
+// value — a deterministic hash of a low-entropy secret is dictionary-checkable
+// wherever the id is stored.
 func StableID(factType string, identity map[string]any) string {
 	record := map[string]any{
 		"fact_type": factType,

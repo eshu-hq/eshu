@@ -318,6 +318,43 @@ func TestInstallNornicDBRejectsArchiveWithoutNornicDBBinary(t *testing.T) {
 	}
 }
 
+// TestDownloadInstallSourceKeepsDotDotURLPathInsideTempDir pins code-scanning
+// alert #18: a download URL whose final path segment is ".." (plain or
+// percent-encoded, both decode to URL.Path "/..") must not turn the download
+// target into the parent of the fresh temp directory.
+func TestDownloadInstallSourceKeepsDotDotURLPathInsideTempDir(t *testing.T) {
+	tempRoot := t.TempDir()
+	t.Setenv("TMPDIR", tempRoot)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("candidate binary"))
+	}))
+	defer server.Close()
+
+	for _, suffix := range []string{"/..", "/%2e%2e"} {
+		downloaded, err := downloadInstallSource(context.Background(), server.URL+suffix)
+		if err != nil {
+			t.Fatalf("downloadInstallSource(%q) error = %v, want nil", suffix, err)
+		}
+		if filepath.Dir(downloaded) == tempRoot {
+			t.Fatalf("downloadInstallSource(%q) path = %q, want a file inside a fresh temp dir under %q", suffix, downloaded, tempRoot)
+		}
+		if !strings.HasPrefix(downloaded, tempRoot+string(filepath.Separator)) {
+			t.Fatalf("downloadInstallSource(%q) path = %q, want containment under %q", suffix, downloaded, tempRoot)
+		}
+		got, err := os.ReadFile(downloaded)
+		if err != nil {
+			t.Fatalf("os.ReadFile(%q) error = %v, want nil", downloaded, err)
+		}
+		if string(got) != "candidate binary" {
+			t.Fatalf("downloaded content = %q, want %q", got, "candidate binary")
+		}
+		if err := os.RemoveAll(filepath.Dir(downloaded)); err != nil {
+			t.Fatalf("os.RemoveAll(%q) error = %v, want nil", filepath.Dir(downloaded), err)
+		}
+	}
+}
+
 func TestExtractBinaryFromArchiveKeepsTraversalEntryInsideTempDir(t *testing.T) {
 	tempRoot := t.TempDir()
 	t.Setenv("TMPDIR", tempRoot)
