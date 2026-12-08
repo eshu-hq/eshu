@@ -1,0 +1,69 @@
+# specs/go-mutation-baseline.v1.txt
+#
+# FROZEN AUDITED DEBT - diff-scoped Go mutation ratchet (#12386).
+#
+# Every line below is one mutant tools/go-mutate MUTATOR v1 reports on an
+# in-scope changed line that the owning package's tests do NOT kill
+# (a surviving mutant). The pin is the in-tree tool itself (stdlib only,
+# no version to drift); when its operators change, bump the MUTATOR tag
+# here and regenerate.
+#
+# A line listed here is tracked debt, not approval: do not extend this
+# file to silence the gate. Strengthen the test, or accept the survivor
+# deliberately in review, then regenerate:
+#
+#   ESHU_MUTATION_FILES=<files> ESHU_MUTATION_MAX=<n> \
+#     bash scripts/verify-go-mutation.sh  # collect NEW SURVIVOR lines
+#
+# Floor: ESHU_MUTATION_FLOOR=80 per package (baselined survivors count as
+# debt, not kills). Format: <module-relpath>:<line>:<col>:<OP>.
+#
+# Seed (2026-12-08, MUTATOR v1, ESHU_MUTATION_FLOOR=80): four area chunks,
+# each the deterministic first-MAX sorted sites over its file set, run via
+# ESHU_MUTATION_FILES=<comma-joined module-rel paths> with the default
+# baseline. Q: internal/query/*auth* (27 files, MAX=50): 42 killed,
+# 8 survived. R: internal/reducer/** (1060 files, MAX=25): 12 killed,
+# 13 survived. P: internal/projector/** (196 files, MAX=25): 23 killed,
+# 2 survived. S: internal/storage/postgres/** (997 files, MAX=25):
+# 10 killed, 15 survived. 38 survivors total, all recorded below.
+# Regenerate a chunk the same way and replace the recorded lines wholesale;
+# never append a bare re-run without diffing it line by line.
+#
+internal/projector/canonical/builder.go:192:20:cond
+internal/projector/canonical/builder.go:195:23:cond
+internal/query/auth.go:202:13:logic
+internal/query/auth.go:321:10:bool
+internal/query/auth.go:331:10:bool
+internal/query/auth.go:45:30:bool
+internal/query/auth.go:46:30:bool
+internal/query/auth.go:47:30:bool
+internal/query/auth.go:48:30:bool
+internal/query/auth_audit.go:17:42:arith
+internal/reducer/admissiondecision/admission_decisions.go:135:12:cond
+internal/reducer/admissiondecision/admission_decisions.go:135:19:logic
+internal/reducer/admissiondecision/admission_decisions.go:135:37:cond
+internal/reducer/admissiondecision/admission_decisions.go:138:64:cond
+internal/reducer/admissiondecision/admission_decisions.go:139:21:errwrap
+internal/reducer/admissiondecision/admission_decisions.go:227:18:cond
+internal/reducer/admissiondecision/admission_decisions.go:229:18:cond
+internal/reducer/admissiondecision/admission_decisions.go:231:18:cond
+internal/reducer/admissiondecision/admission_decisions.go:246:9:cond
+internal/reducer/admissiondecision/admission_decisions.go:253:12:cond
+internal/reducer/advisory/group/first_underlying_data.go:57:62:cond
+internal/reducer/advisory/group/first_underlying_data.go:59:65:cond
+internal/reducer/advisory/group/first_underlying_data.go:94:19:cond
+internal/storage/postgres/accepted_generation.go:111:26:errwrap
+internal/storage/postgres/accepted_generation.go:118:27:errwrap
+internal/storage/postgres/accepted_generation.go:123:26:errwrap
+internal/storage/postgres/accepted_generation.go:165:10:cond
+internal/storage/postgres/accepted_generation.go:166:49:errwrap
+internal/storage/postgres/accepted_generation.go:174:11:cond
+internal/storage/postgres/accepted_generation.go:175:50:errwrap
+internal/storage/postgres/accepted_generation.go:178:29:cond
+internal/storage/postgres/accepted_generation.go:179:49:errwrap
+internal/storage/postgres/accepted_generation.go:262:10:bool
+internal/storage/postgres/accepted_generation.go:262:28:errwrap
+internal/storage/postgres/accepted_generation.go:268:11:bool
+internal/storage/postgres/accepted_generation.go:268:29:errwrap
+internal/storage/postgres/accepted_generation.go:274:10:bool
+internal/storage/postgres/accepted_generation.go:274:28:errwrap

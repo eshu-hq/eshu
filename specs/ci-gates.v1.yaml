@@ -51,6 +51,7 @@ gate_fragments:
   - ci-gates.d/gates-18.yaml
   - ci-gates.d/gates-19.yaml
   - ci-gates.d/gates-20.yaml
+  - ci-gates.d/gates-21.yaml
 
 # Merge-group slim lane (#7859 P3): ordered set of blocking gate IDs for the
 # merge_group selector. The duplicate test.yml/merge-group-slim job and its six

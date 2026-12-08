@@ -1,0 +1,52 @@
+version: v1
+gates:
+  # ─── GO MUTATION RATCHET (#12386) ────────────────────────────────────────────
+
+  - id: go-mutation-runner
+    name: Go mutation runner self-test
+    category: hygiene
+    layer: hygiene
+    purpose: "Proves the mutation gate kills mutants in tested code, reports survivors, passes baselined debt, and fails closed without a baseline."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "scripts/verify-go-mutation.sh"
+      - "scripts/test-verify-go-mutation.sh"
+      - "specs/go-mutation-baseline.v1.txt"
+      - "tools/go-mutate/**"
+      - "scripts/lib/gate-fix-hint.sh"
+      - ".github/workflows/go-mutation.yml"
+      - "specs/ci-pr-workflows.d/go-mutation.yml"
+    local:
+      command: "bash scripts/test-verify-go-mutation.sh"
+      test_command: ""
+    ci:
+      workflow: go-mutation.yml
+      job: "Go mutation runner self-test"
+    requirements:
+      - go
+    ci_only_reason: ""
+
+  - id: go-mutation
+    name: Go mutation (diff-scoped, ratcheted on PRs, nightly union)
+    category: exactness
+    layer: secondary
+    purpose: "Mutates changed lines in reducer, projector, postgres queue, and auth query code; fails on survivors missing from the baseline."
+    tier: ci-heavy
+    blocking: false
+    triggers:
+      - "go/**"
+      - "tools/go-mutate/**"
+      - "scripts/verify-go-mutation.sh"
+      - "scripts/test-verify-go-mutation.sh"
+      - "specs/go-mutation-baseline.v1.txt"
+      - "scripts/ci/go-mod-download-retry.sh"
+      - "scripts/lib/gate-fix-hint.sh"
+      - ".github/workflows/go-mutation.yml"
+      - "specs/ci-pr-workflows.d/go-mutation.yml"
+    ci:
+      workflow: go-mutation.yml
+      job: "Go mutation"
+    requirements:
+      - go
+    ci_only_reason: "per-mutant go test time varies with the diff, so the run reports rather than blocks; the blocking go-mutation-runner row proves the verifier itself, and `bash scripts/verify-go-mutation.sh` runs it locally"

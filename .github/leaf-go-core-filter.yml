@@ -8,6 +8,7 @@ go_core:
   - 'tools/golangci-lint-filelength/**'
   - 'tools/golangci-lint-eshu/**'
   - 'tools/codemod/**'
+  - 'tools/go-mutate/**'
   - 'Makefile'
   - '.github/workflows/**'
   - '.github/actions/**'

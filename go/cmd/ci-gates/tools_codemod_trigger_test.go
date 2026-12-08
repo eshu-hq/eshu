@@ -42,6 +42,23 @@ func trackedToolsCodemodGoFiles(t *testing.T, root string) []string {
 	return files
 }
 
+// trackedToolsGoMutateGoFiles returns every tracked .go file under
+// tools/go-mutate/. The assertion below must never pass vacuously: a move or
+// rename that empties this set fails loudly instead of proving nothing.
+func trackedToolsGoMutateGoFiles(t *testing.T, root string) []string {
+	t.Helper()
+	files := []string{}
+	for _, f := range trackedGoFiles(t, root) {
+		if strings.HasPrefix(f, "tools/go-mutate/") && strings.HasSuffix(f, ".go") {
+			files = append(files, f)
+		}
+	}
+	if len(files) == 0 {
+		t.Fatal("expected at least one tracked tools/go-mutate/*.go file")
+	}
+	return files
+}
+
 // leafGoCorePatterns returns the dorny path patterns of the go_core key in
 // .github/leaf-go-core-filter.yml. The file is a plain key plus a quoted
 // scalar list, so a line scanner is exact here without a YAML dependency.
@@ -166,6 +183,79 @@ func TestToolsCodemodGateTriggersCoverModule(t *testing.T) {
 			shown = shown[:10]
 		}
 		t.Errorf("hygiene gates do not select %d tools/codemod file(s); a PR touching only one of these "+
+			"would pass `make pre-pr` and first fail in CI. First offenders:\n  %s",
+			len(uncovered), strings.Join(shown, "\n  "))
+	}
+}
+
+// TestToolsGoMutateGateTriggersCoverModule is the tools/go-mutate twin of
+// TestToolsCodemodGateTriggersCoverModule (#12386): a PR touching only
+// tools/go-mutate/** must select the same Go hygiene gates and the
+// go-core lane, or the mutation tool's own formatting and lint rest on
+// manually-run commands.
+func TestToolsGoMutateGateTriggersCoverModule(t *testing.T) {
+	t.Parallel()
+	root := repoRoot(t)
+	regPath := filepath.Join(root, "specs", "ci-gates.v1.yaml")
+	if _, err := os.Stat(regPath); os.IsNotExist(err) {
+		t.Skip("specs/ci-gates.v1.yaml not yet committed — skipping")
+	}
+
+	reg, err := cigates.Load(regPath)
+	if err != nil {
+		t.Fatal("load registry:", err)
+	}
+	byID := map[string]*cigates.Gate{}
+	for i := range reg.Gates {
+		byID[reg.Gates[i].ID] = &reg.Gates[i]
+	}
+
+	files := trackedToolsGoMutateGoFiles(t, root)
+	leafPatterns := leafGoCorePatterns(t, root)
+
+	var uncovered []string
+	for _, gateID := range toolsCodemodGateIDs {
+		gate, ok := byID[gateID]
+		if !ok {
+			t.Fatalf("gate %q not present in the registry", gateID)
+		}
+		leafOK := false
+		for _, trig := range gate.Triggers {
+			if patternCovers("tools/go-mutate/**", trig) || patternCovers(trig, "tools/go-mutate/**") {
+				// The trigger itself names the module subtree; the leaf
+				// filter must then select that trigger (drift class #6055).
+				for _, pat := range leafPatterns {
+					if patternCovers(pat, trig) {
+						leafOK = true
+						break
+					}
+				}
+			}
+		}
+		if !leafOK {
+			t.Errorf("gate %q has no tools/go-mutate/** trigger covered by .github/leaf-go-core-filter.yml (triggers %v)",
+				gateID, gate.Triggers)
+		}
+		for _, f := range files {
+			matched := false
+			for _, trig := range gate.Triggers {
+				if cigates.MatchGlob(trig, f) {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				uncovered = append(uncovered, gateID+":"+f)
+			}
+		}
+	}
+	if len(uncovered) > 0 {
+		sort.Strings(uncovered)
+		shown := uncovered
+		if len(shown) > 10 {
+			shown = shown[:10]
+		}
+		t.Errorf("hygiene gates do not select %d tools/go-mutate file(s); a PR touching only one of these "+
 			"would pass `make pre-pr` and first fail in CI. First offenders:\n  %s",
 			len(uncovered), strings.Join(shown, "\n  "))
 	}

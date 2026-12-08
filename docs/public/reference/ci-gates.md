@@ -40,7 +40,7 @@ An **Odù** is one of its scenarios: a set of recorded facts whose expected
 results are derived from the inputs rather than written by hand. See
 [the Ifá conformance platform](../concepts/ifa-conformance-platform.md).
 
-### Hygiene: Is the change well-formed? (55 gates)
+### Hygiene: Is the change well-formed? (56 gates)
 
 - `go-fmt` (blocking): Checks Go source is formatted with gofumpt so diffs stay consistent.
 - `go-lint` (blocking): Runs golangci-lint across the Go module to catch style and correctness issues.
@@ -97,6 +97,7 @@ results are derived from the inputs rather than written by hand. See
 - `agents-invariants-ledger` (blocking): Fails when a change to the audit files leaves the ledger stale, hand-edited, or holding an exception without evidence (#12036).
 - `go-fuzz-runner` (blocking): Proves the fuzz runner discovers every Fuzz target dynamically, captures a crasher input, scopes PR runs to changed packages, and fails closed on an empty run.
 - `go-deadcode-runner` (blocking): Proves the deadcode ratchet reports a newly added unreachable exported function, passes clean and baselined modules, and fails closed without a baseline.
+- `go-mutation-runner` (blocking): Proves the mutation gate kills mutants in tested code, reports survivors, passes baselined debt, and fails closed without a baseline.
 
 ### Unit: Does the code do what its tests say? (7 gates)
 
@@ -186,7 +187,7 @@ results are derived from the inputs rather than written by hand. See
 - `ifa-load-saturation` (blocking): Checks the real backpressure gate holds under saturation load so overflow work waits and drains instead of dead-lettering.
 - `perf-evidence` (blocking): Requires hot-path PRs to record performance and observability markers in the GitHub PR description rather than committed Markdown files.
 
-### Secondary: What do we watch without blocking a merge? (14 gates)
+### Secondary: What do we watch without blocking a merge? (15 gates)
 
 - `docs-contradiction` (advisory): Advisory scan for self-contradicting statements across public docs, run as a burn-down baseline.
 - `release-sbom-attach` (advisory): Attaches the image SBOM to the GitHub Release after a tag publish; runs only on a tag push.
@@ -202,18 +203,19 @@ results are derived from the inputs rather than written by hand. See
 - `gha-codeql-cache-prune-run` (advisory): Deletes stale CodeQL overlay/trap (keep newest 4/family, >24h) and superseded Linux-X64 Go caches (keep newest 1/family, >12h) to protect the 10 GB cache store.
 - `go-fuzz` (advisory): Fuzzes touched go/ targets 10s each, all 2m nightly. Hangs are reported only when one input runs past 10s before the budget ends: never in the 10s PR/push lane.
 - `go-deadcode` (advisory): Runs deadcode -test over go/cmd/... and fails only on unreachable functions missing from the committed baseline, so audited debt cannot grow.
+- `go-mutation` (advisory): Mutates changed lines in reducer, projector, postgres queue, and auth query code; fails on survivors missing from the baseline.
 
 ## All gates
 
 | Gate id | Name | Category | Tier | Blocking | Local execution | CI workflow / job | Triggers |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `go-fmt` | Go gofumpt formatting | hygiene | pre-commit | true | `bash scripts/dev/precommit-go.sh fmt-all` | test.yml / go-core | 8 path(s): go/**, tools/codemod/**, scripts/dev/precommit-go.sh, … |
-| `go-lint` | Go lint (golangci-lint) | hygiene | pre-commit | true | `bash scripts/dev/precommit-go.sh lint-all`<br>then self-test: `bash scripts/test-precommit-go-cgo-cflags.sh && bash scripts/test-precommit-go-nested-module.sh && bash scripts/test-golangci-awscloud-credentials.sh && bash scripts/test-golangci-eshu-analyzers.sh --skip-tree && cd tools/golangci-lint-eshu && env -u GOROOT go test -count=1 .` | test.yml / go-core | 16 path(s): go/**, tools/codemod/**, scripts/dev/precommit-go.sh, … |
-| `exported-doc-comments` | Exported Go doc comments (new code) | hygiene | pre-pr | true | `bash scripts/verify-exported-doc-comments.sh`<br>then self-test: `bash scripts/test-exported-doc-comments.sh` | test.yml / go-core | 8 path(s): go/**, tools/codemod/**, go/.golangci-exported.yml, … |
+| `go-fmt` | Go gofumpt formatting | hygiene | pre-commit | true | `bash scripts/dev/precommit-go.sh fmt-all` | test.yml / go-core | 9 path(s): go/**, tools/codemod/**, tools/go-mutate/**, … |
+| `go-lint` | Go lint (golangci-lint) | hygiene | pre-commit | true | `bash scripts/dev/precommit-go.sh lint-all`<br>then self-test: `bash scripts/test-precommit-go-cgo-cflags.sh && bash scripts/test-precommit-go-nested-module.sh && bash scripts/test-golangci-awscloud-credentials.sh && bash scripts/test-golangci-eshu-analyzers.sh --skip-tree && cd tools/golangci-lint-eshu && env -u GOROOT go test -count=1 .` | test.yml / go-core | 17 path(s): go/**, tools/codemod/**, tools/go-mutate/**, … |
+| `exported-doc-comments` | Exported Go doc comments (new code) | hygiene | pre-pr | true | `bash scripts/verify-exported-doc-comments.sh`<br>then self-test: `bash scripts/test-exported-doc-comments.sh` | test.yml / go-core | 9 path(s): go/**, tools/codemod/**, tools/go-mutate/**, … |
 | `gate-fix-hints` | Verify gates name their fix | hygiene | pre-pr | true | `bash scripts/verify-gate-fix-hints.sh`<br>then self-test: `bash scripts/test-verify-gate-fix-hints.sh` | test.yml / go-core | 7 path(s): scripts/verify-*.sh, scripts/verify-gate-fix-hints.sh, scripts/test-verify-gate-fix-hints.sh, … |
 | `go-build` | Go build (all binaries) | build | pre-push | true | `cd go && go build ./...` | test.yml / go-core | 1 path(s): go/** |
 | `go-vet` | Go vet | hygiene | pre-push | true | `cd go && go vet ./...` | test.yml / go-core | 1 path(s): go/** |
-| `go-file-cap` | Go 500-line file cap | hygiene | pre-commit | true | `bash scripts/dev/precommit-go.sh filecap-all`<br>then self-test: `bash scripts/test-precommit-go-filecap.sh && cd tools/golangci-lint-filelength && env -u GOROOT go test -count=1 .` | test.yml / go-core | 11 path(s): go/**, scripts/dev/precommit-go.sh, scripts/lib/go-toolchain.sh, … |
+| `go-file-cap` | Go 500-line file cap | hygiene | pre-commit | true | `bash scripts/dev/precommit-go.sh filecap-all`<br>then self-test: `bash scripts/test-precommit-go-filecap.sh && cd tools/golangci-lint-filelength && env -u GOROOT go test -count=1 .` | test.yml / go-core | 12 path(s): go/**, scripts/dev/precommit-go.sh, scripts/lib/go-toolchain.sh, … |
 | `go-dir-gate` | Go directory-size and naming gate | hygiene | pre-commit | true | `bash scripts/dev/precommit-go.sh dirgate-all`<br>then self-test: `cd go && env -u GOROOT go test -count=1 ./cmd/dirgate/` | test.yml / dirgate | 7 path(s): **, go/**, scripts/dev/precommit-go.sh, … |
 | `markdown-file-cap` | Markdown 500-line file cap (go/ and docs/) | hygiene | pre-commit | true | `bash scripts/verify-markdown-line-cap.sh --all`<br>then self-test: `bash scripts/test-verify-markdown-line-cap.sh` | test.yml / markdown-file-cap | 12 path(s): go/**/*.md, docs/**/*.md, .github/workflows/test.yml, … |
 | `scripts-file-cap` | scripts/ 500-line file cap | hygiene | pre-commit | true | `bash scripts/verify-tooling-line-cap.sh --all`<br>then self-test: `bash scripts/test-verify-tooling-line-cap.sh` | test.yml / scripts-file-cap | 12 path(s): scripts/**, scripts/**/*.md, scripts/**/*.json, … |
@@ -349,6 +351,8 @@ results are derived from the inputs rather than written by hand. See
 | `formal-tlc-self-test` | TLA+ gate seeded RED/GREEN mirror | exactness | pre-pr | true | `bash scripts/test-verify-formal-specs.sh` | formal-tlc.yml / Formal TLC gate self-test | 8 path(s): specs/formal/**, scripts/verify-formal-specs.sh, scripts/lib/tla_trace_convert.py, … |
 | `go-deadcode-runner` | Go deadcode runner self-test | hygiene | pre-pr | true | `bash scripts/test-verify-go-deadcode.sh` | go-deadcode.yml / Go deadcode runner self-test | 7 path(s): scripts/verify-go-deadcode.sh, scripts/test-verify-go-deadcode.sh, specs/go-deadcode-baseline.v1.txt, … |
 | `go-deadcode` | Go deadcode (whole tree, ratcheted on PRs, full nightly) | exactness | ci-heavy | false | — (CI-only: reachability is a whole-tree property that needs a warm module cache and the pinned deadcode install; the blocking go-deadcode-runner row proves the verifier itself, and `bash scripts/verify-go-deadcode.sh` runs it locally) | go-deadcode.yml / Go deadcode | 8 path(s): go/**, scripts/verify-go-deadcode.sh, scripts/test-verify-go-deadcode.sh, … |
+| `go-mutation-runner` | Go mutation runner self-test | hygiene | pre-pr | true | `bash scripts/test-verify-go-mutation.sh` | go-mutation.yml / Go mutation runner self-test | 7 path(s): scripts/verify-go-mutation.sh, scripts/test-verify-go-mutation.sh, specs/go-mutation-baseline.v1.txt, … |
+| `go-mutation` | Go mutation (diff-scoped, ratcheted on PRs, nightly union) | exactness | ci-heavy | false | — (CI-only: per-mutant go test time varies with the diff, so the run reports rather than blocks; the blocking go-mutation-runner row proves the verifier itself, and `bash scripts/verify-go-mutation.sh` runs it locally) | go-mutation.yml / Go mutation | 9 path(s): go/**, tools/go-mutate/**, scripts/verify-go-mutation.sh, … |
 | `require-named-branch` | *(alias — local-only branch-state check (detached HEAD, main, master); CI checks out a detached merge ref, so there is no CI mirror of the hook itself; its self-test scripts/dev/test-require-named-branch.sh runs in the agent-doc-refs gate test_command and the Agent hygiene test mirror job)* | — | — | — | — | — | — |
 | `codex-spawn-guard` | *(alias — pre-commit mirror of the agent-canon Codex spawn guard test, also run locally and in CI)* | — | — | — | — | — | — |
 | `goal-role-routing` | *(alias — pre-commit mirror of agent-canon goal router behavior, also run in the local test command and CI hygiene workflow)* | — | — | — | — | — | — |

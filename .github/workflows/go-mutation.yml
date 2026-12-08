@@ -1,0 +1,124 @@
+# Go mutation ratchet lane (#12386).
+#
+# scripts/verify-go-mutation.sh applies AST mutants from the in-tree
+# tools/go-mutate over changed non-test lines in the high-criticality
+# trees (internal/reducer, internal/projector,
+# internal/storage/postgres, auth query packages) and reports killed vs
+# survived mutants with a per-package kill-rate floor, ratcheted against
+# the committed baseline specs/go-mutation-baseline.v1.txt. A pull
+# request or a push to main runs the same diff-scoped check; the nightly
+# run covers the union of the in-scope trees.
+#
+# The runner self-test is blocking: it proves KILL on a well-tested
+# fixture function, SURVIVAL reporting on a tautologically tested
+# predicate, GREEN on a baselined survivor, and fail-closed (exit 2)
+# without a baseline, exercising the real mutator binary through the
+# verifier's documented seams. The mutation run itself is advisory
+# (registry row go-mutation), because per-mutant go test time varies
+# with the diff; a new survivor is still a real weak-test signal.
+name: Go Mutation
+
+on:
+  workflow_call:
+    inputs:
+      plan_jobs:
+        required: true
+        type: string
+      plan_gates:
+        required: true
+        type: string
+      plan_mode:
+        required: true
+        type: string
+  push:
+    branches:
+      - main
+    paths:
+      - "go/**"
+      - "tools/go-mutate/**"
+      - "scripts/verify-go-mutation.sh"
+      - "scripts/test-verify-go-mutation.sh"
+      - "specs/go-mutation-baseline.v1.txt"
+      - "scripts/ci/go-mod-download-retry.sh"
+      - "scripts/lib/gate-fix-hint.sh"
+      - ".github/workflows/go-mutation.yml"
+      - "specs/ci-pr-workflows.d/go-mutation.yml"
+  schedule:
+    - cron: "25 8 * * *"
+  workflow_dispatch:
+
+# The event is part of the group: push and schedule share refs/heads/main, so
+# without it a push to main would cancel the nightly run.
+concurrency:
+  group: ci-leaf-go-mutation-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+
+permissions:
+  contents: read
+
+# #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
+# bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+env:
+  CGO_CFLAGS: "-O2 -g -std=gnu17"
+
+jobs:
+  runner-self-test:
+    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'runner-self-test') }}
+    name: Go mutation runner self-test
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). The fixtures need no modules.
+          cache: false
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Run the mutation verifier self-test
+        run: bash scripts/test-verify-go-mutation.sh
+
+  mutation:
+    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'mutation') }}
+    name: Go mutation
+    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a mutation
+      # failure that never analyzed an input.
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Run the mutation ratchet
+        run: bash scripts/verify-go-mutation.sh

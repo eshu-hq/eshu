@@ -26,6 +26,11 @@
 #   R2 scratch repo: a planted gofumpt violation inside a tools/codemod
 #      module fails the fmt arm (negative control — pre-fix the path was
 #      dropped and the arm exited 0 without analyzing anything).
+#   G6 lint arm on a real tools/go-mutate file: exit 0 and reports >= 1
+#      package (proves go_dirs routes the second out-of-go module instead
+#      of dropping it — without the route it reports 0 packages and exits 0).
+#   R3 scratch repo: a planted gofumpt violation inside a tools/go-mutate
+#      module fails the fmt arm (negative control twin of R2).
 #
 # G1-G3 drive the REAL worktree; R1/G4 build a throwaway repo under $TMPDIR
 # (precommit-go.sh derives every path from `git rev-parse --show-toplevel`,
@@ -131,6 +136,19 @@ else
 	fi
 fi
 
+# --- G6: lint arm on real tools/go-mutate files routes into that module.
+run_repo lint tools/go-mutate/main.go tools/go-mutate/mutate/mutate.go
+if [ "${rc}" -ne 0 ]; then
+	fail "G6: lint tools/go-mutate files exited ${rc}, want 0 (output: $(tail -n 3 "${out_file}" | tr '\n' ' '))"
+else
+	n="$(sed -n 's/^lint: \([0-9][0-9]*\) package.*/\1/p' "${out_file}" | head -1)"
+	if [ -z "${n}" ] || [ "${n}" -lt 1 ]; then
+		fail "G6: lint reported '${n}' packages, want >= 1 — tools/go-mutate paths are dropped"
+	else
+		pass "G6: lint tools/go-mutate files: exit 0, ${n} package(s)"
+	fi
+fi
+
 # --- Scratch fixture: a main module plus one nested module, plus an
 # out-of-go tools/codemod module mirroring the repo's own layout.
 mkdir -p "${fx}/go/internal/ok" "${fx}/go/nest" "${fx}/tools/codemod" "${fx}/.github/workflows"
@@ -145,6 +163,9 @@ printf 'module example.com/fxnest\n\ngo 1.22\n' >"${fx}/go/nest/go.mod"
 printf 'package nest\n\n// Double doubles n.\nfunc Double(n int) int { return 2 * n }\n' >"${fx}/go/nest/nest.go"
 printf 'module example.com/fxcodemod\n\ngo 1.22\n' >"${fx}/tools/codemod/go.mod"
 printf 'package codemodfix\n\n// Double doubles n.\nfunc Double(n int) int { return 2 * n }\n' >"${fx}/tools/codemod/fix.go"
+mkdir -p "${fx}/tools/go-mutate"
+printf 'module example.com/fxgomutate\n\ngo 1.22\n' >"${fx}/tools/go-mutate/go.mod"
+printf 'package gmutatefix\n\n// Double doubles n.\nfunc Double(n int) int { return 2 * n }\n' >"${fx}/tools/go-mutate/fix.go"
 printf 'run: scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@%s\n' \
 	"${golangci_version}" >"${fx}/.github/workflows/test.yml"
 printf 'run: scripts/ci/go-install-retry.sh github.com/securego/gosec/v2/cmd/gosec@%s\n' \
@@ -202,6 +223,21 @@ elif ! rg --quiet --fixed-strings -- 'gofumpt formatting differences' "${out_fil
 	fail "R2: fmt tools/codemod violation names no gofumpt diff (output: $(tail -n 3 "${out_file}" | tr '\n' ' '))"
 else
 	pass "R2: fmt tools/codemod violation: exit ${rc}, names gofumpt diff"
+fi
+
+# --- R3: a tools/go-mutate formatting violation fails the fmt arm.
+printf 'package gmutatefix\n\n// FormatMe is intentionally misformatted.\nfunc FormatMe( ) int { return 42 }\n' \
+	>"${fx}/tools/go-mutate/badfmt.go"
+set +e
+(cd "${fx}" && bash "${script}" fmt tools/go-mutate/badfmt.go) >"${out_file}" 2>&1
+rc=$?
+set -e
+if [ "${rc}" -eq 0 ]; then
+	fail "R3: fmt tools/go-mutate violation exited 0 — the out-of-go module was not analyzed"
+elif ! rg --quiet --fixed-strings -- 'gofumpt formatting differences' "${out_file}"; then
+	fail "R3: fmt tools/go-mutate violation names no gofumpt diff (output: $(tail -n 3 "${out_file}" | tr '\n' ' '))"
+else
+	pass "R3: fmt tools/go-mutate violation: exit ${rc}, names gofumpt diff"
 fi
 
 if [ "${failures}" -ne 0 ]; then
