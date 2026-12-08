@@ -85,12 +85,14 @@ gates:
       - "scripts/verify-exported-doc-comments.sh"
       - "scripts/test-exported-doc-comments.sh"
       - "scripts/lib/gate-diff-base.sh"
+      - "scripts/lib/gate-fix-hint.sh"
     self_test_triggers:
       - "go/.golangci-exported.yml"
       - "go/cmd/doc-comment-lint/**"
       - "scripts/verify-exported-doc-comments.sh"
       - "scripts/test-exported-doc-comments.sh"
       - "scripts/lib/gate-diff-base.sh"
+      - "scripts/lib/gate-fix-hint.sh"
     local:
       # revive's exported rule through golangci-lint --new-from-rev, plus
       # go/cmd/doc-comment-lint for placeholder comments. New-code scope

@@ -67,6 +67,10 @@
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "$0")" && pwd)"
+
+# shellcheck source=scripts/lib/gate-fix-hint.sh
+. "${script_dir}/lib/gate-fix-hint.sh"
+
 repo_root="${ESHU_MOVED_FILE_REFS_REPO_ROOT:-$(cd "${script_dir}/.." && pwd)}"
 allowlist_path="${ESHU_MOVED_FILE_REFS_ALLOWLIST:-${repo_root}/scripts/moved-file-refs-allowlist.txt}"
 # Sibling fragments, one per removed component area; the main file above is
@@ -390,6 +394,7 @@ if [ "${violations}" -gt 0 ]; then
   printf 'refuses branch-authored LINE occurrences ("LINE debt may only decrease"), so a\n' >&2
   printf 'repoint that keeps a line number is rejected outright; a path-only reference is\n' >&2
   printf 'accepted and survives later line drift.\n' >&2
+  gate_print_fix "repoint each listed reference to the path shown (no :NNN line suffix) or drop it, then re-run bash scripts/verify-moved-file-refs.sh"
   printf '\n' >&2
   printf 'If a reference is deliberately historical -- a command transcript or a dated\n' >&2
   printf 'evidence note recording the path as it stood at the time, where repointing would\n' >&2

@@ -22,6 +22,9 @@
 # Self-test: scripts/test-verify-coverage-floors.sh (hermetic RED/GREEN).
 set -euo pipefail
 
+# shellcheck source=scripts/lib/gate-fix-hint.sh
+. "$(cd "$(dirname "$0")" && pwd)/lib/gate-fix-hint.sh"
+
 profile=""
 floors=""
 changed=""
@@ -240,6 +243,7 @@ fi
 
 if [[ "${failures}" -ne 0 ]]; then
 	printf 'verify-coverage-floors: %d floor violation(s)\n' "${failures}" >&2
+	gate_print_fix "add tests covering the listed package(s), then re-run with the same --profile/--floors flags"
 	exit 1
 fi
 printf 'verify-coverage-floors: all floors hold\n'

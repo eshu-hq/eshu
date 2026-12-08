@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# shellcheck source=scripts/lib/gate-fix-hint.sh
+. "$(cd "$(dirname "$0")" && pwd)/lib/gate-fix-hint.sh"
+
 repo_root="${ESHU_CONTRACTTEST_REPO_ROOT:-}"
 if [ -z "$repo_root" ]; then
   repo_root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null \
@@ -14,4 +17,6 @@ cd "$go_dir"
 go run ./internal/collector/conformance/contract/gen \
   -repo-root "$repo_root" \
   -spec "$spec" \
-  -check
+  -check || gate_fail_with_fix \
+  "collector contract data.go drifted from ${spec}" \
+  "go run ./internal/collector/conformance/contract/gen -repo-root ${repo_root} -spec ${spec}"

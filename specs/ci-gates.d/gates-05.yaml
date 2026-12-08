@@ -100,6 +100,7 @@ gates:
       - "scripts/generate-env-registry-doc.sh"
       - "scripts/verify-env-registry-doc.sh"
       - "scripts/test-generate-env-registry-doc.sh"
+      - "scripts/lib/gate-fix-hint.sh"
     # #9621: the machine-readable file classes whose changes can alter the
     # regenerated env-registry reference. The drift check fails when no
     # trigger matches one.

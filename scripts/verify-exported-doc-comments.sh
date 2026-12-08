@@ -40,6 +40,9 @@ config="${script_root}/go/.golangci-exported.yml"
 # shellcheck source=scripts/lib/gate-diff-base.sh
 . "${script_root}/scripts/lib/gate-diff-base.sh"
 
+# shellcheck source=scripts/lib/gate-fix-hint.sh
+. "${script_root}/scripts/lib/gate-fix-hint.sh"
+
 lint_bin="${GOLANGCI_LINT:-}"
 if [ -z "${lint_bin}" ]; then
   lint_bin="$(command -v golangci-lint || true)"
@@ -66,5 +69,8 @@ env -u GOROOT go -C "${script_root}/go" run ./cmd/doc-comment-lint \
 
 if [ "${status}" -eq 0 ]; then
   printf 'verify-exported-doc-comments: PASS (base %s)\n' "${base}"
+else
+  gate_fail_with_fix "new/changed exported identifier(s) lack a useful doc comment" \
+    "give every listed identifier a doc comment starting with its name (no placeholders), then re-run bash scripts/verify-exported-doc-comments.sh"
 fi
 exit "${status}"

@@ -439,6 +439,7 @@ gates:
       - ".github/leaf-query-plan-filter.yml"
       - "scripts/ci/test-query-plan-filter-superset.py"
       - "scripts/test-verify-ci-gates-registry.sh"
+      - "scripts/lib/gate-fix-hint.sh"
       - "scripts/verify-live-required-status-checks.sh"
       - "scripts/test-verify-live-required-status-checks.sh"
       - "scripts/resolve-required-gates-pr.sh"

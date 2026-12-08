@@ -309,7 +309,7 @@ case "$mode" in
 esac
 
 if [ "$fail" -ne 0 ]; then
-  printf '\nFix: remove or rephrase the identifier ("the QA environment",\n' >&2
+  printf '\nFIX: remove or rephrase the identifier ("the QA environment",\n' >&2
   printf '"the production environment", "repo-X" for a repository id). History\n' >&2
   printf 'is not rewritten; only added lines and new commit messages are checked.\n' >&2
   exit 1

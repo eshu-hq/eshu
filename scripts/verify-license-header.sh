@@ -25,6 +25,9 @@
 
 set -euo pipefail
 
+# shellcheck source=scripts/lib/gate-fix-hint.sh
+. "$(cd "$(dirname "$0")" && pwd)/lib/gate-fix-hint.sh"
+
 HEADER_SPDX='// SPDX-License-Identifier: MIT'
 HEADER_COPYRIGHT='// Copyright (c) 2025-2026 eshu-hq'
 
@@ -74,6 +77,7 @@ if [ "${missing}" -ne 0 ]; then
       printf '  ... and %d more\n' "$((missing - 20))"
     fi
     printf '\nRun scripts/add-license-header.sh inside a worktree to repair.\n'
+    gate_print_fix "scripts/add-license-header.sh, then re-run bash scripts/verify-license-header.sh"
     printf 'Required header (lines 1-2 of every .go file):\n'
     printf '  %s\n' "${HEADER_SPDX}"
     printf '  %s\n' "${HEADER_COPYRIGHT}"
