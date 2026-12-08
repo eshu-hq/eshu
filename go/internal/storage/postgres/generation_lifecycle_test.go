@@ -353,3 +353,19 @@ func TestListGenerationLifecycleMapsLoaderFailedAndRejectsMalformedWarningsJSON(
 		t.Fatal("ListGenerationLifecycle() error = nil for malformed aws_warnings_json, want error")
 	}
 }
+
+func TestListGenerationLifecycleQueryPagesBeforeLateralWarningProbe(t *testing.T) {
+	t.Parallel()
+
+	cteIdx := strings.Index(listGenerationLifecycleQuery, "WITH paged_generations AS (")
+	limitIdx := strings.Index(listGenerationLifecycleQuery, "LIMIT $7")
+	fromPagedIdx := strings.Index(listGenerationLifecycleQuery, "FROM paged_generations AS generation")
+	lateralIdx := strings.Index(listGenerationLifecycleQuery, "LEFT JOIN LATERAL")
+	if cteIdx < 0 || limitIdx < 0 || fromPagedIdx < 0 || lateralIdx < 0 {
+		t.Fatalf("listGenerationLifecycleQuery missing paged_generations CTE / LIMIT / LATERAL markers:\n%s", listGenerationLifecycleQuery)
+	}
+	if cteIdx >= limitIdx || limitIdx >= fromPagedIdx || fromPagedIdx >= lateralIdx {
+		t.Fatalf("listGenerationLifecycleQuery must bound paged_generations with LIMIT $7 before LATERAL joins (cte=%d limit=%d fromPaged=%d lateral=%d)",
+			cteIdx, limitIdx, fromPagedIdx, lateralIdx)
+	}
+}

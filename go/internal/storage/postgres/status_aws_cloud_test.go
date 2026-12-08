@@ -199,3 +199,19 @@ func TestReadAWSCloudScanStatusesSkipsFactRecordsWhenFactWarningsDisabled(t *tes
 		t.Fatalf("metrics summary AWS scan status query must not query fact_records, got: %v", queryer.queries)
 	}
 }
+
+func TestAWSCloudScanStatusQueryPagesBeforeLateralWarningProbe(t *testing.T) {
+	t.Parallel()
+
+	cteIdx := strings.Index(awsCloudScanStatusQuery, "WITH paged_statuses AS (")
+	limitIdx := strings.Index(awsCloudScanStatusQuery, "LIMIT $1")
+	fromPagedIdx := strings.Index(awsCloudScanStatusQuery, "FROM paged_statuses AS aws_scan_status")
+	lateralIdx := strings.Index(awsCloudScanStatusQuery, "LEFT JOIN LATERAL")
+	if cteIdx < 0 || limitIdx < 0 || fromPagedIdx < 0 || lateralIdx < 0 {
+		t.Fatalf("awsCloudScanStatusQuery missing paged_statuses CTE / LIMIT / LATERAL markers:\n%s", awsCloudScanStatusQuery)
+	}
+	if cteIdx >= limitIdx || limitIdx >= fromPagedIdx || fromPagedIdx >= lateralIdx {
+		t.Fatalf("awsCloudScanStatusQuery must bound paged_statuses with LIMIT $1 before LATERAL join (cte=%d limit=%d fromPaged=%d lateral=%d)",
+			cteIdx, limitIdx, fromPagedIdx, lateralIdx)
+	}
+}

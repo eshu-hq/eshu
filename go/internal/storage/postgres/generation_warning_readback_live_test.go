@@ -22,10 +22,24 @@ import (
 )
 
 type awsWarningExplainPlanNode struct {
-	NodeType     string                      `json:"Node Type"`
-	RelationName string                      `json:"Relation Name"`
-	IndexName    string                      `json:"Index Name"`
-	Plans        []awsWarningExplainPlanNode `json:"Plans"`
+	NodeType            string                      `json:"Node Type"`
+	RelationName        string                      `json:"Relation Name"`
+	IndexName           string                      `json:"Index Name"`
+	IndexCond           string                      `json:"Index Cond"`
+	Filter              string                      `json:"Filter"`
+	ActualRows          float64                     `json:"Actual Rows"`
+	ActualLoops         float64                     `json:"Actual Loops"`
+	RowsRemovedByFilter float64                     `json:"Rows Removed by Filter"`
+	SharedHitBlocks     int64                       `json:"Shared Hit Blocks"`
+	SharedReadBlocks    int64                       `json:"Shared Read Blocks"`
+	Plans               []awsWarningExplainPlanNode `json:"Plans"`
+}
+
+type awsWarningExplainResult struct {
+	Plan          awsWarningExplainPlanNode
+	PlanningTime  float64
+	ExecutionTime float64
+	RawJSON       string
 }
 
 func (n awsWarningExplainPlanNode) walk(visit func(awsWarningExplainPlanNode)) {
@@ -72,41 +86,101 @@ func applyAWSCloudWarningLiveSchema(ctx context.Context, database *sql.DB) error
 	return nil
 }
 
-func explainStatementPlan(t *testing.T, ctx context.Context, database *sql.DB, stmt string, args ...any) awsWarningExplainPlanNode {
+func explainPreparedPlanMode(
+	t *testing.T,
+	ctx context.Context,
+	conn *sql.Conn,
+	stmtName string,
+	planMode string,
+	query string,
+	execArgsSQL string,
+) awsWarningExplainResult {
 	t.Helper()
-	explainSQL := "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + stmt
+
+	if _, err := conn.ExecContext(ctx, "PREPARE "+stmtName+" AS "+query); err != nil {
+		t.Fatalf("PREPARE %s (%s) failed: %v\nquery:\n%s", stmtName, planMode, err, query)
+	}
+	defer func() {
+		_, _ = conn.ExecContext(ctx, "DEALLOCATE "+stmtName)
+	}()
+
+	if _, err := conn.ExecContext(ctx, "SET plan_cache_mode = "+planMode); err != nil {
+		t.Fatalf("SET plan_cache_mode = %s failed: %v", planMode, err)
+	}
+	defer func() {
+		_, _ = conn.ExecContext(ctx, "RESET plan_cache_mode")
+	}()
+
+	explainSQL := "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) EXECUTE " + stmtName + "(" + execArgsSQL + ")"
 	var raw string
-	if err := database.QueryRowContext(ctx, explainSQL, args...).Scan(&raw); err != nil {
-		t.Fatalf("EXPLAIN ANALYZE failed: %v\nquery:\n%s", err, stmt)
+	if err := conn.QueryRowContext(ctx, explainSQL).Scan(&raw); err != nil {
+		t.Fatalf("EXPLAIN ANALYZE %s (%s) failed: %v\nstmt:\n%s", stmtName, planMode, err, explainSQL)
 	}
 	var payload []struct {
-		Plan awsWarningExplainPlanNode `json:"Plan"`
+		Plan          awsWarningExplainPlanNode `json:"Plan"`
+		PlanningTime  float64                   `json:"Planning Time"`
+		ExecutionTime float64                   `json:"Execution Time"`
 	}
 	if err := json.Unmarshal([]byte(raw), &payload); err != nil || len(payload) != 1 {
 		t.Fatalf("decode EXPLAIN payload failed (err=%v): %s", err, raw)
 	}
-	t.Logf("EXPLAIN JSON:\n%s", raw)
-	return payload[0].Plan
+	t.Logf("%s [%s] planning=%.3fms execution=%.3fms\nEXPLAIN JSON:\n%s",
+		stmtName, planMode, payload[0].PlanningTime, payload[0].ExecutionTime, raw)
+	return awsWarningExplainResult{
+		Plan:          payload[0].Plan,
+		PlanningTime:  payload[0].PlanningTime,
+		ExecutionTime: payload[0].ExecutionTime,
+		RawJSON:       raw,
+	}
 }
 
-func assertNoFactRecordsSeqScan(t *testing.T, root awsWarningExplainPlanNode, label string) {
+func assertFactRecordsWarningPlan(
+	t *testing.T,
+	res awsWarningExplainResult,
+	label string,
+	maxLateralLoops float64,
+	maxRowsRemovedPerLoop float64,
+) {
 	t.Helper()
 	sawFactScan := false
-	sawFactIndex := false
-	root.walk(func(node awsWarningExplainPlanNode) {
+	sawWarningSeekIndex := false
+	res.Plan.walk(func(node awsWarningExplainPlanNode) {
+		if node.RelationName == "fact_work_items" && node.ActualLoops > maxLateralLoops {
+			t.Errorf("%s fact_work_items probe Actual Loops = %.0f, want <= %.0f (LATERAL ran before LIMIT)", label, node.ActualLoops, maxLateralLoops)
+		}
 		if node.RelationName != "fact_records" {
 			return
 		}
 		sawFactScan = true
 		if node.NodeType == "Seq Scan" {
-			t.Fatalf("%s planned a Seq Scan on fact_records (index=%q); expected index scan on fact_records_scope_generation_idx", label, node.IndexName)
+			t.Errorf("%s planned a Seq Scan on fact_records (index=%q); expected fact_records_scope_generation_idx or fact_records_collector_status_active_idx", label, node.IndexName)
+			return
 		}
-		if strings.Contains(node.NodeType, "Index") {
-			sawFactIndex = true
+		if !strings.Contains(node.NodeType, "Index") {
+			t.Errorf("%s used non-index scan %q on fact_records", label, node.NodeType)
+			return
+		}
+		switch node.IndexName {
+		case "fact_records_scope_generation_idx", "fact_records_collector_status_active_idx":
+			sawWarningSeekIndex = true
+		default:
+			t.Errorf("%s used index %q on fact_records; want fact_records_scope_generation_idx or fact_records_collector_status_active_idx (NOT fact_records_scope_generation_keyset_idx)", label, node.IndexName)
+		}
+		if !strings.Contains(node.IndexCond, "fact_kind") {
+			t.Errorf("%s index %q missing fact_kind in Index Cond (%q)", label, node.IndexName, node.IndexCond)
+		}
+		if node.ActualLoops > maxLateralLoops {
+			t.Errorf("%s fact_records probe Actual Loops = %.0f, want <= %.0f (LATERAL ran before LIMIT)", label, node.ActualLoops, maxLateralLoops)
+		}
+		if node.RowsRemovedByFilter > maxRowsRemovedPerLoop {
+			t.Errorf("%s fact_records Rows Removed by Filter = %.2f, want <= %.2f (scanning non-warning facts)", label, node.RowsRemovedByFilter, maxRowsRemovedPerLoop)
 		}
 	})
-	if !sawFactScan || !sawFactIndex {
-		t.Fatalf("%s expected an index scan on fact_records (sawFactScan=%t sawFactIndex=%t)", label, sawFactScan, sawFactIndex)
+	if !sawFactScan || !sawWarningSeekIndex {
+		t.Errorf("%s expected warning-seeking index scan on fact_records (sawFactScan=%t sawWarningSeekIndex=%t)", label, sawFactScan, sawWarningSeekIndex)
+	}
+	if res.ExecutionTime >= 50.0 {
+		t.Errorf("%s Execution Time = %.3f ms, want < 50.0 ms", label, res.ExecutionTime)
 	}
 }
 
@@ -120,8 +194,11 @@ func TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive(t *testing.T) {
 		}
 	}
 
-	// Seed 40 background scopes and 2,000 non-warning fact_records rows so
-	// PostgreSQL chooses index probes over fact_records rather than tiny-table seq scans.
+	// Seed a production-shaped fixture:
+	// - 40 background scopes x 260 non-warning aws_resource facts = 10,400 facts
+	// - 1 large hot target generation with 10,000 non-warning aws_resource facts
+	//   + 4 aws_warning facts (3 active + 1 tombstoned)
+	// - 84 aws_scan_status rows (> Limit=50) spanning background and target scopes
 	exec("background scopes", `
 		INSERT INTO ingestion_scopes (
 			scope_id, scope_kind, source_system, source_key, collector_kind,
@@ -140,10 +217,22 @@ func TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive(t *testing.T) {
 		)
 		SELECT
 			'gen-bg-' || i, 'aws:99990000' || lpad(i::text, 4, '0') || ':us-east-1:aws',
-			'scheduled', now() - interval '1 hour', now() - interval '1 hour', 'completed', '{}'::jsonb
+			'scheduled', now() - (i || ' minutes')::interval, now() - (i || ' minutes')::interval, 'completed', '{}'::jsonb
 		FROM generate_series(1, 40) AS i
 	`)
-	exec("background fact_records", `
+	exec("background work items", `
+		INSERT INTO fact_work_items (
+			work_item_id, scope_id, generation_id, stage, domain, status,
+			attempt_count, created_at, updated_at
+		)
+		SELECT
+			'wi-bg-' || i,
+			'aws:99990000' || lpad(i::text, 4, '0') || ':us-east-1:aws',
+			'gen-bg-' || i, 'reducer', 'aws_cloud_runtime_drift', 'succeeded',
+			1, now() - (i || ' minutes')::interval, now() - (i || ' minutes')::interval
+		FROM generate_series(1, 40) AS i
+	`)
+	exec("background fact_records (10,400 non-warning rows)", `
 		INSERT INTO fact_records (
 			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
 			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
@@ -155,7 +244,25 @@ func TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive(t *testing.T) {
 			'aws', 'src-bg-' || i || '-' || f,
 			now() - interval '1 hour', now() - interval '1 hour', FALSE, '{}'::jsonb
 		FROM generate_series(1, 40) AS i
-		CROSS JOIN generate_series(1, 50) AS f
+		CROSS JOIN generate_series(1, 260) AS f
+	`)
+	exec("background aws_scan_status rows (80 rows across two collector prefixes)", `
+		INSERT INTO aws_scan_status (
+			collector_instance_id, account_id, region, service_kind,
+			scope_id, generation_id, status, commit_status, updated_at
+		)
+		SELECT
+			CASE WHEN i <= 20 THEN 'collector-aws-bg' ELSE 'collector-aws-zbg' END,
+			'99990000' || lpad(i::text, 4, '0'),
+			'us-east-1',
+			svc,
+			'aws:99990000' || lpad(i::text, 4, '0') || ':us-east-1:aws',
+			'gen-bg-' || i,
+			'succeeded',
+			'committed',
+			now() - (i || ' minutes')::interval
+		FROM generate_series(1, 40) AS i
+		CROSS JOIN (VALUES ('ec2'), ('rds')) AS s(svc)
 	`)
 
 	const targetScope = "aws:123456789012:us-east-1:aws"
@@ -198,6 +305,19 @@ func TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive(t *testing.T) {
 			('collector-aws-live', '123456789012', 'us-east-1', 's3',  '%s', '%s', 'succeeded', 'committed', now())
 	`, targetScope, targetGen, targetScope, targetGen, targetScope, targetGen, targetScope, targetGen))
 
+	exec("target non-warning fact_records (10,000 rows in hot generation)", fmt.Sprintf(`
+		INSERT INTO fact_records (
+			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+		)
+		SELECT
+			'fact-hot-' || f,
+			'%s', '%s', 'aws_resource', 'sfk-hot-' || f,
+			'aws', 'src-hot-' || f,
+			now(), now(), FALSE, '{}'::jsonb
+		FROM generate_series(1, 10000) AS f
+	`, targetScope, targetGen))
+
 	exec("aws_warning facts including tombstoned s3", fmt.Sprintf(`
 		INSERT INTO fact_records (
 			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
@@ -224,7 +344,9 @@ func TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive(t *testing.T) {
 	}
 	bySvc := map[string]cloud.AWSScanStatus{}
 	for _, row := range statuses {
-		bySvc[row.ServiceKind] = row
+		if row.CollectorInstanceID == "collector-aws-live" {
+			bySvc[row.ServiceKind] = row
+		}
 	}
 	if got := bySvc["iam"]; got.WarningCount != 1 || !reflect.DeepEqual(got.DeniedServices, []string{"iam"}) || len(got.SkippedServices) != 0 {
 		t.Fatalf("iam scan status unexpected: %+v", got)
@@ -254,12 +376,43 @@ func TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive(t *testing.T) {
 		t.Fatalf("lifecycle warning rollup unexpected: %+v", rec)
 	}
 
-	scanPlan := explainStatementPlan(t, ctx, database, awsCloudScanStatusQuery, awsCloudScanStatusLimit+1)
-	assertNoFactRecordsSeqScan(t, scanPlan, "awsCloudScanStatusQuery")
+	unfilteredPage, err := NewStatusStore(SQLDB{DB: database}).ListGenerationLifecycle(ctx, generation.LifecycleFilter{
+		Limit: 20,
+	})
+	if err != nil {
+		t.Fatalf("ListGenerationLifecycle(unfiltered) error = %v", err)
+	}
+	if len(unfilteredPage.Records) != 20 || !unfilteredPage.Truncated {
+		t.Fatalf("unfiltered lifecycle records=%d truncated=%t, want 20/true", len(unfilteredPage.Records), unfilteredPage.Truncated)
+	}
+	if unfilteredPage.Records[0].ScopeID != targetScope || unfilteredPage.Records[0].WarningCount != 3 {
+		t.Fatalf("unfiltered first row = %+v, want target hot generation with WarningCount=3", unfilteredPage.Records[0])
+	}
 
-	lifecyclePlan := explainStatementPlan(
-		t, ctx, database, listGenerationLifecycleQuery,
-		targetScope, "", "", "", "", "", 51, false, []string{}, []string{},
-	)
-	assertNoFactRecordsSeqScan(t, lifecyclePlan, "listGenerationLifecycleQuery")
+	conn, err := database.Conn(ctx)
+	if err != nil {
+		t.Fatalf("database.Conn() error = %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	for _, mode := range []string{"auto", "force_generic_plan"} {
+		unfilteredRes := explainPreparedPlanMode(
+			t, ctx, conn, "lifecycle_unfiltered_"+mode, mode, listGenerationLifecycleQuery,
+			`'', '', '', '', '', '', 20, false, '{}'::text[], '{}'::text[]`,
+		)
+		assertFactRecordsWarningPlan(t, unfilteredRes, "listGenerationLifecycleQuery unfiltered ["+mode+"]", 20, 1)
+
+		scopedArgs := fmt.Sprintf(`'%s', '', '', '', '', '', 50, false, '{}'::text[], '{}'::text[]`, targetScope)
+		scopedRes := explainPreparedPlanMode(
+			t, ctx, conn, "lifecycle_scoped_"+mode, mode, listGenerationLifecycleQuery,
+			scopedArgs,
+		)
+		assertFactRecordsWarningPlan(t, scopedRes, "listGenerationLifecycleQuery scoped ["+mode+"]", 1, 1)
+
+		scanRes := explainPreparedPlanMode(
+			t, ctx, conn, "aws_scan_status_"+mode, mode, awsCloudScanStatusQuery,
+			`50`,
+		)
+		assertFactRecordsWarningPlan(t, scanRes, "awsCloudScanStatusQuery ["+mode+"]", 50, 4)
+	}
 }

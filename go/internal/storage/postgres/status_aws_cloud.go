@@ -22,6 +22,35 @@ import (
 const AWSWarningFactKind = "aws_warning"
 
 const awsCloudScanStatusQuery = `
+WITH paged_statuses AS (
+    SELECT
+        aws_scan_status.collector_instance_id,
+        aws_scan_status.account_id,
+        aws_scan_status.region,
+        aws_scan_status.service_kind,
+        aws_scan_status.scope_id,
+        aws_scan_status.generation_id,
+        aws_scan_status.status,
+        aws_scan_status.commit_status,
+        aws_scan_status.failure_class,
+        aws_scan_status.failure_message,
+        aws_scan_status.api_call_count,
+        aws_scan_status.throttle_count,
+        aws_scan_status.warning_count,
+        aws_scan_status.resource_count,
+        aws_scan_status.relationship_count,
+        aws_scan_status.tag_observation_count,
+        aws_scan_status.budget_exhausted,
+        aws_scan_status.credential_failed,
+        aws_scan_status.last_started_at,
+        aws_scan_status.last_observed_at,
+        aws_scan_status.last_completed_at,
+        aws_scan_status.last_successful_at,
+        aws_scan_status.updated_at
+    FROM aws_scan_status
+    ORDER BY aws_scan_status.collector_instance_id ASC, aws_scan_status.account_id ASC, aws_scan_status.region ASC, aws_scan_status.service_kind ASC
+    LIMIT $1
+)
 SELECT
     aws_scan_status.collector_instance_id,
     aws_scan_status.account_id,
@@ -47,7 +76,7 @@ SELECT
     aws_scan_status.last_successful_at,
     aws_scan_status.updated_at,
     COALESCE(warnings.aws_warnings_json, '[]') AS aws_warnings_json
-FROM aws_scan_status
+FROM paged_statuses AS aws_scan_status
 LEFT JOIN LATERAL (
     SELECT
         COALESCE(
@@ -74,7 +103,6 @@ LEFT JOIN LATERAL (
       )
 ) AS warnings ON TRUE
 ORDER BY aws_scan_status.collector_instance_id ASC, aws_scan_status.account_id ASC, aws_scan_status.region ASC, aws_scan_status.service_kind ASC
-LIMIT $1
 `
 
 const awsCloudScanStatusSummaryQuery = `
