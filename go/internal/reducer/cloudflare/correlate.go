@@ -128,7 +128,15 @@ func buildOriginIndex(factsList []pgcloudflare.OriginCandidateFact) (*originInde
 			if err != nil {
 				continue
 			}
-			idx.addAWSResource(res)
+			idx.addAWSResource(awsOriginResourceInput{
+				AccountID:          res.AccountID,
+				Region:             res.Region,
+				ResourceType:       res.ResourceType,
+				ResourceID:         res.ResourceID,
+				ARN:                payloadcore.DerefString(res.ARN),
+				Attributes:         res.Attributes,
+				CorrelationAnchors: res.CorrelationAnchors,
+			})
 		case cloud.AWSSecurityGroupRuleFactKind:
 			rule, err := schemadecode.DecodeAWSSecurityGroupRule(env)
 			if err != nil {
@@ -153,9 +161,19 @@ func defaultSchemaVersionForCandidate(factKind string) string {
 	return "1.0.0"
 }
 
-func (idx *originIndex) addAWSResource(res awsv1.Resource) {
+type awsOriginResourceInput struct {
+	AccountID          string
+	Region             string
+	ResourceType       string
+	ResourceID         string
+	ARN                string
+	Attributes         map[string]any
+	CorrelationAnchors []string
+}
+
+func (idx *originIndex) addAWSResource(res awsOriginResourceInput) {
 	resourceID := strings.TrimSpace(res.ResourceID)
-	arn := strings.TrimSpace(payloadcore.DerefString(res.ARN))
+	arn := strings.TrimSpace(res.ARN)
 	if resourceID == "" {
 		resourceID = arn
 	}
