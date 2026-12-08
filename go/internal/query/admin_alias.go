@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package query //nolint:dirgate // S1 root alias shim for #6060: type aliases and thin forwarders for the moved admin family must live in package query so handler wiring, cmd constructors, and staying callers compile unchanged.
+// root alias shim for #6060 (exempted via cmd/dirgate/baseline-naming.tsv).
+package query
 
 import (
 	"database/sql"

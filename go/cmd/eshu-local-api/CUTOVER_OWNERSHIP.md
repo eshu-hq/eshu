@@ -194,6 +194,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `GET /api/v0/secrets-iam/posture-summary` | SecretsIAM | paths/infrastructure/secrets_iam.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/secrets-iam/privilege-posture-observations` | SecretsIAM | paths/infrastructure/secrets_iam.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/secrets-iam/secret-access-paths` | SecretsIAM | paths/infrastructure/secrets_iam.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/security/toxic-combinations` | Security | paths/security/toxic_combinations.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/semantic/code-hints` | SemanticEvidence | paths/search/semantic_evidence.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/semantic/documentation-observations` | SemanticEvidence | paths/search/semantic_evidence.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/service-catalog/correlations` | ServiceCatalog | paths/service/catalog.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
@@ -348,6 +349,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `POST /api/v0/impact/developer-change-plan` | Impact | paths/impact/rest.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `POST /api/v0/impact/entity-map` | Impact | paths/impact/rest.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `POST /api/v0/impact/explain-dependency-path` | Impact | paths/impact/rest.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `POST /api/v0/impact/host-blast-radius` | Impact | paths/impact/host_blast_radius.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `POST /api/v0/impact/pre-change` | Impact | paths/impact/rest.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `POST /api/v0/impact/resource-investigation` | Impact | paths/impact/rest.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `POST /api/v0/impact/trace-deployment-chain` | Impact | paths/impact/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |

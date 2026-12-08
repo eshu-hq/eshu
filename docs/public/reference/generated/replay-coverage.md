@@ -4,14 +4,14 @@
 
 Every non-exempt required surface maps to a committed scenario and the named proof gate that must pass. Exempt rows carry the audited reason that a proof class does not apply. The inventory check itself is credential-free and Docker-free; backend-required scenarios run in their named proof gates. This dashboard is generated from the C-1 coverage manifest and the source-of-truth registries (epic [#4172](https://github.com/eshu-hq/eshu/issues/4172)); it is refreshed by the replay-coverage gate so the gap is reviewable in a PR diff.
 
-**Overall: 474/474 surfaces satisfied (100.00%)** — mode: blocking.
+**Overall: 476/476 surfaces satisfied (100.00%)** — mode: blocking.
 
 ## Coverage by axis
 
 | Axis | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | authorization_catalog | 24 | 24 | 100.00% | 0 | 0 | 0 |
-| Capability claims | 164 | 164 | 100.00% | 0 | 0 | 0 |
+| Capability claims | 166 | 166 | 100.00% | 0 | 0 | 0 |
 | Read surfaces (CLI) | 7 | 7 | 100.00% | 0 | 0 | 0 |
 | Read surfaces (API/MCP) | 29 | 29 | 100.00% | 0 | 0 | 1 |
 | Parsers | 4 | 4 | 100.00% | 0 | 0 | 0 |
@@ -21,13 +21,13 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | Retractable edge types (delta) | 78 | 78 | 100.00% | 0 | 0 | 0 |
 | Retractable node types (delta) | 105 | 105 | 100.00% | 0 | 0 | 1 |
 | Collectors | 16 | 16 | 100.00% | 0 | 0 | 10 |
-| **Total** | **474** | **474** | **100.00%** | **0** | **0** | **13** |
+| **Total** | **476** | **476** | **100.00%** | **0** | **0** | **13** |
 
 ## Coverage by scenario type
 
 | Scenario type | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| baseline | 244 | 244 | 100.00% | 0 | 0 | 3 |
+| baseline | 246 | 246 | 100.00% | 0 | 0 | 3 |
 | cost | 33 | 33 | 100.00% | 0 | 0 | 1 |
 | crash | 2 | 2 | 100.00% | 0 | 0 | 0 |
 | delta_tombstone | 184 | 184 | 100.00% | 0 | 0 | 1 |
@@ -46,7 +46,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 
 None. Every non-exempt required surface has a replay scenario; exemptions carry audited reasons.
 
-## Covered surfaces (474)
+## Covered surfaces (476)
 
 | Surface | Scenario type | Scenario | Proof gate | Artifact / exemption reason |
 | --- | --- | --- | --- | --- |
@@ -182,6 +182,7 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `capability:platform_impact.entity_map` | baseline | capability_claim | capability-inventory | `platform_impact.entity_map` |
 | `capability:platform_impact.environment_compare` | baseline | capability_claim | capability-inventory | `platform_impact.environment_compare` |
 | `capability:platform_impact.graph_summary_packet` | baseline | capability_claim | capability-inventory | `platform_impact.graph_summary_packet` |
+| `capability:platform_impact.host_blast_radius` | baseline | capability_claim | capability-inventory | `platform_impact.host_blast_radius` |
 | `capability:platform_impact.infra_resource_aggregate` | baseline | capability_claim | capability-inventory | `platform_impact.infra_resource_aggregate` |
 | `capability:platform_impact.pre_change` | baseline | capability_claim | capability-inventory | `platform_impact.pre_change` |
 | `capability:platform_impact.relationships_catalog` | baseline | correlation | golden-corpus-gate-neo4j | `rc-11` |
@@ -206,6 +207,7 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `capability:secrets_iam.privilege_posture_observations.list` | baseline | capability_claim | capability-inventory | `secrets_iam.privilege_posture_observations.list` |
 | `capability:secrets_iam.secret_access_paths.list` | baseline | capability_claim | capability-inventory | `secrets_iam.secret_access_paths.list` |
 | `capability:security.hardcoded_secrets` | baseline | capability_claim | capability-inventory | `security.hardcoded_secrets` |
+| `capability:security.toxic_combinations.list` | baseline | capability_claim | capability-inventory | `security.toxic_combinations.list` |
 | `capability:semantic_evidence.code_hints.list` | baseline | capability_claim | capability-inventory | `semantic_evidence.code_hints.list` |
 | `capability:semantic_evidence.documentation_observations.list` | baseline | capability_claim | capability-inventory | `semantic_evidence.documentation_observations.list` |
 | `capability:semantic_extraction.status` | baseline | capability_claim | capability-inventory | `semantic_extraction.status` |

@@ -43,6 +43,7 @@ func TestStrictRequestSchemasClosed(t *testing.T) {
 		{Contract, "Contract"},
 		{Rest, "Rest"},
 		{Exposure, "Exposure"},
+		{HostBlastRadius, "HostBlastRadius"},
 	} {
 		for path, node := range fragment(t, tc.raw, tc.where) {
 			if _, dup := doc[path]; dup {
@@ -83,6 +84,8 @@ func TestStrictRequestSchemasClosed(t *testing.T) {
 		{"post", "/api/v0/impact/contracts"},
 		// Owner: impact/exposure.go.
 		{"post", "/api/v0/impact/trace-exposure-path"},
+		// Owner: impact/host_blast_radius.go.
+		{"post", "/api/v0/impact/host-blast-radius"},
 		// Owner: impact/routes.go.
 		{"post", "/api/v0/impact/trace-deployment-chain"},
 		{"post", "/api/v0/impact/change-surface"},

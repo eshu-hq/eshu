@@ -149,17 +149,16 @@ func loadSpecPaths(t *testing.T) (paths, schemas map[string]any) {
 }
 
 // TestStrictRequestRouteCensus pins the derived write-route census:
-// 123 post/put/patch application/json request schemas at #11766
-// close-out, 122 strict-decoded and 1 allowlisted non-strict
-// (relationships/catalog). A new or removed write route must update
-// this pin and, when its handler does not strict-decode, the
+// 125 post/put/patch application/json request schemas, 124 strict-decoded
+// and 1 allowlisted non-strict (relationships/catalog). A new or removed write
+// route must update this pin and, when its handler does not strict-decode, the
 // allowlist with its decoder cited.
 func TestStrictRequestRouteCensus(t *testing.T) {
 	t.Parallel()
 
 	paths, schemas := loadSpecPaths(t)
 	strict, allowlisted := strictDerivedRoutes(t, paths, schemas)
-	if got, want := len(strict)+len(allowlisted), 124; got != want {
+	if got, want := len(strict)+len(allowlisted), 125; got != want {
 		t.Errorf("derived write routes = %d, want %d (update the census consciously)", got, want)
 	}
 	if got, want := len(allowlisted), 1; got != want {

@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/openapi"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
+	querysecurity "github.com/eshu-hq/eshu/go/internal/query/security"
 	tfcatalog "github.com/eshu-hq/eshu/go/internal/query/terraform/catalog"
 )
 
@@ -114,6 +115,7 @@ type APIRouter struct {
 	ServiceCatalog                 *ServiceCatalogHandler
 	Kubernetes                     *KubernetesHandler
 	SecretsIAM                     *SecretsIAMHandler
+	Security                       *querysecurity.Handler
 	ObservabilityCoverage          *ObservabilityCoverageHandler
 	Images                         *ImageHandler
 	TagHistory                     *TagHistoryHandler
@@ -356,6 +358,9 @@ func (a *APIRouter) Mount(mux *http.ServeMux) {
 	// Secrets / IAM posture
 	if a.SecretsIAM != nil {
 		a.SecretsIAM.Mount(mux)
+	}
+	if a.Security != nil {
+		a.Security.Mount(mux)
 	}
 
 	// Observability coverage

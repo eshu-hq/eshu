@@ -19,6 +19,7 @@ import (
 	querydeployconfig "github.com/eshu-hq/eshu/go/internal/query/deploy/config"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
+	querysecurity "github.com/eshu-hq/eshu/go/internal/query/security"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
 	tfcatalog "github.com/eshu-hq/eshu/go/internal/query/terraform/catalog"
 	"github.com/eshu-hq/eshu/go/internal/serviceintelhttp"
@@ -121,6 +122,7 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	reflect.TypeFor[runtimedeclaration.Handler]():        graphLaneRuntimeDeclarationPorts,
 	reflect.TypeFor[query.SSMHostInventoryHandler]():     graphLaneSSMHostPorts,
 	reflect.TypeFor[manifest.Handler]():                  {literal: "manifest.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Instruments": instrumentsNotAStore}},
+	reflect.TypeFor[querysecurity.Handler]():             {literal: "querysecurity.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Logger": loggerNotAStore, "Instruments": instrumentsNotAStore}},
 	reflect.TypeFor[querydeployconfig.Handler]():         {literal: "deployconfig.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Instruments": instrumentsNotAStore}},
 	reflect.TypeFor[query.AdminHandler]():                catalogLookupAdminPorts,
 	reflect.TypeFor[query.AdminRetirementHandler]():      catalogLookupRetirementPorts,

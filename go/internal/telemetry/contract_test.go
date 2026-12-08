@@ -309,6 +309,8 @@ func TestSpanNames(t *testing.T) {
 		"query.deployment_config",
 		"query.container_image_tag_history",
 		"query.repository_deployed_infrastructure",
+		"query.toxic_combinations",
+		"query.host_blast_radius",
 		"scanner_worker.claim.process",
 		"scanner_worker.analyze",
 		"scanner_worker.fact.emit_batch",

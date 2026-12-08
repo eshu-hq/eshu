@@ -66,7 +66,8 @@ func ScopedImpactCompareRoute(r *http.Request) bool {
 		"/api/v0/impact/deployment-config-influence",
 		"/api/v0/impact/trace-resource-to-code",
 		"/api/v0/impact/explain-dependency-path",
-		"/api/v0/impact/trace-exposure-path":
+		"/api/v0/impact/trace-exposure-path",
+		"/api/v0/impact/host-blast-radius":
 		return true
 	default:
 		return false

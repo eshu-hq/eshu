@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 474,
-    "covered": 461,
+    "total": 476,
+    "covered": 463,
     "uncovered": 0,
     "unresolved": 0,
     "exempt": 13,
@@ -23,8 +23,8 @@
     },
     {
       "registry": "capability_matrix",
-      "total": 164,
-      "covered": 164,
+      "total": 166,
+      "covered": 166,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -125,8 +125,8 @@
   "scenario_type_summaries": [
     {
       "scenario_type": "baseline",
-      "total": 244,
-      "covered": 241,
+      "total": 246,
+      "covered": 243,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 3,
@@ -1507,6 +1507,16 @@
     },
     {
       "registry": "capability_matrix",
+      "key": "capability:platform_impact.host_blast_radius",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "platform_impact.host_blast_radius",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"platform_impact.host_blast_radius\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
       "key": "capability:platform_impact.infra_resource_aggregate",
       "scenario_type": "baseline",
       "status": "covered",
@@ -1744,6 +1754,16 @@
       "ref": "security.hardcoded_secrets",
       "proof_gate": "capability-inventory",
       "detail": "capability \"security.hardcoded_secrets\" matrix profile proofs present (supported=4 refusal=0)"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:security.toxic_combinations.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "security.toxic_combinations.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"security.toxic_combinations.list\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",

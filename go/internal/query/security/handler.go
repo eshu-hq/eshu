@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package security
+
+import (
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/tracing"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"go.opentelemetry.io/otel/attribute"
+)
+
+var queryHandlerTracer = tracing.HandlerTracer()
+
+// Handler serves graph-only security posture HTTP endpoints.
+type Handler struct {
+	Neo4j       querycontract.GraphQuery
+	Profile     querycontract.QueryProfile
+	Instruments *telemetry.Instruments
+	Logger      *slog.Logger
+}
+
+// Mount registers security posture routes on mux.
+func (h *Handler) Mount(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v0/security/toxic-combinations", h.listToxicCombinations)
+}
+
+func (h *Handler) profile() querycontract.QueryProfile {
+	if h == nil {
+		return querycontract.ProfileProduction
+	}
+	return querycontract.NormalizeQueryProfile(string(h.Profile))
+}
+
+func (h *Handler) listToxicCombinations(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	r, span := tracing.StartHandlerSpanWith(
+		queryHandlerTracer,
+		r,
+		telemetry.SpanQueryToxicCombinations,
+		routeToxicCombinations,
+		CapabilityToxicCombinationsList,
+	)
+	defer span.End()
+
+	finishErr := func(outcome string) {
+		recordQueryDuration(r.Context(), start, outcome)
+		recordQueryError(r.Context(), outcome)
+		span.SetAttributes(attribute.String("eshu.outcome", outcome))
+	}
+
+	if querycontract.CapabilityUnsupported(h.profile(), CapabilityToxicCombinationsList) {
+		finishErr("unsupported_capability")
+		querycontract.WriteContractError(
+			w,
+			r,
+			http.StatusNotImplemented,
+			"toxic combinations requires authoritative graph truth",
+			querycontract.ErrorCodeUnsupportedCapability,
+			CapabilityToxicCombinationsList,
+			h.profile(),
+			querycontract.RequiredProfile(CapabilityToxicCombinationsList),
+		)
+		return
+	}
+
+	pq, err := parseQueryParams(r)
+	if err != nil {
+		finishErr("invalid_request")
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
+	if access.Empty() {
+		recordQueryDuration(r.Context(), start, "empty_grant")
+		span.SetAttributes(attribute.String("eshu.outcome", "empty_grant"))
+		resp := ListResponse{
+			Findings:  []Finding{},
+			Count:     0,
+			Limit:     pq.Limit,
+			Offset:    pq.Offset,
+			Truncated: false,
+			Filters:   pq.Filters,
+			Scoped:    true,
+		}
+		truth := querycontract.BuildTruthEnvelope(
+			h.profile(),
+			CapabilityToxicCombinationsList,
+			querycontract.TruthBasisNoBackendRead,
+			querycontract.ReasonEmptyGrantNoBackendRead,
+		)
+		querycontract.WriteSuccess(w, r, http.StatusOK, resp, truth)
+		return
+	}
+
+	if h == nil || h.Neo4j == nil {
+		finishErr("backend_unavailable")
+		querycontract.WriteError(w, http.StatusServiceUnavailable, "graph backend is unavailable")
+		return
+	}
+
+	cypher, params := buildToxicCombinationsQuery(access, pq)
+	rows, err := h.Neo4j.Run(r.Context(), cypher, params)
+	if err != nil {
+		finishErr("query_error")
+		if tracing.WriteGraphReadError(w, r, err, CapabilityToxicCombinationsList) {
+			return
+		}
+		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, "toxic combinations query failed")
+		return
+	}
+
+	truncated := false
+	if len(rows) > pq.Limit {
+		truncated = true
+		rows = rows[:pq.Limit]
+	}
+
+	findings := make([]Finding, 0, len(rows))
+	for _, row := range rows {
+		findings = append(findings, decodeFindingRow(row))
+	}
+
+	resp := ListResponse{
+		Findings:  findings,
+		Count:     len(findings),
+		Limit:     pq.Limit,
+		Offset:    pq.Offset,
+		Truncated: truncated,
+		Filters:   pq.Filters,
+		Scoped:    access.Scoped(),
+	}
+
+	truth := querycontract.BuildTruthEnvelope(
+		h.profile(),
+		CapabilityToxicCombinationsList,
+		querycontract.TruthBasisAuthoritativeGraph,
+		"evaluated from materialized ToxicCombinationFinding nodes in Neo4j",
+	)
+	resp, truth = fitResponseBudget(resp, truth)
+
+	recordQueryDuration(r.Context(), start, "ok")
+	span.SetAttributes(
+		attribute.String("eshu.outcome", "ok"),
+		attribute.Int("eshu.result_count", resp.Count),
+		attribute.Bool("eshu.truncated", resp.Truncated),
+	)
+	if h.Logger != nil {
+		h.Logger.DebugContext(r.Context(), "served toxic combinations list",
+			"count", resp.Count,
+			"truncated", resp.Truncated,
+			"scoped", access.Scoped(),
+		)
+	}
+	querycontract.WriteSuccess(w, r, http.StatusOK, resp, truth)
+}
+
+func fitResponseBudget(resp ListResponse, truth *querycontract.TruthEnvelope) (ListResponse, *querycontract.TruthEnvelope) {
+	if truth != nil {
+		truth.Omissions = buildOmissionsFromFindings(resp.Findings)
+	}
+	for len(resp.Findings) > 1 && estimatedEnvelopeBytes(resp, truth) >= MaxResponseBytes-2048 {
+		resp.Findings = resp.Findings[:len(resp.Findings)-1]
+		resp.Count = len(resp.Findings)
+		resp.Truncated = true
+		if truth != nil {
+			truth.Omissions = buildOmissionsFromFindings(resp.Findings)
+		}
+	}
+	return resp, truth
+}
+
+func estimatedEnvelopeBytes(resp ListResponse, truth *querycontract.TruthEnvelope) int {
+	b, err := json.Marshal(querycontract.ResponseEnvelope{Data: resp, Truth: truth})
+	if err != nil {
+		return 0
+	}
+	return len(b)
+}

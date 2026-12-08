@@ -27,6 +27,8 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 		return dependencyPathRequest(args), true
 	case "trace_exposure_path":
 		return exposurePathRequest(args), true
+	case "investigate_host_blast_radius":
+		return hostBlastRadiusRequest(args), true
 	default:
 		return routecontract.Request{}, false
 	}
@@ -196,4 +198,33 @@ func exposurePathRequest(args routecontract.Arguments) routecontract.Request {
 		"repo_id":          args.String("repo_id"),
 		"max_depth":        args.IntOr("max_depth", 5),
 	}}
+}
+
+// hostBlastRadiusRequest maps investigate_host_blast_radius to
+// POST /api/v0/impact/host-blast-radius, copying only present non-nil
+// fields so invalid selector or limit types/bounds fail loudly at HTTP.
+func hostBlastRadiusRequest(args routecontract.Arguments) routecontract.Request {
+	body := make(map[string]any, 5)
+	for _, key := range []string{"uid", "arn", "instance_id", "hostname"} {
+		if raw, ok := args[key]; ok && raw != nil {
+			body[key] = raw
+		}
+	}
+	if raw, ok := args["limit"]; ok && raw != nil {
+		switch v := raw.(type) {
+		case int:
+			body["limit"] = v
+		case int64:
+			body["limit"] = int(v)
+		case float64:
+			if v == float64(int(v)) {
+				body["limit"] = int(v)
+			} else {
+				body["limit"] = v
+			}
+		default:
+			body["limit"] = raw
+		}
+	}
+	return routecontract.Request{Method: "POST", Path: "/api/v0/impact/host-blast-radius", Body: body}
 }

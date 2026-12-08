@@ -178,7 +178,8 @@ func cloneArgs(seed map[string]any, drop string) map[string]any {
 func replayBuilders(sql *audit.Recorder, graph *audit.GraphRecorder, profile querycontract.QueryProfile) []mounter {
 	return append([]mounter{
 		wiredCodeHandler(sql, graph, profile), wiredRegistryHandler(sql, graph), wiredInfraHandler(sql, graph),
-		wiredImpactHandler(sql, graph), wiredCompareHandler(sql, graph), wiredRepositoryHandler(sql, graph),
+		wiredImpactHandlerProfile(sql, graph, profile), wiredCompareHandler(sql, graph), wiredRepositoryHandler(sql, graph),
+		wiredSecurityHandler(graph, profile),
 		wiredImageHandler(graph), wiredDependencyHandler(graph), wiredCodeownersHandler(sql, graph),
 		wiredEvidenceHandler(sql, graph), wiredContentHandler(sql), wiredDeployConfigHandler(sql, graph), wiredLanguageHandler(sql, graph),
 		wiredIaCHandler(sql, graph), wiredServiceCatalogHandler(sql), wiredSemanticSearchHandler(sql),

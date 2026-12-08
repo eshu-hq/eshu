@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package query
+package query //nolint:dirgate // supply-chain security-alert collection-state reader stays at root beside the toxic-combination sibling package security/ (#12306)
 
 import (
 	"context"

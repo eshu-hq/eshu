@@ -2,26 +2,30 @@
 
 ## Purpose
 
-This package owns family membership and pure internal-request selection for
-the nine MCP impact-analysis tools: deployment-chain tracing, deployment
-config influence, blast radius, change surface (summary and investigation),
-contract impact, resource-to-code tracing, dependency-path explanation, and
-exposure-path tracing.
+This package owns family membership, the host blast-radius schema definition
+(`HostTools`), and pure internal-request selection for the ten MCP
+impact-analysis tools: deployment-chain tracing, deployment config influence,
+blast radius, change surface (summary and investigation), contract impact,
+resource-to-code tracing, dependency-path explanation, exposure-path tracing,
+and host blast-radius triage.
 
 ## Ownership boundary
 
-This package owns impact-analysis family membership and the mapping from
-decoded arguments to a dependency-neutral internal request. `internal/mcp`
-keeps tool registration order, global route fanout, the private `impactRoute`
-adapter in `dispatch_impact.go`, HTTP dispatch, authorization, timeouts,
-response budgets, envelopes, summaries, and telemetry. `internal/mcp/ecosystem`
-keeps eight of the nine advertised definitions; `trace_exposure_path` is
-registered at the root in `tools_reachability.go`. `internal/query` owns the
-bounded reads behind the nine `/api/v0/impact/` paths, including each route's
+This package owns impact-analysis family membership, `HostTools` for
+`investigate_host_blast_radius`, and the mapping from decoded arguments to a
+dependency-neutral internal request. `internal/mcp` keeps tool registration
+order, global route fanout, the private `impactRoute` adapter in
+`dispatch_impact.go`, HTTP dispatch, authorization, timeouts, response budgets,
+envelopes, summaries, and telemetry. `internal/mcp/ecosystem` keeps eight of
+the ten advertised definitions; `trace_exposure_path` is registered at the root
+in `tools_reachability.go`, and `investigate_host_blast_radius` lives here in
+`tools.go`. `internal/query` (plus `internal/query/impact/host`) owns the
+bounded reads behind the ten `/api/v0/impact/` paths, including each route's
 own depth and limit handling.
 
 ## Exported surface
 
+- `HostTools` returns the MCP `ToolDefinition` for `investigate_host_blast_radius`.
 - `Route` selects the internal request for an impact-analysis tool without
   executing it, and reports `handled=false` for every other tool.
 
@@ -45,17 +49,19 @@ path.
 
 - The import path ends in `impact`, while the declared package is
   `impacttools`. The root imports it with an explicit alias.
-- Every request is a `POST` with a JSON body and no query string. Eight
+- Every request is a `POST` with a JSON body and no query string. Nine
   builders select their keys explicitly and send every key even when the
-  caller omitted it, so a handler sees an explicit empty filter rather than a
-  missing field.
+  caller omitted it (except `investigate_host_blast_radius`, which forwards
+  non-empty trimmed selectors and defaults `limit` to 25), so a handler sees an
+  explicit bounded request.
 - `explain_dependency_path` forwards the caller's decoded argument map itself
   as the body — no selection, no defaults, no coercion — and the returned
   body aliases that map. This pass-through predates the extraction; changing
   it changes the wire body for every caller.
 - Dispatcher-side defaults are part of the wire contract and are pinned by
   the tests: `limit` 25 (deployment config, contract impact, change-surface
-  investigation) or 50 (blast radius, change surface, resource-to-code);
+  investigation, host blast radius) or 50 (blast radius, change surface,
+  resource-to-code);
   `max_depth` 4 (change-surface investigation), 8 (resource-to-code), 5
   (exposure path); `direct_only` true and `max_depth` 0 (deployment chain).
 - `trace_deployment_chain` deliberately forwards `max_depth` 0 when the
@@ -76,7 +82,7 @@ path.
 - `changed_paths` follows `routecontract.Arguments.StringSlice`: a `[]string`
   widens to `[]any`, and an absent or wrong-typed value travels as JSON
   `null`, never as an empty array.
-- The eight selecting builders return a fresh body map per call;
+- The nine selecting builders return a fresh body map per call;
   `explain_dependency_path` is the documented exception above.
 - `trace_deployment_chain` and `trace_resource_to_code` are language-parity
   read-surface labels; the #5335 consumer-existence gate resolves them

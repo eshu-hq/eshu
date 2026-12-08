@@ -286,4 +286,6 @@ var censusToolSchemaSnapshot = []censusToolSchema{
 	{Name: "list_terraform_modules", Properties: []string{"cursor", "group_by", "limit", "repo_id", "source", "source_kind", "version_below"}, Required: []string{}},
 	{Name: "list_deployment_config_inventory", Properties: []string{"config_kind", "cursor", "host", "jndi_name", "limit", "provider", "repo_id", "service_id", "service_name"}, Required: []string{}},
 	{Name: "trace_repo_to_infrastructure", Properties: []string{"account_id", "cursor", "environment", "include_dns", "limit", "provider", "region", "repo_id", "resource_type"}, Required: []string{"repo_id"}},
+	{Name: "list_toxic_exposure_combinations", Properties: []string{"account", "environment", "limit", "min_factors", "offset", "severity"}, Required: []string{}},
+	{Name: "investigate_host_blast_radius", Properties: []string{"arn", "hostname", "instance_id", "limit", "uid"}, Required: []string{}},
 }

@@ -24,6 +24,7 @@ import (
 	entityresolutiontools "github.com/eshu-hq/eshu/go/internal/mcp/entity/resolution"
 	iacmanagementtools "github.com/eshu-hq/eshu/go/internal/mcp/iac/management"
 	resultshape "github.com/eshu-hq/eshu/go/internal/mcp/result/shape"
+	securitytools "github.com/eshu-hq/eshu/go/internal/mcp/security"
 )
 
 // dispatchTool routes an MCP tool call to the appropriate internal HTTP endpoint.
@@ -381,6 +382,9 @@ func selectRoute(toolName string, args map[string]any) (*routecontract.Request, 
 		}}, nil
 
 	default:
+		if r, ok := adaptChildRoute(securitytools.Route(toolName, routecontract.Arguments(args))); ok {
+			return r, nil
+		}
 		// Impact-analysis request selection lives in internal/mcp/impact and
 		// reaches dispatch through the impactRoute adapter in
 		// dispatch_impact.go, consulted here in the default case — the same

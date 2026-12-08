@@ -34,6 +34,7 @@ var impactCompareTwoTenantRoutes = []string{
 	"/api/v0/impact/trace-resource-to-code",
 	"/api/v0/impact/explain-dependency-path",
 	"/api/v0/impact/trace-exposure-path",
+	"/api/v0/impact/host-blast-radius",
 }
 
 // TestScopedImpactCompareRouteMatchesAllowlistedRoutes proves every #5167 W3

@@ -11,7 +11,7 @@ import (
 func TestReadOnlyTools(t *testing.T) {
 	tools := ReadOnlyTools()
 
-	expectedCount := 181
+	expectedCount := 183
 	if len(tools) != expectedCount {
 		t.Errorf("Expected %d tools, got %d", expectedCount, len(tools))
 	}
@@ -404,6 +404,8 @@ func minimalDispatchRouteArgs(toolName string) map[string]any {
 		return map[string]any{"provider_incident_id": "sample-incident"}
 	case "investigate_service":
 		return map[string]any{"service_name": "sample-service-api"}
+	case "investigate_host_blast_radius":
+		return map[string]any{"uid": "sample-host"}
 	case "get_relationship_evidence":
 		return map[string]any{"resolved_id": "sample-resolved-id"}
 	case "get_documentation_evidence_packet":

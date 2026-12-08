@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package impact
+
+// HostBlastRadius documents POST /api/v0/impact/host-blast-radius.
+const HostBlastRadius = `
+    "/api/v0/impact/host-blast-radius": {
+      "post": {
+        "tags": ["impact"],
+        "summary": "Investigate bounded six-domain blast radius for an EC2 host",
+        "description": "Resolves a target CloudResource host by indexed selector priority (uid -> arn -> instance_id -> hostname) and returns a bounded triage dossier (< 256 KiB) spanning six domains via separate indexed Cypher queries: ingress_edge, host_posture_and_cves (IMDS, SSM, EOL via go/internal/eol, Advisories, ToxicCombinationFindings), iam_blast_radius, vpc_lateral_reachability, code_and_iac_ownership (authoritative workloads/Terraform state separated from heuristic_tag_candidates), and forensic_log_locations (LOGS_TO). Any NOT_OBSERVED section is disclosed in truth.omissions. Scoped tokens isolate host admission, filter lateral/ownership peers, and set scoped/withheld_sections. Unknown request body fields answer 400.",
+        "operationId": "investigateHostBlastRadius",
+        "x-scoped-token-support": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "uid": {"type": "string", "description": "Canonical CloudResource host UID (highest selector priority)."},
+                  "arn": {"type": "string", "description": "AWS EC2 host ARN."},
+                  "instance_id": {"type": "string", "description": "EC2 instance ID (CloudResource.resource_id)."},
+                  "hostname": {"type": "string", "description": "Host display name (CloudResource.name)."},
+                  "limit": {"type": "integer", "default": 25, "minimum": 1, "maximum": 50, "description": "Per-section bounded item limit (1-50, default 25)."}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Host blast radius triage dossier",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["found", "query", "ingress_edge", "host_posture_and_cves", "iam_blast_radius", "vpc_lateral_reachability", "code_and_iac_ownership", "forensic_log_locations"],
+                  "properties": {
+                    "found": {"type": "boolean", "description": "True when the target host resolved within the caller authorization grant."},
+                    "query": {"type": "object", "additionalProperties": true, "description": "Validated query selectors and effective limit."},
+                    "host": {"type": "object", "additionalProperties": true, "description": "Resolved target CloudResource host identity when found."},
+                    "scoped": {"type": "boolean", "description": "Present and true for scoped-token callers."},
+                    "withheld_sections": {"type": "array", "items": {"type": "string"}, "description": "Static withheld section categories for scoped responses."},
+                    "ingress_edge": {"type": "object", "additionalProperties": true, "required": ["status", "public_ip_associated", "indirectly_exposed", "entry_points"], "description": "Section 1: public/indirect exposure and EXPOSED_VIA entry points."},
+                    "host_posture_and_cves": {"type": "object", "additionalProperties": true, "required": ["status", "applications", "eol_findings", "advisories", "toxic_combinations"], "description": "Section 2: IMDS config, SSM platform/packages, EOL evaluations, advisories, and linked toxic findings."},
+                    "iam_blast_radius": {"type": "object", "additionalProperties": true, "required": ["status", "roles", "assumable_roles", "escalation_targets", "broad_wildcard_grants", "effective_permissions"], "description": "Section 3: instance profile, roles, assumptions, escalation targets, wildcard grants, and CAN_PERFORM edges."},
+                    "vpc_lateral_reachability": {"type": "object", "additionalProperties": true, "required": ["status", "lateral_peers", "unrestricted_egress_rules"], "description": "Section 4: CAN_REACH_LATERALLY peers and internet egress security group rules."},
+                    "code_and_iac_ownership": {"type": "object", "additionalProperties": true, "required": ["status", "authoritative", "heuristic_tag_candidates"], "description": "Section 5: authoritative workloads/Terraform state separated from heuristic_tag_candidates."},
+                    "forensic_log_locations": {"type": "object", "additionalProperties": true, "required": ["status", "sinks"], "description": "Section 6: resolved LOGS_TO forensic sinks for host, ENI/SG/VPC, and entry points."}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "501": {"$ref": "#/components/responses/NotImplemented"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"},
+          "504": {"$ref": "#/components/responses/GatewayTimeout"}
+        }
+      }
+    },
+`

@@ -99,6 +99,10 @@ reducer; their authoritative definitions live alongside the node labels in
   metadata-only log delivery from S3 buckets, ELBv2 load balancers (ALB/NLB),
   WAFv2 web ACLs, VPC Flow Logs, and CloudTrail trails to their destination S3
   buckets or CloudWatch log groups.
+- **Toxic combinations** — `(:ToxicCombinationFinding)-[:INVOLVES_RESOURCE]->(:CloudResource)`
+  materializes pre-computed multi-factor host risk findings combining
+  exposure, IMDS/IAM privilege, SSM EOL/software, CVE, lateral reachability,
+  and logging signals alongside `omitted_collectors` truth disclosures.
 - **Supply chain** — package and dependency edges connect repositories and
   images to the packages they declare and depend on.
 - **Data flow** — `REFERENCES` and `TAINT_FLOWS_TO` capture value flow used by

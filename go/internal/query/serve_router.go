@@ -26,6 +26,7 @@ import (
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/query/search/unscoped"
 	"github.com/eshu-hq/eshu/go/internal/query/secrets"
+	querysecurity "github.com/eshu-hq/eshu/go/internal/query/security"
 	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
@@ -404,6 +405,7 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 		GrantPosture:                 NewGraphSecretsIAMGrantPostureStore(graphReader),
 		Profile:                      profile,
 	}
+	router.Security = &querysecurity.Handler{Neo4j: graphReader, Profile: profile, Instruments: instruments, Logger: logger}
 	router.ObservabilityCoverage = &ObservabilityCoverageHandler{
 		Content:      contentReader,
 		Correlations: coverage.NewPostgresCorrelationStoreWithReadStore(reader),
@@ -445,23 +447,16 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 func completeCoreStatusRouter(deps CoreServeDeps, stores *coreRouterStores, router *APIRouter) {
 	profile := stores.profile
 	instruments := stores.instruments
-	writer := stores.writer
-	reader := stores.reader
-	graphReader := stores.graph
-	contentReader := stores.content
-	statusReader := stores.status
-	metricsSource := stores.metrics
-	governanceAudit := stores.governanceAudit
 	router.Status = &StatusHandler{
-		Neo4j:           graphReader,
+		Neo4j:           stores.graph,
 		GraphBackend:    deps.GraphBackend,
-		DB:              writer,
-		StatusReader:    statusReader,
-		Retirements:     pgstatus.NewRetirementStore(reader),
-		GovernanceAudit: governanceAudit,
+		DB:              stores.writer,
+		StatusReader:    stores.status,
+		Retirements:     pgstatus.NewRetirementStore(stores.reader),
+		GovernanceAudit: stores.governanceAudit,
 		Profile:         profile,
 		Governance:      deps.Governance,
-		LiveActivity:    pgstatus.NewInstrumentedLiveActivityStore(reader, instruments),
+		LiveActivity:    pgstatus.NewInstrumentedLiveActivityStore(stores.reader, instruments),
 	}
 	router.ComponentExtensions = &ComponentExtensionsHandler{
 		ComponentHome: deps.ComponentHome,
@@ -472,26 +467,19 @@ func completeCoreStatusRouter(deps CoreServeDeps, stores *coreRouterStores, rout
 	router.FactSchemaVersions = &FactSchemaVersionHandler{Profile: profile}
 	router.Playbooks = &QueryPlaybookHandler{Profile: profile}
 	router.InvestigationWorkflows = &InvestigationWorkflowHandler{Profile: profile}
-	router.Metrics = &MetricsHandler{
-		Source:  metricsSource,
-		Profile: profile,
-	}
+	router.Metrics = &MetricsHandler{Source: stores.metrics, Profile: profile}
 	router.Capabilities = &capability.Handler{Profile: profile}
 	router.SurfaceInventory = &SurfaceInventoryHandler{Profile: profile}
-	router.Compare = &CompareHandler{
-		Neo4j:   graphReader,
-		Content: contentReader,
-		Profile: profile,
-	}
+	router.Compare = &CompareHandler{Neo4j: stores.graph, Content: stores.content, Profile: profile}
 	router.Admin = &AdminHandler{
-		Store:          NewPostgresAdminStore(writer, instruments),
-		ReadStore:      newCoreAdminReadStore(reader),
-		Audit:          coreRecoveryAuditAppender(governanceAudit),
+		Store:          NewPostgresAdminStore(stores.writer, instruments),
+		ReadStore:      newCoreAdminReadStore(stores.reader),
+		Audit:          coreRecoveryAuditAppender(stores.governanceAudit),
 		Instruments:    instruments,
 		OmitProofReads: deps.AdminProofExternal,
 		Completeness: &admin.DeltaUnionCompletenessChecker{
-			Active: pgstatus.NewFactStore(pgstatus.SQLDB{DB: writer}),
-			Graph:  graphReader,
+			Active: pgstatus.NewFactStore(pgstatus.SQLDB{DB: stores.writer}),
+			Graph:  stores.graph,
 		},
 	}
 }
