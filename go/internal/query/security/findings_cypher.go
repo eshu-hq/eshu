@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -110,101 +111,7 @@ func parseFindingsQueryParams(r *http.Request) (parsedFindingsQuery, error) {
 	return pq, nil
 }
 
-// buildCloudSecurityFindingsQuery selects a strictly indexed :CloudSecurityFinding
-// entry anchor before applying secondary predicates, sorting deterministically,
-// and collecting resolved :AFFECTS CloudResource targets.
-func buildCloudSecurityFindingsQuery(
-	access querycontract.RepositoryAccessFilter,
-	pq parsedFindingsQuery,
-) (string, map[string]any) {
-	statuses := allowedFindingStatuses[pq.Filters.Status]
-	if len(statuses) == 0 {
-		statuses = []string{"ACTIVE"}
-	}
-	params := map[string]any{
-		"record_states":  statuses,
-		"offset":         pq.Offset,
-		"limit_plus_one": pq.Limit + 1,
-	}
-
-	var predicates []string
-	var sourceIsAnchor bool
-	switch {
-	case access.Scoped():
-		predicates = append(predicates, "f.scope_id IN $allowed_scope_ids")
-		params["allowed_scope_ids"] = ownership.GrantIDs(access)
-	case pq.Filters.AccountID != "":
-		predicates = append(predicates, "f.account_id = $account_id")
-		params["account_id"] = pq.Filters.AccountID
-	case pq.Filters.SourceService != "":
-		predicates = append(predicates, "f.source_service = $source_service")
-		params["source_service"] = pq.Filters.SourceService
-		sourceIsAnchor = true
-	case pq.Filters.Severity != "":
-		predicates = append(predicates, "f.severity_label = $severity")
-		params["severity"] = pq.Filters.Severity
-	case pq.Filters.Category != "":
-		predicates = append(predicates, "f.category = $category")
-		params["category"] = pq.Filters.Category
-	default:
-		predicates = append(predicates, "f.record_state IN $record_states")
-	}
-
-	if pq.Filters.AccountID != "" && !hasPrefixIn(predicates, "f.account_id =") {
-		predicates = append(predicates, "f.account_id = $account_id")
-		params["account_id"] = pq.Filters.AccountID
-	}
-	if pq.Filters.Region != "" {
-		predicates = append(predicates, "f.region = $region")
-		params["region"] = pq.Filters.Region
-	}
-	if pq.Filters.SourceService != "" && !sourceIsAnchor {
-		predicates = append(predicates, "(f.source_service = $source_service OR $source_service IN coalesce(f.source_services, []))")
-		params["source_service"] = pq.Filters.SourceService
-	}
-	if pq.Filters.Severity != "" && !hasPrefixIn(predicates, "f.severity_label =") {
-		predicates = append(predicates, "f.severity_label = $severity")
-		params["severity"] = pq.Filters.Severity
-	}
-	if pq.Filters.Category != "" && !hasPrefixIn(predicates, "f.category =") {
-		predicates = append(predicates, "f.category = $category")
-		params["category"] = pq.Filters.Category
-	}
-	if !hasPrefixIn(predicates, "f.record_state IN") {
-		predicates = append(predicates, "f.record_state IN $record_states")
-	}
-
-	whereClause := "WHERE " + strings.Join(predicates, " AND ")
-
-	var cypher strings.Builder
-	cypher.WriteString("MATCH (f:CloudSecurityFinding)\n")
-	cypher.WriteString(whereClause)
-	cypher.WriteString("\n")
-
-	if pq.Filters.Resource != "" {
-		params["resource"] = pq.Filters.Resource
-		cypher.WriteString(`OPTIONAL MATCH (f)-[:AFFECTS]->(rf:CloudResource)
-WITH f, rf
-WHERE (coalesce(f.affected_resources_json, '') CONTAINS $resource
-   OR coalesce(rf.arn, '') CONTAINS $resource
-   OR coalesce(rf.resource_id, '') CONTAINS $resource
-   OR coalesce(rf.uid, '') = $resource)
-WITH DISTINCT f
-`)
-	} else {
-		cypher.WriteString("WITH f\n")
-	}
-
-	cypher.WriteString(`ORDER BY coalesce(f.severity_rank, 0) DESC, coalesce(f.last_seen_at, '') DESC, f.uid ASC
-SKIP $offset LIMIT $limit_plus_one
-OPTIONAL MATCH (f)-[:AFFECTS]->(r:CloudResource)
-WITH f, collect({
-  uid: coalesce(r.uid, ''),
-  arn: coalesce(r.arn, ''),
-  resource_id: coalesce(r.resource_id, ''),
-  resource_type: coalesce(r.resource_type, '')
-}) AS linked_resources
-RETURN f.uid AS uid,
+const cloudSecurityFindingReturnColumns = `       f.uid AS uid,
        coalesce(f.provider, '') AS provider,
        coalesce(f.source_service, '') AS source_service,
        coalesce(f.source_services, []) AS source_services,
@@ -230,19 +137,164 @@ RETURN f.uid AS uid,
        coalesce(f.action_summary_json, '') AS action_summary_json,
        coalesce(f.actor_summary_json, '') AS actor_summary_json,
        coalesce(f.affected_resources_json, '') AS affected_resources_json,
-       coalesce(f.console_url, '') AS console_url,
-       linked_resources`)
+       coalesce(f.console_url, '') AS console_url`
 
+const cloudSecurityFindingOrderClause = "ORDER BY coalesce(f.severity_rank, 0) DESC, coalesce(f.last_seen_at, '') DESC, f.uid ASC"
+
+// cloudSecurityFindingAffectedResourcesCypher hydrates :AFFECTS targets in a
+// separate single-clause UNWIND query so NornicDB never evaluates WITH ...
+// OPTIONAL MATCH on the main findings read.
+const cloudSecurityFindingAffectedResourcesCypher = `UNWIND $finding_uids AS target_finding_uid
+MATCH (f:CloudSecurityFinding {uid: target_finding_uid})-[:AFFECTS]->(r:CloudResource)
+RETURN f.uid AS finding_uid,
+       r.uid AS uid,
+       coalesce(r.arn, '') AS arn,
+       coalesce(r.resource_id, '') AS resource_id,
+       coalesce(r.resource_type, '') AS resource_type
+ORDER BY f.uid ASC, r.uid ASC`
+
+func buildFindingPredicates(
+	access querycontract.RepositoryAccessFilter,
+	pq parsedFindingsQuery,
+) ([]string, map[string]any) {
+	statuses := allowedFindingStatuses[pq.Filters.Status]
+	if len(statuses) == 0 {
+		statuses = []string{"ACTIVE"}
+	}
+	params := map[string]any{
+		"record_states": statuses,
+	}
+
+	var predicates []string
+	if access.Scoped() {
+		predicates = append(predicates, "(f.scope_id IN $allowed_scope_ids OR any(sid IN coalesce(f.scope_ids, []) WHERE sid IN $allowed_scope_ids))")
+		params["allowed_scope_ids"] = ownership.GrantIDs(access)
+	}
+	if pq.Filters.AccountID != "" {
+		predicates = append(predicates, "f.account_id = $account_id")
+		params["account_id"] = pq.Filters.AccountID
+	}
+	if pq.Filters.Severity != "" {
+		predicates = append(predicates, "f.severity_label = $severity")
+		params["severity"] = pq.Filters.Severity
+	}
+	if pq.Filters.Category != "" {
+		predicates = append(predicates, "f.category = $category")
+		params["category"] = pq.Filters.Category
+	}
+	predicates = append(predicates, "f.record_state IN $record_states")
+	if pq.Filters.Region != "" {
+		predicates = append(predicates, "f.region = $region")
+		params["region"] = pq.Filters.Region
+	}
+	if pq.Filters.SourceService != "" {
+		predicates = append(predicates, "(f.source_service = $source_service OR $source_service IN coalesce(f.source_services, []))")
+		params["source_service"] = pq.Filters.SourceService
+	}
+	return predicates, params
+}
+
+// buildCloudSecurityFindingsQuery selects a strictly indexed :CloudSecurityFinding
+// entry anchor in a single-clause Cypher read (zero WITH ... OPTIONAL MATCH).
+func buildCloudSecurityFindingsQuery(
+	access querycontract.RepositoryAccessFilter,
+	pq parsedFindingsQuery,
+) (string, map[string]any) {
+	predicates, params := buildFindingPredicates(access, pq)
+	params["offset"] = pq.Offset
+	params["limit_plus_one"] = pq.Limit + 1
+
+	var cypher strings.Builder
+	cypher.WriteString("MATCH (f:CloudSecurityFinding)\nWHERE ")
+	cypher.WriteString(strings.Join(predicates, " AND "))
+	cypher.WriteString("\nRETURN\n")
+	cypher.WriteString(cloudSecurityFindingReturnColumns)
+	cypher.WriteString("\n")
+	cypher.WriteString(cloudSecurityFindingOrderClause)
+	cypher.WriteString("\nSKIP $offset LIMIT $limit_plus_one")
 	return cypher.String(), params
 }
 
-func hasPrefixIn(items []string, prefix string) bool {
-	for _, s := range items {
-		if strings.HasPrefix(s, prefix) {
-			return true
+func buildCloudSecurityFindingsResourceQueries(
+	access querycontract.RepositoryAccessFilter,
+	pq parsedFindingsQuery,
+) (string, string, map[string]any, int) {
+	predicates, params := buildFindingPredicates(access, pq)
+	fetchLimit := max((pq.Offset+pq.Limit+1)*4, pq.Limit+1)
+	params["resource"] = pq.Filters.Resource
+	params["resource_fetch_limit"] = fetchLimit
+
+	baseWhere := strings.Join(predicates, " AND ")
+	jsonQuery := "MATCH (f:CloudSecurityFinding)\nWHERE " + baseWhere +
+		"\n  AND coalesce(f.affected_resources_json, '') CONTAINS $resource\nRETURN\n" +
+		cloudSecurityFindingReturnColumns + "\n" +
+		cloudSecurityFindingOrderClause + "\nLIMIT $resource_fetch_limit"
+
+	edgeQuery := "MATCH (f:CloudSecurityFinding)-[:AFFECTS]->(rf:CloudResource)\nWHERE " + baseWhere +
+		"\n  AND (coalesce(rf.arn, '') CONTAINS $resource\n    OR coalesce(rf.resource_id, '') CONTAINS $resource\n    OR coalesce(rf.uid, '') = $resource)\nRETURN\n" +
+		cloudSecurityFindingReturnColumns + "\n" +
+		cloudSecurityFindingOrderClause + "\nLIMIT $resource_fetch_limit"
+
+	return jsonQuery, edgeQuery, params, fetchLimit
+}
+
+func mergeAndPaginateFindingRows(rows []map[string]any, offset, limit int, hitFetchCap bool) ([]map[string]any, bool) {
+	byUID := make(map[string]map[string]any, len(rows))
+	ordered := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		uid := stringValue(row["uid"])
+		if uid == "" {
+			continue
+		}
+		if _, dup := byUID[uid]; dup {
+			continue
+		}
+		byUID[uid] = row
+		ordered = append(ordered, row)
+	}
+	sort.Slice(ordered, func(i, j int) bool {
+		ri, rj := intValue(ordered[i]["severity_rank"]), intValue(ordered[j]["severity_rank"])
+		if ri != rj {
+			return ri > rj
+		}
+		li, lj := stringValue(ordered[i]["last_seen_at"]), stringValue(ordered[j]["last_seen_at"])
+		if li != lj {
+			return li > lj
+		}
+		return stringValue(ordered[i]["uid"]) < stringValue(ordered[j]["uid"])
+	})
+	if offset >= len(ordered) {
+		return nil, hitFetchCap
+	}
+	window := ordered[offset:]
+	truncated := hitFetchCap
+	if len(window) > limit {
+		truncated = true
+		window = window[:limit]
+	}
+	return window, truncated
+}
+
+func attachHydratedAffectedResources(rows []map[string]any, edgeRows []map[string]any) {
+	byFindingUID := make(map[string][]map[string]any, len(rows))
+	for _, er := range edgeRows {
+		findingUID := stringValue(er["finding_uid"])
+		if findingUID == "" {
+			continue
+		}
+		byFindingUID[findingUID] = append(byFindingUID[findingUID], map[string]any{
+			"uid":           stringValue(er["uid"]),
+			"arn":           stringValue(er["arn"]),
+			"resource_id":   stringValue(er["resource_id"]),
+			"resource_type": stringValue(er["resource_type"]),
+		})
+	}
+	for _, row := range rows {
+		uid := stringValue(row["uid"])
+		if linked := byFindingUID[uid]; len(linked) > 0 {
+			row["linked_resources"] = linked
 		}
 	}
-	return false
 }
 
 func decodeCloudSecurityFindingRow(row map[string]any) CloudSecurityFindingItem {

@@ -7,13 +7,14 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
 	securityfindingv1 "github.com/eshu-hq/eshu-sdk/factschema/securityfinding/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/securityfinding"
+	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 )
 
 type decodedFinding struct {
@@ -41,7 +42,8 @@ func ComputeUID(scopeID, accountID, region, dedupKey string) string {
 	return cloud.SecurityFindingFactKind + ":" + digest
 }
 
-func decodeFindingEnvelopes(envelopes []facts.Envelope) ([]decodedFinding, []factdecode.QuarantinedFact, error) {
+func decodeFindingEnvelopes(scopeID string, envelopes []facts.Envelope) ([]decodedFinding, []factdecode.QuarantinedFact, error) {
+	scopeAcct, _, _, scopeIsAWS := cloudjoin.ParseAWSScopeID(scopeID)
 	var decoded []decodedFinding
 	var quarantined []factdecode.QuarantinedFact
 	for _, env := range envelopes {
@@ -57,6 +59,15 @@ func decodeFindingEnvelopes(envelopes []facts.Envelope) ([]decodedFinding, []fac
 			if ok {
 				quarantined = append(quarantined, q)
 			}
+			continue
+		}
+		if scopeIsAWS && strings.TrimSpace(payload.AccountID) != scopeAcct {
+			quarantined = append(quarantined, factdecode.QuarantinedFact{
+				FactID:         env.FactID,
+				FactKind:       env.FactKind,
+				Field:          "account_id",
+				Classification: factschema.ClassificationInputInvalid,
+			})
 			continue
 		}
 		decoded = append(decoded, decodedFinding{env: env, payload: payload})
@@ -187,23 +198,24 @@ func newAccountResourceIndex(resources []ResolvedResource, intentScopeID, findin
 func sharesScopePartition(resourceScopeID, intentScopeID string) bool {
 	resScope := strings.TrimSpace(resourceScopeID)
 	intentScope := strings.TrimSpace(intentScopeID)
-	if resScope == "" || intentScope == "" || resScope == intentScope {
-		return true
+	if intAcct, _, _, intAWS := cloudjoin.ParseAWSScopeID(intentScope); intAWS && intAcct != "" {
+		if resScope == "" || resScope == intentScope {
+			return true
+		}
+		if resAcct, _, _, resAWS := cloudjoin.ParseAWSScopeID(resScope); resAWS {
+			return resAcct == intAcct
+		}
+		return false
 	}
-	resAcct, _, _, resAWS := cloudjoin.ParseAWSScopeID(resScope)
-	intAcct, _, _, intAWS := cloudjoin.ParseAWSScopeID(intentScope)
-	if resAWS && intAWS {
-		return resAcct == intAcct
-	}
-	return false
+	return intentScope != "" && resScope == intentScope
 }
 
 func resolveAffectedEdges(
 	items []securityfindingv1.AffectedResource,
 	idx accountResourceIndex,
-) ([]securityfinding.ResourceEdge, int) {
+) ([]secfinding.ResourceEdge, int) {
 	seenUID := make(map[string]struct{})
-	var edges []securityfinding.ResourceEdge
+	var edges []secfinding.ResourceEdge
 	var unresolved int
 
 	for _, item := range items {
@@ -216,7 +228,7 @@ func resolveAffectedEdges(
 			continue
 		}
 		seenUID[res.UID] = struct{}{}
-		edges = append(edges, securityfinding.ResourceEdge{
+		edges = append(edges, secfinding.ResourceEdge{
 			ResourceUID:  res.UID,
 			ResourceType: firstNonBlankStr(derefPtr(item.ResourceType), res.ResourceType),
 			ResourceARN:  firstNonBlankStr(derefPtr(item.ResourceARN), res.ARN),
@@ -229,8 +241,12 @@ func resolveAffectedEdges(
 func resolveSingleAffectedResource(item securityfindingv1.AffectedResource, idx accountResourceIndex) (ResolvedResource, bool) {
 	if item.ResourceARN != nil {
 		if arn := strings.TrimSpace(*item.ResourceARN); arn != "" {
-			if matches := idx.byARN[arn]; len(matches) == 1 {
+			matches := idx.byARN[arn]
+			if len(matches) == 1 {
 				return matches[0], true
+			}
+			if len(matches) > 1 {
+				return ResolvedResource{}, false
 			}
 		}
 	}
@@ -240,8 +256,12 @@ func resolveSingleAffectedResource(item securityfindingv1.AffectedResource, idx 
 			continue
 		}
 		if strings.HasPrefix(anchor, "arn:") {
-			if matches := idx.byARN[anchor]; len(matches) == 1 {
+			matches := idx.byARN[anchor]
+			if len(matches) == 1 {
 				return matches[0], true
+			}
+			if len(matches) > 1 {
+				return ResolvedResource{}, false
 			}
 		}
 		if res, ok := idx.byUID[anchor]; ok {
@@ -253,8 +273,12 @@ func resolveSingleAffectedResource(item securityfindingv1.AffectedResource, idx 
 			if res, ok := idx.byUID[id]; ok {
 				return res, true
 			}
-			if matches := idx.byResourceID[id]; len(matches) == 1 {
+			matches := idx.byResourceID[id]
+			if len(matches) == 1 {
 				return matches[0], true
+			}
+			if len(matches) > 1 {
+				return ResolvedResource{}, false
 			}
 		}
 	}
@@ -263,8 +287,12 @@ func resolveSingleAffectedResource(item securityfindingv1.AffectedResource, idx 
 		if anchor == "" || strings.HasPrefix(anchor, "arn:") {
 			continue
 		}
-		if matches := idx.byResourceID[anchor]; len(matches) == 1 {
+		matches := idx.byResourceID[anchor]
+		if len(matches) == 1 {
 			return matches[0], true
+		}
+		if len(matches) > 1 {
+			return ResolvedResource{}, false
 		}
 	}
 	return ResolvedResource{}, false
@@ -275,8 +303,8 @@ func materializeBatchRows(
 	generationID string,
 	items []decodedFinding,
 	resolvedByAccount map[string][]ResolvedResource,
-) ([]securityfinding.Row, map[string][]string, int, int, error) {
-	byUID := make(map[string]map[string]securityfinding.Contribution)
+) ([]secfinding.Row, map[string][]string, int, int, error) {
+	byUID := make(map[string]map[string]secfinding.Contribution)
 	orderedUIDs := make([]string, 0, len(items))
 	activeUIDsBySource := make(map[string]map[string]struct{})
 	indexesByAccount := make(map[string]accountResourceIndex)
@@ -307,9 +335,9 @@ func materializeBatchRows(
 		matchedEdges += len(edges)
 		unresolvedAnchors += unres
 
-		var actionSummary *securityfinding.ActionSummary
+		var actionSummary *secfinding.ActionSummary
 		if p.ActionSummary != nil {
-			actionSummary = &securityfinding.ActionSummary{
+			actionSummary = &secfinding.ActionSummary{
 				ServiceName: p.ActionSummary.ServiceName,
 				Operation:   p.ActionSummary.Operation,
 				Direction:   p.ActionSummary.Direction,
@@ -319,9 +347,9 @@ func materializeBatchRows(
 				Blocked:     p.ActionSummary.Blocked,
 			}
 		}
-		var actorSummary *securityfinding.ActorSummary
+		var actorSummary *secfinding.ActorSummary
 		if p.ActorSummary != nil {
-			actorSummary = &securityfinding.ActorSummary{
+			actorSummary = &secfinding.ActorSummary{
 				PrincipalARN:  p.ActorSummary.PrincipalARN,
 				PrincipalType: p.ActorSummary.PrincipalType,
 				AccessKeyID:   p.ActorSummary.AccessKeyID,
@@ -332,7 +360,7 @@ func materializeBatchRows(
 			}
 		}
 
-		contrib := securityfinding.Contribution{
+		contrib := secfinding.Contribution{
 			ScopeID:               scopeID,
 			SourceService:         sourceService,
 			GenerationID:          generationID,
@@ -364,17 +392,17 @@ func materializeBatchRows(
 
 		bucket, exists := byUID[uid]
 		if !exists {
-			bucket = make(map[string]securityfinding.Contribution, 2)
+			bucket = make(map[string]secfinding.Contribution, 2)
 			byUID[uid] = bucket
 			orderedUIDs = append(orderedUIDs, uid)
 		}
-		bucket[securityfinding.ContributionKey(scopeID, sourceService)] = contrib
+		bucket[secfinding.ContributionKey(scopeID, sourceService)] = contrib
 	}
 
 	sort.Strings(orderedUIDs)
-	rows := make([]securityfinding.Row, 0, len(orderedUIDs))
+	rows := make([]secfinding.Row, 0, len(orderedUIDs))
 	for _, uid := range orderedUIDs {
-		merged, err := securityfinding.MergeContributions(uid, nil, byUID[uid])
+		merged, err := secfinding.MergeContributions(uid, nil, byUID[uid])
 		if err != nil {
 			return nil, nil, 0, 0, err
 		}

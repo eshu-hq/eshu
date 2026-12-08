@@ -67,6 +67,15 @@ func f64Ptr(v float64) *float64 { return &v }
 func i64Ptr(v int64) *int64     { return &v }
 func boolPtr(b bool) *bool      { return &b }
 
+func mustContribJSON(t *testing.T, m map[string]Contribution) string {
+	t.Helper()
+	b, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
 func TestWriteRecordsCypherContractAndAffectsEdges(t *testing.T) {
 	t.Parallel()
 
@@ -277,14 +286,6 @@ func TestRetractSourceRecordsIsolatesSourcesAndDowngradesSharedNodes(t *testing.
 	sharedUID := "cloud_security_finding:aws:123456789012:us-east-1:shared"
 	shOnlyUID := "cloud_security_finding:aws:123456789012:us-east-1:sh-only"
 
-	mustJSON := func(m map[string]Contribution) string {
-		b, err := json.Marshal(m)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(b)
-	}
-
 	gdContrib := Contribution{
 		ScopeID: "scope-aws", SourceService: "guardduty", GenerationID: "gen-gd-1",
 		Provider: "aws", AccountID: "123456789012", Region: "us-east-1",
@@ -308,21 +309,21 @@ func TestRetractSourceRecordsIsolatesSourcesAndDowngradesSharedNodes(t *testing.
 					"scope_id":                  "scope-aws",
 					"source_service":            "guardduty",
 					"generation_id":             "gen-gd-1",
-					"source_contributions_json": mustJSON(map[string]Contribution{"scope-aws|guardduty": gdContrib}),
+					"source_contributions_json": mustContribJSON(t, map[string]Contribution{"scope-aws|guardduty": gdContrib}),
 				},
 				{
 					"uid":                       sharedUID,
 					"scope_id":                  "scope-aws",
 					"source_service":            "guardduty",
 					"generation_id":             "gen-gd-1",
-					"source_contributions_json": mustJSON(map[string]Contribution{"scope-aws|guardduty": gdContrib, "scope-aws|securityhub": shContrib}),
+					"source_contributions_json": mustContribJSON(t, map[string]Contribution{"scope-aws|guardduty": gdContrib, "scope-aws|securityhub": shContrib}),
 				},
 				{
 					"uid":                       shOnlyUID,
 					"scope_id":                  "scope-aws",
 					"source_service":            "securityhub",
 					"generation_id":             "gen-sh-1",
-					"source_contributions_json": mustJSON(map[string]Contribution{"scope-aws|securityhub": shContrib}),
+					"source_contributions_json": mustContribJSON(t, map[string]Contribution{"scope-aws|securityhub": shContrib}),
 				},
 			},
 		},
@@ -376,4 +377,227 @@ func TestRetractSourceRecordsIsolatesSourcesAndDowngradesSharedNodes(t *testing.
 	if !downgradedShared || !deletedGDOnly {
 		t.Fatalf("downgradedShared=%v deletedGDOnly=%v, want both true", downgradedShared, deletedGDOnly)
 	}
+}
+
+func TestCrossSourceCoalescePreservesPerEdgeSourceProvenanceAndDropsStaleEdges(t *testing.T) {
+	t.Parallel()
+
+	findingUID := "cloud_security_finding:aws:123456789012:us-east-1:shared"
+	gdScope := "aws:123456789012:us-east-1:guardduty"
+	shScope := "aws:123456789012:us-east-1:securityhub"
+	r1 := ResourceEdge{ResourceUID: "r-1", ResourceType: "aws_ec2_instance", ResourceARN: "arn:aws:ec2:us-east-1:123456789012:instance/i-1", ResourceID: "i-1"}
+	r2 := ResourceEdge{ResourceUID: "r-2", ResourceType: "aws_iam_role", ResourceARN: "arn:aws:iam::123456789012:role/role-2", ResourceID: "role-2"}
+	r3 := ResourceEdge{ResourceUID: "r-3-dropped", ResourceType: "aws_s3_bucket", ResourceARN: "arn:aws:s3:::old-bkt", ResourceID: "old-bkt"}
+
+	gdExisting := Contribution{
+		ScopeID: gdScope, SourceService: "guardduty", GenerationID: "gen-gd-1",
+		Provider: "aws", AccountID: "123456789012", Region: "us-east-1",
+		FindingID: "gd-1", DedupKey: "k-shared", FindingType: "Recon:EC2/Portscan",
+		SeverityLabel: "CRITICAL", RecordState: "ACTIVE",
+		AffectedResourceEdges: []ResourceEdge{r1, r3},
+	}
+
+	reader := &stubReader{
+		results: map[string][]map[string]any{
+			"UNWIND $uids AS finding_uid": {
+				{
+					"uid":                       findingUID,
+					"scope_id":                  gdScope,
+					"source_service":            "guardduty",
+					"generation_id":             "gen-gd-1",
+					"source_contributions_json": mustContribJSON(t, map[string]Contribution{ContributionKey(gdScope, "guardduty"): gdExisting}),
+				},
+			},
+		},
+	}
+
+	exec := &recordingExecutor{}
+	writer := NewGraphWriter(exec, reader, 10)
+	// Security Hub contributes ONLY r2 (while GuardDuty contribution already on node drops r3 only when GD updates;
+	// here r1+r3 exist from GD, SH adds r2 -> provenance must be r1=guardduty, r2=securityhub!).
+	shIncoming := Row{
+		UID: findingUID, ScopeID: shScope, SourceService: "securityhub", GenerationID: "gen-sh-1",
+		Provider: "aws", AccountID: "123456789012", Region: "us-east-1",
+		FindingID: "sh-1", DedupKey: "k-shared", FindingType: "Recon:EC2/Portscan",
+		SeverityLabel: "HIGH", RecordState: "ACTIVE",
+		AffectedResourceEdges: []ResourceEdge{r2},
+	}
+	if err := writer.WriteCloudSecurityFindings(context.Background(), []Row{shIncoming}, shScope, "gen-sh-1"); err != nil {
+		t.Fatalf("WriteCloudSecurityFindings() error = %v", err)
+	}
+	if len(exec.groupCalls) != 1 || len(exec.groupCalls[0]) < 2 {
+		t.Fatalf("groupCalls = %+v", exec.groupCalls)
+	}
+	edgeStmt := exec.groupCalls[0][1]
+	edgeRows := edgeStmt.Parameters["rows"].([]map[string]any)
+	sourceByRes := make(map[string]string, len(edgeRows))
+	scopeByRes := make(map[string]string, len(edgeRows))
+	for _, er := range edgeRows {
+		resUID := er["resource_uid"].(string)
+		sourceByRes[resUID] = er["source_service"].(string)
+		scopeByRes[resUID] = er["scope_id"].(string)
+	}
+	if sourceByRes["r-1"] != "guardduty" || scopeByRes["r-1"] != gdScope {
+		t.Fatalf("r-1 provenance = (%q, %q), want (guardduty, %q)", sourceByRes["r-1"], scopeByRes["r-1"], gdScope)
+	}
+	if sourceByRes["r-2"] != "securityhub" || scopeByRes["r-2"] != shScope {
+		t.Fatalf("r-2 provenance = (%q, %q), want (securityhub, %q)", sourceByRes["r-2"], scopeByRes["r-2"], shScope)
+	}
+
+	// Now GuardDuty updates to keep only r1 (dropping r3) -> r3 stale edge must be deleted via dispatchRetract!
+	exec2 := &recordingExecutor{}
+	writer2 := NewGraphWriter(exec2, reader, 10)
+	gdUpdate := Row{
+		UID: findingUID, ScopeID: gdScope, SourceService: "guardduty", GenerationID: "gen-gd-2",
+		Provider: "aws", AccountID: "123456789012", Region: "us-east-1",
+		FindingID: "gd-1", DedupKey: "k-shared", FindingType: "Recon:EC2/Portscan",
+		SeverityLabel: "CRITICAL", RecordState: "ACTIVE",
+		AffectedResourceEdges: []ResourceEdge{r1},
+	}
+	if err := writer2.WriteCloudSecurityFindings(context.Background(), []Row{gdUpdate}, gdScope, "gen-gd-2"); err != nil {
+		t.Fatalf("WriteCloudSecurityFindings(drop r3) error = %v", err)
+	}
+	var deletedR3 bool
+	for _, s := range exec2.execCalls {
+		if strings.Contains(s.Cypher, "DELETE rel") {
+			rows := s.Parameters["rows"].([]map[string]any)
+			for _, pr := range rows {
+				if pr["finding_uid"] == findingUID && pr["resource_uid"] == "r-3-dropped" {
+					deletedR3 = true
+				}
+			}
+		}
+	}
+	if !deletedR3 {
+		t.Fatalf("expected stale edge r-3-dropped to be deleted on update; execCalls=%+v", exec2.execCalls)
+	}
+}
+
+func TestRetractSourceRecordsModeASharedEdgeSurvivesAndModeBOrphanEdgeDeleted(t *testing.T) {
+	t.Parallel()
+
+	gdScope := "aws:123456789012:us-east-1:guardduty"
+	shScope := "aws:123456789012:us-east-1:securityhub"
+	r1 := ResourceEdge{ResourceUID: "r-1", ResourceType: "aws_ec2_instance", ResourceARN: "arn:aws:ec2:us-east-1:123456789012:instance/i-1", ResourceID: "i-1"}
+	r2 := ResourceEdge{ResourceUID: "r-2", ResourceType: "aws_iam_role", ResourceARN: "arn:aws:iam::123456789012:role/role-2", ResourceID: "role-2"}
+
+	// Mode A: Both GuardDuty and Security Hub assert r1 on findingA. GuardDuty retracts.
+	// Node must downgrade to Security Hub AND r1 must survive with Security Hub edge provenance!
+	t.Run("Mode A shared edge survives under surviving contributor", func(t *testing.T) {
+		t.Parallel()
+		findingA := "cloud_security_finding:aws:123456789012:us-east-1:mode-a"
+		gdA := Contribution{
+			ScopeID: gdScope, SourceService: "guardduty", GenerationID: "gen-gd-1",
+			Provider: "aws", AccountID: "123456789012", Region: "us-east-1",
+			FindingID: "gd-a", DedupKey: "k-a", FindingType: "Recon:EC2/Portscan",
+			SeverityLabel: "CRITICAL", RecordState: "ACTIVE",
+			AffectedResourceEdges: []ResourceEdge{r1},
+		}
+		shA := Contribution{
+			ScopeID: shScope, SourceService: "securityhub", GenerationID: "gen-sh-1",
+			Provider: "aws", AccountID: "123456789012", Region: "us-east-1",
+			FindingID: "sh-a", DedupKey: "k-a", FindingType: "Recon:EC2/Portscan",
+			SeverityLabel: "HIGH", RecordState: "ACTIVE",
+			AffectedResourceEdges: []ResourceEdge{r1},
+		}
+		reader := &stubReader{
+			results: map[string][]map[string]any{
+				"f.scope_id IN $scope_ids": {{
+					"uid": findingA, "scope_id": gdScope, "source_service": "guardduty", "generation_id": "gen-gd-1",
+					"source_contributions_json": mustContribJSON(t, map[string]Contribution{
+						ContributionKey(gdScope, "guardduty"):   gdA,
+						ContributionKey(shScope, "securityhub"): shA,
+					}),
+				}},
+			},
+		}
+		exec := &recordingExecutor{}
+		writer := NewGraphWriter(exec, reader, 10)
+		if err := writer.RetractSourceRecords(context.Background(), []string{gdScope}, []string{"123456789012"}, "guardduty", "gen-gd-2", nil); err != nil {
+			t.Fatalf("RetractSourceRecords(Mode A) error = %v", err)
+		}
+
+		// Ensure r1 was NOT blindly deleted (either preserved in keepkeys or re-upserted under securityhub),
+		// AND AffectsEdgeUpsertCypher upserted r1 under surviving securityhub provenance.
+		var upsertedR1UnderSH bool
+		var blindDeletedR1 bool
+		for _, s := range exec.execCalls {
+			if strings.Contains(s.Cypher, "DELETE rel") {
+				if kk, hasKK := s.Parameters["keepkeys"].([]string); !hasKK || !slices.Contains(kk, findingA+"|r-1") {
+					blindDeletedR1 = true
+				}
+			}
+			if strings.Contains(s.Cypher, "MERGE (f)-[rel:AFFECTS]->(r)") {
+				for _, row := range s.Parameters["rows"].([]map[string]any) {
+					if row["finding_uid"] == findingA && row["resource_uid"] == "r-1" &&
+						row["source_service"] == "securityhub" && row["scope_id"] == shScope {
+						upsertedR1UnderSH = true
+					}
+				}
+			}
+		}
+		if blindDeletedR1 || !upsertedR1UnderSH {
+			t.Fatalf("Mode A failed: blindDeletedR1=%v upsertedR1UnderSH=%v execCalls=%+v", blindDeletedR1, upsertedR1UnderSH, exec.execCalls)
+		}
+	})
+
+	// Mode B: GuardDuty asserts r1, Security Hub asserts r2 on findingB. Security Hub retracts.
+	// Node must downgrade to GuardDuty, r1 must survive, and r2 must be deleted!
+	t.Run("Mode B retracted contributor edge r2 deleted while surviving edge r1 stays", func(t *testing.T) {
+		t.Parallel()
+		findingB := "cloud_security_finding:aws:123456789012:us-east-1:mode-b"
+		gdB := Contribution{
+			ScopeID: gdScope, SourceService: "guardduty", GenerationID: "gen-gd-1",
+			Provider: "aws", AccountID: "123456789012", Region: "us-east-1",
+			FindingID: "gd-b", DedupKey: "k-b", FindingType: "Recon:EC2/Portscan",
+			SeverityLabel: "CRITICAL", RecordState: "ACTIVE",
+			AffectedResourceEdges: []ResourceEdge{r1},
+		}
+		shB := Contribution{
+			ScopeID: shScope, SourceService: "securityhub", GenerationID: "gen-sh-1",
+			Provider: "aws", AccountID: "123456789012", Region: "us-east-1",
+			FindingID: "sh-b", DedupKey: "k-b", FindingType: "Recon:EC2/Portscan",
+			SeverityLabel: "HIGH", RecordState: "ACTIVE",
+			AffectedResourceEdges: []ResourceEdge{r2},
+		}
+		reader := &stubReader{
+			results: map[string][]map[string]any{
+				"f.scope_id IN $scope_ids": {{
+					"uid": findingB, "scope_id": gdScope, "source_service": "guardduty", "generation_id": "gen-gd-1",
+					"source_contributions_json": mustContribJSON(t, map[string]Contribution{
+						ContributionKey(gdScope, "guardduty"):   gdB,
+						ContributionKey(shScope, "securityhub"): shB,
+					}),
+				}},
+			},
+		}
+		exec := &recordingExecutor{}
+		writer := NewGraphWriter(exec, reader, 10)
+		if err := writer.RetractSourceRecords(context.Background(), []string{shScope}, []string{"123456789012"}, "securityhub", "gen-sh-2", nil); err != nil {
+			t.Fatalf("RetractSourceRecords(Mode B) error = %v", err)
+		}
+
+		var staleDeleteScopedToKeepKeys, upsertedR1UnderGD, leakedR2 bool
+		for _, s := range exec.execCalls {
+			if strings.Contains(s.Cypher, "DELETE rel") {
+				if kk, hasKK := s.Parameters["keepkeys"].([]string); hasKK && slices.Contains(kk, findingB+"|r-1") && !slices.Contains(kk, findingB+"|r-2") {
+					staleDeleteScopedToKeepKeys = true
+				}
+			}
+			if strings.Contains(s.Cypher, "MERGE (f)-[rel:AFFECTS]->(r)") {
+				for _, row := range s.Parameters["rows"].([]map[string]any) {
+					if row["finding_uid"] == findingB && row["resource_uid"] == "r-1" && row["source_service"] == "guardduty" {
+						upsertedR1UnderGD = true
+					}
+					if row["resource_uid"] == "r-2" {
+						leakedR2 = true
+					}
+				}
+			}
+		}
+		if !staleDeleteScopedToKeepKeys || !upsertedR1UnderGD || leakedR2 {
+			t.Fatalf("Mode B failed: staleDeleteScopedToKeepKeys=%v upsertedR1UnderGD=%v leakedR2=%v execCalls=%+v",
+				staleDeleteScopedToKeepKeys, upsertedR1UnderGD, leakedR2, exec.execCalls)
+		}
+	})
 }

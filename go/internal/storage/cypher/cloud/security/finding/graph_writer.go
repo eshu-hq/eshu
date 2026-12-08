@@ -6,7 +6,6 @@ package finding
 import (
 	"context"
 	"fmt"
-	"sort"
 	"strings"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -73,70 +72,6 @@ SET rel.resource_type = row.resource_type,
     rel.generation_id = row.generation_id,
     rel.evidence_source = row.evidence_source`
 
-// RetractAffectsEdgesCypher deletes prior-generation :AFFECTS edges owned by
-// one (scope_id, source_service) pair without disturbing other source services.
-const RetractAffectsEdgesCypher = `MATCH (f:CloudSecurityFinding)-[rel:AFFECTS]->(:CloudResource)
-WHERE f.scope_id IN $scope_ids
-  AND rel.scope_id IN $scope_ids
-  AND rel.source_service = $source_service
-  AND rel.evidence_source = $evidence_source
-  AND coalesce(rel.generation_id, '') <> $generation_id
-DELETE rel`
-
-// RetractFindingsCypher removes prior-generation :CloudSecurityFinding nodes
-// owned by (scope_id, source_service) when running without a read probe.
-const RetractFindingsCypher = `MATCH (f:CloudSecurityFinding)
-WHERE f.scope_id IN $scope_ids
-  AND f.source_service = $source_service
-  AND f.evidence_source = $evidence_source
-  AND coalesce(f.generation_id, '') <> $generation_id
-DETACH DELETE f`
-
-// RetractScopeFindingsCypher removes all :CloudSecurityFinding nodes owned by
-// (scope_id, source_service) regardless of generation_id.
-const RetractScopeFindingsCypher = `MATCH (f:CloudSecurityFinding)
-WHERE f.scope_id IN $scope_ids
-  AND f.source_service = $source_service
-  AND f.evidence_source = $evidence_source
-DETACH DELETE f`
-
-const lookupFindingsByUIDsCypher = `UNWIND $uids AS finding_uid
-MATCH (f:CloudSecurityFinding {uid: finding_uid})
-RETURN f.uid AS uid,
-       coalesce(f.scope_id, '') AS scope_id,
-       coalesce(f.source_service, '') AS source_service,
-       coalesce(f.generation_id, '') AS generation_id,
-       coalesce(f.source_contributions_json, '') AS source_contributions_json`
-
-const lookupFindingsByScopeIDsCypher = `MATCH (f:CloudSecurityFinding)
-WHERE f.scope_id IN $scope_ids
-RETURN f.uid AS uid,
-       coalesce(f.scope_id, '') AS scope_id,
-       coalesce(f.source_service, '') AS source_service,
-       coalesce(f.generation_id, '') AS generation_id,
-       coalesce(f.source_contributions_json, '') AS source_contributions_json`
-
-const lookupFindingsByAccountIDsCypher = `MATCH (f:CloudSecurityFinding)
-WHERE f.account_id IN $account_ids
-RETURN f.uid AS uid,
-       coalesce(f.scope_id, '') AS scope_id,
-       coalesce(f.source_service, '') AS source_service,
-       coalesce(f.generation_id, '') AS generation_id,
-       coalesce(f.source_contributions_json, '') AS source_contributions_json`
-
-const retractByUIDsEdgesCypher = `UNWIND $uids AS finding_uid
-MATCH (f:CloudSecurityFinding {uid: finding_uid})-[rel:AFFECTS]->(:CloudResource)
-WHERE rel.scope_id IN $scope_ids
-  AND rel.source_service = $source_service
-  AND rel.evidence_source = $evidence_source
-  AND coalesce(rel.generation_id, '') <> $generation_id
-DELETE rel`
-
-const retractByUIDsCypher = `MATCH (f:CloudSecurityFinding)
-WHERE f.uid IN $uids
-  AND f.evidence_source = $evidence_source
-DETACH DELETE f`
-
 // GraphWriter upserts and retracts :CloudSecurityFinding nodes and :AFFECTS
 // relationships with cross-source coalescing and per-source retraction.
 type GraphWriter struct {
@@ -176,9 +111,33 @@ func (w *GraphWriter) WriteCloudSecurityFindings(
 		return fmt.Errorf("cloud security finding writer executor is required")
 	}
 
-	mergedRows, err := w.coalesceWithExisting(ctx, rows, scopeID, generationID)
+	mergedRows, staleEdgePairs, err := w.coalesceWithExisting(ctx, rows, scopeID, generationID)
 	if err != nil {
 		return err
+	}
+
+	if len(staleEdgePairs) > 0 {
+		var staleStmts []sourcecypher.Statement
+		for start := 0; start < len(staleEdgePairs); start += w.batchSize {
+			end := min(start+w.batchSize, len(staleEdgePairs))
+			batch := staleEdgePairs[start:end]
+			staleStmts = append(staleStmts, sourcecypher.Statement{
+				Operation: sourcecypher.OperationCanonicalRetract,
+				Cypher:    deleteStaleEdgePairsCypher,
+				Parameters: map[string]any{
+					"rows":                                 batch,
+					"evidence_source":                      EvidenceSource,
+					sourcecypher.StatementMetadataPhaseKey: phaseName,
+					sourcecypher.StatementMetadataEntityLabelKey: edgeLabel,
+					sourcecypher.StatementMetadataSummaryKey: fmt.Sprintf(
+						"edge=%s delete stale pairs=%d", edgeLabel, len(batch),
+					),
+				},
+			})
+		}
+		if err := w.dispatchRetract(ctx, staleStmts); err != nil {
+			return err
+		}
 	}
 
 	nodeParams := make([]map[string]any, 0, len(mergedRows))
@@ -189,22 +148,7 @@ func (w *GraphWriter) WriteCloudSecurityFindings(
 			return err
 		}
 		nodeParams = append(nodeParams, params)
-		for _, edge := range r.AffectedResourceEdges {
-			if strings.TrimSpace(edge.ResourceUID) == "" {
-				continue
-			}
-			edgeParams = append(edgeParams, map[string]any{
-				"finding_uid":     r.UID,
-				"resource_uid":    edge.ResourceUID,
-				"resource_type":   edge.ResourceType,
-				"resource_arn":    edge.ResourceARN,
-				"resource_id":     edge.ResourceID,
-				"scope_id":        scopeID,
-				"source_service":  r.SourceService,
-				"generation_id":   generationID,
-				"evidence_source": EvidenceSource,
-			})
-		}
+		edgeParams = append(edgeParams, buildEdgeRowParams(r, scopeID, generationID)...)
 	}
 
 	stmts := buildBatchStatements(NodeUpsertCypher, nodeParams, w.batchSize, nodeLabel, "node=CloudSecurityFinding")
@@ -264,76 +208,23 @@ func (w *GraphWriter) RetractSourceRecords(
 		return nil
 	}
 
-	activeSet := make(map[string]struct{}, len(activeUIDs))
-	for _, uid := range activeUIDs {
-		activeSet[uid] = struct{}{}
+	keptEdgeCandidateUIDs, downgradeRows, deleteUIDs, err := classifyRetractCandidates(
+		candidates, scopeIDs, sourceNorm, generationID, activeUIDs,
+	)
+	if err != nil {
+		return err
 	}
-	scopeSet := make(map[string]struct{}, len(scopeIDs))
-	for _, id := range scopeIDs {
-		scopeSet[id] = struct{}{}
-	}
-
-	var edgeCandidateUIDs []string
-	var downgradeRows []Row
-	var deleteUIDs []string
-
-	for _, c := range candidates {
-		contribs := parseExistingContributions(c)
-		if len(contribs) == 0 {
-			continue
-		}
-		var hasTargetSource bool
-		var matchedAny bool
-		for key, item := range contribs {
-			_, inScope := scopeSet[item.ScopeID]
-			if !inScope || !strings.EqualFold(item.SourceService, sourceNorm) {
-				continue
-			}
-			hasTargetSource = true
-			_, isActiveInGen := activeSet[c.UID]
-			if isActiveInGen && item.GenerationID == generationID {
-				continue
-			}
-			delete(contribs, key)
-			matchedAny = true
-		}
-		if hasTargetSource {
-			edgeCandidateUIDs = append(edgeCandidateUIDs, c.UID)
-		}
-		if !matchedAny {
-			continue
-		}
-		if len(contribs) == 0 {
-			deleteUIDs = append(deleteUIDs, c.UID)
-			continue
-		}
-		merged, err := MergeContributions(c.UID, contribs, nil)
-		if err != nil {
-			return err
-		}
-		downgradeRows = append(downgradeRows, merged)
-	}
-
-	if len(edgeCandidateUIDs) == 0 {
+	if len(keptEdgeCandidateUIDs) == 0 && len(downgradeRows) == 0 && len(deleteUIDs) == 0 {
 		return nil
 	}
-	sort.Strings(edgeCandidateUIDs)
-	sort.Strings(deleteUIDs)
 
 	var stmts []sourcecypher.Statement
-	for _, uidBatch := range chunkStrings(edgeCandidateUIDs, w.batchSize) {
+	for _, uidBatch := range chunkStrings(keptEdgeCandidateUIDs, w.batchSize) {
 		stmts = append(stmts, buildRetractEdgesStmt(retractByUIDsEdgesCypher, scopeIDs, uidBatch, sourceNorm, generationID))
 	}
-	if len(downgradeRows) > 0 {
-		nodeParams := make([]map[string]any, 0, len(downgradeRows))
-		for _, r := range downgradeRows {
-			params, err := buildNodeRowParams(r)
-			if err != nil {
-				return err
-			}
-			nodeParams = append(nodeParams, params)
-		}
-		stmts = append(stmts, buildBatchStatements(NodeUpsertCypher, nodeParams, w.batchSize, nodeLabel, "node=CloudSecurityFinding downgrade")...)
+	stmts, err = appendDowngradeStatements(stmts, downgradeRows, w.batchSize, sourceNorm, generationID)
+	if err != nil {
+		return err
 	}
 	for _, uidBatch := range chunkStrings(deleteUIDs, w.batchSize) {
 		stmts = append(stmts, sourcecypher.Statement{
@@ -359,7 +250,7 @@ func (w *GraphWriter) coalesceWithExisting(
 	rows []Row,
 	scopeID string,
 	generationID string,
-) ([]Row, error) {
+) ([]Row, []map[string]any, error) {
 	byUID := make(map[string]map[string]Contribution, len(rows))
 	orderedUIDs := make([]string, 0, len(rows))
 	for _, r := range rows {
@@ -390,7 +281,7 @@ func (w *GraphWriter) coalesceWithExisting(
 		for _, batch := range chunkStrings(orderedUIDs, w.batchSize) {
 			found, err := w.reader.Run(ctx, lookupFindingsByUIDsCypher, map[string]any{"uids": batch})
 			if err != nil {
-				return nil, sourcecypher.WrapRetryableNeo4jError(fmt.Errorf("lookup existing cloud security findings: %w", err))
+				return nil, nil, sourcecypher.WrapRetryableNeo4jError(fmt.Errorf("lookup existing cloud security findings: %w", err))
 			}
 			for _, rec := range found {
 				cand := decodeCandidateRow(rec)
@@ -400,57 +291,15 @@ func (w *GraphWriter) coalesceWithExisting(
 	}
 
 	out := make([]Row, 0, len(orderedUIDs))
+	var staleEdgePairs []map[string]any
 	for _, uid := range orderedUIDs {
-		merged, err := MergeContributions(uid, existingByUID[uid], byUID[uid])
+		prevContribs := existingByUID[uid]
+		merged, err := MergeContributions(uid, prevContribs, byUID[uid])
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		out = append(out, merged)
+		staleEdgePairs = append(staleEdgePairs, collectStaleWriteEdgePairs(uid, prevContribs, merged)...)
 	}
-	return out, nil
-}
-
-func (w *GraphWriter) loadCandidateBatch(
-	ctx context.Context,
-	seen map[string]existingCandidate,
-	cypher string,
-	params map[string]any,
-) error {
-	recs, err := w.reader.Run(ctx, cypher, params)
-	if err != nil {
-		return sourcecypher.WrapRetryableNeo4jError(fmt.Errorf("probe existing cloud security findings: %w", err))
-	}
-	for _, rec := range recs {
-		cand := decodeCandidateRow(rec)
-		if cand.UID != "" {
-			seen[cand.UID] = cand
-		}
-	}
-	return nil
-}
-
-func (w *GraphWriter) loadCandidateFindings(
-	ctx context.Context,
-	scopeIDs []string,
-	accountIDs []string,
-) ([]existingCandidate, error) {
-	seen := make(map[string]existingCandidate)
-	if err := w.loadCandidateBatch(ctx, seen, lookupFindingsByScopeIDsCypher, map[string]any{"scope_ids": scopeIDs}); err != nil {
-		return nil, err
-	}
-	if len(accountIDs) > 0 {
-		if err := w.loadCandidateBatch(ctx, seen, lookupFindingsByAccountIDsCypher, map[string]any{"account_ids": accountIDs}); err != nil {
-			return nil, err
-		}
-	}
-	uids := make([]string, 0, len(seen))
-	for uid := range seen {
-		uids = append(uids, uid)
-	}
-	sort.Strings(uids)
-	out := make([]existingCandidate, 0, len(uids))
-	for _, uid := range uids {
-		out = append(out, seen[uid])
-	}
-	return out, nil
+	return out, staleEdgePairs, nil
 }

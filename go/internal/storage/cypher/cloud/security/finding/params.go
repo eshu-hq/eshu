@@ -140,6 +140,74 @@ func optInt64Param(p *int64) any {
 	return *p
 }
 
+func buildEdgeRowParams(r Row, fallbackScopeID, fallbackGenID string) []map[string]any {
+	if len(r.AffectedResourceEdges) == 0 {
+		return nil
+	}
+	out := make([]map[string]any, 0, len(r.AffectedResourceEdges))
+	for _, edge := range r.AffectedResourceEdges {
+		resUID := strings.TrimSpace(edge.ResourceUID)
+		if resUID == "" {
+			continue
+		}
+		ownerScope := strings.TrimSpace(r.ScopeID)
+		if ownerScope == "" {
+			ownerScope = fallbackScopeID
+		}
+		ownerSource := r.SourceService
+		ownerGen := strings.TrimSpace(r.GenerationID)
+		if ownerGen == "" {
+			ownerGen = fallbackGenID
+		}
+		if owner, ok := PreferredContributorForResource(r.Contributions, resUID); ok {
+			if s := strings.TrimSpace(owner.ScopeID); s != "" {
+				ownerScope = s
+			}
+			if s := strings.TrimSpace(owner.SourceService); s != "" {
+				ownerSource = s
+			}
+			if s := strings.TrimSpace(owner.GenerationID); s != "" {
+				ownerGen = s
+			}
+		}
+		out = append(out, map[string]any{
+			"finding_uid":     r.UID,
+			"resource_uid":    resUID,
+			"resource_type":   edge.ResourceType,
+			"resource_arn":    edge.ResourceARN,
+			"resource_id":     edge.ResourceID,
+			"scope_id":        ownerScope,
+			"source_service":  ownerSource,
+			"generation_id":   ownerGen,
+			"evidence_source": EvidenceSource,
+		})
+	}
+	return out
+}
+
+func buildDowngradeEdgeRetractStmt(cypher string, uids, keepKeys []string, sourceService, generationID string) sourcecypher.Statement {
+	params := map[string]any{
+		"uids":                                 uids,
+		"source_service":                       sourceService,
+		"generation_id":                        generationID,
+		"evidence_source":                      EvidenceSource,
+		sourcecypher.StatementMetadataPhaseKey: phaseName,
+		sourcecypher.StatementMetadataEntityLabelKey: edgeLabel,
+		sourcecypher.StatementMetadataSummaryKey: fmt.Sprintf(
+			"edge=%s reconcile uids=%d source=%s generation=%s",
+			edgeLabel, len(uids), sourceService, generationID,
+		),
+	}
+	if len(keepKeys) > 0 {
+		params["keepkeys"] = keepKeys
+	}
+	return sourcecypher.Statement{
+		Operation:  sourcecypher.OperationCanonicalRetract,
+		Cypher:     cypher,
+		Parameters: params,
+	}
+}
+
 func buildRetractEdgesStmt(cypher string, scopeIDs, uids []string, sourceService, generationID string) sourcecypher.Statement {
 	params := map[string]any{
 		"scope_ids":                                  scopeIDs,

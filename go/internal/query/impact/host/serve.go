@@ -174,7 +174,7 @@ func Serve(w http.ResponseWriter, r *http.Request, deps Dependencies) {
 		profile,
 		Capability,
 		querycontract.TruthBasisAuthoritativeGraph,
-		"evaluated bounded six-domain host blast radius dossier from Neo4j",
+		"evaluated bounded seven-domain host blast radius dossier from Neo4j",
 	)
 	truth.Truncated = candTruncated || sectionsTruncated
 	resp, truth = enforceResponseBudget(resp, truth)

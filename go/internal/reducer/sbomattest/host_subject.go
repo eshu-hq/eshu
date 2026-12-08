@@ -90,29 +90,41 @@ func resolveSBOMDocumentSubject(envelope facts.Envelope, document sbomv1.Documen
 	} else {
 		digests = payloadcore.UniqueSortedStrings(append([]string{digestSubject}, document.SubjectDigests...))
 	}
-	return resolveSubjectDigestsAndPayload(envelope, digests, document.CorrelationAnchors)
+	return resolveSubjectDigestsAndPayload(
+		envelope,
+		derefString(document.SubjectKind),
+		derefString(document.SubjectID),
+		digests,
+		document.CorrelationAnchors,
+	)
 }
 
-func resolveAttestationSubject(envelope facts.Envelope, subjectDigest *string, subjectDigests []string) sbomSubjectResolution {
-	digestSubject := strings.TrimSpace(derefString(subjectDigest))
+func resolveAttestationSubject(envelope facts.Envelope, statement sbomv1.Statement) sbomSubjectResolution {
+	digestSubject := strings.TrimSpace(derefString(statement.SubjectDigest))
 	var digests []string
-	if len(subjectDigests) == 0 {
+	if len(statement.SubjectDigests) == 0 {
 		if digestSubject != "" {
 			digests = []string{digestSubject}
 		}
 	} else {
-		digests = payloadcore.UniqueSortedStrings(append([]string{digestSubject}, subjectDigests...))
+		digests = payloadcore.UniqueSortedStrings(append([]string{digestSubject}, statement.SubjectDigests...))
 	}
-	return resolveSubjectDigestsAndPayload(envelope, digests, nil)
+	return resolveSubjectDigestsAndPayload(
+		envelope,
+		derefString(statement.SubjectKind),
+		derefString(statement.SubjectID),
+		digests,
+		nil,
+	)
 }
 
 func resolveSubjectDigestsAndPayload(
 	envelope facts.Envelope,
+	rawKind string,
+	rawID string,
 	digests []string,
 	correlationAnchors []string,
 ) sbomSubjectResolution {
-	rawKind := payloadcore.SemanticPayloadString(envelope.Payload, "subject_kind")
-	rawID := payloadcore.SemanticPayloadString(envelope.Payload, "subject_id")
 	kindMalformed := hasMalformedStringField(envelope.Payload, "subject_kind", rawKind)
 	idMalformed := hasMalformedStringField(envelope.Payload, "subject_id", rawID)
 	_, hasSubjectRefs := envelope.Payload["subject_references"]

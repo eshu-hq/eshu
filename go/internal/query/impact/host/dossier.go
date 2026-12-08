@@ -5,6 +5,7 @@ package host
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -79,6 +80,14 @@ func buildNotObservedOmissions(resp Response) []querycontract.TruthOmission {
 	var omissions []querycontract.TruthOmission
 	for _, s := range sections {
 		if s.status == statusNotObserved {
+			if slices.Contains(resp.WithheldSections, s.name) {
+				omissions = append(omissions, querycontract.TruthOmission{
+					Section: s.name,
+					Detail:  "WITHHELD: section withheld from scoped caller due to access-scope grants",
+					Total:   0,
+				})
+				continue
+			}
 			omissions = append(omissions, querycontract.TruthOmission{
 				Section: s.name,
 				Detail:  "NOT_OBSERVED: optional collector or domain evidence absent for host",

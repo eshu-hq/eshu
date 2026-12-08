@@ -38,6 +38,18 @@ type Document struct {
 	// attachment (SBOMAttachmentAmbiguousSubject).
 	SubjectDigests []string `json:"subject_digests,omitempty"`
 
+	// SubjectKind classifies the subject this SBOM describes when a host, AMI,
+	// or explicit container-image subject is declared (for example "ami",
+	// "host", "ec2", "ec2_instance", "vm_host", or "container_image").
+	// Optional: omitted by legacy container-digest producers.
+	SubjectKind *string `json:"subject_kind,omitempty"`
+
+	// SubjectID identifies the non-digest subject when SubjectKind names a
+	// host or AMI surface (for example an AMI id "ami-..." or EC2 instance id
+	// "i-..."). Optional: omitted when the subject is identified solely by
+	// content digest.
+	SubjectID *string `json:"subject_id,omitempty"`
+
 	// ParseStatus is the collector's parse outcome ("parsed", "unparseable",
 	// "malformed", ...). Optional: an absent value defaults to "parsed" on the
 	// reducer's read side (defaultStatus).

@@ -218,14 +218,21 @@ func TestListCloudSecurityFindingsIndexedAnchorsFiltersAndOmissions(t *testing.T
 	if rec.Code != http.StatusOK {
 		t.Fatalf("scoped status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
-	if len(graph.calls) != 1 {
-		t.Fatalf("graph calls = %d, want 1", len(graph.calls))
+	if len(graph.calls) < 2 {
+		t.Fatalf("graph calls = %d, want >= 2 (finding query + separate AFFECTS UNWIND hydration)", len(graph.calls))
+	}
+	for _, c := range graph.calls {
+		if strings.Contains(c.cypher, "OPTIONAL MATCH") {
+			t.Fatalf("query must NOT contain OPTIONAL MATCH (NornicDB WITH ... OPTIONAL MATCH pitfall):\n%s", c.cypher)
+		}
 	}
 	call := graph.calls[0]
 	for _, wantClause := range []string{
 		"f.scope_id IN $allowed_scope_ids",
+		"any(sid IN coalesce(f.scope_ids, []) WHERE sid IN $allowed_scope_ids)",
 		"f.account_id = $account_id",
 		"f.region = $region",
+		"(f.source_service = $source_service OR $source_service IN coalesce(f.source_services, []))",
 		"f.category = $category",
 		"f.severity_label = $severity",
 		"f.record_state IN $record_states",
@@ -235,8 +242,15 @@ func TestListCloudSecurityFindingsIndexedAnchorsFiltersAndOmissions(t *testing.T
 			t.Fatalf("scoped query missing %q:\n%s", wantClause, call.cypher)
 		}
 	}
-	if got := call.params["limit_plus_one"]; got != 2 {
-		t.Fatalf("limit_plus_one = %v, want 2", got)
+	lastCall := graph.calls[len(graph.calls)-1]
+	if !strings.Contains(lastCall.cypher, "UNWIND $finding_uids AS target_finding_uid") ||
+		!strings.Contains(lastCall.cypher, "MATCH (f:CloudSecurityFinding {uid: target_finding_uid})-[:AFFECTS]->(r:CloudResource)") {
+		t.Fatalf("expected separate UNWIND AFFECTS hydration query as last call, got:\n%s", lastCall.cypher)
+	}
+	if _, hasLimitPlusOne := call.params["resource_fetch_limit"]; !hasLimitPlusOne {
+		if got := call.params["limit_plus_one"]; got != 2 {
+			t.Fatalf("limit_plus_one = %v, want 2", got)
+		}
 	}
 	if got := call.params["severity"]; got != "CRITICAL" {
 		t.Fatalf("severity = %v, want CRITICAL", got)
@@ -293,16 +307,18 @@ func TestListCloudSecurityFindingsIndexedAnchorsFiltersAndOmissions(t *testing.T
 		t.Fatalf("default query missing record_state index anchor:\n%s", graph.calls[0].cypher)
 	}
 
-	// 4) Unscoped + source_service only anchors on f.source_service = $source_service
+	// 4) Unscoped + source_service only anchors on indexed f.record_state IN $record_states
+	//    and matches both primary source_service and coalesced source_services list.
 	graph.calls = nil
-	reqSrc := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings?source_service=inspector2", nil)
+	reqSrc := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings?source_service=securityhub", nil)
 	recSrc := httptest.NewRecorder()
 	mux.ServeHTTP(recSrc, reqSrc)
 	if recSrc.Code != http.StatusOK {
 		t.Fatalf("source_service status = %d, want 200", recSrc.Code)
 	}
-	if !strings.Contains(graph.calls[0].cypher, "WHERE f.source_service = $source_service") {
-		t.Fatalf("source_service query missing source_service anchor:\n%s", graph.calls[0].cypher)
+	if !strings.Contains(graph.calls[0].cypher, "f.record_state IN $record_states") ||
+		!strings.Contains(graph.calls[0].cypher, "(f.source_service = $source_service OR $source_service IN coalesce(f.source_services, []))") {
+		t.Fatalf("unscoped source_service query missing coalesced source_services match:\n%s", graph.calls[0].cypher)
 	}
 
 	// 5) Empty result emits explicit TruthOmission disclosing absent findings
@@ -418,5 +434,116 @@ func TestListCloudSecurityFindingsGraphErrorAndBudgetCapAndSpan(t *testing.T) {
 	}
 	if !foundSpan {
 		t.Fatalf("ended spans = %v, want %q", ended, telemetry.SpanQuerySecurityFindings)
+	}
+}
+
+type scriptedSecurityGraph struct {
+	calls []recordedGraphCall
+	run   func(cypher string, params map[string]any) ([]map[string]any, error)
+}
+
+func (g *scriptedSecurityGraph) Run(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+	cp := make(map[string]any, len(params))
+	for k, v := range params {
+		cp[k] = v
+	}
+	g.calls = append(g.calls, recordedGraphCall{cypher: cypher, params: cp})
+	return g.run(cypher, params)
+}
+
+func (g *scriptedSecurityGraph) RunSingle(ctx context.Context, cypher string, params map[string]any) (map[string]any, error) {
+	rows, err := g.Run(ctx, cypher, params)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+func TestListCloudSecurityFindingsCoalescedVisibilityHydrationAndBudgetMargin(t *testing.T) {
+	t.Parallel()
+
+	gdScope := "aws:111122223333:us-east-1:guardduty"
+	shScope := "aws:111122223333:us-east-1:securityhub"
+	coalescedRow := map[string]any{
+		"uid":             "cloud_security_finding:coalesced-1",
+		"provider":        "aws",
+		"source_service":  "guardduty",
+		"source_services": []any{"guardduty", "securityhub"},
+		"scope_id":        gdScope,
+		"scope_ids":       []any{gdScope, shScope},
+		"account_id":      "111122223333",
+		"region":          "us-east-1",
+		"finding_id":      "gd-1",
+		"dedup_key":       "dk-1",
+		"finding_type":    "Recon:EC2/Portscan",
+		"severity_label":  "CRITICAL",
+		"severity_rank":   int64(5),
+		"record_state":    "ACTIVE",
+	}
+
+	graph := &scriptedSecurityGraph{
+		run: func(cypher string, params map[string]any) ([]map[string]any, error) {
+			if strings.Contains(cypher, "UNWIND $finding_uids AS target_finding_uid") {
+				return []map[string]any{{
+					"finding_uid":   "cloud_security_finding:coalesced-1",
+					"uid":           "aws:111122223333:us-east-1:aws_ec2_instance:i-hyd",
+					"arn":           "arn:aws:ec2:us-east-1:111122223333:instance/i-hyd",
+					"resource_id":   "i-hyd",
+					"resource_type": "aws_ec2_instance",
+				}}, nil
+			}
+			// Simulate Cypher engine matching coalesced scope_ids + source_services.
+			if strings.Contains(cypher, "any(sid IN coalesce(f.scope_ids, []) WHERE sid IN $allowed_scope_ids)") &&
+				strings.Contains(cypher, "$source_service IN coalesce(f.source_services, [])") {
+				return []map[string]any{coalescedRow}, nil
+			}
+			return nil, nil
+		},
+	}
+
+	h := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	// Scoped caller granted ONLY Security Hub scope still sees GuardDuty+SecurityHub coalesced finding!
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings?source_service=securityhub", nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	req = req.WithContext(auth.ContextWithAuthContext(req.Context(), auth.AuthContext{
+		Mode:            auth.AuthModeScoped,
+		AllowedScopeIDs: []string{shScope},
+	}))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var env struct {
+		Data SecurityFindingsResponse `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if len(env.Data.Findings) != 1 || env.Data.Findings[0].UID != "cloud_security_finding:coalesced-1" {
+		t.Fatalf("coalesced finding not visible to secondary scope grant: %+v", env.Data.Findings)
+	}
+	if len(env.Data.Findings[0].AffectedResources) != 1 || env.Data.Findings[0].AffectedResources[0].ResourceID != "i-hyd" {
+		t.Fatalf("separate UNWIND AFFECTS hydration failed: %+v", env.Data.Findings[0].AffectedResources)
+	}
+
+	// Verify budget trimming respects the 2048-byte margin (MaxResponseBytes - 2048).
+	resp := SecurityFindingsResponse{
+		Findings: []CloudSecurityFindingItem{{
+			UID:           "cloud_security_finding:big",
+			Title:         strings.Repeat("a", MaxResponseBytes-2048),
+			RecordState:   "ACTIVE",
+			SeverityLabel: "HIGH",
+		}},
+		Count: 1,
+		Limit: DefaultFindingsLimit,
+	}
+	truth := querycontract.BuildTruthEnvelope(querycontract.ProfileLocalAuthoritative, CapabilitySecurityFindingsList, querycontract.TruthBasisAuthoritativeGraph, "test")
+	trimmed, updatedTruth := fitFindingsResponseBudget(resp, truth)
+	if !updatedTruth.Truncated || !trimmed.Truncated || len(trimmed.Findings) != 0 {
+		t.Fatalf("expected budget cap to trim item exceeding MaxResponseBytes-2048 margin; trimmed=%+v truth=%+v", trimmed, updatedTruth)
 	}
 }

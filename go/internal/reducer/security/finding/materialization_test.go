@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/securityfinding"
+	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 )
 
 type stubFactLoader struct {
@@ -76,16 +76,16 @@ type retractCall struct {
 }
 
 type recordingGraphWriter struct {
-	writes   [][]securityfinding.Row
+	writes   [][]secfinding.Row
 	retracts []retractCall
 }
 
 func (w *recordingGraphWriter) WriteCloudSecurityFindings(
 	_ context.Context,
-	rows []securityfinding.Row,
+	rows []secfinding.Row,
 	_, _ string,
 ) error {
-	cp := make([]securityfinding.Row, len(rows))
+	cp := make([]secfinding.Row, len(rows))
 	copy(cp, rows)
 	w.writes = append(w.writes, cp)
 	return nil
@@ -367,5 +367,174 @@ func TestMalformedPayloadsQuarantineWithoutPoisoningValidAndRetractPerSource(t *
 	}
 	if !slices.Equal(rc.activeUIDs, []string{writer.writes[0][0].UID}) {
 		t.Fatalf("retract activeUIDs = %v, want [%s] (excluding archived finding so it retracts!)", rc.activeUIDs, writer.writes[0][0].UID)
+	}
+}
+
+func TestAWSAccountScopeMismatchQuarantinesFindingWithZeroNodesOrEdges(t *testing.T) {
+	t.Parallel()
+
+	foreignARN := "arn:aws:ec2:us-east-1:999988887777:instance/i-foreign"
+	foreignPayload := baseFindingPayload("gd-cross-acct", "dk-cross-acct", "guardduty", "CRITICAL", "ACTIVE", []map[string]any{
+		{"resource_type": "aws_ec2_instance", "resource_arn": foreignARN, "resource_id": "i-foreign"},
+	})
+	foreignPayload["account_id"] = "999988887777"
+
+	writer := &recordingGraphWriter{}
+	handler := Handler{
+		FactLoader: stubFactLoader{envelopes: []facts.Envelope{
+			{
+				FactID:        "f-cross-acct",
+				FactKind:      cloud.SecurityFindingFactKind,
+				SchemaVersion: "1.0.0",
+				ScopeID:       "aws:111122223333:us-east-1:guardduty",
+				GenerationID:  "gen-cross",
+				Payload:       foreignPayload,
+			},
+		}},
+		ResourceLookup: stubResourceLookup{resources: []ResolvedResource{
+			{
+				UID:          "aws:999988887777:us-east-1:aws_ec2_instance:i-foreign",
+				ARN:          foreignARN,
+				ResourceID:   "i-foreign",
+				ResourceType: "aws_ec2_instance",
+				AccountID:    "999988887777",
+				ScopeID:      "",
+			},
+		}},
+		GraphWriter: writer,
+	}
+
+	res, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "i-cross-acct",
+		Domain:       reducercontract.DomainCloudSecurityFindingMaterialization,
+		ScopeID:      "aws:111122223333:us-east-1:guardduty",
+		GenerationID: "gen-cross",
+	})
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if got := res.SubSignals["input_invalid_facts"]; got != 1 {
+		t.Fatalf("SubSignals[input_invalid_facts] = %v, want 1", got)
+	}
+	var totalNodes, totalEdges int
+	for _, batch := range writer.writes {
+		totalNodes += len(batch)
+		for _, r := range batch {
+			totalEdges += len(r.AffectedResourceEdges)
+		}
+	}
+	if totalNodes != 0 || totalEdges != 0 {
+		t.Fatalf("expected ZERO nodes and ZERO AFFECTS edges on account mismatch; got %d nodes, %d edges: %+v",
+			totalNodes, totalEdges, writer.writes)
+	}
+}
+
+func TestSyntheticScopeRejectsUnscopedCloudResourcesWhileAWSScopeAllowsUnscopedSameAccount(t *testing.T) {
+	t.Parallel()
+
+	unscopedARN := "arn:aws:ec2:us-east-1:123456789012:instance/i-unscoped"
+	resources := []ResolvedResource{
+		{
+			UID:          "aws:123456789012:us-east-1:aws_ec2_instance:i-unscoped",
+			ARN:          unscopedARN,
+			ResourceID:   "i-unscoped",
+			ResourceType: "aws_ec2_instance",
+			AccountID:    "123456789012",
+			ScopeID:      "",
+		},
+	}
+
+	payload := baseFindingPayload("gd-1", "dk-unscoped", "guardduty", "HIGH", "ACTIVE", []map[string]any{
+		{"resource_type": "aws_ec2_instance", "resource_arn": unscopedARN, "resource_id": "i-unscoped"},
+	})
+
+	syntheticWriter := &recordingGraphWriter{}
+	syntheticHandler := Handler{
+		FactLoader: stubFactLoader{envelopes: []facts.Envelope{{
+			FactID: "f-syn", FactKind: cloud.SecurityFindingFactKind, SchemaVersion: "1.0.0",
+			ScopeID: "scope-tenant-a", GenerationID: "gen-syn", Payload: payload,
+		}}},
+		ResourceLookup: stubResourceLookup{resources: resources},
+		GraphWriter:    syntheticWriter,
+	}
+	if _, err := syntheticHandler.Handle(context.Background(), reducercontract.Intent{
+		IntentID: "i-syn", Domain: reducercontract.DomainCloudSecurityFindingMaterialization,
+		ScopeID: "scope-tenant-a", GenerationID: "gen-syn",
+	}); err != nil {
+		t.Fatalf("synthetic Handle() error = %v", err)
+	}
+	if len(syntheticWriter.writes) != 1 || len(syntheticWriter.writes[0]) != 1 {
+		t.Fatalf("synthetic writes = %+v", syntheticWriter.writes)
+	}
+	if len(syntheticWriter.writes[0][0].AffectedResourceEdges) != 0 {
+		t.Fatalf("synthetic scope must NOT attach to unscoped ScopeID==\"\" resource; got %+v",
+			syntheticWriter.writes[0][0].AffectedResourceEdges)
+	}
+
+	awsWriter := &recordingGraphWriter{}
+	awsHandler := Handler{
+		FactLoader: stubFactLoader{envelopes: []facts.Envelope{{
+			FactID: "f-aws", FactKind: cloud.SecurityFindingFactKind, SchemaVersion: "1.0.0",
+			ScopeID: "aws:123456789012:us-east-1:guardduty", GenerationID: "gen-aws", Payload: payload,
+		}}},
+		ResourceLookup: stubResourceLookup{resources: resources},
+		GraphWriter:    awsWriter,
+	}
+	if _, err := awsHandler.Handle(context.Background(), reducercontract.Intent{
+		IntentID: "i-aws", Domain: reducercontract.DomainCloudSecurityFindingMaterialization,
+		ScopeID: "aws:123456789012:us-east-1:guardduty", GenerationID: "gen-aws",
+	}); err != nil {
+		t.Fatalf("aws Handle() error = %v", err)
+	}
+	if len(awsWriter.writes) != 1 || len(awsWriter.writes[0]) != 1 || len(awsWriter.writes[0][0].AffectedResourceEdges) != 1 {
+		t.Fatalf("AWS scope should attach to same-account unscoped resource; got %+v", awsWriter.writes)
+	}
+}
+
+func TestAmbiguousARNAndResourceIDFailsClosedWithoutFallback(t *testing.T) {
+	t.Parallel()
+
+	dupARN := "arn:aws:ec2:us-east-1:123456789012:instance/i-ambig"
+	payload := baseFindingPayload("gd-ambig", "dk-ambig", "guardduty", "HIGH", "ACTIVE", []map[string]any{
+		{
+			"resource_type":       "aws_ec2_instance",
+			"resource_arn":        dupARN,
+			"resource_id":         "i-unique-fallback",
+			"correlation_anchors": []string{"i-unique-fallback"},
+		},
+		{
+			"resource_type":       "aws_ec2_instance",
+			"resource_id":         "i-dup-id",
+			"correlation_anchors": []string{"i-unique-fallback"},
+		},
+	})
+
+	writer := &recordingGraphWriter{}
+	handler := Handler{
+		FactLoader: stubFactLoader{envelopes: []facts.Envelope{{
+			FactID: "f-ambig", FactKind: cloud.SecurityFindingFactKind, SchemaVersion: "1.0.0",
+			ScopeID: "aws:123456789012:us-east-1", GenerationID: "gen-ambig", Payload: payload,
+		}}},
+		ResourceLookup: stubResourceLookup{resources: []ResolvedResource{
+			{UID: "uid-ambig-1", ARN: dupARN, ResourceID: "i-unique-fallback", AccountID: "123456789012"},
+			{UID: "uid-ambig-2", ARN: dupARN, ResourceID: "i-other", AccountID: "123456789012"},
+			{UID: "uid-dup-id-1", ARN: "arn:1", ResourceID: "i-dup-id", AccountID: "123456789012"},
+			{UID: "uid-dup-id-2", ARN: "arn:2", ResourceID: "i-dup-id", AccountID: "123456789012"},
+		}},
+		GraphWriter: writer,
+	}
+
+	if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID: "i-ambig", Domain: reducercontract.DomainCloudSecurityFindingMaterialization,
+		ScopeID: "aws:123456789012:us-east-1", GenerationID: "gen-ambig",
+	}); err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if len(writer.writes) != 1 || len(writer.writes[0]) != 1 {
+		t.Fatalf("writes = %+v", writer.writes)
+	}
+	if len(writer.writes[0][0].AffectedResourceEdges) != 0 {
+		t.Fatalf("ambiguous primary ARN/resource_id must fail closed without secondary fallback; got %+v",
+			writer.writes[0][0].AffectedResourceEdges)
 	}
 }

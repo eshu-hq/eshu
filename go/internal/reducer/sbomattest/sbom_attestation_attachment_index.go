@@ -401,7 +401,7 @@ func attestationDocumentFromEnvelope(envelope facts.Envelope) (sbomAttachmentDoc
 		return sbomAttachmentDocument{}, err
 	}
 	statementID := payloadcore.FirstNonBlank(statement.StatementID, envelope.FactID)
-	subject := resolveAttestationSubject(envelope, statement.SubjectDigest, statement.SubjectDigests)
+	subject := resolveAttestationSubject(envelope, statement)
 	return sbomAttachmentDocument{
 		factID:                  envelope.FactID,
 		documentID:              statementID,

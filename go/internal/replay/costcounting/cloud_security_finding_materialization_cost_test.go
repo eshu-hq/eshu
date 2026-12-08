@@ -83,7 +83,7 @@ func newInstrumentedCloudSecurityFindingWriter(t *testing.T) (*finding.GraphWrit
 	inst, manualReader := newManualReaderInstruments(t)
 	exec := &groupCountingExecutor{}
 	instrumented := &cypher.InstrumentedExecutor{Inner: exec, Instruments: inst}
-	return finding.NewGraphWriter(instrumented, nil, 500), exec, manualReader
+	return finding.NewGraphWriter(instrumented, echoAllExistenceReader{}, 500), exec, manualReader
 }
 
 // TestCostBudget_CloudSecurityFindingMaterialization verifies the production

@@ -29,6 +29,12 @@
 // has one fixed field set across both collector paths (document and
 // runtime).
 //
+// Document and Statement identify their artifact either by content digest
+// (SubjectDigest / SubjectDigests) or by optional host/AMI subject fields
+// (SubjectKind / SubjectID, for example "ami", "host", "ec2", "ec2_instance",
+// or "vm_host"); omitting SubjectKind and SubjectID preserves full backward
+// compatibility for container-digest producers.
+//
 // Every kind in this package is now wired end to end: DependencyRelationship
 // and ExternalReference are decoded and joined by document_id in
 // buildSBOMAttachmentIndex (#5370), and SLSAProvenance is emitted by the SBOM

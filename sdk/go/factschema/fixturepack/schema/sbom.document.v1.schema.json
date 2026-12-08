@@ -108,6 +108,18 @@
         "null"
       ]
     },
+    "subject_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "subject_kind": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "verification_policy": {
       "type": [
         "string",

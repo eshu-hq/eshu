@@ -814,8 +814,8 @@ coverage:
   # Cloud security findings + AFFECTS edges (#12405): proves per-source
   # generation retraction, cross-source downgrade without deleting surviving
   # source contributions, and stale AFFECTS edge cleanup.
-  - {surface: retractable_node:CloudSecurityFinding, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/security/finding/retract_test.go, proof_gate: go-test-race}
-  - {surface: retractable_edge:AFFECTS, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/security/finding/retract_test.go, proof_gate: go-test-race}
+  - {surface: retractable_node:CloudSecurityFinding, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/security/finding/writer_live_test.go, proof_gate: live-backend-tests}
+  - {surface: retractable_edge:AFFECTS, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/security/finding/writer_live_test.go, proof_gate: live-backend-tests}
   - {surface: reducer_drain:reducer-projection-drain, scenario: go_test, scenario_type: crash, ref: go/internal/replay/crashreplay/scenario_test.go, proof_gate: go-test-race}
   # C-14 (#4367) projection-COST pilot slice: R-16 deterministic cost-counting
   # scenarios (go/internal/replay/costcounting) for three of the C-13-derived

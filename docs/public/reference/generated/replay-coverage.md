@@ -330,7 +330,7 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `projection:supply_chain_impact` | ordering | go_test | go-test-race | `go/internal/replay/schedulereplay/projection_ordering_scenario_test.go` |
 | `projection:supply_chain_impact` | cost | go_test | go-test-race | `go/internal/replay/costcounting/supply_chain_impact_cost_test.go` |
 | `reducer_drain:reducer-projection-drain` | crash | go_test | go-test-race | `go/internal/replay/crashreplay/scenario_test.go` |
-| `retractable_edge:AFFECTS` | delta_tombstone | go_test | go-test-race | `go/internal/storage/cypher/cloud/security/finding/retract_test.go` |
+| `retractable_edge:AFFECTS` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/cloud/security/finding/writer_live_test.go` |
 | `retractable_edge:ALIASES` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go` |
 | `retractable_edge:ALLOWS_EGRESS` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go` |
 | `retractable_edge:ALLOWS_INGRESS` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go` |
@@ -422,7 +422,7 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `retractable_node:CloudFormationOutput` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:CloudFormationParameter` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:CloudFormationResource` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
-| `retractable_node:CloudSecurityFinding` | delta_tombstone | go_test | go-test-race | `go/internal/storage/cypher/cloud/security/finding/retract_test.go` |
+| `retractable_node:CloudSecurityFinding` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/cloud/security/finding/writer_live_test.go` |
 | `retractable_node:Component` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:ContainerImage` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:ContainerImageDescriptor` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |

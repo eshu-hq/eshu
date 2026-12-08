@@ -18,7 +18,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/securityfinding"
+	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/truth"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -27,7 +27,7 @@ import (
 // GraphWriter projects :CloudSecurityFinding nodes and :AFFECTS edges and
 // retracts prior-generation findings per (scope_id, source_service).
 type GraphWriter interface {
-	WriteCloudSecurityFindings(ctx context.Context, rows []securityfinding.Row, scopeID, generationID string) error
+	WriteCloudSecurityFindings(ctx context.Context, rows []secfinding.Row, scopeID, generationID string) error
 	RetractSourceRecords(ctx context.Context, scopeIDs, accountIDs []string, sourceService, generationID string, activeUIDs []string) error
 }
 
@@ -94,7 +94,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		return reducercontract.Result{}, fmt.Errorf("load cloud security finding facts: %w", err)
 	}
 
-	decoded, quarantined, err := decodeFindingEnvelopes(envelopes)
+	decoded, quarantined, err := decodeFindingEnvelopes(intent.ScopeID, envelopes)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}

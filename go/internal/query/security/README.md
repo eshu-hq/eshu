@@ -69,12 +69,14 @@ and over-fetch `limit + 1` rows to populate `truncated`.
   surfaced in `omitted_collectors` -> `truth.omissions` rather than treated as
   safe.
 - **Real-time triage** (`POST /api/v0/impact/host-blast-radius`): queries live
-  committed Neo4j edges directly across all six triage sections in real time.
+  committed Neo4j edges directly across all seven triage sections in real time.
 
 - **Normalized cloud security findings** (`GET /api/v0/security/findings`):
-  reads coalesced `:CloudSecurityFinding` nodes and `AFFECTS` links via strictly
-  indexed entry anchors (`scope_id` for scoped tokens, then `account_id`,
-  `source_service`, `severity_label`, `category`, or `record_state`).
+  reads coalesced `:CloudSecurityFinding` nodes via strictly indexed entry
+  anchors (`account_id`, `severity_label`, `category`, or `record_state`,
+  matching coalesced `scope_ids` for scoped grants and `source_services` on
+  feed filters) and hydrates linked `:AFFECTS` `:CloudResource` targets in a
+  separate single-clause `UNWIND` query.
 
 ## Truth Omissions & Response Size Budget
 

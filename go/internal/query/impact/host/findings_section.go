@@ -33,6 +33,7 @@ RETURN f.uid AS uid,
        coalesce(r.arn, '') AS matched_resource_arn,
        coalesce(r.resource_id, '') AS matched_resource_id,
        coalesce(r.resource_type, '') AS matched_resource_type
+ORDER BY coalesce(f.severity_rank, 0) DESC, coalesce(f.last_seen_at, '') DESC, f.uid ASC, r.uid ASC
 LIMIT $limit`
 
 const hostActiveSecurityFindingsByARNsCypher = `UNWIND $target_arns AS target_arn
@@ -57,10 +58,12 @@ RETURN f.uid AS uid,
        coalesce(r.arn, '') AS matched_resource_arn,
        coalesce(r.resource_id, '') AS matched_resource_id,
        coalesce(r.resource_type, '') AS matched_resource_type
+ORDER BY coalesce(f.severity_rank, 0) DESC, coalesce(f.last_seen_at, '') DESC, f.uid ASC, r.uid ASC
 LIMIT $limit`
 
 const securityFindingScopedPresenceCypher = `MATCH (f:CloudSecurityFinding)
 WHERE f.scope_id IN $allowed_scope_ids
+   OR any(sid IN coalesce(f.scope_ids, []) WHERE sid IN $allowed_scope_ids)
 RETURN f.uid AS uid
 LIMIT 1`
 
@@ -98,7 +101,7 @@ func readHostActiveSecurityFindingsSection(
 		if err != nil {
 			return sec, false, false, err
 		}
-		if access.Scoped() && len(rows) >= fetchLimit {
+		if len(rows) >= fetchLimit {
 			truncated = true
 		}
 		rawRows = append(rawRows, rows...)
@@ -112,7 +115,7 @@ func readHostActiveSecurityFindingsSection(
 		if err != nil {
 			return sec, false, false, err
 		}
-		if access.Scoped() && len(rows) >= fetchLimit {
+		if len(rows) >= fetchLimit {
 			truncated = true
 		}
 		rawRows = append(rawRows, rows...)

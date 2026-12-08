@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package securityfinding
+package finding
 
 import (
 	"encoding/json"
@@ -9,6 +9,7 @@ import (
 	"maps"
 	"sort"
 	"strings"
+	"time"
 )
 
 // ActionSummary mirrors sanitized action attributes carried by a finding.
@@ -185,18 +186,7 @@ func RowToContribution(row Row) Contribution {
 	}
 }
 
-// MergeContributions merges surviving source contributions for uid in
-// deterministic priority order while preserving higher-fidelity fields,
-// earliest first_seen_at, latest last_seen_at, max severity/event_count, and
-// unioned affected resources.
-func MergeContributions(uid string, existing, incoming map[string]Contribution) (Row, error) {
-	combined := make(map[string]Contribution, len(existing)+len(incoming))
-	maps.Copy(combined, existing)
-	maps.Copy(combined, incoming)
-	if len(combined) == 0 {
-		return Row{}, fmt.Errorf("merge contributions for %q: empty contribution set", uid)
-	}
-
+func sortedContributionKeys(combined map[string]Contribution) []string {
 	keys := make([]string, 0, len(combined))
 	for k := range combined {
 		keys = append(keys, k)
@@ -212,12 +202,45 @@ func MergeContributions(uid string, existing, incoming map[string]Contribution) 
 		if pa != pb {
 			return pa > pb
 		}
-		la, lb := derefStr(a.LastSeenAt), derefStr(b.LastSeenAt)
-		if la != lb {
-			return la > lb
+		if cmp := compareTimestampInstants(derefStr(a.LastSeenAt), derefStr(b.LastSeenAt)); cmp != 0 {
+			return cmp > 0
 		}
 		return keys[i] < keys[j]
 	})
+	return keys
+}
+
+// PreferredContributorForResource returns the highest-priority contributor
+// asserting resourceUID, matching MergeContributions precedence.
+func PreferredContributorForResource(contribs map[string]Contribution, resourceUID string) (Contribution, bool) {
+	target := strings.TrimSpace(resourceUID)
+	if target == "" || len(contribs) == 0 {
+		return Contribution{}, false
+	}
+	for _, k := range sortedContributionKeys(contribs) {
+		c := contribs[k]
+		for _, edge := range c.AffectedResourceEdges {
+			if strings.TrimSpace(edge.ResourceUID) == target {
+				return c, true
+			}
+		}
+	}
+	return Contribution{}, false
+}
+
+// MergeContributions merges surviving source contributions for uid in
+// deterministic priority order while preserving higher-fidelity fields,
+// earliest first_seen_at, latest last_seen_at, max severity/event_count, and
+// unioned affected resources.
+func MergeContributions(uid string, existing, incoming map[string]Contribution) (Row, error) {
+	combined := make(map[string]Contribution, len(existing)+len(incoming))
+	maps.Copy(combined, existing)
+	maps.Copy(combined, incoming)
+	if len(combined) == 0 {
+		return Row{}, fmt.Errorf("merge contributions for %q: empty contribution set", uid)
+	}
+
+	keys := sortedContributionKeys(combined)
 
 	primary := combined[keys[0]]
 	merged := Row{
@@ -278,13 +301,13 @@ func MergeContributions(uid string, existing, incoming map[string]Contribution) 
 			merged.EventCount = &v
 		}
 		if c.FirstSeenAt != nil && strings.TrimSpace(*c.FirstSeenAt) != "" {
-			if merged.FirstSeenAt == nil || *c.FirstSeenAt < *merged.FirstSeenAt {
+			if merged.FirstSeenAt == nil || compareTimestampInstants(*c.FirstSeenAt, *merged.FirstSeenAt) < 0 {
 				v := *c.FirstSeenAt
 				merged.FirstSeenAt = &v
 			}
 		}
 		if c.LastSeenAt != nil && strings.TrimSpace(*c.LastSeenAt) != "" {
-			if merged.LastSeenAt == nil || *c.LastSeenAt > *merged.LastSeenAt {
+			if merged.LastSeenAt == nil || compareTimestampInstants(*c.LastSeenAt, *merged.LastSeenAt) > 0 {
 				v := *c.LastSeenAt
 				merged.LastSeenAt = &v
 			}
@@ -330,6 +353,30 @@ func sortedSetKeys(m map[string]struct{}) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+func compareTimestampInstants(a, b string) int {
+	sa, sb := strings.TrimSpace(a), strings.TrimSpace(b)
+	ta, errA := time.Parse(time.RFC3339Nano, sa)
+	tb, errB := time.Parse(time.RFC3339Nano, sb)
+	if errA == nil && errB == nil {
+		switch {
+		case ta.Before(tb):
+			return -1
+		case ta.After(tb):
+			return 1
+		default:
+			return 0
+		}
+	}
+	switch {
+	case sa < sb:
+		return -1
+	case sa > sb:
+		return 1
+	default:
+		return 0
+	}
 }
 
 func derefStr(p *string) string {

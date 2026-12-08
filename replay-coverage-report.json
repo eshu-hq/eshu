@@ -2985,9 +2985,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/storage/cypher/cloud/security/finding/retract_test.go",
-      "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/storage/cypher/cloud/security/finding/retract_test.go"
+      "ref": "go/internal/storage/cypher/cloud/security/finding/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/cloud/security/finding/writer_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3905,9 +3905,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/storage/cypher/cloud/security/finding/retract_test.go",
-      "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/storage/cypher/cloud/security/finding/retract_test.go"
+      "ref": "go/internal/storage/cypher/cloud/security/finding/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/cloud/security/finding/writer_live_test.go"
     },
     {
       "registry": "retractable_type",

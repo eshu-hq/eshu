@@ -83,23 +83,89 @@ func (h *Handler) listCloudSecurityFindings(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	cypher, params := buildCloudSecurityFindingsQuery(access, pq)
-	rows, err := h.Neo4j.Run(r.Context(), cypher, params)
-	if err != nil {
-		finishErr("query_error")
-		if tracing.WriteGraphReadError(w, r, err, CapabilitySecurityFindingsList) {
+	var rows []map[string]any
+	truncated := false
+
+	if pq.Filters.Resource != "" {
+		jsonQuery, edgeQuery, params, fetchLimit := buildCloudSecurityFindingsResourceQueries(access, pq)
+		jsonRows, err := h.Neo4j.Run(r.Context(), jsonQuery, params)
+		if err != nil {
+			handleFindingsQueryError(w, r, finishErr, err, "cloud security findings query failed")
 			return
 		}
-		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, "cloud security findings query failed")
+		edgeMatchRows, err := h.Neo4j.Run(r.Context(), edgeQuery, params)
+		if err != nil {
+			handleFindingsQueryError(w, r, finishErr, err, "cloud security findings resource filter query failed")
+			return
+		}
+		combined := append(append(make([]map[string]any, 0, len(jsonRows)+len(edgeMatchRows)), jsonRows...), edgeMatchRows...)
+		hitFetchCap := len(jsonRows) >= fetchLimit || len(edgeMatchRows) >= fetchLimit
+		rows, truncated = mergeAndPaginateFindingRows(combined, pq.Offset, pq.Limit, hitFetchCap)
+	} else {
+		cypher, params := buildCloudSecurityFindingsQuery(access, pq)
+		rawRows, err := h.Neo4j.Run(r.Context(), cypher, params)
+		if err != nil {
+			handleFindingsQueryError(w, r, finishErr, err, "cloud security findings query failed")
+			return
+		}
+		rows = rawRows
+		if len(rows) > pq.Limit {
+			truncated = true
+			rows = rows[:pq.Limit]
+		}
+	}
+
+	if findingUIDs := collectFindingUIDs(rows); len(findingUIDs) > 0 {
+		edgeRows, err := h.Neo4j.Run(r.Context(), cloudSecurityFindingAffectedResourcesCypher, map[string]any{
+			"finding_uids": findingUIDs,
+		})
+		if err != nil {
+			handleFindingsQueryError(w, r, finishErr, err, "cloud security findings resource hydration failed")
+			return
+		}
+		attachHydratedAffectedResources(rows, edgeRows)
+	}
+
+	h.respondCloudSecurityFindings(w, r, start, span, access, pq, rows, truncated)
+}
+
+func handleFindingsQueryError(
+	w http.ResponseWriter,
+	r *http.Request,
+	finishErr func(string),
+	err error,
+	fallbackMsg string,
+) {
+	finishErr("query_error")
+	if tracing.WriteGraphReadError(w, r, err, CapabilitySecurityFindingsList) {
 		return
 	}
+	tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, fallbackMsg)
+}
 
-	truncated := false
-	if len(rows) > pq.Limit {
-		truncated = true
-		rows = rows[:pq.Limit]
+func collectFindingUIDs(rows []map[string]any) []string {
+	if len(rows) == 0 {
+		return nil
 	}
+	uids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if uid := stringValue(row["uid"]); uid != "" {
+			uids = append(uids, uid)
+		}
+	}
+	return uids
+}
 
+func (h *Handler) respondCloudSecurityFindings(
+	w http.ResponseWriter,
+	r *http.Request,
+	start time.Time,
+	span interface{ SetAttributes(...attribute.KeyValue) },
+	access querycontract.RepositoryAccessFilter,
+	pq parsedFindingsQuery,
+	rows []map[string]any,
+	truncated bool,
+) {
 	findings := make([]CloudSecurityFindingItem, 0, len(rows))
 	for _, row := range rows {
 		findings = append(findings, decodeCloudSecurityFindingRow(row))
@@ -148,11 +214,11 @@ func fitFindingsResponseBudget(
 		truth.Omissions = buildCloudSecurityFindingsOmissions(resp)
 	}
 	syncTruth()
-	if estimatedFindingsEnvelopeBytes(resp, truth) < MaxResponseBytes {
+	if estimatedFindingsEnvelopeBytes(resp, truth) < MaxResponseBytes-2048 {
 		return resp, truth
 	}
 	resp.Truncated = true
-	for len(resp.Findings) > 0 && estimatedFindingsEnvelopeBytes(resp, truth) >= MaxResponseBytes {
+	for len(resp.Findings) > 0 && estimatedFindingsEnvelopeBytes(resp, truth) >= MaxResponseBytes-2048 {
 		resp.Findings = resp.Findings[:len(resp.Findings)-1]
 		resp.Count = len(resp.Findings)
 		syncTruth()

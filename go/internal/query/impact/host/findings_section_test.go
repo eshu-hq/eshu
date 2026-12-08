@@ -324,3 +324,102 @@ func TestActiveSecurityFindingsBudgetTrimming(t *testing.T) {
 		t.Fatalf("trimmed envelope size = %d >= %d", size, MaxResponseBytes)
 	}
 }
+
+func TestActiveSecurityFindingsDeterministicOrderUnscopedMultiResourceTruncationAndWithheldOmissions(t *testing.T) {
+	t.Parallel()
+
+	for name, cypher := range map[string]string{
+		"byUIDs": hostActiveSecurityFindingsByUIDsCypher,
+		"byARNs": hostActiveSecurityFindingsByARNsCypher,
+	} {
+		if !strings.Contains(cypher, "ORDER BY coalesce(f.severity_rank, 0) DESC, coalesce(f.last_seen_at, '') DESC, f.uid ASC, r.uid ASC\nLIMIT $limit") {
+			t.Fatalf("%s missing deterministic ORDER BY before LIMIT $limit:\n%s", name, cypher)
+		}
+	}
+	if !strings.Contains(securityFindingScopedPresenceCypher, "f.scope_id IN $allowed_scope_ids") ||
+		!strings.Contains(securityFindingScopedPresenceCypher, "any(sid IN coalesce(f.scope_ids, []) WHERE sid IN $allowed_scope_ids)") {
+		t.Fatalf("securityFindingScopedPresenceCypher must check both scope_id and scope_ids:\n%s", securityFindingScopedPresenceCypher)
+	}
+
+	hostUID := "aws:111122223333:us-east-1:aws_ec2_instance:i-trunc"
+	roleUID := "aws:111122223333:global:aws_iam_role:role-trunc"
+
+	// Unscoped request with limit=2 (fetchLimit=3): Cypher returns 3 rows where f1 duplicates across host + role,
+	// collapsing byUID down to 2 (== limit), yet truncated MUST stay true because Neo4j hit LIMIT 3!
+	graphTrunc := &stubHostGraph{
+		fn: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+			switch {
+			case strings.Contains(cypher, "imds_v2_required"):
+				return []map[string]any{{
+					"uid": hostUID, "resource_id": "i-trunc", "resource_type": "aws_ec2_instance", "account_id": "111122223333",
+				}}, nil
+			case strings.Contains(cypher, "MATCH (f:CloudSecurityFinding)-[rel:AFFECTS]") || strings.Contains(cypher, "<-[:AFFECTS]-(f:CloudSecurityFinding)"):
+				return []map[string]any{
+					{
+						"uid": "cloud_security_finding:f1", "source_service": "guardduty", "severity_label": "CRITICAL",
+						"severity_rank": int64(5), "record_state": "ACTIVE", "matched_resource_uid": hostUID,
+					},
+					{
+						"uid": "cloud_security_finding:f1", "source_service": "guardduty", "severity_label": "CRITICAL",
+						"severity_rank": int64(5), "record_state": "ACTIVE", "matched_resource_uid": roleUID,
+					},
+					{
+						"uid": "cloud_security_finding:f2", "source_service": "securityhub", "severity_label": "HIGH",
+						"severity_rank": int64(4), "record_state": "ACTIVE", "matched_resource_uid": hostUID,
+					},
+				}, nil
+			default:
+				return nil, nil
+			}
+		},
+	}
+	code, respTrunc, truthTrunc := invokeServe(t, graphTrunc, `{"uid":"`+hostUID+`","limit":2}`, nil)
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", code)
+	}
+	if len(respTrunc.ActiveSecurityFindings.Findings) != 2 {
+		t.Fatalf("findings len = %d, want 2 after UID dedup", len(respTrunc.ActiveSecurityFindings.Findings))
+	}
+	if !truthTrunc.Truncated {
+		t.Fatalf("truth.Truncated = false, want true when unscoped raw row count >= fetchLimit (%d) despite UID dedup collapsing to <= limit", 3)
+	}
+
+	// Scoped caller sees ONLY ungranted findings on the host -> section is WITHHELD, NOT "NOT_OBSERVED"!
+	graphWithheld := &stubHostGraph{
+		fn: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+			switch {
+			case strings.Contains(cypher, "imds_v2_required"):
+				return []map[string]any{{
+					"uid": hostUID, "resource_id": "i-trunc", "resource_type": "aws_ec2_instance", "account_id": "111122223333",
+				}}, nil
+			case strings.Contains(cypher, "n.uid IN $uids"):
+				return []map[string]any{{"uid": hostUID, "repo_id": "repo-a"}}, nil
+			case strings.Contains(cypher, "<-[:AFFECTS]-(f:CloudSecurityFinding)"):
+				return []map[string]any{{
+					"uid": "cloud_security_finding:other", "source_service": "guardduty",
+					"severity_label": "HIGH", "severity_rank": int64(4), "record_state": "ACTIVE",
+					"scope_id": "scope-foreign", "scope_ids": []any{"scope-foreign"},
+				}}, nil
+			default:
+				return nil, nil
+			}
+		},
+	}
+	scopedCtx := auth.ContextWithAuthContext(context.Background(), auth.AuthContext{
+		Mode:                 auth.AuthModeScoped,
+		AllowedScopeIDs:      []string{"scope-a"},
+		AllowedRepositoryIDs: []string{"repo-a"},
+	})
+	code, respWithheld, truthWithheld := invokeServe(t, graphWithheld, `{"uid":"`+hostUID+`"}`, scopedCtx)
+	if code != http.StatusOK {
+		t.Fatalf("withheld status = %d, want 200", code)
+	}
+	if !slices.Contains(respWithheld.WithheldSections, withheldActiveSecurityFindings) {
+		t.Fatalf("expected %q in withheld_sections, got %v", withheldActiveSecurityFindings, respWithheld.WithheldSections)
+	}
+	for _, om := range truthWithheld.Omissions {
+		if om.Section == "active_security_findings" && strings.HasPrefix(om.Detail, "NOT_OBSERVED") {
+			t.Fatalf("withheld section must NOT falsely claim NOT_OBSERVED in truth.omissions: %+v", om)
+		}
+	}
+}

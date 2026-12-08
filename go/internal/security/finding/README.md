@@ -1,4 +1,4 @@
-# Package `securityfinding`
+# Package `finding` (`go/internal/security/finding`)
 
 Owns the shared normalized `CloudSecurityFinding` projection structs (`Row`, `Contribution`, `ResourceEdge`, `ActionSummary`, `ActorSummary`) and deterministic cross-source contribution coalescing (`MergeContributions`, `SeverityRank`, `ContributionKey`).
 
