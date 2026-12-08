@@ -301,7 +301,8 @@ func applySecurityAlertCoverageVerdict(
 	case querycontract.CollectorListReadinessStateReadyWithResults:
 		// Unreachable: a verdict exists only for an empty answer. A
 		// still-collecting or terminal-failure (target_incomplete) verdict, an
-		// outside-target verdict, and a grantless verdict leave readiness
+		// outside-target verdict, a host-claim satellite membership-unknown
+		// verdict, and a grantless verdict leave readiness
 		// empty and attach no envelope, because their coverage already says
 		// why the page is not a configured-but-empty result. A failed state
 		// read is target_incomplete too but carries readiness_unavailable.

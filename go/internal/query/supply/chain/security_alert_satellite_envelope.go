@@ -98,7 +98,8 @@ func parseSecurityAlertComponentEnvelope(raw string) (securityAlertComponentEnve
 // names a repository the satellite considered, so it marks the membership
 // unknowable even when another host-scope target survives: the bare
 // host-claim marker is synthesized alongside it (scope ids stay deduplicated
-// downstream). A host scope id the collector would
+// downstream). The same holds when a surviving host-scope target names no
+// repository at all. A host scope id the collector would
 // refuse contributes nothing, like any other unusable target.
 func (e securityAlertComponentEnvelope) targets() []securityAlertTargetConfig {
 	hostScope := strings.TrimSpace(e.Host.Scope.ID)
@@ -131,12 +132,36 @@ func (e securityAlertComponentEnvelope) targets() []securityAlertTargetConfig {
 		return out
 	}
 	if hasSecurityAlertScopeID(out, hostScope) {
-		if droppedUnclaimable && !securityAlertHasHostClaimTarget(out) {
+		// A surviving host-scope target that names no repository can never
+		// cover an anchored read, so like a dropped target it marks the
+		// membership unknowable.
+		if (droppedUnclaimable || !securityAlertHostScopeTargetNamesRepository(out, hostScope)) && !securityAlertHasHostClaimTarget(out) {
 			out = append(out, securityAlertHostClaimTarget(hostScope))
 		}
 		return out
 	}
 	return append(out, securityAlertHostClaimTarget(hostScope))
+}
+
+// securityAlertHostScopeTargetNamesRepository reports whether any decoded
+// target under the host scope names a repository the classifier could
+// cover: a repository target with a repository, or an org target with an
+// organization or allowlist. Anything else under the host scope (an empty
+// repository target, an org target with no organization and no allowlist)
+// can never cover an anchored read.
+func securityAlertHostScopeTargetNamesRepository(targets []securityAlertTargetConfig, hostScope string) bool {
+	for _, target := range targets {
+		if target.ScopeID != hostScope {
+			continue
+		}
+		if strings.TrimSpace(target.Repository) != "" {
+			return true
+		}
+		if target.Scope == securityAlertTargetScopeOrg && (strings.TrimSpace(target.Organization) != "" || len(target.AllowedRepositories) != 0) {
+			return true
+		}
+	}
+	return false
 }
 
 // securityAlertHostClaimTarget synthesizes the bare host-claim target for
