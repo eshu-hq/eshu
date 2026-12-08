@@ -80,6 +80,12 @@ func run(parent context.Context) error {
 		}()
 	}
 
+	// Reap adopted process-adapter zombies: component binaries fork helper
+	// grandchildren (e.g. detached telemetry sidecars) that can outlive their
+	// parent and reparent here; without an init process they accumulate until
+	// fork fails (see internal/runtime OrphanReaper).
+	runtimecfg.StartOrphanReaper(parent, logger)
+
 	db, err := runtimecfg.OpenPostgresForWorkload(parent, os.Getenv, runtimecfg.PostgresWorkloadRuntime)
 	if err != nil {
 		return err

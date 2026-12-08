@@ -125,6 +125,10 @@ time: a future extension-reported `ObservedAt` is clamped and counted on
   (#1923/#2126).
 - Claim retries, terminal failure, stale fencing, heartbeats, and completion
   are owned by `collector.ClaimedService`; do not bypass that boundary.
+- Detached component grandchildren (e.g. `setsid` telemetry sidecars that
+  outlive their parent) reparent to this worker when it runs as container
+  PID 1. `run()` wires `runtime.StartOrphanReaper` before claiming work so
+  adopted zombies are reaped instead of accumulating (#12408).
 
 ## Related docs
 
