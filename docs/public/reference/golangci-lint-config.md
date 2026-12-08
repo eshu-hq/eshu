@@ -47,8 +47,12 @@ directive to cite a `#<issue>` reference; `eshuexhaustive` requires
 switches over the closed domain enums (facts truth profiles, queue
 statuses, semanticqueue and searchbench enums) to case every member
 even when a `default:` is present, while the repo-wide `exhaustive`
-keeps `default-signifies-exhaustive: true` for open switches. All
-three ratchet pre-existing violations by per-file count baselines in
+keeps `default-signifies-exhaustive: true` for open switches.
+`eshuclock` (which also reports a dot-import of `"time"` in scope)
+and `eshunolint` ratchet pre-existing violations by per-call-site
+identity baselines — enclosing function plus carrying-line hash —
+so a new violation fails even at net-zero count, while
+`eshuexhaustive` keeps a per-file count baseline; all three live in
 the plugin directory. The same change flipped
 `nolintlint.allow-unused` to `false` (40 stale directives retired)
 and made `scripts/dev/precommit-go.sh` build and cache both plugin

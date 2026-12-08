@@ -14,9 +14,9 @@ carry the right linter label.
 
 | Linter | Rule | Ratchet |
 | ------ | ---- | ------- |
-| `eshuclock` | No direct `time.Now()` in non-test `go/internal/reducer/` or `go/internal/projector/`; the diagnostic names the injected `internal/clock.Clock` seam replay drives. | `baseline_clock.txt`: per-file pre-existing counts (519 call sites in 174 files when introduced). |
-| `eshunolint` | Every `//nolint` directive cites a `#<issue>` reference, so a suppression carries its retirement path. `nolintlint` already demands named linters and an explanation. | `baseline_nolint.txt`: per-file pre-existing counts (350 directives in 176 files after the same change retired 40 stale unused directives for `nolintlint.allow-unused: false`). |
-| `eshuexhaustive` | Switches over the closed domain enums in `exhaustive.go` (`facts.FactKindTruthProfile`, `queue.WorkItemStatus`, `semanticqueue.Status`/`ProviderState`, typed `searchbench` enums incl. `FailureClass`) must case every declared member; `default:` does not excuse a missing one. The repo-wide `exhaustive` linter keeps `default-signifies-exhaustive: true` for open string switches. | `baseline_exhaustive.txt`: 9 pre-existing partial switches in 6 files when introduced. |
+| `eshuclock` | No direct `time.Now()` in non-test `go/internal/reducer/` or `go/internal/projector/`; the diagnostic names the injected `internal/clock.Clock` seam replay drives. A dot-import of `"time"` in scope is itself reported (it hides `Now` from the selector scan). | `baseline_clock.txt`: per-call-site identities (519 call sites in 174 files when introduced). |
+| `eshunolint` | Every `//nolint` directive cites a `#<issue>` reference, so a suppression carries its retirement path. `nolintlint` already demands named linters and an explanation. | `baseline_nolint.txt`: per-directive identities (350 directives in 176 files after the same change retired 40 stale unused directives for `nolintlint.allow-unused: false`). |
+| `eshuexhaustive` | Switches over the closed domain enums in `exhaustive.go` (`facts.FactKindTruthProfile`, `queue.WorkItemStatus`, `semanticqueue.Status`/`ProviderState`, typed `searchbench` enums incl. `FailureClass`) must case every declared member; `default:` does not excuse a missing one. The repo-wide `exhaustive` linter keeps `default-signifies-exhaustive: true` for open string switches. | `baseline_exhaustive.txt`: per-file counts — 9 pre-existing partial switches in 6 files when introduced (weaker count ratchet; see below). |
 
 `queue.FailureRecord.FailureClass` is an untyped `string`, so it has
 no closed member set to check; if it becomes a named type, add it to
@@ -24,15 +24,34 @@ no closed member set to check; if it becomes a named type, add it to
 
 ## Ratchet semantics
 
-A baseline holds the pre-existing violation count per file. The
-analyzer reports only occurrences past that count: existing code
-stays green, a new file starts at zero, and one new violation in an
-old file fails. Counts may only shrink — when a file drops below its
-baseline, lower the number in the same commit. Regenerate a count by
-walking `go/` with `go/parser` and counting AST `time.Now` selector
-calls (clock) or `//nolint` comment directives without `#[0-9]+`
-(nolint), exactly as the analyzers see them; a text grep overcounts
-comments and prose mentions.
+`eshuclock` and `eshunolint` baselines are keyed by call-site
+identity, one line per excused violation
+(`<go/-relative file> <identity>`). A clock identity is the
+enclosing function plus a hash of the normalized source line
+carrying the `time.Now` call; a nolint identity is the directive's
+linter list plus a hash of the code line it suppresses. Repeated
+identical identities in one file are ordinal-suffixed (`#2`, ...).
+Line numbers never enter an identity, so unrelated edits that
+shift lines keep entries valid. The analyzer reports every
+violation whose identity is absent from its file's set: existing
+code stays green, a new file starts empty, and a brand-new
+violation in a baselined file fails even when another violation
+leaves in the same change (net-zero churn). Editing the carrying
+line itself also changes its identity and reports — fix the call
+site rather than re-baselining it. Deleting a violation leaves a
+stale entry; delete that line in the same commit.
+
+Regenerate both identity baselines with the analyzers' own
+collectors (never a text grep):
+
+```bash
+ESHU_UPDATE_BASELINES=1 go test -run TestUpdateBaselines -count=1 .
+```
+
+`eshuexhaustive` still uses a per-file **count** baseline (a
+switch has no single carrying line to hash): it reports only
+occurrences past the baselined count, so its net-zero-churn
+guarantee is the weaker count one. Its counts may only shrink.
 
 ## Build and test
 

@@ -103,6 +103,18 @@ lint_seed "${dir}" ./internal/reducer/seed/... "${tmp_root}/clock-red.out" &&
 rg --quiet 'internal/clock.Clock' "${tmp_root}/clock-red.out" ||
   { cat "${tmp_root}/clock-red.out" >&2; fail "RED: eshuclock diagnostic does not name internal/clock.Clock"; }
 
+# RED: dot-import of "time" in reducer scope (hides Now from the
+# selector scan; the import itself and the bare Now() call report).
+write_seed "${dir}/internal/reducer/seed/seed.go" "${hdr}package seed
+
+import . \"time\"
+
+func BadDot() Time { return Now() }"
+lint_seed "${dir}" ./internal/reducer/seed/... "${tmp_root}/clock-dot.out" &&
+  { cat "${tmp_root}/clock-dot.out" >&2; fail "RED: dot-import of time in internal/reducer was not reported"; }
+rg --quiet 'dot-import .*internal/clock.Clock' "${tmp_root}/clock-dot.out" ||
+  { cat "${tmp_root}/clock-dot.out" >&2; fail "RED: eshuclock dot-import diagnostic does not name internal/clock.Clock"; }
+
 # GREEN: injected clock seam shape (a Now func field, no time.Now call).
 write_seed "${dir}/internal/reducer/seed/seed.go" "${hdr}package seed
 

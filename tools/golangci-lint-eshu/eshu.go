@@ -9,7 +9,11 @@
 // scripts/dev/precommit-go.sh filecap stays untouched (#12384).
 package main
 
-import "golang.org/x/tools/go/analysis"
+import (
+	"fmt"
+
+	"golang.org/x/tools/go/analysis"
+)
 
 // analyzers is every analyzer this plugin can serve, keyed by name.
 var analyzers = map[string]*analysis.Analyzer{
@@ -22,11 +26,16 @@ var analyzers = map[string]*analysis.Analyzer{
 // carrying an "analyzer" key selects exactly one analyzer, so each
 // custom linter entry in go/.golangci.yml gets its own diagnostics
 // label from this one .so; without it, all analyzers are returned.
+// An unknown name fails closed with an error: silently returning
+// every analyzer would mislabel diagnostics under the wrong
+// linter and could mask a typo'd config for months.
 func New(settings any) ([]*analysis.Analyzer, error) {
 	if name := selectedAnalyzer(settings); name != "" {
-		if a, ok := analyzers[name]; ok {
-			return []*analysis.Analyzer{a}, nil
+		a, ok := analyzers[name]
+		if !ok {
+			return nil, fmt.Errorf("eshu plugin: unknown analyzer %q (want one of eshuclock, eshunolint, eshuexhaustive)", name)
 		}
+		return []*analysis.Analyzer{a}, nil
 	}
 	return []*analysis.Analyzer{ClockAnalyzer, NolintAnalyzer, ExhaustiveAnalyzer}, nil
 }
