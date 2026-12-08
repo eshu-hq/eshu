@@ -9,6 +9,15 @@ recent shipped work grouped by feature area.
 
 ## Unreleased
 
+### Directory gate repair for `go/cmd/reducer`
+
+- **Restore dropped `Dirgate-Growth: cmd/reducer +1 #11942` trailer from `#12252`**
+  ([#11942](https://github.com/eshu-hq/eshu/issues/11942)). Squash commit
+  `5846df570d` added `go/cmd/reducer/relationship_backstop_wiring.go` (`75 -> 76`
+  non-test `.go` files) without retaining the PR commit's `Dirgate-Growth`
+  trailer on `main`; this repair restores the `+1` waiver so `main` push
+  `dirgate` evaluates green with zero tree changes in `go/cmd/reducer`.
+
 ### Delta-union completeness route matches the core error shape
 
 - **Apilib delta-union errors use the core `{status,detail}` envelope**
