@@ -6,6 +6,7 @@ go_core:
   - 'go/**'
   - 'sdk/go/**'
   - 'tools/golangci-lint-filelength/**'
+  - 'tools/codemod/**'
   - 'Makefile'
   - '.github/workflows/**'
   - '.github/actions/**'

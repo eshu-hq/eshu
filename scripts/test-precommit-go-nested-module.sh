@@ -20,6 +20,12 @@
 #      (proves gosec resolves nested packages instead of "nothing to scan").
 #   G4 scratch repo: gosec-changed on a nested-only change scans the nested
 #      package in changed scope, not the whole tree.
+#   G5 lint arm on a real tools/codemod file: exit 0 and reports >= 1
+#      package (proves go_dirs routes the out-of-go module instead of
+#      dropping it — pre-fix it reported 0 packages and exited 0).
+#   R2 scratch repo: a planted gofumpt violation inside a tools/codemod
+#      module fails the fmt arm (negative control — pre-fix the path was
+#      dropped and the arm exited 0 without analyzing anything).
 #
 # G1-G3 drive the REAL worktree; R1/G4 build a throwaway repo under $TMPDIR
 # (precommit-go.sh derives every path from `git rev-parse --show-toplevel`,
@@ -112,8 +118,22 @@ else
 	fi
 fi
 
-# --- Scratch fixture: a main module plus one nested module.
-mkdir -p "${fx}/go/internal/ok" "${fx}/go/nest" "${fx}/.github/workflows"
+# --- G5: lint arm on a real tools/codemod file routes into that module.
+run_repo lint tools/codemod/runner.go tools/codemod/scope.go
+if [ "${rc}" -ne 0 ]; then
+	fail "G5: lint tools/codemod files exited ${rc}, want 0 (output: $(tail -n 3 "${out_file}" | tr '\n' ' '))"
+else
+	n="$(sed -n 's/^lint: \([0-9][0-9]*\) package.*/\1/p' "${out_file}" | head -1)"
+	if [ -z "${n}" ] || [ "${n}" -lt 1 ]; then
+		fail "G5: lint reported '${n}' packages, want >= 1 — tools/codemod paths are dropped"
+	else
+		pass "G5: lint tools/codemod files: exit 0, ${n} package(s)"
+	fi
+fi
+
+# --- Scratch fixture: a main module plus one nested module, plus an
+# out-of-go tools/codemod module mirroring the repo's own layout.
+mkdir -p "${fx}/go/internal/ok" "${fx}/go/nest" "${fx}/tools/codemod" "${fx}/.github/workflows"
 git init -q -b main "${fx}"
 git -C "${fx}" config user.email t@example.invalid
 git -C "${fx}" config user.name t
@@ -123,6 +143,8 @@ cp "${repo_root}/go/.golangci.yml" "${fx}/go/.golangci.yml"
 printf 'package ok\n\n// Add adds two ints.\nfunc Add(a, b int) int { return a + b }\n' >"${fx}/go/internal/ok/ok.go"
 printf 'module example.com/fxnest\n\ngo 1.22\n' >"${fx}/go/nest/go.mod"
 printf 'package nest\n\n// Double doubles n.\nfunc Double(n int) int { return 2 * n }\n' >"${fx}/go/nest/nest.go"
+printf 'module example.com/fxcodemod\n\ngo 1.22\n' >"${fx}/tools/codemod/go.mod"
+printf 'package codemodfix\n\n// Double doubles n.\nfunc Double(n int) int { return 2 * n }\n' >"${fx}/tools/codemod/fix.go"
 printf 'run: scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@%s\n' \
 	"${golangci_version}" >"${fx}/.github/workflows/test.yml"
 printf 'run: scripts/ci/go-install-retry.sh github.com/securego/gosec/v2/cmd/gosec@%s\n' \
@@ -165,6 +187,21 @@ elif rg --quiet --fixed-strings -- 'whole-module scan' "${out_file}"; then
 	fail "G4: gosec-changed widened a nested-only change to the whole tree"
 else
 	pass "G4: gosec-changed nested-only change scans the nested package in scope"
+fi
+
+# --- R2: a tools/codemod formatting violation fails the fmt arm.
+printf 'package codemodfix\n\n// FormatMe is intentionally misformatted.\nfunc FormatMe( ) int { return 42 }\n' \
+	>"${fx}/tools/codemod/badfmt.go"
+set +e
+(cd "${fx}" && bash "${script}" fmt tools/codemod/badfmt.go) >"${out_file}" 2>&1
+rc=$?
+set -e
+if [ "${rc}" -eq 0 ]; then
+	fail "R2: fmt tools/codemod violation exited 0 — the out-of-go module was not analyzed"
+elif ! rg --quiet --fixed-strings -- 'gofumpt formatting differences' "${out_file}"; then
+	fail "R2: fmt tools/codemod violation names no gofumpt diff (output: $(tail -n 3 "${out_file}" | tr '\n' ' '))"
+else
+	pass "R2: fmt tools/codemod violation: exit ${rc}, names gofumpt diff"
 fi
 
 if [ "${failures}" -ne 0 ]; then

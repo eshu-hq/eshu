@@ -1,0 +1,22 @@
+# Frozen synchronize applicability before central PR scheduling (#8847).
+schema_version: 1
+workflows:
+- file: go-deadcode.yml
+  name: Go Deadcode
+  synchronize: true
+  paths:
+  - go/**
+  - scripts/verify-go-deadcode.sh
+  - scripts/test-verify-go-deadcode.sh
+  - specs/go-deadcode-baseline.v1.txt
+  - scripts/ci/go-mod-download-retry.sh
+  - scripts/ci/go-install-retry.sh
+  - scripts/ci/install-apt-packages.sh
+  - .github/workflows/go-deadcode.yml
+  - specs/ci-pr-workflows.d/go-deadcode.yml
+  jobs:
+  - runner-self-test
+  - deadcode
+  job_names:
+    runner-self-test: Go deadcode runner self-test
+    deadcode: Go deadcode

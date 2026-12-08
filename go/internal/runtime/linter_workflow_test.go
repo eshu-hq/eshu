@@ -163,9 +163,21 @@ func TestGoCoreLinterRejectsDisabledOrMisplacedStep(t *testing.T) {
 	workflow := readRepositoryFile(t, root, ".github/workflows/test.yml")
 	action := readRepositoryFile(t, root, ".github/actions/ci-go-core/action.yml")
 	condition := "${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-lint')) }}"
+	// Scope both mutations to the real "Lint Go" step: the bare "if: <cond>"
+	// needle first-matches the "Lint tools/codemod" step above it (identical
+	// condition since ef92432), so the disabled seed flipped the wrong step
+	// and the guard still saw Lint Go enabled.
+	lintGoStep := "    - name: Lint Go\n      if: " + condition
+	if !strings.Contains(action, lintGoStep) {
+		t.Fatal("seed anchor: Lint Go step with go-lint smoke condition not found")
+	}
+	lintGoRun := lintGoStep + "\n      working-directory: go\n      shell: bash\n      run: golangci-lint run ./..."
+	if !strings.Contains(action, lintGoRun) {
+		t.Fatal("seed anchor: Lint Go run block not found")
+	}
 	for name, mutated := range map[string]string{
-		"disabled":        strings.Replace(action, "if: "+condition, "if: ${{ false }}", 1),
-		"wrong directory": strings.Replace(action, "working-directory: go\n      shell: bash\n      run: golangci-lint", "working-directory: .\n      shell: bash\n      run: golangci-lint", 1),
+		"disabled":        strings.Replace(action, lintGoStep, "    - name: Lint Go\n      if: ${{ false }}", 1),
+		"wrong directory": strings.Replace(action, lintGoRun, lintGoStep+"\n      working-directory: .\n      shell: bash\n      run: golangci-lint run ./...", 1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if mutated == action {
