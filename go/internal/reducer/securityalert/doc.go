@@ -110,6 +110,12 @@
 // Write, and the writer. Nothing under internal/query imports this package.
 // So the import direction stays one-way -- root and its remaining
 // supply_chain_impact family depend on securityalert, never the reverse.
+// The scoped supports drain's Go key predicate,
+// SecurityAlertSupportsKeyMatches, is named here too:
+// internal/storage/postgres calls it to keep the support rows the downstream
+// admission predicate (securityAlertImpactMatches, via SecurityAlertIDMatches)
+// can accept, folding CVE/GHSA case the same way so a case-divergent copy
+// still reaches the decision.
 //
 // Telemetry: the handler records quarantined
 // security_alert.repository_alert facts (a payload missing its required

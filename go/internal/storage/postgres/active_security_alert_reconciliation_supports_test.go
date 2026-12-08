@@ -297,6 +297,39 @@ func TestListActiveSecurityAlertReconciliationFactsScopesSupportsDrainToAlertRep
 	}
 }
 
+// TestListActiveSecurityAlertReconciliationFactsServesCaseFoldedIDs pins the
+// RULING3 follow-up to #12346: the scoped drain's Go key predicate folds CVE
+// and advisory identifiers exactly like the downstream admission predicate
+// (SecurityAlertIDMatches, case-insensitive), so a case-divergent copy the
+// admission would accept is served instead of dropped. Dropping it would flip
+// a matched decision to unmatched/provider_only on the scoped path alone.
+func TestListActiveSecurityAlertReconciliationFactsServesCaseFoldedIDs(t *testing.T) {
+	t.Parallel()
+
+	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
+		{rows: [][]any{{true}}},  // supports readiness
+		{rows: [][]any{{false}}}, // keyed sidecar not ready: the legacy fact statement
+		{rows: nil},              // the fact stream: empty
+		{rows: [][]any{
+			supportsPageRowForTest("fact-fold", true, `{"repository_id":"acme/app","package_id":"pkg:npm/hot","cve_id":"cve-2026-0001","impact_status":"affected_exact"}`),
+		}}, // supports first page, short: the drain ends
+	}}
+	store := NewFactStore(database)
+
+	got, err := store.ListActiveSecurityAlertReconciliationFacts(context.Background(),
+		securityalert.SecurityAlertReconciliationFactFilter{
+			RepositoryIDs: []string{"acme/app"},
+			PackageIDs:    []string{"pkg:npm/hot"},
+			CVEIDs:        []string{"CVE-2026-0001"},
+		})
+	if err != nil {
+		t.Fatalf("ListActiveSecurityAlertReconciliationFacts() error = %v, want nil (the scoped drain serves the case-divergent row, not a truncation)", err)
+	}
+	if len(got) != 1 || got[0].FactID != "fact-fold" {
+		t.Fatalf("loaded = %+v, want the case-divergent key-matching row only", got)
+	}
+}
+
 // TestSecurityAlertReconciliationSupportsScopeIsExactRepositoryID pins the
 // exact-id scope contract for both repository spellings. The scoped drain
 // binds the alert repository id alone — the consumption-resolved spelling is
