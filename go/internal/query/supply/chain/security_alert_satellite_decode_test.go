@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/scope/org/shard"
 )
 
@@ -321,6 +322,37 @@ func TestSecurityAlertDecoderDropsShardedOrgLeavesOutsideHostClaim(t *testing.T)
 	}
 	if verdict := securityAlertUncoveredVerdict(targets); !slices.Equal(verdict.reasons, []string{securityAlertReasonHostScopeMembershipUnknown}) {
 		t.Fatalf("uncovered reasons = %v, want [host_scope_membership_unknown]", verdict.reasons)
+	}
+}
+
+// TestSecurityAlertDecoderDroppedTargetKeepsUnknownMembership is the
+// contract-mismatch regression: a satellite block target dropped as
+// unclaimable (a foreign scope here) still names a repository the
+// satellite considered, so an anchored read for that repository reports
+// host_scope_membership_unknown, never repository_outside_target_set.
+func TestSecurityAlertDecoderDroppedTargetKeepsUnknownMembership(t *testing.T) {
+	t.Parallel()
+
+	const cause = "missing_collector_completion"
+	handler := &Handler{
+		Content: selectorMatchContent{entries: []querycontract.RepositoryCatalogEntry{{
+			ID: "repository:r_foreign", Name: "foreign-repo", RepoSlug: "example-org/foreign-repo",
+		}}},
+		SecurityAlerts:               coverageRowsStore{rows: 0},
+		SecurityAlertAggregates:      coverageRowsStore{rows: 0},
+		SecurityAlertCollectionState: &fakeSecurityAlertCollectionState{configs: []string{satelliteEnvelopeMixedBlockTargets}},
+	}
+	for route, target := range coverageRoutes("repository:r_foreign") {
+		t.Run(route, func(t *testing.T) {
+			t.Parallel()
+			code, body, resp := serveCoverage(context.Background(), t, handler, target)
+			if code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body = %s", code, body)
+			}
+			assertCoverage(t, resp, coverageWant{"not_configured", []string{"host_scope_membership_unknown"}, "fallback", "unavailable", cause, ""})
+			assertNoTargetIdentity(t, body)
+			assertCoverageInvariant(t, resp)
+		})
 	}
 }
 

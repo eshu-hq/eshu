@@ -92,11 +92,17 @@ func parseSecurityAlertComponentEnvelope(raw string) (securityAlertComponentEnve
 // membership unknown), but it marks the scope as configured, so an
 // unanchored read reaches the real per-scope state —
 // no_committed_generation, reducer_backlog, or dead_lettered_domain —
-// instead of collector_not_configured. A host scope id the collector would
+// instead of collector_not_configured. A dropped unclaimable block target
+// (a foreign scope, or an org-shard leaf the planner never claims) still
+// names a repository the satellite considered, so it marks the membership
+// unknowable even when another host-scope target survives: the bare
+// host-claim marker is synthesized alongside it (scope ids stay deduplicated
+// downstream). A host scope id the collector would
 // refuse contributes nothing, like any other unusable target.
 func (e securityAlertComponentEnvelope) targets() []securityAlertTargetConfig {
 	hostScope := strings.TrimSpace(e.Host.Scope.ID)
 	var out []securityAlertTargetConfig
+	droppedUnclaimable := false
 	if len(e.ComponentConfig) != 0 {
 		var block securityAlertCollectorConfig
 		if err := json.Unmarshal(e.ComponentConfig, &block); err == nil {
@@ -107,6 +113,7 @@ func (e securityAlertComponentEnvelope) targets() []securityAlertTargetConfig {
 				}
 				for _, expanded := range expandSecurityAlertOrgTarget(normalized) {
 					if expanded.ScopeID != hostScope {
+						droppedUnclaimable = true
 						continue
 					}
 					out = append(out, expanded)
@@ -114,10 +121,24 @@ func (e securityAlertComponentEnvelope) targets() []securityAlertTargetConfig {
 			}
 		}
 	}
-	if hostScope == "" || shard.HasMarker(hostScope) || hasSecurityAlertScopeID(out, hostScope) {
+	if hostScope == "" || shard.HasMarker(hostScope) {
 		return out
 	}
-	return append(out, securityAlertTargetConfig{Scope: "repository", ScopeID: hostScope, HostClaim: true})
+	if hasSecurityAlertScopeID(out, hostScope) {
+		if droppedUnclaimable && !securityAlertHasHostClaimTarget(out) {
+			out = append(out, securityAlertHostClaimTarget(hostScope))
+		}
+		return out
+	}
+	return append(out, securityAlertHostClaimTarget(hostScope))
+}
+
+// securityAlertHostClaimTarget synthesizes the bare host-claim target for
+// a satellite host scope: it names no repository, so it never covers an
+// anchored read, but its HostClaim marker makes an uncovered verdict report
+// host_scope_membership_unknown instead of asserting target-set exclusion.
+func securityAlertHostClaimTarget(hostScope string) securityAlertTargetConfig {
+	return securityAlertTargetConfig{Scope: "repository", ScopeID: hostScope, HostClaim: true}
 }
 
 // hasSecurityAlertScopeID reports whether any decoded target already covers
