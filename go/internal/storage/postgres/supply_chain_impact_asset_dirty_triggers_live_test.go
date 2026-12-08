@@ -35,6 +35,7 @@ func listArgs11943(allowedScopes []string, now time.Time) []any {
 		"", "", "", 0, "", "", "priority_score_desc", 50, "", false,
 		array.Of([]string{}), array.Of(allowedScopes), now,
 		false, "", "", "", "", array.Of([]string{}),
+		"", "", // $31 kev, $32 reachability (#12259/#12350)
 	}
 }
 

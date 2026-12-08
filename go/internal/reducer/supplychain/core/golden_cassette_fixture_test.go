@@ -76,6 +76,10 @@ func TestGoldenCassetteDebianOSPackageChainSynthesizesFinding(t *testing.T) {
 	if got.RuntimeReachability != "image_os_package" {
 		t.Fatalf("RuntimeReachability = %q, want image_os_package", got.RuntimeReachability)
 	}
+	const wantImageOSReason = "runtime, image, or SBOM evidence places the vulnerable component on an owned target"
+	if got.Reachability.Reason != wantImageOSReason {
+		t.Fatalf("Reachability.Reason = %q, want %q", got.Reachability.Reason, wantImageOSReason)
+	}
 	if got.MatchReason != supplyChainVersionReasonDPKGExactAffected {
 		t.Fatalf("MatchReason = %q, want exact DPKG affected-version evidence", got.MatchReason)
 	}

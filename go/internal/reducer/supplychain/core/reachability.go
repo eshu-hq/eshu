@@ -138,7 +138,7 @@ func supplyChainReachabilityForFinding(finding SupplyChainImpactFinding) SupplyC
 			LanguageMaturity: maturity,
 		}
 	case "image_sbom", "image_os_package", "deployed_image", "host_sbom":
-		return ownedSBOMTargetSupplyChainReachability(detail, maturity)
+		return ownedSBOMTargetSupplyChainReachability(finding.RuntimeReachability, detail, maturity)
 	case "host_inventory":
 		return hostInventorySupplyChainReachability(detail, maturity)
 	case jsTSPackageAPICallEvidence, jsTSPackageAPIImportEvidence, jsTSPackageAPIReExportEvidence:
@@ -208,25 +208,23 @@ func supplyChainReachabilityForFinding(finding SupplyChainImpactFinding) SupplyC
 	}
 }
 
-// ownedSBOMTargetSupplyChainReachability reports runtime, image, host, or
-// SBOM evidence placing the vulnerable component on an owned target: an
-// AMI-baked SBOM anchored to a proven host (host_sbom) carries the same
-// weight as a registry-anchored one.
-func ownedSBOMTargetSupplyChainReachability(detail, maturity string) SupplyChainReachability {
+// ownedSBOMTargetSupplyChainReachability reports owned-target SBOM/image/host reachability.
+func ownedSBOMTargetSupplyChainReachability(runtimeReachability, detail, maturity string) SupplyChainReachability {
+	reason := "runtime, image, or SBOM evidence places the vulnerable component on an owned target"
+	if runtimeReachability == hostSBOMRuntimeReachability {
+		reason = "runtime, image, host, or SBOM evidence places the vulnerable component on an owned target"
+	}
 	return SupplyChainReachability{
 		State:            SupplyChainReachabilityReachable,
 		Confidence:       "partial",
 		Source:           "runtime_or_sbom",
 		Evidence:         detail,
-		Reason:           "runtime, image, host, or SBOM evidence places the vulnerable component on an owned target",
+		Reason:           reason,
 		LanguageMaturity: maturity,
 	}
 }
 
-// hostInventorySupplyChainReachability reports installed-software evidence:
-// the SSM host inventory proves the vulnerable package runs on an owned
-// EC2 host, so the reachability is decided even though no SBOM, image, or
-// manifest names it.
+// hostInventorySupplyChainReachability reports SSM host installed-software reachability.
 func hostInventorySupplyChainReachability(detail, maturity string) SupplyChainReachability {
 	return SupplyChainReachability{
 		State:            SupplyChainReachabilityReachable,

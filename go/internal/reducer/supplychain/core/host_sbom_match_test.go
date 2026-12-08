@@ -65,6 +65,10 @@ func TestBuildSupplyChainImpactFindingsDerivesProductImpactFromHostAnchoredSBOM(
 	if got.RuntimeReachability != "host_sbom" {
 		t.Fatalf("RuntimeReachability = %q, want host_sbom", got.RuntimeReachability)
 	}
+	const wantHostSBOMReason = "runtime, image, host, or SBOM evidence places the vulnerable component on an owned target"
+	if got.Reachability.Reason != wantHostSBOMReason {
+		t.Fatalf("Reachability.Reason = %q, want %q", got.Reachability.Reason, wantHostSBOMReason)
+	}
 	if got.SubjectDigest != testHostSBOMInstanceID {
 		t.Fatalf("SubjectDigest = %q, want %q", got.SubjectDigest, testHostSBOMInstanceID)
 	}
