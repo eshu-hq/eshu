@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// TestDNSRecordsCurrentScopeKeysetIdxMigrationShape pins migration 453 (#12222):
+// TestDNSRecordsCurrentScopeKeysetIdxMigrationShape pins migration 460 (#12222):
 // one sole CREATE INDEX CONCURRENTLY statement on dns_records_current over
 // (scope_id, normalized_record_name, record_type, hosted_zone_id, record_uid).
 func TestDNSRecordsCurrentScopeKeysetIdxMigrationShape(t *testing.T) {

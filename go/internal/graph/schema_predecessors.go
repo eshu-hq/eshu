@@ -161,9 +161,9 @@ var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 		// #12222: additive index-only bump on top of #12305; the #12305
 		// IAMWildcardScope tip stays the current fingerprint's single compatible
 		// predecessor, preserving the full chain beneath it.
-		graphSchemaNeo4jFingerprint:                            {graphSchemaNeo4jPreCloudAndDNSLookupIndexesFingerprint},
-		graphSchemaNeo4jPreCloudAndDNSLookupIndexesFingerprint: {graphSchemaNeo4jPreIAMWildcardScopeFingerprint},
-		graphSchemaNeo4jPreIAMWildcardScopeFingerprint:         {graphSchemaNeo4jPreCloudResourceNameIndexFingerprint},
+		graphSchemaNeo4jFingerprint:                                       {graphSchemaNeo4jPreCloudAndDNSLookupIndexesFingerprint},
+		graphSchemaNeo4jPreCloudAndDNSLookupIndexesFingerprint:            {graphSchemaNeo4jPreIAMWildcardScopeFingerprint},
+		graphSchemaNeo4jPreIAMWildcardScopeFingerprint:                    {graphSchemaNeo4jPreCloudResourceNameIndexFingerprint},
 		graphSchemaNeo4jPreCloudResourceNameIndexFingerprint:              {graphSchemaNeo4jPreDNSRecordFingerprint},
 		graphSchemaNeo4jPreDNSRecordFingerprint:                           {graphSchemaNeo4jPreWorkloadInstanceEvidenceSourceIndexFingerprint},
 		graphSchemaNeo4jPreWorkloadInstanceEvidenceSourceIndexFingerprint: {graphSchemaNeo4jPreAdvisoryGroupFingerprint},
@@ -200,9 +200,9 @@ var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 		// #12222: additive index-only bump on top of #12305; the #12305
 		// IAMWildcardScope tip stays the current fingerprint's single compatible
 		// predecessor, preserving the full chain beneath it.
-		graphSchemaNornicDBFingerprint:                            {graphSchemaNornicDBPreCloudAndDNSLookupIndexesFingerprint},
-		graphSchemaNornicDBPreCloudAndDNSLookupIndexesFingerprint: {graphSchemaNornicDBPreIAMWildcardScopeFingerprint},
-		graphSchemaNornicDBPreIAMWildcardScopeFingerprint:         {graphSchemaNornicDBPreCloudResourceNameIndexFingerprint},
+		graphSchemaNornicDBFingerprint:                                       {graphSchemaNornicDBPreCloudAndDNSLookupIndexesFingerprint},
+		graphSchemaNornicDBPreCloudAndDNSLookupIndexesFingerprint:            {graphSchemaNornicDBPreIAMWildcardScopeFingerprint},
+		graphSchemaNornicDBPreIAMWildcardScopeFingerprint:                    {graphSchemaNornicDBPreCloudResourceNameIndexFingerprint},
 		graphSchemaNornicDBPreCloudResourceNameIndexFingerprint:              {graphSchemaNornicDBPreDNSRecordFingerprint},
 		graphSchemaNornicDBPreDNSRecordFingerprint:                           {graphSchemaNornicDBPreWorkloadInstanceEvidenceSourceIndexFingerprint},
 		graphSchemaNornicDBPreWorkloadInstanceEvidenceSourceIndexFingerprint: {graphSchemaNornicDBPre11535Fingerprint},
