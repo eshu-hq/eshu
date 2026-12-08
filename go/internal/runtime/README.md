@@ -229,9 +229,11 @@ ComposeLifecycles in `internal/app` chains multiple Lifecycle values
 - `EnableChildSubreaper(logger)` — best-effort `PR_SET_CHILD_SUBREAPER` so
   orphans reparent here (Linux only; no-op elsewhere)
 - `StartOrphanReaper(ctx, logger)` — enables the subreaper and starts the
-  background reaper with defaults; wired by `cmd/ingester` and
-  `cmd/collector-git`, the long-running binaries that drive collector git
-  fetch/clone churn
+  background reaper with defaults; wired by `cmd/ingester`,
+  `cmd/collector-git`, and `cmd/collector-component-extension`, the
+  long-running binaries whose child processes can orphan helper
+  grandchildren (collector git fetch/clone churn; detached component
+  sidecars)
 - `NewProcessGroupCommand(ctx, name, args...)` — builds a cancellable command
   as a process-group leader whose group is SIGKILLed on context cancel, so
   cancelled operations never strand helper grandchildren (collector git's
@@ -333,9 +335,12 @@ Prometheus output after the hand-rolled gauges at the same `/metrics` endpoint.
   always reports true current dependency state. See
   [Health And Readiness Probes](../../../docs/public/reference/health-readiness.md).
 
-- Adopted zombie reaping (`StartOrphanReaper`, wired by `cmd/ingester` and
-  `cmd/collector-git`) exists because every collector git fetch/clone orphans
-  one short-lived helper grandchild that reparents to PID 1; with no init
+- Adopted zombie reaping (`StartOrphanReaper`, wired by `cmd/ingester`,
+  `cmd/collector-git`, and `cmd/collector-component-extension`) exists
+  because orphaned helper grandchildren reparent to PID 1: every collector
+  git fetch/clone orphans one short-lived helper grandchild, and detached
+  component sidecars (`setsid` telemetry processes outliving their parent)
+  do the same under the component-extension worker; with no init
   process in the image those zombies accumulated (~45/min in the QA environment, pids
   cgroup saturation at 75,412 with pod-wide fork failures) until this fix.
 
