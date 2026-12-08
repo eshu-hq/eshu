@@ -197,7 +197,16 @@ func openAdvisoryPackageKindLiveDB(t *testing.T) *sql.DB {
 	t.Helper()
 
 	const schema = "eshu_9474_advisory_evidence_package_kind_live"
-	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
+	// Bridge onto the disposable_query scheduled admin DSNs (the step sets
+	// the content/documentation index pair), falling back to the standalone
+	// proof DSN for local runs; the schema below is self-isolating.
+	dsn := strings.TrimSpace(os.Getenv("ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN"))
+	if dsn == "" {
+		dsn = strings.TrimSpace(os.Getenv("ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DSN"))
+	}
+	if dsn == "" {
+		dsn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
+	}
 	if dsn == "" {
 		t.Skip("set ESHU_POSTGRES_TEST_DSN to run the #9474 package-kind live proof")
 	}
