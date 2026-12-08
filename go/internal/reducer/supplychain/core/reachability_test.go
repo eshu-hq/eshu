@@ -301,3 +301,20 @@ func assertSupplyChainReachability(
 		t.Fatalf("Reachability.Evidence = %q, want %q", finding.Reachability.Evidence, evidence)
 	}
 }
+
+func TestOwnedSBOMTargetSupplyChainReachabilityReasonStable(t *testing.T) {
+	t.Parallel()
+
+	const wantReason = "runtime, image, or SBOM evidence places the vulnerable component on an owned target"
+	for _, evidence := range []string{"image_sbom", "image_os_package", "deployed_image", "host_sbom"} {
+		got := withSupplyChainReachability(SupplyChainImpactFinding{
+			Ecosystem:           "npm",
+			Status:              SupplyChainImpactAffectedDerived,
+			RuntimeReachability: evidence,
+		})
+		assertSupplyChainReachability(t, got, SupplyChainReachabilityReachable, "runtime_or_sbom", evidence)
+		if got.Reachability.Reason != wantReason {
+			t.Fatalf("evidence=%q Reason = %q, want %q", evidence, got.Reachability.Reason, wantReason)
+		}
+	}
+}

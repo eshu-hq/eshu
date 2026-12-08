@@ -531,9 +531,10 @@ import (
 // 451 (#12313) adds supply_chain_impact_winners_repo_severity_priority_idx (476 = 475 + 1).
 // 452 (#12225) adds terraform_provider_declarations and terraform_module_declarations
 // with ingestion_scopes(scope_id) ON DELETE CASCADE and generation-leading indexes for explicit PruneSupersededGenerations pruning (477 = 476 + 1).
+// 453 (#12308) adds content_entities_config_kind_partial_idx (478 = 477 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "495606f5db85631417f9203381295f0af4f8887d89c963cd0c5cc4dcd95cb395"
-	goldenBootstrapDefinitionsCount  = 477
+	goldenBootstrapDefinitionsDigest = "cc6ffb979b8c741bf2fc2dc619272fe06cf347630512afc3ee956493910f2967"
+	goldenBootstrapDefinitionsCount  = 478
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

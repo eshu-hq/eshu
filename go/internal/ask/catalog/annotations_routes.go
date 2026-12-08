@@ -30,6 +30,7 @@ func askRouteAnnotations() map[string]Annotation {
 		"GET /api/v0/component-extensions":                                   {Backend: BackendEmbedded, Cost: CostLow},
 		"GET /api/v0/component-extensions/{component_id}/diagnostics":        {Backend: BackendEmbedded, Cost: CostLow},
 		"GET /api/v0/dependencies":                                           {Backend: BackendNornicDB, Cost: CostModerate},
+		"POST /api/v0/deployment-config/query":                               {Backend: BackendBoth, Cost: CostModerate},
 		"GET /api/v0/documentation/evidence-packets/{packet_id}/freshness":   {Backend: BackendPostgres, Cost: CostLow},
 		"GET /api/v0/documentation/facts":                                    {Backend: BackendPostgres, Cost: CostModerate},
 		"GET /api/v0/documentation/findings":                                 {Backend: BackendPostgres, Cost: CostModerate},

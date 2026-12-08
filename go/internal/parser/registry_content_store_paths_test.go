@@ -24,8 +24,13 @@ func TestContentStorePathPatternMatchesGovernedPaths(t *testing.T) {
 	for _, path := range []string{
 		"terraform.tfvars", "env/prod.auto.tfvars", "infra/terraform.tfvars.json", "ENV/STAGE.TFVARS",
 		".yarnrc.yml", "packages/web/.yarnrc.yml", ".YARNRC.YML",
+		"WEB-INF/web.xml", "WEB-INF/sub/web.xml",
+		"src/main/webapp/WEB-INF/web-prod.xml", "src/main/webapp/WEB-INF/nested/web-prod.xml",
+		"application-prod.properties", "src/main/resources/db.properties",
+		"conf/context.xml.jinja", "templates/application.properties.jinja",
 		"main.tf", "live/terragrunt.hcl", "config.yml", "app.yaml", "yarnrc.yml", "x.yarnrc.yml",
 		"a.tfvars.bak", "tfvars", "notes/tfvars.md", "src/main.go",
+		"other.xml", "other.properties", "web.xml", "my-web-inf/web.xml",
 	} {
 		governed := registry.ContentStoreForPath(path).Policy != ContentStoreStore
 		if got := re.MatchString(path); got != governed {

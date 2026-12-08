@@ -3289,6 +3289,10 @@
       "derived_maturity": "general_availability",
       "surfaces": [
         {
+          "tool": "list_deployment_config_inventory",
+          "kind": "mcp"
+        },
+        {
           "tool": "search_dockerfile_installs",
           "kind": "mcp"
         },

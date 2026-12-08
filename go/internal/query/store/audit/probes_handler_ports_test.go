@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query"
 	queryclouddns "github.com/eshu-hq/eshu/go/internal/query/cloud/dns"
+	querydeployconfig "github.com/eshu-hq/eshu/go/internal/query/deploy/config"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
@@ -120,6 +121,7 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	reflect.TypeFor[runtimedeclaration.Handler]():        graphLaneRuntimeDeclarationPorts,
 	reflect.TypeFor[query.SSMHostInventoryHandler]():     graphLaneSSMHostPorts,
 	reflect.TypeFor[manifest.Handler]():                  {literal: "manifest.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Instruments": instrumentsNotAStore}},
+	reflect.TypeFor[querydeployconfig.Handler]():         {literal: "deployconfig.Handler", omitted: map[string]string{"Profile": profileNotAStore, "Instruments": instrumentsNotAStore}},
 	reflect.TypeFor[query.AdminHandler]():                catalogLookupAdminPorts,
 	reflect.TypeFor[query.AdminRetirementHandler]():      catalogLookupRetirementPorts,
 	reflect.TypeFor[query.DocumentationHandler]():        factLaneDocumentationPorts,

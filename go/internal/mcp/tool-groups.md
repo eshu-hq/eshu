@@ -125,6 +125,7 @@ Representative tool-to-route mappings from `resolveRoute` (`dispatch.go:207`):
 | `get_service_story` | GET | `/api/v0/services/{service_selector}/story` (canonical `workload:*` inputs also pass `service_id`; `service_name` plus `repo`/`repository_id`/`repo_id` forwards repository-scoped story selection to HTTP) |
 | `investigate_service` | GET | `/api/v0/investigations/services/{service_name}` |
 | `search_php_configuration` | POST | `/api/v0/content/php-config/search` — guarded directive or server-mode declarations |
+| `list_deployment_config_inventory` | POST | `/api/v0/deployment-config/query` — metadata-only deployment XML, Java `.properties`, and Jinja2 server template configuration inventory (datasources, JNDI resources, servlet declarations, and secret references) |
 | `get_file_content` | POST | `/api/v0/content/files/read` |
 | `list_documentation_findings` | GET | `/api/v0/documentation/findings` with scope, repo, target, and service filters |
 | `list_documentation_facts` | GET | `/api/v0/documentation/facts` with scope, repo, target, service, source, document, section, and search filters; reads the active generation unless `generation_id` names another |

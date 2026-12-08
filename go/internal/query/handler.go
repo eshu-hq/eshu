@@ -8,6 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/capability"
 	queryclouddns "github.com/eshu-hq/eshu/go/internal/query/cloud/dns"
+	deployconfig "github.com/eshu-hq/eshu/go/internal/query/deploy/config"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	"github.com/eshu-hq/eshu/go/internal/query/openapi"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -108,6 +109,7 @@ type APIRouter struct {
 	ManifestDependencies           *manifest.Handler
 	CodeownersOwnership            *CodeownersOwnershipHandler
 	RuntimeDeclarations            *runtimedeclaration.Handler
+	DeployConfig                   *deployconfig.Handler
 	CICD                           *CICDHandler
 	ServiceCatalog                 *ServiceCatalogHandler
 	Kubernetes                     *KubernetesHandler
@@ -331,6 +333,11 @@ func (a *APIRouter) Mount(mux *http.ServeMux) {
 		a.RuntimeDeclarations.Mount(mux)
 	}
 
+	// Deployment configuration structural inventory (#12308)
+	if a.DeployConfig != nil {
+		a.DeployConfig.Mount(mux)
+	}
+
 	// CI/CD
 	if a.CICD != nil {
 		a.CICD.Mount(mux)
@@ -467,13 +474,7 @@ func (a *APIRouter) Mount(mux *http.ServeMux) {
 	}
 }
 
-// OpenAPISpec returns the OpenAPI 3.0 specification for the Eshu Query API.
-//
-// The document itself is assembled in internal/query/openapi; this forward
-// keeps the long-standing query.OpenAPISpec spelling its callers already use:
-// internal/cli/docs, cmd/capability-inventory, the cmd/api fact-kind mounted-
-// route gate, the replay API-recording lockstep test, and the root openapi
-// contract tests that stay in this package.
+// OpenAPISpec returns the OpenAPI 3.0 specification assembled in internal/query/openapi.
 func OpenAPISpec() string {
 	return openapi.Spec()
 }

@@ -1,0 +1,10 @@
+{
+  "go/internal/storage/postgres/deploy/config/store_live_test.go": {
+    "group": "deploy_config",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/deploy/config",
+    "tests": [
+      "TestDeployConfigStoreLiveBootstrapPaginationSourceCacheAndFilters",
+      "TestDeployConfigStoreLiveExplainIndexScan"
+    ]
+  }
+}

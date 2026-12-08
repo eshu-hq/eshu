@@ -542,5 +542,6 @@ jobs:
             ${{ runner.temp }}/proof-bundle/clouddns.jsonl
             ${{ runner.temp }}/proof-bundle/tfstate.jsonl
             ${{ runner.temp }}/proof-bundle/terraform_catalog.jsonl
+            ${{ runner.temp }}/proof-bundle/deploy_config.jsonl
           if-no-files-found: error
           retention-days: 14

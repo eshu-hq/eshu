@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/query/admin/retirement"
 	"github.com/eshu-hq/eshu/go/internal/query/cicd"
+	deployconfig "github.com/eshu-hq/eshu/go/internal/query/deploy/config"
 	"github.com/eshu-hq/eshu/go/internal/query/incident/store"
 	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/observability/coverage"
@@ -28,8 +29,29 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/workitem"
 	"github.com/eshu-hq/eshu/go/internal/serviceintelhttp"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgdeployconfig "github.com/eshu-hq/eshu/go/internal/storage/postgres/deploy/config"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
+
+func newDeployConfigHandler(
+	reader db.ReadStore,
+	neo4jReader query.GraphQuery,
+	contentReader query.ContentStore,
+	queryProfile query.QueryProfile,
+	instruments *telemetry.Instruments,
+) *deployconfig.Handler {
+	var store *pgdeployconfig.Store
+	if reader != nil {
+		store = pgdeployconfig.NewStore(reader)
+	}
+	return &deployconfig.Handler{
+		Store:       store,
+		Neo4j:       neo4jReader,
+		Content:     contentReader,
+		Profile:     queryProfile,
+		Instruments: instruments,
+	}
+}
 
 // newIncidentEvidenceSourceWithReadStore builds the durable incident evidence source for the
 // service intelligence report's incidents_support section: a catalog-service-id

@@ -208,6 +208,10 @@ func (r Registry) lookupPath(path string) (Definition, bool) {
 	if definition, ok := r.byExactName[base]; ok {
 		return definition, true
 	}
+	if isDeployConfigPath(path) {
+		definition, ok := r.byKey["deploy_config"]
+		return definition, ok
+	}
 	for _, candidate := range r.prefixMatches {
 		if strings.HasPrefix(base, candidate.prefix) {
 			return candidate.def, true

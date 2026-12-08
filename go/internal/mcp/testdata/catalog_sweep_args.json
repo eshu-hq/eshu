@@ -1807,6 +1807,14 @@
           "limit": 5
         }
       }
+    ],
+    "list_deployment_config_inventory": [
+      {
+        "label": "default",
+        "arguments": {
+          "limit": 5
+        }
+      }
     ]
   }
 }

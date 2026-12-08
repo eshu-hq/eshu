@@ -11,6 +11,7 @@ import (
 
 	cabalparser "github.com/eshu-hq/eshu/go/internal/parser/cabal"
 	"github.com/eshu-hq/eshu/go/internal/parser/content"
+	deployconfig "github.com/eshu-hq/eshu/go/internal/parser/deploy/config"
 	javaparser "github.com/eshu-hq/eshu/go/internal/parser/java"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 )
@@ -322,6 +323,8 @@ func (e *Engine) parseDefinition(
 		return basePayload(resolvedPath, "perl_cpanfile", isDependency), nil
 	case "php_config":
 		return parsePHPConfig(resolvedPath, isDependency)
+	case "deploy_config":
+		return deployconfig.Parse(resolvedPath, isDependency)
 	case "php":
 		return e.parsePHP(repoRoot, resolvedPath, isDependency, options)
 	case "python":

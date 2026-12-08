@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/openapi/paths/cloud"
 	"github.com/eshu-hq/eshu/go/internal/query/openapi/paths/code"
 	"github.com/eshu-hq/eshu/go/internal/query/openapi/paths/code/dead"
+	deployconfig "github.com/eshu-hq/eshu/go/internal/query/openapi/paths/deploy/config"
 	"github.com/eshu-hq/eshu/go/internal/query/openapi/paths/evidence"
 	"github.com/eshu-hq/eshu/go/internal/query/openapi/paths/freshness"
 	"github.com/eshu-hq/eshu/go/internal/query/openapi/paths/iac"
@@ -79,6 +80,7 @@ func Spec() string {
 			repository.Freshness+
 			search.Entities+
 			search.ServiceStory+
+			deployconfig.Routes+
 			evidence.Investigations+
 			service.IntelligenceReport+
 			code.Routes+

@@ -159,7 +159,7 @@ func TestStrictRequestRouteCensus(t *testing.T) {
 
 	paths, schemas := loadSpecPaths(t)
 	strict, allowlisted := strictDerivedRoutes(t, paths, schemas)
-	if got, want := len(strict)+len(allowlisted), 123; got != want {
+	if got, want := len(strict)+len(allowlisted), 124; got != want {
 		t.Errorf("derived write routes = %d, want %d (update the census consciously)", got, want)
 	}
 	if got, want := len(allowlisted), 1; got != want {

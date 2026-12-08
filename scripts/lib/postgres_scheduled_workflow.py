@@ -110,6 +110,7 @@ JOB_STEPS = {
         "Create fresh clouddns database", "Run clouddns proofs",
         "Create fresh tfstate database", "Run tfstate proofs",
         "Create fresh terraform_catalog database", "Run terraform_catalog proofs",
+        "Create fresh deploy_config database", "Run deploy_config proofs",
         "Upload bulk proof streams",
     ),
     "scheduled-storage": (

@@ -151,3 +151,30 @@ func TestRouteAndToolAnnotationsCoverDNSRecords(t *testing.T) {
 		t.Fatal("iacDriftToolIntents missing list_dns_records phrases")
 	}
 }
+
+func TestRouteAndToolAnnotationsCoverDeploymentConfigInventory(t *testing.T) {
+	t.Parallel()
+
+	routeOverlay := askRouteAnnotations()
+	routeGot, ok := routeOverlay["POST /api/v0/deployment-config/query"]
+	if !ok {
+		t.Fatal("askRouteAnnotations missing POST /api/v0/deployment-config/query")
+	}
+	if routeGot.Backend != BackendBoth || routeGot.Cost != CostModerate {
+		t.Fatalf("POST /api/v0/deployment-config/query annotation = %+v, want BackendBoth/CostModerate", routeGot)
+	}
+
+	toolOverlay := annotations()
+	toolGot, ok := toolOverlay["list_deployment_config_inventory"]
+	if !ok {
+		t.Fatal("annotations missing list_deployment_config_inventory")
+	}
+	if toolGot.Backend != BackendBoth || toolGot.Cost != CostModerate {
+		t.Fatalf("list_deployment_config_inventory annotation = %+v, want BackendBoth/CostModerate", toolGot)
+	}
+
+	intent, ok := codeToolIntents()["list_deployment_config_inventory"]
+	if !ok || len(intent.phrases) == 0 {
+		t.Fatal("codeToolIntents missing list_deployment_config_inventory phrases")
+	}
+}
