@@ -19,40 +19,62 @@ type hit struct {
 	id  string
 }
 
-// Call-site identity (#12384 B1): a baseline entry names WHICH
-// violation it excuses, not how many a file may hold. The identity
-// is the enclosing function plus a hash of the full normalized
-// source span of the enclosing statement:
+// Call-site identity (#12384): the ratchet guarantees non-growth
+// of the excused identity multiset, nothing more. A baseline entry
+// names WHICH violation it excuses, not how many a file may hold.
+// The identity is the enclosing function plus a hash of the full
+// normalized source span of the enclosing statement:
 //
 //	clock:  <func>:<hash(enclosing statement)>
 //	nolint: <func>:<linters>:<hash(suppressed statement)>
 //
 // The enclosing statement is the innermost non-block statement
-// containing the violation (for a call in an if/for condition that
-// is the whole if/for statement; an init clause is its own
-// statement). When no statement encloses the position — a
+// containing the violation (for a clock call in an if/for
+// condition that is the whole if/for statement; an init clause is
+// its own statement). When no statement encloses the position — a
 // package-level initializer, or a //nolint on a declaration — the
 // span is the enclosing declaration header or spec instead, and
 // failing that, the carrying (suppressed) line.
 //
 // Function literals are suffixed with their ordinal within the
 // enclosing declaration (Outer/func#1, Outer/func#2, ... in source
-// order), so closures never share a name. Line numbers never enter
-// the identity, so unrelated edits that shift lines keep an entry
-// valid, while a brand-new violation — different function,
-// different statement text, a different closure, or one more copy
-// of an identical statement — carries an identity no baseline
-// entry matches and reports even when the file's violation count
-// is unchanged. A hash of the single carrying line was NOT enough:
+// order), so closures never share a name. An identity-ratcheted
+// violation reports if and only if its identity — enclosing
+// function (function literals suffixed with their ordinal within
+// the enclosing declaration; <file> at package scope), plus a
+// hash of the innermost enclosing statement's full normalized
+// source span (for eshunolint, also the directive's linter list),
+// plus a repeat ordinal for exact repeats in one file — is absent
+// from that file's baseline. Existing code stays green, a new file
+// starts empty, and any net addition, any violation in a different
+// function or, while the surrounding literals are unchanged, a
+// different closure, and any violation whose innermost statement
+// text differs from every baselined one in that function reports —
+// even at net-zero total count. Line numbers never enter an
+// identity, so unrelated edits that shift lines keep entries
+// valid. A hash of the single carrying line was NOT enough:
 // Handle in workload_materialization_handler.go carries ten
 // byte-identical `time.Now().UTC(),` argument lines in ten
 // different statements, and a line hash let a new one inherit a
 // deleted twin's entry.
 //
-// One residual is irreducible for any position-free content
-// identity, and is documented rather than hidden: moving an
-// identical standalone statement between branches of one function
-// (or between identical statements' positions) keeps its identity.
+// By construction, an edit that preserves a file's identity
+// multiset passes, including: deleting a baselined violation and
+// adding a new one in the same function whose innermost statement
+// is textually identical to the deleted one's, at any placement
+// the identity does not capture (elsewhere in straight-line code,
+// inside a branch or loop body, or, for a clock call, as the
+// identical init clause of a new if/for); and a violation in a
+// function literal that is deleted and recreated at the same
+// literal ordinal carrying a textually identical innermost
+// statement. (For a clock call in an if/for CONDITION, the
+// innermost statement is the whole compound statement, so that
+// placement changes the identity.) No position-free content
+// identity can distinguish such a recreated violation from one
+// that stayed; the ratchet bounds the excused debt's size and
+// statement-level shape per function, and PR review — which sees
+// both the diff and any baseline change — is the control for
+// deliberate churn.
 
 // sourceLines splits file bytes into lines (1-indexed via the
 // fileset's line numbers).

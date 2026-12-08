@@ -67,18 +67,27 @@ func TestUpdateBaselines(t *testing.T) {
 		"# Ratchet baseline for eshuclock (#12384): pre-existing direct time.Now()\n"+
 			"# call sites by identity (enclosing func, literals ordinal-suffixed,\n"+
 			"# plus a hash of the enclosing statement's full normalized span), one\n"+
-			"# per line as \"<go/-relative file> <identity>\". A new call site fails\n"+
-			"# even at net-zero count. Regenerate: ESHU_UPDATE_BASELINES=1 go test\n"+
-			"# -run TestUpdateBaselines -count=1 . (in tools/golangci-lint-eshu).\n", clock)
+			"# per line as \"<go/-relative file> <identity>\". A new call site whose\n"+
+			"# identity (enclosing func plus innermost-statement hash) is absent from\n"+
+			"# its file's baseline fails even at net-zero count; an edit preserving\n"+
+			"# the file's identity multiset — e.g. recreating a deleted violation's\n"+
+			"# innermost statement textually unchanged in the same func — passes by\n"+
+			"# construction. See tools/golangci-lint-eshu/README.md, 'Ratchet semantics'.\n"+
+			"# Regenerate: ESHU_UPDATE_BASELINES=1 go test -run TestUpdateBaselines\n"+
+			"# -count=1 . (in tools/golangci-lint-eshu).\n", clock)
 	writeIdentityBaseline(t, "baseline_nolint.txt",
 		"# Ratchet baseline for eshunolint (#12384): pre-existing //nolint\n"+
 			"# directives without a #<issue> reference, by identity (enclosing func\n"+
 			"# of the suppressed code, literals ordinal-suffixed; the directive's\n"+
 			"# linters; a hash of the suppressed statement's full normalized span),\n"+
-			"# one per line as \"<go/-relative file> <identity>\". A new directive\n"+
-			"# fails even at net-zero count. Regenerate: ESHU_UPDATE_BASELINES=1\n"+
-			"# go test -run TestUpdateBaselines -count=1 .\n"+
-			"# (in tools/golangci-lint-eshu).\n", nolint)
+			"# one per line as \"<go/-relative file> <identity>\". A new call site whose\n"+
+			"# identity (enclosing func plus innermost-statement hash) is absent from\n"+
+			"# its file's baseline fails even at net-zero count; an edit preserving\n"+
+			"# the file's identity multiset — e.g. recreating a deleted violation's\n"+
+			"# innermost statement textually unchanged in the same func — passes by\n"+
+			"# construction. See tools/golangci-lint-eshu/README.md, 'Ratchet semantics'.\n"+
+			"# Regenerate: ESHU_UPDATE_BASELINES=1 go test -run TestUpdateBaselines\n"+
+			"# -count=1 . (in tools/golangci-lint-eshu).\n", nolint)
 }
 
 func writeIdentityBaseline(t *testing.T, name, header string, byFile map[string][]string) {

@@ -2,10 +2,14 @@
 # directives without a #<issue> reference, by identity (enclosing func
 # of the suppressed code, literals ordinal-suffixed; the directive's
 # linters; a hash of the suppressed statement's full normalized span),
-# one per line as "<go/-relative file> <identity>". A new directive
-# fails even at net-zero count. Regenerate: ESHU_UPDATE_BASELINES=1
-# go test -run TestUpdateBaselines -count=1 .
-# (in tools/golangci-lint-eshu).
+# one per line as "<go/-relative file> <identity>". A new call site whose
+# identity (enclosing func plus innermost-statement hash) is absent from
+# its file's baseline fails even at net-zero count; an edit preserving
+# the file's identity multiset — e.g. recreating a deleted violation's
+# innermost statement textually unchanged in the same func — passes by
+# construction. See tools/golangci-lint-eshu/README.md, 'Ratchet semantics'.
+# Regenerate: ESHU_UPDATE_BASELINES=1 go test -run TestUpdateBaselines
+# -count=1 . (in tools/golangci-lint-eshu).
 cmd/ci-gates/bash_resolver_test.go TestBashAtLeast44_FakeNewBash:gosec:61b80a2ed1ec
 cmd/ci-gates/bash_resolver_test.go TestBashAtLeast44_FakeOldBash:gosec:61b80a2ed1ec
 cmd/ci-gates/bash_resolver_test.go TestGateSubprocessEnvNoFallbackKeepsPath:gosec:61b80a2ed1ec

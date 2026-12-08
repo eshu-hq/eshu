@@ -24,37 +24,13 @@ no closed member set to check; if it becomes a named type, add it to
 
 ## Ratchet semantics
 
-`eshuclock` and `eshunolint` baselines are keyed by call-site
-identity, one line per excused violation
-(`<go/-relative file> <identity>`). A clock identity is the
-enclosing function plus a hash of the full normalized source span
-of the enclosing statement (the innermost non-block statement
-containing the call, callee line included; a package-level
-initializer uses its declaration spec). A nolint identity is the
-enclosing function of the suppressed code, the directive's linter
-list, and a hash of the suppressed statement's full normalized
-span (a directive on a declaration uses the declaration header).
-In both, function literals are suffixed with their ordinal within
-the enclosing declaration (`Outer/func#2`), and exact repeats of
-an identity in one file are ordinal-suffixed (`#2`, ...). The
-statement span matters, not just the carrying line:
+The ratchet guarantees non-growth of the excused identity multiset, nothing more. An identity-ratcheted violation reports if and only if its identity — enclosing function (function literals suffixed with their ordinal within the enclosing declaration; <file> at package scope), plus a hash of the innermost enclosing statement's full normalized source span (for eshunolint, also the directive's linter list), plus a repeat ordinal for exact repeats in one file — is absent from that file's baseline. Existing code stays green, a new file starts empty, and any net addition, any violation in a different function or, while the surrounding literals are unchanged, a different closure, and any violation whose innermost statement text differs from every baselined one in that function reports — even at net-zero total count. Line numbers never enter an identity, so line shifts keep entries valid. By construction, an edit that preserves a file's identity multiset passes, including: deleting a baselined violation and adding a new one in the same function whose innermost statement is textually identical to the deleted one's, at any placement the identity does not capture (elsewhere in straight-line code, inside a branch or loop body, or, for a clock call, as the identical init clause of a new if/for); and a violation in a function literal that is deleted and recreated at the same literal ordinal carrying a textually identical innermost statement. (For a clock call in an if/for CONDITION, the innermost statement is the whole compound statement, so that placement changes the identity.) No position-free content identity can distinguish such a recreated violation from one that stayed; the ratchet bounds the excused debt's size and statement-level shape per function, and PR review — which sees both the diff and any baseline change — is the control for deliberate churn.
+
+The statement span matters, not just the carrying line:
 `WorkloadMaterializationHandler.Handle` alone held ten
 byte-identical `time.Now().UTC(),` argument lines, and a
 line-only hash let a brand-new one inherit a deleted twin's
-entry. Line numbers never enter an identity, so unrelated edits
-that shift lines keep entries valid. The analyzer reports every
-violation whose identity is absent from its file's set: existing
-code stays green, a new file starts empty, and a brand-new
-violation in a baselined file fails even when another violation
-leaves in the same change (net-zero churn) — a new statement with
-an identical carrying line, a directive moved across functions,
-and a violation moved from one closure to a sibling all report.
-One residual is irreducible for any position-free content
-identity: moving an identical standalone statement between
-branches of one function keeps its identity. Renames of the
-enclosing func require a baseline line update, because
-identities name the enclosing function — update those lines in
-the same commit as the rename. Editing the enclosing statement
+entry. Renames of an enclosing func require a baseline line update in the same commit: identities name the enclosing function, so a rename reports until the baseline lines are updated (fail-closed). Editing the enclosing statement
 itself also changes its identity and reports — fix the call site
 rather than re-baselining it. Deleting a violation leaves a stale
 entry; delete that line in the same commit.

@@ -1,9 +1,14 @@
 # Ratchet baseline for eshuclock (#12384): pre-existing direct time.Now()
 # call sites by identity (enclosing func, literals ordinal-suffixed,
 # plus a hash of the enclosing statement's full normalized span), one
-# per line as "<go/-relative file> <identity>". A new call site fails
-# even at net-zero count. Regenerate: ESHU_UPDATE_BASELINES=1 go test
-# -run TestUpdateBaselines -count=1 . (in tools/golangci-lint-eshu).
+# per line as "<go/-relative file> <identity>". A new call site whose
+# identity (enclosing func plus innermost-statement hash) is absent from
+# its file's baseline fails even at net-zero count; an edit preserving
+# the file's identity multiset — e.g. recreating a deleted violation's
+# innermost statement textually unchanged in the same func — passes by
+# construction. See tools/golangci-lint-eshu/README.md, 'Ratchet semantics'.
+# Regenerate: ESHU_UPDATE_BASELINES=1 go test -run TestUpdateBaselines
+# -count=1 . (in tools/golangci-lint-eshu).
 internal/projector/claim_pacing_release.go Service.releaseIfSourcePaced:404ecf95335f
 internal/projector/config_state_drift_catchup_sweeper.go ConfigStateDriftCatchUpSweeper.RunOnce:9e7db61a1aae
 internal/projector/eshu_search_document_sweeper.go SearchDocumentProjectionSweeper.RunOnce:9e7db61a1aae

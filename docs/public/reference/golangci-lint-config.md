@@ -50,18 +50,7 @@ even when a `default:` is present, while the repo-wide `exhaustive`
 keeps `default-signifies-exhaustive: true` for open switches.
 `eshuclock` (which also reports a dot-import of `"time"` in scope)
 and `eshunolint` ratchet pre-existing violations by per-call-site
-identity baselines, so a new violation fails even at net-zero
-count. A clock identity is the enclosing function plus a hash of
-the enclosing statement's full normalized source span; a nolint
-identity is the enclosing function of the suppressed code, the
-directive's linter list, and a hash of the suppressed statement's
-full normalized span. Both suffix function literals with their
-ordinal within the enclosing declaration, and neither contains
-line numbers, so line shifts stay green while a new statement
-with a byte-identical carrying line, a cross-function move, or a
-closure-to-closure move still reports. The one irreducible
-residual: moving an identical standalone statement between
-branches of one function keeps its identity. `eshuexhaustive`
+identity baselines. A new call site whose identity (enclosing func plus innermost-statement hash) is absent from its file's baseline fails even at net-zero count; an edit preserving the file's identity multiset — e.g. recreating a deleted violation's innermost statement textually unchanged in the same func — passes by construction. See tools/golangci-lint-eshu/README.md, 'Ratchet semantics'. A clock identity is the enclosing function plus a hash of the enclosing statement's full normalized source span; a nolint identity is the enclosing function of the suppressed code, the directive's linter list, and a hash of the suppressed statement's full normalized span. Both suffix function literals with their ordinal within the enclosing declaration, and neither contains line numbers, so line shifts stay green while a new statement whose text differs from every baselined one in that function, a cross-function move, or, while the surrounding literals are unchanged, a closure-to-closure move still reports. `eshuexhaustive`
 instead keeps a per-file count baseline (the weaker count
 ratchet); all three baselines live in the plugin directory. The same change flipped
 `nolintlint.allow-unused` to `false` (40 stale directives retired)

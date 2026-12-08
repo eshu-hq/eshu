@@ -11,20 +11,37 @@ import (
 )
 
 // The tests in this file are the reviewer's probe table for the
-// #12384 B1 narrowed recurrence: identities keyed by func plus the
+// #12384 narrowed recurrence: identities keyed by func plus the
 // hash of the single carrying line (clock) or by linters plus that
 // hash alone (nolint) let a brand-new violation inherit a deleted
 // twin's baseline entry whenever the carrying lines are identical
 // and the ordinal multiset is preserved. Statement-span identities
-// must fail every churn shape and pass every benign shape:
+// guarantee non-growth of the excused identity multiset, nothing
+// more: they fail every net-growth and every
+// different-statement-text churn shape, and pass only edits that
+// preserve a file's identity multiset:
 //
 //   - net-zero, new function: FAIL (TestClockChurn in
 //     baseline_test.go)
 //   - net-zero, same func, new statement, identical line: FAIL
 //     (W1, below)
 //   - net-zero, nolint identical line moved across funcs: FAIL
-//   - net-zero, closure to closure: FAIL
+//   - net-zero, closure to closure, while the surrounding
+//     literals are unchanged: FAIL
 //   - net+1: FAIL
+//   - condition placement changes identity: FAIL
+//     (TestClockConditionPlacementChangesIdentity)
+//   - identical statement relocated within the same func
+//     (straight-line reposition, into a branch or loop body, or
+//     back out): PASS by design
+//     (TestClockIdenticalStatementRelocationPassesByDesign,
+//     TestNolintIdenticalStatementRelocationPassesByDesign)
+//   - identical statement as a clock if/for init clause: PASS by
+//     design (TestClockIdenticalStatementAsInitClausePassesByDesign)
+//   - literal deleted and recreated at the same ordinal with an
+//     identical innermost statement: PASS by design
+//     (TestClockLiteralRecreatedAtSameOrdinalPassesByDesign,
+//     TestNolintLiteralRecreatedAtSameOrdinalPassesByDesign)
 //   - pure deletion: pass
 //   - +50 line shift: pass
 //   - enclosing-func rename: FAIL until the baseline line is
@@ -192,5 +209,137 @@ func TestFuncRenameChangesIdentity(t *testing.T) {
 	nRenamed := strings.Replace(nOrig, "func A()", "func ARenamed()", 1)
 	if got := unbaselined(nolintIDs(t, nOrig), nolintIDs(t, nRenamed)); len(got) != 1 {
 		t.Fatalf("nolint rename unbaselined = %v, want 1", got)
+	}
+}
+
+// TestClockIdenticalStatementRelocationPassesByDesign pins the
+// documented pass-by-design: moving a textually identical
+// innermost statement within the same function preserves the
+// file's identity multiset, so the ratchet stays green.
+func TestClockIdenticalStatementRelocationPassesByDesign(t *testing.T) {
+	head := "package p\n\nimport \"time\"\n\nfunc Handle() {\n"
+	decl := "\n\nfunc publish(string, time.Time) {}\n"
+	straight := head + "\tpublish(\"a\", time.Now().UTC())\n\t_ = 1\n}" + decl
+	repositioned := head + "\t_ = 1\n\tpublish(\"a\", time.Now().UTC())\n}" + decl
+	ifBranch := head + "\tif true {\n\t\tpublish(\"a\", time.Now().UTC())\n\t}\n\t_ = 1\n}" + decl
+	forBody := head + "\tfor i := 0; i < 1; i++ {\n\t\tpublish(\"a\", time.Now().UTC())\n\t}\n\t_ = 1\n}" + decl
+	cases := []struct {
+		name    string
+		orig    string
+		churned string
+	}{
+		{"straight->straight repositioned", straight, repositioned},
+		{"straight->if-branch", straight, ifBranch},
+		{"straight->for-body", straight, forBody},
+		{"branch->straight unwrap", ifBranch, straight},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			orig, churned := clockIDs(t, tc.orig), clockIDs(t, tc.churned)
+			if len(orig) != 1 || len(churned) != 1 {
+				t.Fatalf("hits = %d orig, %d churned; want exactly the baselined hit count of 1 each", len(orig), len(churned))
+			}
+			if got := unbaselined(orig, churned); len(got) != 0 {
+				t.Fatalf("identical-statement relocation unbaselined = %v, want none (pass by design)", got)
+			}
+		})
+	}
+}
+
+// TestClockIdenticalStatementAsInitClausePassesByDesign pins the
+// documented clock-scoped pass-by-design: a clock call's init
+// clause is its own statement, so the identical init clause of a
+// new if/for preserves the identity.
+func TestClockIdenticalStatementAsInitClausePassesByDesign(t *testing.T) {
+	straight := "package p\n\nimport \"time\"\n\nfunc Handle() {\n\tt := time.Now()\n\t_ = t\n}\n"
+	cases := []struct {
+		name    string
+		churned string
+	}{
+		{"if-init", "package p\n\nimport \"time\"\n\nfunc Handle() {\n\tif t := time.Now(); true {\n\t\t_ = t\n\t}\n}\n"},
+		{"for-init", "package p\n\nimport \"time\"\n\nfunc Handle() {\n\tfor t := time.Now(); false; {\n\t\t_ = t\n\t\tbreak\n\t}\n}\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			orig, churned := clockIDs(t, straight), clockIDs(t, tc.churned)
+			if len(orig) != 1 || len(churned) != 1 {
+				t.Fatalf("hits = %d orig, %d churned; want exactly the baselined hit count of 1 each", len(orig), len(churned))
+			}
+			if got := unbaselined(orig, churned); len(got) != 0 {
+				t.Fatalf("identical init-clause unbaselined = %v, want none (pass by design)", got)
+			}
+		})
+	}
+}
+
+// TestClockLiteralRecreatedAtSameOrdinalPassesByDesign pins the
+// documented pass-by-design: a violation in a function literal
+// that is deleted and recreated at the same literal ordinal,
+// carrying a textually identical innermost statement, preserves
+// the identity multiset.
+func TestClockLiteralRecreatedAtSameOrdinalPassesByDesign(t *testing.T) {
+	head := "package p\n\nimport \"time\"\n\nfunc Outer() {\n"
+	tail := "\n\tb := func() time.Time {\n\t\treturn time.Time{}\n\t}\n\t_ = b\n}\n"
+	orig := head + "\ta := func() time.Time {\n\t\treturn time.Now()\n\t}\n\t_ = a" + tail
+	churned := head + "\tz := func() time.Time {\n\t\treturn time.Now()\n\t}\n\t_ = z" + tail
+	origIDs, churnedIDs := clockIDs(t, orig), clockIDs(t, churned)
+	if len(origIDs) != 1 || len(churnedIDs) != 1 {
+		t.Fatalf("hits = %d orig, %d churned; want exactly the baselined hit count of 1 each", len(origIDs), len(churnedIDs))
+	}
+	if got := unbaselined(origIDs, churnedIDs); len(got) != 0 {
+		t.Fatalf("literal recreated at same ordinal unbaselined = %v, want none (pass by design)", got)
+	}
+}
+
+// TestClockConditionPlacementChangesIdentity is the negative
+// control for the init-clause pin above: for a clock call in an
+// if/for condition, the innermost statement is the whole compound
+// statement, so editing the compound statement (here, the branch
+// body) while the carrying line stays identical changes the
+// identity and must report.
+func TestClockConditionPlacementChangesIdentity(t *testing.T) {
+	orig := "package p\n\nimport \"time\"\n\nfunc Handle() {\n\tif time.Now().IsZero() {\n\t\t_ = 1\n\t}\n}\n"
+	churned := "package p\n\nimport \"time\"\n\nfunc Handle() {\n\tif time.Now().IsZero() {\n\t\t_ = 2\n\t}\n}\n"
+	origIDs, churnedIDs := clockIDs(t, orig), clockIDs(t, churned)
+	if len(origIDs) != 1 || len(churnedIDs) != 1 {
+		t.Fatalf("hits = %d orig, %d churned; want 1 and 1", len(origIDs), len(churnedIDs))
+	}
+	if got := unbaselined(origIDs, churnedIDs); len(got) != 1 {
+		t.Fatalf("condition-placement churn unbaselined = %v, want exactly the recreated site", got)
+	}
+}
+
+// TestNolintIdenticalStatementRelocationPassesByDesign pins the
+// documented pass-by-design for eshunolint: moving a textually
+// identical suppressed statement from straight-line code into a
+// branch of the same function preserves the identity multiset.
+func TestNolintIdenticalStatementRelocationPassesByDesign(t *testing.T) {
+	orig := "package p\n\nfunc A() int {\n\treturn f() //nolint:errcheck // legacy\n}\n\nfunc f() int { return 1 }\n"
+	churned := "package p\n\nfunc A() int {\n\tif true {\n\t\treturn f() //nolint:errcheck // legacy\n\t}\n\treturn 0\n}\n\nfunc f() int { return 1 }\n"
+	origIDs, churnedIDs := nolintIDs(t, orig), nolintIDs(t, churned)
+	if len(origIDs) != 1 || len(churnedIDs) != 1 {
+		t.Fatalf("hits = %d orig, %d churned; want exactly the baselined hit count of 1 each", len(origIDs), len(churnedIDs))
+	}
+	if got := unbaselined(origIDs, churnedIDs); len(got) != 0 {
+		t.Fatalf("nolint identical-statement relocation unbaselined = %v, want none (pass by design)", got)
+	}
+}
+
+// TestNolintLiteralRecreatedAtSameOrdinalPassesByDesign pins the
+// documented pass-by-design for eshunolint: a directive in a
+// function literal that is deleted and recreated at the same
+// literal ordinal, suppressing a textually identical statement,
+// preserves the identity multiset.
+func TestNolintLiteralRecreatedAtSameOrdinalPassesByDesign(t *testing.T) {
+	head := "package p\n\nfunc Outer() {\n"
+	tail := "\n\th := func() int { return 0 }\n\t_ = h\n}\n\nfunc f() int { return 1 }\n"
+	orig := head + "\tg := func() int {\n\t\treturn f() //nolint:errcheck // legacy\n\t}\n\t_ = g" + tail
+	churned := head + "\tz := func() int {\n\t\treturn f() //nolint:errcheck // legacy\n\t}\n\t_ = z" + tail
+	origIDs, churnedIDs := nolintIDs(t, orig), nolintIDs(t, churned)
+	if len(origIDs) != 1 || len(churnedIDs) != 1 {
+		t.Fatalf("hits = %d orig, %d churned; want exactly the baselined hit count of 1 each", len(origIDs), len(churnedIDs))
+	}
+	if got := unbaselined(origIDs, churnedIDs); len(got) != 0 {
+		t.Fatalf("nolint literal recreated at same ordinal unbaselined = %v, want none (pass by design)", got)
 	}
 }
