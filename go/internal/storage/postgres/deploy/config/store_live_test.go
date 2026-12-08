@@ -490,4 +490,8 @@ func runBeforeAfterIndexBenefit(t *testing.T) {
 		t.Fatalf("expected latency reduction on unfiltered_all_repos: before=%.3fms after=%.3fms",
 			beforeAll.execMs, afterAll.execMs)
 	}
+	if afterAll.execMs >= 5.0 || afterSingle.execMs >= 5.0 {
+		t.Fatalf("AFTER indexed latency exceeded 5.0ms budget: all=%.3fms single=%.3fms",
+			afterAll.execMs, afterSingle.execMs)
+	}
 }

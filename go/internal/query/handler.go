@@ -474,13 +474,7 @@ func (a *APIRouter) Mount(mux *http.ServeMux) {
 	}
 }
 
-// OpenAPISpec returns the OpenAPI 3.0 specification for the Eshu Query API.
-//
-// The document itself is assembled in internal/query/openapi; this forward
-// keeps the long-standing query.OpenAPISpec spelling its callers already use:
-// internal/cli/docs, cmd/capability-inventory, the cmd/api fact-kind mounted-
-// route gate, the replay API-recording lockstep test, and the root openapi
-// contract tests that stay in this package.
+// OpenAPISpec returns the OpenAPI 3.0 specification assembled in internal/query/openapi.
 func OpenAPISpec() string {
 	return openapi.Spec()
 }
