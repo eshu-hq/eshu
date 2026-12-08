@@ -32,6 +32,9 @@ on:
       - "go/**"
       - "scripts/ci/run-go-fuzz.sh"
       - "scripts/ci/test-run-go-fuzz.sh"
+      - "scripts/verify-parser-fuzz-coverage.sh"
+      - "scripts/test-verify-parser-fuzz-coverage.sh"
+      - "scripts/parser-fuzz-baseline.txt"
       - "scripts/testdata/run-go-fuzz-ast-census.go"
       - "scripts/testdata/run-go-fuzz-fake-go.sh"
       - "scripts/ci/go-mod-download-retry.sh"
@@ -87,6 +90,12 @@ jobs:
 
       - name: Run the fuzz runner self-test
         run: bash scripts/ci/test-run-go-fuzz.sh
+
+      - name: Run the parser fuzz coverage ratchet
+        run: bash scripts/verify-parser-fuzz-coverage.sh
+
+      - name: Run the parser fuzz coverage ratchet self-test
+        run: bash scripts/test-verify-parser-fuzz-coverage.sh
 
   fuzz:
     if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'fuzz') }}
