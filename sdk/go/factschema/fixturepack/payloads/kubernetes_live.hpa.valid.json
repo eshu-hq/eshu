@@ -1,0 +1,21 @@
+{
+  "object_id": "kube-obj:demo-cluster:autoscaling-v2-horizontalpodautoscalers:payments:checkout:bb02",
+  "cluster_id": "demo-cluster",
+  "namespace": "payments",
+  "name": "checkout",
+  "uid": "hpa-uid-1",
+  "group_version_resource": "autoscaling/v2/horizontalpodautoscalers",
+  "scale_target_kind": "Deployment",
+  "scale_target_name": "checkout",
+  "scale_target_api_version": "apps/v1",
+  "min_replicas": 2,
+  "max_replicas": 10,
+  "current_replicas": 3,
+  "desired_replicas": 4,
+  "labels": {
+    "app": "checkout"
+  },
+  "correlation_anchors": [
+    "kube-obj:demo-cluster:autoscaling-v2-horizontalpodautoscalers:payments:checkout:bb02"
+  ]
+}

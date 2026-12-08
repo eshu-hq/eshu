@@ -5,6 +5,7 @@ package host
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -51,6 +52,10 @@ func emptyNotObservedResponse(query QueryEcho, scoped bool) Response {
 			Status: statusNotObserved,
 			Sinks:  []LogSink{},
 		},
+		ActiveSecurityFindings: ActiveSecurityFindingsSection{
+			Status:   statusNotObserved,
+			Findings: []HostSecurityFinding{},
+		},
 	}
 	if scoped {
 		resp.Scoped = true
@@ -70,10 +75,19 @@ func buildNotObservedOmissions(resp Response) []querycontract.TruthOmission {
 		{"vpc_lateral_reachability", resp.VPCLateralReachability.Status},
 		{"code_and_iac_ownership", resp.CodeAndIaCOwnership.Status},
 		{"forensic_log_locations", resp.ForensicLogLocations.Status},
+		{"active_security_findings", resp.ActiveSecurityFindings.Status},
 	}
 	var omissions []querycontract.TruthOmission
 	for _, s := range sections {
 		if s.status == statusNotObserved {
+			if slices.Contains(resp.WithheldSections, s.name) {
+				omissions = append(omissions, querycontract.TruthOmission{
+					Section: s.name,
+					Detail:  "WITHHELD: section withheld from scoped caller due to access-scope grants",
+					Total:   0,
+				})
+				continue
+			}
 			omissions = append(omissions, querycontract.TruthOmission{
 				Section: s.name,
 				Detail:  "NOT_OBSERVED: optional collector or domain evidence absent for host",
@@ -125,6 +139,9 @@ func capNestedSlices(resp *Response) bool {
 	for i := range resp.ForensicLogLocations.Sinks {
 		resp.ForensicLogLocations.Sinks[i].LogSourceTypes = capStringSlice(resp.ForensicLogLocations.Sinks[i].LogSourceTypes, 15, &truncated)
 	}
+	for i := range resp.ActiveSecurityFindings.Findings {
+		resp.ActiveSecurityFindings.Findings[i].SourceServices = capStringSlice(resp.ActiveSecurityFindings.Findings[i].SourceServices, 16, &truncated)
+	}
 	return truncated
 }
 
@@ -165,6 +182,9 @@ func trimLongestSectionSlice(resp *Response) bool {
 				resp.CodeAndIaCOwnership.HeuristicTagCandidates = halveOrDrop(resp.CodeAndIaCOwnership.HeuristicTagCandidates)
 			}},
 			{func() int { return len(resp.ForensicLogLocations.Sinks) }, func() { resp.ForensicLogLocations.Sinks = halveOrDrop(resp.ForensicLogLocations.Sinks) }},
+			{func() int { return len(resp.ActiveSecurityFindings.Findings) }, func() {
+				resp.ActiveSecurityFindings.Findings = halveOrDrop(resp.ActiveSecurityFindings.Findings)
+			}},
 			{func() int { return len(resp.HostPostureAndCVEs.EOLFindings) }, func() { resp.HostPostureAndCVEs.EOLFindings = halveOrDrop(resp.HostPostureAndCVEs.EOLFindings) }},
 			{func() int { return len(resp.IAMBlastRadius.Roles) }, func() { resp.IAMBlastRadius.Roles = halveOrDrop(resp.IAMBlastRadius.Roles) }},
 			{func() int { return len(resp.IAMBlastRadius.AssumableRoles) }, func() { resp.IAMBlastRadius.AssumableRoles = halveOrDrop(resp.IAMBlastRadius.AssumableRoles) }},

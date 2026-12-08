@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/taint"
 	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
 	"github.com/eshu-hq/eshu/go/internal/reducer/secgroup"
+	cloudsecurityfinding "github.com/eshu-hq/eshu/go/internal/reducer/security/finding"
 	toxiccombo "github.com/eshu-hq/eshu/go/internal/reducer/toxic/combo"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -36,6 +37,7 @@ import (
 	dnscypher "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/dns"
 	gcprelationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/gcp/relationship"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/resource"
+	cypherfinding "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/security/finding"
 	tfstatecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/tfstate"
 	cloudflarecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloudflare"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
@@ -126,6 +128,9 @@ type canonicalGraphWriters struct {
 	// toxicCombination reads bounded host risk signals and persists Phase 3
 	// :ToxicCombinationFinding nodes and :INVOLVES_RESOURCE edges (#12306).
 	toxicCombination *awstoxic.ToxicCombinationWriter
+	// cloudSecurityFinding upserts and retracts normalized :CloudSecurityFinding
+	// nodes and verified :CloudResource :AFFECTS edges (#12405).
+	cloudSecurityFinding *cypherfinding.GraphWriter
 }
 
 // newGraphOwnerGates builds the two Postgres-backed gates the canonical node
@@ -227,8 +232,9 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 			rawIndirectExposure.RetractIndirectExposureNodes,
 			rawIndirectExposure.RetractScopeIndirectExposureNodes,
 		),
-		iamBroadGrant:    iambroad.NewWildcardScopeWriter(exec, batchSize),
-		toxicCombination: awstoxic.NewToxicCombinationWriter(exec, reader, batchSize),
+		iamBroadGrant:        iambroad.NewWildcardScopeWriter(exec, batchSize),
+		toxicCombination:     awstoxic.NewToxicCombinationWriter(exec, reader, batchSize),
+		cloudSecurityFinding: cypherfinding.NewGraphWriter(exec, reader, batchSize),
 	}
 }
 
@@ -308,6 +314,13 @@ func newSearchKeyedCloudNodeWriters(
 ) (*resource.CloudResourceNodeWriter, *ec2.EC2InstanceNodeWriter) {
 	return resource.NewCloudResourceNodeWriterWithDialect(exec, batchSize, searchKey),
 		ec2.NewEC2InstanceNodeWriterWithDialect(exec, batchSize, searchKey)
+}
+
+func securityFindingResourceLookup(graphReader querycontract.GraphQuery) cloudsecurityfinding.ResourceLookup {
+	if graphReader == nil {
+		return nil
+	}
+	return cloudsecurityfinding.GraphResourceLookup{Graph: graphReader}
 }
 
 // loadReducerGraphBackend loads the configured graph backend and the #7245

@@ -11,9 +11,9 @@ func HostTools() []toolcontract.ToolDefinition {
 	return []toolcontract.ToolDefinition{
 		{
 			Name: "investigate_host_blast_radius",
-			Description: "Investigate a bounded six-domain security blast radius for an EC2 host via POST /api/v0/impact/host-blast-radius. " +
+			Description: "Investigate a bounded seven-domain security blast radius for an EC2 host via POST /api/v0/impact/host-blast-radius. " +
 				"Provide at least one selector (uid, arn, instance_id, or hostname). Covers ingress_edge, host_posture_and_cves (IMDS, SSM, EOL, CVEs, toxic findings), " +
-				"iam_blast_radius, vpc_lateral_reachability, code_and_iac_ownership (authoritative separated from heuristic_tag_candidates), and forensic_log_locations.",
+				"iam_blast_radius, vpc_lateral_reachability, code_and_iac_ownership (authoritative separated from heuristic_tag_candidates), forensic_log_locations, and active_security_findings.",
 			InputSchema: map[string]any{
 				"type":                 "object",
 				"additionalProperties": false,

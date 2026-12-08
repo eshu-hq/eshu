@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
 func TestBuildSBOMAttestationAttachmentDecisionsAttachesAMIAndHostSubjects(t *testing.T) {
@@ -316,21 +317,6 @@ func TestBuildSBOMAttestationAttachmentDecisionsRejectsInvalidAndConflictingHost
 			wantStatus: SBOMAttachmentUnknownSubject,
 		},
 		{
-			name: "non-string subject_id in payload",
-			envelopes: []facts.Envelope{{
-				FactID:   "f9",
-				FactKind: chain.SBOMDocumentFactKind,
-				Payload: map[string]any{
-					"document_id":  "doc-nonstring",
-					"subject_kind": "ami",
-					"subject_id":   12345,
-					"parse_status": "parsed",
-				},
-			}},
-			docID:      "doc-nonstring",
-			wantStatus: SBOMAttachmentUnknownSubject,
-		},
-		{
 			name: "genuinely subjectless with non-host correlation anchors",
 			envelopes: []facts.Envelope{{
 				FactID:   "f10",
@@ -478,6 +464,138 @@ func TestBuildSBOMAttestationAttachmentDecisionsHostSubjectIsOrderInvariant(t *t
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("trial %d: decisions differed under shuffled input\nwant: %#v\ngot:  %#v", trial, want, got)
 		}
+	}
+}
+
+func TestBuildSBOMAttestationAttachmentDecisionsQuarantinesNonStringSubjectFields(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		malformed facts.Envelope
+	}{
+		{
+			name: "non-string subject_id on sbom.document",
+			malformed: facts.Envelope{
+				FactID:   "f9",
+				FactKind: chain.SBOMDocumentFactKind,
+				Payload: map[string]any{
+					"document_id":  "doc-nonstring-id",
+					"subject_kind": "ami",
+					"subject_id":   12345,
+					"parse_status": "parsed",
+				},
+			},
+		},
+		{
+			name: "non-string subject_kind on sbom.document",
+			malformed: facts.Envelope{
+				FactID:   "f9b",
+				FactKind: chain.SBOMDocumentFactKind,
+				Payload: map[string]any{
+					"document_id":  "doc-nonstring-kind",
+					"subject_kind": 12345,
+					"subject_id":   "ami-0abc1234",
+					"parse_status": "parsed",
+				},
+			},
+		},
+		{
+			name: "non-string subject_id on attestation.statement",
+			malformed: facts.Envelope{
+				FactID:   "f9c",
+				FactKind: chain.AttestationStatementFactKind,
+				Payload: map[string]any{
+					"statement_id": "stmt-nonstring-id",
+					"subject_kind": "ec2",
+					"subject_id":   12345,
+					"parse_status": "parsed",
+				},
+			},
+		},
+		{
+			name: "non-string subject_kind on attestation.statement",
+			malformed: facts.Envelope{
+				FactID:   "f9d",
+				FactKind: chain.AttestationStatementFactKind,
+				Payload: map[string]any{
+					"statement_id": "stmt-nonstring-kind",
+					"subject_kind": true,
+					"subject_id":   "i-0abc1234",
+					"parse_status": "parsed",
+				},
+			},
+		},
+	}
+
+	valid := sbomHostSubjectDocumentFact("doc-valid", "doc-valid", SubjectKindAMI, "ami-0abc1234", "parsed", "verified")
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			decisions, quarantined, err := buildSBOMAttestationAttachmentDecisionsWithQuarantine([]facts.Envelope{tc.malformed, valid})
+			if err != nil {
+				t.Fatalf("buildSBOMAttestationAttachmentDecisionsWithQuarantine() error = %v", err)
+			}
+			if len(quarantined) != 1 || quarantined[0].FactID != tc.malformed.FactID {
+				t.Fatalf("quarantined = %+v, want 1 fact with FactID=%q", quarantined, tc.malformed.FactID)
+			}
+			if _, ok := sbomAttachmentDecisionsByDocument(decisions)["doc-valid"]; !ok {
+				t.Fatalf("expected valid sibling decision doc-valid, got %+v", decisions)
+			}
+			if len(decisions) != 1 {
+				t.Fatalf("decisions count = %d, want 1 (malformed fact must not emit a decision): %+v", len(decisions), decisions)
+			}
+
+			writer := &recordingSBOMAttestationAttachmentWriter{}
+			handler := SBOMAttestationAttachmentHandler{
+				FactLoader: &stubSBOMAttestationAttachmentFactLoader{scopeFacts: []facts.Envelope{tc.malformed, valid}},
+				Writer:     writer,
+			}
+			res, err := handler.Handle(context.Background(), reducercontract.Intent{
+				IntentID:     "intent-nonstring-subject-" + tc.malformed.FactID,
+				ScopeID:      "sbom://aws/ami-0abc1234",
+				GenerationID: "gen-nonstring",
+				SourceSystem: "sbom_attestation",
+				Domain:       reducercontract.DomainSBOMAttestationAttachment,
+				Cause:        "non-string subject regression",
+			})
+			if err != nil {
+				t.Fatalf("Handle() error = %v", err)
+			}
+			if got := res.SubSignals["input_invalid_facts"]; got != 1 {
+				t.Fatalf("SubSignals[input_invalid_facts] = %v, want 1", got)
+			}
+		})
+	}
+}
+
+func TestBuildSBOMAttestationAttachmentDecisionsAttachesAttestationHostSubject(t *testing.T) {
+	t.Parallel()
+
+	decisions := BuildSBOMAttestationAttachmentDecisions([]facts.Envelope{
+		{
+			FactID:   "stmt-ec2",
+			FactKind: chain.AttestationStatementFactKind,
+			Payload: map[string]any{
+				"statement_id":        "stmt-ec2",
+				"subject_digest":      "",
+				"subject_kind":        "ec2",
+				"subject_id":          "i-0ec2attest1234",
+				"parse_status":        "parsed",
+				"verification_status": "verified",
+				"attestation_format":  "in-toto",
+			},
+		},
+	})
+	got, ok := sbomAttachmentDecisionsByDocument(decisions)["stmt-ec2"]
+	if !ok {
+		t.Fatalf("missing decision for stmt-ec2")
+	}
+	assertSBOMAttachmentDecision(t, got, SBOMAttachmentAttachedVerified, 0)
+	if got.SubjectKind != SubjectKindEC2Instance || got.SubjectID != "i-0ec2attest1234" {
+		t.Fatalf("Subject = (%q, %q), want (%q, %q)", got.SubjectKind, got.SubjectID, SubjectKindEC2Instance, "i-0ec2attest1234")
 	}
 }
 

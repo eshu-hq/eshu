@@ -39,3 +39,18 @@ func TestRetirementPlanAndCensusCoverTerraformCatalog(t *testing.T) {
 		}
 	}
 }
+
+func TestRetirementPlanCoversCloudSecurityFindingMaterialization(t *testing.T) {
+	t.Parallel()
+
+	entry, ok := RetirementDomainPlanFor(reducercontract.DomainCloudSecurityFindingMaterialization)
+	if !ok {
+		t.Fatalf("RetirementDomainPlanFor missing %q", reducercontract.DomainCloudSecurityFindingMaterialization)
+	}
+	if entry.Class != RetireDomainNotRepositoryScoped {
+		t.Fatalf("retirement class = %q, want %q", entry.Class, RetireDomainNotRepositoryScoped)
+	}
+	if !strings.Contains(entry.Reason, "CloudSecurityFinding") {
+		t.Fatalf("retirement plan reason %q missing CloudSecurityFinding", entry.Reason)
+	}
+}

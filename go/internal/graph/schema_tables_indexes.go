@@ -203,6 +203,16 @@ var schemaPerformanceIndexes = []string{
 	// Backs SSM host application/platform instance_id lookups (#12306).
 	"CREATE INDEX ssm_host_application_instance_id IF NOT EXISTS FOR (n:SSMHostApplication) ON (n.instance_id)",
 	"CREATE INDEX ssm_host_platform_instance_id IF NOT EXISTS FOR (n:SSMHostPlatform) ON (n.instance_id)",
+	// Backs CloudSecurityFinding scoped reads, per-source_service retraction,
+	// cross-source dedup_key joins, and severity/category/record_state query
+	// filters (#12405).
+	"CREATE INDEX cloud_security_finding_scope_id IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.scope_id)",
+	"CREATE INDEX cloud_security_finding_account_id IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.account_id)",
+	"CREATE INDEX cloud_security_finding_severity_label IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.severity_label)",
+	"CREATE INDEX cloud_security_finding_source_service IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.source_service)",
+	"CREATE INDEX cloud_security_finding_category IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.category)",
+	"CREATE INDEX cloud_security_finding_record_state IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.record_state)",
+	"CREATE INDEX cloud_security_finding_dedup_key IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.dedup_key)",
 	// CidrBlock and PrefixList lookup indexes back the security-group
 	// network-reachability edge join (issue #1135 PR2b) and the internet-exposure
 	// read. The edge projection resolves a rule's CIDR/prefix endpoint to a

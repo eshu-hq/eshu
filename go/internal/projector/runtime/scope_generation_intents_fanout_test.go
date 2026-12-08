@@ -402,6 +402,16 @@ func fanOutParityFixture(scopeValue scope.IngestionScope, generation scope.Scope
 				"account_id": "cf-acct-1", "zone_id": "zone-1", "zone_name": "example.com", "status": "active",
 			},
 		},
+		{
+			FactID: "cloud-security-finding-1", ScopeID: scopeID, GenerationID: generationID,
+			FactKind: cloud.SecurityFindingFactKind, SchemaVersion: cloud.SecurityFindingSchemaVersionV1,
+			CollectorKind: "aws", SourceRef: facts.Ref{SourceSystem: "guardduty"},
+			Payload: map[string]any{
+				"provider": "aws", "source_service": "guardduty", "account_id": "123456789012",
+				"region": "us-east-1", "finding_id": "gd-1", "dedup_key": "dedup-1",
+				"finding_type": "Recon:EC2/Portscan", "severity_label": "HIGH", "record_state": "ACTIVE",
+			},
+		},
 	}
 }
 

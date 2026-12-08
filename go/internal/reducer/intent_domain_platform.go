@@ -231,4 +231,8 @@ const (
 	// and warnings into canonical :CloudResource nodes, FRONTED_BY/ROUTES_TO
 	// origin edges, and origin-bypass posture attributes (#12303).
 	DomainCloudflareResourceMaterialization = reducercontract.DomainCloudflareResourceMaterialization
+	// DomainCloudSecurityFindingMaterialization projects normalized
+	// cloud_security_finding facts into canonical :CloudSecurityFinding nodes
+	// and AFFECTS edges (#12405).
+	DomainCloudSecurityFindingMaterialization = reducercontract.DomainCloudSecurityFindingMaterialization
 )

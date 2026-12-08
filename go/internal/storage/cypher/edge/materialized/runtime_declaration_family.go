@@ -7,6 +7,7 @@ import (
 	awslogs "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/logs"
 	awslateral "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/lateral"
 	awstoxic "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/toxic"
+	cloudsecurityfinding "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/security/finding"
 	tfstateedge "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/tfstate"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 )
@@ -129,5 +130,17 @@ func init() {
 			awstoxic.RetractScopeToxicCombinationFindingsCypher,
 		},
 		IdentityCypher: awstoxic.ToxicCombinationFindingUpsertCypher,
+	}
+
+	singleTypeMaterializedEdgeFamilies["cloud_security_finding"] = materializedEdgeFamily{
+		EdgeTypes: map[string]string{
+			"AFFECTS": "Normalized CloudSecurityFinding to correlated CloudResource edge (GraphWriter in storage/cypher/cloud/security/finding)",
+		},
+		RetractKind:   retractKindEvidenceNodeDetach,
+		RetractCypher: cloudsecurityfinding.RetractFindingsCypher,
+		RetractVariants: []string{
+			cloudsecurityfinding.RetractScopeFindingsCypher,
+		},
+		IdentityCypher: cloudsecurityfinding.NodeUpsertCypher,
 	}
 }

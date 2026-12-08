@@ -16,10 +16,12 @@ import (
 const securityMeterName = "eshu/go/internal/query/security"
 
 var (
-	telemetryMu          sync.Mutex
-	telemetryInitialized bool
-	queryDurationHist    metric.Float64Histogram
-	queryErrorsCounter   metric.Int64Counter
+	telemetryMu           sync.Mutex
+	telemetryInitialized  bool
+	queryDurationHist     metric.Float64Histogram
+	queryErrorsCounter    metric.Int64Counter
+	findingsDurationHist  metric.Float64Histogram
+	findingsErrorsCounter metric.Int64Counter
 )
 
 var queryDurationBuckets = []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
@@ -50,6 +52,23 @@ func ensureTelemetryInstruments() {
 	if err != nil {
 		queryErrorsCounter = nil
 	}
+	findingsDurationHist, err = meter.Float64Histogram(
+		"eshu_dp_query_security_findings_duration_seconds",
+		metric.WithDescription("Cloud security findings query duration by closed outcome"),
+		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(queryDurationBuckets...),
+	)
+	if err != nil {
+		findingsDurationHist = nil
+	}
+	findingsErrorsCounter, err = meter.Int64Counter(
+		"eshu_dp_query_security_findings_errors_total",
+		metric.WithDescription("Cloud security findings query errors by closed reason"),
+		metric.WithUnit("{error}"),
+	)
+	if err != nil {
+		findingsErrorsCounter = nil
+	}
 }
 
 func recordQueryDuration(ctx context.Context, start time.Time, outcome string) {
@@ -70,4 +89,24 @@ func recordQueryError(ctx context.Context, reason string) {
 		return
 	}
 	queryErrorsCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", reason)))
+}
+
+func recordFindingsDuration(ctx context.Context, start time.Time, outcome string) {
+	ensureTelemetryInstruments()
+	if findingsDurationHist == nil {
+		return
+	}
+	findingsDurationHist.Record(
+		ctx,
+		time.Since(start).Seconds(),
+		metric.WithAttributes(attribute.String("outcome", outcome)),
+	)
+}
+
+func recordFindingsError(ctx context.Context, reason string) {
+	ensureTelemetryInstruments()
+	if findingsErrorsCounter == nil {
+		return
+	}
+	findingsErrorsCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", reason)))
 }

@@ -112,13 +112,14 @@ const (
 	// #12224 (DNSRecord uid constraint and dns_record_scope_id index), #12315
 	// (cloud_resource_name), #12305 (IAMWildcardScope uid constraint and
 	// iam_wildcard_scope_scope_id index), #12222 (cloud_resource_owning_repo_id
-	// plus DNSRecord lookup indexes), and #12306 (ToxicCombinationFinding uid
+	// plus DNSRecord lookup indexes), #12306 (ToxicCombinationFinding uid
 	// constraint + scope/account/severity/host_uid indexes + SSMHost instance_id
+	// indexes), and #12405 (CloudSecurityFinding uid constraint + lookup/retract
 	// indexes) additive schema updates on both dialects: none changes existing
 	// MERGE/MATCH identity, so each immediate pre-bump tip remains a compatible
 	// predecessor (see schema_predecessors.go).
-	graphSchemaNeo4jFingerprint    = "fc2ca837eb336b5d821fd6f99f20816ad6143282faf9d3e6ac62398ed7084b65"
-	graphSchemaNornicDBFingerprint = "0fba85594e3ac468a1a92e26137471b5bc17a5d6a96fb03c9917fa6c79a4e42b"
+	graphSchemaNeo4jFingerprint    = "2e10cf50ad81d966335ad6ceb5f3934059554d7a8766a6d45b32754873733d71"
+	graphSchemaNornicDBFingerprint = "ae27229a2d57e1bb96738033138ee475b1df77d5b9c66f046fb7ee0bf3b199d3"
 
 	// graphSchemaNeo4jPreAdvisoryGroupFingerprint and its NornicDB peer are
 	// the schema fingerprints immediately before the #10411 advisory_group_id

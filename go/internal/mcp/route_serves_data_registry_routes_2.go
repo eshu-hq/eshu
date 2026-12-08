@@ -373,4 +373,46 @@ var routeServesDataRegistryPart2 = map[string]routeServesDataSource{
 			},
 		}},
 	},
+
+	"GET /api/v0/security/findings": {
+		RegistrationFile: "go/internal/query/security/handler.go",
+		HandlerStruct:    "Handler",
+		StructFile:       "go/internal/query/security/handler.go",
+		Method:           "listCloudSecurityFindings",
+		MethodFile:       "go/internal/query/security/findings.go",
+		ScanFiles: []string{
+			"go/internal/query/security/findings.go",
+			"go/internal/query/security/findings_cypher.go",
+		},
+		Served: []routeServedDomain{{
+			Domain: "cloud_security_finding_materialization",
+			Evidence: []routeReadEvidence{
+				{File: "go/internal/query/security/findings_cypher.go", Marker: ":CloudSecurityFinding"},
+				{File: "go/internal/storage/cypher/cloud/security/finding/graph_writer.go", Marker: "AFFECTS"},
+			},
+		}},
+		Disclosed: []routeDisclosure{
+			{
+				Domain: "ec2_instance_node_materialization",
+				Reason: "anchor only: the findings Cypher hydrates AFFECTS target identifiers on CloudResource nodes; CloudResource posture rows are served by GET /api/v0/cloud/resources",
+				Evidence: []routeReadEvidence{
+					{File: "go/internal/query/security/findings_cypher.go", Marker: ":CloudResource"},
+				},
+			},
+			{
+				Domain: "rds_posture_materialization",
+				Reason: "anchor only: the findings Cypher hydrates AFFECTS target identifiers on CloudResource nodes; CloudResource posture rows are served by GET /api/v0/cloud/resources",
+				Evidence: []routeReadEvidence{
+					{File: "go/internal/query/security/findings_cypher.go", Marker: ":CloudResource"},
+				},
+			},
+			{
+				Domain: "s3_internet_exposure_materialization",
+				Reason: "anchor only: the findings Cypher hydrates AFFECTS target identifiers on CloudResource nodes; CloudResource posture rows are served by GET /api/v0/cloud/resources",
+				Evidence: []routeReadEvidence{
+					{File: "go/internal/query/security/findings_cypher.go", Marker: ":CloudResource"},
+				},
+			},
+		},
+	},
 }

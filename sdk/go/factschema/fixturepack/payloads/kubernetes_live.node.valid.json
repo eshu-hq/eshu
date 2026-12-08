@@ -1,0 +1,28 @@
+{
+  "object_id": "kube-obj:demo-cluster:core-v1-nodes::ip-10-0-1-23:aa03",
+  "cluster_id": "demo-cluster",
+  "name": "node-worker-01.example.invalid",
+  "uid": "node-uid-1",
+  "group_version_resource": "core/v1/nodes",
+  "provider_id": "aws:///us-east-1a/i-0123456789abcdef0",
+  "instance_type": "m6i.large",
+  "zone": "us-east-1a",
+  "region": "us-east-1",
+  "nodegroup": "general",
+  "kubelet_version": "v1.31.2-eks-1234567",
+  "ready": true,
+  "unschedulable": false,
+  "conditions": [
+    {
+      "type": "Ready",
+      "status": "True",
+      "reason": "KubeletReady"
+    }
+  ],
+  "labels": {
+    "topology.kubernetes.io/zone": "us-east-1a"
+  },
+  "correlation_anchors": [
+    "i-0123456789abcdef0"
+  ]
+}

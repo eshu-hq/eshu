@@ -14,6 +14,7 @@ import (
 	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	cloudflarecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloudflare"
+	cloudsecurityfinding "github.com/eshu-hq/eshu/go/internal/reducer/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
@@ -80,6 +81,8 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 		CloudResourceNodeWriter:            writers.cloudResourceNode,
 		CloudflareOriginLookup:             pgcloudflare.NewOriginCandidateStore(nil),
 		CloudflareGraphWriter:              writers.cloudflare,
+		CloudSecurityFindingResourceLookup: cloudsecurityfinding.GraphResourceLookup{Graph: stubCypherReader{}},
+		CloudSecurityFindingGraphWriter:    writers.cloudSecurityFinding,
 	})
 	if err != nil {
 		t.Fatalf("NewDefaultRegistry: %v", err)
@@ -123,6 +126,16 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 	}
 	if _, ok := cfDef.Handler.(cloudflarecloud.Handler); !ok {
 		t.Fatalf("handler type = %T, want cloudflarecloud.Handler", cfDef.Handler)
+	}
+	if writers.cloudSecurityFinding == nil {
+		t.Fatal("writers.cloudSecurityFinding = nil, want non-nil cypher GraphWriter")
+	}
+	sfDef, ok := reg.Definition(reducer.DomainCloudSecurityFindingMaterialization)
+	if !ok {
+		t.Fatalf("missing domain %s from NewDefaultRegistry", reducer.DomainCloudSecurityFindingMaterialization)
+	}
+	if sfHandler, ok := sfDef.Handler.(cloudsecurityfinding.Handler); !ok || sfHandler.GraphWriter == nil || sfHandler.ResourceLookup == nil {
+		t.Fatalf("handler = %#v, want wired cloudsecurityfinding.Handler", sfDef.Handler)
 	}
 
 	probeDB := &retractWiringDB{refuseBegin: true}

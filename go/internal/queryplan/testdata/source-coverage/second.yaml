@@ -432,6 +432,9 @@ source_coverage:
   - file: security/handler.go
     calls:
       - {symbol: "(*Handler).listToxicCombinations", count: 1, non_hot: {class: keyed_support, source_sha256: e862d3c4470ad0f9f02f8ada247e72928163d1ad561824eee165225f53476cfa, key_bound: single_key, max_results: 101}}
+  - file: security/findings.go
+    calls:
+      - {symbol: "(*Handler).listCloudSecurityFindings", count: 4, non_hot: {class: keyed_support, source_sha256: 8f3155b3a991e116b7c15fe912ab3d9790059dc46fb8fea01b2c0473745b7512, key_bound: single_key, max_results: 201}}
   - file: impact/host/reads.go
     calls:
       - {symbol: "resolveHostCandidate", count: 2, non_hot: {class: keyed_support, source_sha256: f395bc0d866fadd211fd047a4cf9903737640b6d94753a58b32fd3e6dc11d133, key_bound: single_key, max_results: 250}}
@@ -445,6 +448,11 @@ source_coverage:
   - file: impact/host/reads_posture.go
     calls:
       - {symbol: "readHostPostureSection", count: 5, non_hot: {class: keyed_support, source_sha256: 2d871235d3d6c21505a4093e6fecd9b73e737036cc4e57cf5780dadb34380a74, key_bound: bounded_key_batch, max_keys: 100, max_results: 250}}
+  - file: impact/host/findings_section.go
+    calls:
+      - {symbol: "readHostActiveSecurityFindingsSection", count: 2, non_hot: {class: keyed_support, source_sha256: ee00587f5de853a98dff040bd13698fff34871992189e7573696717b6499327d, key_bound: bounded_key_batch, max_keys: 50, max_results: 250}}
+      - {symbol: "probeUngrantedHostSecurityFindings", count: 2, non_hot: {class: keyed_support, source_sha256: 3728a53d7cf31bcf4661ec369354a8027ee0fda9212144c2ec0778ff12d74084, key_bound: bounded_key_batch, max_keys: 50, max_results: 1}}
+      - {symbol: "probeSecurityFindingCollectorPresence", count: 2, non_hot: {class: keyed_support, source_sha256: 2e5998f74b119c335426cbd7be5bda8968c6364ce5a551c8d13b6dab6ad666fa, key_bound: single_key, max_results: 1}}
   # NOTE (eshu-hq/eshu#11697): the delta-union graph call moved with the
   # checker extraction into go/apilib (DeltaUnionCompletenessChecker),
   # outside ../query discovery scope; no core callsite remains here.

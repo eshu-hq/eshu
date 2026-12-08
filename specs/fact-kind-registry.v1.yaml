@@ -61,6 +61,17 @@ families:
         provider_key_independent: false
         payload_schema_overrides: {ci.artifact: sdk/go/factschema/schema/ci.artifact.v1.schema.json, ci.deployment_event: sdk/go/factschema/schema/ci.deployment_event.v1.schema.json, ci.environment_observation: sdk/go/factschema/schema/ci.environment_observation.v1.schema.json, ci.run: sdk/go/factschema/schema/ci.run.v1.schema.json, ci.step: sdk/go/factschema/schema/ci.step.v1.schema.json, ci.trigger_edge: sdk/go/factschema/schema/ci.trigger_edge.v1.schema.json, ci.workflow_image_evidence: sdk/go/factschema/schema/ci.workflow_image_evidence.v1.schema.json}
         kinds: [ci.artifact, ci.deployment_event, ci.environment_observation, ci.job, ci.pipeline_definition, ci.run, ci.step, ci.trigger_edge, ci.warning, ci.workflow_image_evidence]
+    cloud_security_finding:
+        lifecycle_owner: go/internal/facts
+        schema_version: 1.0.0
+        reducer_domain: cloud_security_finding_materialization
+        projection_hook: cloud_security_finding_materialization
+        admission_hook: facts.ValidateSchemaVersion
+        read_surface: "GET /api/v0/security/findings"
+        truth_profile: provider_gated
+        provider_key_independent: false
+        payload_schema_overrides: {cloud_security_finding: sdk/go/factschema/schema/cloud_security_finding.v1.schema.json}
+        kinds: [cloud_security_finding]
     cloudflare:
         lifecycle_owner: go/internal/facts
         schema_version: 1.0.0

@@ -194,6 +194,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `GET /api/v0/secrets-iam/posture-summary` | SecretsIAM | paths/infrastructure/secrets_iam.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/secrets-iam/privilege-posture-observations` | SecretsIAM | paths/infrastructure/secrets_iam.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/secrets-iam/secret-access-paths` | SecretsIAM | paths/infrastructure/secrets_iam.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/security/findings` | Security | paths/security/findings.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/security/toxic-combinations` | Security | paths/security/toxic_combinations.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/semantic/code-hints` | SemanticEvidence | paths/search/semantic_evidence.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/semantic/documentation-observations` | SemanticEvidence | paths/search/semantic_evidence.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |

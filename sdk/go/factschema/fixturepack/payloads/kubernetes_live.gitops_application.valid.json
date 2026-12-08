@@ -1,0 +1,25 @@
+{
+  "object_id": "kube-obj:demo-cluster:argoproj.io-v1alpha1-applications:argocd:checkout:bb06",
+  "cluster_id": "demo-cluster",
+  "namespace": "argocd",
+  "name": "checkout",
+  "uid": "app-uid-1",
+  "group_version_resource": "argoproj.io/v1alpha1/applications",
+  "controller_kind": "argocd",
+  "repo_url": "https://github.com/example/deploy.git",
+  "path": "apps/checkout",
+  "target_revision": "main",
+  "synced_revision": "0123456789abcdef0123456789abcdef01234567",
+  "sync_status": "Synced",
+  "health_status": "Healthy",
+  "destination_server": "https://kubernetes.default.svc",
+  "destination_namespace": "payments",
+  "tracking_id": "checkout:apps/Deployment:payments/checkout",
+  "project": "default",
+  "labels": {
+    "team": "payments"
+  },
+  "correlation_anchors": [
+    "checkout:apps/Deployment:payments/checkout"
+  ]
+}

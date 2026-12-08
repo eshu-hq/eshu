@@ -1,0 +1,22 @@
+{
+  "object_id": "kube-obj:demo-cluster:core-v1-persistentvolumeclaims:payments:checkout-cache:aa04",
+  "cluster_id": "demo-cluster",
+  "namespace": "payments",
+  "name": "checkout-cache",
+  "uid": "pvc-uid-1",
+  "group_version_resource": "core/v1/persistentvolumeclaims",
+  "storage_class": "gp3",
+  "volume_name": "pvc-0a1b2c",
+  "phase": "Bound",
+  "access_modes": [
+    "ReadWriteOnce"
+  ],
+  "requested_storage": "10Gi",
+  "capacity_storage": "10Gi",
+  "labels": {
+    "app": "checkout"
+  },
+  "correlation_anchors": [
+    "pvc-0a1b2c"
+  ]
+}

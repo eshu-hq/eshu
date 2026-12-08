@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/rdsposture"
 	"github.com/eshu-hq/eshu/go/internal/reducer/s3grant"
 	"github.com/eshu-hq/eshu/go/internal/reducer/s3logsto"
+	cloudsecurityfinding "github.com/eshu-hq/eshu/go/internal/reducer/security/finding"
 	terraformcataloghandler "github.com/eshu-hq/eshu/go/internal/reducer/terraform/catalog"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
 )
@@ -50,6 +51,7 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 	definitions = appendTerraformStateCloudDomain(definitions, handlers)
 	definitions = appendCloudDNSMaterializationDomain(definitions, handlers)
 	definitions = appendCloudflareResourceMaterializationDomain(definitions, handlers)
+	definitions = appendCloudSecurityFindingMaterializationDomain(definitions, handlers)
 	if handlers.FactLoader != nil && handlers.WorkloadCloudRelationshipEdgeWriter != nil {
 		workloadCloud := workloadCloudRelationshipMaterializationDomainDefinition()
 		workloadCloud.Handler = WorkloadCloudRelationshipMaterializationHandler{
@@ -240,6 +242,22 @@ func appendCloudflareResourceMaterializationDomain(definitions []DomainDefinitio
 		Instruments:          handlers.Instruments,
 	}
 	return append(definitions, cfDef)
+}
+
+func appendCloudSecurityFindingMaterializationDomain(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
+	if handlers.FactLoader == nil || handlers.CloudSecurityFindingGraphWriter == nil {
+		return definitions
+	}
+	def := cloudsecurityfinding.MaterializationDomainDefinition()
+	def.Handler = cloudsecurityfinding.Handler{
+		FactLoader:           handlers.FactLoader,
+		ResourceLookup:       handlers.CloudSecurityFindingResourceLookup,
+		GraphWriter:          handlers.CloudSecurityFindingGraphWriter,
+		PriorGenerationCheck: handlers.PriorGenerationCheck,
+		Tracer:               handlers.Tracer,
+		Instruments:          handlers.Instruments,
+	}
+	return append(definitions, def)
 }
 
 func appendTerraformCatalogDomain(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {

@@ -115,6 +115,7 @@ var canonicalWorkerLanes = []WorkerLane{
 			reducercontract.DomainAzureResourceMaterialization,
 			reducercontract.DomainCloudAssetResolution,
 			reducercontract.DomainCloudInventoryAdmission,
+			reducercontract.DomainCloudSecurityFindingMaterialization,
 			reducercontract.DomainCloudflareResourceMaterialization,
 			reducercontract.DomainConfigStateDrift,
 			reducercontract.DomainCrossplaneSatisfiedByMaterialization,

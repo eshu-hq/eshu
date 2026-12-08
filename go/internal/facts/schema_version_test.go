@@ -219,3 +219,22 @@ func TestValidateSchemaVersion(t *testing.T) {
 		t.Fatalf("ValidateSchemaVersion(unknown kind) error = %v, want nil", err)
 	}
 }
+
+func TestSchemaVersionIncludesCloudSecurityFinding(t *testing.T) {
+	t.Parallel()
+
+	kinds := cloud.SecurityFindingFactKinds()
+	if len(kinds) != 1 || kinds[0] != cloud.SecurityFindingFactKind {
+		t.Fatalf("SecurityFindingFactKinds() = %v, want [%s]", kinds, cloud.SecurityFindingFactKind)
+	}
+	ver, ok := SchemaVersion(cloud.SecurityFindingFactKind)
+	if !ok || ver != "1.0.0" {
+		t.Fatalf("SchemaVersion(%q) = (%q, %v), want (\"1.0.0\", true)", cloud.SecurityFindingFactKind, ver, ok)
+	}
+	if err := ValidateSchemaVersion(cloud.SecurityFindingFactKind, "1.0.0"); err != nil {
+		t.Fatalf("ValidateSchemaVersion(cloud_security_finding, 1.0.0) error = %v", err)
+	}
+	if err := ValidateSchemaVersion(cloud.SecurityFindingFactKind, "2.0.0"); err == nil {
+		t.Fatal("ValidateSchemaVersion(cloud_security_finding, 2.0.0) error = nil, want unsupported")
+	}
+}

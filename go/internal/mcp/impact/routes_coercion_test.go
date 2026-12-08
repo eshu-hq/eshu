@@ -5,6 +5,7 @@ package impacttools
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
@@ -137,4 +138,22 @@ func TestRouteDoesNotAliasCallerImpactArguments(t *testing.T) {
 	if got := args["source"]; got != "mutated" {
 		t.Fatalf("explain_dependency_path body no longer aliases the caller's map: args[source] = %#v; this pass-through is the pre-extraction contract and changing it changes the wire body", got)
 	}
+}
+
+func TestHostToolsDescribesSevenDomainActiveSecurityFindings(t *testing.T) {
+	t.Parallel()
+
+	for _, tool := range HostTools() {
+		if tool.Name != "investigate_host_blast_radius" {
+			continue
+		}
+		if !strings.Contains(tool.Description, "seven-domain") {
+			t.Fatalf("investigate_host_blast_radius description missing seven-domain: %q", tool.Description)
+		}
+		if !strings.Contains(tool.Description, "active_security_findings") {
+			t.Fatalf("investigate_host_blast_radius description missing active_security_findings: %q", tool.Description)
+		}
+		return
+	}
+	t.Fatal("HostTools() missing investigate_host_blast_radius")
 }

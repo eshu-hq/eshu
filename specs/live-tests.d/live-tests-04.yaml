@@ -49,6 +49,11 @@ tests:
     reason: "#7533 exact nine-test NornicDB conformance enrollment on pinned v1.3.3; combined local race run at a7623da9 had package 1.342s and process 2.367s; hosted proof pending"
     runner: backend-conformance-nornicdb
     backends: nornicdb
+  - file: go/internal/storage/cypher/cloud/security/finding/writer_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12405 seeded Neo4j proof of CloudSecurityFinding GraphWriter batched upsert, non-fabrication of absent CloudResource targets, cross-source coalescing, Mode A shared AFFECTS edge survival on primary downgrade, Mode B retracted-source edge cleanup while preserving surviving contributor edges, and Bolt readback parity; Neo4j-only matching canonical graph backend support"
+    backends: neo4j
   - file: go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_live_test.go
     tag: live_nornicdb_answer_truth
     class: ci

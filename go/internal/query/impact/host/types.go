@@ -29,9 +29,10 @@ const (
 	statusObserved    = "observed"
 	statusNotObserved = "NOT_OBSERVED"
 
-	withheldLateralAndCodePeers = ownership.WithheldPathsThroughUngrantedNodes
-	withheldUnownedHostSignals  = "ungranted_lateral_and_code_ownership"
-	withheldToxicCombinations   = "toxic_combinations"
+	withheldLateralAndCodePeers    = ownership.WithheldPathsThroughUngrantedNodes
+	withheldUnownedHostSignals     = "ungranted_lateral_and_code_ownership"
+	withheldToxicCombinations      = "toxic_combinations"
+	withheldActiveSecurityFindings = "active_security_findings"
 
 	maxSelectorLen        = 512
 	candidateLimit        = 25
@@ -327,6 +328,35 @@ type LogSink struct {
 	ResolutionMode    string   `json:"resolution_mode,omitempty"`
 }
 
+// ActiveSecurityFindingsSection summarizes normalized active :CloudSecurityFinding
+// nodes affecting the host or its attached IAM roles/instance profile via :AFFECTS.
+type ActiveSecurityFindingsSection struct {
+	Status   string                `json:"status"`
+	Findings []HostSecurityFinding `json:"findings"`
+}
+
+// HostSecurityFinding describes one active :CloudSecurityFinding linked to the
+// host or an attached IAM identity resource.
+type HostSecurityFinding struct {
+	UID                 string   `json:"uid"`
+	SourceService       string   `json:"source_service"`
+	SourceServices      []string `json:"source_services,omitempty"`
+	FindingID           string   `json:"finding_id"`
+	FindingType         string   `json:"finding_type"`
+	SeverityLabel       string   `json:"severity_label"`
+	SeverityRank        int      `json:"severity_rank"`
+	RecordState         string   `json:"record_state"`
+	Category            string   `json:"category,omitempty"`
+	Title               string   `json:"title,omitempty"`
+	SeverityScore       *float64 `json:"severity_score,omitempty"`
+	LastSeenAt          string   `json:"last_seen_at,omitempty"`
+	ConsoleURL          string   `json:"console_url,omitempty"`
+	MatchedResourceUID  string   `json:"matched_resource_uid,omitempty"`
+	MatchedResourceARN  string   `json:"matched_resource_arn,omitempty"`
+	MatchedResourceID   string   `json:"matched_resource_id,omitempty"`
+	MatchedResourceType string   `json:"matched_resource_type,omitempty"`
+}
+
 // Response is the data payload returned by POST /api/v0/impact/host-blast-radius.
 type Response struct {
 	Found                  bool                          `json:"found"`
@@ -340,4 +370,5 @@ type Response struct {
 	VPCLateralReachability VPCLateralReachabilitySection `json:"vpc_lateral_reachability"`
 	CodeAndIaCOwnership    CodeAndIaCOwnershipSection    `json:"code_and_iac_ownership"`
 	ForensicLogLocations   ForensicLogLocationsSection   `json:"forensic_log_locations"`
+	ActiveSecurityFindings ActiveSecurityFindingsSection `json:"active_security_findings"`
 }

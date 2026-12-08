@@ -250,12 +250,14 @@ EOF
 # the Cloudflare FRONTED_BY/ROUTES_TO + PROFILE retract proof; Neo4j-only matching canonical graph backend support)
 # (#12306: +1 neo4j ledger row for storage/cypher/cloud/aws/security/toxic/writer_live_test.go,
 # the ToxicCombinationWriter ReadHostRiskSignals/write/retract proof; Neo4j-only matching canonical graph backend support)
+# (#12405: +1 neo4j ledger row for storage/cypher/cloud/security/finding/writer_live_test.go,
+# the CloudSecurityFinding coalesce and Mode A/B AFFECTS edge retract proof; Neo4j-only matching canonical graph backend support)
 mapfile -t plan < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend both)
-[[ "${#plan[@]}" == "103" ]] || fail "planned runs ${#plan[@]}, want 103 (34 nornicdb + 69 neo4j)"
+[[ "${#plan[@]}" == "104" ]] || fail "planned runs ${#plan[@]}, want 104 (34 nornicdb + 70 neo4j)"
 mapfile -t plan_nornicdb < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend nornicdb)
 [[ "${#plan_nornicdb[@]}" == "34" ]] || fail "nornicdb planned runs ${#plan_nornicdb[@]}, want 34"
 mapfile -t plan_neo4j < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend neo4j)
-[[ "${#plan_neo4j[@]}" == "69" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 69"
+[[ "${#plan_neo4j[@]}" == "70" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 70"
 printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_context_workload_count_neo4j_live_test' ||
 	fail "materialized workload-count regression missing from neo4j plan"
 assert_workload_count_neo4j_only() {

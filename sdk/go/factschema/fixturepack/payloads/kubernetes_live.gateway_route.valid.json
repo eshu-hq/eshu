@@ -1,0 +1,44 @@
+{
+  "object_id": "kube-obj:demo-cluster:gateway.networking.k8s.io-v1-httproutes:payments:checkout:bb05",
+  "cluster_id": "demo-cluster",
+  "namespace": "payments",
+  "name": "checkout",
+  "uid": "route-uid-1",
+  "group_version_resource": "gateway.networking.k8s.io/v1/httproutes",
+  "route_kind": "HTTPRoute",
+  "gateway_class_name": "amazon-vpc-lattice",
+  "hostnames": [
+    "checkout.example.com"
+  ],
+  "load_balancer_ingresses": [
+    "checkout.lattice.example"
+  ],
+  "parent_refs": [
+    {
+      "group": "gateway.networking.k8s.io",
+      "kind": "Gateway",
+      "namespace": "infra",
+      "name": "public",
+      "section_name": "https"
+    }
+  ],
+  "backend_refs": [
+    {
+      "group": "",
+      "kind": "Service",
+      "namespace": "payments",
+      "name": "checkout",
+      "port": 80,
+      "weight": 100
+    }
+  ],
+  "paths": [
+    "/checkout"
+  ],
+  "labels": {
+    "app": "checkout"
+  },
+  "correlation_anchors": [
+    "checkout.example.com"
+  ]
+}

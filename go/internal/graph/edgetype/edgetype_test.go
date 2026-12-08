@@ -12,6 +12,7 @@ import "testing"
 func TestEdgeTypeStringParity(t *testing.T) {
 	want := map[EdgeType]string{
 		AffectedBy:                         "AFFECTED_BY",
+		Affects:                            "AFFECTS",
 		AWSLambdaFunctionUsesImage:         "AWS_lambda_function_uses_image",
 		Aliases:                            "ALIASES",
 		AllowsEgress:                       "ALLOWS_EGRESS",

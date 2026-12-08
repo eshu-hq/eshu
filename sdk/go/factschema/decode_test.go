@@ -36,6 +36,7 @@ import (
 	scannerworkerv1 "github.com/eshu-hq/eshu/sdk/go/factschema/scannerworker/v1"
 	secretsiamv1 "github.com/eshu-hq/eshu/sdk/go/factschema/secretsiam/v1"
 	securityalertv1 "github.com/eshu-hq/eshu/sdk/go/factschema/securityalert/v1"
+	securityfindingv1 "github.com/eshu-hq/eshu/sdk/go/factschema/securityfinding/v1"
 	semanticv1 "github.com/eshu-hq/eshu/sdk/go/factschema/semantic/v1"
 	servicecatalogv1 "github.com/eshu-hq/eshu/sdk/go/factschema/servicecatalog/v1"
 	submodulev1 "github.com/eshu-hq/eshu/sdk/go/factschema/submodule/v1"
@@ -346,6 +347,19 @@ var payloadContracts = []struct {
 	{FactKindKubernetesLiveRelationship, "kubernetes_live.relationship.v1.schema.json", reflect.TypeOf(kuberneteslivev1.Relationship{})},
 	{FactKindKubernetesLiveWarning, "kubernetes_live.warning.v1.schema.json", reflect.TypeOf(kuberneteslivev1.Warning{})},
 	{FactKindKubernetesLiveNamespace, "kubernetes_live.namespace.v1.schema.json", reflect.TypeOf(kuberneteslivev1.Namespace{})},
+	{FactKindKubernetesLiveService, "kubernetes_live.service.v1.schema.json", reflect.TypeOf(kuberneteslivev1.Service{})},
+	{FactKindKubernetesLiveIngress, "kubernetes_live.ingress.v1.schema.json", reflect.TypeOf(kuberneteslivev1.Ingress{})},
+	{FactKindKubernetesLiveNode, "kubernetes_live.node.v1.schema.json", reflect.TypeOf(kuberneteslivev1.Node{})},
+	{FactKindKubernetesLivePersistentVolumeClaim, "kubernetes_live.persistent_volume_claim.v1.schema.json", reflect.TypeOf(kuberneteslivev1.PersistentVolumeClaim{})},
+	{FactKindKubernetesLivePersistentVolume, "kubernetes_live.persistent_volume.v1.schema.json", reflect.TypeOf(kuberneteslivev1.PersistentVolume{})},
+	{FactKindKubernetesLiveConfigMapMetadata, "kubernetes_live.config_map_metadata.v1.schema.json", reflect.TypeOf(kuberneteslivev1.ConfigMapMetadata{})},
+	{FactKindKubernetesLiveSecretMetadata, "kubernetes_live.secret_metadata.v1.schema.json", reflect.TypeOf(kuberneteslivev1.SecretMetadata{})},
+	{FactKindKubernetesLiveNetworkPolicy, "kubernetes_live.network_policy.v1.schema.json", reflect.TypeOf(kuberneteslivev1.NetworkPolicy{})},
+	{FactKindKubernetesLiveHPA, "kubernetes_live.hpa.v1.schema.json", reflect.TypeOf(kuberneteslivev1.HPA{})},
+	{FactKindKubernetesLivePDB, "kubernetes_live.pdb.v1.schema.json", reflect.TypeOf(kuberneteslivev1.PDB{})},
+	{FactKindKubernetesLiveExternalSecret, "kubernetes_live.external_secret.v1.schema.json", reflect.TypeOf(kuberneteslivev1.ExternalSecret{})},
+	{FactKindKubernetesLiveGatewayRoute, "kubernetes_live.gateway_route.v1.schema.json", reflect.TypeOf(kuberneteslivev1.GatewayRoute{})},
+	{FactKindKubernetesLiveGitOpsApplication, "kubernetes_live.gitops_application.v1.schema.json", reflect.TypeOf(kuberneteslivev1.GitOpsApplication{})},
 	{FactKindOCIRegistryRepository, "oci_registry.repository.v1.schema.json", reflect.TypeOf(ociregistryv1.Repository{})},
 	{FactKindOCIImageManifest, "oci_registry.image_manifest.v1.schema.json", reflect.TypeOf(ociregistryv1.ImageManifest{})},
 	{FactKindOCIImageIndex, "oci_registry.image_index.v1.schema.json", reflect.TypeOf(ociregistryv1.ImageIndex{})},
@@ -433,6 +447,7 @@ var payloadContracts = []struct {
 	{FactKindWorkItemFieldMetadata, "work_item.field_metadata.v1.schema.json", reflect.TypeOf(workitemv1.WorkItemFieldMetadata{})},
 	{FactKindWorkItemMetadataWarning, "work_item.metadata_warning.v1.schema.json", reflect.TypeOf(workitemv1.WorkItemMetadataWarning{})},
 	{FactKindSecurityAlertRepositoryAlert, "security_alert.repository_alert.v1.schema.json", reflect.TypeOf(securityalertv1.RepositoryAlert{})},
+	{FactKindCloudSecurityFinding, "cloud_security_finding.v1.schema.json", reflect.TypeOf(securityfindingv1.CloudSecurityFinding{})},
 	{FactKindReducerSupplyChainImpactFinding, "reducer_supply_chain_impact_finding.v1.schema.json", reflect.TypeOf(reducerderivedv1.SupplyChainImpactFinding{})},
 	{FactKindReducerAWSCloudRuntimeDriftFinding, "reducer_aws_cloud_runtime_drift_finding.v1.schema.json", reflect.TypeOf(reducerderivedv1.AWSCloudRuntimeDriftFinding{})},
 	{FactKindReducerMultiCloudRuntimeDriftFinding, "reducer_multi_cloud_runtime_drift_finding.v1.schema.json", reflect.TypeOf(reducerderivedv1.MultiCloudRuntimeDriftFinding{})},

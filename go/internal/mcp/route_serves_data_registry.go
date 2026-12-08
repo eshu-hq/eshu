@@ -165,6 +165,12 @@ var domainDataSignatures = map[string]domainDataSignature{
 	// cannot discriminate (PR #5641 codex P1: the shared label falsely
 	// certified /iac/resources as serving this domain).
 	"config_state_drift": {Markers: []string{":TerraformStateResource", "MATCHES_STATE", "tf_attr_"}},
+
+	// cloud_security_finding_materialization projects :CloudSecurityFinding
+	// nodes and (:CloudSecurityFinding)-[:AFFECTS]->(:CloudResource) edges
+	// (storage/cypher/cloud/security/finding/graph_writer.go), served by
+	// GET /api/v0/security/findings (query/security/findings_cypher.go).
+	"cloud_security_finding_materialization": {Markers: []string{":CloudSecurityFinding", "AFFECTS"}},
 }
 
 // routeReadEvidence is one falsifiable citation: Marker must appear verbatim

@@ -3,16 +3,29 @@
 Serves graph-only security posture HTTP handlers mounted onto `APIRouter` and
 exposed through `coreserve.NewCoreServeMux`.
 
-## Route Contract
+## Route Contracts
 
-- **Route**: `GET /api/v0/security/toxic-combinations`
-- **Capability**: `security.toxic_combinations.list`
-  - `RequiredProfile`: `local-authoritative`
-  - Truth ceiling (`LocalAuthoritative` / `LocalFullStack` / `Production`): `derived`
-  - `LocalLightweight`: unsupported (`501 Not Implemented`)
+- **Toxic Combinations**: `GET /api/v0/security/toxic-combinations` (`security.toxic_combinations.list`)
+  - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
+- **Cloud Security Findings**: `GET /api/v0/security/findings` (`security.findings.list`)
+  - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
 - **Backend Dependency**: Graph-only (`querycontract.GraphQuery`); zero `sql.DB` or Postgres dependencies.
 
-## Query Parameters
+## Query Parameters (`GET /api/v0/security/findings`)
+
+| Parameter | Type | Validation / Bounds | Default |
+|---|---|---|---|
+| `account_id` | `string` | Optional account filter (`<= 128` chars) | unset |
+| `region` | `string` | Optional region filter (`<= 64` chars) | unset |
+| `source_service` | `string` | Optional lowercase feed filter (`<= 64` chars) | unset |
+| `category` | `string` | Optional lowercase category filter (`<= 64` chars) | unset |
+| `severity` | `string` | Optional `CRITICAL\|HIGH\|MEDIUM\|LOW\|INFORMATIONAL` | unset |
+| `status` | `string` | Optional `ACTIVE\|ARCHIVED\|ALL` | `ACTIVE` |
+| `resource` | `string` | Optional affected resource ARN/ID/UID match (`<= 512` chars) | unset |
+| `limit` | `int` | Integer `1..200` | `50` |
+| `offset` | `int` | Integer `0..100000` | `0` |
+
+## Query Parameters (`GET /api/v0/security/toxic-combinations`)
 
 | Parameter | Type | Validation / Bounds | Default |
 |---|---|---|---|
@@ -56,11 +69,19 @@ and over-fetch `limit + 1` rows to populate `truncated`.
   surfaced in `omitted_collectors` -> `truth.omissions` rather than treated as
   safe.
 - **Real-time triage** (`POST /api/v0/impact/host-blast-radius`): queries live
-  committed Neo4j edges directly across all six triage sections in real time.
+  committed Neo4j edges directly across all seven triage sections in real time.
+
+- **Normalized cloud security findings** (`GET /api/v0/security/findings`):
+  reads coalesced `:CloudSecurityFinding` nodes via strictly indexed entry
+  anchors (`account_id`, `severity_label`, `category`, or `record_state`,
+  matching coalesced `scope_ids` for scoped grants and `source_services` on
+  feed filters) and hydrates linked `:AFFECTS` `:CloudResource` targets in a
+  separate single-clause `UNWIND` query.
 
 ## Truth Omissions & Response Size Budget
 
 When returned findings carry `omitted_collectors` (such as `ssm`, `code_or_iac`,
 or `wafv2_or_cloudflare`), `truth.omissions` includes sorted `TruthOmission`
-entries describing each missing optional signal. Serialized envelopes stay
-strictly below `256 KiB`.
+entries describing each missing optional signal. On `GET /api/v0/security/findings`,
+absent or truncated findings emit explicit `TruthOmission` entries under
+section `findings`. Serialized envelopes stay strictly below `256 KiB`.

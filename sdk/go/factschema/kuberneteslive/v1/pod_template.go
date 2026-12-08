@@ -120,6 +120,40 @@ type PodTemplate struct {
 	// Deployment or ReplicaSet object (they carry a pod template spec, not pod
 	// status) and absent when the source phase was empty. Optional.
 	PodPhase *string `json:"pod_phase,omitempty"`
+
+	// NodeName is the OBSERVED node a Pod is scheduled on (.spec.nodeName).
+	// Absent for a Deployment or ReplicaSet object and for an unscheduled
+	// Pod. Additive minor field (eshu-sdk#108). Optional.
+	NodeName *string `json:"node_name,omitempty"`
+
+	// SecretRefs are the NAMES of Secrets the pod spec references (volumes,
+	// envFrom, env valueFrom, imagePullSecrets), in the object's namespace.
+	// Names only — the collector never reads a Secret's data. Additive minor
+	// field (eshu-sdk#108). Optional.
+	SecretRefs []string `json:"secret_refs,omitempty"`
+
+	// ConfigMapRefs are the NAMES of ConfigMaps the pod spec references
+	// (volumes, envFrom, env valueFrom). Names only. Additive minor field
+	// (eshu-sdk#108). Optional.
+	ConfigMapRefs []string `json:"configmap_refs,omitempty"`
+
+	// PVCRefs are the NAMES of PersistentVolumeClaims the pod spec mounts.
+	// Additive minor field (eshu-sdk#108). Optional.
+	PVCRefs []string `json:"pvc_refs,omitempty"`
+
+	// SecurityContext is the metadata-only pod security posture summary.
+	// Additive minor field (eshu-sdk#108). Optional.
+	SecurityContext *PodSecurityContextSummary `json:"security_context,omitempty"`
+
+	// RestartCount is the OBSERVED sum of container restart counts from a
+	// Pod's .status.containerStatuses. Absent for a Deployment or ReplicaSet
+	// object. Additive minor field (eshu-sdk#108). Optional.
+	RestartCount *int32 `json:"restart_count,omitempty"`
+
+	// Conditions are the OBSERVED pod status conditions (type, status,
+	// reason; never the message). Absent for a Deployment or ReplicaSet
+	// object. Additive minor field (eshu-sdk#108). Optional.
+	Conditions []ObjectConditionSummary `json:"conditions,omitempty"`
 }
 
 // PodTemplateContainer is the redacted, metadata-only view of one container or
@@ -157,4 +191,30 @@ type PodTemplateContainer struct {
 	// ReplicaSets carry pod spec only (no status) so this field is absent for
 	// them. Optional.
 	ResolvedImageDigest *string `json:"resolved_image_digest,omitempty"`
+
+	// CPURequest is resources.requests.cpu as the Kubernetes quantity string
+	// (for example "250m"). Additive minor field (eshu-sdk#108). Optional.
+	CPURequest *string `json:"cpu_request,omitempty"`
+
+	// CPULimit is resources.limits.cpu as the Kubernetes quantity string.
+	// Additive minor field (eshu-sdk#108). Optional.
+	CPULimit *string `json:"cpu_limit,omitempty"`
+
+	// MemoryRequest is resources.requests.memory as the Kubernetes quantity
+	// string (for example "256Mi"). Additive minor field (eshu-sdk#108).
+	// Optional.
+	MemoryRequest *string `json:"memory_request,omitempty"`
+
+	// MemoryLimit is resources.limits.memory as the Kubernetes quantity
+	// string. Additive minor field (eshu-sdk#108). Optional.
+	MemoryLimit *string `json:"memory_limit,omitempty"`
+
+	// SecurityContext is the metadata-only container security posture
+	// summary. Additive minor field (eshu-sdk#108). Optional.
+	SecurityContext *ContainerSecurityContextSummary `json:"security_context,omitempty"`
+
+	// RestartCount is the OBSERVED restart count from the matching
+	// .status.containerStatuses[] entry. Absent for a Deployment or
+	// ReplicaSet object. Additive minor field (eshu-sdk#108). Optional.
+	RestartCount *int32 `json:"restart_count,omitempty"`
 }

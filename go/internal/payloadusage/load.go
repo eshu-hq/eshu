@@ -289,6 +289,7 @@ func parseAllStructShapes(resolved Paths) (map[string]StructShape, error) {
 		{resolved.RuntimeDeclarationStructDir, "runtimedeclarationv1"},
 		{resolved.ScannerWorkerStructDir, "scannerworkerv1"},
 		{resolved.CloudflareStructDir, "cloudflarev1"},
+		{resolved.SecurityFindingStructDir, "securityfindingv1"},
 	}
 	shapes := make(map[string]StructShape)
 	for _, family := range families {

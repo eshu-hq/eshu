@@ -39,6 +39,11 @@ var dnsRecordRetractLabels = []string{"DNSRecord"}
 // evidence_source via DETACH DELETE.
 var toxicCombinationRetractLabels = []string{"ToxicCombinationFinding"}
 
+// cloudSecurityFindingRetractLabels are the normalized cloud security finding
+// materializer's dedicated-statement retract labels (#12405), retracted scoped
+// to scope_id, source_service, and evidence_source via DETACH DELETE.
+var cloudSecurityFindingRetractLabels = []string{"CloudSecurityFinding"}
+
 // RetractableNodeEntityLabels returns the sorted, de-duplicated set of graph node
 // labels the canonical retract phase can tombstone: the per-domain entity-label
 // sets the retract phase scans, plus the structural File and Directory labels the
@@ -57,6 +62,7 @@ func RetractableNodeEntityLabels() []string {
 	labels = append(labels, terraformStateRetractLabels...)
 	labels = append(labels, dnsRecordRetractLabels...)
 	labels = append(labels, toxicCombinationRetractLabels...)
+	labels = append(labels, cloudSecurityFindingRetractLabels...)
 	sort.Strings(labels)
 	return labels
 }

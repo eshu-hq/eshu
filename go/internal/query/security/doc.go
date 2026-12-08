@@ -3,9 +3,10 @@
 
 // Package security serves graph-backed security posture query endpoints.
 //
-// It currently provides GET /api/v0/security/toxic-combinations
-// (capability "security.toxic_combinations.list"), reading pre-materialized
-// :ToxicCombinationFinding nodes from Neo4j strictly via indexed anchors
-// (scope_id for scoped tokens, account_id when filtering by account, or the
-// closed severity enum otherwise) with zero Postgres or SQL store coupling.
+// It provides GET /api/v0/security/toxic-combinations
+// (capability "security.toxic_combinations.list") reading pre-materialized
+// :ToxicCombinationFinding nodes and GET /api/v0/security/findings
+// (capability "security.findings.list") reading normalized :CloudSecurityFinding
+// nodes and their :AFFECTS links to :CloudResource nodes via strictly indexed
+// anchors with zero Postgres or SQL store coupling.
 package security

@@ -510,6 +510,11 @@ const (
 	// cross-cloud origin correlation, origin-bypass posture evaluation, and
 	// :CloudResource / FRONTED_BY / ROUTES_TO graph projection.
 	SpanReducerCloudflareResourceMaterialization = "reducer.cloudflare_resource_materialization"
+	// SpanReducerCloudSecurityFindingMaterialization wraps cloud security
+	// finding materialization (#12405): typed cloud_security_finding decode,
+	// cross-source coalescing, verified :CloudResource AFFECTS correlation, and
+	// per-source-service lifecycle retraction.
+	SpanReducerCloudSecurityFindingMaterialization = "reducer.cloud_security_finding_materialization"
 	// SpanReducerGCPRelationshipMaterialization wraps the GCP relationship edge
 	// projection (issue #2348): fact load, in-memory join-index build keyed by
 	// full resource name, support_state-aware target resolution, and the batched
@@ -806,6 +811,7 @@ const (
 	SpanQueryDeploymentConfig                 = "query.deployment_config"
 	SpanQueryRepositoryDeployedInfrastructure = "query.repository_deployed_infrastructure"
 	SpanQueryToxicCombinations                = "query.toxic_combinations"
+	SpanQuerySecurityFindings                 = "query.security_findings"
 	SpanQueryHostBlastRadius                  = "query.host_blast_radius"
 	SpanTerraformStateClaimProcess            = "tfstate.collector.claim.process"
 	SpanTerraformStateDiscoveryResolve        = "tfstate.discovery.resolve"

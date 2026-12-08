@@ -8,8 +8,8 @@ const HostBlastRadius = `
     "/api/v0/impact/host-blast-radius": {
       "post": {
         "tags": ["impact"],
-        "summary": "Investigate bounded six-domain blast radius for an EC2 host",
-        "description": "Resolves a target CloudResource host by indexed selector priority (uid -> arn -> instance_id -> hostname) and returns a bounded triage dossier (< 256 KiB) spanning six domains via separate indexed Cypher queries: ingress_edge, host_posture_and_cves (IMDS, SSM, EOL via go/internal/eol, Advisories, ToxicCombinationFindings), iam_blast_radius, vpc_lateral_reachability, code_and_iac_ownership (authoritative workloads/Terraform state separated from heuristic_tag_candidates), and forensic_log_locations (LOGS_TO). Any NOT_OBSERVED section is disclosed in truth.omissions. Scoped tokens isolate host admission, filter lateral/ownership peers, and set scoped/withheld_sections. Unknown request body fields answer 400.",
+        "summary": "Investigate bounded blast radius dossier for an EC2 host",
+        "description": "Resolves a target CloudResource host by indexed selector priority (uid -> arn -> instance_id -> hostname) and returns a bounded triage dossier (< 256 KiB) spanning separate indexed Cypher queries: ingress_edge, host_posture_and_cves (IMDS, SSM, EOL via go/internal/eol, Advisories, ToxicCombinationFindings), iam_blast_radius, vpc_lateral_reachability, code_and_iac_ownership (authoritative workloads/Terraform state separated from heuristic_tag_candidates), forensic_log_locations (LOGS_TO), and active_security_findings (active CloudSecurityFinding nodes linked via AFFECTS to the host or its attached IAM profile/roles). Any NOT_OBSERVED section is disclosed in truth.omissions. Scoped tokens isolate host admission, filter lateral/ownership peers, and set scoped/withheld_sections. Unknown request body fields answer 400.",
         "operationId": "investigateHostBlastRadius",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -37,7 +37,7 @@ const HostBlastRadius = `
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["found", "query", "ingress_edge", "host_posture_and_cves", "iam_blast_radius", "vpc_lateral_reachability", "code_and_iac_ownership", "forensic_log_locations"],
+                  "required": ["found", "query", "ingress_edge", "host_posture_and_cves", "iam_blast_radius", "vpc_lateral_reachability", "code_and_iac_ownership", "forensic_log_locations", "active_security_findings"],
                   "properties": {
                     "found": {"type": "boolean", "description": "True when the target host resolved within the caller authorization grant."},
                     "query": {"type": "object", "additionalProperties": true, "description": "Validated query selectors and effective limit."},
@@ -49,7 +49,8 @@ const HostBlastRadius = `
                     "iam_blast_radius": {"type": "object", "additionalProperties": true, "required": ["status", "roles", "assumable_roles", "escalation_targets", "broad_wildcard_grants", "effective_permissions"], "description": "Section 3: instance profile, roles, assumptions, escalation targets, wildcard grants, and CAN_PERFORM edges."},
                     "vpc_lateral_reachability": {"type": "object", "additionalProperties": true, "required": ["status", "lateral_peers", "unrestricted_egress_rules"], "description": "Section 4: CAN_REACH_LATERALLY peers and internet egress security group rules."},
                     "code_and_iac_ownership": {"type": "object", "additionalProperties": true, "required": ["status", "authoritative", "heuristic_tag_candidates"], "description": "Section 5: authoritative workloads/Terraform state separated from heuristic_tag_candidates."},
-                    "forensic_log_locations": {"type": "object", "additionalProperties": true, "required": ["status", "sinks"], "description": "Section 6: resolved LOGS_TO forensic sinks for host, ENI/SG/VPC, and entry points."}
+                    "forensic_log_locations": {"type": "object", "additionalProperties": true, "required": ["status", "sinks"], "description": "Section 6: resolved LOGS_TO forensic sinks for host, ENI/SG/VPC, and entry points."},
+                    "active_security_findings": {"type": "object", "additionalProperties": true, "required": ["status", "findings"], "description": "Section 7: active CloudSecurityFinding nodes linked via AFFECTS to the host or its attached IAM roles/instance profile."}
                   }
                 }
               }

@@ -7,12 +7,14 @@ the parent `factschema` package's kind-keyed seam (for example
 `factschema.DecodeKubernetesLivePodTemplate`) and receives one of these
 structs, validated.
 
-- Go import path: `github.com/eshu-hq/eshu/sdk/go/factschema/kuberneteslive/v1`
-- Module: `github.com/eshu-hq/eshu/sdk/go/factschema` (no `go/internal` imports)
+- Go import path: `github.com/eshu-hq/eshu-sdk/factschema/kuberneteslive/v1`
+- Module: `github.com/eshu-hq/eshu-sdk/factschema` (no `go/internal` imports)
 
 ## Purpose
 
-Four Kubernetes live fact kinds decode through this package:
+Seventeen Kubernetes live fact kinds decode through this package. The first
+four are the original family; the other thirteen were added by eshu-sdk#108
+(Wave 0 of eshu-hq/eshu#12233) as additive minor contracts.
 
 | Fact kind | Struct | Decode function |
 | --- | --- | --- |
@@ -20,11 +22,28 @@ Four Kubernetes live fact kinds decode through this package:
 | `kubernetes_live.relationship` | `Relationship` | `factschema.DecodeKubernetesLiveRelationship` |
 | `kubernetes_live.warning` | `Warning` | `factschema.DecodeKubernetesLiveWarning` |
 | `kubernetes_live.namespace` | `Namespace` | `factschema.DecodeKubernetesLiveNamespace` |
+| `kubernetes_live.service` | `Service` | `factschema.DecodeKubernetesLiveService` |
+| `kubernetes_live.ingress` | `Ingress` | `factschema.DecodeKubernetesLiveIngress` |
+| `kubernetes_live.node` | `Node` | `factschema.DecodeKubernetesLiveNode` |
+| `kubernetes_live.persistent_volume_claim` | `PersistentVolumeClaim` | `factschema.DecodeKubernetesLivePersistentVolumeClaim` |
+| `kubernetes_live.persistent_volume` | `PersistentVolume` | `factschema.DecodeKubernetesLivePersistentVolume` |
+| `kubernetes_live.config_map_metadata` | `ConfigMapMetadata` | `factschema.DecodeKubernetesLiveConfigMapMetadata` |
+| `kubernetes_live.secret_metadata` | `SecretMetadata` | `factschema.DecodeKubernetesLiveSecretMetadata` |
+| `kubernetes_live.network_policy` | `NetworkPolicy` | `factschema.DecodeKubernetesLiveNetworkPolicy` |
+| `kubernetes_live.hpa` | `HPA` | `factschema.DecodeKubernetesLiveHPA` |
+| `kubernetes_live.pdb` | `PDB` | `factschema.DecodeKubernetesLivePDB` |
+| `kubernetes_live.external_secret` | `ExternalSecret` | `factschema.DecodeKubernetesLiveExternalSecret` |
+| `kubernetes_live.gateway_route` | `GatewayRoute` | `factschema.DecodeKubernetesLiveGatewayRoute` |
+| `kubernetes_live.gitops_application` | `GitOpsApplication` | `factschema.DecodeKubernetesLiveGitOpsApplication` |
+
+Each kind has a matching `Encode*` function in the parent package. The
+eshu-sdk#108 kinds encode reflectively (`encodeDirectPayload`); `PodTemplate`
+keeps its hand-written encoder, which writes every additive key explicitly.
 
 ## Ownership boundary
 
-This package owns the Go type definitions and JSON codec for these three
-fact kinds' payloads. It does not own decode dispatch, schema-version
+This package owns the Go type definitions and JSON codec for these fact
+kinds' payloads. It does not own decode dispatch, schema-version
 routing, or required-field validation — that lives in the parent
 `factschema` package (`decode.go`, `decode_kuberneteslive.go`). It does not
 own graph projection; reducer handlers under `go/internal/reducer` consume
@@ -32,9 +51,16 @@ the decoded structs but live outside this module.
 
 ## Exported surface
 
-`PodTemplate`, `PodTemplateContainer`, `Relationship`, `Warning`, and
-`Namespace`. See each struct's godoc comment for its full field list; the
-required/optional split below is the contract most callers need first.
+One payload struct per fact kind (see the table above), plus the nested
+summaries they share: `PodTemplateContainer`, `ObjectConditionSummary`,
+`PodSecurityContextSummary`, `ContainerSecurityContextSummary`,
+`ServicePort`, `IngressPath`, `ExternalSecretRemoteRef`, `GatewayParentRef`,
+and `GatewayBackendRef`. Two constant sets name closed or producer values:
+`SecretObservationSourceInferredRef` / `SecretObservationSourceLiveMetadata`
+(the JSON Schema enum for `SecretMetadata.ObservationSource`) and
+`ExternalSecretSourceKindExternalSecret` /
+`ExternalSecretSourceKindSecretProviderClass` (producer values for the open
+`ExternalSecret.SourceKind` string). Every nested-summary field is optional.
 
 ## Dependencies
 
@@ -42,12 +68,12 @@ Standalone: no struct in this package imports anything beyond the Go
 standard library's implicit `encoding/json` struct-tag contract (there is no
 explicit import — every field decodes/encodes through plain JSON tags, no
 custom `UnmarshalJSON`/`MarshalJSON`). This package carries no dependency on
-`go/internal/...` — see the module `README.md` for the rule.
+`go/internal/...` — see the module `AGENTS.md` for the rule.
 
 ## Required vs. optional fields, per struct
 
 Field mutability encodes the contract, per Contract System v1 §3.1
-(`docs/internal/design/contract-system-v1.md`):
+(`https://github.com/eshu-hq/eshu/blob/eb62fa3056/docs/internal/design/contract-system-v1.md`):
 
 - **Required**: a non-pointer field with no `omitempty` tag. The decode seam
   rejects a payload that omits a required field, or supplies an explicit JSON
@@ -63,6 +89,8 @@ Field mutability encodes the contract, per Contract System v1 §3.1
 | `Relationship` | `RelationshipType`, `FromObjectID`, `ToObjectID` | The collector emitter (`kuberneteslive.NewRelationshipEnvelope`) rejects a blank type or an invalid endpoint identity before the envelope is built, and the reducer's edge classifier (`kubernetesCorrelationIndex.ingestRelationship`) already drops an edge missing any of the three. |
 | `Warning` | `Reason`, `ClusterID` | The collector emitter (`kuberneteslive.NewWarningEnvelope`) rejects a blank reason or cluster id before the envelope is built, and the reducer's ingest gate (`kubernetesCorrelationIndex.ingestWarning`) already drops a warning missing `Reason`. |
 | `Namespace` | `ObjectID` | The collector emitter (`kuberneteslive.NewNamespaceEnvelope`) builds `ObjectID` from the validated `ObjectIdentity` before the envelope exists, mirroring `PodTemplate`. |
+| `Service`, `Ingress`, `Node`, `PersistentVolumeClaim`, `PersistentVolume`, `ConfigMapMetadata`, `NetworkPolicy`, `HPA`, `PDB`, `ExternalSecret`, `GatewayRoute`, `GitOpsApplication` | `ObjectID` | Each is one live object keyed by the collector-derived `ObjectIdentity`, mirroring `PodTemplate`. |
+| `SecretMetadata` | `ObjectID`, `ObservationSource` | `ObservationSource` (`inferred_ref` or `live_metadata`, a closed JSON Schema enum) tells a reader whether the metadata fields were read at all, so an absent `SecretType` on an inferred row is not mistaken for an observed empty value. |
 
 Missing a required identity field dead-letters as `input_invalid` rather than
 forming an empty-string graph identity or a partial edge — this is the
@@ -79,17 +107,34 @@ stay optional rather than mirroring "always emitted" as "always required."
 
 ## No Attributes pass-through
 
-Unlike `awsv1.Resource`/`gcpv1.Resource`, none of `PodTemplate`,
-`Relationship`, `Warning`, or `Namespace` is a polymorphic generic envelope:
-each fact kind in this family describes one fixed observation shape (a pod
-template, a directed object relationship, a collection warning, or a
-namespace's label evidence), so the
-reducer-consumed payload keys are modeled as named fields rather than an opaque
-map. The collector also emits boundary and context keys (for example
-`collector_instance_id`); the generated schemas are open
+Unlike `awsv1.Resource`/`gcpv1.Resource`, no struct in this package is a
+polymorphic generic envelope: each fact kind describes one fixed observation
+shape, so the reducer-consumed payload keys are modeled as named fields rather
+than an opaque map. The collector also emits boundary and context keys (for
+example `collector_instance_id`); the generated schemas are open
 (`additionalProperties: true`), so those extra keys are permitted and ignored
-on decode. None of these structs carries an `Attributes map[string]any`
-catch-all.
+on decode. No struct carries an `Attributes map[string]any` catch-all.
+
+## Metadata-only invariant
+
+Nothing in this package can carry a Secret or ConfigMap data value, a
+certificate, or an unbounded annotation map:
+
+- `ConfigMapMetadata` and `SecretMetadata` carry data key NAMES
+  (`data_keys`, `binary_data_keys`) and have no field that could hold a value.
+- `PodTemplate.SecretRefs`, `Ingress.TLSSecretNames`,
+  `GatewayRoute.TLSSecretNames`, and `ExternalSecret.TargetSecretName` are
+  Secret object NAMES. `ExternalSecretRemoteRef.SecretKey` is a key NAME.
+- `Service.Annotations` and `Ingress.Annotations`, like
+  `PodTemplate.Annotations`, are allowlisted to a fixed small key set at the
+  collector boundary.
+- `ObjectConditionSummary` drops the condition message, which can echo
+  application data.
+
+`TestKubernetesLiveSchemasCarryNoDataValues` (`schema_gen_kuberneteslive_test.go`)
+fails the build if the `pod_template` schema or any eshu-sdk#108 schema
+declares a `data`, `string_data`, `binary_data`, `values`, or `*value*`
+property.
 
 ## Changing a struct
 
@@ -105,7 +150,7 @@ Any field change here is a payload-schema change.
 Regenerate after any struct change:
 
 ```bash
-cd sdk/go/factschema
+cd factschema
 go generate ./...
 ```
 
@@ -126,16 +171,27 @@ emission path — see the module `README.md`'s no-observability-change note.
 - The reducer decodes only the latest struct per fact kind. Older-schema-major
   shims live in the parent package's `decodeLatestMajor`, never here.
 - `PodTemplateContainer.Ports` carries declared container ports only; no
-  runtime port-binding evidence. `EnvKeys` are environment variable NAMES
+  runtime port-binding evidence.
+- Kubernetes IntOrString values (`ServicePort.TargetPort`,
+  `IngressPath.BackendPort`, `PDB.MinAvailable`, `PDB.MaxUnavailable`) are
+  strings ("8080", "http", "50%"). Resource and storage quantities
+  (`CPURequest`, `RequestedStorage`, ...) are Kubernetes quantity strings, not
+  parsed numbers. `RunAsUser` and `FSGroup` are int64, matching the API.
+- The valid fixture payloads for `ingress`, `gateway_route`,
+  `external_secret`, and `secret_metadata` omit `tls_secret_names`,
+  `target_secret_name`, `remote_refs[].secret_key`, and `secret_type`. The
+  `collector` module's redaction scanner rejects any key containing `secret`
+  today, so a fixture carrying them would fail core's
+  `TestFixturePackPayloadsAgreeWithConformance`. See `AGENTS.md`. `EnvKeys` are environment variable NAMES
   only — values are never collected, matching the collector's redaction
   contract.
 
 ## Related docs
 
-- `docs/internal/design/contract-system-v1.md` — §3.1 module layout, §3.2
+- `https://github.com/eshu-hq/eshu/blob/eb62fa3056/docs/internal/design/contract-system-v1.md` — §3.1 module layout, §3.2
   decode seam, §5 versioning, §7 migration plan.
-- `docs/internal/contract-system-contributor-summary.md`
-- Parent module `README.md` (`sdk/go/factschema/README.md`) — decode seam,
+- `https://github.com/eshu-hq/eshu/blob/eb62fa3056/docs/internal/contract-system-contributor-summary.md`
+- Parent module `README.md` (`factschema/README.md`) — decode seam,
   classified errors, schema generation.
-- `sdk/go/factschema/incident/v1/README.md` — the closed-schema (no
+- `factschema/incident/v1/README.md` — the closed-schema (no
   Attributes pass-through) pattern this package's structs mirror.

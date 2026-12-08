@@ -209,3 +209,27 @@ func TestRouteServesDataBackingMapStaleness(t *testing.T) {
 		}
 	}
 }
+
+func TestRouteServesDataIncludesSecurityFindings(t *testing.T) {
+	t.Parallel()
+
+	const route = "GET /api/v0/security/findings"
+	const domain = "cloud_security_finding_materialization"
+	backing, ok := routeServesDataBackingMap[route]
+	if !ok {
+		t.Fatalf("routeServesDataBackingMap missing %q", route)
+	}
+	found := false
+	for _, d := range backing.ServedDomains {
+		if d == domain {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("routeServesDataBackingMap[%q].ServedDomains = %v, want %q", route, backing.ServedDomains, domain)
+	}
+	if _, ok := domainDataSignatures[domain]; !ok {
+		t.Fatalf("domainDataSignatures missing %q", domain)
+	}
+}

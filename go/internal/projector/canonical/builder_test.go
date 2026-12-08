@@ -1259,6 +1259,7 @@ func TestEntityTypeLabelMapCoversAllSchemaLabels(t *testing.T) {
 		"PackageRegistryRegistryEvent":   {},
 		"IAMWildcardScope":               {},
 		"ToxicCombinationFinding":        {},
+		"CloudSecurityFinding":           {},
 	}
 	var missing []string
 	for _, label := range schemaLabels {
