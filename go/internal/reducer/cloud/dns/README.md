@@ -1,14 +1,14 @@
 # Multi-cloud DNS record materialization (`reducer/cloud/dns`)
 
-`cloud/dns` implements `DomainDNSRecordMaterialization`, resolving `aws_dns_record` (raw), `gcp_dns_record` (fingerprinted), and `azure_dns_record` (fingerprinted) against same-generation and active sibling cloud resources into the `dns_records_current` Postgres read model and canonical `:DNSRecord`, `IN_ZONE`, and exact-only `ROUTES_TO` Neo4j graph truth.
+`cloud/dns` implements `DomainDNSRecordMaterialization`, resolving `aws_dns_record` (raw), `gcp_dns_record` (fingerprinted), `azure_dns_record` (fingerprinted), and `cloudflare_dns_record` (raw or redacted) against same-generation and active sibling cloud resources into the `dns_records_current` Postgres read model and canonical `:DNSRecord`, `IN_ZONE`, and exact-only `ROUTES_TO` Neo4j graph truth.
 
 ## Purpose and ownership boundary
 
-Owns per-provider DNS decode via `schemadecode`, bounded account-scoped zone and target join indexing (`aws_route53_hosted_zone`, `dns.googleapis.com/ManagedZone`, Azure DNS zones, ELB/ELBv2, CloudFront, API Gateway, S3 including bare `<bucket>.s3.amazonaws.com` virtual-hosted endpoints), fail-closed ambiguity rejection (`>= 2` distinct targets yield `""` and zero `ROUTES_TO` edges), same-scope and cross-scope sibling canonical-node readiness deferral (`dns_record_nodes_not_ready` + bounded `crossscope.ReadinessWaitLedger`), cross-scope wake enrollment (`DomainAWSResourceMaterialization -> DomainDNSRecordMaterialization`), and generation-scoped retract/write orchestration. Postgres persistence lives in `internal/storage/postgres/cloud/dns` and Cypher writers live in `internal/storage/cypher/cloud/dns`.
+Owns per-provider DNS decode via `schemadecode`, bounded account-scoped zone and target join indexing (`aws_route53_hosted_zone`, `dns.googleapis.com/ManagedZone`, Azure DNS zones, `cloudflare_zone`, ELB/ELBv2, CloudFront, API Gateway, S3 including bare `<bucket>.s3.amazonaws.com` virtual-hosted endpoints), fail-closed ambiguity rejection (`>= 2` distinct targets yield `""` and zero `ROUTES_TO` edges), same-scope and cross-scope sibling canonical-node readiness deferral (`dns_record_nodes_not_ready` + bounded `crossscope.ReadinessWaitLedger`), cross-scope wake enrollment (`DomainAWSResourceMaterialization` and `DomainCloudflareResourceMaterialization` -> `DomainDNSRecordMaterialization`), and generation-scoped retract/write orchestration. Postgres persistence lives in `internal/storage/postgres/cloud/dns` and Cypher writers live in `internal/storage/cypher/cloud/dns`.
 
 ## Exported surface
 
-- `MaterializationDomainDefinition` returns the additive domain contract for `DomainDNSRecordMaterialization` with `DomainAWSResourceMaterialization` declared in `CrossScopeDependencies`.
+- `MaterializationDomainDefinition` returns the additive domain contract for `DomainDNSRecordMaterialization` with `DomainAWSResourceMaterialization` and `DomainCloudflareResourceMaterialization` declared in `CrossScopeDependencies`.
 - `DNSRecordStore`, `SiblingScopeLister`, and `DNSRecordGraphWriter` declare the storage, sibling-readiness, and Neo4j graph writer ports.
 - `Handler` reduces scope-generation intents into Postgres read-model rows and `:DNSRecord` / `IN_ZONE` / `ROUTES_TO` graph truth.
 - `DNSRecordNodesNotReadyFailureClass` names the non-counting retryable readiness deferral class.

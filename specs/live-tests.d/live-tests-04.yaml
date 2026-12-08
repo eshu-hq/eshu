@@ -49,6 +49,11 @@ tests:
     class: ci
     reason: "#12307 seeded Neo4j proof of CrossStackEdgeWriter batched MERGE idempotency and scoped sequential DELETE retract across APPLIED_FROM_MODULE, READS_REMOTE_STATE, READS_CLOUD_RESOURCE, and TAG_CORRELATED_WITH while preserving out-of-scope edges and endpoint nodes; replay-coverage Phase 2 edge delta_tombstone proof; Neo4j-only matching canonical graph backend support; measured locally under -race against pinned Neo4j 2026.08.1 (12.82s test, 13.847s package)"
     backends: neo4j
+  - file: go/internal/storage/cypher/cloudflare/writer_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12303 seeded Neo4j proof for MATCH-only Cloudflare node properties (no stub resurrection), FRONTED_BY/ROUTES_TO MATCH-MATCH-MERGE edges (never fabricating absent origins), edge rel.scope_id-scoped same-generation RetractCloudflareEdges and generation-rollover RetractStaleCloudflareEdges retraction (including shared-UID cross-scope isolation), and live Neo4j PROFILE DirectedRelationshipTypeScan anchoring (zero AllNodesScan/NodeByLabelScan); Neo4j-only matching canonical graph backend support; measured 7.68s locally under -race against pinned Neo4j"
+    backends: neo4j
   - file: go/internal/storage/cypher/edge/writer/code_call_matched_count_live_test.go
     tag: ~
     class: scheduled

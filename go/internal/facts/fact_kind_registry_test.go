@@ -356,7 +356,7 @@ func testFactKindRegistryByKind(entries []FactKindRegistryEntry) map[string]Fact
 func TestCloudDNSRecordKindsMaterializedInRegistry(t *testing.T) {
 	t.Parallel()
 
-	for _, kind := range []string{cloud.AWSDNSRecordFactKind, cloud.GCPDNSRecordFactKind, cloud.AzureDNSRecordFactKind} {
+	for _, kind := range []string{cloud.AWSDNSRecordFactKind, cloud.GCPDNSRecordFactKind, cloud.AzureDNSRecordFactKind, cloud.CloudflareDNSRecordFactKind} {
 		entry, ok := FactKindRegistryEntryFor(kind)
 		if !ok {
 			t.Fatalf("FactKindRegistryEntryFor(%q) ok = false, want true", kind)

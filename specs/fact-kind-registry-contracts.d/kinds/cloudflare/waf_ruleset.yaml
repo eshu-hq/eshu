@@ -2,11 +2,12 @@
 family_id: cloudflare
 kind: cloudflare_waf_ruleset
 schema_version: 1.0.0
-read_surface: none
+read_surface: GET /api/v0/cloud/inventory
 payload_schema: sdk/go/factschema/schema/cloudflare_waf_ruleset.v1.schema.json
 payload_schema_registered: true
 producers:
     - collector-cloudflare
 reducer_bindings:
+    - cloudflare/cloudflare_handle
     - internetexposure/indirect_exposure_cloudflare_waf
-declaration: go/internal/facts/cloud/cloudflare.go:153
+declaration: go/internal/facts/cloud/cloudflare.go:140

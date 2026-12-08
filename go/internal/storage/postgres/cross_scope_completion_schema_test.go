@@ -48,13 +48,13 @@ func TestBootstrapDefinitionsIncludeCrossScopeCompletionQueue(t *testing.T) {
 
 	var indexDef Definition
 	for _, candidate := range BootstrapDefinitions() {
-		if candidate.Name == "fact_work_items_cross_scope_source_v3_idx" {
+		if candidate.Name == "fact_work_items_cross_scope_source_v4_idx" {
 			indexDef = candidate
 			break
 		}
 	}
 	if indexDef.Name == "" {
-		t.Fatal("fact_work_items_cross_scope_source_v3_idx definition missing")
+		t.Fatal("fact_work_items_cross_scope_source_v4_idx definition missing")
 	}
 	if !strings.Contains(indexDef.SQL, "CREATE INDEX CONCURRENTLY IF NOT EXISTS") {
 		t.Fatalf("populated fact_work_items index must build concurrently:\n%s", indexDef.SQL)
@@ -136,13 +136,13 @@ func TestCrossScopeCompletionSchemaCoversCatalogDomainsExactly(t *testing.T) {
 		return strings.Join(values, ", ")
 	}
 	// #7002 restored 093 to its originally shipped two-domain CHECK/trigger;
-	// 112 and 120 are the guarded upgrade deltas that converge both fresh and
-	// existing installs onto the current producer catalog (see
-	// migrations/README.md). 120 is the most recent delta, so it is now the
+	// 112, 120, and 464 are the guarded upgrade deltas that converge both fresh
+	// and existing installs onto the current producer catalog (see
+	// migrations/README.md). 464 is the most recent delta, so it is now the
 	// migration whose literal CHECK/trigger text must match
 	// crossscope.CompletionEdges() exactly. A future producer addition
 	// lands in a new guarded migration and moves this assertion to that file.
-	queueSQL := MigrationSQL("value_flow_refresh_code_function_summary_producer")
+	queueSQL := MigrationSQL("cloudflare_cross_scope_completion_producers")
 	producerList := quotedSorted(producerSet)
 	for _, fragment := range []string{
 		"CHECK (producer_domain IN (" + producerList + "))",
@@ -152,7 +152,7 @@ func TestCrossScopeCompletionSchemaCoversCatalogDomainsExactly(t *testing.T) {
 			t.Fatalf("completion producer catalog drift: migration missing %q", fragment)
 		}
 	}
-	indexSQL := MigrationSQL("fact_work_items_cross_scope_source_v3_idx")
+	indexSQL := MigrationSQL("fact_work_items_cross_scope_source_v4_idx")
 	consumerList := quotedSorted(consumerSet)
 	if fragment := "domain IN (" + consumerList + ")"; !strings.Contains(indexSQL, fragment) {
 		t.Fatalf("completion consumer catalog drift: index missing %q", fragment)

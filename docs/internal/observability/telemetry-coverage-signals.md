@@ -32,6 +32,7 @@ the right name when adding a new stage.
 | reducer.aws_cloud_image_materialization | go/internal/telemetry/contract.go | `eshu_dp_aws_cloud_image_edges_total` | span reducer |
 | reducer.terraform_state_cloud_materialization | go/internal/telemetry/contract.go | `eshu_dp_tfstate_cloud_edges_total` | span reducer |
 | reducer.dns_record_materialization | go/internal/telemetry/contract.go | `eshu_dp_dns_record_materialization_records_total`, `eshu_dp_dns_record_materialization_edges_total` | span reducer |
+| reducer.cloudflare_resource_materialization | go/internal/telemetry/contract.go | `eshu_dp_cloudflare_matched_origins_total`, `eshu_dp_cloudflare_unresolved_origin_targets_total`, `eshu_dp_cloudflare_origin_bypass_findings_total` | span reducer |
 | query.cloud_dns_records | go/internal/telemetry/contract.go | `eshu_dp_api_request_duration_seconds`, `eshu_dp_postgres_query_duration_seconds` | span query |
 | reducer.gcp_relationship_materialization | go/internal/telemetry/contract.go | `eshu_dp_gcp_relationship_edges_total` | span reducer |
 | reducer.observability_coverage_materialization | go/internal/telemetry/contract.go | `eshu_dp_observability_coverage_edges_total` | span reducer |

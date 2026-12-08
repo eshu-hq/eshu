@@ -1078,53 +1078,66 @@ func TestHandlerSameGenerationRecommitAndCompletionWakeRetractStaleRoutesToEdges
 		}
 	}
 
-	t.Run("completion_wake_same_generation_retracts_ambiguous_routes_to_even_when_no_prior_gen", func(t *testing.T) {
-		t.Parallel()
-		store := &stubDNSStore{
-			accountResources: map[string][]clouddns.AccountResourceFact{
-				"aws:" + accountID: {makeALB("f-alb-1", "alb-1", albDNS)},
-			},
-		}
-		graph := &stubGraphWriter{}
-		handler := Handler{
-			FactLoader:           stubFactLoader{envelopes: route53Envelopes},
-			Store:                store,
-			GraphWriter:          graph,
-			ReadinessLookup:      readyAllCloudResources(route53Scope, genR53),
-			PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return false, nil },
-		}
+	for _, tc := range []struct {
+		name          string
+		attemptCount  int
+		requeueReason string
+	}{
+		{name: "attempt_retry", attemptCount: 2},
+		{name: "completion_wake", attemptCount: 1, requeueReason: string(telemetry.RequeueReasonCompletionWake)},
+		{name: "cross_scope_replay", attemptCount: 1, requeueReason: string(telemetry.RequeueReasonCrossScopeReplay)},
+		{name: "admin_reopen", attemptCount: 1, requeueReason: string(telemetry.RequeueReasonAdminReopen)},
+		{name: "maintenance_reopen", attemptCount: 1, requeueReason: string(telemetry.RequeueReasonMaintenanceReopen)},
+		{name: "recovery_redrive", attemptCount: 1, requeueReason: string(telemetry.RequeueReasonRecoveryRedrive)},
+	} {
+		t.Run(tc.name+"_same_generation_retracts_ambiguous_routes_to_even_when_no_prior_gen", func(t *testing.T) {
+			t.Parallel()
+			store := &stubDNSStore{
+				accountResources: map[string][]clouddns.AccountResourceFact{
+					"aws:" + accountID: {makeALB("f-alb-1", "alb-1", albDNS)},
+				},
+			}
+			graph := &stubGraphWriter{}
+			handler := Handler{
+				FactLoader:           stubFactLoader{envelopes: route53Envelopes},
+				Store:                store,
+				GraphWriter:          graph,
+				ReadinessLookup:      readyAllCloudResources(route53Scope, genR53),
+				PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return false, nil },
+			}
 
-		// Pass 1: initial run in genR53 commits ROUTES_TO -> albUID1.
-		if _, err := handler.Handle(context.Background(), reducercontract.Intent{
-			IntentID: "i-pass-1", Domain: reducercontract.DomainDNSRecordMaterialization,
-			ScopeID: route53Scope, GenerationID: genR53, AttemptCount: 1,
-		}); err != nil {
-			t.Fatalf("pass 1 Handle() error = %v", err)
-		}
-		if len(graph.edges) != 1 || graph.edges[0]["target_uid"] != albUID1 {
-			t.Fatalf("pass 1 edges = %+v, want single ROUTES_TO -> %s", graph.edges, albUID1)
-		}
+			// Pass 1: initial run in genR53 commits ROUTES_TO -> albUID1.
+			if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+				IntentID: "i-pass-1", Domain: reducercontract.DomainDNSRecordMaterialization,
+				ScopeID: route53Scope, GenerationID: genR53, AttemptCount: 1,
+			}); err != nil {
+				t.Fatalf("pass 1 Handle() error = %v", err)
+			}
+			if len(graph.edges) != 1 || graph.edges[0]["target_uid"] != albUID1 {
+				t.Fatalf("pass 1 edges = %+v, want single ROUTES_TO -> %s", graph.edges, albUID1)
+			}
 
-		// Pass 2: same generation woken by completion_wake (AttemptCount=1, no prior gen)
-		// after a second ALB starts claiming the exact same DNS name (ambiguous -> fail closed, 0 ROUTES_TO).
-		store.accountResources["aws:"+accountID] = []clouddns.AccountResourceFact{
-			makeALB("f-alb-1", "alb-1", albDNS),
-			makeALB("f-alb-2", "alb-2", albDNS),
-		}
-		if _, err := handler.Handle(context.Background(), reducercontract.Intent{
-			IntentID: "i-pass-2-wake", Domain: reducercontract.DomainDNSRecordMaterialization,
-			ScopeID: route53Scope, GenerationID: genR53, AttemptCount: 1,
-			RequeueReason: string(telemetry.RequeueReasonCompletionWake),
-		}); err != nil {
-			t.Fatalf("pass 2 completion_wake Handle() error = %v", err)
-		}
-		if graph.retractScopeEdges != 1 {
-			t.Fatalf("completion_wake retractScopeEdges = %d, want 1", graph.retractScopeEdges)
-		}
-		if len(graph.edges) != 0 {
-			t.Fatalf("stale same-generation ROUTES_TO edge survived completion_wake: %+v", graph.edges)
-		}
-	})
+			// Pass 2: same generation retried/reopened/replayed (no prior gen)
+			// after a second ALB starts claiming the exact same DNS name (ambiguous -> fail closed, 0 ROUTES_TO).
+			store.accountResources["aws:"+accountID] = []clouddns.AccountResourceFact{
+				makeALB("f-alb-1", "alb-1", albDNS),
+				makeALB("f-alb-2", "alb-2", albDNS),
+			}
+			if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+				IntentID: "i-pass-2-wake", Domain: reducercontract.DomainDNSRecordMaterialization,
+				ScopeID: route53Scope, GenerationID: genR53, AttemptCount: tc.attemptCount,
+				RequeueReason: tc.requeueReason,
+			}); err != nil {
+				t.Fatalf("pass 2 %s Handle() error = %v", tc.name, err)
+			}
+			if graph.retractScopeEdges != 1 {
+				t.Fatalf("%s retractScopeEdges = %d, want 1", tc.name, graph.retractScopeEdges)
+			}
+			if len(graph.edges) != 0 {
+				t.Fatalf("stale same-generation ROUTES_TO edge survived %s: %+v", tc.name, graph.edges)
+			}
+		})
+	}
 
 	t.Run("recommit_same_generation_replaces_stale_routes_to_target", func(t *testing.T) {
 		t.Parallel()

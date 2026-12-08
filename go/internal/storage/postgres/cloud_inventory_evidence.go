@@ -59,8 +59,9 @@ type PostgresCloudInventoryEvidenceLoader struct {
 // fact kind maps onto the shared admission record: which provider token it
 // carries and which payload key holds the provider resource type.
 type cloudInventorySourceFactMapping struct {
-	provider        string
-	resourceTypeKey string
+	provider          string
+	resourceTypeKey   string
+	fixedResourceType string
 	// accountIDKey is the payload key holding this provider's raw account/
 	// tenant identifier: "account_id" for aws_resource, "project_id" for
 	// gcp_cloud_resource, "subscription_id" for azure_cloud_resource. Reading
@@ -147,6 +148,12 @@ var cloudInventorySourceFactMappings = map[string]cloudInventorySourceFactMappin
 		accountIDKey:       "subscription_id",
 		attributeAllowlist: &azureCloudInventoryAttributeAllowlist,
 	},
+	cloud.CloudflareZoneFactKind:            {provider: cloudinventory.ProviderCloudflare, fixedResourceType: cloud.CloudflareZoneFactKind, accountIDKey: "account_id", attributeAllowlist: &cloudflareCloudInventoryAttributeAllowlist},
+	cloud.CloudflareDNSRecordFactKind:       {provider: cloudinventory.ProviderCloudflare, fixedResourceType: cloud.CloudflareDNSRecordFactKind, accountIDKey: "account_id", attributeAllowlist: &cloudflareCloudInventoryAttributeAllowlist},
+	cloud.CloudflareWAFRulesetFactKind:      {provider: cloudinventory.ProviderCloudflare, fixedResourceType: cloud.CloudflareWAFRulesetFactKind, accountIDKey: "account_id", attributeAllowlist: &cloudflareCloudInventoryAttributeAllowlist},
+	cloud.CloudflareZeroTrustTunnelFactKind: {provider: cloudinventory.ProviderCloudflare, fixedResourceType: cloud.CloudflareZeroTrustTunnelFactKind, accountIDKey: "account_id", attributeAllowlist: &cloudflareCloudInventoryAttributeAllowlist},
+	cloud.CloudflareAccessAppFactKind:       {provider: cloudinventory.ProviderCloudflare, fixedResourceType: cloud.CloudflareAccessAppFactKind, accountIDKey: "account_id", attributeAllowlist: &cloudflareCloudInventoryAttributeAllowlist},
+	cloud.CloudflareLogpushJobFactKind:      {provider: cloudinventory.ProviderCloudflare, fixedResourceType: cloud.CloudflareLogpushJobFactKind, accountIDKey: "account_id", attributeAllowlist: &cloudflareCloudInventoryAttributeAllowlist},
 }
 
 // LoadCloudInventoryEvidence implements reducercloudinventory.CloudInventoryEvidenceLoader. It
@@ -241,11 +248,15 @@ func cloudInventoryRecordFromRow(
 		accountID = mapping.accountIDFallback(rawIdentity)
 	}
 
+	resourceType := strings.TrimSpace(mapping.fixedResourceType)
+	if resourceType == "" && mapping.resourceTypeKey != "" {
+		resourceType = strings.TrimSpace(coerceJSONString(decoded[mapping.resourceTypeKey]))
+	}
 	return reducercloudinventory.CloudInventoryRecord{
 		Provider:     mapping.provider,
 		FactKind:     factKind,
 		RawIdentity:  rawIdentity,
-		ResourceType: strings.TrimSpace(coerceJSONString(decoded[mapping.resourceTypeKey])),
+		ResourceType: resourceType,
 		AccountID:    accountID,
 		// The three inventory source fact kinds are provider control-plane
 		// observations, so every loaded record is the observed evidence layer.

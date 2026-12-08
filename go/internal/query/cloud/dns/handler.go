@@ -172,7 +172,7 @@ func (h *Handler) listDNSRecords(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) filterFromRequest(w http.ResponseWriter, r *http.Request) (pgclouddns.Filter, bool) {
 	provider := strings.ToLower(strings.TrimSpace(querycontract.QueryParam(r, "provider")))
 	if provider != "" && !pgclouddns.IsValidProvider(provider) {
-		h.writeInvalidArgument(w, r, fmt.Sprintf("provider must be one of aws, gcp, or azure (got %q)", provider))
+		h.writeInvalidArgument(w, r, fmt.Sprintf("provider must be one of aws, gcp, azure, or cloudflare (got %q)", provider))
 		return pgclouddns.Filter{}, false
 	}
 

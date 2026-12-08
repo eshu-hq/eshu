@@ -799,6 +799,11 @@ coverage:
   - {surface: retractable_node:DNSRecord, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/dns/writer_live_test.go, proof_gate: live-backend-tests}
   - {surface: retractable_edge:IN_ZONE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/dns/writer_live_test.go, proof_gate: live-backend-tests}
   - {surface: retractable_edge:ROUTES_TO, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/dns/writer_live_test.go, proof_gate: live-backend-tests}
+  # Cloudflare FRONTED_BY origin edges (#12303): proves node-property
+  # indexing on cloudflare_scope_id, MATCH-MATCH-MERGE FRONTED_BY/ROUTES_TO writes
+  # without fabricating absent origins, and same-gen / prior-gen edge retraction
+  # on live Neo4j with PROFILE index-seek anchoring.
+  - {surface: retractable_edge:FRONTED_BY, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloudflare/writer_live_test.go, proof_gate: live-backend-tests}
   - {surface: reducer_drain:reducer-projection-drain, scenario: go_test, scenario_type: crash, ref: go/internal/replay/crashreplay/scenario_test.go, proof_gate: go-test-race}
   # C-14 (#4367) projection-COST pilot slice: R-16 deterministic cost-counting
   # scenarios (go/internal/replay/costcounting) for three of the C-13-derived
@@ -866,6 +871,7 @@ coverage:
   - {surface: projection:s3_internet_exposure_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/s3_internet_exposure_cost_test.go, proof_gate: go-test-race}
   - {surface: projection:ssm_host_inventory_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/ssm_host_inventory_cost_test.go, proof_gate: go-test-race}
   - {surface: projection:dns_record_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/dns_record_materialization_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:cloudflare_resource_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/cloudflare_resource_materialization_cost_test.go, proof_gate: go-test-race}
   - {surface: projection:secrets_iam_trust_chain, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/secrets_iam_graph_cost_test.go, proof_gate: go-test-race}
   - {surface: projection:azure_resource_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/azure_resource_materialization_cost_test.go, proof_gate: go-test-race}
   - {surface: projection:gcp_resource_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/gcp_resource_materialization_cost_test.go, proof_gate: go-test-race}
@@ -953,29 +959,11 @@ exemptions:
       could bound. Remove when the #5393 overlay-projection leaf lands,
       with its cost-counting test.
 
-  # eshu-hq/eshu#12301 / #12305: cloudflare_waf_ruleset is bound to
-  # internetexposure (Phase 2 indirect public exposure, #12305), while the
-  # seven remaining Cloudflare kinds still declare the
-  # cloudflare_resource_materialization reducer domain with no projection
-  # writer yet — Wave 2 reducer materialization lands in eshu-hq/eshu#12303. A
-  # cost scenario bounds a real production write path; with no writer for the
-  # seven unconsumed kinds there is no path to drive, so no credential-free
-  # scenario can exist for this surface today. The #12303 leaf removes this
-  # exemption and authors the cost scenario.
-  - surface: projection:cloudflare_resource_materialization
-    reason: >-
-      Partially bound contract-only domain: cloudflare_waf_ruleset is bound to
-      internetexposure (Phase 2 indirect public exposure, #12305), while the
-      seven remaining cloudflare_* v1.0.0 kinds (cloudflare_zone,
-      cloudflare_dns_record, cloudflare_edge_rule, cloudflare_zero_trust_tunnel,
-      cloudflare_access_app, cloudflare_logpush_job,
-      cloudflare_collection_warning) remain unconsumed admitted facts with no
-      reducer binding and no materialization path yet (DispositionUnconsumed,
-      read_surface none). A cost scenario must drive the domain's real
-      production writer; no writer exists for those seven kinds, so there is
-      nothing whose cost a scenario could bound. Remove when the #12303
-      Cloudflare reducer materialization leaf lands, with its cost-counting
-      test.
+  # eshu-hq/eshu#12301 / #12305 -> #12303 exemption REMOVED: the cloudflare reducer
+  # materialization leaf lands CloudflareGraphWriter + cost scenario above
+  # (cloudflare_resource_materialization_cost_test.go), consuming all eight
+  # Cloudflare kinds alongside internetexposure (#12305). This comment records
+  # the removal so the exemption's history stays auditable.
 
   # eshu-hq/eshu#9556 contract-only exemption REMOVED by the #9558
   # host-inventory projection leaf: ssm.HostNodeWriter lands the production

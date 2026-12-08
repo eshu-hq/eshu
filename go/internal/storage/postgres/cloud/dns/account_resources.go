@@ -140,6 +140,8 @@ func buildLoadActiveAccountResourcesSQL(provider, accountID string) (string, []a
 		return loadActiveGCPAccountResourcesSQL, []any{accountID}
 	case "azure":
 		return loadActiveAzureAccountResourcesSQL, []any{accountID}
+	case "cloudflare":
+		return loadActiveCloudflareAccountResourcesSQL, []any{accountID}
 	default:
 		return "", nil
 	}
@@ -153,6 +155,8 @@ func buildListAccountSiblingScopesSQL(provider, accountID, excludeScopeID string
 		return listAccountSiblingGCPScopesSQL, []any{accountID, excludeScopeID}
 	case "azure":
 		return listAccountSiblingAzureScopesSQL, []any{accountID, excludeScopeID}
+	case "cloudflare":
+		return listAccountSiblingCloudflareScopesSQL, []any{accountID, excludeScopeID}
 	default:
 		return "", nil
 	}
@@ -373,5 +377,73 @@ WHERE scope.source_system = 'azure'
         AND sg.status IN ('active', 'pending')
         AND lower(COALESCE(fr.payload->>'resource_type', '')) IN ('microsoft.network/dnszones', 'microsoft.network/privatednszones')
         AND lower(COALESCE(fr.payload->>'subscription_id', '')) = lower($1)
+  )
+ORDER BY scope.scope_id ASC`
+
+const loadActiveCloudflareAccountResourcesSQL = `
+SELECT fr.fact_id, fr.scope_id, fr.generation_id, fr.fact_kind, fr.payload, fr.observed_at
+FROM ingestion_scopes s
+INNER JOIN scope_generations g
+    ON g.scope_id = s.scope_id
+   AND g.generation_id = s.active_generation_id
+   AND g.status = 'active'
+INNER JOIN fact_records fr
+    ON fr.scope_id = s.scope_id
+   AND fr.generation_id = s.active_generation_id
+   AND fr.fact_kind = 'cloudflare_zone'
+   AND fr.is_tombstone = FALSE
+WHERE s.status = 'active'
+  AND s.source_system = 'cloudflare'
+  AND COALESCE(fr.payload->>'account_id', '') = $1
+  AND EXISTS (
+      SELECT 1
+      FROM graph_projection_phase_state AS phase
+      WHERE phase.scope_id = s.scope_id
+        AND phase.acceptance_unit_id = 'cloudflare_resource_materialization:' || s.scope_id
+        AND phase.source_run_id = s.active_generation_id
+        AND phase.generation_id = s.active_generation_id
+        AND phase.keyspace = 'cloud_resource_uid'
+        AND phase.phase = 'canonical_nodes_committed'
+  )
+ORDER BY fr.observed_at ASC, fr.fact_id ASC`
+
+const listAccountSiblingCloudflareScopesSQL = `
+SELECT scope.scope_id,
+       COALESCE(scope.active_generation_id, '') AS active_generation_id,
+       COALESCE(active.status = 'active', FALSE) AS generation_active,
+       EXISTS (
+           SELECT 1
+           FROM graph_projection_phase_state AS phase
+           WHERE phase.scope_id = scope.scope_id
+             AND phase.acceptance_unit_id = 'cloudflare_resource_materialization:' || scope.scope_id
+             AND phase.source_run_id = scope.active_generation_id
+             AND phase.generation_id = scope.active_generation_id
+             AND phase.keyspace = 'cloud_resource_uid'
+             AND phase.phase = 'canonical_nodes_committed'
+       ) AS nodes_committed,
+       EXISTS (
+           SELECT 1
+           FROM scope_generations AS pending
+           WHERE pending.scope_id = scope.scope_id
+             AND pending.status = 'pending'
+       ) AS generation_pending
+FROM ingestion_scopes AS scope
+LEFT JOIN scope_generations AS active
+  ON active.scope_id = scope.scope_id
+ AND active.generation_id = scope.active_generation_id
+WHERE scope.source_system = 'cloudflare'
+  AND scope.scope_id <> $2
+  AND scope.status <> 'retired'
+  AND EXISTS (
+      SELECT 1
+      FROM scope_generations AS sg
+      INNER JOIN fact_records AS fr
+          ON fr.scope_id = sg.scope_id
+         AND fr.generation_id = sg.generation_id
+         AND fr.fact_kind = 'cloudflare_zone'
+         AND fr.is_tombstone = FALSE
+      WHERE sg.scope_id = scope.scope_id
+        AND sg.status IN ('active', 'pending')
+        AND COALESCE(fr.payload->>'account_id', '') = $1
   )
 ORDER BY scope.scope_id ASC`

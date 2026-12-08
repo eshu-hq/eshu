@@ -78,6 +78,7 @@ var writePathRowKeys = map[string]struct{}{
 	"protocol":       {},
 	"protocols":      {},
 	"provider":       {},
+	"proxied":        {},
 	"purl":           {},
 	"rationale":      {},
 	"reachability":   {},

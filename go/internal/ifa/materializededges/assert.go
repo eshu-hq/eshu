@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/image"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/group"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/dns"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloudflare"
 	materialized "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/materialized"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 )
@@ -316,6 +317,8 @@ func MaterializedEdgeDomainEdgeTypes(domain string) (map[string]struct{}, error)
 		return edgeTypeSet(image.CloudResourceContainerImageRelationshipTypes()), nil
 	case "cloud_dns":
 		return edgeTypeSet(dns.DNSRelationshipTypes()), nil
+	case "cloudflare_origin_edges":
+		return edgeTypeSet(cloudflare.CloudflareRelationshipTypes()), nil
 	default:
 		// The single-relationship-type families resolve from the shared registry
 		// table. They are looked up rather than switched on so registering one is

@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -47,9 +48,10 @@ const (
 // providers; an unrecognized provider is rejected as invalid input rather than
 // silently ignored.
 var cloudInventoryProviders = map[string]struct{}{
-	"aws":   {},
-	"gcp":   {},
-	"azure": {},
+	"aws":        {},
+	"gcp":        {},
+	"azure":      {},
+	"cloudflare": {},
 }
 
 // cloudInventoryManagementOrigins is the closed set of management_origin filter
@@ -270,7 +272,7 @@ func (h *CloudInventoryHandler) filterFromRequest(w http.ResponseWriter, r *http
 	provider := strings.ToLower(strings.TrimSpace(QueryParam(r, "provider")))
 	if provider != "" {
 		if _, known := cloudInventoryProviders[provider]; !known {
-			h.writeInvalidArgument(w, r, "provider must be one of aws, gcp, or azure")
+			h.writeInvalidArgument(w, r, "provider must be one of aws, gcp, azure, or cloudflare")
 			return cloudInventoryFilter{}, false
 		}
 	}
@@ -315,10 +317,10 @@ func (h *CloudInventoryHandler) filterFromRequest(w http.ResponseWriter, r *http
 		// provider's row sharing that numeric key. Reject the mismatch
 		// explicitly rather than silently resolving it against the wrong
 		// provider's keyspace (#5881 review follow-up).
-		if requiredProvider := cloudInventoryAccountAliasRequiredProviders[aliasKey]; provider != requiredProvider {
+		if allowedProviders := cloudInventoryAccountAliasRequiredProviders[aliasKey]; !slices.Contains(allowedProviders, provider) {
 			h.writeInvalidArgument(w, r, fmt.Sprintf(
 				"%s requires provider=%s, got provider=%s",
-				aliasKey, requiredProvider, provider,
+				aliasKey, strings.Join(allowedProviders, " or "), provider,
 			))
 			return cloudInventoryFilter{}, false
 		}
@@ -357,10 +359,10 @@ var cloudInventoryAccountAliasKeys = []string{"account_id", "project_id", "subsc
 // though account_id is the AWS-specific selector. filterFromRequest rejects
 // any (aliasKey, provider) pair not listed here as invalid input (#5881
 // review follow-up to #5238).
-var cloudInventoryAccountAliasRequiredProviders = map[string]string{
-	"account_id":      "aws",
-	"project_id":      "gcp",
-	"subscription_id": "azure",
+var cloudInventoryAccountAliasRequiredProviders = map[string][]string{
+	"account_id":      {"aws", "cloudflare"},
+	"project_id":      {"gcp"},
+	"subscription_id": {"azure"},
 }
 
 // cloudInventoryScopeSelector resolves the request's scope filter. scope_id is

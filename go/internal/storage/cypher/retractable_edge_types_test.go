@@ -77,6 +77,7 @@ func TestRetractableEdgeTypesCoverStaticRetractFamilies(t *testing.T) {
 		edgetype.ReadsRemoteState,
 		edgetype.ReadsCloudResource,
 		edgetype.TagCorrelatedWith,
+		edgetype.FrontedBy,
 	} {
 		if _, exists := got[string(edgeType)]; !exists {
 			t.Fatalf("RetractableEdgeTypes missing %s", edgeType)

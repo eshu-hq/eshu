@@ -541,9 +541,14 @@ import (
 // 460 (#12222, PRRT_kwDOSU-uHM7AximS) adds dns_records_current_scope_keyset_idx
 // concurrently on dns_records_current (scope_id, normalized_record_name, record_type, hosted_zone_id, record_uid) (485 = 484 + 1).
 // 461 (#12310 round 2) adds fact_records_ssm_host_instance_idx (486 = 485 + 1).
+// 462 (#12303) widens dns_records_current.provider CHECK to allow 'cloudflare'
+// (487 = 486 + 1).
+// 463-465 (#12303) widen fact_work_items_cross_scope_source_v4_idx, drop v3
+// concurrently, and admit gcp_resource_materialization +
+// cloudflare_resource_materialization completion producers (490 = 487 + 3).
 const (
-	goldenBootstrapDefinitionsDigest = "a68b1b88c1b0b8130515e10420948645bda8d4b1bbfdfbc7ffc9d199381f1e58"
-	goldenBootstrapDefinitionsCount  = 486
+	goldenBootstrapDefinitionsDigest = "803d420b0e326d0d52f59954534cc9c4505a52cdb4ea5b0136eb544cc82d24c7"
+	goldenBootstrapDefinitionsCount  = 490
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

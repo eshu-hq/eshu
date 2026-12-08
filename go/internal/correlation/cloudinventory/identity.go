@@ -19,6 +19,9 @@ const (
 	// ProviderAzure is the normalized provider token for Azure inventory facts
 	// whose raw identity is an ARM resource id.
 	ProviderAzure = "azure"
+	// ProviderCloudflare is the normalized provider token for Cloudflare
+	// control-plane resource inventory facts.
+	ProviderCloudflare = "cloudflare"
 )
 
 // cloudResourceUIDPrefix namespaces every canonical cloud resource uid so the
@@ -74,7 +77,7 @@ func ResolveProviderIdentity(provider, raw string) Resolution {
 	normalizedRaw := strings.TrimSpace(raw)
 
 	switch normalizedProvider {
-	case ProviderAWS, ProviderGCP, ProviderAzure:
+	case ProviderAWS, ProviderGCP, ProviderAzure, ProviderCloudflare:
 	default:
 		return Resolution{Provider: normalizedProvider, Outcome: ResolutionOutcomeUnsupported}
 	}
@@ -111,6 +114,10 @@ func providerIdentityIsKeyable(provider, raw string) bool {
 	case ProviderAzure:
 		// ARM resource ids are rooted at /subscriptions/ (case-insensitive).
 		return strings.HasPrefix(strings.ToLower(raw), "/subscriptions/")
+	case ProviderCloudflare:
+		// Canonical Cloudflare resource identities start with "cloudflare:" followed
+		// by account/global/kind/id segments.
+		return strings.HasPrefix(raw, "cloudflare:") && len(raw) > len("cloudflare:") && !strings.HasSuffix(raw, ":")
 	default:
 		return false
 	}

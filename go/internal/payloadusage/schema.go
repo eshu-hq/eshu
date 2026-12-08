@@ -324,6 +324,17 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	// a directly-emitted fact decoded by the reducer through the typed seam
 	// (factschema_decode_runtime_declaration.go).
 	"FactKindRuntimeDeclarationVersion": "runtime_declaration.version.v1.schema.json",
+	// cloudflare family (eshu-hq/eshu#12303): all eight Cloudflare collector
+	// kinds decoded via factschema_decode_cloudflare.go for
+	// DomainCloudflareResourceMaterialization (and DomainDNSRecordMaterialization).
+	"FactKindCloudflareZone":              "cloudflare_zone.v1.schema.json",
+	"FactKindCloudflareDNSRecord":         "cloudflare_dns_record.v1.schema.json",
+	"FactKindCloudflareWAFRuleset":        "cloudflare_waf_ruleset.v1.schema.json",
+	"FactKindCloudflareEdgeRule":          "cloudflare_edge_rule.v1.schema.json",
+	"FactKindCloudflareZeroTrustTunnel":   "cloudflare_zero_trust_tunnel.v1.schema.json",
+	"FactKindCloudflareAccessApp":         "cloudflare_access_app.v1.schema.json",
+	"FactKindCloudflareLogpushJob":        "cloudflare_logpush_job.v1.schema.json",
+	"FactKindCloudflareCollectionWarning": "cloudflare_collection_warning.v1.schema.json",
 }
 
 // jsonSchemaDocument is the subset of a checked-in factschema JSON Schema

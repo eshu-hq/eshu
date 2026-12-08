@@ -32,6 +32,12 @@ func TestResolveProviderIdentityKnownProviders(t *testing.T) {
 			raw:      "/subscriptions/0000/resourceGroups/rg-prod/providers/Microsoft.Compute/virtualMachines/api-1",
 			wantKind: ResolutionOutcomeAdmitted,
 		},
+		{
+			name:     "cloudflare_canonical_resource_id",
+			provider: ProviderCloudflare,
+			raw:      "cloudflare:cf-acct-1:global:cloudflare_zone:zone-1",
+			wantKind: ResolutionOutcomeAdmitted,
+		},
 	}
 
 	uids := map[string]struct{}{}

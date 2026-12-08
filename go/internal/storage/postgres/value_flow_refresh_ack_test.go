@@ -181,4 +181,41 @@ func TestSplitValueFlowRefreshAckIntentsRoutesAWSResourceForDNSAndRefresh(t *tes
 	if groupsRetractOnly[0].changedKeysUnbounded {
 		t.Fatal("retract-only AWS group unexpectedly set changedKeysUnbounded=true")
 	}
+
+	// GCP and Cloudflare are cross-scope cloud completion producers for
+	// DomainCloudflareResourceMaterialization and DomainDNSRecordMaterialization:
+	// positive CanonicalWrites OR retracted_nodes > 0 emits, zero-write/zero-retract
+	// suppresses, and neither is mistakenly placed in isValueFlowRefreshProducer.
+	for _, domain := range []reducercontract.Domain{
+		reducer.DomainGCPResourceMaterialization,
+		reducercontract.DomainCloudflareResourceMaterialization,
+	} {
+		if isValueFlowRefreshProducer(domain) {
+			t.Fatalf("%s must not enter isValueFlowRefreshProducer", domain)
+		}
+		keptCloud, cloudWriteGroups := splitValueFlowRefreshAckIntents(
+			[]reducercontract.Intent{intent("cloud-write-"+string(domain), domain)},
+			map[string]reducercontract.Result{"cloud-write-" + string(domain): {CanonicalWrites: 2}},
+		)
+		if len(keptCloud) != 0 || len(cloudWriteGroups) != 1 || len(cloudWriteGroups[0].emitIDs) != 1 {
+			t.Fatalf("%s canonical writes did not emit completion event: kept=%d groups=%+v", domain, len(keptCloud), cloudWriteGroups)
+		}
+		_, cloudRetractGroups := splitValueFlowRefreshAckIntents(
+			[]reducercontract.Intent{intent("cloud-retract-"+string(domain), domain)},
+			map[string]reducercontract.Result{"cloud-retract-" + string(domain): {
+				CanonicalWrites: 0,
+				SubSignals:      map[string]float64{reducer.AWSResourceRetractedNodesSignal: 1},
+			}},
+		)
+		if len(cloudRetractGroups) != 1 || len(cloudRetractGroups[0].emitIDs) != 1 {
+			t.Fatalf("%s retracted-only run did not emit completion event: groups=%+v", domain, cloudRetractGroups)
+		}
+		_, cloudEmptyGroups := splitValueFlowRefreshAckIntents(
+			[]reducercontract.Intent{intent("cloud-empty-"+string(domain), domain)},
+			map[string]reducercontract.Result{"cloud-empty-" + string(domain): {CanonicalWrites: 0}},
+		)
+		if len(cloudEmptyGroups) != 1 || len(cloudEmptyGroups[0].emitIDs) != 0 {
+			t.Fatalf("%s empty run unexpectedly emitted completion event: groups=%+v", domain, cloudEmptyGroups)
+		}
+	}
 }

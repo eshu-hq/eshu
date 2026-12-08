@@ -4,7 +4,7 @@
 
 ## Purpose and ownership boundary
 
-Owns intent-trigger matching across `aws_dns_record`, `gcp_dns_record`, `azure_dns_record`, and hosted DNS zone fallback resources (`aws_route53_hosted_zone`, `dns.googleapis.com/ManagedZone`, Azure DNS zones) so generations where all DNS records disappear still reconcile and retract stale state.
+Owns intent-trigger matching across `aws_dns_record`, `gcp_dns_record`, `azure_dns_record`, `cloudflare_dns_record`, and hosted DNS zone fallback resources (`aws_route53_hosted_zone`, `dns.googleapis.com/ManagedZone`, Azure DNS zones, `cloudflare_zone`) so generations where all DNS records disappear still reconcile and retract stale state.
 
 ## Exported surface
 

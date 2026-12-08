@@ -1,0 +1,10 @@
+{
+  "scenario": "cloudflare-resource-materialization",
+  "cassette": "none: storage/cypher/cloudflare.CloudflareGraphWriter operates over flat map[string]any node property and FRONTED_BY/ROUTES_TO edge rows; the deterministic fixture rows live inline in go/internal/replay/costcounting/cloudflare_resource_materialization_cost_test.go",
+  "description": "Two deterministic proxied Cloudflare DNSRecord CloudResource nodes fronting one matched AWS ALB origin driven through graphowner.CloudResourceGatedWriter over resource.CloudResourceNodeWriter plus graphowner.CloudflareGraphLockedWriter over CloudflareGraphWriter.WriteCloudflareNodeProperties, WriteCloudflareEdges, and RetractStaleCloudflareEdges over a shared InstrumentedExecutor. Base :CloudResource node writes fit in one UNWIND batch (1), node property updates fit in one UNWIND batch (1), FRONTED_BY edges group into one UNWIND batch (1), ROUTES_TO edges group into one UNWIND batch (1), and scope-and-evidence-scoped stale-edge retraction runs as one statement (1), emitting exactly 5 statements/batches (eshu_dp_neo4j_batches_executed_total=5, statements_executed=5). An N+1 per-record write loop exceeds this budget.",
+  "refresh_path": "manual: edit the inline fixture rows in cloudflare_resource_materialization_cost_test.go and this file together in the same diff",
+  "budgets": {
+    "eshu_dp_neo4j_batches_executed_total": 5,
+    "statements_executed": 5
+  }
+}

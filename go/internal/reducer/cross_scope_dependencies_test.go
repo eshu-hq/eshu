@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
+	cloudflarecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloudflare"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -98,8 +99,34 @@ func TestDNSRecordMaterializationDefinitionCarriesCatalogDependency(t *testing.T
 		t.Fatalf("dns_record_materialization must declare exactly one cross-scope dependency, got %d", len(def.CrossScopeDependencies))
 	}
 	producers := def.CrossScopeDependencies[0].ProducerDomains
-	want := []reducercontract.Domain{DomainAWSResourceMaterialization}
+	want := []reducercontract.Domain{
+		DomainAWSResourceMaterialization,
+		DomainCloudflareResourceMaterialization,
+	}
 	if !slices.Equal(producers, want) {
 		t.Fatalf("dns_record_materialization cross-scope producers = %v, want %v", producers, want)
+	}
+}
+
+// TestCloudflareResourceMaterializationDefinitionCarriesCatalogDependency proves
+// the catalog is actually wired onto the registered cloudflare_resource_materialization
+// definition so cross-scope AWS/GCP producer completions schedule Cloudflare wakeups.
+func TestCloudflareResourceMaterializationDefinitionCarriesCatalogDependency(t *testing.T) {
+	t.Parallel()
+
+	def := cloudflarecloud.MaterializationDomainDefinition()
+	if err := def.Validate(); err != nil {
+		t.Fatalf("cloudflare_resource_materialization definition is invalid: %v", err)
+	}
+	if len(def.CrossScopeDependencies) != 1 {
+		t.Fatalf("cloudflare_resource_materialization must declare exactly one cross-scope dependency, got %d", len(def.CrossScopeDependencies))
+	}
+	producers := def.CrossScopeDependencies[0].ProducerDomains
+	want := []reducercontract.Domain{
+		DomainAWSResourceMaterialization,
+		DomainGCPResourceMaterialization,
+	}
+	if !slices.Equal(producers, want) {
+		t.Fatalf("cloudflare_resource_materialization cross-scope producers = %v, want %v", producers, want)
 	}
 }

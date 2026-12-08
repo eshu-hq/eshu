@@ -352,3 +352,20 @@ func TestCloudDNSMaterializedEdgeDomainTypes(t *testing.T) {
 		}
 	}
 }
+
+func TestCloudflareOriginEdgesMaterializedEdgeDomainTypes(t *testing.T) {
+	t.Parallel()
+
+	got, err := MaterializedEdgeDomainEdgeTypes("cloudflare_origin_edges")
+	if err != nil {
+		t.Fatalf("MaterializedEdgeDomainEdgeTypes(cloudflare_origin_edges) error = %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("cloudflare_origin_edges edge types len = %d, want 2: %v", len(got), got)
+	}
+	for _, edgeType := range []string{"FRONTED_BY", "ROUTES_TO"} {
+		if _, ok := got[edgeType]; !ok {
+			t.Fatalf("cloudflare_origin_edges edge types missing %q: %v", edgeType, got)
+		}
+	}
+}

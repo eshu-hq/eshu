@@ -66,9 +66,15 @@ func TestBuildReducerIntent(t *testing.T) {
 	t.Run("every provider source kind triggers on its own", func(t *testing.T) {
 		t.Parallel()
 		for kind, provider := range map[string]string{
-			cloud.AWSResourceFactKind:        "aws",
-			cloud.GCPCloudResourceFactKind:   "gcp",
-			cloud.AzureCloudResourceFactKind: "azure",
+			cloud.AWSResourceFactKind:               "aws",
+			cloud.GCPCloudResourceFactKind:          "gcp",
+			cloud.AzureCloudResourceFactKind:        "azure",
+			cloud.CloudflareZoneFactKind:            "cloudflare",
+			cloud.CloudflareDNSRecordFactKind:       "cloudflare",
+			cloud.CloudflareWAFRulesetFactKind:      "cloudflare",
+			cloud.CloudflareZeroTrustTunnelFactKind: "cloudflare",
+			cloud.CloudflareAccessAppFactKind:       "cloudflare",
+			cloud.CloudflareLogpushJobFactKind:      "cloudflare",
 		} {
 			lookup := projectorintent.NewFactLookup([]facts.Envelope{
 				{FactID: "decoy-1", FactKind: "file"},

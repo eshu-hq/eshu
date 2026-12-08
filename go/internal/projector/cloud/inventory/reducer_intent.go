@@ -15,14 +15,21 @@ import (
 // triggers shared cloud-inventory admission. It stays in lockstep with the
 // fact-kind allowlist the admission evidence loader reads.
 var cloudInventoryAdmissionSourceFactKinds = map[string]struct{}{
-	cloud.AWSResourceFactKind:        {},
-	cloud.GCPCloudResourceFactKind:   {},
-	cloud.AzureCloudResourceFactKind: {},
+	cloud.AWSResourceFactKind:               {},
+	cloud.GCPCloudResourceFactKind:          {},
+	cloud.AzureCloudResourceFactKind:        {},
+	cloud.CloudflareZoneFactKind:            {},
+	cloud.CloudflareDNSRecordFactKind:       {},
+	cloud.CloudflareWAFRulesetFactKind:      {},
+	cloud.CloudflareZeroTrustTunnelFactKind: {},
+	cloud.CloudflareAccessAppFactKind:       {},
+	cloud.CloudflareLogpushJobFactKind:      {},
 }
 
 // BuildReducerIntent enqueues one reducer intent that
 // admits the scope generation's provider cloud-inventory source facts
-// (aws_resource, gcp_cloud_resource, azure_cloud_resource) into the shared
+// (aws_resource, gcp_cloud_resource, azure_cloud_resource, and admitted
+// cloudflare_* facts) into the shared
 // canonical CloudResource identity keyspace as reducer_cloud_resource_identity
 // rows, which back GET /api/v0/cloud/inventory (#2209). Without this trigger the
 // admission handler — though registered and wired — never receives an intent, so

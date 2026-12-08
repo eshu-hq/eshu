@@ -30,7 +30,7 @@ constants, `ContainerImageIdentityFactKind`, `ProjectionDomains`,
 `DeployableUnitReopenFingerprintRecorder`, the generation-check func
 types, the shared first-generation retract predicate
 (`DecideFirstGenerationRetract`, `RetractDecision`, `RetractReasons` and the
-`RetractReason*` constants, #8167), and the not-yet-active generation deferral (`ErrGenerationNotYetActive`,
+`RetractReason*` constants, #8167), the shared cloud-resource retraction port and admission readiness classifier (`CloudResourceNodeRetracter`, `ErrCloudAdmissionUndrained`, `CloudAdmissionNotReadyFailureClass`, `ClassifyCloudRetractError`), and the not-yet-active generation deferral (`ErrGenerationNotYetActive`,
 `GenerationNotYetActiveError`, `GenerationActivationNotReadyFailureClass`). See
 [doc.go](doc.go) for the package contract.
 

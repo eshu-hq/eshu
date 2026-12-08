@@ -191,6 +191,12 @@ func TestPostgresCloudInventoryEvidenceLoaderKeysRawIdentityPerProvider(t *testi
 		"WHEN 'aws_resource'",
 		"WHEN 'gcp_cloud_resource'",
 		"WHEN 'azure_cloud_resource'",
+		"WHEN 'cloudflare_zone'",
+		"WHEN 'cloudflare_dns_record'",
+		"WHEN 'cloudflare_waf_ruleset'",
+		"WHEN 'cloudflare_zero_trust_tunnel'",
+		"WHEN 'cloudflare_access_app'",
+		"WHEN 'cloudflare_logpush_job'",
 	} {
 		if !strings.Contains(q.query, branch) {
 			t.Fatalf("query missing per-fact-kind branch %q:\n%s", branch, q.query)
@@ -380,5 +386,120 @@ func TestCloudInventoryRecordFromRowNoAttributesYieldsNilAttributes(t *testing.T
 	}
 	if record.Attributes != nil {
 		t.Fatalf("Attributes = %#v, want nil for payload with no attributes key", record.Attributes)
+	}
+}
+
+func TestPostgresCloudInventoryEvidenceLoaderMapsCloudflareFacts(t *testing.T) {
+	t.Parallel()
+
+	const (
+		scopeID      = "cloudflare:cf-acct-1:global"
+		generationID = "gen-cf-1"
+		accountID    = "cf-acct-1"
+	)
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{
+				{cloud.CloudflareZoneFactKind, "cloudflare:" + accountID + ":global:cloudflare_zone:zone-1", []byte(`{
+					"account_id":"` + accountID + `",
+					"zone_id":"zone-1",
+					"zone_name":"example.com",
+					"status":"active",
+					"tls_mode":"strict"
+				}`)},
+				{cloud.CloudflareDNSRecordFactKind, "cloudflare:" + accountID + ":global:cloudflare_dns_record:zone-1/rec-1", []byte(`{
+					"account_id":"` + accountID + `",
+					"zone_id":"zone-1",
+					"record_id":"rec-1",
+					"record_name":"app.example.com",
+					"normalized_record_name":"app.example.com",
+					"record_type":"CNAME",
+					"proxied":true,
+					"target":"alb.us-east-1.elb.amazonaws.com"
+				}`)},
+				{cloud.CloudflareWAFRulesetFactKind, "cloudflare:" + accountID + ":global:cloudflare_waf_ruleset:rs-1", []byte(`{
+					"account_id":"` + accountID + `",
+					"ruleset_id":"rs-1",
+					"name":"default",
+					"kind":"managed",
+					"phase":"http_request_firewall_managed"
+				}`)},
+				{cloud.CloudflareZeroTrustTunnelFactKind, "cloudflare:" + accountID + ":global:cloudflare_zero_trust_tunnel:tun-1", []byte(`{
+					"account_id":"` + accountID + `",
+					"tunnel_id":"tun-1",
+					"name":"prod-tunnel",
+					"status":"healthy"
+				}`)},
+				{cloud.CloudflareAccessAppFactKind, "cloudflare:" + accountID + ":global:cloudflare_access_app:app-1", []byte(`{
+					"account_id":"` + accountID + `",
+					"app_id":"app-1",
+					"name":"Portal",
+					"app_type":"self_hosted",
+					"domain":"portal.example.com"
+				}`)},
+				{cloud.CloudflareLogpushJobFactKind, "cloudflare:" + accountID + ":global:cloudflare_logpush_job:job-1", []byte(`{
+					"account_id":"` + accountID + `",
+					"job_id":"job-1",
+					"dataset":"http_requests",
+					"enabled":true,
+					"destination_scheme":"s3"
+				}`)},
+			}},
+		},
+	}
+
+	loader := PostgresCloudInventoryEvidenceLoader{DB: db}
+	records, err := loader.LoadCloudInventoryEvidence(context.Background(), scopeID, generationID)
+	if err != nil {
+		t.Fatalf("LoadCloudInventoryEvidence() error = %v, want nil", err)
+	}
+	if got, want := len(records), 6; got != want {
+		t.Fatalf("len(records) = %d, want %d", got, want)
+	}
+	byKind := make(map[string]reducercloudinventory.CloudInventoryRecord, len(records))
+	for _, r := range records {
+		byKind[r.FactKind] = r
+		if r.Provider != "cloudflare" {
+			t.Fatalf("kind %q provider = %q, want cloudflare", r.FactKind, r.Provider)
+		}
+		if r.AccountID != accountID {
+			t.Fatalf("kind %q account_id = %q, want %q", r.FactKind, r.AccountID, accountID)
+		}
+		if r.SourceLayer != reducercloudinventory.SourceLayerObserved {
+			t.Fatalf("kind %q source layer = %q, want observed", r.FactKind, r.SourceLayer)
+		}
+		if r.Attributes != nil {
+			t.Fatalf("kind %q attributes = %#v, want closed nil allowlist", r.FactKind, r.Attributes)
+		}
+	}
+	if got, want := byKind[cloud.CloudflareZoneFactKind].ResourceType, cloud.CloudflareZoneFactKind; got != want {
+		t.Fatalf("zone resource_type = %q, want %q", got, want)
+	}
+	if got, want := byKind[cloud.CloudflareDNSRecordFactKind].RawIdentity, "cloudflare:"+accountID+":global:cloudflare_dns_record:zone-1/rec-1"; got != want {
+		t.Fatalf("dns raw_identity = %q, want %q", got, want)
+	}
+	if got, want := byKind[cloud.CloudflareWAFRulesetFactKind].ResourceType, cloud.CloudflareWAFRulesetFactKind; got != want {
+		t.Fatalf("waf resource_type = %q, want %q", got, want)
+	}
+	if got, want := byKind[cloud.CloudflareZeroTrustTunnelFactKind].RawIdentity, "cloudflare:"+accountID+":global:cloudflare_zero_trust_tunnel:tun-1"; got != want {
+		t.Fatalf("tunnel raw_identity = %q, want %q", got, want)
+	}
+	if got, want := byKind[cloud.CloudflareAccessAppFactKind].RawIdentity, "cloudflare:"+accountID+":global:cloudflare_access_app:app-1"; got != want {
+		t.Fatalf("access_app raw_identity = %q, want %q", got, want)
+	}
+	if got, want := byKind[cloud.CloudflareLogpushJobFactKind].RawIdentity, "cloudflare:"+accountID+":global:cloudflare_logpush_job:job-1"; got != want {
+		t.Fatalf("logpush_job raw_identity = %q, want %q", got, want)
+	}
+	for _, k := range []string{
+		cloud.CloudflareZoneFactKind,
+		cloud.CloudflareDNSRecordFactKind,
+		cloud.CloudflareWAFRulesetFactKind,
+		cloud.CloudflareZeroTrustTunnelFactKind,
+		cloud.CloudflareAccessAppFactKind,
+		cloud.CloudflareLogpushJobFactKind,
+	} {
+		if !strings.Contains(db.queries[0].query, k) {
+			t.Fatalf("query missing Cloudflare source kind %q", k)
+		}
 	}
 }

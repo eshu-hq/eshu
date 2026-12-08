@@ -103,6 +103,10 @@ type Paths struct {
 	// builder decodes to anchor an os_package finding's SubjectDigest on a
 	// real image digest instead of the os_package's own opaque ScopeID).
 	ScannerWorkerStructDir string
+	// CloudflareStructDir is sdk/go/factschema/cloudflare/v1 (eshu-hq/eshu#12303:
+	// the Cloudflare control-plane, DNS record, WAF, edge rule, tunnel, access app,
+	// logpush, and warning facts the reducer decodes).
+	CloudflareStructDir string
 	// ProjectorDir is go/internal/projector — the source of the projector's
 	// decode-seam files (ProjectorDecodeFiles) and the canonical-extractor files
 	// ScanDecodeUsage walks for the projector-side decode sites. The projector is
@@ -230,6 +234,7 @@ func ResolvePaths(p Paths) Paths {
 		{&resolved.SubmoduleStructDir, "submodule"},
 		{&resolved.RuntimeDeclarationStructDir, "runtimedeclaration"},
 		{&resolved.ScannerWorkerStructDir, "scannerworker"},
+		{&resolved.CloudflareStructDir, "cloudflare"},
 	} {
 		if strings.TrimSpace(*family.dir) == "" {
 			*family.dir = filepath.Join(resolved.RepoRoot, "sdk", "go", "factschema", family.name, "v1")

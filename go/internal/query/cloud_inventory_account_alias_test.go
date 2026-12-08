@@ -66,6 +66,7 @@ func TestBuildCloudInventoryIdentitiesSQLAccountAliasMatchesCanonicalPayload(t *
 		accountID string
 	}{
 		{"aws account_id", "account_id", "aws", "111111111111"},
+		{"cloudflare account_id", "account_id", "cloudflare", "cf-acct-1"},
 		{"gcp project_id", "project_id", "gcp", "eshu-prod"},
 		{"azure subscription_id", "subscription_id", "azure", "11111111-2222-3333-4444-555555555555"},
 	}
@@ -290,8 +291,10 @@ func TestCloudInventoryHandlerAccountAliasProviderMismatchRejected(t *testing.T)
 		{"account_id", "azure"},
 		{"project_id", "aws"},
 		{"project_id", "azure"},
+		{"project_id", "cloudflare"},
 		{"subscription_id", "aws"},
 		{"subscription_id", "gcp"},
+		{"subscription_id", "cloudflare"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.aliasKey+"_with_"+tc.mismatchedProvider, func(t *testing.T) {

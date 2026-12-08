@@ -6,6 +6,7 @@
     "postgres_scheduled_inventory.d/aws_cloud.json",
     "postgres_scheduled_inventory.d/claim.json",
     "postgres_scheduled_inventory.d/clouddns.json",
+    "postgres_scheduled_inventory.d/cloudflare.json",
     "postgres_scheduled_inventory.d/completion.json",
     "postgres_scheduled_inventory.d/container_image_retention.json",
     "postgres_scheduled_inventory.d/containerimage.json",

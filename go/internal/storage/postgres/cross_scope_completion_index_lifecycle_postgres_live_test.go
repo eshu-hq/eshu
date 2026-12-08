@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-const crossScopeCompletionSourceIndex = "fact_work_items_cross_scope_source_v3_idx"
+const crossScopeCompletionSourceIndex = "fact_work_items_cross_scope_source_v4_idx"
 
 func TestCrossScopeCompletionQueueMigrationLifecycleLive(t *testing.T) {
 	db := openContainerImageIdentityAckCapabilityProofDB(t)
@@ -203,7 +203,7 @@ WHERE stage = 'reducer'
 }
 
 func crossScopeCompletionIndexDefinition(t *testing.T) Definition {
-	return crossScopeCompletionDefinition(t, "fact_work_items_cross_scope_source_v3_idx")
+	return crossScopeCompletionDefinition(t, "fact_work_items_cross_scope_source_v4_idx")
 }
 
 func crossScopeCompletionDefinition(t *testing.T, name string) Definition {

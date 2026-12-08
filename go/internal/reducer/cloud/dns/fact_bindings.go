@@ -34,3 +34,13 @@ var AzureHandleBinding = contract.Bind(contract.Binding{
 	Symbol:     "Handle",
 	Kinds:      []string{"azure_dns_record", "azure_cloud_resource"},
 })
+
+// CloudflareHandleBinding declares this package's verified reducer consumption
+// of cloudflare_dns_record and cloudflare_zone facts. Build-time metadata only.
+var CloudflareHandleBinding = contract.Bind(contract.Binding{
+	ID:         "dns/dns_handle_cloudflare",
+	FamilyID:   "cloudflare",
+	ReducerDir: "go/internal/reducer/cloud/dns",
+	Symbol:     "Handle",
+	Kinds:      []string{"cloudflare_dns_record", "cloudflare_zone"},
+})

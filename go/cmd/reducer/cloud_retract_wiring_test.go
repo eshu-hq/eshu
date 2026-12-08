@@ -62,6 +62,7 @@ func TestBuildReducerServiceWiresCloudRetractSeams(t *testing.T) {
 		// and PriorGeneration on the production path too.
 		{domain: reducer.DomainAzureResourceMaterialization, wantErr: "retract dead cloud resource nodes"},
 		{domain: reducer.DomainGCPResourceMaterialization, wantErr: "retract dead cloud resource nodes"},
+		{domain: reducercontract.DomainCloudflareResourceMaterialization, wantErr: "retract dead cloud resource nodes"},
 	} {
 		t.Run(string(tc.domain), func(t *testing.T) {
 			intent := reducercontract.Intent{
@@ -96,6 +97,9 @@ type retractWiringDB struct {
 }
 
 func (f *retractWiringDB) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	if strings.Contains(query, "fact_records") && strings.Contains(query, "gcp_cloud_resource") {
+		return &fakeEmptyRows{}, nil
+	}
 	if strings.Contains(query, "SELECT generation_id") && strings.Contains(query, "FROM scope_generations") {
 		return &retractWiringStringRows{value: "generation-123"}, nil
 	}
@@ -150,6 +154,13 @@ func (f *retractWiringDB) QueryContext(ctx context.Context, query string, args .
 						"tenancy":                     "default",
 						"nitro_enclave_enabled":       false,
 						"correlation_anchors":         []any{"i-deleted"},
+					})
+				case cloud.CloudflareZoneFactKind:
+					return retractWiringEnvelopeRows(cloud.CloudflareZoneFactKind, map[string]any{
+						"account_id": "cf-acct-deleted",
+						"zone_id":    "zone-deleted",
+						"zone_name":  "deleted.example.com",
+						"status":     "active",
 					})
 				}
 			}

@@ -324,6 +324,15 @@ builders:
             - template: MATCH (source:CloudResource)-[rel]->() WHERE source.uid IN $source_uids AND rel.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source DELETE rel
           source_sha256: 10f324c91c6d565eee78fe76ede759b091146e8c07fa5857a400c40f50315a92
           exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit tests, not the corpus replay
+    - file: internal/storage/cypher/cloudflare/writer.go
+      builders:
+        - symbol: (*CloudflareGraphWriter).executeCloudflareRetract
+          count: 1
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - {}
+          source_sha256: 2c4fa6a47558e1aae5365d895d1d250dbf6f02777097a921b997ccf0433ebeb9
+          exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit tests, not the corpus replay
     - file: internal/storage/cypher/cloud/dns/writer.go
       builders:
         - symbol: (*Writer).executeRetract

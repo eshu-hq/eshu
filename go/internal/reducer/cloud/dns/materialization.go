@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -128,9 +129,11 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 			cloud.AWSDNSRecordFactKind,
 			cloud.GCPDNSRecordFactKind,
 			cloud.AzureDNSRecordFactKind,
+			cloud.CloudflareDNSRecordFactKind,
 			cloud.AWSResourceFactKind,
 			cloud.GCPCloudResourceFactKind,
 			cloud.AzureCloudResourceFactKind,
+			cloud.CloudflareZoneFactKind,
 		},
 	)
 	if err != nil {
@@ -197,16 +200,9 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		}, nil
 	}
 
-	joinIdx := newResourceJoinIndex()
-	for _, env := range envelopes {
-		joinIdx.indexEnvelope(env)
-	}
-	for _, pair := range accounts {
-		accountResources, err := h.Store.LoadActiveAccountResources(ctx, pair.provider, pair.accountID)
-		if err != nil {
-			return reducercontract.Result{}, fmt.Errorf("load active account resources for dns join (%s/%s): %w", pair.provider, pair.accountID, err)
-		}
-		joinIdx.indexAccountResourceFacts(accountResources, intent.ScopeID)
+	joinIdx, err := h.buildDNSJoinIndex(ctx, intent.ScopeID, envelopes, accounts)
+	if err != nil {
+		return reducercontract.Result{}, err
 	}
 
 	pgRecords, nodeRows, edgeRows, tally := buildMaterializedDNSRows(intent, decodedDNS, joinIdx, quarantined)
@@ -251,6 +247,26 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	}, nil
 }
 
+func (h Handler) buildDNSJoinIndex(
+	ctx context.Context,
+	scopeID string,
+	envelopes []facts.Envelope,
+	accounts []providerAccountKey,
+) (*resourceJoinIndex, error) {
+	joinIdx := newResourceJoinIndex()
+	for _, env := range envelopes {
+		joinIdx.indexEnvelope(env)
+	}
+	for _, pair := range accounts {
+		accountResources, err := h.Store.LoadActiveAccountResources(ctx, pair.provider, pair.accountID)
+		if err != nil {
+			return nil, fmt.Errorf("load active account resources for dns join (%s/%s): %w", pair.provider, pair.accountID, err)
+		}
+		joinIdx.indexAccountResourceFacts(accountResources, scopeID)
+	}
+	return joinIdx, nil
+}
+
 func (h Handler) syncGraph(
 	ctx context.Context,
 	intent reducercontract.Intent,
@@ -261,7 +277,7 @@ func (h Handler) syncGraph(
 	if h.GraphWriter == nil {
 		return 0, 0, true, nil
 	}
-	sameGenRefresh := forceRetract || intent.RequeueReason == string(telemetry.RequeueReasonCompletionWake)
+	sameGenRefresh := forceRetract || intent.AttemptCount > 1 || strings.TrimSpace(intent.RequeueReason) != ""
 	writeStart := time.Now()
 	if err := h.GraphWriter.WriteDNSRecordNodes(ctx, nodeRows, intent.ScopeID, intent.GenerationID, dnsEvidenceSource); err != nil {
 		return 0, 0, false, fmt.Errorf("write canonical dns record nodes: %w", err)
@@ -304,7 +320,7 @@ func (h Handler) cloudResourceNodesReady(intent reducercontract.Intent, envelope
 	if h.ReadinessLookup == nil {
 		return true
 	}
-	var hasAWS, hasGCP, hasAzure bool
+	var hasAWS, hasGCP, hasAzure, hasCloudflare bool
 	for _, env := range envelopes {
 		switch env.FactKind {
 		case cloud.AWSResourceFactKind:
@@ -313,6 +329,8 @@ func (h Handler) cloudResourceNodesReady(intent reducercontract.Intent, envelope
 			hasGCP = true
 		case cloud.AzureCloudResourceFactKind:
 			hasAzure = true
+		case cloud.CloudflareZoneFactKind, cloud.CloudflareDNSRecordFactKind:
+			hasCloudflare = true
 		}
 	}
 	checks := []struct {
@@ -322,6 +340,7 @@ func (h Handler) cloudResourceNodesReady(intent reducercontract.Intent, envelope
 		{present: hasAWS, prefix: "aws_resource_materialization:"},
 		{present: hasGCP, prefix: "gcp_resource_materialization:"},
 		{present: hasAzure, prefix: "azure_resource_materialization:"},
+		{present: hasCloudflare, prefix: "cloudflare_resource_materialization:"},
 	}
 	for _, c := range checks {
 		if !c.present {
@@ -340,7 +359,7 @@ func (h Handler) cloudResourceNodesReady(intent reducercontract.Intent, envelope
 }
 
 func (h Handler) shouldSkipRetract(ctx context.Context, intent reducercontract.Intent) (bool, error) {
-	if h.PriorGenerationCheck == nil || intent.AttemptCount > 1 {
+	if h.PriorGenerationCheck == nil || intent.AttemptCount > 1 || strings.TrimSpace(intent.RequeueReason) != "" {
 		return false, nil
 	}
 	hasPrior, err := h.PriorGenerationCheck(ctx, intent.ScopeID, intent.GenerationID)
@@ -354,7 +373,7 @@ func (h Handler) recordMetrics(ctx context.Context, tally dnsTally) {
 	if h.Instruments == nil {
 		return
 	}
-	for _, provider := range []string{providerAWS, providerGCP, providerAzure} {
+	for _, provider := range []string{providerAWS, providerGCP, providerAzure, providerCloudflare} {
 		h.Instruments.RecordDNSRecordMaterializationRecordOutcome(ctx, provider, "materialized", int64(tally.records[provider]))
 		h.Instruments.RecordDNSRecordMaterializationRecordOutcome(ctx, provider, "fingerprinted", int64(tally.fingerprinted[provider]))
 		h.Instruments.RecordDNSRecordMaterializationRecordOutcome(ctx, provider, "skipped_invalid", int64(tally.skippedInvalid[provider]))

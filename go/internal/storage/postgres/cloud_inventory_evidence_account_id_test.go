@@ -278,3 +278,69 @@ func TestPostgresCloudInventoryEvidenceLoaderGCPBlankProjectIDWithNoDerivableSeg
 		t.Fatalf("AccountID = %q, want empty string for an org-level asset with no derivable project segment", got)
 	}
 }
+
+func TestCloudInventoryRecordFromRowValidatesCloudflareAccessAppAndLogpushSchemas(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name     string
+		factKind string
+		rawID    string
+		payload  string
+		wantOK   bool
+	}{
+		{
+			name:     "valid access app",
+			factKind: cloud.CloudflareAccessAppFactKind,
+			rawID:    "cloudflare:cf-acct-1:global:cloudflare_access_app:app-1",
+			payload:  `{"account_id":"cf-acct-1","app_id":"app-1","name":"Portal","app_type":"self_hosted"}`,
+			wantOK:   true,
+		},
+		{
+			name:     "access app numeric account_id rejected",
+			factKind: cloud.CloudflareAccessAppFactKind,
+			rawID:    "cloudflare:123:global:cloudflare_access_app:app-1",
+			payload:  `{"account_id":123,"app_id":"app-1","name":"Portal","app_type":"self_hosted"}`,
+			wantOK:   false,
+		},
+		{
+			name:     "access app missing app_type rejected",
+			factKind: cloud.CloudflareAccessAppFactKind,
+			rawID:    "cloudflare:cf-acct-1:global:cloudflare_access_app:app-1",
+			payload:  `{"account_id":"cf-acct-1","app_id":"app-1","name":"Portal"}`,
+			wantOK:   false,
+		},
+		{
+			name:     "valid logpush job",
+			factKind: cloud.CloudflareLogpushJobFactKind,
+			rawID:    "cloudflare:cf-acct-1:global:cloudflare_logpush_job:job-1",
+			payload:  `{"account_id":"cf-acct-1","job_id":"job-1","dataset":"http_requests","enabled":true,"destination_scheme":"s3"}`,
+			wantOK:   true,
+		},
+		{
+			name:     "logpush job numeric account_id rejected",
+			factKind: cloud.CloudflareLogpushJobFactKind,
+			rawID:    "cloudflare:123:global:cloudflare_logpush_job:job-1",
+			payload:  `{"account_id":123,"job_id":"job-1","dataset":"http_requests","enabled":true,"destination_scheme":"s3"}`,
+			wantOK:   false,
+		},
+		{
+			name:     "logpush job missing dataset rejected",
+			factKind: cloud.CloudflareLogpushJobFactKind,
+			rawID:    "cloudflare:cf-acct-1:global:cloudflare_logpush_job:job-1",
+			payload:  `{"account_id":"cf-acct-1","job_id":"job-1","enabled":true,"destination_scheme":"s3"}`,
+			wantOK:   false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			record, ok := cloudInventoryRecordFromRow(tc.factKind, tc.rawID, []byte(tc.payload))
+			if ok != tc.wantOK {
+				t.Fatalf("cloudInventoryRecordFromRow(%s) ok = %t, want %t (record=%#v)", tc.factKind, ok, tc.wantOK, record)
+			}
+		})
+	}
+}

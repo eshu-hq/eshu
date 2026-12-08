@@ -159,6 +159,7 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 	"WriteReadsRemoteStateEdges":      "tfstate_reads_remote_state",
 	"WriteReadsCloudResourceEdges":    "tfstate_reads_cloud_resource",
 	"WriteTagCorrelatedWithEdges":     "tfstate_tag_correlation",
+	"WriteCloudflareEdges":            "cloudflare_origin_edges",
 	"WriteDNSRecordEdges":             "cloud_dns",
 	"WriteIndirectExposureEdges":      "indirect_exposure",
 
@@ -239,6 +240,7 @@ var directMaterializedEdgeNodeOnlyPorts = map[string]string{
 	"WriteS3InternetExposureNodes":       "S3InternetExposure",
 	"WriteIndirectExposureNodes":         "IndirectExposure",
 	"WriteKubernetesWorkloadNodes":       "KubernetesWorkload",
+	"WriteCloudflareNodeProperties":      "CloudResource",
 	"WriteDNSRecordNodes":                "DNSRecord",
 }
 

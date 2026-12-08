@@ -35,6 +35,7 @@ import (
 	gcprelationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/gcp/relationship"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/resource"
 	tfstatecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/tfstate"
+	cloudflarecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloudflare"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	k8snodewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes"
@@ -61,6 +62,7 @@ type canonicalGraphWriters struct {
 	appliedAsEdge                   *tfstatecypher.AppliedAsEdgeWriter
 	appliedCrossStackEdge           *tfstatecypher.CrossStackEdgeWriter
 	dnsRecord                       *dnscypher.Writer
+	cloudflare                      *graphowner.CloudflareGraphLockedWriter
 	gcpCloudResourceEdge            *gcprelationship.GCPCloudResourceEdgeWriter
 	azureCloudResourceEdge          *azurerelationship.AzureCloudResourceEdgeWriter
 	workloadCloudRelationshipEdge   *awsrelationship.WorkloadCloudRelationshipWriter
@@ -158,6 +160,7 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 	rawS3InternetExposureNode := s3.NewS3InternetExposureNodeWriter(exec, reader, batchSize)
 	rawEC2InstanceIdentityNode := ec2.NewEC2InstanceIdentityNodeWriter(exec, reader, batchSize)
 	rawIndirectExposure := exposure.NewIndirectExposureWriter(exec, reader, batchSize)
+	rawCloudflare := cloudflarecypher.NewCloudflareGraphWriter(exec, batchSize)
 	return canonicalGraphWriters{
 		cloudResourceNode:               graphowner.NewCloudResourceGatedWriter(ownerGate, rawCloudResourceNode.WriteCloudResourceNodes),
 		ec2InstanceNode:                 graphowner.NewEC2InstanceGatedWriter(ownerGate, rawEC2InstanceNode.WriteEC2InstanceNodes),
@@ -168,6 +171,7 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 		appliedAsEdge:                   tfstatecypher.NewAppliedAsEdgeWriter(exec, batchSize),
 		appliedCrossStackEdge:           tfstatecypher.NewCrossStackEdgeWriter(exec, batchSize),
 		dnsRecord:                       dnscypher.NewWriter(exec, batchSize),
+		cloudflare:                      graphowner.NewCloudflareGraphLockedWriter(lockGate, rawCloudflare),
 		gcpCloudResourceEdge:            gcprelationship.NewGCPCloudResourceEdgeWriter(exec, batchSize),
 		azureCloudResourceEdge:          azurerelationship.NewAzureCloudResourceEdgeWriter(exec, batchSize),
 		workloadCloudRelationshipEdge:   awsrelationship.NewWorkloadCloudRelationshipWriter(exec, batchSize),

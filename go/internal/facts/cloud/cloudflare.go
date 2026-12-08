@@ -91,14 +91,13 @@ func CloudflareSchemaVersion(factKind string) (string, bool) {
 }
 
 // CloudflareFamilyDeclaration is the typed fact-family contract declaration for
-// the cloudflare family (eshu-hq/eshu#12301). It is build-time metadata: the
-// fact-kind-registry generator discovers it statically and derives the
-// registry, shards, and catalog from it.
+// the cloudflare family (eshu-hq/eshu#12301, materialized by #12303). It is
+// build-time metadata: the fact-kind-registry generator discovers it statically
+// and derives the registry, shards, and catalog from it.
 //
-// Seven kinds are disclosed DispositionUnconsumed until Wave 2 reducer
-// materialization (#12303) lands; cloudflare_waf_ruleset is consumed by Phase 2
-// indirect public exposure (#12305) in go/internal/reducer/internetexposure.
-// ReadSurface stays "none" until the query read surfaces ship. Canonical payload
+// All eight kinds are consumed by Wave 2 reducer materialization (#12303),
+// and cloudflare_waf_ruleset is also consumed by Phase 2 indirect public
+// exposure (#12305) in go/internal/reducer/internetexposure. Canonical payload
 // schemas are mirrored under sdk/go/factschema/schema/ from the pinned
 // github.com/eshu-hq/eshu-sdk/factschema module (eshu-hq/eshu-sdk#114) and are
 // verified via factschema.SchemaBytes in cloudflare_test.go.
@@ -111,62 +110,44 @@ var CloudflareFamilyDeclaration = contract.Declare(contract.Family{
 	ReducerDomain:          "cloudflare_resource_materialization",
 	ProjectionHook:         "cloudflare_resource_materialization",
 	AdmissionHook:          "facts.ValidateSchemaVersion",
-	ReadSurface:            "none",
+	ReadSurface:            "GET /api/v0/cloud/inventory",
 	TruthProfile:           "provider_gated",
 	ProviderKeyIndependent: false,
 	Kinds: []contract.Kind{
 		{
-			Kind:              "cloudflare_access_app",
-			PayloadSchema:     "sdk/go/factschema/schema/cloudflare_access_app.v1.schema.json",
-			Disposition:       contract.DispositionUnconsumed,
-			NoReducerReason:   "Contract-only kind for eshu-hq/eshu#12301: Wave 2 reducer materialization lands in eshu-hq/eshu#12303, so no reducer consumes this kind yet.",
-			NoReducerEvidence: "rg -n CloudflareAccessAppFactKind go/internal/reducer go/internal/projector go/internal/query go/internal/storage/postgres go/internal/relationships -g *.go --glob !*_test.go -> 0 matches at declaration time; same for the wire string cloudflare_access_app",
+			Kind:          "cloudflare_access_app",
+			PayloadSchema: "sdk/go/factschema/schema/cloudflare_access_app.v1.schema.json",
 		},
 		{
-			Kind:              "cloudflare_collection_warning",
-			PayloadSchema:     "sdk/go/factschema/schema/cloudflare_collection_warning.v1.schema.json",
-			Disposition:       contract.DispositionUnconsumed,
-			NoReducerReason:   "Contract-only kind for eshu-hq/eshu#12301: Wave 2 reducer materialization lands in eshu-hq/eshu#12303, so no reducer consumes this kind yet.",
-			NoReducerEvidence: "rg -n CloudflareCollectionWarningFactKind go/internal/reducer go/internal/projector go/internal/query go/internal/storage/postgres go/internal/relationships -g *.go --glob !*_test.go -> 0 matches at declaration time; same for the wire string cloudflare_collection_warning",
+			Kind:          "cloudflare_collection_warning",
+			PayloadSchema: "sdk/go/factschema/schema/cloudflare_collection_warning.v1.schema.json",
 		},
 		{
-			Kind:              "cloudflare_dns_record",
-			PayloadSchema:     "sdk/go/factschema/schema/cloudflare_dns_record.v1.schema.json",
-			Disposition:       contract.DispositionUnconsumed,
-			NoReducerReason:   "Contract-only kind for eshu-hq/eshu#12301: Wave 2 reducer materialization lands in eshu-hq/eshu#12303, so no reducer consumes this kind yet.",
-			NoReducerEvidence: "rg -n CloudflareDNSRecordFactKind go/internal/reducer go/internal/projector go/internal/query go/internal/storage/postgres go/internal/relationships -g *.go --glob !*_test.go -> 0 matches at declaration time; same for the wire string cloudflare_dns_record",
+			Kind:           "cloudflare_dns_record",
+			ReducerDomain:  "dns_record_materialization",
+			ProjectionHook: "dns_record_materialization",
+			ReadSurface:    "GET /api/v0/cloud/dns-records",
+			PayloadSchema:  "sdk/go/factschema/schema/cloudflare_dns_record.v1.schema.json",
 		},
 		{
-			Kind:              "cloudflare_edge_rule",
-			PayloadSchema:     "sdk/go/factschema/schema/cloudflare_edge_rule.v1.schema.json",
-			Disposition:       contract.DispositionUnconsumed,
-			NoReducerReason:   "Contract-only kind for eshu-hq/eshu#12301: Wave 2 reducer materialization lands in eshu-hq/eshu#12303, so no reducer consumes this kind yet.",
-			NoReducerEvidence: "rg -n CloudflareEdgeRuleFactKind go/internal/reducer go/internal/projector go/internal/query go/internal/storage/postgres go/internal/relationships -g *.go --glob !*_test.go -> 0 matches at declaration time; same for the wire string cloudflare_edge_rule",
+			Kind:          "cloudflare_edge_rule",
+			PayloadSchema: "sdk/go/factschema/schema/cloudflare_edge_rule.v1.schema.json",
 		},
 		{
-			Kind:              "cloudflare_logpush_job",
-			PayloadSchema:     "sdk/go/factschema/schema/cloudflare_logpush_job.v1.schema.json",
-			Disposition:       contract.DispositionUnconsumed,
-			NoReducerReason:   "Contract-only kind for eshu-hq/eshu#12301: Wave 2 reducer materialization lands in eshu-hq/eshu#12303, so no reducer consumes this kind yet.",
-			NoReducerEvidence: "rg -n CloudflareLogpushJobFactKind go/internal/reducer go/internal/projector go/internal/query go/internal/storage/postgres go/internal/relationships -g *.go --glob !*_test.go -> 0 matches at declaration time; same for the wire string cloudflare_logpush_job",
+			Kind:          "cloudflare_logpush_job",
+			PayloadSchema: "sdk/go/factschema/schema/cloudflare_logpush_job.v1.schema.json",
 		},
 		{
 			Kind:          "cloudflare_waf_ruleset",
 			PayloadSchema: "sdk/go/factschema/schema/cloudflare_waf_ruleset.v1.schema.json",
 		},
 		{
-			Kind:              "cloudflare_zero_trust_tunnel",
-			PayloadSchema:     "sdk/go/factschema/schema/cloudflare_zero_trust_tunnel.v1.schema.json",
-			Disposition:       contract.DispositionUnconsumed,
-			NoReducerReason:   "Contract-only kind for eshu-hq/eshu#12301: Wave 2 reducer materialization lands in eshu-hq/eshu#12303, so no reducer consumes this kind yet.",
-			NoReducerEvidence: "rg -n CloudflareZeroTrustTunnelFactKind go/internal/reducer go/internal/projector go/internal/query go/internal/storage/postgres go/internal/relationships -g *.go --glob !*_test.go -> 0 matches at declaration time; same for the wire string cloudflare_zero_trust_tunnel",
+			Kind:          "cloudflare_zero_trust_tunnel",
+			PayloadSchema: "sdk/go/factschema/schema/cloudflare_zero_trust_tunnel.v1.schema.json",
 		},
 		{
-			Kind:              "cloudflare_zone",
-			PayloadSchema:     "sdk/go/factschema/schema/cloudflare_zone.v1.schema.json",
-			Disposition:       contract.DispositionUnconsumed,
-			NoReducerReason:   "Contract-only kind for eshu-hq/eshu#12301: Wave 2 reducer materialization lands in eshu-hq/eshu#12303, so no reducer consumes this kind yet.",
-			NoReducerEvidence: "rg -n CloudflareZoneFactKind go/internal/reducer go/internal/projector go/internal/query go/internal/storage/postgres go/internal/relationships -g *.go --glob !*_test.go -> 0 matches at declaration time; same for the wire string cloudflare_zone",
+			Kind:          "cloudflare_zone",
+			PayloadSchema: "sdk/go/factschema/schema/cloudflare_zone.v1.schema.json",
 		},
 	},
 	Producers: []contract.Producer{

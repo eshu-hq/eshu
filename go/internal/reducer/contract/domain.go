@@ -35,6 +35,9 @@ const (
 	DomainCloudAssetResolution Domain = "cloud_asset_resolution"
 	// DomainCloudInventoryAdmission owns cloud inventory admission.
 	DomainCloudInventoryAdmission Domain = "cloud_inventory_admission"
+	// DomainCloudflareResourceMaterialization owns Cloudflare resource node
+	// materialization, cross-cloud origin correlation, and origin-bypass detection.
+	DomainCloudflareResourceMaterialization Domain = "cloudflare_resource_materialization"
 	// DomainCodeCallMaterialization owns code-call materialization.
 	DomainCodeCallMaterialization Domain = "code_call_materialization"
 	// DomainCodeDrifted owns drifted parallel-implementation materialization
@@ -325,6 +328,7 @@ var knownDomains = map[Domain]struct{}{
 	DomainIncidentRepositoryCorrelation:            {},
 	DomainSecretsIAMGraphProjection:                {},
 	DomainCloudInventoryAdmission:                  {},
+	DomainCloudflareResourceMaterialization:        {},
 	DomainEshuSearchDocument:                       {},
 }
 

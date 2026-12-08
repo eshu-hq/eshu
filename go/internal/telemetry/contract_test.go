@@ -180,6 +180,7 @@ func TestSpanNames(t *testing.T) {
 		"reducer.aws_cloud_image_materialization",
 		"reducer.terraform_state_cloud_materialization",
 		"reducer.dns_record_materialization",
+		"reducer.cloudflare_resource_materialization",
 		"reducer.gcp_relationship_materialization",
 		"reducer.azure_relationship_materialization",
 		"reducer.observability_coverage_materialization",

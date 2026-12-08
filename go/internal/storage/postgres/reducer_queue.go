@@ -482,6 +482,9 @@ func (q ReducerQueue) Ack(ctx context.Context, intent reducercontract.Intent, re
 			query = ackValueFlowRefreshProducerReducerWorkQuery
 			args = append(args, string(intent.Domain), shouldEmitValueFlowRefresh(result))
 		}
+	} else if isCrossScopeCloudCompletionProducer(intent.Domain) {
+		query = ackValueFlowRefreshProducerReducerWorkQuery
+		args = append(args, string(intent.Domain), shouldEmitCloudResourceCompletion(result))
 	}
 	if intent.Domain == reducer.DomainWorkloadMaterialization {
 		// #8169: the workload ACK also re-triggers the service catalog

@@ -135,10 +135,10 @@ func DecodeCursor(raw string) (Cursor, error) {
 	return cursor, nil
 }
 
-// IsValidProvider reports whether provider is one of aws, gcp, or azure.
+// IsValidProvider reports whether provider is one of aws, gcp, azure, or cloudflare.
 func IsValidProvider(provider string) bool {
 	switch provider {
-	case "aws", "gcp", "azure":
+	case "aws", "gcp", "azure", "cloudflare":
 		return true
 	default:
 		return false

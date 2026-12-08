@@ -20,7 +20,7 @@ import (
 // go/internal/runtime/deploy_checkout_test.go: every helper fails closed on
 // any other commit, so a skew between the pins surfaces as a test failure,
 // not a silent drift.
-const expectedDeployCheckoutCommit = "cf4af7bb98dbfdfd00c4201338345e5c085e02b3"
+const expectedDeployCheckoutCommit = "38cee87b9558055504b7f61671b832deed195f27"
 
 // deployCheckoutForContract resolves the eshu-deploy checkout the
 // chart-binding tests read the Helm chart from. It fails closed: a missing

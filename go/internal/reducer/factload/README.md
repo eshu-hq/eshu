@@ -25,6 +25,8 @@ This package owns:
 - `LoadFactsForKinds` and `LoadFactsForKindAndPayloadValue` — the two scoped
   read shapes, with the push-down and fallback logic.
 - `ClassifyFactLoadError` and `retryableFactLoadError` — the retry decision.
+- `CloudResourceRowUIDSet` and `RetractDeadCloudResourceNodes` — shared generation-diff
+  candidate extraction and globally-gated dead CloudResource node retraction.
 - The fact-kind name constants the scoped loader filters on.
 
 It does not own decoding. A loaded envelope whose payload is malformed is
