@@ -2,12 +2,11 @@
 family_id: cloudflare
 kind: cloudflare_zero_trust_tunnel
 schema_version: 1.0.0
-read_surface: none
+read_surface: GET /api/v0/cloud/inventory
 payload_schema: sdk/go/factschema/schema/cloudflare_zero_trust_tunnel.v1.schema.json
 payload_schema_registered: true
 producers:
     - collector-cloudflare
-disposition: unconsumed
-no_reducer_reason: 'Contract-only kind for eshu-hq/eshu#12301: Wave 2 reducer materialization lands in eshu-hq/eshu#12303, so no reducer consumes this kind yet.'
-no_reducer_evidence: rg -n CloudflareZeroTrustTunnelFactKind go/internal/reducer go/internal/projector go/internal/query go/internal/storage/postgres go/internal/relationships -g *.go --glob !*_test.go -> 0 matches at declaration time; same for the wire string cloudflare_zero_trust_tunnel
-declaration: go/internal/facts/cloud/cloudflare.go:157
+reducer_bindings:
+    - cloudflare/cloudflare_handle
+declaration: go/internal/facts/cloud/cloudflare.go:146

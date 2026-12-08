@@ -7,6 +7,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/image"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/group"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/dns"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloudflare"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 )
 
@@ -92,6 +93,15 @@ var multiTypeDirectMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 			dns.RetractDNSRecordEdgesByUIDsCypher,
 		},
 		IdentityCypher: dns.CanonicalDNSRecordEdgeUpsertCypherFormat,
+	},
+	"cloudflare_origin_edges": {
+		EdgeTypes:     cloudflare.CloudflareRelationshipTypes(),
+		RetractKind:   retractKindRelAlternation,
+		RetractCypher: cloudflare.RetractCloudflareEdgesCypher,
+		RetractVariants: []string{
+			cloudflare.RetractStaleCloudflareEdgesCypher,
+		},
+		IdentityCypher: cloudflare.CanonicalCloudflareEdgeUpsertCypherFormat,
 	},
 }
 

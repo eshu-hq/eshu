@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package cloudflare
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+)
+
+type recordingExecutor struct {
+	statements []sourcecypher.Statement
+	err        error
+}
+
+func (e *recordingExecutor) Execute(_ context.Context, stmt sourcecypher.Statement) error {
+	if e.err != nil {
+		return e.err
+	}
+	e.statements = append(e.statements, stmt)
+	return nil
+}
+
+func TestCloudflareRelationshipTypesClosedVocabulary(t *testing.T) {
+	t.Parallel()
+
+	relTypes := CloudflareRelationshipTypes()
+	if len(relTypes) != 2 {
+		t.Fatalf("len(CloudflareRelationshipTypes()) = %d, want 2: %v", len(relTypes), relTypes)
+	}
+	if _, ok := relTypes["FRONTED_BY"]; !ok {
+		t.Fatal("missing FRONTED_BY")
+	}
+	if _, ok := relTypes["ROUTES_TO"]; !ok {
+		t.Fatal("missing ROUTES_TO")
+	}
+}
+
+func TestWriteCloudflareEdgesValidatesVocabularyAndBatches(t *testing.T) {
+	t.Parallel()
+
+	exec := &recordingExecutor{}
+	w := NewCloudflareGraphWriter(exec, 2)
+
+	err := w.WriteCloudflareEdges(context.Background(), []map[string]any{
+		{
+			"source_uid":           "aws:123:us-east-1:aws_elbv2_load_balancer:alb-1",
+			"target_uid":           "cloudflare:cf1:global:cloudflare_dns_record:z1/r1",
+			"relationship_type":    "FRONTED_BY",
+			"resolution_mode":      ResolutionModeHostnameExact,
+			"account_id":           "cf1",
+			"origin_bypass_state":  "bypass_risk",
+			"origin_bypass_risk":   true,
+			"origin_bypass_reason": "internet_sg_without_edge_header",
+		},
+		{
+			"source_uid":           "cloudflare:cf1:global:cloudflare_dns_record:z1/r1",
+			"target_uid":           "aws:123:us-east-1:aws_elbv2_load_balancer:alb-1",
+			"relationship_type":    "ROUTES_TO",
+			"resolution_mode":      ResolutionModeHostnameExact,
+			"account_id":           "cf1",
+			"origin_bypass_state":  "bypass_risk",
+			"origin_bypass_risk":   true,
+			"origin_bypass_reason": "internet_sg_without_edge_header",
+		},
+	}, "cf:cf1:global:cloudflare", "gen-1", EvidenceSource)
+	if err != nil {
+		t.Fatalf("WriteCloudflareEdges() error = %v", err)
+	}
+	if len(exec.statements) != 2 {
+		t.Fatalf("got %d statements (1 per rel type), want 2", len(exec.statements))
+	}
+	for _, stmt := range exec.statements {
+		if !strings.Contains(stmt.Cypher, "MATCH (source:CloudResource {uid: row.source_uid})") {
+			t.Fatalf("missing source CloudResource anchor:\n%s", stmt.Cypher)
+		}
+		if !strings.Contains(stmt.Cypher, "MATCH (target:CloudResource {uid: row.target_uid})") {
+			t.Fatalf("missing target CloudResource anchor:\n%s", stmt.Cypher)
+		}
+		if !strings.Contains(stmt.Cypher, "{scope_id: row.scope_id}]->(target)") {
+			t.Fatalf("edge MERGE must key on scope_id so identical edges across sibling scopes never collapse:\n%s", stmt.Cypher)
+		}
+		rows := stmt.Parameters["rows"].([]map[string]any)
+		if len(rows) != 1 || rows[0]["evidence_source"] != EvidenceSource {
+			t.Fatalf("unexpected rows: %#v", rows)
+		}
+	}
+}
+
+func TestWriteCloudflareEdgesRejectsUnknownRelationshipType(t *testing.T) {
+	t.Parallel()
+
+	exec := &recordingExecutor{}
+	w := NewCloudflareGraphWriter(exec, 10)
+	err := w.WriteCloudflareEdges(context.Background(), []map[string]any{
+		{
+			"source_uid":        "a",
+			"target_uid":        "b",
+			"relationship_type": "ARBITRARY_EDGE",
+		},
+	}, "scope-1", "gen-1", EvidenceSource)
+	if err == nil {
+		t.Fatal("expected error for unsupported relationship_type")
+	}
+}
+
+func TestWriteCloudflareEdgesRejectsEmptyScopeID(t *testing.T) {
+	t.Parallel()
+
+	exec := &recordingExecutor{}
+	w := NewCloudflareGraphWriter(exec, 10)
+	err := w.WriteCloudflareEdges(context.Background(), []map[string]any{
+		{
+			"source_uid":        "aws:123:us-east-1:aws_elbv2_load_balancer:alb-1",
+			"target_uid":        "cloudflare:cf1:global:cloudflare_dns_record:z1/r1",
+			"relationship_type": "FRONTED_BY",
+		},
+	}, "   ", "gen-1", EvidenceSource)
+	if err == nil {
+		t.Fatal("expected error for empty scope_id")
+	}
+}
+
+func TestWriteCloudflareNodePropertiesAndRetracts(t *testing.T) {
+	t.Parallel()
+
+	exec := &recordingExecutor{}
+	w := NewCloudflareGraphWriter(exec, 10)
+
+	err := w.WriteCloudflareNodeProperties(context.Background(), []map[string]any{
+		{
+			"uid":                  "cloudflare:cf1:global:cloudflare_dns_record:z1/r1",
+			"provider":             "cloudflare",
+			"proxied":              true,
+			"origin_bypass_state":  "protected",
+			"origin_bypass_risk":   false,
+			"origin_bypass_reason": "restricted_to_cloudflare_cidrs",
+			"matched_origin_uid":   "aws:123:us-east-1:aws_elbv2_load_balancer:alb-1",
+		},
+	}, "cf:cf1:global:cloudflare", "gen-1", EvidenceSource)
+	if err != nil {
+		t.Fatalf("WriteCloudflareNodeProperties() error = %v", err)
+	}
+	if len(exec.statements) != 1 {
+		t.Fatalf("len(statements) = %d, want 1: %#v", len(exec.statements), exec.statements)
+	}
+	propCypher := exec.statements[0].Cypher
+	if !strings.Contains(propCypher, "MATCH (r:CloudResource {uid: row.uid})") {
+		t.Fatalf("node property write must use MATCH (never MERGE) to avoid fabricating stub nodes:\n%s", propCypher)
+	}
+	if strings.Contains(propCypher, "MERGE (r:CloudResource") {
+		t.Fatalf("node property write must not MERGE CloudResource:\n%s", propCypher)
+	}
+	if strings.Contains(propCypher, "cloudflare_scope_id") {
+		t.Fatalf("node property write must not mutate r.cloudflare_scope_id scalar:\n%s", propCypher)
+	}
+
+	if err := w.RetractCloudflareEdges(context.Background(), []string{"cf:cf1:global:cloudflare"}, "gen-1", EvidenceSource); err != nil {
+		t.Fatalf("RetractCloudflareEdges() error = %v", err)
+	}
+	if err := w.RetractStaleCloudflareEdges(context.Background(), "cf:cf1:global:cloudflare", "gen-2", EvidenceSource); err != nil {
+		t.Fatalf("RetractStaleCloudflareEdges() error = %v", err)
+	}
+	if len(exec.statements) != 3 {
+		t.Fatalf("len(statements) = %d, want 3", len(exec.statements))
+	}
+	for _, stmt := range exec.statements[1:] {
+		if strings.Contains(stmt.Cypher, "cloudflare_scope_id") {
+			t.Fatalf("retract must not gate on node scalar cf.cloudflare_scope_id (breaks shared-UID multi-scope isolation):\n%s", stmt.Cypher)
+		}
+		if !strings.Contains(stmt.Cypher, "MATCH (:CloudResource)-[rel:FRONTED_BY|ROUTES_TO]->(:CloudResource)") {
+			t.Fatalf("retract must match directed FRONTED_BY|ROUTES_TO edges between CloudResource nodes:\n%s", stmt.Cypher)
+		}
+		if !strings.Contains(stmt.Cypher, "rel.scope_id") {
+			t.Fatalf("retract missing edge rel.scope_id guard:\n%s", stmt.Cypher)
+		}
+		if !strings.Contains(stmt.Cypher, "rel.evidence_source = $evidence_source") {
+			t.Fatalf("retract missing evidence_source guard:\n%s", stmt.Cypher)
+		}
+	}
+}

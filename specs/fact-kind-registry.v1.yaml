@@ -65,9 +65,12 @@ families:
         lifecycle_owner: go/internal/facts
         schema_version: 1.0.0
         reducer_domain: cloudflare_resource_materialization
+        reducer_domain_overrides: {cloudflare_dns_record: dns_record_materialization}
         projection_hook: cloudflare_resource_materialization
+        projection_hook_overrides: {cloudflare_dns_record: dns_record_materialization}
         admission_hook: facts.ValidateSchemaVersion
-        read_surface: "none"
+        read_surface: "GET /api/v0/cloud/inventory"
+        read_surface_overrides: {cloudflare_collection_warning: "none", cloudflare_dns_record: "GET /api/v0/cloud/dns-records", cloudflare_edge_rule: "none"}
         truth_profile: provider_gated
         provider_key_independent: false
         payload_schema_overrides: {cloudflare_access_app: sdk/go/factschema/schema/cloudflare_access_app.v1.schema.json, cloudflare_collection_warning: sdk/go/factschema/schema/cloudflare_collection_warning.v1.schema.json, cloudflare_dns_record: sdk/go/factschema/schema/cloudflare_dns_record.v1.schema.json, cloudflare_edge_rule: sdk/go/factschema/schema/cloudflare_edge_rule.v1.schema.json, cloudflare_logpush_job: sdk/go/factschema/schema/cloudflare_logpush_job.v1.schema.json, cloudflare_waf_ruleset: sdk/go/factschema/schema/cloudflare_waf_ruleset.v1.schema.json, cloudflare_zero_trust_tunnel: sdk/go/factschema/schema/cloudflare_zero_trust_tunnel.v1.schema.json, cloudflare_zone: sdk/go/factschema/schema/cloudflare_zone.v1.schema.json}

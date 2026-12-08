@@ -35,6 +35,26 @@ func isValueFlowRefreshProducer(domain reducercontract.Domain) bool {
 	}
 }
 
+// isCrossScopeCloudCompletionProducer reports cloud resource producers that
+// emit cross-scope completion events outside the code_value_flow_refresh
+// singleton (GCP feeds Cloudflare; Cloudflare feeds DNS).
+func isCrossScopeCloudCompletionProducer(domain reducercontract.Domain) bool {
+	switch domain {
+	case reducer.DomainGCPResourceMaterialization,
+		reducer.DomainCloudflareResourceMaterialization:
+		return true
+	default:
+		return false
+	}
+}
+
+// shouldEmitCloudResourceCompletion reports whether a GCP or Cloudflare
+// materialization ACK should emit a completion event so downstream consumers
+// wake on canonical writes or node retractions.
+func shouldEmitCloudResourceCompletion(result reducercontract.Result) bool {
+	return result.CanonicalWrites > 0 || hasAWSResourceRetractionSignal(result)
+}
+
 // shouldEmitValueFlowRefresh applies the affected-repo emit gate to one
 // producer run: positive canonical writes plus an absent (fail-open) or
 // positive affected-repo signal.
@@ -259,7 +279,9 @@ func splitValueFlowRefreshAckIntents(
 	kept := make([]reducercontract.Intent, 0, len(unrelated))
 	byDomain := make(map[reducercontract.Domain]*valueFlowRefreshAckGroup)
 	for _, intent := range unrelated {
-		if !isValueFlowRefreshProducer(intent.Domain) {
+		isRefresh := isValueFlowRefreshProducer(intent.Domain)
+		isCloud := isCrossScopeCloudCompletionProducer(intent.Domain)
+		if !isRefresh && !isCloud {
 			kept = append(kept, intent)
 			continue
 		}
@@ -275,6 +297,12 @@ func splitValueFlowRefreshAckIntents(
 		// is a future caller bug, and a bounded spurious refresh is the
 		// documented better outcome versus a silent missed one (#6884 P2).
 		result, paired := resultByID[intent.IntentID]
+		if isCloud {
+			if !paired || shouldEmitCloudResourceCompletion(result) {
+				group.emitIDs = append(group.emitIDs, intent.IntentID)
+			}
+			continue
+		}
 		if intent.Domain == reducer.DomainAWSResourceMaterialization {
 			if !paired || shouldEmitAWSResourceCompletion(result) {
 				group.emitIDs = append(group.emitIDs, intent.IntentID)

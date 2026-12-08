@@ -41,13 +41,13 @@ func TestSplitReducerAckBatchIntentsKeepsNewestClaimAfterLeaseReclaim(t *testing
 	split, err := splitReducerAckBatchIntents([]reducercontract.Intent{
 		{
 			IntentID:     intentID,
-			Domain:       reducer.DomainGCPResourceMaterialization,
+			Domain:       reducer.DomainAzureResourceMaterialization,
 			AttemptCount: 1,
 			ClaimedAt:    &staleClaim,
 		},
 		{
 			IntentID:     intentID,
-			Domain:       reducer.DomainGCPResourceMaterialization,
+			Domain:       reducer.DomainAzureResourceMaterialization,
 			AttemptCount: 2,
 			ClaimedAt:    &freshClaim,
 		},
@@ -142,13 +142,13 @@ func TestReducerQueueAckBatchReportsSupersededClaimAsClaimRejected(t *testing.T)
 		[]reducercontract.Intent{
 			{
 				IntentID:     intentID,
-				Domain:       reducer.DomainGCPResourceMaterialization,
+				Domain:       reducer.DomainAzureResourceMaterialization,
 				AttemptCount: 1,
 				ClaimedAt:    &staleClaim,
 			},
 			{
 				IntentID:     intentID,
-				Domain:       reducer.DomainGCPResourceMaterialization,
+				Domain:       reducer.DomainAzureResourceMaterialization,
 				AttemptCount: 2,
 				ClaimedAt:    &freshClaim,
 			},
@@ -294,13 +294,13 @@ func TestReducerQueueAckBatchKeepsSupersededSignalBesideCleanTargetAck(t *testin
 			},
 			{
 				IntentID:     supersededID,
-				Domain:       reducer.DomainGCPResourceMaterialization,
+				Domain:       reducer.DomainAzureResourceMaterialization,
 				AttemptCount: 1,
 				ClaimedAt:    &staleClaim,
 			},
 			{
 				IntentID:     supersededID,
-				Domain:       reducer.DomainGCPResourceMaterialization,
+				Domain:       reducer.DomainAzureResourceMaterialization,
 				AttemptCount: 2,
 				ClaimedAt:    &freshClaim,
 			},
@@ -317,7 +317,7 @@ func TestReducerQueueAckBatchKeepsSupersededSignalBesideCleanTargetAck(t *testin
 		t.Fatalf("AckBatch() exec count = %d, want %d (the container-image target block)", got, want)
 	}
 	if got, want := len(database.queries), 1; got != want {
-		t.Fatalf("AckBatch() query count = %d, want %d (the unrelated GCP block)", got, want)
+		t.Fatalf("AckBatch() query count = %d, want %d (the unrelated Azure block)", got, want)
 	}
 }
 
@@ -336,13 +336,13 @@ func TestReducerQueueAckBatchNamesSupersededClaims(t *testing.T) {
 	intents := []reducercontract.Intent{
 		{
 			IntentID:     intentID,
-			Domain:       reducer.DomainGCPResourceMaterialization,
+			Domain:       reducer.DomainAzureResourceMaterialization,
 			AttemptCount: 1,
 			ClaimedAt:    &staleClaim,
 		},
 		{
 			IntentID:     intentID,
-			Domain:       reducer.DomainGCPResourceMaterialization,
+			Domain:       reducer.DomainAzureResourceMaterialization,
 			AttemptCount: 2,
 			ClaimedAt:    &freshClaim,
 		},

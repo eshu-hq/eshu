@@ -48,9 +48,9 @@ API request duration and error metrics.
 - Constructors return fresh definitions. Keep both names, descriptions, input
   schemas, and their local order byte-for-byte compatible unless an MCP
   contract change is approved.
-- Provider-specific aliases remain explicit: `account_id` requires AWS,
-  `project_id` requires GCP, and `subscription_id` requires Azure. Registration
-  must not expose raw provider locators or credentials.
+- Provider-specific aliases remain explicit: `account_id` requires AWS or
+  Cloudflare, `project_id` requires GCP, and `subscription_id` requires Azure.
+  Registration must not expose raw provider locators or credentials.
 
 ## Related docs
 

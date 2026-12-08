@@ -49,3 +49,63 @@ func TestCloudResourceAndSummaryOpenAPIContract(t *testing.T) {
 		t.Fatal("/api/v0/cloud/resources/summary missing group_by parameter")
 	}
 }
+
+func TestCloudInventoryAndDNSRecordsOpenAPICloudflareContract(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name     string
+		fragment string
+		path     string
+	}{
+		{name: "inventory", fragment: Inventory, path: "/api/v0/cloud/inventory"},
+		{name: "dns_records", fragment: DNSRecords, path: "/api/v0/cloud/dns-records"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			trimmed := strings.TrimSuffix(strings.TrimSpace(tc.fragment), ",")
+			var paths map[string]any
+			if err := json.Unmarshal([]byte("{"+trimmed+"}"), &paths); err != nil {
+				t.Fatalf("%s fragment is not valid JSON: %v", tc.name, err)
+			}
+			entry, ok := paths[tc.path].(map[string]any)
+			if !ok {
+				t.Fatalf("%s missing path %q", tc.name, tc.path)
+			}
+			getOp := entry["get"].(map[string]any)
+			params := getOp["parameters"].([]any)
+
+			foundProvider := false
+			foundAccount := false
+			for _, raw := range params {
+				param := raw.(map[string]any)
+				switch param["name"] {
+				case "provider":
+					foundProvider = true
+					enum := param["schema"].(map[string]any)["enum"].([]any)
+					hasCF := false
+					for _, v := range enum {
+						if v == "cloudflare" {
+							hasCF = true
+						}
+					}
+					if !hasCF {
+						t.Fatalf("%s provider enum %v missing cloudflare", tc.path, enum)
+					}
+				case "account_id":
+					foundAccount = true
+					desc, _ := param["description"].(string)
+					if !strings.Contains(desc, "Cloudflare") {
+						t.Fatalf("%s account_id description %q missing Cloudflare", tc.path, desc)
+					}
+				}
+			}
+			if !foundProvider || !foundAccount {
+				t.Fatalf("%s missing expected parameters (provider=%v account_id=%v)", tc.path, foundProvider, foundAccount)
+			}
+		})
+	}
+}

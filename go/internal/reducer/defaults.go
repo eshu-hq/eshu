@@ -20,6 +20,7 @@ import (
 	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudasset"
+	cloudflarecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloudflare"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/affected"
@@ -294,6 +295,11 @@ type DefaultHandlers struct {
 	// DNSRecordStore and DNSRecordGraphWriter wire DomainDNSRecordMaterialization (#12224).
 	DNSRecordStore       dnscloud.DNSRecordStore
 	DNSRecordGraphWriter dnscloud.DNSRecordGraphWriter
+
+	// CloudflareOriginLookup and CloudflareGraphWriter wire
+	// DomainCloudflareResourceMaterialization (#12303).
+	CloudflareOriginLookup cloudflarecloud.OriginCandidateLookup
+	CloudflareGraphWriter  cloudflarecloud.CloudflareGraphWriter
 
 	// RefreshAffectedGraph runs the value-flow refresh emit gate (issue #6785)
 	// over each producer's committed keys. The four producer handlers consult

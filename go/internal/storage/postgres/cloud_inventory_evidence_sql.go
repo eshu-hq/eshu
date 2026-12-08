@@ -25,22 +25,94 @@ SELECT
     fact.fact_kind AS fact_kind,
     NULLIF(btrim(
         CASE fact.fact_kind
-            WHEN 'aws_resource'         THEN fact.payload->>'arn'
-            WHEN 'gcp_cloud_resource'   THEN fact.payload->>'full_resource_name'
-            WHEN 'azure_cloud_resource' THEN fact.payload->>'arm_resource_id'
+            WHEN 'aws_resource'                  THEN fact.payload->>'arn'
+            WHEN 'gcp_cloud_resource'            THEN fact.payload->>'full_resource_name'
+            WHEN 'azure_cloud_resource'          THEN fact.payload->>'arm_resource_id'
+            WHEN 'cloudflare_zone' THEN
+                CASE WHEN NULLIF(btrim(fact.payload->>'account_id'), '') IS NOT NULL
+                      AND NULLIF(btrim(fact.payload->>'zone_id'), '') IS NOT NULL
+                     THEN 'cloudflare:' || btrim(fact.payload->>'account_id') || ':global:cloudflare_zone:' || btrim(fact.payload->>'zone_id')
+                END
+            WHEN 'cloudflare_dns_record' THEN
+                CASE WHEN NULLIF(btrim(fact.payload->>'account_id'), '') IS NOT NULL
+                      AND NULLIF(btrim(fact.payload->>'zone_id'), '') IS NOT NULL
+                      AND NULLIF(btrim(fact.payload->>'record_id'), '') IS NOT NULL
+                     THEN 'cloudflare:' || btrim(fact.payload->>'account_id') || ':global:cloudflare_dns_record:' || btrim(fact.payload->>'zone_id') || '/' || btrim(fact.payload->>'record_id')
+                END
+            WHEN 'cloudflare_waf_ruleset' THEN
+                CASE WHEN NULLIF(btrim(fact.payload->>'account_id'), '') IS NOT NULL
+                      AND NULLIF(btrim(fact.payload->>'ruleset_id'), '') IS NOT NULL
+                     THEN 'cloudflare:' || btrim(fact.payload->>'account_id') || ':global:cloudflare_waf_ruleset:' || btrim(fact.payload->>'ruleset_id')
+                END
+            WHEN 'cloudflare_zero_trust_tunnel' THEN
+                CASE WHEN NULLIF(btrim(fact.payload->>'account_id'), '') IS NOT NULL
+                      AND NULLIF(btrim(fact.payload->>'tunnel_id'), '') IS NOT NULL
+                     THEN 'cloudflare:' || btrim(fact.payload->>'account_id') || ':global:cloudflare_zero_trust_tunnel:' || btrim(fact.payload->>'tunnel_id')
+                END
+            WHEN 'cloudflare_access_app' THEN
+                CASE WHEN NULLIF(btrim(fact.payload->>'account_id'), '') IS NOT NULL
+                      AND NULLIF(btrim(fact.payload->>'app_id'), '') IS NOT NULL
+                     THEN 'cloudflare:' || btrim(fact.payload->>'account_id') || ':global:cloudflare_access_app:' || btrim(fact.payload->>'app_id')
+                END
+            WHEN 'cloudflare_logpush_job' THEN
+                CASE WHEN NULLIF(btrim(fact.payload->>'account_id'), '') IS NOT NULL
+                      AND NULLIF(btrim(fact.payload->>'job_id'), '') IS NOT NULL
+                     THEN 'cloudflare:' || btrim(fact.payload->>'account_id') || ':global:cloudflare_logpush_job:' || btrim(fact.payload->>'job_id')
+                END
         END
     ), '') AS raw_identity,
     fact.payload AS payload
 FROM fact_records AS fact
 WHERE fact.scope_id = $1
   AND fact.generation_id = $2
-  AND fact.fact_kind IN ('aws_resource', 'gcp_cloud_resource', 'azure_cloud_resource')
+  AND fact.fact_kind IN (
+      'aws_resource',
+      'gcp_cloud_resource',
+      'azure_cloud_resource',
+      'cloudflare_zone',
+      'cloudflare_dns_record',
+      'cloudflare_waf_ruleset',
+      'cloudflare_zero_trust_tunnel',
+      'cloudflare_access_app',
+      'cloudflare_logpush_job'
+  )
   AND fact.is_tombstone = FALSE
   AND NULLIF(btrim(
         CASE fact.fact_kind
-            WHEN 'aws_resource'         THEN fact.payload->>'arn'
-            WHEN 'gcp_cloud_resource'   THEN fact.payload->>'full_resource_name'
-            WHEN 'azure_cloud_resource' THEN fact.payload->>'arm_resource_id'
+            WHEN 'aws_resource'                  THEN fact.payload->>'arn'
+            WHEN 'gcp_cloud_resource'            THEN fact.payload->>'full_resource_name'
+            WHEN 'azure_cloud_resource'          THEN fact.payload->>'arm_resource_id'
+            WHEN 'cloudflare_zone' THEN
+                CASE WHEN NULLIF(btrim(fact.payload->>'account_id'), '') IS NOT NULL
+                      AND NULLIF(btrim(fact.payload->>'zone_id'), '') IS NOT NULL
+                     THEN 'cloudflare:' || btrim(fact.payload->>'account_id') || ':global:cloudflare_zone:' || btrim(fact.payload->>'zone_id')
+                END
+            WHEN 'cloudflare_dns_record' THEN
+                CASE WHEN NULLIF(btrim(fact.payload->>'account_id'), '') IS NOT NULL
+                      AND NULLIF(btrim(fact.payload->>'zone_id'), '') IS NOT NULL
+                      AND NULLIF(btrim(fact.payload->>'record_id'), '') IS NOT NULL
+                     THEN 'cloudflare:' || btrim(fact.payload->>'account_id') || ':global:cloudflare_dns_record:' || btrim(fact.payload->>'zone_id') || '/' || btrim(fact.payload->>'record_id')
+                END
+            WHEN 'cloudflare_waf_ruleset' THEN
+                CASE WHEN NULLIF(btrim(fact.payload->>'account_id'), '') IS NOT NULL
+                      AND NULLIF(btrim(fact.payload->>'ruleset_id'), '') IS NOT NULL
+                     THEN 'cloudflare:' || btrim(fact.payload->>'account_id') || ':global:cloudflare_waf_ruleset:' || btrim(fact.payload->>'ruleset_id')
+                END
+            WHEN 'cloudflare_zero_trust_tunnel' THEN
+                CASE WHEN NULLIF(btrim(fact.payload->>'account_id'), '') IS NOT NULL
+                      AND NULLIF(btrim(fact.payload->>'tunnel_id'), '') IS NOT NULL
+                     THEN 'cloudflare:' || btrim(fact.payload->>'account_id') || ':global:cloudflare_zero_trust_tunnel:' || btrim(fact.payload->>'tunnel_id')
+                END
+            WHEN 'cloudflare_access_app' THEN
+                CASE WHEN NULLIF(btrim(fact.payload->>'account_id'), '') IS NOT NULL
+                      AND NULLIF(btrim(fact.payload->>'app_id'), '') IS NOT NULL
+                     THEN 'cloudflare:' || btrim(fact.payload->>'account_id') || ':global:cloudflare_access_app:' || btrim(fact.payload->>'app_id')
+                END
+            WHEN 'cloudflare_logpush_job' THEN
+                CASE WHEN NULLIF(btrim(fact.payload->>'account_id'), '') IS NOT NULL
+                      AND NULLIF(btrim(fact.payload->>'job_id'), '') IS NOT NULL
+                     THEN 'cloudflare:' || btrim(fact.payload->>'account_id') || ':global:cloudflare_logpush_job:' || btrim(fact.payload->>'job_id')
+                END
         END
       ), '') IS NOT NULL
 ORDER BY fact.fact_kind ASC, raw_identity ASC, fact.fact_id ASC

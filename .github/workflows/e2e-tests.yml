@@ -75,7 +75,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: eshu-hq/eshu-deploy
-          ref: cf4af7bb98dbfdfd00c4201338345e5c085e02b3
+          ref: 38cee87b9558055504b7f61671b832deed195f27
           path: eshu-deploy
 
       - name: Set up Go

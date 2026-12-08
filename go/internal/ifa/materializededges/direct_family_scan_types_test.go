@@ -78,6 +78,7 @@ func parseCypherPackageWithReducerPorts(
 			"./internal/storage/cypher/canonical/node",
 			"./internal/storage/cypher/canonical/crossplane",
 			"./internal/storage/cypher/cloud/...",
+			"./internal/storage/cypher/cloudflare",
 			"./internal/storage/cypher/edge/...",
 			"./internal/storage/cypher/kubernetes",
 			"./internal/storage/cypher/semantic/...",
@@ -106,6 +107,7 @@ func parseCypherPackageWithReducerPorts(
 				strings.HasSuffix(pkg.PkgPath, "/internal/storage/cypher/canonical/node"),
 				strings.HasSuffix(pkg.PkgPath, "/internal/storage/cypher/canonical/crossplane"),
 				strings.HasSuffix(pkg.PkgPath, "/internal/storage/cypher/kubernetes"),
+				strings.HasSuffix(pkg.PkgPath, "/internal/storage/cypher/cloudflare"),
 				strings.Contains(pkg.PkgPath, "/internal/storage/cypher/cloud/"),
 				strings.Contains(pkg.PkgPath, "/internal/storage/cypher/edge/"),
 				strings.Contains(pkg.PkgPath, "/internal/storage/cypher/semantic/"):

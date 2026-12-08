@@ -33,7 +33,7 @@ func TestToolsPreserveCloudRegistrationContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal cloud tools: %v", err)
 	}
-	const wantDefinitionsHash = "460ff89408273b10319f5656568df06241b10b137c3d77b3f8c8eba8c709e9d6"
+	const wantDefinitionsHash = "f68c25e06993d9c95488253588aec2991707840977d6fe8655507d28b47eccb8"
 	if got := fmt.Sprintf("%x", sha256.Sum256(encoded)); got != wantDefinitionsHash {
 		t.Fatalf("cloud tool definitions hash = %s, want %s", got, wantDefinitionsHash)
 	}

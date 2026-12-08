@@ -1833,7 +1833,7 @@ type Instruments struct {
 	// posture and internet-exposure property writers, and the EC2 instance
 	// identity writer). Labels: family (rds_posture / ec2_internet_exposure /
 	// ec2_block_device_kms_posture / s3_internet_exposure /
-	// ec2_instance_identity / indirect_exposure). This is the operator-facing volume signal
+	// ec2_instance_identity / indirect_exposure / cloudflare_node_properties). This is the operator-facing volume signal
 	// LockOnlyGate had no metric for before #5101 — how much lock-only gating
 	// traffic each posture/exposure writer is doing, alongside the pre-existing
 	// "slow lock wait" structured log.
@@ -2413,6 +2413,19 @@ type Instruments struct {
 	// by closed operation (list_providers, list_modules, excluded_providers,
 	// excluded_modules, module_consumer_counts, module_relationships) and outcome (ok, error).
 	TerraformCatalogQueryDuration metric.Float64Histogram
+	// CloudflareMatchedOrigins counts Cloudflare proxied DNS records matched to
+	// a unique AWS or GCP origin candidate (#12303) by bounded origin provider
+	// (aws, gcp) and resolution_mode (hostname_exact, ip_unique).
+	CloudflareMatchedOrigins metric.Int64Counter
+	// CloudflareUnresolvedOriginTargets counts proxied Cloudflare DNS records
+	// that did not emit origin edges (#12303) by closed reason
+	// (no_matching_origin, ambiguous_origin_match, target_redacted,
+	// origin_evidence_truncated).
+	CloudflareUnresolvedOriginTargets metric.Int64Counter
+	// CloudflareOriginBypassFindings counts Cloudflare origin-bypass posture
+	// evaluations (#12303) by outcome (protected, bypass_risk, unknown) and
+	// closed reason.
+	CloudflareOriginBypassFindings metric.Int64Counter
 	// S3LogsToEdges counts S3 LOGS_TO server-access-log edge projection outcomes
 	// (issue #1144 PR2). Label: resolution_mode (name — the only resolution path,
 	// bucket-name equality against the in-memory join index). It counts only
@@ -6901,7 +6914,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.DNSRecordMaterializationRecords, err = meter.Int64Counter(
 		"eshu_dp_dns_record_materialization_records_total",
-		metric.WithDescription("Total multi-cloud DNS record materialization record outcomes by provider (aws, gcp, azure) and outcome (materialized, fingerprinted, skipped_invalid)"),
+		metric.WithDescription("Total multi-cloud DNS record materialization record outcomes by provider (aws, gcp, azure, cloudflare) and outcome (materialized, fingerprinted, skipped_invalid)"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register DNSRecordMaterializationRecords counter: %w", err)
@@ -6909,7 +6922,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 
 	inst.DNSRecordMaterializationEdges, err = meter.Int64Counter(
 		"eshu_dp_dns_record_materialization_edges_total",
-		metric.WithDescription("Total multi-cloud DNS record IN_ZONE and ROUTES_TO resolution outcomes by provider (aws, gcp, azure) and outcome (in_zone, routes_to, zone_unresolved, target_unresolved, target_ambiguous)"),
+		metric.WithDescription("Total multi-cloud DNS record IN_ZONE and ROUTES_TO resolution outcomes by provider (aws, gcp, azure, cloudflare) and outcome (in_zone, routes_to, zone_unresolved, target_unresolved, target_ambiguous)"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register DNSRecordMaterializationEdges counter: %w", err)
@@ -6932,6 +6945,30 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register TerraformCatalogQueryDuration histogram: %w", err)
+	}
+
+	inst.CloudflareMatchedOrigins, err = meter.Int64Counter(
+		"eshu_dp_cloudflare_matched_origins_total",
+		metric.WithDescription("Total Cloudflare proxied DNS targets resolved to a unique cross-cloud origin by provider and resolution_mode"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register CloudflareMatchedOrigins counter: %w", err)
+	}
+
+	inst.CloudflareUnresolvedOriginTargets, err = meter.Int64Counter(
+		"eshu_dp_cloudflare_unresolved_origin_targets_total",
+		metric.WithDescription("Total Cloudflare proxied DNS targets refused or unresolved by reason (no_matching_origin, ambiguous_origin_match, target_redacted, origin_evidence_truncated)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register CloudflareUnresolvedOriginTargets counter: %w", err)
+	}
+
+	inst.CloudflareOriginBypassFindings, err = meter.Int64Counter(
+		"eshu_dp_cloudflare_origin_bypass_findings_total",
+		metric.WithDescription("Total Cloudflare origin-bypass posture evaluations by outcome (protected, bypass_risk, unknown) and reason"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register CloudflareOriginBypassFindings counter: %w", err)
 	}
 
 	inst.S3LogsToEdges, err = meter.Int64Counter(
@@ -10313,7 +10350,7 @@ func AttrJoinMode(v string) attribute.KeyValue {
 // (cloud_resource / ec2_instance / kubernetes_workload) and the #5101
 // lock-only gate locked-rows counter and lock-wait histogram (rds_posture /
 // ec2_internet_exposure / ec2_block_device_kms_posture / s3_internet_exposure
-// / ec2_instance_identity / indirect_exposure). See MetricDimensionOwnershipFamily.
+// / ec2_instance_identity / indirect_exposure / cloudflare_node_properties). See MetricDimensionOwnershipFamily.
 func AttrOwnershipFamily(v string) attribute.KeyValue {
 	return attribute.String(MetricDimensionOwnershipFamily, v)
 }
@@ -11267,7 +11304,7 @@ func (i *Instruments) RecordTerraformStateCloudEdgeOutcome(ctx context.Context, 
 }
 
 // RecordDNSRecordMaterializationRecordOutcome adds count to DNSRecordMaterializationRecords
-// for a bounded provider (aws, gcp, azure) and outcome (materialized, fingerprinted, skipped_invalid).
+// for a bounded provider (aws, gcp, azure, cloudflare) and outcome (materialized, fingerprinted, skipped_invalid).
 func (i *Instruments) RecordDNSRecordMaterializationRecordOutcome(ctx context.Context, provider, outcome string, count int64) {
 	if i == nil || i.DNSRecordMaterializationRecords == nil || count <= 0 {
 		return
@@ -11276,11 +11313,38 @@ func (i *Instruments) RecordDNSRecordMaterializationRecordOutcome(ctx context.Co
 }
 
 // RecordDNSRecordMaterializationEdgeOutcome adds count to DNSRecordMaterializationEdges
-// for a bounded provider (aws, gcp, azure) and outcome (in_zone, routes_to,
+// for a bounded provider (aws, gcp, azure, cloudflare) and outcome (in_zone, routes_to,
 // zone_unresolved, target_unresolved, target_ambiguous).
 func (i *Instruments) RecordDNSRecordMaterializationEdgeOutcome(ctx context.Context, provider, outcome string, count int64) {
 	if i == nil || i.DNSRecordMaterializationEdges == nil || count <= 0 {
 		return
 	}
 	i.DNSRecordMaterializationEdges.Add(ctx, count, metric.WithAttributes(AttrProvider(provider), AttrOutcome(outcome)))
+}
+
+// RecordCloudflareMatchedOrigin adds count to CloudflareMatchedOrigins for a
+// resolved origin provider (aws, gcp) and resolution mode (hostname_exact, ip_unique).
+func (i *Instruments) RecordCloudflareMatchedOrigin(ctx context.Context, provider, resolutionMode string, count int64) {
+	if i == nil || i.CloudflareMatchedOrigins == nil || count <= 0 {
+		return
+	}
+	i.CloudflareMatchedOrigins.Add(ctx, count, metric.WithAttributes(AttrProvider(provider), AttrResolutionMode(resolutionMode)))
+}
+
+// RecordCloudflareUnresolvedOriginTarget adds count to
+// CloudflareUnresolvedOriginTargets for a closed reason.
+func (i *Instruments) RecordCloudflareUnresolvedOriginTarget(ctx context.Context, reason string, count int64) {
+	if i == nil || i.CloudflareUnresolvedOriginTargets == nil || count <= 0 {
+		return
+	}
+	i.CloudflareUnresolvedOriginTargets.Add(ctx, count, metric.WithAttributes(AttrReason(reason)))
+}
+
+// RecordCloudflareOriginBypassFinding adds count to
+// CloudflareOriginBypassFindings for an outcome (protected, bypass_risk, unknown) and reason.
+func (i *Instruments) RecordCloudflareOriginBypassFinding(ctx context.Context, outcome, reason string, count int64) {
+	if i == nil || i.CloudflareOriginBypassFindings == nil || count <= 0 {
+		return
+	}
+	i.CloudflareOriginBypassFindings.Add(ctx, count, metric.WithAttributes(AttrOutcome(outcome), AttrReason(reason)))
 }

@@ -296,6 +296,29 @@ func TestHandlerValidationAndErrors(t *testing.T) {
 			if strings.Contains(rec.Body.String(), "10.0.0.4") {
 				t.Fatalf("500 response leaked backend error details: %s", rec.Body.String())
 			}
+			if tc.name == "invalid provider" && !strings.Contains(rec.Body.String(), "cloudflare") {
+				t.Fatalf("invalid provider error must name cloudflare: %s", rec.Body.String())
+			}
 		})
+	}
+}
+
+func TestListDNSRecordsCloudflareProviderFilter(t *testing.T) {
+	t.Parallel()
+
+	store := &stubDNSReader{}
+	mux := http.NewServeMux()
+	(&Handler{Store: store, Profile: querycontract.ProfileProduction}).Mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/cloud/dns-records?provider=CLOUDFLARE", nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	if store.lastFilter.Provider != "cloudflare" {
+		t.Fatalf("Provider filter = %q, want cloudflare", store.lastFilter.Provider)
 	}
 }

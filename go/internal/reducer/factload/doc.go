@@ -16,4 +16,8 @@
 // ClassifyFactLoadError marks a transport or availability failure retryable and
 // leaves everything else terminal, so a reducer intent that cannot read its
 // facts retries rather than dead-lettering on a transient outage.
+//
+// [CloudResourceRowUIDSet] and [RetractDeadCloudResourceNodes] implement the
+// shared predecessor-generation UID diff and globally-gated dead node retract
+// loop for root and subpackage cloud resource materialization handlers.
 package factload

@@ -278,6 +278,9 @@ func TestNewInstrumentsNoError(t *testing.T) {
 	assert.NotNil(t, inst.DNSRecordMaterializationEdges, "DNSRecordMaterializationEdges counter should be registered")
 	assert.NotNil(t, inst.TerraformCatalogDeclarationsProjected, "TerraformCatalogDeclarationsProjected counter should be registered")
 	assert.NotNil(t, inst.TerraformCatalogQueryDuration, "TerraformCatalogQueryDuration histogram should be registered")
+	assert.NotNil(t, inst.CloudflareMatchedOrigins, "CloudflareMatchedOrigins counter should be registered")
+	assert.NotNil(t, inst.CloudflareUnresolvedOriginTargets, "CloudflareUnresolvedOriginTargets counter should be registered")
+	assert.NotNil(t, inst.CloudflareOriginBypassFindings, "CloudflareOriginBypassFindings counter should be registered")
 }
 
 func TestNewInstrumentsNilMeterError(t *testing.T) {

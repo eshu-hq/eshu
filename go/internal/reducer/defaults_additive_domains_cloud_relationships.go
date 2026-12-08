@@ -9,6 +9,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
 	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
+	cloudflarecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloudflare"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/ec2instance"
@@ -45,18 +46,10 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 		}
 		definitions = append(definitions, awsCloudImage)
 	}
-	if handlers.FactLoader != nil && handlers.TerraformCatalogWriter != nil {
-		tfCatalog := terraformcataloghandler.Handler{
-			Facts:           handlers.FactLoader,
-			Store:           handlers.TerraformCatalogWriter,
-			BackendResolver: handlers.TerraformBackendResolver,
-			Instruments:     handlers.Instruments,
-			Logger:          handlers.DriftLogger,
-		}
-		definitions = append(definitions, tfCatalog.Definition())
-	}
+	definitions = appendTerraformCatalogDomain(definitions, handlers)
 	definitions = appendTerraformStateCloudDomain(definitions, handlers)
 	definitions = appendCloudDNSMaterializationDomain(definitions, handlers)
+	definitions = appendCloudflareResourceMaterializationDomain(definitions, handlers)
 	if handlers.FactLoader != nil && handlers.WorkloadCloudRelationshipEdgeWriter != nil {
 		workloadCloud := workloadCloudRelationshipMaterializationDomainDefinition()
 		workloadCloud.Handler = WorkloadCloudRelationshipMaterializationHandler{
@@ -226,6 +219,40 @@ func appendS3LogsToMaterializationDomain(definitions []DomainDefinition, handler
 		Instruments:          handlers.Instruments,
 	}
 	return append(definitions, s3LogsTo)
+}
+
+func appendCloudflareResourceMaterializationDomain(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
+	if handlers.FactLoader == nil || handlers.CloudResourceNodeWriter == nil || handlers.CloudflareGraphWriter == nil || handlers.CloudflareOriginLookup == nil {
+		return definitions
+	}
+	cfDef := cloudflarecloud.MaterializationDomainDefinition()
+	cfDef.Handler = cloudflarecloud.Handler{
+		FactLoader:           handlers.FactLoader,
+		OriginLookup:         handlers.CloudflareOriginLookup,
+		NodeWriter:           handlers.CloudResourceNodeWriter,
+		GraphWriter:          handlers.CloudflareGraphWriter,
+		PhasePublisher:       handlers.GraphProjectionPhasePublisher,
+		PriorGenerationCheck: handlers.PriorGenerationCheck,
+		NodeRetracter:        handlers.CloudResourceNodeRetracter,
+		PriorGeneration:      handlers.PriorGeneration,
+		Tracer:               handlers.Tracer,
+		Instruments:          handlers.Instruments,
+	}
+	return append(definitions, cfDef)
+}
+
+func appendTerraformCatalogDomain(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
+	if handlers.FactLoader == nil || handlers.TerraformCatalogWriter == nil {
+		return definitions
+	}
+	tfCatalog := terraformcataloghandler.Handler{
+		Facts:           handlers.FactLoader,
+		Store:           handlers.TerraformCatalogWriter,
+		BackendResolver: handlers.TerraformBackendResolver,
+		Instruments:     handlers.Instruments,
+		Logger:          handlers.DriftLogger,
+	}
+	return append(definitions, tfCatalog.Definition())
 }
 
 // CrossScopeHandlers groups the adapters for reducer domains whose inputs span

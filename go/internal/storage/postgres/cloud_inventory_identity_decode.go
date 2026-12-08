@@ -139,6 +139,13 @@ func cloudInventoryResolveAccountID(
 			return "", false
 		}
 		return strings.TrimSpace(resource.SubscriptionID), true
+	case cloud.CloudflareZoneFactKind,
+		cloud.CloudflareDNSRecordFactKind,
+		cloud.CloudflareWAFRulesetFactKind,
+		cloud.CloudflareZeroTrustTunnelFactKind,
+		cloud.CloudflareAccessAppFactKind,
+		cloud.CloudflareLogpushJobFactKind:
+		return cloudInventoryResolveCloudflareAccountID(factKind, decoded)
 	default:
 		return strings.TrimSpace(coerceJSONString(decoded[mapping.accountIDKey])), true
 	}

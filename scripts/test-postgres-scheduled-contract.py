@@ -203,6 +203,21 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertIn(pattern, CONTRACT.PR_PATHS)
         self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
+    def test_cloudflare_group_and_contract_entries(self) -> None:
+        self.assertEqual(
+            CONTRACT.PACKAGES["cloudflare"],
+            "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare",
+        )
+        self.assertEqual(CONTRACT.DSNS["cloudflare"], "ESHU_CLOUDFLARE_STORE_PROOF_DSN")
+        self.assertEqual(
+            CONTRACT.DATABASES["cloudflare"],
+            "eshu_cloudflare_scheduled",
+        )
+        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["cloudflare"], (1, 2))
+        pattern = "go/internal/storage/postgres/cloudflare/*.go"
+        self.assertIn(pattern, CONTRACT.PR_PATHS)
+        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+
     def test_winners_route_disposable_query_paths_enrolled_in_pr_paths(self) -> None:
         for target in (
             "go/internal/query/supply/chain/impact/findings.go",

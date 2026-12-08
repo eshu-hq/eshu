@@ -770,6 +770,13 @@ var migrationShippedChecksums = map[string]string{
 	// instance_id-first predicates (renumbered 458 -> 460 at first rebase,
 	// then 460 -> 461: main's #12222 owns 460).
 	"461_fact_records_ssm_host_instance_idx.sql": "0d6bd3bea6388d04b01377ede58f43b504961a257afaee442ec75270e8097a91",
+	// #12303: widen dns_records_current.provider CHECK constraint to allow cloudflare (462).
+	"462_dns_records_current_cloudflare_provider.sql": "b9f6a090f0d08506e8c5219af76404d29fbc9dd01d0b66e2f7185a58c7bd87c6",
+	// #12303: widen completion consumer index (463), drop v3 concurrently (464),
+	// and admit gcp/cloudflare cross-scope completion producers (465).
+	"463_fact_work_items_cross_scope_source_v4_idx.sql":      "193e8b3399c1b1c24f31373f2f90a8023bf8d4d81276d9f6220292fd8cbb8db8",
+	"464_drop_fact_work_items_cross_scope_source_v3_idx.sql": "d10a6e51e5d018e099b3a9f9075caa0499d21995ef66ac76a481ef184a5184d2",
+	"465_cloudflare_cross_scope_completion_producers.sql":    "a3d40c38ee1080a23ae43c4317c118c5c9605bb718f834d65088e7c1e57dc557",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

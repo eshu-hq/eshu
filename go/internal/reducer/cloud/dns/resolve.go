@@ -20,9 +20,10 @@ import (
 )
 
 const (
-	providerAWS   = "aws"
-	providerGCP   = "gcp"
-	providerAzure = "azure"
+	providerAWS        = "aws"
+	providerGCP        = "gcp"
+	providerAzure      = "azure"
+	providerCloudflare = "cloudflare"
 
 	awsResourceRoute53HostedZone    = "aws_route53_hosted_zone"
 	awsResourceELBv2LoadBalancer    = "aws_elbv2_load_balancer"
@@ -40,28 +41,32 @@ const (
 )
 
 type resourceJoinIndex struct {
-	awsZones       map[string]map[string]struct{}
-	awsZoneNames   map[string]string
-	awsTargets     map[string]map[string]struct{}
-	awsS3Buckets   map[string]map[string]struct{}
-	awsRepoByUID   map[string]string
-	gcpZones       map[string]map[string]struct{}
-	gcpZoneNames   map[string]string
-	azureZones     map[string]map[string]struct{}
-	azureZoneNames map[string]string
+	awsZones            map[string]map[string]struct{}
+	awsZoneNames        map[string]string
+	awsTargets          map[string]map[string]struct{}
+	awsS3Buckets        map[string]map[string]struct{}
+	awsRepoByUID        map[string]string
+	gcpZones            map[string]map[string]struct{}
+	gcpZoneNames        map[string]string
+	azureZones          map[string]map[string]struct{}
+	azureZoneNames      map[string]string
+	cloudflareZones     map[string]map[string]struct{}
+	cloudflareZoneNames map[string]string
 }
 
 func newResourceJoinIndex() *resourceJoinIndex {
 	return &resourceJoinIndex{
-		awsZones:       make(map[string]map[string]struct{}),
-		awsZoneNames:   make(map[string]string),
-		awsTargets:     make(map[string]map[string]struct{}),
-		awsS3Buckets:   make(map[string]map[string]struct{}),
-		awsRepoByUID:   make(map[string]string),
-		gcpZones:       make(map[string]map[string]struct{}),
-		gcpZoneNames:   make(map[string]string),
-		azureZones:     make(map[string]map[string]struct{}),
-		azureZoneNames: make(map[string]string),
+		awsZones:            make(map[string]map[string]struct{}),
+		awsZoneNames:        make(map[string]string),
+		awsTargets:          make(map[string]map[string]struct{}),
+		awsS3Buckets:        make(map[string]map[string]struct{}),
+		awsRepoByUID:        make(map[string]string),
+		gcpZones:            make(map[string]map[string]struct{}),
+		gcpZoneNames:        make(map[string]string),
+		azureZones:          make(map[string]map[string]struct{}),
+		azureZoneNames:      make(map[string]string),
+		cloudflareZones:     make(map[string]map[string]struct{}),
+		cloudflareZoneNames: make(map[string]string),
 	}
 }
 
@@ -85,6 +90,12 @@ func (idx *resourceJoinIndex) indexEnvelope(env facts.Envelope) {
 			return
 		}
 		idx.indexAzureResource(resource)
+	case cloud.CloudflareZoneFactKind:
+		zone, err := schemadecode.DecodeCloudflareZone(env)
+		if err != nil {
+			return
+		}
+		idx.indexCloudflareZone(zone)
 	}
 }
 
@@ -101,11 +112,12 @@ func (idx *resourceJoinIndex) indexAccountResourceFacts(rows []clouddns.AccountR
 			continue
 		}
 		idx.indexEnvelope(facts.Envelope{
-			ScopeID:      row.ScopeID,
-			GenerationID: row.GenerationID,
-			FactKind:     row.FactKind,
-			ObservedAt:   row.ObservedAt,
-			Payload:      payload,
+			ScopeID:       row.ScopeID,
+			GenerationID:  row.GenerationID,
+			FactKind:      row.FactKind,
+			SchemaVersion: "1.0.0",
+			ObservedAt:    row.ObservedAt,
+			Payload:       payload,
 		})
 	}
 }
@@ -284,6 +296,15 @@ func (idx *resourceJoinIndex) resolveAzureZoneUID(subscriptionID, armID, normali
 		}
 	}
 	return uniqueUID(matches)
+}
+
+func (idx *resourceJoinIndex) resolveCloudflareZoneUID(accountID, zoneID string) string {
+	acct := strings.TrimSpace(accountID)
+	zid := strings.TrimSpace(zoneID)
+	if acct == "" || zid == "" {
+		return ""
+	}
+	return uniqueUID(idx.cloudflareZones[accountKey(acct, zid)])
 }
 
 func (idx *resourceJoinIndex) resolveAWSTargetUID(accountID string, hosts []string) (uid string, ambiguous bool) {

@@ -56,6 +56,29 @@ func TestBuildDNSRecordMaterializationReducerIntent(t *testing.T) {
 			wantEntityID: "dns_record_materialization:" + scopeID,
 		},
 		{
+			name: "cloudflare dns record triggers",
+			envelopes: []facts.Envelope{{
+				FactID: "f-cf-dns", ScopeID: "cloudflare:acct-1:global", GenerationID: generationID,
+				FactKind: cloud.CloudflareDNSRecordFactKind, SourceRef: facts.Ref{SourceSystem: "cloudflare"},
+			}},
+			wantOK: true, wantFactID: "f-cf-dns", wantSource: "cloudflare",
+			wantEntityID: "dns_record_materialization:" + scopeID,
+		},
+		{
+			name: "cloudflare zone fallback triggers for retraction",
+			envelopes: []facts.Envelope{{
+				FactID: "f-cf-zone", ScopeID: "cloudflare:acct-1:global", GenerationID: generationID,
+				FactKind: cloud.CloudflareZoneFactKind, SchemaVersion: cloud.CloudflareZoneSchemaVersion,
+				SourceRef: facts.Ref{SourceSystem: "cloudflare"},
+				Payload: map[string]any{
+					"account_id": "acct-1", "zone_id": "zone-1",
+					"zone_name": "example.com", "status": "active",
+				},
+			}},
+			wantOK: true, wantFactID: "f-cf-zone", wantSource: "cloudflare",
+			wantEntityID: "dns_record_materialization:" + scopeID,
+		},
+		{
 			name: "route53 hosted zone fallback triggers for retraction",
 			envelopes: []facts.Envelope{{
 				FactID: "f-aws-zone", ScopeID: scopeID, GenerationID: generationID,

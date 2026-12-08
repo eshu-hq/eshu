@@ -226,4 +226,9 @@ const (
 	// Postgres dns_records_current and canonical :DNSRecord / IN_ZONE / exact
 	// ROUTES_TO graph truth (#12224).
 	DomainDNSRecordMaterialization = reducercontract.DomainDNSRecordMaterialization
+	// DomainCloudflareResourceMaterialization projects Cloudflare zones, DNS
+	// records, WAF rulesets, tunnels, edge rules, access apps, logpush jobs,
+	// and warnings into canonical :CloudResource nodes, FRONTED_BY/ROUTES_TO
+	// origin edges, and origin-bypass posture attributes (#12303).
+	DomainCloudflareResourceMaterialization = reducercontract.DomainCloudflareResourceMaterialization
 )

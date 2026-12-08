@@ -240,7 +240,8 @@ Additional ingestion signals:
 - **Lock-only gate contention:** `eshu_dp_lock_only_gate_locked_rows_total` and
   `eshu_dp_lock_only_gate_lock_wait_seconds` (label `family`:
   `rds_posture`, `ec2_internet_exposure`, `ec2_block_device_kms_posture`,
-  `s3_internet_exposure`, `ec2_instance_identity`) track Postgres advisory-lock
+  `s3_internet_exposure`, `ec2_instance_identity`,
+  `cloudflare_node_properties`) track Postgres advisory-lock
   traffic and wait times alongside the slow-wait structured log.
 - **Deferred backfill:** `eshu_dp_deferred_backfill_partition_load_duration_seconds`
   and `eshu_dp_deferred_backfill_partition_load_fact_count` (unattributed

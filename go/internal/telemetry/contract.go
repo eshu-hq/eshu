@@ -363,7 +363,8 @@ const (
 	// (eshu_dp_lock_only_gate_locked_rows_total,
 	// eshu_dp_lock_only_gate_lock_wait_seconds) use rds_posture,
 	// ec2_internet_exposure, ec2_block_device_kms_posture,
-	// s3_internet_exposure, ec2_instance_identity, indirect_exposure. It lets an operator answer
+	// s3_internet_exposure, ec2_instance_identity, indirect_exposure,
+	// cloudflare_node_properties. It lets an operator answer
 	// "which node family is losing cross-scope contention, or generating
 	// lock-only gating volume/wait, and how often?" at 3 AM.
 	MetricDimensionOwnershipFamily = "family"
@@ -504,6 +505,11 @@ const (
 	// sibling CloudResource join, Postgres read-model write, and :DNSRecord /
 	// IN_ZONE / exact ROUTES_TO graph projection with generation-scoped retract.
 	SpanReducerDNSRecordMaterialization = "reducer.dns_record_materialization"
+	// SpanReducerCloudflareResourceMaterialization wraps Cloudflare resource
+	// materialization (#12303): typed Cloudflare fact decode, active-generation
+	// cross-cloud origin correlation, origin-bypass posture evaluation, and
+	// :CloudResource / FRONTED_BY / ROUTES_TO graph projection.
+	SpanReducerCloudflareResourceMaterialization = "reducer.cloudflare_resource_materialization"
 	// SpanReducerGCPRelationshipMaterialization wraps the GCP relationship edge
 	// projection (issue #2348): fact load, in-memory join-index build keyed by
 	// full resource name, support_state-aware target resolution, and the batched

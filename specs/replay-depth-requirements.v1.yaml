@@ -215,6 +215,7 @@ retractable_edge_types:
   - CAN_PERFORM_BROAD
   - CAN_REACH_LATERALLY
   - EXPOSED_VIA
+  - FRONTED_BY
   - GRANTS_ACCESS_TO
   - HAS_ROLE
   - IN_ZONE

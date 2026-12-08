@@ -12,10 +12,10 @@ func DNSRecordTools() []toolcontract.ToolDefinition {
 		{
 			Name: "list_dns_records",
 			Description: "List materialized active-generation multi-cloud DNS records across AWS Route53 (raw), " +
-				"GCP Cloud DNS (fingerprinted), and Azure DNS (fingerprinted) from dns_records_current. " +
-				"Filterable by provider (aws, gcp, azure), account_id, hosted_zone_id, hosted_zone_name, " +
-				"record_name, record_type, target, or owning_repo_id. Results are deterministically ordered by " +
-				"normalized_record_name, record_type, hosted_zone_id, record_uid with bounded keyset pagination " +
+				"GCP Cloud DNS (fingerprinted), Azure DNS (fingerprinted), and Cloudflare DNS (raw or redacted) " +
+				"from dns_records_current. Filterable by provider (aws, gcp, azure, cloudflare), account_id, " +
+				"hosted_zone_id, hosted_zone_name, record_name, record_type, target, or owning_repo_id. Results are " +
+				"deterministically ordered by normalized_record_name, record_type, hosted_zone_id, record_uid with bounded keyset pagination " +
 				"(default limit 50, max 200; pass next_cursor as cursor). Includes zone_cloud_resource_uid and " +
 				"exact unique target_cloud_resource_uid when uniquely resolved (omitted when unresolved or ambiguous). " +
 				"Use for DNS-to-cloud routing discovery rather than raw zone-wide dumps when filters are known.",
@@ -24,12 +24,12 @@ func DNSRecordTools() []toolcontract.ToolDefinition {
 				"properties": map[string]any{
 					"provider": map[string]any{
 						"type":        "string",
-						"enum":        []string{"aws", "gcp", "azure"},
-						"description": "Filter by cloud provider: aws, gcp, or azure.",
+						"enum":        []string{"aws", "gcp", "azure", "cloudflare"},
+						"description": "Filter by cloud provider: aws, gcp, azure, or cloudflare.",
 					},
 					"account_id": map[string]any{
 						"type":        "string",
-						"description": "Filter by AWS account id, GCP project id, or Azure subscription id.",
+						"description": "Filter by AWS or Cloudflare account id, GCP project id, or Azure subscription id.",
 					},
 					"hosted_zone_id": map[string]any{
 						"type":        "string",

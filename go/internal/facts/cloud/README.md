@@ -26,8 +26,8 @@ the kind and schema-version constants declared here.
   evidence
 - `CloudflareFactKinds`/`CloudflareSchemaVersion` — zone, DNS record, WAF
   ruleset, edge rule, Zero Trust tunnel, Access application, Logpush job, and
-  collection-warning evidence (contract-only until Wave 2 reducer
-  materialization lands in #12303)
+  collection-warning evidence (`cloudflare_resource_materialization`,
+  `dns_record_materialization`, and `cloud_inventory_admission` in `#12303`)
 - `GCPFactKinds`/`GCPSchemaVersion` — Cloud Asset Inventory resource,
   collection-warning, relationship, tag, IAM policy observation, DNS
   record, and image-reference evidence

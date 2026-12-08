@@ -13,9 +13,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
+	cloudflarecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloudflare"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
+	pgcloudflare "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -46,6 +48,9 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 	if writers.dnsRecord == nil {
 		t.Fatal("newCanonicalGraphWriters().dnsRecord = nil, want non-nil")
 	}
+	if writers.cloudflare == nil {
+		t.Fatal("newCanonicalGraphWriters().cloudflare = nil, want non-nil")
+	}
 
 	wiredInst := &telemetry.Instruments{}
 	wiredLogger := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -71,6 +76,9 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 		DNSRecordGraphWriter:               writers.dnsRecord,
 		IndirectExposureWriter:             writers.indirectExposure,
 		IAMBroadGrantWriter:                writers.iamBroadGrant,
+		CloudResourceNodeWriter:            writers.cloudResourceNode,
+		CloudflareOriginLookup:             pgcloudflare.NewOriginCandidateStore(nil),
+		CloudflareGraphWriter:              writers.cloudflare,
 	})
 	if err != nil {
 		t.Fatalf("NewDefaultRegistry: %v", err)
@@ -105,4 +113,35 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 	if _, ok := dnsDef.Handler.(dnscloud.Handler); !ok {
 		t.Fatalf("handler type = %T, want dnscloud.Handler", dnsDef.Handler)
 	}
+	cfDef, ok := reg.Definition(reducer.DomainCloudflareResourceMaterialization)
+	if !ok {
+		t.Fatalf("missing domain %s from NewDefaultRegistry", reducer.DomainCloudflareResourceMaterialization)
+	}
+	if _, ok := cfDef.Handler.(cloudflarecloud.Handler); !ok {
+		t.Fatalf("handler type = %T, want cloudflarecloud.Handler", cfDef.Handler)
+	}
+
+	probeDB := &retractWiringDB{refuseBegin: true}
+	_, lockGate := newGraphOwnerGates(probeDB, nil)
+	lockedWriters := newCanonicalGraphWriters(nil, nil, 0, (*graphowner.Gate)(nil), lockGate, search.On)
+	if err := lockedWriters.cloudflare.WriteCloudflareNodeProperties(
+		context.Background(),
+		[]map[string]any{{"uid": "cloudflare:cf1:global:cloudflare_zone:z1"}},
+		"cloudflare:cf1:global",
+		"gen-1",
+		"reducer/cloudflare-resource",
+	); err == nil || !containsAny(err.Error(), "refuse retract transaction begin", "begin lock-only transaction") {
+		t.Fatalf("WriteCloudflareNodeProperties() through LockOnlyGate error = %v, want lock-only begin failure", err)
+	}
+}
+
+func containsAny(s string, substrs ...string) bool {
+	for _, sub := range substrs {
+		for i := 0; i+len(sub) <= len(s); i++ {
+			if s[i:i+len(sub)] == sub {
+				return true
+			}
+		}
+	}
+	return false
 }

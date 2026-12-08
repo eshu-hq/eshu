@@ -110,6 +110,8 @@ workflows:
   - go/internal/storage/postgres/cloud/dns/store_live_test.go
   - go/internal/storage/postgres/cloud_inventory_evidence_sql.go
   - go/internal/storage/postgres/cloud_inventory_identity_decode.go
+  - go/internal/storage/postgres/cloudflare/*.go
+  - go/internal/storage/postgres/cloudflare/store_live_test.go
   - go/internal/storage/postgres/code/reachability/store_route_liveness_live_test.go
   - go/internal/storage/postgres/container_image_identity_ack_attempt_fencing_live_test.go
   - go/internal/storage/postgres/container_image_identity_ack_batch_exactness_live_test.go

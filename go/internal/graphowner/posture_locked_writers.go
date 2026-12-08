@@ -3,17 +3,21 @@
 
 package graphowner
 
-import "context"
+import (
+	"context"
+	"fmt"
+)
 
 // Family names identify the owning writer in lock-only error context, mirroring
 // family_writers.go's owner-ledger family constants.
 const (
-	familyRDSPosture          = "rds_posture"
-	familyEC2InternetExposure = "ec2_internet_exposure"
-	familyEC2BlockDeviceKMS   = "ec2_block_device_kms_posture"
-	familyS3InternetExposure  = "s3_internet_exposure"
-	familyEC2InstanceIdentity = "ec2_instance_identity"
-	familyIndirectExposure    = "indirect_exposure"
+	familyRDSPosture             = "rds_posture"
+	familyEC2InternetExposure    = "ec2_internet_exposure"
+	familyEC2BlockDeviceKMS      = "ec2_block_device_kms_posture"
+	familyS3InternetExposure     = "s3_internet_exposure"
+	familyEC2InstanceIdentity    = "ec2_instance_identity"
+	familyIndirectExposure       = "indirect_exposure"
+	familyCloudflareNodeProperty = "cloudflare_node_properties"
 )
 
 // RDSPostureLockedWriter wraps the RDS posture CloudResource property writer
@@ -236,4 +240,77 @@ func (w *IndirectExposureLockedWriter) RetractIndirectExposureNodes(ctx context.
 // RetractScopeIndirectExposureNodes forwards scope-wide node property retractions to the underlying writer.
 func (w *IndirectExposureLockedWriter) RetractScopeIndirectExposureNodes(ctx context.Context, scopeIDs []string, generationID, evidenceSource string) error {
 	return w.retractScopeNodes(ctx, scopeIDs, generationID, evidenceSource)
+}
+
+type cloudflareGraphTarget interface {
+	WriteCloudflareNodeProperties(ctx context.Context, nodes []map[string]any, scopeID, generationID, evidenceSource string) error
+	WriteCloudflareEdges(ctx context.Context, edges []map[string]any, scopeID, generationID, evidenceSource string) error
+	RetractCloudflareEdges(ctx context.Context, scopeIDs []string, generationID, evidenceSource string) error
+	RetractStaleCloudflareEdges(ctx context.Context, scopeID, generationID, evidenceSource string) error
+}
+
+// CloudflareGraphLockedWriter wraps CloudflareGraphWriter so
+// WriteCloudflareNodeProperties serializes under LockOnlyGate's per-uid
+// advisory locks against concurrent CloudResource node mutations (#12303).
+type CloudflareGraphLockedWriter struct {
+	gate   *LockOnlyGate
+	target cloudflareGraphTarget
+}
+
+// NewCloudflareGraphLockedWriter gates WriteCloudflareNodeProperties on gate's
+// per-uid advisory lock while forwarding edge writes and retractions unchanged.
+func NewCloudflareGraphLockedWriter(gate *LockOnlyGate, target cloudflareGraphTarget) *CloudflareGraphLockedWriter {
+	return &CloudflareGraphLockedWriter{gate: gate, target: target}
+}
+
+// WriteCloudflareNodeProperties locks the batch's uids, then updates
+// Cloudflare properties on existing :CloudResource nodes while locks are held.
+func (w *CloudflareGraphLockedWriter) WriteCloudflareNodeProperties(
+	ctx context.Context,
+	nodes []map[string]any,
+	scopeID string,
+	generationID string,
+	evidenceSource string,
+) error {
+	return w.gate.write(ctx, familyCloudflareNodeProperty, nodes, scopeID, generationID, evidenceSource, w.target.WriteCloudflareNodeProperties)
+}
+
+// WriteCloudflareEdges forwards edge writes unchanged.
+func (w *CloudflareGraphLockedWriter) WriteCloudflareEdges(
+	ctx context.Context,
+	edges []map[string]any,
+	scopeID string,
+	generationID string,
+	evidenceSource string,
+) error {
+	if err := w.target.WriteCloudflareEdges(ctx, edges, scopeID, generationID, evidenceSource); err != nil {
+		return fmt.Errorf("graphowner: cloudflare write edges: %w", err)
+	}
+	return nil
+}
+
+// RetractCloudflareEdges forwards scope edge retraction unchanged.
+func (w *CloudflareGraphLockedWriter) RetractCloudflareEdges(
+	ctx context.Context,
+	scopeIDs []string,
+	generationID string,
+	evidenceSource string,
+) error {
+	if err := w.target.RetractCloudflareEdges(ctx, scopeIDs, generationID, evidenceSource); err != nil {
+		return fmt.Errorf("graphowner: cloudflare retract edges: %w", err)
+	}
+	return nil
+}
+
+// RetractStaleCloudflareEdges forwards prior-generation edge retraction unchanged.
+func (w *CloudflareGraphLockedWriter) RetractStaleCloudflareEdges(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	evidenceSource string,
+) error {
+	if err := w.target.RetractStaleCloudflareEdges(ctx, scopeID, generationID, evidenceSource); err != nil {
+		return fmt.Errorf("graphowner: cloudflare retract stale edges: %w", err)
+	}
+	return nil
 }

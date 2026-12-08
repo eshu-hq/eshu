@@ -218,6 +218,13 @@ func (h GCPResourceMaterializationHandler) Handle(
 	logGCPResourceMaterializationCompleted(ctx, timing)
 	h.recordMetrics(ctx, timing)
 
+	subSignals := factdecode.InputInvalidSubSignals(inputInvalidCount)
+	if retractedNodes > 0 {
+		if subSignals == nil {
+			subSignals = make(map[string]float64, 1)
+		}
+		subSignals[AWSResourceRetractedNodesSignal] = float64(retractedNodes)
+	}
 	return reducercontract.Result{
 		IntentID: intent.IntentID,
 		Domain:   DomainGCPResourceMaterialization,
@@ -230,7 +237,7 @@ func (h GCPResourceMaterializationHandler) Handle(
 			retractedNodes,
 		),
 		CanonicalWrites: len(rows),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      subSignals,
 	}, nil
 }
 

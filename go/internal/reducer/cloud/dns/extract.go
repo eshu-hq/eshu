@@ -11,6 +11,7 @@ import (
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	azurev1 "github.com/eshu-hq/eshu-sdk/factschema/azure/v1"
+	cloudflarev1 "github.com/eshu-hq/eshu-sdk/factschema/cloudflare/v1"
 	gcpv1 "github.com/eshu-hq/eshu-sdk/factschema/gcp/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
@@ -67,6 +68,7 @@ type decodedDNSEnvelope struct {
 	awsRec   *awsv1.DNSRecord
 	gcpRec   *gcpv1.DNSRecord
 	azureRec *azurev1.DNSRecord
+	cfRec    *cloudflarev1.DNSRecord
 }
 
 func decodeDNSRecordEnvelopes(envelopes []facts.Envelope) ([]decodedDNSEnvelope, []factdecode.QuarantinedFact, error) {
@@ -113,6 +115,19 @@ func decodeDNSRecordEnvelopes(envelopes []facts.Envelope) ([]decodedDNSEnvelope,
 				continue
 			}
 			decoded = append(decoded, decodedDNSEnvelope{env: env, provider: providerAzure, azureRec: &rec})
+		case cloud.CloudflareDNSRecordFactKind:
+			rec, err := schemadecode.DecodeCloudflareDNSRecord(env)
+			if err != nil {
+				q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+				if fatal != nil {
+					return nil, nil, fatal
+				}
+				if ok {
+					quarantined = append(quarantined, q)
+				}
+				continue
+			}
+			decoded = append(decoded, decodedDNSEnvelope{env: env, provider: providerCloudflare, cfRec: &rec})
 		}
 	}
 	return decoded, quarantined, nil
@@ -135,6 +150,8 @@ func collectDistinctProviderAccounts(items []decodedDNSEnvelope) []providerAccou
 				payloadcore.DerefString(item.azureRec.ZoneNormalizedID),
 				item.azureRec.ZoneARMResourceID,
 			))))
+		case providerCloudflare:
+			accountID = strings.TrimSpace(item.cfRec.AccountID)
 		}
 		if accountID != "" {
 			seen[providerAccountKey{provider: item.provider, accountID: accountID}] = struct{}{}
@@ -176,6 +193,8 @@ func buildMaterializedDNSRows(
 			ex = buildGCPDNSItem(intent, item.env, *item.gcpRec, idx)
 		case providerAzure:
 			ex = buildAzureDNSItem(intent, item.env, *item.azureRec, idx)
+		case providerCloudflare:
+			ex = buildCloudflareDNSItem(intent, item.env, *item.cfRec, idx)
 		}
 		if ex.record.RecordUID == "" {
 			tally.skippedInvalid[item.provider]++
@@ -456,6 +475,8 @@ func providerForFactKind(kind string) string {
 		return providerGCP
 	case cloud.AzureDNSRecordFactKind:
 		return providerAzure
+	case cloud.CloudflareDNSRecordFactKind:
+		return providerCloudflare
 	default:
 		return ""
 	}

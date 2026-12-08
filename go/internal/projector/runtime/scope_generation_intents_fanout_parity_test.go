@@ -264,6 +264,10 @@ var fanOutParityExpectations = map[reducercontract.Domain]fanOutParityExpectatio
 		factID: "aws-dns-record-1", entityKey: "dns_record_materialization:mixed:fanout:demo",
 		reason: "cloud dns records observed", sourceSystem: "aws",
 	},
+	reducer.DomainCloudflareResourceMaterialization: {
+		factID: "cloudflare-zone-1", entityKey: "cloudflare_resource_materialization:mixed:fanout:demo",
+		reason: "cloudflare facts observed", sourceSystem: "cloudflare",
+	},
 	reducer.DomainWorkloadCloudRelationshipMaterialization: {
 		factID: "aws-resource-generic-1", entityKey: "aws_resource_materialization:mixed:fanout:demo",
 		reason: "aws resource workload anchors observed", sourceSystem: "aws",
@@ -291,6 +295,7 @@ var fanOutParityExpectedOrder = []reducercontract.Domain{
 	reducer.DomainAWSCloudImageMaterialization,
 	reducer.DomainTerraformStateCloudMaterialization,
 	reducer.DomainDNSRecordMaterialization,
+	reducer.DomainCloudflareResourceMaterialization,
 	reducer.DomainObservabilityCoverageMaterialization,
 	reducer.DomainObservabilityCoverageCorrelation,
 	reducer.DomainIncidentRoutingMaterialization,

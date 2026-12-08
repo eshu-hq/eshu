@@ -5,7 +5,7 @@ package mcp
 
 import "testing"
 
-func TestCloudflareContractOnlyKindsDisclosed(t *testing.T) {
+func TestCloudflareKindsNotDisclosed(t *testing.T) {
 	t.Parallel()
 
 	for _, kind := range []string{
@@ -17,8 +17,8 @@ func TestCloudflareContractOnlyKindsDisclosed(t *testing.T) {
 		"cloudflare_zero_trust_tunnel",
 		"cloudflare_zone",
 	} {
-		if !isKindDisclosed(kind) {
-			t.Errorf("isKindDisclosed(%q) = false, want true until #12303 reducer lands", kind)
+		if isKindDisclosed(kind) {
+			t.Errorf("isKindDisclosed(%q) = true, want false after #12303 reducer bindings landed", kind)
 		}
 	}
 	if isKindDisclosed("cloudflare_waf_ruleset") {

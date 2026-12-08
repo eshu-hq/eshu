@@ -8,6 +8,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/urlredact"
 )
 
@@ -71,6 +74,11 @@ var awsCloudInventoryAttributeAllowlist = cloudInventoryAttributeAllowlist{
 // filter path again; see TestCloudInventoryRecordFromRowAzureAttributesAlwaysDropped
 // for the regression guard that every current Azure key stays dropped.
 var azureCloudInventoryAttributeAllowlist = cloudInventoryAttributeAllowlist{}
+
+// cloudflareCloudInventoryAttributeAllowlist is the closed attribute allowlist
+// for Cloudflare inventory facts (eshu-hq/eshu#12303). Intentionally empty so
+// sensitive DNS targets or transform expressions never leak onto readback rows.
+var cloudflareCloudInventoryAttributeAllowlist = cloudInventoryAttributeAllowlist{}
 
 const awsCloudInventoryAMIResourceType = "aws_ec2_ami"
 
@@ -184,4 +192,52 @@ func cloudInventoryAMINameRuneAllowed(r rune) bool {
 		return true
 	}
 	return false
+}
+
+func cloudInventoryResolveCloudflareAccountID(factKind string, decoded map[string]any) (string, bool) {
+	env := postgresFactschemaEnvelope(facts.Envelope{
+		FactKind:      factKind,
+		SchemaVersion: postgresDefaultSchemaMajorVersion,
+		Payload:       decoded,
+	})
+	switch factKind {
+	case cloud.CloudflareZoneFactKind:
+		res, err := factschema.DecodeCloudflareZone(env)
+		if err != nil {
+			return "", false
+		}
+		return strings.TrimSpace(res.AccountID), true
+	case cloud.CloudflareDNSRecordFactKind:
+		res, err := factschema.DecodeCloudflareDNSRecord(env)
+		if err != nil {
+			return "", false
+		}
+		return strings.TrimSpace(res.AccountID), true
+	case cloud.CloudflareWAFRulesetFactKind:
+		res, err := factschema.DecodeCloudflareWAFRuleset(env)
+		if err != nil {
+			return "", false
+		}
+		return strings.TrimSpace(res.AccountID), true
+	case cloud.CloudflareZeroTrustTunnelFactKind:
+		res, err := factschema.DecodeCloudflareZeroTrustTunnel(env)
+		if err != nil {
+			return "", false
+		}
+		return strings.TrimSpace(res.AccountID), true
+	case cloud.CloudflareAccessAppFactKind:
+		res, err := factschema.DecodeCloudflareAccessApp(env)
+		if err != nil {
+			return "", false
+		}
+		return strings.TrimSpace(res.AccountID), true
+	case cloud.CloudflareLogpushJobFactKind:
+		res, err := factschema.DecodeCloudflareLogpushJob(env)
+		if err != nil {
+			return "", false
+		}
+		return strings.TrimSpace(res.AccountID), true
+	default:
+		return "", false
+	}
 }

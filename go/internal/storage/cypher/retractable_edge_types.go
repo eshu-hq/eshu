@@ -38,6 +38,7 @@ var retractableGraphEdgeTypes = []edgetype.EdgeType{
 	edgetype.Explains,
 	edgetype.ExposedVia,
 	edgetype.ExtendsBase,
+	edgetype.FrontedBy,
 	edgetype.GrantsAccessTo,
 	edgetype.HandlesRoute,
 	edgetype.HasColumn,

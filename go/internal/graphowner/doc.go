@@ -44,9 +44,10 @@
 // concurrent Gate-resolved base-property write on the same uid. A nil or
 // db-less LockOnlyGate writes through unchanged, matching Gate.
 // RDSPostureLockedWriter, EC2InternetExposureLockedWriter,
-// EC2BlockDeviceKMSPostureLockedWriter, and S3InternetExposureLockedWriter
-// adapt it to the four reducer posture/exposure node-writer consumer
-// interfaces; their scope-targeted Retract* is forwarded unwrapped (retraction
+// EC2BlockDeviceKMSPostureLockedWriter, S3InternetExposureLockedWriter,
+// EC2InstanceIdentityLockedWriter, and CloudflareGraphLockedWriter
+// adapt it to the reducer property/node-writer consumer interfaces; their
+// scope-targeted Retract* and edge writes are forwarded unwrapped (retraction
 // targets a scope, not an explicit uid list, so there is nothing to lock
 // ahead of it).
 //

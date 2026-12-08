@@ -6,8 +6,8 @@ package cloud
 // DNSRecords documents the materialized multi-cloud DNS record readback route.
 // It serves bounded, keyset-paginated active-generation rows from
 // dns_records_current across AWS Route53 (raw), GCP Cloud DNS (fingerprinted),
-// and Azure DNS (fingerprinted), with optional exact target CloudResource UID
-// and zone CloudResource UID resolution.
+// Azure DNS (fingerprinted), and Cloudflare DNS (raw or redacted), with optional
+// exact target CloudResource UID and zone CloudResource UID resolution.
 const DNSRecords = `
     "/api/v0/cloud/dns-records": {
       "get": {
@@ -16,8 +16,8 @@ const DNSRecords = `
         "x-scoped-token-support": true,
         "description": "Reads active-generation DNS records materialized into dns_records_current by DomainDNSRecordMaterialization. Filterable by provider, account_id, hosted_zone_id, hosted_zone_name, record_name, record_type, target, and owning_repo_id. local_lightweight returns unsupported_capability. Scoped tokens intersect rows with granted scopes and owning repositories; a scoped caller with empty grants receives an empty page without querying Postgres (TruthBasisNoBackendRead).",
         "parameters": [
-          {"name": "provider", "in": "query", "description": "Filter by cloud provider: aws, gcp, or azure.", "schema": {"type": "string", "enum": ["aws", "gcp", "azure"]}},
-          {"name": "account_id", "in": "query", "description": "Filter by provider account, GCP project, or Azure subscription identifier.", "schema": {"type": "string"}},
+          {"name": "provider", "in": "query", "description": "Filter by cloud provider: aws, gcp, azure, or cloudflare.", "schema": {"type": "string", "enum": ["aws", "gcp", "azure", "cloudflare"]}},
+          {"name": "account_id", "in": "query", "description": "Filter by AWS or Cloudflare account id, GCP project id, or Azure subscription id.", "schema": {"type": "string"}},
           {"name": "hosted_zone_id", "in": "query", "description": "Filter by exact provider hosted or managed zone identifier.", "schema": {"type": "string"}},
           {"name": "hosted_zone_name", "in": "query", "description": "Filter by normalized hosted zone DNS name.", "schema": {"type": "string"}},
           {"name": "record_name", "in": "query", "description": "Filter by normalized record DNS name.", "schema": {"type": "string"}},
@@ -43,7 +43,7 @@ const DNSRecords = `
                         "description": "One materialized DNS record row emitted by clouddns.Record.",
                         "properties": {
                           "record_uid": {"type": "string", "description": "Canonical deterministic DNS record UID emitted by clouddns.Record.RecordUID."},
-                          "provider": {"type": "string", "enum": ["aws", "gcp", "azure"], "description": "Cloud provider emitted by clouddns.Record.Provider."},
+                          "provider": {"type": "string", "enum": ["aws", "gcp", "azure", "cloudflare"], "description": "Cloud provider emitted by clouddns.Record.Provider."},
                           "scope_id": {"type": "string", "description": "Canonical ingestion scope ID emitted by clouddns.Record.ScopeID."},
                           "generation_id": {"type": "string", "description": "Active generation ID emitted by clouddns.Record.GenerationID."},
                           "account_id": {"type": "string", "description": "Provider account, project, or subscription ID emitted by clouddns.Record.AccountID."},
@@ -59,7 +59,7 @@ const DNSRecords = `
                           "alias_target_hosted_zone_id": {"type": "string", "description": "Optional alias target hosted zone ID emitted by clouddns.Record.AliasTargetHostedZoneID."},
                           "target_cloud_resource_uid": {"type": "string", "description": "Exact uniquely resolved CloudResource target UID emitted by clouddns.Record.TargetCloudResourceUID; omitted when unresolved or ambiguous."},
                           "zone_cloud_resource_uid": {"type": "string", "description": "Exact resolved CloudResource zone UID emitted by clouddns.Record.ZoneCloudResourceUID."},
-                          "is_fingerprinted": {"type": "boolean", "description": "True when GCP or Azure collector emitted HMAC fingerprints rather than plaintext DNS names/targets, emitted by clouddns.Record.IsFingerprinted."},
+                          "is_fingerprinted": {"type": "boolean", "description": "True when GCP, Azure, or redacted Cloudflare collector payloads emitted HMAC fingerprints/redacted targets (target_redacted) rather than plaintext DNS names/targets, emitted by clouddns.Record.IsFingerprinted."},
                           "owning_repo_id": {"type": "string", "description": "Optional resolved owning repository ID emitted by clouddns.Record.OwningRepoID."},
                           "updated_at": {"type": "string", "format": "date-time", "description": "Row materialization timestamp emitted by clouddns.Record.UpdatedAt."}
                         },

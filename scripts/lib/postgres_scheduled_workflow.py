@@ -23,26 +23,17 @@ def without_cgo_env(workflow: str) -> str:
 
 
 JOB_ORDER = (
-    "scheduled-setup",
-    "scheduled-freshness-scale",
-    "scheduled-freshness-a",
-    "scheduled-freshness-b",
-    "scheduled-ack",
-    "scheduled-bulk",
-    "scheduled-storage",
-    "scheduled-aggregate",
+    "scheduled-setup", "scheduled-freshness-scale", "scheduled-freshness-a",
+    "scheduled-freshness-b", "scheduled-ack", "scheduled-bulk",
+    "scheduled-storage", "scheduled-aggregate",
 )
 SERVICE_JOBS = frozenset(JOB_ORDER[:7])
 LEG_JOBS = frozenset(JOB_ORDER[1:7])
 JOB_TIMEOUTS = {
-    "scheduled-setup": "15",
-    "scheduled-freshness-scale": "45",
-    "scheduled-freshness-a": "25",
-    "scheduled-freshness-b": "25",
-    "scheduled-ack": "40",
-    "scheduled-bulk": "60",
-    "scheduled-storage": "40",
-    "scheduled-aggregate": "15",
+    "scheduled-setup": "15", "scheduled-freshness-scale": "45",
+    "scheduled-freshness-a": "25", "scheduled-freshness-b": "25",
+    "scheduled-ack": "40", "scheduled-bulk": "60",
+    "scheduled-storage": "40", "scheduled-aggregate": "15",
 }
 AGGREGATE_NEEDS = (
     "    needs: [scheduled-setup, scheduled-freshness-scale, "
@@ -97,6 +88,7 @@ JOB_STEPS = {
         "Create fresh search_index_retention database", "Run search_index_retention proofs",
         "Create fresh aws_cloud database", "Run aws_cloud proofs",
         "Create fresh clouddns database", "Run clouddns proofs",
+        "Create fresh cloudflare database", "Run cloudflare proofs",
         "Create fresh tfstate database", "Run tfstate proofs",
         "Create fresh terraform_catalog database", "Run terraform_catalog proofs",
         "Create fresh deploy_config database", "Run deploy_config proofs",
@@ -403,6 +395,7 @@ GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
     "admin": (("ESHU_ADMIN_REPLAY_FENCE_LIVE", '"1"'),),
     "aws_cloud": (("ESHU_AWS_CLOUD_STORE_PROOF_DISPOSABLE", "'1'"),),
     "clouddns": (("ESHU_CLOUD_DNS_STORE_PROOF_DISPOSABLE", "'1'"),),
+    "cloudflare": (("ESHU_CLOUDFLARE_STORE_PROOF_DISPOSABLE", "'1'"),),
     "terraform_catalog": (("ESHU_TERRAFORM_CATALOG_PROOF_DISPOSABLE", "'1'"),),
     "ssmhost": (("ESHU_SSM_HOST_STORE_PROOF_DISPOSABLE", "'1'"),),
     "crossplane": (("ESHU_CROSSPLANE_REDRIVE_PROOF_DISPOSABLE", "'1'"),),

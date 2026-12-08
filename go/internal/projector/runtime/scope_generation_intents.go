@@ -25,6 +25,7 @@ import (
 	inventory "github.com/eshu-hq/eshu/go/internal/projector/cloud/inventory"
 	multidrift "github.com/eshu-hq/eshu/go/internal/projector/cloud/runtime/drift/multi"
 	projectortfstate "github.com/eshu-hq/eshu/go/internal/projector/cloud/tfstate"
+	projectorcloudflare "github.com/eshu-hq/eshu/go/internal/projector/cloudflare"
 	summary "github.com/eshu-hq/eshu/go/internal/projector/code/function/summary"
 	interproc "github.com/eshu-hq/eshu/go/internal/projector/code/interproc/evidence"
 	taint "github.com/eshu-hq/eshu/go/internal/projector/code/taint/evidence"
@@ -54,7 +55,7 @@ import (
 //
 // It builds one shared reducerIntentFactIndex over inputFacts and passes it to
 // every builder below instead of the raw slice (issue #4875): inputFacts is
-// immutable once a scope generation is claimed for projection, so all 45
+// immutable once a scope generation is claimed for projection, so all 51
 // builders can safely share the same read-only lookup. intent.NewFactLookup
 // builds that lookup in two O(N) passes, first counting facts per kind and then
 // filling exact-capacity position slices. Root builds it once so each builder
@@ -88,6 +89,7 @@ func appendScopeGenerationReducerIntents(
 	add(projectortfstate.BuildTerraformStateCloudMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(projectordns.BuildDNSRecordMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(projectortfcatalog.BuildTerraformCatalogProjectionReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
+	add(projectorcloudflare.BuildCloudflareResourceMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	if intent, ok := materialization.BuildObservabilityCoverageMaterializationReducerIntent(scopeValue, generation, index.lookup); ok {
 		intents = append(intents, intent)
 	}

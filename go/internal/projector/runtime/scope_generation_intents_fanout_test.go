@@ -394,6 +394,14 @@ func fanOutParityFixture(scopeValue scope.IngestionScope, generation scope.Scope
 				"normalized_record_name": "api.example.com", "record_type": "A",
 			},
 		},
+		{
+			FactID: "cloudflare-zone-1", ScopeID: scopeID, GenerationID: generationID,
+			FactKind: cloud.CloudflareZoneFactKind, SchemaVersion: cloud.CloudflareZoneSchemaVersion,
+			CollectorKind: "cloudflare", SourceRef: facts.Ref{SourceSystem: "cloudflare"},
+			Payload: map[string]any{
+				"account_id": "cf-acct-1", "zone_id": "zone-1", "zone_name": "example.com", "status": "active",
+			},
+		},
 	}
 }
 

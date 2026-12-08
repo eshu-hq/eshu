@@ -74,16 +74,17 @@ var domainDataSignatures = map[string]domainDataSignature{
 	// docs.*FactKind constants, not inline literals.
 	"documentation_materialization": {Markers: []string{"docs.SourceFactKind", "docs.DocumentFactKind"}},
 
-	// The three provider inventory domains converge into ONE reducer-owned
+	// The four provider inventory domains converge into ONE reducer-owned
 	// canonical kind: projector/cloud/inventory/reducer_intent.go admits
-	// exactly {aws_resource, gcp_cloud_resource, azure_cloud_resource} and
-	// reducer/cloud_inventory_admission_writer.go persists
+	// {aws_resource, gcp_cloud_resource, azure_cloud_resource, cloudflare_*}
+	// and reducer/cloud_inventory_admission_writer.go persists
 	// reducer_cloud_resource_identity, which is what the /cloud/inventory
-	// readback queries. All three domains therefore share the derived-kind
+	// readback queries. All four domains therefore share the derived-kind
 	// signature.
-	"aws_cloud_runtime_drift":        {Markers: []string{"reducer_cloud_resource_identity"}},
-	"azure_resource_materialization": {Markers: []string{"reducer_cloud_resource_identity"}},
-	"gcp_resource_materialization":   {Markers: []string{"reducer_cloud_resource_identity"}},
+	"aws_cloud_runtime_drift":             {Markers: []string{"reducer_cloud_resource_identity"}},
+	"azure_resource_materialization":      {Markers: []string{"reducer_cloud_resource_identity"}},
+	"cloudflare_resource_materialization": {Markers: []string{"reducer_cloud_resource_identity"}},
+	"gcp_resource_materialization":        {Markers: []string{"reducer_cloud_resource_identity"}},
 
 	"ci_cd_run_correlation": {Markers: []string{"reducer_ci_cd_run_correlation"}, StoreTypes: []string{"CICDRunCorrelationStore"}},
 

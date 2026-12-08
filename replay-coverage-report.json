@@ -2,11 +2,11 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 471,
-    "covered": 457,
+    "total": 472,
+    "covered": 459,
     "uncovered": 0,
     "unresolved": 0,
-    "exempt": 14,
+    "exempt": 13,
     "proof_off": 0,
     "percent_satisfied": 100
   },
@@ -74,10 +74,10 @@
     {
       "registry": "projection",
       "total": 34,
-      "covered": 32,
+      "covered": 33,
       "uncovered": 0,
       "unresolved": 0,
-      "exempt": 2,
+      "exempt": 1,
       "proof_off": 0,
       "percent_satisfied": 100
     },
@@ -93,8 +93,8 @@
     },
     {
       "registry": "retractable_edge_type",
-      "total": 76,
-      "covered": 76,
+      "total": 77,
+      "covered": 77,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -136,10 +136,10 @@
     {
       "scenario_type": "cost",
       "total": 33,
-      "covered": 31,
+      "covered": 32,
       "uncovered": 0,
       "unresolved": 0,
-      "exempt": 2,
+      "exempt": 1,
       "proof_off": 0,
       "percent_satisfied": 100
     },
@@ -155,8 +155,8 @@
     },
     {
       "scenario_type": "delta_tombstone",
-      "total": 181,
-      "covered": 180,
+      "total": 182,
+      "covered": 181,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
@@ -2626,8 +2626,11 @@
       "registry": "projection",
       "key": "projection:cloudflare_resource_materialization",
       "scenario_type": "cost",
-      "status": "exempt",
-      "detail": "Partially bound contract-only domain: cloudflare_waf_ruleset is bound to internetexposure (Phase 2 indirect public exposure, #12305), while the seven remaining cloudflare_* v1.0.0 kinds (cloudflare_zone, cloudflare_dns_record, cloudflare_edge_rule, cloudflare_zero_trust_tunnel, cloudflare_access_app, cloudflare_logpush_job, cloudflare_collection_warning) remain unconsumed admitted facts with no reducer binding and no materialization path yet (DispositionUnconsumed, read_surface none). A cost scenario must drive the domain's real production writer; no writer exists for those seven kinds, so there is nothing whose cost a scenario could bound. Remove when the #12303 Cloudflare reducer materialization leaf lands, with its cost-counting test."
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/replay/costcounting/cloudflare_resource_materialization_cost_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/replay/costcounting/cloudflare_resource_materialization_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3205,6 +3208,16 @@
       "ref": "go/internal/replay/offlinetier/delta_tier_canonical_kustomize_extends_base_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
       "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_canonical_kustomize_extends_base_edge_retract_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
+      "key": "retractable_edge:FRONTED_BY",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/cloudflare/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/cloudflare/writer_live_test.go"
     },
     {
       "registry": "retractable_edge_type",

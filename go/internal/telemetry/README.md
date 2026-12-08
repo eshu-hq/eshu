@@ -85,24 +85,6 @@ not read the graph on the collection goroutine; `telemetry/snapshot` refreshes t
 
 #### Counters (Int64)
 
-`CollectorInstanceProjectionRepairPasses`
-(`eshu_dp_collector_instance_projection_repair_passes_total`, label `outcome`)
-and `CollectorInstanceProjectionRepairRows`
-(`eshu_dp_collector_instance_projection_repair_rows_total`, label `outcome`
-repaired, raced, or suppressed) count the coordinator's `collector_instances`
-projection repair; a pass outcome is success, error, or canceled. The
-synchronous gauge `CollectorInstanceProjectionNotCurrentRows`
-(`eshu_dp_collector_instance_projection_not_current_rows`) holds the enabled,
-live rows still not current after the last successful pass, the rows the
-satellite reader refuses (#11715). All three are recorded by
-`RecordCollectorInstanceProjectionRepair`; the pass span is
-`contract.SpanCollectorInstanceProjectionRepair`.
-
-`CrossScopeCompletionSuppressed` (`eshu_dp_cross_scope_completion_suppressed_total`,
-label `domain`) counts producer passes whose ack adds no cross-scope completion
-event because nothing a consumer reads changed (#10972 PR-4, ci_cd today; see
-#10972 (retired evidence record)).
-
 The holder fan-out's in-flight narrowing (#10972 D4b) adds the
 `SupplyChainImpactFanOut` outcomes `in_flight_kept`, `in_flight_narrowed`,
 `in_flight_early_read_failed`, and `in_flight_early_read_skipped` (one point
@@ -112,6 +94,8 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 
 | Field | Metric name |
 | --- | --- |
+| `CollectorInstanceProjectionRepairPasses`, `CollectorInstanceProjectionRepairRows`, `CollectorInstanceProjectionNotCurrentRows` | `eshu_dp_collector_instance_projection_repair_passes_total` (`outcome` = `success` \| `error` \| `canceled`), `eshu_dp_collector_instance_projection_repair_rows_total` (`outcome` = `repaired` \| `raced` \| `suppressed`), synchronous gauge `eshu_dp_collector_instance_projection_not_current_rows` (#11715; recorded by `RecordCollectorInstanceProjectionRepair`; span `contract.SpanCollectorInstanceProjectionRepair`) |
+| `CrossScopeCompletionSuppressed` | `eshu_dp_cross_scope_completion_suppressed_total` (label: `domain`; ack adds no cross-scope completion event when nothing changed; #10972) |
 | `FactsEmitted` | `eshu_dp_facts_emitted_total` |
 | `FactsCommitted` | `eshu_dp_facts_committed_total` |
 | `IngestionGenerationOutcomes` | `eshu_dp_ingestion_generation_outcomes_total` |
@@ -327,6 +311,9 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `TerraformStateTagCorrelations` | `eshu_dp_tfstate_tag_correlations_total` (labels: `outcome` = `matched_unambiguous` \| `ambiguous_refused` \| `skipped` \| `truncated`; counts Phase 2 per-cloud-intent-scope 1:1 normalized tag-join decisions and `CrossStackStore` candidate/observation `MaxRows` truncations, #12307) |
 | `DNSRecordMaterializationRecords` | `eshu_dp_dns_record_materialization_records_total` (labels: `provider`, `outcome` = `materialized` \| `fingerprinted` \| `skipped_invalid`; #12224) |
 | `DNSRecordMaterializationEdges` | `eshu_dp_dns_record_materialization_edges_total` (labels: `provider`, `outcome` = `in_zone` \| `routes_to` \| `zone_unresolved` \| `target_unresolved` \| `target_ambiguous`; #12224) |
+| `CloudflareMatchedOrigins` | `eshu_dp_cloudflare_matched_origins_total` (labels: `provider`, `resolution_mode` = `hostname_exact` \| `ip_unique`; #12303) |
+| `CloudflareUnresolvedOriginTargets` | `eshu_dp_cloudflare_unresolved_origin_targets_total` (labels: `reason` = `no_matching_origin` \| `ambiguous_origin_match` \| `target_redacted` \| `origin_evidence_truncated`; #12303) |
+| `CloudflareOriginBypassFindings` | `eshu_dp_cloudflare_origin_bypass_findings_total` (labels: `outcome` = `protected` \| `bypass_risk` \| `unknown`, `reason`; #12303) |
 | `CrossScopeOwnershipContendedRows` | `eshu_dp_cross_scope_ownership_contended_rows_total` |
 | `LockOnlyGateLockedRows` | `eshu_dp_lock_only_gate_locked_rows_total` (labels: `family`; #5101 graphowner LockOnlyGate rows written per chunk under the advisory-lock critical section) |
 | `LockOnlyGateLockWaitDuration` | `eshu_dp_lock_only_gate_lock_wait_seconds` (labels: `family`; #5101 full lock-wait distribution, not only the slow-wait log's >=100ms tail) |

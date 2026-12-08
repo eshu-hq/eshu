@@ -4,7 +4,7 @@
 
 This package recognizes provider cloud-inventory source facts for one scope
 generation and builds the reducer intent that asks the reducer to admit that
-provider evidence — AWS, GCP, and Azure resource observations — into the
+provider evidence — AWS, GCP, Azure, and Cloudflare resource observations — into the
 shared canonical CloudResource identity keyspace backing
 `GET /api/v0/cloud/inventory` (#2209).
 
@@ -23,8 +23,10 @@ cross-source admission decisions.
 
 - `BuildReducerIntent` builds the
   `cloud_inventory_admission` intent, anchored to the earliest `aws_resource`,
-  `gcp_cloud_resource`, or `azure_cloud_resource` fact in the generation's
-  original input order.
+  `gcp_cloud_resource`, `azure_cloud_resource`, or admitted Cloudflare
+  (`cloudflare_zone`, `cloudflare_dns_record`, `cloudflare_waf_ruleset`,
+  `cloudflare_zero_trust_tunnel`, `cloudflare_access_app`,
+  `cloudflare_logpush_job`) fact in the generation's original input order.
 
 See `doc.go` for the full godoc contract.
 
@@ -45,7 +47,10 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
 ## Gotchas / invariants
 
 - A provider cloud-inventory source fact is required: `aws_resource`,
-  `gcp_cloud_resource`, or `azure_cloud_resource`. The
+  `gcp_cloud_resource`, `azure_cloud_resource`, or an admitted Cloudflare
+  resource fact (`cloudflare_zone`, `cloudflare_dns_record`,
+  `cloudflare_waf_ruleset`, `cloudflare_zero_trust_tunnel`,
+  `cloudflare_access_app`, `cloudflare_logpush_job`). The
   `cloudInventoryAdmissionSourceFactKinds` set stays in lockstep with the
   fact-kind allowlist the reducer's admission evidence loader reads.
 - No candidate kind outranks another: the anchor is the earliest source fact

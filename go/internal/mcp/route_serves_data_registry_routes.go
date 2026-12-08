@@ -56,8 +56,8 @@ var routeServesDataRegistryPart1 = map[string]routeServesDataSource{
 	// (go/internal/query/cloud_inventory_read_model.go:22,88). That kind is
 	// written by reducer/cloud_inventory_admission_writer.go from the closed
 	// provider source set {aws_resource, gcp_cloud_resource,
-	// azure_cloud_resource} (projector/cloud/inventory/reducer_intent.go),
-	// which is how all three provider domains are served here.
+	// azure_cloud_resource, cloudflare_*} (projector/cloud/inventory/reducer_intent.go),
+	// which is how all four provider domains are served here.
 	"GET /api/v0/cloud/inventory": {
 		RegistrationFile: "go/internal/query/cloud_inventory_readback.go",
 		HandlerStruct:    "CloudInventoryHandler",
@@ -88,6 +88,13 @@ var routeServesDataRegistryPart1 = map[string]routeServesDataSource{
 				Evidence: []routeReadEvidence{
 					{File: "go/internal/query/cloud_inventory_read_model.go", Marker: "reducer_cloud_resource_identity"},
 					{File: "go/internal/projector/cloud/inventory/reducer_intent.go", Marker: "cloud.GCPCloudResourceFactKind"},
+				},
+			},
+			{
+				Domain: "cloudflare_resource_materialization",
+				Evidence: []routeReadEvidence{
+					{File: "go/internal/query/cloud_inventory_read_model.go", Marker: "reducer_cloud_resource_identity"},
+					{File: "go/internal/projector/cloud/inventory/reducer_intent.go", Marker: "cloud.CloudflareZoneFactKind"},
 				},
 			},
 		},
@@ -270,6 +277,13 @@ var routeServesDataRegistryPart1 = map[string]routeServesDataSource{
 			},
 			{
 				Domain: "gcp_resource_materialization",
+				Reason: "enrichment read: reads management_origin and ownership metadata from active reducer_cloud_resource_identity facts for the already-selected CloudResource page",
+				Evidence: []routeReadEvidence{
+					{File: "go/internal/query/cloud_resources_params.go", Marker: "reducer_cloud_resource_identity"},
+				},
+			},
+			{
+				Domain: "cloudflare_resource_materialization",
 				Reason: "enrichment read: reads management_origin and ownership metadata from active reducer_cloud_resource_identity facts for the already-selected CloudResource page",
 				Evidence: []routeReadEvidence{
 					{File: "go/internal/query/cloud_resources_params.go", Marker: "reducer_cloud_resource_identity"},

@@ -372,3 +372,21 @@ func TestCov8DNSRecordMaterializationIsKnownDomain(t *testing.T) {
 		t.Fatalf("KnownDomains() missing %q", DomainDNSRecordMaterialization)
 	}
 }
+
+func TestCov8CloudflareResourceMaterializationIsKnownDomain(t *testing.T) {
+	t.Parallel()
+
+	if DomainCloudflareResourceMaterialization != "cloudflare_resource_materialization" {
+		t.Fatalf("DomainCloudflareResourceMaterialization = %q, want cloudflare_resource_materialization", DomainCloudflareResourceMaterialization)
+	}
+	if err := DomainCloudflareResourceMaterialization.Validate(); err != nil {
+		t.Fatalf("DomainCloudflareResourceMaterialization.Validate() = %v, want nil", err)
+	}
+	parsed, err := ParseDomain("cloudflare_resource_materialization")
+	if err != nil || parsed != DomainCloudflareResourceMaterialization {
+		t.Fatalf("ParseDomain(cloudflare_resource_materialization) = (%q, %v)", parsed, err)
+	}
+	if !slices.Contains(KnownDomains(), DomainCloudflareResourceMaterialization) {
+		t.Fatalf("KnownDomains() missing %q", DomainCloudflareResourceMaterialization)
+	}
+}

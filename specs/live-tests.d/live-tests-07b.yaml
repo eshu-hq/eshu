@@ -195,6 +195,11 @@ tests:
     class: verified_scheduled
     reason: "#12310: postgres-scheduled ssmhost group; disposable PostgreSQL 18 proof verifying migrations 458 and 459 partial index plans for ssmhost queries under custom and force_generic_plan modes"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/cloudflare/store_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12303: postgres-scheduled cloudflare group; proves migrations 462-465, OriginCandidateStore canonical_nodes_committed gating, ingress-only SG rules with defensive is_egress text checks, Step 1 vs Step 2 LIMIT+1 truncation separation, and Cloudflare CloudInventoryAdmission + LiveAdmissionCloudUIDs sibling liveness on live PostgreSQL 18"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/tfstate/drift_nullable_snapshot_live_test.go
     tag: ~
     class: verified_scheduled

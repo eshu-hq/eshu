@@ -483,4 +483,14 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// expression index fact_records_ssm_host_instance_idx for the
 	// cross-scope SSM host instance read.
 	"fact_records_ssm_host_instance_idx",
+	// Migration 462 (#12303) widens dns_records_current.provider CHECK to allow
+	// 'cloudflare'.
+	"dns_records_current_cloudflare_provider",
+	// Migrations 463-465 (#12303) widen the completion consumer lookup index
+	// to include cloudflare_resource_materialization, drop v3 concurrently, and
+	// admit gcp_resource_materialization + cloudflare_resource_materialization as
+	// cross-scope completion producers.
+	"fact_work_items_cross_scope_source_v4_idx",
+	"drop_fact_work_items_cross_scope_source_v3_idx",
+	"cloudflare_cross_scope_completion_producers",
 }

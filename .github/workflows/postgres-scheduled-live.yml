@@ -540,6 +540,7 @@ jobs:
             ${{ runner.temp }}/proof-bundle/search_index_retention.jsonl
             ${{ runner.temp }}/proof-bundle/aws_cloud.jsonl
             ${{ runner.temp }}/proof-bundle/clouddns.jsonl
+            ${{ runner.temp }}/proof-bundle/cloudflare.jsonl
             ${{ runner.temp }}/proof-bundle/tfstate.jsonl
             ${{ runner.temp }}/proof-bundle/terraform_catalog.jsonl
             ${{ runner.temp }}/proof-bundle/deploy_config.jsonl

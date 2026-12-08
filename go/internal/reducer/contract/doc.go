@@ -47,4 +47,9 @@
 // run's corpus-fenced read from the store to the claim-fenced success write
 // the deferred-maintenance reopen gate compares against. The value is opaque
 // and computed in SQL; this leaf only names its shape.
+//
+// [CloudResourceNodeRetracter], [CloudAdmissionNotReadyFailureClass], and
+// [ClassifyCloudRetractError] share the generation-diff node retraction
+// port and non-counting admission-drain deferral mapping with cloud reducer
+// subpackages (issue #12303).
 package contract

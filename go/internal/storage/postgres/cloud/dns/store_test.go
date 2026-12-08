@@ -297,7 +297,10 @@ func TestStoreNormalizesUnfingerprintedTargetsPreservesFingerprintsAndChecksAzur
 	if !strings.Contains(azSQL, "lower(COALESCE(fr.payload->>'subscription_id', '')) = lower($1)") {
 		t.Fatalf("azure account resource SQL missing case-insensitive subscription filter:\n%s", azSQL)
 	}
-	for _, provider := range []string{"aws", "gcp", "azure"} {
+	for _, provider := range []string{"aws", "gcp", "azure", "cloudflare"} {
+		if !IsValidProvider(provider) {
+			t.Fatalf("IsValidProvider(%q) = false, want true", provider)
+		}
 		sqlText, _ := buildLoadActiveAccountResourcesSQL(provider, "acct-1")
 		if !strings.Contains(sqlText, "graph_projection_phase_state") || !strings.Contains(sqlText, "canonical_nodes_committed") {
 			t.Fatalf("%s LoadActiveAccountResources SQL missing phase commit gate:\n%s", provider, sqlText)
