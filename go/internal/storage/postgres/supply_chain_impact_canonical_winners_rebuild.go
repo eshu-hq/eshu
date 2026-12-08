@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres //nolint:filelength // 503 lines: the #11515 pre-stamp watermark read sits immediately before the rebuild statement it precedes; splitting the resweep flow would separate the stamp from its statement.
+package postgres
 
 import (
 	"context"

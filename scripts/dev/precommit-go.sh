@@ -13,10 +13,12 @@
 #     >= 1.26.4) via `go install`, at the versions CI uses. Do NOT rely on a
 #     brew/system golangci-lint: a Go plugin must be built with the exact Go
 #     build of the host binary, and a mismatched toolchain fails plugin.Open.
-#   - golangci-lint runs against a config copy with the custom `filelength`
-#     plugin stripped, because that plugin is the one piece that needs an exact
-#     toolchain match. The 500-line cap is enforced separately by `filecap`, so
-#     coverage is equivalent to CI without the cross-machine fragility.
+#   - golangci-lint lint arms run the FULL config (custom filelength + eshu
+#     plugins included) against plugin .so files built and cached by
+#     scripts/lib/precommit-go-plugins.sh (#12384), so local and CI run the
+#     same analyzers. Only the fmt arms still use the plugin-stripped config:
+#     formatting output does not depend on analyzers. The 500-line cap also
+#     stays enforced separately by `filecap` for staged files outside go/.
 #   - Versioned tool binaries are shared across worktrees. Generated configs,
 #     analyzer caches, and SARIF results are isolated to the current worktree.
 set -euo pipefail
@@ -234,6 +236,11 @@ go_install_tool() {
 # shellcheck source=../lib/precommit-go-filecap.sh
 source "${script_root}/scripts/lib/precommit-go-filecap.sh"
 
+# Custom plugin build+cache (custom_config, ensure_plugins); its design
+# notes are in the helper. Sourced after ensure_golangci's inputs exist.
+# shellcheck source=../lib/precommit-go-plugins.sh
+source "${script_root}/scripts/lib/precommit-go-plugins.sh"
+
 ensure_golangci() {
 	local bin="${tool_cache_dir}/golangci-lint-${golangci_version}"
 	if [[ ! -x "${bin}" ]]; then
@@ -271,12 +278,13 @@ ensure_govulncheck() {
 	printf '%s' "${bin}"
 }
 
-# stripped_config writes a golangci config copy without the custom filelength
-# plugin (the only linter needing an exact toolchain match) and prints its path.
+# stripped_config writes a golangci config copy without the custom plugins
+# and prints its path. Only the fmt arms use it (formatting does not depend
+# on analyzers); lint arms use custom_config with the cached plugins.
 stripped_config() {
 	local out="${worktree_cache_dir}/golangci-nocustom.yml"
 	awk '
-		$0 ~ /^[[:space:]]*- filelength[[:space:]]*$/ { next }
+		$0 ~ /^[[:space:]]*- (filelength|eshuclock|eshunolint|eshuexhaustive)[[:space:]]*$/ { next }
 		/^    custom:/ { skip = 1; next }
 		skip == 1 { if ($0 ~ /^    [A-Za-z]/) { skip = 0 } else { next } }
 		{ print }
@@ -285,7 +293,12 @@ stripped_config() {
 }
 
 run_golangci() {
-	GOLANGCI_LINT_CACHEPROG= GOLANGCI_LINT_CACHE="${golangci_cache_dir}" "$@"
+	# Key the analyzer cache by plugin build: golangci-lint's cache does
+	# not observe .so contents, so a rebuilt plugin under the old cache
+	# dir would replay stale diagnostics (#12384).
+	local cache="${golangci_cache_dir}"
+	[[ -n "${plugin_key:-}" ]] && cache="${golangci_cache_dir}-${plugin_key}"
+	GOLANGCI_LINT_CACHEPROG= GOLANGCI_LINT_CACHE="${cache}" "$@"
 }
 
 cmd="${1:-}"
@@ -322,7 +335,8 @@ case "${cmd}" in
 		printf 'lint: %d package(s) from %d path(s)\n' "${#dirs[@]}" "$#"
 		[[ ${#dirs[@]} -gt 0 ]] || exit 0
 		bin="$(ensure_golangci)"
-		cfg="$(stripped_config)"
+		ensure_plugins
+		cfg="$(custom_config)"
 		partition_dirs
 		run_lint_packages
 		;;
@@ -396,7 +410,8 @@ case "${cmd}" in
 		# module root gets its own ./... pass from inside that root: the parent
 		# ./... cannot see nested modules.
 		bin="$(ensure_golangci)"
-		cfg="$(stripped_config)"
+		ensure_plugins
+		cfg="$(custom_config)"
 		main_dirs=("./...")
 		nested_runs=()
 		ensure_nested_roots

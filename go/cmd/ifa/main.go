@@ -73,7 +73,7 @@ func run(ctx context.Context, args []string, stdout io.Writer, stderr io.Writer)
 	flags.SetOutput(stderr)
 	version := flags.Bool("version", false, "print Ifa command version")
 	if err := flags.Parse(args); err != nil {
-		return err //nolint:wrapcheck // flag errors are self-describing.
+		return err
 	}
 	if *version {
 		_, _ = fmt.Fprintln(stdout, "ifa: contract-layer skeleton")

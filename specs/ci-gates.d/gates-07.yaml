@@ -189,6 +189,7 @@ gates:
       # precommit-go.sh reads the pinned gosec version from this workflow.
       - ".github/workflows/security-scan.yml"
       - "scripts/lib/precommit-go-gosec.sh"
+      - "scripts/lib/precommit-go-plugins.sh"
       - "scripts/lib/gosec-json-to-sarif.py"
       - "scripts/test-gosec-json-to-sarif.py"
       - "scripts/test-precommit-go-gosec.sh"
@@ -198,6 +199,7 @@ gates:
       - "scripts/lib/go-toolchain.sh"
       - "scripts/lib/precommit-go-filecap.sh"
       - "scripts/lib/precommit-go-gosec.sh"
+      - "scripts/lib/precommit-go-plugins.sh"
       - "scripts/lib/gosec-json-to-sarif.py"
       - "scripts/test-gosec-json-to-sarif.py"
       - "scripts/test-precommit-go-gosec.sh"
@@ -241,6 +243,7 @@ gates:
       - "scripts/lib/precommit-go-filecap.sh"
       - "scripts/lib/cgo-cflags.sh"
       - "scripts/lib/precommit-go-gosec.sh"
+      - "scripts/lib/precommit-go-plugins.sh"
       - "scripts/test-precommit-go-toolchain-isolation.sh"
       - "scripts/ci/go-mod-download-retry.sh"
       - "scripts/ci/go-install-retry.sh"

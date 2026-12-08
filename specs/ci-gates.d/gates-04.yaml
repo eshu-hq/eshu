@@ -113,6 +113,7 @@ gates:
       - "scripts/lib/precommit-go-filecap.sh"
       - "scripts/lib/cgo-cflags.sh"
       - "scripts/lib/precommit-go-gosec.sh"
+      - "scripts/lib/precommit-go-plugins.sh"
       - "scripts/ci/go-mod-download-retry.sh"
     local:
       command: "bash scripts/dev/precommit-go.sh surface"
@@ -599,6 +600,7 @@ gates:
       - "scripts/lib/precommit-go-filecap.sh"
       - "scripts/lib/cgo-cflags.sh"
       - "scripts/lib/precommit-go-gosec.sh"
+      - "scripts/lib/precommit-go-plugins.sh"
       - "scripts/ci/go-mod-download-retry.sh"
     # #9655: the machine-readable file classes whose changes can alter the
     # regenerated inventory, following the #9621 mechanism. The drift check

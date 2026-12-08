@@ -12,10 +12,11 @@ The config is pinned to golangci-lint v2.12.2 — the exact version
 `.github/workflows/test.yml` installs via
 `scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2`
 (a `go install` that retries transient Go proxy failures).
-The 500-line-cap Go plugin in `tools/golangci-lint-filelength/` is pinned
-to `golang.org/x/tools v0.44.0` (the revision v2.12.2 vendors) for the
-same reason: a Go plugin loaded via `plugin.Open` must be built against
-the same `golang.org/x/tools` revision the host binary uses.
+The custom Go plugins in `tools/golangci-lint-filelength/` and
+`tools/golangci-lint-eshu/` are pinned to `golang.org/x/tools v0.44.0`
+(the revision v2.12.2 vendors) for the same reason: a Go plugin loaded
+via `plugin.Open` must be built against the same `golang.org/x/tools`
+revision the host binary uses.
 
 ## Linter set
 
@@ -37,6 +38,24 @@ loaded via `linters.settings.custom.filelength`. The plugin is a
 normal Go package, testable with `go test ./...`, and ships with
 unit tests for its `skip` predicate and `countLines` helper.
 
+Issue #12384 adds the companion plugin in `tools/golangci-lint-eshu/`
+(one `.so`, three linter entries selected by `settings.analyzer`):
+`eshuclock` bans direct `time.Now()` in non-test `internal/reducer/`
+and `internal/projector/` in favour of the injected
+`internal/clock.Clock`; `eshunolint` requires every `//nolint`
+directive to cite a `#<issue>` reference; `eshuexhaustive` requires
+switches over the closed domain enums (facts truth profiles, queue
+statuses, semanticqueue and searchbench enums) to case every member
+even when a `default:` is present, while the repo-wide `exhaustive`
+keeps `default-signifies-exhaustive: true` for open switches. All
+three ratchet pre-existing violations by per-file count baselines in
+the plugin directory. The same change flipped
+`nolintlint.allow-unused` to `false` (40 stale directives retired)
+and made `scripts/dev/precommit-go.sh` build and cache both plugin
+`.so` files, so local lint runs the same analyzers as CI.
+`scripts/test-golangci-eshu-analyzers.sh` is the seeded RED/GREEN
+proof through the real binary.
+
 ## Verification
 
 - `golangci-lint run ./...` exits 0 with the new config.
@@ -56,6 +75,8 @@ unit tests for its `skip` predicate and `countLines` helper.
 - `go/.golangci.yml` — the committed config
 - `tools/golangci-lint-filelength/` — the custom 500-line-cap plugin
   (Makefile, README, source, tests)
+- `tools/golangci-lint-eshu/` — the #12384 clock/nolint/exhaustiveness
+  analyzers (Makefile, README, baselines, analysistest fixtures)
 - `.github/workflows/test.yml` — the CI step that builds the plugin
   and runs `golangci-lint run ./...`
 - [Performance Evidence Gate](local-testing/performance-evidence-gate.md) —

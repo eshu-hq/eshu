@@ -59,9 +59,11 @@ build as the host binary, and a mismatched toolchain fails `plugin.Open`.
 | `frontend-format-changed` | **push** | the changed-file Prettier check (`frontend.yml` mirror, blocking; `#12038`). Diffs the branch against `origin/main` and fails on Prettier drift or a missing `node_modules/prettier`. |
 
 The lint/format/gosec hooks run only on the **changed packages**, so a normal
-commit is fast. `golangci-lint` runs against a config copy with the custom
-`filelength` plugin stripped (the cap is enforced by `go-file-cap` instead), so
-the hooks never depend on the plugin's exact-toolchain build.
+commit is fast. Since #12384 the lint hooks run the full config: the custom
+`filelength` and `eshu` plugins are built once per plugin-source change and
+cached (keyed by plugin sources + golangci-lint version) under the shared
+tool cache, so local lint executes the same analyzers as CI; only the format
+hooks use a plugin-stripped config copy.
 
 ## Notes
 

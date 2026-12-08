@@ -161,7 +161,7 @@ func (t *typeSet) UnmarshalJSON(data []byte) error {
 	if trimmed[0] == '[' {
 		var arr []string
 		if err := json.Unmarshal(data, &arr); err != nil {
-			return err //nolint:wrapcheck // json errors are self-describing here.
+			return err
 		}
 		sort.Strings(arr)
 		*t = arr
@@ -169,7 +169,7 @@ func (t *typeSet) UnmarshalJSON(data []byte) error {
 	}
 	var single string
 	if err := json.Unmarshal(data, &single); err != nil {
-		return err //nolint:wrapcheck // json errors are self-describing here.
+		return err
 	}
 	*t = typeSet{single}
 	return nil
@@ -218,7 +218,7 @@ func (t typeSet) String() string {
 func (p *schemaProperty) UnmarshalJSON(data []byte) error {
 	var base schemaPropertyAlias
 	if err := json.Unmarshal(data, &base); err != nil {
-		return err //nolint:wrapcheck // json errors are self-describing here.
+		return err
 	}
 	p.Type = base.Type
 	p.Enum = base.Enum
@@ -229,7 +229,7 @@ func (p *schemaProperty) UnmarshalJSON(data []byte) error {
 		AdditionalProperties json.RawMessage `json:"additionalProperties"`
 	}
 	if err := json.Unmarshal(data, &probe); err != nil {
-		return err //nolint:wrapcheck // json errors are self-describing here.
+		return err
 	}
 	if len(probe.AdditionalProperties) == 0 {
 		return nil
@@ -240,7 +240,7 @@ func (p *schemaProperty) UnmarshalJSON(data []byte) error {
 	}
 	var nested schemaProperty
 	if err := json.Unmarshal(probe.AdditionalProperties, &nested); err != nil {
-		return err //nolint:wrapcheck // json errors are self-describing here.
+		return err
 	}
 	p.AdditionalProperties = &nested
 	return nil

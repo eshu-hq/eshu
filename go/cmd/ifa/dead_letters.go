@@ -79,7 +79,7 @@ func parseDeadLettersFlags(args []string, stderr io.Writer) (deadLettersOptions,
 	fs.StringVar(&o.out, "out", "", "path to write the dead-letter set JSON (default: stdout)")
 	fs.StringVar(&o.postgresDSN, "postgres-dsn", "", "Postgres DSN to read from (default: ESHU_POSTGRES_DSN/ESHU_FACT_STORE_DSN/ESHU_CONTENT_STORE_DSN)")
 	if err := fs.Parse(args); err != nil {
-		return deadLettersOptions{}, err //nolint:wrapcheck // flag errors are self-describing.
+		return deadLettersOptions{}, err
 	}
 	return o, nil
 }

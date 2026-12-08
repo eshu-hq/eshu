@@ -267,7 +267,7 @@ func Run(
 		err = nil
 	}
 	if err == nil || ctx.Err() != nil || !errors.Is(deadlineCtx.Err(), context.DeadlineExceeded) {
-		return err //nolint:wrapcheck // the caller wraps it with the command and its stderr
+		return err
 	}
 	deadlineErr := &Error{
 		Operation: operation,

@@ -132,7 +132,7 @@ func parseMaterializeWorkloadEndpointsFlags(args []string, stderr io.Writer) (wo
 	fs.StringVar(&options.workloadID, "workload-id", "", "Workload node id (workload:<repo_id>:<name>) whose instance to seed")
 	fs.StringVar(&options.environment, "environment", "", "instance environment (matched by the writer)")
 	if err := fs.Parse(args); err != nil {
-		return workloadEndpointsOptions{}, err //nolint:wrapcheck // flag errors are self-describing.
+		return workloadEndpointsOptions{}, err
 	}
 	if fs.NArg() != 0 {
 		return workloadEndpointsOptions{}, fmt.Errorf("ifa materialize-workload-endpoints: positional arguments are not accepted")

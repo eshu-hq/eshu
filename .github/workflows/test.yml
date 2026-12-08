@@ -291,10 +291,10 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: /tmp/eshu-ci/golangci-lint
-          key: ${{ runner.os }}-${{ runner.arch }}-golangcilint-v2.12.2-${{ hashFiles('go/.golangci.yml', 'tools/golangci-lint-filelength/*.go', 'tools/golangci-lint-filelength/go.mod', 'tools/golangci-lint-filelength/go.sum') }}-${{ hashFiles('go/go.mod', 'go/go.sum') }}-${{ steps.cache-day.outputs.day }}
+          key: ${{ runner.os }}-${{ runner.arch }}-golangcilint-v2.12.2-${{ hashFiles('go/.golangci.yml', 'tools/golangci-lint-filelength/*.go', 'tools/golangci-lint-filelength/go.mod', 'tools/golangci-lint-filelength/go.sum', 'tools/golangci-lint-eshu/*.go', 'tools/golangci-lint-eshu/*.txt', 'tools/golangci-lint-eshu/go.mod', 'tools/golangci-lint-eshu/go.sum') }}-${{ hashFiles('go/go.mod', 'go/go.sum') }}-${{ steps.cache-day.outputs.day }}
           restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-golangcilint-v2.12.2-${{ hashFiles('go/.golangci.yml', 'tools/golangci-lint-filelength/*.go', 'tools/golangci-lint-filelength/go.mod', 'tools/golangci-lint-filelength/go.sum') }}-${{ hashFiles('go/go.mod', 'go/go.sum') }}-
-            ${{ runner.os }}-${{ runner.arch }}-golangcilint-v2.12.2-${{ hashFiles('go/.golangci.yml', 'tools/golangci-lint-filelength/*.go', 'tools/golangci-lint-filelength/go.mod', 'tools/golangci-lint-filelength/go.sum') }}-
+            ${{ runner.os }}-${{ runner.arch }}-golangcilint-v2.12.2-${{ hashFiles('go/.golangci.yml', 'tools/golangci-lint-filelength/*.go', 'tools/golangci-lint-filelength/go.mod', 'tools/golangci-lint-filelength/go.sum', 'tools/golangci-lint-eshu/*.go', 'tools/golangci-lint-eshu/*.txt', 'tools/golangci-lint-eshu/go.mod', 'tools/golangci-lint-eshu/go.sum') }}-${{ hashFiles('go/go.mod', 'go/go.sum') }}-
+            ${{ runner.os }}-${{ runner.arch }}-golangcilint-v2.12.2-${{ hashFiles('go/.golangci.yml', 'tools/golangci-lint-filelength/*.go', 'tools/golangci-lint-filelength/go.mod', 'tools/golangci-lint-filelength/go.sum', 'tools/golangci-lint-eshu/*.go', 'tools/golangci-lint-eshu/*.txt', 'tools/golangci-lint-eshu/go.mod', 'tools/golangci-lint-eshu/go.sum') }}-
       - name: Install ripgrep
         run: scripts/ci/install-apt-packages.sh ripgrep
         env:

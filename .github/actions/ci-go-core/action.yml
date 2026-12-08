@@ -29,7 +29,7 @@ runs:
     - name: Pre-warm golangci-lint filelength plugin modules
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-lint') || contains(fromJSON(inputs.gates), 'go-fmt')) }}
       shell: bash
-      run: scripts/ci/go-mod-download-retry.sh tools/golangci-lint-filelength
+      run: scripts/ci/go-mod-download-retry.sh tools/golangci-lint-filelength && scripts/ci/go-mod-download-retry.sh tools/golangci-lint-eshu
     - name: Build golangci-lint filelength plugin
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-lint') || contains(fromJSON(inputs.gates), 'go-fmt')) }}
       working-directory: tools/golangci-lint-filelength
@@ -38,6 +38,18 @@ runs:
     - name: Test golangci-lint filelength plugin
       if: ${{ !cancelled() && (inputs.mode != 'smoke') }}
       working-directory: tools/golangci-lint-filelength
+      shell: bash
+      run: make test
+    # #12384: the eshu plugin (.so) must exist before Lint Go or the
+    # eshuclock/eshunolint/eshuexhaustive custom entries fail to load.
+    - name: Build golangci-lint eshu plugin
+      if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-lint') || contains(fromJSON(inputs.gates), 'go-fmt')) }}
+      working-directory: tools/golangci-lint-eshu
+      shell: bash
+      run: make build
+    - name: Test golangci-lint eshu plugin
+      if: ${{ !cancelled() && (inputs.mode != 'smoke') }}
+      working-directory: tools/golangci-lint-eshu
       shell: bash
       run: make test
     # tools/codemod is a separate Go module (own go.mod), so the go/
@@ -85,6 +97,12 @@ runs:
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-lint')) }}
       shell: bash
       run: bash scripts/test-golangci-awscloud-credentials.sh --skip-tree
+    # Seeded RED/GREEN proof for the #12384 eshu analyzers through the real
+    # golangci-lint binary; "Lint Go" above covers the real tree.
+    - name: Test eshu custom analyzers
+      if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-lint')) }}
+      shell: bash
+      run: bash scripts/test-golangci-eshu-analyzers.sh --skip-tree
     # #12129: the exported-doc-comment rule left the root AGENTS.md; revive's
     # exported rule plus the placeholder check, on lines this PR adds. The
     # test mirror runs the seeded RED/GREEN cases in a scratch module.

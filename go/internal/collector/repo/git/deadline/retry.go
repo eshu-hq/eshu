@@ -186,7 +186,7 @@ func RunRetrying(ctx context.Context, limits Limits, c Command) error {
 			return nil
 		}
 		if ctx.Err() != nil {
-			return err //nolint:wrapcheck // a shutdown is not a command failure
+			return err
 		}
 		if c.Stderr != nil {
 			report.stderr = c.Stderr()
@@ -218,10 +218,10 @@ func RunRetrying(ctx context.Context, limits Limits, c Command) error {
 		}
 		recordAttempt(ctx, sweep, report)
 		if sleepErr := sleep(ctx, report.backoff); sleepErr != nil {
-			return err //nolint:wrapcheck // a shutdown during the backoff is not a command failure
+			return err
 		}
 		if refreshed != nil && waitForRefresh(ctx, refreshed) {
-			return err //nolint:wrapcheck // a shutdown during the refresh wait is not a command failure
+			return err
 		}
 		recordRetryStarted(ctx, report)
 	}
