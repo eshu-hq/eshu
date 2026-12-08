@@ -11,7 +11,12 @@ import (
 func TestCanonicalCapabilityOrderIncludesTerraformCatalog(t *testing.T) {
 	t.Parallel()
 
-	for _, id := range []string{"terraform_catalog.providers.list", "terraform_catalog.modules.list"} {
+	for _, id := range []string{
+		"terraform_catalog.providers.list",
+		"terraform_catalog.modules.list",
+		"security.toxic_combinations.list",
+		"platform_impact.host_blast_radius",
+	} {
 		if !slices.Contains(canonicalCapabilityOrder, id) {
 			t.Fatalf("canonicalCapabilityOrder missing %q", id)
 		}

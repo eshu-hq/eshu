@@ -126,3 +126,14 @@ func (onlineProbeGraph) Run(_ context.Context, cypher string, _ map[string]any) 
 func (onlineProbeGraph) RunSingle(context.Context, string, map[string]any) (map[string]any, error) {
 	return nil, errors.New("RunSingle is not used by the readiness probe")
 }
+
+func TestNewSecurityHandlerWiresGraphOnly(t *testing.T) {
+	t.Parallel()
+	handler := newSecurityHandler(onlineProbeGraph{}, query.ProfileLocalAuthoritative, nil, nil)
+	if handler == nil || handler.Neo4j == nil {
+		t.Fatal("newSecurityHandler must wire a non-nil graph-only Handler")
+	}
+	if handler.Profile != query.ProfileLocalAuthoritative {
+		t.Fatalf("handler.Profile = %q, want %q", handler.Profile, query.ProfileLocalAuthoritative)
+	}
+}

@@ -28,7 +28,8 @@ const (
 
 // Risk factor identifiers evaluated per EC2 host.
 const (
-	FactorPublicExposure     = "public_exposure"
+	FactorPublicExposure = "public_exposure"
+	// #nosec G101 -- non-secret risk factor identifier constant ("bypass" substring false positive).
 	FactorWAFGapOrBypass     = "waf_gap_or_bypass"
 	FactorIMDSv1Enabled      = "imdsv1_enabled"
 	FactorBroadIAM           = "broad_iam"
