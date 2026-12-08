@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -212,5 +213,33 @@ func TestHostBlastRadius_AdversarialBudgetNeverExceeds256KiB(t *testing.T) {
 	}
 	if env.Truth == nil || !env.Truth.Truncated {
 		t.Fatalf("expected truth.Truncated=true after budget trimming, got %+v", env.Truth)
+	}
+}
+
+func TestEvaluateHostEOL_SSMProductNormalizationAndTruncation(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	apps := []SSMApplication{
+		{Name: "python3", Version: "3.7.17"},
+	}
+	runtimeRows := []map[string]any{
+		{"repo_id": "repo-1", "runtime": "nodejs", "raw_spec": "16.20.0", "version_major": int64(16), "version_minor": int64(20)},
+	}
+
+	gotAll, truncAll := evaluateHostEOL(nil, apps, nil, 1, now)
+	if len(gotAll) != 1 || gotAll[0].Product != "python" {
+		t.Fatalf("normalized python3 EOL findings = %+v, want 1 python finding", gotAll)
+	}
+	if truncAll {
+		t.Fatalf("expected truncated=false when total distinct EOL findings == limit (1), got true")
+	}
+
+	gotCapped, truncCapped := evaluateHostEOL(nil, apps, runtimeRows, 1, now)
+	if len(gotCapped) != 1 {
+		t.Fatalf("capped EOL findings len = %d, want 1", len(gotCapped))
+	}
+	if !truncCapped {
+		t.Fatalf("expected truncated=true when combined SSM + declared runtime EOL findings exceed limit=1")
 	}
 }

@@ -444,7 +444,7 @@ source_coverage:
       - {symbol: "readForensicLogSection", count: 3, non_hot: {class: keyed_support, source_sha256: 0ee5925249bc1eaeef7d11c209998bef1830e1c997c37e45691fb3c984bcda5e, key_bound: bounded_key_batch, max_keys: 151, max_results: 51}}
   - file: impact/host/reads_posture.go
     calls:
-      - {symbol: "readHostPostureSection", count: 5, non_hot: {class: keyed_support, source_sha256: 6698172e6267110df0dcb65c1955dfad6f7edc16503aeef0f9ae378c0b0fa60a, key_bound: bounded_key_batch, max_keys: 100, max_results: 250}}
+      - {symbol: "readHostPostureSection", count: 5, non_hot: {class: keyed_support, source_sha256: 2d871235d3d6c21505a4093e6fecd9b73e737036cc4e57cf5780dadb34380a74, key_bound: bounded_key_batch, max_keys: 100, max_results: 250}}
   # NOTE (eshu-hq/eshu#11697): the delta-union graph call moved with the
   # checker extraction into go/apilib (DeltaUnionCompletenessChecker),
   # outside ../query discovery scope; no core callsite remains here.

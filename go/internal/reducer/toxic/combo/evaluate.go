@@ -291,7 +291,7 @@ func evaluateEOLOrCVESurface(in HostRiskInput, now time.Time) *Factor {
 		if strings.TrimSpace(app.Name) == "" || strings.TrimSpace(app.Version) == "" {
 			continue
 		}
-		if isVersionEOL(normalizeSSMProduct(app.Name), "", app.Version, nil, nil, now) {
+		if isVersionEOL(eol.NormalizeSSMProduct(app.Name), "", app.Version, nil, nil, now) {
 			sources = append(sources, "ssm_eol")
 			hits = append(hits, "EOL "+strings.TrimSpace(app.Name+" "+app.Version))
 			if app.SourceFactID != "" {
@@ -323,20 +323,6 @@ func evaluateEOLOrCVESurface(in HostRiskInput, now time.Time) *Factor {
 		Summary:     fmt.Sprintf("Linked code/runtime carries vulnerable or EOL surface (%s)", strings.Join(hits, ", ")),
 		EvidenceIDs: nonNilStrings(evidenceIDs),
 		Provenance:  strings.Join(sources, "+"),
-	}
-}
-
-func normalizeSSMProduct(name string) string {
-	lower := strings.ToLower(strings.TrimSpace(name))
-	switch {
-	case lower == "python3" || strings.HasPrefix(lower, "python3."):
-		return "python"
-	case strings.HasPrefix(lower, "nodejs"):
-		return "nodejs"
-	case lower == "golang":
-		return "go"
-	default:
-		return lower
 	}
 }
 

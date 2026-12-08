@@ -307,3 +307,21 @@ func snapshotAge(date string, now time.Time) (int, bool) {
 	}
 	return days, days > RefreshWindowDays
 }
+
+// NormalizeSSMProduct maps OS/SSM package names (such as "python3",
+// "python3.8", "nodejs18", or "golang") to the canonical product slug
+// understood by ResolveProduct and ResolveFrameworkEOL so reducer producers
+// and query surfaces classify SSM host inventory identically.
+func NormalizeSSMProduct(name string) string {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	switch {
+	case lower == "python3" || strings.HasPrefix(lower, "python3."):
+		return "python"
+	case strings.HasPrefix(lower, "nodejs"):
+		return "nodejs"
+	case lower == "golang":
+		return "go"
+	default:
+		return lower
+	}
+}

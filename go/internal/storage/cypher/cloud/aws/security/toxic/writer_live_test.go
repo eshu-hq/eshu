@@ -612,6 +612,15 @@ MERGE (ep)-[:LOGS_TO {log_source_type: 'alb_access_logs', target_service_type: '
 	if secRepoRec.Code != http.StatusOK {
 		t.Fatalf("security repo-only list status=%d body=%s", secRepoRec.Code, secRepoRec.Body.String())
 	}
+	var secRepoEnv struct {
+		Data querysecurity.ListResponse `json:"data"`
+	}
+	if err := json.Unmarshal(secRepoRec.Body.Bytes(), &secRepoEnv); err != nil {
+		t.Fatalf("unmarshal security repo-only list: %v", err)
+	}
+	if len(secRepoEnv.Data.Findings) != 0 {
+		t.Fatalf("repo-only token without AWS scope grant saw %d findings, want 0", len(secRepoEnv.Data.Findings))
+	}
 
 	// Verify POST /api/v0/impact/host-blast-radius with AWS-scope token (no CloudResource.scope_id!).
 	callHostBlastRadius := func(body string, actx auth.AuthContext) host.Response {

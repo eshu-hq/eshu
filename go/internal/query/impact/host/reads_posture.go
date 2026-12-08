@@ -319,7 +319,9 @@ func readHostPostureSection(
 		truncated = truncated || tRT
 	}
 
-	sec.EOLFindings = evaluateHostEOL(sec.Platform, sec.Applications, runtimeRows, limit, time.Now().UTC())
+	var eolTruncated bool
+	sec.EOLFindings, eolTruncated = evaluateHostEOL(sec.Platform, sec.Applications, runtimeRows, limit, time.Now().UTC())
+	truncated = truncated || eolTruncated
 
 	if sec.IMDSv2Required != nil || sec.IMDSHTTPEndpoint != "" || sec.InstanceProfileARN != "" ||
 		sec.Platform != nil || len(sec.Applications) > 0 || len(sec.EOLFindings) > 0 ||
@@ -329,18 +331,20 @@ func readHostPostureSection(
 	return sec, withheldToxic, truncated, nil
 }
 
-func evaluateHostEOL(plat *SSMPlatform, apps []SSMApplication, runtimeRows []map[string]any, limit int, now time.Time) []EOLFinding {
+func evaluateHostEOL(plat *SSMPlatform, apps []SSMApplication, runtimeRows []map[string]any, limit int, now time.Time) ([]EOLFinding, bool) {
 	out := []EOLFinding{}
 	seen := make(map[string]struct{})
+	eolTruncated := false
 	addAnswer := func(subject, source, repoID string, ans eol.Answer) {
 		if ans.Status != eol.StatusEOL && ans.Status != eol.StatusSupportEnding {
 			return
 		}
-		if len(out) >= limit {
-			return
-		}
 		key := source + "|" + subject + "|" + ans.Cycle
 		if _, dup := seen[key]; dup {
+			return
+		}
+		if len(out) >= limit {
+			eolTruncated = true
 			return
 		}
 		seen[key] = struct{}{}
@@ -362,19 +366,20 @@ func evaluateHostEOL(plat *SSMPlatform, apps []SSMApplication, runtimeRows []map
 		addAnswer(plat.PlatformName+" "+plat.PlatformVersion, "ssm_platform", "", ans)
 	}
 	for _, app := range apps {
-		if len(out) >= limit {
+		if eolTruncated {
 			break
 		}
 		if app.Name == "" || app.Version == "" {
 			continue
 		}
-		ans := eol.ResolveProduct(app.Name, "", app.Version, now)
+		normName := eol.NormalizeSSMProduct(app.Name)
+		ans := eol.ResolveProduct(normName, "", app.Version, now)
 		if ans.Status == eol.StatusEOL || ans.Status == eol.StatusSupportEnding {
 			addAnswer(app.Name+" "+app.Version, "ssm_application", "", ans)
 			continue
 		}
 		if maj, minVal, hasMinor, ok := parseMajorMinorVersion(app.Version); ok {
-			fans := eol.ResolveFrameworkEOL(app.Name, maj, minVal, hasMinor, now)
+			fans := eol.ResolveFrameworkEOL(normName, maj, minVal, hasMinor, now)
 			if fans.Status == eol.StatusEOL || fans.Status == eol.StatusSupportEnding {
 				addAnswer(app.Name+" "+app.Version, "ssm_application", "", eol.Answer{
 					Status:      fans.Status,
@@ -387,7 +392,7 @@ func evaluateHostEOL(plat *SSMPlatform, apps []SSMApplication, runtimeRows []map
 		}
 	}
 	for _, row := range runtimeRows {
-		if len(out) >= limit {
+		if eolTruncated {
 			break
 		}
 		rt := strVal(row["runtime"])
@@ -414,7 +419,7 @@ func evaluateHostEOL(plat *SSMPlatform, apps []SSMApplication, runtimeRows []map
 		}
 		addAnswer(strings.TrimSpace(rt+" "+raw), "declared_runtime", repoID, ans)
 	}
-	return out
+	return out, eolTruncated
 }
 
 func matchesHostScope(hostAcct, hostRegion, rowAcct, rowRegion string) bool {
