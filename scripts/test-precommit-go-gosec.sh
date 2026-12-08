@@ -130,7 +130,7 @@ build_fixture() {
 		>"${fx}/go/internal/ok/ok.go"
 	printf 'package ok\n\n// Sub subtracts two ints.\nfunc Sub(a, b int) int { return a - b }\n' \
 		>"${fx}/go/internal/ok/ok2.go"
-	printf 'run: scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2\n' \
+	printf 'run: scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.0\n' \
 		>"${fx}/.github/workflows/test.yml"
 	printf 'run: scripts/ci/go-install-retry.sh github.com/securego/gosec/v2/cmd/gosec@%s\n' "${gosec_version}" \
 		>"${fx}/.github/workflows/security-scan.yml"

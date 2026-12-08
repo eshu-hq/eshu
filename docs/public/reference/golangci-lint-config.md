@@ -8,15 +8,17 @@ parsed by the gate and must remain present.
 
 ## Version pin
 
-The config is pinned to golangci-lint v2.12.2 — the exact version
+The config is pinned to golangci-lint v2.13.0 — the exact version
 `.github/workflows/test.yml` installs via
-`scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2`
+`scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.0`
 (a `go install` that retries transient Go proxy failures).
 The custom Go plugins in `tools/golangci-lint-filelength/` and
-`tools/golangci-lint-eshu/` are pinned to `golang.org/x/tools v0.44.0`
-(the revision v2.12.2 vendors) for the same reason: a Go plugin loaded
+`tools/golangci-lint-eshu/` are pinned to `golang.org/x/tools v0.49.0`
+(the revision v2.13.0 vendors) for the same reason: a Go plugin loaded
 via `plugin.Open` must be built against the same `golang.org/x/tools`
-revision the host binary uses.
+revision the host binary uses. The v2.12.2 → v2.13.0 bump was forced by
+CVE-2026-56864/CVE-2026-56865 in `golang.org/x/mod` (fixed in v0.40.0,
+which requires `x/tools` v0.49.0 via MVS).
 
 ## Linter set
 

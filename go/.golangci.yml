@@ -1,7 +1,7 @@
 # Eshu golangci-lint configuration.
 #
-# Pinned to golangci-lint v2.12.2 (the version .github/workflows/test.yml
-# installs via `scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2`;
+# Pinned to golangci-lint v2.13.0 (the version .github/workflows/test.yml
+# installs via `scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.0`;
 # scripts/dev/precommit-go.sh derives the same version from test.yml).
 # When bumping the binary, bump the `version:` line and any version-pinned
 # plugin dependencies in lockstep.
@@ -9,7 +9,7 @@
 # Acceptance for issue eshu-hq/eshu#3761 (Epic O / O1):
 #   - Linters enabled: gofumpt, govet, staticcheck, ineffassign, unused,
 #     gosimple, gocritic, errcheck, exhaustive, wrapcheck
-#   - Pinned to v2.12.2 per test.yml
+#   - Pinned to v2.13.0 per test.yml
 #   - Custom 500-line file cap enforced via the filelength Go plugin
 #     (see ../tools/golangci-lint-filelength)
 #   - CI fails on any violation

@@ -68,7 +68,7 @@ tool_seed() {
 
 golangci_version="$(rg -o 'golangci-lint@v[0-9.]+' "${repo_root}/.github/workflows/test.yml" 2>/dev/null | head -1 | sed 's/.*@//')"
 gosec_version="$(rg -o 'gosec@v[0-9][0-9A-Za-z._+-]*' "${repo_root}/.github/workflows/security-scan.yml" 2>/dev/null | head -1 | sed 's/.*@//')"
-golangci_version="${golangci_version:-v2.12.2}"
+golangci_version="${golangci_version:-v2.13.0}"
 gosec_version="${gosec_version:-v2.30.1-0.20261026162949-ff25931a2edd}"
 
 rc=0

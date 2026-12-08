@@ -28,7 +28,7 @@ skip_tree=0
 
 command -v golangci-lint >/dev/null 2>&1 || {
   gate_fail_with_fix "golangci-lint not found" \
-    "install the pinned build: scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2"
+    "install the pinned build: scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.0"
   exit 2
 }
 
