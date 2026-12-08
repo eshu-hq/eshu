@@ -5,6 +5,7 @@ package query
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -42,7 +43,9 @@ func decodeFactSchemaVersionEnvelope(t *testing.T, body []byte) factSchemaVersio
 func TestFactSchemaVersionListReturnsRegistry(t *testing.T) {
 	t.Parallel()
 	rec := httptest.NewRecorder()
-	mountFactSchemaVersions(t).ServeHTTP(rec, envelopeRequest("/api/v0/fact-schema-versions"))
+	// The registry outgrew the default page (#12230), so ask for the max page
+	// to read every kind in one response.
+	mountFactSchemaVersions(t).ServeHTTP(rec, envelopeRequest(fmt.Sprintf("/api/v0/fact-schema-versions?limit=%d", factSchemaVersionMaxLimit)))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
