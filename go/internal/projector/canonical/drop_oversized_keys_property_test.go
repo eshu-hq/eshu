@@ -49,6 +49,34 @@ func testMaterialization(t *rapid.T) CanonicalMaterialization {
 			FunctionName: boundaryName(t, "function"),
 		})
 	}
+	// Imports, class members, and nested funcs are edge rows the filter
+	// reads (ImportRow via ModuleImportKey, the member rows via
+	// name+path pairs), so the generator draws non-empty slices with
+	// boundary-straddling key fields. Leaving them nil would make the
+	// reverse below a no-op and the kept-set assertions vacuous for
+	// exactly the row types most likely to regress order-sensitivity.
+	for range rapid.IntRange(0, 4).Draw(t, "import-count") {
+		mat.Imports = append(mat.Imports, ImportRow{
+			FilePath:       rapid.StringMatching(`[A-Za-z0-9_/.]{0,32}`).Draw(t, "import-file"),
+			ModuleName:     boundaryName(t, "import-module"),
+			ModuleLanguage: rapid.StringMatching(`[a-z]{0,8}`).Draw(t, "import-language"),
+			ImportedName:   rapid.StringMatching(`[A-Za-z0-9_]{0,16}`).Draw(t, "imported-name"),
+		})
+	}
+	for range rapid.IntRange(0, 4).Draw(t, "member-count") {
+		mat.ClassMembers = append(mat.ClassMembers, ClassMemberRow{
+			ClassName:    boundaryName(t, "member-class"),
+			FunctionName: boundaryName(t, "member-function"),
+			FilePath:     rapid.StringMatching(`[A-Za-z0-9_/.]{0,32}`).Draw(t, "member-file"),
+		})
+	}
+	for range rapid.IntRange(0, 4).Draw(t, "nested-count") {
+		mat.NestedFuncs = append(mat.NestedFuncs, NestedFunctionRow{
+			OuterName: boundaryName(t, "nested-outer"),
+			InnerName: boundaryName(t, "nested-inner"),
+			FilePath:  rapid.StringMatching(`[A-Za-z0-9_/.]{0,32}`).Draw(t, "nested-file"),
+		})
+	}
 	return mat
 }
 
@@ -58,6 +86,64 @@ func keptEntityKeys(mat CanonicalMaterialization) []string {
 	keys := make([]string, 0, len(mat.Entities))
 	for _, entity := range mat.Entities {
 		keys = append(keys, entity.Label+"\x00"+entity.EntityName+"\x00"+entity.FilePath+"\x00"+entity.EntityID)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// keptModuleKeys renders the surviving module rows as an order-free set. The
+// filter measures the ModuleImportKey (name + "@" + language), so both fields
+// join the key.
+func keptModuleKeys(mat CanonicalMaterialization) []string {
+	keys := make([]string, 0, len(mat.Modules))
+	for _, module := range mat.Modules {
+		keys = append(keys, module.Name+"\x00"+module.Language)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// keptParameterKeys renders the surviving parameter rows as an order-free
+// set. The filter reads ParamName, FunctionName, and FilePath, so all three
+// join the key.
+func keptParameterKeys(mat CanonicalMaterialization) []string {
+	keys := make([]string, 0, len(mat.Parameters))
+	for _, param := range mat.Parameters {
+		keys = append(keys, param.ParamName+"\x00"+param.FilePath+"\x00"+param.FunctionName)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// keptImportKeys renders the surviving import edge rows as an order-free set.
+// The filter measures ModuleImportKey(ModuleName, ModuleLanguage), so both
+// fields join the key alongside the edge identity.
+func keptImportKeys(mat CanonicalMaterialization) []string {
+	keys := make([]string, 0, len(mat.Imports))
+	for _, imp := range mat.Imports {
+		keys = append(keys, imp.FilePath+"\x00"+imp.ModuleName+"\x00"+imp.ModuleLanguage+"\x00"+imp.ImportedName)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// keptClassMemberKeys renders the surviving class-member edge rows as an
+// order-free set. The filter reads ClassName, FunctionName, and FilePath.
+func keptClassMemberKeys(mat CanonicalMaterialization) []string {
+	keys := make([]string, 0, len(mat.ClassMembers))
+	for _, member := range mat.ClassMembers {
+		keys = append(keys, member.ClassName+"\x00"+member.FunctionName+"\x00"+member.FilePath)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// keptNestedFuncKeys renders the surviving nested-function edge rows as an
+// order-free set. The filter reads OuterName, InnerName, and FilePath.
+func keptNestedFuncKeys(mat CanonicalMaterialization) []string {
+	keys := make([]string, 0, len(mat.NestedFuncs))
+	for _, nested := range mat.NestedFuncs {
+		keys = append(keys, nested.OuterName+"\x00"+nested.InnerName+"\x00"+nested.FilePath)
 	}
 	slices.Sort(keys)
 	return keys
@@ -113,9 +199,29 @@ func TestDropOversizedIndexKeysPermutationInvariant(t *testing.T) {
 		slices.Reverse(reversed.NestedFuncs)
 		kept, dropped := DropOversizedIndexKeys(mat)
 		keptReversed, droppedReversed := DropOversizedIndexKeys(reversed)
+		if !slices.Equal(keptModuleKeys(kept), keptModuleKeys(keptReversed)) {
+			t.Fatalf("surviving modules depend on row order:\nforward: %q\nreversed: %q",
+				keptModuleKeys(kept), keptModuleKeys(keptReversed))
+		}
 		if !slices.Equal(keptEntityKeys(kept), keptEntityKeys(keptReversed)) {
 			t.Fatalf("surviving entities depend on row order:\nforward: %q\nreversed: %q",
 				keptEntityKeys(kept), keptEntityKeys(keptReversed))
+		}
+		if !slices.Equal(keptParameterKeys(kept), keptParameterKeys(keptReversed)) {
+			t.Fatalf("surviving parameters depend on row order:\nforward: %q\nreversed: %q",
+				keptParameterKeys(kept), keptParameterKeys(keptReversed))
+		}
+		if !slices.Equal(keptImportKeys(kept), keptImportKeys(keptReversed)) {
+			t.Fatalf("surviving imports depend on row order:\nforward: %q\nreversed: %q",
+				keptImportKeys(kept), keptImportKeys(keptReversed))
+		}
+		if !slices.Equal(keptClassMemberKeys(kept), keptClassMemberKeys(keptReversed)) {
+			t.Fatalf("surviving class members depend on row order:\nforward: %q\nreversed: %q",
+				keptClassMemberKeys(kept), keptClassMemberKeys(keptReversed))
+		}
+		if !slices.Equal(keptNestedFuncKeys(kept), keptNestedFuncKeys(keptReversed)) {
+			t.Fatalf("surviving nested funcs depend on row order:\nforward: %q\nreversed: %q",
+				keptNestedFuncKeys(kept), keptNestedFuncKeys(keptReversed))
 		}
 		droppedKeys := make([]string, 0, len(dropped))
 		for _, record := range dropped {
