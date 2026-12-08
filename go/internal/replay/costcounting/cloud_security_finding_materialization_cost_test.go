@@ -10,6 +10,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
+	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	finding "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/security/finding"
 )
@@ -34,7 +35,7 @@ func cloudSecurityFindingCostRows() []finding.Row {
 			DedupKey:      "dk-cost-1",
 			FindingType:   "UnauthorizedAccess:EC2/MaliciousIPCaller",
 			SeverityLabel: "HIGH",
-			SeverityRank:  finding.SeverityRank("HIGH"),
+			SeverityRank:  secfinding.SeverityRank("HIGH"),
 			RecordState:   "ACTIVE",
 			Category:      &category,
 			Title:         &titleA,
@@ -59,7 +60,7 @@ func cloudSecurityFindingCostRows() []finding.Row {
 			DedupKey:      "dk-cost-2",
 			FindingType:   "PrivilegeEscalation:IAMUser/AnomalousBehavior",
 			SeverityLabel: "CRITICAL",
-			SeverityRank:  finding.SeverityRank("CRITICAL"),
+			SeverityRank:  secfinding.SeverityRank("CRITICAL"),
 			RecordState:   "ACTIVE",
 			Category:      &category,
 			Title:         &titleB,
