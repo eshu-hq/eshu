@@ -184,6 +184,7 @@ FROM generate_series(1, 500) AS i`, b.scope, b.gen, b.repo, b.prefix); err != ni
 			"", "", "", 0, "", "", "priority_score_desc", 50, "", false,
 			array.Of(allowedRepos), array.Of(allowedScopes), now,
 			false, "", "", "", "", array.Of([]string{}),
+			// $31 KEV and $32 reachability: empty selects no filter.
 			"", "",
 		}
 		// Wrap both production queries in bidirectional EXCEPT ALL over (finding_id, source_confidence, payload::text).
