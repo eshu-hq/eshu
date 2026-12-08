@@ -9173,6 +9173,19 @@
         "minimum_results": 1,
         "results_field": "resources"
       },
+      "GET /api/v0/security/findings": {
+        "description": "Cloud security findings readback; zero floor proves the mounted security findings read surface answers with its bounded list envelope under local full-stack profile when no cloud_security_finding facts are seeded.",
+        "required_response_fields": [
+          "findings",
+          "count",
+          "limit",
+          "offset",
+          "truncated",
+          "filters"
+        ],
+        "minimum_results": 0,
+        "results_field": "findings"
+      },
       "GET /api/v0/images": {
         "description": "Container image list (OCI/cloud cassettes); confirms OciImage projection is queryable.",
         "required_response_fields": [

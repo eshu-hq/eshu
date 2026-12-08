@@ -44,7 +44,7 @@ func TestSecurityFindingsCapabilityRegistration(t *testing.T) {
 	}
 }
 
-func TestListSecurityFindingsUnsupportedProfile(t *testing.T) {
+func TestListCloudSecurityFindingsUnsupportedProfile(t *testing.T) {
 	t.Parallel()
 
 	h := &Handler{Profile: querycontract.ProfileLocalLightweight}
@@ -61,7 +61,7 @@ func TestListSecurityFindingsUnsupportedProfile(t *testing.T) {
 	}
 }
 
-func TestListSecurityFindingsValidation400(t *testing.T) {
+func TestListCloudSecurityFindingsValidation400(t *testing.T) {
 	t.Parallel()
 
 	h := &Handler{Neo4j: &fakeGraphQuery{}, Profile: querycontract.ProfileLocalAuthoritative}
@@ -94,7 +94,7 @@ func TestListSecurityFindingsValidation400(t *testing.T) {
 	}
 }
 
-func TestListSecurityFindingsEmptyGrantShortCircuitsZeroGraphCalls(t *testing.T) {
+func TestListCloudSecurityFindingsEmptyGrantShortCircuitsZeroGraphCalls(t *testing.T) {
 	t.Parallel()
 
 	graph := &fakeGraphQuery{}
@@ -135,7 +135,7 @@ func TestListSecurityFindingsEmptyGrantShortCircuitsZeroGraphCalls(t *testing.T)
 	}
 }
 
-func TestListSecurityFindingsIndexedAnchorsFiltersAndOmissions(t *testing.T) {
+func TestListCloudSecurityFindingsIndexedAnchorsFiltersAndOmissions(t *testing.T) {
 	t.Parallel()
 
 	sampleAction := `{"service_name":"ec2","operation":"RunInstances","direction":"OUTBOUND","protocol":"TCP","remote_port":443,"blocked":false}`
@@ -329,7 +329,7 @@ func TestListSecurityFindingsIndexedAnchorsFiltersAndOmissions(t *testing.T) {
 	}
 }
 
-func TestListSecurityFindingsGraphErrorAndBudgetCapAndSpan(t *testing.T) {
+func TestListCloudSecurityFindingsGraphErrorAndBudgetCapAndSpan(t *testing.T) {
 	exp := tracetest.NewInMemoryExporter()
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exp))
 	prev := queryHandlerTracer

@@ -3,12 +3,12 @@
   "blocking": true,
   "totals": {
     "total": 481,
-    "covered": 464,
-    "uncovered": 4,
+    "covered": 468,
+    "uncovered": 0,
     "unresolved": 0,
     "exempt": 13,
     "proof_off": 0,
-    "percent_satisfied": 99.17
+    "percent_satisfied": 100
   },
   "registry_summaries": [
     {
@@ -44,12 +44,12 @@
     {
       "registry": "fact_kind_registry",
       "total": 30,
-      "covered": 28,
-      "uncovered": 1,
+      "covered": 29,
+      "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
       "proof_off": 0,
-      "percent_satisfied": 96.67
+      "percent_satisfied": 100
     },
     {
       "registry": "parser_backing_ledger",
@@ -74,12 +74,12 @@
     {
       "registry": "projection",
       "total": 35,
-      "covered": 33,
-      "uncovered": 1,
+      "covered": 34,
+      "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
       "proof_off": 0,
-      "percent_satisfied": 97.14
+      "percent_satisfied": 100
     },
     {
       "registry": "reducer_drain",
@@ -94,22 +94,22 @@
     {
       "registry": "retractable_edge_type",
       "total": 79,
-      "covered": 78,
-      "uncovered": 1,
+      "covered": 79,
+      "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
       "proof_off": 0,
-      "percent_satisfied": 98.73
+      "percent_satisfied": 100
     },
     {
       "registry": "retractable_type",
       "total": 106,
-      "covered": 104,
-      "uncovered": 1,
+      "covered": 105,
+      "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
       "proof_off": 0,
-      "percent_satisfied": 99.06
+      "percent_satisfied": 100
     },
     {
       "registry": "surface_inventory",
@@ -126,22 +126,22 @@
     {
       "scenario_type": "baseline",
       "total": 248,
-      "covered": 244,
-      "uncovered": 1,
+      "covered": 245,
+      "uncovered": 0,
       "unresolved": 0,
       "exempt": 3,
       "proof_off": 0,
-      "percent_satisfied": 99.6
+      "percent_satisfied": 100
     },
     {
       "scenario_type": "cost",
       "total": 34,
-      "covered": 32,
-      "uncovered": 1,
+      "covered": 33,
+      "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
       "proof_off": 0,
-      "percent_satisfied": 97.06
+      "percent_satisfied": 100
     },
     {
       "scenario_type": "crash",
@@ -156,12 +156,12 @@
     {
       "scenario_type": "delta_tombstone",
       "total": 186,
-      "covered": 183,
-      "uncovered": 2,
+      "covered": 185,
+      "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
       "proof_off": 0,
-      "percent_satisfied": 98.92
+      "percent_satisfied": 100
     },
     {
       "scenario_type": "fault",
@@ -2329,8 +2329,11 @@
       "registry": "fact_kind_registry",
       "key": "read_surface:GET /api/v0/security/findings",
       "scenario_type": "baseline",
-      "status": "uncovered",
-      "detail": "no replay scenario mapped for required scenario_type baseline"
+      "status": "covered",
+      "scenario": "api_mcp_golden",
+      "ref": "GET /api/v0/security/findings",
+      "proof_gate": "golden-corpus-gate-neo4j",
+      "detail": "snapshot HTTP query shape \"GET /api/v0/security/findings\""
     },
     {
       "registry": "fact_kind_registry",
@@ -2663,8 +2666,11 @@
       "registry": "projection",
       "key": "projection:cloud_security_finding_materialization",
       "scenario_type": "cost",
-      "status": "uncovered",
-      "detail": "no replay scenario mapped for required scenario_type cost"
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/replay/costcounting/cloud_security_finding_materialization_cost_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/replay/costcounting/cloud_security_finding_materialization_cost_test.go"
     },
     {
       "registry": "projection",
@@ -2977,8 +2983,11 @@
       "registry": "retractable_edge_type",
       "key": "retractable_edge:AFFECTS",
       "scenario_type": "delta_tombstone",
-      "status": "uncovered",
-      "detail": "no replay scenario mapped for required scenario_type delta_tombstone"
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/cloud/security/finding/retract_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/storage/cypher/cloud/security/finding/retract_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3894,8 +3903,11 @@
       "registry": "retractable_type",
       "key": "retractable_node:CloudSecurityFinding",
       "scenario_type": "delta_tombstone",
-      "status": "uncovered",
-      "detail": "no replay scenario mapped for required scenario_type delta_tombstone"
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/cloud/security/finding/retract_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/storage/cypher/cloud/security/finding/retract_test.go"
     },
     {
       "registry": "retractable_type",
@@ -4945,12 +4957,7 @@
       "detail": "Satellite-owned collection boundary: collection runs from eshu-hq/eshu-collector-vulnerability-intelligence while the coordinator still plans vulnerability-intelligence claims and the reducer/query surfaces still serve the fact kinds. No in-tree vulnerability-intelligence client remains to drive an injected-timeout fault against, so the fault axis has nothing in-tree to bound."
     }
   ],
-  "gaps": [
-    "projection:cloud_security_finding_materialization|cost",
-    "read_surface:GET /api/v0/security/findings",
-    "retractable_edge:AFFECTS|delta_tombstone",
-    "retractable_node:CloudSecurityFinding|delta_tombstone"
-  ],
+  "gaps": null,
   "proof_off_surfaces": null,
   "stale_manifest_surfaces": null,
   "language_scoreboard": {

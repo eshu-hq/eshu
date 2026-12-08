@@ -93,6 +93,7 @@ func askRouteAnnotations() map[string]Annotation {
 		"GET /api/v0/secrets-iam/posture-summary":                            {Backend: BackendBoth, Cost: CostLow},
 		"GET /api/v0/secrets-iam/privilege-posture-observations":             {Backend: BackendPostgres, Cost: CostModerate},
 		"GET /api/v0/secrets-iam/secret-access-paths":                        {Backend: BackendPostgres, Cost: CostModerate},
+		"GET /api/v0/security/findings":                                      {Backend: BackendNornicDB, Cost: CostModerate},
 		"GET /api/v0/security/toxic-combinations":                            {Backend: BackendNornicDB, Cost: CostModerate},
 		"GET /api/v0/semantic/code-hints":                                    {Backend: BackendPostgres, Cost: CostModerate},
 		"GET /api/v0/semantic/documentation-observations":                    {Backend: BackendPostgres, Cost: CostModerate},
