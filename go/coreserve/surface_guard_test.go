@@ -436,13 +436,13 @@ func TestDocGoMatchesGoModParentPin(t *testing.T) {
 		name, docText, pin, ver string
 		wantErr                 bool
 	}{
-		{"matching parent pin", "// Module discipline: parent require pins the pseudo-version\n// v0.0.0-20261208042022-55a0369e5073 (main commit 55a0369e5073, v0.9.11),\npackage coreserve\n", "v0.0.0-20261208042022-55a0369e5073", "v0.9.11", false},
-		{"stale parent pin rejected", "// Module discipline: parent require pins the pseudo-version\n// v0.0.0-20261207234405-9f4dc03f254b (main commit 9f4dc03f254b, v0.9.10),\npackage coreserve\n", "v0.0.0-20261208042022-55a0369e5073", "v0.9.11", true},
-		{"stale main-commit label rejected", "// Module discipline: parent require pins the pseudo-version\n// v0.0.0-20261208042022-55a0369e5073 (main commit 9f4dc03f254b, v0.9.11),\npackage coreserve\n", "v0.0.0-20261208042022-55a0369e5073", "v0.9.11", true},
-		{"stale release version label rejected", "// Module discipline: parent require pins the pseudo-version\n// v0.0.0-20261208042022-55a0369e5073 (main commit 55a0369e5073, v0.9.10),\npackage coreserve\n", "v0.0.0-20261208042022-55a0369e5073", "v0.9.11", true},
-		{"stale pin with new pin elsewhere", "// v0.0.0-20261208042022-55a0369e5073\n// Module discipline: parent require pins the pseudo-version\n// v0.0.0-20261207234405-9f4dc03f254b (main commit 9f4dc03f254b, v0.9.10),\npackage coreserve\n", "v0.0.0-20261208042022-55a0369e5073", "v0.9.11", true},
-		{"duplicated anchor phrase rejected", "// parent require pins the pseudo-version\n// v0.0.0-20261208042022-55a0369e5073 (main commit 55a0369e5073, v0.9.11)\n// Module discipline: parent require pins the pseudo-version\n// v0.0.0-20261207234405-9f4dc03f254b (main commit 9f4dc03f254b, v0.9.10),\npackage coreserve\n", "v0.0.0-20261208042022-55a0369e5073", "v0.9.11", true},
-		{"missing section or anchor rejected", "// package docs without pin\npackage coreserve\n", "v0.0.0-20261208042022-55a0369e5073", "v0.9.11", true},
+		{"matching parent pin", "// Module discipline: parent require pins the pseudo-version\n// v0.0.0-20261208055543-fe7412f880ed (main commit fe7412f880ed, v0.9.11),\npackage coreserve\n", "v0.0.0-20261208055543-fe7412f880ed", "v0.9.11", false},
+		{"stale parent pin rejected", "// Module discipline: parent require pins the pseudo-version\n// v0.0.0-20261207234405-9f4dc03f254b (main commit 9f4dc03f254b, v0.9.10),\npackage coreserve\n", "v0.0.0-20261208055543-fe7412f880ed", "v0.9.11", true},
+		{"stale main-commit label rejected", "// Module discipline: parent require pins the pseudo-version\n// v0.0.0-20261208055543-fe7412f880ed (main commit 9f4dc03f254b, v0.9.11),\npackage coreserve\n", "v0.0.0-20261208055543-fe7412f880ed", "v0.9.11", true},
+		{"stale release version label rejected", "// Module discipline: parent require pins the pseudo-version\n// v0.0.0-20261208055543-fe7412f880ed (main commit fe7412f880ed, v0.9.10),\npackage coreserve\n", "v0.0.0-20261208055543-fe7412f880ed", "v0.9.11", true},
+		{"stale pin with new pin elsewhere", "// v0.0.0-20261208055543-fe7412f880ed\n// Module discipline: parent require pins the pseudo-version\n// v0.0.0-20261207234405-9f4dc03f254b (main commit 9f4dc03f254b, v0.9.10),\npackage coreserve\n", "v0.0.0-20261208055543-fe7412f880ed", "v0.9.11", true},
+		{"duplicated anchor phrase rejected", "// parent require pins the pseudo-version\n// v0.0.0-20261208055543-fe7412f880ed (main commit fe7412f880ed, v0.9.11)\n// Module discipline: parent require pins the pseudo-version\n// v0.0.0-20261207234405-9f4dc03f254b (main commit 9f4dc03f254b, v0.9.10),\npackage coreserve\n", "v0.0.0-20261208055543-fe7412f880ed", "v0.9.11", true},
+		{"missing section or anchor rejected", "// package docs without pin\npackage coreserve\n", "v0.0.0-20261208055543-fe7412f880ed", "v0.9.11", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -343,8 +343,8 @@ unchanged admin/reader grant manifests, and 0 new third-party modules:
 
 ## v0.9.11 (tag pending)
 
-Parent re-pin from `9f4dc03f254b` to main commit `55a0369e5073`
-(`v0.0.0-20261208042022-55a0369e5073`), keeping the exact 195 exported names
+Parent re-pin from `9f4dc03f254b` to main commit `fe7412f880ed`
+(`v0.0.0-20261208055543-fe7412f880ed`), keeping the exact 195 exported names
 (zero new exported names or signature changes), `go/apilib v0.5.0`, unchanged
 admin/reader grant manifests, and 0 new third-party modules:
 
@@ -354,18 +354,20 @@ admin/reader grant manifests, and 0 new third-party modules:
   surfaces, with migration `460` (`460_dns_records_current_scope_keyset_idx.sql`)
   and single-scope scalar keyset scans.
 - **Deployment-config inventory & Phase 2 correlation/EOL (#12354, #12355,
-  #12357, #12358, #12367):** embeds migrations `453` (`content_entities`
-  deployment-config partial index, `#12308`/`#12357`), `454`–`457` (cross-stack
-  Terraform & tag correlation, `#12307`/`#12355`), and `458`–`459` (SSM host
-  app/instance lookup indexes, `#12310`/`#12358`), plus Phase 2 indirect
-  exposure/broad IAM (`#12354`), VPC lateral reachability & unified `LOGS_TO`
-  (`#12367`), and query/reducer fixes (`#12365`, `#12359`, `#12374`).
-- **Migration ledger (`477 -> 485` rows, +8):** embeds migrations `453`–`460`
-  in exact lockstep with `main` (`55a0369e5073`) so `ProbeAdminMutationSchema`
-  never returns `AdminMutationSchemaUnknown` against a `55a0369e5073`-migrated
-  database. A database behind `55a0369e5073` probes
+  #12357, #12358, #12367, #12370, #12377):** embeds migrations `453`
+  (`content_entities` deployment-config partial index, `#12308`/`#12357`),
+  `454`–`457` (cross-stack Terraform & tag correlation, `#12307`/`#12355`),
+  `458`–`459` (SSM host lookup indexes, `#12310`/`#12358`), and `461`
+  (`461_fact_records_ssm_host_instance_idx.sql`, `#12377`), plus Phase 2
+  indirect exposure/broad IAM (`#12354`), VPC lateral reachability & unified
+  `LOGS_TO` (`#12367`), GLAD removal (`#12370`), and query/reducer fixes
+  (`#12365`, `#12359`, `#12374`, `#12380`, `#12391`).
+- **Migration ledger (`477 -> 486` rows, +9):** embeds migrations `453`–`461`
+  in exact lockstep with `main` (`fe7412f880ed`) so `ProbeAdminMutationSchema`
+  never returns `AdminMutationSchemaUnknown` against a `fe7412f880ed`-migrated
+  database. A database behind `fe7412f880ed` probes
   `AdminMutationSchemaIncompatible`, so core's database must migrate to
-  `55a0369e5073` before or alongside booting `v0.9.11`.
+  `fe7412f880ed` before or alongside booting `v0.9.11`.
 - **`go/apilib` stays `v0.5.0`:** newest published tag is still `v0.5.0` (main
   carries untagged apilib changes since `v0.5.0`: #12272, #12278, #12328, and
   #12349).
@@ -382,8 +384,8 @@ applied would fail the consumer's boot probe.
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
-1. This module's parent require pins main commit `55a0369e5073`
-   (`v0.0.0-20261208042022-55a0369e5073`), supplying all exported mounts,
+1. This module's parent require pins main commit `fe7412f880ed`
+   (`v0.0.0-20261208055543-fe7412f880ed`), supplying all exported mounts,
    builders, readers, `ScopedTokenDeps.HTTPClient`, degraded nil-keyring
    startup (#12273), strict JSON decoding (#12278), multi-cloud DNS record
    serving (#12224), enriched cloud/IaC resource listing (#12269),
@@ -392,12 +394,12 @@ nor the PR):
    `CloudResource` prefix seeks & `n.uid STARTS WITH`), Terraform catalog
    declarations (#12225, #12342), Phase 2 exposure/IAM/tfstate/lateral/EOL and
    deployment-config inventory (#12354, #12355, #12357, #12358, #12367, #12365,
-   #12359, #12374), bidirectional deployed-infrastructure trace (#12222,
-   #12368), and 485 migration ledger rows (+8 over `v0.9.10`: `453`–`460`,
-   replacing `9f4dc03f254b`), so it builds in a plain checkout with no
-   workspace file. A database behind `55a0369e5073` probes
+   #12359, #12374, #12370, #12377), bidirectional deployed-infrastructure trace
+   (#12222, #12368), and 486 migration ledger rows (+9 over `v0.9.10`:
+   `453`–`461`, replacing `9f4dc03f254b`), so it builds in a plain checkout with
+   no workspace file. A database behind `fe7412f880ed` probes
    `AdminMutationSchemaIncompatible`, so core's database must migrate to
-   `55a0369e5073` before or alongside booting `v0.9.11`. The pinned commit must
+   `fe7412f880ed` before or alongside booting `v0.9.11`. The pinned commit must
    already be on main; re-pins carry newly added internal packages or runtime
    fixes (`v0.9.3` through `v0.9.11`). Because the parent resolves `go/apilib`
    through a `replace` that dependents never see, this module directly

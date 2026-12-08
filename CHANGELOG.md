@@ -100,27 +100,27 @@ recent shipped work grouped by feature area.
   exact 195 exported names (zero new exported names or signature changes) and
   `go/apilib v0.5.0`, and leaves admin/reader grant manifests unchanged.
 
-### coreserve re-pin to 55a0369e5073 for v0.9.11
+### coreserve re-pin to fe7412f880ed for v0.9.11
 
-- **coreserve re-pins the parent from `9f4dc03f254b` to `55a0369e5073` (`v0.0.0-20261208042022-55a0369e5073`) for `go/coreserve/v0.9.11`**
+- **coreserve re-pins the parent from `9f4dc03f254b` to `fe7412f880ed` (`v0.0.0-20261208055543-fe7412f880ed`) for `go/coreserve/v0.9.11`**
   ([#12222](https://github.com/eshu-hq/eshu/issues/12222), [#12229](https://github.com/eshu-hq/eshu/issues/12229)).
-  The pin brings exact 485-migration lockstep with `main` (+8 over `v0.9.10`:
-  migrations `453`–`460`, covering deployment-config indexing `#12308`/`#12357`,
+  The pin brings exact 486-migration lockstep with `main` (+9 over `v0.9.10`:
+  migrations `453`–`461`, covering deployment-config indexing `#12308`/`#12357`,
   cross-stack Terraform & tag correlation `#12307`/`#12355`, SSM host lookup
-  indexes `#12310`/`#12358`, and `460_dns_records_current_scope_keyset_idx.sql`
+  indexes `#12310`/`#12358`/`#12377`, and `460_dns_records_current_scope_keyset_idx.sql`
   from `#12222`/`#12368`, so `ProbeAdminMutationSchema` on downstream consumers
-  never returns `AdminMutationSchemaUnknown` against a `55a0369e5073`-migrated
-  database; a database behind `55a0369e5073` probes
+  never returns `AdminMutationSchemaUnknown` against a `fe7412f880ed`-migrated
+  database; a database behind `fe7412f880ed` probes
   `AdminMutationSchemaIncompatible`, so core must migrate before or alongside
   booting `v0.9.11`) and carries bidirectional repository-to-deployed-infrastructure
   tracing (`GET /api/v0/repositories/{repo_id}/deployed-infrastructure` plus
   live cloud/state/DNS provenance in story and reverse-trace surfaces, #12222,
   #12368), deployment-config inventory (`POST /api/v0/deployment-config/query`,
   #12357), Phase 2 indirect exposure/broad IAM (#12354), VPC lateral reachability
-  and unified `LOGS_TO` (#12367), and query/reducer fixes (#12365, #12359,
-  #12374). It keeps the exact 195 exported names (zero new exported names or
-  signature changes), `go/apilib v0.5.0`, unchanged admin/reader grant
-  manifests, and 0 new third-party modules.
+  and unified `LOGS_TO` (#12367), GLAD removal (#12370), and query/reducer fixes
+  (#12365, #12359, #12374, #12377, #12380, #12391). It keeps the exact 195
+  exported names (zero new exported names or signature changes), `go/apilib v0.5.0`,
+  unchanged admin/reader grant manifests, and 0 new third-party modules.
 
 ### coreserve re-pin to 9f4dc03f254b for v0.9.10
 
