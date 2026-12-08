@@ -9,7 +9,11 @@
 # compliant shapes. The tree half lints the real packages the
 # analyzers scope to. Also proves the precommit plugin cache: a
 # second precommit lint must report a cache hit and leave the cached
-# .so untouched.
+# .so untouched. The plugin's unit tests carry the ratchet churn
+# probe table (net-zero churn across functions, the W1 same-func
+# identical-line statement swap, closure-to-closure moves, net+1,
+# pure deletion, and +50 line shifts), which a scratch module cannot
+# express because the baselines are embedded in the plugin.
 #
 # Usage: test-golangci-eshu-analyzers.sh [--skip-tree]
 set -euo pipefail
@@ -47,6 +51,13 @@ for linter in eshuclock eshunolint eshuexhaustive; do
 done
 rg --quiet 'allow-unused: false' "${go_dir}/.golangci.yml" ||
   fail "CONFIG: nolintlint.allow-unused is not false in go/.golangci.yml"
+
+# Ratchet churn probe table (identity_test.go / baseline_test.go in
+# the plugin package): statement-span identities must report every
+# churn shape and pass every benign shape.
+(cd "${repo_root}/tools/golangci-lint-eshu" && go test -count=1 .) \
+  >"${tmp_root}/unit.out" 2>&1 ||
+  { cat "${tmp_root}/unit.out" >&2; fail "UNIT: plugin tests (churn probe table) failed"; }
 
 # Build the plugin the same way CI does.
 plugin_so="${tmp_root}/eshu.so"

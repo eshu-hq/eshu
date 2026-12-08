@@ -65,17 +65,20 @@ func TestUpdateBaselines(t *testing.T) {
 	}
 	writeIdentityBaseline(t, "baseline_clock.txt",
 		"# Ratchet baseline for eshuclock (#12384): pre-existing direct time.Now()\n"+
-			"# call sites by identity (enclosing func:line-hash), one per line as\n"+
-			"# \"<go/-relative file> <identity>\". A new call site fails even at\n"+
-			"# net-zero count. Regenerate: ESHU_UPDATE_BASELINES=1 go test -run\n"+
-			"# TestUpdateBaselines -count=1 . (in tools/golangci-lint-eshu).\n", clock)
+			"# call sites by identity (enclosing func, literals ordinal-suffixed,\n"+
+			"# plus a hash of the enclosing statement's full normalized span), one\n"+
+			"# per line as \"<go/-relative file> <identity>\". A new call site fails\n"+
+			"# even at net-zero count. Regenerate: ESHU_UPDATE_BASELINES=1 go test\n"+
+			"# -run TestUpdateBaselines -count=1 . (in tools/golangci-lint-eshu).\n", clock)
 	writeIdentityBaseline(t, "baseline_nolint.txt",
 		"# Ratchet baseline for eshunolint (#12384): pre-existing //nolint\n"+
-			"# directives without a #<issue> reference, by identity (linters:hash\n"+
-			"# of the suppressed code line), one per line as \"<go/-relative file>\n"+
-			"# <identity>\". A new directive fails even at net-zero count.\n"+
-			"# Regenerate: ESHU_UPDATE_BASELINES=1 go test -run TestUpdateBaselines\n"+
-			"# -count=1 . (in tools/golangci-lint-eshu).\n", nolint)
+			"# directives without a #<issue> reference, by identity (enclosing func\n"+
+			"# of the suppressed code, literals ordinal-suffixed; the directive's\n"+
+			"# linters; a hash of the suppressed statement's full normalized span),\n"+
+			"# one per line as \"<go/-relative file> <identity>\". A new directive\n"+
+			"# fails even at net-zero count. Regenerate: ESHU_UPDATE_BASELINES=1\n"+
+			"# go test -run TestUpdateBaselines -count=1 .\n"+
+			"# (in tools/golangci-lint-eshu).\n", nolint)
 }
 
 func writeIdentityBaseline(t *testing.T, name, header string, byFile map[string][]string) {

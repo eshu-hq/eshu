@@ -52,11 +52,16 @@ func runNolint(pass *analysis.Pass) (any, error) {
 }
 
 // nolintHits returns every //nolint directive without an issue
-// reference, keyed by its normalized linter list plus a hash of
-// the code line it suppresses (the code before a trailing
-// directive, or the following code line for a standalone one).
+// reference, keyed by the enclosing function (of the suppressed
+// code), its normalized linter list, and a hash of the full
+// normalized source span of the statement it suppresses (see
+// identity.go). The suppressed code is the code before a trailing
+// directive, or the following code line for a standalone one; its
+// statement may start on an earlier line.
 func nolintHits(fset *token.FileSet, f *ast.File, src []byte) []hit {
 	lines := sourceLines(src)
+	ranges := funcRanges(f)
+	spans := statementSpans(f)
 	var out []hit
 	for _, group := range f.Comments {
 		for _, c := range group.List {
@@ -71,12 +76,53 @@ func nolintHits(fset *token.FileSet, f *ast.File, src []byte) []hit {
 			}
 			out = append(out, hit{
 				pos: c.Pos(),
-				id:  nolintLinters(c.Text) + ":" + hashLine(suppressedLine(lines, fset, c)),
+				id:  nolintIdentity(fset, f, src, lines, ranges, spans, c),
 			})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].pos < out[j].pos })
 	return disambiguate(out)
+}
+
+// nolintIdentity builds one directive's identity. The enclosing
+// function and statement are taken at the suppressed code's
+// anchor, not at the comment: a directive trailing `func A() {}`
+// sits outside the declaration's span, while its anchor (the
+// suppressed line's first token) sits inside it.
+func nolintIdentity(fset *token.FileSet, f *ast.File, src []byte, lines []string, ranges []rangeName, spans []spanRange, c *ast.Comment) string {
+	line, fallback := suppressedLineInfo(lines, fset, c)
+	funcPos := c.Pos()
+	text := ""
+	if anchor, ok := lineAnchor(fset, f, lines, line); ok {
+		funcPos = anchor
+		text = enclosingSpanText(fset, src, spans, anchor)
+	}
+	if text == "" {
+		// No statement or declaration encloses the suppressed
+		// code (a directive above the package clause, a closing
+		// brace, end of file); hash the suppressed line itself.
+		text = fallback
+	}
+	return enclosingFunc(ranges, funcPos) + ":" + nolintLinters(c.Text) + ":" + hashText(text)
+}
+
+// lineAnchor returns the position of the first non-whitespace
+// byte of the 1-based source line, so span lookups land on the
+// line's first token rather than its indentation.
+func lineAnchor(fset *token.FileSet, f *ast.File, lines []string, line int) (token.Pos, bool) {
+	tf := fset.File(f.Pos())
+	if tf == nil || line < 1 || line > tf.LineCount() {
+		return token.NoPos, false
+	}
+	text := lineText(lines, line)
+	idx := 0
+	for idx < len(text) && (text[idx] == ' ' || text[idx] == '\t' || text[idx] == '\r') {
+		idx++
+	}
+	if idx == len(text) {
+		return token.NoPos, false
+	}
+	return tf.LineStart(line) + token.Pos(idx), true
 }
 
 // nolintLinters extracts the sorted, normalized linter list from a
@@ -98,22 +144,24 @@ func nolintLinters(text string) string {
 	return strings.Join(parts, ",")
 }
 
-// suppressedLine returns the code text a directive applies to: the
-// code preceding a trailing directive on its own line, else the
-// next non-blank, non-comment-only line. Falls back to the
-// directive text itself at end of file.
-func suppressedLine(lines []string, fset *token.FileSet, c *ast.Comment) string {
+// suppressedLineInfo returns the 1-based line of the code a
+// directive applies to plus that code's text (the identity's
+// fallback when no statement span encloses it): the code preceding
+// a trailing directive on its own line, else the next non-blank,
+// non-comment-only line. Falls back to the directive text itself
+// at end of file.
+func suppressedLineInfo(lines []string, fset *token.FileSet, c *ast.Comment) (int, string) {
 	line := fset.Position(c.Pos()).Line
 	text := lineText(lines, line)
 	if i := strings.Index(text, "//nolint"); i >= 0 && strings.TrimSpace(text[:i]) != "" {
-		return text[:i]
+		return line, text[:i]
 	}
 	for next := line + 1; next <= len(lines); next++ {
 		candidate := strings.TrimSpace(lineText(lines, next))
 		if candidate == "" || strings.HasPrefix(candidate, "//") {
 			continue
 		}
-		return lineText(lines, next)
+		return next, lineText(lines, next)
 	}
-	return c.Text
+	return line, c.Text
 }

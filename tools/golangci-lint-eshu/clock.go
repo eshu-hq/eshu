@@ -56,8 +56,9 @@ func runClock(pass *analysis.Pass) (any, error) {
 
 // clockHits returns every direct time.Now occurrence in the file
 // (selector form under any time alias, plus bare Now() calls when
-// time is dot-imported), each keyed by enclosing function and
-// carrying-line hash.
+// time is dot-imported), each keyed by enclosing function plus a
+// hash of the enclosing statement's full normalized source span
+// (see identity.go).
 func clockHits(fset *token.FileSet, f *ast.File, src []byte) []hit {
 	aliases := timeAliases(f)
 	dot := dotTimeImport(f).IsValid()
@@ -66,6 +67,7 @@ func clockHits(fset *token.FileSet, f *ast.File, src []byte) []hit {
 	}
 	lines := sourceLines(src)
 	ranges := funcRanges(f)
+	spans := statementSpans(f)
 	var out []hit
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch node := n.(type) {
@@ -87,8 +89,13 @@ func clockHits(fset *token.FileSet, f *ast.File, src []byte) []hit {
 	})
 	sort.Slice(out, func(i, j int) bool { return out[i].pos < out[j].pos })
 	for i := range out {
-		pos := fset.Position(out[i].pos)
-		out[i].id = enclosingFunc(ranges, out[i].pos) + ":" + hashLine(lineText(lines, pos.Line))
+		text := enclosingSpanText(fset, src, spans, out[i].pos)
+		if text == "" {
+			// No statement or declaration encloses the call;
+			// fall back to its carrying line.
+			text = lineText(lines, fset.Position(out[i].pos).Line)
+		}
+		out[i].id = enclosingFunc(ranges, out[i].pos) + ":" + hashText(text)
 	}
 	return disambiguate(out)
 }

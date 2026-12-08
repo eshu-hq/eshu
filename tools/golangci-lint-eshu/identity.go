@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"go/ast"
 	"go/token"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -20,14 +21,38 @@ type hit struct {
 
 // Call-site identity (#12384 B1): a baseline entry names WHICH
 // violation it excuses, not how many a file may hold. The identity
-// is the enclosing function plus a hash of the normalized source
-// line carrying the violation (nolint: the directive's linters plus
-// a hash of the code line it suppresses). Line numbers never enter
+// is the enclosing function plus a hash of the full normalized
+// source span of the enclosing statement:
+//
+//	clock:  <func>:<hash(enclosing statement)>
+//	nolint: <func>:<linters>:<hash(suppressed statement)>
+//
+// The enclosing statement is the innermost non-block statement
+// containing the violation (for a call in an if/for condition that
+// is the whole if/for statement; an init clause is its own
+// statement). When no statement encloses the position — a
+// package-level initializer, or a //nolint on a declaration — the
+// span is the enclosing declaration header or spec instead, and
+// failing that, the carrying (suppressed) line.
+//
+// Function literals are suffixed with their ordinal within the
+// enclosing declaration (Outer/func#1, Outer/func#2, ... in source
+// order), so closures never share a name. Line numbers never enter
 // the identity, so unrelated edits that shift lines keep an entry
 // valid, while a brand-new violation — different function,
-// different line text, or one more copy of an identical line —
-// carries an identity no baseline entry matches and reports even
-// when the file's violation count is unchanged.
+// different statement text, a different closure, or one more copy
+// of an identical statement — carries an identity no baseline
+// entry matches and reports even when the file's violation count
+// is unchanged. A hash of the single carrying line was NOT enough:
+// Handle in workload_materialization_handler.go carries ten
+// byte-identical `time.Now().UTC(),` argument lines in ten
+// different statements, and a line hash let a new one inherit a
+// deleted twin's entry.
+//
+// One residual is irreducible for any position-free content
+// identity, and is documented rather than hidden: moving an
+// identical standalone statement between branches of one function
+// (or between identical statements' positions) keeps its identity.
 
 // sourceLines splits file bytes into lines (1-indexed via the
 // fileset's line numbers).
@@ -43,9 +68,11 @@ func lineText(lines []string, line int) string {
 	return lines[line-1]
 }
 
-// hashLine normalizes whitespace and returns a short stable hash of
-// a source line.
-func hashLine(s string) string {
+// hashText normalizes every whitespace run to one space and
+// returns a short stable hash of the text (a statement span or a
+// single line). Normalization makes the hash indifferent to line
+// shifts, re-indentation, and line wrapping.
+func hashText(s string) string {
 	norm := strings.Join(strings.Fields(s), " ")
 	sum := sha256.Sum256([]byte(norm))
 	return hex.EncodeToString(sum[:])[:12]
@@ -66,43 +93,46 @@ func disambiguate(hits []hit) []hit {
 	return hits
 }
 
-// funcRanges enumerates every function body in the file with a
-// stable display name: "Recv.Method", "Func", or an enclosing name
-// plus "/func()" for literals.
-func funcRanges(f *ast.File) []rangeName {
-	var out []rangeName
-	ast.Inspect(f, func(n ast.Node) bool {
-		switch fn := n.(type) {
-		case *ast.FuncDecl:
-			out = append(out, rangeName{fn.Pos(), fn.End(), funcDeclName(fn)})
-		case *ast.FuncLit:
-			out = append(out, rangeName{fn.Pos(), fn.End(), ""})
-		}
-		return true
-	})
-	// Name literals after their innermost enclosing declaration.
-	for i := range out {
-		if out[i].name != "" {
-			continue
-		}
-		best := "<file>"
-		bestSpan := token.Pos(1<<62 - 1)
-		for _, r := range out {
-			if r.name == "" || r.lo >= out[i].lo || r.hi <= out[i].lo {
-				continue
-			}
-			if span := r.hi - r.lo; span < bestSpan {
-				best, bestSpan = r.name, span
-			}
-		}
-		out[i].name = best + "/func()"
-	}
-	return out
-}
-
 type rangeName struct {
 	lo, hi token.Pos
 	name   string
+}
+
+// funcRanges enumerates every function body in the file with a
+// stable display name: "Recv.Method", "Func", or — for literals —
+// the enclosing declaration's name plus "/func#N", where N is the
+// literal's 1-based ordinal among the literals of that declaration
+// in source order (file scope counts as one declaration). Two
+// sibling closures therefore never share a name.
+func funcRanges(f *ast.File) []rangeName {
+	var decls []rangeName
+	var lits []rangeName
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch fn := n.(type) {
+		case *ast.FuncDecl:
+			decls = append(decls, rangeName{fn.Pos(), fn.End(), funcDeclName(fn)})
+		case *ast.FuncLit:
+			lits = append(lits, rangeName{fn.Pos(), fn.End(), ""})
+		}
+		return true
+	})
+	sort.Slice(lits, func(i, j int) bool { return lits[i].lo < lits[j].lo })
+	count := map[token.Pos]int{} // enclosing decl Pos (0 = file) -> literals so far
+	for i := range lits {
+		decl := rangeName{0, 0, "<file>"}
+		bestSpan := token.Pos(1<<62 - 1)
+		for _, d := range decls {
+			if lits[i].lo < d.lo || lits[i].lo >= d.hi {
+				continue
+			}
+			if span := d.hi - d.lo; span < bestSpan {
+				decl, bestSpan = d, span
+			}
+		}
+		count[decl.lo]++
+		lits[i].name = decl.name + "/func#" + strconv.Itoa(count[decl.lo])
+	}
+	return append(decls, lits...)
 }
 
 // enclosingFunc returns the display name of the innermost function
@@ -119,6 +149,73 @@ func enclosingFunc(ranges []rangeName, pos token.Pos) string {
 		}
 	}
 	return name
+}
+
+// spanRange is one candidate identity span (a statement, or a
+// declaration header/spec standing in for one).
+type spanRange struct {
+	lo, hi token.Pos
+}
+
+// statementSpans enumerates the identity-span candidates of a
+// file: every non-block statement, plus declaration headers and
+// specs for positions no statement encloses. A FuncDecl candidate
+// ends at its signature: a directive on the declaration line
+// suppresses the header, and hashing the body would re-baseline it
+// on any body edit (positions inside the body match a statement
+// first anyway, being strictly smaller).
+func statementSpans(f *ast.File) []spanRange {
+	var out []spanRange
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch node := n.(type) {
+		case *ast.BlockStmt:
+			// A block is never the innermost statement of a
+			// violation inside it; excluding it keeps brace-only
+			// anchors falling through to the enclosing statement.
+		case ast.Stmt:
+			out = append(out, spanRange{node.Pos(), node.End()})
+		case *ast.FuncDecl:
+			hi := node.End()
+			if node.Body != nil {
+				hi = node.Type.End()
+			}
+			out = append(out, spanRange{node.Pos(), hi})
+		case *ast.GenDecl:
+			out = append(out, spanRange{node.Pos(), node.End()})
+		case *ast.ValueSpec:
+			out = append(out, spanRange{node.Pos(), node.End()})
+		case *ast.TypeSpec:
+			out = append(out, spanRange{node.Pos(), node.End()})
+		case *ast.ImportSpec:
+			out = append(out, spanRange{node.Pos(), node.End()})
+		}
+		return true
+	})
+	return out
+}
+
+// enclosingSpanText returns the source text of the smallest
+// candidate span containing pos, or "" when none contains it.
+func enclosingSpanText(fset *token.FileSet, src []byte, spans []spanRange, pos token.Pos) string {
+	best := spanRange{}
+	bestSize := token.Pos(1<<62 - 1)
+	for _, s := range spans {
+		if pos < s.lo || pos >= s.hi {
+			continue
+		}
+		if size := s.hi - s.lo; size < bestSize {
+			best, bestSize = s, size
+		}
+	}
+	if bestSize == token.Pos(1<<62-1) {
+		return ""
+	}
+	lo := fset.PositionFor(best.lo, false).Offset
+	hi := fset.PositionFor(best.hi, false).Offset
+	if lo < 0 || hi < lo || hi > len(src) {
+		return ""
+	}
+	return string(src[lo:hi])
 }
 
 func funcDeclName(fn *ast.FuncDecl) string {

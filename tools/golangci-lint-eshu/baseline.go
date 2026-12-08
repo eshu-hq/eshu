@@ -11,15 +11,31 @@ import (
 
 // Ratchet baselines (#12384). eshuclock and eshunolint key their
 // baselines by call-site identity (identity.go): one line per
-// excused violation, "<go/-relative path> <identity>". An analyzer
-// reports every violation whose identity is absent from its file's
-// set, so existing code stays green, new files start empty, and a
-// brand-new violation in a baselined file fails even when another
-// violation leaves in the same change (net-zero churn, B1).
-// Identities carry no line numbers, so unrelated line shifts keep
-// an entry valid; deleting a violation just leaves a stale entry,
-// which the regeneration below prunes — delete the stale line in
-// the same commit that removes the violation.
+// excused violation, "<go/-relative path> <identity>". A clock
+// identity is the enclosing function plus a hash of the full
+// normalized source span of the enclosing statement. A nolint
+// identity is the enclosing function of the suppressed code, the
+// directive's linter list, and a hash of the suppressed
+// statement's full normalized span. In both, function literals
+// carry their ordinal within the enclosing declaration
+// (Outer/func#2), and exact repeats within a file are
+// ordinal-suffixed. An analyzer reports every violation whose
+// identity is absent from its file's set, so existing code stays
+// green, new files start empty, and a brand-new violation in a
+// baselined file fails even when another violation leaves in the
+// same change (net-zero churn, B1) — including a new statement
+// whose carrying line is byte-identical to a deleted one's, a
+// directive moved to another function, or a violation moved from
+// one closure to a sibling. The one irreducible residual: moving
+// an identical standalone statement between branches of one
+// function keeps its identity, because no position-free content
+// identity can tell the two placements apart. Identities carry no
+// line numbers, so unrelated line shifts keep an entry valid;
+// renaming the enclosing function renames its identities, so
+// update those baseline lines in the same commit. Deleting a
+// violation just leaves a stale entry, which the regeneration
+// below prunes — delete the stale line in the same commit that
+// removes the violation.
 //
 // eshuexhaustive keeps a per-file count baseline: its nine
 // pre-existing partial switches predate identity keying, and a
