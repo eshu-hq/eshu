@@ -1,4 +1,4 @@
-# go/coreserve v0.9.0 and v0.9.1 (tagged)
+# go/coreserve v0.9.0, v0.9.1, and v0.9.2 (tagged)
 
 Moved out of [README.md](README.md) to keep that file under 500 lines.
 
@@ -107,3 +107,43 @@ committed `go.mod`/`go.sum` carry no `replace` directives.
   JIT avoidance, and generation retention predrain fencing.
 - Module closure holds at 1145 packages (`GOWORK=off go list -deps .`, or
   1147 with `go list -deps ./...`), with 0 new third-party modules.
+
+## v0.9.2 (tagged)
+
+`go/coreserve/v0.9.2` is the annotated tag on merge commit `8be9c8f69c`
+(eshu-hq/eshu#12193). v0.9.2 adds 4 names over `v0.9.1` (189 in `v0.9.1`,
+193 here) and changes no earlier name or signature, keeping the
+`4670f146b535` parent pin and `go/apilib v0.5.0` without re-pinning core.
+
+- `service_intelligence.go`: exports `ServiceIntelligenceReportDeps` and
+  `MountServiceIntelligenceReport(mux, deps) error` (`eshu-hq/eshu-api#280`),
+  registering only `GET /api/v0/services/{service_name}/intelligence-report`
+  over `serviceintelhttp.ReportHandler` and `entity.Handler` 1:1 with
+  `core-api` (`DB` backs entity + incidents; optional `SupplyChainDB` backs
+  impact aggregates with explicit `ReadImpactFromWinners`, defaulting to `DB`
+  when nil; nil pools keep DB-backed sources nil; `GraphBackend` is preserved;
+  `Profile` defaults to production; `Logger` defaults to `slog.Default()`).
+  Nil `mux`, nil `deps.Graph`, or invalid `ESHU_CONTENT_SEARCH_BUDGET_MS`
+  fails closed registering nothing; duplicate mount panics. Adds no auth
+  middleware: callers MUST authenticate first and attach an `AuthContext`
+  (`ContextWithSharedAuthContext` or resolved principal), because absent
+  `AuthContext` runs unscoped (`AllScopes`).
+- `report_bundle.go`: exports `MountReportBundleCapture(mux) error`
+  (`eshu-hq/eshu-api#438`) and `MountReportBundleValidate(mux) error`
+  (`eshu-hq/eshu-api#439`). Each delegates to core's
+  `(&support.Handlers{}).Mount` on a private inner `*http.ServeMux` and
+  registers ONLY its exact POST route (`POST /api/v0/report/bundle/capture`
+  or `POST /api/v0/report/bundle/validate`; `GET` answers 405 with
+  `Allow: POST`; sibling CLI-support and query routes stay 404). Pure
+  functions of the request body (no SQL, graph, auth middleware, or
+  telemetry): strict single-object JSON decode (400 on empty/malformed/
+  unknown fields/trailing values/missing required fields), 413 past 8 MiB
+  (capture) or 1 MiB (validate), 422 on capture credential/gate refusal
+  without echoing secrets, 200 `{valid, message}` verdict on validate, and
+  `Accept` negotiation between plain JSON and
+  `application/eshu.envelope+json`. Nil `mux` fails closed registering
+  nothing; duplicate mount panics.
+- Module closure grows from 1145 at `v0.9.1` to 1146 packages
+  (`GOWORK=off go list -deps .`, or 1148 with `go list -deps ./...`),
+  adding `go/internal/serviceintelhttp` with 0 new third-party modules
+  (`report_bundle.go` adds 0 packages).
