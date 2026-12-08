@@ -56,6 +56,57 @@ func TestScriptWorkflowSoundSubsetCount(t *testing.T) {
 	}
 }
 
+// TestScriptWorkflowSoundSubsetGateFixHints pins the 48->49 count move:
+// the gate-fix-hints registry row and its ci-go-core action wiring put its
+// verify script in exactly one workflow, so it belongs to the derived sound
+// subset. It re-derives the subset with the same scriptWorkflowSoundSubset
+// call the production check makes (not a reimplementation), then asserts
+// membership directly: deleting the registry row, removing the action step,
+// or pointing the gate at a script no workflow runs all drop the entry and
+// fail this test, while merely changing the count constant cannot satisfy it.
+func TestScriptWorkflowSoundSubsetGateFixHints(t *testing.T) {
+	t.Parallel()
+
+	repoRoot := filepath.Clean(filepath.Join("..", "..", ".."))
+
+	reg, err := Load(filepath.Join(repoRoot, "specs", "ci-gates.v1.yaml"))
+	if err != nil {
+		t.Fatalf("Load(specs/ci-gates.v1.yaml): %v", err)
+	}
+
+	var gate *Gate
+	for i := range reg.Gates {
+		if reg.Gates[i].ID == "gate-fix-hints" {
+			gate = &reg.Gates[i]
+			break
+		}
+	}
+	if gate == nil {
+		t.Fatal("registry has no gate-fix-hints gate")
+	}
+	if gate.Local == nil {
+		t.Fatal("gate-fix-hints gate has no local command")
+	}
+	if got := verifyScriptRE.FindString(gate.Local.Command); got != "scripts/verify-gate-fix-hints.sh" {
+		t.Errorf("gate-fix-hints verify script = %q, want %q", got, "scripts/verify-gate-fix-hints.sh")
+	}
+
+	subset, err := scriptWorkflowSoundSubset(repoRoot, reg)
+	if err != nil {
+		t.Fatalf("scriptWorkflowSoundSubset: %v", err)
+	}
+	entry, ok := subset["gate-fix-hints"]
+	if !ok {
+		t.Fatal("gate-fix-hints is not in the derived sound subset; the registry row or its single-workflow wiring was removed")
+	}
+	if entry.script != "scripts/verify-gate-fix-hints.sh" {
+		t.Errorf("gate-fix-hints subset script = %q, want %q", entry.script, "scripts/verify-gate-fix-hints.sh")
+	}
+	if entry.host != "test.yml" {
+		t.Errorf("gate-fix-hints subset host = %q, want %q (via the ci-go-core composite action)", entry.host, "test.yml")
+	}
+}
+
 // npmAuditPlainCommands are the exact run: blocks the frontend audit job must
 // enforce: the root lockfile and the apps/console lockfile, each failing on
 // high/critical advisories.
