@@ -52,9 +52,9 @@ func classifyAdvisorySource(payloadSource string, advisoryID string) string {
 // ecosystem-native or vendor-curated advisories outrank generic NVD records:
 //
 //   - For OS package classes (rpm, deb, apk, alpine, debian, ubuntu, rhel,
-//     redhat, ...) the matching vendor advisory beats GLAD, GHSA, and NVD.
-//   - For language ecosystems (npm, pypi, go, maven, ...) GHSA beats GLAD,
-//     OSV, and NVD.
+//     redhat, ...) the matching vendor advisory beats GHSA, OSV, and NVD.
+//   - For language ecosystems (npm, pypi, go, maven, ...) GHSA beats OSV
+//     and NVD.
 func advisorySourcePriority(ecosystem string, source string) int {
 	ecosystem = packageidentity.LowerASCII(strings.TrimSpace(ecosystem))
 	source = packageidentity.LowerASCII(strings.TrimSpace(source))
@@ -78,8 +78,6 @@ func languageClassPriorityRank(source string) int {
 	switch source {
 	case "ghsa":
 		return 1
-	case "glad":
-		return 2
 	case "osv", "pysec", "osv-go", "rustsec":
 		return 3
 	case "osv-malicious":
@@ -97,15 +95,13 @@ func languageClassPriorityRank(source string) int {
 
 // vendorClassPriorityRank returns the rank for one advisory source under an
 // OS-vendor ecosystem priority table, where the matching vendor advisory
-// outranks GLAD, GHSA, OSV, and NVD because vendor backports change
+// outranks GHSA, OSV, and NVD because vendor backports change
 // applicability. Inlined as a switch so sort comparators stay allocation-free.
 func vendorClassPriorityRank(vendor string, source string) int {
 	if source == vendor {
 		return 1
 	}
 	switch source {
-	case "glad":
-		return 2
 	case "ghsa":
 		return 3
 	case "osv", "pysec", "osv-go", "rustsec":

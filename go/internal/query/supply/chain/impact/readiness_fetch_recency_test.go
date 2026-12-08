@@ -176,7 +176,7 @@ func familyFreshness(snapshot packet.ReadinessSnapshot, name string) string {
 // TestReadinessFetchConfirmationTable pins each rule of the freshener on both
 // sides, so a rule cannot be dropped without a case failing: terminal status,
 // the exploitability sources, every source of the advisory family (OSV, NVD and
-// GLAD), and the per-source snapshot match.
+// GHSA), and the per-source snapshot match.
 func TestReadinessFetchConfirmationTable(t *testing.T) {
 	t.Parallel()
 	now := time.Now().UTC()
@@ -220,10 +220,10 @@ func TestReadinessFetchConfirmationTable(t *testing.T) {
 			packet.FreshnessLabelStale, packet.FreshnessLabelStale,
 		},
 		{
-			"advisory stays stale when GLAD failed beside a fresh OSV",
+			"advisory stays stale when GHSA failed beside a fresh OSV",
 			[]map[string]any{
 				recencyState("osv", "o", "fresh", "succeeded", recent),
-				recencyState("glad", "g", "failed", "failed", recent),
+				recencyState("ghsa", "g", "failed", "failed", recent),
 			},
 			packet.FreshnessLabelStale, packet.FreshnessLabelStale,
 		},
@@ -233,8 +233,8 @@ func TestReadinessFetchConfirmationTable(t *testing.T) {
 			packet.FreshnessLabelFresh, packet.FreshnessLabelStale,
 		},
 		{
-			"advisory fresh from GLAD alone",
-			[]map[string]any{recencyState("glad", "g", "fresh", "succeeded", recent)},
+			"advisory fresh from GHSA alone",
+			[]map[string]any{recencyState("ghsa", "g", "fresh", "succeeded", recent)},
 			packet.FreshnessLabelFresh, packet.FreshnessLabelStale,
 		},
 		{

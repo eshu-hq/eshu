@@ -41,7 +41,7 @@ func nonHostFact(source string, fixes []string, ranges ...[2]string) facts.Envel
 // TestNonHostSourceFixIsNeverKnownFixedBesideAVerifiedFact pins R2-1 (#9945).
 // A Debian 12 host at 1:1.0-3 joins a verified own-line vendor fact whose list
 // names another version, so the host's line is known. A fact from any other
-// source (blank, nvd, ubuntu, glad, ghsa) that carries a fix below the host has
+// source (blank, nvd, ubuntu, ghsa) that carries a fix below the host has
 // no verified line either: its fix must not read not_affected_known_fixed, and
 // neither the finding nor the remediation may offer it, in both fact orders.
 func TestNonHostSourceFixIsNeverKnownFixedBesideAVerifiedFact(t *testing.T) {
@@ -49,7 +49,7 @@ func TestNonHostSourceFixIsNeverKnownFixedBesideAVerifiedFact(t *testing.T) {
 	s := vendorLineScenarios[0]
 	own := s.affectedEnvelope(s.purl(s.matchLine))
 	own.Payload["affected_versions"] = []any{"1:1.0-99"}
-	for _, source := range []string{"", "nvd", "ubuntu", "glad", "ghsa"} {
+	for _, source := range []string{"", "nvd", "ubuntu", "ghsa"} {
 		for name, other := range map[string]facts.Envelope{
 			"scalar fix": nonHostFact(source, []string{"1:1.0-2"}),
 			"range fix":  nonHostFact(source, []string{"1:1.0-2"}, [2]string{"0", "1:1.0-2"}),

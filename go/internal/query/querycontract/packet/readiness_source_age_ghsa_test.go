@@ -7,7 +7,7 @@ import "testing"
 
 // TestFreshenAdvisoryFamilyFromGHSAFetchFreshens pins eshu-hq/eshu#10464:
 // a fetched, current GHSA source confirms the advisory evidence family the
-// way OSV, NVD, and GLAD do. An unchanged upstream answer stores no new
+// way OSV and NVD do. An unchanged upstream answer stores no new
 // generation, so the active facts keep the observed_at of the last real
 // change; without GHSA in fetchConfirmedSources a fetched GHSA stream reads
 // stale after the freshness window.

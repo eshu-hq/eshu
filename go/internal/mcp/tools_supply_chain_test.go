@@ -3,7 +3,10 @@
 
 package mcp
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestSupplyChainToolsAreRegistered(t *testing.T) {
 	t.Parallel()
@@ -172,5 +175,34 @@ func TestSupplyChainResolveRouteListSBOMAttestationAttachments(t *testing.T) {
 	}
 	if got, want := route.Path, "/api/v0/supply-chain/sbom-attestations/attachments"; got != want {
 		t.Fatalf("route.Path = %q, want %q", got, want)
+	}
+}
+
+// TestSupplyChainToolDescriptionsOmitGLADSource pins the #10737 GLAD source
+// removal on the MCP tool surface: no supply-chain tool description may name
+// the removed GLAD source, while the remaining advisory sources stay
+// advertised so callers can still filter by them.
+func TestSupplyChainToolDescriptionsOmitGLADSource(t *testing.T) {
+	t.Parallel()
+
+	var descs []string
+	for _, tool := range supplyChainTools() {
+		descs = append(descs, tool.Name+": "+tool.Description)
+		schema, _ := tool.InputSchema.(map[string]any)
+		properties, _ := schema["properties"].(map[string]any)
+		for _, field := range []string{"advisory_id", "ghsa_id", "osv_id", "source"} {
+			prop, _ := properties[field].(map[string]any)
+			desc, _ := prop["description"].(string)
+			descs = append(descs, tool.Name+"."+field+": "+desc)
+		}
+	}
+	joined := strings.Join(descs, "\n")
+	if strings.Contains(strings.ToLower(joined), "glad") {
+		t.Errorf("supply chain tool surface still names the removed GLAD source:\n%s", joined)
+	}
+	for _, want := range []string{"GHSA", "OSV", "CVE"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("supply chain tool surface lost remaining advisory source %q", want)
+		}
 	}
 }

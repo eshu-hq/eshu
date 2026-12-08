@@ -6,7 +6,6 @@ package query
 import (
 	"context"
 	"database/sql"
-	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -18,16 +17,15 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
 	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 // TestAdvisoryEvidencePackageLegsCoverNonAffectedPackageKindsLive is the
 // regression proof for eshu-hq/eshu#9474 P1: the package legs of
 // ListEvidenceQuery were pinned to
 // fact_kind = 'vulnerability.affected_package', silently dropping
-// package-matching rows of other kinds. GitLab (GLAD) CVE envelopes carry
-// package_id (newGitLabCVEEnvelope in
-// eshu-hq/eshu-collector-vulnerability-intelligence), so a
-// package-scoped read must return those CVE rows even when no
+// package-matching rows of other kinds. CVE envelopes can carry package_id,
+// so a package-scoped read must return those CVE rows even when no
 // affected_package sibling exists.
 //
 // The test runs the shipped SQL text against a hermetic seeded schema, so it
@@ -198,45 +196,32 @@ func TestAdvisoryEvidencePackageLegsProbeFiveKindIndexesLive(t *testing.T) {
 func openAdvisoryPackageKindLiveDB(t *testing.T) *sql.DB {
 	t.Helper()
 
-	const schema = "eshu_9474_advisory_evidence_package_kind_live"
-	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
-	if dsn == "" {
-		t.Skip("set ESHU_POSTGRES_TEST_DSN to run the #9474 package-kind live proof")
+	// Bridge onto the disposable_query scheduled admin DSNs (the step sets
+	// the content/documentation index pair), falling back to the standalone
+	// proof DSN for local runs. Each DSN is a shared admin target, so it is
+	// only used with its matching disposable opt-in: without "1" the pair
+	// is skipped, never opened for the destructive seeding below. The
+	// helper further refuses any admin DSN not targeting "postgres" and
+	// isolates the proof in a generated database it force-drops.
+	candidates := []struct{ dsn, optIn string }{
+		{os.Getenv("ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN"), os.Getenv("ESHU_TEST_CONTENT_INDEX_POSTGRES_DISPOSABLE")},
+		{os.Getenv("ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DSN"), os.Getenv("ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DISPOSABLE")},
+		{os.Getenv("ESHU_POSTGRES_TEST_DSN"), os.Getenv("ESHU_POSTGRES_DISPOSABLE")},
 	}
-	adminDB, err := sql.Open("pgx", dsn)
-	if err != nil {
-		t.Fatalf("open Postgres: %v", err)
-	}
-	adminDB.SetMaxOpenConns(1)
-	t.Cleanup(func() { _ = adminDB.Close() })
-
-	ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
-	defer cancel()
-	if _, err := adminDB.ExecContext(ctx, "DROP SCHEMA IF EXISTS "+schema+" CASCADE; CREATE SCHEMA "+schema); err != nil {
-		t.Fatalf("create isolated proof schema: %v", err)
-	}
-	t.Cleanup(func() {
-		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cleanupCancel()
-		if _, err := adminDB.ExecContext(cleanupCtx, "DROP SCHEMA IF EXISTS "+schema+" CASCADE"); err != nil {
-			t.Errorf("drop isolated proof schema: %v", err)
+	for _, candidate := range candidates {
+		dsn := strings.TrimSpace(candidate.dsn)
+		optIn := strings.TrimSpace(candidate.optIn)
+		if dsn == "" || optIn != "1" {
+			continue
 		}
-	})
-
-	parsedDSN, err := url.Parse(dsn)
-	if err != nil {
-		t.Fatalf("parse Postgres DSN: %v", err)
+		_, db := postgresproof.OpenDisposableDatabase(t, dsn, optIn, 2*time.Minute)
+		db.SetMaxOpenConns(1)
+		return db
 	}
-	params := parsedDSN.Query()
-	params.Set("search_path", schema)
-	parsedDSN.RawQuery = params.Encode()
-	db, err := sql.Open("pgx", parsedDSN.String())
-	if err != nil {
-		t.Fatalf("open isolated Postgres schema: %v", err)
-	}
-	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { _ = db.Close() })
-	return db
+	t.Skip("set ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN with ESHU_TEST_CONTENT_INDEX_POSTGRES_DISPOSABLE=1, " +
+		"ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DSN with ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DISPOSABLE=1, " +
+		"or ESHU_POSTGRES_TEST_DSN with ESHU_POSTGRES_DISPOSABLE=1 to run the #9474 package-kind live proof")
+	return nil
 }
 
 func seedAdvisoryPackageKindFixtures(t *testing.T, ctx context.Context, db *sql.DB) {
@@ -289,7 +274,7 @@ INSERT INTO ingestion_scopes (
     scope_id, scope_kind, source_system, source_key, collector_kind,
     partition_key, observed_at, ingested_at, status, active_generation_id, payload
 ) VALUES (
-    'pkgkind:s1', 'advisory', 'glad', 'pkgkind:s1', 'vulnerability',
+    'pkgkind:s1', 'advisory', 'osv', 'pkgkind:s1', 'vulnerability',
     'pkgkind:s1', clock_timestamp(), clock_timestamp(), 'active', 'pkgkind:g1', '{}'::jsonb
 );
 INSERT INTO scope_generations (
@@ -312,18 +297,18 @@ INSERT INTO fact_records (
     observed_at, ingested_at, is_tombstone, payload
 ) VALUES (
     $1, 'pkgkind:s1', 'pkgkind:g1', $2, $1,
-    'glad', $1, 'reported',
+    'osv', $1, 'reported',
     TIMESTAMPTZ '2026-05-24 12:00:00+00', TIMESTAMPTZ '2026-05-24 12:00:00+00', $4, $3::jsonb
 )`, factID, kind, payload, tombstone); err != nil {
 			t.Fatalf("seed fact %s: %v", factID, err)
 		}
 	}
 
-	// GLAD-shaped CVE row carrying package_id, with no affected_package
+	// OSV-shaped CVE row carrying package_id, with no affected_package
 	// sibling: the exact shape #9474 P1 says the pinned legs drop.
 	insertFact("pkgkind-cve-only", "vulnerability.cve", `{
-		"source": "glad",
-		"advisory_id": "GLAD-PKG-1",
+		"source": "osv",
+		"advisory_id": "OSV-PKG-1",
 		"cve_id": "CVE-2026-9001",
 		"package_id": "pkg:npm/leftpad",
 		"title": "leftpad rejoices"
@@ -332,15 +317,15 @@ INSERT INTO fact_records (
 	// CVE with package_id plus a tombstoned affected_package sibling: the
 	// live row must survive while the tombstone stays excluded.
 	insertFact("pkgkind-cve-tomb-sib", "vulnerability.cve", `{
-		"source": "glad",
-		"advisory_id": "GLAD-PKG-2",
+		"source": "osv",
+		"advisory_id": "OSV-PKG-2",
 		"cve_id": "CVE-2026-9002",
 		"package_id": "pkg:npm/tomb",
 		"title": "tomb rejoices"
 	}`, false)
 	insertFact("pkgkind-ap-tombstone", "vulnerability.affected_package", `{
-		"source": "glad",
-		"advisory_id": "GLAD-PKG-2",
+		"source": "osv",
+		"advisory_id": "OSV-PKG-2",
 		"cve_id": "CVE-2026-9002",
 		"package_id": "pkg:npm/tomb",
 		"purl": "pkg:npm/tomb@1.0.0"
@@ -349,12 +334,12 @@ INSERT INTO fact_records (
 	// Synthetic non-affected_package row carrying purl: proves the purl
 	// five-kind slice reaches beyond affected_package.
 	insertFact("pkgkind-ref-purl", "vulnerability.reference", `{
-		"source": "glad",
-		"advisory_id": "GLAD-PKG-3",
+		"source": "osv",
+		"advisory_id": "OSV-PKG-3",
 		"cve_id": "CVE-2026-9003",
 		"purl": "pkg:npm/leftpad@1.0.0",
 		"reference_type": "ADVISORY",
-		"url": "https://example.test/advisories/GLAD-PKG-3"
+		"url": "https://example.test/advisories/OSV-PKG-3"
 	}`, false)
 
 	// Noise so a fact_records sequence scan is never the cheapest plan.

@@ -46,11 +46,12 @@ func publicAdvisoryProofGHSATarget(advisoryType, scopeID string) map[string]any 
 	return target
 }
 
-// TestPublicAdvisoryReconcileRefusesGHSALive proves the built function keeps
-// refusing a ghsa target of every shape, reviewed and malware included, with the
+// TestPublicAdvisoryReconcileRefusesUnsupportedSourcesLive proves the built
+// function keeps refusing every unsupported source — a ghsa target of every
+// shape, reviewed and malware included, and a cve_list target — with the
 // original unsupported-source error and no row, and that osv still registers.
 // #10037 decided a ghsa scope is never public-advisory registered.
-func TestPublicAdvisoryReconcileRefusesGHSALive(t *testing.T) {
+func TestPublicAdvisoryReconcileRefusesUnsupportedSourcesLive(t *testing.T) {
 	database, _ := openWorkflowControlIntegrationStore(t)
 	ctx := context.Background()
 	principals := &scannerProofPrincipals{admin: database}
@@ -88,7 +89,7 @@ func TestPublicAdvisoryReconcileRefusesGHSALive(t *testing.T) {
 		{"ghsa malware", publicAdvisoryProofGHSATarget("malware", "vuln-intel://ghsa/malware")},
 		{"ghsa unreviewed", publicAdvisoryProofGHSATarget("unreviewed", "vuln-intel://ghsa/unreviewed")},
 		{"typeless ghsa", publicAdvisoryProofGHSATarget("", "vuln-intel://ghsa/reviewed")},
-		{"glad", map[string]any{"source": "glad", "scope_id": "vuln-intel://glad/npm"}},
+		{"cve_list", map[string]any{"source": "cve_list", "scope_id": "vuln-intel://cve_list/cve"}},
 	}
 	for _, tc := range refused {
 		err := reconcile(0, 1, publicAdvisoryProofInstance("refused-"+strings.ReplaceAll(tc.name, " ", "-"), tc.target))

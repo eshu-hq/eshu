@@ -133,11 +133,11 @@ func TestCov7BuildEvidenceRowsDisagreements(t *testing.T) {
 		"source":"osv","advisory_id":"OSV-1","cve_id":"CVE-2026-0004",
 		"ecosystem":"npm","package_id":"pkg:npm/example",
 		"affected_ranges":[{"type":"SEMVER"}],"fixed_versions":["1.2.4"]}`)
-	glad := cov7FactRow("glad", "vulnerability.affected_package", `{
-		"source":"glad","advisory_id":"GHSA-aaaa-bbbb-cccc","cve_id":"CVE-2026-0004",
-		"ghsa_id":"GHSA-aaaa-bbbb-cccc","ecosystem":"npm","package_id":"pkg:npm/example",
+	ghsaPkg := cov7FactRow("ghsa-pkg", "vulnerability.affected_package", `{
+		"source":"ghsa","advisory_id":"GHSA-eeee-ffff-0000","cve_id":"CVE-2026-0004",
+		"ghsa_id":"GHSA-eeee-ffff-0000","ecosystem":"npm","package_id":"pkg:npm/example",
 		"affected_range":"<1.2.5","fixed_versions":["1.2.5"]}`)
-	rows := BuildEvidenceRows([]EvidenceFactRow{ghsa, osv, pkg, glad})
+	rows := BuildEvidenceRows([]EvidenceFactRow{ghsa, osv, pkg, ghsaPkg})
 	if len(rows) != 1 {
 		t.Fatalf("rows = %d, want 1", len(rows))
 	}
@@ -158,7 +158,7 @@ func TestCov7BuildEvidenceRowsDisagreements(t *testing.T) {
 		t.Fatalf("CVEIDs = %#v, want normalized CVE", row.CVEIDs)
 	}
 	if len(row.SourceIDs) != 3 {
-		t.Fatalf("SourceIDs = %#v, want ghsa+osv+glad identities", row.SourceIDs)
+		t.Fatalf("SourceIDs = %#v, want 3 ghsa/osv identities", row.SourceIDs)
 	}
 }
 

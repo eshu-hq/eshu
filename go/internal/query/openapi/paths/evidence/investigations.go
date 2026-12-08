@@ -17,7 +17,7 @@ const Investigations = `
         "x-scoped-token-support": true,
         "parameters": [
           {"name": "finding_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Exact reducer-owned finding id. Preferred when known."},
-          {"name": "advisory_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Advisory identifier such as GHSA, OSV, GLAD, vendor advisory, or CVE id."},
+          {"name": "advisory_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Advisory identifier such as GHSA, OSV, vendor advisory, or CVE id."},
           {"name": "cve_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "CVE identifier when advisory_id is not the canonical CVE field."},
           {"name": "package_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Normalized package identity."},
           {"name": "repository_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Repository identifier or selector from package consumption evidence."},

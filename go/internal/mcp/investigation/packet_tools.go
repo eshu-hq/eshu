@@ -20,7 +20,7 @@ func PacketTools() []toolcontract.ToolDefinition {
 					},
 					"advisory_id": map[string]any{
 						"type":        "string",
-						"description": "Advisory identifier such as GHSA, OSV, GLAD, vendor advisory, or CVE id.",
+						"description": "Advisory identifier such as GHSA, OSV, vendor advisory, or CVE id.",
 					},
 					"cve_id": map[string]any{
 						"type":        "string",

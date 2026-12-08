@@ -24,8 +24,6 @@ const (
 	// (vuln-intel://first/epss, or the coordinator-derived
 	// vuln-intel://first_epss/_findings/<chunk>).
 	SourceFirstEPSS = "first_epss"
-	// SourceGLAD names GitLab Advisory Database targets (vuln-intel://glad/...).
-	SourceGLAD = "glad"
 	// SourceGHSA names GitHub Advisory Database targets
 	// (vuln-intel://ghsa/reviewed and vuln-intel://ghsa/malware). Unreviewed
 	// GitHub advisories are out of scope and have no scope id.
@@ -48,7 +46,7 @@ const scopeIDPrefix = "vuln-intel://"
 // vuln-intel://osv/<ecosystem>/... and vuln-intel://first_epss/_findings/<chunk>
 // for derived targets, and configured targets use vuln-intel://nvd/...,
 // vuln-intel://cisa/kev, vuln-intel://first/epss, and
-// vuln-intel://glad/<ecosystem>, plus vuln-intel://ghsa/<reviewed|malware>
+// vuln-intel://ghsa/<reviewed|malware>
 // where the advisory type must be exactly one of those two segments with
 // nothing after it (a '?' suffix is allowed, as for the other sources), and
 // the coordinator-minted per-window form
@@ -65,7 +63,7 @@ func SourceForScopeID(scopeID string) (string, bool) {
 	}
 	authority, path := splitScopeSegment(rest)
 	switch authority {
-	case SourceOSV, SourceNVD, SourceGLAD, SourceCVEList:
+	case SourceOSV, SourceNVD, SourceCVEList:
 		return authority, true
 	case SourceGHSA:
 		if segment, tail := splitScopeSegment(path); (segment == "reviewed" || segment == "malware") && tail == "" && !strings.Contains(path, "/") {

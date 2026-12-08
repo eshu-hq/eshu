@@ -125,8 +125,8 @@ func assertShapeAImageSnapshot(t *testing.T, label string, snap packet.Readiness
 	if got := counts[packet.EvidenceFamilyScannerWorkerAnalysis]; got != 1 {
 		t.Errorf("%s scanner_worker.analysis count = %d, want 1 (decoy excluded)", label, got)
 	}
-	if len(snap.SourceStates) == 0 || snap.SourceStates[0].Source != "osv" || len(snap.SourceSnapshots) == 0 || snap.SourceSnapshots[0].Source != "glad" {
-		t.Errorf("%s expected active osv source_state + glad snapshot, got states=%+v snapshots=%+v", label, snap.SourceStates, snap.SourceSnapshots)
+	if len(snap.SourceStates) == 0 || snap.SourceStates[0].Source != "osv" || len(snap.SourceSnapshots) == 0 || snap.SourceSnapshots[0].Source != "osv" {
+		t.Errorf("%s expected active osv source_state + osv snapshot, got states=%+v snapshots=%+v", label, snap.SourceStates, snap.SourceSnapshots)
 	}
 	assertUnsupportedReasons(t, label, snap.UnsupportedTargets, "analyzer_not_configured", "image_analyzer_unsupported_target")
 }
@@ -474,9 +474,9 @@ func seedShapeAFixture(t *testing.T, ctx context.Context, database *sql.DB) {
            ('shape-a-govuln-warn-decoy','shape-a-repo-2','shape-a-repo-2-gen','scanner_worker.warning','shape-a-govuln-warn-decoy','git','shape-a-govuln-warn-decoy',now(),now(),FALSE,'{"analyzer":"go_reachability","repository_id":"` + shapeATargetRepo + `","reason":"no_go_modules"}'::jsonb),
            ('shape-a-scan-ospkg','shape-a-scan-1','shape-a-scan-1-gen','vulnerability.os_package','shape-a-scan-ospkg','scanner_worker','shape-a-scan-ospkg',now(),now(),FALSE,'{"package_name":"openssl"}'::jsonb),
            ('shape-a-vuln-aff','shape-a-vuln-1','shape-a-vuln-1-gen','vulnerability.affected_package','shape-a-vuln-aff','vulnerability_intelligence','shape-a-vuln-aff',now(),now(),FALSE,'{"cve_id":"` + shapeATargetCVE + `","package_id":"` + shapeATargetPkgID + `","ecosystem":"npm","package_name":"lodash","purl":"pkg:npm/lodash@4.17.21"}'::jsonb),
-           ('shape-a-vuln-glad','shape-a-vuln-1','shape-a-vuln-1-gen','vulnerability.source_snapshot','shape-a-vuln-glad','vulnerability_intelligence','shape-a-vuln-glad',now(),now(),FALSE,'{"source":"glad","ecosystem":"npm","collector_instance_id":"shape-a-osv-inst","complete":true,"result_count":0,"cache_freshness":"fresh"}'::jsonb)`)
+           ('shape-a-vuln-osv','shape-a-vuln-1','shape-a-vuln-1-gen','vulnerability.source_snapshot','shape-a-vuln-osv','vulnerability_intelligence','shape-a-vuln-osv',now(),now(),FALSE,'{"source":"osv","ecosystem":"npm","collector_instance_id":"shape-a-osv-inst","complete":true,"result_count":0,"cache_freshness":"fresh"}'::jsonb)`)
 	exec(`INSERT INTO collector_instances (instance_id, collector_kind, mode, enabled, configuration, last_observed_at, created_at, updated_at)
-         VALUES ('shape-a-osv-inst','vulnerability_intelligence','continuous',TRUE,'{"targets":[{"source":"osv","scope_id":"shape-a-osv-npm","ecosystem":"npm","queries":[{"package":{"name":"lodash","ecosystem":"npm"},"version":"4.17.21"}]}]}'::jsonb,now(),now(),now())`)
+         VALUES ('shape-a-osv-inst','vulnerability_intelligence','continuous',TRUE,'{"targets":[{"source":"osv","scope_id":"shape-a-vuln-1","ecosystem":"npm","queries":[{"package":{"name":"lodash","ecosystem":"npm"},"version":"4.17.21"}]}]}'::jsonb,now(),now(),now())`)
 	exec(`INSERT INTO container_image_identity_support_sets (set_id, scope_id, content_hash, support_count) VALUES (sha256('shape-a-img-set'::bytea), 'shape-a-repo-1', sha256('shape-a-img-content'::bytea), 1)`)
 	exec(`INSERT INTO container_image_identity_supports (set_id, digest, support_id, image_ref, repository_id, outcome, identity_strength, canonical_writes, source_repository_ids, source_layers)
          VALUES (sha256('shape-a-img-set'::bytea), '` + shapeATargetDigest + `', sha256('shape-a-img-sup'::bytea), '` + shapeATargetImageRef + `', 'ghcr.io/eshu/shape-a', 'exact_digest', 'digest', 1, ARRAY['` + shapeATargetRepo + `'], ARRAY['observed_resource'])`)

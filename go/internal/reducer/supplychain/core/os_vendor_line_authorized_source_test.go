@@ -23,7 +23,7 @@ func authorizedSourceBranch(id, source, introduced, fixed string) facts.Envelope
 // TestAuthorizedScanOnlyTheHostVendorEarnsTheReleaseLine pins the authorized
 // conflict pass against the same rule the row path holds (#9945): a fact earns
 // ReleaseLine, and so a fix the verdict may trust, only when its source is the
-// installed row's own vendor. A fact from another source (ubuntu, nvd, glad)
+// installed row's own vendor. A fact from another source (ubuntu, nvd, ghsa)
 // whose purl happens to name the host's line is not the host vendor's word. It
 // must read possibly_affected with os_release_unverified when it is the branch
 // that holds the host, and must never offer its fix beside a verified fact of
@@ -34,7 +34,7 @@ func TestAuthorizedScanOnlyTheHostVendorEarnsTheReleaseLine(t *testing.T) {
 	// The host runs debian 12 at 1:1.0-6: a branch fixed at 1:1.0-9 holds it, a
 	// branch fixed at 1:1.0-5 does not.
 	const hostVersion = "1:1.0-6"
-	for _, other := range []string{"ubuntu", "nvd", "glad"} {
+	for _, other := range []string{"ubuntu", "nvd", "ghsa"} {
 		for _, reverse := range []bool{false, true} {
 			for _, tc := range []struct {
 				name                   string
@@ -136,7 +136,7 @@ func TestOSAdvisoryFactIsVendorSourcedReadsAPackageURLPackageID(t *testing.T) {
 		want bool
 	}{
 		{"pkg:deb package id, blank ecosystem", supplychainmodel.AffectedPackage{Source: "nvd", PackageID: "pkg:deb/debian/curl"}, true},
-		{"pkg:deb package id, dpkg ecosystem", supplychainmodel.AffectedPackage{Source: "glad", Ecosystem: "dpkg", PackageID: "pkg:deb/debian/curl"}, true},
+		{"pkg:deb package id, dpkg ecosystem", supplychainmodel.AffectedPackage{Source: "nvd", Ecosystem: "dpkg", PackageID: "pkg:deb/debian/curl"}, true},
 		{"pkg:rpm package id", supplychainmodel.AffectedPackage{Source: "nvd", PackageID: "pkg:rpm/redhat/curl"}, true},
 		// One row per clause, so dropping any single clause is caught: each fact
 		// has exactly one OS signal and a package id that is not itself an OS id.
@@ -145,7 +145,7 @@ func TestOSAdvisoryFactIsVendorSourcedReadsAPackageURLPackageID(t *testing.T) {
 		{"os:// package id is the only OS signal", supplychainmodel.AffectedPackage{Source: "nvd", PackageID: "os://debian/curl"}, true},
 		{"no OS signal at all", supplychainmodel.AffectedPackage{Source: "nvd", PackageID: "curl"}, false},
 		{"OSV fact keeps its own path", supplychainmodel.AffectedPackage{Source: "osv", PackageID: "pkg:deb/debian/curl"}, false},
-		{"language package id", supplychainmodel.AffectedPackage{Source: "glad", PackageID: "pkg:npm/example"}, false},
+		{"language package id", supplychainmodel.AffectedPackage{Source: "nvd", PackageID: "pkg:npm/example"}, false},
 	} {
 		if got := osAdvisoryFactIsVendorSourced(tc.fact); got != tc.want {
 			t.Errorf("%s: osAdvisoryFactIsVendorSourced = %v, want %v", tc.name, got, tc.want)

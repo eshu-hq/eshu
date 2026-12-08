@@ -131,19 +131,19 @@ func TestRepresentativeHonorsTheJoinMark(t *testing.T) {
 }
 
 // TestLanguageGroupKeepsItsPickAcrossEcosystemSpellings pins the mixed group the
-// producers do write: GLAD keeps the raw slug prefix ("gem") and OSV the normalized
-// name ("rubygems") on one package id. Every language spelling ranks under one
-// table, so the ranking change moves nothing here (#9990).
+// producers do write: one source keeps the raw slug prefix ("gem") and OSV the
+// normalized name ("rubygems") on one package id. Every language spelling ranks
+// under one table, so the ranking change moves nothing here (#9990).
 func TestLanguageGroupKeepsItsPickAcrossEcosystemSpellings(t *testing.T) {
 	t.Parallel()
 	fact := func(factID, source, ecosystem string) supplychainmodel.AffectedPackage {
 		return supplychainmodel.AffectedPackage{FactID: factID, Source: source, Ecosystem: ecosystem}
 	}
 	for _, spellings := range [][2]string{{"gem", "rubygems"}, {"packagist", "composer"}, {"golang", "go"}, {"", "npm"}} {
-		glad, osv := fact("glad", "glad", spellings[0]), fact("osv", "osv", spellings[1])
-		for _, order := range [][]supplychainmodel.AffectedPackage{{glad, osv}, {osv, glad}} {
-			if got := representativeAffectedPackage(order).FactID; got != "glad" {
-				t.Errorf("%v: representative of %s,%s = %q, want the language table's glad", spellings, order[0].FactID, order[1].FactID, got)
+		ghsa, osv := fact("ghsa", "ghsa", spellings[0]), fact("osv", "osv", spellings[1])
+		for _, order := range [][]supplychainmodel.AffectedPackage{{ghsa, osv}, {osv, ghsa}} {
+			if got := representativeAffectedPackage(order).FactID; got != "ghsa" {
+				t.Errorf("%v: representative of %s,%s = %q, want the language table's ghsa", spellings, order[0].FactID, order[1].FactID, got)
 			}
 		}
 	}

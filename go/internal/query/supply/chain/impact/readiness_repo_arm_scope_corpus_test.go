@@ -240,7 +240,7 @@ INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fa
    jsonb_build_object('cve_id', '%[1]s', 'package_id', '%[2]s', 'ghsa_id', 'GHSA-1219-2222-aaaa')),
   ('adv-t3-affprod-cve', 'adv-target-scope', 'adv-target-gen-active', 'vulnerability.affected_product', 'adv-t3', 'nvd', 'adv-t3', '2026-05-01T03:00:00Z', now(), FALSE,
    jsonb_build_object('cve_id', '%[1]s', 'osv_id', 'OSV-2026-12192')),
-  ('adv-t4-cve-other', 'adv-target-scope', 'adv-target-gen-active', 'vulnerability.cve', 'adv-t4', 'glad', 'adv-t4', '2026-05-01T04:00:00Z', now(), FALSE,
+  ('adv-t4-cve-other', 'adv-target-scope', 'adv-target-gen-active', 'vulnerability.cve', 'adv-t4', 'osv', 'adv-t4', '2026-05-01T04:00:00Z', now(), FALSE,
    jsonb_build_object('cve_id', 'CVE-2026-99999', 'package_id', '%[2]s', 'advisory_id', 'ADV-12192-A')),
   ('adv-t5-affpkg-nullcve', 'adv-target-scope', 'adv-target-gen-active', 'vulnerability.affected_package', 'adv-t5', 'ghsa', 'adv-t5', '2026-05-01T05:00:00Z', now(), FALSE,
    jsonb_build_object('package_id', '%[2]s', 'ghsa_id', 'GHSA-1219-2222-aaaa')),

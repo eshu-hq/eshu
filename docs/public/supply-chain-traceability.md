@@ -70,7 +70,6 @@ Three behaviors separate Eshu from a scanner that prints whatever a feed says.
 | Surface | What it does | Reference |
 | --- | --- | --- |
 | Advisory sources | Collect CISA KEV, FIRST EPSS, OSV, NVD source facts with provenance and freshness | [Security Intelligence](reference/security-intelligence.md) |
-| GitLab Gemnasium | Fixture-only normalizer; not collected, gated off pending an owner and legal record ([#9992](https://github.com/eshu-hq/eshu/issues/9992)) | [GitLab Gemnasium Integration](reference/gitlab-gemnasium-integration.md) |
 | Read contract | Tell a client what is admitted, refused, or partial before it queries findings | [Vulnerability Scanner Read Contract](reference/vulnerability-scanner-read-contract.md) |
 | Impact findings | Reducer-owned findings with impact status, reachability, advisory sources, suppression | [MCP Reference](reference/mcp-reference.md) |
 | Secret scanning | Investigate hardcoded secrets with redacted findings and suppression evidence | [Hardcoded Secrets Investigation](reference/hardcoded-secrets-investigation.md) |

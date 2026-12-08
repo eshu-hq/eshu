@@ -205,12 +205,12 @@ func TestPostgresSupplyChainImpactWriterSerializesProvenancePayload(t *testing.T
 				},
 				FixedVersionBranches: []FixedVersionBranch{
 					{Version: "8.6.77", Source: "ghsa"},
-					{Version: "9.9.1-alpha.1", Source: "glad"},
+					{Version: "9.9.1-alpha.1", Source: "osv"},
 				},
 				AdvisorySources: []AdvisorySourceObservation{
 					{Source: "ghsa", AdvisoryID: "GHSA-test-1", SourceUpdatedAt: "2026-05-20T12:00:00Z"},
 					{Source: "nvd", AdvisoryID: "CVE-2026-7777", SourceUpdatedAt: "2026-05-18T09:00:00Z"},
-					{Source: "glad", AdvisoryID: "GMS-2026-99", SourceUpdatedAt: "2026-05-24T08:00:00Z", WithdrawnAt: ""},
+					{Source: "osv", AdvisoryID: "OSV-2026-99", SourceUpdatedAt: "2026-05-24T08:00:00Z", WithdrawnAt: ""},
 				},
 				CanonicalWrites: 1,
 			},

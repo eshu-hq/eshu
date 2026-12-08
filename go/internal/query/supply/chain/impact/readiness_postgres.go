@@ -20,7 +20,7 @@ import (
 // supplyChainImpactReadinessFreshnessWindow is the window a stored fresh
 // source state or snapshot keeps its label at read time. It is the writers'
 // window, vulnsource.DefaultFreshnessWindow, so reader and writer cannot drift
-// (#9423). OSV, NVD, CISA KEV, FIRST EPSS, and GLAD all use it; no production
+// (#9423). OSV, NVD, CISA KEV, and FIRST EPSS all use it; no production
 // writer overrides it per source or per instance.
 const supplyChainImpactReadinessFreshnessWindow = vulnsource.DefaultFreshnessWindow
 

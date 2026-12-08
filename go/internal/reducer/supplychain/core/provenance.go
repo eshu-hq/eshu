@@ -127,7 +127,7 @@ func sortedPackageKeys(groups map[string][]supplychainmodel.AffectedPackage) []s
 // disagreed on the ecosystem named a different fact per fact order. A group
 // that agrees on the ecosystem keeps its table exactly, so its finding is
 // byte-identical. A group that disagrees ranks under the vendor class its
-// package identity names, so the matching vendor fact outranks GLAD, GHSA,
+// package identity names, so the matching vendor fact outranks GHSA,
 // OSV, and NVD however the facts arrive; with no vendor named it ranks under
 // "os" when every fact has OS shape and under the language table otherwise.
 // Every key the comparator reads comes from one fact alone, so the comparison
@@ -269,7 +269,7 @@ func retractedRecordOf(
 // severity, fixed-version, and vulnerable-range truth came from.
 type AdvisoryProvenanceObservation struct {
 	// Source is the logical advisory source name (for example "ghsa", "nvd",
-	// "osv", "glad", or a vendor security source). It is derived from the
+	// "osv", or a vendor security source). It is derived from the
 	// source-fact payload and the advisory identifier prefix so a GHSA
 	// observation collected via OSV is still reported as a GHSA observation.
 	Source string

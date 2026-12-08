@@ -144,7 +144,7 @@ func authorizedFindingHostLine(finding SupplyChainImpactFinding, hostLineByRow m
 // vendor of the host line, as the row path's join requires) and its purl
 // distro qualifier names the host's own line; it is kept as
 // selectOSVendorFactLine returns it, with ReleaseLine set, so the evaluator
-// reads it as release evidence. A fact from another source (ubuntu, nvd, glad)
+// reads it as release evidence. A fact from another source (ubuntu, nvd)
 // never earns the line, whatever its purl names. A vendor fact for another
 // line, one with no readable line, and any vendor fact when the host line is
 // unknown are dropped: a branch that cannot be verified as the host's must

@@ -171,7 +171,7 @@ TABLE = {
             "TestSupplyChainImpactReadinessConfiguredSourceScopesLive",
             "TestSupplyChainImpactReadinessSelectorAndPendingScopeLive",
             "TestSupplyChainImpactReadinessScopeOverflowLive",
-            "TestSupplyChainImpactReadinessGLADSnapshotKeepsEcosystemBoundaryLive",
+            "TestSupplyChainImpactReadinessOSVSnapshotKeepsTargetBoundaryLive",
             "TestSupplyChainImpactReadinessOSVEcosystemBoundaryLive",
             "TestSupplyChainImpactReadinessSnapshotRequiresSourceMatchLive",
             "TestSupplyChainImpactReadinessCoverageEligibilityLive",

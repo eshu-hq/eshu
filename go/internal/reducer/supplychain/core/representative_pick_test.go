@@ -261,7 +261,7 @@ func TestRepresentativePickIgnoresFactOrderAcrossTheGridAxes(t *testing.T) {
 		{"rocky", "pkg:rpm/rocky/curl", ""},
 	}
 	ecos := []string{"deb", "dpkg", "", "os", "ubuntu", "debian", "apk", "alpine", "rpm", "alma", "rocky"}
-	sources := []string{"nvd", "debian", "ubuntu", "alpine", "glad", "ghsa", "", "osv", "redhat", "alma"}
+	sources := []string{"nvd", "debian", "ubuntu", "alpine", "ghsa", "", "osv", "redhat", "alma"}
 	for _, h := range hosts {
 		for _, ownEco := range ecos {
 			for _, otherEco := range ecos {
@@ -290,7 +290,7 @@ func TestRepresentativePickIgnoresFactOrderAcrossTheGridAxes(t *testing.T) {
 func TestRepresentativePickIgnoresFactOrderWithoutIdentities(t *testing.T) {
 	t.Parallel()
 	ecos := []string{"", "apk", "deb", "debian", "dpkg", "npm", "os", "rpm", "ubuntu"}
-	sources := []string{"", "alpine", "debian", "ghsa", "glad", "nvd", "osv", "ubuntu"}
+	sources := []string{"", "alpine", "debian", "ghsa", "nvd", "osv", "ubuntu"}
 	for _, ecoA := range ecos {
 		for _, ecoB := range ecos {
 			for _, srcA := range sources {

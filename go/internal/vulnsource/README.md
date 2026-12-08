@@ -23,7 +23,7 @@ core-owned: the workflow coordinator mints `vuln-intel://osv/<ecosystem>/...`,
 `vuln-intel://nvd/_window/<start>-<end>`, and
 `vuln-intel://first_epss/_findings/<chunk>`, and configured targets use
 `vuln-intel://nvd/...`, `vuln-intel://cisa/kev`, `vuln-intel://first/epss`,
-`vuln-intel://glad/<ecosystem>`, `vuln-intel://ghsa/<reviewed|malware>`
+`vuln-intel://ghsa/<reviewed|malware>`
 (GHSA admits reviewed and malware advisories only; `unreviewed` returns
 `ok=false`), the coordinator-minted per-window form
 `vuln-intel://ghsa/<reviewed|malware>/_window/<start_unix_us>-<end_unix_us>`

@@ -24,7 +24,7 @@ var licenseIdentifier = regexp.MustCompile(`^[A-Za-z0-9.+-]+$`)
 const maxAttributionLen = 300
 
 func TestSourceTermsGoldenFullContentDigest(t *testing.T) {
-	const expected = "85b285fe3611896ce624b58e3198ff8635c51ff532975a3bef131314f6c23186"
+	const expected = "73255c089e202d846c5acf81256197054f8bbbf03a1829f1701033a24e0e0060"
 	got := fmt.Sprintf("%x", sha256.Sum256(SourceTermsGolden()))
 	if got != expected {
 		t.Fatalf("source terms golden digest = %s, want %s; review every source before updating the pin", got, expected)

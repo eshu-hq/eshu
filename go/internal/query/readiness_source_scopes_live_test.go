@@ -267,21 +267,24 @@ func seedReadinessSourceSnapshotFact(t *testing.T, ctx context.Context, db *sql.
 	}
 }
 
-func TestSupplyChainImpactReadinessGLADSnapshotKeepsEcosystemBoundaryLive(t *testing.T) {
+func TestSupplyChainImpactReadinessOSVSnapshotKeepsTargetBoundaryLive(t *testing.T) {
 	ctx, db, now := readinessScopeLiveDatabase(t)
-	seedReadinessSourceSnapshotFact(t, ctx, db, now, "glad-npm", "glad", "npm", "", true)
-	seedReadinessSourceSnapshotFact(t, ctx, db, now, "glad-pypi", "glad", "pypi", "", true)
+	seedReadinessScopeInstance(t, ctx, db, now, "osv-snapshot-instance", []map[string]any{
+		{"source": "osv", "scope_id": "osv-snap-npm", "ecosystem": "npm", "queries": []map[string]any{{"package": map[string]any{"name": "example", "ecosystem": "npm"}, "version": "1.0.0"}}},
+	})
+	seedReadinessSourceSnapshotFact(t, ctx, db, now, "osv-snap-npm", "osv", "npm", "osv-snapshot-instance", true)
+	seedReadinessSourceSnapshotFact(t, ctx, db, now, "osv-snap-other", "osv", "pypi", "osv-snapshot-instance", true)
 	store := impact.NewPostgresReadinessStore(db)
 	snapshot, err := store.ReadSupplyChainImpactReadiness(ctx, impact.ReadinessQuery{PackageID: "npm://registry.npmjs.org/example"})
 	if err != nil {
 		t.Fatalf("ReadSupplyChainImpactReadiness(): %v", err)
 	}
-	if len(snapshot.SourceSnapshots) != 1 || snapshot.SourceSnapshots[0].Source != "glad" || snapshot.SourceSnapshots[0].Ecosystem != "npm" {
-		t.Fatalf("GLAD source snapshots = %+v, want only npm", snapshot.SourceSnapshots)
+	if len(snapshot.SourceSnapshots) != 1 || snapshot.SourceSnapshots[0].Source != "osv" || snapshot.SourceSnapshots[0].Ecosystem != "npm" {
+		t.Fatalf("OSV source snapshots = %+v, want only the configured npm target", snapshot.SourceSnapshots)
 	}
 	readiness := packet.BuildReadiness(packet.TargetScope{PackageID: "npm://registry.npmjs.org/example"}, nil, false, snapshot)
 	if readiness.State == packet.ReadinessStateReadyZeroFindings {
-		t.Fatalf("GLAD source snapshot certified clean zero without advisory coverage: %+v", readiness)
+		t.Fatalf("OSV source snapshot certified clean zero without advisory coverage: %+v", readiness)
 	}
 }
 

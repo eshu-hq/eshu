@@ -374,6 +374,36 @@ func accRequireKeys(t *testing.T, node map[string]any, where string, keys ...str
 	}
 }
 
+// TestInvestigationsAdvisoryIDOmitsGLADSource pins the #10737 GLAD source
+// removal on the investigations fragment: the advisory_id parameter must no
+// longer name the removed GLAD source, while the remaining advisory sources
+// stay advertised so callers can still filter by them.
+func TestInvestigationsAdvisoryIDOmitsGLADSource(t *testing.T) {
+	t.Parallel()
+
+	doc := accParseFragment(t, Investigations, "Investigations")
+	const path = "/api/v0/investigations/supply-chain/impact/packet"
+	var desc string
+	for _, param := range accParams(t, doc, path, "get") {
+		name, _ := param["name"].(string)
+		if name != "advisory_id" {
+			continue
+		}
+		desc, _ = param["description"].(string)
+	}
+	if desc == "" {
+		t.Fatalf("%s: advisory_id parameter missing or undescribed", path)
+	}
+	if strings.Contains(strings.ToLower(desc), "glad") {
+		t.Errorf("Investigations advisory_id still names the removed GLAD source: %q", desc)
+	}
+	for _, want := range []string{"GHSA", "OSV", "CVE"} {
+		if !strings.Contains(desc, want) {
+			t.Errorf("Investigations advisory_id lost remaining advisory source %q: %q", want, desc)
+		}
+	}
+}
+
 func accRequireEnum(t *testing.T, node map[string]any, where string, values ...string) {
 	t.Helper()
 	schema, ok := node["schema"].(map[string]any)

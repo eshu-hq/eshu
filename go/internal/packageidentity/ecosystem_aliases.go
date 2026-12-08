@@ -53,7 +53,7 @@ func NormalizeEcosystem(value Ecosystem) Ecosystem {
 // the same canonical ecosystem as value, canonical name included, or nil for
 // an unknown ecosystem. SQL that prefilters a stored ecosystem by a canonical
 // name binds this list against the folded column, because sources store raw
-// spellings (a GitLab Gemnasium slug stores go, packagist, gem).
+// spellings (go, packagist, gem).
 func EcosystemAliases(value Ecosystem) []string {
 	canonical := NormalizeEcosystem(value)
 	if canonical == "" {

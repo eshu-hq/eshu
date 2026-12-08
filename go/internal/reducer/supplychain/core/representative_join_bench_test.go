@@ -39,7 +39,7 @@ func repJoinBenchEnvelopes(shape string, groups int) []facts.Envelope {
 				"purl": packageID + "?distro=ubuntu-22.04", "affected_versions": []any{"1.0-3"},
 			}}
 		}
-		envelopes = append(envelopes, vulnerabilityCVEFact(fmt.Sprintf("cve-%d", i), cveID, 7.5), fact("nvd", "nvd"), fact("glad", "glad"))
+		envelopes = append(envelopes, vulnerabilityCVEFact(fmt.Sprintf("cve-%d", i), cveID, 7.5), fact("nvd", "nvd"), fact("osv", "osv"))
 		if shape != "no-joinable" {
 			envelopes = append(envelopes, fact("own", "ubuntu"))
 		}

@@ -14,8 +14,8 @@ import (
 // An open Go []any reflects to "items": true, which the collector conformance
 // validator's schema subset refuses to compile (sdk/go/collector/conformance
 // compiles items as a property schema). A field whose collectors disagree on
-// the element shape, such as vulnerability.cve cwes (id strings from NVD and
-// GitLab Gemnasium, {"cwe_id": ...} objects from the CVE List), needs a union
+// the element shape, such as vulnerability.cve cwes (id strings from NVD,
+// {"cwe_id": ...} objects from the CVE List), needs a union
 // instead. The output keeps reflectSchema's deterministic indentation and
 // trailing newline so the checked-in artifact stays byte-stable.
 func withItemTypes(schema []byte, property string, types ...string) ([]byte, error) {

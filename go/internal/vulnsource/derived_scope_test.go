@@ -252,7 +252,7 @@ func TestDerivedScopePackageKeysCoverBatchAndVersions(t *testing.T) {
 func TestDerivedScopePackageKeysRejectForeignScopes(t *testing.T) {
 	t.Parallel()
 	for _, scopeID := range []string{
-		"vuln-intel://osv/npm", "vuln-intel://glad/npm/lodash?version=1", "vuln-intel://cisa/kev",
+		"vuln-intel://osv/npm", "vuln-intel://cisa/kev",
 		"vuln-intel://osv/npm/_batch?query=", "vuln-intel://osv/%zz/lodash?version=1", "not a url",
 	} {
 		if keys, ok := DerivedScopePackageKeys(scopeID); ok || len(keys) != 0 {
