@@ -284,7 +284,7 @@ func downloadInstallSource(ctx context.Context, sourceURL string) (string, error
 	}
 	name := downloadTargetName(request.URL.Path)
 	targetPath := filepath.Join(tempDir, name)
-	file, err := os.OpenFile(targetPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) // #nosec G304 -- targetPath is filepath.Join of an os.MkdirTemp dir and a filepath.Base-cleaned URL filename; contained within the temp dir
+	file, err := os.OpenFile(targetPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) // #nosec G304 -- targetPath is filepath.Join of an os.MkdirTemp dir and a filepath.Localize-cleaned URL filename with a fixed-name fallback (downloadTargetName); contained within the temp dir
 	if err != nil {
 		_ = os.RemoveAll(tempDir)
 		return "", fmt.Errorf("create downloaded nornicdb source file: %w", err)
