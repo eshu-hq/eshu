@@ -150,18 +150,26 @@ LEFT JOIN LATERAL (
         COALESCE(
             json_agg(
                 json_build_object(
-                    'warning_kind', COALESCE(fr.payload->>'warning_kind', ''),
-                    'error_class', COALESCE(fr.payload->>'error_class', ''),
-                    'service_kind', COALESCE(fr.payload->>'service_kind', '')
+                    'warning_kind', w.warning_kind,
+                    'error_class', w.error_class,
+                    'service_kind', w.service_kind
                 )
             ),
             '[]'::json
         )::text AS aws_warnings_json
-    FROM fact_records AS fr
-    WHERE fr.scope_id = generation.scope_id
-      AND fr.generation_id = generation.generation_id
-      AND fr.fact_kind = 'aws_warning'
-      AND fr.is_tombstone = FALSE
+    FROM (
+        SELECT
+            COALESCE(fr.payload->>'warning_kind', '') AS warning_kind,
+            COALESCE(fr.payload->>'error_class', '') AS error_class,
+            COALESCE(fr.payload->>'service_kind', '') AS service_kind
+        FROM fact_records AS fr
+        WHERE fr.scope_id = generation.scope_id
+          AND fr.generation_id = generation.generation_id
+          AND fr.fact_kind = 'aws_warning'
+          AND fr.is_tombstone = FALSE
+        ORDER BY fr.observed_at DESC, fr.fact_id ASC
+        LIMIT 257
+    ) AS w
 ) AS warnings ON TRUE
 ORDER BY generation.observed_at DESC, generation.generation_id ASC
 `

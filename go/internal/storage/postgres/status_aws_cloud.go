@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sort"
 	"strings"
@@ -20,6 +21,12 @@ import (
 // AWSWarningFactKind names the raw cloud warning fact_kind stored in fact_records
 // and aggregated by readAWSCloudScanStatuses and listGenerationLifecycleQuery.
 const AWSWarningFactKind = "aws_warning"
+
+// awsWarningPerRowLimit bounds per-row aws_warning LATERAL json_agg payload size
+// across listGenerationLifecycleQuery and awsCloudScanStatusQuery. SQL fetches
+// awsWarningPerRowLimit+1 (257) newest rows so parseAWSWarningsJSON detects
+// truncation accurately without reading unbounded warning histories.
+const awsWarningPerRowLimit = 256
 
 const awsCloudScanStatusQuery = `
 WITH paged_statuses AS (
@@ -82,25 +89,33 @@ LEFT JOIN LATERAL (
         COALESCE(
             json_agg(
                 json_build_object(
-                    'warning_kind', COALESCE(fr.payload->>'warning_kind', ''),
-                    'error_class', COALESCE(fr.payload->>'error_class', ''),
-                    'service_kind', COALESCE(fr.payload->>'service_kind', '')
+                    'warning_kind', w.warning_kind,
+                    'error_class', w.error_class,
+                    'service_kind', w.service_kind
                 )
             ),
             '[]'::json
         )::text AS aws_warnings_json
-    FROM fact_records AS fr
-    WHERE aws_scan_status.scope_id <> ''
-      AND aws_scan_status.generation_id <> ''
-      AND fr.scope_id = aws_scan_status.scope_id
-      AND fr.generation_id = aws_scan_status.generation_id
-      AND fr.fact_kind = 'aws_warning'
-      AND fr.is_tombstone = FALSE
-      AND (
-          NULLIF(BTRIM(aws_scan_status.service_kind), '') IS NULL
-          OR LOWER(BTRIM(aws_scan_status.service_kind)) IN ('all', 'aws')
-          OR fr.payload->>'service_kind' = aws_scan_status.service_kind
-      )
+    FROM (
+        SELECT
+            COALESCE(fr.payload->>'warning_kind', '') AS warning_kind,
+            COALESCE(fr.payload->>'error_class', '') AS error_class,
+            COALESCE(fr.payload->>'service_kind', '') AS service_kind
+        FROM fact_records AS fr
+        WHERE aws_scan_status.scope_id <> ''
+          AND aws_scan_status.generation_id <> ''
+          AND fr.scope_id = aws_scan_status.scope_id
+          AND fr.generation_id = aws_scan_status.generation_id
+          AND fr.fact_kind = 'aws_warning'
+          AND fr.is_tombstone = FALSE
+          AND (
+              NULLIF(BTRIM(aws_scan_status.service_kind), '') IS NULL
+              OR LOWER(BTRIM(aws_scan_status.service_kind)) IN ('all', 'aws')
+              OR fr.payload->>'service_kind' = aws_scan_status.service_kind
+          )
+        ORDER BY fr.observed_at DESC, fr.fact_id ASC
+        LIMIT 257
+    ) AS w
 ) AS warnings ON TRUE
 ORDER BY aws_scan_status.collector_instance_id ASC, aws_scan_status.account_id ASC, aws_scan_status.region ASC, aws_scan_status.service_kind ASC
 `
@@ -197,9 +212,20 @@ func readAWSCloudScanStatusesWithWarnings(ctx context.Context, queryer db.Querye
 			row.FactWarningCount = warnings.warningCount
 			row.DeniedServices = warnings.deniedServices
 			row.SkippedServices = warnings.skippedServices
+			row.WarningsTruncated = warnings.truncated
 			if warnings.warningCount > row.WarningCount {
 				row.WarningCount = warnings.warningCount
 			}
+		}
+		if warnings.truncated {
+			slog.WarnContext(
+				ctx,
+				"aws scan status aws_warning rollup truncated at per-row limit",
+				slog.String("scope_id", row.ScopeID),
+				slog.String("generation_id", row.GenerationID),
+				slog.String("service_kind", row.ServiceKind),
+				slog.Int("warning_limit", awsWarningPerRowLimit),
+			)
 		}
 		row.LastStartedAt = scalars.NullableTimeUTC(lastStartedAt)
 		row.LastObservedAt = scalars.NullableTimeUTC(lastObservedAt)
@@ -227,6 +253,7 @@ type awsWarningRollup struct {
 	warningCount    int
 	deniedServices  []string
 	skippedServices []string
+	truncated       bool
 }
 
 func parseAWSWarningsJSON(raw string) (awsWarningRollup, error) {
@@ -237,6 +264,10 @@ func parseAWSWarningsJSON(raw string) (awsWarningRollup, error) {
 	var items []awsWarningSummaryItem
 	if err := json.Unmarshal([]byte(trimmed), &items); err != nil {
 		return awsWarningRollup{}, fmt.Errorf("decode aws warnings JSON: %w", err)
+	}
+	truncated := len(items) > awsWarningPerRowLimit
+	if truncated {
+		items = items[:awsWarningPerRowLimit]
 	}
 	deniedSet := make(map[string]struct{}, len(items))
 	skippedSet := make(map[string]struct{}, len(items))
@@ -265,6 +296,7 @@ func parseAWSWarningsJSON(raw string) (awsWarningRollup, error) {
 		warningCount:    count,
 		deniedServices:  sortedAWSWarningServices(deniedSet),
 		skippedServices: sortedAWSWarningServices(skippedSet),
+		truncated:       truncated,
 	}, nil
 }
 

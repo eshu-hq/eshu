@@ -100,10 +100,11 @@ type LifecycleRecord struct {
 	// LatestFailure carries the most recent fact_work_items failure for this
 	// generation. It is nil when no work item for the generation recorded a
 	// failure class.
-	LatestFailure   *LatestFailure `json:"latest_failure,omitempty"`
-	DeniedServices  []string       `json:"denied_services,omitempty"`
-	SkippedServices []string       `json:"skipped_services,omitempty"`
-	WarningCount    int            `json:"warning_count,omitempty"`
+	LatestFailure     *LatestFailure `json:"latest_failure,omitempty"`
+	DeniedServices    []string       `json:"denied_services,omitempty"`
+	SkippedServices   []string       `json:"skipped_services,omitempty"`
+	WarningCount      int            `json:"warning_count,omitempty"`
+	WarningsTruncated bool           `json:"warnings_truncated,omitempty"`
 }
 
 // QueueStatus summarizes the fact_work_items queue rows that belong to

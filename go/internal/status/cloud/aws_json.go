@@ -19,6 +19,7 @@ type AWSScanJSON struct {
 	APICallCount        int      `json:"api_call_count"`
 	ThrottleCount       int      `json:"throttle_count"`
 	WarningCount        int      `json:"warning_count"`
+	WarningsTruncated   bool     `json:"warnings_truncated,omitempty"`
 	DeniedServices      []string `json:"denied_services,omitempty"`
 	SkippedServices     []string `json:"skipped_services,omitempty"`
 	ResourceCount       int      `json:"resource_count"`
@@ -50,6 +51,7 @@ func AWSScansJSON(rows []AWSScanStatus) []AWSScanJSON {
 			APICallCount:        row.APICallCount,
 			ThrottleCount:       row.ThrottleCount,
 			WarningCount:        row.WarningCount,
+			WarningsTruncated:   row.WarningsTruncated,
 			DeniedServices:      row.DeniedServices,
 			SkippedServices:     row.SkippedServices,
 			ResourceCount:       row.ResourceCount,

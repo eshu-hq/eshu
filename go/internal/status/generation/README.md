@@ -32,7 +32,8 @@ nor a sibling leaf.
   source-system/generation/status, with `Normalize` and `HasScopeSelector`
 - `LifecycleRecord`, `QueueStatus`, `LatestFailure` — one drilldown row, its
   per-generation queue rollup, its most recent failure, and any active
-  `aws_warning` summary (`DeniedServices`, `SkippedServices`, `WarningCount`)
+  `aws_warning` summary (`DeniedServices`, `SkippedServices`, `WarningCount`,
+  `WarningsTruncated`)
 - `LifecyclePage` — one bounded, ordered drilldown page
 - `LifecycleTimestamp` — RFC3339 UTC formatting shared with the drilldown
   contract

@@ -26,6 +26,7 @@ type AWSScanStatus struct {
 	ThrottleCount       int
 	WarningCount        int
 	FactWarningCount    int
+	WarningsTruncated   bool
 	DeniedServices      []string
 	SkippedServices     []string
 	ResourceCount       int

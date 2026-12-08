@@ -415,4 +415,74 @@ func TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive(t *testing.T) {
 		)
 		assertFactRecordsWarningPlan(t, scanRes, "awsCloudScanStatusQuery ["+mode+"]", 50, 4)
 	}
+
+	// Prove per-row aws_warning LATERAL truncation on a warning-heavy generation
+	// (300 active aws_warning facts > awsWarningPerRowLimit=256) across both
+	// ListGenerationLifecycle and readAWSCloudScanStatuses on live PG18.
+	const heavyScope = "aws:123456789012:us-west-2:aws"
+	const heavyGen = "gen-live-warn-heavy-1"
+	exec("heavy warning scope", fmt.Sprintf(`
+		INSERT INTO ingestion_scopes (
+			scope_id, scope_kind, source_system, source_key, collector_kind,
+			partition_key, observed_at, ingested_at, status, active_generation_id, payload
+		) VALUES (
+			'%s', 'account', 'aws', '123456789012', 'aws',
+			'p1', now() - interval '30 seconds', now() - interval '30 seconds', 'active', '%s', '{}'::jsonb
+		)
+	`, heavyScope, heavyGen))
+	exec("heavy warning generation", fmt.Sprintf(`
+		INSERT INTO scope_generations (
+			generation_id, scope_id, trigger_kind, freshness_hint, observed_at, ingested_at, status, payload
+		) VALUES (
+			'%s', '%s', 'scheduled', 'fresh', now() - interval '30 seconds', now() - interval '30 seconds', 'completed', '{}'::jsonb
+		)
+	`, heavyGen, heavyScope))
+	exec("heavy warning aws_scan_status", fmt.Sprintf(`
+		INSERT INTO aws_scan_status (
+			collector_instance_id, account_id, region, service_kind,
+			scope_id, generation_id, status, commit_status, updated_at
+		) VALUES (
+			'collector-aws-heavy', '123456789012', 'us-west-2', 'iam', '%s', '%s', 'succeeded', 'committed', now()
+		)
+	`, heavyScope, heavyGen))
+	exec("300 active aws_warning facts (> 256 cap)", fmt.Sprintf(`
+		INSERT INTO fact_records (
+			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+		)
+		SELECT
+			'warn-heavy-' || lpad(w::text, 4, '0'),
+			'%s', '%s', 'aws_warning', 'w-heavy-' || w,
+			'aws', 'w-heavy-' || w,
+			now() - (w || ' milliseconds')::interval, now(), FALSE,
+			'{"warning_kind":"permission_denied","error_class":"access_denied","service_kind":"iam"}'::jsonb
+		FROM generate_series(1, 300) AS w
+	`, heavyScope, heavyGen))
+
+	heavyPage, err := NewStatusStore(SQLDB{DB: database}).ListGenerationLifecycle(ctx, generation.LifecycleFilter{
+		ScopeID: heavyScope,
+		Limit:   10,
+	})
+	if err != nil {
+		t.Fatalf("ListGenerationLifecycle(heavy) error = %v", err)
+	}
+	if len(heavyPage.Records) != 1 || heavyPage.Records[0].WarningCount != awsWarningPerRowLimit || !heavyPage.Records[0].WarningsTruncated {
+		t.Fatalf("heavy lifecycle record = %+v, want WarningCount=%d WarningsTruncated=true", heavyPage.Records, awsWarningPerRowLimit)
+	}
+	heavyStatuses, _, err := readAWSCloudScanStatuses(ctx, SQLDB{DB: database})
+	if err != nil {
+		t.Fatalf("readAWSCloudScanStatuses(heavy) error = %v", err)
+	}
+	foundHeavy := false
+	for _, row := range heavyStatuses {
+		if row.CollectorInstanceID == "collector-aws-heavy" {
+			foundHeavy = true
+			if row.FactWarningCount != awsWarningPerRowLimit || row.WarningCount != awsWarningPerRowLimit || !row.WarningsTruncated {
+				t.Fatalf("heavy scan status = %+v, want count=%d WarningsTruncated=true", row, awsWarningPerRowLimit)
+			}
+		}
+	}
+	if !foundHeavy {
+		t.Fatal("missing collector-aws-heavy row from readAWSCloudScanStatuses")
+	}
 }

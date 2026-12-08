@@ -6,9 +6,14 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
+
+	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func TestReadAWSCloudScanStatusesMapsNullTimesUTCAndTruncation(t *testing.T) {
@@ -213,5 +218,41 @@ func TestAWSCloudScanStatusQueryPagesBeforeLateralWarningProbe(t *testing.T) {
 	if cteIdx >= limitIdx || limitIdx >= fromPagedIdx || fromPagedIdx >= lateralIdx {
 		t.Fatalf("awsCloudScanStatusQuery must bound paged_statuses with LIMIT $1 before LATERAL join (cte=%d limit=%d fromPaged=%d lateral=%d)",
 			cteIdx, limitIdx, fromPagedIdx, lateralIdx)
+	}
+	wantWarnLimit := fmt.Sprintf("LIMIT %d", awsWarningPerRowLimit+1)
+	if !strings.Contains(awsCloudScanStatusQuery, "ORDER BY fr.observed_at DESC, fr.fact_id ASC") || !strings.Contains(awsCloudScanStatusQuery, wantWarnLimit) {
+		t.Fatalf("awsCloudScanStatusQuery must cap per-row aws_warning LATERAL with ORDER BY fr.observed_at DESC, fr.fact_id ASC and %s:\n%s", wantWarnLimit, awsCloudScanStatusQuery)
+	}
+}
+
+func TestReadAWSCloudScanStatusesTruncatesOverLimitAWSWarnings(t *testing.T) {
+	observedAt := time.Date(2026, 4, 15, 22, 15, 0, 0, time.UTC)
+	items := make([]string, 0, awsWarningPerRowLimit+1)
+	for i := 0; i < awsWarningPerRowLimit+1; i++ {
+		items = append(items, `{"warning_kind":"loader_failed","error_class":"throttled","service_kind":"ec2"}`)
+	}
+	overJSON := "[" + strings.Join(items, ",") + "]"
+	overRow := []any{
+		"aws-prod", "123456789012", "us-east-1", "ec2",
+		"aws:123456789012:us-east-1:aws", "gen-1",
+		"succeeded", "committed", "", "",
+		int64(51), int64(0), int64(0), int64(10), int64(4), int64(2),
+		false, false, nil, observedAt, observedAt, observedAt, observedAt,
+		overJSON,
+	}
+
+	logBuf := testlogging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelWarn})
+	})
+
+	rows, _, err := readAWSCloudScanStatuses(context.Background(), &fakeQueryer{responses: []fakeRows{{rows: [][]any{overRow}}}})
+	if err != nil {
+		t.Fatalf("readAWSCloudScanStatuses(over) error = %v", err)
+	}
+	if len(rows) != 1 || rows[0].FactWarningCount != awsWarningPerRowLimit || rows[0].WarningCount != awsWarningPerRowLimit || !rows[0].WarningsTruncated {
+		t.Fatalf("over-limit scan status = %+v, want count=%d WarningsTruncated=true", rows, awsWarningPerRowLimit)
+	}
+	if !strings.Contains(logBuf.String(), "aws scan status aws_warning rollup truncated at per-row limit") {
+		t.Fatalf("expected truncation WARN log, got %q", logBuf.String())
 	}
 }
