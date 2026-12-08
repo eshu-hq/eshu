@@ -1,0 +1,33 @@
+{
+  "object_id": "kube-obj:demo-cluster:networking-v1-ingresses:payments:checkout:aa02",
+  "cluster_id": "demo-cluster",
+  "namespace": "payments",
+  "name": "checkout",
+  "uid": "ing-uid-1",
+  "group_version_resource": "networking.k8s.io/v1/ingresses",
+  "ingress_class": "alb",
+  "hostnames": [
+    "checkout.example.com"
+  ],
+  "paths": [
+    {
+      "host": "checkout.example.com",
+      "path": "/",
+      "path_type": "Prefix",
+      "backend_service": "checkout",
+      "backend_port": "http"
+    }
+  ],
+  "load_balancer_ingresses": [
+    "abc.elb.amazonaws.com"
+  ],
+  "labels": {
+    "app": "checkout"
+  },
+  "annotations": {
+    "alb.ingress.kubernetes.io/scheme": "internet-facing"
+  },
+  "correlation_anchors": [
+    "checkout.example.com"
+  ]
+}

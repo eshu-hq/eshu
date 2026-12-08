@@ -1,0 +1,108 @@
+{
+  "$id": "https://eshu.dev/schemas/factschema/kuberneteslive/v1/pdb.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "cluster_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "correlation_anchors": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "current_healthy": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "desired_healthy": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "disruptions_allowed": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "expected_pods": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "group_version_resource": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "labels": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "max_unavailable": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "min_available": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "namespace": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "object_id": {
+      "type": "string"
+    },
+    "selector": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "uid": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "object_id"
+  ],
+  "title": "Eshu kubernetes_live.pdb Payload (schema version 1)",
+  "type": "object"
+}

@@ -305,6 +305,45 @@ func decodeEnvelopeByKind(t *testing.T, env Envelope) error {
 	case FactKindKubernetesLiveNamespace:
 		_, err := DecodeKubernetesLiveNamespace(env)
 		return err
+	case FactKindKubernetesLiveService:
+		_, err := DecodeKubernetesLiveService(env)
+		return err
+	case FactKindKubernetesLiveIngress:
+		_, err := DecodeKubernetesLiveIngress(env)
+		return err
+	case FactKindKubernetesLiveNode:
+		_, err := DecodeKubernetesLiveNode(env)
+		return err
+	case FactKindKubernetesLivePersistentVolumeClaim:
+		_, err := DecodeKubernetesLivePersistentVolumeClaim(env)
+		return err
+	case FactKindKubernetesLivePersistentVolume:
+		_, err := DecodeKubernetesLivePersistentVolume(env)
+		return err
+	case FactKindKubernetesLiveConfigMapMetadata:
+		_, err := DecodeKubernetesLiveConfigMapMetadata(env)
+		return err
+	case FactKindKubernetesLiveSecretMetadata:
+		_, err := DecodeKubernetesLiveSecretMetadata(env)
+		return err
+	case FactKindKubernetesLiveNetworkPolicy:
+		_, err := DecodeKubernetesLiveNetworkPolicy(env)
+		return err
+	case FactKindKubernetesLiveHPA:
+		_, err := DecodeKubernetesLiveHPA(env)
+		return err
+	case FactKindKubernetesLivePDB:
+		_, err := DecodeKubernetesLivePDB(env)
+		return err
+	case FactKindKubernetesLiveExternalSecret:
+		_, err := DecodeKubernetesLiveExternalSecret(env)
+		return err
+	case FactKindKubernetesLiveGatewayRoute:
+		_, err := DecodeKubernetesLiveGatewayRoute(env)
+		return err
+	case FactKindKubernetesLiveGitOpsApplication:
+		_, err := DecodeKubernetesLiveGitOpsApplication(env)
+		return err
 	case FactKindOCIRegistryRepository:
 		_, err := DecodeOCIRegistryRepository(env)
 		return err
@@ -789,6 +828,19 @@ var allDecodedKinds = []string{
 	FactKindKubernetesLiveRelationship,
 	FactKindKubernetesLiveWarning,
 	FactKindKubernetesLiveNamespace,
+	FactKindKubernetesLiveService,
+	FactKindKubernetesLiveIngress,
+	FactKindKubernetesLiveNode,
+	FactKindKubernetesLivePersistentVolumeClaim,
+	FactKindKubernetesLivePersistentVolume,
+	FactKindKubernetesLiveConfigMapMetadata,
+	FactKindKubernetesLiveSecretMetadata,
+	FactKindKubernetesLiveNetworkPolicy,
+	FactKindKubernetesLiveHPA,
+	FactKindKubernetesLivePDB,
+	FactKindKubernetesLiveExternalSecret,
+	FactKindKubernetesLiveGatewayRoute,
+	FactKindKubernetesLiveGitOpsApplication,
 	FactKindOCIRegistryRepository,
 	FactKindOCIImageManifest,
 	FactKindOCIImageIndex,
@@ -1140,6 +1192,32 @@ func TestDecodeEachKind_UnsupportedMajorDeadLetters(t *testing.T) {
 				_, err = DecodeKubernetesLiveWarning(env)
 			case FactKindKubernetesLiveNamespace:
 				_, err = DecodeKubernetesLiveNamespace(env)
+			case FactKindKubernetesLiveService:
+				_, err = DecodeKubernetesLiveService(env)
+			case FactKindKubernetesLiveIngress:
+				_, err = DecodeKubernetesLiveIngress(env)
+			case FactKindKubernetesLiveNode:
+				_, err = DecodeKubernetesLiveNode(env)
+			case FactKindKubernetesLivePersistentVolumeClaim:
+				_, err = DecodeKubernetesLivePersistentVolumeClaim(env)
+			case FactKindKubernetesLivePersistentVolume:
+				_, err = DecodeKubernetesLivePersistentVolume(env)
+			case FactKindKubernetesLiveConfigMapMetadata:
+				_, err = DecodeKubernetesLiveConfigMapMetadata(env)
+			case FactKindKubernetesLiveSecretMetadata:
+				_, err = DecodeKubernetesLiveSecretMetadata(env)
+			case FactKindKubernetesLiveNetworkPolicy:
+				_, err = DecodeKubernetesLiveNetworkPolicy(env)
+			case FactKindKubernetesLiveHPA:
+				_, err = DecodeKubernetesLiveHPA(env)
+			case FactKindKubernetesLivePDB:
+				_, err = DecodeKubernetesLivePDB(env)
+			case FactKindKubernetesLiveExternalSecret:
+				_, err = DecodeKubernetesLiveExternalSecret(env)
+			case FactKindKubernetesLiveGatewayRoute:
+				_, err = DecodeKubernetesLiveGatewayRoute(env)
+			case FactKindKubernetesLiveGitOpsApplication:
+				_, err = DecodeKubernetesLiveGitOpsApplication(env)
 			case FactKindOCIRegistryRepository:
 				_, err = DecodeOCIRegistryRepository(env)
 			case FactKindOCIImageManifest:

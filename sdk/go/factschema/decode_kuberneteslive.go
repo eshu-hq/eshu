@@ -45,6 +45,24 @@ func EncodeKubernetesLivePodTemplate(podTemplate kuberneteslivev1.PodTemplate) (
 	addInt32Ptr(payload, "ready_replicas", podTemplate.ReadyReplicas)
 	addInt32Ptr(payload, "available_replicas", podTemplate.AvailableReplicas)
 	addStringPtr(payload, "pod_phase", podTemplate.PodPhase)
+	addStringPtr(payload, "node_name", podTemplate.NodeName)
+	addStringSlice(payload, "secret_refs", podTemplate.SecretRefs)
+	addStringSlice(payload, "configmap_refs", podTemplate.ConfigMapRefs)
+	addStringSlice(payload, "pvc_refs", podTemplate.PVCRefs)
+	if sc := podTemplate.SecurityContext; sc != nil {
+		securityContext := make(map[string]any)
+		addBoolPtr(securityContext, "run_as_non_root", sc.RunAsNonRoot)
+		addInt64Ptr(securityContext, "run_as_user", sc.RunAsUser)
+		addInt64Ptr(securityContext, "fs_group", sc.FSGroup)
+		addBoolPtr(securityContext, "host_network", sc.HostNetwork)
+		addBoolPtr(securityContext, "host_pid", sc.HostPID)
+		addBoolPtr(securityContext, "host_ipc", sc.HostIPC)
+		payload["security_context"] = securityContext
+	}
+	addInt32Ptr(payload, "restart_count", podTemplate.RestartCount)
+	if podTemplate.Conditions != nil {
+		payload["conditions"] = encodeKubernetesLiveConditions(podTemplate.Conditions)
+	}
 	return payload, nil
 }
 
@@ -136,6 +154,34 @@ func encodeKubernetesLiveContainers(containers []kuberneteslivev1.PodTemplateCon
 		addStringSlice(payload, "env_keys", container.EnvKeys)
 		addBoolPtr(payload, "env_from_secret", container.EnvFromSecret)
 		addStringPtr(payload, "resolved_image_digest", container.ResolvedImageDigest)
+		addStringPtr(payload, "cpu_request", container.CPURequest)
+		addStringPtr(payload, "cpu_limit", container.CPULimit)
+		addStringPtr(payload, "memory_request", container.MemoryRequest)
+		addStringPtr(payload, "memory_limit", container.MemoryLimit)
+		if sc := container.SecurityContext; sc != nil {
+			securityContext := make(map[string]any)
+			addBoolPtr(securityContext, "privileged", sc.Privileged)
+			addBoolPtr(securityContext, "allow_privilege_escalation", sc.AllowPrivilegeEscalation)
+			addBoolPtr(securityContext, "read_only_root_filesystem", sc.ReadOnlyRootFilesystem)
+			addBoolPtr(securityContext, "run_as_non_root", sc.RunAsNonRoot)
+			addInt64Ptr(securityContext, "run_as_user", sc.RunAsUser)
+			addStringSlice(securityContext, "dropped_capabilities", sc.DroppedCapabilities)
+			addStringSlice(securityContext, "added_capabilities", sc.AddedCapabilities)
+			payload["security_context"] = securityContext
+		}
+		addInt32Ptr(payload, "restart_count", container.RestartCount)
+		out = append(out, payload)
+	}
+	return out
+}
+
+func encodeKubernetesLiveConditions(conditions []kuberneteslivev1.ObjectConditionSummary) []map[string]any {
+	out := make([]map[string]any, 0, len(conditions))
+	for _, condition := range conditions {
+		payload := make(map[string]any)
+		addStringPtr(payload, "type", condition.Type)
+		addStringPtr(payload, "status", condition.Status)
+		addStringPtr(payload, "reason", condition.Reason)
 		out = append(out, payload)
 	}
 	return out

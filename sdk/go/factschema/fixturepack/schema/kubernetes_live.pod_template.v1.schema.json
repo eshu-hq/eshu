@@ -24,10 +24,61 @@
         "null"
       ]
     },
+    "conditions": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "configmap_refs": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
     "containers": {
       "items": {
         "additionalProperties": true,
         "properties": {
+          "cpu_limit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cpu_request": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "env_from_secret": {
             "type": [
               "boolean",
@@ -55,6 +106,18 @@
               "null"
             ]
           },
+          "memory_limit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memory_request": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "type": [
               "string",
@@ -73,6 +136,69 @@
           "resolved_image_digest": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "restart_count": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "security_context": {
+            "additionalProperties": true,
+            "properties": {
+              "added_capabilities": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "allow_privilege_escalation": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "dropped_capabilities": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "privileged": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "read_only_root_filesystem": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "run_as_non_root": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "run_as_user": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
               "null"
             ]
           }
@@ -135,6 +261,12 @@
         "null"
       ]
     },
+    "node_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "object_id": {
       "type": "string"
     },
@@ -144,9 +276,78 @@
         "null"
       ]
     },
+    "pvc_refs": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
     "ready_replicas": {
       "type": [
         "integer",
+        "null"
+      ]
+    },
+    "restart_count": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "secret_refs": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "security_context": {
+      "additionalProperties": true,
+      "properties": {
+        "fs_group": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "host_ipc": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "host_network": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "host_pid": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "run_as_non_root": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "run_as_user": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
         "null"
       ]
     },

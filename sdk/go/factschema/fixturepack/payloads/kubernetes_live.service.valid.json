@@ -1,0 +1,34 @@
+{
+  "object_id": "kube-obj:demo-cluster:core-v1-services:payments:checkout:aa01",
+  "cluster_id": "demo-cluster",
+  "namespace": "payments",
+  "name": "checkout",
+  "uid": "svc-uid-1",
+  "group_version_resource": "core/v1/services",
+  "type": "LoadBalancer",
+  "cluster_ip": "10.100.0.10",
+  "ports": [
+    {
+      "name": "http",
+      "protocol": "TCP",
+      "port": 80,
+      "target_port": "8080",
+      "node_port": 30080
+    }
+  ],
+  "selector": {
+    "app": "checkout"
+  },
+  "load_balancer_ingresses": [
+    "abc.elb.amazonaws.com"
+  ],
+  "labels": {
+    "app": "checkout"
+  },
+  "annotations": {
+    "argocd.argoproj.io/tracking-id": "checkout:/Service:payments/checkout"
+  },
+  "correlation_anchors": [
+    "kube-obj:demo-cluster:core-v1-services:payments:checkout:aa01"
+  ]
+}

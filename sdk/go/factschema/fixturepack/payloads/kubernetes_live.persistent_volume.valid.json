@@ -1,0 +1,24 @@
+{
+  "object_id": "kube-obj:demo-cluster:core-v1-persistentvolumes::pvc-0a1b2c:aa05",
+  "cluster_id": "demo-cluster",
+  "name": "pvc-0a1b2c",
+  "uid": "pv-uid-1",
+  "group_version_resource": "core/v1/persistentvolumes",
+  "storage_class": "gp3",
+  "phase": "Bound",
+  "reclaim_policy": "Delete",
+  "capacity_storage": "10Gi",
+  "access_modes": [
+    "ReadWriteOnce"
+  ],
+  "claim_namespace": "payments",
+  "claim_name": "checkout-cache",
+  "csi_driver": "ebs.csi.aws.com",
+  "csi_volume_handle": "vol-0123456789abcdef0",
+  "labels": {
+    "topology.kubernetes.io/zone": "us-east-1a"
+  },
+  "correlation_anchors": [
+    "vol-0123456789abcdef0"
+  ]
+}
