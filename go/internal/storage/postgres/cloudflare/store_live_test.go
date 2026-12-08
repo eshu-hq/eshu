@@ -261,6 +261,76 @@ WHERE tgrelid = 'fact_work_items'::regclass
 			step1TruncRes.Truncated, step1TruncRes.CandidatesTruncated)
 	}
 
+	t.Run("watermark_invalidates_cross_scope_commit_rollover_retire_without_manual_invalidation", func(t *testing.T) {
+		wmStore := pgcloudflare.NewOriginCandidateStore(postgres.SQLDB{DB: db})
+
+		// 1. Prime cache while awsPendingScope is uncommitted (f-alb-pending absent).
+		r0, err := wmStore.LoadOriginCandidates(ctx)
+		if err != nil {
+			t.Fatalf("prime LoadOriginCandidates() error = %v", err)
+		}
+		hasFact := func(set pgcloudflare.OriginCandidateSet, factID string) bool {
+			for _, f := range set.Facts {
+				if f.FactID == factID {
+					return true
+				}
+			}
+			return false
+		}
+		if hasFact(r0, "f-alb-pending") {
+			t.Fatalf("uncommitted scope fact f-alb-pending must not appear before commit")
+		}
+
+		// 2. Commit canonical_nodes_committed for awsPendingScope WITHOUT calling InvalidateCache().
+		seedCFPhaseCommittedLive(ctx, t, db, awsPendingScope, "aws_resource_materialization:", "gen-alb-pending", now.Add(time.Second))
+		r1, err := wmStore.LoadOriginCandidates(ctx)
+		if err != nil {
+			t.Fatalf("post-commit LoadOriginCandidates() error = %v", err)
+		}
+		if !hasFact(r1, "f-alb-pending") {
+			t.Fatalf("cache returned stale snapshot after cross-scope commit without InvalidateCache")
+		}
+
+		// 3. Roll awsPendingScope to gen-alb-pending-v2 with f-alb-pending-v2 WITHOUT calling InvalidateCache().
+		seedCFScopeGenLive(ctx, t, db, awsPendingScope, "cloud_account", "aws", "123030002:us-east-1:elbv2", "gen-alb-pending", "superseded", "gen-alb-pending-v2", now.Add(2*time.Second))
+		seedCFScopeGenLive(ctx, t, db, awsPendingScope, "cloud_account", "aws", "123030002:us-east-1:elbv2", "gen-alb-pending-v2", "active", "gen-alb-pending-v2", now.Add(2*time.Second))
+		seedCFFactLive(ctx, t, db, "f-alb-pending-v2", awsPendingScope, "gen-alb-pending-v2", "aws_resource", "aws", "k-alb-pending-v2", false, map[string]any{
+			"resource_type": "aws_elbv2_load_balancer", "arn": "arn:aws:elasticloadbalancing:us-east-1:123030002:loadbalancer/app/pending/2",
+		}, now.Add(2*time.Second))
+		seedCFPhaseCommittedLive(ctx, t, db, awsPendingScope, "aws_resource_materialization:", "gen-alb-pending-v2", now.Add(2*time.Second))
+		r2, err := wmStore.LoadOriginCandidates(ctx)
+		if err != nil {
+			t.Fatalf("post-rollover LoadOriginCandidates() error = %v", err)
+		}
+		if hasFact(r2, "f-alb-pending") || !hasFact(r2, "f-alb-pending-v2") {
+			t.Fatalf("cache returned stale snapshot after generation rollover without InvalidateCache: v1=%v v2=%v",
+				hasFact(r2, "f-alb-pending"), hasFact(r2, "f-alb-pending-v2"))
+		}
+
+		// 4. Same-generation phase re-commit (updated_at advances) WITHOUT calling InvalidateCache().
+		seedCFFactLive(ctx, t, db, "f-alb-pending-v2b", awsPendingScope, "gen-alb-pending-v2", "aws_resource", "aws", "k-alb-pending-v2b", false, map[string]any{
+			"resource_type": "aws_cloudfront_distribution", "arn": "arn:aws:cloudfront::123030002:distribution/EV2B",
+		}, now.Add(3*time.Second))
+		seedCFPhaseCommittedLive(ctx, t, db, awsPendingScope, "aws_resource_materialization:", "gen-alb-pending-v2", now.Add(3*time.Second))
+		r3, err := wmStore.LoadOriginCandidates(ctx)
+		if err != nil {
+			t.Fatalf("post-recommit LoadOriginCandidates() error = %v", err)
+		}
+		if !hasFact(r3, "f-alb-pending-v2b") {
+			t.Fatalf("cache returned stale snapshot after same-generation phase updated_at advance without InvalidateCache")
+		}
+
+		// 5. Retire awsPendingScope WITHOUT calling InvalidateCache().
+		mustExecCFSQL(ctx, t, db, "retire awsPendingScope", `UPDATE ingestion_scopes SET status = 'retired', active_generation_id = NULL WHERE scope_id = $1`, awsPendingScope)
+		r4, err := wmStore.LoadOriginCandidates(ctx)
+		if err != nil {
+			t.Fatalf("post-retire LoadOriginCandidates() error = %v", err)
+		}
+		if hasFact(r4, "f-alb-pending-v2") || hasFact(r4, "f-alb-pending-v2b") {
+			t.Fatalf("cache returned retired scope facts after scope retirement without InvalidateCache")
+		}
+	})
+
 	t.Run("migration_461_populated_first_and_repeated_apply", func(t *testing.T) {
 		var mig461SQL string
 		for _, def := range migrations.BootstrapDefinitions() {
@@ -382,7 +452,13 @@ WHERE conrelid = 'dns_records_current'::regclass
 			scaledListenerIDs[i-1] = fmt.Sprintf("arn:aws:elasticloadbalancing:us-east-1:12303scaled:listener/app/scaled-alb-%d/443", i)
 		}
 
-		// Custom EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) across all three shipped queries.
+		// Custom EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) across watermark + all three shipped queries.
+		runCFExplainJSON(ctx, t, db,
+			"custom loadOriginCandidateWatermarkSQL (32 scopes metadata watermark)",
+			pgcloudflare.LoadOriginCandidateWatermarkSQL,
+			[]string{"fact_records"},
+			1000,
+		)
 		runCFExplainJSON(ctx, t, db,
 			"custom loadOriginEndpointCandidatesSQL (2,000 active endpoints / 7,700 total facts)",
 			pgcloudflare.LoadOriginEndpointCandidatesSQL,
@@ -414,6 +490,9 @@ WHERE conrelid = 'dns_records_current'::regclass
 		if _, err := conn.ExecContext(ctx, `SET plan_cache_mode = force_generic_plan`); err != nil {
 			t.Fatalf("SET plan_cache_mode: %v", err)
 		}
+		if _, err := conn.ExecContext(ctx, `PREPARE cf_watermark_gen AS `+pgcloudflare.LoadOriginCandidateWatermarkSQL); err != nil {
+			t.Fatalf("PREPARE cf_watermark_gen: %v", err)
+		}
 		if _, err := conn.ExecContext(ctx, `PREPARE cf_step1_gen (text[], text[], integer) AS `+pgcloudflare.LoadOriginEndpointCandidatesSQL); err != nil {
 			t.Fatalf("PREPARE cf_step1_gen: %v", err)
 		}
@@ -430,6 +509,12 @@ WHERE conrelid = 'dns_records_current'::regclass
 		sgLiteral := "ARRAY['" + strings.Join(scaledSGIDs, "','") + "']::text[]"
 		listenerLiteral := "ARRAY['" + strings.Join(scaledListenerIDs, "','") + "']::text[]"
 
+		runCFExplainJSON(ctx, t, conn,
+			"generic loadOriginCandidateWatermarkSQL (32 scopes metadata watermark)",
+			"EXECUTE cf_watermark_gen",
+			[]string{"fact_records"},
+			1000,
+		)
 		runCFExplainJSON(ctx, t, conn,
 			"generic loadOriginEndpointCandidatesSQL (2,000 rows)",
 			fmt.Sprintf("EXECUTE cf_step1_gen(%s, %s, %d)", awsTypesLiteral, gcpTypesLiteral, pgcloudflare.DefaultMaxOriginCandidateRows+1),
@@ -488,7 +573,7 @@ WHERE conrelid = 'dns_records_current'::regclass
 
 		maxUncachedP95 := uncachedOriginCandidatesBudget(50 * time.Millisecond)
 		const maxCachedP95 = 10 * time.Millisecond
-		t.Logf("SCALED ORIGIN CANDIDATE LATENCY (25 runs, 2,000 endpoints + 1,600 listeners/SGs + 600 ALB rules = 4,200 returned facts / 7,700+ seeded rows across 32 scopes): uncached p50=%s p95=%s (budget <%s); cached(30s TTL) p50=%s p95=%s (budget <%s; SQL EXPLAIN budget <50ms)",
+		t.Logf("SCALED ORIGIN CANDIDATE LATENCY (25 runs, 2,000 endpoints + 1,600 listeners/SGs + 600 ALB rules = 4,200 returned facts / 7,700+ seeded rows across 32 scopes): uncached p50=%s p95=%s (budget <%s); cached(30s TTL + PG watermark check) p50=%s p95=%s (budget <%s; SQL EXPLAIN budget <50ms)",
 			uncachedP50, uncachedP95, maxUncachedP95, cachedP50, cachedP95, maxCachedP95)
 
 		if uncachedP95 >= maxUncachedP95 {

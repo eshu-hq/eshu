@@ -97,6 +97,11 @@ func TestOriginCandidateStoreLoadsActiveOriginAndSecurityCandidates(t *testing.T
 		stepRow: []db.Rows{
 			&stubRows{
 				data: [][]any{
+					{"2|aws:111122223333:us-east-1:elbv2=gen-aws-1@2026-12-07T12:00:00.000000Z/2026-12-07T12:00:00.000000Z"},
+				},
+			},
+			&stubRows{
+				data: [][]any{
 					{
 						"fact-alb-1",
 						"aws:111122223333:us-east-1:elbv2",
@@ -169,10 +174,27 @@ func TestOriginCandidateStoreLoadsActiveOriginAndSecurityCandidates(t *testing.T
 		t.Fatalf("unexpected second candidate: %+v", candidates[1])
 	}
 
-	if len(q.queries) != 3 {
-		t.Fatalf("executed %d queries, want 3 (step 1 endpoints + step 2a listeners/SGs + step 2b rules)", len(q.queries))
+	if len(q.queries) != 4 {
+		t.Fatalf("executed %d queries, want 4 (watermark + step 1 endpoints + step 2a listeners/SGs + step 2b rules)", len(q.queries))
 	}
-	sqlText := q.queries[0]
+	watermarkSQL := q.queries[0]
+	for _, wantClause := range []string{
+		"s.status = 'active'",
+		"g.status = 'active'",
+		"graph_projection_phase_state",
+		"aws_resource_materialization:",
+		"gcp_resource_materialization:",
+		"canonical_nodes_committed",
+		"AS watermark",
+	} {
+		if !strings.Contains(watermarkSQL, wantClause) {
+			t.Fatalf("watermark query missing clause %q:\n%s", wantClause, watermarkSQL)
+		}
+	}
+	if strings.Contains(strings.ToLower(watermarkSQL), "md5(") {
+		t.Fatalf("watermark query must not use md5() (FIPS sweep):\n%s", watermarkSQL)
+	}
+	sqlText := q.queries[1]
 	for _, wantClause := range []string{
 		"s.status = 'active'",
 		"g.status = 'active'",
@@ -190,7 +212,7 @@ func TestOriginCandidateStoreLoadsActiveOriginAndSecurityCandidates(t *testing.T
 		}
 	}
 
-	args := q.args[0]
+	args := q.args[1]
 	if len(args) != 3 {
 		t.Fatalf("len(args) = %d, want 3", len(args))
 	}
@@ -206,7 +228,7 @@ func TestOriginCandidateStoreLoadsActiveOriginAndSecurityCandidates(t *testing.T
 		t.Fatalf("step 1 limit arg = %d, want %d (limit+1 truncation probe)", gotLimit, DefaultMaxOriginCandidateRows+1)
 	}
 
-	step2aSQL := q.queries[1]
+	step2aSQL := q.queries[2]
 	for _, wantClause := range []string{
 		"aws_elbv2_listener",
 		"fr.fact_kind = 'aws_security_group_rule'",
@@ -226,7 +248,7 @@ func TestOriginCandidateStoreLoadsActiveOriginAndSecurityCandidates(t *testing.T
 	if strings.Contains(step2aSQL, "::boolean") {
 		t.Fatalf("step 2a query must avoid unsafe ::boolean cast on malformed is_egress text:\n%s", step2aSQL)
 	}
-	step2bSQL := q.queries[2]
+	step2bSQL := q.queries[3]
 	for _, wantClause := range []string{
 		"aws_elbv2_rule",
 		"graph_projection_phase_state",
@@ -247,6 +269,7 @@ func TestOriginCandidateStoreMarksTruncatedOnLimitOverflow(t *testing.T) {
 		t.Parallel()
 		q := &recordingQueryer{
 			stepRow: []db.Rows{
+				&stubRows{data: [][]any{{"1|aws:1:us-east-1:cloudfront=g1@2026-12-07T12:00:00.000000Z"}}},
 				&stubRows{
 					data: [][]any{
 						{"f1", "aws:1:us-east-1:cloudfront", "g1", "aws_resource", []byte(`{"resource_type":"aws_cloudfront_distribution"}`), observed},
@@ -274,6 +297,7 @@ func TestOriginCandidateStoreMarksTruncatedOnLimitOverflow(t *testing.T) {
 		t.Parallel()
 		q := &recordingQueryer{
 			stepRow: []db.Rows{
+				&stubRows{data: [][]any{{"1|aws:1:us-east-1:elbv2=g1@2026-12-07T12:00:00.000000Z"}}},
 				&stubRows{
 					data: [][]any{
 						{"f-alb", "aws:1:us-east-1:elbv2", "g1", "aws_resource", []byte(`{"resource_type":"aws_elbv2_load_balancer","arn":"arn:aws:elasticloadbalancing:us-east-1:1:loadbalancer/app/a/1","attributes":{"security_groups":["sg-1"]}}`), observed},
@@ -330,7 +354,10 @@ type blockingFirstQueryer struct {
 	payloadSeq atomic.Int64
 }
 
-func (q *blockingFirstQueryer) QueryContext(_ context.Context, _ string, _ ...any) (db.Rows, error) {
+func (q *blockingFirstQueryer) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	if strings.Contains(query, "AS watermark") {
+		return &stubRows{data: [][]any{{"1|aws:1:us-east-1:cloudfront=gen-1@2026-12-07T12:00:00.000000Z"}}}, nil
+	}
 	q.mu.Lock()
 	q.calls++
 	call := q.calls
@@ -365,15 +392,15 @@ func TestOriginCandidateStoreShortTTLCache(t *testing.T) {
 		var mu sync.Mutex
 		payloadBytes := []byte(`{"resource_type":"aws_cloudfront_distribution","tag":"v1"}`)
 		calls := 0
-		q := &blockingFirstQueryer{
-			started: make(chan struct{}),
-			release: make(chan struct{}),
-		}
-		_ = q
-		stubQ := &dynamicCandidateQueryer{
-			fn: func(_ int) db.Rows {
+		watermarkCalls := 0
+		stubQ := &queryDispatchStub{
+			fn: func(query string) db.Rows {
 				mu.Lock()
 				defer mu.Unlock()
+				if strings.Contains(query, "AS watermark") {
+					watermarkCalls++
+					return &stubRows{data: [][]any{{"1|aws:1:us-east-1:cloudfront=g-1@2026-12-07T12:00:00.000000Z"}}}
+				}
 				calls++
 				return &stubRows{
 					data: [][]any{
@@ -392,8 +419,8 @@ func TestOriginCandidateStoreShortTTLCache(t *testing.T) {
 		if err != nil {
 			t.Fatalf("call 1 error = %v", err)
 		}
-		if len(res1.Facts) != 1 || calls != 1 {
-			t.Fatalf("call 1 facts=%d calls=%d, want 1/1", len(res1.Facts), calls)
+		if len(res1.Facts) != 1 || calls != 1 || watermarkCalls != 1 {
+			t.Fatalf("call 1 facts=%d calls=%d watermarkCalls=%d, want 1/1/1", len(res1.Facts), calls, watermarkCalls)
 		}
 
 		// Mutate caller's slice/payload to prove deep clone prevents cache poisoning.
@@ -408,14 +435,14 @@ func TestOriginCandidateStoreShortTTLCache(t *testing.T) {
 		if err != nil {
 			t.Fatalf("call 2 error = %v", err)
 		}
-		if calls != 1 {
-			t.Fatalf("call 2 within 30s queried DB: calls=%d, want 1", calls)
+		if calls != 1 || watermarkCalls != 2 {
+			t.Fatalf("call 2 within 30s with unchanged watermark: calls=%d watermarkCalls=%d, want 1/2", calls, watermarkCalls)
 		}
 		if res2.Facts[0].FactID != "f-1" || res2.Facts[0].Payload[0] != '{' {
 			t.Fatalf("caller mutation leaked into cache: %+v", res2.Facts[0])
 		}
 
-		// Exact 30s boundary expires and reloads v2.
+		// Exact 30s boundary expires and reloads v2 even with unchanged watermark.
 		current = current.Add(1 * time.Second)
 		res3, err := store.LoadOriginCandidates(context.Background())
 		if err != nil {
@@ -426,13 +453,95 @@ func TestOriginCandidateStoreShortTTLCache(t *testing.T) {
 		}
 	})
 
+	t.Run("watermark_change_invalidates_cache_within_ttl_without_manual_invalidation", func(t *testing.T) {
+		t.Parallel()
+		observed := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+		current := observed
+		var mu sync.Mutex
+		watermark := "0|"
+		endpointFactID := ""
+		endpointQueries := 0
+		stubQ := &queryDispatchStub{
+			fn: func(query string) db.Rows {
+				mu.Lock()
+				defer mu.Unlock()
+				if strings.Contains(query, "AS watermark") {
+					return &stubRows{data: [][]any{{watermark}}}
+				}
+				endpointQueries++
+				if endpointFactID == "" {
+					return &stubRows{}
+				}
+				return &stubRows{
+					data: [][]any{
+						{endpointFactID, "aws:1:us-east-1:cloudfront", "gen-1", "aws_resource", []byte(`{"resource_type":"aws_cloudfront_distribution"}`), observed},
+					},
+				}
+			},
+		}
+		store := NewOriginCandidateStore(stubQ)
+		store.now = func() time.Time { return current }
+
+		// T=0s: empty snapshot cached.
+		res1, err := store.LoadOriginCandidates(context.Background())
+		if err != nil {
+			t.Fatalf("call 1 error = %v", err)
+		}
+		if len(res1.Facts) != 0 {
+			t.Fatalf("call 1 len(Facts) = %d, want 0", len(res1.Facts))
+		}
+
+		// T=2s: AWS commits on another pod; NO InvalidateCache() is called.
+		current = current.Add(2 * time.Second)
+		mu.Lock()
+		watermark = "1|aws:1:us-east-1:cloudfront=gen-1@2026-12-07T12:00:02.000000Z"
+		endpointFactID = "f-aws-committed-at-2s"
+		mu.Unlock()
+
+		// T=3s: Cloudflare wakes up and must observe the committed AWS origin immediately.
+		current = current.Add(1 * time.Second)
+		res2, err := store.LoadOriginCandidates(context.Background())
+		if err != nil {
+			t.Fatalf("call 2 error = %v", err)
+		}
+		if len(res2.Facts) != 1 || res2.Facts[0].FactID != "f-aws-committed-at-2s" {
+			t.Fatalf("stale cache returned after cross-scope commit without InvalidateCache: got %+v", res2.Facts)
+		}
+		if endpointQueries != 2 {
+			t.Fatalf("endpointQueries = %d, want 2", endpointQueries)
+		}
+
+		// T=4s: Watermark unchanged -> steady-state cache hit (endpointQueries stays 2).
+		current = current.Add(1 * time.Second)
+		res3, err := store.LoadOriginCandidates(context.Background())
+		if err != nil {
+			t.Fatalf("call 3 error = %v", err)
+		}
+		if len(res3.Facts) != 1 || res3.Facts[0].FactID != "f-aws-committed-at-2s" || endpointQueries != 2 {
+			t.Fatalf("steady-state watermark hit failed: facts=%+v endpointQueries=%d", res3.Facts, endpointQueries)
+		}
+
+		// Empty watermark result must fail closed instead of silently returning stale cache.
+		emptyWMStore := NewOriginCandidateStore(&queryDispatchStub{
+			fn: func(_ string) db.Rows { return &stubRows{} },
+		})
+		if _, err := emptyWMStore.LoadOriginCandidates(context.Background()); err == nil {
+			t.Fatal("empty watermark row must return an error")
+		}
+	})
+
 	t.Run("custom_ttl_negative_bypass_limit_keying_invalidation_and_canceled_ctx", func(t *testing.T) {
 		t.Parallel()
 		observed := time.Date(2026, 12, 7, 13, 0, 0, 0, time.UTC)
 		current := observed
 		calls := 0
-		stubQ := &dynamicCandidateQueryer{
-			fn: func(_ int) db.Rows {
+		watermarkCalls := 0
+		stubQ := &queryDispatchStub{
+			fn: func(query string) db.Rows {
+				if strings.Contains(query, "AS watermark") {
+					watermarkCalls++
+					return &stubRows{data: [][]any{{"1|aws:1:us-east-1:cloudfront=g-1@2026-12-07T13:00:00.000000Z"}}}
+				}
 				calls++
 				return &stubRows{
 					data: [][]any{
@@ -486,15 +595,16 @@ func TestOriginCandidateStoreShortTTLCache(t *testing.T) {
 			t.Fatalf("canceled ctx queried DB: calls=%d, want 3", calls)
 		}
 
-		// CacheTTL < 0 bypasses cache completely.
+		// CacheTTL < 0 bypasses cache AND skips the watermark query completely.
+		watermarkBeforeBypass := watermarkCalls
 		store.CacheTTL = -1
 		for i := 0; i < 3; i++ {
 			if _, err := store.LoadOriginCandidates(context.Background()); err != nil {
 				t.Fatalf("uncached iter %d error = %v", i, err)
 			}
 		}
-		if calls != 6 {
-			t.Fatalf("CacheTTL=-1 calls=%d, want 6", calls)
+		if calls != 6 || watermarkCalls != watermarkBeforeBypass {
+			t.Fatalf("CacheTTL=-1 calls=%d watermarkCalls=%d, want 6/%d", calls, watermarkCalls, watermarkBeforeBypass)
 		}
 	})
 
@@ -553,18 +663,12 @@ func TestOriginCandidateStoreShortTTLCache(t *testing.T) {
 	})
 }
 
-type dynamicCandidateQueryer struct {
-	mu   sync.Mutex
-	step int
-	fn   func(step int) db.Rows
+type queryDispatchStub struct {
+	fn func(query string) db.Rows
 }
 
-func (q *dynamicCandidateQueryer) QueryContext(_ context.Context, _ string, _ ...any) (db.Rows, error) {
-	q.mu.Lock()
-	step := q.step
-	q.step++
-	q.mu.Unlock()
-	return q.fn(step), nil
+func (q *queryDispatchStub) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	return q.fn(query), nil
 }
 
 func containsString(items []string, target string) bool {

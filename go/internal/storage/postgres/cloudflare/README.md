@@ -30,12 +30,17 @@ AWS ALB listeners/rules, and AWS security group rules from `fact_records` for
   ordered by `(observed_at ASC, fact_id ASC)` and surface `Truncated=true` so
   callers fail closed to `origin_evidence_truncated`.
 - Query contexts carry `db.WithQuerySummary` tags
+  `cloudflare.load_origin_candidates_watermark`,
   `cloudflare.load_origin_candidates`, `cloudflare.load_origin_listeners_and_sgs`,
   and `cloudflare.load_origin_listener_rules`.
 - `OriginCandidateStore` caches deep-cloned `OriginCandidateSet` snapshots per
   effective `MaxRows` limit for `CacheTTL` (default `DefaultOriginCandidateCacheTTL = 30s`;
   `CacheTTL < 0` disables caching and `InvalidateCache()` drops cached snapshots
-  and blocks stale in-flight repopulation).
+  and blocks stale in-flight repopulation). Every cached read first validates
+  against a lightweight Postgres committed-origin watermark over
+  `ingestion_scopes`, `scope_generations`, and `graph_projection_phase_state`
+  so cross-pod AWS/GCP commits, generation rollovers, retirements, or phase
+  re-commits invalidate immediately without waiting for TTL expiry.
 
 ## Verification
 

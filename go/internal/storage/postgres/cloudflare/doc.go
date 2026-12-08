@@ -5,5 +5,5 @@
 // active-generation AWS and GCP origin candidates, attached listener/rule
 // evidence, and ingress security-group rules for
 // DomainCloudflareResourceMaterialization with explicit truncation reporting
-// and bounded 30-second TTL snapshot caching per MaxRows limit.
+// and watermark-validated 30-second TTL snapshot caching per MaxRows limit.
 package cloudflare

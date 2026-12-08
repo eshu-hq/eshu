@@ -60,8 +60,9 @@ type OriginCandidateSet struct {
 }
 
 type originCandidateCacheEntry struct {
-	loadedAt time.Time
-	result   OriginCandidateSet
+	loadedAt  time.Time
+	watermark string
+	result    OriginCandidateSet
 }
 
 type originCandidateCache struct {
@@ -136,13 +137,17 @@ func cloneOriginCandidateSet(in OriginCandidateSet) OriginCandidateSet {
 	return out
 }
 
-func (s *OriginCandidateStore) loadCachedOriginCandidates(limit int, ttl time.Duration, cacheEnabled bool) (OriginCandidateSet, uint64, bool) {
-	now := s.currentTime()
+func (s *OriginCandidateStore) loadCachedOriginCandidates(
+	limit int,
+	ttl time.Duration,
+	now time.Time,
+	watermark string,
+) (OriginCandidateSet, uint64, bool) {
 	s.cache.mu.Lock()
 	defer s.cache.mu.Unlock()
 
 	invGen := s.cache.invalidation
-	if !cacheEnabled || s.cache.entries == nil {
+	if s.cache.entries == nil {
 		return OriginCandidateSet{}, invGen, false
 	}
 	entry, ok := s.cache.entries[limit]
@@ -150,14 +155,21 @@ func (s *OriginCandidateStore) loadCachedOriginCandidates(limit int, ttl time.Du
 		return OriginCandidateSet{}, invGen, false
 	}
 	elapsed := now.Sub(entry.loadedAt)
-	if elapsed < 0 || elapsed >= ttl {
+	if elapsed < 0 || elapsed >= ttl || entry.watermark != watermark {
 		delete(s.cache.entries, limit)
 		return OriginCandidateSet{}, invGen, false
 	}
 	return cloneOriginCandidateSet(entry.result), invGen, true
 }
 
-func (s *OriginCandidateStore) storeCachedOriginCandidates(limit int, ttl time.Duration, startInvalidation uint64, fetchedAt time.Time, res OriginCandidateSet) {
+func (s *OriginCandidateStore) storeCachedOriginCandidates(
+	limit int,
+	ttl time.Duration,
+	startInvalidation uint64,
+	startedAt time.Time,
+	watermark string,
+	res OriginCandidateSet,
+) {
 	cloned := cloneOriginCandidateSet(res)
 	s.cache.mu.Lock()
 	defer s.cache.mu.Unlock()
@@ -168,12 +180,12 @@ func (s *OriginCandidateStore) storeCachedOriginCandidates(limit int, ttl time.D
 	if s.cache.entries == nil {
 		s.cache.entries = make(map[int]originCandidateCacheEntry, 4)
 	}
-	if existing, ok := s.cache.entries[limit]; ok && fetchedAt.Before(existing.loadedAt) {
+	if existing, ok := s.cache.entries[limit]; ok && startedAt.Before(existing.loadedAt) {
 		return
 	}
 	if _, exists := s.cache.entries[limit]; !exists && len(s.cache.entries) >= maxOriginCandidateCacheLimits {
 		for k, e := range s.cache.entries {
-			age := fetchedAt.Sub(e.loadedAt)
+			age := startedAt.Sub(e.loadedAt)
 			if age < 0 || age >= ttl {
 				delete(s.cache.entries, k)
 			}
@@ -183,9 +195,36 @@ func (s *OriginCandidateStore) storeCachedOriginCandidates(limit int, ttl time.D
 		}
 	}
 	s.cache.entries[limit] = originCandidateCacheEntry{
-		loadedAt: fetchedAt,
-		result:   cloned,
+		loadedAt:  startedAt,
+		watermark: watermark,
+		result:    cloned,
 	}
+}
+
+func (s *OriginCandidateStore) loadOriginCandidateWatermark(ctx context.Context) (string, error) {
+	rows, err := s.DB.QueryContext(
+		db.WithQuerySummary(ctx, "cloudflare.load_origin_candidates_watermark"),
+		loadOriginCandidateWatermarkSQL,
+	)
+	if err != nil {
+		return "", fmt.Errorf("load active cloudflare origin candidate watermark: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return "", fmt.Errorf("iterate cloudflare origin candidate watermark: %w", err)
+		}
+		return "", fmt.Errorf("load active cloudflare origin candidate watermark: empty result")
+	}
+	var watermark string
+	if err := rows.Scan(&watermark); err != nil {
+		return "", fmt.Errorf("scan cloudflare origin candidate watermark: %w", err)
+	}
+	if err := rows.Err(); err != nil {
+		return "", fmt.Errorf("iterate cloudflare origin candidate watermark: %w", err)
+	}
+	return watermark, nil
 }
 
 // LoadOriginCandidates loads active-generation AWS (ALB/ELB/CloudFront) and
@@ -193,7 +232,11 @@ func (s *OriginCandidateStore) storeCachedOriginCandidates(limit int, ttl time.D
 // graph_projection_phase_state, followed by targeted listeners, ingress-only
 // security-group rules, and ALB rules attached to those matched load balancers.
 // Results are cached per effective MaxRows limit for CacheTTL (default 30s;
-// set CacheTTL < 0 to bypass caching).
+// set CacheTTL < 0 to bypass caching) and validated before every hit against a
+// lightweight Postgres committed-origin watermark over ingestion_scopes,
+// scope_generations, and graph_projection_phase_state so any cross-pod AWS/GCP
+// commit, generation rollover, retirement, or phase re-commit invalidates
+// immediately without waiting for TTL expiry.
 // When any query overflows MaxRows (probed via LIMIT+1), Truncated is true so
 // callers fail closed on bypass posture assertions instead of emitting a false
 // safe state.
@@ -209,9 +252,22 @@ func (s *OriginCandidateStore) LoadOriginCandidates(ctx context.Context) (Origin
 		limit = DefaultMaxOriginCandidateRows
 	}
 	ttl, cacheEnabled := s.effectiveCacheTTL()
-	cached, startInvalidation, hit := s.loadCachedOriginCandidates(limit, ttl, cacheEnabled)
-	if hit {
-		return cached, nil
+	startedAt := s.currentTime()
+	var (
+		startWatermark    string
+		startInvalidation uint64
+	)
+	if cacheEnabled {
+		var err error
+		startWatermark, err = s.loadOriginCandidateWatermark(ctx)
+		if err != nil {
+			return OriginCandidateSet{}, err
+		}
+		cached, invGen, hit := s.loadCachedOriginCandidates(limit, ttl, startedAt, startWatermark)
+		if hit {
+			return cached, nil
+		}
+		startInvalidation = invGen
 	}
 
 	out, err := s.loadOriginCandidatesUncached(ctx, limit)
@@ -219,7 +275,7 @@ func (s *OriginCandidateStore) LoadOriginCandidates(ctx context.Context) (Origin
 		return OriginCandidateSet{}, err
 	}
 	if cacheEnabled {
-		s.storeCachedOriginCandidates(limit, ttl, startInvalidation, s.currentTime(), out)
+		s.storeCachedOriginCandidates(limit, ttl, startInvalidation, startedAt, startWatermark, out)
 	}
 	return out, nil
 }

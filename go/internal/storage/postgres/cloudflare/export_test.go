@@ -4,6 +4,8 @@
 package cloudflare
 
 const (
+	// LoadOriginCandidateWatermarkSQL exposes the committed-origin watermark SQL for live EXPLAIN tests.
+	LoadOriginCandidateWatermarkSQL = loadOriginCandidateWatermarkSQL
 	// LoadOriginEndpointCandidatesSQL exposes Step 1 SQL for live EXPLAIN tests.
 	LoadOriginEndpointCandidatesSQL = loadOriginEndpointCandidatesSQL
 	// LoadMatchedOriginListenersAndSGSQL exposes Step 2a SQL for live EXPLAIN tests.

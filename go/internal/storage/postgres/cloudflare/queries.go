@@ -25,6 +25,39 @@ const gcpCanonicalNodesCommittedPhasePredicate = `EXISTS (
         AND phase.phase = 'canonical_nodes_committed'
   )`
 
+const loadOriginCandidateWatermarkSQL = `
+SELECT
+    COUNT(*)::text || '|' ||
+    COALESCE(
+        STRING_AGG(
+            s.scope_id || '=' || s.active_generation_id || '@' ||
+            TO_CHAR(phase.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '/' ||
+            TO_CHAR(phase.committed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+            ','
+            ORDER BY s.scope_id ASC, s.active_generation_id ASC
+        ),
+        ''
+    ) AS watermark
+FROM ingestion_scopes s
+INNER JOIN scope_generations g
+    ON g.scope_id = s.scope_id
+   AND g.generation_id = s.active_generation_id
+   AND g.status = 'active'
+INNER JOIN graph_projection_phase_state phase
+    ON phase.scope_id = s.scope_id
+   AND phase.acceptance_unit_id = (
+       CASE
+           WHEN s.source_system = 'aws' THEN 'aws_resource_materialization:' || s.scope_id
+           ELSE 'gcp_resource_materialization:' || s.scope_id
+       END
+   )
+   AND phase.source_run_id = s.active_generation_id
+   AND phase.generation_id = s.active_generation_id
+   AND phase.keyspace = 'cloud_resource_uid'
+   AND phase.phase = 'canonical_nodes_committed'
+WHERE s.status = 'active'
+  AND s.source_system IN ('aws', 'gcp')`
+
 const loadOriginEndpointCandidatesSQL = `
 SELECT fact_id, scope_id, generation_id, fact_kind, payload, observed_at
 FROM (
