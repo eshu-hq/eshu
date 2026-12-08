@@ -312,7 +312,8 @@ type securityAlertCoverageVerdict struct {
 	// readiness is the collector_readiness envelope state to attach, or ""
 	// to leave the envelope off. It is empty for a still-collecting or
 	// terminal-failure (target_incomplete) answer, a repository outside every
-	// target, and a grantless answer, whose coverage already says why it is not
+	// target, a host-claim satellite whose membership is unknown, and a
+	// grantless answer, whose coverage already says why it is not
 	// a configured-but-empty result. An outside-target answer has an enabled
 	// instance, so the envelope's not_configured ("no enabled instance")
 	// would be false for it. A failed state read is also target_incomplete but

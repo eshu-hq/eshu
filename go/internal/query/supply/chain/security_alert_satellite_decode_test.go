@@ -325,6 +325,20 @@ func TestSecurityAlertDecoderDropsShardedOrgLeavesOutsideHostClaim(t *testing.T)
 	}
 }
 
+// satelliteEnvelopeShardMarkedBlockTarget carries a host-scope repository
+// target plus a repository target whose scope id carries the shard marker
+// the collector refuses: normalization drops it, but the block named its
+// repository, so the membership stays unknowable.
+const satelliteEnvelopeShardMarkedBlockTarget = `{"schema_version":"eshu.component.instance.v1",` +
+	`"component_id":"dev.eshu.collector.security_alerts",` +
+	`"host":{"source_system":"security_alert","scope":{"id":"sa-sat-host","kind":"security_alert"}},` +
+	`"component_config":{"targets":[{"provider":"github_dependabot","scope":"repository",` +
+	`"scope_id":"sa-sat-host","repository":"Example-Org/Example-Repo",` +
+	`"allowed_repositories":["example-org/example-repo"]},` +
+	`{"provider":"github_dependabot","scope":"repository",` +
+	`"scope_id":"sa-sat-host#shard-0","repository":"Example-Org/Left-Repo",` +
+	`"allowed_repositories":["example-org/left-repo"]}]}}`
+
 // TestSecurityAlertDecoderDroppedTargetKeepsUnknownMembership is the
 // contract-mismatch regression: a satellite block target dropped as
 // unclaimable (a foreign scope here) still names a repository the
@@ -334,25 +348,37 @@ func TestSecurityAlertDecoderDroppedTargetKeepsUnknownMembership(t *testing.T) {
 	t.Parallel()
 
 	const cause = "missing_collector_completion"
-	handler := &Handler{
-		Content: selectorMatchContent{entries: []querycontract.RepositoryCatalogEntry{{
-			ID: "repository:r_foreign", Name: "foreign-repo", RepoSlug: "example-org/foreign-repo",
-		}}},
-		SecurityAlerts:               coverageRowsStore{rows: 0},
-		SecurityAlertAggregates:      coverageRowsStore{rows: 0},
-		SecurityAlertCollectionState: &fakeSecurityAlertCollectionState{configs: []string{satelliteEnvelopeMixedBlockTargets}},
+	catalog := selectorMatchContent{entries: []querycontract.RepositoryCatalogEntry{
+		{ID: "repository:r_foreign", Name: "foreign-repo", RepoSlug: "example-org/foreign-repo"},
+		{ID: "repository:r_left", Name: "left-repo", RepoSlug: "example-org/left-repo"},
+	}}
+	cases := []struct {
+		name   string
+		config string
+		repoID string
+	}{
+		{"foreign scope", satelliteEnvelopeMixedBlockTargets, "repository:r_foreign"},
+		{"shard-marked scope", satelliteEnvelopeShardMarkedBlockTarget, "repository:r_left"},
 	}
-	for route, target := range coverageRoutes("repository:r_foreign") {
-		t.Run(route, func(t *testing.T) {
-			t.Parallel()
-			code, body, resp := serveCoverage(context.Background(), t, handler, target)
-			if code != http.StatusOK {
-				t.Fatalf("status = %d, want 200; body = %s", code, body)
-			}
-			assertCoverage(t, resp, coverageWant{"not_configured", []string{"host_scope_membership_unknown"}, "fallback", "unavailable", cause, ""})
-			assertNoTargetIdentity(t, body)
-			assertCoverageInvariant(t, resp)
-		})
+	for _, tc := range cases {
+		handler := &Handler{
+			Content:                      catalog,
+			SecurityAlerts:               coverageRowsStore{rows: 0},
+			SecurityAlertAggregates:      coverageRowsStore{rows: 0},
+			SecurityAlertCollectionState: &fakeSecurityAlertCollectionState{configs: []string{tc.config}},
+		}
+		for route, target := range coverageRoutes(tc.repoID) {
+			t.Run(tc.name+"/"+route, func(t *testing.T) {
+				t.Parallel()
+				code, body, resp := serveCoverage(context.Background(), t, handler, target)
+				if code != http.StatusOK {
+					t.Fatalf("status = %d, want 200; body = %s", code, body)
+				}
+				assertCoverage(t, resp, coverageWant{"not_configured", []string{"host_scope_membership_unknown"}, "fallback", "unavailable", cause, ""})
+				assertNoTargetIdentity(t, body)
+				assertCoverageInvariant(t, resp)
+			})
+		}
 	}
 }
 

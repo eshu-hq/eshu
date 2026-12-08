@@ -93,7 +93,8 @@ func parseSecurityAlertComponentEnvelope(raw string) (securityAlertComponentEnve
 // unanchored read reaches the real per-scope state —
 // no_committed_generation, reducer_backlog, or dead_lettered_domain —
 // instead of collector_not_configured. A dropped unclaimable block target
-// (a foreign scope, or an org-shard leaf the planner never claims) still
+// (a foreign scope, an org-shard leaf the planner never claims, or a
+// target normalization rejects for an empty or shard-marked scope id) still
 // names a repository the satellite considered, so it marks the membership
 // unknowable even when another host-scope target survives: the bare
 // host-claim marker is synthesized alongside it (scope ids stay deduplicated
@@ -109,6 +110,11 @@ func (e securityAlertComponentEnvelope) targets() []securityAlertTargetConfig {
 			for _, target := range block.Targets {
 				normalized, ok := normalizeSecurityAlertTarget(target)
 				if !ok {
+					// A target the collector itself would refuse (empty or
+					// shard-marked scope id) has no claimable scope, exactly
+					// like a foreign scope: the block still named it, so the
+					// membership stays unknowable.
+					droppedUnclaimable = true
 					continue
 				}
 				for _, expanded := range expandSecurityAlertOrgTarget(normalized) {

@@ -17,9 +17,9 @@ import (
 // empty-answer counter carries the host_scope_membership_unknown reason:
 // the registered instrument description names the token operators read,
 // and an Add through the registered counter with that reason lands in the
-// export. It does not compare the description against the classifier's
-// closed reason set; that lockstep lives in the pinned-set and OpenAPI
-// enum tests.
+// export. No test compares the description against the classifier's closed
+// reason set; the pinned-set and OpenAPI enum tests keep the classifier set
+// and the published enum in lockstep.
 func TestSecurityAlertEmptyAnswersCounterRecordsUnknownMembership(t *testing.T) {
 	t.Parallel()
 
