@@ -1113,6 +1113,10 @@ func runExplainJSON(
 	if totalBuffers == 0 || totalBuffers > maxSharedBuffers {
 		t.Errorf("%s shared buffers=%d, want in [1, %d]", label, totalBuffers, maxSharedBuffers)
 	}
+	const maxExplainExecutionMS = 50.0
+	if docs[0].ExecutionTimeMS >= maxExplainExecutionMS {
+		t.Errorf("%s SQL execution_ms=%.3f exceeded %.1fms budget", label, docs[0].ExecutionTimeMS, maxExplainExecutionMS)
+	}
 	t.Logf("%s summary: indexes=%v seq_scans=%v shared_buffers=%d planning_ms=%.3f execution_ms=%.3f",
 		label, usedIndexes, seqScanRelations, totalBuffers, docs[0].PlanningTimeMS, docs[0].ExecutionTimeMS)
 }
@@ -1298,13 +1302,14 @@ func runScaledGlobalExposureAndCloudflareProofs(
 	cfCachedP50 := percentileDuration(cfCachedTimes, 50)
 	cfCachedP95 := percentileDuration(cfCachedTimes, 95)
 
-	t.Logf("100%%-BOUND GLOBAL/CLOUDFLARE LATENCY (25 runs, 2,000/4,120 aws-global facts + 100x20=2,000/6,640 cloudflare facts across 104 scopes): LoadGlobalExposureTargets p50=%s p95=%s; LoadCloudflareWAFRulesets(uncached) p50=%s p95=%s; LoadCloudflareWAFRulesets(cached 30s TTL) p50=%s p95=%s (uncached budget <%s)",
-		globalP50, globalP95, cfUncachedP50, cfUncachedP95, cfCachedP50, cfCachedP95, maxWarmP95)
-	if globalP95 >= maxWarmP95 {
-		t.Errorf("LoadGlobalExposureTargets p95=%s exceeded %s budget", globalP95, maxWarmP95)
+	maxUncachedDecodeP95 := uncached2kEnvelopeDecodeBudget(maxWarmP95)
+	t.Logf("100%%-BOUND GLOBAL/CLOUDFLARE LATENCY (25 runs, 2,000/4,120 aws-global facts + 100x20=2,000/6,640 cloudflare facts across 104 scopes): LoadGlobalExposureTargets p50=%s p95=%s; LoadCloudflareWAFRulesets(uncached) p50=%s p95=%s; LoadCloudflareWAFRulesets(cached 30s TTL) p50=%s p95=%s (uncached decode budget <%s; SQL EXPLAIN budget <50ms)",
+		globalP50, globalP95, cfUncachedP50, cfUncachedP95, cfCachedP50, cfCachedP95, maxUncachedDecodeP95)
+	if globalP95 >= maxUncachedDecodeP95 {
+		t.Errorf("LoadGlobalExposureTargets p95=%s exceeded %s budget", globalP95, maxUncachedDecodeP95)
 	}
-	if cfUncachedP95 >= maxWarmP95 {
-		t.Errorf("LoadCloudflareWAFRulesets uncached p95=%s exceeded %s budget", cfUncachedP95, maxWarmP95)
+	if cfUncachedP95 >= maxUncachedDecodeP95 {
+		t.Errorf("LoadCloudflareWAFRulesets uncached p95=%s exceeded %s budget", cfUncachedP95, maxUncachedDecodeP95)
 	}
 	const maxCachedP95 = 10 * time.Millisecond
 	if cfCachedP95 >= maxCachedP95 {
