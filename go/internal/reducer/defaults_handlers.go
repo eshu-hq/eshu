@@ -8,15 +8,11 @@ import (
 
 	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/function/summary"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
 	"github.com/eshu-hq/eshu/go/internal/reducer/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
 	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/taint"
@@ -468,36 +464,4 @@ type CodeEvidenceHandlers struct {
 	// CodeTaintEvidenceProjectedNodeLedger records and enumerates node uids of
 	// projected CodeTaintEvidence nodes for anchored-delete retraction.
 	CodeTaintEvidenceProjectedNodeLedger taint.ProjectedNodeLedger
-}
-
-// CrossScopeHandlers groups the adapters for reducer domains whose inputs span
-// scopes: the #5709 producer-readiness floor and the #6785 commit-first
-// readiness wait of the CAN_PERFORM and USES edge handlers. Every member is
-// optional; nil keeps the pre-wiring behavior documented on each field.
-type CrossScopeHandlers struct {
-	// crossscope.ProducerReadiness gates the #5709 cross-scope readiness floor.
-	// Optional: nil means "no floor", not "not ready". A deployment that has
-	// not wired it keeps the pre-#5709 behaviour of committing whatever the
-	// cross-scope load resolved, rather than stranding every consumer.
-	CrossScopeProducerReadiness crossscope.ProducerReadiness
-
-	// IAMCanPerformCrossScopeTargets resolves exact CAN_PERFORM targets from
-	// sibling AWS scopes of the account (#6785). Nil keeps resolution same-scope.
-	IAMCanPerformCrossScopeTargets iamcan.CrossScopeTargetLoader
-	// AWSRelationshipCrossScopeTargets resolves sibling same-(account_id, region) CloudResource targets (#12221).
-	AWSRelationshipCrossScopeTargets cloudjoin.SiblingTargetLoader
-	// GlobalExposureTargets resolves committed aws-global CloudFront/WAFv2 targets for Phase 2 indirect exposure (#12305).
-	GlobalExposureTargets cloudjoin.GlobalExposureTargetLoader
-	// CloudflareWAF resolves active cloudflare_waf_ruleset facts for CloudFront edge WAF evaluation (#12305).
-	CloudflareWAF cloudjoin.CloudflareWAFLoader
-	// WorkloadInstanceExistence lets the USES handler wait for WorkloadInstance endpoints (#6785).
-	WorkloadInstanceExistence workloadinstance.ExistenceLookup
-	// ProvenanceWorkloads resolves corroborated ECS services and Lambda functions (#12221).
-	ProvenanceWorkloads workloadinstance.ProvenanceWorkloadLookup
-	// ProvenanceInstanceWriter persists and retracts provenance WorkloadInstance nodes (#12221).
-	ProvenanceInstanceWriter workloadinstance.ProvenanceInstanceWriter
-	// ReadinessWaits is the (scope, domain) ledger both #6785 handlers anchor on.
-	ReadinessWaits crossscope.ReadinessWaitLedger
-	// CrossScopeReadinessLogger logs cross-scope readiness deferrals; nil disables.
-	CrossScopeReadinessLogger *slog.Logger
 }
