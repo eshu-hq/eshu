@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/invariant"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -93,6 +94,7 @@ func TestInsertWritesOneIdempotentRowForTheExactGeneration(t *testing.T) {
 type claimActivationRows struct {
 	returned bool
 	token    int64
+	rowErr   error
 }
 
 func (r *claimActivationRows) Next() bool {
@@ -116,7 +118,7 @@ func (r *claimActivationRows) Scan(dest ...any) error {
 	return nil
 }
 
-func (r *claimActivationRows) Err() error { return nil }
+func (r *claimActivationRows) Err() error { return r.rowErr }
 
 func (r *claimActivationRows) Close() error { return nil }
 
@@ -175,4 +177,35 @@ func TestClaimProducerActivationRefusesZeroFencingToken(t *testing.T) {
 		}
 	}()
 	_, _ = store.ClaimProducerActivation(context.Background(), "owner-a", time.Minute)
+}
+
+// TestClaimProducerActivationRowErrorSkipsLeaseTokenTripwire pins the ordering
+// of the claim read validation: a rows.Err failure must surface as the read
+// error without firing the lease-token tripwire, even when the scanned row
+// carries token 0. Firing there would misattribute a failed read as a lost
+// token bump (and panic in test/tagged builds). Not parallel: it installs a
+// counting violation reporter to prove the tripwire stays silent on the
+// read-error path.
+func TestClaimProducerActivationRowErrorSkipsLeaseTokenTripwire(t *testing.T) {
+	readErr := errors.New("simulated row iteration failure")
+	for _, token := range []int64{2, 0} {
+		store := NewStore(claimActivationDatabase{rows: &claimActivationRows{token: token, rowErr: readErr}})
+		var reported []string
+		invariant.SetViolationReporter(func(name string, _ ...any) { reported = append(reported, name) })
+		func() {
+			defer invariant.SetViolationReporter(nil)
+			defer func() {
+				if r := recover(); r != nil {
+					t.Fatalf("ClaimProducerActivation() with rows.Err() failure panicked: %v, want the read error", r)
+				}
+			}()
+			_, err := store.ClaimProducerActivation(context.Background(), "owner-a", time.Minute)
+			if !errors.Is(err, readErr) {
+				t.Fatalf("ClaimProducerActivation() with rows.Err() failure error = %v, want %v", err, readErr)
+			}
+		}()
+		if len(reported) != 0 {
+			t.Fatalf("ClaimProducerActivation() with rows.Err() failure reported %v, want no invariant report", reported)
+		}
+	}
 }

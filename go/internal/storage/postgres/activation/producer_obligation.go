@@ -100,12 +100,15 @@ func (s Store) ClaimProducerActivation(ctx context.Context, owner string, lease 
 		&work.LeaseToken, &work.LeaseUntil, &work.CreatedAt); err != nil {
 		return nil, fmt.Errorf("claim producer activation obligation: scan: %w", err)
 	}
-	// claim_token starts at 0 and increments on every claim, so a claimed
-	// row always holds a positive fencing token.
-	invariant.Always(work.LeaseToken > 0, invariant.NameActivationLeaseTokenPositive)
+	// The rows.Err check runs first: a failed read must surface as a read
+	// error, never as a lost token bump (the tripwire would misattribute
+	// it, and panic in test/tagged builds).
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("claim producer activation obligation: %w", err)
 	}
+	// claim_token starts at 0 and increments on every claim, so a claimed
+	// row always holds a positive fencing token.
+	invariant.Always(work.LeaseToken > 0, invariant.NameActivationLeaseTokenPositive)
 	return &work, nil
 }
 
