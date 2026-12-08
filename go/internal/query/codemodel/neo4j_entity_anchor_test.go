@@ -217,3 +217,18 @@ func TestNeo4jEntityUIDAnchorLabelsIncludeToxicCombinationFinding(t *testing.T) 
 		t.Fatalf("Neo4jEntityIDAnchor missing ToxicCombinationFinding label:\n%s", got)
 	}
 }
+
+// TestNeo4jEntityAnchorIncludesKubernetesTopologyLabels pins the #12231 live
+// topology labels into the uid anchor, so an entity-context read can seek a
+// topology node by uid.
+func TestNeo4jEntityAnchorIncludesKubernetesTopologyLabels(t *testing.T) {
+	t.Parallel()
+	for _, label := range []string{
+		"KubernetesService", "KubernetesIngress", "KubernetesNode", "KubernetesPVC",
+		"KubernetesSecret", "KubernetesExternalSecret", "KubernetesGatewayRoute", "KubernetesGitOpsApplication",
+	} {
+		if !slices.Contains(neo4jEntityUIDAnchorLabels, label) {
+			t.Errorf("neo4jEntityUIDAnchorLabels is missing %s", label)
+		}
+	}
+}

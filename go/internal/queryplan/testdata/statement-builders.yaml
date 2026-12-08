@@ -754,6 +754,15 @@ builders:
             - {}
           source_sha256: 9d90bb2b5c6456c4aaac95c1710e5d117478bd863abc0f0f2f77558ef42f2741
           exempt: executed but unattributed (stale-edge retract recorded once per backend in the run 39515780996 captures); emits the caller-supplied RetractKubernetesNamespaceStaleTargetsEnvironmentCypher template const that discovery cannot resolve inter-procedurally
+    - file: internal/storage/cypher/kubernetes/topology/writer.go
+      builders:
+        - symbol: (*GraphWriter).executeRetract
+          count: 1
+          operation: sourcecypher.OperationCanonicalRetract
+          variants:
+            - {}
+          source_sha256: e254d0167c11755a34c4152e93ae2a8ad9ba5449e9cfeebc70543217abdfb04c
+          exempt: B-7 differential captures predate the kubernetes_topology_materialization domain, so no capture has executed this retract builder yet; the retract statements are pinned by leaf unit tests and the live Neo4j delta/tombstone test (writer_live_test.go), not the corpus replay
     - file: internal/storage/cypher/semantic/entity/delta_retract.go
       builders:
         - symbol: (*SemanticEntityWriter).semanticDeltaBroadCanonicalRetractStatements

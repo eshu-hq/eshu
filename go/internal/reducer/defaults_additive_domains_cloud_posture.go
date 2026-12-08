@@ -10,6 +10,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/iamescalation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/iaminstprofile"
 	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
+	kubernetestopology "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
 )
 
@@ -96,6 +97,17 @@ func appendCloudPostureEdgeAdditiveDomains(definitions []DomainDefinition, handl
 			Instruments:          handlers.Instruments,
 		}
 		definitions = append(definitions, kubernetesEdges)
+	}
+	if handlers.FactLoader != nil && handlers.KubernetesTopologyWriter != nil {
+		kubernetesTopology := kubernetestopology.DomainDefinition()
+		kubernetesTopology.Handler = kubernetestopology.Handler{
+			FactLoader:      handlers.FactLoader,
+			Writer:          handlers.KubernetesTopologyWriter,
+			ReadinessLookup: handlers.ReadinessLookup,
+			Tracer:          handlers.Tracer,
+			Instruments:     handlers.Instruments,
+		}
+		definitions = append(definitions, kubernetesTopology)
 	}
 	if handlers.FactLoader != nil && handlers.IAMEscalationEdgeWriter != nil {
 		iamEscalation := iamescalation.MaterializationDomainDefinition()

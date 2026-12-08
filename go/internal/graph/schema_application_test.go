@@ -57,10 +57,11 @@ func TestSchemaApplicationsDeclareCompatibilityDecision(t *testing.T) {
 			// constraint + iam_wildcard_scope_scope_id index, #12222 cloud/DNS
 			// lookup indexes, #12306 ToxicCombinationFinding + SSMHost
 			// instance_id indexes, and #12405 CloudSecurityFinding constraint +
-			// indexes are additive: no existing write identity changes, so the
-			// pre-CloudSecurityFinding Neo4j tip (#12306) is the single compatible
+			// indexes are additive: no existing write identity changes; #12231
+			// adds the live Kubernetes topology labels on top, so the
+			// pre-KubernetesTopology Neo4j tip (#12405) is the single compatible
 			// predecessor.
-			compatible: []string{graphSchemaNeo4jPreCloudSecurityFindingFingerprint},
+			compatible: []string{graphSchemaNeo4jPreKubernetesTopologyFingerprint},
 		},
 		{
 			name:        "nornicdb",
@@ -77,10 +78,11 @@ func TestSchemaApplicationsDeclareCompatibilityDecision(t *testing.T) {
 			// constraint + iam_wildcard_scope_scope_id index, #12222 cloud/DNS
 			// lookup indexes, #12306 ToxicCombinationFinding + SSMHost
 			// instance_id indexes, and #12405 CloudSecurityFinding constraint +
-			// indexes are additive: no existing write identity changes, so the
-			// pre-CloudSecurityFinding NornicDB tip (#12306) is the single
+			// indexes are additive: no existing write identity changes; #12231
+			// adds the live Kubernetes topology labels on top, so the
+			// pre-KubernetesTopology NornicDB tip (#12405) is the single
 			// compatible predecessor.
-			compatible: []string{graphSchemaNornicDBPreCloudSecurityFindingFingerprint},
+			compatible: []string{graphSchemaNornicDBPreKubernetesTopologyFingerprint},
 		},
 	}
 

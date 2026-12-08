@@ -420,3 +420,13 @@ func TestRetirementDomainPlanForCloudflareResourceMaterialization(t *testing.T) 
 		t.Fatal("Reason must be non-empty")
 	}
 }
+
+// TestRetirementKubernetesTopologyIsNotRepositoryScoped pins the #12231
+// classification: live topology is cluster-keyed and has no repository key.
+func TestRetirementKubernetesTopologyIsNotRepositoryScoped(t *testing.T) {
+	t.Parallel()
+	plan, ok := RetirementDomainPlanFor(reducercontract.DomainKubernetesTopologyMaterialization)
+	if !ok || plan.Class != RetireDomainNotRepositoryScoped {
+		t.Fatalf("plan = %+v ok=%v, want not_repository_scoped", plan, ok)
+	}
+}

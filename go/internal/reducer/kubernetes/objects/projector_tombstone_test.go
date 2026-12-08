@@ -142,8 +142,8 @@ func TestStripURLCredentialsCanaries(t *testing.T) {
 		"in-cluster":                                          "in-cluster",
 	}
 	for in, want := range cases {
-		if got := stripURLCredentials(in); got != want {
-			t.Errorf("stripURLCredentials(%q) = %q, want %q", in, got, want)
+		if got := StripURLCredentials(in); got != want {
+			t.Errorf("StripURLCredentials(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

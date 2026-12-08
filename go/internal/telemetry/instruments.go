@@ -1109,6 +1109,19 @@ type Instruments struct {
 	// operator see live-workload->image edge throughput, and a generation that
 	// materialized zero edges, at 3 AM.
 	KubernetesCorrelationEdges metric.Int64Counter
+	// KubernetesTopologyWrites counts live Kubernetes topology graph writes the
+	// kubernetes_topology_materialization domain committed (#12231). Labels:
+	// write_kind (node or edge) and graph_label (the node label, or the edge
+	// relationship type). Both label sets are closed by the topology
+	// vocabulary. A generation that committed zero edges while it wrote nodes
+	// shows up as a node-only series.
+	KubernetesTopologyWrites metric.Int64Counter
+	// KubernetesTopologyRefsSkipped counts topology references the domain did
+	// not turn into an edge (#12231). Label: skip_reason (unresolved: no
+	// object of that name in the same generation; ambiguous: two or more
+	// objects claim the name, so the edge fails closed; endpoint_missing: a
+	// relationship fact names an object this generation never observed).
+	KubernetesTopologyRefsSkipped metric.Int64Counter
 	// CrossplaneSatisfiedByEdges counts canonical SATISFIED_BY edges the
 	// Crossplane Claim -> XRD correlation edge projection committed (issue
 	// #5347). Label: resolution_mode (group_claim_kind — the sole exact join
@@ -5869,6 +5882,22 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register KubernetesCorrelationEdges counter: %w", err)
+	}
+
+	inst.KubernetesTopologyWrites, err = meter.Int64Counter(
+		"eshu_dp_kubernetes_topology_writes_total",
+		metric.WithDescription("Total live Kubernetes topology graph writes by write_kind (node, edge) and graph_label (#12231)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register KubernetesTopologyWrites counter: %w", err)
+	}
+
+	inst.KubernetesTopologyRefsSkipped, err = meter.Int64Counter(
+		"eshu_dp_kubernetes_topology_refs_skipped_total",
+		metric.WithDescription("Total live Kubernetes topology references that produced no edge, by skip_reason (unresolved, ambiguous, endpoint_missing) (#12231)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register KubernetesTopologyRefsSkipped counter: %w", err)
 	}
 
 	inst.CrossplaneSatisfiedByEdges, err = meter.Int64Counter(

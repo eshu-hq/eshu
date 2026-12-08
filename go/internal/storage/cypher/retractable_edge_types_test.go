@@ -80,6 +80,13 @@ func TestRetractableEdgeTypesCoverStaticRetractFamilies(t *testing.T) {
 		edgetype.FrontedBy,
 		edgetype.InvolvesResource,
 		edgetype.Affects,
+		edgetype.OwnsWorkload,
+		edgetype.RoutesToService,
+		edgetype.SelectsPod,
+		edgetype.ScheduledOn,
+		edgetype.MountsPVC,
+		edgetype.UsesSecretRef,
+		edgetype.MaterializesSecret,
 	} {
 		if _, exists := got[string(edgeType)]; !exists {
 			t.Fatalf("RetractableEdgeTypes missing %s", edgeType)
@@ -89,7 +96,11 @@ func TestRetractableEdgeTypesCoverStaticRetractFamilies(t *testing.T) {
 
 func TestRetractableNodeEntityLabelsIncludesDNSRecord(t *testing.T) {
 	got := RetractableNodeEntityLabels()
-	for _, label := range []string{"DNSRecord", "ToxicCombinationFinding", "CloudSecurityFinding"} {
+	for _, label := range []string{
+		"DNSRecord", "ToxicCombinationFinding", "CloudSecurityFinding",
+		"KubernetesService", "KubernetesIngress", "KubernetesNode", "KubernetesPVC",
+		"KubernetesSecret", "KubernetesExternalSecret", "KubernetesGatewayRoute", "KubernetesGitOpsApplication",
+	} {
 		if !slices.Contains(got, label) {
 			t.Fatalf("RetractableNodeEntityLabels missing %s", label)
 		}

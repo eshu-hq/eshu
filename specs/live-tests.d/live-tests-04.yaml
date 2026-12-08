@@ -113,6 +113,11 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
+  - file: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12231 seeded Neo4j proof for the live Kubernetes topology GraphWriter: retry-idempotent node and MATCH-MATCH-MERGE edge writes for all seven intra-cluster edge types, no fabricated endpoint, complete-snapshot stale node and edge retraction that spares another cluster and KubernetesWorkload nodes, by-source partial retraction, and PROFILE NodeIndexSeek anchoring; Neo4j-only matching canonical graph backend support; measured 8.26s locally against pinned Neo4j 2026-community"
+    backends: neo4j
   - file: go/internal/storage/cypher/module_concurrency_live_test.go
     tag: live_nornicdb_answer_truth
     class: ci

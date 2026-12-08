@@ -117,9 +117,12 @@ const (
 	// indexes), and #12405 (CloudSecurityFinding uid constraint + lookup/retract
 	// indexes) additive schema updates on both dialects: none changes existing
 	// MERGE/MATCH identity, so each immediate pre-bump tip remains a compatible
-	// predecessor (see schema_predecessors.go).
-	graphSchemaNeo4jFingerprint    = "2e10cf50ad81d966335ad6ceb5f3934059554d7a8766a6d45b32754873733d71"
-	graphSchemaNornicDBFingerprint = "ae27229a2d57e1bb96738033138ee475b1df77d5b9c66f046fb7ee0bf3b199d3"
+	// predecessor (see schema_predecessors.go). #12231 adds the eight live
+	// Kubernetes topology uid constraints and their cluster_id indexes on top
+	// of #12405; older writers emit none of those labels, so the
+	// pre-KubernetesTopology tip is the single compatible predecessor.
+	graphSchemaNeo4jFingerprint    = "1655f8686a6021e885209f86427b01a11bb47ef0237898bd6b537337ed9b6d19"
+	graphSchemaNornicDBFingerprint = "121a8c73d9f15328d6661b24af2cbd687a8a5e996539fa27556b54c90d33f1f3"
 
 	// graphSchemaNeo4jPreAdvisoryGroupFingerprint and its NornicDB peer are
 	// the schema fingerprints immediately before the #10411 advisory_group_id

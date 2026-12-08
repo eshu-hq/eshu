@@ -22,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/incident"
+	kubernetestopology "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/multicloudruntimedrift"
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
@@ -197,6 +198,14 @@ type KubernetesHandlers struct {
 	// kubernetes_live object fact into kubernetes_live_objects_current
 	// (#12230). Nil leaves the domain namespace-only.
 	KubernetesLiveObjectsProjector KubernetesLiveObjectsProjector
+
+	// KubernetesTopologyWriter projects live Kubernetes topology nodes and
+	// their intra-cluster edges (#12231). It must be non-nil alongside
+	// FactLoader for the registry to register
+	// DomainKubernetesTopologyMaterialization. The handler gates on
+	// ReadinessLookup so edges never resolve against uncommitted
+	// KubernetesWorkload nodes.
+	KubernetesTopologyWriter kubernetestopology.Writer
 
 	// KubernetesCorrelationEdgeWriter projects exact live-workload correlation
 	// decisions into canonical RUNS_IMAGE edges between a KubernetesWorkload node

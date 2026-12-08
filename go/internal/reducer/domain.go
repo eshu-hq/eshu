@@ -134,6 +134,7 @@ var canonicalWorkerLanes = []WorkerLane{
 			reducercontract.DomainKubernetesCorrelation,
 			reducercontract.DomainKubernetesCorrelationMaterialization,
 			reducercontract.DomainKubernetesNamespaceMaterialization,
+			reducercontract.DomainKubernetesTopologyMaterialization,
 			reducercontract.DomainKubernetesWorkloadMaterialization,
 			reducercontract.DomainMultiCloudRuntimeDrift,
 			reducercontract.DomainPlatformInfraMaterialization,

@@ -9,6 +9,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/dns"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloudflare"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
 )
 
 // multiTypeDirectMaterializedEdgeFamilies indexes the direct-materialization
@@ -102,6 +103,17 @@ var multiTypeDirectMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 			cloudflare.RetractStaleCloudflareEdgesCypher,
 		},
 		IdentityCypher: cloudflare.CanonicalCloudflareEdgeUpsertCypherFormat,
+	},
+	// kubernetes_topology is the closed-vocabulary relAlternation family for
+	// the live intra-cluster Kubernetes edges (#12231). Every held retract
+	// anchors on one source label and names the whole vocabulary, so a
+	// variant per source label (stale sweep plus by-source) is held.
+	"kubernetes_topology": {
+		EdgeTypes:       topology.RelationshipTypes(),
+		RetractKind:     retractKindRelAlternation,
+		RetractCypher:   topology.RetractStaleEdgesCypher,
+		RetractVariants: topology.RetractEdgeVariants(),
+		IdentityCypher:  topology.CanonicalEdgeUpsertCypherFormat,
 	},
 }
 

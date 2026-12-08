@@ -544,6 +544,11 @@ const (
 	// provenance-only or digest-unresolvable correlation degraded gracefully without
 	// fabricating or dangling edges.
 	SpanReducerKubernetesCorrelationMaterialization = "reducer.kubernetes_correlation_materialization"
+	// SpanReducerKubernetesTopologyMaterialization wraps the live Kubernetes
+	// topology projection (#12231): fact load, node and edge row build, the
+	// batched node and MATCH-MATCH-MERGE edge writes, and the scoped stale
+	// retracts. It carries node, edge, and skipped-reference counts.
+	SpanReducerKubernetesTopologyMaterialization = "reducer.kubernetes_topology_materialization"
 	// SpanReducerCrossplaneSatisfiedByMaterialization wraps the Crossplane
 	// Claim -> XRD SATISFIED_BY edge projection (issue #5347): own-scope
 	// content-entity fact load, cross-scope active CrossplaneXRD fact load,

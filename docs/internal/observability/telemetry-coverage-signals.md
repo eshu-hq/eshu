@@ -38,6 +38,7 @@ the right name when adding a new stage.
 | reducer.observability_coverage_materialization | go/internal/telemetry/contract.go | `eshu_dp_observability_coverage_edges_total` | span reducer |
 | reducer.iam_can_assume_materialization | go/internal/telemetry/contract.go | `eshu_dp_iam_can_assume_edges_total` | span reducer |
 | reducer.kubernetes_correlation_materialization | go/internal/telemetry/contract.go | `eshu_dp_kubernetes_correlation_edges_total` | span reducer |
+| reducer.kubernetes_topology_materialization | go/internal/telemetry/contract.go | `eshu_dp_kubernetes_topology_writes_total` | span reducer |
 | reducer.crossplane_satisfied_by_materialization | go/internal/telemetry/contract.go | `eshu_dp_crossplane_satisfied_by_edges_total` | span reducer |
 | reducer.s3_logs_to_materialization | go/internal/telemetry/contract.go | `eshu_dp_s3_logs_to_edges_total` | span reducer |
 | reducer.rds_posture_materialization | go/internal/telemetry/contract.go | `eshu_dp_postgres_query_duration_seconds` | span reducer |

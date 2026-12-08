@@ -1,0 +1,269 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package topology
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
+
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/truth"
+)
+
+// NodesNotReadyFailureClass marks an in-handler readiness miss: the intent ran
+// before DomainKubernetesWorkloadMaterialization committed the generation's
+// KubernetesWorkload nodes. The reducer queue treats it as a non-counting
+// retry class, so a readiness miss never spends the retry budget.
+const NodesNotReadyFailureClass = "kubernetes_topology_nodes_not_ready"
+
+// DomainDefinition returns the additive definition for live Kubernetes
+// topology projection. It is additive because the handler needs an explicitly
+// wired Writer and FactLoader; registering it without them would drop every
+// intent.
+func DomainDefinition() reducercontract.DomainDefinition {
+	return reducercontract.DomainDefinition{
+		Domain:  reducercontract.DomainKubernetesTopologyMaterialization,
+		Summary: "project live Kubernetes topology objects and their intra-cluster edges into the canonical graph",
+		Ownership: reducercontract.OwnershipShape{
+			CrossSource:    true,
+			CrossScope:     true,
+			CanonicalWrite: true,
+		},
+		TruthContract: truth.Contract{
+			CanonicalKind: "kubernetes_topology_materialization",
+			SourceLayers:  []truth.Layer{truth.LayerObservedResource},
+		},
+	}
+}
+
+// Writer persists live Kubernetes topology. Implementations MUST be idempotent
+// by node uid and by (source uid, type, target uid), MUST NOT create an edge
+// endpoint (a row whose endpoint node is absent is a no-op), and MUST scope
+// every retract to the given scope, generation, and evidence source.
+// *storage/cypher/kubernetes/topology.GraphWriter implements it.
+type Writer interface {
+	WriteKubernetesTopologyNodes(ctx context.Context, label string, rows []map[string]any, scopeID, generationID, evidenceSource string) error
+	WriteKubernetesTopologyEdges(ctx context.Context, rows []map[string]any, scopeID, generationID, evidenceSource string) error
+	RetractStaleKubernetesTopologyEdges(ctx context.Context, scopeID, clusterID, generationID, evidenceSource string) error
+	RetractStaleKubernetesTopologyEdgesBySources(ctx context.Context, scopeID string, sources map[string][]string, generationID, evidenceSource string) error
+	RetractStaleKubernetesTopologyNodes(ctx context.Context, clusterID, generationID, evidenceSource string) error
+}
+
+// Handler reduces one kubernetes_topology_materialization intent. It waits for
+// the generation's KubernetesWorkload nodes, loads the generation's
+// kubernetes_live facts, writes the topology nodes and then the edges, and
+// then retracts what the generation did not refresh. A complete snapshot
+// (payload reconcile_complete with cluster_id, and no quarantined fact)
+// retracts stale edges and nodes cluster-wide. Any other snapshot retracts
+// stale edges only from the sources it observed and never deletes a node.
+type Handler struct {
+	FactLoader factload.FactLoader
+	Writer     Writer
+	// ReadinessLookup reports whether the workload canonical-nodes phase is
+	// committed. Nil keeps the gate open (test wiring only).
+	ReadinessLookup gpphase.ReadinessLookup
+	Tracer          trace.Tracer
+	Instruments     *telemetry.Instruments
+}
+
+// Handle executes one live Kubernetes topology intent.
+func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (reducercontract.Result, error) {
+	start := time.Now()
+	domain := reducercontract.DomainKubernetesTopologyMaterialization
+	if intent.Domain != domain {
+		return reducercontract.Result{}, fmt.Errorf("kubernetes topology handler does not accept domain %q", intent.Domain)
+	}
+	if h.FactLoader == nil || h.Writer == nil {
+		return reducercontract.Result{}, fmt.Errorf("kubernetes topology handler requires a fact loader and a writer")
+	}
+	if h.Tracer != nil {
+		var span trace.Span
+		ctx, span = h.Tracer.Start(ctx, telemetry.SpanReducerKubernetesTopologyMaterialization, trace.WithAttributes(
+			attribute.String(telemetry.LogKeyScopeID, intent.ScopeID),
+			attribute.String(telemetry.LogKeyGenerationID, intent.GenerationID),
+		))
+		defer span.End()
+	}
+	if !h.workloadNodesReady(intent) {
+		return reducercontract.Result{}, nodesNotReadyError{scopeID: intent.ScopeID, generationID: intent.GenerationID}
+	}
+
+	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, FactKinds())
+	if err != nil {
+		return reducercontract.Result{}, fmt.Errorf("load facts for kubernetes topology: %w", err)
+	}
+	snapshot, err := Build(envelopes)
+	if err != nil {
+		// A fatal decode error fails before any retract, so a version skew
+		// never deletes the prior generation's graph.
+		return reducercontract.Result{}, err
+	}
+	invalid := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, domain, intent.ScopeID, intent.GenerationID, snapshot.Quarantined)
+	clusterID, complete, err := completeSnapshot(intent, snapshot, invalid)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
+
+	nodeCount := 0
+	for _, label := range nodeLabels {
+		rows := snapshot.Nodes[label]
+		if len(rows) == 0 {
+			continue
+		}
+		if err := h.Writer.WriteKubernetesTopologyNodes(ctx, label, rows, intent.ScopeID, intent.GenerationID, EvidenceSource); err != nil {
+			return reducercontract.Result{}, fmt.Errorf("write kubernetes topology %s nodes: %w", label, err)
+		}
+		nodeCount += len(rows)
+		h.recordWrites(ctx, "node", label, len(rows))
+	}
+	if len(snapshot.Edges) > 0 {
+		if err := h.Writer.WriteKubernetesTopologyEdges(ctx, snapshot.Edges, intent.ScopeID, intent.GenerationID, EvidenceSource); err != nil {
+			return reducercontract.Result{}, fmt.Errorf("write kubernetes topology edges: %w", err)
+		}
+		h.recordEdgeWrites(ctx, snapshot.Edges)
+	}
+
+	// Retracts run after the current generation is written, so a retract
+	// failure can leave stale state behind but never removes current truth.
+	reconciliation := "by_source"
+	if complete {
+		reconciliation = "complete"
+		if err := h.Writer.RetractStaleKubernetesTopologyEdges(ctx, intent.ScopeID, clusterID, intent.GenerationID, EvidenceSource); err != nil {
+			return reducercontract.Result{}, fmt.Errorf("retract stale kubernetes topology edges: %w", err)
+		}
+		if err := h.Writer.RetractStaleKubernetesTopologyNodes(ctx, clusterID, intent.GenerationID, EvidenceSource); err != nil {
+			return reducercontract.Result{}, fmt.Errorf("retract stale kubernetes topology nodes: %w", err)
+		}
+	} else if len(snapshot.Sources) > 0 {
+		if err := h.Writer.RetractStaleKubernetesTopologyEdgesBySources(ctx, intent.ScopeID, snapshot.Sources, intent.GenerationID, EvidenceSource); err != nil {
+			return reducercontract.Result{}, fmt.Errorf("retract stale kubernetes topology edges by source: %w", err)
+		}
+	}
+	h.recordSkipped(ctx, snapshot.Skipped)
+
+	skipped := 0
+	for _, count := range snapshot.Skipped {
+		skipped += count
+	}
+	trace.SpanFromContext(ctx).SetAttributes(
+		attribute.Int("node_count", nodeCount),
+		attribute.Int("edge_count", len(snapshot.Edges)),
+		attribute.Int("skipped_ref_count", skipped),
+	)
+	slog.InfoContext(ctx, "kubernetes topology materialization completed",
+		slog.String(telemetry.LogKeyDomain, string(domain)),
+		slog.String(telemetry.LogKeyScopeID, intent.ScopeID),
+		slog.String(telemetry.LogKeyGenerationID, intent.GenerationID),
+		slog.Int("fact_count", len(envelopes)),
+		slog.Int("node_count", nodeCount),
+		slog.Int("edge_count", len(snapshot.Edges)),
+		slog.Int("skipped_unresolved", snapshot.Skipped[skipUnresolved]),
+		slog.Int("skipped_ambiguous", snapshot.Skipped[skipAmbiguous]),
+		slog.Int("skipped_endpoint_missing", snapshot.Skipped[skipEndpointMissing]),
+		slog.Int("input_invalid_count", invalid),
+		slog.String("reconciliation", reconciliation),
+		slog.Float64("duration_seconds", time.Since(start).Seconds()),
+	)
+	return reducercontract.Result{
+		IntentID: intent.IntentID,
+		Domain:   domain,
+		Status:   reducercontract.ResultStatusSucceeded,
+		EvidenceSummary: fmt.Sprintf(
+			"materialized %d topology node(s) and %d edge(s) from %d fact(s); %d reference(s) skipped; %d input_invalid fact(s) quarantined; reconciliation=%s",
+			nodeCount, len(snapshot.Edges), len(envelopes), skipped, invalid, reconciliation,
+		),
+		CanonicalWrites: nodeCount + len(snapshot.Edges),
+		SubSignals:      factdecode.InputInvalidSubSignals(invalid),
+	}, nil
+}
+
+// completeSnapshot reports whether this intent may retract cluster-wide. It
+// requires reconcile_complete with a cluster_id that every node row shares,
+// and no quarantined fact: a malformed fact could hide a live object, and
+// retracting around it would delete current truth.
+func completeSnapshot(intent reducercontract.Intent, snapshot Snapshot, invalid int) (string, bool, error) {
+	reconcileComplete, _ := intent.Payload["reconcile_complete"].(bool)
+	if !reconcileComplete {
+		return "", false, nil
+	}
+	clusterID, _ := intent.Payload["cluster_id"].(string)
+	clusterID = strings.TrimSpace(clusterID)
+	if clusterID == "" {
+		return "", false, fmt.Errorf("reconcile complete kubernetes topology snapshot requires cluster_id")
+	}
+	for label, rows := range snapshot.Nodes {
+		for _, row := range rows {
+			if rowCluster, _ := row["cluster_id"].(string); rowCluster != clusterID {
+				return "", false, fmt.Errorf("reconcile complete kubernetes topology snapshot cluster_id %q does not match %s row cluster_id %q", clusterID, label, rowCluster)
+			}
+		}
+	}
+	return clusterID, invalid == 0, nil
+}
+
+func (h Handler) workloadNodesReady(intent reducercontract.Intent) bool {
+	if h.ReadinessLookup == nil {
+		return true
+	}
+	key, ok := gpphase.KeyFromScope(intent.ScopeID, intent.GenerationID, intent.EntityKeys, gpphase.KeyspaceKubernetesWorkloadUID)
+	if !ok {
+		return false
+	}
+	ready, found := h.ReadinessLookup(key, gpphase.PhaseCanonicalNodesCommitted)
+	return found && ready
+}
+
+func (h Handler) recordWrites(ctx context.Context, kind, label string, count int) {
+	if h.Instruments == nil || h.Instruments.KubernetesTopologyWrites == nil || count == 0 {
+		return
+	}
+	h.Instruments.KubernetesTopologyWrites.Add(ctx, int64(count), metric.WithAttributes(
+		attribute.String("write_kind", kind), attribute.String("graph_label", label),
+	))
+}
+
+func (h Handler) recordEdgeWrites(ctx context.Context, edges []map[string]any) {
+	byType := map[string]int{}
+	for _, edge := range edges {
+		relType, _ := edge["relationship_type"].(string)
+		byType[relType]++
+	}
+	for _, relType := range sortedKeys(byType) {
+		h.recordWrites(ctx, "edge", relType, byType[relType])
+	}
+}
+
+func (h Handler) recordSkipped(ctx context.Context, skipped map[string]int) {
+	if h.Instruments == nil || h.Instruments.KubernetesTopologyRefsSkipped == nil {
+		return
+	}
+	for _, reason := range sortedKeys(skipped) {
+		h.Instruments.KubernetesTopologyRefsSkipped.Add(ctx, int64(skipped[reason]), metric.WithAttributes(
+			attribute.String("skip_reason", reason),
+		))
+	}
+}
+
+type nodesNotReadyError struct{ scopeID, generationID string }
+
+func (e nodesNotReadyError) Error() string {
+	return fmt.Sprintf("canonical kubernetes workload nodes not committed for scope %s generation %s", e.scopeID, e.generationID)
+}
+
+// Retryable reports that the intent should re-enter the queue.
+func (nodesNotReadyError) Retryable() bool { return true }
+
+// FailureClass names the non-counting readiness class.
+func (nodesNotReadyError) FailureClass() string { return NodesNotReadyFailureClass }

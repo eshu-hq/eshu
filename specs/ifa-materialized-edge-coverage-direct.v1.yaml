@@ -752,6 +752,20 @@ waivers:
     issue: "#6228"
     waived: "2026-12-07"
     reason: "No live fault-injection matrix cell drives the cloud_dns IN_ZONE|ROUTES_TO family yet; tracked under #6228 alongside determinism."
+  # kubernetes_topology (#12231): registered with honest waivers until live Odu
+  # and determinism/fault-injection shard wiring lands under #6228. Unit and
+  # live Neo4j proofs cover each intra-cluster edge, missing-endpoint no-op,
+  # idempotent re-write, and complete/partial stale retraction.
+  - surface: "materialized_edges:kubernetes_topology"
+    proof_gate: ifa-determinism
+    issue: "#6228"
+    waived: "2026-12-08"
+    reason: "No cataloged Odu, vacuity guard, or determinism matrix wiring yet for the kubernetes_topology intra-cluster edge family; tracked under #6228."
+  - surface: "materialized_edges:kubernetes_topology"
+    proof_gate: ifa-fault-injection
+    issue: "#6228"
+    waived: "2026-12-08"
+    reason: "No live fault-injection matrix cell drives the kubernetes_topology intra-cluster edge family yet; tracked under #6228 alongside determinism."
   # indirect_exposure (#12305): registered with honest waivers until live Odu
   # and determinism/fault-injection shard wiring lands under #6228. Unit tests
   # cover ALB/NLB/CloudFront/API Gateway/WAF/ASG exposure chains, negative
