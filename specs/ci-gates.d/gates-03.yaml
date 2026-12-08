@@ -98,6 +98,7 @@ gates:
       - "scripts/test-verify-openapi.sh"
       - "scripts/test-verify-openapi-subpackage.sh"
       - "scripts/verify-openapi.sh"
+      - "scripts/lib/gate-fix-hint.sh"
     self_test_triggers:
       - "scripts/lib/*verify-openapi*.sh"
       - "scripts/test-verify-openapi.sh"
@@ -261,6 +262,7 @@ gates:
       - "scripts/generate-fact-kind-registry.sh"
       - "scripts/test-verify-fact-kind-registry.sh"
       - "scripts/verify-fact-kind-registry.sh"
+      - "scripts/lib/gate-fix-hint.sh"
     self_test_triggers:
       - "go/cmd/fact-kind-registry/**"
       - "scripts/generate-fact-kind-registry.sh"
@@ -292,6 +294,7 @@ gates:
       - "scripts/generate-contracttest.sh"
       - "scripts/test-verify-contracttest.sh"
       - "scripts/verify-contracttest.sh"
+      - "scripts/lib/gate-fix-hint.sh"
     self_test_triggers:
       - "go/internal/collector/conformance/contract/**"
       - "scripts/generate-contracttest.sh"

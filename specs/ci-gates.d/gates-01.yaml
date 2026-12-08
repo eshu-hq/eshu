@@ -314,6 +314,7 @@ gates:
       # glob cannot drift as files are added.
       - "scripts/lib/*markdown-line-cap*"
       - "scripts/lib/test-merge-ref-fixture.sh"
+      - "scripts/lib/gate-fix-hint.sh"
     self_test_triggers:
       - ".github/workflows/test.yml"
       - "scripts/verify-markdown-line-cap.sh"
@@ -385,6 +386,7 @@ gates:
       - "go/**"
       - "scripts/test-verify-package-docs.sh"
       - "scripts/verify-package-docs.sh"
+      - "scripts/lib/gate-fix-hint.sh"
     self_test_triggers:
       - "scripts/test-verify-package-docs.sh"
       - "scripts/verify-package-docs.sh"

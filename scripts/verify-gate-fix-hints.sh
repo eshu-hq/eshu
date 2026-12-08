@@ -36,9 +36,9 @@ if [ ! -f "$baseline" ]; then
     "git checkout origin/main -- specs/gate-fix-hint-baseline.txt"
   exit 2
 fi
-if ! command -v rg >/dev/null 2>&1; then
-  gate_fail_with_fix "rg not available in PATH" \
-    "install ripgrep, then re-run bash scripts/verify-gate-fix-hints.sh"
+if ! command -v python3 >/dev/null 2>&1; then
+  gate_fail_with_fix "python3 not available in PATH" \
+    "install python3, then re-run bash scripts/verify-gate-fix-hints.sh"
   exit 2
 fi
 
@@ -56,20 +56,103 @@ checked=0
 new_without_hint=()
 stale_entries=()
 
+# A hint must be code, not prose: comments are stripped with a quote-aware
+# scan, so neither a full-line `# FIX:` note nor an inline trailing comment
+# like `echo hi # FIX: nope` can satisfy the ratchet. A `#` inside single or
+# double quotes is NOT a comment (runtime hints such as printf "# FIX: ..."
+# keep passing); per shell rules an unquoted `#` starts a comment only at a
+# word boundary (start of line or after whitespace or `;|&()<>`). The `FIX:`
+# token must not be the tail of a longer uppercase word (`PREFIX:` and
+# `SUFFIX:` merely contain `FIX:`). Helpers match as call sites. One python3
+# pass over every gate prints the basenames that carry a hint.
+hinted_names="$(
+  python3 -c '
+import re
+import sys
+pat = re.compile(r"(^|[^A-Z0-9_])FIX:|\bgate_fail_with_fix\b|\bgate_print_fix\b")
+bounds = set(" \t;|&()<>")
+def strip(line):
+    out = []
+    i = 0
+    n = len(line)
+    single = False
+    double = False
+    prev = " "
+    while i < n:
+        c = line[i]
+        if single:
+            out.append(c)
+            if c == chr(39):
+                single = False
+            prev = c
+            i += 1
+        elif double:
+            out.append(c)
+            if c == chr(92) and i + 1 < n:
+                out.append(line[i + 1])
+                i += 2
+            else:
+                if c == chr(34):
+                    double = False
+                i += 1
+            prev = "x"
+        else:
+            if c == chr(92) and i + 1 < n:
+                out.append(c)
+                out.append(line[i + 1])
+                i += 2
+                prev = "x"
+            elif c == chr(39):
+                single = True
+                out.append(c)
+                i += 1
+                prev = c
+            elif c == chr(34):
+                double = True
+                out.append(c)
+                i += 1
+                prev = c
+            elif c == chr(35):
+                if prev in bounds:
+                    break
+                out.append(c)
+                i += 1
+                prev = c
+            else:
+                out.append(c)
+                i += 1
+                prev = c
+    return "".join(out)
+for path in sys.argv[1:]:
+    try:
+        with open(path) as fh:
+            text = fh.read()
+    except OSError:
+        continue
+    for line in text.split("\n"):
+        if pat.search(strip(line)):
+            sys.stdout.write(path.rsplit("/", 1)[-1] + "\n")
+            break
+' "${repo_root}"/scripts/verify-*.sh
+)"
+hinted_names="
+${hinted_names}
+"
+
 for gate in "${repo_root}"/scripts/verify-*.sh; do
   name="$(basename "$gate")"
   [ "$name" = "$self_name" ] && continue
   checked=$((checked + 1))
-  # A hint must be code, not prose: full-line `#` comments are stripped, so
-  # a comment-only `FIX:` note cannot satisfy the ratchet, and the `FIX:`
-  # token must not be the tail of a longer uppercase word (`PREFIX:` and
-  # `SUFFIX:` merely contain `FIX:`). Helpers match as call sites.
-  if rg -v '^[[:space:]]*#' "$gate" | rg -q '(^|[^A-Z0-9_])FIX:|\bgate_fail_with_fix\b|\bgate_print_fix\b'; then
-    if [ -n "${exempt[$name]:-}" ]; then
-      stale_entries+=("$name")
-    fi
-    continue
-  fi
+  case "$hinted_names" in
+    *"
+${name}
+"*)
+      if [ -n "${exempt[$name]:-}" ]; then
+        stale_entries+=("$name")
+      fi
+      continue
+      ;;
+  esac
   if [ -z "${exempt[$name]:-}" ]; then
     new_without_hint+=("$name")
   fi

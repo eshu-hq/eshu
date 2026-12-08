@@ -103,6 +103,40 @@ if [ -x "$ratchet" ]; then
     report FAIL "ratchet RED on a printf newline-escaped FIX: hint"
   fi
 
+  # 2e. RED: an inline trailing `# FIX:` comment is prose, not a hint.
+  printf '#!/usr/bin/env bash\necho hi # FIX: nope\n' \
+    >"${fixture}/scripts/verify-new-nohint.sh"
+  if ESHU_GATE_FIX_HINTS_REPO_ROOT="$fixture" \
+    ESHU_GATE_FIX_HINTS_BASELINE="${fixture}/baseline.txt" \
+    bash "$ratchet" 2>"${fixture}/trailing.err"; then
+    report FAIL "ratchet passed an inline trailing FIX: comment, want RED"
+  else
+    report PASS "ratchet RED on an inline trailing FIX: comment"
+  fi
+
+  # 2f. GREEN: a `#` inside quotes is code, not a comment, so an emitted
+  # printf "# FIX: ..." hint still counts after comment stripping.
+  printf '#!/usr/bin/env bash\nprintf "# FIX: real\\n" >&2\nexit 1\n' \
+    >"${fixture}/scripts/verify-new-nohint.sh"
+  if ESHU_GATE_FIX_HINTS_REPO_ROOT="$fixture" \
+    ESHU_GATE_FIX_HINTS_BASELINE="${fixture}/baseline.txt" \
+    bash "$ratchet" >/dev/null 2>&1; then
+    report PASS "ratchet GREEN on a quoted-hash FIX: hint"
+  else
+    report FAIL "ratchet RED on a quoted-hash FIX: hint"
+  fi
+
+  # 2g. GREEN: a trailing comment after a real call site changes nothing.
+  printf '#!/usr/bin/env bash\ngate_fail_with_fix "broken" "run gen.sh" # trailing note\n' \
+    >"${fixture}/scripts/verify-new-nohint.sh"
+  if ESHU_GATE_FIX_HINTS_REPO_ROOT="$fixture" \
+    ESHU_GATE_FIX_HINTS_BASELINE="${fixture}/baseline.txt" \
+    bash "$ratchet" >/dev/null 2>&1; then
+    report PASS "ratchet GREEN on a call site with a trailing comment"
+  else
+    report FAIL "ratchet RED on a call site with a trailing comment"
+  fi
+
   # 3. GREEN: the same script using gate_fail_with_fix passes.
   printf '#!/usr/bin/env bash\nsource lib/gate-fix-hint.sh\ngate_fail_with_fix "broken" "run gen.sh"\n' \
     >"${fixture}/scripts/verify-new-nohint.sh"
