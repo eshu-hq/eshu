@@ -339,6 +339,16 @@ const satelliteEnvelopeShardMarkedBlockTarget = `{"schema_version":"eshu.compone
 	`"scope_id":"sa-sat-host#shard-0","repository":"Example-Org/Left-Repo",` +
 	`"allowed_repositories":["example-org/left-repo"]}]}}`
 
+// satelliteEnvelopeHostScopeTargetNamesNothing carries a single
+// repository-scope target under the host scope id with no repository: it
+// survives decoding but can never cover an anchored read, so the
+// membership stays unknowable.
+const satelliteEnvelopeHostScopeTargetNamesNothing = `{"schema_version":"eshu.component.instance.v1",` +
+	`"component_id":"dev.eshu.collector.security_alerts",` +
+	`"host":{"source_system":"security_alert","scope":{"id":"sa-sat-host","kind":"security_alert"}},` +
+	`"component_config":{"targets":[{"provider":"github_dependabot","scope":"repository",` +
+	`"scope_id":"sa-sat-host","allowed_repositories":[]}]}}`
+
 // TestSecurityAlertDecoderDroppedTargetKeepsUnknownMembership is the
 // contract-mismatch regression: a satellite block target dropped as
 // unclaimable (a foreign scope here) still names a repository the
@@ -359,6 +369,7 @@ func TestSecurityAlertDecoderDroppedTargetKeepsUnknownMembership(t *testing.T) {
 	}{
 		{"foreign scope", satelliteEnvelopeMixedBlockTargets, "repository:r_foreign"},
 		{"shard-marked scope", satelliteEnvelopeShardMarkedBlockTarget, "repository:r_left"},
+		{"host-scope target naming nothing", satelliteEnvelopeHostScopeTargetNamesNothing, "repository:r_foreign"},
 	}
 	for _, tc := range cases {
 		handler := &Handler{
