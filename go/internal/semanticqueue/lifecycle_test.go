@@ -4,6 +4,8 @@
 package semanticqueue_test
 
 import (
+	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -81,4 +83,39 @@ func TestRetryRejectsPastNextAttempt(t *testing.T) {
 	if err == nil {
 		t.Fatal("Retry() error = nil, want next-attempt validation error")
 	}
+}
+
+// TestRetryAttemptCountWrapFiresMonotonicTripwire pins the #12388 hardening:
+// the monotonicity assertion is strictly greater, not == +1, so a MaxInt
+// AttemptCount whose increment wraps to MinInt fires the tripwire instead of
+// silently passing (MinInt == MaxInt+1 under wraparound). invariant.Always
+// panics under go test, so the wrapped retry must panic with the
+// semanticqueue.attempt_count_monotonic name.
+func TestRetryAttemptCountWrapFiresMonotonicTripwire(t *testing.T) {
+	t.Parallel()
+
+	plan, err := semanticqueue.BuildPlan(basePlanRequest())
+	if err != nil {
+		t.Fatalf("BuildPlan() error = %v, want nil", err)
+	}
+	job := plan.Jobs[0]
+	job.AttemptCount = math.MaxInt
+	now := fixedTime().Add(time.Minute)
+	next := now.Add(5 * time.Minute)
+
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Error("Retry() with wrapped AttemptCount did not panic, want semanticqueue.attempt_count_monotonic tripwire")
+			return
+		}
+		msg, ok := r.(string)
+		if !ok || !strings.Contains(msg, "semanticqueue.attempt_count_monotonic") {
+			t.Errorf("Retry() panic = %v, want semanticqueue.attempt_count_monotonic", r)
+		}
+	}()
+	_, _ = semanticqueue.Retry(job, now, next, semanticqueue.Failure{
+		Class:   semanticqueue.FailureClassProviderUnavailable,
+		Message: "provider returned retryable unavailable",
+	})
 }
