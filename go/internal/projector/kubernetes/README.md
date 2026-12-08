@@ -4,7 +4,7 @@
 
 This package recognizes Kubernetes live pod-template and namespace facts and
 builds reducer intents for workload correlation, canonical workload nodes,
-image edges, and namespace reconciliation.
+image edges, intra-cluster topology, and namespace reconciliation.
 
 ## Ownership boundary
 
@@ -23,6 +23,10 @@ readiness publication.
   `KubernetesWorkload` node intent.
 - `BuildCorrelationMaterializationReducerIntent` builds the `RUNS_IMAGE` edge
   materialization intent.
+- `BuildTopologyMaterializationReducerIntent` builds the
+  `kubernetes_topology_materialization` intent (Services, Ingresses, Nodes,
+  PVCs, Secrets, ExternalSecrets, Gateway routes, GitOps applications, and
+  their edges, #12231).
 - `BuildNamespaceMaterializationReducerIntent` builds the namespace-node,
   recognized-environment-binding, and live-objects read-model intent.
 
@@ -31,7 +35,8 @@ readiness publication.
 Builders depend on `internal/projector/intent.FactLookup`; this package must not
 import the root projector package. The workload-node and image-edge builders
 share `kubernetes_workload_materialization:<scope>` so edge projection waits
-for canonical workload-node readiness.
+for canonical workload-node readiness. The topology builder uses the same key
+for the same reason.
 
 ## Telemetry
 
@@ -41,8 +46,14 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
 
 - Pod-template builders use the earliest matching fact and preserve source-ref
   precedence with trimmed collector-kind fallback.
-- The workload-node and image-edge intents must keep their shared acceptance
-  key. Splitting it can leave the edge readiness gate waiting forever.
+- The workload-node, image-edge, and topology intents must keep their shared
+  acceptance key. Splitting it can leave the edge readiness gate waiting
+  forever.
+- The topology intent triggers only on a pod-template fact, because without
+  workload nodes its readiness phase never publishes. A cluster generation
+  with no pod template therefore projects no topology and retracts none. The
+  topology and namespace builders share `reconcileSnapshotPayload`, so a
+  cluster-wide retract needs the same complete-snapshot rule in both.
 - Namespace facts, or any other `kubernetes_live` object fact (#12230; not
   relationship or warning facts alone), trigger one scope-keyed intent: the
   reducer also projects every object into `kubernetes_live_objects_current`,

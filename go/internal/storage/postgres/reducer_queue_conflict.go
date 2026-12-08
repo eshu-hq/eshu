@@ -114,6 +114,7 @@ var reducerResourceConflictPolicies = []reducerResourceConflictPolicy{
 	blockedResourceConflictPolicy(reducer.DomainEC2InternetExposureMaterialization),
 	blockedResourceConflictPolicy(reducer.DomainEC2BlockDeviceKMSPostureMaterialization),
 	blockedResourceConflictPolicy(reducer.DomainKubernetesCorrelationMaterialization),
+	blockedResourceConflictPolicy(reducer.DomainKubernetesTopologyMaterialization),
 	blockedResourceConflictPolicy(reducer.DomainSecurityGroupReachabilityMaterialization),
 }
 

@@ -267,7 +267,7 @@ func terraformStateCrossStackLookupFor(
 }
 
 // buildReducerKubernetesHandlers assembles the kubernetes correlation writer,
-// the canonical workload/correlation graph writers, and the
+// the canonical workload/correlation/topology graph writers, and the
 // kubernetes_live_objects_current projector (#12230).
 func buildReducerKubernetesHandlers(
 	database db.ExecQueryer,
@@ -281,6 +281,7 @@ func buildReducerKubernetesHandlers(
 		KubernetesWorkloadNodeWriter:        graphWriters.kubernetesWorkloadNode,
 		KubernetesNamespaceNodeWriter:       graphWriters.kubernetesNamespaceNode,
 		KubernetesCorrelationEdgeWriter:     graphWriters.kubernetesCorrelationEdge,
+		KubernetesTopologyWriter:            graphWriters.kubernetesTopology,
 		KubernetesCorrelationReopenRecorder: postgres.NewIngestionStore(database),
 		KubernetesLiveObjectsProjector:      kubeobjects.NewProjector(pgkubernetes.NewStore(database), instruments),
 	}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	kubernetestopology "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
 )
 
@@ -26,6 +27,9 @@ import (
 // kubernetes_workload_uid keyspace — a different keyspace than the AWS/COVERS
 // cloud_resource_uid gate, so it requires its own clause.
 type kubernetesCorrelationReadinessQueueDB struct {
+	// domain is the gated reducer domain; empty means
+	// kubernetes_correlation_materialization.
+	domain       reducercontract.Domain
 	now          time.Time
 	phaseReady   bool
 	status       string
@@ -42,11 +46,15 @@ func (database *kubernetesCorrelationReadinessQueueDB) QueryContext(_ context.Co
 		return nil, fmt.Errorf("unexpected query: %s", query)
 	}
 	database.claimQueries++
+	domain := database.domain
+	if domain == "" {
+		domain = reducer.DomainKubernetesCorrelationMaterialization
+	}
 
 	// The claim gate must fence the kubernetes edge domain on the workload-uid
 	// keyspace, not the cloud_resource_uid keyspace the AWS/COVERS edges use.
-	if !strings.Contains(query, "kubernetes_correlation_materialization") {
-		return nil, fmt.Errorf("claim query missing kubernetes correlation readiness gate:\n%s", query)
+	if !strings.Contains(query, string(domain)) {
+		return nil, fmt.Errorf("claim query missing %s readiness gate:\n%s", domain, query)
 	}
 	if !strings.Contains(query, "kubernetes_workload_uid") {
 		return nil, fmt.Errorf("claim query missing kubernetes_workload_uid keyspace gate:\n%s", query)
@@ -54,7 +62,7 @@ func (database *kubernetesCorrelationReadinessQueueDB) QueryContext(_ context.Co
 
 	hasReadinessGate := queryHasBoundedReadinessRequirement(
 		query,
-		string(reducer.DomainKubernetesCorrelationMaterialization),
+		string(domain),
 		"kubernetes_workload_uid",
 		"canonical_nodes_committed",
 	) && queryHasPayloadReadinessLookup(query, "fact_work_items", "readiness_req", "readiness_phase")
@@ -74,7 +82,7 @@ func (database *kubernetesCorrelationReadinessQueueDB) QueryContext(_ context.Co
 		"reducer-k8s-edge-1",
 		"k8s:prod-us-east-1",
 		"gen-k8s-1",
-		string(reducer.DomainKubernetesCorrelationMaterialization),
+		string(domain),
 		database.attemptCount + 1,
 		int64(0),
 		database.now.Add(-time.Minute),
@@ -95,9 +103,24 @@ func kubernetesCorrelationReadinessQueue(database *kubernetesCorrelationReadines
 
 func TestReducerQueueClaimWaitsForKubernetesWorkloadReadinessBehavior(t *testing.T) {
 	t.Parallel()
+	assertKubernetesWorkloadReadinessGatesClaim(t, reducer.DomainKubernetesCorrelationMaterialization)
+}
+
+// TestReducerQueueClaimWaitsForKubernetesTopologyReadiness proves the durable
+// claim gate holds kubernetes_topology_materialization work until the
+// KubernetesWorkload nodes of the same generation commit (#12231): the
+// topology edges anchor on those workload nodes.
+func TestReducerQueueClaimWaitsForKubernetesTopologyReadiness(t *testing.T) {
+	t.Parallel()
+	assertKubernetesWorkloadReadinessGatesClaim(t, reducer.DomainKubernetesTopologyMaterialization)
+}
+
+func assertKubernetesWorkloadReadinessGatesClaim(t *testing.T, domain reducercontract.Domain) {
+	t.Helper()
 
 	now := time.Date(2026, time.June, 1, 11, 10, 0, 0, time.UTC)
 	database := &kubernetesCorrelationReadinessQueueDB{
+		domain:     domain,
 		now:        now,
 		phaseReady: false,
 		status:     "pending",
@@ -120,7 +143,7 @@ func TestReducerQueueClaimWaitsForKubernetesWorkloadReadinessBehavior(t *testing
 	if !claimed {
 		t.Fatal("Claim() after readiness claimed = false, want true")
 	}
-	if got, want := intent.Domain, reducer.DomainKubernetesCorrelationMaterialization; got != want {
+	if got, want := intent.Domain, domain; got != want {
 		t.Fatalf("claimed domain = %q, want %q", got, want)
 	}
 	if got, want := intent.EntityKeys, []string{"kubernetes_workload_materialization:k8s:prod-us-east-1"}; fmt.Sprint(got) != fmt.Sprint(want) {
@@ -285,6 +308,93 @@ func assertKubernetesCorrelationReadinessClaimDoesNotCountAttempt(t *testing.T, 
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("claim query missing non-counting defer attempt predicate %q:\n%s", want, query)
+		}
+	}
+}
+
+// kubernetesTopologyNodesNotReadyTestError stands in for the topology
+// handler's readiness miss: retryable and self-classified with the
+// kubernetes-topology not-ready failure class.
+type kubernetesTopologyNodesNotReadyTestError struct{}
+
+func (kubernetesTopologyNodesNotReadyTestError) Error() string {
+	return "kubernetes workload nodes not committed"
+}
+
+func (kubernetesTopologyNodesNotReadyTestError) Retryable() bool { return true }
+
+func (kubernetesTopologyNodesNotReadyTestError) FailureClass() string {
+	return kubernetestopology.NodesNotReadyFailureClass
+}
+
+// TestReducerQueueFailDefersKubernetesTopologyReadinessPastAttemptBudget proves
+// a kubernetes-topology readiness miss is non-counting: far past MaxAttempts,
+// Fail re-queues it as retrying and parks a wait row instead of
+// dead-lettering it (#12231).
+func TestReducerQueueFailDefersKubernetesTopologyReadinessPastAttemptBudget(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.June, 2, 11, 0, 0, 0, time.UTC)
+	database := &fakeExecQueryer{}
+	queue := ReducerQueue{
+		database:      database,
+		LeaseOwner:    "reducer-1",
+		LeaseDuration: time.Minute,
+		RetryDelay:    2 * time.Minute,
+		MaxAttempts:   3,
+		Now:           func() time.Time { return now },
+	}
+	intent := reducercontract.Intent{
+		IntentID:     "intent-k8s-topology-1",
+		ScopeID:      "scope-1",
+		GenerationID: "gen-2",
+		AttemptCount: 42,
+	}
+
+	if err := queue.Fail(context.Background(), intent, kubernetesTopologyNodesNotReadyTestError{}); err != nil {
+		t.Fatalf("Fail() error = %v, want nil", err)
+	}
+	if got, want := len(database.queries), 2; got != want {
+		t.Fatalf("query count = %d, want %d", got, want)
+	}
+	if query := database.queries[0].query; !strings.Contains(query, "status = 'retrying'") {
+		t.Fatalf("deferred retry query does not re-queue as retrying:\n%s", query)
+	}
+	if got, want := database.queries[0].args[1], kubernetestopology.NodesNotReadyFailureClass; got != want {
+		t.Fatalf("failure class = %v, want %v", got, want)
+	}
+	if got, want := database.queries[0].args[4], now.Add(WaitingBackstopDelay); got != want {
+		t.Fatalf("next attempt = %v, want %v", got, want)
+	}
+	if got, want := len(database.execs), 1; got != want {
+		t.Fatalf("exec count = %d, want %d", got, want)
+	}
+	if got := database.execs[0].query; !strings.Contains(got, "INSERT INTO reducer_waiting_items") {
+		t.Fatalf("exec is not the wait-row park: %s", got)
+	}
+}
+
+// TestClaimDoesNotCountKubernetesTopologyReadinessDefers asserts both claim
+// paths leave a kubernetes-topology readiness defer's attempt count unchanged.
+func TestClaimDoesNotCountKubernetesTopologyReadinessDefers(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.June, 2, 12, 0, 0, 0, time.UTC)
+	single := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: nil}}}
+	batch := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: nil}}}
+	newQueue := func(database *fakeExecQueryer) ReducerQueue {
+		return ReducerQueue{database: database, LeaseOwner: "test", LeaseDuration: time.Minute, Now: func() time.Time { return now }}
+	}
+	if _, _, err := newQueue(single).Claim(context.Background()); err != nil {
+		t.Fatalf("Claim() error = %v", err)
+	}
+	if _, err := newQueue(batch).ClaimBatch(context.Background(), 5); err != nil {
+		t.Fatalf("ClaimBatch() error = %v", err)
+	}
+	for _, query := range []string{single.queries[0].query, batch.queries[0].query} {
+		want := "work.failure_class = '" + kubernetestopology.NodesNotReadyFailureClass + "'"
+		if !strings.Contains(query, want) {
+			t.Fatalf("claim query missing non-counting defer predicate %q:\n%s", want, query)
 		}
 	}
 }

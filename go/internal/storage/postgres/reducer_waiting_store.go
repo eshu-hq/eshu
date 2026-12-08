@@ -23,6 +23,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/iamescalation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/iaminstprofile"
 	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
+	kubernetestopology "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
 	"github.com/eshu-hq/eshu/go/internal/reducer/rdsposture"
@@ -466,6 +467,7 @@ func waitingPhaseDeferrals() []WaitingDeferral {
 	return []WaitingDeferral{
 		phase(secretsiam.SecretsIAMEndpointNotReadyFailureClass, save),
 		phase(kubernetescorrelation.KubernetesCorrelationNodesNotReadyFailureClass, save),
+		phase(kubernetestopology.NodesNotReadyFailureClass, save),
 		phase(reducer.GCPRelationshipNodesNotReadyFailureClass, save),
 		phase(ec2instance.EC2InstanceIdentityNodesNotReadyFailureClass, save),
 		phase(reducer.AWSRelationshipEC2InstanceNodesNotReadyFailureClass, save),

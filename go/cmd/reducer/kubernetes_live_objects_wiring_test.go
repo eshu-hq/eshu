@@ -6,7 +6,10 @@ package main
 import (
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/graphowner"
 	kubeobjects "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/objects"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
+	cyphertopology "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pgkubernetes "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
@@ -50,5 +53,26 @@ func TestBuildReducerKubernetesHandlersWiresCorrelationReopenRecorder(t *testing
 	handlers := buildReducerKubernetesHandlers(postgres.SQLDB{}, canonicalGraphWriters{}, &telemetry.Instruments{})
 	if _, ok := handlers.KubernetesCorrelationReopenRecorder.(postgres.IngestionStore); !ok {
 		t.Fatalf("KubernetesCorrelationReopenRecorder = %T, want postgres.IngestionStore", handlers.KubernetesCorrelationReopenRecorder)
+	}
+}
+
+// TestBuildReducerKubernetesHandlersWiresTopologyWriter proves the production
+// reducer builds the kubernetes topology GraphWriter and hands that same
+// writer to the kubernetes_topology_materialization handler (#12231); a nil
+// writer leaves the domain unregistered and its intents unclaimed.
+func TestBuildReducerKubernetesHandlersWiresTopologyWriter(t *testing.T) {
+	t.Parallel()
+
+	writers := newCanonicalGraphWriters(nil, nil, 0, (*graphowner.Gate)(nil), (*graphowner.LockOnlyGate)(nil), search.On)
+	if writers.kubernetesTopology == nil {
+		t.Fatal("newCanonicalGraphWriters().kubernetesTopology = nil, want non-nil")
+	}
+	handlers := buildReducerKubernetesHandlers(postgres.SQLDB{}, writers, &telemetry.Instruments{})
+	got, ok := handlers.KubernetesTopologyWriter.(*cyphertopology.GraphWriter)
+	if !ok {
+		t.Fatalf("KubernetesTopologyWriter = %T, want *topology.GraphWriter", handlers.KubernetesTopologyWriter)
+	}
+	if got != writers.kubernetesTopology {
+		t.Fatal("KubernetesTopologyWriter is not the canonical topology writer")
 	}
 }

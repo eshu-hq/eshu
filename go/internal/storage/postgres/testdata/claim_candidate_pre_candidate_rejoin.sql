@@ -58,6 +58,7 @@ WITH reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_un
         ('ec2_instance_identity_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('s3_internet_exposure_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('kubernetes_correlation_materialization', 'kubernetes_workload_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
+        ('kubernetes_topology_materialization', 'kubernetes_workload_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('security_group_reachability_materialization', 'security_group_rule_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('security_group_reachability_materialization', 'security_group_endpoint_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('security_group_reachability_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
@@ -86,6 +87,7 @@ reducer_claim_readiness_domains(domain, gate_class, acceptance_unit_source) AS (
         ('ec2_instance_identity_materialization', 'cloud_resource_uid', 'payload_entity_key'),
         ('s3_internet_exposure_materialization', 'cloud_resource_uid', 'payload_entity_key'),
         ('kubernetes_correlation_materialization', 'kubernetes_workload_uid', 'payload_entity_key'),
+        ('kubernetes_topology_materialization', 'kubernetes_workload_uid', 'payload_entity_key'),
         ('security_group_reachability_materialization', 'security_group_reachability', 'payload_entity_key'),
         ('ec2_uses_profile_materialization', 'ec2_scope_prefix', 'scope_prefix'),
         ('ec2_block_device_kms_posture_materialization', 'ec2_scope_prefix', 'scope_prefix')

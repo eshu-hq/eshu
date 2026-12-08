@@ -308,6 +308,13 @@ const (
 	// provenance-only and fabricate no edge. See issue #388 and
 	// #388.
 	DomainKubernetesCorrelationMaterialization = reducercontract.DomainKubernetesCorrelationMaterialization
+	// DomainKubernetesTopologyMaterialization projects one cluster
+	// generation's Services, Ingresses, Nodes, PVCs, Secrets, ExternalSecrets,
+	// Gateway routes, and GitOps applications plus the intra-cluster edges
+	// between them and the committed KubernetesWorkload nodes. It gates on the
+	// same KubernetesWorkload canonical-nodes phase as
+	// DomainKubernetesCorrelationMaterialization (#12231).
+	DomainKubernetesTopologyMaterialization = reducercontract.DomainKubernetesTopologyMaterialization
 	// DomainKubernetesNamespaceMaterialization materializes
 	// kubernetes_live.namespace facts into canonical KubernetesNamespace graph
 	// nodes keyed by the collector-emitted object_id ((cluster_id, namespace)

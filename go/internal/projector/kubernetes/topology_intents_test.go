@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package kubernetes
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
+	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/scope"
+)
+
+func TestTopologyMaterializationIntentContract(t *testing.T) {
+	t.Parallel()
+
+	const (
+		scopeID      = "k8s://prod-us-east-1"
+		generationID = "k8s-generation-topology"
+		digest       = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	)
+	podTemplate := facts.Envelope{
+		FactKind:  cloud.KubernetesPodTemplateFactKind,
+		FactID:    "pod-template-first",
+		SourceRef: facts.Ref{SourceSystem: "kubernetes-live-source"},
+	}
+	service := facts.Envelope{FactKind: cloud.KubernetesServiceFactKind, FactID: "service-first"}
+	clusterScope := scope.IngestionScope{
+		ScopeID:       scopeID,
+		ScopeKind:     scope.KindCluster,
+		CollectorKind: scope.CollectorKubernetesLive,
+		Metadata:      map[string]string{"cluster_id": "prod-us-east-1"},
+	}
+	base := projectorintent.ReducerIntent{
+		ScopeID: scopeID, GenerationID: generationID,
+		Domain: reducer.DomainKubernetesTopologyMaterialization,
+		// The topology edges anchor on KubernetesWorkload nodes, so the
+		// intent carries the workload domain's acceptance unit and the
+		// claim gate waits on that phase.
+		EntityKey:    "kubernetes_workload_materialization:" + scopeID,
+		Reason:       "kubernetes live workload pod-template facts observed",
+		FactID:       "pod-template-first",
+		SourceSystem: "kubernetes-live-source",
+	}
+	complete := base
+	complete.Payload = map[string]any{"cluster_id": "prod-us-east-1", "reconcile_complete": true}
+
+	tests := []struct {
+		name       string
+		scopeValue scope.IngestionScope
+		hint       string
+		facts      []facts.Envelope
+		want       projectorintent.ReducerIntent
+		wantOK     bool
+	}{
+		{name: "partial snapshot", scopeValue: clusterScope, hint: "partial", facts: []facts.Envelope{service, podTemplate}, want: base, wantOK: true},
+		{name: "complete legacy hint", scopeValue: clusterScope, hint: "complete", facts: []facts.Envelope{podTemplate}, want: complete, wantOK: true},
+		{name: "complete digest hint", scopeValue: clusterScope, hint: "complete:" + digest, facts: []facts.Envelope{podTemplate}, want: complete, wantOK: true},
+		{
+			name:       "complete hint without cluster_id stays partial",
+			scopeValue: scope.IngestionScope{ScopeID: scopeID, ScopeKind: scope.KindCluster, CollectorKind: scope.CollectorKubernetesLive},
+			hint:       "complete", facts: []facts.Envelope{podTemplate}, want: base, wantOK: true,
+		},
+		{name: "no pod template", scopeValue: clusterScope, hint: "complete", facts: []facts.Envelope{service}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := BuildTopologyMaterializationReducerIntent(
+				tt.scopeValue,
+				scope.ScopeGeneration{GenerationID: generationID, FreshnessHint: tt.hint},
+				projectorintent.NewFactLookup(tt.facts),
+			)
+			if ok != tt.wantOK {
+				t.Fatalf("ok = %v, want %v", ok, tt.wantOK)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("intent = %#v, want %#v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestTopologyIntentSharesWorkloadAcceptanceUnit pins the readiness join: the
+// topology intent and the workload-materialization intent built from the same
+// generation carry the same entity key.
+func TestTopologyIntentSharesWorkloadAcceptanceUnit(t *testing.T) {
+	t.Parallel()
+
+	scopeValue := scope.IngestionScope{ScopeID: "k8s://c1", ScopeKind: scope.KindCluster}
+	generation := scope.ScopeGeneration{GenerationID: "g1"}
+	lookup := projectorintent.NewFactLookup([]facts.Envelope{{FactKind: cloud.KubernetesPodTemplateFactKind, FactID: "p1"}})
+
+	topology, ok := BuildTopologyMaterializationReducerIntent(scopeValue, generation, lookup)
+	if !ok {
+		t.Fatal("topology intent not built")
+	}
+	workload, ok := BuildWorkloadMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, lookup)
+	if !ok {
+		t.Fatal("workload intent not built")
+	}
+	if topology.EntityKey != workload.EntityKey {
+		t.Fatalf("topology entity key %q != workload entity key %q", topology.EntityKey, workload.EntityKey)
+	}
+}

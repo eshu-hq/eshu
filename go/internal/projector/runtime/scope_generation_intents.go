@@ -180,6 +180,9 @@ func appendScopeGenerationReducerIntents(
 	if intent, ok := projectorkubernetes.BuildCorrelationMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}
+	if intent, ok := projectorkubernetes.BuildTopologyMaterializationReducerIntent(scopeValue, generation, index.lookup); ok {
+		intents = append(intents, intent)
+	}
 	if intent, ok := projectorcrossplanesatisfaction.BuildCrossplaneSatisfiedByMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}

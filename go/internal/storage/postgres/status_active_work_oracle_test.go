@@ -191,6 +191,7 @@ reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_unit_so
         ('ec2_instance_identity_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('s3_internet_exposure_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('kubernetes_correlation_materialization', 'kubernetes_workload_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
+        ('kubernetes_topology_materialization', 'kubernetes_workload_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('security_group_reachability_materialization', 'security_group_rule_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('security_group_reachability_materialization', 'security_group_endpoint_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
         ('security_group_reachability_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
@@ -440,5 +441,6 @@ ORDER BY section, ordinal
 // activeWorkSummaryPreHistoryGroupsOracleSHA256 pins the oracle text
 // (re-derived for #11703's NULL-active superseded generation arm in
 // activeFactWorkItemsScopeJoinWhere and #11903's aws_cloud_image_materialization
-// row in reducerClaimReadinessRequirementsSQL).
-const activeWorkSummaryPreHistoryGroupsOracleSHA256 = "801dc25086a95bf84fe605e861d7bc11ea37b483e6721d2f9e2f0988dd048f05"
+// row in reducerClaimReadinessRequirementsSQL, and #12231's
+// kubernetes_topology_materialization row there).
+const activeWorkSummaryPreHistoryGroupsOracleSHA256 = "facd9045322d643821ba8b8fe8933f91bbf3176cbb771088c202bdebbd5577ae"
