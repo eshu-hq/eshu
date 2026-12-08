@@ -205,3 +205,15 @@ func TestNeo4jEntityUIDAnchorLabelsIncludeIAMWildcardScope(t *testing.T) {
 		t.Fatalf("Neo4jEntityIDAnchor missing IAMWildcardScope label:\n%s", got)
 	}
 }
+
+func TestNeo4jEntityUIDAnchorLabelsIncludeToxicCombinationFinding(t *testing.T) {
+	t.Parallel()
+
+	if !slices.Contains(neo4jEntityUIDAnchorLabels, "ToxicCombinationFinding") {
+		t.Fatal("neo4jEntityUIDAnchorLabels missing ToxicCombinationFinding")
+	}
+	got := Neo4jEntityIDAnchor("e", "$entity_id")
+	if !strings.Contains(got, "|ToxicCombinationFinding|") && !strings.Contains(got, ":ToxicCombinationFinding|") {
+		t.Fatalf("Neo4jEntityIDAnchor missing ToxicCombinationFinding label:\n%s", got)
+	}
+}

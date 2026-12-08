@@ -194,6 +194,15 @@ var schemaPerformanceIndexes = []string{
 	// Backs IAMWildcardScope scoped DETACH DELETE retraction (#12305) so the
 	// retract anchors on NodeIndexSeek instead of an IAMWildcardScope label scan.
 	"CREATE INDEX iam_wildcard_scope_scope_id IF NOT EXISTS FOR (n:IAMWildcardScope) ON (n.scope_id)",
+	// Backs ToxicCombinationFinding scoped DETACH DELETE retraction and host
+	// blast-radius / account / severity filters (#12306).
+	"CREATE INDEX toxic_combination_finding_scope_id IF NOT EXISTS FOR (n:ToxicCombinationFinding) ON (n.scope_id)",
+	"CREATE INDEX toxic_combination_finding_account_id IF NOT EXISTS FOR (n:ToxicCombinationFinding) ON (n.account_id)",
+	"CREATE INDEX toxic_combination_finding_severity IF NOT EXISTS FOR (n:ToxicCombinationFinding) ON (n.severity)",
+	"CREATE INDEX toxic_combination_finding_host_uid IF NOT EXISTS FOR (n:ToxicCombinationFinding) ON (n.host_uid)",
+	// Backs SSM host application/platform instance_id lookups (#12306).
+	"CREATE INDEX ssm_host_application_instance_id IF NOT EXISTS FOR (n:SSMHostApplication) ON (n.instance_id)",
+	"CREATE INDEX ssm_host_platform_instance_id IF NOT EXISTS FOR (n:SSMHostPlatform) ON (n.instance_id)",
 	// CidrBlock and PrefixList lookup indexes back the security-group
 	// network-reachability edge join (issue #1135 PR2b) and the internet-exposure
 	// read. The edge projection resolves a rule's CIDR/prefix endpoint to a

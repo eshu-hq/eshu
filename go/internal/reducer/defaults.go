@@ -45,6 +45,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sqlrelationship"
 	"github.com/eshu-hq/eshu/go/internal/reducer/ssmhost"
+	toxiccombo "github.com/eshu-hq/eshu/go/internal/reducer/toxic/combo"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/retract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -468,6 +469,11 @@ type DefaultHandlers struct {
 	// DomainAWSRelationshipMaterialization. Nil keeps Phase 2 disabled in
 	// unit tests; cmd/reducer wires the lock-gated Cypher writer.
 	IndirectExposureWriter internetexposure.IndirectExposureWriter
+
+	// ToxicCombinationWriter evaluates and commits Phase 3
+	// :ToxicCombinationFinding nodes and :INVOLVES_RESOURCE edges inside
+	// DomainAWSRelationshipMaterialization (#12306). Nil disables Phase 3.
+	ToxicCombinationWriter toxiccombo.Writer
 
 	// SSMHostGraphWriter projects admitted SSM host inventory observations
 	// into canonical observation nodes and platform-pairing edges

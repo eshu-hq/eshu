@@ -33,6 +33,11 @@ tests:
     class: ci
     reason: "#12305 seeded Neo4j proof for CAN_REACH_LATERALLY MATCH-MATCH-MERGE edges (never fabricating absent CloudResource endpoints) and generation-scoped edge retraction with endpoint and out-of-scope survivor assertions; Neo4j-only matching canonical graph backend support"
     backends: neo4j
+  - file: go/internal/storage/cypher/cloud/aws/security/toxic/writer_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12306 seeded Neo4j proof for ToxicCombinationWriter indexed ReadHostRiskSignals, :ToxicCombinationFinding + :INVOLVES_RESOURCE MATCH-MATCH-MERGE without fabricating absent CloudResource endpoints, and generation-scoped plus same-generation DETACH DELETE retraction; Neo4j-only matching canonical graph backend support"
+    backends: neo4j
   - file: go/internal/storage/cypher/cloud/dns/writer_live_test.go
     tag: live_nornicdb_answer_truth
     class: ci

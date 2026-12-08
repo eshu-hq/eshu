@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
@@ -19,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	toxiccombo "github.com/eshu-hq/eshu/go/internal/reducer/toxic/combo"
 )
 
 // Join modes for the AWS relationship edge projection (issue #805). These are
@@ -314,6 +316,69 @@ func (h AWSRelationshipMaterializationHandler) extractIndirectExposurePhase2(
 	return indirectRes, indirectRes.Quarantined, nil
 }
 
+func collectAWSRelationshipEC2HostUIDs(
+	resourceEnvelopes []facts.Envelope,
+	allEnvelopes []facts.Envelope,
+	indirectRes internetexposure.IndirectExposureResult,
+) []string {
+	seen := make(map[string]struct{})
+	add := func(uid string) {
+		uid = strings.TrimSpace(uid)
+		if uid == "" {
+			return
+		}
+		seen[uid] = struct{}{}
+	}
+	for _, env := range resourceEnvelopes {
+		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
+			continue
+		}
+		res, err := schemadecode.DecodeAWSResource(env)
+		if err != nil || strings.TrimSpace(res.ResourceType) != awsv1.ResourceTypeEC2Instance {
+			continue
+		}
+		id := strings.TrimSpace(res.ResourceID)
+		if id == "" {
+			id = strings.TrimSpace(derefString(res.ARN))
+		}
+		if id != "" {
+			add(cloudjoin.CloudResourceUID(res.AccountID, res.Region, awsv1.ResourceTypeEC2Instance, id))
+		}
+	}
+	for _, env := range allEnvelopes {
+		if env.FactKind != cloud.EC2InstancePostureFactKind || env.IsTombstone {
+			continue
+		}
+		posture, err := schemadecode.DecodeEC2InstancePosture(env)
+		if err != nil {
+			continue
+		}
+		id := strings.TrimSpace(derefString(posture.InstanceID))
+		if id == "" {
+			id = strings.TrimSpace(derefString(posture.ARN))
+		}
+		if id == "" {
+			continue
+		}
+		rt := strings.TrimSpace(derefString(posture.ResourceType))
+		if rt == "" {
+			rt = awsv1.ResourceTypeEC2Instance
+		}
+		add(cloudjoin.CloudResourceUID(posture.AccountID, posture.Region, rt, id))
+	}
+	for _, node := range indirectRes.NodeRows {
+		if uid, ok := node["uid"].(string); ok && strings.Contains(uid, ":"+awsv1.ResourceTypeEC2Instance+":") {
+			add(uid)
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for uid := range seen {
+		out = append(out, uid)
+	}
+	sort.Strings(out)
+	return out
+}
+
 func (h AWSRelationshipMaterializationHandler) commitAndWaitAWSRelationships(
 	ctx context.Context,
 	intent reducercontract.Intent,
@@ -352,6 +417,18 @@ func (h AWSRelationshipMaterializationHandler) commitAndWaitAWSRelationships(
 		}
 		if err = internetexposure.CommitIndirectExposure(ctx, h.IndirectExposureWriter, intent.ScopeID, intent.GenerationID, out.skipRetract, sameGenRefresh, indirectRes); err != nil {
 			return out, fmt.Errorf("commit indirect exposure: %w", err)
+		}
+		if h.ToxicCombinationWriter != nil {
+			hasLocalEC2 := scopeHasLiveEC2InstanceResource(phase2.resourceEnvelopes) || internetexposure.HasLiveEC2InstancePosture(phase2.envelopes)
+			if hasLocalEC2 && !h.ec2InstanceNodesReady(intent) {
+				return out, awsRelationshipEC2InstanceNodesNotReadyError{
+					scopeID: intent.ScopeID, generationID: intent.GenerationID,
+				}
+			}
+			hostUIDs := collectAWSRelationshipEC2HostUIDs(phase2.resourceEnvelopes, phase2.envelopes, indirectRes)
+			if err = toxiccombo.CommitToxicCombinations(ctx, h.ToxicCombinationWriter, intent.ScopeID, intent.GenerationID, out.skipRetract, sameGenRefresh, hostUIDs, h.nowTime()); err != nil {
+				return out, fmt.Errorf("commit toxic combinations: %w", err)
+			}
 		}
 		out.canonicalWrites = len(rows)
 	}

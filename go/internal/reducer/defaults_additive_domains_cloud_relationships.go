@@ -156,6 +156,7 @@ func appendAWSRelationshipMaterializationDomain(definitions []DomainDefinition, 
 		ReadinessWaits:         handlers.ReadinessWaits,
 		Logger:                 handlers.CrossScopeReadinessLogger,
 		IndirectExposureWriter: handlers.IndirectExposureWriter,
+		ToxicCombinationWriter: handlers.ToxicCombinationWriter,
 	}
 	return append(definitions, awsRelationships)
 }

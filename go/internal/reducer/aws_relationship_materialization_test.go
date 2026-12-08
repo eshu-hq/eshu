@@ -22,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
+	toxiccombo "github.com/eshu-hq/eshu/go/internal/reducer/toxic/combo"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
@@ -1713,4 +1714,98 @@ func TestAWSRelationshipMaterializationRetryAndReopenRunSameGenRefresh(t *testin
 			}
 		})
 	}
+}
+
+type recordingHandlerToxicWriter struct {
+	signals   []toxiccombo.HostRiskInput
+	readUIDs  []string
+	wroteRows []map[string]any
+	retract   int
+	readErr   error
+}
+
+func (w *recordingHandlerToxicWriter) ReadHostRiskSignals(_ context.Context, hostUIDs []string) ([]toxiccombo.HostRiskInput, error) {
+	w.readUIDs = append(w.readUIDs, hostUIDs...)
+	if w.readErr != nil {
+		return nil, w.readErr
+	}
+	return w.signals, nil
+}
+
+func (w *recordingHandlerToxicWriter) WriteToxicCombinationFindings(_ context.Context, rows []map[string]any, _, _, _ string) error {
+	w.wroteRows = append(w.wroteRows, rows...)
+	return nil
+}
+
+func (w *recordingHandlerToxicWriter) RetractToxicCombinationFindings(_ context.Context, _ []string, _, _ string) error {
+	w.retract++
+	return nil
+}
+
+func (w *recordingHandlerToxicWriter) RetractScopeToxicCombinationFindings(_ context.Context, _ []string, _ string) error {
+	w.retract++
+	return nil
+}
+
+func TestAWSRelationshipMaterializationHandlerPhase3ToxicCombination(t *testing.T) {
+	imdsFalse := false
+	pubTrue := true
+	ec2Env := facts.Envelope{
+		FactID: "fact-ec2-1", FactKind: "aws_resource", ScopeID: "scope-1", GenerationID: "gen-2", SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"account_id":    "111122223333",
+			"region":        "us-east-1",
+			"resource_type": "aws_ec2_instance",
+			"resource_id":   "i-toxic",
+		},
+	}
+	hostUID := cloudjoin.CloudResourceUID("111122223333", "us-east-1", "aws_ec2_instance", "i-toxic")
+
+	t.Run("runs Phase 3 after Phase 2 and emits findings", func(t *testing.T) {
+		edgeWriter := &recordingCloudResourceEdgeWriter{}
+		toxicWriter := &recordingHandlerToxicWriter{
+			signals: []toxiccombo.HostRiskInput{
+				{
+					UID:                hostUID,
+					ResourceID:         "i-toxic",
+					AccountID:          "111122223333",
+					Region:             "us-east-1",
+					IMDSv2Required:     &imdsFalse,
+					PublicIPAssociated: &pubTrue,
+					BroadIAMGrants:     []toxiccombo.BroadIAMGrant{{RoleUID: "role-admin", WildcardTier: "full_admin"}},
+				},
+			},
+		}
+		h := AWSRelationshipMaterializationHandler{
+			FactLoader:             &stubFactLoader{envelopes: []facts.Envelope{ec2Env}},
+			EdgeWriter:             edgeWriter,
+			ToxicCombinationWriter: toxicWriter,
+			ReadinessLookup:        readyLookup(true, true),
+			PriorGenerationCheck:   func(context.Context, string, string) (bool, error) { return true, nil },
+		}
+		if _, err := h.Handle(context.Background(), awsRelationshipIntent()); err != nil {
+			t.Fatalf("Handle() error = %v", err)
+		}
+		if !slices.Equal(toxicWriter.readUIDs, []string{hostUID}) {
+			t.Fatalf("readUIDs = %v, want [%s]", toxicWriter.readUIDs, hostUID)
+		}
+		if len(toxicWriter.wroteRows) != 1 || toxicWriter.retract != 1 {
+			t.Fatalf("wroteRows=%d retract=%d, want 1/1", len(toxicWriter.wroteRows), toxicWriter.retract)
+		}
+	})
+
+	t.Run("wraps ToxicCombinationWriter error with %%w", func(t *testing.T) {
+		boom := errors.New("boom-phase3")
+		h := AWSRelationshipMaterializationHandler{
+			FactLoader:             &stubFactLoader{envelopes: []facts.Envelope{ec2Env}},
+			EdgeWriter:             &recordingCloudResourceEdgeWriter{},
+			ToxicCombinationWriter: &recordingHandlerToxicWriter{readErr: boom},
+			ReadinessLookup:        readyLookup(true, true),
+			PriorGenerationCheck:   func(context.Context, string, string) (bool, error) { return true, nil },
+		}
+		_, err := h.Handle(context.Background(), awsRelationshipIntent())
+		if !errors.Is(err, boom) {
+			t.Fatalf("error = %v, want wrapped %v", err, boom)
+		}
+	})
 }

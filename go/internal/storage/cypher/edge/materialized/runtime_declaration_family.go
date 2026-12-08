@@ -6,6 +6,7 @@ package materialized
 import (
 	awslogs "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/logs"
 	awslateral "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/lateral"
+	awstoxic "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/toxic"
 	tfstateedge "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/tfstate"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 )
@@ -116,5 +117,17 @@ func init() {
 		},
 		RetractCypher:  awslogs.RetractUnifiedLogsToEdgesCypher,
 		IdentityCypher: awslogs.CanonicalUnifiedLogsToEdgeUpsertCypher,
+	}
+
+	singleTypeMaterializedEdgeFamilies["toxic_combination_finding"] = materializedEdgeFamily{
+		EdgeTypes: map[string]string{
+			"INVOLVES_RESOURCE": "Phase 3 toxic-combination finding to CloudResource edge (ToxicCombinationWriter in storage/cypher/cloud/aws/security/toxic)",
+		},
+		RetractKind:   retractKindEvidenceNodeDetach,
+		RetractCypher: awstoxic.RetractToxicCombinationFindingsCypher,
+		RetractVariants: []string{
+			awstoxic.RetractScopeToxicCombinationFindingsCypher,
+		},
+		IdentityCypher: awstoxic.ToxicCombinationFindingUpsertCypher,
 	}
 }

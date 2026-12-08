@@ -154,14 +154,22 @@ const (
 	// writers emit no IAMWildcardScope nodes.
 	graphSchemaNeo4jPreIAMWildcardScopeFingerprint    = "7495134d8dd7e89aac883b7098342fa81a95d83e644ea19a30f4887a88bede07"
 	graphSchemaNornicDBPreIAMWildcardScopeFingerprint = "0750fd4de57dc0f98ff1b7050681590ac16740958faff1026ba6c8db3c4c5e31"
+
+	// #12306: immediate pre-ToxicCombinationFinding tips (with the #12222
+	// cloud_resource_owning_repo_id and DNSRecord lookup indexes). Adding
+	// ToxicCombinationFinding uid constraint and lookup/retract indexes plus
+	// SSMHost* instance_id indexes is additive: older writers emit no
+	// ToxicCombinationFinding nodes.
+	graphSchemaNeo4jPreToxicCombinationFingerprint    = "a48e30e9e8669ca5dcaff26c7dd46f4ce46f53e274ca971e96c06606b5756a5d"
+	graphSchemaNornicDBPreToxicCombinationFingerprint = "cd773a57ef1163b8a9aedcb140c5b919a433f1669ca8ccf9366939143e2201c0"
 )
 
 var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	SchemaBackendNeo4j: {
-		// #12222: additive index-only bump on top of #12305; the #12305
-		// IAMWildcardScope tip stays the current fingerprint's single compatible
-		// predecessor, preserving the full chain beneath it.
-		graphSchemaNeo4jFingerprint:                                       {graphSchemaNeo4jPreCloudAndDNSLookupIndexesFingerprint},
+		// #12306: additive ToxicCombinationFinding label + indexes + SSMHost
+		// instance_id indexes on top of #12222; preserves full additive chain.
+		graphSchemaNeo4jFingerprint:                                       {graphSchemaNeo4jPreToxicCombinationFingerprint},
+		graphSchemaNeo4jPreToxicCombinationFingerprint:                    {graphSchemaNeo4jPreCloudAndDNSLookupIndexesFingerprint},
 		graphSchemaNeo4jPreCloudAndDNSLookupIndexesFingerprint:            {graphSchemaNeo4jPreIAMWildcardScopeFingerprint},
 		graphSchemaNeo4jPreIAMWildcardScopeFingerprint:                    {graphSchemaNeo4jPreCloudResourceNameIndexFingerprint},
 		graphSchemaNeo4jPreCloudResourceNameIndexFingerprint:              {graphSchemaNeo4jPreDNSRecordFingerprint},
@@ -197,10 +205,10 @@ var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 		},
 	},
 	SchemaBackendNornicDB: {
-		// #12222: additive index-only bump on top of #12305; the #12305
-		// IAMWildcardScope tip stays the current fingerprint's single compatible
-		// predecessor, preserving the full chain beneath it.
-		graphSchemaNornicDBFingerprint:                                       {graphSchemaNornicDBPreCloudAndDNSLookupIndexesFingerprint},
+		// #12306: additive ToxicCombinationFinding label + indexes + SSMHost
+		// instance_id indexes on top of #12222; preserves full additive chain.
+		graphSchemaNornicDBFingerprint:                                       {graphSchemaNornicDBPreToxicCombinationFingerprint},
+		graphSchemaNornicDBPreToxicCombinationFingerprint:                    {graphSchemaNornicDBPreCloudAndDNSLookupIndexesFingerprint},
 		graphSchemaNornicDBPreCloudAndDNSLookupIndexesFingerprint:            {graphSchemaNornicDBPreIAMWildcardScopeFingerprint},
 		graphSchemaNornicDBPreIAMWildcardScopeFingerprint:                    {graphSchemaNornicDBPreCloudResourceNameIndexFingerprint},
 		graphSchemaNornicDBPreCloudResourceNameIndexFingerprint:              {graphSchemaNornicDBPreDNSRecordFingerprint},

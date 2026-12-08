@@ -50,6 +50,7 @@ var retractableGraphEdgeTypes = []edgetype.EdgeType{
 	edgetype.InZone,
 	edgetype.Indexes,
 	edgetype.Inherits,
+	edgetype.InvolvesResource,
 	edgetype.Instantiates,
 	edgetype.InvokesCloudAction,
 	edgetype.LogsTo,

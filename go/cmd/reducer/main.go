@@ -459,6 +459,7 @@ func buildReducerServiceWithLSNReader(
 		IAMInstanceProfileRoleEdgeWriter:   graphWriters.iamInstanceProfileRoleEdge,
 		EC2InternetExposureNodeWriter:      graphWriters.ec2InternetExposureNode,
 		IndirectExposureWriter:             graphWriters.indirectExposure,
+		ToxicCombinationWriter:             toxicCombinationReducerAdapter{writer: graphWriters.toxicCombination},
 		EC2BlockDeviceKMSPostureNodeWriter: graphWriters.ec2BlockDeviceKMSPostureNode,
 		S3InternetExposureNodeWriter:       graphWriters.s3InternetExposureNode,
 		// SSM host inventory (eshu-hq/eshu#9558): without explicit

@@ -29,6 +29,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/s3"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/group"
 	awslateral "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/lateral"
+	awstoxic "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/toxic"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ssm"
 	azurerelationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/azure/relationship"
 	dnscypher "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/dns"
@@ -121,6 +122,9 @@ type canonicalGraphWriters struct {
 	// iamBroadGrant writes Phase 2 :IAMWildcardScope nodes and
 	// :CAN_PERFORM_BROAD edges.
 	iamBroadGrant *iambroad.WildcardScopeWriter
+	// toxicCombination reads bounded host risk signals and persists Phase 3
+	// :ToxicCombinationFinding nodes and :INVOLVES_RESOURCE edges (#12306).
+	toxicCombination *awstoxic.ToxicCombinationWriter
 }
 
 // newGraphOwnerGates builds the two Postgres-backed gates the canonical node
@@ -222,7 +226,8 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 			rawIndirectExposure.RetractIndirectExposureNodes,
 			rawIndirectExposure.RetractScopeIndirectExposureNodes,
 		),
-		iamBroadGrant: iambroad.NewWildcardScopeWriter(exec, batchSize),
+		iamBroadGrant:    iambroad.NewWildcardScopeWriter(exec, batchSize),
+		toxicCombination: awstoxic.NewToxicCombinationWriter(exec, reader, batchSize),
 	}
 }
 

@@ -200,6 +200,10 @@ const (
 	Instantiates EdgeType = "INSTANTIATES"
 	// InvokesCloudAction is the "INVOKES_CLOUD_ACTION" graph relationship type.
 	InvokesCloudAction EdgeType = "INVOKES_CLOUD_ACTION"
+	// InvolvesResource is the "INVOLVES_RESOURCE" graph relationship type
+	// associating a Phase 3 :ToxicCombinationFinding node with each participating
+	// :CloudResource node (e.g., target host, entry point, IAM role, #12306).
+	InvolvesResource EdgeType = "INVOLVES_RESOURCE"
 	// LogsTo is the "LOGS_TO" graph relationship type.
 	LogsTo EdgeType = "LOGS_TO"
 	// Manages is the "MANAGES" graph relationship type (an Atlantis project to the
@@ -336,7 +340,7 @@ var registered = []EdgeType{
 	HasAppliedRouting, HasArtifact, HasColumn, HasDeploymentEvidence, HasIntendedRouting,
 	HasLiveRouting, HasParameter, HasRegistryEvent, HasRole, HasTaintEvidence,
 	HasVersion, HelmValueReference, Implements, Imports, InZone, Indexes,
-	Inherits, InstanceOf, Instantiates, InvokesCloudAction,
+	Inherits, InstanceOf, Instantiates, InvokesCloudAction, InvolvesResource,
 	LogsTo, Manages, MapsToTable, MatchesState, Migrates, Needs, Overrides,
 	PinsSubmodule,
 	ProvisionsDependencyFor, ProvisionsPlatform, Publishes, QueriesTable, ReadsCloudResource, ReadsConfigFrom,

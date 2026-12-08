@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 472,
-    "covered": 459,
+    "total": 474,
+    "covered": 461,
     "uncovered": 0,
     "unresolved": 0,
     "exempt": 13,
@@ -93,8 +93,8 @@
     },
     {
       "registry": "retractable_edge_type",
-      "total": 77,
-      "covered": 77,
+      "total": 78,
+      "covered": 78,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -103,8 +103,8 @@
     },
     {
       "registry": "retractable_type",
-      "total": 104,
-      "covered": 103,
+      "total": 105,
+      "covered": 104,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
@@ -155,8 +155,8 @@
     },
     {
       "scenario_type": "delta_tombstone",
-      "total": 182,
-      "covered": 181,
+      "total": 184,
+      "covered": 183,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
@@ -3341,6 +3341,16 @@
     },
     {
       "registry": "retractable_edge_type",
+      "key": "retractable_edge:INVOLVES_RESOURCE",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/cloud/aws/security/toxic/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/cloud/aws/security/toxic/writer_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
       "key": "retractable_edge:IN_ZONE",
       "scenario_type": "delta_tombstone",
       "status": "covered",
@@ -4675,6 +4685,16 @@
       "ref": "testdata/cassettes/replaydelta/multi-generation-tombstone.json",
       "proof_gate": "replay-tier",
       "detail": "artifact present: testdata/cassettes/replaydelta/multi-generation-tombstone.json"
+    },
+    {
+      "registry": "retractable_type",
+      "key": "retractable_node:ToxicCombinationFinding",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/cloud/aws/security/toxic/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/cloud/aws/security/toxic/writer_live_test.go"
     },
     {
       "registry": "retractable_type",
