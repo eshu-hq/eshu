@@ -18,8 +18,9 @@ const (
 
 	// BypassReasonRestrictedCIDRs indicates ingress is strictly restricted to Cloudflare CIDRs or internal SG refs.
 	BypassReasonRestrictedCIDRs = "restricted_to_cloudflare_cidrs"
-	// BypassReasonEnforcedEdgeHeaderAllRules indicates every forwarding rule enforces a consistent edge-secret header and no unguarded default forward exists.
-	BypassReasonEnforcedEdgeHeaderAllRules = "enforced_edge_header_on_all_forwarding_rules"
+	// BypassReasonEdgeHeaderNameEnforcedValueUnverified indicates every forwarding rule enforces one concrete edge-header name, but header values are not compared against the stored ALB rule condition value.
+	// #nosec G101 -- non-secret bypass reason identifier, not a credential
+	BypassReasonEdgeHeaderNameEnforcedValueUnverified = "edge_header_name_enforced_value_unverified"
 	// BypassReasonInternetSGWithoutEdgeHeader indicates open internet ingress without an edge-secret header rule.
 	BypassReasonInternetSGWithoutEdgeHeader = "internet_sg_without_edge_header"
 	// BypassReasonInconsistentEdgeHeaderEnforcement indicates a subset of rules enforces an edge-secret header while another forwarding rule or default forward omits it.
@@ -224,9 +225,9 @@ func evaluateALBBypassPosture(
 		}
 	}
 	return OriginBypassAssessment{
-		State:  BypassStateProtected,
+		State:  BypassStateUnknown,
 		Risk:   false,
-		Reason: BypassReasonEnforcedEdgeHeaderAllRules,
+		Reason: BypassReasonEdgeHeaderNameEnforcedValueUnverified,
 	}
 }
 

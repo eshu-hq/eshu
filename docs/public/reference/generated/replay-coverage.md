@@ -4,7 +4,7 @@
 
 Every non-exempt required surface maps to a committed scenario and the named proof gate that must pass. Exempt rows carry the audited reason that a proof class does not apply. The inventory check itself is credential-free and Docker-free; backend-required scenarios run in their named proof gates. This dashboard is generated from the C-1 coverage manifest and the source-of-truth registries (epic [#4172](https://github.com/eshu-hq/eshu/issues/4172)); it is refreshed by the replay-coverage gate so the gap is reviewable in a PR diff.
 
-**Overall: 471/471 surfaces satisfied (100.00%)** — mode: blocking.
+**Overall: 472/472 surfaces satisfied (100.00%)** — mode: blocking.
 
 ## Coverage by axis
 
@@ -16,21 +16,21 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | Read surfaces (API/MCP) | 29 | 29 | 100.00% | 0 | 0 | 1 |
 | Parsers | 4 | 4 | 100.00% | 0 | 0 | 0 |
 | Product claims | 12 | 12 | 100.00% | 0 | 0 | 0 |
-| Projections (cost/ordering) | 34 | 34 | 100.00% | 0 | 0 | 2 |
+| Projections (cost/ordering) | 34 | 34 | 100.00% | 0 | 0 | 1 |
 | Reducer drain (crash) | 1 | 1 | 100.00% | 0 | 0 | 0 |
-| Retractable edge types (delta) | 76 | 76 | 100.00% | 0 | 0 | 0 |
+| Retractable edge types (delta) | 77 | 77 | 100.00% | 0 | 0 | 0 |
 | Retractable node types (delta) | 104 | 104 | 100.00% | 0 | 0 | 1 |
 | Collectors | 16 | 16 | 100.00% | 0 | 0 | 10 |
-| **Total** | **471** | **471** | **100.00%** | **0** | **0** | **14** |
+| **Total** | **472** | **472** | **100.00%** | **0** | **0** | **13** |
 
 ## Coverage by scenario type
 
 | Scenario type | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | baseline | 244 | 244 | 100.00% | 0 | 0 | 3 |
-| cost | 33 | 33 | 100.00% | 0 | 0 | 2 |
+| cost | 33 | 33 | 100.00% | 0 | 0 | 1 |
 | crash | 2 | 2 | 100.00% | 0 | 0 | 0 |
-| delta_tombstone | 181 | 181 | 100.00% | 0 | 0 | 1 |
+| delta_tombstone | 182 | 182 | 100.00% | 0 | 0 | 1 |
 | fault | 8 | 8 | 100.00% | 0 | 0 | 8 |
 | ordering | 3 | 3 | 100.00% | 0 | 0 | 0 |
 
@@ -46,7 +46,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 
 None. Every non-exempt required surface has a replay scenario; exemptions carry audited reasons.
 
-## Covered surfaces (471)
+## Covered surfaces (472)
 
 | Surface | Scenario type | Scenario | Proof gate | Artifact / exemption reason |
 | --- | --- | --- | --- | --- |
@@ -294,7 +294,7 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `projection:azure_resource_materialization` | cost | go_test | go-test-race | `go/internal/replay/costcounting/azure_resource_materialization_cost_test.go` |
 | `projection:ci_cd_run_correlation` | cost | go_test | go-test-race | `go/internal/replay/costcounting/ci_cd_run_correlation_cost_test.go` |
 | `projection:cloud_asset_resolution` | cost | go_test | go-test-race | `go/internal/replay/costcounting/cloud_asset_resolution_cost_test.go` |
-| `projection:cloudflare_resource_materialization` | cost | exempt | — | Partially bound contract-only domain: cloudflare_waf_ruleset is bound to internetexposure (Phase 2 indirect public exposure, #12305), while the seven remaining cloudflare_* v1.0.0 kinds (cloudflare_zone, cloudflare_dns_record, cloudflare_edge_rule, cloudflare_zero_trust_tunnel, cloudflare_access_app, cloudflare_logpush_job, cloudflare_collection_warning) remain unconsumed admitted facts with no reducer binding and no materialization path yet (DispositionUnconsumed, read_surface none). A cost scenario must drive the domain's real production writer; no writer exists for those seven kinds, so there is nothing whose cost a scenario could bound. Remove when the #12303 Cloudflare reducer materialization leaf lands, with its cost-counting test. |
+| `projection:cloudflare_resource_materialization` | cost | go_test | go-test-race | `go/internal/replay/costcounting/cloudflare_resource_materialization_cost_test.go` |
 | `projection:code_graph_projection` | cost | go_test | go-test-race | `go/internal/replay/costcounting/cost_counting_test.go` |
 | `projection:codeowners_ownership` | cost | go_test | go-test-race | `go/internal/replay/costcounting/codeowners_ownership_cost_test.go` |
 | `projection:config_state_drift` | cost | go_test | go-test-race | `go/internal/replay/costcounting/terraform_config_state_drift_cost_test.go` |
@@ -353,6 +353,7 @@ None. Every non-exempt required surface has a replay scenario; exemptions carry 
 | `retractable_edge:EXPLAINS` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_rationale_edge_retract_live_test.go` |
 | `retractable_edge:EXPOSED_VIA` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/cloud/aws/exposure/indirect_writer_live_test.go` |
 | `retractable_edge:EXTENDS_BASE` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_canonical_kustomize_extends_base_edge_retract_live_test.go` |
+| `retractable_edge:FRONTED_BY` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/cloudflare/writer_live_test.go` |
 | `retractable_edge:GRANTS_ACCESS_TO` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go` |
 | `retractable_edge:HANDLES_ROUTE` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go` |
 | `retractable_edge:HAS_COLUMN` | delta_tombstone | go_test | replay-tier | `go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go` |

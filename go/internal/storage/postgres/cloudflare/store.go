@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
@@ -18,6 +19,12 @@ import (
 // DefaultMaxOriginCandidateRows caps how many rows each targeted origin or
 // security/listener query loads before failing closed with Truncated=true.
 const DefaultMaxOriginCandidateRows = 50000
+
+// DefaultOriginCandidateCacheTTL caches committed origin-candidate snapshots
+// across repeated cross-scope AWS/GCP producer wakes within 30 seconds.
+const DefaultOriginCandidateCacheTTL = 30 * time.Second
+
+const maxOriginCandidateCacheLimits = 16
 
 var awsOriginEndpointResourceTypes = []string{
 	"aws_elbv2_load_balancer",
@@ -52,18 +59,132 @@ type OriginCandidateSet struct {
 	SecurityEvidenceTruncated bool
 }
 
+type originCandidateCacheEntry struct {
+	loadedAt time.Time
+	result   OriginCandidateSet
+}
+
+type originCandidateCache struct {
+	mu           sync.Mutex
+	invalidation uint64
+	entries      map[int]originCandidateCacheEntry
+}
+
 // OriginCandidateStore reads active-generation AWS and GCP origin candidate
 // facts from Postgres whose canonical CloudResource nodes are committed.
 type OriginCandidateStore struct {
-	DB      db.Queryer
-	MaxRows int
+	DB       db.Queryer
+	MaxRows  int
+	CacheTTL time.Duration
+
+	now   func() time.Time
+	cache originCandidateCache
 }
 
-// NewOriginCandidateStore returns an OriginCandidateStore backed by queryer.
+// NewOriginCandidateStore returns an OriginCandidateStore backed by queryer
+// with DefaultMaxOriginCandidateRows and DefaultOriginCandidateCacheTTL (30s).
 func NewOriginCandidateStore(queryer db.Queryer) *OriginCandidateStore {
 	return &OriginCandidateStore{
-		DB:      queryer,
-		MaxRows: DefaultMaxOriginCandidateRows,
+		DB:       queryer,
+		MaxRows:  DefaultMaxOriginCandidateRows,
+		CacheTTL: DefaultOriginCandidateCacheTTL,
+	}
+}
+
+// InvalidateCache clears all cached origin-candidate snapshots immediately and
+// prevents any in-flight load started before invalidation from populating the cache.
+func (s *OriginCandidateStore) InvalidateCache() {
+	if s == nil {
+		return
+	}
+	s.cache.mu.Lock()
+	s.cache.invalidation++
+	clear(s.cache.entries)
+	s.cache.mu.Unlock()
+}
+
+func (s *OriginCandidateStore) currentTime() time.Time {
+	if s != nil && s.now != nil {
+		return s.now()
+	}
+	return time.Now()
+}
+
+func (s *OriginCandidateStore) effectiveCacheTTL() (time.Duration, bool) {
+	if s.CacheTTL < 0 {
+		return 0, false
+	}
+	if s.CacheTTL > 0 {
+		return s.CacheTTL, true
+	}
+	return DefaultOriginCandidateCacheTTL, true
+}
+
+func cloneOriginCandidateSet(in OriginCandidateSet) OriginCandidateSet {
+	out := OriginCandidateSet{
+		Truncated:                 in.Truncated,
+		CandidatesTruncated:       in.CandidatesTruncated,
+		SecurityEvidenceTruncated: in.SecurityEvidenceTruncated,
+	}
+	if len(in.Facts) > 0 {
+		out.Facts = make([]OriginCandidateFact, len(in.Facts))
+		for i, f := range in.Facts {
+			f.Payload = slices.Clone(f.Payload)
+			out.Facts[i] = f
+		}
+	}
+	return out
+}
+
+func (s *OriginCandidateStore) loadCachedOriginCandidates(limit int, ttl time.Duration, cacheEnabled bool) (OriginCandidateSet, uint64, bool) {
+	now := s.currentTime()
+	s.cache.mu.Lock()
+	defer s.cache.mu.Unlock()
+
+	invGen := s.cache.invalidation
+	if !cacheEnabled || s.cache.entries == nil {
+		return OriginCandidateSet{}, invGen, false
+	}
+	entry, ok := s.cache.entries[limit]
+	if !ok {
+		return OriginCandidateSet{}, invGen, false
+	}
+	elapsed := now.Sub(entry.loadedAt)
+	if elapsed < 0 || elapsed >= ttl {
+		delete(s.cache.entries, limit)
+		return OriginCandidateSet{}, invGen, false
+	}
+	return cloneOriginCandidateSet(entry.result), invGen, true
+}
+
+func (s *OriginCandidateStore) storeCachedOriginCandidates(limit int, ttl time.Duration, startInvalidation uint64, fetchedAt time.Time, res OriginCandidateSet) {
+	cloned := cloneOriginCandidateSet(res)
+	s.cache.mu.Lock()
+	defer s.cache.mu.Unlock()
+
+	if s.cache.invalidation != startInvalidation {
+		return
+	}
+	if s.cache.entries == nil {
+		s.cache.entries = make(map[int]originCandidateCacheEntry, 4)
+	}
+	if existing, ok := s.cache.entries[limit]; ok && fetchedAt.Before(existing.loadedAt) {
+		return
+	}
+	if _, exists := s.cache.entries[limit]; !exists && len(s.cache.entries) >= maxOriginCandidateCacheLimits {
+		for k, e := range s.cache.entries {
+			age := fetchedAt.Sub(e.loadedAt)
+			if age < 0 || age >= ttl {
+				delete(s.cache.entries, k)
+			}
+		}
+		if len(s.cache.entries) >= maxOriginCandidateCacheLimits {
+			clear(s.cache.entries)
+		}
+	}
+	s.cache.entries[limit] = originCandidateCacheEntry{
+		loadedAt: fetchedAt,
+		result:   cloned,
 	}
 }
 
@@ -71,6 +192,8 @@ func NewOriginCandidateStore(queryer db.Queryer) *OriginCandidateStore {
 // GCP forwarding-rule origins whose canonical nodes are committed in
 // graph_projection_phase_state, followed by targeted listeners, ingress-only
 // security-group rules, and ALB rules attached to those matched load balancers.
+// Results are cached per effective MaxRows limit for CacheTTL (default 30s;
+// set CacheTTL < 0 to bypass caching).
 // When any query overflows MaxRows (probed via LIMIT+1), Truncated is true so
 // callers fail closed on bypass posture assertions instead of emitting a false
 // safe state.
@@ -78,11 +201,30 @@ func (s *OriginCandidateStore) LoadOriginCandidates(ctx context.Context) (Origin
 	if s == nil || s.DB == nil {
 		return OriginCandidateSet{}, fmt.Errorf("cloudflare: origin candidate database is required")
 	}
+	if err := ctx.Err(); err != nil {
+		return OriginCandidateSet{}, err
+	}
 	limit := s.MaxRows
 	if limit <= 0 {
 		limit = DefaultMaxOriginCandidateRows
 	}
+	ttl, cacheEnabled := s.effectiveCacheTTL()
+	cached, startInvalidation, hit := s.loadCachedOriginCandidates(limit, ttl, cacheEnabled)
+	if hit {
+		return cached, nil
+	}
 
+	out, err := s.loadOriginCandidatesUncached(ctx, limit)
+	if err != nil {
+		return OriginCandidateSet{}, err
+	}
+	if cacheEnabled {
+		s.storeCachedOriginCandidates(limit, ttl, startInvalidation, s.currentTime(), out)
+	}
+	return out, nil
+}
+
+func (s *OriginCandidateStore) loadOriginCandidatesUncached(ctx context.Context, limit int) (OriginCandidateSet, error) {
 	endpoints, step1Truncated, err := s.queryCandidateFacts(
 		db.WithQuerySummary(ctx, "cloudflare.load_origin_candidates"),
 		"load active cloudflare origin endpoints",
@@ -269,162 +411,3 @@ func addCleanUnique(dst *[]string, seen map[string]struct{}, values ...string) {
 		*dst = append(*dst, trimmed)
 	}
 }
-
-const awsCanonicalNodesCommittedPhasePredicate = `EXISTS (
-      SELECT 1
-      FROM graph_projection_phase_state AS phase
-      WHERE phase.scope_id = s.scope_id
-        AND phase.acceptance_unit_id = 'aws_resource_materialization:' || s.scope_id
-        AND phase.source_run_id = s.active_generation_id
-        AND phase.generation_id = s.active_generation_id
-        AND phase.keyspace = 'cloud_resource_uid'
-        AND phase.phase = 'canonical_nodes_committed'
-  )`
-
-const gcpCanonicalNodesCommittedPhasePredicate = `EXISTS (
-      SELECT 1
-      FROM graph_projection_phase_state AS phase
-      WHERE phase.scope_id = s.scope_id
-        AND phase.acceptance_unit_id = 'gcp_resource_materialization:' || s.scope_id
-        AND phase.source_run_id = s.active_generation_id
-        AND phase.generation_id = s.active_generation_id
-        AND phase.keyspace = 'cloud_resource_uid'
-        AND phase.phase = 'canonical_nodes_committed'
-  )`
-
-const loadOriginEndpointCandidatesSQL = `
-SELECT fact_id, scope_id, generation_id, fact_kind, payload, observed_at
-FROM (
-    SELECT fr.fact_id, fr.scope_id, fr.generation_id, fr.fact_kind, fr.payload, fr.observed_at
-    FROM ingestion_scopes s
-    INNER JOIN scope_generations g
-        ON g.scope_id = s.scope_id
-       AND g.generation_id = s.active_generation_id
-       AND g.status = 'active'
-    INNER JOIN fact_records fr
-        ON fr.scope_id = s.scope_id
-       AND fr.generation_id = s.active_generation_id
-       AND fr.fact_kind = 'aws_resource'
-       AND fr.is_tombstone = FALSE
-    WHERE s.status = 'active'
-      AND s.source_system = 'aws'
-      AND COALESCE(fr.payload->>'resource_type', '') = ANY($1::text[])
-      AND ` + awsCanonicalNodesCommittedPhasePredicate + `
-
-    UNION ALL
-
-    SELECT fr.fact_id, fr.scope_id, fr.generation_id, fr.fact_kind, fr.payload, fr.observed_at
-    FROM ingestion_scopes s
-    INNER JOIN scope_generations g
-        ON g.scope_id = s.scope_id
-       AND g.generation_id = s.active_generation_id
-       AND g.status = 'active'
-    INNER JOIN fact_records fr
-        ON fr.scope_id = s.scope_id
-       AND fr.generation_id = s.active_generation_id
-       AND fr.fact_kind = 'gcp_cloud_resource'
-       AND fr.is_tombstone = FALSE
-    WHERE s.status = 'active'
-      AND s.source_system = 'gcp'
-      AND COALESCE(fr.payload->>'asset_type', '') = ANY($2::text[])
-      AND ` + gcpCanonicalNodesCommittedPhasePredicate + `
-) AS active_endpoints
-ORDER BY observed_at ASC, fact_id ASC
-LIMIT $3`
-
-const loadMatchedOriginListenersAndSGSQL = `
-SELECT fact_id, scope_id, generation_id, fact_kind, payload, observed_at
-FROM (
-    SELECT fr.fact_id, fr.scope_id, fr.generation_id, fr.fact_kind, fr.payload, fr.observed_at
-    FROM ingestion_scopes s
-    INNER JOIN scope_generations g
-        ON g.scope_id = s.scope_id
-       AND g.generation_id = s.active_generation_id
-       AND g.status = 'active'
-    INNER JOIN fact_records fr
-        ON fr.scope_id = s.scope_id
-       AND fr.generation_id = s.active_generation_id
-       AND fr.fact_kind = 'aws_resource'
-       AND fr.is_tombstone = FALSE
-    WHERE s.status = 'active'
-      AND s.source_system = 'aws'
-      AND COALESCE(fr.payload->>'resource_type', '') = 'aws_elbv2_listener'
-      AND COALESCE(
-          NULLIF(fr.payload->'attributes'->>'load_balancer_arn', ''),
-          NULLIF(fr.payload->'attributes'->'attributes'->>'load_balancer_arn', ''),
-          NULLIF(fr.payload->>'load_balancer_arn', ''),
-          ''
-      ) = ANY($1::text[])
-      AND ` + awsCanonicalNodesCommittedPhasePredicate + `
-
-    UNION ALL
-
-    SELECT fr.fact_id, fr.scope_id, fr.generation_id, fr.fact_kind, fr.payload, fr.observed_at
-    FROM ingestion_scopes s
-    INNER JOIN scope_generations g
-        ON g.scope_id = s.scope_id
-       AND g.generation_id = s.active_generation_id
-       AND g.status = 'active'
-    INNER JOIN fact_records fr
-        ON fr.scope_id = s.scope_id
-       AND fr.generation_id = s.active_generation_id
-       AND fr.fact_kind = 'aws_security_group_rule'
-       AND fr.is_tombstone = FALSE
-    WHERE s.status = 'active'
-      AND s.source_system = 'aws'
-      AND LOWER(COALESCE(fr.payload->>'direction', '')) = 'ingress'
-      AND COALESCE(fr.payload->>'group_id', '') = ANY($2::text[])
-      AND ` + awsCanonicalNodesCommittedPhasePredicate + `
-
-    UNION ALL
-
-    SELECT fr.fact_id, fr.scope_id, fr.generation_id, fr.fact_kind, fr.payload, fr.observed_at
-    FROM ingestion_scopes s
-    INNER JOIN scope_generations g
-        ON g.scope_id = s.scope_id
-       AND g.generation_id = s.active_generation_id
-       AND g.status = 'active'
-    INNER JOIN fact_records fr
-        ON fr.scope_id = s.scope_id
-       AND fr.generation_id = s.active_generation_id
-       AND fr.fact_kind = 'aws_resource'
-       AND fr.is_tombstone = FALSE
-    WHERE s.status = 'active'
-      AND s.source_system = 'aws'
-      AND COALESCE(fr.payload->>'resource_type', '') = 'aws_ec2_security_group_rule'
-      AND LOWER(COALESCE(fr.payload->'attributes'->>'is_egress', '')) <> 'true'
-      AND LOWER(COALESCE(fr.payload->'attributes'->'attributes'->>'is_egress', '')) <> 'true'
-      AND COALESCE(
-          NULLIF(fr.payload->'attributes'->>'group_id', ''),
-          NULLIF(fr.payload->'attributes'->'attributes'->>'group_id', ''),
-          ''
-      ) = ANY($2::text[])
-      AND ` + awsCanonicalNodesCommittedPhasePredicate + `
-) AS attached_origin_rules
-ORDER BY observed_at ASC, fact_id ASC
-LIMIT $3`
-
-const loadMatchedALBListenerRulesSQL = `
-SELECT fr.fact_id, fr.scope_id, fr.generation_id, fr.fact_kind, fr.payload, fr.observed_at
-FROM ingestion_scopes s
-INNER JOIN scope_generations g
-    ON g.scope_id = s.scope_id
-   AND g.generation_id = s.active_generation_id
-   AND g.status = 'active'
-INNER JOIN fact_records fr
-    ON fr.scope_id = s.scope_id
-   AND fr.generation_id = s.active_generation_id
-   AND fr.fact_kind = 'aws_resource'
-   AND fr.is_tombstone = FALSE
-WHERE s.status = 'active'
-  AND s.source_system = 'aws'
-  AND COALESCE(fr.payload->>'resource_type', '') = 'aws_elbv2_rule'
-  AND COALESCE(
-      NULLIF(fr.payload->'attributes'->>'listener_arn', ''),
-      NULLIF(fr.payload->'attributes'->'attributes'->>'listener_arn', ''),
-      NULLIF(fr.payload->>'listener_arn', ''),
-      ''
-  ) = ANY($1::text[])
-  AND ` + awsCanonicalNodesCommittedPhasePredicate + `
-ORDER BY fr.observed_at ASC, fr.fact_id ASC
-LIMIT $2`

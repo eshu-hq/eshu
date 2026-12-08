@@ -10,4 +10,4 @@ producers:
 reducer_bindings:
     - cloudflare/cloudflare_handle
     - internetexposure/indirect_exposure_cloudflare_waf
-declaration: go/internal/facts/cloud/cloudflare.go:140
+declaration: go/internal/facts/cloud/cloudflare.go:142

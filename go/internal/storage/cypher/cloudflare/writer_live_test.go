@@ -501,4 +501,130 @@ RETURN count(DISTINCT d) AS shared_nodes,
 			t.Fatalf("WriteCloudflareNodeProperties resurrected stub CloudResource node: rows=%+v err=%v", stubRows, err)
 		}
 	})
+
+	t.Run("identical_origin_and_dns_edges_across_scopes_stay_isolated", func(t *testing.T) {
+		const (
+			scopeA = "cloudflare:cf-12303-ident-a:global"
+			scopeB = "cloudflare:cf-12303-ident-b:global"
+		)
+		identDNSUID := cloudinventory.ResolveProviderIdentity(
+			cloudinventory.ProviderCloudflare,
+			"cloudflare:cf-12303-ident:global:cloudflare_dns_record:z-ident/rec-ident",
+		).CloudResourceUID
+
+		t.Cleanup(func() {
+			_ = runner.runCypher(context.Background(), `
+MATCH (c:CloudResource) WHERE c.uid = $uid DETACH DELETE c`,
+				map[string]any{"uid": identDNSUID})
+		})
+		_ = runner.runCypher(ctx, `
+MATCH (c:CloudResource) WHERE c.uid = $uid DETACH DELETE c`,
+			map[string]any{"uid": identDNSUID})
+
+		if err := runner.runCypher(ctx, `
+MERGE (c:CloudResource {uid: $uid})
+SET c.id = $uid`, map[string]any{"uid": identDNSUID}); err != nil {
+			t.Fatalf("seed identDNS CloudResource node: %v", err)
+		}
+
+		// Both scopes resolve the EXACT SAME identDNSUID to the EXACT SAME albUID1.
+		writeBothScopes := func() {
+			if err := writer.WriteCloudflareEdges(ctx, []map[string]any{
+				{
+					"relationship_type": string(edgetype.FrontedBy), "source_uid": albUID1, "target_uid": identDNSUID,
+					"provider": "cloudflare", "account_id": "cf-ident-a", "resolution_mode": ResolutionModeHostnameExact,
+					"origin_bypass_state": "bypass_risk", "origin_bypass_risk": true, "origin_bypass_reason": "internet_sg_without_edge_header",
+				},
+				{
+					"relationship_type": string(edgetype.RoutesTo), "source_uid": identDNSUID, "target_uid": albUID1,
+					"provider": "cloudflare", "account_id": "cf-ident-a", "resolution_mode": ResolutionModeHostnameExact,
+					"origin_bypass_state": "bypass_risk", "origin_bypass_risk": true, "origin_bypass_reason": "internet_sg_without_edge_header",
+				},
+			}, scopeA, "gen-a1", EvidenceSource); err != nil {
+				t.Fatalf("WriteCloudflareEdges(scopeA): %v", err)
+			}
+			if err := writer.WriteCloudflareEdges(ctx, []map[string]any{
+				{
+					"relationship_type": string(edgetype.FrontedBy), "source_uid": albUID1, "target_uid": identDNSUID,
+					"provider": "cloudflare", "account_id": "cf-ident-b", "resolution_mode": ResolutionModeIPUnique,
+					"origin_bypass_state": "unknown", "origin_bypass_risk": false, "origin_bypass_reason": "origin_evidence_truncated",
+				},
+				{
+					"relationship_type": string(edgetype.RoutesTo), "source_uid": identDNSUID, "target_uid": albUID1,
+					"provider": "cloudflare", "account_id": "cf-ident-b", "resolution_mode": ResolutionModeIPUnique,
+					"origin_bypass_state": "unknown", "origin_bypass_risk": false, "origin_bypass_reason": "origin_evidence_truncated",
+				},
+			}, scopeB, "gen-b1", EvidenceSource); err != nil {
+				t.Fatalf("WriteCloudflareEdges(scopeB): %v", err)
+			}
+		}
+		writeBothScopes()
+
+		upsertOps, upsertHits, err := runner.ProfilePlan(ctx, neo4jdriver.AccessModeWrite,
+			fmt.Sprintf(CanonicalCloudflareEdgeUpsertCypherFormat, edgetype.FrontedBy),
+			map[string]any{
+				"rows": []map[string]any{{
+					"source_uid": albUID1, "target_uid": identDNSUID,
+					"provider": "cloudflare", "account_id": "cf-ident-a", "resolution_mode": ResolutionModeHostnameExact,
+					"origin_bypass_state": "bypass_risk", "origin_bypass_risk": true, "origin_bypass_reason": "internet_sg_without_edge_header",
+					"scope_id": scopeA, "generation_id": "gen-a1", "evidence_source": EvidenceSource,
+				}},
+			})
+		if err != nil {
+			t.Fatalf("PROFILE WriteCloudflareEdges: %v", err)
+		}
+		t.Logf("Neo4j PROFILE WriteCloudflareEdges(FRONTED_BY) hits=%d ops=%s", upsertHits, strings.Join(upsertOps, " -> "))
+		joinedUpsert := strings.Join(upsertOps, " ")
+		if strings.Contains(joinedUpsert, "AllNodesScan") || strings.Contains(joinedUpsert, "NodeByLabelScan") {
+			t.Fatalf("WriteCloudflareEdges PROFILE performed full node scan: %s", joinedUpsert)
+		}
+
+		assertEdgeCounts := func(phase string, wantAFront, wantARoutes, wantBFront, wantBRoutes int64) {
+			t.Helper()
+			rows, qErr := runner.Query(ctx, `
+MATCH (a:CloudResource {uid: $alb}), (d:CloudResource {uid: $dns})
+OPTIONAL MATCH (a)-[fa:FRONTED_BY {scope_id: $scopeA}]->(d)
+OPTIONAL MATCH (d)-[ra:ROUTES_TO {scope_id: $scopeA}]->(a)
+OPTIONAL MATCH (a)-[fb:FRONTED_BY {scope_id: $scopeB}]->(d)
+OPTIONAL MATCH (d)-[rb:ROUTES_TO {scope_id: $scopeB}]->(a)
+RETURN count(DISTINCT fa) AS a_front,
+       count(DISTINCT ra) AS a_routes,
+       count(DISTINCT fb) AS b_front,
+       count(DISTINCT rb) AS b_routes,
+       collect(DISTINCT fa.generation_id) AS a_front_gens,
+       collect(DISTINCT ra.generation_id) AS a_routes_gens`,
+				map[string]any{"alb": albUID1, "dns": identDNSUID, "scopeA": scopeA, "scopeB": scopeB})
+			if qErr != nil {
+				t.Fatalf("%s: query identical-edge counts: %v", phase, qErr)
+			}
+			r := rows[0]
+			if r["a_front"].(int64) != wantAFront || r["a_routes"].(int64) != wantARoutes ||
+				r["b_front"].(int64) != wantBFront || r["b_routes"].(int64) != wantBRoutes {
+				t.Fatalf("%s: edge counts = %+v, want a=(%d,%d) b=(%d,%d)",
+					phase, r, wantAFront, wantARoutes, wantBFront, wantBRoutes)
+			}
+			if wantAFront > 0 {
+				aFrontGens := r["a_front_gens"].([]any)
+				aRoutesGens := r["a_routes_gens"].([]any)
+				if len(aFrontGens) != 1 || aFrontGens[0] != "gen-a1" || len(aRoutesGens) != 1 || aRoutesGens[0] != "gen-a1" {
+					t.Fatalf("%s: scopeA edge generation_id clobbered: front=%v routes=%v", phase, aFrontGens, aRoutesGens)
+				}
+			}
+		}
+
+		assertEdgeCounts("both_scopes_written", 1, 1, 1, 1)
+
+		if err := writer.RetractCloudflareEdges(ctx, []string{scopeB}, "gen-b1", EvidenceSource); err != nil {
+			t.Fatalf("RetractCloudflareEdges(scopeB): %v", err)
+		}
+		assertEdgeCounts("after_retract_cloudflare_edges_scopeB", 1, 1, 0, 0)
+
+		writeBothScopes()
+		assertEdgeCounts("after_rewrite_both_scopes", 1, 1, 1, 1)
+
+		if err := writer.RetractStaleCloudflareEdges(ctx, scopeB, "gen-b2", EvidenceSource); err != nil {
+			t.Fatalf("RetractStaleCloudflareEdges(scopeB): %v", err)
+		}
+		assertEdgeCounts("after_retract_stale_scopeB", 1, 1, 0, 0)
+	})
 }

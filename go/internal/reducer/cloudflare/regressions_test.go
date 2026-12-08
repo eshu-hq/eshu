@@ -227,8 +227,10 @@ func TestHandlerEdgeRuleActionsAndHostScoping(t *testing.T) {
 	cases := []struct {
 		name            string
 		edgeRulePayload map[string]any
+		headerValues    []string
 		wantState       string
 		wantRisk        bool
+		wantReason      string
 	}{
 		{
 			name: "action remove must not inject edge secret",
@@ -237,8 +239,9 @@ func TestHandlerEdgeRuleActionsAndHostScoping(t *testing.T) {
 				"enabled": true, "phase": "http_request_late_transform", "action": "remove",
 				"modified_header_names": []any{"X-Edge-Secret"},
 			},
-			wantState: BypassStateBypassRisk,
-			wantRisk:  true,
+			wantState:  BypassStateBypassRisk,
+			wantRisk:   true,
+			wantReason: BypassReasonInternetSGWithoutEdgeHeader,
 		},
 		{
 			name: "action delete must not inject edge secret",
@@ -247,8 +250,9 @@ func TestHandlerEdgeRuleActionsAndHostScoping(t *testing.T) {
 				"enabled": true, "phase": "http_request_late_transform", "action": "delete",
 				"modified_header_names": []any{"X-Edge-Secret"},
 			},
-			wantState: BypassStateBypassRisk,
-			wantRisk:  true,
+			wantState:  BypassStateBypassRisk,
+			wantRisk:   true,
+			wantReason: BypassReasonInternetSGWithoutEdgeHeader,
 		},
 		{
 			name: "empty action must not inject edge secret",
@@ -257,8 +261,9 @@ func TestHandlerEdgeRuleActionsAndHostScoping(t *testing.T) {
 				"enabled": true, "phase": "http_request_late_transform",
 				"modified_header_names": []any{"X-Edge-Secret"},
 			},
-			wantState: BypassStateBypassRisk,
-			wantRisk:  true,
+			wantState:  BypassStateBypassRisk,
+			wantRisk:   true,
+			wantReason: BypassReasonInternetSGWithoutEdgeHeader,
 		},
 		{
 			name: "target_hostnames mismatch does not protect unmatched host",
@@ -268,42 +273,74 @@ func TestHandlerEdgeRuleActionsAndHostScoping(t *testing.T) {
 				"target_hostnames":      []any{"other.example.com"},
 				"modified_header_names": []any{"X-Edge-Secret"},
 			},
-			wantState: BypassStateBypassRisk,
-			wantRisk:  true,
+			wantState:  BypassStateBypassRisk,
+			wantRisk:   true,
+			wantReason: BypassReasonInternetSGWithoutEdgeHeader,
 		},
 		{
-			name: "target_hostnames exact match with rewrite protects",
+			name: "target_hostnames exact match with rewrite fails closed to unknown under zero-secret ModifiedHeaderNames",
 			edgeRulePayload: map[string]any{
 				"account_id": "cf-act", "zone_id": "z-1", "rule_id": "r-host", "rule_family": "transform",
 				"enabled": true, "phase": "http_request_late_transform", "action": "rewrite",
 				"target_hostnames":      []any{dnsHost},
 				"modified_header_names": []any{"X-Edge-Secret"},
 			},
-			wantState: BypassStateProtected,
-			wantRisk:  false,
+			wantState:  BypassStateUnknown,
+			wantRisk:   false,
+			wantReason: BypassReasonEdgeHeaderNameEnforcedValueUnverified,
 		},
 		{
-			name: "action set protects matching zone",
+			name: "action set fails closed to unknown under zero-secret ModifiedHeaderNames",
 			edgeRulePayload: map[string]any{
 				"account_id": "cf-act", "zone_id": "z-1", "rule_id": "r-set", "rule_family": "transform",
 				"enabled": true, "phase": "http_request_late_transform", "action": "set",
 				"modified_header_names": []any{"X-Edge-Secret"},
 			},
-			wantState: BypassStateProtected,
-			wantRisk:  false,
+			wantState:  BypassStateUnknown,
+			wantRisk:   false,
+			wantReason: BypassReasonEdgeHeaderNameEnforcedValueUnverified,
+		},
+		{
+			name: "guessable concrete ALB header value 1 fails closed to unknown rather than protected",
+			edgeRulePayload: map[string]any{
+				"account_id": "cf-act", "zone_id": "z-1", "rule_id": "r-guess-one", "rule_family": "transform",
+				"enabled": true, "phase": "http_request_late_transform", "action": "set",
+				"modified_header_names": []any{"X-Edge-Secret"},
+			},
+			headerValues: []string{"1"},
+			wantState:    BypassStateUnknown,
+			wantRisk:     false,
+			wantReason:   BypassReasonEdgeHeaderNameEnforcedValueUnverified,
+		},
+		{
+			name: "guessable concrete ALB header value cloudflare fails closed to unknown rather than protected",
+			edgeRulePayload: map[string]any{
+				"account_id": "cf-act", "zone_id": "z-1", "rule_id": "r-guess-cf", "rule_family": "transform",
+				"enabled": true, "phase": "http_request_late_transform", "action": "set",
+				"modified_header_names": []any{"X-Edge-Secret"},
+			},
+			headerValues: []string{"cloudflare"},
+			wantState:    BypassStateUnknown,
+			wantRisk:     false,
+			wantReason:   BypassReasonEdgeHeaderNameEnforcedValueUnverified,
 		},
 	}
 
-	candidates := []cloudflare.OriginCandidateFact{
-		awsResourceFact("aws:111122223333:us-east-1:elbv2", "111122223333", "us-east-1", "aws_elbv2_load_balancer", albARN, albARN, map[string]any{
-			"dns_name":        "web-alb.us-east-1.elb.amazonaws.com",
-			"security_groups": []string{"sg-web"},
-		}),
-		awsSGRuleFact("sg-web", "ingress", "cidr_ipv4", "0.0.0.0/0", true),
-		awsListenerFact(albARN, listenerARN, 443, []map[string]any{{"type": "fixed-response"}}),
-		awsListenerRuleFact(listenerARN, "1", false, []map[string]any{{"type": "forward"}}, []map[string]any{
-			{"field": "http-header", "http_header_name": "X-Edge-Secret", "http_header_values": []string{"token-123"}},
-		}),
+	buildCandidates := func(headerValues []string) []cloudflare.OriginCandidateFact {
+		if len(headerValues) == 0 {
+			headerValues = []string{"token-123"}
+		}
+		return []cloudflare.OriginCandidateFact{
+			awsResourceFact("aws:111122223333:us-east-1:elbv2", "111122223333", "us-east-1", "aws_elbv2_load_balancer", albARN, albARN, map[string]any{
+				"dns_name":        "web-alb.us-east-1.elb.amazonaws.com",
+				"security_groups": []string{"sg-web"},
+			}),
+			awsSGRuleFact("sg-web", "ingress", "cidr_ipv4", "0.0.0.0/0", true),
+			awsListenerFact(albARN, listenerARN, 443, []map[string]any{{"type": "fixed-response"}}),
+			awsListenerRuleFact(listenerARN, "1", false, []map[string]any{{"type": "forward"}}, []map[string]any{
+				{"field": "http-header", "http_header_name": "X-Edge-Secret", "http_header_values": headerValues},
+			}),
+		}
 	}
 
 	for _, tc := range cases {
@@ -321,7 +358,7 @@ func TestHandlerEdgeRuleActionsAndHostScoping(t *testing.T) {
 						"normalized_target": "web-alb.us-east-1.elb.amazonaws.com",
 					}),
 				}},
-				OriginLookup: fakeOriginCandidateLookup{candidates: candidates},
+				OriginLookup: fakeOriginCandidateLookup{candidates: buildCandidates(tc.headerValues)},
 				NodeWriter:   &recordingNodeWriter{},
 				GraphWriter:  graphWriter,
 			}
@@ -334,8 +371,10 @@ func TestHandlerEdgeRuleActionsAndHostScoping(t *testing.T) {
 				t.Fatalf("Handle() error = %v", err)
 			}
 			props := graphWriter.nodeProps[dnsUID]
-			if props["origin_bypass_state"] != tc.wantState || props["origin_bypass_risk"] != tc.wantRisk {
-				t.Fatalf("got state=%v risk=%v, want %q / %v", props["origin_bypass_state"], props["origin_bypass_risk"], tc.wantState, tc.wantRisk)
+			if props["origin_bypass_state"] != tc.wantState || props["origin_bypass_risk"] != tc.wantRisk || props["origin_bypass_reason"] != tc.wantReason {
+				t.Fatalf("got state=%v risk=%v reason=%v, want %q / %v / %q",
+					props["origin_bypass_state"], props["origin_bypass_risk"], props["origin_bypass_reason"],
+					tc.wantState, tc.wantRisk, tc.wantReason)
 			}
 		})
 	}

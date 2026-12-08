@@ -9,4 +9,4 @@ producers:
     - collector-cloudflare
 reducer_bindings:
     - cloudflare/cloudflare_handle
-declaration: go/internal/facts/cloud/cloudflare.go:136
+declaration: go/internal/facts/cloud/cloudflare.go:138

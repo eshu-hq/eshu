@@ -5,10 +5,11 @@
 -- 'cloudflare' alongside 'aws', 'gcp', and 'azure' so
 -- DomainDNSRecordMaterialization can persist cloudflare_dns_record rows.
 --
--- Mirrors 120_value_flow_refresh_code_function_summary_producer.sql: fresh
+-- Mirrors 092_container_image_identity_support_store.sql and 120: fresh
 -- bootstraps (from 448) or existing installs carrying the three-provider
--- check converge once, while subsequent restarts skip the ALTER when
--- 'cloudflare' is already present in pg_constraint.
+-- check drop it and attach the four-provider check NOT VALID followed by
+-- VALIDATE CONSTRAINT, while subsequent restarts skip the ALTER when
+-- 'cloudflare' is already present and validated in pg_constraint.
 DO $$
 DECLARE
     constraint_record RECORD;
@@ -43,6 +44,19 @@ BEGIN
 
         ALTER TABLE dns_records_current
             ADD CONSTRAINT dns_records_current_provider_check
-            CHECK (provider IN ('aws', 'gcp', 'azure', 'cloudflare'));
+            CHECK (provider IN ('aws', 'gcp', 'azure', 'cloudflare')) NOT VALID;
+        ALTER TABLE dns_records_current
+            VALIDATE CONSTRAINT dns_records_current_provider_check;
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM pg_constraint con
+        WHERE con.conrelid = 'dns_records_current'::regclass
+          AND con.conname = 'dns_records_current_provider_check'
+          AND NOT con.convalidated
+    ) THEN
+        ALTER TABLE dns_records_current
+            VALIDATE CONSTRAINT dns_records_current_provider_check;
     END IF;
 END $$;

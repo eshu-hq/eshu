@@ -32,6 +32,10 @@ AWS ALB listeners/rules, and AWS security group rules from `fact_records` for
 - Query contexts carry `db.WithQuerySummary` tags
   `cloudflare.load_origin_candidates`, `cloudflare.load_origin_listeners_and_sgs`,
   and `cloudflare.load_origin_listener_rules`.
+- `OriginCandidateStore` caches deep-cloned `OriginCandidateSet` snapshots per
+  effective `MaxRows` limit for `CacheTTL` (default `DefaultOriginCandidateCacheTTL = 30s`;
+  `CacheTTL < 0` disables caching and `InvalidateCache()` drops cached snapshots
+  and blocks stale in-flight repopulation).
 
 ## Verification
 

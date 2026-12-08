@@ -4,5 +4,6 @@
 // Package cloudflare implements the Postgres read store that loads committed,
 // active-generation AWS and GCP origin candidates, attached listener/rule
 // evidence, and ingress security-group rules for
-// DomainCloudflareResourceMaterialization with explicit truncation reporting.
+// DomainCloudflareResourceMaterialization with explicit truncation reporting
+// and bounded 30-second TTL snapshot caching per MaxRows limit.
 package cloudflare

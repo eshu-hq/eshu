@@ -10,4 +10,4 @@ producers:
 reducer_bindings:
     - cloudflare/cloudflare_handle
     - dns/dns_handle_cloudflare
-declaration: go/internal/facts/cloud/cloudflare.go:125
+declaration: go/internal/facts/cloud/cloudflare.go:126

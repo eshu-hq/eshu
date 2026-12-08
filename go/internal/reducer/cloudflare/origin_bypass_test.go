@@ -74,20 +74,34 @@ func TestEvaluateOriginBypassPostureAllCases(t *testing.T) {
 		}
 	})
 
-	t.Run("protected when 0.0.0.0/0 allowed but every listener rule enforces edge header and default is fixed-response", func(t *testing.T) {
+	t.Run("unknown when 0.0.0.0/0 allowed and every listener rule enforces concrete edge header name without value proof", func(t *testing.T) {
 		t.Parallel()
-		idx := buildTestOriginIndex(t, []cloudflare.OriginCandidateFact{
-			awsSGRuleFact("sg-web-1", "ingress", "cidr_ipv4", "0.0.0.0/0", true),
-			awsListenerFact(albARN, listener443ARN, 443, []map[string]any{{"type": "fixed-response"}}),
-			awsListenerRuleFact(listener443ARN, "1", false, []map[string]any{{"type": "forward", "target_group_arn": "tg-1"}}, []map[string]any{
-				{"field": "host-header", "host_header_values": []string{"api.example.com"}},
-				{"field": "http-header", "http_header_name": "X-Origin-Verify", "http_header_values": []string{"secret-v1"}},
-			}),
-		})
-		edgeHeaders := map[string]struct{}{"x-origin-verify": {}}
-		res := EvaluateOriginBypassPosture(origin, "api.example.com", edgeHeaders, idx)
-		if res.State != BypassStateProtected || res.Risk || res.Reason != BypassReasonEnforcedEdgeHeaderAllRules {
-			t.Fatalf("got %+v, want protected / false / %q", res, BypassReasonEnforcedEdgeHeaderAllRules)
+		for _, tc := range []struct {
+			name        string
+			headerValue string
+		}{
+			{name: "opaque_secret_unverified", headerValue: "secret-v1"},
+			{name: "guessable_literal_one", headerValue: "1"},
+			{name: "guessable_literal_cloudflare", headerValue: "cloudflare"},
+			{name: "rotated_or_mismatched_unverified", headerValue: "rotated-old-token"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				idx := buildTestOriginIndex(t, []cloudflare.OriginCandidateFact{
+					awsSGRuleFact("sg-web-1", "ingress", "cidr_ipv4", "0.0.0.0/0", true),
+					awsListenerFact(albARN, listener443ARN, 443, []map[string]any{{"type": "fixed-response"}}),
+					awsListenerRuleFact(listener443ARN, "1", false, []map[string]any{{"type": "forward", "target_group_arn": "tg-1"}}, []map[string]any{
+						{"field": "host-header", "host_header_values": []string{"api.example.com"}},
+						{"field": "http-header", "http_header_name": "X-Origin-Verify", "http_header_values": []string{tc.headerValue}},
+					}),
+				})
+				edgeHeaders := map[string]struct{}{"x-origin-verify": {}}
+				res := EvaluateOriginBypassPosture(origin, "api.example.com", edgeHeaders, idx)
+				if res.State != BypassStateUnknown || res.Risk || res.Reason != BypassReasonEdgeHeaderNameEnforcedValueUnverified {
+					t.Fatalf("%s: got %+v, want unknown / false / %q (never protected without Cloudflare header value proof)",
+						tc.name, res, BypassReasonEdgeHeaderNameEnforcedValueUnverified)
+				}
+			})
 		}
 	})
 

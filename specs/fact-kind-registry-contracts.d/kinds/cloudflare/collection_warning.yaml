@@ -2,7 +2,7 @@
 family_id: cloudflare
 kind: cloudflare_collection_warning
 schema_version: 1.0.0
-read_surface: GET /api/v0/cloud/inventory
+read_surface: none
 payload_schema: sdk/go/factschema/schema/cloudflare_collection_warning.v1.schema.json
 payload_schema_registered: true
 producers:

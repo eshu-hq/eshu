@@ -4,7 +4,7 @@
 
 `GET /api/v0/cloud/inventory` returns reducer-owned canonical
 `reducer_cloud_resource_identity` rows (one per `cloud_resource_uid`). It is
-filterable by `provider` (aws/gcp/azure), a scope selector, and
+filterable by `provider` (aws/gcp/azure/cloudflare), a scope selector, and
 `management_origin` (declared/applied/observed). Results are paginated via
 `limit` and `cursor` parameters. `local_lightweight` returns
 `unsupported_capability`.
@@ -16,19 +16,19 @@ The scope selector is one of:
   the collector claims work per account+region+service, so one AWS account can
   span many scope ids (`go/internal/collector/awscloud/awsruntime/source.go`).
   `scope_id` takes precedence when given alongside an account selector.
-- `account_id` (AWS), `project_id` (GCP), or `subscription_id` (Azure) -- the
-  raw provider account/tenant identifier. **Requires the matching `provider`
-  exactly** (`account_id` requires `provider=aws`, `project_id` requires
+- `account_id` (AWS or Cloudflare), `project_id` (GCP), or `subscription_id` (Azure) -- the
+  raw provider account/tenant identifier. **Requires the matching `provider`**
+  (`account_id` requires `provider=aws` or `provider=cloudflare`, `project_id` requires
   `provider=gcp`, `subscription_id` requires `provider=azure`; any other
   provider value is rejected). Unlike
   `scope_id` this is **not** compared against the scope id itself (#5238:
   earlier revisions did, which silently matched zero rows for any real
   multi-scope account, on every provider); it resolves against the canonical
   payload's normalized `account_id` field, which the reducer writes from the
-  admitting source fact's own identity field (AWS `account_id`, GCP
+  admitting source fact's own identity field (AWS/Cloudflare `account_id`, GCP
   `project_id`, Azure `subscription_id` -- see `go/internal/reducer/
   cloud_inventory_admission_writer.go`), and therefore returns every canonical
-  row across every scope that shares that identifier. AWS `account_id` and
+  row across every scope that shares that identifier. AWS `account_id`, Cloudflare `account_id`, and
   Azure `subscription_id` are required identity fields on every admitting
   source fact, so this always resolves for those two providers. GCP
   `project_id` is genuinely **optional** (`sdk/go/factschema/gcp/v1/
@@ -56,7 +56,7 @@ equal the supplied value, even though `account_id` is documented as the
 AWS-specific alias. `GET /api/v0/cloud/inventory` and MCP
 `list_cloud_resource_inventory` both reject: an account alias supplied
 without `provider`; and an account alias supplied with a provider other than
-its documented match (`account_id`→`aws`, `project_id`→`gcp`,
+its documented match (`account_id`→`aws`/`cloudflare`, `project_id`→`gcp`,
 `subscription_id`→`azure`) -- both as `invalid_argument` (HTTP 400) -- rather
 than searching across, or silently resolving against, another provider's
 keyspace.
@@ -103,7 +103,7 @@ Each resource item in the `resources` array carries:
 | Field | Description |
 | --- | --- |
 | `cloud_resource_uid` | Canonical shared identity key |
-| `provider` | Normalized provider token: `aws`, `gcp`, or `azure` |
+| `provider` | Normalized provider token: `aws`, `gcp`, `azure`, or `cloudflare` |
 | `resource_type` | Provider resource type string |
 | `management_origin` | Strongest contributing evidence layer |
 | `scope_id` | Canonical ingestion scope id of the resource's admitting collector partition |
@@ -280,11 +280,12 @@ routes return `unsupported_capability` on `local_lightweight`.
 
 `GET /api/v0/cloud/dns-records` returns a bounded, keyset-paginated readback
 of active-generation DNS records materialized into `dns_records_current` by
-`DomainDNSRecordMaterialization` (`aws_dns_record` raw records plus
-fingerprinted `gcp_dns_record` and `azure_dns_record` records) with resolved
+`DomainDNSRecordMaterialization` (`aws_dns_record` raw records,
+`cloudflare_dns_record` raw or redacted records, plus fingerprinted
+`gcp_dns_record` and `azure_dns_record` records) with resolved
 `zone_cloud_resource_uid` and exact uniquely resolved `target_cloud_resource_uid`.
 
-Optional filters: `provider` (`aws`, `gcp`, `azure`), `account_id`,
+Optional filters: `provider` (`aws`, `gcp`, `azure`, `cloudflare`), `account_id`,
 `hosted_zone_id`, `hosted_zone_name`, `record_name`, `record_type`, `target`,
 `owning_repo_id`, `limit` (`1..200`, default `50`), and opaque keyset `cursor`
 (`next_cursor` from a prior truncated page).

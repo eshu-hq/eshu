@@ -121,6 +121,7 @@ var CloudflareFamilyDeclaration = contract.Declare(contract.Family{
 		{
 			Kind:          "cloudflare_collection_warning",
 			PayloadSchema: "sdk/go/factschema/schema/cloudflare_collection_warning.v1.schema.json",
+			ReadSurface:   "none",
 		},
 		{
 			Kind:           "cloudflare_dns_record",
@@ -132,6 +133,7 @@ var CloudflareFamilyDeclaration = contract.Declare(contract.Family{
 		{
 			Kind:          "cloudflare_edge_rule",
 			PayloadSchema: "sdk/go/factschema/schema/cloudflare_edge_rule.v1.schema.json",
+			ReadSurface:   "none",
 		},
 		{
 			Kind:          "cloudflare_logpush_job",

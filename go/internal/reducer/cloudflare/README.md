@@ -33,6 +33,12 @@ proxied DNS targets against active-generation AWS/GCP origin candidates into
   and a header-setting `action` (`"rewrite"`, `"set"`, `"add"`), never `"remove"`,
   `"delete"`, or empty actions; ALB header matching requires `field = "http-header"`,
   non-empty Cloudflare `edgeSecretHeaders`, and concrete non-wildcard header values.
+  Because collector zero-secret redaction retains header names in
+  `ModifiedHeaderNames` while stripping header values, an ALB whose forwarding rules
+  all enforce one matching header name without unguarded default forwards fails closed
+  to `origin_bypass_state = "unknown"`, `origin_bypass_risk = false`, and reason
+  `edge_header_name_enforced_value_unverified` (`protected` is reserved for verified
+  origin-IP restrictions).
 - CIDR protection checks full prefix containment against canonical private, loopback,
   link-local, ULA, and Cloudflare IPv4/IPv6 ranges rather than base IP checks alone;
   unexpanded AWS managed `prefix_list` SG rules fail closed to `unknown`

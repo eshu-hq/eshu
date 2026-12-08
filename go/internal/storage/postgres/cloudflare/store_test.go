@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -307,6 +309,262 @@ func TestOriginCandidateStorePropagatesQueryErrors(t *testing.T) {
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("LoadOriginCandidates() err = %v, want wrapped %v", err, wantErr)
 	}
+	// Errors must never populate cache.
+	q2 := &recordingQueryer{
+		err: wantErr,
+	}
+	store2 := NewOriginCandidateStore(q2)
+	_, _ = store2.LoadOriginCandidates(context.Background())
+	_, _ = store2.LoadOriginCandidates(context.Background())
+	if len(q2.queries) != 2 {
+		t.Fatalf("failed calls were cached: query count = %d, want 2", len(q2.queries))
+	}
+}
+
+type blockingFirstQueryer struct {
+	started    chan struct{}
+	release    chan struct{}
+	once       sync.Once
+	mu         sync.Mutex
+	calls      int
+	payloadSeq atomic.Int64
+}
+
+func (q *blockingFirstQueryer) QueryContext(_ context.Context, _ string, _ ...any) (db.Rows, error) {
+	q.mu.Lock()
+	q.calls++
+	call := q.calls
+	q.mu.Unlock()
+	if call == 1 {
+		q.once.Do(func() { close(q.started) })
+		<-q.release
+	}
+	seq := q.payloadSeq.Add(1)
+	observed := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	return &stubRows{
+		data: [][]any{
+			{
+				"fact-cf-1",
+				"aws:1:us-east-1:cloudfront",
+				"gen-1",
+				"aws_resource",
+				[]byte(`{"resource_type":"aws_cloudfront_distribution","seq":` + string(rune('0'+seq)) + `}`),
+				observed,
+			},
+		},
+	}, nil
+}
+
+func TestOriginCandidateStoreShortTTLCache(t *testing.T) {
+	t.Parallel()
+
+	t.Run("default_30s_ttl_hits_then_refreshes_and_isolates_payloads", func(t *testing.T) {
+		t.Parallel()
+		observed := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+		current := observed
+		var mu sync.Mutex
+		payloadBytes := []byte(`{"resource_type":"aws_cloudfront_distribution","tag":"v1"}`)
+		calls := 0
+		q := &blockingFirstQueryer{
+			started: make(chan struct{}),
+			release: make(chan struct{}),
+		}
+		_ = q
+		stubQ := &dynamicCandidateQueryer{
+			fn: func(_ int) db.Rows {
+				mu.Lock()
+				defer mu.Unlock()
+				calls++
+				return &stubRows{
+					data: [][]any{
+						{"f-1", "aws:1:us-east-1:cloudfront", "g-1", "aws_resource", append([]byte(nil), payloadBytes...), observed},
+					},
+				}
+			},
+		}
+		store := NewOriginCandidateStore(stubQ)
+		if store.CacheTTL != DefaultOriginCandidateCacheTTL {
+			t.Fatalf("NewOriginCandidateStore().CacheTTL = %s, want %s", store.CacheTTL, DefaultOriginCandidateCacheTTL)
+		}
+		store.now = func() time.Time { return current }
+
+		res1, err := store.LoadOriginCandidates(context.Background())
+		if err != nil {
+			t.Fatalf("call 1 error = %v", err)
+		}
+		if len(res1.Facts) != 1 || calls != 1 {
+			t.Fatalf("call 1 facts=%d calls=%d, want 1/1", len(res1.Facts), calls)
+		}
+
+		// Mutate caller's slice/payload to prove deep clone prevents cache poisoning.
+		res1.Facts[0].Payload[0] = 'X'
+		res1.Facts[0].FactID = "mutated"
+
+		current = current.Add(29 * time.Second)
+		mu.Lock()
+		payloadBytes = []byte(`{"resource_type":"aws_cloudfront_distribution","tag":"v2"}`)
+		mu.Unlock()
+		res2, err := store.LoadOriginCandidates(context.Background())
+		if err != nil {
+			t.Fatalf("call 2 error = %v", err)
+		}
+		if calls != 1 {
+			t.Fatalf("call 2 within 30s queried DB: calls=%d, want 1", calls)
+		}
+		if res2.Facts[0].FactID != "f-1" || res2.Facts[0].Payload[0] != '{' {
+			t.Fatalf("caller mutation leaked into cache: %+v", res2.Facts[0])
+		}
+
+		// Exact 30s boundary expires and reloads v2.
+		current = current.Add(1 * time.Second)
+		res3, err := store.LoadOriginCandidates(context.Background())
+		if err != nil {
+			t.Fatalf("call 3 error = %v", err)
+		}
+		if calls != 2 || !strings.Contains(string(res3.Facts[0].Payload), `"v2"`) {
+			t.Fatalf("call 3 at 30s boundary failed to refresh: calls=%d payload=%s", calls, string(res3.Facts[0].Payload))
+		}
+	})
+
+	t.Run("custom_ttl_negative_bypass_limit_keying_invalidation_and_canceled_ctx", func(t *testing.T) {
+		t.Parallel()
+		observed := time.Date(2026, 12, 7, 13, 0, 0, 0, time.UTC)
+		current := observed
+		calls := 0
+		stubQ := &dynamicCandidateQueryer{
+			fn: func(_ int) db.Rows {
+				calls++
+				return &stubRows{
+					data: [][]any{
+						{"f-cf", "aws:1:us-east-1:cloudfront", "g-1", "aws_resource", []byte(`{"resource_type":"aws_cloudfront_distribution"}`), observed},
+					},
+				}
+			},
+		}
+		// Zero CacheTTL struct literal defaults to DefaultOriginCandidateCacheTTL, custom 5s overrides.
+		store := &OriginCandidateStore{
+			DB:       stubQ,
+			CacheTTL: 5 * time.Second,
+			now:      func() time.Time { return current },
+		}
+		if _, err := store.LoadOriginCandidates(context.Background()); err != nil {
+			t.Fatalf("call 1 error = %v", err)
+		}
+		current = current.Add(4 * time.Second)
+		if _, err := store.LoadOriginCandidates(context.Background()); err != nil {
+			t.Fatalf("call 2 error = %v", err)
+		}
+		if calls != 1 {
+			t.Fatalf("4s cache hit check: calls=%d, want 1", calls)
+		}
+
+		// Distinct MaxRows must use separate cache keys, never returning stale limit snapshots.
+		store.MaxRows = 1
+		if _, err := store.LoadOriginCandidates(context.Background()); err != nil {
+			t.Fatalf("distinct MaxRows=1 error = %v", err)
+		}
+		if calls != 2 {
+			t.Fatalf("distinct MaxRows=1 shared MaxRows=Default cache: calls=%d, want 2", calls)
+		}
+
+		// InvalidateCache forces immediate miss even within TTL.
+		store.InvalidateCache()
+		if _, err := store.LoadOriginCandidates(context.Background()); err != nil {
+			t.Fatalf("post-InvalidateCache error = %v", err)
+		}
+		if calls != 3 {
+			t.Fatalf("post-InvalidateCache did not requery DB: calls=%d, want 3", calls)
+		}
+
+		// Canceled context must fail closed BEFORE reading cache or querying DB.
+		canceledCtx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if _, err := store.LoadOriginCandidates(canceledCtx); !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled ctx err = %v, want context.Canceled", err)
+		}
+		if calls != 3 {
+			t.Fatalf("canceled ctx queried DB: calls=%d, want 3", calls)
+		}
+
+		// CacheTTL < 0 bypasses cache completely.
+		store.CacheTTL = -1
+		for i := 0; i < 3; i++ {
+			if _, err := store.LoadOriginCandidates(context.Background()); err != nil {
+				t.Fatalf("uncached iter %d error = %v", i, err)
+			}
+		}
+		if calls != 6 {
+			t.Fatalf("CacheTTL=-1 calls=%d, want 6", calls)
+		}
+	})
+
+	t.Run("invalidate_blocks_inflight_store_and_concurrent_access_is_race_clean", func(t *testing.T) {
+		t.Parallel()
+		bq := &blockingFirstQueryer{
+			started: make(chan struct{}),
+			release: make(chan struct{}),
+		}
+		store := NewOriginCandidateStore(bq)
+		errCh := make(chan error, 1)
+		go func() {
+			_, err := store.LoadOriginCandidates(context.Background())
+			errCh <- err
+		}()
+		<-bq.started
+		store.InvalidateCache()
+		close(bq.release)
+		if err := <-errCh; err != nil {
+			t.Fatalf("inflight load error = %v", err)
+		}
+
+		// Because InvalidateCache ran while call 1 was in flight, call 2 must query fresh.
+		if _, err := store.LoadOriginCandidates(context.Background()); err != nil {
+			t.Fatalf("post-inflight-invalidation call error = %v", err)
+		}
+		bq.mu.Lock()
+		gotCalls := bq.calls
+		bq.mu.Unlock()
+		if gotCalls != 2 {
+			t.Fatalf("inflight call repopulated invalidated cache: calls=%d, want 2", gotCalls)
+		}
+
+		// Exercise concurrent readers + invalidation under -race.
+		var wg sync.WaitGroup
+		for w := 0; w < 8; w++ {
+			wg.Add(1)
+			go func(worker int) {
+				defer wg.Done()
+				for i := 0; i < 10; i++ {
+					res, err := store.LoadOriginCandidates(context.Background())
+					if err != nil {
+						t.Errorf("concurrent reader %d error = %v", worker, err)
+						return
+					}
+					if len(res.Facts) > 0 {
+						res.Facts[0].Payload[0] = 'Z'
+					}
+					if worker == 0 && i%3 == 0 {
+						store.InvalidateCache()
+					}
+				}
+			}(w)
+		}
+		wg.Wait()
+	})
+}
+
+type dynamicCandidateQueryer struct {
+	mu   sync.Mutex
+	step int
+	fn   func(step int) db.Rows
+}
+
+func (q *dynamicCandidateQueryer) QueryContext(_ context.Context, _ string, _ ...any) (db.Rows, error) {
+	q.mu.Lock()
+	step := q.step
+	q.step++
+	q.mu.Unlock()
+	return q.fn(step), nil
 }
 
 func containsString(items []string, target string) bool {

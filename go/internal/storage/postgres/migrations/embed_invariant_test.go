@@ -547,7 +547,7 @@ import (
 // concurrently, and admit gcp_resource_materialization +
 // cloudflare_resource_materialization completion producers (490 = 487 + 3).
 const (
-	goldenBootstrapDefinitionsDigest = "803d420b0e326d0d52f59954534cc9c4505a52cdb4ea5b0136eb544cc82d24c7"
+	goldenBootstrapDefinitionsDigest = "31110ce559e9a4b21076183977b08222355677edba083d9626dc782b1a684027"
 	goldenBootstrapDefinitionsCount  = 490
 )
 

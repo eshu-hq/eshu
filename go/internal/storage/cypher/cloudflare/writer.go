@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"sort"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -79,14 +80,13 @@ SET r.provider = row.provider,
 const canonicalCloudflareEdgeUpsertCypherFormat = `UNWIND $rows AS row
 MATCH (source:CloudResource {uid: row.source_uid})
 MATCH (target:CloudResource {uid: row.target_uid})
-MERGE (source)-[rel:%s]->(target)
+MERGE (source)-[rel:%s {scope_id: row.scope_id}]->(target)
 SET rel.provider = row.provider,
     rel.account_id = row.account_id,
     rel.resolution_mode = row.resolution_mode,
     rel.origin_bypass_state = row.origin_bypass_state,
     rel.origin_bypass_risk = row.origin_bypass_risk,
     rel.origin_bypass_reason = row.origin_bypass_reason,
-    rel.scope_id = row.scope_id,
     rel.generation_id = row.generation_id,
     rel.evidence_source = row.evidence_source`
 
@@ -184,6 +184,9 @@ func (w *CloudflareGraphWriter) WriteCloudflareEdges(
 	}
 	if w.executor == nil {
 		return fmt.Errorf("cloudflare writer executor is required")
+	}
+	if strings.TrimSpace(scopeID) == "" {
+		return fmt.Errorf("cloudflare edges require non-empty scope_id")
 	}
 
 	grouped := make(map[string][]map[string]any, len(cloudflareRelationshipVocabulary))

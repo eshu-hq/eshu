@@ -80,6 +80,9 @@ func TestWriteCloudflareEdgesValidatesVocabularyAndBatches(t *testing.T) {
 		if !strings.Contains(stmt.Cypher, "MATCH (target:CloudResource {uid: row.target_uid})") {
 			t.Fatalf("missing target CloudResource anchor:\n%s", stmt.Cypher)
 		}
+		if !strings.Contains(stmt.Cypher, "{scope_id: row.scope_id}]->(target)") {
+			t.Fatalf("edge MERGE must key on scope_id so identical edges across sibling scopes never collapse:\n%s", stmt.Cypher)
+		}
 		rows := stmt.Parameters["rows"].([]map[string]any)
 		if len(rows) != 1 || rows[0]["evidence_source"] != EvidenceSource {
 			t.Fatalf("unexpected rows: %#v", rows)
@@ -101,6 +104,23 @@ func TestWriteCloudflareEdgesRejectsUnknownRelationshipType(t *testing.T) {
 	}, "scope-1", "gen-1", EvidenceSource)
 	if err == nil {
 		t.Fatal("expected error for unsupported relationship_type")
+	}
+}
+
+func TestWriteCloudflareEdgesRejectsEmptyScopeID(t *testing.T) {
+	t.Parallel()
+
+	exec := &recordingExecutor{}
+	w := NewCloudflareGraphWriter(exec, 10)
+	err := w.WriteCloudflareEdges(context.Background(), []map[string]any{
+		{
+			"source_uid":        "aws:123:us-east-1:aws_elbv2_load_balancer:alb-1",
+			"target_uid":        "cloudflare:cf1:global:cloudflare_dns_record:z1/r1",
+			"relationship_type": "FRONTED_BY",
+		},
+	}, "   ", "gen-1", EvidenceSource)
+	if err == nil {
+		t.Fatal("expected error for empty scope_id")
 	}
 }
 

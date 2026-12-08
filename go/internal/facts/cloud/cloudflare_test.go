@@ -108,9 +108,18 @@ func TestCloudflareFamilyDeclarationRegistersPayloadSchemas(t *testing.T) {
 		if k.Disposition != "" || k.NoReducerReason != "" || k.NoReducerEvidence != "" {
 			t.Fatalf("CloudflareFamilyDeclaration kind %q must have no unconsumed disclosure: %+v", k.Kind, k)
 		}
-		if k.Kind == cloud.CloudflareDNSRecordFactKind {
+		switch k.Kind {
+		case cloud.CloudflareDNSRecordFactKind:
 			if k.ReducerDomain != "dns_record_materialization" || k.ProjectionHook != "dns_record_materialization" || k.ReadSurface != "GET /api/v0/cloud/dns-records" {
 				t.Fatalf("CloudflareFamilyDeclaration cloudflare_dns_record = %+v", k)
+			}
+		case cloud.CloudflareEdgeRuleFactKind, cloud.CloudflareCollectionWarningFactKind:
+			if k.ReadSurface != "none" {
+				t.Fatalf("CloudflareFamilyDeclaration %s ReadSurface = %q, want \"none\"", k.Kind, k.ReadSurface)
+			}
+		default:
+			if k.ReadSurface != "" {
+				t.Fatalf("CloudflareFamilyDeclaration %s ReadSurface = %q, want empty (inherits inventory surface)", k.Kind, k.ReadSurface)
 			}
 		}
 	}
