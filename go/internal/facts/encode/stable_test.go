@@ -100,6 +100,23 @@ func TestStableIDNormalizesTimeAndSliceIdentity(t *testing.T) {
 	}
 }
 
+// TestStableIDIsDeterministicAcrossCalls pins the documented contract that
+// StableID is an unsalted content identity: repeated calls with the same
+// input must return the identical id. A salted or slow KDF (the password-
+// hashing shape) would fail this test, which is the point — salting would
+// rekey every stored fact.
+func TestStableIDIsDeterministicAcrossCalls(t *testing.T) {
+	t.Parallel()
+
+	identity := map[string]any{"id": "arn:example:resource/1", "kind": "reference"}
+	first := StableID("family_one", identity)
+	for range 3 {
+		if got := StableID("family_one", identity); got != first {
+			t.Fatalf("StableID() = %q, want deterministic %q", got, first)
+		}
+	}
+}
+
 // TestStableIDDistinguishesFactType proves the fact type is part of the
 // hashed input, so two families cannot collide on a shared identity shape.
 func TestStableIDDistinguishesFactType(t *testing.T) {
