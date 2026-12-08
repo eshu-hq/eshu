@@ -335,7 +335,7 @@ case "${cmd}" in
 		printf 'lint: %d package(s) from %d path(s)\n' "${#dirs[@]}" "$#"
 		[[ ${#dirs[@]} -gt 0 ]] || exit 0
 		bin="$(ensure_golangci)"
-		ensure_plugins
+		ensure_plugins "${bin}"
 		cfg="$(custom_config)"
 		partition_dirs
 		run_lint_packages
@@ -410,7 +410,7 @@ case "${cmd}" in
 		# module root gets its own ./... pass from inside that root: the parent
 		# ./... cannot see nested modules.
 		bin="$(ensure_golangci)"
-		ensure_plugins
+		ensure_plugins "${bin}"
 		cfg="$(custom_config)"
 		main_dirs=("./...")
 		nested_runs=()

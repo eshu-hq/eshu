@@ -27,7 +27,16 @@ const (
 	// AC-1, then from 165 -> 147 in #12037 Part 2 by retiring 20 dead/redundant
 	// exclusions while adding 2 narrow gocritic text-scoped legacy rules).
 	// Lower this constant whenever an exclusion rule is retired.
-	maxGolangciExclusionRules = 147
+	// Raised from 147 -> 148 in #12384 for one justified addition: with
+	// nolintlint allow-unused flipped to false, the //nolint:filelength
+	// suppressions the bash filecap gate honors in _test.go files would read
+	// as unused, because the authoritative Go plugin skips _test.go (see
+	// skip() in tools/golangci-lint-filelength/filelength.go) and so never
+	// fires there. The rule is triple-scoped (path _test\.go, exact nolintlint
+	// "unused for filelength" text, linters [nolintlint]) and matches live
+	// _test.go files carrying the directive, so the dead-path check stays
+	// green; the ceiling moves by exactly the justified delta.
+	maxGolangciExclusionRules = 148
 
 	// maxNolintDirectives is the shrink-only ratchet ceiling for real //nolint
 	// directives across go/ (excluding testdata/ and string/doc literals,
