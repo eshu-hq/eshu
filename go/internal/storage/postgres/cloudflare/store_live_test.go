@@ -146,16 +146,17 @@ SELECT count(*) FROM pg_indexes WHERE tablename = 'fact_work_items' AND indexnam
 	}
 
 	var cfProducerConstraintCount int
+	var cfProducerValidated bool
 	if err := db.QueryRowContext(ctx, `
-SELECT count(*) FROM pg_constraint
+SELECT count(*), bool_and(convalidated) FROM pg_constraint
 WHERE conrelid = 'cross_scope_completion_events'::regclass
   AND conname = 'cross_scope_completion_events_producer_domain_check'
   AND contype = 'c'
-  AND pg_get_constraintdef(oid) LIKE '%cloudflare_resource_materialization%'`).Scan(&cfProducerConstraintCount); err != nil {
+  AND pg_get_constraintdef(oid) LIKE '%cloudflare_resource_materialization%'`).Scan(&cfProducerConstraintCount, &cfProducerValidated); err != nil {
 		t.Fatalf("check migration 465 producer constraint: %v", err)
 	}
-	if cfProducerConstraintCount == 0 {
-		t.Fatal("migration 465 producer constraint missing cloudflare_resource_materialization")
+	if cfProducerConstraintCount == 0 || !cfProducerValidated {
+		t.Fatalf("migration 465 producer constraint missing or unvalidated: count=%d validated=%v", cfProducerConstraintCount, cfProducerValidated)
 	}
 	var cfTriggerCount int
 	if err := db.QueryRowContext(ctx, `

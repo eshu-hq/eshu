@@ -24,7 +24,19 @@ BEGIN
             DROP CONSTRAINT cross_scope_completion_events_producer_domain_check;
         ALTER TABLE cross_scope_completion_events
             ADD CONSTRAINT cross_scope_completion_events_producer_domain_check
-            CHECK (producer_domain IN ('aws_resource_materialization', 'ci_cd_run_correlation', 'cloudflare_resource_materialization', 'code_function_summary', 'container_image_identity', 'gcp_resource_materialization', 'iam_can_perform_materialization', 'workload_cloud_relationship_materialization', 'workload_materialization'));
+            CHECK (producer_domain IN ('aws_resource_materialization', 'ci_cd_run_correlation', 'cloudflare_resource_materialization', 'code_function_summary', 'container_image_identity', 'gcp_resource_materialization', 'iam_can_perform_materialization', 'workload_cloud_relationship_materialization', 'workload_materialization')) NOT VALID;
+        ALTER TABLE cross_scope_completion_events
+            VALIDATE CONSTRAINT cross_scope_completion_events_producer_domain_check;
+    END IF;
+    IF EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'cross_scope_completion_events_producer_domain_check'
+          AND conrelid = 'cross_scope_completion_events'::regclass
+          AND NOT convalidated
+    ) THEN
+        ALTER TABLE cross_scope_completion_events
+            VALIDATE CONSTRAINT cross_scope_completion_events_producer_domain_check;
     END IF;
     IF EXISTS (
         SELECT 1
