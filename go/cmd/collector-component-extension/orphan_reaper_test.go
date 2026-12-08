@@ -146,7 +146,7 @@ func TestRunWiresOrphanReaper(t *testing.T) {
 	if !anchor.IsValid() {
 		t.Fatalf("run() must contain the pprof block anchoring reaper order (eshu-hq/eshu#12408)")
 	}
-	if !(anchor < reaper.Pos() && reaper.Pos() < openCalls[0].Pos()) {
+	if anchor >= reaper.Pos() || reaper.Pos() >= openCalls[0].Pos() {
 		t.Fatalf("run() order must be pprof block end (%s) < StartOrphanReaper (%s) < OpenPostgresForWorkload (%s) so adoption precedes any child spawn (eshu-hq/eshu#12408)",
 			fset.Position(anchor), fset.Position(reaper.Pos()), fset.Position(openCalls[0].Pos()))
 	}
