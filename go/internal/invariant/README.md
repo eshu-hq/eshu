@@ -66,8 +66,11 @@ None. Standard library only (`log/slog`, `sync/atomic`, `testing`, `fmt`).
 - `go/internal/storage/postgres/projector_queue_scan.go`
   (`ProjectorQueue.claimOnce`, reached from `cmd/projector`, `cmd/ingester`,
   and `cmd/bootstrap-index`): `postgres.projector_claim_attempt_positive` —
-  the live `attempt_count` monotonicity boundary (the claim statement
-  increments `attempt_count`, so a claimed row carries at least 1).
+  the claimed-row `attempt_count` positivity check: it detects a zero
+  post-claim count (the claim statement increments `attempt_count`, so a
+  claimed row carries at least 1). A lost increment on a row that already
+  had `attempt_count > 0` stays invisible here — this is not a
+  monotonicity boundary.
 - `go/internal/semanticqueue/lifecycle.go` (`Retry`):
   `semanticqueue.attempt_count_monotonic`. `Retry` currently has no
   production callers (tests only); the assertion stays as the package-local

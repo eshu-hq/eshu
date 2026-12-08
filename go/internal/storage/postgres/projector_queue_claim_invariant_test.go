@@ -35,7 +35,7 @@ func (f *claimAttemptQueryer) QueryContext(_ context.Context, query string, _ ..
 }
 
 // TestProjectorQueueClaimKeepsPositiveAttemptCount is the live-boundary
-// read gate for attempt monotonicity: the claim statement runs
+// read gate for attempt positivity: the claim statement runs
 // attempt_count = work.attempt_count + 1, so a claimed row carries at
 // least 1. ProjectorQueue.Claim is reached from cmd/projector,
 // cmd/ingester, and cmd/bootstrap-index.
@@ -53,7 +53,7 @@ func TestProjectorQueueClaimKeepsPositiveAttemptCount(t *testing.T) {
 
 // TestProjectorQueueClaimZeroAttemptCountFiresTripwire pins the sensitivity
 // of postgres.projector_claim_attempt_positive: a claimed row at
-// attempt_count 0 means the claim's monotonic +1 step was lost, so
+// attempt_count 0 means the post-claim count was lost, so
 // invariant.Always must fire. It panics under go test.
 func TestProjectorQueueClaimZeroAttemptCountFiresTripwire(t *testing.T) {
 	t.Parallel()

@@ -4,31 +4,69 @@
 package invariant
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
-	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
 
-// nameConstantPattern matches one typed Name constant declaration in
-// names.go, capturing the label value.
-var nameConstantPattern = regexp.MustCompile(`(?m)^\tName\w+ Name = "([^"]+)"`)
+// declaredNameValues parses the typed Name constant declarations out of
+// names.go with go/ast: every `Name ValueSpec` whose type is the Name
+// identifier and whose value is a string literal. An AST parse (not a
+// line-anchored regexp) keeps working when gofmt, comments, or alignment
+// change the declaration layout.
+func declaredNameValues(t *testing.T, path string) map[string]bool {
+	t.Helper()
+	fset := token.NewFileSet()
+	parsed, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatalf("parse %s: %v", path, err)
+	}
+	declared := map[string]bool{}
+	for _, decl := range parsed.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range gen.Specs {
+			vs, ok := spec.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			typeName, ok := vs.Type.(*ast.Ident)
+			if !ok || typeName.Name != "Name" {
+				continue
+			}
+			if len(vs.Names) != len(vs.Values) && len(vs.Values) != 1 {
+				t.Fatalf("%s: Name constant %q has %d names and %d values, want paired declarations", path, vs.Names[0].Name, len(vs.Names), len(vs.Values))
+			}
+			for _, value := range vs.Values {
+				lit, ok := value.(*ast.BasicLit)
+				if !ok || lit.Kind != token.STRING {
+					t.Fatalf("%s: Name constant %q value is not a string literal", path, vs.Names[0].Name)
+				}
+				unquoted, err := strconv.Unquote(lit.Value)
+				if err != nil {
+					t.Fatalf("%s: Name constant %q value: %v", path, vs.Names[0].Name, err)
+				}
+				declared[unquoted] = true
+			}
+		}
+	}
+	return declared
+}
 
 // TestAllNamesMatchesDeclaredConstants proves AllNames is a complete
 // registry: a new Name constant that is not registered (or a stale entry)
 // fails here, so the docs parity below always sees the full closed set.
 func TestAllNamesMatchesDeclaredConstants(t *testing.T) {
 	t.Parallel()
-	src, err := os.ReadFile("names.go")
-	if err != nil {
-		t.Fatalf("read names.go: %v", err)
-	}
-	declared := map[string]bool{}
-	for _, m := range nameConstantPattern.FindAllStringSubmatch(string(src), -1) {
-		declared[m[1]] = true
-	}
+	declared := declaredNameValues(t, "names.go")
 	if len(declared) == 0 {
-		t.Fatal("no Name constants found in names.go; the pattern matched nothing")
+		t.Fatal("no Name constants found in names.go; the AST scan matched nothing")
 	}
 	registered := map[string]bool{}
 	for _, n := range AllNames() {

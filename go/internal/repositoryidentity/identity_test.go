@@ -254,7 +254,7 @@ func TestCanonicalRepositoryIDLocalPathFallback(t *testing.T) {
 // under go test, so these inputs must panic with that name.
 func TestCanonicalRepositoryIDMalformedCanonicalRemoteFiresTripwire(t *testing.T) {
 	t.Parallel()
-	for _, remote := range []string{"https://github.com", "https:///org/repo"} {
+	for _, remote := range []string{"https://github.com", "https:///org/repo", "HTTPS://github.com"} {
 		t.Run(remote, func(t *testing.T) {
 			t.Parallel()
 			defer func() {

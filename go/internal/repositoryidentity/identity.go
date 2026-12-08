@@ -263,10 +263,17 @@ func CanonicalRepositoryID(remoteURL string, localPath string) (string, error) {
 	// bare-host and empty-host remotes through in https:// form, and a
 	// future normalize change could leak more invalid keys; hashing one
 	// would mint a canonical ID that collides across distinct remotes.
+	// The form check is case-insensitive on purpose: NormalizeRemoteURL
+	// passes an uppercase-scheme remote ("HTTPS://github.com") through
+	// verbatim, and a case-sensitive prefix would let that non-canonical
+	// identity sail past the wire. Lowercasing only affects the scheme and
+	// host/path validity verdict (isValidRemoteKey is case-invariant), so
+	// legitimate remotes are unaffected.
 	// Non-https identities (local-path fallback, raw passthrough) are out
 	// of scope for this assertion.
-	invariant.Always(!strings.HasPrefix(identity, "https://") ||
-		isValidRemoteKey(strings.TrimPrefix(identity, "https://")),
+	loweredScheme := strings.ToLower(identity)
+	invariant.Always(!strings.HasPrefix(loweredScheme, "https://") ||
+		isValidRemoteKey(strings.TrimPrefix(loweredScheme, "https://")),
 		invariant.NameRepositoryIdentityCanonicalRemoteKeyValid)
 	sum := sha1.Sum([]byte(identity)) // #nosec G401 -- non-cryptographic repository identity digest, not a security primitive
 	repoID := fmt.Sprintf("repository:r_%s", hex.EncodeToString(sum[:])[:8])

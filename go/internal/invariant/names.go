@@ -27,7 +27,9 @@ const (
 	// NamePostgresProjectorClaimAttemptPositive guards that a claimed
 	// projector work row carries attempt_count >= 1: the claim statement
 	// increments attempt_count, so a claimed row at zero means the
-	// monotonic step was lost.
+	// post-claim count was lost. A lost increment on a row that already
+	// had attempt_count > 0 stays invisible here — positivity, not a
+	// monotonicity step.
 	NamePostgresProjectorClaimAttemptPositive Name = "postgres.projector_claim_attempt_positive"
 )
 

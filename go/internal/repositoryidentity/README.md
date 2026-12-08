@@ -68,6 +68,7 @@ fact payloads.
 - `CanonicalRepositoryID` requires a non-empty `localPath`
   when `remoteURL` is absent. Passing both empty returns an error rather than
   an empty or zero-value ID. A remote-derived identity in `https://` form
+  (matched case-insensitively, so an uppercase `HTTPS://` scheme counts)
   must be a valid host/path remote key (`isValidRemoteKey`); bare-host or
   empty-host remotes that `NormalizeRemoteURL` passes through trip the
   `repositoryidentity.canonical_remote_key_valid` invariant (panic in tests,
