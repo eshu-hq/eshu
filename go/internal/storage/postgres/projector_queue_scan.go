@@ -175,15 +175,18 @@ func (q ProjectorQueue) claimOnce(ctx context.Context) (projector.ScopeGeneratio
 		return projector.ScopeGenerationWork{}, false, fmt.Errorf("claim projector work: %w", err)
 	}
 	work.WorkItemID = workItemID
-	// The claim statement increments attempt_count (+1) and projector rows
-	// start at 0 and are never lowered, so a claimed row always carries a
-	// positive attempt_count; zero means the post-claim count was lost (a
-	// lost increment above zero stays invisible here).
-	invariant.Always(work.AttemptCount >= 1, invariant.NamePostgresProjectorClaimAttemptPositive,
-		"attempt_count", work.AttemptCount)
 	if err := rows.Err(); err != nil {
 		return projector.ScopeGenerationWork{}, false, fmt.Errorf("claim projector work: %w", err)
 	}
+	// The claim statement increments attempt_count (+1) and projector rows
+	// start at 0 and are never lowered, so a claimed row always carries a
+	// positive attempt_count; zero means the post-claim count was lost (a
+	// lost increment above zero stays invisible here). The rows.Err check
+	// above runs first: a failed read must surface as a read error, never
+	// as a lost increment (the tripwire would misattribute it, and panic
+	// in test/tagged builds).
+	invariant.Always(work.AttemptCount >= 1, invariant.NamePostgresProjectorClaimAttemptPositive,
+		"attempt_count", work.AttemptCount)
 	// Release the claim rows first: the wake below runs its own queries.
 	if err := rows.Close(); err != nil {
 		return projector.ScopeGenerationWork{}, false, fmt.Errorf("claim projector work: %w", err)

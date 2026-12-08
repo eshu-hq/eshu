@@ -219,6 +219,47 @@ func invariantCallsiteProblems(root string, allowed map[string]bool) (findings [
 			}
 			return true
 		})
+		// typeSels holds the SelectorExpr nodes that sit in type positions
+		// (parameter/result/field types, annotated var types, type names,
+		// type assertions): a `bound.Name` reference there names the
+		// assertion-name type and emits no label, so it is not a
+		// function-value alias. Always/Never have no type-position use
+		// and stay flagged wherever they appear as values.
+		typeSels := map[ast.Node]bool{}
+		markTypeSels := func(typ ast.Expr) {
+			if typ == nil {
+				return
+			}
+			ast.Inspect(typ, func(n ast.Node) bool {
+				if sel, ok := n.(*ast.SelectorExpr); ok {
+					typeSels[sel] = true
+				}
+				return true
+			})
+		}
+		ast.Inspect(parsed, func(n ast.Node) bool {
+			switch v := n.(type) {
+			case *ast.Field:
+				markTypeSels(v.Type)
+			case *ast.ValueSpec:
+				markTypeSels(v.Type)
+			case *ast.TypeSpec:
+				markTypeSels(v.Type)
+			case *ast.TypeAssertExpr:
+				markTypeSels(v.Type)
+			case *ast.TypeSwitchStmt:
+				// Case lists in a type switch are types, unlike the
+				// value expressions in a regular switch.
+				for _, stmt := range v.Body.List {
+					if clause, ok := stmt.(*ast.CaseClause); ok {
+						for _, typ := range clause.List {
+							markTypeSels(typ)
+						}
+					}
+				}
+			}
+			return true
+		})
 		ast.Inspect(parsed, func(n ast.Node) bool {
 			switch v := n.(type) {
 			case *ast.SelectorExpr:
@@ -227,6 +268,14 @@ func invariantCallsiteProblems(root string, allowed map[string]bool) (findings [
 					return true
 				}
 				if callFuns[v] {
+					return true
+				}
+				if v.Sel.Name == "Name" {
+					if typeSels[v] {
+						// A Name type reference alone emits no label.
+						return true
+					}
+					findings = append(findings, fmt.Sprintf("%s takes function value of %s.Name; pass a Name constant declared in go/internal/invariant (NameX) instead of aliasing the conversion", at(v.Pos()), id.Name))
 					return true
 				}
 				findings = append(findings, fmt.Sprintf("%s takes function value of %s.%s; call %s.%s(cond, NameX) directly instead of aliasing it", at(v.Pos()), id.Name, v.Sel.Name, id.Name, v.Sel.Name))
@@ -491,6 +540,24 @@ func TestInvariantNameCallsiteFixtures(t *testing.T) {
 			allowed: invariantFixtureAllowed(realName),
 			wants: []string{
 				"go/p/p.go:6 takes function value of invariant.Always",
+			},
+		},
+		{
+			name: "invariant.Name type positions are clean",
+			files: map[string]string{
+				"go/p/p.go": "package p\n\n" + prodImport + "var _ invariant.Name\n\ntype holder struct {\n\tname invariant.Name\n}\n\nfunc Check(ok bool, _ invariant.Name) {\n\tinvariant.Always(ok, invariant.NameSemanticQueueAttemptCountMonotonic)\n}\n",
+			},
+			allowed:   invariantFixtureAllowed(realName),
+			wantCalls: 1,
+		},
+		{
+			name: "invariant.Name value alias still fires",
+			files: map[string]string{
+				"go/p/p.go": "package p\n\n" + prodImport + "\nfunc Check(ok bool) {\n\tconv := invariant.Name\n\t_ = conv\n}\n",
+			},
+			allowed: invariantFixtureAllowed(realName),
+			wants: []string{
+				"go/p/p.go:6 takes function value of invariant.Name",
 			},
 		},
 		{

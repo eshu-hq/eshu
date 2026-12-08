@@ -11,14 +11,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/invariant"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // claimAttemptQueryer answers one projector claim with a row carrying the
 // scripted attempt_count (column index 9 of the claim projection, matching
 // claimConflictRow). The post-claim terminal-wait probe gets no rows.
+// A non-nil rowErr stages a driver iteration failure that surfaces from
+// rows.Err after the row scans, mirroring a read that fails mid-stream.
 type claimAttemptQueryer struct {
 	attemptCount int
+	rowErr       error
 }
 
 func (f *claimAttemptQueryer) ExecContext(context.Context, string, ...any) (sql.Result, error) {
@@ -31,7 +35,7 @@ func (f *claimAttemptQueryer) QueryContext(_ context.Context, query string, _ ..
 	}
 	row := claimConflictRow()
 	row[9] = f.attemptCount
-	return &queueFakeRows{rows: [][]any{row}}, nil
+	return &queueFakeRows{rows: [][]any{row}, rowErr: f.rowErr}, nil
 }
 
 // TestProjectorQueueClaimKeepsPositiveAttemptCount is the live-boundary
@@ -70,4 +74,35 @@ func TestProjectorQueueClaimZeroAttemptCountFiresTripwire(t *testing.T) {
 		}
 	}()
 	_, _, _ = queue.Claim(context.Background())
+}
+
+// TestProjectorQueueClaimRowErrorSkipsAttemptTripwire pins the ordering of
+// the claim read validation: a rows.Err failure must surface as the read
+// error without firing the attempt-count tripwire, even when the scanned
+// row carries attempt_count 0. Firing there would misattribute a failed read
+// as a lost increment (and panic in test/tagged builds). Not parallel: it
+// installs a counting violation reporter to prove the tripwire stays
+// silent on the read-error path.
+func TestProjectorQueueClaimRowErrorSkipsAttemptTripwire(t *testing.T) {
+	readErr := errors.New("simulated row iteration failure")
+	for _, attemptCount := range []int{1, 0} {
+		queue := NewProjectorQueue(&claimAttemptQueryer{attemptCount: attemptCount, rowErr: readErr}, "projector-1", time.Minute)
+		var reported []string
+		invariant.SetViolationReporter(func(name string, _ ...any) { reported = append(reported, name) })
+		func() {
+			defer invariant.SetViolationReporter(nil)
+			defer func() {
+				if r := recover(); r != nil {
+					t.Fatalf("Claim() with rows.Err() failure panicked: %v, want the read error", r)
+				}
+			}()
+			_, _, err := queue.Claim(context.Background())
+			if !errors.Is(err, readErr) {
+				t.Fatalf("Claim() with rows.Err() failure error = %v, want %v", err, readErr)
+			}
+		}()
+		if len(reported) != 0 {
+			t.Fatalf("Claim() with rows.Err() failure reported %v, want no invariant report", reported)
+		}
+	}
 }
