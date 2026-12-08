@@ -100,11 +100,11 @@ func TestStableIDNormalizesTimeAndSliceIdentity(t *testing.T) {
 	}
 }
 
-// TestStableIDIsDeterministicAcrossCalls pins the documented contract that
-// StableID is an unsalted content identity: repeated calls with the same
-// input must return the identical id. A salted or slow KDF (the password-
-// hashing shape) would fail this test, which is the point — salting would
-// rekey every stored fact.
+// TestStableIDIsDeterministicAcrossCalls pins only determinism: repeated
+// calls with the same input must return the identical id, so a
+// nondeterministic derivation (random salt, per-call entropy) fails here.
+// The no-rekeying property itself — same bytes in, same pinned id out — is
+// guarded by TestStableIDPinsDerivationBytes, not by this test.
 func TestStableIDIsDeterministicAcrossCalls(t *testing.T) {
 	t.Parallel()
 
