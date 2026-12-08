@@ -23,7 +23,7 @@ func (l *scanScopedSupplyChainImpactFactLoader) ListSSMHostFactEnvelopes(
 	_ int,
 ) ([]facts.Envelope, int, bool, error) {
 	l.ssmHostInstanceCalls = append(l.ssmHostInstanceCalls, append([]string(nil), instanceIDs...))
-	return append([]facts.Envelope(nil), l.ssmHostFactEnvelopes...), 0, false, nil
+	return append([]facts.Envelope(nil), l.ssmHostFactEnvelopes...), l.ssmHostSkipped, l.ssmHostTruncated, nil
 }
 
 // ssmHostDocumentFact builds an sbom.document envelope carrying an explicit

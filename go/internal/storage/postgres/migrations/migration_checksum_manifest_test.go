@@ -764,6 +764,12 @@ var migrationShippedChecksums = map[string]string{
 	// Migration 460 (#12222, PRRT_kwDOSU-uHM7AximS) adds the concurrent
 	// scope-leading keyset index dns_records_current_scope_keyset_idx.
 	"460_dns_records_current_scope_keyset_idx.sql": "9b2096c79ae14c037f4fa2c64ec95981ffc1274712aa6807d6f48fd3f84b801c",
+	// #12310 round 2: instance-leading partial expression index on
+	// fact_records serving the cross-scope SSM host instance read
+	// (ListSSMHostFactEnvelopes); complements kind-leading 459 for
+	// instance_id-first predicates (renumbered 458 -> 460 at first rebase,
+	// then 460 -> 461: main's #12222 owns 460).
+	"461_fact_records_ssm_host_instance_idx.sql": "0d6bd3bea6388d04b01377ede58f43b504961a257afaee442ec75270e8097a91",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

@@ -13,13 +13,17 @@ import (
 )
 
 // loadSupplyChainImpactPostActiveEvidence runs the post-active-evidence
-// pipeline for one pass: the expansion stages for general passes, or the
+// pipeline for one pass: the expansion stages for general passes; the
 // asset-owned post-load pipeline (authorized-static follow-ups, OCI asset
 // sync, and the cross-scope SSM host stage sbom-scope AMI SBOMs need) for
-// asset-owned passes, which skip expansion. The caller gates
-// authorized-static passes, which load neither. Split out of
-// loadSupplyChainImpactEvidence to keep that function under the package's
-// function-length limit.
+// asset-owned passes, which skip expansion; the cross-scope SSM host stage
+// alone for authorized-static passes, which skip expansion and the
+// asset-owned pipeline; and the authorized-static follow-ups
+// (finalizeAssetOwnedPostLoadEvidence, which re-matches the cloned public
+// advisories against the fully loaded envelope set the pre-load append
+// cannot see yet) for authorized-static asset-owned passes, which skip
+// everything else. Split out of loadSupplyChainImpactEvidence to keep that
+// function under the package's function-length limit.
 func (h SupplyChainImpactHandler) loadSupplyChainImpactPostActiveEvidence(
 	ctx context.Context,
 	intent reducercontract.Intent,
@@ -33,6 +37,15 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactPostActiveEvidence(
 	var expansion supplyChainImpactExpansionCounts
 	if assetOwned {
 		if h.authorizedStaticOnly {
+			// An authorized-static asset-owned pass still runs the
+			// authorized-static follow-ups: finalize re-matches the
+			// cloned public advisories against the fully loaded
+			// envelope set, which the pre-load append cannot see yet.
+			var ferr error
+			envelopes, ferr = h.finalizeAssetOwnedPostLoadEvidence(ctx, intent, envelopes, budget, truncation, scoped)
+			if ferr != nil {
+				return nil, expansion, ferr
+			}
 			return envelopes, expansion, nil
 		}
 		var err error

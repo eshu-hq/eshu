@@ -62,7 +62,8 @@ const cpeConsumptionMatchesSubSignal = "cpe_consumption_matches"
 
 // countCPEConsumptionMatches counts findings the CPE-consumption bridge
 // anchored, by confidence tier, so the pass result shows how many NVD
-// CPE-only advisories became owned findings instead of weak_product drops.
+// CPE-only findings became owned instead of weak_product drops: one per
+// anchored repository/host, counted before coalesce, not one per advisory.
 func countCPEConsumptionMatches(findings []SupplyChainImpactFinding) int {
 	matches := 0
 	for _, finding := range findings {

@@ -24,10 +24,10 @@ var ssmHostFactKinds = []string{
 // given EC2 instance IDs. The predicate is selective by instance, not a
 // fleet scan: callers pass only the instance IDs their own scope's evidence
 // names (SBOM attachment subjects), so the result set stays proportional to
-// the pass. No dedicated index rides along: the read runs once per pass over
-// a handful of keys, far below the hot-path bar that justifies a new index
-// (see postgres-rigor index doctrine), and the kind IN-list keeps the planner
-// inside the two SSM kinds.
+// the pass, and fact_records_ssm_host_instance_idx (migration 460) serves
+// the instance-equality predicate scoped to exactly these two SSM kinds with
+// tombstoned rows excluded. The kind IN-list repeats the partial predicate
+// verbatim so the planner keeps the read inside the two SSM kinds.
 const listSSMHostFactEnvelopesQuery = `
 SELECT
 	fact.fact_id,

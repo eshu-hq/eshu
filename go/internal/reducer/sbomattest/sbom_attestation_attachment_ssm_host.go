@@ -14,11 +14,20 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
-// ssmHostCrossScopeEnvelopeLimit bounds one cross-scope SSM host read. The
-// targets are already narrowed to the instances this batch's host subjects
-// name, so the limit is a backstop against a corrupt batch naming thousands
-// of hosts, not a tuning knob.
-const ssmHostCrossScopeEnvelopeLimit = 256
+// ssmHostCrossScopeEnvelopesPerTargetPage bounds one per-target page of the
+// cross-scope SSM host read. The targets are already narrowed to the
+// instances this batch's host subjects name, so the page is a memory bound
+// on one host's installed-application rows, not a tuning knob: the stage
+// pages to completion per target instead of sharing one fixed cap across the
+// batch, so a batch with a few hosts and many installed applications can no
+// longer drop the platform row a host subject needs.
+const ssmHostCrossScopeEnvelopesPerTargetPage = 256
+
+// ssmHostCrossScopeMaxTargetRows bounds the per-target page loop: 256 rows
+// doubling to 4096 covers any plausible installed-application set for one
+// host, and a host past it reports truncated instead of looping forever on
+// a concurrently growing capture.
+const ssmHostCrossScopeMaxTargetRows = 4096
 
 // ssmHostAttachmentLoader loads admitted SSM host envelopes cross-scope,
 // keyed by EC2 instance ID. The interface is declared with only leaf types
@@ -50,31 +59,78 @@ type ssmHostAttachmentLoader interface {
 // because the owning ssm-host materialization pass owns that family's
 // validation. A read error fails the intent closed like every other load
 // stage, so a down reader degrades to no attachment rather than a guess.
+//
+// Each target pages to completion on its own: the reader returns the first
+// limit rows in fact_id order with an exact truncated flag, so a cut page
+// doubles the limit and re-reads until a complete page lands. Pages for one
+// target are disjoint from every other target's (instance_id is a single
+// value per row), and only the last page read counts. A target still cut at
+// the max bound keeps its last page and reports truncated, so the pass
+// surfaces the incomplete host evidence instead of failing its subjects
+// closed as unknown_subject with no signal.
 func (h SBOMAttestationAttachmentHandler) loadSSMHostPlatformFacts(
 	ctx context.Context,
 	envelopes []facts.Envelope,
-) ([]facts.Envelope, int, error) {
+) ([]facts.Envelope, int, bool, error) {
 	loader, ok := h.FactLoader.(ssmHostAttachmentLoader)
 	if !ok {
-		return nil, 0, nil
+		return nil, 0, false, nil
 	}
 	targets := sbomAttachmentSSMHostTargets(envelopes)
 	if len(targets) == 0 {
-		return nil, 0, nil
+		return nil, 0, false, nil
 	}
-	loaded, skipped, _, err := loader.ListSSMHostFactEnvelopes(ctx, targets, ssmHostCrossScopeEnvelopeLimit)
-	if err != nil {
-		return nil, 0, factload.ClassifyFactLoadError(err)
-	}
-	out := make([]facts.Envelope, 0, len(loaded))
-	for _, envelope := range loaded {
-		if !admittedSSMHostEnvelope(envelope) {
-			skipped++
-			continue
+	var (
+		out       []facts.Envelope
+		skipped   int
+		truncated bool
+	)
+	for _, target := range targets {
+		loaded, pageSkipped, pageTruncated, err := h.loadSSMHostTargetPlatformFacts(ctx, loader, target)
+		if err != nil {
+			return nil, 0, false, err
 		}
-		out = append(out, envelope)
+		skipped += pageSkipped
+		truncated = truncated || pageTruncated
+		out = appendUniqueFactEnvelopes(out, loaded...)
 	}
-	return out, skipped, nil
+	return out, skipped, truncated, nil
+}
+
+// loadSSMHostTargetPlatformFacts pages one instance's host inventory to
+// completion through the cross-scope reader, doubling the limit on every cut
+// page up to ssmHostCrossScopeMaxTargetRows. Only the last page read counts:
+// every re-read returns the same fact_id-ordered prefix grown to the new
+// limit, so earlier pages are superseded, never accumulated. It returns the
+// admitted rows, the rows dropped for a missing identity or schema major,
+// and whether the target is still cut at the bound.
+func (h SBOMAttestationAttachmentHandler) loadSSMHostTargetPlatformFacts(
+	ctx context.Context,
+	loader ssmHostAttachmentLoader,
+	target string,
+) ([]facts.Envelope, int, bool, error) {
+	limit := ssmHostCrossScopeEnvelopesPerTargetPage
+	for {
+		loaded, skipped, pageTruncated, err := loader.ListSSMHostFactEnvelopes(ctx, []string{target}, limit)
+		if err != nil {
+			return nil, 0, false, factload.ClassifyFactLoadError(err)
+		}
+		out := make([]facts.Envelope, 0, len(loaded))
+		for _, envelope := range loaded {
+			if !admittedSSMHostEnvelope(envelope) {
+				skipped++
+				continue
+			}
+			out = append(out, envelope)
+		}
+		if !pageTruncated {
+			return out, skipped, false, nil
+		}
+		if limit >= ssmHostCrossScopeMaxTargetRows {
+			return out, skipped, true, nil
+		}
+		limit *= 2
+	}
 }
 
 // admittedSSMHostEnvelope reports whether a cross-scope SSM host envelope

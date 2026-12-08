@@ -479,4 +479,8 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	// dns_records_current (scope_id, normalized_record_name, record_type,
 	// hosted_zone_id, record_uid).
 	"dns_records_current_scope_keyset_idx",
+	// Migration 461 (#12310 round 2) adds the instance-leading partial
+	// expression index fact_records_ssm_host_instance_idx for the
+	// cross-scope SSM host instance read.
+	"fact_records_ssm_host_instance_idx",
 }
