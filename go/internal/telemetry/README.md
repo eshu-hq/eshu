@@ -480,22 +480,8 @@ Semantic-extraction log keys (`LogKeySemanticExtractionStatus`,
 `contract/semantic_extraction.go` and appended by `registerSemanticExtraction`
 in `registration_steps.go`. `LogKeys()` returns all three groups.
 
-Drift-specific log keys (also frozen in `contract.go`):
-`LogKeyDriftPriorConfigDepth`, `LogKeyDriftPriorConfigAddresses`,
-`LogKeyDriftStateOnlyAddresses`, `LogKeyDriftAddressesPromoted` carry the
-prior-config walk summary emitted by `PostgresDriftEvidenceLoader`.
-`LogKeyDriftMultiElementPrefix`, `LogKeyDriftMultiElementCount`, and
-`LogKeyDriftMultiElementSource` flag the first-wins truncation policy applied
-to multi-element repeated nested blocks — emitted at debug level from both
-`flattenStateAttributes` (`internal/storage/postgres/tfstate/drift_evidence_state_row.go:90`)
-and `walkBlockAttributes` (`internal/parser/hcl/terraform_resource_attributes.go:132`).
+Drift-specific log keys (`contract.go`): `LogKeyDriftPriorConfigDepth`, `LogKeyDriftPriorConfigAddresses`, `LogKeyDriftStateOnlyAddresses`, and `LogKeyDriftAddressesPromoted` carry the prior-config walk summary emitted by `PostgresDriftEvidenceLoader`. `LogKeyDriftMultiElementPrefix`, `LogKeyDriftMultiElementCount`, and `LogKeyDriftMultiElementSource` flag the first-wins truncation policy applied to multi-element repeated nested blocks — emitted at debug level from `flattenStateAttributes` (`internal/storage/postgres/tfstate/drift_evidence_state_row.go:90`) and `walkBlockAttributes` (`internal/parser/hcl/terraform_resource_attributes.go:132`).
 
-Pipeline phase constants (defined in `logging.go`): `PhaseDiscovery`,
-`PhaseParsing`, `PhaseEmission`, `PhaseProjection`, `PhaseReduction`,
-`PhaseShared`, `PhaseQuery`, `PhaseServe`. Terraform catalog signals (`#12225`):
-`eshu_dp_terraform_catalog_declarations_projected_total`,
-`eshu_dp_terraform_catalog_query_duration_seconds`, and spans
-`query.terraform.providers` / `query.terraform.modules`.
+Pipeline phase constants (`logging.go`): `PhaseDiscovery`, `PhaseParsing`, `PhaseEmission`, `PhaseProjection`, `PhaseReduction`, `PhaseShared`, `PhaseQuery`, `PhaseServe`. Terraform catalog signals (`#12225`): `eshu_dp_terraform_catalog_declarations_projected_total`, `eshu_dp_terraform_catalog_query_duration_seconds`, and spans `query.terraform.providers` / `query.terraform.modules`.
 
-See [operational helpers and invariants](operations.md) for logger setup,
-attribute helpers, and runtime gotchas.
+See [operational helpers and invariants](operations.md) for logger setup, attribute helpers, and runtime gotchas.
