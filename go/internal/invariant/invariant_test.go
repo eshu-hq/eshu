@@ -31,7 +31,7 @@ func TestAlwaysPassIsNoOp(t *testing.T) {
 			t.Fatalf("Always(true, ...) panicked: %v", r)
 		}
 	}()
-	Always(true, "invariant.test_pass", "attempt_count", 3)
+	Always(true, Name("invariant.test_pass"), "attempt_count", 3)
 }
 
 func TestNeverPassIsNoOp(t *testing.T) {
@@ -44,7 +44,7 @@ func TestNeverPassIsNoOp(t *testing.T) {
 			t.Fatalf("Never(false, ...) panicked: %v", r)
 		}
 	}()
-	Never(false, "invariant.test_pass", "attempt_count", 3)
+	Never(false, Name("invariant.test_pass"), "attempt_count", 3)
 }
 
 func TestAlwaysViolationPanicsInTest(t *testing.T) {
@@ -61,7 +61,7 @@ func TestAlwaysViolationPanicsInTest(t *testing.T) {
 			t.Fatalf("panic %q does not name the invariant", panicText(r))
 		}
 	}()
-	Always(false, "semanticqueue.attempt_count_monotonic", "previous", 4, "next", 4)
+	Always(false, NameSemanticQueueAttemptCountMonotonic, "previous", 4, "next", 4)
 }
 
 func TestNeverViolationPanicsInTest(t *testing.T) {
@@ -78,7 +78,7 @@ func TestNeverViolationPanicsInTest(t *testing.T) {
 			t.Fatalf("panic %q does not name the invariant", panicText(r))
 		}
 	}()
-	Never(true, "invariant.test_never")
+	Never(true, Name("invariant.test_never"))
 }
 
 func TestViolationProdPathReportsWithoutPanic(t *testing.T) {
@@ -104,7 +104,7 @@ func TestViolationProdPathReportsWithoutPanic(t *testing.T) {
 			t.Fatalf("prod path panicked: %v", r)
 		}
 	}()
-	Always(false, "semanticqueue.attempt_count_monotonic", "previous", 4)
+	Always(false, NameSemanticQueueAttemptCountMonotonic, "previous", 4)
 
 	if calls.Load() != 1 {
 		t.Fatalf("reporter calls = %d, want 1", calls.Load())
@@ -128,7 +128,7 @@ func TestViolationProdPathWithoutReporterLogsOnly(t *testing.T) {
 			t.Fatalf("prod path without reporter panicked: %v", r)
 		}
 	}()
-	Never(true, "invariant.test_no_reporter")
+	Never(true, Name("invariant.test_no_reporter"))
 }
 
 func TestSetViolationReporterNilClears(t *testing.T) {
@@ -142,7 +142,7 @@ func TestSetViolationReporterNilClears(t *testing.T) {
 	called := false
 	SetViolationReporter(func(name string, attrs ...any) { called = true })
 	SetViolationReporter(nil)
-	Always(false, "invariant.test_cleared")
+	Always(false, Name("invariant.test_cleared"))
 	if called {
 		t.Fatal("cleared reporter was still called")
 	}
@@ -150,7 +150,7 @@ func TestSetViolationReporterNilClears(t *testing.T) {
 
 func BenchmarkAlwaysPass(b *testing.B) {
 	for b.Loop() {
-		Always(true, "invariant.bench")
+		Always(true, Name("invariant.bench"))
 	}
 }
 
@@ -168,14 +168,14 @@ func TestViolationProdPathReporterPanicDoesNotPropagate(t *testing.T) {
 			t.Fatalf("reporter panic propagated: %v", r)
 		}
 	}()
-	Always(false, "invariant.test_reporter_panic")
+	Always(false, Name("invariant.test_reporter_panic"))
 }
 
 func TestAlwaysPassMakesNoAllocations(t *testing.T) {
 	SetViolationReporter(mustNotReport(t))
 	defer SetViolationReporter(nil)
 	if n := testing.AllocsPerRun(50, func() {
-		Always(true, "invariant.test_pass")
+		Always(true, Name("invariant.test_pass"))
 	}); n != 0 {
 		t.Fatalf("Always(true, ...) allocated %v times per run, want 0", n)
 	}

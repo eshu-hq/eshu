@@ -246,6 +246,33 @@ func TestCanonicalRepositoryIDLocalPathFallback(t *testing.T) {
 	}
 }
 
+// TestCanonicalRepositoryIDMalformedCanonicalRemoteFiresTripwire pins the
+// non-vacuous canonical-ID invariant: a remote that NormalizeRemoteURL
+// leaves in https:// form but that is not a valid host/path remote key
+// (bare host, empty host) passes the empty-identity guard, so only the
+// canonical_remote_key_valid assertion catches it. invariant.Always panics
+// under go test, so these inputs must panic with that name.
+func TestCanonicalRepositoryIDMalformedCanonicalRemoteFiresTripwire(t *testing.T) {
+	t.Parallel()
+	for _, remote := range []string{"https://github.com", "https:///org/repo"} {
+		t.Run(remote, func(t *testing.T) {
+			t.Parallel()
+			defer func() {
+				r := recover()
+				if r == nil {
+					t.Errorf("CanonicalRepositoryID(%q) did not panic, want repositoryidentity.canonical_remote_key_valid tripwire", remote)
+					return
+				}
+				msg, ok := r.(string)
+				if !ok || !strings.Contains(msg, "repositoryidentity.canonical_remote_key_valid") {
+					t.Errorf("CanonicalRepositoryID(%q) panic = %v, want repositoryidentity.canonical_remote_key_valid", remote, r)
+				}
+			}()
+			_, _ = CanonicalRepositoryID(remote, "")
+		})
+	}
+}
+
 func TestCanonicalRepositoryIDEmptyInputsError(t *testing.T) {
 	t.Parallel()
 	if _, err := CanonicalRepositoryID("", "  "); err == nil {

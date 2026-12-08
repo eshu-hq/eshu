@@ -31,7 +31,7 @@ func Retry(record Record, now time.Time, nextAttempt time.Time, failure Failure)
 	out.AttemptCount++
 	// Strictly greater, not == +1: on a MaxInt wrap == still holds (MinInt ==
 	// MaxInt+1 under wraparound) while > fires the tripwire.
-	invariant.Always(out.AttemptCount > record.AttemptCount, "semanticqueue.attempt_count_monotonic")
+	invariant.Always(out.AttemptCount > record.AttemptCount, invariant.NameSemanticQueueAttemptCountMonotonic)
 	out.Failure = failure
 	lastAttemptAt := now.UTC()
 	nextAttemptAt := nextAttempt.UTC()

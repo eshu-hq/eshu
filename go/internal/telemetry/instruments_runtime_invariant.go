@@ -13,14 +13,14 @@ import (
 
 // MetricDimensionInvariant labels
 // eshu_dp_runtime_invariant_violations_total with the closed assertion name
-// that failed (issue #12388). The value space is the call-site set in
-// go/internal/invariant/README.md, never row data: no ID, path, token, or
+// that failed (issue #12388). The value space is the typed Name constants in
+// go/internal/invariant/names.go, never row data: no ID, path, token, or
 // count reaches this label.
 const MetricDimensionInvariant = "invariant"
 
 // AttrInvariant returns an invariant attribute naming the failed assertion.
-// v must be one of the closed assertion names documented in
-// go/internal/invariant/README.md.
+// v must be one of the closed Name constants in
+// go/internal/invariant/names.go, in string form.
 func AttrInvariant(v string) attribute.KeyValue {
 	return attribute.String(MetricDimensionInvariant, v)
 }

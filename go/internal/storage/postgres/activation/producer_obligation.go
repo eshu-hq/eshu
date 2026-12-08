@@ -102,7 +102,7 @@ func (s Store) ClaimProducerActivation(ctx context.Context, owner string, lease 
 	}
 	// claim_token starts at 0 and increments on every claim, so a claimed
 	// row always holds a positive fencing token.
-	invariant.Always(work.LeaseToken > 0, "activation.lease_token_positive")
+	invariant.Always(work.LeaseToken > 0, invariant.NameActivationLeaseTokenPositive)
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("claim producer activation obligation: %w", err)
 	}

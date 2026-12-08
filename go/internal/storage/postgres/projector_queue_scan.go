@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/invariant"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 
@@ -174,6 +175,11 @@ func (q ProjectorQueue) claimOnce(ctx context.Context) (projector.ScopeGeneratio
 		return projector.ScopeGenerationWork{}, false, fmt.Errorf("claim projector work: %w", err)
 	}
 	work.WorkItemID = workItemID
+	// The claim statement increments attempt_count (+1) and projector rows
+	// start at 0 and are never lowered, so a claimed row always carries a
+	// positive attempt_count; zero means the monotonic step was lost.
+	invariant.Always(work.AttemptCount >= 1, invariant.NamePostgresProjectorClaimAttemptPositive,
+		"attempt_count", work.AttemptCount)
 	if err := rows.Err(); err != nil {
 		return projector.ScopeGenerationWork{}, false, fmt.Errorf("claim projector work: %w", err)
 	}

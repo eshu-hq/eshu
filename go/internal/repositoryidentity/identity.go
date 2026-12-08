@@ -256,9 +256,18 @@ func CanonicalRepositoryID(remoteURL string, localPath string) (string, error) {
 		identity = localPath
 	}
 
-	// The Sprintf below can never yield "", so asserting on its output is
-	// vacuous; the meaningful tripwire is the hash input itself.
-	invariant.Always(identity != "", "repositoryidentity.canonical_id_nonempty")
+	// Non-emptiness is already guaranteed above (empty identity with no
+	// local path error-returns), so the tripwire is canonical validity: an
+	// identity in https:// form claims to be the canonical remote, so it
+	// must be a valid host/path remote key. NormalizeRemoteURL passes
+	// bare-host and empty-host remotes through in https:// form, and a
+	// future normalize change could leak more invalid keys; hashing one
+	// would mint a canonical ID that collides across distinct remotes.
+	// Non-https identities (local-path fallback, raw passthrough) are out
+	// of scope for this assertion.
+	invariant.Always(!strings.HasPrefix(identity, "https://") ||
+		isValidRemoteKey(strings.TrimPrefix(identity, "https://")),
+		invariant.NameRepositoryIdentityCanonicalRemoteKeyValid)
 	sum := sha1.Sum([]byte(identity)) // #nosec G401 -- non-cryptographic repository identity digest, not a security primitive
 	repoID := fmt.Sprintf("repository:r_%s", hex.EncodeToString(sum[:])[:8])
 	return repoID, nil

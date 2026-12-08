@@ -11,10 +11,13 @@ import (
 )
 
 // ViolationReporter receives one call per invariant violation on the
-// production path (log plus callback, never panic). name is the closed
-// assertion name passed to Always or Never; attrs carries the call-site
-// context as slog-style key/value pairs. Implementations must be safe for
-// concurrent use and must never panic.
+// production path (log plus callback, never panic). name is the string
+// form of the closed Name passed to Always or Never; attrs carries the
+// call-site context as slog-style key/value pairs. The parameter stays a
+// plain string, not Name, so the telemetry package can provide the
+// reporter without importing this package (its leaf ban forbids
+// go/internal imports). Implementations must be safe for concurrent use
+// and must never panic.
 type ViolationReporter func(name string, attrs ...any)
 
 type reporterHolder struct {
@@ -42,8 +45,9 @@ func SetViolationReporter(r ViolationReporter) {
 
 // Always requires cond to hold. A false cond is an invariant violation: it
 // panics in tests and -tags=invariants builds, and logs plus reports in
-// production. A true cond is a no-op.
-func Always(cond bool, name string, attrs ...any) {
+// production. A true cond is a no-op. name must be one of the closed Name
+// constants in names.go.
+func Always(cond bool, name Name, attrs ...any) {
 	if cond {
 		return
 	}
@@ -52,8 +56,9 @@ func Always(cond bool, name string, attrs ...any) {
 
 // Never forbids cond. A true cond is an invariant violation: it panics in
 // tests and -tags=invariants builds, and logs plus reports in production.
-// A false cond is a no-op.
-func Never(cond bool, name string, attrs ...any) {
+// A false cond is a no-op. name must be one of the closed Name constants
+// in names.go.
+func Never(cond bool, name Name, attrs ...any) {
 	if !cond {
 		return
 	}
@@ -61,12 +66,12 @@ func Never(cond bool, name string, attrs ...any) {
 }
 
 // violated handles a failed assertion on the caller-independent path.
-func violated(name string, attrs []any) {
+func violated(name Name, attrs []any) {
 	if invariantBuildTag || (!prodPathForTest.Load() && testing.Testing()) {
 		panic(fmt.Sprintf("invariant violation: %s attrs=%v", name, attrs))
 	}
 	args := make([]any, 0, len(attrs)+2)
-	args = append(args, "invariant", name)
+	args = append(args, "invariant", name.String())
 	args = append(args, attrs...)
 	slog.Default().Error("invariant violation", args...)
 	if h := activeReporter.Load(); h != nil {
@@ -76,10 +81,10 @@ func violated(name string, attrs []any) {
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
-					slog.Default().Error("invariant violation reporter panicked", "invariant", name, "panic", r)
+					slog.Default().Error("invariant violation reporter panicked", "invariant", name.String(), "panic", r)
 				}
 			}()
-			h.report(name, attrs...)
+			h.report(name.String(), attrs...)
 		}()
 	}
 }

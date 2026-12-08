@@ -93,11 +93,11 @@ func TestInvariantReporter_ForwardsName(t *testing.T) {
 	}
 
 	report := InvariantReporter(inst)
-	report("repositoryidentity.canonical_id_nonempty", "remote_present", true)
+	report("repositoryidentity.canonical_remote_key_valid", "remote_present", true)
 
 	sums := collectInvariantSums(t, reader)
-	if sums["repositoryidentity.canonical_id_nonempty"] != 1 {
-		t.Fatalf("canonical_id_nonempty sum = %v, want 1", sums["repositoryidentity.canonical_id_nonempty"])
+	if sums["repositoryidentity.canonical_remote_key_valid"] != 1 {
+		t.Fatalf("canonical_remote_key_valid sum = %v, want 1", sums["repositoryidentity.canonical_remote_key_valid"])
 	}
 }
 

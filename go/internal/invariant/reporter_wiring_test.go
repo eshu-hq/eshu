@@ -40,7 +40,7 @@ func TestInstalledReporterIncrementsViolationsCounterEndToEnd(t *testing.T) {
 	prodPathForTest.Store(true)
 	defer prodPathForTest.Store(false)
 
-	Always(false, "invariant.test_e2e_wiring")
+	Always(false, Name("invariant.test_e2e_wiring"))
 
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(context.Background(), &rm); err != nil {
