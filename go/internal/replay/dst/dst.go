@@ -16,8 +16,9 @@ import (
 // ErrInvariant wraps every invariant violation reported by [Run].
 var ErrInvariant = errors.New("dst invariant violated")
 
-// ErrNotDrained wraps a drain-phase failure reported by [Run].
-var ErrNotDrained = errors.New("dst invariant violated: queue did not drain after faults healed")
+// ErrNotDrained is the drain-phase failure reported by [Run]; it wraps
+// [ErrInvariant] so errors.Is(err, ErrInvariant) holds for it too.
+var ErrNotDrained = fmt.Errorf("dst queue did not drain after faults healed: %w", ErrInvariant)
 
 // Status mirrors fact_work_items.status values in ReducerLease.tla, plus the
 // projector-only superseded terminal status from ProjectorGeneration.tla.
@@ -42,10 +43,15 @@ type Config struct {
 	Workers int
 	Steps   int
 	Lease   time.Duration
-	// BrokenFence is a TEST-ONLY fault hook: when true the model accepts
+	// brokenFence is a TEST-ONLY fault hook: when true the model accepts
 	// holder writes without the (token, epoch) fence, modelling a broken
-	// guard. Defaults to false; never set it outside this package's tests.
-	BrokenFence bool
+	// guard. Unexported, so only this package's tests can set it.
+	brokenFence bool
+	// tokenNotAdvanced / attemptNotAdvanced are TEST-ONLY mutant hooks
+	// mirroring specs/formal/mutants/MutantReducerTokenNotAdvanced.tla:
+	// a claim that does not advance the token (or attempt_count) by one.
+	tokenNotAdvanced   bool
+	attemptNotAdvanced bool
 }
 
 // DefaultConfig returns the standard harness configuration.
@@ -62,6 +68,7 @@ type item struct {
 	attempt    int
 	claimUntil time.Time
 	rowEpoch   int64 // ghost ground truth: epoch of the newest claim
+	claims     int   // ghost ground truth: claims ever made on this row
 	maxToken   int64
 	maxAttempt int
 	owed       bool // ghost: reopen debt awaiting a post-reopen claim
@@ -124,13 +131,13 @@ func (s *sim) logf(step int, format string, args ...any) {
 }
 
 // fenceAccepts mirrors the holder-side SQL fence: claimed, lease unexpired on
-// the database clock view, and last_attempt_at = worker token. BrokenFence
+// the database clock view, and last_attempt_at = worker token. brokenFence
 // drops the token/epoch comparison (the seeded mutant).
 func (s *sim) fenceAccepts(w *worker, it *item) bool {
 	if it.status != StatusClaimed || !s.clk.Now().Before(it.claimUntil) {
 		return false
 	}
-	if s.cfg.BrokenFence {
+	if s.cfg.brokenFence {
 		return true
 	}
 	return w.wTok == it.token && w.wEpoch == it.rowEpoch
@@ -138,7 +145,7 @@ func (s *sim) fenceAccepts(w *worker, it *item) bool {
 
 // holderWrite is the shared preamble for heartbeat/ack/fail: it reports
 // whether the write was accepted and records the ghost stale flag when a
-// superseded claim's write slips through (only possible with BrokenFence).
+// superseded claim's write slips through (only possible with brokenFence).
 func (s *sim) holderWrite(w *worker, it *item) bool {
 	if !s.fenceAccepts(w, it) {
 		return false
@@ -179,10 +186,17 @@ func (s *sim) doClaim(step int, w *worker) {
 		if !s.claimable(it) {
 			continue
 		}
-		// ClaimCommit: token and attempt strictly increase on every claim.
+		// ClaimCommit: token and attempt each advance by exactly one on
+		// every claim (the ghost claims count is ground truth; the
+		// tokenNotAdvanced/attemptNotAdvanced mutants break this).
 		s.epoch++
-		it.token++
-		it.attempt++
+		it.claims++
+		if !s.cfg.tokenNotAdvanced {
+			it.token++
+		}
+		if !s.cfg.attemptNotAdvanced {
+			it.attempt++
+		}
 		it.rowEpoch = s.epoch
 		it.status = StatusClaimed
 		it.claimUntil = s.clk.Now().Add(s.cfg.Lease)
@@ -214,6 +228,15 @@ func (s *sim) doAck(step int, w *worker) {
 	it := s.items[w.held]
 	if !s.holderWrite(w, it) {
 		s.logf(step, "w%d ack item%d refused (stale/expired)", w.id, it.id)
+		w.held = -1
+		return
+	}
+	// Flagged-ACK trigger (NoLostReopen): a replay flagged this row while it
+	// was claimed, so the ack must not succeed it — the row returns to
+	// pending, still owed, until a post-reopen claim pays the debt.
+	if it.owed {
+		it.status = StatusPending
+		s.logf(step, "w%d ack item%d -> pending (reopen owed)", w.id, it.id)
 		w.held = -1
 		return
 	}
@@ -265,16 +288,11 @@ func (s *sim) step(step int) {
 	case r < 85: // respawn
 		w.alive = true
 		s.logf(step, "w%d respawn", w.id)
-	case r < 90: // duplicate enqueue of an existing (key, generation): deduped
-		it := s.items[s.rng.Intn(len(s.items))]
-		s.logf(step, "duplicate-enqueue item%d deduped (status=%s)", it.id, it.status)
-	case r < 95: // replay / reproject: terminal -> pending, attempt preserved
-		it := s.items[s.rng.Intn(len(s.items))]
-		if it.status == StatusSucceeded || it.status == StatusDeadLetter {
-			it.status, it.owed = StatusPending, true
-			// attempt_count and token are never lowered by a reopen.
-			s.logf(step, "reopen item%d -> pending (attempt=%d preserved)", it.id, it.attempt)
-		}
+	case r < 90: // enqueue a (key, generation): insert-or-dedup (gen 3 is new)
+		key := []string{"scope-a", "scope-b"}[s.rng.Intn(2)]
+		s.enqueue(step, key, 1+s.rng.Intn(3))
+	case r < 95: // replay / reproject any row; see doReopen
+		s.doReopen(step, s.items[s.rng.Intn(len(s.items))])
 	default:
 		d := time.Duration(1+s.rng.Intn(20)) * time.Second
 		s.clk.Advance(d)
@@ -282,48 +300,8 @@ func (s *sim) step(step int) {
 	}
 }
 
-// checkInvariants verifies the four core invariants after every step.
-func (s *sim) checkInvariants() error {
-	liveByKey := map[string]int{}
-	liveHolders := map[int]int{}
-	for _, it := range s.items {
-		if it.token < it.maxToken || it.attempt < it.maxAttempt {
-			return fmt.Errorf("item%d token/attempt decreased (tok %d<%d or attempt %d<%d): %w",
-				it.id, it.token, it.maxToken, it.attempt, it.maxAttempt, ErrInvariant)
-		}
-		it.maxToken, it.maxAttempt = it.token, it.attempt
-		if it.owed && it.status == StatusSucceeded {
-			return fmt.Errorf("item%d owing a reopen is succeeded: %w", it.id, ErrInvariant)
-		}
-		if it.status == StatusClaimed && s.clk.Now().Before(it.claimUntil) {
-			liveByKey[it.key]++
-			if liveByKey[it.key] > 1 {
-				return fmt.Errorf("double live lease on conflict key %s: %w", it.key, ErrInvariant)
-			}
-		}
-	}
-	for _, w := range s.workers {
-		if w.held >= 0 && w.wEpoch == s.items[w.held].rowEpoch &&
-			s.items[w.held].status == StatusClaimed && s.clk.Now().Before(s.items[w.held].claimUntil) {
-			liveHolders[w.held]++
-			if liveHolders[w.held] > 1 {
-				return fmt.Errorf("item%d has two live holders: %w", w.held, ErrInvariant)
-			}
-		}
-	}
-	for key, gen := range s.activeGen {
-		if gen < s.maxActiveGen[key] {
-			return fmt.Errorf("scope %s active generation moved backward %d<%d: %w", key, gen, s.maxActiveGen[key], ErrInvariant)
-		}
-		s.maxActiveGen[key] = gen
-	}
-	if s.staleAccepted {
-		return fmt.Errorf("stale write accepted from a superseded claim: %w", ErrInvariant)
-	}
-	return nil
-}
-
-// drain heals all faults and drives every item to a terminal status.
+// drain heals all faults and drives every item to a terminal status,
+// checking invariants after each individual claim and ack.
 func (s *sim) drain() error {
 	for _, w := range s.workers {
 		w.alive = true
@@ -338,21 +316,30 @@ func (s *sim) drain() error {
 		if done {
 			return s.checkInvariants()
 		}
-		// Expire any lingering leases, then claim+ack one item per round.
+		step := 1_000_000 + round
+		// Ack held rows BEFORE advancing the clock, while their leases may
+		// still be live (a flagged row goes back to pending here).
+		for _, w := range s.workers {
+			if w.held >= 0 {
+				s.doAck(step, w)
+				if err := s.checkInvariants(); err != nil {
+					return err
+				}
+			}
+		}
+		// Expire lingering (crashed-holder) leases, then claim+ack.
 		s.clk.Advance(s.cfg.Lease + time.Second)
 		for _, w := range s.workers {
-			if w.held >= 0 {
-				s.doAck(1_000_000+round, w)
+			s.doClaim(step, w)
+			if err := s.checkInvariants(); err != nil {
+				return err
 			}
-		}
-		for _, w := range s.workers {
-			s.doClaim(1_000_000+round, w)
 			if w.held >= 0 {
-				s.doAck(1_000_000+round, w)
+				s.doAck(step, w)
+				if err := s.checkInvariants(); err != nil {
+					return err
+				}
 			}
-		}
-		if err := s.checkInvariants(); err != nil {
-			return err
 		}
 	}
 	return ErrNotDrained

@@ -4,6 +4,7 @@
 package dst
 
 import (
+	"errors"
 	"flag"
 	"strings"
 	"testing"
@@ -12,10 +13,23 @@ import (
 // dstSeed replays a single seed deterministically:
 //
 //	go test ./internal/replay/dst/... -run TestDSTSeedReplay -dst.seed=42
-var dstSeed = flag.Int64("dst.seed", 0, "replay a single DST seed (0 = run the seed sweep)")
+//
+// Seed 0 is replayable too: [dstSeedSet] distinguishes "-dst.seed=0 was
+// passed" from the flag's unset default.
+var dstSeed = flag.Int64("dst.seed", 0, "replay a single DST seed, 0 included (unset = run the seed sweep)")
+
+func dstSeedSet() bool {
+	found := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "dst.seed" {
+			found = true
+		}
+	})
+	return found
+}
 
 func TestDSTSeedSweep(t *testing.T) {
-	if *dstSeed != 0 {
+	if dstSeedSet() {
 		t.Skipf("dst.seed=%d set; use TestDSTSeedReplay", *dstSeed)
 	}
 	for seed := int64(1); seed <= 200; seed++ {
@@ -27,7 +41,7 @@ func TestDSTSeedSweep(t *testing.T) {
 
 func TestDSTSeedReplay(t *testing.T) {
 	seed := *dstSeed
-	if seed == 0 {
+	if !dstSeedSet() {
 		seed = 42
 	}
 	if err := Run(seed, DefaultConfig()); err != nil {
@@ -43,18 +57,23 @@ func TestDSTSeedReplay(t *testing.T) {
 
 func TestDSTBrokenGuardCaughtDeterministically(t *testing.T) {
 	cfg := DefaultConfig()
-	cfg.BrokenFence = true // test-only fault hook: stale holder writes accepted
+	cfg.brokenFence = true // test-only fault hook: stale holder writes accepted
 	// Search a small deterministic seed range; the broken guard must be
-	// caught, and the same seed must reproduce it.
+	// caught as a stale-write invariant violation, and the same seed must
+	// reproduce it.
 	var caughtSeed int64
-	for seed := int64(1); seed <= 50; seed++ {
-		if err := Run(seed, cfg); err != nil {
-			if !strings.Contains(err.Error(), "invariant") {
-				t.Fatalf("seed %d: unexpected error shape: %v", seed, err)
-			}
-			caughtSeed = seed
-			break
+	for seed := int64(1); seed <= 50 && caughtSeed == 0; seed++ {
+		err := Run(seed, cfg)
+		if err == nil {
+			continue
 		}
+		if !errors.Is(err, ErrInvariant) {
+			t.Fatalf("seed %d: error does not wrap ErrInvariant: %v", seed, err)
+		}
+		if !strings.Contains(err.Error(), "stale write accepted") {
+			t.Fatalf("seed %d: error is not the stale-write violation: %v", seed, err)
+		}
+		caughtSeed = seed
 	}
 	if caughtSeed == 0 {
 		t.Fatal("broken fence guard was not caught in seeds 1..50")
