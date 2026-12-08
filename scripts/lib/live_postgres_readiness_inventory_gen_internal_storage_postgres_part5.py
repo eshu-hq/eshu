@@ -150,6 +150,10 @@ TABLE = {
         "go/internal/storage/postgres/terms_foreign_key_migration_budget_live_test.go": (
             "TestTermsForeignKeyDropFailsCleanlyWhenItsLockStaysBusyLive",
         ),
+        "go/internal/storage/postgres/tla_trace_live_test.go": (
+            "TestReducerLeaseTLATraceLive",
+            "TestProjectorGenerationTLATraceLive",
+        ),
         "go/internal/storage/postgres/trigger_bootstrap_parity_live_test.go": (
             "TestWebhookTriggerStoreRunsOnBootstrapSchemaLive",
         ),

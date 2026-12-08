@@ -40,6 +40,13 @@
 #   scripts/verify-formal-specs.sh                  # every specs/formal/*.cfg
 #   scripts/verify-formal-specs.sh path/to/X.cfg …  # only these models
 #   scripts/verify-formal-specs.sh --list           # print the default models
+#   scripts/verify-formal-specs.sh --trace-validate <spec> <trace.ndjson>
+#       # validate one recorded NDJSON execution against a Trace*.tla spec
+#       # (#12387): <spec> is TraceReducerLease or TraceProjectorGeneration
+#       # (a path to its .tla/.cfg also works). The trace must be a behavior
+#       # of the base spec's next-state relation; a record with no enabled
+#       # model step fails with its 1-based index, and a step that breaks a
+#       # base invariant fails with that invariant's name.
 #
 # Environment:
 #   ESHU_TLC_LOG_DIR  keep each model's full TLC output here (default: temp)
@@ -64,6 +71,68 @@ if [[ "${1:-}" == "--list" ]]; then
 		[[ -e "${cfg}" ]] && printf '%s\n' "${cfg#"${repo_root}"/}"
 	done
 	exit 0
+fi
+
+# --- trace validation (#12387) ------------------------------------------------
+# Convert one NDJSON trace to the TraceLog definition of a Trace*.tla copy
+# and run TLC on it. The converter (scripts/lib/tla_trace_convert.py) is
+# fail-closed: unknown modules, actions,
+# statuses, missing/extra fields, and non-contiguous seq values are errors,
+# never coerced. Values are allowlisted before they reach the TLA text.
+if [[ "${1:-}" == "--trace-validate" ]]; then
+	[[ $# -eq 3 ]] || die "usage: --trace-validate <spec> <trace.ndjson>"
+	module="$(basename "$2")"
+	module="${module%.cfg}"
+	module="${module%.tla}"
+	trace_file="$3"
+	[[ -f "${trace_file}" ]] || die "trace file not found: ${trace_file}"
+	[[ -f "${formal_dir}/${module}.tla" && -f "${formal_dir}/${module}.cfg" ]] ||
+		die "no trace spec ${module} under ${formal_dir}"
+	rg -q '^TraceLog ==' "${formal_dir}/${module}.tla" ||
+		die "${module}.tla has no single-line TraceLog definition"
+	work="$(mktemp -d)"
+	trap 'rm -rf "${work}"' EXIT
+	mkdir -p "${work}/tmp" "${work}/model"
+	records="$(python3 "${repo_root}/scripts/lib/tla_trace_convert.py" "${module}" "${trace_file}" "${work}/model/${module}.tla" "${formal_dir}/${module}.tla" || true)"
+	[[ "${records}" =~ ^[0-9]+$ ]] || die "trace conversion failed for ${trace_file} (see above)"
+	cp "${formal_dir}/${module}.cfg" "${work}/model/${module}.cfg"
+	if [[ -n "${ESHU_TLC_JAVA:-}" || -n "${ESHU_TLA2TOOLS:-}" ]]; then
+		[[ -x "${ESHU_TLC_JAVA:-}" && -f "${ESHU_TLA2TOOLS:-}" ]] ||
+			die "ESHU_TLC_JAVA and ESHU_TLA2TOOLS must both name an existing java binary and jar"
+		java_bin="${ESHU_TLC_JAVA}"
+		jar="${ESHU_TLA2TOOLS}"
+	else
+		toolchain="$(bash "${repo_root}/scripts/ci/install-tla-toolchain.sh")" ||
+			die "toolchain install failed; refusing to run an unpinned TLC"
+		java_bin="$(printf '%s\n' "${toolchain}" | sed -n 's/^JAVA=//p')"
+		jar="$(printf '%s\n' "${toolchain}" | sed -n 's/^TLA2TOOLS=//p')"
+		[[ -x "${java_bin}" && -f "${jar}" ]] || die "installer returned no usable toolchain"
+	fi
+	log_dir="${ESHU_TLC_LOG_DIR:-${work}/logs}"
+	mkdir -p "${log_dir}"
+	log="${log_dir}/${module}.trace.tlc.log"
+	meta="$(mktemp -d "${work}/meta.XXXXXX")"
+	status=0
+	(cd "${work}/model" && "${java_bin}" -XX:+UseParallelGC \
+		-Djava.io.tmpdir="${work}/tmp" -DTLA-Library="${formal_dir}" \
+		-cp "${jar}" tlc2.TLC -workers 1 -metadir "${meta}" \
+		-config "${work}/model/${module}.cfg" "${module}.tla") >"${log}" 2>&1 || status=$?
+	if [[ "${status}" -eq 0 ]] && rg -q '^Model checking completed\. No error has been found\.' "${log}"; then
+		printf 'verify-formal-specs: PASS trace-validate %s (%s records, %s)\n' "${module}" "${records}" "${trace_file}"
+		exit 0
+	fi
+	violated="$(rg -o '(Invariant|Action property|Temporal properties) [A-Za-z0-9_]* ?(is|were) violated' "${log}" | LC_ALL=C sort -u || true)"
+	if [[ -n "${violated}" ]]; then
+		printf 'verify-formal-specs: FAIL trace-validate %s (%s): %s\n' "${module}" "${trace_file}" "$(tr '\n' ';' <<<"${violated}")" >&2
+	elif rg -q 'Deadlock reached' "${log}"; then
+		at="$(rg -o 'tpos = [0-9]+' "${log}" | tail -1 | rg -o '[0-9]+' || true)"
+		printf 'verify-formal-specs: FAIL trace-validate %s (%s): trace rejected at record %s (no enabled model step)\n' "${module}" "${trace_file}" "${at:-?}" >&2
+	else
+		printf 'verify-formal-specs: FAIL trace-validate %s (%s): TLC exit %s; see log\n' "${module}" "${trace_file}" "${status}" >&2
+		rg -n '^Error' "${log}" | head -20 >&2 || true
+	fi
+	printf 'verify-formal-specs: full TLC output: %s\n' "${log}" >&2
+	exit 1
 fi
 
 work="$(mktemp -d)"

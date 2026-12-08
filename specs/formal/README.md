@@ -16,6 +16,8 @@ a passing run does not prove" for residual abstractions).
 | `ProjectorRefinalize` | the refinalize writer and the sibling `refinalize_` row beside the canonical projector row; reproject; claim with its expired-sibling reclaim, heartbeat and ack on two rows of one generation | no-double-claim (per row, and one live lease per scope), fencing-monotonic (stale write, attempt never lowered) |
 | `ProjectorDuplicateEnqueue` | `enqueueProjectorWorkQuery` concurrent duplicate collapse (`ON CONFLICT DO NOTHING`), disjoint generation concurrency, claim/ack preservation | at-most-one-row-per-key, no-enqueue-error, no-double-claim, existing-row-preserved, requested-keys-eventually-land |
 | `NonCountingDeferral` | projector split budgets (`admission_wait_attempts`, `source_paced_waits`, `replay_attempt_baseline`, reopen resets) and reducer non-counting readiness classes (`nonCountingReducerRetryFailureClasses`, `reducerClaimAttemptCountCaseSQL`) | no-double-claim, stale-write-never-accepted, accounting-sound, attempt-never-lowered, non-counting-refund-preserved |
+| `TraceReducerLease` | trace validation over `ReducerLease`: a recorded live-Postgres NDJSON execution must be a behavior of its next-state relation (#12387) | the base safety invariants on the recorded path, plus token-monotonic |
+| `TraceProjectorGeneration` | trace validation over `ProjectorGeneration`, same discipline | the base safety invariants on the recorded path, plus scope-fence-monotonic and superseded-is-terminal |
 
 The projector models describe the queue after the #11185 fix (#12067): the
 projector fence names `work_item_id`, and neither reproject nor refinalize
@@ -35,7 +37,63 @@ bash scripts/verify-formal-specs.sh            # every specs/formal/*.cfg
 bash scripts/verify-formal-specs.sh --list     # the models it would run
 bash scripts/verify-formal-specs.sh specs/formal/ReducerLease.cfg  # one model
 bash scripts/test-verify-formal-specs.sh       # seeded RED/GREEN mirror
+bash scripts/verify-formal-specs.sh --trace-validate TraceReducerLease trace.ndjson
 ```
+
+### Trace validation (#12387)
+
+Model checking holds the spec to its properties, not to the SQL. Trace
+validation closes that gap for two modules: the live Postgres tests in
+`go/internal/storage/postgres/tla_trace_*_test.go` record the queue
+statements they drive as canonical NDJSON when `ESHU_TLA_TRACE_OUT` names
+an output file. The reducer test drives claim, heartbeat, expire, a
+takeover claim, a refused stale heartbeat, ack, reopen, a reclaim and ack
+of the reopened row, and a claim and non-retryable fail (to `dead_letter`)
+on a second row. The projector test drives claim, heartbeat, ingest of a
+newer generation, a heartbeat on the older held claim that ends
+superseded, and a claim and ack of the newer generation. The trace format
+and models also admit the remaining actions (reducer `retry`; projector
+`retry`, `fail`, `expire`, `reproject`, `recovery_replay`, and
+`retention`); the committed example executions and the mirror's NDJSON
+fixtures exercise some of those, but no live SQL drives them yet:
+
+```sh
+ESHU_POSTGRES_DSN=... ESHU_POSTGRES_DISPOSABLE=1 ESHU_TLA_TRACE_OUT=/tmp/trace \
+  go test ./internal/storage/postgres/ -run TLATrace -count=1
+bash scripts/verify-formal-specs.sh --trace-validate TraceReducerLease /tmp/trace.TraceReducerLease.ndjson
+bash scripts/verify-formal-specs.sh --trace-validate TraceProjectorGeneration /tmp/trace.TraceProjectorGeneration.ndjson
+```
+
+`ESHU_TLA_TRACE_OUT` is a path prefix: each spec writes its own
+`<prefix>.<Spec>.ndjson`, so one run never interleaves two specs' sequence
+numbers into one file.
+
+Each record names the model worker and row or generation (`w1`/`w2` by
+claim order, `r1`/`r2` and `g1`/`g2` by first-seen order), the observed
+post-statement status, the observed fence value (reducer: an ordinal over
+distinct `last_attempt_at` values, so a claim that fails to advance the
+token reuses an ordinal; projector: raw `attempt_count` and scope claim
+fence), and whether the SQL fence accepted the write. Emission is
+test-only code gated by the env var; production paths never see it.
+
+`--trace-validate` converts the NDJSON (fail-closed: exact fields,
+allowlisted actions and statuses, integer contiguous `seq`, and
+environment steps carrying worker `none` with `accepted` true) into the
+`TraceLog` definition of a temp copy of the trace spec and runs TLC on it.
+Every record must run the named base action with a matching post-state and
+fence verdict. A record the model cannot take fails with its 1-based index
+(`trace rejected at record N`); a step that breaks a base invariant fails
+with that invariant's name. Trace models keep `CHECK_DEADLOCK TRUE` and
+check the base safety invariants plus the trace cfg's listed properties
+(`TokenMonotonic` for the reducer; `ScopeFenceMonotonic` and
+`SupersededIsTerminal` for the projector), but no liveness property,
+because a recorded trace may end mid-flight. The committed `TraceLog` in
+each trace spec is a small
+example execution, so the plain gate also exercises the trace specs. The
+mirror proves GREEN on valid traces and RED on the seeded
+`mutants/MutantTraceSQLDrift*.ndjson` stale-Ack traces, and the seeded
+`MutantTraceSQLDrift*` mutants show the ghost epoch still names
+`StaleWriteNeverAccepted` when a drifted fence would have accepted.
 
 The mirror also holds the list of invariants and properties each clean cfg
 must check, outside the cfgs. It fails when a cfg drops or comments one out,
@@ -100,6 +158,8 @@ extends a spec here and overrides the guard the SQL relies on through its
 | `MutantFailBatchUnrepresentableHitsInsert` | `Unrepresentable` blocking key sent to SQL `INSERT` instead of refused | `UnrepresentableClean` |
 | `MutantFailBatchUnrepresentableCoarseFallback` | `Unrepresentable` falls back to spinning coarse key (#11297) | `UnrepresentableClean` |
 | `MutantFailBatchDropsLeaseFence` | `claim_until > clock_timestamp()` and token dropped from `FailBatch` writes | `StaleWriteNeverAccepted` |
+| `MutantTraceSQLDriftReducer` | `last_attempt_at = $token` dropped under trace validation, fed the stale Ack it accepted (#12387) | `StaleWriteNeverAccepted` |
+| `MutantTraceSQLDriftProjector` | `attempt_count = $attempt` dropped under trace validation, fed the stale Ack it accepted (#12387) | `StaleWriteNeverAccepted` |
 
 `MutantProjectorNoSupersededFence` removes two guards because either one alone
 keeps every property: with the sweep branch in place, no run of the as-built
@@ -182,8 +242,9 @@ that.
 A pass means no property fails in any run of the model within its budgets:
 two workers, one scope, at most two generations or two rows, and a bounded
 number of stalls, crashes, retries, replays and re-opens. It says nothing
-about larger bounds, and nothing about the Go or SQL text itself: no check
-ties a model to the statement it names.
+about larger bounds. For `ReducerLease` and `ProjectorGeneration`, trace
+validation (above) additionally ties recorded SQL executions to the model;
+for the other modules no check ties a model to the statement it names.
 
 - Each statement is one atomic step, except the claim's snapshot and lock in
   `ReducerLease`, `ReducerBatch`, and `ProjectorGeneration`, and the sequential
@@ -380,4 +441,38 @@ stateDiagram-v2
     claimed --> succeeded: ReclaimAndAck (reclaimed by other worker)
     retrying --> pending: BlockerWake / BackstopExpire
     pending --> succeeded: ReclaimAndAck
+```
+
+## TraceReducerLease
+
+One recorded execution replayed through `ReducerLease`'s actions; `tpos`
+is the record being consumed, and a record with no enabled step deadlocks.
+
+<!-- state-diagram: TraceReducerLease -->
+```mermaid
+stateDiagram-v2
+    [*] --> consuming: TraceInit (tpos = 1)
+    consuming --> consuming: claim (ClaimSnapshot + ClaimCommit, post-state and token match)
+    consuming --> consuming: heartbeat / ack / retry / fail (observed fence verdict = FenceAccepts)
+    consuming --> consuming: expire (AbandonedExpire / Stall on both clocks)
+    consuming --> consuming: reopen (ScheduleReplay / RecoveryReplay)
+    consuming --> done: tpos past the last record
+    done --> done: tflip sink (a consumed trace is not a deadlock)
+```
+
+## TraceProjectorGeneration
+
+One recorded execution replayed through `ProjectorGeneration`'s actions,
+same discipline as `TraceReducerLease`.
+
+<!-- state-diagram: TraceProjectorGeneration -->
+```mermaid
+stateDiagram-v2
+    [*] --> consuming: TraceInit (tpos = 1)
+    consuming --> consuming: claim (ClaimSnapshot + ClaimCommit with its sweep)
+    consuming --> consuming: heartbeat / ack / retry / fail (observed fence verdict = FenceAccepts)
+    consuming --> consuming: supersede (Heartbeat or Ack ending superseded)
+    consuming --> consuming: ingest / expire / reproject / recovery_replay / retention
+    consuming --> done: tpos past the last record
+    done --> done: tflip sink (a consumed trace is not a deadlock)
 ```

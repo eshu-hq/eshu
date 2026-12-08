@@ -66,6 +66,7 @@ gates:
     triggers:
       - "specs/formal/**"
       - "scripts/verify-formal-specs.sh"
+      - "scripts/lib/tla_trace_convert.py"
       - "scripts/ci/install-tla-toolchain.sh"
       - "go/internal/storage/postgres/reducer_queue_claim_query.go"
       - "go/internal/storage/postgres/reducer_queue_leases.go"
@@ -193,6 +194,8 @@ gates:
     triggers:
       - "specs/formal/**"
       - "scripts/verify-formal-specs.sh"
+      - "scripts/lib/tla_trace_convert.py"
+      - "scripts/test-tla-trace-convert.sh"
       - "scripts/test-verify-formal-specs.sh"
       - "scripts/ci/install-tla-toolchain.sh"
       - ".github/workflows/formal-tlc.yml"
