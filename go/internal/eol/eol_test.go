@@ -51,6 +51,21 @@ func TestResolveSupported(t *testing.T) {
 	if ans.Cycle != "22" {
 		t.Fatalf("Cycle = %q, want %q", ans.Cycle, "22")
 	}
+	if ans.EOLDate != "2027-04-30" {
+		t.Fatalf("EOLDate = %q, want %q", ans.EOLDate, "2027-04-30")
+	}
+	if ans.SupportDate != "2026-12-31" {
+		t.Fatalf("SupportDate = %q, want %q", ans.SupportDate, "2026-12-31")
+	}
+	if ans.MaintenanceStatus != MaintenanceActive {
+		t.Fatalf("MaintenanceStatus = %q, want %q", ans.MaintenanceStatus, MaintenanceActive)
+	}
+	if ans.Product != "nodejs" {
+		t.Fatalf("Product = %q, want %q", ans.Product, "nodejs")
+	}
+	if ans.Reason == "" {
+		t.Fatal("Reason must be non-empty")
+	}
 }
 
 func TestResolveEOL(t *testing.T) {
@@ -58,6 +73,9 @@ func TestResolveEOL(t *testing.T) {
 	ans := Resolve(sn, "node", 20, 11, true, fixtureNow())
 	if ans.Status != StatusEOL {
 		t.Fatalf("node 20.11 = %q, want %q", ans.Status, StatusEOL)
+	}
+	if ans.EOLDate != "2026-04-30" || ans.SupportDate != "2025-10-01" || ans.MaintenanceStatus != MaintenanceEOL {
+		t.Fatalf("node 20.11 metadata = %+v", ans)
 	}
 }
 
@@ -67,6 +85,9 @@ func TestResolveSupportEnding(t *testing.T) {
 	ans := Resolve(sn, "node", 21, 0, false, fixtureNow())
 	if ans.Status != StatusSupportEnding {
 		t.Fatalf("node 21 = %q, want %q", ans.Status, StatusSupportEnding)
+	}
+	if ans.EOLDate != "2026-09-01" || ans.SupportDate != "2026-04-01" || ans.MaintenanceStatus != MaintenanceSecurityOnly {
+		t.Fatalf("node 21 metadata = %+v", ans)
 	}
 }
 
@@ -294,9 +315,12 @@ func TestEmbeddedSnapshotResolvesWithoutNetwork(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadSnapshot: %v", err)
 	}
-	now := time.Now().UTC()
-	for _, runtime := range []string{"java", "swift", "cobol"} {
-		if ans := Resolve(sn, runtime, 21, 0, false, now); ans.Status != StatusUnknown {
+	asOf := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	if ans := Resolve(sn, "java", 21, 0, false, asOf); ans.Status != StatusSupported || ans.Cycle != "21" {
+		t.Fatalf("java 21 embedded offline = %+v, want supported cycle 21", ans)
+	}
+	for _, runtime := range []string{"swift", "cobol"} {
+		if ans := Resolve(sn, runtime, 21, 0, false, asOf); ans.Status != StatusUnknown {
 			t.Fatalf("%q embedded = %q, want unknown", runtime, ans.Status)
 		}
 	}

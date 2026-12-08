@@ -144,7 +144,7 @@ func TestStableFactKeyDoesNotChangeTheVersion1Statements(t *testing.T) {
 		t.Fatal("the shipped upsert equals the no-fill render: the fill-only column is not in it")
 	}
 	// The statements the version-1 pin covered before PR-C2 h appended the in-memory upsert.
-	base := append([]string{baseUpsert}, statements[1:supportsContractBaseStatementCount]...)
+	base := stripCanonicalKeyHostDiscriminator(append([]string{baseUpsert}, statements[1:supportsContractBaseStatementCount]...))
 	if got := supplyChainImpactSupportsContractHashOf(base); got != supportsContractVersion1BasePin {
 		t.Fatalf("the no-fill render hashes to %s, want the base version-1 pin %s: the statements differ from the base by more than the fill-only column", got, supportsContractVersion1BasePin)
 	}
@@ -201,6 +201,19 @@ func preOwnerScopeFillColumns() []supplyChainImpactSupportColumn {
 	return out
 }
 
+var canonicalKeyHostDiscriminatorPattern = regexp.MustCompile(`,\n\s*` + regexp.QuoteMeta(supplyChainImpactCanonicalKeyHostExpr("fact.payload")))
+
+// stripCanonicalKeyHostDiscriminator removes the additive #12310 non-digest
+// host/subject discriminator from canonical_key expressions so historical
+// version-1 base-pin differentials verify that nothing else changed.
+func stripCanonicalKeyHostDiscriminator(statements []string) []string {
+	out := make([]string, len(statements))
+	for i, s := range statements {
+		out[i] = canonicalKeyHostDiscriminatorPattern.ReplaceAllString(s, "")
+	}
+	return out
+}
+
 // strippedOfOwnerScope renders the shipped contract statements with the
 // pre-#11943 fill-only list (without owner_scope_id).
 func strippedOfOwnerScope() []string {
@@ -212,7 +225,7 @@ func strippedOfOwnerScope() []string {
 	statements := supplyChainImpactSupportsContractStatements()
 	statements[0] = factUpsert
 	statements[len(statements)-1] = rowsUpsert
-	return statements
+	return stripCanonicalKeyHostDiscriminator(statements)
 }
 
 // strippedOfKeyPresence renders the shipped contract statements with the
@@ -229,7 +242,7 @@ func strippedOfKeyPresence() []string {
 	statements := supplyChainImpactSupportsContractStatements()
 	statements[0] = factUpsert
 	statements[len(statements)-1] = rowsUpsert
-	return statements
+	return stripCanonicalKeyHostDiscriminator(statements)
 }
 
 // TestRowsUpsertOnlyAppendsToTheVersion1Contract proves the PR-C2 h re-pin is an

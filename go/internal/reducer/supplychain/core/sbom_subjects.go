@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -66,7 +67,9 @@ func appendSupplyChainImpactPackageFindings(
 	}
 	pathDigests := make(map[string]bool, len(paths))
 	for _, path := range paths {
-		pathDigests[path.attachment.SubjectDigest] = true
+		if path.attachment.SubjectDigest != "" {
+			pathDigests[path.attachment.SubjectDigest] = true
+		}
 	}
 	osByDigest := map[string]map[string][]supplychainmodel.OSPackage{}
 	baseOS := map[string][]supplychainmodel.OSPackage{}
@@ -94,7 +97,11 @@ func appendSupplyChainImpactPackageFindings(
 		// A package manifest does not identify which image contains its package.
 		// Repository coincidence alone cannot establish this association.
 		scoped.consumption = nil
-		scoped.osPackages = osByDigest[path.attachment.SubjectDigest]
+		if path.attachment.SubjectDigest != "" {
+			scoped.osPackages = osByDigest[path.attachment.SubjectDigest]
+		} else {
+			scoped.osPackages = nil
+		}
 		findings = appendSupplyChainImpactFinding(findings, classifySupplyChainImpactPackage(cves, filtered, scoped, false))
 	}
 	// Keep independently owned manifest and scan evidence visible. A scanner
@@ -306,7 +313,11 @@ func supplyChainSBOMPaths(pkg supplychainmodel.AffectedPackage, index supplyChai
 			continue
 		}
 		attachment := index.attachments[component.DocumentID]
-		if attachment.SubjectDigest == "" || attachment.Status == "subject_mismatch" || attachment.Status == "unknown_subject" {
+		if isHostSBOMAttachment(attachment) {
+			paths = append(paths, supplyChainSBOMPath{component, attachment})
+			continue
+		}
+		if attachment.SubjectDigest == "" || isRejectedSBOMAttachmentStatus(attachment.Status) {
 			continue
 		}
 		image := index.images[attachment.SubjectDigest]
@@ -319,6 +330,12 @@ func supplyChainSBOMPaths(pkg supplychainmodel.AffectedPackage, index supplyChai
 		a, b := paths[i], paths[j]
 		if a.attachment.SubjectDigest != b.attachment.SubjectDigest {
 			return a.attachment.SubjectDigest < b.attachment.SubjectDigest
+		}
+		if a.attachment.SubjectKind != b.attachment.SubjectKind {
+			return a.attachment.SubjectKind < b.attachment.SubjectKind
+		}
+		if a.attachment.SubjectID != b.attachment.SubjectID {
+			return a.attachment.SubjectID < b.attachment.SubjectID
 		}
 		if a.component.Version != b.component.Version {
 			return a.component.Version < b.component.Version
@@ -366,13 +383,28 @@ func coalesceAndSortSupplyChainImpactFindings(findings []SupplyChainImpactFindin
 			previous.Status = SupplyChainImpactPossiblyAffected
 			previous.Confidence = "partial"
 			previous.MatchReason = supplyChainVersionReasonSBOMVersionConflict
-			previous.RuntimeReachability = "image_sbom"
+			previous.RuntimeReachability = coalescedSBOMConflictReachability(*previous, finding)
 			previous.MissingEvidence = payloadcore.UniqueSortedStrings(append(previous.MissingEvidence, supplyChainMissingSBOMVersionConflict))
 			*previous = appendSupplyChainImpactFinding(nil, *previous)[0]
 		}
 	}
 	sortSupplyChainImpactFindings(out, false)
 	return out
+}
+
+func coalescedSBOMConflictReachability(previous, finding SupplyChainImpactFinding) string {
+	for _, reach := range []string{previous.RuntimeReachability, finding.RuntimeReachability} {
+		if reach == "ami_sbom" || reach == "host_sbom" {
+			return reach
+		}
+	}
+	if strings.TrimSpace(previous.SubjectDigest) == "" && sbomattest.IsHostSubjectKind(previous.SubjectKind) {
+		if strings.EqualFold(strings.TrimSpace(previous.SubjectKind), sbomattest.SubjectKindAMI) {
+			return "ami_sbom"
+		}
+		return "host_sbom"
+	}
+	return "image_sbom"
 }
 
 // keyedSupplyChainImpactFindings sorts findings by a stable key computed once

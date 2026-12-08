@@ -4,7 +4,13 @@
 package declaration
 
 import (
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/eol"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
 )
 
 // Row is one declared runtime version: one RuntimeDeclaration node. There is no
@@ -19,32 +25,33 @@ import (
 // runtime_declaration.version contract, #8815). A reader must not treat a null
 // version part as zero.
 type Row struct {
-	RepoID              string  `json:"repo_id"`
-	RepoName            string  `json:"repo_name,omitempty"`
-	RelativePath        string  `json:"relative_path"`
-	ScopeDir            string  `json:"scope_dir"`
-	LineNumber          int     `json:"line_number"`
-	OrderIndex          int     `json:"order_index"`
-	Runtime             string  `json:"runtime"`
-	SourceKind          string  `json:"source_kind"`
-	ToolName            *string `json:"tool_name"`
-	RawSpec             string  `json:"raw_spec"`
-	SpecKind            string  `json:"spec_kind"`
-	VersionMajor        *int    `json:"version_major"`
-	VersionMinor        *int    `json:"version_minor"`
-	VersionPatch        *int    `json:"version_patch"`
-	Distribution        *string `json:"distribution"`
-	RangeLower          *string `json:"range_lower"`
-	RangeUpper          *string `json:"range_upper"`
-	RangeLowerMajor     *int    `json:"range_lower_major"`
-	RangeUpperMajor     *int    `json:"range_upper_major"`
-	RangeLowerInclusive *bool   `json:"range_lower_inclusive"`
-	RangeUpperInclusive *bool   `json:"range_upper_inclusive"`
+	RepoID              string          `json:"repo_id"`
+	RepoName            string          `json:"repo_name,omitempty"`
+	RelativePath        string          `json:"relative_path"`
+	ScopeDir            string          `json:"scope_dir"`
+	LineNumber          int             `json:"line_number"`
+	OrderIndex          int             `json:"order_index"`
+	Runtime             string          `json:"runtime"`
+	SourceKind          string          `json:"source_kind"`
+	ToolName            *string         `json:"tool_name"`
+	RawSpec             string          `json:"raw_spec"`
+	SpecKind            string          `json:"spec_kind"`
+	VersionMajor        *int            `json:"version_major"`
+	VersionMinor        *int            `json:"version_minor"`
+	VersionPatch        *int            `json:"version_patch"`
+	Distribution        *string         `json:"distribution"`
+	RangeLower          *string         `json:"range_lower"`
+	RangeUpper          *string         `json:"range_upper"`
+	RangeLowerMajor     *int            `json:"range_lower_major"`
+	RangeUpperMajor     *int            `json:"range_upper_major"`
+	RangeLowerInclusive *bool           `json:"range_lower_inclusive"`
+	RangeUpperInclusive *bool           `json:"range_upper_inclusive"`
+	EOLRisk             *packet.EOLRisk `json:"eol_risk,omitempty"`
 }
 
 // rowFromGraph maps one page row.
 func rowFromGraph(row map[string]any) Row {
-	return Row{
+	r := Row{
 		RepoID:              querycontract.StringVal(row, "repo_id"),
 		RelativePath:        querycontract.StringVal(row, "relative_path"),
 		ScopeDir:            querycontract.StringVal(row, "scope_dir"),
@@ -65,6 +72,49 @@ func rowFromGraph(row map[string]any) Row {
 		RangeUpperMajor:     nullableInt(row, "range_upper_major"),
 		RangeLowerInclusive: nullableBool(row, "range_lower_inclusive"),
 		RangeUpperInclusive: nullableBool(row, "range_upper_inclusive"),
+	}
+	r.EOLRisk = resolveDeclarationEOLRisk(r, time.Now().UTC())
+	return r
+}
+
+func resolveDeclarationEOLRisk(r Row, asOf time.Time) *packet.EOLRisk {
+	vendor := ""
+	if r.Distribution != nil {
+		vendor = strings.TrimSpace(*r.Distribution)
+	}
+	rt := strings.ToLower(strings.TrimSpace(r.Runtime))
+	if rt == "" {
+		return nil
+	}
+	var ans eol.Answer
+	if spec, ok := eol.NormalizeJava(rt, vendor, r.RawSpec); ok {
+		ans = eol.ResolveProduct("java", spec.Vendor, strconv.Itoa(spec.Major), asOf)
+	} else if r.VersionMajor != nil {
+		minor := 0
+		hasMinor := false
+		if r.VersionMinor != nil {
+			minor = *r.VersionMinor
+			hasMinor = true
+		}
+		ans = eol.ResolveDefault(rt, *r.VersionMajor, minor, hasMinor, asOf)
+	} else {
+		ans = eol.ResolveProduct(rt, vendor, r.RawSpec, asOf)
+	}
+	if ans.Status == "" || ans.Status == eol.StatusUnknown {
+		return nil
+	}
+	return &packet.EOLRisk{
+		Status:            ans.Status,
+		Cycle:             ans.Cycle,
+		EOLDate:           ans.EOLDate,
+		SupportDate:       ans.SupportDate,
+		MaintenanceStatus: ans.MaintenanceStatus,
+		Product:           ans.Product,
+		Vendor:            ans.Vendor,
+		Reason:            ans.Reason,
+		SnapshotDate:      ans.SnapshotDate,
+		SnapshotAgeDays:   ans.SnapshotAgeDays,
+		Stale:             ans.Stale,
 	}
 }
 

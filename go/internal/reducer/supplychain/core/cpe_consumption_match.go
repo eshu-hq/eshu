@@ -4,16 +4,13 @@
 package core
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 
-	"github.com/eshu-hq/eshu-sdk/factschema"
-
-	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/cpe"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -138,9 +135,19 @@ func matchingConsumptionProductImpactPaths(
 	// per-row matchers below still decide. Rows are tried once each:
 	// exact candidates first so an exact match wins over an alias match
 	// for the same row, exactly as the ordered branches did.
+	coherentKey := ""
+	if coherentCPE, cpeOK := cpe.ParseCPE23(criteria); cpeOK {
+		coherentKey = cpe.ProductKey(coherentCPE.Vendor, coherentCPE.Product)
+	}
 	seenRows := make(map[string]struct{})
 	tryMavenRow := func(row supplychainmodel.PackageConsumption) {
 		if strings.TrimSpace(row.RepositoryID) == "" {
+			return
+		}
+		if row.EvidenceKind == factload.FactKindContentEntity && len(index.manifestDeps) > 0 {
+			return
+		}
+		if mavenCPEHandledRow(coherentKey, row, index) {
 			return
 		}
 		if _, dup := seenRows[row.FactID]; dup {
@@ -168,6 +175,12 @@ func matchingConsumptionProductImpactPaths(
 		tryMavenRow(row)
 	}
 	for _, app := range cpeIndex.cpeHostCandidates(productNorm) {
+		if index.ssmAssessed && !index.freshSSMInstances[strings.TrimSpace(app.InstanceID)] {
+			continue
+		}
+		if coherentKey != "" && slices.Contains(cpe.HostAppProductKeys(app.Name), coherentKey) {
+			continue
+		}
 		observed, ok := matchHostApplicationRow(parsed, product, app)
 		if !ok {
 			continue
@@ -397,69 +410,23 @@ func cpeDisplayNameTokens(name string) []string {
 	return tokens
 }
 
-// supplyChainHostAppFromEnvelope decodes one aws_ssm_host_application
-// envelope into a HostApplication. It reads the sbom_attestation family's
-// wire kind raw (payloadcore), mirroring how supplyChainSBOMComponentFromEnvelope
-// reads sbom.component: the supply_chain_impact domain keeps its own
-// quarantine contract on this read rather than importing the ssmhost family.
-func supplyChainHostAppFromEnvelope(envelope facts.Envelope) (supplychainmodel.HostApplication, error) {
-	const kind = cloud.SSMHostApplicationFactKind
-	payload := envelope.Payload
-	required := func(key string) (string, error) {
-		value := payloadcore.PayloadStr(payload, key)
-		if strings.TrimSpace(value) == "" {
-			return "", factdecode.NewFactDecodeError(kind, &factschema.DecodeError{
-				FactKind:       kind,
-				Classification: factschema.ClassificationInputInvalid,
-				Field:          key,
-				Err:            fmt.Errorf("ssm host application is missing required field %q", key),
-			})
-		}
-		return value, nil
+func mavenCPEHandledRow(coherentKey string, row supplychainmodel.PackageConsumption, index supplyChainImpactIndex) bool {
+	if coherentKey == "" || len(index.mavenCPE) == 0 {
+		return false
 	}
-	var app supplychainmodel.HostApplication
-	var err error
-	for _, key := range []string{"partition", "account_id", "region", "instance_id", "resource_type", "source_type", "schema_version", "capture_time"} {
-		if _, err = required(key); err != nil {
-			return supplychainmodel.HostApplication{}, err
+	repoID := strings.TrimSpace(row.RepositoryID)
+	group, artifact, ok := parseMavenCoordinate(row.PackageID)
+	if !ok || repoID == "" {
+		return false
+	}
+	groupNorm := normalizeCPENameToken(group)
+	artifactNorm := normalizeCPENameToken(artifact)
+	for _, entry := range index.mavenCPE[coherentKey] {
+		if strings.TrimSpace(entry.dep.RepositoryID) == repoID &&
+			normalizeCPENameToken(entry.groupID) == groupNorm &&
+			normalizeCPENameToken(entry.artifactID) == artifactNorm {
+			return true
 		}
 	}
-	if resourceType := payloadcore.PayloadStr(payload, "resource_type"); resourceType != "AWS::EC2::Instance" {
-		return supplychainmodel.HostApplication{}, factdecode.NewFactDecodeError(kind, &factschema.DecodeError{
-			FactKind:       kind,
-			Classification: factschema.ClassificationInputInvalid,
-			Field:          "resource_type",
-			Err:            fmt.Errorf("ssm host application resource type %q is not EC2", resourceType),
-		})
-	}
-	if sourceType := payloadcore.PayloadStr(payload, "source_type"); sourceType != "AWS:Application" {
-		return supplychainmodel.HostApplication{}, factdecode.NewFactDecodeError(kind, &factschema.DecodeError{
-			FactKind:       kind,
-			Classification: factschema.ClassificationInputInvalid,
-			Field:          "source_type",
-			Err:            fmt.Errorf("ssm host application source type %q is not allowlisted", sourceType),
-		})
-	}
-	if major := ssmSchemaMajor(payloadcore.PayloadStr(payload, "schema_version")); major != "1" {
-		return supplychainmodel.HostApplication{}, factdecode.NewFactDecodeError(kind, &factschema.DecodeError{
-			FactKind:       kind,
-			Classification: factschema.ClassificationInputInvalid,
-			Field:          "schema_version",
-			Err:            fmt.Errorf("%w: ssm host application schema %q", factschema.ErrUnsupportedSchemaMajor, payloadcore.PayloadStr(payload, "schema_version")),
-		})
-	}
-	app.FactID = envelope.FactID
-	app.InstanceID = payloadcore.PayloadStr(payload, "instance_id")
-	app.Name = payloadcore.PayloadStr(payload, "name")
-	app.Version = payloadcore.PayloadStr(payload, "version")
-	app.PackageID = payloadcore.PayloadStr(payload, "package_id")
-	return app, nil
-}
-
-// ssmSchemaMajor returns the major component of a dotted schema version.
-func ssmSchemaMajor(version string) string {
-	if cut := strings.Index(version, "."); cut >= 0 {
-		return version[:cut]
-	}
-	return version
+	return false
 }

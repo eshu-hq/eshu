@@ -50,6 +50,7 @@ func supplyChainImpactOwnerScopeIDExpr(scopeExpr, repoExpr string) string {
 		` OR ` + sqlPrefixMatch(s, "security-alert") +
 		` OR ` + sqlPrefixMatch(s, "scanner-worker:") +
 		` OR ` + sqlPrefixMatch(s, "scanner_worker:") +
+		` OR ` + sqlPrefixMatch(s, "aws-ssm://") +
 		` OR (` + sqlPrefixMatch(s, "image:") + ` AND LEFT(` + s + `, 16) <> 'image://derived/')` +
 		` THEN ` + s +
 		` WHEN ` + sqlPrefixMatch(s, "vuln-intel://") + ` AND ` + r + ` <> ''` +

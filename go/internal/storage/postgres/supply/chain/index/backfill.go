@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
@@ -57,6 +58,7 @@ WHERE status = 'active'
       OR LEFT(BTRIM(scope_id), 15) = 'scanner-worker:'
       OR LEFT(BTRIM(scope_id), 15) = 'scanner_worker:'
       OR LEFT(BTRIM(scope_id), 6) = 'image:'
+      OR LEFT(BTRIM(scope_id), 10) = 'aws-ssm://'
   )
   AND scope_id > $1
 ORDER BY scope_id ASC
@@ -107,6 +109,7 @@ var (
 		correlation.PackageConsumptionFactKind,
 		chain.VulnerabilityGoModuleEvidenceFactKind,
 		facts.SecurityAlertRepositoryAlertFactKind,
+		cloud.SSMHostApplicationFactKind,
 		chain.OCIImageManifestFactKind,
 		chain.OCIImageIndexFactKind,
 		chain.OCIImageTagObservationFactKind,
@@ -118,6 +121,7 @@ var (
 		correlation.PackageConsumptionFactKind,
 		chain.VulnerabilityGoModuleEvidenceFactKind,
 		facts.SecurityAlertRepositoryAlertFactKind,
+		cloud.SSMHostApplicationFactKind,
 		chain.OCIImageManifestFactKind,
 		chain.OCIImageIndexFactKind,
 		chain.OCIImageTagObservationFactKind,

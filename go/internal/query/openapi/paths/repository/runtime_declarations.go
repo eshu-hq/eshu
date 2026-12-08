@@ -72,7 +72,24 @@ const RuntimeDeclarations = `
                           "range_lower_major": {"type": "integer", "nullable": true, "description": "Range lower major emitted by the declaration row (present for range specs with a comparable bound)."},
                           "range_upper_major": {"type": "integer", "nullable": true, "description": "Range upper major emitted by the declaration row (present for range specs with a comparable bound)."},
                           "range_lower_inclusive": {"type": "boolean", "nullable": true, "description": "Whether the lower bound is inclusive, emitted by the declaration row (present for range specs)."},
-                          "range_upper_inclusive": {"type": "boolean", "nullable": true, "description": "Whether the upper bound is inclusive, emitted by the declaration row (present for range specs)."}
+                          "range_upper_inclusive": {"type": "boolean", "nullable": true, "description": "Whether the upper bound is inclusive, emitted by the declaration row (present for range specs)."},
+                          "eol_risk": {
+                            "type": "object",
+                            "description": "Resolved lifecycle end-of-life evaluation emitted by the declaration row when the declared runtime version maps to a known endoflife.date or curated Java vendor lifecycle entry.",
+                            "properties": {
+                              "status": {"type": "string", "enum": ["supported", "eol", "support-ending", "unknown"], "description": "Resolved lifecycle status (packet.EOLRisk.Status)."},
+                              "cycle": {"type": "string", "description": "Matched lifecycle release cycle (packet.EOLRisk.Cycle)."},
+                              "eol_date": {"type": "string", "description": "End-of-life date YYYY-MM-DD (packet.EOLRisk.EOLDate)."},
+                              "support_date": {"type": "string", "description": "Active support end date YYYY-MM-DD (packet.EOLRisk.SupportDate)."},
+                              "maintenance_status": {"type": "string", "description": "Lifecycle maintenance state (packet.EOLRisk.MaintenanceStatus)."},
+                              "product": {"type": "string", "description": "Normalized lifecycle product identifier (packet.EOLRisk.Product)."},
+                              "vendor": {"type": "string", "description": "Resolved runtime vendor identifier (packet.EOLRisk.Vendor)."},
+                              "reason": {"type": "string", "description": "Human-readable lifecycle classification explanation (packet.EOLRisk.Reason)."},
+                              "snapshot_date": {"type": "string", "description": "Vendored snapshot date YYYY-MM-DD (packet.EOLRisk.SnapshotDate)."},
+                              "snapshot_age_days": {"type": "integer", "description": "Age of the vendored snapshot in days (packet.EOLRisk.SnapshotAgeDays)."},
+                              "stale": {"type": "boolean", "description": "Whether the snapshot exceeds the refresh window (packet.EOLRisk.Stale)."}
+                            }
+                          }
                         },
                         "required": ["repo_id", "relative_path", "scope_dir", "line_number", "order_index", "runtime", "source_kind", "raw_spec", "spec_kind", "version_major", "version_minor", "version_patch"]
                       }

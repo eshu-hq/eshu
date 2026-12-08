@@ -5,6 +5,15 @@ package core
 
 import "github.com/eshu-hq/eshu/go/internal/facts/contract"
 
+// AWSSSMHostHandleBinding declares this package's verified reducer consumption
+// of aws_ssm_host_application and aws_ssm_host_platform facts for host-application
+// CPE matching, SSM inventory coherence, and host-SBOM anchoring.
+var AWSSSMHostHandleBinding = contract.Bind(contract.Binding{
+	ID: "core/core_handle_aws_ssm_host", FamilyID: "aws_ssm_host",
+	ReducerDir: "go/internal/reducer/supplychain/core", Symbol: "Handle",
+	Kinds: []string{"aws_ssm_host_application", "aws_ssm_host_platform"},
+})
+
 // OCIRegistryHandleBinding declares this package's verified reducer consumption of
 // oci_registry kinds (issue #6629). Build-time metadata only.
 var OCIRegistryHandleBinding = contract.Bind(contract.Binding{

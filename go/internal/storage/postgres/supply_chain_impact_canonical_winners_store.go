@@ -85,7 +85,8 @@ func supplyChainImpactCanonicalKeyArgs(payload, indent string) string {
 		indent + `COALESCE(` + payload + `->>'requested_range', ''),` + "\n" +
 		indent + `COALESCE(` + payload + `->>'impact_status', ''),` + "\n" +
 		indent + `COALESCE(` + payload + `->>'repository_id', ''),` + "\n" +
-		indent + `COALESCE(` + payload + `->>'subject_digest', '')`
+		indent + `COALESCE(` + payload + `->>'subject_digest', ''),` + "\n" +
+		indent + supplyChainImpactCanonicalKeyHostExpr(payload)
 }
 
 // supplyChainImpactCanonicalKeyConcat renders the canonical_key CONCAT_WS

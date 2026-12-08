@@ -757,6 +757,10 @@ var migrationShippedChecksums = map[string]string{
 	"455_fact_records_tfstate_resource_anchor_keys_v1_idx.sql": "4291a7781153ca660c9a31606830749e492f29faf4af540beca18fd1f65a0107",
 	"456_fact_records_terraform_state_managed_type_idx.sql":    "7da2636aa4b2c645e126588226c09a64eba936ca82c7c9e23132c77625733051",
 	"457_fact_records_tfstate_tag_observation_keyset_idx.sql":  "6b8827dba86b1dc19ece337e08889131a848ce92caa2b7256a40a808e83a786d",
+	// Migrations 458-459 (#12310): concurrent partial btree indexes on
+	// fact_records for active SSM host application name/prefix and instance_id lookups.
+	"458_fact_records_aws_ssm_host_app_name_lookup_idx.sql": "dc99b3aabc31d040c73da60b1f4561bed1bd5aefde044f934582ee6c5ba5d5ba",
+	"459_fact_records_aws_ssm_host_instance_lookup_idx.sql": "f23c5525e893a46eacf080244c0d3bfae4af28e285f3b9beb9177fabb3f44ab1",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

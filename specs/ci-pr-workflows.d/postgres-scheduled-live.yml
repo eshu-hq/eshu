@@ -65,6 +65,7 @@ workflows:
   - go/internal/query/state_resource_browse_live_test.go
   - go/internal/query/supply/chain/impact/findings.go
   - go/internal/query/supply/chain/impact/findings_queries.go
+  - go/internal/query/supply/chain/impact/findings_supplement_queries.go
   - go/internal/query/supply/chain/impact/findings_winners_parity_live_test.go
   - go/internal/query/supply/chain/impact/jit_off.go
   - go/internal/query/supply/chain/impact/readiness_package_consumption_query.go
@@ -150,6 +151,8 @@ workflows:
   - go/internal/storage/postgres/eshu_search_index_partition_contention_live_test.go
   - go/internal/storage/postgres/eshu_search_index_partition_live_test.go
   - go/internal/storage/postgres/fact_records_hygiene_11937_part1b_live_test.go
+  - go/internal/storage/postgres/facts/ssmhost/*.go
+  - go/internal/storage/postgres/facts/ssmhost/loader_live_test.go
   - go/internal/storage/postgres/failure_text_bound_live_test.go
   - go/internal/storage/postgres/freshness/links/*.go
   - go/internal/storage/postgres/freshness/links/changed_since_11937_live_test.go

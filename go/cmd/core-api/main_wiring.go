@@ -119,6 +119,8 @@ func mountCoreServiceIntelligence(
 		}
 		reader := pgstatus.NewSQLReadStore(rawDB)
 		supplyChainAggregates := serviceIntelligenceAggregates(reader, readImpactFromWinners, logger, instruments)
+		findingsStore := impact.NewPostgresFindingStoreWithReadStore(reader, readImpactFromWinners)
+		findingsStore.Instruments = instruments
 		(&serviceintelhttp.ReportHandler{
 			Entities: router.Entities,
 			Incidents: serviceintelhttp.NewDurableIncidentEvidenceSource(
@@ -129,7 +131,7 @@ func mountCoreServiceIntelligence(
 			SupplyChain: serviceintelhttp.NewDurableSupplyChainEvidenceSource(
 				supplyChainAggregates,
 				logger,
-			),
+			).WithFindingsStore(findingsStore),
 		}).Mount(mux)
 	}
 }

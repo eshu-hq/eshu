@@ -93,7 +93,11 @@ service-scoped incident records — `IncidentRecord` — into the
 ## Dependencies
 
 - `github.com/eshu-hq/eshu/go/internal/query` for `AnswerPacket`, `TruthEnvelope`,
-  `EvidenceCitationHandle`, and the truth-class enum.
+  `EvidenceCitationHandle`, `packet.EOLRisk`, and the truth-class enum.
+
+`Report` and `FromSupplyChainInventory` also preserve optional deduplicated
+`eol_risks` surfaced from `supply_chain` inventory findings and flag lifecycle
+limitations when any runtime or framework is `eol` or `support-ending`.
 
 ## Verification
 

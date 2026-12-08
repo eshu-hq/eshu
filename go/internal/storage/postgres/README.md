@@ -108,7 +108,7 @@ High-signal invariants for this package:
   lines live in `docs/public/reference/telemetry/supply-chain-impact-winners-full-sweep.md`.
 - `SupplyChainImpactOwnerScopeFill` and `SupplyChainImpactAssetDirtyTriggerConsumer`
   (#11943 Stage 2A/2B-1): `owner_scope_id` backfill (`v1`/`v2` at `contract_version=1`,
-  widening non-derived `image:`/`scanner-worker:`/`sbom_attestation:`/`sbom-attestation:`
+  widening non-derived `image:`/`scanner-worker:`/`sbom_attestation:`/`sbom-attestation:`/`aws-ssm://`
   excluding `image://derived/`) keeps `SupplyChainImpactSupportsReady=true`. The
   multi-worker consumer claims `supply_chain_impact_asset_dirty_triggers` via
   `SKIP LOCKED`, reopens active asset scopes (including manifest markers when

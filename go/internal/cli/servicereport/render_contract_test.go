@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/evidence"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/answer"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
 	"github.com/eshu-hq/eshu/go/internal/serviceintel"
 )
 
@@ -83,6 +84,7 @@ var renderKeyContract = map[string]keyDisposition{
 	".suggested_investigations[].next_call.reason":     {},
 	".suggested_investigations[].next_call.arguments":  {opaque: true},
 	".suggested_investigations[].expected_truth_class": {printed: true},
+	".eol_risks":                                       {opaque: true},
 }
 
 // unprobedKeys are the classified paths that carry no string value, so the
@@ -295,6 +297,19 @@ func sentinelReport() serviceintel.Report {
 			{NextCall: serviceintel.NextCall{Route: sentinel("investigation-next-call-route")}},
 			{NextCall: serviceintel.NextCall{Playbook: sentinel("investigation-next-call-playbook")}},
 		},
+		EOLRisks: []packet.EOLRisk{{
+			Status:            sentinel("eol-status"),
+			Cycle:             sentinel("eol-cycle"),
+			EOLDate:           sentinel("eol-date"),
+			SupportDate:       sentinel("eol-support-date"),
+			MaintenanceStatus: sentinel("eol-maintenance-status"),
+			Product:           sentinel("eol-product"),
+			Vendor:            sentinel("eol-vendor"),
+			Reason:            sentinel("eol-reason"),
+			SnapshotDate:      sentinel("eol-snapshot-date"),
+			SnapshotAgeDays:   7,
+			Stale:             true,
+		}},
 	}
 }
 

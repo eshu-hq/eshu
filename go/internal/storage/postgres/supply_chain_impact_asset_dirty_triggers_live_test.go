@@ -35,7 +35,7 @@ func listArgs11943(allowedScopes []string, now time.Time) []any {
 		"", "", "", 0, "", "", "priority_score_desc", 50, "", false,
 		array.Of([]string{}), array.Of(allowedScopes), now,
 		false, "", "", "", "", array.Of([]string{}),
-		"", "",
+		"", "", // $31/$32: KEV and reachability filters (#12350)
 	}
 }
 
@@ -287,6 +287,7 @@ func TestSupplyChainImpactOwnerScopeAttributionWinnersAndIndexPlansLive(t *testi
 		"git-repository-scope:repository:tenant-a": "gen:tenant-a",
 		"git-repository-scope:repository:tenant-b": "gen:tenant-b",
 		"sbom://tenant-a/image-1":                  "gen:sbom-a",
+		"aws-ssm://111111111111/us-east-1":         "gen:ssm-a",
 		"vuln-intel://nvd/cve":                     "gen:nvd",
 		"scope:legacy-a":                           "gen:legacy-a",
 		"ociXregistry:wildcard-probe":              "gen:wildcard",
@@ -314,6 +315,8 @@ func TestSupplyChainImpactOwnerScopeAttributionWinnersAndIndexPlansLive(t *testi
 			`{"finding_id":"finding:a-git","cve_id":"CVE-2026-1001","package_id":"pkg:npm/a","repository_id":"repository:tenant-a","impact_status":"affected_exact","priority_score":90,"priority_bucket":"high","cvss_score":8.5}`),
 		row("fact:a-sbom", "sbom://tenant-a/image-1", "gen:sbom-a", "observed", "sk:a-sbom",
 			`{"finding_id":"finding:a-sbom","cve_id":"CVE-2026-1002","package_id":"pkg:npm/sbom","subject_digest":"sha256:1111","impact_status":"affected_exact","priority_score":85,"priority_bucket":"high","cvss_score":7.5}`),
+		row("fact:a-ssm", "aws-ssm://111111111111/us-east-1", "gen:ssm-a", "observed", "sk:a-ssm",
+			`{"finding_id":"finding:a-ssm","cve_id":"CVE-2026-1008","package_id":"ssm://111111111111/us-east-1/i-0ssm1/tomcat","provenance":{"subject_kind":"ec2_instance","subject_id":"i-0ssm1","host_instance_id":"i-0ssm1"},"impact_status":"affected_exact","priority_score":83,"priority_bucket":"high","cvss_score":7.4}`),
 		row("fact:b-git", "git-repository-scope:repository:tenant-b", "gen:tenant-b", "observed", "sk:b-git",
 			`{"finding_id":"finding:b-git","cve_id":"CVE-2026-1003","package_id":"pkg:npm/b","repository_id":"repository:tenant-b","impact_status":"affected_exact","priority_score":80,"priority_bucket":"high","cvss_score":7.2}`),
 		row("fact:nvd-a", "vuln-intel://nvd/cve", "gen:nvd", "inferred", "sk:nvd-a",
@@ -336,6 +339,7 @@ func TestSupplyChainImpactOwnerScopeAttributionWinnersAndIndexPlansLive(t *testi
 	wantOwners := map[string]string{
 		"fact:a-git":          "git-repository-scope:repository:tenant-a",
 		"fact:a-sbom":         "sbom://tenant-a/image-1",
+		"fact:a-ssm":          supplychaincore.ResolveAssetOwnerScopeID("aws-ssm://111111111111/us-east-1", ""),
 		"fact:b-git":          "git-repository-scope:repository:tenant-b",
 		"fact:nvd-a":          "git-repository-scope:repository:tenant-a",
 		"fact:nvd-unresolved": "",
@@ -407,6 +411,7 @@ func TestSupplyChainImpactOwnerScopeAttributionWinnersAndIndexPlansLive(t *testi
 	}{
 		{"tenant-a git", []string{"git-repository-scope:repository:tenant-a"}, []string{"finding:a-git", "finding:nvd-a"}},
 		{"tenant-a sbom", []string{"sbom://tenant-a/image-1"}, []string{"finding:a-sbom"}},
+		{"tenant-a aws-ssm", []string{"aws-ssm://111111111111/us-east-1"}, []string{"finding:a-ssm"}},
 		{"tenant-b git", []string{"git-repository-scope:repository:tenant-b"}, []string{"finding:b-git"}},
 		{"legacy empty owner", []string{"scope:legacy-a"}, []string{"finding:legacy-a"}},
 		{"vuln-intel unresolved only", []string{"vuln-intel://nvd/cve"}, []string{"finding:nvd-unresolved"}},

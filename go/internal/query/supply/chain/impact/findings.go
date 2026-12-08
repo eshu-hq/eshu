@@ -78,6 +78,10 @@ type FindingFilter struct {
 	// partition documented in kev_reachability.go. Empty disables the filter.
 	// Like KEV it is a rank filter on the picked row.
 	Reachability string
+	// OnlyEOL narrows list reads to findings that carry lifecycle EOL risk:
+	// standalone eol:* advisories or findings with non-empty eol_risk.status
+	// (nested under provenance or top-level).
+	OnlyEOL bool
 	// AllowedRepositoryIDs and AllowedScopeIDs carry scoped-token repository
 	// and ingestion-scope grants. When both are empty the read is
 	// unrestricted (shared token, all-scope admin, or local dev mode). When
@@ -299,12 +303,24 @@ func (s PostgresFindingStore) ListSupplyChainImpactFindings(
 		// the legacy fact read stays the default statement (gate off); the
 		// finding-id route is an explain label no list or aggregate takes;
 		// RouteWinners returns above via BuildListFindingsFromWinnersQuery
+		if filter.OnlyEOL {
+			query = ListEOLFindingsQuery
+		}
 	case RouteSupportsGrant:
 		query = ListFindingsFromSupportsQuery
+		if filter.OnlyEOL {
+			query = ListEOLFindingsFromSupportsQuery
+		}
 	case RouteSupportsImage:
 		query = ListFindingsFromSupportsImageQuery
+		if filter.OnlyEOL {
+			query = ListEOLFindingsFromSupportsImageQuery
+		}
 	case RouteWinnersSupplement:
 		query = ListFindingsFromWinnersSupplementQuery
+		if filter.OnlyEOL {
+			query = ListEOLFindingsFromWinnersSupplementQuery
+		}
 	}
 	args := []any{
 		FindingFactKind,

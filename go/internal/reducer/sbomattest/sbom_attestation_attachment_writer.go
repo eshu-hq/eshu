@@ -128,6 +128,7 @@ func sbomAttestationAttachmentPayload(
 		"document_digest":                           decision.DocumentDigest,
 		"subject_digest":                            decision.SubjectDigest,
 		"subject_kind":                              decision.SubjectKind,
+		"subject_id":                                decision.SubjectID,
 		"host_instance_ids":                         sbomAttestationAttachmentStrings(decision.HostInstanceIDs),
 		"attachment_status":                         string(decision.AttachmentStatus),
 		"parse_status":                              decision.ParseStatus,

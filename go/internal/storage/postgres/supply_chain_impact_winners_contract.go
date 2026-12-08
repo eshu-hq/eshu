@@ -38,7 +38,7 @@ import (
 // with its new hash pinned, or the hash is re-pinned under the same version
 // with a differential proof that winner output is byte-identical (the
 // supplyChainImpactWinnerDataColumns byte-parity rule).
-const SupplyChainImpactWinnersContractVersion int64 = 11
+const SupplyChainImpactWinnersContractVersion int64 = 12
 
 // supplyChainImpactWinnersContractPins pins each contract version to the hash
 // of the statements it names. A version maps to exactly one hash. Version 2
@@ -288,6 +288,13 @@ var supplyChainImpactWinnersContractPins = map[int64]string{
 	// v11 (#11943 Stage 2B-1): widen owner_scope_id to sbom_attestation:, sbom-attestation:,
 	// scanner-worker:, scanner_worker:, and non-derived image: (excluding image://derived/).
 	11: "c96395bcaf6e7d4d914ada20c154108edcdfe32943d6f92e894334598c87a74f",
+	// v12 (#12310): append non-empty subject_id:host_instance_id discriminator
+	// (top-level or provenance fallback) to canonical_key when subject_digest is
+	// empty so host/AMI SBOM and SSM host findings do not collide, and attribute
+	// aws-ssm:// scopes in owner_scope_id (matching Go ResolveAssetOwnerScopeID),
+	// while keeping container and repository keys byte-identical. Bounded full
+	// sweep repairs any pre-existing host rows.
+	12: "eeee5f093cbfc93ab87d6e178d4bd4c0e92e19a116c61097565683a9764207a0",
 }
 
 // supplyChainImpactWinnersContractStatements returns, in a fixed order, the
@@ -463,37 +470,6 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersUnlessNewer(ctx context.Con
 		guard:  winnersFullUnlessNewer,
 		reason: telemetry.SupplyChainImpactWinnersFullReasonSupportsReady,
 	})
-}
-
-// winnersFullGuard is what the full's contract re-read under the resweep lock
-// stops on.
-type winnersFullGuard int
-
-const (
-	// The zero value is no guard; no sweep request uses it (ResweepWinners,
-	// the only unguarded full, reads no contract).
-	_ winnersFullGuard = iota
-	// winnersFullUnlessCurrent stops on a stored version at or above the
-	// binary's (ResweepWinnersUnlessCurrent, #11117).
-	winnersFullUnlessCurrent
-	// winnersFullUnlessNewer stops on a stored version above the binary's
-	// (ResweepWinnersUnlessNewer, #10880 PR-C1).
-	winnersFullUnlessNewer
-)
-
-// stopsOn reports the result the full returns without writing, and true, when
-// the stored contract stops it under this guard.
-func (g winnersFullGuard) stopsOn(stored supplychaincore.SupplyChainImpactWinnersContract) (supplychaincore.SupplyChainImpactWinnersResweep, bool) {
-	if !stored.HasVersion {
-		return supplychaincore.SupplyChainImpactWinnersResweep{}, false
-	}
-	switch {
-	case g == winnersFullUnlessCurrent && stored.StoredVersion >= stored.BinaryVersion:
-		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, ContractCurrent: true}, true
-	case g == winnersFullUnlessNewer && stored.StoredVersion > stored.BinaryVersion:
-		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true}, true
-	}
-	return supplychaincore.SupplyChainImpactWinnersResweep{}, false
 }
 
 var _ supplychaincore.SupplyChainImpactWinnersContractStore = SupplyChainImpactWinnersStore{}

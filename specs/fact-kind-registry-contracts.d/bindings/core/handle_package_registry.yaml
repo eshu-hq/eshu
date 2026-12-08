@@ -5,4 +5,4 @@ reducer_dir: go/internal/reducer/supplychain/core
 symbol: Handle
 kinds:
     - package_registry.package
-declaration: go/internal/reducer/supplychain/core/fact_bindings.go:18
+declaration: go/internal/reducer/supplychain/core/fact_bindings.go:27

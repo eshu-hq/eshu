@@ -409,6 +409,7 @@ promissory — each names what a reader can check.
   placeholder-binding test pins the production argument list.
 - Since #10880 (migration 331) the winners row carries the payload and `source_confidence`, so the winners list read needs no `fact_records` payload join (`TestFindingsWinnersPayloadParityLive`); migration 332 backfills both columns for pre-existing rows so the read never serves the 331 defaults (`TestFindingsWinnersPayloadBackfillServesWithoutResweepLive`); slice 2b adds the same gate to the aggregates (`ReadFromWinners` on `PostgresAggregateStore`, `TestAggregatesWinnersParityLive`), with scoped-token calls staying on the legacy CTE as the list does; explain still reads facts, keeping the capability mixed.
 - For `RouteWinners`, `PostgresFindingStore.ListSupplyChainImpactFindings` builds active-predicate SQL (`BuildListFindingsFromWinnersQuery`, `#12313`) under `pgx.QueryExecModeCacheDescribe` instead of the static 32-parameter template (`ListFindingsFromWinnersQuery`, kept for `ListFindingsFromWinnersSupplementQuery` derivation and static parity pins), omitting inactive `runtime_filter_*` CTEs, unused keyset cursor subqueries, and `CASE WHEN` sort expressions so `(repository_id, severity_bucket, priority_score DESC, finding_id)` seeks directly on migration 451's composite index without JIT compilation.
+- Setting `FindingFilter.OnlyEOL` narrows list reads across every route (`BuildListFindingsFromWinnersQuery` for `RouteWinners`, and `ListEOLFindings*Query` derived from the 32-parameter constants for `RouteLegacy`, `RouteSupportsGrant`, `RouteSupportsImage`, and `RouteWinnersSupplement`) to standalone `eol:*` findings and findings carrying a non-empty `eol_risk.status`, preserving the 32-argument non-EOL query constants untouched.
 - The handler-driving tests that share helpers, fakes, or corpus with
   staying files remain in root package `query`: they
   drive the hub handlers through `Mount` there. Do not "reunite" them
@@ -469,5 +470,9 @@ makes.
 
 ## Related docs
 
+- `DecodeFindingRow` and `BuildFindingResult` also decode additive
+  `subject_kind`, `subject_id`, `host_instance_id`, and `eol_risk` metadata
+  (top-level or under `provenance`) for AMI/host SBOM, SSM host, and
+  Java/framework lifecycle risk exposure.
 - [HTTP API Reference](../../../../../docs/public/reference/http-api.md)
 - [Telemetry](../../../../../docs/public/reference/telemetry/index.md)

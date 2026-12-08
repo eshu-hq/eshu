@@ -57,10 +57,11 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 		"go/internal/query/supply/chain/impact/readiness_postgres_query_source.go",
 		"go/internal/query/supply/chain/impact/readiness_postgres_query_source_scantier.go",
 		"go/internal/storage/postgres/workflow_control_schema_sql.go",
-		// #12313: dynamic RouteWinners query builder, parity live proof, and generic-plan composite index proof select postgres-scheduled-live.
+		// #12313/#12310: dynamic RouteWinners and EOL/supplement query builders, parity live proof, and generic-plan composite index proof select postgres-scheduled-live.
 		"go/internal/query/findings_winners_route_live_test.go",
 		"go/internal/query/supply/chain/impact/findings.go",
 		"go/internal/query/supply/chain/impact/findings_queries.go",
+		"go/internal/query/supply/chain/impact/findings_supplement_queries.go",
 		"go/internal/query/supply/chain/impact/findings_winners_parity_live_test.go",
 		"go/internal/query/supply/chain/impact/jit_off.go",
 		// #12314: unscoped/grouped content search fast paths and live PG18 proof select postgres-scheduled-live.
@@ -77,6 +78,12 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 		"go/internal/query/search/unscoped/files_fastpath.go",
 		"go/internal/query/search/unscoped/shape.go",
 		"go/internal/query/search/unscoped/walk.go",
+		// #12310: ssmhost fact loader, live partial-index proof, and migrations 458-459 select postgres-scheduled-live.
+		"go/internal/storage/postgres/facts/ssmhost/loader.go",
+		"go/internal/storage/postgres/facts/ssmhost/loader_live_test.go",
+		"go/internal/storage/postgres/facts/ssmhost/sql.go",
+		"go/internal/storage/postgres/migrations/458_fact_records_aws_ssm_host_app_name_lookup_idx.sql",
+		"go/internal/storage/postgres/migrations/459_fact_records_aws_ssm_host_instance_lookup_idx.sql",
 	} {
 		t.Run(path, func(t *testing.T) {
 			jobs, err := PlanPRWorkflows([]PRWorkflowDefinition{def}, []string{path}, false, "main", "full", nil)

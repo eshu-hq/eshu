@@ -87,7 +87,16 @@ var supplyChainImpactSupportsContractPins = map[int]string{
 	// stripping owner_scope_id hashes cleanly back to the pre-#11943 pin, and
 	// supply_chain_impact_owner_scope_fill_v2 (contract_version = 1) repairs
 	// pre-existing rows online with zero 503 SupportsNotReadyError outage.
-	1: "f40578b7c45bd877f1acb7d31b4e8e0a8635d7c0633b7932e058160eb05d5169",
+	//
+	// Re-pinned again, not bumped, when #12310 appended a non-empty
+	// subject_id:host_instance_id discriminator (top-level or provenance
+	// fallback) to canonical_key when subject_digest is empty and widened
+	// owner_scope_id attribution to aws-ssm:// (matching Go
+	// ResolveAssetOwnerScopeID): existing container and repository support rows
+	// produce the byte-identical canonical_key and owner_scope_id, and
+	// owner_scope_fill_v2 repairs any pre-existing aws-ssm:// rows online with
+	// zero 503 outage.
+	1: "a5fcefe1ddd36922c216e9b4aadf55932bd446601d1bec770fecd4c1abd0b56e",
 }
 
 // supplyChainImpactSupportsContractStatements returns, in a fixed order, the

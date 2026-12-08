@@ -87,6 +87,10 @@ func DecodeFindingRow(
 		DetectionProfile:         querycontract.StringVal(payload, "detection_profile"),
 		Suppression:              decodeSupplyChainSuppressionDecision(payload),
 		Remediation:              DecodeRemediation(payload),
+		SubjectKind:              firstNonEmptyString(querycontract.StringVal(payload, "subject_kind"), decodeProvenanceString(payload, "subject_kind")),
+		SubjectID:                firstNonEmptyString(querycontract.StringVal(payload, "subject_id"), decodeProvenanceString(payload, "subject_id")),
+		HostInstanceID:           firstNonEmptyString(querycontract.StringVal(payload, "host_instance_id"), decodeProvenanceString(payload, "host_instance_id")),
+		EOLRisk:                  decodeSupplyChainEOLRisk(payload),
 	}
 	if row.DetectionProfile == "" {
 		row.DetectionProfile = inferLegacyDetectionProfile(row.Status, row.ObservedVersion, row.MatchReason)
@@ -329,4 +333,43 @@ func decodeAdvisoryRetraction(raw any) *packet.AdvisoryRetraction {
 		}
 	}
 	return &retraction
+}
+
+func decodeProvenanceString(payload map[string]any, key string) string {
+	prov, ok := payload["provenance"].(map[string]any)
+	if !ok {
+		return ""
+	}
+	return querycontract.StringVal(prov, key)
+}
+
+func decodeSupplyChainEOLRisk(payload map[string]any) *packet.EOLRisk {
+	var raw map[string]any
+	if top, ok := payload["eol_risk"].(map[string]any); ok && len(top) > 0 {
+		raw = top
+	} else if prov, ok := payload["provenance"].(map[string]any); ok {
+		if nested, ok := prov["eol_risk"].(map[string]any); ok && len(nested) > 0 {
+			raw = nested
+		}
+	}
+	if len(raw) == 0 {
+		return nil
+	}
+	status := querycontract.StringVal(raw, "status")
+	if status == "" {
+		return nil
+	}
+	return &packet.EOLRisk{
+		Status:            status,
+		Cycle:             querycontract.StringVal(raw, "cycle"),
+		EOLDate:           querycontract.StringVal(raw, "eol_date"),
+		SupportDate:       querycontract.StringVal(raw, "support_date"),
+		MaintenanceStatus: querycontract.StringVal(raw, "maintenance_status"),
+		Product:           querycontract.StringVal(raw, "product"),
+		Vendor:            querycontract.StringVal(raw, "vendor"),
+		Reason:            querycontract.StringVal(raw, "reason"),
+		SnapshotDate:      querycontract.StringVal(raw, "snapshot_date"),
+		SnapshotAgeDays:   int(querycontract.FloatVal(raw, "snapshot_age_days")),
+		Stale:             querycontract.BoolVal(raw, "stale"),
+	}
 }

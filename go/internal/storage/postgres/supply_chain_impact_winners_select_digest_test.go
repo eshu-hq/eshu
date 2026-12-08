@@ -162,12 +162,14 @@ func TestWinnersAuditDiffMasksEvidenceAndScoreDate(t *testing.T) {
 	// full sweep (#11119) re-examined here changes how a full is batched and
 	// which marks it drains, never the winner select or its final
 	// projection, so the masked keys are unchanged. The v9 budgeted scope
-	// expansion (#11836), v10 owner_scope_id attribution (#11943 Stage 1), and
-	// v11 widened non-derived asset owner_scope_id attribution (#11943 Stage 2B-1,
-	// derived from source.scope_id and source.repository_id without reading
-	// payload) leave the masked keys unchanged.
-	if postgres.SupplyChainImpactWinnersContractVersion != 11 {
-		t.Fatalf("SupplyChainImpactWinnersContractVersion = %d, want 11 (re-examine the audit mask on every winners contract bump)", postgres.SupplyChainImpactWinnersContractVersion)
+	// expansion (#11836), v10 owner_scope_id attribution (#11943 Stage 1),
+	// v11 widened non-derived asset owner_scope_id attribution (#11943 Stage 2B-1),
+	// and v12 host/subject canonical_key discrimination when subject_digest == ''
+	// (#12310, adding subject_id, host_instance_id, and provenance to the single-detoast
+	// lateral, all excluded from the audit mask or covered by provenance) leave
+	// the masked keys unchanged.
+	if postgres.SupplyChainImpactWinnersContractVersion != 12 {
+		t.Fatalf("SupplyChainImpactWinnersContractVersion = %d, want 12 (re-examine the audit mask on every winners contract bump)", postgres.SupplyChainImpactWinnersContractVersion)
 	}
 	check := func(sql string) []string {
 		var errs []string

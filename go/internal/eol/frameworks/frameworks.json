@@ -1,0 +1,205 @@
+{
+  "java_vendors": {
+    "corretto": [
+      {"cycle": "25", "support": "2030-09-30", "eol": "2031-10-31"},
+      {"cycle": "21", "support": "2028-09-30", "eol": "2030-10-31"},
+      {"cycle": "17", "support": "2026-09-30", "eol": "2029-10-31"},
+      {"cycle": "11", "support": "2023-09-30", "eol": "2032-01-31"},
+      {"cycle": "8",  "support": "2022-03-31", "eol": "2030-12-31"}
+    ],
+    "temurin": [
+      {"cycle": "25", "support": "2030-09-30", "eol": "2031-09-30"},
+      {"cycle": "21", "support": "2028-09-30", "eol": "2029-12-31"},
+      {"cycle": "17", "support": "2026-09-30", "eol": "2027-10-31"},
+      {"cycle": "11", "support": "2023-09-30", "eol": "2027-10-31"},
+      {"cycle": "8",  "support": "2022-03-31", "eol": "2030-11-30"}
+    ],
+    "openjdk": [
+      {"cycle": "25", "support": "2030-09-30", "eol": "2031-09-30"},
+      {"cycle": "21", "support": "2028-09-30", "eol": "2029-12-31"},
+      {"cycle": "17", "support": "2026-09-30", "eol": "2027-10-31"},
+      {"cycle": "11", "support": "2023-09-30", "eol": "2027-10-31"},
+      {"cycle": "8",  "support": "2022-03-31", "eol": "2030-11-30"}
+    ],
+    "oracle": [
+      {"cycle": "25", "support": "2030-09-30", "eol": "2033-09-30"},
+      {"cycle": "21", "support": "2028-09-30", "eol": "2031-09-30"},
+      {"cycle": "17", "support": "2026-09-30", "eol": "2029-09-30"},
+      {"cycle": "11", "support": "2023-09-30", "eol": "2032-01-31"},
+      {"cycle": "8",  "support": "2022-03-31", "eol": "2030-12-31"},
+      {"cycle": "7",  "support": "2015-04-30", "eol": "2022-07-31"},
+      {"cycle": "6",  "support": "2013-02-28", "eol": "2018-12-31"}
+    ]
+  },
+  "frameworks": [
+    {
+      "slug": "tomcat",
+      "aliases": ["tomcat", "apache-tomcat", "apache_tomcat", "tomcat-catalina", "tomcat-embed"],
+      "maven": [
+        {"group_id": "org.apache.tomcat"},
+        {"group_id": "org.apache.tomcat.embed"},
+        {"group_id": "tomcat", "artifact_prefix": "catalina"},
+        {"group_id": "tomcat", "artifact_prefix": "jasper"},
+        {"group_id": "tomcat", "artifact_prefix": "tomcat"}
+      ],
+      "cycles": [
+        {"cycle": "11.0", "eol": false},
+        {"cycle": "10.1", "eol": false},
+        {"cycle": "10.0", "eol": "2022-10-31"},
+        {"cycle": "9.0",  "eol": "2027-03-31"},
+        {"cycle": "8.5",  "eol": "2024-03-31"},
+        {"cycle": "8.0",  "eol": "2018-06-30"},
+        {"cycle": "7.0",  "eol": "2021-03-31"},
+        {"cycle": "6.0",  "eol": "2016-12-31"},
+        {"cycle": "5.5",  "eol": "2012-09-30"}
+      ]
+    },
+    {
+      "slug": "seam",
+      "aliases": ["seam", "jboss-seam", "jboss_seam"],
+      "maven": [
+        {"group_id": "org.jboss.seam"},
+        {"group_prefix": "org.jboss.seam."}
+      ],
+      "cycles": [
+        {"cycle": "3", "eol": "2012-12-31", "unmaintained": true, "reason": "JBoss Seam 3.x is unmaintained; superseded by CDI/Apache DeltaSpike (EOL 2012-12-31)"},
+        {"cycle": "2", "eol": "2013-07-31", "unmaintained": true, "reason": "JBoss Seam 2.x is unmaintained (EOL 2013-07-31)"},
+        {"cycle": "1", "eol": "2008-06-30", "unmaintained": true, "reason": "JBoss Seam 1.x is unmaintained (EOL 2008-06-30)"}
+      ]
+    },
+    {
+      "slug": "struts",
+      "aliases": ["struts", "apache-struts", "apache_struts", "struts2", "apache-struts2", "struts1"],
+      "maven": [
+        {"group_id": "org.apache.struts"},
+        {"group_id": "struts", "artifact_prefix": "struts"}
+      ],
+      "cycles": [
+        {"cycle": "7",   "eol": false},
+        {"cycle": "6",   "eol": false},
+        {"cycle": "2.5", "eol": "2024-12-31"},
+        {"cycle": "2.3", "eol": "2019-09-12"},
+        {"cycle": "2.2", "eol": "2012-05-01"},
+        {"cycle": "2.1", "eol": "2010-12-01"},
+        {"cycle": "2.0", "eol": "2009-09-01"},
+        {"cycle": "1",   "eol": "2013-04-05", "unmaintained": true, "reason": "Apache Struts 1.x reached end-of-life on 2013-04-05 (unmaintained)"}
+      ]
+    },
+    {
+      "slug": "shindig",
+      "aliases": ["shindig", "apache-shindig", "apache_shindig"],
+      "maven": [
+        {"group_id": "org.apache.shindig"}
+      ],
+      "cycles": [
+        {"cycle": "2", "eol": "2015-11-18", "unmaintained": true, "reason": "Apache Shindig moved to Apache Attic on 2015-11-18 (unmaintained)"},
+        {"cycle": "1", "eol": "2015-11-18", "unmaintained": true, "reason": "Apache Shindig moved to Apache Attic on 2015-11-18 (unmaintained)"}
+      ]
+    },
+    {
+      "slug": "spring-framework",
+      "aliases": ["spring-framework", "spring_framework", "springframework", "spring"],
+      "maven": [
+        {"group_id": "org.springframework"}
+      ],
+      "cycles": [
+        {"cycle": "7.0", "eol": false},
+        {"cycle": "6.2", "eol": "2026-06-30"},
+        {"cycle": "6.1", "eol": "2025-06-30"},
+        {"cycle": "6.0", "eol": "2024-08-31"},
+        {"cycle": "5.3", "eol": "2024-08-31"},
+        {"cycle": "5.2", "eol": "2021-12-31"},
+        {"cycle": "5.1", "eol": "2020-12-31"},
+        {"cycle": "5.0", "eol": "2020-12-31"},
+        {"cycle": "4",   "eol": "2020-12-31"},
+        {"cycle": "3",   "eol": "2016-12-31"}
+      ]
+    },
+    {
+      "slug": "spring-boot",
+      "aliases": ["spring-boot", "spring_boot", "springboot"],
+      "maven": [
+        {"group_id": "org.springframework.boot"}
+      ],
+      "cycles": [
+        {"cycle": "4.0", "eol": false},
+        {"cycle": "3.5", "eol": "2026-06-30"},
+        {"cycle": "3.4", "eol": "2025-12-31"},
+        {"cycle": "3.3", "eol": "2025-06-30"},
+        {"cycle": "3.2", "eol": "2024-11-23"},
+        {"cycle": "3.1", "eol": "2024-05-18"},
+        {"cycle": "3.0", "eol": "2023-11-24"},
+        {"cycle": "2.7", "eol": "2023-11-24"},
+        {"cycle": "2.6", "eol": "2022-11-24"},
+        {"cycle": "2.5", "eol": "2022-05-19"},
+        {"cycle": "2.4", "eol": "2021-11-18"},
+        {"cycle": "2.3", "eol": "2021-05-15"},
+        {"cycle": "2.2", "eol": "2020-10-16"},
+        {"cycle": "2.1", "eol": "2019-11-01"},
+        {"cycle": "2.0", "eol": "2019-03-01"},
+        {"cycle": "1",   "eol": "2019-08-01"}
+      ]
+    },
+    {
+      "slug": "jetty",
+      "aliases": ["jetty", "eclipse-jetty", "eclipse_jetty"],
+      "maven": [
+        {"group_id": "org.eclipse.jetty"},
+        {"group_prefix": "org.eclipse.jetty."},
+        {"group_id": "org.mortbay.jetty"}
+      ],
+      "cycles": [
+        {"cycle": "12", "eol": false},
+        {"cycle": "11", "eol": "2024-01-01"},
+        {"cycle": "10", "eol": "2024-01-01"},
+        {"cycle": "9",  "eol": "2022-06-01"},
+        {"cycle": "8",  "eol": "2014-05-31"},
+        {"cycle": "7",  "eol": "2014-05-31"},
+        {"cycle": "6",  "eol": "2010-11-30"}
+      ]
+    },
+    {
+      "slug": "jboss-as",
+      "aliases": ["jboss-as", "jboss_as", "jboss"],
+      "maven": [
+        {"group_id": "org.jboss.as"},
+        {"group_id": "jboss", "artifact_prefix": "jboss"}
+      ],
+      "cycles": [
+        {"cycle": "7", "eol": "2013-05-31", "unmaintained": true, "reason": "JBoss AS 7.x is unmaintained; project continued as WildFly (EOL 2013-05-31)"},
+        {"cycle": "6", "eol": "2012-06-30", "unmaintained": true, "reason": "JBoss AS 6.x is unmaintained (EOL 2012-06-30)"},
+        {"cycle": "5", "eol": "2011-06-30", "unmaintained": true, "reason": "JBoss AS 5.x is unmaintained (EOL 2011-06-30)"},
+        {"cycle": "4", "eol": "2009-10-31", "unmaintained": true, "reason": "JBoss AS 4.x is unmaintained (EOL 2009-10-31)"}
+      ]
+    },
+    {
+      "slug": "wildfly",
+      "aliases": ["wildfly", "jboss-wildfly"],
+      "maven": [
+        {"group_id": "org.wildfly"},
+        {"group_prefix": "org.wildfly."}
+      ],
+      "cycles": [
+        {"cycle": "36", "eol": false},
+        {"cycle": "35", "eol": false},
+        {"cycle": "34", "eol": "2025-01-31"},
+        {"cycle": "33", "eol": "2024-10-31"},
+        {"cycle": "32", "eol": "2024-07-31"},
+        {"cycle": "31", "eol": "2024-04-30"},
+        {"cycle": "30", "eol": "2024-01-31"},
+        {"cycle": "29", "eol": "2023-10-31"},
+        {"cycle": "28", "eol": "2023-07-31"},
+        {"cycle": "27", "eol": "2023-04-30"},
+        {"cycle": "26", "eol": "2022-11-30"},
+        {"cycle": "23", "eol": "2021-06-30"},
+        {"cycle": "20", "eol": "2020-10-31"},
+        {"cycle": "18", "eol": "2020-03-31"},
+        {"cycle": "14", "eol": "2018-12-31"},
+        {"cycle": "11", "eol": "2018-02-28"},
+        {"cycle": "10", "eol": "2017-10-31"},
+        {"cycle": "9",  "eol": "2016-01-31"},
+        {"cycle": "8",  "eol": "2015-07-31"}
+      ]
+    }
+  ]
+}

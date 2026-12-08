@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -335,4 +336,35 @@ func winnersFullSweepBatchStatements() []string {
 		winnersFullSweepNextRangeSQL,
 		advanceWinnersFullSweepSQL,
 	}
+}
+
+// winnersFullGuard is what the full's contract re-read under the resweep lock
+// stops on.
+type winnersFullGuard int
+
+const (
+	// The zero value is no guard; no sweep request uses it (ResweepWinners,
+	// the only unguarded full, reads no contract).
+	_ winnersFullGuard = iota
+	// winnersFullUnlessCurrent stops on a stored version at or above the
+	// binary's (ResweepWinnersUnlessCurrent, #11117).
+	winnersFullUnlessCurrent
+	// winnersFullUnlessNewer stops on a stored version above the binary's
+	// (ResweepWinnersUnlessNewer, #10880 PR-C1).
+	winnersFullUnlessNewer
+)
+
+// stopsOn reports the result the full returns without writing, and true, when
+// the stored contract stops it under this guard.
+func (g winnersFullGuard) stopsOn(stored supplychaincore.SupplyChainImpactWinnersContract) (supplychaincore.SupplyChainImpactWinnersResweep, bool) {
+	if !stored.HasVersion {
+		return supplychaincore.SupplyChainImpactWinnersResweep{}, false
+	}
+	switch {
+	case g == winnersFullUnlessCurrent && stored.StoredVersion >= stored.BinaryVersion:
+		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, ContractCurrent: true}, true
+	case g == winnersFullUnlessNewer && stored.StoredVersion > stored.BinaryVersion:
+		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true}, true
+	}
+	return supplychaincore.SupplyChainImpactWinnersResweep{}, false
 }

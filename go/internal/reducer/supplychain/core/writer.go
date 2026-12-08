@@ -16,6 +16,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/lifecycle"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/truth"
 )
@@ -266,6 +267,17 @@ func supplyChainImpactTypedPayload(
 		payload.Reachability = reachability
 	}
 	provenance := supplyChainImpactProvenancePayload(finding)
+	tier := ""
+	if finding.Confidence == "cpe_exact" || finding.Confidence == "cpe_mapped" {
+		tier = finding.Confidence
+	}
+	provenance = lifecycle.AttachProvenanceMetadata(provenance, lifecycle.FindingMetadata{
+		EOLRisk:             finding.EOLRisk,
+		SubjectKind:         finding.SubjectKind,
+		SubjectID:           finding.SubjectID,
+		HostInstanceID:      finding.HostInstanceID,
+		MatchConfidenceTier: tier,
+	})
 	if len(provenance) > 0 {
 		payload.Provenance = provenance
 	}

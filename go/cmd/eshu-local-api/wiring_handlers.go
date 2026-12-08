@@ -76,10 +76,12 @@ func newSupplyChainEvidenceSourceWithReadStore(reader db.ReadStore, logger *slog
 	store := impact.NewPostgresAggregateStoreWithReadStore(reader, readImpactFromWinners)
 	store.Logger = logger
 	store.Instruments = instruments
+	findingsStore := impact.NewPostgresFindingStoreWithReadStore(reader, readImpactFromWinners)
+	findingsStore.Instruments = instruments
 	return serviceintelhttp.NewDurableSupplyChainEvidenceSource(
 		store,
 		logger,
-	)
+	).WithFindingsStore(findingsStore)
 }
 
 // newSupplyChainHandler builds the supply-chain read handler with its full set

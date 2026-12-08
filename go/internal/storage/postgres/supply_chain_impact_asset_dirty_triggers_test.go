@@ -132,6 +132,7 @@ func TestSupplyChainImpactOwnerScopeIDSQLAttributionShape(t *testing.T) {
 		"LEFT(BTRIM(fact.scope_id), 17) = 'sbom-attestation:'",
 		"LEFT(BTRIM(fact.scope_id), 15) = 'scanner-worker:'",
 		"LEFT(BTRIM(fact.scope_id), 15) = 'scanner_worker:'",
+		"LEFT(BTRIM(fact.scope_id), 10) = 'aws-ssm://'",
 		"LEFT(BTRIM(fact.scope_id), 6) = 'image:'",
 		"LEFT(BTRIM(fact.scope_id), 16) <> 'image://derived/'",
 	} {

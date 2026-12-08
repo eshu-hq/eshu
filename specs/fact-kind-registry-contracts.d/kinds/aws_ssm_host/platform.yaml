@@ -8,5 +8,6 @@ payload_schema_registered: true
 producers:
     - collector-aws-cloud
 reducer_bindings:
+    - core/core_handle_aws_ssm_host
     - ssmhost/ssmhost_handle_aws_ssm_host_platform
 declaration: go/internal/facts/cloud/ssm_host.go:90

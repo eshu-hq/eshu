@@ -54,11 +54,13 @@ type SBOMAttestationAttachmentDecision struct {
 	DocumentDigest string
 	SubjectDigest  string
 	// SubjectKind is the normalized subject_kind the document reported
-	// ("image", "ami", "host", "ec2"); blank on decisions built before the
-	// key existed.
+	// ("container_image", "ami", "ec2_instance", "vm_host", "host", "ec2").
 	SubjectKind string
+	// SubjectID carries the normalized non-digest subject identifier when
+	// present (for example "ami-0abc...", "i-0def...", or image digest).
+	SubjectID string
 	// HostInstanceIDs carries the SSM host platform instance IDs anchoring
-	// an AMI/EC2 host subject; empty for container image subjects.
+	// an AMI/EC2 host subject; empty when unanchored.
 	HostInstanceIDs    []string
 	AttachmentStatus   SBOMAttachmentStatus
 	ParseStatus        string
@@ -378,6 +380,7 @@ func sbomAttachmentActiveKeys(envelopes []facts.Envelope) []string {
 			keys = append(
 				keys,
 				payloadcore.PayloadString(envelope.Payload, "subject_digest"),
+				payloadcore.PayloadString(envelope.Payload, "subject_id"),
 				payloadcore.PayloadString(envelope.Payload, "document_digest"),
 				payloadcore.PayloadString(envelope.Payload, "document_id"),
 			)

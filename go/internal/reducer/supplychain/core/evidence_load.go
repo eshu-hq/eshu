@@ -140,13 +140,9 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 		}
 	}
 
-	var expansion supplyChainImpactExpansionCounts
-	if !h.authorizedStaticOnly {
-		var err error
-		envelopes, expansion, err = h.loadSupplyChainImpactPostActiveEvidence(ctx, intent, envelopes, assetOwned, budget, &truncation, scoped, &timing)
-		if err != nil {
-			return supplyChainImpactLoadedEvidence{}, timing, err
-		}
+	envelopes, expansion, err := h.loadSupplyChainImpactPostActiveEvidence(ctx, intent, envelopes, assetOwned, budget, &truncation, scoped, &timing)
+	if err != nil {
+		return supplyChainImpactLoadedEvidence{}, timing, err
 	}
 	osPackageAdvisoryFacts := expansion.osPackageAdvisory
 	osPackageAdvisorySkipped := expansion.osPackageAdvisorySkipped

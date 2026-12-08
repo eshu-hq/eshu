@@ -204,6 +204,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
         for target in (
             "go/internal/query/supply/chain/impact/findings.go",
             "go/internal/query/supply/chain/impact/findings_queries.go",
+            "go/internal/query/supply/chain/impact/findings_supplement_queries.go",
             "go/internal/query/supply/chain/impact/findings_winners_parity_live_test.go",
             "go/internal/query/supply/chain/impact/jit_off.go",
         ):
@@ -261,6 +262,21 @@ class PostgresScheduledContractTests(unittest.TestCase):
         )
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["deploy_config"], (1, 2))
         pattern = "go/internal/storage/postgres/deploy/config/*.go"
+        self.assertIn(pattern, CONTRACT.PR_PATHS)
+        self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
+
+    def test_ssmhost_group_and_contract_entries(self) -> None:
+        self.assertEqual(
+            CONTRACT.PACKAGES["ssmhost"],
+            "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost",
+        )
+        self.assertEqual(CONTRACT.DSNS["ssmhost"], "ESHU_SSM_HOST_STORE_PROOF_DSN")
+        self.assertEqual(
+            CONTRACT.DATABASES["ssmhost"],
+            "eshu_ssmhost_scheduled",
+        )
+        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["ssmhost"], (1, 1))
+        pattern = "go/internal/storage/postgres/facts/ssmhost/*.go"
         self.assertIn(pattern, CONTRACT.PR_PATHS)
         self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 

@@ -73,7 +73,9 @@ Internal packages, all of them leaves that never import root package
 `query`:
 
 - `internal/query/querycontract` -- envelopes, capabilities, profiles,
-  row-value decoders, repository access filter, and graph-error mapping.
+  row-value decoders, `packet.EOLRisk`, repository access filter, and graph-error mapping.
+- `internal/eol` -- offline endoflife.date + curated Java vendor lifecycle
+  evaluation populating optional `eol_risk` on each `Row`.
 - `internal/query/repository/readmodel` -- repository display names.
 - `internal/query/tracing` -- handler span plumbing.
 - `internal/telemetry` -- span names and the query instruments.

@@ -16,7 +16,7 @@ This package owns report-input *logic*: parsing a captured response envelope,
 reading the optional supply-chain file, and formatting the composed
 `serviceintel.Report` for a terminal. It does not own process wiring: reading
 cobra flags, resolving the process's stdin stream, or mapping errors to exit
-codes. Those stay in `go/cmd/eshu/service.go`, the cobra `RunE`
+codes. Those stay in `go/cmd/eshu/service.go`, the cobra RunE
 wrapper, because `go/cmd/eshu` is `package main` and nothing can import it.
 The wrapper resolves process state (flags, `cmd.InOrStdin()`,
 `cmd.OutOrStdout()`) and passes it into this package as plain values; this
@@ -105,11 +105,11 @@ instrument.
   (the first of `tool`, `route`, `playbook` that is set) and `reason`, and
   each suggested investigation's `basis`, `reason`, next-call label and
   `expected_truth_class`. **Everything else the JSON carries is absent from
-  the text by design** -- `schema`, the report-level `truth` envelope and
-  aggregated `limitations`, `subject.repo_id` and `subject.repo_name`, each
-  section's `kind`, each next call's `arguments`, each investigation's `id`,
-  `section` and `evidence_basis`, and every other field of a section's answer
-  packet, `evidence_handles` included. `TestRenderReportJSONKeyContract` pins
+  the text by design** -- `schema`, the report-level `truth` envelope,
+  aggregated `limitations`, and `eol_risks`, `subject.repo_id` and
+  `subject.repo_name`, each section's `kind`, each next call's `arguments`,
+  each investigation's `id`, `section` and `evidence_basis`, and every other
+  field of a section's answer packet, `evidence_handles` included. `TestRenderReportJSONKeyContract` pins
   that classification key by key, so a field added to `serviceintel.Report`
   fails the test until somebody classifies it.
 - `RenderReport` returns nothing and discards its `io.Writer`'s write

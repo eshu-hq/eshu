@@ -92,13 +92,14 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactExpansionEvidence(
 	ssmHostStart := len(envelopes)
 	phaseStarted = time.Now()
 	if !budget.exhausted() {
-		ssmEnvelopes, ssmSkipped, err := h.loadSupplyChainImpactSSMHostFacts(ctx, envelopes, budget)
+		ssmEnvelopes, ssmSkipped, ssmTruncated, err := h.loadSupplyChainImpactSSMHostFactsWithStats(ctx, envelopes, budget)
 		if err != nil {
 			timing.loadSSMHostDuration = time.Since(phaseStarted)
 			return nil, counts, fmt.Errorf("load supply chain impact SSM host facts: %w", err)
 		}
 		envelopes = appendUniqueSupplyChainImpactFacts(envelopes, ssmEnvelopes...)
 		counts.ssmHostSkipped = ssmSkipped
+		truncation.budget = truncation.budget || ssmTruncated
 	}
 	timing.loadSSMHostDuration = time.Since(phaseStarted)
 	counts.ssmHost = len(envelopes) - ssmHostStart

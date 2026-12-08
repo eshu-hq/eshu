@@ -7,10 +7,13 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -140,6 +143,13 @@ func (s *criteriaExpansionBoundState) split(filter SupplyChainImpactFactFilter, 
 					component[normalizeCriteriaValue(probe)] = struct{}{}
 				}
 			}
+		case factload.FactKindContentEntity, cloud.SSMHostApplicationFactKind:
+			if s.ownScopeID != "" && envelope.ScopeID != s.ownScopeID {
+				continue
+			}
+			for _, probe := range hostAndManifestWildcardProbes(envelope) {
+				component[normalizeCriteriaValue(probe)] = struct{}{}
+			}
 		case chain.VulnerabilityAffectedProductFactKind:
 			if !payloadBool(envelope.Payload, "vulnerable") {
 				continue
@@ -239,17 +249,26 @@ func ownedDocuments(envelopes []facts.Envelope, ownScopeID string) map[string]st
 		}
 	}
 	docs := map[string]struct{}{}
-	if len(own) == 0 {
-		return docs
-	}
 	for _, envelope := range envelopes {
 		if envelope.FactKind != reducercontract.SBOMAttestationAttachmentFactKind {
 			continue
 		}
-		if _, ok := own[payloadcore.PayloadStr(envelope.Payload, "subject_digest")]; !ok {
+		doc := payloadcore.PayloadStr(envelope.Payload, "document_id")
+		if doc == "" {
 			continue
 		}
-		if doc := payloadcore.PayloadStr(envelope.Payload, "document_id"); doc != "" {
+		if digest := payloadcore.PayloadStr(envelope.Payload, "subject_digest"); digest != "" {
+			if _, ok := own[digest]; ok {
+				docs[doc] = struct{}{}
+			}
+			continue
+		}
+		if isRejectedSBOMAttachmentStatus(payloadcore.PayloadStr(envelope.Payload, "attachment_status")) {
+			continue
+		}
+		if (ownScopeID == "" || envelope.ScopeID == ownScopeID) &&
+			sbomattest.IsHostSubjectKind(payloadcore.PayloadStr(envelope.Payload, "subject_kind")) &&
+			payloadcore.PayloadStr(envelope.Payload, "subject_id") != "" {
 			docs[doc] = struct{}{}
 		}
 	}
@@ -308,16 +327,23 @@ func (s *productRangeFilterStats) observeOwnedWildcardProbes(envelopes []facts.E
 	}
 	ownDocs := ownedDocuments(envelopes, ownScopeID)
 	for _, env := range envelopes {
-		if env.FactKind != chain.SBOMComponentFactKind {
-			continue
-		}
-		if ownScopeID != "" {
-			if _, ok := ownDocs[payloadcore.PayloadStr(env.Payload, "document_id")]; env.ScopeID != ownScopeID && !ok {
+		switch env.FactKind {
+		case chain.SBOMComponentFactKind:
+			if ownScopeID != "" {
+				if _, ok := ownDocs[payloadcore.PayloadStr(env.Payload, "document_id")]; env.ScopeID != ownScopeID && !ok {
+					continue
+				}
+			}
+			for _, probe := range sbomComponentWildcardProductCriteria(env) {
+				s.probes[normalizeCriteriaValue(probe)] = struct{}{}
+			}
+		case factload.FactKindContentEntity, cloud.SSMHostApplicationFactKind:
+			if ownScopeID != "" && env.ScopeID != ownScopeID {
 				continue
 			}
-		}
-		for _, probe := range sbomComponentWildcardProductCriteria(env) {
-			s.probes[normalizeCriteriaValue(probe)] = struct{}{}
+			for _, probe := range hostAndManifestWildcardProbes(env) {
+				s.probes[normalizeCriteriaValue(probe)] = struct{}{}
+			}
 		}
 	}
 }
@@ -367,6 +393,7 @@ func applyWildcardAffectedProductFilter(
 		}
 	}
 	ownDocs := ownedDocuments(envelopes, ownScopeID)
+	hostMavenMatcher := newOwnedHostMavenWildcardMatcher(envelopes, ownScopeID, boundEnabled)
 	byIdentity := map[string][]supplychainmodel.SBOMComponent{}
 	var nonCPE23Components []supplychainmodel.SBOMComponent
 	componentCount := 0
@@ -427,6 +454,9 @@ func applyWildcardAffectedProductFilter(
 				if matched {
 					break
 				}
+			}
+			if !matched && hostMavenMatcher.matchesProduct(product) {
+				matched = true
 			}
 		}
 		if matched {

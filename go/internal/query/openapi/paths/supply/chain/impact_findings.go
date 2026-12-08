@@ -263,6 +263,26 @@ const impactFindings = `
                               },
                               "required": ["tier", "agreement"]
                             }
+                          },
+                          "subject_kind": {"type": "string", "description": "Non-digest subject kind for host/AMI SBOM or SSM host anchors (packet.FindingResult.SubjectKind)."},
+                          "subject_id": {"type": "string", "description": "Non-digest subject identifier (AMI ID or EC2 instance ID) emitted by listImpactFindings (packet.FindingResult.SubjectID)."},
+                          "host_instance_id": {"type": "string", "description": "EC2 instance identifier for coherent SSM host findings emitted by listImpactFindings (packet.FindingResult.HostInstanceID)."},
+                          "eol_risk": {
+                            "type": "object",
+                            "description": "End-of-life lifecycle signal resolved from go/internal/eol for the affected artifact or runtime emitted by listImpactFindings (packet.FindingResult.EOLRisk).",
+                            "properties": {
+                              "status": {"type": "string", "description": "Lifecycle status (packet.EOLRisk.Status)."},
+                              "cycle": {"type": "string", "description": "Matched lifecycle release cycle (packet.EOLRisk.Cycle)."},
+                              "eol_date": {"type": "string", "description": "End-of-life date YYYY-MM-DD (packet.EOLRisk.EOLDate)."},
+                              "support_date": {"type": "string", "description": "Active support end date YYYY-MM-DD (packet.EOLRisk.SupportDate)."},
+                              "maintenance_status": {"type": "string", "description": "Maintenance classification (packet.EOLRisk.MaintenanceStatus)."},
+                              "product": {"type": "string", "description": "Normalized product identifier (packet.EOLRisk.Product)."},
+                              "vendor": {"type": "string", "description": "Normalized vendor identifier (packet.EOLRisk.Vendor)."},
+                              "reason": {"type": "string", "description": "Human-readable lifecycle risk explanation (packet.EOLRisk.Reason)."},
+                              "snapshot_date": {"type": "string", "description": "Vendored snapshot date (packet.EOLRisk.SnapshotDate)."},
+                              "snapshot_age_days": {"type": "integer", "description": "Age of the vendored snapshot in days (packet.EOLRisk.SnapshotAgeDays)."},
+                              "stale": {"type": "boolean", "description": "Whether the snapshot exceeds the refresh window (packet.EOLRisk.Stale)."}
+                            }
                           }
                         }
                       }

@@ -57,12 +57,15 @@ The route is mounted by `cmd/api` and `cmd/mcp-server` (which already import
   routed incidents all leave the section `unsupported` with its fallback rather
   than fabricating a false "no incidents".
 - The `supply_chain` section is sourced from reducer-owned supply-chain impact
-  inventory and carries supply-chain-impact truth
-  (`supply_chain.impact_findings.aggregate`), not the service-story platform
-  truth. The read is scoped to the resolved workload id, uses the same precise
-  impact profile as the inventory route default, and stays bounded. No inventory
-  or a load error leaves the section `unsupported` with its fallback rather than
-  fabricating an empty supported section.
+  inventory through `DurableSupplyChainEvidenceSource`: it queries bounded
+  `AggregateStore` counts at `impact.ProfilePrecise`, and when wired with a
+  `SupplyChainFindingsLister` (`WithFindingsStore`), additionally reads bounded
+  EOL-filtered (`OnlyEOL: true`, `DetectionProfile` unset, covering both precise
+  CVE+EOL and standalone `eol:*` findings) findings for the workload to expose
+  lifecycle `eol_risks` in the inventory and composed `serviceintel.Report`. No
+  inventory
+  or a load error (logged, never report-fatal) leaves the section `unsupported`
+  with its fallback rather than fabricating an empty supported section.
 
 ## Verification
 

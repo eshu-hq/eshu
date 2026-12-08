@@ -299,6 +299,40 @@ ifa_deployable_unit_live_run_incremental_default_cell() {
 		echo "deployable_unit_edges (incremental-default): strict drain did not reach the snapshot's residual bound within ${drain_timeout}" >&2
 		return 1
 	fi
+	# Wait for the reducer's obligation poll tick to advance activation_obligations
+	# from work_pending -> completed and commit cross_repo_evidence readiness
+	# before sending SIGTERM to projector/reducer.
+	local poll_timeout_secs="${ifa_deployable_unit_live_incremental_poll_timeout_secs:-30}"
+	local poll_interval_secs="${ifa_deployable_unit_live_incremental_poll_interval_secs:-1}"
+	local poll_deadline=$(( $(date +%s) + poll_timeout_secs ))
+	local poll_completed_raw="" poll_completed="" poll_phases_raw="" poll_phases=""
+	while true; do
+		if ! poll_completed_raw="$(ifa_det_pg "${compose_project}" "${use_compose}" "${postgres_dsn}" \
+			"SELECT count(*) FROM activation_obligations WHERE state = 'completed';" "${compose_file}")"; then
+			echo "deployable_unit_edges (incremental-default): activation_obligations poll query failed" >&2
+			ifa_det_stop_join_untrack_bg_pid "${projector_pid}" TERM >/dev/null 2>&1 || true
+			ifa_det_stop_join_untrack_bg_pid "${reducer_pid}" TERM >/dev/null 2>&1 || true
+			return 1
+		fi
+		poll_completed="${poll_completed_raw//[[:space:]]/}"
+		if ! poll_phases_raw="$(ifa_det_pg "${compose_project}" "${use_compose}" "${postgres_dsn}" \
+			"SELECT count(*) FROM graph_projection_phase_state WHERE keyspace = 'cross_repo_evidence' AND phase = 'backward_evidence_committed';" "${compose_file}")"; then
+			echo "deployable_unit_edges (incremental-default): backward_evidence_committed poll query failed" >&2
+			ifa_det_stop_join_untrack_bg_pid "${projector_pid}" TERM >/dev/null 2>&1 || true
+			ifa_det_stop_join_untrack_bg_pid "${reducer_pid}" TERM >/dev/null 2>&1 || true
+			return 1
+		fi
+		poll_phases="${poll_phases_raw//[[:space:]]/}"
+		if [[ "${poll_completed}" =~ ^[0-9]+$ && "${poll_completed}" -ge 1 \
+			&& "${poll_phases}" =~ ^[0-9]+$ && "${poll_phases}" -ge 1 ]]; then
+			break
+		fi
+		if [[ "$(date +%s)" -ge "${poll_deadline}" ]]; then
+			echo "deployable_unit_edges (incremental-default): timed out after ${poll_timeout_secs}s waiting for activation_obligations/backward_evidence_committed (completed=${poll_completed}, backward_evidence_committed=${poll_phases})" >&2
+			break
+		fi
+		sleep "${poll_interval_secs}"
+	done
 	ifa_det_stop_join_untrack_bg_pid "${projector_pid}" TERM || return 1
 	ifa_det_stop_join_untrack_bg_pid "${reducer_pid}" TERM || return 1
 

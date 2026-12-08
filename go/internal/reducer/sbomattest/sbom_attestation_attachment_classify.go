@@ -29,7 +29,7 @@ func classifySBOMAttachmentDocument(
 	hasImageReferrer := false
 	for _, referrer := range index.referrers[doc.documentDigest] {
 		evidence = append(evidence, referrer.factID)
-		if doc.subjectDigest != "" && referrer.subjectDigest != "" && doc.subjectDigest != referrer.subjectDigest {
+		if (doc.subjectDigest != "" || doc.hasHostSubject() || doc.digestHostSubject) && referrer.subjectDigest != "" && doc.subjectDigest != referrer.subjectDigest {
 			return sbomAttachmentDecision(doc, SBOMAttachmentSubjectMismatch, verification, policy, false, "document subject does not match OCI referrer subject", evidence, index)
 		}
 		if doc.subjectDigest != "" && doc.subjectDigest == referrer.subjectDigest {
@@ -40,16 +40,28 @@ func classifySBOMAttachmentDocument(
 		return sbomAttachmentDecision(doc, SBOMAttachmentUnparseable, verification, policy, false, "source document could not be parsed into stable facts", evidence, index)
 	}
 	if doc.ambiguousSubject {
-		return sbomAttachmentDecision(doc, SBOMAttachmentAmbiguousSubject, verification, policy, false, "document reports multiple distinct subject digests", evidence, index)
+		reason := "document reports multiple distinct subject digests"
+		if doc.conflictingSubject {
+			reason = "document reports conflicting or multiple distinct subjects"
+		}
+		return sbomAttachmentDecision(doc, SBOMAttachmentAmbiguousSubject, verification, policy, false, reason, evidence, index)
 	}
-	// Non-image subject kinds never resolve against container image digests:
-	// they anchor against SSM host platform observations, and an
-	// unrecognized kind fails closed instead of attaching as an image.
-	if doc.subjectKind != "image" {
+	if doc.digestHostSubject {
 		return classifySBOMHostAttachmentDocument(doc, index, verification, policy, evidence)
 	}
-	if doc.subjectDigest == "" {
-		return sbomAttachmentDecision(doc, SBOMAttachmentUnknownSubject, verification, policy, false, "document parsed but has no artifact subject digest", evidence, index)
+	if doc.subjectDigest == "" && !doc.hasHostSubject() {
+		reason := payloadcore.FirstNonBlank(doc.invalidSubjectReason, "document parsed but has no artifact subject digest")
+		return sbomAttachmentDecision(doc, SBOMAttachmentUnknownSubject, verification, policy, false, reason, evidence, index)
+	}
+	if doc.hasHostSubject() {
+		switch verification {
+		case "passed", "verified":
+			return sbomAttachmentDecision(doc, SBOMAttachmentAttachedVerified, "passed", policy, false, hostSubjectAttachmentReason(SBOMAttachmentAttachedVerified), evidence, index)
+		case "failed", "unverified":
+			return sbomAttachmentDecision(doc, SBOMAttachmentAttachedUnverified, verification, policy, false, hostSubjectAttachmentReason(SBOMAttachmentAttachedUnverified), evidence, index)
+		default:
+			return sbomAttachmentDecision(doc, SBOMAttachmentAttachedParseOnly, defaultStatus(verification, "not_configured"), policy, false, hostSubjectAttachmentReason(SBOMAttachmentAttachedParseOnly), evidence, index)
+		}
 	}
 	switch verification {
 	case "passed", "verified":
@@ -76,6 +88,9 @@ func classifySBOMHostAttachmentDocument(
 ) SBOMAttestationAttachmentDecision {
 	if !isHostSBOMSubjectKind(doc.subjectKind) {
 		return sbomAttachmentDecision(doc, SBOMAttachmentUnknownSubject, verification, policy, false, "document reports an unrecognized subject_kind "+doc.subjectKind, evidence, index)
+	}
+	if doc.invalidSubjectReason != "" {
+		return sbomAttachmentDecision(doc, SBOMAttachmentUnknownSubject, verification, policy, false, doc.invalidSubjectReason, evidence, index)
 	}
 	if doc.subjectDigest == "" {
 		return sbomAttachmentDecision(doc, SBOMAttachmentUnknownSubject, verification, policy, false, "document names an AMI/EC2 host subject with no subject identity", evidence, index)
@@ -108,8 +123,14 @@ func sbomAttachmentDecision(
 	externalReferenceRows, externalReferenceCount := externalReferenceEvidenceRows(index.externalReferences[doc.documentID])
 	warnings := warningSummaryRollup(index.warnings[doc.documentID])
 	anchors := sbomAttachmentAnchorsForDocument(doc, index)
-	hostAnchored := isHostSBOMSubjectKind(doc.subjectKind) && len(anchors.hosts) > 0
-	scope, missing := sbomAttachmentScope(status, hasImageReferrer, anchors.hasUsableAnchor(), hostAnchored, doc.subjectKind)
+	hostAnchored := (doc.digestHostSubject || doc.hasHostSubject()) && len(anchors.hosts) > 0
+	var scope string
+	var missing []string
+	if doc.hasHostSubject() && !hostAnchored && status != SBOMAttachmentUnparseable && status != SBOMAttachmentSubjectMismatch && status != SBOMAttachmentUnknownSubject && status != SBOMAttachmentAmbiguousSubject {
+		scope, missing = hostSubjectAttachmentScope(status)
+	} else {
+		scope, missing = sbomAttachmentScope(doc, status, hasImageReferrer, anchors.hasUsableAnchor(), hostAnchored)
+	}
 	reason = sbomAttachmentAnchoredReason(status, reason, hasImageReferrer, anchors.hasUsableAnchor(), hostAnchored)
 	slsaProvenance, hasSLSAProvenance := index.slsaProvenance[doc.documentID]
 	if hasSLSAProvenance {
@@ -117,11 +138,16 @@ func sbomAttachmentDecision(
 	}
 	slsaMaterialRows, slsaMaterialCount := slsaMaterialEvidenceRows(slsaProvenance.materials)
 	slsaConfigSourceURI, slsaConfigSourceEntryPoint, slsaConfigSourceDigest := slsaConfigSourceFields(slsaProvenance.configSource)
+	subjectDigest, subjectKind, subjectID := doc.subjectDigest, doc.subjectKind, doc.subjectID
+	if status == SBOMAttachmentUnknownSubject || status == SBOMAttachmentAmbiguousSubject {
+		subjectDigest, subjectKind, subjectID = "", "", ""
+	}
 	return SBOMAttestationAttachmentDecision{
 		DocumentID:                           doc.documentID,
 		DocumentDigest:                       doc.documentDigest,
-		SubjectDigest:                        doc.subjectDigest,
-		SubjectKind:                          doc.subjectKind,
+		SubjectDigest:                        subjectDigest,
+		SubjectKind:                          subjectKind,
+		SubjectID:                            subjectID,
 		HostInstanceIDs:                      anchors.hosts,
 		AttachmentStatus:                     status,
 		ParseStatus:                          doc.parseStatus,
@@ -222,11 +248,11 @@ func sbomAttachmentCanonicalWriteCount(status SBOMAttachmentStatus, hasImageRefe
 }
 
 func sbomAttachmentScope(
+	doc sbomAttachmentDocument,
 	status SBOMAttachmentStatus,
 	hasImageReferrer bool,
 	hasUsableAnchor bool,
 	hostAnchored bool,
-	subjectKind string,
 ) (string, []string) {
 	if hasImageReferrer {
 		return "image_subject", nil
@@ -247,11 +273,11 @@ func sbomAttachmentScope(
 	case SBOMAttachmentAmbiguousSubject:
 		return "unanchored", []string{"single_subject_digest"}
 	case SBOMAttachmentUnknownSubject:
-		if isHostSBOMSubjectKind(subjectKind) {
-			return "unanchored", []string{"host_platform_evidence"}
-		}
-		if subjectKind != "image" {
+		if doc.unrecognizedSubjectKind {
 			return "unanchored", []string{"subject_kind_evidence"}
+		}
+		if doc.digestHostSubject {
+			return "unanchored", []string{"host_platform_evidence"}
 		}
 		return "unanchored", []string{"subject_digest"}
 	case SBOMAttachmentUnparseable:
@@ -272,35 +298,38 @@ func sbomAttachmentAnchorsForDocument(
 	doc sbomAttachmentDocument,
 	index sbomAttachmentIndex,
 ) sbomAttachmentAnchorContext {
-	if doc.subjectDigest == "" {
+	hostKey := doc.hostLookupKey()
+	if doc.subjectDigest == "" && hostKey == "" {
 		return sbomAttachmentAnchorContext{}
 	}
 	var out sbomAttachmentAnchorContext
-	usable := 0
-	images := index.images[doc.subjectDigest]
-	for _, image := range images {
-		out.evidenceFactIDs = append(out.evidenceFactIDs, image.factID)
-		if !sbomAttachmentImageAnchorUsable(image) {
-			continue
+	if doc.subjectDigest != "" && !doc.digestHostSubject {
+		usable := 0
+		images := index.images[doc.subjectDigest]
+		for _, image := range images {
+			out.evidenceFactIDs = append(out.evidenceFactIDs, image.factID)
+			if !sbomAttachmentImageAnchorUsable(image) {
+				continue
+			}
+			usable++
+			out.repositories = append(out.repositories, image.repositories...)
+			out.workloads = append(out.workloads, image.workloads...)
+			out.services = append(out.services, image.services...)
 		}
-		usable++
-		out.repositories = append(out.repositories, image.repositories...)
-		out.workloads = append(out.workloads, image.workloads...)
-		out.services = append(out.services, image.services...)
-	}
-	out.repositories = payloadcore.UniqueSortedStrings(out.repositories)
-	out.workloads = payloadcore.UniqueSortedStrings(out.workloads)
-	out.services = payloadcore.UniqueSortedStrings(out.services)
-	out.evidenceFactIDs = payloadcore.UniqueSortedStrings(out.evidenceFactIDs)
-	if len(images) > 0 && usable == 0 {
-		out.missingEvidence = []string{"repository_to_image_evidence_missing"}
+		out.repositories = payloadcore.UniqueSortedStrings(out.repositories)
+		out.workloads = payloadcore.UniqueSortedStrings(out.workloads)
+		out.services = payloadcore.UniqueSortedStrings(out.services)
+		out.evidenceFactIDs = payloadcore.UniqueSortedStrings(out.evidenceFactIDs)
+		if len(images) > 0 && usable == 0 {
+			out.missingEvidence = []string{"repository_to_image_evidence_missing"}
+		}
 	}
 	// Host anchors join on the raw subject identity, so they only apply to
 	// documents that declare a host surface: an image digest never equals a
 	// host instance ID, and consulting the host index for image subjects
 	// would only risk cross-surface joins.
-	if isHostSBOMSubjectKind(doc.subjectKind) {
-		for _, host := range index.hosts[doc.subjectDigest] {
+	if hostKey != "" {
+		for _, host := range index.hosts[hostKey] {
 			out.evidenceFactIDs = append(out.evidenceFactIDs, host.factID)
 			out.hosts = append(out.hosts, host.instanceID)
 		}

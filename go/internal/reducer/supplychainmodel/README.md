@@ -54,7 +54,8 @@ alongside the DTOs — see "Exported surface" below.
 | `OSPackage` | one OS-package vulnerability-scan record |
 | `ScannerAnalysis` | one sibling scanner_worker.analysis envelope |
 | `ScopeGenerationKey` | the ScopeID+GenerationID join key `OSPackage`/`ScannerAnalysis` share |
-| `Attachment` | one SBOM-attestation attachment record |
+| `Attachment` | one SBOM-attestation attachment record (subject digest or host/AMI subject_kind + subject_id) |
+| `EOLRisk` | end-of-life lifecycle status, cycle, EOL/support dates, maintenance state, product, vendor, and reason |
 | `HostApplication` | one SSM host inventory application observation |
 | `HostInstance` | one SSM host platform observation (EC2 instance identity) |
 | `DeploymentContext` | one deploy-event/deployment-declaration record |

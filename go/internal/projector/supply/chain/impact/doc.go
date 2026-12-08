@@ -3,11 +3,12 @@
 
 // Package impact builds the supply_chain_impact reducer intent
 // from one immutable scope generation. The trigger fires on the earliest
-// accepted fact across thirteen candidate kinds, in original generation
+// accepted fact across sixteen candidate kinds, in original generation
 // order: vulnerability CVE, affected-package, EPSS-score, known-exploited,
 // and suppression facts, a provider security-alert fact, package-registry
 // package identity, an SBOM component or parseable SBOM document (#11689),
-// and OCI manifest/index/tag-observation/referrer facts. Unparseable
+// OCI manifest/index/tag-observation/referrer facts, runtime declaration
+// version facts, and AWS SSM host application/platform facts. Unparseable
 // sbom.document facts (parse_status in {unparseable, parse_failed, malformed,
 // invalid}) are rejected so corrupt scans never retract prior findings. When
 // none of those is present, a git generation (one holding a git repository

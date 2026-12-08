@@ -14,6 +14,7 @@ else in the reducer depends on its internals.
 | `SBOMAttestationAttachmentHandler` | `sbom_attestation_attachment.go` | the reducer handler the runtime registers |
 | `BuildSBOMAttestationAttachmentDecisions` | `sbom_attestation_attachment.go` | turns a batch of fact envelopes into per-document decisions |
 | `NormalizedVerificationStatus` | `sbom_attestation_attachment_classify.go` | collapses the raw verification strings producers emit into one vocabulary |
+| host subject resolver | `host_subject.go` | resolves AMI (`ami`) and host (`ec2_instance`, `vm_host`, `host`) subjects alongside container digests, detecting conflicting or invalid subjects |
 | attachment index | `sbom_attestation_attachment_index.go` | resolves which components a document covers |
 | host anchors | `sbom_attestation_attachment_hosts.go` | AMI/EC2 host subjects against SSM host platform observations |
 | SLSA index | `sbom_attestation_attachment_slsa_index.go` | the same for SLSA provenance statements |

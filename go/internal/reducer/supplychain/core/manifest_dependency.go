@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/cpe"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -136,8 +137,15 @@ func supplyChainImpactManifestDependencyNamesByEcosystem(envelopes []facts.Envel
 func supplyChainImpactManifestDependencyParts(envelopes []facts.Envelope) (map[string]map[string]struct{}, []string) {
 	byEcosystem := map[string]map[string]struct{}{}
 	var packageIDs []string
+	var affectedProducts []supplychainmodel.AffectedProduct
 	for _, envelope := range envelopes {
 		if envelope.IsTombstone {
+			continue
+		}
+		if envelope.FactKind == chain.VulnerabilityAffectedProductFactKind {
+			if prod, err := supplyChainAffectedProductFromEnvelope(envelope); err == nil {
+				affectedProducts = append(affectedProducts, prod)
+			}
 			continue
 		}
 		pkg, ok := supplyChainImpactManifestDependencyPackage(envelope)
@@ -158,6 +166,20 @@ func supplyChainImpactManifestDependencyParts(envelopes []facts.Envelope) (map[s
 		for _, name := range supplyChainAffectedPackageNameCandidates(pkg) {
 			for _, candidate := range correlation.PackageConsumptionNameCandidates(ecosystem, name) {
 				if trimmed := strings.TrimSpace(candidate); trimmed != "" {
+					names[trimmed] = struct{}{}
+				}
+			}
+		}
+	}
+	if len(affectedProducts) > 0 {
+		if coords := cpe.CandidateMavenCoordinates(affectedProducts); len(coords) > 0 {
+			names := byEcosystem["maven"]
+			if names == nil {
+				names = map[string]struct{}{}
+				byEcosystem["maven"] = names
+			}
+			for _, coord := range coords {
+				if trimmed := strings.TrimSpace(coord); trimmed != "" {
 					names[trimmed] = struct{}{}
 				}
 			}

@@ -36,9 +36,9 @@
 //
 // The exported surface is [MaterializationDomainDefinition],
 // [MaterializationHandler], [HostGraphWriter], [HostGraphWrite],
-// [HostGraphRetract], [CommittedHost], [ExtractObservations],
-// [ProjectHosts], [HostProjection], [ProjectionTally], [Bounds],
-// [DecodeApplication], [DecodePlatform], [ApplicationStableKey],
+// [HostGraphRetract], [CommittedHost], [ExtractObservations], [AssessHosts],
+// [HostStreamAssessment], [ProjectHosts], [HostProjection], [ProjectionTally],
+// [Bounds], [DecodeApplication], [DecodePlatform], [ApplicationStableKey],
 // [PlatformStableKey], [PlatformUID], [CanonicalApplicationRowHash], and
 // [HostKey]. This package never imports internal/reducer.
 package ssmhost

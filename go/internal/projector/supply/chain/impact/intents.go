@@ -8,6 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -29,6 +30,9 @@ var candidateFactKinds = []string{
 	chain.OCIImageIndexFactKind,
 	chain.OCIImageTagObservationFactKind,
 	chain.OCIImageReferrerFactKind,
+	facts.RuntimeDeclarationVersionFactKind,
+	cloud.SSMHostApplicationFactKind,
+	cloud.SSMHostPlatformFactKind,
 }
 
 // BuildSupplyChainImpactReducerIntent enqueues one supply_chain_impact
@@ -92,7 +96,10 @@ func triggerFact(envelope facts.Envelope) bool {
 		chain.OCIImageManifestFactKind,
 		chain.OCIImageIndexFactKind,
 		chain.OCIImageTagObservationFactKind,
-		chain.OCIImageReferrerFactKind:
+		chain.OCIImageReferrerFactKind,
+		facts.RuntimeDeclarationVersionFactKind,
+		cloud.SSMHostApplicationFactKind,
+		cloud.SSMHostPlatformFactKind:
 		return true
 	case chain.SBOMDocumentFactKind:
 		return !isUnparseableParseStatus(envelope.Payload)
@@ -190,7 +197,12 @@ func reason(envelope facts.Envelope) string {
 	if envelope.FactKind == chain.VulnerabilitySuppressionFactKind {
 		return "vulnerability suppression evidence observed"
 	}
+	if envelope.FactKind == facts.RuntimeDeclarationVersionFactKind {
+		return "runtime declaration version evidence observed"
+	}
 	switch envelope.FactKind {
+	case cloud.SSMHostApplicationFactKind, cloud.SSMHostPlatformFactKind:
+		return "SSM host inventory evidence observed"
 	case chain.OCIImageManifestFactKind,
 		chain.OCIImageIndexFactKind,
 		chain.OCIImageTagObservationFactKind,

@@ -14,7 +14,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core/cvss"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
@@ -32,16 +31,9 @@ func classifySupplyChainImpactProducts(
 		for _, path := range paths {
 			finding := baseSupplyChainImpactProductFinding(cve, severityObservation, product, index)
 			finding.ObservedVersion = path.observedVersion
-			finding.SubjectDigest = path.attachment.SubjectDigest
-			finding.ImageRef = path.image.imageRef
-			finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, path.evidenceFactIDs...)
-			finding.EvidencePath = append(finding.EvidencePath, chain.SBOMComponentFactKind, reducercontract.SBOMAttestationAttachmentFactKind, reducercontract.ContainerImageIdentityFactKind)
-			if path.image.repositoryID != "" {
-				finding.RepositoryID = path.image.repositoryID
-			}
+			applySBOMProductAnchor(&finding, path.attachment, path.image, path.evidenceFactIDs)
 			finding.Status = SupplyChainImpactAffectedDerived
 			finding.Confidence = "derived_product"
-			finding.RuntimeReachability = "image_sbom"
 			finding.CanonicalWrites = 1
 			finalizeSupplyChainImpactFinding(&finding, index, nil, aliasGroupMissingEvidence(finding.CVEID, index))
 			out = append(out, finding)
@@ -386,17 +378,23 @@ func matchingSBOMProductImpactPaths(
 			continue
 		}
 		attachment := index.attachments[component.DocumentID]
-		if attachment.SubjectDigest == "" || attachment.Status == "subject_mismatch" || attachment.Status == "unknown_subject" {
+		if isRejectedSBOMAttachmentStatus(attachment.Status) {
 			continue
 		}
-		image := index.images[attachment.SubjectDigest]
-		if image.digest == "" {
-			missing = append(missing, "image identity evidence missing")
-			continue
-		}
-		if reason := unusableSupplyChainImageIdentityReason(image); reason != "" {
-			missing = append(missing, reason)
-			continue
+		var image supplyChainImageIdentity
+		if !isHostSBOMAttachment(attachment) {
+			if attachment.SubjectDigest == "" {
+				continue
+			}
+			image = index.images[attachment.SubjectDigest]
+			if image.digest == "" {
+				missing = append(missing, "image identity evidence missing")
+				continue
+			}
+			if reason := unusableSupplyChainImageIdentityReason(image); reason != "" {
+				missing = append(missing, reason)
+				continue
+			}
 		}
 		obsVer := payloadcore.FirstNonBlank(component.Version, versionFromCPE23Criteria(component.CPE), versionFromCPE23Criteria(product.Criteria))
 		raw = append(raw, sbomProductImpactPath{
@@ -404,7 +402,7 @@ func matchingSBOMProductImpactPaths(
 			attachment:      attachment,
 			image:           image,
 			observedVersion: obsVer,
-			evidenceFactIDs: []string{component.FactID, attachment.FactID, image.factID},
+			evidenceFactIDs: nonBlankStrings(component.FactID, attachment.FactID, image.factID),
 		})
 	}
 	if len(raw) == 0 {
@@ -413,6 +411,8 @@ func matchingSBOMProductImpactPaths(
 	slices.SortFunc(raw, func(a, b sbomProductImpactPath) int {
 		return cmp.Or(
 			cmp.Compare(a.attachment.SubjectDigest, b.attachment.SubjectDigest),
+			cmp.Compare(a.attachment.SubjectKind, b.attachment.SubjectKind),
+			cmp.Compare(a.attachment.SubjectID, b.attachment.SubjectID),
 			cmp.Compare(a.image.repositoryID, b.image.repositoryID),
 			cmp.Compare(a.observedVersion, b.observedVersion),
 			cmp.Compare(a.component.FactID, b.component.FactID),
@@ -423,7 +423,7 @@ func matchingSBOMProductImpactPaths(
 	paths := make([]sbomProductImpactPath, 0, len(raw))
 	byKey := make(map[string]int, len(raw))
 	for _, item := range raw {
-		dedupeKey := item.attachment.SubjectDigest + "\x00" + item.image.repositoryID + "\x00" + item.observedVersion
+		dedupeKey := item.attachment.SubjectDigest + "\x00" + item.attachment.SubjectKind + "\x00" + item.attachment.SubjectID + "\x00" + item.image.repositoryID + "\x00" + item.observedVersion
 		if idx, dup := byKey[dedupeKey]; dup {
 			paths[idx].evidenceFactIDs = append(paths[idx].evidenceFactIDs, item.evidenceFactIDs...)
 			continue

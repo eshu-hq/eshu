@@ -32,7 +32,8 @@ const CanonicalFindingKeySQL = `CONCAT_WS('|',
          COALESCE(fact.payload->>'requested_range', ''),
          COALESCE(fact.payload->>'impact_status', ''),
          COALESCE(fact.payload->>'repository_id', ''),
-         COALESCE(fact.payload->>'subject_digest', '')
+         COALESCE(fact.payload->>'subject_digest', ''),
+         CASE WHEN COALESCE(fact.payload->>'subject_digest', '') = '' THEN NULLIF(CONCAT_WS(':', COALESCE(NULLIF(fact.payload->>'subject_id', ''), NULLIF(fact.payload->'provenance'->>'subject_id', ''), ''), COALESCE(NULLIF(fact.payload->>'host_instance_id', ''), NULLIF(fact.payload->'provenance'->>'host_instance_id', ''), '')), ':') END
        )`
 
 const supplyChainImpactPublicFindingIDSQL = `COALESCE(
@@ -427,6 +428,9 @@ func BuildListFindingsFromWinnersQuery(filter FindingFilter, readAt time.Time) (
 		predicates = append(predicates, "w.priority_score >= "+b.bind(filter.MinPriorityScore))
 	}
 	predicates = appendWinnersKEVReachabilityPredicates(&b, predicates, filter)
+	if filter.OnlyEOL {
+		predicates = append(predicates, supplyChainImpactOnlyEOLPredicateSQL("w.advisory_id", "w.payload"))
+	}
 	if filter.SuppressionState != "" {
 		predicates = append(predicates, effectiveDecisionSQL+" = "+b.bind(filter.SuppressionState))
 	}

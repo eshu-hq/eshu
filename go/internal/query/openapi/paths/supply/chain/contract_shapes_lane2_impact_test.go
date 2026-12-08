@@ -59,7 +59,8 @@ func TestContractShapesLane2Impact(t *testing.T) {
 			"source_freshness", "source_confidence", "provenance",
 			"suppression", "detection_profile", "remediation",
 			"deployment_truth_tier", "version_resolution_tier",
-			"version_resolution_corroboration")
+			"version_resolution_corroboration", "subject_kind", "subject_id",
+			"host_instance_id", "eol_risk")
 		lane2RequireScalarTypes(t, rowProps, "findings[]", map[string]string{
 			"finding_id": "string", "impact_status": "string",
 			"confidence": "string", "cvss_score": "number",
@@ -87,7 +88,8 @@ func TestContractShapesLane2Impact(t *testing.T) {
 			"source_freshness", "source_confidence", "provenance",
 			"suppression", "detection_profile", "remediation",
 			"deployment_truth_tier", "version_resolution_tier",
-			"version_resolution_corroboration")
+			"version_resolution_corroboration", "subject_kind", "subject_id",
+			"host_instance_id", "eol_risk")
 
 		// Owner: packet.PriorityContribution.
 		pc := lane2ItemsOf(t, lane2Child(t, rowProps, "priority_contributions", "findings.pc"), "findings.pc[]")

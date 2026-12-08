@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
@@ -662,6 +663,81 @@ func TestExtractAssetKeysSBTManifestMapsToMavenEcosystem(t *testing.T) {
 	}
 	if !foundNone || !foundBinary {
 		t.Fatalf("sbt manifest did not map both cross-version forms to ecosystem=maven: %+v", depKeys)
+	}
+}
+
+func TestExtractAssetKeysSSMApplicationAndMavenCPEs(t *testing.T) {
+	t.Parallel()
+
+	depKeys, cpeKeys := ExtractAssetKeys([]facts.Envelope{
+		{
+			FactID:   "ssm-app-1",
+			ScopeID:  "aws-ssm://111111111111/us-east-1",
+			FactKind: cloud.SSMHostApplicationFactKind,
+			Payload: map[string]any{
+				"partition":      "aws",
+				"account_id":     "111111111111",
+				"region":         "us-east-1",
+				"instance_id":    "i-ssm-1",
+				"resource_type":  "AWS::EC2::Instance",
+				"source_type":    "AWS:Application",
+				"schema_version": "1.0",
+				"capture_time":   "2026-04-01T11:45:00Z",
+				"name":           "apache-tomcat",
+				"version":        "9.0.31",
+			},
+		},
+		{
+			FactID:   "mvn-shindig-1",
+			ScopeID:  "git-repository-scope:repository:java-svc",
+			FactKind: factload.FactKindContentEntity,
+			Payload: map[string]any{
+				"repo_id":       "repository:java-svc",
+				"relative_path": "pom.xml",
+				"entity_type":   "Variable",
+				"entity_name":   "org.apache.shindig:shindig-server",
+				"entity_metadata": map[string]any{
+					"config_kind":     "dependency",
+					"package_manager": "maven",
+					"value":           "2.5.2",
+				},
+			},
+		},
+		{
+			FactID:   "mvn-struts-unver",
+			ScopeID:  "git-repository-scope:repository:java-svc",
+			FactKind: factload.FactKindContentEntity,
+			Payload: map[string]any{
+				"repo_id":       "repository:java-svc",
+				"relative_path": "pom.xml",
+				"entity_type":   "Variable",
+				"entity_name":   "org.apache.struts:struts2-core",
+				"entity_metadata": map[string]any{
+					"config_kind":     "dependency",
+					"package_manager": "maven",
+				},
+			},
+		},
+	})
+
+	hasDep := func(kind, eco, lookup string) bool {
+		return slices.ContainsFunc(depKeys, func(k AssetDependencyKey) bool {
+			return k.KeyKind == kind && k.Ecosystem == eco && k.LookupKey == lookup
+		})
+	}
+	if !hasDep(CatalogAssetKeyKindManifestName, "maven", "maven:org.apache.shindig:shindig-server") {
+		t.Fatalf("missing maven manifest dependency key: %+v", depKeys)
+	}
+
+	wantCPEs := []AssetCPEKey{
+		{CPEProductKey: "a:apache:shindig", CPE: "cpe:2.3:a:apache:shindig:2.5.2:*:*:*:*:*:*:*", Version: "2.5.2"},
+		{CPEProductKey: "a:apache:struts", CPE: "cpe:2.3:a:apache:struts:*:*:*:*:*:*:*:*", Version: ""},
+		{CPEProductKey: "a:apache:tomcat", CPE: "cpe:2.3:a:apache:tomcat:9.0.31:*:*:*:*:*:*:*", Version: "9.0.31"},
+	}
+	for _, want := range wantCPEs {
+		if !slices.Contains(cpeKeys, want) {
+			t.Fatalf("ExtractAssetKeys missing AssetCPEKey %+v, got: %+v", want, cpeKeys)
+		}
 	}
 }
 

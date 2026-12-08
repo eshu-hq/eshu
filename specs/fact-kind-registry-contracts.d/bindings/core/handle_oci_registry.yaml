@@ -8,4 +8,4 @@ kinds:
     - oci_registry.image_manifest
     - oci_registry.image_referrer
     - oci_registry.image_tag_observation
-declaration: go/internal/reducer/supplychain/core/fact_bindings.go:10
+declaration: go/internal/reducer/supplychain/core/fact_bindings.go:19

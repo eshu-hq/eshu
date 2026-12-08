@@ -207,3 +207,65 @@ func TestSatelliteSupplyChainEvidenceSourceEmitsReadRouteTelemetry(t *testing.T)
 		t.Fatalf("SI read_duration_seconds{route=legacy} count = %d, want 1", got)
 	}
 }
+
+type satelliteEmptyRows struct{}
+
+func (satelliteEmptyRows) Next() bool        { return false }
+func (satelliteEmptyRows) Scan(...any) error { return nil }
+func (satelliteEmptyRows) Close() error      { return nil }
+func (satelliteEmptyRows) Err() error        { return nil }
+
+// emptyAggregateThenFailFindingsReadStore returns an empty result for the first
+// QueryContext call (the aggregate inventory query) and returns findingsErr for
+// the second call (the bounded impact findings lookup wired via WithFindingsStore).
+type emptyAggregateThenFailFindingsReadStore struct {
+	findingsErr error
+	queries     []string
+}
+
+func (s *emptyAggregateThenFailFindingsReadStore) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	s.queries = append(s.queries, query)
+	if len(s.queries) == 1 {
+		return satelliteEmptyRows{}, nil
+	}
+	return nil, s.findingsErr
+}
+
+func (s *emptyAggregateThenFailFindingsReadStore) QueryRowContext(context.Context, string, ...any) db.Row {
+	return instrumentsFailingRow{err: s.findingsErr}
+}
+
+func (s *emptyAggregateThenFailFindingsReadStore) BeginReadOnlySnapshot(context.Context) (db.ReadTransaction, error) {
+	return nil, s.findingsErr
+}
+
+// TestSatelliteSupplyChainEvidenceSourceWiresFindingsStoreAndInstruments proves
+// newSupplyChainEvidenceSourceWithReadStore attaches the bounded PostgresFindingStore
+// via WithFindingsStore and shares Instruments with it: after an empty aggregate
+// inventory page, the source queries the findings store and records a second
+// legacy read_route_total and read_duration_seconds sample on the shared meter.
+func TestSatelliteSupplyChainEvidenceSourceWiresFindingsStoreAndInstruments(t *testing.T) {
+	t.Parallel()
+
+	instruments, reader := newSatelliteInstrumentsTestStack(t)
+	errFindingsReached := errors.New("findings store reached")
+	readStore := &emptyAggregateThenFailFindingsReadStore{findingsErr: errFindingsReached}
+
+	source := newSupplyChainEvidenceSourceWithReadStore(readStore, nil, false, instruments)
+	_, err := source.SupplyChainInventoryForWorkload(context.Background(), "workload:satellite-eol-wiring")
+	if !errors.Is(err, errFindingsReached) {
+		t.Fatalf("SupplyChainInventoryForWorkload() error = %v, want %v (proving WithFindingsStore is wired)", err, errFindingsReached)
+	}
+	if len(readStore.queries) != 2 {
+		t.Fatalf("issued %d SQL queries, want 2 (aggregate inventory + findings lookup)", len(readStore.queries))
+	}
+	if readStore.queries[1] != impact.ListEOLFindingsQuery {
+		t.Fatalf("second query did not match impact.ListEOLFindingsQuery")
+	}
+	if got := satelliteRouteTotals(t, reader)["legacy"]; got != 2 {
+		t.Fatalf("SI read_route_total{route=legacy} = %d, want 2 (aggregate + findings store)", got)
+	}
+	if got := satelliteDurationSamples(t, reader)["legacy"]; got != 2 {
+		t.Fatalf("SI read_duration_seconds{route=legacy} count = %d, want 2 (aggregate + findings store)", got)
+	}
+}

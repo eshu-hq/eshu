@@ -49,7 +49,11 @@ const winnersLegacyContractPin = "25e4d8910be1951ac76980f97de64e5d5f9b483e9151a4
 // derived from BTRIM(source.scope_id) and BTRIM(source.repository_id) (v10
 // contract bump; v11 widened non-derived asset scope prefixes while keeping
 // winner data columns byte-identical).
-const winnersKeyedLegacyReversedPin = "e14e2a213f44a8ed4a73f800908b068fb13ce0e3b287306cdd05708c4ce996ef"
+// Re-pinned for #12310 (v12): canonical_key appends non-empty
+// subject_id:host_instance_id (top-level or provenance fallback) when
+// subject_digest is empty so host/AMI SBOM and SSM findings do not collide, and
+// owner_scope_id attributes aws-ssm:// scopes.
+const winnersKeyedLegacyReversedPin = "fca17f03d1afd217a5fa4e599cf88a7da6e1ca62deb56374a1f4f40046a83070"
 
 // TestWinnersMaintainerStatementsReadNoFactRecords proves every statement
 // the winners contract names reads the supports table and not fact_records:

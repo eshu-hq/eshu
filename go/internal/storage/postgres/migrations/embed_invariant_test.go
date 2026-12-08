@@ -536,9 +536,11 @@ import (
 // fact_records_tfstate_resource_anchor_keys_v1_idx, and
 // fact_records_terraform_state_managed_type_idx (481 = 478 + 3).
 // 457 (#12307) adds fact_records_tfstate_tag_observation_keyset_idx (482 = 481 + 1).
+// 458-459 (#12310) add fact_records_aws_ssm_host_app_name_lookup_idx and
+// fact_records_aws_ssm_host_instance_lookup_idx (484 = 482 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "a7b09e903a9c5521507122e12e5c38869b6c4cbc0b9cbf19953317a0a332c82b"
-	goldenBootstrapDefinitionsCount  = 482
+	goldenBootstrapDefinitionsDigest = "e94bdf20bbfac9138f8a362c39c0ea7d4f6dd609a1ea732728f5f4d8919c6229"
+	goldenBootstrapDefinitionsCount  = 484
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
