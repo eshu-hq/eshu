@@ -100,6 +100,23 @@ func TestStableIDNormalizesTimeAndSliceIdentity(t *testing.T) {
 	}
 }
 
+// TestStableIDIsDeterministicAcrossCalls pins only determinism: repeated
+// calls with the same input must return the identical id, so a
+// nondeterministic derivation (random salt, per-call entropy) fails here.
+// The no-rekeying property itself — same bytes in, same pinned id out — is
+// guarded by TestStableIDPinsDerivationBytes, not by this test.
+func TestStableIDIsDeterministicAcrossCalls(t *testing.T) {
+	t.Parallel()
+
+	identity := map[string]any{"id": "arn:example:resource/1", "kind": "reference"}
+	first := StableID("family_one", identity)
+	for range 3 {
+		if got := StableID("family_one", identity); got != first {
+			t.Fatalf("StableID() = %q, want deterministic %q", got, first)
+		}
+	}
+}
+
 // TestStableIDDistinguishesFactType proves the fact type is part of the
 // hashed input, so two families cannot collide on a shared identity shape.
 func TestStableIDDistinguishesFactType(t *testing.T) {
