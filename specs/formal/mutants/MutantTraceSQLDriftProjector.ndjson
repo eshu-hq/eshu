@@ -1,0 +1,4 @@
+{"spec":"TraceProjectorGeneration","seq":1,"action":"claim","worker":"w1","gen":"g1","status":"claimed","gstatus":"pending","attempt":1,"fence":1,"accepted":true}
+{"spec":"TraceProjectorGeneration","seq":2,"action":"expire","worker":"none","gen":"g1","status":"claimed","gstatus":"pending","attempt":1,"fence":1,"accepted":true}
+{"spec":"TraceProjectorGeneration","seq":3,"action":"claim","worker":"w2","gen":"g1","status":"claimed","gstatus":"pending","attempt":2,"fence":2,"accepted":true}
+{"spec":"TraceProjectorGeneration","seq":4,"action":"ack","worker":"w1","gen":"g1","status":"succeeded","gstatus":"active","attempt":2,"fence":2,"accepted":true}

@@ -45,6 +45,8 @@ ReducerBatch|TypeOK NoDoubleClaim RankOnceEquivalence BatchFairnessOrder|BatchAt
 NonCountingDeferral|TypeOK NoDoubleClaim StaleWriteNeverAccepted AccountingSound|AttemptNeverLowered NonCountingRefundPreserved
 ProjectorDuplicateEnqueue|TypeOK AtMostOneRowPerKey NoEnqueueError NoDoubleClaim|ExistingRowPreserved RequestedKeysEventuallyLand
 ReducerFailBatch|TypeOK NoFatal54000 ParkedWaitUnderBtreeLimit WideWaitParksCut UnrepresentableClean StaleWriteNeverAccepted|NoStrandedItem
+TraceReducerLease|TypeOK NoDoubleClaim StaleWriteNeverAccepted NoLostReopenSafety TraceTypeOK|TokenMonotonic
+TraceProjectorGeneration|TypeOK NoDoubleClaim StaleWriteNeverAccepted NoOrphanActivation NoLostReopenSafety TraceTypeOK|ScopeFenceMonotonic SupersededIsTerminal
 '
 
 # cfg_checks prints "invariant <Name>" and "property <Name>" for what TLC
@@ -146,7 +148,7 @@ export ESHU_TLC_JAVA ESHU_TLA2TOOLS
 # --- GREEN -------------------------------------------------------------------
 # Committed clean models, unmodified: budgets are never lowered to go green.
 green_cfg="${formal_dir}/ProjectorRefinalize.cfg"
-for clean_name in ProjectorRefinalize NonCountingDeferral ProjectorDuplicateEnqueue ReducerFailBatch ReducerBatch; do
+for clean_name in ProjectorRefinalize NonCountingDeferral ProjectorDuplicateEnqueue ReducerFailBatch ReducerBatch TraceReducerLease TraceProjectorGeneration; do
 	clean_cfg="${formal_dir}/${clean_name}.cfg"
 	status=0
 	bash "${gate}" "${clean_cfg}" >"${work}/green-${clean_name}.log" 2>&1 || status=$?
@@ -162,9 +164,54 @@ bash "${gate}" --list >"${work}/list.log"
 listed="$(rg -c '^specs/formal/[A-Za-z0-9_.-]+\.cfg$' "${work}/list.log" || true)"
 committed="$(rg --files --max-depth 1 -g '*.cfg' "${formal_dir}" | wc -l)"
 [[ "${listed:-0}" -eq "${committed}" ]] || fail "--list printed ${listed:-0} models, specs/formal holds ${committed}"
-for want in ReducerLease ProjectorGeneration ProjectorRefinalize ReducerBatch NonCountingDeferral ProjectorDuplicateEnqueue ReducerFailBatch; do
+for want in ReducerLease ProjectorGeneration ProjectorRefinalize ReducerBatch NonCountingDeferral ProjectorDuplicateEnqueue ReducerFailBatch TraceReducerLease TraceProjectorGeneration; do
 	rg -qx "specs/formal/${want}\.cfg" "${work}/list.log" || fail "--list omits ${want}.cfg"
 done
+
+# --- trace validation (#12387): GREEN valid traces, RED drift traces ---------
+trace_dir="${work}/traces"
+mkdir -p "${trace_dir}"
+printf '%s\n' \
+	'{"spec":"TraceReducerLease","seq":1,"action":"claim","worker":"w1","row":"r1","status":"claimed","tok":1,"accepted":true}' \
+	'{"spec":"TraceReducerLease","seq":2,"action":"heartbeat","worker":"w1","row":"r1","status":"claimed","tok":1,"accepted":true}' \
+	'{"spec":"TraceReducerLease","seq":3,"action":"expire","worker":"none","row":"r1","status":"claimed","tok":1,"accepted":true}' \
+	'{"spec":"TraceReducerLease","seq":4,"action":"claim","worker":"w2","row":"r1","status":"claimed","tok":2,"accepted":true}' \
+	'{"spec":"TraceReducerLease","seq":5,"action":"heartbeat","worker":"w1","row":"r1","status":"claimed","tok":2,"accepted":false}' \
+	'{"spec":"TraceReducerLease","seq":6,"action":"ack","worker":"w2","row":"r1","status":"succeeded","tok":2,"accepted":true}' \
+	>"${trace_dir}/valid-reducer.ndjson"
+printf '%s\n' \
+	'{"spec":"TraceProjectorGeneration","seq":1,"action":"claim","worker":"w1","gen":"g1","status":"claimed","gstatus":"pending","attempt":1,"fence":1,"accepted":true}' \
+	'{"spec":"TraceProjectorGeneration","seq":2,"action":"ack","worker":"w1","gen":"g1","status":"succeeded","gstatus":"active","attempt":1,"fence":1,"accepted":true}' \
+	'{"spec":"TraceProjectorGeneration","seq":3,"action":"reproject","worker":"none","gen":"g1","status":"pending","gstatus":"active","attempt":1,"fence":1,"accepted":true}' \
+	'{"spec":"TraceProjectorGeneration","seq":4,"action":"claim","worker":"w2","gen":"g1","status":"claimed","gstatus":"active","attempt":2,"fence":2,"accepted":true}' \
+	'{"spec":"TraceProjectorGeneration","seq":5,"action":"fail","worker":"w2","gen":"g1","status":"dead_letter","gstatus":"active","attempt":2,"fence":2,"accepted":true}' \
+	'{"spec":"TraceProjectorGeneration","seq":6,"action":"recovery_replay","worker":"none","gen":"g1","status":"pending","gstatus":"active","attempt":2,"fence":2,"accepted":true}' \
+	>"${trace_dir}/valid-projector.ndjson"
+for pair in "TraceReducerLease ${trace_dir}/valid-reducer.ndjson" "TraceProjectorGeneration ${trace_dir}/valid-projector.ndjson"; do
+	set -- ${pair}
+	status=0
+	bash "${gate}" --trace-validate "$1" "$2" >"${work}/trace-valid-$1.log" 2>&1 || status=$?
+	if [[ "${status}" -ne 0 ]] || ! rg -q "PASS trace-validate $1 " "${work}/trace-valid-$1.log"; then
+		cat "${work}/trace-valid-$1.log" >&2
+		fail "valid $1 trace did not pass trace validation (exit ${status})"
+	fi
+done
+for pair in "TraceReducerLease ${formal_dir}/mutants/MutantTraceSQLDriftReducer.ndjson" "TraceProjectorGeneration ${formal_dir}/mutants/MutantTraceSQLDriftProjector.ndjson"; do
+	set -- ${pair}
+	status=0
+	bash "${gate}" --trace-validate "$1" "$2" >"${work}/trace-drift-$1.log" 2>&1 || status=$?
+	if ! { [[ "${status}" -eq 1 ]] && rg -q "FAIL trace-validate $1 " "${work}/trace-drift-$1.log" && rg -qF 'trace rejected at record 4' "${work}/trace-drift-$1.log"; }; then
+		cat "${work}/trace-drift-$1.log" >&2
+		fail "seeded SQL-drift trace for $1 was not rejected at record 4 (exit ${status})"
+	fi
+done
+printf '%s\n' '{"spec":"TraceReducerLease","seq":2,"action":"claim","worker":"w1","row":"r1","status":"claimed","tok":1,"accepted":true}' >"${trace_dir}/bad-seq.ndjson"
+status=0
+bash "${gate}" --trace-validate TraceReducerLease "${trace_dir}/bad-seq.ndjson" >"${work}/trace-badseq.log" 2>&1 || status=$?
+if ! { [[ "${status}" -eq 1 ]] && rg -q 'trace conversion failed' "${work}/trace-badseq.log"; }; then
+	cat "${work}/trace-badseq.log" >&2
+	fail "a trace with non-contiguous seq was not refused by the converter (exit ${status})"
+fi
 
 # --- RED: seeded mutants -----------------------------------------------------
 mutants=0
@@ -182,7 +229,7 @@ for cfg in "${formal_dir}"/mutants/*.cfg; do
 	fi
 	mutants=$((mutants + 1))
 done
-[[ "${mutants}" -ge 38 ]] || fail "expected at least 38 seeded mutants, found ${mutants}"
+[[ "${mutants}" -ge 40 ]] || fail "expected at least 40 seeded mutants, found ${mutants}"
 
 # --- RED: a parse error fails closed -----------------------------------------
 broken="${work}/broken"
@@ -252,4 +299,4 @@ ESHU_TLA_TOOLS_DIR="${cache}" bash "${installer}" >"${work}/sha.log" 2>&1 || sta
 rg -q 'sha256 mismatch' "${work}/sha.log" || fail "the tampered-jar run did not report a sha256 mismatch"
 [[ ! -e "${cache}/tla2tools-v1.7.4.jar" ]] || fail "the tampered jar was left in the cache"
 
-printf 'test-verify-formal-specs: PASS (clean model green, %s seeded mutants red by name, expected-fail verdicts, parse error, diagram, and toolchain guards red, %s dropped-property cfg mutants rejected)\n' "${mutants}" "${seeded}"
+printf 'test-verify-formal-specs: PASS (clean model green, %s seeded mutants red by name, expected-fail verdicts, parse error, diagram, and toolchain guards red, %s dropped-property cfg mutants rejected, valid traces green and SQL-drift traces red)\n' "${mutants}" "${seeded}"

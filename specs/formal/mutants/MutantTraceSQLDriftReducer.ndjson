@@ -1,0 +1,4 @@
+{"spec":"TraceReducerLease","seq":1,"action":"claim","worker":"w1","row":"r1","status":"claimed","tok":1,"accepted":true}
+{"spec":"TraceReducerLease","seq":2,"action":"expire","worker":"none","row":"r1","status":"claimed","tok":1,"accepted":true}
+{"spec":"TraceReducerLease","seq":3,"action":"claim","worker":"w2","row":"r1","status":"claimed","tok":2,"accepted":true}
+{"spec":"TraceReducerLease","seq":4,"action":"ack","worker":"w1","row":"r1","status":"succeeded","tok":2,"accepted":true}
