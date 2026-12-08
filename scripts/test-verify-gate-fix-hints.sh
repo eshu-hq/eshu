@@ -69,6 +69,40 @@ if [ -x "$ratchet" ]; then
     fi
   fi
 
+  # 2b. RED: a comment-only FIX: note is not a hint.
+  printf '#!/usr/bin/env bash\n# FIX: run gen.sh\necho broken >&2\nexit 1\n' \
+    >"${fixture}/scripts/verify-new-nohint.sh"
+  if ESHU_GATE_FIX_HINTS_REPO_ROOT="$fixture" \
+    ESHU_GATE_FIX_HINTS_BASELINE="${fixture}/baseline.txt" \
+    bash "$ratchet" 2>"${fixture}/comment.err"; then
+    report FAIL "ratchet passed a comment-only FIX:, want RED"
+  else
+    report PASS "ratchet RED on a comment-only FIX:"
+  fi
+
+  # 2c. RED: a PREFIX: substring merely contains FIX:, it is not a hint.
+  printf '#!/usr/bin/env bash\necho "PREFIX: something" >&2\nexit 1\n' \
+    >"${fixture}/scripts/verify-new-nohint.sh"
+  if ESHU_GATE_FIX_HINTS_REPO_ROOT="$fixture" \
+    ESHU_GATE_FIX_HINTS_BASELINE="${fixture}/baseline.txt" \
+    bash "$ratchet" 2>"${fixture}/prefix.err"; then
+    report FAIL "ratchet passed a PREFIX: substring, want RED"
+  else
+    report PASS "ratchet RED on a PREFIX: substring"
+  fi
+
+  # 2d. GREEN: a printf '\nFIX: ...' hint still passes: the escape's `n`
+  # preceder is not a longer uppercase word like PREFIX:.
+  printf '#!/usr/bin/env bash\nprintf "\\\\nFIX: run gen.sh" >&2\nexit 1\n' \
+    >"${fixture}/scripts/verify-new-nohint.sh"
+  if ESHU_GATE_FIX_HINTS_REPO_ROOT="$fixture" \
+    ESHU_GATE_FIX_HINTS_BASELINE="${fixture}/baseline.txt" \
+    bash "$ratchet" >/dev/null 2>&1; then
+    report PASS "ratchet GREEN on a printf newline-escaped FIX: hint"
+  else
+    report FAIL "ratchet RED on a printf newline-escaped FIX: hint"
+  fi
+
   # 3. GREEN: the same script using gate_fail_with_fix passes.
   printf '#!/usr/bin/env bash\nsource lib/gate-fix-hint.sh\ngate_fail_with_fix "broken" "run gen.sh"\n' \
     >"${fixture}/scripts/verify-new-nohint.sh"

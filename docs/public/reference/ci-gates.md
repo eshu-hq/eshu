@@ -40,11 +40,12 @@ An **Odù** is one of its scenarios: a set of recorded facts whose expected
 results are derived from the inputs rather than written by hand. See
 [the Ifá conformance platform](../concepts/ifa-conformance-platform.md).
 
-### Hygiene: Is the change well-formed? (53 gates)
+### Hygiene: Is the change well-formed? (54 gates)
 
 - `go-fmt` (blocking): Checks Go source is formatted with gofumpt so diffs stay consistent.
 - `go-lint` (blocking): Runs golangci-lint across the Go module to catch style and correctness issues.
 - `exported-doc-comments` (blocking): Fails when a new or changed exported Go identifier has no doc comment, or one that says nothing (// TODO, // Foo ...).
+- `gate-fix-hints` (blocking): Fails when a scripts/verify-*.sh gate outside the committed baseline lacks a FIX: hint (a literal FIX: line or a gate_fail_with_fix / gate_print_fix call).
 - `go-build` (blocking): Builds every Go binary in the module to confirm the code still compiles.
 - `go-vet` (blocking): Runs go vet across the Go module to catch suspicious constructs the compiler allows through.
 - `go-file-cap` (blocking): Fails when a Go file exceeds the 500-line cap, keeping files split and readable.
@@ -207,6 +208,7 @@ results are derived from the inputs rather than written by hand. See
 | `go-fmt` | Go gofumpt formatting | hygiene | pre-commit | true | `bash scripts/dev/precommit-go.sh fmt-all` | test.yml / go-core | 6 path(s): go/**, scripts/dev/precommit-go.sh, scripts/lib/go-toolchain.sh, … |
 | `go-lint` | Go lint (golangci-lint) | hygiene | pre-commit | true | `bash scripts/dev/precommit-go.sh lint-all`<br>then self-test: `bash scripts/test-precommit-go-cgo-cflags.sh && bash scripts/test-precommit-go-nested-module.sh && bash scripts/test-golangci-awscloud-credentials.sh` | test.yml / go-core | 10 path(s): go/**, scripts/dev/precommit-go.sh, scripts/lib/go-toolchain.sh, … |
 | `exported-doc-comments` | Exported Go doc comments (new code) | hygiene | pre-pr | true | `bash scripts/verify-exported-doc-comments.sh`<br>then self-test: `bash scripts/test-exported-doc-comments.sh` | test.yml / go-core | 7 path(s): go/**, go/.golangci-exported.yml, go/cmd/doc-comment-lint/**, … |
+| `gate-fix-hints` | Verify gates name their fix | hygiene | pre-pr | true | `bash scripts/verify-gate-fix-hints.sh`<br>then self-test: `bash scripts/test-verify-gate-fix-hints.sh` | test.yml / go-core | 7 path(s): scripts/verify-*.sh, scripts/verify-gate-fix-hints.sh, scripts/test-verify-gate-fix-hints.sh, … |
 | `go-build` | Go build (all binaries) | build | pre-push | true | `cd go && go build ./...` | test.yml / go-core | 1 path(s): go/** |
 | `go-vet` | Go vet | hygiene | pre-push | true | `cd go && go vet ./...` | test.yml / go-core | 1 path(s): go/** |
 | `go-file-cap` | Go 500-line file cap | hygiene | pre-commit | true | `bash scripts/dev/precommit-go.sh filecap-all`<br>then self-test: `bash scripts/test-precommit-go-filecap.sh && cd tools/golangci-lint-filelength && env -u GOROOT go test -count=1 .` | test.yml / go-core | 9 path(s): go/**, scripts/dev/precommit-go.sh, scripts/lib/go-toolchain.sh, … |

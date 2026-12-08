@@ -109,6 +109,39 @@ gates:
       - go
     ci_only_reason: ""
 
+  - id: gate-fix-hints
+    name: Verify gates name their fix
+    category: hygiene
+    layer: hygiene
+    purpose: "Fails when a scripts/verify-*.sh gate outside the committed baseline lacks a FIX: hint (a literal FIX: line or a gate_fail_with_fix / gate_print_fix call)."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      # Scan scope first: any new or edited verify gate must re-run the
+      # ratchet, or a hint-less gate would land without ever selecting it.
+      - "scripts/verify-*.sh"
+      - "scripts/verify-gate-fix-hints.sh"
+      - "scripts/test-verify-gate-fix-hints.sh"
+      - "scripts/lib/gate-fix-hint.sh"
+      - "specs/gate-fix-hint-baseline.txt"
+      - "specs/ci-gates.v1.yaml"
+      - "specs/ci-gates.d/**"
+    self_test_triggers:
+      - "scripts/verify-gate-fix-hints.sh"
+      - "scripts/test-verify-gate-fix-hints.sh"
+      - "scripts/lib/gate-fix-hint.sh"
+    local:
+      command: "bash scripts/verify-gate-fix-hints.sh"
+      pre_push: floor
+      test_command: "bash scripts/test-verify-gate-fix-hints.sh"
+    ci:
+      workflow: test.yml
+      job: "go-core"
+    # Pure bash plus rg, like the telemetry-coverage ratchet: no Go toolchain
+    # invocation anywhere in the chain.
+    requirements: []
+    ci_only_reason: ""
+
   - id: go-build
     name: Go build (all binaries)
     category: build

@@ -60,7 +60,11 @@ for gate in "${repo_root}"/scripts/verify-*.sh; do
   name="$(basename "$gate")"
   [ "$name" = "$self_name" ] && continue
   checked=$((checked + 1))
-  if rg -q 'FIX:|gate_fail_with_fix|gate_print_fix' "$gate"; then
+  # A hint must be code, not prose: full-line `#` comments are stripped, so
+  # a comment-only `FIX:` note cannot satisfy the ratchet, and the `FIX:`
+  # token must not be the tail of a longer uppercase word (`PREFIX:` and
+  # `SUFFIX:` merely contain `FIX:`). Helpers match as call sites.
+  if rg -v '^[[:space:]]*#' "$gate" | rg -q '(^|[^A-Z0-9_])FIX:|\bgate_fail_with_fix\b|\bgate_print_fix\b'; then
     if [ -n "${exempt[$name]:-}" ]; then
       stale_entries+=("$name")
     fi
