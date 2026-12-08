@@ -95,11 +95,28 @@ type SweepOptions struct {
 // returns one RouteLatency per route in the same order as opts.Routes. See
 // RouteLatency's fields and sweepOne for what counts as a measured sample,
 // a not-exercised route, a hard failure, or a sweep-aborting error.
+// newSweepHTTPClient returns an http.Client with its own Transport cloned
+// from http.DefaultTransport. A nil Transport would share the process-wide
+// DefaultTransport connection pool across sweeps: many parallel tests spin
+// httptest servers whose ports recycle, so an idle pooled connection to a
+// closed server can break an in-flight request of an unrelated sweep with
+// "http: CloseIdleConnections called". A per-sweep clone keeps pooling (and
+// its timeouts) identical while isolating each sweep's idle connections;
+// callers close them with CloseIdleConnections when the sweep finishes.
+func newSweepHTTPClient(timeout time.Duration) *http.Client {
+	transport := &http.Transport{}
+	if dt, ok := http.DefaultTransport.(*http.Transport); ok {
+		transport = dt.Clone()
+	}
+	return &http.Client{Timeout: timeout, Transport: transport}
+}
+
 func SweepRoutes(opts SweepOptions) ([]RouteLatency, error) {
 	if opts.Iterations < 1 {
 		return nil, fmt.Errorf("sweep: iterations must be at least 1, got %d (zero counted requests would pass every budget while measuring nothing)", opts.Iterations)
 	}
-	client := &http.Client{Timeout: opts.Timeout}
+	client := newSweepHTTPClient(opts.Timeout)
+	defer client.CloseIdleConnections()
 	ctx := opts.Context
 	if ctx == nil {
 		ctx = context.Background()

@@ -27,7 +27,8 @@ func SweepConcurrentOperations(opts SweepOptions, operations map[string]Operatio
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	client := &http.Client{Timeout: opts.Timeout}
+	client := newSweepHTTPClient(opts.Timeout)
+	defer client.CloseIdleConnections()
 	results := make([]RouteLatency, 0, len(ids))
 	for _, id := range ids {
 		op := operations[id]
