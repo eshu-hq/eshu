@@ -101,6 +101,13 @@ check_required() {
 	return "${bad}"
 }
 
+# --- hermetic converter unit test (no TLC needed) ------------------------------
+# scripts/test-tla-trace-convert.sh covers scripts/lib/tla_trace_convert.py
+# fail-closed without running TLC; it runs first so a converter regression
+# fails here instead of deep inside the trace-validation section.
+bash "${repo_root}/scripts/test-tla-trace-convert.sh" ||
+	fail "tla_trace_convert hermetic unit test failed"
+
 check_required "${formal_dir}" >"${work}/required.log" ||
 	{ cat "${work}/required.log" >&2; fail "a clean cfg does not check its required properties"; }
 
