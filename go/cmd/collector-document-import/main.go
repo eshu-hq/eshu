@@ -14,6 +14,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/buildinfo"
+	"github.com/eshu-hq/eshu/go/internal/invariant"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -115,6 +116,8 @@ func run(parent context.Context, logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("telemetry instruments: %w", err)
 	}
+	// Count invariant violations on eshu_dp_runtime_invariant_violations_total.
+	invariant.SetViolationReporter(telemetry.InvariantReporter(instruments))
 
 	storeDB := &postgres.InstrumentedDB{
 		Inner:       postgres.SQLDB{DB: db},

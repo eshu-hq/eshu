@@ -153,3 +153,30 @@ func BenchmarkAlwaysPass(b *testing.B) {
 		Always(true, "invariant.bench")
 	}
 }
+
+func TestViolationProdPathReporterPanicDoesNotPropagate(t *testing.T) {
+	if invariantBuildTag {
+		t.Skip("prod path unreachable under -tags=invariants: violations always panic")
+	}
+	prodPathForTest.Store(true)
+	defer prodPathForTest.Store(false)
+	defer SetViolationReporter(nil)
+	SetViolationReporter(func(name string, attrs ...any) { panic("reporter boom") })
+
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("reporter panic propagated: %v", r)
+		}
+	}()
+	Always(false, "invariant.test_reporter_panic")
+}
+
+func TestAlwaysPassMakesNoAllocations(t *testing.T) {
+	SetViolationReporter(mustNotReport(t))
+	defer SetViolationReporter(nil)
+	if n := testing.AllocsPerRun(50, func() {
+		Always(true, "invariant.test_pass")
+	}); n != 0 {
+		t.Fatalf("Always(true, ...) allocated %v times per run, want 0", n)
+	}
+}

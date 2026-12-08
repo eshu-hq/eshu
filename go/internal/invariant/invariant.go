@@ -70,6 +70,16 @@ func violated(name string, attrs []any) {
 	args = append(args, attrs...)
 	slog.Default().Error("invariant violation", args...)
 	if h := activeReporter.Load(); h != nil {
-		h.report(name, attrs...)
+		// A panicking reporter must not take down the runtime it
+		// instruments: the violation is already logged above, so
+		// record the reporter failure and keep serving.
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					slog.Default().Error("invariant violation reporter panicked", "invariant", name, "panic", r)
+				}
+			}()
+			h.report(name, attrs...)
+		}()
 	}
 }

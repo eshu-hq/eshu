@@ -15,6 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/buildinfo"
 	"github.com/eshu-hq/eshu/go/internal/collector"
+	"github.com/eshu-hq/eshu/go/internal/invariant"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
@@ -205,6 +206,8 @@ func run(
 	if err != nil {
 		return fmt.Errorf("telemetry instruments: %w", err)
 	}
+	// Count invariant violations on eshu_dp_runtime_invariant_violations_total.
+	invariant.SetViolationReporter(telemetry.InvariantReporter(instruments))
 
 	runtimecfg.ConfigureMemoryLimit(logger)
 	logger.Info("starting bootstrap-index")

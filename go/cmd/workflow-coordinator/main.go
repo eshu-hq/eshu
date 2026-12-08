@@ -39,6 +39,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/coordinator/security/alert"
 	coordinatorsemantic "github.com/eshu-hq/eshu/go/internal/coordinator/semantic"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/vulnerability"
+	"github.com/eshu-hq/eshu/go/internal/invariant"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/aws"
@@ -116,6 +117,8 @@ func run(parent context.Context) error {
 	if err != nil {
 		return fmt.Errorf("telemetry instruments: %w", err)
 	}
+	// Count invariant violations on eshu_dp_runtime_invariant_violations_total.
+	invariant.SetViolationReporter(telemetry.InvariantReporter(instruments))
 
 	coordinatorMetrics, err := coordinator.NewMetrics(meter)
 	if err != nil {

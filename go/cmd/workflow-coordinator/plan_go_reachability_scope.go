@@ -14,6 +14,7 @@ import (
 	"syscall"
 
 	"github.com/eshu-hq/eshu/go/internal/coordinator"
+	"github.com/eshu-hq/eshu/go/internal/invariant"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/gomodules"
@@ -82,6 +83,8 @@ func runPlanGoReachabilityScope(ctx context.Context, args []string, stdout, stde
 		_, _ = fmt.Fprintln(stderr, "telemetry instruments:", err)
 		return 2
 	}
+	// Count invariant violations on eshu_dp_runtime_invariant_violations_total.
+	invariant.SetViolationReporter(telemetry.InvariantReporter(instruments))
 	coordinatorMetrics, err := coordinator.NewMetrics(meter)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "coordinator metrics:", err)

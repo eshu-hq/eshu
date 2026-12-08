@@ -213,3 +213,42 @@ func TestNormalizeRemoteURL(t *testing.T) {
 		})
 	}
 }
+
+func TestCanonicalRepositoryIDNonEmpty(t *testing.T) {
+	t.Parallel()
+	id, err := CanonicalRepositoryID("https://github.com/eshu-hq/eshu.git", "")
+	if err != nil {
+		t.Fatalf("CanonicalRepositoryID() error = %v, want nil", err)
+	}
+	if id == "" {
+		t.Fatal("CanonicalRepositoryID() = \"\", want repository:r_<8-hex>")
+	}
+	if !strings.HasPrefix(id, "repository:r_") {
+		t.Fatalf("CanonicalRepositoryID() = %q, want repository:r_ prefix", id)
+	}
+	again, err := CanonicalRepositoryID("git@github.com:eshu-hq/eshu.git", "")
+	if err != nil {
+		t.Fatalf("CanonicalRepositoryID() error = %v, want nil", err)
+	}
+	if again != id {
+		t.Fatalf("CanonicalRepositoryID() = %q, want stable %q for the same repository", again, id)
+	}
+}
+
+func TestCanonicalRepositoryIDLocalPathFallback(t *testing.T) {
+	t.Parallel()
+	id, err := CanonicalRepositoryID("", "/data/repos/eshu")
+	if err != nil {
+		t.Fatalf("CanonicalRepositoryID() error = %v, want nil", err)
+	}
+	if id == "" {
+		t.Fatal("CanonicalRepositoryID() = \"\", want repository:r_<8-hex> over the local path")
+	}
+}
+
+func TestCanonicalRepositoryIDEmptyInputsError(t *testing.T) {
+	t.Parallel()
+	if _, err := CanonicalRepositoryID("", "  "); err == nil {
+		t.Fatal("CanonicalRepositoryID(\"\", \"  \") error = nil, want local-path-required error")
+	}
+}

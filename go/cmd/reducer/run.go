@@ -20,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/graph/anchor"
 	legacyworkload "github.com/eshu-hq/eshu/go/internal/graph/legacy/workload"
 	"github.com/eshu-hq/eshu/go/internal/graphschemacompat"
+	"github.com/eshu-hq/eshu/go/internal/invariant"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/backstop"
@@ -55,6 +56,8 @@ func run(parent context.Context) error {
 	if err != nil {
 		return fmt.Errorf("telemetry instruments: %w", err)
 	}
+	// Count invariant violations on eshu_dp_runtime_invariant_violations_total.
+	invariant.SetViolationReporter(telemetry.InvariantReporter(instruments))
 	// Apply the container-derived Go memory limit (an explicit GOMEMLIMIT
 	// still wins), as the ingester and projector do. The reducer skipped this
 	// before #9567; NewProviders registers eshu_dp_gomemlimit_bytes.

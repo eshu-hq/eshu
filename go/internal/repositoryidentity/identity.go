@@ -256,8 +256,10 @@ func CanonicalRepositoryID(remoteURL string, localPath string) (string, error) {
 		identity = localPath
 	}
 
+	// The Sprintf below can never yield "", so asserting on its output is
+	// vacuous; the meaningful tripwire is the hash input itself.
+	invariant.Always(identity != "", "repositoryidentity.canonical_id_nonempty")
 	sum := sha1.Sum([]byte(identity)) // #nosec G401 -- non-cryptographic repository identity digest, not a security primitive
 	repoID := fmt.Sprintf("repository:r_%s", hex.EncodeToString(sum[:])[:8])
-	invariant.Always(repoID != "", "repositoryidentity.canonical_id_nonempty")
 	return repoID, nil
 }
