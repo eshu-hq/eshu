@@ -11,6 +11,7 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -27,25 +28,51 @@ const invariantImportPath = "github.com/eshu-hq/eshu/go/internal/invariant"
 // directory, mirroring the repoRoot constant in go/internal/invariants.
 const invariantRepoRoot = "../../.."
 
-// minInvariantConstantCalls floors the closed set the scan must observe: one
-// constant-name Always call per production site. A removed or converted call
-// site drops the count and fails the test instead of passing vacuously.
-// The four sites are semanticqueue.Retry, repositoryidentity.CanonicalRepositoryID,
-// storage/postgres activation ClaimProducerActivation, and storage/postgres
-// projector ProjectorQueue.claimOnce.
-const minInvariantConstantCalls = 4
+// unwrapInvariantParen strips parenthesized expressions, so a parenthesized
+// callee ((invariant.Always)(ok, NameX)) and a parenthesized name argument
+// (invariant.Always(ok, (NameX))) are judged by the node underneath.
+func unwrapInvariantParen(e ast.Expr) ast.Expr {
+	for {
+		paren, ok := e.(*ast.ParenExpr)
+		if !ok {
+			return e
+		}
+		e = paren.X
+	}
+}
 
-// invariantCallsiteProblems scans the non-test Go files under <root>/go
-// outside go/internal/invariant and reports every call that breaks the
-// closed Name set: an invariant.Name(...) conversion (any argument — a name
-// must be a Name constant, never a conversion) and an invariant.Always/Never
-// call whose name argument is a raw string literal. Test files are exempt:
-// they legitimately convert Name("invariant.test_*") probes. Files under
-// go/internal/invariant are exempt: that package declares the type.
+// invariantVerb reports whether name is one of the assertion verbs the scan
+// tracks.
+func invariantVerb(name string) bool {
+	return name == "Always" || name == "Never" || name == "Name"
+}
+
+// invariantCallsiteProblems scans the non-test Go files under <root>/go and
+// reports every call that breaks the closed Name set. The scan is an
+// allowlist: an invariant.Always/Never name argument is clean only when it
+// is a SelectorExpr <bound-invariant-pkg>.<Ident> whose identifier is in
+// allowed (the constant identifiers declared in go/internal/invariant), or
+// — in a dot-imported file only — a bare identifier in allowed. Every other
+// form is a finding: a raw literal, an Ident (a typed or untyped const, a
+// var, a wrapper parameter), a BinaryExpr concatenation, a CallExpr
+// (including alias-type conversions), a selector on another package, an
+// undeclared invariant selector, and an invariant.Name(...) conversion (any
+// argument — a name must be a Name constant, never a conversion). A bound
+// Always/Never/Name selector that is not directly the Fun of a call is a
+// finding too: it takes the function value for an aliased call that would
+// otherwise pass any name.
 //
-// It also returns the number of constant-name Always/Never calls observed,
-// so the repo-wide test fails closed when the scan looks at nothing.
-func invariantCallsiteProblems(root string) (findings []string, constantCalls int, err error) {
+// Files under go/internal/invariant itself are exempt: that package declares
+// the type, so package-internal wrappers stay legal. The exemption is the
+// exact directory only — a subpackage of go/internal/invariant is scanned.
+// Test files are exempt: they legitimately convert Name("invariant.test_*")
+// probes.
+//
+// It also returns the set of allowed identifier names observed as call-site
+// arguments, so the repo-wide test fails closed on set equality instead of
+// passing over an empty tree.
+func invariantCallsiteProblems(root string, allowed map[string]bool) (findings []string, used map[string]bool, err error) {
+	used = map[string]bool{}
 	goRoot := filepath.Join(root, "go")
 	err = filepath.WalkDir(goRoot, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -66,7 +93,7 @@ func invariantCallsiteProblems(root string) (findings []string, constantCalls in
 			return err
 		}
 		rel = filepath.ToSlash(rel)
-		if strings.HasPrefix(rel, "go/internal/invariant/") {
+		if pathpkg.Dir(rel) == "go/internal/invariant" {
 			return nil
 		}
 		raw, err := os.ReadFile(path)
@@ -105,56 +132,139 @@ func invariantCallsiteProblems(root string) (findings []string, constantCalls in
 		if len(bound) == 0 && !dotImport {
 			return nil
 		}
+		at := func(pos token.Pos) string {
+			return fmt.Sprintf("%s:%d", rel, fset.Position(pos).Line)
+		}
+		// callFuns holds the (parentheses-unwrapped) Fun nodes of every
+		// recognized bound call, so the alias pass below does not re-flag a
+		// Fun — including the Fun of a call that is itself flagged for its
+		// argument. selIdents holds SelectorExpr Sel identifiers so the
+		// dot-import alias pass does not mistake other.Always for a use of
+		// a dot-imported verb.
+		callFuns := map[ast.Node]bool{}
+		selIdents := map[ast.Node]bool{}
 		ast.Inspect(parsed, func(n ast.Node) bool {
+			if sel, ok := n.(*ast.SelectorExpr); ok {
+				selIdents[sel.Sel] = true
+				return true
+			}
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
 				return true
 			}
-			at := fmt.Sprintf("%s:%d", rel, fset.Position(call.Pos()).Line)
-			if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
+			fun := unwrapInvariantParen(call.Fun)
+			pkg, verb, dot := "", "", false
+			if sel, ok := fun.(*ast.SelectorExpr); ok {
 				id, ok := sel.X.(*ast.Ident)
-				if !ok || !bound[id.Name] {
+				if !ok || !bound[id.Name] || !invariantVerb(sel.Sel.Name) {
 					return true
 				}
-				switch sel.Sel.Name {
-				case "Name":
-					findings = append(findings, fmt.Sprintf("%s calls %s.Name(...) conversion; pass a Name constant (NameX), never a conversion", at, id.Name))
-				case "Always", "Never":
-					if len(call.Args) < 2 {
-						return true
-					}
-					if lit, ok := call.Args[1].(*ast.BasicLit); ok && lit.Kind == token.STRING {
-						findings = append(findings, fmt.Sprintf("%s passes raw string literal %s to invariant.%s; pass a Name constant (NameX)", at, lit.Value, sel.Sel.Name))
-					} else {
-						constantCalls++
-					}
+				pkg, verb = id.Name, sel.Sel.Name
+			} else if id, ok := fun.(*ast.Ident); ok && dotImport && invariantVerb(id.Name) {
+				verb, dot = id.Name, true
+			} else {
+				return true
+			}
+			callFuns[fun] = true
+			callee := verb
+			if !dot {
+				callee = pkg + "." + verb
+			}
+			if verb == "Name" {
+				if dot {
+					findings = append(findings, fmt.Sprintf("%s calls Name(...) conversion; pass a Name constant (NameX), never a conversion", at(call.Pos())))
+				} else {
+					findings = append(findings, fmt.Sprintf("%s calls %s.Name(...) conversion; pass a Name constant (NameX), never a conversion", at(call.Pos()), pkg))
 				}
 				return true
 			}
-			if id, ok := call.Fun.(*ast.Ident); ok && dotImport {
-				switch id.Name {
-				case "Name":
-					findings = append(findings, fmt.Sprintf("%s calls Name(...) conversion; pass a Name constant (NameX), never a conversion", at))
-				case "Always", "Never":
-					if len(call.Args) < 2 {
-						return true
-					}
-					if lit, ok := call.Args[1].(*ast.BasicLit); ok && lit.Kind == token.STRING {
-						findings = append(findings, fmt.Sprintf("%s passes raw string literal %s to %s; pass a Name constant (NameX)", at, lit.Value, id.Name))
-					} else {
-						constantCalls++
-					}
+			if len(call.Args) < 2 {
+				return true
+			}
+			arg := unwrapInvariantParen(call.Args[1])
+			switch arg := arg.(type) {
+			case *ast.SelectorExpr:
+				if dot {
+					findings = append(findings, fmt.Sprintf("%s passes selector to %s; pass a Name constant declared in go/internal/invariant (NameX)", at(arg.Pos()), callee))
+					return true
 				}
+				qual, ok := arg.X.(*ast.Ident)
+				if !ok || !bound[qual.Name] {
+					findings = append(findings, fmt.Sprintf("%s passes selector %q from another package to %s; pass a Name constant declared in go/internal/invariant (NameX)", at(arg.Pos()), selectorText(arg), callee))
+					return true
+				}
+				if !allowed[arg.Sel.Name] {
+					findings = append(findings, fmt.Sprintf("%s passes undeclared invariant name %q to %s; pass a Name constant declared in go/internal/invariant (NameX)", at(arg.Pos()), arg.Sel.Name, callee))
+					return true
+				}
+				used[arg.Sel.Name] = true
+			case *ast.Ident:
+				if dot && allowed[arg.Name] {
+					used[arg.Name] = true
+					return true
+				}
+				findings = append(findings, fmt.Sprintf("%s passes identifier %q to %s; pass a Name constant declared in go/internal/invariant (NameX), never a const, var, or parameter", at(arg.Pos()), arg.Name, callee))
+			case *ast.BasicLit:
+				if arg.Kind == token.STRING {
+					findings = append(findings, fmt.Sprintf("%s passes raw string literal %s to %s; pass a Name constant declared in go/internal/invariant (NameX)", at(arg.Pos()), arg.Value, callee))
+				} else {
+					findings = append(findings, fmt.Sprintf("%s passes raw literal %s to %s; pass a Name constant declared in go/internal/invariant (NameX)", at(arg.Pos()), arg.Value, callee))
+				}
+			case *ast.BinaryExpr:
+				findings = append(findings, fmt.Sprintf("%s passes binary expression to %s; pass a Name constant declared in go/internal/invariant (NameX), never a concatenation", at(arg.Pos()), callee))
+			case *ast.CallExpr:
+				findings = append(findings, fmt.Sprintf("%s passes call expression to %s; pass a Name constant declared in go/internal/invariant (NameX), never a conversion", at(arg.Pos()), callee))
+			default:
+				findings = append(findings, fmt.Sprintf("%s passes name argument of type %T to %s; pass a Name constant declared in go/internal/invariant (NameX)", at(arg.Pos()), arg, callee))
+			}
+			return true
+		})
+		ast.Inspect(parsed, func(n ast.Node) bool {
+			switch v := n.(type) {
+			case *ast.SelectorExpr:
+				id, ok := v.X.(*ast.Ident)
+				if !ok || !bound[id.Name] || !invariantVerb(v.Sel.Name) {
+					return true
+				}
+				if callFuns[v] {
+					return true
+				}
+				findings = append(findings, fmt.Sprintf("%s takes function value of %s.%s; call %s.%s(cond, NameX) directly instead of aliasing it", at(v.Pos()), id.Name, v.Sel.Name, id.Name, v.Sel.Name))
+			case *ast.Ident:
+				// Bare Always/Never in a dot-imported file: the only legal
+				// use is directly as a call Fun. (Bare Name is skipped here:
+				// it also appears in type positions such as `var x Name`.)
+				// Sel identifiers are skipped so other.Always is not mistaken
+				// for a dot-imported verb. A dot-imported file that declares
+				// its own Always/Never symbol would be flagged here; no such
+				// file exists, and shadowing the assertion verbs is banned by
+				// the same reasoning as the alias ban.
+				if !dotImport || !invariantVerb(v.Name) || v.Name == "Name" {
+					return true
+				}
+				if callFuns[v] || selIdents[v] {
+					return true
+				}
+				findings = append(findings, fmt.Sprintf("%s takes function value of %s; call %s(cond, NameX) directly instead of aliasing it", at(v.Pos()), v.Name, v.Name))
 			}
 			return true
 		})
 		return nil
 	})
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, err
 	}
 	slices.Sort(findings)
-	return findings, constantCalls, nil
+	return findings, used, nil
+}
+
+// selectorText renders a selector argument for a finding without resolving
+// types; it falls back to the selector name when the qualifier is complex.
+func selectorText(sel *ast.SelectorExpr) string {
+	if id, ok := sel.X.(*ast.Ident); ok {
+		return id.Name + "." + sel.Sel.Name
+	}
+	return sel.Sel.Name
 }
 
 // writeInvariantTree writes a throwaway module subtree and returns its root,
@@ -175,15 +285,26 @@ func writeInvariantTree(t *testing.T, files map[string]string) string {
 	return root
 }
 
-// TestInvariantNameCallsiteFixtures proves the scanner fires on both evasion
-// shapes and stays silent on the exempt and legitimate shapes.
+// invariantFixtureAllowed builds the allowed identifier set for fixtures.
+func invariantFixtureAllowed(names ...string) map[string]bool {
+	allowed := map[string]bool{}
+	for _, name := range names {
+		allowed[name] = true
+	}
+	return allowed
+}
+
+// TestInvariantNameCallsiteFixtures proves the scanner fires on every evasion
+// shape and stays silent on the exempt and legitimate shapes.
 func TestInvariantNameCallsiteFixtures(t *testing.T) {
 	t.Parallel()
 	const prodImport = "import \"github.com/eshu-hq/eshu/go/internal/invariant\"\n"
+	const realName = "NameSemanticQueueAttemptCountMonotonic"
 	tests := []struct {
 		name      string
 		files     map[string]string
-		want      string // substring of a finding; empty means clean
+		allowed   map[string]bool
+		wants     []string // every substring must appear in the findings; empty means clean
 		wantCalls int
 	}{
 		{
@@ -191,6 +312,23 @@ func TestInvariantNameCallsiteFixtures(t *testing.T) {
 			files: map[string]string{
 				"go/p/p.go": "package p\n\n" + prodImport + "\nfunc Check(ok bool) {\n\tinvariant.Always(ok, invariant.NameSemanticQueueAttemptCountMonotonic)\n}\n",
 			},
+			allowed:   invariantFixtureAllowed(realName),
+			wantCalls: 1,
+		},
+		{
+			name: "parenthesized callee with constant is clean",
+			files: map[string]string{
+				"go/p/p.go": "package p\n\n" + prodImport + "\nfunc Check(ok bool) {\n\t(invariant.Always)(ok, (invariant.NameSemanticQueueAttemptCountMonotonic))\n}\n",
+			},
+			allowed:   invariantFixtureAllowed(realName),
+			wantCalls: 1,
+		},
+		{
+			name: "dot import constant is clean",
+			files: map[string]string{
+				"go/p/p.go": "package p\n\nimport . \"github.com/eshu-hq/eshu/go/internal/invariant\"\n\nfunc Check(ok bool) {\n\tAlways(ok, NameSemanticQueueAttemptCountMonotonic)\n}\n",
+			},
+			allowed:   invariantFixtureAllowed(realName),
 			wantCalls: 1,
 		},
 		{
@@ -198,44 +336,172 @@ func TestInvariantNameCallsiteFixtures(t *testing.T) {
 			files: map[string]string{
 				"go/p/p.go": "package p\n\n" + prodImport + "\nfunc Check(ok bool) {\n\tinvariant.Always(ok, invariant.Name(\"typo.undocumented\"))\n}\n",
 			},
-			want:      "go/p/p.go:6 calls invariant.Name(...) conversion",
-			wantCalls: 1,
+			allowed: invariantFixtureAllowed(realName),
+			wants: []string{
+				"go/p/p.go:6 calls invariant.Name(...) conversion",
+				"go/p/p.go:6 passes call expression to invariant.Always",
+			},
 		},
 		{
 			name: "raw literal to Always fires",
 			files: map[string]string{
 				"go/p/p.go": "package p\n\n" + prodImport + "\nfunc Check(ok bool) {\n\tinvariant.Always(ok, \"semanticqueue.attempt_count_monotonic\")\n}\n",
 			},
-			want: `go/p/p.go:6 passes raw string literal "semanticqueue.attempt_count_monotonic" to invariant.Always`,
+			allowed: invariantFixtureAllowed(realName),
+			wants: []string{
+				`go/p/p.go:6 passes raw string literal "semanticqueue.attempt_count_monotonic" to invariant.Always`,
+			},
 		},
 		{
 			name: "raw literal to Never fires",
 			files: map[string]string{
 				"go/p/p.go": "package p\n\n" + prodImport + "\nfunc Check(bad bool) {\n\tinvariant.Never(bad, \"typo.undocumented\")\n}\n",
 			},
-			want: "go/p/p.go:6 passes raw string literal",
+			allowed: invariantFixtureAllowed(realName),
+			wants: []string{
+				"go/p/p.go:6 passes raw string literal",
+			},
 		},
 		{
 			name: "aliased import fires",
 			files: map[string]string{
 				"go/p/p.go": "package p\n\nimport inv \"github.com/eshu-hq/eshu/go/internal/invariant\"\n\nfunc Check(ok bool) {\n\tinv.Always(ok, \"typo.undocumented\")\n}\n",
 			},
-			want: "go/p/p.go:6 passes raw string literal",
+			allowed: invariantFixtureAllowed(realName),
+			wants: []string{
+				"go/p/p.go:6 passes raw string literal",
+			},
 		},
 		{
 			name: "aliased Name conversion fires",
 			files: map[string]string{
 				"go/p/p.go": "package p\n\nimport inv \"github.com/eshu-hq/eshu/go/internal/invariant\"\n\nfunc Check(ok bool) {\n\tinv.Always(ok, inv.Name(\"typo.undocumented\"))\n}\n",
 			},
-			want:      "go/p/p.go:6 calls inv.Name(...) conversion",
-			wantCalls: 1,
+			allowed: invariantFixtureAllowed(realName),
+			wants: []string{
+				"go/p/p.go:6 calls inv.Name(...) conversion",
+				"go/p/p.go:6 passes call expression to inv.Always",
+			},
 		},
 		{
 			name: "dot import fires",
 			files: map[string]string{
 				"go/p/p.go": "package p\n\nimport . \"github.com/eshu-hq/eshu/go/internal/invariant\"\n\nfunc Check(ok bool) {\n\tAlways(ok, \"typo.undocumented\")\n}\n",
 			},
-			want: "go/p/p.go:6 passes raw string literal",
+			allowed: invariantFixtureAllowed(realName),
+			wants: []string{
+				"go/p/p.go:6 passes raw string literal",
+			},
+		},
+		{
+			name: "typed const outside registry fires",
+			files: map[string]string{
+				"go/p/p.go": "package p\n\n" + prodImport + "\nconst ProbeBad invariant.Name = \"typo.undocumented\"\n\nfunc Check(ok bool) {\n\tinvariant.Always(ok, ProbeBad)\n}\n",
+			},
+			allowed: invariantFixtureAllowed(realName),
+			wants: []string{
+				`go/p/p.go:8 passes identifier "ProbeBad" to invariant.Always`,
+			},
+		},
+		{
+			name: "untyped string const fires",
+			files: map[string]string{
+				"go/p/p.go": "package p\n\n" + prodImport + "\nconst probeName = \"typo.undocumented\"\n\nfunc Check(ok bool) {\n\tinvariant.Always(ok, probeName)\n}\n",
+			},
+			allowed: invariantFixtureAllowed(realName),
+			wants: []string{
+				`go/p/p.go:8 passes identifier "probeName" to invariant.Always`,
+			},
+		},
+		{
+			name: "typed var fires",
+			files: map[string]string{
+				"go/p/p.go": "package p\n\n" + prodImport + "\nvar probeVar invariant.Name = \"typo.undocumented\"\n\nfunc Check(ok bool) {\n\tinvariant.Always(ok, probeVar)\n}\n",
+			},
+			allowed: invariantFixtureAllowed(realName),
+			wants: []string{
+				`go/p/p.go:8 passes identifier "probeVar" to invariant.Always`,
+			},
+		},
+		{
+			name: "wrapper func param fires",
+			files: map[string]string{
+				"go/p/p.go": "package p\n\n" + prodImport + "\nfunc Wrap(ok bool, name invariant.Name) {\n\tinvariant.Always(ok, name)\n}\n",
+			},
+			allowed: invariantFixtureAllowed(realName),
+			wants: []string{
+				`go/p/p.go:6 passes identifier "name" to invariant.Always`,
+			},
+		},
+		{
+			name: "parenthesized literal fires",
+			files: map[string]string{
+				"go/p/p.go": "package p\n\n" + prodImport + "\nfunc Check(ok bool) {\n\tinvariant.Always(ok, (\"typo.undocumented\"))\n}\n",
+			},
+			allowed: invariantFixtureAllowed(realName),
+			wants: []string{
+				`go/p/p.go:6 passes raw string literal "typo.undocumented" to invariant.Always`,
+			},
+		},
+		{
+			name: "concatenated literal fires",
+			files: map[string]string{
+				"go/p/p.go": "package p\n\n" + prodImport + "\nfunc Check(ok bool) {\n\tinvariant.Always(ok, \"typo.\"+\"undocumented\")\n}\n",
+			},
+			allowed: invariantFixtureAllowed(realName),
+			wants: []string{
+				"go/p/p.go:6 passes binary expression to invariant.Always",
+			},
+		},
+		{
+			name: "parenthesized callee with literal fires",
+			files: map[string]string{
+				"go/p/p.go": "package p\n\n" + prodImport + "\nfunc Check(ok bool) {\n\t(invariant.Always)(ok, \"typo.undocumented\")\n}\n",
+			},
+			allowed: invariantFixtureAllowed(realName),
+			wants: []string{
+				"go/p/p.go:6 passes raw string literal",
+			},
+		},
+		{
+			name: "selector on other package fires",
+			files: map[string]string{
+				"go/p/p.go": "package p\n\n" + prodImport + "\nimport other \"example.com/other\"\n\nfunc Check(ok bool) {\n\tinvariant.Always(ok, other.SomeConst)\n}\n",
+			},
+			allowed: invariantFixtureAllowed(realName),
+			wants: []string{
+				`go/p/p.go:8 passes selector "other.SomeConst" from another package to invariant.Always`,
+			},
+		},
+		{
+			name: "undeclared invariant selector fires",
+			files: map[string]string{
+				"go/p/p.go": "package p\n\n" + prodImport + "\nfunc Check(ok bool) {\n\tinvariant.Always(ok, invariant.NotARealName)\n}\n",
+			},
+			allowed: invariantFixtureAllowed(realName),
+			wants: []string{
+				`go/p/p.go:6 passes undeclared invariant name "NotARealName" to invariant.Always`,
+			},
+		},
+		{
+			name: "function value alias fires",
+			files: map[string]string{
+				"go/p/p.go": "package p\n\n" + prodImport + "\nfunc Check(ok bool) {\n\ta := invariant.Always\n\ta(ok, \"typo.undocumented\")\n}\n",
+			},
+			allowed: invariantFixtureAllowed(realName),
+			wants: []string{
+				"go/p/p.go:6 takes function value of invariant.Always",
+			},
+		},
+		{
+			name: "dot import alias fires",
+			files: map[string]string{
+				"go/p/p.go": "package p\n\nimport . \"github.com/eshu-hq/eshu/go/internal/invariant\"\n\nfunc Check(ok bool) {\n\ta := Always\n\ta(ok, \"typo.undocumented\")\n}\n",
+			},
+			allowed: invariantFixtureAllowed(realName),
+			wants: []string{
+				"go/p/p.go:6 takes function value of Always",
+			},
 		},
 		{
 			name: "test file with conversions is exempt",
@@ -243,11 +509,23 @@ func TestInvariantNameCallsiteFixtures(t *testing.T) {
 				"go/p/p.go":      "package p\n",
 				"go/p/p_test.go": "package p\n\n" + prodImport + "\nfunc Check(ok bool) {\n\tinvariant.Always(ok, invariant.Name(\"invariant.test_probe\"))\n\tinvariant.Never(!ok, \"invariant.test_probe\")\n}\n",
 			},
+			allowed: invariantFixtureAllowed(realName),
 		},
 		{
 			name: "invariant package itself is exempt",
 			files: map[string]string{
-				"go/internal/invariant/extra.go": "package invariant\n\nfunc Check(ok bool) {\n\tAlways(ok, Name(\"invariant.test_probe\"))\n}\n",
+				"go/internal/invariant/extra.go": "package invariant\n\n" + prodImport + "\nfunc Wrap(ok bool, name Name) {\n\tinvariant.Always(ok, name)\n}\n",
+			},
+			allowed: invariantFixtureAllowed(realName),
+		},
+		{
+			name: "invariant subpackage is not exempt",
+			files: map[string]string{
+				"go/internal/invariant/sub/extra.go": "package sub\n\n" + prodImport + "\nfunc Check(ok bool) {\n\tinvariant.Always(ok, \"typo.undocumented\")\n}\n",
+			},
+			allowed: invariantFixtureAllowed(realName),
+			wants: []string{
+				"go/internal/invariant/sub/extra.go:6 passes raw string literal",
 			},
 		},
 		{
@@ -255,51 +533,73 @@ func TestInvariantNameCallsiteFixtures(t *testing.T) {
 			files: map[string]string{
 				"go/p/p.go": "package p\n\nimport other \"example.com/other\"\n\nfunc Check(ok bool) {\n\t_ = other.Name(\"x\")\n}\n",
 			},
+			allowed: invariantFixtureAllowed(realName),
 		},
 		{
 			name: "reporter wiring is clean",
 			files: map[string]string{
 				"go/p/p.go": "package p\n\n" + prodImport + "\nfunc Wire() {\n\tinvariant.SetViolationReporter(nil)\n}\n",
 			},
+			allowed: invariantFixtureAllowed(realName),
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			findings, calls, err := invariantCallsiteProblems(writeInvariantTree(t, tt.files))
+			findings, used, err := invariantCallsiteProblems(writeInvariantTree(t, tt.files), tt.allowed)
 			if err != nil {
 				t.Fatal(err)
 			}
 			got := strings.Join(findings, "\n")
-			if tt.want == "" && got != "" {
-				t.Fatalf("findings = %q, want none", got)
+			for _, want := range tt.wants {
+				if !strings.Contains(got, want) {
+					t.Errorf("findings = %q, want it to contain %q", got, want)
+				}
 			}
-			if tt.want != "" && !strings.Contains(got, tt.want) {
-				t.Fatalf("findings = %q, want it to contain %q", got, tt.want)
+			if len(tt.wants) == 0 && got != "" {
+				t.Errorf("findings = %q, want none", got)
 			}
-			if calls != tt.wantCalls {
-				t.Fatalf("constantCalls = %d, want %d", calls, tt.wantCalls)
+			if len(used) != tt.wantCalls {
+				t.Errorf("used identifiers = %v, want %d call sites", used, tt.wantCalls)
 			}
 		})
 	}
 }
 
 // TestInvariantNameCallsitesClosedSet enforces the closed Name set at every
-// production call site: no invariant.Name(...) conversion and no raw string
-// literal name argument to invariant.Always/Never in non-test Go files
-// outside go/internal/invariant. The constant-call floor proves the scan
-// observes the four production sites instead of passing over an empty tree.
+// production call site: an invariant.Always/Never name argument must be a
+// declared Name constant identifier, and every other form is a finding. The
+// observed identifier set must equal the declared identifier set: a declared
+// constant with no call site fails here, and so does a call site using an
+// undeclared name. Adding a declared-but-unused constant on purpose (for
+// example ahead of its call site) needs a deliberate update to this test;
+// until then the failure is the point.
 func TestInvariantNameCallsitesClosedSet(t *testing.T) {
 	t.Parallel()
-	findings, calls, err := invariantCallsiteProblems(invariantRepoRoot)
+	idents := declaredNameIdents(t, filepath.Join(invariantRepoRoot, "go/internal/invariant"))
+	allowed := map[string]bool{}
+	for ident := range idents {
+		allowed[ident] = true
+	}
+	if len(allowed) == 0 {
+		t.Fatal("no Name constants declared; the declaration scan matched nothing")
+	}
+	findings, used, err := invariantCallsiteProblems(invariantRepoRoot, allowed)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, finding := range findings {
 		t.Error(finding)
 	}
-	if calls < minInvariantConstantCalls {
-		t.Errorf("observed %d constant-name Always/Never calls, want at least %d; the scan looked at nothing", calls, minInvariantConstantCalls)
+	for ident := range allowed {
+		if !used[ident] {
+			t.Errorf("Name constant %q is declared but has no production call site; add its Always/Never site or update this test deliberately", ident)
+		}
 	}
-	t.Logf("observed %d constant-name Always/Never calls with %d findings", calls, len(findings))
+	for ident := range used {
+		if !allowed[ident] {
+			t.Errorf("call site uses %q, which is not a declared Name constant", ident)
+		}
+	}
+	t.Logf("observed %d call-site identifiers with %d findings", len(used), len(findings))
 }
