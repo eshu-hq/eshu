@@ -252,9 +252,15 @@ when its scope id equals the envelope's host scope id — the single scope the
 planner claims a work item under, and the only scope the collector accepts a
 generation for — checked after org-shard expansion, so neither a foreign
 block scope nor a sharded org block's unclaimable leaves pin the answer at
-still collecting. A dropped unclaimable target still marks the membership
+still collecting. A dropped unclaimable target (a foreign scope, an
+org-shard leaf the planner never claims, or a target normalization rejects
+for an empty or shard-marked scope id) still marks the membership
 unknowable: the bare host-claim marker is synthesized alongside any
-surviving host-scope target. A registry-planned activation carries no block, so its host scope
+surviving host-scope target. The same holds when a surviving host-scope
+target names no repository at all (an empty repository target, or an org
+target with no organization and no allowlist): it can never cover an
+anchored read, so the bare host-claim marker is synthesized alongside it
+too. A registry-planned activation carries no block, so its host scope
 alone contributes a bare host-claim target: it names no repository, and an
 anchored or scoped-grant read it cannot provably cover reports
 `host_scope_membership_unknown` (fallback truth, unavailable freshness,
