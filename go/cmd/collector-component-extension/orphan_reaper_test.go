@@ -120,22 +120,6 @@ func spawnAbandonedGrandchild(t *testing.T) {
 	t.Fatal("timed out waiting for abandoned grandchild to become a zombie")
 }
 
-// drainOrphans reaps every zombie child older than minAge so one test never
-// leaks zombies into the next. It fails the test if anything remains.
-func drainOrphans(t *testing.T, minAge time.Duration) {
-	t.Helper()
-	r := runtimecfg.NewOrphanReaper(minAge, time.Second, nil)
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		r.ScanOnce()
-		if len(zombieChildrenOfSelf(t)) == 0 {
-			return
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	t.Fatal("timed out draining orphan zombies")
-}
-
 // TestOrphanReaperReapsAdoptedZombie proves this binary's reaper wiring can
 // reap what detached component grandchildren leave behind: with the process
 // registered as a child subreaper (as run() does via StartOrphanReaper), an
