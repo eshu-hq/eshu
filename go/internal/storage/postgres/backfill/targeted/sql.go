@@ -77,32 +77,34 @@ const CorrelationReopenPartitionConjunct = correlationReopenPartitionConjunct
 // ShippedQueries carries the exact whole-pass reopen listings owned by the
 // parent package. Targeted predicates are derived from these strings.
 // The gated listings (DeployableUnit, WorkloadMaterialization,
-// ServiceCatalogCorrelation, AWSCloudRuntimeDrift, ContainerImageIdentity)
-// carry the changed-evidence verdict; kubernetes_correlation_materialization
-// uses Correlation.
+// ServiceCatalogCorrelation, AWSCloudRuntimeDrift, ContainerImageIdentity,
+// KubernetesCorrelationMaterialization) carry the changed-evidence verdict;
+// an empty epoch-gated listing falls back to Correlation.
 type ShippedQueries struct {
-	DeploymentMapping         string
-	CodeImportRepoEdge        string
-	Correlation               string
-	DeployableUnit            string
-	WorkloadMaterialization   string
-	ServiceCatalogCorrelation string
-	AWSCloudRuntimeDrift      string
-	ContainerImageIdentity    string
+	DeploymentMapping                    string
+	CodeImportRepoEdge                   string
+	Correlation                          string
+	DeployableUnit                       string
+	WorkloadMaterialization              string
+	ServiceCatalogCorrelation            string
+	AWSCloudRuntimeDrift                 string
+	ContainerImageIdentity               string
+	KubernetesCorrelationMaterialization string
 }
 
 // Queries holds the narrowed reopen listings derived once during root
 // package initialization, plus their shipped sources for differential proof.
 type Queries struct {
-	Shipped                   ShippedQueries
-	DeploymentMapping         string
-	CodeImportRepoEdge        string
-	Correlation               string
-	DeployableUnit            string
-	WorkloadMaterialization   string
-	ServiceCatalogCorrelation string
-	AWSCloudRuntimeDrift      string
-	ContainerImageIdentity    string
+	Shipped                              ShippedQueries
+	DeploymentMapping                    string
+	CodeImportRepoEdge                   string
+	Correlation                          string
+	DeployableUnit                       string
+	WorkloadMaterialization              string
+	ServiceCatalogCorrelation            string
+	AWSCloudRuntimeDrift                 string
+	ContainerImageIdentity               string
+	KubernetesCorrelationMaterialization string
 }
 
 // ProductionQueries is derived once at initialization from the shared
@@ -133,6 +135,10 @@ func DeriveQueries(shipped ShippedQueries) Queries {
 	}
 	if strings.TrimSpace(shipped.ContainerImageIdentity) != "" {
 		queries.ContainerImageIdentity = DeriveQueryAtMarker(shipped.ContainerImageIdentity, CorrelationReopenStageMarker, correlationReopenPartitionConjunct)
+	}
+	if strings.TrimSpace(shipped.KubernetesCorrelationMaterialization) != "" {
+		queries.KubernetesCorrelationMaterialization = DeriveQueryAtMarker(
+			shipped.KubernetesCorrelationMaterialization, CorrelationReopenStageMarker, correlationReopenPartitionConjunct)
 	}
 	return queries
 }

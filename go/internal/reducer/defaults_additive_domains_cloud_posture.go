@@ -91,6 +91,7 @@ func appendCloudPostureEdgeAdditiveDomains(definitions []DomainDefinition, handl
 			EdgeWriter:           handlers.KubernetesCorrelationEdgeWriter,
 			ReadinessLookup:      handlers.ReadinessLookup,
 			PriorGenerationCheck: handlers.PriorGenerationCheck,
+			ReopenEpochRecorder:  handlers.KubernetesCorrelationReopenRecorder,
 			Tracer:               handlers.Tracer,
 			Instruments:          handlers.Instruments,
 		}

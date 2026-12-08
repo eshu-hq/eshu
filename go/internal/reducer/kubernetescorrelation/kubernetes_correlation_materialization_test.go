@@ -5,6 +5,7 @@ package kubernetescorrelation
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -330,5 +331,153 @@ func TestKubernetesCorrelationMaterializationReprojectionIsIdempotent(t *testing
 	}
 	if payloadcore.AnyToString(first.writtenRows[0]["source_uid"]) != payloadcore.AnyToString(second.writtenRows[0]["source_uid"]) {
 		t.Fatal("reprojection produced a different edge source_uid; write is not deterministic")
+	}
+}
+
+// ociSourceStubLoader serves the cross-scope OCI source facts through the
+// OCI-only loader and counts calls to it, on top of the stub whose
+// ListActiveContainerImageIdentityFacts counts the 7-arm identity load.
+type ociSourceStubLoader struct {
+	*stubKubernetesCorrelationFactLoader
+	ociFacts []facts.Envelope
+	ociCalls int
+}
+
+func (l *ociSourceStubLoader) ListActiveKubernetesCorrelationOCISourceFacts(
+	context.Context,
+) ([]facts.Envelope, reducercontract.KubernetesCorrelationReopenEpoch, error) {
+	l.ociCalls++
+	return append([]facts.Envelope(nil), l.ociFacts...), reducercontract.KubernetesCorrelationReopenEpoch{
+		EpochCount:       int64(len(l.ociFacts)),
+		EpochFingerprint: "oci-fingerprint",
+	}, nil
+}
+
+// recordingReopenEpochRecorder captures claim-fenced OCI epoch writes.
+type recordingReopenEpochRecorder struct {
+	calls      int
+	workItemID string
+	claimedAt  time.Time
+	epoch      reducercontract.KubernetesCorrelationReopenEpoch
+	err        error
+}
+
+func (r *recordingReopenEpochRecorder) RecordKubernetesCorrelationReopenEpoch(
+	_ context.Context,
+	workItemID string,
+	claimedAt time.Time,
+	epoch reducercontract.KubernetesCorrelationReopenEpoch,
+) error {
+	r.calls++
+	r.workItemID, r.claimedAt, r.epoch = workItemID, claimedAt, epoch
+	return r.err
+}
+
+// splitOCIFixture separates the exact-digest fixture into its scope-local
+// kubernetes_live facts and its cross-scope OCI source facts.
+func splitOCIFixture(t *testing.T) (live, oci []facts.Envelope) {
+	t.Helper()
+	for _, env := range exactDigestEdgeFixture() {
+		if strings.HasPrefix(env.FactKind, "oci_registry.") {
+			oci = append(oci, env)
+			continue
+		}
+		live = append(live, env)
+	}
+	if len(oci) == 0 {
+		t.Fatal("fixture carries no oci_registry source facts")
+	}
+	return live, oci
+}
+
+// TestKubernetesCorrelationMaterializationRecordsOCIEpochOnClaimedRun pins the
+// #12231 reopen gate's write side: a claimed run records, after its edge
+// write, exactly the OCI epoch its source read saw, fenced on its claim; an
+// unclaimed run records nothing; a rejected claim fails the run.
+func TestKubernetesCorrelationMaterializationRecordsOCIEpochOnClaimedRun(t *testing.T) {
+	t.Parallel()
+
+	claimedAt := time.Date(2026, time.December, 8, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name      string
+		claimed   bool
+		recordErr error
+		wantCalls int
+		wantErr   bool
+	}{
+		{name: "claimed run records", claimed: true, wantCalls: 1},
+		{name: "unclaimed run records nothing", claimed: false, wantCalls: 0},
+		{name: "rejected claim fails the run", claimed: true, recordErr: reducercontract.ErrExecutionClaimRejected, wantCalls: 1, wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			live, oci := splitOCIFixture(t)
+			recorder := &recordingReopenEpochRecorder{err: tc.recordErr}
+			handler := KubernetesCorrelationMaterializationHandler{
+				FactLoader: &ociSourceStubLoader{
+					stubKubernetesCorrelationFactLoader: &stubKubernetesCorrelationFactLoader{scopeFacts: live},
+					ociFacts:                            oci,
+				},
+				EdgeWriter:           &recordingKubernetesCorrelationEdgeWriter{},
+				ReadinessLookup:      readyLookup(true, true),
+				PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return true, nil },
+				ReopenEpochRecorder:  recorder,
+			}
+			intent := kubernetesCorrelationMaterializationIntent()
+			if tc.claimed {
+				intent.ClaimedAt = &claimedAt
+			}
+			_, err := handler.Handle(context.Background(), intent)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("Handle() error = %v, wantErr %v", err, tc.wantErr)
+			}
+			if recorder.calls != tc.wantCalls {
+				t.Fatalf("record calls = %d, want %d", recorder.calls, tc.wantCalls)
+			}
+			if tc.wantCalls == 0 {
+				return
+			}
+			if recorder.workItemID != intent.IntentID || !recorder.claimedAt.Equal(claimedAt) {
+				t.Fatalf("recorded (%q, %v), want (%q, %v)", recorder.workItemID, recorder.claimedAt, intent.IntentID, claimedAt)
+			}
+			if recorder.epoch.EpochFingerprint != "oci-fingerprint" || recorder.epoch.EpochCount != int64(len(oci)) {
+				t.Fatalf("recorded epoch = %+v, want the epoch the OCI read returned", recorder.epoch)
+			}
+		})
+	}
+}
+
+// TestKubernetesCorrelationMaterializationPrefersOCISourceLoader pins the
+// #12231 decoupling: when the loader offers the OCI-only snapshot read, the
+// handler resolves RUNS_IMAGE against it and never reads the 7-arm identity
+// set whose epoch git and cloud churn keep moving.
+func TestKubernetesCorrelationMaterializationPrefersOCISourceLoader(t *testing.T) {
+	t.Parallel()
+
+	liveFacts, ociFacts := splitOCIFixture(t)
+	loader := &ociSourceStubLoader{
+		stubKubernetesCorrelationFactLoader: &stubKubernetesCorrelationFactLoader{scopeFacts: liveFacts},
+		ociFacts:                            ociFacts,
+	}
+	writer := &recordingKubernetesCorrelationEdgeWriter{}
+	handler := KubernetesCorrelationMaterializationHandler{
+		FactLoader:           loader,
+		EdgeWriter:           writer,
+		ReadinessLookup:      readyLookup(true, true),
+		PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return true, nil },
+	}
+
+	if _, err := handler.Handle(context.Background(), kubernetesCorrelationMaterializationIntent()); err != nil {
+		t.Fatalf("Handle returned error: %v", err)
+	}
+	if loader.ociCalls != 1 {
+		t.Fatalf("OCI source loads = %d, want 1", loader.ociCalls)
+	}
+	if loader.activeCalls != 0 {
+		t.Fatalf("7-arm identity loads = %d, want 0", loader.activeCalls)
+	}
+	if len(writer.writtenRows) != 1 {
+		t.Fatalf("written RUNS_IMAGE rows = %d, want 1 (the OCI-only read must still resolve the exact digest)", len(writer.writtenRows))
 	}
 }

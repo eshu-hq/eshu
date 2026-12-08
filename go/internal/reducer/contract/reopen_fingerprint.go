@@ -117,6 +117,34 @@ type ContainerIdentityReopenFingerprintRecorder interface {
 	) error
 }
 
+// KubernetesCorrelationMaterializationLogicVersion is the version of the
+// kubernetes_correlation_materialization handler logic a recorded OCI epoch
+// was taken under (#12231). Bump it when the RUNS_IMAGE derivation changes so
+// every recorded item re-opens once under the new logic.
+const KubernetesCorrelationMaterializationLogicVersion = 1
+
+// KubernetesCorrelationReopenEpoch is the OCI-only epoch (count, max
+// observed_at, ordered-set fingerprint of the active OCI tag, manifest, and
+// index facts) a kubernetes_correlation_materialization run read, probed in
+// the same snapshot as its source rows (#12231). It has the identity epoch's
+// shape and shares its table, keyed by work_item_id.
+type KubernetesCorrelationReopenEpoch = ContainerIdentityReopenEpoch
+
+// KubernetesCorrelationReopenEpochRecorder stores the
+// KubernetesCorrelationReopenEpoch of a kubernetes_correlation_materialization
+// run that is about to succeed, so the deferred-maintenance reopen leaves the
+// item succeeded while no OCI evidence moved (#12231). The write is fenced on
+// the exact claim and must return an error wrapping ErrExecutionClaimRejected
+// when that claim no longer holds the item.
+type KubernetesCorrelationReopenEpochRecorder interface {
+	RecordKubernetesCorrelationReopenEpoch(
+		ctx context.Context,
+		workItemID string,
+		claimedAt time.Time,
+		epoch KubernetesCorrelationReopenEpoch,
+	) error
+}
+
 // WorkloadMaterializationLogicVersion is declared in change_signal.go
 // (#10878, same value and bump contract); it is not redeclared here.
 // ServiceCatalogCorrelationLogicVersion is the version of the

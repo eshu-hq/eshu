@@ -54,25 +54,36 @@ const containerIdentityCurrentEpochCTE = `, current_epoch(cnt, max_observed, fin
 // failed-generation exclusion, $1 domain line, stage marker, and order,
 // plus one input_changed column. The caller re-opens the rows whose
 // input_changed is true and counts the rest as skipped_unchanged.
-var listContainerIdentityReopenCandidatesQuery = backfill.ScopeReplayFloorCTE +
-	containerIdentityCurrentEpochCTE +
-	`SELECT work.work_item_id,
+var listContainerIdentityReopenCandidatesQuery = epochReopenCandidatesQuery(
+	containerIdentityCurrentEpochCTE, reducercontract.ContainerImageIdentityLogicVersion,
+)
+
+// epochReopenCandidatesQuery builds an epoch-gated reopen listing (#10878):
+// an item re-opens when its container_identity_reopen_epochs row is missing,
+// was taken under another logic version, or differs from the epoch the
+// currentEpochCTE recomputes once per pass. Both epoch-gated domains share
+// this one shape and the table, which is keyed by work_item_id alone.
+func epochReopenCandidatesQuery(currentEpochCTE string, logicVersion int) string {
+	return backfill.ScopeReplayFloorCTE +
+		currentEpochCTE +
+		`SELECT work.work_item_id,
        (epoch.work_item_id IS NULL
         OR epoch.logic_version IS DISTINCT FROM ` +
-	strconv.Itoa(reducercontract.ContainerImageIdentityLogicVersion) + `
+		strconv.Itoa(logicVersion) + `
         OR epoch.epoch_count IS DISTINCT FROM current_epoch.cnt
         OR epoch.epoch_max_observed_at IS DISTINCT FROM current_epoch.max_observed
         OR epoch.epoch_fingerprint IS DISTINCT FROM current_epoch.fingerprint) AS input_changed
 ` +
-	backfill.ScopeReplayFloorJoins +
-	`CROSS JOIN current_epoch
+		backfill.ScopeReplayFloorJoins +
+		`CROSS JOIN current_epoch
 LEFT JOIN container_identity_reopen_epochs AS epoch
   ON epoch.work_item_id = work.work_item_id
 ` +
-	backfill.ScopeReplayFloorStage +
-	`  AND work.domain = $1
+		backfill.ScopeReplayFloorStage +
+		`  AND work.domain = $1
 ` +
-	backfill.ScopeReplayFloorBound
+		backfill.ScopeReplayFloorBound
+}
 
 // recordContainerIdentityReopenEpochQuery stores the identity epoch of a
 // container_image_identity run that is about to succeed. The claimant CTE
@@ -87,13 +98,19 @@ LEFT JOIN container_identity_reopen_epochs AS epoch
 // $1 work_item_id, $2 claimed_at (the claim's last_attempt_at), $3
 // epoch_count, $4 epoch_max_observed_at (NULL on an empty set), $5
 // epoch_fingerprint, $6 logic_version.
-const recordContainerIdentityReopenEpochQuery = `
+var recordContainerIdentityReopenEpochQuery = recordEpochReopenQuery("container_image_identity")
+
+// recordEpochReopenQuery builds the claim-fenced epoch upsert for one
+// epoch-gated domain; the domain is a fixed literal so the claimant CTE can
+// never fence on another domain's item.
+func recordEpochReopenQuery(domain string) string {
+	return `
 WITH claimant AS MATERIALIZED (
     SELECT work_item_id
     FROM fact_work_items
     WHERE work_item_id = $1
       AND stage = 'reducer'
-      AND domain = 'container_image_identity'
+      AND domain = '` + domain + `'
       AND status IN ('claimed', 'running')
       AND last_attempt_at = $2
       AND claim_until > clock_timestamp()
@@ -114,6 +131,7 @@ SET epoch_count = EXCLUDED.epoch_count,
     recorded_at = EXCLUDED.recorded_at
 WHERE container_identity_reopen_epochs.claimed_at <= EXCLUDED.claimed_at
 `
+}
 
 // probeIdentityEpoch returns the epoch probe for the identity fact set.
 // When an LSN-fenced standby reader is configured (and the store is not pinned
@@ -148,7 +166,14 @@ func (s *FactStore) probeIdentityEpoch(ctx context.Context) (identityEpoch, erro
 }
 
 func queryIdentityEpoch(ctx context.Context, queryer db.Queryer) (identityEpoch, error) {
-	rows, err := queryer.QueryContext(ctx, probeIdentityEpochQuery)
+	return queryEpochWithQuery(ctx, queryer, probeIdentityEpochQuery)
+}
+
+// queryEpochWithQuery runs one (count, max(observed_at), fingerprint) epoch
+// probe; the 7-arm identity probe and the OCI-only kubernetes correlation
+// probe share it.
+func queryEpochWithQuery(ctx context.Context, queryer db.Queryer, query string) (identityEpoch, error) {
+	rows, err := queryer.QueryContext(ctx, query)
 	if err != nil {
 		return identityEpoch{}, fmt.Errorf("probe identity epoch: %w", err)
 	}
@@ -427,7 +452,19 @@ func listContainerIdentityReopenCandidates(
 	queryer db.Queryer,
 	domain string,
 ) ([]string, int, error) {
-	rows, err := queryer.QueryContext(ctx, listContainerIdentityReopenCandidatesQuery, domain)
+	return listEpochReopenCandidates(ctx, queryer, listContainerIdentityReopenCandidatesQuery, domain)
+}
+
+// listEpochReopenCandidates runs one epoch-gated listing built by
+// epochReopenCandidatesQuery and splits its rows into the items to re-open
+// and the count left succeeded.
+func listEpochReopenCandidates(
+	ctx context.Context,
+	queryer db.Queryer,
+	query string,
+	domain string,
+) ([]string, int, error) {
+	rows, err := queryer.QueryContext(ctx, query, domain)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list %s reopen candidates: %w", domain, err)
 	}
@@ -438,7 +475,7 @@ func listContainerIdentityReopenCandidates(
 		var workItemID string
 		var inputChanged bool
 		if err := rows.Scan(&workItemID, &inputChanged); err != nil {
-			return nil, 0, fmt.Errorf("scan container_image_identity reopen candidate: %w", err)
+			return nil, 0, fmt.Errorf("scan %s reopen candidate: %w", domain, err)
 		}
 		if strings.TrimSpace(workItemID) == "" {
 			continue
@@ -450,7 +487,7 @@ func listContainerIdentityReopenCandidates(
 		reopen = append(reopen, workItemID)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, 0, fmt.Errorf("list container_image_identity reopen candidates: %w", err)
+		return nil, 0, fmt.Errorf("list %s reopen candidates: %w", domain, err)
 	}
 	return reopen, skipped, nil
 }

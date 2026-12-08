@@ -195,3 +195,36 @@ func TestTargetedReopenLocksGatedAWSAndContainerItemsInWorkItemIDOrder(t *testin
 		t.Fatalf("reopened = %v, want aws=3 container=3", reopened)
 	}
 }
+
+// TestTargetedReopenGatesKubernetesCorrelationOnOCIEpoch pins the #12231 OCI
+// epoch gate on the partition-scoped pass: with the gated listing wired,
+// kubernetes_correlation_materialization leaves unchanged items succeeded and
+// reopens the rest in work_item_id order.
+func TestTargetedReopenGatesKubernetesCorrelationOnOCIEpoch(t *testing.T) {
+	affected := []backfill.ScopeGenerationPartition{{ScopeID: "scope-a", GenerationID: "gen-a"}}
+	tx := &reopenProofTx{responses: []*reopenProofRows{
+		{},
+		{},
+		{data: [][]string{
+			{"wi-k8s-b", "true"},
+			{"wi-k8s-quiet", "false"},
+			{"wi-k8s-a", "true"},
+		}},
+	}}
+	var events []string
+	store := owedOrderStore(tx, &events, nil)
+	store.ClearReopenOwed = nil
+	store.Queries.KubernetesCorrelationMaterialization = "mock-kubernetes-correlation-query"
+	store.CorrelationDomains = []string{string(reducer.DomainKubernetesCorrelationMaterialization)}
+	reopened, err := store.ReopenTargetedMaintenanceWorkItems(context.Background(), nil, nil, affected, map[backfill.ScopeGenerationPartition]struct{}{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"reopen wi-k8s-a", "reopen wi-k8s-b"}
+	if !reflect.DeepEqual(events, want) || !tx.committed {
+		t.Fatalf("gated kubernetes correlation reopen = %v (committed=%t), want %v", events, tx.committed, want)
+	}
+	if reopened[string(reducer.DomainKubernetesCorrelationMaterialization)] != 2 {
+		t.Fatalf("reopened = %v, want kubernetes_correlation_materialization=2", reopened)
+	}
+}

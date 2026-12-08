@@ -260,8 +260,8 @@ func (s Store) ReopenTargetedMaintenanceWorkItems(
 	for _, domain := range s.CorrelationDomains {
 		block := startTargetedReopenBlock(ctx, tracer)
 		// The gated domains sit behind the changed-evidence gate (#8283,
-		// #10877, #11942 Stage 2B); kubernetes_correlation_materialization keeps
-		// its partition-scoped listing.
+		// #10877, #11942 Stage 2B); kubernetes_correlation_materialization is
+		// behind its OCI-only epoch gate (#12231).
 		var workItemIDs []string
 		skippedUnchanged := 0
 		switch domain {
@@ -285,6 +285,13 @@ func (s Store) ReopenTargetedMaintenanceWorkItems(
 			if strings.TrimSpace(s.Queries.ContainerImageIdentity) != "" {
 				workItemIDs, skippedUnchanged, err = listChangedEvidenceReopenCandidatesForPartitions(
 					ctx, tx, domain, affected, s.Queries.ContainerImageIdentity, backfill.ScanDeployableUnitReopenCandidates)
+			} else {
+				workItemIDs, err = listSucceededReducerWorkItemIDsForDomainAndPartitions(ctx, tx, domain, affected, s.Queries.Correlation)
+			}
+		case string(reducer.DomainKubernetesCorrelationMaterialization):
+			if strings.TrimSpace(s.Queries.KubernetesCorrelationMaterialization) != "" {
+				workItemIDs, skippedUnchanged, err = listChangedEvidenceReopenCandidatesForPartitions(
+					ctx, tx, domain, affected, s.Queries.KubernetesCorrelationMaterialization, backfill.ScanDeployableUnitReopenCandidates)
 			} else {
 				workItemIDs, err = listSucceededReducerWorkItemIDsForDomainAndPartitions(ctx, tx, domain, affected, s.Queries.Correlation)
 			}

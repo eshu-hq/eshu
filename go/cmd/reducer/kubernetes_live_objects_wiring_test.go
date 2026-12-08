@@ -39,3 +39,16 @@ func TestBuildReducerKubernetesHandlersWiresLiveObjectsStore(t *testing.T) {
 		t.Fatalf("store database %T cannot begin a transaction", store.DB)
 	}
 }
+
+// TestBuildReducerKubernetesHandlersWiresCorrelationReopenRecorder proves the
+// production reducer records the OCI epoch of each claimed
+// kubernetes_correlation_materialization run (#12231); without it every
+// maintenance pass would re-open every item again.
+func TestBuildReducerKubernetesHandlersWiresCorrelationReopenRecorder(t *testing.T) {
+	t.Parallel()
+
+	handlers := buildReducerKubernetesHandlers(postgres.SQLDB{}, canonicalGraphWriters{}, &telemetry.Instruments{})
+	if _, ok := handlers.KubernetesCorrelationReopenRecorder.(postgres.IngestionStore); !ok {
+		t.Fatalf("KubernetesCorrelationReopenRecorder = %T, want postgres.IngestionStore", handlers.KubernetesCorrelationReopenRecorder)
+	}
+}

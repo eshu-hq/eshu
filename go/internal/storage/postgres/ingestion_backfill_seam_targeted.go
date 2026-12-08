@@ -97,6 +97,12 @@ func targetedProductionQueries() targeted.Queries {
 		targeted.CorrelationReopenStageMarker,
 		targeted.CorrelationReopenPartitionConjunct,
 	)
+	queries.Shipped.KubernetesCorrelationMaterialization = listKubernetesCorrelationReopenCandidatesQuery
+	queries.KubernetesCorrelationMaterialization = targeted.DeriveQueryAtMarker(
+		listKubernetesCorrelationReopenCandidatesQuery,
+		targeted.CorrelationReopenStageMarker,
+		targeted.CorrelationReopenPartitionConjunct,
+	)
 	return queries
 }
 

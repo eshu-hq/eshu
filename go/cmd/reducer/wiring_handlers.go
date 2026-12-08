@@ -278,10 +278,11 @@ func buildReducerKubernetesHandlers(
 		KubernetesCorrelationWriter: kubernetescorrelation.PostgresKubernetesCorrelationWriter{
 			DB: database,
 		},
-		KubernetesWorkloadNodeWriter:    graphWriters.kubernetesWorkloadNode,
-		KubernetesNamespaceNodeWriter:   graphWriters.kubernetesNamespaceNode,
-		KubernetesCorrelationEdgeWriter: graphWriters.kubernetesCorrelationEdge,
-		KubernetesLiveObjectsProjector:  kubeobjects.NewProjector(pgkubernetes.NewStore(database), instruments),
+		KubernetesWorkloadNodeWriter:        graphWriters.kubernetesWorkloadNode,
+		KubernetesNamespaceNodeWriter:       graphWriters.kubernetesNamespaceNode,
+		KubernetesCorrelationEdgeWriter:     graphWriters.kubernetesCorrelationEdge,
+		KubernetesCorrelationReopenRecorder: postgres.NewIngestionStore(database),
+		KubernetesLiveObjectsProjector:      kubeobjects.NewProjector(pgkubernetes.NewStore(database), instruments),
 	}
 }
 

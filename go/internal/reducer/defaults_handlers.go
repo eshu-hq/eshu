@@ -207,6 +207,11 @@ type KubernetesHandlers struct {
 	// handler also gates on ReadinessLookup so edges never resolve against
 	// uncommitted KubernetesWorkload nodes.
 	KubernetesCorrelationEdgeWriter kubernetescorrelation.KubernetesCorrelationEdgeWriter
+	// KubernetesCorrelationReopenRecorder stores the OCI epoch a claimed
+	// correlation materialization run read, so the deferred-maintenance
+	// reopen skips the item while no OCI evidence moved (#12231). Nil records
+	// nothing; the next maintenance pass then re-opens the item.
+	KubernetesCorrelationReopenRecorder reducercontract.KubernetesCorrelationReopenEpochRecorder
 }
 
 // CrossplaneHandlers groups the Crossplane Claim -> XRD SATISFIED_BY edge

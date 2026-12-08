@@ -74,7 +74,7 @@ and in the bootstrap index, and it touches finished runs only.
 | `service_catalog_correlation` | Same gate |
 | `aws_cloud_runtime_drift` | Its fingerprint row is missing, the logic version moved, the `aws_resource` fingerprint differs, or the run was never audited or last audited more than 24 hours ago |
 | `container_image_identity` | The fleet identity epoch changed, the logic version moved, or no epoch is recorded. Any change re-opens every recorded run |
-| `kubernetes_correlation_materialization` | Always |
+| `kubernetes_correlation_materialization` | The OCI-only epoch (active OCI tag, manifest, and index facts) changed, the logic version moved, or no epoch is recorded. Git and cloud image-reference churn never re-opens it. An OCI scope activates only after its source nodes are projected, so a moved epoch also covers source-node arrival (#12231) |
 
 `deployment_mapping` and `code_import_repo_edge` have separate passes with the
 same shape (`storage/postgres/ingestion_reopen_deployment_mapping.go`,

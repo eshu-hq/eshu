@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 )
@@ -173,9 +174,9 @@ func TestReopenCorrelationDomainLocksInWorkItemIDOrder(t *testing.T) {
 		rows   [][]any
 	}{
 		{
-			name:   "ungated kubernetes_correlation_materialization",
+			name:   "gated kubernetes_correlation_materialization",
 			domain: "kubernetes_correlation_materialization",
-			rows:   [][]any{{"work-item-c"}, {"work-item-b"}, {"work-item-a"}},
+			rows:   [][]any{{"work-item-c", true}, {"work-item-skip", false}, {"work-item-b", true}, {"work-item-a", true}},
 		},
 		{
 			name:   "gated deployable_unit_correlation",
@@ -245,5 +246,104 @@ func TestReopenCorrelationDomainLocksInWorkItemIDOrder(t *testing.T) {
 				t.Fatalf("%s pg_notify count = %d, want 1", tc.domain, notifyCount)
 			}
 		})
+	}
+}
+
+// TestReopenKubernetesCorrelationMaterializationIsOCIEpochGated is the #12231
+// reopen-amplifier regression: every deferred-maintenance pass re-opened every
+// succeeded kubernetes_correlation_materialization item even when no OCI
+// evidence moved, re-running the identity load in the middle of git and cloud
+// ingestion waves. The listing must carry the changed-evidence verdict computed
+// from the OCI-only epoch (the arm the domain consumes, never the git or cloud
+// arms) and leave unchanged items succeeded.
+func TestReopenKubernetesCorrelationMaterializationIsOCIEpochGated(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{{rows: [][]any{{"work-item-changed", true}, {"work-item-quiet", false}}}},
+		execResults:    []sql.Result{rowsAffectedResult{rowsAffected: 1}},
+	}
+	store := IngestionStore{database: db, Now: time.Now}
+	transitioned, err := store.ReopenSucceededReducerWorkItems(
+		context.Background(), nil, nil, []string{"kubernetes_correlation_materialization"},
+	)
+	if err != nil {
+		t.Fatalf("ReopenSucceededReducerWorkItems() error = %v, want nil", err)
+	}
+	if transitioned != 1 {
+		t.Fatalf("transitioned = %d, want 1 (the quiet item stays succeeded)", transitioned)
+	}
+	if len(db.queries) != 1 {
+		t.Fatalf("list query count = %d, want 1", len(db.queries))
+	}
+	query := db.queries[0].query
+	for _, want := range []string{"input_changed", "oci_registry.image_manifest", "container_identity_reopen_epochs", "domain = $1"} {
+		if !strings.Contains(query, want) {
+			t.Fatalf("kubernetes correlation listing lacks %q:\n%s", want, query)
+		}
+	}
+	for _, nonOCI := range []string{"content_entity", "aws_image_reference", "dockerfile_stages"} {
+		if strings.Contains(query, nonOCI) {
+			t.Fatalf("kubernetes correlation listing gates on non-OCI identity arm %q:\n%s", nonOCI, query)
+		}
+	}
+	for _, exec := range db.execs {
+		if len(exec.args) < 2 {
+			continue
+		}
+		if ids, ok := exec.args[1].(array.StringArray); ok && !reflect.DeepEqual([]string(ids), []string{"work-item-changed"}) {
+			t.Fatalf("reopened ids = %v, want [work-item-changed]", ids)
+		}
+	}
+}
+
+// TestKubernetesCorrelationOCIQueriesDeriveFromTheIdentityQueries locks the
+// #12231 derivation: the OCI arm is a verbatim disjunct of the 7-arm filter
+// (so the identity partial indexes still apply), and the OCI page and probe
+// texts are the shipped identity texts with only that filter swapped.
+func TestKubernetesCorrelationOCIQueriesDeriveFromTheIdentityQueries(t *testing.T) {
+	t.Parallel()
+
+	if !strings.Contains(identityFactFilterSQL, kubernetesCorrelationOCIFactFilterSQL) {
+		t.Fatalf("OCI arm is not a verbatim disjunct of identityFactFilterSQL:\n%s", kubernetesCorrelationOCIFactFilterSQL)
+	}
+	for name, query := range map[string]string{
+		"page":    listActiveKubernetesCorrelationOCISourceFactsQuery,
+		"probe":   probeKubernetesCorrelationOCIEpochQuery,
+		"listing": listKubernetesCorrelationReopenCandidatesQuery,
+	} {
+		if strings.Contains(query, identityFactFilterSQL) || !strings.Contains(query, kubernetesCorrelationOCIFactFilterSQL) {
+			t.Fatalf("%s query did not swap the 7-arm filter for the OCI arm:\n%s", name, query)
+		}
+	}
+	if !strings.Contains(listActiveKubernetesCorrelationOCISourceFactsQuery, "OR FALSE") {
+		t.Fatal("OCI page query lost the load-bearing OR FALSE SubPlan guard")
+	}
+	if !strings.Contains(recordKubernetesCorrelationReopenEpochQuery, "AND domain = 'kubernetes_correlation_materialization'") {
+		t.Fatalf("record query does not fence on the kubernetes correlation domain:\n%s", recordKubernetesCorrelationReopenEpochQuery)
+	}
+	if !strings.Contains(recordContainerIdentityReopenEpochQuery, "AND domain = 'container_image_identity'") {
+		t.Fatal("container identity record query lost its domain fence")
+	}
+}
+
+// TestRecordKubernetesCorrelationReopenEpochRejectsLostClaim proves a zero-row
+// upsert (the claim no longer holds the item) surfaces as a claim rejection.
+func TestRecordKubernetesCorrelationReopenEpochRejectsLostClaim(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeExecQueryer{execResults: []sql.Result{rowsAffectedResult{rowsAffected: 0}}}
+	store := IngestionStore{database: db}
+	err := store.RecordKubernetesCorrelationReopenEpoch(context.Background(), "work-1",
+		time.Date(2026, time.December, 8, 0, 0, 0, 0, time.UTC),
+		reducercontract.KubernetesCorrelationReopenEpoch{EpochCount: 3, EpochFingerprint: "f"})
+	if !errors.Is(err, reducercontract.ErrExecutionClaimRejected) {
+		t.Fatalf("error = %v, want ErrExecutionClaimRejected", err)
+	}
+	if len(db.execs) != 1 || db.execs[0].query != recordKubernetesCorrelationReopenEpochQuery {
+		t.Fatalf("execs = %+v, want one record upsert", db.execs)
+	}
+	if got := db.execs[0].args[5]; got != reducercontract.KubernetesCorrelationMaterializationLogicVersion {
+		t.Fatalf("logic version arg = %v, want %d", got, reducercontract.KubernetesCorrelationMaterializationLogicVersion)
 	}
 }

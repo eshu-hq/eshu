@@ -344,3 +344,22 @@ func TestTargetedProductionQueriesDeriveContainerIdentityAtStageMarker(t *testin
 		t.Fatalf("ContainerImageIdentity derived query mismatch:\ngot:\n%s\nwant:\n%s", queries.ContainerImageIdentity, want)
 	}
 }
+
+func TestTargetedProductionQueriesDeriveKubernetesCorrelationAtStageMarker(t *testing.T) {
+	t.Parallel()
+
+	queries := targetedProductionQueries()
+	marker := targeted.CorrelationReopenStageMarker
+	prefix, suffix, ok := strings.Cut(listKubernetesCorrelationReopenCandidatesQuery, marker)
+	if !ok {
+		t.Fatalf("listKubernetesCorrelationReopenCandidatesQuery missing marker %q", marker)
+	}
+	want := prefix + marker + targeted.CorrelationReopenPartitionConjunct + suffix
+	if queries.KubernetesCorrelationMaterialization != want {
+		t.Fatalf("KubernetesCorrelationMaterialization derived query mismatch:\ngot:\n%s\nwant:\n%s",
+			queries.KubernetesCorrelationMaterialization, want)
+	}
+	if queries.Shipped.KubernetesCorrelationMaterialization != listKubernetesCorrelationReopenCandidatesQuery {
+		t.Fatal("shipped kubernetes correlation listing is not the whole-pass OCI-epoch listing")
+	}
+}

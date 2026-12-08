@@ -175,8 +175,8 @@ func (s IngestionStore) ReopenSucceededReducerWorkItems(
 // domains are not gated on the partition memo, so skipped_by_memo is always 0.
 // deployable_unit_correlation (#8283), workload_materialization and
 // service_catalog_correlation (#10877), aws_cloud_runtime_drift (#10878),
-// and container_image_identity (#10878) are behind the changed-evidence
-// gate: their listings return each candidate's input_changed verdict, and
+// container_image_identity (#10878), and kubernetes_correlation_materialization
+// (OCI-only epoch, #12231) are behind the changed-evidence gate: their listings return each candidate's input_changed verdict, and
 // the unchanged ones are counted as skipped_unchanged instead of re-opened.
 //
 // Lock-order rule L1 (#11728): each domain's listed ids are sorted in canonical
@@ -203,13 +203,17 @@ func (s IngestionStore) reopenCorrelationDomain(
 	gatedQuery, mapGated := backfill.ListCorpusReopenCandidatesQueries[domain]
 	gated := mapGated ||
 		domain == string(reducer.DomainAWSCloudRuntimeDrift) ||
-		domain == string(reducer.DomainContainerImageIdentity)
+		domain == string(reducer.DomainContainerImageIdentity) ||
+		domain == string(reducer.DomainKubernetesCorrelationMaterialization)
 	if gated {
 		switch domain {
 		case string(reducer.DomainAWSCloudRuntimeDrift):
 			workItemIDs, skippedUnchanged, err = listAWSDriftReopenCandidates(ctx, s.database, domain)
 		case string(reducer.DomainContainerImageIdentity):
 			workItemIDs, skippedUnchanged, err = listContainerIdentityReopenCandidates(ctx, s.database, domain)
+		case string(reducer.DomainKubernetesCorrelationMaterialization):
+			workItemIDs, skippedUnchanged, err = listEpochReopenCandidates(
+				ctx, s.database, listKubernetesCorrelationReopenCandidatesQuery, domain)
 		default:
 			workItemIDs, skippedUnchanged, err = listCorpusReopenCandidates(ctx, s.database, gatedQuery, domain)
 		}

@@ -5,12 +5,20 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // handlerFactLoader serves the handler's scope-local loads from nothing and its
@@ -106,5 +114,140 @@ func TestContainerImageIdentityHandlerDecidesNothingOnATornSet(t *testing.T) {
 	}
 	if loads := q.loadCalls.Load(); loads != 2 {
 		t.Fatalf("loader executions = %d, want 2 (two bounded attempts, no third)", loads)
+	}
+}
+
+// churningIdentityQueryer models the production contention behind the
+// kubernetes_correlation_materialization identity_epoch_unstable dead-letters
+// (#12231): every epoch probe sees a different 7-arm identity epoch because
+// git and cloud image-reference facts keep committing, while the OCI rows a
+// RUNS_IMAGE decision consumes never change. Every cross-scope source page
+// returns one OCI tag observation and records its text so the test can prove
+// which filter ran; the scope-local kubernetes_live load returns no rows.
+type churningIdentityQueryer struct {
+	epoch      atomic.Int64
+	probeCalls atomic.Int64
+	pageCalls  atomic.Int64
+	mu         sync.Mutex
+	pageTexts  []string
+}
+
+func (*churningIdentityQueryer) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, fmt.Errorf("churningIdentityQueryer: unexpected ExecContext call")
+}
+
+func (q *churningIdentityQueryer) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	if !strings.Contains(query, "LIMIT") {
+		epoch := int64(1) // the OCI-only epoch never moves
+		if strings.Contains(query, "content_entity") {
+			q.probeCalls.Add(1)
+			epoch = q.epoch.Add(1) // a git/cloud commit landed since the last 7-arm probe
+		}
+		return &queueFakeRows{rows: [][]any{{
+			epoch,
+			sql.NullTime{Time: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Valid: true},
+			"",
+		}}}, nil
+	}
+	if !strings.Contains(query, "oci_registry") {
+		// The handler's scope-local kubernetes_live kinds load: nothing live.
+		return &queueFakeRows{}, nil
+	}
+	q.pageCalls.Add(1)
+	q.mu.Lock()
+	q.pageTexts = append(q.pageTexts, query)
+	q.mu.Unlock()
+	return &queueFakeRows{rows: [][]any{{
+		"fact-oci-1", "scope-oci", "gen-oci",
+		"oci_registry.image_tag_observation", "stable-key-1", "1.0.0",
+		"oci_registry", int64(0), "reported", "oci_registry",
+		"source-key-1", "uri://example", "rec-1",
+		time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		false,
+		[]byte(`{}`),
+	}}}, nil
+}
+
+// kubernetesCorrelationStoreLoader serves the handler's scope-local loads
+// from nothing and every cross-scope load from the real FactStore through
+// method promotion, so the handler picks whichever cross-scope loader the
+// production FactStore implements.
+type kubernetesCorrelationStoreLoader struct {
+	*FactStore
+}
+
+func (kubernetesCorrelationStoreLoader) ListFacts(context.Context, string, string) ([]facts.Envelope, error) {
+	return nil, nil
+}
+
+type recordingKubernetesCorrelationEdgeWriter struct {
+	retracts int
+	writes   int
+}
+
+func (w *recordingKubernetesCorrelationEdgeWriter) WriteKubernetesCorrelationEdges(context.Context, []map[string]any, string, string, string) error {
+	w.writes++
+	return nil
+}
+
+func (w *recordingKubernetesCorrelationEdgeWriter) RetractKubernetesCorrelationEdges(context.Context, []string, string, string) error {
+	w.retracts++
+	return nil
+}
+
+// TestKubernetesCorrelationMaterializationIgnoresNonOCIIdentityChurn is the
+// #12231 regression: kubernetes_correlation_materialization consumes only the
+// OCI tag, manifest, and index rows of the identity set, yet it read them
+// through the shared 7-arm IdentityEpochCache. Under sustained git/cloud
+// identity churn every attempt failed identity_epoch_unstable, a counting
+// failure class, so the intent dead-lettered although no OCI evidence moved.
+// The handler must read its OCI source rows on their own consistent snapshot,
+// never probe the 7-arm epoch, and succeed.
+func TestKubernetesCorrelationMaterializationIgnoresNonOCIIdentityChurn(t *testing.T) {
+	t.Parallel()
+
+	q := &churningIdentityQueryer{}
+	store := newFactStoreWithCache(q, 0)
+	writer := &recordingKubernetesCorrelationEdgeWriter{}
+	handler := kubernetescorrelation.KubernetesCorrelationMaterializationHandler{
+		FactLoader: kubernetesCorrelationStoreLoader{FactStore: store},
+		EdgeWriter: writer,
+	}
+
+	result, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-k8s-churn",
+		ScopeID:      "cluster-scope-1",
+		GenerationID: "gen-1",
+		SourceSystem: "kubernetes_live",
+		Domain:       reducercontract.DomainKubernetesCorrelationMaterialization,
+		Cause:        "kubernetes live workloads observed",
+	})
+	if err != nil {
+		var classified interface{ FailureClass() string }
+		if errors.As(err, &classified) {
+			t.Fatalf("Handle() error = %v (failure class %q), want success under non-OCI identity churn", err, classified.FailureClass())
+		}
+		t.Fatalf("Handle() error = %v, want success under non-OCI identity churn", err)
+	}
+	if result.Status != reducercontract.ResultStatusSucceeded {
+		t.Fatalf("Handle() status = %q, want succeeded", result.Status)
+	}
+	if probes := q.probeCalls.Load(); probes != 0 {
+		t.Fatalf("7-arm identity epoch probes = %d, want 0 (the OCI source read must not contend on the shared epoch)", probes)
+	}
+	if pages := q.pageCalls.Load(); pages != 1 {
+		t.Fatalf("source page queries = %d, want 1", pages)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for _, text := range q.pageTexts {
+		for _, nonOCI := range []string{"content_entity", "aws_image_reference", "dockerfile_stages"} {
+			if strings.Contains(text, nonOCI) {
+				t.Fatalf("source page query reads non-OCI identity arm %q:\n%s", nonOCI, text)
+			}
+		}
+	}
+	if writer.retracts != 1 {
+		t.Fatalf("retracts = %d, want 1", writer.retracts)
 	}
 }
