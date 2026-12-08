@@ -92,10 +92,25 @@ func TestDropOversizedIndexKeysPermutationInvariant(t *testing.T) {
 	t.Parallel()
 	rapid.Check(t, func(t *rapid.T) {
 		mat := testMaterialization(t)
+		// Deep-copy every row slice the filter reads before reversing: a
+		// plain struct copy shares the backing arrays, so reversing the
+		// copy would reverse the original and the test would compare a
+		// run against itself (always green, even on order-sensitive
+		// code). Rows themselves are never mutated by the filter, so a
+		// slice-level copy is sufficient.
 		reversed := mat
+		reversed.Modules = append([]ModuleRow(nil), mat.Modules...)
+		reversed.Entities = append([]EntityRow(nil), mat.Entities...)
+		reversed.Parameters = append([]ParameterRow(nil), mat.Parameters...)
+		reversed.Imports = append([]ImportRow(nil), mat.Imports...)
+		reversed.ClassMembers = append([]ClassMemberRow(nil), mat.ClassMembers...)
+		reversed.NestedFuncs = append([]NestedFunctionRow(nil), mat.NestedFuncs...)
 		slices.Reverse(reversed.Modules)
 		slices.Reverse(reversed.Entities)
 		slices.Reverse(reversed.Parameters)
+		slices.Reverse(reversed.Imports)
+		slices.Reverse(reversed.ClassMembers)
+		slices.Reverse(reversed.NestedFuncs)
 		kept, dropped := DropOversizedIndexKeys(mat)
 		keptReversed, droppedReversed := DropOversizedIndexKeys(reversed)
 		if !slices.Equal(keptEntityKeys(kept), keptEntityKeys(keptReversed)) {

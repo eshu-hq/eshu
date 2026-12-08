@@ -9,7 +9,10 @@
 # target today (scripts/parser-fuzz-baseline.txt, generated from the tree)
 # and fails on any parser package outside that set with no
 # `func Fuzz...(*testing.F)` in a *_test.go file -- the same per-file
-# definition scripts/ci/run-go-fuzz.sh discovers with.
+# definition scripts/ci/run-go-fuzz.sh discovers with: a top-level
+# `func FuzzXxx(<name> *<testing>.F)` where Xxx is empty or starts with an
+# ASCII capital, digit or underscore, with exactly one parameter of type
+# *testing.F (resolving any "testing" import alias or dot import).
 #
 # Usage:
 #   scripts/verify-parser-fuzz-coverage.sh
@@ -40,16 +43,127 @@ command -v rg >/dev/null 2>&1 || {
 	exit 2
 }
 
+# fuzz_targets_in_file prints each fuzz target name declared in one Go
+# *_test.go file. This mirrors scripts/ci/run-go-fuzz.sh discover_file
+# exactly (POSIX awk / mawk): strip Go comments, resolve "testing" import
+# aliases and dot imports, then accept only a top-level func whose name
+# continuation is empty or starts with [A-Z0-9_] and whose single parameter
+# is *<testing-alias>.F with no return values. Keep the two copies in sync;
+# scripts/test-verify-parser-fuzz-coverage.sh locks the semantics with
+# wrong-signature, lowercase-continuation, and method fixtures.
+fuzz_targets_in_file() {
+	awk '
+		function strip_line(s,    out, i, n, c, nx) {
+			out = ""; n = length(s); i = 1
+			while (i <= n) {
+				c = substr(s, i, 1); nx = (i < n) ? substr(s, i + 1, 1) : ""
+				if (in_block) {
+					if (c == "*" && nx == "/") { in_block = 0; out = out " "; i += 2 } else { i++ }
+				} else if (in_raw) {
+					out = out c; if (c == "`") in_raw = 0; i++
+				} else if (c == "\"" ) {
+					out = out c; i++
+					while (i <= n) {
+						c = substr(s, i, 1); out = out c; i++
+						if (c == "\\" && i <= n) { out = out substr(s, i, 1); i++ }
+						else if (c == "\"") break
+					}
+				} else if (c == "`") {
+					in_raw = 1; out = out c; i++
+				} else if (c == "/" && nx == "/") {
+					break
+				} else if (c == "/" && nx == "*") {
+					in_block = 1; out = out " "; i += 2
+				} else {
+					out = out c; i++
+				}
+			}
+			return out
+		}
+		function record_import(spec,    n, parts, i, item, pre) {
+			n = split(spec, parts, ";")
+			for (i = 1; i <= n; i++) {
+				item = parts[i]; gsub(/^[ \t]+|[ \t]+$/, "", item)
+				if (item ~ /(^|[ \t])("testing"|`testing`)$/) {
+					pre = item; sub(/("testing"|`testing`)$/, "", pre); gsub(/^[ \t]+|[ \t]+$/, "", pre)
+					if (pre == "") aliases["testing"] = 1
+					else if (pre == ".") dot_import = 1
+					else if (pre != "_") aliases[pre] = 1
+				}
+			}
+		}
+		function check_sig(sig,    fname, lp, rp, params, rest, pkg) {
+			if (sig !~ /^func[ \t]+Fuzz([A-Z0-9_][A-Za-z0-9_]*)?[ \t]*\(/) return
+			fname = sig; sub(/^func[ \t]+/, "", fname); sub(/[ \t]*\(.*/, "", fname)
+			lp = index(sig, "("); rp = index(sig, ")")
+			if (lp == 0 || rp <= lp) return
+			params = substr(sig, lp + 1, rp - lp - 1)
+			rest = substr(sig, rp + 1); sub(/\{.*/, "", rest); gsub(/[ \t]+/, "", rest)
+			if (rest != "") return
+			gsub(/^[ \t]+|[ \t]+$/, "", params); sub(/,[ \t]*$/, "", params); gsub(/[ \t]+$/, "", params)
+			if (index(params, ",") > 0) return
+			sub(/^[A-Za-z_][A-Za-z0-9_]*[ \t]+/, "", params)
+			gsub(/[ \t]+/, "", params)
+			if (params == "*F" && dot_import) { print fname; return }
+			if (params ~ /^\*[A-Za-z_][A-Za-z0-9_]*\.F$/) {
+				pkg = params; sub(/^\*/, "", pkg); sub(/\.F$/, "", pkg)
+				if (pkg in aliases) print fname
+			}
+		}
+		{
+			line = strip_line($0)
+			if (in_import) {
+				if (index(line, ")") > 0) {
+					pre = line; sub(/\).*/, "", pre); record_import(pre); in_import = 0
+				} else {
+					record_import(line)
+				}
+				next
+			}
+			if (line ~ /^[ \t]*import[ \t]*\(/) {
+				body = line; sub(/^[ \t]*import[ \t]*\(/, "", body)
+				if (index(body, ")") > 0) { sub(/\).*/, "", body); record_import(body) }
+				else { record_import(body); in_import = 1 }
+				next
+			}
+			if (line ~ /^[ \t]*import[ \t]+/) {
+				body = line; sub(/^[ \t]*import[ \t]+/, "", body); record_import(body); next
+			}
+			if (collecting) {
+				sig = sig " " line
+				if (index(sig, ")") > 0) { check_sig(sig); collecting = 0; sig = "" }
+				next
+			}
+			if (line ~ /^func[ \t]+Fuzz([A-Z0-9_][A-Za-z0-9_]*)?[ \t]*\(/) {
+				sig = line
+				if (index(sig, ")") > 0) { check_sig(sig); sig = "" }
+				else { collecting = 1 }
+			}
+		}
+	' "$1"
+}
+
+# dir_has_fuzz_target succeeds when any *_test.go file directly in dir
+# declares a fuzz target the runner would discover.
+dir_has_fuzz_target() {
+	local dir="$1" test_file names
+	for test_file in "$dir"/*_test.go; do
+		[ -f "$test_file" ] || continue
+		names="$(fuzz_targets_in_file "$test_file")"
+		[ -n "$names" ] && return 0
+	done
+	return 1
+}
+
 # lacking_packages prints every parser package dir (a dir under
 # go/internal/parser holding at least one .go file, outside testdata) with no
-# per-dir Fuzz match, one repo-root-relative path per line, sorted. The
-# definition matches the runner: a top-level `func Fuzz` line in a *_test.go
-# file directly in the package dir.
+# fuzz target the runner would discover, one repo-root-relative path per
+# line, sorted.
 lacking_packages() {
 	rg --files --glob '*.go' "$parser_root" | rg -v '/testdata/' | while IFS= read -r file; do
 		dirname "$file"
 	done | sort -u | while IFS= read -r dir; do
-		if ! rg --max-depth 1 -l --glob '*_test.go' '^func[[:space:]]+Fuzz' "$dir" >/dev/null 2>&1; then
+		if ! dir_has_fuzz_target "$dir"; then
 			printf '%s\n' "${dir#"${repo_root}"/}"
 		fi
 	done
@@ -69,7 +183,11 @@ fi
 
 grandfathered="$(mktemp "${TMPDIR:-/tmp}/parser-fuzz-baseline.XXXXXX")"
 trap 'rm -f "$grandfathered"' EXIT
-rg -v '^[[:space:]]*(#|$)' "$baseline" | sort -u >"$grandfathered"
+# An empty (header/comment-only) baseline is a valid state: it is the
+# end-goal of zero grandfathered packages. rg -v exits 1 when it selects
+# no lines, so guard the strip -- under set -euo pipefail an unguarded
+# strip aborts silently with exit 1 on exactly the success state.
+rg -v '^[[:space:]]*(#|$)' "$baseline" | sort -u >"$grandfathered" || true
 
 new_without_fuzz="$(mktemp "${TMPDIR:-/tmp}/parser-fuzz-new.XXXXXX")"
 trap 'rm -f "$grandfathered" "$new_without_fuzz"' EXIT
