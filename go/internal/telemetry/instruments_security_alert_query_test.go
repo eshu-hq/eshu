@@ -14,12 +14,12 @@ import (
 )
 
 // TestSecurityAlertEmptyAnswersCounterRecordsUnknownMembership proves the
-// empty-answer counter carries the host_scope_membership_unknown reason the
-// coverage classifier emits for a host-claim satellite no decoded target
-// provably covers. It reads the production outputs, not the test's own
-// literals: the registered instrument description must name the reason (the
-// lockstep with the closed reason set the handler publishes), and an Add
-// through the registered counter with that reason must land in the export.
+// empty-answer counter carries the host_scope_membership_unknown reason:
+// the registered instrument description names the token operators read,
+// and an Add through the registered counter with that reason lands in the
+// export. It does not compare the description against the classifier's
+// closed reason set; that lockstep lives in the pinned-set and OpenAPI
+// enum tests.
 func TestSecurityAlertEmptyAnswersCounterRecordsUnknownMembership(t *testing.T) {
 	t.Parallel()
 
@@ -55,14 +55,10 @@ func TestSecurityAlertEmptyAnswersCounterRecordsUnknownMembership(t *testing.T) 
 	if !found {
 		t.Fatalf("metric %s not exported", metricName)
 	}
-	// The description is the closed reason vocabulary operators read: it
-	// must name the satellite-membership reason, and the assertion must
-	// actually read it, so a token no production path emits is absent.
+	// The description is the reason vocabulary operators read: it must
+	// name the satellite-membership reason.
 	if !strings.Contains(description, "host_scope_membership_unknown") {
 		t.Fatalf("metric %s description %q does not name host_scope_membership_unknown", metricName, description)
-	}
-	if strings.Contains(description, "not_a_coverage_reason") {
-		t.Fatalf("metric %s description %q names a token no production path emits", metricName, description)
 	}
 	want := map[string]string{
 		MetricDimensionCoverageState: "not_configured",
