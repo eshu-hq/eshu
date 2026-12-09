@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/detail"
@@ -460,51 +459,4 @@ func (h *Handler) readSupplyChainImpactReadinessSnapshot(
 		return packet.ReadinessSnapshot{}, nil
 	}
 	return h.Readiness.ReadSupplyChainImpactReadiness(r.Context(), impact.ReadinessQuery(scope))
-}
-
-func (h *Handler) buildImpactFindingsPagination(
-	ctx context.Context,
-	filter impact.FindingFilter,
-	returned int,
-	limit int,
-	hasCursor bool,
-	truncated bool,
-	nextArgs map[string]any,
-	suggestedRollupTool string,
-) pagination.Metadata {
-	if !truncated && !hasCursor {
-		return pagination.CursorExact(returned, limit, returned, false, false, nil, suggestedRollupTool)
-	}
-	if h != nil && h.ImpactAggregates != nil {
-		aggFilter := impact.AggregateFilter{
-			CVEID:                filter.CVEID,
-			AdvisoryID:           filter.AdvisoryID,
-			PackageID:            filter.PackageID,
-			RepositoryID:         filter.RepositoryID,
-			SubjectDigest:        filter.SubjectDigest,
-			ImageRef:             filter.ImageRef,
-			Status:               filter.Status,
-			Ecosystem:            filter.Ecosystem,
-			WorkloadID:           filter.WorkloadID,
-			ServiceID:            filter.ServiceID,
-			Environment:          filter.Environment,
-			Severity:             filter.Severity,
-			DetectionProfile:     filter.DetectionProfile,
-			PriorityBucket:       filter.PriorityBucket,
-			MinPriorityScore:     filter.MinPriorityScore,
-			SuppressionState:     filter.SuppressionState,
-			IncludeSuppressed:    filter.IncludeSuppressed,
-			KEV:                  filter.KEV,
-			Reachability:         filter.Reachability,
-			AllowedRepositoryIDs: filter.AllowedRepositoryIDs,
-			AllowedScopeIDs:      filter.AllowedScopeIDs,
-		}
-		countTimer := startSupplyChainQueryStage(ctx, h.Logger, supplyChainImpactFindingsOperation, filter.RepositoryID, "impact_findings_count")
-		count, err := h.ImpactAggregates.CountSupplyChainImpactFindings(ctx, aggFilter)
-		donePaginationCountStage(ctx, countTimer, err, count.TotalFindings)
-		if err == nil {
-			return pagination.CursorExact(returned, limit, count.TotalFindings, hasCursor, truncated, nextArgs, suggestedRollupTool)
-		}
-	}
-	return pagination.CursorLowerBound(returned, limit, hasCursor, truncated, nextArgs, suggestedRollupTool)
 }

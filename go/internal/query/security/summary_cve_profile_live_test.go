@@ -41,7 +41,7 @@ type profiledPlanSummary struct {
 	totalDBHits               int64
 }
 
-type seededSecurityCorpus struct {
+type seededSummaryCVECorpus struct {
 	prefix, scopeAllowed, accountAllowed      string
 	hostAllowed1, hostAllowed2, hostOther     string
 	toxicAllowedUID, toxicOtherUID            string
@@ -73,13 +73,13 @@ func openSecurityProfileRunner(t *testing.T) *securityProfileRunner {
 	}
 	driver, err := neo4jdriver.NewDriverWithContext(dsn, authToken)
 	if err != nil {
-		t.Fatalf("open bolt driver %q: %v", dsn, err)
+		t.Fatalf("open bolt driver: %v", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := driver.VerifyConnectivity(ctx); err != nil {
 		_ = driver.Close(ctx)
-		t.Fatalf("verify bolt connectivity %q: %v", dsn, err)
+		t.Fatalf("verify bolt connectivity: %v", err)
 	}
 	t.Cleanup(func() { _ = driver.Close(context.Background()) })
 	return &securityProfileRunner{driver: driver, database: firstNonEmptyEnv("neo4j", "ESHU_LIVE_GRAPH_DATABASE", "ESHU_NEO4J_DATABASE", "ESHU_CYPHER_BOLT_DATABASE")}
@@ -177,7 +177,7 @@ func measureLatencies(t *testing.T, fn func() error) (p50, maxDur time.Duration)
 	return samples[len(samples)/2], samples[len(samples)-1]
 }
 
-func seedScaledSecurityCorpus(ctx context.Context, t *testing.T, r *securityProfileRunner) seededSecurityCorpus {
+func seedSummaryCVECorpus(ctx context.Context, t *testing.T, r *securityProfileRunner) seededSummaryCVECorpus {
 	t.Helper()
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	prefix := "prof12417-" + suffix + "-"
@@ -285,7 +285,7 @@ CREATE (:ToxicCombinationFinding {
 
 	slices.Sort(allCVE)
 	slices.Sort(scopedCVE)
-	return seededSecurityCorpus{
+	return seededSummaryCVECorpus{
 		prefix: prefix, scopeAllowed: scopeAllowed, accountAllowed: accountAllowed,
 		hostAllowed1: hostAllowed1, hostAllowed2: hostAllowed2, hostOther: hostOther,
 		toxicAllowedUID: toxicAllowedUID, toxicOtherUID: toxicOtherUID,
@@ -352,7 +352,7 @@ func TestLiveNeo4jSecuritySummaryAndCVECorrelationProfile(t *testing.T) {
 	}
 	assertRequiredIndexesOnline(ctx, t, runner)
 	seedStart := time.Now()
-	corpus := seedScaledSecurityCorpus(ctx, t, runner)
+	corpus := seedSummaryCVECorpus(ctx, t, runner)
 	if err := runner.ExecuteCypher(ctx, graph.CypherStatement{Cypher: `CALL db.resampleOutdatedIndexes()`}); err != nil {
 		t.Fatalf("CALL db.resampleOutdatedIndexes(): %v", err)
 	}
@@ -405,7 +405,7 @@ func TestLiveNeo4jSecuritySummaryAndCVECorrelationProfile(t *testing.T) {
 	verifySecurityHandlersEndToEnd(ctx, t, runner, corpus)
 }
 
-func verifySecurityHandlersEndToEnd(ctx context.Context, t *testing.T, runner *securityProfileRunner, corpus seededSecurityCorpus) {
+func verifySecurityHandlersEndToEnd(ctx context.Context, t *testing.T, runner *securityProfileRunner, corpus seededSummaryCVECorpus) {
 	t.Helper()
 	mux := http.NewServeMux()
 	(&Handler{Neo4j: runner, Profile: querycontract.ProfileLocalAuthoritative}).Mount(mux)

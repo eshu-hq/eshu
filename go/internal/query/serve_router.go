@@ -26,7 +26,6 @@ import (
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/query/search/unscoped"
 	"github.com/eshu-hq/eshu/go/internal/query/secrets"
-	querysecurity "github.com/eshu-hq/eshu/go/internal/query/security"
 	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
@@ -422,18 +421,7 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 		catalogStore.ReadFromRollup = advisory.RollupReadEnabled(coreEnvOrEmpty(deps.Getenv, advisory.RollupReadEnv))
 		router.SupplyChain.AdvisoryCatalog = catalogStore
 	}
-	router.Security = &querysecurity.Handler{
-		Neo4j:                    graphReader,
-		Content:                  contentReader,
-		AdvisoryEvidence:         router.SupplyChain.AdvisoryEvidence,
-		ImpactFindings:           router.SupplyChain.ImpactFindings,
-		SecurityAlerts:           router.SupplyChain.SecurityAlerts,
-		ContainerImageIdentities: router.SupplyChain.ContainerImageIdentities,
-		SBOMAttachments:          router.SupplyChain.SBOMAttachments,
-		Profile:                  profile,
-		Instruments:              instruments,
-		Logger:                   logger,
-	}
+	router.Security = newCoreSecurityHandler(graphReader, contentReader, router.SupplyChain, profile, instruments, logger)
 	router.ObservabilityCoverage = &ObservabilityCoverageHandler{
 		Content:      contentReader,
 		Correlations: coverage.NewPostgresCorrelationStoreWithReadStore(reader),
