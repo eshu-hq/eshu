@@ -202,6 +202,8 @@ func TestIPLiteralBalancerAddressesDropBracketedIPv6AndTrailingDot(t *testing.T)
 	t.Parallel()
 	row := routeRow("route-ipv6", []string{"api.example.com"}, []string{
 		"[::1]",
+		"[::1].",
+		"dualstack.[::1]",
 		"[2600:1f18::1]",
 		"172.20.146.102.",
 		"dualstack.172.20.146.102",

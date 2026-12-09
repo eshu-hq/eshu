@@ -81,16 +81,17 @@ func resolveDNSBridges(ctx context.Context, lookup CrossScopeLookup, snapshot Sn
 		}
 	}
 	for _, record := range records {
-		if record.AliasTarget == "" {
+		target := normalizedDNSTarget(record.AliasTarget)
+		if target == "" {
 			continue
 		}
-		owners := lbClaims[normalizeLBHost(record.AliasTarget)]
+		owners := lbClaims[target]
 		switch len(owners) {
 		case 0:
 		case 1:
 			obj := owners[0]
 			set.add(relExposedVia, obj.label, obj.uid, dnsRecordLabel, record.RecordUID,
-				resolutionDNSRecordLBTarget, normalizeLBHost(record.AliasTarget), optionalString(obj.cluster))
+				resolutionDNSRecordLBTarget, target, optionalString(obj.cluster))
 		default:
 			set.skip(skipAmbiguous)
 		}
@@ -185,16 +186,27 @@ func agreeOnOneTarget(records []k8sstore.DNSRecordCandidate) bool {
 	return agreed != ""
 }
 
+// normalizedDNSTarget returns a normalized DNS hostname target, or "" when the
+// raw value collapses to empty, punctuation only, or a dotless non-hostname
+// token (such as "dualstack." after trailing-dot stripping).
+func normalizedDNSTarget(raw string) string {
+	host := normalizeLBHost(raw)
+	if host == "" || !strings.Contains(host, ".") || strings.Trim(host, ".") == "" {
+		return ""
+	}
+	return host
+}
+
 // comparableTargets returns the normalized alias target and CNAME targets a
 // record points at, or nothing for an address record.
 func comparableTargets(record k8sstore.DNSRecordCandidate) map[string]struct{} {
 	out := map[string]struct{}{}
-	if host := normalizeLBHost(record.AliasTarget); host != "" {
+	if host := normalizedDNSTarget(record.AliasTarget); host != "" {
 		out[host] = struct{}{}
 	}
 	if strings.EqualFold(record.RecordType, "CNAME") {
 		for _, target := range record.Targets {
-			if host := normalizeLBHost(target); host != "" {
+			if host := normalizedDNSTarget(target); host != "" {
 				out[host] = struct{}{}
 			}
 		}

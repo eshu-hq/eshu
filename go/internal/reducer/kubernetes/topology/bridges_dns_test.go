@@ -274,15 +274,20 @@ func TestDNSOneRecordReadTwiceIsNotASecondMember(t *testing.T) {
 
 func TestDNSEmptyAfterNormalizationAliasFailsClosedInBothOrders(t *testing.T) {
 	t.Parallel()
-	for _, rawEmpty := range []string{"   ", ".", "dualstack."} {
+	for _, rawEmpty := range []string{"   ", ".", "..", "dualstack.", "dualstack.."} {
 		emptyFirst := []k8sstore.DNSRecordCandidate{
 			dnsRecord("r-empty", "api.example.com", "A", rawEmpty),
 			dnsRecord("r-valid", "api.example.com", "A", lbHost),
 		}
 		validFirst := []k8sstore.DNSRecordCandidate{emptyFirst[1], emptyFirst[0]}
+		sameEmptyPair := []k8sstore.DNSRecordCandidate{
+			dnsRecord("r-empty-1", "api.example.com", "A", rawEmpty),
+			dnsRecord("r-empty-2", "api.example.com", "A", rawEmpty),
+		}
 		for name, recs := range map[string][]k8sstore.DNSRecordCandidate{
-			"empty_first": emptyFirst,
-			"valid_first": validFirst,
+			"empty_first":     emptyFirst,
+			"valid_first":     validFirst,
+			"same_empty_pair": sameEmptyPair,
 		} {
 			got := dnsBridges(t, recs, routeRow("gw-1", []string{"api.example.com"}, []string{"172.20.146.102"}))
 			assertBridges(t, got)

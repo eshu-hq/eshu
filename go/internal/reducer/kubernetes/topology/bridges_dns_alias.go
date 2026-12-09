@@ -75,7 +75,7 @@ func resolveDNSAliasBalancerBridges(ctx context.Context, lookup CrossScopeLookup
 func agreedAliasTarget(records []k8sstore.DNSRecordCandidate) (string, bool) {
 	agreed, missing := "", false
 	for _, record := range records {
-		target := normalizeLBHost(record.AliasTarget)
+		target := normalizedDNSTarget(record.AliasTarget)
 		if target == "" {
 			missing = true
 			continue
