@@ -26,6 +26,7 @@ type fakeLookup struct {
 	repos     []facts.Envelope
 	instances []WorkloadInstanceCandidate
 	err       error
+	lbErr     error // fails LookupAWSLoadBalancers only
 	awsKeys   []string
 	lbHosts   []string
 	repoReads int
@@ -60,6 +61,9 @@ func (f *fakeLookup) LookupAWSLoadBalancers(_ context.Context, hosts []string) (
 	f.lbHosts = hosts
 	if f.err != nil {
 		return nil, f.err
+	}
+	if f.lbErr != nil {
+		return nil, f.lbErr
 	}
 	asked := map[string]struct{}{}
 	for _, host := range hosts {

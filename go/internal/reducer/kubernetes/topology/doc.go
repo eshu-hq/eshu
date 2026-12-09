@@ -17,7 +17,13 @@
 // ExternalSecret READS_REMOTE_SECRET a Secrets Manager or SSM CloudResource;
 // GitOpsApplication DEPLOYS_FROM a Repository; and KubernetesWorkload
 // BINDS_LIVE_WORKLOAD a WorkloadInstance. Each bridge fails closed: zero
-// candidates skip as unresolved and more than one as ambiguous.
+// candidates skip as unresolved and more than one as ambiguous. Bare IP
+// literals in a status load-balancer list are ignored, since no balancer DNS
+// name or alias target is an IP. A hostname that several DNS records share
+// (split-horizon private and public zones) binds each record only when they
+// all point at one comparable target. A GatewayRoute with no balancer
+// hostname of its own is EXPOSED_VIA the one in-scope ELB its bound DNS
+// records all alias, and only when the cluster's AWS scope is known.
 //
 // [Build] is pure. It decodes facts through the schemadecode seam, keeps the
 // latest observation per object (later observed_at, then fact id) for node

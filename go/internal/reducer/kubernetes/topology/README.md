@@ -38,8 +38,9 @@ one candidate matches; zero is `unresolved`, more than one is `ambiguous`.
 |---|---|---|
 | `KubernetesNode BACKED_BY` | EC2 `CloudResource` | `providerID` instance id, same region when known |
 | `KubernetesPVC BACKED_BY` | EBS or EFS `CloudResource` | CSI volume handle for `ebs.csi.aws.com` / `efs.csi.aws.com` |
-| `Ingress / Service / GatewayRoute EXPOSED_VIA` | load balancer `CloudResource` | status load-balancer hostname |
-| `Ingress / Service / GatewayRoute EXPOSED_VIA` | `DNSRecord` | A/AAAA/CNAME name with no disagreeing target, or an alias target equal to exactly one object's LB hostname |
+| `Ingress / Service / GatewayRoute EXPOSED_VIA` | load balancer `CloudResource` | status load-balancer hostname; bare IP literals are ignored |
+| `Ingress / Service / GatewayRoute EXPOSED_VIA` | `DNSRecord` | A/AAAA/CNAME name with no disagreeing target, or an alias target equal to exactly one object's LB hostname. Several records under one (name, type), such as split-horizon private and public zones, each bind only when every one has exactly one comparable target and all agree |
+| `GatewayRoute EXPOSED_VIA` (`dns_alias_load_balancer_hostname`) | load balancer `CloudResource` | for a route with no LB hostname of its own (an IP-only Envoy Gateway): the one alias target every bound DNS record carries, matching exactly one ELB in the cluster's AWS scope |
 | `ExternalSecret READS_REMOTE_SECRET` | Secrets Manager or SSM `CloudResource` | remote key by ARN or name (ARN only when the provider is not declared aws) |
 | `GitOpsApplication DEPLOYS_FROM` | `Repository` | canonical repo URL; templated URLs skip |
 | `KubernetesWorkload BINDS_LIVE_WORKLOAD` | `WorkloadInstance` | synced app's repository plus workload name, namespace environment when bound |
@@ -47,9 +48,11 @@ one candidate matches; zero is `unresolved`, more than one is `ambiguous`.
 The cluster's AWS scope is the one (account, region) its matched EC2 nodes
 agree on. When it is known, PVC and load-balancer bridges consider only
 candidates in that scope; when it is not, they still need one exact key match.
-Secret bridges require the scope and skip as `cluster_scope_unknown` without
-it, because a secret name can repeat across accounts. DNS and hostname
-matches are exact; wildcards never expand.
+Secret bridges and the DNS-alias balancer bridge require the scope and skip
+as `cluster_scope_unknown` without it: a secret name can repeat across
+accounts, and a DNS alias is indirect evidence. Records whose alias targets
+disagree, or where only some are aliases, leave the route ambiguous. DNS and
+hostname matches are exact; wildcards never expand.
 
 ## Truth rules
 
