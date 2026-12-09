@@ -36,7 +36,16 @@ const (
 	// "unused for filelength" text, linters [nolintlint]) and matches live
 	// _test.go files carrying the directive, so the dead-path check stays
 	// green; the ceiling moves by exactly the justified delta.
-	maxGolangciExclusionRules = 148
+	// Raised from 148 -> 151 in #12410 for three justified additions:
+	// golangci-lint v2.13.0's staticcheck newly reports SA1019 on test
+	// fixtures that intentionally construct deprecated Neo4j driver
+	// (Node/Relationship Id) and AWS SDK (CodeDeploy String_,
+	// VerifiedPermissions IdentitySourceItemDetails) shapes to prove
+	// how those shapes are handled. Each rule is triple-scoped (one
+	// _test.go file, exact SA1019 text, linters [staticcheck]) and
+	// matches live findings, so the dead-path check stays green; the
+	// ceiling moves by exactly the justified delta.
+	maxGolangciExclusionRules = 151
 
 	// maxNolintDirectives is the shrink-only ratchet ceiling for real //nolint
 	// directives across go/ (excluding testdata/ and string/doc literals,

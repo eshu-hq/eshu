@@ -372,6 +372,35 @@ linters:
         text: 'is unused for linter "filelength"'
         linters:
           - nolintlint
+      # ── SA1019 deprecation pins (v2.13.0 staticcheck, #12410): three
+      # test fixtures intentionally construct deprecated SDK/driver
+      # shapes because the behavior under test is exactly how those
+      # shapes are handled. Each rule is triple-scoped (one file, the
+      # exact SA1019 text, staticcheck only).
+      # Differential digest tests vary Node/Relationship Id alongside
+      # ElementId to pin that backend-assigned identity never enters
+      # the digest; driver v5 still populates Id, so dropping it from
+      # the fixture would silently stop proving the Id half.
+      - path: 'internal/backendconformance/differential_normalize_test\.go'
+        text: 'SA1019: \(github\.com/neo4j/neo4j-go-driver/v5/neo4j\.(Node|Relationship)\)\.(Id|StartId|EndId) is deprecated'
+        linters:
+          - staticcheck
+      # The CodeDeploy mapping test sets the deprecated String_
+      # revision to prove its lifecycle-hook body never leaks into
+      # the scanner-owned RevisionSummary; removing it would delete
+      # the negative (no-leak) half of the proof.
+      - path: 'internal/collector/awscloud/service/codedeploy/awssdk/client_test\.go'
+        text: 'SA1019: \(github\.com/aws/aws-sdk-go-v2/service/codedeploy/types\.RevisionLocation\)\.String_ is deprecated'
+        linters:
+          - staticcheck
+      # The VerifiedPermissions mapper deliberately reads the
+      # deprecated IdentitySourceItemDetails fields as the legacy
+      # fallback (mapper.go carries the matching //nolint); the test
+      # fixture is the only coverage of that fallback mapping.
+      - path: 'internal/collector/awscloud/service/verifiedpermissions/awssdk/client_test\.go'
+        text: 'SA1019: \(github\.com/aws/aws-sdk-go-v2/service/verifiedpermissions/types\.IdentitySourceItemDetails\)\.(UserPoolArn|ClientIds) is deprecated'
+        linters:
+          - staticcheck
       # ── funlen baseline (#3789): these files contain pre-existing
       #    functions over the 150-line cap. They are grandfathered via
       #    path-level exclusion (not inline //nolint) so the guarded
