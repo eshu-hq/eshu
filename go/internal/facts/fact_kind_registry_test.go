@@ -369,3 +369,41 @@ func TestCloudDNSRecordKindsMaterializedInRegistry(t *testing.T) {
 		}
 	}
 }
+
+func TestKubernetesLiveObjectKindsRegisteredInRegistry(t *testing.T) {
+	t.Parallel()
+
+	podEntry, ok := FactKindRegistryEntryFor(cloud.KubernetesPodTemplateFactKind)
+	if !ok {
+		t.Fatalf("FactKindRegistryEntryFor(%q) ok = false, want true", cloud.KubernetesPodTemplateFactKind)
+	}
+	if podEntry.SchemaVersion != "1.4.0" {
+		t.Fatalf("pod_template SchemaVersion = %q, want 1.4.0", podEntry.SchemaVersion)
+	}
+	for _, kind := range []string{
+		cloud.KubernetesServiceFactKind,
+		cloud.KubernetesIngressFactKind,
+		cloud.KubernetesNodeFactKind,
+		cloud.KubernetesPersistentVolumeClaimFactKind,
+		cloud.KubernetesPersistentVolumeFactKind,
+		cloud.KubernetesConfigMapMetadataFactKind,
+		cloud.KubernetesSecretMetadataFactKind,
+		cloud.KubernetesNetworkPolicyFactKind,
+		cloud.KubernetesHPAFactKind,
+		cloud.KubernetesPDBFactKind,
+		cloud.KubernetesExternalSecretFactKind,
+		cloud.KubernetesGatewayRouteFactKind,
+		cloud.KubernetesGitOpsApplicationFactKind,
+	} {
+		entry, ok := FactKindRegistryEntryFor(kind)
+		if !ok {
+			t.Fatalf("FactKindRegistryEntryFor(%q) ok = false, want true", kind)
+		}
+		if entry.SchemaVersion != "1.0.0" {
+			t.Fatalf("FactKindRegistryEntryFor(%q).SchemaVersion = %q, want 1.0.0", kind, entry.SchemaVersion)
+		}
+		if entry.PayloadSchema == "" {
+			t.Fatalf("FactKindRegistryEntryFor(%q).PayloadSchema is blank", kind)
+		}
+	}
+}

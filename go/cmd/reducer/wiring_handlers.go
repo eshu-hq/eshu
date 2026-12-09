@@ -22,11 +22,13 @@ import (
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/codedivergence"
 	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
+	kubeobjects "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/objects"
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 	"github.com/eshu-hq/eshu/go/internal/reducer/tfconfigstate"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgkubernetes "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
@@ -264,11 +266,13 @@ func terraformStateCrossStackLookupFor(
 	return store
 }
 
-// buildReducerKubernetesHandlers assembles the kubernetes correlation writer and
-// the canonical workload/correlation graph writers.
+// buildReducerKubernetesHandlers assembles the kubernetes correlation writer,
+// the canonical workload/correlation graph writers, and the
+// kubernetes_live_objects_current projector (#12230).
 func buildReducerKubernetesHandlers(
 	database db.ExecQueryer,
 	graphWriters canonicalGraphWriters,
+	instruments *telemetry.Instruments,
 ) reducer.KubernetesHandlers {
 	return reducer.KubernetesHandlers{
 		KubernetesCorrelationWriter: kubernetescorrelation.PostgresKubernetesCorrelationWriter{
@@ -277,6 +281,7 @@ func buildReducerKubernetesHandlers(
 		KubernetesWorkloadNodeWriter:    graphWriters.kubernetesWorkloadNode,
 		KubernetesNamespaceNodeWriter:   graphWriters.kubernetesNamespaceNode,
 		KubernetesCorrelationEdgeWriter: graphWriters.kubernetesCorrelationEdge,
+		KubernetesLiveObjectsProjector:  kubeobjects.NewProjector(pgkubernetes.NewStore(database), instruments),
 	}
 }
 

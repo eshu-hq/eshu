@@ -493,4 +493,7 @@ var orderedBootstrapDefinitionNamesLatest = []string{
 	"fact_work_items_cross_scope_source_v4_idx",
 	"drop_fact_work_items_cross_scope_source_v3_idx",
 	"cloudflare_cross_scope_completion_producers",
+	// Migration 466 (#12230) adds the kubernetes_live_objects_current live
+	// Kubernetes object read model and its browse, scope, and GIN indexes.
+	"kubernetes_live_objects_current",
 }

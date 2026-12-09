@@ -525,3 +525,21 @@ func TestCensusClassifiesChangedSinceLedgerTables(t *testing.T) {
 		}
 	}
 }
+
+func TestCensusClassifiesKubernetesLiveObjectsCurrent(t *testing.T) {
+	t.Parallel()
+
+	entry, ok := RetireTableDispositionFor("kubernetes_live_objects_current")
+	if !ok {
+		t.Fatal("kubernetes_live_objects_current missing from RetireTableDispositions")
+	}
+	if entry.Disposition != "3" || len(entry.RemoveSteps) != 1 || entry.RemoveSteps[0] != "3" {
+		t.Fatalf("disposition = %q steps = %v, want 3 / [3]", entry.Disposition, entry.RemoveSteps)
+	}
+	if len(entry.KeyColumns) != 1 || entry.KeyColumns[0] != "scope_id" {
+		t.Fatalf("key columns = %v, want [scope_id]", entry.KeyColumns)
+	}
+	if !strings.Contains(entry.Reason, "466_kubernetes_live_objects_current.sql") {
+		t.Fatalf("reason %q does not cite migration 466", entry.Reason)
+	}
+}

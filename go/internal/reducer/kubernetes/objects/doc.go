@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+// Package objects projects kubernetes_live object facts into the
+// kubernetes_live_objects_current read model (#12230).
+//
+// The kubernetes_namespace_materialization reducer domain calls
+// Projector.Project once per cluster scope generation with every loaded
+// kubernetes_live object fact (pod_template, namespace, and the thirteen
+// resource kinds) plus kubernetes_live.warning facts. Each fact decodes
+// through its schemadecode seam; a malformed fact, a fact naming another
+// cluster, or a Secret whose observation_source is not inferred_ref or
+// live_metadata is returned as an input_invalid quarantine and never stored.
+//
+// A generation prunes absent rows only when the collector marked it
+// complete, no warning has a blocking reason (anything other than
+// invalid_owner_reference or selector_ambiguous, so an unknown reason is
+// blocking), and nothing was quarantined.
+//
+// Rows hold metadata only. Object annotations are never stored; the single
+// annotation read is argocd.argoproj.io/tracking-id, reduced to its app
+// name. metadata_summary is built from an explicit per-kind field list, and
+// userinfo, query strings, and fragments are stripped from GitOps URLs;
+// a URL that still carries "@", "?", "#", or ";" afterwards is dropped.
+package objects

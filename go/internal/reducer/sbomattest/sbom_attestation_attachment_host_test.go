@@ -7,8 +7,10 @@ import (
 	"context"
 	"testing"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -264,4 +266,36 @@ func TestBuildSBOMAttestationAttachmentDecisionsRejectsUnmappedAMISubject(t *tes
 		t.Fatalf("CanonicalWrites = %d, want 0 for an AMI subject no host anchor names", got.CanonicalWrites)
 	}
 	assertContainsString(t, got.MissingEvidence, "host_platform_evidence")
+}
+
+// TestBuildSBOMAttestationAttachmentDecisionsQuarantinesNonStringSubjectID
+// pins the typed contract: factschema rc.20 declares subject_id as a string,
+// so a non-string value is a classified input_invalid dead-letter, not a
+// silent unknown_subject decision.
+func TestBuildSBOMAttestationAttachmentDecisionsQuarantinesNonStringSubjectID(t *testing.T) {
+	t.Parallel()
+
+	envelope := facts.Envelope{
+		FactID:   "f9",
+		FactKind: chain.SBOMDocumentFactKind,
+		Payload: map[string]any{
+			"document_id":  "doc-nonstring",
+			"subject_kind": "ami",
+			"subject_id":   12345,
+			"parse_status": "parsed",
+		},
+	}
+	decisions, quarantined, err := buildSBOMAttestationAttachmentDecisionsWithQuarantine([]facts.Envelope{envelope})
+	if err != nil {
+		t.Fatalf("buildSBOMAttestationAttachmentDecisionsWithQuarantine() error = %v, want nil", err)
+	}
+	if len(quarantined) != 1 || quarantined[0].FactID != "f9" {
+		t.Fatalf("quarantined = %+v, want the f9 document", quarantined)
+	}
+	if got := quarantined[0].Classification; got != factschema.ClassificationInputInvalid {
+		t.Fatalf("classification = %q, want %q", got, factschema.ClassificationInputInvalid)
+	}
+	if _, ok := sbomAttachmentDecisionsByDocument(decisions)["doc-nonstring"]; ok {
+		t.Fatal("quarantined document still produced an attachment decision")
+	}
 }

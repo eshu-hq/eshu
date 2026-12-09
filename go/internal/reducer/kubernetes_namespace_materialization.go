@@ -17,6 +17,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/objects"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/truth"
@@ -123,6 +124,13 @@ type KubernetesNamespaceNodeWriter interface {
 	RetractStaleKubernetesNamespaceNodes(ctx context.Context, clusterID, generationID, evidenceSource string) error
 }
 
+// KubernetesLiveObjectsProjector projects one cluster generation's
+// kubernetes_live object facts into kubernetes_live_objects_current (#12230).
+// *objects.Projector implements it.
+type KubernetesLiveObjectsProjector interface {
+	Project(ctx context.Context, req objects.Request) (objects.Result, error)
+}
+
 // KubernetesNamespaceMaterializationHandler reduces one live Kubernetes
 // namespace materialization follow-up into canonical KubernetesNamespace
 // node writes, binding each namespace's Environment only when an
@@ -135,6 +143,10 @@ type KubernetesNamespaceMaterializationHandler struct {
 	NodeWriter KubernetesNamespaceNodeWriter
 	// Instruments records the nodes-materialized counter. Nil-safe.
 	Instruments *telemetry.Instruments
+	// ObjectsProjector, when set, also projects every kubernetes_live object
+	// fact of the generation into kubernetes_live_objects_current. Nil skips
+	// the projection and loads namespace facts only.
+	ObjectsProjector KubernetesLiveObjectsProjector
 }
 
 // Handle executes one live Kubernetes namespace materialization intent.
@@ -156,13 +168,18 @@ func (h KubernetesNamespaceMaterializationHandler) Handle(
 		return reducercontract.Result{}, fmt.Errorf("kubernetes namespace materialization node writer is required")
 	}
 
+	loadKinds := []string{cloud.KubernetesNamespaceFactKind}
+	if h.ObjectsProjector != nil {
+		// objects.FactKinds includes the namespace kind.
+		loadKinds = objects.FactKinds()
+	}
 	loadStart := time.Now()
 	envelopes, err := factload.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
 		intent.GenerationID,
-		[]string{cloud.KubernetesNamespaceFactKind},
+		loadKinds,
 	)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for kubernetes namespace materialization: %w", err)
@@ -224,6 +241,15 @@ func (h KubernetesNamespaceMaterializationHandler) Handle(
 		writeDuration += time.Since(writeStart)
 		reconciliationStatus = "applied"
 	}
+	objectsStatus := "not_wired"
+	if h.ObjectsProjector != nil {
+		// The Postgres projection logs its own duration; it is not graph
+		// write time, so graph_write_duration_seconds excludes it.
+		objectsStatus, err = h.projectLiveObjects(ctx, intent, reconcileComplete, envelopes, rows, quarantined, &inputInvalidCount)
+		if err != nil {
+			return reducercontract.Result{}, err
+		}
+	}
 
 	logKubernetesNamespaceMaterializationCompleted(ctx, kubernetesNamespaceMaterializationTiming{
 		intent:          intent,
@@ -231,6 +257,7 @@ func (h KubernetesNamespaceMaterializationHandler) Handle(
 		nodeCount:       len(rows),
 		boundCount:      boundCount,
 		reconciliation:  reconciliationStatus,
+		objectsStatus:   objectsStatus,
 		loadDuration:    loadDuration,
 		extractDuration: extractDuration,
 		writeDuration:   writeDuration,
@@ -242,12 +269,13 @@ func (h KubernetesNamespaceMaterializationHandler) Handle(
 		Domain:   DomainKubernetesNamespaceMaterialization,
 		Status:   ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf(
-			"materialized %d canonical kubernetes namespace node(s) (%d environment-bound) from %d namespace fact(s); %d input_invalid fact(s) quarantined; reconciliation=%s",
+			"materialized %d canonical kubernetes namespace node(s) (%d environment-bound) from %d loaded fact(s); %d input_invalid fact(s) quarantined; reconciliation=%s; live_objects=%s",
 			len(rows),
 			boundCount,
 			len(envelopes),
 			inputInvalidCount,
 			reconciliationStatus,
+			objectsStatus,
 		),
 		CanonicalWrites: len(rows),
 		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
@@ -371,6 +399,7 @@ type kubernetesNamespaceMaterializationTiming struct {
 	nodeCount       int
 	boundCount      int
 	reconciliation  string
+	objectsStatus   string
 	loadDuration    time.Duration
 	extractDuration time.Duration
 	writeDuration   time.Duration
@@ -390,9 +419,59 @@ func logKubernetesNamespaceMaterializationCompleted(
 		slog.Int("node_count", timing.nodeCount),
 		slog.Int("environment_bound_count", timing.boundCount),
 		slog.String("reconciliation_status", timing.reconciliation),
+		slog.String("live_objects_prune_status", timing.objectsStatus),
 		slog.Float64("load_facts_duration_seconds", timing.loadDuration.Seconds()),
 		slog.Float64("extract_duration_seconds", timing.extractDuration.Seconds()),
 		slog.Float64("graph_write_duration_seconds", timing.writeDuration.Seconds()),
 		slog.Float64("total_duration_seconds", timing.totalDuration.Seconds()),
 	)
+}
+
+// projectLiveObjects runs the kubernetes_live_objects_current projection and
+// records its quarantined facts. Facts ExtractKubernetesNamespaceNodeRows
+// already quarantined (alreadyRecorded) are not recorded twice. Object
+// quarantines never suppress namespace retraction, which was decided above.
+func (h KubernetesNamespaceMaterializationHandler) projectLiveObjects(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	reconcileComplete bool,
+	envelopes []facts.Envelope,
+	namespaceRows []map[string]any,
+	alreadyRecorded []factdecode.QuarantinedFact,
+	inputInvalidCount *int,
+) (string, error) {
+	clusterID, _ := intent.Payload["cluster_id"].(string)
+	environments := make(map[string]string, len(namespaceRows))
+	for _, row := range namespaceRows {
+		name, _ := row["namespace"].(string)
+		env, _ := row["environment"].(string)
+		if name != "" && env != "" {
+			environments[name] = env
+		}
+	}
+	projected, err := h.ObjectsProjector.Project(ctx, objects.Request{
+		ScopeID:               intent.ScopeID,
+		GenerationID:          intent.GenerationID,
+		ClusterID:             clusterID,
+		ReconcileComplete:     reconcileComplete,
+		Envelopes:             envelopes,
+		NamespaceEnvironments: environments,
+	})
+	if err != nil {
+		return "", fmt.Errorf("project kubernetes live objects: %w", err)
+	}
+	recorded := make(map[string]struct{}, len(alreadyRecorded))
+	for _, q := range alreadyRecorded {
+		recorded[q.FactID] = struct{}{}
+	}
+	objectQuarantined := make([]factdecode.QuarantinedFact, 0, len(projected.Quarantined))
+	for _, q := range projected.Quarantined {
+		if _, ok := recorded[q.FactID]; !ok {
+			objectQuarantined = append(objectQuarantined, q)
+		}
+	}
+	*inputInvalidCount += factdecode.RecordQuarantinedFacts(
+		ctx, h.Instruments, DomainKubernetesNamespaceMaterialization, intent.ScopeID, intent.GenerationID, objectQuarantined,
+	)
+	return projected.PruneStatus, nil
 }

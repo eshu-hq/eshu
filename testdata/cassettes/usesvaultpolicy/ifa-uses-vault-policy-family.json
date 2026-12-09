@@ -581,7 +581,7 @@
             },
             "service_account": "uses-app-a"
           },
-          "schema_version": "1.3.0",
+          "schema_version": "1.4.0",
           "source_confidence": "observed",
           "stable_fact_key": "wl-uses-a"
         },
@@ -616,7 +616,7 @@
             },
             "service_account": "uses-app-b"
           },
-          "schema_version": "1.3.0",
+          "schema_version": "1.4.0",
           "source_confidence": "observed",
           "stable_fact_key": "wl-uses-b"
         },

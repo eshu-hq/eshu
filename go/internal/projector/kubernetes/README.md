@@ -23,8 +23,8 @@ readiness publication.
   `KubernetesWorkload` node intent.
 - `BuildCorrelationMaterializationReducerIntent` builds the `RUNS_IMAGE` edge
   materialization intent.
-- `BuildNamespaceMaterializationReducerIntent` builds the namespace-node and
-  recognized-environment-binding intent.
+- `BuildNamespaceMaterializationReducerIntent` builds the namespace-node,
+  recognized-environment-binding, and live-objects read-model intent.
 
 ## Dependencies
 
@@ -43,7 +43,11 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   precedence with trimmed collector-kind fallback.
 - The workload-node and image-edge intents must keep their shared acceptance
   key. Splitting it can leave the edge readiness gate waiting forever.
-- Namespace facts trigger one scope-keyed intent. A valid complete empty
+- Namespace facts, or any other `kubernetes_live` object fact (#12230; not
+  relationship or warning facts alone), trigger one scope-keyed intent: the
+  reducer also projects every object into `kubernetes_live_objects_current`,
+  so a generation whose namespaces were forbidden still projects. A valid
+  complete empty
   cluster snapshot (`FreshnessHint` equal to legacy `"complete"` or the
   satellite content-digest format `"complete:<64-lowercase-hex-sha256>"`
   emitted by `eshu-hq/eshu-collector-kubernetes-live#38`) also triggers so the

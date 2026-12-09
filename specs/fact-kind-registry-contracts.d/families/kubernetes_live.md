@@ -3,7 +3,7 @@
 # Fact family: kubernetes_live
 
 - Canonical fact owner: `eshu-hq/eshu`
-- Fact definitions: `go/internal/facts/cloud` (declared at go/internal/facts/cloud/kubernetes_live.go:91)
+- Fact definitions: `go/internal/facts/cloud` (declared at go/internal/facts/cloud/kubernetes_live.go:186)
 - Reducer domain: `kubernetes_correlation`
 - Read surface: `GET /api/v0/kubernetes/correlations`
 
@@ -11,13 +11,26 @@
 
 | Producer | Repository | Path | Planned repository | Authority | Emitted kinds |
 | --- | --- | --- | --- | --- | --- |
-| `collector-kubernetes-live` | `eshu-hq/eshu` | `go/internal/collector/kuberneteslive` | `eshu-hq/eshu-collector-kubernetes-live` | `core_issued_grant` | `kubernetes_live.namespace, kubernetes_live.pod_template, kubernetes_live.relationship, kubernetes_live.warning` |
+| `collector-kubernetes-live` | `eshu-hq/eshu` | `go/internal/collector/kuberneteslive` | `eshu-hq/eshu-collector-kubernetes-live` | `core_issued_grant` | `kubernetes_live.config_map_metadata, kubernetes_live.external_secret, kubernetes_live.gateway_route, kubernetes_live.gitops_application, kubernetes_live.hpa, kubernetes_live.ingress, kubernetes_live.namespace, kubernetes_live.network_policy, kubernetes_live.node, kubernetes_live.pdb, kubernetes_live.persistent_volume, kubernetes_live.persistent_volume_claim, kubernetes_live.pod_template, kubernetes_live.relationship, kubernetes_live.secret_metadata, kubernetes_live.service, kubernetes_live.warning` |
 
 ## Kinds
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `kubernetes_live.namespace` | `collector-kubernetes-live` | `reducer/reducer_handle_kubernetes_live` | `GET /api/v0/kubernetes/correlations` | `sdk/go/factschema/schema/kubernetes_live.namespace.v1.schema.json` |
-| `kubernetes_live.pod_template` | `collector-kubernetes-live` | `kubernetescorrelation/kubernetescorrelation_handle, reducer/reducer_handle_kubernetes_live` | `GET /api/v0/kubernetes/correlations` | `sdk/go/factschema/schema/kubernetes_live.pod_template.v1.schema.json` |
+| `kubernetes_live.config_map_metadata` | `collector-kubernetes-live` | `objects/objects_project` | `GET /api/v0/kubernetes/correlations` | `sdk/go/factschema/schema/kubernetes_live.config_map_metadata.v1.schema.json` |
+| `kubernetes_live.external_secret` | `collector-kubernetes-live` | `objects/objects_project` | `GET /api/v0/kubernetes/correlations` | `sdk/go/factschema/schema/kubernetes_live.external_secret.v1.schema.json` |
+| `kubernetes_live.gateway_route` | `collector-kubernetes-live` | `objects/objects_project` | `GET /api/v0/kubernetes/correlations` | `sdk/go/factschema/schema/kubernetes_live.gateway_route.v1.schema.json` |
+| `kubernetes_live.gitops_application` | `collector-kubernetes-live` | `objects/objects_project` | `GET /api/v0/kubernetes/correlations` | `sdk/go/factschema/schema/kubernetes_live.gitops_application.v1.schema.json` |
+| `kubernetes_live.hpa` | `collector-kubernetes-live` | `objects/objects_project` | `GET /api/v0/kubernetes/correlations` | `sdk/go/factschema/schema/kubernetes_live.hpa.v1.schema.json` |
+| `kubernetes_live.ingress` | `collector-kubernetes-live` | `objects/objects_project` | `GET /api/v0/kubernetes/correlations` | `sdk/go/factschema/schema/kubernetes_live.ingress.v1.schema.json` |
+| `kubernetes_live.namespace` | `collector-kubernetes-live` | `objects/objects_project, reducer/reducer_handle_kubernetes_live` | `GET /api/v0/kubernetes/correlations` | `sdk/go/factschema/schema/kubernetes_live.namespace.v1.schema.json` |
+| `kubernetes_live.network_policy` | `collector-kubernetes-live` | `objects/objects_project` | `GET /api/v0/kubernetes/correlations` | `sdk/go/factschema/schema/kubernetes_live.network_policy.v1.schema.json` |
+| `kubernetes_live.node` | `collector-kubernetes-live` | `objects/objects_project` | `GET /api/v0/kubernetes/correlations` | `sdk/go/factschema/schema/kubernetes_live.node.v1.schema.json` |
+| `kubernetes_live.pdb` | `collector-kubernetes-live` | `objects/objects_project` | `GET /api/v0/kubernetes/correlations` | `sdk/go/factschema/schema/kubernetes_live.pdb.v1.schema.json` |
+| `kubernetes_live.persistent_volume` | `collector-kubernetes-live` | `objects/objects_project` | `GET /api/v0/kubernetes/correlations` | `sdk/go/factschema/schema/kubernetes_live.persistent_volume.v1.schema.json` |
+| `kubernetes_live.persistent_volume_claim` | `collector-kubernetes-live` | `objects/objects_project` | `GET /api/v0/kubernetes/correlations` | `sdk/go/factschema/schema/kubernetes_live.persistent_volume_claim.v1.schema.json` |
+| `kubernetes_live.pod_template` | `collector-kubernetes-live` | `kubernetescorrelation/kubernetescorrelation_handle, objects/objects_project, reducer/reducer_handle_kubernetes_live` | `GET /api/v0/kubernetes/correlations` | `sdk/go/factschema/schema/kubernetes_live.pod_template.v1.schema.json` |
 | `kubernetes_live.relationship` | `collector-kubernetes-live` | `kubernetescorrelation/kubernetescorrelation_handle` | `GET /api/v0/kubernetes/correlations` | `sdk/go/factschema/schema/kubernetes_live.relationship.v1.schema.json` |
-| `kubernetes_live.warning` | `collector-kubernetes-live` | `kubernetescorrelation/kubernetescorrelation_handle` | `GET /api/v0/kubernetes/correlations` | `sdk/go/factschema/schema/kubernetes_live.warning.v1.schema.json` |
+| `kubernetes_live.secret_metadata` | `collector-kubernetes-live` | `objects/objects_project` | `GET /api/v0/kubernetes/correlations` | `sdk/go/factschema/schema/kubernetes_live.secret_metadata.v1.schema.json` |
+| `kubernetes_live.service` | `collector-kubernetes-live` | `objects/objects_project` | `GET /api/v0/kubernetes/correlations` | `sdk/go/factschema/schema/kubernetes_live.service.v1.schema.json` |
+| `kubernetes_live.warning` | `collector-kubernetes-live` | `kubernetescorrelation/kubernetescorrelation_handle, objects/objects_project` | `GET /api/v0/kubernetes/correlations` | `sdk/go/factschema/schema/kubernetes_live.warning.v1.schema.json` |

@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package objects
+
+import (
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"sort"
+	"strings"
+	"testing"
+
+	kuberneteslivev1 "github.com/eshu-hq/eshu-sdk/factschema/kuberneteslive/v1"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+)
+
+// storableFields is the closed set of decoded field names whose values may
+// reach a kubernetes_live_objects_current column or metadata_summary. A new
+// stored field must be added here deliberately; Annotations, container env
+// key names, and warning messages must never appear.
+var storableFields = map[string]bool{
+	"AccessModes": true, "BackendPort": true, "BackendService": true, "BinaryDataKeys": true,
+	"CSIDriver": true, "CSIVolumeHandle": true, "CapacityStorage": true, "Chart": true,
+	"ClaimName": true, "ClaimNamespace": true, "ClusterID": true, "ClusterIP": true,
+	"ConfigMapRefs": true, "ControllerKind": true, "DataKeys": true, "DestinationNamespace": true,
+	"DestinationServer": true, "ExternalName": true, "GatewayClassName": true, "Group": true,
+	"GroupVersionResource": true, "HealthStatus": true, "Host": true, "Hostnames": true,
+	"Image": true, "ImageRefs": true, "IngressClass": true, "InstanceType": true, "Kind": true,
+	"KubeletVersion": true, "Labels": true, "LoadBalancerIngresses": true, "MaxUnavailable": true,
+	"MinAvailable": true, "Name": true, "Namespace": true, "NodeName": true, "Nodegroup": true,
+	"ObjectID": true, "PVCRefs": true, "Path": true, "PathType": true, "Paths": true, "Phase": true,
+	"PodPhase": true, "PodSelector": true, "PolicyTypes": true, "Project": true, "Property": true,
+	"Protocol": true, "Provider": true, "ProviderID": true, "ReclaimPolicy": true,
+	"ReferencedByObjectIDs": true, "RefreshInterval": true, "Region": true, "RemoteKey": true,
+	"RepoURL": true, "RequestedStorage": true, "RouteKind": true, "ScaleTargetAPIVersion": true,
+	"ScaleTargetKind": true, "ScaleTargetName": true, "SecretKey": true, "SecretRefs": true,
+	"SecretType": true, "SectionName": true, "Selector": true, "ServiceAccount": true,
+	"SourceKind": true, "StorageClass": true, "StoreKind": true, "StoreName": true,
+	"SyncStatus": true, "SyncedRevision": true, "TLSSecretNames": true, "TargetPort": true,
+	"TargetRevision": true, "TargetSecretName": true, "TrackingID": true, "Type": true,
+	"UID": true, "Version": true, "VolumeName": true, "WorkloadUID": true, "Zone": true,
+}
+
+// canaryFiller fills every string, map entry, and slice element of a decoded
+// payload struct with a unique canary and remembers each canary's field path.
+type canaryFiller struct {
+	n     int
+	paths map[string]string // canary -> dotted field path
+}
+
+func (c *canaryFiller) next(path string) string {
+	c.n++
+	v := fmt.Sprintf("CANARY%05dX", c.n)
+	c.paths[v] = path
+	return v
+}
+
+func (c *canaryFiller) fill(v reflect.Value, path string) {
+	switch v.Kind() {
+	case reflect.Pointer:
+		v.Set(reflect.New(v.Type().Elem()))
+		c.fill(v.Elem(), path)
+	case reflect.Struct:
+		for i := 0; i < v.NumField(); i++ {
+			c.fill(v.Field(i), path+"."+v.Type().Field(i).Name)
+		}
+	case reflect.String:
+		v.SetString(c.next(path))
+	case reflect.Slice:
+		s := reflect.MakeSlice(v.Type(), 2, 2)
+		for i := 0; i < 2; i++ {
+			c.fill(s.Index(i), path)
+		}
+		v.Set(s)
+	case reflect.Map:
+		m := reflect.MakeMap(v.Type())
+		for i := 0; i < 2; i++ {
+			key := reflect.ValueOf(c.next(path))
+			val := reflect.New(v.Type().Elem()).Elem()
+			c.fill(val, path)
+			m.SetMapIndex(key, val)
+		}
+		v.Set(m)
+	case reflect.Int32, reflect.Int64:
+		v.SetInt(7)
+	case reflect.Bool:
+		v.SetBool(true)
+	}
+}
+
+func TestRedactionCanaryNoUnlistedFieldIsStored(t *testing.T) {
+	payloads := map[string]any{
+		cloud.KubernetesPodTemplateFactKind:           &kuberneteslivev1.PodTemplate{},
+		cloud.KubernetesNamespaceFactKind:             &kuberneteslivev1.Namespace{},
+		cloud.KubernetesServiceFactKind:               &kuberneteslivev1.Service{},
+		cloud.KubernetesIngressFactKind:               &kuberneteslivev1.Ingress{},
+		cloud.KubernetesNodeFactKind:                  &kuberneteslivev1.Node{},
+		cloud.KubernetesPersistentVolumeClaimFactKind: &kuberneteslivev1.PersistentVolumeClaim{},
+		cloud.KubernetesPersistentVolumeFactKind:      &kuberneteslivev1.PersistentVolume{},
+		cloud.KubernetesConfigMapMetadataFactKind:     &kuberneteslivev1.ConfigMapMetadata{},
+		cloud.KubernetesSecretMetadataFactKind:        &kuberneteslivev1.SecretMetadata{},
+		cloud.KubernetesNetworkPolicyFactKind:         &kuberneteslivev1.NetworkPolicy{},
+		cloud.KubernetesHPAFactKind:                   &kuberneteslivev1.HPA{},
+		cloud.KubernetesPDBFactKind:                   &kuberneteslivev1.PDB{},
+		cloud.KubernetesExternalSecretFactKind:        &kuberneteslivev1.ExternalSecret{},
+		cloud.KubernetesGatewayRouteFactKind:          &kuberneteslivev1.GatewayRoute{},
+		cloud.KubernetesGitOpsApplicationFactKind:     &kuberneteslivev1.GitOpsApplication{},
+	}
+	if len(payloads) != len(objectFactKinds) {
+		t.Fatalf("canary covers %d kinds, projector handles %d", len(payloads), len(objectFactKinds))
+	}
+	for kind, typed := range payloads {
+		t.Run(kind, func(t *testing.T) {
+			filler := &canaryFiller{paths: map[string]string{}}
+			filler.fill(reflect.ValueOf(typed).Elem(), "")
+			if secret, ok := typed.(*kuberneteslivev1.SecretMetadata); ok {
+				secret.ObservationSource = kuberneteslivev1.SecretObservationSourceLiveMetadata
+			}
+			raw, err := json.Marshal(typed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var payload map[string]any
+			if err := json.Unmarshal(raw, &payload); err != nil {
+				t.Fatal(err)
+			}
+			result, w := project(t, Request{Envelopes: []facts.Envelope{envelope(t, kind, "f", payload)}})
+			if len(result.Quarantined) != 0 || len(w.writes) != 1 || len(w.writes[0].Objects) != 1 {
+				t.Fatalf("canary payload did not project one row: %+v", result)
+			}
+			stored, err := json.Marshal(w.writes[0].Objects[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			var leaked []string
+			storedAny := false
+			for canary, path := range filler.paths {
+				if !strings.Contains(string(stored), canary) {
+					continue
+				}
+				storedAny = true
+				leaf := path[strings.LastIndex(path, ".")+1:]
+				if !storableFields[leaf] || strings.Contains(path, "Annotations") {
+					leaked = append(leaked, path)
+				}
+			}
+			sort.Strings(leaked)
+			if len(leaked) > 0 {
+				t.Fatalf("unlisted fields reached storage: %v", leaked)
+			}
+			if !storedAny {
+				t.Fatal("positive control: no canary reached storage at all")
+			}
+		})
+	}
+}

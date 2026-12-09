@@ -158,7 +158,7 @@ require (
 	github.com/crewjam/saml v0.5.2
 	github.com/dekobon/tree-sitter-groovy v0.2.2
 	github.com/eshu-hq/eshu-sdk/apicontract v0.1.0-rc.1
-	github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4.0.20261207174236-bea7a824514d
+	github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4.0.20261208174727-6d317a841a10
 	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.20.0.20261208180834-5779736a5089
 	github.com/eshu-hq/eshu-workflow v0.2.0
 	github.com/eshu-hq/eshu/go/apilib v0.5.0

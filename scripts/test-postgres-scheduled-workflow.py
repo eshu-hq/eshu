@@ -139,6 +139,17 @@ class PostgresScheduledWorkflowTests(unittest.TestCase):
             bulk_steps.index("Upload bulk proof streams"),
         )
 
+    def test_scheduled_bulk_enrolls_kubernetes_objects_steps(self) -> None:
+        bulk_steps = WORKFLOW.JOB_STEPS["scheduled-bulk"]
+        self.assertLess(
+            bulk_steps.index("Create fresh kubernetes_objects database"),
+            bulk_steps.index("Run kubernetes_objects proofs"),
+        )
+        self.assertLess(
+            bulk_steps.index("Run kubernetes_objects proofs"),
+            bulk_steps.index("Upload bulk proof streams"),
+        )
+
     def test_scheduled_bulk_enrolls_ssmhost_steps(self) -> None:
         bulk_steps = WORKFLOW.JOB_STEPS["scheduled-bulk"]
         self.assertIn("Create fresh ssmhost database", bulk_steps)

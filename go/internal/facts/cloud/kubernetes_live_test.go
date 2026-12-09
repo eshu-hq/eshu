@@ -13,6 +13,19 @@ func TestKubernetesLiveFactKindRegistry(t *testing.T) {
 		KubernetesRelationshipFactKind,
 		KubernetesWarningFactKind,
 		KubernetesNamespaceFactKind,
+		KubernetesServiceFactKind,
+		KubernetesIngressFactKind,
+		KubernetesNodeFactKind,
+		KubernetesPersistentVolumeClaimFactKind,
+		KubernetesPersistentVolumeFactKind,
+		KubernetesConfigMapMetadataFactKind,
+		KubernetesSecretMetadataFactKind,
+		KubernetesNetworkPolicyFactKind,
+		KubernetesHPAFactKind,
+		KubernetesPDBFactKind,
+		KubernetesExternalSecretFactKind,
+		KubernetesGatewayRouteFactKind,
+		KubernetesGitOpsApplicationFactKind,
 	}
 
 	gotKinds := KubernetesLiveFactKinds()
@@ -28,10 +41,23 @@ func TestKubernetesLiveFactKindRegistry(t *testing.T) {
 			t.Fatalf("KubernetesLiveSchemaVersion(%q) ok = false, want true", want)
 		}
 		wantVersions := map[string]string{
-			KubernetesPodTemplateFactKind:  KubernetesPodTemplateSchemaVersion,
-			KubernetesRelationshipFactKind: KubernetesRelationshipSchemaVersion,
-			KubernetesWarningFactKind:      KubernetesWarningSchemaVersion,
-			KubernetesNamespaceFactKind:    KubernetesNamespaceSchemaVersion,
+			KubernetesPodTemplateFactKind:           KubernetesPodTemplateSchemaVersion,
+			KubernetesRelationshipFactKind:          KubernetesRelationshipSchemaVersion,
+			KubernetesWarningFactKind:               KubernetesWarningSchemaVersion,
+			KubernetesNamespaceFactKind:             KubernetesNamespaceSchemaVersion,
+			KubernetesServiceFactKind:               KubernetesServiceSchemaVersion,
+			KubernetesIngressFactKind:               KubernetesIngressSchemaVersion,
+			KubernetesNodeFactKind:                  KubernetesNodeSchemaVersion,
+			KubernetesPersistentVolumeClaimFactKind: KubernetesPersistentVolumeClaimSchemaVersion,
+			KubernetesPersistentVolumeFactKind:      KubernetesPersistentVolumeSchemaVersion,
+			KubernetesConfigMapMetadataFactKind:     KubernetesConfigMapMetadataSchemaVersion,
+			KubernetesSecretMetadataFactKind:        KubernetesSecretMetadataSchemaVersion,
+			KubernetesNetworkPolicyFactKind:         KubernetesNetworkPolicySchemaVersion,
+			KubernetesHPAFactKind:                   KubernetesHPASchemaVersion,
+			KubernetesPDBFactKind:                   KubernetesPDBSchemaVersion,
+			KubernetesExternalSecretFactKind:        KubernetesExternalSecretSchemaVersion,
+			KubernetesGatewayRouteFactKind:          KubernetesGatewayRouteSchemaVersion,
+			KubernetesGitOpsApplicationFactKind:     KubernetesGitOpsApplicationSchemaVersion,
 		}
 		if version != wantVersions[want] {
 			t.Fatalf("KubernetesLiveSchemaVersion(%q) = %q, want %s", want, version, wantVersions[want])
@@ -49,14 +75,35 @@ func TestKubernetesLiveFactKindRegistry(t *testing.T) {
 	}
 }
 
+func TestKubernetesPodTemplateSchemaVersionIsRC20Minor(t *testing.T) {
+	t.Parallel()
+
+	if KubernetesPodTemplateSchemaVersion != "1.4.0" {
+		t.Fatalf("KubernetesPodTemplateSchemaVersion = %q, want 1.4.0 (factschema rc.20 additive fields)", KubernetesPodTemplateSchemaVersion)
+	}
+}
+
 func TestKubernetesLiveFactKindValues(t *testing.T) {
 	t.Parallel()
 
 	cases := map[string]string{
-		KubernetesPodTemplateFactKind:  "kubernetes_live.pod_template",
-		KubernetesRelationshipFactKind: "kubernetes_live.relationship",
-		KubernetesWarningFactKind:      "kubernetes_live.warning",
-		KubernetesNamespaceFactKind:    "kubernetes_live.namespace",
+		KubernetesPodTemplateFactKind:           "kubernetes_live.pod_template",
+		KubernetesRelationshipFactKind:          "kubernetes_live.relationship",
+		KubernetesWarningFactKind:               "kubernetes_live.warning",
+		KubernetesNamespaceFactKind:             "kubernetes_live.namespace",
+		KubernetesServiceFactKind:               "kubernetes_live.service",
+		KubernetesIngressFactKind:               "kubernetes_live.ingress",
+		KubernetesNodeFactKind:                  "kubernetes_live.node",
+		KubernetesPersistentVolumeClaimFactKind: "kubernetes_live.persistent_volume_claim",
+		KubernetesPersistentVolumeFactKind:      "kubernetes_live.persistent_volume",
+		KubernetesConfigMapMetadataFactKind:     "kubernetes_live.config_map_metadata",
+		KubernetesSecretMetadataFactKind:        "kubernetes_live.secret_metadata",
+		KubernetesNetworkPolicyFactKind:         "kubernetes_live.network_policy",
+		KubernetesHPAFactKind:                   "kubernetes_live.hpa",
+		KubernetesPDBFactKind:                   "kubernetes_live.pdb",
+		KubernetesExternalSecretFactKind:        "kubernetes_live.external_secret",
+		KubernetesGatewayRouteFactKind:          "kubernetes_live.gateway_route",
+		KubernetesGitOpsApplicationFactKind:     "kubernetes_live.gitops_application",
 	}
 	for got, want := range cases {
 		if got != want {

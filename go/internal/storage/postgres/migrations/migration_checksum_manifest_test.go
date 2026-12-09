@@ -777,6 +777,8 @@ var migrationShippedChecksums = map[string]string{
 	"463_fact_work_items_cross_scope_source_v4_idx.sql":      "193e8b3399c1b1c24f31373f2f90a8023bf8d4d81276d9f6220292fd8cbb8db8",
 	"464_drop_fact_work_items_cross_scope_source_v3_idx.sql": "d10a6e51e5d018e099b3a9f9075caa0499d21995ef66ac76a481ef184a5184d2",
 	"465_cloudflare_cross_scope_completion_producers.sql":    "a3d40c38ee1080a23ae43c4317c118c5c9605bb718f834d65088e7c1e57dc557",
+	// #12230: kubernetes_live_objects_current live Kubernetes object read model.
+	"466_kubernetes_live_objects_current.sql": "f04cff98e7a85bbc4711fb367fcbcfa044b457b79fa24233d8b55caefeea5266",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

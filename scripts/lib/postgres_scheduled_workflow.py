@@ -93,6 +93,7 @@ JOB_STEPS = {
         "Create fresh terraform_catalog database", "Run terraform_catalog proofs",
         "Create fresh deploy_config database", "Run deploy_config proofs",
         "Create fresh ssmhost database", "Run ssmhost proofs",
+        "Create fresh kubernetes_objects database", "Run kubernetes_objects proofs",
         "Upload bulk proof streams",
     ),
     "scheduled-storage": (
@@ -398,6 +399,7 @@ GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
     "cloudflare": (("ESHU_CLOUDFLARE_STORE_PROOF_DISPOSABLE", "'1'"),),
     "terraform_catalog": (("ESHU_TERRAFORM_CATALOG_PROOF_DISPOSABLE", "'1'"),),
     "ssmhost": (("ESHU_SSM_HOST_STORE_PROOF_DISPOSABLE", "'1'"),),
+    "kubernetes_objects": (("ESHU_KUBERNETES_LIVE_OBJECTS_STORE_PROOF_DISPOSABLE", "'1'"),),
     "crossplane": (("ESHU_CROSSPLANE_REDRIVE_PROOF_DISPOSABLE", "'1'"),),
     "claim": (
         ("ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DISPOSABLE", "'1'"),

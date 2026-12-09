@@ -574,7 +574,7 @@
             },
             "service_account": "auth-app-a"
           },
-          "schema_version": "1.3.0",
+          "schema_version": "1.4.0",
           "source_confidence": "observed",
           "stable_fact_key": "wl-auth-a"
         },
@@ -609,7 +609,7 @@
             },
             "service_account": "auth-app-b"
           },
-          "schema_version": "1.3.0",
+          "schema_version": "1.4.0",
           "source_confidence": "observed",
           "stable_fact_key": "wl-auth-b"
         },

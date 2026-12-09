@@ -30,6 +30,7 @@ PACKAGES = {
     "terraform_catalog": "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog",
     "deploy_config": "github.com/eshu-hq/eshu/go/internal/storage/postgres/deploy/config",
     "ssmhost": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost",
+    "kubernetes_objects": "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes",
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
@@ -65,6 +66,7 @@ DSNS = {
     "terraform_catalog": "ESHU_TERRAFORM_CATALOG_PROOF_DSN",
     "deploy_config": "ESHU_POSTGRES_TEST_DSN",
     "ssmhost": "ESHU_SSM_HOST_STORE_PROOF_DSN",
+    "kubernetes_objects": "ESHU_KUBERNETES_LIVE_OBJECTS_STORE_PROOF_DSN",
 }
 
 DATABASES = {
@@ -93,6 +95,7 @@ DATABASES = {
     "terraform_catalog": "eshu_terraform_catalog_scheduled",
     "deploy_config": "eshu_deploy_config_scheduled",
     "ssmhost": "eshu_ssmhost_scheduled",
+    "kubernetes_objects": "eshu_kubernetes_objects_scheduled",
 }
 
 ADMIN_ENVS = {
@@ -151,6 +154,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "terraform_catalog": (1, 3),
     "deploy_config": (1, 2),
     "ssmhost": (1, 1),
+    "kubernetes_objects": (1, 7),
 }
 
 EXPECTED_POSTGRES_SERVICE = [
@@ -256,6 +260,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/infra/inventory/testdata/**",
     "go/internal/storage/postgres/ingestion_backfill_partition_memo_proof_helpers_test.go",
     "go/internal/storage/postgres/inventory_tfstate_origins_live_helpers_test.go",
+    "go/internal/storage/postgres/kubernetes/*.go",
     "go/internal/storage/postgres/multi_cloud_runtime_drift_evidence_sql.go",
     "go/internal/storage/postgres/projector_queue_supersession_live_test.go",
     "go/internal/storage/postgres/queue_observer_test.go",

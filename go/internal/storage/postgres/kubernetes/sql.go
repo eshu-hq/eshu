@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package kubernetes
+
+// lockClusterSQL serializes every writer of one cluster's rows. The table's
+// primary key is (cluster_id, object_id), not scope-keyed, so two scopes that
+// observe the same cluster must take the same lock; keying the lock on the
+// cluster alone gives one fixed lock per transaction and no lock-order cycle.
+const lockClusterSQL = `SELECT pg_advisory_xact_lock(hashtextextended('kubernetes_live_objects_current|' || $1, 0))`
+
+// activeGenerationSQL reads the scope's active generation inside the cluster
+// lock. A newer generation's write can only commit after that generation is
+// active, so a write whose generation is no longer active is stale and is
+// skipped whole; this closes the window between the reducer runtime's
+// freshness check and the write, in which a late retry of an older complete
+// generation could otherwise re-insert rows a newer generation pruned.
+const activeGenerationSQL = `
+SELECT active_generation_id
+FROM ingestion_scopes
+WHERE scope_id = $1`
+
+// generationWatermarkSQL reads the generation's own observed_at, the prune
+// watermark for a complete generation that loaded no facts.
+const generationWatermarkSQL = `
+SELECT observed_at
+FROM scope_generations
+WHERE scope_id = $1
+  AND generation_id = $2`
+
+// upsertObjectsSQL is the single-statement batched upsert. The ON CONFLICT
+// WHERE clause is the monotonic fencing guard: a stored row is replaced only
+// by a strictly higher fencing_token, or the same token and an observed_at no
+// older than the stored one, so a stale retry never regresses newer state and
+// an identical replay converges.
+const upsertObjectsSQL = `
+WITH input AS (
+    SELECT *
+    FROM UNNEST(
+        $1::text[], $2::text[], $3::text[], $4::text[], $5::text[],
+        $6::text[], $7::text[], $8::text[], $9::text[], $10::text[],
+        $11::text[], $12::text[], $13::text[], $14::text[], $15::text[],
+        $16::text[], $17::text[], $18::text[], $19::text[], $20::text[],
+        $21::text[], $22::text[], $23::text[], $24::text[], $25::text[],
+        $26::text[], $27::text[], $28::text[], $29::text[]
+    ) AS u(
+        object_id, cluster_id, scope_id, generation_id, fencing_token_raw,
+        namespace, kind, api_version, group_version_resource, name,
+        uid, service_account, node_name, pod_phase, desired_replicas_raw,
+        ready_replicas_raw, available_replicas_raw, labels_json, image_refs_json, hostnames_json,
+        lb_hostnames_json, argocd_app, owning_repo_id, workload_id, environment,
+        node_instance_type, observation_source, metadata_summary_json, observed_at_raw
+    )
+)
+INSERT INTO kubernetes_live_objects_current (
+    object_id, cluster_id, scope_id, generation_id, fencing_token,
+    namespace, kind, api_version, group_version_resource, name,
+    uid, service_account, node_name, pod_phase, desired_replicas,
+    ready_replicas, available_replicas, labels, image_refs, hostnames,
+    lb_hostnames, argocd_app, owning_repo_id, workload_id, environment,
+    node_instance_type, observation_source, metadata_summary, observed_at, updated_at
+)
+SELECT
+    i.object_id, i.cluster_id, i.scope_id, i.generation_id, i.fencing_token_raw::bigint,
+    i.namespace, i.kind, i.api_version, i.group_version_resource, i.name,
+    i.uid, i.service_account, i.node_name, i.pod_phase, NULLIF(i.desired_replicas_raw, '')::integer,
+    NULLIF(i.ready_replicas_raw, '')::integer, NULLIF(i.available_replicas_raw, '')::integer,
+    i.labels_json::jsonb,
+    COALESCE(ARRAY(SELECT jsonb_array_elements_text(i.image_refs_json::jsonb)), '{}'::text[]),
+    COALESCE(ARRAY(SELECT jsonb_array_elements_text(i.hostnames_json::jsonb)), '{}'::text[]),
+    COALESCE(ARRAY(SELECT jsonb_array_elements_text(i.lb_hostnames_json::jsonb)), '{}'::text[]),
+    i.argocd_app, i.owning_repo_id, i.workload_id, i.environment,
+    i.node_instance_type, i.observation_source, i.metadata_summary_json::jsonb,
+    i.observed_at_raw::timestamptz, NOW()
+FROM input AS i
+ON CONFLICT (cluster_id, object_id) DO UPDATE SET
+    scope_id = EXCLUDED.scope_id,
+    generation_id = EXCLUDED.generation_id,
+    fencing_token = EXCLUDED.fencing_token,
+    namespace = EXCLUDED.namespace,
+    kind = EXCLUDED.kind,
+    api_version = EXCLUDED.api_version,
+    group_version_resource = EXCLUDED.group_version_resource,
+    name = EXCLUDED.name,
+    uid = EXCLUDED.uid,
+    service_account = EXCLUDED.service_account,
+    node_name = EXCLUDED.node_name,
+    pod_phase = EXCLUDED.pod_phase,
+    desired_replicas = EXCLUDED.desired_replicas,
+    ready_replicas = EXCLUDED.ready_replicas,
+    available_replicas = EXCLUDED.available_replicas,
+    labels = EXCLUDED.labels,
+    image_refs = EXCLUDED.image_refs,
+    hostnames = EXCLUDED.hostnames,
+    lb_hostnames = EXCLUDED.lb_hostnames,
+    argocd_app = EXCLUDED.argocd_app,
+    owning_repo_id = EXCLUDED.owning_repo_id,
+    workload_id = EXCLUDED.workload_id,
+    environment = EXCLUDED.environment,
+    node_instance_type = EXCLUDED.node_instance_type,
+    observation_source = EXCLUDED.observation_source,
+    metadata_summary = EXCLUDED.metadata_summary,
+    observed_at = EXCLUDED.observed_at,
+    updated_at = EXCLUDED.updated_at
+WHERE EXCLUDED.fencing_token > kubernetes_live_objects_current.fencing_token
+   OR (EXCLUDED.fencing_token = kubernetes_live_objects_current.fencing_token
+       AND EXCLUDED.observed_at >= kubernetes_live_objects_current.observed_at)`
+
+// deleteTombstonesSQL removes rows for tombstoned objects under the same
+// fencing rule upserts use, so a deletion never removes a newer recreation.
+const deleteTombstonesSQL = `
+DELETE FROM kubernetes_live_objects_current AS t
+USING UNNEST($2::text[], $3::text[], $4::text[]) AS d(object_id, fencing_token_raw, observed_at_raw)
+WHERE t.cluster_id = $1
+  AND t.object_id = d.object_id
+  AND (t.fencing_token < d.fencing_token_raw::bigint
+       OR (t.fencing_token = d.fencing_token_raw::bigint
+           AND t.observed_at <= d.observed_at_raw::timestamptz))`
+
+// generationCommitFenceSQL reads the highest claim fence recorded for the
+// generation's commits. MAX() returns one row, NULL when the generation was
+// committed without a claim fence. It is the prune's fencing bound for a
+// complete generation that loaded no facts to carry a token. The
+// generation_id primary-key prefix serves the predicate.
+const generationCommitFenceSQL = `
+SELECT MAX(fencing_token)
+FROM generation_commit_fences
+WHERE generation_id = $1
+  AND scope_id = $2`
+
+// pruneAbsentObjectsSQL removes this scope's rows for the cluster that a
+// complete generation did not observe. A row is pruned only when it is
+// strictly older than the generation under the same (fencing_token,
+// observed_at) ordering upserts and tombstones use, so rows a newer
+// generation wrote survive a late retry of an older one, and a newer
+// generation with a higher token prunes lower-token rows even when its
+// observed_at is not later than theirs. The (scope_id, cluster_id,
+// object_id) index serves the predicate.
+const pruneAbsentObjectsSQL = `
+DELETE FROM kubernetes_live_objects_current
+WHERE scope_id = $1
+  AND cluster_id = $2
+  AND NOT (object_id = ANY($3::text[]))
+  AND (fencing_token < $4 OR (fencing_token = $4 AND observed_at < $5))`
+
+// pruneAbsentObjectsByWatermarkSQL is the prune for a complete generation
+// that has no fencing token at all: it loaded no facts and committed
+// without a claim fence. Bounding it by token 0 would keep every fenced
+// prior row, so it is bounded by observed_at alone. The caller runs it only
+// when, under the cluster lock, the generation is the scope's recorded
+// active generation.
+const pruneAbsentObjectsByWatermarkSQL = `
+DELETE FROM kubernetes_live_objects_current
+WHERE scope_id = $1
+  AND cluster_id = $2
+  AND NOT (object_id = ANY($3::text[]))
+  AND observed_at < $4`
