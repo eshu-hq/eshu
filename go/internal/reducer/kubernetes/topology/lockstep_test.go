@@ -51,7 +51,7 @@ func TestBuiltRowsPassTheWriterValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Build() error = %v", err)
 	}
-	w := cyphertopology.NewGraphWriter(noopExecutor{}, 100)
+	w := cyphertopology.NewClusterGraphWriter(noopExecutor{}, 100)
 	for label, rows := range snapshot.Nodes {
 		if err := w.WriteKubernetesTopologyNodes(t.Context(), label, rows, "scope-1", "gen-1", topology.EvidenceSource); err != nil {
 			t.Fatalf("writer rejected %s rows: %v", label, err)

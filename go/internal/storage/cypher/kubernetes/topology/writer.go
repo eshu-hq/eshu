@@ -23,9 +23,9 @@ type GraphWriter struct {
 	batchSize int
 }
 
-// NewGraphWriter returns a Writer over executor. A batchSize of 0 or less uses
+// NewClusterGraphWriter returns a Writer over executor. A batchSize of 0 or less uses
 // sourcecypher.DefaultBatchSize.
-func NewGraphWriter(executor sourcecypher.Executor, batchSize int) *GraphWriter {
+func NewClusterGraphWriter(executor sourcecypher.Executor, batchSize int) *GraphWriter {
 	if batchSize <= 0 {
 		batchSize = sourcecypher.DefaultBatchSize
 	}

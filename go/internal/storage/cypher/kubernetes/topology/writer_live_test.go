@@ -154,7 +154,7 @@ func TestKubernetesTopologyWriterLiveDeltaTombstone(t *testing.T) {
 		t.Fatalf("seed workloads: %v", err)
 	}
 
-	w := NewGraphWriter(runner, 2)
+	w := NewClusterGraphWriter(runner, 2)
 	gen1Nodes := map[string][]map[string]any{
 		ServiceLabel:           {nodeRow("svc", cluster, nil), nodeRow("svc-gone", cluster, nil)},
 		IngressLabel:           {nodeRow("ing", cluster, nil)},

@@ -189,7 +189,7 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 		workloadCloudRelationshipEdge:   awsrelationship.NewWorkloadCloudRelationshipWriter(exec, batchSize),
 		kubernetesWorkloadNode:          graphowner.NewKubernetesWorkloadGatedWriter(ownerGate, rawKubernetesWorkloadNode.WriteKubernetesWorkloadNodes),
 		kubernetesNamespaceNode:         kubernetesNamespaceNode,
-		kubernetesTopology:              k8stopology.NewGraphWriter(exec, batchSize),
+		kubernetesTopology:              k8stopology.NewClusterGraphWriter(exec, batchSize),
 		securityGroupEndpointNode:       group.NewSecurityGroupEndpointNodeWriter(exec, batchSize),
 		securityGroupReachability:       group.NewSecurityGroupReachabilityWriter(exec, batchSize),
 		vpcLateralReachability:          awslateral.NewVPCLateralReachabilityWriter(exec, batchSize),

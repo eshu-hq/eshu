@@ -41,7 +41,7 @@ func (p *plainExecutor) Execute(_ context.Context, stmt sourcecypher.Statement) 
 func TestWriteNodesFillsEveryDeclaredKeyAndStampsOwnership(t *testing.T) {
 	t.Parallel()
 	exec := &spyExecutor{}
-	w := NewGraphWriter(exec, 10)
+	w := NewClusterGraphWriter(exec, 10)
 	err := w.WriteKubernetesTopologyNodes(t.Context(), ServiceLabel, []map[string]any{{
 		"uid": "svc-1", "cluster_id": "c1", "namespace": "ns", "name": "checkout",
 	}}, "scope-1", "gen-1", EvidenceSource)
@@ -92,7 +92,7 @@ func TestWriteNodesSetsEveryDeclaredPropertyForEveryLabel(t *testing.T) {
 
 func TestWriteNodesRejectsUndeclaredKeysAndUnknownLabels(t *testing.T) {
 	t.Parallel()
-	w := NewGraphWriter(&spyExecutor{}, 10)
+	w := NewClusterGraphWriter(&spyExecutor{}, 10)
 	err := w.WriteKubernetesTopologyNodes(t.Context(), SecretLabel, []map[string]any{{
 		"uid": "sec-1", "cluster_id": "c1", "observation_source": "live_metadata", "data": "c2VjcmV0",
 	}}, "scope-1", "gen-1", EvidenceSource)
@@ -115,7 +115,7 @@ func TestSecretNodeIsMetadataOnly(t *testing.T) {
 			t.Fatalf("KubernetesSecret declares %q; the node must stay metadata-only", key)
 		}
 	}
-	w := NewGraphWriter(&spyExecutor{}, 10)
+	w := NewClusterGraphWriter(&spyExecutor{}, 10)
 	err := w.WriteKubernetesTopologyNodes(t.Context(), SecretLabel, []map[string]any{{
 		"uid": "sec-1", "cluster_id": "c1", "observation_source": "annotation",
 	}}, "scope-1", "gen-1", EvidenceSource)
@@ -134,7 +134,7 @@ func TestSecretNodeIsMetadataOnly(t *testing.T) {
 func TestWriteNodesFallsBackToSequentialExecute(t *testing.T) {
 	t.Parallel()
 	exec := &plainExecutor{}
-	w := NewGraphWriter(exec, 1)
+	w := NewClusterGraphWriter(exec, 1)
 	rows := []map[string]any{{"uid": "a", "cluster_id": "c"}, {"uid": "b", "cluster_id": "c"}}
 	if err := w.WriteKubernetesTopologyNodes(t.Context(), NodeLabel, rows, "s", "g", EvidenceSource); err != nil {
 		t.Fatalf("WriteKubernetesTopologyNodes() error = %v", err)
@@ -147,7 +147,7 @@ func TestWriteNodesFallsBackToSequentialExecute(t *testing.T) {
 func TestWriteEdgesMatchesBothEndpointsAndGroupsByShape(t *testing.T) {
 	t.Parallel()
 	exec := &spyExecutor{}
-	w := NewGraphWriter(exec, 10)
+	w := NewClusterGraphWriter(exec, 10)
 	err := w.WriteKubernetesTopologyEdges(t.Context(), []map[string]any{
 		{
 			"relationship_type": "USES_SECRET_REF", "source_label": IngressLabel, "target_label": SecretLabel,
@@ -183,7 +183,7 @@ func TestWriteEdgesMatchesBothEndpointsAndGroupsByShape(t *testing.T) {
 
 func TestWriteEdgesRejectsShapesOutsideTheVocabulary(t *testing.T) {
 	t.Parallel()
-	w := NewGraphWriter(&spyExecutor{}, 10)
+	w := NewClusterGraphWriter(&spyExecutor{}, 10)
 	cases := []map[string]any{
 		{"relationship_type": "RUNS_IMAGE", "source_label": WorkloadLabel, "target_label": WorkloadLabel, "source_uid": "a", "target_uid": "b"},
 		{"relationship_type": "SELECTS_POD", "source_label": IngressLabel, "target_label": WorkloadLabel, "source_uid": "a", "target_uid": "b"},
@@ -234,7 +234,7 @@ func TestEdgeRetractVariantsNameTheWholeVocabulary(t *testing.T) {
 func TestRetractStaleEdgesRunsSequentialExecutePerSourceLabel(t *testing.T) {
 	t.Parallel()
 	exec := &spyExecutor{}
-	w := NewGraphWriter(exec, 10)
+	w := NewClusterGraphWriter(exec, 10)
 	if err := w.RetractStaleKubernetesTopologyEdges(t.Context(), "scope-1", "c1", "gen-2", EvidenceSource); err != nil {
 		t.Fatalf("RetractStaleKubernetesTopologyEdges() error = %v", err)
 	}
@@ -260,7 +260,7 @@ func TestRetractStaleEdgesRunsSequentialExecutePerSourceLabel(t *testing.T) {
 func TestRetractStaleEdgesBySourcesOnlyTouchesNamedSources(t *testing.T) {
 	t.Parallel()
 	exec := &spyExecutor{}
-	w := NewGraphWriter(exec, 1)
+	w := NewClusterGraphWriter(exec, 1)
 	err := w.RetractStaleKubernetesTopologyEdgesBySources(t.Context(), "scope-1", map[string][]string{
 		WorkloadLabel: {"pod-1", "pod-2"},
 		ServiceLabel:  nil,
@@ -284,7 +284,7 @@ func TestRetractStaleEdgesBySourcesOnlyTouchesNamedSources(t *testing.T) {
 func TestRetractStaleNodesDetachDeletesPerLabel(t *testing.T) {
 	t.Parallel()
 	exec := &spyExecutor{}
-	w := NewGraphWriter(exec, 10)
+	w := NewClusterGraphWriter(exec, 10)
 	if err := w.RetractStaleKubernetesTopologyNodes(t.Context(), "c1", "gen-2", EvidenceSource); err != nil {
 		t.Fatalf("RetractStaleKubernetesTopologyNodes() error = %v", err)
 	}
@@ -309,7 +309,7 @@ func TestRetractStaleNodesDetachDeletesPerLabel(t *testing.T) {
 func TestRetractWrapsExecutorErrorsAsRetryable(t *testing.T) {
 	t.Parallel()
 	cause := errors.New("leader switch")
-	w := NewGraphWriter(&spyExecutor{execErr: cause}, 10)
+	w := NewClusterGraphWriter(&spyExecutor{execErr: cause}, 10)
 	err := w.RetractStaleKubernetesTopologyNodes(t.Context(), "c1", "g", EvidenceSource)
 	if !errors.Is(err, cause) {
 		t.Fatalf("error = %v, want wrapped cause", err)
