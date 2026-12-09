@@ -391,6 +391,7 @@ internal/reducer/secretsiam/secrets_iam_graph_projection.go SecretsIAMGraphProje
 internal/reducer/secretsiam/secrets_iam_graph_projection.go SecretsIAMGraphProjectionHandler.Handle:b0d90eb2dc55
 internal/reducer/secretsiam/secrets_iam_graph_projection.go SecretsIAMGraphProjectionHandler.Handle:d08de11a93a4
 internal/reducer/secretsiam/secrets_iam_graph_projection.go SecretsIAMGraphProjectionHandler.Handle:efabd104e4a4
+internal/reducer/security/finding/materialization.go Handler.Handle:a13b457f5d43
 internal/reducer/securityalert/reconciliation_impact_fence.go SecurityAlertReconciliationHandler.now:5bb434ea4431
 internal/reducer/service.go Service.executeWithTelemetry:06a7718b1386
 internal/reducer/service.go Service.executeWithTelemetry:ea2a8a855393
