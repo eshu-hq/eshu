@@ -106,7 +106,9 @@ func (s PostgresLiveObjectStore) SummarizeLiveObjects(ctx context.Context, f Res
 			&out.TotalBuckets, &out.TotalObjects, &maxObserved); err != nil {
 			return ResourceSummary{}, fmt.Errorf("summarize kubernetes live objects: %w", err)
 		}
-		out.MaxObservedAt = maxObserved
+		b.LatestObservedAt = b.LatestObservedAt.UTC()
+		b.EarliestObservedAt = b.EarliestObservedAt.UTC()
+		out.MaxObservedAt = maxObserved.UTC()
 		out.Buckets = append(out.Buckets, b)
 	}
 	if err := rows.Err(); err != nil {
