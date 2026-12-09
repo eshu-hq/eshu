@@ -45,6 +45,13 @@ Emits `eshu_dp_pagerduty_entities_rows_total{outcome}` and
 - A partial `incident_routing.coverage_warning` or any quarantined fact blocks
   complete-generation pruning so existing rows are never dropped on partial
   input.
+- A whitespace-only required identity (`service_id`, `policy_id`,
+  `provider_incident_id`, `alert_id`, ...) or zero `observed_at` is
+  quarantined per-fact (`BlankIdentityError`) instead of reaching the store,
+  whose whole-batch key validation would abort the generation.
+- The handler passes `ReconcileComplete=false` for git delta generations
+  (`delta_generation` on the repository fact): a delta carries changed files
+  only, so absence is not deletion evidence and nothing is pruned.
 - Never stores `integration_key`, `routing_key`, webhook secrets, or personal
   contact methods.
 

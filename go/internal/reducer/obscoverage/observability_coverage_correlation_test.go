@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
@@ -393,7 +394,9 @@ func TestObservabilityCoverageCorrelationHandlerLoadsFactsAndWrites(t *testing.T
 	if writer.calls != 1 {
 		t.Fatalf("WriteObservabilityCoverageCorrelations() calls = %d, want 1", writer.calls)
 	}
-	if got, want := loader.kindCalls[0], observabilityCoverageCorrelationFactKinds(); !slices.Equal(got, want) {
+	// The handler loads the correlation kinds plus the repository kind,
+	// which rides along only for git delta-generation detection.
+	if got, want := loader.kindCalls[0], append(observabilityCoverageCorrelationFactKinds(), factload.FactKindRepository); !slices.Equal(got, want) {
 		t.Fatalf("ListFactsByKind() kinds = %q, want %q", got, want)
 	}
 	if got, want := result.Domain, reducercontract.DomainObservabilityCoverageCorrelation; got != want {

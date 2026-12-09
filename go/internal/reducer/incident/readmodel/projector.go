@@ -110,8 +110,28 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 		return nil
 	}
 
+	// quarantineBlankID reports whether id is blank after trimming, and if so
+	// quarantines the fact as input_invalid naming field. Schema decode
+	// proves presence, not non-blankness: a whitespace-only identity would
+	// otherwise reach the current-state store, which rejects a blank key
+	// for the whole batch and aborts the generation for every valid fact.
+	quarantineBlankID := func(env facts.Envelope, id string, field string) (bool, error) {
+		if strings.TrimSpace(id) != "" {
+			return false, nil
+		}
+		return true, recordQuarantine(env, factdecode.BlankIdentityError(env.FactKind, field))
+	}
+
 	for _, env := range req.Envelopes {
 		if !isSupportedKind(env.FactKind) {
+			continue
+		}
+		if env.ObservedAt.IsZero() {
+			// The store rejects a zero observed_at for the whole batch;
+			// quarantine the one fact instead of aborting the generation.
+			if fatal := recordQuarantine(env, factdecode.BlankIdentityError(env.FactKind, "observed_at")); fatal != nil {
+				return Result{}, fatal
+			}
 			continue
 		}
 		if !hasToken || env.FencingToken > maxToken {
@@ -143,6 +163,12 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 				continue
 			}
 			entity, teams := buildObservedService(env, v)
+			if blank, fatal := quarantineBlankID(env, entity.EntityID, "service_id"); blank {
+				if fatal != nil {
+					return Result{}, fatal
+				}
+				continue
+			}
 			if env.IsTombstone {
 				entityDeletions = append(entityDeletions, pgpd.EntityDeletion{EntityKind: entity.EntityKind, EntityID: entity.EntityID, FencingToken: env.FencingToken, ObservedAt: env.ObservedAt})
 				continue
@@ -158,6 +184,12 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 				continue
 			}
 			entity := buildObservedIntegration(env, v)
+			if blank, fatal := quarantineBlankID(env, entity.EntityID, "integration_id"); blank {
+				if fatal != nil {
+					return Result{}, fatal
+				}
+				continue
+			}
 			if env.IsTombstone {
 				entityDeletions = append(entityDeletions, pgpd.EntityDeletion{EntityKind: entity.EntityKind, EntityID: entity.EntityID, FencingToken: env.FencingToken, ObservedAt: env.ObservedAt})
 				continue
@@ -172,6 +204,12 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 				continue
 			}
 			entity, teams := buildObservedEscalationPolicy(env, v)
+			if blank, fatal := quarantineBlankID(env, entity.EntityID, "policy_id"); blank {
+				if fatal != nil {
+					return Result{}, fatal
+				}
+				continue
+			}
 			if env.IsTombstone {
 				entityDeletions = append(entityDeletions, pgpd.EntityDeletion{EntityKind: entity.EntityKind, EntityID: entity.EntityID, FencingToken: env.FencingToken, ObservedAt: env.ObservedAt})
 				continue
@@ -187,6 +225,12 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 				continue
 			}
 			entity, teams := buildObservedSchedule(env, v)
+			if blank, fatal := quarantineBlankID(env, entity.EntityID, "schedule_id"); blank {
+				if fatal != nil {
+					return Result{}, fatal
+				}
+				continue
+			}
 			if env.IsTombstone {
 				entityDeletions = append(entityDeletions, pgpd.EntityDeletion{EntityKind: entity.EntityKind, EntityID: entity.EntityID, FencingToken: env.FencingToken, ObservedAt: env.ObservedAt})
 				continue
@@ -202,6 +246,12 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 				continue
 			}
 			entity := buildObservedServiceDependency(env, v)
+			if blank, fatal := quarantineBlankID(env, entity.EntityID, "dependency_id"); blank {
+				if fatal != nil {
+					return Result{}, fatal
+				}
+				continue
+			}
 			if env.IsTombstone {
 				entityDeletions = append(entityDeletions, pgpd.EntityDeletion{EntityKind: entity.EntityKind, EntityID: entity.EntityID, FencingToken: env.FencingToken, ObservedAt: env.ObservedAt})
 				continue
@@ -217,6 +267,9 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 			}
 			entity, ok := buildAppliedPagerDutyResource(env, v)
 			if !ok {
+				if fatal := recordQuarantine(env, factdecode.BlankIdentityError(env.FactKind, "provider_object_id")); fatal != nil {
+					return Result{}, fatal
+				}
 				continue
 			}
 			if env.IsTombstone {
@@ -233,6 +286,12 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 				continue
 			}
 			inc := buildIncidentRecord(env, v)
+			if blank, fatal := quarantineBlankID(env, inc.IncidentID, "provider_incident_id"); blank {
+				if fatal != nil {
+					return Result{}, fatal
+				}
+				continue
+			}
 			if env.IsTombstone {
 				incidentDeletions = append(incidentDeletions, pgpd.IncidentDeletion{Provider: inc.Provider, IncidentID: inc.IncidentID, FencingToken: env.FencingToken, ObservedAt: env.ObservedAt})
 				continue
@@ -247,6 +306,18 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 				continue
 			}
 			if env.IsTombstone {
+				continue
+			}
+			if blank, fatal := quarantineBlankID(env, v.AlertID, "alert_id"); blank {
+				if fatal != nil {
+					return Result{}, fatal
+				}
+				continue
+			}
+			if blank, fatal := quarantineBlankID(env, v.IncidentID, "incident_id"); blank {
+				if fatal != nil {
+					return Result{}, fatal
+				}
 				continue
 			}
 			accumulateAlert(alertsByIncident, env, v)

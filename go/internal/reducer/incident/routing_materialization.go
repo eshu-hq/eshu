@@ -11,8 +11,10 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	incidentreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/incident/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -94,15 +96,21 @@ func (h IncidentRoutingMaterializationHandler) Handle(
 	}
 	if h.ReadModelProjector != nil {
 		rmResult, err := h.ReadModelProjector.Project(ctx, incidentreadmodel.Request{
-			ScopeID:           intent.ScopeID,
-			GenerationID:      intent.GenerationID,
-			ReconcileComplete: true,
+			ScopeID:      intent.ScopeID,
+			GenerationID: intent.GenerationID,
+			// A delta generation reads only changed files, so an entity
+			// missing from it is not evidence the entity is gone: upsert
+			// what is present and never prune the rest.
+			ReconcileComplete: !incidentDeltaGeneration(raw.Facts),
 			Envelopes:         raw.Facts,
 		})
 		if err != nil {
 			return reducercontract.Result{}, fmt.Errorf("project incident read models: %w", err)
 		}
-		quarantined = append(quarantined, rmResult.Quarantined...)
+		// The projector decodes the same envelopes
+		// buildIncidentRoutingEvidenceInputs already decoded, so one
+		// malformed fact can arrive twice; count it once.
+		quarantined = factdecode.DedupeQuarantined(quarantined, rmResult.Quarantined)
 	}
 
 	extractStart := time.Now()
@@ -173,6 +181,19 @@ func (h IncidentRoutingMaterializationHandler) Handle(
 		CanonicalWrites: len(rows),
 		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
+}
+
+// incidentDeltaGeneration reports whether any repository fact in the
+// generation is flagged delta_generation by the git collector. PagerDuty
+// collector scopes carry no repository fact and are always complete;
+// git-declared scopes are complete only on a full snapshot.
+func incidentDeltaGeneration(envelopes []facts.Envelope) bool {
+	for _, env := range envelopes {
+		if env.FactKind == factload.FactKindRepository && payloadcore.DeltaPayloadBool(env.Payload, "delta_generation") {
+			return true
+		}
+	}
+	return false
 }
 
 func extractIncidentRoutingRowsForInputs(

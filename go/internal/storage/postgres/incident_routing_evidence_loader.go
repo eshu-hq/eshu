@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/incident"
 )
 
@@ -49,8 +50,11 @@ func (s FactStore) LoadIncidentRoutingRawEvidence(
 	scopeID string,
 	generationID string,
 ) (incident.IncidentRoutingRawEvidence, error) {
+	// The repository kind rides along only so the reducer can detect a git
+	// delta generation (delta_generation on the repository fact) and skip
+	// read-model pruning for it; the routing builders ignore it.
 	factKinds := append(
-		[]string{factsincident.IncidentRecordFactKind, factsincident.IncidentAlertFactKind},
+		[]string{factsincident.IncidentRecordFactKind, factsincident.IncidentAlertFactKind, factload.FactKindRepository},
 		factsincident.IncidentRoutingFactKinds()...,
 	)
 	envelopes, err := s.ListFactsByKind(ctx, scopeID, generationID, factKinds)

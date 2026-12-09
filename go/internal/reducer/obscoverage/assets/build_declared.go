@@ -42,14 +42,14 @@ func buildDeclaredOrAppliedAsset(env facts.Envelope) (pgobs.Asset, bool, error) 
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
-		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.RuleName), deref(v.ProviderObjectUID), env.StableFactKey, env.FactID)
+		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.ProviderObjectUID), ruleFallbackUID(deref(v.RuleGroup), deref(v.RuleName)), env.StableFactKey, env.FactID)
 		return simpleDeclaredAsset(env, "alert_rule", v.SourceInstanceID, uid, firstNonBlank(deref(v.Provider), "grafana"), "declared", deref(v.ServiceRef), deref(v.ServiceHints)), true, nil
 	case facts.ObservabilityDeclaredMetricRuleFactKind:
 		v, err := schemadecode.DecodeObservabilityDeclaredMetricRule(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
-		uid := firstNonBlank(deref(v.RuleName), deref(v.AlertRuleUID), deref(v.ProviderObjectUID), env.StableFactKey, env.FactID)
+		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.ProviderObjectUID), ruleFallbackUID(deref(v.RuleGroup), deref(v.RuleName)), env.StableFactKey, env.FactID)
 		return simpleDeclaredAsset(env, "alert_rule", v.SourceInstanceID, uid, firstNonBlank(deref(v.Provider), deref(v.BackendKind), "prometheus"), "declared", deref(v.ServiceRef), deref(v.ServiceHints)), true, nil
 	case facts.ObservabilityDeclaredScrapeConfigFactKind:
 		v, err := schemadecode.DecodeObservabilityDeclaredScrapeConfig(env)
@@ -112,6 +112,21 @@ func simpleDeclaredAsset(env facts.Envelope, kind, sourceInstanceID, uid, provid
 		ServiceName:       firstNonBlank(serviceRef, serviceHints),
 		ObservedAt:        env.ObservedAt,
 	}
+}
+
+// ruleFallbackUID joins the non-blank rule identity anchors (namespace,
+// file, group, name — whichever the caller has) into one stable uid for a
+// rule fact that carries no provider object uid. A bare rule name is not
+// unique: Prometheus and Mimir allow the same alert name in different
+// groups, files, and namespaces of one source instance.
+func ruleFallbackUID(parts ...string) string {
+	kept := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			kept = append(kept, trimmed)
+		}
+	}
+	return strings.Join(kept, "/")
 }
 
 func assetKey(kind, sourceInstanceID, uid string) string {

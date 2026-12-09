@@ -152,3 +152,99 @@ func TestProjectorQuarantinesMalformedAndBlocksPruneOnPartialWarning(t *testing.
 		t.Fatalf("quarantined=%d blocking=%d, want 1/1", len(res.Quarantined), res.BlockingWarnings)
 	}
 }
+
+// TestProjectorQuarantinesBlankIdentityFact locks the blank-identity
+// contract: a fact with no stable object uid is quarantined per-fact (today
+// at schema decode, and by the projector's own guard if a future schema
+// loosens uid requiredness) instead of producing a blank-keyed asset row
+// that collapses with every other blank-uid asset.
+func TestProjectorQuarantinesBlankIdentityFact(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	writer := &recordingWriter{}
+	projector := NewProjector(writer, nil)
+
+	res, err := projector.Project(context.Background(), Request{
+		ScopeID:           "obs:grafana:prod",
+		GenerationID:      "gen-blank",
+		ReconcileComplete: true,
+		Envelopes: []facts.Envelope{
+			{
+				// No provider/dashboard/folder/datasource uid at all: every uid
+				// field is optional, so decode succeeds but no stable object
+				// identity exists.
+				FactID: "f-blank-dash", FactKind: facts.ObservabilityObservedDashboardFactKind,
+				SchemaVersion: "1.0.0", FencingToken: 3, ObservedAt: now,
+				Payload: map[string]any{"source_instance_id": "graf-1", "title": "orphan"},
+			},
+			{
+				FactID: "f-good-cp", FactKind: facts.ObservabilityContactPointFactKind,
+				SchemaVersion: "1.0.0", FencingToken: 3, ObservedAt: now,
+				Payload: map[string]any{"source_instance_id": "graf-1", "contact_point_uid": "cp-good", "name": "primary"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Project() error = %v", err)
+	}
+	if len(res.Quarantined) != 1 || res.Quarantined[0].FactID != "f-blank-dash" || res.Quarantined[0].Field != "provider_object_uid" {
+		t.Fatalf("quarantined = %+v, want [f-blank-dash/provider_object_uid]", res.Quarantined)
+	}
+	if len(writer.writes) != 1 || len(writer.writes[0].Assets) != 1 {
+		t.Fatalf("writes = %+v, want exactly the valid asset", writer.writes)
+	}
+	if got := writer.writes[0].Assets[0].ProviderObjectUID; got != "cp-good" {
+		t.Fatalf("written asset uid = %q, want cp-good", got)
+	}
+	if res.Complete {
+		t.Fatal("Complete = true, want false when a fact was quarantined")
+	}
+}
+
+// TestProjectorDistinguishesSameNameRulesAcrossGroups proves two observed
+// rules that share a rule name but live in different rule groups (and carry
+// no provider uid, the Mimir ruler shape) project to distinct asset rows
+// instead of overwriting each other under one name-only key.
+func TestProjectorDistinguishesSameNameRulesAcrossGroups(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	writer := &recordingWriter{}
+	projector := NewProjector(writer, nil)
+
+	rule := func(factID, group string) facts.Envelope {
+		return facts.Envelope{
+			FactID: factID, FactKind: facts.ObservabilityObservedRuleFactKind,
+			SchemaVersion: "1.0.0", FencingToken: 4, ObservedAt: now,
+			Payload: map[string]any{
+				"source_instance_id": "mimir-1",
+				"rule_name":          "HighErrorRate",
+				"rule_group":         group,
+				"rule_type":          "alerting",
+			},
+		}
+	}
+	res, err := projector.Project(context.Background(), Request{
+		ScopeID:           "obs:mimir:prod",
+		GenerationID:      "gen-rules",
+		ReconcileComplete: true,
+		Envelopes:         []facts.Envelope{rule("f-rule-a", "checkout"), rule("f-rule-b", "payments")},
+	})
+	if err != nil {
+		t.Fatalf("Project() error = %v", err)
+	}
+	if len(res.Quarantined) != 0 {
+		t.Fatalf("quarantined = %+v, want none", res.Quarantined)
+	}
+	if len(writer.writes) != 1 || len(writer.writes[0].Assets) != 2 {
+		t.Fatalf("assets = %+v, want 2 distinct rule rows", writer.writes)
+	}
+	ids := map[string]struct{}{}
+	for _, a := range writer.writes[0].Assets {
+		ids[a.AssetID] = struct{}{}
+	}
+	if len(ids) != 2 {
+		t.Fatalf("distinct asset ids = %d (%v), want 2", len(ids), ids)
+	}
+}

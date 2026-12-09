@@ -165,7 +165,20 @@ func buildObservedRule(env facts.Envelope, v observabilityv1.ObservedRule) pgobs
 	if strings.EqualFold(deref(v.RuleType), "recording") {
 		kind = "recording_rule"
 	}
-	uid := firstNonBlank(deref(v.ProviderObjectUID), deref(v.AlertRuleUID), deref(v.RuleName), deref(v.Title), env.StableFactKey, env.FactID)
+	uid := firstNonBlank(deref(v.ProviderObjectUID), deref(v.AlertRuleUID))
+	if uid == "" {
+		// No provider uid (the Mimir/Prometheus ruler shape): a rule name is
+		// only unique inside its namespace/file/group, so qualify the name
+		// with those anchors instead of keying every same-named rule in the
+		// instance onto one asset row.
+		uid = ruleFallbackUID(
+			deref(v.Namespace),
+			deref(v.File),
+			firstNonBlank(deref(v.GroupName), deref(v.RuleGroup)),
+			firstNonBlank(deref(v.RuleName), deref(v.Title)),
+		)
+	}
+	uid = firstNonBlank(uid, env.StableFactKey, env.FactID)
 	title := firstNonBlank(deref(v.Title), deref(v.RuleName), uid)
 	name := firstNonBlank(deref(v.RuleName), deref(v.Title), uid)
 	serviceName := firstNonBlank(v.Labels["service"], v.Labels["app"], deref(v.ServiceRef), deref(v.ServiceHints), labelValueFromSets(v.ReferencedLabels, "service", "app"))

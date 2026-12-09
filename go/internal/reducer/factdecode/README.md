@@ -42,6 +42,8 @@ the reducer root until their family moves.
 | `QuarantinedFactWriter`, `WithQuarantineWriter` | the persistence port and the context carrier the Service stashes it on |
 | `RecordQuarantinedFacts` | the choke point: counts, logs, and best-effort persists a quarantine batch |
 | `QuarantinedAttributeShapeFact`, `AttributeShapeAsFactDecodeError` | attribute-shape adapters over the family-agnostic shape-field contract (see Gotchas) |
+| `ErrBlankIdentity`, `BlankIdentityError` | blank/whitespace required-identity failures that presence validation accepts but row builders must quarantine per-fact |
+| `DedupeQuarantined` | first-per-fact-id merge for extractors that decoded the same generation twice, so a shared malformed fact is counted once |
 | `InputInvalidSubSignals` | the sub-signal breakdown reported alongside the counters |
 
 ## Dependencies

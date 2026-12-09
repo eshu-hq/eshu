@@ -113,6 +113,10 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 				}
 				continue
 			}
+			if field := blankAssetIdentityField(env, asset); ok && field != "" {
+				quarantined = append(quarantined, blankIdentityQuarantine(env, field))
+				continue
+			}
 			if ok {
 				deletions = append(deletions, pgobs.Deletion{
 					AssetID:      asset.AssetID,
@@ -131,6 +135,10 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 			if isQuarantined {
 				quarantined = append(quarantined, q)
 			}
+			continue
+		}
+		if field := blankAssetIdentityField(env, asset); ok && field != "" {
+			quarantined = append(quarantined, blankIdentityQuarantine(env, field))
 			continue
 		}
 		if ok {
@@ -162,6 +170,31 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 	}
 	p.record(ctx, req, result, time.Since(start))
 	return result, nil
+}
+
+// blankAssetIdentityField names the first identity component a built asset
+// is missing, or "" when the asset carries a complete stable key. Schema
+// decode rejects a missing required identity today, but presence checks do
+// not prove a non-blank trimmed identity for every kind, and a blank
+// component would either collapse distinct objects onto one asset row or
+// fail the store's whole-batch key validation. A zero observed_at fails
+// the same store validation, so it quarantines the same way.
+func blankAssetIdentityField(env facts.Envelope, asset pgobs.Asset) string {
+	switch {
+	case strings.TrimSpace(asset.SourceInstanceID) == "":
+		return "source_instance_id"
+	case strings.TrimSpace(asset.ProviderObjectUID) == "":
+		return "provider_object_uid"
+	case env.ObservedAt.IsZero():
+		return "observed_at"
+	default:
+		return ""
+	}
+}
+
+func blankIdentityQuarantine(env facts.Envelope, field string) factdecode.QuarantinedFact {
+	q, _, _ := factdecode.PartitionDecodeFailures(env, factdecode.BlankIdentityError(env.FactKind, field))
+	return q
 }
 
 func (p *Projector) record(ctx context.Context, req Request, res Result, elapsed time.Duration) {

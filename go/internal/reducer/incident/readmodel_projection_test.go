@@ -8,9 +8,13 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	incidentfacts "github.com/eshu-hq/eshu/go/internal/facts/incident"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	incidentreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/incident/readmodel"
 )
 
@@ -80,6 +84,82 @@ func TestIncidentRoutingMaterializationHandlerInvokesReadModelProjector(t *testi
 	}
 	if len(proj.reqs[0].Envelopes) != 1 || proj.reqs[0].Envelopes[0].FactID != "f-alert-1" {
 		t.Fatalf("envelopes = %+v, want [f-alert-1]", proj.reqs[0].Envelopes)
+	}
+}
+
+// TestIncidentRoutingMaterializationHandlerDeltaGenerationNotComplete proves
+// a git delta generation projects the incident read models with
+// ReconcileComplete=false so rows from unchanged files are never pruned.
+func TestIncidentRoutingMaterializationHandlerDeltaGenerationNotComplete(t *testing.T) {
+	t.Parallel()
+
+	repo := facts.Envelope{
+		FactID:        "f-repo-1",
+		FactKind:      factload.FactKindRepository,
+		SchemaVersion: "1.0.0",
+		Payload:       map[string]any{"repo_id": "repo-1", "delta_generation": true},
+	}
+	proj := &recordingIncidentReadModelProjector{}
+	handler := IncidentRoutingMaterializationHandler{
+		Loader:             staticIncidentRoutingLoader{raw: IncidentRoutingRawEvidence{Facts: []facts.Envelope{repo}}},
+		Writer:             noopIncidentRoutingWriter{},
+		ReadModelProjector: proj,
+	}
+
+	if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "int-delta",
+		Domain:       reducercontract.DomainIncidentRoutingMaterialization,
+		ScopeID:      "pd:acme",
+		GenerationID: "gen-delta",
+	}); err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if len(proj.reqs) != 1 {
+		t.Fatalf("ReadModelProjector calls = %d, want 1", len(proj.reqs))
+	}
+	if proj.reqs[0].ReconcileComplete {
+		t.Fatal("ReconcileComplete = true on a delta generation, want false")
+	}
+}
+
+// TestIncidentRoutingMaterializationHandlerCountsSharedQuarantineOnce proves a
+// malformed fact quarantined by both the routing-evidence decode and the
+// read-model projector (both decode the same envelopes) is counted once in
+// the handler's input_invalid signal.
+func TestIncidentRoutingMaterializationHandlerCountsSharedQuarantineOnce(t *testing.T) {
+	t.Parallel()
+
+	bad := facts.Envelope{
+		FactID:        "f-bad-inc",
+		FactKind:      incidentfacts.IncidentRecordFactKind,
+		SchemaVersion: "1.0.0",
+		Payload:       map[string]any{"provider": "pagerduty"}, // missing provider_incident_id
+	}
+	proj := &recordingIncidentReadModelProjector{result: incidentreadmodel.Result{
+		Quarantined: []factdecode.QuarantinedFact{{
+			FactID:         "f-bad-inc",
+			FactKind:       incidentfacts.IncidentRecordFactKind,
+			Field:          "provider_incident_id",
+			Classification: factschema.ClassificationInputInvalid,
+		}},
+	}}
+	handler := IncidentRoutingMaterializationHandler{
+		Loader:             staticIncidentRoutingLoader{raw: IncidentRoutingRawEvidence{Facts: []facts.Envelope{bad}}},
+		Writer:             noopIncidentRoutingWriter{},
+		ReadModelProjector: proj,
+	}
+
+	res, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "int-dedupe",
+		Domain:       reducercontract.DomainIncidentRoutingMaterialization,
+		ScopeID:      "pd:acme",
+		GenerationID: "gen-1",
+	})
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if got := res.SubSignals["input_invalid_facts"]; got != 1 {
+		t.Fatalf("input_invalid_facts = %v, want 1 (shared fact counted once)", got)
 	}
 }
 

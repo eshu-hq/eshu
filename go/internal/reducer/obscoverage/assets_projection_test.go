@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
 )
 
@@ -75,6 +76,54 @@ func TestObservabilityCoverageCorrelationHandlerInvokesAssetsProjector(t *testin
 	}
 	if len(proj.reqs[0].Envelopes) != 1 || proj.reqs[0].Envelopes[0].FactID != "f-cp-1" {
 		t.Fatalf("envelopes = %+v, want [f-cp-1]", proj.reqs[0].Envelopes)
+	}
+}
+
+// TestObservabilityCoverageCorrelationHandlerDeltaGenerationNotComplete
+// proves a git delta generation (repository fact flagged delta_generation,
+// carrying only changed files' declared observability facts) projects with
+// ReconcileComplete=false so assets from unchanged files are never pruned.
+func TestObservabilityCoverageCorrelationHandlerDeltaGenerationNotComplete(t *testing.T) {
+	t.Parallel()
+
+	repo := facts.Envelope{
+		FactID:        "f-repo-1",
+		FactKind:      factload.FactKindRepository,
+		SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"repo_id":          "repo-1",
+			"delta_generation": true,
+		},
+	}
+	dash := facts.Envelope{
+		FactID:        "f-dash-1",
+		FactKind:      facts.ObservabilityDeclaredDashboardFactKind,
+		SchemaVersion: "1.0.0",
+		Payload: map[string]any{
+			"source_instance_id": "repo-1:dashboards/checkout.json",
+			"dashboard_uid":      "checkout",
+		},
+	}
+	proj := &recordingAssetsProjector{}
+	handler := ObservabilityCoverageCorrelationHandler{
+		FactLoader:      staticObsFactLoader{facts: []facts.Envelope{repo, dash}},
+		Writer:          noopCoverageWriter{},
+		AssetsProjector: proj,
+	}
+
+	if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "int-delta",
+		Domain:       reducercontract.DomainObservabilityCoverageCorrelation,
+		ScopeID:      "repo:repo-1",
+		GenerationID: "gen-delta",
+	}); err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if len(proj.reqs) != 1 {
+		t.Fatalf("AssetsProjector calls = %d, want 1", len(proj.reqs))
+	}
+	if proj.reqs[0].ReconcileComplete {
+		t.Fatal("ReconcileComplete = true on a delta generation, want false")
 	}
 }
 

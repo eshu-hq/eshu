@@ -124,3 +124,69 @@ func TestProjectorProjectsAllPagerDutyKindsAndCorrelatesAlerts(t *testing.T) {
 		t.Fatalf("incident = %+v", inc)
 	}
 }
+
+// TestProjectorQuarantinesBlankIdentityFacts proves facts whose required
+// identity is present but whitespace-only are quarantined per-fact instead of
+// reaching the current-state store, which rejects a blank entity/incident key
+// for the whole batch and would abort the generation for every valid fact.
+func TestProjectorQuarantinesBlankIdentityFacts(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	writer := &recordingWriter{}
+	projector := NewProjector(writer, nil)
+
+	res, err := projector.Project(context.Background(), Request{
+		ScopeID:           "pagerduty:acct:prod",
+		GenerationID:      "gen-blank",
+		ReconcileComplete: true,
+		Envelopes: []facts.Envelope{
+			{
+				FactID: "f-blank-svc", FactKind: factsincident.IncidentRoutingObservedPagerDutyServiceFactKind,
+				SchemaVersion: "1.0.0", FencingToken: 5, ObservedAt: now,
+				Payload: map[string]any{
+					"provider": "pagerduty", "source_class": "observed", "source_kind": "pagerduty_api",
+					"outcome": "observed", "resource_class": "service", "provider_object_id": " ",
+					"scope_id": "pagerduty:acct:prod", "declared_match_state": "matched",
+					"redaction_state": "redacted", "service_id": " ",
+				},
+			},
+			{
+				FactID: "f-blank-inc", FactKind: factsincident.IncidentRecordFactKind,
+				SchemaVersion: "1.0.0", FencingToken: 5, ObservedAt: now,
+				Payload: map[string]any{
+					"provider": "pagerduty", "provider_incident_id": "  ", "title": "ghost",
+				},
+			},
+			{
+				FactID: "f-good-inc", FactKind: factsincident.IncidentRecordFactKind,
+				SchemaVersion: "1.0.0", FencingToken: 5, ObservedAt: now,
+				Payload: map[string]any{
+					"provider": "pagerduty", "provider_incident_id": "PINC9", "title": "real",
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Project() error = %v", err)
+	}
+	got := map[string]string{}
+	for _, q := range res.Quarantined {
+		got[q.FactID] = q.Field
+	}
+	if got["f-blank-svc"] != "service_id" || got["f-blank-inc"] != "provider_incident_id" || len(got) != 2 {
+		t.Fatalf("quarantined = %+v, want f-blank-svc/service_id and f-blank-inc/provider_incident_id", res.Quarantined)
+	}
+	if len(writer.writes) != 1 {
+		t.Fatalf("writes = %d, want 1", len(writer.writes))
+	}
+	if len(writer.writes[0].Entities) != 0 {
+		t.Fatalf("entities = %+v, want none", writer.writes[0].Entities)
+	}
+	if len(writer.writes[0].Incidents) != 1 || writer.writes[0].Incidents[0].IncidentID != "PINC9" {
+		t.Fatalf("incidents = %+v, want only PINC9", writer.writes[0].Incidents)
+	}
+	if res.Complete {
+		t.Fatal("Complete = true, want false when facts were quarantined")
+	}
+}

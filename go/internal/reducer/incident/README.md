@@ -87,9 +87,9 @@ outcomes) and `eshu_dp_incident_repository_correlations_total` (labeled by
 domain and outcome — durable incident-routing-to-repository correlation
 decisions), both `metric.Int64Counter` fields on `telemetry.Instruments`
 (`internal/telemetry/instruments.go`). When `ReadModelProjector` is wired,
-`readmodel.Projector` emits `eshu_dp_pagerduty_entities_rows_total` (labeled by
-`operation` and `entity_kind`) and `eshu_dp_incidents_current_rows_total`
-(labeled by `operation` and `provider`). Writer execution is covered by the
+`readmodel.Projector` emits `eshu_dp_pagerduty_entities_rows_total` and
+`eshu_dp_incidents_current_rows_total` (both labeled by `outcome` only:
+`projected`, `stale_skipped`, `deleted`, `pruned`, `quarantined`). Writer execution is covered by the
 reducer's standard `eshu_dp_reducer_executions_total` /
 `eshu_dp_reducer_run_duration_seconds`. Quarantined per-fact dead-letters
 route through `factdecode.RecordQuarantinedFacts`
