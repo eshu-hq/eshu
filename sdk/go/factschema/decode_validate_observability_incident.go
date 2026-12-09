@@ -18,7 +18,11 @@ func invalidFieldDecodeError(factKind, field string, err error) *DecodeError {
 	return &DecodeError{
 		FactKind:       factKind,
 		Classification: ClassificationInputInvalid,
-		Err:            fmt.Errorf("field %q: %w", field, err),
+		// Field must be set, not only named in Err: the reducer's per-fact
+		// dead letter reads DecodeError.Field as its missing_field, so an
+		// unset Field would log and persist an anonymous quarantine.
+		Field: field,
+		Err:   fmt.Errorf("field %q: %w", field, err),
 	}
 }
 

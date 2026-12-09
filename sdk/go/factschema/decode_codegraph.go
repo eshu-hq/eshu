@@ -145,6 +145,7 @@ func decodePayloadFieldError(factKind string, field string, err error) *DecodeEr
 	return &DecodeError{
 		FactKind:       factKind,
 		Classification: ClassificationInputInvalid,
+		Field:          field,
 		Err:            fmt.Errorf("decode payload: factschema: field %q: %w", field, err),
 	}
 }

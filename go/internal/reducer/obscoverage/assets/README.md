@@ -44,11 +44,16 @@ caller recording via `factdecode.RecordQuarantinedFacts`.
   raw payload map lookups are forbidden.
 - A blocking coverage warning (`outcome=partial`) or any quarantined fact marks
   the projection incomplete so prior rows are never pruned on partial input.
-- A built asset with a blank source instance, blank provider object uid, or
-  zero `observed_at` is quarantined per-fact (`BlankIdentityError`) instead of
-  reaching the store, whose whole-batch key validation would abort the
-  generation. Rules without a provider uid key on namespace/file/group/name,
-  because a bare rule name repeats across groups in one instance.
+- A built asset with a blank source instance, no provider object uid and no
+  stable fallback identity, or zero `observed_at` is quarantined per-fact
+  (`BlankIdentityError`) instead of reaching the store, whose whole-batch
+  key validation would abort the generation. Declared/applied kinds whose
+  uid fields are absent fall back to the fact's stable key — the declaring
+  source anchor is their identity — so only a fact with no stable identity
+  at all quarantines. Rules without a provider uid key on an escaped,
+  position-preserving namespace/file/group/name encoding, because a bare
+  rule name repeats across groups in one instance and an unescaped join
+  would collapse distinct rules whose anchors contain slashes.
 - The handler passes `ReconcileComplete=false` for git delta generations
   (`delta_generation` on the repository fact): a delta carries changed files
   only, so absence is not deletion evidence and nothing is pruned.

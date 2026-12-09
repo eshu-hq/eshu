@@ -42,14 +42,14 @@ func buildDeclaredOrAppliedAsset(env facts.Envelope) (pgobs.Asset, bool, error) 
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
-		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.ProviderObjectUID), ruleFallbackUID(deref(v.RuleGroup), deref(v.RuleName)), env.StableFactKey, env.FactID)
+		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.ProviderObjectUID), ruleFallbackUID("", "", deref(v.RuleGroup), deref(v.RuleName)), env.StableFactKey, env.FactID)
 		return simpleDeclaredAsset(env, "alert_rule", v.SourceInstanceID, uid, firstNonBlank(deref(v.Provider), "grafana"), "declared", deref(v.ServiceRef), deref(v.ServiceHints)), true, nil
 	case facts.ObservabilityDeclaredMetricRuleFactKind:
 		v, err := schemadecode.DecodeObservabilityDeclaredMetricRule(env)
 		if err != nil {
 			return pgobs.Asset{}, false, err
 		}
-		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.ProviderObjectUID), ruleFallbackUID(deref(v.RuleGroup), deref(v.RuleName)), env.StableFactKey, env.FactID)
+		uid := firstNonBlank(deref(v.AlertRuleUID), deref(v.ProviderObjectUID), ruleFallbackUID("", "", deref(v.RuleGroup), deref(v.RuleName)), env.StableFactKey, env.FactID)
 		return simpleDeclaredAsset(env, "alert_rule", v.SourceInstanceID, uid, firstNonBlank(deref(v.Provider), deref(v.BackendKind), "prometheus"), "declared", deref(v.ServiceRef), deref(v.ServiceHints)), true, nil
 	case facts.ObservabilityDeclaredScrapeConfigFactKind:
 		v, err := schemadecode.DecodeObservabilityDeclaredScrapeConfig(env)
@@ -114,19 +114,33 @@ func simpleDeclaredAsset(env facts.Envelope, kind, sourceInstanceID, uid, provid
 	}
 }
 
-// ruleFallbackUID joins the non-blank rule identity anchors (namespace,
-// file, group, name — whichever the caller has) into one stable uid for a
-// rule fact that carries no provider object uid. A bare rule name is not
-// unique: Prometheus and Mimir allow the same alert name in different
-// groups, files, and namespaces of one source instance.
+// ruleFallbackUID encodes the rule identity anchors (namespace, file,
+// group, name) into one stable uid for a rule fact that carries no
+// provider object uid. The encoding is injective: every position is kept
+// (blanks stay blank segments) and each part percent-escapes "%" and "/"
+// before the slash join, so anchors containing slashes (tenant paths,
+// rule files) or shifting across positions can never produce the same
+// uid for distinct rules. A bare rule name is not unique — Prometheus
+// and Mimir allow the same alert name in different groups, files, and
+// namespaces of one source instance — and an unescaped join would
+// collapse (ns=a/b, group=c, name=d) with (ns=a, file=b, group=c,
+// name=d). All-blank anchors return "" so callers fall through to their
+// next identity fallback.
 func ruleFallbackUID(parts ...string) string {
-	kept := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if trimmed := strings.TrimSpace(part); trimmed != "" {
-			kept = append(kept, trimmed)
+	escaped := make([]string, len(parts))
+	anyNonBlank := false
+	for i, part := range parts {
+		trimmed := strings.TrimSpace(part)
+		if trimmed != "" {
+			anyNonBlank = true
 		}
+		trimmed = strings.ReplaceAll(trimmed, "%", "%25")
+		escaped[i] = strings.ReplaceAll(trimmed, "/", "%2F")
 	}
-	return strings.Join(kept, "/")
+	if !anyNonBlank {
+		return ""
+	}
+	return strings.Join(escaped, "/")
 }
 
 func assetKey(kind, sourceInstanceID, uid string) string {

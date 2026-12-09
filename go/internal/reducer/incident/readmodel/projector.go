@@ -353,12 +353,45 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 	return res, nil
 }
 
+// isSupportedKind enumerates exactly the kinds Project projects — the same
+// set fact_bindings.go declares. It must not widen to the whole
+// IncidentRoutingSchemaVersion registry: kinds with a registered schema
+// but no projection case here (for example
+// incident_routing.applied_alert_route) would still move the generation
+// fencing token and, on a zero observed_at, quarantine and block
+// complete-generation pruning for a table they never write to.
 func isSupportedKind(kind string) bool {
-	if kind == factsincident.IncidentRecordFactKind || kind == factsincident.IncidentAlertFactKind {
+	switch kind {
+	case factsincident.IncidentRoutingCoverageWarningFactKind,
+		factsincident.IncidentRoutingObservedPagerDutyServiceFactKind,
+		factsincident.IncidentRoutingObservedPagerDutyIntegrationFactKind,
+		factsincident.IncidentRoutingObservedPagerDutyEscalationPolicyFactKind,
+		factsincident.IncidentRoutingObservedPagerDutyScheduleFactKind,
+		factsincident.IncidentRoutingObservedPagerDutyServiceDependencyFactKind,
+		factsincident.IncidentRoutingAppliedPagerDutyResourceFactKind,
+		factsincident.IncidentRecordFactKind,
+		factsincident.IncidentAlertFactKind:
 		return true
+	default:
+		return false
 	}
-	_, ok := factsincident.IncidentRoutingSchemaVersion(kind)
-	return ok
+}
+
+// quarantineCountsByFamily splits quarantined facts between the two
+// read-model tables so each row counter's quarantined outcome counts only
+// facts bound for its own table: incident.record and incident.alert feed
+// incidents_current; every incident_routing.* kind (including the coverage
+// warning) feeds pagerduty_entities_current.
+func quarantineCountsByFamily(quarantined []factdecode.QuarantinedFact) (entities int64, incidents int64) {
+	for _, q := range quarantined {
+		switch q.FactKind {
+		case factsincident.IncidentRecordFactKind, factsincident.IncidentAlertFactKind:
+			incidents++
+		default:
+			entities++
+		}
+	}
+	return entities, incidents
 }
 
 func accumulateAlert(dst map[incidentKey]*alertBundle, env facts.Envelope, v incidentv1.IncidentAlert) {
@@ -432,12 +465,13 @@ func (p *Projector) record(ctx context.Context, req Request, res Result, elapsed
 		p.Instruments.RecordPagerDutyEntityRows(ctx, "stale_skipped", res.EntitiesStaleSkipped)
 		p.Instruments.RecordPagerDutyEntityRows(ctx, "deleted", res.EntitiesDeleted)
 		p.Instruments.RecordPagerDutyEntityRows(ctx, "pruned", res.EntitiesPruned)
-		p.Instruments.RecordPagerDutyEntityRows(ctx, "quarantined", int64(len(res.Quarantined)))
+		entityQuarantined, incidentQuarantined := quarantineCountsByFamily(res.Quarantined)
+		p.Instruments.RecordPagerDutyEntityRows(ctx, "quarantined", entityQuarantined)
 		p.Instruments.RecordIncidentsCurrentRows(ctx, "projected", res.IncidentsUpserted)
 		p.Instruments.RecordIncidentsCurrentRows(ctx, "stale_skipped", res.IncidentsStaleSkipped)
 		p.Instruments.RecordIncidentsCurrentRows(ctx, "deleted", res.IncidentsDeleted)
 		p.Instruments.RecordIncidentsCurrentRows(ctx, "pruned", res.IncidentsPruned)
-		p.Instruments.RecordIncidentsCurrentRows(ctx, "quarantined", int64(len(res.Quarantined)))
+		p.Instruments.RecordIncidentsCurrentRows(ctx, "quarantined", incidentQuarantined)
 	}
 	slog.InfoContext(ctx, "incident read model projection completed",
 		slog.String("scope_id", req.ScopeID),

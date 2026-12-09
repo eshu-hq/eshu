@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	pgpd "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities"
 )
 
@@ -133,6 +134,71 @@ func TestProjectorEmptyGenerationEmitsCompleteZeroRowWrite(t *testing.T) {
 	write := writer.writes[0]
 	if !write.Complete || len(write.Entities) != 0 || len(write.Incidents) != 0 || write.HasFencingToken {
 		t.Fatalf("write = %+v, want complete zero-row write with no fence token", write)
+	}
+}
+
+// TestProjectorIgnoresNonProjectedRoutingKinds proves a routing kind the
+// projector does not project (incident_routing.applied_alert_route is in
+// the schema registry but excluded from this package's bindings) neither
+// quarantines nor moves the fencing token — in particular a zero
+// observed_at on such a fact must not block complete-generation pruning.
+func TestProjectorIgnoresNonProjectedRoutingKinds(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	writer := &recordingWriter{}
+	projector := NewProjector(writer, nil)
+
+	res, err := projector.Project(context.Background(), Request{
+		ScopeID:           "pagerduty:acct:prod",
+		GenerationID:      "gen-ignored-kind",
+		ReconcileComplete: true,
+		Envelopes: []facts.Envelope{
+			{
+				FactID: "f-route", FactKind: factsincident.IncidentRoutingAppliedAlertRouteFactKind,
+				SchemaVersion: "1.0.0", FencingToken: 99, // ObservedAt deliberately zero
+				Payload: map[string]any{"provider": "pagerduty"},
+			},
+			{
+				FactID: "f-inc", FactKind: factsincident.IncidentRecordFactKind,
+				SchemaVersion: "1.0.0", FencingToken: 5, ObservedAt: now,
+				Payload: map[string]any{"provider": "pagerduty", "provider_incident_id": "PINC1"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Project() error = %v", err)
+	}
+	if len(res.Quarantined) != 0 {
+		t.Fatalf("quarantined = %+v, want none for a non-projected kind", res.Quarantined)
+	}
+	if !res.Complete {
+		t.Fatal("Complete = false, want true: a non-projected kind must not block pruning")
+	}
+	if len(writer.writes) != 1 || writer.writes[0].FencingToken != 5 {
+		t.Fatalf("write fence = %+v, want token 5 from projected facts only", writer.writes)
+	}
+}
+
+// TestQuarantineCountsByFamily proves quarantined routing facts count only
+// on the entities counter and quarantined incident facts only on the
+// incidents counter, so neither counter overstates its own table.
+func TestQuarantineCountsByFamily(t *testing.T) {
+	t.Parallel()
+
+	quarantined := []factdecode.QuarantinedFact{
+		{FactID: "a", FactKind: factsincident.IncidentRoutingObservedPagerDutyServiceFactKind},
+		{FactID: "b", FactKind: factsincident.IncidentRoutingCoverageWarningFactKind},
+		{FactID: "c", FactKind: factsincident.IncidentRecordFactKind},
+		{FactID: "d", FactKind: factsincident.IncidentAlertFactKind},
+		{FactID: "e", FactKind: factsincident.IncidentAlertFactKind},
+	}
+	entities, incidents := quarantineCountsByFamily(quarantined)
+	if entities != 2 || incidents != 3 {
+		t.Fatalf("quarantineCountsByFamily() = (%d, %d), want (2, 3)", entities, incidents)
+	}
+	if e, i := quarantineCountsByFamily(nil); e != 0 || i != 0 {
+		t.Fatalf("quarantineCountsByFamily(nil) = (%d, %d), want (0, 0)", e, i)
 	}
 }
 

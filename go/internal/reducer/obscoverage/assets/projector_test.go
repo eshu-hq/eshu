@@ -248,3 +248,63 @@ func TestProjectorDistinguishesSameNameRulesAcrossGroups(t *testing.T) {
 		t.Fatalf("distinct asset ids = %d (%v), want 2", len(ids), ids)
 	}
 }
+
+// TestProjectorRuleFallbackUIDIsInjective proves the no-provider-uid
+// fallback key cannot collapse distinct rules whose anchors contain the
+// separator or shift across positions: slashes inside namespace/file/group
+// values are normal (tenant paths, rule files), so the encoding must be
+// position-preserving and escaped, not a bare slash join.
+func TestProjectorRuleFallbackUIDIsInjective(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	writer := &recordingWriter{}
+	projector := NewProjector(writer, nil)
+
+	rule := func(factID string, payload map[string]any) facts.Envelope {
+		base := map[string]any{"source_instance_id": "mimir-1", "rule_type": "alerting"}
+		for k, v := range payload {
+			base[k] = v
+		}
+		return facts.Envelope{
+			FactID: factID, FactKind: facts.ObservabilityObservedRuleFactKind,
+			SchemaVersion: "1.0.0", FencingToken: 4, ObservedAt: now, Payload: base,
+		}
+	}
+	envs := []facts.Envelope{
+		// Separator shift: (ns=a/b, group=c, name=d) vs (ns=a, file=b, group=c, name=d).
+		rule("f-1", map[string]any{"namespace": "a/b", "rule_group": "c", "rule_name": "d"}),
+		rule("f-2", map[string]any{"namespace": "a", "file": "b", "rule_group": "c", "rule_name": "d"}),
+		// Boundary shift: (group=g/x, name=y) vs (group=g, name=x/y).
+		rule("f-3", map[string]any{"rule_group": "g/x", "rule_name": "y"}),
+		rule("f-4", map[string]any{"rule_group": "g", "rule_name": "x/y"}),
+		// Position shift: nameless rule in group "solo" vs rule named "solo" with no group.
+		rule("f-5", map[string]any{"rule_group": "solo"}),
+		rule("f-6", map[string]any{"rule_name": "solo"}),
+	}
+	res, err := projector.Project(context.Background(), Request{
+		ScopeID:           "obs:mimir:prod",
+		GenerationID:      "gen-injective",
+		ReconcileComplete: true,
+		Envelopes:         envs,
+	})
+	if err != nil {
+		t.Fatalf("Project() error = %v", err)
+	}
+	if len(res.Quarantined) != 0 {
+		t.Fatalf("quarantined = %+v, want none", res.Quarantined)
+	}
+	if len(writer.writes) != 1 {
+		t.Fatalf("writes = %d, want 1", len(writer.writes))
+	}
+	ids := map[string]string{}
+	for _, a := range writer.writes[0].Assets {
+		if prev, dup := ids[a.AssetID]; dup {
+			t.Fatalf("asset id %q shared by %q and %+v", a.AssetID, prev, a)
+		}
+		ids[a.AssetID] = a.ProviderObjectUID
+	}
+	if len(ids) != len(envs) {
+		t.Fatalf("distinct asset ids = %d (%v), want %d", len(ids), ids, len(envs))
+	}
+}
