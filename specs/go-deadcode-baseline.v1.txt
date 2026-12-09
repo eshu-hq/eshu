@@ -2303,7 +2303,7 @@ internal/reducer/dependency_domain.go:36:6: unreachable func: BuildRepoDependenc
 internal/reducer/dependency_domain.go:92:6: unreachable func: BuildWorkloadDependencyIntentRows
 internal/reducer/documentation_edge_delta_scope.go:68:6: unreachable func: buildDocumentationDeltaScope
 internal/reducer/documentation_edge_materialization.go:166:6: unreachable func: ExtractDocumentationEdgeRows
-internal/reducer/ec2instance/ec2_instance_node_rows.go:38:6: unreachable func: ExtractEC2InstanceNodeRows
+internal/reducer/ec2instance/ec2_instance_node_rows.go:39:6: unreachable func: ExtractEC2InstanceNodeRows
 internal/reducer/ecs_binding.go:145:6: unreachable func: ExtractWorkloadECSBindingRows
 internal/reducer/eshusearch/eshu_search_document_index_writer.go:305:6: unreachable func: sortedSearchIndexTerms
 internal/reducer/factwrite/owner_guard.go:175:6: unreachable func: CanProbeOwners
@@ -2604,8 +2604,8 @@ internal/storage/cypher/canonical_relationships.go:86:6: unreachable func: canon
 internal/storage/cypher/canonical_retract.go:16:6: unreachable func: BuildCanonicalWorkloadDependencyUpsert
 internal/storage/cypher/canonical_retract.go:30:6: unreachable func: BuildCanonicalCodeCallUpsert
 internal/storage/cypher/canonical_retract.go:62:6: unreachable func: BuildRetractRepoDependencyEdges
-internal/storage/cypher/cloud/aws/ec2/instance_node_writer.go:97:6: unreachable func: NewEC2InstanceNodeWriter
-internal/storage/cypher/cloud/resource/node_writer.go:169:6: unreachable func: NewCloudResourceNodeWriter
+internal/storage/cypher/cloud/aws/ec2/instance_node_writer.go:101:6: unreachable func: NewEC2InstanceNodeWriter
+internal/storage/cypher/cloud/resource/node_writer.go:184:6: unreachable func: NewCloudResourceNodeWriter
 internal/storage/cypher/edge/materialized/direct_families.go:136:6: unreachable func: MultiTypeDirectMaterializedEdgeFamilyNames
 internal/storage/cypher/edge/materialized/direct_families.go:148:6: unreachable func: MultiTypeDirectMaterializedEdgeTypes
 internal/storage/cypher/edge/materialized/family_identity.go:100:6: unreachable func: SingleTypeMaterializedEdgeFamilyNames
