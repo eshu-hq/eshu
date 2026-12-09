@@ -1835,8 +1835,10 @@
       "notes": "Extracted to the eshu-collector-grafana satellite (eshu-hq/eshu-collector-grafana): the in-tree command, source package, and image build are gone, so the implemented lane (built in-tree, charted, replay-proven) is unmet. Fact kinds, reducer projection, and read surfaces stay core-owned and covered.",
       "collector_contract": {
         "fact_kinds": [
+          "observability.active_alert",
           "observability.applied_resource",
           "observability.applied_sync_state",
+          "observability.contact_point",
           "observability.coverage_warning",
           "observability.declared_alert_rule",
           "observability.declared_dashboard",
@@ -1852,6 +1854,7 @@
           "observability.observed_rule",
           "observability.observed_target",
           "observability.observed_trace_signal",
+          "observability.service_graph_edge",
           "observability.source_instance"
         ],
         "projection_surfaces": [
@@ -1978,8 +1981,10 @@
       "notes": "Extracted to the eshu-collector-loki satellite (eshu-hq/eshu-collector-loki): the in-tree command, observer package, and image build are gone, so the implemented lane (built in-tree, charted, replay-proven) is unmet. Fact kinds, reducer projection, and read surfaces stay core-owned and covered.",
       "collector_contract": {
         "fact_kinds": [
+          "observability.active_alert",
           "observability.applied_resource",
           "observability.applied_sync_state",
+          "observability.contact_point",
           "observability.coverage_warning",
           "observability.declared_alert_rule",
           "observability.declared_dashboard",
@@ -1995,6 +2000,7 @@
           "observability.observed_rule",
           "observability.observed_target",
           "observability.observed_trace_signal",
+          "observability.service_graph_edge",
           "observability.source_instance"
         ],
         "projection_surfaces": [
@@ -2110,13 +2116,17 @@
       "collector_contract": {
         "fact_kinds": [
           "change.record",
+          "incident.alert",
           "incident.lifecycle_event",
           "incident.record",
           "incident_routing.applied_alert_route",
           "incident_routing.applied_pagerduty_resource",
           "incident_routing.coverage_warning",
+          "incident_routing.observed_pagerduty_escalation_policy",
           "incident_routing.observed_pagerduty_integration",
-          "incident_routing.observed_pagerduty_service"
+          "incident_routing.observed_pagerduty_schedule",
+          "incident_routing.observed_pagerduty_service",
+          "incident_routing.observed_pagerduty_service_dependency"
         ],
         "projection_surfaces": [
           "incident_context_read_model",
@@ -2149,8 +2159,10 @@
       "notes": "Extracted to the eshu-collector-prometheus-mimir satellite (eshu-hq/eshu-collector-prometheus-mimir): the in-tree command, source package, and image build are gone, so the implemented lane (built in-tree, charted, replay-proven) is unmet. Fact kinds, reducer projection, and read surfaces stay core-owned and covered.",
       "collector_contract": {
         "fact_kinds": [
+          "observability.active_alert",
           "observability.applied_resource",
           "observability.applied_sync_state",
+          "observability.contact_point",
           "observability.coverage_warning",
           "observability.declared_alert_rule",
           "observability.declared_dashboard",
@@ -2166,6 +2178,7 @@
           "observability.observed_rule",
           "observability.observed_target",
           "observability.observed_trace_signal",
+          "observability.service_graph_edge",
           "observability.source_instance"
         ],
         "projection_surfaces": [
@@ -2344,8 +2357,10 @@
       "notes": "The in-tree producer (go/cmd/collector-tempo, go/internal/collector/observability/tempo) was removed after the satellite cutover (#9172); collection runs from eshu-hq/eshu-collector-tempo while the coordinator still plans tempo claims and the reducer/query surfaces still serve the fact kinds.",
       "collector_contract": {
         "fact_kinds": [
+          "observability.active_alert",
           "observability.applied_resource",
           "observability.applied_sync_state",
+          "observability.contact_point",
           "observability.coverage_warning",
           "observability.declared_alert_rule",
           "observability.declared_dashboard",
@@ -2361,6 +2376,7 @@
           "observability.observed_rule",
           "observability.observed_target",
           "observability.observed_trace_signal",
+          "observability.service_graph_edge",
           "observability.source_instance"
         ],
         "projection_surfaces": [

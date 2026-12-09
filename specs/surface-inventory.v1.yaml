@@ -217,7 +217,7 @@ surfaces:
       charted, replay-proven) is unmet. Fact kinds, reducer projection, and
       read surfaces stay core-owned and covered.
     collector_contract:
-      fact_kinds: [change.record, incident.lifecycle_event, incident.record, incident_routing.applied_alert_route, incident_routing.applied_pagerduty_resource, incident_routing.coverage_warning, incident_routing.observed_pagerduty_integration, incident_routing.observed_pagerduty_service]
+      fact_kinds: [change.record, incident.alert, incident.lifecycle_event, incident.record, incident_routing.applied_alert_route, incident_routing.applied_pagerduty_resource, incident_routing.coverage_warning, incident_routing.observed_pagerduty_escalation_policy, incident_routing.observed_pagerduty_integration, incident_routing.observed_pagerduty_schedule, incident_routing.observed_pagerduty_service, incident_routing.observed_pagerduty_service_dependency]
       projection_surfaces: [incident_context_read_model, incident_routing_materialization]
       read_surfaces: ["GET /api/v0/incidents/{incident_id}/context", get_incident_context]
       proof_gates: [cd go && go test ./internal/reducer ./internal/query ./internal/mcp -count=1, scripts/verify-fact-kind-registry.sh]
@@ -275,7 +275,7 @@ surfaces:
       charted, replay-proven) is unmet. Fact kinds, reducer projection, and
       read surfaces stay core-owned and covered.
     collector_contract:
-      fact_kinds: &observability_fact_kinds [observability.applied_resource, observability.applied_sync_state, observability.coverage_warning, observability.declared_alert_rule, observability.declared_dashboard, observability.declared_datasource, observability.declared_folder, observability.declared_log_route, observability.declared_metric_route, observability.declared_metric_rule, observability.declared_scrape_config, observability.declared_trace_route, observability.observed_dashboard, observability.observed_log_signal, observability.observed_rule, observability.observed_target, observability.observed_trace_signal, observability.source_instance]
+      fact_kinds: &observability_fact_kinds [observability.active_alert, observability.applied_resource, observability.applied_sync_state, observability.contact_point, observability.coverage_warning, observability.declared_alert_rule, observability.declared_dashboard, observability.declared_datasource, observability.declared_folder, observability.declared_log_route, observability.declared_metric_route, observability.declared_metric_rule, observability.declared_scrape_config, observability.declared_trace_route, observability.observed_dashboard, observability.observed_log_signal, observability.observed_rule, observability.observed_target, observability.observed_trace_signal, observability.service_graph_edge, observability.source_instance]
       projection_surfaces: [observability_coverage_correlation]
       read_surfaces: [GET /api/v0/observability/coverage/correlations, list_observability_coverage]
       proof_gates: [cd go && go test ./internal/reducer ./internal/query ./internal/mcp -count=1, scripts/verify-fact-kind-registry.sh]
