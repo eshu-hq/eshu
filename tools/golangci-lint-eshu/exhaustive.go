@@ -20,6 +20,7 @@ import (
 // default-signifies-exhaustive: true, which is right for open
 // string switches but hides new enum members). Scoped to the typed
 // enums below so the 149 path exclusions landscape is untouched.
+// Non-test files only: _test.go files are exempt via skipCommon.
 // Pre-existing partial switches are ratcheted in
 // baseline_exhaustive.txt.
 //
@@ -29,8 +30,8 @@ import (
 // searchbench.FailureClass) carry the check instead.
 var ExhaustiveAnalyzer = &analysis.Analyzer{
 	Name: "eshuexhaustive",
-	Doc: "reports switches over closed Eshu domain enums that miss a " +
-		"declared member, even when a default case is present",
+	Doc: "reports switches in non-test files over closed Eshu domain " +
+		"enums that miss a declared member, even when a default case is present",
 	Run: runExhaustive,
 }
 

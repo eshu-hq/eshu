@@ -27,8 +27,17 @@ var NolintAnalyzer = &analysis.Analyzer{
 }
 
 var (
-	nolintDirective = regexp.MustCompile(`^//nolint(:|[\s]|$)`)
+	nolintDirective = regexp.MustCompile(`^//\s*nolint(?:[:\s/]|$)`)
 	issueReference  = regexp.MustCompile(`#[0-9]+`)
+	// nolintMarkerPrefix collapses the whitespace the detector
+	// tolerates between `//` and `nolint`, so identity helpers
+	// parse every spelling the detector accepts. Bare strings
+	// must stay byte-identical for canonical `//nolint`
+	// comments: the pattern only rewrites the `//`+space prefix.
+	nolintMarkerPrefix = regexp.MustCompile(`^//\s*nolint`)
+	// trailingNolintMarker locates a trailing directive with the
+	// same \s-tolerant match the detector uses.
+	trailingNolintMarker = regexp.MustCompile(`//\s*nolint`)
 )
 
 func runNolint(pass *analysis.Pass) (any, error) {
@@ -126,10 +135,16 @@ func lineAnchor(fset *token.FileSet, f *ast.File, lines []string, line int) (tok
 }
 
 // nolintLinters extracts the sorted, normalized linter list from a
-// directive ("errcheck,gosec"), or "*" for a bare //nolint.
+// directive ("errcheck,gosec"), or "*" for a bare //nolint. The
+// comment is normalized before parsing — whitespace between `//`
+// and `nolint` is collapsed and `/` splits the list like `:` — so
+// every spelling the detector accepts yields the same list.
 func nolintLinters(text string) string {
-	rest := strings.TrimPrefix(text, "//nolint")
-	if !strings.HasPrefix(rest, ":") {
+	rest := strings.TrimPrefix(nolintMarkerPrefix.ReplaceAllString(text, "//nolint"), "//nolint")
+	if len(rest) == 0 {
+		return "*"
+	}
+	if rest[0] != ':' && rest[0] != '/' {
 		return "*"
 	}
 	list := rest[1:]
@@ -153,8 +168,8 @@ func nolintLinters(text string) string {
 func suppressedLineInfo(lines []string, fset *token.FileSet, c *ast.Comment) (int, string) {
 	line := fset.Position(c.Pos()).Line
 	text := lineText(lines, line)
-	if i := strings.Index(text, "//nolint"); i >= 0 && strings.TrimSpace(text[:i]) != "" {
-		return line, text[:i]
+	if loc := trailingNolintMarker.FindStringIndex(text); loc != nil && strings.TrimSpace(text[:loc[0]]) != "" {
+		return line, text[:loc[0]]
 	}
 	for next := line + 1; next <= len(lines); next++ {
 		candidate := strings.TrimSpace(lineText(lines, next))
