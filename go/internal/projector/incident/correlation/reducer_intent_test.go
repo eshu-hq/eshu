@@ -116,6 +116,76 @@ func TestBuildReducerIntent(t *testing.T) {
 		}
 	})
 
+	t.Run("queues from provider alone when resource type is absent", func(t *testing.T) {
+		t.Parallel()
+		lookup := projectorintent.NewFactLookup([]facts.Envelope{
+			testEnvelope("tf-pd-provider-only", cloud.TerraformStateResourceFactKind, "terraform_state", "terraform_state", map[string]any{
+				"address":  "pagerduty_service.checkout",
+				"provider": `provider["registry.terraform.io/pagerduty/pagerduty"]`,
+			}),
+		})
+		got, ok := BuildReducerIntent(testScopeID, testGenerationID, lookup)
+		if !ok || got.FactID != "tf-pd-provider-only" {
+			t.Fatalf("returned (%#v, %t), want queued from provider match", got, ok)
+		}
+	})
+
+	t.Run("queues from provider when resource type is not pagerduty", func(t *testing.T) {
+		t.Parallel()
+		lookup := projectorintent.NewFactLookup([]facts.Envelope{
+			testEnvelope("tf-mixed", cloud.TerraformStateResourceFactKind, "terraform_state", "terraform_state", map[string]any{
+				"address":  "pagerduty_service.checkout",
+				"type":     "aws_s3_bucket",
+				"provider": `provider["registry.terraform.io/pagerduty/pagerduty"]`,
+			}),
+		})
+		if _, ok := BuildReducerIntent(testScopeID, testGenerationID, lookup); !ok {
+			t.Fatal("ok = false, want true via provider fallback")
+		}
+	})
+
+	t.Run("matches pagerduty resource type case-insensitively with padding", func(t *testing.T) {
+		t.Parallel()
+		lookup := projectorintent.NewFactLookup([]facts.Envelope{
+			testEnvelope("tf-pd-case", cloud.TerraformStateResourceFactKind, "terraform_state", "terraform_state", map[string]any{
+				"address":  "pagerduty_service.checkout",
+				"type":     " PagerDuty_Service ",
+				"provider": `provider["registry.terraform.io/hashicorp/aws"]`,
+			}),
+		})
+		if _, ok := BuildReducerIntent(testScopeID, testGenerationID, lookup); !ok {
+			t.Fatal("ok = false, want true via normalized resource type prefix")
+		}
+	})
+
+	t.Run("does not queue when pagerduty lacks the underscore prefix boundary", func(t *testing.T) {
+		t.Parallel()
+		lookup := projectorintent.NewFactLookup([]facts.Envelope{
+			testEnvelope("tf-pdfoo", cloud.TerraformStateResourceFactKind, "terraform_state", "terraform_state", map[string]any{
+				"address":  "pagerdutyfoo.checkout",
+				"type":     "pagerdutyfoo",
+				"provider": `provider["registry.terraform.io/hashicorp/aws"]`,
+			}),
+		})
+		got, ok := BuildReducerIntent(testScopeID, testGenerationID, lookup)
+		if ok || !reflect.DeepEqual(got, projectorintent.ReducerIntent{}) {
+			t.Fatalf("returned (%#v, %t), want zero intent and false", got, ok)
+		}
+	})
+
+	t.Run("does not queue from undecodable terraform_state_resource", func(t *testing.T) {
+		t.Parallel()
+		lookup := projectorintent.NewFactLookup([]facts.Envelope{
+			testEnvelope("tf-bad", cloud.TerraformStateResourceFactKind, "terraform_state", "terraform_state", map[string]any{
+				"type": 12345,
+			}),
+		})
+		got, ok := BuildReducerIntent(testScopeID, testGenerationID, lookup)
+		if ok || !reflect.DeepEqual(got, projectorintent.ReducerIntent{}) {
+			t.Fatalf("returned (%#v, %t), want zero intent and false", got, ok)
+		}
+	})
+
 	t.Run("does not queue for unrelated facts", func(t *testing.T) {
 		t.Parallel()
 		lookup := projectorintent.NewFactLookup([]facts.Envelope{
