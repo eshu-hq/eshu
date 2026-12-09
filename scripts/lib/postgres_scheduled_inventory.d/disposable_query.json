@@ -143,6 +143,13 @@
       "TestIaCStateResourceLiveCassetteAndSharedAddressPagination"
     ]
   },
+  "go/internal/query/summary_stamped_live_test.go": {
+    "group": "disposable_query",
+    "package": "github.com/eshu-hq/eshu/go/internal/query",
+    "tests": [
+      "TestCloudResourceSummaryStampedDifferentialLive"
+    ]
+  },
   "go/internal/query/winners_read_default_env_live_test.go": {
     "group": "disposable_query",
     "package": "github.com/eshu-hq/eshu/go/internal/query",

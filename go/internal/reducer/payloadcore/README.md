@@ -43,6 +43,13 @@ do not belong here even when more than one family reads them.
 - Source ordering: `SourceOrderKey`, `PreferMaxSourceOrderKey`,
   `SourceOrderKeyField`, `SourceOrderKeySeparator`,
   `SourceOrderKeyTimestampLayout`.
+- Owner liveness stamps (#12438): `StampOwnerLiveness`,
+  `PayloadNamesAppSyncAPIKey`, `OwnerScopeIDField`,
+  `OwnerGenerationIDField`, `OwnerSourceIsTombstoneField`,
+  `OwnerSourcePayloadAppSyncKeyField`, `AppSyncAPIKeyResourceType` — every
+  CloudResource row builder stamps the winning envelope's scope, generation,
+  tombstone verdict, and AppSync-key payload verdict so the summary count
+  can prove liveness from `winning_row` without joining `fact_records`.
 
 ## Near-duplicate accessors
 

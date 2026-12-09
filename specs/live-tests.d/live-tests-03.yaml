@@ -31,6 +31,11 @@ tests:
     class: verified_scheduled
     reason: "#12419 disposable PostgreSQL 18 proof that payloadcore.CloudResourceUID vs cloudinventory.ResolveProviderIdentity keyspace bridging and active terraform_state_resource ARN matching hydrate management_origin=applied in list, enrichment, and summary, count_cloud_resources group_by=provider normalizes aws/gcp/azure/cloudflare, and EXPLAIN (ANALYZE, BUFFERS) stays SubPlan-free and hits migrations 467-470; runs in PR-triggered postgres-scheduled disposable_query group"
     runner: postgres-scheduled
+  - file: go/internal/query/summary_stamped_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12438 disposable PostgreSQL proof that the stamped count_cloud_resources summary query and the shipped legacy fact-join builder return identical groups and totals across superseded generation, tombstoned winner, AppSync payload in both directions, deleted scope, inactive generation, shared uid with a superseded winner, in-grant and out-of-grant scoped callers, management_origin branches, and owning-repo batches, plus the fail-closed unstamped row, stamp backfill idempotence and marker gating, and a losing-retry owner upsert that cannot move stamped keys; local runs took about 2.3s; runs in PR-triggered postgres-scheduled disposable_query group"
+    runner: postgres-scheduled
   - file: go/internal/query/state_resource_browse_live_test.go
     tag: ~
     class: verified_scheduled

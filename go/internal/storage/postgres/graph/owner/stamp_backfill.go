@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package ownerstore
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+)
+
+// CloudResourceStampBackfillKey names the graph_node_owner_backfill_state
+// marker for the #12438 winning_row liveness stamps. Readers use the stamped
+// summary query only once this marker exists; a future stamp shape change
+// needs a new key so populated installs re-run the backfill before readers
+// trust the new keys. Exported because the query package checks the marker on
+// its read-only connection and the reducer maintenance runner records it.
+const CloudResourceStampBackfillKey = "cloud_resource_owner_stamps:v1"
+
+// cloudResourceStampPageSize bounds one backfill page. 43k owner rows on the
+// measured live install are ~87 pages; each page is one keyset read plus one
+// primary-key fact join update, so a pass never holds a long transaction or
+// rewrites the ledger in a single statement.
+const cloudResourceStampPageSize = 500
+
+const cloudResourceStampBackfillCompleteSQL = `
+SELECT EXISTS(
+    SELECT 1
+    FROM graph_node_owner_backfill_state
+    WHERE backfill_key = $1
+)`
+
+const cloudResourceStampPageSQL = `
+SELECT uid
+FROM graph_node_owner
+WHERE uid > $1
+  AND winning_row->>'resource_type' IS NOT NULL
+ORDER BY uid
+LIMIT $2`
+
+// cloudResourceStampUpdateSQL merges the four #12438 stamps into winning_row
+// from the winning fact itself (fact_records primary-key join on the row's
+// own source_fact_id, evaluated against the row version being updated, so a
+// concurrent reducer upsert can never leave stamps describing a different
+// contributor). Rows already carrying a generation stamp (written by a
+// current row builder) are skipped, which makes every page idempotent. A row
+// whose winning fact no longer exists keeps no stamps and stays uncounted by
+// the stamped summary join, matching the pre-#12438 fact join.
+const cloudResourceStampUpdateSQL = `
+UPDATE graph_node_owner AS owner
+SET winning_row = owner.winning_row || jsonb_build_object(
+        'scope_id', fact.scope_id,
+        'generation_id', fact.generation_id,
+        'source_is_tombstone', fact.is_tombstone,
+        'source_payload_appsync_key',
+            COALESCE(fact.payload->>'resource_type' = 'aws_appsync_api_key'
+             OR fact.payload->>'data_type' = 'aws_appsync_api_key', FALSE)
+    ),
+    updated_at = $2
+FROM fact_records AS fact
+WHERE owner.uid = ANY($1::text[])
+  AND fact.fact_id = owner.winning_row->>'source_fact_id'
+  AND owner.winning_row->>'generation_id' IS NULL`
+
+const cloudResourceStampMarkSQL = `
+INSERT INTO graph_node_owner_backfill_state (backfill_key, completed_at)
+VALUES ($1, $2)
+ON CONFLICT (backfill_key) DO NOTHING`
+
+// CloudResourceStampBackfillComplete reports whether the #12438 stamp
+// backfill marker exists. It is a primary-key lookup, cheap enough for the
+// summary reader to check on every request.
+func CloudResourceStampBackfillComplete(ctx context.Context, queryer db.Queryer) (bool, error) {
+	if queryer == nil {
+		return false, fmt.Errorf("cloud resource stamp backfill queryer is required")
+	}
+	rows, err := queryer.QueryContext(ctx, cloudResourceStampBackfillCompleteSQL, CloudResourceStampBackfillKey)
+	if err != nil {
+		return false, fmt.Errorf("check cloud resource stamp backfill completion: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		return false, rows.Err()
+	}
+	var complete bool
+	if err := rows.Scan(&complete); err != nil {
+		return false, fmt.Errorf("scan cloud resource stamp backfill completion: %w", err)
+	}
+	return complete, nil
+}
+
+// CloudResourceStampBackfillResult reports what one Run did.
+type CloudResourceStampBackfillResult struct {
+	// AlreadyComplete is true when the marker existed before Run started.
+	AlreadyComplete bool
+	// RowsStamped counts owner rows whose winning_row gained stamps.
+	RowsStamped int64
+	// Pages counts keyset pages scanned, including the final short page.
+	Pages int
+	// Duration is the wall time of the pass.
+	Duration time.Duration
+}
+
+// CloudResourceStampBackfiller stamps every pre-#12438 CloudResource owner
+// row from its winning fact, then records CloudResourceStampBackfillKey. It
+// mirrors inventory.Backfiller's run-until-marker shape: the reducer's
+// maintenance lane hosts it, several processes may run it at once (every
+// page update is idempotent and the marker insert is ON CONFLICT DO
+// NOTHING), and a failure leaves no marker so the next Run resumes safely.
+type CloudResourceStampBackfiller struct {
+	// DB executes the page reads, stamp updates, and marker insert.
+	DB db.ExecQueryer
+	// Logger receives the completion summary; nil uses slog.Default().
+	Logger *slog.Logger
+	// Now supplies updated_at and the marker time; nil uses time.Now.
+	Now func() time.Time
+}
+
+// Run stamps every unstamped CloudResource owner row in uid keyset pages and
+// records the completion marker only after a full pass. Rows written by
+// current builders already carry stamps and are skipped by the update
+// predicate, so re-running after the marker (or concurrently with live
+// reducer writes) rewrites nothing.
+func (b CloudResourceStampBackfiller) Run(ctx context.Context) (CloudResourceStampBackfillResult, error) {
+	if b.DB == nil {
+		return CloudResourceStampBackfillResult{}, fmt.Errorf("cloud resource stamp backfill database is required")
+	}
+	started := time.Now()
+	complete, err := CloudResourceStampBackfillComplete(ctx, b.DB)
+	if err != nil {
+		return CloudResourceStampBackfillResult{}, err
+	}
+	if complete {
+		return CloudResourceStampBackfillResult{AlreadyComplete: true, Duration: time.Since(started)}, nil
+	}
+	now := time.Now().UTC()
+	if b.Now != nil {
+		now = b.Now().UTC()
+	}
+	result := CloudResourceStampBackfillResult{}
+	afterUID := ""
+	for {
+		uids, err := b.pageUIDs(ctx, afterUID)
+		if err != nil {
+			return CloudResourceStampBackfillResult{}, err
+		}
+		if len(uids) == 0 {
+			break
+		}
+		stamped, err := b.stampPage(ctx, uids, now)
+		if err != nil {
+			return CloudResourceStampBackfillResult{}, err
+		}
+		result.Pages++
+		result.RowsStamped += stamped
+		afterUID = uids[len(uids)-1]
+		if len(uids) < cloudResourceStampPageSize {
+			break
+		}
+	}
+	if _, err := b.DB.ExecContext(ctx, cloudResourceStampMarkSQL, CloudResourceStampBackfillKey, now); err != nil {
+		return CloudResourceStampBackfillResult{}, fmt.Errorf("mark cloud resource stamp backfill complete: %w", err)
+	}
+	result.Duration = time.Since(started)
+	logger := b.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	logger.InfoContext(ctx, "cloud resource owner stamp backfill complete",
+		"event_name", "cloud_resource_owner.stamp_backfill",
+		"pages", result.Pages,
+		"rows_stamped", result.RowsStamped,
+		"duration_seconds", result.Duration.Seconds(),
+	)
+	return result, nil
+}
+
+// pageUIDs reads one uid keyset page of CloudResource owner rows after
+// afterUID (empty reads the first page).
+func (b CloudResourceStampBackfiller) pageUIDs(ctx context.Context, afterUID string) ([]string, error) {
+	rows, err := b.DB.QueryContext(ctx, cloudResourceStampPageSQL, afterUID, cloudResourceStampPageSize)
+	if err != nil {
+		return nil, fmt.Errorf("page cloud resource owner uids after %q: %w", afterUID, err)
+	}
+	defer func() { _ = rows.Close() }()
+	uids := make([]string, 0, cloudResourceStampPageSize)
+	for rows.Next() {
+		var uid string
+		if err := rows.Scan(&uid); err != nil {
+			return nil, fmt.Errorf("scan cloud resource owner uid: %w", err)
+		}
+		uids = append(uids, uid)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate cloud resource owner uids: %w", err)
+	}
+	return uids, nil
+}
+
+// stampPage merges stamps into one page of owner rows from their winning
+// facts and returns how many rows changed.
+func (b CloudResourceStampBackfiller) stampPage(ctx context.Context, uids []string, now time.Time) (int64, error) {
+	res, err := b.DB.ExecContext(ctx, cloudResourceStampUpdateSQL, uids, now)
+	if err != nil {
+		return 0, fmt.Errorf("stamp cloud resource owner page after %q: %w", uids[0], err)
+	}
+	stamped, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("count stamped cloud resource owner rows: %w", err)
+	}
+	return stamped, nil
+}

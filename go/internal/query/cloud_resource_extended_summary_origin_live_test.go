@@ -185,6 +185,9 @@ INSERT INTO fact_records (
 		},
 	})
 
+	// #12438: stamp the seeded owner rows and record the marker so every
+	// summary assertion below reads the stamped query path.
+	runCloudResourceStampBackfillForLiveTest(t, ctx, db)
 	store := NewPostgresCloudResourceListStore(db)
 
 	// 1. F3.1 + #12419: ?management_origin=observed must EXCLUDE uid-live-01-ec2 (overridden to applied)
@@ -391,6 +394,10 @@ FROM generate_series(1, 2000) AS g`); err != nil {
 			"uid": uid, "name": name, "resource_type": "aws_s3_bucket",
 			"collector_kind": "aws", "region": "us-east-1", "account_id": "123456789012",
 			"arn": arn, "management_origin": "observed", "source_fact_id": srcFact,
+			// #12438: rows seeded after the stamp backfill carry the stamps a
+			// current row builder would have written for the s3/gen-s3 fact.
+			"scope_id": s3Scope, "generation_id": "gen-s3",
+			"source_is_tombstone": false, "source_payload_appsync_key": false,
 		})
 		if _, err := db.ExecContext(ctx, `INSERT INTO graph_node_owner (uid, source_order_key, winning_row, updated_at) VALUES ($1, 'order:' || $1, $2::jsonb, now())`, uid, string(rowJSON)); err != nil {
 			t.Fatalf("insert named owner %s: %v", uid, err)
@@ -515,9 +522,24 @@ FROM generate_series(1, 2000) AS g`); err != nil {
 		arnUsesOnly       = "arn:aws:ec2:us-east-1:123456789012:instance/i-uses-only-live"
 		arnUsesOverridden = "arn:aws:ec2:us-east-1:123456789012:instance/i-uses-overridden-live"
 	)
-	insertOwner(uidOwnerConflict, "aws_s3_bucket", "observed", arnOwnerConflict, "src-owner-conflict")
-	insertOwner(uidUsesOnly, "aws_ec2_instance", "observed", arnUsesOnly, "src-uses-only")
-	insertOwner(uidUsesOverridden, "aws_ec2_instance", "observed", arnUsesOverridden, "src-uses-overridden")
+	// These rows land after the stamp backfill, so they carry the stamps a
+	// current row builder writes for their winning facts (#12438).
+	insertStampedOwner := func(uid, resType, arn, srcFact, scopeID, gen string) {
+		t.Helper()
+		rowJSON, _ := json.Marshal(map[string]any{
+			"uid": uid, "resource_type": resType, "collector_kind": "aws",
+			"region": "us-east-1", "account_id": "123456789012", "arn": arn,
+			"management_origin": "observed", "source_fact_id": srcFact,
+			"scope_id": scopeID, "generation_id": gen,
+			"source_is_tombstone": false, "source_payload_appsync_key": false,
+		})
+		if _, err := db.ExecContext(ctx, `INSERT INTO graph_node_owner (uid, source_order_key, winning_row, updated_at) VALUES ($1, 'order:' || $1, $2::jsonb, now())`, uid, string(rowJSON)); err != nil {
+			t.Fatalf("insert stamped owner %s: %v", uid, err)
+		}
+	}
+	insertStampedOwner(uidOwnerConflict, "aws_s3_bucket", arnOwnerConflict, "src-owner-conflict", s3Scope, "gen-s3")
+	insertStampedOwner(uidUsesOnly, "aws_ec2_instance", arnUsesOnly, "src-uses-only", ec2Scope, "gen-ec2")
+	insertStampedOwner(uidUsesOverridden, "aws_ec2_instance", arnUsesOverridden, "src-uses-overridden", ec2Scope, "gen-ec2")
 	insertFact("src-owner-conflict", s3Scope, "gen-s3", "aws_resource", "aws", map[string]any{"resource_type": "aws_s3_bucket", "arn": arnOwnerConflict})
 	insertFact("src-uses-only", ec2Scope, "gen-ec2", "aws_resource", "aws", map[string]any{"resource_type": "aws_ec2_instance", "arn": arnUsesOnly})
 	insertFact("src-uses-overridden", ec2Scope, "gen-ec2", "aws_resource", "aws", map[string]any{"resource_type": "aws_ec2_instance", "arn": arnUsesOverridden})

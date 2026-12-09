@@ -42,6 +42,14 @@ CloudResource identity page read by `PostgresCloudResourceListStore` in
   `db.ExecQueryer` + `db.Beginner` surface it needs.
 - `GraphNodeOwnerBackfillMinimumOrderKeyPrefix` — the sentinel prefix every
   backfilled entry's `SourceOrderKey` must carry.
+- `CloudResourceStampBackfiller` (`Run`), `RunStampBackfillBackground`,
+  `CloudResourceStampBackfillComplete`, `CloudResourceStampBackfillKey` —
+  the #12438 one-time stamp backfill: merges the winning fact's
+  `scope_id`/`generation_id`/`source_is_tombstone`/
+  `source_payload_appsync_key` stamps into pre-#12438 `winning_row`
+  documents from a `fact_records` primary-key join in uid keyset pages,
+  then records the marker the summary reader gates its stamped query on.
+  Idempotent per page; rows already carrying builder stamps are skipped.
 - `GraphNodeOwnerSchemaSQL`, `GraphNodeOwnerUpsertSuffix`,
   `GraphNodeOwnerAcquireLocksSQL`, `GraphNodeOwnerAdvisoryKey`,
   `DedupeOwnerEntries` — internal implementation exported ONLY for the root

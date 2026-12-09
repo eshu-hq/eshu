@@ -8594,6 +8594,7 @@
       "answering_stores": [
         "graph",
         "read_table:graph_node_owner",
+        "read_table:graph_node_owner_backfill_state",
         "fact_records_reducer",
         "fact_records_collector"
       ],

@@ -17,6 +17,7 @@ func TestExtractEC2InstanceNodeRowsCarrySourceScopeID(t *testing.T) {
 
 	env := ec2InstancePostureEnvelope(sampleEC2PosturePayload("i-0abc123"))
 	env.ScopeID = "aws:111122223333:us-east-1"
+	env.GenerationID = "gen-ec2-1"
 	rows, _, err := ExtractEC2InstanceNodeRows([]facts.Envelope{env})
 	if err != nil {
 		t.Fatalf("ExtractEC2InstanceNodeRows() error = %v", err)
@@ -26,5 +27,15 @@ func TestExtractEC2InstanceNodeRowsCarrySourceScopeID(t *testing.T) {
 	}
 	if got := rows[0]["scope_id"]; got != env.ScopeID {
 		t.Fatalf("row scope_id = %#v, want %q", got, env.ScopeID)
+	}
+	// #12438 shape A': generation and verdict stamps ride the same row.
+	if got := rows[0]["generation_id"]; got != env.GenerationID {
+		t.Fatalf("row generation_id = %#v, want %q", got, env.GenerationID)
+	}
+	if got := rows[0]["source_is_tombstone"]; got != false {
+		t.Fatalf("row source_is_tombstone = %#v, want false", got)
+	}
+	if got := rows[0]["source_payload_appsync_key"]; got != false {
+		t.Fatalf("row source_payload_appsync_key = %#v, want false", got)
 	}
 }

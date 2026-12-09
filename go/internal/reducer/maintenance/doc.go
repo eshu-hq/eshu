@@ -11,7 +11,8 @@
 // (collector-readiness evidence summary resweep, #3466), liveness
 // (generation liveness recovery), retention (generation retention
 // pruning), orphan (graph orphan sweep), infra (infra read model
-// reconcile, #6793), poison (poison dead-letter liveness, #4740),
+// reconcile, #6793), cloudowner (CloudResource owner-stamp backfill,
+// #12438), poison (poison dead-letter liveness, #4740),
 // producer (producer activation consumer, #7635), census (Neo4j id-anchor
 // census, #7212), config/artifacts (config-artifact read model walker
 // skeleton, #7126; not wired yet), and testutil (shared metric-reading test

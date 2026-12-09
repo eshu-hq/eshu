@@ -26,6 +26,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	freshnesslinks "github.com/eshu-hq/eshu/go/internal/reducer/freshness/links"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/cloudowner"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/config/artifacts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/evidence"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/infra"
@@ -145,6 +146,12 @@ type Service struct {
 	// marker on a fresh install, a wiped database, or a marker bump (#11196).
 	// It returns once the marker exists. Nil disables it.
 	InfraInventoryBackfillRunner *infra.BackfillRunner
+
+	// CloudResourceStampBackfillRunner records the #12438 owner-stamp
+	// backfill marker so count_cloud_resources can use the stamped summary
+	// query. It returns once the marker exists. Nil disables it (summary
+	// reads stay on the legacy fact-join query).
+	CloudResourceStampBackfillRunner *cloudowner.StampBackfillRunner
 
 	// ConfigArtifactWalkerRunner repairs and backfills the stored
 	// config-artifact rows (#8155). Nil (ESHU_CONFIG_ARTIFACT_WALKER_ENABLED

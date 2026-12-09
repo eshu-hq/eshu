@@ -440,7 +440,10 @@ func (s *PostgresCloudResourceListStore) SummarizeCloudResources(ctx context.Con
 	}
 	queryFilter := filter
 	queryFilter.Limit = fetchLimit + 1
-	query, args := buildCloudResourceSummaryQueryWithMatches(queryFilter, cloudResourceFactMatches{})
+	query, args, err := s.buildCloudResourceSummaryForRequest(ctx, queryFilter, cloudResourceFactMatches{})
+	if err != nil {
+		return CloudResourceSummary{}, err
+	}
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return CloudResourceSummary{}, fmt.Errorf("summarize cloud resources: %w", err)

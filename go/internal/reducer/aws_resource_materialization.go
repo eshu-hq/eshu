@@ -404,6 +404,10 @@ func cloudResourceNodeRow(env facts.Envelope) (map[string]any, string, bool, err
 	for key, value := range runningImageFields {
 		row[key] = value
 	}
+	// #12438 shape A': stamp the winning fact's scope/generation and the
+	// tombstone/AppSync payload verdicts so the summary count can prove
+	// liveness from winning_row without re-reading fact_records.
+	stampOwnerLiveness(row, env)
 	return row, uid, true, nil
 }
 

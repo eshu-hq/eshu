@@ -102,7 +102,10 @@ func TestCloudResourceSummaryUsesSetBasedJoinNoCorrelatedSubPlanAndSingleQuery12
 	var calls []recordedSQLCall
 	db := sql.OpenDB(&recordingSQLConnector{
 		calls: &calls,
-		respond: func(string, []any) queuedSQLResult {
+		respond: func(query string, _ []any) queuedSQLResult {
+			if isStampGateProbe(query) {
+				return stampGateQueuedResult(true)
+			}
 			return queuedSQLResult{
 				cols: []string{"group_key", "group_count", "total_count"},
 				rows: [][]driver.Value{
@@ -123,8 +126,16 @@ func TestCloudResourceSummaryUsesSetBasedJoinNoCorrelatedSubPlanAndSingleQuery12
 	if err != nil {
 		t.Fatalf("SummarizeCloudResources(management_origin): %v", err)
 	}
-	if len(calls) != 1 {
-		t.Fatalf("SummarizeCloudResources(management_origin) executed %d SQL queries, want 1 set-based query", len(calls))
+	// #12438 adds one primary-key stamp-gate probe ahead of the summary; the
+	// grouped counts themselves still execute as exactly 1 set-based query.
+	summaryCalls := 0
+	for _, call := range calls {
+		if !isStampGateProbe(call.query) {
+			summaryCalls++
+		}
+	}
+	if summaryCalls != 1 || len(calls) != summaryCalls+1 {
+		t.Fatalf("SummarizeCloudResources(management_origin) executed %d SQL queries (%d non-probe), want stamp probe + 1 set-based query", len(calls), summaryCalls)
 	}
 	if summary.Total != 20 || len(summary.Groups) != 2 || summary.Groups[0].Key != "applied" || summary.Groups[0].Count != 12 {
 		t.Fatalf("summary = %+v, want total=20 applied=12 observed=8", summary)

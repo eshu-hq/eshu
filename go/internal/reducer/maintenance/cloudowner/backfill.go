@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package cloudowner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+)
+
+// StampBackfiller records the #12438 owner-stamp backfill marker. It blocks
+// until the marker exists, retrying failed attempts itself, and returns nil
+// once it does. It returns ctx.Err() when ctx ends first.
+type StampBackfiller interface {
+	BackfillCloudResourceStamps(ctx context.Context) error
+}
+
+// StampBackfillRunner starts the #12438 stamp backfill so a fresh install, a
+// wiped database, or a marker bump reaches the stamped summary query without
+// an operator step. The backfill's retry, backoff, and logs live behind the
+// StampBackfiller port; the runner owns only the process lifetime.
+type StampBackfillRunner struct {
+	Backfiller StampBackfiller
+	Logger     *slog.Logger
+}
+
+// Run blocks until the backfill records its marker or ctx ends. It returns
+// nil on both: the marker is recorded once per install, and a cancelled
+// context is a clean shutdown. A failure the StampBackfiller does not retry
+// itself is returned, which stops the reducer: RunBackground only returns
+// the context error.
+func (r *StampBackfillRunner) Run(ctx context.Context) error {
+	if r == nil || r.Backfiller == nil {
+		return errors.New("cloud resource stamp backfill runner: backfiller is required")
+	}
+	start := time.Now()
+	if r.Logger != nil {
+		r.Logger.InfoContext(ctx, "cloud resource stamp backfill runner started",
+			"event_name", "cloud_resource_owner.stamp_backfill.runner",
+			telemetry.PhaseAttr(telemetry.PhaseReduction))
+	}
+	if err := r.Backfiller.BackfillCloudResourceStamps(ctx); err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		return fmt.Errorf("cloud resource stamp backfill: %w", err)
+	}
+	if r.Logger != nil {
+		r.Logger.InfoContext(ctx, "cloud resource stamp backfill runner finished",
+			"event_name", "cloud_resource_owner.stamp_backfill.runner",
+			"duration_seconds", time.Since(start).Seconds(),
+			telemetry.PhaseAttr(telemetry.PhaseReduction))
+	}
+	return nil
+}

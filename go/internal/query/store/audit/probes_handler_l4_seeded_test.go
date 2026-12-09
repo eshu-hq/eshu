@@ -187,6 +187,16 @@ func TestCloudResourceListPinAttributesEveryKind(t *testing.T) {
 			want = slices.Concat([]string{audit.StoreGraph}, wantSQL)
 			slices.Sort(want)
 		}
+		// #12438: summary variants first probe the stamp backfill marker
+		// (graph_node_owner_backfill_state). The probe's default-false EXISTS
+		// also triggers the runner's Found second pass, so a summary run
+		// records the legacy builder (marker absent) and the stamped builder
+		// (marker present) as one run, doubling its per-pass graph reads.
+		if strings.HasPrefix(p.variant, "summary") {
+			want = slices.Concat(want, []string{audit.ReadTablePrefix + "graph_node_owner_backfill_state"})
+			slices.Sort(want)
+			wantGraphReads *= 2
+		}
 		if len(r.graphReads) != wantGraphReads {
 			t.Errorf("%s: recorded %d graph reads, want %d", p.variant, len(r.graphReads), wantGraphReads)
 		}

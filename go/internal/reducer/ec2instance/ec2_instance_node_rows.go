@@ -184,6 +184,8 @@ func ec2InstanceNodeRow(env facts.Envelope) (map[string]any, string, bool, error
 		"scope_id":                      strings.TrimSpace(env.ScopeID), // source collector scope the scoped grant admits by (#12427)
 		payloadcore.SourceOrderKeyField: payloadcore.SourceOrderKey(env),
 	}
+	// #12438 shape A': stamp the winning fact's scope/generation and verdicts.
+	payloadcore.StampOwnerLiveness(row, env)
 	return row, uid, true, nil
 }
 

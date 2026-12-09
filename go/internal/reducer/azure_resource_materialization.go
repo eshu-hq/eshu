@@ -290,6 +290,8 @@ func azureCloudResourceNodeRow(env facts.Envelope) (row map[string]any, uid stri
 	// empty-value keys (aws_resource_service_anchor.go) are the correct
 	// no-anchor values, just present rather than absent.
 	applyCloudResourceServiceAnchorAbsentFields(row)
+	// #12438 shape A': stamp the winning fact's scope/generation and verdicts.
+	stampOwnerLiveness(row, env)
 	return row, uid, resourceID, true, nil
 }
 

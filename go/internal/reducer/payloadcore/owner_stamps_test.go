@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package payloadcore
+
+import (
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+)
+
+// TestStampOwnerLivenessWritesWinningEnvelopeVerdicts pins the stamp values
+// against the envelope, including the direction-1 AppSync case (payload
+// data_type names the key while resource_type does not) and whitespace
+// trimming of the scope and generation keys.
+func TestStampOwnerLivenessWritesWinningEnvelopeVerdicts(t *testing.T) {
+	t.Parallel()
+
+	row := map[string]any{OwnerGenerationIDField: "stale"}
+	StampOwnerLiveness(row, facts.Envelope{
+		ScopeID:      " aws-scope ",
+		GenerationID: " gen-9 ",
+		IsTombstone:  true,
+		Payload: map[string]any{
+			"resource_type": "aws_appsync_graphql_api",
+			"data_type":     "aws_appsync_api_key",
+		},
+	})
+	if got := row[OwnerScopeIDField]; got != "aws-scope" {
+		t.Fatalf("scope stamp = %#v, want aws-scope", got)
+	}
+	if got := row[OwnerGenerationIDField]; got != "gen-9" {
+		t.Fatalf("generation stamp = %#v, want gen-9", got)
+	}
+	if got := row[OwnerSourceIsTombstoneField]; got != true {
+		t.Fatalf("tombstone stamp = %#v, want true", got)
+	}
+	if got := row[OwnerSourcePayloadAppSyncKeyField]; got != true {
+		t.Fatalf("appsync stamp = %#v, want true", got)
+	}
+}
+
+// TestPayloadNamesAppSyncAPIKey covers the payload predicate's two fields and
+// the negative space: an unrelated payload, an empty payload, and a payload
+// whose type merely contains the literal as a substring.
+func TestPayloadNamesAppSyncAPIKey(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name    string
+		payload map[string]any
+		want    bool
+	}{
+		{name: "resource_type names key", payload: map[string]any{"resource_type": "aws_appsync_api_key"}, want: true},
+		{name: "data_type names key", payload: map[string]any{"data_type": "aws_appsync_api_key"}, want: true},
+		{name: "graphql api is not a key", payload: map[string]any{"resource_type": "aws_appsync_graphql_api"}, want: false},
+		{name: "substring does not match", payload: map[string]any{"resource_type": "x_aws_appsync_api_key"}, want: false},
+		{name: "empty payload", payload: nil, want: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := PayloadNamesAppSyncAPIKey(tc.payload); got != tc.want {
+				t.Fatalf("PayloadNamesAppSyncAPIKey(%v) = %v, want %v", tc.payload, got, tc.want)
+			}
+		})
+	}
+}
