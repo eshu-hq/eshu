@@ -67,7 +67,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: eshu-hq/eshu-deploy
-          ref: d315dc28f6a3d353e0797e464b14623e21279242
+          ref: 6799cdad65dd5cd430223cc0b6f9168707108ddc
           path: eshu-deploy
 
       - name: Install ripgrep
@@ -151,7 +151,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: eshu-hq/eshu-deploy
-          ref: d315dc28f6a3d353e0797e464b14623e21279242
+          ref: 6799cdad65dd5cd430223cc0b6f9168707108ddc
           path: eshu-deploy
 
       - name: Set up Go
