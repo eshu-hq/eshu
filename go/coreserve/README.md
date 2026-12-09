@@ -350,24 +350,31 @@ adding deployed-infrastructure tracing (#12222, #12368), deployment-config
 inventory (#12308, #12357), Phase 2 correlation/SSM/VPC/GLAD removal (#12354–#12391),
 exact 195 exported names, `go/apilib v0.5.0`, unchanged grants, and 0 new modules.
 
-## v0.9.12 (tag pending)
+## v0.9.12 (tagged)
 
-Parent re-pin from `fe7412f880ed` to main commit `b6c9244e4a0b`
-(`v0.0.0-20261208100949-b6c9244e4a0b`), keeping the exact 195 exported names
+`go/coreserve/v0.9.12` is the annotated tag on merge commit `df64f3773b67`
+(eshu-hq/eshu#12399). Parent re-pin from `fe7412f880ed` to `b6c9244e4a0b`
+(`v0.0.0-20261208100949-b6c9244e4a0b`, 490 migration rows, +4: `462`–`465`),
+enabling Cloudflare inventory/DNS (#12303, #12372) and mounting graph-only
+`GET /api/v0/security/toxic-combinations` and `POST /api/v0/impact/host-blast-radius`
+(#12306, #12396), with exact 195 exported names, `go/apilib v0.5.0`, unchanged
+grants, and 0 new third-party modules.
+
+## v0.9.13 (tag pending)
+
+Parent re-pin from `b6c9244e4a0b` to main commit `9759df51a618`
+(`v0.0.0-20261208233242-9759df51a618`), keeping the exact 195 exported names
 (zero new exported names or signature changes), `go/apilib v0.5.0`, unchanged
 admin/reader grant manifests, and 0 new third-party modules:
 
-- **Cloudflare & Toxic Combinations / Host Blast Radius (#12303, #12372, #12306, #12396):**
-  enables `provider="cloudflare"` on `GET /api/v0/cloud/{inventory,dns-records}`
-  (plus `#12393`) and mounts graph-only `GET /api/v0/security/toxic-combinations`
-  and `POST /api/v0/impact/host-blast-radius` inside `NewCoreServeMux`.
-- **Migration ledger (`486 -> 490` rows, +4):** embeds migrations `462`–`465`
-  (`462_dns_records_current_cloudflare_provider.sql`,
-  `463_fact_work_items_cross_scope_source_v4_idx.sql`,
-  `464_drop_fact_work_items_cross_scope_source_v3_idx.sql`,
-  `465_cloudflare_cross_scope_completion_producers.sql`) in exact lockstep with
-  `main` (`b6c9244e4a0b`). A database behind `b6c9244e4a0b` probes
-  `AdminMutationSchemaIncompatible`, so core must migrate before booting `v0.9.12`.
+- **Active cloud security findings & 7-domain host blast radius (#12405, #12406):**
+  mounts graph-only `GET /api/v0/security/findings` inside `NewCoreServeMux`
+  and adds the 7th `active_security_findings` section to
+  `POST /api/v0/impact/host-blast-radius` (materializing `SecurityFinding`
+  nodes and `AFFECTS` edges from `cloud_security_finding` facts).
+- **Migration ledger (`490` rows, +0 over `v0.9.12`):** exact lockstep with
+  `main` (`9759df51a618`); zero new migrations. A database behind `9759df51a618`
+  probes `AdminMutationSchemaIncompatible`.
 - **`go/apilib` stays `v0.5.0`:** newest published tag is still `v0.5.0` (main
   carries untagged apilib changes since `v0.5.0`: #12272, #12278, #12328, #12349).
 
@@ -383,32 +390,27 @@ applied would fail the consumer's boot probe.
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
-1. This module's parent require pins main commit `b6c9244e4a0b`
-   (`v0.0.0-20261208100949-b6c9244e4a0b`), supplying all exported mounts,
-   builders, readers, `ScopedTokenDeps.HTTPClient`, degraded nil-keyring
-   startup (#12273), strict JSON decoding (#12278), multi-cloud DNS record
-   serving (#12224), enriched cloud/IaC resource listing (#12269),
-   advisory-evidence detail projection (#12331), 297-column probe shapes
-   (#12261), #12313–#12315 (#12338, #12337, #12334), #12363 (index-ordered
-   `CloudResource` prefix seeks & `n.uid STARTS WITH`), Terraform catalog
-   declarations (#12225, #12342), Phase 2 exposure/IAM/tfstate/lateral/EOL and
-   deployment-config inventory (#12354–#12391), bidirectional deployed-infra
-   trace (#12222, #12368), Cloudflare (#12303, #12372), toxic-combination and
-   host-blast-radius read surfaces (#12306, #12396), and 490 migration ledger
-   rows (+4 over `v0.9.11`: `462`–`465`, replacing `fe7412f880ed`), so it builds
-   in a plain checkout with no workspace file. A database behind `b6c9244e4a0b`
-   probes `AdminMutationSchemaIncompatible`, so core's database must migrate to
-   `b6c9244e4a0b` before or alongside booting `v0.9.12`. The pinned commit must already be on main; re-pins carry newly
-   added internal packages or runtime fixes (`v0.9.3` through `v0.9.12`). Because
-   the parent resolves `go/apilib` through a `replace` that dependents never see,
-   this module directly requires `github.com/eshu-hq/eshu/go/apilib v0.5.0` (main
-   carries untagged apilib changes since `v0.5.0`, so the require stays at the
-   newest published tag). Re-check the apilib version on every parent re-pin.
+1. This module's parent require pins main commit `9759df51a618`
+   (`v0.0.0-20261208233242-9759df51a618`), supplying all exported mounts,
+   builders, readers, `ScopedTokenDeps.HTTPClient`, nil-keyring startup
+   (#12273), strict JSON decoding (#12278), multi-cloud DNS (#12224),
+   cloud/IaC listing (#12269), advisory detail projection (#12331), 297-column
+   probe shapes (#12261), #12313–#12315 (#12338, #12337, #12334), #12363,
+   Terraform catalog (#12225, #12342), Phase 2 exposure/IAM/tfstate/EOL and
+   deployment-config inventory (#12354–#12391), deployed-infra trace (#12222,
+   #12368), Cloudflare (#12303, #12372), toxic-combo and host-blast-radius
+   (#12306, #12396), cloud security findings & 7-domain host-blast-radius
+   (#12405, #12406), and 490 migration ledger rows (+0 over `v0.9.12`), so it
+   builds in a plain checkout with no workspace file. A database behind
+   `9759df51a618` probes `AdminMutationSchemaIncompatible`. Re-pins carry newly
+   added internal packages or runtime fixes (`v0.9.3` through `v0.9.13`).
+   Because the parent resolves `go/apilib` via a `replace` that dependents never
+   see, this module requires `github.com/eshu-hq/eshu/go/apilib v0.5.0` directly.
 2. NO parent `go/v*` tag is cut: it would be irreversible and was never
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.9.12`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.9.13`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    compare the pin's migration ledger with the ledger of the database
    the consumer boots against, and diff the pin against main over the
@@ -416,7 +418,7 @@ nor the PR):
    main migration alone is no reason to re-pin. A ledger mismatch with
    the consumer's database means a re-pin PR first, because a tag never
    moves. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.9.12`. Committed
+   `require github.com/eshu-hq/eshu/go/coreserve v0.9.13`. Committed
    `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification

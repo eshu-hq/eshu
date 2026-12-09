@@ -100,6 +100,17 @@ recent shipped work grouped by feature area.
   exact 195 exported names (zero new exported names or signature changes) and
   `go/apilib v0.5.0`, and leaves admin/reader grant manifests unchanged.
 
+### coreserve re-pin to 9759df51a618 for v0.9.13
+
+- **coreserve re-pins the parent from `b6c9244e4a0b` to `9759df51a618` (`v0.0.0-20261208233242-9759df51a618`) for `go/coreserve/v0.9.13`**
+  ([#12404](https://github.com/eshu-hq/eshu/issues/12404), [#12405](https://github.com/eshu-hq/eshu/issues/12405), [#12406](https://github.com/eshu-hq/eshu/pull/12406)).
+  The pin preserves exact 490-migration lockstep with `main` (0 new migrations
+  over `v0.9.12`), mounts graph-only `GET /api/v0/security/findings` inside
+  `NewCoreServeMux`, and adds the 7th `active_security_findings` section to
+  `POST /api/v0/impact/host-blast-radius`. It keeps the exact 195 exported
+  names (zero new exported names or signature changes), `go/apilib v0.5.0`,
+  unchanged admin/reader grant manifests, and 0 new third-party modules.
+
 ### coreserve re-pin to b6c9244e4a0b for v0.9.12
 
 - **coreserve re-pins the parent from `fe7412f880ed` to `b6c9244e4a0b` (`v0.0.0-20261208100949-b6c9244e4a0b`) for `go/coreserve/v0.9.12`**
