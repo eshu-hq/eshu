@@ -571,9 +571,9 @@ entries:
     domain: impact
     backend: nornicdb_neo4j
     query_kind: cypher
-    source: {file: go/internal/query/impact/resource_investigation_selector.go, symbol: ResourceInvestigationSelectorLabelCypher, source_sha256: 5b11b14abb380146776a8f2cff7dfe2b0bf699abc647f6e460f62e311eabad68}
+    source: {file: go/internal/query/impact/resource_investigation_selector.go, symbol: ResourceInvestigationSelectorLabelCypher, source_sha256: 79ff4e74d3dbb2b96906f21d25ee91245f1aebbba895a40d0d23c3e5ec275904}
     query_fragment: 'MATCH (n:%s)'
-    cypher_sha256: ca67f95483b07ab45e61969dae4deccecdbb3eff07ba21ae1950dc4f0f29d73c
+    cypher_sha256: ee541dfef68ccd15a64f747c4a9f76763eaca9ff6adf6d5e05b5078372586564
     required_anchors: [{label: CloudResource, property: resource_id}]
     required_schema: [cloud_resource_resource_id, d_n_s_record_uid_unique, dns_record_normalized_record_name, dns_record_record_name]
     required_limits: [$limit]
@@ -587,16 +587,16 @@ entries:
     domain: impact
     backend: nornicdb_neo4j
     query_kind: cypher
-    source: {file: go/internal/query/impact/resource_investigation_reads.go, symbol: ResourceInvestigationWorkloadsCypher, source_sha256: 96898c4d980de51c6e886c12b1cd935348f778e0bcd945e7a5f3c38fd072246e}
+    source: {file: go/internal/query/impact/resource_investigation_reads.go, symbol: ResourceInvestigationWorkloadsCypher, source_sha256: 0a7b9f07fa4b601589144f17f77d35938ff127ef0a21500edb89ed1ae37d7a27}
     query_fragment: 'MATCH (instance:WorkloadInstance)-[rel:USES]->(%s)'
-    cypher_sha256: e100f5b99cf9be76a0bfa62a92c405f069c571cd686a999c596efd0fbc1e3a32
-    required_anchors: [{label: CloudResource, property: resource_id}]
-    required_schema: [cloud_resource_resource_id]
+    cypher_sha256: b7a3210559ef9fc02bc579dc5a126a79ff01d04ba2ce2297612edd1c9cf95ea2
+    required_anchors: [{label: CloudResource, property: uid}]
+    required_schema: [cloud_resource_uid_unique]
     required_limits: [$limit]
     requires_order: true
-    caveats: [The NornicDB-safe query anchors on the USES relationship type and a whitelisted resource label; Neo4j may choose DirectedRelationshipTypeScan on an empty proof graph, which remains bounded by relationship type and LIMIT.]
+    caveats: ['#12428: a CloudResource candidate with a uid anchors on resource.uid = $resource_uid through the uid unique constraint before the USES expansion. A candidate without a uid keeps the legacy coalesce identity, which anchors on the USES relationship type (DirectedRelationshipTypeScan) and stays bounded by relationship type and LIMIT.']
     plan:
-      operators: [DirectedRelationshipTypeScan]
+      operators: [NodeUniqueIndexSeek]
       forbidden_operators: [AllNodesScan, CartesianProduct]
 
   - id: QP-RESOURCE-INVESTIGATION-INSTANCE-WORKLOADS
@@ -614,14 +614,14 @@ entries:
     domain: impact
     backend: nornicdb_neo4j
     query_kind: cypher
-    source: {file: go/internal/query/impact/resource_investigation_reads.go, symbol: ResourceInvestigationRepoPathsCypher, source_sha256: 54f2aa82a9a1a2eec57f80eff947d4c6cc3777790c6764c9ee28e40b852d9fab}
+    source: {file: go/internal/query/impact/resource_investigation_reads.go, symbol: ResourceInvestigationRepoPathsCypher, source_sha256: 4f8a763b17d0c18882f9a76decdbdf6188c49151a8f5199f5f65d2715e140cc6}
     query_fragment: 'MATCH path = %s'
-    cypher_sha256: 4868f98cf10731ff8781ed9ba394da16d97c623c5cdd7d74217257bb5b641565
-    required_anchors: [{label: CloudResource, property: resource_id}]
-    required_schema: [cloud_resource_resource_id]
+    cypher_sha256: 12d0caef0dbd9090d21f9d5134ef187cb4951f5feb0d40a4b9345962412ce6f4
+    required_anchors: [{label: CloudResource, property: uid}]
+    required_schema: [cloud_resource_uid_unique]
     required_limits: [$limit]
     requires_order: true
-    caveats: [The NornicDB-safe path read starts from the resolved whitelisted resource label and has fixed max depth plus LIMIT; the retained 91k-node precedent measured the label-bounded form at 1.2ms versus 410ms unlabeled.]
+    caveats: ['#12428: a CloudResource candidate with a uid anchors on resource.uid = $resource_uid (plus OR resource.arn = $resource_arn when it has an arn, a union of two index seeks), so the fixed-depth walk starts from the resolved resource. The legacy coalesce identity, kept only for candidates without a uid, defeated every index: on a seeded 30k-resource graph Neo4j started from the Repository label, expanded 517k paths backwards, and filtered the resource last (1.7M db hits versus 607 for the uid seek).']
     plan:
-      operators: [NodeByLabelScan, VarLengthExpand]
+      operators: [NodeUniqueIndexSeek, VarLengthExpand]
       forbidden_operators: [AllNodesScan, CartesianProduct]

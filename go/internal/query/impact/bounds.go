@@ -5,6 +5,7 @@ package impact
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -12,8 +13,10 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -150,4 +153,68 @@ func maxResourceToCodeDepth(rows []map[string]any) int {
 		}
 	}
 	return max
+}
+
+// runTraceToCodePathQuery runs the bounded trace_resource_to_code traversal
+// from the resolved start anchor. The start pattern and its bound value come
+// from the same anchor (Pattern and AnchorValue), so a CloudResource with a uid
+// seeds the traversal through the uid unique constraint (#12428).
+func (h *Handler) runTraceToCodePathQuery(
+	w http.ResponseWriter,
+	r *http.Request,
+	checker ownership.Checker,
+	access querycontract.RepositoryAccessFilter,
+	start *deployment.ResolvedImpactAnchor,
+	maxDepth int,
+	limit int,
+) ([]map[string]any, bool, bool) {
+	r, traversal := startResourceToCodeTraversal(r, start.Label, maxDepth, limit, access.Scoped())
+	defer traversal.End()
+	cypher := fmt.Sprintf(deployment.ImpactRepoPathCypher, start.Pattern("start", "start_id"), maxDepth)
+	params := map[string]any{"start_id": start.AnchorValue(), "limit": limit + 1}
+	if access.Scoped() {
+		cypher = fmt.Sprintf(deployment.ImpactScopedRepoPathCypher, start.Pattern("start", "start_id"), maxDepth)
+		params["allowed_repository_ids"], params["allowed_scope_ids"] = ownership.TerminalGrantParams(access)
+	}
+	rows, rerr := h.Neo4j.Run(traversal.Context(), cypher, params)
+	if rerr != nil {
+		traversal.ObserveRun(r.Context(), h.Instruments, nil, rerr)
+		if tracing.WriteGraphReadError(w, r, rerr, "platform_impact.resource_to_code") {
+			return nil, false, true
+		}
+		tracing.WriteServerFailure(w, r, rerr, http.StatusInternalServerError, resourceToCodePathsFailedMessage)
+		return nil, false, true
+	}
+	traversal.ObserveRun(r.Context(), h.Instruments, rows, nil)
+	trimmed, truncated := trimImpactRows(rows, limit)
+	if access.Scoped() {
+		var capped bool
+		var err error
+		trimmed, capped, err = checker.FilterRows(r.Context(), access, trimmed, func(row map[string]any) []ownership.Node {
+			return ownership.FromIdentities(h.pathProbe().PathNodes(row["ns"]))
+		})
+		if err != nil {
+			if tracing.WriteGraphReadError(w, r, err, "platform_impact.resource_to_code") {
+				return nil, false, true
+			}
+			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceToCodeOwnershipFailedMessage)
+			return nil, false, true
+		}
+		truncated = truncated || capped
+	}
+	paths := make([]map[string]any, 0, len(trimmed))
+	for _, row := range trimmed {
+		repoID := querycontract.StringVal(row, "repo_id")
+		if repoID == "" {
+			continue
+		}
+		paths = append(paths, map[string]any{
+			"repo_id":   repoID,
+			"repo_name": querycontract.StringVal(row, "repo_name"),
+			"depth":     querycontract.IntVal(row, "depth"),
+			"hops":      h.pathProbe().TraceHops(row["rels"]),
+		})
+	}
+	traversal.SetReturned(len(paths))
+	return paths, truncated, false
 }

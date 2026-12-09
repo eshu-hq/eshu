@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package deployment
+
+import "testing"
+
+// TestResolvedImpactAnchorCloudResourceAnchorsOnUID is the #12428 regression.
+// CloudResource.id has no Neo4j index; only uid (unique constraint) does. An
+// `{id: $start_id}` start pattern let the planner seed a scoped
+// trace_resource_to_code traversal from the granted Repository side and
+// expand `[*1..8]` backwards (93M db hits, ~30s on a seeded 30k-resource
+// graph). A resolved CloudResource that carries a uid must anchor on
+// `{uid: ...}` and bind that uid, so the start is a NodeUniqueIndexSeek.
+func TestResolvedImpactAnchorCloudResourceAnchorsOnUID(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		anchor      ResolvedImpactAnchor
+		wantPattern string
+		wantValue   string
+	}{
+		{
+			name:        "cloud resource with uid anchors on uid",
+			anchor:      ResolvedImpactAnchor{ID: "aws:ec2:instance:i-1", UID: "aws:ec2:instance:i-1", Label: "CloudResource"},
+			wantPattern: "(start:CloudResource {uid: $start_id})",
+			wantValue:   "aws:ec2:instance:i-1",
+		},
+		{
+			name:        "cloud resource binds uid even when id differs",
+			anchor:      ResolvedImpactAnchor{ID: "legacy-id", UID: "canonical-uid", Label: "CloudResource"},
+			wantPattern: "(start:CloudResource {uid: $start_id})",
+			wantValue:   "canonical-uid",
+		},
+		{
+			name:        "cloud resource without uid keeps the id anchor",
+			anchor:      ResolvedImpactAnchor{ID: "resource:queue", Label: "CloudResource"},
+			wantPattern: "(start:CloudResource {id: $start_id})",
+			wantValue:   "resource:queue",
+		},
+		{
+			name:        "dns record keeps the uid pattern and binds id",
+			anchor:      ResolvedImpactAnchor{ID: "dns:a", UID: "dns:a", Label: "DNSRecord"},
+			wantPattern: "(start:DNSRecord {uid: $start_id})",
+			wantValue:   "dns:a",
+		},
+		{
+			name:        "other labels keep the id anchor even with a uid",
+			anchor:      ResolvedImpactAnchor{ID: "repo-1", UID: "repo-uid", Label: "Repository"},
+			wantPattern: "(start:Repository {id: $start_id})",
+			wantValue:   "repo-1",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := tc.anchor.Pattern("start", "start_id"); got != tc.wantPattern {
+				t.Fatalf("Pattern() = %q, want %q", got, tc.wantPattern)
+			}
+			if got := tc.anchor.AnchorValue(); got != tc.wantValue {
+				t.Fatalf("AnchorValue() = %q, want %q", got, tc.wantValue)
+			}
+		})
+	}
+}

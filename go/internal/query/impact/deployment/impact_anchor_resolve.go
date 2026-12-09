@@ -40,14 +40,40 @@ type ResolvedImpactAnchor struct {
 }
 
 // Pattern returns the single-label inline-property start pattern for the
-// resolved node, e.g. `(start:CloudResource {id: $id})`. The variable name and
+// resolved node, e.g. `(start:CloudResource {uid: $id})`. The variable name and
 // the id parameter name are caller-supplied so the pattern can fold into a
-// single-clause traversal.
+// single-clause traversal. Callers bind AnchorValue to idParam; the two stay
+// in lockstep so the pattern property and the bound value cannot drift.
+//
+// A CloudResource that carries a uid anchors on uid (#12428): uid has the
+// cloud_resource_uid_unique constraint while CloudResource.id has no index, so
+// `{id: $id}` is a label scan plus filter whose 5% default selectivity let
+// Neo4j seed a scoped traversal from the granted Repository side instead (93M
+// db hits versus 46k for the uid seek on a seeded 30k-resource graph). Every
+// CloudResource writer sets id = uid, and uid is unique, so the uid anchor
+// binds exactly the resolved node. A CloudResource with no uid keeps the id
+// anchor.
 func (a ResolvedImpactAnchor) Pattern(variable, idParam string) string {
-	if a.Label == "DNSRecord" {
+	if a.Label == "DNSRecord" || a.anchorsOnCloudResourceUID() {
 		return fmt.Sprintf("(%s:%s {uid: $%s})", variable, a.Label, idParam)
 	}
 	return fmt.Sprintf("(%s:%s {id: $%s})", variable, a.Label, idParam)
+}
+
+// AnchorValue returns the value to bind to the id parameter Pattern names: the
+// uid for a uid-anchored CloudResource, otherwise the resolved id (DNSRecord
+// resolution already sets ID to the record uid).
+func (a ResolvedImpactAnchor) AnchorValue() string {
+	if a.anchorsOnCloudResourceUID() {
+		return a.UID
+	}
+	return a.ID
+}
+
+// anchorsOnCloudResourceUID reports whether Pattern anchors this node on the
+// CloudResource uid unique constraint.
+func (a ResolvedImpactAnchor) anchorsOnCloudResourceUID() bool {
+	return a.Label == "CloudResource" && a.UID != ""
 }
 
 // SamePhysicalNode reports when both resolutions can bind one graph node.

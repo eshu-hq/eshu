@@ -231,6 +231,7 @@ func ResourceInvestigationSelectorLabelCypher(
 WHERE true%s
   AND (%s)%s%s
 RETURN coalesce(n.id, n.uid, n.resource_id, n.name) AS id,
+       coalesce(n.uid, '') AS uid,
        n.name AS name,
        labels(n) AS labels,
        coalesce(n.resource_type, n.data_type, n.record_type, n.kind, '') AS resource_type,

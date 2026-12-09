@@ -62,8 +62,12 @@ func handlerQueryplanProductionCypher() map[string]string {
 	cloudCypher, _ := buildCloudResourceHydrationQuery([]CloudResourceListIdentity{{
 		UID: "proof-cloud-resource", ResourceType: "proof-type",
 	}})
+	// #12428: production CloudResource candidates carry a uid, so the hot
+	// entries bind the uid-anchored shape; the legacy coalesce shape stays
+	// covered by the resource/*/resource-id safe variants.
 	selectedResource := &impact.ResourceInvestigationCandidate{
 		ID:     "proof-resource",
+		UID:    "proof-resource",
 		Labels: []string{"CloudResource"},
 	}
 	resourceReq := impact.ResourceInvestigationRequest{MaxDepth: 3, Limit: 10}

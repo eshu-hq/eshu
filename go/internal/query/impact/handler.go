@@ -405,8 +405,9 @@ func (h *Handler) explainDependencyPath(w http.ResponseWriter, r *http.Request) 
 	cypher := fmt.Sprintf(`MATCH path = shortestPath(%s-[*1..8]-%s)
 RETURN length(path) AS depth, nodes(path) AS ns, relationships(path) AS rels`,
 		sourceNode.Pattern("source", "source_id"), targetNode.Pattern("target", "target_id"))
-	// Anchor on the resolved canonical ids (the caller may have passed a name).
-	row, err := h.Neo4j.RunSingle(r.Context(), cypher, map[string]any{"source_id": sourceNode.ID, "target_id": targetNode.ID})
+	// Anchor on the resolved canonical keys (the caller may have passed a
+	// name); AnchorValue binds the key each Pattern names (#12428).
+	row, err := h.Neo4j.RunSingle(r.Context(), cypher, map[string]any{"source_id": sourceNode.AnchorValue(), "target_id": targetNode.AnchorValue()})
 	if err != nil {
 		if tracing.WriteGraphReadError(w, r, err, "platform_impact.dependency_path") {
 			return

@@ -83,6 +83,12 @@ there is no runtime delta to measure.
   ownership with the filter type.
 - `RepositoryAccessFilter` values must be derived from the request's
   `AuthContext`, never hand-built to widen access.
+- `ResolvedImpactAnchor.Pattern` and `AnchorValue` are one contract: bind
+  `AnchorValue()` to the id parameter `Pattern` names, never `ID`. A
+  CloudResource with a uid anchors on `{uid: ...}` and binds the uid, because
+  `CloudResource.id` has no index and `{id: ...}` let Neo4j seed a scoped
+  traversal from the granted Repository side (#12428). DNSRecord keeps its
+  uid pattern bound to `ID`; every other label keeps `{id: ...}`.
 
 ## Verification
 

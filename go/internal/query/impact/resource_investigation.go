@@ -52,7 +52,12 @@ type ResourceInvestigationRequest struct {
 // because root live-backend and backend-parity tests build it; the home stays
 // this package. See #6060.
 type ResourceInvestigationCandidate struct {
-	ID            string
+	ID string
+	// UID is the node's uid property (empty when the node carries none). It is
+	// an internal anchor key, never part of the candidate response map: a
+	// CloudResource read anchors on it through the uid unique constraint
+	// instead of the unindexed coalesce identity (#12428).
+	UID           string
 	Name          string
 	Labels        []string
 	ResourceType  string
