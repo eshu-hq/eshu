@@ -19,11 +19,37 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/eshu-hq/eshu/tools/go-mutate/mutate"
 )
+
+// resolveOutPath normalizes an -out flag value and pins the write to an
+// already-existing directory: traversal sequences resolve deterministically
+// through filepath.Clean, and a missing (or non-directory) parent is a
+// wrapped error instead of a write through an unintended location. The flag
+// itself stays operator-controlled on purpose: the verifier points it at a
+// mktemp dir outside the repo while documented CLI use writes next to the
+// source, so no fixed containment root can cover both legitimate targets.
+func resolveOutPath(out string) (string, error) {
+	if strings.TrimSpace(out) == "" {
+		return "", fmt.Errorf("empty -out path")
+	}
+	abs, err := filepath.Abs(filepath.Clean(out))
+	if err != nil {
+		return "", fmt.Errorf("resolve -out %q: %w", out, err)
+	}
+	st, err := os.Stat(filepath.Dir(abs))
+	if err != nil {
+		return "", fmt.Errorf("resolve -out %q: parent unavailable: %w", out, err)
+	}
+	if !st.IsDir() {
+		return "", fmt.Errorf("resolve -out %q: parent is not a directory", out)
+	}
+	return abs, nil
+}
 
 // parseLines parses "12,14-20" into a 1-based changed-line set.
 // An empty spec returns nil, which disables line filtering.
@@ -102,8 +128,18 @@ func run() error {
 			}
 			return nil
 		}
-		if err := os.WriteFile(*out, got, 0o644); err != nil {
-			return fmt.Errorf("write %s: %w", *out, err)
+		path, err := resolveOutPath(*out)
+		if err != nil {
+			return err
+		}
+		// #nosec G703 -- -out is the operator's own flag (same trust domain as
+		// the unflagged -file input): the tool runs with the operator's uid and
+		// writes where the operator said. resolveOutPath above already
+		// normalizes the path and pins the write to an existing directory, and
+		// no fixed containment root can cover both legitimate targets (the
+		// verifier's mktemp dir outside the repo and documented in-place use).
+		if err := os.WriteFile(path, got, 0o600); err != nil {
+			return fmt.Errorf("write %s: %w", path, err)
 		}
 		return nil
 	default:

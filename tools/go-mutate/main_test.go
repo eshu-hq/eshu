@@ -3,7 +3,11 @@
 
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 // TestParseLines proves the -lines spec parser: an empty spec disables
 // filtering, singles and ranges expand to the exact 1-based set, and
@@ -34,5 +38,49 @@ func TestParseLines(t *testing.T) {
 		if _, err := parseLines(bad); err == nil {
 			t.Fatalf("parseLines(%q) succeeded, want error", bad)
 		}
+	}
+}
+
+// TestResolveOutPath proves the -out guard: legitimate targets (a file in an
+// existing directory, including a traversal that normalizes back inside it)
+// resolve to the cleaned absolute path, while an empty value, a missing
+// parent directory, a traversal escaping to a missing parent, and a parent
+// that is a file rather than a directory are all wrapped errors, never a
+// write to an unintended location.
+func TestResolveOutPath(t *testing.T) {
+	dir := t.TempDir()
+
+	got, err := resolveOutPath(filepath.Join(dir, "mutant.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(dir, "mutant.go"); got != want {
+		t.Fatalf("resolveOutPath = %q, want %q", got, want)
+	}
+
+	got, err = resolveOutPath(filepath.Join(dir, "sub", "..", "mutant.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(dir, "mutant.go"); got != want {
+		t.Fatalf("resolveOutPath traversal = %q, want normalized %q", got, want)
+	}
+
+	for name, out := range map[string]string{
+		"empty":          "",
+		"missing parent": filepath.Join(dir, "no-such-dir", "mutant.go"),
+		"escaping root":  filepath.Join(dir, "..", "go-mutate-no-such-parent", "mutant.go"),
+	} {
+		if _, err := resolveOutPath(out); err == nil {
+			t.Fatalf("resolveOutPath(%s %q) succeeded, want error", name, out)
+		}
+	}
+
+	blocker := filepath.Join(dir, "blocker")
+	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resolveOutPath(filepath.Join(blocker, "mutant.go")); err == nil {
+		t.Fatalf("resolveOutPath under a file parent succeeded, want error")
 	}
 }
