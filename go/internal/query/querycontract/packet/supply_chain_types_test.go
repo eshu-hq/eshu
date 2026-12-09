@@ -107,3 +107,44 @@ func TestFindingResultSubjectAndEOLRiskJSONRoundTrip(t *testing.T) {
 		t.Fatalf("sparse EOLRisk serialized %#v, want only status=unknown", sparseEOL)
 	}
 }
+
+func TestFindingResultRepositoryNameJSONRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	populated := FindingResult{
+		FindingID:      "finding-repo-name-1",
+		RepositoryID:   "repo-1",
+		RepositoryName: "acme/payments-api",
+	}
+	raw, err := json.Marshal(populated)
+	if err != nil {
+		t.Fatalf("json.Marshal(populated) error = %v", err)
+	}
+	var wire map[string]any
+	if err := json.Unmarshal(raw, &wire); err != nil {
+		t.Fatalf("json.Unmarshal(wire) error = %v", err)
+	}
+	if wire["repository_name"] != "acme/payments-api" {
+		t.Fatalf("wire.repository_name = %#v, want acme/payments-api", wire["repository_name"])
+	}
+	var roundTrip FindingResult
+	if err := json.Unmarshal(raw, &roundTrip); err != nil {
+		t.Fatalf("json.Unmarshal(roundTrip) error = %v", err)
+	}
+	if roundTrip.RepositoryName != populated.RepositoryName {
+		t.Fatalf("roundTrip.RepositoryName = %q, want %q", roundTrip.RepositoryName, populated.RepositoryName)
+	}
+
+	withoutName := FindingResult{FindingID: "finding-repo-name-2", RepositoryID: "repo-2"}
+	minRaw, err := json.Marshal(withoutName)
+	if err != nil {
+		t.Fatalf("json.Marshal(withoutName) error = %v", err)
+	}
+	var minWire map[string]any
+	if err := json.Unmarshal(minRaw, &minWire); err != nil {
+		t.Fatalf("json.Unmarshal(minWire) error = %v", err)
+	}
+	if _, exists := minWire["repository_name"]; exists {
+		t.Fatalf("withoutName unexpectedly serialized repository_name: %#v", minWire["repository_name"])
+	}
+}

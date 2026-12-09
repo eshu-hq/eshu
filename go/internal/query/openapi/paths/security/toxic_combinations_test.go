@@ -46,4 +46,26 @@ func TestToxicCombinationsOpenAPIFragmentIsValidAndScoped(t *testing.T) {
 	if !strings.Contains(Routes, "pending forward-compatible rollup hint") {
 		t.Fatal("findings OpenAPI description must mark count_security_findings as a pending rollup hint until #12417 and eshu-mcp#106 land")
 	}
+
+	summaryOp, ok := parsed["/api/v0/security/findings/summary"]["get"]
+	if !ok {
+		t.Fatal("missing GET /api/v0/security/findings/summary operation")
+	}
+	if summaryOp["operationId"] != "summarizeCloudSecurityFindings" {
+		t.Fatalf("operationId = %v, want summarizeCloudSecurityFindings", summaryOp["operationId"])
+	}
+	if scoped, ok := summaryOp["x-scoped-token-support"].(bool); !ok || !scoped {
+		t.Fatalf("findings/summary x-scoped-token-support = %v, want true", summaryOp["x-scoped-token-support"])
+	}
+
+	cveOp, ok := parsed["/api/v0/security/cve/{cve_id}/correlation"]["get"]
+	if !ok {
+		t.Fatal("missing GET /api/v0/security/cve/{cve_id}/correlation operation")
+	}
+	if cveOp["operationId"] != "correlateSecurityCVE" {
+		t.Fatalf("operationId = %v, want correlateSecurityCVE", cveOp["operationId"])
+	}
+	if scoped, ok := cveOp["x-scoped-token-support"].(bool); !ok || !scoped {
+		t.Fatalf("cve correlation x-scoped-token-support = %v, want true", cveOp["x-scoped-token-support"])
+	}
 }
