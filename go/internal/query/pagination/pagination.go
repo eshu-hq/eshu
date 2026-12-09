@@ -43,15 +43,35 @@ type Metadata struct {
 	SuggestedRollupTool string             `json:"suggested_rollup_tool,omitempty"`
 }
 
+// WithMinTotalCount returns a copy of m whose TotalCount is at least minTotal
+// and whose TotalPages is recomputed from the resulting TotalCount and Limit.
+// When raising TotalCount above an AccuracyExact claim, TotalCountAccuracy is
+// downgraded to AccuracyLowerBound.
+func (m Metadata) WithMinTotalCount(minTotal int) Metadata {
+	minTotal = clampNonNegative(minTotal)
+	if minTotal <= m.TotalCount {
+		return m
+	}
+	m.TotalCount = minTotal
+	if m.TotalCountAccuracy == AccuracyExact {
+		m.TotalCountAccuracy = AccuracyLowerBound
+	}
+	m.TotalPages = calcTotalPages(m.TotalCount, m.Limit)
+	return m
+}
+
 // OffsetExact builds canonical offset-mode pagination metadata when an exact
 // matching total count was queried.
 //
-// If totalCount is inconsistent with the observed window (for example due to
-// concurrent writes between a count query and a list read so that
-// totalCount < offset+returned, or hasMore is true while
+// When returned > 0 and totalCount is inconsistent with the observed window
+// (for example due to concurrent writes between a count query and a list read
+// so that totalCount < offset+returned, or hasMore is true while
 // totalCount <= offset+returned), totalCount is raised to the observed lower
 // bound and total_count_accuracy is downgraded to AccuracyLowerBound rather
-// than emitting a contradictory exact claim.
+// than emitting a contradictory exact claim. When returned == 0, offset does
+// not imply rows exist (past-end offsets and empty grants preserve the exact
+// totalCount), and next_args is omitted so callers never receive a
+// non-advancing continuation offset.
 func OffsetExact(
 	returned int,
 	limit int,
@@ -66,9 +86,12 @@ func OffsetExact(
 	totalCount = clampNonNegative(totalCount)
 
 	accuracy := AccuracyExact
-	minTotal := offset + returned
-	if hasMore {
+	minTotal := 0
+	switch {
+	case hasMore && returned > 0:
 		minTotal = offset + returned + 1
+	case returned > 0:
+		minTotal = offset + returned
 	}
 	if totalCount < minTotal {
 		totalCount = minTotal
@@ -76,7 +99,7 @@ func OffsetExact(
 	}
 
 	var nextArgs map[string]any
-	if hasMore {
+	if hasMore && returned > 0 {
 		nextArgs = map[string]any{"offset": offset + returned}
 	}
 
@@ -97,9 +120,13 @@ func OffsetExact(
 // OffsetLowerBound builds canonical offset-mode pagination metadata when only
 // bounded probing (limit + 1) was executed without a separate total-count read.
 //
-// When hasMore is true, total_count is set to offset + returned + 1 with
-// AccuracyLowerBound so total_pages is at least current_page + 1 for full
-// pages and never falsely reports page length as exact.
+// When hasMore is true and returned > 0, total_count is set to
+// offset + returned + 1 with AccuracyLowerBound so total_pages is at least
+// current_page + 1 for full pages and never falsely reports page length as
+// exact. When hasMore is true and returned == 0, neither a higher total count
+// nor a non-advancing next_args is fabricated (total_count is 0 with
+// AccuracyLowerBound and next_args is omitted; callers with a known matched
+// floor may apply WithMinTotalCount).
 //
 // When hasMore is false and either offset == 0 or returned > 0, the final
 // matching item has been observed so total_count is offset + returned with
@@ -123,10 +150,13 @@ func OffsetLowerBound(
 		nextArgs   map[string]any
 	)
 	switch {
-	case hasMore:
+	case hasMore && returned > 0:
 		totalCount = offset + returned + 1
 		accuracy = AccuracyLowerBound
 		nextArgs = map[string]any{"offset": offset + returned}
+	case hasMore:
+		totalCount = 0
+		accuracy = AccuracyLowerBound
 	case offset == 0 || returned > 0:
 		totalCount = offset + returned
 		accuracy = AccuracyExact
@@ -194,7 +224,8 @@ func CursorExact(
 }
 
 // CursorLowerBound builds canonical keyset-cursor pagination metadata when no
-// separate total-count query was executed.
+// separate total-count query was executed and hasMore implies a (limit+1)-th
+// matching row was observed.
 //
 // When neither a cursor was supplied nor more rows exist (!hasCursor && !hasMore),
 // the entire matching set fit on the first page so total_count equals returned
@@ -209,6 +240,27 @@ func CursorLowerBound(
 	nextArgs map[string]any,
 	suggestedRollupTool string,
 ) Metadata {
+	return CursorLowerBoundScan(returned, limit, hasCursor, hasMore, hasMore, nextArgs, suggestedRollupTool)
+}
+
+// CursorLowerBoundScan builds canonical keyset-cursor pagination metadata for
+// bounded scans where hasMore may be true without having observed an extra
+// matching row (for example when a bounded scan cap stopped early before
+// locating a (limit+1)-th match).
+//
+// When !hasCursor && !hasMore, total_count equals returned with AccuracyExact.
+// Otherwise accuracy is AccuracyLowerBound, and total_count adds +1 only when
+// both hasMore and observedMore are true; scan-capped pages with no observed
+// extra match report total_count equal to returned.
+func CursorLowerBoundScan(
+	returned int,
+	limit int,
+	hasCursor bool,
+	hasMore bool,
+	observedMore bool,
+	nextArgs map[string]any,
+	suggestedRollupTool string,
+) Metadata {
 	returned = clampNonNegative(returned)
 	limit = clampNonNegative(limit)
 
@@ -220,7 +272,7 @@ func CursorLowerBound(
 	case !hasCursor && !hasMore:
 		totalCount = returned
 		accuracy = AccuracyExact
-	case hasMore:
+	case hasMore && observedMore:
 		totalCount = returned + 1
 		accuracy = AccuracyLowerBound
 	default:

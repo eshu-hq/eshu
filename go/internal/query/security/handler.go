@@ -125,24 +125,49 @@ func (h *Handler) listToxicCombinations(w http.ResponseWriter, r *http.Request) 
 		rows = rows[:pq.Limit]
 	}
 
-	countCypher, countParams := buildToxicCombinationsCountQuery(access, pq)
-	countRows, err := h.Neo4j.Run(r.Context(), countCypher, countParams)
-	if err != nil {
-		finishErr("query_error")
-		if tracing.WriteGraphReadError(w, r, err, CapabilityToxicCombinationsList) {
+	var (
+		exactTotal    int
+		hasExactTotal bool
+	)
+	if !truncated && (pq.Offset == 0 || len(rows) > 0) {
+		exactTotal = pq.Offset + len(rows)
+		hasExactTotal = true
+	} else {
+		countCypher, countParams := buildToxicCombinationsCountQuery(access, pq)
+		countRows, err := h.Neo4j.Run(r.Context(), countCypher, countParams)
+		if err != nil {
+			finishErr("query_error")
+			if tracing.WriteGraphReadError(w, r, err, CapabilityToxicCombinationsList) {
+				return
+			}
+			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, "toxic combinations count query failed")
 			return
 		}
-		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, "toxic combinations count query failed")
-		return
+		exactTotal, hasExactTotal = extractCypherCount(countRows)
 	}
 
+	h.respondToxicCombinations(w, r, start, span, access, pq, rows, truncated, exactTotal, hasExactTotal)
+}
+
+func (h *Handler) respondToxicCombinations(
+	w http.ResponseWriter,
+	r *http.Request,
+	start time.Time,
+	span interface{ SetAttributes(...attribute.KeyValue) },
+	access querycontract.RepositoryAccessFilter,
+	pq parsedQuery,
+	rows []map[string]any,
+	truncated bool,
+	exactTotal int,
+	hasExactTotal bool,
+) {
 	findings := make([]Finding, 0, len(rows))
 	for _, row := range rows {
 		findings = append(findings, decodeFindingRow(row))
 	}
 
 	var paginationMeta pagination.Metadata
-	if exactTotal, ok := extractCypherCount(countRows); ok {
+	if hasExactTotal {
 		paginationMeta = pagination.OffsetExact(len(findings), pq.Limit, pq.Offset, exactTotal, truncated, "")
 	} else {
 		paginationMeta = pagination.OffsetLowerBound(len(findings), pq.Limit, pq.Offset, truncated, "")
@@ -199,10 +224,7 @@ func fitResponseBudget(resp ListResponse, truth *querycontract.TruthEnvelope) (L
 		if wasExact {
 			resp.Pagination = pagination.OffsetExact(resp.Count, resp.Limit, resp.Offset, knownTotal, true, "")
 		} else {
-			resp.Pagination = pagination.OffsetLowerBound(resp.Count, resp.Limit, resp.Offset, true, "")
-			if resp.Pagination.TotalCount < knownTotal {
-				resp.Pagination.TotalCount = knownTotal
-			}
+			resp.Pagination = pagination.OffsetLowerBound(resp.Count, resp.Limit, resp.Offset, true, "").WithMinTotalCount(knownTotal)
 		}
 		if truth != nil {
 			truth.Omissions = buildOmissionsFromFindings(resp.Findings)

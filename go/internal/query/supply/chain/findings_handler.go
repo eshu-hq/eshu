@@ -466,7 +466,10 @@ func (h *Handler) buildImpactFindingsPagination(
 			AllowedRepositoryIDs: filter.AllowedRepositoryIDs,
 			AllowedScopeIDs:      filter.AllowedScopeIDs,
 		}
-		if count, err := h.ImpactAggregates.CountSupplyChainImpactFindings(ctx, aggFilter); err == nil {
+		countTimer := startSupplyChainQueryStage(ctx, h.Logger, supplyChainImpactFindingsOperation, filter.RepositoryID, "impact_findings_count")
+		count, err := h.ImpactAggregates.CountSupplyChainImpactFindings(ctx, aggFilter)
+		donePaginationCountStage(ctx, countTimer, err, count.TotalFindings)
+		if err == nil {
 			return pagination.CursorExact(returned, limit, count.TotalFindings, hasCursor, truncated, nextArgs, suggestedRollupTool)
 		}
 	}

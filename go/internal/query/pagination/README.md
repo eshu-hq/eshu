@@ -19,6 +19,9 @@ mutate legacy top-level pagination fields on individual endpoints.
 - `TotalCountAccuracy` (`AccuracyExact`, `AccuracyLowerBound`,
   `AccuracyEstimate`) — accuracy guarantee for `total_count`.
 - `Metadata` — canonical JSON pagination metadata payload.
+- `Metadata.WithMinTotalCount` — raises `TotalCount` to a known lower-bound
+  floor and recomputes `TotalPages` (downgrading `AccuracyExact` to
+  `AccuracyLowerBound` if raised).
 - `OffsetExact` — constructs offset-mode metadata when the matching total count
   was queried.
 - `OffsetLowerBound` — constructs offset-mode metadata when only bounded page
@@ -26,7 +29,11 @@ mutate legacy top-level pagination fields on individual endpoints.
 - `CursorExact` — constructs cursor-mode metadata when the matching total count
   was queried.
 - `CursorLowerBound` — constructs cursor-mode metadata when only bounded
-  keyset probing (`limit + 1`) was performed.
+  keyset probing (`limit + 1`) was performed and `hasMore` implies an extra row
+  was observed.
+- `CursorLowerBoundScan` — constructs cursor-mode metadata for bounded scans
+  where `hasMore` may be true from a scan cap without observing a `(limit+1)`-th
+  matching row (`observedMore == false`).
 
 See `doc.go` for the full godoc contract.
 
@@ -43,7 +50,16 @@ None.
 - Never claim `total_count_accuracy: "exact"` when `has_more` is true and no
   authoritative total count was executed; `OffsetLowerBound` and
   `CursorLowerBound` report `lower_bound` with `total_count` at least
-  `offset + returned + 1` (offset mode) or `returned + 1` (cursor mode).
+  `offset + returned + 1` (offset mode when `returned > 0`) or `returned + 1`
+  (cursor mode when an extra row was observed). When a bounded cursor scan
+  stops early without observing a `(limit+1)`-th match, use
+  `CursorLowerBoundScan(..., observedMore)` so `total_count` is not fabricated
+  as `returned + 1`.
+- Never fabricate `total_count = offset` on past-end offsets or empty grants
+  when `returned == 0`; `OffsetExact` only applies the `offset + returned`
+  window floor when `returned > 0`, and both offset constructors omit
+  `next_args` when `returned == 0` so callers never receive a non-advancing
+  offset.
 - On a non-truncated offset page with `offset == 0` or `returned > 0`, the
   exact total is known to be `offset + returned` (`exact`); when `offset > 0`
   and `returned == 0` without a count query, the true total is unknown and

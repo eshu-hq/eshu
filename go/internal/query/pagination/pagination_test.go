@@ -120,6 +120,45 @@ func TestOffsetExactBoundaries(t *testing.T) {
 			wantPage:  1,
 			wantNext:  map[string]any{"offset": 10},
 		},
+		{
+			name:      "past-end offset preserves exact total without fabricating offset",
+			returned:  0,
+			limit:     10,
+			offset:    50,
+			total:     3,
+			hasMore:   false,
+			wantTotal: 3,
+			wantAcc:   AccuracyExact,
+			wantPages: 1,
+			wantPage:  6,
+			wantNext:  nil,
+		},
+		{
+			name:      "empty grant with nonzero offset preserves exact zero",
+			returned:  0,
+			limit:     10,
+			offset:    50,
+			total:     0,
+			hasMore:   false,
+			wantTotal: 0,
+			wantAcc:   AccuracyExact,
+			wantPages: 0,
+			wantPage:  6,
+			wantNext:  nil,
+		},
+		{
+			name:      "zero returned with hasMore omits non-advancing next_args",
+			returned:  0,
+			limit:     50,
+			offset:    0,
+			total:     5,
+			hasMore:   true,
+			wantTotal: 5,
+			wantAcc:   AccuracyExact,
+			wantPages: 1,
+			wantPage:  1,
+			wantNext:  nil,
+		},
 	}
 
 	for _, tc := range cases {
@@ -222,6 +261,30 @@ func TestOffsetLowerBoundBoundaries(t *testing.T) {
 			wantPages: 0,
 			wantPage:  5,
 		},
+		{
+			name:      "zero returned with hasMore omits non-advancing next_args and does not fabricate offset+1",
+			returned:  0,
+			limit:     10,
+			offset:    50,
+			hasMore:   true,
+			wantTotal: 0,
+			wantAcc:   AccuracyLowerBound,
+			wantPages: 0,
+			wantPage:  6,
+			wantNext:  nil,
+		},
+		{
+			name:      "zero returned at offset zero with hasMore omits non-advancing next_args",
+			returned:  0,
+			limit:     50,
+			offset:    0,
+			hasMore:   true,
+			wantTotal: 0,
+			wantAcc:   AccuracyLowerBound,
+			wantPages: 0,
+			wantPage:  1,
+			wantNext:  nil,
+		},
 	}
 
 	for _, tc := range cases {
@@ -275,6 +338,48 @@ func TestCursorExactAndLowerBound(t *testing.T) {
 	lbLaterTerminal := CursorLowerBound(7, 50, true, false, nil, "count_cloud_resources")
 	if lbLaterTerminal.TotalCount != 7 || lbLaterTerminal.TotalCountAccuracy != AccuracyLowerBound || lbLaterTerminal.TotalPages != 1 || lbLaterTerminal.CurrentPage != 0 || lbLaterTerminal.HasMore {
 		t.Fatalf("unexpected CursorLowerBound post-cursor terminal page: %+v", lbLaterTerminal)
+	}
+
+	scanZero := CursorLowerBoundScan(0, 50, false, true, false, nil, "count_cloud_resources")
+	if scanZero.TotalCount != 0 || scanZero.TotalCountAccuracy != AccuracyLowerBound ||
+		scanZero.TotalPages != 0 || scanZero.CurrentPage != 1 || !scanZero.HasMore || scanZero.NextArgs != nil {
+		t.Fatalf("unexpected CursorLowerBoundScan zero-match scan-capped page: %+v", scanZero)
+	}
+
+	scanPartial := CursorLowerBoundScan(2, 2, false, true, false, map[string]any{"after_id": "u-2"}, "count_cloud_resources")
+	if scanPartial.TotalCount != 2 || scanPartial.TotalCountAccuracy != AccuracyLowerBound ||
+		scanPartial.TotalPages != 1 || scanPartial.CurrentPage != 1 || !scanPartial.HasMore || scanPartial.NextArgs["after_id"] != "u-2" {
+		t.Fatalf("unexpected CursorLowerBoundScan unproved-more page: %+v", scanPartial)
+	}
+
+	scanObserved := CursorLowerBoundScan(2, 2, false, true, true, map[string]any{"after_id": "u-2"}, "count_cloud_resources")
+	if scanObserved.TotalCount != 3 || scanObserved.TotalCountAccuracy != AccuracyLowerBound ||
+		scanObserved.TotalPages != 2 || scanObserved.CurrentPage != 1 || !scanObserved.HasMore {
+		t.Fatalf("unexpected CursorLowerBoundScan observed-more page: %+v", scanObserved)
+	}
+}
+
+func TestWithMinTotalCountRecomputesTotalPages(t *testing.T) {
+	t.Parallel()
+
+	lb := OffsetLowerBound(8, 10, 0, true, "count_security_findings")
+	if lb.TotalCount != 9 || lb.TotalPages != 1 {
+		t.Fatalf("precondition failed: %+v", lb)
+	}
+	raised := lb.WithMinTotalCount(11)
+	if raised.TotalCount != 11 || raised.TotalPages != 2 || raised.TotalCountAccuracy != AccuracyLowerBound {
+		t.Fatalf("WithMinTotalCount(11) = %+v, want total=11 pages=2 acc=lower_bound", raised)
+	}
+	// Smaller or equal minTotal is a no-op.
+	unchanged := raised.WithMinTotalCount(5)
+	if unchanged.TotalCount != 11 || unchanged.TotalPages != 2 {
+		t.Fatalf("WithMinTotalCount(5) mutated metadata: %+v", unchanged)
+	}
+	// Raising above an exact total downgrades accuracy to lower_bound.
+	exact := OffsetExact(2, 10, 0, 2, false, "")
+	downgraded := exact.WithMinTotalCount(15)
+	if downgraded.TotalCount != 15 || downgraded.TotalPages != 2 || downgraded.TotalCountAccuracy != AccuracyLowerBound {
+		t.Fatalf("WithMinTotalCount on exact = %+v, want total=15 pages=2 acc=lower_bound", downgraded)
 	}
 }
 

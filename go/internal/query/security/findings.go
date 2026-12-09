@@ -91,6 +91,7 @@ func (h *Handler) listCloudSecurityFindings(w http.ResponseWriter, r *http.Reque
 		truncated     bool
 		exactTotal    int
 		hasExactTotal bool
+		minTotal      int
 	)
 
 	if pq.Filters.Resource != "" {
@@ -113,6 +114,8 @@ func (h *Handler) listCloudSecurityFindings(w http.ResponseWriter, r *http.Reque
 		if !hitFetchCap {
 			exactTotal = matchedTotal
 			hasExactTotal = true
+		} else {
+			minTotal = matchedTotal
 		}
 	} else {
 		cypher, params := buildCloudSecurityFindingsQuery(access, pq)
@@ -126,13 +129,18 @@ func (h *Handler) listCloudSecurityFindings(w http.ResponseWriter, r *http.Reque
 			truncated = true
 			rows = rows[:pq.Limit]
 		}
-		countCypher, countParams := buildCloudSecurityFindingsCountQuery(access, pq)
-		countRows, err := h.Neo4j.Run(r.Context(), countCypher, countParams)
-		if err != nil {
-			handleFindingsQueryError(w, r, finishErr, err, "cloud security findings count query failed")
-			return
+		if !truncated && (pq.Offset == 0 || len(rows) > 0) {
+			exactTotal = pq.Offset + len(rows)
+			hasExactTotal = true
+		} else {
+			countCypher, countParams := buildCloudSecurityFindingsCountQuery(access, pq)
+			countRows, err := h.Neo4j.Run(r.Context(), countCypher, countParams)
+			if err != nil {
+				handleFindingsQueryError(w, r, finishErr, err, "cloud security findings count query failed")
+				return
+			}
+			exactTotal, hasExactTotal = extractCypherCount(countRows)
 		}
-		exactTotal, hasExactTotal = extractCypherCount(countRows)
 	}
 
 	if findingUIDs := collectFindingUIDs(rows); len(findingUIDs) > 0 {
@@ -146,7 +154,7 @@ func (h *Handler) listCloudSecurityFindings(w http.ResponseWriter, r *http.Reque
 		attachHydratedAffectedResources(rows, edgeRows)
 	}
 
-	h.respondCloudSecurityFindings(w, r, start, span, access, pq, rows, truncated, exactTotal, hasExactTotal)
+	h.respondCloudSecurityFindings(w, r, start, span, access, pq, rows, truncated, exactTotal, hasExactTotal, minTotal)
 }
 
 func handleFindingsQueryError(
@@ -187,6 +195,7 @@ func (h *Handler) respondCloudSecurityFindings(
 	truncated bool,
 	exactTotal int,
 	hasExactTotal bool,
+	minTotal int,
 ) {
 	findings := make([]CloudSecurityFindingItem, 0, len(rows))
 	for _, row := range rows {
@@ -197,7 +206,7 @@ func (h *Handler) respondCloudSecurityFindings(
 	if hasExactTotal {
 		paginationMeta = pagination.OffsetExact(len(findings), pq.Limit, pq.Offset, exactTotal, truncated, suggestedRollupToolSecurityFindings)
 	} else {
-		paginationMeta = pagination.OffsetLowerBound(len(findings), pq.Limit, pq.Offset, truncated, suggestedRollupToolSecurityFindings)
+		paginationMeta = pagination.OffsetLowerBound(len(findings), pq.Limit, pq.Offset, truncated, suggestedRollupToolSecurityFindings).WithMinTotalCount(minTotal)
 	}
 
 	resp := SecurityFindingsResponse{
@@ -249,10 +258,7 @@ func fitFindingsResponseBudget(
 			if wasExact {
 				resp.Pagination = pagination.OffsetExact(resp.Count, resp.Limit, resp.Offset, knownTotal, true, suggestedRollupToolSecurityFindings)
 			} else {
-				resp.Pagination = pagination.OffsetLowerBound(resp.Count, resp.Limit, resp.Offset, true, suggestedRollupToolSecurityFindings)
-				if resp.Pagination.TotalCount < knownTotal {
-					resp.Pagination.TotalCount = knownTotal
-				}
+				resp.Pagination = pagination.OffsetLowerBound(resp.Count, resp.Limit, resp.Offset, true, suggestedRollupToolSecurityFindings).WithMinTotalCount(knownTotal)
 			}
 		}
 		truth.Truncated = resp.Truncated
@@ -274,7 +280,7 @@ func fitFindingsResponseBudget(
 
 func buildCloudSecurityFindingsOmissions(resp SecurityFindingsResponse) []querycontract.TruthOmission {
 	var omissions []querycontract.TruthOmission
-	if len(resp.Findings) == 0 && !resp.Truncated {
+	if len(resp.Findings) == 0 && !resp.Truncated && resp.Pagination.TotalCount == 0 {
 		omissions = append(omissions, querycontract.TruthOmission{
 			Section: "findings",
 			Detail:  "NOT_OBSERVED: no cloud security findings observed for query filters (collector absent or zero matching findings)",

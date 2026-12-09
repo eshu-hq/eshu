@@ -367,3 +367,89 @@ func TestListCloudResourcesCanonicalPagination(t *testing.T) {
 		})
 	}
 }
+
+type stubCloudResourceListPageStore struct {
+	stubCloudResourceListStore
+	scanTruncated bool
+}
+
+func (s *stubCloudResourceListPageStore) ListCloudResourceIdentityPage(
+	ctx context.Context,
+	filter CloudResourceListPageFilter,
+) (CloudResourceListPageResult, error) {
+	rows, err := s.ListCloudResourceIdentities(ctx, filter)
+	if err != nil {
+		return CloudResourceListPageResult{}, err
+	}
+	return CloudResourceListPageResult{
+		Identities:    rows,
+		ScanTruncated: s.scanTruncated,
+	}, nil
+}
+
+func TestListCloudResourcesScanTruncatedPaginationDoesNotFabricateCount(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		rows      []CloudResourceListIdentity
+		wantRet   int
+		wantTotal int
+		wantPages int
+		wantNext  map[string]any
+	}{
+		{
+			name:      "scan truncated with zero matches keeps total_count 0 and omits next_args",
+			rows:      nil,
+			wantRet:   0,
+			wantTotal: 0,
+			wantPages: 0,
+			wantNext:  nil,
+		},
+		{
+			name:      "scan truncated with full page but no observed extra row does not add +1",
+			rows:      cloudResourceIdentities(2),
+			wantRet:   2,
+			wantTotal: 2,
+			wantPages: 1,
+			wantNext:  map[string]any{"after_resource_type": "aws_resource", "after_id": "uid-b"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			graphRows := make([]map[string]any, 0, len(tc.rows))
+			for _, id := range tc.rows {
+				graphRows = append(graphRows, cloudRowWithUID(id.UID, id.ResourceType, id.UID))
+			}
+			store := &stubCloudResourceListPageStore{
+				stubCloudResourceListStore: stubCloudResourceListStore{rows: tc.rows},
+				scanTruncated:              true,
+			}
+			w := httptest.NewRecorder()
+			newPagedCloudHandler(&stubCloudGraphQuery{rows: graphRows}, store).ServeHTTP(
+				w, httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resources?limit=2", nil),
+			)
+			if w.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
+			}
+			body := decodeCloudBody(t, w)
+			p := body["pagination"].(map[string]any)
+			if p["mode"] != "cursor" || int(p["returned"].(float64)) != tc.wantRet ||
+				int(p["total_count"].(float64)) != tc.wantTotal || p["total_count_accuracy"] != "lower_bound" ||
+				int(p["total_pages"].(float64)) != tc.wantPages || int(p["current_page"].(float64)) != 1 ||
+				p["has_more"] != true {
+				t.Fatalf("pagination = %#v, want ret=%d total=%d pages=%d acc=lower_bound has_more=true",
+					p, tc.wantRet, tc.wantTotal, tc.wantPages)
+			}
+			if tc.wantNext == nil {
+				if _, has := p["next_args"]; has {
+					t.Fatalf("expected omitted next_args, got %#v", p["next_args"])
+				}
+			} else if !reflect.DeepEqual(p["next_args"], tc.wantNext) {
+				t.Fatalf("next_args = %#v, want %#v", p["next_args"], tc.wantNext)
+			}
+		})
+	}
+}

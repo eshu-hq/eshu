@@ -133,7 +133,7 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() || (filter.OwningRepoID != "" && access.Scoped() && !access.AllowsRepositoryID(filter.OwningRepoID)) {
 		recordCloudResourceList(r.Context(), start, 0, 0, false, "ok")
-		writeCloudResourceListResponse(w, r, h.profile(), filter, limit, nil, false, nil)
+		writeCloudResourceListResponse(w, r, h.profile(), filter, limit, nil, false, false, nil)
 		return
 	}
 
@@ -178,13 +178,14 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 	}
 
 	selectedRows := len(identities)
-	truncated := len(identities) > limit || scanTruncated || graphTruncated
-	if len(identities) > limit {
+	observedMore := len(identities) > limit
+	truncated := observedMore || scanTruncated || graphTruncated
+	if observedMore {
 		identities = identities[:limit]
 	}
 	if len(identities) == 0 {
 		recordCloudResourceList(r.Context(), start, selectedRows, 0, truncated, "ok")
-		writeCloudResourceListResponse(w, r, h.profile(), filter, limit, nil, truncated, nil)
+		writeCloudResourceListResponse(w, r, h.profile(), filter, limit, nil, truncated, false, nil)
 		return
 	}
 
@@ -234,7 +235,7 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 		results = matched
 	}
 	recordCloudResourceList(r.Context(), start, selectedRows, len(results), truncated, "ok")
-	writeCloudResourceListResponse(w, r, h.profile(), filter, limit, results, truncated, &identities[len(identities)-1])
+	writeCloudResourceListResponse(w, r, h.profile(), filter, limit, results, truncated, observedMore, &identities[len(identities)-1])
 }
 
 // summarizeCloudResources serves grouped cloud resource counts from the same
@@ -353,7 +354,7 @@ func writeCloudResourceSummaryResponse(
 
 func writeCloudResourceListResponse(
 	w http.ResponseWriter, r *http.Request, profile QueryProfile, filter cloudResourceListFilter,
-	limit int, results []CloudResourceRow, truncated bool, lastIdentity *CloudResourceListIdentity,
+	limit int, results []CloudResourceRow, truncated, observedMore bool, lastIdentity *CloudResourceListIdentity,
 ) {
 	if results == nil {
 		results = []CloudResourceRow{}
@@ -371,7 +372,7 @@ func writeCloudResourceListResponse(
 		body["next_cursor"] = map[string]string{"after_resource_type": lastIdentity.ResourceType, "after_id": lastIdentity.UID}
 		nextArgs = map[string]any{"after_resource_type": lastIdentity.ResourceType, "after_id": lastIdentity.UID}
 	}
-	body["pagination"] = pagination.CursorLowerBound(len(results), limit, hasCursor, truncated, nextArgs, "count_cloud_resources")
+	body["pagination"] = pagination.CursorLowerBoundScan(len(results), limit, hasCursor, truncated, observedMore, nextArgs, "count_cloud_resources")
 
 	WriteSuccess(w, r, http.StatusOK, body, BuildTruthEnvelope(
 		profile,

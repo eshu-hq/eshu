@@ -75,7 +75,7 @@ const Routes = `
                       },
                       "required": ["after_resource_type", "after_id"]
                     },
-                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query.writeCloudResourceListResponse via pagination.CursorLowerBound."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query.writeCloudResourceListResponse via pagination.CursorLowerBoundScan."},
                     "scope": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Bounded filter scope applied to the list, emitted by query.cloudResourceListScope. Keys vary per request (filter echo of the caller-supplied provider, resource_type, region, account_id, service_kind, state, management_origin, owning_repo_id, and q filters); values are the caller-supplied filter strings."}
                   }
                 }

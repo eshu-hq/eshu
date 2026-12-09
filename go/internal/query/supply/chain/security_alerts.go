@@ -200,7 +200,10 @@ func (h *Handler) buildSecurityAlertPagination(
 			ReconciliationStatus:       filter.ReconciliationStatus,
 			AllowedSourceRepositoryIDs: filter.AllowedSourceRepositoryIDs,
 		}
-		if count, err := h.SecurityAlertAggregates.CountSecurityAlertReconciliations(ctx, aggFilter); err == nil {
+		countTimer := startSupplyChainQueryStage(ctx, h.Logger, supplyChainSecurityAlertReconciliationOperation, filter.RepositoryID, "security_alert_reconciliation_count")
+		count, err := h.SecurityAlertAggregates.CountSecurityAlertReconciliations(ctx, aggFilter)
+		donePaginationCountStage(ctx, countTimer, err, count.TotalReconciliations)
+		if err == nil {
 			return pagination.CursorExact(returned, limit, count.TotalReconciliations, hasCursor, truncated, nextArgs, suggestedRollupTool)
 		}
 	}

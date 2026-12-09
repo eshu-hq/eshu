@@ -181,6 +181,27 @@ func TestListToxicCombinationsEmptyGrantShortCircuitsZeroGraphCalls(t *testing.T
 	if !env.Data.Scoped || len(env.Data.Findings) != 0 || env.Data.Count != 0 {
 		t.Fatalf("unexpected data payload: %+v", env.Data)
 	}
+
+	// Nonzero offset on empty grant must preserve exact zero total_count (never fabricate offset).
+	reqOffset := httptest.NewRequest(http.MethodGet, "/api/v0/security/toxic-combinations?limit=25&offset=50", nil)
+	reqOffset.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	reqOffset = reqOffset.WithContext(auth.ContextWithAuthContext(reqOffset.Context(), auth.AuthContext{Mode: auth.AuthModeScoped}))
+	recOffset := httptest.NewRecorder()
+	mux.ServeHTTP(recOffset, reqOffset)
+	if recOffset.Code != http.StatusOK {
+		t.Fatalf("offset empty-grant status = %d, want 200; body=%s", recOffset.Code, recOffset.Body.String())
+	}
+	var envOffset struct {
+		Data ListResponse `json:"data"`
+	}
+	if err := json.Unmarshal(recOffset.Body.Bytes(), &envOffset); err != nil {
+		t.Fatalf("unmarshal offset empty-grant: %v", err)
+	}
+	p := envOffset.Data.Pagination
+	if p.TotalCount != 0 || p.TotalCountAccuracy != pagination.AccuracyExact ||
+		p.TotalPages != 0 || p.CurrentPage != 3 || p.HasMore || len(p.NextArgs) != 0 {
+		t.Fatalf("empty grant with offset=50 fabricated pagination: %+v", p)
+	}
 }
 
 func TestListToxicCombinationsIndexedAnchorsAndEnvelope(t *testing.T) {
@@ -312,6 +333,7 @@ func TestListToxicCombinationsIndexedAnchorsAndEnvelope(t *testing.T) {
 	}
 
 	// 4) Repo-only scoped caller uses GrantIDs union instead of empty AllowedScopeIDs
+	//    and skips redundant count(f) on a non-truncated first page.
 	graph.calls = nil
 	reqRepoOnly := httptest.NewRequest(http.MethodGet, "/api/v0/security/toxic-combinations", nil)
 	reqRepoOnly = reqRepoOnly.WithContext(auth.ContextWithAuthContext(reqRepoOnly.Context(), auth.AuthContext{
@@ -323,12 +345,28 @@ func TestListToxicCombinationsIndexedAnchorsAndEnvelope(t *testing.T) {
 	if recRepoOnly.Code != http.StatusOK {
 		t.Fatalf("repo-only status = %d, want 200; body=%s", recRepoOnly.Code, recRepoOnly.Body.String())
 	}
-	if len(graph.calls) != 2 {
-		t.Fatalf("repo-only graph calls = %d, want 2 (page + count)", len(graph.calls))
+	if len(graph.calls) != 1 {
+		t.Fatalf("repo-only single-page graph calls = %d, want 1 (skips redundant count)", len(graph.calls))
 	}
 	gotScopeIDs, _ := graph.calls[0].params["allowed_scope_ids"].([]string)
 	if len(gotScopeIDs) != 1 || gotScopeIDs[0] != "repo-only-1" {
 		t.Fatalf("repo-only allowed_scope_ids = %#v, want [repo-only-1]", graph.calls[0].params["allowed_scope_ids"])
+	}
+
+	// Truncated repo-only page issues 2 queries and propagates allowed_scope_ids to count(f).
+	graph.calls = nil
+	reqRepoTrunc := httptest.NewRequest(http.MethodGet, "/api/v0/security/toxic-combinations?limit=1", nil)
+	reqRepoTrunc = reqRepoTrunc.WithContext(auth.ContextWithAuthContext(reqRepoTrunc.Context(), auth.AuthContext{
+		Mode:                 auth.AuthModeScoped,
+		AllowedRepositoryIDs: []string{"repo-only-1"},
+	}))
+	recRepoTrunc := httptest.NewRecorder()
+	mux.ServeHTTP(recRepoTrunc, reqRepoTrunc)
+	if recRepoTrunc.Code != http.StatusOK {
+		t.Fatalf("repo-only truncated status = %d, want 200; body=%s", recRepoTrunc.Code, recRepoTrunc.Body.String())
+	}
+	if len(graph.calls) != 2 {
+		t.Fatalf("repo-only truncated graph calls = %d, want 2 (page + count)", len(graph.calls))
 	}
 	gotCountScopeIDs, _ := graph.calls[1].params["allowed_scope_ids"].([]string)
 	if len(gotCountScopeIDs) != 1 || gotCountScopeIDs[0] != "repo-only-1" {
@@ -430,29 +468,33 @@ func TestListToxicCombinationsCanonicalPagination(t *testing.T) {
 	}
 
 	cases := []struct {
-		name      string
-		query     string
-		rows      []map[string]any
-		total     int64
-		wantRet   int
-		wantTotal int
-		wantPages int
-		wantPage  int
-		wantMore  bool
-		wantNext  int
+		name           string
+		query          string
+		rows           []map[string]any
+		total          int64
+		wantCountCalls int
+		wantRet        int
+		wantTotal      int
+		wantPages      int
+		wantPage       int
+		wantMore       bool
+		wantNext       int
 	}{
-		{name: "empty", query: "?limit=2&offset=0", rows: nil, total: 0, wantRet: 0, wantTotal: 0, wantPages: 0, wantPage: 1, wantMore: false},
-		{name: "exact multiple", query: "?limit=2&offset=0", rows: []map[string]any{row("1"), row("2")}, total: 2, wantRet: 2, wantTotal: 2, wantPages: 1, wantPage: 1, wantMore: false},
-		{name: "truncated first page", query: "?limit=2&offset=0", rows: []map[string]any{row("1"), row("2"), row("3")}, total: 5, wantRet: 2, wantTotal: 5, wantPages: 3, wantPage: 1, wantMore: true, wantNext: 2},
-		{name: "last page", query: "?limit=2&offset=4", rows: []map[string]any{row("5")}, total: 5, wantRet: 1, wantTotal: 5, wantPages: 3, wantPage: 3, wantMore: false},
+		{name: "empty", query: "?limit=2&offset=0", rows: nil, total: 0, wantCountCalls: 0, wantRet: 0, wantTotal: 0, wantPages: 0, wantPage: 1, wantMore: false},
+		{name: "exact multiple", query: "?limit=2&offset=0", rows: []map[string]any{row("1"), row("2")}, total: 2, wantCountCalls: 0, wantRet: 2, wantTotal: 2, wantPages: 1, wantPage: 1, wantMore: false},
+		{name: "truncated first page", query: "?limit=2&offset=0", rows: []map[string]any{row("1"), row("2"), row("3")}, total: 5, wantCountCalls: 1, wantRet: 2, wantTotal: 5, wantPages: 3, wantPage: 1, wantMore: true, wantNext: 2},
+		{name: "last page", query: "?limit=2&offset=4", rows: []map[string]any{row("5")}, total: 5, wantCountCalls: 0, wantRet: 1, wantTotal: 5, wantPages: 3, wantPage: 3, wantMore: false},
+		{name: "past-end offset", query: "?limit=2&offset=50", rows: nil, total: 5, wantCountCalls: 1, wantRet: 0, wantTotal: 5, wantPages: 3, wantPage: 26, wantMore: false},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
+			countCalls := 0
 			graph := &scriptedSecurityGraph{
 				run: func(cypher string, _ map[string]any) ([]map[string]any, error) {
 					if strings.Contains(strings.ToLower(cypher), "count(f)") {
+						countCalls++
 						return []map[string]any{{"total": tc.total}}, nil
 					}
 					return tc.rows, nil
@@ -468,6 +510,9 @@ func TestListToxicCombinationsCanonicalPagination(t *testing.T) {
 			mux.ServeHTTP(rec, req)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+			}
+			if countCalls != tc.wantCountCalls {
+				t.Fatalf("count(f) queries = %d, want %d", countCalls, tc.wantCountCalls)
 			}
 			var env struct {
 				Data ListResponse `json:"data"`
@@ -490,5 +535,39 @@ func TestListToxicCombinationsCanonicalPagination(t *testing.T) {
 				t.Fatalf("expected omitted next_args, got %#v", p.NextArgs)
 			}
 		})
+	}
+}
+
+func TestFitResponseBudgetRecomputesTotalPagesOnLowerBoundTrim(t *testing.T) {
+	t.Parallel()
+
+	bigTitle := strings.Repeat("y", 30*1024)
+	findings := make([]Finding, 10)
+	for i := range findings {
+		findings[i] = Finding{
+			UID:      fmt.Sprintf("tcf:%d", i),
+			RuleID:   "rule-1",
+			Title:    bigTitle,
+			Severity: "high",
+		}
+	}
+	resp := ListResponse{
+		Findings:   findings,
+		Count:      len(findings),
+		Limit:      10,
+		Offset:     0,
+		Truncated:  true,
+		Pagination: pagination.OffsetLowerBound(10, 10, 0, true, ""),
+	}
+	truth := querycontract.BuildTruthEnvelope(querycontract.ProfileLocalAuthoritative, CapabilityToxicCombinationsList, querycontract.TruthBasisAuthoritativeGraph, "test")
+	trimmed, _ := fitResponseBudget(resp, truth)
+
+	if !trimmed.Truncated || trimmed.Count >= 10 || trimmed.Count == 0 {
+		t.Fatalf("expected budget trim to 1..9 rows, got count=%d truncated=%v", trimmed.Count, trimmed.Truncated)
+	}
+	p := trimmed.Pagination
+	if p.TotalCount != 11 || p.TotalCountAccuracy != pagination.AccuracyLowerBound ||
+		p.TotalPages != 2 || !p.HasMore || p.NextArgs["offset"] != trimmed.Count {
+		t.Fatalf("post-trim lower_bound pagination = %+v, want total=11 acc=lower_bound pages=2 has_more=true next_offset=%d", p, trimmed.Count)
 	}
 }

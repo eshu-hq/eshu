@@ -428,6 +428,7 @@ func TestHandleUnmanagedCloudResourcesCanonicalPagination(t *testing.T) {
 		{name: "exact multiple", rows: []ManagementFindingRow{makeRow("1"), makeRow("2")}, body: `{"account_id":"123456789012","limit":2,"offset":0}`, wantRet: 2, wantTotal: 2, wantPages: 1, wantPage: 1, wantMore: false},
 		{name: "truncated first page", rows: []ManagementFindingRow{makeRow("1"), makeRow("2"), makeRow("3")}, body: `{"account_id":"123456789012","limit":2,"offset":0}`, wantRet: 2, wantTotal: 3, wantPages: 2, wantPage: 1, wantMore: true, wantNext: 2},
 		{name: "last page", rows: []ManagementFindingRow{makeRow("1"), makeRow("2"), makeRow("3")}, body: `{"account_id":"123456789012","limit":2,"offset":2}`, wantRet: 1, wantTotal: 3, wantPages: 2, wantPage: 2, wantMore: false},
+		{name: "past-end offset preserves exact total", rows: []ManagementFindingRow{makeRow("1"), makeRow("2"), makeRow("3")}, body: `{"account_id":"123456789012","limit":2,"offset":50}`, wantRet: 0, wantTotal: 3, wantPages: 2, wantPage: 26, wantMore: false},
 	}
 
 	for _, tc := range cases {

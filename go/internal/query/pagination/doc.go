@@ -19,6 +19,10 @@
 //   - current_page is offset/limit + 1 for offset pagination (when limit > 0),
 //     1 for the first page of cursor pagination (no cursor supplied), and 0
 //     when a cursor was supplied and the page index is unknown.
-//   - next_args is emitted if and only if has_more is true and non-empty
-//     continuation arguments are available.
+//   - next_args is emitted if and only if has_more is true and non-empty,
+//     advancing continuation arguments are available (offset constructors omit
+//     next_args when returned == 0).
+//   - Metadata.WithMinTotalCount raises total_count to a caller-known floor
+//     while recomputing total_pages so page counts never go stale after budget
+//     trimming or capped in-memory merges.
 package pagination
