@@ -63,18 +63,22 @@ const (
 	repositoryLabel       = "Repository"
 	workloadInstanceLabel = "WorkloadInstance"
 
-	resolutionEC2InstanceID       = "provider_id_ec2_instance_id"
-	resolutionEBSVolumeHandle     = "csi_ebs_volume_handle"
-	resolutionEFSVolumeHandle     = "csi_efs_volume_handle"
-	resolutionLoadBalancerHost    = "load_balancer_hostname"
-	resolutionDNSRecordHostname   = "dns_record_hostname"
-	resolutionDNSRecordLBTarget   = "dns_record_lb_target"
-	resolutionExternalSecretKey   = "external_secret_remote_key"
-	resolutionGitOpsRepoURL       = "gitops_repo_url"
-	resolutionRepoWorkloadName    = "gitops_repo_workload_name"
-	resolutionDeployRepoWorkload  = "gitops_deployment_repo_workload_name"
-	resolutionEnvUnboundSuffix    = "_env_unbound"
-	bridgeSkipClusterScopeUnknown = "cluster_scope_unknown"
+	resolutionEC2InstanceID     = "provider_id_ec2_instance_id"
+	resolutionEBSVolumeHandle   = "csi_ebs_volume_handle"
+	resolutionEFSVolumeHandle   = "csi_efs_volume_handle"
+	resolutionLoadBalancerHost  = "load_balancer_hostname"
+	resolutionDNSRecordHostname = "dns_record_hostname"
+	resolutionDNSRecordLBTarget = "dns_record_lb_target"
+	// resolutionDNSAliasLoadBalancerHost marks a gateway route with no
+	// balancer hostname of its own, linked to the one in-scope balancer its
+	// bound DNS records all alias (#12429).
+	resolutionDNSAliasLoadBalancerHost = "dns_alias_load_balancer_hostname"
+	resolutionExternalSecretKey        = "external_secret_remote_key"
+	resolutionGitOpsRepoURL            = "gitops_repo_url"
+	resolutionRepoWorkloadName         = "gitops_repo_workload_name"
+	resolutionDeployRepoWorkload       = "gitops_deployment_repo_workload_name"
+	resolutionEnvUnboundSuffix         = "_env_unbound"
+	bridgeSkipClusterScopeUnknown      = "cluster_scope_unknown"
 )
 
 var (
@@ -143,10 +147,17 @@ func (s *bridgeSet) skip(reason string) { s.skipped[reason]++ }
 // retracts a bridge.
 func ResolveBridges(ctx context.Context, lookup CrossScopeLookup, snapshot Snapshot) (Bridges, error) {
 	set := &bridgeSet{rows: map[bridgeKey]map[string]any{}, skipped: map[string]int{}}
-	if err := resolveAWSBridges(ctx, lookup, snapshot, set); err != nil {
+	scopes, err := resolveAWSBridges(ctx, lookup, snapshot, set)
+	if err != nil {
 		return Bridges{}, err
 	}
-	if err := resolveDNSBridges(ctx, lookup, snapshot, set); err != nil {
+	routeBound, err := resolveDNSBridges(ctx, lookup, snapshot, set)
+	if err != nil {
+		return Bridges{}, err
+	}
+	// The alias balancer bridge needs both the cluster AWS scope and the
+	// DNS records path (a) bound, so it runs after the two above.
+	if err := resolveDNSAliasBalancerBridges(ctx, lookup, routeBound, scopes, set); err != nil {
 		return Bridges{}, err
 	}
 	if err := resolveGitOpsBridges(ctx, lookup, snapshot, set); err != nil {

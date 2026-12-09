@@ -5,7 +5,7 @@ package topology
 
 import (
 	"context"
-	"sort"
+	"net/netip"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -87,16 +87,18 @@ func distinctUIDs(candidates []awsCandidate) []awsCandidate {
 // pre-filter also applies.
 var normalizeLBHost = k8sstore.NormalizeLoadBalancerHost
 
-func resolveAWSBridges(ctx context.Context, lookup CrossScopeLookup, snapshot Snapshot, set *bridgeSet) error {
+// resolveAWSBridges resolves the AWS-targeted bridges and returns each
+// cluster's AWS scope for the bridges that resolve later.
+func resolveAWSBridges(ctx context.Context, lookup CrossScopeLookup, snapshot Snapshot, set *bridgeSet) (map[string]*awsScope, error) {
 	keys, hosts := awsLookupKeys(snapshot), lbLookupHosts(snapshot)
 	if len(keys) == 0 && len(hosts) == 0 {
-		return nil
+		return nil, nil
 	}
 	ix := awsIndex{byKey: map[string][]awsCandidate{}, byLBHost: map[string][]awsCandidate{}}
 	if len(keys) > 0 {
 		envelopes, err := lookup.LookupAWSResources(ctx, keys, bridgeAWSResourceTypes)
 		if err != nil {
-			return lookupError("aws resources", err)
+			return nil, lookupError("aws resources", err)
 		}
 		for _, env := range envelopes {
 			if c, resourceKeys, ok := decodeAWSCandidate(env); ok {
@@ -107,28 +109,45 @@ func resolveAWSBridges(ctx context.Context, lookup CrossScopeLookup, snapshot Sn
 		}
 	}
 	if len(hosts) > 0 {
-		envelopes, err := lookup.LookupAWSLoadBalancers(ctx, hosts)
+		byLBHost, err := lookupLoadBalancers(ctx, lookup, hosts)
 		if err != nil {
-			return lookupError("aws load balancers", err)
+			return nil, err
 		}
-		for _, env := range envelopes {
-			c, resourceKeys, ok := decodeAWSCandidate(env)
-			if !ok || (c.resourceType != awsELBv2 && c.resourceType != awsELB) {
-				continue
-			}
-			for _, key := range resourceKeys {
-				if strings.Contains(key, ".") {
-					host := normalizeLBHost(key)
-					ix.byLBHost[host] = append(ix.byLBHost[host], c)
-				}
-			}
-		}
+		ix.byLBHost = byLBHost
 	}
 	scopes := resolveNodeBridges(snapshot, ix, set)
 	resolvePVCBridges(snapshot, ix, scopes, set)
 	resolveLoadBalancerBridges(snapshot, ix, scopes, set)
 	resolveSecretBridges(snapshot, ix, scopes, set)
-	return nil
+	return scopes, nil
+}
+
+// lookupLoadBalancers reads the ELBv2 and classic ELB resources whose DNS
+// name equals one of hosts and indexes them by normalized DNS name.
+func lookupLoadBalancers(ctx context.Context, lookup CrossScopeLookup, hosts []string) (map[string][]awsCandidate, error) {
+	envelopes, err := lookup.LookupAWSLoadBalancers(ctx, hosts)
+	if err != nil {
+		return nil, lookupError("aws load balancers", err)
+	}
+	byLBHost := map[string][]awsCandidate{}
+	for _, env := range envelopes {
+		c, resourceKeys, ok := decodeAWSCandidate(env)
+		if !ok {
+			continue
+		}
+		switch c.resourceType {
+		case awsELBv2, awsELB:
+		default:
+			continue
+		}
+		for _, key := range resourceKeys {
+			if strings.Contains(key, ".") {
+				host := normalizeLBHost(key)
+				byLBHost[host] = append(byLBHost[host], c)
+			}
+		}
+	}
+	return byLBHost, nil
 }
 
 // decodeAWSCandidate decodes one aws_resource fact into a bridge candidate
@@ -163,10 +182,33 @@ func lbLookupHosts(snapshot Snapshot) []string {
 	var hosts []string
 	for _, label := range []string{serviceLabel, ingressLabel, gatewayRouteLabel} {
 		for _, row := range snapshot.Nodes[label] {
-			hosts = append(hosts, mapStrings(rowStrings(row, "load_balancer_hostnames"), normalizeLBHost)...)
+			hosts = append(hosts, lbHostnames(row)...)
 		}
 	}
 	return sortedUnique(hosts)
+}
+
+// lbHostnames returns the sorted, distinct, normalized load balancer
+// hostnames an object's status reports. A bare IP literal is dropped: an
+// Envoy Gateway can report only its ClusterIP, and neither an AWS balancer
+// DNS name nor a DNS alias target is ever an IP address (#12429).
+func lbHostnames(row map[string]any) []string {
+	var out []string
+	for _, host := range rowStrings(row, "load_balancer_hostnames") {
+		host = normalizeLBHost(host)
+		if host == "" {
+			continue
+		}
+		candidate := host
+		if strings.HasPrefix(candidate, "[") && strings.HasSuffix(candidate, "]") {
+			candidate = candidate[1 : len(candidate)-1]
+		}
+		if _, err := netip.ParseAddr(candidate); err == nil {
+			continue
+		}
+		out = append(out, host)
+	}
+	return sortedUnique(out)
 }
 
 // awsLookupKeys collects every exact key the AWS bridges may match.
@@ -281,7 +323,7 @@ func resolveLoadBalancerBridges(snapshot Snapshot, ix awsIndex, scopes map[strin
 	for _, label := range []string{serviceLabel, ingressLabel, gatewayRouteLabel} {
 		for _, row := range snapshot.Nodes[label] {
 			scope := scopes[rowString(row, "cluster_id")]
-			for _, host := range sortedUnique(mapStrings(rowStrings(row, "load_balancer_hostnames"), normalizeLBHost)) {
+			for _, host := range lbHostnames(row) {
 				var candidates []awsCandidate
 				for _, c := range ix.byLBHost[host] {
 					if inScope(c, scope) {
@@ -339,13 +381,4 @@ func addUnique(set *bridgeSet, relType, label string, row map[string]any, matche
 	default:
 		set.skip(skipAmbiguous)
 	}
-}
-
-func mapStrings(values []string, fn func(string) string) []string {
-	out := make([]string, 0, len(values))
-	for _, value := range values {
-		out = append(out, fn(value))
-	}
-	sort.Strings(out)
-	return out
 }
