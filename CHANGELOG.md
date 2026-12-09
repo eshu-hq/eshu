@@ -100,6 +100,24 @@ recent shipped work grouped by feature area.
   exact 195 exported names (zero new exported names or signature changes) and
   `go/apilib v0.5.0`, and leaves admin/reader grant manifests unchanged.
 
+### coreserve re-pin to 5bbb7e7a89bd for v0.9.14
+
+- **coreserve re-pins the parent from `9759df51a618` to `5bbb7e7a89bd` (`v0.0.0-20261209170812-5bbb7e7a89bd`) for `go/coreserve/v0.9.14`**
+  ([#12415](https://github.com/eshu-hq/eshu/issues/12415), [#12416](https://github.com/eshu-hq/eshu/issues/12416), [#12417](https://github.com/eshu-hq/eshu/issues/12417), [#12418](https://github.com/eshu-hq/eshu/issues/12418), [#12419](https://github.com/eshu-hq/eshu/issues/12419), [#12420](https://github.com/eshu-hq/eshu/issues/12420), [#12425](https://github.com/eshu-hq/eshu/pull/12425), [#12432](https://github.com/eshu-hq/eshu/pull/12432)).
+  The pin brings exact 498-migration lockstep with `main` (+8 over `v0.9.13`:
+  migrations `466`–`473`, covering live Kubernetes read models/indexes, cloud
+  resource ownership/origin indexes, secret-line ARN exclusion, and pre-computed
+  repository content-coverage summaries; a database behind `5bbb7e7a89bd` probes
+  `AdminMutationSchemaIncompatible`), adds canonical `pagination` envelopes
+  across list endpoints, mounts `GET /api/v0/security/findings/summary`,
+  `GET /api/v0/security/cve/{cve_id}/correlation`, `GET /api/v0/security/posture`,
+  `GET /api/v0/security/remediation/top-actions`, and live Kubernetes read
+  routes inside `NewCoreServeMux`, updates the `repository_retirements` admin
+  grant manifest (`106 -> 108` rows for `repository_content_coverage_summaries`),
+  and keeps the exact 195 exported names (zero new exported names or signature
+  changes), `go/apilib v0.5.0`, unchanged reader grant manifests, and 0 new
+  third-party modules.
+
 ### coreserve re-pin to 9759df51a618 for v0.9.13
 
 - **coreserve re-pins the parent from `b6c9244e4a0b` to `9759df51a618` (`v0.0.0-20261208233242-9759df51a618`) for `go/coreserve/v0.9.13`**
