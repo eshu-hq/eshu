@@ -100,4 +100,7 @@ func TestStrictRequestSchemasClosed(t *testing.T) {
 				route.method, route.path, schema["additionalProperties"])
 		}
 	}
+	if !strings.Contains(Security, `"#/components/schemas/PaginationMetadata"`) {
+		t.Fatal("code Security fragment missing PaginationMetadata $ref")
+	}
 }

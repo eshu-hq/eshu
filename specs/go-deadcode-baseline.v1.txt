@@ -1653,7 +1653,7 @@ internal/query/codequery/result_enrichment.go:35:23: unreachable func: CodeHandl
 internal/query/codequery/result_enrichment.go:54:6: unreachable func: ResultContentEntityType
 internal/query/codequery/route_handlers.go:45:6: unreachable func: splitRouteToCallerRelationships
 internal/query/codequery/search/enrich.go:81:6: unreachable func: EnrichResultsWithContentMetadataByEntityID
-internal/query/codequery/security_secrets.go:166:23: unreachable func: CodeHandler.hardcodedSecretRows
+internal/query/codequery/security_secrets.go:167:23: unreachable func: CodeHandler.hardcodedSecretRows
 internal/query/codequery/story_forwarders.go:22:6: unreachable func: relationshipStoryData
 internal/query/codequery/story_forwarders.go:33:6: unreachable func: relationshipStoryDepthSummary
 internal/query/codequery/story_nornicdb.go:350:6: unreachable func: NornicDBRelationshipStoryGraphCypher
@@ -1753,7 +1753,7 @@ internal/query/iac/capabilities.go:90:6: unreachable func: ManagementSupport
 internal/query/iac/capabilities.go:96:6: unreachable func: ManagementStatusSupport
 internal/query/iac/inventory_postgres.go:27:6: unreachable func: NewPostgresIaCInventoryStore
 internal/query/iac/inventory_postgres.go:66:29: unreachable func: inventoryDBAdapter.QueryContext
-internal/query/iac/management.go:165:6: unreachable func: NewPostgresIaCManagementStore
+internal/query/iac/management.go:166:6: unreachable func: NewPostgresIaCManagementStore
 internal/query/iac/reachability_store.go:23:6: unreachable func: NewPostgresIaCReachabilityStore
 internal/query/iac/replatforming_source_state.go:118:6: unreachable func: ReplatformingSourceStateForMultiCloudQueryState
 internal/query/iac/replatforming_source_state.go:72:6: unreachable func: AllReplatformingSourceStates

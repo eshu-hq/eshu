@@ -257,12 +257,14 @@ EOF
 # (#12232: +2 neo4j ledger rows for query/kubernetes/reader_profile_live_test.go and
 # query/kubernetes/reader_grant_live_test.go, the live Kubernetes topology PROFILE and
 # Cypher-level grant/binding proof; Neo4j-only matching canonical graph backend support)
+# (#12416: +1 neo4j ledger row for internal/query/security/findings_pagination_profile_live_test.go,
+# the live Neo4j PROFILE and <250ms budget proof for truncated-path pagination counts)
 mapfile -t plan < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend both)
-[[ "${#plan[@]}" == "107" ]] || fail "planned runs ${#plan[@]}, want 107 (34 nornicdb + 73 neo4j)"
+[[ "${#plan[@]}" == "108" ]] || fail "planned runs ${#plan[@]}, want 108 (34 nornicdb + 74 neo4j)"
 mapfile -t plan_nornicdb < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend nornicdb)
 [[ "${#plan_nornicdb[@]}" == "34" ]] || fail "nornicdb planned runs ${#plan_nornicdb[@]}, want 34"
 mapfile -t plan_neo4j < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend neo4j)
-[[ "${#plan_neo4j[@]}" == "73" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 73"
+[[ "${#plan_neo4j[@]}" == "74" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 74"
 printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_context_workload_count_neo4j_live_test' ||
 	fail "materialized workload-count regression missing from neo4j plan"
 assert_workload_count_neo4j_only() {

@@ -15,11 +15,13 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // stageFailedErrorMaxBytes bounds the error attribute of the stage_failed
@@ -288,4 +290,24 @@ func doneReadinessStage(ctx context.Context, timer supplyChainQueryStageTimer, e
 		slog.String("readiness_error", boundedErrorText(err, stageFailedErrorMaxBytes)),
 	)
 	timer.DoneAt(ctx, slog.LevelWarn, attrs...)
+}
+
+// donePaginationCountStage closes an aggregate total-count stage used to
+// populate canonical pagination metadata. On error, it records the error on the
+// active request span and emits a WARN stage-completion event with closed-set
+// reader classification before the caller degrades pagination to lower_bound.
+func donePaginationCountStage(ctx context.Context, timer supplyChainQueryStageTimer, err error, totalCount int) {
+	if err == nil {
+		timer.Done(ctx, slog.Bool("error", false), slog.Int("total_count", totalCount))
+		return
+	}
+	site, cause := classifyReaderFailure(err)
+	trace.SpanFromContext(ctx).RecordError(err)
+	timer.DoneAt(ctx, slog.LevelWarn,
+		slog.Bool("error", true),
+		slog.String("error_site", site),
+		slog.String("error_cause", cause),
+		slog.String("count_error", boundedErrorText(err, stageFailedErrorMaxBytes)),
+		slog.String("pagination_fallback", string(pagination.AccuracyLowerBound)),
+	)
 }

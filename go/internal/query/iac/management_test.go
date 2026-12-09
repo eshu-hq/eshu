@@ -394,3 +394,82 @@ func TestHandleIaCManagementExplanationGroupsEvidence(t *testing.T) {
 		t.Fatalf("truth capability = %q, want %q", got, want)
 	}
 }
+
+func TestHandleUnmanagedCloudResourcesCanonicalPagination(t *testing.T) {
+	t.Parallel()
+
+	makeRow := func(id string) ManagementFindingRow {
+		return ManagementFindingRow{
+			ID:               id,
+			Provider:         "aws",
+			AccountID:        "123456789012",
+			Region:           "us-east-1",
+			FindingKind:      FindingKindUnmanagedCloudResource,
+			ManagementStatus: "cloud_only",
+			Confidence:       0.9,
+			ScopeID:          "aws:123456789012:us-east-1:lambda",
+			GenerationID:     "gen-1",
+			SourceSystem:     "aws",
+		}
+	}
+
+	cases := []struct {
+		name      string
+		rows      []ManagementFindingRow
+		body      string
+		wantRet   int
+		wantTotal int
+		wantPages int
+		wantPage  int
+		wantMore  bool
+		wantNext  int
+	}{
+		{name: "empty", rows: nil, body: `{"account_id":"123456789012","limit":2,"offset":0}`, wantRet: 0, wantTotal: 0, wantPages: 0, wantPage: 1, wantMore: false},
+		{name: "exact multiple", rows: []ManagementFindingRow{makeRow("1"), makeRow("2")}, body: `{"account_id":"123456789012","limit":2,"offset":0}`, wantRet: 2, wantTotal: 2, wantPages: 1, wantPage: 1, wantMore: false},
+		{name: "truncated first page", rows: []ManagementFindingRow{makeRow("1"), makeRow("2"), makeRow("3")}, body: `{"account_id":"123456789012","limit":2,"offset":0}`, wantRet: 2, wantTotal: 3, wantPages: 2, wantPage: 1, wantMore: true, wantNext: 2},
+		{name: "last page", rows: []ManagementFindingRow{makeRow("1"), makeRow("2"), makeRow("3")}, body: `{"account_id":"123456789012","limit":2,"offset":2}`, wantRet: 1, wantTotal: 3, wantPages: 2, wantPage: 2, wantMore: false},
+		{name: "past-end offset preserves exact total", rows: []ManagementFindingRow{makeRow("1"), makeRow("2"), makeRow("3")}, body: `{"account_id":"123456789012","limit":2,"offset":50}`, wantRet: 0, wantTotal: 3, wantPages: 2, wantPage: 26, wantMore: false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := &Handler{
+				Profile:    querycontract.ProfileLocalAuthoritative,
+				Management: fakeIaCManagementStore{rows: tc.rows},
+			}
+			mux := http.NewServeMux()
+			h.Mount(mux)
+
+			req := httptest.NewRequest(http.MethodPost, "/api/v0/iac/unmanaged-resources", bytes.NewBufferString(tc.body))
+			req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, req)
+
+			if w.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
+			}
+			var env querycontract.ResponseEnvelope
+			if err := json.Unmarshal(w.Body.Bytes(), &env); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			data := env.Data.(map[string]any)
+			p := data["pagination"].(map[string]any)
+			if p["mode"] != "offset" || int(p["returned"].(float64)) != tc.wantRet ||
+				int(p["total_count"].(float64)) != tc.wantTotal || p["total_count_accuracy"] != "exact" ||
+				int(p["total_pages"].(float64)) != tc.wantPages || int(p["current_page"].(float64)) != tc.wantPage ||
+				p["has_more"] != tc.wantMore {
+				t.Fatalf("pagination = %#v, want ret=%d total=%d pages=%d page=%d more=%v",
+					p, tc.wantRet, tc.wantTotal, tc.wantPages, tc.wantPage, tc.wantMore)
+			}
+			if tc.wantMore {
+				nextArgs := p["next_args"].(map[string]any)
+				if int(nextArgs["offset"].(float64)) != tc.wantNext {
+					t.Fatalf("next_args.offset = %#v, want %d", nextArgs, tc.wantNext)
+				}
+			} else if _, has := p["next_args"]; has {
+				t.Fatalf("expected omitted next_args, got %#v", p["next_args"])
+			}
+		})
+	}
+}

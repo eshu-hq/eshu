@@ -239,4 +239,38 @@ func TestContractShapesAreComplete(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("canonical pagination component referenced by all seven list endpoints", func(t *testing.T) {
+		t.Parallel()
+		components := child(t, spec, "components", "spec")
+		schemas := child(t, components, "schemas", "components")
+		pgSchema := child(t, schemas, "PaginationMetadata", "components.schemas")
+		pgProps := propsOf(t, pgSchema, "PaginationMetadata")
+		requireKeys(t, pgProps, "PaginationMetadata",
+			"mode", "returned", "limit", "total_count", "total_count_accuracy",
+			"total_pages", "current_page", "has_more", "suggested_rollup_tool")
+		nextArgsNode := child(t, pgProps, "next_args", "PaginationMetadata")
+		if _, ok := nextArgsNode["additionalProperties"]; !ok {
+			t.Errorf("PaginationMetadata.next_args must carry additionalProperties for continuation args")
+		}
+
+		for _, ep := range []struct {
+			path   string
+			method string
+		}{
+			{"/api/v0/security/findings", "get"},
+			{"/api/v0/security/toxic-combinations", "get"},
+			{"/api/v0/code/security/secrets/investigate", "post"},
+			{"/api/v0/supply-chain/impact/findings", "get"},
+			{"/api/v0/supply-chain/security-alerts/reconciliations", "get"},
+			{"/api/v0/cloud/resources", "get"},
+			{"/api/v0/iac/unmanaged-resources", "post"},
+		} {
+			props := propsOf(t, schemaAt(t, ep.path, ep.method), ep.method+" "+ep.path)
+			pgNode := child(t, props, "pagination", ep.method+" "+ep.path)
+			if got, _ := pgNode["$ref"].(string); got != "#/components/schemas/PaginationMetadata" {
+				t.Errorf("%s %s pagination.$ref = %q, want #/components/schemas/PaginationMetadata", ep.method, ep.path, got)
+			}
+		}
+	})
 }

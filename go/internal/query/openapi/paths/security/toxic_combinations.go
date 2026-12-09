@@ -27,7 +27,7 @@ const Routes = `
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["findings", "count", "limit", "offset", "truncated", "filters"],
+                  "required": ["findings", "count", "limit", "offset", "truncated", "pagination", "filters"],
                   "properties": {
                     "findings": {
                       "type": "array",
@@ -83,6 +83,7 @@ const Routes = `
                     "limit": {"type": "integer", "description": "Applied page limit."},
                     "offset": {"type": "integer", "description": "Applied pagination offset."},
                     "truncated": {"type": "boolean", "description": "True when additional findings exist beyond this page or response budget trimmed trailing items."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by pagination.Metadata."},
                     "filters": {
                       "type": "object",
                       "description": "Echoed query filters applied by the handler.",

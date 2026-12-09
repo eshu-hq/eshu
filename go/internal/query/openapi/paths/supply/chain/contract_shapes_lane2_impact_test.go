@@ -25,7 +25,7 @@ func TestContractShapesLane2Impact(t *testing.T) {
 		schema := lane2SchemaAt(t, doc, "/api/v0/supply-chain/impact/findings", "get")
 		props := lane2PropsOf(t, schema, "findings")
 		lane2RequireExactKeys(t, props, "findings",
-			"findings", "count", "limit", "truncated", "next_cursor",
+			"findings", "count", "limit", "truncated", "next_cursor", "pagination",
 			"detection_profile", "readiness")
 		lane2RequireScalarTypes(t, props, "findings", map[string]string{
 			"findings": "array", "count": "integer", "limit": "integer",
@@ -33,7 +33,7 @@ func TestContractShapesLane2Impact(t *testing.T) {
 			"detection_profile": "string", "readiness": "object",
 		})
 		lane2RequireDescribed(t, props, "findings",
-			"findings", "count", "limit", "truncated", "next_cursor",
+			"findings", "count", "limit", "truncated", "next_cursor", "pagination",
 			"detection_profile", "readiness")
 
 		row := lane2ItemsOf(t, lane2Child(t, props, "findings", "findings"), "findings[]")

@@ -133,7 +133,8 @@ const SecurityAlerts = `
                     "truncated": {"type": "boolean", "description": "Whether more rows exist past this page, emitted by listSecurityAlertReconciliations."},
                     "next_cursor": {"type": "object", "description": "Keyset cursor emitted by listSecurityAlertReconciliations only when truncated carries the last reconciliation id forward; absent otherwise.", "properties": {
                       "after_reconciliation_id": {"type": "string", "description": "Reconciliation id of the last row, emitted by listSecurityAlertReconciliations for the next page cursor."}
-                    }}
+                    }},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by listSecurityAlertReconciliations via pagination.Metadata."}
                   }
                 }
               }

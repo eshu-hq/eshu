@@ -57,6 +57,9 @@ func TestCloudResourceAndSummaryOpenAPIContract(t *testing.T) {
 	if !foundGroupBy {
 		t.Fatal("/api/v0/cloud/resources/summary missing group_by parameter")
 	}
+	if !strings.Contains(Routes, `"#/components/schemas/PaginationMetadata"`) {
+		t.Fatal("/api/v0/cloud/resources missing PaginationMetadata $ref")
+	}
 }
 
 func TestCloudInventoryAndDNSRecordsOpenAPICloudflareContract(t *testing.T) {

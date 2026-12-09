@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
 
@@ -315,6 +316,7 @@ func (h *Handler) handleUnmanagedCloudResources(w http.ResponseWriter, r *http.R
 	}
 	findings = normalizeIaCManagementFindingsSafety(findings)
 
+	truncated := ManagementTruncated(filter.Offset, len(findings), totalFindings)
 	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
 		"scope_id":              filter.ScopeID,
 		"account_id":            filter.AccountID,
@@ -329,8 +331,9 @@ func (h *Handler) handleUnmanagedCloudResources(w http.ResponseWriter, r *http.R
 		"total_findings_count":  totalFindings,
 		"limit":                 filter.Limit,
 		"offset":                filter.Offset,
-		"truncated":             ManagementTruncated(filter.Offset, len(findings), totalFindings),
+		"truncated":             truncated,
 		"next_offset":           ManagementNextOffset(filter.Offset, len(findings), totalFindings),
+		"pagination":            pagination.OffsetExact(len(findings), filter.Limit, filter.Offset, totalFindings, truncated, ""),
 		"truth_basis":           "materialized_reducer_rows",
 		"analysis_status":       "materialized_aws_runtime_drift",
 		"graph_projection_note": "fact-backed read model; graph nodes remain a later ADR-shaped projection",

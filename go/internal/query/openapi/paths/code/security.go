@@ -93,6 +93,7 @@ const Security = `
                     "limit": {"type": "integer", "description": "Page bound echoed by hardcodedSecretResponse."},
                     "offset": {"type": "integer", "description": "Page offset echoed by hardcodedSecretResponse."},
                     "truncated": {"type": "boolean", "description": "True when more findings exist past the limit, per hardcodedSecretResponse."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by hardcodedSecretResponse via pagination.OffsetLowerBound."},
                     "source_backend": {"type": "string", "description": "Backend that served the investigation (postgres_content_store), per hardcodedSecretResponse."},
                     "coverage": {"type": "object", "description": "Read-path coverage for the investigation emitted by hardcodedSecretResponse.",
                       "properties": {
@@ -112,7 +113,7 @@ const Security = `
                       "required": ["query_shape", "returned_count", "suppressed_count", "include_suppressed", "limit", "offset", "truncated", "redaction", "empty", "searched_all_kinds", "requires_repo_scope", "read_path"]
                     }
                   },
-                  "required": ["scope", "finding_kinds", "findings", "recommended_next_calls", "count", "limit", "offset", "truncated", "source_backend", "coverage"]
+                  "required": ["scope", "finding_kinds", "findings", "recommended_next_calls", "count", "limit", "offset", "truncated", "pagination", "source_backend", "coverage"]
                 }
               }
             }

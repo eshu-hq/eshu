@@ -34,7 +34,7 @@ source_coverage:
           max_results: 500
   - file: cloud_resources.go
     calls:
-      - {symbol: "(*InfraHandler).listCloudResources", count: 1, source_sha256: eaecdaae1a407667012b2ba08ec89f77c748d4e6b9fa11ce8759797d87b2532f, entry_ids: [QP-CLOUD-RESOURCE-LIST-HYDRATION]}
+      - {symbol: "(*InfraHandler).listCloudResources", count: 1, source_sha256: 579da46cebac0d0975d2ae1cd27899c26b0d1f45a77965fb2875c42692723c20, entry_ids: [QP-CLOUD-RESOURCE-LIST-HYDRATION]}
       - symbol: queryWorkloadOwnedCloudResourceUIDs
         count: 1
         non_hot:

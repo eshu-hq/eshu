@@ -99,16 +99,13 @@ func validateTextFilter(name, value string) error {
 	return nil
 }
 
-// buildToxicCombinationsQuery selects a strictly indexed :ToxicCombinationFinding
-// anchor in priority order:
+// buildToxicCombinationPredicates selects a strictly indexed
+// :ToxicCombinationFinding anchor in priority order:
 //  1. f.scope_id IN $allowed_scope_ids when access.Scoped()
 //  2. f.account_id = $account when filtering by account
 //  3. f.severity IN $severities across the closed severity vocabulary
-func buildToxicCombinationsQuery(access querycontract.RepositoryAccessFilter, pq parsedQuery) (string, map[string]any) {
-	params := map[string]any{
-		"offset":         pq.Offset,
-		"limit_plus_one": pq.Limit + 1,
-	}
+func buildToxicCombinationPredicates(access querycontract.RepositoryAccessFilter, pq parsedQuery) ([]string, map[string]any) {
+	params := map[string]any{}
 
 	var predicates []string
 	switch {
@@ -151,6 +148,15 @@ func buildToxicCombinationsQuery(access querycontract.RepositoryAccessFilter, pq
 		params["min_factors"] = *pq.Filters.MinFactors
 		predicates = append(predicates, "f.factor_count >= $min_factors")
 	}
+	return predicates, params
+}
+
+// buildToxicCombinationsQuery builds the bounded page query for
+// :ToxicCombinationFinding nodes using buildToxicCombinationPredicates.
+func buildToxicCombinationsQuery(access querycontract.RepositoryAccessFilter, pq parsedQuery) (string, map[string]any) {
+	predicates, params := buildToxicCombinationPredicates(access, pq)
+	params["offset"] = pq.Offset
+	params["limit_plus_one"] = pq.Limit + 1
 
 	cypher := `MATCH (f:ToxicCombinationFinding)
 WHERE ` + strings.Join(predicates, "\n  AND ") + `
@@ -175,6 +181,41 @@ SKIP $offset
 LIMIT $limit_plus_one`
 
 	return cypher, params
+}
+
+// buildToxicCombinationsCountQuery counts every matching
+// :ToxicCombinationFinding node using the exact same indexed predicates as
+// buildToxicCombinationsQuery.
+func buildToxicCombinationsCountQuery(access querycontract.RepositoryAccessFilter, pq parsedQuery) (string, map[string]any) {
+	predicates, params := buildToxicCombinationPredicates(access, pq)
+	cypher := "MATCH (f:ToxicCombinationFinding)\nWHERE " +
+		strings.Join(predicates, "\n  AND ") +
+		"\nRETURN count(f) AS total"
+	return cypher, params
+}
+
+func extractCypherCount(rows []map[string]any) (int, bool) {
+	if len(rows) == 0 {
+		return 0, false
+	}
+	raw, ok := rows[0]["total"]
+	if !ok || raw == nil {
+		return 0, false
+	}
+	switch v := raw.(type) {
+	case int:
+		return v, true
+	case int64:
+		return int(v), true
+	case int32:
+		return int(v), true
+	case float64:
+		return int(v), true
+	case float32:
+		return int(v), true
+	default:
+		return 0, false
+	}
 }
 
 func decodeFindingRow(row map[string]any) Finding {

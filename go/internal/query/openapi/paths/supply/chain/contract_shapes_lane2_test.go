@@ -319,7 +319,7 @@ func TestContractShapesLane2Supply(t *testing.T) {
 		props := lane2PropsOf(t, schema, "reconciliations")
 		lane2RequireExactKeys(t, props, "reconciliations",
 			"reconciliations", "count", "coverage", "collector_readiness",
-			"limit", "truncated", "next_cursor")
+			"limit", "truncated", "next_cursor", "pagination")
 		lane2RequireScalarTypes(t, props, "reconciliations", map[string]string{
 			"reconciliations": "array", "count": "integer",
 			"coverage": "object", "limit": "integer", "truncated": "boolean",
@@ -327,7 +327,7 @@ func TestContractShapesLane2Supply(t *testing.T) {
 		})
 		lane2RequireDescribed(t, props, "reconciliations",
 			"reconciliations", "count", "coverage",
-			"limit", "truncated", "next_cursor")
+			"limit", "truncated", "next_cursor", "pagination")
 
 		row := lane2ItemsOf(t, lane2Child(t, props, "reconciliations", "reconciliations"), "reconciliations[]")
 		rowProps := lane2PropsOf(t, row, "reconciliations[]")

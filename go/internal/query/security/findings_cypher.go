@@ -215,6 +215,20 @@ func buildCloudSecurityFindingsQuery(
 	return cypher.String(), params
 }
 
+// buildCloudSecurityFindingsCountQuery counts every matching
+// :CloudSecurityFinding node using the exact same indexed predicates as
+// buildCloudSecurityFindingsQuery.
+func buildCloudSecurityFindingsCountQuery(
+	access querycontract.RepositoryAccessFilter,
+	pq parsedFindingsQuery,
+) (string, map[string]any) {
+	predicates, params := buildFindingPredicates(access, pq)
+	cypher := "MATCH (f:CloudSecurityFinding)\nWHERE " +
+		strings.Join(predicates, " AND ") +
+		"\nRETURN count(f) AS total"
+	return cypher, params
+}
+
 const maxResourceFetchLimit = 4 * (MaxFindingsLimit + 1)
 
 func buildCloudSecurityFindingsResourceQueries(
@@ -240,7 +254,7 @@ func buildCloudSecurityFindingsResourceQueries(
 	return jsonQuery, edgeQuery, params, fetchLimit
 }
 
-func mergeAndPaginateFindingRows(rows []map[string]any, offset, limit int, hitFetchCap bool) ([]map[string]any, bool) {
+func mergeAndPaginateFindingRows(rows []map[string]any, offset, limit int, hitFetchCap bool) ([]map[string]any, bool, int) {
 	byUID := make(map[string]map[string]any, len(rows))
 	ordered := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
@@ -265,8 +279,9 @@ func mergeAndPaginateFindingRows(rows []map[string]any, offset, limit int, hitFe
 		}
 		return stringValue(ordered[i]["uid"]) < stringValue(ordered[j]["uid"])
 	})
+	totalMatched := len(ordered)
 	if offset >= len(ordered) {
-		return nil, hitFetchCap
+		return nil, hitFetchCap, totalMatched
 	}
 	window := ordered[offset:]
 	truncated := hitFetchCap
@@ -274,7 +289,7 @@ func mergeAndPaginateFindingRows(rows []map[string]any, offset, limit int, hitFe
 		truncated = true
 		window = window[:limit]
 	}
-	return window, truncated
+	return window, truncated, totalMatched
 }
 
 func attachHydratedAffectedResources(rows []map[string]any, edgeRows []map[string]any) {
