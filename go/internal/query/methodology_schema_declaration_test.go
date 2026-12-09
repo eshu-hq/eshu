@@ -33,12 +33,11 @@ import (
 // the declaration goes inert, and the pin behaves as before. Any other PR
 // leaves the zero value alone.
 var methodologyCommittedSchemaDeclaration = methodologyRewriteDeclaration{
-	Issue:  12306,
-	Reason: "Adds the additive ToxicCombinationFinding (#12306) uid constraint and secondary indexes on ToxicCombinationFinding/SSMHostApplication/SSMHostPlatform; the base tree cannot apply those labels/indexes, so the paired Base/Candidate sides in this run both measure candidate schema.",
+	Issue:  12417,
+	Reason: "Adds the additive CloudSecurityFinding (#12417) secondary indexes on cve_id and finding_type and splits fulltext index definitions into schema_tables_fulltext.go; the base tree cannot apply those indexes, so the paired Base/Candidate sides in this run both measure candidate schema.",
 	Paths: []string{
 		"go/internal/graph/schema_application.go",
 		"go/internal/graph/schema_predecessors.go",
-		"go/internal/graph/schema_tables.go",
 		"go/internal/graph/schema_tables_indexes.go",
 	},
 }
