@@ -401,6 +401,11 @@ tests:
     class: ci
     reason: "#12416 deterministic scaled Neo4j PROFILE, dbHits, and <250ms latency budget proof over 5,000 :CloudSecurityFinding (+ :AFFECTS :CloudResource) and 1,000 :ToxicCombinationFinding nodes under production schema DDL: asserts NodeIndexSeek anchors (zero NodeByLabelScan/AllNodesScan), exact scoped/unscoped counts, and handler skip-count on non-truncated pages across 18 query shapes; Neo4j-only; local cold pinned ci-neo4j-community run took 9.80s (worst count max 6.42ms)"
     backends: neo4j
+  - file: go/internal/query/security/summary_cve_profile_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12417 scaled Neo4j PROFILE and latency/dbHits proof at 5,000 CloudSecurityFinding nodes (+ 3 CloudResource + 202 ToxicCombinationFinding) with run-unique prefix, db.resampleOutdatedIndexes(), and pass/fail cleanup: asserts NodeIndexSeek on cloud_security_finding_cve_id and cloud_security_finding_finding_type (CALL UNION deduplication) plus summary record_state/account_id/scope_id and toxic host_uid seeks with zero NodeByLabelScan/AllNodesScan, exact scoped-token isolation, <= 4096 B summary byte ceiling, and < 250 ms summary / < 500 ms CVE correlation max latency; Neo4j-only matching canonical graph backend support; measured locally at 9.66s cold / 0.85s warm test (10.42s cold / 1.51s warm package) against pinned ci-neo4j-community"
+    backends: neo4j
   - file: go/internal/query/semanticsearch/semantic_search_index_cache_live_test.go
     tag: ~
     class: scheduled
