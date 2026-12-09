@@ -170,7 +170,7 @@ SELECT 'f-bulk-' || i, 'aws:active', 'aws-g2', 'aws_resource', 'bulk-' || i, 'aw
 FROM generate_series(1, 20000) AS i`, now)
 	mustExecK8sSQL(ctx, t, db, "analyze fact_records", "ANALYZE fact_records")
 	plan := explainUses(ctx, t, db, pgkubernetes.ActiveAWSResourcesByTargetKeySQLForTest,
-		"fact_records_aws_resource_target_keys_v1_idx", "{i-0abc}", "{ec2_instance}")
+		"fact_records_aws_resource_target_keys_v1_idx", "{i-0abc}", "{aws_ec2_instance}")
 	t.Logf("aws plan:\n%s", plan)
 	plan = explainUses(ctx, t, db, pgkubernetes.ActiveAWSLoadBalancersByHostSQLForTest,
 		"fact_records_scope_generation_idx", "{myapp-alb-12345.us-east-1.elb.amazonaws.com}")
